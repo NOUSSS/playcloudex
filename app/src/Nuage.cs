@@ -605,7 +605,8 @@ namespace SurvieGifi
         {
             string nom = Path.GetFileName(relatif).ToLowerInvariant();
             if (nom == "session.lock" || nom == "server copy.jar") return false;
-            foreach (var fin in new[] { ".tmp", ".log", ".log.gz", ".lck", ".telechargement", ".ancien" })
+            // .lock : verrous tenus par le serveur qui tourne (session.lock, inscription NetherNet de Geyser).
+            foreach (var fin in new[] { ".tmp", ".log", ".log.gz", ".lck", ".lock", ".telechargement", ".ancien" })
                 if (nom.EndsWith(fin)) return false;
             if (!relatif.Contains("/") && (nom.StartsWith("archive-") || nom.EndsWith(".zip") || nom.EndsWith(".tar.gz"))) return false;
             return true;

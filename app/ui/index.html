@@ -798,9 +798,11 @@
   function afficherAdresses(e) {
     const a = e.serveur.adresses || {};
     const javaChange = e.java && a.playitJava && e.java !== a.playitJava;
-    const bedrockChange = e.bedrockHote && a.playitBedrock && e.bedrockHote !== a.playitBedrock;
+    // NetherNet : l'hébergeur voit l'adresse Warden dans le journal de Geyser, elle passe avant tout.
+    const warden = /\.wdn\.gg$/.test(e.bedrockHote || "");
+    const bedrockChange = !warden && e.bedrockHote && a.playitBedrock && e.bedrockHote !== a.playitBedrock;
     $("adrJava").textContent = javaChange || !a.java ? e.java || "—" : a.java;
-    $("adrBedrock").textContent = bedrockChange || !a.bedrock ? e.bedrockHote || "—" : a.bedrock;
+    $("adrBedrock").textContent = warden || bedrockChange || !a.bedrock ? e.bedrockHote || a.bedrock || "—" : a.bedrock;
     $("portBedrock").textContent = e.bedrockPort || a.portBedrock || "—";
 
     const changes = [];

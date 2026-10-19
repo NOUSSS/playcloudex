@@ -30,7 +30,7 @@ COMMENT ÇA MARCHE
   plugins, monde neuf, port 25099, sans tunnel ; remis à neuf le 19/10/2026).
 - Synchronisé : tout le dossier serveurs\<serveur> sauf logs, cache,
   libraries, versions (Paper les refait), world_old, archive-*,
-  "server copy.jar", session.lock.
+  "server copy.jar", les verrous *.lock (session.lock, ceux de Geyser).
 - playit : un agent par serveur, le même sur tous les PC (l'adresse suit
   l'hébergeur). Sa clé est dans le registre ; le Worker la donne à qui a le
   code, l'appli l'écrit dans app\serveurs\<serveur>\playit.toml. Elle n'est
@@ -39,6 +39,7 @@ COMMENT ÇA MARCHE
   depuis le PC qui l'héberge.
 - Survie Lagon : minecraft.exemple.com (SRV) et bedrock.exemple.com pointent
   vers exemple-tunnel / exemple-tunnel .tun.ply.gg (à la main).
+  bedrock.exemple.com ne sert plus depuis NetherNet (voir plus bas).
 - Serveurs créés depuis l'appli : une seule adresse, <adresse>.exemple.com,
   pour Java (SRV, sans port) et Bedrock (CNAME, avec le port affiché). Le
   Worker l'écrit lui-même d'après les tunnels playit du serveur, à chaque
@@ -46,6 +47,43 @@ COMMENT ÇA MARCHE
   secret CF_DNS : un jeton Cloudflare qui ne peut que modifier le DNS de
   exemple.com (deployer.ps1 -JetonDns). Ses entrées portent la marque
   [appli:<serveur>] dans leur commentaire ; il ne touche à rien d'autre.
+- Plugins (Geyser, Floodgate, ViaVersion, ViaBackwards) : l'appli les remet
+  à leur dernière version avant d'héberger (une fois par 12 h et par PC au
+  plus, empreintes sha256 vérifiées) ; ils partent au cloud avec le monde.
+  Geyser doit suivre chaque version de Bedrock. Pour garder ceux d'un
+  serveur tels quels : un fichier plugins\NE-PAS-METTRE-A-JOUR.txt dans son
+  dossier.
+
+
+BEDROCK : NETHERNET (BEDROCK 26.60, 27/10/2026)
+-----------------------------------------------
+Depuis Bedrock 26.60, les clients ne se connectent plus en RakNet mais en
+NetherNet : une "signalisation" en TCP (HTTPS) pour trouver le serveur, puis
+le jeu en UDP (WebRTC). Les clients 26.40 et plus le savent déjà. Réglage de
+l'appli (Creation.ReglerGeyser, remis à chaque lancement) :
+- Geyser reste sur 127.0.0.1, au port de Java (clone-remote-port), en
+  "transport: nethernet". Pas de fenêtre du pare-feu Windows.
+- Signalisation par Warden (warden.cloud, gratuit, HTTPS donc pas de
+  question "trust on first use", marche sur iOS) : Geyser s'y inscrit
+  lui-même en sortant, rien à ouvrir en TCP. Les joueurs Bedrock tapent
+  l'adresse Warden, de la forme <nom>.wdn.gg, port 443, que Geyser écrit
+  dans son journal ("Players can join at https://<nom>.wdn.gg"). L'appli
+  l'affiche, et le Worker la retient dans le registre (route /dns) pour
+  ceux qui n'hébergent pas.
+- Le jeu passe par le tunnel UDP playit habituel : l'appli donne son
+  adresse publique (IP:port) à Geyser (bedrock > signaling > nxs >
+  advertise-addresses), puis le recharge ("geyser reload") une fois le
+  serveur prêt. advanced > nxs > stun-discovery: false, sinon Geyser
+  annoncerait l'IP de la box de l'hébergeur.
+- L'inscription Warden est rangée dans plugins\Geyser-Spigot\nethernet et
+  voyage avec le monde : même adresse Warden quel que soit le PC. Ne pas
+  effacer ce dossier (sinon nouvelle adresse à redonner aux joueurs).
+- Réclamer l'instance (facultatif, pour la gérer ou lui donner un nom à
+  soi) : le lien "panel.warden.cloud/claim/…" du journal de Geyser. L'appli
+  ne l'affiche qu'à l'admin (clé d'admin sur le PC).
+- Le tunnel playit "nethernet" (Premium, pas iOS, l'agent 1.0.12 et Geyser
+  sur 0.0.0.0) n'est pas utilisé. Revenir à RakNet : Creation.Transport =
+  "raknet", recompiler (ne sert plus à rien après le 27/10).
 
 
 FICHIERS SENSIBLES
@@ -155,7 +193,9 @@ Options de l'exe (tests) : --serveur=<id>, --ajouter-code=<code>,
 :mode=creative:typeMonde=flat:operateurs=Kenzo92,Pseudo2 ; noms des clés :
 ReglagesServeur.Depuis dans Creation.cs),
 --synchro-seule, --sans-playit, --auto, --auto-arret=N, --auto-passer=N,
---auto-relais, --fermer-apres, --test-perte=N, --test-envoi=N. Le serveur
+--auto-relais, --fermer-apres, --test-perte=N, --test-envoi=N,
+--test-annonce=<ip:port> (adresse donnée à Geyser pour NetherNet comme si
+c'était le tunnel UDP : inscription Warden sans tunnel). Le serveur
 "test" (son code : serveurs.ps1) sert aux essais sans toucher au vrai monde.
 
 
@@ -173,7 +213,8 @@ serveurs\principal\world_old = ancien monde du 03/09/2026).
 Le remettre chez un hébergeur : créer un serveur Paper 26.2 (ou plus récent),
 l'arrêter, envoyer le contenu de serveurs\principal par SFTP, puis remettre
 l'écoute sur toutes les adresses : server.properties "server-ip=" (vide),
-plugins\Geyser-Spigot\config.yml "bedrock > address: 0.0.0.0".
+plugins\Geyser-Spigot\config.yml "bedrock > address: 0.0.0.0", et vider
+"bedrock > signaling > nxs > advertise-addresses" (adresse du tunnel playit).
 
 Jouer le monde en solo : copier "world" dans %APPDATA%\.minecraft\saves\
 (Minecraft Java 26.2 ou plus récent).

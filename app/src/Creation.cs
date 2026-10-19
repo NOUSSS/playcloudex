@@ -318,7 +318,7 @@ namespace SurvieGifi
                 Telecharger(temp);
                 Preparer(temp);
                 PremierLancement(temp);
-                ReglerGeyser(temp);
+                ReglerGeyser(temp, null);
             }
             catch
             {
@@ -439,45 +439,13 @@ namespace SurvieGifi
             throw new Exception("playit.gg n'a pas donné la clé du tunnel");
         }
 
-        class AFaire
-        {
-            public string Nom, Url, Sha256, Fichier;
-        }
-
         void Telecharger(string temp)
         {
             Etape("telechargement", "Recherche de Paper " + Version + " et des plugins…", 0, 0);
-            var liste = new List<AFaire>();
+            var liste = new List<Plugins.AFaire>();
             var paper = Paper.Build(Version);
-            liste.Add(new AFaire { Nom = "Paper " + Version + " build " + paper[2] + (paper[3] == "STABLE" ? "" : " (" + paper[3] + ")"), Url = paper[0], Sha256 = paper[1], Fichier = "server.jar" });
-            // Les mêmes plugins sur tous les serveurs : Bedrock (Geyser + Floodgate) et les autres versions de Java (Via*).
-            foreach (var p in new[] { new[] { "geyser", "Geyser-Spigot.jar" }, new[] { "floodgate", "floodgate-spigot.jar" } })
-            {
-                string api = "https://download.geysermc.org/v2/projects/" + p[0];
-                var b = Web.LireJson(api + "/versions/latest/builds/latest");
-                string version = Json.Texte(b, "version"), build = Json.Texte(b, "build");
-                liste.Add(new AFaire
-                {
-                    Nom = Json.Texte(b, "project_name") + " " + version,
-                    Url = api + "/versions/" + version + "/builds/" + build + "/downloads/spigot",
-                    Sha256 = Json.Texte(Json.Dico(Json.Dico(b, "downloads"), "spigot"), "sha256"),
-                    Fichier = @"plugins\" + p[1]
-                });
-            }
-            foreach (var p in new[] { "ViaVersion", "ViaBackwards" })
-            {
-                string api = "https://hangar.papermc.io/api/v1/projects/" + p;
-                string version = Web.Texte(api + "/latestrelease").Trim();
-                var v = Web.LireJson(api + "/versions/" + Uri.EscapeDataString(version));
-                var jar = Json.Dico(Json.Dico(v, "downloads"), "PAPER");
-                liste.Add(new AFaire
-                {
-                    Nom = p + " " + version,
-                    Url = Json.Texte(jar, "downloadUrl"),
-                    Sha256 = Json.Texte(Json.Dico(jar, "fileInfo"), "sha256Hash"),
-                    Fichier = @"plugins\" + p + ".jar"
-                });
-            }
+            liste.Add(new Plugins.AFaire { Nom = "Paper " + Version + " build " + paper[2] + (paper[3] == "STABLE" ? "" : " (" + paper[3] + ")"), Url = paper[0], Sha256 = paper[1], Fichier = "server.jar" });
+            liste.AddRange(Plugins.Derniers());
             for (int i = 0; i < liste.Count; i++)
             {
                 var f = liste[i];
@@ -495,7 +463,8 @@ namespace SurvieGifi
                 "server-ip=127.0.0.1\nserver-port=" + PortLocal + "\nenable-query=false\nenable-rcon=false\n" +
                 Reglages.Proprietes(Nom, Version), new UTF8Encoding(false));
             // Écrit avant le premier lancement : Geyser complète le reste lui-même, et n'écoute
-            // jamais sur toutes les adresses (pas de fenêtre du pare-feu Windows).
+            // jamais sur toutes les adresses (pas de fenêtre du pare-feu Windows). Premier lancement
+            // en RakNet : ReglerGeyser passe ensuite à NetherNet, sans s'inscrire chez Warden d'ici.
             string geyser = Path.Combine(temp, @"plugins\Geyser-Spigot");
             Directory.CreateDirectory(geyser);
             File.WriteAllText(Path.Combine(geyser, "config.yml"),
@@ -633,16 +602,257 @@ namespace SurvieGifi
                     Remarques.Add(j + " n'est pas dans la liste blanche (pseudo inconnu chez Mojang ?)");
         }
 
-        // Geyser comme sur Survie Lagon : Bedrock sur 127.0.0.1 (seul le tunnel playit y
-        // accède), au port de Java (le tunnel Bedrock vise ce port), comptes via Floodgate.
-        public static void ReglerGeyser(string dossier)
+        // Transport des joueurs Bedrock. Depuis Bedrock 26.60 (27/10/2026), les clients ne
+        // parlent plus que NetherNet ; « raknet » ici remettrait l'ancien partout au lancement
+        // suivant (seulement utile avant cette date, si NetherNet par Warden posait problème).
+        public const string Transport = "nethernet";
+
+        public static bool NetherNet { get { return Transport != "raknet"; } }
+
+        // Geyser comme sur Survie Lagon : Bedrock sur 127.0.0.1 (seul le tunnel playit y accède,
+        // pas de fenêtre du pare-feu Windows), au port de Java (le tunnel UDP vise ce port),
+        // comptes via Floodgate. En NetherNet, les joueurs trouvent le serveur par Warden
+        // (signalisation externe gratuite, en HTTPS : Geyser s'y inscrit lui-même, rien à ouvrir
+        // en TCP, et l'inscription voyage avec le monde, dans plugins\Geyser-Spigot\nethernet),
+        // puis jouent en UDP par le tunnel playit, dont Geyser annonce l'adresse publique :
+        // annonce (« ip:port »), ou null pour garder celle déjà écrite. Appelé à la création, à
+        // chaque lancement et quand le tunnel est connu. Vrai si le fichier a changé.
+        public static bool ReglerGeyser(string dossier, string annonce)
         {
             string f = Path.Combine(dossier, @"plugins\Geyser-Spigot\config.yml");
-            if (!File.Exists(f)) return;
+            if (!File.Exists(f)) return false;
             string avant = File.ReadAllText(f, Encoding.UTF8);
-            string t = Regex.Replace(avant, @"(?m)^([ \t]+address:[ \t]*)""?0\.0\.0\.0""?[ \t]*$", "${1}127.0.0.1");
-            t = Regex.Replace(t, @"(?m)^([ \t]+clone-remote-port:[ \t]*)false\b", "${1}true");
-            if (t != avant) File.WriteAllText(f, t, new UTF8Encoding(false));
+            var y = new ConfigYaml(avant);
+            y.Regler("bedrock/address", "127.0.0.1");
+            y.Regler("bedrock/clone-remote-port", "true");
+            y.Regler("bedrock/transport", Transport);
+            if (NetherNet)
+            {
+                y.Regler("bedrock/webrtc-port", "0");   // NetherNet sur le port du tunnel UDP
+                y.Regler("bedrock/signaling/mode", "nxs");
+                // Sans adresse annoncée, Geyser trouverait par STUN celle de la box et la donnerait
+                // aux joueurs : ainsi, il attend plutôt celle du tunnel pour démarrer NetherNet.
+                y.Regler("advanced/nxs/stun-discovery", "false");
+                if (annonce != null) y.ReglerListe("bedrock/signaling/nxs/advertise-addresses", new[] { annonce });
+            }
+            string apres = y.Texte();
+            if (apres == avant) return false;
+            File.WriteAllText(f, apres, new UTF8Encoding(false));
+            return true;
+        }
+    }
+
+    // Les plugins de tous les serveurs, dans leur dernière version, avec l'empreinte donnée
+    // par leur site : Bedrock (Geyser + Floodgate) et les autres versions de Java (ViaVersion et
+    // ViaBackwards : Geyser en a besoin quand il vise une version de Java plus récente que Paper).
+    static class Plugins
+    {
+        public class AFaire
+        {
+            public string Nom, Url, Sha256, Fichier;
+        }
+
+        static readonly string[][] Geyser = { new[] { "geyser", "Geyser-Spigot.jar" }, new[] { "floodgate", "floodgate-spigot.jar" } };
+        static readonly string[] Via = { "ViaVersion", "ViaBackwards" };
+
+        // Dans le dossier plugins d'un serveur : l'appli n'y met plus à jour aucun plugin.
+        public const string Garder = "NE-PAS-METTRE-A-JOUR.txt";
+
+        public static List<AFaire> Derniers()
+        {
+            var liste = new List<AFaire>();
+            foreach (var p in Geyser)
+            {
+                string api = "https://download.geysermc.org/v2/projects/" + p[0];
+                var b = Web.LireJson(api + "/versions/latest/builds/latest");
+                string version = Json.Texte(b, "version"), build = Json.Texte(b, "build");
+                liste.Add(new AFaire
+                {
+                    Nom = Json.Texte(b, "project_name") + " " + version + " (build " + build + ")",
+                    Url = api + "/versions/" + version + "/builds/" + build + "/downloads/spigot",
+                    Sha256 = Json.Texte(Json.Dico(Json.Dico(b, "downloads"), "spigot"), "sha256"),
+                    Fichier = @"plugins\" + p[1]
+                });
+            }
+            foreach (var p in Via)
+            {
+                string api = "https://hangar.papermc.io/api/v1/projects/" + p;
+                string version = Web.Texte(api + "/latestrelease").Trim();
+                var v = Web.LireJson(api + "/versions/" + Uri.EscapeDataString(version));
+                var jar = Json.Dico(Json.Dico(v, "downloads"), "PAPER");
+                liste.Add(new AFaire
+                {
+                    Nom = p + " " + version,
+                    Url = Json.Texte(jar, "downloadUrl"),
+                    Sha256 = Json.Texte(Json.Dico(jar, "fileInfo"), "sha256Hash"),
+                    Fichier = @"plugins\" + p + ".jar"
+                });
+            }
+            return liste;
+        }
+
+        // Remet à leur dernière version les plugins déjà installés d'un serveur, avant de le
+        // lancer : Geyser doit suivre chaque version de Bedrock (26.60 le 27/10/2026 ; NetherNet
+        // par Warden demande aussi un Geyser récent), et ViaVersion la version de Java que vise
+        // Geyser. Les nouveaux fichiers partent au cloud avec le monde. Renvoie les plugins remplacés.
+        public static List<string> MettreAJour(string dossier, Action<string, long, long> progression, CancellationToken annulation)
+        {
+            var faits = new List<string>();
+            string plugins = Path.Combine(dossier, "plugins");
+            if (File.Exists(Path.Combine(plugins, Garder))) return faits;
+            var connus = Geyser.Select(p => p[1]).Concat(Via.Select(p => p + ".jar"));
+            if (!connus.Any(n => File.Exists(Path.Combine(plugins, n)))) return faits;
+            foreach (var p in Derniers())
+            {
+                string chemin = Path.Combine(dossier, p.Fichier);
+                if (!File.Exists(chemin) || string.Equals(Nuage.HacherFichier(chemin), p.Sha256, StringComparison.OrdinalIgnoreCase)) continue;
+                string texte = "Mise à jour de " + p.Nom + "…";
+                Web.Fichier(p.Url, chemin, p.Sha256, (fait, total) => progression(texte, fait, total), annulation);
+                faits.Add(p.Nom);
+            }
+            return faits;
+        }
+    }
+
+    // Quelques clés du config.yml de Geyser, sans bibliothèque YAML : des « clé: valeur »
+    // imbriquées par l'indentation (2 espaces depuis la config v10, 4 avant), des listes en
+    // « - x » ou « [x, y] », des commentaires « # ». Geyser réécrit le fichier à sa façon au
+    // démarrage : seules les valeurs comptent. Chemins de clés en « a/b/c ».
+    class ConfigYaml
+    {
+        readonly List<string> lignes;
+        readonly string finDeLigne;
+        static readonly Regex Cle = new Regex(@"^( *)([A-Za-z0-9_-]+):(?:[ \t]+(.*?))?[ \t]*$");
+
+        public ConfigYaml(string texte)
+        {
+            finDeLigne = texte.Contains("\r\n") ? "\r\n" : "\n";
+            lignes = texte.Replace("\r\n", "\n").Split('\n').ToList();
+        }
+
+        public string Texte()
+        {
+            return string.Join(finDeLigne, lignes);
+        }
+
+        public void Regler(string chemin, string valeur)
+        {
+            if (Valeur(chemin) != valeur) Ecrire(chemin, valeur);
+        }
+
+        public void ReglerListe(string chemin, string[] valeurs)
+        {
+            var l = Liste(chemin);
+            if (l == null || !l.SequenceEqual(valeurs))
+                Ecrire(chemin, "[" + string.Join(", ", valeurs.Select(v => "\"" + v + "\"")) + "]");
+        }
+
+        // Valeur d'une clé, sans guillemets ; null si la clé manque.
+        public string Valeur(string chemin)
+        {
+            int i = Trouver(chemin);
+            return i < 0 ? null : SansGuillemets(Cle.Match(lignes[i]).Groups[3].Value);
+        }
+
+        public List<string> Liste(string chemin)
+        {
+            int i = Trouver(chemin);
+            if (i < 0) return null;
+            string v = Cle.Match(lignes[i]).Groups[3].Value.Trim();
+            if (v.StartsWith("["))
+                return v.Trim('[', ']').Split(',').Select(SansGuillemets).Where(x => x != "").ToList();
+            if (v != "") return new List<string> { SansGuillemets(v) };
+            var l = new List<string>();
+            for (int j = i + 1; j < FinBloc(i); j++)
+            {
+                string t = lignes[j].Trim();
+                if (t.StartsWith("-")) l.Add(SansGuillemets(t.Substring(1)));
+            }
+            return l;
+        }
+
+        static string SansGuillemets(string s)
+        {
+            s = s.Trim();
+            if (s.Length >= 2 && (s[0] == '"' || s[0] == '\'') && s[s.Length - 1] == s[0]) s = s.Substring(1, s.Length - 2);
+            return s;
+        }
+
+        static bool Vide(string l)
+        {
+            string t = l.Trim();
+            return t.Length == 0 || t.StartsWith("#");
+        }
+
+        static int Retrait(string l)
+        {
+            int i = 0;
+            while (i < l.Length && l[i] == ' ') i++;
+            return i;
+        }
+
+        // Ligne de la clé, ou -1.
+        int Trouver(string chemin)
+        {
+            var pile = new List<KeyValuePair<int, string>>();
+            for (int i = 0; i < lignes.Count; i++)
+            {
+                if (Vide(lignes[i]) || lignes[i].TrimStart().StartsWith("-")) continue;
+                var m = Cle.Match(lignes[i]);
+                if (!m.Success) continue;
+                int r = m.Groups[1].Length;
+                while (pile.Count > 0 && pile[pile.Count - 1].Key >= r) pile.RemoveAt(pile.Count - 1);
+                pile.Add(new KeyValuePair<int, string>(r, m.Groups[2].Value));
+                if (string.Join("/", pile.Select(p => p.Value)) == chemin) return i;
+            }
+            return -1;
+        }
+
+        // Fin (exclue) de ce qui dépend de la clé de la ligne i : les lignes plus en retrait,
+        // et les éléments de liste au même retrait.
+        int FinBloc(int i)
+        {
+            int r = Retrait(lignes[i]), fin = i + 1;
+            for (int j = i + 1; j < lignes.Count; j++)
+            {
+                if (Vide(lignes[j])) continue;
+                int rj = Retrait(lignes[j]);
+                if (rj > r || (rj == r && lignes[j].TrimStart().StartsWith("-"))) fin = j + 1;
+                else break;
+            }
+            return fin;
+        }
+
+        void Ecrire(string chemin, string valeur)
+        {
+            int i = Trouver(chemin);
+            if (i >= 0)
+            {
+                var m = Cle.Match(lignes[i]);
+                lignes.RemoveRange(i + 1, FinBloc(i) - i - 1);
+                lignes[i] = m.Groups[1].Value + m.Groups[2].Value + ": " + valeur;
+                return;
+            }
+            // Clé absente : sous son plus proche parent présent, à la fin de son bloc.
+            var parties = chemin.Split('/');
+            int k = parties.Length - 1, parent = -1;
+            for (; k > 0; k--)
+                if ((parent = Trouver(string.Join("/", parties.Take(k)))) >= 0) break;
+            int pas = lignes.Where(l => !Vide(l)).Select(Retrait).Where(r => r > 0).DefaultIfEmpty(2).Min();
+            int retrait = 0, ou = lignes.Count;
+            if (parent >= 0)
+            {
+                var m = Cle.Match(lignes[parent]);
+                if (m.Groups[3].Value == "{}") lignes[parent] = m.Groups[1].Value + m.Groups[2].Value + ":";
+                retrait = Retrait(lignes[parent]) + pas;
+                ou = FinBloc(parent);
+            }
+            else
+                while (ou > 0 && lignes[ou - 1].Trim() == "") ou--;
+            var nouvelles = new List<string>();
+            for (int s = k; s < parties.Length; s++)
+                nouvelles.Add(new string(' ', retrait + (s - k) * pas) + parties[s] + ":" + (s == parties.Length - 1 ? " " + valeur : ""));
+            lignes.InsertRange(ou, nouvelles);
         }
     }
 }

@@ -18,7 +18,8 @@
 //           --synchro-seule (réserve le serveur, met ce PC et le cloud d'accord sur le monde, rend la place, ferme)
 //           --sans-playit, --auto, --auto-arret=N, --auto-passer=N, --auto-relais, --fermer-apres,
 //           --test-perte=N (rend le verrou en douce N s après la mise en ligne, pour tester la reprise),
-//           --test-envoi=N (envoi périodique toutes les N s au lieu de 15 min) : tests
+//           --test-envoi=N (envoi périodique toutes les N s au lieu de 15 min),
+//           --test-annonce=<ip:port> (adresse donnée à Geyser pour NetherNet comme si c'était le tunnel UDP) : tests
 //           --test-auto (= --sans-playit --auto --auto-arret=8 --fermer-apres)
 
 using System;
@@ -137,6 +138,7 @@ namespace SurvieGifi
         public string Serveur;                          // serveur à afficher au lancement
         public string CodeTest;                         // code d'accès tapé tout seul au lancement (test)
         public string CreationTest;                     // « id:version[:tunnel] » : création lancée toute seule (test, admin)
+        public string TestAnnonce;                      // « ip:port » donné à Geyser comme si c'était le tunnel UDP (test)
 
         public Options(string[] args)
         {
@@ -157,6 +159,8 @@ namespace SurvieGifi
             if (c != null) CodeTest = c.Substring("--ajouter-code=".Length);
             var cr = args.FirstOrDefault(x => x.StartsWith("--creer="));
             if (cr != null) CreationTest = cr.Substring("--creer=".Length);
+            var an = args.FirstOrDefault(x => x.StartsWith("--test-annonce="));
+            if (an != null) TestAnnonce = an.Substring("--test-annonce=".Length);
         }
 
         static int Nombre(string[] args, string prefixe)
@@ -337,6 +341,9 @@ namespace SurvieGifi
         static readonly Regex Ansi = new Regex(@"\x1B\[[0-9;?]*[A-Za-z]");
         static readonly Regex Rejoint = new Regex(@"INFO\]: (\S+) joined the game");
         static readonly Regex Quitte = new Regex(@"INFO\]: (\S+) left the game");
+        // Geyser inscrit chez Warden (NetherNet) : l'adresse que tapent les joueurs Bedrock.
+        static readonly Regex AdresseWarden = new Regex(@"Players can join at (?:https://)?([A-Za-z0-9.-]+)(?::(\d+))?/? \(instance");
+        static readonly Regex LienWarden = new Regex(@"https://panel\.warden\.cloud/claim/\S+");
         const int MaxHistorique = 800;
         const int MinutesEntreEnvois = 15;
         const int MinutesPourReprendre = 3;
@@ -367,6 +374,13 @@ namespace SurvieGifi
         Etat etat = Etat.Arrete;
         string detail = "Clique sur « Démarrer chez moi » pour lancer le serveur sur ce PC.";
         string adresseJava, bedrockHote, bedrockPort;
+        string annonceBedrock;   // « ip:port » du tunnel UDP, à donner à Geyser une fois lancé
+        int lancement;           // numéro du lancement du serveur : les minuteurs d'un lancement passé ne font rien
+        bool nxsOccupe;          // Geyser est en train de s'inscrire chez Warden (lancement ou rechargement)
+        DateTime nxsDepuis;
+        bool nxsEchec;           // sa dernière inscription a raté
+        bool annonceDonnee;      // la config de Geyser a l'adresse du tunnel de ce lancement
+        bool annonceEnAttente, nxsRessaye;
         string playitEtat = "";
         string derniereSauvegarde;
         long debutEnLigne;
@@ -1170,7 +1184,7 @@ namespace SurvieGifi
                 Id = "principal", Nom = "Survie Lagon", Tunnel = true,
                 Adresses = new Dictionary<string, object>
                 {
-                    { "java", "minecraft.exemple.com" }, { "bedrock", "bedrock.exemple.com" }, { "portBedrock", "65398" },
+                    { "java", "minecraft.exemple.com" }, { "bedrock", "exemple.wdn.gg" }, { "portBedrock", "443" }, { "nethernet", true },
                     { "playitJava", "exemple-tunnel.tun.ply.gg:65397" }, { "playitBedrock", "exemple-tunnel.tun.ply.gg" }
                 }
             };
@@ -1191,8 +1205,8 @@ namespace SurvieGifi
                 return;
             }
             adresseJava = "exemple-tunnel.tun.ply.gg:65397";
-            bedrockHote = "exemple-tunnel.tun.ply.gg";
-            bedrockPort = "65398";
+            bedrockHote = "exemple.wdn.gg";
+            bedrockPort = "443";
             joueurs.Add("Kenzo92");
             joueurs.Add(".lucas889");
             playitEtat = "ok";
@@ -1443,7 +1457,34 @@ namespace SurvieGifi
                 ChangerEtat(Etat.Arrete, alerte ?? "Le serveur a été repris par quelqu'un d'autre.");
                 return;
             }
+            await MettreAJourPlugins();
+            if (perdu || jeton == null)
+            {
+                ChangerEtat(Etat.Arrete, alerte ?? "Le serveur a été repris par quelqu'un d'autre.");
+                return;
+            }
             LancerServeur();
+        }
+
+        // Plugins du serveur remis à leur dernière version (voir Plugins.MettreAJour), au plus
+        // une fois toutes les 12 h depuis ce PC. Sans réponse de GeyserMC ou de Hangar, le
+        // serveur se lance avec les plugins qu'il a.
+        async Task MettreAJourPlugins()
+        {
+            string dossier = Ici.Dossier;
+            string trace = Path.Combine(Path.GetDirectoryName(Ici.EtatLocal), "plugins-verifies.txt");
+            try { if (File.Exists(trace) && DateTime.Now - File.GetLastWriteTime(trace) < TimeSpan.FromHours(12)) return; }
+            catch { }
+            ChangerEtat(Etat.Synchro, "Recherche de mises à jour des plugins (Geyser, ViaVersion)…");
+            try
+            {
+                var faits = await Task.Run(() => Plugins.MettreAJour(dossier,
+                    (texte, fait, total) => Ui(() => Progression(texte, fait, total)), CancellationToken.None));
+                File.WriteAllText(trace, DateTime.Now.ToString("o"));
+                if (faits.Count > 0) Journal("[Appli] Plugins mis à jour : " + string.Join(", ", faits) + ".");
+            }
+            catch (Exception ex) { Journal("[Appli] Plugins pas mis à jour pour l'instant (lancement avec ceux du monde) : " + ex.Message); }
+            finally { Progression(null, 0, 0); }
         }
 
         async Task<bool> SynchroniserAvant(long generation)
@@ -1544,6 +1585,11 @@ namespace SurvieGifi
             maxJoueurs = LirePropriete("max-players", 20);
             joueurs.Clear();
             adresseJava = bedrockHote = bedrockPort = null;
+            annonceBedrock = options.TestAnnonce;
+            lancement++;
+            nxsOccupe = Creation.NetherNet;
+            nxsDepuis = DateTime.Now;
+            annonceEnAttente = nxsRessaye = nxsEchec = annonceDonnee = false;
             playitEtat = "";
             aEteEnLigne = false;
             debutEnLigne = 0;
@@ -1552,6 +1598,9 @@ namespace SurvieGifi
             synchro.SauverEtat();
             Journal("[Appli] Démarrage du serveur…");
             ChangerEtat(Etat.Demarrage, "Lancement du serveur…");
+            // Réglages Bedrock (NetherNet) remis à chaque lancement, même sur un monde d'avant.
+            try { Creation.ReglerGeyser(Ici.Dossier, null); }
+            catch (Exception ex) { Journal("[Appli] Réglages de Geyser pas vérifiés : " + ex.Message); }
 
             int go = MemoireJavaGo();
             var infos = new ProcessStartInfo(Chemins.Java,
@@ -1612,7 +1661,29 @@ namespace SurvieGifi
 
         void TraiterLigne(string ligne)
         {
+            // Le lien pour réclamer l'instance Warden donne la main sur l'adresse Bedrock : admin seulement.
+            if (Admin.Cle == null) ligne = LienWarden.Replace(ligne, "(lien réservé à l'admin)");
             Journal(ligne);
+            bool tunnel = actuel != null && actuel.Tunnel && !options.SansPlayit || options.TestAnnonce != null;
+            if (ligne.Contains("is a loopback address which only accepts connections") && tunnel)
+                Journal("[Appli] Avertissement sans objet ici : le tunnel playit relaie les joueurs Bedrock jusqu'à 127.0.0.1.");
+            // Fin d'une inscription chez Warden, réussie ou non (au lancement ou après un rechargement).
+            bool nxsFini = Creation.NetherNet && (ligne.Contains("Players can join at")
+                || ligne.Contains("Could not start the external signaling service") || ligne.Contains("Could not register with the external signaling service"));
+            if (nxsFini)
+            {
+                nxsOccupe = false;
+                nxsEchec = !ligne.Contains("Players can join at");
+                if (nxsEchec && !tunnel)
+                    Journal("[Appli] Sans tunnel playit, pas de NetherNet : les joueurs Bedrock ne peuvent pas entrer sur ce serveur.");
+                else if (nxsEchec && !annonceDonnee)
+                    Journal("[Appli] NetherNet pas démarré pour l'instant : au premier lancement, Geyser attend l'adresse du tunnel playit, puis l'appli le recharge.");
+                else if (nxsEchec)
+                    Journal("[Appli] Geyser n'a pas pu s'inscrire chez Warden : les joueurs Bedrock ne peuvent pas entrer pour l'instant (les joueurs Java, si).");
+            }
+            var w = AdresseWarden.Match(ligne);
+            if (w.Success) NoterAdresseWarden(w.Groups[1].Value.ToLowerInvariant(), w.Groups[2].Success ? w.Groups[2].Value : "443");
+            if (nxsFini) AppliquerAnnonce();
             bool change = false;
             if (etat == Etat.Demarrage && ligne.Contains("]: Done ("))
             {
@@ -1620,6 +1691,7 @@ namespace SurvieGifi
                 prochaineSynchro = DateTime.Now.Add(IntervalleEnvois());
                 ChangerEtat(Etat.EnLigne, options.SansPlayit ? "Serveur prêt (sans tunnel playit : test)."
                     : playitEtat == "ok" ? detail : "Serveur prêt. Connexion du tunnel playit.gg…");
+                AppliquerAnnonce();
                 if (options.AutoArret > 0) PlusTard(options.AutoArret, () => { if (etat == Etat.EnLigne) { var t = Arreter(null); } });
                 if (options.AutoPasser > 0) PlusTard(options.AutoPasser, LancerPassage);
                 if (options.TestPerte > 0) PlusTard(options.TestPerte, () =>
@@ -1652,6 +1724,70 @@ namespace SurvieGifi
             if (change) EnvoyerEtat();
             if (ligne.Contains("FAILED TO BIND"))
                 Journal("[Appli] Le port " + port + " est déjà utilisé : un autre serveur tourne peut-être déjà sur ce PC.");
+        }
+
+        // Geyser annonce à Warden l'« ip:port » du tunnel UDP. Il réécrit sa config en se chargeant :
+        // on la règle donc une fois le serveur prêt (et le tunnel connu), puis on recharge Geyser,
+        // qui se réinscrit avec la bonne adresse. Rien à faire si elle n'a pas changé depuis la
+        // dernière fois (même tunnel quel que soit le PC).
+        void AppliquerAnnonce()
+        {
+            if (!Creation.NetherNet || annonceBedrock == null || etat != Etat.EnLigne || serveur == null || serveur.HasExited) return;
+            // Rechargé pendant qu'il s'inscrit, Geyser n'arrive plus à s'inscrire (« State directory
+            // is already active ») : on attend la fin de son inscription, une minute au plus.
+            int attente = 61 - (int)(DateTime.Now - nxsDepuis).TotalSeconds;
+            if (nxsOccupe && attente > 0)
+            {
+                if (annonceEnAttente) return;
+                annonceEnAttente = true;
+                int n = lancement;
+                PlusTard(attente, () => { if (n != lancement) return; annonceEnAttente = false; AppliquerAnnonce(); });
+                return;
+            }
+            bool modifie;
+            try { modifie = Creation.ReglerGeyser(Ici.Dossier, annonceBedrock); }
+            catch (Exception ex) { Journal("[Appli] Adresse du tunnel Bedrock pas donnée à Geyser : " + ex.Message); return; }
+            annonceDonnee = true;
+            if (modifie)
+            {
+                Journal("[Appli] Adresse du tunnel Bedrock (" + annonceBedrock + ") donnée à Geyser : rechargement de Geyser.");
+                RechargerGeyser();
+            }
+            else if (nxsEchec && !nxsRessaye)
+            {
+                // Bonne adresse, mais inscription ratée (Warden injoignable, ou Geyser rechargé trop
+                // tôt : « State directory is already active ») : un essai de plus, un peu après.
+                nxsRessaye = true;
+                int n = lancement;
+                Journal("[Appli] Nouvel essai d'inscription de Geyser chez Warden dans 30 s.");
+                PlusTard(30, () => { if (n == lancement && nxsEchec && !nxsOccupe) RechargerGeyser(); });
+            }
+        }
+
+        void RechargerGeyser()
+        {
+            if (etat != Etat.EnLigne || serveur == null || serveur.HasExited) return;
+            nxsOccupe = true;
+            nxsDepuis = DateTime.Now;
+            EnvoyerCommande("geyser reload");
+        }
+
+        // « Players can join at https://xxx.wdn.gg » : l'adresse que tapent les joueurs Bedrock.
+        // L'inscription voyage avec le monde (plugins/Geyser-Spigot/nethernet), donc l'adresse reste
+        // la même d'un PC à l'autre ; le registre la retient pour ceux qui n'hébergent pas.
+        void NoterAdresseWarden(string hote, string portWarden)
+        {
+            if (hote == bedrockHote && portWarden == bedrockPort) return;
+            bedrockHote = hote;
+            bedrockPort = portWarden;
+            EnvoyerEtat();
+            if (actuel == null) return;
+            object connue, portConnu;
+            var a = actuel.Adresses;
+            if (a != null && a.TryGetValue("bedrock", out connue) && a.TryGetValue("portBedrock", out portConnu)
+                && Convert.ToString(connue) == hote && Convert.ToString(portConnu) == portWarden) return;
+            string code = actuel.Code;
+            Task.Run(() => SynchroDns(code, hote + ":" + portWarden));
         }
 
         void PlusTard(int secondes, Action action)
@@ -2208,15 +2344,23 @@ namespace SurvieGifi
                     prochainBedrock = CreerTunnel(secret, agent, "minecraft-bedrock", "udp", nomServeur + " (Bedrock)")
                         ? int.MaxValue : essai + 4;
 
+                // NetherNet : les joueurs Bedrock passent par l'adresse Warden (lue dans le journal de
+                // Geyser), le tunnel UDP n'est que l'adresse « ip:port » que Geyser annonce à Warden.
+                string annonce = bedrock != null && Creation.NetherNet ? AnnonceBedrock(bedrock) : null;
                 if (java != null || bedrock != null)
                 {
                     Ui(() =>
                     {
                         if (java != null) adresseJava = AdresseJava(java);
-                        if (bedrock != null)
+                        if (bedrock != null && !Creation.NetherNet)
                         {
                             bedrockHote = Domaine(bedrock);
                             bedrockPort = PortPublic(bedrock).ToString();
+                        }
+                        if (annonce != null && annonce != annonceBedrock)
+                        {
+                            annonceBedrock = annonce;
+                            AppliquerAnnonce();
                         }
                         EnvoyerEtat();
                     });
@@ -2233,18 +2377,23 @@ namespace SurvieGifi
 
         // Serveur créé par l'appli : le Worker met son adresse <nom>.exemple.com d'accord avec
         // ses tunnels (au premier hébergement, ou si playit a changé une adresse). Pour les
-        // autres serveurs, il répond juste « pas-de-dns ».
-        void SynchroDns(string code)
+        // autres serveurs, il répond juste « pas-de-dns ». bedrock : adresse Warden « hôte:port »
+        // vue dans le journal de Geyser, que le registre retient pour tous (NetherNet).
+        void SynchroDns(string code, string bedrock = null)
         {
             try
             {
-                var r = Nuage.Appeler("POST", "/dns", new Dictionary<string, object>(), null, null, 30000, code);
+                var corps = new Dictionary<string, object>();
+                if (bedrock != null) corps["bedrock"] = bedrock;
+                var r = Nuage.Appeler("POST", "/dns", corps, null, null, 30000, code);
                 string erreur = Json.Texte(r.Donnees, "erreur");
+                bool note = Json.Vrai(r.Donnees, "bedrockNote");
+                if (note) JournalUi("[Appli] Adresse Bedrock " + bedrock + " notée dans le cloud : tous les joueurs la voient.");
+                if (note || Json.Vrai(r.Donnees, "ok")) Ui(() => { var t = RafraichirInfos(); });
                 if (Json.Vrai(r.Donnees, "ok"))
                 {
                     if (Json.Nombre(r.Donnees, "ecrites") > 0)
                         JournalUi("[Appli] Adresse " + Json.Texte(Json.Dico(r.Donnees, "adresses"), "java") + " mise à jour : elle marchera partout d'ici quelques minutes.");
-                    Ui(() => { var t = RafraichirInfos(); });
                 }
                 else if (erreur == "dns-pris")
                     JournalUi("[Appli] L'adresse " + Json.Texte(r.Donnees, "nom") + " est prise par une autre entrée DNS : préviens l'admin.");
@@ -2306,6 +2455,21 @@ namespace SurvieGifi
             // Les domaines joinmc.link ont un enregistrement SRV : pas besoin de port côté Java.
             string domaine = Domaine(tunnel);
             return domaine.EndsWith("joinmc.link") ? domaine : domaine + ":" + PortPublic(tunnel);
+        }
+
+        // « ip:port » public du tunnel UDP : Geyser veut une IP (pas un nom) pour l'annoncer à Warden.
+        // Le domaine donné par playit (pas l'éventuel domaine perso, qui n'est qu'un alias).
+        static string AnnonceBedrock(Dictionary<string, object> tunnel)
+        {
+            string domaine = Json.Texte(tunnel, "assigned_domain") ?? Domaine(tunnel);
+            int portPublic = PortPublic(tunnel);
+            if (portPublic <= 0 || domaine == "?") return null;
+            try
+            {
+                var ip = Dns.GetHostAddresses(domaine).FirstOrDefault(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork);
+                return ip != null ? ip + ":" + portPublic : null;
+            }
+            catch { return null; }
         }
     }
 }

@@ -29,6 +29,8 @@ const ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";   // ni 0/O ni 1/I/L : rien 
 const DOMAINE = "exemple.com";
 const ZONE_DNS = "00000000000000000000000000000001";   // zone Cloudflare de exemple.com
 const SOUS_DOMAINES_GARDES = ["www", "mail", "smtp", "ftp", "api", "admin", "minecraft", "bedrock", "send"];
+const SHA_VIDE = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";   // sha256 d'un fichier vide
+const GZIP_VIDE = new Uint8Array([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0x0b, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 
 function json(donnees, statut = 200) {
   return new Response(JSON.stringify(donnees), {
@@ -252,6 +254,9 @@ async function synchroDns(env, id) {
   const adresses = { java: nom };
   if (t.java) adresses.playitJava = t.java.hote.endsWith(".joinmc.link") ? t.java.hote : t.java.hote + ":" + t.java.port;
   if (t.bedrock) Object.assign(adresses, { bedrock: nom, portBedrock: String(t.bedrock.port), playitBedrock: t.bedrock.hote });
+  // NetherNet : les joueurs Bedrock passent par l'adresse Warden notée par noterBedrock, pas par le tunnel.
+  const vieilles = s.adresses || {};
+  if (vieilles.nethernet) Object.assign(adresses, { bedrock: vieilles.bedrock, portBedrock: vieilles.portBedrock, nethernet: true });
   if (JSON.stringify(adresses) !== JSON.stringify(s.adresses || {})) {
     s.adresses = adresses;
     s.maj = Date.now();
@@ -263,6 +268,29 @@ async function synchroDns(env, id) {
 // Un joueur qui héberge demande la synchro à chaque mise en ligne : une fois par minute au
 // plus et par serveur, pour ne pas épuiser les appels à Cloudflare et playit.
 const derniereSynchroDns = new Map();
+
+// NetherNet (Bedrock 26.60) : Geyser s'inscrit chez Warden, et les joueurs Bedrock entrent par
+// <nom>.wdn.gg, port 443. Seul le journal de Geyser donne ce nom : l'appli qui héberge l'envoie
+// (champ « bedrock » de /dns). On n'accepte qu'une adresse Warden.
+function adresseWarden(v) {
+  const m = typeof v === "string" && v.trim().toLowerCase().match(/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.wdn\.gg)(?::(\d{1,5}))?$/);
+  if (!m) return null;
+  const port = m[3] ? parseInt(m[3], 10) : 443;
+  return port >= 1 && port <= 65535 ? { hote: m[1], port: String(port) } : null;
+}
+
+// Vrai si le registre a changé.
+async function noterBedrock(env, id, adr) {
+  const registre = await lireRegistre(env, true);
+  const s = registre.serveurs[id];
+  if (!s) return false;
+  const a = s.adresses || {};
+  if (a.nethernet && a.bedrock === adr.hote && String(a.portBedrock) === adr.port) return false;
+  s.adresses = { ...a, bedrock: adr.hote, portBedrock: adr.port, nethernet: true };
+  s.maj = Date.now();
+  await ecrireRegistre(env, registre);
+  return true;
+}
 
 async function routesAdmin(req, env, url) {
   const registre = await lireRegistre(env, true);
@@ -356,13 +384,20 @@ export default {
 
     // L'appli qui héberge a ses tunnels playit : le DNS du serveur suit (adresses lues chez playit).
     if (url.pathname === "/dns" && req.method === "POST") {
+      const corps = await req.json().catch(() => ({}));
+      let bedrockNote = false;
+      if (corps && corps.bedrock !== undefined) {
+        const adr = adresseWarden(corps.bedrock);
+        if (!adr) return json({ ok: false, erreur: "bedrock" }, 400);
+        bedrockNote = await noterBedrock(env, salon, adr);
+      }
       const avant = derniereSynchroDns.get(salon);
-      if (avant && Date.now() - avant.quand < 60000) return json(avant.resultat);
+      if (avant && Date.now() - avant.quand < 60000) return json({ ...avant.resultat, bedrockNote });
       let resultat;
       try { resultat = await synchroDns(env, salon); }
       catch (e) { resultat = { ok: false, erreur: "synchro", detail: String(e && e.message || e) }; }
       derniereSynchroDns.set(salon, { quand: Date.now(), resultat });
-      return json(resultat);
+      return json({ ...resultat, bedrockNote });
     }
 
     // Fichiers par contenu : directement entre l'appli et R2.
@@ -382,6 +417,13 @@ export default {
         if (await env.SEAU.head(cle)) {
           if (req.body) await req.body.pipeTo(new WritableStream());
           return json({ ok: true, deja: true });
+        }
+        // Fichier vide : les applis d'avant le 19/10/2026 envoient 0 octet au lieu d'un gzip (défaut
+        // de GZipStream). Son contenu est connu d'avance : on range le gzip vide, quoi qu'il arrive.
+        if (m[1] === SHA_VIDE) {
+          if (req.body) await req.body.pipeTo(new WritableStream());
+          await env.SEAU.put(cle, GZIP_VIDE);
+          return json({ ok: true });
         }
         // R2 refuse l'objet si les octets reçus ne correspondent pas au sha256 annoncé.
         try {

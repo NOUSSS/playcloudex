@@ -8,7 +8,10 @@ affiche en haut de la fenêtre de chaque serveur.
 
 Survie Lagon :
   - PC (Java) : minecraft.exemple.com (sans port)
-  - Téléphone (Bedrock) : bedrock.exemple.com, port 65398
+  - Téléphone, console (Bedrock) : l'adresse en .wdn.gg affichée dans
+    l'appli, port 443 (Minecraft Bedrock 26.40 ou plus récent).
+    L'ancienne adresse (bedrock.exemple.com, port 65398) ne marche plus :
+    Bedrock passe à NetherNet, sa nouvelle façon de se connecter.
 
 
 INSTALLER
