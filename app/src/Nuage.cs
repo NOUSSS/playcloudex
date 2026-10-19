@@ -244,9 +244,15 @@ namespace SurvieGifi
             }
         }
 
+        // Le GZipStream de .NET Framework n'écrit rien pour un fichier vide (permissions.yml de
+        // Paper 1.21.x, par exemple), et le Worker refuse un gzip de 0 octet : on envoie ce gzip
+        // vide complet (en-tête, bloc final, CRC et taille à zéro).
+        static readonly byte[] GzipVide = { 0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0x0b, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+
         public static void EnvoyerObjet(string hash, string fichierGz, string salon, string admin)
         {
             byte[] gz = File.ReadAllBytes(fichierGz);
+            if (gz.Length == 0) gz = GzipVide;
             string sha;
             using (var h = SHA256.Create()) sha = Hex(h.ComputeHash(gz));
             Reessayer(() =>
