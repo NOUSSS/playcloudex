@@ -9,12 +9,16 @@
 // L'interface est une page web (app\ui\index.html) affichée par WebView2.
 //
 // Compilation : app\src\compiler.ps1 (csc de .NET Framework 4.8, déjà présent sur Windows).
-// Options : --apercu (interface remplie d'exemples, sans rien lancer)
+// Options : --apercu (interface remplie d'exemples, sans rien lancer ; --apercu-sans-adresse : le
+//               serveur Test, sans adresse, avec « Lui donner une adresse » pour l'admin)
 //           --publier-appli (envoie cette version de l'appli dans le cloud : mise à jour pour tous)
 //           --serveur=<id> (serveur affiché au lancement, au lieu du dernier)
 //           --ajouter-code=<code> (comme si le joueur tapait ce code d'accès : test)
 //           --creer=<id>:<version>[:tunnel][:cle=valeur…] (crée le serveur « Essai <id> » comme le
-//               dialogue de l'admin, réglages compris, ex. :mode=creative:operateurs=Kenzo92 : test)
+//               dialogue de l'admin, réglages compris, ex. :mode=creative:operateurs=Kenzo92 ;
+//               :de=<id> avec :tunnel reprend l'adresse de ce serveur au lieu d'un nouvel agent : test)
+//           --prendre-adresse=<id> (l'adresse de ce serveur passe au serveur affiché, s'il n'en a pas :
+//               comme « Lui donner une adresse » de l'admin, test)
 //           --synchro-seule (réserve le serveur, met ce PC et le cloud d'accord sur le monde, rend la place, ferme)
 //           --sans-playit, --auto, --auto-arret=N, --auto-passer=N, --auto-relais, --fermer-apres,
 //           --test-perte=N (rend le verrou en douce N s après la mise en ligne, pour tester la reprise),
@@ -139,6 +143,7 @@ namespace SurvieGifi
         public string CodeTest;                         // code d'accès tapé tout seul au lancement (test)
         public string CreationTest;                     // « id:version[:tunnel] » : création lancée toute seule (test, admin)
         public string TestAnnonce;                      // « ip:port » donné à Geyser comme si c'était le tunnel UDP (test)
+        public string AdresseTest;                      // serveur dont l'adresse passe au serveur affiché (test, admin)
 
         public Options(string[] args)
         {
@@ -161,6 +166,8 @@ namespace SurvieGifi
             if (cr != null) CreationTest = cr.Substring("--creer=".Length);
             var an = args.FirstOrDefault(x => x.StartsWith("--test-annonce="));
             if (an != null) TestAnnonce = an.Substring("--test-annonce=".Length);
+            var ad = args.FirstOrDefault(x => x.StartsWith("--prendre-adresse="));
+            if (ad != null) AdresseTest = ad.Substring("--prendre-adresse=".Length);
         }
 
         static int Nombre(string[] args, string prefixe)
@@ -430,6 +437,8 @@ namespace SurvieGifi
         // Création d'un serveur (admin seulement, voir Creation.cs)
         bool creationEnCours;
         CancellationTokenSource annulCreation;
+        bool adresseEnCours;                  // l'admin donne une adresse au serveur affiché
+        CancellationTokenSource annulAdresse;
 
         public FenetrePrincipale(Options options)
         {
@@ -534,6 +543,7 @@ namespace SurvieGifi
                     minuteurNuage.Start();
                     TicNuage();
                     if (options.CodeTest != null) AjouterCode(options.CodeTest);
+                    if (options.AdresseTest != null) PlusTard(5, () => DonnerAdresse(options.AdresseTest));
                     if (options.CreationTest != null)
                     {
                         // Un peu plus tard : le premier tour du cloud (sondage, mise à jour) est passé.
@@ -542,10 +552,12 @@ namespace SurvieGifi
                         var reglages = new Dictionary<string, object>();
                         foreach (var kv in p.Skip(2).Where(x => x.IndexOf('=') > 0))
                             reglages[kv.Substring(0, kv.IndexOf('='))] = kv.Substring(kv.IndexOf('=') + 1);
+                        object de;
+                        if (reglages.TryGetValue("de", out de)) reglages.Remove("de");
                         PlusTard(5, () => Creer(new Dictionary<string, object>
                         {
                             { "id", p[0] }, { "nom", "Essai " + p[0] }, { "version", p.Length > 1 ? p[1] : null },
-                            { "tunnel", p.Skip(2).Contains("tunnel") }, { "reglages", reglages }
+                            { "tunnel", p.Skip(2).Contains("tunnel") }, { "de", de }, { "reglages", reglages }
                         }));
                     }
                     break;
@@ -614,6 +626,15 @@ namespace SurvieGifi
                     break;
                 case "annulerCreation":
                     if (annulCreation != null) annulCreation.Cancel();
+                    break;
+                case "infosAdresses":
+                    InfosAdresses();
+                    break;
+                case "donnerAdresse":
+                    DonnerAdresse(Json.Texte(message, "de"));
+                    break;
+                case "annulerAdresse":
+                    if (annulAdresse != null) annulAdresse.Cancel();
                     break;
                 case "fermer":
                     if (annulCreation != null) annulCreation.Cancel();
@@ -812,7 +833,7 @@ namespace SurvieGifi
         bool EstAdmin { get { return apercu || Admin.Cle != null; } }
 
         // Ce que propose le dialogue de création : les versions de Minecraft, les identifiants
-        // déjà pris, et combien de serveurs ont un tunnel (playit gratuit n'en permet que deux).
+        // déjà pris, et les adresses déjà données (playit gratuit n'en permet que deux).
         async void InfosCreation()
         {
             if (!EstAdmin) return;
@@ -821,7 +842,7 @@ namespace SurvieGifi
             {
                 reponse["versions"] = new[] { "26.3", "26.2", "26.1.2", "1.21.11", "1.21.10" };
                 reponse["ids"] = MesServeurs.Liste.Select(s => s.Id).ToArray();
-                reponse["tunnels"] = 1;
+                AjouterAdresses(reponse, RegistreApercu());
                 Poster(reponse);
                 return;
             }
@@ -832,7 +853,7 @@ namespace SurvieGifi
                 var serveurs = Json.Dico(r.Donnees, "serveurs") ?? new Dictionary<string, object>();
                 reponse["versions"] = versions.ToArray();
                 reponse["ids"] = serveurs.Keys.ToArray();
-                reponse["tunnels"] = serveurs.Values.OfType<Dictionary<string, object>>().Count(s => !string.IsNullOrEmpty(Json.Texte(s, "playit")));
+                AjouterAdresses(reponse, r.Donnees);
             }
             catch (AccesRefuseException) { reponse["erreur"] = "la clé d'admin de ce PC est refusée par le cloud"; }
             catch (Exception ex) { reponse["erreur"] = ex.Message; }
@@ -856,6 +877,7 @@ namespace SurvieGifi
                 Version = Json.Texte(m, "version"), Tunnel = Json.Vrai(m, "tunnel"),
                 Reglages = ReglagesServeur.Depuis(Json.Dico(m, "reglages"))
             };
+            if (c.Tunnel && !string.IsNullOrEmpty(Json.Texte(m, "de"))) c.PrendreAdresseDe = Json.Texte(m, "de");
             annulCreation = new CancellationTokenSource();
             c.Annulation = annulCreation.Token;
             var derniere = DateTime.MinValue;
@@ -874,7 +896,8 @@ namespace SurvieGifi
             creationEnCours = true;
             EnvoyerEtat();
             Journal("[Appli] Création du serveur « " + c.Nom + " » (Minecraft " + c.Version +
-                (c.Tunnel ? ", " + c.Id + ".exemple.com" : ", sans tunnel") + ")…");
+                (c.Tunnel ? ", " + c.Id + ".exemple.com" : ", sans tunnel") +
+                (c.PrendreAdresseDe != null ? ", adresse reprise à « " + c.PrendreAdresseDe + " »" : "") + ")…");
 
             Dictionary<string, object> d = null;
             string erreur = null;
@@ -895,16 +918,20 @@ namespace SurvieGifi
             }
 
             Journal("[Appli] Serveur « " + c.Nom + " » créé.");
+            if (c.PrendreAdresseDe != null)
+                Journal("[Appli] « " + c.PrendreAdresseDe + " » n'a plus d'adresse : son monde reste dans le cloud, et on ne le rejoint plus que depuis le PC qui l'héberge.");
             foreach (var remarque in c.Remarques) Journal("[Appli] À noter : " + remarque + ".");
             PosterCreation(new Dictionary<string, object>
             {
                 { "fini", true }, { "code", c.Code }, { "nom", c.Nom }, { "adresse", c.Tunnel ? c.Id + ".exemple.com" : null },
-                { "remarques", c.Remarques.ToArray() }
+                { "de", c.PrendreAdresseDe }, { "remarques", c.Remarques.ToArray() }
             });
             if (apercu) { EnvoyerEtat(); return; }
             var s = new InfosServeur { Id = c.Id, Code = c.Code };
             s.MajDepuis(d);
             MesServeurs.Ajouter(s);
+            var donneur = c.PrendreAdresseDe != null ? MesServeurs.Trouver(c.PrendreAdresseDe) : null;
+            if (donneur != null) RafraichirServeur(donneur);
             // Premier hébergement tout de suite : le monde part dans le cloud (les potes en ont
             // besoin pour héberger à leur tour), et le tunnel puis l'adresse se créent.
             if (PeutChanger())
@@ -925,7 +952,7 @@ namespace SurvieGifi
         async Task<Dictionary<string, object>> SimulerCreation(Creation c)
         {
             var etapes = new List<string[]> { new[] { "verif", "Vérification du nom et de l'adresse…" } };
-            if (c.Tunnel) etapes.Add(new[] { "playit", "Valide l'ajout du tunnel sur playit.gg (une page vient de s'ouvrir dans ton navigateur)." });
+            if (c.Tunnel && c.PrendreAdresseDe == null) etapes.Add(new[] { "playit", "Valide l'ajout du tunnel sur playit.gg (une page vient de s'ouvrir dans ton navigateur)." });
             etapes.Add(new[] { "telechargement", "1/5 : Paper " + c.Version + " build 12…" });
             etapes.Add(new[] { "lancement", "Premier lancement de Paper (création du monde)…" });
             etapes.Add(new[] { "enregistrement", "Enregistrement du serveur…" });
@@ -943,6 +970,161 @@ namespace SurvieGifi
             }
             c.Code = "ABCD-EFGH-JKMN";
             return new Dictionary<string, object>();
+        }
+
+        // ---------------------------------------------------------------- adresses playit (admin)
+
+        // Une adresse = un agent playit (gratuit : 2 au plus, playitMax du registre avec Premium).
+        // Celles qui peuvent passer à un autre serveur : le Worker en tient le DNS (pas Survie Lagon,
+        // dont l'adresse est réglée à la main).
+        void AjouterAdresses(Dictionary<string, object> reponse, Dictionary<string, object> registre)
+        {
+            var avec = new List<object>();
+            foreach (var kv in Json.Dico(registre, "serveurs") ?? new Dictionary<string, object>())
+            {
+                var s = kv.Value as Dictionary<string, object>;
+                if (s == null || string.IsNullOrEmpty(Json.Texte(s, "playit"))) continue;
+                string dns = Json.Texte(s, "dns");
+                avec.Add(new Dictionary<string, object> { { "id", kv.Key }, { "nom", Json.Texte(s, "nom") ?? kv.Key }, { "adresse", dns }, { "cessible", dns != null } });
+            }
+            long max = Json.Nombre(registre, "playitMax");
+            reponse["tunnels"] = avec.Count;
+            reponse["max"] = max > 0 ? max : 2;
+            reponse["adresses"] = avec.ToArray();
+            // Adresse qu'aurait le serveur affiché : son sous-domaine gardé, sinon son identifiant.
+            var actuelCloud = actuel != null ? Json.Dico(Json.Dico(registre, "serveurs"), actuel.Id) : null;
+            if (actuel != null) reponse["pour"] = Json.Texte(actuelCloud, "dns") ?? actuel.Id + ".exemple.com";
+        }
+
+        // Aperçu : Survie Lagon (adresse à la main) et Créatif ont les deux adresses de playit gratuit.
+        Dictionary<string, object> RegistreApercu()
+        {
+            return new Dictionary<string, object>
+            {
+                { "playitMax", 2 },
+                { "serveurs", new Dictionary<string, object>
+                    {
+                        { "principal", new Dictionary<string, object> { { "nom", "Survie Lagon" }, { "playit", "x" } } },
+                        { "creatif", new Dictionary<string, object> { { "nom", "Créatif" }, { "playit", "x" }, { "dns", "creatif.exemple.com" } } },
+                        { "test", new Dictionary<string, object> { { "nom", "Test" } } }
+                    } }
+            };
+        }
+
+        // Ce que propose la fenêtre « Lui donner une adresse » : les adresses déjà données.
+        async void InfosAdresses()
+        {
+            if (!EstAdmin) return;
+            var reponse = new Dictionary<string, object> { { "type", "infosAdresses" } };
+            if (apercu) { AjouterAdresses(reponse, RegistreApercu()); Poster(reponse); return; }
+            try
+            {
+                var r = await Task.Run(() => Nuage.Appeler("GET", "/admin/serveurs", null, null, Admin.Cle, 15000, ""));
+                AjouterAdresses(reponse, r.Donnees);
+            }
+            catch (AccesRefuseException) { reponse["erreur"] = "la clé d'admin de ce PC est refusée par le cloud"; }
+            catch (Exception ex) { reponse["erreur"] = ex.Message; }
+            Poster(reponse);
+        }
+
+        // Serveur affiché sans adresse (créé sans tunnel, ou dont l'adresse est passée à un autre) :
+        // l'admin lui en donne une, toute neuve (nouvel agent validé sur playit.gg) s'il en reste,
+        // sinon celle du serveur « de », qui garde son monde mais n'est plus joignable que depuis le
+        // PC qui l'héberge.
+        async void DonnerAdresse(string de)
+        {
+            var s = actuel;
+            if (!EstAdmin || s == null || s.Tunnel || adresseEnCours) return;
+            if (de == "") de = null;
+            adresseEnCours = true;
+            annulAdresse = new CancellationTokenSource();
+            var jetonAdresse = annulAdresse.Token;
+            Journal("[Appli] " + (de != null ? "L'adresse de « " + de + " » passe à « " + s.Nom + " »…" : "Nouvelle adresse pour « " + s.Nom + " »…"));
+            string erreur = null;
+            bool annule = false;
+            try
+            {
+                if (apercu) await Task.Delay(de != null ? 1500 : 4000, jetonAdresse);
+                else await Task.Run(() => DonnerAdresseCloud(s, de, jetonAdresse));
+            }
+            catch (OperationCanceledException) { annule = true; }
+            catch (AccesRefuseException) { erreur = "la clé d'admin de ce PC est refusée par le cloud"; }
+            catch (Exception ex) { erreur = ex.Message; }
+            adresseEnCours = false;
+            annulAdresse = null;
+            if (annule || erreur != null)
+            {
+                Journal("[Appli] Adresse de « " + s.Nom + " » " + (annule ? "pas changée (annulé)." : "pas changée : " + erreur));
+                PosterAdresse(new Dictionary<string, object> { { annule ? "annule" : "erreur", annule ? (object)true : erreur } });
+                return;
+            }
+            Journal("[Appli] « " + s.Nom + " » a maintenant une adresse : elle marchera dès son prochain démarrage.");
+            if (de != null) Journal("[Appli] « " + de + " » n'a plus d'adresse : son monde reste dans le cloud, et on ne le rejoint plus que depuis le PC qui l'héberge.");
+            PosterAdresse(new Dictionary<string, object> { { "fini", true }, { "de", de } });
+            if (apercu) return;
+            RafraichirServeur(s);
+            var donneur = de != null ? MesServeurs.Trouver(de) : null;
+            if (donneur != null) RafraichirServeur(donneur);
+        }
+
+        void DonnerAdresseCloud(InfosServeur s, string de, CancellationToken jeton)
+        {
+            var r = Nuage.Appeler("GET", "/admin/serveurs", null, null, Admin.Cle, 15000, "");
+            var enregistre = Json.Dico(Json.Dico(r.Donnees, "serveurs"), s.Id);
+            if (enregistre == null) throw new Exception("ce serveur n'est pas dans le registre du cloud");
+            string dns = Json.Texte(enregistre, "dns");
+            var corps = new Dictionary<string, object>
+            {
+                { "id", s.Id }, { "dns", dns != null && dns.EndsWith(".exemple.com") ? dns.Substring(0, dns.Length - ".exemple.com".Length) : s.Id }
+            };
+            string fichier = null;
+            if (de != null) corps["prendreAdresseDe"] = de;
+            else
+            {
+                // Nouvel agent : sa clé attend à part tant qu'elle n'est pas enregistrée (un nouvel
+                // essai la reprend au lieu d'en créer un autre sur le compte playit).
+                fichier = Path.Combine(Path.GetDirectoryName(ServeurLocal.Pour(s.Id).Playit), "playit-nouveau.toml");
+                var c = new Creation
+                {
+                    Id = s.Id, Annulation = jeton,
+                    Etape = (etape, texte, fait, total) => Ui(() => PosterAdresse(new Dictionary<string, object> { { "texte", texte } })),
+                    LienPlayit = url => Ui(() =>
+                    {
+                        OuvrirLien(url);
+                        PosterAdresse(new Dictionary<string, object> { { "lien", url } });
+                    })
+                };
+                corps["playit"] = c.ClePlayit(fichier);
+            }
+            jeton.ThrowIfCancellationRequested();
+            Creation.Verifier(Nuage.Appeler("POST", "/admin/serveur", corps, null, Admin.Cle, 30000, ""));
+            if (fichier != null)
+            {
+                try { File.Delete(fichier); }
+                catch { }
+            }
+        }
+
+        void PosterAdresse(Dictionary<string, object> m)
+        {
+            m["type"] = "adresse";
+            Poster(m);
+        }
+
+        // Infos à jour d'un serveur de la liste (son adresse a changé) : la clé playit qu'il n'a
+        // plus est effacée de ce PC, celle qu'il vient d'avoir y est écrite.
+        async void RafraichirServeur(InfosServeur s)
+        {
+            if (s == actuel) { await RafraichirInfos(); return; }
+            try
+            {
+                var r = await Task.Run(() => Nuage.Appeler("GET", "/serveur", null, null, null, 15000, s.Code));
+                if (!r.Ok) return;
+                s.MajDepuis(r.Donnees);
+                MesServeurs.Enregistrer();
+                EnvoyerEtat();
+            }
+            catch { }
         }
 
         // Installation d'avant les codes : l'ancienne clé partagée donne le code de son serveur.
@@ -1196,6 +1378,15 @@ namespace SurvieGifi
                 { "hebergeur", new Dictionary<string, object> { { "pseudo", "lucas889" }, { "etat", "enligne" }, { "joueurs", new[] { "lucas889", "Tom" } } } }
             });
             etatsAutres["test"] = Resume(new Dictionary<string, object>());
+            if (args.Contains("--apercu-sans-adresse"))
+            {
+                // Le serveur Test, sans adresse : la fenêtre « Lui donner une adresse » de l'admin.
+                actuel = MesServeurs.Trouver("test");
+                Text = "Serveur Minecraft – Test";
+                Journal("[Appli] Prêt. Clique sur Démarrer pour lancer le serveur.");
+                EnvoyerEtat();
+                return;
+            }
             actuel = lagon;
             Text = "Serveur Minecraft – " + lagon.Nom;
             if (args.Contains("--apercu-arrete"))
@@ -2367,6 +2558,8 @@ namespace SurvieGifi
                 }
                 if (java != null && bedrock != null)
                 {
+                    AjusterTunnel(secret, java, nomServeur + " (Java)");
+                    AjusterTunnel(secret, bedrock, nomServeur + " (Bedrock)");
                     InfoPlayit("ok", "Tunnel playit.gg prêt : tes potes peuvent se connecter.");
                     return true;
                 }
@@ -2399,6 +2592,29 @@ namespace SurvieGifi
                     JournalUi("[Appli] L'adresse " + Json.Texte(r.Donnees, "nom") + " est prise par une autre entrée DNS : préviens l'admin.");
                 else if (erreur == "synchro" || erreur == "jeton-dns" || erreur == "pas-de-tunnel")
                     JournalUi("[Appli] Adresse du serveur pas mise à jour pour l'instant (" + (Json.Texte(r.Donnees, "detail") ?? erreur) + ").");
+            }
+            catch { }
+        }
+
+        // Tunnel venu d'un autre serveur (l'admin lui a pris son adresse) : il porte encore le nom de
+        // l'autre, et vise peut-être un autre port local. Les tunnels faits à la main (Survie Lagon)
+        // gardent leur nom.
+        void AjusterTunnel(string secret, Dictionary<string, object> tunnel, string nom)
+        {
+            string id = Json.Texte(tunnel, "id"), avant = Json.Texte(tunnel, "name") ?? "";
+            if (id == null) return;
+            try
+            {
+                long local = Json.Nombre(tunnel, "local_port");
+                if (local > 0 && local != port)
+                {
+                    var r = Playit.Appeler("/tunnels/update", new Dictionary<string, object>
+                        { { "tunnel_id", id }, { "local_ip", "127.0.0.1" }, { "local_port", port }, { "agent_id", null }, { "enabled", true } }, secret);
+                    JournalUi("[playit] Tunnel « " + avant + " » dirigé vers le port " + port + (r.Statut == "success" ? "." : " : refusé (" + r.Brut + ")."));
+                }
+                string suffixe = nom.Substring(nom.LastIndexOf(" ("));
+                if (avant != nom && avant.EndsWith(suffixe))
+                    Playit.Appeler("/tunnels/rename", new Dictionary<string, object> { { "tunnel_id", id }, { "name", nom } }, secret);
             }
             catch { }
         }

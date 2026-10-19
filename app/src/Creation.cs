@@ -1,7 +1,9 @@
 // Création d'un serveur depuis l'appli, réservée à l'admin (sa clé n'est que sur son PC,
 // dans app\src\cle-admin.txt, jamais distribuée) :
 // 1. le Worker vérifie l'identifiant et le sous-domaine (rien n'est encore enregistré) ;
-// 2. l'admin valide un nouvel agent playit sur playit.gg : on en récupère la clé ;
+// 2. l'admin valide un nouvel agent playit sur playit.gg : on en récupère la clé. Quand le
+//    compte playit n'en permet pas plus, il choisit plutôt un serveur dont l'adresse (l'agent)
+//    passera au nouveau à l'étape 5 : celui-là garde son monde, mais plus d'adresse ;
 // 3. Paper et les plugins de tous les serveurs (Geyser, Floodgate, ViaVersion,
 //    ViaBackwards) sont téléchargés dans serveurs\<id>.creation, sha256 vérifiés ;
 // 4. un premier lancement de Paper crée le monde et les réglages : s'il échoue, rien
@@ -281,6 +283,7 @@ namespace SurvieGifi
     {
         public string Id, Nom, Version;
         public bool Tunnel;
+        public string PrendreAdresseDe;                        // serveur dont l'adresse passe à celui-ci (null : nouvel agent)
         public ReglagesServeur Reglages = new ReglagesServeur();
         public readonly List<string> Remarques = new List<string>();   // réglages qui n'ont pas pris
         public string Code;                                    // code d'accès, une fois enregistré
@@ -308,7 +311,7 @@ namespace SurvieGifi
             Verifier(Nuage.Appeler("POST", "/admin/serveur", corps, null, Admin.Cle, 30000, ""));
 
             string clePlayit = null;
-            if (Tunnel) clePlayit = ClePlayit();
+            if (Tunnel && PrendreAdresseDe == null) clePlayit = ClePlayit(FichierPlayit);
 
             string temp = Dossier + ".creation";
             if (Directory.Exists(temp)) Directory.Delete(temp, true);
@@ -327,7 +330,8 @@ namespace SurvieGifi
                 throw;
             }
 
-            Etape("enregistrement", "Enregistrement du serveur…", 0, 0);
+            Etape("enregistrement", PrendreAdresseDe != null && Tunnel
+                ? "Enregistrement du serveur (l'adresse de « " + PrendreAdresseDe + " » passe à celui-ci)…" : "Enregistrement du serveur…", 0, 0);
             corps = Corps();
             if (clePlayit != null) corps["playit"] = clePlayit;
             var r = Nuage.Appeler("POST", "/admin/serveur", corps, null, Admin.Cle, 30000, "");
@@ -352,15 +356,23 @@ namespace SurvieGifi
         {
             var corps = new Dictionary<string, object> { { "id", Id }, { "nom", Nom }, { "nouveau", true }, { "adresses", new Dictionary<string, object>() } };
             if (Tunnel) corps["dns"] = Id;
+            if (Tunnel && PrendreAdresseDe != null) corps["prendreAdresseDe"] = PrendreAdresseDe;
             return corps;
         }
 
-        static void Verifier(ReponseNuage r)
+        public static void Verifier(ReponseNuage r)
         {
             if (r.Ok) return;
             string erreur = Json.Texte(r.Donnees, "erreur");
+            string donneur = "« " + Json.Texte(r.Donnees, "donneur") + " »";
             switch (erreur)
             {
+                case "heberge": throw new Exception(donneur + " est hébergé par " + Json.Texte(r.Donnees, "pseudo") + " en ce moment : son adresse ne peut pas changer de serveur tant qu'il tourne");
+                case "dns-manuel": throw new Exception("l'adresse de " + donneur + " est réglée à la main : elle ne peut pas passer à un autre serveur");
+                case "sans-adresse": throw new Exception(donneur + " n'a plus d'adresse à donner");
+                case "absent": throw new Exception("le serveur " + donneur + " n'existe plus");
+                case "donneur": throw new Exception("serveur à couper invalide");
+                case "synchro": throw new Exception("l'adresse de " + donneur + " n'a pas pu être retirée du DNS : " + Json.Texte(r.Donnees, "detail"));
                 case "existe": throw new Exception("un serveur porte déjà cette adresse");
                 case "dns-pris": throw new Exception(Json.Texte(r.Donnees, "nom") + " est déjà utilisé : choisis une autre adresse");
                 case "sous-domaine": throw new Exception("cette adresse est réservée ou invalide");
@@ -372,12 +384,14 @@ namespace SurvieGifi
             }
         }
 
-        string ClePlayit()
+        // Clé d'un agent playit tout neuf, rangée dans fichier dès qu'elle est obtenue. Aussi pour
+        // donner une adresse à un serveur qui n'en a pas (ServeurMinecraft.DonnerAdresse).
+        public string ClePlayit(string fichier)
         {
             string gardee = null;
             try
             {
-                var m = File.Exists(FichierPlayit) ? Regex.Match(File.ReadAllText(FichierPlayit), "secret_key\\s*=\\s*\"([0-9a-fA-F]+)\"") : null;
+                var m = File.Exists(fichier) ? Regex.Match(File.ReadAllText(fichier), "secret_key\\s*=\\s*\"([0-9a-fA-F]+)\"") : null;
                 if (m != null && m.Success) gardee = m.Groups[1].Value;
             }
             catch { }
@@ -387,8 +401,8 @@ namespace SurvieGifi
                 if (Playit.Appeler("/agents/rundata", new Dictionary<string, object>(), gardee).Statut == "success") return gardee;
             }
             string cle = NouvelAgent();
-            Directory.CreateDirectory(Path.GetDirectoryName(FichierPlayit));
-            File.WriteAllText(FichierPlayit, "secret_key = \"" + cle + "\"\n");
+            Directory.CreateDirectory(Path.GetDirectoryName(fichier));
+            File.WriteAllText(fichier, "secret_key = \"" + cle + "\"\n");
             return cle;
         }
 

@@ -11,7 +11,9 @@
 //
 // - Les serveurs créés depuis l'appli (admin) ont une adresse <sous-domaine>.exemple.com :
 //   le Worker en tient le DNS à jour d'après leurs tunnels playit (secret CF_DNS : jeton
-//   Cloudflare limité à l'édition DNS de exemple.com).
+//   Cloudflare limité à l'édition DNS de exemple.com). Quand le compte playit n'a plus
+//   d'agent libre, l'admin peut faire passer l'adresse (l'agent) d'un serveur à un autre :
+//   le premier garde son monde, mais n'est plus joignable que depuis le PC qui l'héberge.
 //
 // Accès : l'en-tête X-Code (code d'accès d'un serveur) n'ouvre que ce serveur, plus
 // la lecture de l'appli. X-Admin ouvre tout. X-Cle (ancienne clé partagée, avant les
@@ -29,6 +31,7 @@ const ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";   // ni 0/O ni 1/I/L : rien 
 const DOMAINE = "exemple.com";
 const ZONE_DNS = "00000000000000000000000000000001";   // zone Cloudflare de exemple.com
 const SOUS_DOMAINES_GARDES = ["www", "mail", "smtp", "ftp", "api", "admin", "minecraft", "bedrock", "send"];
+const PLAYIT_MAX = 2;              // playit gratuit : 2 agents, donc 2 serveurs avec adresse (registre.playitMax sinon)
 const SHA_VIDE = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";   // sha256 d'un fichier vide
 const GZIP_VIDE = new Uint8Array([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0x0b, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 
@@ -183,6 +186,27 @@ async function dnsLibre(env, id, nom) {
   return true;
 }
 
+// Retire les entrées DNS d'un serveur (seulement celles à sa marque) : son adresse ne mène plus nulle part.
+async function effacerDns(env, id, nom) {
+  for (const n of [nom, "_minecraft._tcp." + nom])
+    for (const e of await entreesDns(env, n))
+      if ((e.comment || "").includes(marque(id))) await cloudflare(env, "DELETE", "/dns_records/" + e.id);
+}
+
+// L'adresse d'un serveur (son agent playit) peut passer à un autre s'il en a une, si le Worker
+// en tient le DNS (pas une adresse faite à la main, comme minecraft.exemple.com) et si personne
+// ne l'héberge ni ne s'apprête à le reprendre. Renvoie null, ou le refus à transmettre à l'appli.
+async function refusCession(env, registre, id) {
+  const s = registre.serveurs[id];
+  if (!s) return { erreur: "absent" };
+  if (!s.playit) return { erreur: "sans-adresse" };
+  if (!s.dns) return { erreur: "dns-manuel" };
+  const stub = env.COORD.get(env.COORD.idFromName(id));
+  const v = await (await stub.fetch(new Request("https://coordinateur/etat", { headers: { "x-salon": id } }))).json();
+  const qui = v.hebergeur || v.reserve;
+  return qui ? { erreur: "heberge", pseudo: qui.pseudo } : null;
+}
+
 // Tunnels du serveur, lus chez playit avec sa clé : on ne croit jamais une adresse
 // envoyée par un joueur.
 async function tunnelsPlayit(env, secret) {
@@ -294,7 +318,7 @@ async function noterBedrock(env, id, adr) {
 
 async function routesAdmin(req, env, url) {
   const registre = await lireRegistre(env, true);
-  if (url.pathname === "/admin/serveurs" && req.method === "GET") return json(registre);
+  if (url.pathname === "/admin/serveurs" && req.method === "GET") return json({ ...registre, playitMax: registre.playitMax || PLAYIT_MAX });
   if (url.pathname === "/admin/serveur" && req.method === "POST") {
     const corps = await req.json().catch(() => ({}));
     if (!idValide(corps.id)) return json({ erreur: "id" }, 400);
@@ -316,14 +340,47 @@ async function routesAdmin(req, env, url) {
       if (autre || !(await dnsLibre(env, corps.id, nom))) return json({ erreur: "dns-pris", nom }, 409);
       s.dns = nom;
     }
+    // prendreAdresseDe : l'adresse (agent playit) d'un autre serveur passe à celui-ci, quand
+    // playit n'en permet pas plus. L'autre garde son monde et son sous-domaine, mais plus de DNS.
+    const de = corps.prendreAdresseDe;
+    if (de !== undefined) {
+      if (!idValide(de) || de === corps.id || corps.playit !== undefined) return json({ erreur: "donneur" }, 400);
+      if (!s.dns) return json({ erreur: "sous-domaine" }, 400);
+      if (!env.CF_DNS) return json({ erreur: "jeton-dns" }, 409);
+      const refus = await refusCession(env, registre, de);
+      if (refus) return json({ ...refus, donneur: de }, 409);
+    }
     // essai : tout vérifier sans rien enregistrer (l'appli le fait avant de télécharger quoi que ce soit).
     if (corps.essai) return json({ ok: true, essai: true });
     if (!s.code || corps.nouveauCode) {
       do s.code = nouveauCode(); while (serveurDuCode(registre, s.code));
     }
+    if (de !== undefined) {
+      const d = registre.serveurs[de];
+      try { await effacerDns(env, de, d.dns); }
+      catch (e) { return json({ erreur: "synchro", detail: String(e && e.message || e) }, 409); }
+      s.playit = d.playit;
+      d.playit = null;
+      d.adresses = {};
+      d.maj = Date.now();
+      derniereSynchroDns.delete(de);
+    }
+    derniereSynchroDns.delete(corps.id);
     registre.serveurs[corps.id] = s;
     await ecrireRegistre(env, registre);
     return json({ ok: true, id: corps.id, ...s });
+  }
+  // Réglages de tous les serveurs : playitMax, nombre d'adresses que permet le compte playit
+  // (2 en gratuit, plus avec Premium).
+  if (url.pathname === "/admin/reglages" && req.method === "POST") {
+    const corps = await req.json().catch(() => ({}));
+    if (corps.playitMax !== undefined) {
+      const n = Number(corps.playitMax);
+      if (!Number.isInteger(n) || n < 1 || n > 100) return json({ erreur: "playitMax" }, 400);
+      registre.playitMax = n;
+      await ecrireRegistre(env, registre);
+    }
+    return json({ ok: true, playitMax: registre.playitMax || PLAYIT_MAX });
   }
   if (url.pathname === "/admin/dns" && req.method === "POST") {
     const corps = await req.json().catch(() => ({}));

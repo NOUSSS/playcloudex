@@ -11,11 +11,14 @@
 #       prochain hébergeur y envoie alors son dossier). N'efface rien ; personne ne doit héberger.
 #   serveurs.ps1 -Id survie2 -Dns           serveur créé depuis l'appli : remet son adresse
 #       <id>.exemple.com d'accord avec ses tunnels playit (l'appli le fait à chaque hébergement).
+#   serveurs.ps1 -MaxAdresses 8             nombre d'adresses (agents) que permet le compte playit :
+#       2 en gratuit (par défaut), plus avec Premium. Au-delà, l'appli propose de reprendre
+#       l'adresse d'un autre serveur (création, « Lui donner une adresse »).
 # Ce qui n'est pas donné ne change pas. -Url et -Admin : un autre Worker (tests) ; par
 # défaut, l'adresse de app\connexion.txt et la clé d'admin de app\src\cle-admin.txt.
 param([string]$Id, [string]$Nom, [string]$Java, [string]$Bedrock, [string]$PortBedrock,
       [string]$PlayitJava, [string]$PlayitBedrock, [string]$Playit, [switch]$SansPlayit,
-      [switch]$NouveauCode, [switch]$Reparer, [switch]$Dns, [string]$Url, [string]$Admin)
+      [switch]$NouveauCode, [switch]$Reparer, [switch]$Dns, [int]$MaxAdresses, [string]$Url, [string]$Admin)
 $ErrorActionPreference = 'Stop'
 $ici = Split-Path -Parent $MyInvocation.MyCommand.Path
 $racine = (Resolve-Path (Join-Path $ici '..\..')).Path
@@ -35,13 +38,24 @@ function Afficher($id, $s) {
     if ($s.dns) { Write-Host ("  Adresse DNS  : {0} (tenue à jour par le Worker)" -f $s.dns) }
     if ($a -and $a.java) { Write-Host ("  Java         : {0}" -f $a.java) }
     if ($a -and $a.bedrock) { Write-Host ("  Bedrock      : {0} port {1}" -f $a.bedrock, $a.portBedrock) }
+    if (-not $s.playit -and $s.dns) { $tunnel = 'non (adresse passée à un autre serveur, sous-domaine gardé)' }
     Write-Host ("  Tunnel playit: {0}" -f $tunnel)
 }
 
 $registre = Invoke-RestMethod -Uri "$Url/admin/serveurs" -Headers $entetes
+if ($MaxAdresses) {
+    $json = ConvertTo-Json -InputObject @{ playitMax = $MaxAdresses }
+    $r = Invoke-RestMethod -Method Post -Uri "$Url/admin/reglages" -Headers $entetes `
+        -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($json))
+    Write-Host ("Adresses playit : {0} au plus." -f $r.playitMax)
+    return
+}
 if (-not $Id) {
     $liste = @($registre.serveurs.PSObject.Properties)
     if ($liste.Count -eq 0) { Write-Host 'Aucun serveur enregistré.' }
+    $avecAdresse = @($liste | Where-Object { $_.Value.playit }).Count
+    $max = if ($registre.playitMax) { $registre.playitMax } else { 2 }
+    Write-Host ("Adresses playit : {0} sur {1}" -f $avecAdresse, $max)
     foreach ($p in $liste) { Afficher $p.Name $p.Value }
     return
 }

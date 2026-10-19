@@ -35,8 +35,9 @@ COMMENT ÇA MARCHE
   l'hébergeur). Sa clé est dans le registre ; le Worker la donne à qui a le
   code, l'appli l'écrit dans app\serveurs\<serveur>\playit.toml. Elle n'est
   plus livrée avec l'appli. Gratuit : 2 agents (donc 2 serveurs avec
-  tunnel) ; au-delà, playit Premium. Un serveur sans tunnel ne se joint que
-  depuis le PC qui l'héberge.
+  tunnel) ; au-delà, playit Premium (puis serveurs.ps1 -MaxAdresses N), ou
+  reprendre l'adresse d'un autre serveur (voir « Plus d'adresse libre »). Un
+  serveur sans tunnel ne se joint que depuis le PC qui l'héberge.
 - Survie Lagon : minecraft.exemple.com (SRV) et bedrock.exemple.com pointent
   vers exemple-tunnel / exemple-tunnel .tun.ply.gg (à la main).
   bedrock.exemple.com ne sert plus depuis NetherNet (voir plus bas).
@@ -129,11 +130,25 @@ L'appli :
   5. enregistre le serveur et affiche son code d'accès, puis l'héberge :
      le monde part dans le cloud, playit crée les tunnels, le Worker écrit
      le DNS. Tu l'arrêtes quand tu veux.
-  playit gratuit : 2 agents, donc 2 serveurs avec tunnel ; au-delà, playit
-  Premium (ou un serveur sans tunnel). Si la création rate après l'étape 2,
+  playit gratuit : 2 agents, donc 2 serveurs avec tunnel ; au-delà, voir
+  « Plus d'adresse libre » ci-dessous. Si la création rate après l'étape 2,
   la clé du nouvel agent est gardée (app\serveurs\<adresse>\playit.toml) :
   réessayer avec la même adresse la reprend au lieu d'en créer un autre.
   Pas encore de bouton pour supprimer un serveur.
+
+Plus d'adresse libre (toutes les adresses playit sont prises) :
+  Une adresse = un agent playit. Le dialogue de création le voit et demande
+  quel serveur cède la sienne ; sur un serveur sans adresse, le bandeau
+  « Lui donner une adresse » fait pareil (ou crée un nouvel agent s'il en
+  reste). L'agent passe tel quel au nouveau serveur : mêmes tunnels playit
+  (tous les serveurs de l'appli écoutent sur 25005 ; sinon l'appli corrige
+  le port du tunnel), renommés à son nom au premier hébergement. L'ancien
+  serveur garde son monde (rien n'est effacé dans R2), son code et son
+  sous-domaine (réservé), mais le Worker retire ses entrées DNS : on ne le
+  rejoint plus que depuis le PC qui l'héberge, jusqu'à ce qu'on lui redonne
+  une adresse. Refusé si quelqu'un l'héberge, et pour Survie Lagon (DNS fait
+  à la main). Avec playit Premium : serveurs.ps1 -MaxAdresses 8 (le nombre
+  d'agents que permet le compte), puis de nouveaux agents se créent.
 
 Remettre à jour l'adresse DNS d'un serveur créé depuis l'appli (l'appli le
 fait déjà à chaque hébergement) :

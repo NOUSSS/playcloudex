@@ -257,6 +257,9 @@
   .dialog form .aide { margin: 0; min-height: 0; }
   .dialog form .aide:empty { display: none; }
   .dialog .aide.attention { color: var(--amber); }
+  .reprise { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; background: #33290f; border: 2px solid var(--noir); }
+  .dialog .reprise .note { color: #f3e3bf; font-size: 12.5px; }
+  .reprise .champ { color: #f3e3bf; }
   .etapes { list-style: none; margin: 4px 0 16px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
   .etapes li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 2px 10px; color: var(--faint); }
   .etapes li .marque { width: 16px; height: 16px; display: grid; place-items: center; }
@@ -451,6 +454,10 @@
             <span class="suffixe"><input id="creaId" maxlength="32" spellcheck="false" placeholder="survie2"><span id="creaDomaine">.exemple.com</span></span>
           </label>
           <label class="coche plein"><input type="checkbox" id="creaTunnel" checked> Joignable par internet (tunnel playit.gg)</label>
+          <div class="plein reprise" id="blocReprise" hidden>
+            <p class="note" id="repriseTexte"></p>
+            <label class="champ">Prendre l'adresse de<select id="creaDe"></select></label>
+          </div>
         </div>
       </section>
       <section class="groupe">
@@ -832,6 +839,9 @@
     }
     if (e.envoiRate) liste.push(bandeau("", "Le monde n'est pas encore dans le cloud. L'appli réessaie toutes les 2 minutes : laisse-la ouverte.",
       [{ texte: "Réessayer maintenant", action: () => envoyer({ action: "reessayerEnvoi" }) }]));
+    if (!e.serveur.tunnel && n.pret && !e.codeRefuse)
+      liste.push(bandeau("info", "<b>" + esc(e.serveur.nom) + "</b> n'a pas d'adresse internet : on ne peut le rejoindre que depuis le PC qui l'héberge.",
+        e.admin ? [{ texte: "Lui donner une adresse", style: "vert", action: ouvrirAdresse }] : []));
 
     const zone = $("bandeaux");
     zone.textContent = "";
@@ -1195,10 +1205,38 @@
     verifierCrea();
   }
 
+  // Plus d'adresse libre sur le compte playit : celle d'un autre serveur passe au nouveau (il
+  // garde son monde). Seules celles dont le Worker tient le DNS peuvent bouger (pas Survie Lagon).
+  function majReprise(tunnel) {
+    const i = infosCrea;
+    const plein = !!(tunnel && i && !i.erreur && i.max && i.tunnels >= i.max);
+    $("blocReprise").hidden = !plein;
+    if (!plein) return { plein: false };
+    const adresses = i.adresses || [], cessibles = adresses.filter((a) => a.cessible);
+    const sel = $("creaDe"), cle = JSON.stringify(adresses);
+    if (sel.dataset.cle !== cle) {
+      const avant = sel.value;
+      sel.dataset.cle = cle;
+      sel.textContent = "";
+      sel.append(new Option(cessibles.length ? "Choisis un serveur…" : "Aucune adresse ne peut changer de serveur", ""));
+      for (const a of adresses) {
+        const o = new Option(a.nom + (a.cessible ? " (" + a.adresse + ")" : " (adresse réglée à la main)"), a.id);
+        o.disabled = !a.cessible;
+        sel.append(o);
+      }
+      if (cessibles.some((a) => a.id === avant)) sel.value = avant;
+    }
+    sel.disabled = !cessibles.length;
+    $("repriseTexte").textContent = (i.max > 1 ? "Les " + i.max + " adresses de ton compte playit sont prises." : "L'adresse de ton compte playit est prise.")
+      + " Pour que ce serveur en ait une, reprends celle d'un autre : il garde son monde dans le cloud, mais on ne pourra plus le rejoindre que depuis le PC qui l'héberge, jusqu'à ce que tu lui en redonnes une.";
+    return { plein: true, cessibles: cessibles.length, choix: sel.value };
+  }
+
   // Erreur qui empêche de créer (null : tout va bien). L'aide sous les champs l'affiche, ou une mise en garde.
   function verifierCrea() {
     const nom = $("creaNom").value.trim(), id = $("creaId").value.trim(), tunnel = $("creaTunnel").checked;
     const tape = !!(nom || id);
+    const reprise = majReprise(tunnel);
     let erreur = null, attention = null;
     if (!etat.peutChanger) erreur = "Le serveur affiché doit être arrêté, et l'appli au repos (ni synchro ni mise à jour) : la création lance Paper sur ce PC.";
     else if (infosCrea && infosCrea.erreur) erreur = "Impossible de préparer la création : " + infosCrea.erreur;
@@ -1207,9 +1245,10 @@
     else if (RESERVES.includes(id)) erreur = "« " + id + " » est réservé : choisis une autre adresse.";
     else if (infosCrea && (infosCrea.ids || []).includes(id)) erreur = "Un serveur a déjà l'adresse « " + id + " ».";
     else erreur = erreurReglages();
-    if (tunnel && infosCrea && infosCrea.tunnels >= 2)
-      attention = "playit gratuit : 2 serveurs avec tunnel au plus, et " + infosCrea.tunnels + " en ont déjà un. Il faudra playit Premium, ou créer celui-ci sans tunnel.";
-    else if (!tunnel)
+    if (erreur === null && reprise.plein && !reprise.choix)
+      erreur = reprise.cessibles ? "Choisis le serveur dont l'adresse passe à celui-ci, ou décoche « Joignable par internet »."
+        : "Aucune adresse ne peut changer de serveur : décoche « Joignable par internet », ou passe à playit Premium (serveurs.ps1 -MaxAdresses).";
+    if (!tunnel)
       attention = "Sans tunnel, on ne le rejoint que depuis le PC qui l'héberge (localhost). L'adresse sert juste d'identifiant.";
     const aide = $("creaAide");
     aide.textContent = erreur || attention || "";
@@ -1223,7 +1262,9 @@
     ev.preventDefault();
     if (verifierCrea() !== null || $("creaValider").disabled) return;
     const c = { nom: $("creaNom").value.trim(), id: $("creaId").value.trim(), version: $("creaVersion").value, tunnel: $("creaTunnel").checked };
-    crea = { tunnel: c.tunnel, nom: c.nom, etape: "verif", texte: "", fait: 0, total: 0 };
+    c.de = c.tunnel && !$("blocReprise").hidden ? $("creaDe").value || null : null;
+    const donneur = c.de && (infosCrea.adresses || []).find((a) => a.id === c.de);
+    crea = { tunnel: c.tunnel, de: donneur ? donneur.nom : null, nom: c.nom, etape: "verif", texte: "", fait: 0, total: 0 };
     $("creaTitre").textContent = "Création de « " + c.nom + " »";
     $("creaForm").hidden = true;
     $("creaSuivi").hidden = false;
@@ -1242,7 +1283,7 @@
   }
 
   function afficherSuivi() {
-    const etapes = ETAPES.filter(([cle]) => cle !== "playit" || crea.tunnel);
+    const etapes = ETAPES.filter(([cle]) => cle !== "playit" || (crea.tunnel && !crea.de));
     const i = etapes.findIndex(([cle]) => cle === crea.etape);
     // La liste n'est refaite qu'au changement d'étape : la progression se met à jour en place.
     const cle = [crea.etape, !!crea.lien, crea.erreur, crea.fin].join("|");
@@ -1293,6 +1334,7 @@
         ? "Donne ce code à tes potes (avec « Serveur Minecraft.zip » s'ils n'ont pas encore l'appli). Le serveur démarre maintenant chez toi pour envoyer son monde dans le cloud"
           + (crea.adresse ? " ; son adresse " + crea.adresse + " sera prête dès que le tunnel playit sera en ligne." : ".")
           + " Arrête-le quand tu veux."
+          + (crea.de ? " « " + crea.de + " » n'a plus d'adresse : son monde reste dans le cloud, et tu pourras lui en redonner une." : "")
         : "";
       const remarques = (crea.fin && crea.remarques) || [];
       $("creaRemarques").textContent = remarques.length ? "À noter : " + remarques.join(" ; ") + "." : "";
@@ -1343,6 +1385,7 @@
     verifierCrea();
   });
   $("creaTunnel").addEventListener("change", verifierCrea);
+  $("creaDe").addEventListener("change", verifierCrea);
   $("creaVersion").addEventListener("change", verifierCrea);
   for (const id of ["creaHardcore", "creaListeBlanche"])
     $(id).addEventListener("change", () => { majDependances(); verifierCrea(); });
@@ -1359,6 +1402,67 @@
     envoyer({ action: "copier", texte: code });
     toast("Code copié");
   });
+
+  // ---------- adresse d'un serveur (admin) ----------
+  // Serveur sans adresse : une neuve s'il en reste sur le compte playit, sinon celle d'un autre serveur.
+  let adresse = null;      // fenêtre ouverte : « infos » (chargement), « encours » (l'appli s'en occupe)
+  let adresseDe = null;    // serveur dont l'adresse est reprise
+  const titreAdresse = () => "Donner une adresse à « " + etat.serveur.nom + " »";
+
+  function ouvrirAdresse() {
+    adresse = "infos";
+    ouvrirModal({ titre: titreAdresse(), texte: "Lecture des adresses…", boutons: [{ texte: "Annuler", action: () => { adresse = null; } }] });
+    envoyer({ action: "infosAdresses" });
+  }
+
+  function infosAdresse(m) {
+    if (adresse !== "infos" || $("modal").hidden) return;
+    const titre = titreAdresse(), annuler = { texte: "Annuler", action: () => { adresse = null; } };
+    if (m.erreur) { ouvrirModal({ titre, texte: "Impossible de lire les adresses : " + m.erreur, boutons: [{ texte: "Fermer", action: () => { adresse = null; } }] }); return; }
+    const sienne = "Son adresse sera " + m.pour + ".";
+    if (m.tunnels < m.max) {
+      const reste = m.max - m.tunnels;
+      ouvrirModal({ titre, texte: sienne + " Il reste " + reste + " adresse" + (reste > 1 ? "s" : "") + " libre" + (reste > 1 ? "s" : "") + " sur " + m.max
+        + " : valide le nouvel agent sur playit.gg (une page s'ouvrira dans ton navigateur).",
+        boutons: [annuler, { texte: "Nouvelle adresse", style: "vert", action: () => donnerAdresse(null) }] });
+      return;
+    }
+    const adresses = m.adresses || [], cessibles = adresses.filter((a) => a.cessible);
+    const manuelles = adresses.filter((a) => !a.cessible).map((a) => a.nom).join(", ");
+    if (!cessibles.length) {
+      ouvrirModal({ titre, texte: "Les " + m.max + " adresses de ton compte playit sont prises, et aucune ne peut changer de serveur"
+        + (manuelles ? " (réglée à la main : " + manuelles + ")" : "") + ". Passe à playit Premium pour en avoir plus (serveurs.ps1 -MaxAdresses).",
+        boutons: [{ texte: "Fermer", action: () => { adresse = null; } }] });
+      return;
+    }
+    ouvrirModal({ titre, texte: sienne + " Les " + m.max + " adresses de ton compte playit sont prises : reprends celle d'un autre serveur. Il garde son monde dans le cloud, mais on ne pourra plus le rejoindre que depuis le PC qui l'héberge, jusqu'à ce que tu lui en redonnes une.",
+      boutons: [annuler].concat(cessibles.map((a) => ({ texte: "Prendre celle de « " + a.nom + " »", style: "vert", action: () => donnerAdresse(a) }))) });
+  }
+
+  function donnerAdresse(a) {
+    adresse = "encours";
+    adresseDe = a;
+    ouvrirModal({ titre: titreAdresse(), texte: a ? "L'adresse de « " + a.nom + " » passe à ce serveur…" : "Connexion à playit.gg…",
+      boutons: [{ texte: "Annuler", action: () => { envoyer({ action: "annulerAdresse" }); return false; } }], echap: false });
+    envoyer({ action: "donnerAdresse", de: a ? a.id : null });
+    return false;   // la fenêtre reste ouverte : elle suit l'appli
+  }
+
+  function majAdresse(m) {
+    if (adresse !== "encours") return;
+    const titre = titreAdresse(), ok = { texte: "OK", style: "vert", action: () => {} };
+    if (m.lien) ouvrirModal({ titre, texte: "Valide l'ajout du tunnel sur playit.gg (une page vient de s'ouvrir dans ton navigateur).", echap: false,
+      boutons: [{ texte: "Annuler", action: () => { envoyer({ action: "annulerAdresse" }); return false; } },
+                { texte: "Ouvrir playit.gg", action: () => { envoyer({ action: "lien", url: m.lien }); return false; } }] });
+    else if (m.texte) $("modalTexte").textContent = m.texte;
+    if (m.annule) { adresse = null; fermerModal(); toast("Adresse pas changée"); }
+    else if (m.erreur) { adresse = null; ouvrirModal({ titre, texte: "Adresse pas donnée : " + m.erreur + ".", boutons: [ok] }); }
+    else if (m.fini) {
+      adresse = null;
+      ouvrirModal({ titre, texte: "« " + etat.serveur.nom + " » a maintenant une adresse : elle marchera dès son prochain démarrage."
+        + (adresseDe ? " « " + adresseDe.nom + " » n'en a plus : son monde reste dans le cloud." : ""), boutons: [ok] });
+    }
+  }
 
   // ---------- actions ----------
   $("btnPrincipal").addEventListener("click", () => {
@@ -1432,6 +1536,8 @@
       else if (m.type === "codeResultat") resultatCode(m);
       else if (m.type === "infosCreation") { infosCrea = m; majVersions(); }
       else if (m.type === "creation") majCreation(m);
+      else if (m.type === "infosAdresses") infosAdresse(m);
+      else if (m.type === "adresse") majAdresse(m);
       else if (m.type === "passageExpire")
         ouvrirModal({ titre: "Personne n'a pris le relais", texte: "Aucun joueur n'a accepté d'héberger le serveur. Tu peux continuer à l'héberger, ou l'arrêter quand même : le monde sera enregistré et envoyé au cloud.",
           boutons: [{ texte: "Continuer à héberger", action: () => envoyer({ action: "annulerPassage" }) },
