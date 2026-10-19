@@ -72,8 +72,8 @@ Créer un serveur : dans l'appli de ce PC (il faut la clé d'admin), bouton
 (<adresse>.exemple.com), version de Minecraft, tunnel ou non, puis les
 réglages : type de monde (normal, plat, amplifié, grands biomes), graine,
 structures, mode de jeu, difficulté, hardcore, PvP, garder l'inventaire,
-joueurs qui doivent dormir, joueurs max., opérateurs (ton pseudo par
-défaut), liste blanche et joueurs autorisés ; dans "Réglages avancés" :
+joueurs qui doivent dormir, joueurs max., opérateurs (pseudos Java, aucun
+par défaut), liste blanche et joueurs autorisés ; dans "Réglages avancés" :
 description, distances d'affichage et de simulation, protection du spawn,
 monstres, Nether, phantoms, blocs de commande, vol. Les règles de jeu, les
 opérateurs et la liste blanche se règlent par la console au premier

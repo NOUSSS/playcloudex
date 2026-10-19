@@ -449,7 +449,7 @@
         <h4>Joueurs</h4>
         <div class="grille">
           <label class="champ">Joueurs en même temps (max.)<input id="creaJoueursMax" type="number" min="1" max="200" value="20"></label>
-          <label class="champ">Opérateurs (pseudos Java)<input id="creaOps" maxlength="200" spellcheck="false" placeholder="Kenzo92, Pseudo2"></label>
+          <label class="champ">Opérateurs (pseudos Java)<input id="creaOps" maxlength="200" spellcheck="false" placeholder="Ton pseudo Java, Pseudo2"></label>
           <label class="coche plein"><input type="checkbox" id="creaListeBlanche"> Liste blanche : seuls les joueurs autorisés peuvent entrer</label>
           <label class="champ plein" id="blocAutorises" hidden>Joueurs autorisés (pseudos Java, en plus des opérateurs)
             <textarea id="creaAutorises" spellcheck="false" placeholder="Pseudo1, Pseudo2…"></textarea>
@@ -1009,6 +1009,7 @@
   let idModifie = false;   // adresse tapée à la main : elle ne suit plus le nom
   let crea = null;         // création lancée : étape, texte, progression, lien playit, fin ou erreur
   let suiviAffiche = null;
+  let formulaireNeuf = true;   // valeurs de départ à remettre : première ouverture, ou création réussie
 
   // « Survie Créa 2 » → « survie-crea-2 »
   const slug = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
@@ -1016,18 +1017,20 @@
 
   function ouvrirCreation() {
     if (crea && !crea.fin && !crea.erreur) { $("creation").hidden = false; return; }
-    if (!crea || crea.fin) reinitialiserCrea();
+    // Après un échec ou une annulation, le formulaire garde ce qui avait été choisi.
+    if (formulaireNeuf || (crea && crea.fin)) reinitialiserCrea();
     montrerFormulaire("");
     $("creation").hidden = false;
     $("creaNom").focus();
   }
 
-  // Valeurs de départ : celles de Minecraft, sauf difficulté normale, pas de protection du
-  // point d'apparition (gênante entre potes) et l'admin opérateur.
+  // Valeurs de départ : celles de Minecraft, sauf difficulté normale et pas de protection du
+  // point d'apparition (gênante entre potes). Pas d'opérateur d'office : le pseudo de l'appli
+  // n'est pas forcément le compte Java de l'admin.
   const DEFAUTS = {
     creaNom: "", creaId: "", creaTunnel: true, creaTypeMonde: "normal", creaGraine: "", creaStructures: true,
     creaMode: "survival", creaDifficulte: "normal", creaSommeil: "100", creaHardcore: false, creaPvp: true, creaInventaire: false,
-    creaJoueursMax: "20", creaListeBlanche: false, creaAutorises: "",
+    creaJoueursMax: "20", creaOps: "", creaListeBlanche: false, creaAutorises: "",
     creaDescription: "", creaVue: "10", creaSimulation: "10", creaSpawn: "0",
     creaMonstres: true, creaNether: true, creaPhantoms: true, creaCommandes: false, creaVol: false
   };
@@ -1036,7 +1039,7 @@
       if (typeof v === "boolean") $(id).checked = v;
       else $(id).value = v;
     }
-    $("creaOps").value = etat.pseudo || "";
+    formulaireNeuf = false;
     idModifie = false;
     difficulteAvantHardcore = null;
     $("creaDifficulte").disabled = false;
@@ -1072,18 +1075,23 @@
     };
   }
 
-  // Réglage hors des bornes ou pseudo impossible : le message à afficher (null : tout va bien).
+  // Réglage hors des bornes, pseudo impossible ou liste blanche vide : le message à afficher
+  // (null : tout va bien).
   function erreurReglages() {
     const r = reglagesCrea();
-    const nombres = [["joueursMax", 1, 200, "Joueurs max."], ["distanceVue", 3, 32, "Distance d'affichage"],
-      ["distanceSimulation", 3, 32, "Distance de simulation"], ["protectionSpawn", 0, 64, "Protection du point d'apparition"]];
+    const nombres = [["joueursMax", 1, 200, "Joueurs max."], ["distanceVue", 3, 32, "Distance d'affichage (réglages avancés)"],
+      ["distanceSimulation", 3, 32, "Distance de simulation (réglages avancés)"],
+      ["protectionSpawn", 0, 64, "Protection du point d'apparition (réglages avancés)"]];
     for (const [cle, min, max, nom] of nombres)
-      if (!Number.isInteger(r[cle]) || r[cle] < min || r[cle] > max) {
-        if (cle !== "joueursMax") document.querySelector("#creaForm details").open = true;
-        return nom + " : un nombre entier de " + min + " à " + max + ".";
-      }
+      if (!Number.isInteger(r[cle]) || r[cle] < min || r[cle] > max) return nom + " : un nombre entier de " + min + " à " + max + ".";
     const faux = r.operateurs.concat(r.autorises).filter((p) => !PSEUDO.test(p));
     if (faux.length) return "Pseudo impossible : " + faux.join(", ") + " (3 à 16 lettres, chiffres ou _, comme en jeu).";
+    // L'appli en garde 50 par liste : au-delà, en jeu avec /op ou /whitelist add.
+    const differents = (l) => new Set(l.map((p) => p.toLowerCase())).size;
+    if (differents(r.operateurs) > 50 || differents(r.autorises) > 50)
+      return "50 pseudos au plus par liste : ajoute les autres en jeu (/op, /whitelist add).";
+    if (r.listeBlanche && !r.operateurs.length && !r.autorises.length)
+      return "Liste blanche vide : ajoute au moins un opérateur ou un joueur autorisé, sinon personne ne pourra entrer.";
     return null;
   }
 
