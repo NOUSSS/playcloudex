@@ -555,9 +555,11 @@
     if (e.mode === "autre" && h) {
       if (h.etat === "enligne") return ["En ligne chez " + h.pseudo, "vert"];
       if (h.etat === "arret" || h.etat === "envoi") return [h.pseudo + " arrête le serveur…", "ambre"];
+      if (h.etat === "plugins") return [h.pseudo + " met à jour les plugins…", "ambre"];
       return ["Démarrage chez " + h.pseudo + "…", "ambre"];
     }
     if (e.mode === "moi") {
+      if (e.majPlugins) return ["Mise à jour des plugins…", "ambre"];
       return {
         synchro: ["Préparation…", "ambre"], demarrage: ["Démarrage…", "ambre"], enligne: ["En ligne chez toi", "vert"],
         arret: ["Arrêt en cours…", "ambre"], envoi: ["Envoi du monde…", "ambre"], arrete: ["Monde pas encore envoyé", "ambre"]
@@ -583,6 +585,8 @@
     if (e.mode === "autre" && h) {
       detail = h.etat === "enligne"
         ? "Le serveur tourne sur le PC de " + h.pseudo + ". Connecte-toi avec les adresses ci-dessous, comme d'habitude."
+        : h.etat === "plugins"
+        ? h.pseudo + " met les plugins du serveur à leur dernière version, sans le lancer : il sera libre dans un instant."
         : h.pseudo + " s'occupe du serveur. Il sera joignable aux adresses habituelles dans un instant.";
     }
     $("detail").textContent = detail;
@@ -655,6 +659,7 @@
     if (r.relais) return [h.pseudo + " cherche un relais", "ambre"];
     if (h.etat === "enligne") return ["En ligne chez " + h.pseudo + (r.joueurs ? " · " + r.joueurs + " joueur" + (r.joueurs > 1 ? "s" : "") : ""), "vert"];
     if (h.etat === "arret" || h.etat === "envoi") return [h.pseudo + " arrête le serveur…", "ambre"];
+    if (h.etat === "plugins") return [h.pseudo + " met à jour les plugins…", "ambre"];
     return ["Démarrage chez " + h.pseudo + "…", "ambre"];
   }
 
@@ -842,6 +847,17 @@
     if (!e.serveur.tunnel && n.pret && !e.codeRefuse)
       liste.push(bandeau("info", "<b>" + esc(e.serveur.nom) + "</b> n'a pas d'adresse internet : on ne peut le rejoindre que depuis le PC qui l'héberge.",
         e.admin ? [{ texte: "Lui donner une adresse", style: "vert", action: ouvrirAdresse }] : []));
+    // Plugins en retard (Geyser suit chaque version de Bedrock) : on peut les mettre à jour tout
+    // de suite quand personne n'héberge ; sinon ils le seront au prochain démarrage.
+    const pl = e.plugins;
+    if (pl && pl.length && n.pret && !e.codeRefuse) {
+      const noms = pl.map((x) => "<b>" + esc(x) + "</b>").join(", ");
+      if (e.mode === "libre")
+        liste.push(bandeau("info", "Nouvelles versions des plugins : " + noms + ". Elles s'installent toutes seules au prochain démarrage, ou tout de suite pour tout le monde :",
+          e.maj || e.relais || e.reserve || !e.peutChanger ? [] : [{ texte: "Mettre à jour les plugins", style: "vert", action: () => envoyer({ action: "majPlugins" }) }]));
+      else if (e.mode === "moi" && ["demarrage", "enligne"].includes(e.etat))
+        liste.push(bandeau("info", "Nouvelles versions des plugins : " + noms + ". Elles s'installeront au prochain démarrage du serveur."));
+    }
 
     const zone = $("bandeaux");
     zone.textContent = "";
@@ -1026,6 +1042,9 @@
     } else if (m.envoiRate) {
       ouvrirModal({ titre: "Le monde n'est pas encore envoyé", texte: "Si tu fermes, il sera envoyé au prochain lancement de l'appli, à condition que personne n'ait repris le serveur entre-temps.",
         boutons: boutons.concat({ texte: "Fermer quand même", style: "danger", action: () => envoyer({ action: "fermerForce" }) }) });
+    } else if (m.plugins) {
+      ouvrirModal({ titre: "Mise à jour des plugins en cours", texte: "Fermer maintenant l'annule : rien ne change dans le cloud, tu pourras la relancer plus tard.",
+        boutons: boutons.concat({ texte: "Annuler la mise à jour et fermer", style: "danger", action: () => envoyer({ action: "fermer" }) }) });
     } else if (m.etat === "synchro") {
       ouvrirModal({ titre: "Le serveur se prépare", texte: "Fermer maintenant annule le démarrage. Rien n'est perdu : tu pourras relancer plus tard.",
         boutons: boutons.concat({ texte: "Annuler le démarrage et fermer", style: "danger", action: () => envoyer({ action: "fermer" }) }) });

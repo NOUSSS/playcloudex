@@ -672,6 +672,35 @@ namespace SurvieGifi
         // Dans le dossier plugins d'un serveur : l'appli n'y met plus à jour aucun plugin.
         public const string Garder = "NE-PAS-METTRE-A-JOUR.txt";
 
+        // Dernières versions gardées 50 min : l'appli les compare au monde à chaque nouvelle
+        // génération (VerifierPlugins) et avant chaque hébergement sans réinterroger GeyserMC et
+        // Hangar à chaque fois. Moins que l'heure entre deux vérifications, que chacune relise.
+        static List<AFaire> enCache;
+        static DateTime cacheDu;
+        static readonly object verrouCache = new object();
+
+        public static List<AFaire> DerniersEnCache()
+        {
+            lock (verrouCache)
+                if (enCache != null && DateTime.Now - cacheDu < TimeSpan.FromMinutes(50)) return enCache;
+            return Derniers();
+        }
+
+        // Plugins installés qui ne sont pas à leur dernière version. « empreinte » donne le sha256
+        // d'un fichier du serveur (chemin en « plugins\x.jar »), ou null s'il n'y est pas. Rien
+        // quand le serveur garde ses versions (Garder).
+        public static List<AFaire> EnRetard(Func<string, string> empreinte, List<AFaire> derniers)
+        {
+            var liste = new List<AFaire>();
+            if (empreinte(@"plugins\" + Garder) != null) return liste;
+            foreach (var p in derniers)
+            {
+                string h = empreinte(p.Fichier);
+                if (h != null && !string.Equals(h, p.Sha256, StringComparison.OrdinalIgnoreCase)) liste.Add(p);
+            }
+            return liste;
+        }
+
         public static List<AFaire> Derniers()
         {
             var liste = new List<AFaire>();
@@ -702,6 +731,7 @@ namespace SurvieGifi
                     Fichier = @"plugins\" + p + ".jar"
                 });
             }
+            lock (verrouCache) { enCache = liste; cacheDu = DateTime.Now; }
             return liste;
         }
 
@@ -716,7 +746,7 @@ namespace SurvieGifi
             if (File.Exists(Path.Combine(plugins, Garder))) return faits;
             var connus = Geyser.Select(p => p[1]).Concat(Via.Select(p => p + ".jar"));
             if (!connus.Any(n => File.Exists(Path.Combine(plugins, n)))) return faits;
-            foreach (var p in Derniers())
+            foreach (var p in DerniersEnCache())
             {
                 string chemin = Path.Combine(dossier, p.Fichier);
                 if (!File.Exists(chemin) || string.Equals(Nuage.HacherFichier(chemin), p.Sha256, StringComparison.OrdinalIgnoreCase)) continue;

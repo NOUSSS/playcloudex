@@ -49,11 +49,20 @@ COMMENT ÇA MARCHE
   exemple.com (deployer.ps1 -JetonDns). Ses entrées portent la marque
   [appli:<serveur>] dans leur commentaire ; il ne touche à rien d'autre.
 - Plugins (Geyser, Floodgate, ViaVersion, ViaBackwards) : l'appli les remet
-  à leur dernière version avant d'héberger (une fois par 12 h et par PC au
-  plus, empreintes sha256 vérifiées) ; ils partent au cloud avec le monde.
+  à leur dernière version avant d'héberger (versions relues sur GeyserMC et
+  Hangar toutes les 50 min au plus, empreintes sha256 vérifiées) ; ils
+  partent au cloud avec le monde.
   Geyser doit suivre chaque version de Bedrock. Pour garder ceux d'un
   serveur tels quels : un fichier plugins\NE-PAS-METTRE-A-JOUR.txt dans son
   dossier.
+  Quand une version plus récente sort, l'appli le dit en bandeau (elle
+  regarde le monde du cloud, toutes les heures). Si personne n'héberge, le
+  bouton « Mettre à jour les plugins » les installe tout de suite pour tout
+  le monde, sans lancer le serveur ni récupérer le monde : réservation,
+  nouveaux plugins téléchargés et publiés dans une nouvelle génération du
+  cloud, place rendue (les autres PC voient « X met à jour les plugins »).
+  En ligne de commande : --serveur=<id> --maj-plugins (--fermer-apres pour
+  fermer ensuite, réussite ou non).
 
 
 BEDROCK : NETHERNET (BEDROCK 26.60, 27/10/2026)

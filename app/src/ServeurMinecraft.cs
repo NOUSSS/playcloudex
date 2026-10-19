@@ -20,6 +20,9 @@
 //           --prendre-adresse=<id> (l'adresse de ce serveur passe au serveur affiché, s'il n'en a pas :
 //               comme « Lui donner une adresse » de l'admin, test)
 //           --synchro-seule (réserve le serveur, met ce PC et le cloud d'accord sur le monde, rend la place, ferme)
+//           --maj-plugins (avec --serveur=<id>, seul serveur visé ; comme « Mettre à jour les plugins » :
+//               réserve le serveur, remplace ses plugins en retard dans le monde du cloud, rend la
+//               place ; avec --fermer-apres, ferme ensuite, réussite ou non)
 //           --sans-playit, --auto, --auto-arret=N, --auto-passer=N, --auto-relais, --fermer-apres,
 //           --test-perte=N (rend le verrou en douce N s après la mise en ligne, pour tester la reprise),
 //           --test-envoi=N (envoi périodique toutes les N s au lieu de 15 min),
@@ -136,7 +139,7 @@ namespace SurvieGifi
 
     class Options
     {
-        public bool Apercu, SansPlayit, Auto, AutoRelais, FermerApres, SynchroSeule;
+        public bool Apercu, SansPlayit, Auto, AutoRelais, FermerApres, SynchroSeule, MajPlugins;
         public int AutoArret, AutoPasser, TestPerte;   // secondes après la mise en ligne (0 : jamais)
         public int TestEnvoi;                           // envoi périodique toutes les N s, même sans joueur (test)
         public string Serveur;                          // serveur à afficher au lancement
@@ -158,6 +161,7 @@ namespace SurvieGifi
             TestPerte = Nombre(args, "--test-perte=");
             TestEnvoi = Nombre(args, "--test-envoi=");
             SynchroSeule = args.Contains("--synchro-seule");
+            MajPlugins = args.Contains("--maj-plugins");
             var s = args.FirstOrDefault(x => x.StartsWith("--serveur="));
             if (s != null) Serveur = s.Substring("--serveur=".Length);
             var c = args.FirstOrDefault(x => x.StartsWith("--ajouter-code="));
@@ -434,6 +438,14 @@ namespace SurvieGifi
         bool signalEnCours, sondageEnCours, synchroEnCours, activite;
         TaskCompletionSource<bool> attenteSauvegarde;
 
+        // Plugins du serveur affiché qui ont une version plus récente (null : à jour ou pas encore vu)
+        List<string> pluginsEnRetard;
+        long pluginsGeneration = -1;           // génération du monde dont on a vérifié les plugins
+        DateTime prochainsPlugins;
+        bool pluginsEnCours, majPluginsEnCours;
+        int pluginsVerification;               // avance quand les plugins sont mis à jour : une vérification partie avant ne compte plus
+        Manifeste pluginsManifeste;            // dernier manifeste du cloud lu pour les vérifier
+
         // Création d'un serveur (admin seulement, voir Creation.cs)
         bool creationEnCours;
         CancellationTokenSource annulCreation;
@@ -589,6 +601,9 @@ namespace SurvieGifi
                 case "reessayerEnvoi":
                     ReessayerEnvoi();
                     break;
+                case "majPlugins":
+                    MajPluginsSeule();
+                    break;
                 case "pseudo":
                     ChangerPseudo(texte);
                     break;
@@ -742,6 +757,8 @@ namespace SurvieGifi
                 { "alerte", alerte },
                 { "envoiRate", envoiRate },
                 { "maj", majEnCours },
+                { "plugins", pluginsEnRetard == null ? null : pluginsEnRetard.ToArray() },
+                { "majPlugins", majPluginsEnCours },
                 { "serveur", actuel == null ? null : new Dictionary<string, object>
                     {
                         { "id", actuel.Id }, { "nom", actuel.Nom }, { "adresses", actuel.Adresses }, { "tunnel", actuel.Tunnel },
@@ -783,6 +800,9 @@ namespace SurvieGifi
             joueurs.Clear();
             adresseJava = bedrockHote = bedrockPort = null;
             playitEtat = "";
+            pluginsEnRetard = null;
+            pluginsGeneration = -1;
+            pluginsManifeste = null;
             port = LirePropriete("server-port", 25005);
             maxJoueurs = LirePropriete("max-players", 20);
             MajDerniereSauvegarde();
@@ -1389,6 +1409,7 @@ namespace SurvieGifi
             }
             actuel = lagon;
             Text = "Serveur Minecraft – " + lagon.Nom;
+            pluginsEnRetard = new List<string> { "Geyser 2.12.0 (build 1265)", "ViaVersion 5.12.1", "ViaBackwards 5.12.1" };
             if (args.Contains("--apercu-arrete"))
             {
                 Journal("[Appli] Prêt. Clique sur Démarrer pour lancer le serveur.");
@@ -1424,6 +1445,11 @@ namespace SurvieGifi
             if (t >= prochainesInfos && jeton == null) { var i = RafraichirInfos(); }
             if (jeton != null) { if (t >= prochainSignal) Signal(); }
             else if (t >= prochainSondage) Sonder();
+            // Pas pendant une synchro (dossier et plugins en train de changer). Quand un autre PC
+            // héberge, ses envois ne changent pas les plugins (mis à jour à son démarrage) : l'heure suffit.
+            if (!pluginsEnCours && !majPluginsEnCours && etat != Etat.Synchro && distant != null
+                && (t >= prochainsPlugins || (Mode() != "autre" && Json.Nombre(distant, "generation") != pluginsGeneration)))
+                VerifierPlugins();
 
             if (etat == Etat.EnLigne && jeton != null && !passage && t >= prochaineSynchro) SynchroPeriodique();
             if (envoiRate && etat == Etat.Arrete && jeton != null && t >= prochainEssaiEnvoi) ReessayerEnvoi();
@@ -1432,6 +1458,7 @@ namespace SurvieGifi
             {
                 autoEnAttente = false;
                 if (options.Auto) Demarrer();
+                else if (options.MajPlugins) MajPluginsSeule();
                 else SynchroSeule();
             }
             if (passage && !transfert && !passageExpire && Epoque() - passageDepuis > MinutesPourReprendre * 60000L)
@@ -1487,8 +1514,15 @@ namespace SurvieGifi
                     var h = Hebergeur();
                     Journal(h == null ? "[Appli] Personne n'héberge " + s.Nom + " en ce moment."
                         : "[Appli] " + s.Nom + " est hébergé par " + Json.Texte(h, "pseudo") + ".");
-                    if (!autoLance) autoEnAttente = options.Auto || options.SynchroSeule;
-                    autoLance = true;
+                    // --maj-plugins réécrit le monde : seulement sur le serveur nommé par --serveur,
+                    // jamais sur celui affiché à sa place (inconnu de ce PC, ou pas encore ajouté).
+                    if (!autoLance && options.MajPlugins && !string.Equals(s.Id, options.Serveur, StringComparison.OrdinalIgnoreCase))
+                        Journal("[Appli] --maj-plugins ne vise que le serveur donné par --serveur=<id> : rien n'est fait sur " + s.Nom + ".");
+                    else if (!autoLance)
+                    {
+                        autoEnAttente = options.Auto || options.SynchroSeule || options.MajPlugins;
+                        autoLance = true;
+                    }
                 }
             }
             catch (Exception ex) { if (s == actuel) NuageKo(ex); }
@@ -1535,7 +1569,11 @@ namespace SurvieGifi
             signalEnCours = true;
             prochainSignal = DateTime.Now.AddSeconds(passage || transfert ? 3 : 20);
             string j = jeton;
-            var corps = new Dictionary<string, object> { { "jeton", j }, { "etat", NomsEtats[(int)etat] }, { "joueurs", joueurs.ToArray() } };
+            // « plugins » : les autres PC ne doivent pas croire que le serveur démarre.
+            var corps = new Dictionary<string, object>
+            {
+                { "jeton", j }, { "etat", majPluginsEnCours ? "plugins" : NomsEtats[(int)etat] }, { "joueurs", joueurs.ToArray() }
+            };
             try
             {
                 var r = await Task.Run(() => Nuage.Appeler("POST", "/signal", corps, null, null, 15000));
@@ -1606,8 +1644,9 @@ namespace SurvieGifi
             passage = false;
             var h = Hebergeur();
             string qui = h != null ? Json.Texte(h, "pseudo") : "Quelqu'un d'autre";
-            alerte = qui + " a repris le serveur pendant que ce PC n'arrivait plus à joindre le cloud. Ce PC arrête d'héberger ; "
-                + "ta partie depuis le dernier envoi est gardée dans le dossier « sauvegardes ».";
+            alerte = qui + " a repris le serveur pendant que ce PC n'arrivait plus à joindre le cloud. " + (majPluginsEnCours
+                ? "La mise à jour des plugins n'a pas été envoyée : elle se fera à son démarrage."
+                : "Ce PC arrête d'héberger ; ta partie depuis le dernier envoi est gardée dans le dossier « sauvegardes ».");
             Journal("[Appli] " + alerte);
             if (serveur != null && !serveur.HasExited && etat != Etat.Arret)
             {
@@ -1629,53 +1668,213 @@ namespace SurvieGifi
                 prochaineMaj = DateTime.Now;
                 return;
             }
-            alerte = null;
             relais = false;
             passage = transfert = passageExpire = false;
-            // Clé playit et adresses à jour avant d'héberger (l'admin a pu les changer).
+            long generation = await Reserver();
+            if (generation < 0 || !await SynchroniserAvant(generation) || VerrouLache()) return;
+            await MettreAJourPlugins();
+            if (VerrouLache()) return;
+            LancerServeur();
+        }
+
+        // Réserve le serveur pour ce PC, clé playit et adresses relues avant (l'admin a pu les
+        // changer). Renvoie la génération du monde dans le cloud, ou -1.
+        async Task<long> Reserver()
+        {
+            alerte = null;
             ChangerEtat(Etat.Synchro, "Réservation du serveur…");
             await RafraichirInfos();
             if (codeRefuse)
             {
                 ChangerEtat(Etat.Arrete, "Le code d'accès de ce serveur est refusé : demande le nouveau code à l'admin.");
-                return;
+                return -1;
             }
-            long generation = await Prendre("Réservation du serveur…");
-            if (generation < 0) return;
-            if (!await SynchroniserAvant(generation)) return;
-            if (perdu || jeton == null)
-            {
-                ChangerEtat(Etat.Arrete, alerte ?? "Le serveur a été repris par quelqu'un d'autre.");
-                return;
-            }
-            await MettreAJourPlugins();
-            if (perdu || jeton == null)
-            {
-                ChangerEtat(Etat.Arrete, alerte ?? "Le serveur a été repris par quelqu'un d'autre.");
-                return;
-            }
-            LancerServeur();
+            return await Prendre("Réservation du serveur…");
         }
 
-        // Plugins du serveur remis à leur dernière version (voir Plugins.MettreAJour), au plus
-        // une fois toutes les 12 h depuis ce PC. Sans réponse de GeyserMC ou de Hangar, le
-        // serveur se lance avec les plugins qu'il a.
+        // Le verrou a été perdu pendant une étape (repris par un autre PC) : ce PC s'arrête là.
+        bool VerrouLache()
+        {
+            if (!perdu && jeton != null) return false;
+            ChangerEtat(Etat.Arrete, alerte ?? "Le serveur a été repris par quelqu'un d'autre.");
+            return true;
+        }
+
+        // Plugins du serveur remis à leur dernière version avant de le lancer (voir
+        // Plugins.MettreAJour). Sans réponse de GeyserMC ou de Hangar, le serveur se lance avec
+        // les plugins qu'il a.
         async Task MettreAJourPlugins()
         {
             string dossier = Ici.Dossier;
-            string trace = Path.Combine(Path.GetDirectoryName(Ici.EtatLocal), "plugins-verifies.txt");
-            try { if (File.Exists(trace) && DateTime.Now - File.GetLastWriteTime(trace) < TimeSpan.FromHours(12)) return; }
-            catch { }
             ChangerEtat(Etat.Synchro, "Recherche de mises à jour des plugins (Geyser, ViaVersion)…");
             try
             {
                 var faits = await Task.Run(() => Plugins.MettreAJour(dossier,
                     (texte, fait, total) => Ui(() => Progression(texte, fait, total)), CancellationToken.None));
-                File.WriteAllText(trace, DateTime.Now.ToString("o"));
                 if (faits.Count > 0) Journal("[Appli] Plugins mis à jour : " + string.Join(", ", faits) + ".");
+                PluginsAJour();
             }
             catch (Exception ex) { Journal("[Appli] Plugins pas mis à jour pour l'instant (lancement avec ceux du monde) : " + ex.Message); }
             finally { Progression(null, 0, 0); }
+        }
+
+        void PluginsAJour()
+        {
+            pluginsEnRetard = null;
+            pluginsVerification++;
+        }
+
+        // « Mettre à jour les plugins », quand personne n'héberge : réserve le serveur, remplace
+        // les plugins en retard dans le monde du cloud et rend la place. Ni lancement ni
+        // récupération du monde sur ce PC, qui peut avoir des générations de retard : seuls les
+        // nouveaux plugins sont téléchargés et envoyés. Tout le monde les a au prochain démarrage.
+        async void MajPluginsSeule()
+        {
+            if (etat != Etat.Arrete || jeton != null || majEnCours || creationEnCours || relais || envoiRate || apercu) return;
+            if (!Connexion.Prete || actuel == null) return;
+            if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); return; }
+            if (Mode() != "libre")
+            {
+                Journal("[Appli] Plugins pas mis à jour : le serveur est occupé (ils le seront au démarrage de celui qui héberge).");
+                FinMajPlugins();
+                return;
+            }
+            majPluginsEnCours = true;
+            try { await MajPluginsEtapes(); }
+            finally { majPluginsEnCours = false; }
+            EnvoyerEtat();
+            FinMajPlugins();
+        }
+
+        async Task MajPluginsEtapes()
+        {
+            long generation = await Reserver();
+            if (generation < 0) return;
+            prochainSignal = DateTime.Now;   // les autres PC voient tout de suite que ce n'est pas un démarrage
+            var sync = synchro;
+            string j = jeton, pseudo = moi.Pseudo;
+            string dossier = Ici.Envoi + "-plugins";
+            Manifeste base_ = null, publie = null;
+            var nouveaux = new Dictionary<string, string>();
+            List<string> faits = null;
+            string erreur = null;
+            ChangerEtat(Etat.Synchro, "Recherche de mises à jour des plugins (Geyser, ViaVersion)…");
+            try
+            {
+                faits = await Task.Run(() =>
+                {
+                    var noms = new List<string>();
+                    if (generation <= 0) return noms;   // cloud vide : pas de plugins à mettre à jour
+                    base_ = sync.Telecharger(generation);
+                    if (Directory.Exists(dossier)) Directory.Delete(dossier, true);
+                    var retard = Plugins.EnRetard(rel =>
+                    {
+                        Fichier f;
+                        return base_.Fichiers.TryGetValue(rel.Replace('\\', '/'), out f) ? f.H : null;
+                    }, Plugins.Derniers());
+                    foreach (var p in retard)
+                    {
+                        string texte = "Téléchargement de " + p.Nom + "…";
+                        string chemin = Path.Combine(dossier, Path.GetFileName(p.Fichier));
+                        Web.Fichier(p.Url, chemin, p.Sha256, (fait, total) => Ui(() => Progression(texte, fait, total)), CancellationToken.None);
+                        nouveaux[p.Fichier.Replace('\\', '/')] = chemin;
+                        noms.Add(p.Nom);
+                    }
+                    return noms;
+                });
+                if (faits.Count > 0 && !perdu && jeton != null)
+                {
+                    ChangerEtat(Etat.Envoi, "Envoi des plugins vers le cloud…");
+                    await verrouEnvoi.WaitAsync();
+                    try { publie = await Task.Run(() => sync.PublierRemplacements(base_, nouveaux, j, pseudo)); }
+                    finally { verrouEnvoi.Release(); }
+                }
+            }
+            catch (VerrouPerduException) { VerrouPerdu(); }
+            catch (Exception ex) { erreur = ex.Message; }
+            finally
+            {
+                Progression(null, 0, 0);
+                try { if (Directory.Exists(dossier)) Directory.Delete(dossier, true); }
+                catch { }
+            }
+            if (VerrouLache()) return;
+            await Liberer(false);
+            if (erreur != null)
+            {
+                Journal("[Appli] Plugins pas mis à jour : " + erreur);
+                ChangerEtat(Etat.Arrete, "Les plugins n'ont pas pu être mis à jour (" + erreur + "). Réessaie dans un moment.");
+                return;
+            }
+            PluginsAJour();
+            if (faits.Count == 0)
+            {
+                Journal("[Appli] Plugins déjà à leur dernière version.");
+                ChangerEtat(Etat.Arrete, "Les plugins sont déjà à leur dernière version.");
+                return;
+            }
+            pluginsManifeste = publie;   // la vérification de la nouvelle génération n'a pas à le relire
+            Journal("[Appli] Plugins mis à jour pour tout le monde (génération " + publie.Generation + ") : " + string.Join(", ", faits) + ".");
+            ChangerEtat(Etat.Arrete, "Plugins mis à jour pour tout le monde : " + string.Join(", ", faits) + ".");
+        }
+
+        // Fin d'une mise à jour des plugins, réussie ou non : fermeture demandée pendant l'envoi,
+        // ou --maj-plugins --fermer-apres.
+        void FinMajPlugins()
+        {
+            if (etat != Etat.Arrete || jeton != null || envoiRate) return;
+            if (fermetureDemandee || (options.MajPlugins && options.FermerApres)) { fermetureForcee = true; Close(); }
+        }
+
+        // Les plugins du serveur sont-ils à leur dernière version ? Revu à chaque nouvelle
+        // génération du monde et toutes les heures (une nouvelle version de Bedrock demande un
+        // nouveau Geyser). Quand ce PC tient le verrou, son dossier fait foi ; sinon c'est le
+        // monde du cloud, que ce PC peut avoir avec une génération de retard.
+        async void VerifierPlugins()
+        {
+            if (pluginsEnCours || distant == null || apercu || actuel == null) return;
+            long generation = Json.Nombre(distant, "generation");
+            var s = actuel;
+            var sync = synchro;
+            bool dossierLocal = jeton != null;
+            var connu = pluginsManifeste;
+            Manifeste lu = null;
+            int numero = pluginsVerification;
+            pluginsEnCours = true;
+            pluginsGeneration = generation;
+            prochainsPlugins = DateTime.Now.AddHours(1);
+            try
+            {
+                var retard = await Task.Run(() =>
+                {
+                    var derniers = Plugins.DerniersEnCache();
+                    // Empreintes de l'index : les jars ne sont relus que s'ils ont changé.
+                    if (dossierLocal) return Plugins.EnRetard(rel => sync.Arbre.Empreinte(rel.Replace('\\', '/')), derniers);
+                    if (generation <= 0) return new List<Plugins.AFaire>();   // cloud vide
+                    var local = sync.Local;
+                    lu = local != null && local.Generation == generation ? local
+                        : connu != null && connu.Generation == generation ? connu : sync.Telecharger(generation);
+                    return Plugins.EnRetard(rel =>
+                    {
+                        Fichier f;
+                        return lu.Fichiers.TryGetValue(rel.Replace('\\', '/'), out f) ? f.H : null;
+                    }, derniers);
+                });
+                // Plugins mis à jour pendant la vérification : son résultat est périmé.
+                if (s != actuel || numero != pluginsVerification) return;
+                if (lu != null && lu != sync.Local) pluginsManifeste = lu;
+                var avant = pluginsEnRetard;
+                pluginsEnRetard = retard.Count == 0 ? null : retard.Select(p => p.Nom).ToList();
+                if (pluginsEnRetard != null && (avant == null || !avant.SequenceEqual(pluginsEnRetard)))
+                    Journal("[Appli] Nouvelles versions des plugins : " + string.Join(", ", pluginsEnRetard) + ".");
+                EnvoyerEtat();
+            }
+            catch
+            {
+                // GeyserMC, Hangar ou le cloud ne répondent pas : nouvel essai dans 10 min.
+                if (s == actuel) prochainsPlugins = DateTime.Now.AddMinutes(10);
+            }
+            finally { pluginsEnCours = false; }
         }
 
         async Task<bool> SynchroniserAvant(long generation)
@@ -2364,7 +2563,7 @@ namespace SurvieGifi
                     Poster(new Dictionary<string, object>
                     {
                         { "type", "fermeture" }, { "etat", NomsEtats[(int)etat] }, { "autres", autres },
-                        { "envoiRate", envoiRate }, { "relais", relais }
+                        { "envoiRate", envoiRate }, { "relais", relais }, { "plugins", majPluginsEnCours }
                     });
                 else if (MessageBox.Show(this, "Le serveur tourne encore. L'arrêter proprement puis fermer ?", "Fermer",
                              MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)

@@ -548,6 +548,23 @@ namespace SurvieGifi
             }
         }
 
+        // sha256 d'un fichier du dossier (null s'il n'y est pas), repris de l'index tant que sa
+        // taille et sa date n'ont pas changé : pas de relecture des gros fichiers inchangés.
+        public string Empreinte(string relatif)
+        {
+            lock (verrou)
+            {
+                ChargerIndex();
+                var info = new FileInfo(Chemin(relatif));
+                if (!info.Exists) return null;
+                Entree e;
+                if (index.TryGetValue(relatif, out e) && e.T == info.Length && e.D == info.LastWriteTimeUtc.Ticks && e.H != null) return e.H;
+                string h = Nuage.HacherFichier(info.FullName);
+                index[relatif] = new Entree { T = info.Length, D = info.LastWriteTimeUtc.Ticks, H = h };
+                return h;
+            }
+        }
+
         // Note dans l'index un fichier qu'on vient d'écrire (téléchargement), pour ne pas le rehacher.
         public void Noter(string relatif, string hash)
         {
@@ -706,13 +723,40 @@ namespace SurvieGifi
                 fait += fichiers[relatif].T;
                 Progression("Préparation de l'envoi…", fait, total);
                 if (connus.Contains(h) || !prepares.Add(h)) continue;
-                string gz = Path.Combine(Ici.Envoi, h + ".gz");
-                using (var sortie = new FileStream(gz, FileMode.Create, FileAccess.Write))
-                using (var compression = new GZipStream(sortie, CompressionLevel.Fastest))
-                    compression.Write(contenu, 0, contenu.Length);
+                Compresser(h, contenu);
                 envoi.Objets.Add(h);
             }
             return envoi;
+        }
+
+        void Compresser(string h, byte[] contenu)
+        {
+            using (var sortie = new FileStream(Path.Combine(Ici.Envoi, h + ".gz"), FileMode.Create, FileAccess.Write))
+            using (var compression = new GZipStream(sortie, CompressionLevel.Fastest))
+                compression.Write(contenu, 0, contenu.Length);
+        }
+
+        // Remplace des fichiers dans une génération du cloud sans toucher au dossier de ce PC,
+        // qui peut avoir des générations de retard (plugins mis à jour quand personne n'héberge) :
+        // « nouveaux » donne, pour chaque chemin, un fichier téléchargé à part. Ce PC garde son
+        // manifeste et récupérera la nouvelle génération à son prochain démarrage, comme une autre.
+        public Manifeste PublierRemplacements(Manifeste base_, Dictionary<string, string> nouveaux, string jeton, string pseudo)
+        {
+            if (Directory.Exists(Ici.Envoi)) Directory.Delete(Ici.Envoi, true);
+            Directory.CreateDirectory(Ici.Envoi);
+            var envoi = new Envoi { Fichiers = new Dictionary<string, Fichier>(base_.Fichiers, StringComparer.OrdinalIgnoreCase) };
+            var connus = base_.Hashes();
+            foreach (var n in nouveaux)
+            {
+                byte[] contenu = File.ReadAllBytes(n.Value);
+                string h;
+                using (var sha = SHA256.Create()) h = Nuage.Hex(sha.ComputeHash(contenu));
+                envoi.Fichiers[n.Key] = new Fichier { H = h, T = contenu.Length };
+                if (connus.Contains(h) || envoi.Objets.Contains(h)) continue;
+                Compresser(h, contenu);
+                envoi.Objets.Add(h);
+            }
+            return Publier(envoi, jeton, base_.Generation, pseudo, false);
         }
 
         void Envoyer(List<string> hashes)
@@ -731,9 +775,10 @@ namespace SurvieGifi
         // Publie la nouvelle génération (le Worker vérifie que c'est bien nous qui tenons le verrou).
         // Le Worker répond quels fichiers il n'a pas encore : seuls ceux-là sont envoyés, puis on
         // republie. Si rien n'a changé depuis la génération de base, pas de nouvelle génération.
-        public Manifeste Publier(Envoi envoi, string jeton, long generationBase, string pseudo)
+        // « dossierLocal » faux : l'envoi ne vient pas du dossier de ce PC, son manifeste ne change pas.
+        public Manifeste Publier(Envoi envoi, string jeton, long generationBase, string pseudo, bool dossierLocal = true)
         {
-            if (Local != null && Local.Generation == generationBase && Manifeste.Identiques(envoi.Fichiers, Local.Fichiers))
+            if (dossierLocal && Local != null && Local.Generation == generationBase && Manifeste.Identiques(envoi.Fichiers, Local.Fichiers))
                 return Local;
             var corps = new Dictionary<string, object>
             {
@@ -758,7 +803,7 @@ namespace SurvieGifi
                 Par = pseudo,
                 Fichiers = envoi.Fichiers
             };
-            SauverLocal(m);
+            if (dossierLocal) SauverLocal(m);
             try { Directory.Delete(Ici.Envoi, true); }
             catch { }
             return m;
