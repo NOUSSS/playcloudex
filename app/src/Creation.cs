@@ -148,10 +148,131 @@ namespace SurvieGifi
         }
     }
 
+    // Réglages choisis dans le dialogue de création. Tout est vérifié ici : rien de ce qui vient
+    // de la page n'entre tel quel dans server.properties ni dans une commande de la console.
+    class ReglagesServeur
+    {
+        public string Mode = "survival", Difficulte = "normal", TypeMonde = "normal", Graine = "", Description = "";
+        public bool Hardcore, Structures = true, Pvp = true, GarderInventaire, ListeBlanche,
+            Monstres = true, Nether = true, Phantoms = true, BlocsCommande, Vol;
+        public int JoueursMax = 20, DistanceVue = 10, DistanceSimulation = 10, ProtectionSpawn = 0, Sommeil = 100;
+        public List<string> Operateurs = new List<string>(), Autorises = new List<string>();
+
+        static readonly Regex Pseudo = new Regex("^[A-Za-z0-9_]{3,16}$");
+
+        public static ReglagesServeur Depuis(Dictionary<string, object> d)
+        {
+            var r = new ReglagesServeur();
+            if (d == null) return r;
+            r.Mode = Choix(d, "mode", r.Mode, "survival", "creative", "adventure", "spectator");
+            r.Difficulte = Choix(d, "difficulte", r.Difficulte, "peaceful", "easy", "normal", "hard");
+            r.TypeMonde = Choix(d, "typeMonde", r.TypeMonde, "normal", "flat", "amplified", "large_biomes");
+            r.Graine = Texte(d, "graine", 64);
+            r.Description = Texte(d, "description", 100);
+            r.Hardcore = Oui(d, "hardcore", r.Hardcore);
+            if (r.Hardcore) r.Difficulte = "hard";   // Minecraft l'impose de toute façon
+            r.Structures = Oui(d, "structures", r.Structures);
+            r.Pvp = Oui(d, "pvp", r.Pvp);
+            r.GarderInventaire = Oui(d, "garderInventaire", r.GarderInventaire);
+            r.ListeBlanche = Oui(d, "listeBlanche", r.ListeBlanche);
+            r.Monstres = Oui(d, "monstres", r.Monstres);
+            r.Nether = Oui(d, "nether", r.Nether);
+            r.Phantoms = Oui(d, "phantoms", r.Phantoms);
+            r.BlocsCommande = Oui(d, "blocsCommande", r.BlocsCommande);
+            r.Vol = Oui(d, "vol", r.Vol);
+            r.JoueursMax = Entier(d, "joueursMax", r.JoueursMax, 1, 200);
+            r.DistanceVue = Entier(d, "distanceVue", r.DistanceVue, 3, 32);
+            r.DistanceSimulation = Entier(d, "distanceSimulation", r.DistanceSimulation, 3, 32);
+            r.ProtectionSpawn = Entier(d, "protectionSpawn", r.ProtectionSpawn, 0, 64);
+            r.Sommeil = Entier(d, "sommeil", r.Sommeil, 0, 100);
+            r.Operateurs = Pseudos(d, "operateurs");
+            r.Autorises = Pseudos(d, "autorises");
+            return r;
+        }
+
+        static string Choix(Dictionary<string, object> d, string cle, string defaut, params string[] valeurs)
+        {
+            string v = Json.Texte(d, cle);
+            return v != null && valeurs.Contains(v) ? v : defaut;
+        }
+
+        static string Texte(Dictionary<string, object> d, string cle, int max)
+        {
+            string v = (Json.Texte(d, cle) ?? "").Trim();
+            return v.Length > max ? v.Substring(0, max) : v;
+        }
+
+        // Booléen de la page, ou « true »/« false » de l'option de test --creer.
+        static bool Oui(Dictionary<string, object> d, string cle, bool defaut)
+        {
+            string v = Json.Texte(d, cle);
+            return v == null ? defaut : string.Equals(v, "true", StringComparison.OrdinalIgnoreCase);
+        }
+
+        static int Entier(Dictionary<string, object> d, string cle, int defaut, int min, int max)
+        {
+            int n;
+            return int.TryParse(Json.Texte(d, cle), out n) ? Math.Max(min, Math.Min(max, n)) : defaut;
+        }
+
+        // Pseudos Java, en liste ou séparés par des virgules, des espaces ou des retours à la ligne.
+        static List<string> Pseudos(Dictionary<string, object> d, string cle)
+        {
+            object v;
+            IEnumerable<string> brut = d.TryGetValue(cle, out v) && v is IEnumerable && !(v is string)
+                ? ((IEnumerable)v).Cast<object>().Select(x => Convert.ToString(x))
+                : (Json.Texte(d, cle) ?? "").Split(new[] { ',', ';', ' ', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            return brut.Select(x => x.Trim()).Where(x => Pseudo.IsMatch(x))
+                .Distinct(StringComparer.OrdinalIgnoreCase).Take(50).ToList();
+        }
+
+        static string Bool(bool b) { return b ? "true" : "false"; }
+
+        // Lignes de server.properties, en plus de l'écoute (fixée par la création). pvp,
+        // enable-command-block, spawn-monsters et allow-nether ne servent qu'avant Minecraft
+        // 1.21.9 : ensuite ce sont des règles de jeu (voir Regles).
+        public string Proprietes(string nomServeur)
+        {
+            return string.Join("\n", new[]
+            {
+                "motd=" + Creation.Propriete(Description.Length > 0 ? Description : nomServeur),
+                "gamemode=" + Mode, "difficulty=" + Difficulte, "hardcore=" + Bool(Hardcore),
+                "level-type=minecraft\\:" + TypeMonde, "level-seed=" + Creation.Propriete(Graine),
+                "generate-structures=" + Bool(Structures), "max-players=" + JoueursMax,
+                "white-list=" + Bool(ListeBlanche), "enforce-whitelist=" + Bool(ListeBlanche),
+                "view-distance=" + DistanceVue, "simulation-distance=" + DistanceSimulation,
+                "spawn-protection=" + ProtectionSpawn, "allow-flight=" + Bool(Vol),
+                "pvp=" + Bool(Pvp), "enable-command-block=" + Bool(BlocsCommande),
+                "spawn-monsters=" + Bool(Monstres), "allow-nether=" + Bool(Nether)
+            }) + "\n";
+        }
+
+        // Règles de jeu qui diffèrent du défaut (elles vivent dans le monde) : nom depuis
+        // Minecraft 1.21.11, ancien nom, valeur. Avant 1.21.9, les quatre premières n'existent
+        // pas en règle : server.properties s'en charge.
+        public List<string[]> Regles(bool recentes)
+        {
+            var r = new List<string[]>();
+            if (recentes)
+            {
+                if (!Pvp) r.Add(new[] { "pvp", "pvp", "false" });
+                if (BlocsCommande) r.Add(new[] { "command_blocks_work", "commandBlocksEnabled", "true" });
+                if (!Monstres) r.Add(new[] { "spawn_monsters", "spawnMonsters", "false" });
+                if (!Nether) r.Add(new[] { "allow_entering_nether_using_portals", "allowEnteringNetherUsingPortals", "false" });
+            }
+            if (GarderInventaire) r.Add(new[] { "keep_inventory", "keepInventory", "true" });
+            if (!Phantoms) r.Add(new[] { "spawn_phantoms", "doInsomnia", "false" });
+            if (Sommeil != 100) r.Add(new[] { "players_sleeping_percentage", "playersSleepingPercentage", Sommeil.ToString() });
+            return r;
+        }
+    }
+
     class Creation
     {
         public string Id, Nom, Version;
         public bool Tunnel;
+        public ReglagesServeur Reglages = new ReglagesServeur();
+        public readonly List<string> Remarques = new List<string>();   // réglages qui n'ont pas pris
         public string Code;                                    // code d'accès, une fois enregistré
         public Action<string, string, long, long> Etape;       // étape, texte, fait, total
         public Action<string> LienPlayit;                      // page playit.gg à ouvrir
@@ -361,8 +482,8 @@ namespace SurvieGifi
                 "# EULA de Minecraft (https://aka.ms/MinecraftEULA) acceptée par l'admin en créant le serveur.\neula=true\n");
             // Comme Survie Lagon : n'écoute que sur ce PC, seul le tunnel playit y accède.
             File.WriteAllText(Path.Combine(temp, "server.properties"),
-                "server-ip=127.0.0.1\nserver-port=" + PortLocal + "\nmotd=" + Propriete(Nom) + "\nmax-players=20\n" +
-                "enable-query=false\nenable-rcon=false\n", new UTF8Encoding(false));
+                "server-ip=127.0.0.1\nserver-port=" + PortLocal + "\nenable-query=false\nenable-rcon=false\n" +
+                Reglages.Proprietes(Nom), new UTF8Encoding(false));
             // Écrit avant le premier lancement : Geyser complète le reste lui-même, et n'écoute
             // jamais sur toutes les adresses (pas de fenêtre du pare-feu Windows).
             string geyser = Path.Combine(temp, @"plugins\Geyser-Spigot");
@@ -372,7 +493,7 @@ namespace SurvieGifi
         }
 
         // server.properties est lu en ISO-8859-1 : les autres caractères s'écrivent en \uXXXX.
-        static string Propriete(string texte)
+        public static string Propriete(string texte)
         {
             var sb = new StringBuilder();
             foreach (char c in texte)
@@ -403,6 +524,7 @@ namespace SurvieGifi
             };
             var pret = new ManualResetEventSlim();
             var dernieres = new Queue<string>();
+            var reponses = new List<string>();   // ce que dit la console une fois le serveur prêt
             using (var p = new Process { StartInfo = infos })
             {
                 DataReceivedEventHandler lire = (o, a) =>
@@ -412,6 +534,7 @@ namespace SurvieGifi
                     {
                         dernieres.Enqueue(a.Data);
                         if (dernieres.Count > 6) dernieres.Dequeue();
+                        if (pret.IsSet) reponses.Add(a.Data);
                     }
                     if (a.Data.Contains("]: Done (")) pret.Set();
                 };
@@ -428,6 +551,7 @@ namespace SurvieGifi
                 var limite = DateTime.Now.AddMinutes(5);
                 while (!pret.IsSet && !p.HasExited && DateTime.Now < limite && !Annulation.IsCancellationRequested) pret.Wait(500);
                 bool ok = pret.IsSet;
+                if (ok && !p.HasExited && !Annulation.IsCancellationRequested) AppliquerReglages(entree, reponses, dernieres);
                 if (!p.HasExited)
                 {
                     try { entree.WriteLine("stop"); }
@@ -446,6 +570,58 @@ namespace SurvieGifi
                     throw new Exception("Paper n'a pas démarré (" + fin + ")");
                 }
             }
+        }
+
+        static readonly Regex ReponseConsole = new Regex(
+            "Gamerule |Incorrect argument for command|Unknown or incomplete command|a server operator|Nothing changed|" +
+            "That player does not exist|to the whitelist|already whitelisted");
+
+        // Règles de jeu, opérateurs et liste blanche passent par la console, Paper lancé. Ce qui
+        // n'a pas pris (pseudo inconnu chez Mojang, règle absente de cette version) va dans Remarques.
+        void AppliquerReglages(StreamWriter entree, List<string> reponses, object verrou)
+        {
+            var regles = Reglages.Regles(Paper.Comparer(Version, "1.21.9") >= 0);
+            var joueurs = Reglages.ListeBlanche
+                ? Reglages.Operateurs.Concat(Reglages.Autorises).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+                : new List<string>();
+            var commandes = new List<string>();
+            foreach (var r in regles)
+            {
+                // Une version ne connaît qu'un des deux noms : l'autre répond juste une erreur.
+                commandes.Add("gamerule " + r[0] + " " + r[2]);
+                if (r[1] != r[0]) commandes.Add("gamerule " + r[1] + " " + r[2]);
+            }
+            foreach (var o in Reglages.Operateurs) commandes.Add("op " + o);
+            foreach (var j in joueurs) commandes.Add("whitelist add " + j);
+            if (commandes.Count == 0) return;
+
+            Etape("lancement", "Réglages du monde : règles du jeu, opérateurs, liste blanche…", 0, 0);
+            foreach (var c in commandes)
+            {
+                try { entree.WriteLine(c); }
+                catch { }
+                Thread.Sleep(150);
+            }
+            // Les pseudos sont vérifiés chez Mojang : quelques secondes, rarement plus.
+            var limite = DateTime.Now.AddSeconds(20);
+            while (DateTime.Now < limite && !Annulation.IsCancellationRequested)
+            {
+                int recues;
+                lock (verrou) recues = reponses.Count(l => ReponseConsole.IsMatch(l));
+                if (recues >= commandes.Count) break;
+                Thread.Sleep(300);
+            }
+            string tout;
+            lock (verrou) tout = string.Join("\n", reponses);
+            foreach (var r in regles)
+                if (!Regex.IsMatch(tout, "Gamerule (" + r[0] + "|" + r[1] + ") is now set to"))
+                    Remarques.Add("la règle « " + r[0] + " » n'a pas pris : règle-la en jeu avec /gamerule");
+            foreach (var o in Reglages.Operateurs)
+                if (!Regex.IsMatch(tout, "Made " + o + " a server operator", RegexOptions.IgnoreCase))
+                    Remarques.Add(o + " n'est pas opérateur (pseudo inconnu chez Mojang ?)");
+            foreach (var j in joueurs)
+                if (!Regex.IsMatch(tout, "Added " + j + " to the whitelist", RegexOptions.IgnoreCase))
+                    Remarques.Add(j + " n'est pas dans la liste blanche (pseudo inconnu chez Mojang ?)");
         }
 
         // Geyser comme sur Survie Lagon : Bedrock sur 127.0.0.1 (seul le tunnel playit y

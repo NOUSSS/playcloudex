@@ -13,7 +13,8 @@
 //           --publier-appli (envoie cette version de l'appli dans le cloud : mise à jour pour tous)
 //           --serveur=<id> (serveur affiché au lancement, au lieu du dernier)
 //           --ajouter-code=<code> (comme si le joueur tapait ce code d'accès : test)
-//           --creer=<id>:<version>[:tunnel] (crée le serveur « Essai <id> » comme le dialogue de l'admin : test)
+//           --creer=<id>:<version>[:tunnel][:cle=valeur…] (crée le serveur « Essai <id> » comme le
+//               dialogue de l'admin, réglages compris, ex. :mode=creative:operateurs=Kenzo92 : test)
 //           --synchro-seule (réserve le serveur, met ce PC et le cloud d'accord sur le monde, rend la place, ferme)
 //           --sans-playit, --auto, --auto-arret=N, --auto-passer=N, --auto-relais, --fermer-apres,
 //           --test-perte=N (rend le verrou en douce N s après la mise en ligne, pour tester la reprise),
@@ -522,11 +523,15 @@ namespace SurvieGifi
                     if (options.CreationTest != null)
                     {
                         // Un peu plus tard : le premier tour du cloud (sondage, mise à jour) est passé.
+                        // Après la version : « tunnel » et des réglages « cle=valeur » (ex. mode=creative).
                         var p = options.CreationTest.Split(':');
+                        var reglages = new Dictionary<string, object>();
+                        foreach (var kv in p.Skip(2).Where(x => x.IndexOf('=') > 0))
+                            reglages[kv.Substring(0, kv.IndexOf('='))] = kv.Substring(kv.IndexOf('=') + 1);
                         PlusTard(5, () => Creer(new Dictionary<string, object>
                         {
                             { "id", p[0] }, { "nom", "Essai " + p[0] }, { "version", p.Length > 1 ? p[1] : null },
-                            { "tunnel", p.Length > 2 && p[2] == "tunnel" }
+                            { "tunnel", p.Skip(2).Contains("tunnel") }, { "reglages", reglages }
                         }));
                     }
                     break;
@@ -834,7 +839,8 @@ namespace SurvieGifi
             var c = new Creation
             {
                 Id = Json.Texte(m, "id"), Nom = (Json.Texte(m, "nom") ?? "").Trim(),
-                Version = Json.Texte(m, "version"), Tunnel = Json.Vrai(m, "tunnel")
+                Version = Json.Texte(m, "version"), Tunnel = Json.Vrai(m, "tunnel"),
+                Reglages = ReglagesServeur.Depuis(Json.Dico(m, "reglages"))
             };
             annulCreation = new CancellationTokenSource();
             c.Annulation = annulCreation.Token;
@@ -875,8 +881,12 @@ namespace SurvieGifi
             }
 
             Journal("[Appli] Serveur « " + c.Nom + " » créé.");
+            foreach (var remarque in c.Remarques) Journal("[Appli] À noter : " + remarque + ".");
             PosterCreation(new Dictionary<string, object>
-                { { "fini", true }, { "code", c.Code }, { "nom", c.Nom }, { "adresse", c.Tunnel ? c.Id + ".exemple.com" : null } });
+            {
+                { "fini", true }, { "code", c.Code }, { "nom", c.Nom }, { "adresse", c.Tunnel ? c.Id + ".exemple.com" : null },
+                { "remarques", c.Remarques.ToArray() }
+            });
             if (apercu) { EnvoyerEtat(); return; }
             var s = new InfosServeur { Id = c.Id, Code = c.Code };
             s.MajDepuis(d);

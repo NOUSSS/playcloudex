@@ -192,8 +192,22 @@
   .danger { background: #b5413a; color: #fff; border: 0; height: 30px; padding: 0 14px; border-radius: 4px; font-weight: 600; }
 
   /* ---------- création d'un serveur (admin) ---------- */
-  .dialog.large { width: min(480px, calc(100% - 32px)); }
+  .dialog.large { width: min(620px, calc(100% - 32px)); max-height: calc(100vh - 32px); overflow-y: auto; }
   .dialog form { display: flex; flex-direction: column; gap: 14px; }
+  .groupe { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .groupe h4, .groupe summary { margin: 0; font-size: 11.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  details.groupe { display: block; }
+  .groupe summary { cursor: pointer; }
+  .groupe summary:hover { color: var(--text); }
+  .groupe .corps { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+  .grille { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+  .grille .plein { grid-column: 1 / -1; }
+  .coches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; }
+  .dialog textarea { width: 100%; min-height: 56px; padding: 8px 10px; resize: vertical; border-radius: 4px; border: 1px solid var(--line-2); background: var(--bg); color: var(--text); font: 13px var(--mono); outline: none; user-select: text; }
+  .dialog textarea:focus { border-color: var(--muted); }
+  .dialog .champ .note { font-size: 11.5px; }
+  .dialog .note.suite.attention { color: var(--amber); }
+  @media (max-width: 560px) { .grille, .coches { grid-template-columns: minmax(0, 1fr); } }
   .champ { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 12.5px; }
   .dialog .champ input, .champ select { width: 100%; height: 34px; margin: 0; padding: 0 10px; border-radius: 4px; border: 1px solid var(--line-2); background: var(--bg); color: var(--text); font: 14px var(--font); outline: none; }
   .champ select:focus { border-color: var(--muted); }
@@ -387,13 +401,80 @@
   <div class="dialog large" role="dialog" aria-modal="true" aria-labelledby="creaTitre">
     <h3 id="creaTitre">Créer un serveur</h3>
     <form id="creaForm" autocomplete="off">
-      <p class="note intro">Un serveur Paper neuf, partagé comme les autres : chacun pourra l'héberger avec son code d'accès.</p>
-      <label class="champ">Nom<input id="creaNom" maxlength="40" spellcheck="false" placeholder="Survie 2"></label>
-      <label class="champ">Adresse
-        <span class="suffixe"><input id="creaId" maxlength="32" spellcheck="false" placeholder="survie2"><span id="creaDomaine">.exemple.com</span></span>
-      </label>
-      <label class="champ">Version de Minecraft<select id="creaVersion" disabled><option>Chargement…</option></select></label>
-      <label class="coche"><input type="checkbox" id="creaTunnel" checked> Joignable par internet (tunnel playit.gg)</label>
+      <p class="note intro">Un serveur Paper neuf, partagé comme les autres : chacun pourra l'héberger avec son code d'accès. Tout se change ensuite dans server.properties ou en jeu (/gamerule).</p>
+      <section class="groupe">
+        <h4>Serveur</h4>
+        <div class="grille">
+          <label class="champ">Nom<input id="creaNom" maxlength="40" spellcheck="false" placeholder="Survie 2"></label>
+          <label class="champ">Version de Minecraft<select id="creaVersion" disabled><option>Chargement…</option></select></label>
+          <label class="champ plein">Adresse
+            <span class="suffixe"><input id="creaId" maxlength="32" spellcheck="false" placeholder="survie2"><span id="creaDomaine">.exemple.com</span></span>
+          </label>
+          <label class="coche plein"><input type="checkbox" id="creaTunnel" checked> Joignable par internet (tunnel playit.gg)</label>
+        </div>
+      </section>
+      <section class="groupe">
+        <h4>Monde</h4>
+        <div class="grille">
+          <label class="champ">Type de monde<select id="creaTypeMonde">
+            <option value="normal">Normal</option><option value="flat">Plat</option>
+            <option value="amplified">Amplifié</option><option value="large_biomes">Grands biomes</option>
+          </select></label>
+          <label class="champ">Graine<input id="creaGraine" maxlength="64" spellcheck="false" placeholder="Au hasard"></label>
+          <label class="coche plein"><input type="checkbox" id="creaStructures" checked> Villages, temples et autres structures</label>
+        </div>
+      </section>
+      <section class="groupe">
+        <h4>Partie</h4>
+        <div class="grille">
+          <label class="champ">Mode de jeu<select id="creaMode">
+            <option value="survival">Survie</option><option value="creative">Créatif</option>
+            <option value="adventure">Aventure</option><option value="spectator">Spectateur</option>
+          </select></label>
+          <label class="champ">Difficulté<select id="creaDifficulte">
+            <option value="peaceful">Paisible</option><option value="easy">Facile</option>
+            <option value="normal">Normale</option><option value="hard">Difficile</option>
+          </select></label>
+          <label class="champ plein">Pour passer la nuit, doivent dormir<select id="creaSommeil">
+            <option value="100">Tous les joueurs connectés</option><option value="50">La moitié des joueurs</option><option value="0">Un seul joueur</option>
+          </select></label>
+        </div>
+        <div class="coches">
+          <label class="coche"><input type="checkbox" id="creaHardcore"> Hardcore (une seule vie)</label>
+          <label class="coche"><input type="checkbox" id="creaPvp" checked> Combat entre joueurs (PvP)</label>
+          <label class="coche"><input type="checkbox" id="creaInventaire"> Garder son inventaire à la mort</label>
+        </div>
+      </section>
+      <section class="groupe">
+        <h4>Joueurs</h4>
+        <div class="grille">
+          <label class="champ">Joueurs en même temps (max.)<input id="creaJoueursMax" type="number" min="1" max="200" value="20"></label>
+          <label class="champ">Opérateurs (pseudos Java)<input id="creaOps" maxlength="200" spellcheck="false" placeholder="Kenzo92, Pseudo2"></label>
+          <label class="coche plein"><input type="checkbox" id="creaListeBlanche"> Liste blanche : seuls les joueurs autorisés peuvent entrer</label>
+          <label class="champ plein" id="blocAutorises" hidden>Joueurs autorisés (pseudos Java, en plus des opérateurs)
+            <textarea id="creaAutorises" spellcheck="false" placeholder="Pseudo1, Pseudo2…"></textarea>
+            <span class="note">Joueurs Bedrock : « fwhitelist add Gamertag » dans la console, une fois le serveur en ligne.</span>
+          </label>
+        </div>
+      </section>
+      <details class="groupe">
+        <summary>Réglages avancés</summary>
+        <div class="corps">
+          <div class="grille">
+            <label class="champ plein">Description dans la liste des serveurs<input id="creaDescription" maxlength="100" spellcheck="false" placeholder="Le nom du serveur"></label>
+            <label class="champ">Distance d'affichage (tronçons)<input id="creaVue" type="number" min="3" max="32" value="10"></label>
+            <label class="champ">Distance de simulation (tronçons)<input id="creaSimulation" type="number" min="3" max="32" value="10"></label>
+            <label class="champ">Protection du point d'apparition (blocs)<input id="creaSpawn" type="number" min="0" max="64" value="0"></label>
+          </div>
+          <div class="coches">
+            <label class="coche"><input type="checkbox" id="creaMonstres" checked> Monstres</label>
+            <label class="coche"><input type="checkbox" id="creaNether" checked> Portails du Nether</label>
+            <label class="coche"><input type="checkbox" id="creaPhantoms" checked> Phantoms (nuits sans dormir)</label>
+            <label class="coche"><input type="checkbox" id="creaCommandes"> Blocs de commande</label>
+            <label class="coche"><input type="checkbox" id="creaVol"> Autoriser le vol (pas d'expulsion)</label>
+          </div>
+        </div>
+      </details>
       <p class="aide" id="creaAide"></p>
       <p class="note">Plugins installés : Geyser et Floodgate (joueurs Bedrock), ViaVersion et ViaBackwards (autres versions de Java). Créer le serveur vaut acceptation du <button type="button" class="lien" id="creaCluf">CLUF de Minecraft</button>.</p>
       <div class="row"><button type="button" class="ghost" id="creaAnnuler">Annuler</button><button class="vert" id="creaValider" disabled>Créer le serveur</button></div>
@@ -405,6 +486,7 @@
         <button class="val" id="creaCode" title="Cliquer pour copier"><code></code><svg width="14" height="14"><use href="#i-copy"/></svg></button>
       </div>
       <p class="note suite" id="creaTexteFin"></p>
+      <p class="note suite attention" id="creaRemarques"></p>
       <div class="row" id="creaBoutons"></div>
     </div>
   </div>
@@ -934,14 +1016,75 @@
 
   function ouvrirCreation() {
     if (crea && !crea.fin && !crea.erreur) { $("creation").hidden = false; return; }
-    if (!crea || crea.fin) {
-      $("creaNom").value = $("creaId").value = "";
-      $("creaTunnel").checked = true;
-      idModifie = false;
-    }
+    if (!crea || crea.fin) reinitialiserCrea();
     montrerFormulaire("");
     $("creation").hidden = false;
     $("creaNom").focus();
+  }
+
+  // Valeurs de départ : celles de Minecraft, sauf difficulté normale, pas de protection du
+  // point d'apparition (gênante entre potes) et l'admin opérateur.
+  const DEFAUTS = {
+    creaNom: "", creaId: "", creaTunnel: true, creaTypeMonde: "normal", creaGraine: "", creaStructures: true,
+    creaMode: "survival", creaDifficulte: "normal", creaSommeil: "100", creaHardcore: false, creaPvp: true, creaInventaire: false,
+    creaJoueursMax: "20", creaListeBlanche: false, creaAutorises: "",
+    creaDescription: "", creaVue: "10", creaSimulation: "10", creaSpawn: "0",
+    creaMonstres: true, creaNether: true, creaPhantoms: true, creaCommandes: false, creaVol: false
+  };
+  function reinitialiserCrea() {
+    for (const [id, v] of Object.entries(DEFAUTS)) {
+      if (typeof v === "boolean") $(id).checked = v;
+      else $(id).value = v;
+    }
+    $("creaOps").value = etat.pseudo || "";
+    idModifie = false;
+    difficulteAvantHardcore = null;
+    $("creaDifficulte").disabled = false;
+    majDependances();
+    document.querySelector("#creaForm details").open = false;
+  }
+
+  // Hardcore impose la difficulté « difficile » ; la liste des joueurs autorisés ne sert qu'avec la liste blanche.
+  let difficulteAvantHardcore = null;
+  function majDependances() {
+    const diff = $("creaDifficulte"), hardcore = $("creaHardcore").checked;
+    if (hardcore && !diff.disabled) { difficulteAvantHardcore = diff.value; diff.value = "hard"; }
+    else if (!hardcore && diff.disabled && difficulteAvantHardcore) diff.value = difficulteAvantHardcore;
+    diff.disabled = hardcore;
+    $("blocAutorises").hidden = !$("creaListeBlanche").checked;
+  }
+
+  const pseudos = (t) => String(t || "").split(/[\s,;]+/).filter(Boolean);
+  const PSEUDO = /^[A-Za-z0-9_]{3,16}$/;
+
+  function reglagesCrea() {
+    const v = (id) => $(id).value, c = (id) => $(id).checked;
+    return {
+      typeMonde: v("creaTypeMonde"), graine: v("creaGraine").trim(), structures: c("creaStructures"),
+      mode: v("creaMode"), difficulte: v("creaDifficulte"), sommeil: Number(v("creaSommeil")),
+      hardcore: c("creaHardcore"), pvp: c("creaPvp"), garderInventaire: c("creaInventaire"),
+      joueursMax: Number(v("creaJoueursMax")), operateurs: pseudos(v("creaOps")),
+      listeBlanche: c("creaListeBlanche"), autorises: c("creaListeBlanche") ? pseudos(v("creaAutorises")) : [],
+      description: v("creaDescription").trim(), distanceVue: Number(v("creaVue")),
+      distanceSimulation: Number(v("creaSimulation")), protectionSpawn: Number(v("creaSpawn")),
+      monstres: c("creaMonstres"), nether: c("creaNether"), phantoms: c("creaPhantoms"),
+      blocsCommande: c("creaCommandes"), vol: c("creaVol")
+    };
+  }
+
+  // Réglage hors des bornes ou pseudo impossible : le message à afficher (null : tout va bien).
+  function erreurReglages() {
+    const r = reglagesCrea();
+    const nombres = [["joueursMax", 1, 200, "Joueurs max."], ["distanceVue", 3, 32, "Distance d'affichage"],
+      ["distanceSimulation", 3, 32, "Distance de simulation"], ["protectionSpawn", 0, 64, "Protection du point d'apparition"]];
+    for (const [cle, min, max, nom] of nombres)
+      if (!Number.isInteger(r[cle]) || r[cle] < min || r[cle] > max) {
+        if (cle !== "joueursMax") document.querySelector("#creaForm details").open = true;
+        return nom + " : un nombre entier de " + min + " à " + max + ".";
+      }
+    const faux = r.operateurs.concat(r.autorises).filter((p) => !PSEUDO.test(p));
+    if (faux.length) return "Pseudo impossible : " + faux.join(", ") + " (3 à 16 lettres, chiffres ou _, comme en jeu).";
+    return null;
   }
 
   function montrerFormulaire(message) {
@@ -985,6 +1128,7 @@
     else if (id.length < 2 || !ID_VALIDE.test(id)) erreur = "Adresse : 2 à 32 lettres minuscules, chiffres ou tirets (pas de tiret au début ni à la fin).";
     else if (RESERVES.includes(id)) erreur = "« " + id + " » est réservé : choisis une autre adresse.";
     else if (infosCrea && (infosCrea.ids || []).includes(id)) erreur = "Un serveur a déjà l'adresse « " + id + " ».";
+    else erreur = erreurReglages();
     if (tunnel && infosCrea && infosCrea.tunnels >= 2)
       attention = "playit gratuit : 2 serveurs avec tunnel au plus, et " + infosCrea.tunnels + " en ont déjà un. Il faudra playit Premium, ou créer celui-ci sans tunnel.";
     else if (!tunnel)
@@ -1006,7 +1150,7 @@
     $("creaForm").hidden = true;
     $("creaSuivi").hidden = false;
     afficherSuivi();
-    envoyer(Object.assign({ action: "creer" }, c));
+    envoyer(Object.assign({ action: "creer", reglages: reglagesCrea() }, c));
   }
 
   function majCreation(m) {
@@ -1015,7 +1159,7 @@
     if (m.etape) Object.assign(crea, { etape: m.etape, texte: m.texte, fait: m.fait || 0, total: m.total || 0 });
     if (m.lien) crea.lien = m.lien;
     if (m.erreur) crea.erreur = m.erreur;
-    if (m.fini) Object.assign(crea, { fin: true, code: m.code, adresse: m.adresse });
+    if (m.fini) Object.assign(crea, { fin: true, code: m.code, adresse: m.adresse, remarques: m.remarques || [] });
     afficherSuivi();
   }
 
@@ -1072,6 +1216,8 @@
           + (crea.adresse ? " ; son adresse " + crea.adresse + " sera prête dès que le tunnel playit sera en ligne." : ".")
           + " Arrête-le quand tu veux."
         : "";
+      const remarques = (crea.fin && crea.remarques) || [];
+      $("creaRemarques").textContent = remarques.length ? "À noter : " + remarques.join(" ; ") + "." : "";
       const zone = $("creaBoutons");
       zone.textContent = "";
       const bouton = (texte, style, action) => {
@@ -1120,6 +1266,10 @@
   });
   $("creaTunnel").addEventListener("change", verifierCrea);
   $("creaVersion").addEventListener("change", verifierCrea);
+  for (const id of ["creaHardcore", "creaListeBlanche"])
+    $(id).addEventListener("change", () => { majDependances(); verifierCrea(); });
+  for (const id of ["creaJoueursMax", "creaOps", "creaAutorises", "creaVue", "creaSimulation", "creaSpawn"])
+    $(id).addEventListener("input", verifierCrea);
   $("creaCode").addEventListener("click", () => {
     if (!crea || !crea.code) return;
     envoyer({ action: "copier", texte: crea.code });
