@@ -1,9 +1,10 @@
-// Partage du serveur entre potes, côté cloud :
-// - Connexion : adresse du Worker « survie-gifi » et clé partagée (app\connexion.txt) ;
+// Partage des serveurs entre potes, côté cloud :
+// - Connexion : adresse du Worker « survie-gifi » (app\connexion.txt) et code d'accès
+//   du serveur affiché ;
 // - Nuage : appels au Worker (verrou, passage de main, manifestes) et transfert des fichiers ;
 // - Arbre : un dossier synchronisé avec son index local (taille, date, sha256),
 //   pour ne pas relire tous les fichiers à chaque fois ;
-// - SynchroServeur : le dossier « serveur » (monde, plugins, config) ;
+// - SynchroServeur : le dossier d'un serveur (monde, plugins, config) ;
 // - MajAppli : l'appli elle-même (exe, interface, Java, playit), mise à jour toute seule.
 //
 // Dans le cloud, chaque fichier est rangé par le sha256 de son contenu et compressé
@@ -83,9 +84,11 @@ namespace SurvieGifi
 
     static class Connexion
     {
+        // Cle et Salon : connexion d'avant les codes d'accès, gardée pour la migration (voir Serveurs.cs).
         public static string Url, Cle, Salon = "principal";
+        public static string Code;   // code d'accès du serveur affiché (null : aucun serveur)
 
-        public static bool Prete { get { return !string.IsNullOrEmpty(Url) && !string.IsNullOrEmpty(Cle); } }
+        public static bool Prete { get { return !string.IsNullOrEmpty(Url); } }
 
         public static void Charger()
         {
@@ -155,6 +158,12 @@ namespace SurvieGifi
         public VerrouPerduException() : base("le serveur a été repris par quelqu'un d'autre") { }
     }
 
+    // Le Worker ne reconnaît pas le code d'accès (changé par l'admin, ou faux).
+    class AccesRefuseException : Exception
+    {
+        public AccesRefuseException() : base("le code d'accès de ce serveur est refusé") { }
+    }
+
     class ReponseNuage
     {
         public int Code;
@@ -165,22 +174,26 @@ namespace SurvieGifi
 
     static class Nuage
     {
-        static HttpWebRequest Requete(string methode, string chemin, string salon, int delai)
+        // Le code d'accès désigne le serveur ; X-Salon ne sert plus qu'à demander l'appli (« appli »).
+        // Sans code (installation d'avant les codes, ou admin), l'ancienne clé et le salon.
+        static HttpWebRequest Requete(string methode, string chemin, string salon, int delai, string code = null)
         {
             var req = (HttpWebRequest)WebRequest.Create(Connexion.Url + chemin);
             req.Method = methode;
-            req.UserAgent = "survie-gifi-appli/3";
+            req.UserAgent = "survie-gifi-appli/4";
             req.Timeout = delai;
             req.ReadWriteTimeout = delai;
-            req.Headers["X-Cle"] = Connexion.Cle;
+            code = code ?? Connexion.Code;
+            if (!string.IsNullOrEmpty(code)) req.Headers["X-Code"] = code;
+            else if (!string.IsNullOrEmpty(Connexion.Cle)) req.Headers["X-Cle"] = Connexion.Cle;
             req.Headers["X-Salon"] = salon ?? Connexion.Salon;
             return req;
         }
 
         public static ReponseNuage Appeler(string methode, string chemin, object corps = null,
-            string salon = null, string admin = null, int delai = 20000)
+            string salon = null, string admin = null, int delai = 20000, string code = null)
         {
-            var req = Requete(methode, chemin, salon, delai);
+            var req = Requete(methode, chemin, salon, delai, code);
             if (admin != null) req.Headers["X-Admin"] = admin;
             if (corps != null)
             {
@@ -203,7 +216,7 @@ namespace SurvieGifi
                 try { reponse.Donnees = Json.Serialiseur.DeserializeObject(reponse.Brut) as Dictionary<string, object>; }
                 catch { }
                 if (reponse.Donnees == null) reponse.Donnees = new Dictionary<string, object>();
-                if (reponse.Code == 401) throw new Exception("la clé du serveur (app\\connexion.txt) est refusée");
+                if (reponse.Code == 401) throw new AccesRefuseException();
                 if (reponse.Code >= 500) throw new Exception("le cloud répond une erreur " + reponse.Code);
                 return reponse;
             }
@@ -558,12 +571,13 @@ namespace SurvieGifi
         public List<string> Objets = new List<string>();   // sha256 à envoyer (préparés dans app\envoi)
     }
 
-    // Le dossier « serveur » : ce qui est partagé (monde, plugins, config) et la
+    // Le dossier d'un serveur : ce qui est partagé (monde, plugins, config) et la
     // génération du cloud avec laquelle ce PC est à jour.
     class SynchroServeur
     {
-        public readonly Arbre Arbre = new Arbre(Chemins.Serveur, Chemins.IndexServeur, DossierInclus, FichierInclus);
-        public Manifeste Local;              // app\manifeste-serveur.json
+        public readonly ServeurLocal Ici;
+        public readonly Arbre Arbre;
+        public Manifeste Local;              // app\serveurs\<id>\manifeste.json
         public bool EnvoiEnAttente;          // ce PC a hébergé sans finir d'envoyer le monde
         public bool IgnorerChangements;      // changements locaux déjà mis de côté (conflit)
         public string DernierJeton;          // dernier verrou pris : le reprendre après un plantage
@@ -591,13 +605,17 @@ namespace SurvieGifi
             return true;
         }
 
-        public SynchroServeur()
+        public SynchroServeur(ServeurLocal ici)
         {
-            try { Local = Manifeste.Depuis(Json.Lire(Chemins.ManifesteServeur)); }
+            Ici = ici;
+            try { ici.CreerDossiers(); }
+            catch { }
+            Arbre = new Arbre(ici.Dossier, ici.Index, DossierInclus, FichierInclus);
+            try { Local = Manifeste.Depuis(Json.Lire(ici.Manifeste)); }
             catch { Local = null; }
             try
             {
-                var d = Json.Lire(Chemins.EtatLocal);
+                var d = Json.Lire(ici.EtatLocal);
                 EnvoiEnAttente = Json.Vrai(d, "envoiEnAttente");
                 IgnorerChangements = Json.Vrai(d, "ignorerChangements");
                 DernierJeton = Json.Texte(d, "jeton");
@@ -609,7 +627,7 @@ namespace SurvieGifi
         {
             try
             {
-                Json.Ecrire(Chemins.EtatLocal, new Dictionary<string, object>
+                Json.Ecrire(Ici.EtatLocal, new Dictionary<string, object>
                 {
                     { "envoiEnAttente", EnvoiEnAttente }, { "ignorerChangements", IgnorerChangements }, { "jeton", DernierJeton }
                 });
@@ -620,7 +638,7 @@ namespace SurvieGifi
         void SauverLocal(Manifeste m)
         {
             Local = m;
-            Json.Ecrire(Chemins.ManifesteServeur, m.VersJson());
+            Json.Ecrire(Ici.Manifeste, m.VersJson());
             // Ce PC et le cloud ont le même monde : plus rien de local à mettre de côté.
             IgnorerChangements = false;
             SauverEtat();
@@ -654,8 +672,8 @@ namespace SurvieGifi
         // serveur n'écrit pas (arrêté, ou après « save-off » + « save-all flush »).
         public Envoi Preparer(Dictionary<string, Fichier> fichiers, HashSet<string> connus)
         {
-            if (Directory.Exists(Chemins.Envoi)) Directory.Delete(Chemins.Envoi, true);
-            Directory.CreateDirectory(Chemins.Envoi);
+            if (Directory.Exists(Ici.Envoi)) Directory.Delete(Ici.Envoi, true);
+            Directory.CreateDirectory(Ici.Envoi);
             var envoi = new Envoi { Fichiers = new Dictionary<string, Fichier>(fichiers, StringComparer.OrdinalIgnoreCase) };
             var aLire = fichiers.Where(e => e.Value.H == null || !connus.Contains(e.Value.H)).Select(e => e.Key).ToList();
             long total = aLire.Sum(k => fichiers[k].T), fait = 0;
@@ -681,7 +699,7 @@ namespace SurvieGifi
                 fait += fichiers[relatif].T;
                 Progression("Préparation de l'envoi…", fait, total);
                 if (connus.Contains(h) || !prepares.Add(h)) continue;
-                string gz = Path.Combine(Chemins.Envoi, h + ".gz");
+                string gz = Path.Combine(Ici.Envoi, h + ".gz");
                 using (var sortie = new FileStream(gz, FileMode.Create, FileAccess.Write))
                 using (var compression = new GZipStream(sortie, CompressionLevel.Fastest))
                     compression.Write(contenu, 0, contenu.Length);
@@ -692,11 +710,11 @@ namespace SurvieGifi
 
         void Envoyer(List<string> hashes)
         {
-            long fait = 0, total = hashes.Sum(h => new FileInfo(Path.Combine(Chemins.Envoi, h + ".gz")).Length);
+            long fait = 0, total = hashes.Sum(h => new FileInfo(Path.Combine(Ici.Envoi, h + ".gz")).Length);
             Progression("Envoi du monde vers le cloud…", 0, total);
             Nuage.EnParallele(hashes, 4, h =>
             {
-                string gz = Path.Combine(Chemins.Envoi, h + ".gz");
+                string gz = Path.Combine(Ici.Envoi, h + ".gz");
                 long taille = new FileInfo(gz).Length;
                 Nuage.EnvoyerObjet(h, gz, null, null);
                 Progression("Envoi du monde vers le cloud…", Interlocked.Add(ref fait, taille), total);
@@ -734,7 +752,7 @@ namespace SurvieGifi
                 Fichiers = envoi.Fichiers
             };
             SauverLocal(m);
-            try { Directory.Delete(Chemins.Envoi, true); }
+            try { Directory.Delete(Ici.Envoi, true); }
             catch { }
             return m;
         }
@@ -775,8 +793,9 @@ namespace SurvieGifi
         }
     }
 
-    // L'appli elle-même : l'exe, l'interface, Java et playit sont publiés dans le cloud
-    // (« appli/<version>.json ») ; chaque PC se met à jour au lancement.
+    // L'appli elle-même : l'exe, l'interface, Java et playitd sont publiés dans le cloud
+    // (« appli/<version>.json ») ; chaque PC se met à jour au lancement. La clé playit,
+    // propre à chaque serveur, n'en fait plus partie : elle vient du Worker avec le code d'accès.
     static class MajAppli
     {
         public static Arbre Arbre()
@@ -795,7 +814,7 @@ namespace SurvieGifi
             string r = relatif.ToLowerInvariant();
             if (r.EndsWith(".ancien") || r.EndsWith(".telechargement") || r.EndsWith(".tmp")) return false;
             if (!r.Contains("/")) return r == "serveur minecraft.exe" || r == "lisez-moi.txt";
-            if (r.StartsWith("app/playit/")) return r == "app/playit/playitd.exe" || r == "app/playit/playit.toml";
+            if (r.StartsWith("app/playit/")) return r == "app/playit/playitd.exe";
             return r.StartsWith("app/bin/") || r.StartsWith("app/ui/") || r.StartsWith("app/java/");
         }
 
@@ -876,7 +895,7 @@ namespace SurvieGifi
             string admin = File.ReadAllText(Chemins.CleAdmin).Trim();
             var arbre = Arbre();
             var fichiers = arbre.Analyser(null);
-            var distant = Nuage.Appeler("GET", "/appli", null, "appli");
+            var distant = Nuage.Appeler("GET", "/appli", null, "appli", admin);
             var connus = Manifeste.Depuis(distant.Donnees).Hashes();
             var aEnvoyer = fichiers.Where(e => !connus.Contains(e.Value.H)).GroupBy(e => e.Value.H).Select(g => g.First()).ToList();
             journal("Publication de l'appli : " + fichiers.Count + " fichiers, " + aEnvoyer.Count + " à envoyer.");

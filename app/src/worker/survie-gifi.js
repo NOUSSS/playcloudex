@@ -1,20 +1,27 @@
-// Worker « survie-gifi » : le cerveau du serveur Minecraft partagé.
+// Worker « survie-gifi » : le cerveau des serveurs Minecraft partagés.
 //
-// - Un Durable Object par salon (« principal », « test »…) sait qui héberge
-//   (verrou avec bail), gère le passage de main et la génération courante du
-//   monde. Une génération n'est publiée que par celui qui tient le verrou.
+// - Chaque serveur est un « salon » (« principal » = Survie Lagon, « test »…). Un
+//   Durable Object par salon sait qui héberge (verrou avec bail), gère le passage
+//   de main et la génération courante du monde. Une génération n'est publiée que
+//   par celui qui tient le verrou.
 // - R2 garde les fichiers par contenu (<salon>/objets/<sha256>, compressés en
-//   gzip par l'appli), les manifestes du monde (<salon>/mondes/<génération>.json)
-//   et ceux de l'appli (appli/<version>.json, appli/actuelle.json).
+//   gzip par l'appli), les manifestes du monde (<salon>/mondes/<génération>.json),
+//   ceux de l'appli (appli/<version>.json, appli/actuelle.json) et le registre des
+//   serveurs (registre/serveurs.json : nom, code d'accès, adresses, clé playit).
 //
-// Toutes les requêtes portent l'en-tête X-Cle (clé partagée, livrée avec
-// l'appli). Publier une version de l'appli demande en plus X-Admin.
+// Accès : l'en-tête X-Code (code d'accès d'un serveur) n'ouvre que ce serveur, plus
+// la lecture de l'appli. X-Admin ouvre tout. X-Cle (ancienne clé partagée, avant les
+// codes) ouvre encore le salon de l'en-tête X-Salon, le temps que toutes les applis
+// se mettent à jour : retirer le secret CLE du Worker la désactive.
 
 const BAIL = 3 * 60 * 1000;        // sans signal de l'hébergeur pendant 3 min : verrou libéré
 const RESERVE = 5 * 60 * 1000;     // après un passage de main, la place est gardée 5 min au repreneur
 const GARDER_DERNIERES = 30;       // générations du monde gardées quoi qu'il arrive
 const GARDER_JOURS = 30;           // + la dernière génération de chacun de ces jours
 const GARDER_APPLI = 5;            // versions de l'appli gardées
+const REGISTRE = "registre/serveurs.json";
+const RESERVES = ["appli", "registre"];   // préfixes R2 qui ne sont pas des serveurs
+const ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";   // ni 0/O ni 1/I/L : rien à confondre
 
 function json(donnees, statut = 200) {
   return new Response(JSON.stringify(donnees), {
@@ -82,12 +89,120 @@ async function listerTout(seau, prefixe) {
   return tout;
 }
 
+// ------------------------------------------------------------------ registre des serveurs
+
+// Relu au plus toutes les 30 s par instance du Worker (chaque requête de l'appli en a besoin).
+let registreEnCache = null, registreLu = 0;
+
+async function lireRegistre(env, frais) {
+  if (frais || !registreEnCache || Date.now() - registreLu > 30000) {
+    registreEnCache = (await lireJson(env.SEAU, REGISTRE)) || { serveurs: {} };
+    registreLu = Date.now();
+  }
+  return registreEnCache;
+}
+
+async function ecrireRegistre(env, registre) {
+  await env.SEAU.put(REGISTRE, JSON.stringify(registre));
+  registreEnCache = registre;
+  registreLu = Date.now();
+}
+
+// Les codes se tapent à la main : casse, espaces et tirets ne comptent pas.
+function normaliserCode(code) {
+  return String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+function serveurDuCode(registre, code) {
+  const n = normaliserCode(code);
+  if (n.length < 8) return null;
+  for (const [id, s] of Object.entries(registre.serveurs))
+    if (s.code && normaliserCode(s.code) === n) return id;
+  return null;
+}
+
+// 12 caractères tirés au hasard (environ 59 bits) : impossible à deviner en essayant.
+function nouveauCode() {
+  const lettres = [];
+  while (lettres.length < 12) {
+    for (const o of crypto.getRandomValues(new Uint8Array(16))) {
+      if (o < 248 && lettres.length < 12) lettres.push(ALPHABET[o % ALPHABET.length]);
+    }
+  }
+  return [0, 4, 8].map((i) => lettres.slice(i, i + 4).join("")).join("-");
+}
+
+// Ce que l'appli reçoit d'un serveur dont elle a le code (la clé playit sert à héberger).
+function vueServeur(id, s) {
+  return { id, nom: s.nom, adresses: s.adresses || {}, playit: s.playit || null };
+}
+
+// Un salon de l'appli ou du registre n'est jamais un serveur, et un nom de serveur reste simple.
+function idValide(id) {
+  return typeof id === "string" && /^[a-z0-9][a-z0-9-]{1,31}$/.test(id) && !RESERVES.includes(id);
+}
+
+async function routesAdmin(req, env, url) {
+  const registre = await lireRegistre(env, true);
+  if (url.pathname === "/admin/serveurs" && req.method === "GET") return json(registre);
+  if (url.pathname === "/admin/serveur" && req.method === "POST") {
+    const corps = await req.json().catch(() => ({}));
+    if (!idValide(corps.id)) return json({ erreur: "id" }, 400);
+    const avant = registre.serveurs[corps.id] || { cree: Date.now() };
+    const s = { ...avant, maj: Date.now() };
+    if (typeof corps.nom === "string" && corps.nom.trim()) s.nom = corps.nom.trim().slice(0, 40);
+    if (!s.nom) return json({ erreur: "nom" }, 400);
+    if (corps.adresses && typeof corps.adresses === "object") s.adresses = corps.adresses;
+    if (corps.playit !== undefined) s.playit = corps.playit ? String(corps.playit) : null;
+    if (!s.code || corps.nouveauCode) {
+      do s.code = nouveauCode(); while (serveurDuCode(registre, s.code));
+    }
+    registre.serveurs[corps.id] = s;
+    await ecrireRegistre(env, registre);
+    return json({ ok: true, id: corps.id, ...s });
+  }
+  return json({ erreur: "route" }, 404);
+}
+
+// ------------------------------------------------------------------ requêtes
+
 export default {
   async fetch(req, env) {
-    if (!env.CLE || req.headers.get("x-cle") !== env.CLE) return json({ erreur: "cle" }, 401);
     const url = new URL(req.url);
-    const salon = nomSalon(req);
     const admin = !!env.ADMIN && req.headers.get("x-admin") === env.ADMIN;
+    const ancienneCle = !!env.CLE && req.headers.get("x-cle") === env.CLE;
+    const code = req.headers.get("x-code");
+    const demande = nomSalon(req);
+
+    // Qui parle, et à quel salon il a droit.
+    let salon, registre = await lireRegistre(env);
+    if (code) {
+      let id = serveurDuCode(registre, code);
+      // Code tout juste créé ou changé par l'admin : le cache de cette instance est peut-être ancien.
+      if (!id) id = serveurDuCode((registre = await lireRegistre(env, true)), code);
+      if (!id) return json({ erreur: "code" }, 401);
+      salon = demande === "appli" ? "appli" : id;
+    } else if (admin || ancienneCle) {
+      salon = demande;
+    } else {
+      return json({ erreur: "cle" }, 401);
+    }
+    if (salon === "registre") return json({ erreur: "salon" }, 400);
+
+    if (url.pathname.startsWith("/admin/")) return admin ? routesAdmin(req, env, url) : json({ erreur: "admin" }, 403);
+
+    // Le serveur de ce code : nom, adresses, clé du tunnel playit.
+    if (url.pathname === "/serveur") {
+      const s = registre.serveurs[salon];
+      return s ? json(vueServeur(salon, s)) : json({ erreur: "absent" }, 404);
+    }
+
+    // Une appli d'avant les codes d'accès récupère le code de son salon pour s'en servir ensuite.
+    if (url.pathname === "/migration") {
+      if (!ancienneCle) return json({ erreur: "cle" }, 401);
+      const s = registre.serveurs[salon];
+      return s ? json({ ok: true, ...vueServeur(salon, s), code: s.code }) : json({ erreur: "absent" }, 404);
+    }
 
     // Fichiers par contenu : directement entre l'appli et R2.
     const m = url.pathname.match(/^\/objet\/([0-9a-f]{64})$/);
@@ -142,8 +257,11 @@ export default {
       return json({ erreur: "methode" }, 405);
     }
 
+    // Le Durable Object lit le salon dans X-Salon : on y met celui qu'on vient d'autoriser.
+    const entetes = new Headers(req.headers);
+    entetes.set("x-salon", salon);
     const stub = env.COORD.get(env.COORD.idFromName(salon));
-    return stub.fetch(req);
+    return stub.fetch(new Request(req, { headers: entetes }));
   },
 
   // Ménage quotidien : vieilles générations et objets plus référencés.
@@ -158,6 +276,7 @@ async function menage(env) {
   const maintenant = Date.now();
   for (const prefixe of racines.delimitedPrefixes || []) {
     const salon = prefixe.replace(/\/$/, "");
+    if (salon === "registre") continue;
     let gardes = [];
     if (salon === "appli") {
       const versions = (await listerTout(seau, "appli/versions/"))

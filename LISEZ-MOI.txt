@@ -1,10 +1,12 @@
-SERVEUR MINECRAFT "SURVIE LAGON" (partagé)
-=========================================
+SERVEUR MINECRAFT (serveurs partagés entre potes)
+=================================================
 
-Le serveur n'est plus sur un seul PC : n'importe qui ayant l'appli peut
+Un serveur n'est pas sur un seul PC : n'importe qui ayant l'appli peut
 l'héberger sur le sien, un seul à la fois. Le monde est rangé dans le cloud
-et suit celui qui héberge. Les adresses ne changent jamais.
+et suit celui qui héberge. Les adresses ne changent jamais : l'appli les
+affiche en haut de la fenêtre de chaque serveur.
 
+Survie Lagon :
   - PC (Java) : minecraft.exemple.com (sans port)
   - Téléphone (Bedrock) : bedrock.exemple.com, port 65398
 
@@ -16,16 +18,32 @@ INSTALLER
    Windows peut afficher "Windows a protégé votre PC" (l'appli n'est pas
    signée) : clique sur "Informations complémentaires" puis sur
    "Exécuter quand même". C'est à faire une seule fois.
-3. Donne ton pseudo Minecraft quand l'appli le demande.
-4. La première fois, l'appli télécharge ce qui lui manque (Java, le
+3. Tape le code d'accès du serveur (de la forme XXXX-XXXX-XXXX), donné par
+   Kenzo92. Un code = un serveur.
+4. Donne ton pseudo Minecraft quand l'appli le demande.
+5. La première fois, l'appli télécharge ce qui lui manque (Java, le
    tunnel), environ 200 Mo. Ensuite, elle se met à jour toute seule.
 
 Rien d'autre à installer ni à configurer. L'appli marche sur Windows 10 et 11.
+Si tu avais déjà l'appli avant les codes d'accès, rien à faire : ton serveur
+apparaît tout seul dans la liste.
+
+
+PLUSIEURS SERVEURS
+------------------
+La liste à gauche montre les serveurs dont tu as le code, et pour chacun qui
+l'héberge en ce moment. "+ Ajouter un serveur" ajoute un serveur avec son
+code.
+Clique sur un serveur pour l'afficher. Tu ne peux changer de serveur que
+quand tu n'en héberges aucun : un PC héberge un seul serveur à la fois.
+
+Si l'admin change le code d'un serveur, l'appli le dit et demande le
+nouveau code.
 
 
 JOUER
 -----
-Ouvre l'appli :
+Ouvre l'appli, choisis le serveur :
   - "En ligne chez Untel" : le serveur tourne chez quelqu'un, connecte-toi
     aux adresses du haut, comme d'habitude.
   - "Arrêté" : personne n'héberge. Clique sur "Démarrer chez moi" :
@@ -70,7 +88,7 @@ Quand le PC qui a planté rouvre l'appli :
 SAUVEGARDES
 -----------
 Le cloud garde les 30 derniers envois du monde, plus un par jour sur
-30 jours. Sur ton PC, le dossier "sauvegardes" contient :
+30 jours. Sur ton PC, "sauvegardes\<serveur>" contient :
   auto-...zip          le monde à chaque fois que TU arrêtes le serveur
                        (les 10 plus récentes)
   avant-synchro-...zip ton monde local, gardé avant d'être remplacé par
@@ -85,10 +103,9 @@ de la même version.
 CONTENU DU DOSSIER
 ------------------
 Serveur Minecraft.exe   L'appli.
-serveur\                Le serveur (monde dans serveur\world), récupéré du
-                        cloud quand tu héberges.
-sauvegardes\            Les sauvegardes du monde sur ce PC.
+serveurs\<serveur>\     Chaque serveur (monde dans serveurs\<serveur>\world),
+                        récupéré du cloud quand tu l'héberges.
+sauvegardes\<serveur>\  Les sauvegardes de ce serveur sur ce PC.
 app\                    Java, le tunnel playit.gg, l'interface et l'état
-                        de l'appli. app\connexion.txt relie l'appli au
-                        cloud du serveur : ne la partage qu'avec les
-                        joueurs du serveur.
+                        de l'appli. app\serveurs.json contient tes codes
+                        d'accès : ne le partage pas.

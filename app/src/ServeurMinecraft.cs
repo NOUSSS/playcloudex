@@ -1,14 +1,18 @@
-// Appli « Serveur Minecraft – Survie Lagon »
-// Le serveur est partagé entre potes : chacun peut l'héberger sur son PC, un seul à la fois.
-// Le Worker « survie-gifi » (Cloudflare) sait qui héberge ; le monde voyage par R2 (voir Nuage.cs).
-// L'appli lance le serveur Paper du dossier « serveur », ouvre le tunnel playit.gg (même
-// adresse quel que soit le PC), envoie le monde au cloud toutes les 15 min et à l'arrêt, et
-// permet de passer la main à quelqu'un d'autre sans éteindre le serveur trop longtemps.
+// Appli « Serveur Minecraft » (Survie Lagon et les autres serveurs entre potes)
+// Chaque serveur est partagé : chacun peut l'héberger sur son PC, un seul à la fois. On y
+// accède avec son code d'accès ; l'appli garde la liste des serveurs dont on a le code
+// (voir Serveurs.cs). Le Worker « survie-gifi » (Cloudflare) sait qui héberge ; le monde
+// voyage par R2 (voir Nuage.cs).
+// L'appli lance le serveur Paper du dossier « serveurs\<id> », ouvre le tunnel playit.gg du
+// serveur (même adresse quel que soit le PC), envoie le monde au cloud toutes les 15 min et à
+// l'arrêt, et permet de passer la main à quelqu'un d'autre sans éteindre le serveur trop longtemps.
 // L'interface est une page web (app\ui\index.html) affichée par WebView2.
 //
 // Compilation : app\src\compiler.ps1 (csc de .NET Framework 4.8, déjà présent sur Windows).
 // Options : --apercu (interface remplie d'exemples, sans rien lancer)
 //           --publier-appli (envoie cette version de l'appli dans le cloud : mise à jour pour tous)
+//           --serveur=<id> (serveur affiché au lancement, au lieu du dernier)
+//           --ajouter-code=<code> (comme si le joueur tapait ce code d'accès : test)
 //           --synchro-seule (réserve le serveur, met ce PC et le cloud d'accord sur le monde, rend la place, ferme)
 //           --sans-playit, --auto, --auto-arret=N, --auto-passer=N, --auto-relais, --fermer-apres,
 //           --test-perte=N (rend le verrou en douce N s après la mise en ligne, pour tester la reprise),
@@ -37,9 +41,9 @@ using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-[assembly: AssemblyTitle("Serveur Minecraft - Survie Lagon")]
-[assembly: AssemblyProduct("Serveur Minecraft - Survie Lagon")]
-[assembly: AssemblyVersion("3.0.0.0")]
+[assembly: AssemblyTitle("Serveur Minecraft")]
+[assembly: AssemblyProduct("Serveur Minecraft")]
+[assembly: AssemblyVersion("4.0.0.0")]
 
 namespace SurvieGifi
 {
@@ -128,6 +132,8 @@ namespace SurvieGifi
         public bool Apercu, SansPlayit, Auto, AutoRelais, FermerApres, SynchroSeule;
         public int AutoArret, AutoPasser, TestPerte;   // secondes après la mise en ligne (0 : jamais)
         public int TestEnvoi;                           // envoi périodique toutes les N s, même sans joueur (test)
+        public string Serveur;                          // serveur à afficher au lancement
+        public string CodeTest;                         // code d'accès tapé tout seul au lancement (test)
 
         public Options(string[] args)
         {
@@ -142,6 +148,10 @@ namespace SurvieGifi
             TestPerte = Nombre(args, "--test-perte=");
             TestEnvoi = Nombre(args, "--test-envoi=");
             SynchroSeule = args.Contains("--synchro-seule");
+            var s = args.FirstOrDefault(x => x.StartsWith("--serveur="));
+            if (s != null) Serveur = s.Substring("--serveur=".Length);
+            var c = args.FirstOrDefault(x => x.StartsWith("--ajouter-code="));
+            if (c != null) CodeTest = c.Substring("--ajouter-code=".Length);
         }
 
         static int Nombre(string[] args, string prefixe)
@@ -155,7 +165,7 @@ namespace SurvieGifi
     static class Chemins
     {
         public static readonly string Racine = Path.GetDirectoryName(Application.ExecutablePath);
-        public static readonly string Serveur = Path.Combine(Racine, "serveur");
+        public static readonly string Serveurs = Path.Combine(Racine, "serveurs");   // un dossier Paper par serveur
         public static readonly string App = Path.Combine(Racine, "app");
         public static readonly string Java = Path.Combine(App, @"java\bin\java.exe");
         public static readonly string Bin = Path.Combine(App, "bin");
@@ -163,18 +173,15 @@ namespace SurvieGifi
         public static readonly string DonneesWebView = Path.Combine(App, "webview2");
         public static readonly string PlayitDir = Path.Combine(App, "playit");
         public static readonly string Playitd = Path.Combine(PlayitDir, "playitd.exe");
-        public static readonly string Secret = Path.Combine(PlayitDir, "playit.toml");
         public static readonly string JournalPlayitd = Path.Combine(PlayitDir, "playitd.log");
         public static readonly string JournalAppli = Path.Combine(App, "journal-appli.txt");
         public static readonly string Sauvegardes = Path.Combine(Racine, "sauvegardes");
         public static readonly string Connexion = Path.Combine(App, "connexion.txt");
         public static readonly string Moi = Path.Combine(App, "moi.json");
-        public static readonly string IndexServeur = Path.Combine(App, "index-serveur.json");
+        public static readonly string ListeServeurs = Path.Combine(App, "serveurs.json");
+        public static readonly string EtatsServeurs = Path.Combine(App, "serveurs");   // état de chaque serveur sur ce PC
         public static readonly string IndexAppli = Path.Combine(App, "index-appli.json");
-        public static readonly string ManifesteServeur = Path.Combine(App, "manifeste-serveur.json");
-        public static readonly string EtatLocal = Path.Combine(App, "etat-local.json");
         public static readonly string VersionAppli = Path.Combine(App, "version-appli.txt");
-        public static readonly string Envoi = Path.Combine(App, "envoi");
         public static readonly string CleAdmin = Path.Combine(App, @"src\cle-admin.txt");
         public const string TubePlayitd = @"\\.\pipe\playitd-survie-gifi";
     }
@@ -369,9 +376,18 @@ namespace SurvieGifi
         int port = 25005;
         CancellationTokenSource annulPlayit;
 
+        // Serveur affiché (null : aucun code d'accès encore) et ses fichiers sur ce PC
+        InfosServeur actuel;
+        SynchroServeur synchro;
+        ServeurLocal Ici { get { return synchro.Ici; } }
+        bool codeRefuse;                        // le Worker ne reconnaît plus le code de ce serveur
+        bool migration;                         // installation d'avant les codes : on récupère le code de son serveur
+        bool migrationEnCours, autresEnCours, autoLance;
+        DateTime prochaineMigration, prochainesInfos, prochainsAutres;
+        readonly Dictionary<string, object> etatsAutres = new Dictionary<string, object>();   // id → résumé (liste des serveurs)
+
         // Partage avec les potes
         readonly Moi moi = Moi.Charger();
-        readonly SynchroServeur synchro = new SynchroServeur();
         readonly SemaphoreSlim verrouEnvoi = new SemaphoreSlim(1, 1);
         Dictionary<string, object> distant;     // dernière réponse du Worker : qui héberge, passage de main…
         string erreurNuage;                     // le cloud ne répond pas
@@ -397,7 +413,7 @@ namespace SurvieGifi
             this.options = options;
             apercu = options.Apercu;
             float echelle = DeviceDpi / 96f;
-            Text = "Serveur Minecraft – Survie Lagon";
+            Text = "Serveur Minecraft";
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); }
             catch { }
             BackColor = Fond;
@@ -414,11 +430,13 @@ namespace SurvieGifi
             minuteurNuage = new System.Windows.Forms.Timer { Interval = 1000 };
             minuteurNuage.Tick += (o, e) => TicNuage();
 
-            port = LirePropriete("server-port", 25005);
-            maxJoueurs = LirePropriete("max-players", 20);
-            MajDerniereSauvegarde();
-            if (!apercu) MajAppli.Nettoyer();
-            synchro.Progression = (texte, fait, total) => Ui(() => Progression(texte, fait, total));
+            if (!apercu)
+            {
+                MajAppli.Nettoyer();
+                Migration.Locale(Journal);
+                MesServeurs.Charger();
+                migration = MesServeurs.Liste.Count == 0 && !string.IsNullOrEmpty(Connexion.Cle);
+            }
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -485,10 +503,20 @@ namespace SurvieGifi
                         Journal("[Appli] Fichier app\\connexion.txt manquant ou incomplet : impossible de joindre le cloud.");
                         break;
                     }
-                    if (string.IsNullOrEmpty(moi.Pseudo)) DemanderPseudo();
-                    prochainSondage = prochaineMaj = DateTime.Now;
+                    var depart = (options.Serveur != null ? MesServeurs.Trouver(options.Serveur) : null)
+                        ?? MesServeurs.Trouver(MesServeurs.Dernier) ?? MesServeurs.Liste.FirstOrDefault();
+                    if (depart != null) ChoisirServeur(depart);
+                    prochainSondage = prochaineMaj = prochaineMigration = prochainsAutres = DateTime.Now;
                     minuteurNuage.Start();
                     TicNuage();
+                    if (options.CodeTest != null) AjouterCode(options.CodeTest);
+                    break;
+                case "code":
+                    AjouterCode(texte);
+                    break;
+                case "choisir":
+                    var choisi = MesServeurs.Trouver(Json.Texte(message, "id"));
+                    if (choisi != null && (actuel == null || choisi.Id != actuel.Id) && PeutChanger()) ChoisirServeur(choisi);
                     break;
                 case "demarrer":
                     Demarrer();
@@ -532,7 +560,8 @@ namespace SurvieGifi
                     }
                     break;
                 case "ouvrir":
-                    string dossier = Json.Texte(message, "cible") == "sauvegardes" ? Chemins.Sauvegardes : Chemins.Serveur;
+                    if (actuel == null) break;
+                    string dossier = Json.Texte(message, "cible") == "sauvegardes" ? Ici.Sauvegardes : Ici.Dossier;
                     Directory.CreateDirectory(dossier);
                     Process.Start("explorer.exe", "\"" + dossier + "\"");
                     break;
@@ -643,8 +672,187 @@ namespace SurvieGifi
                 { "progression", progTexte == null ? null : new Dictionary<string, object> { { "texte", progTexte }, { "fait", progFait }, { "total", progTotal } } },
                 { "alerte", alerte },
                 { "envoiRate", envoiRate },
-                { "maj", majEnCours }
+                { "maj", majEnCours },
+                { "serveur", actuel == null ? null : new Dictionary<string, object>
+                    {
+                        { "id", actuel.Id }, { "nom", actuel.Nom }, { "adresses", actuel.Adresses }, { "tunnel", actuel.Tunnel }
+                    } },
+                { "serveurs", MesServeurs.Liste.Select(s => new Dictionary<string, object>
+                    {
+                        { "id", s.Id }, { "nom", s.Nom }, { "resume", etatsAutres.ContainsKey(s.Id) ? etatsAutres[s.Id] : null }
+                    }).ToArray() },
+                { "peutChanger", PeutChanger() },
+                { "codeRefuse", codeRefuse },
+                { "migration", migration }
             });
+        }
+
+        // Changer de serveur affiché : seulement quand ce PC n'en héberge aucun et n'est pas en train d'en reprendre un.
+        bool PeutChanger()
+        {
+            return etat == Etat.Arrete && jeton == null && !relais && !envoiRate && !majEnCours && !synchroEnCours;
+        }
+
+        void ChoisirServeur(InfosServeur s)
+        {
+            actuel = s;
+            Connexion.Code = s.Code;
+            MesServeurs.Dernier = s.Id;
+            MesServeurs.Enregistrer();
+            synchro = new SynchroServeur(ServeurLocal.Pour(s.Id));
+            synchro.Progression = (texte, fait, total) => Ui(() => Progression(texte, fait, total));
+            // Rien de ce qu'on savait de l'autre serveur ne vaut pour celui-ci.
+            distant = null;
+            erreurNuage = alerte = null;
+            codeRefuse = perdu = passage = transfert = passageExpire = relais = envoiRate = passerApresEnvoi = false;
+            premierSondage = true;
+            rattrapageFait = false;
+            joueurs.Clear();
+            adresseJava = bedrockHote = bedrockPort = null;
+            playitEtat = "";
+            port = LirePropriete("server-port", 25005);
+            maxJoueurs = LirePropriete("max-players", 20);
+            MajDerniereSauvegarde();
+            Text = "Serveur Minecraft – " + s.Nom;
+            prochainSondage = prochainesInfos = DateTime.Now;
+            Journal("[Appli] Serveur affiché : " + s.Nom + ".");
+            if (string.IsNullOrEmpty(moi.Pseudo)) DemanderPseudo();
+            EnvoyerEtat();
+        }
+
+        // Code d'accès tapé par le joueur : le Worker dit à quel serveur il correspond.
+        async void AjouterCode(string texte)
+        {
+            string code = (texte ?? "").Trim().ToUpperInvariant();
+            if (code.Length == 0 || apercu) return;
+            ReponseNuage r;
+            try { r = await Task.Run(() => Nuage.Appeler("GET", "/serveur", null, null, null, 15000, code)); }
+            catch (AccesRefuseException) { ResultatCode("Ce code ne correspond à aucun serveur. Vérifie-le auprès de l'admin."); return; }
+            catch (Exception ex) { ResultatCode("Impossible de joindre le cloud : " + ex.Message); return; }
+            string id = Json.Texte(r.Donnees, "id");
+            if (!r.Ok || id == null) { ResultatCode("Ce code ne correspond à aucun serveur. Vérifie-le auprès de l'admin."); return; }
+            var s = new InfosServeur { Id = id, Code = code };
+            s.MajDepuis(r.Donnees);
+            MesServeurs.Ajouter(s);
+            migration = false;
+            Journal("[Appli] Serveur ajouté : " + s.Nom + ".");
+            ResultatCode(null);
+            if (actuel != null && actuel.Id == s.Id)
+            {
+                // Nouveau code du serveur affiché (l'ancien a été changé par l'admin).
+                actuel = s;
+                Connexion.Code = s.Code;
+                codeRefuse = false;
+                NuageOk();
+                EnvoyerEtat();
+            }
+            else if (PeutChanger()) ChoisirServeur(s);
+            else EnvoyerEtat();
+        }
+
+        void ResultatCode(string erreur)
+        {
+            Poster(new Dictionary<string, object> { { "type", "codeResultat" }, { "ok", erreur == null }, { "erreur", erreur } });
+        }
+
+        // Installation d'avant les codes : l'ancienne clé partagée donne le code de son serveur.
+        async void MigrerConnexion()
+        {
+            if (migrationEnCours) return;
+            migrationEnCours = true;
+            prochaineMigration = DateTime.Now.AddSeconds(30);
+            try
+            {
+                // Code vide : l'appel part avec l'ancienne clé, même si un autre code a été entré entre-temps.
+                var r = await Task.Run(() => Nuage.Appeler("POST", "/migration", new Dictionary<string, object>(), null, null, 15000, ""));
+                string id = Json.Texte(r.Donnees, "id"), code = Json.Texte(r.Donnees, "code");
+                if (r.Ok && id != null && code != null)
+                {
+                    var s = MesServeurs.Trouver(id) ?? new InfosServeur { Id = id, Code = code };
+                    s.MajDepuis(r.Donnees);
+                    MesServeurs.Ajouter(s);
+                    Journal("[Appli] Ton serveur « " + s.Nom + " » est maintenant dans ta liste de serveurs.");
+                    migration = false;
+                    if (actuel == null) ChoisirServeur(s);
+                }
+                else if (r.Code == 404) migration = false;
+            }
+            catch (AccesRefuseException) { migration = false; }   // l'ancienne clé ne marche plus : il faut un code
+            catch (Exception ex) { NuageKo(ex); }
+            finally
+            {
+                migrationEnCours = false;
+                EnvoyerEtat();
+            }
+        }
+
+        // Nom, adresses et clé playit à jour du serveur affiché.
+        async Task<bool> RafraichirInfos()
+        {
+            var s = actuel;
+            if (s == null) return false;
+            prochainesInfos = DateTime.Now.AddMinutes(10);
+            try
+            {
+                var r = await Task.Run(() => Nuage.Appeler("GET", "/serveur", null, null, null, 15000, s.Code));
+                if (!r.Ok) return false;
+                s.MajDepuis(r.Donnees);
+                MesServeurs.Enregistrer();
+                if (s == actuel)
+                {
+                    Text = "Serveur Minecraft – " + s.Nom;
+                    EnvoyerEtat();
+                }
+                return true;
+            }
+            catch (AccesRefuseException ex)
+            {
+                if (s == actuel) NuageKo(ex);
+                return false;
+            }
+            catch { return false; }
+        }
+
+        // Qui héberge les autres serveurs de la liste (affiché à côté de leur nom).
+        async void SonderAutres()
+        {
+            if (autresEnCours) return;
+            autresEnCours = true;
+            prochainsAutres = DateTime.Now.AddSeconds(20);
+            try
+            {
+                foreach (var s in MesServeurs.Liste.ToList())
+                {
+                    if (actuel != null && s.Id == actuel.Id) continue;
+                    Dictionary<string, object> resume;
+                    try
+                    {
+                        var r = await Task.Run(() => Nuage.Appeler("GET", "/etat", null, null, null, 15000, s.Code));
+                        resume = Resume(r.Donnees);
+                    }
+                    catch (AccesRefuseException) { resume = new Dictionary<string, object> { { "erreur", "code" } }; }
+                    catch { resume = new Dictionary<string, object> { { "erreur", "reseau" } }; }
+                    etatsAutres[s.Id] = resume;
+                }
+            }
+            finally
+            {
+                autresEnCours = false;
+                EnvoyerEtat();
+            }
+        }
+
+        static Dictionary<string, object> Resume(Dictionary<string, object> d)
+        {
+            var h = Json.Dico(d, "hebergeur");
+            if (h == null) return new Dictionary<string, object> { { "hebergeur", null } };
+            var p = Json.Dico(h, "passage");
+            return new Dictionary<string, object>
+            {
+                { "hebergeur", new Dictionary<string, object> { { "pseudo", Json.Texte(h, "pseudo") }, { "etat", Json.Texte(h, "etat") } } },
+                { "joueurs", Json.Textes(h, "joueurs").Count },
+                { "relais", p != null && Json.Dico(p, "candidat") == null }
+            };
         }
 
         void EnvoyerConsole()
@@ -716,7 +924,7 @@ namespace SurvieGifi
         {
             try
             {
-                var derniere = new DirectoryInfo(Chemins.Sauvegardes).GetFiles("*.zip")
+                var derniere = new DirectoryInfo(Ici.Sauvegardes).GetFiles("*.zip")
                     .OrderByDescending(f => f.LastWriteTime).FirstOrDefault();
                 derniereSauvegarde = derniere == null ? null : derniere.LastWriteTime.ToString("dd/MM/yyyy à HH:mm");
             }
@@ -727,7 +935,7 @@ namespace SurvieGifi
         {
             try
             {
-                foreach (var ligne in File.ReadAllLines(Path.Combine(Chemins.Serveur, "server.properties")))
+                foreach (var ligne in File.ReadAllLines(Path.Combine(Ici.Dossier, "server.properties")))
                     if (ligne.StartsWith(cle + "=")) return int.Parse(ligne.Substring(cle.Length + 1).Trim());
             }
             catch { }
@@ -776,9 +984,31 @@ namespace SurvieGifi
         }
 
         // Données d'exemple pour vérifier l'interface sans lancer le serveur.
+        // --apercu-vide : écran du premier lancement (aucun code) ; --apercu-arrete : serveur arrêté.
         void RemplirApercu()
         {
-            if (Environment.GetCommandLineArgs().Contains("--apercu-arrete"))
+            var args = Environment.GetCommandLineArgs();
+            if (args.Contains("--apercu-vide")) { EnvoyerEtat(); return; }
+            var lagon = new InfosServeur
+            {
+                Id = "principal", Nom = "Survie Lagon", Tunnel = true,
+                Adresses = new Dictionary<string, object>
+                {
+                    { "java", "minecraft.exemple.com" }, { "bedrock", "bedrock.exemple.com" }, { "portBedrock", "65398" },
+                    { "playitJava", "exemple-tunnel.tun.ply.gg:65397" }, { "playitBedrock", "exemple-tunnel.tun.ply.gg" }
+                }
+            };
+            MesServeurs.Liste.Add(lagon);
+            MesServeurs.Liste.Add(new InfosServeur { Id = "creatif", Nom = "Créatif" });
+            MesServeurs.Liste.Add(new InfosServeur { Id = "test", Nom = "Test" });
+            etatsAutres["creatif"] = Resume(new Dictionary<string, object>
+            {
+                { "hebergeur", new Dictionary<string, object> { { "pseudo", "lucas889" }, { "etat", "enligne" }, { "joueurs", new[] { "lucas889", "Tom" } } } }
+            });
+            etatsAutres["test"] = Resume(new Dictionary<string, object>());
+            actuel = lagon;
+            Text = "Serveur Minecraft – " + lagon.Nom;
+            if (args.Contains("--apercu-arrete"))
             {
                 Journal("[Appli] Prêt. Clique sur Démarrer pour lancer le serveur.");
                 EnvoyerEtat();
@@ -802,6 +1032,15 @@ namespace SurvieGifi
         {
             if (apercu || !Connexion.Prete) return;
             var t = DateTime.Now;
+            if (migration && t >= prochaineMigration) MigrerConnexion();
+            if (MesServeurs.Liste.Count > (actuel == null ? 0 : 1) && t >= prochainsAutres) SonderAutres();
+            if (actuel == null)
+            {
+                // Pas encore de serveur : l'appli peut quand même se mettre à jour avec l'ancienne clé.
+                if (!string.IsNullOrEmpty(Connexion.Cle) && etat == Etat.Arrete && t >= prochaineMaj) VerifierMaj();
+                return;
+            }
+            if (t >= prochainesInfos && jeton == null) { var i = RafraichirInfos(); }
             if (jeton != null) { if (t >= prochainSignal) Signal(); }
             else if (t >= prochainSondage) Sonder();
 
@@ -832,13 +1071,19 @@ namespace SurvieGifi
         {
             if (erreurNuage == null) return;
             erreurNuage = null;
+            codeRefuse = false;
             Journal("[Appli] Connexion au cloud rétablie.");
             EnvoyerEtat();
         }
 
         void NuageKo(Exception ex)
         {
-            if (erreurNuage == null) Journal("[Appli] Le cloud ne répond pas : " + ex.Message);
+            if (ex is AccesRefuseException)
+            {
+                if (!codeRefuse) Journal("[Appli] Le code d'accès de ce serveur est refusé : l'admin l'a peut-être changé.");
+                codeRefuse = true;
+            }
+            else if (erreurNuage == null) Journal("[Appli] Le cloud ne répond pas : " + ex.Message);
             erreurNuage = ex.Message;
             EnvoyerEtat();
         }
@@ -848,21 +1093,24 @@ namespace SurvieGifi
             if (sondageEnCours) return;
             sondageEnCours = true;
             prochainSondage = DateTime.Now.AddSeconds(relais ? 3 : 10);
+            var s = actuel;
             try
             {
-                var r = await Task.Run(() => Nuage.Appeler("GET", "/etat", null, null, null, 15000));
+                var r = await Task.Run(() => Nuage.Appeler("GET", "/etat", null, null, null, 15000, s.Code));
+                if (s != actuel) return;   // on a changé de serveur pendant l'appel
                 NuageOk();
                 if (jeton == null) MajDistant(r.Donnees);
                 if (premierSondage)
                 {
                     premierSondage = false;
                     var h = Hebergeur();
-                    Journal(h == null ? "[Appli] Personne n'héberge le serveur en ce moment."
-                        : "[Appli] Le serveur est hébergé par " + Json.Texte(h, "pseudo") + ".");
-                    autoEnAttente = options.Auto || options.SynchroSeule;
+                    Journal(h == null ? "[Appli] Personne n'héberge " + s.Nom + " en ce moment."
+                        : "[Appli] " + s.Nom + " est hébergé par " + Json.Texte(h, "pseudo") + ".");
+                    if (!autoLance) autoEnAttente = options.Auto || options.SynchroSeule;
+                    autoLance = true;
                 }
             }
-            catch (Exception ex) { NuageKo(ex); }
+            catch (Exception ex) { if (s == actuel) NuageKo(ex); }
             finally { sondageEnCours = false; }
         }
 
@@ -992,7 +1240,7 @@ namespace SurvieGifi
         async void Demarrer()
         {
             if (etat != Etat.Arrete || jeton != null || majEnCours || apercu) return;
-            if (!Connexion.Prete) return;
+            if (!Connexion.Prete || actuel == null) return;
             if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); return; }
             if (!MajAppli.Installee())
             {
@@ -1003,6 +1251,14 @@ namespace SurvieGifi
             alerte = null;
             relais = false;
             passage = transfert = passageExpire = false;
+            // Clé playit et adresses à jour avant d'héberger (l'admin a pu les changer).
+            ChangerEtat(Etat.Synchro, "Réservation du serveur…");
+            await RafraichirInfos();
+            if (codeRefuse)
+            {
+                ChangerEtat(Etat.Arrete, "Le code d'accès de ce serveur est refusé : demande le nouveau code à l'admin.");
+                return;
+            }
             long generation = await Prendre("Réservation du serveur…");
             if (generation < 0) return;
             if (!await SynchroniserAvant(generation)) return;
@@ -1126,7 +1382,7 @@ namespace SurvieGifi
                 "-Xms" + Math.Max(1, go - 2) + "G -Xmx" + go + "G -XX:+UseG1GC -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 " +
                 "-Dterminal.jline=false -Dterminal.ansi=false -jar server.jar --nogui")
             {
-                WorkingDirectory = Chemins.Serveur,
+                WorkingDirectory = Ici.Dossier,
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardInput = true,
@@ -1161,9 +1417,15 @@ namespace SurvieGifi
             EmpecherVeille(true);
 
             if (options.SansPlayit) return;
+            if (!actuel.Tunnel)
+            {
+                InfoPlayit("desactive", "Ce serveur n'a pas de tunnel playit : on ne peut s'y connecter que depuis ce PC (localhost:" + port + ").");
+                return;
+            }
             annulPlayit = new CancellationTokenSource();
             var jetonPlayit = annulPlayit.Token;
-            Task.Run(() => DemarrerPlayit(jetonPlayit));
+            string secret = Ici.Playit, nom = actuel.Nom;
+            Task.Run(() => DemarrerPlayit(secret, nom, jetonPlayit));
         }
 
         void LigneServeur(string ligne)
@@ -1386,7 +1648,7 @@ namespace SurvieGifi
             passageDepuis = Epoque();
             prochainSignal = DateTime.Now.AddSeconds(3);
             Journal("[Appli] Passage de main proposé : en attente de quelqu'un pour reprendre le serveur…");
-            EnvoyerCommande("say " + moi.Pseudo + " arrête d'héberger. Pour garder le serveur allumé, ouvre l'appli Survie Lagon et clique sur « Prendre le relais ».");
+            EnvoyerCommande("say " + moi.Pseudo + " arrête d'héberger. Pour garder le serveur allumé, ouvre l'appli Serveur Minecraft et clique sur « Prendre le relais ».");
             EnvoyerEtat();
         }
 
@@ -1427,7 +1689,7 @@ namespace SurvieGifi
 
         async void PrendreRelais()
         {
-            if (relais || etat != Etat.Arrete || jeton != null || majEnCours) return;
+            if (relais || etat != Etat.Arrete || jeton != null || majEnCours || actuel == null) return;
             if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); return; }
             if (!MajAppli.Installee()) { alerte = "Attends la fin de la mise à jour de l'appli avant de prendre le relais."; EnvoyerEtat(); return; }
             ReponseNuage r;
@@ -1554,10 +1816,10 @@ namespace SurvieGifi
 
         string SauvegarderMonde(string prefixe)
         {
-            Directory.CreateDirectory(Chemins.Sauvegardes);
-            string chemin = Path.Combine(Chemins.Sauvegardes, prefixe + "-" + DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss") + ".zip");
+            Directory.CreateDirectory(Ici.Sauvegardes);
+            string chemin = Path.Combine(Ici.Sauvegardes, prefixe + "-" + DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss") + ".zip");
             string temporaire = chemin + ".partiel";
-            string monde = Path.Combine(Chemins.Serveur, "world");
+            string monde = Path.Combine(Ici.Dossier, "world");
             using (var zip = ZipFile.Open(temporaire, ZipArchiveMode.Create))
             {
                 foreach (var fichier in Directory.GetFiles(monde, "*", SearchOption.AllDirectories))
@@ -1568,14 +1830,14 @@ namespace SurvieGifi
                 }
                 foreach (var nom in new[] { "server.properties", "ops.json", "whitelist.json", "banned-players.json", "banned-ips.json", "usercache.json" })
                 {
-                    string fichier = Path.Combine(Chemins.Serveur, nom);
+                    string fichier = Path.Combine(Ici.Dossier, nom);
                     if (File.Exists(fichier)) zip.CreateEntryFromFile(fichier, nom, CompressionLevel.Fastest);
                 }
             }
             File.Move(temporaire, chemin);
 
             // On garde les 10 sauvegardes automatiques les plus récentes (5 pour les autres sortes).
-            foreach (var ancienne in new DirectoryInfo(Chemins.Sauvegardes).GetFiles(prefixe + "-*.zip")
+            foreach (var ancienne in new DirectoryInfo(Ici.Sauvegardes).GetFiles(prefixe + "-*.zip")
                          .OrderByDescending(f => f.Name).Skip(prefixe == "auto" ? 10 : 5))
                 ancienne.Delete();
             return chemin;
@@ -1680,29 +1942,29 @@ namespace SurvieGifi
 
         // ---------------------------------------------------------------- playit.gg
 
-        void DemarrerPlayit(CancellationToken jeton)
+        // fichierSecret : la clé du tunnel de ce serveur (la même pour tous ceux qui ont son code,
+        // donnée par le Worker) ; on ne la supprime ni ne la refait jamais ici, sinon l'adresse changerait.
+        void DemarrerPlayit(string fichierSecret, string nomServeur, CancellationToken jeton)
         {
             try
             {
-                // La clé du tunnel est la même pour tout le monde (livrée avec l'appli) : on ne la
-                // supprime ni ne la refait jamais ici, sinon l'adresse changerait pour ce PC.
-                string secret = LireSecret();
+                string secret = LireSecret(fichierSecret);
                 if (secret == null)
                 {
-                    InfoPlayit("erreur", "La clé du tunnel playit (app\\playit\\playit.toml) manque : préviens Kenzo92.");
+                    InfoPlayit("erreur", "La clé du tunnel playit de ce serveur manque : préviens l'admin du serveur.");
                     return;
                 }
 
                 var donnees = Playit.Appeler("/agents/rundata", new Dictionary<string, object>(), secret);
                 if (donnees.Statut != "success")
                 {
-                    InfoPlayit("erreur", "playit.gg refuse le tunnel (préviens Kenzo92 si ça dure) : " + donnees.Brut);
+                    InfoPlayit("erreur", "playit.gg refuse le tunnel (préviens l'admin du serveur si ça dure) : " + donnees.Brut);
                     return;
                 }
                 if (jeton.IsCancellationRequested) return;
 
-                LancerPlayitd();
-                PreparerTunnels(secret, jeton);
+                LancerPlayitd(fichierSecret);
+                PreparerTunnels(secret, nomServeur, jeton);
             }
             catch (Exception ex)
             {
@@ -1710,18 +1972,18 @@ namespace SurvieGifi
             }
         }
 
-        string LireSecret()
+        static string LireSecret(string fichier)
         {
-            if (!File.Exists(Chemins.Secret)) return null;
-            var m = Regex.Match(File.ReadAllText(Chemins.Secret), "secret_key\\s*=\\s*\"([0-9a-fA-F]+)\"");
+            if (!File.Exists(fichier)) return null;
+            var m = Regex.Match(File.ReadAllText(fichier), "secret_key\\s*=\\s*\"([0-9a-fA-F]+)\"");
             return m.Success ? m.Groups[1].Value : null;
         }
 
-        void LancerPlayitd()
+        void LancerPlayitd(string fichierSecret)
         {
             ArreterPlayitd();
             var infos = new ProcessStartInfo(Chemins.Playitd,
-                "--secret-path \"" + Chemins.Secret + "\" --log-path \"" + Chemins.JournalPlayitd +
+                "--secret-path \"" + fichierSecret + "\" --log-path \"" + Chemins.JournalPlayitd +
                 "\" --socket-path " + Chemins.TubePlayitd)
             {
                 UseShellExecute = false,
@@ -1741,7 +2003,7 @@ namespace SurvieGifi
             catch { }
         }
 
-        void PreparerTunnels(string secret, CancellationToken jeton)
+        void PreparerTunnels(string secret, string nomServeur, CancellationToken jeton)
         {
             InfoPlayit("connexion", "Connexion à playit.gg…");
             // Tant que playitd ne s'est pas annoncé à playit, la création d'adresse répond
@@ -1763,10 +2025,10 @@ namespace SurvieGifi
                 var bedrock = Trouver(tunnels, "minecraft-bedrock");
 
                 if (java == null && Trouver(enAttente, "minecraft-java") == null && essai >= prochainJava)
-                    prochainJava = CreerTunnel(secret, agent, "minecraft-java", "tcp", "Survie Lagon (Java)")
+                    prochainJava = CreerTunnel(secret, agent, "minecraft-java", "tcp", nomServeur + " (Java)")
                         ? int.MaxValue : essai + 4;
                 if (bedrock == null && Trouver(enAttente, "minecraft-bedrock") == null && essai >= prochainBedrock)
-                    prochainBedrock = CreerTunnel(secret, agent, "minecraft-bedrock", "udp", "Survie Lagon (Bedrock)")
+                    prochainBedrock = CreerTunnel(secret, agent, "minecraft-bedrock", "udp", nomServeur + " (Bedrock)")
                         ? int.MaxValue : essai + 4;
 
                 if (java != null || bedrock != null)

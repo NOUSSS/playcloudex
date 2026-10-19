@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Serveur Minecraft – Survie Lagon</title>
+<title>Serveur Minecraft</title>
 <style>
   :root {
     --bg: #111213;
@@ -33,7 +33,39 @@
   svg { flex: none; }
   [hidden] { display: none !important; }
 
-  .app { height: 100%; display: flex; flex-direction: column; gap: 16px; padding: 18px 22px 14px; max-width: 1100px; margin: 0 auto; }
+  .cadre { height: 100%; display: flex; }
+  .app { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; gap: 16px; padding: 18px 22px 14px; max-width: 1100px; margin: 0 auto; }
+
+  /* ---------- liste des serveurs ---------- */
+  .cote { width: 224px; flex: none; display: flex; flex-direction: column; gap: 8px; padding: 18px 10px 14px; border-right: 1px solid var(--line); background: #0e0f10; }
+  .cote h2 { padding: 0 8px; }
+  .liste { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; }
+  .srv { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 8px; border: 0; border-radius: 4px; background: transparent; text-align: left; }
+  .srv:hover:not(:disabled) { background: #1a1b1d; }
+  .srv.actif { background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
+  .srv:disabled:not(.actif) { opacity: .45; }
+  .srv .pastille { width: 8px; height: 8px; margin-top: 6px; flex: none; background: var(--faint); }
+  .srv[data-teinte="vert"] .pastille { background: var(--green); }
+  .srv[data-teinte="ambre"] .pastille { background: var(--amber); }
+  .srv .txt { min-width: 0; display: flex; flex-direction: column; }
+  .srv .nom { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .srv .sous { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .srv[data-teinte="vert"] .sous { color: var(--green); }
+  .cote .ajout { justify-content: center; margin: 4px 8px 0; }
+
+  /* ---------- premier lancement : code d'accès ---------- */
+  .accueil { height: 100%; display: grid; place-items: center; padding: 24px 16px; }
+  .accueil .carte { width: min(420px, 100%); display: flex; flex-direction: column; gap: 12px; }
+  .accueil img { width: 48px; height: 48px; image-rendering: pixelated; }
+  .accueil h1 { margin: 4px 0 0; font-size: 20px; font-weight: 600; }
+  .accueil p { margin: 0; color: var(--muted); }
+  .accueil form { display: flex; gap: 8px; margin-top: 8px; }
+  .accueil input { flex: 1; min-width: 0; height: 38px; padding: 0 12px; border-radius: 4px; border: 1px solid var(--line-2); background: var(--panel); color: var(--text); font: 15px var(--mono); letter-spacing: .08em; text-transform: uppercase; outline: none; user-select: text; }
+  .accueil input:focus { border-color: var(--muted); }
+  .accueil input::placeholder { color: var(--faint); letter-spacing: .08em; }
+  .accueil .vert { height: 38px; padding: 0 18px; font-size: 14px; }
+  .accueil .aide { min-height: 20px; font-size: 13px; color: var(--faint); }
+  .accueil .aide.err { color: var(--red); }
 
   /* ---------- en-tête ---------- */
   .top { display: flex; align-items: center; gap: 14px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
@@ -153,6 +185,7 @@
   .dialog p { margin: 0 0 18px; color: var(--muted); }
   .dialog input { width: 100%; height: 34px; margin: -6px 0 6px; padding: 0 10px; border-radius: 4px; border: 1px solid var(--line-2); background: var(--bg); color: var(--text); font: 14px var(--font); outline: none; user-select: text; }
   .dialog input:focus { border-color: var(--muted); }
+  .dialog input.code { font: 15px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
   .dialog .aide { margin: 0 0 16px; font-size: 12px; color: var(--faint); min-height: 18px; }
   .dialog .aide.err { color: var(--red); }
   .dialog .row { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
@@ -162,6 +195,15 @@
   ::-webkit-scrollbar-thumb { background: #2b2d30; border: 3px solid #0d0e0f; }
   ::-webkit-scrollbar-track { background: transparent; }
 
+  @media (max-width: 760px) {
+    body { overflow: auto; }
+    .cadre { flex-direction: column; height: auto; min-height: 100%; }
+    .cote { width: auto; padding: 12px 16px 10px; border-right: 0; border-bottom: 1px solid var(--line); flex-direction: row; align-items: center; }
+    .cote h2 { display: none; }
+    .liste { flex-direction: row; flex: 1; overflow-x: auto; }
+    .srv { width: auto; flex: none; max-width: 220px; }
+    .cote .ajout { margin: 0; }
+  }
   @media (max-width: 700px) {
     .rang { grid-template-columns: 116px minmax(0, 1fr) 96px; }
     .plateforme small { display: none; }
@@ -191,11 +233,31 @@
   </defs>
 </svg>
 
+<section class="accueil" id="accueil" hidden>
+  <div class="carte">
+    <img src="icone.png" alt="">
+    <h1>Serveur Minecraft</h1>
+    <p>Entre le code d'accès que t'a donné l'admin du serveur. Tu pourras en ajouter d'autres ensuite.</p>
+    <form id="formCode" autocomplete="off">
+      <input id="champCode" maxlength="20" spellcheck="false" placeholder="XXXX-XXXX-XXXX" aria-label="Code d'accès">
+      <button class="vert" id="btnRejoindre">Rejoindre</button>
+    </form>
+    <p class="aide" id="aideCode"></p>
+  </div>
+</section>
+
+<div class="cadre" id="cadre">
+<nav class="cote" aria-label="Serveurs">
+  <h2>Serveurs</h2>
+  <div class="liste" id="listeServeurs"></div>
+  <button class="ghost ajout" id="btnAjouter" title="Entrer le code d'accès d'un autre serveur">+ Ajouter un serveur</button>
+</nav>
+
 <main class="app" id="app" data-teinte="">
   <header class="top">
     <img src="icone.png" alt="">
     <div class="titre">
-      <h1>Survie Lagon</h1>
+      <h1 id="nomServeur">Serveur Minecraft</h1>
       <p class="etat">
         <span class="pastille"></span><b id="etatTexte">Arrêté</b>
         <span id="blocJoueurs"><span class="sep">·</span> <span id="statJoueurs">0 / 20 joueurs</span></span>
@@ -267,6 +329,7 @@
     </div>
   </footer>
 </main>
+</div>
 
 <div class="toast" id="toast" role="status"></div>
 
@@ -285,19 +348,10 @@
   const $ = (id) => document.getElementById(id);
   const envoyer = (message) => { if (hote) hote.postMessage(message); };
 
-  // Adresses perso : entrées DNS sur Cloudflare (domaine exemple.com) qui
-  // renvoient vers le tunnel playit. Le tunnel suit l'hébergeur, quel que soit
-  // le PC : ces adresses ne changent jamais.
-  const DNS = {
-    java: "minecraft.exemple.com",
-    bedrock: "bedrock.exemple.com",
-    playitJava: "exemple-tunnel.tun.ply.gg:65397",
-    playitBedrock: "exemple-tunnel.tun.ply.gg",
-    portBedrock: "65398"
-  };
-
-  let etat = { etat: "arrete", mode: "libre" };
+  // « initial » : rien d'affiché tant que l'appli n'a pas dit s'il y a un serveur (pas d'écran d'accueil qui clignote).
+  let etat = { etat: "arrete", mode: "libre", serveurs: [], initial: true };
   let debut = 0;
+  let attenteCode = null;   // « accueil » ou « modal » : où afficher la réponse au code tapé
 
   // ---------- état ----------
   function texteEtat(e) {
@@ -318,6 +372,12 @@
 
   function appliquer(e) {
     etat = e;
+    afficherAccueil(e);
+    if (!e.serveur) return;
+    $("nomServeur").textContent = e.serveur.nom;
+    document.title = "Serveur Minecraft – " + e.serveur.nom;
+    afficherServeurs(e);
+
     const [libelle, teinte] = texteEtat(e);
     $("app").dataset.teinte = teinte;
     $("etatTexte").textContent = libelle;
@@ -362,6 +422,109 @@
       ? "Monde dans le cloud : " + quand(n.majMonde) + (n.parQui ? ", envoyé par " + n.parQui : "")
       : "Monde : pas encore dans le cloud";
     $("btnPseudo").textContent = e.pseudo || "choisir ton pseudo";
+  }
+
+  // ---------- serveurs ----------
+  const normaliserCode = (t) => String(t || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+  // Aucun serveur encore : on demande un code d'accès avant tout le reste.
+  function afficherAccueil(e) {
+    const sans = !e.serveur;
+    $("accueil").hidden = !sans || !!e.initial;
+    $("cadre").hidden = sans;
+    if (!sans || e.initial || attenteCode === "accueil") return;
+    const n = e.nuage || {};
+    if (!n.pret) aideAccueil("Le fichier app\\connexion.txt manque : l'appli ne peut pas joindre le cloud.", true);
+    else if (erreurCode) aideAccueil(erreurCode, true);
+    else aideAccueil(e.migration ? "Récupération de ton serveur…" : "", false);
+  }
+
+  let erreurCode = null;   // dernier code refusé, affiché sous le champ de l'accueil
+  function aideAccueil(texte, erreur) {
+    $("aideCode").textContent = texte;
+    $("aideCode").className = erreur ? "aide err" : "aide";
+  }
+
+  function resumeServeur(r) {
+    if (!r) return ["…", ""];
+    if (r.erreur === "code") return ["Code refusé", "ambre"];
+    if (r.erreur) return ["Cloud injoignable", ""];
+    const h = r.hebergeur;
+    if (!h) return ["Arrêté", ""];
+    if (r.relais) return [h.pseudo + " cherche un relais", "ambre"];
+    if (h.etat === "enligne") return ["En ligne chez " + h.pseudo + (r.joueurs ? " · " + r.joueurs + " joueur" + (r.joueurs > 1 ? "s" : "") : ""), "vert"];
+    if (h.etat === "arret" || h.etat === "envoi") return [h.pseudo + " arrête le serveur…", "ambre"];
+    return ["Démarrage chez " + h.pseudo + "…", "ambre"];
+  }
+
+  let serveursAffiches = null;
+  function afficherServeurs(e) {
+    const actuel = e.serveur.id;
+    const lignes = (e.serveurs || []).map((s) => {
+      const [texte, teinte] = s.id === actuel ? texteEtat(e) : resumeServeur(s.resume);
+      return { id: s.id, nom: s.nom, texte, teinte, actif: s.id === actuel, bloque: s.id !== actuel && !e.peutChanger };
+    });
+    // Reconstruite seulement si elle change : un clic ne tombe pas sur un bouton remplacé.
+    const cle = JSON.stringify(lignes);
+    if (cle === serveursAffiches) return;
+    serveursAffiches = cle;
+    const zone = $("listeServeurs");
+    zone.textContent = "";
+    for (const l of lignes) {
+      const b = document.createElement("button");
+      b.className = "srv" + (l.actif ? " actif" : "");
+      b.dataset.teinte = l.teinte;
+      b.disabled = l.actif || l.bloque;
+      if (l.actif) b.setAttribute("aria-current", "true");
+      if (l.bloque) b.title = "Arrête d'abord le serveur dont tu t'occupes pour changer.";
+      const pastille = document.createElement("span");
+      pastille.className = "pastille";
+      const txt = document.createElement("span");
+      txt.className = "txt";
+      const nom = document.createElement("span");
+      nom.className = "nom";
+      nom.textContent = l.nom;
+      const sous = document.createElement("span");
+      sous.className = "sous";
+      sous.textContent = l.texte;
+      txt.append(nom, sous);
+      b.append(pastille, txt);
+      b.addEventListener("click", () => envoyer({ action: "choisir", id: l.id }));
+      zone.append(b);
+    }
+  }
+
+  function modalCode(titre, texte) {
+    const valider = () => {
+      const v = $("modalChamp").value.trim();
+      if (normaliserCode(v).length < 8) {
+        $("modalAide").textContent = "Un code d'accès a 12 caractères, comme ABCD-EFGH-JKMN.";
+        $("modalAide").className = "aide err";
+        return false;
+      }
+      $("modalAide").textContent = "Vérification…";
+      $("modalAide").className = "aide";
+      attenteCode = "modal";
+      envoyer({ action: "code", texte: v });
+      return false;   // la fenêtre se ferme quand le code est accepté
+    };
+    ouvrirModal({ titre: titre || "Ajouter un serveur", texte: texte || "Entre le code d'accès que t'a donné l'admin du serveur.",
+      champ: { placeholder: "XXXX-XXXX-XXXX", aide: "", max: 20, code: true },
+      boutons: [{ texte: "Annuler", action: () => { attenteCode = null; } }, { texte: "Ajouter", style: "vert", action: valider }] });
+    $("modalChamp").onkeydown = (ev) => { if (ev.key === "Enter") valider(); };
+  }
+
+  function resultatCode(m) {
+    const ou = attenteCode;
+    attenteCode = null;
+    if (ou === "modal") {
+      if (m.ok) { fermerModal(); toast("Serveur ajouté"); }
+      else { $("modalAide").textContent = m.erreur; $("modalAide").className = "aide err"; }
+    } else if (ou === "accueil") {
+      $("btnRejoindre").disabled = false;
+      erreurCode = m.ok ? null : m.erreur;
+      aideAccueil(erreurCode || "", !m.ok);
+    }
   }
 
   function boutons(e) {
@@ -443,6 +606,8 @@
     const liste = [];
     const n = e.nuage || {};
     if (!n.pret) liste.push(bandeau("", "Le fichier <b>app\\connexion.txt</b> manque : l'appli ne peut pas savoir qui héberge le serveur."));
+    else if (e.codeRefuse) liste.push(bandeau("", "Le code d'accès de <b>" + esc(e.serveur.nom) + "</b> n'est plus valable : l'admin l'a sans doute changé. Demande-lui le nouveau.",
+      [{ texte: "Entrer le nouveau code", action: () => modalCode("Nouveau code d'accès", "Entre le nouveau code de " + e.serveur.nom + ".") }]));
     else if (n.erreur) liste.push(bandeau("", "Le cloud ne répond pas (" + esc(n.erreur) + "). Sans lui, impossible de savoir qui héberge : vérifie ta connexion internet."));
     if (e.alerte) liste.push(bandeau("", esc(e.alerte), [{ texte: "OK", action: () => envoyer({ action: "alerteOk" }) }]));
 
@@ -472,21 +637,24 @@
     majCompte();
   }
 
-  // Les adresses exemple.com sont fixes : on les affiche même serveur arrêté.
-  // Si playit annonce d'autres adresses, on montre celles de playit (qui
-  // marchent) et on prévient qu'il faut mettre à jour le DNS.
+  // Adresses du serveur (données par le Worker) : entrées DNS Cloudflare, par exemple
+  // minecraft.exemple.com, qui renvoient vers son tunnel playit. Le tunnel suit
+  // l'hébergeur : on les affiche même serveur arrêté. Si playit annonce d'autres
+  // adresses que celles vers lesquelles pointe le DNS, on montre celles de playit
+  // (qui marchent) et on prévient qu'il faut mettre à jour le DNS.
   function afficherAdresses(e) {
-    const javaChange = e.java && e.java !== DNS.playitJava;
-    const bedrockChange = e.bedrockHote && e.bedrockHote !== DNS.playitBedrock;
-    $("adrJava").textContent = javaChange ? e.java : DNS.java;
-    $("adrBedrock").textContent = bedrockChange ? e.bedrockHote : DNS.bedrock;
-    $("portBedrock").textContent = e.bedrockPort || DNS.portBedrock;
+    const a = e.serveur.adresses || {};
+    const javaChange = e.java && a.playitJava && e.java !== a.playitJava;
+    const bedrockChange = e.bedrockHote && a.playitBedrock && e.bedrockHote !== a.playitBedrock;
+    $("adrJava").textContent = javaChange || !a.java ? e.java || "—" : a.java;
+    $("adrBedrock").textContent = bedrockChange || !a.bedrock ? e.bedrockHote || "—" : a.bedrock;
+    $("portBedrock").textContent = e.bedrockPort || a.portBedrock || "—";
 
     const changes = [];
     if (javaChange) changes.push("Java (" + e.java + ")");
     if (bedrockChange) changes.push("Bedrock (" + e.bedrockHote + ")");
     if (changes.length)
-      $("bandeaux").append(bandeau("", "playit a donné une nouvelle adresse " + esc(changes.join(" et ")) + " : l'adresse exemple.com correspondante ne marche plus tant que le DNS Cloudflare n'est pas mis à jour. En attendant, c'est l'adresse playit qui est affichée."));
+      $("bandeaux").append(bandeau("", "playit a donné une nouvelle adresse " + esc(changes.join(" et ")) + " : l'adresse habituelle ne marche plus tant que le DNS Cloudflare n'est pas mis à jour. En attendant, c'est l'adresse playit qui est affichée."));
   }
 
   const COULEURS = ["#6cc04a", "#8fb3d9", "#d98fb3", "#d9a23c", "#b3a3d9", "#5fc2b5"];
@@ -598,6 +766,8 @@
     if (champ) {
       $("modalChamp").value = champ.valeur || "";
       $("modalChamp").placeholder = champ.placeholder || "";
+      $("modalChamp").maxLength = champ.max || 16;
+      $("modalChamp").classList.toggle("code", !!champ.code);
       $("modalAide").textContent = champ.aide || "";
     }
     const zone = $("modalBoutons");
@@ -682,6 +852,21 @@
       boutons: [{ texte: "Annuler", action: () => {} }, { texte: "Proposer le relais", style: "vert", action: () => envoyer({ action: "passer" }) }] });
   });
   $("btnPseudo").addEventListener("click", () => envoyer({ action: "changerPseudo" }));
+  $("btnAjouter").addEventListener("click", () => modalCode());
+  $("formCode").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const v = $("champCode").value.trim();
+    if (normaliserCode(v).length < 8) {
+      erreurCode = "Un code d'accès a 12 caractères, comme ABCD-EFGH-JKMN.";
+      aideAccueil(erreurCode, true);
+      return;
+    }
+    attenteCode = "accueil";
+    erreurCode = null;
+    aideAccueil("Vérification…", false);
+    $("btnRejoindre").disabled = true;
+    envoyer({ action: "code", texte: v });
+  });
 
   let minuteurToast;
   function toast(texte) {
@@ -722,6 +907,7 @@
       else if (m.type === "fermeture") modalFermeture(m);
       else if (m.type === "hoteParti") modalHoteParti(m);
       else if (m.type === "pseudo") modalPseudo(m);
+      else if (m.type === "codeResultat") resultatCode(m);
       else if (m.type === "passageExpire")
         ouvrirModal({ titre: "Personne n'a pris le relais", texte: "Aucun joueur n'a accepté d'héberger le serveur. Tu peux continuer à l'héberger, ou l'arrêter quand même : le monde sera enregistré et envoyé au cloud.",
           boutons: [{ texte: "Continuer à héberger", action: () => envoyer({ action: "annulerPassage" }) },

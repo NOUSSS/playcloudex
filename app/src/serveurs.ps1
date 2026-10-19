@@ -1,0 +1,65 @@
+# Gère les serveurs enregistrés dans le cloud : nom, code d'accès, adresses, clé du tunnel playit.
+# Le code d'accès est ce qu'on donne aux joueurs d'un serveur ; le Worker le tire au hasard.
+#   serveurs.ps1                            liste les serveurs et leurs codes
+#   serveurs.ps1 -Id lagon2 -Nom "Survie 2"  crée le serveur (ou le renomme), avec en option :
+#       -Java minecraft2.exemple.com -Bedrock bedrock2.exemple.com -PortBedrock 12345
+#       -PlayitJava xxx.tun.ply.gg:1234 -PlayitBedrock yyy.tun.ply.gg   (là où pointe le DNS)
+#       -Playit chemin\playit.toml (clé de l'agent playit du serveur) ou -SansPlayit
+#   serveurs.ps1 -Id lagon2 -NouveauCode     change le code (l'ancien ne marche plus du tout)
+# Ce qui n'est pas donné ne change pas. -Url et -Admin : un autre Worker (tests) ; par
+# défaut, l'adresse de app\connexion.txt et la clé d'admin de app\src\cle-admin.txt.
+param([string]$Id, [string]$Nom, [string]$Java, [string]$Bedrock, [string]$PortBedrock,
+      [string]$PlayitJava, [string]$PlayitBedrock, [string]$Playit, [switch]$SansPlayit,
+      [switch]$NouveauCode, [string]$Url, [string]$Admin)
+$ErrorActionPreference = 'Stop'
+$ici = Split-Path -Parent $MyInvocation.MyCommand.Path
+$racine = (Resolve-Path (Join-Path $ici '..\..')).Path
+if (-not $Url) {
+    $ligne = Get-Content (Join-Path $racine 'app\connexion.txt') | Where-Object { $_ -like 'url=*' } | Select-Object -First 1
+    $Url = $ligne.Substring(4).Trim().TrimEnd('/')
+}
+if (-not $Admin) { $Admin = (Get-Content (Join-Path $ici 'cle-admin.txt') -Raw).Trim() }
+$entetes = @{ 'X-Admin' = $Admin }
+
+function Afficher($id, $s) {
+    $a = $s.adresses
+    $tunnel = if ($s.playit) { 'oui' } else { 'non' }
+    Write-Host ''
+    Write-Host ("{0}  ({1})" -f $s.nom, $id)
+    Write-Host ("  Code d'accès : {0}" -f $s.code)
+    if ($a -and $a.java) { Write-Host ("  Java         : {0}" -f $a.java) }
+    if ($a -and $a.bedrock) { Write-Host ("  Bedrock      : {0} port {1}" -f $a.bedrock, $a.portBedrock) }
+    Write-Host ("  Tunnel playit: {0}" -f $tunnel)
+}
+
+$registre = Invoke-RestMethod -Uri "$Url/admin/serveurs" -Headers $entetes
+if (-not $Id) {
+    $liste = @($registre.serveurs.PSObject.Properties)
+    if ($liste.Count -eq 0) { Write-Host 'Aucun serveur enregistré.' }
+    foreach ($p in $liste) { Afficher $p.Name $p.Value }
+    return
+}
+
+# Adresses : on part de celles déjà enregistrées et on remplace ce qui est donné.
+$avant = $registre.serveurs.$Id
+$adresses = [ordered]@{}
+if ($avant -and $avant.adresses) { foreach ($p in $avant.adresses.PSObject.Properties) { $adresses[$p.Name] = $p.Value } }
+foreach ($champ in @(@('java', $Java), @('bedrock', $Bedrock), @('portBedrock', $PortBedrock),
+                     @('playitJava', $PlayitJava), @('playitBedrock', $PlayitBedrock))) {
+    if ($champ[1]) { $adresses[$champ[0]] = $champ[1] }
+}
+
+$corps = [ordered]@{ id = $Id; adresses = $adresses }
+if ($Nom) { $corps.nom = $Nom }
+if ($NouveauCode) { $corps.nouveauCode = $true }
+if ($SansPlayit) { $corps.playit = $null }
+elseif ($Playit) {
+    $m = [regex]::Match((Get-Content $Playit -Raw), 'secret_key\s*=\s*"([0-9a-fA-F]+)"')
+    if (-not $m.Success) { throw "Pas de secret_key dans $Playit" }
+    $corps.playit = $m.Groups[1].Value
+}
+
+$json = ConvertTo-Json -InputObject $corps -Depth 5
+$r = Invoke-RestMethod -Method Post -Uri "$Url/admin/serveur" -Headers $entetes `
+    -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($json))
+Afficher $r.id $r

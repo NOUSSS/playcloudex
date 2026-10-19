@@ -1,0 +1,215 @@
+// Plusieurs serveurs dans la même appli :
+// - InfosServeur / MesServeurs : les serveurs que ce PC connaît, un par code d'accès entré
+//   (app\serveurs.json), avec leur nom et leurs adresses ;
+// - ServeurLocal : où vivent sur ce PC les fichiers d'un serveur (dossier Paper, index,
+//   manifeste, sauvegardes, clé playit) ;
+// - Migration : passage d'une installation d'avant les codes d'accès (un seul serveur
+//   dans « serveur », clé partagée dans app\connexion.txt) au rangement par serveur.
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+
+namespace SurvieGifi
+{
+    class InfosServeur
+    {
+        public string Id, Nom, Code;
+        public Dictionary<string, object> Adresses = new Dictionary<string, object>();
+        public bool Tunnel;   // le serveur a un tunnel playit (sinon : joignable seulement depuis le PC qui héberge)
+
+        public static InfosServeur Depuis(Dictionary<string, object> d)
+        {
+            return new InfosServeur
+            {
+                Id = Json.Texte(d, "id"),
+                Nom = Json.Texte(d, "nom"),
+                Code = Json.Texte(d, "code"),
+                Adresses = Json.Dico(d, "adresses") ?? new Dictionary<string, object>(),
+                Tunnel = Json.Vrai(d, "tunnel")
+            };
+        }
+
+        public Dictionary<string, object> VersJson()
+        {
+            return new Dictionary<string, object>
+            {
+                { "id", Id }, { "nom", Nom }, { "code", Code }, { "adresses", Adresses }, { "tunnel", Tunnel }
+            };
+        }
+
+        // Réponse du Worker (/serveur ou /migration) : nom, adresses et clé playit à jour.
+        // La clé playit n'est pas gardée dans la liste : elle va dans le fichier lu par playitd.
+        public void MajDepuis(Dictionary<string, object> d)
+        {
+            Nom = Json.Texte(d, "nom") ?? Nom ?? Id;
+            Adresses = Json.Dico(d, "adresses") ?? new Dictionary<string, object>();
+            string playit = Json.Texte(d, "playit");
+            Tunnel = !string.IsNullOrEmpty(playit);
+            var local = ServeurLocal.Pour(Id);
+            try
+            {
+                if (Tunnel)
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(local.Playit));
+                    string contenu = "secret_key = \"" + playit + "\"\n";
+                    if (!File.Exists(local.Playit) || File.ReadAllText(local.Playit) != contenu) File.WriteAllText(local.Playit, contenu);
+                }
+                else if (File.Exists(local.Playit)) File.Delete(local.Playit);
+            }
+            catch { }
+        }
+    }
+
+    static class MesServeurs
+    {
+        public static readonly List<InfosServeur> Liste = new List<InfosServeur>();
+        public static string Dernier;   // serveur affiché à la fermeture : rouvert au lancement suivant
+
+        public static void Charger()
+        {
+            Liste.Clear();
+            try
+            {
+                var d = Json.Lire(Chemins.ListeServeurs);
+                Dernier = Json.Texte(d, "dernier");
+                object valeur;
+                if (d.TryGetValue("serveurs", out valeur) && valeur is System.Collections.IEnumerable)
+                    foreach (var e in (System.Collections.IEnumerable)valeur)
+                    {
+                        var s = e as Dictionary<string, object>;
+                        if (s != null && Json.Texte(s, "id") != null && Json.Texte(s, "code") != null) Liste.Add(InfosServeur.Depuis(s));
+                    }
+            }
+            catch { }
+        }
+
+        public static void Enregistrer()
+        {
+            try
+            {
+                Json.Ecrire(Chemins.ListeServeurs, new Dictionary<string, object>
+                {
+                    { "dernier", Dernier }, { "serveurs", Liste.Select(s => s.VersJson()).ToArray() }
+                });
+            }
+            catch { }
+        }
+
+        public static InfosServeur Trouver(string id)
+        {
+            return Liste.FirstOrDefault(s => s.Id == id);
+        }
+
+        // Un code pour un serveur déjà connu (code changé par l'admin) remplace l'ancien.
+        public static void Ajouter(InfosServeur s)
+        {
+            int i = Liste.FindIndex(x => x.Id == s.Id);
+            if (i >= 0) Liste[i] = s;
+            else Liste.Add(s);
+            Enregistrer();
+        }
+    }
+
+    // Les fichiers d'un serveur sur ce PC : serveurs\<id> (le serveur Paper, synchronisé avec le
+    // cloud), app\serveurs\<id> (état propre à ce PC) et sauvegardes\<id>.
+    class ServeurLocal
+    {
+        public string Id, Dossier, Sauvegardes, Index, Manifeste, EtatLocal, Envoi, Playit;
+
+        public static ServeurLocal Pour(string id)
+        {
+            string etat = Path.Combine(Chemins.EtatsServeurs, id);
+            var l = new ServeurLocal
+            {
+                Id = id,
+                Dossier = Path.Combine(Chemins.Serveurs, id),
+                Sauvegardes = Path.Combine(Chemins.Sauvegardes, id),
+                Index = Path.Combine(etat, "index.json"),
+                Manifeste = Path.Combine(etat, "manifeste.json"),
+                EtatLocal = Path.Combine(etat, "etat.json"),
+                Envoi = Path.Combine(etat, "envoi"),
+                Playit = Path.Combine(etat, "playit.toml")
+            };
+            // Ancien rangement pas encore déplacé (voir Migration) : on travaille dessus tel quel.
+            if (Migration.AncienRangement(id))
+            {
+                l.Dossier = Migration.AncienServeur;
+                l.Sauvegardes = Chemins.Sauvegardes;
+                l.Index = Path.Combine(Chemins.App, "index-serveur.json");
+                l.Manifeste = Path.Combine(Chemins.App, "manifeste-serveur.json");
+                l.EtatLocal = Path.Combine(Chemins.App, "etat-local.json");
+                l.Envoi = Path.Combine(Chemins.App, "envoi");
+            }
+            return l;
+        }
+
+        public void CreerDossiers()
+        {
+            Directory.CreateDirectory(Dossier);
+            Directory.CreateDirectory(Path.GetDirectoryName(Index));
+        }
+    }
+
+    static class Migration
+    {
+        public static readonly string AncienServeur = Path.Combine(Chemins.Racine, "serveur");
+
+        // Avant les codes d'accès, le seul serveur de ce PC (celui de « salon= » dans
+        // app\connexion.txt) était dans « serveur », et son état dans app\*.json.
+        public static bool AncienRangement(string id)
+        {
+            return id == Connexion.Salon && Directory.Exists(AncienServeur) && !Directory.Exists(Path.Combine(Chemins.Serveurs, id));
+        }
+
+        // Range l'ancien serveur à sa nouvelle place. Le dossier est seulement renommé (même
+        // disque) : instantané, rien n'est recopié. Si Windows refuse (fichier ouvert), on
+        // garde l'ancien rangement et on réessaie au prochain lancement.
+        public static void Locale(Action<string> journal)
+        {
+            string id = Connexion.Salon;
+            if (!AncienRangement(id)) return;
+            string etat = Path.Combine(Chemins.EtatsServeurs, id);
+            var deplaces = new List<string[]>
+            {
+                new[] { Path.Combine(Chemins.App, "index-serveur.json"), Path.Combine(etat, "index.json") },
+                new[] { Path.Combine(Chemins.App, "manifeste-serveur.json"), Path.Combine(etat, "manifeste.json") },
+                new[] { Path.Combine(Chemins.App, "etat-local.json"), Path.Combine(etat, "etat.json") }
+            };
+            try
+            {
+                Directory.CreateDirectory(etat);
+                Directory.CreateDirectory(Chemins.Serveurs);
+                // L'état d'abord, en copie : si le dossier refuse de bouger, on efface juste les copies.
+                foreach (var d in deplaces) if (File.Exists(d[0])) File.Copy(d[0], d[1], true);
+                try { Directory.Move(AncienServeur, Path.Combine(Chemins.Serveurs, id)); }
+                catch
+                {
+                    foreach (var d in deplaces) { try { File.Delete(d[1]); } catch { } }
+                    throw;
+                }
+                foreach (var d in deplaces) { try { File.Delete(d[0]); } catch { } }
+                string envoi = Path.Combine(Chemins.App, "envoi");
+                try { if (Directory.Exists(envoi)) Directory.Move(envoi, Path.Combine(etat, "envoi")); }
+                catch { }
+                // Les sauvegardes du monde suivent leur serveur.
+                string sauvegardes = Path.Combine(Chemins.Sauvegardes, id);
+                if (Directory.Exists(Chemins.Sauvegardes))
+                {
+                    Directory.CreateDirectory(sauvegardes);
+                    foreach (var zip in Directory.GetFiles(Chemins.Sauvegardes, "*.zip"))
+                    {
+                        try { File.Move(zip, Path.Combine(sauvegardes, Path.GetFileName(zip))); }
+                        catch { }
+                    }
+                }
+                journal("[Appli] Fichiers du serveur rangés dans « serveurs\\" + id + " ».");
+            }
+            catch (Exception ex)
+            {
+                journal("[Appli] Le dossier « serveur » n'a pas pu être rangé (" + ex.Message + ") : nouvel essai au prochain lancement.");
+            }
+        }
+    }
+}
