@@ -1,4 +1,4 @@
-# Recompile « Serveur Minecraft.exe » à partir de ServeurMinecraft.cs, Nuage.cs et Serveurs.cs.
+﻿# Recompile « Serveur Minecraft.exe » à partir de ServeurMinecraft.cs, Nuage.cs et Serveurs.cs.
 #   -Publier : envoie ensuite cette version de l'appli dans le cloud ; chaque PC
 #              la récupère tout seul au prochain lancement de l'appli.
 param([string]$Sortie, [switch]$Publier)

@@ -1,4 +1,4 @@
-# Gère les serveurs enregistrés dans le cloud : nom, code d'accès, adresses, clé du tunnel playit.
+﻿# Gère les serveurs enregistrés dans le cloud : nom, code d'accès, adresses, clé du tunnel playit.
 # Le code d'accès est ce qu'on donne aux joueurs d'un serveur ; le Worker le tire au hasard.
 #   serveurs.ps1                            liste les serveurs et leurs codes
 #   serveurs.ps1 -Id lagon2 -Nom "Survie 2"  crée le serveur (ou le renomme), avec en option :
