@@ -161,6 +161,14 @@ async function routesAdmin(req, env, url) {
     await ecrireRegistre(env, registre);
     return json({ ok: true, id: corps.id, ...s });
   }
+  // Serveur dont le monde courant manque dans R2 (effacé à la main) : voir « /admin/reparer »
+  // dans le Coordinateur. Le Worker ne transmet jamais /admin/… venu d'un joueur.
+  if (url.pathname === "/admin/reparer" && req.method === "POST") {
+    const corps = await req.json().catch(() => ({}));
+    if (!idValide(corps.id) || !registre.serveurs[corps.id]) return json({ erreur: "id" }, 400);
+    const stub = env.COORD.get(env.COORD.idFromName(corps.id));
+    return stub.fetch(new Request("https://coordinateur/admin/reparer", { method: "POST", headers: { "x-salon": corps.id } }));
+  }
   return json({ erreur: "route" }, 404);
 }
 
@@ -438,6 +446,27 @@ export class Coordinateur {
           .map((o) => ({ generation: parseInt(o.key.split("/").pop()), date: o.uploaded.getTime(), taille: o.size }))
           .filter((g) => g.generation > 0).sort((a, b) => b.generation - a.generation);
         return json({ generations: gens });
+      }
+
+      // Admin seulement (via routesAdmin). Revient à la dernière génération dont le manifeste
+      // existe encore (0 s'il n'y en a plus) : rien n'est effacé ni écrasé, la prochaine
+      // publication prend le numéro suivant, qui n'existe pas.
+      case "/admin/reparer": {
+        if (s.verrou) return json({ ok: false, occupe: true, ...this.vue(s) }, 409);
+        if (!s.generation || await this.env.SEAU.head(salon + "/mondes/" + s.generation + ".json"))
+          return json({ ok: true, inchange: true, ...this.vue(s) });
+        const gens = (await listerTout(this.env.SEAU, salon + "/mondes/"))
+          .map((o) => parseInt(o.key.split("/").pop())).filter((g) => g > 0 && g < s.generation);
+        const gen = gens.length ? Math.max(...gens) : 0;
+        const m = gen ? await lireJson(this.env.SEAU, salon + "/mondes/" + gen + ".json") : null;
+        const avant = s.generation;
+        s.generation = gen;
+        s.majMonde = m ? m.date : 0;
+        s.parQui = m ? m.par : null;
+        s.parJeton = null;
+        s.reserve = null;
+        await this.sauver();
+        return json({ ok: true, avant, ...this.vue(s) });
       }
     }
     return json({ erreur: "route" }, 404);

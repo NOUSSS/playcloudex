@@ -6,11 +6,14 @@
 #       -PlayitJava xxx.tun.ply.gg:1234 -PlayitBedrock yyy.tun.ply.gg   (là où pointe le DNS)
 #       -Playit chemin\playit.toml (clé de l'agent playit du serveur) ou -SansPlayit
 #   serveurs.ps1 -Id lagon2 -NouveauCode     change le code (l'ancien ne marche plus du tout)
+#   serveurs.ps1 -Id test -Reparer          le monde courant manque dans le cloud (effacé à la
+#       main) : revient à la dernière version qui existe encore, ou à un cloud vide (le
+#       prochain hébergeur y envoie alors son dossier). N'efface rien ; personne ne doit héberger.
 # Ce qui n'est pas donné ne change pas. -Url et -Admin : un autre Worker (tests) ; par
 # défaut, l'adresse de app\connexion.txt et la clé d'admin de app\src\cle-admin.txt.
 param([string]$Id, [string]$Nom, [string]$Java, [string]$Bedrock, [string]$PortBedrock,
       [string]$PlayitJava, [string]$PlayitBedrock, [string]$Playit, [switch]$SansPlayit,
-      [switch]$NouveauCode, [string]$Url, [string]$Admin)
+      [switch]$NouveauCode, [switch]$Reparer, [string]$Url, [string]$Admin)
 $ErrorActionPreference = 'Stop'
 $ici = Split-Path -Parent $MyInvocation.MyCommand.Path
 $racine = (Resolve-Path (Join-Path $ici '..\..')).Path
@@ -37,6 +40,23 @@ if (-not $Id) {
     $liste = @($registre.serveurs.PSObject.Properties)
     if ($liste.Count -eq 0) { Write-Host 'Aucun serveur enregistré.' }
     foreach ($p in $liste) { Afficher $p.Name $p.Value }
+    return
+}
+
+if ($Reparer) {
+    $json = ConvertTo-Json -InputObject @{ id = $Id }
+    try {
+        $r = Invoke-RestMethod -Method Post -Uri "$Url/admin/reparer" -Headers $entetes `
+            -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($json))
+    } catch {
+        $detail = if ($_.ErrorDetails) { $_.ErrorDetails.Message } else { $_.Exception.Message }
+        if ($detail -match '"occupe"') { throw "Quelqu'un héberge $Id : réessaie quand il est arrêté." }
+        throw "Réparation refusée : $detail"
+    }
+    if ($r.inchange -and $r.generation -eq 0) { Write-Host ("{0} : rien à réparer (pas encore de monde dans le cloud)." -f $Id) }
+    elseif ($r.inchange) { Write-Host ("{0} : rien à réparer (génération {1} présente dans le cloud)." -f $Id, $r.generation) }
+    elseif ($r.generation -eq 0) { Write-Host ("{0} : génération {1} introuvable, plus aucune version dans le cloud. Le prochain hébergeur y enverra son dossier." -f $Id, $r.avant) }
+    else { Write-Host ("{0} : génération {1} introuvable, retour à la génération {2}." -f $Id, $r.avant, $r.generation) }
     return
 }
 

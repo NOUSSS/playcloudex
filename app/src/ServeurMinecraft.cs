@@ -1808,7 +1808,7 @@ namespace SurvieGifi
             try
             {
                 string zip = await Task.Run(() => SauvegarderMonde(prefixe));
-                Journal("[Appli] Monde sauvegardé : sauvegardes\\" + Path.GetFileName(zip));
+                Journal("[Appli] Monde sauvegardé : " + zip.Substring(Chemins.Racine.Length).TrimStart('\\'));
             }
             catch (Exception ex) { Journal("[Appli] La sauvegarde locale du monde a échoué : " + ex.Message); }
             MajDerniereSauvegarde();

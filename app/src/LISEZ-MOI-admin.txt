@@ -26,7 +26,8 @@ COMMENT ÇA MARCHE
     appli/actuelle.json            version que les PC installent
   Ménage chaque nuit (4 h 17 UTC) : 30 dernières générations + la dernière de
   chacun des 30 derniers jours ; 5 dernières versions de l'appli.
-- Serveurs : "principal" = Survie Lagon, "test" = essais.
+- Serveurs : "principal" = Survie Lagon, "test" = essais (Paper 26.2 sans
+  plugins, monde neuf, port 25099, sans tunnel ; remis à neuf le 19/10/2026).
 - Synchronisé : tout le dossier serveurs\<serveur> sauf logs, cache,
   libraries, versions (Paper les refait), world_old, archive-*,
   "server copy.jar", session.lock.
@@ -69,6 +70,14 @@ accéder) :
     app\src\serveurs.ps1 -Id principal -NouveauCode
   L'ancien code ne marche plus du tout ; l'appli des joueurs le dit et
   demande le nouveau.
+
+Un serveur dont le monde a disparu du cloud ("manifeste N introuvable" dans
+le journal de l'appli, par exemple après un ménage à la main dans R2) :
+    app\src\serveurs.ps1 -Id test -Reparer
+  Revient à la dernière version du monde qui existe encore, ou à un cloud
+  vide : le prochain qui héberge y envoie alors son dossier (il lui faut un
+  dossier "world", même presque vide). N'efface rien. Personne ne doit
+  héberger à ce moment-là.
 
 Partager l'appli : envoyer "Serveur Minecraft.zip" (refait par
 app\src\paquet.ps1, sans aucun secret) et, à part, le code du serveur.
