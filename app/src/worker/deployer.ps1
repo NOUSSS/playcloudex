@@ -3,7 +3,10 @@
 # il ne doit jamais être écrit dans un fichier de ce dossier.
 #   -Secrets : renvoie aussi au Worker la clé partagée (app\connexion.txt)
 #              et la clé d'admin (app\src\cle-admin.txt).
-param([switch]$Secrets)
+#   -JetonDns : crée un jeton Cloudflare qui ne peut que modifier le DNS de exemple.com
+#              et le donne au Worker (secret CF_DNS) : il y écrit l'adresse des serveurs
+#              créés depuis l'appli. Le jeton ne passe par aucun fichier gardé.
+param([switch]$Secrets, [switch]$JetonDns)
 $ErrorActionPreference = 'Stop'
 $jeton = $env:CLOUDFLARE_API_TOKEN
 if (-not $jeton) { throw 'Définis CLOUDFLARE_API_TOKEN avant de lancer ce script.' }
@@ -57,4 +60,22 @@ if ($Secrets) {
     foreach ($s in @(@{ name = 'CLE'; text = $cle }, @{ name = 'ADMIN'; text = $admin })) {
         Verifier (EnvoyerJson PUT "$api/workers/scripts/$nom/secrets" @{ name = $s.name; text = $s.text; type = 'secret_text' }) ("Secret " + $s.name)
     }
+}
+
+if ($JetonDns) {
+    $zone = '00000000000000000000000000000001'   # exemple.com
+    $groupe = (Invoke-RestMethod -Headers $entete "$api/tokens/permission_groups?name=DNS%20Write").result | Select-Object -First 1
+    if (-not $groupe) { throw 'Permission « DNS Write » introuvable chez Cloudflare.' }
+    $corps = @{
+        name     = 'survie-gifi : DNS de exemple.com'
+        policies = @(@{
+            effect            = 'allow'
+            resources         = @{ "com.cloudflare.api.account.zone.$zone" = '*' }
+            permission_groups = @(@{ id = $groupe.id })
+        })
+    }
+    $r = (EnvoyerJson POST "$api/tokens" $corps) | ConvertFrom-Json
+    if (-not $r.success) { throw ('Jeton DNS : ' + ($r.errors | ConvertTo-Json -Compress)) }
+    Write-Host ('Jeton DNS : ok (' + $r.result.id + ')')
+    Verifier (EnvoyerJson PUT "$api/workers/scripts/$nom/secrets" @{ name = 'CF_DNS'; text = $r.result.value; type = 'secret_text' }) 'Secret CF_DNS'
 }

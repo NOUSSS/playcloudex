@@ -191,6 +191,44 @@
   .dialog .row { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
   .danger { background: #b5413a; color: #fff; border: 0; height: 30px; padding: 0 14px; border-radius: 4px; font-weight: 600; }
 
+  /* ---------- création d'un serveur (admin) ---------- */
+  .dialog.large { width: min(480px, calc(100% - 32px)); }
+  .dialog form { display: flex; flex-direction: column; gap: 14px; }
+  .champ { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 12.5px; }
+  .dialog .champ input, .champ select { width: 100%; height: 34px; margin: 0; padding: 0 10px; border-radius: 4px; border: 1px solid var(--line-2); background: var(--bg); color: var(--text); font: 14px var(--font); outline: none; }
+  .champ select:focus { border-color: var(--muted); }
+  .suffixe { display: flex; align-items: center; border: 1px solid var(--line-2); border-radius: 4px; background: var(--bg); }
+  .suffixe:focus-within { border-color: var(--muted); }
+  .dialog .suffixe input { border: 0; background: transparent; font: 14px var(--mono); }
+  .suffixe span { padding-right: 10px; color: var(--faint); font: 14px var(--mono); white-space: nowrap; }
+  .coche { display: flex; align-items: center; gap: 8px; color: var(--text); }
+  .coche input { width: 15px; height: 15px; margin: 0; accent-color: var(--green-btn); }
+  .dialog .note { margin: 0; font-size: 12px; color: var(--faint); }
+  .dialog .note.intro { font-size: 13.5px; color: var(--muted); }
+  .dialog .note.suite { margin: 0 0 18px; font-size: 13px; color: var(--muted); }
+  .dialog .note.suite:empty { display: none; }
+  .dialog form .aide { margin: 0; min-height: 0; }
+  .dialog form .aide:empty { display: none; }
+  .dialog .aide.attention { color: var(--amber); }
+  .etapes { list-style: none; margin: 4px 0 16px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+  .etapes li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 2px 10px; color: var(--faint); }
+  .etapes li .marque { width: 16px; height: 16px; display: grid; place-items: center; }
+  .etapes li .marque i { width: 6px; height: 6px; background: var(--line-2); }
+  .etapes li.encours { color: var(--text); }
+  .etapes li.encours .marque { color: var(--amber); }
+  .etapes li.fait { color: var(--muted); }
+  .etapes li.fait .marque { color: var(--green); }
+  .etapes li.rate { color: var(--red); }
+  .etapes li.rate .marque i { background: var(--red); }
+  .etapes .info .err { color: var(--red); }
+  .etapes .info { grid-column: 2; display: flex; flex-direction: column; gap: 8px; color: var(--muted); font-size: 12.5px; user-select: text; overflow-wrap: anywhere; }
+  .etapes .info .prog { margin: 0; }
+  .etapes .info .ghost { align-self: flex-start; }
+  .fin { display: flex; flex-direction: column; gap: 6px; margin: 0 0 18px; }
+  .fin .k { color: var(--muted); font-size: 12px; }
+  .fin .val { height: 44px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 4px; background: var(--bg); }
+  .fin .val code { font-size: 18px; letter-spacing: .08em; }
+
   ::-webkit-scrollbar { width: 10px; }
   ::-webkit-scrollbar-thumb { background: #2b2d30; border: 3px solid #0d0e0f; }
   ::-webkit-scrollbar-track { background: transparent; }
@@ -251,6 +289,7 @@
   <h2>Serveurs</h2>
   <div class="liste" id="listeServeurs"></div>
   <button class="ghost ajout" id="btnAjouter" title="Entrer le code d'accès d'un autre serveur">+ Ajouter un serveur</button>
+  <button class="ghost ajout" id="btnCreer" title="Créer un nouveau serveur (réservé à l'admin)" hidden>+ Créer un serveur</button>
 </nav>
 
 <main class="app" id="app" data-teinte="">
@@ -322,6 +361,7 @@
       <span id="infoMonde">Monde : pas encore dans le cloud</span>
       <span id="sauvegarde">Aucune sauvegarde</span>
       <span>Toi : <button class="lien" id="btnPseudo">—</button></span>
+      <span id="blocCode" hidden>Code d'accès : <button class="lien" id="btnCode" title="Cliquer pour copier">—</button></span>
     </div>
     <div class="boutons">
       <button class="ghost" data-ouvrir="sauvegardes"><svg width="14" height="14"><use href="#i-folder"/></svg>Sauvegardes</button>
@@ -340,6 +380,33 @@
     <input id="modalChamp" hidden maxlength="16" spellcheck="false" autocomplete="off">
     <p class="aide" id="modalAide" hidden></p>
     <div class="row" id="modalBoutons"></div>
+  </div>
+</div>
+
+<div class="modal" id="creation" hidden>
+  <div class="dialog large" role="dialog" aria-modal="true" aria-labelledby="creaTitre">
+    <h3 id="creaTitre">Créer un serveur</h3>
+    <form id="creaForm" autocomplete="off">
+      <p class="note intro">Un serveur Paper neuf, partagé comme les autres : chacun pourra l'héberger avec son code d'accès.</p>
+      <label class="champ">Nom<input id="creaNom" maxlength="40" spellcheck="false" placeholder="Survie 2"></label>
+      <label class="champ">Adresse
+        <span class="suffixe"><input id="creaId" maxlength="32" spellcheck="false" placeholder="survie2"><span id="creaDomaine">.exemple.com</span></span>
+      </label>
+      <label class="champ">Version de Minecraft<select id="creaVersion" disabled><option>Chargement…</option></select></label>
+      <label class="coche"><input type="checkbox" id="creaTunnel" checked> Joignable par internet (tunnel playit.gg)</label>
+      <p class="aide" id="creaAide"></p>
+      <p class="note">Plugins installés : Geyser et Floodgate (joueurs Bedrock), ViaVersion et ViaBackwards (autres versions de Java). Créer le serveur vaut acceptation du <button type="button" class="lien" id="creaCluf">CLUF de Minecraft</button>.</p>
+      <div class="row"><button type="button" class="ghost" id="creaAnnuler">Annuler</button><button class="vert" id="creaValider" disabled>Créer le serveur</button></div>
+    </form>
+    <div id="creaSuivi" hidden>
+      <ol class="etapes" id="creaEtapes"></ol>
+      <div class="fin" id="creaFin" hidden>
+        <span class="k">Code d'accès du serveur</span>
+        <button class="val" id="creaCode" title="Cliquer pour copier"><code></code><svg width="14" height="14"><use href="#i-copy"/></svg></button>
+      </div>
+      <p class="note suite" id="creaTexteFin"></p>
+      <div class="row" id="creaBoutons"></div>
+    </div>
   </div>
 </div>
 
@@ -422,6 +489,10 @@
       ? "Monde dans le cloud : " + quand(n.majMonde) + (n.parQui ? ", envoyé par " + n.parQui : "")
       : "Monde : pas encore dans le cloud";
     $("btnPseudo").textContent = e.pseudo || "choisir ton pseudo";
+    $("btnCreer").hidden = !e.admin;
+    $("blocCode").hidden = !e.serveur.code;
+    $("btnCode").textContent = e.serveur.code || "—";
+    if (!$("creation").hidden && $("creaSuivi").hidden) verifierCrea();
   }
 
   // ---------- serveurs ----------
@@ -842,6 +913,225 @@
     $("modalChamp").onkeydown = (ev) => { if (ev.key === "Enter" && valider() !== false) fermerModal(); };
   }
 
+  // ---------- création d'un serveur (admin) ----------
+  const ID_VALIDE = /^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/;
+  const RESERVES = ["appli", "registre", "www", "mail", "smtp", "ftp", "api", "admin", "minecraft", "bedrock", "send"];
+  const ETAPES = [
+    ["verif", "Vérification du nom et de l'adresse"],
+    ["playit", "Tunnel playit.gg"],
+    ["telechargement", "Téléchargement de Paper et des plugins"],
+    ["lancement", "Premier lancement (création du monde)"],
+    ["enregistrement", "Enregistrement dans le cloud"]
+  ];
+  let infosCrea = null;    // versions, adresses déjà prises, serveurs avec tunnel (envoyés par l'appli)
+  let idModifie = false;   // adresse tapée à la main : elle ne suit plus le nom
+  let crea = null;         // création lancée : étape, texte, progression, lien playit, fin ou erreur
+  let suiviAffiche = null;
+
+  // « Survie Créa 2 » → « survie-crea-2 »
+  const slug = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+/, "").slice(0, 32).replace(/-+$/, "");
+
+  function ouvrirCreation() {
+    if (crea && !crea.fin && !crea.erreur) { $("creation").hidden = false; return; }
+    if (!crea || crea.fin) {
+      $("creaNom").value = $("creaId").value = "";
+      $("creaTunnel").checked = true;
+      idModifie = false;
+    }
+    montrerFormulaire("");
+    $("creation").hidden = false;
+    $("creaNom").focus();
+  }
+
+  function montrerFormulaire(message) {
+    crea = null;
+    suiviAffiche = null;
+    $("creaTitre").textContent = "Créer un serveur";
+    $("creaForm").hidden = false;
+    $("creaSuivi").hidden = true;
+    infosCrea = null;
+    majVersions();
+    envoyer({ action: "infosCreation" });
+    if (message) { $("creaAide").textContent = message; $("creaAide").className = "aide"; }
+  }
+
+  function fermerCreation() {
+    if (crea && !crea.fin && !crea.erreur) return;   // pendant la création : bouton Annuler
+    $("creation").hidden = true;
+    if (crea && crea.erreur) crea = null;
+  }
+
+  function majVersions() {
+    const sel = $("creaVersion");
+    const versions = (infosCrea && infosCrea.versions) || [];
+    const avant = sel.value;
+    sel.textContent = "";
+    if (!versions.length) sel.append(new Option(infosCrea ? "Aucune version trouvée" : "Chargement…", ""));
+    for (const v of versions) sel.append(new Option(v === versions[0] ? v + " (la plus récente)" : v, v));
+    if (versions.includes(avant)) sel.value = avant;
+    sel.disabled = !versions.length;
+    verifierCrea();
+  }
+
+  // Erreur qui empêche de créer (null : tout va bien). L'aide sous les champs l'affiche, ou une mise en garde.
+  function verifierCrea() {
+    const nom = $("creaNom").value.trim(), id = $("creaId").value.trim(), tunnel = $("creaTunnel").checked;
+    const tape = !!(nom || id);
+    let erreur = null, attention = null;
+    if (!etat.peutChanger) erreur = "Le serveur affiché doit être arrêté, et l'appli au repos (ni synchro ni mise à jour) : la création lance Paper sur ce PC.";
+    else if (infosCrea && infosCrea.erreur) erreur = "Impossible de préparer la création : " + infosCrea.erreur;
+    else if (!nom) erreur = tape ? "Donne un nom au serveur." : "";
+    else if (id.length < 2 || !ID_VALIDE.test(id)) erreur = "Adresse : 2 à 32 lettres minuscules, chiffres ou tirets (pas de tiret au début ni à la fin).";
+    else if (RESERVES.includes(id)) erreur = "« " + id + " » est réservé : choisis une autre adresse.";
+    else if (infosCrea && (infosCrea.ids || []).includes(id)) erreur = "Un serveur a déjà l'adresse « " + id + " ».";
+    if (tunnel && infosCrea && infosCrea.tunnels >= 2)
+      attention = "playit gratuit : 2 serveurs avec tunnel au plus, et " + infosCrea.tunnels + " en ont déjà un. Il faudra playit Premium, ou créer celui-ci sans tunnel.";
+    else if (!tunnel)
+      attention = "Sans tunnel, on ne le rejoint que depuis le PC qui l'héberge (localhost). L'adresse sert juste d'identifiant.";
+    const aide = $("creaAide");
+    aide.textContent = erreur || attention || "";
+    aide.className = "aide" + (erreur ? " err" : attention && tunnel ? " attention" : "");
+    $("creaDomaine").hidden = !tunnel;
+    $("creaValider").disabled = erreur !== null || !infosCrea || !$("creaVersion").value;
+    return erreur;
+  }
+
+  function lancerCreation(ev) {
+    ev.preventDefault();
+    if (verifierCrea() !== null || $("creaValider").disabled) return;
+    const c = { nom: $("creaNom").value.trim(), id: $("creaId").value.trim(), version: $("creaVersion").value, tunnel: $("creaTunnel").checked };
+    crea = { tunnel: c.tunnel, nom: c.nom, etape: "verif", texte: "", fait: 0, total: 0 };
+    $("creaTitre").textContent = "Création de « " + c.nom + " »";
+    $("creaForm").hidden = true;
+    $("creaSuivi").hidden = false;
+    afficherSuivi();
+    envoyer(Object.assign({ action: "creer" }, c));
+  }
+
+  function majCreation(m) {
+    if (!crea) return;
+    if (m.annule) { montrerFormulaire("Création annulée : rien n'a été enregistré."); return; }
+    if (m.etape) Object.assign(crea, { etape: m.etape, texte: m.texte, fait: m.fait || 0, total: m.total || 0 });
+    if (m.lien) crea.lien = m.lien;
+    if (m.erreur) crea.erreur = m.erreur;
+    if (m.fini) Object.assign(crea, { fin: true, code: m.code, adresse: m.adresse });
+    afficherSuivi();
+  }
+
+  function afficherSuivi() {
+    const etapes = ETAPES.filter(([cle]) => cle !== "playit" || crea.tunnel);
+    const i = etapes.findIndex(([cle]) => cle === crea.etape);
+    // La liste n'est refaite qu'au changement d'étape : la progression se met à jour en place.
+    const cle = [crea.etape, !!crea.lien, crea.erreur, crea.fin].join("|");
+    if (cle !== suiviAffiche) {
+      suiviAffiche = cle;
+      const liste = $("creaEtapes");
+      liste.textContent = "";
+      etapes.forEach(([id, libelle], n) => {
+        const fait = crea.fin || n < i, courant = !crea.fin && n === i;
+        const li = document.createElement("li");
+        li.className = fait ? "fait" : courant ? (crea.erreur ? "rate" : "encours") : "";
+        const marque = document.createElement("span");
+        marque.className = "marque";
+        marque.innerHTML = fait ? '<svg width="14" height="14"><use href="#i-check"/></svg>'
+          : courant && !crea.erreur ? '<svg class="spin" width="14" height="14"><use href="#i-spin"/></svg>' : "<i></i>";
+        const nom = document.createElement("span");
+        nom.textContent = libelle;
+        li.append(marque, nom);
+        if (courant) {
+          const info = document.createElement("div");
+          info.className = "info";
+          const texte = document.createElement("span");
+          texte.id = "creaTexte";
+          if (crea.erreur) { texte.className = "err"; texte.textContent = "Création ratée : " + crea.erreur; }
+          info.append(texte);
+          if (!crea.erreur) {
+            const prog = document.createElement("div");
+            prog.className = "prog";
+            prog.id = "creaProg";
+            prog.innerHTML = '<div class="lib"><span></span><span></span></div><div class="barre"><i></i></div>';
+            info.append(prog);
+          }
+          if (!crea.erreur && id === "playit" && crea.lien) {
+            const b = document.createElement("button");
+            b.className = "ghost";
+            b.innerHTML = '<svg width="14" height="14"><use href="#i-link"/></svg>Ouvrir playit.gg';
+            b.addEventListener("click", () => envoyer({ action: "lien", url: crea.lien }));
+            info.append(b);
+          }
+          li.append(info);
+        }
+        liste.append(li);
+      });
+
+      $("creaFin").hidden = !crea.fin;
+      if (crea.fin) $("creaCode").querySelector("code").textContent = crea.code || "—";
+      $("creaTexteFin").textContent = crea.fin
+        ? "Donne ce code à tes potes (avec « Serveur Minecraft.zip » s'ils n'ont pas encore l'appli). Le serveur démarre maintenant chez toi pour envoyer son monde dans le cloud"
+          + (crea.adresse ? " ; son adresse " + crea.adresse + " sera prête dès que le tunnel playit sera en ligne." : ".")
+          + " Arrête-le quand tu veux."
+        : "";
+      const zone = $("creaBoutons");
+      zone.textContent = "";
+      const bouton = (texte, style, action) => {
+        const b = document.createElement("button");
+        b.className = style;
+        b.textContent = texte;
+        b.addEventListener("click", action);
+        zone.append(b);
+        return b;
+      };
+      if (crea.fin) bouton("Fermer", "vert", fermerCreation).focus();
+      else if (crea.erreur) {
+        bouton("Fermer", "ghost", fermerCreation);
+        bouton("Modifier et réessayer", "vert", () => montrerFormulaire("")).focus();
+      } else {
+        const b = bouton("Annuler", "ghost", () => {
+          b.disabled = true;
+          b.textContent = "Annulation…";
+          envoyer({ action: "annulerCreation" });
+        });
+      }
+    }
+    if (crea.erreur || crea.fin) return;
+    $("creaTexte").textContent = crea.texte || "";
+    const prog = $("creaProg");
+    const indet = !crea.total;
+    prog.classList.toggle("indet", indet);
+    prog.hidden = indet;   // l'icône qui tourne suffit quand on ne sait pas combien il reste
+    const [lib, chiffres] = prog.querySelectorAll(".lib span");
+    lib.textContent = "";
+    chiffres.textContent = indet ? "" : mo(crea.fait) + " / " + mo(crea.total) + " · " + Math.floor(100 * crea.fait / crea.total) + " %";
+    prog.querySelector(".barre i").style.width = indet ? "" : Math.min(100, 100 * crea.fait / crea.total) + "%";
+  }
+
+  $("btnCreer").addEventListener("click", ouvrirCreation);
+  $("creaForm").addEventListener("submit", lancerCreation);
+  $("creaAnnuler").addEventListener("click", fermerCreation);
+  $("creaCluf").addEventListener("click", () => envoyer({ action: "lien", url: "https://aka.ms/MinecraftEULA" }));
+  $("creaNom").addEventListener("input", () => {
+    if (!idModifie) $("creaId").value = slug($("creaNom").value);
+    verifierCrea();
+  });
+  $("creaId").addEventListener("input", () => {
+    idModifie = $("creaId").value.trim() !== "";
+    verifierCrea();
+  });
+  $("creaTunnel").addEventListener("change", verifierCrea);
+  $("creaVersion").addEventListener("change", verifierCrea);
+  $("creaCode").addEventListener("click", () => {
+    if (!crea || !crea.code) return;
+    envoyer({ action: "copier", texte: crea.code });
+    toast("Code copié");
+  });
+  $("btnCode").addEventListener("click", () => {
+    const code = etat.serveur && etat.serveur.code;
+    if (!code) return;
+    envoyer({ action: "copier", texte: code });
+    toast("Code copié");
+  });
+
   // ---------- actions ----------
   $("btnPrincipal").addEventListener("click", () => {
     if (etat.mode === "moi") envoyer({ action: "arreter" });
@@ -897,7 +1187,11 @@
     $("cmd").value = "";
   });
 
-  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && modalEchap) fermerModal(); });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Escape") return;
+    if (!$("modal").hidden) { if (modalEchap) fermerModal(); }
+    else if (!$("creation").hidden) fermerCreation();
+  });
 
   if (hote) {
     hote.addEventListener("message", (ev) => {
@@ -908,6 +1202,8 @@
       else if (m.type === "hoteParti") modalHoteParti(m);
       else if (m.type === "pseudo") modalPseudo(m);
       else if (m.type === "codeResultat") resultatCode(m);
+      else if (m.type === "infosCreation") { infosCrea = m; majVersions(); }
+      else if (m.type === "creation") majCreation(m);
       else if (m.type === "passageExpire")
         ouvrirModal({ titre: "Personne n'a pris le relais", texte: "Aucun joueur n'a accepté d'héberger le serveur. Tu peux continuer à l'héberger, ou l'arrêter quand même : le monde sera enregistré et envoyé au cloud.",
           boutons: [{ texte: "Continuer à héberger", action: () => envoyer({ action: "annulerPassage" }) },

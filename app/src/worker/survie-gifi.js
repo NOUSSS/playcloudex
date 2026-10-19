@@ -9,6 +9,10 @@
 //   ceux de l'appli (appli/<version>.json, appli/actuelle.json) et le registre des
 //   serveurs (registre/serveurs.json : nom, code d'accès, adresses, clé playit).
 //
+// - Les serveurs créés depuis l'appli (admin) ont une adresse <sous-domaine>.exemple.com :
+//   le Worker en tient le DNS à jour d'après leurs tunnels playit (secret CF_DNS : jeton
+//   Cloudflare limité à l'édition DNS de exemple.com).
+//
 // Accès : l'en-tête X-Code (code d'accès d'un serveur) n'ouvre que ce serveur, plus
 // la lecture de l'appli. X-Admin ouvre tout. X-Cle (ancienne clé partagée, avant les
 // codes) ouvre encore le salon de l'en-tête X-Salon, le temps que toutes les applis
@@ -22,6 +26,9 @@ const GARDER_APPLI = 5;            // versions de l'appli gardées
 const REGISTRE = "registre/serveurs.json";
 const RESERVES = ["appli", "registre"];   // préfixes R2 qui ne sont pas des serveurs
 const ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";   // ni 0/O ni 1/I/L : rien à confondre
+const DOMAINE = "exemple.com";
+const ZONE_DNS = "00000000000000000000000000000001";   // zone Cloudflare de exemple.com
+const SOUS_DOMAINES_GARDES = ["www", "mail", "smtp", "ftp", "api", "admin", "minecraft", "bedrock", "send"];
 
 function json(donnees, statut = 200) {
   return new Response(JSON.stringify(donnees), {
@@ -142,24 +149,159 @@ function idValide(id) {
   return typeof id === "string" && /^[a-z0-9][a-z0-9-]{1,31}$/.test(id) && !RESERVES.includes(id);
 }
 
+// ------------------------------------------------------------------ DNS (exemple.com)
+
+// Un serveur créé par l'appli a une seule adresse, <sous-domaine>.exemple.com : un SRV
+// pour Java (vers le tunnel TCP, sans port à taper) et un CNAME pour Bedrock (vers le
+// tunnel UDP, avec son port). Les entrées écrites ici portent la marque [appli:<id>] dans
+// leur commentaire : on ne touche jamais à une entrée qui ne l'a pas.
+const marque = (id) => "[appli:" + id + "]";
+
+function sousDomaineValide(s) {
+  return typeof s === "string" && /^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/.test(s) && !SOUS_DOMAINES_GARDES.includes(s);
+}
+
+async function cloudflare(env, methode, chemin, corps) {
+  const r = await fetch((env.API_CF || "https://api.cloudflare.com/client/v4") + "/zones/" + ZONE_DNS + chemin, {
+    method: methode,
+    headers: { authorization: "Bearer " + env.CF_DNS, "content-type": "application/json" },
+    body: corps ? JSON.stringify(corps) : undefined,
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!d.success) throw new Error("Cloudflare " + r.status + " : " + JSON.stringify(d.errors || d).slice(0, 300));
+  return d.result;
+}
+
+const entreesDns = (env, nom) => cloudflare(env, "GET", "/dns_records?per_page=100&name=" + encodeURIComponent(nom));
+
+// Libre pour ce serveur : rien à ce nom (ni à son SRV), ou seulement des entrées à sa marque.
+async function dnsLibre(env, id, nom) {
+  for (const n of [nom, "_minecraft._tcp." + nom])
+    for (const e of await entreesDns(env, n)) if (!(e.comment || "").includes(marque(id))) return false;
+  return true;
+}
+
+// Tunnels du serveur, lus chez playit avec sa clé : on ne croit jamais une adresse
+// envoyée par un joueur.
+async function tunnelsPlayit(env, secret) {
+  const r = await fetch((env.API_PLAYIT || "https://api.playit.gg") + "/agents/rundata", {
+    method: "POST",
+    headers: { authorization: "Agent-Key " + secret, "content-type": "application/json", "user-agent": "survie-gifi-worker/1" },
+    body: "{}",
+  });
+  const d = await r.json().catch(() => ({}));
+  if (d.status !== "success" || !d.data) throw new Error("playit : " + JSON.stringify(d).slice(0, 300));
+  const vue = (type) => {
+    const t = (d.data.tunnels || []).find((x) => x.tunnel_type === type);
+    return t ? { hote: t.custom_domain || t.assigned_domain, port: t.port && t.port.from } : null;
+  };
+  return { java: vue("minecraft-java"), bedrock: vue("minecraft-bedrock") };
+}
+
+// Les domaines joinmc.link ont leur propre SRV : un SRV ne pouvant pas viser un autre SRV,
+// on suit le leur jusqu'à l'hôte et au port réels.
+async function cibleSrv(env, java) {
+  if (!java.hote.endsWith(".joinmc.link")) return java;
+  const r = await fetch((env.API_DOH || "https://cloudflare-dns.com/dns-query") + "?type=SRV&name=_minecraft._tcp." + java.hote,
+    { headers: { accept: "application/dns-json" } });
+  const d = await r.json().catch(() => ({}));
+  const rep = (d.Answer || []).find((a) => a.type === 33);
+  if (!rep) throw new Error("SRV de " + java.hote + " introuvable");
+  const [, , port, cible] = rep.data.split(" ");
+  return { hote: cible.replace(/\.$/, ""), port: parseInt(port) };
+}
+
+const memeHote = (a, b) => String(a || "").toLowerCase().replace(/\.$/, "") === String(b || "").toLowerCase().replace(/\.$/, "");
+
+// Met le DNS d'un serveur d'accord avec ses tunnels playit, puis ses adresses dans le
+// registre. N'écrit que ce qui a changé.
+async function synchroDns(env, id) {
+  const registre = await lireRegistre(env, true);
+  const s = registre.serveurs[id];
+  if (!s || !s.dns || !s.playit) return { ok: false, erreur: "pas-de-dns" };
+  if (!env.CF_DNS) return { ok: false, erreur: "jeton-dns" };
+  const t = await tunnelsPlayit(env, s.playit);
+  if (!t.java && !t.bedrock) return { ok: false, erreur: "pas-de-tunnel" };
+
+  const nom = s.dns;
+  const commentaire = ("Serveur Minecraft " + s.nom).slice(0, 55) + " " + marque(id);   // 100 caractères au plus
+  const voulues = [];
+  if (t.java) {
+    const c = await cibleSrv(env, t.java);
+    voulues.push({ type: "SRV", name: "_minecraft._tcp." + nom, data: { priority: 0, weight: 5, port: c.port, target: c.hote },
+      pareil: (e) => e.data && e.data.port === c.port && memeHote(e.data.target, c.hote) });
+  }
+  const cname = t.bedrock || t.java;
+  voulues.push({ type: "CNAME", name: nom, content: cname.hote, proxied: false,
+    pareil: (e) => memeHote(e.content, cname.hote) && !e.proxied });
+
+  let ecrites = 0;
+  for (const v of voulues) {
+    const existantes = await entreesDns(env, v.name);
+    if (existantes.some((e) => !(e.comment || "").includes(marque(id)))) return { ok: false, erreur: "dns-pris", nom: v.name };
+    const e = existantes.find((x) => x.type === v.type);
+    if (e && v.pareil(e)) continue;
+    const { pareil, ...entree } = v;
+    const corps = { ...entree, ttl: 1, comment: commentaire };
+    if (e) await cloudflare(env, "PATCH", "/dns_records/" + e.id, corps);
+    else await cloudflare(env, "POST", "/dns_records", corps);
+    ecrites++;
+  }
+
+  // Mêmes formes que ce que l'appli lit chez playit (pour voir si le DNS a pris du retard).
+  const adresses = { java: nom };
+  if (t.java) adresses.playitJava = t.java.hote.endsWith(".joinmc.link") ? t.java.hote : t.java.hote + ":" + t.java.port;
+  if (t.bedrock) Object.assign(adresses, { bedrock: nom, portBedrock: String(t.bedrock.port), playitBedrock: t.bedrock.hote });
+  if (JSON.stringify(adresses) !== JSON.stringify(s.adresses || {})) {
+    s.adresses = adresses;
+    s.maj = Date.now();
+    await ecrireRegistre(env, registre);
+  }
+  return { ok: true, ecrites, adresses };
+}
+
+// Un joueur qui héberge demande la synchro à chaque mise en ligne : une fois par minute au
+// plus et par serveur, pour ne pas épuiser les appels à Cloudflare et playit.
+const derniereSynchroDns = new Map();
+
 async function routesAdmin(req, env, url) {
   const registre = await lireRegistre(env, true);
   if (url.pathname === "/admin/serveurs" && req.method === "GET") return json(registre);
   if (url.pathname === "/admin/serveur" && req.method === "POST") {
     const corps = await req.json().catch(() => ({}));
     if (!idValide(corps.id)) return json({ erreur: "id" }, 400);
+    // nouveau : création depuis l'appli, l'identifiant ne doit pas déjà servir.
+    if (corps.nouveau && registre.serveurs[corps.id]) return json({ erreur: "existe" }, 409);
     const avant = registre.serveurs[corps.id] || { cree: Date.now() };
     const s = { ...avant, maj: Date.now() };
     if (typeof corps.nom === "string" && corps.nom.trim()) s.nom = corps.nom.trim().slice(0, 40);
     if (!s.nom) return json({ erreur: "nom" }, 400);
     if (corps.adresses && typeof corps.adresses === "object") s.adresses = corps.adresses;
     if (corps.playit !== undefined) s.playit = corps.playit ? String(corps.playit) : null;
+    // dns : sous-domaine de exemple.com que l'appli tient à jour (null : plus aucun).
+    if (corps.dns === null) delete s.dns;
+    else if (corps.dns !== undefined) {
+      if (!sousDomaineValide(corps.dns)) return json({ erreur: "sous-domaine" }, 400);
+      if (!env.CF_DNS) return json({ erreur: "jeton-dns" }, 409);
+      const nom = corps.dns + "." + DOMAINE;
+      const autre = Object.entries(registre.serveurs).find(([i, x]) => i !== corps.id && x.dns === nom);
+      if (autre || !(await dnsLibre(env, corps.id, nom))) return json({ erreur: "dns-pris", nom }, 409);
+      s.dns = nom;
+    }
+    // essai : tout vérifier sans rien enregistrer (l'appli le fait avant de télécharger quoi que ce soit).
+    if (corps.essai) return json({ ok: true, essai: true });
     if (!s.code || corps.nouveauCode) {
       do s.code = nouveauCode(); while (serveurDuCode(registre, s.code));
     }
     registre.serveurs[corps.id] = s;
     await ecrireRegistre(env, registre);
     return json({ ok: true, id: corps.id, ...s });
+  }
+  if (url.pathname === "/admin/dns" && req.method === "POST") {
+    const corps = await req.json().catch(() => ({}));
+    if (!idValide(corps.id) || !registre.serveurs[corps.id]) return json({ erreur: "id" }, 400);
+    try { return json(await synchroDns(env, corps.id)); }
+    catch (e) { return json({ ok: false, erreur: "synchro", detail: String(e && e.message || e) }); }
   }
   // Serveur dont le monde courant manque dans R2 (effacé à la main) : voir « /admin/reparer »
   // dans le Coordinateur. Le Worker ne transmet jamais /admin/… venu d'un joueur.
@@ -210,6 +352,17 @@ export default {
       if (!ancienneCle) return json({ erreur: "cle" }, 401);
       const s = registre.serveurs[salon];
       return s ? json({ ok: true, ...vueServeur(salon, s), code: s.code }) : json({ erreur: "absent" }, 404);
+    }
+
+    // L'appli qui héberge a ses tunnels playit : le DNS du serveur suit (adresses lues chez playit).
+    if (url.pathname === "/dns" && req.method === "POST") {
+      const avant = derniereSynchroDns.get(salon);
+      if (avant && Date.now() - avant.quand < 60000) return json(avant.resultat);
+      let resultat;
+      try { resultat = await synchroDns(env, salon); }
+      catch (e) { resultat = { ok: false, erreur: "synchro", detail: String(e && e.message || e) }; }
+      derniereSynchroDns.set(salon, { quand: Date.now(), resultat });
+      return json(resultat);
     }
 
     // Fichiers par contenu : directement entre l'appli et R2.

@@ -9,11 +9,13 @@
 #   serveurs.ps1 -Id test -Reparer          le monde courant manque dans le cloud (effacé à la
 #       main) : revient à la dernière version qui existe encore, ou à un cloud vide (le
 #       prochain hébergeur y envoie alors son dossier). N'efface rien ; personne ne doit héberger.
+#   serveurs.ps1 -Id survie2 -Dns           serveur créé depuis l'appli : remet son adresse
+#       <id>.exemple.com d'accord avec ses tunnels playit (l'appli le fait à chaque hébergement).
 # Ce qui n'est pas donné ne change pas. -Url et -Admin : un autre Worker (tests) ; par
 # défaut, l'adresse de app\connexion.txt et la clé d'admin de app\src\cle-admin.txt.
 param([string]$Id, [string]$Nom, [string]$Java, [string]$Bedrock, [string]$PortBedrock,
       [string]$PlayitJava, [string]$PlayitBedrock, [string]$Playit, [switch]$SansPlayit,
-      [switch]$NouveauCode, [switch]$Reparer, [string]$Url, [string]$Admin)
+      [switch]$NouveauCode, [switch]$Reparer, [switch]$Dns, [string]$Url, [string]$Admin)
 $ErrorActionPreference = 'Stop'
 $ici = Split-Path -Parent $MyInvocation.MyCommand.Path
 $racine = (Resolve-Path (Join-Path $ici '..\..')).Path
@@ -30,6 +32,7 @@ function Afficher($id, $s) {
     Write-Host ''
     Write-Host ("{0}  ({1})" -f $s.nom, $id)
     Write-Host ("  Code d'accès : {0}" -f $s.code)
+    if ($s.dns) { Write-Host ("  Adresse DNS  : {0} (tenue à jour par le Worker)" -f $s.dns) }
     if ($a -and $a.java) { Write-Host ("  Java         : {0}" -f $a.java) }
     if ($a -and $a.bedrock) { Write-Host ("  Bedrock      : {0} port {1}" -f $a.bedrock, $a.portBedrock) }
     Write-Host ("  Tunnel playit: {0}" -f $tunnel)
@@ -57,6 +60,15 @@ if ($Reparer) {
     elseif ($r.inchange) { Write-Host ("{0} : rien à réparer (génération {1} présente dans le cloud)." -f $Id, $r.generation) }
     elseif ($r.generation -eq 0) { Write-Host ("{0} : génération {1} introuvable, plus aucune version dans le cloud. Le prochain hébergeur y enverra son dossier." -f $Id, $r.avant) }
     else { Write-Host ("{0} : génération {1} introuvable, retour à la génération {2}." -f $Id, $r.avant, $r.generation) }
+    return
+}
+
+if ($Dns) {
+    $json = ConvertTo-Json -InputObject @{ id = $Id }
+    $r = Invoke-RestMethod -Method Post -Uri "$Url/admin/dns" -Headers $entetes `
+        -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($json))
+    if ($r.ok) { Write-Host ("{0} : DNS à jour ({1} entrée(s) écrite(s)), Java {2}, Bedrock {3} port {4}." -f $Id, $r.ecrites, $r.adresses.java, $r.adresses.bedrock, $r.adresses.portBedrock) }
+    else { throw ("DNS de {0} pas mis à jour : {1} {2} {3}" -f $Id, $r.erreur, $r.nom, $r.detail) }
     return
 }
 

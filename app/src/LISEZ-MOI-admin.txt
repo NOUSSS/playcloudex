@@ -38,7 +38,14 @@ COMMENT ÇA MARCHE
   tunnel) ; au-delà, playit Premium. Un serveur sans tunnel ne se joint que
   depuis le PC qui l'héberge.
 - Survie Lagon : minecraft.exemple.com (SRV) et bedrock.exemple.com pointent
-  vers exemple-tunnel / exemple-tunnel .tun.ply.gg.
+  vers exemple-tunnel / exemple-tunnel .tun.ply.gg (à la main).
+- Serveurs créés depuis l'appli : une seule adresse, <adresse>.exemple.com,
+  pour Java (SRV, sans port) et Bedrock (CNAME, avec le port affiché). Le
+  Worker l'écrit lui-même d'après les tunnels playit du serveur, à chaque
+  hébergement (si playit change une adresse, le DNS suit). Il lui faut le
+  secret CF_DNS : un jeton Cloudflare qui ne peut que modifier le DNS de
+  exemple.com (deployer.ps1 -JetonDns). Ses entrées portent la marque
+  [appli:<serveur>] dans leur commentaire ; il ne touche à rien d'autre.
 
 
 FICHIERS SENSIBLES
@@ -58,12 +65,36 @@ TÂCHES COURANTES
 ----------------
 Voir les serveurs et leurs codes :
     app\src\serveurs.ps1
+  Le code du serveur affiché est aussi en bas de l'appli (clic : copié).
 
-Créer ou modifier un serveur (ce qui n'est pas donné ne change pas) :
+Créer un serveur : dans l'appli de ce PC (il faut la clé d'admin), bouton
+"+ Créer un serveur" sous la liste des serveurs. Nom, adresse
+(<adresse>.exemple.com), version de Minecraft, tunnel ou non. L'appli :
+  1. vérifie auprès du Worker que l'adresse est libre (rien n'est enregistré) ;
+  2. avec tunnel : ouvre playit.gg pour valider un nouvel agent sur ton
+     compte (connecte-toi si besoin, puis accepte) ;
+  3. télécharge Paper et les plugins habituels (Geyser, Floodgate,
+     ViaVersion, ViaBackwards), empreintes sha256 vérifiées ;
+  4. lance Paper une fois pour créer le monde (s'il ne démarre pas, rien
+     n'est enregistré) ;
+  5. enregistre le serveur et affiche son code d'accès, puis l'héberge :
+     le monde part dans le cloud, playit crée les tunnels, le Worker écrit
+     le DNS. Tu l'arrêtes quand tu veux.
+  playit gratuit : 2 agents, donc 2 serveurs avec tunnel ; au-delà, playit
+  Premium (ou un serveur sans tunnel). Si la création rate après l'étape 2,
+  la clé du nouvel agent est gardée (app\serveurs\<adresse>\playit.toml) :
+  réessayer avec la même adresse la reprend au lieu d'en créer un autre.
+  Pas encore de bouton pour supprimer un serveur.
+
+Remettre à jour l'adresse DNS d'un serveur créé depuis l'appli (l'appli le
+fait déjà à chaque hébergement) :
+    app\src\serveurs.ps1 -Id survie2 -Dns
+
+Créer ou modifier un serveur à la main (ce qui n'est pas donné ne change pas) :
     app\src\serveurs.ps1 -Id lagon2 -Nom "Survie 2" -Java minecraft2.exemple.com `
         -Bedrock bedrock2.exemple.com -PortBedrock 12345 -Playit chemin\playit.toml
   (-SansPlayit : pas de tunnel. L'id : minuscules, chiffres, tirets.)
-  Le DNS et l'agent playit se préparent encore à la main.
+  Le DNS et l'agent playit se préparent alors à la main.
 
 Changer le code d'un serveur (il a fuité, ou quelqu'un ne doit plus y
 accéder) :
@@ -90,7 +121,9 @@ Modifier l'appli puis la mettre à jour chez tout le monde :
 
 Redéployer le Worker après une modification :
     $env:CLOUDFLARE_API_TOKEN = '<jeton>'; app\src\worker\deployer.ps1
-  (-Secrets renvoie aussi la clé partagée et la clé d'admin.)
+  (-Secrets renvoie aussi la clé partagée et la clé d'admin ; -JetonDns crée
+  le jeton limité au DNS de exemple.com et le donne au Worker, une fois
+  suffit.)
 
 Fin de la transition vers les codes : quand toutes les installations ont
 migré (leur serveur est dans leur liste), supprimer le secret CLE du Worker
@@ -107,6 +140,7 @@ Remettre une ancienne version du monde (zip de sauvegardes\<serveur>) :
   <serveur>/mondes/<n>.json), mais il n'y a pas encore de bouton pour ça.
 
 Options de l'exe (tests) : --serveur=<id>, --ajouter-code=<code>,
+--creer=<id>:<version>[:tunnel],
 --synchro-seule, --sans-playit, --auto, --auto-arret=N, --auto-passer=N,
 --auto-relais, --fermer-apres, --test-perte=N, --test-envoi=N. Le serveur
 "test" (son code : serveurs.ps1) sert aux essais sans toucher au vrai monde.

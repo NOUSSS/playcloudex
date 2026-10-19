@@ -13,6 +13,7 @@
 //           --publier-appli (envoie cette version de l'appli dans le cloud : mise à jour pour tous)
 //           --serveur=<id> (serveur affiché au lancement, au lieu du dernier)
 //           --ajouter-code=<code> (comme si le joueur tapait ce code d'accès : test)
+//           --creer=<id>:<version>[:tunnel] (crée le serveur « Essai <id> » comme le dialogue de l'admin : test)
 //           --synchro-seule (réserve le serveur, met ce PC et le cloud d'accord sur le monde, rend la place, ferme)
 //           --sans-playit, --auto, --auto-arret=N, --auto-passer=N, --auto-relais, --fermer-apres,
 //           --test-perte=N (rend le verrou en douce N s après la mise en ligne, pour tester la reprise),
@@ -134,6 +135,7 @@ namespace SurvieGifi
         public int TestEnvoi;                           // envoi périodique toutes les N s, même sans joueur (test)
         public string Serveur;                          // serveur à afficher au lancement
         public string CodeTest;                         // code d'accès tapé tout seul au lancement (test)
+        public string CreationTest;                     // « id:version[:tunnel] » : création lancée toute seule (test, admin)
 
         public Options(string[] args)
         {
@@ -152,6 +154,8 @@ namespace SurvieGifi
             if (s != null) Serveur = s.Substring("--serveur=".Length);
             var c = args.FirstOrDefault(x => x.StartsWith("--ajouter-code="));
             if (c != null) CodeTest = c.Substring("--ajouter-code=".Length);
+            var cr = args.FirstOrDefault(x => x.StartsWith("--creer="));
+            if (cr != null) CreationTest = cr.Substring("--creer=".Length);
         }
 
         static int Nombre(string[] args, string prefixe)
@@ -408,6 +412,10 @@ namespace SurvieGifi
         bool signalEnCours, sondageEnCours, synchroEnCours, activite;
         TaskCompletionSource<bool> attenteSauvegarde;
 
+        // Création d'un serveur (admin seulement, voir Creation.cs)
+        bool creationEnCours;
+        CancellationTokenSource annulCreation;
+
         public FenetrePrincipale(Options options)
         {
             this.options = options;
@@ -430,6 +438,7 @@ namespace SurvieGifi
             minuteurNuage = new System.Windows.Forms.Timer { Interval = 1000 };
             minuteurNuage.Tick += (o, e) => TicNuage();
 
+            Admin.Charger();
             if (!apercu)
             {
                 MajAppli.Nettoyer();
@@ -510,6 +519,16 @@ namespace SurvieGifi
                     minuteurNuage.Start();
                     TicNuage();
                     if (options.CodeTest != null) AjouterCode(options.CodeTest);
+                    if (options.CreationTest != null)
+                    {
+                        // Un peu plus tard : le premier tour du cloud (sondage, mise à jour) est passé.
+                        var p = options.CreationTest.Split(':');
+                        PlusTard(5, () => Creer(new Dictionary<string, object>
+                        {
+                            { "id", p[0] }, { "nom", "Essai " + p[0] }, { "version", p.Length > 1 ? p[1] : null },
+                            { "tunnel", p.Length > 2 && p[2] == "tunnel" }
+                        }));
+                    }
                     break;
                 case "code":
                     AjouterCode(texte);
@@ -568,7 +587,17 @@ namespace SurvieGifi
                 case "lien":
                     OuvrirLien(Json.Texte(message, "url"));
                     break;
+                case "infosCreation":
+                    InfosCreation();
+                    break;
+                case "creer":
+                    Creer(message);
+                    break;
+                case "annulerCreation":
+                    if (annulCreation != null) annulCreation.Cancel();
+                    break;
                 case "fermer":
+                    if (annulCreation != null) annulCreation.Cancel();
                     fermetureDemandee = true;
                     if (etat == Etat.Demarrage || etat == Etat.EnLigne) { var t = Arreter(null); }
                     else if (apercu || etat == Etat.Arrete || etat == Etat.Synchro) { fermetureForcee = true; Close(); }
@@ -586,8 +615,8 @@ namespace SurvieGifi
 
         void OuvrirLien(string url)
         {
-            // Seules les pages playit.gg s'ouvrent, dans le navigateur habituel.
-            if (url == null || !url.StartsWith("https://playit.gg/")) return;
+            // Seules les pages playit.gg (et le CLUF de Minecraft) s'ouvrent, dans le navigateur habituel.
+            if (url == null || !(url.StartsWith("https://playit.gg/") || url == "https://aka.ms/MinecraftEULA")) return;
             try { Process.Start(url); }
             catch { }
         }
@@ -675,7 +704,8 @@ namespace SurvieGifi
                 { "maj", majEnCours },
                 { "serveur", actuel == null ? null : new Dictionary<string, object>
                     {
-                        { "id", actuel.Id }, { "nom", actuel.Nom }, { "adresses", actuel.Adresses }, { "tunnel", actuel.Tunnel }
+                        { "id", actuel.Id }, { "nom", actuel.Nom }, { "adresses", actuel.Adresses }, { "tunnel", actuel.Tunnel },
+                        { "code", EstAdmin ? actuel.Code : null }   // l'admin le copie pour le donner aux potes
                     } },
                 { "serveurs", MesServeurs.Liste.Select(s => new Dictionary<string, object>
                     {
@@ -683,14 +713,17 @@ namespace SurvieGifi
                     }).ToArray() },
                 { "peutChanger", PeutChanger() },
                 { "codeRefuse", codeRefuse },
-                { "migration", migration }
+                { "migration", migration },
+                { "admin", EstAdmin },
+                { "creation", creationEnCours }
             });
         }
 
-        // Changer de serveur affiché : seulement quand ce PC n'en héberge aucun et n'est pas en train d'en reprendre un.
+        // Changer de serveur affiché : seulement quand ce PC n'en héberge aucun et n'est pas en train
+        // d'en reprendre ou d'en créer un.
         bool PeutChanger()
         {
-            return etat == Etat.Arrete && jeton == null && !relais && !envoiRate && !majEnCours && !synchroEnCours;
+            return etat == Etat.Arrete && jeton == null && !relais && !envoiRate && !majEnCours && !synchroEnCours && !creationEnCours;
         }
 
         void ChoisirServeur(InfosServeur s)
@@ -753,6 +786,139 @@ namespace SurvieGifi
         void ResultatCode(string erreur)
         {
             Poster(new Dictionary<string, object> { { "type", "codeResultat" }, { "ok", erreur == null }, { "erreur", erreur } });
+        }
+
+        // ---------------------------------------------------------------- création d'un serveur (admin)
+
+        bool EstAdmin { get { return apercu || Admin.Cle != null; } }
+
+        // Ce que propose le dialogue de création : les versions de Minecraft, les identifiants
+        // déjà pris, et combien de serveurs ont un tunnel (playit gratuit n'en permet que deux).
+        async void InfosCreation()
+        {
+            if (!EstAdmin) return;
+            var reponse = new Dictionary<string, object> { { "type", "infosCreation" } };
+            if (apercu)
+            {
+                reponse["versions"] = new[] { "26.3", "26.2", "26.1.2", "1.21.11", "1.21.10" };
+                reponse["ids"] = MesServeurs.Liste.Select(s => s.Id).ToArray();
+                reponse["tunnels"] = 1;
+                Poster(reponse);
+                return;
+            }
+            try
+            {
+                var versions = await Task.Run(() => Paper.Versions());
+                var r = await Task.Run(() => Nuage.Appeler("GET", "/admin/serveurs", null, null, Admin.Cle, 15000, ""));
+                var serveurs = Json.Dico(r.Donnees, "serveurs") ?? new Dictionary<string, object>();
+                reponse["versions"] = versions.ToArray();
+                reponse["ids"] = serveurs.Keys.ToArray();
+                reponse["tunnels"] = serveurs.Values.OfType<Dictionary<string, object>>().Count(s => !string.IsNullOrEmpty(Json.Texte(s, "playit")));
+            }
+            catch (AccesRefuseException) { reponse["erreur"] = "la clé d'admin de ce PC est refusée par le cloud"; }
+            catch (Exception ex) { reponse["erreur"] = ex.Message; }
+            Poster(reponse);
+        }
+
+        async void Creer(Dictionary<string, object> m)
+        {
+            if (!EstAdmin || creationEnCours) return;
+            // Le premier lancement prend le port du serveur : rien ne doit tourner ici.
+            if (!apercu && (!PeutChanger() || serveur != null))
+            {
+                const string occupe = "le serveur affiché doit être arrêté et l'appli au repos (ni synchro ni mise à jour en cours) : la création lance Paper sur ce PC";
+                Journal("[Appli] Création impossible pour l'instant : " + occupe + ".");
+                PosterCreation(new Dictionary<string, object> { { "erreur", occupe } });
+                return;
+            }
+            var c = new Creation
+            {
+                Id = Json.Texte(m, "id"), Nom = (Json.Texte(m, "nom") ?? "").Trim(),
+                Version = Json.Texte(m, "version"), Tunnel = Json.Vrai(m, "tunnel")
+            };
+            annulCreation = new CancellationTokenSource();
+            c.Annulation = annulCreation.Token;
+            var derniere = DateTime.MinValue;
+            c.Etape = (etape, texte, fait, total) =>
+            {
+                // Pendant un téléchargement, quatre nouvelles par seconde suffisent.
+                if (total > 0 && fait < total && (DateTime.Now - derniere).TotalMilliseconds < 250) return;
+                derniere = DateTime.Now;
+                Ui(() => PosterCreation(new Dictionary<string, object> { { "etape", etape }, { "texte", texte }, { "fait", fait }, { "total", total } }));
+            };
+            c.LienPlayit = url => Ui(() =>
+            {
+                OuvrirLien(url);
+                PosterCreation(new Dictionary<string, object> { { "lien", url } });
+            });
+            creationEnCours = true;
+            EnvoyerEtat();
+            Journal("[Appli] Création du serveur « " + c.Nom + " » (Minecraft " + c.Version +
+                (c.Tunnel ? ", " + c.Id + ".exemple.com" : ", sans tunnel") + ")…");
+
+            Dictionary<string, object> d = null;
+            string erreur = null;
+            bool annule = false;
+            try { d = apercu ? await SimulerCreation(c) : await Task.Run(() => c.Lancer()); }
+            catch (OperationCanceledException) { annule = true; }
+            catch (AccesRefuseException) { erreur = "la clé d'admin de ce PC est refusée par le cloud"; }
+            catch (Exception ex) { erreur = ex.Message; }
+            creationEnCours = false;
+            annulCreation = null;
+            if (annule || erreur != null)
+            {
+                Journal("[Appli] Création du serveur « " + c.Nom + " » " + (annule ? "annulée." : "ratée : " + erreur));
+                if (annule) PosterCreation(new Dictionary<string, object> { { "annule", true } });
+                else PosterCreation(new Dictionary<string, object> { { "erreur", erreur } });
+                EnvoyerEtat();
+                return;
+            }
+
+            Journal("[Appli] Serveur « " + c.Nom + " » créé.");
+            PosterCreation(new Dictionary<string, object>
+                { { "fini", true }, { "code", c.Code }, { "nom", c.Nom }, { "adresse", c.Tunnel ? c.Id + ".exemple.com" : null } });
+            if (apercu) { EnvoyerEtat(); return; }
+            var s = new InfosServeur { Id = c.Id, Code = c.Code };
+            s.MajDepuis(d);
+            MesServeurs.Ajouter(s);
+            // Premier hébergement tout de suite : le monde part dans le cloud (les potes en ont
+            // besoin pour héberger à leur tour), et le tunnel puis l'adresse se créent.
+            if (PeutChanger())
+            {
+                ChoisirServeur(s);
+                Demarrer();
+            }
+            else EnvoyerEtat();
+        }
+
+        void PosterCreation(Dictionary<string, object> m)
+        {
+            m["type"] = "creation";
+            Poster(m);
+        }
+
+        // Aperçu : les étapes défilent, sans rien télécharger ni enregistrer.
+        async Task<Dictionary<string, object>> SimulerCreation(Creation c)
+        {
+            var etapes = new List<string[]> { new[] { "verif", "Vérification du nom et de l'adresse…" } };
+            if (c.Tunnel) etapes.Add(new[] { "playit", "Valide l'ajout du tunnel sur playit.gg (une page vient de s'ouvrir dans ton navigateur)." });
+            etapes.Add(new[] { "telechargement", "1/5 : Paper " + c.Version + " build 12…" });
+            etapes.Add(new[] { "lancement", "Premier lancement de Paper (création du monde)…" });
+            etapes.Add(new[] { "enregistrement", "Enregistrement du serveur…" });
+            foreach (var e in etapes)
+            {
+                c.Etape(e[0], e[1], 0, 0);
+                if (e[0] == "playit") PosterCreation(new Dictionary<string, object> { { "lien", "https://playit.gg/claim/0123456789" } });
+                if (e[0] == "telechargement")
+                    for (int i = 1; i <= 20; i++)
+                    {
+                        await Task.Delay(100, c.Annulation);
+                        c.Etape(e[0], e[1], i * 3200000L, 64000000L);
+                    }
+                await Task.Delay(e[0] == "playit" ? 4000 : 1500, c.Annulation);
+            }
+            c.Code = "ABCD-EFGH-JKMN";
+            return new Dictionary<string, object>();
         }
 
         // Installation d'avant les codes : l'ancienne clé partagée donne le code de son serveur.
@@ -1239,7 +1405,7 @@ namespace SurvieGifi
 
         async void Demarrer()
         {
-            if (etat != Etat.Arrete || jeton != null || majEnCours || apercu) return;
+            if (etat != Etat.Arrete || jeton != null || majEnCours || creationEnCours || apercu) return;
             if (!Connexion.Prete || actuel == null) return;
             if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); return; }
             if (!MajAppli.Installee())
@@ -1424,8 +1590,8 @@ namespace SurvieGifi
             }
             annulPlayit = new CancellationTokenSource();
             var jetonPlayit = annulPlayit.Token;
-            string secret = Ici.Playit, nom = actuel.Nom;
-            Task.Run(() => DemarrerPlayit(secret, nom, jetonPlayit));
+            string secret = Ici.Playit, nom = actuel.Nom, code = actuel.Code;
+            Task.Run(() => DemarrerPlayit(secret, nom, code, jetonPlayit));
         }
 
         void LigneServeur(string ligne)
@@ -1906,7 +2072,7 @@ namespace SurvieGifi
         async void VerifierMaj()
         {
             prochaineMaj = DateTime.Now.AddMinutes(30);
-            if (majEnCours || etat != Etat.Arrete || jeton != null || relais || apercu || !Connexion.Prete) return;
+            if (majEnCours || creationEnCours || etat != Etat.Arrete || jeton != null || relais || apercu || !Connexion.Prete) return;
             majEnCours = true;
             bool relancee = false;
             try
@@ -1944,7 +2110,7 @@ namespace SurvieGifi
 
         // fichierSecret : la clé du tunnel de ce serveur (la même pour tous ceux qui ont son code,
         // donnée par le Worker) ; on ne la supprime ni ne la refait jamais ici, sinon l'adresse changerait.
-        void DemarrerPlayit(string fichierSecret, string nomServeur, CancellationToken jeton)
+        void DemarrerPlayit(string fichierSecret, string nomServeur, string code, CancellationToken jeton)
         {
             try
             {
@@ -1964,7 +2130,7 @@ namespace SurvieGifi
                 if (jeton.IsCancellationRequested) return;
 
                 LancerPlayitd(fichierSecret);
-                PreparerTunnels(secret, nomServeur, jeton);
+                if (PreparerTunnels(secret, nomServeur, jeton)) SynchroDns(code);
             }
             catch (Exception ex)
             {
@@ -2003,7 +2169,8 @@ namespace SurvieGifi
             catch { }
         }
 
-        void PreparerTunnels(string secret, string nomServeur, CancellationToken jeton)
+        // Vrai quand les deux tunnels (Java et Bedrock) sont prêts.
+        bool PreparerTunnels(string secret, string nomServeur, CancellationToken jeton)
         {
             InfoPlayit("connexion", "Connexion à playit.gg…");
             // Tant que playitd ne s'est pas annoncé à playit, la création d'adresse répond
@@ -2047,10 +2214,34 @@ namespace SurvieGifi
                 if (java != null && bedrock != null)
                 {
                     InfoPlayit("ok", "Tunnel playit.gg prêt : tes potes peuvent se connecter.");
-                    return;
+                    return true;
                 }
                 if (essai == 5) InfoPlayit(null, "Création des adresses playit.gg en cours…");
             }
+            return false;
+        }
+
+        // Serveur créé par l'appli : le Worker met son adresse <nom>.exemple.com d'accord avec
+        // ses tunnels (au premier hébergement, ou si playit a changé une adresse). Pour les
+        // autres serveurs, il répond juste « pas-de-dns ».
+        void SynchroDns(string code)
+        {
+            try
+            {
+                var r = Nuage.Appeler("POST", "/dns", new Dictionary<string, object>(), null, null, 30000, code);
+                string erreur = Json.Texte(r.Donnees, "erreur");
+                if (Json.Vrai(r.Donnees, "ok"))
+                {
+                    if (Json.Nombre(r.Donnees, "ecrites") > 0)
+                        JournalUi("[Appli] Adresse " + Json.Texte(Json.Dico(r.Donnees, "adresses"), "java") + " mise à jour : elle marchera partout d'ici quelques minutes.");
+                    Ui(() => { var t = RafraichirInfos(); });
+                }
+                else if (erreur == "dns-pris")
+                    JournalUi("[Appli] L'adresse " + Json.Texte(r.Donnees, "nom") + " est prise par une autre entrée DNS : préviens l'admin.");
+                else if (erreur == "synchro" || erreur == "jeton-dns" || erreur == "pas-de-tunnel")
+                    JournalUi("[Appli] Adresse du serveur pas mise à jour pour l'instant (" + (Json.Texte(r.Donnees, "detail") ?? erreur) + ").");
+            }
+            catch { }
         }
 
         Dictionary<string, object> Trouver(List<Dictionary<string, object>> tunnels, string type)
