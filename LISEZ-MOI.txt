@@ -1,0 +1,94 @@
+SERVEUR MINECRAFT "SURVIE LAGON" (partagé)
+=========================================
+
+Le serveur n'est plus sur un seul PC : n'importe qui ayant l'appli peut
+l'héberger sur le sien, un seul à la fois. Le monde est rangé dans le cloud
+et suit celui qui héberge. Les adresses ne changent jamais.
+
+  - PC (Java) : minecraft.exemple.com (sans port)
+  - Téléphone (Bedrock) : bedrock.exemple.com, port 65398
+
+
+INSTALLER
+---------
+1. Dézippe le dossier où tu veux (par exemple dans Documents).
+2. Double-clic sur "Serveur Minecraft.exe".
+   Windows peut afficher "Windows a protégé votre PC" (l'appli n'est pas
+   signée) : clique sur "Informations complémentaires" puis sur
+   "Exécuter quand même". C'est à faire une seule fois.
+3. Donne ton pseudo Minecraft quand l'appli le demande.
+4. La première fois, l'appli télécharge ce qui lui manque (Java, le
+   tunnel), environ 200 Mo. Ensuite, elle se met à jour toute seule.
+
+Rien d'autre à installer ni à configurer. L'appli marche sur Windows 10 et 11.
+
+
+JOUER
+-----
+Ouvre l'appli :
+  - "En ligne chez Untel" : le serveur tourne chez quelqu'un, connecte-toi
+    aux adresses du haut, comme d'habitude.
+  - "Arrêté" : personne n'héberge. Clique sur "Démarrer chez moi" :
+    l'appli récupère le monde depuis le cloud, puis lance le serveur sur ton
+    PC. Les autres voient tout de suite que c'est chez toi.
+
+Pendant que tu héberges :
+  - Le monde est envoyé au cloud toutes les 15 minutes et à l'arrêt.
+  - Ton PC ne se met pas en veille.
+  - La case en bas de la fenêtre envoie des commandes au serveur
+    (say salut, op Pseudo, whitelist add Pseudo…).
+
+
+ARRÊTER, OU PASSER LA MAIN
+--------------------------
+"Arrêter" : le serveur s'arrête, le monde est enregistré puis envoyé au
+cloud. Attends que l'appli dise "Monde envoyé au cloud" avant d'éteindre.
+
+"Passer la main" (quand tu veux partir mais que d'autres jouent encore) :
+les joueurs sont prévenus dans le chat, et ceux qui ont l'appli ouverte
+voient un bouton "Prendre le relais". Le premier qui clique récupère le
+serveur : il s'arrête chez toi, puis redémarre chez lui avec le même monde
+et à la même adresse. Ça coupe 1 à 2 minutes. Si personne ne prend le
+relais en 3 minutes, l'appli te demande si tu continues ou si tu arrêtes.
+
+Si tu quittes la partie pendant que tu héberges, l'appli te demande ce
+qu'on fait du serveur (le laisser tourner, passer la main, l'arrêter).
+
+
+SI ÇA COUPE
+-----------
+Si le PC de l'hébergeur plante ou perd internet, le serveur est libéré
+au bout de 3 minutes : quelqu'un d'autre peut le relancer, à partir du
+dernier envoi (au pire 15 minutes de jeu perdues).
+Quand le PC qui a planté rouvre l'appli :
+  - si personne n'a repris le serveur entre-temps, l'appli envoie toute
+    seule ce qui manquait au cloud (rien n'est perdu) ;
+  - sinon, sa version est mise de côté dans "sauvegardes" et il récupère
+    celle du cloud. Deux versions du monde ne se mélangent jamais.
+
+
+SAUVEGARDES
+-----------
+Le cloud garde les 30 derniers envois du monde, plus un par jour sur
+30 jours. Sur ton PC, le dossier "sauvegardes" contient :
+  auto-...zip          le monde à chaque fois que TU arrêtes le serveur
+                       (les 10 plus récentes)
+  avant-synchro-...zip ton monde local, gardé avant d'être remplacé par
+                       une version plus récente du cloud
+  conflit-...zip       ta partie, si quelqu'un a repris le serveur pendant
+                       que ton PC était coupé d'internet
+
+Remettre une sauvegarde : demande à Kenzo92, pour que tout le monde reparte
+de la même version.
+
+
+CONTENU DU DOSSIER
+------------------
+Serveur Minecraft.exe   L'appli.
+serveur\                Le serveur (monde dans serveur\world), récupéré du
+                        cloud quand tu héberges.
+sauvegardes\            Les sauvegardes du monde sur ce PC.
+app\                    Java, le tunnel playit.gg, l'interface et l'état
+                        de l'appli. app\connexion.txt relie l'appli au
+                        cloud du serveur : ne la partage qu'avec les
+                        joueurs du serveur.

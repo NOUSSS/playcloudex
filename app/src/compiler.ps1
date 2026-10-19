@@ -1,0 +1,27 @@
+# Recompile « Serveur Minecraft.exe » à partir de ServeurMinecraft.cs et Nuage.cs.
+#   -Publier : envoie ensuite cette version de l'appli dans le cloud ; chaque PC
+#              la récupère tout seul au prochain lancement de l'appli.
+param([string]$Sortie, [switch]$Publier)
+$ici = Split-Path -Parent $MyInvocation.MyCommand.Path
+$racine = (Resolve-Path (Join-Path $ici '..\..')).Path
+if (-not $Sortie) { $Sortie = Join-Path $racine 'Serveur Minecraft.exe' }
+if (-not (Test-Path (Join-Path $ici 'icone.ico')) -or -not (Test-Path (Join-Path $racine 'app\ui\icone.png'))) {
+    & (Join-Path $ici 'icone.ps1')
+}
+
+$bin = Join-Path $racine 'app\bin'
+$csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+& $csc /nologo /codepage:65001 /target:winexe /optimize+ /platform:x64 `
+    "/out:$Sortie" `
+    "/win32icon:$ici\icone.ico" `
+    /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll `
+    /r:System.Windows.Forms.dll /r:System.Drawing.dll `
+    "/r:$bin\Microsoft.Web.WebView2.Core.dll" "/r:$bin\Microsoft.Web.WebView2.WinForms.dll" `
+    "$ici\ServeurMinecraft.cs" "$ici\Nuage.cs"
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+if ($Publier) {
+    $p = Start-Process -FilePath $Sortie -ArgumentList '--publier-appli' -Wait -PassThru
+    Get-Content (Join-Path $racine 'app\journal-appli.txt') -Tail 2
+    exit $p.ExitCode
+}

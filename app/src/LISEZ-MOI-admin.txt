@@ -1,0 +1,96 @@
+SURVIE LAGON : NOTES D'ADMIN (pour Kenzo92, ne pas partager)
+===========================================================
+
+Le dossier app\src n'est jamais envoyé aux potes : ni dans "Survie Lagon.zip",
+ni dans les mises à jour de l'appli.
+
+
+COMMENT ÇA MARCHE
+-----------------
+- Worker Cloudflare "survie-gifi" : https://survie-gifi.exemple.workers.dev
+  (code : app\src\worker\survie-gifi.js). Un Durable Object par "salon" sait
+  qui héberge (verrou avec bail de 3 min, signal de vie toutes les 20 s),
+  gère le passage de main, et numérote les versions du monde
+  ("générations"). Seul celui qui tient le verrou peut publier, et seulement
+  à partir de la génération courante.
+- Bucket R2 "survie-gifi" :
+    principal/objets/<sha256>      fichiers du serveur (gzip), par contenu
+    principal/mondes/<n>.json      manifeste de la génération n
+    appli/objets/<sha256>          fichiers de l'appli (exe, ui, Java, playit)
+    appli/versions/<n>.json        manifeste de la version n de l'appli
+    appli/actuelle.json            version que les PC installent
+  Ménage chaque nuit (4 h 17 UTC) : 30 dernières générations + la dernière de
+  chacun des 30 derniers jours ; 5 dernières versions de l'appli.
+- Synchronisé : tout le dossier "serveur" sauf logs, cache, libraries,
+  versions (Paper les refait), world_old, archive-*, "server copy.jar",
+  session.lock.
+- Le tunnel playit (app\playit\playit.toml) est le même sur tous les PC :
+  l'adresse suit l'hébergeur. minecraft.exemple.com (SRV) et
+  bedrock.exemple.com pointent vers exemple-tunnel / exemple-tunnel
+  .tun.ply.gg.
+
+
+FICHIERS SENSIBLES
+------------------
+app\connexion.txt     Adresse du Worker + clé partagée. Dans le zip des potes.
+                      Donne accès au serveur Minecraft seulement.
+app\src\cle-admin.txt Clé d'admin : publier une version de l'appli.
+                      Uniquement sur ce PC.
+app\moi.json          Identifiant de ce PC + pseudo. Propre à chaque PC.
+Le jeton Cloudflare n'est écrit nulle part dans ce dossier : il se passe par
+la variable d'environnement CLOUDFLARE_API_TOKEN.
+
+
+TÂCHES COURANTES
+----------------
+Partager l'appli : envoyer "Survie Lagon.zip" (refait par app\src\paquet.ps1).
+
+Modifier l'appli puis la mettre à jour chez tout le monde :
+    app\src\compiler.ps1 -Publier
+  (recompile, puis envoie la nouvelle version ; chaque PC l'installe au
+  lancement suivant, ou dans les 30 min si l'appli est ouverte et que le
+  serveur n'y tourne pas).
+
+Redéployer le Worker après une modification :
+    $env:CLOUDFLARE_API_TOKEN = '<jeton>'; app\src\worker\deployer.ps1
+  (-Secrets renvoie aussi la clé partagée et la clé d'admin.)
+
+Changer la clé partagée (si elle a fuité) : mettre une nouvelle valeur
+"cle=" dans app\connexion.txt, lancer deployer.ps1 -Secrets, refaire le zip
+et le renvoyer à tout le monde (les anciennes installations ne marchent plus
+tant qu'elles n'ont pas le nouveau connexion.txt).
+
+Remettre une ancienne version du monde (zip du dossier "sauvegardes") :
+  1. Personne n'héberge. Sur ce PC : "Démarrer chez moi" puis "Arrêter"
+     (ce PC est alors à jour avec le cloud), puis fermer l'appli.
+  2. Renommer serveur\world en world-ancien, dézipper la sauvegarde dans
+     "serveur" (elle contient un dossier "world").
+  3. Rouvrir l'appli, "Démarrer chez moi" : elle voit que ce PC a des
+     changements par rapport au cloud et les envoie comme nouvelle version.
+  Les générations gardées dans le cloud se récupèrent aussi (manifeste
+  principal/mondes/<n>.json), mais il n'y a pas encore de bouton pour ça.
+
+Options de l'exe (tests) : --synchro-seule, --sans-playit, --auto,
+--auto-arret=N, --auto-passer=N, --auto-relais, --fermer-apres,
+--test-perte=N, --test-envoi=N. Une copie de l'appli avec "salon=test" dans
+app\connexion.txt travaille dans un salon séparé, sans toucher au vrai monde.
+
+
+LE SERVEUR LUI-MÊME
+-------------------
+Paper 26.2 (build 121), Minecraft Java 26.2, Java 25 (Eclipse Temurin, dans
+app\java). Plugins : Geyser + Floodgate (Bedrock), ViaVersion + ViaBackwards.
+Le serveur n'écoute que sur 127.0.0.1:25005 : seul le tunnel playit y
+accède. Mémoire donnée à Java : un quart de la RAM du PC, entre 2 et 6 Go.
+
+Origine : récupéré chez Cloudnord le 17/10/2026
+(sauvegardes\original-cloudnord-2026-10-17.zip, jamais supprimé ;
+serveur\world_old = ancien monde du 03/09/2026).
+
+Le remettre chez un hébergeur : créer un serveur Paper 26.2 (ou plus récent),
+l'arrêter, envoyer le contenu du dossier "serveur" par SFTP, puis remettre
+l'écoute sur toutes les adresses : server.properties "server-ip=" (vide),
+plugins\Geyser-Spigot\config.yml "bedrock > address: 0.0.0.0".
+
+Jouer le monde en solo : copier "world" dans %APPDATA%\.minecraft\saves\
+(Minecraft Java 26.2 ou plus récent).

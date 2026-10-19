@@ -1,0 +1,13 @@
+# Le dépôt ne garde que le code et la doc. Tout le reste (monde, sauvegardes,
+# Java, playit, exe compilé, zip, état propre à ce PC) est ignoré.
+/*
+!/.gitignore
+!/CLAUDE.md
+!/LISEZ-MOI.txt
+!/app/
+/app/*
+!/app/src/
+!/app/ui/
+
+# Secrets : jamais dans le dépôt.
+/app/src/cle-admin.txt

@@ -1,0 +1,1848 @@
+// Appli « Serveur Minecraft – Survie Lagon »
+// Le serveur est partagé entre potes : chacun peut l'héberger sur son PC, un seul à la fois.
+// Le Worker « survie-gifi » (Cloudflare) sait qui héberge ; le monde voyage par R2 (voir Nuage.cs).
+// L'appli lance le serveur Paper du dossier « serveur », ouvre le tunnel playit.gg (même
+// adresse quel que soit le PC), envoie le monde au cloud toutes les 15 min et à l'arrêt, et
+// permet de passer la main à quelqu'un d'autre sans éteindre le serveur trop longtemps.
+// L'interface est une page web (app\ui\index.html) affichée par WebView2.
+//
+// Compilation : app\src\compiler.ps1 (csc de .NET Framework 4.8, déjà présent sur Windows).
+// Options : --apercu (interface remplie d'exemples, sans rien lancer)
+//           --publier-appli (envoie cette version de l'appli dans le cloud : mise à jour pour tous)
+//           --synchro-seule (réserve le serveur, met ce PC et le cloud d'accord sur le monde, rend la place, ferme)
+//           --sans-playit, --auto, --auto-arret=N, --auto-passer=N, --auto-relais, --fermer-apres,
+//           --test-perte=N (rend le verrou en douce N s après la mise en ligne, pour tester la reprise),
+//           --test-envoi=N (envoi périodique toutes les N s au lieu de 15 min) : tests
+//           --test-auto (= --sans-playit --auto --auto-arret=8 --fermer-apres)
+
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Net;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+[assembly: AssemblyTitle("Serveur Minecraft - Survie Lagon")]
+[assembly: AssemblyProduct("Serveur Minecraft - Survie Lagon")]
+[assembly: AssemblyVersion("3.0.0.0")]
+
+namespace SurvieGifi
+{
+    static class Program
+    {
+        [DllImport("user32.dll")]
+        static extern bool SetProcessDPIAware();
+
+        [STAThread]
+        static void Main()
+        {
+            var args = Environment.GetCommandLineArgs();
+            var options = new Options(args);
+
+            // Les DLL WebView2 sont rangées dans app\bin, pas à côté de l'exe.
+            AppDomain.CurrentDomain.AssemblyResolve += (s, a) =>
+            {
+                string chemin = Path.Combine(Chemins.Bin, new AssemblyName(a.Name).Name + ".dll");
+                return File.Exists(chemin) ? Assembly.LoadFrom(chemin) : null;
+            };
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            ServicePointManager.DefaultConnectionLimit = 8;
+            ServicePointManager.Expect100Continue = false;
+            Connexion.Charger();
+
+            if (args.Contains("--publier-appli"))
+            {
+                try
+                {
+                    MajAppli.Publier(Program.JournalFichier);
+                    Environment.ExitCode = 0;
+                }
+                catch (Exception ex)
+                {
+                    JournalFichier("Publication de l'appli ratée : " + ex.Message);
+                    Environment.ExitCode = 1;
+                }
+                return;
+            }
+
+            // Un mutex par dossier : deux copies de l'appli dans deux dossiers sont deux « PC » différents.
+            string nomMutex = "SurvieGIFI-" + Nuage.Hex(SHA256.Create().ComputeHash(Encoding.UTF8.GetBytes(Chemins.Racine.ToLowerInvariant()))).Substring(0, 16)
+                + (options.Apercu ? "-apercu" : "");
+            bool cree;
+            using (var mutex = new Mutex(true, nomMutex, out cree))
+            {
+                if (!cree && args.Contains("--redemarrage"))
+                {
+                    // Redémarrage après une mise à jour : on attend que l'ancienne fenêtre se ferme.
+                    try { cree = mutex.WaitOne(20000); }
+                    catch (AbandonedMutexException) { cree = true; }
+                }
+                if (!cree)
+                {
+                    MessageBox.Show("L'appli du serveur est déjà ouverte.", "Serveur Minecraft",
+                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+                SetProcessDPIAware();
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                Lancer(options);
+            }
+        }
+
+        // Méthode séparée : les types WebView2 ne doivent être chargés qu'après AssemblyResolve.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static void Lancer(Options options)
+        {
+            Application.Run(new FenetrePrincipale(options));
+        }
+
+        public static void JournalFichier(string ligne)
+        {
+            try
+            {
+                File.AppendAllText(Chemins.JournalAppli,
+                    DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss ") + ligne + Environment.NewLine, Encoding.UTF8);
+            }
+            catch { }
+        }
+    }
+
+    class Options
+    {
+        public bool Apercu, SansPlayit, Auto, AutoRelais, FermerApres, SynchroSeule;
+        public int AutoArret, AutoPasser, TestPerte;   // secondes après la mise en ligne (0 : jamais)
+        public int TestEnvoi;                           // envoi périodique toutes les N s, même sans joueur (test)
+
+        public Options(string[] args)
+        {
+            Apercu = args.Any(a => a.StartsWith("--apercu"));
+            bool test = args.Contains("--test-auto");
+            SansPlayit = test || args.Contains("--sans-playit");
+            Auto = test || args.Contains("--auto");
+            AutoRelais = args.Contains("--auto-relais");
+            FermerApres = test || args.Contains("--fermer-apres");
+            AutoArret = test ? 8 : Nombre(args, "--auto-arret=");
+            AutoPasser = Nombre(args, "--auto-passer=");
+            TestPerte = Nombre(args, "--test-perte=");
+            TestEnvoi = Nombre(args, "--test-envoi=");
+            SynchroSeule = args.Contains("--synchro-seule");
+        }
+
+        static int Nombre(string[] args, string prefixe)
+        {
+            var a = args.FirstOrDefault(x => x.StartsWith(prefixe));
+            int n;
+            return a != null && int.TryParse(a.Substring(prefixe.Length), out n) ? n : 0;
+        }
+    }
+
+    static class Chemins
+    {
+        public static readonly string Racine = Path.GetDirectoryName(Application.ExecutablePath);
+        public static readonly string Serveur = Path.Combine(Racine, "serveur");
+        public static readonly string App = Path.Combine(Racine, "app");
+        public static readonly string Java = Path.Combine(App, @"java\bin\java.exe");
+        public static readonly string Bin = Path.Combine(App, "bin");
+        public static readonly string Ui = Path.Combine(App, "ui");
+        public static readonly string DonneesWebView = Path.Combine(App, "webview2");
+        public static readonly string PlayitDir = Path.Combine(App, "playit");
+        public static readonly string Playitd = Path.Combine(PlayitDir, "playitd.exe");
+        public static readonly string Secret = Path.Combine(PlayitDir, "playit.toml");
+        public static readonly string JournalPlayitd = Path.Combine(PlayitDir, "playitd.log");
+        public static readonly string JournalAppli = Path.Combine(App, "journal-appli.txt");
+        public static readonly string Sauvegardes = Path.Combine(Racine, "sauvegardes");
+        public static readonly string Connexion = Path.Combine(App, "connexion.txt");
+        public static readonly string Moi = Path.Combine(App, "moi.json");
+        public static readonly string IndexServeur = Path.Combine(App, "index-serveur.json");
+        public static readonly string IndexAppli = Path.Combine(App, "index-appli.json");
+        public static readonly string ManifesteServeur = Path.Combine(App, "manifeste-serveur.json");
+        public static readonly string EtatLocal = Path.Combine(App, "etat-local.json");
+        public static readonly string VersionAppli = Path.Combine(App, "version-appli.txt");
+        public static readonly string Envoi = Path.Combine(App, "envoi");
+        public static readonly string CleAdmin = Path.Combine(App, @"src\cle-admin.txt");
+        public const string TubePlayitd = @"\\.\pipe\playitd-survie-gifi";
+    }
+
+    // Rattache les processus lancés (Java, playitd) à l'appli : si elle plante,
+    // Windows les ferme aussi au lieu de les laisser tourner sans contrôle.
+    static class GroupeProcessus
+    {
+#pragma warning disable 0649, 0169
+        [StructLayout(LayoutKind.Sequential)]
+        struct LimiteBase
+        {
+            public long PerProcessUserTimeLimit;
+            public long PerJobUserTimeLimit;
+            public uint LimitFlags;
+            public UIntPtr MinimumWorkingSetSize;
+            public UIntPtr MaximumWorkingSetSize;
+            public uint ActiveProcessLimit;
+            public UIntPtr Affinity;
+            public uint PriorityClass;
+            public uint SchedulingClass;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct CompteursIo
+        {
+            public ulong a, b, c, d, e, f;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct LimiteEtendue
+        {
+            public LimiteBase Base;
+            public CompteursIo Io;
+            public UIntPtr ProcessMemoryLimit;
+            public UIntPtr JobMemoryLimit;
+            public UIntPtr PeakProcessMemoryUsed;
+            public UIntPtr PeakJobMemoryUsed;
+        }
+#pragma warning restore 0649, 0169
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        static extern IntPtr CreateJobObject(IntPtr attributs, string nom);
+
+        [DllImport("kernel32.dll")]
+        static extern bool SetInformationJobObject(IntPtr job, int type, IntPtr info, uint taille);
+
+        [DllImport("kernel32.dll")]
+        static extern bool AssignProcessToJobObject(IntPtr job, IntPtr processus);
+
+        static IntPtr job = IntPtr.Zero;
+
+        public static void Rattacher(Process p)
+        {
+            try
+            {
+                if (job == IntPtr.Zero)
+                {
+                    job = CreateJobObject(IntPtr.Zero, null);
+                    var info = new LimiteEtendue();
+                    info.Base.LimitFlags = 0x2000; // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+                    int taille = Marshal.SizeOf(typeof(LimiteEtendue));
+                    IntPtr ptr = Marshal.AllocHGlobal(taille);
+                    Marshal.StructureToPtr(info, ptr, false);
+                    SetInformationJobObject(job, 9, ptr, (uint)taille);
+                    Marshal.FreeHGlobal(ptr);
+                }
+                AssignProcessToJobObject(job, p.Handle);
+            }
+            catch { }
+        }
+    }
+
+    // Appels à l'API de playit.gg (mêmes routes que l'agent officiel 1.0.10).
+    static class Playit
+    {
+        const string Api = "https://api.playit.gg";
+        public const string Version = "playit 1.0.10";
+        static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
+
+        public class Reponse
+        {
+            public string Statut;
+            public object Donnees;
+            public string Brut;
+        }
+
+        public static Reponse Appeler(string route, Dictionary<string, object> corps, string secret)
+        {
+            var req = (HttpWebRequest)WebRequest.Create(Api + route);
+            req.Method = "POST";
+            req.ContentType = "application/json";
+            req.Accept = "application/json";
+            req.UserAgent = "survie-gifi-launcher/2.0";
+            req.Timeout = 20000;
+            if (secret != null) req.Headers[HttpRequestHeader.Authorization] = "Agent-Key " + secret;
+            byte[] donnees = Encoding.UTF8.GetBytes(Json.Serialize(corps));
+            using (var flux = req.GetRequestStream()) flux.Write(donnees, 0, donnees.Length);
+
+            string texte;
+            try
+            {
+                using (var rep = req.GetResponse())
+                using (var lecteur = new StreamReader(rep.GetResponseStream(), Encoding.UTF8))
+                    texte = lecteur.ReadToEnd();
+            }
+            catch (WebException ex)
+            {
+                if (ex.Response == null) throw;
+                using (var rep = ex.Response)
+                using (var lecteur = new StreamReader(rep.GetResponseStream(), Encoding.UTF8))
+                    texte = lecteur.ReadToEnd();
+            }
+
+            var reponse = new Reponse { Brut = texte };
+            Dictionary<string, object> dict = null;
+            try { dict = Json.DeserializeObject(texte) as Dictionary<string, object>; }
+            catch { }
+            if (dict != null)
+            {
+                object valeur;
+                if (dict.TryGetValue("status", out valeur)) reponse.Statut = valeur as string;
+                if (dict.TryGetValue("data", out valeur)) reponse.Donnees = valeur;
+            }
+            return reponse;
+        }
+
+        public static List<Dictionary<string, object>> Liste(Dictionary<string, object> d, string cle)
+        {
+            var resultat = new List<Dictionary<string, object>>();
+            object valeur;
+            if (d != null && d.TryGetValue(cle, out valeur) && valeur is IEnumerable)
+                foreach (var element in (IEnumerable)valeur)
+                {
+                    var e = element as Dictionary<string, object>;
+                    if (e != null) resultat.Add(e);
+                }
+            return resultat;
+        }
+    }
+
+    class FenetrePrincipale : Form
+    {
+        enum Etat { Arrete, Synchro, Demarrage, EnLigne, Arret, Envoi }
+
+        static readonly string[] NomsEtats = { "arrete", "synchro", "demarrage", "enligne", "arret", "envoi" };
+        static readonly Color Fond = Color.FromArgb(14, 15, 17);
+        static readonly Regex Ansi = new Regex(@"\x1B\[[0-9;?]*[A-Za-z]");
+        static readonly Regex Rejoint = new Regex(@"INFO\]: (\S+) joined the game");
+        static readonly Regex Quitte = new Regex(@"INFO\]: (\S+) left the game");
+        const int MaxHistorique = 800;
+        const int MinutesEntreEnvois = 15;
+        const int MinutesPourReprendre = 3;
+
+        [DllImport("kernel32.dll")]
+        static extern uint SetThreadExecutionState(uint drapeaux);
+
+        [DllImport("dwmapi.dll")]
+        static extern int DwmSetWindowAttribute(IntPtr fenetre, int attribut, ref int valeur, int taille);
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct EtatMemoire
+        {
+            public uint Taille, Charge;
+            public ulong TotalPhys, DispoPhys, TotalPagination, DispoPagination, TotalVirtuel, DispoVirtuel, DispoEtendu;
+        }
+
+        [DllImport("kernel32.dll")]
+        static extern bool GlobalMemoryStatusEx(ref EtatMemoire etat);
+
+        readonly Options options;
+        readonly bool apercu;
+        readonly WebView2 vue;
+        readonly System.Windows.Forms.Timer minuteurConsole, minuteurNuage;
+        bool pageprete, initialise;
+
+        // État affiché par la page
+        Etat etat = Etat.Arrete;
+        string detail = "Clique sur « Démarrer chez moi » pour lancer le serveur sur ce PC.";
+        string adresseJava, bedrockHote, bedrockPort;
+        string playitEtat = "";
+        string derniereSauvegarde;
+        long debutEnLigne;
+        int maxJoueurs = 20;
+        readonly SortedSet<string> joueurs = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        readonly List<string> historique = new List<string>();
+        readonly List<string> aEnvoyer = new List<string>();
+
+        Process serveur, playitd;
+        StreamWriter entreeServeur;
+        bool aEteEnLigne, fermetureDemandee, fermetureForcee;
+        int port = 25005;
+        CancellationTokenSource annulPlayit;
+
+        // Partage avec les potes
+        readonly Moi moi = Moi.Charger();
+        readonly SynchroServeur synchro = new SynchroServeur();
+        readonly SemaphoreSlim verrouEnvoi = new SemaphoreSlim(1, 1);
+        Dictionary<string, object> distant;     // dernière réponse du Worker : qui héberge, passage de main…
+        string erreurNuage;                     // le cloud ne répond pas
+        string jeton;                           // verrou tenu par ce PC (null : on n'héberge pas)
+        bool perdu;                             // repris par quelqu'un d'autre pendant qu'on hébergeait
+        bool passage, transfert, passageExpire, fermerApresPassage;
+        long passageDepuis;
+        bool relais;                            // on attend de reprendre le serveur de quelqu'un d'autre
+        DateTime relaisDepuis;
+        bool envoiRate;                         // l'envoi final du monde a échoué : on réessaie
+        bool passerApresEnvoi;                  // … et la place revient au repreneur une fois envoyé
+        bool majEnCours, rattrapageFait, premierSondage = true, autoEnAttente;
+        string alerte;                          // message important affiché en bandeau
+        string progTexte;
+        long progFait, progTotal;
+        DateTime derniereProg;
+        DateTime prochainSignal, prochainSondage, prochaineSynchro, prochaineMaj, prochainEssaiEnvoi;
+        bool signalEnCours, sondageEnCours, synchroEnCours, activite;
+        TaskCompletionSource<bool> attenteSauvegarde;
+
+        public FenetrePrincipale(Options options)
+        {
+            this.options = options;
+            apercu = options.Apercu;
+            float echelle = DeviceDpi / 96f;
+            Text = "Serveur Minecraft – Survie Lagon";
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); }
+            catch { }
+            BackColor = Fond;
+            ClientSize = new Size((int)(1000 * echelle), (int)(820 * echelle));
+            MinimumSize = new Size((int)(560 * echelle), (int)(560 * echelle));
+            StartPosition = FormStartPosition.CenterScreen;
+
+            vue = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Fond };
+            Controls.Add(vue);
+
+            minuteurConsole = new System.Windows.Forms.Timer { Interval = 120 };
+            minuteurConsole.Tick += (o, e) => EnvoyerConsole();
+            minuteurConsole.Start();
+            minuteurNuage = new System.Windows.Forms.Timer { Interval = 1000 };
+            minuteurNuage.Tick += (o, e) => TicNuage();
+
+            port = LirePropriete("server-port", 25005);
+            maxJoueurs = LirePropriete("max-players", 20);
+            MajDerniereSauvegarde();
+            if (!apercu) MajAppli.Nettoyer();
+            synchro.Progression = (texte, fait, total) => Ui(() => Progression(texte, fait, total));
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            // Barre de titre sombre, de la couleur de l'appli (Windows 11)
+            int oui = 1, couleur = 0x00110F0E, texte = 0x00F1EEEC;
+            DwmSetWindowAttribute(Handle, 20, ref oui, 4);
+            DwmSetWindowAttribute(Handle, 35, ref couleur, 4);
+            DwmSetWindowAttribute(Handle, 36, ref texte, 4);
+        }
+
+        protected override async void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            try
+            {
+                CoreWebView2Environment.SetLoaderDllFolderPath(Chemins.Bin);
+                var environnement = await CoreWebView2Environment.CreateAsync(null, Chemins.DonneesWebView, null);
+                await vue.EnsureCoreWebView2Async(environnement);
+                var coeur = vue.CoreWebView2;
+                coeur.Settings.AreDefaultContextMenusEnabled = false;
+                coeur.Settings.AreDevToolsEnabled = false;
+                coeur.Settings.IsZoomControlEnabled = false;
+                coeur.Settings.IsStatusBarEnabled = false;
+                coeur.Settings.AreBrowserAcceleratorKeysEnabled = false;
+                coeur.SetVirtualHostNameToFolderMapping("appli.survie", Chemins.Ui, CoreWebView2HostResourceAccessKind.Allow);
+                coeur.WebMessageReceived += MessageRecu;
+                coeur.NewWindowRequested += (o, a) => { a.Handled = true; OuvrirLien(a.Uri); };
+                coeur.NavigationStarting += (o, a) =>
+                {
+                    if (!a.Uri.StartsWith("https://appli.survie/")) { a.Cancel = true; OuvrirLien(a.Uri); }
+                };
+                coeur.Navigate("https://appli.survie/index.html");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Impossible d'afficher l'interface (WebView2) :\n" + ex.Message,
+                    "Serveur Minecraft", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        // ---------------------------------------------------------------- page ↔ appli
+
+        void MessageRecu(object sender, CoreWebView2WebMessageReceivedEventArgs a)
+        {
+            Dictionary<string, object> message;
+            try { message = Json.Serialiseur.DeserializeObject(a.WebMessageAsJson) as Dictionary<string, object>; }
+            catch { return; }
+            string action = Json.Texte(message, "action");
+            string texte = Json.Texte(message, "texte");
+            switch (action)
+            {
+                case "pret":
+                    bool premiere = !initialise;
+                    initialise = pageprete = true;
+                    EnvoyerEtat();
+                    Poster(new Dictionary<string, object> { { "type", "console" }, { "lignes", historique.ToArray() } });
+                    aEnvoyer.Clear();
+                    if (apercu) { RemplirApercu(); break; }
+                    if (!premiere) break;
+                    if (!Connexion.Prete)
+                    {
+                        Journal("[Appli] Fichier app\\connexion.txt manquant ou incomplet : impossible de joindre le cloud.");
+                        break;
+                    }
+                    if (string.IsNullOrEmpty(moi.Pseudo)) DemanderPseudo();
+                    prochainSondage = prochaineMaj = DateTime.Now;
+                    minuteurNuage.Start();
+                    TicNuage();
+                    break;
+                case "demarrer":
+                    Demarrer();
+                    break;
+                case "arreter":
+                    if (etat == Etat.Demarrage || etat == Etat.EnLigne) { var t = Arreter(null); }
+                    break;
+                case "passer":
+                    LancerPassage();
+                    break;
+                case "annulerPassage":
+                    AnnulerPassage();
+                    break;
+                case "relais":
+                    PrendreRelais();
+                    break;
+                case "renoncer":
+                    Renoncer();
+                    break;
+                case "reessayerEnvoi":
+                    ReessayerEnvoi();
+                    break;
+                case "pseudo":
+                    ChangerPseudo(texte);
+                    break;
+                case "changerPseudo":
+                    DemanderPseudo();
+                    break;
+                case "alerteOk":
+                    alerte = null;
+                    EnvoyerEtat();
+                    break;
+                case "commande":
+                    EnvoyerCommande(texte);
+                    break;
+                case "copier":
+                    if (!string.IsNullOrEmpty(texte))
+                    {
+                        try { Clipboard.SetText(texte); }
+                        catch { }
+                    }
+                    break;
+                case "ouvrir":
+                    string dossier = Json.Texte(message, "cible") == "sauvegardes" ? Chemins.Sauvegardes : Chemins.Serveur;
+                    Directory.CreateDirectory(dossier);
+                    Process.Start("explorer.exe", "\"" + dossier + "\"");
+                    break;
+                case "lien":
+                    OuvrirLien(Json.Texte(message, "url"));
+                    break;
+                case "fermer":
+                    fermetureDemandee = true;
+                    if (etat == Etat.Demarrage || etat == Etat.EnLigne) { var t = Arreter(null); }
+                    else if (apercu || etat == Etat.Arrete || etat == Etat.Synchro) { fermetureForcee = true; Close(); }
+                    break;
+                case "fermerPasser":
+                    fermerApresPassage = true;
+                    LancerPassage();
+                    break;
+                case "fermerForce":
+                    fermetureForcee = true;
+                    Close();
+                    break;
+            }
+        }
+
+        void OuvrirLien(string url)
+        {
+            // Seules les pages playit.gg s'ouvrent, dans le navigateur habituel.
+            if (url == null || !url.StartsWith("https://playit.gg/")) return;
+            try { Process.Start(url); }
+            catch { }
+        }
+
+        void Poster(Dictionary<string, object> message)
+        {
+            if (!pageprete || vue.CoreWebView2 == null) return;
+            try { vue.CoreWebView2.PostWebMessageAsJson(Json.Serialiseur.Serialize(message)); }
+            catch { }
+        }
+
+        Dictionary<string, object> Hebergeur()
+        {
+            return Json.Dico(distant, "hebergeur");
+        }
+
+        bool EstMoi(Dictionary<string, object> d)
+        {
+            return d != null && Json.Texte(d, "machine") == moi.Machine;
+        }
+
+        // « moi » : ce PC héberge (ou s'en occupe) ; « autre » : quelqu'un d'autre héberge ; « libre » : personne.
+        string Mode()
+        {
+            if (etat != Etat.Arrete || jeton != null) return "moi";
+            var h = Hebergeur();
+            return h != null && !EstMoi(h) ? "autre" : "libre";
+        }
+
+        void EnvoyerEtat()
+        {
+            string mode = Mode();
+            var h = Hebergeur();
+            object hebergeur = null, passageVue = null, reserveVue = null;
+            string[] listeJoueurs = joueurs.ToArray();
+            long debut = debutEnLigne;
+            if (mode == "autre")
+            {
+                hebergeur = new Dictionary<string, object> { { "pseudo", Json.Texte(h, "pseudo") }, { "etat", Json.Texte(h, "etat") } };
+                listeJoueurs = Json.Textes(h, "joueurs").ToArray();
+                debut = Json.Texte(h, "etat") == "enligne" ? Json.Nombre(h, "depuis") : 0;
+            }
+            var p = Json.Dico(h, "passage");
+            if (p != null && (mode == "autre" || passage))
+            {
+                var c = Json.Dico(p, "candidat");
+                passageVue = new Dictionary<string, object>
+                {
+                    { "moi", passage }, { "depuis", passage ? passageDepuis : Json.Nombre(p, "depuis") },
+                    { "candidat", c != null ? Json.Texte(c, "pseudo") : null }, { "candidatMoi", EstMoi(c) },
+                    { "delai", MinutesPourReprendre * 60000 }
+                };
+            }
+            var r = Json.Dico(distant, "reserve");
+            if (r != null && h == null)
+                reserveVue = new Dictionary<string, object> { { "pseudo", Json.Texte(r, "pseudo") }, { "moi", EstMoi(r) } };
+
+            Poster(new Dictionary<string, object>
+            {
+                { "type", "etat" },
+                { "etat", NomsEtats[(int)etat] },
+                { "mode", mode },
+                { "detail", detail },
+                { "java", adresseJava },
+                { "bedrockHote", bedrockHote },
+                { "bedrockPort", bedrockPort },
+                { "joueurs", listeJoueurs },
+                { "maxJoueurs", maxJoueurs },
+                { "debut", debut },
+                { "playit", new Dictionary<string, object> { { "etat", options.SansPlayit ? "desactive" : playitEtat } } },
+                { "sauvegarde", derniereSauvegarde },
+                { "hebergeur", hebergeur },
+                { "passage", passageVue },
+                { "reserve", reserveVue },
+                { "relais", relais },
+                { "pseudo", moi.Pseudo },
+                { "nuage", new Dictionary<string, object>
+                    {
+                        { "pret", Connexion.Prete }, { "erreur", erreurNuage },
+                        { "majMonde", Json.Nombre(distant, "majMonde") }, { "parQui", Json.Texte(distant, "parQui") }
+                    } },
+                { "progression", progTexte == null ? null : new Dictionary<string, object> { { "texte", progTexte }, { "fait", progFait }, { "total", progTotal } } },
+                { "alerte", alerte },
+                { "envoiRate", envoiRate },
+                { "maj", majEnCours }
+            });
+        }
+
+        void EnvoyerConsole()
+        {
+            if (aEnvoyer.Count == 0 || !pageprete) return;
+            Poster(new Dictionary<string, object> { { "type", "console" }, { "lignes", aEnvoyer.ToArray() } });
+            aEnvoyer.Clear();
+        }
+
+        void Ui(Action action)
+        {
+            try { if (IsHandleCreated && !IsDisposed) BeginInvoke(action); }
+            catch (InvalidOperationException) { }
+        }
+
+        void Journal(string ligne)
+        {
+            historique.Add(ligne);
+            if (historique.Count > MaxHistorique) historique.RemoveRange(0, historique.Count - MaxHistorique);
+            aEnvoyer.Add(ligne);
+            if (!apercu && (ligne.StartsWith("[Appli]") || ligne.StartsWith("[playit]") || ligne.StartsWith("> ")))
+                Program.JournalFichier(ligne);
+        }
+
+        void JournalUi(string ligne)
+        {
+            Ui(() => Journal(ligne));
+        }
+
+        void ChangerEtat(Etat nouvel, string nouveauDetail)
+        {
+            etat = nouvel;
+            if (nouveauDetail != null) detail = nouveauDetail;
+            if (nouvel == Etat.EnLigne && debutEnLigne == 0) debutEnLigne = Epoque();
+            if (nouvel == Etat.Arrete) debutEnLigne = 0;
+            EnvoyerEtat();
+        }
+
+        // Barre de progression (synchro, mise à jour). Texte null : on la cache.
+        void Progression(string texte, long fait, long total)
+        {
+            progTexte = texte;
+            progFait = fait;
+            progTotal = total;
+            if (texte == null || fait >= total || (DateTime.Now - derniereProg).TotalMilliseconds > 250)
+            {
+                derniereProg = DateTime.Now;
+                EnvoyerEtat();
+            }
+        }
+
+        void InfoPlayit(string etatTunnel, string message)
+        {
+            Ui(() =>
+            {
+                if (etatTunnel != null) playitEtat = etatTunnel;
+                Journal("[playit] " + message);
+                if (etat == Etat.Demarrage || etat == Etat.EnLigne) detail = message;
+                EnvoyerEtat();
+            });
+        }
+
+        static long Epoque()
+        {
+            return (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds;
+        }
+
+        void MajDerniereSauvegarde()
+        {
+            try
+            {
+                var derniere = new DirectoryInfo(Chemins.Sauvegardes).GetFiles("*.zip")
+                    .OrderByDescending(f => f.LastWriteTime).FirstOrDefault();
+                derniereSauvegarde = derniere == null ? null : derniere.LastWriteTime.ToString("dd/MM/yyyy à HH:mm");
+            }
+            catch { derniereSauvegarde = null; }
+        }
+
+        int LirePropriete(string cle, int defaut)
+        {
+            try
+            {
+                foreach (var ligne in File.ReadAllLines(Path.Combine(Chemins.Serveur, "server.properties")))
+                    if (ligne.StartsWith(cle + "=")) return int.Parse(ligne.Substring(cle.Length + 1).Trim());
+            }
+            catch { }
+            return defaut;
+        }
+
+        void EmpecherVeille(bool oui)
+        {
+            // ES_CONTINUOUS (+ ES_SYSTEM_REQUIRED) : le PC ne se met pas en veille tant que le serveur tourne
+            SetThreadExecutionState(oui ? 0x80000001u : 0x80000000u);
+        }
+
+        // Mémoire donnée à Java selon le PC : un quart de la RAM, entre 2 et 6 Go
+        // (il faut en laisser à Minecraft quand l'hébergeur joue sur le même PC).
+        static int MemoireJavaGo()
+        {
+            var m = new EtatMemoire { Taille = (uint)Marshal.SizeOf(typeof(EtatMemoire)) };
+            if (!GlobalMemoryStatusEx(ref m)) return 4;
+            int go = (int)(m.TotalPhys / (1024UL * 1024 * 1024));
+            return Math.Max(2, Math.Min(6, go / 4));
+        }
+
+        void DemanderPseudo()
+        {
+            Poster(new Dictionary<string, object> { { "type", "pseudo" }, { "actuel", moi.Pseudo } });
+        }
+
+        void ChangerPseudo(string texte)
+        {
+            texte = (texte ?? "").Trim();
+            if (!Regex.IsMatch(texte, "^[A-Za-z0-9_]{3,16}$")) { DemanderPseudo(); return; }
+            moi.Pseudo = texte;
+            moi.Enregistrer();
+            Journal("[Appli] Pseudo de ce PC : " + texte + ".");
+            EnvoyerEtat();
+        }
+
+        void AttirerAttention()
+        {
+            try
+            {
+                if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+                Activate();
+            }
+            catch { }
+        }
+
+        // Données d'exemple pour vérifier l'interface sans lancer le serveur.
+        void RemplirApercu()
+        {
+            if (Environment.GetCommandLineArgs().Contains("--apercu-arrete"))
+            {
+                Journal("[Appli] Prêt. Clique sur Démarrer pour lancer le serveur.");
+                EnvoyerEtat();
+                return;
+            }
+            adresseJava = "exemple-tunnel.tun.ply.gg:65397";
+            bedrockHote = "exemple-tunnel.tun.ply.gg";
+            bedrockPort = "65398";
+            joueurs.Add("Kenzo92");
+            joueurs.Add(".lucas889");
+            playitEtat = "ok";
+            debutEnLigne = Epoque() - (72 * 60 + 14) * 1000L;
+            Journal("[playit] Tunnel playit.gg prêt.");
+            Journal("> say salut tout le monde");
+            ChangerEtat(Etat.EnLigne, "Tunnel playit.gg prêt : tes potes peuvent se connecter.");
+        }
+
+        // ---------------------------------------------------------------- cloud : qui héberge
+
+        void TicNuage()
+        {
+            if (apercu || !Connexion.Prete) return;
+            var t = DateTime.Now;
+            if (jeton != null) { if (t >= prochainSignal) Signal(); }
+            else if (t >= prochainSondage) Sonder();
+
+            if (etat == Etat.EnLigne && jeton != null && !passage && t >= prochaineSynchro) SynchroPeriodique();
+            if (envoiRate && etat == Etat.Arrete && jeton != null && t >= prochainEssaiEnvoi) ReessayerEnvoi();
+            if (etat == Etat.Arrete && jeton == null && !relais && t >= prochaineMaj) VerifierMaj();
+            if (autoEnAttente && etat == Etat.Arrete && jeton == null && !majEnCours)
+            {
+                autoEnAttente = false;
+                if (options.Auto) Demarrer();
+                else SynchroSeule();
+            }
+            if (passage && !transfert && !passageExpire && Epoque() - passageDepuis > MinutesPourReprendre * 60000L)
+            {
+                passageExpire = true;
+                Journal("[Appli] Personne n'a pris le relais.");
+                Poster(new Dictionary<string, object> { { "type", "passageExpire" } });
+                AttirerAttention();
+            }
+            if (relais && (t - relaisDepuis).TotalMinutes > 10)
+            {
+                alerte = "Le passage de main n'a pas abouti : l'autre PC n'a pas fini d'envoyer le monde.";
+                Renoncer();   // sinon la place nous resterait réservée alors qu'on ne démarre plus
+            }
+        }
+
+        void NuageOk()
+        {
+            if (erreurNuage == null) return;
+            erreurNuage = null;
+            Journal("[Appli] Connexion au cloud rétablie.");
+            EnvoyerEtat();
+        }
+
+        void NuageKo(Exception ex)
+        {
+            if (erreurNuage == null) Journal("[Appli] Le cloud ne répond pas : " + ex.Message);
+            erreurNuage = ex.Message;
+            EnvoyerEtat();
+        }
+
+        async void Sonder()
+        {
+            if (sondageEnCours) return;
+            sondageEnCours = true;
+            prochainSondage = DateTime.Now.AddSeconds(relais ? 3 : 10);
+            try
+            {
+                var r = await Task.Run(() => Nuage.Appeler("GET", "/etat", null, null, null, 15000));
+                NuageOk();
+                if (jeton == null) MajDistant(r.Donnees);
+                if (premierSondage)
+                {
+                    premierSondage = false;
+                    var h = Hebergeur();
+                    Journal(h == null ? "[Appli] Personne n'héberge le serveur en ce moment."
+                        : "[Appli] Le serveur est hébergé par " + Json.Texte(h, "pseudo") + ".");
+                    autoEnAttente = options.Auto || options.SynchroSeule;
+                }
+            }
+            catch (Exception ex) { NuageKo(ex); }
+            finally { sondageEnCours = false; }
+        }
+
+        void MajDistant(Dictionary<string, object> d)
+        {
+            if (d == null || !d.ContainsKey("generation")) return;
+            distant = d;
+            var h = Hebergeur();
+            if (relais)
+            {
+                var r = Json.Dico(d, "reserve");
+                var p = Json.Dico(h, "passage");
+                if (h == null && EstMoi(r))
+                {
+                    // La place nous est réservée : on démarre dès que l'appli est libre (sinon au prochain sondage).
+                    if (etat == Etat.Arrete && jeton == null && !majEnCours)
+                    {
+                        relais = false;
+                        Journal("[Appli] Le monde est envoyé : démarrage du serveur sur ce PC.");
+                        Demarrer();
+                    }
+                }
+                else if (h == null || p == null || !EstMoi(Json.Dico(p, "candidat")))
+                {
+                    relais = false;
+                    alerte = "Le passage de main a été annulé.";
+                }
+            }
+            else if (options.AutoRelais && jeton == null && etat == Etat.Arrete && h != null && !EstMoi(h))
+            {
+                var p = Json.Dico(h, "passage");
+                if (p != null && Json.Dico(p, "candidat") == null) PrendreRelais();
+            }
+            if (!rattrapageFait && jeton == null && etat == Etat.Arrete && synchro.EnvoiEnAttente) Rattraper();
+            EnvoyerEtat();
+        }
+
+        async void Signal()
+        {
+            if (signalEnCours || jeton == null) return;
+            signalEnCours = true;
+            prochainSignal = DateTime.Now.AddSeconds(passage || transfert ? 3 : 20);
+            string j = jeton;
+            var corps = new Dictionary<string, object> { { "jeton", j }, { "etat", NomsEtats[(int)etat] }, { "joueurs", joueurs.ToArray() } };
+            try
+            {
+                var r = await Task.Run(() => Nuage.Appeler("POST", "/signal", corps, null, null, 15000));
+                NuageOk();
+                if (jeton != j) return;
+                MajDistant(r.Donnees);
+                if (Json.Vrai(r.Donnees, "perdu")) VerrouPerdu();
+                else VerifierPassage();
+            }
+            catch (Exception ex) { NuageKo(ex); }
+            finally { signalEnCours = false; }
+        }
+
+        // Réserve le serveur pour ce PC. Renvoie la génération du monde dans le cloud, ou -1.
+        async Task<long> Prendre(string texte)
+        {
+            ChangerEtat(Etat.Synchro, texte);
+            ReponseNuage r;
+            var corps = new Dictionary<string, object> { { "machine", moi.Machine }, { "pseudo", moi.Pseudo }, { "ancien", synchro.DernierJeton } };
+            try { r = await Task.Run(() => Nuage.Appeler("POST", "/prendre", corps)); }
+            catch (Exception ex)
+            {
+                NuageKo(ex);
+                ChangerEtat(Etat.Arrete, "Impossible de joindre le cloud : " + ex.Message);
+                return -1;
+            }
+            NuageOk();
+            MajDistant(r.Donnees);
+            if (!r.Ok)
+            {
+                var h = Hebergeur();
+                var reserve = Json.Dico(distant, "reserve");
+                ChangerEtat(Etat.Arrete, h != null ? Json.Texte(h, "pseudo") + " héberge déjà le serveur."
+                    : "La place est réservée à " + Json.Texte(reserve, "pseudo") + " (passage de main en cours).");
+                return -1;
+            }
+            jeton = Json.Texte(r.Donnees, "jeton");
+            synchro.DernierJeton = jeton;
+            synchro.SauverEtat();
+            perdu = false;
+            prochainSignal = DateTime.Now.AddSeconds(20);
+            return Json.Nombre(r.Donnees, "generation");
+        }
+
+        async Task Liberer(bool passer)
+        {
+            string j = jeton;
+            jeton = null;
+            passage = false;
+            if (j == null) return;
+            var corps = new Dictionary<string, object> { { "jeton", j }, { "passer", passer } };
+            try
+            {
+                var r = await Task.Run(() => Nuage.Appeler("POST", "/liberer", corps));
+                MajDistant(r.Donnees);
+            }
+            catch (Exception ex)
+            {
+                Journal("[Appli] Le cloud n'a pas pu être prévenu (il libérera le serveur tout seul dans 3 min) : " + ex.Message);
+            }
+        }
+
+        void VerrouPerdu()
+        {
+            if (perdu) return;
+            perdu = true;
+            jeton = null;
+            passage = false;
+            var h = Hebergeur();
+            string qui = h != null ? Json.Texte(h, "pseudo") : "Quelqu'un d'autre";
+            alerte = qui + " a repris le serveur pendant que ce PC n'arrivait plus à joindre le cloud. Ce PC arrête d'héberger ; "
+                + "ta partie depuis le dernier envoi est gardée dans le dossier « sauvegardes ».";
+            Journal("[Appli] " + alerte);
+            if (serveur != null && !serveur.HasExited && etat != Etat.Arret)
+            {
+                var t = Arreter(qui + " a repris le serveur : reconnecte-toi, même adresse.");
+            }
+            EnvoyerEtat();
+        }
+
+        // ---------------------------------------------------------------- démarrage
+
+        async void Demarrer()
+        {
+            if (etat != Etat.Arrete || jeton != null || majEnCours || apercu) return;
+            if (!Connexion.Prete) return;
+            if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); return; }
+            if (!MajAppli.Installee())
+            {
+                ChangerEtat(Etat.Arrete, "L'appli n'a pas fini de s'installer (Java, tunnel) : attends la fin de la mise à jour.");
+                prochaineMaj = DateTime.Now;
+                return;
+            }
+            alerte = null;
+            relais = false;
+            passage = transfert = passageExpire = false;
+            long generation = await Prendre("Réservation du serveur…");
+            if (generation < 0) return;
+            if (!await SynchroniserAvant(generation)) return;
+            if (perdu || jeton == null)
+            {
+                ChangerEtat(Etat.Arrete, alerte ?? "Le serveur a été repris par quelqu'un d'autre.");
+                return;
+            }
+            LancerServeur();
+        }
+
+        async Task<bool> SynchroniserAvant(long generation)
+        {
+            string erreur = null;
+            try
+            {
+                await verrouEnvoi.WaitAsync();
+                try { await Task.Run(() => SynchroniserAvantDemarrage(generation)); }
+                finally { verrouEnvoi.Release(); }
+                return true;
+            }
+            catch (VerrouPerduException)
+            {
+                VerrouPerdu();
+                ChangerEtat(Etat.Arrete, "Le serveur a été repris par quelqu'un d'autre.");
+                return false;
+            }
+            catch (Exception ex) { erreur = ex.Message; }
+            finally { Progression(null, 0, 0); }
+
+            Journal("[Appli] Synchro avec le cloud impossible : " + erreur);
+            await Liberer(false);
+            ChangerEtat(Etat.Arrete, "La synchro avec le cloud a échoué (" + erreur + "). Réessaie dans un moment.");
+            return false;
+        }
+
+        // Avant de lancer le serveur : mettre ce PC et le cloud d'accord sur le monde.
+        void SynchroniserAvantDemarrage(long generation)
+        {
+            var fichiers = synchro.Analyser();
+            var local = synchro.Local;
+            bool changements = synchro.ChangementsLocaux(fichiers);
+            string j = jeton;
+
+            if (generation == 0)
+            {
+                // Le cloud est vide : ce PC y met son serveur (tout premier lancement).
+                if (!SynchroServeur.AUnMonde(fichiers)) throw new Exception("il n'y a de monde ni dans le cloud ni sur ce PC");
+                JournalUi("[Appli] Premier envoi du serveur vers le cloud (ça peut prendre quelques minutes).");
+                synchro.EnvoyerTout(j, 0, null, moi.Pseudo);
+                JournalUi("[Appli] Serveur envoyé au cloud.");
+                return;
+            }
+            if (local != null && local.Generation >= generation)
+            {
+                if (!changements && local.Generation == generation) return;
+                // Ce PC a plus récent que le cloud (partie interrompue avant l'envoi) : on l'envoie.
+                var base_ = local.Generation == generation ? local : synchro.Telecharger(generation);
+                JournalUi("[Appli] Ce PC a des changements qui ne sont pas encore dans le cloud (dernière partie interrompue) : envoi.");
+                synchro.EnvoyerTout(j, generation, base_, moi.Pseudo);
+                return;
+            }
+            // Le cloud a plus récent que ce PC.
+            if (changements && !synchro.IgnorerChangements && SynchroServeur.AUnMonde(fichiers))
+            {
+                string zip = SauvegarderMonde("avant-synchro");
+                JournalUi("[Appli] Ce PC avait des changements qui ne sont pas dans le cloud : gardés dans sauvegardes\\" + Path.GetFileName(zip) + ".");
+            }
+            var m = synchro.Telecharger(generation);
+            synchro.Recuperer(fichiers, m);
+            JournalUi("[Appli] Monde à jour (dernière version envoyée par " + (m.Par ?? "?") + ").");
+        }
+
+        // L'appli s'était fermée pendant que ce PC hébergeait : on envoie ce qui manque au cloud.
+        async void Rattraper()
+        {
+            rattrapageFait = true;
+            var h = Hebergeur();
+            if (h != null && !EstMoi(h)) return;   // quelqu'un d'autre a repris : on verra au prochain démarrage
+            if (string.IsNullOrEmpty(moi.Pseudo)) return;
+            Journal("[Appli] La dernière partie hébergée ici ne s'est pas terminée normalement : envoi du monde au cloud.");
+            long generation = await Prendre("Envoi du monde de ta dernière partie…");
+            if (generation < 0) return;
+            if (!await SynchroniserAvant(generation)) return;
+            synchro.EnvoiEnAttente = false;
+            synchro.SauverEtat();
+            await Liberer(false);
+            Journal("[Appli] Ce PC et le cloud ont le même monde (génération " + synchro.Local.Generation + ").");
+            ChangerEtat(Etat.Arrete, "Le monde de ta dernière partie est dans le cloud.");
+        }
+
+        async void SynchroSeule()
+        {
+            long generation = await Prendre("Synchro du monde avec le cloud…");
+            if (generation >= 0 && await SynchroniserAvant(generation))
+            {
+                await Liberer(false);
+                Journal("[Appli] Synchro seule terminée : ce PC et le cloud ont le même monde (génération " + synchro.Local.Generation + ").");
+            }
+            fermetureForcee = true;
+            Close();
+        }
+
+        void LancerServeur()
+        {
+            port = LirePropriete("server-port", 25005);
+            maxJoueurs = LirePropriete("max-players", 20);
+            joueurs.Clear();
+            adresseJava = bedrockHote = bedrockPort = null;
+            playitEtat = "";
+            aEteEnLigne = false;
+            debutEnLigne = 0;
+            activite = false;
+            synchro.EnvoiEnAttente = true;
+            synchro.SauverEtat();
+            Journal("[Appli] Démarrage du serveur…");
+            ChangerEtat(Etat.Demarrage, "Lancement du serveur…");
+
+            int go = MemoireJavaGo();
+            var infos = new ProcessStartInfo(Chemins.Java,
+                "-Xms" + Math.Max(1, go - 2) + "G -Xmx" + go + "G -XX:+UseG1GC -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 " +
+                "-Dterminal.jline=false -Dterminal.ansi=false -jar server.jar --nogui")
+            {
+                WorkingDirectory = Chemins.Serveur,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8
+            };
+            var p = new Process { StartInfo = infos, EnableRaisingEvents = true };
+            p.OutputDataReceived += (o, a) => { if (a.Data != null) LigneServeur(a.Data); };
+            p.ErrorDataReceived += (o, a) => { if (a.Data != null) LigneServeur(a.Data); };
+            p.Exited += (o, a) => Ui(() => FinServeur(p));
+            try { p.Start(); }
+            catch (Exception ex)
+            {
+                Journal("[Appli] Impossible de lancer Java : " + ex.Message);
+                synchro.EnvoiEnAttente = false;
+                synchro.SauverEtat();
+                var t = Liberer(false);
+                ChangerEtat(Etat.Arrete, "Le serveur n'a pas pu démarrer.");
+                return;
+            }
+            serveur = p;
+            GroupeProcessus.Rattacher(p);
+            entreeServeur = new StreamWriter(p.StandardInput.BaseStream, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
+            // Ligne vide : absorbe un éventuel BOM déjà écrit par Process.StandardInput,
+            // sinon la première vraie commande (« stop ») n'est pas reconnue.
+            try { entreeServeur.WriteLine(); }
+            catch { }
+            p.BeginOutputReadLine();
+            p.BeginErrorReadLine();
+            EmpecherVeille(true);
+
+            if (options.SansPlayit) return;
+            annulPlayit = new CancellationTokenSource();
+            var jetonPlayit = annulPlayit.Token;
+            Task.Run(() => DemarrerPlayit(jetonPlayit));
+        }
+
+        void LigneServeur(string ligne)
+        {
+            ligne = Ansi.Replace(ligne, "");
+            Ui(() => TraiterLigne(ligne));
+        }
+
+        void TraiterLigne(string ligne)
+        {
+            Journal(ligne);
+            bool change = false;
+            if (etat == Etat.Demarrage && ligne.Contains("]: Done ("))
+            {
+                aEteEnLigne = true;
+                prochaineSynchro = DateTime.Now.Add(IntervalleEnvois());
+                ChangerEtat(Etat.EnLigne, options.SansPlayit ? "Serveur prêt (sans tunnel playit : test)."
+                    : playitEtat == "ok" ? detail : "Serveur prêt. Connexion du tunnel playit.gg…");
+                if (options.AutoArret > 0) PlusTard(options.AutoArret, () => { if (etat == Etat.EnLigne) { var t = Arreter(null); } });
+                if (options.AutoPasser > 0) PlusTard(options.AutoPasser, LancerPassage);
+                if (options.TestPerte > 0) PlusTard(options.TestPerte, () =>
+                {
+                    string j = jeton;
+                    Journal("[Appli] Test : verrou rendu en douce (l'appli croit encore le tenir).");
+                    Task.Run(() => Nuage.Appeler("POST", "/liberer", new Dictionary<string, object> { { "jeton", j } }));
+                });
+            }
+            if (attenteSauvegarde != null && ligne.Contains("Saved the game")) attenteSauvegarde.TrySetResult(true);
+            var m = Rejoint.Match(ligne);
+            if (m.Success)
+            {
+                change = joueurs.Add(m.Groups[1].Value);
+                activite = true;
+            }
+            m = Quitte.Match(ligne);
+            if (m.Success)
+            {
+                string nom = m.Groups[1].Value;
+                change = joueurs.Remove(nom) || change;
+                // L'hébergeur a quitté la partie : on lui demande ce qu'il veut faire du serveur.
+                if (etat == Etat.EnLigne && !passage && !string.IsNullOrEmpty(moi.Pseudo)
+                    && string.Equals(nom, moi.Pseudo, StringComparison.OrdinalIgnoreCase))
+                {
+                    Poster(new Dictionary<string, object> { { "type", "hoteParti" }, { "restants", joueurs.Count } });
+                    AttirerAttention();
+                }
+            }
+            if (change) EnvoyerEtat();
+            if (ligne.Contains("FAILED TO BIND"))
+                Journal("[Appli] Le port " + port + " est déjà utilisé : un autre serveur tourne peut-être déjà sur ce PC.");
+        }
+
+        void PlusTard(int secondes, Action action)
+        {
+            var minuteur = new System.Windows.Forms.Timer { Interval = secondes * 1000 };
+            minuteur.Tick += (o, e) => { minuteur.Dispose(); action(); };
+            minuteur.Start();
+        }
+
+        void EnvoyerCommande(string commande)
+        {
+            if (string.IsNullOrWhiteSpace(commande)) return;
+            commande = commande.Trim();
+            if (commande.StartsWith("/")) commande = commande.Substring(1);
+            if (serveur == null || serveur.HasExited || entreeServeur == null)
+            {
+                Journal("[Appli] Le serveur n'est pas lancé.");
+                return;
+            }
+            Journal("> " + commande);
+            try { entreeServeur.WriteLine(commande); }
+            catch (Exception ex) { Journal("[Appli] Commande non envoyée : " + ex.Message); }
+        }
+
+        // ---------------------------------------------------------------- envoi du monde au cloud
+
+        // Toutes les 15 min : on coupe l'écriture automatique le temps de copier les fichiers
+        // modifiés (quelques secondes), puis on les envoie pendant que le jeu continue.
+        async void SynchroPeriodique()
+        {
+            if (synchroEnCours) return;
+            prochaineSynchro = DateTime.Now.Add(IntervalleEnvois());
+            if (!activite && joueurs.Count == 0 && options.TestEnvoi == 0) return;   // personne n'a joué : rien de neuf
+            synchroEnCours = true;
+            bool ecritureCoupee = false;
+            try
+            {
+                await verrouEnvoi.WaitAsync();
+                try
+                {
+                    if (etat != Etat.EnLigne || jeton == null || synchro.Local == null) return;
+                    activite = joueurs.Count > 0;
+                    attenteSauvegarde = new TaskCompletionSource<bool>();
+                    EnvoyerCommande("save-off");
+                    ecritureCoupee = true;
+                    EnvoyerCommande("save-all flush");
+                    await Task.WhenAny(attenteSauvegarde.Task, Task.Delay(120000));
+                    attenteSauvegarde = null;
+                    var connus = synchro.Local.Hashes();
+                    Envoi envoi;
+                    // Sans hacher pendant l'analyse : Preparer lit et hache une seule fois ce qui a changé.
+                    try { envoi = await Task.Run(() => synchro.Preparer(synchro.Analyser(false), connus)); }
+                    finally
+                    {
+                        if (serveur != null && !serveur.HasExited) EnvoyerCommande("save-on");
+                        ecritureCoupee = false;
+                    }
+                    string j = jeton;
+                    long generationBase = synchro.Local.Generation;
+                    if (j == null) return;
+                    await Task.Run(() => synchro.Publier(envoi, j, generationBase, moi.Pseudo));
+                    Journal("[Appli] Monde envoyé au cloud (" + envoi.Objets.Count + " fichier(s) modifié(s)).");
+                }
+                finally { verrouEnvoi.Release(); }
+            }
+            catch (VerrouPerduException) { VerrouPerdu(); }
+            catch (Exception ex)
+            {
+                Journal("[Appli] Envoi du monde raté, nouvel essai dans 5 min : " + ex.Message);
+                prochaineSynchro = DateTime.Now.AddMinutes(5);
+            }
+            finally
+            {
+                if (ecritureCoupee && serveur != null && !serveur.HasExited) EnvoyerCommande("save-on");
+                synchroEnCours = false;
+                Progression(null, 0, 0);
+            }
+        }
+
+        TimeSpan IntervalleEnvois()
+        {
+            return options.TestEnvoi > 0 ? TimeSpan.FromSeconds(options.TestEnvoi) : TimeSpan.FromMinutes(MinutesEntreEnvois);
+        }
+
+        // Serveur arrêté : envoie tout ce qui a changé. Renvoie vrai si le cloud a le monde.
+        async Task<bool> EnvoyerFinal()
+        {
+            await verrouEnvoi.WaitAsync();
+            try
+            {
+                for (int essai = 1; essai <= 3; essai++)
+                {
+                    string j = jeton;
+                    if (j == null || synchro.Local == null) return false;
+                    try
+                    {
+                        var base_ = synchro.Local;
+                        await Task.Run(() => synchro.EnvoyerTout(j, base_.Generation, base_, moi.Pseudo));
+                        synchro.EnvoiEnAttente = false;
+                        synchro.SauverEtat();
+                        envoiRate = false;
+                        return true;
+                    }
+                    catch (VerrouPerduException) { VerrouPerdu(); return false; }
+                    catch (Exception ex)
+                    {
+                        Journal("[Appli] Envoi du monde raté (essai " + essai + "/3) : " + ex.Message);
+                    }
+                    if (essai < 3) await Task.Delay(5000 * essai);
+                }
+                return false;
+            }
+            finally
+            {
+                verrouEnvoi.Release();
+                Progression(null, 0, 0);
+            }
+        }
+
+        async void ReessayerEnvoi()
+        {
+            if (!envoiRate || etat != Etat.Arrete || jeton == null) return;
+            prochainEssaiEnvoi = DateTime.Now.AddMinutes(2);
+            ChangerEtat(Etat.Envoi, "Nouvel essai d'envoi du monde…");
+            bool ok = await EnvoyerFinal();
+            if (ok)
+            {
+                Journal("[Appli] Monde envoyé au cloud (génération " + synchro.Local.Generation + ").");
+                await Liberer(passerApresEnvoi);
+                passerApresEnvoi = false;
+                ChangerEtat(Etat.Arrete, "Monde envoyé au cloud.");
+                if (fermetureDemandee) Close();
+            }
+            else if (perdu)
+            {
+                await MettreDeCote(true);
+                ChangerEtat(Etat.Arrete, alerte ?? detail);
+            }
+            else ChangerEtat(Etat.Arrete, "Le monde n'a toujours pas pu être envoyé. Nouvel essai dans 2 minutes (laisse l'appli ouverte).");
+        }
+
+        // Verrou perdu : le monde de ce PC n'est plus la bonne version. On ne l'envoie pas,
+        // on le garde dans « sauvegardes » et on ne le proposera plus à l'envoi.
+        async Task MettreDeCote(bool sauvegarder)
+        {
+            envoiRate = passerApresEnvoi = false;
+            if (sauvegarder) await SauvegardeLocale("conflit");
+            synchro.EnvoiEnAttente = false;
+            synchro.IgnorerChangements = true;
+            synchro.SauverEtat();
+        }
+
+        // ---------------------------------------------------------------- passage de main
+
+        async void LancerPassage()
+        {
+            if (jeton == null || etat != Etat.EnLigne || passage || transfert) return;
+            string j = jeton;
+            ReponseNuage r;
+            try { r = await Task.Run(() => Nuage.Appeler("POST", "/passer", new Dictionary<string, object> { { "jeton", j }, { "actif", true } })); }
+            catch (Exception ex)
+            {
+                Journal("[Appli] Passage de main impossible (cloud injoignable) : " + ex.Message);
+                return;
+            }
+            MajDistant(r.Donnees);
+            if (Json.Vrai(r.Donnees, "perdu")) { VerrouPerdu(); return; }
+            passage = true;
+            passageExpire = false;
+            passageDepuis = Epoque();
+            prochainSignal = DateTime.Now.AddSeconds(3);
+            Journal("[Appli] Passage de main proposé : en attente de quelqu'un pour reprendre le serveur…");
+            EnvoyerCommande("say " + moi.Pseudo + " arrête d'héberger. Pour garder le serveur allumé, ouvre l'appli Survie Lagon et clique sur « Prendre le relais ».");
+            EnvoyerEtat();
+        }
+
+        async void AnnulerPassage()
+        {
+            if (!passage || transfert || jeton == null) return;
+            string j = jeton;
+            passage = false;
+            passageExpire = false;
+            fermerApresPassage = false;
+            try
+            {
+                var r = await Task.Run(() => Nuage.Appeler("POST", "/passer", new Dictionary<string, object> { { "jeton", j }, { "actif", false } }));
+                MajDistant(r.Donnees);
+            }
+            catch { }
+            Journal("[Appli] Passage de main annulé : ce PC continue d'héberger.");
+            EnvoyerCommande("say Finalement, " + moi.Pseudo + " continue d'héberger.");
+            EnvoyerEtat();
+        }
+
+        // Quelqu'un a accepté de reprendre : on prévient, on arrête, on envoie, on libère pour lui.
+        void VerifierPassage()
+        {
+            if (!passage || transfert || etat != Etat.EnLigne) return;
+            var c = Json.Dico(Json.Dico(Hebergeur(), "passage"), "candidat");
+            if (c == null) return;
+            transfert = true;
+            string qui = Json.Texte(c, "pseudo");
+            Journal("[Appli] " + qui + " prend le relais : enregistrement et envoi du monde…");
+            EnvoyerCommande("say Le serveur passe chez " + qui + ". Reconnectez-vous dans 1 à 2 minutes, même adresse.");
+            PlusTard(5, () =>
+            {
+                if (etat == Etat.EnLigne) { var t = Arreter("Le serveur passe chez " + qui + " : reconnecte-toi dans 1 à 2 minutes, même adresse."); }
+            });
+            EnvoyerEtat();
+        }
+
+        async void PrendreRelais()
+        {
+            if (relais || etat != Etat.Arrete || jeton != null || majEnCours) return;
+            if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); return; }
+            if (!MajAppli.Installee()) { alerte = "Attends la fin de la mise à jour de l'appli avant de prendre le relais."; EnvoyerEtat(); return; }
+            ReponseNuage r;
+            var corps = new Dictionary<string, object> { { "machine", moi.Machine }, { "pseudo", moi.Pseudo } };
+            try { r = await Task.Run(() => Nuage.Appeler("POST", "/candidater", corps)); }
+            catch (Exception ex) { NuageKo(ex); return; }
+            if (!r.Ok)
+            {
+                string raison = Json.Texte(r.Donnees, "raison");
+                alerte = raison == "deja-pris" ? "Quelqu'un d'autre a déjà pris le relais." : "Le passage de main n'est plus d'actualité.";
+                MajDistant(r.Donnees);
+                return;
+            }
+            relais = true;
+            relaisDepuis = DateTime.Now;
+            alerte = null;
+            prochainSondage = DateTime.Now;
+            var h = Json.Dico(r.Donnees, "hebergeur");
+            Journal("[Appli] Tu prends le relais : " + Json.Texte(h, "pseudo") + " enregistre et envoie le monde…");
+            MajDistant(r.Donnees);
+        }
+
+        async void Renoncer()
+        {
+            if (!relais) return;
+            relais = false;
+            try
+            {
+                var r = await Task.Run(() => Nuage.Appeler("POST", "/renoncer", new Dictionary<string, object> { { "machine", moi.Machine } }));
+                MajDistant(r.Donnees);
+            }
+            catch { }
+            Journal("[Appli] Relais annulé.");
+            EnvoyerEtat();
+        }
+
+        // ---------------------------------------------------------------- arrêt
+
+        async Task Arreter(string messageExpulsion)
+        {
+            var p = serveur;
+            if (p == null || p.HasExited) return;
+            Journal("[Appli] Arrêt du serveur…");
+            ChangerEtat(Etat.Arret, "Enregistrement du monde et arrêt…");
+            if (messageExpulsion != null)
+            {
+                try { entreeServeur.WriteLine("kick @a " + messageExpulsion); }
+                catch { }
+            }
+            try { entreeServeur.WriteLine("stop"); }
+            catch { }
+            bool fini = await Task.Run(() => p.WaitForExit(120000));
+            if (!fini)
+            {
+                Journal("[Appli] Le serveur ne répond plus, arrêt forcé.");
+                try { p.Kill(); }
+                catch { }
+            }
+        }
+
+        async void FinServeur(Process p)
+        {
+            if (p != serveur) return;
+            bool prevu = etat == Etat.Arret;
+            int code = 0;
+            try { code = p.ExitCode; }
+            catch { }
+            serveur = null;
+            entreeServeur = null;
+            if (annulPlayit != null) annulPlayit.Cancel();
+            ArreterPlayitd();
+            EmpecherVeille(false);
+            joueurs.Clear();
+            adresseJava = bedrockHote = bedrockPort = null;
+            playitEtat = "";
+            Journal(prevu ? "[Appli] Serveur arrêté." : "[Appli] Le serveur s'est arrêté tout seul (code " + code + ").");
+
+            string fin = prevu ? "Serveur arrêté." : "Le serveur s'est arrêté tout seul : regarde la console.";
+            if (jeton != null && !perdu)
+            {
+                bool passer = transfert;
+                ChangerEtat(Etat.Envoi, "Envoi du monde vers le cloud…");
+                if (await EnvoyerFinal())
+                {
+                    var c = Json.Dico(Json.Dico(Hebergeur(), "passage"), "candidat");
+                    Journal("[Appli] Monde envoyé au cloud (génération " + synchro.Local.Generation + ").");
+                    await Liberer(passer);
+                    fin += passer && c != null ? " Monde envoyé : " + Json.Texte(c, "pseudo") + " prend le relais." : " Monde envoyé au cloud.";
+                }
+                else if (!perdu)
+                {
+                    envoiRate = true;
+                    passerApresEnvoi = passer;
+                    prochainEssaiEnvoi = DateTime.Now.AddMinutes(2);
+                    fin = "Le monde n'a pas pu être envoyé au cloud. Laisse l'appli ouverte : elle réessaie toute seule.";
+                }
+            }
+            transfert = passage = false;
+            if (perdu)
+            {
+                await MettreDeCote(aEteEnLigne);
+                ChangerEtat(Etat.Arrete, alerte ?? "Serveur arrêté : quelqu'un d'autre l'a repris.");
+            }
+            else
+            {
+                // Copie locale après l'envoi : en cas de passage de main, l'autre PC n'attend pas le zip.
+                if (aEteEnLigne) await SauvegardeLocale("auto");
+                ChangerEtat(Etat.Arrete, fin);
+            }
+            if ((fermetureDemandee || fermerApresPassage || options.FermerApres) && !envoiRate) Close();
+        }
+
+        async Task SauvegardeLocale(string prefixe)
+        {
+            ChangerEtat(etat, "Sauvegarde du monde sur ce PC…");
+            try
+            {
+                string zip = await Task.Run(() => SauvegarderMonde(prefixe));
+                Journal("[Appli] Monde sauvegardé : sauvegardes\\" + Path.GetFileName(zip));
+            }
+            catch (Exception ex) { Journal("[Appli] La sauvegarde locale du monde a échoué : " + ex.Message); }
+            MajDerniereSauvegarde();
+        }
+
+        string SauvegarderMonde(string prefixe)
+        {
+            Directory.CreateDirectory(Chemins.Sauvegardes);
+            string chemin = Path.Combine(Chemins.Sauvegardes, prefixe + "-" + DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss") + ".zip");
+            string temporaire = chemin + ".partiel";
+            string monde = Path.Combine(Chemins.Serveur, "world");
+            using (var zip = ZipFile.Open(temporaire, ZipArchiveMode.Create))
+            {
+                foreach (var fichier in Directory.GetFiles(monde, "*", SearchOption.AllDirectories))
+                {
+                    if (Path.GetFileName(fichier) == "session.lock") continue;
+                    zip.CreateEntryFromFile(fichier, "world/" + fichier.Substring(monde.Length + 1).Replace('\\', '/'),
+                        CompressionLevel.Fastest);
+                }
+                foreach (var nom in new[] { "server.properties", "ops.json", "whitelist.json", "banned-players.json", "banned-ips.json", "usercache.json" })
+                {
+                    string fichier = Path.Combine(Chemins.Serveur, nom);
+                    if (File.Exists(fichier)) zip.CreateEntryFromFile(fichier, nom, CompressionLevel.Fastest);
+                }
+            }
+            File.Move(temporaire, chemin);
+
+            // On garde les 10 sauvegardes automatiques les plus récentes (5 pour les autres sortes).
+            foreach (var ancienne in new DirectoryInfo(Chemins.Sauvegardes).GetFiles(prefixe + "-*.zip")
+                         .OrderByDescending(f => f.Name).Skip(prefixe == "auto" ? 10 : 5))
+                ancienne.Delete();
+            return chemin;
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            bool occupe = etat != Etat.Arrete || jeton != null || relais;
+            if (occupe && !apercu && !fermetureForcee)
+            {
+                if (e.CloseReason == CloseReason.WindowsShutDown || e.CloseReason == CloseReason.TaskManagerClosing)
+                {
+                    ArretUrgence();
+                    base.OnFormClosing(e);
+                    return;
+                }
+                e.Cancel = true;
+                if (etat == Etat.Arret || etat == Etat.Envoi) { fermetureDemandee = true; return; }
+                int autres = joueurs.Count(n => !string.Equals(n, moi.Pseudo, StringComparison.OrdinalIgnoreCase));
+                if (pageprete)
+                    Poster(new Dictionary<string, object>
+                    {
+                        { "type", "fermeture" }, { "etat", NomsEtats[(int)etat] }, { "autres", autres },
+                        { "envoiRate", envoiRate }, { "relais", relais }
+                    });
+                else if (MessageBox.Show(this, "Le serveur tourne encore. L'arrêter proprement puis fermer ?", "Fermer",
+                             MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                {
+                    fermetureDemandee = true;
+                    var t = Arreter(null);
+                }
+                return;
+            }
+            if (etat == Etat.Synchro && jeton != null)
+            {
+                // Fermeture pendant la récupération du monde : on rend la place tout de suite.
+                string j = jeton;
+                jeton = null;
+                try { Nuage.Appeler("POST", "/liberer", new Dictionary<string, object> { { "jeton", j } }, null, null, 5000); }
+                catch { }
+            }
+            if (relais)
+            {
+                try { Nuage.Appeler("POST", "/renoncer", new Dictionary<string, object> { { "machine", moi.Machine } }, null, null, 5000); }
+                catch { }
+            }
+            base.OnFormClosing(e);
+        }
+
+        void ArretUrgence()
+        {
+            try
+            {
+                if (serveur != null && !serveur.HasExited)
+                {
+                    entreeServeur.WriteLine("stop");
+                    serveur.WaitForExit(25000);
+                }
+            }
+            catch { }
+            ArreterPlayitd();
+        }
+
+        // ---------------------------------------------------------------- mise à jour de l'appli
+
+        async void VerifierMaj()
+        {
+            prochaineMaj = DateTime.Now.AddMinutes(30);
+            if (majEnCours || etat != Etat.Arrete || jeton != null || relais || apercu || !Connexion.Prete) return;
+            majEnCours = true;
+            bool relancee = false;
+            try
+            {
+                var r = await Task.Run(() => Nuage.Appeler("GET", "/appli", null, "appli"));
+                long version = Json.Nombre(r.Donnees, "version");
+                if (!r.Ok || version <= MajAppli.VersionLocale()) return;
+                Journal("[Appli] Mise à jour de l'appli (version " + version + ")…");
+                EnvoyerEtat();
+                bool redemarrer = await Task.Run(() => MajAppli.Appliquer(r.Donnees, (t, f, n) => Ui(() => Progression(t, f, n))));
+                if (redemarrer)
+                {
+                    Journal("[Appli] Mise à jour installée : redémarrage de l'appli.");
+                    var args = Environment.GetCommandLineArgs().Skip(1).Where(a => a != "--redemarrage").Concat(new[] { "--redemarrage" });
+                    Process.Start(Application.ExecutablePath, string.Join(" ", args));
+                    relancee = true;
+                    fermetureForcee = true;
+                    Close();
+                    return;
+                }
+                Journal("[Appli] Mise à jour installée.");
+                pageprete = false;
+                vue.Reload();
+            }
+            catch (Exception ex) { Journal("[Appli] Mise à jour impossible pour l'instant : " + ex.Message); }
+            finally
+            {
+                majEnCours = false;
+                Progression(null, 0, 0);
+                if (!relancee) EnvoyerEtat();
+            }
+        }
+
+        // ---------------------------------------------------------------- playit.gg
+
+        void DemarrerPlayit(CancellationToken jeton)
+        {
+            try
+            {
+                // La clé du tunnel est la même pour tout le monde (livrée avec l'appli) : on ne la
+                // supprime ni ne la refait jamais ici, sinon l'adresse changerait pour ce PC.
+                string secret = LireSecret();
+                if (secret == null)
+                {
+                    InfoPlayit("erreur", "La clé du tunnel playit (app\\playit\\playit.toml) manque : préviens Kenzo92.");
+                    return;
+                }
+
+                var donnees = Playit.Appeler("/agents/rundata", new Dictionary<string, object>(), secret);
+                if (donnees.Statut != "success")
+                {
+                    InfoPlayit("erreur", "playit.gg refuse le tunnel (préviens Kenzo92 si ça dure) : " + donnees.Brut);
+                    return;
+                }
+                if (jeton.IsCancellationRequested) return;
+
+                LancerPlayitd();
+                PreparerTunnels(secret, jeton);
+            }
+            catch (Exception ex)
+            {
+                if (!jeton.IsCancellationRequested) InfoPlayit("erreur", "playit.gg n'a pas pu démarrer : " + ex.Message);
+            }
+        }
+
+        string LireSecret()
+        {
+            if (!File.Exists(Chemins.Secret)) return null;
+            var m = Regex.Match(File.ReadAllText(Chemins.Secret), "secret_key\\s*=\\s*\"([0-9a-fA-F]+)\"");
+            return m.Success ? m.Groups[1].Value : null;
+        }
+
+        void LancerPlayitd()
+        {
+            ArreterPlayitd();
+            var infos = new ProcessStartInfo(Chemins.Playitd,
+                "--secret-path \"" + Chemins.Secret + "\" --log-path \"" + Chemins.JournalPlayitd +
+                "\" --socket-path " + Chemins.TubePlayitd)
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WorkingDirectory = Chemins.PlayitDir
+            };
+            playitd = Process.Start(infos);
+            GroupeProcessus.Rattacher(playitd);
+        }
+
+        void ArreterPlayitd()
+        {
+            var p = playitd;
+            playitd = null;
+            if (p == null) return;
+            try { if (!p.HasExited) p.Kill(); }
+            catch { }
+        }
+
+        void PreparerTunnels(string secret, CancellationToken jeton)
+        {
+            InfoPlayit("connexion", "Connexion à playit.gg…");
+            // Tant que playitd ne s'est pas annoncé à playit, la création d'adresse répond
+            // « AgentVersionTooOld » : on attend quelques secondes, puis on réessaie en cas d'échec.
+            int prochainJava = 2, prochainBedrock = 2;
+            for (int essai = 0; essai < 100 && !jeton.IsCancellationRequested; essai++)
+            {
+                if (essai > 0) Thread.Sleep(3000);
+                Playit.Reponse r;
+                try { r = Playit.Appeler("/agents/rundata", new Dictionary<string, object>(), secret); }
+                catch { continue; }
+                var d = r.Donnees as Dictionary<string, object>;
+                if (r.Statut != "success" || d == null) continue;
+
+                string agent = Json.Texte(d, "agent_id");
+                var tunnels = Playit.Liste(d, "tunnels");
+                var enAttente = Playit.Liste(d, "pending");
+                var java = Trouver(tunnels, "minecraft-java");
+                var bedrock = Trouver(tunnels, "minecraft-bedrock");
+
+                if (java == null && Trouver(enAttente, "minecraft-java") == null && essai >= prochainJava)
+                    prochainJava = CreerTunnel(secret, agent, "minecraft-java", "tcp", "Survie Lagon (Java)")
+                        ? int.MaxValue : essai + 4;
+                if (bedrock == null && Trouver(enAttente, "minecraft-bedrock") == null && essai >= prochainBedrock)
+                    prochainBedrock = CreerTunnel(secret, agent, "minecraft-bedrock", "udp", "Survie Lagon (Bedrock)")
+                        ? int.MaxValue : essai + 4;
+
+                if (java != null || bedrock != null)
+                {
+                    Ui(() =>
+                    {
+                        if (java != null) adresseJava = AdresseJava(java);
+                        if (bedrock != null)
+                        {
+                            bedrockHote = Domaine(bedrock);
+                            bedrockPort = PortPublic(bedrock).ToString();
+                        }
+                        EnvoyerEtat();
+                    });
+                }
+                if (java != null && bedrock != null)
+                {
+                    InfoPlayit("ok", "Tunnel playit.gg prêt : tes potes peuvent se connecter.");
+                    return;
+                }
+                if (essai == 5) InfoPlayit(null, "Création des adresses playit.gg en cours…");
+            }
+        }
+
+        Dictionary<string, object> Trouver(List<Dictionary<string, object>> tunnels, string type)
+        {
+            return tunnels.FirstOrDefault(t => Json.Texte(t, "tunnel_type") == type);
+        }
+
+        bool CreerTunnel(string secret, string agent, string type, string protocole, string nom)
+        {
+            var origine = new Dictionary<string, object>
+            {
+                { "type", "agent" },
+                { "data", new Dictionary<string, object> { { "agent_id", agent }, { "local_ip", "127.0.0.1" }, { "local_port", port } } }
+            };
+            var corps = new Dictionary<string, object>
+            {
+                { "name", nom }, { "tunnel_type", type }, { "port_type", protocole }, { "port_count", 1 },
+                { "origin", origine }, { "enabled", true }, { "alloc", null }, { "firewall_id", null }, { "proxy_protocol", null }
+            };
+            string libelle = protocole == "tcp" ? "Java" : "Bedrock";
+            try
+            {
+                var r = Playit.Appeler("/tunnels/create", corps, secret);
+                if (r.Statut == "success")
+                {
+                    InfoPlayit(null, "Adresse " + libelle + " créée sur playit.gg.");
+                    return true;
+                }
+                if (r.Brut.Contains("AgentVersionTooOld"))
+                    InfoPlayit(null, "playit.gg n'est pas encore prêt pour l'adresse " + libelle + ", nouvel essai dans quelques secondes…");
+                else
+                    InfoPlayit(null, "Impossible de créer l'adresse " + libelle + " (nouvel essai bientôt) : " + r.Brut);
+            }
+            catch (Exception ex) { InfoPlayit(null, "Impossible de créer l'adresse " + libelle + " (nouvel essai bientôt) : " + ex.Message); }
+            return false;
+        }
+
+        static string Domaine(Dictionary<string, object> tunnel)
+        {
+            return Json.Texte(tunnel, "custom_domain") ?? Json.Texte(tunnel, "assigned_domain") ?? "?";
+        }
+
+        static int PortPublic(Dictionary<string, object> tunnel)
+        {
+            object valeur;
+            var plage = tunnel.TryGetValue("port", out valeur) ? valeur as Dictionary<string, object> : null;
+            return plage != null ? Convert.ToInt32(plage["from"]) : 0;
+        }
+
+        static string AdresseJava(Dictionary<string, object> tunnel)
+        {
+            // Les domaines joinmc.link ont un enregistrement SRV : pas besoin de port côté Java.
+            string domaine = Domaine(tunnel);
+            return domaine.EndsWith("joinmc.link") ? domaine : domaine + ":" + PortPublic(tunnel);
+        }
+    }
+}
