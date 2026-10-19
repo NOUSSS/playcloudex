@@ -22,6 +22,6 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 if ($Publier) {
     $p = Start-Process -FilePath $Sortie -ArgumentList '--publier-appli' -Wait -PassThru
-    Get-Content (Join-Path $racine 'app\journal-appli.txt') -Tail 2
+    Get-Content (Join-Path $racine 'app\journal-appli.txt') -Tail 2 -Encoding UTF8
     exit $p.ExitCode
 }
