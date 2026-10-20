@@ -623,7 +623,7 @@ namespace SurvieGifi
             string nom = Path.GetFileName(relatif).ToLowerInvariant();
             if (nom == "session.lock" || nom == "server copy.jar") return false;
             // .lock : verrous tenus par le serveur qui tourne (session.lock, inscription NetherNet de Geyser).
-            foreach (var fin in new[] { ".tmp", ".log", ".log.gz", ".lck", ".lock", ".telechargement", ".ancien" })
+            foreach (var fin in new[] { ".tmp", ".log", ".log.gz", ".lck", ".lock", ".telechargement", ".ancien", ".partiel" })
                 if (nom.EndsWith(fin)) return false;
             if (!relatif.Contains("/") && (nom.StartsWith("archive-") || nom.EndsWith(".zip") || nom.EndsWith(".tar.gz"))) return false;
             return true;
@@ -673,9 +673,11 @@ namespace SurvieGifi
             return Arbre.Analyser((fait, total) => Progression("Vérification des fichiers du serveur…", fait, total), hacher);
         }
 
+        // Un dossier « world » (Minecraft) ou la sauvegarde d'une partie de Sons of the Forest.
         public static bool AUnMonde(Dictionary<string, Fichier> fichiers)
         {
-            return fichiers.Keys.Any(k => k.StartsWith("world/", StringComparison.OrdinalIgnoreCase));
+            return fichiers.Keys.Any(k => k.StartsWith("world/", StringComparison.OrdinalIgnoreCase)
+                || k.Equals("monde/SaveData.zip", StringComparison.OrdinalIgnoreCase));
         }
 
         // Ce PC a-t-il des changements qui ne sont pas dans la génération qu'il a reçue ou envoyée ?

@@ -150,9 +150,11 @@ function nouveauCode() {
 }
 
 // Ce que l'appli reçoit d'un serveur dont elle a le code (la clé playit sert à héberger).
+// jeu : « minecraft » (le serveur Paper) ou « sotf » (une partie de Sons of the Forest).
 function vueServeur(id, s) {
-  return { id, nom: s.nom, adresses: s.adresses || {}, playit: s.playit || null };
+  return { id, nom: s.nom, jeu: s.jeu || "minecraft", adresses: s.adresses || {}, playit: s.playit || null };
 }
+const JEUX = ["minecraft", "sotf"];
 
 // Un salon de l'appli ou du registre n'est jamais un serveur, et un nom de serveur reste simple.
 function idValide(id) {
@@ -354,6 +356,11 @@ async function routesAdmin(req, env, url) {
     const s = { ...avant, maj: Date.now() };
     if (typeof corps.nom === "string" && corps.nom.trim()) s.nom = corps.nom.trim().slice(0, 40);
     if (!s.nom) return json({ erreur: "nom" }, 400);
+    if (corps.jeu !== undefined) {
+      if (!JEUX.includes(corps.jeu)) return json({ erreur: "jeu" }, 400);
+      if (corps.jeu === "minecraft") delete s.jeu;
+      else s.jeu = corps.jeu;
+    }
     if (corps.adresses && typeof corps.adresses === "object") s.adresses = corps.adresses;
     if (corps.playit !== undefined) {
       const cle = corps.playit ? String(corps.playit) : null;

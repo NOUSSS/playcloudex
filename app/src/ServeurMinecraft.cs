@@ -12,7 +12,8 @@
 // Options : --apercu (interface remplie d'exemples, sans rien lancer ; --apercu-sans-adresse : le
 //               serveur Test, sans adresse, avec « Lui donner une adresse » pour l'admin ;
 //               --serveur=creatif : Créatif arrêté, avec « Retirer l'adresse » ; --apercu-joueurs : ouvert sur
-//               l'onglet Joueurs, lu dans serveurs\principal de ce dossier)
+//               l'onglet Joueurs, lu dans serveurs\principal de ce dossier ; --serveur=foret : une partie
+//               de Sons of the Forest libre ; --apercu-sotf : la même, hébergée par ce PC, jeu lancé)
 //           --publier-appli (envoie cette version de l'appli dans le cloud : mise à jour pour tous)
 //           --serveur=<id> (serveur affiché au lancement, au lieu du dernier)
 //           --ajouter-code=<code> (comme si le joueur tapait ce code d'accès : test)
@@ -33,6 +34,8 @@
 //           --test-envoi=N (envoi périodique toutes les N s au lieu de 15 min),
 //           --test-annonce=<ip:port> (adresse donnée à Geyser pour NetherNet comme si c'était le tunnel UDP) : tests
 //           --test-auto (= --sans-playit --auto --auto-arret=8 --fermer-apres)
+//           --sotf-saves=<dossier> (Sons of the Forest : ce dossier à la place du « Saves » du jeu, pour les
+//               essais ; avec --auto et --auto-arret=N, la partie se termine N s après son installation)
 
 using System;
 using System.Collections;
@@ -180,6 +183,8 @@ namespace SurvieGifi
             if (ad != null) AdresseTest = ad.Substring("--prendre-adresse=".Length);
             AdresseLibreTest = args.Contains("--adresse-libre");
             RetraitTest = args.Contains("--retirer-adresse");
+            var sv = args.FirstOrDefault(x => x.StartsWith("--sotf-saves="));
+            if (sv != null) Sotf.Saves = Path.GetFullPath(sv.Substring("--sotf-saves=".Length));
         }
 
         static int Nombre(string[] args, string prefixe)
@@ -212,6 +217,7 @@ namespace SurvieGifi
         public static readonly string VersionAppli = Path.Combine(App, "version-appli.txt");
         public static readonly string CleAdmin = Path.Combine(App, @"src\cle-admin.txt");
         public static readonly string Cache = Path.Combine(App, "cache");   // onglet Joueurs : ressources du jeu, icônes, skins (voir Joueurs.cs)
+        public static readonly string JeuSotf = Path.Combine(App, "sotf-jeu.txt");   // exe de Sons of the Forest vu sur ce PC (bouton « Lancer le jeu »)
         public const string TubePlayitd = @"\\.\pipe\playitd-survie-gifi";
     }
 
@@ -468,6 +474,17 @@ namespace SurvieGifi
         long fichesGeneration = -1;
         DateTime derniereProgJoueurs;
 
+        // Serveur « Sons of the Forest » (voir Sotf.cs) : pas de serveur à lancer, la partie est
+        // mise dans les sauvegardes du jeu et le joueur la charge lui-même.
+        PartieSotf partie;
+        string partieInstallee;                // nom de la partie installée dans le jeu pour cet hébergement
+        bool jeuVu;                            // le jeu a tourné pendant l'hébergement : sa fermeture le termine
+        DateTime prochainJeu;
+        const int MinutesEntreImports = 2;     // sauvegardes faites dans le jeu envoyées au cloud au plus tous les…
+
+        bool EstSotf { get { return actuel != null && actuel.Sotf; } }
+        PartieSotf Partie { get { return EstSotf ? partie ?? (partie = new PartieSotf(Ici.Dossier)) : null; } }
+
         public FenetrePrincipale(Options options)
         {
             this.options = options;
@@ -604,7 +621,11 @@ namespace SurvieGifi
                     Demarrer();
                     break;
                 case "arreter":
-                    if (etat == Etat.Demarrage || etat == Etat.EnLigne) { var t = Arreter(null); }
+                    if (EstSotf) TerminerSotf();
+                    else if (etat == Etat.Demarrage || etat == Etat.EnLigne) { var t = Arreter(null); }
+                    break;
+                case "lancerJeu":
+                    LancerJeu();
                     break;
                 case "passer":
                     LancerPassage();
@@ -680,7 +701,8 @@ namespace SurvieGifi
                 case "fermer":
                     if (annulCreation != null) annulCreation.Cancel();
                     fermetureDemandee = true;
-                    if (etat == Etat.Demarrage || etat == Etat.EnLigne) { var t = Arreter(null); }
+                    if (EstSotf && etat == Etat.EnLigne) TerminerSotf();
+                    else if (etat == Etat.Demarrage || etat == Etat.EnLigne) { var t = Arreter(null); }
                     else if (apercu || etat == Etat.Arrete || etat == Etat.Synchro) { fermetureForcee = true; Close(); }
                     break;
                 case "fermerPasser":
@@ -788,11 +810,18 @@ namespace SurvieGifi
                 { "serveur", actuel == null ? null : new Dictionary<string, object>
                     {
                         { "id", actuel.Id }, { "nom", actuel.Nom }, { "adresses", actuel.Adresses }, { "tunnel", actuel.Tunnel },
+                        { "jeu", actuel.Jeu ?? "minecraft" },
                         { "code", EstAdmin ? actuel.Code : null }   // l'admin le copie pour le donner aux potes
+                    } },
+                { "sotf", !EstSotf ? null : new Dictionary<string, object>
+                    {
+                        { "installee", partieInstallee }, { "jeuLance", jeuVu }, { "lancer", CheminJeu() != null },
+                        { "partie", Partie.Resume() }
                     } },
                 { "serveurs", MesServeurs.Liste.Select(s => new Dictionary<string, object>
                     {
-                        { "id", s.Id }, { "nom", s.Nom }, { "resume", etatsAutres.ContainsKey(s.Id) ? etatsAutres[s.Id] : null }
+                        { "id", s.Id }, { "nom", s.Nom }, { "jeu", s.Jeu ?? "minecraft" },
+                        { "resume", etatsAutres.ContainsKey(s.Id) ? etatsAutres[s.Id] : null }
                     }).ToArray() },
                 { "peutChanger", PeutChanger() },
                 { "codeRefuse", codeRefuse },
@@ -831,6 +860,9 @@ namespace SurvieGifi
             pluginsManifeste = null;
             fiches = null;
             fichesGeneration = -1;
+            partie = null;
+            partieInstallee = null;
+            jeuVu = false;
             port = LirePropriete("server-port", 25005);
             maxJoueurs = LirePropriete("max-players", 20);
             MajDerniereSauvegarde();
@@ -1507,6 +1539,22 @@ namespace SurvieGifi
                 }
             });
             MesServeurs.Liste.Add(new InfosServeur { Id = "test", Nom = "Test" });
+            var foret = new InfosServeur { Id = "foret", Nom = "La forêt", Jeu = "sotf" };
+            MesServeurs.Liste.Add(foret);
+            etatsAutres["foret"] = Resume(new Dictionary<string, object>());
+            if (args.Contains("--apercu-sotf"))
+            {
+                actuel = foret;
+                Text = "Serveur Minecraft – " + foret.Nom;
+                partieInstallee = "Normal 0 Days 15:01:02";
+                jeuVu = true;
+                Journal("[Appli] Partie « Normal 0 Days 15:01:02 » installée : dans Sons of the Forest, Multijoueur → Héberger → Charger.");
+                Journal("[Appli] Sons of the Forest est lancé.");
+                Journal("[Appli] Partie reprise du jeu : « Normal 0 Days 15:01:02 », sauvegardée le 20/10 à 17:06:09.");
+                Journal("[Appli] Sauvegarde envoyée au cloud (génération 3).");
+                ChangerEtat(Etat.EnLigne, PartieEnCours);
+                return;
+            }
             etatsAutres["creatif"] = Resume(new Dictionary<string, object>
             {
                 { "hebergeur", new Dictionary<string, object> { { "pseudo", "lucas889" }, { "etat", "enligne" }, { "joueurs", new[] { "lucas889", "Tom" } } } }
@@ -1563,11 +1611,16 @@ namespace SurvieGifi
             else if (t >= prochainSondage) Sonder();
             // Pas pendant une synchro (dossier et plugins en train de changer). Quand un autre PC
             // héberge, ses envois ne changent pas les plugins (mis à jour à son démarrage) : l'heure suffit.
-            if (!pluginsEnCours && !majPluginsEnCours && etat != Etat.Synchro && distant != null
+            if (!EstSotf && !pluginsEnCours && !majPluginsEnCours && etat != Etat.Synchro && distant != null
                 && (t >= prochainsPlugins || (Mode() != "autre" && Json.Nombre(distant, "generation") != pluginsGeneration)))
                 VerifierPlugins();
 
-            if (etat == Etat.EnLigne && jeton != null && !passage && t >= prochaineSynchro) SynchroPeriodique();
+            if (EstSotf && etat == Etat.EnLigne && jeton != null && t >= prochainJeu) SurveillerJeu();
+            if (etat == Etat.EnLigne && jeton != null && !passage && t >= prochaineSynchro)
+            {
+                if (EstSotf) EnvoyerPartie();
+                else SynchroPeriodique();
+            }
             if (envoiRate && etat == Etat.Arrete && jeton != null && t >= prochainEssaiEnvoi) ReessayerEnvoi();
             if (etat == Etat.Arrete && jeton == null && !relais && t >= prochaineMaj) VerifierMaj();
             if (autoEnAttente && etat == Etat.Arrete && jeton == null && !majEnCours)
@@ -1760,6 +1813,21 @@ namespace SurvieGifi
             passage = false;
             var h = Hebergeur();
             string qui = h != null ? Json.Texte(h, "pseudo") : "Quelqu'un d'autre";
+            if (EstSotf)
+            {
+                alerte = qui + " a repris la partie pendant que ce PC n'arrivait plus à joindre le cloud : ce que tu joues depuis le dernier envoi ne partira pas. Quitte la partie et rejoins " + qui + ".";
+                Journal("[Appli] " + alerte);
+                partieInstallee = null;
+                jeuVu = false;
+                EmpecherVeille(false);
+                if (etat == Etat.EnLigne)
+                {
+                    var t = MettreDeCote(true);
+                    ChangerEtat(Etat.Arrete, alerte);
+                }
+                EnvoyerEtat();
+                return;
+            }
             alerte = qui + " a repris le serveur pendant que ce PC n'arrivait plus à joindre le cloud. " + (majPluginsEnCours
                 ? "La mise à jour des plugins n'a pas été envoyée : elle se fera à son démarrage."
                 : "Ce PC arrête d'héberger ; ta partie depuis le dernier envoi est gardée dans le dossier « sauvegardes ».");
@@ -1786,6 +1854,7 @@ namespace SurvieGifi
             }
             relais = false;
             passage = transfert = passageExpire = false;
+            if (EstSotf) { DemarrerSotf(); return; }
             long generation = await Reserver();
             if (generation < 0 || !await SynchroniserAvant(generation) || VerrouLache()) return;
             await MettreAJourPlugins();
@@ -2003,6 +2072,7 @@ namespace SurvieGifi
         async void ChargerJoueurs(bool forcer)
         {
             if (actuel == null) return;
+            if (EstSotf) { PosterJoueurs("pas encore disponible pour Sons of the Forest"); return; }
             if (joueursEnCours) { joueursRedemandes = true; return; }
             var s = actuel;
             bool dossierLocal = apercu || Mode() == "moi";
@@ -2080,10 +2150,12 @@ namespace SurvieGifi
         async Task<bool> SynchroniserAvant(long generation)
         {
             string erreur = null;
+            var p = Partie;
+            string pseudo = moi.Pseudo;
             try
             {
                 await verrouEnvoi.WaitAsync();
-                try { await Task.Run(() => SynchroniserAvantDemarrage(generation)); }
+                try { await Task.Run(() => SynchroniserAvantDemarrage(generation, p, pseudo)); }
                 finally { verrouEnvoi.Release(); }
                 return true;
             }
@@ -2103,8 +2175,12 @@ namespace SurvieGifi
         }
 
         // Avant de lancer le serveur : mettre ce PC et le cloud d'accord sur le monde.
-        void SynchroniserAvantDemarrage(long generation)
+        // « partieSotf » : serveur Sons of the Forest (null pour Minecraft).
+        void SynchroniserAvantDemarrage(long generation, PartieSotf partieSotf, string pseudo)
         {
+            // Une partie hébergée ici et pas envoyée (appli fermée pendant la partie) : sa dernière
+            // sauvegarde revient d'abord du jeu, puis part comme n'importe quel changement de ce PC.
+            if (partieSotf != null && synchro.EnvoiEnAttente) partieSotf.Importer(pseudo, false, JournalUi);
             var fichiers = synchro.Analyser();
             var local = synchro.Local;
             bool changements = synchro.ChangementsLocaux(fichiers);
@@ -2112,11 +2188,17 @@ namespace SurvieGifi
 
             if (generation == 0)
             {
-                // Le cloud est vide : ce PC y met son serveur (tout premier lancement).
+                // Le cloud est vide : ce PC y met son serveur (tout premier lancement). Sons of the
+                // Forest : la partie multijoueur la plus récente du jeu sur ce PC.
+                if (partieSotf != null && !SynchroServeur.AUnMonde(fichiers))
+                {
+                    partieSotf.Importer(pseudo, true, JournalUi);
+                    fichiers = synchro.Analyser();
+                }
                 if (!SynchroServeur.AUnMonde(fichiers)) throw new Exception("il n'y a de monde ni dans le cloud ni sur ce PC");
-                JournalUi("[Appli] Premier envoi du serveur vers le cloud (ça peut prendre quelques minutes).");
+                JournalUi(partieSotf != null ? "[Appli] Premier envoi de la partie vers le cloud." : "[Appli] Premier envoi du serveur vers le cloud (ça peut prendre quelques minutes).");
                 synchro.EnvoyerTout(j, 0, null, moi.Pseudo);
-                JournalUi("[Appli] Serveur envoyé au cloud.");
+                JournalUi(partieSotf != null ? "[Appli] Partie envoyée au cloud." : "[Appli] Serveur envoyé au cloud.");
                 return;
             }
             if (local != null && local.Generation >= generation)
@@ -2136,7 +2218,7 @@ namespace SurvieGifi
             }
             var m = synchro.Telecharger(generation);
             synchro.Recuperer(fichiers, m);
-            JournalUi("[Appli] Monde à jour (dernière version envoyée par " + (m.Par ?? "?") + ").");
+            JournalUi("[Appli] " + (partieSotf != null ? "Partie" : "Monde") + " à jour (dernière version envoyée par " + (m.Par ?? "?") + ").");
         }
 
         // L'appli s'était fermée pendant que ce PC hébergeait : on envoie ce qui manque au cloud.
@@ -2147,11 +2229,26 @@ namespace SurvieGifi
             if (h != null && !EstMoi(h)) return;   // quelqu'un d'autre a repris : on verra au prochain démarrage
             if (string.IsNullOrEmpty(moi.Pseudo)) return;
             Journal("[Appli] La dernière partie hébergée ici ne s'est pas terminée normalement : envoi du monde au cloud.");
+            long avant = synchro.Local != null ? synchro.Local.Generation : 0;
             long generation = await Prendre("Envoi du monde de ta dernière partie…");
             if (generation < 0) return;
             if (!await SynchroniserAvant(generation)) return;
+            if (EstSotf && generation <= avant && Sotf.JeuLance())
+            {
+                // Sons of the Forest tourne encore (l'appli a été relancée pendant la partie) et
+                // personne n'a repris la partie entre-temps : l'hébergement continue.
+                partieInstallee = Json.Texte(Partie.LireInfos(), "nom") ?? "?";
+                jeuVu = true;
+                prochainJeu = DateTime.Now;
+                prochaineSynchro = DateTime.Now.Add(IntervalleImports());
+                Journal("[Appli] Sons of the Forest tourne encore : l'hébergement continue, la partie partira à la fermeture du jeu.");
+                ChangerEtat(Etat.EnLigne, PartieEnCours);
+                EmpecherVeille(true);
+                return;
+            }
             synchro.EnvoiEnAttente = false;
             synchro.SauverEtat();
+            await PreparerClientSotf();
             await Liberer(false);
             Journal("[Appli] Ce PC et le cloud ont le même monde (génération " + synchro.Local.Generation + ").");
             ChangerEtat(Etat.Arrete, "Le monde de ta dernière partie est dans le cloud.");
@@ -2402,6 +2499,197 @@ namespace SurvieGifi
             catch (Exception ex) { Journal("[Appli] Commande non envoyée : " + ex.Message); }
         }
 
+        // ---------------------------------------------------------------- Sons of the Forest
+
+        // Héberger une partie : réserver, récupérer la partie du cloud et la mettre dans les
+        // sauvegardes du jeu avec le personnage de ce joueur (voir Sotf.cs). Le joueur la charge
+        // lui-même dans le jeu ; la fermeture du jeu (ou « J'ai fini ») termine l'hébergement.
+        async void DemarrerSotf()
+        {
+            long generation = await Reserver();
+            if (generation < 0 || !await SynchroniserAvant(generation) || VerrouLache()) return;
+            ChangerEtat(Etat.Synchro, "Installation de la partie dans les sauvegardes du jeu…");
+            var p = Partie;
+            string pseudo = moi.Pseudo, nom = null, erreur = null;
+            try { nom = await Task.Run(() => p.Installer(pseudo, JournalUi)); }
+            catch (Exception ex) { erreur = ex.Message; }
+            if (VerrouLache()) return;
+            if (erreur != null)
+            {
+                Journal("[Appli] Partie pas installée : " + erreur + ".");
+                await Liberer(false);
+                ChangerEtat(Etat.Arrete, "Impossible d'héberger : " + erreur + ".");
+                return;
+            }
+            partieInstallee = nom;
+            jeuVu = false;
+            prochainJeu = DateTime.Now;
+            prochaineSynchro = DateTime.Now.Add(IntervalleImports());
+            synchro.EnvoiEnAttente = true;
+            synchro.SauverEtat();
+            Journal("[Appli] Partie « " + nom + " » installée : dans Sons of the Forest, Multijoueur → Héberger → Charger.");
+            ChangerEtat(Etat.EnLigne, "Lance Sons of the Forest et charge la partie « " + nom + " ».");
+            EmpecherVeille(true);
+            if (options.AutoArret > 0) PlusTard(options.AutoArret, TerminerSotf);
+        }
+
+        const string PartieEnCours = "Partie en cours : chaque sauvegarde faite dans le jeu part au cloud. Pour finir, sauvegarde puis quitte le jeu.";
+
+        TimeSpan IntervalleImports()
+        {
+            return options.TestEnvoi > 0 ? TimeSpan.FromSeconds(options.TestEnvoi) : TimeSpan.FromMinutes(MinutesEntreImports);
+        }
+
+        // Toutes les 3 s pendant l'hébergement : le jeu a-t-il été fermé ?
+        void SurveillerJeu()
+        {
+            prochainJeu = DateTime.Now.AddSeconds(3);
+            bool lance = Sotf.JeuLance();
+            if (lance && !jeuVu)
+            {
+                jeuVu = true;
+                NoterCheminJeu();
+                Journal("[Appli] Sons of the Forest est lancé.");
+                ChangerEtat(Etat.EnLigne, PartieEnCours);
+            }
+            else if (!lance && jeuVu)
+            {
+                jeuVu = false;
+                Journal("[Appli] Sons of the Forest est fermé : envoi de la partie au cloud.");
+                TerminerSotf();
+            }
+        }
+
+        // Pendant la partie : chaque sauvegarde faite dans le jeu part au cloud (vérifié toutes
+        // les 2 min). Si le PC de l'hôte s'éteint, les autres repartent de sa dernière sauvegarde.
+        async void EnvoyerPartie()
+        {
+            if (synchroEnCours) return;
+            prochaineSynchro = DateTime.Now.Add(IntervalleImports());
+            synchroEnCours = true;
+            try
+            {
+                await verrouEnvoi.WaitAsync();
+                try
+                {
+                    if (etat != Etat.EnLigne || jeton == null || synchro.Local == null) return;
+                    var p = Partie;
+                    string pseudo = moi.Pseudo, j = jeton;
+                    if (!await Task.Run(() => p.Importer(pseudo, false, JournalUi))) return;
+                    var base_ = synchro.Local;
+                    await Task.Run(() => synchro.EnvoyerTout(j, base_.Generation, base_, pseudo));
+                    Journal("[Appli] Sauvegarde envoyée au cloud (génération " + synchro.Local.Generation + ").");
+                }
+                finally { verrouEnvoi.Release(); }
+            }
+            catch (VerrouPerduException) { VerrouPerdu(); }
+            catch (Exception ex)
+            {
+                Journal("[Appli] Envoi de la sauvegarde raté, nouvel essai dans " + MinutesEntreImports + " min : " + ex.Message);
+            }
+            finally
+            {
+                synchroEnCours = false;
+                Progression(null, 0, 0);
+            }
+        }
+
+        // Fin de l'hébergement (jeu fermé, ou « J'ai fini ») : la dernière sauvegarde de la partie
+        // revient du jeu, part au cloud, et la place est rendue. Refusé tant que le jeu tourne : la
+        // partie continuerait chez ce PC pendant qu'un autre la reprendrait.
+        async void TerminerSotf()
+        {
+            if (!EstSotf || jeton == null || etat != Etat.EnLigne) return;
+            if (Sotf.JeuLance())
+            {
+                fermetureDemandee = false;
+                jeuVu = true;
+                alerte = "Quitte d'abord Sons of the Forest (en sauvegardant avant, dans le jeu) : la partie part au cloud dès que le jeu est fermé.";
+                EnvoyerEtat();
+                return;
+            }
+            alerte = null;
+            Journal("[Appli] Fin de la partie : envoi au cloud…");
+            ChangerEtat(Etat.Envoi, "Envoi de la partie vers le cloud…");
+            var p = Partie;
+            string pseudo = moi.Pseudo;
+            await verrouEnvoi.WaitAsync();
+            try { await Task.Run(() => p.Importer(pseudo, false, JournalUi)); }
+            catch (Exception ex) { Journal("[Appli] Dernière sauvegarde du jeu pas reprise : " + ex.Message); }
+            finally { verrouEnvoi.Release(); }
+
+            string fin;
+            if (await EnvoyerFinal())
+            {
+                Journal("[Appli] Partie envoyée au cloud (génération " + synchro.Local.Generation + ").");
+                await PreparerClientSotf();
+                await Liberer(false);
+                fin = "Partie envoyée au cloud : n'importe qui peut l'héberger maintenant.";
+            }
+            else if (!perdu)
+            {
+                envoiRate = true;
+                prochainEssaiEnvoi = DateTime.Now.AddMinutes(2);
+                fin = "La partie n'a pas pu être envoyée au cloud. Laisse l'appli ouverte : elle réessaie toute seule.";
+            }
+            else fin = alerte ?? "La partie a été reprise par quelqu'un d'autre.";
+            partieInstallee = null;
+            jeuVu = false;
+            EmpecherVeille(false);
+            if (perdu) await MettreDeCote(true);
+            else await SauvegardeLocale("auto");
+            ChangerEtat(Etat.Arrete, fin);
+            if ((fermetureDemandee || options.FermerApres) && !envoiRate) Close();
+        }
+
+        // Partie envoyée : une sauvegarde « client » avec le personnage de ce joueur, pour qu'il le
+        // retrouve en rejoignant la partie chez un autre.
+        async Task PreparerClientSotf()
+        {
+            if (!EstSotf) return;
+            var p = Partie;
+            string pseudo = moi.Pseudo;
+            try { await Task.Run(() => p.PreparerClient(pseudo, JournalUi)); }
+            catch (Exception ex) { Journal("[Appli] Personnage pas préparé pour rejoindre les autres : " + ex.Message); }
+        }
+
+        string cheminJeu;
+        bool cheminJeuLu;
+
+        // L'exe du jeu, noté la première fois que l'appli le voit tourner (null : jamais vu).
+        string CheminJeu()
+        {
+            if (!cheminJeuLu)
+            {
+                cheminJeuLu = true;
+                try { cheminJeu = File.Exists(Chemins.JeuSotf) ? File.ReadAllText(Chemins.JeuSotf).Trim() : null; }
+                catch { cheminJeu = null; }
+                if (cheminJeu != null && !File.Exists(cheminJeu)) cheminJeu = null;
+            }
+            return cheminJeu;
+        }
+
+        void NoterCheminJeu()
+        {
+            string chemin = Sotf.CheminJeu();
+            if (chemin == null || chemin == CheminJeu()) return;
+            cheminJeu = chemin;
+            try { File.WriteAllText(Chemins.JeuSotf, chemin); }
+            catch { }
+        }
+
+        void LancerJeu()
+        {
+            string chemin = CheminJeu();
+            if (chemin == null || Sotf.JeuLance()) return;
+            try
+            {
+                Process.Start(new ProcessStartInfo(chemin) { WorkingDirectory = Path.GetDirectoryName(chemin), UseShellExecute = true });
+                Journal("[Appli] Lancement de Sons of the Forest…");
+            }
+            catch (Exception ex) { Journal("[Appli] Sons of the Forest n'a pas pu être lancé : " + ex.Message); }
+        }
+
         // ---------------------------------------------------------------- envoi du monde au cloud
 
         // Toutes les 15 min : on coupe l'écriture automatique le temps de copier les fichiers
@@ -2506,6 +2794,7 @@ namespace SurvieGifi
             if (ok)
             {
                 Journal("[Appli] Monde envoyé au cloud (génération " + synchro.Local.Generation + ").");
+                await PreparerClientSotf();
                 await Liberer(passerApresEnvoi);
                 passerApresEnvoi = false;
                 ChangerEtat(Etat.Arrete, "Monde envoyé au cloud.");
@@ -2534,7 +2823,8 @@ namespace SurvieGifi
 
         async void LancerPassage()
         {
-            if (jeton == null || etat != Etat.EnLigne || passage || transfert) return;
+            // Sons of the Forest : la partie est dans le jeu de l'hôte, il la quitte d'abord.
+            if (jeton == null || etat != Etat.EnLigne || passage || transfert || EstSotf) return;
             string j = jeton;
             ReponseNuage r;
             try { r = await Task.Run(() => Nuage.Appeler("POST", "/passer", new Dictionary<string, object> { { "jeton", j }, { "actif", true } })); }
@@ -2591,7 +2881,7 @@ namespace SurvieGifi
 
         async void PrendreRelais()
         {
-            if (relais || etat != Etat.Arrete || jeton != null || majEnCours || actuel == null) return;
+            if (relais || etat != Etat.Arrete || jeton != null || majEnCours || actuel == null || EstSotf) return;
             if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); return; }
             if (!MajAppli.Installee()) { alerte = "Attends la fin de la mise à jour de l'appli avant de prendre le relais."; EnvoyerEtat(); return; }
             ReponseNuage r;
@@ -2724,7 +3014,16 @@ namespace SurvieGifi
             string monde = Path.Combine(Ici.Dossier, "world");
             using (var zip = ZipFile.Open(temporaire, ZipArchiveMode.Create))
             {
-                foreach (var fichier in Directory.GetFiles(monde, "*", SearchOption.AllDirectories))
+                // Sons of the Forest : la sauvegarde de la partie, les personnages et partie.json.
+                var sotf = EstSotf ? new[] { "monde", "personnages" }.Select(d => Path.Combine(Ici.Dossier, d))
+                    .Where(Directory.Exists).SelectMany(d => Directory.GetFiles(d, "*", SearchOption.AllDirectories))
+                    .Concat(new[] { Path.Combine(Ici.Dossier, "partie.json") }.Where(File.Exists)) : null;
+                foreach (var fichier in sotf ?? Enumerable.Empty<string>())
+                {
+                    if (fichier.EndsWith(".partiel")) continue;
+                    zip.CreateEntryFromFile(fichier, fichier.Substring(Ici.Dossier.Length + 1).Replace('\\', '/'), CompressionLevel.Fastest);
+                }
+                foreach (var fichier in sotf != null ? new string[0] : Directory.GetFiles(monde, "*", SearchOption.AllDirectories))
                 {
                     if (Path.GetFileName(fichier) == "session.lock") continue;
                     zip.CreateEntryFromFile(fichier, "world/" + fichier.Substring(monde.Length + 1).Replace('\\', '/'),
@@ -2763,13 +3062,15 @@ namespace SurvieGifi
                     Poster(new Dictionary<string, object>
                     {
                         { "type", "fermeture" }, { "etat", NomsEtats[(int)etat] }, { "autres", autres },
-                        { "envoiRate", envoiRate }, { "relais", relais }, { "plugins", majPluginsEnCours }
+                        { "envoiRate", envoiRate }, { "relais", relais }, { "plugins", majPluginsEnCours },
+                        { "jeuLance", EstSotf && Sotf.JeuLance() }
                     });
                 else if (MessageBox.Show(this, "Le serveur tourne encore. L'arrêter proprement puis fermer ?", "Fermer",
                              MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
                 {
                     fermetureDemandee = true;
-                    var t = Arreter(null);
+                    if (EstSotf) TerminerSotf();
+                    else { var t = Arreter(null); }
                 }
                 return;
             }

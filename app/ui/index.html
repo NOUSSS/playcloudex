@@ -178,6 +178,16 @@
   .pied-adr { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
   .pied-adr .note { margin-right: auto; color: var(--muted); font-size: 12.5px; }
 
+  /* ---------- Sons of the Forest : pas de serveur, la partie se lance dans le jeu ---------- */
+  body.sotf .mc-seul, body:not(.sotf) .sotf-seul { display: none !important; }
+  .pour-jouer { margin: 0; padding: 14px 16px 14px 46px; display: flex; flex-direction: column; gap: 10px; counter-reset: etape; list-style: none; }
+  .pour-jouer li { position: relative; counter-increment: etape; user-select: text; }
+  .pour-jouer li::before { content: counter(etape); position: absolute; left: -32px; top: 0; width: 20px; height: 20px; display: grid; place-items: center; background: var(--creux); border: 2px solid var(--noir); font: 600 12px var(--pixel); color: var(--muted); }
+  .pour-jouer li.fait { color: var(--muted); }
+  .pour-jouer li.fait::before { content: "✓"; color: var(--green); }
+  .pour-jouer b { font-weight: 600; color: var(--text); }
+  .pour-jouer .note { display: block; color: var(--muted); font-size: 12.5px; }
+
   /* ---------- joueurs : barre d'objets, une case par joueur ---------- */
   .joueurs .ligne { display: flex; align-items: center; gap: 12px 18px; flex-wrap: wrap; }
   .hotbar { display: grid; grid-template-columns: repeat(9, 42px); gap: 3px; padding: 3px; background: var(--noir); }
@@ -465,13 +475,14 @@
       <h1 id="nomServeur">Serveur Minecraft</h1>
       <p class="etat">
         <span class="pastille"></span><b id="etatTexte">Arrêté</b>
-        <span id="blocJoueurs"><span class="sep">·</span> <span id="statJoueurs">0 / 20 joueurs</span></span>
+        <span id="blocJoueurs" class="mc-seul"><span class="sep">·</span> <span id="statJoueurs">0 / 20 joueurs</span></span>
         <span id="blocDuree" hidden><span class="sep">·</span> depuis <span id="statDuree"></span></span>
-        <span id="blocPlayit" hidden><span class="sep">·</span> tunnel <span id="statPlayit">—</span></span>
+        <span id="blocPlayit" class="mc-seul" hidden><span class="sep">·</span> tunnel <span id="statPlayit">—</span></span>
       </p>
     </div>
     <div class="actions">
-      <button id="btnPasser" class="ghost btn-sec" hidden><svg width="16" height="16"><use href="#i-relais"/></svg>Passer la main</button>
+      <button id="btnLancerJeu" class="ghost btn-sec sotf-seul" hidden><svg width="16" height="16"><use href="#i-play"/></svg>Lancer le jeu</button>
+      <button id="btnPasser" class="ghost btn-sec mc-seul" hidden><svg width="16" height="16"><use href="#i-relais"/></svg>Passer la main</button>
       <button id="btnPrincipal" class="btn-main start">
         <svg class="ico" width="14" height="14"><use href="#i-play"/></svg>
         <svg class="spin" width="14" height="14"><use href="#i-spin"/></svg>
@@ -489,7 +500,7 @@
 
   <div class="bandeaux" id="bandeaux"></div>
 
-  <nav class="onglets" role="tablist" aria-label="Vues">
+  <nav class="onglets mc-seul" role="tablist" aria-label="Vues">
     <button class="onglet actif" id="ongletServeur" role="tab" aria-selected="true">Serveur</button>
     <button class="onglet" id="ongletJoueurs" role="tab" aria-selected="false" title="Inventaire, statistiques et progrès de chaque joueur">Joueurs</button>
   </nav>
@@ -511,7 +522,12 @@
     </div>
   </section>
 
-  <section class="vue-serveur">
+  <section class="vue-serveur sotf-seul">
+    <h2>Pour jouer</h2>
+    <ol class="pour-jouer pierre" id="etapesSotf"></ol>
+  </section>
+
+  <section class="vue-serveur mc-seul">
     <div class="entete">
       <h2>Pour se connecter</h2>
       <button class="ghost mini" id="btnRetirer" hidden>Retirer l'adresse</button>
@@ -536,7 +552,7 @@
     </div>
   </section>
 
-  <section class="joueurs vue-serveur">
+  <section class="joueurs vue-serveur mc-seul">
     <h2>Joueurs ·<b id="nbJoueurs">0</b> / <span id="maxJoueurs">20</span></h2>
     <div class="ligne">
       <div class="hotbar" id="hotbar" aria-hidden="true"></div>
@@ -545,10 +561,10 @@
   </section>
 
   <section class="bas vue-serveur">
-    <h2>Console</h2>
+    <h2 id="titreConsole">Console</h2>
     <div class="console">
       <div class="log" id="log" role="log" aria-live="off"></div>
-      <form class="cmd" id="formCmd" autocomplete="off">
+      <form class="cmd mc-seul" id="formCmd" autocomplete="off">
         <span class="slash">/</span>
         <input id="cmd" aria-label="Commande du serveur" placeholder="say salut, op Kenzo92, whitelist add Pseudo…" disabled>
         <button class="ghost" id="btnEnvoyer" disabled>Envoyer</button>
@@ -694,8 +710,21 @@
   let attenteCode = null;   // « accueil » ou « modal » : où afficher la réponse au code tapé
 
   // ---------- état ----------
+  const estSotf = (e) => !!(e && e.serveur && e.serveur.jeu === "sotf");
+
   function texteEtat(e) {
     const h = e.hebergeur;
+    if (estSotf(e)) {
+      if (e.mode === "autre" && h) {
+        if (h.etat === "enligne") return ["Partie chez " + h.pseudo, "vert"];
+        if (h.etat === "arret" || h.etat === "envoi") return [h.pseudo + " envoie la partie…", "ambre"];
+        return [h.pseudo + " prépare la partie…", "ambre"];
+      }
+      if (e.mode === "moi")
+        return { synchro: ["Préparation…", "ambre"], enligne: ["Partie chez toi", "vert"], envoi: ["Envoi de la partie…", "ambre"],
+          arrete: ["Partie pas encore envoyée", "ambre"] }[e.etat] || [e.etat, ""];
+      return [e.maj ? "Mise à jour de l'appli…" : "Libre", e.maj ? "ambre" : ""];
+    }
     if (e.mode === "autre" && h) {
       if (h.etat === "enligne") return ["En ligne chez " + h.pseudo, "vert"];
       if (h.etat === "arret" || h.etat === "envoi") return [h.pseudo + " arrête le serveur…", "ambre"];
@@ -725,8 +754,16 @@
     $("etatTexte").textContent = libelle;
 
     const h = e.hebergeur;
+    const sotf = estSotf(e);
+    document.body.classList.toggle("sotf", sotf);
+    if (sotf && onglet !== "serveur") choisirOnglet("serveur");
     let detail = e.detail || "";
-    if (e.mode === "autre" && h) {
+    if (sotf) {
+      if (e.mode === "autre" && h)
+        detail = h.etat === "enligne"
+          ? "La partie tourne chez " + h.pseudo + " : rejoins-la dans Sons of the Forest."
+          : h.pseudo + " s'occupe de la partie : elle sera libre (ou joignable) dans un instant.";
+    } else if (e.mode === "autre" && h) {
       detail = h.etat === "enligne"
         ? "Le serveur tourne sur le PC de " + h.pseudo + ". Connecte-toi avec les adresses ci-dessous, comme d'habitude."
         : h.etat === "plugins"
@@ -764,9 +801,13 @@
 
     $("sauvegarde").textContent = e.sauvegarde ? "Dernière sauvegarde sur ce PC : " + e.sauvegarde : "Aucune sauvegarde sur ce PC";
     const n = e.nuage || {};
+    const quoi = sotf ? "Partie" : "Monde";
     $("infoMonde").textContent = n.majMonde
-      ? "Monde dans le cloud : " + quand(n.majMonde) + (n.parQui ? ", envoyé par " + n.parQui : "")
-      : "Monde : pas encore dans le cloud";
+      ? quoi + " dans le cloud : " + quand(n.majMonde) + (n.parQui ? (sotf ? ", envoyée par " : ", envoyé par ") + n.parQui : "")
+      : quoi + " : pas encore dans le cloud";
+    $("titreConsole").textContent = sotf ? "Journal" : "Console";
+    document.querySelector('[data-ouvrir="serveur"]').lastChild.textContent = sotf ? "Dossier de la partie" : "Dossier du serveur";
+    afficherEtapesSotf(e);
     $("btnPseudo").textContent = e.pseudo || "choisir ton pseudo";
     $("btnCreer").hidden = !e.admin;
     $("blocCode").hidden = !e.serveur.code;
@@ -796,11 +837,17 @@
     $("aideCode").className = erreur ? "aide err" : "aide";
   }
 
-  function resumeServeur(r) {
+  function resumeServeur(r, sotf) {
     if (!r) return ["…", ""];
     if (r.erreur === "code") return ["Code refusé", "ambre"];
     if (r.erreur) return ["Cloud injoignable", ""];
     const h = r.hebergeur;
+    if (sotf) {
+      if (!h) return ["Libre", ""];
+      if (h.etat === "enligne") return ["Partie chez " + h.pseudo, "vert"];
+      if (h.etat === "arret" || h.etat === "envoi") return [h.pseudo + " envoie la partie…", "ambre"];
+      return [h.pseudo + " prépare la partie…", "ambre"];
+    }
     if (!h) return ["Arrêté", ""];
     if (r.relais) return [h.pseudo + " cherche un relais", "ambre"];
     if (h.etat === "enligne") return ["En ligne chez " + h.pseudo + (r.joueurs ? " · " + r.joueurs + " joueur" + (r.joueurs > 1 ? "s" : "") : ""), "vert"];
@@ -813,7 +860,7 @@
   function afficherServeurs(e) {
     const actuel = e.serveur.id;
     const lignes = (e.serveurs || []).map((s) => {
-      const [texte, teinte] = s.id === actuel ? texteEtat(e) : resumeServeur(s.resume);
+      const [texte, teinte] = s.id === actuel ? texteEtat(e) : resumeServeur(s.resume, s.jeu === "sotf");
       return { id: s.id, nom: s.nom, texte, teinte, actif: s.id === actuel, bloque: s.id !== actuel && !e.peutChanger };
     });
     // Reconstruite seulement si elle change : un clic ne tombe pas sur un bouton remplacé.
@@ -891,14 +938,16 @@
     const btn = $("btnPrincipal");
     const reserveAutre = e.reserve && !e.reserve.moi;
     let texte, style, icone = "#i-play", occupe = false, desactive = false, cache = false;
+    const sotf = estSotf(e);
     if (e.mode === "moi") {
-      if (e.etat === "demarrage" || e.etat === "enligne") { texte = "Arrêter"; style = "stop"; icone = "#i-stop"; }
+      if (sotf && e.etat === "enligne") { texte = "J'ai fini"; style = "stop"; icone = "#i-stop"; }
+      else if (e.etat === "demarrage" || e.etat === "enligne") { texte = "Arrêter"; style = "stop"; icone = "#i-stop"; }
       else if (e.etat === "arrete") { texte = "Envoi en attente"; style = "neutre"; desactive = true; }
       else { texte = { synchro: "Préparation…", arret: "Arrêt…", envoi: "Envoi…" }[e.etat] || "…"; style = "stop"; occupe = desactive = true; }
     } else if (e.mode === "autre") {
       cache = true;
     } else {
-      texte = "Démarrer chez moi"; style = "start";
+      texte = sotf ? "Héberger chez moi" : "Démarrer chez moi"; style = "start";
       desactive = e.maj || e.relais || reserveAutre || !(e.nuage && e.nuage.pret);
       if (e.relais) { texte = "Démarrage…"; occupe = true; }
     }
@@ -911,6 +960,34 @@
     }
     const passageMoi = e.passage && e.passage.moi;
     $("btnPasser").hidden = !(e.mode === "moi" && e.etat === "enligne" && !passageMoi);
+    // Le jeu se lance d'ici une fois que l'appli l'a vu tourner (elle note où il est).
+    const s = e.sotf || {};
+    $("btnLancerJeu").hidden = !sotf || !s.lancer || s.jeuLance || (e.mode === "moi" && e.etat !== "enligne");
+  }
+
+  // Sons of the Forest : ce qu'il reste à faire, selon qui héberge.
+  function afficherEtapesSotf(e) {
+    const zone = $("etapesSotf");
+    if (!estSotf(e)) { zone.textContent = ""; return; }
+    const s = e.sotf || {}, h = e.hebergeur, partie = s.partie;
+    const nom = s.installee || (partie && partie.nom);
+    const nomPartie = nom ? "la partie <b>« " + esc(nom) + " »</b>" : "la partie";
+    const etapes = [];   // [html, fait]
+    if (e.mode === "autre" && h) {
+      etapes.push(["<b>" + esc(h.pseudo) + "</b> héberge la partie.", h.etat === "enligne"]);
+      etapes.push(["Dans Sons of the Forest : <b>Multijoueur → Rejoindre</b>, puis la partie de " + esc(h.pseudo) + ".", false]);
+      etapes.push(["Pour garder ton personnage, reste là quand " + esc(h.pseudo) + " sauvegarde." +
+        "<span class=\"note\">Ton jeu le garde sur ce PC : l'appli le reprend la prochaine fois que tu héberges.</span>", false]);
+    } else {
+      const heberge = e.mode === "moi" && e.etat === "enligne";
+      etapes.push(["<b>Héberger chez moi</b> : l'appli met la dernière version de " + nomPartie + " dans tes sauvegardes, avec ton personnage." +
+        (heberge ? "" : "<span class=\"note\">Si quelqu'un héberge déjà, rejoins-le simplement dans le jeu : rien à faire ici.</span>"), heberge]);
+      etapes.push(["Dans Sons of the Forest : <b>Multijoueur → Héberger → Charger</b>, puis " + nomPartie + " (tout en haut de la liste).", heberge && s.jeuLance]);
+      etapes.push(["Les potes te rejoignent. <b>Sauvegarde</b> de temps en temps : chaque sauvegarde part au cloud.", false]);
+      etapes.push(["Quand tu as fini : sauvegarde, puis quitte le jeu. L'appli envoie la partie et libère la place.", false]);
+    }
+    const html = etapes.map(([t, fait]) => "<li" + (fait ? ' class="fait"' : "") + ">" + t + "</li>").join("");
+    if (zone.innerHTML !== html) zone.innerHTML = html;
   }
 
   function afficherProgression(p) {
@@ -988,9 +1065,9 @@
       if (e.reserve.moi) liste.push(bandeau("ok", "Le monde est arrivé : le serveur démarre chez toi."));
       else liste.push(bandeau("info", "Passage de main en cours : la place est réservée à <b>" + esc(e.reserve.pseudo) + "</b> pendant quelques minutes."));
     }
-    if (e.envoiRate) liste.push(bandeau("", "Le monde n'est pas encore dans le cloud. L'appli réessaie toutes les 2 minutes : laisse-la ouverte.",
+    if (e.envoiRate) liste.push(bandeau("", (estSotf(e) ? "La partie" : "Le monde") + " n'est pas encore dans le cloud. L'appli réessaie toutes les 2 minutes : laisse-la ouverte.",
       [{ texte: "Réessayer maintenant", action: () => envoyer({ action: "reessayerEnvoi" }) }]));
-    if (!e.serveur.tunnel && n.pret && !e.codeRefuse)
+    if (!e.serveur.tunnel && n.pret && !e.codeRefuse && !estSotf(e))
       liste.push(bandeau("info", "<b>" + esc(e.serveur.nom) + "</b> n'a pas d'adresse internet : on ne peut le rejoindre que depuis le PC qui l'héberge.",
         e.admin ? [{ texte: "Lui donner une adresse", style: "vert", action: ouvrirAdresse }] : []));
     // Plugins en retard (Geyser suit chaque version de Bedrock) : on peut les mettre à jour tout
@@ -1188,7 +1265,17 @@
 
   function modalFermeture(m) {
     const boutons = [{ texte: "Annuler", action: () => {} }];
-    if (m.relais) {
+    if (estSotf(etat) && !m.envoiRate) {
+      if (m.etat === "synchro")
+        ouvrirModal({ titre: "La partie se prépare", texte: "Fermer maintenant annule l'hébergement. Rien n'est perdu : tu pourras recommencer plus tard.",
+          boutons: boutons.concat({ texte: "Annuler et fermer", style: "danger", action: () => envoyer({ action: "fermer" }) }) });
+      else if (m.jeuLance)
+        ouvrirModal({ titre: "Tu héberges la partie", texte: "Sauvegarde puis quitte d'abord Sons of the Forest : l'appli envoie alors la partie au cloud. Si tu fermes l'appli avant, personne d'autre ne pourra l'héberger tant que tu ne la rouvres pas.",
+          boutons: [{ texte: "OK", style: "vert", action: () => {} }] });
+      else
+        ouvrirModal({ titre: "Tu héberges la partie", texte: "L'appli va envoyer ta dernière sauvegarde au cloud et libérer la place avant de se fermer.",
+          boutons: boutons.concat({ texte: "Envoyer et fermer", style: "danger", action: () => envoyer({ action: "fermer" }) }) });
+    } else if (m.relais) {
       ouvrirModal({ titre: "Tu allais prendre le relais", texte: "Si tu fermes, quelqu'un d'autre pourra reprendre le serveur à ta place.",
         boutons: boutons.concat({ texte: "Fermer quand même", style: "danger", action: () => envoyer({ action: "fermer" }) }) });
     } else if (m.envoiRate) {
@@ -2205,6 +2292,7 @@
     ouvrirModal({ titre: "Passer la main", texte: "Les joueurs connectés sont prévenus dans le chat. Le premier qui clique sur « Prendre le relais » dans son appli récupère le monde : le serveur s'arrête ici, puis redémarre chez lui à la même adresse (1 à 2 minutes de coupure).",
       boutons: [{ texte: "Annuler", action: () => {} }, { texte: "Proposer le relais", style: "vert", action: () => envoyer({ action: "passer" }) }] });
   });
+  $("btnLancerJeu").addEventListener("click", () => { envoyer({ action: "lancerJeu" }); toast("Lancement de Sons of the Forest…"); });
   $("btnPseudo").addEventListener("click", () => envoyer({ action: "changerPseudo" }));
   $("btnAjouter").addEventListener("click", () => modalCode());
   $("formCode").addEventListener("submit", (ev) => {

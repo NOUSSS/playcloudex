@@ -18,6 +18,9 @@ namespace SurvieGifi
         public string Id, Nom, Code;
         public Dictionary<string, object> Adresses = new Dictionary<string, object>();
         public bool Tunnel;   // le serveur a un tunnel playit (sinon : joignable seulement depuis le PC qui héberge)
+        public string Jeu;    // « sotf » : une partie de Sons of the Forest (voir Sotf.cs) ; sinon Minecraft
+
+        public bool Sotf { get { return Jeu == "sotf"; } }
 
         public static InfosServeur Depuis(Dictionary<string, object> d)
         {
@@ -27,7 +30,8 @@ namespace SurvieGifi
                 Nom = Json.Texte(d, "nom"),
                 Code = Json.Texte(d, "code"),
                 Adresses = Json.Dico(d, "adresses") ?? new Dictionary<string, object>(),
-                Tunnel = Json.Vrai(d, "tunnel")
+                Tunnel = Json.Vrai(d, "tunnel"),
+                Jeu = Json.Texte(d, "jeu")
             };
         }
 
@@ -35,15 +39,16 @@ namespace SurvieGifi
         {
             return new Dictionary<string, object>
             {
-                { "id", Id }, { "nom", Nom }, { "code", Code }, { "adresses", Adresses }, { "tunnel", Tunnel }
+                { "id", Id }, { "nom", Nom }, { "code", Code }, { "adresses", Adresses }, { "tunnel", Tunnel }, { "jeu", Jeu }
             };
         }
 
-        // Réponse du Worker (/serveur ou /migration) : nom, adresses et clé playit à jour.
+        // Réponse du Worker (/serveur ou /migration) : nom, jeu, adresses et clé playit à jour.
         // La clé playit n'est pas gardée dans la liste : elle va dans le fichier lu par playitd.
         public void MajDepuis(Dictionary<string, object> d)
         {
             Nom = Json.Texte(d, "nom") ?? Nom ?? Id;
+            Jeu = Json.Texte(d, "jeu") ?? Jeu;
             Adresses = Json.Dico(d, "adresses") ?? new Dictionary<string, object>();
             string playit = Json.Texte(d, "playit");
             Tunnel = !string.IsNullOrEmpty(playit);

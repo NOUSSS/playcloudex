@@ -115,6 +115,46 @@ l'appli (Creation.ReglerGeyser, remis à chaque lancement) :
   "raknet", recompiler (ne sert plus à rien après le 27/10).
 
 
+SONS OF THE FOREST
+------------------
+Une partie de Sons of the Forest se partage comme un serveur (même Worker,
+même verrou, même synchro par contenu), avec jeu = "sotf" dans le registre.
+Pas de serveur à lancer ni de tunnel : l'hôte héberge depuis le jeu, les
+autres le rejoignent par le multijoueur du jeu. Pas de bouton de création
+dans l'appli :
+    app\src\serveurs.ps1 -Id foret -Nom "La forêt" -Jeu sotf
+puis donner le code. Le premier qui héberge met dans le cloud la partie
+multijoueur la plus récente de SON jeu (il doit l'avoir créée en hôte et
+sauvegardée).
+Fonctionnement (app\src\Sotf.cs) :
+- Sauvegardes du jeu : %USERPROFILE%\AppData\LocalLow\Endnight\
+  SonsOfTheForest\Saves\<compte>\ (dossier en chiffres écrit en dernier),
+  puis Multiplayer\<n°>\SaveData.zip (partie + personnage de l'hôte) et
+  MultiplayerClient\<n°>\SaveData.zip (personnage d'un joueur qui a
+  rejoint). Chaque sauvegarde en jeu crée un dossier ; on les reconnaît au
+  GameId et à l'heure de GameStateSaveData.json.
+- Dossier du serveur (synchronisé) : monde\SaveData.zip et sa miniature,
+  personnages\<pseudo>.zip (format client), partie.json (GameId, nom, hôte,
+  date). Les personnages sont rangés par pseudo de l'appli.
+- Héberger : la partie du cloud, avec le personnage du joueur à la place de
+  celui de l'hôte (Player*SaveData.json, HotkeysSaveData.json et
+  HeldOnlyItems de SaveData.json), heure de sauvegarde = maintenant, dans un
+  nouveau dossier Multiplayer : elle est en tête de la liste du jeu.
+  Personnage pris : le plus récent de ses sauvegardes client, de celui du
+  cloud, et du monde s'il en est l'hôte. Sans personnage : refusé.
+- Pendant : toutes les 2 min, la dernière sauvegarde de la partie revient du
+  jeu (personnage de l'hôte mis à part) et part au cloud.
+- Fin : à la fermeture du jeu, ou "J'ai fini" (refusé tant que le jeu
+  tourne) : dernier import, envoi, place rendue, puis une sauvegarde client
+  avec le personnage de l'hôte, pour le retrouver en rejoignant les autres.
+- Appli rouverte pendant que le jeu tourne : l'hébergement continue.
+Pas encore vu en vrai : que le jeu prenne bien, en rejoignant, la sauvegarde
+client la plus récente de la partie, et qu'une partie recomposée par
+l'appli se charge sans souci (essayé sur des copies de nos sauvegardes).
+Essais sans le jeu : --sotf-saves=<dossier> (faux dossier Saves) ;
+interface : --apercu --serveur=foret, --apercu --apercu-sotf.
+
+
 FICHIERS SENSIBLES
 ------------------
 app\connexion.txt     Adresse du Worker. Sur les installations d'avant les

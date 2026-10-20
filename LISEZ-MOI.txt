@@ -89,6 +89,27 @@ Si tu quittes la partie pendant que tu héberges, l'appli te demande ce
 qu'on fait du serveur (le laisser tourner, passer la main, l'arrêter).
 
 
+SONS OF THE FOREST
+------------------
+Un "serveur" de la liste peut aussi être une partie de Sons of the Forest
+(son code d'accès l'ajoute comme les autres). Pas d'adresse : celui qui
+héberge lance la partie dans le jeu, les autres la rejoignent par le menu
+du jeu. L'appli fait voyager la partie et les personnages :
+  - "Partie chez Untel" : dans le jeu, Multijoueur → Rejoindre, sa partie.
+    Reste là quand il sauvegarde : ton jeu garde ton personnage sur ton PC.
+  - "Libre" : clique sur "Héberger chez moi". L'appli met la dernière
+    version de la partie dans tes sauvegardes du jeu, avec TON personnage
+    (inventaire, vie, position). Dans le jeu : Multijoueur → Héberger →
+    Charger, la partie tout en haut de la liste.
+  - Pendant la partie, chaque sauvegarde faite dans le jeu part au cloud
+    (au plus tard 2 minutes après).
+  - Pour finir : sauvegarde, puis quitte le jeu. L'appli envoie la partie
+    et libère la place toute seule : laisse-la ouverte jusque-là.
+Pour héberger, il faut avoir rejoint la partie au moins une fois chez
+quelqu'un, pendant qu'il sauvegardait : c'est ce qui crée ton personnage.
+Le bouton "Lancer le jeu" apparaît une fois que l'appli a vu le jeu tourner.
+
+
 SI ÇA COUPE
 -----------
 Si le PC de l'hébergeur plante ou perd internet, le serveur est libéré

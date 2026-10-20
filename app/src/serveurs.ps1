@@ -6,6 +6,9 @@
 #       -PlayitJava xxx.tun.ply.gg:1234 -PlayitBedrock yyy.tun.ply.gg   (là où pointe le DNS)
 #       -Playit chemin\playit.toml (clé de l'agent playit du serveur) ou -SansPlayit (l'ancienne
 #       clé va dans adressesPerimees du registre ; pour libérer une adresse, -RetirerAdresse)
+#   serveurs.ps1 -Id foret -Nom "La forêt" -Jeu sotf   une partie de Sons of the Forest (pas
+#       de serveur ni de tunnel : l'hôte la lance dans le jeu, voir Sotf.cs) ; -Jeu minecraft
+#       par défaut
 #   serveurs.ps1 -Id lagon2 -NouveauCode     change le code (l'ancien ne marche plus du tout)
 #   serveurs.ps1 -Id test -Reparer          le monde courant manque dans le cloud (effacé à la
 #       main) : revient à la dernière version qui existe encore, ou à un cloud vide (le
@@ -24,7 +27,7 @@
 param([string]$Id, [string]$Nom, [string]$Java, [string]$Bedrock, [string]$PortBedrock,
       [string]$PlayitJava, [string]$PlayitBedrock, [string]$Playit, [switch]$SansPlayit,
       [switch]$NouveauCode, [switch]$Reparer, [switch]$Dns, [switch]$RetirerAdresse,
-      [int]$MaxAdresses, [string]$Url, [string]$Admin)
+      [int]$MaxAdresses, [ValidateSet('minecraft', 'sotf')][string]$Jeu, [string]$Url, [string]$Admin)
 $ErrorActionPreference = 'Stop'
 $ici = Split-Path -Parent $MyInvocation.MyCommand.Path
 $racine = (Resolve-Path (Join-Path $ici '..\..')).Path
@@ -39,7 +42,8 @@ function Afficher($id, $s) {
     $a = $s.adresses
     $tunnel = if ($s.playit) { 'oui' } else { 'non' }
     Write-Host ''
-    Write-Host ("{0}  ({1})" -f $s.nom, $id)
+    $typeJeu = if ($s.jeu -eq 'sotf') { ', Sons of the Forest' } else { '' }
+    Write-Host ("{0}  ({1}{2})" -f $s.nom, $id, $typeJeu)
     Write-Host ("  Code d'accès : {0}" -f $s.code)
     if ($s.dns) { Write-Host ("  Adresse DNS  : {0} (tenue à jour par le Worker)" -f $s.dns) }
     if ($a -and $a.java) { Write-Host ("  Java         : {0}" -f $a.java) }
@@ -49,7 +53,7 @@ function Afficher($id, $s) {
         $tunnel = if ($retiree) { 'non (adresse retirée, elle attend dans le cloud ; sous-domaine gardé)' }
                   else { 'non (adresse passée à un autre serveur ou retirée, sous-domaine gardé)' }
     }
-    Write-Host ("  Tunnel playit: {0}" -f $tunnel)
+    if ($s.jeu -ne 'sotf') { Write-Host ("  Tunnel playit: {0}" -f $tunnel) }
 }
 
 $registre = Invoke-RestMethod -Uri "$Url/admin/serveurs" -Headers $entetes
@@ -127,6 +131,7 @@ foreach ($champ in @(@('java', $Java), @('bedrock', $Bedrock), @('portBedrock', 
 
 $corps = [ordered]@{ id = $Id; adresses = $adresses }
 if ($Nom) { $corps.nom = $Nom }
+if ($Jeu) { $corps.jeu = $Jeu }
 if ($NouveauCode) { $corps.nouveauCode = $true }
 if ($SansPlayit) { $corps.playit = $null }
 elseif ($Playit) {
