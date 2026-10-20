@@ -850,8 +850,20 @@ namespace SurvieGifi
     // L'appli elle-même : l'exe, l'interface, Java et playitd sont publiés dans le cloud
     // (« appli/<version>.json ») ; chaque PC se met à jour au lancement. La clé playit,
     // propre à chaque serveur, n'en fait plus partie : elle vient du Worker avec le code d'accès.
+    // L'exe s'appelait « Serveur Minecraft.exe » jusqu'à la version 16 : ces versions-là ne
+    // mettent à jour que ce fichier, alors l'exe est aussi publié sous ce nom (voir Publier).
+    // Relancées avec, elles récupèrent l'exe du nouveau nom, passent dessus et effacent l'ancien.
     static class MajAppli
     {
+        public const string NomExe = Chemins.NomAppli + ".exe";
+        public const string AncienNomExe = "Serveur Minecraft.exe";
+
+        // Cet exe tourne sous l'ancien nom (raccourci, ou juste après la mise à jour qui l'a renommé).
+        public static bool SousAncienNom()
+        {
+            return string.Equals(Path.GetFileName(System.Windows.Forms.Application.ExecutablePath), AncienNomExe, StringComparison.OrdinalIgnoreCase);
+        }
+
         public static Arbre Arbre()
         {
             return new Arbre(Chemins.Racine, Chemins.IndexAppli, DossierInclus, FichierInclus);
@@ -867,7 +879,7 @@ namespace SurvieGifi
         {
             string r = relatif.ToLowerInvariant();
             if (r.EndsWith(".ancien") || r.EndsWith(".telechargement") || r.EndsWith(".tmp")) return false;
-            if (!r.Contains("/")) return r == "serveur minecraft.exe" || r == "lisez-moi.txt";
+            if (!r.Contains("/")) return r == NomExe.ToLowerInvariant() || r == "lisez-moi.txt";
             if (r.StartsWith("app/playit/")) return r == "app/playit/playitd.exe";
             return r.StartsWith("app/bin/") || r.StartsWith("app/ui/") || r.StartsWith("app/java/");
         }
@@ -889,9 +901,21 @@ namespace SurvieGifi
             return VersionLocale() > 0 && File.Exists(Chemins.Java);
         }
 
-        // Supprime les vieux fichiers renommés lors d'une mise à jour précédente.
+        // Supprime les vieux fichiers renommés lors d'une mise à jour précédente, et l'exe sous son
+        // ancien nom une fois que celui du nouveau nom a pris la main.
         public static void Nettoyer()
         {
+            string ancienExe = Path.Combine(Chemins.Racine, AncienNomExe);
+            if (!SousAncienNom() && File.Exists(ancienExe))
+            {
+                // Il peut finir de se fermer (redémarrage après la mise à jour) : renommé, il part au prochain lancement.
+                try { File.Delete(ancienExe); }
+                catch
+                {
+                    try { File.Move(ancienExe, ancienExe + "." + DateTime.Now.Ticks + ".ancien"); }
+                    catch { }
+                }
+            }
             foreach (var dossier in new[] { Chemins.Racine, Chemins.Bin, Chemins.Ui, Chemins.PlayitDir })
             {
                 try
@@ -911,6 +935,7 @@ namespace SurvieGifi
         {
             var m = Manifeste.Depuis(donnees);
             long version = Json.Nombre(donnees, "version");
+            m.Fichiers.Remove(AncienNomExe);   // pour les versions d'avant le changement de nom, voir Publier
             var arbre = Arbre();
             int exclus = arbre.Filtrer(m);
             var locaux = arbre.Analyser((f, t) => progression("Vérification de l'appli…", f, t));
@@ -928,7 +953,8 @@ namespace SurvieGifi
                 arbre.Noter(e.Key, e.Value.H);
                 progression("Mise à jour de l'appli…", Interlocked.Add(ref fait, e.Value.T), total);
             });
-            foreach (var relatif in locaux.Keys.Where(k => !m.Fichiers.ContainsKey(k)))
+            // Jamais l'exe qui tourne : une version publiée avant le changement de nom ne l'a pas.
+            foreach (var relatif in locaux.Keys.Where(k => !m.Fichiers.ContainsKey(k) && !k.Equals(NomExe, StringComparison.OrdinalIgnoreCase)))
             {
                 try { File.Delete(arbre.Chemin(relatif)); }
                 catch { }
@@ -938,17 +964,20 @@ namespace SurvieGifi
             // Des fichiers que cette version ne connaît pas : la nouvelle (relancée) les récupérera.
             if (exclus == 0) NoterVersion(version);
             return aTelecharger.Any(e =>
-                e.Key.Equals("Serveur Minecraft.exe", StringComparison.OrdinalIgnoreCase) ||
+                e.Key.Equals(NomExe, StringComparison.OrdinalIgnoreCase) ||
                 e.Key.StartsWith("app/bin/", StringComparison.OrdinalIgnoreCase));
         }
 
-        // « Serveur Minecraft.exe --publier-appli » : envoie cette version de l'appli dans le cloud.
+        // « Serveurs de jeu.exe --publier-appli » : envoie cette version de l'appli dans le cloud.
         // Demande la clé d'admin (app\src\cle-admin.txt), qui n'est jamais partagée.
         public static long Publier(Action<string> journal)
         {
             string admin = File.ReadAllText(Chemins.CleAdmin).Trim();
             var arbre = Arbre();
             var fichiers = arbre.Analyser(null);
+            // Le même exe sous l'ancien nom, le seul que les versions 16 et d'avant mettent à jour.
+            Fichier exe;
+            if (fichiers.TryGetValue(NomExe, out exe)) fichiers[AncienNomExe] = exe;
             var distant = Nuage.Appeler("GET", "/appli", null, "appli", admin);
             var connus = Manifeste.Depuis(distant.Donnees).Hashes();
             var aEnvoyer = fichiers.Where(e => !connus.Contains(e.Value.H)).GroupBy(e => e.Value.H).Select(g => g.First()).ToList();

@@ -1,10 +1,10 @@
-﻿# Recompile « Serveur Minecraft.exe » à partir de ServeurMinecraft.cs, Nuage.cs, Serveurs.cs, Creation.cs, Joueurs.cs et Sotf.cs.
+﻿# Recompile « Serveurs de jeu.exe » (« Serveur Minecraft.exe » jusqu'à la version 16) à partir de ServeurMinecraft.cs, Nuage.cs, Serveurs.cs, Creation.cs, Joueurs.cs et Sotf.cs.
 #   -Publier : envoie ensuite cette version de l'appli dans le cloud ; chaque PC
 #              la récupère tout seul au prochain lancement de l'appli.
 param([string]$Sortie, [switch]$Publier)
 $ici = Split-Path -Parent $MyInvocation.MyCommand.Path
 $racine = (Resolve-Path (Join-Path $ici '..\..')).Path
-if (-not $Sortie) { $Sortie = Join-Path $racine 'Serveur Minecraft.exe' }
+if (-not $Sortie) { $Sortie = Join-Path $racine 'Serveurs de jeu.exe' }
 if (-not (Test-Path (Join-Path $ici 'icone.ico')) -or -not (Test-Path (Join-Path $racine 'app\ui\icone.png'))) {
     & (Join-Path $ici 'icone.ps1')
 }

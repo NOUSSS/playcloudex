@@ -1,8 +1,8 @@
-SERVEUR MINECRAFT : NOTES D'ADMIN (pour Kenzo92, ne pas partager)
-=================================================================
+SERVEURS DE JEU : NOTES D'ADMIN (pour Kenzo92, ne pas partager)
+===============================================================
 
 Le dossier app\src n'est jamais envoyé aux potes : ni dans
-"Serveur Minecraft.zip", ni dans les mises à jour de l'appli.
+"Serveurs de jeu.zip", ni dans les mises à jour de l'appli.
 
 
 COMMENT ÇA MARCHE
@@ -80,7 +80,7 @@ COMMENT ÇA MARCHE
   Icones.Version si le dessin change). Skins dans app\cache\skins (Mojang pour
   Java, GeyserMC pour Bedrock, une fois par jour). app\cache n'est ni
   synchronisé ni mis à jour avec l'appli : on peut l'effacer, tout revient.
-  Essai sans rien lancer : "Serveur Minecraft.exe" --apercu-joueurs (lit
+  Essai sans rien lancer : "Serveurs de jeu.exe" --apercu-joueurs (lit
   serveurs\principal du dossier de l'exe).
 
 
@@ -256,7 +256,7 @@ le journal de l'appli, par exemple après un ménage à la main dans R2) :
   dossier "world", même presque vide). N'efface rien. Personne ne doit
   héberger à ce moment-là.
 
-Partager l'appli : envoyer "Serveur Minecraft.zip" (refait par
+Partager l'appli : envoyer "Serveurs de jeu.zip" (refait par
 app\src\paquet.ps1, sans aucun secret) et, à part, le code du serveur.
 
 Modifier l'appli puis la mettre à jour chez tout le monde :

@@ -1,4 +1,5 @@
-// Appli « Serveur Minecraft » (Survie Lagon et les autres serveurs entre potes)
+// Appli « Serveurs de jeu » (« Serveur Minecraft » jusqu'à la version 16) : Survie Lagon et les
+// autres serveurs du groupe, Minecraft ou Sons of the Forest.
 // Chaque serveur est partagé : chacun peut l'héberger sur son PC, un seul à la fois. On y
 // accède avec son code d'accès ; l'appli garde la liste des serveurs dont on a le code
 // (voir Serveurs.cs). Le Worker « survie-gifi » (Cloudflare) sait qui héberge ; le monde
@@ -59,8 +60,8 @@ using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-[assembly: AssemblyTitle("Serveur Minecraft")]
-[assembly: AssemblyProduct("Serveur Minecraft")]
+[assembly: AssemblyTitle("Serveurs de jeu")]
+[assembly: AssemblyProduct("Serveurs de jeu")]
 [assembly: AssemblyVersion("4.0.0.0")]
 
 namespace SurvieGifi
@@ -74,6 +75,12 @@ namespace SurvieGifi
         static void Main()
         {
             var args = Environment.GetCommandLineArgs();
+            // Lancé sous l'ancien nom de l'exe alors que le nouveau est là (vieux raccourci) : on passe dessus.
+            if (MajAppli.SousAncienNom() && File.Exists(Chemins.Exe))
+            {
+                Process.Start(Chemins.Exe, Arguments(args.Skip(1)));
+                return;
+            }
             var options = new Options(args);
 
             // Les DLL WebView2 sont rangées dans app\bin, pas à côté de l'exe.
@@ -116,7 +123,7 @@ namespace SurvieGifi
                 }
                 if (!cree)
                 {
-                    MessageBox.Show("L'appli du serveur est déjà ouverte.", "Serveur Minecraft",
+                    MessageBox.Show("L'appli est déjà ouverte.", Chemins.NomAppli,
                         MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
@@ -132,6 +139,12 @@ namespace SurvieGifi
         static void Lancer(Options options)
         {
             Application.Run(new FenetrePrincipale(options));
+        }
+
+        // Ligne de commande pour relancer l'appli avec ces options.
+        public static string Arguments(IEnumerable<string> args)
+        {
+            return string.Join(" ", args.Select(a => a.Contains(" ") ? "\"" + a + "\"" : a));
         }
 
         public static void JournalFichier(string ligne)
@@ -197,7 +210,9 @@ namespace SurvieGifi
 
     static class Chemins
     {
+        public const string NomAppli = "Serveurs de jeu";   // et de l'exe (MajAppli.NomExe)
         public static readonly string Racine = Path.GetDirectoryName(Application.ExecutablePath);
+        public static readonly string Exe = Path.Combine(Racine, MajAppli.NomExe);
         public static readonly string Serveurs = Path.Combine(Racine, "serveurs");   // un dossier Paper par serveur
         public static readonly string App = Path.Combine(Racine, "app");
         public static readonly string Java = Path.Combine(App, @"java\bin\java.exe");
@@ -483,14 +498,14 @@ namespace SurvieGifi
         const int MinutesEntreImports = 2;     // sauvegardes faites dans le jeu envoyées au cloud au plus tous les…
 
         bool EstSotf { get { return actuel != null && actuel.Sotf; } }
-        PartieSotf Partie { get { return EstSotf ? partie ?? (partie = new PartieSotf(Ici.Dossier)) : null; } }
+        PartieSotf Partie { get { return EstSotf ? partie ?? (partie = new PartieSotf(Ici.Dossier, Ici.SotfInstallee)) : null; } }
 
         public FenetrePrincipale(Options options)
         {
             this.options = options;
             apercu = options.Apercu;
             float echelle = DeviceDpi / 96f;
-            Text = "Serveur Minecraft";
+            Text = Chemins.NomAppli;
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); }
             catch { }
             BackColor = Fond;
@@ -555,7 +570,7 @@ namespace SurvieGifi
             catch (Exception ex)
             {
                 MessageBox.Show(this, "Impossible d'afficher l'interface (WebView2) :\n" + ex.Message,
-                    "Serveur Minecraft", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    Chemins.NomAppli, MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
@@ -866,7 +881,7 @@ namespace SurvieGifi
             port = LirePropriete("server-port", 25005);
             maxJoueurs = LirePropriete("max-players", 20);
             MajDerniereSauvegarde();
-            Text = "Serveur Minecraft – " + s.Nom;
+            Text = Chemins.NomAppli + " – " + s.Nom;
             prochainSondage = prochainesInfos = DateTime.Now;
             Journal("[Appli] Serveur affiché : " + s.Nom + ".");
             if (string.IsNullOrEmpty(moi.Pseudo)) DemanderPseudo();
@@ -1330,7 +1345,7 @@ namespace SurvieGifi
                 MesServeurs.Enregistrer();
                 if (s == actuel)
                 {
-                    Text = "Serveur Minecraft – " + s.Nom;
+                    Text = Chemins.NomAppli + " – " + s.Nom;
                     EnvoyerEtat();
                 }
                 return true;
@@ -1545,10 +1560,10 @@ namespace SurvieGifi
             if (args.Contains("--apercu-sotf"))
             {
                 actuel = foret;
-                Text = "Serveur Minecraft – " + foret.Nom;
+                Text = Chemins.NomAppli + " – " + foret.Nom;
                 partieInstallee = "Normal 0 Days 15:01:02";
                 jeuVu = true;
-                Journal("[Appli] Partie « Normal 0 Days 15:01:02 » installée : dans Sons of the Forest, Multijoueur → Héberger → Charger.");
+                Journal("[Appli] Partie « Normal 0 Days 15:01:02 » installée : dans Sons of the Forest, Multijoueur → Héberger → Continuer, puis la première de la liste.");
                 Journal("[Appli] Sons of the Forest est lancé.");
                 Journal("[Appli] Partie reprise du jeu : « Normal 0 Days 15:01:02 », sauvegardée le 20/10 à 17:06:09.");
                 Journal("[Appli] Sauvegarde envoyée au cloud (génération 3).");
@@ -1565,13 +1580,13 @@ namespace SurvieGifi
                 // Un serveur arrêté : Test, sans adresse (« Lui donner une adresse » de l'admin), ou
                 // celui de --serveur= (creatif : « Retirer l'adresse »).
                 actuel = (options.Serveur != null ? MesServeurs.Trouver(options.Serveur) : null) ?? MesServeurs.Trouver("test");
-                Text = "Serveur Minecraft – " + actuel.Nom;
+                Text = Chemins.NomAppli + " – " + actuel.Nom;
                 Journal("[Appli] Prêt. Clique sur Démarrer pour lancer le serveur.");
                 EnvoyerEtat();
                 return;
             }
             actuel = lagon;
-            Text = "Serveur Minecraft – " + lagon.Nom;
+            Text = Chemins.NomAppli + " – " + lagon.Nom;
             pluginsEnRetard = new List<string> { "Geyser 2.12.0 (build 1265)", "ViaVersion 5.12.1", "ViaBackwards 5.12.1" };
             if (args.Contains("--apercu-arrete"))
             {
@@ -2527,7 +2542,7 @@ namespace SurvieGifi
             prochaineSynchro = DateTime.Now.Add(IntervalleImports());
             synchro.EnvoiEnAttente = true;
             synchro.SauverEtat();
-            Journal("[Appli] Partie « " + nom + " » installée : dans Sons of the Forest, Multijoueur → Héberger → Charger.");
+            Journal("[Appli] Partie « " + nom + " » installée : dans Sons of the Forest, Multijoueur → Héberger → Continuer, puis la première de la liste.");
             ChangerEtat(Etat.EnLigne, "Lance Sons of the Forest et charge la partie « " + nom + " ».");
             EmpecherVeille(true);
             if (options.AutoArret > 0) PlusTard(options.AutoArret, TerminerSotf);
@@ -2840,7 +2855,7 @@ namespace SurvieGifi
             passageDepuis = Epoque();
             prochainSignal = DateTime.Now.AddSeconds(3);
             Journal("[Appli] Passage de main proposé : en attente de quelqu'un pour reprendre le serveur…");
-            EnvoyerCommande("say " + moi.Pseudo + " arrête d'héberger. Pour garder le serveur allumé, ouvre l'appli Serveur Minecraft et clique sur « Prendre le relais ».");
+            EnvoyerCommande("say " + moi.Pseudo + " arrête d'héberger. Pour garder le serveur allumé, ouvre l'appli " + Chemins.NomAppli + " et clique sur « Prendre le relais ».");
             EnvoyerEtat();
         }
 
@@ -3124,7 +3139,8 @@ namespace SurvieGifi
                 {
                     Journal("[Appli] Mise à jour installée : redémarrage de l'appli.");
                     var args = Environment.GetCommandLineArgs().Skip(1).Where(a => a != "--redemarrage").Concat(new[] { "--redemarrage" });
-                    Process.Start(Application.ExecutablePath, string.Join(" ", args));
+                    // L'exe du nouveau nom s'il est là : c'est par ici que l'ancien nom passe au nouveau.
+                    Process.Start(File.Exists(Chemins.Exe) ? Chemins.Exe : Application.ExecutablePath, Program.Arguments(args));
                     relancee = true;
                     fermetureForcee = true;
                     Close();

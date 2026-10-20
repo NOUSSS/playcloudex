@@ -1,5 +1,5 @@
-SERVEUR MINECRAFT (serveurs partagés entre potes)
-=================================================
+SERVEURS DE JEU (Minecraft, Sons of the Forest)
+===============================================
 
 Un serveur n'est pas sur un seul PC : n'importe qui ayant l'appli peut
 l'héberger sur le sien, un seul à la fois. Le monde est rangé dans le cloud
@@ -17,7 +17,7 @@ Survie Lagon :
 INSTALLER
 ---------
 1. Dézippe le dossier où tu veux (par exemple dans Documents).
-2. Double-clic sur "Serveur Minecraft.exe".
+2. Double-clic sur "Serveurs de jeu.exe".
    Windows peut afficher "Windows a protégé votre PC" (l'appli n'est pas
    signée) : clique sur "Informations complémentaires" puis sur
    "Exécuter quand même". C'est à faire une seule fois.
@@ -30,6 +30,8 @@ INSTALLER
 Rien d'autre à installer ni à configurer. L'appli marche sur Windows 10 et 11.
 Si tu avais déjà l'appli avant les codes d'accès, rien à faire : ton serveur
 apparaît tout seul dans la liste.
+L'appli s'appelait avant "Serveur Minecraft.exe" : elle prend son nouveau nom
+toute seule à sa mise à jour. Refais juste tes raccourcis, s'il y en a.
 
 
 PLUSIEURS SERVEURS
@@ -100,7 +102,7 @@ du jeu. L'appli fait voyager la partie et les personnages :
   - "Libre" : clique sur "Héberger chez moi". L'appli met la dernière
     version de la partie dans tes sauvegardes du jeu, avec TON personnage
     (inventaire, vie, position). Dans le jeu : Multijoueur → Héberger →
-    Charger, la partie tout en haut de la liste.
+    Continuer, puis la partie tout en haut de la liste.
   - Pendant la partie, chaque sauvegarde faite dans le jeu part au cloud
     (au plus tard 2 minutes après).
   - Pour finir : sauvegarde, puis quitte le jeu. L'appli envoie la partie
@@ -139,7 +141,7 @@ de la même version.
 
 CONTENU DU DOSSIER
 ------------------
-Serveur Minecraft.exe   L'appli.
+Serveurs de jeu.exe   L'appli.
 serveurs\<serveur>\     Chaque serveur (monde dans serveurs\<serveur>\world),
                         récupéré du cloud quand tu l'héberges.
 sauvegardes\<serveur>\  Les sauvegardes de ce serveur sur ce PC.

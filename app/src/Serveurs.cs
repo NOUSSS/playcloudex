@@ -121,7 +121,7 @@ namespace SurvieGifi
     // cloud), app\serveurs\<id> (état propre à ce PC) et sauvegardes\<id>.
     class ServeurLocal
     {
-        public string Id, Dossier, Sauvegardes, Index, Manifeste, EtatLocal, Envoi, Playit;
+        public string Id, Dossier, Sauvegardes, Index, Manifeste, EtatLocal, Envoi, Playit, SotfInstallee;
 
         public static ServeurLocal Pour(string id)
         {
@@ -135,7 +135,8 @@ namespace SurvieGifi
                 Manifeste = Path.Combine(etat, "manifeste.json"),
                 EtatLocal = Path.Combine(etat, "etat.json"),
                 Envoi = Path.Combine(etat, "envoi"),
-                Playit = Path.Combine(etat, "playit.toml")
+                Playit = Path.Combine(etat, "playit.toml"),
+                SotfInstallee = Path.Combine(etat, "sotf-installee.json")   // Sons of the Forest, voir PartieSotf
             };
             // Ancien rangement pas encore déplacé (voir Migration) : on travaille dessus tel quel.
             if (Migration.AncienRangement(id))

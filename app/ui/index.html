@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Serveur Minecraft</title>
+<title>Serveurs de jeu</title>
 <!-- Polices de Google Fonts ; sans internet, l'interface retombe sur Segoe UI. -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -450,7 +450,7 @@
 <section class="accueil" id="accueil" hidden>
   <div class="carte pierre">
     <span class="case"><img src="icone.png" alt=""></span>
-    <h1>Serveur Minecraft</h1>
+    <h1>Serveurs de jeu</h1>
     <p>Entre le code d'accès que t'a donné l'admin du serveur. Tu pourras en ajouter d'autres ensuite.</p>
     <form id="formCode" autocomplete="off">
       <input id="champCode" maxlength="20" spellcheck="false" placeholder="XXXX-XXXX-XXXX" aria-label="Code d'accès">
@@ -472,7 +472,7 @@
   <header class="top">
     <span class="case"><img src="icone.png" alt=""></span>
     <div class="titre">
-      <h1 id="nomServeur">Serveur Minecraft</h1>
+      <h1 id="nomServeur">Serveurs de jeu</h1>
       <p class="etat">
         <span class="pastille"></span><b id="etatTexte">Arrêté</b>
         <span id="blocJoueurs" class="mc-seul"><span class="sep">·</span> <span id="statJoueurs">0 / 20 joueurs</span></span>
@@ -746,7 +746,7 @@
     afficherAccueil(e);
     if (!e.serveur) return;
     $("nomServeur").textContent = e.serveur.nom;
-    document.title = "Serveur Minecraft – " + e.serveur.nom;
+    document.title = "Serveurs de jeu – " + e.serveur.nom;
     afficherServeurs(e);
 
     const [libelle, teinte] = texteEtat(e);
@@ -982,7 +982,7 @@
       const heberge = e.mode === "moi" && e.etat === "enligne";
       etapes.push(["<b>Héberger chez moi</b> : l'appli met la dernière version de " + nomPartie + " dans tes sauvegardes, avec ton personnage." +
         (heberge ? "" : "<span class=\"note\">Si quelqu'un héberge déjà, rejoins-le simplement dans le jeu : rien à faire ici.</span>"), heberge]);
-      etapes.push(["Dans Sons of the Forest : <b>Multijoueur → Héberger → Charger</b>, puis " + nomPartie + " (tout en haut de la liste).", heberge && s.jeuLance]);
+      etapes.push(["Dans Sons of the Forest : <b>Multijoueur → Héberger → Continuer</b>, puis " + nomPartie + " (tout en haut de la liste).", heberge && s.jeuLance]);
       etapes.push(["Les potes te rejoignent. <b>Sauvegarde</b> de temps en temps : chaque sauvegarde part au cloud.", false]);
       etapes.push(["Quand tu as fini : sauvegarde, puis quitte le jeu. L'appli envoie la partie et libère la place.", false]);
     }
@@ -1602,7 +1602,7 @@
       $("creaFin").hidden = !crea.fin;
       if (crea.fin) $("creaCode").querySelector("code").textContent = crea.code || "—";
       $("creaTexteFin").textContent = crea.fin
-        ? "Donne ce code à tes potes (avec « Serveur Minecraft.zip » s'ils n'ont pas encore l'appli). Le serveur démarre maintenant chez toi pour envoyer son monde dans le cloud"
+        ? "Donne ce code à tes potes (avec « Serveurs de jeu.zip » s'ils n'ont pas encore l'appli). Le serveur démarre maintenant chez toi pour envoyer son monde dans le cloud"
           + (crea.adresse ? " ; son adresse " + crea.adresse + " sera prête dès que le tunnel playit sera en ligne." : ".")
           + " Arrête-le quand tu veux."
           + (crea.de ? " « " + crea.de + " » n'a plus d'adresse : son monde reste dans le cloud, et tu pourras lui en redonner une." : "")
