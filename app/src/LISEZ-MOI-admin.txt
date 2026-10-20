@@ -82,6 +82,18 @@ COMMENT ÇA MARCHE
   synchronisé ni mis à jour avec l'appli : on peut l'effacer, tout revient.
   Essai sans rien lancer : "Serveurs de jeu.exe" --apercu-joueurs (lit
   serveurs\principal du dossier de l'exe).
+- Onglet « Joueurs » d'une partie Sons of the Forest (app\src\JoueursSotf.cs) :
+  même source (dossier local quand ce PC héberge, sinon dernière génération
+  du cloud). Un personnage par personnages\<pseudo>.zip, plus celui de
+  l'hôte dans monde\SaveData.zip (partie.json dit qui c'est ; le plus récent
+  gagne). Fichiers lus : PlayerInventory, PlayerState, PlayerArmourSystem,
+  PlayerClothingSystem, et dans SaveData : GameState (jour, heure, mode),
+  VailWorldSim (Kelvin, Virginia, arbres abattus), HeldOnlyItems. Noms des
+  objets traduits à la main dans ObjetsSotf.Liste (ids : GameServerKings,
+  RedLoader, SOTFEdit ; un id inconnu s'affiche « Objet n° N » : l'ajouter
+  à la liste). Icônes de SOTFEdit (dépôt figé à un commit), téléchargées à
+  la demande dans app\cache\sotf\icones. Essai : --apercu-joueurs
+  --serveur=foret (lit serveurs\foret du dossier de l'exe).
 
 
 BEDROCK : NETHERNET (BEDROCK 26.60, 27/10/2026)

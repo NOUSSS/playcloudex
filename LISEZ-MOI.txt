@@ -110,6 +110,9 @@ du jeu. L'appli fait voyager la partie et les personnages :
 Pour héberger, il faut avoir rejoint la partie au moins une fois chez
 quelqu'un, pendant qu'il sauvegardait : c'est ce qui crée ton personnage.
 Le bouton "Lancer le jeu" apparaît une fois que l'appli a vu le jeu tourner.
+L'onglet "Joueurs" montre le personnage de chacun (inventaire, armure,
+vie, faim, soif, position) et le jour de la partie, d'après la dernière
+sauvegarde envoyée. Un joueur n'y apparaît qu'après avoir hébergé une fois.
 
 
 SI ÇA COUPE

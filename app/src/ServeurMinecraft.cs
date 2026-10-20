@@ -13,7 +13,8 @@
 // Options : --apercu (interface remplie d'exemples, sans rien lancer ; --apercu-sans-adresse : le
 //               serveur Test, sans adresse, avec « Lui donner une adresse » pour l'admin ;
 //               --serveur=creatif : Créatif arrêté, avec « Retirer l'adresse » ; --apercu-joueurs : ouvert sur
-//               l'onglet Joueurs, lu dans serveurs\principal de ce dossier ; --serveur=foret : une partie
+//               l'onglet Joueurs, lu dans serveurs\principal de ce dossier (serveurs\foret avec
+//               --serveur=foret ou --apercu-sotf) ; --serveur=foret : une partie
 //               de Sons of the Forest libre ; --apercu-sotf : la même, hébergée par ce PC, jeu lancé)
 //           --publier-appli (envoie cette version de l'appli dans le cloud : mise à jour pour tous)
 //           --serveur=<id> (serveur affiché au lancement, au lieu du dernier)
@@ -456,7 +457,7 @@ namespace SurvieGifi
         // Serveur affiché (null : aucun code d'accès encore) et ses fichiers sur ce PC
         InfosServeur actuel;
         SynchroServeur synchro;
-        ServeurLocal Ici { get { return synchro.Ici; } }
+        ServeurLocal Ici { get { return synchro != null ? synchro.Ici : ServeurLocal.Pour(actuel.Id); } }   // aperçu : pas de synchro
         bool codeRefuse;                        // le Worker ne reconnaît plus le code de ce serveur
         bool migration;                         // installation d'avant les codes : on récupère le code de son serveur
         bool migrationEnCours, autresEnCours, autoLance;
@@ -1593,6 +1594,11 @@ namespace SurvieGifi
             var foret = new InfosServeur { Id = "foret", Nom = "La forêt", Jeu = "sotf" };
             MesServeurs.Liste.Add(foret);
             etatsAutres["foret"] = Resume(new Dictionary<string, object>());
+            // --apercu-joueurs : ouvert sur l'onglet Joueurs, lu dans serveurs\<id> de ce dossier.
+            Action ongletJoueurs = () =>
+            {
+                if (args.Contains("--apercu-joueurs")) Poster(new Dictionary<string, object> { { "type", "onglet" }, { "nom", "joueurs" } });
+            };
             if (args.Contains("--apercu-sotf"))
             {
                 actuel = foret;
@@ -1604,6 +1610,7 @@ namespace SurvieGifi
                 Journal("[Appli] Partie reprise du jeu : « Normal 0 Days 15:01:02 », sauvegardée le 20/10 à 17:06:09.");
                 Journal("[Appli] Sauvegarde envoyée au cloud (génération 3).");
                 ChangerEtat(Etat.EnLigne, PartieEnCours);
+                ongletJoueurs();
                 return;
             }
             etatsAutres["creatif"] = Resume(new Dictionary<string, object>
@@ -1619,6 +1626,7 @@ namespace SurvieGifi
                 Text = Chemins.NomAppli + " – " + actuel.Nom;
                 Journal("[Appli] Prêt. Clique sur Démarrer pour lancer le serveur.");
                 EnvoyerEtat();
+                ongletJoueurs();
                 return;
             }
             actuel = lagon;
@@ -1640,7 +1648,7 @@ namespace SurvieGifi
             Journal("[playit] Tunnel playit.gg prêt.");
             Journal("> say salut tout le monde");
             ChangerEtat(Etat.EnLigne, "Tunnel playit.gg prêt : tes potes peuvent se connecter.");
-            if (args.Contains("--apercu-joueurs")) Poster(new Dictionary<string, object> { { "type", "onglet" }, { "nom", "joueurs" } });
+            ongletJoueurs();
         }
 
         // ---------------------------------------------------------------- cloud : qui héberge
@@ -2128,15 +2136,16 @@ namespace SurvieGifi
 
         // Fiches des joueurs (inventaire, progrès…) lues dans les fichiers du monde : le dossier du
         // serveur quand ce PC héberge, sinon la dernière génération du cloud. Relues seulement quand
-        // le monde a changé, ou sur « Actualiser » (forcer).
+        // le monde a changé, ou sur « Actualiser » (forcer). Sons of the Forest : les personnages
+        // gardés avec la partie (FichesSotf, JoueursSotf.cs).
         bool joueursRedemandes;
 
         async void ChargerJoueurs(bool forcer)
         {
             if (actuel == null) return;
-            if (EstSotf) { PosterJoueurs("pas encore disponible pour Sons of the Forest"); return; }
             if (joueursEnCours) { joueursRedemandes = true; return; }
             var s = actuel;
+            bool sotf = EstSotf;
             bool dossierLocal = apercu || Mode() == "moi";
             long generation = apercu ? 0 : Json.Nombre(distant, "generation");
             if (!forcer && !dossierLocal && fiches != null && fichesServeur == s.Id && fichesGeneration == generation)
@@ -2147,13 +2156,13 @@ namespace SurvieGifi
             var ici = apercu ? ServeurLocal.Pour(s.Id) : synchro.Ici;
             var arbre = apercu ? null : synchro.Arbre;
             var sync = synchro;
-            var connu = pluginsManifeste;
+            var connu = sotf ? null : pluginsManifeste;   // manifeste lu pour les plugins : Minecraft seulement
             var vu = distant;
             joueursEnCours = true;
             joueursRedemandes = false;
             Poster(new Dictionary<string, object>
             {
-                { "type", "joueurs" }, { "serveur", s.Id }, { "chargement", new Dictionary<string, object> { { "texte", "Lecture du monde…" } } }
+                { "type", "joueurs" }, { "serveur", s.Id }, { "chargement", new Dictionary<string, object> { { "texte", sotf ? "Lecture de la partie…" : "Lecture du monde…" } } }
             });
             try
             {
@@ -2166,7 +2175,7 @@ namespace SurvieGifi
                         m = local != null && local.Generation == generation ? local
                             : connu != null && connu.Generation == generation ? connu : sync.Telecharger(generation);
                     }
-                    return FichesJoueurs.Lire(ici, arbre, m, (texte, fait, total) => Ui(() =>
+                    Action<string, long, long> progression = (texte, fait, total) => Ui(() =>
                     {
                         if (s != actuel || ((DateTime.Now - derniereProgJoueurs).TotalMilliseconds < 200 && fait < total)) return;
                         derniereProgJoueurs = DateTime.Now;
@@ -2175,7 +2184,8 @@ namespace SurvieGifi
                             { "type", "joueurs" }, { "serveur", s.Id },
                             { "chargement", new Dictionary<string, object> { { "texte", texte }, { "fait", fait }, { "total", total } } }
                         });
-                    }));
+                    });
+                    return sotf ? FichesSotf.Lire(ici, arbre, m, progression) : FichesJoueurs.Lire(ici, arbre, m, progression);
                 });
                 if (s != actuel) return;
                 d["source"] = dossierLocal ? "local" : "cloud";

@@ -1529,22 +1529,7 @@ namespace SurvieGifi
             else
             {
                 chemins = m.Fichiers.Keys.ToList();
-                lire = rel =>
-                {
-                    Fichier f;
-                    if (!m.Fichiers.TryGetValue(rel, out f) || f.H == null || !Regex.IsMatch(f.H, "^[0-9a-f]{64}$")) return null;
-                    utilises.Add(f.H);
-                    // Même fichier sur ce PC (monde déjà synchronisé) : pas besoin de le télécharger.
-                    try
-                    {
-                        if (arbre != null && arbre.Inclus(rel) && arbre.Empreinte(rel) == f.H)
-                            return File.ReadAllBytes(arbre.Chemin(rel));
-                    }
-                    catch { }
-                    string fichier = Path.Combine(cache, f.H);
-                    if (!File.Exists(fichier)) Nuage.RecupererObjet(f.H, fichier, null);
-                    return File.ReadAllBytes(fichier);
-                };
+                lire = LecteurCloud(m, arbre, cache, utilises);
             }
 
             // Le dossier du monde : celui qui a des joueurs (« world » d'habitude).
@@ -1616,16 +1601,42 @@ namespace SurvieGifi
                 catch { }
             }
             if (mc != null) resultat["progresDefs"] = DefinitionsProgres(mc, objets);
-
-            // Fichiers du cloud qui ne servent plus : on fait le ménage.
-            if (m != null && Directory.Exists(cache))
-                foreach (var f in Directory.GetFiles(cache))
-                    if (!utilises.Contains(Path.GetFileName(f)))
-                    {
-                        try { File.Delete(f); }
-                        catch { }
-                    }
+            if (m != null) Menage(cache, utilises);
             return resultat;
+        }
+
+        // Un fichier d'une génération du cloud (null : absent), gardé dans « cache » d'après son
+        // sha256 ; « utilises » note ceux qui servent encore. Aussi pour Sons of the Forest (FichesSotf).
+        public static Func<string, byte[]> LecteurCloud(Manifeste m, Arbre arbre, string cache, HashSet<string> utilises)
+        {
+            return rel =>
+            {
+                Fichier f;
+                if (!m.Fichiers.TryGetValue(rel, out f) || f.H == null || !Regex.IsMatch(f.H, "^[0-9a-f]{64}$")) return null;
+                utilises.Add(f.H);
+                // Même fichier sur ce PC (monde déjà synchronisé) : pas besoin de le télécharger.
+                try
+                {
+                    if (arbre != null && arbre.Inclus(rel) && arbre.Empreinte(rel) == f.H)
+                        return File.ReadAllBytes(arbre.Chemin(rel));
+                }
+                catch { }
+                string fichier = Path.Combine(cache, f.H);
+                if (!File.Exists(fichier)) Nuage.RecupererObjet(f.H, fichier, null);
+                return File.ReadAllBytes(fichier);
+            };
+        }
+
+        // Fichiers du cloud qui ne servent plus : on fait le ménage.
+        public static void Menage(string cache, HashSet<string> utilises)
+        {
+            if (!Directory.Exists(cache)) return;
+            foreach (var f in Directory.GetFiles(cache))
+                if (!utilises.Contains(Path.GetFileName(f)))
+                {
+                    try { File.Delete(f); }
+                    catch { }
+                }
         }
 
         static Dictionary<string, object> Fiche(string uuid, string nom, Dictionary<string, object> nbt, Objets objets)
