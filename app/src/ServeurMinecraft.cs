@@ -516,6 +516,9 @@ namespace SurvieGifi
         const int MinutesEntreImports = 2;     // sauvegardes faites dans le jeu envoyées au cloud au plus tous les…
 
         bool EstSotf { get { return actuel != null && actuel.Sotf; } }
+
+        // Ce qu'affiche un serveur arrêté qu'on vient d'afficher.
+        string DetailRepos { get { return EstSotf ? "Clique sur « Héberger chez moi » pour héberger la partie sur ce PC." : "Clique sur « Démarrer chez moi » pour lancer le serveur sur ce PC."; } }
         PartieSotf Partie { get { return EstSotf ? partie ?? (partie = new PartieSotf(Ici.Dossier, Ici.SotfInstallee)) : null; } }
 
         public FenetrePrincipale(Options options)
@@ -884,6 +887,7 @@ namespace SurvieGifi
             // Rien de ce qu'on savait de l'autre serveur ne vaut pour celui-ci.
             distant = null;
             erreurNuage = alerte = null;
+            detail = DetailRepos;
             codeRefuse = perdu = passage = transfert = passageExpire = relais = envoiRate = passerApresEnvoi = false;
             premierSondage = true;
             rattrapageFait = false;
@@ -1624,7 +1628,8 @@ namespace SurvieGifi
                 // celui de --serveur= (creatif : « Retirer l'adresse »).
                 actuel = (options.Serveur != null ? MesServeurs.Trouver(options.Serveur) : null) ?? MesServeurs.Trouver("test");
                 Text = Chemins.NomAppli + " – " + actuel.Nom;
-                Journal("[Appli] Prêt. Clique sur Démarrer pour lancer le serveur.");
+                detail = DetailRepos;
+                Journal("[Appli] Prêt. " + DetailRepos);
                 EnvoyerEtat();
                 ongletJoueurs();
                 return;
