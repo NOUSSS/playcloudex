@@ -4,10 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Serveurs de jeu</title>
-<!-- Polices de Google Fonts ; sans internet, l'interface retombe sur Segoe UI. -->
+<!-- Polices de Google Fonts ; sans internet, l'interface retombe sur Segoe UI (et Georgia pour
+     les titres de Sons of the Forest). Barlow et Cinzel : thème Sons of the Forest. -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400..700&family=Rubik:wght@400..600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400..700&family=Rubik:wght@400..600&family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&family=Cinzel:wght@600;700&display=swap">
 <style>
   /* Style « pixel » : panneaux de pierre en relief, cases d'inventaire creusées, boutons
      biseautés (herbe pour agir, redstone pour arrêter, pierre pour le reste), angles droits. */
@@ -458,6 +459,173 @@
     .actions .btn-main, .actions .btn-sec { flex: 1; }
   }
   @media (prefers-reduced-motion: reduce) { .spin, .prog.indet .barre i { animation: none; } }
+  /* ==================== thème Sons of the Forest (body.sotf) ====================
+     Sous-bois la nuit : mousse, écorce, os et rouge sang ; coins adoucis, bordures fines,
+     police étroite des menus du jeu (Barlow Condensed, à la place du « pixel ») et titres
+     gravés (Cinzel, comme le logo du jeu). Lisières de sapins dessinées en SVG. Rien ici ne touche
+     au thème Minecraft, sauf la vignette des parties dans la liste (.srv[data-jeu="sotf"]). */
+  body.sotf {
+    --bg: #0d1210;
+    --cote: #0a0e0c;
+    --pierre: #151c17;
+    --pierre-2: #111713;
+    --noir: #040705;
+    --creux: #0e1411;
+    --champ: #0a0f0c;
+    --console: #090c0a;
+    --text: #ebe5d5;
+    --muted: #a5a994;
+    --faint: #7b806e;
+    --green: #9cc46b;
+    --amber: #d9a54a;
+    --red: #e7826f;
+    --blue: #8fc1bb;
+    --sang: #8e1a14;
+    --sang-vif: #c0281f;
+    --lisere: rgba(235, 229, 213, .07);
+    --relief: inset 0 1px 0 rgba(235, 229, 213, .06), 0 2px 8px rgba(0, 0, 0, .35);
+    --creuse: inset 0 1px 3px rgba(0, 0, 0, .7);
+    --font: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --pixel: "Barlow Condensed", "Segoe UI", system-ui, sans-serif;
+    --titre: "Cinzel", Georgia, serif;
+    --sapins-loin: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 260 70' width='260' height='70'%3E%3Cpath fill='%231b2c22' d='M0 67H260V70H0ZM10.8 36L15.8 43.1L12.7 41.8L17.2 50.2L13.2 48.9L18.7 57.3L13.8 56L20.1 64.4L11.6 64.4L11.6 69L10 69L10 64.4L1.5 64.4L7.8 56L2.9 57.3L8.4 48.9L4.4 50.2L8.9 41.8L5.8 43.1ZM43.9 29.3L49.5 37.8L46 36.2L51.2 46.3L46.7 44.8L52.8 54.9L47.3 53.3L54.4 63.4L44.8 63.4L44.8 69L43 69L43 63.4L33.4 63.4L40.5 53.3L35 54.9L41.1 44.8L36.6 46.3L41.8 36.2L38.3 37.8ZM76.6 25.5L82.8 34.8L79 33.1L84.6 44.2L79.7 42.4L86.4 53.5L80.4 51.8L88.2 62.9L77.7 62.9L77.7 69L75.6 69L75.6 62.9L65.1 62.9L72.9 51.8L66.9 53.5L73.6 42.4L68.6 44.2L74.3 33.1L70.4 34.8ZM103.5 18.6L110.5 29.5L106.1 27.4L112.5 40.3L106.9 38.3L114.5 51.1L107.7 49.1L116.6 61.9L104.6 61.9L104.6 69L102.3 69L102.3 61.9L90.4 61.9L99.3 49.1L92.4 51.1L100 38.3L94.4 40.3L100.8 27.4L96.5 29.5ZM127.8 9.9L134.9 22.6L130.5 20.2L136.9 35.3L131.3 32.9L139 48L132.1 45.6L141 60.7L129 60.7L129 69L126.6 69L126.6 60.7L114.6 60.7L123.6 45.6L116.7 48L124.4 32.9L118.7 35.3L125.1 20.2L120.8 22.6ZM151.2 13.3L158.9 25.3L154.1 23.1L161.2 37.3L155 35.1L163.4 49.2L155.8 47L165.7 61.2L152.5 61.2L152.5 69L149.9 69L149.9 61.2L136.7 61.2L146.5 47L138.9 49.2L147.4 35.1L141.2 37.3L148.2 23.1L143.4 25.3ZM195.1 14.1L202.2 25.9L197.8 23.7L204.3 37.7L198.6 35.5L206.3 49.5L199.4 47.3L208.4 61.3L196.3 61.3L196.3 69L193.9 69L193.9 61.3L181.8 61.3L190.8 47.3L183.9 49.5L191.6 35.5L185.9 37.7L192.4 23.7L188 25.9ZM216.9 10.2L223.6 22.8L219.4 20.5L225.6 35.5L220.2 33.1L227.5 48.1L220.9 45.8L229.4 60.8L218 60.8L218 69L215.8 69L215.8 60.8L204.3 60.8L212.9 45.8L206.3 48.1L213.6 33.1L208.2 35.5L214.3 20.5L210.2 22.8ZM243.8 6.5L252.5 19.9L247.1 17.4L255 33.4L248 30.8L257.5 46.8L249 44.3L260 60.2L245.3 60.2L245.3 69L242.3 69L242.3 60.2L227.6 60.2L238.6 44.3L230.1 46.8L239.5 30.8L232.6 33.4L240.5 17.4L235.1 19.9Z'/%3E%3C/svg%3E");
+    --sapins-pres: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 44' width='200' height='44'%3E%3Cpath fill='%23070b08' d='M0 41H200V44H0ZM12.9 22L15.7 26.5L14 25.7L16.5 31L14.3 30.2L17.3 35.5L14.6 34.7L18.1 40.1L13.7 40.1L13.7 43L12.1 43L12.1 40.1L7.7 40.1L11.2 34.7L8.5 35.5L11.5 30.2L9.3 31L11.8 25.7L10.1 26.5ZM48.2 21.1L51.5 25.8L49.4 24.9L52.4 30.5L49.8 29.6L53.4 35.2L50.1 34.3L54.3 39.9L49 39.9L49 43L47.4 43L47.4 39.9L42 39.9L46.2 34.3L43 35.2L46.6 29.6L43.9 30.5L46.9 24.9L44.9 25.8ZM82.8 11.7L86.9 18.4L84.3 17.1L88.1 25.1L84.8 23.9L89.3 31.9L85.2 30.6L90.5 38.6L83.6 38.6L83.6 43L82 43L82 38.6L75.1 38.6L80.3 30.6L76.3 31.9L80.8 23.9L77.5 25.1L81.2 17.1L78.7 18.4ZM120.9 16.4L124.2 22.1L122.2 21L125.1 27.8L122.5 26.8L126 33.5L122.9 32.5L126.9 39.3L121.7 39.3L121.7 43L120.1 43L120.1 39.3L114.9 39.3L119 32.5L115.9 33.5L119.4 26.8L116.8 27.8L119.7 21L117.7 22.1ZM151.8 19.2L154.8 24.3L152.9 23.4L155.7 29.4L153.3 28.5L156.6 34.5L153.6 33.6L157.5 39.7L152.6 39.7L152.6 43L151 43L151 39.7L146 39.7L149.9 33.6L146.9 34.5L150.3 28.5L147.8 29.4L150.6 23.4L148.7 24.3ZM175 5.5L179.8 13.5L176.8 12L181.2 21.6L177.4 20.1L182.5 29.7L177.9 28.2L183.9 37.7L175.8 37.7L175.8 43L174.2 43L174.2 37.7L166.1 37.7L172.2 28.2L167.5 29.7L172.7 20.1L168.9 21.6L173.2 12L170.3 13.5Z'/%3E%3C/svg%3E");
+    background: radial-gradient(900px 520px at 100% 0, rgba(110, 140, 120, .09), transparent 70%), var(--bg);
+  }
+  /* Grain léger sur toute la fenêtre, comme une vieille pellicule. */
+  body.sotf::after { content: ""; position: fixed; inset: 0; z-index: 50; pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23g)'/%3E%3C/svg%3E"); opacity: .045; }
+  body.sotf ::selection { background: rgba(192, 40, 31, .5); }
+  body.sotf h2::before { content: ""; display: inline-block; width: 14px; height: 2px; margin: 0 9px 0 0; vertical-align: middle; background: var(--sang-vif); }
+  body.sotf h2 { font-size: 13.5px; letter-spacing: .2em; }
+  body.sotf .pierre { border: 1px solid var(--noir); border-radius: 10px; }
+  body.sotf .case { border: 1px solid var(--noir); border-radius: 8px; }
+
+  /* Boutons : bois sombre, mousse pour agir, sang pour arrêter. */
+  body.sotf .ghost, body.sotf .vert, body.sotf .danger, body.sotf .btn-main { border: 1px solid rgba(0, 0, 0, .75); border-radius: 6px; font: 600 14px var(--pixel); letter-spacing: .08em; text-transform: uppercase; }
+  body.sotf .ghost { background: linear-gradient(#302820, #241e18); box-shadow: inset 0 1px 0 rgba(255, 236, 210, .09), 0 1px 2px rgba(0, 0, 0, .4); color: #ece3d2; }
+  body.sotf .ghost:hover:not(:disabled) { background: linear-gradient(#3b3128, #2c251e); }
+  body.sotf .ghost svg { color: #c9bda6; }
+  body.sotf .vert, body.sotf .btn-main.start { background: linear-gradient(#56783b, #3d5a28); box-shadow: inset 0 1px 0 rgba(220, 255, 180, .2), 0 1px 2px rgba(0, 0, 0, .4); }
+  body.sotf .vert:hover:not(:disabled), body.sotf .btn-main.start:hover:not(:disabled) { background: linear-gradient(#60853f, #44642d); }
+  body.sotf .danger, body.sotf .btn-main.stop { background: linear-gradient(#a82a20, #7a1912); box-shadow: inset 0 1px 0 rgba(255, 190, 170, .22), 0 1px 2px rgba(0, 0, 0, .4); }
+  body.sotf .danger:hover:not(:disabled), body.sotf .btn-main.stop:hover:not(:disabled) { background: linear-gradient(#b93124, #861c14); }
+  body.sotf .btn-main.neutre { background: linear-gradient(#25221e, #1c1916); color: var(--muted); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05); }
+  body.sotf .ghost:active:not(:disabled), body.sotf .vert:active:not(:disabled), body.sotf .danger:active:not(:disabled), body.sotf .btn-main:active:not(:disabled) { box-shadow: inset 0 2px 5px rgba(0, 0, 0, .5); }
+  body.sotf .btn-main { font-size: 16px; letter-spacing: .1em; }
+  body.sotf .btn-sec { font-size: 15px; }
+  body.sotf .lien { text-decoration-color: #6d5a45; }
+
+  /* Champs (fenêtres) */
+  body.sotf .dialog input, body.sotf .dialog textarea, body.sotf .champ select, body.sotf .cmd input { border: 1px solid var(--noir); border-radius: 6px; box-shadow: inset 0 1px 3px rgba(0, 0, 0, .6); }
+  body.sotf .dialog input:focus, body.sotf .dialog textarea:focus, body.sotf .champ select:focus, body.sotf .cmd input:focus { border-color: #5f6b5d; }
+  body.sotf .suffixe { border: 1px solid var(--noir); border-radius: 6px; box-shadow: inset 0 1px 3px rgba(0, 0, 0, .6); }
+  body.sotf .dialog .suffixe input { border: 0; box-shadow: none; }
+  body.sotf .dialog .coche input { border: 1px solid var(--noir); border-radius: 4px; box-shadow: inset 0 1px 3px rgba(0, 0, 0, .6); }
+  body.sotf .dialog .coche input:checked { background: linear-gradient(#56783b, #3d5a28); box-shadow: inset 0 1px 0 rgba(220, 255, 180, .2); }
+
+  /* Liste des serveurs : la lisière de la forêt pousse au bas de la liste. Chaque ligne garde la
+     vignette de son jeu : case de pierre et police pixel pour un serveur Minecraft. */
+  body.sotf .cote { border-right: 1px solid var(--noir); background: linear-gradient(#0e1411, #090c0a); }
+  body.sotf .liste { background: var(--sapins-pres) repeat-x 0 100% / 200px 44px, linear-gradient(transparent, rgba(143, 193, 187, .1)) no-repeat 0 100% / 100% 60px, var(--sapins-loin) repeat-x -70px 100% / 260px 70px; }
+  body.sotf .srv { padding: 7px 9px; background: rgba(18, 24, 20, .9); border: 1px solid var(--noir); border-radius: 9px; box-shadow: inset 0 1px 0 var(--lisere); }
+  body.sotf .srv:hover:not(:disabled) { background: rgba(26, 34, 29, .95); }
+  body.sotf .srv.actif { background: #1a231d; border-color: #3a473c; box-shadow: inset 3px 0 0 var(--sang-vif), inset 0 1px 0 var(--lisere), 0 4px 12px rgba(0, 0, 0, .45); }
+  body.sotf .srv .nom { font-size: 17px; letter-spacing: .03em; }
+  body.sotf .srv:not([data-jeu="sotf"]) .case { border: 2px solid #0d0c0b; border-radius: 0; background: #1f1d1a; box-shadow: inset 2px 2px 0 #121110, inset -2px -2px 0 #3a3632; }
+  body.sotf .srv:not([data-jeu="sotf"]) .nom { font: 600 16px "Pixelify Sans", "Segoe UI", system-ui, sans-serif; letter-spacing: 0; }
+  body.sotf .srv:not([data-jeu="sotf"]) .lettre { font-family: "Pixelify Sans", "Segoe UI", system-ui, sans-serif; }
+  body.sotf .srv:not([data-jeu="sotf"]) .pastille { border-color: #0d0c0b; }
+  body.sotf .srv:not([data-jeu="sotf"])[data-teinte="vert"] .pastille { background: #7fd14a; }
+  body.sotf .srv:not([data-jeu="sotf"])[data-teinte="ambre"] .pastille { background: #e8b43a; }
+  /* Vignette d'une partie de Sons of the Forest, dans les deux thèmes : sapins sous une lune rouge. */
+  .srv[data-jeu="sotf"] .case { padding: 0; background: #050806; border: 1px solid #040705; border-radius: 9px; box-shadow: 0 1px 0 rgba(235, 229, 213, .06); }
+  .srv[data-jeu="sotf"] .case svg { width: 36px; height: 36px; }
+  .srv[data-jeu="sotf"] .pastille { right: -4px; bottom: -4px; border-color: #040705; border-radius: 50%; }
+  .srv[data-jeu="sotf"] .nom { font: 600 15.5px/1.25 "Cinzel", Georgia, serif; letter-spacing: .03em; }
+
+  /* En-tête : bandeau de forêt la nuit, lune de sang. */
+  body.sotf .top { position: relative; padding: 16px 18px 20px; border: 1px solid var(--noir); border-radius: 12px; box-shadow: inset 0 1px 0 var(--lisere), 0 6px 18px rgba(0, 0, 0, .35);
+    background:
+      var(--sapins-pres) repeat-x 0 100% / 160px 35px,
+      linear-gradient(transparent 50%, rgba(143, 193, 187, .12) 88%, transparent),
+      var(--sapins-loin) repeat-x -40px 100% / 230px 62px,
+      radial-gradient(circle at 63% 30%, #a3231b 0 14px, rgba(163, 35, 27, .3) 15px, rgba(163, 35, 27, .1) 34px, transparent 72px),
+      linear-gradient(#1d2d25, #111a15 75%); }
+  body.sotf .top .case { width: 64px; height: 64px; padding: 0; background: #050806; border-radius: 14px; box-shadow: 0 4px 14px rgba(0, 0, 0, .5); }
+  body.sotf .top .case svg { width: 62px; height: 62px; }
+  body.sotf .titre h1 { font: 700 32px/1.1 var(--titre); letter-spacing: .03em; text-shadow: 0 2px 10px rgba(0, 0, 0, .7); }
+  body.sotf .etat { margin-top: 8px; color: #c4c6b4; text-shadow: 0 1px 4px rgba(0, 0, 0, .9); }
+  body.sotf .etat .pastille { width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(0, 0, 0, .55); }
+  body.sotf [data-teinte="vert"] .etat .pastille { box-shadow: 0 0 0 2px rgba(0, 0, 0, .55), 0 0 9px rgba(156, 196, 107, .8); }
+  body.sotf [data-teinte="ambre"] .etat .pastille { box-shadow: 0 0 0 2px rgba(0, 0, 0, .55), 0 0 9px rgba(217, 165, 74, .7); }
+
+  /* Bandeaux et barre de progression */
+  body.sotf .detail, body.sotf .alerte { border: 1px solid var(--noir); border-radius: 9px; box-shadow: inset 0 1px 0 var(--lisere); }
+  body.sotf .detail { background: #141b17; }
+  body.sotf .detail::before, body.sotf .alerte::before { width: 8px; height: 8px; border-radius: 50%; }
+  body.sotf [data-teinte="vert"] .detail { background: #18241a; color: #d8e8c6; }
+  body.sotf [data-teinte="ambre"] .detail { background: #282013; color: #f0e1bf; }
+  body.sotf .alerte { background: #282013; color: #f0e1bf; }
+  body.sotf .alerte.info { background: #122020; color: #d3e9e6; }
+  body.sotf .alerte.ok { background: #18241a; color: #d8e8c6; }
+  body.sotf .prog .barre { height: 8px; border: 1px solid var(--noir); border-radius: 5px; background: #070a08; }
+  body.sotf .prog .barre::after { display: none; }
+  body.sotf .prog .barre i { border-radius: 5px; background: linear-gradient(90deg, #4f6e32, #a9c873); box-shadow: 0 0 8px rgba(156, 196, 107, .45); }
+  body.sotf .prog .lib span:last-child { font-size: 14px; letter-spacing: .04em; }
+
+  /* Étapes pour jouer : un sentier, l'étape en cours cerclée de rouge. */
+  body.sotf .pour-jouer { padding: 16px 18px 16px 60px; gap: 16px; background: linear-gradient(165deg, #19231d, #111813); }
+  body.sotf .pour-jouer li { min-height: 24px; }
+  body.sotf .pour-jouer li::before { left: -43px; top: -2px; width: 24px; height: 24px; background: #1b1712; border: 1.5px solid #5b4a39; border-radius: 50%; font: 700 13.5px var(--pixel); color: #cdbfa6; }
+  body.sotf .pour-jouer li:not(:last-child)::after { content: ""; position: absolute; left: -32px; top: 25px; bottom: -16px; width: 2px; background: repeating-linear-gradient(#4a3d30 0 4px, transparent 4px 8px); }
+  body.sotf .pour-jouer li.fait::before { border-color: #6f9447; background: #2b3d20; color: #d4ecb4; }
+  body.sotf .pour-jouer li.fait:not(:last-child)::after { background: #4d6a33; }
+  body.sotf .pour-jouer li:first-child:not(.fait)::before, body.sotf .pour-jouer li.fait + li:not(.fait)::before { border-color: var(--sang-vif); background: #3b100d; color: #fff; box-shadow: 0 0 0 4px rgba(192, 40, 31, .16); }
+
+  /* Journal */
+  body.sotf .console { border: 1px solid var(--noir); border-radius: 10px; background: linear-gradient(#0b0f0c, #080a09); box-shadow: inset 0 2px 10px rgba(0, 0, 0, .6); }
+  body.sotf .log { padding: 12px 16px; color: #d3cdbd; }
+  body.sotf .log .t { color: #6f7464; }
+  body.sotf .log .appli { color: #b9cb9c; }
+  body.sotf .cmd { border-top: 1px solid #1a201c; }
+
+  /* Onglet Joueurs : cartes et fiche du personnage */
+  body.sotf .jr-carte { background: rgba(18, 24, 20, .9); border: 1px solid var(--noir); border-radius: 9px; box-shadow: inset 0 1px 0 var(--lisere); }
+  body.sotf .jr-carte:hover { background: rgba(26, 34, 29, .95); }
+  body.sotf .jr-carte.actif { background: #1a231d; border-color: #3a473c; box-shadow: inset 3px 0 0 var(--sang-vif), inset 0 1px 0 var(--lisere); }
+  body.sotf .jr-carte .tete span, body.sotf .case.avatar span { border-radius: 50%; }
+  body.sotf .jr-carte .tete i { border-width: 1px; border-radius: 50%; }
+  body.sotf .jr-partie span, body.sotf .effets span, body.sotf .etiquette { border: 1px solid var(--noir); border-radius: 999px; padding: 2px 10px; }
+  body.sotf .jauges-sotf .barre { height: 10px; border: 1px solid var(--noir); border-radius: 5px; overflow: hidden; }
+  body.sotf .jauges-sotf .barre i { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2); }
+  body.sotf .chiffre, body.sotf .slot-inv { border: 1px solid var(--noir); border-radius: 6px; }
+  body.sotf .sous-onglets { border-top: 1px solid #222b25; box-shadow: none; }
+  body.sotf .sous-onglets .ghost.actif { border-color: #5f6b5d; background: linear-gradient(#3b3128, #2c251e); box-shadow: inset 0 -2px 0 var(--sang-vif); }
+  body.sotf .bloc h4, body.sotf .categorie h4 { font-size: 13.5px; letter-spacing: .16em; }
+
+  /* Onglets, toast, fenêtres */
+  body.sotf .onglets { border-bottom: 1px solid #222b25; }
+  body.sotf .onglet { top: 1px; border: 1px solid var(--noir); border-bottom: 0; border-radius: 8px 8px 0 0; background: #111713; box-shadow: none; font: 600 14px var(--pixel); letter-spacing: .1em; text-transform: uppercase; }
+  body.sotf .onglet.actif { background: var(--pierre); box-shadow: inset 0 2px 0 var(--sang-vif); }
+  body.sotf .toast { border: 1px solid var(--noir); border-radius: 8px; font: 600 14.5px var(--pixel); letter-spacing: .04em; box-shadow: 0 6px 18px rgba(0, 0, 0, .5); }
+  body.sotf .modal { background: rgba(3, 6, 4, .74); }
+  body.sotf .dialog { border: 1px solid var(--noir); border-radius: 12px; background: linear-gradient(170deg, #19221c, #121813); box-shadow: inset 0 1px 0 var(--lisere), 0 18px 48px rgba(0, 0, 0, .6); }
+  body.sotf .dialog h3 { font: 700 22px/1.25 var(--titre); letter-spacing: .03em; }
+  body.sotf .groupe { border-top: 1px solid #222b25; box-shadow: none; }
+  body.sotf .groupe h4, body.sotf .groupe summary { font-size: 13.5px; letter-spacing: .16em; }
+  body.sotf .reprise { border: 1px solid var(--noir); border-radius: 8px; background: #282013; }
+  body.sotf .reprise.libre { background: #122020; }
+  body.sotf .val { border: 1px solid var(--noir); border-radius: 8px; box-shadow: inset 0 1px 3px rgba(0, 0, 0, .6); }
+  body.sotf .etapes li .marque i { border-radius: 50%; }
+  body.sotf .choix-jeu label { border: 1px solid var(--noir); border-radius: 9px; box-shadow: inset 0 1px 0 var(--lisere); }
+  body.sotf .choix-jeu label.actif { border-color: #3a473c; box-shadow: inset 3px 0 0 var(--sang-vif), inset 0 1px 0 var(--lisere); }
+  body.sotf ::-webkit-scrollbar-thumb { background: #2c362e padding-box; border: 3px solid transparent; border-radius: 8px; box-shadow: none; }
+  body.sotf ::-webkit-scrollbar-thumb:hover { background: #3a463c padding-box; }
+
+  @media (max-width: 760px) {
+    body.sotf .cote { border-right: 0; border-bottom: 1px solid var(--noir); background: var(--sapins-pres) repeat-x 0 100% / 140px 31px, var(--sapins-loin) repeat-x -30px 100% / 180px 48px, linear-gradient(#0e1411, #090c0a); }
+    body.sotf .liste { background: none; }
+  }
 </style>
 </head>
 <body>
@@ -473,6 +641,18 @@
     <symbol id="i-folder" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.5" d="M3 5h6l2 2.5h10V19H3Z"/></symbol>
     <symbol id="i-link" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v6H4V6h6"/></g></symbol>
     <symbol id="i-relais" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"><path d="M4 8h13l-3.5-3.5M20 16H7l3.5 3.5"/></g></symbol>
+    <!-- Sons of the Forest : sapins sous une lune rouge (en-tête et liste des serveurs). -->
+    <linearGradient id="ciel-foret" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2d4637"/><stop offset=".75" stop-color="#101a14"/></linearGradient>
+    <clipPath id="coupe-foret"><rect width="32" height="32" rx="7"/></clipPath>
+    <symbol id="i-foret" viewBox="0 0 32 32">
+      <g clip-path="url(#coupe-foret)">
+        <rect width="32" height="32" fill="url(#ciel-foret)"/>
+        <circle cx="21.5" cy="9.5" r="7" fill="#c0281f" opacity=".18"/>
+        <circle cx="21.5" cy="9.5" r="4.6" fill="#b3241c"/>
+        <path fill="#17261c" d="M0 22.5Q7 18.5 14 21T32 19.5V32H0Z"/>
+        <path fill="#050806" d="M13 5l4 6h-1.6l4.2 6h-2.4l4.4 6.6h-7.5V28h-2.2v-4.4H4.4L8.8 17H6.4l4.2-6H9ZM5 13l2.7 4.4h-1l2.7 4.6H5.7V28H4.3v-6H.6l2.7-4.6h-1ZM25.5 11l3.2 5.2h-1.3l3.6 6.2h-4.7V28h-1.6v-5.6H20l3.6-6.2h-1.3ZM0 26.5Q16 24.5 32 26.5V32H0Z"/>
+      </g>
+    </symbol>
   </defs>
 </svg>
 
@@ -499,7 +679,7 @@
 
 <main class="app" id="app" data-teinte="">
   <header class="top">
-    <span class="case"><img src="icone.png" alt=""></span>
+    <span class="case"><img class="mc-seul" src="icone.png" alt=""><svg class="sotf-seul" width="62" height="62" aria-hidden="true"><use href="#i-foret"/></svg></span>
     <div class="titre">
       <h1 id="nomServeur">Serveurs de jeu</h1>
       <p class="etat">
@@ -900,7 +1080,7 @@
     const actuel = e.serveur.id;
     const lignes = (e.serveurs || []).map((s) => {
       const [texte, teinte] = s.id === actuel ? texteEtat(e) : resumeServeur(s.resume, s.jeu === "sotf");
-      return { id: s.id, nom: s.nom, texte, teinte, actif: s.id === actuel, bloque: s.id !== actuel && !e.peutChanger };
+      return { id: s.id, nom: s.nom, jeu: s.jeu === "sotf" ? "sotf" : "minecraft", texte, teinte, actif: s.id === actuel, bloque: s.id !== actuel && !e.peutChanger };
     });
     // Reconstruite seulement si elle change : un clic ne tombe pas sur un bouton remplacé.
     const cle = JSON.stringify(lignes);
@@ -912,19 +1092,25 @@
       const b = document.createElement("button");
       b.className = "srv" + (l.actif ? " actif" : "");
       b.dataset.teinte = l.teinte;
+      b.dataset.jeu = l.jeu;
       b.disabled = l.actif || l.bloque;
       if (l.actif) b.setAttribute("aria-current", "true");
       if (l.bloque) b.title = "Arrête d'abord le serveur dont tu t'occupes pour changer.";
-      // Une case d'inventaire avec l'initiale du serveur, et son état en pastille dans le coin.
+      // Minecraft : une case d'inventaire avec l'initiale du serveur ; Sons of the Forest : des
+      // sapins sous la lune. L'état en pastille dans le coin.
       const icone = document.createElement("span");
       icone.className = "case";
-      const lettre = document.createElement("span");
-      lettre.className = "lettre";
-      lettre.textContent = initiale(l.nom);
-      lettre.style.background = couleur(l.id);
+      if (l.jeu === "sotf") icone.innerHTML = '<svg aria-hidden="true"><use href="#i-foret"/></svg>';
+      else {
+        const lettre = document.createElement("span");
+        lettre.className = "lettre";
+        lettre.textContent = initiale(l.nom);
+        lettre.style.background = couleur(l.id);
+        icone.append(lettre);
+      }
       const pastille = document.createElement("span");
       pastille.className = "pastille";
-      icone.append(lettre, pastille);
+      icone.append(pastille);
       const txt = document.createElement("span");
       txt.className = "txt";
       const nom = document.createElement("span");
