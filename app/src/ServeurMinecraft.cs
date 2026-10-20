@@ -455,7 +455,7 @@ namespace SurvieGifi
         // Serveur affiché (null : aucun code d'accès encore) et ses fichiers sur ce PC
         InfosServeur actuel;
         SynchroServeur synchro;
-        ServeurLocal Ici { get { return synchro.Ici; } }
+        ServeurLocal Ici { get { return synchro != null ? synchro.Ici : ServeurLocal.Pour(actuel.Id); } }   // aperçu : pas de synchro
         bool codeRefuse;                        // le Worker ne reconnaît plus le code de ce serveur
         bool migration;                         // installation d'avant les codes : on récupère le code de son serveur
         bool migrationEnCours, autresEnCours, autoLance;
