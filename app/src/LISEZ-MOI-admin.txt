@@ -164,6 +164,15 @@ Fonctionnement (app\src\Sotf.cs) :
   tourne) : dernier import, envoi, place rendue, puis une sauvegarde client
   avec le personnage de l'hôte, pour le retrouver en rejoignant les autres.
 - Appli rouverte pendant que le jeu tourne : l'hébergement continue.
+- Tri dans le jeu (Sotf.Ranger) : à chaque hébergement, l'appli ne garde que
+  les 3 sauvegardes les plus récentes de la partie dans Multiplayer (la liste
+  "Charger le jeu"), et 3 personnages dans MultiplayerClient. Elle n'efface
+  que des sauvegardes déjà passées par elle (installées, reprises, ou
+  dépassées par une reprise) : le cloud a plus récent. Celles qu'elle n'a pas
+  vues passer (jouées sans l'appli, pas reprises après un plantage, ou là
+  avant sa première installation sur ce PC) sont notées dans
+  app\serveurs\<id>\sotf-installee.json ("gardees") et ne s'effacent jamais.
+  Les sauvegardes des autres parties ne sont jamais touchées.
 Pas encore vu en vrai : que le jeu prenne bien, en rejoignant, la sauvegarde
 client la plus récente de la partie, et qu'une partie recomposée par
 l'appli se charge sans souci (essayé sur des copies de nos sauvegardes).

@@ -24,6 +24,7 @@
 // la partie devient une nouvelle sauvegarde « Multiplayer » de ce PC. À la fin, la dernière
 // sauvegarde de la partie revient dans le dossier du serveur, le personnage de l'hôte en est tiré,
 // et une sauvegarde « client » lui est écrite : il garde son personnage quand un autre héberge.
+// Dans le jeu, l'appli ne garde que les 3 sauvegardes les plus récentes de la partie (Ranger).
 
 using System;
 using System.Collections.Generic;
@@ -302,6 +303,25 @@ namespace SurvieGifi
             }
         }
 
+        // Chaque hébergement ajoute une sauvegarde à la liste « Charger le jeu » (et une « client ») :
+        // d'une partie, on n'en garde que les « garder » plus récentes, sans jamais effacer celles de
+        // « protegees » (dossiers) ni celles des autres parties. Renvoie le nombre effacé.
+        public static int Ranger(string compte, bool client, string gameId, int garder, ICollection<string> protegees)
+        {
+            int effacees = 0;
+            foreach (var s in Lister(compte, client).Where(s => s.GameId == gameId).Skip(garder)
+                         .Where(s => !protegees.Contains(s.Dossier, StringComparer.OrdinalIgnoreCase)))
+            {
+                try
+                {
+                    Directory.Delete(s.Dossier, true);
+                    effacees++;
+                }
+                catch { }   // ouverte par le jeu : ce sera pour la prochaine fois
+            }
+            return effacees;
+        }
+
         // Le fichier vide qui nomme une sauvegarde : « Normal_0_Days_15_01_02.name » pour une
         // partie, « MultiplayerClient.name » pour un personnage.
         public static void Nommer(string dossier, string nom)
@@ -319,8 +339,12 @@ namespace SurvieGifi
         // le jeu, puis celle de la dernière sauvegarde reprise. Seules les sauvegardes plus récentes
         // ont été faites en jeu depuis : ni la partie installée, ni une partie jouée avant sans
         // l'appli ne repartent au cloud. Toutes ces heures viennent de l'horloge de ce PC, comme
-        // celles des sauvegardes de son jeu : celle du dernier hôte ne compte pas.
+        // celles des sauvegardes de son jeu : celle du dernier hôte ne compte pas. Il note aussi les
+        // sauvegardes de la partie que l'appli n'a pas vues passer (jouées sans elle, pas reprises,
+        // ou d'avant sa première installation ici) : elles ne s'effacent jamais.
         readonly string fichierInstallee;
+        // Sauvegardes de la partie gardées dans le jeu de ce PC (Multiplayer, et MultiplayerClient).
+        const int AGarder = 3;
 
         public PartieSotf(string dossier, string fichierInstallee)
         {
@@ -353,21 +377,36 @@ namespace SurvieGifi
         // sauvegarde installée : la plus récente sert alors de seuil.
         DateTimeOffset Seuil()
         {
-            try
-            {
-                var d = Json.Lire(fichierInstallee);
-                if (d != null) return d.Values.OfType<string>().Select(t => Sotf.Date(t)).DefaultIfEmpty(DateTimeOffset.MinValue).Max();
-            }
-            catch { }
-            return DateTimeOffset.MinValue;
+            return LireInstallee().Values.OfType<string>().Select(t => Sotf.Date(t)).DefaultIfEmpty(DateTimeOffset.MinValue).Max();
+        }
+
+        // Les dossiers des sauvegardes à ne jamais effacer.
+        List<string> Protegees()
+        {
+            return Json.Textes(LireInstallee(), "gardees");
+        }
+
+        Dictionary<string, object> LireInstallee()
+        {
+            try { return Json.Lire(fichierInstallee) ?? new Dictionary<string, object>(); }
+            catch { return new Dictionary<string, object>(); }
         }
 
         void NoterSeuil(DateTimeOffset date)
         {
+            Noter(date, Protegees());
+        }
+
+        void Noter(DateTimeOffset seuil, IEnumerable<string> protegees)
+        {
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(fichierInstallee));
-                Json.Ecrire(fichierInstallee, new Dictionary<string, object> { { "seuil", date.ToString("o", CultureInfo.InvariantCulture) } });
+                Json.Ecrire(fichierInstallee, new Dictionary<string, object>
+                {
+                    { "seuil", seuil.ToString("o", CultureInfo.InvariantCulture) },
+                    { "gardees", protegees.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList() }
+                });
             }
             catch { }   // au pire, la partie installée repart une fois au cloud, telle quelle
         }
@@ -494,10 +533,14 @@ namespace SurvieGifi
             // Une partie de ce PC plus récente que celle du serveur et que la dernière installée ou
             // reprise ici : jouée sans l'appli. Elle reste dans le jeu, mais ce n'est pas elle qu'on reprend.
             var avant = Seuil();
-            var locale = Sotf.Lister(compte, false).FirstOrDefault(s => s.GameId == monde.GameId);
+            var locales = Sotf.Lister(compte, false).Where(s => s.GameId == monde.GameId).ToList();
+            var locale = locales.FirstOrDefault();
             if (locale != null && locale.Date > (avant > monde.Date ? avant : monde.Date).AddSeconds(2))
                 journal("[Appli] Attention : ce PC a une sauvegarde de la partie plus récente que celle du cloud (" +
                     locale.Date.ToLocalTime().ToString("dd/MM à HH:mm") + "), sans doute jouée sans l'appli. Ce n'est pas elle qui est reprise : charge bien la partie installée maintenant (la première de la liste).");
+            // Celles que l'appli n'a pas vues passer restent dans le jeu pour de bon.
+            var protegees = Protegees();
+            protegees.AddRange(locales.Where(s => s.Date > avant).Select(s => s.Dossier));
 
             string dossier = Sotf.NouveauDossier(compte, false);
             var quand = DateTimeOffset.Now;
@@ -514,7 +557,13 @@ namespace SurvieGifi
                 catch { }
                 throw;
             }
-            NoterSeuil(quand);
+            Noter(quand, protegees);
+            // Les vieilles sauvegardes de la partie, déjà passées par l'appli (installées, reprises,
+            // ou dépassées par une reprise) : le cloud a plus récent.
+            int effacees = Sotf.Ranger(compte, false, monde.GameId, AGarder, protegees);
+            if (effacees > 0)
+                journal("[Appli] " + (effacees == 1 ? "Une vieille sauvegarde" : effacees + " vieilles sauvegardes") + " de la partie " +
+                    (effacees == 1 ? "retirée" : "retirées") + " du jeu : « Charger le jeu » en garde " + AGarder + ".");
             return monde.Nom ?? "?";
         }
 
@@ -526,11 +575,15 @@ namespace SurvieGifi
             if (compte == null || !File.Exists(Monde)) return;
             if (!string.Equals(Json.Texte(LireInfos(), "hote"), pseudo, StringComparison.OrdinalIgnoreCase)) return;
             var monde = Sotf.Lire(Monde);
-            if (Sotf.Lister(compte, true).Any(s => s.GameId == monde.GameId && s.Date >= monde.Date)) return;
-            string dossier = Sotf.NouveauDossier(compte, true);
-            Sotf.ExtrairePersonnage(Monde, Path.Combine(dossier, "SaveData.zip"));
-            Sotf.Nommer(dossier, "MultiplayerClient");
-            journal("[Appli] Ton personnage est prêt pour rejoindre la partie chez un autre.");
+            if (!Sotf.Lister(compte, true).Any(s => s.GameId == monde.GameId && s.Date >= monde.Date))
+            {
+                string dossier = Sotf.NouveauDossier(compte, true);
+                Sotf.ExtrairePersonnage(Monde, Path.Combine(dossier, "SaveData.zip"));
+                Sotf.Nommer(dossier, "MultiplayerClient");
+                journal("[Appli] Ton personnage est prêt pour rejoindre la partie chez un autre.");
+            }
+            // Les vieux personnages de la partie : le plus récent suffit, on en garde quelques-uns.
+            Sotf.Ranger(compte, true, monde.GameId, AGarder, new string[0]);
         }
     }
 }

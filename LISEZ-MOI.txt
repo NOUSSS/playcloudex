@@ -113,6 +113,9 @@ Le bouton "Lancer le jeu" apparaît une fois que l'appli a vu le jeu tourner.
 L'onglet "Joueurs" montre le personnage de chacun (inventaire, armure,
 vie, faim, soif, position) et le jour de la partie, d'après la dernière
 sauvegarde envoyée. Un joueur n'y apparaît qu'après avoir hébergé une fois.
+Dans "Charger le jeu", l'appli ne garde que les 3 dernières sauvegardes de
+la partie (le cloud a plus récent). Une partie que tu as
+jouée sans l'appli n'est jamais effacée, et tes autres parties non plus.
 
 
 SI ÇA COUPE
