@@ -208,10 +208,15 @@ async function refusCession(env, registre, id) {
   if (!s) return { erreur: "absent" };
   if (!s.playit) return { erreur: "sans-adresse" };
   if (!s.dns) return { erreur: "dns-manuel" };
+  const qui = await quiHeberge(env, id);
+  return qui ? { erreur: "heberge", pseudo: qui.pseudo } : null;
+}
+
+// Celui qui héberge le serveur ou s'apprête à le reprendre ({ pseudo… }), ou null.
+async function quiHeberge(env, id) {
   const stub = env.COORD.get(env.COORD.idFromName(id));
   const v = await (await stub.fetch(new Request("https://coordinateur/etat", { headers: { "x-salon": id } }))).json();
-  const qui = v.hebergeur || v.reserve;
-  return qui ? { erreur: "heberge", pseudo: qui.pseudo } : null;
+  return v.hebergeur || v.reserve || null;
 }
 
 // Adresses retirées par l'admin (/admin/liberer) : l'agent playit reste sur le compte, sa clé
@@ -446,14 +451,34 @@ async function routesAdmin(req, env, url) {
     if (refus) return json({ ...refus, donneur: corps.id }, 409);
     if (!env.CF_DNS) return json({ erreur: "jeton-dns" }, 409);
     const s = registre.serveurs[corps.id];
-    try { await effacerDns(env, corps.id, s.dns); }
-    catch (e) { return json({ erreur: "synchro", donneur: corps.id, detail: String(e && e.message || e) }, 409); }
-    registre.adressesLibres = adressesLibres(registre).concat({ playit: s.playit, de: corps.id, nom: s.nom, depuis: Date.now() });
+    // La clé quitte le registre d'abord : un PC qui prend la place ensuite relit le serveur
+    // (après /prendre) et n'a plus d'adresse. Puis on revérifie : celui qui a pris la place
+    // entre-temps garde la sienne, et rien n'est retiré.
+    const libre = { playit: s.playit, de: corps.id, nom: s.nom, depuis: Date.now() };
+    const avant = s.adresses;
+    const remettre = async () => {
+      registre.adressesLibres = adressesLibres(registre).filter((a) => a !== libre);
+      s.playit = libre.playit;
+      s.adresses = avant;
+      s.maj = Date.now();
+      await ecrireRegistre(env, registre);
+    };
+    registre.adressesLibres = adressesLibres(registre).concat(libre);
     s.playit = null;
     s.adresses = {};
     s.maj = Date.now();
-    derniereSynchroDns.delete(corps.id);
     await ecrireRegistre(env, registre);
+    const qui = await quiHeberge(env, corps.id).catch(() => ({ pseudo: "?" }));   // dans le doute, on n'y touche pas
+    if (qui) {
+      await remettre();
+      return json({ erreur: "heberge", pseudo: qui.pseudo, donneur: corps.id }, 409);
+    }
+    try { await effacerDns(env, corps.id, s.dns); }
+    catch (e) {
+      await remettre();
+      return json({ erreur: "synchro", donneur: corps.id, detail: String(e && e.message || e) }, 409);
+    }
+    derniereSynchroDns.delete(corps.id);
     return json({ ok: true, id: corps.id, libres: registre.adressesLibres.length });
   }
   // Réglages de tous les serveurs : playitMax, nombre d'adresses que permet le compte playit

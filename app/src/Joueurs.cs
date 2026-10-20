@@ -82,12 +82,21 @@ namespace SurvieGifi
                 return (haut << 32) | bas;
             }
 
+            // Java écrit les chaînes NBT en UTF-8 « modifié » : U+0000 sur deux octets (C0 80), et un
+            // caractère hors du plan de base (émoji) en deux demi-codets UTF-16 de trois octets chacun.
             public string Chaine()
             {
-                int n = (ushort)Court();
-                string s = Encoding.UTF8.GetString(b, p, n);
-                p += n;
-                return s;
+                int n = (ushort)Court(), fin = p + n;
+                var s = new StringBuilder(n);
+                while (p < fin)
+                {
+                    int c = b[p++];
+                    if (c >= 0xE0) { c = ((c & 0x0F) << 12) | ((b[p] & 0x3F) << 6) | (b[p + 1] & 0x3F); p += 2; }
+                    else if (c >= 0xC0) c = ((c & 0x1F) << 6) | (b[p++] & 0x3F);
+                    s.Append((char)c);
+                }
+                p = fin;
+                return s.ToString();
             }
 
             public object Valeur(byte type)

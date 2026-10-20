@@ -127,10 +127,16 @@ namespace SurvieGifi
             {
                 var etat = Interne(LireTexte(archive, FichierEtat), "GameState");
                 if (etat == null || Json.Texte(etat, "GameId") == null) throw new InvalidDataException("sauvegarde sans GameState");
-                DateTimeOffset date;
-                DateTimeOffset.TryParse(Json.Texte(etat, "SaveTime"), CultureInfo.InvariantCulture, DateTimeStyles.None, out date);
-                return new SauvegardeSotf { Zip = zip, GameId = Json.Texte(etat, "GameId"), Nom = Json.Texte(etat, "GameName"), Date = date };
+                return new SauvegardeSotf { Zip = zip, GameId = Json.Texte(etat, "GameId"), Nom = Json.Texte(etat, "GameName"), Date = Date(Json.Texte(etat, "SaveTime")) };
             }
+        }
+
+        // Une heure de sauvegarde (SaveTime du jeu, ou écrite par l'appli : heure locale avec son
+        // décalage, « 2026-10-20T18:39:44.0577655+02:00 ») ; MinValue si illisible.
+        public static DateTimeOffset Date(string texte)
+        {
+            DateTimeOffset date;
+            return DateTimeOffset.TryParse(texte, CultureInfo.InvariantCulture, DateTimeStyles.None, out date) ? date : DateTimeOffset.MinValue;
         }
 
         static ZipArchive OuvrirLecture(string zip)
@@ -309,9 +315,11 @@ namespace SurvieGifi
     class PartieSotf
     {
         public readonly string Dossier;
-        // Sur ce PC seulement (app\serveurs\<id>) : les sauvegardes du jeu écrites par Installer.
-        // Ce ne sont pas des sauvegardes faites en jeu, même la plus récente : l'importer
-        // renverrait au cloud la partie qui en vient, ou ferait croire à une partie jouée sans l'appli.
+        // Sur ce PC seulement (app\serveurs\<id>) : l'heure à laquelle Installer a mis la partie dans
+        // le jeu, puis celle de la dernière sauvegarde reprise. Seules les sauvegardes plus récentes
+        // ont été faites en jeu depuis : ni la partie installée, ni une partie jouée avant sans
+        // l'appli ne repartent au cloud. Toutes ces heures viennent de l'horloge de ce PC, comme
+        // celles des sauvegardes de son jeu : celle du dernier hôte ne compte pas.
         readonly string fichierInstallee;
 
         public PartieSotf(string dossier, string fichierInstallee)
@@ -337,44 +345,50 @@ namespace SurvieGifi
 
         static DateTimeOffset Date(Dictionary<string, object> infos)
         {
-            DateTimeOffset date;
-            return DateTimeOffset.TryParse(Json.Texte(infos, "date"), CultureInfo.InvariantCulture, DateTimeStyles.None, out date)
-                ? date : DateTimeOffset.MinValue;
+            return Sotf.Date(Json.Texte(infos, "date"));
         }
 
-        // Les sauvegardes du jeu écrites par Installer sur ce PC : dossier → heure de sauvegarde.
-        Dictionary<string, object> Installees()
+        // Les sauvegardes du jeu plus récentes que cette heure sont à reprendre (MinValue : partie
+        // jamais installée sur ce PC). Jusqu'à la version 17, le fichier donnait l'heure de chaque
+        // sauvegarde installée : la plus récente sert alors de seuil.
+        DateTimeOffset Seuil()
         {
             try
             {
                 var d = Json.Lire(fichierInstallee);
-                if (d != null) return new Dictionary<string, object>(d, StringComparer.OrdinalIgnoreCase);
+                if (d != null) return d.Values.OfType<string>().Select(t => Sotf.Date(t)).DefaultIfEmpty(DateTimeOffset.MinValue).Max();
             }
             catch { }
-            return new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+            return DateTimeOffset.MinValue;
         }
 
-        // Le jeu sauvegarde dans un nouveau dossier : une sauvegarde d'Installer garde son heure tant
-        // que le jeu ne l'a pas réécrite.
-        static bool Installee(SauvegardeSotf s, Dictionary<string, object> installees)
+        void NoterSeuil(DateTimeOffset date)
         {
-            DateTimeOffset date;
-            return s.Dossier != null
-                && DateTimeOffset.TryParse(Json.Texte(installees, s.Dossier), CultureInfo.InvariantCulture, DateTimeStyles.None, out date)
-                && Math.Abs((date - s.Date).TotalSeconds) < 1;
-        }
-
-        void NoterInstallee(string dossier, DateTimeOffset date)
-        {
-            var installees = Installees();
-            foreach (var d in installees.Keys.Where(k => !Directory.Exists(k)).ToList()) installees.Remove(d);
-            installees[dossier] = date.ToString("o", CultureInfo.InvariantCulture);
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(fichierInstallee));
-                Json.Ecrire(fichierInstallee, installees);
+                Json.Ecrire(fichierInstallee, new Dictionary<string, object> { { "seuil", date.ToString("o", CultureInfo.InvariantCulture) } });
             }
-            catch { }   // au pire, cette sauvegarde repart une fois au cloud, telle quelle
+            catch { }   // au pire, la partie installée repart une fois au cloud, telle quelle
+        }
+
+        // Les parties (GameId) des autres serveurs Sons of the Forest de ce PC.
+        HashSet<string> PartiesDesAutres()
+        {
+            var ids = new HashSet<string>();
+            string parent = Path.GetDirectoryName(Dossier);
+            if (!Directory.Exists(parent)) return ids;
+            foreach (var d in Directory.GetDirectories(parent))
+            {
+                if (string.Equals(d, Dossier, StringComparison.OrdinalIgnoreCase) || !File.Exists(Path.Combine(d, "partie.json"))) continue;
+                try
+                {
+                    string id = Json.Texte(Json.Lire(Path.Combine(d, "partie.json")), "gameId");
+                    if (id != null) ids.Add(id);
+                }
+                catch { }
+            }
+            return ids;
         }
 
         // Nom de la partie et date de sa sauvegarde, pour l'interface (null : pas encore de partie).
@@ -406,18 +420,25 @@ namespace SurvieGifi
             string gameId = Json.Texte(infos, "gameId");
             if (gameId == null && !premiere) return false;
             var parties = Sotf.Lister(compte, false);
-            if (!premiere)
+            // Première partie du serveur : pas celle d'un autre serveur de l'appli (sa partie
+            // installée est souvent la plus récente du jeu).
+            int toutes = parties.Count;
+            if (premiere)
             {
-                var installees = Installees();
-                parties = parties.Where(p => !Installee(p, installees)).ToList();
+                var autres = PartiesDesAutres();
+                parties = parties.Where(p => !autres.Contains(p.GameId)).ToList();
             }
             var derniere = gameId == null ? parties.FirstOrDefault() : parties.FirstOrDefault(p => p.GameId == gameId);
             if (derniere == null)
             {
-                if (premiere) throw new Exception("aucune partie multijoueur sur ce PC : crée-la dans le jeu (Multijoueur → Héberger), sauvegarde, puis réessaie");
+                if (premiere) throw new Exception("aucune partie multijoueur sur ce PC" + (toutes > 0 ? " (à part celles des autres serveurs de l'appli)" : "") +
+                    " : crée-la dans le jeu (Multijoueur → Héberger), sauvegarde, puis réessaie");
                 return false;
             }
-            if (File.Exists(Monde) && derniere.Date <= Date(infos)) return false;
+            // Seulement une sauvegarde faite en jeu depuis l'installation de la partie (ou la dernière
+            // reprise) sur ce PC ; sans installation notée, plus récente que celle du serveur.
+            var seuil = premiere ? DateTimeOffset.MinValue : Seuil();
+            if (File.Exists(Monde) && derniere.Date <= (seuil != DateTimeOffset.MinValue ? seuil : Date(infos))) return false;
             // Jeu lancé : la sauvegarde peut être en train de s'écrire, on attend qu'elle soit posée.
             if ((DateTime.Now - File.GetLastWriteTime(derniere.Zip)).TotalSeconds < 5 && Sotf.JeuLance()) return false;
 
@@ -435,6 +456,7 @@ namespace SurvieGifi
                 { "gameId", derniere.GameId }, { "nom", derniere.Nom }, { "hote", pseudo },
                 { "date", derniere.Date.ToString("o", CultureInfo.InvariantCulture) }
             });
+            NoterSeuil(derniere.Date);
             journal("[Appli] Partie reprise du jeu : « " + (derniere.Nom ?? "?") + " », sauvegardée le " +
                 derniere.Date.ToLocalTime().ToString("dd/MM à HH:mm:ss") + (premiere ? " (première partie du serveur)" : "") + ".");
             return true;
@@ -469,22 +491,22 @@ namespace SurvieGifi
                 : choisi.Zip == garde ? "celui gardé dans le cloud" : "celui de tes sauvegardes du jeu sur ce PC") +
                 ", sauvegardé le " + choisi.Date.ToLocalTime().ToString("dd/MM à HH:mm") + ".");
 
-            // Une partie de ce PC plus récente que celle du serveur : jouée sans l'appli. Elle reste
-            // dans le jeu, mais ce n'est pas elle qu'on reprend.
-            var installees = Installees();
-            var locale = Sotf.Lister(compte, false).FirstOrDefault(s => s.GameId == monde.GameId && !Installee(s, installees));
-            if (locale != null && locale.Date > monde.Date.AddSeconds(2))
+            // Une partie de ce PC plus récente que celle du serveur et que la dernière installée ou
+            // reprise ici : jouée sans l'appli. Elle reste dans le jeu, mais ce n'est pas elle qu'on reprend.
+            var avant = Seuil();
+            var locale = Sotf.Lister(compte, false).FirstOrDefault(s => s.GameId == monde.GameId);
+            if (locale != null && locale.Date > (avant > monde.Date ? avant : monde.Date).AddSeconds(2))
                 journal("[Appli] Attention : ce PC a une sauvegarde de la partie plus récente que celle du cloud (" +
                     locale.Date.ToLocalTime().ToString("dd/MM à HH:mm") + "), sans doute jouée sans l'appli. Ce n'est pas elle qui est reprise : charge bien la partie installée maintenant (la première de la liste).");
 
             string dossier = Sotf.NouveauDossier(compte, false);
+            var quand = DateTimeOffset.Now;
             try
             {
                 string zip = Path.Combine(dossier, "SaveData.zip");
-                Sotf.Composer(Monde, choisi.Zip == Monde ? null : choisi.Zip, zip, DateTimeOffset.Now);
+                Sotf.Composer(Monde, choisi.Zip == Monde ? null : choisi.Zip, zip, quand);
                 if (File.Exists(Miniature)) File.Copy(Miniature, Path.Combine(dossier, Sotf.Miniature), true);
                 Sotf.Nommer(dossier, monde.Nom);
-                NoterInstallee(dossier, Sotf.Lire(zip).Date);
             }
             catch
             {
@@ -492,6 +514,7 @@ namespace SurvieGifi
                 catch { }
                 throw;
             }
+            NoterSeuil(quand);
             return monde.Nom ?? "?";
         }
 

@@ -144,7 +144,23 @@ namespace SurvieGifi
         // Ligne de commande pour relancer l'appli avec ces options.
         public static string Arguments(IEnumerable<string> args)
         {
-            return string.Join(" ", args.Select(a => a.Contains(" ") ? "\"" + a + "\"" : a));
+            return string.Join(" ", args.Select(a => Citer(a)));
+        }
+
+        // Entre guillemets si besoin, lisible tel quel par Windows (CommandLineToArgvW) : les \
+        // juste avant un " ou avant le guillemet de fin sont doublés, et le " est échappé.
+        static string Citer(string a)
+        {
+            if (a.Length > 0 && a.IndexOfAny(new[] { ' ', '\t', '"' }) < 0) return a;
+            var s = new StringBuilder("\"");
+            int barres = 0;
+            foreach (char c in a)
+            {
+                if (c == '\\') { barres++; continue; }
+                s.Append('\\', c == '"' ? barres * 2 + 1 : barres).Append(c);
+                barres = 0;
+            }
+            return s.Append('\\', barres * 2).Append('"').ToString();
         }
 
         public static void JournalFichier(string ligne)
@@ -1835,11 +1851,7 @@ namespace SurvieGifi
                 partieInstallee = null;
                 jeuVu = false;
                 EmpecherVeille(false);
-                if (etat == Etat.EnLigne)
-                {
-                    var t = MettreDeCote(true);
-                    ChangerEtat(Etat.Arrete, alerte);
-                }
+                if (etat == Etat.EnLigne) MettreDeCoteSotf(alerte);
                 EnvoyerEtat();
                 return;
             }
@@ -1852,6 +1864,17 @@ namespace SurvieGifi
                 var t = Arreter(qui + " a repris le serveur : reconnecte-toi, même adresse.");
             }
             EnvoyerEtat();
+        }
+
+        // Sons of the Forest, verrou perdu en pleine partie : la partie de ce PC est mise de côté
+        // avant de revenir à l'arrêt, pour qu'un nouvel hébergement ne commence pas pendant ce temps.
+        async void MettreDeCoteSotf(string fin)
+        {
+            ChangerEtat(Etat.Envoi, "La partie de ce PC est gardée dans « sauvegardes »…");
+            try { await MettreDeCote(true); }
+            catch (Exception ex) { Journal("[Appli] La partie de ce PC n'a pas pu être mise de côté : " + ex.Message); }
+            ChangerEtat(Etat.Arrete, fin);
+            if (fermetureDemandee) Close();
         }
 
         // ---------------------------------------------------------------- démarrage
@@ -1889,7 +1912,11 @@ namespace SurvieGifi
                 ChangerEtat(Etat.Arrete, "Le code d'accès de ce serveur est refusé : demande le nouveau code à l'admin.");
                 return -1;
             }
-            return await Prendre("Réservation du serveur…");
+            long generation = await Prendre("Réservation du serveur…");
+            // Relue une fois la place prise : l'admin a pu retirer l'adresse juste avant
+            // (/admin/liberer revérifie après coup que personne n'a pris la place).
+            if (generation >= 0) await RafraichirInfos();
+            return generation;
         }
 
         // Le verrou a été perdu pendant une étape (repris par un autre PC) : ce PC s'arrête là.
@@ -2195,7 +2222,18 @@ namespace SurvieGifi
         {
             // Une partie hébergée ici et pas envoyée (appli fermée pendant la partie) : sa dernière
             // sauvegarde revient d'abord du jeu, puis part comme n'importe quel changement de ce PC.
-            if (partieSotf != null && synchro.EnvoiEnAttente) partieSotf.Importer(pseudo, false, JournalUi);
+            // Si elle ne peut pas être reprise (fichier tenu par le jeu ou Steam…), elle reste dans le
+            // jeu et la synchro se fait sans elle : sinon personne ne pourrait plus héberger.
+            for (int essai = 1; partieSotf != null && synchro.EnvoiEnAttente; essai++)
+            {
+                try { partieSotf.Importer(pseudo, false, JournalUi); break; }
+                catch (Exception ex)
+                {
+                    if (essai < 3) { Thread.Sleep(5000); continue; }
+                    JournalUi("[Appli] Dernière sauvegarde du jeu pas reprise (" + ex.Message + ") : elle reste dans les sauvegardes du jeu, synchro sans elle.");
+                    break;
+                }
+            }
             var fichiers = synchro.Analyser();
             var local = synchro.Local;
             bool changements = synchro.ChangementsLocaux(fichiers);
@@ -2537,7 +2575,7 @@ namespace SurvieGifi
                 return;
             }
             partieInstallee = nom;
-            jeuVu = false;
+            jeuVu = partieAEnvoyer = false;
             prochainJeu = DateTime.Now;
             prochaineSynchro = DateTime.Now.Add(IntervalleImports());
             synchro.EnvoiEnAttente = true;
@@ -2549,6 +2587,7 @@ namespace SurvieGifi
         }
 
         const string PartieEnCours = "Partie en cours : chaque sauvegarde faite dans le jeu part au cloud. Pour finir, sauvegarde puis quitte le jeu.";
+        bool partieAEnvoyer;   // sauvegarde reprise du jeu, pas encore dans le cloud
 
         TimeSpan IntervalleImports()
         {
@@ -2590,9 +2629,12 @@ namespace SurvieGifi
                     if (etat != Etat.EnLigne || jeton == null || synchro.Local == null) return;
                     var p = Partie;
                     string pseudo = moi.Pseudo, j = jeton;
-                    if (!await Task.Run(() => p.Importer(pseudo, false, JournalUi))) return;
+                    // Une sauvegarde reprise mais pas encore envoyée (envoi raté) repart au tour suivant.
+                    if (await Task.Run(() => p.Importer(pseudo, false, JournalUi))) partieAEnvoyer = true;
+                    if (!partieAEnvoyer) return;
                     var base_ = synchro.Local;
                     await Task.Run(() => synchro.EnvoyerTout(j, base_.Generation, base_, pseudo));
+                    partieAEnvoyer = false;
                     Journal("[Appli] Sauvegarde envoyée au cloud (génération " + synchro.Local.Generation + ").");
                 }
                 finally { verrouEnvoi.Release(); }
@@ -2626,15 +2668,10 @@ namespace SurvieGifi
             alerte = null;
             Journal("[Appli] Fin de la partie : envoi au cloud…");
             ChangerEtat(Etat.Envoi, "Envoi de la partie vers le cloud…");
-            var p = Partie;
-            string pseudo = moi.Pseudo;
-            await verrouEnvoi.WaitAsync();
-            try { await Task.Run(() => p.Importer(pseudo, false, JournalUi)); }
-            catch (Exception ex) { Journal("[Appli] Dernière sauvegarde du jeu pas reprise : " + ex.Message); }
-            finally { verrouEnvoi.Release(); }
 
             string fin;
-            if (await EnvoyerFinal())
+            // Sans la dernière sauvegarde du jeu, la place n'est pas rendue : nouvel essai comme pour un envoi raté.
+            if (await ReprendrePartie() && await EnvoyerFinal())
             {
                 Journal("[Appli] Partie envoyée au cloud (génération " + synchro.Local.Generation + ").");
                 await PreparerClientSotf();
@@ -2655,6 +2692,21 @@ namespace SurvieGifi
             else await SauvegardeLocale("auto");
             ChangerEtat(Etat.Arrete, fin);
             if ((fermetureDemandee || options.FermerApres) && !envoiRate) Close();
+        }
+
+        // Sons of the Forest, avant l'envoi final : la dernière sauvegarde du jeu revient dans le
+        // dossier du serveur. Faux si elle n'a pas pu être reprise (Minecraft : toujours vrai).
+        async Task<bool> ReprendrePartie()
+        {
+            if (!EstSotf) return true;
+            var p = Partie;
+            string pseudo = moi.Pseudo, erreur = null;
+            await verrouEnvoi.WaitAsync();
+            try { await Task.Run(() => p.Importer(pseudo, false, JournalUi)); }
+            catch (Exception ex) { erreur = ex.Message; }
+            finally { verrouEnvoi.Release(); }
+            if (erreur != null) Journal("[Appli] Dernière sauvegarde du jeu pas reprise : " + erreur);
+            return erreur == null;
         }
 
         // Partie envoyée : une sauvegarde « client » avec le personnage de ce joueur, pour qu'il le
@@ -2805,7 +2857,7 @@ namespace SurvieGifi
             if (!envoiRate || etat != Etat.Arrete || jeton == null) return;
             prochainEssaiEnvoi = DateTime.Now.AddMinutes(2);
             ChangerEtat(Etat.Envoi, "Nouvel essai d'envoi du monde…");
-            bool ok = await EnvoyerFinal();
+            bool ok = await ReprendrePartie() && await EnvoyerFinal();
             if (ok)
             {
                 Journal("[Appli] Monde envoyé au cloud (génération " + synchro.Local.Generation + ").");
@@ -3026,28 +3078,19 @@ namespace SurvieGifi
             Directory.CreateDirectory(Ici.Sauvegardes);
             string chemin = Path.Combine(Ici.Sauvegardes, prefixe + "-" + DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss") + ".zip");
             string temporaire = chemin + ".partiel";
-            string monde = Path.Combine(Ici.Dossier, "world");
+            // Minecraft : le dossier « world » (qui doit être là) et les réglages. Sons of the Forest :
+            // la sauvegarde de la partie, les personnages et partie.json.
+            var dossiers = EstSotf ? new[] { "monde", "personnages" }.Where(d => Directory.Exists(Path.Combine(Ici.Dossier, d))) : new[] { "world" };
+            var fichiers = dossiers.SelectMany(d => Directory.GetFiles(Path.Combine(Ici.Dossier, d), "*", SearchOption.AllDirectories))
+                .Concat(new[] { "partie.json", "server.properties", "ops.json", "whitelist.json", "banned-players.json", "banned-ips.json", "usercache.json" }
+                    .Select(nom => Path.Combine(Ici.Dossier, nom)).Where(File.Exists));
             using (var zip = ZipFile.Open(temporaire, ZipArchiveMode.Create))
             {
-                // Sons of the Forest : la sauvegarde de la partie, les personnages et partie.json.
-                var sotf = EstSotf ? new[] { "monde", "personnages" }.Select(d => Path.Combine(Ici.Dossier, d))
-                    .Where(Directory.Exists).SelectMany(d => Directory.GetFiles(d, "*", SearchOption.AllDirectories))
-                    .Concat(new[] { Path.Combine(Ici.Dossier, "partie.json") }.Where(File.Exists)) : null;
-                foreach (var fichier in sotf ?? Enumerable.Empty<string>())
+                foreach (var fichier in fichiers)
                 {
-                    if (fichier.EndsWith(".partiel")) continue;
+                    string nom = Path.GetFileName(fichier);
+                    if (nom == "session.lock" || nom.EndsWith(".partiel")) continue;
                     zip.CreateEntryFromFile(fichier, fichier.Substring(Ici.Dossier.Length + 1).Replace('\\', '/'), CompressionLevel.Fastest);
-                }
-                foreach (var fichier in sotf != null ? new string[0] : Directory.GetFiles(monde, "*", SearchOption.AllDirectories))
-                {
-                    if (Path.GetFileName(fichier) == "session.lock") continue;
-                    zip.CreateEntryFromFile(fichier, "world/" + fichier.Substring(monde.Length + 1).Replace('\\', '/'),
-                        CompressionLevel.Fastest);
-                }
-                foreach (var nom in new[] { "server.properties", "ops.json", "whitelist.json", "banned-players.json", "banned-ips.json", "usercache.json" })
-                {
-                    string fichier = Path.Combine(Ici.Dossier, nom);
-                    if (File.Exists(fichier)) zip.CreateEntryFromFile(fichier, nom, CompressionLevel.Fastest);
                 }
             }
             File.Move(temporaire, chemin);
