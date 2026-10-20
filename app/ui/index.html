@@ -651,26 +651,26 @@
 
   /* ---------- passage d'un thème à l'autre (View Transitions, transition()) ----------
      Vers Sons of the Forest, l'écran tombe au noir et la forêt sort de la brume ; vers Minecraft,
-     le nouvel écran se charge par bandes, comme des tronçons. Dans la fenêtre de création, seule
+     le nouvel écran se déroule de haut en bas sur l'ancien, qui s'assombrit. Dans la fenêtre de création, seule
      la fenêtre change, en plus court. */
   ::view-transition { background: #000; }
   ::view-transition-old(root), ::view-transition-new(root) { mix-blend-mode: normal; }
   html[data-passage="sotf"]::view-transition-old(root) { animation: 380ms ease-in both au-noir; }
   html[data-passage="sotf"]::view-transition-new(root) { animation: 850ms cubic-bezier(.2, .7, .2, 1) 240ms both hors-brume; }
-  html[data-passage="minecraft"]::view-transition-old(root) { animation: 480ms steps(6) both assombrir; }
-  html[data-passage="minecraft"]::view-transition-new(root) { animation: 480ms steps(8) both troncons; }
+  html[data-passage="minecraft"]::view-transition-old(root) { animation: 600ms ease-out both assombrir; }
+  html[data-passage="minecraft"]::view-transition-new(root) { animation: 600ms cubic-bezier(.4, 0, .2, 1) both deroule; }
   html[data-passage^="crea"]::view-transition { background: none; }
   html[data-passage^="crea"]::view-transition-old(root), html[data-passage^="crea"]::view-transition-new(root) { animation: none; }
   html[data-passage^="crea"] #creation .dialog { view-transition-name: creation; }
   ::view-transition-group(creation) { animation-duration: 320ms; animation-timing-function: cubic-bezier(.3, .7, .2, 1); }
   html[data-passage="crea-sotf"]::view-transition-old(creation) { animation: 200ms ease-in both au-noir; }
   html[data-passage="crea-sotf"]::view-transition-new(creation) { animation: 480ms cubic-bezier(.2, .7, .2, 1) 100ms both hors-brume; }
-  html[data-passage="crea-minecraft"]::view-transition-old(creation) { animation: 320ms steps(4) both assombrir; }
-  html[data-passage="crea-minecraft"]::view-transition-new(creation) { animation: 320ms steps(6) both troncons; }
+  html[data-passage="crea-minecraft"]::view-transition-old(creation) { animation: 380ms ease-out both assombrir; }
+  html[data-passage="crea-minecraft"]::view-transition-new(creation) { animation: 380ms cubic-bezier(.4, 0, .2, 1) both deroule; }
   @keyframes au-noir { to { opacity: 0; filter: brightness(.3) blur(3px); } }
   @keyframes hors-brume { from { opacity: 0; filter: brightness(.35) blur(12px); transform: scale(1.015); } }
   @keyframes assombrir { to { filter: brightness(.3); } }
-  @keyframes troncons { from { clip-path: inset(0 0 100% 0); } }
+  @keyframes deroule { from { clip-path: inset(0 0 100% 0); opacity: .5; } }
   @media (prefers-reduced-motion: reduce) { .sotf [data-teinte="vert"] .etat .pastille { animation: none; } }
 </style>
 </head>
