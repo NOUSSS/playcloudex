@@ -1,7 +1,7 @@
 // Onglet « Joueurs » d'une partie de Sons of the Forest : le personnage de chaque joueur (vie,
 // faim, soif, position, inventaire, armure, vêtements, objets fabriqués) et l'état de la partie
-// (jours, saison, capture de la sauvegarde, Kelvin et Virginia, avancement de l'histoire), lus
-// dans les fichiers du serveur (voir Sotf.cs) :
+// (jours, saison, capture de la sauvegarde, carte de l'île, Kelvin et Virginia, avancement de
+// l'histoire), lus dans les fichiers du serveur (voir Sotf.cs) :
 // - personnages\<pseudo>.zip : le personnage de chaque joueur qui a hébergé la partie ;
 // - monde\SaveData.zip : la partie, avec le personnage de son dernier hôte (partie.json → hote).
 // Les joueurs qui n'ont fait que rejoindre la partie gardent leur personnage sur leur PC : le
@@ -537,6 +537,65 @@ namespace SurvieGifi
         }
     }
 
+    // ---------------------------------------------------------------- carte de l'île
+
+    // Fond de carte de SOTFEdit (images/map/dark.jpg, 4096 × 4096, tiré des données de
+    // https://github.com/lmachens/sons-of-the-forest-map), téléchargé une fois dans
+    // app\cache\sotf\carte.jpg. Le passage des coordonnées du jeu aux pixels est dans la page
+    // (CARTE_SOTF, repris de CoordinateConverter de SOTFEdit).
+    static class CarteSotf
+    {
+        const string Adresse = "https://raw.githubusercontent.com/codengine/SOTFEdit/b74b6b7f5e0411d6451828dab0daf45cf38782f2/SOTFEdit/images/map/dark.jpg";
+        const string Url = "sotf/carte.jpg";
+        static DateTime dernierEchec = DateTime.MinValue;
+
+        static string Fichier { get { return Path.Combine(Chemins.Cache, @"sotf\carte.jpg"); } }
+
+        // Chemin de la carte sous https://cache.survie/, null si elle n'est pas là (GitHub injoignable :
+        // nouvel essai dans 10 minutes).
+        public static string Preparer(Action<string, long, long> progression)
+        {
+            if (File.Exists(Fichier)) return Url;
+            if ((DateTime.Now - dernierEchec).TotalMinutes < 10) return null;
+            try
+            {
+                const string texte = "Téléchargement de la carte de l'île…";
+                progression(texte, 0, 0);
+                var req = (HttpWebRequest)WebRequest.Create(Adresse);
+                req.UserAgent = "ServeurMinecraft-appli (survie-gifi)";
+                req.Timeout = 20000;
+                req.ReadWriteTimeout = 20000;
+                byte[] octets;
+                using (var rep = req.GetResponse())
+                using (var flux = rep.GetResponseStream())
+                using (var m = new MemoryStream())
+                {
+                    long total = rep.ContentLength;
+                    var tampon = new byte[65536];
+                    int n;
+                    while ((n = flux.Read(tampon, 0, tampon.Length)) > 0)
+                    {
+                        m.Write(tampon, 0, n);
+                        if (m.Length > 16 << 20) throw new IOException("carte trop grosse");
+                        if (total > 0) progression(texte, m.Length, total);
+                    }
+                    octets = m.ToArray();
+                }
+                // Seulement une image JPEG.
+                if (octets.Length < 4 || octets[0] != 0xFF || octets[1] != 0xD8) throw new IOException("pas une image JPEG");
+                Directory.CreateDirectory(Path.GetDirectoryName(Fichier));
+                File.WriteAllBytes(Fichier + ".telechargement", octets);
+                Nuage.Remplacer(Fichier + ".telechargement", Fichier);
+                return Url;
+            }
+            catch
+            {
+                dernierEchec = DateTime.Now;
+                return null;
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- fiches des joueurs
 
     static class FichesSotf
@@ -633,6 +692,11 @@ namespace SurvieGifi
             foreach (var cle in new[] { "kelvin", "virginia" })
                 objets.AddRange(Val.Liste(Json.Dico(p, cle), "objets").OfType<Dictionary<string, object>>());
             ObjetsSotf.Iconer(objets, progression);
+            if (p != null)
+            {
+                string carte = CarteSotf.Preparer(progression);
+                if (carte != null) p["carte"] = carte;
+            }
             if (m != null) FichesJoueurs.Menage(cache, utilises);
             return resultat;
         }
@@ -803,6 +867,8 @@ namespace SurvieGifi
                 { "objets", Val.Liste(a, "EquippedItems").Select(Id).Where(id => id >= 0).Select(id => (object)ObjetsSotf.Decrire(id)).ToList() }
             };
             if (stats != null && stats.ContainsKey("Affection")) c["affection"] = Math.Round(Val.Reel(stats, "Affection"), 1);
+            var pos = Position(Json.Dico(a, "Position"));
+            if (pos != null) c["pos"] = pos;
             foreach (var mem in Val.Liste(monde, "InfluenceMemory").OfType<Dictionary<string, object>>())
             {
                 if (uid == long.MinValue || Val.Entier(mem, "UniqueId", long.MinValue) != uid) continue;
@@ -825,6 +891,27 @@ namespace SurvieGifi
         static string majuscule(string t)
         {
             return t.Length == 0 ? t : char.ToUpperInvariant(t[0]) + t.Substring(1);
+        }
+
+        // {x, y, z} du jeu → [x, y, z] arrondis (y : altitude), comme la position des joueurs.
+        static object[] Position(Dictionary<string, object> p)
+        {
+            if (p == null || !p.ContainsKey("x") || !p.ContainsKey("z")) return null;
+            return new object[] { Math.Floor(Val.Reel(p, "x")), Math.Floor(Val.Reel(p, "y")), Math.Floor(Val.Reel(p, "z")) };
+        }
+
+        // Constructions en rondins, bâches… (ConstructionsSaveData.json : Structures, une liste par
+        // sorte) : la position de chacune, pour la carte.
+        static List<object> Constructions(ZipArchive zip)
+        {
+            var liste = new List<object>();
+            foreach (var sorte in Val.Liste(Interne(zip, "ConstructionsSaveData.json", "Constructions"), "Structures"))
+                foreach (var s in Val.Liste(sorte).OfType<Dictionary<string, object>>())
+                {
+                    var pos = Position(Json.Dico(s, "Position"));
+                    if (pos != null) liste.Add(pos);
+                }
+            return liste;
         }
 
         // La partie : nom, mode, jours, heure du jeu, saison, Kelvin, Virginia et avancement.
@@ -851,6 +938,8 @@ namespace SurvieGifi
             if (saison >= 0 && saison < Saisons.Length) partie["saison"] = Saisons[saison];
             string crash = Json.Texte(etat, "CrashSite"), lieu;
             if (crash != null && Crashs.TryGetValue(crash, out lieu)) partie["crash"] = lieu;
+            try { partie["constructions"] = Constructions(zip); }
+            catch { }
             // Kelvin (type 9) et Virginia (type 10) parmi les créatures du monde (le premier en vie s'il
             // y en a plusieurs).
             var monde = Interne(donnees, "VailWorldSim");

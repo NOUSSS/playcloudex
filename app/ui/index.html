@@ -450,6 +450,18 @@
   .compagnon > h4 { margin: 0; display: flex; align-items: center; gap: 10px; font: 600 20px var(--titre); letter-spacing: .08em; text-transform: uppercase; }
   .compagnon .etiquette.mort { color: var(--red); border-color: var(--sang-vif); }
   .compagnon .details { margin: 0; color: var(--muted); font-size: 13px; }
+  /* Carte de l'île (carteSotf) : le plan est zoomé d'un bloc, les repères gardent leur taille (--inverse). */
+  .zone-carte { display: flex; flex-direction: column; gap: 6px; width: min(100%, 620px); }
+  .carte-sotf { position: relative; aspect-ratio: 1; overflow: hidden; background: #3f5e88; border: 1px solid var(--trait); cursor: grab; touch-action: none; user-select: none; }
+  .carte-sotf.glisse { cursor: grabbing; }
+  .carte-sotf .plan { position: absolute; inset: 0; transform-origin: 0 0; --inverse: 1; }
+  .carte-sotf .fond { width: 100%; height: 100%; display: block; filter: saturate(.55) brightness(.72) contrast(1.08); pointer-events: none; -webkit-user-drag: none; }
+  .carte-sotf .repere { position: absolute; display: grid; place-items: center; transform: translate(-50%, -50%) scale(var(--inverse)); }
+  .carte-sotf .joueur, .carte-sotf .pnj { width: 22px; height: 22px; border: 2px solid #0b0c0c; border-radius: 50%; color: #fff; font: 700 12px var(--pixel); box-shadow: 0 0 0 1.5px var(--text), 0 3px 8px rgba(0, 0, 0, .7); z-index: 2; }
+  .carte-sotf .pnj { background: var(--text); color: #0b0c0c; box-shadow: 0 0 0 1.5px var(--sang-vif), 0 3px 8px rgba(0, 0, 0, .7); z-index: 1; }
+  .carte-sotf .joueur small { position: absolute; top: 24px; padding: 0 5px; background: rgba(5, 6, 7, .8); color: var(--text); font: 600 12px var(--font); white-space: nowrap; }
+  .carte-sotf .construction { width: 7px; height: 7px; background: #c48a4c; border: 1px solid #1a120b; }
+  .legende-carte { margin: 0; color: var(--faint); font-size: 12px; }
   .avancement { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px 22px; }
   .avancement h4 span { margin-left: 8px; color: var(--text); letter-spacing: 0; }
   .etapes-sotf { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; font-size: 13.5px; color: var(--faint); }
@@ -2708,6 +2720,111 @@
     return s;
   }
 
+  // ---- carte de l'île (CarteSotf dans JoueursSotf.cs) : fond de 4096 px de côté ; pixel = décalage
+  // + échelle × coordonnée du jeu (x vers la droite, z vers le haut), droites tirées de 11 points
+  // relevés par SOTFEdit (CoordinateConverter), à moins de 10 px près.
+
+  const CARTE_SOTF = { taille: 4096, x: [2046.728, 1.0238196], z: [2047.890, -1.0223211] };
+  const surCarte = (pos) => [(CARTE_SOTF.x[0] + CARTE_SOTF.x[1] * pos[0]) / CARTE_SOTF.taille,
+    (CARTE_SOTF.z[0] + CARTE_SOTF.z[1] * pos[2]) / CARTE_SOTF.taille];
+
+  function carteSotf(p) {
+    const cadre = elt("div", "carte-sotf");
+    const plan = elt("div", "plan");
+    plan.append(image(p.carte, "fond"));
+    cadre.append(plan);
+    const reperes = [];
+    const repere = (pos, cls, texte, bulle) => {
+      if (!pos) return null;
+      const [u, v] = surCarte(pos);
+      if (!(u >= 0 && u <= 1 && v >= 0 && v <= 1)) return null;
+      const r = elt("span", "repere " + cls, texte);
+      r.style.left = 100 * u + "%";
+      r.style.top = 100 * v + "%";
+      survol(r, () => {
+        const f = document.createDocumentFragment();
+        f.append(elt("div", "b-titre", bulle), elt("div", "c-id", "X " + pos[0] + "  Y " + pos[1] + "  Z " + pos[2]));
+        return f;
+      });
+      reperes.push([u, v]);
+      plan.append(r);
+      return r;
+    };
+    // Constructions : une marque par endroit (une cabane compte plusieurs pièces au même point).
+    const vues = new Set();
+    let constructions = 0;
+    for (const c of p.constructions || []) {
+      const cle = Math.round(c[0] / 4) + ":" + Math.round(c[2] / 4);
+      if (vues.has(cle)) continue;
+      vues.add(cle);
+      constructions++;
+      repere(c, "construction", "", "Construction");
+    }
+    for (const [nom, c] of [["Kelvin", p.kelvin], ["Virginia", p.virginia]])
+      if (c && !c.mort) repere(c.pos, "pnj", nom.charAt(0), nom);
+    for (const j of fiches.joueurs || []) {
+      const r = repere(j.pos, "joueur", (sansPoint(j.nom).charAt(0) || "?").toUpperCase(), j.nom + (j.derniere ? " · " + quand(j.derniere) : ""));
+      if (r) { r.style.background = couleur(j.nom); r.append(elt("small", "", sansPoint(j.nom))); }
+    }
+
+    // Vue : zoom à la molette (autour du pointeur), glisser pour se déplacer, double-clic pour
+    // revoir toute l'île. Au départ, cadrée sur les repères.
+    let zoom = 1, cx = .5, cy = .5;
+    const poser = () => {
+      const l = cadre.clientWidth || 1;
+      zoom = Math.max(1, Math.min(16, zoom));
+      const m = .5 / zoom;
+      cx = Math.max(m, Math.min(1 - m, cx));
+      cy = Math.max(m, Math.min(1 - m, cy));
+      plan.style.transform = "translate(" + (l / 2 - cx * l * zoom) + "px, " + (l / 2 - cy * l * zoom) + "px) scale(" + zoom + ")";
+      plan.style.setProperty("--inverse", 1 / zoom);
+    };
+    const cadrer = () => {
+      if (!reperes.length) { zoom = 1; cx = cy = .5; return poser(); }
+      const us = reperes.map((r) => r[0]), vs = reperes.map((r) => r[1]);
+      const [u0, u1, v0, v1] = [Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs)];
+      zoom = 1 / (Math.max(u1 - u0, v1 - v0) + .18);   // au moins 700 m autour des repères
+      cx = (u0 + u1) / 2;
+      cy = (v0 + v1) / 2;
+      poser();
+    };
+    cadre.addEventListener("wheel", (ev) => {
+      ev.preventDefault();
+      const b = cadre.getBoundingClientRect();
+      const l = cadre.clientWidth;
+      // Point de la carte sous le pointeur, qui doit y rester.
+      const px = ev.clientX - b.left, py = ev.clientY - b.top;
+      const u = cx + (px - l / 2) / (l * zoom), v = cy + (py - l / 2) / (l * zoom);
+      zoom *= ev.deltaY < 0 ? 1.25 : 0.8;
+      zoom = Math.max(1, Math.min(16, zoom));
+      cx = u - (px - l / 2) / (l * zoom);
+      cy = v - (py - l / 2) / (l * zoom);
+      poser();
+    }, { passive: false });
+    let glisse = null;
+    cadre.addEventListener("pointerdown", (ev) => { glisse = [ev.clientX, ev.clientY, cx, cy]; cadre.setPointerCapture(ev.pointerId); cadre.classList.add("glisse"); });
+    cadre.addEventListener("pointermove", (ev) => {
+      if (!glisse) return;
+      const l = cadre.clientWidth * zoom;
+      cx = glisse[2] - (ev.clientX - glisse[0]) / l;
+      cy = glisse[3] - (ev.clientY - glisse[1]) / l;
+      poser();
+    });
+    const lacher = () => { glisse = null; cadre.classList.remove("glisse"); };
+    cadre.addEventListener("pointerup", lacher);
+    cadre.addEventListener("pointercancel", lacher);
+    cadre.addEventListener("dblclick", () => { zoom = 1; cx = cy = .5; poser(); });
+    new ResizeObserver(poser).observe(cadre);
+    requestAnimationFrame(cadrer);
+
+    const legende = elt("p", "legende-carte",
+      "Molette : zoom · glisser : se déplacer · double-clic : toute l'île. Positions à la dernière sauvegarde de chacun"
+      + (constructions ? " ; " + constructions + (constructions > 1 ? " constructions" : " construction") : "") + ".");
+    const z = elt("div", "zone-carte");
+    z.append(cadre, legende);
+    return z;
+  }
+
   // ---- « La partie » : capture de la dernière sauvegarde, Kelvin et Virginia, avancement.
 
   const relation = (s) => s >= 50 ? "très bonne" : s >= 15 ? "bonne" : s > -15 ? "neutre" : s > -50 ? "mauvaise" : "hostile";
@@ -2766,6 +2883,11 @@
     haut.append(infos);
 
     const panneau = elt("div", "panneau");
+    if (p.carte) {
+      const b = elt("div", "bloc large");
+      b.append(elt("h4", "", "Carte de l'île"), carteSotf(p));
+      panneau.append(b);
+    }
     const compagnons = elt("div", "compagnons");
     if (p.kelvin) compagnons.append(compagnonSotf("Kelvin", p.kelvin, false));
     if (p.virginia) compagnons.append(compagnonSotf("Virginia", p.virginia, true));
