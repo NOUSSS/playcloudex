@@ -60,6 +60,19 @@ Pendant que tu héberges :
     (say salut, op Pseudo, whitelist add Pseudo…).
 
 
+LES JOUEURS
+-----------
+L'onglet "Joueurs" (sous l'état du serveur) montre chaque joueur du monde :
+inventaire, vie, faim, niveau, position, dernière mort, statistiques et
+progrès. Passe la souris sur un objet pour voir ses enchantements, ou le
+contenu d'une boîte de Shulker. Clique sur des coordonnées pour les copier.
+Le contenu des coffres de l'Ender reste privé : personne ne le voit.
+C'est lu dans le monde : celui du cloud (jusqu'à 15 minutes de retard sur
+ce qui se passe en jeu), ou celui de ton PC quand c'est toi qui héberges.
+La première fois, l'appli télécharge chez Mojang les images du jeu
+(environ 40 Mo).
+
+
 ARRÊTER, OU PASSER LA MAIN
 --------------------------
 "Arrêter" : le serveur s'arrête, le monde est enregistré puis envoyé au

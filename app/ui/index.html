@@ -163,6 +163,9 @@
   .alerte .boutons { display: flex; gap: 8px; }
 
   /* ---------- adresses ---------- */
+  .entete { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 8px; }
+  .entete h2 { margin: 0; }
+  .ghost.mini { height: 26px; padding: 0 9px; font-size: 13px; }
   .adresses { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
   .carte-adr { min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px; }
   .plateforme { display: flex; align-items: center; gap: 10px; font: 600 18px var(--pixel); }
@@ -260,6 +263,8 @@
   .reprise { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; background: #33290f; border: 2px solid var(--noir); }
   .dialog .reprise .note { color: #f3e3bf; font-size: 12.5px; }
   .reprise .champ { color: #f3e3bf; }
+  .reprise.libre { background: #12303a; }
+  .dialog .reprise.libre .note { color: #cdeef0; }
   .etapes { list-style: none; margin: 4px 0 16px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
   .etapes li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 2px 10px; color: var(--faint); }
   .etapes li .marque { width: 16px; height: 16px; display: grid; place-items: center; }
@@ -279,6 +284,119 @@
   .val code { font: 20px var(--mono); letter-spacing: .08em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .val svg { color: var(--muted); }
   .val:hover code { text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 4px; }
+
+  /* ---------- onglets : Serveur / Joueurs ---------- */
+  .onglets { display: flex; gap: 4px; margin-bottom: -6px; border-bottom: 2px solid var(--noir); }
+  .onglet { position: relative; top: 2px; height: 36px; padding: 0 16px; background: var(--pierre-2); border: 2px solid var(--noir); border-bottom: 0; color: var(--muted); font: 15px var(--pixel); box-shadow: inset 2px 2px 0 #3a3632; }
+  .onglet:hover { color: var(--text); }
+  .onglet.actif { height: 40px; margin-top: -4px; background: var(--pierre); color: var(--text); box-shadow: inset 2px 2px 0 #45413b, inset -2px 0 0 #1c1a18; }
+
+  /* ---------- onglet Joueurs ---------- */
+  .vue-joueurs { display: flex; flex-direction: column; gap: 12px; }
+  .jr-haut { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
+  .jr-haut .source { flex: 1; min-width: 220px; margin: 0; color: var(--muted); font-size: 12.5px; }
+  .jr-corps { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 14px; align-items: start; }
+  .jr-liste { display: flex; flex-direction: column; gap: 6px; }
+  .jr-carte { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 8px; background: var(--pierre-2); border: 2px solid var(--noir); box-shadow: inset 2px 2px 0 #3a3632, inset -2px -2px 0 #181715; text-align: left; }
+  .jr-carte:hover { background: var(--pierre); }
+  .jr-carte.actif { background: var(--pierre); border-color: var(--text); box-shadow: var(--relief); }
+  .jr-carte .tete { position: relative; width: 32px; height: 32px; flex: none; }
+  .jr-carte .tete img, .jr-carte .tete span { width: 32px; height: 32px; display: grid; place-items: center; image-rendering: pixelated; color: #fff; font: 700 16px var(--pixel); }
+  .jr-carte .tete i { position: absolute; right: -4px; bottom: -4px; width: 10px; height: 10px; background: var(--green); border: 2px solid var(--noir); }
+  .jr-carte .txt { min-width: 0; display: flex; flex-direction: column; }
+  .jr-carte .nom { font: 600 14.5px var(--font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .jr-carte .sous { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .jr-carte .sous.en-ligne { color: var(--green); }
+
+  .fiche { min-width: 0; display: flex; flex-direction: column; gap: 14px; padding: 16px; }
+  .fiche-haut { display: flex; gap: 18px; flex-wrap: wrap; }
+  .fiche-haut > .case { padding: 8px 14px; }
+  .fiche-haut .corps { width: 64px; height: 128px; image-rendering: pixelated; }
+  .fiche-infos { flex: 1; min-width: 250px; display: flex; flex-direction: column; gap: 8px; }
+  /* Pseudos et nombres en police normale : celle « pixel » dessine le 2 presque comme un 8. */
+  .fiche-infos h3 { margin: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font: 600 23px/1.15 var(--font); overflow-wrap: anywhere; }
+  .fiche-infos .statut { color: var(--muted); font-size: 12.5px; }
+  .fiche-infos .statut b { font-weight: 500; color: var(--green); }
+  .jauges { display: flex; flex-direction: column; gap: 3px; }
+  .jauge { display: flex; align-items: center; gap: 8px; }
+  .jauge small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .icones { display: flex; }
+  .icones.inverse { flex-direction: row-reverse; }
+  .icones span { position: relative; width: 16px; height: 18px; flex: none; }
+  .icones img { position: absolute; left: 0; top: 0; width: 18px; height: 18px; image-rendering: pixelated; }
+  .xp { display: flex; align-items: center; gap: 8px; }
+  .xp .barre-xp { position: relative; width: 182px; height: 10px; flex: none; }
+  .xp .barre-xp img { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+  .xp b { min-width: 22px; font: 700 16px var(--font); color: #80ff20; text-shadow: 2px 0 #000, -2px 0 #000, 0 2px #000, 0 -2px #000; }
+  .lieux { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; align-items: baseline; font-size: 12.5px; }
+  .lieux .k { color: var(--muted); }
+  .lieux button { padding: 0; background: none; border: 0; font: 12.5px var(--mono); text-align: left; text-decoration: underline dotted transparent; text-underline-offset: 3px; }
+  .lieux button:hover { text-decoration-color: var(--faint); }
+  .effets { display: flex; flex-wrap: wrap; gap: 6px; }
+  .effets span { padding: 1px 7px; background: var(--creux); border: 2px solid var(--noir); font-size: 12px; color: var(--violet); }
+
+  .sous-onglets { display: flex; gap: 6px; flex-wrap: wrap; padding-top: 12px; border-top: 2px solid var(--noir); box-shadow: inset 0 2px 0 #3a3632; }
+  .sous-onglets .ghost.actif { border-color: var(--text); background: #625c54; }
+  .panneau { display: flex; flex-wrap: wrap; gap: 16px 22px; align-items: flex-start; }
+  .bloc { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .bloc h4 { margin: 0; font: 600 12.5px var(--pixel); color: var(--muted); text-transform: uppercase; letter-spacing: .12em; }
+  .grille-inv { display: grid; grid-template-columns: repeat(9, 40px); gap: 2px; }
+  .grille-inv.equipement { grid-template-columns: repeat(5, 40px); }
+  .grille-inv.barre-objets { margin-top: 6px; }
+  .slot-inv { position: relative; width: 40px; height: 40px; display: grid; place-items: center; background: var(--creux); border: 2px solid var(--noir); box-shadow: var(--creuse); }
+  .slot-inv.choisi { border-color: var(--text); }
+  .slot-inv .objet { position: relative; width: 32px; height: 32px; }
+  .slot-inv .objet img { width: 32px; height: 32px; display: block; }
+  .slot-inv .sans { width: 32px; height: 32px; display: grid; place-items: center; background: #3a3632; color: var(--text); font: 600 11px var(--pixel); overflow: hidden; }
+  .slot-inv .fond { width: 32px; height: 32px; image-rendering: pixelated; opacity: .3; }
+  .slot-inv .n { position: absolute; right: 1px; bottom: -1px; font: 700 13px var(--font); color: #fff; text-shadow: 2px 2px 0 #3f3f3f; pointer-events: none; }
+  .slot-inv .usure { position: absolute; left: 6px; bottom: 4px; width: 26px; height: 4px; background: #000; }
+  .slot-inv .usure i { display: block; height: 2px; }
+  .prive { position: relative; width: max-content; }
+  .prive .grille-inv { filter: blur(3px); opacity: .6; }
+  .prive > .voile { position: absolute; inset: 0; display: grid; place-items: center; font: 600 14px var(--pixel); color: var(--text); text-shadow: 2px 2px 0 var(--noir); }
+  @keyframes reflet { from { background-position: 0 0; } to { background-position: -64px -64px; } }
+  .reflet { position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(-45deg, rgba(160, 90, 255, 0) 0 10px, rgba(185, 120, 255, .55) 16px, rgba(160, 90, 255, 0) 22px 32px); background-size: 64px 64px; mix-blend-mode: screen; -webkit-mask-size: 100% 100%; animation: reflet 2.6s linear infinite; }
+
+  .chiffres { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; width: 100%; }
+  .chiffre { padding: 7px 10px; background: var(--creux); border: 2px solid var(--noir); box-shadow: var(--creuse); }
+  .chiffre b { display: block; font: 600 17px var(--font); font-variant-numeric: tabular-nums; }
+  .chiffre span { color: var(--muted); font-size: 12px; }
+  .tops { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px 18px; width: 100%; }
+  .top-ligne { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+  .top-ligne img, .top-ligne .rien { width: 24px; height: 24px; flex: none; }
+  .top-ligne .nom { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .top-ligne b { font: 600 13px var(--font); font-variant-numeric: tabular-nums; }
+
+  .categorie { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+  .categorie h4 { margin: 0; font: 600 12.5px var(--pixel); color: var(--muted); text-transform: uppercase; letter-spacing: .12em; }
+  .categorie h4 span { margin-left: 4px; color: var(--text); letter-spacing: 0; font: 600 12.5px var(--font); }
+  .resume-progres { margin: 0; color: var(--muted); font-size: 13px; }
+  .resume-progres b { color: var(--text); font-weight: 600; }
+  .avances { display: flex; flex-wrap: wrap; gap: 3px; }
+  .avance { position: relative; width: 44px; height: 44px; display: grid; place-items: center; }
+  .avance > img.cadre { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+  .avance > img.icone { position: relative; width: 26px; height: 26px; }
+  .avance.non > img.icone { opacity: .7; }
+  .avance .part { position: absolute; right: -2px; bottom: -3px; padding: 0 3px; background: var(--noir); color: var(--amber); font: 600 10.5px var(--font); }
+  .avance.sans-cadre { background: var(--creux); border: 2px solid var(--noir); }
+
+  .bulle { position: fixed; z-index: 20; max-width: 340px; padding: 5px 8px 6px; background: rgba(16, 0, 16, .95); border: 2px solid #100010; box-shadow: inset 0 0 0 2px #2d0b5e; color: #fff; font: 13.5px/1.35 var(--font); pointer-events: none; }
+  /* Couleurs du texte de Minecraft (nom selon la rareté, lignes de l'infobulle). */
+  .bulle .b-titre { margin-bottom: 1px; font: 15px/1.3 var(--pixel); }
+  .bulle .c-uncommon { color: #ffff55; } .bulle .c-rare { color: #55ffff; } .bulle .c-epic { color: #ff55ff; }
+  .bulle .c-gris { color: #aaaaaa; } .bulle .c-bleu { color: #5555ff; } .bulle .c-violet { color: #aa00aa; font-style: italic; }
+  .bulle .c-rouge { color: #ff5555; } .bulle .c-vert { color: #55ff55; } .bulle .c-mauve { color: #aa00aa; } .bulle .c-id { color: #555555; font-size: 13px; }
+  .bulle .mini { display: grid; grid-template-columns: repeat(9, 22px); gap: 1px; margin: 4px 0 2px; }
+  .bulle .mini span { position: relative; width: 22px; height: 22px; display: grid; place-items: center; background: #2a2328; }
+  .bulle .mini img { width: 18px; height: 18px; }
+  .bulle .mini small { position: absolute; right: 0; bottom: -2px; font: 600 10px var(--font); text-shadow: 1px 1px 0 #3f3f3f; }
+
+  @media (max-width: 900px) {
+    .jr-corps { grid-template-columns: minmax(0, 1fr); }
+    .jr-liste { flex-direction: row; flex-wrap: wrap; }
+    .jr-carte { width: auto; max-width: 220px; }
+  }
 
   ::-webkit-scrollbar { width: 12px; height: 12px; }
   ::-webkit-scrollbar-thumb { background: #57524b; border: 2px solid var(--noir); box-shadow: inset 2px 2px 0 #7b746a, inset -2px -2px 0 #3a3631; }
@@ -371,8 +489,33 @@
 
   <div class="bandeaux" id="bandeaux"></div>
 
-  <section>
-    <h2>Pour se connecter</h2>
+  <nav class="onglets" role="tablist" aria-label="Vues">
+    <button class="onglet actif" id="ongletServeur" role="tab" aria-selected="true">Serveur</button>
+    <button class="onglet" id="ongletJoueurs" role="tab" aria-selected="false" title="Inventaire, statistiques et progrès de chaque joueur">Joueurs</button>
+  </nav>
+
+  <section class="vue-joueurs" id="vueJoueurs" hidden>
+    <div class="jr-haut">
+      <p class="source" id="jrSource"></p>
+      <button class="ghost mini" id="jrActualiser">Actualiser</button>
+    </div>
+    <div class="prog" id="jrProg" hidden>
+      <div class="lib"><span id="jrProgTexte"></span><span id="jrProgChiffres"></span></div>
+      <div class="barre"><i id="jrProgBarre"></i></div>
+    </div>
+    <div class="alerte" id="jrErreur" hidden><p></p></div>
+    <p class="vide" id="jrVide" hidden></p>
+    <div class="jr-corps" id="jrCorps" hidden>
+      <div class="jr-liste" id="jrListe"></div>
+      <div class="fiche pierre" id="jrFiche"></div>
+    </div>
+  </section>
+
+  <section class="vue-serveur">
+    <div class="entete">
+      <h2>Pour se connecter</h2>
+      <button class="ghost mini" id="btnRetirer" hidden>Retirer l'adresse</button>
+    </div>
     <div class="adresses">
       <div class="carte-adr pierre">
         <div class="plateforme"><svg width="20" height="20"><use href="#i-pc"/></svg>PC <span class="etiquette">Java</span></div>
@@ -393,15 +536,15 @@
     </div>
   </section>
 
-  <section class="joueurs">
-    <h2>Joueurs · <b id="nbJoueurs">0</b> / <span id="maxJoueurs">20</span></h2>
+  <section class="joueurs vue-serveur">
+    <h2>Joueurs ·<b id="nbJoueurs">0</b> / <span id="maxJoueurs">20</span></h2>
     <div class="ligne">
       <div class="hotbar" id="hotbar" aria-hidden="true"></div>
       <div class="noms" id="chips"><p class="vide">Personne pour l'instant.</p></div>
     </div>
   </section>
 
-  <section class="bas">
+  <section class="bas vue-serveur">
     <h2>Console</h2>
     <div class="console">
       <div class="log" id="log" role="log" aria-live="off"></div>
@@ -413,7 +556,7 @@
     </div>
   </section>
 
-  <footer class="foot">
+  <footer class="foot vue-serveur">
     <div class="infos">
       <span id="infoMonde">Monde : pas encore dans le cloud</span>
       <span id="sauvegarde">Aucune sauvegarde</span>
@@ -429,6 +572,7 @@
 </div>
 
 <div class="toast" id="toast" role="status"></div>
+<div class="bulle" id="bulle" hidden></div>
 
 <div class="modal" id="modal" hidden>
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="modalTitre">
@@ -456,7 +600,7 @@
           <label class="coche plein"><input type="checkbox" id="creaTunnel" checked> Joignable par internet (tunnel playit.gg)</label>
           <div class="plein reprise" id="blocReprise" hidden>
             <p class="note" id="repriseTexte"></p>
-            <label class="champ">Prendre l'adresse de<select id="creaDe"></select></label>
+            <label class="champ" id="champDe">Prendre l'adresse de<select id="creaDe"></select></label>
           </div>
         </div>
       </section>
@@ -595,6 +739,7 @@
     afficherProgression(e.progression);
     afficherBandeaux(e);
     afficherAdresses(e);
+    majBoutonRetrait(e);
 
     const joueurs = e.joueurs || [];
     const enJeu = e.mode !== "libre";
@@ -627,6 +772,7 @@
     $("blocCode").hidden = !e.serveur.code;
     $("btnCode").textContent = e.serveur.code || "—";
     if (!$("creation").hidden && $("creaSuivi").hidden) verifierCrea();
+    suivreJoueurs(e);
   }
 
   // ---------- serveurs ----------
@@ -906,7 +1052,9 @@
       slot.className = "slot";
       const nom = joueurs[i];
       if (nom) {
-        slot.title = nom.replace(/^\./, "");
+        slot.title = nom.replace(/^\./, "") + " : voir sa fiche";
+        slot.style.cursor = "pointer";
+        slot.addEventListener("click", () => ouvrirFiche(nom));
         if (etat.pseudo && nom.toLowerCase() === etat.pseudo.toLowerCase()) slot.classList.add("moi");
         slot.append(avatar(nom));
       }
@@ -923,6 +1071,9 @@
     }
     for (const nom of joueurs) {
       const ligne = document.createElement("span");
+      ligne.title = "Voir sa fiche";
+      ligne.style.cursor = "pointer";
+      ligne.addEventListener("click", () => ouvrirFiche(nom));
       const b = document.createElement("b");
       b.textContent = nom.replace(/^\./, "");
       ligne.append(b);
@@ -1030,7 +1181,8 @@
     }
     modalEchap = echap === undefined ? true : echap;
     $("modal").hidden = false;
-    (champ ? $("modalChamp") : zone.lastElementChild).focus();
+    const cible = champ ? $("modalChamp") : zone.lastElementChild;   // aucun bouton : l'appli travaille
+    if (cible) cible.focus();
   }
   function fermerModal() { $("modal").hidden = true; }
 
@@ -1224,12 +1376,23 @@
     verifierCrea();
   }
 
-  // Plus d'adresse libre sur le compte playit : celle d'un autre serveur passe au nouveau (il
-  // garde son monde). Seules celles dont le Worker tient le DNS peuvent bouger (pas Survie Lagon).
+  // Une adresse retirée (bouton « Retirer l'adresse ») attend dans le cloud : le nouveau serveur la
+  // reprend, sans rien valider sur playit.gg. Sinon, plus d'adresse libre sur le compte playit :
+  // celle d'un autre serveur passe au nouveau (il garde son monde). Seules celles dont le Worker
+  // tient le DNS peuvent bouger (pas Survie Lagon).
   function majReprise(tunnel) {
     const i = infosCrea;
-    const plein = !!(tunnel && i && !i.erreur && i.max && i.tunnels >= i.max);
-    $("blocReprise").hidden = !plein;
+    const libres = (tunnel && i && !i.erreur && i.libres) || [];
+    const libre = libres.find((a) => a.de === $("creaId").value.trim()) || libres[0];   // celle que prendra le Worker
+    const plein = !!(tunnel && i && !i.erreur && i.max && !libre && i.tunnels >= i.max);
+    $("blocReprise").hidden = !plein && !libre;
+    $("blocReprise").classList.toggle("libre", !!libre);
+    $("champDe").hidden = !plein;
+    if (libre) {
+      $("repriseTexte").textContent = "Il reprend l'adresse retirée de « " + libre.nom + " » : pas besoin de valider quoi que ce soit sur playit.gg."
+        + (libres.length > 1 ? " (" + libres.length + " adresses retirées attendent.)" : "");
+      return { plein: false, libre: true };
+    }
     if (!plein) return { plein: false };
     const adresses = i.adresses || [], cessibles = adresses.filter((a) => a.cessible);
     const sel = $("creaDe"), cle = JSON.stringify(adresses);
@@ -1281,9 +1444,11 @@
     ev.preventDefault();
     if (verifierCrea() !== null || $("creaValider").disabled) return;
     const c = { nom: $("creaNom").value.trim(), id: $("creaId").value.trim(), version: $("creaVersion").value, tunnel: $("creaTunnel").checked };
-    c.de = c.tunnel && !$("blocReprise").hidden ? $("creaDe").value || null : null;
+    const reprise = majReprise(c.tunnel);
+    c.libre = !!reprise.libre;
+    c.de = reprise.plein ? $("creaDe").value || null : null;
     const donneur = c.de && (infosCrea.adresses || []).find((a) => a.id === c.de);
-    crea = { tunnel: c.tunnel, de: donneur ? donneur.nom : null, nom: c.nom, etape: "verif", texte: "", fait: 0, total: 0 };
+    crea = { tunnel: c.tunnel, de: donneur ? donneur.nom : null, libre: c.libre, nom: c.nom, etape: "verif", texte: "", fait: 0, total: 0 };
     $("creaTitre").textContent = "Création de « " + c.nom + " »";
     $("creaForm").hidden = true;
     $("creaSuivi").hidden = false;
@@ -1302,7 +1467,7 @@
   }
 
   function afficherSuivi() {
-    const etapes = ETAPES.filter(([cle]) => cle !== "playit" || (crea.tunnel && !crea.de));
+    const etapes = ETAPES.filter(([cle]) => cle !== "playit" || (crea.tunnel && !crea.de && !crea.libre));
     const i = etapes.findIndex(([cle]) => cle === crea.etape);
     // La liste n'est refaite qu'au changement d'étape : la progression se met à jour en place.
     const cle = [crea.etape, !!crea.lien, crea.erreur, crea.fin].join("|");
@@ -1423,7 +1588,8 @@
   });
 
   // ---------- adresse d'un serveur (admin) ----------
-  // Serveur sans adresse : une neuve s'il en reste sur le compte playit, sinon celle d'un autre serveur.
+  // Serveur sans adresse : une adresse retirée s'il y en a (la sienne d'abord), une neuve s'il en
+  // reste sur le compte playit, sinon celle d'un autre serveur.
   let adresse = null;      // fenêtre ouverte : « infos » (chargement), « encours » (l'appli s'en occupe)
   let adresseDe = null;    // serveur dont l'adresse est reprise
   const titreAdresse = () => "Donner une adresse à « " + etat.serveur.nom + " »";
@@ -1439,6 +1605,14 @@
     const titre = titreAdresse(), annuler = { texte: "Annuler", action: () => { adresse = null; } };
     if (m.erreur) { ouvrirModal({ titre, texte: "Impossible de lire les adresses : " + m.erreur, boutons: [{ texte: "Fermer", action: () => { adresse = null; } }] }); return; }
     const sienne = "Son adresse sera " + m.pour + ".";
+    const libres = m.libres || [];
+    const libre = libres.find((a) => a.de === etat.serveur.id) || libres[0];   // celle que prendra le Worker
+    if (libre) {
+      ouvrirModal({ titre, texte: sienne + (libre.de === etat.serveur.id ? " Il reprend l'adresse qu'on lui avait retirée"
+        : " Il reprend l'adresse retirée de « " + libre.nom + " »") + " : rien à valider sur playit.gg.",
+        boutons: [annuler, { texte: "Reprendre l'adresse retirée", style: "vert", action: () => donnerAdresse(null, true) }] });
+      return;
+    }
     if (m.tunnels < m.max) {
       const reste = m.max - m.tunnels;
       ouvrirModal({ titre, texte: sienne + " Il reste " + reste + " adresse" + (reste > 1 ? "s" : "") + " libre" + (reste > 1 ? "s" : "") + " sur " + m.max
@@ -1454,16 +1628,16 @@
         boutons: [{ texte: "Fermer", action: () => { adresse = null; } }] });
       return;
     }
-    ouvrirModal({ titre, texte: sienne + " Les " + m.max + " adresses de ton compte playit sont prises : reprends celle d'un autre serveur. Il garde son monde dans le cloud, mais on ne pourra plus le rejoindre que depuis le PC qui l'héberge, jusqu'à ce que tu lui en redonnes une.",
+    ouvrirModal({ titre, texte: sienne + " Les " + m.max + " adresses de ton compte playit sont prises : reprends celle d'un autre serveur (ou retire-la d'abord depuis sa page, bouton « Retirer l'adresse »). Il garde son monde dans le cloud, mais on ne pourra plus le rejoindre que depuis le PC qui l'héberge, jusqu'à ce que tu lui en redonnes une.",
       boutons: [annuler].concat(cessibles.map((a) => ({ texte: "Prendre celle de « " + a.nom + " »", style: "vert", action: () => donnerAdresse(a) }))) });
   }
 
-  function donnerAdresse(a) {
+  function donnerAdresse(a, libre) {
     adresse = "encours";
     adresseDe = a;
-    ouvrirModal({ titre: titreAdresse(), texte: a ? "L'adresse de « " + a.nom + " » passe à ce serveur…" : "Connexion à playit.gg…",
+    ouvrirModal({ titre: titreAdresse(), texte: a ? "L'adresse de « " + a.nom + " » passe à ce serveur…" : libre ? "Reprise de l'adresse retirée…" : "Connexion à playit.gg…",
       boutons: [{ texte: "Annuler", action: () => { envoyer({ action: "annulerAdresse" }); return false; } }], echap: false });
-    envoyer({ action: "donnerAdresse", de: a ? a.id : null });
+    envoyer({ action: "donnerAdresse", de: a ? a.id : null, libre: !!libre });
     return false;   // la fenêtre reste ouverte : elle suit l'appli
   }
 
@@ -1480,6 +1654,545 @@
       adresse = null;
       ouvrirModal({ titre, texte: "« " + etat.serveur.nom + " » a maintenant une adresse : elle marchera dès son prochain démarrage."
         + (adresseDe ? " « " + adresseDe.nom + " » n'en a plus : son monde reste dans le cloud." : ""), boutons: [ok] });
+    }
+  }
+
+  // ---------- retirer l'adresse d'un serveur (admin) ----------
+  // Pour faire de la place sur le compte playit sans attendre de créer un serveur : son agent
+  // playit garde ses tunnels et attend dans le cloud que le prochain serveur qui a besoin d'une
+  // adresse le reprenne (celui-ci compris). Le serveur garde son monde, son code et son sous-domaine.
+  let retrait = null;   // fenêtre ouverte : « infos » (chargement), « encours » (l'appli s'en occupe)
+  const titreRetrait = () => "Retirer l'adresse de « " + etat.serveur.nom + " »";
+
+  function majBoutonRetrait(e) {
+    const b = $("btnRetirer");
+    // Survie Lagon (principal) : adresse réglée à la main, le Worker refuse de la retirer.
+    b.hidden = !(e.admin && e.serveur.tunnel && e.serveur.id !== "principal" && !e.codeRefuse && e.nuage && e.nuage.pret);
+    b.disabled = e.mode !== "libre" || !!e.reserve || retrait !== null;
+    b.title = e.mode !== "libre" ? "Arrête d'abord le serveur : personne ne doit l'héberger."
+      : "Libère son adresse playit pour un autre serveur. Son monde, son code et son sous-domaine restent.";
+  }
+
+  function ouvrirRetrait() {
+    retrait = "infos";
+    ouvrirModal({ titre: titreRetrait(), texte: "Lecture des adresses…", boutons: [{ texte: "Annuler", action: () => { retrait = null; } }] });
+    envoyer({ action: "infosAdresses" });
+  }
+
+  function infosRetrait(m) {
+    if (retrait !== "infos" || $("modal").hidden) return;
+    const titre = titreRetrait(), fermer = [{ texte: "Fermer", action: () => { retrait = null; } }];
+    if (m.erreur) { ouvrirModal({ titre, texte: "Impossible de lire les adresses : " + m.erreur, boutons: fermer }); return; }
+    const a = (m.adresses || []).find((x) => x.id === etat.serveur.id);
+    if (!a) { ouvrirModal({ titre, texte: "« " + etat.serveur.nom + " » n'a déjà plus d'adresse dans le cloud.", boutons: fermer }); return; }
+    if (!a.cessible) { ouvrirModal({ titre, texte: "L'adresse de « " + a.nom + " » est réglée à la main : elle ne peut pas être retirée.", boutons: fermer }); return; }
+    ouvrirModal({ titre, texte: "On ne pourra plus rejoindre « " + a.nom + " » que depuis le PC qui l'héberge. Son monde, son code d'accès et son sous-domaine "
+      + a.adresse + " restent. L'adresse playit attend dans le cloud : le prochain serveur créé la reprend sans passer par playit.gg, ou « Lui donner une adresse » la rend à celui-ci.",
+      boutons: [{ texte: "Annuler", action: () => { retrait = null; } }, { texte: "Retirer l'adresse", style: "danger", action: retirerAdresse }] });
+  }
+
+  function retirerAdresse() {
+    retrait = "encours";
+    ouvrirModal({ titre: titreRetrait(), texte: "Retrait de l'adresse…", boutons: [], echap: false });
+    envoyer({ action: "retirerAdresse" });
+    majBoutonRetrait(etat);
+    return false;   // la fenêtre reste ouverte : elle suit l'appli
+  }
+
+  function majRetrait(m) {
+    if (retrait !== "encours" || !(m.fini || m.erreur)) return;
+    retrait = null;
+    majBoutonRetrait(etat);
+    const titre = titreRetrait(), ok = [{ texte: "OK", style: "vert", action: () => {} }];
+    if (m.erreur) ouvrirModal({ titre, texte: "Adresse pas retirée : " + m.erreur + ".", boutons: ok });
+    else ouvrirModal({ titre, texte: "L'adresse est libre : le prochain serveur créé la reprendra. « " + etat.serveur.nom
+      + " » garde son monde, et « Lui donner une adresse » lui en redonne une.", boutons: ok });
+  }
+  $("btnRetirer").addEventListener("click", ouvrirRetrait);
+
+  // ---------- onglet Joueurs ----------
+  // Ce que le monde sait de chaque joueur, lu par l'appli dans les fichiers du monde (Joueurs.cs) :
+  // le dossier du serveur quand ce PC héberge, sinon le dernier monde envoyé au cloud. Icônes,
+  // skins et images du jeu sont dans app\cache, servi sous https://cache.survie/.
+  const CACHE = "https://cache.survie/";
+  const DIMENSIONS = { "minecraft:overworld": "Monde normal", "minecraft:the_nether": "Nether", "minecraft:the_end": "L'End" };
+  const MODES = ["Survie", "Créatif", "Aventure", "Spectateur"];
+  let onglet = "serveur";
+  let fiches = null, fichesServeur = null;   // dernière lecture de l'appli, et de quel serveur
+  let joueurChoisi = null, nomVoulu = null, sousOnglet = "inventaire";
+  let majMondeVue = null;
+
+  function elt(tag, cls, texte) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (texte != null) e.textContent = texte;
+    return e;
+  }
+  function image(chemin, cls) {
+    const i = elt("img", cls);
+    i.alt = "";
+    if (chemin) i.src = CACHE + chemin;
+    return i;
+  }
+  const nombre = (n) => Math.round(Number(n) || 0).toLocaleString("fr-FR");
+  const sansPoint = (nom) => String(nom || "").replace(/^\./, "");
+  function duree(ticks) {
+    const s = Math.floor((ticks || 0) / 20);
+    const j = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+    return j ? j + " j " + h + " h" : h ? h + " h " + String(m).padStart(2, "0") : m + " min";
+  }
+  function jour(ms) {
+    const d = new Date(ms), options = { day: "numeric", month: "long" };
+    if (d.getFullYear() !== new Date().getFullYear()) options.year = "numeric";
+    return d.toLocaleDateString("fr-FR", options);
+  }
+
+  function choisirOnglet(o) {
+    onglet = o;
+    for (const [id, nom] of [["ongletServeur", "serveur"], ["ongletJoueurs", "joueurs"]]) {
+      $(id).classList.toggle("actif", o === nom);
+      $(id).setAttribute("aria-selected", o === nom);
+    }
+    document.querySelectorAll(".vue-serveur").forEach((el) => { el.hidden = o !== "serveur"; });
+    $("vueJoueurs").hidden = o !== "joueurs";
+    cacherBulle();
+    if (o === "joueurs") {
+      majMondeVue = (etat.nuage || {}).majMonde || 0;
+      afficherVueJoueurs();
+      envoyer({ action: "joueurs" });
+    }
+  }
+  $("ongletServeur").addEventListener("click", () => choisirOnglet("serveur"));
+  $("ongletJoueurs").addEventListener("click", () => choisirOnglet("joueurs"));
+  $("jrActualiser").addEventListener("click", () => envoyer({ action: "joueurs", forcer: true }));
+
+  // Depuis la liste des joueurs connectés : sa fiche.
+  function ouvrirFiche(nom) {
+    nomVoulu = nom;
+    joueurChoisi = null;
+    choisirOnglet("joueurs");
+  }
+
+  // À chaque état : autre serveur (fiches à jeter) ou nouveau monde dans le cloud (à relire).
+  function suivreJoueurs(e) {
+    if (fichesServeur && e.serveur && e.serveur.id !== fichesServeur) {
+      fiches = fichesServeur = joueurChoisi = null;
+      afficherVueJoueurs();
+      if (onglet === "joueurs") envoyer({ action: "joueurs" });
+      return;
+    }
+    if (onglet !== "joueurs") return;
+    const maj = (e.nuage || {}).majMonde || 0;
+    if (maj !== majMondeVue) {
+      majMondeVue = maj;
+      if (e.mode !== "moi") envoyer({ action: "joueurs" });
+    }
+    afficherListeJoueurs();   // qui est en ligne
+  }
+  // Quand ce PC héberge, les fichiers changent sous nos yeux : relus chaque minute.
+  setInterval(() => { if (onglet === "joueurs" && etat.mode === "moi") envoyer({ action: "joueurs" }); }, 60000);
+
+  function recevoirJoueurs(m) {
+    if (!etat.serveur || m.serveur !== etat.serveur.id) return;
+    const prog = $("jrProg");
+    if (m.chargement) {
+      const c = m.chargement;
+      prog.hidden = false;
+      prog.classList.toggle("indet", !c.total);
+      $("jrProgTexte").textContent = c.texte || "";
+      $("jrProgChiffres").textContent = c.total ? mo(c.fait) + " / " + mo(c.total) + " · " + Math.floor(100 * c.fait / c.total) + " %" : "";
+      $("jrProgBarre").style.width = c.total ? Math.min(100, 100 * c.fait / c.total) + "%" : "";
+      $("jrActualiser").disabled = true;
+      return;
+    }
+    prog.hidden = true;
+    $("jrActualiser").disabled = false;
+    const err = $("jrErreur");
+    err.hidden = !m.erreur;
+    err.querySelector("p").textContent = m.erreur ? "Lecture du monde impossible : " + m.erreur + "." : "";
+    if (!m.donnees) return;
+    const nouveau = !fiches || m.donnees.lu !== fiches.lu;
+    fiches = m.donnees;
+    fichesServeur = m.serveur;
+    if (nouveau) afficherVueJoueurs();
+  }
+
+  function enLigne() {
+    return new Set((etat.mode !== "libre" ? etat.joueurs || [] : []).map((n) => n.toLowerCase()));
+  }
+
+  function afficherVueJoueurs() {
+    const f = fiches;
+    let source = "";
+    if (f) {
+      source = f.source === "local"
+        ? "Lu sur ce PC " + quand(f.lu) + ". Le serveur enregistre les joueurs toutes les 5 minutes et à leur déconnexion."
+        : f.majMonde
+        ? "D'après le monde envoyé au cloud " + quand(f.majMonde) + (f.parQui ? " par " + f.parQui : "") + (etat.mode === "autre" ? " : les joueurs connectés ont pu bouger depuis." : ".")
+        : "D'après le monde du cloud.";
+      if (f.sansRessources) source += " Icônes indisponibles (" + f.sansRessources + ").";
+    } else source = "Lecture du monde…";
+    $("jrSource").textContent = source;
+    const joueurs = f ? f.joueurs || [] : [];
+    $("jrVide").hidden = !f || joueurs.length > 0;
+    $("jrVide").textContent = "Personne n'a encore joué sur ce monde.";
+    $("jrCorps").hidden = !f || !joueurs.length;
+    if (!f || !joueurs.length) return;
+    if (nomVoulu) {
+      const voulu = joueurs.find((j) => j.nom.toLowerCase() === nomVoulu.toLowerCase());
+      if (voulu) joueurChoisi = voulu.uuid;
+      nomVoulu = null;
+    }
+    if (!joueurs.some((j) => j.uuid === joueurChoisi)) {
+      const moi = joueurs.find((j) => etat.pseudo && sansPoint(j.nom).toLowerCase() === etat.pseudo.toLowerCase());
+      joueurChoisi = (moi || joueursTries()[0]).uuid;
+    }
+    listeAffichee = null;
+    afficherListeJoueurs();
+    afficherFiche();
+  }
+
+  function joueursTries() {
+    const ligne = enLigne();
+    return (fiches.joueurs || []).slice().sort((a, b) =>
+      (ligne.has(b.nom.toLowerCase()) - ligne.has(a.nom.toLowerCase())) || (b.derniere - a.derniere));
+  }
+
+  function tete(j) {
+    if (j.tete) return image(j.tete);
+    const s = elt("span", "", (sansPoint(j.nom).charAt(0) || "?").toUpperCase());
+    s.style.background = couleur(j.nom);
+    return s;
+  }
+
+  let listeAffichee = null;
+  function afficherListeJoueurs() {
+    if (!fiches || !(fiches.joueurs || []).length) return;
+    const ligne = enLigne();
+    const tries = joueursTries();
+    const cle = JSON.stringify([fiches.lu, joueurChoisi, tries.map((j) => j.uuid + ligne.has(j.nom.toLowerCase()))]);
+    if (cle === listeAffichee) return;
+    listeAffichee = cle;
+    const zone = $("jrListe");
+    zone.textContent = "";
+    for (const j of tries) {
+      const b = elt("button", "jr-carte" + (j.uuid === joueurChoisi ? " actif" : ""));
+      const t = elt("span", "tete");
+      t.append(tete(j));
+      const present = ligne.has(j.nom.toLowerCase());
+      if (present) t.append(elt("i"));
+      const txt = elt("span", "txt");
+      txt.append(elt("span", "nom", sansPoint(j.nom)),
+        elt("span", "sous" + (present ? " en-ligne" : ""), present ? "En ligne" : j.derniere ? "Vu " + quand(j.derniere) : "—"));
+      b.append(t, txt);
+      b.addEventListener("click", () => { joueurChoisi = j.uuid; listeAffichee = null; afficherListeJoueurs(); afficherFiche(); });
+      zone.append(b);
+    }
+  }
+
+  function afficherFiche() {
+    cacherBulle();
+    const j = (fiches.joueurs || []).find((x) => x.uuid === joueurChoisi);
+    const zone = $("jrFiche");
+    zone.textContent = "";
+    if (!j) return;
+    const present = enLigne().has(j.nom.toLowerCase());
+
+    // En-tête : corps, nom, vie, faim, armure, expérience, où il est.
+    const haut = elt("div", "fiche-haut");
+    const cadre = elt("span", "case");
+    if (j.corps) cadre.append(image(j.corps, "corps"));
+    else cadre.append(tete(j));
+    const infos = elt("div", "fiche-infos");
+    const h3 = elt("h3", "", sansPoint(j.nom));
+    if (j.bedrock) h3.append(elt("span", "etiquette bedrock", "Bedrock"));
+    if (j.mode) h3.append(elt("span", "etiquette", MODES[j.mode] || ""));
+    const statut = elt("div", "statut");
+    if (present) statut.append(elt("b", "", "En ligne"));
+    else if (j.derniere) statut.append("Vu pour la dernière fois " + quand(j.derniere));
+    if (j.premiere) statut.append((statut.childNodes.length ? " · " : "") + "Arrivé le " + jour(j.premiere));
+    if (j.stats && j.stats.custom && j.stats.custom.play_time) statut.append(" · " + duree(j.stats.custom.play_time) + " de jeu");
+    infos.append(h3, statut, jauges(j), lieux(j));
+    if (j.effets && j.effets.length) {
+      const ef = elt("div", "effets");
+      for (const e of j.effets) {
+        const s = e.duree < 0 ? "∞" : Math.floor(e.duree / 1200) + ":" + String(Math.floor(e.duree / 20) % 60).padStart(2, "0");
+        ef.append(elt("span", "", e.nom + (e.niveau > 1 ? " " + (["", "I", "II", "III", "IV", "V"][e.niveau] || e.niveau) : "") + " (" + s + ")"));
+      }
+      infos.append(ef);
+    }
+    haut.append(cadre, infos);
+
+    const choix = elt("div", "sous-onglets");
+    const panneau = elt("div", "panneau");
+    const vues = [["inventaire", "Inventaire"], ["stats", "Statistiques"], ["progres", "Progrès"]];
+    for (const [id, nom] of vues) {
+      const b = elt("button", "ghost mini" + (sousOnglet === id ? " actif" : ""), nom);
+      b.addEventListener("click", () => { sousOnglet = id; afficherFiche(); });
+      choix.append(b);
+    }
+    if (sousOnglet === "stats") panneauStats(panneau, j);
+    else if (sousOnglet === "progres") panneauProgres(panneau, j);
+    else panneauInventaire(panneau, j);
+    zone.append(haut, choix, panneau);
+  }
+
+  // Rangée d'icônes du jeu (cœurs, cuisses de poulet, plastrons) : valeur en demi-icônes.
+  function icones(total, valeur, plein, moitie, vide, inverse) {
+    const r = elt("span", "icones" + (inverse ? " inverse" : ""));
+    for (let i = 0; i < total; i++) {
+      const s = elt("span");
+      s.append(image(fiches.gui + vide + ".png"));
+      const v = valeur - 2 * i;
+      if (v >= 2) s.append(image(fiches.gui + plein + ".png"));
+      else if (v === 1) s.append(image(fiches.gui + moitie + ".png"));
+      r.append(s);
+    }
+    return r;
+  }
+
+  function jauges(j) {
+    const z = elt("div", "jauges");
+    const vie = Math.ceil(j.vie), max = Math.max(1, Math.round(j.vieMax || 20));
+    const ligne = (contenu, texte, titre) => {
+      const l = elt("div", "jauge");
+      if (contenu) l.append(contenu);
+      l.append(elt("small", "", texte));
+      if (titre) l.title = titre;
+      z.append(l);
+    };
+    const gui = !!fiches.gui;
+    ligne(gui ? icones(Math.ceil(max / 2), vie, "coeur", "coeur-moitie", "coeur-vide") : null,
+      "Vie " + String(Math.round(j.vie * 10) / 10).replace(".", ",") + " / " + max);
+    ligne(gui ? icones(10, j.faim, "faim", "faim-moitie", "faim-vide", true) : null,
+      "Faim " + j.faim + " / 20", "Saturation : " + String(j.saturation).replace(".", ","));
+    if (j.armure > 0) ligne(gui ? icones(10, j.armure, "armure", "armure-moitie", "armure-vide") : null, "Armure " + j.armure);
+    const xp = elt("div", "xp");
+    if (gui) {
+      const barre = elt("span", "barre-xp");
+      const p = image(fiches.gui + "xp-barre.png");
+      p.style.clipPath = "inset(0 " + (100 - Math.min(100, Math.max(0, j.xp * 100))) + "% 0 0)";
+      barre.append(image(fiches.gui + "xp-fond.png"), p);
+      xp.append(barre);
+    }
+    xp.append(elt("b", "", j.niveau));
+    xp.append(elt("small", "", "niveau" + (j.niveau > 1 ? "x" : "")));
+    xp.lastChild.style.color = "var(--muted)";
+    z.append(xp);
+    return z;
+  }
+
+  function lieux(j) {
+    const z = elt("div", "lieux");
+    const ajouter = (k, l) => {
+      if (!l || !l.pos || l.pos.length < 3) return;
+      const pos = l.pos.map((x) => Math.floor(x));
+      const b = elt("button", "", (DIMENSIONS[l.dimension] || String(l.dimension || "").replace(/^minecraft:/, "")) + " · X " + pos[0] + "  Y " + pos[1] + "  Z " + pos[2]);
+      b.title = "Copier les coordonnées";
+      b.addEventListener("click", () => { envoyer({ action: "copier", texte: pos.join(" ") }); toast(pos.join(" ") + " copié"); });
+      z.append(elt("span", "k", k), b);
+    };
+    ajouter("Position", { dimension: j.dimension, pos: j.pos });
+    ajouter("Réapparition", j.lit);
+    ajouter("Dernière mort", j.mort);
+    return z;
+  }
+
+  // ---- cases d'objets et infobulle façon Minecraft
+
+  function caseObjet(o, options) {
+    options = options || {};
+    const c = elt("span", "slot-inv" + (options.choisi ? " choisi" : ""));
+    if (!o) {
+      if (options.fond && fiches.gui) c.append(image(fiches.gui + options.fond + ".png", "fond"));
+      if (options.titre) c.title = options.titre;
+      return c;
+    }
+    const boite = elt("span", "objet");
+    if (o.icone) {
+      boite.append(image(o.icone));
+      if (o.reflet) {
+        const r = elt("span", "reflet");
+        r.style.webkitMaskImage = "url(\"" + CACHE + o.icone + "\")";
+        boite.append(r);
+      }
+    } else boite.append(elt("span", "sans", o.nom.slice(0, 3)));
+    c.append(boite);
+    if (o.n > 1) c.append(elt("span", "n", o.n));
+    if (o.usure && o.usure[0] < o.usure[1]) {
+      const part = Math.max(0, o.usure[0] / o.usure[1]);
+      const u = elt("span", "usure");
+      const i = elt("i");
+      i.style.width = Math.round(13 * part) * 2 + "px";
+      i.style.background = "hsl(" + Math.round(120 * part) + ", 100%, 50%)";
+      u.append(i);
+      c.append(u);
+    }
+    survol(c, () => bulleObjet(o));
+    return c;
+  }
+
+  function bulleObjet(o) {
+    const f = document.createDocumentFragment();
+    const t = elt("div", "b-titre c-" + (o.rarete || "common"), o.nom);
+    if (o.italique) t.style.fontStyle = "italic";
+    f.append(t);
+    for (const l of o.lignes || []) f.append(elt("div", "c-" + (l.c || "gris"), l.t));
+    if (o.contenu) {
+      if (!o.contenu.length) f.append(elt("div", "c-gris", "Vide"));
+      else {
+        const mini = elt("div", "mini");
+        const cases = o.sac ? o.contenu.length : 27;
+        for (let i = 0; i < cases; i++) {
+          const x = o.sac ? o.contenu[i] : o.contenu.find((y) => y.slot === i);
+          const s = elt("span");
+          if (x) {
+            if (x.icone) s.append(image(x.icone));
+            else s.append(elt("small", "", x.nom.slice(0, 2)));
+            if (x.n > 1) s.append(elt("small", "", x.n));
+            s.title = x.nom;
+          }
+          mini.append(s);
+        }
+        f.append(mini);
+      }
+    }
+    f.append(elt("div", "c-id", o.id));
+    return f;
+  }
+
+  function survol(el, contenu) {
+    el.addEventListener("mouseenter", (ev) => {
+      const b = $("bulle");
+      b.textContent = "";
+      b.append(contenu());
+      b.hidden = false;
+      placerBulle(ev);
+    });
+    el.addEventListener("mousemove", placerBulle);
+    el.addEventListener("mouseleave", cacherBulle);
+  }
+  function placerBulle(ev) {
+    const b = $("bulle");
+    if (b.hidden) return;
+    const l = b.offsetWidth, h = b.offsetHeight;
+    let x = ev.clientX + 14, y = ev.clientY - 18;
+    if (x + l > innerWidth - 6) x = ev.clientX - l - 14;
+    if (y + h > innerHeight - 6) y = innerHeight - h - 6;
+    b.style.left = Math.max(6, x) + "px";
+    b.style.top = Math.max(6, y) + "px";
+  }
+  function cacherBulle() { $("bulle").hidden = true; }
+
+  function grille(objets, debut, fin, classe, choisi) {
+    const g = elt("div", "grille-inv" + (classe ? " " + classe : ""));
+    for (let i = debut; i < fin; i++) g.append(caseObjet(objets.find((o) => o.slot === i), { choisi: i === choisi }));
+    return g;
+  }
+
+  function panneauInventaire(p, j) {
+    const eq = j.equipement || {};
+    const blocEq = elt("div", "bloc");
+    const ge = elt("div", "grille-inv equipement");
+    for (const [cle, fond, titre] of [["head", "case-casque", "Tête"], ["chest", "case-plastron", "Torse"], ["legs", "case-jambieres", "Jambes"],
+      ["feet", "case-bottes", "Pieds"], ["offhand", "case-bouclier", "Seconde main"]])
+      ge.append(caseObjet(eq[cle], { fond, titre }));
+    blocEq.append(elt("h4", "", "Équipement"), ge);
+
+    const inv = j.inventaire || [];
+    const blocInv = elt("div", "bloc");
+    blocInv.append(elt("h4", "", "Inventaire"), grille(inv, 9, 36), grille(inv, 0, 9, "barre-objets", j.selection));
+
+    // Le coffre de l'Ender reste privé : l'appli ne lit pas son contenu, la grille est vide et floue.
+    const blocEnder = elt("div", "bloc");
+    const prive = elt("div", "prive");
+    prive.append(grille([], 0, 27), elt("div", "voile", "Contenu privé"));
+    blocEnder.append(elt("h4", "", "Coffre de l'Ender"), prive);
+    p.append(blocEq, blocInv, blocEnder);
+  }
+
+  function panneauStats(p, j) {
+    const s = j.stats;
+    if (!s) { p.append(elt("p", "vide", "Pas de statistiques pour ce joueur.")); return; }
+    const c = s.custom || {}, t = s.totaux || {};
+    const chiffres = elt("div", "chiffres");
+    const ajouter = (valeur, libelle, toujours) => {
+      if (!toujours && !valeur) return;
+      const d = elt("div", "chiffre");
+      d.append(elt("b", "", valeur), elt("span", "", libelle));
+      chiffres.append(d);
+    };
+    const n = (x) => x ? nombre(x) : 0;
+    ajouter(duree(c.play_time), "Temps de jeu", true);
+    ajouter(nombre(c.deaths), "Morts", true);
+    if (c.time_since_death) ajouter(duree(c.time_since_death), "Depuis la dernière mort", true);
+    ajouter(String(Math.round((t.distance || 0) / 10000) / 10).replace(".", ",") + " km", "Distance parcourue", true);
+    ajouter(n(c.mob_kills), "Créatures tuées");
+    ajouter(n(c.player_kills), "Joueurs tués");
+    ajouter(n(t.mines), "Blocs minés");
+    ajouter(n(t.fabriques), "Objets fabriqués");
+    ajouter(c.damage_dealt ? nombre(c.damage_dealt / 20) : 0, "Dégâts infligés (cœurs)");
+    ajouter(c.damage_taken ? nombre(c.damage_taken / 20) : 0, "Dégâts subis (cœurs)");
+    ajouter(n(c.jump), "Sauts");
+    ajouter(n(c.sleep_in_bed), "Nuits dans un lit");
+    ajouter(n(c.fish_caught), "Poissons pêchés");
+    ajouter(n(c.animals_bred), "Animaux élevés");
+    ajouter(n(c.traded_with_villager), "Échanges avec des villageois");
+    ajouter(n(c.enchant_item), "Objets enchantés");
+    ajouter(n(c.open_chest), "Coffres ouverts");
+    ajouter(n(t.casses), "Outils cassés");
+
+    const tops = elt("div", "tops");
+    for (const [cle, titre] of [["mines", "Les plus minés"], ["tues", "Créatures tuées"], ["tuePar", "Tué par"], ["utilises", "Les plus utilisés"], ["fabriques", "Les plus fabriqués"]]) {
+      const liste = s[cle] || [];
+      if (!liste.length) continue;
+      const b = elt("div", "bloc");
+      b.append(elt("h4", "", titre));
+      for (const x of liste) {
+        const l = elt("div", "top-ligne");
+        l.append(x.icone ? image(x.icone) : elt("span", "rien"), elt("span", "nom", x.nom), elt("b", "", nombre(x.n)));
+        b.append(l);
+      }
+      tops.append(b);
+    }
+    p.append(chiffres, tops);
+  }
+
+  function panneauProgres(p, j) {
+    const defs = fiches.progresDefs || [];
+    if (!defs.length) { p.append(elt("p", "vide", "Progrès indisponibles (ressources du jeu pas téléchargées).")); return; }
+    const faits = j.progres || {};
+    const total = defs.reduce((s, c) => s + c.progres.length, 0);
+    const obtenus = Object.values(faits).filter((x) => x[0]).length;
+    const resume = elt("p", "resume-progres");
+    resume.append(elt("b", "", obtenus), " progrès obtenus sur ", elt("b", "", total), ". Les progrès secrets n'apparaissent qu'une fois obtenus.");
+    p.append(resume);
+    for (const cat of defs) {
+      const bloc = elt("div", "categorie");
+      const n = cat.progres.filter((x) => faits[x.id] && faits[x.id][0]).length;
+      const h4 = elt("h4", "", cat.titre + " ");
+      h4.append(elt("span", "", n + " / " + cat.progres.length));
+      const zone = elt("div", "avances");
+      for (const a of cat.progres) {
+        const f = faits[a.id];
+        const fait = !!(f && f[0]);
+        if (a.cache && !fait) continue;   // progrès secret : caché tant qu'il n'est pas obtenu, comme en jeu
+        const cadre = { task: "tache", goal: "objectif", challenge: "defi" }[a.cadre] || "tache";
+        const d = elt("span", "avance" + (fait ? "" : " non") + (fiches.gui ? "" : " sans-cadre"));
+        if (fiches.gui) d.append(image(fiches.gui + cadre + (fait ? "" : "-non") + ".png", "cadre"));
+        d.append(a.icone ? image(a.icone, "icone") : elt("span"));
+        if (!fait && f && a.total > 1) d.append(elt("span", "part", f[2] + "/" + a.total));
+        survol(d, () => {
+          const fr = document.createDocumentFragment();
+          fr.append(elt("div", "b-titre" + (a.cadre === "challenge" ? " c-epic" : fait ? " c-uncommon" : ""), a.titre));
+          fr.append(elt("div", a.cadre === "challenge" ? "c-mauve" : "c-vert", a.description));
+          fr.append(elt("div", "c-gris", fait ? "Obtenu " + (f[1] ? quand(f[1]) : "") : f && a.total > 1 ? "Progression : " + f[2] + " / " + a.total : "Pas encore obtenu"));
+          return fr;
+        });
+        zone.append(d);
+      }
+      bloc.append(h4, zone);
+      p.append(bloc);
     }
   }
 
@@ -1553,10 +2266,12 @@
       else if (m.type === "hoteParti") modalHoteParti(m);
       else if (m.type === "pseudo") modalPseudo(m);
       else if (m.type === "codeResultat") resultatCode(m);
+      else if (m.type === "joueurs") recevoirJoueurs(m);
+      else if (m.type === "onglet") choisirOnglet(m.nom);   // --apercu-joueurs
       else if (m.type === "infosCreation") { infosCrea = m; majVersions(); }
       else if (m.type === "creation") majCreation(m);
-      else if (m.type === "infosAdresses") infosAdresse(m);
-      else if (m.type === "adresse") majAdresse(m);
+      else if (m.type === "infosAdresses") { infosAdresse(m); infosRetrait(m); }
+      else if (m.type === "adresse") { if (m.retrait) majRetrait(m); else majAdresse(m); }
       else if (m.type === "passageExpire")
         ouvrirModal({ titre: "Personne n'a pris le relais", texte: "Aucun joueur n'a accepté d'héberger le serveur. Tu peux continuer à l'héberger, ou l'arrêter quand même : le monde sera enregistré et envoyé au cloud.",
           boutons: [{ texte: "Continuer à héberger", action: () => envoyer({ action: "annulerPassage" }) },

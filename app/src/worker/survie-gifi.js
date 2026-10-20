@@ -14,6 +14,8 @@
 //   Cloudflare limité à l'édition DNS de exemple.com). Quand le compte playit n'a plus
 //   d'agent libre, l'admin peut faire passer l'adresse (l'agent) d'un serveur à un autre :
 //   le premier garde son monde, mais n'est plus joignable que depuis le PC qui l'héberge.
+//   Il peut aussi la retirer d'avance (/admin/liberer) : l'agent attend dans
+//   registre.adressesLibres, et le prochain serveur qui a besoin d'une adresse le reprend.
 //
 // Accès : l'en-tête X-Code (code d'accès d'un serveur) n'ouvre que ce serveur, plus
 // la lecture de l'appli. X-Admin ouvre tout. X-Cle (ancienne clé partagée, avant les
@@ -31,7 +33,10 @@ const ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";   // ni 0/O ni 1/I/L : rien 
 const DOMAINE = "exemple.com";
 const ZONE_DNS = "00000000000000000000000000000001";   // zone Cloudflare de exemple.com
 const SOUS_DOMAINES_GARDES = ["www", "mail", "smtp", "ftp", "api", "admin", "minecraft", "bedrock", "send"];
-const PLAYIT_MAX = 2;              // playit gratuit : 2 agents, donc 2 serveurs avec adresse (registre.playitMax sinon)
+// playit gratuit : 2 agents, donc 2 serveurs avec adresse (registre.playitMax sinon). Les ports
+// (4 TCP et 4 UDP, lus par /tunnels/list le 19/10/2026) ne bloquent pas avant : un serveur en
+// prend un de chaque.
+const PLAYIT_MAX = 2;
 const SHA_VIDE = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";   // sha256 d'un fichier vide
 const GZIP_VIDE = new Uint8Array([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0x0b, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 
@@ -207,6 +212,27 @@ async function refusCession(env, registre, id) {
   return qui ? { erreur: "heberge", pseudo: qui.pseudo } : null;
 }
 
+// Adresses retirées par l'admin (/admin/liberer) : l'agent playit reste sur le compte, sa clé
+// attend ici avec le serveur qui l'avait ({ playit, de, nom, depuis }), jusqu'à ce qu'un serveur
+// la reprenne (adresseLibre de /admin/serveur).
+const adressesLibres = (registre) => registre.adressesLibres || [];
+
+// L'agent d'une adresse retirée existe-t-il encore chez playit (l'admin a pu le supprimer sur
+// playit.gg) ? true, false (playit refuse sa clé), ou null (playit injoignable : on ne sait pas).
+async function agentExiste(env, secret) {
+  try {
+    const r = await fetch((env.API_PLAYIT || "https://api.playit.gg") + "/agents/rundata", {
+      method: "POST",
+      headers: { authorization: "Agent-Key " + secret, "content-type": "application/json", "user-agent": "survie-gifi-worker/1" },
+      body: "{}",
+    });
+    const d = await r.json();
+    return d && d.status === "success" ? true : d && d.status ? false : null;
+  } catch (e) {
+    return null;
+  }
+}
+
 // Tunnels du serveur, lus chez playit avec sa clé : on ne croit jamais une adresse
 // envoyée par un joueur.
 async function tunnelsPlayit(env, secret) {
@@ -329,7 +355,14 @@ async function routesAdmin(req, env, url) {
     if (typeof corps.nom === "string" && corps.nom.trim()) s.nom = corps.nom.trim().slice(0, 40);
     if (!s.nom) return json({ erreur: "nom" }, 400);
     if (corps.adresses && typeof corps.adresses === "object") s.adresses = corps.adresses;
-    if (corps.playit !== undefined) s.playit = corps.playit ? String(corps.playit) : null;
+    if (corps.playit !== undefined) {
+      const cle = corps.playit ? String(corps.playit) : null;
+      // Une clé remplacée (serveurs.ps1 -Playit ou -SansPlayit) n'est jamais perdue : son agent
+      // existe peut-être encore chez playit.
+      if (s.playit && s.playit !== cle)
+        registre.adressesPerimees = (registre.adressesPerimees || []).concat({ playit: s.playit, de: corps.id, nom: s.nom, perimee: Date.now() });
+      s.playit = cle;
+    }
     // dns : sous-domaine de exemple.com que l'appli tient à jour (null : plus aucun).
     if (corps.dns === null) delete s.dns;
     else if (corps.dns !== undefined) {
@@ -344,11 +377,32 @@ async function routesAdmin(req, env, url) {
     // playit n'en permet pas plus. L'autre garde son monde et son sous-domaine, mais plus de DNS.
     const de = corps.prendreAdresseDe;
     if (de !== undefined) {
-      if (!idValide(de) || de === corps.id || corps.playit !== undefined) return json({ erreur: "donneur" }, 400);
+      if (!idValide(de) || de === corps.id || corps.playit !== undefined || corps.adresseLibre) return json({ erreur: "donneur" }, 400);
       if (!s.dns) return json({ erreur: "sous-domaine" }, 400);
       if (!env.CF_DNS) return json({ erreur: "jeton-dns" }, 409);
+      // Son propre agent ne doit pas se perdre en route.
+      if (s.playit) return json({ erreur: "deja-adresse" }, 409);
       const refus = await refusCession(env, registre, de);
       if (refus) return json({ ...refus, donneur: de }, 409);
+    }
+    // adresseLibre : reprend une adresse retirée, la sienne d'abord (mêmes tunnels playit, donc
+    // mêmes adresses qu'avant), sinon la plus ancienne. Pas de nouvel agent à valider sur playit.gg.
+    let libre = null;
+    if (corps.adresseLibre) {
+      if (corps.playit !== undefined) return json({ erreur: "donneur" }, 400);
+      if (!s.dns) return json({ erreur: "sous-domaine" }, 400);
+      if (!env.CF_DNS) return json({ erreur: "jeton-dns" }, 409);
+      if (s.playit) return json({ erreur: "deja-adresse" }, 409);
+      const liste = adressesLibres(registre);
+      libre = liste.find((a) => a.de === corps.id) || liste[0];
+      if (!libre) return json({ erreur: "pas-de-libre" }, 409);
+      if ((await agentExiste(env, libre.playit)) === false) {
+        // Agent supprimé chez playit : on ne le propose plus, sans rien effacer pour autant.
+        registre.adressesLibres = liste.filter((a) => a !== libre);
+        registre.adressesPerimees = (registre.adressesPerimees || []).concat({ ...libre, perimee: Date.now() });
+        await ecrireRegistre(env, registre);
+        return json({ erreur: "libre-perimee", nom: libre.nom }, 409);
+      }
     }
     // essai : tout vérifier sans rien enregistrer (l'appli le fait avant de télécharger quoi que ce soit).
     if (corps.essai) return json({ ok: true, essai: true });
@@ -365,10 +419,35 @@ async function routesAdmin(req, env, url) {
       d.maj = Date.now();
       derniereSynchroDns.delete(de);
     }
+    if (libre) {
+      registre.adressesLibres = adressesLibres(registre).filter((a) => a !== libre);
+      s.playit = libre.playit;
+    }
     derniereSynchroDns.delete(corps.id);
     registre.serveurs[corps.id] = s;
     await ecrireRegistre(env, registre);
     return json({ ok: true, id: corps.id, ...s });
+  }
+  // Retire l'adresse (l'agent playit) d'un serveur sans la donner à un autre, pour en faire de
+  // la place : mêmes règles que prendreAdresseDe. Ses entrées DNS sont effacées, l'agent et ses
+  // tunnels restent tels quels chez playit, sa clé attend dans registre.adressesLibres. Le
+  // serveur garde son monde, son code et son sous-domaine (réservé).
+  if (url.pathname === "/admin/liberer" && req.method === "POST") {
+    const corps = await req.json().catch(() => ({}));
+    if (!idValide(corps.id)) return json({ erreur: "id" }, 400);
+    const refus = await refusCession(env, registre, corps.id);
+    if (refus) return json({ ...refus, donneur: corps.id }, 409);
+    if (!env.CF_DNS) return json({ erreur: "jeton-dns" }, 409);
+    const s = registre.serveurs[corps.id];
+    try { await effacerDns(env, corps.id, s.dns); }
+    catch (e) { return json({ erreur: "synchro", donneur: corps.id, detail: String(e && e.message || e) }, 409); }
+    registre.adressesLibres = adressesLibres(registre).concat({ playit: s.playit, de: corps.id, nom: s.nom, depuis: Date.now() });
+    s.playit = null;
+    s.adresses = {};
+    s.maj = Date.now();
+    derniereSynchroDns.delete(corps.id);
+    await ecrireRegistre(env, registre);
+    return json({ ok: true, id: corps.id, libres: registre.adressesLibres.length });
   }
   // Réglages de tous les serveurs : playitMax, nombre d'adresses que permet le compte playit
   // (2 en gratuit, plus avec Premium).

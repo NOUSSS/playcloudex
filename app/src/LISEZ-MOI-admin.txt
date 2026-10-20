@@ -63,6 +63,25 @@ COMMENT ÇA MARCHE
   cloud, place rendue (les autres PC voient « X met à jour les plugins »).
   En ligne de commande : --serveur=<id> --maj-plugins (--fermer-apres pour
   fermer ensuite, réussite ou non).
+- Onglet « Joueurs » (app\src\Joueurs.cs) : inventaire, équipement, vie,
+  position, statistiques et progrès de chaque joueur, lus dans les
+  fichiers du monde (world\players\data, stats, advancements ; usercache.json
+  pour les pseudos). Quand ce PC héberge : son dossier, relu chaque minute
+  (Paper enregistre les joueurs toutes les 5 min). Sinon : la dernière
+  génération du cloud, fichier par fichier (rangés dans app\cache\joueurs ;
+  ceux identiques sur ce PC ne sont pas téléchargés). Visible par tous ceux
+  qui ont le code du serveur, coordonnées comprises. Le coffre de l'Ender
+  reste privé : l'appli ne lit pas son contenu (grille floue « Contenu
+  privé »), même si le fichier du joueur le contient.
+  Icônes, noms français et images du jeu : client.jar et fr_fr.json de la
+  version du monde (level.dat), téléchargés chez Mojang une fois par version
+  (~40 Mo, sha1 vérifié) dans app\cache\minecraft\<version> ; icônes dessinées
+  par l'appli (à plat, ou en 3D pour les blocs) dans icones-N (changer
+  Icones.Version si le dessin change). Skins dans app\cache\skins (Mojang pour
+  Java, GeyserMC pour Bedrock, une fois par jour). app\cache n'est ni
+  synchronisé ni mis à jour avec l'appli : on peut l'effacer, tout revient.
+  Essai sans rien lancer : "Serveur Minecraft.exe" --apercu-joueurs (lit
+  serveurs\principal du dossier de l'exe).
 
 
 BEDROCK : NETHERNET (BEDROCK 26.60, 27/10/2026)
@@ -145,12 +164,26 @@ L'appli :
   réessayer avec la même adresse la reprend au lieu d'en créer un autre.
   Pas encore de bouton pour supprimer un serveur.
 
+Retirer l'adresse d'un serveur, pour faire de la place d'avance :
+  Bouton « Retirer l'adresse » (à côté de « Pour se connecter », serveur
+  arrêté), ou app\src\serveurs.ps1 -Id survie2 -RetirerAdresse. Le Worker
+  efface ses entrées DNS ; son agent playit garde ses tunnels et attend dans
+  le cloud (registre.adressesLibres). Le prochain serveur créé le reprend
+  sans rien valider sur playit.gg, et « Lui donner une adresse » aussi (celle
+  qu'on avait retirée à ce serveur d'abord : mêmes tunnels qu'avant). Le
+  serveur garde son monde, son code et son sous-domaine. Mêmes refus que
+  ci-dessous (hébergé, Survie Lagon). On ne retire pas que Java ou que
+  Bedrock : playit gratuit permet 4 ports TCP et 4 UDP mais 2 agents, et un
+  serveur en prend 1 de chaque ; c'est l'agent qui manque, pas le port.
+  Un agent supprimé à la main sur playit.gg n'est plus proposé : sa clé
+  passe dans registre.adressesPerimees (rien n'est effacé).
+
 Plus d'adresse libre (toutes les adresses playit sont prises) :
   Une adresse = un agent playit. Le dialogue de création le voit et demande
   quel serveur cède la sienne ; sur un serveur sans adresse, le bandeau
   « Lui donner une adresse » fait pareil (ou crée un nouvel agent s'il en
-  reste). L'agent passe tel quel au nouveau serveur : mêmes tunnels playit
-  (tous les serveurs de l'appli écoutent sur 25005 ; sinon l'appli corrige
+  reste, ou reprend une adresse retirée). L'agent passe tel quel au nouveau
+  serveur : mêmes tunnels playit (tous les serveurs de l'appli écoutent sur 25005 ; sinon l'appli corrige
   le port du tunnel), renommés à son nom au premier hébergement. L'ancien
   serveur garde son monde (rien n'est effacé dans R2), son code et son
   sous-domaine (réservé), mais le Worker retire ses entrées DNS : on ne le

@@ -4,7 +4,8 @@
 #   serveurs.ps1 -Id lagon2 -Nom "Survie 2"  crée le serveur (ou le renomme), avec en option :
 #       -Java minecraft2.exemple.com -Bedrock bedrock2.exemple.com -PortBedrock 12345
 #       -PlayitJava xxx.tun.ply.gg:1234 -PlayitBedrock yyy.tun.ply.gg   (là où pointe le DNS)
-#       -Playit chemin\playit.toml (clé de l'agent playit du serveur) ou -SansPlayit
+#       -Playit chemin\playit.toml (clé de l'agent playit du serveur) ou -SansPlayit (l'ancienne
+#       clé va dans adressesPerimees du registre ; pour libérer une adresse, -RetirerAdresse)
 #   serveurs.ps1 -Id lagon2 -NouveauCode     change le code (l'ancien ne marche plus du tout)
 #   serveurs.ps1 -Id test -Reparer          le monde courant manque dans le cloud (effacé à la
 #       main) : revient à la dernière version qui existe encore, ou à un cloud vide (le
@@ -14,11 +15,16 @@
 #   serveurs.ps1 -MaxAdresses 8             nombre d'adresses (agents) que permet le compte playit :
 #       2 en gratuit (par défaut), plus avec Premium. Au-delà, l'appli propose de reprendre
 #       l'adresse d'un autre serveur (création, « Lui donner une adresse »).
+#   serveurs.ps1 -Id survie2 -RetirerAdresse  retire l'adresse du serveur (bouton « Retirer
+#       l'adresse » de l'appli) : son agent playit garde ses tunnels et attend dans le cloud que
+#       le prochain serveur qui a besoin d'une adresse le reprenne. Le serveur garde son monde,
+#       son code et son sous-domaine ; personne ne doit l'héberger.
 # Ce qui n'est pas donné ne change pas. -Url et -Admin : un autre Worker (tests) ; par
 # défaut, l'adresse de app\connexion.txt et la clé d'admin de app\src\cle-admin.txt.
 param([string]$Id, [string]$Nom, [string]$Java, [string]$Bedrock, [string]$PortBedrock,
       [string]$PlayitJava, [string]$PlayitBedrock, [string]$Playit, [switch]$SansPlayit,
-      [switch]$NouveauCode, [switch]$Reparer, [switch]$Dns, [int]$MaxAdresses, [string]$Url, [string]$Admin)
+      [switch]$NouveauCode, [switch]$Reparer, [switch]$Dns, [switch]$RetirerAdresse,
+      [int]$MaxAdresses, [string]$Url, [string]$Admin)
 $ErrorActionPreference = 'Stop'
 $ici = Split-Path -Parent $MyInvocation.MyCommand.Path
 $racine = (Resolve-Path (Join-Path $ici '..\..')).Path
@@ -38,7 +44,11 @@ function Afficher($id, $s) {
     if ($s.dns) { Write-Host ("  Adresse DNS  : {0} (tenue à jour par le Worker)" -f $s.dns) }
     if ($a -and $a.java) { Write-Host ("  Java         : {0}" -f $a.java) }
     if ($a -and $a.bedrock) { Write-Host ("  Bedrock      : {0} port {1}" -f $a.bedrock, $a.portBedrock) }
-    if (-not $s.playit -and $s.dns) { $tunnel = 'non (adresse passée à un autre serveur, sous-domaine gardé)' }
+    if (-not $s.playit -and $s.dns) {
+        $retiree = @($registre.adressesLibres | Where-Object { $_ -and $_.de -eq $id }).Count -gt 0
+        $tunnel = if ($retiree) { 'non (adresse retirée, elle attend dans le cloud ; sous-domaine gardé)' }
+                  else { 'non (adresse passée à un autre serveur ou retirée, sous-domaine gardé)' }
+    }
     Write-Host ("  Tunnel playit: {0}" -f $tunnel)
 }
 
@@ -54,9 +64,29 @@ if (-not $Id) {
     $liste = @($registre.serveurs.PSObject.Properties)
     if ($liste.Count -eq 0) { Write-Host 'Aucun serveur enregistré.' }
     $avecAdresse = @($liste | Where-Object { $_.Value.playit }).Count
+    $libres = @($registre.adressesLibres | Where-Object { $_ })
     $max = if ($registre.playitMax) { $registre.playitMax } else { 2 }
-    Write-Host ("Adresses playit : {0} sur {1}" -f $avecAdresse, $max)
+    # Une adresse retirée reste un agent du compte playit : elle compte dans le maximum.
+    $texte = "Adresses playit : {0} sur {1}" -f ($avecAdresse + $libres.Count), $max
+    if ($libres.Count) { $texte += " (dont {0} retirée(s), en attente : {1})" -f $libres.Count, (($libres | ForEach-Object { "celle de " + $_.nom }) -join ', ') }
+    Write-Host $texte
     foreach ($p in $liste) { Afficher $p.Name $p.Value }
+    return
+}
+
+if ($RetirerAdresse) {
+    $json = ConvertTo-Json -InputObject @{ id = $Id }
+    try {
+        $r = Invoke-RestMethod -Method Post -Uri "$Url/admin/liberer" -Headers $entetes `
+            -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($json))
+    } catch {
+        $detail = if ($_.ErrorDetails) { $_.ErrorDetails.Message } else { $_.Exception.Message }
+        if ($detail -match '"heberge"') { throw "Quelqu'un héberge $Id : réessaie quand il est arrêté." }
+        if ($detail -match '"dns-manuel"') { throw "L'adresse de $Id est réglée à la main : elle ne peut pas être retirée." }
+        if ($detail -match '"sans-adresse"') { throw "$Id n'a déjà plus d'adresse." }
+        throw "Retrait refusé : $detail"
+    }
+    Write-Host ("{0} : adresse retirée. Elle attend dans le cloud ({1} en attente) : le prochain serveur créé la reprend, ou « Lui donner une adresse »." -f $Id, $r.libres)
     return
 }
 
