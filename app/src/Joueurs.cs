@@ -84,15 +84,26 @@ namespace SurvieGifi
 
             // Java écrit les chaînes NBT en UTF-8 « modifié » : U+0000 sur deux octets (C0 80), et un
             // caractère hors du plan de base (émoji) en deux demi-codets UTF-16 de trois octets chacun.
+            // Un UTF-8 ordinaire sur quatre octets (écrit par un plugin) passe aussi ; une séquence
+            // coupée par la fin de la chaîne devient « � ».
             public string Chaine()
             {
-                int n = (ushort)Court(), fin = p + n;
+                int n = (ushort)Court(), fin = p + n, bout = Math.Min(fin, b.Length);
                 var s = new StringBuilder(n);
-                while (p < fin)
+                while (p < bout)
                 {
                     int c = b[p++];
-                    if (c >= 0xE0) { c = ((c & 0x0F) << 12) | ((b[p] & 0x3F) << 6) | (b[p + 1] & 0x3F); p += 2; }
-                    else if (c >= 0xC0) c = ((c & 0x1F) << 6) | (b[p++] & 0x3F);
+                    int suite = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : c >= 0xC0 ? 1 : 0;
+                    if (p + suite > bout) { s.Append('�'); break; }
+                    if (suite == 3)
+                    {
+                        int u = ((c & 0x07) << 18) | ((b[p] & 0x3F) << 12) | ((b[p + 1] & 0x3F) << 6) | (b[p + 2] & 0x3F);
+                        p += 3;
+                        s.Append(u >= 0x10000 && u <= 0x10FFFF ? char.ConvertFromUtf32(u) : "�");
+                        continue;
+                    }
+                    if (suite == 2) { c = ((c & 0x0F) << 12) | ((b[p] & 0x3F) << 6) | (b[p + 1] & 0x3F); p += 2; }
+                    else if (suite == 1) c = ((c & 0x1F) << 6) | (b[p++] & 0x3F);
                     s.Append((char)c);
                 }
                 p = fin;

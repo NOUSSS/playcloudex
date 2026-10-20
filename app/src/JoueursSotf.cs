@@ -463,12 +463,13 @@ namespace SurvieGifi
 
         // Donne son icône à chaque objet décrit (« icone », sous https://cache.survie/), après avoir
         // téléchargé celles qui manquent. GitHub injoignable : les objets restent sans icône, nouvel
-        // essai dans 10 minutes.
+        // essai dans 10 minutes. Une image que le dépôt n'a pas (404) est notée « .absent » : plus
+        // redemandée.
         public static void Iconer(List<Dictionary<string, object>> objets, Action<string, long, long> progression)
         {
             var images = objets.Select(o => Trouver((int)o["id"]).Image)
                 .Where(i => i != null && Regex.IsMatch(i, "^[A-Za-z0-9_-]+$")).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            var manquantes = images.Where(i => !File.Exists(Fichier(i))).ToList();
+            var manquantes = images.Where(i => !File.Exists(Fichier(i)) && !File.Exists(Fichier(i) + ".absent")).ToList();
             if (manquantes.Count > 0 && (DateTime.Now - dernierEchec).TotalMinutes >= 10)
             {
                 const string texte = "Téléchargement des icônes des objets…";
@@ -478,6 +479,16 @@ namespace SurvieGifi
                 Nuage.EnParallele(manquantes, 6, image =>
                 {
                     try { Telecharger(image); }
+                    catch (WebException ex)
+                    {
+                        var rep = ex.Response as HttpWebResponse;
+                        if (rep == null || rep.StatusCode != HttpStatusCode.NotFound) echec = true;
+                        else
+                        {
+                            try { File.WriteAllBytes(Fichier(image) + ".absent", new byte[0]); }
+                            catch { }
+                        }
+                    }
                     catch { echec = true; }
                     progression(texte, Interlocked.Increment(ref faites), manquantes.Count);
                 });

@@ -363,6 +363,10 @@ async function routesAdmin(req, env, url) {
     if (!s.nom) return json({ erreur: "nom" }, 400);
     if (corps.jeu !== undefined) {
       if (!JEUX.includes(corps.jeu)) return json({ erreur: "jeu" }, 400);
+      // Le jeu d'un serveur ne change pas : sa clé playit, ses adresses et son dossier ne
+      // serviraient pas à l'autre jeu. On en crée un nouveau.
+      if (registre.serveurs[corps.id] && (avant.jeu || "minecraft") !== corps.jeu)
+        return json({ erreur: "jeu-change", jeu: avant.jeu || "minecraft" }, 409);
       if (corps.jeu === "minecraft") delete s.jeu;
       else s.jeu = corps.jeu;
     }
@@ -456,12 +460,19 @@ async function routesAdmin(req, env, url) {
     // entre-temps garde la sienne, et rien n'est retiré.
     const libre = { playit: s.playit, de: corps.id, nom: s.nom, depuis: Date.now() };
     const avant = s.adresses;
+    // Relu avant d'y toucher : une autre requête admin a pu écrire entre-temps (une création qui
+    // a repris cette clé…). Reprise ailleurs, elle y reste.
     const remettre = async () => {
-      registre.adressesLibres = adressesLibres(registre).filter((a) => a !== libre);
-      s.playit = libre.playit;
-      s.adresses = avant;
-      s.maj = Date.now();
-      await ecrireRegistre(env, registre);
+      const r = await lireRegistre(env, true);
+      const libres = adressesLibres(r);
+      const i = libres.findIndex((a) => a.playit === libre.playit && a.de === libre.de && a.depuis === libre.depuis);
+      const actuel = r.serveurs[corps.id];
+      if (i < 0 || !actuel || actuel.playit) return;
+      r.adressesLibres = libres.filter((_, j) => j !== i);
+      actuel.playit = libre.playit;
+      actuel.adresses = avant;
+      actuel.maj = Date.now();
+      await ecrireRegistre(env, r);
     };
     registre.adressesLibres = adressesLibres(registre).concat(libre);
     s.playit = null;

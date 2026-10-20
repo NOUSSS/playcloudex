@@ -8,7 +8,7 @@
 #       clé va dans adressesPerimees du registre ; pour libérer une adresse, -RetirerAdresse)
 #   serveurs.ps1 -Id foret -Nom "La forêt" -Jeu sotf   une partie de Sons of the Forest (pas
 #       de serveur ni de tunnel : l'hôte la lance dans le jeu, voir Sotf.cs) ; -Jeu minecraft
-#       par défaut
+#       par défaut. Le jeu se choisit à la création : celui d'un serveur existant ne change pas
 #   serveurs.ps1 -Id lagon2 -NouveauCode     change le code (l'ancien ne marche plus du tout)
 #   serveurs.ps1 -Id test -Reparer          le monde courant manque dans le cloud (effacé à la
 #       main) : revient à la dernière version qui existe encore, ou à un cloud vide (le
@@ -131,7 +131,12 @@ foreach ($champ in @(@('java', $Java), @('bedrock', $Bedrock), @('portBedrock', 
 
 $corps = [ordered]@{ id = $Id; adresses = $adresses }
 if ($Nom) { $corps.nom = $Nom }
-if ($Jeu) { $corps.jeu = $Jeu }
+if ($Jeu) {
+    # Le Worker refuse aussi (jeu-change) : clé playit, adresses et dossier ne serviraient pas à l'autre jeu.
+    $jeuAvant = if ($avant -and $avant.jeu) { $avant.jeu } else { 'minecraft' }
+    if ($avant -and $jeuAvant -ne $Jeu) { throw "$Id est déjà un serveur $jeuAvant : son jeu ne change pas, crée un autre serveur" }
+    $corps.jeu = $Jeu
+}
 if ($NouveauCode) { $corps.nouveauCode = $true }
 if ($SansPlayit) { $corps.playit = $null }
 elseif ($Playit) {

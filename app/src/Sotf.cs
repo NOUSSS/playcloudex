@@ -374,10 +374,13 @@ namespace SurvieGifi
 
         // Les sauvegardes du jeu plus récentes que cette heure sont à reprendre (MinValue : partie
         // jamais installée sur ce PC). Jusqu'à la version 17, le fichier donnait l'heure de chaque
-        // sauvegarde installée : la plus récente sert alors de seuil.
+        // sauvegarde installée (sans « seuil ») : la plus récente sert alors de seuil.
         DateTimeOffset Seuil()
         {
-            return LireInstallee().Values.OfType<string>().Select(t => Sotf.Date(t)).DefaultIfEmpty(DateTimeOffset.MinValue).Max();
+            var installee = LireInstallee();
+            string seuil = Json.Texte(installee, "seuil");
+            if (seuil != null) return Sotf.Date(seuil);
+            return installee.Values.OfType<string>().Select(t => Sotf.Date(t)).DefaultIfEmpty(DateTimeOffset.MinValue).Max();
         }
 
         // Les dossiers des sauvegardes à ne jamais effacer.
@@ -430,13 +433,20 @@ namespace SurvieGifi
             return ids;
         }
 
+        Dictionary<string, object> resume;
+        DateTime resumeDe = DateTime.MinValue;
+
         // Nom de la partie et date de sa sauvegarde, pour l'interface (null : pas encore de partie).
+        // Gardé tant que partie.json ne change pas : l'interface le redemande à chaque état.
         public Dictionary<string, object> Resume()
         {
+            var ecrit = File.GetLastWriteTimeUtc(Infos);
+            if (ecrit == resumeDe) return resume;
+            resumeDe = ecrit;
             var infos = LireInfos();
-            if (Json.Texte(infos, "gameId") == null) return null;
+            if (Json.Texte(infos, "gameId") == null) return resume = null;
             var date = Date(infos);
-            return new Dictionary<string, object>
+            return resume = new Dictionary<string, object>
             {
                 { "nom", Json.Texte(infos, "nom") }, { "hote", Json.Texte(infos, "hote") },
                 { "date", date == DateTimeOffset.MinValue ? 0 : date.ToUnixTimeMilliseconds() }
@@ -495,7 +505,12 @@ namespace SurvieGifi
                 { "gameId", derniere.GameId }, { "nom", derniere.Nom }, { "hote", pseudo },
                 { "date", derniere.Date.ToString("o", CultureInfo.InvariantCulture) }
             });
-            NoterSeuil(derniere.Date);
+            // Première partie du serveur : toutes ses sauvegardes sur ce PC (parties et personnages)
+            // ont été jouées sans l'appli, elles ne s'effacent jamais.
+            if (premiere)
+                Noter(derniere.Date, Protegees().Concat(parties.Concat(Sotf.Lister(compte, true))
+                    .Where(s => s.GameId == derniere.GameId).Select(s => s.Dossier)));
+            else NoterSeuil(derniere.Date);
             journal("[Appli] Partie reprise du jeu : « " + (derniere.Nom ?? "?") + " », sauvegardée le " +
                 derniere.Date.ToLocalTime().ToString("dd/MM à HH:mm:ss") + (premiere ? " (première partie du serveur)" : "") + ".");
             return true;
@@ -541,6 +556,8 @@ namespace SurvieGifi
             // Celles que l'appli n'a pas vues passer restent dans le jeu pour de bon.
             var protegees = Protegees();
             protegees.AddRange(locales.Where(s => s.Date > avant).Select(s => s.Dossier));
+            // Première installation ici : ses personnages « client » d'avant l'appli restent aussi.
+            if (avant == DateTimeOffset.MinValue) protegees.AddRange(candidats.Where(c => c.Dossier != null).Select(c => c.Dossier));
 
             string dossier = Sotf.NouveauDossier(compte, false);
             var quand = DateTimeOffset.Now;
@@ -582,8 +599,9 @@ namespace SurvieGifi
                 Sotf.Nommer(dossier, "MultiplayerClient");
                 journal("[Appli] Ton personnage est prêt pour rejoindre la partie chez un autre.");
             }
-            // Les vieux personnages de la partie : le plus récent suffit, on en garde quelques-uns.
-            Sotf.Ranger(compte, true, monde.GameId, AGarder, new string[0]);
+            // Les vieux personnages de la partie : le plus récent suffit, on en garde quelques-uns
+            // (jamais ceux d'avant l'appli, notés comme les sauvegardes de la partie).
+            Sotf.Ranger(compte, true, monde.GameId, AGarder, Protegees());
         }
     }
 }
