@@ -432,6 +432,30 @@
   .ligne-sotf { display: flex; align-items: center; gap: 9px; min-width: 0; font-size: 13px; }
   .ligne-sotf .nom { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ligne-sotf b { font: 600 13px var(--font); font-variant-numeric: tabular-nums; color: var(--muted); }
+  /* Le personnage dessiné (silhouetteSotf) : corps sombre cerné de blanc os, plaques d'armure. */
+  .fiche-haut > .case.silhouette { align-self: flex-start; padding: 6px 10px; }
+  .perso { display: block; overflow: visible; }
+  .perso .corps { stroke: rgba(230, 225, 214, .3); stroke-width: 1; }
+  .perso .plaque { stroke: rgba(0, 0, 0, .55); stroke-width: 1; cursor: default; }
+  .perso .plaque line { stroke: rgba(0, 0, 0, .35); }
+  .perso .plaque:hover rect { stroke: var(--text); stroke-width: 1.4; }
+  .perso .plaque.abimee rect { stroke-dasharray: 3 2; }
+  .perso .en-main image { filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .8)); }
+  .jr-carte.partie .tete svg { width: 32px; height: 32px; display: block; }
+  /* « La partie » : capture, compagnons, avancement. */
+  .partie-haut { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-start; }
+  .partie-haut .capture { width: min(100%, 360px); aspect-ratio: 16 / 9; object-fit: cover; border: 1px solid var(--trait); box-shadow: 0 10px 30px rgba(0, 0, 0, .55); }
+  .compagnons { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; width: 100%; }
+  .compagnon { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; background: var(--creux); border: 1px solid var(--trait); }
+  .compagnon > h4 { margin: 0; display: flex; align-items: center; gap: 10px; font: 600 20px var(--titre); letter-spacing: .08em; text-transform: uppercase; }
+  .compagnon .etiquette.mort { color: var(--red); border-color: var(--sang-vif); }
+  .compagnon .details { margin: 0; color: var(--muted); font-size: 13px; }
+  .avancement { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px 22px; }
+  .avancement h4 span { margin-left: 8px; color: var(--text); letter-spacing: 0; }
+  .etapes-sotf { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; font-size: 13.5px; color: var(--faint); }
+  .etapes-sotf li::before { content: "·"; display: inline-block; width: 18px; color: var(--faint); font-weight: 700; }
+  .etapes-sotf li.fait { color: var(--text); }
+  .etapes-sotf li.fait::before { content: "✓"; color: var(--sang-vif); }
 
   @media (max-width: 900px) {
     .jr-corps { grid-template-columns: minmax(0, 1fr); }
@@ -2150,6 +2174,7 @@
   let onglet = "serveur";
   let fiches = null, fichesServeur = null;   // dernière lecture de l'appli, et de quel serveur
   let joueurChoisi = null, nomVoulu = null, sousOnglet = "inventaire";
+  const PARTIE = "sotf:partie";   // joueurChoisi : « La partie » de Sons of the Forest
   let majMondeVue = null;
 
   function elt(tag, cls, texte) {
@@ -2274,20 +2299,22 @@
     $("jrSource").textContent = source;
     partieSotf(sotf ? f.partie : null);
     const joueurs = f ? f.joueurs || [] : [];
+    // Sons of the Forest : « La partie » en tête de la liste (capture, compagnons, avancement).
+    const avecPartie = !!(sotf && f.partie);
     $("jrVide").hidden = !f || joueurs.length > 0;
     $("jrVide").textContent = !sotf ? "Personne n'a encore joué sur ce monde."
       : f.partie ? "Aucun personnage pour l'instant : celui de chaque joueur arrive ici quand il héberge la partie."
       : "La partie n'est pas encore dans le cloud : le premier qui l'héberge l'y met.";
-    $("jrCorps").hidden = !f || !joueurs.length;
-    if (!f || !joueurs.length) return;
+    $("jrCorps").hidden = !f || (!joueurs.length && !avecPartie);
+    if (!f || (!joueurs.length && !avecPartie)) return;
     if (nomVoulu) {
       const voulu = joueurs.find((j) => j.nom.toLowerCase() === nomVoulu.toLowerCase());
       if (voulu) joueurChoisi = voulu.uuid;
       nomVoulu = null;
     }
-    if (!joueurs.some((j) => j.uuid === joueurChoisi)) {
+    if (!joueurs.some((j) => j.uuid === joueurChoisi) && !(avecPartie && joueurChoisi === PARTIE)) {
       const moi = joueurs.find((j) => etat.pseudo && sansPoint(j.nom).toLowerCase() === etat.pseudo.toLowerCase());
-      joueurChoisi = (moi || joueursTries()[0]).uuid;
+      joueurChoisi = (moi || joueursTries()[0] || { uuid: PARTIE }).uuid;
     }
     listeAffichee = null;
     afficherListeJoueurs();
@@ -2309,7 +2336,8 @@
 
   let listeAffichee = null;
   function afficherListeJoueurs() {
-    if (!fiches || !(fiches.joueurs || []).length) return;
+    const p = fiches && fiches.jeu === "sotf" ? fiches.partie : null;
+    if (!fiches || (!(fiches.joueurs || []).length && !p)) return;
     const ligne = enLigne();
     const tries = joueursTries();
     const cle = JSON.stringify([fiches.lu, joueurChoisi, tries.map((j) => j.uuid + ligne.has(j.nom.toLowerCase()))]);
@@ -2317,6 +2345,16 @@
     listeAffichee = cle;
     const zone = $("jrListe");
     zone.textContent = "";
+    if (p) {
+      const b = elt("button", "jr-carte partie" + (joueurChoisi === PARTIE ? " actif" : ""));
+      const t = elt("span", "tete");
+      t.innerHTML = '<svg aria-hidden="true"><use href="#i-foret"/></svg>';
+      const txt = elt("span", "txt");
+      txt.append(elt("span", "nom", "La partie"), elt("span", "sous", "Jour " + (p.jours || 0) + (p.saison ? " · " + p.saison : "")));
+      b.append(t, txt);
+      b.addEventListener("click", () => { joueurChoisi = PARTIE; listeAffichee = null; afficherListeJoueurs(); afficherFiche(); });
+      zone.append(b);
+    }
     for (const j of tries) {
       const b = elt("button", "jr-carte" + (j.uuid === joueurChoisi ? " actif" : ""));
       const t = elt("span", "tete");
@@ -2337,6 +2375,7 @@
     const j = (fiches.joueurs || []).find((x) => x.uuid === joueurChoisi);
     const zone = $("jrFiche");
     zone.textContent = "";
+    if (fiches.jeu === "sotf" && fiches.partie && joueurChoisi === PARTIE) { fichePartieSotf(zone, fiches.partie); return; }
     if (!j) return;
     if (fiches.jeu === "sotf") { ficheSotf(zone, j); return; }
     const present = enLigne().has(j.nom.toLowerCase());
@@ -2457,8 +2496,9 @@
     if (!p) return;
     const morceaux = [["Jour " + (p.jours || 0) + " · " + deux(p.heure) + ":" + deux(p.minute), "Jours de survie et heure de la partie, comme dans la liste des sauvegardes du jeu"]];
     if (p.mode) morceaux.push(["Mode " + p.mode.toLowerCase()]);
-    if (p.kelvin) morceaux.push(["Kelvin " + (p.kelvin === "mort" ? "mort" : "en vie")]);
-    if (p.virginia) morceaux.push(["Virginia " + (p.virginia === "mort" ? "morte" : "en vie")]);
+    if (p.saison) morceaux.push([majuscule(p.saison)]);
+    if (p.kelvin) morceaux.push(["Kelvin " + (p.kelvin.mort ? "mort" : "en vie")]);
+    if (p.virginia) morceaux.push(["Virginia " + (p.virginia.mort ? "morte" : "en vie")]);
     if (p.arbres) morceaux.push([nombre(p.arbres) + (p.arbres > 1 ? " arbres abattus" : " arbre abattu"), "Par tous les joueurs"]);
     for (const [texte, titre] of morceaux) {
       const s = elt("span", "", texte);
@@ -2475,19 +2515,22 @@
     return { icone: o.icone, nom: o.nom, n: sansNombre ? 1 : o.n, id: "Objet n° " + o.id, lignes, usure: o.max ? [o.points, o.max] : null };
   }
 
+  // Une ligne de jauge (nom, barre, valeur) ; texte : à la place de « 56 % ».
+  function ligneJauge(z, nom, valeur, max, couleur, titre, texte) {
+    const barre = elt("span", "barre");
+    const i = elt("i");
+    i.style.width = Math.max(0, Math.min(100, 100 * valeur / max)) + "%";
+    i.style.background = couleur;
+    barre.append(i);
+    const v = elt("small", "", texte || (max === 100 ? Math.round(valeur) + " %" : Math.round(valeur) + " / " + Math.round(max)));
+    const k = elt("span", "k", nom);
+    if (titre) k.title = barre.title = titre;
+    z.append(k, barre, v);
+  }
+
   function jaugesSotf(j) {
     const z = elt("div", "jauges-sotf");
-    const ligne = (nom, valeur, max, couleur, titre) => {
-      const barre = elt("span", "barre");
-      const i = elt("i");
-      i.style.width = Math.max(0, Math.min(100, 100 * valeur / max)) + "%";
-      i.style.background = couleur;
-      barre.append(i);
-      const v = elt("small", "", max === 100 ? Math.round(valeur) + " %" : Math.round(valeur) + " / " + Math.round(max));
-      const k = elt("span", "k", nom);
-      if (titre) k.title = barre.title = titre;
-      z.append(k, barre, v);
-    };
+    const ligne = (...a) => ligneJauge(z, ...a);
     ligne("Vie", j.vie, j.vieMax || 100, "#d8473a");
     ligne("Faim", j.faim, 100, "#e8a33a", "Barre pleine : rassasié");
     ligne("Soif", j.soif, 100, "#4fb8e0", "Barre pleine : désaltéré");
@@ -2498,10 +2541,11 @@
   }
 
   function ficheSotf(zone, j) {
-    // En-tête : nom, vie, faim, soif, repos, endurance, force, position.
+    // En-tête : le personnage (armure, vêtements, objet en main), nom, vie, faim, soif, repos,
+    // endurance, force, position.
     const haut = elt("div", "fiche-haut");
-    const cadre = elt("span", "case avatar");
-    cadre.append(tete(j));
+    const cadre = elt("span", "case silhouette");
+    cadre.append(silhouetteSotf(j));
     const infos = elt("div", "fiche-infos");
     const h3 = elt("h3", "", j.nom);
     if (j.hote) {
@@ -2556,6 +2600,193 @@
         liste.append(l);
       }
       bloc(titre, liste, true);
+    }
+    // Ce qu'il a fabriqué, le plus souvent d'abord.
+    const fabriques = j.fabriques || [];
+    if (fabriques.length) {
+      const liste = elt("div", "liste-sotf");
+      for (const o of fabriques) {
+        const l = elt("div", "ligne-sotf");
+        l.append(caseObjet(objetSotf(o, true)), elt("span", "nom", o.nom), elt("b", "", o.n > 1 ? nombre(o.n) + " fois" : "1 fois"));
+        liste.append(l);
+      }
+      bloc("Objets fabriqués", liste, true);
+    }
+    zone.append(haut, panneau);
+  }
+
+  // ---- le personnage dessiné : silhouette de face, armure posée sur chaque membre, vêtements en
+  // couleur, objet tenu dans la main. Emplacements d'armure du jeu (Slot) : 0 et 1 le torse,
+  // 4-5 haut des bras, 6-7 avant-bras, 8-9 cuisses, 10-11 tibias (pair : à gauche de l'image).
+  // L'ordre dans lequel le jeu les remplit (avant-bras, tibias, bras, cuisses, torse) vient de
+  // SOTFEdit ; la place exacte de chacun sur le corps est déduite de cet ordre.
+
+  const SVG = "http://www.w3.org/2000/svg";
+  function svg(tag, attributs) {
+    const e = document.createElementNS(SVG, tag);
+    for (const k in attributs) e.setAttribute(k, attributs[k]);
+    return e;
+  }
+
+  const COULEURS_ARMURE = { 473: "#76863c", 494: "#ddd5c0", 519: "#8c6641", 593: "#857383", 554: "#66747c", 727: "#c4502f", 572: "#c9a24a" };
+  // Vêtements : couleur du haut (veste, bras) et du bas (jambes) ; pieds pour les bottes.
+  const COULEURS_VETEMENTS = {
+    487: { haut: "#6d87a3", bas: "#6d87a3" }, 489: { bas: "#4d5240" }, 490: { haut: "#686c72" }, 491: { haut: "#2f3542" },
+    492: { haut: "#1e1e23", bas: "#1e1e23" }, 493: { haut: "#5c3c28" }, 495: { haut: "#4b5139" }, 499: { haut: "#1f2c35", bas: "#1f2c35" },
+    500: { haut: "#a33d2b" }, 501: { pieds: "#3d2f24" }, 555: { haut: "#40608c", bas: "#40608c" }, 556: { haut: "#7c3d5c", bas: "#7c3d5c" },
+    557: { haut: "#3c2c23", bas: "#3c2c23" }, 558: { haut: "#505b37", bas: "#505b37" }, 619: { haut: "#3f82a2" },
+    639: { haut: "#d6d6ce", bas: "#d6d6ce" }, 703: { haut: "#17171c", bas: "#17171c" }, 749: { haut: "#2e4068", bas: "#2e4068" }
+  };
+
+  function silhouetteSotf(j) {
+    const s = svg("svg", { viewBox: "0 0 120 236", width: 120, height: 236, class: "perso" });
+    const tenue = { haut: "#3f4535", bas: "#34352f", pieds: "#25231f" };   // veste tactique du début
+    for (const v of j.vetements || []) Object.assign(tenue, COULEURS_VETEMENTS[v.id] || {});
+    const peau = "#b8957a";
+    const plaques = {};
+    for (const a of j.armure || []) plaques[a.slot] = a;
+
+    // Un membre : rectangle arrondi qui part de (x, y), long de h, penché de a degrés.
+    // Rend le bout du membre, d'où part le suivant.
+    const membres = svg("g", { class: "corps" }), armures = svg("g", { class: "armures" });
+    const membre = (x, y, l, h, a, couleur, slot) => {
+      const g = svg("g", { transform: "translate(" + x + " " + y + ") rotate(" + a + ")" });
+      g.append(svg("rect", { x: -l / 2, y: 0, width: l, height: h, rx: l / 2.4, fill: couleur }));
+      membres.append(g);
+      const p = plaques[slot];
+      if (p) armures.append(plaque(x, y, l, h, a, p));
+      const r = a * Math.PI / 180;
+      return [x - h * Math.sin(r), y + h * Math.cos(r)];
+    };
+    const plaque = (x, y, l, h, a, p) => {
+      const g = svg("g", { transform: "translate(" + x + " " + y + ") rotate(" + a + ")", class: "plaque" });
+      const usure = p.max ? Math.max(0, Math.min(1, p.points / p.max)) : 1;
+      const c = COULEURS_ARMURE[p.id] || "#9b9a91";
+      g.append(svg("rect", { x: -l / 2 - 2, y: h * .12, width: l + 4, height: h * .76, rx: 3, fill: c, "fill-opacity": .45 + .55 * usure }));
+      for (let k = 1; k < 3; k++) g.append(svg("line", { x1: -l / 2, x2: l / 2, y1: h * (.12 + .76 * k / 3), y2: h * (.12 + .76 * k / 3) }));
+      if (usure < .3) g.classList.add("abimee");
+      survol(g, () => bulleObjet(objetSotf(p, true)));
+      return g;
+    };
+
+    // Ombre au sol, jambes, puis torse et tête, puis bras (par-dessus le torse).
+    s.append(svg("ellipse", { cx: 60, cy: 228, rx: 34, ry: 5, fill: "rgba(0, 0, 0, .45)" }));
+    for (const [c, sens] of [[0, 1], [1, -1]]) {
+      const x = 60 + sens * -9;
+      const genou = membre(x, 114, 15, 54, sens * 3, tenue.bas, 8 + c);
+      const cheville = membre(genou[0], genou[1] - 2, 13, 50, sens * 1, tenue.bas, 10 + c);
+      membres.append(svg("ellipse", { cx: cheville[0] + sens * -3, cy: cheville[1] + 2, rx: 9, ry: 5, fill: tenue.pieds }));
+    }
+    membres.append(svg("rect", { x: 54, y: 36, width: 12, height: 14, fill: peau }));
+    membres.append(svg("path", { d: "M39 50 Q60 43 81 50 L77 88 L78 118 Q60 123 42 118 L43 88 Z", fill: tenue.haut }));
+    if (plaques[0]) armures.append(plaque(60, 50, 34, 42, 0, plaques[0]));
+    if (plaques[1]) armures.append(plaque(60, 84, 32, 36, 0, plaques[1]));
+    membres.append(svg("ellipse", { cx: 60, cy: 25, rx: 12.5, ry: 15, fill: peau }));
+    membres.append(svg("path", { d: "M47.5 22 Q48 9 60 9.5 Q72 9 72.5 22 Q66 15 60 16 Q53 15 47.5 22 Z", fill: "#2e2722" }));
+    let main = null;
+    for (const [c, sens] of [[0, 1], [1, -1]]) {
+      const coude = membre(60 + sens * -24, 51, 13, 43, sens * 13, tenue.haut, 4 + c);
+      const poignet = membre(coude[0], coude[1] - 2, 11.5, 41, sens * 6, tenue.haut, 6 + c);
+      membres.append(svg("circle", { cx: poignet[0], cy: poignet[1] + 3, r: 5.5, fill: peau }));
+      if (sens < 0) main = poignet;
+    }
+    s.append(membres, armures);
+
+    // L'objet en main (à deux mains, sinon le premier équipé), dans la main droite.
+    const tenu = j.tenu || (j.mains || [])[0];
+    if (tenu && tenu.icone) {
+      const g = svg("g", { class: "en-main" });
+      const img = svg("image", { x: main[0] - 15, y: main[1] - 8, width: 30, height: 30, href: CACHE + tenu.icone });
+      g.append(img);
+      survol(g, () => bulleObjet(objetSotf(tenu, true)));
+      s.append(g);
+    }
+    const titre = [];
+    if ((j.vetements || []).length) titre.push("Vêtements : " + j.vetements.map((v) => v.nom.toLowerCase()).join(", "));
+    if (!(j.armure || []).length) titre.push("Aucune armure");
+    if (titre.length) s.append(Object.assign(svg("title", {}), { textContent: titre.join(" · ") }));
+    return s;
+  }
+
+  // ---- « La partie » : capture de la dernière sauvegarde, Kelvin et Virginia, avancement.
+
+  const relation = (s) => s >= 50 ? "très bonne" : s >= 15 ? "bonne" : s > -15 ? "neutre" : s > -50 ? "mauvaise" : "hostile";
+
+  function compagnonSotf(nom, c, elle) {
+    const carte = elt("div", "compagnon");
+    const h = elt("h4", "", nom);
+    h.append(elt("span", "etiquette" + (c.mort ? " mort" : ""), c.mort ? (elle ? "Morte" : "Mort") : "En vie"));
+    carte.append(h);
+    const details = [];
+    if (!c.mort && c.ordre) details.push(c.ordre);
+    if (c.tenue) details.push(c.tenue);
+    if (details.length) carte.append(elt("p", "details", details.join(" · ")));
+    if (!c.mort) {
+      const z = elt("div", "jauges-sotf");
+      ligneJauge(z, "Vie", c.vie, c.vieMax || 100, "#d8473a");
+      ligneJauge(z, "Soif", c.soif, 100, "#4fb8e0", "Barre pleine : désaltéré" + (elle ? "e" : ""));
+      ligneJauge(z, "Énergie", c.energie, 100, "#7fd14a");
+      if (c.peur > 0) ligneJauge(z, "Peur", c.peur, 100, "#a58fe0");
+      if (c.sentiment != null)
+        ligneJauge(z, "Relation", (c.sentiment + 100) / 2, 100, c.sentiment >= 0 ? "#a9c86b" : "#a4241a",
+          "Ce qu'" + (elle ? "elle" : "il") + " pense des joueurs, de -100 à +100", relation(c.sentiment) + " (" + (c.sentiment > 0 ? "+" : "") + Math.round(c.sentiment) + ")");
+      if (c.affection != null) ligneJauge(z, "Affection", c.affection, 100, "#e07aa5", "Son attachement aux joueurs, sur 100");
+      carte.append(z);
+      if (c.sentiment == null) carte.append(elt("p", "details", (elle ? "Elle" : "Il") + " n'a pas encore croisé les joueurs."));
+    }
+    if ((c.objets || []).length) {
+      const g = elt("div", "grille-inv");
+      g.style.gridTemplateColumns = "repeat(" + c.objets.length + ", 40px)";
+      for (const o of c.objets) g.append(caseObjet(objetSotf(o, true)));
+      const b = elt("div", "bloc");
+      b.append(elt("h4", "", elle ? "Elle porte" : "Il porte"), g);
+      carte.append(b);
+    }
+    return carte;
+  }
+
+  function fichePartieSotf(zone, p) {
+    const haut = elt("div", "partie-haut");
+    if (p.capture) {
+      const i = image(p.capture, "capture");
+      i.title = "Image prise par le jeu à la dernière sauvegarde";
+      haut.append(i);
+    }
+    const infos = elt("div", "fiche-infos");
+    const h3 = elt("h3", "", "La partie");
+    if (p.mode) h3.append(elt("span", "etiquette", p.mode));
+    infos.append(h3, elt("div", "statut", p.date ? "Sauvegardée " + quand(p.date) : ""));
+    const lieu = elt("div", "lieux");
+    const ajouter = (k, v) => { if (v) lieu.append(elt("span", "k", k), elt("span", "", v)); };
+    ajouter("Survie", "jour " + (p.jours || 0) + ", " + deux(p.heure) + ":" + deux(p.minute));
+    ajouter("Saison", p.saison && majuscule(p.saison));
+    ajouter("Crash", p.crash && majuscule(p.crash));
+    ajouter("Arbres", p.arbres && nombre(p.arbres) + (p.arbres > 1 ? " abattus" : " abattu") + " par tous les joueurs");
+    infos.append(lieu);
+    haut.append(infos);
+
+    const panneau = elt("div", "panneau");
+    const compagnons = elt("div", "compagnons");
+    if (p.kelvin) compagnons.append(compagnonSotf("Kelvin", p.kelvin, false));
+    if (p.virginia) compagnons.append(compagnonSotf("Virginia", p.virginia, true));
+    if (compagnons.childNodes.length) panneau.append(compagnons);
+
+    // Avancement : chaque groupe d'étapes, cochées quand c'est fait.
+    const groupes = elt("div", "avancement");
+    for (const g of p.avancement || []) {
+      const faites = g.etapes.filter((e) => e.fait).length;
+      const b = elt("div", "bloc");
+      const h = elt("h4", "", g.titre);
+      h.append(elt("span", "", faites + " / " + g.etapes.length));
+      const ul = elt("ul", "etapes-sotf");
+      for (const e of g.etapes) ul.append(elt("li", e.fait ? "fait" : "", e.nom));
+      b.append(h, ul);
+      groupes.append(b);
+    }
+    if (groupes.childNodes.length) {
+      const b = elt("div", "bloc large");
+      b.append(elt("h4", "", "Avancement de l'histoire"), groupes);
+      panneau.append(b);
     }
     zone.append(haut, panneau);
   }

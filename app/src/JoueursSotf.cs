@@ -1,6 +1,7 @@
 // Onglet « Joueurs » d'une partie de Sons of the Forest : le personnage de chaque joueur (vie,
-// faim, soif, position, inventaire, armure, vêtements) et l'état de la partie (jours, Kelvin,
-// Virginia), lus dans les fichiers du serveur (voir Sotf.cs) :
+// faim, soif, position, inventaire, armure, vêtements, objets fabriqués) et l'état de la partie
+// (jours, saison, capture de la sauvegarde, Kelvin et Virginia, avancement de l'histoire), lus
+// dans les fichiers du serveur (voir Sotf.cs) :
 // - personnages\<pseudo>.zip : le personnage de chaque joueur qui a hébergé la partie ;
 // - monde\SaveData.zip : la partie, avec le personnage de son dernier hôte (partie.json → hote).
 // Les joueurs qui n'ont fait que rejoindre la partie gardent leur personnage sur leur PC : le
@@ -16,6 +17,9 @@
 // publiée : les noms sont traduits ici des noms anglais du jeu, ils peuvent différer de ceux de la
 // version française. Les icônes (propriété d'Endnight Games, prises par SOTFEdit) sont
 // téléchargées une fois chez GitHub dans app\cache\sotf\icones, servi sous https://cache.survie/.
+// Saison, état et tenues des compagnons, emplacements d'armure et étapes de l'histoire : d'après le
+// code de SOTFEdit (WeatherPageViewModel, FollowerPageViewModel, PlayerArmourSystemModel,
+// data/data.json → namedIntKeys, lang/en.json).
 
 using System;
 using System.Collections.Generic;
@@ -24,6 +28,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -536,7 +541,7 @@ namespace SurvieGifi
 
     static class FichesSotf
     {
-        const string FichierMonde = "monde/SaveData.zip", FichierInfos = "partie.json";
+        const string FichierMonde = "monde/SaveData.zip", FichierInfos = "partie.json", FichierCapture = "monde/" + Sotf.Miniature;
 
         // Les fichiers de la partie : dans le dossier du serveur sur ce PC (manifeste null), ou dans
         // une génération du cloud (gardés dans app\cache\joueurs\<id> d'après leur sha256).
@@ -550,7 +555,7 @@ namespace SurvieGifi
             if (m == null)
             {
                 chemins = new List<string>();
-                foreach (var rel in new[] { FichierMonde, FichierInfos })
+                foreach (var rel in new[] { FichierMonde, FichierInfos, FichierCapture })
                     if (File.Exists(Path.Combine(racine, rel.Replace('/', '\\')))) chemins.Add(rel);
                 string personnages = Path.Combine(racine, "personnages");
                 if (Directory.Exists(personnages))
@@ -591,11 +596,17 @@ namespace SurvieGifi
                 using (var zip = Ouvrir(lire(FichierMonde)))
                 {
                     var donnees = Donnees(zip);
-                    resultat["partie"] = Partie(zip, donnees);
+                    var partie = Partie(zip, donnees);
+                    resultat["partie"] = partie;
                     if (!string.IsNullOrEmpty(hote))
                     {
                         try { fiches.Add(Fiche(hote, zip, donnees)); }
                         catch { }
+                    }
+                    if (chemins.Contains(FichierCapture))
+                    {
+                        string capture = Capture(lire(FichierCapture), cache, ici.Id, utilises);
+                        if (capture != null) partie["capture"] = capture;
                     }
                 }
             }
@@ -617,7 +628,11 @@ namespace SurvieGifi
             }
             foreach (var f in fiches) f["hote"] = string.Equals((string)f["nom"], hote, StringComparison.OrdinalIgnoreCase);
             resultat["joueurs"] = fiches;
-            ObjetsSotf.Iconer(fiches.SelectMany(Objets).ToList(), progression);
+            var objets = fiches.SelectMany(Objets).ToList();
+            var p = Json.Dico(resultat, "partie");
+            foreach (var cle in new[] { "kelvin", "virginia" })
+                objets.AddRange(Val.Liste(Json.Dico(p, cle), "objets").OfType<Dictionary<string, object>>());
+            ObjetsSotf.Iconer(objets, progression);
             if (m != null) FichesJoueurs.Menage(cache, utilises);
             return resultat;
         }
@@ -625,10 +640,38 @@ namespace SurvieGifi
         // Tous les objets décrits dans une fiche (pour leurs icônes).
         static IEnumerable<Dictionary<string, object>> Objets(Dictionary<string, object> fiche)
         {
-            foreach (var cle in new[] { "inventaire", "rapide", "mains", "armure", "vetements" })
+            foreach (var cle in new[] { "inventaire", "rapide", "mains", "armure", "vetements", "fabriques" })
                 foreach (var o in Val.Liste(fiche, cle).OfType<Dictionary<string, object>>()) yield return o;
             var tenu = Json.Dico(fiche, "tenu");
             if (tenu != null) yield return tenu;
+        }
+
+        // La capture que le jeu prend à chaque sauvegarde, copiée dans app\cache\joueurs\<id> pour la
+        // page (sous https://cache.survie/, avec son empreinte pour que la page ne garde pas l'ancienne).
+        // Nommée capture.png : le ménage des fichiers du cloud la laisse (utilises).
+        static string Capture(byte[] octets, string cache, string id, HashSet<string> utilises)
+        {
+            if (octets == null || octets.Length < 8 || octets[0] != 0x89 || octets[1] != (byte)'P' || octets[2] != (byte)'N' || octets[3] != (byte)'G') return null;
+            if (!Regex.IsMatch(id, "^[A-Za-z0-9_-]+$")) return null;
+            const string nom = "capture.png";
+            utilises.Add(nom);
+            try
+            {
+                string fichier = Path.Combine(cache, nom);
+                string empreinte;
+                using (var sha = SHA256.Create()) empreinte = BitConverter.ToString(sha.ComputeHash(octets), 0, 6).Replace("-", "").ToLowerInvariant();
+                bool pareil = false;
+                try { pareil = File.Exists(fichier) && new FileInfo(fichier).Length == octets.Length && File.ReadAllBytes(fichier).SequenceEqual(octets); }
+                catch { }
+                if (!pareil)
+                {
+                    Directory.CreateDirectory(cache);
+                    File.WriteAllBytes(fichier + ".ecriture", octets);
+                    Nuage.Remplacer(fichier + ".ecriture", fichier);
+                }
+                return "joueurs/" + id + "/" + nom + "?" + empreinte;
+            }
+            catch { return null; }
         }
 
         static ZipArchive Ouvrir(byte[] octets)
@@ -684,7 +727,107 @@ namespace SurvieGifi
             { "Peaceful", "Paisible" }, { "Creative", "Créatif" }, { "Custom", "Personnalisé" }
         };
 
-        // La partie : nom, mode, jours, heure du jeu, Kelvin et Virginia.
+        // WeatherSystem._currentSeason.
+        static readonly string[] Saisons = { "printemps", "été", "automne", "hiver" };
+
+        static readonly Dictionary<string, string> Crashs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "snow", "dans la neige" }
+        };
+
+        // Étapes de l'histoire, dans les NamedIntDatas de GameState : 1 quand c'est fait, 0 ou rien
+        // avant (le jeu les écrit dès le début de la partie, à 0). Groupe, puis « nom|clé,clé… » : une
+        // des clés suffit.
+        static readonly string[][] Etapes =
+        {
+            new[] { "Équipe retrouvée", "Le soldat pendu|HangingTacticalFound,HangingTacticalGpsPickedUp",
+                "Le soldat enterré|BuriedTacticalFound,BuriedTacticalGpsPickedUp", "Le soldat du radeau|RaftTacticalFound,RaftTacticalGpsPickeUp" },
+            new[] { "Bunkers ouverts", "Maintenance A|BunkerA.EntranceHatch", "Maintenance B|BunkerB.EntranceHatch",
+                "Maintenance C|BunkerC.EntranceHatch", "Divertissement|EntertainmentBunker.EntranceDoor",
+                "Restaurant|BunkerFoodAndDining.EntranceHatch,BunkerFoodAndDining.EntranceDoor",
+                "Résidentiel|BunkerResidential.EntranceDoor", "Luxe|LuxuryBunker.EntranceDoor" },
+            new[] { "Fin de l'histoire", "Histoire terminée|Endgame.CoreGameCompleted", "Resté sur l'île|Endgame.StayedOnIsland" }
+        };
+
+        static List<object> Avancement(Dictionary<string, object> etat)
+        {
+            var valeurs = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            foreach (var d in Val.Liste(etat, "NamedIntDatas").OfType<Dictionary<string, object>>())
+            {
+                string cle = Json.Texte(d, "SaveObjectNameId");
+                if (cle != null) valeurs[cle] = Val.Entier(d, "SaveValue");
+            }
+            var groupes = new List<object>();
+            foreach (var g in Etapes)
+            {
+                var etapes = new List<object>();
+                foreach (var e in g.Skip(1))
+                {
+                    var p = e.Split('|');
+                    long v;
+                    bool fait = p[1].Split(',').Any(c => valeurs.TryGetValue(c, out v) && v > 0);
+                    etapes.Add(new Dictionary<string, object> { { "nom", p[0] }, { "fait", fait } });
+                }
+                groupes.Add(new Dictionary<string, object> { { "titre", g[0] }, { "etapes", etapes } });
+            }
+            return groupes;
+        }
+
+        // Tenues des compagnons (OutfitId ; -1 : celle du début).
+        static readonly string[] TenuesKelvin = { "Veste tactique", "Smoking", "Pyjama", "Veste en cuir marron", "Sweat à capuche",
+            "T-shirt bleu", "Blazer", "Veste en cuir noire", "Combinaison spatiale", "Tenue de prêtre", "Tenue d'hôtesse de l'air" };
+        static readonly string[] TenuesVirginia = { "Maillot de bain", "Survêtement", "Combinaison en cuir", "Tenue de camouflage",
+            "Robe", "Robe turquoise", "Robe rouge" };
+
+        // Ordres donnés à Kelvin (RobbyOrderManager), traduits quand on les a déjà vus dans une partie.
+        static readonly Dictionary<string, string> Ordres = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "TAKE_BREAK", "Fait une pause" }
+        };
+
+        // Kelvin ou Virginia : State 2 en vie, 6 mort ; vie, soif, énergie et peur sur 100 (Virginia
+        // monte à 120 de vie) ; Sentiment envers les joueurs de -100 à 100 (InfluenceMemory, absent tant
+        // qu'elle ne les a pas croisés) ; Affection (Virginia) sur 100.
+        static Dictionary<string, object> Compagnon(Dictionary<string, object> a, Dictionary<string, object> monde,
+            Dictionary<string, object> donnees, bool kelvin)
+        {
+            var stats = Json.Dico(a, "Stats");
+            long uid = Val.Entier(a, "UniqueId", long.MinValue);
+            double vie = Val.Reel(stats, "Health");
+            var c = new Dictionary<string, object>
+            {
+                { "mort", Val.Entier(a, "State", 2) == 6 || vie <= 0 },
+                { "vie", Math.Round(vie, 1) }, { "vieMax", Math.Max(kelvin ? 100 : 120, vie) },
+                { "soif", Math.Round(Val.Reel(stats, "Hydration"), 1) }, { "energie", Math.Round(Val.Reel(stats, "Energy"), 1) },
+                { "peur", Math.Round(Val.Reel(stats, "Fear"), 1) },
+                { "objets", Val.Liste(a, "EquippedItems").Select(Id).Where(id => id >= 0).Select(id => (object)ObjetsSotf.Decrire(id)).ToList() }
+            };
+            if (stats != null && stats.ContainsKey("Affection")) c["affection"] = Math.Round(Val.Reel(stats, "Affection"), 1);
+            foreach (var mem in Val.Liste(monde, "InfluenceMemory").OfType<Dictionary<string, object>>())
+            {
+                if (uid == long.MinValue || Val.Entier(mem, "UniqueId", long.MinValue) != uid) continue;
+                var joueur = Val.Liste(mem, "Influences").OfType<Dictionary<string, object>>().FirstOrDefault(i => Json.Texte(i, "TypeId") == "Player");
+                if (joueur != null) c["sentiment"] = Math.Round(Val.Reel(joueur, "Sentiment"), 1);
+            }
+            long tenue = Val.Entier(a, "OutfitId", -1);
+            var tenues = kelvin ? TenuesKelvin : TenuesVirginia;
+            if (tenue >= 0 && tenue < tenues.Length) c["tenue"] = tenues[tenue];
+            if (kelvin)
+            {
+                var ordre = Json.Dico(Json.Dico(Interne(donnees, "RobbyOrderManager"), "OrdersDict"), uid.ToString(CultureInfo.InvariantCulture));
+                string nom = Json.Texte(ordre, "OrderName"), traduit;
+                if (!string.IsNullOrEmpty(nom))
+                    c["ordre"] = Ordres.TryGetValue(nom, out traduit) ? traduit : majuscule(nom.Replace('_', ' ').ToLowerInvariant());
+            }
+            return c;
+        }
+
+        static string majuscule(string t)
+        {
+            return t.Length == 0 ? t : char.ToUpperInvariant(t[0]) + t.Substring(1);
+        }
+
+        // La partie : nom, mode, jours, heure du jeu, saison, Kelvin, Virginia et avancement.
         static Dictionary<string, object> Partie(ZipArchive zip, Dictionary<string, object> donnees)
         {
             var etat = Interne(zip, "GameStateSaveData.json", "GameState") ?? new Dictionary<string, object>();
@@ -702,9 +845,14 @@ namespace SurvieGifi
             {
                 { "nom", nom }, { "mode", mode != null && Modes.TryGetValue(mode, out traduit) ? traduit : mode },
                 { "jours", jours }, { "heure", Val.Entier(etat, "GameHours") }, { "minute", Val.Entier(etat, "GameMinutes") },
-                { "date", Date(etat) }
+                { "date", Date(etat) }, { "avancement", Avancement(etat) }
             };
-            // Kelvin (type 9) et Virginia (type 10) parmi les créatures du monde.
+            long saison = Val.Entier(Interne(zip, "WeatherSystemSaveData.json", "WeatherSystem"), "_currentSeason", -1);
+            if (saison >= 0 && saison < Saisons.Length) partie["saison"] = Saisons[saison];
+            string crash = Json.Texte(etat, "CrashSite"), lieu;
+            if (crash != null && Crashs.TryGetValue(crash, out lieu)) partie["crash"] = lieu;
+            // Kelvin (type 9) et Virginia (type 10) parmi les créatures du monde (le premier en vie s'il
+            // y en a plusieurs).
             var monde = Interne(donnees, "VailWorldSim");
             if (monde != null)
             {
@@ -712,8 +860,10 @@ namespace SurvieGifi
                 {
                     long type = Val.Entier(a, "TypeId");
                     if (type != 9 && type != 10) continue;
-                    double vie = Val.Reel(Json.Dico(a, "Stats"), "Health");
-                    partie[type == 9 ? "kelvin" : "virginia"] = vie > 0 ? "en vie" : "mort";
+                    string cle = type == 9 ? "kelvin" : "virginia";
+                    var deja = Json.Dico(partie, cle);
+                    if (deja != null && !(bool)deja["mort"]) continue;
+                    partie[cle] = Compagnon(a, monde, donnees, type == 9);
                 }
                 long arbres = Val.Entier(Json.Dico(monde, "PlayerStats"), "CutTrees");
                 if (arbres > 0) partie["arbres"] = arbres;
@@ -795,7 +945,29 @@ namespace SurvieGifi
                 var o = ObjetsSotf.Decrire(id);
                 o["points"] = Val.Reel(p, "RemainingArmourpoints");
                 o["max"] = ObjetsSotf.PointsArmure(id);
+                o["slot"] = Val.Entier(p, "Slot");
                 armure.Add(o);
+            }
+
+            // Objets fabriqués : « crafted.<id sur 8 chiffres> » = combien de fois. Le kit d'urgence du
+            // début y note ce qu'il contient (hache, GPS, briquet, guide) : pas des fabrications.
+            var kit = new HashSet<int> { 379, 412, 413, 589 };
+            var fabriques = new List<object>();
+            var faits = new Dictionary<int, long>();
+            foreach (var kv in r)
+            {
+                int id;
+                long n = Val.Entier(kv.Value, "IntValue");
+                if (kv.Key.StartsWith("crafted.", StringComparison.OrdinalIgnoreCase) && n > 0
+                    && int.TryParse(kv.Key.Substring(8), NumberStyles.None, CultureInfo.InvariantCulture, out id) && !kit.Contains(id))
+                    faits[id] = n;
+            }
+            foreach (var kv in faits.OrderByDescending(kv => kv.Value)
+                .ThenBy(kv => ObjetsSotf.Nom(kv.Key), StringComparer.Create(new CultureInfo("fr-FR"), true)))
+            {
+                var o = ObjetsSotf.Decrire(kv.Key);
+                o["n"] = kv.Value;
+                fabriques.Add(o);
             }
             var vetements = Val.Liste(Interne(zip, "PlayerClothingSystemSaveData.json", "PlayerClothingSystem"), "Clothing")
                 .Select(Id).Where(id => id >= 0).Select(id => (object)ObjetsSotf.Decrire(id)).ToList();
@@ -814,7 +986,8 @@ namespace SurvieGifi
                 { "force", (long)Reel(r, "StrengthLevel") }, { "forceProgres", requis > 0 ? Math.Min(1, Reel(r, "CurrentStrength") / requis) : 0 },
                 { "pos", pos.Length >= 3 ? pos.Select(x => (object)Math.Floor(x)).ToArray() : null },
                 { "inventaire", liste }, { "rapide", rapide }, { "mains", mains },
-                { "tenu", tenu < 0 ? null : ObjetsSotf.Decrire(tenu) }, { "armure", armure }, { "vetements", vetements }
+                { "tenu", tenu < 0 ? null : ObjetsSotf.Decrire(tenu) }, { "armure", armure }, { "vetements", vetements },
+                { "fabriques", fabriques }
             };
             return fiche;
         }
