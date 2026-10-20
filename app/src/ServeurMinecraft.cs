@@ -21,7 +21,8 @@
 //           --creer=<id>:<version>[:tunnel][:cle=valeur…] (crée le serveur « Essai <id> » comme le
 //               dialogue de l'admin, réglages compris, ex. :mode=creative:operateurs=Kenzo92 ;
 //               :de=<id> avec :tunnel reprend l'adresse de ce serveur au lieu d'un nouvel agent,
-//               :libre avec :tunnel une adresse retirée : test)
+//               :libre avec :tunnel une adresse retirée ; --creer=<id>:sotf : une partie de Sons of the
+//               Forest : test)
 //           --prendre-adresse=<id> (l'adresse de ce serveur passe au serveur affiché, s'il n'en a pas :
 //               comme « Lui donner une adresse » de l'admin, test ; --adresse-libre : il reprend une
 //               adresse retirée)
@@ -627,6 +628,7 @@ namespace SurvieGifi
                     {
                         // Un peu plus tard : le premier tour du cloud (sondage, mise à jour) est passé.
                         // Après la version : « tunnel » et des réglages « cle=valeur » (ex. mode=creative).
+                        // Version « sotf » : une partie de Sons of the Forest.
                         var p = options.CreationTest.Split(':');
                         var reglages = new Dictionary<string, object>();
                         foreach (var kv in p.Skip(2).Where(x => x.IndexOf('=') > 0))
@@ -636,6 +638,7 @@ namespace SurvieGifi
                         PlusTard(5, () => Creer(new Dictionary<string, object>
                         {
                             { "id", p[0] }, { "nom", "Essai " + p[0] }, { "version", p.Length > 1 ? p[1] : null },
+                            { "jeu", p.Length > 1 && p[1] == "sotf" ? "sotf" : null },
                             { "tunnel", p.Skip(2).Contains("tunnel") }, { "de", de }, { "libre", p.Skip(2).Contains("libre") },
                             { "reglages", reglages }
                         }));
@@ -944,7 +947,8 @@ namespace SurvieGifi
         bool EstAdmin { get { return apercu || Admin.Cle != null; } }
 
         // Ce que propose le dialogue de création : les versions de Minecraft, les identifiants
-        // déjà pris, et les adresses déjà données (playit gratuit n'en permet que deux).
+        // déjà pris, et les adresses déjà données (playit gratuit n'en permet que deux). Les
+        // versions à part (erreurVersions) : une partie de Sons of the Forest s'en passe.
         async void InfosCreation()
         {
             if (!EstAdmin) return;
@@ -957,25 +961,30 @@ namespace SurvieGifi
                 Poster(reponse);
                 return;
             }
+            var versions = Task.Run(() => Paper.Versions());
+            var registre = Task.Run(() => Nuage.Appeler("GET", "/admin/serveurs", null, null, Admin.Cle, 15000, ""));
             try
             {
-                var versions = await Task.Run(() => Paper.Versions());
-                var r = await Task.Run(() => Nuage.Appeler("GET", "/admin/serveurs", null, null, Admin.Cle, 15000, ""));
+                var r = await registre;
                 var serveurs = Json.Dico(r.Donnees, "serveurs") ?? new Dictionary<string, object>();
-                reponse["versions"] = versions.ToArray();
                 reponse["ids"] = serveurs.Keys.ToArray();
                 AjouterAdresses(reponse, r.Donnees);
             }
             catch (AccesRefuseException) { reponse["erreur"] = "la clé d'admin de ce PC est refusée par le cloud"; }
             catch (Exception ex) { reponse["erreur"] = ex.Message; }
+            try { reponse["versions"] = (await versions).ToArray(); }
+            catch (Exception ex) { reponse["erreurVersions"] = ex.Message; }
             Poster(reponse);
         }
 
+        // jeu « sotf » : une partie de Sons of the Forest, seulement enregistrée (ni version, ni
+        // tunnel, ni réglages, rien à lancer ici).
         async void Creer(Dictionary<string, object> m)
         {
             if (!EstAdmin || creationEnCours) return;
+            bool sotf = Json.Texte(m, "jeu") == "sotf";
             // Le premier lancement prend le port du serveur : rien ne doit tourner ici.
-            if (!apercu && (!PeutChanger() || serveur != null))
+            if (!sotf && !apercu && (!PeutChanger() || serveur != null))
             {
                 const string occupe = "le serveur affiché doit être arrêté et l'appli au repos (ni synchro ni mise à jour en cours) : la création lance Paper sur ce PC";
                 Journal("[Appli] Création impossible pour l'instant : " + occupe + ".");
@@ -984,8 +993,8 @@ namespace SurvieGifi
             }
             var c = new Creation
             {
-                Id = Json.Texte(m, "id"), Nom = (Json.Texte(m, "nom") ?? "").Trim(),
-                Version = Json.Texte(m, "version"), Tunnel = Json.Vrai(m, "tunnel"),
+                Id = Json.Texte(m, "id"), Nom = (Json.Texte(m, "nom") ?? "").Trim(), Jeu = sotf ? "sotf" : null,
+                Version = Json.Texte(m, "version"), Tunnel = !sotf && Json.Vrai(m, "tunnel"),
                 Reglages = ReglagesServeur.Depuis(Json.Dico(m, "reglages"))
             };
             if (c.Tunnel && !string.IsNullOrEmpty(Json.Texte(m, "de"))) c.PrendreAdresseDe = Json.Texte(m, "de");
@@ -1007,7 +1016,8 @@ namespace SurvieGifi
             });
             creationEnCours = true;
             EnvoyerEtat();
-            Journal("[Appli] Création du serveur « " + c.Nom + " » (Minecraft " + c.Version +
+            if (c.Sotf) Journal("[Appli] Création du serveur « " + c.Nom + " » (Sons of the Forest, " + c.Id + ")…");
+            else Journal("[Appli] Création du serveur « " + c.Nom + " » (Minecraft " + c.Version +
                 (c.Tunnel ? ", " + c.Id + ".exemple.com" : ", sans tunnel") +
                 (c.PrendreAdresseDe != null ? ", adresse reprise à « " + c.PrendreAdresseDe + " »" : "") +
                 (c.AdresseLibre ? ", adresse retirée reprise" : "") + ")…");
@@ -1031,6 +1041,8 @@ namespace SurvieGifi
             }
 
             Journal("[Appli] Serveur « " + c.Nom + " » créé.");
+            if (c.Sotf)
+                Journal("[Appli] La partie est vide : le premier qui l'héberge y mettra la plus récente des parties multijoueur de son jeu.");
             if (c.PrendreAdresseDe != null)
                 Journal("[Appli] « " + c.PrendreAdresseDe + " » n'a plus d'adresse : son monde reste dans le cloud, et on ne le rejoint plus que depuis le PC qui l'héberge.");
             if (apercu && c.Tunnel) ApercuAdresseDonnee(c.Id, c.PrendreAdresseDe, c.AdresseLibre);
@@ -1047,11 +1059,12 @@ namespace SurvieGifi
             var donneur = c.PrendreAdresseDe != null ? MesServeurs.Trouver(c.PrendreAdresseDe) : null;
             if (donneur != null) RafraichirServeur(donneur);
             // Premier hébergement tout de suite : le monde part dans le cloud (les potes en ont
-            // besoin pour héberger à leur tour), et le tunnel puis l'adresse se créent.
+            // besoin pour héberger à leur tour), et le tunnel puis l'adresse se créent. Sons of the
+            // Forest : affichée seulement, la partie vient du jeu de celui qui l'hébergera.
             if (PeutChanger())
             {
                 ChoisirServeur(s);
-                Demarrer();
+                if (!c.Sotf) Demarrer();
             }
             else EnvoyerEtat();
         }
@@ -1065,6 +1078,13 @@ namespace SurvieGifi
         // Aperçu : les étapes défilent, sans rien télécharger ni enregistrer.
         async Task<Dictionary<string, object>> SimulerCreation(Creation c)
         {
+            if (c.Sotf)
+            {
+                c.Etape("enregistrement", "Enregistrement de la partie…", 0, 0);
+                await Task.Delay(1500, c.Annulation);
+                c.Code = "ABCD-EFGH-JKMN";
+                return new Dictionary<string, object>();
+            }
             var etapes = new List<string[]> { new[] { "verif", "Vérification du nom et de l'adresse…" } };
             if (c.Tunnel && c.PrendreAdresseDe == null && !c.AdresseLibre) etapes.Add(new[] { "playit", "Valide l'ajout du tunnel sur playit.gg (une page vient de s'ouvrir dans ton navigateur)." });
             etapes.Add(new[] { "telechargement", "1/5 : Paper " + c.Version + " build 12…" });

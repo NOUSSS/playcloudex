@@ -120,12 +120,16 @@ SONS OF THE FOREST
 Une partie de Sons of the Forest se partage comme un serveur (même Worker,
 même verrou, même synchro par contenu), avec jeu = "sotf" dans le registre.
 Pas de serveur à lancer ni de tunnel : l'hôte héberge depuis le jeu, les
-autres le rejoignent par le multijoueur du jeu. Pas de bouton de création
-dans l'appli :
+autres le rejoignent par le multijoueur du jeu.
+Créer une partie : dans l'appli, "+ Créer un serveur", jeu "Sons of the
+Forest". Seulement le nom et l'identifiant (minuscules, chiffres, tirets) :
+ni version, ni tunnel, ni réglages, rien n'est téléchargé ni lancé, et le
+serveur affiché peut tourner pendant ce temps. L'appli l'enregistre auprès
+du Worker, affiche son code et l'ajoute à la liste. Ou à la main :
     app\src\serveurs.ps1 -Id foret -Nom "La forêt" -Jeu sotf
-puis donner le code. Le premier qui héberge met dans le cloud la partie
-multijoueur la plus récente de SON jeu (il doit l'avoir créée en hôte et
-sauvegardée).
+puis donner le code. Le cloud reste vide jusqu'au premier hébergement : le
+premier qui héberge y met la partie multijoueur la plus récente de SON jeu
+(il doit l'avoir créée en hôte et sauvegardée).
 Fonctionnement (app\src\Sotf.cs) :
 - Sauvegardes du jeu : %USERPROFILE%\AppData\LocalLow\Endnight\
   SonsOfTheForest\Saves\<compte>\ (dossier en chiffres écrit en dernier),
@@ -175,7 +179,9 @@ Voir les serveurs et leurs codes :
   Le code du serveur affiché est aussi en bas de l'appli (clic : copié).
 
 Créer un serveur : dans l'appli de ce PC (il faut la clé d'admin), bouton
-"+ Créer un serveur" sous la liste des serveurs. Nom, adresse
+"+ Créer un serveur" sous la liste des serveurs. En haut, le jeu : Minecraft,
+ou Sons of the Forest (nom et identifiant seulement, voir SONS OF THE
+FOREST plus haut). Pour Minecraft : nom, adresse
 (<adresse>.exemple.com), version de Minecraft, tunnel ou non, puis les
 réglages : type de monde (normal, plat, amplifié, grands biomes), graine,
 structures, mode de jeu, difficulté, hardcore, PvP, garder l'inventaire,
@@ -288,7 +294,8 @@ Remettre une ancienne version du monde (zip de sauvegardes\<serveur>) :
 Options de l'exe (tests) : --serveur=<id>, --ajouter-code=<code>,
 --creer=<id>:<version>[:tunnel][:cle=valeur…] (réglages du dialogue, ex.
 :mode=creative:typeMonde=flat:operateurs=Kenzo92,Pseudo2 ; noms des clés :
-ReglagesServeur.Depuis dans Creation.cs),
+ReglagesServeur.Depuis dans Creation.cs ; --creer=<id>:sotf : une partie
+de Sons of the Forest),
 --synchro-seule, --sans-playit, --auto, --auto-arret=N, --auto-passer=N,
 --auto-relais, --fermer-apres, --test-perte=N, --test-envoi=N,
 --test-annonce=<ip:port> (adresse donnée à Geyser pour NetherNet comme si

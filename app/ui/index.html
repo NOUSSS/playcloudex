@@ -250,7 +250,18 @@
   .dialog textarea { width: 100%; min-height: 56px; padding: 8px 10px; resize: vertical; font: 13px var(--mono); user-select: text; }
   .dialog .champ .note { font-size: 11.5px; }
   .dialog .note.suite.attention { color: var(--amber); }
-  @media (max-width: 560px) { .grille, .coches { grid-template-columns: minmax(0, 1fr); } }
+  /* Choix du jeu : Sons of the Forest ne garde que le nom et l'identifiant. */
+  #creaForm.jeu-sotf .crea-mc, #creaForm:not(.jeu-sotf) .crea-sotf { display: none !important; }
+  #creaForm.jeu-sotf #champId { grid-column: auto; }
+  .choix-jeu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+  .choix-jeu label { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 9px 12px; background: var(--pierre-2); border: 2px solid var(--noir); box-shadow: inset 2px 2px 0 #3a3632, inset -2px -2px 0 #181715; cursor: pointer; }
+  .choix-jeu label:hover { background: var(--pierre); }
+  .choix-jeu label.actif { background: var(--pierre); border-color: var(--text); box-shadow: var(--relief); }
+  .choix-jeu label.focus { outline: 2px solid var(--text); outline-offset: 2px; }
+  .dialog .choix-jeu input { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; opacity: 0; pointer-events: none; }
+  .choix-jeu b { font: 600 16px var(--pixel); color: var(--text); }
+  .choix-jeu span { color: var(--muted); font-size: 12px; }
+  @media (max-width: 560px) { .grille, .coches, .choix-jeu { grid-template-columns: minmax(0, 1fr); } }
   .champ { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 12.5px; }
   .dialog .champ input, .champ select { width: 100%; height: 36px; margin: 0; padding: 0 10px; font: 14px var(--font); }
   .champ select:disabled { opacity: .6; }
@@ -604,23 +615,32 @@
   <div class="dialog large" role="dialog" aria-modal="true" aria-labelledby="creaTitre">
     <h3 id="creaTitre">Créer un serveur</h3>
     <form id="creaForm" autocomplete="off">
-      <p class="note intro">Un serveur Paper neuf, partagé comme les autres : chacun pourra l'héberger avec son code d'accès. Tout se change ensuite dans server.properties ou en jeu (/gamerule).</p>
+      <div class="choix-jeu" role="radiogroup" aria-label="Jeu">
+        <label><input type="radio" name="creaJeu" value="minecraft" checked><b>Minecraft</b><span>Serveur Paper, lancé par l'appli</span></label>
+        <label><input type="radio" name="creaJeu" value="sotf"><b>Sons of the Forest</b><span>Partie hébergée depuis le jeu</span></label>
+      </div>
+      <p class="note intro crea-mc">Un serveur Paper neuf, partagé comme les autres : chacun pourra l'héberger avec son code d'accès. Tout se change ensuite dans server.properties ou en jeu (/gamerule).</p>
+      <p class="note intro crea-sotf">Une partie de Sons of the Forest, partagée comme les serveurs : chacun pourra l'héberger avec son code d'accès. Ni serveur ni tunnel : l'hôte la lance dans le jeu, les autres la rejoignent par le multijoueur du jeu.</p>
       <section class="groupe">
         <h4>Serveur</h4>
         <div class="grille">
           <label class="champ">Nom<input id="creaNom" maxlength="40" spellcheck="false" placeholder="Survie 2"></label>
-          <label class="champ">Version de Minecraft<select id="creaVersion" disabled><option>Chargement…</option></select></label>
-          <label class="champ plein">Adresse
-            <span class="suffixe"><input id="creaId" maxlength="32" spellcheck="false" placeholder="survie2"><span id="creaDomaine">.exemple.com</span></span>
+          <label class="champ crea-mc">Version de Minecraft<select id="creaVersion" disabled><option>Chargement…</option></select></label>
+          <label class="champ plein" id="champId"><span class="crea-mc">Adresse</span><span class="crea-sotf">Identifiant</span>
+            <span class="suffixe"><input id="creaId" maxlength="32" spellcheck="false" placeholder="survie2"><span id="creaDomaine" class="crea-mc">.exemple.com</span></span>
           </label>
-          <label class="coche plein"><input type="checkbox" id="creaTunnel" checked> Joignable par internet (tunnel playit.gg)</label>
-          <div class="plein reprise" id="blocReprise" hidden>
+          <label class="coche plein crea-mc"><input type="checkbox" id="creaTunnel" checked> Joignable par internet (tunnel playit.gg)</label>
+          <div class="plein reprise crea-mc" id="blocReprise" hidden>
             <p class="note" id="repriseTexte"></p>
             <label class="champ" id="champDe">Prendre l'adresse de<select id="creaDe"></select></label>
           </div>
         </div>
       </section>
-      <section class="groupe">
+      <section class="groupe crea-sotf">
+        <h4>La partie</h4>
+        <p class="note intro">Elle est vide pour l'instant : le premier qui l'héberge (« Héberger chez moi ») y met la plus récente des parties multijoueur de son jeu. Il doit donc l'avoir créée en hôte dans Sons of the Forest (Multijoueur → Héberger) et sauvegardée au moins une fois. Ensuite, elle voyage comme un monde : chacun l'héberge à son tour, avec son personnage.</p>
+      </section>
+      <section class="groupe crea-mc">
         <h4>Monde</h4>
         <div class="grille">
           <label class="champ">Type de monde<select id="creaTypeMonde">
@@ -631,7 +651,7 @@
           <label class="coche plein"><input type="checkbox" id="creaStructures" checked> Villages, temples et autres structures</label>
         </div>
       </section>
-      <section class="groupe">
+      <section class="groupe crea-mc">
         <h4>Partie</h4>
         <div class="grille">
           <label class="champ">Mode de jeu<select id="creaMode">
@@ -652,7 +672,7 @@
           <label class="coche"><input type="checkbox" id="creaInventaire"> Garder son inventaire à la mort</label>
         </div>
       </section>
-      <section class="groupe">
+      <section class="groupe crea-mc">
         <h4>Joueurs</h4>
         <div class="grille">
           <label class="champ">Joueurs en même temps (max.)<input id="creaJoueursMax" type="number" min="1" max="200" value="20"></label>
@@ -664,7 +684,7 @@
           </label>
         </div>
       </section>
-      <details class="groupe">
+      <details class="groupe crea-mc">
         <summary>Réglages avancés</summary>
         <div class="corps">
           <div class="grille">
@@ -683,7 +703,7 @@
         </div>
       </details>
       <p class="aide" id="creaAide"></p>
-      <p class="note">Plugins installés : Geyser et Floodgate (joueurs Bedrock), ViaVersion et ViaBackwards (autres versions de Java). Créer le serveur vaut acceptation du <button type="button" class="lien" id="creaCluf">CLUF de Minecraft</button>.</p>
+      <p class="note crea-mc">Plugins installés : Geyser et Floodgate (joueurs Bedrock), ViaVersion et ViaBackwards (autres versions de Java). Créer le serveur vaut acceptation du <button type="button" class="lien" id="creaCluf">CLUF de Minecraft</button>.</p>
       <div class="row"><button type="button" class="ghost" id="creaAnnuler">Annuler</button><button class="vert" id="creaValider" disabled>Créer le serveur</button></div>
     </form>
     <div id="creaSuivi" hidden>
@@ -1377,12 +1397,25 @@
       if (typeof v === "boolean") $(id).checked = v;
       else $(id).value = v;
     }
+    document.querySelector('input[name="creaJeu"][value="minecraft"]').checked = true;
     formulaireNeuf = false;
     idModifie = false;
     difficulteAvantHardcore = null;
     $("creaDifficulte").disabled = false;
     majDependances();
+    majJeu();
     document.querySelector("#creaForm details").open = false;
+  }
+
+  // Jeu du serveur créé : « minecraft » ou « sotf ». Sons of the Forest n'a que le nom et
+  // l'identifiant : ni version, ni tunnel, ni réglages (l'hôte héberge depuis le jeu).
+  const jeuCrea = () => document.querySelector('input[name="creaJeu"]:checked').value;
+  function majJeu() {
+    const sotf = jeuCrea() === "sotf";
+    $("creaForm").classList.toggle("jeu-sotf", sotf);
+    for (const l of document.querySelectorAll(".choix-jeu label")) l.classList.toggle("actif", l.querySelector("input").checked);
+    $("creaNom").placeholder = sotf ? "La forêt" : "Survie 2";
+    $("creaId").placeholder = sotf ? "foret" : "survie2";
   }
 
   // Hardcore impose la difficulté « difficile » ; la liste des joueurs autorisés ne sert qu'avec la liste blanche.
@@ -1503,44 +1536,56 @@
 
   // Erreur qui empêche de créer (null : tout va bien). L'aide sous les champs l'affiche, ou une mise en garde.
   function verifierCrea() {
-    const nom = $("creaNom").value.trim(), id = $("creaId").value.trim(), tunnel = $("creaTunnel").checked;
+    const sotf = jeuCrea() === "sotf";
+    const nom = $("creaNom").value.trim(), id = $("creaId").value.trim(), tunnel = !sotf && $("creaTunnel").checked;
     const tape = !!(nom || id);
     const reprise = majReprise(tunnel);
+    // Sons of the Forest : rien ne se lance sur ce PC, et les versions de Paper ne servent pas.
+    const erreurInfos = infosCrea && (infosCrea.erreur || (!sotf && infosCrea.erreurVersions));
+    const champ = sotf ? "l'identifiant" : "l'adresse";
     let erreur = null, attention = null;
-    if (!etat.peutChanger) erreur = "Le serveur affiché doit être arrêté, et l'appli au repos (ni synchro ni mise à jour) : la création lance Paper sur ce PC.";
-    else if (infosCrea && infosCrea.erreur) erreur = "Impossible de préparer la création : " + infosCrea.erreur;
+    if (!sotf && !etat.peutChanger) erreur = "Le serveur affiché doit être arrêté, et l'appli au repos (ni synchro ni mise à jour) : la création lance Paper sur ce PC.";
+    else if (erreurInfos) erreur = "Impossible de préparer la création : " + erreurInfos;
     else if (!nom) erreur = tape ? "Donne un nom au serveur." : "";
-    else if (id.length < 2 || !ID_VALIDE.test(id)) erreur = "Adresse : 2 à 32 lettres minuscules, chiffres ou tirets (pas de tiret au début ni à la fin).";
-    else if (RESERVES.includes(id)) erreur = "« " + id + " » est réservé : choisis une autre adresse.";
-    else if (infosCrea && (infosCrea.ids || []).includes(id)) erreur = "Un serveur a déjà l'adresse « " + id + " ».";
-    else erreur = erreurReglages();
+    else if (id.length < 2 || !ID_VALIDE.test(id)) erreur = (sotf ? "Identifiant" : "Adresse") + " : 2 à 32 lettres minuscules, chiffres ou tirets (pas de tiret au début ni à la fin).";
+    else if (RESERVES.includes(id)) erreur = "« " + id + " » est réservé : choisis " + (sotf ? "un autre identifiant." : "une autre adresse.");
+    else if (infosCrea && (infosCrea.ids || []).includes(id)) erreur = "Un serveur a déjà " + champ + " « " + id + " ».";
+    else if (!sotf) erreur = erreurReglages();
     if (erreur === null && reprise.plein && !reprise.choix)
       erreur = reprise.cessibles ? "Choisis le serveur dont l'adresse passe à celui-ci, ou décoche « Joignable par internet »."
         : "Aucune adresse ne peut changer de serveur : décoche « Joignable par internet », ou passe à playit Premium (serveurs.ps1 -MaxAdresses).";
-    if (!tunnel)
+    if (!tunnel && !sotf)
       attention = "Sans tunnel, on ne le rejoint que depuis le PC qui l'héberge (localhost). L'adresse sert juste d'identifiant.";
     const aide = $("creaAide");
     aide.textContent = erreur || attention || "";
     aide.className = "aide" + (erreur ? " err" : attention && tunnel ? " attention" : "");
     $("creaDomaine").hidden = !tunnel;
-    $("creaValider").disabled = erreur !== null || !infosCrea || !$("creaVersion").value;
+    $("creaValider").disabled = erreur !== null || !infosCrea || (!sotf && !$("creaVersion").value);
     return erreur;
   }
 
   function lancerCreation(ev) {
     ev.preventDefault();
     if (verifierCrea() !== null || $("creaValider").disabled) return;
-    const c = { nom: $("creaNom").value.trim(), id: $("creaId").value.trim(), version: $("creaVersion").value, tunnel: $("creaTunnel").checked };
-    const reprise = majReprise(c.tunnel);
-    c.libre = !!reprise.libre;
-    c.de = reprise.plein ? $("creaDe").value || null : null;
-    const donneur = c.de && (infosCrea.adresses || []).find((a) => a.id === c.de);
-    crea = { tunnel: c.tunnel, de: donneur ? donneur.nom : null, libre: c.libre, nom: c.nom, etape: "verif", texte: "", fait: 0, total: 0 };
-    $("creaTitre").textContent = "Création de « " + c.nom + " »";
+    let message;
+    if (jeuCrea() === "sotf") {
+      // Rien qu'un enregistrement auprès du cloud : la partie arrive au premier hébergement.
+      message = { action: "creer", jeu: "sotf", nom: $("creaNom").value.trim(), id: $("creaId").value.trim() };
+      crea = { jeu: "sotf", nom: message.nom, etape: "enregistrement", texte: "", fait: 0, total: 0 };
+    } else {
+      const c = { nom: $("creaNom").value.trim(), id: $("creaId").value.trim(), version: $("creaVersion").value, tunnel: $("creaTunnel").checked };
+      const reprise = majReprise(c.tunnel);
+      c.libre = !!reprise.libre;
+      c.de = reprise.plein ? $("creaDe").value || null : null;
+      const donneur = c.de && (infosCrea.adresses || []).find((a) => a.id === c.de);
+      crea = { tunnel: c.tunnel, de: donneur ? donneur.nom : null, libre: c.libre, nom: c.nom, etape: "verif", texte: "", fait: 0, total: 0 };
+      message = Object.assign({ action: "creer", reglages: reglagesCrea() }, c);
+    }
+    $("creaTitre").textContent = "Création de « " + crea.nom + " »";
     $("creaForm").hidden = true;
     $("creaSuivi").hidden = false;
     afficherSuivi();
-    envoyer(Object.assign({ action: "creer", reglages: reglagesCrea() }, c));
+    envoyer(message);
   }
 
   function majCreation(m) {
@@ -1554,7 +1599,9 @@
   }
 
   function afficherSuivi() {
-    const etapes = ETAPES.filter(([cle]) => cle !== "playit" || (crea.tunnel && !crea.de && !crea.libre));
+    const sotf = crea.jeu === "sotf";
+    const etapes = sotf ? ETAPES.filter(([cle]) => cle === "enregistrement")
+      : ETAPES.filter(([cle]) => cle !== "playit" || (crea.tunnel && !crea.de && !crea.libre));
     const i = etapes.findIndex(([cle]) => cle === crea.etape);
     // La liste n'est refaite qu'au changement d'étape : la progression se met à jour en place.
     const cle = [crea.etape, !!crea.lien, crea.erreur, crea.fin].join("|");
@@ -1601,7 +1648,9 @@
 
       $("creaFin").hidden = !crea.fin;
       if (crea.fin) $("creaCode").querySelector("code").textContent = crea.code || "—";
-      $("creaTexteFin").textContent = crea.fin
+      $("creaTexteFin").textContent = crea.fin && sotf
+        ? "Donne ce code à tes potes (avec « Serveurs de jeu.zip » s'ils n'ont pas encore l'appli). La partie est vide pour l'instant : le premier qui l'héberge y met la plus récente des parties multijoueur de son jeu (créée en hôte et sauvegardée au moins une fois). Ensuite, chacun l'héberge à son tour avec son personnage."
+        : crea.fin
         ? "Donne ce code à tes potes (avec « Serveurs de jeu.zip » s'ils n'ont pas encore l'appli). Le serveur démarre maintenant chez toi pour envoyer son monde dans le cloud"
           + (crea.adresse ? " ; son adresse " + crea.adresse + " sera prête dès que le tunnel playit sera en ligne." : ".")
           + " Arrête-le quand tu veux."
@@ -1656,6 +1705,13 @@
     verifierCrea();
   });
   $("creaTunnel").addEventListener("change", verifierCrea);
+  for (const r of document.querySelectorAll('input[name="creaJeu"]')) {
+    r.addEventListener("change", () => { majJeu(); verifierCrea(); });
+    // Le bouton radio est invisible : sa case montre où est le clavier.
+    const contour = () => r.parentElement.classList.toggle("focus", r.matches(":focus-visible"));
+    r.addEventListener("focus", contour);
+    r.addEventListener("blur", contour);
+  }
   $("creaDe").addEventListener("change", verifierCrea);
   $("creaVersion").addEventListener("change", verifierCrea);
   for (const id of ["creaHardcore", "creaListeBlanche"])

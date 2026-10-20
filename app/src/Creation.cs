@@ -13,6 +13,9 @@
 // 5. le Worker enregistre le serveur (code d'accès, clé playit, sous-domaine) et le
 //    dossier prend sa place dans serveurs\<id>. L'appli l'héberge ensuite pour l'envoyer
 //    au cloud ; le Worker crée le DNS dès que les tunnels playit existent.
+// Une partie de Sons of the Forest (Jeu = « sotf ») n'est qu'enregistrée : rien à télécharger
+// ni à lancer, ni tunnel. Le premier qui l'héberge y met la partie multijoueur la plus récente
+// de son jeu (PartieSotf.Importer, voir Sotf.cs).
 
 using System;
 using System.Collections;
@@ -284,6 +287,7 @@ namespace SurvieGifi
     class Creation
     {
         public string Id, Nom, Version;
+        public string Jeu;                                     // « sotf » : partie de Sons of the Forest ; sinon Minecraft
         public bool Tunnel;
         public string PrendreAdresseDe;                        // serveur dont l'adresse passe à celui-ci (null : nouvel agent)
         public bool AdresseLibre;                              // reprend une adresse retirée par l'admin (registre.adressesLibres)
@@ -297,16 +301,21 @@ namespace SurvieGifi
         public const int PortLocal = 25005;   // comme Survie Lagon ; un PC n'héberge qu'un serveur à la fois
         public static readonly Regex IdValide = new Regex("^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$");
 
+        public bool Sotf { get { return Jeu == "sotf"; } }
+
         string Dossier { get { return Path.Combine(Chemins.Serveurs, Id); } }
 
         // Tout se passe ici, hors de la fenêtre. Renvoie la réponse du Worker (serveur enregistré).
         public Dictionary<string, object> Lancer()
         {
             if (Admin.Cle == null) throw new Exception("seul l'admin peut créer un serveur");
-            if (!IdValide.IsMatch(Id ?? "") || Id.Length < 2) throw new Exception("adresse invalide : lettres minuscules, chiffres et tirets");
-            if (!Paper.VersionFinale.IsMatch(Version ?? "")) throw new Exception("version de Minecraft invalide");
+            if (!IdValide.IsMatch(Id ?? "") || Id.Length < 2)
+                throw new Exception((Sotf ? "identifiant" : "adresse") + " invalide : lettres minuscules, chiffres et tirets");
+            if (!Sotf && !Paper.VersionFinale.IsMatch(Version ?? "")) throw new Exception("version de Minecraft invalide");
+            // Sons of the Forest aussi : un dossier resté là partirait au cloud comme la partie.
             if (Directory.Exists(Dossier) && Directory.EnumerateFileSystemEntries(Dossier).Any())
                 throw new Exception("le dossier serveurs\\" + Id + " existe déjà sur ce PC");
+            if (Sotf) return EnregistrerSotf();
 
             Etape("verif", "Vérification du nom et de l'adresse…", 0, 0);
             var corps = Corps();
@@ -354,6 +363,18 @@ namespace SurvieGifi
             return r.Donnees;
         }
 
+        // Partie de Sons of the Forest : seulement l'enregistrement (code d'accès), sans adresse ni
+        // clé playit. Le cloud reste vide jusqu'au premier hébergement.
+        Dictionary<string, object> EnregistrerSotf()
+        {
+            Etape("enregistrement", "Enregistrement de la partie…", 0, 0);
+            Annulation.ThrowIfCancellationRequested();
+            var r = Nuage.Appeler("POST", "/admin/serveur", Corps(), null, Admin.Cle, 30000, "");
+            Verifier(r);
+            Code = Json.Texte(r.Donnees, "code");
+            return r.Donnees;
+        }
+
         // Clé playit gardée dès qu'elle est obtenue, là où l'appli la range pour héberger : si la
         // création échoue plus loin, un nouvel essai la reprend au lieu de créer un autre agent
         // (playit gratuit n'en permet que deux).
@@ -362,6 +383,7 @@ namespace SurvieGifi
         Dictionary<string, object> Corps()
         {
             var corps = new Dictionary<string, object> { { "id", Id }, { "nom", Nom }, { "nouveau", true }, { "adresses", new Dictionary<string, object>() } };
+            if (Sotf) corps["jeu"] = "sotf";
             if (Tunnel) corps["dns"] = Id;
             if (Tunnel && PrendreAdresseDe != null) corps["prendreAdresseDe"] = PrendreAdresseDe;
             else if (Tunnel && AdresseLibre) corps["adresseLibre"] = true;
@@ -392,6 +414,7 @@ namespace SurvieGifi
                 case "jeton-dns": throw new Exception("le Worker n'a pas de jeton DNS Cloudflare (secret CF_DNS)");
                 case "id": throw new Exception("cette adresse est réservée ou invalide");
                 case "nom": throw new Exception("il faut un nom au serveur");
+                case "jeu": throw new Exception("le Worker du cloud ne connaît pas ce jeu : redéploie-le (worker\\deployer.ps1)");
                 case "admin": throw new Exception("la clé d'admin de ce PC est refusée");
                 default: throw new Exception("le cloud refuse : " + (erreur ?? r.Code.ToString()));
             }
