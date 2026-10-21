@@ -871,7 +871,9 @@ namespace SurvieGifi
                 { "sotf", !EstSotf ? null : new Dictionary<string, object>
                     {
                         { "installee", partieInstallee }, { "jeuLance", jeuVu || jeuOuvert }, { "lancer", CheminJeu() != null },
-                        { "partie", Partie.Resume() }
+                        { "partie", Partie.Resume() },
+                        // Personne ne l'a encore hébergée : le premier y met sa partie (étapes à part).
+                        { "vide", distant != null && distant.ContainsKey("generation") && Json.Nombre(distant, "generation") <= 0 }
                     } },
                 { "serveurs", MesServeurs.Liste.Select(s => new Dictionary<string, object>
                     {

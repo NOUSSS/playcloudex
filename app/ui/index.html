@@ -1321,7 +1321,15 @@
     const nom = s.installee || (partie && partie.nom);
     const nomPartie = nom ? "la partie <b>« " + esc(nom) + " »</b>" : "la partie";
     const etapes = [];   // [html, fait]
-    if (e.mode === "autre" && h) {
+    if (s.vide && e.mode === "libre") {
+      // Partie neuve : celui qui l'héberge le premier la commence dans le jeu, l'appli la reprend.
+      etapes.push(["Partie neuve : personne ne l'a encore hébergée. Le premier qui le fait la commence.", false]);
+      etapes.push(["Dans Sons of the Forest : <b>Multijoueur → Héberger → Nouvelle partie</b>, puis joue jusqu'à pouvoir <b>sauvegarder</b> une fois." +
+        "<span class=\"note\">Les potes peuvent déjà te rejoindre : leurs personnages suivront.</span>", false]);
+      etapes.push(["Ici : <b>Héberger chez moi</b>. L'appli met dans le cloud ta partie multijoueur la plus récente." +
+        "<span class=\"note\">Pas celles des autres serveurs de l'appli. Si tu as une autre partie multijoueur plus récente, sauvegarde d'abord la nouvelle.</span>", false]);
+      etapes.push(["Ensuite, comme d'habitude : <b>sauvegarde</b> de temps en temps, et quand tu as fini, sauvegarde puis quitte le jeu.", false]);
+    } else if (e.mode === "autre" && h) {
       etapes.push(["<b>" + esc(h.pseudo) + "</b> héberge la partie.", h.etat === "enligne"]);
       etapes.push(["Dans Sons of the Forest : <b>Multijoueur → Rejoindre</b>, puis la partie de " + esc(h.pseudo) + ".", false]);
       etapes.push(["Pour garder ton personnage, reste là quand " + esc(h.pseudo) + " sauvegarde." +
@@ -1329,7 +1337,8 @@
     } else {
       const heberge = e.mode === "moi" && e.etat === "enligne";
       etapes.push(["<b>Héberger chez moi</b> : l'appli met la dernière version de " + nomPartie + " dans tes sauvegardes, avec ton personnage." +
-        (heberge ? "" : "<span class=\"note\">Si quelqu'un héberge déjà, rejoins-le simplement dans le jeu : rien à faire ici.</span>"), heberge]);
+        (heberge ? "" : "<span class=\"note\">Si quelqu'un héberge déjà, rejoins-le simplement dans le jeu : rien à faire ici. " +
+          "Jamais joué cette partie ? Rejoins d'abord un pote qui l'héberge, pendant qu'il sauvegarde : c'est ce qui crée ton personnage.</span>"), heberge]);
       etapes.push(["Dans Sons of the Forest : <b>Multijoueur → Héberger → Continuer</b>, puis " + nomPartie + " (tout en haut de la liste).", heberge && s.jeuLance]);
       etapes.push(["Les potes te rejoignent. <b>Sauvegarde</b> de temps en temps : chaque sauvegarde part au cloud.", false]);
       etapes.push(["Quand tu as fini : sauvegarde, puis quitte le jeu. L'appli envoie la partie et libère la place.", false]);

@@ -143,7 +143,18 @@ du Worker, affiche son code et l'ajoute à la liste. Ou à la main :
     app\src\serveurs.ps1 -Id foret -Nom "La forêt" -Jeu sotf
 puis donner le code. Le cloud reste vide jusqu'au premier hébergement : le
 premier qui héberge y met la partie multijoueur la plus récente de SON jeu
-(il doit l'avoir créée en hôte et sauvegardée).
+(il doit l'avoir créée en hôte et sauvegardée ; celles des autres serveurs
+de l'appli sont écartées, PartiesDesAutres). L'appli le sait (sotf.vide :
+génération 0 dans le cloud) et affiche les étapes d'une partie neuve.
+Nouvelle partie avec les potes, dans l'ordre :
+  1. "+ Créer un serveur", jeu Sons of the Forest : nom et identifiant.
+  2. Donner le code (et Serveurs de jeu.zip à ceux qui n'ont pas l'appli).
+     Chacun : "+ Ajouter un serveur".
+  3. Celui qui commence : dans le jeu, Multijoueur → Héberger → Nouvelle
+     partie, sauvegarde une fois, puis "Héberger chez moi" dans l'appli.
+  4. Les autres le rejoignent dans le jeu ; leurs personnages arrivent dans
+     l'onglet Joueurs à chaque sauvegarde (EnvoiPersonnages).
+  5. L'ancienne partie : "Supprimer le serveur" (rien n'est effacé).
 Fonctionnement (app\src\Sotf.cs) :
 - Sauvegardes du jeu : %USERPROFILE%\AppData\LocalLow\Endnight\
   SonsOfTheForest\Saves\<compte>\ (dossier en chiffres écrit en dernier),
@@ -258,6 +269,11 @@ Supprimer un serveur (pour tout le monde) :
   adressesLibres. app\src\serveurs.ps1 -Id foret -Restaurer le remet, avec le
   même code (sans adresse : « Lui donner une adresse »). Survie Lagon
   (principal) ne se supprime pas.
+  Comme /admin/liberer, le Worker écrit d'abord le registre puis revérifie
+  que personne n'a pris la place entre-temps : sinon le serveur revient tel
+  quel et la suppression est refusée (« heberge »). Un code supprimé lit
+  encore /appli : les anciennes applis se mettent quand même à jour. Son
+  identifiant reste pris : le dialogue de création le refuse.
 
 Retirer l'adresse d'un serveur, pour faire de la place d'avance :
   Bouton « Retirer l'adresse » (à côté de « Pour se connecter », serveur

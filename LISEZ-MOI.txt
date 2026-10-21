@@ -21,11 +21,20 @@ INSTALLER
    Windows peut afficher "Windows a protégé votre PC" (l'appli n'est pas
    signée) : clique sur "Informations complémentaires" puis sur
    "Exécuter quand même". C'est à faire une seule fois.
+   Si Windows dit plutôt "Smart App Control a bloqué une application", il
+   n'y a pas de bouton pour passer outre : il faut désactiver Smart App
+   Control (Paramètres → Confidentialité et sécurité → Sécurité Windows →
+   Contrôle des applications et du navigateur → Paramètres de Smart App
+   Control → Désactivé), puis relancer l'appli.
 3. Tape le code d'accès du serveur (de la forme XXXX-XXXX-XXXX), donné par
    Kenzo92. Un code = un serveur.
-4. Donne ton pseudo Minecraft quand l'appli le demande.
+4. Donne ton pseudo Minecraft quand l'appli le demande. Garde toujours le
+   même : c'est aussi lui qui retrouve ton personnage dans Sons of the
+   Forest.
 5. La première fois, l'appli télécharge ce qui lui manque (Java, le
-   tunnel), environ 200 Mo. Ensuite, elle se met à jour toute seule.
+   tunnel), environ 200 Mo. Ensuite, elle se met à jour toute seule : à
+   chaque ouverture, puis toutes les 30 minutes tant que tu n'héberges rien
+   (jamais pendant que tu héberges). Rien à retélécharger.
 
 Rien d'autre à installer ni à configurer. L'appli marche sur Windows 10 et 11.
 Si tu avais déjà l'appli avant les codes d'accès, rien à faire : ton serveur
@@ -44,6 +53,10 @@ quand tu n'en héberges aucun : un PC héberge un seul serveur à la fois.
 
 Si l'admin change le code d'un serveur, l'appli le dit et demande le
 nouveau code.
+Si l'admin supprime un serveur (une partie terminée, par exemple), il
+disparaît tout seul de ta liste, avec un message. Ses fichiers restent sur
+ton PC. Pour une nouvelle partie, l'admin donne un nouveau code : "+ Ajouter
+un serveur".
 
 
 JOUER
@@ -109,6 +122,18 @@ du jeu. L'appli fait voyager la partie et les personnages :
     et libère la place toute seule : laisse-la ouverte jusque-là.
 Pour héberger, il faut avoir rejoint la partie au moins une fois chez
 quelqu'un, pendant qu'il sauvegardait : c'est ce qui crée ton personnage.
+
+Nouvelle partie (personne ne l'a encore hébergée, l'appli l'indique) :
+celui qui commence :
+  1. Dans le jeu : Multijoueur → Héberger → Nouvelle partie. Les potes
+     peuvent déjà le rejoindre. Joue jusqu'à pouvoir sauvegarder, puis
+     sauvegarde une fois.
+  2. Dans l'appli : "Héberger chez moi". Elle met dans le cloud sa partie
+     multijoueur la plus récente (jamais celle d'un autre serveur de
+     l'appli) : s'il en a une autre plus récente, qu'il sauvegarde d'abord
+     la nouvelle.
+  3. Ensuite, tout se passe comme d'habitude.
+
 Le bouton "Lancer le jeu" apparaît une fois que l'appli a vu le jeu tourner.
 L'onglet "Joueurs" montre le personnage de chacun (inventaire, armure,
 vie, faim, soif, position) et le jour de la partie, d'après la dernière
