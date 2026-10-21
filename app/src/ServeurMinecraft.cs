@@ -86,10 +86,12 @@ namespace SurvieGifi
             var options = new Options(args);
 
             // Les DLL WebView2 sont rangées dans app\bin, pas à côté de l'exe.
+            // UnsafeLoadFrom : extraites d'un zip téléchargé, elles portent la
+            // marque « venu d'Internet » (Zone.Identifier) et LoadFrom les refuse.
             AppDomain.CurrentDomain.AssemblyResolve += (s, a) =>
             {
                 string chemin = Path.Combine(Chemins.Bin, new AssemblyName(a.Name).Name + ".dll");
-                return File.Exists(chemin) ? Assembly.LoadFrom(chemin) : null;
+                return File.Exists(chemin) ? Assembly.UnsafeLoadFrom(chemin) : null;
             };
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             ServicePointManager.DefaultConnectionLimit = 8;
