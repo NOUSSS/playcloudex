@@ -517,19 +517,43 @@ async function routesAdmin(req, env, url) {
     const s = registre.serveurs[corps.id];
     if (s.playit && !s.dns) return json({ erreur: "dns-manuel" }, 409);
     if (s.playit && !env.CF_DNS) return json({ erreur: "jeton-dns" }, 409);
-    const qui = await quiHeberge(env, corps.id).catch(() => ({ pseudo: "?" }));   // dans le doute, on n'y touche pas
-    if (qui) return json({ erreur: "heberge", pseudo: qui.pseudo }, 409);
-    if (s.playit) {
-      try { await effacerDns(env, corps.id, s.dns); }
-      catch (e) { return json({ erreur: "synchro", detail: String(e && e.message || e) }, 409); }
-      registre.adressesLibres = adressesLibres(registre).concat({ playit: s.playit, de: corps.id, nom: s.nom, depuis: Date.now() });
-      s.playit = null;
-      s.adresses = {};
-    }
+    const avant = await quiHeberge(env, corps.id).catch(() => ({ pseudo: "?" }));   // dans le doute, on n'y touche pas
+    if (avant) return json({ erreur: "heberge", pseudo: avant.pseudo }, 409);
+    // Comme /admin/liberer : le code cesse de marcher d'abord, puis on revérifie. Celui qui a pris
+    // la place entre-temps garde le serveur, qui revient tel quel dans la liste.
+    const remettre = async () => {
+      const r = await lireRegistre(env, true);
+      const parti = (r.supprimes || {})[corps.id];
+      if (!parti || r.serveurs[corps.id]) return;
+      const { supprime, ...remis } = parti;
+      r.serveurs[corps.id] = remis;
+      delete r.supprimes[corps.id];
+      await ecrireRegistre(env, r);
+    };
     registre.supprimes = { ...(registre.supprimes || {}), [corps.id]: { ...s, supprime: Date.now() } };
     delete registre.serveurs[corps.id];
     derniereSynchroDns.delete(corps.id);
     await ecrireRegistre(env, registre);
+    const qui = await quiHeberge(env, corps.id).catch(() => ({ pseudo: "?" }));
+    if (qui) {
+      await remettre();
+      return json({ erreur: "heberge", pseudo: qui.pseudo }, 409);
+    }
+    if (s.playit) {
+      try { await effacerDns(env, corps.id, s.dns); }
+      catch (e) {
+        await remettre();
+        return json({ erreur: "synchro", detail: String(e && e.message || e) }, 409);
+      }
+      const r = await lireRegistre(env, true);
+      const parti = (r.supprimes || {})[corps.id];
+      if (parti && parti.playit) {
+        r.adressesLibres = adressesLibres(r).concat({ playit: parti.playit, de: corps.id, nom: parti.nom, depuis: Date.now() });
+        parti.playit = null;
+        parti.adresses = {};
+        await ecrireRegistre(env, r);
+      }
+    }
     return json({ ok: true, id: corps.id });
   }
   // Remet un serveur supprimé dans la liste, avec son code et ses mondes (sans adresse : « Lui
@@ -588,12 +612,13 @@ export default {
     if (code) {
       let id = serveurDuCode(registre, code);
       // Code tout juste créé ou changé par l'admin : le cache de cette instance est peut-être ancien.
-      if (!id) id = serveurDuCode((registre = await lireRegistre(env, true)), code);
-      if (!id) {
-        // Serveur supprimé par l'admin : l'appli le retire de sa liste (les anciennes y voient un code refusé).
-        const parti = serveurDuCode(registre, code, true);
-        return parti ? json({ erreur: "supprime", id: parti, nom: registre.supprimes[parti].nom }, 401) : json({ erreur: "code" }, 401);
-      }
+      // Un code déjà connu comme supprimé n'oblige pas à relire (les anciennes applis le sondent sans fin).
+      if (!id && !serveurDuCode(registre, code, true)) id = serveurDuCode((registre = await lireRegistre(env, true)), code);
+      const parti = id ? null : serveurDuCode(registre, code, true);
+      // Serveur supprimé par l'admin : l'appli le retire de sa liste (les anciennes y voient un code
+      // refusé). Il garde la lecture de l'appli, pour que les anciennes se mettent quand même à jour.
+      if (parti && demande !== "appli") return json({ erreur: "supprime", id: parti, nom: registre.supprimes[parti].nom }, 401);
+      if (!id && !parti) return json({ erreur: "code" }, 401);
       salon = demande === "appli" ? "appli" : id;
     } else if (admin || ancienneCle) {
       salon = demande;

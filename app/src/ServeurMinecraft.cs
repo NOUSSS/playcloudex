@@ -990,7 +990,9 @@ namespace SurvieGifi
             {
                 var r = await registre;
                 var serveurs = Json.Dico(r.Donnees, "serveurs") ?? new Dictionary<string, object>();
-                reponse["ids"] = serveurs.Keys.ToArray();
+                // Ceux d'un serveur supprimé restent pris (le Worker les refuse, -Restaurer peut le remettre).
+                var supprimes = Json.Dico(r.Donnees, "supprimes") ?? new Dictionary<string, object>();
+                reponse["ids"] = serveurs.Keys.Concat(supprimes.Keys).ToArray();
                 AjouterAdresses(reponse, r.Donnees);
             }
             catch (AccesRefuseException) { reponse["erreur"] = "la clé d'admin de ce PC est refusée par le cloud"; }
@@ -1489,13 +1491,22 @@ namespace SurvieGifi
                 if (autre != null) ChoisirServeur(autre);
                 else
                 {
+                    // Comme au lancement sans serveur : rien de celui-ci ne doit rester.
                     actuel = null;
                     Connexion.Code = null;
                     MesServeurs.Dernier = null;
+                    synchro = null;
                     distant = null;
-                    erreurNuage = null;
+                    erreurNuage = alerte = null;
                     codeRefuse = false;
+                    joueurs.Clear();
+                    adresseJava = bedrockHote = bedrockPort = null;
+                    pluginsEnRetard = null;
+                    pluginsManifeste = null;
                     fiches = null;
+                    fichesGeneration = fichesPersonnages = -1;
+                    partie = null;
+                    partieInstallee = null;
                     Text = Chemins.NomAppli;
                 }
             }
@@ -1542,8 +1553,10 @@ namespace SurvieGifi
                 Poster(new Dictionary<string, object> { { "type", "suppression" }, { "erreur", erreur } });
                 return;
             }
-            Poster(new Dictionary<string, object> { { "type", "suppression" }, { "fini", true } });
-            ServeurSupprime(s, s.Nom);
+            // D'abord la liste (serveurSupprime ferme la fenêtre d'attente), puis la fin : « retire »
+            // faux si ce PC ne l'a pas retiré lui-même (déjà fait par un sondage, ou plus libre).
+            bool retire = ServeurSupprime(s, s.Nom);
+            Poster(new Dictionary<string, object> { { "type", "suppression" }, { "fini", true }, { "retire", retire } });
         }
 
         static string RefusSuppression(Dictionary<string, object> d)
@@ -2336,7 +2349,7 @@ namespace SurvieGifi
                         }
                         catch { }   // sans eux : ceux qui ont hébergé
                     }
-                    return sotf ? FichesSotf.Lire(ici, arbre, m, progression, rejoints) : FichesJoueurs.Lire(ici, arbre, m, progression);
+                    return sotf ? FichesSotf.Lire(ici, arbre, m, progression, rejoints, s.Code) : FichesJoueurs.Lire(ici, arbre, m, progression);
                 });
                 if (s != actuel) return;
                 d["source"] = dossierLocal ? "local" : "cloud";

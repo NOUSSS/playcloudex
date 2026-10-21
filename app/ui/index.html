@@ -2185,7 +2185,7 @@
   // ---------- supprimer un serveur (admin) ----------
   // Pour tout le monde : son code ne marche plus, et l'appli de chacun le retire de sa liste. Rien
   // n'est effacé dans le cloud : serveurs.ps1 -Restaurer le remet, avec le même code.
-  let suppression = null;   // « encours » : l'appli s'en occupe ; « faite » : le cloud a dit oui
+  let suppression = null;   // identifiant du serveur que ce PC est en train de supprimer
   const titreSuppression = () => "Supprimer « " + etat.serveur.nom + " »";
 
   function majBoutonSuppression(e) {
@@ -2206,7 +2206,7 @@
   }
 
   function supprimerServeur() {
-    suppression = "encours";
+    suppression = etat.serveur.id;
     ouvrirModal({ titre: titreSuppression(), texte: "Suppression…", boutons: [], echap: false });
     envoyer({ action: "supprimerServeur" });
     majBoutonSuppression(etat);
@@ -2214,7 +2214,14 @@
   }
 
   function majSuppression(m) {
-    if (m.fini) { suppression = "faite"; return; }   // la liste suit (serveurSupprime)
+    if (m.fini) {
+      // Retiré ici : serveurSupprime a déjà remplacé la fenêtre d'attente.
+      if (m.retire || suppression === null) return;
+      suppression = null;
+      ouvrirModal({ titre: "Serveur supprimé", texte: "Il est supprimé pour tout le monde. Il quittera ta liste dès que l'appli pourra en changer.",
+        boutons: [{ texte: "OK", style: "vert", action: () => {} }] });
+      return;
+    }
     suppression = null;
     if (etat.serveur) majBoutonSuppression(etat);
     ouvrirModal({ titre: etat.serveur ? titreSuppression() : "Supprimer le serveur", texte: "Pas supprimé : " + m.erreur + ".",
@@ -2223,8 +2230,8 @@
 
   // Un serveur de la liste a été supprimé : par ce PC (admin), ou par l'admin ailleurs.
   function serveurSupprime(m) {
-    const ici = suppression === "faite";
-    suppression = null;
+    const ici = suppression === m.id;   // celui que ce PC supprime (même si un sondage l'a vu partir avant la réponse)
+    if (ici) suppression = null;
     const texte = ici ? "« " + m.nom + " » est supprimé : il disparaît de la liste de tous ceux qui avaient son code. Son contenu reste gardé dans le cloud."
       : "« " + m.nom + " » a été supprimé par l'admin : il n'est plus dans ta liste.";
     if (!ici && !$("modal").hidden) { toast(texte); return; }   // une autre fenêtre est ouverte : on ne la remplace pas
@@ -2309,10 +2316,10 @@
     const maj = (e.nuage || {}).majMonde || 0, persos = (e.nuage || {}).majPersonnages || 0;
     if (maj !== majMondeVue || persos !== majPersosVue) {
       // Personnage envoyé par quelqu'un qui a rejoint la partie : à relire, même si ce PC l'héberge.
-      const persoSeul = maj === majMondeVue;
+      const persosChanges = persos !== majPersosVue;
       majMondeVue = maj;
       majPersosVue = persos;
-      if (e.mode !== "moi" || persoSeul) envoyer({ action: "joueurs" });
+      if (e.mode !== "moi" || persosChanges) envoyer({ action: "joueurs" });
     }
     afficherListeJoueurs();   // qui est en ligne
   }

@@ -618,9 +618,10 @@ namespace SurvieGifi
 
         // Les fichiers de la partie : dans le dossier du serveur sur ce PC (manifeste null), ou dans
         // une génération du cloud (gardés dans app\cache\joueurs\<id> d'après leur sha256).
-        // « rejoints » : les personnages envoyés par ceux qui ont rejoint la partie (GET /personnages).
+        // « rejoints » : les personnages envoyés par ceux qui ont rejoint la partie (GET /personnages),
+        // récupérés avec « code » (celui de ce serveur, même si on en affiche un autre entre-temps).
         public static Dictionary<string, object> Lire(ServeurLocal ici, Arbre arbre, Manifeste m, Action<string, long, long> progression,
-            List<Dictionary<string, object>> rejoints)
+            List<Dictionary<string, object>> rejoints, string code)
         {
             string racine = ici.Dossier;
             string cache = Path.Combine(Chemins.Cache, "joueurs", ici.Id);
@@ -717,7 +718,7 @@ namespace SurvieGifi
                 ajouter(pseudo, () =>
                 {
                     string fichier = Path.Combine(cache, h);
-                    if (!File.Exists(fichier)) Nuage.RecupererObjet(h, fichier, null);
+                    if (!File.Exists(fichier)) Nuage.RecupererObjet(h, fichier, null, code);
                     return File.ReadAllBytes(fichier);
                 });
             }

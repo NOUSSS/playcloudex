@@ -617,6 +617,7 @@ namespace SurvieGifi
         static readonly Dictionary<string, string> parties = new Dictionary<string, string>();   // serveur → GameId de sa partie
         static string vu;   // dernière écriture vue dans MultiplayerClient, et serveurs de la liste
         static bool aRefaire;
+        static DateTime partieAttendue = DateTime.MaxValue;   // un serveur n'a pas encore de partie dans le cloud : on y revient à cette heure
         static readonly Dictionary<string, string> erreurs = new Dictionary<string, string>();   // dernière dite, par serveur
 
         // Hors du fil de l'interface. journal(serveur, ligne).
@@ -626,20 +627,24 @@ namespace SurvieGifi
             if (compte == null || string.IsNullOrEmpty(pseudo) || serveurs.Count == 0) return;
             var dossier = new DirectoryInfo(Path.Combine(compte, "MultiplayerClient"));
             if (!dossier.Exists) return;
-            // Rien de nouveau depuis le dernier tour : une sauvegarde fait un nouveau dossier numéroté.
+            // Rien de nouveau depuis le dernier tour : ni dossier ni fichier écrit (une sauvegarde peut
+            // réécrire un dossier existant, ce qui ne change pas la date du dossier).
             DateTime ecrit = dossier.LastWriteTimeUtc;
-            foreach (var d in dossier.GetDirectories()) if (d.LastWriteTimeUtc > ecrit) ecrit = d.LastWriteTimeUtc;
+            foreach (var d in dossier.GetDirectories("*", SearchOption.AllDirectories)) if (d.LastWriteTimeUtc > ecrit) ecrit = d.LastWriteTimeUtc;
+            foreach (var f in dossier.GetFiles("*", SearchOption.AllDirectories)) if (f.LastWriteTimeUtc > ecrit) ecrit = f.LastWriteTimeUtc;
             string signature = ecrit.Ticks + "|" + string.Join(",", serveurs.Select(s => s.Id));
-            if (signature == vu && !aRefaire) return;
+            if (signature == vu && !aRefaire && DateTime.Now < partieAttendue) return;
             vu = signature;
             aRefaire = false;
+            partieAttendue = DateTime.MaxValue;
             var clients = Sotf.Lister(compte, true);
             foreach (var s in serveurs)
             {
                 try
                 {
                     string gameId = Partie(s);
-                    if (gameId == null) { aRefaire = true; continue; }   // partie pas encore dans le cloud
+                    // Partie pas encore dans le cloud (personne n'a hébergé) : on redemande dans 10 min, pas à chaque tour.
+                    if (gameId == null) { partieAttendue = DateTime.Now.AddMinutes(10); continue; }
                     var dernier = clients.FirstOrDefault(c => c.GameId == gameId);
                     if (dernier == null) continue;
                     // Le jeu est peut-être encore en train de l'écrire : au prochain tour.
