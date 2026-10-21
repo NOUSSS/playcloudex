@@ -17,6 +17,14 @@
 //   Il peut aussi la retirer d'avance (/admin/liberer) : l'agent attend dans
 //   registre.adressesLibres, et le prochain serveur qui a besoin d'une adresse le reprend.
 //
+// - L'admin peut supprimer un serveur (/admin/supprimer) : il quitte la liste de tout le monde
+//   (son code répond « supprime », l'appli le retire alors de sa liste), mais rien n'est
+//   effacé : son entrée passe dans registre.supprimes, ses mondes restent dans R2, et
+//   /admin/restaurer le remet tel quel, avec le même code.
+// - Sons of the Forest : le personnage d'un joueur qui rejoint la partie sans l'héberger reste
+//   sur son PC. Son appli l'envoie (/personnages, hors des générations : pas besoin du verrou)
+//   pour que l'onglet Joueurs le montre ; le Coordinateur garde le plus récent de chacun.
+//
 // Accès : l'en-tête X-Code (code d'accès d'un serveur) n'ouvre que ce serveur, plus
 // la lecture de l'appli. X-Admin ouvre tout. X-Cle (ancienne clé partagée, avant les
 // codes) ouvre encore le salon de l'en-tête X-Salon, le temps que toutes les applis
@@ -130,13 +138,16 @@ function normaliserCode(code) {
   return String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
 
-function serveurDuCode(registre, code) {
+function serveurDuCode(registre, code, supprimes) {
   const n = normaliserCode(code);
   if (n.length < 8) return null;
-  for (const [id, s] of Object.entries(registre.serveurs))
+  for (const [id, s] of Object.entries(supprimes ? registre.supprimes || {} : registre.serveurs))
     if (s.code && normaliserCode(s.code) === n) return id;
   return null;
 }
+
+// Un code ne sert qu'une fois, même celui d'un serveur supprimé (il le retrouve s'il est restauré).
+const codePris = (registre, code) => serveurDuCode(registre, code) || serveurDuCode(registre, code, true);
 
 // 12 caractères tirés au hasard (environ 59 bits) : impossible à deviner en essayant.
 function nouveauCode() {
@@ -355,8 +366,10 @@ async function routesAdmin(req, env, url) {
   if (url.pathname === "/admin/serveur" && req.method === "POST") {
     const corps = await req.json().catch(() => ({}));
     if (!idValide(corps.id)) return json({ erreur: "id" }, 400);
-    // nouveau : création depuis l'appli, l'identifiant ne doit pas déjà servir.
-    if (corps.nouveau && registre.serveurs[corps.id]) return json({ erreur: "existe" }, 409);
+    // nouveau : création depuis l'appli, l'identifiant ne doit pas déjà servir. Celui d'un serveur
+    // supprimé non plus : ses mondes sont encore là, le nouveau repartirait de sa dernière génération.
+    if (corps.nouveau && (registre.serveurs[corps.id] || (registre.supprimes || {})[corps.id])) return json({ erreur: "existe" }, 409);
+    if ((registre.supprimes || {})[corps.id] && !registre.serveurs[corps.id]) return json({ erreur: "supprime" }, 409);
     const avant = registre.serveurs[corps.id] || { cree: Date.now() };
     const s = { ...avant, maj: Date.now() };
     if (typeof corps.nom === "string" && corps.nom.trim()) s.nom = corps.nom.trim().slice(0, 40);
@@ -423,7 +436,7 @@ async function routesAdmin(req, env, url) {
     // essai : tout vérifier sans rien enregistrer (l'appli le fait avant de télécharger quoi que ce soit).
     if (corps.essai) return json({ ok: true, essai: true });
     if (!s.code || corps.nouveauCode) {
-      do s.code = nouveauCode(); while (serveurDuCode(registre, s.code));
+      do s.code = nouveauCode(); while (codePris(registre, s.code));
     }
     if (de !== undefined) {
       const d = registre.serveurs[de];
@@ -492,6 +505,45 @@ async function routesAdmin(req, env, url) {
     derniereSynchroDns.delete(corps.id);
     return json({ ok: true, id: corps.id, libres: registre.adressesLibres.length });
   }
+  // Supprime un serveur pour tout le monde : il sort de registre.serveurs (son code ne marche
+  // plus, l'appli de chacun le retire de sa liste) et attend dans registre.supprimes. Rien n'est
+  // effacé : ses mondes restent dans R2, son identifiant reste pris, et son adresse playit (s'il
+  // en a une) part dans adressesLibres comme avec /admin/liberer. Personne ne doit l'héberger ;
+  // Survie Lagon (principal) ne se supprime pas.
+  if (url.pathname === "/admin/supprimer" && req.method === "POST") {
+    const corps = await req.json().catch(() => ({}));
+    if (!idValide(corps.id) || !registre.serveurs[corps.id]) return json({ erreur: "absent" }, 404);
+    if (corps.id === "principal") return json({ erreur: "principal" }, 409);
+    const s = registre.serveurs[corps.id];
+    if (s.playit && !s.dns) return json({ erreur: "dns-manuel" }, 409);
+    if (s.playit && !env.CF_DNS) return json({ erreur: "jeton-dns" }, 409);
+    const qui = await quiHeberge(env, corps.id).catch(() => ({ pseudo: "?" }));   // dans le doute, on n'y touche pas
+    if (qui) return json({ erreur: "heberge", pseudo: qui.pseudo }, 409);
+    if (s.playit) {
+      try { await effacerDns(env, corps.id, s.dns); }
+      catch (e) { return json({ erreur: "synchro", detail: String(e && e.message || e) }, 409); }
+      registre.adressesLibres = adressesLibres(registre).concat({ playit: s.playit, de: corps.id, nom: s.nom, depuis: Date.now() });
+      s.playit = null;
+      s.adresses = {};
+    }
+    registre.supprimes = { ...(registre.supprimes || {}), [corps.id]: { ...s, supprime: Date.now() } };
+    delete registre.serveurs[corps.id];
+    derniereSynchroDns.delete(corps.id);
+    await ecrireRegistre(env, registre);
+    return json({ ok: true, id: corps.id });
+  }
+  // Remet un serveur supprimé dans la liste, avec son code et ses mondes (sans adresse : « Lui
+  // donner une adresse » la lui rend).
+  if (url.pathname === "/admin/restaurer" && req.method === "POST") {
+    const corps = await req.json().catch(() => ({}));
+    const supprimes = registre.supprimes || {};
+    if (!idValide(corps.id) || !supprimes[corps.id] || registre.serveurs[corps.id]) return json({ erreur: "absent" }, 404);
+    const { supprime, ...s } = supprimes[corps.id];
+    registre.serveurs[corps.id] = { ...s, maj: Date.now() };
+    delete supprimes[corps.id];
+    await ecrireRegistre(env, registre);
+    return json({ ok: true, id: corps.id, ...registre.serveurs[corps.id] });
+  }
   // Réglages de tous les serveurs : playitMax, nombre d'adresses que permet le compte playit
   // (2 en gratuit, plus avec Premium).
   if (url.pathname === "/admin/reglages" && req.method === "POST") {
@@ -537,7 +589,11 @@ export default {
       let id = serveurDuCode(registre, code);
       // Code tout juste créé ou changé par l'admin : le cache de cette instance est peut-être ancien.
       if (!id) id = serveurDuCode((registre = await lireRegistre(env, true)), code);
-      if (!id) return json({ erreur: "code" }, 401);
+      if (!id) {
+        // Serveur supprimé par l'admin : l'appli le retire de sa liste (les anciennes y voient un code refusé).
+        const parti = serveurDuCode(registre, code, true);
+        return parti ? json({ erreur: "supprime", id: parti, nom: registre.supprimes[parti].nom }, 401) : json({ erreur: "code" }, 401);
+      }
       salon = demande === "appli" ? "appli" : id;
     } else if (admin || ancienneCle) {
       salon = demande;
@@ -684,6 +740,18 @@ async function menage(env) {
 
     const references = new Set();
     for (const cle of gardes) for (const h of hashesDe(await lireJson(seau, cle))) references.add(h);
+    // Les personnages de ceux qui ont rejoint une partie de Sons of the Forest (gardés par le
+    // Coordinateur, hors des générations). Illisibles : on n'efface rien de ce serveur.
+    if (salon !== "appli") {
+      try {
+        const stub = env.COORD.get(env.COORD.idFromName(salon));
+        const r = await stub.fetch(new Request("https://coordinateur/personnages", { headers: { "x-salon": salon } }));
+        if (!r.ok) continue;
+        for (const p of (await r.json()).personnages || []) references.add(p.h);
+      } catch (e) {
+        continue;
+      }
+    }
     const aSupprimer = (await listerTout(seau, salon + "/objets/"))
       .filter((o) => !references.has(o.key.split("/").pop()) && maintenant - o.uploaded.getTime() > 86400000)
       .map((o) => o.key);
@@ -726,6 +794,7 @@ export class Coordinateur {
         passage: v.passage ? { depuis: v.passage.depuis, candidat: v.passage.candidat } : null,
       } : null,
       reserve: s.reserve,
+      majPersonnages: s.majPersonnages || 0,
     };
   }
 
@@ -813,6 +882,27 @@ export class Coordinateur {
           return m ? json(m) : json({ erreur: "absent" }, 404);
         }
         return this.publier(s, salon, corps);
+      }
+
+      // Sons of the Forest : le personnage de ceux qui rejoignent la partie sans l'héberger, envoyé
+      // par leur appli après chaque sauvegarde ({ pseudo, h : sha256 du zip déjà dans R2, date :
+      // heure de la sauvegarde }). Un par joueur, le plus récent ; pas besoin du verrou.
+      case "/personnages": {
+        if (req.method === "GET") return json({ personnages: Object.values(s.personnages || {}), majPersonnages: s.majPersonnages || 0 });
+        const pseudo = texte(corps.pseudo, 40).trim();
+        const date = Number(corps.date);
+        if (!pseudo || !/^[0-9a-f]{64}$/.test(corps.h || "") || !Number.isFinite(date) || date <= 0 || date > t + 86400000)
+          return json({ ok: false, erreur: "personnage" }, 400);
+        if (!(await this.env.SEAU.head(salon + "/objets/" + corps.h))) return json({ ok: false, manquants: [corps.h] }, 409);
+        const cle = pseudo.toLowerCase();
+        const liste = s.personnages || (s.personnages = {});
+        const avant = liste[cle];
+        if (avant && avant.date >= date) return json({ ok: true, garde: false });
+        if (!avant && Object.keys(liste).length >= 50) return json({ ok: false, erreur: "trop" }, 409);
+        liste[cle] = { pseudo, h: corps.h, date, recu: t };
+        s.majPersonnages = t;
+        await this.sauver();
+        return json({ ok: true, garde: true, majPersonnages: t });
       }
 
       case "/mondes": {

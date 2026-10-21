@@ -22,11 +22,16 @@
 #       l'adresse » de l'appli) : son agent playit garde ses tunnels et attend dans le cloud que
 #       le prochain serveur qui a besoin d'une adresse le reprenne. Le serveur garde son monde,
 #       son code et son sous-domaine ; personne ne doit l'héberger.
+#   serveurs.ps1 -Id foret -Supprimer       supprime le serveur pour tout le monde (bouton
+#       « Supprimer le serveur » de l'appli) : son code ne marche plus et l'appli de chacun le
+#       retire de sa liste. Rien n'est effacé (mondes gardés dans le cloud, adresse playit mise de
+#       côté) ; personne ne doit l'héberger. Survie Lagon (principal) ne se supprime pas.
+#   serveurs.ps1 -Id foret -Restaurer       remet un serveur supprimé, avec son code et ses mondes.
 # Ce qui n'est pas donné ne change pas. -Url et -Admin : un autre Worker (tests) ; par
 # défaut, l'adresse de app\connexion.txt et la clé d'admin de app\src\cle-admin.txt.
 param([string]$Id, [string]$Nom, [string]$Java, [string]$Bedrock, [string]$PortBedrock,
       [string]$PlayitJava, [string]$PlayitBedrock, [string]$Playit, [switch]$SansPlayit,
-      [switch]$NouveauCode, [switch]$Reparer, [switch]$Dns, [switch]$RetirerAdresse,
+      [switch]$NouveauCode, [switch]$Reparer, [switch]$Dns, [switch]$RetirerAdresse, [switch]$Supprimer, [switch]$Restaurer,
       [int]$MaxAdresses, [ValidateSet('minecraft', 'sotf')][string]$Jeu, [string]$Url, [string]$Admin)
 $ErrorActionPreference = 'Stop'
 $ici = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -75,6 +80,29 @@ if (-not $Id) {
     if ($libres.Count) { $texte += " (dont {0} retirée(s), en attente : {1})" -f $libres.Count, (($libres | ForEach-Object { "celle de " + $_.nom }) -join ', ') }
     Write-Host $texte
     foreach ($p in $liste) { Afficher $p.Name $p.Value }
+    $supprimes = @(if ($registre.supprimes) { $registre.supprimes.PSObject.Properties })
+    if ($supprimes.Count) {
+        Write-Host ''
+        Write-Host ("Supprimés (-Restaurer les remet) : {0}" -f (($supprimes | ForEach-Object { "{0} ({1})" -f $_.Value.nom, $_.Name }) -join ', '))
+    }
+    return
+}
+
+if ($Supprimer -or $Restaurer) {
+    $route = if ($Supprimer) { 'supprimer' } else { 'restaurer' }
+    $json = ConvertTo-Json -InputObject @{ id = $Id }
+    try {
+        $r = Invoke-RestMethod -Method Post -Uri "$Url/admin/$route" -Headers $entetes `
+            -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($json))
+    } catch {
+        $detail = if ($_.ErrorDetails) { $_.ErrorDetails.Message } else { $_.Exception.Message }
+        if ($detail -match '"heberge"') { throw "Quelqu'un héberge $Id : réessaie quand il est arrêté." }
+        if ($detail -match '"principal"') { throw "Survie Lagon (principal) ne se supprime pas." }
+        if ($detail -match '"absent"') { throw "Aucun serveur $(if ($Supprimer) { '' } else { 'supprimé ' })d'identifiant $Id." }
+        throw "Refusé : $detail"
+    }
+    if ($Supprimer) { Write-Host ("{0} : supprimé. Son code ne marche plus, les applis le retirent de leur liste ; ses mondes restent dans le cloud (-Restaurer le remet)." -f $Id) }
+    else { Afficher $r.id $r }
     return
 }
 

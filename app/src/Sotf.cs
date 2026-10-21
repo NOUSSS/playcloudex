@@ -33,6 +33,7 @@ using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -602,6 +603,127 @@ namespace SurvieGifi
             // Les vieux personnages de la partie : le plus récent suffit, on en garde quelques-uns
             // (jamais ceux d'avant l'appli, notés comme les sauvegardes de la partie).
             Sotf.Ranger(compte, true, monde.GameId, AGarder, Protegees());
+        }
+    }
+
+    // Le personnage de ce joueur dans les parties qu'il rejoint sans les héberger : le jeu ne le
+    // sauvegarde que sur son PC (MultiplayerClient), le monde de l'hôte n'en sait rien. Après chaque
+    // sauvegarde, l'appli l'envoie au cloud (/personnages, à côté des générations : pas besoin du
+    // verrou) pour que l'onglet Joueurs le montre chez tout le monde. Pour chaque serveur Sons of the
+    // Forest de la liste, le plus récent de sa partie, s'il l'est plus que le dernier envoyé d'ici
+    // (app\serveurs\<id>\personnage-envoye.json).
+    static class EnvoiPersonnages
+    {
+        static readonly Dictionary<string, string> parties = new Dictionary<string, string>();   // serveur → GameId de sa partie
+        static string vu;   // dernière écriture vue dans MultiplayerClient, et serveurs de la liste
+        static bool aRefaire;
+        static readonly Dictionary<string, string> erreurs = new Dictionary<string, string>();   // dernière dite, par serveur
+
+        // Hors du fil de l'interface. journal(serveur, ligne).
+        public static void Verifier(List<InfosServeur> serveurs, string pseudo, Action<InfosServeur, string> journal)
+        {
+            string compte = Sotf.Compte();
+            if (compte == null || string.IsNullOrEmpty(pseudo) || serveurs.Count == 0) return;
+            var dossier = new DirectoryInfo(Path.Combine(compte, "MultiplayerClient"));
+            if (!dossier.Exists) return;
+            // Rien de nouveau depuis le dernier tour : une sauvegarde fait un nouveau dossier numéroté.
+            DateTime ecrit = dossier.LastWriteTimeUtc;
+            foreach (var d in dossier.GetDirectories()) if (d.LastWriteTimeUtc > ecrit) ecrit = d.LastWriteTimeUtc;
+            string signature = ecrit.Ticks + "|" + string.Join(",", serveurs.Select(s => s.Id));
+            if (signature == vu && !aRefaire) return;
+            vu = signature;
+            aRefaire = false;
+            var clients = Sotf.Lister(compte, true);
+            foreach (var s in serveurs)
+            {
+                try
+                {
+                    string gameId = Partie(s);
+                    if (gameId == null) { aRefaire = true; continue; }   // partie pas encore dans le cloud
+                    var dernier = clients.FirstOrDefault(c => c.GameId == gameId);
+                    if (dernier == null) continue;
+                    // Le jeu est peut-être encore en train de l'écrire : au prochain tour.
+                    if ((DateTime.Now - File.GetLastWriteTime(dernier.Zip)).TotalSeconds < 5) { aRefaire = true; continue; }
+                    var ici = ServeurLocal.Pour(s.Id);
+                    Dictionary<string, object> note = null;
+                    try { if (File.Exists(ici.PersonnageEnvoye)) note = Json.Lire(ici.PersonnageEnvoye); }
+                    catch { }
+                    if (dernier.Date <= Sotf.Date(Json.Texte(note, "date"))) continue;
+                    Envoyer(s, ici, dernier, pseudo);
+                    erreurs.Remove(s.Id);
+                    journal(s, "[Appli] Ton personnage de « " + s.Nom + " » (sauvegardé le " + dernier.Date.ToLocalTime().ToString("dd/MM à HH:mm") +
+                        ") est dans le cloud : l'onglet Joueurs le montre à tout le monde.");
+                }
+                catch (ServeurSupprimeException) { }
+                catch (AccesRefuseException) { }
+                catch (Exception ex)
+                {
+                    aRefaire = true;
+                    string avant;
+                    if (erreurs.TryGetValue(s.Id, out avant) && avant == ex.Message) continue;   // déjà dit
+                    erreurs[s.Id] = ex.Message;
+                    journal(s, "[Appli] Personnage de « " + s.Nom + " » pas encore envoyé au cloud (" + ex.Message + ") : nouvel essai dans un moment.");
+                }
+            }
+        }
+
+        // La partie (GameId) d'un serveur : son partie.json, sur ce PC s'il l'a déjà, sinon dans la
+        // dernière génération du cloud. null : le cloud n'a pas encore de partie.
+        static string Partie(InfosServeur s)
+        {
+            string id;
+            if (parties.TryGetValue(s.Id, out id)) return id;
+            string local = Path.Combine(ServeurLocal.Pour(s.Id).Dossier, "partie.json");
+            try { if (File.Exists(local)) id = Json.Texte(Json.Lire(local), "gameId"); }
+            catch { }
+            if (id == null)
+            {
+                long generation = Json.Nombre(Nuage.Appeler("GET", "/etat", null, null, null, 15000, s.Code).Donnees, "generation");
+                if (generation <= 0) return null;
+                var m = Nuage.Appeler("GET", "/monde?generation=" + generation, null, null, null, 15000, s.Code);
+                string h = Json.Texte(Json.Dico(Json.Dico(m.Donnees, "fichiers"), "partie.json"), "h");
+                if (h == null || !Regex.IsMatch(h, "^[0-9a-f]{64}$")) return null;
+                string fichier = Path.Combine(Path.GetTempPath(), "survie-gifi-partie-" + h + ".json");
+                try
+                {
+                    Nuage.RecupererObjet(h, fichier, null, s.Code);
+                    id = Json.Texte(Json.Lire(fichier), "gameId");
+                }
+                finally { try { File.Delete(fichier); } catch { } }
+            }
+            if (id != null) parties[s.Id] = id;
+            return id;
+        }
+
+        static void Envoyer(InfosServeur s, ServeurLocal ici, SauvegardeSotf sauvegarde, string pseudo)
+        {
+            string temp = Path.Combine(Path.GetTempPath(), "survie-gifi-personnage-" + s.Id);
+            Directory.CreateDirectory(temp);
+            string copie = Path.Combine(temp, "SaveData.zip"), gz = copie + ".gz";
+            try
+            {
+                File.Copy(sauvegarde.Zip, copie, true);
+                var lue = Sotf.Lire(copie);   // relue : la copie est bien un zip entier, du même personnage
+                if (lue.GameId != sauvegarde.GameId || lue.Date != sauvegarde.Date) throw new Exception("la sauvegarde a changé pendant la copie");
+                byte[] contenu = File.ReadAllBytes(copie);
+                string h;
+                using (var sha = SHA256.Create()) h = Nuage.Hex(sha.ComputeHash(contenu));
+                using (var sortie = new FileStream(gz, FileMode.Create, FileAccess.Write))
+                using (var compression = new GZipStream(sortie, CompressionLevel.Optimal))
+                    compression.Write(contenu, 0, contenu.Length);
+                Nuage.EnvoyerObjet(h, gz, null, null, s.Code);
+                var r = Nuage.Appeler("POST", "/personnages", new Dictionary<string, object>
+                {
+                    { "pseudo", pseudo }, { "h", h }, { "date", sauvegarde.Date.ToUnixTimeMilliseconds() }
+                }, null, null, 15000, s.Code);
+                if (!r.Ok) throw new Exception("refusé par le cloud : " + r.Brut);
+                Directory.CreateDirectory(Path.GetDirectoryName(ici.PersonnageEnvoye));
+                Json.Ecrire(ici.PersonnageEnvoye, new Dictionary<string, object>
+                {
+                    { "date", sauvegarde.Date.ToString("o", CultureInfo.InvariantCulture) }, { "h", h }
+                });
+            }
+            finally { try { Directory.Delete(temp, true); } catch { } }
         }
     }
 }

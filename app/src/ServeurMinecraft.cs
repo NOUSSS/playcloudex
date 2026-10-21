@@ -465,6 +465,9 @@ namespace SurvieGifi
         bool migrationEnCours, autresEnCours, autoLance;
         DateTime prochaineMigration, prochainesInfos, prochainsAutres;
         readonly Dictionary<string, object> etatsAutres = new Dictionary<string, object>();   // id → résumé (liste des serveurs)
+        bool personnagesEnCours;                // Sons of the Forest : envoi du personnage de ce joueur (EnvoiPersonnages)
+        DateTime prochainsPersonnages;
+        bool suppressionEnCours;                // l'admin supprime le serveur affiché
 
         // Partage avec les potes
         readonly Moi moi = Moi.Charger();
@@ -507,6 +510,7 @@ namespace SurvieGifi
         Dictionary<string, object> fiches;
         string fichesServeur;
         long fichesGeneration = -1;
+        long fichesPersonnages = -1;           // Sons of the Forest : personnages de ceux qui ont rejoint (majPersonnages)
         DateTime derniereProgJoueurs;
 
         // Serveur « Sons of the Forest » (voir Sotf.cs) : pas de serveur à lancer, la partie est
@@ -528,6 +532,7 @@ namespace SurvieGifi
         {
             this.options = options;
             apercu = options.Apercu;
+            MesServeurs.Apercu = apercu;
             float echelle = DeviceDpi / 96f;
             Text = Chemins.NomAppli;
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); }
@@ -658,6 +663,9 @@ namespace SurvieGifi
                     break;
                 case "code":
                     AjouterCode(texte);
+                    break;
+                case "supprimerServeur":
+                    SupprimerServeur();
                     break;
                 case "choisir":
                     var choisi = MesServeurs.Trouver(Json.Texte(message, "id"));
@@ -845,7 +853,8 @@ namespace SurvieGifi
                 { "nuage", new Dictionary<string, object>
                     {
                         { "pret", Connexion.Prete }, { "erreur", erreurNuage },
-                        { "majMonde", Json.Nombre(distant, "majMonde") }, { "parQui", Json.Texte(distant, "parQui") }
+                        { "majMonde", Json.Nombre(distant, "majMonde") }, { "parQui", Json.Texte(distant, "parQui") },
+                        { "majPersonnages", Json.Nombre(distant, "majPersonnages") }
                     } },
                 { "progression", progTexte == null ? null : new Dictionary<string, object> { { "texte", progTexte }, { "fait", progFait }, { "total", progTotal } } },
                 { "alerte", alerte },
@@ -906,7 +915,7 @@ namespace SurvieGifi
             pluginsGeneration = -1;
             pluginsManifeste = null;
             fiches = null;
-            fichesGeneration = -1;
+            fichesGeneration = fichesPersonnages = -1;
             partie = null;
             partieInstallee = null;
             jeuVu = false;
@@ -927,6 +936,7 @@ namespace SurvieGifi
             if (code.Length == 0 || apercu) return;
             ReponseNuage r;
             try { r = await Task.Run(() => Nuage.Appeler("GET", "/serveur", null, null, null, 15000, code)); }
+            catch (ServeurSupprimeException ex) { ResultatCode("« " + (ex.Nom ?? "Ce serveur") + " » a été supprimé par l'admin."); return; }
             catch (AccesRefuseException) { ResultatCode("Ce code ne correspond à aucun serveur. Vérifie-le auprès de l'admin."); return; }
             catch (Exception ex) { ResultatCode("Impossible de joindre le cloud : " + ex.Message); return; }
             string id = Json.Texte(r.Donnees, "id");
@@ -1424,6 +1434,7 @@ namespace SurvieGifi
                         var r = await Task.Run(() => Nuage.Appeler("GET", "/etat", null, null, null, 15000, s.Code));
                         resume = Resume(r.Donnees);
                     }
+                    catch (ServeurSupprimeException ex) { ServeurSupprime(s, ex.Nom); continue; }
                     catch (AccesRefuseException) { resume = new Dictionary<string, object> { { "erreur", "code" } }; }
                     catch { resume = new Dictionary<string, object> { { "erreur", "reseau" } }; }
                     etatsAutres[s.Id] = resume;
@@ -1433,6 +1444,118 @@ namespace SurvieGifi
             {
                 autresEnCours = false;
                 EnvoyerEtat();
+            }
+        }
+
+        // Sons of the Forest : le personnage de ce joueur dans les parties qu'il rejoint sans les
+        // héberger part au cloud après chaque sauvegarde (EnvoiPersonnages, Sotf.cs). Toutes les 30 s
+        // pendant que le jeu tourne, toutes les 3 min sinon (sauvegardes faites l'appli fermée).
+        async void EnvoyerPersonnages()
+        {
+            if (personnagesEnCours || apercu) return;
+            prochainsPersonnages = DateTime.Now.AddSeconds(Sotf.JeuLance() ? 30 : 180);
+            var liste = MesServeurs.Liste.Where(s => s.Sotf).ToList();
+            if (liste.Count == 0) return;
+            personnagesEnCours = true;
+            string pseudo = moi.Pseudo;
+            try { await Task.Run(() => EnvoiPersonnages.Verifier(liste, pseudo, (s, ligne) => JournalUi(ligne))); }
+            catch (Exception ex) { Journal("[Appli] Envoi du personnage impossible : " + ex.Message); }
+            finally { personnagesEnCours = false; }
+        }
+
+        // Serveur supprimé par l'admin (son code répond « supprime ») : il sort de la liste de ce PC,
+        // avec sa clé playit. Ses fichiers restent (dossier, sauvegardes). Celui qui est affiché
+        // seulement quand on peut en changer (sinon au prochain contact avec le cloud). Vrai si retiré.
+        bool ServeurSupprime(InfosServeur s, string nom)
+        {
+            if (MesServeurs.Trouver(s.Id) == null) return false;
+            bool affiche = actuel != null && actuel.Id == s.Id;
+            if (affiche && !apercu && !PeutChanger()) return false;
+            MesServeurs.Liste.RemoveAll(x => x.Id == s.Id);
+            etatsAutres.Remove(s.Id);
+            if (!apercu)
+            {
+                try
+                {
+                    string playit = ServeurLocal.Pour(s.Id).Playit;
+                    if (File.Exists(playit)) File.Delete(playit);
+                }
+                catch { }
+            }
+            Journal("[Appli] « " + (nom ?? s.Nom) + " » a été supprimé par l'admin : il n'est plus dans la liste.");
+            if (affiche)
+            {
+                var autre = MesServeurs.Liste.FirstOrDefault();
+                if (autre != null) ChoisirServeur(autre);
+                else
+                {
+                    actuel = null;
+                    Connexion.Code = null;
+                    MesServeurs.Dernier = null;
+                    distant = null;
+                    erreurNuage = null;
+                    codeRefuse = false;
+                    fiches = null;
+                    Text = Chemins.NomAppli;
+                }
+            }
+            MesServeurs.Enregistrer();
+            Poster(new Dictionary<string, object> { { "type", "serveurSupprime" }, { "id", s.Id }, { "nom", nom ?? s.Nom } });
+            EnvoyerEtat();
+            return true;
+        }
+
+        // L'admin supprime le serveur affiché pour tout le monde (Worker /admin/supprimer) : son code
+        // ne marche plus, et l'appli de chacun le retire de sa liste à son prochain contact avec le
+        // cloud. Rien n'est effacé (mondes gardés dans le cloud, serveurs.ps1 -Restaurer le remet).
+        // Personne ne doit l'héberger (le Worker le vérifie aussi).
+        async void SupprimerServeur()
+        {
+            var s = actuel;
+            if (!EstAdmin || s == null || suppressionEnCours) return;
+            string refus = s.Id == "principal" ? "Survie Lagon ne se supprime pas"
+                : !apercu && (!PeutChanger() || Mode() != "libre") ? "personne ne doit l'héberger : attends qu'il soit libre" : null;
+            if (refus != null)
+            {
+                Poster(new Dictionary<string, object> { { "type", "suppression" }, { "erreur", refus } });
+                return;
+            }
+            suppressionEnCours = true;
+            Journal("[Appli] Suppression de « " + s.Nom + " »…");
+            string erreur = null;
+            try
+            {
+                if (apercu) await Task.Delay(1000);
+                else
+                {
+                    var r = await Task.Run(() => Nuage.Appeler("POST", "/admin/supprimer",
+                        new Dictionary<string, object> { { "id", s.Id } }, null, Admin.Cle, 30000, ""));
+                    if (!r.Ok) erreur = RefusSuppression(r.Donnees);
+                }
+            }
+            catch (AccesRefuseException) { erreur = "la clé d'admin de ce PC est refusée par le cloud"; }
+            catch (Exception ex) { erreur = ex.Message; }
+            suppressionEnCours = false;
+            if (erreur != null)
+            {
+                Journal("[Appli] « " + s.Nom + " » pas supprimé : " + erreur);
+                Poster(new Dictionary<string, object> { { "type", "suppression" }, { "erreur", erreur } });
+                return;
+            }
+            Poster(new Dictionary<string, object> { { "type", "suppression" }, { "fini", true } });
+            ServeurSupprime(s, s.Nom);
+        }
+
+        static string RefusSuppression(Dictionary<string, object> d)
+        {
+            switch (Json.Texte(d, "erreur"))
+            {
+                case "heberge": return Json.Texte(d, "pseudo") + " l'héberge : attends qu'il soit libre";
+                case "principal": return "Survie Lagon ne se supprime pas";
+                case "absent": return "il n'est déjà plus dans le cloud";
+                case "dns-manuel": return "son adresse est réglée à la main : retire-la d'abord (serveurs.ps1)";
+                case "synchro": return "son adresse n'a pas pu être retirée (" + Json.Texte(d, "detail") + ")";
+                default: return "refusé par le cloud (" + (Json.Texte(d, "erreur") ?? "?") + ")";
             }
         }
 
@@ -1679,6 +1802,7 @@ namespace SurvieGifi
                 return;
             }
             if (t >= prochainesInfos && jeton == null) { var i = RafraichirInfos(); }
+            if (t >= prochainsPersonnages) EnvoyerPersonnages();
             if (jeton != null) { if (t >= prochainSignal) Signal(); }
             else if (t >= prochainSondage) Sonder();
             // Pas pendant une synchro (dossier et plugins en train de changer). Quand un autre PC
@@ -1727,6 +1851,8 @@ namespace SurvieGifi
 
         void NuageKo(Exception ex)
         {
+            var supprime = ex as ServeurSupprimeException;
+            if (supprime != null && actuel != null && ServeurSupprime(actuel, supprime.Nom)) return;
             if (ex is AccesRefuseException)
             {
                 if (!codeRefuse) Journal("[Appli] Le code d'accès de ce serveur est refusé : l'admin l'a peut-être changé.");
@@ -2161,7 +2287,8 @@ namespace SurvieGifi
             bool sotf = EstSotf;
             bool dossierLocal = apercu || Mode() == "moi";
             long generation = apercu ? 0 : Json.Nombre(distant, "generation");
-            if (!forcer && !dossierLocal && fiches != null && fichesServeur == s.Id && fichesGeneration == generation)
+            long personnages = apercu || !sotf ? 0 : Json.Nombre(distant, "majPersonnages");   // ceux qui ont rejoint la partie
+            if (!forcer && !dossierLocal && fiches != null && fichesServeur == s.Id && fichesGeneration == generation && fichesPersonnages == personnages)
             {
                 PosterJoueurs(null);
                 return;
@@ -2198,7 +2325,18 @@ namespace SurvieGifi
                             { "chargement", new Dictionary<string, object> { { "texte", texte }, { "fait", fait }, { "total", total } } }
                         });
                     });
-                    return sotf ? FichesSotf.Lire(ici, arbre, m, progression) : FichesJoueurs.Lire(ici, arbre, m, progression);
+                    // Sons of the Forest : les personnages de ceux qui ont rejoint la partie, gardés à part.
+                    List<Dictionary<string, object>> rejoints = null;
+                    if (sotf && !apercu)
+                    {
+                        try
+                        {
+                            var r = Nuage.Appeler("GET", "/personnages", null, null, null, 15000, s.Code);
+                            if (r.Ok) rejoints = Val.Liste(r.Donnees, "personnages").OfType<Dictionary<string, object>>().ToList();
+                        }
+                        catch { }   // sans eux : ceux qui ont hébergé
+                    }
+                    return sotf ? FichesSotf.Lire(ici, arbre, m, progression, rejoints) : FichesJoueurs.Lire(ici, arbre, m, progression);
                 });
                 if (s != actuel) return;
                 d["source"] = dossierLocal ? "local" : "cloud";
@@ -2211,6 +2349,7 @@ namespace SurvieGifi
                 fiches = d;
                 fichesServeur = s.Id;
                 fichesGeneration = dossierLocal ? -1 : generation;
+                fichesPersonnages = personnages;
                 PosterJoueurs(null);
             }
             catch (Exception ex)

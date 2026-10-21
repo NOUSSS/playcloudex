@@ -3,9 +3,10 @@
 // (jours, saison, capture de la sauvegarde, carte de l'île, Kelvin et Virginia, avancement de
 // l'histoire), lus dans les fichiers du serveur (voir Sotf.cs) :
 // - personnages\<pseudo>.zip : le personnage de chaque joueur qui a hébergé la partie ;
-// - monde\SaveData.zip : la partie, avec le personnage de son dernier hôte (partie.json → hote).
-// Les joueurs qui n'ont fait que rejoindre la partie gardent leur personnage sur leur PC : le
-// cloud n'en sait rien tant qu'ils ne l'ont pas hébergée. Comme pour Minecraft (FichesJoueurs),
+// - monde\SaveData.zip : la partie, avec le personnage de son dernier hôte (partie.json → hote) ;
+// - les personnages de ceux qui ont rejoint la partie sans l'héberger : le jeu ne les sauvegarde
+//   que sur leur PC, leur appli les envoie au cloud à part (EnvoiPersonnages, route /personnages).
+// D'un même joueur, le personnage le plus récent l'emporte. Comme pour Minecraft (FichesJoueurs),
 // les fichiers sont lus dans le dossier du serveur quand ce PC héberge, sinon dans la dernière
 // génération du cloud. Lecture seule : rien n'est modifié.
 //
@@ -617,7 +618,9 @@ namespace SurvieGifi
 
         // Les fichiers de la partie : dans le dossier du serveur sur ce PC (manifeste null), ou dans
         // une génération du cloud (gardés dans app\cache\joueurs\<id> d'après leur sha256).
-        public static Dictionary<string, object> Lire(ServeurLocal ici, Arbre arbre, Manifeste m, Action<string, long, long> progression)
+        // « rejoints » : les personnages envoyés par ceux qui ont rejoint la partie (GET /personnages).
+        public static Dictionary<string, object> Lire(ServeurLocal ici, Arbre arbre, Manifeste m, Action<string, long, long> progression,
+            List<Dictionary<string, object>> rejoints)
         {
             string racine = ici.Dossier;
             string cache = Path.Combine(Chemins.Cache, "joueurs", ici.Id);
@@ -688,21 +691,35 @@ namespace SurvieGifi
                     }
                 }
             }
-            foreach (var rel in chemins.Where(c => c.StartsWith("personnages/", StringComparison.OrdinalIgnoreCase)
-                && c.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && c.Count(x => x == '/') == 1))
+            // Le même joueur peut être à plusieurs endroits (l'hôte dans le monde et dans personnages,
+            // celui qui a rejoint après avoir hébergé) : on garde son personnage le plus récent.
+            Action<string, Func<byte[]>> ajouter = (pseudo, octets) =>
             {
-                string pseudo = Path.GetFileNameWithoutExtension(rel.Substring(rel.IndexOf('/') + 1));
                 try
                 {
                     Dictionary<string, object> fiche;
-                    using (var zip = Ouvrir(lire(rel))) fiche = Fiche(pseudo, zip, Donnees(zip));
-                    // L'hôte est déjà là avec le personnage du monde : on garde le plus récent des deux.
+                    using (var zip = Ouvrir(octets())) fiche = Fiche(pseudo, zip, Donnees(zip));
                     var deja = fiches.FirstOrDefault(f => string.Equals((string)f["nom"], pseudo, StringComparison.OrdinalIgnoreCase));
-                    if (deja != null && (long)fiche["derniere"] <= (long)deja["derniere"]) continue;
+                    if (deja != null && (long)fiche["derniere"] <= (long)deja["derniere"]) return;
                     if (deja != null) fiches.Remove(deja);
                     fiches.Add(fiche);
                 }
                 catch { }   // personnage illisible : on passe
+            };
+            foreach (var rel in chemins.Where(c => c.StartsWith("personnages/", StringComparison.OrdinalIgnoreCase)
+                && c.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && c.Count(x => x == '/') == 1))
+                ajouter(Path.GetFileNameWithoutExtension(rel.Substring(rel.IndexOf('/') + 1)), () => lire(rel));
+            foreach (var r in rejoints ?? new List<Dictionary<string, object>>())
+            {
+                string pseudo = Json.Texte(r, "pseudo"), h = Json.Texte(r, "h");
+                if (string.IsNullOrEmpty(pseudo) || h == null || !Regex.IsMatch(h, "^[0-9a-f]{64}$")) continue;
+                utilises.Add(h);
+                ajouter(pseudo, () =>
+                {
+                    string fichier = Path.Combine(cache, h);
+                    if (!File.Exists(fichier)) Nuage.RecupererObjet(h, fichier, null);
+                    return File.ReadAllBytes(fichier);
+                });
             }
             foreach (var f in fiches) f["hote"] = string.Equals((string)f["nom"], hote, StringComparison.OrdinalIgnoreCase);
             resultat["joueurs"] = fiches;

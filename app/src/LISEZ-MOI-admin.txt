@@ -85,8 +85,10 @@ COMMENT ÇA MARCHE
 - Onglet « Joueurs » d'une partie Sons of the Forest (app\src\JoueursSotf.cs) :
   même source (dossier local quand ce PC héberge, sinon dernière génération
   du cloud). Un personnage par personnages\<pseudo>.zip, plus celui de
-  l'hôte dans monde\SaveData.zip (partie.json dit qui c'est ; le plus récent
-  gagne). Fichiers lus : PlayerInventory, PlayerState, PlayerArmourSystem,
+  l'hôte dans monde\SaveData.zip (partie.json dit qui c'est), plus ceux de
+  ceux qui ont rejoint sans héberger (route /personnages, voir SONS OF THE
+  FOREST) ; d'un même joueur, le plus récent gagne. L'onglet se relit quand
+  l'un d'eux change (majPersonnages dans /etat), même sur le PC qui héberge. Fichiers lus : PlayerInventory, PlayerState, PlayerArmourSystem,
   PlayerClothingSystem, et dans SaveData : GameState (jour, heure, mode),
   VailWorldSim (Kelvin, Virginia, arbres abattus), HeldOnlyItems. Noms des
   objets traduits à la main dans ObjetsSotf.Liste (ids : GameServerKings,
@@ -176,6 +178,16 @@ Fonctionnement (app\src\Sotf.cs) :
   personnages client compris) sont notées dans
   app\serveurs\<id>\sotf-installee.json ("gardees") et ne s'effacent jamais.
   Les sauvegardes des autres parties ne sont jamais touchées.
+- Ceux qui rejoignent sans héberger (EnvoiPersonnages, Sotf.cs) : le jeu ne
+  garde leur personnage que sur leur PC (MultiplayerClient). Leur appli
+  regarde ce dossier toutes les 30 s pendant que le jeu tourne (3 min sinon,
+  et au lancement) ; pour chaque partie de sa liste (GameId lu dans
+  partie.json, sur ce PC ou dans la dernière génération du cloud), elle envoie
+  la sauvegarde client la plus récente si elle l'est plus que la dernière
+  envoyée (app\serveurs\<id>\personnage-envoye.json) : objet R2 habituel,
+  puis POST /personnages { pseudo, h, date }. Le Coordinateur garde le plus
+  récent de chaque pseudo (50 joueurs au plus), hors des générations : pas
+  besoin du verrou, et le ménage quotidien garde ces objets.
 Pas encore vu en vrai : que le jeu prenne bien, en rejoignant, la sauvegarde
 client la plus récente de la partie, et qu'une partie recomposée par
 l'appli se charge sans souci (essayé sur des copies de nos sauvegardes).
@@ -232,7 +244,20 @@ L'appli :
   « Plus d'adresse libre » ci-dessous. Si la création rate après l'étape 2,
   la clé du nouvel agent est gardée (app\serveurs\<adresse>\playit.toml) :
   réessayer avec la même adresse la reprend au lieu d'en créer un autre.
-  Pas encore de bouton pour supprimer un serveur.
+
+Supprimer un serveur (pour tout le monde) :
+  Bouton « Supprimer le serveur » en bas de sa page (admin, personne ne
+  l'héberge), ou app\src\serveurs.ps1 -Id foret -Supprimer. Le Worker le
+  sort de registre.serveurs et le range dans registre.supprimes : son code
+  répond alors 401 « supprime », et l'appli de chacun le retire de sa liste
+  au prochain contact avec le cloud (20 s au plus, ou au lancement), avec un
+  message. Les anciennes applis y voient juste un code refusé. Rien n'est
+  effacé : ses générations restent dans R2, ses fichiers sur les PC aussi
+  (seule la clé playit locale part), son identifiant reste pris. S'il avait
+  une adresse, ses entrées DNS sont effacées et sa clé playit attend dans
+  adressesLibres. app\src\serveurs.ps1 -Id foret -Restaurer le remet, avec le
+  même code (sans adresse : « Lui donner une adresse »). Survie Lagon
+  (principal) ne se supprime pas.
 
 Retirer l'adresse d'un serveur, pour faire de la place d'avance :
   Bouton « Retirer l'adresse » (à côté de « Pour se connecter », serveur

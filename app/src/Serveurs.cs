@@ -71,6 +71,7 @@ namespace SurvieGifi
     {
         public static readonly List<InfosServeur> Liste = new List<InfosServeur>();
         public static string Dernier;   // serveur affiché à la fermeture : rouvert au lancement suivant
+        public static bool Apercu;      // --apercu : liste d'exemples, jamais écrite sur la vraie
 
         public static void Charger()
         {
@@ -92,6 +93,7 @@ namespace SurvieGifi
 
         public static void Enregistrer()
         {
+            if (Apercu) return;
             try
             {
                 Json.Ecrire(Chemins.ListeServeurs, new Dictionary<string, object>
@@ -121,7 +123,7 @@ namespace SurvieGifi
     // cloud), app\serveurs\<id> (état propre à ce PC) et sauvegardes\<id>.
     class ServeurLocal
     {
-        public string Id, Dossier, Sauvegardes, Index, Manifeste, EtatLocal, Envoi, Playit, SotfInstallee;
+        public string Id, Dossier, Sauvegardes, Index, Manifeste, EtatLocal, Envoi, Playit, SotfInstallee, PersonnageEnvoye;
 
         public static ServeurLocal Pour(string id)
         {
@@ -136,7 +138,8 @@ namespace SurvieGifi
                 EtatLocal = Path.Combine(etat, "etat.json"),
                 Envoi = Path.Combine(etat, "envoi"),
                 Playit = Path.Combine(etat, "playit.toml"),
-                SotfInstallee = Path.Combine(etat, "sotf-installee.json")   // Sons of the Forest, voir PartieSotf
+                SotfInstallee = Path.Combine(etat, "sotf-installee.json"),   // Sons of the Forest, voir PartieSotf
+                PersonnageEnvoye = Path.Combine(etat, "personnage-envoye.json")   // Sons of the Forest, voir EnvoiPersonnages
             };
             // Ancien rangement pas encore déplacé (voir Migration) : on travaille dessus tel quel.
             if (Migration.AncienRangement(id))

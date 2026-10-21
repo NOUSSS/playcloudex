@@ -112,7 +112,9 @@ quelqu'un, pendant qu'il sauvegardait : c'est ce qui crée ton personnage.
 Le bouton "Lancer le jeu" apparaît une fois que l'appli a vu le jeu tourner.
 L'onglet "Joueurs" montre le personnage de chacun (inventaire, armure,
 vie, faim, soif, position) et le jour de la partie, d'après la dernière
-sauvegarde envoyée. Un joueur n'y apparaît qu'après avoir hébergé une fois.
+sauvegarde envoyée. Quand tu rejoins la partie chez un pote, ton personnage
+y apparaît après chaque sauvegarde, si l'appli est ouverte sur ton PC (sinon
+dès que tu la rouvres).
 Dans "Charger le jeu", l'appli ne garde que les 3 dernières sauvegardes de
 la partie (le cloud a plus récent). Une partie que tu as
 jouée sans l'appli n'est jamais effacée, et tes autres parties non plus.

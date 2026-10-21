@@ -162,6 +162,14 @@ namespace SurvieGifi
     class AccesRefuseException : Exception
     {
         public AccesRefuseException() : base("le code d'accès de ce serveur est refusé") { }
+        protected AccesRefuseException(string message) : base(message) { }
+    }
+
+    // L'admin a supprimé le serveur de ce code : l'appli le retire de sa liste.
+    class ServeurSupprimeException : AccesRefuseException
+    {
+        public readonly string Nom;
+        public ServeurSupprimeException(string nom) : base("ce serveur a été supprimé par l'admin") { Nom = nom; }
     }
 
     class ReponseNuage
@@ -216,6 +224,8 @@ namespace SurvieGifi
                 try { reponse.Donnees = Json.Serialiseur.DeserializeObject(reponse.Brut) as Dictionary<string, object>; }
                 catch { }
                 if (reponse.Donnees == null) reponse.Donnees = new Dictionary<string, object>();
+                if (reponse.Code == 401 && Json.Texte(reponse.Donnees, "erreur") == "supprime")
+                    throw new ServeurSupprimeException(Json.Texte(reponse.Donnees, "nom"));
                 if (reponse.Code == 401) throw new AccesRefuseException();
                 if (reponse.Code >= 500) throw new Exception("le cloud répond une erreur " + reponse.Code);
                 return reponse;
@@ -249,7 +259,8 @@ namespace SurvieGifi
         // vide complet (en-tête, bloc final, CRC et taille à zéro).
         static readonly byte[] GzipVide = { 0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0x0b, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
-        public static void EnvoyerObjet(string hash, string fichierGz, string salon, string admin)
+        // « code » : celui d'un autre serveur que celui affiché (Connexion.Code par défaut).
+        public static void EnvoyerObjet(string hash, string fichierGz, string salon, string admin, string code = null)
         {
             byte[] gz = File.ReadAllBytes(fichierGz);
             if (gz.Length == 0) gz = GzipVide;
@@ -257,7 +268,7 @@ namespace SurvieGifi
             using (var h = SHA256.Create()) sha = Hex(h.ComputeHash(gz));
             Reessayer(() =>
             {
-                var req = Requete("PUT", "/objet/" + hash, salon, 180000);
+                var req = Requete("PUT", "/objet/" + hash, salon, 180000, code);
                 if (admin != null) req.Headers["X-Admin"] = admin;
                 req.Headers["X-Sha256-Gz"] = sha;
                 req.ContentType = "application/gzip";
@@ -269,13 +280,13 @@ namespace SurvieGifi
         }
 
         // Télécharge un fichier, le décompresse et vérifie son sha256 avant de le mettre en place.
-        public static void RecupererObjet(string hash, string destination, string salon)
+        public static void RecupererObjet(string hash, string destination, string salon, string code = null)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(destination));
             string temporaire = destination + ".telechargement";
             Reessayer(() =>
             {
-                var req = Requete("GET", "/objet/" + hash, salon, 180000);
+                var req = Requete("GET", "/objet/" + hash, salon, 180000, code);
                 string obtenu;
                 using (var rep = req.GetResponse())
                 using (var gz = new GZipStream(rep.GetResponseStream(), CompressionMode.Decompress))

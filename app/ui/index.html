@@ -876,6 +876,7 @@
     <div class="boutons">
       <button class="ghost" data-ouvrir="sauvegardes"><svg width="14" height="14"><use href="#i-folder"/></svg>Sauvegardes</button>
       <button class="ghost" data-ouvrir="serveur"><svg width="14" height="14"><use href="#i-folder"/></svg>Dossier du serveur</button>
+      <button class="ghost" id="btnSupprimer" hidden>Supprimer le serveur</button>
     </div>
   </footer>
 </main>
@@ -1080,7 +1081,11 @@
 
   function afficher(e) {
     afficherAccueil(e);
-    if (!e.serveur) return;
+    // Plus aucun serveur (le dernier vient d'être supprimé) : l'accueil reprend le thème de base.
+    if (!e.serveur) {
+      if (themeAffiche === "sotf") poserTheme("minecraft");
+      return;
+    }
     $("nomServeur").textContent = e.serveur.nom;
     document.title = "Serveurs de jeu – " + e.serveur.nom;
     afficherServeurs(e);
@@ -1113,6 +1118,7 @@
     afficherBandeaux(e);
     afficherAdresses(e);
     majBoutonRetrait(e);
+    majBoutonSuppression(e);
 
     const joueurs = e.joueurs || [];
     const enJeu = e.mode !== "libre";
@@ -2176,6 +2182,56 @@
   }
   $("btnRetirer").addEventListener("click", ouvrirRetrait);
 
+  // ---------- supprimer un serveur (admin) ----------
+  // Pour tout le monde : son code ne marche plus, et l'appli de chacun le retire de sa liste. Rien
+  // n'est effacé dans le cloud : serveurs.ps1 -Restaurer le remet, avec le même code.
+  let suppression = null;   // « encours » : l'appli s'en occupe ; « faite » : le cloud a dit oui
+  const titreSuppression = () => "Supprimer « " + etat.serveur.nom + " »";
+
+  function majBoutonSuppression(e) {
+    const b = $("btnSupprimer");
+    // Survie Lagon (principal) : le vrai monde, le Worker refuse de le supprimer.
+    b.hidden = !(e.admin && e.serveur.id !== "principal" && !e.codeRefuse && e.nuage && e.nuage.pret);
+    b.disabled = e.mode !== "libre" || !!e.reserve || suppression !== null;
+    b.title = e.mode !== "libre" ? "Personne ne doit l'héberger pour le supprimer."
+      : "Le retire de la liste de tous ceux qui ont son code. " + (estSotf(e) ? "Sa partie reste gardée" : "Son monde reste gardé") + " dans le cloud.";
+  }
+
+  function ouvrirSuppression() {
+    const sotf = estSotf(etat);
+    ouvrirModal({ titre: titreSuppression(), texte: "Il disparaîtra de la liste de tous ceux qui ont son code, et ce code ne marchera plus. "
+      + (sotf ? "Sa partie reste gardée" : "Son monde reste gardé") + " dans le cloud : on peut le remettre plus tard (serveurs.ps1 -Restaurer)"
+      + (etat.serveur.tunnel ? ", et son adresse playit est mise de côté pour un autre serveur." : "."),
+      boutons: [{ texte: "Annuler", action: () => {} }, { texte: "Supprimer", style: "danger", action: supprimerServeur }] });
+  }
+
+  function supprimerServeur() {
+    suppression = "encours";
+    ouvrirModal({ titre: titreSuppression(), texte: "Suppression…", boutons: [], echap: false });
+    envoyer({ action: "supprimerServeur" });
+    majBoutonSuppression(etat);
+    return false;   // la fenêtre reste ouverte : elle suit l'appli
+  }
+
+  function majSuppression(m) {
+    if (m.fini) { suppression = "faite"; return; }   // la liste suit (serveurSupprime)
+    suppression = null;
+    if (etat.serveur) majBoutonSuppression(etat);
+    ouvrirModal({ titre: etat.serveur ? titreSuppression() : "Supprimer le serveur", texte: "Pas supprimé : " + m.erreur + ".",
+      boutons: [{ texte: "OK", style: "vert", action: () => {} }] });
+  }
+
+  // Un serveur de la liste a été supprimé : par ce PC (admin), ou par l'admin ailleurs.
+  function serveurSupprime(m) {
+    const ici = suppression === "faite";
+    suppression = null;
+    const texte = ici ? "« " + m.nom + " » est supprimé : il disparaît de la liste de tous ceux qui avaient son code. Son contenu reste gardé dans le cloud."
+      : "« " + m.nom + " » a été supprimé par l'admin : il n'est plus dans ta liste.";
+    if (!ici && !$("modal").hidden) { toast(texte); return; }   // une autre fenêtre est ouverte : on ne la remplace pas
+    ouvrirModal({ titre: "Serveur supprimé", texte, boutons: [{ texte: "OK", style: "vert", action: () => {} }] });
+  }
+  $("btnSupprimer").addEventListener("click", ouvrirSuppression);
+
   // ---------- onglet Joueurs ----------
   // Ce que le monde sait de chaque joueur, lu par l'appli dans les fichiers du monde (Joueurs.cs) :
   // le dossier du serveur quand ce PC héberge, sinon le dernier monde envoyé au cloud. Icônes,
@@ -2187,7 +2243,7 @@
   let fiches = null, fichesServeur = null;   // dernière lecture de l'appli, et de quel serveur
   let joueurChoisi = null, nomVoulu = null, sousOnglet = "inventaire";
   const PARTIE = "sotf:partie";   // joueurChoisi : « La partie » de Sons of the Forest
-  let majMondeVue = null;
+  let majMondeVue = null, majPersosVue = null;
 
   function elt(tag, cls, texte) {
     const e = document.createElement(tag);
@@ -2225,6 +2281,7 @@
     cacherBulle();
     if (o === "joueurs") {
       majMondeVue = (etat.nuage || {}).majMonde || 0;
+      majPersosVue = (etat.nuage || {}).majPersonnages || 0;
       afficherVueJoueurs();
       envoyer({ action: "joueurs" });
     }
@@ -2249,10 +2306,13 @@
       return;
     }
     if (onglet !== "joueurs") return;
-    const maj = (e.nuage || {}).majMonde || 0;
-    if (maj !== majMondeVue) {
+    const maj = (e.nuage || {}).majMonde || 0, persos = (e.nuage || {}).majPersonnages || 0;
+    if (maj !== majMondeVue || persos !== majPersosVue) {
+      // Personnage envoyé par quelqu'un qui a rejoint la partie : à relire, même si ce PC l'héberge.
+      const persoSeul = maj === majMondeVue;
       majMondeVue = maj;
-      if (e.mode !== "moi") envoyer({ action: "joueurs" });
+      majPersosVue = persos;
+      if (e.mode !== "moi" || persoSeul) envoyer({ action: "joueurs" });
     }
     afficherListeJoueurs();   // qui est en ligne
   }
@@ -2293,13 +2353,13 @@
     const sotf = !!(f && f.jeu === "sotf");
     let source = "";
     if (sotf) {
-      // Sons of the Forest : seuls ceux qui ont hébergé la partie ont leur personnage dans le cloud.
+      // Sons of the Forest : l'hôte est dans la partie ; ceux qui la rejoignent, envoyés par leur appli.
       source = (f.source === "local"
         ? "Lu sur ce PC " + quand(f.lu) + ", d'après la dernière sauvegarde faite dans le jeu."
         : f.majMonde
         ? "D'après la partie envoyée au cloud " + quand(f.majMonde) + (f.parQui ? " par " + f.parQui : "") + "."
         : "D'après la partie du cloud.")
-        + " Un joueur n'apparaît ici qu'après avoir hébergé la partie : avant, son personnage reste sur son PC.";
+        + " Ceux qui la rejoignent apparaissent après chaque sauvegarde faite pendant qu'ils y sont, envoyés par leur appli.";
     } else if (f) {
       source = f.source === "local"
         ? "Lu sur ce PC " + quand(f.lu) + ". Le serveur enregistre les joueurs toutes les 5 minutes et à leur déconnexion."
@@ -2315,7 +2375,7 @@
     const avecPartie = !!(sotf && f.partie);
     $("jrVide").hidden = !f || joueurs.length > 0;
     $("jrVide").textContent = !sotf ? "Personne n'a encore joué sur ce monde."
-      : f.partie ? "Aucun personnage pour l'instant : celui de chaque joueur arrive ici quand il héberge la partie."
+      : f.partie ? "Aucun personnage pour l'instant : celui de chaque joueur arrive ici après une sauvegarde faite pendant qu'il joue."
       : "La partie n'est pas encore dans le cloud : le premier qui l'héberge l'y met.";
     $("jrCorps").hidden = !f || (!joueurs.length && !avecPartie);
     if (!f || (!joueurs.length && !avecPartie)) return;
@@ -3232,6 +3292,8 @@
       else if (m.type === "creation") majCreation(m);
       else if (m.type === "infosAdresses") { infosAdresse(m); infosRetrait(m); }
       else if (m.type === "adresse") { if (m.retrait) majRetrait(m); else majAdresse(m); }
+      else if (m.type === "suppression") majSuppression(m);
+      else if (m.type === "serveurSupprime") serveurSupprime(m);
       else if (m.type === "passageExpire")
         ouvrirModal({ titre: "Personne n'a pris le relais", texte: "Aucun joueur n'a accepté d'héberger le serveur. Tu peux continuer à l'héberger, ou l'arrêter quand même : le monde sera enregistré et envoyé au cloud.",
           boutons: [{ texte: "Continuer à héberger", action: () => envoyer({ action: "annulerPassage" }) },
