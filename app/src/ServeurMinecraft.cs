@@ -543,6 +543,11 @@ namespace SurvieGifi
             minuteurConsole.Start();
             minuteurNuage = new System.Windows.Forms.Timer { Interval = 1000 };
             minuteurNuage.Tick += (o, e) => TicNuage();
+            // Carte de l'île de Sons of the Forest arrivée (ou pas) : l'onglet Joueurs affiché est relu.
+            CarteSotf.Terminee += () => Ui(() =>
+            {
+                if (EstSotf && fiches != null && fichesServeur == actuel.Id) ChargerJoueurs(true);
+            });
 
             Admin.Charger();
             if (!apercu)

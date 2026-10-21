@@ -508,90 +508,103 @@ namespace SurvieGifi
 
         static void Telecharger(string image)
         {
-            string destination = Fichier(image);
-            Directory.CreateDirectory(Path.GetDirectoryName(destination));
-            var req = (HttpWebRequest)WebRequest.Create(Depot + image + ".png");
+            // Seulement une image PNG : la page l'affiche telle quelle.
+            TelechargementSotf.Fichier(Depot + image + ".png", Fichier(image), 1 << 20, 15000, TelechargementSotf.Png, "une image PNG");
+        }
+    }
+
+    // Fichiers de SOTFEdit pris chez GitHub (icônes, carte) : lus en mémoire (au plus « limite »
+    // octets), gardés seulement si « valide » les accepte, puis mis en place d'un coup (fichier
+    // temporaire propre à chaque téléchargement). Une erreur HTTP sort en WebException.
+    static class TelechargementSotf
+    {
+        public static void Fichier(string adresse, string destination, int limite, int delai, Func<byte[], bool> valide, string quoi)
+        {
+            var req = (HttpWebRequest)WebRequest.Create(adresse);
             req.UserAgent = "ServeurMinecraft-appli (survie-gifi)";
-            req.Timeout = 15000;
-            req.ReadWriteTimeout = 15000;
+            req.Timeout = delai;
+            req.ReadWriteTimeout = delai;
             byte[] octets;
             using (var rep = req.GetResponse())
             using (var flux = rep.GetResponseStream())
             using (var m = new MemoryStream())
             {
-                var tampon = new byte[16384];
+                var tampon = new byte[65536];
                 int n;
                 while ((n = flux.Read(tampon, 0, tampon.Length)) > 0)
                 {
                     m.Write(tampon, 0, n);
-                    if (m.Length > 1 << 20) throw new IOException("icône trop grosse");
+                    if (m.Length > limite) throw new IOException("fichier trop gros : " + adresse);
                 }
                 octets = m.ToArray();
             }
-            // Seulement une image PNG : la page l'affiche telle quelle.
-            if (octets.Length < 8 || octets[0] != 0x89 || octets[1] != (byte)'P' || octets[2] != (byte)'N' || octets[3] != (byte)'G')
-                throw new IOException("pas une image PNG");
-            string temporaire = destination + ".telechargement";
+            if (!valide(octets)) throw new IOException("pas " + quoi + " : " + adresse);
+            Directory.CreateDirectory(Path.GetDirectoryName(destination));
+            string temporaire = destination + "." + Path.GetRandomFileName() + ".telechargement";
             File.WriteAllBytes(temporaire, octets);
             Nuage.Remplacer(temporaire, destination);
+        }
+
+        public static bool Png(byte[] o)
+        {
+            return o != null && o.Length >= 8 && o[0] == 0x89 && o[1] == (byte)'P' && o[2] == (byte)'N' && o[3] == (byte)'G';
+        }
+
+        public static bool Jpeg(byte[] o)
+        {
+            return o != null && o.Length >= 4 && o[0] == 0xFF && o[1] == 0xD8;
         }
     }
 
     // ---------------------------------------------------------------- carte de l'île
 
-    // Fond de carte de SOTFEdit (images/map/dark.jpg, 4096 × 4096, tiré des données de
+    // Fond de carte de SOTFEdit (images/map/dark.jpg, 4096 × 4096, 3,4 Mo, tiré des données de
     // https://github.com/lmachens/sons-of-the-forest-map), téléchargé une fois dans
-    // app\cache\sotf\carte.jpg. Le passage des coordonnées du jeu aux pixels est dans la page
-    // (CARTE_SOTF, repris de CoordinateConverter de SOTFEdit).
+    // app\cache\sotf\carte.jpg, en tâche de fond pour ne pas retenir l'onglet. Le passage des
+    // coordonnées du jeu aux pixels est dans la page (CARTE_SOTF, repris de CoordinateConverter
+    // de SOTFEdit).
     static class CarteSotf
     {
         const string Adresse = "https://raw.githubusercontent.com/codengine/SOTFEdit/b74b6b7f5e0411d6451828dab0daf45cf38782f2/SOTFEdit/images/map/dark.jpg";
         const string Url = "sotf/carte.jpg";
+        static readonly object verrou = new object();
         static DateTime dernierEchec = DateTime.MinValue;
+        static bool telechargement;
+
+        // À la fin d'un téléchargement, réussi ou non (sur un fil de fond) : la fenêtre relit l'onglet.
+        public static event Action Terminee;
 
         static string Fichier { get { return Path.Combine(Chemins.Cache, @"sotf\carte.jpg"); } }
 
-        // Chemin de la carte sous https://cache.survie/, null si elle n'est pas là (GitHub injoignable :
-        // nouvel essai dans 10 minutes).
-        public static string Preparer(Action<string, long, long> progression)
+        // Chemin de la carte sous https://cache.survie/ si elle est là. Sinon null, après avoir lancé
+        // son téléchargement (un seul à la fois ; GitHub injoignable : nouvel essai dans 10 minutes) ;
+        // enCours dit si un téléchargement tourne.
+        public static string Preparer(out bool enCours)
         {
+            enCours = false;
             if (File.Exists(Fichier)) return Url;
-            if ((DateTime.Now - dernierEchec).TotalMinutes < 10) return null;
-            try
+            lock (verrou)
             {
-                const string texte = "Téléchargement de la carte de l'île…";
-                progression(texte, 0, 0);
-                var req = (HttpWebRequest)WebRequest.Create(Adresse);
-                req.UserAgent = "ServeurMinecraft-appli (survie-gifi)";
-                req.Timeout = 20000;
-                req.ReadWriteTimeout = 20000;
-                byte[] octets;
-                using (var rep = req.GetResponse())
-                using (var flux = rep.GetResponseStream())
-                using (var m = new MemoryStream())
+                if (!telechargement && (DateTime.Now - dernierEchec).TotalMinutes >= 10)
                 {
-                    long total = rep.ContentLength;
-                    var tampon = new byte[65536];
-                    int n;
-                    while ((n = flux.Read(tampon, 0, tampon.Length)) > 0)
-                    {
-                        m.Write(tampon, 0, n);
-                        if (m.Length > 16 << 20) throw new IOException("carte trop grosse");
-                        if (total > 0) progression(texte, m.Length, total);
-                    }
-                    octets = m.ToArray();
+                    telechargement = true;
+                    ThreadPool.QueueUserWorkItem(_ => Telecharger());
                 }
-                // Seulement une image JPEG.
-                if (octets.Length < 4 || octets[0] != 0xFF || octets[1] != 0xD8) throw new IOException("pas une image JPEG");
-                Directory.CreateDirectory(Path.GetDirectoryName(Fichier));
-                File.WriteAllBytes(Fichier + ".telechargement", octets);
-                Nuage.Remplacer(Fichier + ".telechargement", Fichier);
-                return Url;
+                enCours = telechargement;
             }
-            catch
+            return null;
+        }
+
+        static void Telecharger()
+        {
+            try { TelechargementSotf.Fichier(Adresse, Fichier, 16 << 20, 20000, TelechargementSotf.Jpeg, "une image JPEG"); }
+            catch { lock (verrou) dernierEchec = DateTime.Now; }
+            finally { lock (verrou) telechargement = false; }
+            var fin = Terminee;
+            if (fin != null)
             {
-                dernierEchec = DateTime.Now;
-                return null;
+                try { fin(); }
+                catch { }
             }
         }
     }
@@ -662,10 +675,16 @@ namespace SurvieGifi
                         try { fiches.Add(Fiche(hote, zip, donnees)); }
                         catch { }
                     }
+                    // La capture est facultative : son absence ou un échec de téléchargement n'empêche
+                    // pas de montrer le reste.
                     if (chemins.Contains(FichierCapture))
                     {
-                        string capture = Capture(lire(FichierCapture), cache, ici.Id, utilises);
-                        if (capture != null) partie["capture"] = capture;
+                        try
+                        {
+                            string capture = Capture(lire(FichierCapture), cache, ici.Id, utilises);
+                            if (capture != null) partie["capture"] = capture;
+                        }
+                        catch { }
                     }
                 }
             }
@@ -694,8 +713,10 @@ namespace SurvieGifi
             ObjetsSotf.Iconer(objets, progression);
             if (p != null)
             {
-                string carte = CarteSotf.Preparer(progression);
+                bool enCours;
+                string carte = CarteSotf.Preparer(out enCours);
                 if (carte != null) p["carte"] = carte;
+                else if (enCours) p["carteEnCours"] = true;
             }
             if (m != null) FichesJoueurs.Menage(cache, utilises);
             return resultat;
@@ -711,29 +732,32 @@ namespace SurvieGifi
         }
 
         // La capture que le jeu prend à chaque sauvegarde, copiée dans app\cache\joueurs\<id> pour la
-        // page (sous https://cache.survie/, avec son empreinte pour que la page ne garde pas l'ancienne).
-        // Nommée capture.png : le ménage des fichiers du cloud la laisse (utilises).
+        // page (sous https://cache.survie/) sous le nom capture-<empreinte>.png : déjà là, rien à
+        // écrire ; nouvelle, les anciennes s'en vont. Le ménage des fichiers du cloud la laisse
+        // (utilises).
         static string Capture(byte[] octets, string cache, string id, HashSet<string> utilises)
         {
-            if (octets == null || octets.Length < 8 || octets[0] != 0x89 || octets[1] != (byte)'P' || octets[2] != (byte)'N' || octets[3] != (byte)'G') return null;
-            if (!Regex.IsMatch(id, "^[A-Za-z0-9_-]+$")) return null;
-            const string nom = "capture.png";
+            if (!TelechargementSotf.Png(octets) || !Regex.IsMatch(id, "^[A-Za-z0-9_-]+$")) return null;
+            string empreinte;
+            using (var sha = SHA256.Create()) empreinte = BitConverter.ToString(sha.ComputeHash(octets), 0, 6).Replace("-", "").ToLowerInvariant();
+            string nom = "capture-" + empreinte + ".png";
             utilises.Add(nom);
             try
             {
                 string fichier = Path.Combine(cache, nom);
-                string empreinte;
-                using (var sha = SHA256.Create()) empreinte = BitConverter.ToString(sha.ComputeHash(octets), 0, 6).Replace("-", "").ToLowerInvariant();
-                bool pareil = false;
-                try { pareil = File.Exists(fichier) && new FileInfo(fichier).Length == octets.Length && File.ReadAllBytes(fichier).SequenceEqual(octets); }
-                catch { }
-                if (!pareil)
+                if (!File.Exists(fichier))
                 {
                     Directory.CreateDirectory(cache);
                     File.WriteAllBytes(fichier + ".ecriture", octets);
                     Nuage.Remplacer(fichier + ".ecriture", fichier);
+                    foreach (var ancienne in Directory.GetFiles(cache, "capture*.png"))
+                        if (!string.Equals(Path.GetFileName(ancienne), nom, StringComparison.OrdinalIgnoreCase))
+                        {
+                            try { File.Delete(ancienne); }
+                            catch { }
+                        }
                 }
-                return "joueurs/" + id + "/" + nom + "?" + empreinte;
+                return "joueurs/" + id + "/" + nom;
             }
             catch { return null; }
         }
@@ -866,7 +890,8 @@ namespace SurvieGifi
                 { "peur", Math.Round(Val.Reel(stats, "Fear"), 1) },
                 { "objets", Val.Liste(a, "EquippedItems").Select(Id).Where(id => id >= 0).Select(id => (object)ObjetsSotf.Decrire(id)).ToList() }
             };
-            if (stats != null && stats.ContainsKey("Affection")) c["affection"] = Math.Round(Val.Reel(stats, "Affection"), 1);
+            // Affection : Virginia seulement ; absente quand elle vaut 0 (valeur nulle non écrite).
+            if (!kelvin && stats != null) c["affection"] = Math.Round(Val.Reel(stats, "Affection"), 1);
             var pos = Position(Json.Dico(a, "Position"));
             if (pos != null) c["pos"] = pos;
             foreach (var mem in Val.Liste(monde, "InfluenceMemory").OfType<Dictionary<string, object>>())
@@ -875,22 +900,22 @@ namespace SurvieGifi
                 var joueur = Val.Liste(mem, "Influences").OfType<Dictionary<string, object>>().FirstOrDefault(i => Json.Texte(i, "TypeId") == "Player");
                 if (joueur != null) c["sentiment"] = Math.Round(Val.Reel(joueur, "Sentiment"), 1);
             }
-            long tenue = Val.Entier(a, "OutfitId", -1);
+            // OutfitId absent : la tenue 0 (valeur nulle non écrite ; SOTFEdit fait de même).
+            long tenue = Val.Entier(a, "OutfitId", 0);
             var tenues = kelvin ? TenuesKelvin : TenuesVirginia;
             if (tenue >= 0 && tenue < tenues.Length) c["tenue"] = tenues[tenue];
             if (kelvin)
             {
                 var ordre = Json.Dico(Json.Dico(Interne(donnees, "RobbyOrderManager"), "OrdersDict"), uid.ToString(CultureInfo.InvariantCulture));
                 string nom = Json.Texte(ordre, "OrderName"), traduit;
+                // Ordre pas encore traduit : un libellé neutre, et son nom dans le jeu pour l'infobulle.
                 if (!string.IsNullOrEmpty(nom))
-                    c["ordre"] = Ordres.TryGetValue(nom, out traduit) ? traduit : majuscule(nom.Replace('_', ' ').ToLowerInvariant());
+                {
+                    c["ordre"] = Ordres.TryGetValue(nom, out traduit) ? traduit : "Exécute un ordre";
+                    c["ordreJeu"] = nom;
+                }
             }
             return c;
-        }
-
-        static string majuscule(string t)
-        {
-            return t.Length == 0 ? t : char.ToUpperInvariant(t[0]) + t.Substring(1);
         }
 
         // {x, y, z} du jeu → [x, y, z] arrondis (y : altitude), comme la position des joueurs.
@@ -934,7 +959,9 @@ namespace SurvieGifi
                 { "jours", jours }, { "heure", Val.Entier(etat, "GameHours") }, { "minute", Val.Entier(etat, "GameMinutes") },
                 { "date", Date(etat) }, { "avancement", Avancement(etat) }
             };
-            long saison = Val.Entier(Interne(zip, "WeatherSystemSaveData.json", "WeatherSystem"), "_currentSeason", -1);
+            // Le jeu n'écrit pas les valeurs nulles : pas de _currentSeason, c'est le printemps (0).
+            var meteo = Interne(zip, "WeatherSystemSaveData.json", "WeatherSystem");
+            long saison = meteo == null ? -1 : Val.Entier(meteo, "_currentSeason", 0);
             if (saison >= 0 && saison < Saisons.Length) partie["saison"] = Saisons[saison];
             string crash = Json.Texte(etat, "CrashSite"), lieu;
             if (crash != null && Crashs.TryGetValue(crash, out lieu)) partie["crash"] = lieu;

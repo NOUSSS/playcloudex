@@ -419,8 +419,6 @@
   .jr-partie { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
   .jr-partie span { padding: 2px 8px; background: var(--creux); border: 2px solid var(--noir); color: var(--muted); font-size: 12.5px; }
   .jr-partie span:first-child { color: var(--text); font-weight: 500; }
-  .fiche-haut > .case.avatar { align-self: flex-start; padding: 10px; }
-  .case.avatar span { width: 64px; height: 64px; display: grid; place-items: center; color: #fff; font: 700 32px var(--pixel); }
   .jauges-sotf { display: grid; grid-template-columns: auto minmax(120px, 230px) auto; gap: 5px 10px; align-items: center; width: max-content; max-width: 100%; }
   .jauges-sotf .k { color: var(--muted); font-size: 12.5px; }
   .jauges-sotf .barre { height: 12px; background: var(--console); border: 2px solid var(--noir); }
@@ -441,6 +439,8 @@
   .perso .plaque:hover rect { stroke: var(--text); stroke-width: 1.4; }
   .perso .plaque.abimee rect { stroke-dasharray: 3 2; }
   .perso .en-main image { filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .8)); }
+  .perso .en-main .sans-icone { fill: rgba(0, 0, 0, .7); stroke: var(--trait-fort); }
+  .perso .en-main text { fill: var(--text); font: 600 10px var(--font); }
   .jr-carte.partie .tete svg { width: 32px; height: 32px; display: block; }
   /* « La partie » : capture, compagnons, avancement. */
   .partie-haut { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-start; }
@@ -2655,8 +2655,18 @@
     const tenue = { haut: "#3f4535", bas: "#34352f", pieds: "#25231f" };   // veste tactique du début
     for (const v of j.vetements || []) Object.assign(tenue, COULEURS_VETEMENTS[v.id] || {});
     const peau = "#b8957a";
-    const plaques = {};
-    for (const a of j.armure || []) plaques[a.slot] = a;
+    // Une pièce dans un emplacement que le dessin ne connaît pas (ou déjà pris) va au premier libre,
+    // dans l'ordre où le jeu les remplit.
+    const ORDRE = [6, 7, 10, 11, 4, 5, 8, 9, 1, 0];
+    const plaques = {}, sansPlace = [];
+    for (const a of j.armure || []) {
+      if (ORDRE.includes(a.slot) && !plaques[a.slot]) plaques[a.slot] = a;
+      else sansPlace.push(a);
+    }
+    for (const a of sansPlace) {
+      const libre = ORDRE.find((n) => !plaques[n]);
+      if (libre != null) plaques[libre] = a;
+    }
 
     // Un membre : rectangle arrondi qui part de (x, y), long de h, penché de a degrés.
     // Rend le bout du membre, d'où part le suivant.
@@ -2705,18 +2715,28 @@
     s.append(membres, armures);
 
     // L'objet en main (à deux mains, sinon le premier équipé), dans la main droite.
+    // Sans icône : une étiquette avec le début de son nom, comme dans les cases d'objets.
     const tenu = j.tenu || (j.mains || [])[0];
-    if (tenu && tenu.icone) {
+    if (tenu) {
       const g = svg("g", { class: "en-main" });
-      const img = svg("image", { x: main[0] - 15, y: main[1] - 8, width: 30, height: 30, href: CACHE + tenu.icone });
-      g.append(img);
+      if (tenu.icone) g.append(svg("image", { x: main[0] - 15, y: main[1] - 8, width: 30, height: 30, href: CACHE + tenu.icone }));
+      else {
+        g.append(svg("rect", { x: main[0] - 13, y: main[1] - 4, width: 26, height: 18, rx: 2, class: "sans-icone" }));
+        g.append(Object.assign(svg("text", { x: main[0], y: main[1] + 9, "text-anchor": "middle" }), { textContent: tenu.nom.slice(0, 3) }));
+      }
       survol(g, () => bulleObjet(objetSotf(tenu, true)));
       s.append(g);
     }
-    const titre = [];
-    if ((j.vetements || []).length) titre.push("Vêtements : " + j.vetements.map((v) => v.nom.toLowerCase()).join(", "));
-    if (!(j.armure || []).length) titre.push("Aucune armure");
-    if (titre.length) s.append(Object.assign(svg("title", {}), { textContent: titre.join(" · ") }));
+    // Survol du corps : vêtements et armure (les plaques et l'objet en main ont leur propre bulle).
+    const lignes = [];
+    if ((j.vetements || []).length) lignes.push("Vêtements : " + j.vetements.map((v) => v.nom.toLowerCase()).join(", "));
+    lignes.push((j.armure || []).length ? (j.armure.length > 1 ? j.armure.length + " pièces d'armure" : "1 pièce d'armure") : "Aucune armure");
+    survol(membres, () => {
+      const f = document.createDocumentFragment();
+      f.append(elt("div", "b-titre", j.nom));
+      for (const l of lignes) f.append(elt("div", "c-gris", l));
+      return f;
+    });
     return s;
   }
 
@@ -2728,7 +2748,14 @@
   const surCarte = (pos) => [(CARTE_SOTF.x[0] + CARTE_SOTF.x[1] * pos[0]) / CARTE_SOTF.taille,
     (CARTE_SOTF.z[0] + CARTE_SOTF.z[1] * pos[2]) / CARTE_SOTF.taille];
 
+  // Vue de la carte (zoom, centre) gardée par serveur : la fiche est redessinée à chaque lecture
+  // (chaque minute quand ce PC héberge) sans que la carte reparte au début. Un seul observateur
+  // de taille, repris par la dernière carte dessinée.
+  const vuesCarte = {};
+  let observateurCarte = null;
+
   function carteSotf(p) {
+    const cleVue = fichesServeur;
     const cadre = elt("div", "carte-sotf");
     const plan = elt("div", "plan");
     plan.append(image(p.carte, "fond"));
@@ -2778,8 +2805,13 @@
       cy = Math.max(m, Math.min(1 - m, cy));
       plan.style.transform = "translate(" + (l / 2 - cx * l * zoom) + "px, " + (l / 2 - cy * l * zoom) + "px) scale(" + zoom + ")";
       plan.style.setProperty("--inverse", 1 / zoom);
+      if (cadree) vuesCarte[cleVue] = { zoom, cx, cy };
     };
+    let cadree = false;   // la vue n'est gardée qu'une fois la vue de départ posée
     const cadrer = () => {
+      cadree = true;
+      const gardee = vuesCarte[cleVue];
+      if (gardee) { ({ zoom, cx, cy } = gardee); return poser(); }
       if (!reperes.length) { zoom = 1; cx = cy = .5; return poser(); }
       const us = reperes.map((r) => r[0]), vs = reperes.map((r) => r[1]);
       const [u0, u1, v0, v1] = [Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs)];
@@ -2788,15 +2820,20 @@
       cy = (v0 + v1) / 2;
       poser();
     };
+    // Molette : zoom proportionnel au défilement (un cran de souris, 100 px : ×1,25), rien pour un
+    // défilement horizontal. Déjà au bout (île entière ou zoom maximal) : la page défile.
     cadre.addEventListener("wheel", (ev) => {
+      if (!ev.deltaY) return;
+      const d = Math.max(-300, Math.min(300, ev.deltaY * (ev.deltaMode === 1 ? 40 : ev.deltaMode === 2 ? 400 : 1)));
+      const nouveau = Math.max(1, Math.min(16, zoom * Math.exp(-d * 0.00223)));
+      if (nouveau === zoom) return;
       ev.preventDefault();
       const b = cadre.getBoundingClientRect();
       const l = cadre.clientWidth;
       // Point de la carte sous le pointeur, qui doit y rester.
       const px = ev.clientX - b.left, py = ev.clientY - b.top;
       const u = cx + (px - l / 2) / (l * zoom), v = cy + (py - l / 2) / (l * zoom);
-      zoom *= ev.deltaY < 0 ? 1.25 : 0.8;
-      zoom = Math.max(1, Math.min(16, zoom));
+      zoom = nouveau;
       cx = u - (px - l / 2) / (l * zoom);
       cy = v - (py - l / 2) / (l * zoom);
       poser();
@@ -2814,7 +2851,9 @@
     cadre.addEventListener("pointerup", lacher);
     cadre.addEventListener("pointercancel", lacher);
     cadre.addEventListener("dblclick", () => { zoom = 1; cx = cy = .5; poser(); });
-    new ResizeObserver(poser).observe(cadre);
+    if (observateurCarte) observateurCarte.disconnect();
+    observateurCarte = new ResizeObserver(poser);
+    observateurCarte.observe(cadre);
     requestAnimationFrame(cadrer);
 
     const legende = elt("p", "legende-carte",
@@ -2837,7 +2876,11 @@
     const details = [];
     if (!c.mort && c.ordre) details.push(c.ordre);
     if (c.tenue) details.push(c.tenue);
-    if (details.length) carte.append(elt("p", "details", details.join(" · ")));
+    if (details.length) {
+      const d = elt("p", "details", details.join(" · "));
+      if (!c.mort && c.ordreJeu) d.title = "Ordre dans le jeu : " + c.ordreJeu;
+      carte.append(d);
+    }
     if (!c.mort) {
       const z = elt("div", "jauges-sotf");
       ligneJauge(z, "Vie", c.vie, c.vieMax || 100, "#d8473a");
@@ -2883,9 +2926,10 @@
     haut.append(infos);
 
     const panneau = elt("div", "panneau");
-    if (p.carte) {
+    if (p.carte || p.carteEnCours) {
       const b = elt("div", "bloc large");
-      b.append(elt("h4", "", "Carte de l'île"), carteSotf(p));
+      b.append(elt("h4", "", "Carte de l'île"),
+        p.carte ? carteSotf(p) : elt("p", "legende-carte", "Téléchargement de la carte de l'île (3,4 Mo, une seule fois)… Elle s'affichera ici."));
       panneau.append(b);
     }
     const compagnons = elt("div", "compagnons");
