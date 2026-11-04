@@ -1,0 +1,87 @@
+﻿# Met en ligne la landing page de Cloudex sur https://cloudex.exemple.com :
+#   - bucket R2 « cloudex-site » (créé s'il manque), qui reçoit Cloudex.zip (fait par app\src\paquet.ps1) ;
+#   - Worker « cloudex-site » (worker.js + index.html), avec le secret CODE_INVITATION ;
+#   - domaine cloudex.exemple.com rattaché au Worker (Cloudflare écrit l'entrée DNS).
+# Le code d'invitation est lu dans site\code-invitation.txt (jamais commité) ; s'il manque,
+# un code est tiré au sort et écrit dans ce fichier. Pour le changer : modifier le fichier,
+# puis relancer ce script.
+#   -SansZip : ne renvoie pas Cloudex.zip (page et code seulement).
+# Le jeton Cloudflare se passe par la variable d'environnement CLOUDFLARE_API_TOKEN ;
+# il n'est écrit nulle part et ne passe pas sur la ligne de commande de curl.
+param([switch]$SansZip)
+$ErrorActionPreference = 'Stop'
+if (-not $env:CLOUDFLARE_API_TOKEN) { throw 'Définis CLOUDFLARE_API_TOKEN avant de lancer ce script.' }
+$compte = '00000000000000000000000000000000'
+$zone = '00000000000000000000000000000001'   # exemple.com
+$nom = 'cloudex-site'
+$seau = 'cloudex-site'
+$domaine = 'cloudex.exemple.com'
+$ici = Split-Path -Parent $MyInvocation.MyCommand.Path
+$racine = (Resolve-Path (Join-Path $ici '..')).Path
+$api = "https://api.cloudflare.com/client/v4/accounts/$compte"
+
+# curl lit le jeton dans l'environnement (--variable, curl 8.3 au moins) : il ne passe ni
+# sur la ligne de commande ni par l'entrée standard, où PowerShell 5.1 ajoute un BOM.
+function Cf {
+    param([Parameter(ValueFromRemainingArguments = $true)][string[]]$arguments)
+    curl.exe -s -A agent-local --variable '%CLOUDFLARE_API_TOKEN' --expand-header 'Authorization: Bearer {{CLOUDFLARE_API_TOKEN}}' @arguments
+}
+function Json($methode, $url, $objet) {
+    $f = Join-Path $env:TEMP 'cloudex-site-corps.json'
+    [IO.File]::WriteAllText($f, (ConvertTo-Json -InputObject $objet -Depth 6 -Compress))
+    $r = Cf -X $methode $url -H 'Content-Type: application/json' --data-binary "@$f"
+    Remove-Item $f
+    return $r
+}
+function Verifier($reponse, $etape) {
+    $r = $reponse | ConvertFrom-Json
+    if (-not $r.success) { throw "$etape : $reponse" }
+    Write-Host "$etape : ok"
+    return $r
+}
+
+# Code d'invitation : même alphabet que les codes d'accès (ni 0/O ni 1/I/L).
+$fichierCode = Join-Path $ici 'code-invitation.txt'
+if (-not (Test-Path $fichierCode)) {
+    $alphabet = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
+    $octets = New-Object byte[] 12
+    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($octets)
+    $c = -join ($octets | ForEach-Object { $alphabet[$_ % $alphabet.Length] })
+    [IO.File]::WriteAllText($fichierCode, $c.Substring(0, 4) + '-' + $c.Substring(4, 4) + '-' + $c.Substring(8, 4) + "`n")
+    Write-Host "Nouveau code d'invitation écrit dans $fichierCode"
+}
+$code = (Get-Content $fichierCode -Raw).Trim()
+if ($code.Length -lt 8) { throw "Code d'invitation trop court dans $fichierCode (8 caractères au moins)." }
+
+# Bucket et zip.
+$seaux = (Verifier (Cf "$api/r2/buckets") 'Liste des buckets').result.buckets | ForEach-Object { $_.name }
+if ($seaux -notcontains $seau) { Verifier (Json POST "$api/r2/buckets" @{ name = $seau }) "Bucket $seau" | Out-Null }
+if (-not $SansZip) {
+    $zip = Join-Path $racine 'Cloudex.zip'
+    if (-not (Test-Path $zip)) { throw "Cloudex.zip manque : lance d'abord app\src\paquet.ps1." }
+    Verifier (Cf -X PUT "$api/r2/buckets/$seau/objects/Cloudex.zip" -H 'Content-Type: application/zip' --data-binary "@$zip") 'Cloudex.zip' | Out-Null
+}
+
+# Script : worker.js (module) et index.html (module texte), secret et liaisons dans les métadonnées.
+$meta = [ordered]@{
+    main_module        = 'worker.js'
+    compatibility_date = '2026-06-01'
+    bindings           = @(
+        @{ type = 'r2_bucket'; name = 'SEAU'; bucket_name = $seau },
+        @{ type = 'secret_text'; name = 'CODE_INVITATION'; text = $code },
+        @{ type = 'ratelimit'; name = 'LIMITE'; namespace_id = '1092'; simple = @{ limit = 10; period = 60 } }
+    )
+}
+$fichierMeta = Join-Path $env:TEMP 'cloudex-site-meta.json'
+[IO.File]::WriteAllText($fichierMeta, ($meta | ConvertTo-Json -Depth 6 -Compress))
+try {
+    Verifier (Cf -X PUT "$api/workers/scripts/$nom" `
+        -F "metadata=@$fichierMeta;type=application/json" `
+        -F "worker.js=@$ici\worker.js;type=application/javascript+module" `
+        -F "index.html=@$ici\index.html;type=text/plain") 'Script' | Out-Null
+} finally { Remove-Item $fichierMeta }
+
+# Pas d'adresse workers.dev : le site ne se voit qu'à son domaine.
+Verifier (Json POST "$api/workers/scripts/$nom/subdomain" @{ enabled = $false; previews_enabled = $false }) 'Adresse workers.dev coupée' | Out-Null
+Verifier (Json PUT "$api/workers/domains" @{ environment = 'production'; hostname = $domaine; service = $nom; zone_id = $zone }) "Domaine $domaine" | Out-Null
+Write-Host "En ligne : https://$domaine"

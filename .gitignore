@@ -10,6 +10,8 @@
 /app/*
 !/app/src/
 !/app/ui/
+!/site/
 
 # Secrets : jamais dans le dépôt.
 /app/src/cle-admin.txt
+/site/code-invitation.txt

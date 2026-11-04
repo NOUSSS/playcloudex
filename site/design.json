@@ -1,0 +1,673 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-04T20:56:47+00:00",
+  "title": "Design System: Cloudex, le site",
+  "extensions": {
+    "colorMeta": {
+      "tartan": {
+        "role": "primary",
+        "displayName": "Tartan brique",
+        "oklch": "oklch(52.1% 0.147 34.1)",
+        "cssVar": "--tartan",
+        "purpose": "Fond de toute la page, avec le grain.",
+        "tonalRamp": [
+          "#1b0301",
+          "#451005",
+          "#74210e",
+          "#a43820",
+          "#cb5c43",
+          "#f27f65",
+          "#ffad97",
+          "#ffdccc"
+        ]
+      },
+      "tartan-fonce": {
+        "role": "primary",
+        "displayName": "Tartan foncé",
+        "oklch": "oklch(44.6% 0.126 34.2)",
+        "cssVar": "--tartan-fonce",
+        "purpose": "Gouttière de la barre de défilement.",
+        "tonalRamp": [
+          "#190402",
+          "#41150b",
+          "#6e2819",
+          "#9b412d",
+          "#c1634e",
+          "#e8866f",
+          "#ffb29e",
+          "#ffdfd1"
+        ]
+      },
+      "peinture": {
+        "role": "primary",
+        "displayName": "Peinture",
+        "oklch": "oklch(95.9% 0.010 87.5)",
+        "cssVar": "--peinture",
+        "purpose": "Lignes de couloir, titres peints, texte principal, fond du bouton.",
+        "tonalRamp": [
+          "#0c0b0a",
+          "#262522",
+          "#44423d",
+          "#63615b",
+          "#85827c",
+          "#a8a59e",
+          "#cbc9c4",
+          "#f0eeea"
+        ]
+      },
+      "pelouse": {
+        "role": "secondary",
+        "displayName": "Pelouse",
+        "oklch": "oklch(47.5% 0.098 148.6)",
+        "cssVar": "--pelouse",
+        "purpose": "Bande des sauvegardes et des questions, avec le grain.",
+        "tonalRamp": [
+          "#030f05",
+          "#0e2c15",
+          "#1e4d29",
+          "#347041",
+          "#569361",
+          "#79b683",
+          "#a7d8ae",
+          "#d7f9db"
+        ]
+      },
+      "zone": {
+        "role": "secondary",
+        "displayName": "Zone de relais",
+        "oklch": "oklch(83.2% 0.159 88.6)",
+        "cssVar": "--zone",
+        "purpose": "État courant, focus, sélection, survol du bouton.",
+        "tonalRamp": [
+          "#140900",
+          "#372000",
+          "#5e3a00",
+          "#865800",
+          "#a97a00",
+          "#ce9e00",
+          "#eac561",
+          "#ffecac"
+        ]
+      },
+      "temoin": {
+        "role": "tertiary",
+        "displayName": "Témoin orange",
+        "oklch": "oklch(67.7% 0.183 42.1)",
+        "cssVar": "--temoin",
+        "purpose": "Le témoin, le logo, le curseur du champ.",
+        "tonalRamp": [
+          "#1e0100",
+          "#4b0700",
+          "#7d1300",
+          "#af2900",
+          "#d75101",
+          "#ff763b",
+          "#ffa87c",
+          "#ffd9ba"
+        ]
+      },
+      "temoin-ombre": {
+        "role": "tertiary",
+        "displayName": "Ombre du témoin",
+        "oklch": "oklch(54.5% 0.156 39.7)",
+        "cssVar": "--temoin-ombre",
+        "purpose": "Bouts du témoin et ombre du logo.",
+        "tonalRamp": [
+          "#1c0300",
+          "#460f00",
+          "#761f00",
+          "#a63600",
+          "#cd5a30",
+          "#f57e55",
+          "#ffad8b",
+          "#ffdcc4"
+        ]
+      },
+      "peinture-2": {
+        "role": "neutral",
+        "displayName": "Peinture rosée",
+        "oklch": "oklch(92.6% 0.030 46.2)",
+        "cssVar": "--peinture-2",
+        "purpose": "Texte secondaire sur le tartan.",
+        "tonalRamp": [
+          "#0f0a08",
+          "#2c231e",
+          "#4e3e37",
+          "#705c53",
+          "#937d73",
+          "#b6a095",
+          "#d7c5bc",
+          "#f9ebe5"
+        ]
+      },
+      "peinture-2-pelouse": {
+        "role": "neutral",
+        "displayName": "Peinture vert pâle",
+        "oklch": "oklch(92.5% 0.026 145.4)",
+        "cssVar": "--peinture-2-pelouse",
+        "purpose": "Texte secondaire sur la pelouse.",
+        "tonalRamp": [
+          "#090c09",
+          "#212721",
+          "#3b453b",
+          "#586559",
+          "#798779",
+          "#9baa9b",
+          "#c1cdc1",
+          "#e9f1e9"
+        ]
+      },
+      "papier": {
+        "role": "neutral",
+        "displayName": "Papier",
+        "oklch": "oklch(96.7% 0.011 89.7)",
+        "cssVar": "--papier",
+        "purpose": "Feuille de départ, dossards, champ du code.",
+        "tonalRamp": [
+          "#0c0b09",
+          "#262522",
+          "#44423d",
+          "#64615a",
+          "#85827b",
+          "#a8a59d",
+          "#cbc9c3",
+          "#f0eeea"
+        ]
+      },
+      "papier-filet": {
+        "role": "neutral",
+        "displayName": "Filet papier",
+        "oklch": "oklch(87.8% 0.020 84.6)",
+        "cssVar": "--papier-filet",
+        "purpose": "Filets entre les lignes de la feuille.",
+        "tonalRamp": [
+          "#0c0b08",
+          "#28251f",
+          "#464138",
+          "#676154",
+          "#888275",
+          "#aba497",
+          "#cec9be",
+          "#f2eee6"
+        ]
+      },
+      "encre": {
+        "role": "neutral",
+        "displayName": "Encre",
+        "oklch": "oklch(18.4% 0.005 67.5)",
+        "cssVar": "--encre",
+        "purpose": "Texte sur papier.",
+        "tonalRamp": [
+          "#0c0b0a",
+          "#262523",
+          "#444240",
+          "#63615e",
+          "#84827f",
+          "#a7a4a2",
+          "#cbc9c6",
+          "#f0eeec"
+        ]
+      },
+      "encre-2": {
+        "role": "neutral",
+        "displayName": "Encre secondaire",
+        "oklch": "oklch(45.0% 0.017 74.2)",
+        "cssVar": "--encre-2",
+        "purpose": "Noms des dossards, en-têtes, note de la feuille.",
+        "tonalRamp": [
+          "#0d0b09",
+          "#282420",
+          "#47413a",
+          "#676057",
+          "#898177",
+          "#aca49a",
+          "#cec8c0",
+          "#f2eee8"
+        ]
+      },
+      "tableau-filet": {
+        "role": "neutral",
+        "displayName": "Filet du tableau",
+        "oklch": "oklch(28.8% 0.009 67.4)",
+        "cssVar": "--tableau-filet",
+        "purpose": "Lignes du tableau d’affichage.",
+        "tonalRamp": [
+          "#0c0b0a",
+          "#272522",
+          "#45413e",
+          "#65605c",
+          "#86817d",
+          "#a9a49f",
+          "#ccc8c4",
+          "#f1eeeb"
+        ]
+      },
+      "tableau-cadre": {
+        "role": "neutral",
+        "displayName": "Cadre du tableau",
+        "oklch": "oklch(31.2% 0.010 73.5)",
+        "cssVar": "--tableau-cadre",
+        "purpose": "Cadre de 6 px du tableau.",
+        "tonalRamp": [
+          "#0c0b0a",
+          "#272522",
+          "#45413d",
+          "#65605b",
+          "#86817c",
+          "#a9a49e",
+          "#ccc8c3",
+          "#f1eeea"
+        ]
+      },
+      "tableau-2": {
+        "role": "neutral",
+        "displayName": "Texte secondaire du tableau",
+        "oklch": "oklch(69.3% 0.020 78.2)",
+        "cssVar": "--tableau-2",
+        "purpose": "Termes et en-tête du tableau.",
+        "tonalRamp": [
+          "#0d0b08",
+          "#28241f",
+          "#474139",
+          "#676055",
+          "#898176",
+          "#aca498",
+          "#cfc8be",
+          "#f2eee7"
+        ]
+      },
+      "epingle": {
+        "role": "neutral",
+        "displayName": "Épingle",
+        "oklch": "oklch(76.6% 0.019 81.3)",
+        "cssVar": "--epingle",
+        "purpose": "Épingles des dossards et de la feuille.",
+        "tonalRamp": [
+          "#0c0b08",
+          "#28251f",
+          "#464139",
+          "#676056",
+          "#888176",
+          "#aba498",
+          "#cec8bf",
+          "#f2eee7"
+        ]
+      },
+      "epingle-bord": {
+        "role": "neutral",
+        "displayName": "Bord d’épingle",
+        "oklch": "oklch(55.0% 0.013 63.2)",
+        "cssVar": "--epingle-bord",
+        "purpose": "Contour des épingles.",
+        "tonalRamp": [
+          "#0c0b09",
+          "#282421",
+          "#46413c",
+          "#67605a",
+          "#88817b",
+          "#aba39d",
+          "#cec8c3",
+          "#f2eeea"
+        ]
+      },
+      "tribune": {
+        "role": "neutral",
+        "displayName": "Tribune",
+        "oklch": "oklch(21.9% 0.007 78.2)",
+        "cssVar": "--tribune",
+        "purpose": "Fond du pied de page.",
+        "tonalRamp": [
+          "#0c0b0a",
+          "#262523",
+          "#44423f",
+          "#63615d",
+          "#84827e",
+          "#a7a5a1",
+          "#cbc9c5",
+          "#f0eeec"
+        ]
+      },
+      "ruban": {
+        "role": "neutral",
+        "displayName": "Ruban Dymo",
+        "oklch": "oklch(17.8% 0.003 67.7)",
+        "purpose": "Ruban de l’étiquette du logo, valeur partagée avec l’appli (littérale dans le site).",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252524",
+          "#434241",
+          "#626160",
+          "#838281",
+          "#a6a5a3",
+          "#cac9c8",
+          "#efeeed"
+        ]
+      },
+      "tableau": {
+        "role": "neutral",
+        "displayName": "Tableau",
+        "cssVar": "--tableau",
+        "purpose": "Fond du tableau d’affichage ; même valeur qu’encre.",
+        "tonalRamp": [
+          "#0c0b0a",
+          "#262523",
+          "#444240",
+          "#63615e",
+          "#84827f",
+          "#a7a4a2",
+          "#cbc9c6",
+          "#f0eeec"
+        ]
+      },
+      "tableau-texte": {
+        "role": "neutral",
+        "displayName": "Texte du tableau",
+        "cssVar": "--tableau-texte",
+        "purpose": "Texte du tableau ; même valeur que peinture.",
+        "tonalRamp": [
+          "#0c0b0a",
+          "#262522",
+          "#44423d",
+          "#63615b",
+          "#85827c",
+          "#a8a59e",
+          "#cbc9c4",
+          "#f0eeea"
+        ]
+      },
+      "filet-peint": {
+        "role": "neutral",
+        "displayName": "Filet peint",
+        "purpose": "Filets de 2 px entre faits, questions, étapes ; valeur littérale répétée, pas encore une variable.",
+        "tonalRamp": [
+          "#0c0b0a",
+          "#262522",
+          "#44423d",
+          "#63615b",
+          "#85827c",
+          "#a8a59e",
+          "#cbc9c4",
+          "#f0eeea"
+        ]
+      },
+      "temoin-reflet": {
+        "role": "tertiary",
+        "displayName": "Reflet du témoin",
+        "oklch": "oklch(79.4% 0.110 45.6)",
+        "cssVar": "--temoin-reflet",
+        "purpose": "Trait de lumière sur le témoin."
+      },
+      "tribune-texte": {
+        "role": "neutral",
+        "displayName": "Texte de tribune",
+        "oklch": "oklch(73.8% 0.018 79.3)",
+        "cssVar": "--tribune-texte",
+        "purpose": "Texte du pied de page, sur la tribune."
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Titre de la première vue",
+        "purpose": "h1 peint, trois lignes, 11ch au plus."
+      },
+      "headline": {
+        "displayName": "Titre de section",
+        "purpose": "h2 peints."
+      },
+      "numero-couloir": {
+        "displayName": "Numéro de couloir",
+        "purpose": "Numéros 1 à 4 du relais ; même famille pour dossards et étapes."
+      },
+      "etat-tableau": {
+        "displayName": "État du tableau",
+        "purpose": "État courant du relais, en jaune."
+      },
+      "title": {
+        "displayName": "Phrase de couloir",
+        "purpose": "h3 des couloirs ; 20/26 px sous 760 px."
+      },
+      "question": {
+        "displayName": "Question",
+        "purpose": "Termes de la liste des questions."
+      },
+      "body-lead": {
+        "displayName": "Introduction",
+        "purpose": "Paragraphe de la première vue ; 17 px sous 760 px."
+      },
+      "body": {
+        "displayName": "Texte courant",
+        "purpose": "Corps ; 17 px sous 760 px."
+      },
+      "label": {
+        "displayName": "Libellé",
+        "purpose": "Menu, libellé du champ ; le bouton passe à 700 et 18 px."
+      },
+      "small": {
+        "displayName": "Petit",
+        "purpose": "Lignes du tableau, en-têtes de la feuille, pied de page."
+      },
+      "code-saisi": {
+        "displayName": "Code saisi",
+        "purpose": "Seul texte en capitales : le code d’invitation."
+      },
+      "dymo": {
+        "displayName": "Étiquette Dymo",
+        "purpose": "Logo uniquement, largeur 125 %."
+      }
+    },
+    "shadows": [
+      {
+        "name": "tableau",
+        "value": "0 14px 30px rgba(50, 10, 2, .35), 0 2px 5px rgba(50, 10, 2, .3)",
+        "purpose": "Tableau d’affichage."
+      },
+      {
+        "name": "feuille",
+        "value": "0 16px 34px rgba(60, 14, 4, .32), 0 2px 4px rgba(60, 14, 4, .25)",
+        "purpose": "Feuille de départ punaisée."
+      },
+      {
+        "name": "dossard",
+        "value": "drop-shadow(0 3px 3px rgba(60, 14, 4, .45))",
+        "purpose": "Dossards du virage (filter)."
+      },
+      {
+        "name": "champ",
+        "value": "0 3px 4px rgba(60, 14, 4, .35)",
+        "purpose": "Champ papier du code."
+      },
+      {
+        "name": "etiquette",
+        "value": "0 1px 2px rgba(0, 0, 0, .5)",
+        "purpose": "Étiquette Dymo du logo."
+      }
+    ],
+    "motion": [
+      {
+        "name": "sortie",
+        "value": "cubic-bezier(.16, 1, .3, 1)",
+        "purpose": "Apparition de « la même » (0,4 s)."
+      },
+      {
+        "name": "bouton",
+        "value": "background-color .15s",
+        "purpose": "Survol du bouton, seul effet."
+      },
+      {
+        "name": "course-temoin",
+        "value": "1700ms, easeInOutCubic (requestAnimationFrame)",
+        "purpose": "Le témoin court le couloir 3, de 243° à 223°, la trace se dessine."
+      },
+      {
+        "name": "sortie-hote",
+        "value": "800ms, easeOutQuart (requestAnimationFrame)",
+        "purpose": "Le dossard de Kenzo sort du couloir."
+      },
+      {
+        "name": "sequence-relais",
+        "value": "0 / 700 / 1500 / 2500 ms",
+        "purpose": "Arrêt chez Kenzo, Monde envoyé au cloud, Démarrage chez vous, Chez vous."
+      },
+      {
+        "name": "lancement-auto",
+        "value": "1600ms après 40 % de visibilité du virage, une fois",
+        "purpose": "Premier passage automatique, jamais sous mouvement réduit."
+      },
+      {
+        "name": "mouvement-reduit",
+        "value": "prefers-reduced-motion: reduce",
+        "purpose": "Pas de lancement automatique, défilement instantané, état final posé sans interpolation."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "tablette",
+        "value": "1099px",
+        "purpose": "Première vue empilée, virage en bloc recadré, tableau dessous."
+      },
+      {
+        "name": "etroit",
+        "value": "760px",
+        "purpose": "Corps 17 px, menu sous le logo, une colonne, feuille en blocs."
+      },
+      {
+        "name": "telephone",
+        "value": "560px",
+        "purpose": "Logo et « Télécharger » seuls sur une ligne."
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Bouton",
+      "kind": "button",
+      "refersTo": "bouton",
+      "description": "Le seul style de bouton : peinture blanc cassé, fond jaune au survol.",
+      "html": "<button class=\"ds-bouton\" type=\"button\">Passer le relais</button>",
+      "css": ".ds-bouton { font-family: Archivo, 'Segoe UI', system-ui, sans-serif; font-weight: 700; font-size: 18px; line-height: 24px; background: var(--peinture, #f4f1ea); color: var(--encre, #141210); border: 0; border-radius: 3px; padding: 14px 24px; cursor: pointer; transition: background-color .15s; } .ds-bouton:hover { background: var(--zone, #f2c12e); } .ds-bouton:focus-visible { outline: 3px solid var(--zone, #f2c12e); outline-offset: 3px; } .ds-bouton:disabled { background: var(--peinture-2, #f9e1d6); cursor: progress; } @media (prefers-reduced-motion: reduce) { .ds-bouton { transition: none; } }"
+    },
+    {
+      "name": "Lien",
+      "kind": "custom",
+      "refersTo": "lien",
+      "description": "Action secondaire : texte souligné, soulignement rosé qui passe en peinture au survol.",
+      "html": "<div class=\"ds-fond\"><a class=\"ds-lien\" href=\"#\">Télécharger avec une invitation</a></div>",
+      "css": ".ds-fond { background: var(--tartan, #ad4129); padding: 24px; } .ds-lien { color: var(--peinture, #f4f1ea); font-family: Archivo, 'Segoe UI', system-ui, sans-serif; font-weight: 600; font-size: 18px; text-underline-offset: 6px; text-decoration-thickness: 2px; text-decoration-color: var(--peinture-2, #f9e1d6); } .ds-lien:hover { text-decoration-color: var(--peinture, #f4f1ea); } .ds-lien:focus-visible { outline: 3px solid var(--zone, #f2c12e); outline-offset: 3px; border-radius: 2px; }"
+    },
+    {
+      "name": "Menu",
+      "kind": "nav",
+      "refersTo": "menu",
+      "description": "Liens texte sans icône, soulignés au survol seulement.",
+      "html": "<nav class=\"ds-menu\"><a href=\"#\">Le relais</a><a href=\"#\">Les jeux</a><a href=\"#\">Sauvegardes</a><a href=\"#\">Questions</a><a href=\"#\">Télécharger</a></nav>",
+      "css": ".ds-menu { display: flex; gap: 28px; background: var(--tartan, #ad4129); padding: 24px; font-family: Archivo, 'Segoe UI', system-ui, sans-serif; } .ds-menu a { color: var(--peinture, #f4f1ea); font-weight: 600; font-size: 16px; text-decoration: none; text-underline-offset: 6px; text-decoration-thickness: 2px; } .ds-menu a:hover { text-decoration: underline; } .ds-menu a:focus-visible { outline: 3px solid var(--zone, #f2c12e); outline-offset: 3px; border-radius: 2px; }"
+    },
+    {
+      "name": "Champ du code d’invitation",
+      "kind": "input",
+      "refersTo": "champ-code",
+      "description": "Champ papier, saisie peinte en capitales ; l’erreur se dit dans l’aide en dessous.",
+      "html": "<form class=\"ds-invitation\"><label for=\"ds-code\">Code d’invitation</label><div class=\"ds-ligne\"><input id=\"ds-code\" value=\"AB12-CD34\"><button type=\"button\">Télécharger Cloudex</button></div><p class=\"ds-aide\">Entrez le code reçu avec votre invitation.</p></form>",
+      "css": ".ds-invitation { background: var(--tartan, #ad4129); color: var(--peinture, #f4f1ea); padding: 24px; font-family: Archivo, 'Segoe UI', system-ui, sans-serif; max-width: 600px; } .ds-invitation label { display: block; font-weight: 700; font-size: 16px; line-height: 24px; margin-bottom: 8px; } .ds-ligne { display: flex; flex-wrap: wrap; gap: 12px; } .ds-ligne input { flex: 1 1 260px; min-width: 0; height: 56px; padding: 0 18px; background: var(--papier, #f7f4ec); color: var(--encre, #141210); caret-color: var(--temoin, #f0682a); border: 0; border-radius: 3px; font: inherit; font-stretch: 70%; font-weight: 800; font-size: 26px; letter-spacing: .08em; text-transform: uppercase; box-shadow: 0 3px 4px rgba(60, 14, 4, .35); } .ds-ligne input:focus-visible { outline: 3px solid var(--zone, #f2c12e); outline-offset: 3px; } .ds-ligne button { height: 56px; font: inherit; font-weight: 700; font-size: 18px; background: var(--peinture, #f4f1ea); color: var(--encre, #141210); border: 0; border-radius: 3px; padding: 0 24px; cursor: pointer; } .ds-ligne button:hover { background: var(--zone, #f2c12e); } .ds-aide { margin: 12px 0 0; min-height: 26px; font-size: 16px; color: var(--peinture-2, #f9e1d6); }"
+    },
+    {
+      "name": "Tableau d’affichage",
+      "kind": "card",
+      "refersTo": "tableau",
+      "description": "Le tableau noir du stade : état en grand, lignes terme/valeur, toujours « Démonstration ».",
+      "html": "<div class=\"ds-tableau\"><div class=\"ds-tete\"><span>Serveur Minecraft</span><span>Démonstration</span></div><p class=\"ds-etat\">Chez vous</p><dl><div><dt>En ligne depuis</dt><dd>2 s</dd></div><div><dt>Adresse</dt><dd><span class=\"ds-meme\">la même</span>survie.example.com</dd></div></dl></div>",
+      "css": ".ds-tableau { width: 340px; background: var(--tableau, #141210); color: var(--tableau-texte, #f4f1ea); border: 6px solid var(--tableau-cadre, #34302b); border-radius: 5px; padding: 14px 18px 16px; box-shadow: 0 14px 30px rgba(50, 10, 2, .35), 0 2px 5px rgba(50, 10, 2, .3); font-family: Archivo, 'Segoe UI', system-ui, sans-serif; font-variant-numeric: tabular-nums; } .ds-tete { display: flex; justify-content: space-between; gap: 16px; font-size: 14px; color: var(--tableau-2, #a39b8f); padding-bottom: 10px; border-bottom: 1px solid var(--tableau-filet, #2e2a26); } .ds-etat { margin: 14px 0 12px; color: var(--zone, #f2c12e); font-stretch: 70%; font-weight: 820; font-size: 36px; line-height: 40px; } .ds-tableau dl { margin: 0; } .ds-tableau dl div { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-top: 1px solid var(--tableau-filet, #2e2a26); font-size: 15px; } .ds-tableau dt { color: var(--tableau-2, #a39b8f); } .ds-tableau dd { margin: 0; font-weight: 600; text-align: right; } .ds-meme { color: var(--zone, #f2c12e); font-weight: 600; margin-right: 8px; }"
+    },
+    {
+      "name": "Feuille de départ",
+      "kind": "card",
+      "refersTo": "feuille",
+      "description": "Feuille de papier punaisée par deux épingles, tableau des jeux.",
+      "html": "<div class=\"ds-feuille\"><h2>Les jeux</h2><table><thead><tr><th>Jeu</th><th>Pour rejoindre</th></tr></thead><tbody><tr><td>Minecraft Java</td><td>Une adresse fixe, sans port, depuis le PC.</td></tr><tr><td>Sons of the Forest</td><td>Par le menu du jeu : Multijoueur, Rejoindre.</td></tr></tbody></table></div>",
+      "css": ".ds-feuille { position: relative; background: var(--papier, #f7f4ec); color: var(--encre, #141210); padding: 32px; border-radius: 2px; box-shadow: 0 16px 34px rgba(60, 14, 4, .32), 0 2px 4px rgba(60, 14, 4, .25); font-family: Archivo, 'Segoe UI', system-ui, sans-serif; } .ds-feuille::before, .ds-feuille::after { content: \"\"; position: absolute; top: 14px; width: 9px; height: 9px; border-radius: 50%; background: var(--epingle, #b9b2a6); border: 1.5px solid var(--epingle-bord, #77706a); } .ds-feuille::before { left: 14px; } .ds-feuille::after { right: 14px; } .ds-feuille h2 { margin: 0; font-stretch: 70%; font-weight: 860; font-size: 48px; line-height: .94; } .ds-feuille table { width: 100%; border-collapse: collapse; margin-top: 32px; font-size: 17px; } .ds-feuille th { text-align: left; font-weight: 700; font-size: 15px; color: var(--encre-2, #5b544b); padding: 0 16px 10px 0; border-bottom: 2px solid var(--encre, #141210); } .ds-feuille td { padding: 16px 16px 16px 0; border-bottom: 1px solid var(--papier-filet, #ddd6c8); vertical-align: top; } .ds-feuille td:first-child { font-weight: 700; } .ds-feuille tr:last-child td { border-bottom: 0; }"
+    },
+    {
+      "name": "Couloirs du relais",
+      "kind": "custom",
+      "refersTo": "couloir",
+      "description": "Liste ordonnée en lignes de piste de 5 px, numéro peint dans sa colonne.",
+      "html": "<ol class=\"ds-couloirs\"><li><span class=\"ds-num\">1</span><div><h3>Vous voyez qui a le monde.</h3><p>Pour chaque serveur, Cloudex montre s’il tourne, chez qui, et l’adresse pour le rejoindre.</p></div></li><li><span class=\"ds-num\">2</span><div><h3>L’adresse ne bouge pas.</h3><p>Rien à ouvrir sur la box, rien à redonner aux autres.</p></div></li></ol>",
+      "css": ".ds-couloirs { margin: 0; padding: 0; background: var(--tartan, #ad4129); color: var(--peinture, #f4f1ea); border-bottom: 5px solid var(--peinture, #f4f1ea); font-family: Archivo, 'Segoe UI', system-ui, sans-serif; } .ds-couloirs li { list-style: none; display: grid; grid-template-columns: 96px 1fr; align-items: center; border-top: 5px solid var(--peinture, #f4f1ea); } .ds-num { align-self: stretch; display: grid; place-items: center; border-right: 5px solid var(--peinture, #f4f1ea); font-stretch: 70%; font-weight: 900; font-size: 72px; line-height: 1; } .ds-couloirs li > div { padding: 24px 0 24px 32px; } .ds-couloirs h3 { margin: 0; font-size: 22px; line-height: 28px; font-weight: 700; } .ds-couloirs p { margin: 8px 0 0; color: var(--peinture-2, #f9e1d6); }"
+    },
+    {
+      "name": "Étiquette Dymo",
+      "kind": "custom",
+      "refersTo": "dymo",
+      "description": "Le logo : porte-clés orange et étiquette Dymo en Archivo large, comme dans l’appli.",
+      "html": "<a class=\"ds-marque\" href=\"#\"><svg viewBox=\"58.5 33.5 149 202\" aria-hidden=\"true\"><g transform=\"translate(128 128) rotate(-12) translate(-65.8 -103.4) scale(9.4)\"><path fill=\"#b8471a\" transform=\"translate(.5 .6)\" d=\"M7 .75 13.25 5v14A2.25 2.25 0 0 1 11 21.25H3A2.25 2.25 0 0 1 .75 19V5Z\"/><path fill=\"#f0682a\" d=\"M7 .75 13.25 5v14A2.25 2.25 0 0 1 11 21.25H3A2.25 2.25 0 0 1 .75 19V5Z\"/><circle cx=\"7\" cy=\"6.7\" r=\"3.45\" fill=\"#141210\"/><circle cx=\"7\" cy=\"6.7\" r=\"2.9\" fill=\"#f4f1ea\"/><circle cx=\"7\" cy=\"6.7\" r=\"2.25\" fill=\"#4a8af0\"/></g></svg><span class=\"ds-dymo\">Cloudex</span></a>",
+      "css": ".ds-marque { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; background: var(--tartan, #ad4129); padding: 16px; } .ds-marque svg { width: 24px; height: 33px; } .ds-dymo { background: #121110; color: #f4f1ea; font-family: Archivo, 'Segoe UI', system-ui, sans-serif; font-stretch: 125%; font-weight: 800; font-size: 18px; line-height: 24px; padding: 3px 10px; box-shadow: 0 1px 2px rgba(0, 0, 0, .5); } .ds-marque:focus-visible { outline: 3px solid var(--zone, #f2c12e); outline-offset: 3px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "La piste de relais",
+    "overview": "Le monde est le témoin d’un relais. Un seul coureur le tient à la fois, il se passe dans la zone jaune, et la piste, c’est-à-dire l’adresse, ne bouge pas. Toute la page est un stade d’athlétisme vu de près : un tartan rouge brique grenu en fond, des lignes de couloir blanc cassé peintes, des numéros de couloir peints en grand, une zone de relais jaune, des dossards en papier épinglés, une pelouse verte, un tableau d’affichage noir et une feuille de départ punaisée. Chaque bloc est un objet de ce stade, jamais une carte d’interface générique.\n\nLa densité est celle d’une page de présentation : de grandes respirations entre sections (`section`, 80 à 144 px), un texte courant large et posé, des titres peints très étroits et très gras qui occupent la place. Le mouvement est rare et narratif : une seule séquence, le passage du témoin dans la première vue, rejouable par le visiteur. Le reste de la page est statique.\n\nLa direction refuse le site de jeu sombre à capture d’écran, gros bouton et trois cartes. Rien n’est montré de l’appli elle-même : le produit se raconte par la métaphore du relais, par un tableau d’affichage de démonstration et par la feuille de départ des jeux.",
+    "keyCharacteristics": [
+      "Fond tartan rouge brique avec grain SVG, pelouse verte pour la bande des sauvegardes et des questions.",
+      "Séparations par lignes peintes pleine largeur (5 px, 9 px pour les bordures de la pelouse), pas par des cartes.",
+      "Archivo étroit (largeur 70 %) et très gras pour tout ce qui serait peint ; Archivo normal pour le texte.",
+      "Objets posés (dossards, témoin, tableau, feuille, champ, étiquette) : seuls à porter une ombre, teintée brique.",
+      "Une seule animation : le relais de la première vue, coupée par `prefers-reduced-motion`."
+    ],
+    "rules": [
+      {
+        "name": "The Stade Rule",
+        "body": "Toute couleur est une matière du stade. Une nouvelle couleur doit nommer l’objet du stade qu’elle peint ; sinon elle n’entre pas.",
+        "section": "colors"
+      },
+      {
+        "name": "The Zone jaune Rule",
+        "body": "Le jaune dit « ici, maintenant » : la zone de relais (à 30 % d’opacité), l’état du tableau, « la même » devant l’adresse, les heures de passage, l’anneau de focus, la sélection de texte et le survol du bouton. Jamais en aplat de fond ni en texte courant.",
+        "section": "colors"
+      },
+      {
+        "name": "The Seul témoin Rule",
+        "body": "L’orange n’appartient qu’au témoin, au logo et au curseur du champ du code. Le bouton principal est Peinture, pas orange.",
+        "section": "colors"
+      },
+      {
+        "name": "The Peinture Rule",
+        "body": "La largeur 70 % et les graisses 820 à 900 sont réservées à ce qui serait peint ou affiché sur un stade : titres, numéros de couloir et d’étape, chiffres des dossards, état du tableau, code saisi. Un texte qu’on lit en phrase reste en largeur normale, 400 à 700.",
+        "section": "typography"
+      },
+      {
+        "name": "The Étiquette Rule",
+        "body": "La largeur 125 % n’appartient qu’à l’étiquette Dymo du logo.",
+        "section": "typography"
+      },
+      {
+        "name": "The Bas-de-casse Rule",
+        "body": "Aucun libellé, bouton ni lien en capitales ou espacé. Le seul texte en capitales est le code d’invitation saisi, parce que c’est un code (`letter-spacing: .08em`, format XXXX-XXXX-XXXX).",
+        "section": "typography"
+      },
+      {
+        "name": "The Posé sur la piste Rule",
+        "body": "Une ombre veut dire « objet posé » : papier, tableau, témoin. Ce qui est peint au sol n’a jamais d’ombre, et aucune ombre ne sert au survol.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** faire de chaque nouveau bloc un objet du stade (couloir, tableau, feuille, dossard, pelouse) avec les jetons existants, avant d’envisager une forme nouvelle.",
+      "**Do** séparer par des lignes peintes (5 px pour une structure de piste, 2 px Filet peint dans une liste) plutôt que par des cartes.",
+      "**Do** garder le jaune Zone pour l’état courant, le focus, la sélection et le seul survol du bouton.",
+      "**Do** écrire au vouvoiement, en phrases courtes et factuelles, avec la typographie française : espace fine insécable avant « : ; ? ! », espaces insécables dans les guillemets « … », apostrophe typographique, « … » plutôt que trois points, « 1 h 12 min 08 s » avec des espaces insécables.",
+      "**Do** dire les erreurs et les attentes en texte dans la ligne d’aide, qui garde sa hauteur pour que rien ne bouge.",
+      "**Do** étiqueter « Démonstration » toute donnée fictive, avec une adresse d’exemple (`survie.example.com`) ; les seuls noms réels sont « Kenzo » et « Vous ».",
+      "**Do** couper toute nouvelle animation sous `prefers-reduced-motion` en posant directement l’état final."
+    ],
+    "donts": [
+      "**Don't** reprendre les jetons ou les composants de l’appli (« le tableau à clés ») : seuls le nom, le logo et l’environnement de couleurs se partagent.",
+      "**Don't** poser de sous-titre ou de phrase d’accroche sous un titre de section ; le paragraphe sous un titre doit expliquer, pas accrocher.",
+      "**Don't** mettre en capitales ou espacer un libellé, un bouton ou un lien ; ajouter « → » au texte d’un bouton ; mettre une icône devant les liens du menu.",
+      "**Don't** utiliser de numéro décoratif (« 01 », « 02 ») : un chiffre n’apparaît que s’il est un numéro de couloir, un dossard ou une étape réellement ordonnée, sans zéro devant.",
+      "**Don't** empiler les effets au survol : un seul effet (fond jaune pour le bouton, soulignement pour les liens), et seulement sur ce qui est cliquable.",
+      "**Don't** ajouter d’ombre à ce qui est peint au sol, ni d’ombre noire neutre à un objet posé.",
+      "**Don't** utiliser de point d’exclamation, de tiret cadratin, de ton marketing ou complice, ni de métadonnées « A · B · C ».",
+      "**Don't** ajouter d’encarts de remplissage (statistiques décoratives, badges, raccourcis qui répètent le menu)."
+    ]
+  }
+}
