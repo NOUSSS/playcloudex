@@ -242,8 +242,8 @@ Une colonne alignée à gauche sur une marge fluide (`marge`, 16 à 96 px), des
 Rythme d’écarts observé : 8, 12, 16, 24, 28, 32, 40 et 48 px. Écart titre de section → contenu : 32 px dans la feuille, 40 px pour les questions et le formulaire, 48 px pour les couloirs et les deux colonnes des sauvegardes.
 
 ### Points de rupture
-- **Au-dessus de 1 099 px** : première vue plein écran (`max(100svh, 640px)`). Le virage SVG remplit le fond (`viewBox 0 0 1440 900`, `xMaxYMax slice`) et entre par le bas à droite ; le tableau d’affichage flotte en haut à droite (340 px, `right: marge + 8vw`). Sauvegardes en deux colonnes : tableau (520 px au plus) et faits.
-- **Jusqu’à 1 099 px** : la première vue s’empile : texte, puis le virage en bloc (`clamp(300px, 52vw, 460px)` de haut, cadré de plus près par le script : `viewBox 700 400 740 500`), puis le tableau (420 px au plus). Écart du menu à 20 px.
+- **Au-dessus de 1 099 px** : première vue plein écran (`max(100svh, 640px)`). Le virage SVG remplit le fond et entre par le bas à droite ; le script calcule son `viewBox` (`cadrer`), calé en bas à droite, à l’échelle qui couvre la vue comme `slice`, sauf si le dossard de Kenzo sorti du couloir passait alors à moins de 32 px sous le tableau d’affichage (écran large et peu haut) : l’échelle descend juste assez. Le tableau d’affichage flotte en haut à droite (340 px, `right: marge + 8vw`). Sauvegardes en deux colonnes : tableau (520 px au plus) et faits.
+- **Jusqu’à 1 099 px** : la première vue s’empile : texte, puis le virage en bloc (`clamp(300px, 52vw, 460px)` de haut, cadré de plus près par le script : `viewBox 780 470 660 430` en `meet`, qui garde entiers les deux dossards, la zone et les quatre numéros à toute largeur), puis le tableau (420 px au plus). Écart du menu à 20 px.
 - **Jusqu’à 760 px** : corps à 17 px ; le menu passe sous le logo sur toute la largeur ; une seule colonne pour les sauvegardes ; la feuille de départ perd son en-tête et chaque jeu devient un bloc dont les cellules sont précédées de leur titre (« Pour rejoindre : … ») ; trait de la ligne d’arrivée à 10 px.
 - **Jusqu’à 560 px** : logo et « Télécharger » sur une seule ligne, les autres liens du menu disparaissent (les sections se suivent au défilement).
 
@@ -331,6 +331,8 @@ La seule animation de la page, dans la première vue, rejouable par « Passer l
 - **Do** dire les erreurs et les attentes en texte dans la ligne d’aide, qui garde sa hauteur pour que rien ne bouge.
 - **Do** étiqueter « Démonstration » toute donnée fictive, avec une adresse d’exemple (`survie.example.com`) ; les seuls noms réels sont « Kenzo » et « Vous ».
 - **Do** couper toute nouvelle animation sous `prefers-reduced-motion` en posant directement l’état final.
+- **Do** placer ce qui est peint dans le virage par le calcul, pas à l’œil : les numéros de couloir sont sur une même ligne en travers de la piste (θ = 214°), l’encre de chaque chiffre centrée sur le milieu de son couloir, le haut du chiffre dans le sens du couloir (44 à 47°) ; mesurer l’encre (boîte des pixels peints) avant de déplacer un chiffre.
+- **Do** donner `data-reserve` (son plus long libellé) à un bouton dont le texte change (« Passer le relais » puis « Revoir le passage », « Vérification… ») : il garde sa largeur et rien ne bouge à côté.
 
 ### Don't:
 - **Don't** reprendre les jetons ou les composants de l’appli (« le tableau à clés ») : seuls le nom, le logo et l’environnement de couleurs se partagent.

@@ -6,6 +6,18 @@
 <title>Cloudex</title>
 <meta name="description" content="Cloudex fait passer un serveur de jeu de PC en PC entre amis : celui qui veut jouer l’héberge, le monde suit par le cloud, l’adresse ne change jamais.">
 <meta name="theme-color" content="#ad4129">
+<link rel="canonical" href="https://cloudex.exemple.com/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://cloudex.exemple.com/">
+<meta property="og:site_name" content="Cloudex">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:title" content="Cloudex">
+<meta property="og:description" content="Un serveur de jeu qui passe de PC en PC entre amis&#8239;: le monde suit par le cloud, et l’adresse ne change jamais.">
+<meta property="og:image" content="https://cloudex.exemple.com/apercu.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Un virage de piste d’athlétisme où le témoin passe du dossard de Kenzo à celui de Vous, à côté du tableau d’affichage «&#8239;Chez vous&#8239;».">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='58.5 33.5 149 202'%3E%3Cg transform='translate(128 128) rotate(-12) translate(-65.8 -103.4) scale(9.4)'%3E%3Cpath fill='%23f0682a' d='M7 .75 13.25 5v14A2.25 2.25 0 0 1 11 21.25H3A2.25 2.25 0 0 1 .75 19V5Z'/%3E%3Ccircle cx='7' cy='6.7' r='3.45' fill='%23141210'/%3E%3Ccircle cx='7' cy='6.7' r='2.9' fill='%23f4f1ea'/%3E%3Ccircle cx='7' cy='6.7' r='2.25' fill='%234a8af0'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -125,6 +137,9 @@
   }
   .bouton:hover { background: var(--zone); }
   .bouton[aria-disabled="true"] { cursor: progress; }
+  /* Un bouton dont le texte change garde la largeur de son plus long libellé (data-reserve) : rien ne bouge à côté. */
+  .bouton[data-reserve] { display: inline-grid; justify-items: center; align-content: center; }
+  .bouton[data-reserve]::after { content: attr(data-reserve); height: 0; overflow: hidden; visibility: hidden; }
   .lien { font-weight: 600; text-underline-offset: 6px; text-decoration-thickness: 2px; text-decoration-color: var(--peinture-2); }
   .lien:hover { text-decoration-color: var(--peinture); }
   .faits-courts { margin-top: 28px; font-size: 16px; color: var(--peinture-2); max-width: 32em; }
@@ -177,7 +192,7 @@
   .feuille {
     position: relative;
     background: var(--papier); color: var(--encre);
-    max-width: 1080px; padding: clamp(24px, 4vw, 48px);
+    max-width: 1080px; padding: clamp(24px, 4vw, 48px); padding-top: clamp(40px, 5vw, 56px);
     border-radius: 2px;
     box-shadow: 0 16px 34px rgba(60, 14, 4, .32), 0 2px 4px rgba(60, 14, 4, .25);
   }
@@ -334,9 +349,9 @@
 
 <main>
   <section class="hero" aria-labelledby="titre">
-    <svg class="piste" id="piste" viewBox="0 0 1440 900" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+    <svg class="piste" id="piste" viewBox="0 0 1440 900" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">
       <!-- Pelouse et bordure intérieure -->
-      <ellipse cx="1520" cy="1060" rx="500" ry="300" fill="#2f6b3c"/>
+      <ellipse cx="1520" cy="1060" rx="500" ry="300" style="fill: var(--pelouse)"/>
       <ellipse class="bordure" cx="1520" cy="1060" rx="500" ry="300"/>
       <!-- Lignes de couloir -->
       <ellipse class="ligne" cx="1520" cy="1060" rx="590" ry="375"/>
@@ -347,11 +362,11 @@
       <path class="zone" d="M1170.4 592.2 A770 525 0 0 0 947.8 708.7 L1014.7 758.9 A680 450 0 0 1 1211.3 659 Z"/>
       <line class="zone-ligne" x1="1211.3" y1="659" x2="1170.4" y2="592.2"/>
       <line class="zone-ligne" x1="1014.7" y1="758.9" x2="947.8" y2="708.7"/>
-      <!-- Numéros peints -->
-      <text class="num-couloir" transform="translate(1093 862) rotate(52)" text-anchor="middle">1</text>
-      <text class="num-couloir" transform="translate(973 862) rotate(42)" text-anchor="middle">2</text>
-      <text class="num-couloir" transform="translate(866 862) rotate(35)" text-anchor="middle">3</text>
-      <text class="num-couloir" transform="translate(764 862) rotate(30)" text-anchor="middle">4</text>
+      <!-- Numéros peints sur une même ligne en travers de la piste (θ = 214°) : encre centrée sur le milieu du couloir, le haut du chiffre suit le couloir -->
+      <text class="num-couloir" transform="translate(1051.6 885.8) rotate(47.4)" text-anchor="middle">1</text>
+      <text class="num-couloir" transform="translate(977.4 844.9) rotate(46.1)" text-anchor="middle">2</text>
+      <text class="num-couloir" transform="translate(903.4 802.9) rotate(45.1)" text-anchor="middle">3</text>
+      <text class="num-couloir" transform="translate(828.6 761.5) rotate(44.3)" text-anchor="middle">4</text>
       <!-- Trace du dernier passage -->
       <path class="trace" id="trace" d="M1190.8 626.1 A725 487 0 0 0 989.7 727.9" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/>
       <!-- Les deux relayeurs -->
@@ -383,10 +398,10 @@
       <h1 class="peint" id="titre">Un serveur de jeu qui passe de PC en PC.</h1>
       <p>Celui qui veut jouer l’héberge sur son PC. Quand il part, il passe le relais&#8239;: le monde suit par le cloud, et l’adresse ne change jamais.</p>
       <div class="actions">
-        <button class="bouton" id="passer" type="button">Passer le relais</button>
+        <button class="bouton" id="passer" type="button" data-reserve="Revoir le passage">Passer le relais</button>
         <a class="lien" href="#acces">Télécharger avec une invitation</a>
       </div>
-      <p class="faits-courts">Pour Minecraft Java, Minecraft Bedrock et Sons of the&nbsp;Forest, sur Windows&nbsp;10 et&nbsp;11.</p>
+      <p class="faits-courts">Pour Minecraft Java, Minecraft Bedrock et Sons&nbsp;of&nbsp;the&nbsp;Forest, sur Windows&nbsp;10 et&nbsp;11.</p>
     </div>
 
     <div class="tableau" id="tableau">
@@ -443,12 +458,12 @@
         <div class="tableau">
           <div class="tb-tete"><span>Temps de passage</span><span>Démonstration</span></div>
           <ol class="passages">
-            <li><time>21:42</time><span>Monde envoyé au cloud, chez vous</span></li>
-            <li><time>21:27</time><span>Monde envoyé au cloud, chez vous</span></li>
+            <li><time>21:42</time><span>Monde envoyé au cloud, chez&nbsp;vous</span></li>
+            <li><time>21:27</time><span>Monde envoyé au cloud, chez&nbsp;vous</span></li>
             <li><time>21:12</time><span>En ligne chez vous</span></li>
             <li><time>21:11</time><span>Relais passé de Kenzo à vous</span></li>
-            <li><time>20:56</time><span>Monde envoyé au cloud, chez Kenzo</span></li>
-            <li><time>20:41</time><span>Monde envoyé au cloud, chez Kenzo</span></li>
+            <li><time>20:56</time><span>Monde envoyé au cloud, chez&nbsp;Kenzo</span></li>
+            <li><time>20:41</time><span>Monde envoyé au cloud, chez&nbsp;Kenzo</span></li>
           </ol>
         </div>
         <ul class="faits">
@@ -479,7 +494,7 @@
         <label for="code">Code d’invitation</label>
         <div class="ligne-code">
           <input id="code" name="code" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="aideCode">
-          <button class="bouton" id="telecharger" type="submit">Télécharger Cloudex</button>
+          <button class="bouton" id="telecharger" type="submit" data-reserve="Télécharger Cloudex">Télécharger Cloudex</button>
         </div>
         <p class="aide" id="aideCode" aria-live="polite"></p>
       </form>
@@ -531,9 +546,25 @@
     })(t0);
   }
 
-  // Sur un écran étroit, on cadre le virage de plus près.
+  // Cadrage du dessin, toujours calé en bas à droite ; il déborde de son cadre, donc la place en plus montre
+  // davantage de piste.
+  // Grand écran : le dessin couvre la première vue (comme « slice »), sauf si le dossard de Kenzo, une fois
+  // sorti du couloir, passait alors à moins de 32 px sous le tableau d’affichage (écran large et peu haut) :
+  // l’échelle descend juste assez pour l’éviter.
+  // Écran étroit : le virage de plus près, les deux dossards, la zone et les numéros entiers (meet).
   const etroit = matchMedia("(max-width: 1099px)");
-  function cadrer() { piste.setAttribute("viewBox", etroit.matches ? "700 400 740 500" : "0 0 1440 900"); }
+  const hero = piste.parentElement, tableauHero = hero.querySelector(".tableau");
+  const HAUT_DOSSARD = 497; // haut du dossard de Kenzo sorti du couloir, en unités du dessin
+  function cadrer() {
+    if (etroit.matches) { piste.setAttribute("viewBox", "780 470 660 430"); return; }
+    const W = piste.clientWidth, H = piste.clientHeight;
+    if (!W || !H) return;
+    const bas = tableauHero.offsetTop + tableauHero.offsetHeight + 32;
+    const s = Math.min(Math.max(W / 1440, H / 900), (H - bas) / (900 - HAUT_DOSSARD));
+    const l = W / s, h = H / s;
+    piste.setAttribute("viewBox", [1440 - l, 900 - h, l, h].map((v) => v.toFixed(1)).join(" "));
+  }
+  new ResizeObserver(cadrer).observe(hero);
   etroit.addEventListener("change", cadrer); cadrer();
 
   // Le compteur « en ligne depuis » tourne pour de vrai.

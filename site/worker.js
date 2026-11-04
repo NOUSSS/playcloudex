@@ -5,6 +5,7 @@
 //   LIMITE          : limite d'essais par adresse IP (10 par minute).
 // Déploiement : site\deployer.ps1.
 import page from "./index.html";
+import apercu from "./apercu.jpg"; // image des liens partagés (og:image), première vue du site en 1200 × 630
 
 const CSP = [
   "default-src 'self'",
@@ -71,6 +72,11 @@ export default {
     if (url.pathname === "/telecharger") return telecharger(req, env);
     if (req.method !== "GET" && req.method !== "HEAD") return new Response(null, { status: 405 });
     if (url.pathname === "/") return new Response(req.method === "HEAD" ? null : page, { headers: ENTETES_PAGE });
+    if (url.pathname === "/apercu.jpg") {
+      return new Response(req.method === "HEAD" ? null : apercu, {
+        headers: { "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff" },
+      });
+    }
     if (url.pathname === "/index.html") return Response.redirect(url.origin + "/", 301);
     return new Response("Page introuvable.", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
   },

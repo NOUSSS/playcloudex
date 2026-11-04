@@ -1,6 +1,7 @@
 ﻿# Met en ligne la landing page de Cloudex sur https://cloudex.exemple.com :
 #   - bucket R2 « cloudex-site » (créé s'il manque), qui reçoit Cloudex.zip (fait par app\src\paquet.ps1) ;
-#   - Worker « cloudex-site » (worker.js + index.html), avec le secret CODE_INVITATION ;
+#   - Worker « cloudex-site » (worker.js, index.html et apercu.jpg, l'image des liens partagés), avec le
+#     secret CODE_INVITATION ;
 #   - domaine cloudex.exemple.com rattaché au Worker (Cloudflare écrit l'entrée DNS).
 # Le code d'invitation est lu dans site\code-invitation.txt (jamais commité) ; s'il manque,
 # un code est tiré au sort et écrit dans ce fichier. Pour le changer : modifier le fichier,
@@ -78,7 +79,8 @@ try {
     Verifier (Cf -X PUT "$api/workers/scripts/$nom" `
         -F "metadata=@$fichierMeta;type=application/json" `
         -F "worker.js=@$ici\worker.js;type=application/javascript+module" `
-        -F "index.html=@$ici\index.html;type=text/plain") 'Script' | Out-Null
+        -F "index.html=@$ici\index.html;type=text/plain" `
+        -F "apercu.jpg=@$ici\apercu.jpg;type=application/octet-stream") 'Script' | Out-Null
 } finally { Remove-Item $fichierMeta }
 
 # Pas d'adresse workers.dev : le site ne se voit qu'à son domaine.
