@@ -421,7 +421,7 @@ namespace SurvieGifi
         }
 
         // Clé d'un agent playit tout neuf, rangée dans fichier dès qu'elle est obtenue. Aussi pour
-        // donner une adresse à un serveur qui n'en a pas (ServeurMinecraft.DonnerAdresse).
+        // donner une adresse à un serveur qui n'en a pas (FenetrePrincipale.DonnerAdresse, dans Cloudex.cs).
         public string ClePlayit(string fichier)
         {
             string gardee = null;
