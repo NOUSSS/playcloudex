@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Serveurs de jeu</title>
+<title>Cloudex</title>
 <!-- Archivo large : les étiquettes Dymo ; Pixelify Sans : l'infobulle des objets de Minecraft,
      comme en jeu. Sans internet, l'interface retombe sur Segoe UI. -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -138,7 +138,7 @@
   /* ---------- premier lancement : code d'accès ---------- */
   .accueil { height: 100%; display: grid; place-items: center; padding: 24px; }
   .accueil-corps { width: min(400px, 100%); display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
-  .accueil-corps .crochets { width: 96px; height: 48px; color: var(--texte-3); }
+  .accueil-corps .logo { width: 41px; height: 56px; }
   .accueil-corps p { color: var(--texte-2); }
   .accueil-corps form { width: 100%; display: flex; gap: 8px; }
   .accueil-corps .bouton { height: 40px; }
@@ -558,17 +558,27 @@
 
 <section class="accueil" id="accueil" hidden>
   <div class="accueil-corps">
-    <!-- Le tableau, encore vide : trois crochets et leurs porte-clés au repos. -->
-    <svg class="crochets" viewBox="0 0 96 48" aria-hidden="true">
-      <path d="M2 4h92" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-      <g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
-        <path d="M18 4v6M48 4v6M78 4v6"/>
-        <use href="#porte-cle" x="11" y="10" width="14" height="22" class="cle libre" style="--c:#f0682a"/>
-        <use href="#porte-cle" x="41" y="10" width="14" height="22" class="cle libre" style="--c:#4a8af0"/>
-        <use href="#porte-cle" x="71" y="10" width="14" height="22" class="cle libre" style="--c:#2d9b5a"/>
+    <!-- Le logo de Cloudex : le porte-clés de l'appli, penché ; son trou est la lentille d'un
+         Pokédex, un nuage est imprimé dessus. Même dessin que l'icône de l'exe (src/icone.ps1),
+         cadré au plus près pour que son bord gauche tombe sur celui de l'étiquette. -->
+    <svg class="logo" viewBox="58.5 33.5 149 202" aria-hidden="true">
+      <g transform="translate(128 128) rotate(-12) translate(-65.8 -103.4) scale(9.4)">
+        <path fill="#b8471a" transform="translate(.5 .6)" d="M7 .75 13.25 5v14A2.25 2.25 0 0 1 11 21.25H3A2.25 2.25 0 0 1 .75 19V5Z"/>
+        <path fill="#f0682a" d="M7 .75 13.25 5v14A2.25 2.25 0 0 1 11 21.25H3A2.25 2.25 0 0 1 .75 19V5Z"/>
+        <circle cx="7" cy="6.7" r="3.45" fill="#141210"/>
+        <circle cx="7" cy="6.7" r="2.9" fill="#f4f1ea"/>
+        <circle cx="7" cy="6.7" r="2.25" fill="#4a8af0"/>
+        <path fill="#2f6bd0" d="M9.25 6.7A2.25 2.25 0 0 1 5.4 8.3 2.6 2.6 0 0 0 9.1 5.9a2.25 2.25 0 0 1 .15.8Z"/>
+        <circle cx="6.25" cy="5.95" r=".72" fill="#cfe2ff"/>
+        <g fill="#f4f1ea">
+          <circle cx="5" cy="15.7" r="1.75"/>
+          <circle cx="7.1" cy="14.6" r="2.3"/>
+          <circle cx="9.2" cy="15.7" r="1.75"/>
+          <rect x="3.25" y="15.6" width="7.7" height="1.9" rx=".95"/>
+        </g>
       </g>
     </svg>
-    <h1 class="dymo">Serveurs de jeu</h1>
+    <h1 class="dymo">Cloudex</h1>
     <p>Entre le code d’accès que t’a donné l’admin du serveur. Tu pourras en ajouter d’autres ensuite.</p>
     <form id="formCode" autocomplete="off">
       <input class="champ code" id="champCode" maxlength="20" spellcheck="false" placeholder="XXXX-XXXX-XXXX" aria-label="Code d’accès">
@@ -591,11 +601,11 @@
 
 <main class="app" id="app">
   <header class="top">
-    <img class="vignette mc-seul" src="icone.png" alt="Minecraft">
+    <img class="vignette mc-seul" src="minecraft.png" alt="Minecraft">
     <svg class="vignette sotf-seul" role="img" aria-label="Sons of the Forest"><use href="#i-foret"/></svg>
     <div class="titre">
       <div class="etiquettes">
-        <h1 class="dymo" id="nomServeur">Serveurs de jeu</h1>
+        <h1 class="dymo" id="nomServeur">Cloudex</h1>
         <svg class="cle" id="cleEntete" aria-hidden="true"><use href="#porte-cle"/></svg>
         <p class="dymo petit" id="cleServeur"></p>
       </div>
@@ -715,7 +725,7 @@
     <h3 id="creaTitre">Créer un serveur</h3>
     <form id="creaForm" autocomplete="off">
       <div class="choix-jeu" role="radiogroup" aria-label="Jeu">
-        <label data-jeu="minecraft"><input type="radio" name="creaJeu" value="minecraft" checked><img class="vignette" src="icone.png" alt=""><b>Minecraft</b><span>Serveur Paper, lancé par l’appli</span></label>
+        <label data-jeu="minecraft"><input type="radio" name="creaJeu" value="minecraft" checked><img class="vignette" src="minecraft.png" alt=""><b>Minecraft</b><span>Serveur Paper, lancé par l’appli</span></label>
         <label data-jeu="sotf"><input type="radio" name="creaJeu" value="sotf"><svg class="vignette" aria-hidden="true"><use href="#i-foret"/></svg><b>Sons of the Forest</b><span>Partie hébergée depuis le jeu</span></label>
       </div>
       <p class="note intro crea-mc">Un serveur Paper neuf, partagé comme les autres : chacun pourra l’héberger avec son code d’accès. Tout se change ensuite dans server.properties ou en jeu (/gamerule).</p>
@@ -934,7 +944,7 @@
     etiquette($("cleServeur"), texteCle(e));
     // Le porte-clés du serveur affiché, à côté de l'étiquette : plein quand la clé est prise.
     $("cleEntete").setAttribute("class", "cle" + (e.mode === "libre" ? " libre" : ""));
-    document.title = "Serveurs de jeu – " + e.serveur.nom;
+    document.title = "Cloudex – " + e.serveur.nom;
     afficherServeurs(e);
 
     const [libelle, teinte] = etatEntete(e);
@@ -1823,9 +1833,9 @@
       $("creaFin").hidden = !crea.fin;
       if (crea.fin) $("creaCode").querySelector("code").textContent = crea.code || "—";
       $("creaTexteFin").textContent = crea.fin && sotf
-        ? "Donne ce code à tes potes (avec « Serveurs de jeu.zip » s’ils n’ont pas encore l’appli). La partie est vide pour l’instant : le premier qui l’héberge y met la plus récente des parties multijoueur de son jeu (créée en hôte et sauvegardée au moins une fois). Ensuite, chacun l’héberge à son tour avec son personnage."
+        ? "Donne ce code à tes potes (avec « Cloudex.zip » s’ils n’ont pas encore l’appli). La partie est vide pour l’instant : le premier qui l’héberge y met la plus récente des parties multijoueur de son jeu (créée en hôte et sauvegardée au moins une fois). Ensuite, chacun l’héberge à son tour avec son personnage."
         : crea.fin
-        ? "Donne ce code à tes potes (avec « Serveurs de jeu.zip » s’ils n’ont pas encore l’appli). Le serveur démarre maintenant chez toi pour envoyer son monde dans le cloud"
+        ? "Donne ce code à tes potes (avec « Cloudex.zip » s’ils n’ont pas encore l’appli). Le serveur démarre maintenant chez toi pour envoyer son monde dans le cloud"
           + (crea.adresse ? " ; son adresse " + crea.adresse + " sera prête dès que le tunnel playit sera en ligne." : ".")
           + " Arrête-le quand tu veux."
           + (crea.de ? " « " + crea.de + " » n’a plus d’adresse : son monde reste dans le cloud, et tu pourras lui en redonner une." : "")

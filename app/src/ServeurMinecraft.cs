@@ -1,5 +1,5 @@
-// Appli « Serveurs de jeu » (« Serveur Minecraft » jusqu'à la version 16) : Survie Lagon et les
-// autres serveurs du groupe, Minecraft ou Sons of the Forest.
+// Appli « Cloudex » (« Serveur Minecraft » jusqu'à la version 16, « Serveurs de jeu » jusqu'à
+// la 29) : Survie Lagon et les autres serveurs du groupe, Minecraft ou Sons of the Forest.
 // Chaque serveur est partagé : chacun peut l'héberger sur son PC, un seul à la fois. On y
 // accède avec son code d'accès ; l'appli garde la liste des serveurs dont on a le code
 // (voir Serveurs.cs). Le Worker « survie-gifi » (Cloudflare) sait qui héberge ; le monde
@@ -62,8 +62,8 @@ using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-[assembly: AssemblyTitle("Serveurs de jeu")]
-[assembly: AssemblyProduct("Serveurs de jeu")]
+[assembly: AssemblyTitle("Cloudex")]
+[assembly: AssemblyProduct("Cloudex")]
 [assembly: AssemblyVersion("4.0.0.0")]
 
 namespace SurvieGifi
@@ -230,7 +230,7 @@ namespace SurvieGifi
 
     static class Chemins
     {
-        public const string NomAppli = "Serveurs de jeu";   // et de l'exe (MajAppli.NomExe)
+        public const string NomAppli = "Cloudex";   // et de l'exe (MajAppli.NomExe)
         public static readonly string Racine = Path.GetDirectoryName(Application.ExecutablePath);
         public static readonly string Exe = Path.Combine(Racine, MajAppli.NomExe);
         public static readonly string Serveurs = Path.Combine(Racine, "serveurs");   // un dossier Paper par serveur
@@ -535,7 +535,13 @@ namespace SurvieGifi
             MesServeurs.Apercu = apercu;
             float echelle = DeviceDpi / 96f;
             Text = Chemins.NomAppli;
-            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); }
+            // L'icône complète (compiler.ps1 la met aussi en ressource) : Windows y prend le 16 px
+            // dessiné case par case pour la barre de titre, au lieu de réduire le 32 px de l'exe.
+            try
+            {
+                using (var flux = typeof(FenetrePrincipale).Assembly.GetManifestResourceStream("icone.ico"))
+                    Icon = flux != null ? new Icon(flux) : Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+            }
             catch { }
             BackColor = Fond;
             ClientSize = new Size((int)(1000 * echelle), (int)(820 * echelle));

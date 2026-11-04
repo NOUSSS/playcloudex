@@ -68,9 +68,10 @@ embersave, SharedWorld) ; celui-ci reste privé, fait pour ce groupe.
 
 ## Brand Commitments
 
-- Nom à trouver : court, de marque, qui marche quel que soit le jeu. Il
-  remplacera « Serveurs de jeu » (et l'ancien « Serveur Minecraft »). Un logo
-  à créer avec.
+- Nom : **Cloudex** (choisi le 4 novembre 2026), cloud + Pokédex. Il remplace « Serveurs de jeu » (versions 17 à
+  29) et « Serveur Minecraft » (jusqu'à la 16).
+- Logo : le porte-clés de l'appli, penché, dont le trou est la lentille d'un
+  Pokédex, avec un nuage imprimé dessus (voir DESIGN.md, « Logo »).
 - Une seule identité pour toute l'appli : le jeu d'un serveur se montre par
   son image, sa couleur d'accent et ses vues propres, jamais en repeignant
   l'appli.
@@ -82,12 +83,12 @@ embersave, SharedWorld) ; celui-ci reste privé, fait pour ce groupe.
 
 - Vrais serveurs : Survie Lagon (`principal`), Créatif, Test, Sons of the Forest
   (`foret-essai`), Essai Sons of the Forest (`foret`).
-- Données d'exemple réalistes par `"Serveurs de jeu.exe" --apercu`
+- Données d'exemple réalistes par `"Cloudex.exe" --apercu`
   (`--apercu-vide`, `--apercu-joueurs`, `--apercu-sotf`, `--apercu --serveur=foret`).
   `--serveur=` seul, sans `--apercu`, lance la vraie appli.
 - Icônes d'objets et skins réels de Minecraft dans `app/cache/` ; fond de carte
   et icônes de Sons of the Forest (SOTFEdit).
-- Pas de logo, pas de nom définitif, aucune image de marque existante.
+- Nom et logo posés en novembre 2026 ; pas d'autre image de marque.
 
 ## Product Principles
 

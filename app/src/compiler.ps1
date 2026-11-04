@@ -1,11 +1,12 @@
-﻿# Recompile « Serveurs de jeu.exe » (« Serveur Minecraft.exe » jusqu'à la version 16) à partir de ServeurMinecraft.cs, Nuage.cs, Serveurs.cs, Creation.cs, Joueurs.cs, JoueursSotf.cs et Sotf.cs.
+﻿# Recompile « Cloudex.exe » (« Serveur Minecraft.exe » jusqu'à la version 16, « Serveurs de jeu.exe »
+# jusqu'à la 29) à partir de ServeurMinecraft.cs, Nuage.cs, Serveurs.cs, Creation.cs, Joueurs.cs, JoueursSotf.cs et Sotf.cs.
 #   -Publier : envoie ensuite cette version de l'appli dans le cloud ; chaque PC
 #              la récupère tout seul au prochain lancement de l'appli.
 param([string]$Sortie, [switch]$Publier)
 $ici = Split-Path -Parent $MyInvocation.MyCommand.Path
 $racine = (Resolve-Path (Join-Path $ici '..\..')).Path
-if (-not $Sortie) { $Sortie = Join-Path $racine 'Serveurs de jeu.exe' }
-if (-not (Test-Path (Join-Path $ici 'icone.ico')) -or -not (Test-Path (Join-Path $racine 'app\ui\icone.png'))) {
+if (-not $Sortie) { $Sortie = Join-Path $racine 'Cloudex.exe' }
+if (-not (Test-Path (Join-Path $ici 'icone.ico'))) {
     & (Join-Path $ici 'icone.ps1')
 }
 
@@ -13,7 +14,7 @@ $bin = Join-Path $racine 'app\bin'
 $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 & $csc /nologo /codepage:65001 /target:winexe /optimize+ /platform:x64 `
     "/out:$Sortie" `
-    "/win32icon:$ici\icone.ico" `
+    "/win32icon:$ici\icone.ico" "/resource:$ici\icone.ico,icone.ico" `
     /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll `
     /r:System.Windows.Forms.dll /r:System.Drawing.dll `
     "/r:$bin\Microsoft.Web.WebView2.Core.dll" "/r:$bin\Microsoft.Web.WebView2.WinForms.dll" `

@@ -1,4 +1,4 @@
-﻿# Fabrique « Serveurs de jeu.zip », le petit paquet (moins de 2 Mo) à envoyer aux potes.
+﻿# Fabrique « Cloudex.zip », le petit paquet (moins de 2 Mo) à envoyer aux potes.
 # Il ne contient que l'appli et l'adresse du cloud, aucun secret : au premier lancement,
 # l'appli demande le code d'accès d'un serveur, télécharge le reste (Java, playit) puis
 # récupère le monde quand on héberge. Le code se donne à part (serveurs.ps1 le montre).
@@ -7,12 +7,12 @@ param([string]$Sortie)
 $ErrorActionPreference = 'Stop'
 $ici = Split-Path -Parent $MyInvocation.MyCommand.Path
 $racine = (Resolve-Path (Join-Path $ici '..\..')).Path
-if (-not $Sortie) { $Sortie = Join-Path $racine 'Serveurs de jeu.zip' }
+if (-not $Sortie) { $Sortie = Join-Path $racine 'Cloudex.zip' }
 
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ('survie-gifi-paquet-' + [Guid]::NewGuid().ToString('N'))
-$dossier = Join-Path $tmp 'Serveurs de jeu'
+$dossier = Join-Path $tmp 'Cloudex'
 New-Item -ItemType Directory -Force (Join-Path $dossier 'app\bin'), (Join-Path $dossier 'app\ui') | Out-Null
-Copy-Item (Join-Path $racine 'Serveurs de jeu.exe'), (Join-Path $racine 'LISEZ-MOI.txt') $dossier
+Copy-Item (Join-Path $racine 'Cloudex.exe'), (Join-Path $racine 'LISEZ-MOI.txt') $dossier
 Copy-Item (Join-Path $racine 'app\bin\*') (Join-Path $dossier 'app\bin')
 Copy-Item (Join-Path $racine 'app\ui\*') (Join-Path $dossier 'app\ui')
 $url = Get-Content (Join-Path $racine 'app\connexion.txt') | Where-Object { $_ -like 'url=*' } | Select-Object -First 1

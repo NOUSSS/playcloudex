@@ -1,5 +1,5 @@
 ---
-name: "Serveurs de jeu"
+name: "Cloudex"
 description: "Le tableau à clés : chaque serveur a son porte-clés, et l’appli dit qui l’a."
 colors:
   cle-orange: "#f0682a"
@@ -192,7 +192,7 @@ components:
     size: "36px"
 ---
 
-# Design System: Serveurs de jeu
+# Design System: Cloudex
 
 ## Overview
 
@@ -330,7 +330,10 @@ Un seul gabarit, net et posé.
 Le porte-clés, puis le nom (600) et une sous-ligne (qui l’a, ou son état ; ambre pendant un état transitoire). 8 px de marge, coins de 4 px ; survol sur le fond, ligne actuelle sur fond choisi, sans contour. Une ligne bloquée (on héberge ailleurs) n’est pas cliquable.
 
 ### Porte-clés
-Plein quand quelqu’un a la clé, en contour quand elle est au tableau, en pointillé à 60 % quand l’état n’est pas encore reçu ou que le cloud ne répond pas. Il apparaît devant chaque serveur de la liste, dans l’en-tête entre les deux rubans, et au repos sur les trois crochets de l’accueil.
+Plein quand quelqu’un a la clé, en contour quand elle est au tableau, en pointillé à 60 % quand l’état n’est pas encore reçu ou que le cloud ne répond pas. Il apparaît devant chaque serveur de la liste, et dans l’en-tête entre les deux rubans.
+
+### Logo
+Le porte-clés orange de l’appli, penché de 12°, dont le trou est devenu la lentille d’un Pokédex (cerne noir, verre bleu, reflet), avec un nuage blanc cassé imprimé dessous. Dans la page, il n’apparaît que sur l’accueil, 56 px de haut, cadré au plus près pour que son bord gauche tombe sur celui de l’étiquette « Cloudex ». L’icône de l’exe reprend le même dessin (`app/src/icone.ps1`) : droite et simplifiée de 20 à 32 px, posée case par case à 16 px. Ses couleurs sont fixes : il ne prend jamais la couleur de clé du serveur affiché.
 
 ### Étiquette Dymo
 Ruban noir, lettres blanc cassé en Archivo large 800, 4 × 12 px de marge (2 × 8 px en petit), coins vifs, coupée par des points de suspension si elle déborde. Quand son texte change, elle est réimprimée : elle sort de la pince de gauche à droite (`clip-path`, 0,32 s).

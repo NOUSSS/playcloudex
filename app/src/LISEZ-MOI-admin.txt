@@ -1,8 +1,8 @@
-SERVEURS DE JEU : NOTES D'ADMIN (pour Kenzo92, ne pas partager)
-===============================================================
+CLOUDEX : NOTES D'ADMIN (pour Kenzo92, ne pas partager)
+=======================================================
 
 Le dossier app\src n'est jamais envoyé aux potes : ni dans
-"Serveurs de jeu.zip", ni dans les mises à jour de l'appli.
+"Cloudex.zip", ni dans les mises à jour de l'appli.
 
 
 COMMENT ÇA MARCHE
@@ -80,7 +80,7 @@ COMMENT ÇA MARCHE
   Icones.Version si le dessin change). Skins dans app\cache\skins (Mojang pour
   Java, GeyserMC pour Bedrock, une fois par jour). app\cache n'est ni
   synchronisé ni mis à jour avec l'appli : on peut l'effacer, tout revient.
-  Essai sans rien lancer : "Serveurs de jeu.exe" --apercu-joueurs (lit
+  Essai sans rien lancer : "Cloudex.exe" --apercu-joueurs (lit
   serveurs\principal du dossier de l'exe).
 - Onglet « Joueurs » d'une partie Sons of the Forest (app\src\JoueursSotf.cs) :
   même source (dossier local quand ce PC héberge, sinon dernière génération
@@ -135,7 +135,7 @@ Une partie de Sons of the Forest se partage comme un serveur (même Worker,
 même verrou, même synchro par contenu), avec jeu = "sotf" dans le registre.
 Pas de serveur à lancer ni de tunnel : l'hôte héberge depuis le jeu, les
 autres le rejoignent par le multijoueur du jeu.
-Créer une partie : dans l'appli, "+ Créer un serveur", jeu "Sons of the
+Créer une partie : dans l'appli, "Créer un serveur", jeu "Sons of the
 Forest". Seulement le nom et l'identifiant (minuscules, chiffres, tirets) :
 ni version, ni tunnel, ni réglages, rien n'est téléchargé ni lancé, et le
 serveur affiché peut tourner pendant ce temps. L'appli l'enregistre auprès
@@ -147,9 +147,9 @@ premier qui héberge y met la partie multijoueur la plus récente de SON jeu
 de l'appli sont écartées, PartiesDesAutres). L'appli le sait (sotf.vide :
 génération 0 dans le cloud) et affiche les étapes d'une partie neuve.
 Nouvelle partie avec les potes, dans l'ordre :
-  1. "+ Créer un serveur", jeu Sons of the Forest : nom et identifiant.
-  2. Donner le code (et Serveurs de jeu.zip à ceux qui n'ont pas l'appli).
-     Chacun : "+ Ajouter un serveur".
+  1. "Créer un serveur", jeu Sons of the Forest : nom et identifiant.
+  2. Donner le code (et Cloudex.zip à ceux qui n'ont pas l'appli).
+     Chacun : "Ajouter un serveur".
   3. Celui qui commence : dans le jeu, Multijoueur → Héberger → Nouvelle
      partie, sauvegarde une fois, puis "Héberger chez moi" dans l'appli.
   4. Les autres le rejoignent dans le jeu ; leurs personnages arrivent dans
@@ -226,7 +226,7 @@ Voir les serveurs et leurs codes :
   Le code du serveur affiché est aussi en bas de l'appli (clic : copié).
 
 Créer un serveur : dans l'appli de ce PC (il faut la clé d'admin), bouton
-"+ Créer un serveur" sous la liste des serveurs. En haut, le jeu : Minecraft,
+"Créer un serveur" sous la liste des serveurs. En haut, le jeu : Minecraft,
 ou Sons of the Forest (nom et identifiant seulement, voir SONS OF THE
 FOREST plus haut). Pour Minecraft : nom, adresse
 (<adresse>.exemple.com), version de Minecraft, tunnel ou non, puis les
@@ -327,7 +327,7 @@ le journal de l'appli, par exemple après un ménage à la main dans R2) :
   dossier "world", même presque vide). N'efface rien. Personne ne doit
   héberger à ce moment-là.
 
-Partager l'appli : envoyer "Serveurs de jeu.zip" (refait par
+Partager l'appli : envoyer "Cloudex.zip" (refait par
 app\src\paquet.ps1, sans aucun secret) et, à part, le code du serveur.
 
 Modifier l'appli puis la mettre à jour chez tout le monde :
