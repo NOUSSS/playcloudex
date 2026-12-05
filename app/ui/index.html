@@ -223,9 +223,9 @@
   .boutons { display: flex; flex-wrap: wrap; gap: 8px; }
   /* Réglages : le logo à sa taille dans Minecraft (64 × 64), pixels nets. */
   .logo-ligne { flex-direction: row; align-items: center; gap: 12px; }
-  .logo { width: 64px; height: 64px; flex: none; display: block; background: var(--puits); border: 1px dashed var(--filet); }
-  .logo.plein { border-style: solid; }
-  .logo img { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+  .logo-serveur { width: 64px; height: 64px; flex: none; display: block; background: var(--puits); border: 1px dashed var(--filet); }
+  .logo-serveur.plein { border-style: solid; }
+  .logo-serveur img { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
   .valeur .coche { padding: 4px 0; }
   .note-reglages { margin-top: 8px; }
   .note-reglages:empty { display: none; }
@@ -693,7 +693,7 @@
       <div class="rangs">
         <div class="acces">
           <span>Logo</span>
-          <span class="valeur logo-ligne"><span class="logo" id="logoCadre"><img id="logoImage" alt="Logo du serveur" hidden></span><small>Dans la liste des serveurs de Minecraft</small></span>
+          <span class="valeur logo-ligne"><span class="logo-serveur" id="logoCadre"><img id="logoImage" alt="Logo du serveur" hidden></span><small>Dans la liste des serveurs de Minecraft</small></span>
           <span class="boutons"><button class="bouton" id="btnLogo">Changer</button><button class="bouton" id="btnRetirerLogo" hidden>Retirer</button></span>
         </div>
         <div class="acces">
