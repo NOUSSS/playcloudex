@@ -325,6 +325,8 @@ async function synchroDns(env, id) {
   // NetherNet : les joueurs Bedrock passent par l'adresse Warden notée par noterBedrock, pas par le tunnel.
   const vieilles = s.adresses || {};
   if (vieilles.nethernet) Object.assign(adresses, { bedrock: vieilles.bedrock, portBedrock: vieilles.portBedrock, nethernet: true });
+  // Consoles : le compte Xbox noté par noterConsole, que ses amis voient dans l'onglet Amis.
+  if (vieilles.console) adresses.console = vieilles.console;
   if (JSON.stringify(adresses) !== JSON.stringify(s.adresses || {})) {
     s.adresses = adresses;
     s.maj = Date.now();
@@ -355,6 +357,27 @@ async function noterBedrock(env, id, adr) {
   const a = s.adresses || {};
   if (a.nethernet && a.bedrock === adr.hote && String(a.portBedrock) === adr.port) return false;
   s.adresses = { ...a, bedrock: adr.hote, portBedrock: adr.port, nethernet: true };
+  s.maj = Date.now();
+  await ecrireRegistre(env, registre);
+  return true;
+}
+
+// Consoles (PS5, Xbox, Switch) : l'extension MCXboxBroadcast publie le serveur sur le compte
+// Xbox du serveur, que les joueurs ajoutent en ami. Seul le journal de l'hébergeur donne son
+// pseudo (champ « console » de /dns). Pseudo Xbox : lettres, chiffres, espaces, suffixe « #123 ».
+function pseudoXbox(v) {
+  const t = typeof v === "string" ? v.trim() : "";
+  return /^[A-Za-z0-9][A-Za-z0-9 ]{0,15}(#\d{1,4})?$/.test(t) ? t : null;
+}
+
+// Vrai si le registre a changé.
+async function noterConsole(env, id, pseudo) {
+  const registre = await lireRegistre(env, true);
+  const s = registre.serveurs[id];
+  if (!s) return false;
+  const a = s.adresses || {};
+  if (a.console === pseudo) return false;
+  s.adresses = { ...a, console: pseudo };
   s.maj = Date.now();
   await ecrireRegistre(env, registre);
   return true;
@@ -651,13 +674,19 @@ export default {
         if (!adr) return json({ ok: false, erreur: "bedrock" }, 400);
         bedrockNote = await noterBedrock(env, salon, adr);
       }
+      let consoleNote = false;
+      if (corps && corps.console !== undefined) {
+        const pseudo = pseudoXbox(corps.console);
+        if (!pseudo) return json({ ok: false, erreur: "console" }, 400);
+        consoleNote = await noterConsole(env, salon, pseudo);
+      }
       const avant = derniereSynchroDns.get(salon);
-      if (avant && Date.now() - avant.quand < 60000) return json({ ...avant.resultat, bedrockNote });
+      if (avant && Date.now() - avant.quand < 60000) return json({ ...avant.resultat, bedrockNote, consoleNote });
       let resultat;
       try { resultat = await synchroDns(env, salon); }
       catch (e) { resultat = { ok: false, erreur: "synchro", detail: String(e && e.message || e) }; }
       derniereSynchroDns.set(salon, { quand: Date.now(), resultat });
-      return json({ ...resultat, bedrockNote });
+      return json({ ...resultat, bedrockNote, consoleNote });
     }
 
     // Fichiers par contenu : directement entre l'appli et R2.

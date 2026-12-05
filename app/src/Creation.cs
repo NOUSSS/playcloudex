@@ -679,11 +679,21 @@ namespace SurvieGifi
             if (NetherNet)
             {
                 y.Regler("bedrock/webrtc-port", "0");   // NetherNet sur le port du tunnel UDP
-                y.Regler("bedrock/signaling/mode", "nxs");
+                // Consoles (Consoles.cs) : en plus de Warden, une signalisation locale sur
+                // 127.0.0.1, port de Java + 1 (-DgeyserSignalingPort), vers laquelle MCXboxBroadcast
+                // relaie les joueurs venus de l'onglet Amis.
+                y.Regler("bedrock/signaling/mode", Consoles.Installee(dossier) ? "hybrid" : "nxs");
                 // Sans adresse annoncée, Geyser trouverait par STUN celle de la box et la donnerait
                 // aux joueurs : ainsi, il attend plutôt celle du tunnel pour démarrer NetherNet.
+                y.Regler("bedrock/signaling/stun-discovery", "false");
                 y.Regler("advanced/nxs/stun-discovery", "false");
-                if (annonce != null) y.ReglerListe("bedrock/signaling/nxs/advertise-addresses", new[] { annonce });
+                if (annonce != null)
+                {
+                    // Une seule liste depuis Geyser 2.12.1 (b1302, 20/10/2026), sous signaling ;
+                    // l'ancienne, sous signaling > nxs, n'est plus lue mais reste pour un Geyser plus ancien.
+                    y.ReglerListe("bedrock/signaling/advertise-addresses", new[] { annonce });
+                    y.ReglerListe("bedrock/signaling/nxs/advertise-addresses", new[] { annonce });
+                }
             }
             string apres = y.Texte();
             if (apres == avant) return false;
@@ -767,6 +777,10 @@ namespace SurvieGifi
                     Fichier = @"plugins\" + p + ".jar"
                 });
             }
+            // Extension des consoles (Consoles.cs), mise à jour seulement là où elle est installée.
+            // GitHub en panne ou limité ne doit pas empêcher la mise à jour des autres.
+            try { liste.Add(Consoles.Derniere()); }
+            catch (Exception ex) { Program.JournalFichier("[Appli] Version de MCXboxBroadcast pas lue : " + ex.Message); }
             lock (verrouCache) { enCache = liste; cacheDu = DateTime.Now; }
             return liste;
         }

@@ -681,6 +681,11 @@
           <span class="valeur"><code id="adrBedrock">—</code><small>Port <code id="portBedrock">—</code></small></span>
           <span class="boutons"><button class="bouton" data-copie="adrBedrock" title="Copier l’adresse Bedrock">Copier l’adresse</button><button class="bouton" data-copie="portBedrock" title="Copier le port Bedrock">Copier le port</button></span>
         </div>
+        <div class="acces" id="accesConsole" hidden>
+          <span>PS5, Xbox, Switch</span>
+          <span class="valeur"><code id="adrConsole">—</code><small id="aideConsole">Ajouter ce compte en ami, puis onglet Amis</small></span>
+          <span class="boutons"><button class="bouton" id="btnCopieConsole" data-copie="adrConsole" title="Copier le pseudo Xbox du serveur">Copier</button><button class="bouton" id="btnConsoles" hidden>Ouvrir aux consoles</button></span>
+        </div>
       </div>
     </section>
 
@@ -1330,6 +1335,17 @@
       else if (e.mode === "moi" && ["demarrage", "enligne"].includes(e.etat))
         liste.push(bandeau("info", "Nouvelles versions des plugins : " + noms + ". Elles s’installeront au prochain démarrage du serveur."));
     }
+    // Consoles : MCXboxBroadcast attend qu'on relie le compte Microsoft du serveur (admin seulement).
+    const co = e.consoles || {};
+    if (co.connexion && e.mode === "moi")
+      liste.push(bandeau("info", "Connecte le compte console du serveur : ouvre <b>" + esc(co.connexion.lien) + "</b> et entre le code <b>"
+        + esc(co.connexion.code) + "</b>. Utilise le compte Microsoft créé pour le serveur, pas le tien.",
+        [{ texte: "Copier le code", action: () => envoyer({ action: "copier", texte: co.connexion.code }) },
+         { texte: "Ouvrir la page", style: "vert", action: () => envoyer({ action: "lien", url: co.connexion.lien }) }]));
+    if (co.alerte === "invisible" && e.mode === "moi")
+      liste.push(bandeau("", "Le compte console cache qu’il est en ligne : ses amis ne voient pas le serveur. Sur xbox.com, dans Confidentialité, règle « Les autres peuvent voir si vous êtes en ligne » sur « Tout le monde »."));
+    if (co.alerte === "age" && e.mode === "moi")
+      liste.push(bandeau("", "Le compte console doit faire vérifier son âge sur xbox.com, sinon le serveur peut ne pas apparaître chez ses amis."));
 
     const zone = $("bandeaux");
     zone.textContent = "";
@@ -1351,6 +1367,21 @@
     $("adrJava").textContent = javaChange || !a.java ? e.java || "—" : a.java;
     $("adrBedrock").textContent = warden || bedrockChange || !a.bedrock ? e.bedrockHote || a.bedrock || "—" : a.bedrock;
     $("portBedrock").textContent = e.bedrockPort || a.portBedrock || "—";
+    // Consoles : pseudo Xbox du compte du serveur (journal de l'hébergeur, sinon le registre).
+    // L'admin voit la rangée même fermée, pour l'ouvrir ; les autres seulement quand il y a un compte.
+    // Le registre garde le pseudo même si l'extension a quitté le monde : seule sa présence compte.
+    const c = e.consoles || {};
+    const ouvert = !!c.installees;
+    const compte = ouvert ? c.compte || a.console || "" : "";
+    $("accesConsole").hidden = !compte && !(e.admin && e.serveur.tunnel);
+    $("adrConsole").textContent = compte || "—";
+    $("aideConsole").textContent = compte ? "Ajouter ce compte en ami, puis onglet Amis"
+      : ouvert ? "Compte pas encore connecté : l’admin doit héberger une fois" : "Pas encore ouvert aux consoles";
+    $("btnCopieConsole").hidden = !compte;
+    $("btnConsoles").hidden = ouvert || !e.admin;
+    $("btnConsoles").disabled = e.mode !== "libre" || e.maj || e.majPlugins || e.relais || !!e.reserve || !e.peutChanger;
+    $("btnConsoles").title = e.mode === "libre" ? "Ajoute MCXboxBroadcast au serveur pour tout le monde"
+      : "Possible seulement quand personne n’héberge le serveur";
     // Rien à copier tant qu'il n'y a pas d'adresse.
     document.querySelectorAll("[data-copie]").forEach((b) => { b.disabled = $(b.dataset.copie).textContent === "—"; });
     // Aucune adresse du tout (serveur sans tunnel) : le bandeau le dit, la section ne montrerait que des tirets.
@@ -2072,6 +2103,16 @@
       + " » garde son monde, et « Lui donner une adresse » lui en redonne une.", boutons: ok });
   }
   $("btnRetirer").addEventListener("click", ouvrirRetrait);
+
+  // ---------- ouvrir aux consoles (admin) ----------
+  // Ajoute MCXboxBroadcast au monde du cloud (comme une mise à jour des plugins) : le serveur
+  // apparaîtra dans l'onglet Amis des consoles, sur un compte Microsoft créé pour lui.
+  $("btnConsoles").addEventListener("click", () => {
+    ouvrirModal({ titre: "Ouvrir aux consoles", texte: "Les joueurs PS5, Xbox et Switch verront « " + etat.serveur.nom + " » dans l’onglet Amis de Minecraft, "
+      + "après avoir ajouté en ami le compte Microsoft du serveur. Crée ce compte avant (un compte à part, pas le tien) : "
+      + "tu le connecteras en hébergeant le serveur juste après.",
+      boutons: [{ texte: "Annuler", action: () => {} }, { texte: "Ouvrir aux consoles", style: "vert", action: () => envoyer({ action: "ouvrirConsoles" }) }] });
+  });
 
   // ---------- supprimer un serveur (admin) ----------
   // Pour tout le monde : son code ne marche plus, et l'appli de chacun le retire de sa liste. Rien

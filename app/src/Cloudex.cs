@@ -500,6 +500,14 @@ namespace SurvieGifi
         int pluginsVerification;               // avance quand les plugins sont mis à jour : une vérification partie avant ne compte plus
         Manifeste pluginsManifeste;            // dernier manifeste du cloud lu pour les vérifier
 
+        // Consoles (Consoles.cs) : extension présente dans le monde (vue avec les plugins), compte
+        // Xbox connecté vu dans le journal, et code de connexion en attente (admin seulement).
+        bool consolesInstallees;
+        string consoleCompte;
+        Dictionary<string, object> consoleConnexion;
+        string consoleAlerte;
+        bool ouvrirConsoles;                   // la prochaine mise à jour des plugins ajoute l'extension
+
         // Création d'un serveur (admin seulement, voir Creation.cs)
         bool creationEnCours;
         CancellationTokenSource annulCreation;
@@ -712,6 +720,11 @@ namespace SurvieGifi
                 case "changerReglages":
                     ChangerReglages(message);
                     break;
+                case "ouvrirConsoles":
+                    if (!EstAdmin || actuel == null || !actuel.Tunnel || EstSotf || consolesInstallees) break;
+                    ouvrirConsoles = true;
+                    MajPluginsSeule();
+                    break;
                 case "pseudo":
                     ChangerPseudo(texte);
                     break;
@@ -785,8 +798,10 @@ namespace SurvieGifi
 
         void OuvrirLien(string url)
         {
-            // Seules les pages playit.gg (et le CLUF de Minecraft) s'ouvrent, dans le navigateur habituel.
-            if (url == null || !(url.StartsWith("https://playit.gg/") || url == "https://aka.ms/MinecraftEULA")) return;
+            // Seules les pages playit.gg (et le CLUF de Minecraft, la connexion du compte console)
+            // s'ouvrent, dans le navigateur habituel.
+            if (url == null || !(url.StartsWith("https://playit.gg/") || url == "https://aka.ms/MinecraftEULA"
+                || url == "https://www.microsoft.com/link")) return;
             try { Process.Start(url); }
             catch { }
         }
@@ -876,6 +891,11 @@ namespace SurvieGifi
                 { "plugins", pluginsEnRetard == null ? null : pluginsEnRetard.ToArray() },
                 { "majPlugins", majPluginsEnCours },
                 { "reglages", reglagesEnCours },
+                { "consoles", new Dictionary<string, object>
+                    {
+                        { "installees", consolesInstallees }, { "compte", consoleCompte }, { "alerte", consoleAlerte },
+                        { "connexion", EstAdmin ? consoleConnexion : null }, { "ajout", ouvrirConsoles && majPluginsEnCours }
+                    } },
                 { "serveur", actuel == null ? null : new Dictionary<string, object>
                     {
                         { "id", actuel.Id }, { "nom", actuel.Nom }, { "adresses", actuel.Adresses }, { "tunnel", actuel.Tunnel },
@@ -928,6 +948,9 @@ namespace SurvieGifi
             adresseJava = bedrockHote = bedrockPort = null;
             playitEtat = "";
             pluginsEnRetard = null;
+            consolesInstallees = false;
+            consoleCompte = consoleAlerte = null;
+            consoleConnexion = null;
             pluginsGeneration = -1;
             pluginsManifeste = null;
             fiches = null;
@@ -1806,6 +1829,8 @@ namespace SurvieGifi
             adresseJava = "exemple-tunnel.tun.ply.gg:65397";
             bedrockHote = "exemple.wdn.gg";
             bedrockPort = "443";
+            consolesInstallees = true;
+            consoleCompte = "Survie Lagon";
             joueurs.Add("Kenzo92");
             joueurs.Add(".lucas889");
             playitEtat = "ok";
@@ -2152,25 +2177,31 @@ namespace SurvieGifi
         // les plugins en retard dans le monde du cloud et rend la place. Ni lancement ni
         // récupération du monde sur ce PC, qui peut avoir des générations de retard : seuls les
         // nouveaux plugins sont téléchargés et envoyés. Tout le monde les a au prochain démarrage.
+        // « Ouvrir aux consoles » (admin, ouvrirConsoles) passe par le même chemin : l'extension
+        // MCXboxBroadcast est ajoutée au monde du cloud en plus des plugins en retard.
         async void MajPluginsSeule()
         {
-            if (etat != Etat.Arrete || jeton != null || majEnCours || creationEnCours || relais || envoiRate || apercu) return;
+            bool consoles = ouvrirConsoles;
+            ouvrirConsoles = false;
+            if (etat != Etat.Arrete || jeton != null || majEnCours || majPluginsEnCours || creationEnCours || relais || envoiRate || apercu) return;
             if (!Connexion.Prete || actuel == null) return;
             if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); return; }
             if (Mode() != "libre")
             {
-                Journal("[Appli] Plugins pas mis à jour : le serveur est occupé (ils le seront au démarrage de celui qui héberge).");
+                Journal(consoles ? "[Appli] Consoles pas ouvertes : le serveur est occupé. Réessaie quand personne ne l'héberge."
+                    : "[Appli] Plugins pas mis à jour : le serveur est occupé (ils le seront au démarrage de celui qui héberge).");
                 FinMajPlugins();
                 return;
             }
+            ouvrirConsoles = consoles;
             majPluginsEnCours = true;
-            try { await MajPluginsEtapes(); }
-            finally { majPluginsEnCours = false; }
+            try { await MajPluginsEtapes(consoles); }
+            finally { majPluginsEnCours = false; ouvrirConsoles = false; }
             EnvoyerEtat();
             FinMajPlugins();
         }
 
-        async Task MajPluginsEtapes()
+        async Task MajPluginsEtapes(bool consoles)
         {
             long generation = await Reserver();
             if (generation < 0) return;
@@ -2182,20 +2213,32 @@ namespace SurvieGifi
             var nouveaux = new Dictionary<string, string>();
             List<string> faits = null;
             string erreur = null;
-            ChangerEtat(Etat.Synchro, "Recherche de mises à jour des plugins (Geyser, ViaVersion)…");
+            ChangerEtat(Etat.Synchro, consoles ? "Ajout de MCXboxBroadcast au serveur…" : "Recherche de mises à jour des plugins (Geyser, ViaVersion)…");
             try
             {
                 faits = await Task.Run(() =>
                 {
                     var noms = new List<string>();
-                    if (generation <= 0) return noms;   // cloud vide : pas de plugins à mettre à jour
+                    if (generation <= 0)   // cloud vide : pas de plugins à mettre à jour
+                    {
+                        if (consoles) throw new Exception("le serveur n'a pas encore de monde dans le cloud : héberge-le une fois d'abord");
+                        return noms;
+                    }
                     base_ = sync.Telecharger(generation);
                     if (Directory.Exists(dossier)) Directory.Delete(dossier, true);
+                    var derniers = Plugins.Derniers();
                     var retard = Plugins.EnRetard(rel =>
                     {
                         Fichier f;
                         return base_.Fichiers.TryGetValue(rel.Replace('\\', '/'), out f) ? f.H : null;
-                    }, Plugins.Derniers());
+                    }, derniers);
+                    // L'extension des consoles n'est pas encore dans le monde : EnRetard l'ignore.
+                    if (consoles && !base_.Fichiers.ContainsKey(Consoles.Fichier.Replace('\\', '/')))
+                    {
+                        var ext = derniers.FirstOrDefault(p => p.Fichier == Consoles.Fichier);
+                        if (ext == null) throw new Exception("MCXboxBroadcast introuvable sur GitHub pour l'instant");
+                        retard.Add(ext);
+                    }
                     foreach (var p in retard)
                     {
                         string texte = "Téléchargement de " + p.Nom + "…";
@@ -2226,11 +2269,20 @@ namespace SurvieGifi
             await Liberer(false);
             if (erreur != null)
             {
-                Journal("[Appli] Plugins pas mis à jour : " + erreur);
-                ChangerEtat(Etat.Arrete, "Les plugins n'ont pas pu être mis à jour (" + erreur + "). Réessaie dans un moment.");
+                Journal((consoles ? "[Appli] Consoles pas ouvertes : " : "[Appli] Plugins pas mis à jour : ") + erreur);
+                ChangerEtat(Etat.Arrete, (consoles ? "MCXboxBroadcast n'a pas pu être ajouté (" : "Les plugins n'ont pas pu être mis à jour (")
+                    + erreur + "). Réessaie dans un moment.");
                 return;
             }
             PluginsAJour();
+            if (consoles && publie != null)
+            {
+                consolesInstallees = true;
+                pluginsManifeste = publie;
+                Journal("[Appli] MCXboxBroadcast ajouté au serveur (génération " + publie.Generation + ") : héberge-le pour connecter son compte console.");
+                ChangerEtat(Etat.Arrete, "Serveur ouvert aux consoles. Héberge-le maintenant pour connecter son compte Microsoft.");
+                return;
+            }
             if (faits.Count == 0)
             {
                 Journal("[Appli] Plugins déjà à leur dernière version.");
@@ -2505,25 +2557,33 @@ namespace SurvieGifi
             pluginsEnCours = true;
             pluginsGeneration = generation;
             prochainsPlugins = DateTime.Now.AddHours(1);
+            bool consoles = false;
             try
             {
                 var retard = await Task.Run(() =>
                 {
                     var derniers = Plugins.DerniersEnCache();
                     // Empreintes de l'index : les jars ne sont relus que s'ils ont changé.
-                    if (dossierLocal) return Plugins.EnRetard(rel => sync.Arbre.Empreinte(rel.Replace('\\', '/')), derniers);
-                    if (generation <= 0) return new List<Plugins.AFaire>();   // cloud vide
-                    var local = sync.Local;
-                    lu = local != null && local.Generation == generation ? local
-                        : connu != null && connu.Generation == generation ? connu : sync.Telecharger(generation);
-                    return Plugins.EnRetard(rel =>
+                    Func<string, string> empreinte;
+                    if (dossierLocal) empreinte = rel => sync.Arbre.Empreinte(rel.Replace('\\', '/'));
+                    else
                     {
-                        Fichier f;
-                        return lu.Fichiers.TryGetValue(rel.Replace('\\', '/'), out f) ? f.H : null;
-                    }, derniers);
+                        if (generation <= 0) return new List<Plugins.AFaire>();   // cloud vide
+                        var local = sync.Local;
+                        lu = local != null && local.Generation == generation ? local
+                            : connu != null && connu.Generation == generation ? connu : sync.Telecharger(generation);
+                        empreinte = rel =>
+                        {
+                            Fichier f;
+                            return lu.Fichiers.TryGetValue(rel.Replace('\\', '/'), out f) ? f.H : null;
+                        };
+                    }
+                    consoles = empreinte(Consoles.Fichier) != null;
+                    return Plugins.EnRetard(empreinte, derniers);
                 });
                 // Plugins mis à jour pendant la vérification : son résultat est périmé.
                 if (s != actuel || numero != pluginsVerification) return;
+                consolesInstallees = consoles || (dossierLocal && Consoles.Installee(Ici.Dossier));
                 if (lu != null && lu != sync.Local) pluginsManifeste = lu;
                 var avant = pluginsEnRetard;
                 pluginsEnRetard = retard.Count == 0 ? null : retard.Select(p => p.Nom).ToList();
@@ -2801,10 +2861,16 @@ namespace SurvieGifi
             // Réglages Bedrock (NetherNet) remis à chaque lancement, même sur un monde d'avant.
             try { Creation.ReglerGeyser(Ici.Dossier, null); }
             catch (Exception ex) { Journal("[Appli] Réglages de Geyser pas vérifiés : " + ex.Message); }
+            consoleConnexion = null;
+            consoleAlerte = null;
+            consolesInstallees = Consoles.Installee(Ici.Dossier);
+            try { Consoles.Regler(Ici.Dossier); }
+            catch (Exception ex) { Journal("[Appli] Réglages de MCXboxBroadcast pas vérifiés : " + ex.Message); }
 
             int go = MemoireJavaGo();
             var infos = new ProcessStartInfo(Chemins.Java,
                 "-Xms" + Math.Max(1, go - 2) + "G -Xmx" + go + "G -XX:+UseG1GC -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 " +
+                Consoles.ArgumentsJava(Ici.Dossier, port) +
                 "-Dterminal.jline=false -Dterminal.ansi=false -jar server.jar --nogui")
             {
                 WorkingDirectory = Ici.Dossier,
@@ -2863,7 +2929,20 @@ namespace SurvieGifi
         {
             // Le lien pour réclamer l'instance Warden donne la main sur l'adresse Bedrock : admin seulement.
             if (Admin.Cle == null) ligne = LienWarden.Replace(ligne, "(lien réservé à l'admin)");
+            // Consoles : le code de connexion relierait au serveur le compte Microsoft de qui le tape.
+            var cc = Consoles.CodeConnexion.Match(ligne);
+            if (cc.Success)
+            {
+                if (Admin.Cle == null)
+                    ligne = "[Appli] Le compte console du serveur n'est pas connecté : l'admin doit héberger une fois pour le connecter.";
+                else if (consoleConnexion == null || Json.Texte(consoleConnexion, "code") != cc.Groups[2].Value)
+                {
+                    consoleConnexion = new Dictionary<string, object> { { "lien", cc.Groups[1].Value }, { "code", cc.Groups[2].Value } };
+                    EnvoyerEtat();
+                }
+            }
             Journal(ligne);
+            TraiterLigneConsoles(ligne);
             bool tunnel = actuel != null && actuel.Tunnel && !options.SansPlayit || options.TestAnnonce != null;
             if (ligne.Contains("is a loopback address which only accepts connections") && tunnel)
                 Journal("[Appli] Avertissement sans objet ici : le tunnel playit relaie les joueurs Bedrock jusqu'à 127.0.0.1.");
@@ -2988,6 +3067,41 @@ namespace SurvieGifi
                 && Convert.ToString(connue) == hote && Convert.ToString(portConnu) == portWarden) return;
             string code = actuel.Code;
             Task.Run(() => SynchroDns(code, hote + ":" + portWarden));
+        }
+
+        // MCXboxBroadcast (Consoles.cs) : compte connecté, réglages du compte qui cachent la partie.
+        void TraiterLigneConsoles(string ligne)
+        {
+            if (!consolesInstallees) return;
+            var m = Consoles.Connecte.Match(ligne);
+            if (m.Success)
+            {
+                string compte = m.Groups[1].Value.Trim();
+                consoleConnexion = null;
+                consoleCompte = compte;
+                EnvoyerEtat();
+                Journal("[Appli] Compte console connecté : les joueurs PS5, Xbox et Switch ajoutent " + compte + " en ami dans Minecraft.");
+                if (actuel == null) return;
+                object connu;
+                var a = actuel.Adresses;
+                if (a != null && a.TryGetValue("console", out connu) && Convert.ToString(connu) == compte) return;
+                string code = actuel.Code;
+                Task.Run(() => SynchroDns(code, null, compte));
+                return;
+            }
+            if (Consoles.Invisible.IsMatch(ligne))
+            {
+                consoleAlerte = "invisible";
+                Journal("[Appli] Le compte console cache qu'il est en ligne : ses amis ne voient pas le serveur. "
+                    + "Sur xbox.com, Confidentialité, « Les autres peuvent voir si vous êtes en ligne » : mettre « Tout le monde ».");
+                EnvoyerEtat();
+            }
+            else if (Consoles.AgeAVerifier.IsMatch(ligne))
+            {
+                consoleAlerte = "age";
+                Journal("[Appli] Le compte console doit faire vérifier son âge sur xbox.com avant de pouvoir publier la partie.");
+                EnvoyerEtat();
+            }
         }
 
         void PlusTard(int secondes, Action action)
@@ -3815,16 +3929,18 @@ namespace SurvieGifi
         // ses tunnels (au premier hébergement, ou si playit a changé une adresse). Pour les
         // autres serveurs, il répond juste « pas-de-dns ». bedrock : adresse Warden « hôte:port »
         // vue dans le journal de Geyser, que le registre retient pour tous (NetherNet).
-        void SynchroDns(string code, string bedrock = null)
+        void SynchroDns(string code, string bedrock = null, string console = null)
         {
             try
             {
                 var corps = new Dictionary<string, object>();
                 if (bedrock != null) corps["bedrock"] = bedrock;
+                if (console != null) corps["console"] = console;
                 var r = Nuage.Appeler("POST", "/dns", corps, null, null, 30000, code);
                 string erreur = Json.Texte(r.Donnees, "erreur");
-                bool note = Json.Vrai(r.Donnees, "bedrockNote");
-                if (note) JournalUi("[Appli] Adresse Bedrock " + bedrock + " notée dans le cloud : tous les joueurs la voient.");
+                bool note = Json.Vrai(r.Donnees, "bedrockNote") || Json.Vrai(r.Donnees, "consoleNote");
+                if (Json.Vrai(r.Donnees, "bedrockNote")) JournalUi("[Appli] Adresse Bedrock " + bedrock + " notée dans le cloud : tous les joueurs la voient.");
+                if (Json.Vrai(r.Donnees, "consoleNote")) JournalUi("[Appli] Compte console " + console + " noté dans le cloud : tous les joueurs le voient.");
                 if (note || Json.Vrai(r.Donnees, "ok")) Ui(() => { var t = RafraichirInfos(); });
                 if (Json.Vrai(r.Donnees, "ok"))
                 {

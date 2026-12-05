@@ -123,8 +123,10 @@ l'appli (Creation.ReglerGeyser, remis à chaque lancement) :
   l'affiche, et le Worker la retient dans le registre (route /dns) pour
   ceux qui n'hébergent pas.
 - Le jeu passe par le tunnel UDP playit habituel : l'appli donne son
-  adresse publique (IP:port) à Geyser (bedrock > signaling > nxs >
-  advertise-addresses), puis le recharge ("geyser reload") une fois le
+  adresse publique (IP:port) à Geyser (bedrock > signaling >
+  advertise-addresses ; avant Geyser 2.12.1 b1302 du 20/10/2026, c'était
+  signaling > nxs > advertise-addresses, que l'appli remplit encore mais que
+  Geyser ne lit plus), puis le recharge ("geyser reload") une fois le
   serveur prêt. advanced > nxs > stun-discovery: false, sinon Geyser
   annoncerait l'IP de la box de l'hébergeur.
 - L'inscription Warden est rangée dans plugins\Geyser-Spigot\nethernet et
@@ -136,6 +138,39 @@ l'appli (Creation.ReglerGeyser, remis à chaque lancement) :
 - Le tunnel playit "nethernet" (Premium, pas iOS, l'agent 1.0.12 et Geyser
   sur 0.0.0.0) n'est pas utilisé. Revenir à RakNet : Creation.Transport =
   "raknet", recompiler (ne sert plus à rien après le 27/10).
+
+
+CONSOLES : PS5, XBOX, SWITCH (Consoles.cs)
+------------------------------------------
+Les consoles ne savent pas taper l'adresse d'un serveur. L'extension de
+Geyser MCXboxBroadcast (github.com/MCXboxBroadcast/Broadcaster) connecte un
+compte Microsoft propre au serveur et publie une partie Xbox Live : ses amis
+voient le serveur dans l'onglet Amis de Minecraft dès qu'il tourne.
+- Ouvrir un serveur aux consoles : dans l'appli (admin), rangée "PS5, Xbox,
+  Switch", "Ouvrir aux consoles", quand personne n'héberge. L'extension est
+  ajoutée au monde du cloud comme une mise à jour des plugins
+  (plugins\Geyser-Spigot\extensions\MCXboxBroadcastExtension.jar), puis
+  suit les mises à jour comme les autres plugins (version de GitHub).
+- Compte : un compte Microsoft créé pour le serveur, jamais le sien. Les
+  auteurs conseillent un compte à part, l'outil imitant un client Xbox
+  (risque de blocage du compte). Au premier hébergement, l'extension écrit
+  un code à entrer sur microsoft.com/link : l'appli ne l'affiche qu'à
+  l'admin (bandeau), pour que personne ne relie son propre compte. La
+  connexion est rangée dans plugins\Geyser-Spigot\extensions\mcxboxbroadcast
+  et voyage avec le monde : ne pas effacer ce dossier.
+- Le pseudo Xbox du compte est lu dans le journal ("Successfully
+  authenticated as …") et noté dans le registre par /dns (champ console) :
+  tout le monde le voit dans l'appli.
+- Réglages du compte sur xbox.com : "Les autres peuvent voir si vous êtes en
+  ligne" sur "Tout le monde" (l'appli prévient sinon), âge vérifié.
+- Fonctionnement : quand un ami rejoint, l'extension relaie sa demande à la
+  signalisation locale de Geyser, qui passe en mode "hybrid" (Warden +
+  signalisation sur 127.0.0.1, port de Java + 1, -DgeyserSignalingPort) ;
+  Geyser répond avec l'adresse du tunnel UDP playit, comme pour Warden.
+  L'extension accepte les demandes d'ami toute seule ; l'appli coupe le
+  retrait des amis inactifs (friend-sync > expiry, 15 jours sinon).
+- Retirer : effacer le jar de l'extension du dossier du serveur pendant un
+  hébergement (il disparaît du cloud à l'envoi suivant).
 
 
 SONS OF THE FOREST
@@ -392,7 +427,9 @@ Le remettre chez un hébergeur : créer un serveur Paper 26.2 (ou plus récent),
 l'arrêter, envoyer le contenu de serveurs\principal par SFTP, puis remettre
 l'écoute sur toutes les adresses : server.properties "server-ip=" (vide),
 plugins\Geyser-Spigot\config.yml "bedrock > address: 0.0.0.0", et vider
-"bedrock > signaling > nxs > advertise-addresses" (adresse du tunnel playit).
+"bedrock > signaling > advertise-addresses" (adresse du tunnel playit, celle
+que Geyser donne aux joueurs) et "bedrock > signaling > nxs >
+advertise-addresses" (même adresse, pour un Geyser plus ancien).
 
 Jouer le monde en solo : copier "world" dans %APPDATA%\.minecraft\saves\
 (Minecraft Java 26.2 ou plus récent).
