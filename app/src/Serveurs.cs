@@ -51,11 +51,24 @@ namespace SurvieGifi
             Jeu = Json.Texte(d, "jeu") ?? Jeu;
             Adresses = Json.Dico(d, "adresses") ?? new Dictionary<string, object>();
             string playit = Json.Texte(d, "playit");
-            Tunnel = !string.IsNullOrEmpty(playit);
+            var relais = Json.Dico(d, "relais");
+            Tunnel = !string.IsNullOrEmpty(playit) || relais != null;
             var local = ServeurLocal.Pour(Id);
             try
             {
-                if (Tunnel)
+                // Le relais (VPS) passe avant playit : son emplacement va dans relais.json.
+                if (relais != null)
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(local.Relais));
+                    string contenu = Json.Serialiseur.Serialize(relais);
+                    if (!File.Exists(local.Relais) || File.ReadAllText(local.Relais) != contenu) File.WriteAllText(local.Relais, contenu);
+                }
+                else if (File.Exists(local.Relais)) File.Delete(local.Relais);
+            }
+            catch { }
+            try
+            {
+                if (!string.IsNullOrEmpty(playit))
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(local.Playit));
                     string contenu = "secret_key = \"" + playit + "\"\n";
@@ -123,7 +136,7 @@ namespace SurvieGifi
     // cloud), app\serveurs\<id> (état propre à ce PC) et sauvegardes\<id>.
     class ServeurLocal
     {
-        public string Id, Dossier, Sauvegardes, Index, Manifeste, EtatLocal, Envoi, Playit, SotfInstallee, PersonnageEnvoye;
+        public string Id, Dossier, Sauvegardes, Index, Manifeste, EtatLocal, Envoi, Playit, Relais, SotfInstallee, PersonnageEnvoye;
 
         public static ServeurLocal Pour(string id)
         {
@@ -138,6 +151,7 @@ namespace SurvieGifi
                 EtatLocal = Path.Combine(etat, "etat.json"),
                 Envoi = Path.Combine(etat, "envoi"),
                 Playit = Path.Combine(etat, "playit.toml"),
+                Relais = Path.Combine(etat, "relais.json"),   // emplacement du relais (VPS), voir Relais.cs
                 SotfInstallee = Path.Combine(etat, "sotf-installee.json"),   // Sons of the Forest, voir PartieSotf
                 PersonnageEnvoye = Path.Combine(etat, "personnage-envoye.json")   // Sons of the Forest, voir EnvoiPersonnages
             };

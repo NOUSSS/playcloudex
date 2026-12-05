@@ -27,12 +27,18 @@
 #       retire de sa liste. Rien n'est effacé (mondes gardés dans le cloud, adresse playit mise de
 #       côté) ; personne ne doit l'héberger. Survie Lagon (principal) ne se supprime pas.
 #   serveurs.ps1 -Id foret -Restaurer       remet un serveur supprimé, avec son code et ses mondes.
+#   serveurs.ps1 -ConfigRelais relais.json  donne au Worker le relais (VPS + rathole) et ses
+#       emplacements : { hote, dns, port, cle, emplacements: { e1: { jeton, java, bedrock }… } }
+#   serveurs.ps1 -Id survie2 -Relais e1     le serveur passe par l'emplacement e1 du relais au lieu
+#       de playit (-SansRelais : plus de relais) ; -SousDomaine survie2 lui donne
+#       survie2.exemple.com, que l'appli tient à jour à chaque hébergement (comme -Dns).
 # Ce qui n'est pas donné ne change pas. -Url et -Admin : un autre Worker (tests) ; par
 # défaut, l'adresse de app\connexion.txt et la clé d'admin de app\src\cle-admin.txt.
 param([string]$Id, [string]$Nom, [string]$Java, [string]$Bedrock, [string]$PortBedrock,
       [string]$PlayitJava, [string]$PlayitBedrock, [string]$Playit, [switch]$SansPlayit,
       [switch]$NouveauCode, [switch]$Reparer, [switch]$Dns, [switch]$RetirerAdresse, [switch]$Supprimer, [switch]$Restaurer,
-      [int]$MaxAdresses, [ValidateSet('minecraft', 'sotf')][string]$Jeu, [string]$Url, [string]$Admin)
+      [int]$MaxAdresses, [ValidateSet('minecraft', 'sotf')][string]$Jeu, [string]$Url, [string]$Admin,
+      [string]$Relais, [switch]$SansRelais, [string]$SousDomaine, [string]$ConfigRelais)
 $ErrorActionPreference = 'Stop'
 $ici = Split-Path -Parent $MyInvocation.MyCommand.Path
 $racine = (Resolve-Path (Join-Path $ici '..\..')).Path
@@ -58,10 +64,25 @@ function Afficher($id, $s) {
         $tunnel = if ($retiree) { 'non (adresse retirée, elle attend dans le cloud ; sous-domaine gardé)' }
                   else { 'non (adresse passée à un autre serveur ou retirée, sous-domaine gardé)' }
     }
-    if ($s.jeu -ne 'sotf') { Write-Host ("  Tunnel playit: {0}" -f $tunnel) }
+    if ($s.relais) { Write-Host ("  Relais       : emplacement {0}" -f $s.relais) }
+    elseif ($s.jeu -ne 'sotf') { Write-Host ("  Tunnel playit: {0}" -f $tunnel) }
 }
 
 $registre = Invoke-RestMethod -Uri "$Url/admin/serveurs" -Headers $entetes
+if ($ConfigRelais) {
+    $config = Get-Content $ConfigRelais -Raw -Encoding UTF8 | ConvertFrom-Json
+    $json = ConvertTo-Json -InputObject @{ relais = $config } -Depth 6
+    try {
+        $r = Invoke-RestMethod -Method Post -Uri "$Url/admin/reglages" -Headers $entetes `
+            -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($json))
+    } catch {
+        $detail = if ($_.ErrorDetails) { $_.ErrorDetails.Message } else { $_.Exception.Message }
+        if ($detail -match '"relais-pris"') { throw "Un serveur utilise un emplacement absent du nouveau réglage : $detail" }
+        throw "Réglage du relais refusé : $detail"
+    }
+    Write-Host ("Relais : {0} emplacement(s)." -f $r.relais)
+    return
+}
 if ($MaxAdresses) {
     $json = ConvertTo-Json -InputObject @{ playitMax = $MaxAdresses }
     $r = Invoke-RestMethod -Method Post -Uri "$Url/admin/reglages" -Headers $entetes `
@@ -166,6 +187,9 @@ if ($Jeu) {
     $corps.jeu = $Jeu
 }
 if ($NouveauCode) { $corps.nouveauCode = $true }
+if ($SansRelais) { $corps.relais = $null }
+elseif ($Relais) { $corps.relais = $Relais }
+if ($SousDomaine) { $corps.dns = $SousDomaine }
 if ($SansPlayit) { $corps.playit = $null }
 elseif ($Playit) {
     $m = [regex]::Match((Get-Content $Playit -Raw), 'secret_key\s*=\s*"([0-9a-fA-F]+)"')

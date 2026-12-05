@@ -242,6 +242,7 @@ namespace SurvieGifi
         public static readonly string PlayitDir = Path.Combine(App, "playit");
         public static readonly string Playitd = Path.Combine(PlayitDir, "playitd.exe");
         public static readonly string JournalPlayitd = Path.Combine(PlayitDir, "playitd.log");
+        public static readonly string Rathole = Path.Combine(PlayitDir, "rathole.exe");   // client du relais (VPS), à la place de playitd
         public static readonly string JournalAppli = Path.Combine(App, "journal-appli.txt");
         public static readonly string Sauvegardes = Path.Combine(Racine, "sauvegardes");
         public static readonly string Connexion = Path.Combine(App, "connexion.txt");
@@ -450,7 +451,7 @@ namespace SurvieGifi
         readonly List<string> historique = new List<string>();
         readonly List<string> aEnvoyer = new List<string>();
 
-        Process serveur, playitd;
+        Process serveur, playitd, rathole;
         StreamWriter entreeServeur;
         bool aEteEnLigne, fermetureDemandee, fermetureForcee;
         int port = 25005;
@@ -2915,8 +2916,10 @@ namespace SurvieGifi
             }
             annulPlayit = new CancellationTokenSource();
             var jetonPlayit = annulPlayit.Token;
-            string secret = Ici.Playit, nom = actuel.Nom, code = actuel.Code;
-            Task.Run(() => DemarrerPlayit(secret, nom, code, jetonPlayit));
+            string secret = Ici.Playit, relais = Ici.Relais, nom = actuel.Nom, code = actuel.Code;
+            // Un serveur sur le relais (VPS) n'utilise pas playit, même s'il a encore sa clé.
+            if (File.Exists(relais)) Task.Run(() => DemarrerRelais(relais, code, jetonPlayit));
+            else Task.Run(() => DemarrerPlayit(secret, nom, code, jetonPlayit));
         }
 
         void LigneServeur(string ligne)
@@ -3854,13 +3857,129 @@ namespace SurvieGifi
             GroupeProcessus.Rattacher(playitd);
         }
 
+        // Arrête aussi rathole (relais) : un seul des deux tourne.
         void ArreterPlayitd()
         {
-            var p = playitd;
-            playitd = null;
-            if (p == null) return;
-            try { if (!p.HasExited) p.Kill(); }
-            catch { }
+            foreach (var p in new[] { playitd, rathole })
+            {
+                if (p == null) continue;
+                try { if (!p.HasExited) p.Kill(); }
+                catch { }
+            }
+            playitd = rathole = null;
+        }
+
+        // ---------------------------------------------------------------- relais (VPS + rathole)
+
+        // À la place de playit : rathole relie ce PC à l'emplacement du serveur sur le VPS (fichier
+        // relais.json, donné par le Worker avec le code). Les joueurs Java passent par
+        // <dns du VPS>:<port Java> (ou <id>.exemple.com, SRV écrit par /dns), Geyser annonce
+        // <ip du VPS>:<port Bedrock> à Warden. Le jeton n'ouvre que cet emplacement.
+        static readonly Regex Base64Cle = new Regex("^[A-Za-z0-9+/]{43}=$");
+
+        void DemarrerRelais(string fichier, string code, CancellationToken jeton)
+        {
+            try
+            {
+                var r = Json.Lire(fichier);
+                string hote = Json.Texte(r, "hote"), dns = Json.Texte(r, "dns"), service = Json.Texte(r, "service"),
+                    secret = Json.Texte(r, "jeton"), cle = Json.Texte(r, "cle");
+                long portRelais = Json.Nombre(r, "port"), java = Json.Nombre(r, "java"), bedrock = Json.Nombre(r, "bedrock");
+                IPAddress ip;
+                if (!IPAddress.TryParse(hote ?? "", out ip) || service == null || !Regex.IsMatch(service, "^e[0-9]{1,3}$")
+                    || secret == null || !Regex.IsMatch(secret, "^[0-9a-f]{32,64}$") || cle == null || !Base64Cle.IsMatch(cle)
+                    || portRelais <= 0 || java <= 0 || bedrock <= 0)
+                {
+                    InfoPlayit("erreur", "Le réglage du relais de ce serveur est incomplet : préviens l'admin du serveur.");
+                    return;
+                }
+                if (!File.Exists(Chemins.Rathole))
+                {
+                    InfoPlayit("erreur", "rathole.exe manque (app\\playit) : relance l'appli pour qu'elle se mette à jour.");
+                    return;
+                }
+                if (jeton.IsCancellationRequested) return;
+                InfoPlayit("connexion", "Connexion au relais…");
+
+                string local = "127.0.0.1:" + port;
+                string toml = "[client]\nremote_addr = \"" + hote + ":" + portRelais + "\"\n" +
+                    "[client.transport]\ntype = \"noise\"\n[client.transport.noise]\nremote_public_key = \"" + cle + "\"\n" +
+                    "[client.services." + service + "-java]\ntype = \"tcp\"\ntoken = \"" + secret + "\"\nlocal_addr = \"" + local + "\"\n" +
+                    "[client.services." + service + "-bedrock]\ntype = \"udp\"\ntoken = \"" + secret + "\"\nlocal_addr = \"" + local + "\"\n";
+                string fichierToml = Path.Combine(Path.GetDirectoryName(fichier), "relais.toml");
+                File.WriteAllText(fichierToml, toml, new UTF8Encoding(false));
+
+                int canaux = 0;
+                bool pret = false;
+                var infos = new ProcessStartInfo(Chemins.Rathole, "--client \"" + fichierToml + "\"")
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    WorkingDirectory = Chemins.PlayitDir
+                };
+                var p = new Process { StartInfo = infos, EnableRaisingEvents = true };
+                DataReceivedEventHandler lire = (o, e) =>
+                {
+                    if (e.Data == null) return;
+                    string ligne = Ansi.Replace(e.Data, "");
+                    // Le canal de chaque service (Java, Bedrock) établi : les joueurs peuvent passer.
+                    if (ligne.Contains("Control channel established") && Interlocked.Increment(ref canaux) == 2 && !pret)
+                    {
+                        pret = true;
+                        string adresse = (dns ?? hote) + ":" + java, annonce = hote + ":" + bedrock;
+                        Ui(() =>
+                        {
+                            if (rathole != p) return;
+                            adresseJava = adresse;
+                            if (Creation.NetherNet && annonce != annonceBedrock)
+                            {
+                                annonceBedrock = annonce;
+                                AppliquerAnnonce();
+                            }
+                            EnvoyerEtat();
+                        });
+                        InfoPlayit("ok", "Relais prêt : tes potes peuvent se connecter.");
+                        Task.Run(() => SynchroDns(code));
+                    }
+                    else if (ligne.Contains(" ERROR ") || ligne.Contains(" WARN "))
+                        JournalUi("[playit] Relais : " + ligne.Substring(Math.Max(0, ligne.IndexOf(": ", StringComparison.Ordinal) + 2)));
+                };
+                p.OutputDataReceived += lire;
+                p.ErrorDataReceived += lire;
+                p.Exited += (o, e) =>
+                {
+                    Ui(() =>
+                    {
+                        if (rathole == p && !jeton.IsCancellationRequested)
+                            InfoPlayit("erreur", "Le relais s'est arrêté : relance le serveur, ou préviens l'admin si ça dure.");
+                    });
+                };
+                Ui(() =>
+                {
+                    if (jeton.IsCancellationRequested) return;
+                    ArreterPlayitd();
+                    // Sur le fil de l'interface, hors du try de DemarrerRelais : un lancement refusé
+                    // (antivirus…) ne doit pas finir en exception non gérée en plein hébergement.
+                    try
+                    {
+                        p.Start();
+                        GroupeProcessus.Rattacher(p);
+                        rathole = p;
+                        p.BeginOutputReadLine();
+                        p.BeginErrorReadLine();
+                    }
+                    catch (Exception ex)
+                    {
+                        InfoPlayit("erreur", "Le relais n'a pas pu démarrer : " + ex.Message);
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                if (!jeton.IsCancellationRequested) InfoPlayit("erreur", "Le relais n'a pas pu démarrer : " + ex.Message);
+            }
         }
 
         // Vrai quand les deux tunnels (Java et Bedrock) sont prêts.

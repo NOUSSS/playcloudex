@@ -40,7 +40,7 @@ const RESERVES = ["appli", "registre"];   // préfixes R2 qui ne sont pas des se
 const ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";   // ni 0/O ni 1/I/L : rien à confondre
 const DOMAINE = "exemple.com";
 const ZONE_DNS = "00000000000000000000000000000001";   // zone Cloudflare de exemple.com
-const SOUS_DOMAINES_GARDES = ["www", "mail", "smtp", "ftp", "api", "admin", "minecraft", "bedrock", "send"];
+const SOUS_DOMAINES_GARDES = ["www", "mail", "smtp", "ftp", "api", "admin", "minecraft", "bedrock", "send", "relais"];
 // playit gratuit : 2 agents, donc 2 serveurs avec adresse (registre.playitMax sinon). Les ports
 // (4 TCP et 4 UDP, lus par /tunnels/list le 19/10/2026) ne bloquent pas avant : un serveur en
 // prend un de chaque.
@@ -162,8 +162,36 @@ function nouveauCode() {
 
 // Ce que l'appli reçoit d'un serveur dont elle a le code (la clé playit sert à héberger).
 // jeu : « minecraft » (le serveur Paper) ou « sotf » (une partie de Sons of the Forest).
-function vueServeur(id, s) {
-  return { id, nom: s.nom, jeu: s.jeu || "minecraft", adresses: s.adresses || {}, playit: s.playit || null };
+// relais : l'emplacement du relais (VPS + rathole) du serveur, s'il en a un, à la place de playit.
+function vueServeur(id, s, registre) {
+  return { id, nom: s.nom, jeu: s.jeu || "minecraft", adresses: s.adresses || {}, playit: s.playit || null, relais: relaisDe(registre, s) };
+}
+
+// Relais : un VPS où tourne rathole (registre.relais = { hote, dns, port, cle, emplacements }).
+// hote : son IP, dns : son nom (entrée A faite à la main), port : celui où les PC qui hébergent
+// se branchent, cle : sa clé publique Noise. Chaque emplacement (« e1 »…) a son jeton et ses
+// deux ports publics, Java (TCP) et Bedrock (UDP) : un serveur en prend un (s.relais = "e1"),
+// et le jeton ne sert qu'à cet emplacement. Pas de limite comme avec playit gratuit.
+function relaisDe(registre, s) {
+  const r = registre && registre.relais;
+  const e = s && s.relais && r && r.emplacements ? r.emplacements[s.relais] : null;
+  return e ? { hote: r.hote, dns: r.dns, port: r.port, cle: r.cle, service: s.relais, jeton: e.jeton, java: e.java, bedrock: e.bedrock } : null;
+}
+
+const portValide = (p) => Number.isInteger(p) && p >= 1 && p <= 65535;
+
+// Réglage du relais envoyé par l'admin (serveurs.ps1 -ConfigRelais) : null s'il ne tient pas.
+function relaisValide(r) {
+  if (!r || typeof r !== "object") return null;
+  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(r.hote || "") || !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(r.dns || "")) return null;
+  if (!portValide(r.port) || !/^[A-Za-z0-9+/]{43}=$/.test(r.cle || "")) return null;
+  const emplacements = {};
+  for (const [nom, e] of Object.entries(r.emplacements || {})) {
+    if (!/^e\d{1,3}$/.test(nom) || !e || !/^[0-9a-f]{32,64}$/.test(e.jeton || "") || !portValide(e.java) || !portValide(e.bedrock)) return null;
+    emplacements[nom] = { jeton: e.jeton, java: e.java, bedrock: e.bedrock };
+  }
+  if (!Object.keys(emplacements).length) return null;
+  return { hote: r.hote, dns: r.dns, port: r.port, cle: r.cle, emplacements };
 }
 const JEUX = ["minecraft", "sotf"];
 
@@ -288,9 +316,12 @@ const memeHote = (a, b) => String(a || "").toLowerCase().replace(/\.$/, "") === 
 async function synchroDns(env, id) {
   const registre = await lireRegistre(env, true);
   const s = registre.serveurs[id];
-  if (!s || !s.dns || !s.playit) return { ok: false, erreur: "pas-de-dns" };
+  const relais = relaisDe(registre, s);
+  if (!s || !s.dns || (!s.playit && !relais)) return { ok: false, erreur: "pas-de-dns" };
   if (!env.CF_DNS) return { ok: false, erreur: "jeton-dns" };
-  const t = await tunnelsPlayit(env, s.playit);
+  // Avec un relais, les adresses sont fixes : son nom et les ports de l'emplacement.
+  const t = relais ? { java: { hote: relais.dns, port: relais.java }, bedrock: { hote: relais.dns, port: relais.bedrock } }
+    : await tunnelsPlayit(env, s.playit);
   if (!t.java && !t.bedrock) return { ok: false, erreur: "pas-de-tunnel" };
 
   const nom = s.dns;
@@ -320,8 +351,11 @@ async function synchroDns(env, id) {
 
   // Mêmes formes que ce que l'appli lit chez playit (pour voir si le DNS a pris du retard).
   const adresses = { java: nom };
-  if (t.java) adresses.playitJava = t.java.hote.endsWith(".joinmc.link") ? t.java.hote : t.java.hote + ":" + t.java.port;
-  if (t.bedrock) Object.assign(adresses, { bedrock: nom, portBedrock: String(t.bedrock.port), playitBedrock: t.bedrock.hote });
+  if (relais) Object.assign(adresses, { relaisJava: relais.dns + ":" + relais.java, bedrock: nom, portBedrock: String(relais.bedrock) });
+  else {
+    if (t.java) adresses.playitJava = t.java.hote.endsWith(".joinmc.link") ? t.java.hote : t.java.hote + ":" + t.java.port;
+    if (t.bedrock) Object.assign(adresses, { bedrock: nom, portBedrock: String(t.bedrock.port), playitBedrock: t.bedrock.hote });
+  }
   // NetherNet : les joueurs Bedrock passent par l'adresse Warden notée par noterBedrock, pas par le tunnel.
   const vieilles = s.adresses || {};
   if (vieilles.nethernet) Object.assign(adresses, { bedrock: vieilles.bedrock, portBedrock: vieilles.portBedrock, nethernet: true });
@@ -424,6 +458,17 @@ async function routesAdmin(req, env, url) {
       const autre = Object.entries(registre.serveurs).find(([i, x]) => i !== corps.id && x.dns === nom);
       if (autre || !(await dnsLibre(env, corps.id, nom))) return json({ erreur: "dns-pris", nom }, 409);
       s.dns = nom;
+    }
+    // relais : emplacement du relais (« e1 »…) que prend le serveur, libre (aucun autre serveur
+    // ne l'a, supprimés compris : ils le gardent jusqu'à ce qu'on le leur retire) ; null : aucun.
+    if (corps.relais === null) delete s.relais;
+    else if (corps.relais !== undefined) {
+      const emplacements = (registre.relais && registre.relais.emplacements) || {};
+      if (typeof corps.relais !== "string" || !Object.prototype.hasOwnProperty.call(emplacements, corps.relais)) return json({ erreur: "relais" }, 400);
+      const tous = { ...(registre.supprimes || {}), ...registre.serveurs };
+      const autre = Object.keys(tous).find((i) => i !== corps.id && tous[i].relais === corps.relais);
+      if (autre) return json({ erreur: "relais-pris", par: autre }, 409);
+      s.relais = corps.relais;
     }
     // prendreAdresseDe : l'adresse (agent playit) d'un autre serveur passe à celui-ci, quand
     // playit n'en permet pas plus. L'autre garde son monde et son sous-domaine, mais plus de DNS.
@@ -539,7 +584,10 @@ async function routesAdmin(req, env, url) {
     if (corps.id === "principal") return json({ erreur: "principal" }, 409);
     const s = registre.serveurs[corps.id];
     if (s.playit && !s.dns) return json({ erreur: "dns-manuel" }, 409);
-    if (s.playit && !env.CF_DNS) return json({ erreur: "jeton-dns" }, 409);
+    // Un serveur sur le relais garde son emplacement (rendu avec lui par /admin/restaurer, qui
+    // remet son DNS au prochain hébergement) ; seules ses entrées DNS partent.
+    const dnsRelais = !s.playit && !!s.relais && !!s.dns;
+    if ((s.playit || dnsRelais) && !env.CF_DNS) return json({ erreur: "jeton-dns" }, 409);
     const avant = await quiHeberge(env, corps.id).catch(() => ({ pseudo: "?" }));   // dans le doute, on n'y touche pas
     if (avant) return json({ erreur: "heberge", pseudo: avant.pseudo }, 409);
     // Comme /admin/liberer : le code cesse de marcher d'abord, puis on revérifie. Celui qui a pris
@@ -561,6 +609,13 @@ async function routesAdmin(req, env, url) {
     if (qui) {
       await remettre();
       return json({ erreur: "heberge", pseudo: qui.pseudo }, 409);
+    }
+    if (dnsRelais) {
+      try { await effacerDns(env, corps.id, s.dns); }
+      catch (e) {
+        await remettre();
+        return json({ erreur: "synchro", detail: String(e && e.message || e) }, 409);
+      }
     }
     if (s.playit) {
       try { await effacerDns(env, corps.id, s.dns); }
@@ -601,7 +656,17 @@ async function routesAdmin(req, env, url) {
       registre.playitMax = n;
       await ecrireRegistre(env, registre);
     }
-    return json({ ok: true, playitMax: registre.playitMax || PLAYIT_MAX });
+    // relais : le VPS et ses emplacements (voir relaisDe). Un emplacement pris ne disparaît pas.
+    if (corps.relais !== undefined) {
+      const r = relaisValide(corps.relais);
+      if (!r) return json({ erreur: "relais" }, 400);
+      const tous = { ...(registre.supprimes || {}), ...registre.serveurs };
+      const perdu = Object.keys(tous).find((i) => tous[i].relais && !r.emplacements[tous[i].relais]);
+      if (perdu) return json({ erreur: "relais-pris", par: perdu }, 409);
+      registre.relais = r;
+      await ecrireRegistre(env, registre);
+    }
+    return json({ ok: true, playitMax: registre.playitMax || PLAYIT_MAX, relais: Object.keys((registre.relais || {}).emplacements || {}).length });
   }
   if (url.pathname === "/admin/dns" && req.method === "POST") {
     const corps = await req.json().catch(() => ({}));
@@ -655,14 +720,14 @@ export default {
     // Le serveur de ce code : nom, adresses, clé du tunnel playit.
     if (url.pathname === "/serveur") {
       const s = registre.serveurs[salon];
-      return s ? json(vueServeur(salon, s)) : json({ erreur: "absent" }, 404);
+      return s ? json(vueServeur(salon, s, registre)) : json({ erreur: "absent" }, 404);
     }
 
     // Une appli d'avant les codes d'accès récupère le code de son salon pour s'en servir ensuite.
     if (url.pathname === "/migration") {
       if (!ancienneCle) return json({ erreur: "cle" }, 401);
       const s = registre.serveurs[salon];
-      return s ? json({ ok: true, ...vueServeur(salon, s), code: s.code }) : json({ erreur: "absent" }, 404);
+      return s ? json({ ok: true, ...vueServeur(salon, s, registre), code: s.code }) : json({ erreur: "absent" }, 404);
     }
 
     // L'appli qui héberge a ses tunnels playit : le DNS du serveur suit (adresses lues chez playit).

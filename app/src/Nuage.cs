@@ -895,7 +895,7 @@ namespace SurvieGifi
             string r = relatif.ToLowerInvariant();
             if (r.EndsWith(".ancien") || r.EndsWith(".telechargement") || r.EndsWith(".tmp")) return false;
             if (!r.Contains("/")) return r == NomExe.ToLowerInvariant() || r == "lisez-moi.txt";
-            if (r.StartsWith("app/playit/")) return r == "app/playit/playitd.exe";
+            if (r.StartsWith("app/playit/")) return r == "app/playit/playitd.exe" || r == "app/playit/rathole.exe";
             return r.StartsWith("app/bin/") || r.StartsWith("app/ui/") || r.StartsWith("app/java/");
         }
 
