@@ -75,6 +75,19 @@ Pendant que tu héberges :
   - La case en bas de la fenêtre envoie des commandes au serveur
     (say salut, op Pseudo, whitelist add Pseudo…).
 
+RÉGLAGES
+--------
+La section "Réglages" de l'onglet Serveur change deux choses :
+  - Le logo : celui que Minecraft montre dans la liste des serveurs.
+    "Changer" prend une image (recadrée au carré, mise en 64 × 64).
+  - "Vérifier les comptes Minecraft" : décoché, on entre sans compte
+    acheté (launchers non officiels), mais sous n'importe quel pseudo,
+    le tien compris. Chaque joueur retrouve alors l'inventaire qu'il avait
+    la dernière fois que la case était dans le même état, ou repart de zéro.
+Quand personne n'héberge, le changement vaut tout de suite pour tout le
+monde. Quand tu héberges, il compte au prochain démarrage du serveur.
+Quand quelqu'un d'autre héberge, lui seul peut les changer.
+
 
 LES JOUEURS
 -----------

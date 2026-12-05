@@ -496,6 +496,7 @@ namespace SurvieGifi
         long pluginsGeneration = -1;           // génération du monde dont on a vérifié les plugins
         DateTime prochainsPlugins;
         bool pluginsEnCours, majPluginsEnCours;
+        bool reglagesEnCours;                  // réglages changés dans le cloud quand personne n'héberge (ChangerReglages)
         int pluginsVerification;               // avance quand les plugins sont mis à jour : une vérification partie avant ne compte plus
         Manifeste pluginsManifeste;            // dernier manifeste du cloud lu pour les vérifier
 
@@ -705,6 +706,12 @@ namespace SurvieGifi
                 case "majPlugins":
                     MajPluginsSeule();
                     break;
+                case "reglages":
+                    LireReglages();
+                    break;
+                case "changerReglages":
+                    ChangerReglages(message);
+                    break;
                 case "pseudo":
                     ChangerPseudo(texte);
                     break;
@@ -868,6 +875,7 @@ namespace SurvieGifi
                 { "maj", majEnCours },
                 { "plugins", pluginsEnRetard == null ? null : pluginsEnRetard.ToArray() },
                 { "majPlugins", majPluginsEnCours },
+                { "reglages", reglagesEnCours },
                 { "serveur", actuel == null ? null : new Dictionary<string, object>
                     {
                         { "id", actuel.Id }, { "nom", actuel.Nom }, { "adresses", actuel.Adresses }, { "tunnel", actuel.Tunnel },
@@ -1957,10 +1965,10 @@ namespace SurvieGifi
             signalEnCours = true;
             prochainSignal = DateTime.Now.AddSeconds(passage || transfert ? 3 : 20);
             string j = jeton;
-            // « plugins » : les autres PC ne doivent pas croire que le serveur démarre.
+            // « plugins », « reglages » : les autres PC ne doivent pas croire que le serveur démarre.
             var corps = new Dictionary<string, object>
             {
-                { "jeton", j }, { "etat", majPluginsEnCours ? "plugins" : NomsEtats[(int)etat] }, { "joueurs", joueurs.ToArray() }
+                { "jeton", j }, { "etat", majPluginsEnCours ? "plugins" : reglagesEnCours ? "reglages" : NomsEtats[(int)etat] }, { "joueurs", joueurs.ToArray() }
             };
             try
             {
@@ -2045,6 +2053,7 @@ namespace SurvieGifi
             }
             alerte = qui + " a repris le serveur pendant que ce PC n'arrivait plus à joindre le cloud. " + (majPluginsEnCours
                 ? "La mise à jour des plugins n'a pas été envoyée : elle se fera à son démarrage."
+                : reglagesEnCours ? "Les réglages n'ont pas été changés : refais-le quand le serveur sera libre."
                 : "Ce PC arrête d'héberger ; ta partie depuis le dernier envoi est gardée dans le dossier « sauvegardes ».");
             Journal("[Appli] " + alerte);
             if (serveur != null && !serveur.HasExited && etat != Etat.Arret)
@@ -2239,6 +2248,244 @@ namespace SurvieGifi
         {
             if (etat != Etat.Arrete || jeton != null || envoiRate) return;
             if (fermetureDemandee || (options.MajPlugins && options.FermerApres)) { fermetureForcee = true; Close(); }
+        }
+
+        // ---------- Réglages du serveur (section « Réglages ») ----------
+        // Vérification des comptes Minecraft (online-mode de server.properties) et logo affiché dans
+        // la liste des serveurs du jeu (server-icon.png, 64 × 64). Lus dans le dossier de ce PC
+        // quand il héberge, sinon dans la dernière génération du cloud. Changés dans le dossier
+        // quand ce PC héberge (pris en compte au prochain démarrage du serveur), ou dans le cloud
+        // quand personne n'héberge, comme « Mettre à jour les plugins » (réserve, remplace, rend).
+        const string FichierLogo = "server-icon.png";
+
+        async void LireReglages()
+        {
+            if (actuel == null || EstSotf) return;
+            var s = actuel;
+            bool dossierLocal = apercu || Mode() == "moi";
+            long generation = apercu ? 0 : Json.Nombre(distant, "generation");
+            var ici = Ici;
+            var sync = synchro;
+            var connu = pluginsManifeste;
+            var reponse = new Dictionary<string, object> { { "type", "reglages" }, { "serveur", s.Id }, { "generation", generation } };
+            try
+            {
+                var lus = await Task.Run(() =>
+                {
+                    if (dossierLocal)
+                        return new[] { LirePartage(Path.Combine(ici.Dossier, "server.properties")), LirePartage(Path.Combine(ici.Dossier, FichierLogo)) };
+                    if (generation <= 0) return null;   // pas encore de monde dans le cloud
+                    var local = sync.Local;
+                    var m = local != null && local.Generation == generation ? local
+                        : connu != null && connu.Generation == generation ? connu : sync.Telecharger(generation);
+                    string cache = Path.Combine(Chemins.Cache, "reglages", s.Id);
+                    var utilises = new HashSet<string>();
+                    var lire = FichesJoueurs.LecteurCloud(m, sync.Arbre, cache, utilises);
+                    var lus_ = new[] { lire("server.properties"), lire(FichierLogo) };
+                    FichesJoueurs.Menage(cache, utilises);
+                    return lus_;
+                });
+                if (s != actuel) return;
+                if (lus == null || lus[0] == null) reponse["vide"] = true;
+                else
+                {
+                    reponse["verifComptes"] = Propriete(lus[0], "online-mode") != "false";   // vrai par défaut dans Minecraft
+                    reponse["logo"] = lus[1] == null ? null : "data:image/png;base64," + Convert.ToBase64String(lus[1]);
+                }
+            }
+            catch (Exception ex) { reponse["erreur"] = ex.Message; }
+            if (s == actuel) Poster(reponse);
+        }
+
+        // Fichier lu même pendant que le serveur l'a ouvert ; null s'il n'existe pas.
+        static byte[] LirePartage(string chemin)
+        {
+            try
+            {
+                using (var flux = new FileStream(chemin, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var mem = new MemoryStream())
+                {
+                    flux.CopyTo(mem);
+                    return mem.ToArray();
+                }
+            }
+            catch (FileNotFoundException) { return null; }
+            catch (DirectoryNotFoundException) { return null; }
+        }
+
+        // Paper garde server.properties ouvert pendant qu'il tourne : on l'écrit sans exiger d'y être seul.
+        static void EcrirePartage(string chemin, byte[] contenu)
+        {
+            using (var flux = new FileStream(chemin, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete))
+                flux.Write(contenu, 0, contenu.Length);
+        }
+
+        static readonly Encoding Iso = Encoding.GetEncoding("ISO-8859-1");   // server.properties
+
+        static string Propriete(byte[] proprietes, string cle)
+        {
+            var m = Regex.Match(Iso.GetString(proprietes), "(?m)^\\s*" + Regex.Escape(cle) + "\\s*=\\s*(.*?)\\s*$");
+            return m.Success ? m.Groups[1].Value : null;
+        }
+
+        // server.properties avec « cle=valeur » à la place de la ligne existante (ou à la fin).
+        static byte[] AvecPropriete(byte[] proprietes, string cle, string valeur)
+        {
+            string texte = Iso.GetString(proprietes);
+            var re = new Regex("(?m)^\\s*" + Regex.Escape(cle) + "\\s*=.*?(?=\\r?$)");
+            if (re.IsMatch(texte)) texte = re.Replace(texte, cle + "=" + valeur, 1);
+            else texte += (texte.Length == 0 || texte.EndsWith("\n") ? "" : "\n") + cle + "=" + valeur + "\n";
+            return Iso.GetBytes(texte);
+        }
+
+        // message : « verifComptes » (booléen) et/ou « logo » (PNG en base64, "" pour le retirer).
+        // La page attend toujours une réponse « reglagesChanges ».
+        async void ChangerReglages(Dictionary<string, object> message)
+        {
+            if (actuel == null || EstSotf || apercu)
+            {
+                Poster(new Dictionary<string, object> { { "type", "reglagesChanges" }, { "erreur", apercu ? "pas dans l'aperçu" : "pas pour ce serveur" } });
+                return;
+            }
+            bool? verif = message.ContainsKey("verifComptes") ? (bool?)Json.Vrai(message, "verifComptes") : null;
+            byte[] logo = null;
+            bool changeLogo = message.ContainsKey("logo");
+            string erreur = null;
+            if (changeLogo && Json.Texte(message, "logo") != "")
+            {
+                try
+                {
+                    logo = Convert.FromBase64String(Json.Texte(message, "logo") ?? "");
+                    using (var image = Image.FromStream(new MemoryStream(logo)))
+                        if (logo.Length > 256 * 1024 || !image.RawFormat.Equals(System.Drawing.Imaging.ImageFormat.Png) || image.Width != 64 || image.Height != 64)
+                            erreur = "le logo doit être une image PNG de 64 × 64";
+                }
+                catch { erreur = "image illisible"; }
+            }
+            if (erreur == null && verif == null && !changeLogo) erreur = "rien à changer";
+            string mode = Mode();
+            if (erreur == null)
+            {
+                if (mode == "moi") erreur = ReglagesLocaux(verif, changeLogo, logo);
+                else if (mode == "autre") erreur = "quelqu'un héberge le serveur : seul lui peut changer les réglages en ce moment";
+                else if (reglagesEnCours || majPluginsEnCours || majEnCours || creationEnCours || relais || envoiRate || !PeutChanger())
+                    erreur = "l'appli est occupée, réessaie dans un instant";
+                else if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); erreur = "choisis d'abord ton pseudo"; }
+                else
+                {
+                    reglagesEnCours = true;
+                    try { erreur = await ReglagesCloud(verif, changeLogo, logo); }
+                    finally { reglagesEnCours = false; }
+                    EnvoyerEtat();
+                    FinMajPlugins();
+                }
+            }
+            if (erreur == null) LireReglages();
+            Poster(new Dictionary<string, object> { { "type", "reglagesChanges" }, { "erreur", erreur }, { "local", mode == "moi" } });
+        }
+
+        // Ce PC héberge : le serveur ne lit ces fichiers qu'au démarrage.
+        string ReglagesLocaux(bool? verif, bool changeLogo, byte[] logo)
+        {
+            if (etat != Etat.EnLigne || jeton == null || passage) return "attends que le serveur soit en ligne";
+            try
+            {
+                string dossier = Ici.Dossier;
+                if (verif != null)
+                {
+                    string chemin = Path.Combine(dossier, "server.properties");
+                    var proprietes = LirePartage(chemin);
+                    if (proprietes == null) return "server.properties introuvable dans le dossier du serveur";
+                    EcrirePartage(chemin, AvecPropriete(proprietes, "online-mode", verif.Value ? "true" : "false"));
+                }
+                if (changeLogo)
+                {
+                    string chemin = Path.Combine(dossier, FichierLogo);
+                    if (logo != null) EcrirePartage(chemin, logo);
+                    else if (File.Exists(chemin)) File.Delete(chemin);
+                }
+            }
+            catch (Exception ex) { return ex.Message; }
+            Journal("[Appli] " + TexteReglages(verif, changeLogo, logo) + " : pris en compte au prochain démarrage du serveur.");
+            return null;
+        }
+
+        async Task<string> ReglagesCloud(bool? verif, bool changeLogo, byte[] logo)
+        {
+            long generation = await Reserver();
+            if (generation < 0) return "le serveur n'a pas pu être réservé";
+            prochainSignal = DateTime.Now;   // les autres PC voient tout de suite que ce n'est pas un démarrage
+            var sync = synchro;
+            string j = jeton, pseudo = moi.Pseudo;
+            string dossier = Ici.Envoi + "-reglages";
+            string cache = Path.Combine(Chemins.Cache, "reglages", actuel.Id);
+            string erreur = null;
+            Manifeste publie = null;
+            ChangerEtat(Etat.Synchro, "Changement des réglages…");
+            try
+            {
+                Manifeste base_ = null;
+                var nouveaux = await Task.Run(() =>
+                {
+                    if (generation <= 0) throw new Exception("le serveur n'a pas encore de monde dans le cloud");
+                    base_ = sync.Telecharger(generation);
+                    if (Directory.Exists(dossier)) Directory.Delete(dossier, true);
+                    Directory.CreateDirectory(dossier);
+                    var n = new Dictionary<string, string>();
+                    if (verif != null)
+                    {
+                        var proprietes = FichesJoueurs.LecteurCloud(base_, sync.Arbre, cache, new HashSet<string>())("server.properties");
+                        if (proprietes == null) throw new Exception("server.properties introuvable dans le monde du cloud");
+                        string chemin = Path.Combine(dossier, "server.properties");
+                        File.WriteAllBytes(chemin, AvecPropriete(proprietes, "online-mode", verif.Value ? "true" : "false"));
+                        n["server.properties"] = chemin;
+                    }
+                    if (changeLogo)
+                    {
+                        string chemin = null;
+                        if (logo != null) File.WriteAllBytes(chemin = Path.Combine(dossier, FichierLogo), logo);
+                        n[FichierLogo] = chemin;   // null : retiré
+                    }
+                    return n;
+                });
+                if (!perdu && jeton != null)
+                {
+                    ChangerEtat(Etat.Envoi, "Envoi des réglages vers le cloud…");
+                    await verrouEnvoi.WaitAsync();
+                    try { publie = await Task.Run(() => sync.PublierRemplacements(base_, nouveaux, j, pseudo)); }
+                    finally { verrouEnvoi.Release(); }
+                }
+            }
+            catch (VerrouPerduException) { VerrouPerdu(); }
+            catch (Exception ex) { erreur = ex.Message; }
+            finally
+            {
+                Progression(null, 0, 0);
+                try { if (Directory.Exists(dossier)) Directory.Delete(dossier, true); }
+                catch { }
+            }
+            if (VerrouLache()) return "quelqu'un a repris le serveur entre-temps";
+            await Liberer(false);
+            if (erreur == null && publie == null) erreur = "le serveur a été repris entre-temps";
+            if (erreur != null)
+            {
+                Journal("[Appli] Réglages pas changés : " + erreur);
+                ChangerEtat(Etat.Arrete, "Les réglages n'ont pas pu être changés (" + erreur + ").");
+                return erreur;
+            }
+            pluginsManifeste = publie;
+            Journal("[Appli] " + TexteReglages(verif, changeLogo, logo) + " pour tout le monde (génération " + publie.Generation + ").");
+            ChangerEtat(Etat.Arrete, DetailRepos);
+            return null;
+        }
+
+        static string TexteReglages(bool? verif, bool changeLogo, byte[] logo)
+        {
+            var faits = new List<string>();
+            if (verif != null) faits.Add(verif.Value ? "vérification des comptes activée" : "vérification des comptes désactivée");
+            if (changeLogo) faits.Add(logo != null ? "nouveau logo" : "logo retiré");
+            string texte = string.Join(", ", faits);
+            return char.ToUpper(texte[0]) + texte.Substring(1);
         }
 
         // Les plugins du serveur sont-ils à leur dernière version ? Revu à chaque nouvelle
@@ -3347,7 +3594,8 @@ namespace SurvieGifi
                     return;
                 }
                 e.Cancel = true;
-                if (etat == Etat.Arret || etat == Etat.Envoi) { fermetureDemandee = true; return; }
+                // Réglages en cours d'envoi : quelques secondes, l'appli se ferme ensuite (FinMajPlugins).
+                if (etat == Etat.Arret || etat == Etat.Envoi || reglagesEnCours) { fermetureDemandee = true; return; }
                 int autres = joueurs.Count(n => !string.Equals(n, moi.Pseudo, StringComparison.OrdinalIgnoreCase));
                 if (pageprete)
                     Poster(new Dictionary<string, object>

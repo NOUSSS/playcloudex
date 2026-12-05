@@ -221,6 +221,14 @@
   .valeur code { overflow-wrap: anywhere; user-select: text; }
   .valeur small code { font-size: var(--t1); line-height: 16px; color: var(--texte); }
   .boutons { display: flex; flex-wrap: wrap; gap: 8px; }
+  /* Réglages : le logo à sa taille dans Minecraft (64 × 64), pixels nets. */
+  .logo-ligne { flex-direction: row; align-items: center; gap: 12px; }
+  .logo { width: 64px; height: 64px; flex: none; display: block; background: var(--puits); border: 1px dashed var(--filet); }
+  .logo.plein { border-style: solid; }
+  .logo img { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+  .valeur .coche { padding: 4px 0; }
+  .note-reglages { margin-top: 8px; }
+  .note-reglages:empty { display: none; }
   .liste-joueurs .joueur { display: flex; align-items: center; gap: 12px; width: 100%; height: 40px; padding: 0; border: 0; background: none; text-align: left; }
   .liste-joueurs .joueur > span:not(.av) { text-decoration: underline transparent; text-underline-offset: 3px; transition: text-decoration-color .12s; }
   .liste-joueurs .joueur:hover > span:not(.av) { text-decoration-color: var(--texte-2); }
@@ -680,6 +688,23 @@
       <ul class="rangs liste-joueurs" id="chips"></ul>
     </section>
 
+    <section class="vue-serveur mc-seul absent" id="secReglages">
+      <h2>Réglages</h2>
+      <div class="rangs">
+        <div class="acces">
+          <span>Logo</span>
+          <span class="valeur logo-ligne"><span class="logo" id="logoCadre"><img id="logoImage" alt="Logo du serveur" hidden></span><small>Dans la liste des serveurs de Minecraft</small></span>
+          <span class="boutons"><button class="bouton" id="btnLogo">Changer</button><button class="bouton" id="btnRetirerLogo" hidden>Retirer</button></span>
+        </div>
+        <div class="acces">
+          <span>Comptes</span>
+          <span class="valeur"><label class="coche"><input type="checkbox" id="verifComptes"> Vérifier les comptes Minecraft</label><small id="verifAide"></small></span>
+        </div>
+      </div>
+      <p class="aide note-reglages" id="reglagesNote"></p>
+      <input type="file" id="fichierLogo" accept="image/png,image/jpeg,image/gif,image/webp,image/bmp" hidden>
+    </section>
+
     <section class="bas vue-serveur">
       <h2 id="titreConsole">Console</h2>
       <div class="console">
@@ -862,10 +887,12 @@
       if (h.etat === "enligne") return [chez(h.pseudo, n), "vert"];
       if (h.etat === "arret" || h.etat === "envoi") return [h.pseudo + " arrête le serveur…", "ambre"];
       if (h.etat === "plugins") return [h.pseudo + " met à jour les plugins…", "ambre"];
+      if (h.etat === "reglages") return [h.pseudo + " change les réglages…", "ambre"];
       return ["Démarrage chez " + h.pseudo + "…", "ambre"];
     }
     if (e.mode === "moi") {
       if (e.majPlugins) return ["Mise à jour des plugins…", "ambre"];
+      if (e.reglages) return ["Changement des réglages…", "ambre"];
       return {
         synchro: ["Préparation…", "ambre"], demarrage: ["Démarrage…", "ambre"], enligne: [chez("toi", n), "vert"],
         arret: ["Arrêt en cours…", "ambre"], envoi: ["Envoi du monde…", "ambre"], arrete: ["Monde pas encore envoyé", "ambre"]
@@ -881,9 +908,10 @@
       if (h.etat === "enligne") return [sotf ? "Partie en cours" : "En ligne", "vert"];
       if (h.etat === "arret" || h.etat === "envoi") return [sotf ? "Envoi de la partie…" : "Arrêt en cours…", "ambre"];
       if (h.etat === "plugins") return ["Mise à jour des plugins…", "ambre"];
+      if (h.etat === "reglages") return ["Changement des réglages…", "ambre"];
       return [sotf ? "Préparation de la partie…" : "Démarrage…", "ambre"];
     }
-    if (e.mode === "moi" && e.etat === "enligne" && !e.majPlugins) return [sotf ? "Partie en cours" : "En ligne", "vert"];
+    if (e.mode === "moi" && e.etat === "enligne" && !e.majPlugins && !e.reglages) return [sotf ? "Partie en cours" : "En ligne", "vert"];
     return texteEtat(e);
   }
 
@@ -964,6 +992,8 @@
         ? "Le serveur tourne sur le PC de " + h.pseudo + ". Connecte-toi avec les adresses ci-dessous, comme d’habitude."
         : h.etat === "plugins"
         ? h.pseudo + " met les plugins du serveur à leur dernière version, sans le lancer : il sera libre dans un instant."
+        : h.etat === "reglages"
+        ? h.pseudo + " change les réglages du serveur, sans le lancer : il sera libre dans un instant."
         : h.pseudo + " s’occupe du serveur. Il sera joignable aux adresses habituelles dans un instant.";
     }
     // Au repos, l'appli dit « Clique sur Démarrer chez moi… » : le bouton et le journal le disent déjà.
@@ -978,6 +1008,7 @@
     afficherAdresses(e);
     majBoutonRetrait(e);
     majBoutonSuppression(e);
+    majReglages(e);
 
     const joueurs = e.joueurs || [];
     const enJeu = e.mode !== "libre";
@@ -1056,6 +1087,7 @@
     if (h.etat === "enligne") return [chez(h.pseudo, r.joueurs), "vert"];
     if (h.etat === "arret" || h.etat === "envoi") return [h.pseudo + " arrête le serveur…", "ambre"];
     if (h.etat === "plugins") return [h.pseudo + " met à jour les plugins…", "ambre"];
+    if (h.etat === "reglages") return [h.pseudo + " change les réglages…", "ambre"];
     return ["Démarrage chez " + h.pseudo + "…", "ambre"];
   }
 
@@ -2093,6 +2125,88 @@
     ouvrirModal({ titre: "Serveur supprimé", texte, boutons: [{ texte: "OK", style: "vert", action: () => {} }] });
   }
   $("btnSupprimer").addEventListener("click", ouvrirSuppression);
+
+  // ---------- réglages du serveur ----------
+  // Vérification des comptes (online-mode) et logo de la liste des serveurs (server-icon.png),
+  // lus par l'appli dans le dossier de ce PC quand il héberge, sinon dans le cloud. On les
+  // change quand personne n'héberge (pour tout le monde, tout de suite) ou en hébergeant
+  // (au prochain démarrage du serveur).
+  let reglages = null, reglagesCle = null, reglagesEnvoi = false;
+
+  function majReglages(e) {
+    if (!e.serveur || estSotf(e)) return;
+    const n = e.nuage || {}, h = e.hebergeur;
+    const ici = e.mode === "moi" && e.etat === "enligne" && !e.majPlugins && !e.reglages;
+    // Relus quand le monde change ; pas pendant que ce PC prépare ou arrête le serveur.
+    const cle = [e.serveur.id, e.mode, ici, n.majMonde].join("|");
+    if (cle !== reglagesCle && !reglagesEnvoi && (e.mode !== "moi" || ici)) { reglagesCle = cle; envoyer({ action: "reglages" }); }
+
+    const r = reglages && reglages.serveur === e.serveur.id ? reglages : null;
+    $("secReglages").classList.toggle("absent", !r || !!r.vide);
+    if (!r) return;
+    const libre = e.mode === "libre" && e.peutChanger && !e.maj && !e.relais && !e.reserve && !e.envoiRate && !e.codeRefuse && n.pret;
+    const actif = !r.erreur && !reglagesEnvoi && (libre || ici);
+    const verif = r.verifComptes !== false;
+    $("verifComptes").checked = verif;
+    $("verifAide").textContent = verif ? "Seuls les comptes Minecraft achetés peuvent entrer." : "N’importe qui peut entrer, sous le pseudo de son choix.";
+    $("logoImage").hidden = !r.logo;
+    if (r.logo) $("logoImage").src = r.logo;
+    $("logoCadre").classList.toggle("plein", !!r.logo);
+    $("btnRetirerLogo").hidden = !r.logo;
+    for (const id of ["verifComptes", "btnLogo", "btnRetirerLogo"]) $(id).disabled = !actif;
+    $("reglagesNote").textContent = r.erreur ? "Réglages illisibles pour l’instant : " + r.erreur + "."
+      : e.mode === "autre" && h ? h.pseudo + " héberge le serveur : lui seul peut changer les réglages en ce moment."
+      : e.mode === "moi" && !reglagesEnvoi && !e.reglages ? (ici ? "Un changement compte au prochain démarrage du serveur." : "Les réglages se changent une fois le serveur en ligne.")
+      : "";
+  }
+
+  function changerReglages(m) {
+    reglagesEnvoi = true;
+    majReglages(etat);
+    envoyer(Object.assign({ action: "changerReglages" }, m));
+  }
+
+  function reglagesChanges(m) {
+    reglagesEnvoi = false;
+    if (m.erreur) toast("Réglages pas changés : " + m.erreur + ".");
+    else toast(m.local ? "C’est noté : le serveur le prendra à son prochain démarrage." : "Réglages changés pour tout le monde.");
+    majReglages(etat);
+  }
+
+  $("verifComptes").addEventListener("change", (ev) => {
+    const voulu = ev.target.checked;
+    ev.target.checked = !voulu;   // rien ne change avant la confirmation
+    ouvrirModal({
+      titre: voulu ? "Vérifier les comptes ?" : "Ne plus vérifier les comptes ?",
+      texte: (voulu ? "Seuls les comptes Minecraft achetés pourront entrer. "
+        : "N’importe qui connaissant l’adresse pourra entrer sous le pseudo de son choix, le tien compris. ")
+        + "Chaque joueur retrouve l’inventaire et la position qu’il avait la dernière fois que ce réglage était le même, ou repart de zéro.",
+      boutons: [{ texte: "Annuler", action: () => {} },
+                { texte: voulu ? "Vérifier" : "Ne plus vérifier", style: voulu ? "" : "danger", action: () => changerReglages({ verifComptes: voulu }) }]
+    });
+  });
+
+  $("btnLogo").addEventListener("click", () => $("fichierLogo").click());
+  $("btnRetirerLogo").addEventListener("click", () => changerReglages({ logo: "" }));
+  // L'image choisie, recadrée au carré par le centre et mise en 64 × 64 (taille exigée par Minecraft).
+  $("fichierLogo").addEventListener("change", async () => {
+    const fichier = $("fichierLogo").files[0];
+    $("fichierLogo").value = "";
+    if (!fichier) return;
+    try {
+      const image = await createImageBitmap(fichier);
+      const cote = Math.min(image.width, image.height);
+      const toile = document.createElement("canvas");
+      toile.width = toile.height = 64;
+      const g = toile.getContext("2d");
+      g.imageSmoothingEnabled = cote > 64;   // petite image (pixel art) : agrandie sans flou
+      g.imageSmoothingQuality = "high";
+      g.drawImage(image, (image.width - cote) / 2, (image.height - cote) / 2, cote, cote, 0, 0, 64, 64);
+      changerReglages({ logo: toile.toDataURL("image/png").split(",")[1] });
+    } catch {
+      toast("Image illisible : choisis un PNG, un JPEG ou un GIF.");
+    }
+  });
 
   // ---------- onglet Joueurs ----------
   // Ce que le monde sait de chaque joueur, lu par l'appli dans les fichiers du monde (Joueurs.cs) :
@@ -3137,6 +3251,8 @@
       else if (m.type === "pseudo") modalPseudo(m);
       else if (m.type === "codeResultat") resultatCode(m);
       else if (m.type === "joueurs") recevoirJoueurs(m);
+      else if (m.type === "reglages") { reglages = m; majReglages(etat); }
+      else if (m.type === "reglagesChanges") reglagesChanges(m);
       else if (m.type === "onglet") choisirOnglet(m.nom);   // --apercu-joueurs
       else if (m.type === "infosCreation") { infosCrea = m; majVersions(); }
       else if (m.type === "creation") majCreation(m);

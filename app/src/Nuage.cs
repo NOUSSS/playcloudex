@@ -751,8 +751,9 @@ namespace SurvieGifi
 
         // Remplace des fichiers dans une génération du cloud sans toucher au dossier de ce PC,
         // qui peut avoir des générations de retard (plugins mis à jour quand personne n'héberge) :
-        // « nouveaux » donne, pour chaque chemin, un fichier téléchargé à part. Ce PC garde son
-        // manifeste et récupérera la nouvelle génération à son prochain démarrage, comme une autre.
+        // « nouveaux » donne, pour chaque chemin, un fichier préparé à part (null : chemin retiré
+        // du monde). Ce PC garde son manifeste et récupérera la nouvelle génération à son prochain
+        // démarrage, comme une autre.
         public Manifeste PublierRemplacements(Manifeste base_, Dictionary<string, string> nouveaux, string jeton, string pseudo)
         {
             if (Directory.Exists(Ici.Envoi)) Directory.Delete(Ici.Envoi, true);
@@ -761,6 +762,7 @@ namespace SurvieGifi
             var connus = base_.Hashes();
             foreach (var n in nouveaux)
             {
+                if (n.Value == null) { envoi.Fichiers.Remove(n.Key); continue; }
                 byte[] contenu = File.ReadAllBytes(n.Value);
                 string h;
                 using (var sha = SHA256.Create()) h = Nuage.Hex(sha.ComputeHash(contenu));

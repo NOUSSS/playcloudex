@@ -63,6 +63,15 @@ COMMENT ÇA MARCHE
   cloud, place rendue (les autres PC voient « X met à jour les plugins »).
   En ligne de commande : --serveur=<id> --maj-plugins (--fermer-apres pour
   fermer ensuite, réussite ou non).
+- Section « Réglages » (Cloudex.cs, LireReglages / ChangerReglages) :
+  online-mode de server.properties et logo server-icon.png (64 × 64, la
+  page recadre l'image). Lus dans le dossier du PC qui héberge, sinon dans
+  la dernière génération du cloud. Personne n'héberge : même chemin que
+  « Mettre à jour les plugins » (réservation, fichiers remplacés dans une
+  nouvelle génération, place rendue ; les autres voient « X change les
+  réglages »). Ce PC héberge : écrits dans son dossier (Paper garde
+  server.properties ouvert, écriture partagée), lus au prochain démarrage.
+  Tout joueur qui a le code peut les changer.
 - Onglet « Joueurs » (app\src\Joueurs.cs) : inventaire, équipement, vie,
   position, statistiques et progrès de chaque joueur, lus dans les
   fichiers du monde (world\players\data, stats, advancements ; usercache.json
