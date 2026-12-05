@@ -209,7 +209,7 @@ Le jeu entre tel qu’il est là où il est montré : l’inventaire de Minecra
 - Une couleur de clé par serveur, posée sur la variable `--cle` par le script ; elle seule colore l’action principale et les marques de sélection.
 - Deux étiquettes Dymo au plus par écran (nom du serveur, qui a la clé), réimprimées quand elles changent.
 - Rangs à filets fins plutôt que cartes ; profondeur par tons du mur, ombre réservée à ce qui flotte.
-- Adresses, ports, codes et console en Cascadia Mono, sélectionnables.
+- Adresses, ports, codes et console en Cascadia Mono ; une adresse se copie d’un clic.
 - Mouvement court et fonctionnel ; tout se coupe sous `prefers-reduced-motion`.
 
 ## Colors
@@ -234,7 +234,7 @@ Un mur gris chaud à cinq tons, du texte blanc cassé à trois niveaux, sept cou
 ### États
 - **Ok** (ok) : en ligne, étape faite, bouton « Copié », point de l’alerte réussie.
 - **Attente** (attente) : ambre des états transitoires (démarrage, synchro, réservé), avertissements de la console, point des alertes, aide « attention ».
-- **Erreur** (erreur) : texte d’erreur, étape ratée, lien « Supprimer le serveur ».
+- **Erreur** (erreur) : texte d’erreur, étape ratée, rang et bouton « Supprimer le serveur ».
 - **Danger** (danger, danger-presse) : fond du seul bouton destructif (confirmer une suppression), texte blanc.
 - **Bord d’attente** (attente-bord) : cadre ambre éteint d’un choix qui a des conséquences (reprendre l’adresse d’un autre serveur).
 - **Console** (console) et **Info** (info) : texte du serveur dans la console ; lignes de playit, et le bleu des bulles de Minecraft.
@@ -281,11 +281,11 @@ Deux colonnes sur toute la hauteur : la liste des serveurs à gauche (240 px, f
 
 La zone du serveur est une colonne : en-tête (image du jeu 64 px, rubans, ligne d’état avec sa preuve, actions calées à droite), progression, bandeaux, onglets, contenu, pied. Sur grande fenêtre, elle garde une largeur utile de `--largeur` (1000 px ; 1048 px avec ses marges de 24 px) calée à gauche, pour que les boutons Copier restent près de l’adresse ; le pied, collé en bas, arrête aussi son texte à cette largeur (marge droite calculée). Le contenu défile d’un bloc quand la fenêtre est trop basse ; sinon la console (ou le journal d’une partie de Sons of the Forest) prend toute la hauteur qui reste, 104 px au moins.
 
-Les sections du contenu sont séparées de 24 px, leurs titres de 8 px. Les informations se rangent en rangs à filets : « Pour se connecter » sur une grille (152 px de libellé, valeur, boutons), joueurs connectés en lignes de 40 px, étapes « Pour jouer » numérotées. L’onglet Joueurs met la liste des joueurs (200 px) à côté de la fiche.
+Les sections du contenu sont séparées de 24 px, leurs titres de 8 px. L’onglet Serveur se range par usage : « Pour se connecter » en colonnes égales dans un cadre à filet (une par façon de jouer : PC, téléphone, consoles), les joueurs connectés sur une ligne, la console, puis « Gérer le serveur », replié (réglages, code d’accès, fichiers, et pour l’admin l’adresse et la suppression), en rangs à filets (152 px de libellé, valeur, boutons). Étapes « Pour jouer » numérotées pour Sons of the Forest. L’onglet Joueurs met la liste des joueurs (200 px) à côté de la fiche.
 
 Échelle d’espacement : 4, 8, 12, 16, 24 px. Marges de la zone : 24 px (16 px en étroit).
 
-**Passage étroit (sous 760 px, jusqu’à 560 × 560)** : la liste des serveurs passe en bande horizontale défilante au-dessus (lignes de 220 px au plus, titre « Serveurs » caché, boutons du bas en ligne), l’image du jeu descend à 40 px, le Dymo à 18 px, les marges à 16 px, le pied n’est plus collé, la grille d’accès passe sur une colonne, la liste des joueurs passe au-dessus de la fiche et les grilles de la création sur une colonne.
+**Passage étroit (sous 760 px, jusqu’à 560 × 560)** : la liste des serveurs passe en bande horizontale défilante au-dessus (lignes de 220 px au plus, titre « Serveurs » caché, boutons du bas en ligne), l’image du jeu descend à 40 px, le Dymo à 18 px, les marges à 16 px, le pied n’est plus collé, les colonnes d’accès et les rangs passent sur une colonne, la liste des joueurs passe au-dessus de la fiche et les grilles de la création sur une colonne.
 
 **The Largeur Calée Rule.** Rien dans la zone du serveur ne s’étire au-delà de `--largeur` ; tout est calé à gauche, pied compris.
 
@@ -316,7 +316,9 @@ Un seul gabarit, net et posé.
 - **Petit:** 28 px, texte de 12 px (« Actualiser », « Retirer l’adresse »).
 - **Copié:** après une copie, contour et texte en vert le temps du retour.
 - **Occupé:** une roue de 14 px tourne devant le texte pendant l’action.
-- **Lien:** pour les actions du pied (« Code d’accès », « Sauvegardes », « Dossier du serveur ») : texte 600, soulignement couleur bord, qui prend la couleur du texte au survol ; « Supprimer le serveur » en rouge erreur.
+- **Lien:** pour une action dans du texte (pseudo, port à copier) : texte 600, soulignement couleur bord, qui prend la couleur du texte au survol.
+- **Rouge:** « Supprimer le serveur », dans « Gérer le serveur » : bouton à contour, texte rouge erreur ; le fond rouge reste à la confirmation.
+- **Valeur à copier:** l’adresse elle-même est le bouton : fond survol au passage, « Copier » posé sur sa fin, « Copié » en vert après le clic.
 
 ### Champs
 - **Style:** 32 px, fond puits, contour bord, coins de 4 px ; listes déroulantes à chevron dessiné, zones de texte en mono 12 px.
@@ -339,7 +341,7 @@ Le porte-clés orange de l’appli, penché de 12°, dont le trou est devenu la 
 Ruban noir, lettres blanc cassé en Archivo large 800, 4 × 12 px de marge (2 × 8 px en petit), coins vifs, coupée par des points de suspension si elle déborde. Quand son texte change, elle est réimprimée : elle sort de la pince de gauche à droite (`clip-path`, 0,32 s).
 
 ### Rangs
-Les informations se lisent en rangs séparés par des filets, sans fond : les accès (« PC (Java) », « Téléphone (Bedrock) ») avec la valeur en mono et les boutons Copier à droite ; les joueurs connectés (tête de 24 px, nom souligné au survol, plateforme en petit) ; les étapes de Sons of the Forest, numérotées dans un rond, cochées en vert quand c’est fait.
+Les informations se lisent en rangs séparés par des filets, sans fond : ceux de « Gérer le serveur » (libellé, valeur, boutons à droite) ; les joueurs connectés, à la suite sur une ligne (tête de 24 px, nom souligné au survol, plateforme en petit) ; les étapes de Sons of the Forest, numérotées dans un rond, cochées en vert quand c’est fait.
 
 ### Alertes et bandeaux
 Fond tableau, filet, coins de 4 px, un point de 8 px qui dit l’état (ambre par défaut, vert en succès, gris en info) et ses boutons à droite. Pas de fond teinté de l’état. Le toast flotte en bas au centre, fond choisi, sans couleur d’état.

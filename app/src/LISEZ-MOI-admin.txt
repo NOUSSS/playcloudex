@@ -63,7 +63,7 @@ COMMENT ÇA MARCHE
   cloud, place rendue (les autres PC voient « X met à jour les plugins »).
   En ligne de commande : --serveur=<id> --maj-plugins (--fermer-apres pour
   fermer ensuite, réussite ou non).
-- Section « Réglages » (Cloudex.cs, LireReglages / ChangerReglages) :
+- Réglages, dans « Gérer le serveur » (Cloudex.cs, LireReglages / ChangerReglages) :
   online-mode de server.properties et logo server-icon.png (64 × 64, la
   page recadre l'image). Lus dans le dossier du PC qui héberge, sinon dans
   la dernière génération du cloud. Personne n'héberge : même chemin que
@@ -301,7 +301,7 @@ L'appli :
   réessayer avec la même adresse la reprend au lieu d'en créer un autre.
 
 Supprimer un serveur (pour tout le monde) :
-  Bouton « Supprimer le serveur » en bas de sa page (admin, personne ne
+  Bouton « Supprimer le serveur » dans « Gérer le serveur » (admin, personne ne
   l'héberge), ou app\src\serveurs.ps1 -Id foret -Supprimer. Le Worker le
   sort de registre.serveurs et le range dans registre.supprimes : son code
   répond alors 401 « supprime », et l'appli de chacun le retire de sa liste
@@ -320,7 +320,7 @@ Supprimer un serveur (pour tout le monde) :
   identifiant reste pris : le dialogue de création le refuse.
 
 Retirer l'adresse d'un serveur, pour faire de la place d'avance :
-  Bouton « Retirer l'adresse » (à côté de « Pour se connecter », serveur
+  Bouton « Retirer l'adresse » (dans « Gérer le serveur », serveur
   arrêté), ou app\src\serveurs.ps1 -Id survie2 -RetirerAdresse. Le Worker
   efface ses entrées DNS ; son agent playit garde ses tunnels et attend dans
   le cloud (registre.adressesLibres). Le prochain serveur créé le reprend

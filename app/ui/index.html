@@ -211,9 +211,7 @@
 
   /* ---------- onglet Serveur ---------- */
   .app > .contenu { flex: 1 0 auto; display: flex; flex-direction: column; gap: 24px; padding: 20px 24px 24px; }
-  .contenu > section > h2, .entete-section { margin-bottom: 8px; }
-  .entete-section { min-height: 28px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .compte { margin-left: 8px; color: var(--texte-2); font-weight: 400; }
+  .contenu > section > h2 { margin-bottom: 8px; }
   .rangs { border-bottom: 1px solid var(--filet); }
   .rangs > * { border-top: 1px solid var(--filet); }
   .acces { display: grid; grid-template-columns: 152px minmax(0, 1fr) auto; align-items: center; gap: 4px 16px; padding: 10px 0; }
@@ -229,13 +227,52 @@
   .valeur .coche { padding: 4px 0; }
   .note-reglages { margin-top: 8px; }
   .note-reglages:empty { display: none; }
-  .liste-joueurs .joueur { display: flex; align-items: center; gap: 12px; width: 100%; height: 40px; padding: 0; border: 0; background: none; text-align: left; }
+  /* Pour se connecter : une colonne par façon de jouer ; un clic sur la valeur la copie. */
+  .copiables { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border: 1px solid var(--filet); border-radius: var(--r); }
+  .copiable { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 16px; }
+  .copiable + .copiable { border-left: 1px solid var(--filet); }
+  .copiable .lib { font-size: var(--t1); line-height: 16px; color: var(--texte-2); }
+  .copiable .bouton { margin-top: 4px; }
+  .a-copier { position: relative; width: calc(100% + 16px); min-height: 32px; margin: 0 -8px; padding: 6px 8px; border: 0; border-radius: var(--r);
+    background: none; text-align: left; transition: background-color .12s; }
+  .a-copier:hover:not(:disabled) { background: var(--survol); }
+  .a-copier:active:not(:disabled) { background: var(--choisi); }
+  .a-copier:disabled { cursor: default; }
+  .a-copier code { display: block; overflow-wrap: anywhere; }
+  /* « Copier » n'apparaît qu'au survol, par-dessus la fin de la valeur : elle garde toute la largeur. */
+  .a-copier .indic { position: absolute; top: 50%; right: 4px; padding: 2px 6px; border-radius: 3px; background: var(--choisi); font-size: var(--t1); line-height: 16px;
+    font-weight: 600; opacity: 0; transform: translateY(-50%); transition: opacity .12s; pointer-events: none; }
+  .a-copier:hover:not(:disabled) .indic, .a-copier:focus-visible .indic, .a-copier.copie .indic { opacity: 1; }
+  .a-copier.copie .indic { color: var(--ok); }
+  .lien.port code { font-size: var(--t1); line-height: 16px; }
+  .lien.port.copie { color: var(--ok); }
+  .ligne-joueurs { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; margin-top: -8px; }
+  .ligne-joueurs > .lib { color: var(--texte-2); }
+  .liste-joueurs { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+  .liste-joueurs .joueur { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0; border: 0; background: none; text-align: left; }
   .liste-joueurs .joueur > span:not(.av) { text-decoration: underline transparent; text-underline-offset: 3px; transition: text-decoration-color .12s; }
   .liste-joueurs .joueur:hover > span:not(.av) { text-decoration-color: var(--texte-2); }
-  .liste-joueurs .vide { padding: 10px 0; color: var(--texte-2); }
+  .liste-joueurs .vide { color: var(--texte-2); }
   .av { width: 24px; height: 24px; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 2px; color: #fff; font-size: var(--t1); font-weight: 600; image-rendering: pixelated; }
   .av img { width: 100%; height: 100%; display: block; }
-  .joueur small { margin-left: -4px; }
+  .joueur small { margin-left: -2px; }
+
+  /* Gérer le serveur : replié, ce qui sert rarement. */
+  .repli { flex: none !important; border-top: 1px solid var(--filet); }
+  .repli-tete { display: flex; align-items: center; gap: 8px; width: 100%; height: 44px; padding: 0; border: 0; background: none; font-weight: 600; text-align: left;
+    color: var(--texte-2); transition: color .12s; }
+  .repli-tete:hover, .repli[data-ouvert] .repli-tete { color: var(--texte); }
+  .repli-tete .chevron { width: 12px; height: 12px; transition: transform .2s var(--sortie); }
+  .repli[data-ouvert] .chevron { transform: rotate(90deg); }
+  .repli-corps { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .22s var(--sortie); }
+  .repli[data-ouvert] .repli-corps { grid-template-rows: 1fr; }
+  .repli-corps > div { min-height: 0; overflow: hidden; }
+  /* Replié : rien dedans n'est atteignable au clavier. */
+  .repli:not([data-ouvert]) .repli-corps > div { visibility: hidden; transition: visibility 0s .22s; }
+  .rangs > .lot-reglages { display: contents; }
+  .rangs > .lot-reglages > * { border-top: 1px solid var(--filet); }
+  .rangs > .lot-reglages > .note-reglages { margin: 0; padding: 8px 0; }
+  .rouge, .bouton.rouge { color: var(--erreur); }
 
   /* Sons of the Forest : les étapes pour jouer, cochées quand c'est fait. */
   .etapes-jeu { counter-reset: etape; border-bottom: 1px solid var(--filet); }
@@ -266,8 +303,7 @@
     /* Grande fenêtre : le texte s'arrête à la largeur du contenu, comme tout ce qui est au-dessus. */
     padding-right: max(24px, calc(100% - var(--largeur) - 24px));
     background: var(--tableau); border-top: 1px solid var(--filet); font-size: var(--t1); line-height: 16px; color: var(--texte-2); }
-  .pied .infos, .pied .liens { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; }
-  .pied .lien { font-size: var(--t1); }
+  .pied .infos { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; }
 
   /* ---------- toast, infobulle, fenêtres ---------- */
   .toast { position: fixed; z-index: 40; left: 50%; bottom: 24px; max-width: calc(100% - 32px); padding: 8px 16px; background: var(--choisi); border: 1px solid var(--bord);
@@ -536,6 +572,8 @@
     .app > .contenu { padding: 16px; }
     .pied { position: static; padding: 8px 16px; }
     .acces { grid-template-columns: minmax(0, 1fr); }
+    .copiables { grid-auto-flow: row; }
+    .copiable + .copiable { border-left: 0; border-top: 1px solid var(--filet); }
     .jr-corps { grid-template-columns: minmax(0, 1fr); }
     .jr-liste { flex-direction: row; flex-wrap: wrap; }
     .jr-carte { width: auto; max-width: 220px; }
@@ -552,6 +590,7 @@
   <defs>
     <symbol id="porte-cle" viewBox="0 0 14 22"><path fill-rule="evenodd" d="M7 .75 13.25 5v14A2.25 2.25 0 0 1 11 21.25H3A2.25 2.25 0 0 1 .75 19V5ZM9.25 6.5a2.25 2.25 0 1 0-4.5 0 2.25 2.25 0 1 0 4.5 0Z"/></symbol>
     <symbol id="i-spin" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" d="M12 3a9 9 0 1 0 9 9"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 12 12"><path fill="none" stroke="currentColor" stroke-width="1.5" d="M4.5 2.5 8 6l-3.5 3.5"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
     <!-- Sons of the Forest : sapins dans la brume (vignette du jeu). -->
     <linearGradient id="ciel-foret" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5d6d72"/><stop offset=".8" stop-color="#1a2124"/></linearGradient>
@@ -665,50 +704,32 @@
       <ol class="etapes-jeu" id="etapesSotf"></ol>
     </section>
 
+    <!-- Rangé par usage : les adresses (un clic sur l'une la copie), qui est là, la console, puis
+         ce qui sert rarement (réglages, code, fichiers, administration), replié. -->
     <section class="vue-serveur mc-seul" id="secAcces">
-      <div class="entete-section">
-        <h2>Pour se connecter</h2>
-        <button class="bouton petit" id="btnRetirer" hidden>Retirer l’adresse</button>
-      </div>
-      <div class="rangs">
-        <div class="acces">
-          <span>PC (Java)</span>
-          <span class="valeur"><code id="adrJava">—</code><small>Pas besoin de port</small></span>
-          <span class="boutons"><button class="bouton" data-copie="adrJava" title="Copier l’adresse Java">Copier</button></span>
+      <h2>Pour se connecter</h2>
+      <div class="copiables">
+        <div class="copiable">
+          <span class="lib">PC (Java)</span>
+          <button class="a-copier" data-copie="adrJava" title="Copier l’adresse Java"><code id="adrJava">—</code><span class="indic">Copier</span></button>
+          <small>Pas besoin de port</small>
         </div>
-        <div class="acces">
-          <span>Téléphone (Bedrock)</span>
-          <span class="valeur"><code id="adrBedrock">—</code><small>Port <code id="portBedrock">—</code></small></span>
-          <span class="boutons"><button class="bouton" data-copie="adrBedrock" title="Copier l’adresse Bedrock">Copier l’adresse</button><button class="bouton" data-copie="portBedrock" title="Copier le port Bedrock">Copier le port</button></span>
+        <div class="copiable">
+          <span class="lib">Téléphone (Bedrock)</span>
+          <button class="a-copier" data-copie="adrBedrock" title="Copier l’adresse Bedrock"><code id="adrBedrock">—</code><span class="indic">Copier</span></button>
+          <small>Port <button class="lien port" data-copie="portBedrock" title="Copier le port Bedrock"><code id="portBedrock">—</code></button></small>
         </div>
-        <div class="acces" id="accesConsole" hidden>
-          <span>PS5, Xbox, Switch</span>
-          <span class="valeur"><code id="adrConsole">—</code><small id="aideConsole">Ajouter ce compte en ami, puis onglet Amis</small></span>
-          <span class="boutons"><button class="bouton" id="btnCopieConsole" data-copie="adrConsole" title="Copier le pseudo Xbox du serveur">Copier</button><button class="bouton" id="btnConsoles" hidden>Ouvrir aux consoles</button></span>
+        <div class="copiable" id="accesConsole" hidden>
+          <span class="lib">PS5, Xbox, Switch</span>
+          <button class="a-copier" id="btnCopieConsole" data-copie="adrConsole" title="Copier le pseudo Xbox du serveur"><code id="adrConsole">—</code><span class="indic">Copier</span></button>
+          <small id="aideConsole">Ajouter ce compte en ami, puis onglet Amis</small>
+          <button class="bouton petit" id="btnConsoles" hidden>Ouvrir aux consoles</button>
         </div>
       </div>
     </section>
 
     <section class="vue-serveur mc-seul" id="secJoueurs">
-      <h2>Joueurs connectés<span class="compte"><span id="nbJoueurs">0</span> / <span id="maxJoueurs">20</span></span></h2>
-      <ul class="rangs liste-joueurs" id="chips"></ul>
-    </section>
-
-    <section class="vue-serveur mc-seul absent" id="secReglages">
-      <h2>Réglages</h2>
-      <div class="rangs">
-        <div class="acces">
-          <span>Logo</span>
-          <span class="valeur logo-ligne"><span class="logo-serveur" id="logoCadre"><img id="logoImage" alt="Logo du serveur" hidden></span><small>Dans la liste des serveurs de Minecraft</small></span>
-          <span class="boutons"><button class="bouton" id="btnLogo">Changer</button><button class="bouton" id="btnRetirerLogo" hidden>Retirer</button></span>
-        </div>
-        <div class="acces">
-          <span>Comptes</span>
-          <span class="valeur"><label class="coche"><input type="checkbox" id="verifComptes"> Vérifier les comptes Minecraft</label><small id="verifAide"></small></span>
-        </div>
-      </div>
-      <p class="aide note-reglages" id="reglagesNote"></p>
-      <input type="file" id="fichierLogo" accept="image/png,image/jpeg,image/gif,image/webp,image/bmp" hidden>
+      <div class="ligne-joueurs"><span class="lib">Connectés</span><ul class="liste-joueurs" id="chips"></ul></div>
     </section>
 
     <section class="bas vue-serveur">
@@ -721,18 +742,53 @@
         </form>
       </div>
     </section>
+
+    <section class="vue-serveur repli" id="secGerer">
+      <button class="repli-tete" id="btnGerer" aria-expanded="false" aria-controls="corpsGerer"><svg class="chevron" aria-hidden="true"><use href="#i-chevron"/></svg><span id="titreGerer">Gérer le serveur</span></button>
+      <div class="repli-corps" id="corpsGerer"><div>
+        <div class="rangs">
+          <div class="lot-reglages mc-seul absent" id="secReglages">
+            <div class="acces">
+              <span>Logo</span>
+              <span class="valeur logo-ligne"><span class="logo-serveur" id="logoCadre"><img id="logoImage" alt="Logo du serveur" hidden></span><small>Dans la liste des serveurs de Minecraft</small></span>
+              <span class="boutons"><button class="bouton" id="btnLogo">Changer</button><button class="bouton" id="btnRetirerLogo" hidden>Retirer</button></span>
+            </div>
+            <div class="acces">
+              <span>Comptes</span>
+              <span class="valeur"><label class="coche"><input type="checkbox" id="verifComptes"> Vérifier les comptes Minecraft</label><small id="verifAide"></small></span>
+            </div>
+            <p class="aide note-reglages" id="reglagesNote"></p>
+            <input type="file" id="fichierLogo" accept="image/png,image/jpeg,image/gif,image/webp,image/bmp" hidden>
+          </div>
+          <div class="acces" id="rangCode" hidden>
+            <span>Code d’accès</span>
+            <span class="valeur"><code id="codeAcces">—</code><small>À donner à qui doit rejoindre le serveur</small></span>
+            <span class="boutons"><button class="bouton" data-copie="codeAcces" title="Copier le code d’accès">Copier</button></span>
+          </div>
+          <div class="acces">
+            <span>Fichiers</span>
+            <span class="valeur"><small>Sur ce PC</small></span>
+            <span class="boutons"><button class="bouton" data-ouvrir="sauvegardes">Sauvegardes</button><button class="bouton" data-ouvrir="serveur">Dossier du serveur</button></span>
+          </div>
+          <div class="acces" id="rangAdresse" hidden>
+            <span>Adresse</span>
+            <span class="valeur"><small>Libère l’adresse playit pour un autre serveur. Le monde, le code et le sous-domaine restent.</small></span>
+            <span class="boutons"><button class="bouton" id="btnRetirer">Retirer l’adresse</button></span>
+          </div>
+          <div class="acces" id="rangSupprimer" hidden>
+            <span class="rouge">Supprimer</span>
+            <span class="valeur"><small>Le retire de la liste de tous ceux qui ont son code. Rien n’est effacé.</small></span>
+            <span class="boutons"><button class="bouton rouge" id="btnSupprimer">Supprimer le serveur</button></span>
+          </div>
+        </div>
+      </div></div>
+    </section>
   </div>
 
   <footer class="pied">
     <div class="infos">
       <span id="infoMonde">Monde : pas encore dans le cloud</span>
       <span id="sauvegarde">Aucune sauvegarde</span>
-    </div>
-    <div class="liens">
-      <button class="lien" id="btnCode" hidden>Code d’accès</button>
-      <button class="lien" data-ouvrir="sauvegardes">Sauvegardes</button>
-      <button class="lien" data-ouvrir="serveur">Dossier du serveur</button>
-      <button class="lien danger" id="btnSupprimer" hidden>Supprimer le serveur</button>
     </div>
   </footer>
 </main>
@@ -1023,8 +1079,6 @@
     $("blocJoueurs").hidden = !tourne;
     $("secJoueurs").classList.toggle("absent", !enJeu);   // .vue-serveur : « hidden » suit l'onglet
     $("statJoueurs").textContent = joueurs.length + " / " + (e.maxJoueurs || 20) + " joueurs";
-    $("nbJoueurs").textContent = joueurs.length;
-    $("maxJoueurs").textContent = e.maxJoueurs || 20;
     afficherJoueurs(joueurs);
 
     debut = e.debut || 0;
@@ -1048,11 +1102,12 @@
       : quoi + " : pas encore dans le cloud";
     $("titreConsole").textContent = sotf ? "Journal" : "Console";
     document.querySelector('[data-ouvrir="serveur"]').lastChild.textContent = sotf ? "Dossier de la partie" : "Dossier du serveur";
+    $("titreGerer").textContent = sotf ? "Gérer la partie" : "Gérer le serveur";
     afficherEtapesSotf(e);
     $("btnPseudo").textContent = e.pseudo || "choisir ton pseudo";
     $("btnCreer").hidden = !e.admin;
-    $("btnCode").hidden = !e.serveur.code;
-    $("btnCode").title = "Copier le code d’accès de " + e.serveur.nom + ", à donner aux potes";
+    $("rangCode").hidden = !e.serveur.code;
+    $("codeAcces").textContent = e.serveur.code || "—";
     if (!$("creation").hidden && $("creaSuivi").hidden) verifierCrea();
     suivreJoueurs(e);
   }
@@ -1377,7 +1432,6 @@
     $("adrConsole").textContent = compte || "—";
     $("aideConsole").textContent = compte ? "Ajouter ce compte en ami, puis onglet Amis"
       : ouvert ? "Compte pas encore connecté : l’admin doit héberger une fois" : "Pas encore ouvert aux consoles";
-    $("btnCopieConsole").hidden = !compte;
     $("btnConsoles").hidden = ouvert || !e.admin;
     $("btnConsoles").disabled = e.mode !== "libre" || e.maj || e.majPlugins || e.relais || !!e.reserve || !e.peutChanger;
     $("btnConsoles").title = e.mode === "libre" ? "Ajoute MCXboxBroadcast au serveur pour tout le monde"
@@ -1974,12 +2028,6 @@
     envoyer({ action: "copier", texte: crea.code });
     toast("Code copié");
   });
-  $("btnCode").addEventListener("click", () => {
-    const code = etat.serveur && etat.serveur.code;
-    if (!code) return;
-    envoyer({ action: "copier", texte: code });
-    toast("Code d’accès copié : " + code);
-  });
 
   // ---------- adresse d'un serveur (admin) ----------
   // Serveur sans adresse : une adresse retirée s'il y en a (la sienne d'abord), une neuve s'il en
@@ -2061,7 +2109,7 @@
   function majBoutonRetrait(e) {
     const b = $("btnRetirer");
     // Survie Lagon (principal) : adresse réglée à la main, le Worker refuse de la retirer.
-    b.hidden = !(e.admin && e.serveur.tunnel && e.serveur.id !== "principal" && !e.codeRefuse && e.nuage && e.nuage.pret);
+    $("rangAdresse").hidden = !(e.admin && e.serveur.tunnel && e.serveur.id !== "principal" && !e.codeRefuse && e.nuage && e.nuage.pret);
     b.disabled = e.mode !== "libre" || !!e.reserve || retrait !== null;
     b.title = e.mode !== "libre" ? "Arrête d’abord le serveur : personne ne doit l’héberger."
       : "Libère son adresse playit pour un autre serveur. Son monde, son code et son sous-domaine restent.";
@@ -2123,7 +2171,7 @@
   function majBoutonSuppression(e) {
     const b = $("btnSupprimer");
     // Survie Lagon (principal) : le vrai monde, le Worker refuse de le supprimer.
-    b.hidden = !(e.admin && e.serveur.id !== "principal" && !e.codeRefuse && e.nuage && e.nuage.pret);
+    $("rangSupprimer").hidden = !(e.admin && e.serveur.id !== "principal" && !e.codeRefuse && e.nuage && e.nuage.pret);
     b.disabled = e.mode !== "libre" || !!e.reserve || suppression !== null;
     b.title = e.mode !== "libre" ? "Personne ne doit l’héberger pour le supprimer."
       : "Le retire de la liste de tous ceux qui ont son code. " + (estSotf(e) ? "Sa partie reste gardée" : "Son monde reste gardé") + " dans le cloud.";
@@ -3272,14 +3320,27 @@
     const texte = $(b.dataset.copie).textContent;
     if (!texte || texte === "—") return;
     envoyer({ action: "copier", texte });
-    // Le bouton dit « Copié » un instant, à sa largeur de départ (rien ne bouge autour).
-    if (!b.dataset.libelle) b.dataset.libelle = b.textContent;
-    b.style.minWidth = b.offsetWidth + "px";
+    // « Copié » un instant : sur le bouton, à sa largeur de départ (rien ne bouge autour), ou sur
+    // l'indication d'une valeur qui se copie d'un clic. Le port passe seulement au vert.
+    const cible = b.querySelector(".indic") || (b.classList.contains("bouton") ? b : null);
+    if (cible && !b.dataset.libelle) b.dataset.libelle = cible.textContent;
+    if (cible === b) b.style.minWidth = b.offsetWidth + "px";
     b.classList.add("copie");
-    b.textContent = "Copié";
+    if (cible) cible.textContent = "Copié";
     clearTimeout(b.minuteur);
-    b.minuteur = setTimeout(() => { b.classList.remove("copie"); b.textContent = b.dataset.libelle; b.style.minWidth = ""; }, 1500);
+    b.minuteur = setTimeout(() => { b.classList.remove("copie"); if (cible) cible.textContent = b.dataset.libelle; b.style.minWidth = ""; }, 1500);
   }));
+
+  // « Gérer le serveur » : replié par défaut ; ce PC se souvient s'il l'a laissé ouvert.
+  function ouvrirGerer(ouvert, defiler) {
+    $("secGerer").toggleAttribute("data-ouvert", ouvert);
+    $("btnGerer").setAttribute("aria-expanded", ouvert);
+    try { localStorage.setItem("gererOuvert", ouvert ? "1" : ""); } catch (_) {}
+    // Il s'ouvre sous la console : on le fait venir à l'écran une fois déplié.
+    if (ouvert && defiler) setTimeout(() => $("secGerer").scrollIntoView({ block: "nearest", behavior: "smooth" }), 240);
+  }
+  $("btnGerer").addEventListener("click", () => ouvrirGerer(!$("secGerer").hasAttribute("data-ouvert"), true));
+  try { if (localStorage.getItem("gererOuvert")) ouvrirGerer(true, false); } catch (_) {}
 
   document.querySelectorAll("[data-ouvrir]").forEach((b) =>
     b.addEventListener("click", () => envoyer({ action: "ouvrir", cible: b.dataset.ouvrir })));

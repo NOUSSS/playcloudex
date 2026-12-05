@@ -81,7 +81,8 @@ Pendant que tu héberges :
 
 RÉGLAGES
 --------
-La section "Réglages" de l'onglet Serveur change deux choses :
+Le bloc "Gérer le serveur", en bas de l'onglet Serveur (cliquer dessus
+pour le déplier), change deux choses :
   - Le logo : celui que Minecraft montre dans la liste des serveurs.
     "Changer" prend une image (recadrée au carré, mise en 64 × 64).
   - "Vérifier les comptes Minecraft" : décoché, on entre sans compte
