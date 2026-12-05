@@ -282,6 +282,7 @@
   #modalTexte { margin-bottom: 16px; color: var(--texte-2); overflow-wrap: anywhere; }
   #modalChamp { margin-bottom: 8px; }
   #modal .aide { margin-bottom: 16px; }
+  #modalLogo { margin-bottom: 16px; }
   .row { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 
   /* ---------- création d'un serveur (admin) ---------- */
@@ -739,6 +740,7 @@
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="modalTitre">
     <h3 id="modalTitre"></h3>
     <p id="modalTexte"></p>
+    <span class="logo-serveur plein" id="modalLogo" hidden><img id="modalImage" alt="Nouveau logo"></span>
     <input class="champ" id="modalChamp" hidden maxlength="16" spellcheck="false" autocomplete="off">
     <p class="aide" id="modalAide" hidden></p>
     <div class="row" id="modalBoutons"></div>
@@ -1470,9 +1472,11 @@
 
   // ---------- fenêtres de choix ----------
   let modalEchap = null;
-  function ouvrirModal({ titre, texte, champ, boutons, echap }) {
+  function ouvrirModal({ titre, texte, champ, boutons, echap, image }) {
     $("modalTitre").textContent = titre;
     $("modalTexte").textContent = texte;
+    $("modalLogo").hidden = !image;   // aperçu d'une image (nouveau logo du serveur)
+    if (image) $("modalImage").src = image;
     $("modalChamp").hidden = !champ;
     $("modalAide").hidden = !champ;
     $("modalAide").className = "aide";
@@ -2180,14 +2184,20 @@
       titre: voulu ? "Vérifier les comptes ?" : "Ne plus vérifier les comptes ?",
       texte: (voulu ? "Seuls les comptes Minecraft achetés pourront entrer. "
         : "N’importe qui connaissant l’adresse pourra entrer sous le pseudo de son choix, le tien compris. ")
-        + "Chaque joueur retrouve l’inventaire et la position qu’il avait la dernière fois que ce réglage était le même, ou repart de zéro.",
+        + "Rien n’est effacé : chaque joueur retrouve l’inventaire et la position qu’il avait la dernière fois que ce réglage était le même, ou repart de zéro.",
       boutons: [{ texte: "Annuler", action: () => {} },
                 { texte: voulu ? "Vérifier" : "Ne plus vérifier", style: voulu ? "" : "danger", action: () => changerReglages({ verifComptes: voulu }) }]
     });
   });
 
   $("btnLogo").addEventListener("click", () => $("fichierLogo").click());
-  $("btnRetirerLogo").addEventListener("click", () => changerReglages({ logo: "" }));
+  // Logo changé ou retiré : toujours confirmé, un clic de travers ne change rien.
+  const pourQui = () => etat.mode === "moi" ? "au prochain démarrage du serveur" : "pour tout le monde";
+  $("btnRetirerLogo").addEventListener("click", () => ouvrirModal({
+    titre: "Retirer le logo ?",
+    texte: "Minecraft montrera son icône par défaut dans la liste des serveurs, " + pourQui() + ".",
+    boutons: [{ texte: "Annuler", action: () => {} }, { texte: "Retirer", style: "danger", action: () => changerReglages({ logo: "" }) }]
+  }));
   // L'image choisie, recadrée au carré par le centre et mise en 64 × 64 (taille exigée par Minecraft).
   $("fichierLogo").addEventListener("change", async () => {
     const fichier = $("fichierLogo").files[0];
@@ -2202,7 +2212,13 @@
       g.imageSmoothingEnabled = cote > 64;   // petite image (pixel art) : agrandie sans flou
       g.imageSmoothingQuality = "high";
       g.drawImage(image, (image.width - cote) / 2, (image.height - cote) / 2, cote, cote, 0, 0, 64, 64);
-      changerReglages({ logo: toile.toDataURL("image/png").split(",")[1] });
+      const png = toile.toDataURL("image/png");
+      ouvrirModal({
+        titre: "Utiliser ce logo ?",
+        texte: "Il remplacera celui de la liste des serveurs de Minecraft, " + pourQui() + ".",
+        image: png,
+        boutons: [{ texte: "Annuler", action: () => {} }, { texte: "Utiliser ce logo", style: "vert", action: () => changerReglages({ logo: png.split(",")[1] }) }]
+      });
     } catch {
       toast("Image illisible : choisis un PNG, un JPEG ou un GIF.");
     }
