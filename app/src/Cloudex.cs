@@ -655,7 +655,7 @@ namespace SurvieGifi
                     minuteurNuage.Start();
                     TicNuage();
                     if (options.CodeTest != null) AjouterCode(options.CodeTest);
-                    if (options.AdresseTest != null || options.AdresseLibreTest) PlusTard(5, () => DonnerAdresse(options.AdresseTest, options.AdresseLibreTest));
+                    if (options.AdresseTest != null || options.AdresseLibreTest) PlusTard(5, () => DonnerAdresse(options.AdresseTest, options.AdresseLibreTest, false));
                     if (options.RetraitTest) PlusTard(5, RetirerAdresse);
                     if (options.CreationTest != null)
                     {
@@ -673,6 +673,7 @@ namespace SurvieGifi
                             { "id", p[0] }, { "nom", "Essai " + p[0] }, { "version", p.Length > 1 ? p[1] : null },
                             { "jeu", p.Length > 1 && p[1] == "sotf" ? "sotf" : null },
                             { "tunnel", p.Skip(2).Contains("tunnel") }, { "de", de }, { "libre", p.Skip(2).Contains("libre") },
+                            { "relais", p.Skip(2).Contains("relais") },
                             { "reglages", reglages }
                         }));
                     }
@@ -768,7 +769,7 @@ namespace SurvieGifi
                     InfosAdresses();
                     break;
                 case "donnerAdresse":
-                    DonnerAdresse(Json.Texte(message, "de"), Json.Vrai(message, "libre"));
+                    DonnerAdresse(Json.Texte(message, "de"), Json.Vrai(message, "libre"), Json.Vrai(message, "relais"));
                     break;
                 case "retirerAdresse":
                     RetirerAdresse();
@@ -900,7 +901,7 @@ namespace SurvieGifi
                 { "serveur", actuel == null ? null : new Dictionary<string, object>
                     {
                         { "id", actuel.Id }, { "nom", actuel.Nom }, { "adresses", actuel.Adresses }, { "tunnel", actuel.Tunnel },
-                        { "jeu", actuel.Jeu ?? "minecraft" },
+                        { "relais", actuel.SurRelais }, { "jeu", actuel.Jeu ?? "minecraft" },
                         { "code", EstAdmin ? actuel.Code : null }   // l'admin le copie pour le donner aux potes
                     } },
                 { "sotf", !EstSotf ? null : new Dictionary<string, object>
@@ -1062,7 +1063,8 @@ namespace SurvieGifi
                 Version = Json.Texte(m, "version"), Tunnel = !sotf && Json.Vrai(m, "tunnel"),
                 Reglages = ReglagesServeur.Depuis(Json.Dico(m, "reglages"))
             };
-            if (c.Tunnel && !string.IsNullOrEmpty(Json.Texte(m, "de"))) c.PrendreAdresseDe = Json.Texte(m, "de");
+            if (c.Tunnel && Json.Vrai(m, "relais")) c.Relais = true;
+            else if (c.Tunnel && !string.IsNullOrEmpty(Json.Texte(m, "de"))) c.PrendreAdresseDe = Json.Texte(m, "de");
             else if (c.Tunnel && Json.Vrai(m, "libre")) c.AdresseLibre = true;
             annulCreation = new CancellationTokenSource();
             c.Annulation = annulCreation.Token;
@@ -1085,7 +1087,7 @@ namespace SurvieGifi
             else Journal("[Appli] Création du serveur « " + c.Nom + " » (Minecraft " + c.Version +
                 (c.Tunnel ? ", " + c.Id + ".exemple.com" : ", sans tunnel") +
                 (c.PrendreAdresseDe != null ? ", adresse reprise à « " + c.PrendreAdresseDe + " »" : "") +
-                (c.AdresseLibre ? ", adresse retirée reprise" : "") + ")…");
+                (c.AdresseLibre ? ", adresse retirée reprise" : "") + (c.Relais ? ", par le relais" : "") + ")…");
 
             Dictionary<string, object> d = null;
             string erreur = null;
@@ -1110,7 +1112,7 @@ namespace SurvieGifi
                 Journal("[Appli] La partie est vide : le premier qui l'héberge y mettra la plus récente des parties multijoueur de son jeu.");
             if (c.PrendreAdresseDe != null)
                 Journal("[Appli] « " + c.PrendreAdresseDe + " » n'a plus d'adresse : son monde reste dans le cloud, et on ne le rejoint plus que depuis le PC qui l'héberge.");
-            if (apercu && c.Tunnel) ApercuAdresseDonnee(c.Id, c.PrendreAdresseDe, c.AdresseLibre);
+            if (apercu && c.Tunnel) ApercuAdresseDonnee(c.Id, c.PrendreAdresseDe, c.AdresseLibre, c.Relais);
             foreach (var remarque in c.Remarques) Journal("[Appli] À noter : " + remarque + ".");
             PosterCreation(new Dictionary<string, object>
             {
@@ -1120,6 +1122,8 @@ namespace SurvieGifi
             if (apercu) { EnvoyerEtat(); return; }
             var s = new InfosServeur { Id = c.Id, Code = c.Code };
             s.MajDepuis(d);
+            // La réponse de l'admin ne donne que le nom de l'emplacement : le détail vient de /serveur, relu avant d'héberger.
+            if (c.Relais && !string.IsNullOrEmpty(Json.Texte(d, "relais"))) { s.Tunnel = true; s.SurRelais = true; }
             MesServeurs.Ajouter(s);
             var donneur = c.PrendreAdresseDe != null ? MesServeurs.Trouver(c.PrendreAdresseDe) : null;
             if (donneur != null) RafraichirServeur(donneur);
@@ -1151,7 +1155,7 @@ namespace SurvieGifi
                 return new Dictionary<string, object>();
             }
             var etapes = new List<string[]> { new[] { "verif", "Vérification du nom et de l'adresse…" } };
-            if (c.Tunnel && c.PrendreAdresseDe == null && !c.AdresseLibre) etapes.Add(new[] { "playit", "Valide l'ajout du tunnel sur playit.gg (une page vient de s'ouvrir dans ton navigateur)." });
+            if (c.Tunnel && !c.Relais && c.PrendreAdresseDe == null && !c.AdresseLibre) etapes.Add(new[] { "playit", "Valide l'ajout du tunnel sur playit.gg (une page vient de s'ouvrir dans ton navigateur)." });
             etapes.Add(new[] { "telechargement", "1/5 : Paper " + c.Version + " build 12…" });
             etapes.Add(new[] { "lancement", "Premier lancement de Paper (création du monde)…" });
             etapes.Add(new[] { "enregistrement", "Enregistrement du serveur…" });
@@ -1191,6 +1195,8 @@ namespace SurvieGifi
             reponse["tunnels"] = avec.Count;
             reponse["max"] = max > 0 ? max : 2;
             reponse["adresses"] = avec.ToArray();
+            // Emplacements libres du relais (VPS) : passent avant tout le reste, sans limite de playit.
+            reponse["relais"] = Json.Nombre(registre, "relaisLibres");
             // Les clés des adresses retirées ne quittent pas ce PC : seulement d'où elles viennent.
             reponse["libres"] = Playit.Liste(registre, "adressesLibres").Select(a => (object)new Dictionary<string, object>
                 { { "de", Json.Texte(a, "de") }, { "nom", Json.Texte(a, "nom") ?? Json.Texte(a, "de") } }).ToArray();
@@ -1202,6 +1208,7 @@ namespace SurvieGifi
         // Aperçu : Survie Lagon (adresse à la main) et Créatif ont les deux adresses de playit gratuit.
         // Ce qu'on retire ou donne dans l'aperçu y reste jusqu'à sa fermeture.
         readonly List<Dictionary<string, object>> apercuLibres = new List<Dictionary<string, object>>();
+        int apercuRelais = 7;   // emplacements libres du relais dans l'aperçu
 
         Dictionary<string, object> RegistreApercu()
         {
@@ -1209,18 +1216,19 @@ namespace SurvieGifi
             foreach (var s in MesServeurs.Liste)
             {
                 var d = new Dictionary<string, object> { { "nom", s.Nom } };
-                if (s.Tunnel) d["playit"] = "x";
+                if (s.Tunnel && !s.SurRelais) d["playit"] = "x";
                 if (s.Id != "principal") d["dns"] = s.Id + ".exemple.com";
                 serveurs[s.Id] = d;
             }
-            return new Dictionary<string, object> { { "playitMax", 2 }, { "serveurs", serveurs }, { "adressesLibres", apercuLibres.ToArray() } };
+            return new Dictionary<string, object> { { "playitMax", 2 }, { "serveurs", serveurs }, { "adressesLibres", apercuLibres.ToArray() }, { "relaisLibres", apercuRelais } };
         }
 
         // Aperçu : « id » vient d'avoir une adresse, retirée (la sienne d'abord) ou prise à « de ».
-        void ApercuAdresseDonnee(string id, string de, bool libre)
+        void ApercuAdresseDonnee(string id, string de, bool libre, bool relais)
         {
             var s = MesServeurs.Trouver(id);
-            if (s != null) s.Tunnel = true;
+            if (s != null) { s.Tunnel = true; s.SurRelais = relais; }
+            if (relais) { apercuRelais = Math.Max(0, apercuRelais - 1); EnvoyerEtat(); return; }
             var donneur = de != null ? MesServeurs.Trouver(de) : null;
             if (donneur != null) donneur.Tunnel = false;
             if (libre && de == null && apercuLibres.Count > 0)
@@ -1249,23 +1257,24 @@ namespace SurvieGifi
         // à valider ; sinon une toute neuve (nouvel agent validé sur playit.gg) s'il en reste ;
         // sinon celle du serveur « de », qui garde son monde mais n'est plus joignable que depuis
         // le PC qui l'héberge.
-        async void DonnerAdresse(string de, bool libre)
+        async void DonnerAdresse(string de, bool libre, bool relais)
         {
             var s = actuel;
             if (!EstAdmin || s == null || s.Tunnel || adresseEnCours) return;
             if (de == "") de = null;
+            if (relais) { de = null; libre = false; }
             if (de != null) libre = false;
             adresseEnCours = true;
             annulAdresse = new CancellationTokenSource();
             var jetonAdresse = annulAdresse.Token;
-            Journal("[Appli] " + (de != null ? "L'adresse de « " + de + " » passe à « " + s.Nom + " »…"
+            Journal("[Appli] " + (relais ? "« " + s.Nom + " » prend un emplacement du relais…" : de != null ? "L'adresse de « " + de + " » passe à « " + s.Nom + " »…"
                 : libre ? "« " + s.Nom + " » reprend une adresse retirée…" : "Nouvelle adresse pour « " + s.Nom + " »…"));
             string erreur = null;
             bool annule = false;
             try
             {
-                if (apercu) await Task.Delay(de != null || libre ? 1500 : 4000, jetonAdresse);
-                else await Task.Run(() => DonnerAdresseCloud(s, de, libre, jetonAdresse));
+                if (apercu) await Task.Delay(de != null || libre || relais ? 1500 : 4000, jetonAdresse);
+                else await Task.Run(() => DonnerAdresseCloud(s, de, libre, relais, jetonAdresse));
             }
             catch (OperationCanceledException) { annule = true; }
             catch (AccesRefuseException) { erreur = "la clé d'admin de ce PC est refusée par le cloud"; }
@@ -1281,13 +1290,13 @@ namespace SurvieGifi
             Journal("[Appli] « " + s.Nom + " » a maintenant une adresse : elle marchera dès son prochain démarrage.");
             if (de != null) Journal("[Appli] « " + de + " » n'a plus d'adresse : son monde reste dans le cloud, et on ne le rejoint plus que depuis le PC qui l'héberge.");
             PosterAdresse(new Dictionary<string, object> { { "fini", true }, { "de", de } });
-            if (apercu) { ApercuAdresseDonnee(s.Id, de, libre); return; }
+            if (apercu) { ApercuAdresseDonnee(s.Id, de, libre, relais); return; }
             RafraichirServeur(s);
             var donneur = de != null ? MesServeurs.Trouver(de) : null;
             if (donneur != null) RafraichirServeur(donneur);
         }
 
-        void DonnerAdresseCloud(InfosServeur s, string de, bool libre, CancellationToken jeton)
+        void DonnerAdresseCloud(InfosServeur s, string de, bool libre, bool relais, CancellationToken jeton)
         {
             var r = Nuage.Appeler("GET", "/admin/serveurs", null, null, Admin.Cle, 15000, "");
             var enregistre = Json.Dico(Json.Dico(r.Donnees, "serveurs"), s.Id);
@@ -1298,7 +1307,8 @@ namespace SurvieGifi
                 { "id", s.Id }, { "dns", dns != null && dns.EndsWith(".exemple.com") ? dns.Substring(0, dns.Length - ".exemple.com".Length) : s.Id }
             };
             string fichier = null;
-            if (de != null) corps["prendreAdresseDe"] = de;
+            if (relais) corps["relais"] = "libre";
+            else if (de != null) corps["prendreAdresseDe"] = de;
             else if (libre) corps["adresseLibre"] = true;
             else
             {
@@ -1326,7 +1336,7 @@ namespace SurvieGifi
                 catch { }
             }
             // Un Worker d'avant les adresses retirées ignore adresseLibre et répond « ok » sans clé.
-            if (string.IsNullOrEmpty(Json.Texte(reponse.Donnees, "playit")))
+            if (string.IsNullOrEmpty(Json.Texte(reponse.Donnees, relais ? "relais" : "playit")))
                 throw new Exception("le cloud n'a pas donné d'adresse (Worker pas à jour ? redéploie-le)");
         }
 

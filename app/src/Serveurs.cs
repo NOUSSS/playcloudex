@@ -17,7 +17,8 @@ namespace SurvieGifi
     {
         public string Id, Nom, Code;
         public Dictionary<string, object> Adresses = new Dictionary<string, object>();
-        public bool Tunnel;   // le serveur a un tunnel playit (sinon : joignable seulement depuis le PC qui héberge)
+        public bool Tunnel;   // le serveur a un tunnel playit ou le relais (sinon : joignable seulement depuis le PC qui héberge)
+        public bool SurRelais;   // son adresse est un emplacement du relais (VPS) : rien à retirer
         public string Jeu;    // « sotf » : une partie de Sons of the Forest (voir Sotf.cs) ; sinon Minecraft
 
         public bool Sotf { get { return Jeu == "sotf"; } }
@@ -31,6 +32,7 @@ namespace SurvieGifi
                 Code = Json.Texte(d, "code"),
                 Adresses = Json.Dico(d, "adresses") ?? new Dictionary<string, object>(),
                 Tunnel = Json.Vrai(d, "tunnel"),
+                SurRelais = Json.Vrai(d, "relais"),
                 Jeu = Json.Texte(d, "jeu")
             };
         }
@@ -39,7 +41,7 @@ namespace SurvieGifi
         {
             return new Dictionary<string, object>
             {
-                { "id", Id }, { "nom", Nom }, { "code", Code }, { "adresses", Adresses }, { "tunnel", Tunnel }, { "jeu", Jeu }
+                { "id", Id }, { "nom", Nom }, { "code", Code }, { "adresses", Adresses }, { "tunnel", Tunnel }, { "relais", SurRelais }, { "jeu", Jeu }
             };
         }
 
@@ -53,6 +55,7 @@ namespace SurvieGifi
             string playit = Json.Texte(d, "playit");
             var relais = Json.Dico(d, "relais");
             Tunnel = !string.IsNullOrEmpty(playit) || relais != null;
+            SurRelais = relais != null;
             var local = ServeurLocal.Pour(Id);
             try
             {

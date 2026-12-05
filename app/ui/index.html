@@ -826,7 +826,7 @@
           <label class="champ-form plein" id="champId"><span class="crea-mc">Adresse</span><span class="crea-sotf">Identifiant</span>
             <span class="suffixe"><input class="champ" id="creaId" maxlength="32" spellcheck="false" placeholder="survie2"><span id="creaDomaine" class="crea-mc">.exemple.com</span></span>
           </label>
-          <label class="coche plein crea-mc"><input type="checkbox" id="creaTunnel" checked> Joignable par internet (tunnel playit.gg)</label>
+          <label class="coche plein crea-mc"><input type="checkbox" id="creaTunnel" checked> Joignable par internet</label>
           <div class="plein reprise crea-mc" id="blocReprise" hidden>
             <p class="note" id="repriseTexte"></p>
             <label class="champ-form" id="champDe">Prendre l’adresse de<select class="champ" id="creaDe"></select></label>
@@ -1807,6 +1807,14 @@
   // tient le DNS peuvent bouger (pas Survie Lagon).
   function majReprise(tunnel) {
     const i = infosCrea;
+    // Un emplacement libre du relais (VPS) passe avant tout : ni playit.gg ni adresse à reprendre.
+    if (tunnel && i && !i.erreur && i.relais > 0) {
+      $("blocReprise").hidden = false;
+      $("blocReprise").classList.add("libre");
+      $("champDe").hidden = true;
+      $("repriseTexte").textContent = "Il prend un emplacement du relais : rien à valider sur playit.gg (" + i.relais + " libre" + (i.relais > 1 ? "s" : "") + ").";
+      return { plein: false, relais: true };
+    }
     const libres = (tunnel && i && !i.erreur && i.libres) || [];
     const libre = libres.find((a) => a.de === $("creaId").value.trim()) || libres[0];   // celle que prendra le Worker
     const plein = !!(tunnel && i && !i.erreur && i.max && !libre && i.tunnels >= i.max);
@@ -1880,10 +1888,11 @@
     } else {
       const c = { nom: $("creaNom").value.trim(), id: $("creaId").value.trim(), version: $("creaVersion").value, tunnel: $("creaTunnel").checked };
       const reprise = majReprise(c.tunnel);
+      c.relais = !!reprise.relais;
       c.libre = !!reprise.libre;
       c.de = reprise.plein ? $("creaDe").value || null : null;
       const donneur = c.de && (infosCrea.adresses || []).find((a) => a.id === c.de);
-      crea = { tunnel: c.tunnel, de: donneur ? donneur.nom : null, libre: c.libre, nom: c.nom, etape: "verif", texte: "", fait: 0, total: 0 };
+      crea = { tunnel: c.tunnel, de: donneur ? donneur.nom : null, libre: c.libre, relais: c.relais, nom: c.nom, etape: "verif", texte: "", fait: 0, total: 0 };
       message = Object.assign({ action: "creer", reglages: reglagesCrea() }, c);
     }
     $("creaTitre").textContent = "Création de « " + crea.nom + " »";
@@ -1906,7 +1915,7 @@
   function afficherSuivi() {
     const sotf = crea.jeu === "sotf";
     const etapes = sotf ? ETAPES.filter(([cle]) => cle === "enregistrement")
-      : ETAPES.filter(([cle]) => cle !== "playit" || (crea.tunnel && !crea.de && !crea.libre));
+      : ETAPES.filter(([cle]) => cle !== "playit" || (crea.tunnel && !crea.de && !crea.libre && !crea.relais));
     const i = etapes.findIndex(([cle]) => cle === crea.etape);
     // La liste n'est refaite qu'au changement d'étape : la progression se met à jour en place.
     const cle = [crea.etape, !!crea.lien, crea.erreur, crea.fin].join("|");
@@ -1957,7 +1966,7 @@
         ? "Donne ce code à tes potes (avec « Cloudex.zip » s’ils n’ont pas encore l’appli). La partie est vide pour l’instant : le premier qui l’héberge y met la plus récente des parties multijoueur de son jeu (créée en hôte et sauvegardée au moins une fois). Ensuite, chacun l’héberge à son tour avec son personnage."
         : crea.fin
         ? "Donne ce code à tes potes (avec « Cloudex.zip » s’ils n’ont pas encore l’appli). Le serveur démarre maintenant chez toi pour envoyer son monde dans le cloud"
-          + (crea.adresse ? " ; son adresse " + crea.adresse + " sera prête dès que le tunnel playit sera en ligne." : ".")
+          + (crea.adresse ? " ; son adresse " + crea.adresse + " sera prête dès que le tunnel sera en ligne." : ".")
           + " Arrête-le quand tu veux."
           + (crea.de ? " « " + crea.de + " » n’a plus d’adresse : son monde reste dans le cloud, et tu pourras lui en redonner une." : "")
         : "";
@@ -2047,6 +2056,11 @@
     const titre = titreAdresse(), annuler = { texte: "Annuler", action: () => { adresse = null; } };
     if (m.erreur) { ouvrirModal({ titre, texte: "Impossible de lire les adresses : " + m.erreur, boutons: [{ texte: "Fermer", action: () => { adresse = null; } }] }); return; }
     const sienne = "Son adresse sera " + m.pour + ".";
+    if (m.relais > 0) {
+      ouvrirModal({ titre, texte: sienne + " Il prend un emplacement du relais : rien à valider sur playit.gg.",
+        boutons: [annuler, { texte: "Lui donner l’adresse", style: "vert", action: () => donnerAdresse(null, false, true) }] });
+      return;
+    }
     const libres = m.libres || [];
     const libre = libres.find((a) => a.de === etat.serveur.id) || libres[0];   // celle que prendra le Worker
     if (libre) {
@@ -2074,12 +2088,12 @@
       boutons: [annuler].concat(cessibles.map((a) => ({ texte: "Prendre celle de « " + a.nom + " »", style: "vert", action: () => donnerAdresse(a) }))) });
   }
 
-  function donnerAdresse(a, libre) {
+  function donnerAdresse(a, libre, relais) {
     adresse = "encours";
     adresseDe = a;
-    ouvrirModal({ titre: titreAdresse(), texte: a ? "L’adresse de « " + a.nom + " » passe à ce serveur…" : libre ? "Reprise de l’adresse retirée…" : "Connexion à playit.gg…",
+    ouvrirModal({ titre: titreAdresse(), texte: relais ? "Réservation d’un emplacement du relais…" : a ? "L’adresse de « " + a.nom + " » passe à ce serveur…" : libre ? "Reprise de l’adresse retirée…" : "Connexion à playit.gg…",
       boutons: [{ texte: "Annuler", action: () => { envoyer({ action: "annulerAdresse" }); return false; } }], echap: false });
-    envoyer({ action: "donnerAdresse", de: a ? a.id : null, libre: !!libre });
+    envoyer({ action: "donnerAdresse", de: a ? a.id : null, libre: !!libre, relais: !!relais });
     return false;   // la fenêtre reste ouverte : elle suit l'appli
   }
 
@@ -2108,8 +2122,9 @@
 
   function majBoutonRetrait(e) {
     const b = $("btnRetirer");
-    // Survie Lagon (principal) : adresse réglée à la main, le Worker refuse de la retirer.
-    $("rangAdresse").hidden = !(e.admin && e.serveur.tunnel && e.serveur.id !== "principal" && !e.codeRefuse && e.nuage && e.nuage.pret);
+    // Survie Lagon (principal) : adresse réglée à la main, le Worker refuse de la retirer. Le relais
+    // n'a pas de limite : rien à libérer (la suppression rend l'emplacement).
+    $("rangAdresse").hidden = !(e.admin && e.serveur.tunnel && !e.serveur.relais && e.serveur.id !== "principal" && !e.codeRefuse && e.nuage && e.nuage.pret);
     b.disabled = e.mode !== "libre" || !!e.reserve || retrait !== null;
     b.title = e.mode !== "libre" ? "Arrête d’abord le serveur : personne ne doit l’héberger."
       : "Libère son adresse playit pour un autre serveur. Son monde, son code et son sous-domaine restent.";
@@ -2181,7 +2196,8 @@
     const sotf = estSotf(etat);
     ouvrirModal({ titre: titreSuppression(), texte: "Il disparaîtra de la liste de tous ceux qui ont son code, et ce code ne marchera plus. "
       + (sotf ? "Sa partie reste gardée" : "Son monde reste gardé") + " dans le cloud : on peut le remettre plus tard (serveurs.ps1 -Restaurer)"
-      + (etat.serveur.tunnel ? ", et son adresse playit est mise de côté pour un autre serveur." : "."),
+      + (etat.serveur.relais ? ", et son emplacement du relais se libère pour un autre serveur."
+        : etat.serveur.tunnel ? ", et son adresse playit est mise de côté pour un autre serveur." : "."),
       boutons: [{ texte: "Annuler", action: () => {} }, { texte: "Supprimer", style: "danger", action: supprimerServeur }] });
   }
 

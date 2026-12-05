@@ -178,6 +178,14 @@ function relaisDe(registre, s) {
   return e ? { hote: r.hote, dns: r.dns, port: r.port, cle: r.cle, service: s.relais, jeton: e.jeton, java: e.java, bedrock: e.bedrock } : null;
 }
 
+// Emplacements du relais qu'aucun serveur n'a (supprimés compris), du plus petit numéro au plus grand.
+function emplacementsLibres(registre) {
+  const tous = { ...(registre.supprimes || {}), ...registre.serveurs };
+  const pris = new Set(Object.values(tous).map((s) => s && s.relais).filter(Boolean));
+  return Object.keys((registre.relais && registre.relais.emplacements) || {})
+    .filter((e) => !pris.has(e)).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+}
+
 const portValide = (p) => Number.isInteger(p) && p >= 1 && p <= 65535;
 
 // Réglage du relais envoyé par l'admin (serveurs.ps1 -ConfigRelais) : null s'il ne tient pas.
@@ -419,7 +427,7 @@ async function noterConsole(env, id, pseudo) {
 
 async function routesAdmin(req, env, url) {
   const registre = await lireRegistre(env, true);
-  if (url.pathname === "/admin/serveurs" && req.method === "GET") return json({ ...registre, playitMax: registre.playitMax || PLAYIT_MAX });
+  if (url.pathname === "/admin/serveurs" && req.method === "GET") return json({ ...registre, playitMax: registre.playitMax || PLAYIT_MAX, relaisLibres: emplacementsLibres(registre).length });
   if (url.pathname === "/admin/serveur" && req.method === "POST") {
     const corps = await req.json().catch(() => ({}));
     if (!idValide(corps.id)) return json({ erreur: "id" }, 400);
@@ -460,8 +468,18 @@ async function routesAdmin(req, env, url) {
       s.dns = nom;
     }
     // relais : emplacement du relais (« e1 »…) que prend le serveur, libre (aucun autre serveur
-    // ne l'a, supprimés compris : ils le gardent jusqu'à ce qu'on le leur retire) ; null : aucun.
+    // ne l'a, supprimés compris) ; « libre » : le premier libre (création et « Lui donner une
+    // adresse » dans l'appli) ; null : aucun.
     if (corps.relais === null) delete s.relais;
+    else if (corps.relais === "libre") {
+      if (corps.playit !== undefined || corps.prendreAdresseDe !== undefined || corps.adresseLibre) return json({ erreur: "donneur" }, 400);
+      if (!s.dns) return json({ erreur: "sous-domaine" }, 400);
+      if (!env.CF_DNS) return json({ erreur: "jeton-dns" }, 409);
+      if (s.playit || s.relais) return json({ erreur: "deja-adresse" }, 409);
+      const libre = emplacementsLibres(registre)[0];
+      if (!libre) return json({ erreur: "relais-plein" }, 409);
+      s.relais = libre;
+    }
     else if (corps.relais !== undefined) {
       const emplacements = (registre.relais && registre.relais.emplacements) || {};
       if (typeof corps.relais !== "string" || !Object.prototype.hasOwnProperty.call(emplacements, corps.relais)) return json({ erreur: "relais" }, 400);
@@ -478,7 +496,7 @@ async function routesAdmin(req, env, url) {
       if (!s.dns) return json({ erreur: "sous-domaine" }, 400);
       if (!env.CF_DNS) return json({ erreur: "jeton-dns" }, 409);
       // Son propre agent ne doit pas se perdre en route.
-      if (s.playit) return json({ erreur: "deja-adresse" }, 409);
+      if (s.playit || s.relais) return json({ erreur: "deja-adresse" }, 409);
       const refus = await refusCession(env, registre, de);
       if (refus) return json({ ...refus, donneur: de }, 409);
     }
@@ -489,7 +507,7 @@ async function routesAdmin(req, env, url) {
       if (corps.playit !== undefined) return json({ erreur: "donneur" }, 400);
       if (!s.dns) return json({ erreur: "sous-domaine" }, 400);
       if (!env.CF_DNS) return json({ erreur: "jeton-dns" }, 409);
-      if (s.playit) return json({ erreur: "deja-adresse" }, 409);
+      if (s.playit || s.relais) return json({ erreur: "deja-adresse" }, 409);
       const liste = adressesLibres(registre);
       libre = liste.find((a) => a.de === corps.id) || liste[0];
       if (!libre) return json({ erreur: "pas-de-libre" }, 409);
@@ -584,8 +602,8 @@ async function routesAdmin(req, env, url) {
     if (corps.id === "principal") return json({ erreur: "principal" }, 409);
     const s = registre.serveurs[corps.id];
     if (s.playit && !s.dns) return json({ erreur: "dns-manuel" }, 409);
-    // Un serveur sur le relais garde son emplacement (rendu avec lui par /admin/restaurer, qui
-    // remet son DNS au prochain hébergement) ; seules ses entrées DNS partent.
+    // Un serveur sur le relais rend son emplacement (noté dans relaisAvant : /admin/restaurer le
+    // lui redonne s'il est encore libre) et ses entrées DNS partent.
     const dnsRelais = !s.playit && !!s.relais && !!s.dns;
     if ((s.playit || dnsRelais) && !env.CF_DNS) return json({ erreur: "jeton-dns" }, 409);
     const avant = await quiHeberge(env, corps.id).catch(() => ({ pseudo: "?" }));   // dans le doute, on n'y touche pas
@@ -632,15 +650,27 @@ async function routesAdmin(req, env, url) {
         await ecrireRegistre(env, r);
       }
     }
+    if (s.relais) {
+      const r = await lireRegistre(env, true);
+      const parti = (r.supprimes || {})[corps.id];
+      if (parti && parti.relais) {
+        parti.relaisAvant = parti.relais;
+        delete parti.relais;
+        parti.adresses = {};
+        await ecrireRegistre(env, r);
+      }
+    }
     return json({ ok: true, id: corps.id });
   }
-  // Remet un serveur supprimé dans la liste, avec son code et ses mondes (sans adresse : « Lui
-  // donner une adresse » la lui rend).
+  // Remet un serveur supprimé dans la liste, avec son code et ses mondes. Il reprend son
+  // emplacement du relais s'il est encore libre ; sinon, ou avec playit, il revient sans adresse
+  // (« Lui donner une adresse » lui en redonne une).
   if (url.pathname === "/admin/restaurer" && req.method === "POST") {
     const corps = await req.json().catch(() => ({}));
     const supprimes = registre.supprimes || {};
     if (!idValide(corps.id) || !supprimes[corps.id] || registre.serveurs[corps.id]) return json({ erreur: "absent" }, 404);
-    const { supprime, ...s } = supprimes[corps.id];
+    const { supprime, relaisAvant, ...s } = supprimes[corps.id];
+    if (relaisAvant && !s.relais && !s.playit && emplacementsLibres(registre).includes(relaisAvant)) s.relais = relaisAvant;
     registre.serveurs[corps.id] = { ...s, maj: Date.now() };
     delete supprimes[corps.id];
     await ecrireRegistre(env, registre);

@@ -1,7 +1,8 @@
 // Création d'un serveur depuis l'appli, réservée à l'admin (sa clé n'est que sur son PC,
 // dans app\src\cle-admin.txt, jamais distribuée) :
 // 1. le Worker vérifie l'identifiant et le sous-domaine (rien n'est encore enregistré) ;
-// 2. l'admin valide un nouvel agent playit sur playit.gg : on en récupère la clé. S'il a
+// 2. s'il reste un emplacement libre sur le relais (VPS), le Worker le donne à l'étape 5,
+//    sans rien à valider. Sinon, l'admin valide un nouvel agent playit sur playit.gg : on en récupère la clé. S'il a
 //    retiré d'avance l'adresse d'un serveur, le nouveau la reprend à l'étape 5, sans rien à
 //    valider. Quand le compte playit n'en permet pas plus, il choisit plutôt un serveur dont
 //    l'adresse (l'agent) passera au nouveau à l'étape 5 : celui-là garde son monde, mais plus
@@ -291,6 +292,7 @@ namespace SurvieGifi
         public bool Tunnel;
         public string PrendreAdresseDe;                        // serveur dont l'adresse passe à celui-ci (null : nouvel agent)
         public bool AdresseLibre;                              // reprend une adresse retirée par l'admin (registre.adressesLibres)
+        public bool Relais;                                    // prend un emplacement libre du relais (VPS), sans playit
         public ReglagesServeur Reglages = new ReglagesServeur();
         public readonly List<string> Remarques = new List<string>();   // réglages qui n'ont pas pris
         public string Code;                                    // code d'accès, une fois enregistré
@@ -323,7 +325,7 @@ namespace SurvieGifi
             Verifier(Nuage.Appeler("POST", "/admin/serveur", corps, null, Admin.Cle, 30000, ""));
 
             string clePlayit = null;
-            if (Tunnel && PrendreAdresseDe == null && !AdresseLibre) clePlayit = ClePlayit(FichierPlayit);
+            if (Tunnel && !Relais && PrendreAdresseDe == null && !AdresseLibre) clePlayit = ClePlayit(FichierPlayit);
 
             string temp = Dossier + ".creation";
             if (Directory.Exists(temp)) Directory.Delete(temp, true);
@@ -342,7 +344,8 @@ namespace SurvieGifi
                 throw;
             }
 
-            Etape("enregistrement", PrendreAdresseDe != null && Tunnel
+            Etape("enregistrement", Relais && Tunnel ? "Enregistrement du serveur (il prend un emplacement du relais)…"
+                : PrendreAdresseDe != null && Tunnel
                 ? "Enregistrement du serveur (l'adresse de « " + PrendreAdresseDe + " » passe à celui-ci)…"
                 : AdresseLibre && Tunnel ? "Enregistrement du serveur (il reprend une adresse retirée)…" : "Enregistrement du serveur…", 0, 0);
             corps = Corps();
@@ -351,6 +354,8 @@ namespace SurvieGifi
             Verifier(r);
             Code = Json.Texte(r.Donnees, "code");
             // Un Worker d'avant les adresses retirées ignore adresseLibre : le serveur est alors sans adresse.
+            if (Tunnel && Relais && string.IsNullOrEmpty(Json.Texte(r.Donnees, "relais")))
+                Remarques.Add("le cloud ne lui a pas donné d'emplacement du relais (Worker pas à jour ?) : il est créé sans adresse, « Lui donner une adresse » le rattrapera");
             if (Tunnel && AdresseLibre && string.IsNullOrEmpty(Json.Texte(r.Donnees, "playit")))
                 Remarques.Add("le cloud ne lui a pas donné l'adresse retirée (Worker pas à jour ?) : il est créé sans adresse, « Lui donner une adresse » le rattrapera");
             foreach (var vieux in new[] { "logs", "crash-reports" })
@@ -385,7 +390,8 @@ namespace SurvieGifi
             var corps = new Dictionary<string, object> { { "id", Id }, { "nom", Nom }, { "nouveau", true }, { "adresses", new Dictionary<string, object>() } };
             if (Sotf) corps["jeu"] = "sotf";
             if (Tunnel) corps["dns"] = Id;
-            if (Tunnel && PrendreAdresseDe != null) corps["prendreAdresseDe"] = PrendreAdresseDe;
+            if (Tunnel && Relais) corps["relais"] = "libre";
+            else if (Tunnel && PrendreAdresseDe != null) corps["prendreAdresseDe"] = PrendreAdresseDe;
             else if (Tunnel && AdresseLibre) corps["adresseLibre"] = true;
             return corps;
         }
@@ -402,6 +408,7 @@ namespace SurvieGifi
                 case "dns-manuel": throw new Exception("l'adresse de " + donneur + " est réglée à la main : elle ne peut ni être retirée ni passer à un autre serveur");
                 case "sans-adresse": throw new Exception(donneur + " n'a plus d'adresse");
                 case "deja-adresse": throw new Exception("ce serveur a déjà une adresse");
+                case "relais-plein": throw new Exception("plus aucun emplacement libre sur le relais : rouvre la fenêtre pour voir ce qui reste");
                 case "pas-de-libre": throw new Exception("plus aucune adresse retirée à reprendre : rouvre la fenêtre pour voir ce qui reste");
                 case "libre-perimee": throw new Exception("l'adresse retirée de « " + Json.Texte(r.Donnees, "nom") + " » n'existe plus chez playit (agent supprimé sur playit.gg ?) : elle n'est plus proposée, rouvre la fenêtre");
                 case "route": throw new Exception("le Worker du cloud n'est pas à jour : redéploie-le (worker\\deployer.ps1)");
