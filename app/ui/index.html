@@ -754,6 +754,11 @@
               <span class="boutons"><button class="bouton" id="btnLogo">Changer</button><button class="bouton" id="btnRetirerLogo" hidden>Retirer</button></span>
             </div>
             <div class="acces">
+              <span>Description</span>
+              <span class="valeur"><span id="descriptionTexte"></span><small>Sous le nom, dans la liste des serveurs de Minecraft</small></span>
+              <span class="boutons"><button class="bouton" id="btnDescription">Changer</button></span>
+            </div>
+            <div class="acces">
               <span>Comptes</span>
               <span class="valeur"><label class="coche"><input type="checkbox" id="verifComptes"> Vérifier les comptes Minecraft</label><small id="verifAide"></small></span>
             </div>
@@ -2283,7 +2288,9 @@
     if (r.logo) $("logoImage").src = r.logo;
     $("logoCadre").classList.toggle("plein", !!r.logo);
     $("btnRetirerLogo").hidden = !r.logo;
-    for (const id of ["verifComptes", "btnLogo", "btnRetirerLogo"]) $(id).disabled = !actif;
+    // Les codes de couleur (§a…) ne se voient pas en jeu : retirés ici, gardés dans le champ.
+    $("descriptionTexte").textContent = (r.description || "").replace(/§./g, "").replace(/\s+/g, " ").trim() || "—";
+    for (const id of ["verifComptes", "btnLogo", "btnRetirerLogo", "btnDescription"]) $(id).disabled = !actif;
     $("reglagesNote").textContent = r.erreur ? "Réglages illisibles pour l’instant : " + r.erreur + "."
       : e.mode === "autre" && h ? h.pseudo + " héberge le serveur : lui seul peut changer les réglages en ce moment."
       : e.mode === "moi" && !reglagesEnvoi && !e.reglages ? (ici ? "Un changement compte au prochain démarrage du serveur." : "Les réglages se changent une fois le serveur en ligne.")
@@ -2314,6 +2321,21 @@
       boutons: [{ texte: "Annuler", action: () => {} },
                 { texte: voulu ? "Vérifier" : "Ne plus vérifier", style: voulu ? "" : "danger", action: () => changerReglages({ verifComptes: voulu }) }]
     });
+  });
+
+  $("btnDescription").addEventListener("click", () => {
+    const actuelle = ((reglages && reglages.description) || "").replace(/\s+/g, " ").trim();
+    const valider = () => {
+      const voulue = $("modalChamp").value.trim();
+      if (voulue !== actuelle) changerReglages({ description: voulue });
+    };
+    ouvrirModal({
+      titre: "Description du serveur",
+      texte: "Elle changera " + pourQui() + ".",
+      champ: { valeur: actuelle, placeholder: etat.serveur ? etat.serveur.nom : "", max: 100, aide: "Vide : le nom du serveur." },
+      boutons: [{ texte: "Annuler", action: () => {} }, { texte: "Enregistrer", style: "vert", action: valider }]
+    });
+    $("modalChamp").onkeydown = (ev) => { if (ev.key === "Enter") { valider(); fermerModal(); } };
   });
 
   $("btnLogo").addEventListener("click", () => $("fichierLogo").click());

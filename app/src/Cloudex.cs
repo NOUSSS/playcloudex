@@ -2358,6 +2358,7 @@ namespace SurvieGifi
                 {
                     reponse["verifComptes"] = Propriete(lus[0], "online-mode") != "false";   // vrai par défaut dans Minecraft
                     reponse["logo"] = lus[1] == null ? null : "data:image/png;base64," + Convert.ToBase64String(lus[1]);
+                    reponse["description"] = Desechapper(Propriete(lus[0], "motd") ?? "");
                 }
             }
             catch (Exception ex) { reponse["erreur"] = ex.Message; }
@@ -2395,17 +2396,37 @@ namespace SurvieGifi
             return m.Success ? m.Groups[1].Value : null;
         }
 
+        // Valeur de server.properties telle qu'écrite (\uXXXX, \:, \\…) remise en texte.
+        static string Desechapper(string valeur)
+        {
+            return Regex.Replace(valeur, @"\\(u[0-9a-fA-F]{4}|.)", m =>
+            {
+                string e = m.Groups[1].Value;
+                if (e.Length == 5) return ((char)Convert.ToInt32(e.Substring(1), 16)).ToString();
+                return e == "n" ? "\n" : e == "t" ? "\t" : e == "r" ? "" : e == "f" ? "" : e;
+            });
+        }
+
+        // Ce que la page demande de changer dans server.properties.
+        static byte[] ProprietesChangees(byte[] proprietes, bool? verif, string description)
+        {
+            if (verif != null) proprietes = AvecPropriete(proprietes, "online-mode", verif.Value ? "true" : "false");
+            if (description != null) proprietes = AvecPropriete(proprietes, "motd", Creation.Propriete(description));
+            return proprietes;
+        }
+
         // server.properties avec « cle=valeur » à la place de la ligne existante (ou à la fin).
         static byte[] AvecPropriete(byte[] proprietes, string cle, string valeur)
         {
             string texte = Iso.GetString(proprietes);
             var re = new Regex("(?m)^\\s*" + Regex.Escape(cle) + "\\s*=.*?(?=\\r?$)");
-            if (re.IsMatch(texte)) texte = re.Replace(texte, cle + "=" + valeur, 1);
+            if (re.IsMatch(texte)) texte = re.Replace(texte, m => cle + "=" + valeur, 1);   // évaluateur : un « $ » de la valeur reste tel quel
             else texte += (texte.Length == 0 || texte.EndsWith("\n") ? "" : "\n") + cle + "=" + valeur + "\n";
             return Iso.GetBytes(texte);
         }
 
-        // message : « verifComptes » (booléen) et/ou « logo » (PNG en base64, "" pour le retirer).
+        // message : « verifComptes » (booléen), « logo » (PNG en base64, "" pour le retirer) et/ou
+        // « description » (motd ; vide : le nom du serveur, comme à la création).
         // La page attend toujours une réponse « reglagesChanges ».
         async void ChangerReglages(Dictionary<string, object> message)
         {
@@ -2417,6 +2438,14 @@ namespace SurvieGifi
             bool? verif = message.ContainsKey("verifComptes") ? (bool?)Json.Vrai(message, "verifComptes") : null;
             byte[] logo = null;
             bool changeLogo = message.ContainsKey("logo");
+            string description = null;
+            if (message.ContainsKey("description"))
+            {
+                description = Regex.Replace(Json.Texte(message, "description") ?? "", @"\s+", " ").Trim();
+                if (description.Length > 100) description = description.Substring(0, 100);
+                if (description.Length == 0) description = actuel.Nom;
+            }
+            var changements = new Changements { Verif = verif, ChangeLogo = changeLogo, Description = description };
             string erreur = null;
             if (changeLogo && Json.Texte(message, "logo") != "")
             {
@@ -2426,14 +2455,15 @@ namespace SurvieGifi
                     using (var image = Image.FromStream(new MemoryStream(logo)))
                         if (logo.Length > 256 * 1024 || !image.RawFormat.Equals(System.Drawing.Imaging.ImageFormat.Png) || image.Width != 64 || image.Height != 64)
                             erreur = "le logo doit être une image PNG de 64 × 64";
+                changements.Logo = logo;
                 }
                 catch { erreur = "image illisible"; }
             }
-            if (erreur == null && verif == null && !changeLogo) erreur = "rien à changer";
+            if (erreur == null && verif == null && !changeLogo && description == null) erreur = "rien à changer";
             string mode = Mode();
             if (erreur == null)
             {
-                if (mode == "moi") erreur = ReglagesLocaux(verif, changeLogo, logo);
+                if (mode == "moi") erreur = ReglagesLocaux(changements);
                 else if (mode == "autre") erreur = "quelqu'un héberge le serveur : seul lui peut changer les réglages en ce moment";
                 else if (reglagesEnCours || majPluginsEnCours || majEnCours || creationEnCours || relais || envoiRate || !PeutChanger())
                     erreur = "l'appli est occupée, réessaie dans un instant";
@@ -2441,7 +2471,7 @@ namespace SurvieGifi
                 else
                 {
                     reglagesEnCours = true;
-                    try { erreur = await ReglagesCloud(verif, changeLogo, logo); }
+                    try { erreur = await ReglagesCloud(changements); }
                     finally { reglagesEnCours = false; }
                     EnvoyerEtat();
                     FinMajPlugins();
@@ -2451,33 +2481,42 @@ namespace SurvieGifi
             Poster(new Dictionary<string, object> { { "type", "reglagesChanges" }, { "erreur", erreur }, { "local", mode == "moi" } });
         }
 
+        class Changements
+        {
+            public bool? Verif;          // vérification des comptes (online-mode)
+            public bool ChangeLogo;      // Logo null : retiré
+            public byte[] Logo;
+            public string Description;   // motd, null : inchangée
+            public bool Proprietes { get { return Verif != null || Description != null; } }
+        }
+
         // Ce PC héberge : le serveur ne lit ces fichiers qu'au démarrage.
-        string ReglagesLocaux(bool? verif, bool changeLogo, byte[] logo)
+        string ReglagesLocaux(Changements c)
         {
             if (etat != Etat.EnLigne || jeton == null || passage) return "attends que le serveur soit en ligne";
             try
             {
                 string dossier = Ici.Dossier;
-                if (verif != null)
+                if (c.Proprietes)
                 {
                     string chemin = Path.Combine(dossier, "server.properties");
                     var proprietes = LirePartage(chemin);
                     if (proprietes == null) return "server.properties introuvable dans le dossier du serveur";
-                    EcrirePartage(chemin, AvecPropriete(proprietes, "online-mode", verif.Value ? "true" : "false"));
+                    EcrirePartage(chemin, ProprietesChangees(proprietes, c.Verif, c.Description));
                 }
-                if (changeLogo)
+                if (c.ChangeLogo)
                 {
                     string chemin = Path.Combine(dossier, FichierLogo);
-                    if (logo != null) EcrirePartage(chemin, logo);
+                    if (c.Logo != null) EcrirePartage(chemin, c.Logo);
                     else if (File.Exists(chemin)) File.Delete(chemin);
                 }
             }
             catch (Exception ex) { return ex.Message; }
-            Journal("[Appli] " + TexteReglages(verif, changeLogo, logo) + " : pris en compte au prochain démarrage du serveur.");
+            Journal("[Appli] " + TexteReglages(c) + " : pris en compte au prochain démarrage du serveur.");
             return null;
         }
 
-        async Task<string> ReglagesCloud(bool? verif, bool changeLogo, byte[] logo)
+        async Task<string> ReglagesCloud(Changements c)
         {
             long generation = await Reserver();
             if (generation < 0) return "le serveur n'a pas pu être réservé";
@@ -2499,18 +2538,18 @@ namespace SurvieGifi
                     if (Directory.Exists(dossier)) Directory.Delete(dossier, true);
                     Directory.CreateDirectory(dossier);
                     var n = new Dictionary<string, string>();
-                    if (verif != null)
+                    if (c.Proprietes)
                     {
                         var proprietes = FichesJoueurs.LecteurCloud(base_, sync.Arbre, cache, new HashSet<string>())("server.properties");
                         if (proprietes == null) throw new Exception("server.properties introuvable dans le monde du cloud");
                         string chemin = Path.Combine(dossier, "server.properties");
-                        File.WriteAllBytes(chemin, AvecPropriete(proprietes, "online-mode", verif.Value ? "true" : "false"));
+                        File.WriteAllBytes(chemin, ProprietesChangees(proprietes, c.Verif, c.Description));
                         n["server.properties"] = chemin;
                     }
-                    if (changeLogo)
+                    if (c.ChangeLogo)
                     {
                         string chemin = null;
-                        if (logo != null) File.WriteAllBytes(chemin = Path.Combine(dossier, FichierLogo), logo);
+                        if (c.Logo != null) File.WriteAllBytes(chemin = Path.Combine(dossier, FichierLogo), c.Logo);
                         n[FichierLogo] = chemin;   // null : retiré
                     }
                     return n;
@@ -2541,16 +2580,17 @@ namespace SurvieGifi
                 return erreur;
             }
             pluginsManifeste = publie;
-            Journal("[Appli] " + TexteReglages(verif, changeLogo, logo) + " pour tout le monde (génération " + publie.Generation + ").");
+            Journal("[Appli] " + TexteReglages(c) + " pour tout le monde (génération " + publie.Generation + ").");
             ChangerEtat(Etat.Arrete, DetailRepos);
             return null;
         }
 
-        static string TexteReglages(bool? verif, bool changeLogo, byte[] logo)
+        static string TexteReglages(Changements c)
         {
             var faits = new List<string>();
-            if (verif != null) faits.Add(verif.Value ? "vérification des comptes activée" : "vérification des comptes désactivée");
-            if (changeLogo) faits.Add(logo != null ? "nouveau logo" : "logo retiré");
+            if (c.Verif != null) faits.Add(c.Verif.Value ? "vérification des comptes activée" : "vérification des comptes désactivée");
+            if (c.ChangeLogo) faits.Add(c.Logo != null ? "nouveau logo" : "logo retiré");
+            if (c.Description != null) faits.Add("description changée (« " + c.Description + " »)");
             string texte = string.Join(", ", faits);
             return char.ToUpper(texte[0]) + texte.Substring(1);
         }
