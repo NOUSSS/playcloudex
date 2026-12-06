@@ -3836,13 +3836,64 @@ namespace SurvieGifi
                 }
                 if (jeton.IsCancellationRequested) return;
 
+                string manque = ExeEnPlace("app/playit/playitd.exe", Chemins.Playitd);
+                if (manque != null)
+                {
+                    InfoPlayit("erreur", manque);
+                    return;
+                }
+                // Le téléchargement a pu durer : le serveur s'est peut-être arrêté entre-temps.
+                if (jeton.IsCancellationRequested) return;
                 LancerPlayitd(fichierSecret);
                 if (PreparerTunnels(secret, nomServeur, jeton)) SynchroDns(code);
             }
             catch (Exception ex)
             {
-                if (!jeton.IsCancellationRequested) InfoPlayit("erreur", "playit.gg n'a pas pu démarrer : " + ex.Message);
+                if (!jeton.IsCancellationRequested)
+                    InfoPlayit("erreur", LancementRefuse(ex) ? AvisAntivirus("playitd.exe")
+                        : "playit.gg n'a pas pu démarrer : " + ex.Message);
             }
+        }
+
+        // rathole.exe et playitd.exe disparaissent surtout par l'antivirus (outils de tunnel, souvent
+        // mis en quarantaine après un premier lancement). La mise à jour ne les remet que quand la
+        // version change : on les reprend ici, avant de lancer. Rend null si l'exe est en place,
+        // sinon le message à montrer. Hors du fil de l'interface (téléchargement).
+        string ExeEnPlace(string relatif, string chemin)
+        {
+            if (File.Exists(chemin)) return null;
+            string nom = Path.GetFileName(chemin);
+            InfoPlayit("connexion", nom + " manque : récupération…");
+            try
+            {
+                MajAppli.Reprendre(relatif, chemin);
+            }
+            catch (Exception ex)
+            {
+                JournalUi("[playit] " + nom + " manquait et n'a pas pu être récupéré : " + ex.Message);
+                return nom + " manque dans app\\playit et n'a pas pu être récupéré (" + ex.Message + "). " +
+                    "S'il disparaît encore, c'est l'antivirus : " + ConseilAntivirus;
+            }
+            // L'antivirus peut le retirer aussitôt écrit.
+            Thread.Sleep(1500);
+            if (!File.Exists(chemin)) return AvisAntivirus(nom);
+            JournalUi("[playit] " + nom + " manquait (antivirus ?) : récupéré dans le cloud.");
+            return null;
+        }
+
+        const string ConseilAntivirus = "dans Sécurité Windows > Protection contre les virus et menaces > " +
+            "Historique de protection, autorise-le, puis relance le serveur.";
+
+        static string AvisAntivirus(string nom)
+        {
+            return "L'antivirus bloque " + nom + " (app\\playit) : " + ConseilAntivirus;
+        }
+
+        // Lancement refusé parce que l'exe a disparu ou est bloqué comme virus (codes Windows 2, 225, 226).
+        static bool LancementRefuse(Exception ex)
+        {
+            var w = ex as System.ComponentModel.Win32Exception;
+            return w != null && (w.NativeErrorCode == 2 || w.NativeErrorCode == 225 || w.NativeErrorCode == 226);
         }
 
         static string LireSecret(string fichier)
@@ -3903,9 +3954,10 @@ namespace SurvieGifi
                     InfoPlayit("erreur", "Le réglage du relais de ce serveur est incomplet : préviens l'admin du serveur.");
                     return;
                 }
-                if (!File.Exists(Chemins.Rathole))
+                string manque = ExeEnPlace("app/playit/rathole.exe", Chemins.Rathole);
+                if (manque != null)
                 {
-                    InfoPlayit("erreur", "rathole.exe manque (app\\playit) : relance l'appli pour qu'elle se mette à jour.");
+                    InfoPlayit("erreur", manque);
                     return;
                 }
                 if (jeton.IsCancellationRequested) return;
@@ -3982,7 +4034,8 @@ namespace SurvieGifi
                     }
                     catch (Exception ex)
                     {
-                        InfoPlayit("erreur", "Le relais n'a pas pu démarrer : " + ex.Message);
+                        InfoPlayit("erreur", LancementRefuse(ex) ? AvisAntivirus("rathole.exe")
+                            : "Le relais n'a pas pu démarrer : " + ex.Message);
                     }
                 });
             }

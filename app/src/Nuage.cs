@@ -946,6 +946,20 @@ namespace SurvieGifi
             }
         }
 
+        // Remet un fichier de l'appli disparu de ce PC (rathole.exe ou playitd.exe, le plus souvent
+        // mis en quarantaine par l'antivirus) : la mise à jour ne le reprend que quand la version
+        // change. Le prend dans la version publiée ; l'index de l'appli le revérifiera au prochain
+        // lancement. Lève une exception si le cloud ne l'a pas ou si le téléchargement échoue.
+        public static void Reprendre(string relatif, string chemin)
+        {
+            var r = Nuage.Appeler("GET", "/appli", null, "appli");
+            if (!r.Ok) throw new Exception("le cloud ne répond pas");
+            Fichier f;
+            if (!Manifeste.Depuis(r.Donnees).Fichiers.TryGetValue(relatif, out f))
+                throw new Exception("absent de la version publiée");
+            Nuage.RecupererObjet(f.H, chemin, "appli");
+        }
+
         // Applique la version du cloud. Renvoie vrai s'il faut relancer l'appli (exe ou DLL changés).
         public static bool Appliquer(Dictionary<string, object> donnees, Action<string, long, long> progression)
         {
