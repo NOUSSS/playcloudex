@@ -1023,6 +1023,26 @@
   function appliquer(e) {
     etat = e;
     afficher(e);
+    attenteFermeture(e);
+  }
+
+  // Fermeture demandée pendant l'arrêt ou l'envoi : l'appli se fermera seule, et la tuer
+  // maintenant peut abîmer le monde ou garder la place sur ce PC.
+  let modalAttente = false;
+  function attenteFermeture(e) {
+    if (!e.fermeture) {
+      if (modalAttente) { modalAttente = false; fermerModal(); }
+      return;
+    }
+    const texte = (estSotf(e)
+      ? "L’appli envoie la partie au cloud puis se ferme toute seule."
+      : "L’appli enregistre le monde, l’envoie au cloud puis se ferme toute seule.")
+      + " Ne la ferme pas depuis le Gestionnaire des tâches, même si c’est long : "
+      + (estSotf(e) ? "la partie pourrait être abîmée ou rester bloquée" : "le monde pourrait être abîmé ou rester bloqué")
+      + " sur ce PC.";
+    if (modalAttente && !$("modal").hidden) { $("modalTexte").textContent = texte; return; }
+    ouvrirModal({ titre: "Fermeture en cours", texte, boutons: [], echap: false });
+    modalAttente = true;
   }
 
   function afficher(e) {
@@ -1558,6 +1578,7 @@
   // ---------- fenêtres de choix ----------
   let modalEchap = null;
   function ouvrirModal({ titre, texte, champ, boutons, echap, image }) {
+    modalAttente = false;   // une autre fenêtre remplace celle de la fermeture
     $("modalTitre").textContent = titre;
     $("modalTexte").textContent = texte;
     $("modalLogo").hidden = !image;   // aperçu d'une image (nouveau logo du serveur)

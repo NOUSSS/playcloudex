@@ -879,6 +879,10 @@ namespace SurvieGifi
                 { "passage", passageVue },
                 { "reserve", reserveVue },
                 { "relais", relais },
+                // L'appli se fermera d'elle-même à la fin de l'arrêt ou de l'envoi : la page
+                // demande de ne pas la tuer entre-temps (monde à moitié envoyé, place gardée).
+                { "fermeture", (fermetureDemandee || fermerApresPassage || options.FermerApres)
+                               && (etat == Etat.Arret || etat == Etat.Envoi) },
                 { "pseudo", moi.Pseudo },
                 { "nuage", new Dictionary<string, object>
                     {
@@ -3722,7 +3726,7 @@ namespace SurvieGifi
                 }
                 e.Cancel = true;
                 // Réglages en cours d'envoi : quelques secondes, l'appli se ferme ensuite (FinMajPlugins).
-                if (etat == Etat.Arret || etat == Etat.Envoi || reglagesEnCours) { fermetureDemandee = true; return; }
+                if (etat == Etat.Arret || etat == Etat.Envoi || reglagesEnCours) { fermetureDemandee = true; EnvoyerEtat(); return; }
                 int autres = joueurs.Count(n => !string.Equals(n, moi.Pseudo, StringComparison.OrdinalIgnoreCase));
                 if (pageprete)
                     Poster(new Dictionary<string, object>
