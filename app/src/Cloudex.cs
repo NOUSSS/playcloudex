@@ -94,8 +94,18 @@ namespace SurvieGifi
                 return File.Exists(chemin) ? Assembly.UnsafeLoadFrom(chemin) : null;
             };
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-            ServicePointManager.DefaultConnectionLimit = 8;
+            // Les transferts du monde (Nuage.Transferts à la fois) ne doivent pas faire attendre les
+            // appels courts qui passent en même temps (signal du verrou, sondages) : ni pour une
+            // connexion, ni pour un fil d'exécution (le .NET n'en ajoute qu'un ou deux par seconde
+            // au-delà du minimum, qui vaut le nombre de cœurs).
+            ServicePointManager.DefaultConnectionLimit = Nuage.Transferts * 2;
+            int fils, filsEs;
+            ThreadPool.GetMinThreads(out fils, out filsEs);
+            ThreadPool.SetMinThreads(Math.Max(fils, Nuage.Transferts * 3), filsEs);
             ServicePointManager.Expect100Continue = false;
+            // Sans l'algorithme de Nagle : l'en-tête et le corps d'un POST partent en deux fois, et
+            // le second attendait l'accusé de réception du premier (≈ 50 ms de plus par appel, mesuré).
+            ServicePointManager.UseNagleAlgorithm = false;
             Connexion.Charger();
 
             if (args.Contains("--publier-appli"))

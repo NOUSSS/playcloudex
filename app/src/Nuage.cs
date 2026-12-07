@@ -182,6 +182,16 @@ namespace SurvieGifi
 
     static class Nuage
     {
+        // Transferts menés de front. Chaque objet coûte au Worker un temps fixe (rangement dans R2,
+        // puis relecture pour le vérifier), quelle que soit sa taille : c'est leur nombre à la fois
+        // qui fait la durée d'un envoi, pas le débit de la ligne. Mesuré le 07/12/2026 : 16 objets
+        // de 6 Mo en 3,4 s à 4, en 1,8 s à 8. Program.Main règle le nombre de connexions en conséquence.
+        public const int Transferts = 8;
+
+        // Fichiers lus et compressés de front avant l'envoi (gzip : 48 Mo/s par cœur). La moitié
+        // des cœurs au plus : l'envoi périodique se fait pendant que le serveur et le jeu tournent.
+        public static readonly int Preparations = Math.Max(1, Math.Min(8, Environment.ProcessorCount / 2));
+
         // Le code d'accès désigne le serveur ; X-Salon ne sert plus qu'à demander l'appli (« appli »).
         // Sans code (installation d'avant les codes, ou admin), l'ancienne clé et le salon.
         static HttpWebRequest Requete(string methode, string chemin, string salon, int delai, string code = null)
@@ -715,7 +725,9 @@ namespace SurvieGifi
             var aLire = fichiers.Where(e => e.Value.H == null || !connus.Contains(e.Value.H)).Select(e => e.Key).ToList();
             long total = aLire.Sum(k => fichiers[k].T), fait = 0;
             var prepares = new HashSet<string>();
-            foreach (var relatif in aLire)
+            // Plusieurs fichiers à la fois : « envoi » et « prepares » ne se touchent que sous ce verrou.
+            var verrou = new object();
+            Nuage.EnParallele(aLire, Nuage.Preparations, relatif =>
             {
                 byte[] contenu;
                 try
@@ -727,18 +739,25 @@ namespace SurvieGifi
                         contenu = memoire.ToArray();
                     }
                 }
-                catch (FileNotFoundException) { envoi.Fichiers.Remove(relatif); continue; }
-                catch (DirectoryNotFoundException) { envoi.Fichiers.Remove(relatif); continue; }
+                catch (FileNotFoundException) { lock (verrou) envoi.Fichiers.Remove(relatif); return; }
+                catch (DirectoryNotFoundException) { lock (verrou) envoi.Fichiers.Remove(relatif); return; }
                 string h;
                 using (var sha = SHA256.Create()) h = Nuage.Hex(sha.ComputeHash(contenu));
-                // Le fichier a pu changer depuis l'analyse : on garde ce qu'on a vraiment lu.
-                envoi.Fichiers[relatif] = new Fichier { H = h, T = contenu.Length };
-                fait += fichiers[relatif].T;
-                Progression("Préparation de l'envoi…", fait, total);
-                if (connus.Contains(h) || !prepares.Add(h)) continue;
-                Compresser(h, contenu);
-                envoi.Objets.Add(h);
-            }
+                bool aCompresser;
+                lock (verrou)
+                {
+                    // Le fichier a pu changer depuis l'analyse : on garde ce qu'on a vraiment lu.
+                    envoi.Fichiers[relatif] = new Fichier { H = h, T = contenu.Length };
+                    // Un même contenu sous deux chemins n'est compressé qu'une fois, par le premier qui le lit.
+                    aCompresser = !connus.Contains(h) && prepares.Add(h);
+                }
+                if (aCompresser)
+                {
+                    Compresser(h, contenu);
+                    lock (verrou) envoi.Objets.Add(h);
+                }
+                Progression("Préparation de l'envoi…", Interlocked.Add(ref fait, fichiers[relatif].T), total);
+            });
             return envoi;
         }
 
@@ -778,7 +797,7 @@ namespace SurvieGifi
         {
             long fait = 0, total = hashes.Sum(h => new FileInfo(Path.Combine(Ici.Envoi, h + ".gz")).Length);
             Progression("Envoi du monde vers le cloud…", 0, total);
-            Nuage.EnParallele(hashes, 4, h =>
+            Nuage.EnParallele(hashes, Nuage.Transferts, h =>
             {
                 string gz = Path.Combine(Ici.Envoi, h + ".gz");
                 long taille = new FileInfo(gz).Length;
@@ -843,7 +862,7 @@ namespace SurvieGifi
             }).ToList();
             long total = aTelecharger.Sum(e => e.Value.T), fait = 0;
             Progression("Récupération du monde…", 0, total);
-            Nuage.EnParallele(aTelecharger, 4, e =>
+            Nuage.EnParallele(aTelecharger, Nuage.Transferts, e =>
             {
                 Nuage.RecupererObjet(e.Value.H, Arbre.Chemin(e.Key), null);
                 Arbre.Noter(e.Key, e.Value.H);
@@ -977,7 +996,7 @@ namespace SurvieGifi
             // Version 0 tant que tout n'est pas là : on n'héberge pas avec une appli à moitié installée.
             if (aTelecharger.Count > 0) NoterVersion(0);
             long total = aTelecharger.Sum(e => e.Value.T), fait = 0;
-            Nuage.EnParallele(aTelecharger, 4, e =>
+            Nuage.EnParallele(aTelecharger, Nuage.Transferts, e =>
             {
                 Nuage.RecupererObjet(e.Value.H, arbre.Chemin(e.Key), "appli");
                 arbre.Noter(e.Key, e.Value.H);
@@ -1015,7 +1034,7 @@ namespace SurvieGifi
             journal("Publication de l'appli : " + fichiers.Count + " fichiers, " + aEnvoyer.Count + " à envoyer.");
             string dossier = Path.Combine(Path.GetTempPath(), "survie-gifi-publication");
             Directory.CreateDirectory(dossier);
-            Nuage.EnParallele(aEnvoyer, 4, e =>
+            Nuage.EnParallele(aEnvoyer, Nuage.Transferts, e =>
             {
                 string gz = Path.Combine(dossier, e.Value.H + ".gz");
                 using (var entree = new FileStream(arbre.Chemin(e.Key), FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
