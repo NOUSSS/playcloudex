@@ -3752,10 +3752,7 @@ namespace SurvieGifi
                 {
                     string nom = Path.GetFileName(fichier);
                     if (nom == "session.lock" || nom.EndsWith(".partiel")) continue;
-                    // Régions (.mca) rangées telles quelles : les compresser prenait 5 s sur 6 pour un monde
-                    // de 340 Mo. Le zip pèse alors à peu près le poids du monde (188 Mo compressé).
-                    var niveau = nom.EndsWith(".mca") ? CompressionLevel.NoCompression : CompressionLevel.Fastest;
-                    zip.CreateEntryFromFile(fichier, fichier.Substring(Ici.Dossier.Length + 1).Replace('\\', '/'), niveau);
+                    zip.CreateEntryFromFile(fichier, fichier.Substring(Ici.Dossier.Length + 1).Replace('\\', '/'), CompressionLevel.Fastest);
                 }
             }
             File.Move(temporaire, chemin);
