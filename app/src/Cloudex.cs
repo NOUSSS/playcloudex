@@ -401,8 +401,9 @@ namespace SurvieGifi
         static readonly string[] NomsEtats = { "arrete", "synchro", "demarrage", "enligne", "arret", "envoi" };
         static readonly Color Fond = Color.FromArgb(14, 15, 17);
         static readonly Regex Ansi = new Regex(@"\x1B\[[0-9;?]*[A-Za-z]");
-        static readonly Regex Rejoint = new Regex(@"INFO\]: (\S+) joined the game");
-        static readonly Regex Quitte = new Regex(@"INFO\]: (\S+) left the game");
+        // Depuis Paper 26.3, ces messages passent par « System chat: » dans la console.
+        static readonly Regex Rejoint = new Regex(@"INFO\]: (?:System chat: )?(\S+) joined the game");
+        static readonly Regex Quitte = new Regex(@"INFO\]: (?:System chat: )?(\S+) left the game");
         // Geyser inscrit chez Warden (NetherNet) : l'adresse que tapent les joueurs Bedrock.
         static readonly Regex AdresseWarden = new Regex(@"Players can join at (?:https://)?([A-Za-z0-9.-]+)(?::(\d+))?/? \(instance");
         static readonly Regex LienWarden = new Regex(@"https://panel\.warden\.cloud/claim/\S+");
