@@ -115,9 +115,15 @@ cloud. Attends que l'appli dise "Monde envoyé au cloud" avant d'éteindre.
 "Passer la main" (quand tu veux partir mais que d'autres jouent encore) :
 les joueurs sont prévenus dans le chat, et ceux qui ont l'appli ouverte
 voient un bouton "Prendre le relais". Le premier qui clique récupère le
-serveur : il s'arrête chez toi, puis redémarre chez lui avec le même monde
-et à la même adresse. Ça coupe 1 à 2 minutes. Si personne ne prend le
+serveur : le monde part d'abord vers son PC pendant que tout le monde
+continue de jouer (quelques minutes au plus), puis le serveur s'arrête chez
+toi et redémarre chez lui avec le même monde et à la même adresse. La
+coupure ne dure que l'arrêt et le démarrage. Si personne ne prend le
 relais en 3 minutes, l'appli te demande si tu continues ou si tu arrêtes.
+
+Quand le serveur est éteint, la liste des serveurs du jeu le dit (personne
+n'héberge, changement de PC, démarrage). Si tu essaies quand même de te
+connecter, ceux qui ont l'appli ouverte voient que tu veux jouer.
 
 Si tu quittes la partie pendant que tu héberges, l'appli te demande ce
 qu'on fait du serveur (le laisser tourner, passer la main, l'arrêter).

@@ -13,6 +13,19 @@ COMMENT ÇA MARCHE
   gère le passage de main, et numérote les versions du monde
   ("générations"). Seul celui qui tient le verrou peut publier, et seulement
   à partir de la génération courante.
+- Passage de main : quand quelqu'un prend le relais, l'hébergeur envoie le
+  monde sans arrêter le serveur, le repreneur le récupère en même temps et
+  dit au Worker la génération qu'il a (champs precharge et pret du
+  candidat). L'hébergeur n'arrête qu'ensuite (4 min d'attente au plus) :
+  il ne reste que les dernières minutes à envoyer et à récupérer.
+- Relais (VPS) : l'aiguilleur (app\src\relais\aiguilleur.mjs) tient les
+  ports Java publics (25565, 25601-25610) ; rathole écoute en interne sur
+  127.0.0.1:<port + 10000>. Serveur éteint : l'aiguilleur répond à sa place
+  (liste du jeu et connexion), d'après /relais/etat du Worker. Une
+  tentative de connexion part à /relais/envie : gardée 15 min si le pseudo
+  a déjà été vu en jeu sur ce serveur (et que personne n'héberge), elle
+  s'affiche dans l'appli de chacun (« Machin veut jouer »). Ces deux routes
+  sont sans clé : elles n'en disent pas plus que le relais lui-même.
 - Codes d'accès : chaque serveur a un code (XXXX-XXXX-XXXX), tiré au hasard
   par le Worker. Le code ouvre ce serveur-là et rien d'autre (plus la
   lecture des mises à jour de l'appli). Le joueur le tape une fois ; l'appli

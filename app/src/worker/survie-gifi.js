@@ -1082,7 +1082,9 @@ export class Coordinateur {
         if (c && c.machine !== machine) return json({ ok: false, raison: "deja-pris", ...this.vue(s) }, 409);
         // precharge : le repreneur récupère le monde pendant que le serveur tourne encore ; pret :
         // la génération qu'il a déjà. L'hébergeur attend qu'il ait la sienne avant d'arrêter.
-        // Le même repreneur rappelle /candidater pour dire où il en est.
+        // Le même repreneur rappelle /candidater pour dire où il en est (maj) : jamais pour se
+        // réinscrire, il a pu renoncer entre-temps.
+        if (corps.maj === true && !c) return json({ ok: false, raison: "pas-candidat", ...this.vue(s) }, 409);
         const pret = Number.isFinite(corps.pret) ? corps.pret : null;
         if (c) {
           if (typeof corps.precharge === "boolean") c.precharge = corps.precharge;

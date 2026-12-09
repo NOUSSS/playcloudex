@@ -1856,7 +1856,8 @@ namespace SurvieGifi
         }
 
         // Données d'exemple pour vérifier l'interface sans lancer le serveur.
-        // --apercu-vide : écran du premier lancement (aucun code) ; --apercu-arrete : serveur arrêté.
+        // --apercu-vide : écran du premier lancement (aucun code) ; --apercu-arrete : serveur arrêté,
+        // avec des joueurs qui ont essayé de le rejoindre (« Machin veut jouer »).
         void RemplirApercu()
         {
             var args = Environment.GetCommandLineArgs();
@@ -1925,6 +1926,12 @@ namespace SurvieGifi
             pluginsEnRetard = new List<string> { "Geyser 2.12.0 (build 1265)", "ViaVersion 5.12.1", "ViaBackwards 5.12.1" };
             if (args.Contains("--apercu-arrete"))
             {
+                // Deux joueurs ont essayé de rejoindre Survie Lagon éteint, un autre le serveur Test.
+                long t = Epoque();
+                Func<string, long, Dictionary<string, object>> envie = (pseudo, minutes) =>
+                    new Dictionary<string, object> { { "pseudo", pseudo }, { "quand", t - minutes * 60000 } };
+                distant = new Dictionary<string, object> { { "generation", 1L }, { "maintenant", t }, { "envies", new object[] { envie("Tom", 3), envie("lucas889", 7) } } };
+                etatsAutres["test"] = Resume(new Dictionary<string, object> { { "maintenant", t }, { "envies", new object[] { envie("Alex", 1) } } });
                 Journal("[Appli] Prêt. Clique sur Démarrer pour lancer le serveur.");
                 EnvoyerEtat();
                 return;
@@ -3745,7 +3752,7 @@ namespace SurvieGifi
                 EnvoyerEtat();
             }
             if (etat != Etat.EnLigne || !transfert) return;
-            Journal("[Appli] " + qui + " a le monde : arrêt du serveur, puis envoi des dernières minutes.");
+            Journal("[Appli] Arrêt du serveur pour " + qui + ", puis envoi des dernières minutes.");
             EnvoyerCommande("say Le serveur passe chez " + qui + ". Reconnectez-vous dans une minute, même adresse.");
             PlusTard(5, () =>
             {
@@ -3834,11 +3841,14 @@ namespace SurvieGifi
             await DireAuPasseur(new Dictionary<string, object> { { "precharge", false } });
         }
 
-        // Le repreneur dit à l'hébergeur où il en est (même route que pour se proposer).
+        // Le repreneur dit à l'hébergeur où il en est (même route que pour se proposer ; « maj » : le
+        // Worker refuse si on n'est plus candidat, sans nous réinscrire). Plus rien après « Annuler ».
         async Task DireAuPasseur(Dictionary<string, object> champs)
         {
+            if (!relais) return;
             champs["machine"] = moi.Machine;
             champs["pseudo"] = moi.Pseudo;
+            champs["maj"] = true;
             try
             {
                 var r = await Task.Run(() => Nuage.Appeler("POST", "/candidater", champs));
