@@ -1169,7 +1169,7 @@
       if (h.etat === "arret" || h.etat === "envoi") return [h.pseudo + " envoie la partie…", "ambre"];
       return [h.pseudo + " prépare la partie…", "ambre"];
     }
-    if (!h) return ["Arrêté", ""];
+    if (!h) return r.envie ? [r.envie + " veut jouer", "ambre"] : ["Arrêté", ""];
     if (r.relais) return [h.pseudo + " cherche un relais", "ambre"];
     if (h.etat === "enligne") return [chez(h.pseudo, r.joueurs), "vert"];
     if (h.etat === "arret" || h.etat === "envoi") return [h.pseudo + " arrête le serveur…", "ambre"];
@@ -1181,8 +1181,9 @@
   let serveursAffiches = null;
   function afficherServeurs(e) {
     const actuel = e.serveur.id;
+    const envie = e.mode === "libre" && !e.maj && e.envies && e.envies.length ? [e.envies[0].pseudo + " veut jouer", "ambre"] : null;
     const lignes = (e.serveurs || []).map((s) => {
-      const [texte, teinte] = s.id === actuel ? texteEtat(e) : resumeServeur(s.resume, s.jeu === "sotf");
+      const [texte, teinte] = s.id === actuel ? envie || texteEtat(e) : resumeServeur(s.resume, s.jeu === "sotf");
       // Clé prise : quelqu'un héberge (ou ce PC s'en occupe) ; sinon elle est au tableau.
       const prise = s.id === actuel ? e.mode !== "libre" : !!(s.resume && s.resume.hebergeur);
       const inconnue = s.id !== actuel && (!s.resume || !!s.resume.erreur);   // on ne sait pas qui l'a
@@ -1385,15 +1386,27 @@
     const p = e.passage;
     const h = e.hebergeur;
     if (p && p.moi) {
-      if (p.candidat) liste.push(bandeau("ok", "<b>" + esc(p.candidat) + "</b> prend le relais : enregistrement du monde, puis envoi vers le cloud…"));
+      if (p.candidat && p.attente) liste.push(bandeau("ok", "<b>" + esc(p.candidat) + "</b> prend le relais. Le serveur reste allumé pendant qu’il récupère le monde, puis s’arrête ici et démarre chez lui."));
+      else if (p.candidat) liste.push(bandeau("ok", "<b>" + esc(p.candidat) + "</b> prend le relais : enregistrement du monde, puis envoi vers le cloud…"));
       else liste.push(bandeau("info", "En attente de quelqu’un pour prendre le relais <span id='compte'></span>. Les joueurs connectés ont été prévenus dans le chat.",
         [{ texte: "Annuler", action: () => envoyer({ action: "annulerPassage" }) }]));
     } else if (p && h && e.mode === "autre") {
-      if (e.relais) liste.push(bandeau("ok", "<b>" + esc(h.pseudo) + "</b> enregistre et envoie le monde. Le serveur démarre chez toi dans un instant, à la même adresse.",
+      if (e.relais) liste.push(bandeau("ok", e.precharge
+        ? "Le monde arrive sur ton PC pendant que <b>" + esc(h.pseudo) + "</b> héberge encore. Le serveur démarre chez toi juste après, à la même adresse."
+        : "<b>" + esc(h.pseudo) + "</b> enregistre et envoie le monde. Le serveur démarre chez toi dans un instant, à la même adresse.",
         [{ texte: "Annuler", action: () => envoyer({ action: "renoncer" }) }]));
       else if (p.candidat) liste.push(bandeau("info", "<b>" + esc(p.candidat) + "</b> prend le relais de " + esc(h.pseudo) + "."));
       else liste.push(bandeau("info", "<b>" + esc(h.pseudo) + "</b> veut arrêter d’héberger. Prends le relais : le serveur tournera sur ton PC, avec le même monde et à la même adresse.",
         [{ texte: "Prendre le relais", style: "vert", action: () => envoyer({ action: "relais" }) }]));
+    }
+    // Ceux qui ont essayé de rejoindre le serveur éteint (le relais l'a dit au cloud).
+    if (e.envies && e.envies.length && e.mode === "libre" && !e.relais && !e.reserve) {
+      const noms = e.envies.map((x) => "<b>" + esc(x.pseudo) + "</b>");
+      const qui = noms.length > 1 ? noms.slice(0, -1).join(", ") + " et " + noms[noms.length - 1] : noms[0];
+      const min = e.envies[0].minutes;
+      const quand = min < 1 ? "à l’instant" : "il y a " + min + " min";
+      liste.push(bandeau("info", qui + (noms.length > 1 ? " ont" : " a") + " essayé de rejoindre le serveur " + quand
+        + ". Démarre-le chez toi pour qu’" + (noms.length > 1 ? "ils puissent" : "il puisse") + " jouer."));
     }
     if (e.reserve && e.mode === "libre") {
       if (e.reserve.moi) liste.push(bandeau("ok", "Le monde est arrivé : le serveur démarre chez toi."));

@@ -71,6 +71,20 @@ namespace SurvieGifi
             return d != null && d.TryGetValue(cle, out valeur) ? valeur as Dictionary<string, object> : null;
         }
 
+        // Les objets d'une liste (ce qui n'en est pas un est ignoré).
+        public static List<Dictionary<string, object>> Dicos(Dictionary<string, object> d, string cle)
+        {
+            var resultat = new List<Dictionary<string, object>>();
+            object valeur;
+            if (d != null && d.TryGetValue(cle, out valeur) && valeur is IEnumerable && !(valeur is string))
+                foreach (var e in (IEnumerable)valeur)
+                {
+                    var dico = e as Dictionary<string, object>;
+                    if (dico != null) resultat.Add(dico);
+                }
+            return resultat;
+        }
+
         public static List<string> Textes(Dictionary<string, object> d, string cle)
         {
             var resultat = new List<string>();

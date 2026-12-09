@@ -420,6 +420,7 @@ namespace SurvieGifi
         const int MaxHistorique = 800;
         const int MinutesEntreEnvois = 15;
         const int MinutesPourReprendre = 3;
+        const int MinutesAttenteRepreneur = 4;   // passage de main : temps laissé au repreneur pour récupérer le monde, serveur allumé
 
         [DllImport("kernel32.dll")]
         static extern uint SetThreadExecutionState(uint drapeaux);
@@ -490,8 +491,13 @@ namespace SurvieGifi
         bool perdu;                             // repris par quelqu'un d'autre pendant qu'on hébergeait
         bool passage, transfert, passageExpire, fermerApresPassage;
         long passageDepuis;
+        bool attentePret;                       // passage de main : le serveur tourne encore, le repreneur récupère le monde
         bool relais;                            // on attend de reprendre le serveur de quelqu'un d'autre
         DateTime relaisDepuis;
+        bool prechargeEnCours;                  // … et on récupère déjà le monde pendant qu'il héberge encore
+        bool prechargeImpossible;               // … ce que ce PC ne peut pas faire (monde local pas envoyé) : dit une fois
+        long pretAnnonce = -1;                  // dernière génération dont on a dit à l'hébergeur qu'on l'avait
+        readonly HashSet<string> enviesVues = new HashSet<string>();   // « Machin veut jouer » déjà signalés (clignotement)
         bool envoiRate;                         // l'envoi final du monde a échoué : on réessaie
         bool passerApresEnvoi;                  // … et la place revient au repreneur une fois envoyé
         bool majEnCours, rattrapageFait, premierSondage = true, autoEnAttente;
@@ -865,7 +871,7 @@ namespace SurvieGifi
                 {
                     { "moi", passage }, { "depuis", passage ? passageDepuis : Json.Nombre(p, "depuis") },
                     { "candidat", c != null ? Json.Texte(c, "pseudo") : null }, { "candidatMoi", EstMoi(c) },
-                    { "delai", MinutesPourReprendre * 60000 }
+                    { "delai", MinutesPourReprendre * 60000 }, { "attente", passage && attentePret }
                 };
             }
             var r = Json.Dico(distant, "reserve");
@@ -890,6 +896,9 @@ namespace SurvieGifi
                 { "passage", passageVue },
                 { "reserve", reserveVue },
                 { "relais", relais },
+                { "precharge", prechargeEnCours },
+                // Ceux qui ont essayé de rejoindre le serveur éteint (par le relais), quand personne ne l'héberge.
+                { "envies", mode == "libre" && !EstSotf ? Envies(distant).ToArray() : new object[0] },
                 // L'appli se fermera d'elle-même à la fin de l'arrêt ou de l'envoi : la page
                 // demande de ne pas la tuer entre-temps (monde à moitié envoyé, place gardée).
                 { "fermeture", (fermetureDemandee || fermerApresPassage || options.FermerApres)
@@ -943,7 +952,7 @@ namespace SurvieGifi
         // d'en reprendre ou d'en créer un.
         bool PeutChanger()
         {
-            return etat == Etat.Arrete && jeton == null && !relais && !envoiRate && !majEnCours && !synchroEnCours && !creationEnCours;
+            return etat == Etat.Arrete && jeton == null && !relais && !prechargeEnCours && !envoiRate && !majEnCours && !synchroEnCours && !creationEnCours;
         }
 
         void ChoisirServeur(InfosServeur s)
@@ -959,6 +968,8 @@ namespace SurvieGifi
             erreurNuage = alerte = null;
             detail = DetailRepos;
             codeRefuse = perdu = passage = transfert = passageExpire = relais = envoiRate = passerApresEnvoi = false;
+            prechargeImpossible = false;
+            pretAnnonce = -1;
             premierSondage = true;
             rattrapageFait = false;
             joueurs.Clear();
@@ -1500,6 +1511,7 @@ namespace SurvieGifi
                     {
                         var r = await Task.Run(() => Nuage.Appeler("GET", "/etat", null, null, null, 15000, s.Code));
                         resume = Resume(r.Donnees);
+                        if (!s.Sotf) SignalerEnvies(s.Id, r.Donnees);
                     }
                     catch (ServeurSupprimeException ex) { ServeurSupprime(s, ex.Nom); continue; }
                     catch (AccesRefuseException) { resume = new Dictionary<string, object> { { "erreur", "code" } }; }
@@ -1637,10 +1649,51 @@ namespace SurvieGifi
             }
         }
 
+        // « Machin veut jouer » (route /relais/envie du Worker) : { pseudo, minutes } du plus récent au
+        // plus ancien, seulement quand personne n'héberge.
+        static List<object> Envies(Dictionary<string, object> d)
+        {
+            var liste = new List<object>();
+            if (d == null || Json.Dico(d, "hebergeur") != null) return liste;
+            long maintenant = Json.Nombre(d, "maintenant");
+            foreach (var e in Json.Dicos(d, "envies"))
+            {
+                string pseudo = Json.Texte(e, "pseudo");
+                if (string.IsNullOrEmpty(pseudo)) continue;
+                long minutes = Math.Max(0, (maintenant - Json.Nombre(e, "quand")) / 60000);
+                liste.Add(new Dictionary<string, object> { { "pseudo", pseudo }, { "minutes", minutes } });
+            }
+            return liste;
+        }
+
+        // Une envie de jouer qu'on n'avait pas encore vue : la fenêtre clignote dans la barre des tâches.
+        void SignalerEnvies(string id, Dictionary<string, object> d)
+        {
+            if (d == null || Json.Dico(d, "hebergeur") != null) return;
+            bool nouvelle = false;
+            foreach (var e in Json.Dicos(d, "envies"))
+                if (enviesVues.Add(id + "|" + (Json.Texte(e, "pseudo") ?? "").ToLowerInvariant() + "|" + Json.Nombre(e, "quand")))
+                {
+                    nouvelle = true;
+                    Journal("[Appli] " + Json.Texte(e, "pseudo") + " veut jouer sur " + NomServeur(id) + " : personne ne l'héberge.");
+                }
+            if (nouvelle) Clignoter();
+        }
+
+        string NomServeur(string id)
+        {
+            var s = MesServeurs.Trouver(id);
+            return s != null ? s.Nom : id;
+        }
+
         static Dictionary<string, object> Resume(Dictionary<string, object> d)
         {
             var h = Json.Dico(d, "hebergeur");
-            if (h == null) return new Dictionary<string, object> { { "hebergeur", null } };
+            if (h == null)
+            {
+                var envie = Envies(d).FirstOrDefault() as Dictionary<string, object>;
+                return new Dictionary<string, object> { { "hebergeur", null }, { "envie", envie != null ? envie["pseudo"] : null } };
+            }
             var p = Json.Dico(h, "passage");
             return new Dictionary<string, object>
             {
@@ -1766,6 +1819,30 @@ namespace SurvieGifi
             moi.Enregistrer();
             Journal("[Appli] Pseudo de ce PC : " + texte + ".");
             EnvoyerEtat();
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct Clignotement
+        {
+            public uint Taille;
+            public IntPtr Fenetre;
+            public uint Drapeaux, Nombre, Delai;
+        }
+
+        [DllImport("user32.dll")]
+        static extern bool FlashWindowEx(ref Clignotement c);
+
+        // Fait clignoter la fenêtre dans la barre des tâches jusqu'à ce qu'on y revienne, sans lui
+        // donner la main (on peut être en pleine partie).
+        void Clignoter()
+        {
+            try
+            {
+                if (ContainsFocus || !IsHandleCreated) return;
+                var c = new Clignotement { Taille = (uint)Marshal.SizeOf(typeof(Clignotement)), Fenetre = Handle, Drapeaux = 3 | 12 };   // FLASHW_ALL | FLASHW_TIMERNOFG
+                FlashWindowEx(ref c);
+            }
+            catch { }
         }
 
         void AttirerAttention()
@@ -1898,7 +1975,7 @@ namespace SurvieGifi
                 else SynchroPeriodique();
             }
             if (envoiRate && etat == Etat.Arrete && jeton != null && t >= prochainEssaiEnvoi) ReessayerEnvoi();
-            if (etat == Etat.Arrete && jeton == null && !relais && t >= prochaineMaj) VerifierMaj();
+            if (etat == Etat.Arrete && jeton == null && !relais && !prechargeEnCours && t >= prochaineMaj) VerifierMaj();
             if (autoEnAttente && etat == Etat.Arrete && jeton == null && !majEnCours)
             {
                 autoEnAttente = false;
@@ -1913,7 +1990,7 @@ namespace SurvieGifi
                 Poster(new Dictionary<string, object> { { "type", "passageExpire" } });
                 AttirerAttention();
             }
-            if (relais && (t - relaisDepuis).TotalMinutes > 10)
+            if (relais && !prechargeEnCours && (t - relaisDepuis).TotalMinutes > 10)
             {
                 alerte = "Le passage de main n'a pas abouti : l'autre PC n'a pas fini d'envoyer le monde.";
                 Renoncer();   // sinon la place nous resterait réservée alors qu'on ne démarre plus
@@ -1955,6 +2032,7 @@ namespace SurvieGifi
                 if (s != actuel) return;   // on a changé de serveur pendant l'appel
                 NuageOk();
                 if (jeton == null) MajDistant(r.Donnees);
+                if (!s.Sotf) SignalerEnvies(s.Id, r.Donnees);
                 if (premierSondage)
                 {
                     premierSondage = false;
@@ -2000,6 +2078,7 @@ namespace SurvieGifi
                     relais = false;
                     alerte = "Le passage de main a été annulé.";
                 }
+                else Precharger();
             }
             else if (options.AutoRelais && jeton == null && etat == Etat.Arrete && h != null && !EstMoi(h))
             {
@@ -2142,7 +2221,10 @@ namespace SurvieGifi
             passage = transfert = passageExpire = false;
             if (EstSotf) { DemarrerSotf(); return; }
             long generation = await Reserver();
-            if (generation < 0 || !await SynchroniserAvant(generation) || VerrouLache()) return;
+            if (generation < 0) return;
+            // Le monde récupéré en avance (passage de main) : on le laisse finir, la place est à nous.
+            while (prechargeEnCours) await Task.Delay(500);
+            if (!await SynchroniserAvant(generation) || VerrouLache()) return;
             await MettreAJourPlugins();
             if (VerrouLache()) return;
             LancerServeur();
@@ -3421,13 +3503,24 @@ namespace SurvieGifi
 
         // ---------------------------------------------------------------- envoi du monde au cloud
 
-        // Toutes les 15 min : on coupe l'écriture automatique le temps de copier les fichiers
-        // modifiés (quelques secondes), puis on les envoie pendant que le jeu continue.
+        // Toutes les 15 min.
         async void SynchroPeriodique()
         {
             if (synchroEnCours) return;
             prochaineSynchro = DateTime.Now.Add(IntervalleEnvois());
             if (!activite && joueurs.Count == 0 && options.TestEnvoi == 0) return;   // personne n'a joué : rien de neuf
+            if (!await EnvoyerEnJeu() && etat == Etat.EnLigne && jeton != null)
+            {
+                Journal("[Appli] Nouvel essai d'envoi dans 5 min.");
+                prochaineSynchro = DateTime.Now.AddMinutes(5);
+            }
+        }
+
+        // Serveur en marche : on coupe l'écriture automatique le temps de copier les fichiers modifiés
+        // (quelques secondes), puis on les envoie pendant que le jeu continue. Faux si ça a raté.
+        async Task<bool> EnvoyerEnJeu()
+        {
+            if (synchroEnCours) return false;
             synchroEnCours = true;
             bool ecritureCoupee = false;
             try
@@ -3435,7 +3528,7 @@ namespace SurvieGifi
                 await verrouEnvoi.WaitAsync();
                 try
                 {
-                    if (etat != Etat.EnLigne || jeton == null || synchro.Local == null) return;
+                    if (etat != Etat.EnLigne || jeton == null || synchro.Local == null) return false;
                     activite = joueurs.Count > 0;
                     attenteSauvegarde = new TaskCompletionSource<bool>();
                     EnvoyerCommande("save-off");
@@ -3454,17 +3547,18 @@ namespace SurvieGifi
                     }
                     string j = jeton;
                     long generationBase = synchro.Local.Generation;
-                    if (j == null) return;
+                    if (j == null) return false;
                     await Task.Run(() => synchro.Publier(envoi, j, generationBase, moi.Pseudo));
                     Journal("[Appli] Monde envoyé au cloud (" + envoi.Objets.Count + " fichier(s) modifié(s)).");
+                    return true;
                 }
                 finally { verrouEnvoi.Release(); }
             }
-            catch (VerrouPerduException) { VerrouPerdu(); }
+            catch (VerrouPerduException) { VerrouPerdu(); return false; }
             catch (Exception ex)
             {
-                Journal("[Appli] Envoi du monde raté, nouvel essai dans 5 min : " + ex.Message);
-                prochaineSynchro = DateTime.Now.AddMinutes(5);
+                Journal("[Appli] Envoi du monde raté : " + ex.Message);
+                return false;
             }
             finally
             {
@@ -3591,21 +3685,72 @@ namespace SurvieGifi
             EnvoyerEtat();
         }
 
-        // Quelqu'un a accepté de reprendre : on prévient, on arrête, on envoie, on libère pour lui.
+        Dictionary<string, object> Candidat()
+        {
+            return Json.Dico(Json.Dico(Hebergeur(), "passage"), "candidat");
+        }
+
+        // Quelqu'un a accepté de reprendre.
         void VerifierPassage()
         {
             if (!passage || transfert || etat != Etat.EnLigne) return;
-            var c = Json.Dico(Json.Dico(Hebergeur(), "passage"), "candidat");
+            var c = Candidat();
             if (c == null) return;
             transfert = true;
-            string qui = Json.Texte(c, "pseudo");
-            Journal("[Appli] " + qui + " prend le relais : enregistrement et envoi du monde…");
-            EnvoyerCommande("say Le serveur passe chez " + qui + ". Reconnectez-vous dans 1 à 2 minutes, même adresse.");
+            PasserLaMain(Json.Texte(c, "machine"), Json.Texte(c, "pseudo"));
+            EnvoyerEtat();
+        }
+
+        // On envoie le monde pendant que les joueurs jouent encore, on attend que le repreneur l'ait
+        // récupéré (Precharger, de son côté ; les applis d'avant ne le font pas et ne sont pas
+        // attendues), puis on prévient, on arrête, on envoie les dernières minutes et on libère pour
+        // lui (FinServeur). Les joueurs ne restent dehors que le temps de l'arrêt et du démarrage.
+        async void PasserLaMain(string machine, string qui)
+        {
+            Journal("[Appli] " + qui + " prend le relais : envoi du monde pendant que les joueurs continuent…");
+            EnvoyerCommande("say " + qui + " prend le relais. Continuez à jouer : le monde part d'abord vers son PC.");
+            attentePret = true;
+            EnvoyerEtat();
+            try
+            {
+                while (synchroEnCours) await Task.Delay(500);   // un envoi périodique déjà parti : il compte aussi
+                if (etat != Etat.EnLigne || !transfert) return;
+                await EnvoyerEnJeu();
+                long generation = synchro.Local != null ? synchro.Local.Generation : 0;
+                var limite = DateTime.Now.AddMinutes(MinutesAttenteRepreneur);
+                while (etat == Etat.EnLigne && transfert)
+                {
+                    var c = Candidat();
+                    if (c == null || Json.Texte(c, "machine") != machine)
+                    {
+                        // Il a renoncé : on continue d'héberger en attendant quelqu'un d'autre.
+                        transfert = false;
+                        passageDepuis = Epoque();
+                        Journal("[Appli] " + qui + " ne prend plus le relais : ce PC continue d'héberger en attendant quelqu'un d'autre.");
+                        EnvoyerCommande("say " + qui + " ne prend finalement pas le relais.");
+                        return;
+                    }
+                    if (!Json.Vrai(c, "precharge") || Json.Nombre(c, "pret") >= generation) break;
+                    if (DateTime.Now > limite)
+                    {
+                        Journal("[Appli] " + qui + " n'a pas fini de récupérer le monde : arrêt quand même, il le finira au démarrage.");
+                        break;
+                    }
+                    await Task.Delay(1000);
+                }
+            }
+            finally
+            {
+                attentePret = false;
+                EnvoyerEtat();
+            }
+            if (etat != Etat.EnLigne || !transfert) return;
+            Journal("[Appli] " + qui + " a le monde : arrêt du serveur, puis envoi des dernières minutes.");
+            EnvoyerCommande("say Le serveur passe chez " + qui + ". Reconnectez-vous dans une minute, même adresse.");
             PlusTard(5, () =>
             {
-                if (etat == Etat.EnLigne) { var t = Arreter("Le serveur passe chez " + qui + " : reconnecte-toi dans 1 à 2 minutes, même adresse."); }
+                if (etat == Etat.EnLigne && transfert) { var t = Arreter("Le serveur passe chez " + qui + " : reconnecte-toi dans une minute, même adresse."); }
             });
-            EnvoyerEtat();
         }
 
         async void PrendreRelais()
@@ -3614,7 +3759,8 @@ namespace SurvieGifi
             if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); return; }
             if (!MajAppli.Installee()) { alerte = "Attends la fin de la mise à jour de l'appli avant de prendre le relais."; EnvoyerEtat(); return; }
             ReponseNuage r;
-            var corps = new Dictionary<string, object> { { "machine", moi.Machine }, { "pseudo", moi.Pseudo } };
+            // precharge : ce PC récupère le monde pendant que l'autre héberge encore (Precharger).
+            var corps = new Dictionary<string, object> { { "machine", moi.Machine }, { "pseudo", moi.Pseudo }, { "precharge", true } };
             try { r = await Task.Run(() => Nuage.Appeler("POST", "/candidater", corps)); }
             catch (Exception ex) { NuageKo(ex); return; }
             if (!r.Ok)
@@ -3626,11 +3772,79 @@ namespace SurvieGifi
             }
             relais = true;
             relaisDepuis = DateTime.Now;
+            prechargeImpossible = false;
+            pretAnnonce = -1;
             alerte = null;
             prochainSondage = DateTime.Now;
             var h = Json.Dico(r.Donnees, "hebergeur");
-            Journal("[Appli] Tu prends le relais : " + Json.Texte(h, "pseudo") + " enregistre et envoie le monde…");
+            Journal("[Appli] Tu prends le relais : le monde arrive sur ce PC pendant que " + Json.Texte(h, "pseudo") + " héberge encore…");
             MajDistant(r.Donnees);
+        }
+
+        // Repreneur, pendant que l'autre PC héberge encore : on récupère la dernière génération du
+        // monde (puis celle qu'il envoie en nous voyant arriver), et on lui dit laquelle on a. Il
+        // n'arrête son serveur qu'ensuite : il ne reste alors que ses dernières minutes à faire passer.
+        async void Precharger()
+        {
+            if (!relais || prechargeEnCours || prechargeImpossible || EstSotf || jeton != null) return;
+            var sync = synchro;
+            long generation = Json.Nombre(distant, "generation");
+            if (sync.EnvoiEnAttente) { RenoncerPrecharge("ce PC a hébergé sans finir d'envoyer le monde"); return; }
+            if (generation > 0 && (sync.Local == null || sync.Local.Generation < generation))
+            {
+                prechargeEnCours = true;
+                EnvoyerEtat();
+                string refus = null;
+                try
+                {
+                    refus = await Task.Run(() =>
+                    {
+                        var fichiers = sync.Analyser();
+                        // Comme au démarrage (SynchroniserAvantDemarrage) : des changements pas encore mis
+                        // de côté le seront au démarrage, sous le verrou. On n'y touche pas ici.
+                        if (sync.ChangementsLocaux(fichiers) && !sync.IgnorerChangements && SynchroServeur.AUnMonde(fichiers))
+                            return "ce PC a des changements qui ne sont pas dans le cloud";
+                        sync.Recuperer(fichiers, sync.Telecharger(generation));
+                        return null;
+                    });
+                }
+                catch (Exception ex) { refus = ex.Message; }
+                finally
+                {
+                    prechargeEnCours = false;
+                    Progression(null, 0, 0);
+                }
+                if (sync != synchro) return;
+                if (refus != null) { RenoncerPrecharge(refus); return; }
+                Journal("[Appli] Monde récupéré en avance (génération " + generation + ").");
+            }
+            if (relais && sync.Local != null && sync.Local.Generation > pretAnnonce)
+            {
+                long pret = sync.Local.Generation;
+                pretAnnonce = pret;
+                await DireAuPasseur(new Dictionary<string, object> { { "pret", pret } });
+            }
+        }
+
+        // Le monde ne peut pas être récupéré en avance : l'hébergeur n'attend pas, il arrivera au démarrage.
+        async void RenoncerPrecharge(string raison)
+        {
+            prechargeImpossible = true;
+            Journal("[Appli] Monde pas récupéré en avance (" + raison + ") : il arrivera au démarrage.");
+            await DireAuPasseur(new Dictionary<string, object> { { "precharge", false } });
+        }
+
+        // Le repreneur dit à l'hébergeur où il en est (même route que pour se proposer).
+        async Task DireAuPasseur(Dictionary<string, object> champs)
+        {
+            champs["machine"] = moi.Machine;
+            champs["pseudo"] = moi.Pseudo;
+            try
+            {
+                var r = await Task.Run(() => Nuage.Appeler("POST", "/candidater", champs));
+                if (relais) MajDistant(r.Donnees);
+            }
+            catch (Exception ex) { Journal("[Appli] L'hébergeur n'a pas pu être prévenu : " + ex.Message); }
         }
 
         async void Renoncer()

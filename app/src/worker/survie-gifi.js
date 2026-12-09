@@ -25,6 +25,12 @@
 //   sur son PC. Son appli l'envoie (/personnages, hors des générations : pas besoin du verrou)
 //   pour que l'onglet Joueurs le montre ; le Coordinateur garde le plus récent de chacun.
 //
+// - Relais (VPS) : l'aiguilleur répond à la place d'un serveur éteint. Il demande ce qu'il doit
+//   dire (/relais/etat) et signale qui a essayé de se connecter (/relais/envie) : l'appli de
+//   chacun l'affiche (« Machin veut jouer »). Routes sans clé : elles ne disent rien de plus
+//   que le relais lui-même, que tout le monde peut joindre (nom du serveur, éteint ou non), et
+//   une envie n'est gardée que pour un pseudo déjà vu en jeu sur ce serveur.
+//
 // Accès : l'en-tête X-Code (code d'accès d'un serveur) n'ouvre que ce serveur, plus
 // la lecture de l'appli. X-Admin ouvre tout. X-Cle (ancienne clé partagée, avant les
 // codes) ouvre encore le salon de l'en-tête X-Salon, le temps que toutes les applis
@@ -32,6 +38,8 @@
 
 const BAIL = 3 * 60 * 1000;        // sans signal de l'hébergeur pendant 3 min : verrou libéré
 const RESERVE = 5 * 60 * 1000;     // après un passage de main, la place est gardée 5 min au repreneur
+const DUREE_ENVIE = 15 * 60 * 1000; // « Machin veut jouer » reste affiché 15 min (ou jusqu'à ce que quelqu'un héberge)
+const CONNUS_MAX = 200;            // pseudos vus en jeu gardés par serveur
 const GARDER_DERNIERES = 30;       // générations du monde gardées quoi qu'il arrive
 const GARDER_JOURS = 30;           // + la dernière génération de chacun de ces jours
 const GARDER_APPLI = 5;            // versions de l'appli gardées
@@ -425,6 +433,68 @@ async function noterConsole(env, id, pseudo) {
   return true;
 }
 
+// ------------------------------------------------------------------ relais (aiguilleur du VPS)
+
+// Le serveur dont l'emplacement du relais a ce port Java public ({ id, s }), ou null.
+function serveurDuPortRelais(registre, port) {
+  const emplacements = (registre.relais && registre.relais.emplacements) || {};
+  const nom = Object.keys(emplacements).find((e) => emplacements[e].java === port);
+  const id = nom && Object.keys(registre.serveurs).find((i) => registre.serveurs[i].relais === nom);
+  return id ? { id, s: registre.serveurs[id] } : null;
+}
+
+// Où en est un serveur qui ne répond pas, pour le message de l'aiguilleur. libre : personne
+// n'héberge ; passage : la place attend le repreneur, ou l'hébergeur s'arrête pour lui ;
+// preparation : l'hébergeur prépare le serveur (synchro, démarrage, plugins, réglages) ;
+// arret : il l'arrête ; enligne : il dit l'héberger (le serveur redémarre ou le lien est coupé).
+function etatRelais(v) {
+  const h = v.hebergeur;
+  if (!h) return v.reserve ? "passage" : "libre";
+  if (h.passage && h.passage.candidat) return "passage";
+  if (h.etat === "arret" || h.etat === "envoi") return "arret";
+  if (h.etat === "enligne") return "enligne";
+  return "preparation";
+}
+
+async function routesRelais(req, env, url) {
+  let port, pseudo;
+  if (url.pathname === "/relais/etat" && req.method === "GET") port = Number(url.searchParams.get("port"));
+  else if (url.pathname === "/relais/envie" && req.method === "POST") {
+    const corps = await req.json().catch(() => ({}));
+    port = corps.port;
+    pseudo = corps.pseudo;
+    if (typeof pseudo !== "string" || !/^[A-Za-z0-9_]{1,16}$/.test(pseudo)) return json({ erreur: "pseudo" }, 400);
+  } else return json({ erreur: "route" }, 404);
+  if (!portValide(port)) return json({ erreur: "port" }, 400);
+  const trouve = serveurDuPortRelais(await lireRegistre(env), port);
+  if (!trouve) return json({ erreur: "absent" }, 404);
+  const stub = env.COORD.get(env.COORD.idFromName(trouve.id));
+  if (pseudo) {
+    const r = await stub.fetch(new Request("https://coordinateur/relais/envie", {
+      method: "POST", headers: { "x-salon": trouve.id, "content-type": "application/json" }, body: JSON.stringify({ pseudo }),
+    }));
+    return json(await r.json(), r.status);
+  }
+  const v = await (await stub.fetch(new Request("https://coordinateur/etat", { headers: { "x-salon": trouve.id } }))).json();
+  return json({ nom: trouve.s.nom, etat: etatRelais(v) });
+}
+
+// Pseudos vus en jeu sur un serveur (Java : lettres, chiffres, « _ ») : seuls ceux-là peuvent
+// faire dire « Machin veut jouer ». Vrai si la liste a changé.
+function noterConnus(s, noms) {
+  const c = s.connus || (s.connus = {});
+  let change = false;
+  for (const n of noms) {
+    const nom = String(n == null ? "" : n).trim();
+    if (!/^[A-Za-z0-9_]{1,16}$/.test(nom) || c[nom.toLowerCase()] === nom) continue;
+    c[nom.toLowerCase()] = nom;
+    change = true;
+  }
+  const cles = Object.keys(c);
+  for (const k of cles.slice(0, Math.max(0, cles.length - CONNUS_MAX))) delete c[k];
+  return change;
+}
+
 async function routesAdmin(req, env, url) {
   const registre = await lireRegistre(env, true);
   if (url.pathname === "/admin/serveurs" && req.method === "GET") return json({ ...registre, playitMax: registre.playitMax || PLAYIT_MAX, relaisLibres: emplacementsLibres(registre).length });
@@ -720,6 +790,8 @@ async function routesAdmin(req, env, url) {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    // Sans clé (voir en tête) : jamais transmis tel quel au Coordinateur.
+    if (url.pathname.startsWith("/relais/")) return routesRelais(req, env, url);
     const admin = !!env.ADMIN && req.headers.get("x-admin") === env.ADMIN;
     const ancienneCle = !!env.CLE && req.headers.get("x-cle") === env.CLE;
     const code = req.headers.get("x-code");
@@ -923,6 +995,7 @@ export class Coordinateur {
     const t = Date.now();
     if (this.s.verrou && t - this.s.verrou.signal > BAIL) this.s.verrou = null;
     if (this.s.reserve && t > this.s.reserve.jusqua) this.s.reserve = null;
+    for (const [k, e] of Object.entries(this.s.envies || {})) if (t - e.quand > DUREE_ENVIE) delete this.s.envies[k];
     return this.s;
   }
 
@@ -944,6 +1017,8 @@ export class Coordinateur {
       } : null,
       reserve: s.reserve,
       majPersonnages: s.majPersonnages || 0,
+      // Ceux qui ont essayé de se connecter au serveur éteint (par le relais), le plus récent d'abord.
+      envies: Object.values(s.envies || {}).sort((a, b) => b.quand - a.quand),
     };
   }
 
@@ -974,6 +1049,8 @@ export class Coordinateur {
           depuis: t, signal: t, etat: "synchro", joueurs: [], passage: null,
         };
         s.reserve = null;
+        s.envies = {};   // quelqu'un héberge : ceux qui attendaient vont pouvoir jouer
+        noterConnus(s, [s.verrou.pseudo]);
         await this.sauver();
         return json({ ok: true, jeton: s.verrou.jeton, ...this.vue(s) });
       }
@@ -982,7 +1059,10 @@ export class Coordinateur {
         if (!tient()) return perdu();
         s.verrou.signal = t;
         if (typeof corps.etat === "string") s.verrou.etat = texte(corps.etat, 20);
-        if (Array.isArray(corps.joueurs)) s.verrou.joueurs = corps.joueurs.slice(0, 100).map((j) => texte(j, 40));
+        if (Array.isArray(corps.joueurs)) {
+          s.verrou.joueurs = corps.joueurs.slice(0, 100).map((j) => texte(j, 40));
+          noterConnus(s, s.verrou.joueurs);
+        }
         await this.sauver();
         return json({ ok: true, ...this.vue(s) });
       }
@@ -1000,9 +1080,31 @@ export class Coordinateur {
         if (s.verrou.machine === machine) return json({ ok: false, raison: "hebergeur", ...this.vue(s) }, 409);
         const c = s.verrou.passage.candidat;
         if (c && c.machine !== machine) return json({ ok: false, raison: "deja-pris", ...this.vue(s) }, 409);
-        s.verrou.passage.candidat = { machine, pseudo: texte(corps.pseudo, 40) || "?", depuis: t };
+        // precharge : le repreneur récupère le monde pendant que le serveur tourne encore ; pret :
+        // la génération qu'il a déjà. L'hébergeur attend qu'il ait la sienne avant d'arrêter.
+        // Le même repreneur rappelle /candidater pour dire où il en est.
+        const pret = Number.isFinite(corps.pret) ? corps.pret : null;
+        if (c) {
+          if (typeof corps.precharge === "boolean") c.precharge = corps.precharge;
+          if (pret !== null) c.pret = pret;
+        } else {
+          s.verrou.passage.candidat = { machine, pseudo: texte(corps.pseudo, 40) || "?", depuis: t, precharge: corps.precharge === true, pret: pret || 0 };
+        }
         await this.sauver();
         return json({ ok: true, ...this.vue(s) });
+      }
+
+      // Par le relais (routesRelais) : quelqu'un a essayé de rejoindre le serveur éteint. Gardé
+      // seulement pour un pseudo déjà vu en jeu ici, et quand personne n'héberge.
+      case "/relais/envie": {
+        const cle = texte(corps.pseudo, 16).toLowerCase();
+        const nom = (s.connus || {})[cle];
+        if (s.verrou || !nom) return json({ ok: true, garde: false, connu: !!nom });
+        const envies = s.envies || (s.envies = {});
+        if (envies[cle] && t - envies[cle].quand < 60000) return json({ ok: true, garde: false, connu: true });
+        envies[cle] = { pseudo: nom, quand: t };
+        await this.sauver();
+        return json({ ok: true, garde: true, connu: true });
       }
 
       case "/renoncer": {
