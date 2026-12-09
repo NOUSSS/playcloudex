@@ -495,7 +495,8 @@ namespace SurvieGifi
         bool relais;                            // on attend de reprendre le serveur de quelqu'un d'autre
         DateTime relaisDepuis;
         bool prechargeEnCours;                  // … et on récupère déjà le monde pendant qu'il héberge encore
-        bool prechargeImpossible;               // … ce que ce PC ne peut pas faire (monde local pas envoyé) : dit une fois
+        bool prechargeImpossible;               // … ce que ce PC ne peut pas faire (monde local pas envoyé)
+        bool renoncementDit, renoncementEnCours;   // … et l'hébergeur le sait (sinon redit au prochain sondage)
         long pretAnnonce = -1;                  // dernière génération dont on a dit à l'hébergeur qu'on l'avait
         readonly HashSet<string> enviesVues = new HashSet<string>();   // « Machin veut jouer » déjà signalés (clignotement)
         bool envoiRate;                         // l'envoi final du monde a échoué : on réessaie
@@ -968,7 +969,7 @@ namespace SurvieGifi
             erreurNuage = alerte = null;
             detail = DetailRepos;
             codeRefuse = perdu = passage = transfert = passageExpire = relais = envoiRate = passerApresEnvoi = false;
-            prechargeImpossible = false;
+            prechargeImpossible = renoncementDit = false;
             pretAnnonce = -1;
             premierSondage = true;
             rattrapageFait = false;
@@ -3779,7 +3780,7 @@ namespace SurvieGifi
             }
             relais = true;
             relaisDepuis = DateTime.Now;
-            prechargeImpossible = false;
+            prechargeImpossible = renoncementDit = false;
             pretAnnonce = -1;
             alerte = null;
             prochainSondage = DateTime.Now;
@@ -3793,7 +3794,8 @@ namespace SurvieGifi
         // n'arrête son serveur qu'ensuite : il ne reste alors que ses dernières minutes à faire passer.
         async void Precharger()
         {
-            if (!relais || prechargeEnCours || prechargeImpossible || EstSotf || jeton != null) return;
+            if (!relais || prechargeEnCours || EstSotf || jeton != null) return;
+            if (prechargeImpossible) { DireRenoncement(); return; }
             var sync = synchro;
             long generation = Json.Nombre(distant, "generation");
             if (sync.EnvoiEnAttente) { RenoncerPrecharge("ce PC a hébergé sans finir d'envoyer le monde"); return; }
@@ -3811,6 +3813,11 @@ namespace SurvieGifi
                         // de côté le seront au démarrage, sous le verrou. On n'y touche pas ici.
                         if (sync.ChangementsLocaux(fichiers) && !sync.IgnorerChangements && SynchroServeur.AUnMonde(fichiers))
                             return "ce PC a des changements qui ne sont pas dans le cloud";
+                        // Rien d'unique sur ce PC : une récupération coupée (réseau, antivirus, appli
+                        // fermée) ne laisse que des fichiers du cloud, à ne pas prendre au démarrage pour
+                        // des changements à mettre de côté. Recuperer le remet à faux une fois fini.
+                        sync.IgnorerChangements = true;
+                        sync.SauverEtat();
                         sync.Recuperer(fichiers, sync.Telecharger(generation));
                         return null;
                     });
@@ -3829,23 +3836,34 @@ namespace SurvieGifi
             {
                 long pret = sync.Local.Generation;
                 pretAnnonce = pret;
-                await DireAuPasseur(new Dictionary<string, object> { { "pret", pret } });
+                // Pas arrivé (réseau) : redit au prochain sondage, sinon l'hébergeur attendrait pour rien.
+                if (!await DireAuPasseur(new Dictionary<string, object> { { "pret", pret } }) && pretAnnonce == pret) pretAnnonce = -1;
             }
         }
 
         // Le monde ne peut pas être récupéré en avance : l'hébergeur n'attend pas, il arrivera au démarrage.
-        async void RenoncerPrecharge(string raison)
+        void RenoncerPrecharge(string raison)
         {
             prechargeImpossible = true;
             Journal("[Appli] Monde pas récupéré en avance (" + raison + ") : il arrivera au démarrage.");
-            await DireAuPasseur(new Dictionary<string, object> { { "precharge", false } });
+            DireRenoncement();
+        }
+
+        // Redit à chaque sondage (Precharger) tant que l'hébergeur ne l'a pas reçu.
+        async void DireRenoncement()
+        {
+            if (renoncementDit || renoncementEnCours) return;
+            renoncementEnCours = true;
+            try { renoncementDit = await DireAuPasseur(new Dictionary<string, object> { { "precharge", false } }); }
+            finally { renoncementEnCours = false; }
         }
 
         // Le repreneur dit à l'hébergeur où il en est (même route que pour se proposer ; « maj » : le
         // Worker refuse si on n'est plus candidat, sans nous réinscrire). Plus rien après « Annuler ».
-        async Task DireAuPasseur(Dictionary<string, object> champs)
+        // Vrai quand c'est inutile de le redire (arrivé, ou plus candidat).
+        async Task<bool> DireAuPasseur(Dictionary<string, object> champs)
         {
-            if (!relais) return;
+            if (!relais) return true;
             champs["machine"] = moi.Machine;
             champs["pseudo"] = moi.Pseudo;
             champs["maj"] = true;
@@ -3853,8 +3871,13 @@ namespace SurvieGifi
             {
                 var r = await Task.Run(() => Nuage.Appeler("POST", "/candidater", champs));
                 if (relais) MajDistant(r.Donnees);
+                return true;
             }
-            catch (Exception ex) { Journal("[Appli] L'hébergeur n'a pas pu être prévenu : " + ex.Message); }
+            catch (Exception ex)
+            {
+                Journal("[Appli] L'hébergeur n'a pas pu être prévenu (nouvel essai dans un moment) : " + ex.Message);
+                return false;
+            }
         }
 
         async void Renoncer()
