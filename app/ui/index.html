@@ -2478,10 +2478,11 @@
   $("svActualiser").addEventListener("click", () => demanderSauvegardes());
 
   // ---- onglet Sauvegardes : les versions du monde (cloud et ce PC), groupées par jour.
-  let sauvegardes = null, majMondeSauv = 0, sauvAttente = false;
+  let sauvegardes = null, majMondeSauv = 0, sauvAttente = false, sauvServeur = null;
 
   function demanderSauvegardes() {
     sauvAttente = true;
+    sauvServeur = etat.serveur ? etat.serveur.id : null;
     majMondeSauv = (etat.nuage || {}).majMonde || 0;
     afficherSauvegardes();
     envoyer({ action: "sauvegardes" });
@@ -2497,7 +2498,7 @@
   // Autre serveur affiché, ou nouvelle version du monde : la liste est à relire.
   function suivreSauvegardes(e) {
     if (estSotf(e)) { if (onglet === "sauvegardes") choisirOnglet("serveur"); return; }
-    if (sauvegardes && e.serveur && sauvegardes.serveur !== e.serveur.id) { sauvegardes = null; sauvAttente = false; }
+    if (e.serveur && sauvServeur !== e.serveur.id) { sauvegardes = null; sauvAttente = false; sauvServeur = e.serveur.id; }
     if (onglet !== "sauvegardes") return;
     const maj = (e.nuage || {}).majMonde || 0;
     if (!sauvAttente && (!sauvegardes || maj !== majMondeSauv)) { demanderSauvegardes(); return; }

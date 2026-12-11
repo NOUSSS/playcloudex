@@ -414,15 +414,25 @@ Fin de la transition vers les codes : quand toutes les installations ont
 migré (leur serveur est dans leur liste), supprimer le secret CLE du Worker
 (tableau de bord Cloudflare, ou API). L'ancienne clé ne marche alors plus.
 
-Remettre une ancienne version du monde (zip de sauvegardes\<serveur>) :
-  1. Personne n'héberge. Sur ce PC : "Démarrer chez moi" puis "Arrêter"
-     (ce PC est alors à jour avec le cloud), puis fermer l'appli.
-  2. Renommer serveurs\<serveur>\world en world-ancien, dézipper la
-     sauvegarde dans serveurs\<serveur> (elle contient un dossier "world").
-  3. Rouvrir l'appli, "Démarrer chez moi" : elle voit que ce PC a des
-     changements par rapport au cloud et les envoie comme nouvelle version.
-  Les générations gardées dans le cloud se récupèrent aussi (manifeste
-  <serveur>/mondes/<n>.json), mais il n'y a pas encore de bouton pour ça.
+Remettre une ancienne version du monde (Minecraft) : onglet "Sauvegardes",
+"Revenir ici", quand personne n'héberge. N'importe quel joueur peut le
+faire. La liste mêle les générations du cloud (/mondes, avec "par" depuis
+le 11/12/2026) et les sauvegardes de ce PC qui n'y sont plus. L'appli
+réserve le serveur (signal "retour"), publie une génération faite des
+fichiers actuels hors world/ et du world/ de la sauvegarde (objets absents
+du cloud envoyés depuis sauvegardes\<serveur>\objets), puis rend la place.
+Le monde d'avant reste une génération : on peut y revenir. Pas pour Sons
+of the Forest (le monde y est une partie du jeu).
+
+Sauvegardes de ce PC (Sauvegardes.cs) : sauvegardes\<serveur>\points\
+<sorte>-<date>.json (liste des fichiers et leur sha256) et objets\<sha>.gz
+(gzip, comme dans R2), partagés entre points. Gardés : 10 "auto", 5
+"avant-synchro" et 5 "conflit" ; un objet qu'aucun point ne cite est effacé.
+Les anciens zips auto-/avant-synchro-/conflit-<date>.zip sont convertis
+une minute après le lancement (zip effacé seulement une fois le point
+écrit et tous ses objets présents). Un autre zip (original-cloudnord…)
+n'est jamais touché. Pour sortir une sauvegarde à la main : les fichiers
+d'un point sont les objets cités, à dégzipper.
 
 Options de l'exe (tests) : --serveur=<id>, --ajouter-code=<code>,
 --creer=<id>:<version>[:tunnel][:cle=valeur…] (réglages du dialogue, ex.

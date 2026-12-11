@@ -184,17 +184,22 @@ Quand le PC qui a planté rouvre l'appli :
 
 SAUVEGARDES
 -----------
-Le cloud garde les 30 derniers envois du monde, plus un par jour sur
-30 jours. Sur ton PC, "sauvegardes\<serveur>" contient :
-  auto-...zip          le monde à chaque fois que TU arrêtes le serveur
-                       (les 10 plus récentes)
-  avant-synchro-...zip ton monde local, gardé avant d'être remplacé par
-                       une version plus récente du cloud
-  conflit-...zip       ta partie, si quelqu'un a repris le serveur pendant
-                       que ton PC était coupé d'internet
+Le cloud garde les 30 derniers envois du monde (un toutes les 15 minutes
+de jeu, et à chaque arrêt), plus un par jour sur 30 jours. Ton PC garde
+en plus le monde à chaque fois que TU arrêtes le serveur (les 10 plus
+récentes), ton monde local avant qu'une version plus récente du cloud le
+remplace, et ta partie si quelqu'un a repris le serveur pendant que ton
+PC était coupé d'internet.
 
-Remettre une sauvegarde : demande à Kenzo92, pour que tout le monde reparte
-de la même version.
+Revenir à une sauvegarde (Minecraft) : onglet "Sauvegardes" du serveur,
+"Revenir ici" sur le moment voulu, quand personne n'héberge. Le monde
+revient à ce moment-là pour tout le monde ; le monde d'avant reste dans
+la liste, on peut y revenir.
+
+Les sauvegardes de ton PC partagent les fichiers qui n'ont pas changé
+(dossier "sauvegardes\<serveur>" : "points" et "objets") : elles prennent
+bien moins de place que des zips. Les anciens zips sont convertis tout
+seuls, sans rien perdre.
 
 
 CONTENU DU DOSSIER
@@ -202,7 +207,8 @@ CONTENU DU DOSSIER
 Cloudex.exe             L'appli.
 serveurs\<serveur>\     Chaque serveur (monde dans serveurs\<serveur>\world),
                         récupéré du cloud quand tu l'héberges.
-sauvegardes\<serveur>\  Les sauvegardes de ce serveur sur ce PC.
+sauvegardes\<serveur>\  Les sauvegardes de ce serveur sur ce PC (ne pas
+                        y toucher : l'onglet Sauvegardes s'en sert).
 app\                    Java, le tunnel playit.gg, l'interface et l'état
                         de l'appli. app\serveurs.json contient tes codes
                         d'accès : ne le partage pas.
