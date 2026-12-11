@@ -409,6 +409,18 @@
   .jr-carte .sous { font-size: var(--t1); line-height: 16px; color: var(--texte-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .jr-carte .sous.en-ligne { color: var(--ok); }
 
+  /* ---------- onglet Sauvegardes ---------- */
+  .vue-sauv { display: flex; flex-direction: column; gap: 16px; }
+  .vue-sauv > .alerte, .vue-sauv > .vide { margin: 0; }
+  .sv-liste { display: flex; flex-direction: column; }
+  .sv-jour { padding: 16px 0 4px; font-size: var(--t2); line-height: 20px; font-weight: 600; color: var(--texte-2); }
+  .sv-jour:first-child { padding-top: 0; }
+  .sv-ligne { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: 16px; min-height: 44px; padding: 6px 0; border-top: 1px solid var(--filet); }
+  .sv-ligne .heure { font-weight: 600; }
+  .sv-ligne .qui { min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--texte-2); }
+  .sv-ligne.actuelle .heure { color: var(--cle); }
+  .sv-taille { font-size: var(--t1); line-height: 16px; color: var(--texte-3); }
+
   .fiche { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
   .fiche-haut { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px; }
   .fiche-haut > .case { flex: none; display: grid; place-items: center; padding: 12px 16px; background: var(--puits); border: 1px solid var(--filet); border-radius: var(--r); }
@@ -679,6 +691,7 @@
   <nav class="onglets" role="tablist" aria-label="Vues">
     <button class="onglet actif" id="ongletServeur" role="tab" aria-selected="true">Serveur</button>
     <button class="onglet" id="ongletJoueurs" role="tab" aria-selected="false" title="Inventaire, statistiques et progrès de chaque joueur">Joueurs</button>
+    <button class="onglet mc-seul" id="ongletSauvegardes" role="tab" aria-selected="false">Sauvegardes</button>
   </nav>
 
   <div class="contenu">
@@ -697,6 +710,17 @@
         <div class="jr-liste" id="jrListe"></div>
         <div class="fiche" id="jrFiche"></div>
       </div>
+    </section>
+
+    <section class="vue-sauv" id="vueSauv" hidden>
+      <div class="jr-haut">
+        <p class="source" id="svNote"></p>
+        <button class="bouton petit" id="svActualiser">Actualiser</button>
+      </div>
+      <div class="alerte" id="svErreur" hidden><p></p></div>
+      <p class="vide" id="svVide" hidden></p>
+      <div class="sv-liste" id="svListe"></div>
+      <p class="sv-taille" id="svTaille" hidden></p>
     </section>
 
     <section class="vue-serveur sotf-seul">
@@ -773,7 +797,7 @@
           <div class="acces">
             <span>Fichiers</span>
             <span class="valeur"><small>Sur ce PC</small></span>
-            <span class="boutons"><button class="bouton" data-ouvrir="sauvegardes">Sauvegardes</button><button class="bouton" data-ouvrir="serveur">Dossier du serveur</button></span>
+            <span class="boutons"><button class="bouton" data-ouvrir="serveur">Dossier du serveur</button></span>
           </div>
           <div class="acces" id="rangAdresse" hidden>
             <span>Adresse</span>
@@ -956,11 +980,13 @@
       if (h.etat === "arret" || h.etat === "envoi") return [h.pseudo + " arrête le serveur…", "ambre"];
       if (h.etat === "plugins") return [h.pseudo + " met à jour les plugins…", "ambre"];
       if (h.etat === "reglages") return [h.pseudo + " change les réglages…", "ambre"];
+      if (h.etat === "retour") return [h.pseudo + " revient à une sauvegarde…", "ambre"];
       return ["Démarrage chez " + h.pseudo + "…", "ambre"];
     }
     if (e.mode === "moi") {
       if (e.majPlugins) return ["Mise à jour des plugins…", "ambre"];
       if (e.reglages) return ["Changement des réglages…", "ambre"];
+      if (e.retour) return ["Retour à une sauvegarde…", "ambre"];
       return {
         synchro: ["Préparation…", "ambre"], demarrage: ["Démarrage…", "ambre"], enligne: [chez("toi", n), "vert"],
         arret: ["Arrêt en cours…", "ambre"], envoi: ["Envoi du monde…", "ambre"], arrete: ["Monde pas encore envoyé", "ambre"]
@@ -977,9 +1003,10 @@
       if (h.etat === "arret" || h.etat === "envoi") return [sotf ? "Envoi de la partie…" : "Arrêt en cours…", "ambre"];
       if (h.etat === "plugins") return ["Mise à jour des plugins…", "ambre"];
       if (h.etat === "reglages") return ["Changement des réglages…", "ambre"];
+      if (h.etat === "retour") return ["Retour à une sauvegarde…", "ambre"];
       return [sotf ? "Préparation de la partie…" : "Démarrage…", "ambre"];
     }
-    if (e.mode === "moi" && e.etat === "enligne" && !e.majPlugins && !e.reglages) return [sotf ? "Partie en cours" : "En ligne", "vert"];
+    if (e.mode === "moi" && e.etat === "enligne" && !e.majPlugins && !e.reglages && !e.retour) return [sotf ? "Partie en cours" : "En ligne", "vert"];
     return texteEtat(e);
   }
 
@@ -1082,6 +1109,8 @@
         ? h.pseudo + " met les plugins du serveur à leur dernière version, sans le lancer : il sera libre dans un instant."
         : h.etat === "reglages"
         ? h.pseudo + " change les réglages du serveur, sans le lancer : il sera libre dans un instant."
+        : h.etat === "retour"
+        ? h.pseudo + " remet le monde à une sauvegarde, sans lancer le serveur : il sera libre dans un instant."
         : h.pseudo + " s’occupe du serveur. Il sera joignable aux adresses habituelles dans un instant.";
     }
     // Au repos, l'appli dit « Clique sur Démarrer chez moi… » : le bouton et le journal le disent déjà.
@@ -1135,6 +1164,7 @@
     $("codeAcces").textContent = e.serveur.code || "—";
     if (!$("creation").hidden && $("creaSuivi").hidden) verifierCrea();
     suivreJoueurs(e);
+    suivreSauvegardes(e);
   }
 
   // ---------- serveurs ----------
@@ -1175,6 +1205,7 @@
     if (h.etat === "arret" || h.etat === "envoi") return [h.pseudo + " arrête le serveur…", "ambre"];
     if (h.etat === "plugins") return [h.pseudo + " met à jour les plugins…", "ambre"];
     if (h.etat === "reglages") return [h.pseudo + " change les réglages…", "ambre"];
+    if (h.etat === "retour") return [h.pseudo + " revient à une sauvegarde…", "ambre"];
     return ["Démarrage chez " + h.pseudo + "…", "ambre"];
   }
 
@@ -2425,13 +2456,15 @@
 
   function choisirOnglet(o) {
     onglet = o;
-    for (const [id, nom] of [["ongletServeur", "serveur"], ["ongletJoueurs", "joueurs"]]) {
+    for (const [id, nom] of [["ongletServeur", "serveur"], ["ongletJoueurs", "joueurs"], ["ongletSauvegardes", "sauvegardes"]]) {
       $(id).classList.toggle("actif", o === nom);
       $(id).setAttribute("aria-selected", o === nom);
     }
     document.querySelectorAll(".vue-serveur").forEach((el) => { el.hidden = o !== "serveur"; });
     $("vueJoueurs").hidden = o !== "joueurs";
+    $("vueSauv").hidden = o !== "sauvegardes";
     cacherBulle();
+    if (o === "sauvegardes") demanderSauvegardes();
     if (o === "joueurs") {
       majMondeVue = (etat.nuage || {}).majMonde || 0;
       majPersosVue = (etat.nuage || {}).majPersonnages || 0;
@@ -2441,6 +2474,116 @@
   }
   $("ongletServeur").addEventListener("click", () => choisirOnglet("serveur"));
   $("ongletJoueurs").addEventListener("click", () => choisirOnglet("joueurs"));
+  $("ongletSauvegardes").addEventListener("click", () => choisirOnglet("sauvegardes"));
+  $("svActualiser").addEventListener("click", () => demanderSauvegardes());
+
+  // ---- onglet Sauvegardes : les versions du monde (cloud et ce PC), groupées par jour.
+  let sauvegardes = null, majMondeSauv = 0, sauvAttente = false;
+
+  function demanderSauvegardes() {
+    sauvAttente = true;
+    majMondeSauv = (etat.nuage || {}).majMonde || 0;
+    afficherSauvegardes();
+    envoyer({ action: "sauvegardes" });
+  }
+
+  function recevoirSauvegardes(m) {
+    if (!etat.serveur || m.serveur !== etat.serveur.id) return;
+    sauvegardes = m;
+    sauvAttente = false;
+    afficherSauvegardes();
+  }
+
+  // Autre serveur affiché, ou nouvelle version du monde : la liste est à relire.
+  function suivreSauvegardes(e) {
+    if (estSotf(e)) { if (onglet === "sauvegardes") choisirOnglet("serveur"); return; }
+    if (sauvegardes && e.serveur && sauvegardes.serveur !== e.serveur.id) { sauvegardes = null; sauvAttente = false; }
+    if (onglet !== "sauvegardes") return;
+    const maj = (e.nuage || {}).majMonde || 0;
+    if (!sauvAttente && (!sauvegardes || maj !== majMondeSauv)) { demanderSauvegardes(); return; }
+    afficherSauvegardes();
+  }
+
+  const peutRevenir = (e) => e.mode === "libre" && !e.maj && !e.majPlugins && !e.reglages && !e.retour && !e.envoiRate && !!e.peutChanger;
+
+  function nomJour(ms) {
+    const d = new Date(ms), aujourdhui = new Date();
+    const debut = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const ecart = Math.round((debut(aujourdhui) - debut(d)) / 86400000);
+    if (ecart === 0) return "Aujourd’hui";
+    if (ecart === 1) return "Hier";
+    const options = { weekday: "long", day: "numeric", month: "long" };
+    if (d.getFullYear() !== aujourdhui.getFullYear()) options.year = "numeric";
+    const t = d.toLocaleDateString("fr-FR", options);
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+  const heure = (ms) => new Date(ms).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+
+  function afficherSauvegardes() {
+    const e = etat, m = sauvegardes, h = e.hebergeur;
+    const libre = peutRevenir(e);
+    $("svNote").textContent = e.mode === "moi" ? "Arrête d’abord le serveur pour revenir à une sauvegarde."
+      : e.mode === "autre" && h ? h.pseudo + " héberge le serveur : tu pourras revenir à une sauvegarde quand il sera libre."
+      : "Une sauvegarde toutes les 15 minutes de jeu, gardée jusqu’à 30 jours.";
+    const erreur = m && m.erreur;
+    $("svErreur").hidden = !erreur;
+    if (erreur) $("svErreur").querySelector("p").textContent = "Le cloud ne répond pas (" + erreur + ") : seules les sauvegardes de ce PC sont là.";
+    const liste = (m && m.liste) || [];
+    $("svVide").hidden = !!m && liste.length > 0;
+    $("svVide").textContent = !m ? "Chargement…" : "Aucune sauvegarde pour l’instant : la première arrive après 15 minutes de jeu.";
+    $("svTaille").hidden = !m || !m.taillePc;
+    if (m && m.taillePc) $("svTaille").textContent = "Sauvegardes gardées sur ce PC : " + Math.max(1, Math.round(m.taillePc / 1048576)) + " Mo";
+    const zone = $("svListe");
+    zone.textContent = "";
+    let jourCourant = null;
+    for (const s of liste) {
+      const j = nomJour(s.date);
+      if (j !== jourCourant) {
+        jourCourant = j;
+        const t = document.createElement("h3");
+        t.className = "sv-jour";
+        t.textContent = j;
+        zone.append(t);
+      }
+      const ligne = document.createElement("div");
+      ligne.className = "sv-ligne" + (s.actuelle ? " actuelle" : "");
+      const etiquettes = [];
+      if (s.actuelle) etiquettes.push("Monde actuel");
+      if (!s.cloud) etiquettes.push(s.sorte && s.sorte !== "auto" ? "Mise de côté sur ce PC" : "Sur ce PC");
+      ligne.innerHTML = "<span class=\"heure\">" + esc(heure(s.date)) + "</span><span class=\"qui\">"
+        + (s.par ? "<span>par " + esc(s.par) + "</span>" : "")
+        + etiquettes.map((x) => "<span class=\"etiquette\">" + esc(x) + "</span>").join("") + "</span>";
+      const boutons = document.createElement("span");
+      if (!s.actuelle) {
+        const b = document.createElement("button");
+        b.className = "bouton petit";
+        b.textContent = "Revenir ici";
+        b.disabled = !libre;
+        b.addEventListener("click", () => confirmerRetour(s));
+        boutons.append(b);
+      }
+      ligne.append(boutons);
+      zone.append(ligne);
+    }
+  }
+
+  function confirmerRetour(s) {
+    ouvrirModal({
+      titre: "Revenir à cette sauvegarde ?",
+      texte: nomJour(s.date) + " à " + heure(s.date) + " : le monde revient à ce moment-là pour tout le monde (constructions, coffres, inventaires, positions). "
+        + "Le monde actuel reste dans la liste : tu pourras y revenir.",
+      boutons: [{ texte: "Annuler", action: () => {} },
+                { texte: "Revenir à cette sauvegarde", style: "vert", action: () => envoyer({ action: "revenir", id: s.id }) }]
+    });
+  }
+
+  function retourFait(m) {
+    if (m.erreur)
+      ouvrirModal({ titre: "Le monde n’a pas changé", texte: "Pas de retour à la sauvegarde : " + m.erreur + ".",
+        boutons: [{ texte: "OK", action: () => {} }] });
+    else toast("Monde revenu à la sauvegarde pour tout le monde.");
+    if (onglet === "sauvegardes") demanderSauvegardes();
+  }
   $("jrActualiser").addEventListener("click", () => envoyer({ action: "joueurs", forcer: true }));
 
   // Depuis la liste des joueurs connectés : sa fiche.
@@ -3441,6 +3584,8 @@
       else if (m.type === "pseudo") modalPseudo(m);
       else if (m.type === "codeResultat") resultatCode(m);
       else if (m.type === "joueurs") recevoirJoueurs(m);
+      else if (m.type === "sauvegardes") recevoirSauvegardes(m);
+      else if (m.type === "retour") retourFait(m);
       else if (m.type === "reglages") { reglages = m; majReglages(etat); }
       else if (m.type === "reglagesChanges") reglagesChanges(m);
       else if (m.type === "onglet") choisirOnglet(m.nom);   // --apercu-joueurs

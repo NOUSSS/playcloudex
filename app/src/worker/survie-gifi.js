@@ -111,11 +111,11 @@ async function lireJson(seau, cle) {
   return o ? o.json() : null;
 }
 
-async function listerTout(seau, prefixe) {
+async function listerTout(seau, prefixe, options = {}) {
   const tout = [];
   let curseur;
   do {
-    const page = await seau.list({ prefix: prefixe, cursor: curseur, limit: 1000 });
+    const page = await seau.list({ prefix: prefixe, cursor: curseur, limit: 1000, ...options });
     tout.push(...page.objects);
     curseur = page.truncated ? page.cursor : undefined;
   } while (curseur);
@@ -1159,8 +1159,10 @@ export class Coordinateur {
       }
 
       case "/mondes": {
-        const gens = (await listerTout(this.env.SEAU, salon + "/mondes/"))
-          .map((o) => ({ generation: parseInt(o.key.split("/").pop()), date: o.uploaded.getTime(), taille: o.size }))
+        // « par » : qui l'a envoyée (métadonnée posée depuis le 11/12/2026, absente avant).
+        const gens = (await listerTout(this.env.SEAU, salon + "/mondes/", { include: ["customMetadata"] }))
+          .map((o) => ({ generation: parseInt(o.key.split("/").pop()), date: o.uploaded.getTime(), taille: o.size,
+            par: (o.customMetadata && o.customMetadata.par) || null }))
           .filter((g) => g.generation > 0).sort((a, b) => b.generation - a.generation);
         return json({ generations: gens });
       }
@@ -1209,7 +1211,8 @@ export class Coordinateur {
       const t = Date.now();
       const gen = s.generation + 1;
       const manifeste = { generation: gen, base: s.generation, date: t, par: s.verrou.pseudo, fichiers };
-      await this.env.SEAU.put(salon + "/mondes/" + gen + ".json", JSON.stringify(manifeste));
+      await this.env.SEAU.put(salon + "/mondes/" + gen + ".json", JSON.stringify(manifeste),
+        { customMetadata: { par: String(s.verrou.pseudo || "").slice(0, 64) } });
       s.generation = gen;
       s.majMonde = t;
       s.parQui = s.verrou.pseudo;

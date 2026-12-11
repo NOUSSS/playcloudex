@@ -229,6 +229,19 @@ namespace SurvieGifi
                         try { File.Move(zip, Path.Combine(sauvegardes, Path.GetFileName(zip))); }
                         catch { }
                     }
+                    // Sauvegardes sans doublons (SauvegardesLocales) faites avant le rangement.
+                    foreach (var sous in new[] { "points", "objets" })
+                    {
+                        string de = Path.Combine(Chemins.Sauvegardes, sous);
+                        if (!Directory.Exists(de)) continue;
+                        Directory.CreateDirectory(Path.Combine(sauvegardes, sous));
+                        foreach (var f in Directory.GetFiles(de))
+                        {
+                            string vers = Path.Combine(sauvegardes, sous, Path.GetFileName(f));
+                            try { if (File.Exists(vers)) File.Delete(f); else File.Move(f, vers); }
+                            catch { }
+                        }
+                    }
                 }
                 journal("[Appli] Fichiers du serveur rangés dans « serveurs\\" + id + " ».");
             }

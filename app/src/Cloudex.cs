@@ -516,6 +516,7 @@ namespace SurvieGifi
         DateTime prochainsPlugins;
         bool pluginsEnCours, majPluginsEnCours;
         bool reglagesEnCours;                  // réglages changés dans le cloud quand personne n'héberge (ChangerReglages)
+        bool retourEnCours;                    // monde remis à une sauvegarde, quand personne n'héberge (RevenirA)
         int pluginsVerification;               // avance quand les plugins sont mis à jour : une vérification partie avant ne compte plus
         Manifeste pluginsManifeste;            // dernier manifeste du cloud lu pour les vérifier
 
@@ -672,6 +673,7 @@ namespace SurvieGifi
                     prochainSondage = prochaineMaj = prochaineMigration = prochainsAutres = DateTime.Now;
                     minuteurNuage.Start();
                     TicNuage();
+                    PlusTard(60, ConvertirAnciennesSauvegardes);
                     if (options.CodeTest != null) AjouterCode(options.CodeTest);
                     if (options.AdresseTest != null || options.AdresseLibreTest) PlusTard(5, () => DonnerAdresse(options.AdresseTest, options.AdresseLibreTest, false));
                     if (options.RetraitTest) PlusTard(5, RetirerAdresse);
@@ -798,6 +800,12 @@ namespace SurvieGifi
                 case "joueurs":
                     ChargerJoueurs(Json.Vrai(message, "forcer"));
                     break;
+                case "sauvegardes":
+                    ListerSauvegardes();
+                    break;
+                case "revenir":
+                    RevenirA(Json.Texte(message, "id"));
+                    break;
                 case "fermer":
                     if (annulCreation != null) annulCreation.Cancel();
                     fermetureDemandee = true;
@@ -918,6 +926,7 @@ namespace SurvieGifi
                 { "plugins", pluginsEnRetard == null ? null : pluginsEnRetard.ToArray() },
                 { "majPlugins", majPluginsEnCours },
                 { "reglages", reglagesEnCours },
+                { "retour", retourEnCours },
                 { "consoles", new Dictionary<string, object>
                     {
                         { "installees", consolesInstallees }, { "compte", consoleCompte }, { "alerte", consoleAlerte },
@@ -1773,9 +1782,8 @@ namespace SurvieGifi
         {
             try
             {
-                var derniere = new DirectoryInfo(Ici.Sauvegardes).GetFiles("*.zip")
-                    .OrderByDescending(f => f.LastWriteTime).FirstOrDefault();
-                derniereSauvegarde = derniere == null ? null : derniere.LastWriteTime.ToString("dd/MM/yyyy à HH:mm");
+                var derniere = SauvegardesLocales.Derniere(Ici.Sauvegardes);
+                derniereSauvegarde = derniere == null ? null : derniere.Value.ToString("dd/MM/yyyy à HH:mm");
             }
             catch { derniereSauvegarde = null; }
         }
@@ -2103,10 +2111,11 @@ namespace SurvieGifi
             signalEnCours = true;
             prochainSignal = DateTime.Now.AddSeconds(passage || transfert ? 3 : 20);
             string j = jeton;
-            // « plugins », « reglages » : les autres PC ne doivent pas croire que le serveur démarre.
+            // « plugins », « reglages », « retour » : les autres PC ne doivent pas croire que le serveur démarre.
             var corps = new Dictionary<string, object>
             {
-                { "jeton", j }, { "etat", majPluginsEnCours ? "plugins" : reglagesEnCours ? "reglages" : NomsEtats[(int)etat] }, { "joueurs", joueurs.ToArray() }
+                { "jeton", j }, { "etat", majPluginsEnCours ? "plugins" : reglagesEnCours ? "reglages" : retourEnCours ? "retour" : NomsEtats[(int)etat] },
+                { "joueurs", joueurs.ToArray() }
             };
             try
             {
@@ -2192,6 +2201,7 @@ namespace SurvieGifi
             alerte = qui + " a repris le serveur pendant que ce PC n'arrivait plus à joindre le cloud. " + (majPluginsEnCours
                 ? "La mise à jour des plugins n'a pas été envoyée : elle se fera à son démarrage."
                 : reglagesEnCours ? "Les réglages n'ont pas été changés : refais-le quand le serveur sera libre."
+                : retourEnCours ? "Le monde n'est pas revenu à la sauvegarde : refais-le quand le serveur sera libre."
                 : "Ce PC arrête d'héberger ; ta partie depuis le dernier envoi est gardée dans le dossier « sauvegardes ».");
             Journal("[Appli] " + alerte);
             if (serveur != null && !serveur.HasExited && etat != Etat.Arret)
@@ -2299,7 +2309,7 @@ namespace SurvieGifi
         {
             bool consoles = ouvrirConsoles;
             ouvrirConsoles = false;
-            if (etat != Etat.Arrete || jeton != null || majEnCours || majPluginsEnCours || creationEnCours || relais || envoiRate || apercu) return;
+            if (etat != Etat.Arrete || jeton != null || majEnCours || majPluginsEnCours || retourEnCours || creationEnCours || relais || envoiRate || apercu) return;
             if (!Connexion.Prete || actuel == null) return;
             if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); return; }
             if (Mode() != "libre")
@@ -2566,7 +2576,7 @@ namespace SurvieGifi
             {
                 if (mode == "moi") erreur = ReglagesLocaux(changements);
                 else if (mode == "autre") erreur = "quelqu'un héberge le serveur : seul lui peut changer les réglages en ce moment";
-                else if (reglagesEnCours || majPluginsEnCours || majEnCours || creationEnCours || relais || envoiRate || !PeutChanger())
+                else if (reglagesEnCours || retourEnCours || majPluginsEnCours || majEnCours || creationEnCours || relais || envoiRate || !PeutChanger())
                     erreur = "l'appli est occupée, réessaie dans un instant";
                 else if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); erreur = "choisis d'abord ton pseudo"; }
                 else
@@ -2683,6 +2693,209 @@ namespace SurvieGifi
             pluginsManifeste = publie;
             Journal("[Appli] " + TexteReglages(c) + " pour tout le monde (génération " + publie.Generation + ").");
             ChangerEtat(Etat.Arrete, DetailRepos);
+            return null;
+        }
+
+        // ---------------------------------------------------------------- sauvegardes du monde
+
+        // Les zips des versions d'avant (une copie entière du monde chacun) deviennent des
+        // sauvegardes sans doublons, en arrière-plan, une minute après le lancement.
+        void ConvertirAnciennesSauvegardes()
+        {
+            Task.Run(() =>
+            {
+                try
+                {
+                    if (!Directory.Exists(Chemins.Sauvegardes)) return;
+                    foreach (var d in Directory.GetDirectories(Chemins.Sauvegardes))
+                        SauvegardesLocales.ConvertirZips(d, JournalUi);
+                }
+                catch (Exception ex) { JournalUi("[Appli] Anciennes sauvegardes pas converties pour l'instant : " + ex.Message); }
+                Ui(() => { MajDerniereSauvegarde(); EnvoyerEtat(); });
+            });
+        }
+
+        // Ce qu'un retour à une sauvegarde remet : le monde, rien d'autre (plugins et réglages restent).
+        static bool DuMonde(string relatif)
+        {
+            return relatif.StartsWith("world/", StringComparison.OrdinalIgnoreCase);
+        }
+
+        static string Quand(long ms)
+        {
+            var t = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMilliseconds(ms).ToLocalTime();
+            return "du " + t.ToString("dd/MM/yyyy à HH:mm");
+        }
+
+        // Onglet Sauvegardes : les générations gardées par le cloud (une toutes les 15 min de jeu ;
+        // les 30 dernières, plus la dernière de chaque jour sur 30 jours) et les sauvegardes de ce PC,
+        // la plus récente d'abord. Une sauvegarde de ce PC qui a le même monde qu'une génération du
+        // cloud n'est montrée qu'une fois. Réponse « sauvegardes ».
+        async void ListerSauvegardes()
+        {
+            if (actuel == null) return;
+            string id = actuel.Id, dossier = Ici.Sauvegardes;
+            if (apercu) { PosterSauvegardesApercu(id); return; }
+            long actuelle = Json.Nombre(distant, "generation");
+            string erreur = null;
+            long taille = 0;
+            var liste = new List<Dictionary<string, object>>();
+            await Task.Run(() =>
+            {
+                var points = new List<PointSauvegarde>();
+                try { points = SauvegardesLocales.Lister(dossier); taille = SauvegardesLocales.Taille(dossier); }
+                catch { }
+                var dansLeCloud = new HashSet<long>();
+                try
+                {
+                    var r = Nuage.Appeler("GET", "/mondes", null, null, null, 30000);
+                    if (!r.Ok) throw new Exception("le cloud ne répond pas");
+                    foreach (var g in Json.Dicos(r.Donnees, "generations"))
+                    {
+                        long n = Json.Nombre(g, "generation");
+                        if (n <= 0) continue;
+                        dansLeCloud.Add(n);
+                        liste.Add(new Dictionary<string, object>
+                        {
+                            { "id", "g:" + n }, { "date", Json.Nombre(g, "date") }, { "par", Json.Texte(g, "par") },
+                            { "cloud", true }, { "pc", points.Any(p => p.Generation == n) }, { "actuelle", n == actuelle }
+                        });
+                    }
+                }
+                catch (Exception ex) { erreur = ex.Message; }
+                foreach (var p in points.Where(p => p.Generation <= 0 || !dansLeCloud.Contains(p.Generation)))
+                    liste.Add(new Dictionary<string, object>
+                    {
+                        { "id", "p:" + p.Nom }, { "date", p.Date }, { "par", p.Par }, { "cloud", false }, { "pc", true },
+                        { "actuelle", false }, { "sorte", p.Sorte }
+                    });
+            });
+            if (actuel == null || actuel.Id != id) return;   // autre serveur affiché entre-temps
+            Poster(new Dictionary<string, object>
+            {
+                { "type", "sauvegardes" }, { "serveur", id }, { "erreur", erreur }, { "taillePc", taille },
+                { "liste", liste.OrderByDescending(e => (long)e["date"]).ToArray() }
+            });
+        }
+
+        // --apercu : de quoi voir l'onglet sans cloud.
+        void PosterSauvegardesApercu(string id)
+        {
+            long t = Epoque();
+            var liste = new List<Dictionary<string, object>>();
+            string[] qui = { "Kenzo92", "Alex", "Kenzo92", "Sam" };
+            for (int i = 0; i < 14; i++)
+                liste.Add(new Dictionary<string, object>
+                {
+                    { "id", "g:" + (60 - i) }, { "date", t - (i < 6 ? i * 900000L : i * 30000000L) }, { "par", i == 9 ? null : qui[i % 4] },
+                    { "cloud", true }, { "pc", i % 3 == 0 }, { "actuelle", i == 0 }
+                });
+            liste.Add(new Dictionary<string, object>
+            {
+                { "id", "p:auto-2026-10-17_22-21-34" }, { "date", t - 50L * 86400000 }, { "par", "Kenzo92" }, { "cloud", false }, { "pc", true },
+                { "actuelle", false }, { "sorte", "auto" }
+            });
+            Poster(new Dictionary<string, object>
+            {
+                { "type", "sauvegardes" }, { "serveur", id }, { "erreur", null }, { "taillePc", 231L * 1024 * 1024 }, { "liste", liste.ToArray() }
+            });
+        }
+
+        // « Revenir à cette sauvegarde », quand personne n'héberge : réserve le serveur, publie une
+        // génération dont le monde est celui de la sauvegarde (plugins et réglages restent ceux
+        // d'aujourd'hui) et rend la place. Rien n'est effacé : la génération d'avant reste dans la
+        // liste, on peut y revenir. Sauvegarde de ce PC : ses fichiers que le cloud n'a plus partent
+        // depuis sauvegardes\<serveur>\objets. Ce PC récupère le monde à son prochain démarrage,
+        // comme les autres. Réponse « retour » (erreur, ou null).
+        async void RevenirA(string id)
+        {
+            string erreur = null, mode = Mode();
+            if (actuel == null || EstSotf || apercu || string.IsNullOrEmpty(id)) erreur = "pas pour ce serveur";
+            else if (mode == "moi") erreur = "arrête d'abord le serveur";
+            else if (mode == "autre") erreur = "quelqu'un héberge le serveur : attends qu'il soit libre";
+            else if (synchro.EnvoiEnAttente) erreur = "ce PC a encore une partie à envoyer au cloud : héberge le serveur une fois d'abord";
+            else if (reglagesEnCours || retourEnCours || majPluginsEnCours || majEnCours || creationEnCours || relais || envoiRate || !PeutChanger())
+                erreur = "l'appli est occupée, réessaie dans un instant";
+            else if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); erreur = "choisis d'abord ton pseudo"; }
+            if (erreur == null)
+            {
+                retourEnCours = true;
+                try { erreur = await RevenirEtapes(id); }
+                finally { retourEnCours = false; }
+                EnvoyerEtat();
+                FinMajPlugins();
+            }
+            Poster(new Dictionary<string, object> { { "type", "retour" }, { "erreur", erreur } });
+        }
+
+        async Task<string> RevenirEtapes(string id)
+        {
+            long generation = await Reserver();
+            if (generation < 0) return "le serveur n'a pas pu être réservé";
+            prochainSignal = DateTime.Now;   // les autres PC voient tout de suite que ce n'est pas un démarrage
+            var sync = synchro;
+            string j = jeton, pseudo = moi.Pseudo, sauvegardes = Ici.Sauvegardes;
+            string erreur = null, quand = null;
+            Manifeste publie = null;
+            ChangerEtat(Etat.Synchro, "Retour à la sauvegarde…");
+            try
+            {
+                var envoi = await Task.Run(() =>
+                {
+                    if (generation <= 0) throw new Exception("le serveur n'a pas encore de monde dans le cloud");
+                    var base_ = sync.Telecharger(generation);
+                    Dictionary<string, Fichier> monde;
+                    string objets = null;
+                    if (id.StartsWith("g:"))
+                    {
+                        long n;
+                        if (!long.TryParse(id.Substring(2), out n) || n <= 0) throw new Exception("sauvegarde inconnue");
+                        if (n == generation) throw new Exception("c'est déjà le monde actuel");
+                        var m = sync.Telecharger(n);
+                        monde = m.Fichiers;
+                        quand = Quand(m.Date);
+                    }
+                    else if (id.StartsWith("p:"))
+                    {
+                        var p = SauvegardesLocales.Lire(sauvegardes, id.Substring(2));
+                        if (p == null) throw new Exception("cette sauvegarde n'est plus sur ce PC");
+                        monde = p.Fichiers;
+                        quand = Quand(p.Date);
+                        objets = SauvegardesLocales.Objets(sauvegardes);
+                    }
+                    else throw new Exception("sauvegarde inconnue");
+                    var fichiers = base_.Fichiers.Where(e => !DuMonde(e.Key)).ToDictionary(e => e.Key, e => e.Value, StringComparer.OrdinalIgnoreCase);
+                    foreach (var e in monde.Where(e => DuMonde(e.Key))) fichiers[e.Key] = e.Value;
+                    if (!SynchroServeur.AUnMonde(fichiers)) throw new Exception("cette sauvegarde n'a pas de monde");
+                    if (Manifeste.Identiques(fichiers, base_.Fichiers)) throw new Exception("le monde est déjà celui de cette sauvegarde");
+                    var r = new Envoi { Fichiers = fichiers, Dossier = objets };
+                    if (objets != null)
+                        r.Objets.AddRange(fichiers.Values.Select(f => f.H).Distinct().Where(h => File.Exists(Path.Combine(objets, h + ".gz"))));
+                    return r;
+                });
+                if (!perdu && jeton != null)
+                {
+                    ChangerEtat(Etat.Envoi, "Retour à la sauvegarde " + quand + "…");
+                    await verrouEnvoi.WaitAsync();
+                    try { publie = await Task.Run(() => sync.Publier(envoi, j, generation, pseudo, false)); }
+                    finally { verrouEnvoi.Release(); }
+                }
+            }
+            catch (VerrouPerduException) { VerrouPerdu(); }
+            catch (Exception ex) { erreur = ex.Message; }
+            finally { Progression(null, 0, 0); }
+            if (VerrouLache()) return "quelqu'un a repris le serveur entre-temps";
+            await Liberer(false);
+            if (erreur == null && publie == null) erreur = "le serveur a été repris entre-temps";
+            if (erreur != null)
+            {
+                Journal("[Appli] Monde pas remis à la sauvegarde : " + erreur);
+                ChangerEtat(Etat.Arrete, DetailRepos);
+                return erreur;
+            }
+            pluginsManifeste = publie;   // plugins inchangés : la vérification n'a pas à relire cette génération
+            Journal("[Appli] Monde revenu à la sauvegarde " + quand + " pour tout le monde (génération " + publie.Generation + ").");
+            ChangerEtat(Etat.Arrete, "Monde revenu à la sauvegarde " + quand + " pour tout le monde.");
             return null;
         }
 
@@ -2932,8 +3145,8 @@ namespace SurvieGifi
             // Le cloud a plus récent que ce PC.
             if (changements && !synchro.IgnorerChangements && SynchroServeur.AUnMonde(fichiers))
             {
-                string zip = SauvegarderMonde("avant-synchro");
-                JournalUi("[Appli] Ce PC avait des changements qui ne sont pas dans le cloud : gardés dans sauvegardes\\" + Path.GetFileName(zip) + ".");
+                SauvegarderMonde("avant-synchro", fichiers);
+                JournalUi("[Appli] Ce PC avait des changements qui ne sont pas dans le cloud : gardés dans ses sauvegardes.");
             }
             var m = synchro.Telecharger(generation);
             synchro.Recuperer(fichiers, m);
@@ -3977,40 +4190,29 @@ namespace SurvieGifi
             ChangerEtat(etat, "Sauvegarde du monde sur ce PC…");
             try
             {
-                string zip = await Task.Run(() => SauvegarderMonde(prefixe));
-                Journal("[Appli] Monde sauvegardé : " + zip.Substring(Chemins.Racine.Length).TrimStart('\\'));
+                await Task.Run(() => SauvegarderMonde(prefixe));
+                Journal("[Appli] " + (EstSotf ? "Partie sauvegardée" : "Monde sauvegardé") + " sur ce PC.");
             }
             catch (Exception ex) { Journal("[Appli] La sauvegarde locale du monde a échoué : " + ex.Message); }
             MajDerniereSauvegarde();
         }
 
-        string SauvegarderMonde(string prefixe)
+        // Sauvegarde du monde sur ce PC, sans doublons (SauvegardesLocales). Minecraft : le dossier
+        // « world » et les réglages. Sons of the Forest : la sauvegarde de la partie, les personnages
+        // et partie.json. « fichiers » : l'analyse du dossier si elle vient d'être faite.
+        PointSauvegarde SauvegarderMonde(string prefixe, Dictionary<string, Fichier> fichiers = null)
         {
-            Directory.CreateDirectory(Ici.Sauvegardes);
-            string chemin = Path.Combine(Ici.Sauvegardes, prefixe + "-" + DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss") + ".zip");
-            string temporaire = chemin + ".partiel";
-            // Minecraft : le dossier « world » (qui doit être là) et les réglages. Sons of the Forest :
-            // la sauvegarde de la partie, les personnages et partie.json.
-            var dossiers = EstSotf ? new[] { "monde", "personnages" }.Where(d => Directory.Exists(Path.Combine(Ici.Dossier, d))) : new[] { "world" };
-            var fichiers = dossiers.SelectMany(d => Directory.GetFiles(Path.Combine(Ici.Dossier, d), "*", SearchOption.AllDirectories))
-                .Concat(new[] { "partie.json", "server.properties", "ops.json", "whitelist.json", "banned-players.json", "banned-ips.json", "usercache.json" }
-                    .Select(nom => Path.Combine(Ici.Dossier, nom)).Where(File.Exists));
-            using (var zip = ZipFile.Open(temporaire, ZipArchiveMode.Create))
-            {
-                foreach (var fichier in fichiers)
-                {
-                    string nom = Path.GetFileName(fichier);
-                    if (nom == "session.lock" || nom.EndsWith(".partiel")) continue;
-                    zip.CreateEntryFromFile(fichier, fichier.Substring(Ici.Dossier.Length + 1).Replace('\\', '/'), CompressionLevel.Fastest);
-                }
-            }
-            File.Move(temporaire, chemin);
-
-            // On garde les 10 sauvegardes automatiques les plus récentes (5 pour les autres sortes).
-            foreach (var ancienne in new DirectoryInfo(Ici.Sauvegardes).GetFiles(prefixe + "-*.zip")
-                         .OrderByDescending(f => f.Name).Skip(prefixe == "auto" ? 10 : 5))
-                ancienne.Delete();
-            return chemin;
+            if (fichiers == null) fichiers = synchro.Analyser();
+            var racines = new[] { "partie.json", "server.properties", "ops.json", "whitelist.json", "banned-players.json", "banned-ips.json", "usercache.json" };
+            var dossiers = EstSotf ? new[] { "monde/", "personnages/" } : new[] { "world/" };
+            var choisis = fichiers.Where(e => dossiers.Any(d => e.Key.StartsWith(d, StringComparison.OrdinalIgnoreCase))
+                    || racines.Contains(e.Key, StringComparer.OrdinalIgnoreCase))
+                .ToDictionary(e => e.Key, e => e.Value, StringComparer.OrdinalIgnoreCase);
+            if (!SynchroServeur.AUnMonde(choisis)) throw new Exception("pas de monde dans le dossier du serveur");
+            // Le même monde que la génération de ce PC : la liste des sauvegardes ne la montre qu'une fois.
+            var local = synchro.Local;
+            long generation = local != null && !synchro.ChangementsLocaux(fichiers) ? local.Generation : 0;
+            return SauvegardesLocales.Creer(Ici.Sauvegardes, prefixe, Ici.Dossier, choisis, generation, moi.Pseudo, JournalUi);
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
@@ -4026,7 +4228,7 @@ namespace SurvieGifi
                 }
                 e.Cancel = true;
                 // Réglages en cours d'envoi : quelques secondes, l'appli se ferme ensuite (FinMajPlugins).
-                if (etat == Etat.Arret || etat == Etat.Envoi || reglagesEnCours) { fermetureDemandee = true; EnvoyerEtat(); return; }
+                if (etat == Etat.Arret || etat == Etat.Envoi || reglagesEnCours || retourEnCours) { fermetureDemandee = true; EnvoyerEtat(); return; }
                 int autres = joueurs.Count(n => !string.Equals(n, moi.Pseudo, StringComparison.OrdinalIgnoreCase));
                 if (pageprete)
                     Poster(new Dictionary<string, object>

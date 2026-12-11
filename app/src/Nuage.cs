@@ -627,6 +627,7 @@ namespace SurvieGifi
     {
         public Dictionary<string, Fichier> Fichiers;
         public List<string> Objets = new List<string>();   // sha256 à envoyer (préparés dans app\envoi)
+        public string Dossier;                             // où sont les <sha256>.gz, si ce n'est pas app\envoi
     }
 
     // Le dossier d'un serveur : ce qui est partagé (monde, plugins, config) et la
@@ -807,13 +808,13 @@ namespace SurvieGifi
             return Publier(envoi, jeton, base_.Generation, pseudo, false);
         }
 
-        void Envoyer(List<string> hashes)
+        void Envoyer(List<string> hashes, string dossier)
         {
-            long fait = 0, total = hashes.Sum(h => new FileInfo(Path.Combine(Ici.Envoi, h + ".gz")).Length);
+            long fait = 0, total = hashes.Sum(h => new FileInfo(Path.Combine(dossier, h + ".gz")).Length);
             Progression("Envoi du monde vers le cloud…", 0, total);
             Nuage.EnParallele(hashes, Nuage.Transferts, h =>
             {
-                string gz = Path.Combine(Ici.Envoi, h + ".gz");
+                string gz = Path.Combine(dossier, h + ".gz");
                 long taille = new FileInfo(gz).Length;
                 Nuage.EnvoyerObjet(h, gz, null, null);
                 Progression("Envoi du monde vers le cloud…", Interlocked.Add(ref fait, taille), total);
@@ -841,7 +842,7 @@ namespace SurvieGifi
                 var absents = Json.Textes(r.Donnees, "manquants");
                 if (r.Ok || absents.Count == 0 || essai > 0) break;
                 if (!absents.All(prepares.Contains)) throw new Exception("des fichiers du monde manquent dans le cloud");
-                Envoyer(absents);
+                Envoyer(absents, envoi.Dossier ?? Ici.Envoi);
             }
             if (!r.Ok) throw new Exception("le cloud a refusé le monde : " + r.Brut);
             var m = new Manifeste
