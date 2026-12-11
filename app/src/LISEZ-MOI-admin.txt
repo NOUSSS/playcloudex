@@ -61,6 +61,17 @@ COMMENT ÇA MARCHE
   secret CF_DNS : un jeton Cloudflare qui ne peut que modifier le DNS de
   exemple.com (deployer.ps1 -JetonDns). Ses entrées portent la marque
   [appli:<serveur>] dans leur commentaire ; il ne touche à rien d'autre.
+- Performances (Creation.Performances, avant chaque lancement d'un serveur
+  Minecraft) : réglages de G1 recommandés par Paper pour Java ; dans
+  config\paper-world-defaults.yml, flèches, orbes d'expérience et boules de
+  feu ou de neige limités par tronçon à la sauvegarde (pas les perles de
+  l'Ender : chambres de stase), pas d'entrée dans un tronçon pas encore
+  chargé (élytres), explosions optimisées. Distance de simulation : 8 par
+  défaut à la création ; un serveur d'avant y est ramené une seule fois
+  (fichier cloudex-simulation.txt dans son dossier : ensuite l'appli n'y
+  touche plus, on peut la remonter à la main dans server.properties). Pour
+  chercher un lag : /spark (déjà dans Paper), par ex. /spark profiler start
+  puis /spark profiler stop.
 - Plugins (Geyser, Floodgate, ViaVersion, ViaBackwards) : l'appli les remet
   à leur dernière version avant d'héberger (versions relues sur GeyserMC et
   Hangar toutes les 50 min au plus, empreintes sha256 vérifiées) ; ils

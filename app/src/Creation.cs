@@ -163,7 +163,7 @@ namespace SurvieGifi
         public string Mode = "survival", Difficulte = "normal", TypeMonde = "normal", Graine = "", Description = "";
         public bool Hardcore, Structures = true, Pvp = true, GarderInventaire, ListeBlanche,
             Monstres = true, Nether = true, Phantoms = true, BlocsCommande, Vol;
-        public int JoueursMax = 20, DistanceVue = 10, DistanceSimulation = 10, ProtectionSpawn = 0, Sommeil = 100;
+        public int JoueursMax = 20, DistanceVue = 10, DistanceSimulation = Performances.Simulation, ProtectionSpawn = 0, Sommeil = 100;
         public List<string> Operateurs = new List<string>(), Autorises = new List<string>();
 
         static readonly Regex Pseudo = new Regex("^[A-Za-z0-9_]{3,16}$");
@@ -519,6 +519,7 @@ namespace SurvieGifi
             File.WriteAllText(Path.Combine(temp, "server.properties"),
                 "server-ip=127.0.0.1\nserver-port=" + PortLocal + "\nenable-query=false\nenable-rcon=false\n" +
                 Reglages.Proprietes(Nom, Version), new UTF8Encoding(false));
+            Performances.MarquerSimulation(temp);   // choisie par l'admin : l'appli n'y touche plus
             // Écrit avant le premier lancement : Geyser complète le reste lui-même, et n'écoute
             // jamais sur toutes les adresses (pas de fenêtre du pare-feu Windows). Premier lancement
             // en RakNet : ReglerGeyser passe ensuite à NetherNet, sans s'inscrire chez Warden d'ici.
@@ -706,6 +707,92 @@ namespace SurvieGifi
             if (apres == avant) return false;
             File.WriteAllText(f, apres, new UTF8Encoding(false));
             return true;
+        }
+    }
+
+    // Réglages de performance d'un serveur Minecraft, pour quand le monde grandit (élytres,
+    // fermes, grosses constructions). Le serveur tourne sur le PC de l'hébergeur, qui joue en
+    // même temps : Paper tient presque tout sur un seul cœur. Le profileur spark est déjà dans
+    // Paper (/spark) : rien à installer pour mesurer un lag.
+    static class Performances
+    {
+        // Réglages de G1 recommandés par Paper (« Aikar flags »), sauf
+        // G1RSetUpdatingPauseIntervalMillis, retiré de Java (Java 25 refuse alors de démarrer),
+        // et AlwaysPreTouch (prendrait d'avance toute la mémoire du PC où l'hébergeur joue).
+        // IgnoreUnrecognizedVMOptions : un réglage retiré par un Java futur n'empêche pas le lancement.
+        public const string ArgumentsJava = "-XX:+IgnoreUnrecognizedVMOptions -XX:+UseG1GC -XX:+ParallelRefProcEnabled " +
+            "-XX:MaxGCPauseMillis=200 -XX:+UnlockExperimentalVMOptions -XX:+DisableExplicitGC -XX:G1NewSizePercent=30 " +
+            "-XX:G1MaxNewSizePercent=40 -XX:G1HeapRegionSize=8M -XX:G1ReservePercent=20 -XX:G1HeapWastePercent=5 " +
+            "-XX:G1MixedGCCountTarget=4 -XX:InitiatingHeapOccupancyPercent=15 -XX:G1MixedGCLiveThresholdPercent=90 " +
+            "-XX:SurvivorRatio=32 -XX:+PerfDisableSharedMem -XX:MaxTenuringThreshold=1";
+
+        // Distance de simulation (créatures, fermes, redstone) ; la distance de vue reste au choix
+        // de l'admin. Défaut d'un nouveau serveur, et plafond donné une fois aux serveurs d'avant.
+        public const int Simulation = 8;
+
+        // Dans le dossier du serveur (il voyage avec le monde) : la distance de simulation a déjà
+        // été choisie à la création ou ramenée à Simulation ; l'appli n'y touche plus.
+        public const string Marque = "cloudex-simulation.txt";
+
+        // Projectiles et orbes d'expérience gardés au plus par tronçon à la sauvegarde (valeurs
+        // de la doc de Paper) : un tas oublié ne ralentit plus le chargement. Pas les perles de
+        // l'Ender : une chambre de stase en garde beaucoup au même endroit.
+        static readonly string[][] LimitesEntites =
+        {
+            new[] { "arrow", "16" }, new[] { "experience_orb", "16" }, new[] { "snowball", "8" },
+            new[] { "fireball", "8" }, new[] { "small_fireball", "8" }
+        };
+
+        public static void MarquerSimulation(string dossier)
+        {
+            File.WriteAllText(Path.Combine(dossier, Marque),
+                "Distance de simulation réglée par Cloudex (" + DateTime.Now.ToString("yyyy-MM-dd") + ") ; l'appli n'y touche plus.\n",
+                new UTF8Encoding(false));
+        }
+
+        // Avant chaque lancement. Renvoie ce qui a changé, pour le journal. Les options de Paper
+        // n'existent qu'après son premier lancement (config\paper-world-defaults.yml).
+        public static List<string> Regler(string dossier)
+        {
+            var faits = new List<string>();
+            string proprietes = Path.Combine(dossier, "server.properties");
+            if (!File.Exists(Path.Combine(dossier, Marque)) && File.Exists(proprietes))
+            {
+                var iso = Encoding.GetEncoding("ISO-8859-1");
+                string texte = iso.GetString(File.ReadAllBytes(proprietes));
+                var re = new Regex(@"(?m)^[ \t]*simulation-distance[ \t]*=[ \t]*(\d+)[ \t]*(?=\r?$)");
+                var m = re.Match(texte);
+                int actuelle;
+                if (!m.Success || (int.TryParse(m.Groups[1].Value, out actuelle) && actuelle > Simulation))
+                {
+                    texte = m.Success
+                        ? re.Replace(texte, "simulation-distance=" + Simulation, 1)
+                        : texte + (texte.Length == 0 || texte.EndsWith("\n") ? "" : "\n") + "simulation-distance=" + Simulation + "\n";
+                    File.WriteAllBytes(proprietes, iso.GetBytes(texte));
+                    faits.Add("distance de simulation ramenée à " + Simulation + " tronçons");
+                }
+                MarquerSimulation(dossier);
+            }
+
+            string f = Path.Combine(dossier, @"config\paper-world-defaults.yml");
+            if (File.Exists(f))
+            {
+                string avant = File.ReadAllText(f, Encoding.UTF8);
+                var y = new ConfigYaml(avant);
+                foreach (var l in LimitesEntites) y.Regler("chunks/entity-per-chunk-save-limit/" + l[0], l[1]);
+                // Pas plus vite que le chargement des tronçons, en élytre surtout.
+                y.Regler("chunks/prevent-moving-into-unloaded-chunks", "true");
+                y.Regler("environment/optimize-explosions", "true");
+                string apres = y.Texte();
+                // Paper écrit l'en-tête en CRLF et le reste en LF, ConfigYaml tout pareil : seules
+                // les valeurs comptent, sinon le fichier serait réécrit à chaque lancement.
+                if (apres.Replace("\r\n", "\n") != avant.Replace("\r\n", "\n"))
+                {
+                    File.WriteAllText(f, apres, new UTF8Encoding(false));
+                    faits.Add("options de performance de Paper réglées");
+                }
+            }
+            return faits;
         }
     }
 

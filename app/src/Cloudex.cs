@@ -3017,6 +3017,8 @@ namespace SurvieGifi
             // Réglages Bedrock (NetherNet) remis à chaque lancement, même sur un monde d'avant.
             try { Creation.ReglerGeyser(Ici.Dossier, null); }
             catch (Exception ex) { Journal("[Appli] Réglages de Geyser pas vérifiés : " + ex.Message); }
+            try { foreach (var fait in Performances.Regler(Ici.Dossier)) Journal("[Appli] Performances : " + fait + "."); }
+            catch (Exception ex) { Journal("[Appli] Réglages de performance pas vérifiés : " + ex.Message); }
             consoleConnexion = null;
             consoleAlerte = null;
             consolesInstallees = Consoles.Installee(Ici.Dossier);
@@ -3025,7 +3027,7 @@ namespace SurvieGifi
 
             int go = MemoireJavaGo();
             var infos = new ProcessStartInfo(Chemins.Java,
-                "-Xms" + Math.Max(1, go - 2) + "G -Xmx" + go + "G -XX:+UseG1GC -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 " +
+                "-Xms" + Math.Max(1, go - 2) + "G -Xmx" + go + "G " + Performances.ArgumentsJava + " -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 " +
                 Consoles.ArgumentsJava(Ici.Dossier, port) +
                 "-Dterminal.jline=false -Dterminal.ansi=false -jar server.jar --nogui")
             {
