@@ -89,9 +89,57 @@
   .haut.sous-banniere .dymo { opacity: 0; pointer-events: none; }
 
   /* Section atteinte depuis le menu du haut : un éclat bref autour d'elle. */
-  #joueurs, #classements, #activite { scroll-margin-top: 84px; border-radius: 8px; }
+  #joueurs, #carte, #progres, #classements, #activite { scroll-margin-top: 84px; border-radius: 8px; }
   .eclat { animation: eclat 1.3s var(--sortie); }
   @keyframes eclat { 0%, 25% { box-shadow: 0 0 0 2px var(--cle), 0 0 0 10px color-mix(in srgb, var(--cle) 22%, transparent); background-color: color-mix(in srgb, var(--cle) 7%, transparent); } 100% { box-shadow: 0 0 0 2px transparent, 0 0 0 10px transparent; } }
+
+  /* Carte du monde : cartes faites en jeu, zones explorées, joueurs, lits, points d'intérêt */
+  .titre .sous-onglets { margin: 0; }
+  .carte-monde { position: relative; overflow: hidden; height: 440px; padding: 0; background: var(--puits); touch-action: none; cursor: grab; }
+  .carte-monde.glisse { cursor: grabbing; }
+  .carte-monde canvas { display: block; width: 100%; height: 100%; }
+  .carte-zoom { position: absolute; right: 10px; top: 10px; display: grid; gap: 6px; }
+  .carte-zoom button { width: 34px; height: 34px; border-radius: 6px; border: 2px solid var(--bord); background: var(--tableau); color: var(--texte); font: 700 18px/1 var(--police); cursor: pointer; }
+  .carte-zoom button:hover { background: var(--survol); }
+  .bulle-carte { position: absolute; z-index: 2; transform: translate(-50%, calc(-100% - 12px)); background: var(--ruban); border: 2px solid var(--bord); border-radius: 6px; padding: 6px 10px; white-space: nowrap; font-weight: 600; pointer-events: auto; }
+  .bulle-carte small { display: block; color: var(--texte-2); font-weight: 500; font-size: 12px; }
+  .bulle-carte a { color: var(--texte); }
+  .carte-vide { position: absolute; inset: 0; display: grid; place-items: center; color: var(--texte-3); font-weight: 500; pointer-events: none; }
+  .reperes-tete { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 18px 0 10px; }
+  .reperes-tete h3 { font-size: 15px; font-weight: 700; }
+  .reperes { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+  .reperes-vide { grid-column: 1 / -1; color: var(--texte-3); font-weight: 500; padding: 4px 0; }
+  .repere { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 12px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; }
+  .repere .pastille-poi { width: 14px; height: 14px; margin-top: 3px; border-radius: 4px; background: var(--c); }
+  .repere b { display: block; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .repere button.nom { all: unset; cursor: pointer; display: block; min-width: 0; }
+  .repere button.nom:hover b { text-decoration: underline; text-underline-offset: 2px; }
+  .repere button.nom:focus-visible { outline: 2px solid var(--cle); outline-offset: 2px; border-radius: 4px; }
+  .repere .coord { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--texte-2); font-size: 13px; font-weight: 500; font-family: var(--mono); }
+  .repere .lien-dim { white-space: nowrap; color: var(--texte-3); font-size: 12px; font-weight: 500; }
+  .repere .actions-repere { grid-column: 2; display: flex; gap: 6px; }
+  .repere .actions-repere:empty { display: none; }
+  .repere .actions-repere button { height: 26px; padding: 0 8px; font-size: 12px; }
+  .form-repere { margin-top: 12px; padding: 16px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+  .form-repere label { display: grid; gap: 4px; font-size: 12px; font-weight: 600; color: var(--texte-2); }
+  .form-repere .large { grid-column: span 2; }
+  .form-repere input, .form-repere select { height: 36px; padding: 0 10px; border-radius: 4px; border: 2px solid var(--bord); background: var(--puits); color: var(--texte); font: inherit; font-weight: 500; min-width: 0; }
+  .form-repere input:focus, .form-repere select:focus { outline: none; border-color: var(--cle); }
+  .form-repere .boutons { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .form-repere .erreur { color: #ff8a7a; font-weight: 600; }
+
+  /* Progrès : qui a fait quoi en premier */
+  .progres { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .progres li { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 12px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; }
+  .icone-progres { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 6px; background: var(--puits); }
+  .icone-progres img { width: 32px; height: 32px; image-rendering: pixelated; }
+  .icone-progres .lettre { font: 600 13px var(--pixel); color: var(--texte-2); }
+  .progres b { display: block; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .progres .premier { display: flex; align-items: center; gap: 6px; color: var(--texte-2); font-size: 13px; font-weight: 500; flex-wrap: wrap; }
+  .progres .premier .mini-tete { width: 18px; height: 18px; }
+  .progres .autres { color: var(--texte-3); }
+  .progres-fiche li { grid-template-columns: 40px minmax(0, 1fr) auto; }
+  .progres-fiche time { color: var(--texte-3); font-size: 12px; font-weight: 500; white-space: nowrap; }
 
   /* Tuiles de chiffres */
   .tuiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
@@ -256,6 +304,11 @@
     .tuile .chiffre { font-size: 26px; line-height: 30px; }
     .tuiles { gap: 10px; }
     .classements { grid-template-columns: 1fr; }
+    .progres { grid-template-columns: 1fr; }
+    .carte-monde { height: 360px; }
+    .form-repere { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .form-repere .large { grid-column: 1 / -1; }
+    .titre:has(.sous-onglets) { flex-wrap: wrap; }
     .cartes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     .mini { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .mini div:nth-child(3) { display: none; }
@@ -299,6 +352,8 @@
     <span class="dymo" id="nom">…</span>
     <nav class="onglets" aria-label="Sections">
       <a href="#joueurs">Joueurs</a>
+      <a href="#carte">Carte</a>
+      <a href="#progres">Progrès</a>
       <a href="#classements">Classements</a>
       <a href="#activite">Activité</a>
     </nav>
@@ -343,6 +398,31 @@
         <ul class="cartes" id="cartes"></ul>
         <p class="vide" id="joueursVide">Lecture du monde…</p>
       </section>
+      <section id="carte" aria-labelledby="titreCarte" hidden>
+        <div class="titre"><h2 id="titreCarte">Carte</h2><div class="sous-onglets" role="tablist" aria-label="Dimension" id="dimensions"></div></div>
+        <div class="panneau carte-monde" id="carteMonde">
+          <canvas id="carteCanvas" role="img" aria-label="Carte du monde"></canvas>
+          <p class="carte-vide" id="carteVide" hidden></p>
+          <div class="carte-zoom"><button type="button" id="zoomPlus" aria-label="Zoomer">+</button><button type="button" id="zoomMoins" aria-label="Dézoomer">−</button></div>
+          <div class="bulle-carte" id="bulleCarte" hidden></div>
+        </div>
+        <div class="reperes-tete"><h3>Points d’intérêt</h3><button type="button" class="bouton" id="ajouterRepere">Ajouter un repère</button></div>
+        <form class="panneau form-repere" id="formRepere" hidden novalidate>
+          <label class="large">Nom<input id="rNom" maxlength="40" required></label>
+          <label>Type<select id="rType"><option value="maison">Maison</option><option value="base">Base</option><option value="portail">Portail</option><option value="hub">Hub du Nether</option><option value="ferme">Ferme</option><option value="mine">Mine</option><option value="village">Village</option><option value="autre">Autre</option></select></label>
+          <label>Dimension<select id="rDim"><option value="overworld">Surface</option><option value="the_nether">Nether</option><option value="the_end">End</option></select></label>
+          <label>X<input id="rX" inputmode="numeric" required></label>
+          <label>Y<input id="rY" inputmode="numeric"></label>
+          <label>Z<input id="rZ" inputmode="numeric" required></label>
+          <label class="large" id="rCodeBloc">Code du serveur<input id="rCode" type="password" autocomplete="off"></label>
+          <div class="boutons"><button type="submit" class="bouton principal" id="rEnregistrer">Enregistrer</button><button type="button" class="bouton" id="rAnnuler">Annuler</button><span class="erreur" id="rErreur" role="alert"></span></div>
+        </form>
+        <ul class="reperes" id="listeReperes"></ul>
+      </section>
+      <section id="progres" aria-labelledby="titreProgres" hidden>
+        <div class="titre"><h2 id="titreProgres">Progrès</h2></div>
+        <ol class="progres" id="listeProgres"></ol>
+      </section>
       <section id="classements" aria-labelledby="titreClassements">
         <div class="titre"><h2 id="titreClassements">Classements</h2><p id="classementsDate"></p></div>
         <div class="classements" id="listeClassements"></div>
@@ -381,9 +461,11 @@
   <div class="sous-onglets" role="tablist" aria-label="Fiche">
     <button type="button" role="tab" id="ongletStuff" aria-selected="true">Stuff</button>
     <button type="button" role="tab" id="ongletStats" aria-selected="false">Stats</button>
+    <button type="button" role="tab" id="ongletProgres" aria-selected="false">Progrès</button>
   </div>
   <div id="vueStuff"></div>
   <div id="vueStats" hidden></div>
+  <ol class="progres progres-fiche" id="vueProgres" hidden></ol>
 </main>
 
 
@@ -638,6 +720,7 @@
       ["Blocs minés", (x) => x.blocsMines, (x) => entier(x.blocsMines)],
       ["Morts", (x) => x.morts, (x) => entier(x.morts)],
       ["Dragon de l’Ender", (x) => x.dragon, (x) => entier(x.dragon) + nb + "fois"],
+      ["Progrès", (x) => faitsDe(x.uuid).length, (x) => entier(faitsDe(x.uuid).length)],
     ];
     for (const [titre, cle, texte] of listes) {
       const top = j.joueurs.filter((x) => cle(x) > 0).sort((x, y) => cle(y) - cle(x)).slice(0, 3);
@@ -828,6 +911,7 @@
     $("ficheTuiles").replaceChildren(...tuilesStats());
     $("vueStuff").replaceChildren(el("p", { classe: "vide", texte: "Lecture de l’inventaire…" }));
     dessinerStats(j);
+    dessinerProgresFiche(uuid);
     let f;
     try {
       [f] = await Promise.all([lire("joueur", "&uuid=" + encodeURIComponent(uuid)), chargerLangue()]);
@@ -904,12 +988,13 @@
     c.drawImage(vert, x, y, large * e, 8 * e);
   }
 
-  function choisirOnglet(stuff) {
-    $("ongletStuff").setAttribute("aria-selected", String(stuff)); $("ongletStats").setAttribute("aria-selected", String(!stuff));
-    $("vueStuff").hidden = !stuff; $("vueStats").hidden = stuff;
+  function choisirOnglet(quoi) {
+    if (quoi === true) quoi = "Stuff"; else if (quoi === false) quoi = "Stats";
+    for (const n of ["Stuff", "Stats", "Progres"]) { $("onglet" + n).setAttribute("aria-selected", String(n === quoi)); $("vue" + n).hidden = n !== quoi; }
   }
-  $("ongletStuff").addEventListener("click", () => choisirOnglet(true));
-  $("ongletStats").addEventListener("click", () => choisirOnglet(false));
+  $("ongletStuff").addEventListener("click", () => choisirOnglet("Stuff"));
+  $("ongletStats").addEventListener("click", () => choisirOnglet("Stats"));
+  $("ongletProgres").addEventListener("click", () => choisirOnglet("Progres"));
 
   function route() {
     const m = /^#joueur\/([0-9a-f-]{36})$/.exec(location.hash);
@@ -917,6 +1002,362 @@
     if (!$("fiche").hidden) { $("fiche").hidden = true; $("page").hidden = false; document.querySelector(".onglets").hidden = false; if (d) document.title = d.nom + " · Cloudex"; }
   }
   window.addEventListener("hashchange", route);
+  // ---------- progrès ----------
+  // Progrès du jeu (advancements) lus dans le monde : les grandes étapes, avec qui les a faites en
+  // premier, puis la liste de chacun dans sa fiche. Titres en français et icônes de mcasset.
+  let progres = null, carteDonnees = null, cleMonde = null;
+  const ETAPES = [
+    ["story/mine_diamond", "diamond"], ["story/enter_the_nether", "flint_and_steel"], ["nether/find_fortress", "nether_bricks"],
+    ["nether/obtain_blaze_rod", "blaze_rod"], ["story/follow_ender_eye", "ender_eye"], ["story/enter_the_end", "end_stone"],
+    ["end/kill_dragon", "dragon_head"], ["end/find_end_city", "purpur_block"], ["end/elytra", "elytra"],
+    ["nether/summon_wither", "nether_star"], ["nether/create_beacon", "beacon"], ["nether/netherite_armor", "netherite_chestplate"],
+    ["story/shiny_gear", "diamond_chestplate"], ["story/cure_zombie_villager", "golden_apple"], ["adventure/totem_of_undying", "totem_of_undying"],
+    ["adventure/hero_of_the_village", "white_banner"], ["adventure/trade", "emerald"], ["husbandry/tame_an_animal", "lead"],
+  ];
+  const titreProgres = (id) => (langue && langue["advancements." + id.replace("/", ".") + ".title"]) || humain(id.split("/").pop());
+  const nomDeUuid = (uuid) => { const j = joueurs && joueurs.joueurs && joueurs.joueurs.find((x) => x.uuid === uuid); return j ? j.nom : null; };
+  const faitsDe = (uuid) => { const p = progres && progres.joueurs.find((x) => x.uuid === uuid); return p ? p.faits.filter(([id]) => !id.endsWith("/root")) : []; };
+  // Icône d'un progrès : celle des grandes étapes, sinon lue dans sa définition (data/minecraft/advancement).
+  const iconesProgres = new Map(ETAPES);
+  async function iconeProgres(id) {
+    if (iconesProgres.has(id)) return iconesProgres.get(id);
+    try {
+      const a = await fetch(MCASSET + versionMc() + "/data/minecraft/advancement/" + id + ".json").then((r) => r.json());
+      const i = String((a.display && a.display.icon && (a.display.icon.id || a.display.icon.item)) || "").replace(/^minecraft:/, "");
+      iconesProgres.set(id, i || null);
+      return i || null;
+    } catch (e) { iconesProgres.set(id, null); return null; }
+  }
+  function caseProgres(id) {
+    const c = el("span", { classe: "icone-progres", "aria-hidden": "true" });
+    iconeProgres(id).then((i) => { if (i) c.append(icone(i, c)); });
+    return c;
+  }
+
+  function dessinerProgres() {
+    const liste = $("listeProgres");
+    liste.replaceChildren();
+    if (!progres || !joueurs || d.jeu === "sotf") { $("progres").hidden = true; return; }
+    for (const [id] of ETAPES) {
+      const qui = progres.joueurs.map((p) => [p.uuid, (p.faits.find((f) => f[0] === id) || [])[1]]).filter(([u, t]) => t !== undefined && nomDeUuid(u))
+        .sort((a, b) => (a[1] || Infinity) - (b[1] || Infinity));
+      if (!qui.length) continue;
+      const [uuid, quand] = qui[0], nom = nomDeUuid(uuid).replace(/^\./, "");
+      liste.append(el("li", null, caseProgres(id), el("div", { style: "min-width:0" }, el("b", { texte: titreProgres(id) }),
+        el("p", { classe: "premier" }, el("a", { classe: "qui lien-joueur", href: "#joueur/" + uuid, style: "display:inline-flex;align-items:center;gap:6px" }, teteDe(nomDeUuid(uuid), "mini-tete"), el("b", { texte: nom, style: "display:inline" })),
+          quand ? el("span", { texte: jour(quand) }) : null,
+          qui.length > 1 ? el("span", { classe: "autres", texte: "+" + (qui.length - 1) }) : null))));
+    }
+    $("progres").hidden = !liste.children.length;
+  }
+
+  function dessinerProgresFiche(uuid) {
+    const faits = faitsDe(uuid).sort((a, b) => (b[1] || 0) - (a[1] || 0));
+    $("ongletProgres").hidden = !faits.length;
+    $("vueProgres").replaceChildren(...faits.map(([id, t]) => el("li", null, caseProgres(id), el("b", { texte: titreProgres(id) }), t ? el("time", { texte: jour(t) }) : el("span"))));
+  }
+
+  // ---------- carte ----------
+  // Cartes faites en jeu (couleurs de MapColor, 4 nuances chacune), régions explorées, joueurs, lits,
+  // point d'apparition, villages, portails et repères. Coordonnées du monde : x vers l'est, z vers le sud.
+  const COULEURS_CARTE = [0,0,0,127,178,56,247,233,163,199,199,199,255,0,0,160,160,255,167,167,167,0,124,0,255,255,255,164,168,184,151,109,77,112,112,112,64,64,255,143,119,72,255,252,245,216,127,51,178,76,216,102,153,216,229,229,51,127,204,25,242,127,165,76,76,76,153,153,153,76,127,153,127,63,178,51,76,178,102,76,51,102,127,51,153,51,51,25,25,25,250,238,77,92,219,213,74,128,255,0,217,58,129,86,49,112,2,0,209,177,161,159,82,36,149,87,108,112,108,138,186,133,36,103,117,53,160,77,78,57,41,35,135,107,98,87,92,92,122,73,88,76,62,92,76,50,35,76,82,42,142,60,46,37,22,16,189,48,49,148,63,97,92,25,29,22,126,134,58,142,140,86,44,62,20,180,133,100,100,100,216,175,147,127,167,150];
+  const NUANCES = [180, 220, 255, 135];
+  const NOMS_DIM = { overworld: "Surface", the_nether: "Nether", the_end: "End" };
+  const COULEURS_POI = { maison: "var(--cle-orange)", base: "var(--cle-orange)", portail: "var(--cle-violet)", hub: "var(--cle-violet)", ferme: "var(--cle-vert)",
+    mine: "var(--cle-bleu)", village: "var(--cle-jaune)", autre: "var(--cle-sarcelle)", lit: "#e0453a", spawn: "#f4f1ea" };
+  const NOMS_TYPE = { maison: "Maison", base: "Base", portail: "Portail", hub: "Hub du Nether", ferme: "Ferme", mine: "Mine", village: "Village", autre: "Repère" };
+  const vue = { dim: "overworld", cx: 0, cz: 0, ech: 1, ajustee: {} };
+  const imagesCartes = new Map();
+  const tetesCarte = new Map();
+  const couleurCss = (v) => v.startsWith("var(") ? getComputedStyle(document.documentElement).getPropertyValue(v.slice(4, -1)).trim() : v;
+  const coordTexte = (p) => "X " + p[0] + (p[1] != null ? " · Y " + p[1] : "") + " · Z " + p[2];
+
+  function imageCarte(c) {
+    if (imagesCartes.has(c.n)) return imagesCartes.get(c.n);
+    const o = document.createElement("canvas"); o.width = o.height = 128;
+    const g = o.getContext("2d"), im = g.createImageData(128, 128), b = atob(c.couleurs);
+    for (let k = 0; k < 16384; k++) {
+      const v = b.charCodeAt(k), base = v >> 2, m = NUANCES[v & 3];
+      if (base === 0 || base * 3 + 2 >= COULEURS_CARTE.length) continue;
+      im.data[4 * k] = COULEURS_CARTE[base * 3] * m / 255; im.data[4 * k + 1] = COULEURS_CARTE[base * 3 + 1] * m / 255;
+      im.data[4 * k + 2] = COULEURS_CARTE[base * 3 + 2] * m / 255; im.data[4 * k + 3] = 255;
+    }
+    g.putImageData(im, 0, 0);
+    imagesCartes.set(c.n, o);
+    return o;
+  }
+
+  // Tout ce qui se pointe sur la carte de cette dimension.
+  function pointsCarte(dim) {
+    const c = carteDonnees, pts = [];
+    if (!c) return pts;
+    if (dim === "overworld" && c.spawn) pts.push({ sorte: "spawn", pos: c.spawn, nom: "Point d’apparition" });
+    const lits = new Map();
+    for (const j of c.joueurs) {
+      const nom = nomDeUuid(j.uuid);
+      if (!nom) continue;
+      if (j.lit && j.lit.dim === dim) { const k = j.lit.pos.join(","); if (!lits.has(k)) lits.set(k, { sorte: "lit", pos: j.lit.pos, noms: [] }); lits.get(k).noms.push(nom.replace(/^\./, "")); }
+      if (j.pos && j.dim === dim) pts.push({ sorte: "joueur", pos: j.pos, nom: nom.replace(/^\./, ""), uuid: j.uuid, brut: nom });
+    }
+    for (const l of lits.values()) pts.push({ ...l, nom: "Lit de " + l.noms.join(", ") });
+    if (dim === "overworld") for (const v of c.villages || []) pts.push({ sorte: "village", pos: v, nom: "Village" });
+    for (const p of (c.portails && c.portails[dim]) || []) pts.push({ sorte: "portail", pos: p, nom: "Portail du Nether" });
+    for (const r of c.reperes || []) if (r.dim === dim) pts.push({ sorte: "repere", type: r.type, pos: [r.x, r.y, r.z], nom: r.nom, repere: r });
+    return pts;
+  }
+
+  function ajuster(dim) {
+    const c = carteDonnees, cv = $("carteCanvas"), w = cv.clientWidth || 600, h = cv.clientHeight || 400;
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    const prendre = (x, z) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); };
+    for (const p of pointsCarte(dim)) if (p.sorte !== "village") prendre(p.pos[0], p.pos[2]);
+    for (const m of c.cartes.filter((m) => m.dim === dim)) { const t = 64 << m.echelle; prendre(m.x - t, m.z - t); prendre(m.x + t, m.z + t); }
+    if (!Number.isFinite(x0)) for (const [rx, rz] of (c.regions[dim] || [])) { prendre(rx * 512, rz * 512); prendre(rx * 512 + 512, rz * 512 + 512); }
+    if (!Number.isFinite(x0)) { x0 = z0 = -128; x1 = z1 = 128; }
+    const marge = 64;
+    vue.cx = (x0 + x1) / 2; vue.cz = (z0 + z1) / 2;
+    vue.ech = Math.max(1 / 16, Math.min(4, Math.min(w / (x1 - x0 + 2 * marge), h / (z1 - z0 + 2 * marge))));
+  }
+
+  function dessinerCarte() {
+    const c = carteDonnees, cv = $("carteCanvas");
+    if (!c || $("carte").hidden) return;
+    const w = cv.clientWidth, h = cv.clientHeight, r = window.devicePixelRatio || 1;
+    if (!w || !h) return;
+    if (cv.width !== Math.round(w * r) || cv.height !== Math.round(h * r)) { cv.width = Math.round(w * r); cv.height = Math.round(h * r); }
+    const g = cv.getContext("2d");
+    g.setTransform(r, 0, 0, r, 0, 0);
+    g.fillStyle = couleurCss("var(--puits)"); g.fillRect(0, 0, w, h);
+    const ecran = (x, z) => [(x - vue.cx) * vue.ech + w / 2, (z - vue.cz) * vue.ech + h / 2];
+    // Régions explorées (512 × 512 blocs), en fond.
+    g.fillStyle = couleurCss("var(--mur)");
+    for (const [rx, rz] of c.regions[vue.dim] || []) { const [sx, sz] = ecran(rx * 512, rz * 512); g.fillRect(Math.floor(sx), Math.floor(sz), Math.ceil(512 * vue.ech) + 1, Math.ceil(512 * vue.ech) + 1); }
+    // Cartes faites en jeu : les plus larges d'abord, les plus précises par-dessus.
+    g.imageSmoothingEnabled = false;
+    for (const m of c.cartes.filter((m) => m.dim === vue.dim).sort((a, b) => b.echelle - a.echelle || a.n - b.n)) {
+      const t = 128 << m.echelle, [sx, sz] = ecran(m.x - t / 2, m.z - t / 2);
+      g.drawImage(imageCarte(m), sx, sz, t * vue.ech, t * vue.ech);
+    }
+    // Points : repères et lieux, puis les têtes des joueurs par-dessus.
+    const pts = pointsCarte(vue.dim);
+    vue.places = [];
+    const ordre = { village: 0, portail: 1, spawn: 2, lit: 3, repere: 4, joueur: 5 };
+    for (const p of pts.sort((a, b) => ordre[a.sorte] - ordre[b.sorte])) {
+      const [sx, sz] = ecran(p.pos[0], p.pos[2]);
+      if (sx < -40 || sz < -40 || sx > w + 40 || sz > h + 40) continue;
+      vue.places.push({ p, sx, sz });
+      if (p.sorte === "joueur") {
+        let im = tetesCarte.get(p.brut);
+        if (!im) { im = new Image(); im.onload = dessinerCarte; im.src = skin("avatar", { nom: p.brut, uuid: p.uuid }, 32); tetesCarte.set(p.brut, im); }
+        g.fillStyle = "#000"; g.fillRect(sx - 12, sz - 12, 24, 24);
+        if (im.complete && im.naturalWidth) g.drawImage(im, sx - 11, sz - 11, 22, 22);
+        g.strokeStyle = couleurCss("var(--texte)"); g.lineWidth = 2; g.strokeRect(sx - 12, sz - 12, 24, 24);
+        continue;
+      }
+      const couleur = couleurCss(COULEURS_POI[p.sorte === "repere" ? p.type : p.sorte] || "var(--cle)");
+      g.fillStyle = couleur; g.strokeStyle = "#000"; g.lineWidth = 2;
+      if (p.sorte === "spawn") { g.beginPath(); for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, rr = k % 2 ? 4 : 10; g.lineTo(sx + rr * Math.sin(a), sz - rr * Math.cos(a)); } g.closePath(); g.fill(); g.stroke(); }
+      else if (p.sorte === "lit") { g.fillRect(sx - 8, sz - 5, 16, 10); g.strokeRect(sx - 8, sz - 5, 16, 10); g.fillStyle = "#f4f1ea"; g.fillRect(sx - 8, sz - 5, 5, 10); }
+      else if (p.sorte === "portail") { g.fillRect(sx - 5, sz - 8, 10, 16); g.strokeRect(sx - 5, sz - 8, 10, 16); }
+      else if (p.sorte === "village") { g.beginPath(); g.arc(sx, sz, 6, 0, 2 * Math.PI); g.fill(); g.stroke(); }
+      else {
+        g.beginPath(); g.moveTo(sx, sz); g.lineTo(sx - 7, sz - 11); g.arc(sx, sz - 13, 7, Math.PI * 0.85, Math.PI * 0.15); g.closePath(); g.fill(); g.stroke();
+        // Le nom du repère à côté de son épingle.
+        g.font = "600 12px " + getComputedStyle(document.body).fontFamily; g.lineWidth = 3; g.strokeStyle = "rgba(0,0,0,.85)";
+        g.strokeText(p.nom, sx + 10, sz - 9); g.fillStyle = couleurCss("var(--texte)"); g.fillText(p.nom, sx + 10, sz - 9);
+      }
+    }
+    const vide = !c.cartes.some((m) => m.dim === vue.dim) && !(c.regions[vue.dim] || []).length && !pts.length;
+    $("carteVide").hidden = !vide;
+    $("carteVide").textContent = vide ? "Personne n’est encore allé ici." : "";
+    if (vue.bulle) placerBulle();
+  }
+
+  function placerBulle() {
+    const b = $("bulleCarte"), p = vue.bulle, cv = $("carteCanvas");
+    const sx = (p.pos[0] - vue.cx) * vue.ech + cv.clientWidth / 2, sz = (p.pos[2] - vue.cz) * vue.ech + cv.clientHeight / 2;
+    b.style.left = Math.max(80, Math.min(cv.clientWidth - 80, sx)) + "px"; b.style.top = sz + "px";
+  }
+  function montrerBulle(p) {
+    vue.bulle = p;
+    const b = $("bulleCarte");
+    if (!p) { b.hidden = true; return; }
+    const titre = p.sorte === "joueur" ? el("a", { href: "#joueur/" + p.uuid, texte: p.nom }) : document.createTextNode(p.nom);
+    const detail = p.sorte === "joueur" ? "Dernière position · " : p.sorte === "repere" ? NOMS_TYPE[p.type] + " · " : "";
+    b.replaceChildren(titre, el("small", { texte: detail + coordTexte(p.pos) }));
+    b.hidden = false;
+    placerBulle();
+  }
+
+  function choisirDim(dim, ajusterVue) {
+    vue.dim = dim;
+    for (const b of $("dimensions").children) b.setAttribute("aria-selected", String(b.dataset.dim === dim));
+    if (ajusterVue || !vue.ajustee[dim]) { ajuster(dim); vue.ajustee[dim] = true; }
+    montrerBulle(null);
+    dessinerCarte();
+    dessinerReperes();
+  }
+
+  function dessinerReperes() {
+    const c = carteDonnees, liste = $("listeReperes");
+    liste.replaceChildren();
+    if (!c) return;
+    const lignes = [];
+    for (const r of c.reperes || []) lignes.push({ nom: r.nom, type: r.type, dim: r.dim, pos: [r.x, r.y, r.z], repere: r });
+    for (const v of c.villages || []) lignes.push({ nom: "Village", type: "village", dim: "overworld", pos: v });
+    for (const [dim, l] of Object.entries(c.portails || {})) for (const p of l) lignes.push({ nom: "Portail du Nether", type: "portail", dim, pos: p });
+    // La liste suit l'onglet de la carte : seulement les points de la dimension affichée.
+    const ici = lignes.filter((l) => l.dim === vue.dim);
+    if (!ici.length) liste.append(el("li", { classe: "reperes-vide", texte: "Aucun point ici pour l’instant." }));
+    for (const l of ici) {
+      const autre = (l.type === "portail" || l.type === "hub") && l.dim !== "the_end"
+        ? (l.dim === "overworld" ? "Nether : X " + Math.floor(l.pos[0] / 8) + " · Z " + Math.floor(l.pos[2] / 8) : "Surface : X " + l.pos[0] * 8 + " · Z " + l.pos[2] * 8) : null;
+      const aller = el("button", { type: "button", classe: "nom" }, el("b", { texte: l.nom }),
+        el("span", { classe: "coord", texte: coordTexte(l.pos) }),
+        autre ? el("span", { classe: "lien-dim", style: "display:block", texte: autre }) : null);
+      aller.addEventListener("click", () => {
+        vue.cx = l.pos[0]; vue.cz = l.pos[2]; vue.ech = Math.max(vue.ech, 1);
+        dessinerCarte();
+        montrerBulle({ sorte: l.repere ? "repere" : l.type, type: l.type, pos: l.pos, nom: l.nom });
+        $("carteMonde").scrollIntoView({ behavior: "smooth", block: "nearest" });
+      });
+      const actions = l.repere ? el("span", { classe: "actions-repere" },
+        (() => { const b = el("button", { type: "button", classe: "bouton", texte: "Modifier" }); b.addEventListener("click", () => ouvrirForm(l.repere)); return b; })(),
+        (() => { const b = el("button", { type: "button", classe: "bouton", texte: "Supprimer" }); b.addEventListener("click", () => supprimerRepere(l.repere, b)); return b; })()) : el("span");
+      liste.append(el("li", { classe: "repere" }, el("span", { classe: "pastille-poi", style: "--c:" + COULEURS_POI[l.type], "aria-hidden": "true" }), aller, actions));
+    }
+  }
+
+  function dessinerCarteTout() {
+    const c = carteDonnees;
+    if (!c || d.jeu === "sotf") { $("carte").hidden = true; return; }
+    $("carte").hidden = false;
+    const dims = ["overworld", "the_nether", "the_end"].filter((x) => x === "overworld" || (c.regions[x] || []).length || c.cartes.some((m) => m.dim === x) || pointsCarte(x).length);
+    if (!dims.includes(vue.dim)) vue.dim = "overworld";
+    $("dimensions").replaceChildren(...dims.map((x) => {
+      const b = el("button", { type: "button", role: "tab", "data-dim": x, "aria-selected": String(x === vue.dim), texte: NOMS_DIM[x] });
+      b.addEventListener("click", () => choisirDim(x));
+      return b;
+    }));
+    $("dimensions").hidden = dims.length < 2;
+    dessinerReperes();
+    requestAnimationFrame(() => choisirDim(vue.dim));
+  }
+
+  // Glisser pour se déplacer, molette ou pincer pour zoomer, toucher un point pour son nom.
+  {
+    const zone = $("carteMonde"), cv = $("carteCanvas"), doigts = new Map();
+    let depart = null, bouge = false, ecart = 0;
+    const zoomer = (f, ox, oz) => {
+      const w = cv.clientWidth, h = cv.clientHeight, ech = Math.max(1 / 32, Math.min(8, vue.ech * f));
+      const ax = ox == null ? w / 2 : ox, az = oz == null ? h / 2 : oz;
+      const wx = (ax - w / 2) / vue.ech + vue.cx, wz = (az - h / 2) / vue.ech + vue.cz;
+      vue.ech = ech; vue.cx = wx - (ax - w / 2) / ech; vue.cz = wz - (az - h / 2) / ech;
+      dessinerCarte();
+    };
+    $("zoomPlus").addEventListener("click", () => zoomer(2));
+    $("zoomMoins").addEventListener("click", () => zoomer(0.5));
+    cv.addEventListener("wheel", (e) => { e.preventDefault(); const r = cv.getBoundingClientRect(); zoomer(e.deltaY < 0 ? 1.25 : 0.8, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+    cv.addEventListener("pointerdown", (e) => {
+      cv.setPointerCapture(e.pointerId); doigts.set(e.pointerId, [e.clientX, e.clientY]);
+      depart = { x: e.clientX, y: e.clientY, cx: vue.cx, cz: vue.cz }; bouge = false; zone.classList.add("glisse");
+      if (doigts.size === 2) { const [a, b] = [...doigts.values()]; ecart = Math.hypot(a[0] - b[0], a[1] - b[1]); }
+    });
+    cv.addEventListener("pointermove", (e) => {
+      if (!doigts.has(e.pointerId)) return;
+      doigts.set(e.pointerId, [e.clientX, e.clientY]);
+      if (doigts.size === 2) {
+        const [a, b] = [...doigts.values()], n = Math.hypot(a[0] - b[0], a[1] - b[1]), r = cv.getBoundingClientRect();
+        if (ecart) zoomer(n / ecart, (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top);
+        ecart = n; bouge = true; return;
+      }
+      if (!depart) return;
+      const dx = e.clientX - depart.x, dy = e.clientY - depart.y;
+      if (Math.abs(dx) + Math.abs(dy) > 4) bouge = true;
+      vue.cx = depart.cx - dx / vue.ech; vue.cz = depart.cz - dy / vue.ech;
+      dessinerCarte();
+    });
+    const fin = (e) => {
+      doigts.delete(e.pointerId); zone.classList.remove("glisse");
+      if (doigts.size === 1) { const [p] = [...doigts.values()]; depart = { x: p[0], y: p[1], cx: vue.cx, cz: vue.cz }; return; }
+      if (!bouge && depart && e.type === "pointerup") {
+        const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+        let mieux = null, dmin = 18;
+        for (const q of vue.places || []) { const dd = Math.hypot(q.sx - x, q.sz - y); if (dd < dmin) { dmin = dd; mieux = q.p; } }
+        montrerBulle(mieux);
+      }
+      depart = null;
+    };
+    cv.addEventListener("pointerup", fin); cv.addEventListener("pointercancel", fin);
+    new ResizeObserver(() => dessinerCarte()).observe(zone);
+  }
+
+  // Repères : ajoutés, changés ou retirés avec le code du serveur (celui qu'on tape dans l'appli),
+  // gardé dans ce navigateur après le premier essai réussi.
+  const CLE_CODE = "cloudex-code-" + ID;
+  let repereEnCours = null;
+  function ouvrirForm(r) {
+    repereEnCours = r || null;
+    const f = $("formRepere");
+    f.hidden = false;
+    $("rNom").value = r ? r.nom : ""; $("rType").value = r ? r.type : "maison"; $("rDim").value = r ? r.dim : vue.dim;
+    $("rX").value = r ? r.x : ""; $("rY").value = r && r.y != null ? r.y : ""; $("rZ").value = r ? r.z : "";
+    $("rCodeBloc").hidden = !!localStorage.getItem(CLE_CODE); $("rCode").value = "";
+    $("rErreur").textContent = "";
+    $("rEnregistrer").textContent = r ? "Enregistrer" : "Ajouter";
+    $("rNom").focus();
+  }
+  $("ajouterRepere").addEventListener("click", () => ouvrirForm(null));
+  $("rAnnuler").addEventListener("click", () => { $("formRepere").hidden = true; });
+  async function envoyerRepere(corps) {
+    const code = localStorage.getItem(CLE_CODE) || $("rCode").value.trim();
+    if (!code) { $("formRepere").hidden = false; $("rCodeBloc").hidden = false; $("rErreur").textContent = "Il faut le code du serveur."; $("rCode").focus(); return null; }
+    const r = await fetch("/api/reperes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...corps, id: ID, code }) });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 403 || j.erreur === "code") {
+      localStorage.removeItem(CLE_CODE);
+      $("formRepere").hidden = false; $("rCodeBloc").hidden = false;
+      $("rErreur").textContent = "Ce code n’ouvre pas ce serveur."; $("rCode").focus();
+      return null;
+    }
+    if (!r.ok || !j.ok) { $("rErreur").textContent = r.status === 429 ? "Trop d’essais. Réessaie dans une minute." : j.erreur === "trop" ? "200 repères au plus : supprimes-en un." : "Le repère n’a pas été enregistré. Vérifie le nom et les coordonnées."; return null; }
+    localStorage.setItem(CLE_CODE, code);
+    carteDonnees.reperes = j.reperes;
+    dessinerReperes(); dessinerCarte();
+    return j;
+  }
+  $("formRepere").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const nombre = (v) => (v.trim() === "" ? null : Number(v.trim().replace(",", ".")));
+    const repere = { nom: $("rNom").value.trim(), type: $("rType").value, dim: $("rDim").value, x: nombre($("rX").value), y: nombre($("rY").value), z: nombre($("rZ").value) };
+    if (!repere.nom || !Number.isFinite(repere.x) || !Number.isFinite(repere.z)) { $("rErreur").textContent = "Il faut un nom, X et Z."; return; }
+    if (repereEnCours) repere.id = repereEnCours.id;
+    $("rEnregistrer").disabled = true;
+    try {
+      if (await envoyerRepere({ action: repereEnCours ? "modifier" : "ajouter", repere })) { $("formRepere").hidden = true; if (vue.dim !== repere.dim) choisirDim(repere.dim); }
+    } finally { $("rEnregistrer").disabled = false; }
+  });
+  async function supprimerRepere(r, bouton) {
+    if (bouton.dataset.sur !== "1") { bouton.dataset.sur = "1"; bouton.textContent = "Confirmer"; setTimeout(() => { bouton.dataset.sur = ""; bouton.textContent = "Supprimer"; }, 3000); return; }
+    repereEnCours = null;
+    $("rErreur").textContent = "";
+    await envoyerRepere({ action: "supprimer", repere: { id: r.id } });
+  }
+
+  async function chargerMonde() {
+    if (d.jeu === "sotf" || !d.generation || cleMonde === d.generation) return;
+    cleMonde = d.generation;
+    const [p, c] = await Promise.all([lire("progres").catch(() => null), lire("carte").catch(() => null), chargerLangue()]);
+    progres = p; carteDonnees = c;
+    imagesCartes.clear();
+    vue.ajustee = {};
+    dessinerProgres();
+    dessinerCarteTout();
+    if (joueurs && !joueurs.erreur) dessinerJoueurs();
+    const m = /^#joueur\/([0-9a-f-]{36})$/.exec(location.hash);
+    if (m) dessinerProgresFiche(m[1]);
+  }
+
   // ---------- chargement ----------
   async function chargerJoueurs() {
     const cle = d.generation + "-" + (d.majPersonnages || 0);
@@ -927,6 +1368,7 @@
     if (d) { dessinerFil(); dessinerEtat(); }
     dessinerTuilesMonde();
     if (location.hash.startsWith("#joueur/")) route();
+    chargerMonde();
   }
 
   async function rafraichir() {
@@ -953,7 +1395,7 @@
   // (mobile), pas quand elle est à côté, dans la colonne de droite.
   {
     const liens = [...document.querySelectorAll(".onglets a")], haut = document.querySelector(".haut");
-    const SECTIONS = ["joueurs", "classements", "activite"];
+    const SECTIONS = ["joueurs", "carte", "progres", "classements", "activite"];
     let cible = null, attente = 0;
     const marquer = (id) => { for (const a of liens) a.toggleAttribute("aria-current", a.getAttribute("href") === "#" + id); };
     const suivre = () => {

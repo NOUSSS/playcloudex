@@ -178,7 +178,27 @@ async function icone(req, env, url) {
   return reponse;
 }
 
+// Repères de la carte : changés depuis la page avec le code du serveur, passé au Worker des serveurs
+// (route /reperes, en-tête X-Code). 10 essais par minute et par IP, comme le code d'invitation.
+async function reperes(req, env) {
+  if (!env.JEU) return json({ erreur: "indisponible" }, 503);
+  if (env.LIMITE) {
+    const { success } = await env.LIMITE.limit({ key: "reperes:" + ipVisiteur(req) });
+    if (!success) return json({ ok: false, erreur: "trop" }, 429);
+  }
+  const corps = await req.json().catch(() => null);
+  if (!corps || typeof corps.code !== "string" || !corps.code || corps.code.length > 80 || !ID.test(corps.id || "")) return json({ ok: false, erreur: "code" }, 400);
+  const { code, ...reste } = corps;
+  try {
+    const r = await env.JEU.fetch(new Request("https://survie-gifi/reperes", { method: "POST", headers: { "x-code": code, "content-type": "application/json" }, body: JSON.stringify(reste) }));
+    return new Response(r.body, { status: r.status === 401 ? 403 : r.status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+  } catch (e) {
+    return json({ ok: false, erreur: "serveurs" }, 502);
+  }
+}
+
 async function api(req, env, url) {
+  if (url.pathname === "/api/reperes" && req.method === "POST") return reperes(req, env);
   if (req.method !== "GET") return json({ erreur: "methode" }, 405);
   if (url.pathname === "/api/icone") return icone(req, env, url);
   if (!env.JEU) return json({ erreur: "indisponible" }, 503);
@@ -195,7 +215,8 @@ async function api(req, env, url) {
       return json({ erreur: "serveurs" }, 502);
     }
   }
-  const route = { "/api/serveur": "/public/serveur", "/api/joueurs": "/public/joueurs", "/api/joueur": "/public/joueur", "/api/icone-serveur": "/public/icone" }[url.pathname];
+  const route = { "/api/serveur": "/public/serveur", "/api/joueurs": "/public/joueurs", "/api/joueur": "/public/joueur", "/api/icone-serveur": "/public/icone",
+    "/api/progres": "/public/progres", "/api/carte": "/public/carte" }[url.pathname];
   const id = url.searchParams.get("id") || "";
   const uuid = (url.searchParams.get("uuid") || "").toLowerCase();
   if (!route) return json({ erreur: "route" }, 404);

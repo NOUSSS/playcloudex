@@ -846,7 +846,9 @@ async function jsonDuMonde(env, id, h) {
 
 // Lecteur NBT minimal (level.dat, déjà décompressé) : un objet { nom: valeur }, listes en tableaux,
 // longs en Number (assez précis pour l'heure du monde).
-function lireNbt(octets) {
+// octetsGardes : les tableaux d'octets (couleurs d'une carte) sont rendus au lieu d'être sautés.
+// Les petits tableaux d'entiers (positions [x, y, z], UUID) sont rendus en tableau.
+function lireNbt(octets, octetsGardes) {
   const d = new DataView(octets.buffer, octets.byteOffset, octets.byteLength);
   let i = 0;
   const chaine = () => { const n = d.getUint16(i); i += 2; const t = new TextDecoder().decode(octets.subarray(i, i + n)); i += n; return t; };
@@ -858,11 +860,11 @@ function lireNbt(octets) {
       case 4: i += 8; return Number(d.getBigInt64(i - 8));
       case 5: i += 4; return d.getFloat32(i - 4);
       case 6: i += 8; return d.getFloat64(i - 8);
-      case 7: { const n = d.getInt32(i); i += 4 + n; return null; }
+      case 7: { const n = d.getInt32(i); i += 4 + n; return octetsGardes ? octets.subarray(i - n, i) : null; }
       case 8: return chaine();
       case 9: { const t = d.getInt8(i++); const n = d.getInt32(i); i += 4; const l = []; for (let k = 0; k < n; k++) l.push(valeur(t)); return l; }
       case 10: { const o = {}; for (;;) { const t = d.getInt8(i++); if (t === 0) return o; const nom = chaine(); o[nom] = valeur(t); } }
-      case 11: { const n = d.getInt32(i); i += 4 + 4 * n; return null; }
+      case 11: { const n = d.getInt32(i); i += 4; if (n > 16) { i += 4 * n; return null; } const l = []; for (let k = 0; k < n; k++) { l.push(d.getInt32(i)); i += 4; } return l; }
       case 12: { const n = d.getInt32(i); i += 4 + 8 * n; return null; }
       default: throw new Error("nbt");
     }
@@ -1050,6 +1052,215 @@ async function iconePublique(env, id, s) {
   return new Response(png, { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff" } });
 }
 
+// ------------------------------------------------------------------ progrès, carte, repères
+
+// Le dossier du monde (« world » d'ordinaire) : celui qui a level.dat.
+function dossierMonde(fichiers) {
+  if (fichiers["world/level.dat"]) return "world";
+  const c = Object.keys(fichiers).find((x) => /^[^/]+\/level\.dat$/.test(x));
+  return c ? c.split("/")[0] : null;
+}
+
+async function etatCoord(env, id) {
+  const stub = env.COORD.get(env.COORD.idFromName(id));
+  return stub.fetch(new Request("https://coordinateur/etat", { headers: { "x-salon": id } })).then((r) => r.json());
+}
+
+// Gardé dans le cache par génération : le monde d'une génération ne change plus.
+async function parGeneration(nom, id, generation, calcul) {
+  const cle = "https://cache.survie-gifi/public/" + nom + "/v1/" + id + "/" + generation;
+  const cache = typeof caches !== "undefined" ? caches.default : null;
+  if (cache) { const deja = await cache.match(cle); if (deja) return deja.json(); }
+  const r = await calcul();
+  if (cache) await cache.put(cle, new Response(JSON.stringify(r), { headers: { "cache-control": "max-age=604800" } }));
+  return r;
+}
+
+// Progrès (advancements/<uuid>.json) : pour chaque joueur, les progrès faits et quand (dernier
+// critère rempli). Les recettes débloquées n'en sont pas.
+async function progresPublics(env, id, s, masques) {
+  const v = await etatCoord(env, id);
+  if ((s.jeu || "minecraft") !== "minecraft" || !v.generation) return { joueurs: [] };
+  const r = await parGeneration("progres", id, v.generation, async () => {
+    const m = await lireJson(env.SEAU, id + "/mondes/" + v.generation + ".json");
+    const fichiers = (m && m.fichiers) || {};
+    const joueurs = [];
+    for (const [chemin, f] of Object.entries(fichiers)) {
+      const x = /^[^/]+\/(?:players\/)?advancements\/([0-9a-f-]{36})\.json$/i.exec(chemin);
+      if (!x || joueurs.length >= 200) continue;
+      const a = await jsonDuMonde(env, id, f.h);
+      if (!a || typeof a !== "object") continue;
+      const faits = [];
+      for (const [cle, p] of Object.entries(a)) {
+        if (!p || p.done !== true || !/^minecraft:[a-z_]+\/[a-z0-9_/]+$/.test(cle) || cle.startsWith("minecraft:recipes/")) continue;
+        const dates = Object.values(p.criteria || {}).map(dateUsercache).filter(Number.isFinite);
+        faits.push([cle.slice(10), dates.length ? Math.max(...dates) : null]);
+      }
+      if (faits.length) joueurs.push({ uuid: x[1].toLowerCase(), faits: faits.slice(0, 300) });
+    }
+    return { generation: v.generation, joueurs };
+  });
+  return { ...r, joueurs: r.joueurs.filter((j) => !masques.has(j.uuid)) };
+}
+
+// Fichier de région (.mca) : 1024 morceaux au plus, chacun compressé à part (zlib d'ordinaire).
+async function morceauxRegion(octets) {
+  const d = new DataView(octets.buffer, octets.byteOffset, octets.byteLength);
+  const sortie = [];
+  for (let k = 0; k < 1024 && 4 * k + 4 <= octets.length; k++) {
+    const loc = d.getUint32(4 * k), debut = (loc >>> 8) * 4096;
+    if (!debut || debut + 5 > octets.length) continue;
+    const longueur = d.getUint32(debut), sorte = octets[debut + 4];
+    const brut = octets.subarray(debut + 5, debut + 4 + longueur);
+    try {
+      if (sorte === 2) sortie.push(new Uint8Array(await new Response(new Response(brut).body.pipeThrough(new DecompressionStream("deflate"))).arrayBuffer()));
+      else if (sorte === 1) sortie.push(await gunzip(brut));
+      else if (sorte === 3) sortie.push(brut);
+    } catch (e) {}
+  }
+  return sortie;
+}
+
+// Points proches réunis en un seul (un portail fait plusieurs blocs, un village a parfois deux cloches).
+function regrouper(points, rayon) {
+  const groupes = [];
+  for (const p of points) {
+    const g = groupes.find((q) => Math.abs(q.x - p[0]) <= rayon && Math.abs(q.z - p[2]) <= rayon);
+    if (g) { g.n++; g.sx += p[0]; g.sy += p[1]; g.sz += p[2]; g.x = g.sx / g.n; g.z = g.sz / g.n; }
+    else groupes.push({ n: 1, sx: p[0], sy: p[1], sz: p[2], x: p[0], z: p[2] });
+  }
+  return groupes.map((g) => [Math.round(g.sx / g.n), Math.round(g.sy / g.n), Math.round(g.sz / g.n)]);
+}
+
+const DIMS = { overworld: "overworld", the_nether: "the_nether", the_end: "the_end" };
+const dimCourte = (x) => { const c = String(x || "").replace(/^minecraft:/, ""); return DIMS[c] || (x === 0 ? "overworld" : x === -1 ? "the_nether" : x === 1 ? "the_end" : null); };
+
+// La carte : cartes faites en jeu (map_N.dat, 128 × 128 couleurs), régions explorées, point
+// d'apparition, dernière position et lit de chaque joueur, villages (cloches) et portails du Nether
+// (fichiers poi). Rien d'autre du monde n'est lu.
+async function cartePublique(env, id, s, masques) {
+  const v = await etatCoord(env, id);
+  if ((s.jeu || "minecraft") !== "minecraft" || !v.generation) return null;
+  const r = await parGeneration("carte", id, v.generation, async () => {
+    const m = await lireJson(env.SEAU, id + "/mondes/" + v.generation + ".json");
+    const fichiers = (m && m.fichiers) || {};
+    const monde = dossierMonde(fichiers);
+    const resultat = { generation: v.generation, cartes: [], regions: {}, spawn: null, joueurs: [], villages: [], portails: {} };
+    if (!monde) return resultat;
+    const lire = async (chemin, garder) => { const o = fichiers[chemin] && await octetsDuMonde(env, id, fichiers[chemin].h); return o ? lireNbt(await gunzip(o), garder) : null; };
+    try {
+      const data = ((await lire(monde + "/level.dat")) || {}).Data || {};
+      const sp = data.spawn && Array.isArray(data.spawn.pos) ? data.spawn.pos : Number.isFinite(data.SpawnX) ? [data.SpawnX, data.SpawnY, data.SpawnZ] : null;
+      if (sp) resultat.spawn = [sp[0], sp[1], sp[2]];
+    } catch (e) {}
+    const b64 = (u8) => { let t = ""; for (let k = 0; k < u8.length; k += 0x8000) t += String.fromCharCode.apply(null, u8.subarray(k, k + 0x8000)); return btoa(t); };
+    for (const chemin of Object.keys(fichiers)) {
+      // Cartes : data/minecraft/maps/<n>.dat depuis 26.x, data/map_<n>.dat avant.
+      let x = /^[^/]+\/data\/(?:minecraft\/)?maps\/(?:map_)?(\d+)\.dat$/.exec(chemin) || /^[^/]+\/data\/map_(\d+)\.dat$/.exec(chemin);
+      if (x && resultat.cartes.length < 400) {
+        try {
+          const c = ((await lire(chemin, true)) || {}).data;
+          const dim = c && dimCourte(c.dimension);
+          if (c && dim && c.colors && c.colors.length === 16384 && c.colors.some((o) => o !== 0))
+            resultat.cartes.push({ n: Number(x[1]), dim, x: c.xCenter | 0, z: c.zCenter | 0, echelle: Math.max(0, Math.min(4, c.scale | 0)), couleurs: b64(c.colors) });
+        } catch (e) {}
+        continue;
+      }
+      x = /^[^/]+\/(?:dimensions\/minecraft\/([a-z_]+)\/|(DIM-1\/|DIM1\/)?)region\/r\.(-?\d+)\.(-?\d+)\.mca$/.exec(chemin);
+      if (x) {
+        const dim = x[1] ? DIMS[x[1]] : x[2] === "DIM-1/" ? "the_nether" : x[2] === "DIM1/" ? "the_end" : "overworld";
+        if (dim && (fichiers[chemin].t || 1) > 8192) (resultat.regions[dim] = resultat.regions[dim] || []).push([Number(x[3]), Number(x[4])]);
+      }
+    }
+    // Joueurs : dernière position et lit (respawn depuis 1.21.5, SpawnX… avant).
+    for (const [chemin, f] of Object.entries(fichiers)) {
+      const x = /^[^/]+\/(?:players\/data|playerdata)\/([0-9a-f-]{36})\.dat$/i.exec(chemin);
+      if (!x || resultat.joueurs.length >= 200) continue;
+      try {
+        const n = lireNbt(await gunzip(await octetsDuMonde(env, id, f.h))) || {};
+        const j = { uuid: x[1].toLowerCase() };
+        if (Array.isArray(n.Pos) && n.Pos.length === 3) { j.pos = n.Pos.map((c) => Math.floor(c)); j.dim = dimCourte(n.Dimension) || "overworld"; }
+        const lit = n.respawn && Array.isArray(n.respawn.pos) ? { pos: n.respawn.pos, dim: n.respawn.dimension }
+          : Number.isFinite(n.SpawnX) ? { pos: [n.SpawnX, n.SpawnY, n.SpawnZ], dim: n.SpawnDimension } : null;
+        if (lit) j.lit = { pos: lit.pos.slice(0, 3), dim: dimCourte(lit.dim) || "overworld" };
+        if (j.pos || j.lit) resultat.joueurs.push(j);
+      } catch (e) {}
+    }
+    // Villages (cloches, « meeting ») et portails du Nether, dans les fichiers poi.
+    const cloches = [], portails = { overworld: [], the_nether: [] };
+    for (const [chemin, f] of Object.entries(fichiers)) {
+      const x = /^[^/]+\/(?:dimensions\/minecraft\/([a-z_]+)\/|(DIM-1\/)?)poi\/r\.-?\d+\.-?\d+\.mca$/.exec(chemin);
+      if (!x) continue;
+      const dim = x[1] ? DIMS[x[1]] : x[2] ? "the_nether" : "overworld";
+      if (dim !== "overworld" && dim !== "the_nether") continue;
+      const o = await octetsDuMonde(env, id, f.h);
+      if (!o) continue;
+      for (const morceau of await morceauxRegion(o)) {
+        let n;
+        try { n = lireNbt(morceau) || {}; } catch (e) { continue; }
+        for (const section of Object.values(n.Sections || {})) {
+          for (const r of (section && section.Records) || []) {
+            if (!r || !Array.isArray(r.pos)) continue;
+            if (r.type === "minecraft:meeting" && dim === "overworld") cloches.push(r.pos);
+            else if (r.type === "minecraft:nether_portal") portails[dim].push(r.pos);
+          }
+        }
+      }
+    }
+    resultat.villages = regrouper(cloches, 48).slice(0, 200);
+    for (const d of Object.keys(portails)) resultat.portails[d] = regrouper(portails[d], 6).slice(0, 200);
+    return resultat;
+  });
+  return { ...r, joueurs: r.joueurs.filter((j) => !masques.has(j.uuid)), reperes: await lireReperes(env, id) };
+}
+
+// Repères notés à la main (maison, hub du Nether…) : <id>/reperes.json, lus par tous, changés
+// par ceux qui ont le code du serveur (route /reperes).
+const TYPES_REPERE = ["maison", "base", "portail", "hub", "ferme", "mine", "village", "autre"];
+async function lireReperes(env, id) {
+  const r = await lireJson(env.SEAU, id + "/reperes.json").catch(() => null);
+  return Array.isArray(r && r.reperes) ? r.reperes : [];
+}
+function repereValide(r) {
+  if (!r || typeof r !== "object") return null;
+  const nom = texteCourt(r.nom, 40);
+  const coord = (v) => (Number.isFinite(Number(v)) && Math.abs(Number(v)) <= 30000000 ? Math.round(Number(v)) : null);
+  const x = coord(r.x), y = r.y === "" || r.y == null ? null : coord(r.y), z = coord(r.z);
+  const dim = DIMS[r.dim] || null;
+  if (!nom || x == null || z == null || !dim) return null;
+  return { nom, type: TYPES_REPERE.includes(r.type) ? r.type : "autre", dim, x, y, z, note: texteCourt(r.note || "", 120) || undefined };
+}
+async function routeReperes(req, env, salon, registre) {
+  const s = registre.serveurs[salon];
+  if (!s || (s.jeu || "minecraft") !== "minecraft") return json({ erreur: "absent" }, 404);
+  if (req.method === "GET") return json({ id: salon, reperes: await lireReperes(env, salon) });
+  if (req.method !== "POST") return json({ erreur: "methode" }, 405);
+  const corps = await req.json().catch(() => ({}));
+  // La page dit de quel serveur elle parle : un code d'un autre serveur ne change rien ici.
+  if (corps.id !== salon) return json({ ok: false, erreur: "code" }, 403);
+  if (corps.action === "verifier") return json({ ok: true, id: salon });
+  const reperes = await lireReperes(env, salon);
+  const qui = texteCourt(corps.par, 40);
+  if (corps.action === "ajouter" || corps.action === "modifier") {
+    const r = repereValide(corps.repere);
+    if (!r) return json({ ok: false, erreur: "repere" }, 400);
+    if (corps.action === "ajouter") {
+      if (reperes.length >= 200) return json({ ok: false, erreur: "trop" }, 400);
+      reperes.push({ id: crypto.randomUUID().slice(0, 8), ...r, par: qui || undefined, quand: Date.now() });
+    } else {
+      const i = reperes.findIndex((x) => x.id === corps.repere.id);
+      if (i < 0) return json({ ok: false, erreur: "absent" }, 404);
+      reperes[i] = { ...reperes[i], ...r, par: qui || reperes[i].par, quand: Date.now() };
+    }
+  } else if (corps.action === "supprimer") {
+    const i = reperes.findIndex((x) => x.id === (corps.repere && corps.repere.id));
+    if (i < 0) return json({ ok: false, erreur: "absent" }, 404);
+    reperes.splice(i, 1);
+  } else return json({ ok: false, erreur: "action" }, 400);
+  await env.SEAU.put(salon + "/reperes.json", JSON.stringify({ reperes }), { httpMetadata: { contentType: "application/json" } });
+  return json({ ok: true, reperes });
+}
+
 // La fiche d'un joueur Minecraft (playerdata/<uuid>.dat de la génération courante) : inventaire,
 // armure, seconde main, vie, faim, niveau, position. Le coffre de l'Ender reste privé, comme
 // dans l'appli : « EnderItems » n'est jamais renvoyé.
@@ -1126,6 +1337,11 @@ async function routesPubliques(req, env, url) {
   // joueursMasques (registre, par serveur) : UUID cachés de la vue publique (comptes en double de
   // l'admin…). Leurs fichiers restent dans le monde.
   const masques = new Set((Array.isArray(s.joueursMasques) ? s.joueursMasques : []).map((u) => String(u).toLowerCase()));
+  if (url.pathname === "/public/progres") return json(await progresPublics(env, id, s, masques));
+  if (url.pathname === "/public/carte") {
+    const c = await cartePublique(env, id, s, masques);
+    return c ? json(c) : json({ erreur: "absent" }, 404);
+  }
   if (url.pathname === "/public/joueurs") {
     const r = await joueursPublics(env, id, s);
     return json(masques.size && Array.isArray(r.joueurs) ? { ...r, joueurs: r.joueurs.filter((j) => !masques.has(String(j.uuid || "").toLowerCase())) } : r);
@@ -1187,6 +1403,9 @@ export default {
       const s = registre.serveurs[salon];
       return s ? json({ ok: true, ...vueServeur(salon, s, registre), code: s.code }) : json({ erreur: "absent" }, 404);
     }
+
+    // Repères de la carte (page publique du serveur) : lus et changés avec le code du serveur.
+    if (url.pathname === "/reperes") return salon === "appli" ? json({ erreur: "salon" }, 400) : routeReperes(req, env, salon, registre);
 
     // L'appli qui héberge a ses tunnels playit : le DNS du serveur suit (adresses lues chez playit).
     if (url.pathname === "/dns" && req.method === "POST") {
