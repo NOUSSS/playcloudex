@@ -500,10 +500,15 @@ export async function lireMondePalworld(lire, fichiers) {
     else sansProprio++;
     meilleurs.push({ espece, alpha, niveau: niv, nom: texte(sp.NickName, 30), rare: !!sp.IsRarePal, proprio, rang: nombre(sp.Rank) });
   }
+  // Les meilleurs pals de chacun (niveau, puis rang de fusion) : le premier lui sert d'avatar.
+  const tri = (a, b) => b.niveau - a.niveau || b.rang - a.rang || a.alpha - b.alpha;
+  const equipes = {};
+  for (const p of meilleurs) if (p.proprio) (equipes[p.proprio] || (equipes[p.proprio] = [])).push(p);
+  for (const uid of Object.keys(equipes)) equipes[uid] = equipes[uid].sort(tri).slice(0, 8);
   resultat.pals = {
     total, rares, sauvages: sansProprio,
     especes: Object.values(especes).sort((a, b) => b.n - a.n),
-    meilleurs: meilleurs.sort((a, b) => b.niveau - a.niveau || b.rang - a.rang).slice(0, 12),
+    meilleurs: meilleurs.slice().sort(tri).slice(0, 12),
   };
 
   // Guildes et bases.
@@ -521,7 +526,7 @@ export async function lireMondePalworld(lire, fichiers) {
   for (const [id, v] of w.BaseCampSaveData || []) {
     const b = base(v && v.RawData);
     if (b.erreur) continue;
-    bases[b.id || id] = { id: b.id || id, position: versCarte(b.position), guilde: b.guilde, objets: 0 };
+    bases[b.id || id] = { id: b.id || id, nom: texte(b.nom, 40) || null, position: versCarte(b.position), guilde: b.guilde, objets: 0 };
   }
 
   // Constructions : objets posés par un joueur, par sorte et par base.
@@ -546,7 +551,7 @@ export async function lireMondePalworld(lire, fichiers) {
   const uids = new Set([...Object.keys(joueurs), ...Object.keys(parUid)]);
   resultat.joueurs = [...uids].map((uid) => {
     const j = joueurs[uid] || { uid, nom: "?", niveau: 1, exp: 0 };
-    return { ...j, ...(parUid[uid] || {}), pals: palsParJoueur[uid] || 0, guilde: guildeDe[uid] || null };
+    return { ...j, ...(parUid[uid] || {}), pals: palsParJoueur[uid] || 0, guilde: guildeDe[uid] || null, meilleurs: equipes[uid] || [] };
   }).sort((a, b) => b.niveau - a.niveau || b.exp - a.exp);
   return resultat;
 }

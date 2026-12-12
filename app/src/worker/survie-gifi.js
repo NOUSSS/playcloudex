@@ -939,7 +939,7 @@ async function vuePublique(env, id, s) {
   const [v, m] = await Promise.all([appel("/etat"), appel("/mondes").catch(() => ({ generations: [] }))]);
   const a = s.adresses || {};
   const adresses = {};
-  for (const k of ["java", "bedrock", "portBedrock", "console"]) if (typeof a[k] === "string" && a[k]) adresses[k] = a[k].slice(0, 120);
+  for (const k of ["java", "bedrock", "portBedrock", "console", "palworld"]) if (typeof a[k] === "string" && a[k]) adresses[k] = a[k].slice(0, 120);
   if (a.nethernet) adresses.nethernet = true;
   const h = v.hebergeur;
   const c = h && h.passage && h.passage.candidat;
@@ -1136,10 +1136,12 @@ async function mondePalworld(env, id, fichiers) {
       plateformesPetrolieres: j.plateformes || 0, camps: j.camps || 0, tresors: j.tresors || 0, peche: j.peche || 0,
       fabrique: j.fabrique || 0, arene: j.arene || 0, rangs: j.rangs || 0, fini: !!j.fini, quetes: j.quetes || 0,
       guilde: j.guilde || null,
+      meilleurs: (j.meilleurs || []).slice(0, 8).map((p) => ({ espece: texteCourt(p.espece, 60), alpha: !!p.alpha, niveau: p.niveau,
+        surnom: texteCourt(p.nom, 30), rare: !!p.rare, rang: p.rang })),
     })),
     guildes: w.guildes.slice(0, 20).map((g) => ({ id: g.id, nom: texteCourt(g.nom, 40), niveauBase: g.niveauBase, bases: g.bases,
       admin: g.admin, membres: [...new Set(g.membres)].filter((u) => connus.has(u)) })),
-    bases: w.bases.slice(0, 64).map((b) => ({ position: b.position, guilde: b.guilde, objets: b.objets })),
+    bases: w.bases.slice(0, 64).map((b) => ({ nom: b.nom && !/[\u3040-\u30ff\u4e00-\u9fff]/.test(b.nom) ? texteCourt(b.nom, 40) : null, position: b.position, guilde: b.guilde, objets: b.objets })),
     pals: { total: w.pals.total || 0, rares: w.pals.rares || 0, sansDresseur: w.pals.sauvages || 0,
       especes: (w.pals.especes || []).slice(0, 400).map((e) => ({ id: texteCourt(e.id, 60), n: e.n, alphas: e.alphas, rares: e.rares, niveauMax: e.niveauMax })),
       meilleurs: (w.pals.meilleurs || []).slice(0, 12).map((p) => ({ espece: texteCourt(p.espece, 60), alpha: !!p.alpha, niveau: p.niveau,
@@ -1676,7 +1678,9 @@ function serveurDuDomaine(registre, domaine) {
   if (!d.endsWith("." + DOMAINE) || d.length > 120) return null;
   const id = Object.keys(registre.serveurs).find((i) => {
     const s = registre.serveurs[i];
-    return s && !s.prive && (String(s.dns || "").toLowerCase() === d || String((s.adresses || {}).java || "").toLowerCase() === d);
+    const a = s && s.adresses || {};
+    return s && !s.prive && (String(s.dns || "").toLowerCase() === d || String(a.java || "").toLowerCase() === d
+      || String(a.palworld || "").split(":")[0].toLowerCase() === d);
   });
   return id || null;
 }
