@@ -691,11 +691,12 @@ namespace SurvieGifi
         public string DernierJeton;          // dernier verrou pris : le reprendre après un plantage
         public Action<string, long, long> Progression = (t, f, n) => { };
 
-        // Re-générés par Paper au démarrage, propres à ce PC ou anciens : pas partagés.
+        // Re-générés par Paper au démarrage, propres à ce PC ou anciens : pas partagés. Palworld :
+        // backup/, les sauvegardes que le serveur dédié fait lui-même, restent sur le PC qui héberge.
         static readonly string[] DossiersExclus =
         {
             "logs/", "crash-reports/", "debug/", "cache/", "libraries/", "versions/", ".cache/", ".paper/",
-            "world_old/", "plugins/.paper-remapped/", "plugins/spark/tmp/", "plugins/geyser-spigot/cache/"
+            "world_old/", "plugins/.paper-remapped/", "plugins/spark/tmp/", "plugins/geyser-spigot/cache/", "backup/"
         };
 
         static bool DossierInclus(string relatif)
@@ -758,11 +759,13 @@ namespace SurvieGifi
             return Arbre.Analyser((fait, total) => Progression("Vérification des fichiers du serveur…", fait, total), hacher);
         }
 
-        // Un dossier « world » (Minecraft) ou la sauvegarde d'une partie de Sons of the Forest.
+        // Un dossier « world » (Minecraft), la sauvegarde d'une partie de Sons of the Forest ou le
+        // Level.sav d'un monde Palworld.
         public static bool AUnMonde(Dictionary<string, Fichier> fichiers)
         {
             return fichiers.Keys.Any(k => k.StartsWith("world/", StringComparison.OrdinalIgnoreCase)
-                || k.Equals("monde/SaveData.zip", StringComparison.OrdinalIgnoreCase));
+                || k.Equals("monde/SaveData.zip", StringComparison.OrdinalIgnoreCase)
+                || k.Equals("Level.sav", StringComparison.OrdinalIgnoreCase));
         }
 
         // Ce PC a-t-il des changements qui ne sont pas dans la génération qu'il a reçue ou envoyée ?

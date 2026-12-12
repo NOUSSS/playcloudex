@@ -201,10 +201,15 @@ function nouveauCode() {
 }
 
 // Ce que l'appli reçoit d'un serveur dont elle a le code (la clé playit sert à héberger).
-// jeu : « minecraft » (le serveur Paper) ou « sotf » (une partie de Sons of the Forest).
+// jeu : « minecraft » (le serveur Paper), « sotf » (une partie de Sons of the Forest) ou
+// « palworld » (le serveur dédié officiel de Palworld).
 // relais : l'emplacement du relais (VPS + rathole) du serveur, s'il en a un, à la place de playit.
+// palworld : identifiant du monde (le nom de son dossier pour le serveur dédié, le même sur tous
+// les PC : la carte découverte de chaque joueur y est rangée) et mot de passe du jeu.
 function vueServeur(id, s, registre) {
-  return { id, nom: s.nom, jeu: s.jeu || "minecraft", adresses: s.adresses || {}, playit: s.playit || null, relais: relaisDe(registre, s) };
+  const v = { id, nom: s.nom, jeu: s.jeu || "minecraft", adresses: s.adresses || {}, playit: s.playit || null, relais: relaisDe(registre, s) };
+  if (s.jeu === "palworld") v.palworld = s.palworld || null;
+  return v;
 }
 
 // Relais : un VPS où tourne rathole (registre.relais = { hote, dns, port, cle, emplacements }).
@@ -241,7 +246,15 @@ function relaisValide(r) {
   if (!Object.keys(emplacements).length) return null;
   return { hote: r.hote, dns: r.dns, port: r.port, cle: r.cle, emplacements };
 }
-const JEUX = ["minecraft", "sotf"];
+const JEUX = ["minecraft", "sotf", "palworld"];
+
+// Palworld : l'identifiant du monde est le nom de son dossier (32 chiffres hexadécimaux, en
+// majuscules comme le serveur les écrit). Le mot de passe se tape en jeu, PS5 comprise.
+const mondePalworldValide = (m) => typeof m === "string" && /^[0-9A-F]{32}$/.test(m);
+const motDePassePalworldValide = (m) => typeof m === "string" && /^[A-Za-z0-9-]{4,32}$/.test(m);
+function nouveauMondePalworld() {
+  return [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+}
 
 // Un salon de l'appli ou du registre n'est jamais un serveur, et un nom de serveur reste simple.
 function idValide(id) {
@@ -373,9 +386,12 @@ async function synchroDns(env, id) {
   if (!t.java && !t.bedrock) return { ok: false, erreur: "pas-de-tunnel" };
 
   const nom = s.dns;
-  const commentaire = ("Serveur Minecraft " + s.nom).slice(0, 55) + " " + marque(id);   // 100 caractères au plus
+  const palworld = s.jeu === "palworld";
+  // Palworld ne passe que par le relais : le jeu se joint en UDP, à l'adresse et au port tapés.
+  if (palworld && !relais) return { ok: false, erreur: "pas-de-relais" };
+  const commentaire = ("Serveur " + (palworld ? "Palworld " : "Minecraft ") + s.nom).slice(0, 55) + " " + marque(id);   // 100 caractères au plus
   const voulues = [];
-  if (t.java) {
+  if (t.java && !palworld) {
     const c = await cibleSrv(env, t.java);
     voulues.push({ type: "SRV", name: "_minecraft._tcp." + nom, data: { priority: 0, weight: 5, port: c.port, target: c.hote },
       pareil: (e) => e.data && e.data.port === c.port && memeHote(e.data.target, c.hote) });
@@ -398,15 +414,16 @@ async function synchroDns(env, id) {
   }
 
   // Mêmes formes que ce que l'appli lit chez playit (pour voir si le DNS a pris du retard).
-  const adresses = { java: nom };
-  if (relais) Object.assign(adresses, { relaisJava: relais.dns + ":" + relais.java, bedrock: nom, portBedrock: String(relais.bedrock) });
+  const adresses = palworld ? { palworld: nom + ":" + relais.bedrock, relaisPalworld: relais.dns + ":" + relais.bedrock } : { java: nom };
+  if (palworld) { /* ni Java ni Bedrock */ }
+  else if (relais) Object.assign(adresses, { relaisJava: relais.dns + ":" + relais.java, bedrock: nom, portBedrock: String(relais.bedrock) });
   else {
     if (t.java) adresses.playitJava = t.java.hote.endsWith(".joinmc.link") ? t.java.hote : t.java.hote + ":" + t.java.port;
     if (t.bedrock) Object.assign(adresses, { bedrock: nom, portBedrock: String(t.bedrock.port), playitBedrock: t.bedrock.hote });
   }
   // NetherNet : les joueurs Bedrock passent par l'adresse Warden notée par noterBedrock, pas par le tunnel.
   const vieilles = s.adresses || {};
-  if (vieilles.nethernet) Object.assign(adresses, { bedrock: vieilles.bedrock, portBedrock: vieilles.portBedrock, nethernet: true });
+  if (vieilles.nethernet && !palworld) Object.assign(adresses, { bedrock: vieilles.bedrock, portBedrock: vieilles.portBedrock, nethernet: true });
   // Consoles : le compte Xbox noté par noterConsole, que ses amis voient dans l'onglet Amis.
   if (vieilles.console) adresses.console = vieilles.console;
   if (JSON.stringify(adresses) !== JSON.stringify(s.adresses || {})) {
@@ -612,6 +629,21 @@ async function routesAdmin(req, env, url) {
         return json({ erreur: "jeu-change", jeu: avant.jeu || "minecraft" }, 409);
       if (corps.jeu === "minecraft") delete s.jeu;
       else s.jeu = corps.jeu;
+    }
+    // Palworld : identifiant du monde (fixé à la création : celui d'un monde importé, sinon un
+    // nouveau) et mot de passe du jeu (tiré au sort s'il manque, changeable ensuite).
+    if (s.jeu === "palworld") {
+      const p = corps.palworld && typeof corps.palworld === "object" ? corps.palworld : {};
+      const avantP = avant.palworld || {};
+      if (p.monde !== undefined && !mondePalworldValide(p.monde)) return json({ erreur: "monde" }, 400);
+      if (p.monde !== undefined && avantP.monde && p.monde !== avantP.monde) return json({ erreur: "monde-change" }, 409);
+      if (p.motDePasse !== undefined && !motDePassePalworldValide(p.motDePasse)) return json({ erreur: "mot-de-passe" }, 400);
+      s.palworld = {
+        monde: avantP.monde || p.monde || nouveauMondePalworld(),
+        motDePasse: p.motDePasse || avantP.motDePasse || nouveauCode(),
+      };
+      // Pas de playit pour Palworld : seulement le relais.
+      if (corps.playit || corps.prendreAdresseDe !== undefined || corps.adresseLibre) return json({ erreur: "palworld-relais" }, 400);
     }
     if (corps.adresses && typeof corps.adresses === "object") s.adresses = corps.adresses;
     if (corps.playit !== undefined) {
@@ -1090,7 +1122,8 @@ async function joueursPublics(env, id, s) {
   }
   let resultat = { generation: v.generation, jeu, joueurs: [] };
   const m = v.generation ? await lireJson(env.SEAU, id + "/mondes/" + v.generation + ".json") : null;
-  if (m) Object.assign(resultat, jeu === "sotf" ? await partieSotf(env, id, m.fichiers || {}) : await mondeMinecraft(env, id, m.fichiers || {}));
+  if (m) Object.assign(resultat, jeu === "sotf" ? await partieSotf(env, id, m.fichiers || {})
+    : jeu === "palworld" ? await mondePalworld(env, id, m.fichiers || {}) : await mondeMinecraft(env, id, m.fichiers || {}));
   if (cache) await cache.put(cle, new Response(JSON.stringify(resultat), { headers: { "cache-control": "max-age=604800" } }));
   return resultat;
 }

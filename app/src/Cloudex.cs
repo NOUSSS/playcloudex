@@ -660,6 +660,13 @@ namespace SurvieGifi
 
         bool EstSotf { get { return actuel != null && actuel.Sotf; } }
 
+        // Monde Palworld (voir Palworld.cs) : le serveur dédié tourne ici, piloté par son API REST.
+        ApiPalworld apiPalworld;
+        List<Dictionary<string, object>> joueursPalworld = new List<Dictionary<string, object>>();
+        DateTime prochainPalworld, palworldDepuis;
+        bool palworldEnCours;
+        bool EstPalworld { get { return actuel != null && actuel.Palworld; } }
+
         // Ce qu'affiche un serveur arrêté qu'on vient d'afficher.
         string DetailRepos { get { return EstSotf ? "Clique sur « Héberger chez moi » pour héberger la partie sur ce PC." : "Clique sur « Démarrer chez moi » pour lancer le serveur sur ce PC."; } }
         PartieSotf Partie { get { return EstSotf ? partie ?? (partie = new PartieSotf(Ici.Dossier, Ici.SotfInstallee)) : null; } }
@@ -895,6 +902,9 @@ namespace SurvieGifi
                 case "creer":
                     Creer(message);
                     break;
+                case "choisirMondePalworld":
+                    ChoisirMondePalworld();
+                    break;
                 case "annulerCreation":
                     if (annulCreation != null) annulCreation.Cancel();
                     break;
@@ -1020,9 +1030,9 @@ namespace SurvieGifi
                 { "relais", relais },
                 { "precharge", prechargeEnCours },
                 // Ceux qui ont essayé de rejoindre le serveur éteint (par le relais), quand personne ne l'héberge.
-                { "envies", mode == "libre" && !EstSotf ? Envies(distant).ToArray() : new object[0] },
+                { "envies", mode == "libre" && !EstSotf && !EstPalworld ? Envies(distant).ToArray() : new object[0] },
                 // Qui peut entrer : liste des joueurs acceptés, demandes en attente (jamais d'IP).
-                { "acces", EstSotf ? null : Json.Dico(distant, "acces") },
+                { "acces", EstSotf || EstPalworld ? null : Json.Dico(distant, "acces") },
                 // L'appli se fermera d'elle-même à la fin de l'arrêt ou de l'envoi : la page
                 // demande de ne pas la tuer entre-temps (monde à moitié envoyé, place gardée).
                 { "fermeture", (fermetureDemandee || fermerApresPassage || options.FermerApres)
@@ -1059,6 +1069,11 @@ namespace SurvieGifi
                         { "partie", Partie.Resume() },
                         // Personne ne l'a encore hébergée : le premier y met sa partie (étapes à part).
                         { "vide", distant != null && distant.ContainsKey("generation") && Json.Nombre(distant, "generation") <= 0 }
+                    } },
+                { "palworld", !EstPalworld ? null : new Dictionary<string, object>
+                    {
+                        { "motDePasse", actuel.MotDePasse }, { "adresse", AdressePalworld() },
+                        { "installe", apercu || Palworld.Installe() }
                     } },
                 { "serveurs", MesServeurs.Liste.Select(s => new Dictionary<string, object>
                     {
@@ -1173,10 +1188,12 @@ namespace SurvieGifi
                 reponse["versions"] = new[] { "26.3", "26.2", "26.1.2", "1.21.11", "1.21.10" };
                 reponse["ids"] = MesServeurs.Liste.Select(s => s.Id).ToArray();
                 AjouterAdresses(reponse, RegistreApercu());
+                reponse["mondesPalworld"] = MondesPalworldApercu();
                 Poster(reponse);
                 return;
             }
             var versions = Task.Run(() => Paper.Versions());
+            var mondes = Task.Run(() => Palworld.MondesTrouves());
             var registre = Task.Run(() => Nuage.Appeler("GET", "/admin/serveurs", null, null, Admin.Cle, 15000, ""));
             try
             {
@@ -1191,6 +1208,35 @@ namespace SurvieGifi
             catch (Exception ex) { reponse["erreur"] = ex.Message; }
             try { reponse["versions"] = (await versions).ToArray(); }
             catch (Exception ex) { reponse["erreurVersions"] = ex.Message; }
+            try { reponse["mondesPalworld"] = (await mondes).ToArray(); }
+            catch { reponse["mondesPalworld"] = new object[0]; }
+            Poster(reponse);
+        }
+
+        static object[] MondesPalworldApercu()
+        {
+            long maintenant = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds;
+            return new object[]
+            {
+                new Dictionary<string, object> { { "chemin", @"C:\Cloudex\app\palserver\Pal\Saved\SaveGames\0\3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5F" },
+                    { "monde", "3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5F" }, { "date", maintenant - 3600000L }, { "taille", 2741310L }, { "joueurs", 2 }, { "coop", false } },
+                new Dictionary<string, object> { { "chemin", @"C:\Users\Moi\AppData\Local\Pal\Saved\SaveGames\76561190000000000\3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5E" },
+                    { "monde", "3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5E" }, { "date", maintenant - 9000000000L }, { "taille", 1650000L }, { "joueurs", 2 }, { "coop", true } }
+            };
+        }
+
+        // « Autre dossier… » à la création d'un monde Palworld : un dossier où il y a un Level.sav.
+        void ChoisirMondePalworld()
+        {
+            if (!EstAdmin) return;
+            var reponse = new Dictionary<string, object> { { "type", "mondePalworld" } };
+            using (var d = new FolderBrowserDialog { Description = "Dossier du monde Palworld (celui qui contient Level.sav)", ShowNewFolderButton = false })
+            {
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                var monde = Palworld.DecrireMonde(d.SelectedPath);
+                if (monde == null) reponse["erreur"] = "pas de Level.sav dans ce dossier";
+                else reponse["monde"] = monde;
+            }
             Poster(reponse);
         }
 
@@ -1199,7 +1245,7 @@ namespace SurvieGifi
         async void Creer(Dictionary<string, object> m)
         {
             if (!EstAdmin || creationEnCours) return;
-            bool sotf = Json.Texte(m, "jeu") == "sotf";
+            bool sotf = Json.Texte(m, "jeu") == "sotf", pal = Json.Texte(m, "jeu") == "palworld";
             // Le premier lancement prend le port du serveur : rien ne doit tourner ici.
             if (!sotf && !apercu && (!PeutChanger() || serveur != null))
             {
@@ -1210,11 +1256,12 @@ namespace SurvieGifi
             }
             var c = new Creation
             {
-                Id = Json.Texte(m, "id"), Nom = (Json.Texte(m, "nom") ?? "").Trim(), Jeu = sotf ? "sotf" : null,
-                Version = Json.Texte(m, "version"), Tunnel = !sotf && Json.Vrai(m, "tunnel"),
+                Id = Json.Texte(m, "id"), Nom = (Json.Texte(m, "nom") ?? "").Trim(), Jeu = sotf ? "sotf" : pal ? "palworld" : null,
+                Version = Json.Texte(m, "version"), Tunnel = pal || !sotf && Json.Vrai(m, "tunnel"),
+                SourcePalworld = pal ? Json.Texte(m, "source") : null,
                 Reglages = ReglagesServeur.Depuis(Json.Dico(m, "reglages"))
             };
-            if (c.Tunnel && Json.Vrai(m, "relais")) c.Relais = true;
+            if (pal || c.Tunnel && Json.Vrai(m, "relais")) c.Relais = true;
             else if (c.Tunnel && !string.IsNullOrEmpty(Json.Texte(m, "de"))) c.PrendreAdresseDe = Json.Texte(m, "de");
             else if (c.Tunnel && Json.Vrai(m, "libre")) c.AdresseLibre = true;
             annulCreation = new CancellationTokenSource();
@@ -1235,6 +1282,8 @@ namespace SurvieGifi
             creationEnCours = true;
             EnvoyerEtat();
             if (c.Sotf) Journal("[Appli] Création du serveur « " + c.Nom + " » (Sons of the Forest, " + c.Id + ")…");
+            else if (c.Palworld) Journal("[Appli] Création du serveur « " + c.Nom + " » (Palworld, " + c.Id + ".exemple.com, "
+                + (c.SourcePalworld != null ? "monde importé de " + c.SourcePalworld : "nouveau monde") + ")…");
             else Journal("[Appli] Création du serveur « " + c.Nom + " » (Minecraft " + c.Version +
                 (c.Tunnel ? ", " + c.Id + ".exemple.com" : ", sans tunnel") +
                 (c.PrendreAdresseDe != null ? ", adresse reprise à « " + c.PrendreAdresseDe + " »" : "") +
@@ -1306,6 +1355,23 @@ namespace SurvieGifi
                 c.Etape("enregistrement", "Enregistrement de la partie…", 0, 0);
                 await Task.Delay(1500, c.Annulation);
                 c.Code = "ABCD-EFGH-JKMN";
+                return new Dictionary<string, object>();
+            }
+            if (c.Palworld)
+            {
+                c.Etape("verif", "Vérification du nom et de l'adresse…", 0, 0);
+                await Task.Delay(1200, c.Annulation);
+                for (int i = 1; i <= 20; i++)
+                {
+                    await Task.Delay(120, c.Annulation);
+                    c.Etape("telechargement", "Installation du serveur dédié Palworld…", i * 270000000L, 5400000000L);
+                }
+                c.Etape("lancement", c.SourcePalworld != null ? "Copie du monde (l'original n'est pas touché)…" : "Premier lancement du serveur dédié (création du monde)…", 0, 0);
+                await Task.Delay(1500, c.Annulation);
+                c.Etape("enregistrement", "Enregistrement du serveur (il prend un emplacement du relais)…", 0, 0);
+                await Task.Delay(1500, c.Annulation);
+                c.Code = "ABCD-EFGH-JKMN";
+                c.SurRelais = true;
                 return new Dictionary<string, object>();
             }
             var etapes = new List<string[]> { new[] { "verif", "Vérification du nom et de l'adresse…" } };
@@ -1639,7 +1705,7 @@ namespace SurvieGifi
                     {
                         var r = await Task.Run(() => Nuage.Appeler("GET", "/etat", null, null, null, 15000, s.Code));
                         resume = Resume(r.Donnees);
-                        if (!s.Sotf) { SignalerEnvies(s.Id, r.Donnees); SignalerDemandes(s.Id, r.Donnees); }
+                        if (!s.Sotf && !s.Palworld) { SignalerEnvies(s.Id, r.Donnees); SignalerDemandes(s.Id, r.Donnees); }
                     }
                     catch (ServeurSupprimeException ex) { ServeurSupprime(s, ex.Nom); continue; }
                     catch (AccesRefuseException) { resume = new Dictionary<string, object> { { "erreur", "code" } }; }
@@ -1906,7 +1972,7 @@ namespace SurvieGifi
             prochainSignalAcces = DateTime.Now.AddMinutes(5);
             try
             {
-                foreach (var s in MesServeurs.Liste.Where(x => !x.Sotf).ToList())
+                foreach (var s in MesServeurs.Liste.Where(x => !x.Sotf && !x.Palworld).ToList())
                 {
                     try
                     {
@@ -1929,7 +1995,7 @@ namespace SurvieGifi
         async void VerifierEntree(string nom)
         {
             var s = actuel;
-            if (s == null || s.Sotf || string.IsNullOrEmpty(nom) || apercu) return;
+            if (s == null || s.Sotf || s.Palworld || string.IsNullOrEmpty(nom) || apercu) return;
             if (!nom.StartsWith(".") && s.SurRelais) return;   // Java par le relais : déjà vérifié
             if (string.Equals(nom, moi.Pseudo, StringComparison.OrdinalIgnoreCase)) return;
             Dictionary<string, object> acces;
@@ -2255,11 +2321,12 @@ namespace SurvieGifi
             else if (t >= prochainSondage) Sonder();
             // Pas pendant une synchro (dossier et plugins en train de changer). Quand un autre PC
             // héberge, ses envois ne changent pas les plugins (mis à jour à son démarrage) : l'heure suffit.
-            if (!EstSotf && !pluginsEnCours && !majPluginsEnCours && etat != Etat.Synchro && distant != null
+            if (!EstSotf && !EstPalworld && !pluginsEnCours && !majPluginsEnCours && etat != Etat.Synchro && distant != null
                 && (t >= prochainsPlugins || (Mode() != "autre" && Json.Nombre(distant, "generation") != pluginsGeneration)))
                 VerifierPlugins();
 
             if (EstSotf && t >= prochainJeu) SurveillerJeu();
+            if (EstPalworld && serveur != null && apiPalworld != null && !palworldEnCours && t >= prochainPalworld) SurveillerPalworld();
             if (etat == Etat.EnLigne && jeton != null && !passage && t >= prochaineSynchro)
             {
                 if (EstSotf) EnvoyerPartie();
@@ -2349,7 +2416,7 @@ namespace SurvieGifi
         {
             if (d == null || !d.ContainsKey("generation")) return;
             distant = d;
-            if (actuel != null && !actuel.Sotf) SignalerDemandes(actuel.Id, d);
+            if (actuel != null && !actuel.Sotf && !actuel.Palworld) SignalerDemandes(actuel.Id, d);
             var h = Hebergeur();
             if (relais)
             {
@@ -2519,6 +2586,12 @@ namespace SurvieGifi
             // Le monde récupéré en avance (passage de main) : on le laisse finir, la place est à nous.
             while (prechargeEnCours) await Task.Delay(500);
             if (!await SynchroniserAvant(generation) || VerrouLache()) return;
+            if (EstPalworld)
+            {
+                if (!await InstallerPalworld() || VerrouLache()) return;
+                LancerPalworld();
+                return;
+            }
             await MettreAJourPlugins();
             if (VerrouLache()) return;
             LancerServeur();
@@ -2714,7 +2787,7 @@ namespace SurvieGifi
 
         async void LireReglages()
         {
-            if (actuel == null || EstSotf) return;
+            if (actuel == null || EstSotf || EstPalworld) return;
             var s = actuel;
             bool dossierLocal = apercu || Mode() == "moi";
             long generation = apercu ? 0 : Json.Nombre(distant, "generation");
@@ -2817,7 +2890,7 @@ namespace SurvieGifi
         // La page attend toujours une réponse « reglagesChanges ».
         async void ChangerReglages(Dictionary<string, object> message)
         {
-            if (actuel == null || EstSotf || apercu)
+            if (actuel == null || EstSotf || EstPalworld || apercu)
             {
                 Poster(new Dictionary<string, object> { { "type", "reglagesChanges" }, { "erreur", apercu ? "pas dans l'aperçu" : "pas pour ce serveur" } });
                 return;
@@ -2992,8 +3065,10 @@ namespace SurvieGifi
         }
 
         // Ce qu'un retour à une sauvegarde remet : le monde, rien d'autre (plugins et réglages restent).
-        static bool DuMonde(string relatif)
+        // Palworld : tout le dossier du monde sauf ses réglages (PalWorldSettings.ini).
+        static bool DuMonde(string relatif, bool palworld)
         {
+            if (palworld) return !relatif.Equals("PalWorldSettings.ini", StringComparison.OrdinalIgnoreCase);
             return relatif.StartsWith("world/", StringComparison.OrdinalIgnoreCase);
         }
 
@@ -3110,6 +3185,7 @@ namespace SurvieGifi
             if (generation < 0) return "le serveur n'a pas pu être réservé";
             prochainSignal = DateTime.Now;   // les autres PC voient tout de suite que ce n'est pas un démarrage
             var sync = synchro;
+            bool pal = EstPalworld;
             string j = jeton, pseudo = moi.Pseudo, sauvegardes = Ici.Sauvegardes;
             string erreur = null, quand = null;
             Manifeste publie = null;
@@ -3140,8 +3216,8 @@ namespace SurvieGifi
                         objets = SauvegardesLocales.Objets(sauvegardes);
                     }
                     else throw new Exception("sauvegarde inconnue");
-                    var fichiers = base_.Fichiers.Where(e => !DuMonde(e.Key)).ToDictionary(e => e.Key, e => e.Value, StringComparer.OrdinalIgnoreCase);
-                    foreach (var e in monde.Where(e => DuMonde(e.Key))) fichiers[e.Key] = e.Value;
+                    var fichiers = base_.Fichiers.Where(e => !DuMonde(e.Key, pal)).ToDictionary(e => e.Key, e => e.Value, StringComparer.OrdinalIgnoreCase);
+                    foreach (var e in monde.Where(e => DuMonde(e.Key, pal))) fichiers[e.Key] = e.Value;
                     if (!SynchroServeur.AUnMonde(fichiers)) throw new Exception("cette sauvegarde n'a pas de monde");
                     if (Manifeste.Identiques(fichiers, base_.Fichiers)) throw new Exception("le monde est déjà celui de cette sauvegarde");
                     var r = new Envoi { Fichiers = fichiers, Dossier = objets };
@@ -3393,6 +3469,18 @@ namespace SurvieGifi
             var local = synchro.Local;
             bool changements = synchro.ChangementsLocaux(fichiers);
             string j = jeton;
+            // Palworld arrêté en pleine écriture (PC éteint…) : ce monde-là ne part pas, il est
+            // gardé dans les sauvegardes de ce PC et le cloud repasse devant.
+            if (changements && generation > 0 && SynchroServeur.AUnMonde(fichiers) && File.Exists(Path.Combine(synchro.Ici.Dossier, "Level.sav"))
+                && !Palworld.SavesEntiers(synchro.Ici.Dossier))
+            {
+                SauvegarderMonde("conflit", fichiers);
+                JournalUi("[Appli] Le monde Palworld de ce PC a un fichier incomplet (arrêt en pleine écriture) : gardé dans ses sauvegardes, le monde du cloud passe devant.");
+                synchro.IgnorerChangements = true;
+                var m0 = synchro.Telecharger(generation);
+                synchro.Recuperer(fichiers, m0);
+                return;
+            }
 
             if (generation == 0)
             {
@@ -3766,14 +3854,306 @@ namespace SurvieGifi
             if (string.IsNullOrWhiteSpace(commande)) return;
             commande = commande.Trim();
             if (commande.StartsWith("/")) commande = commande.Substring(1);
-            if (serveur == null || serveur.HasExited || entreeServeur == null)
+            if (serveur == null || serveur.HasExited || (entreeServeur == null && !EstPalworld))
             {
                 Journal("[Appli] Le serveur n'est pas lancé.");
                 return;
             }
             Journal("> " + commande);
+            if (EstPalworld) { CommandePalworld(commande); return; }
             try { entreeServeur.WriteLine(commande); }
             catch (Exception ex) { Journal("[Appli] Commande non envoyée : " + ex.Message); }
+        }
+
+        // ---------------------------------------------------------------- Palworld
+
+        // Adresse à taper en jeu : <sous-domaine>.exemple.com:<port UDP du relais>, notée par le
+        // Worker (/dns) ; null tant qu'il ne l'a pas encore écrite.
+        string AdressePalworld()
+        {
+            if (actuel == null || actuel.Adresses == null) return null;
+            return Json.Texte(actuel.Adresses, "palworld");
+        }
+
+        // Serveur dédié installé ou mis à jour avant chaque hébergement (SteamCMD). Déjà installé et
+        // mise à jour impossible (Steam en panne…) : il se lance dans sa version actuelle.
+        async Task<bool> InstallerPalworld()
+        {
+            bool deja = Palworld.Installe();
+            ChangerEtat(Etat.Synchro, deja ? "Mise à jour du serveur dédié Palworld…" : "Installation du serveur dédié Palworld (plusieurs Go, une seule fois)…");
+            try
+            {
+                await Task.Run(() => Palworld.Installer(JournalUi, (t, f, n) => Ui(() => Progression(t, f, n))));
+                return true;
+            }
+            catch (Exception ex)
+            {
+                if (Palworld.Installe())
+                {
+                    Journal("[Appli] Serveur dédié pas mis à jour (" + ex.Message + ") : il se lance dans sa version actuelle.");
+                    return true;
+                }
+                Journal("[Appli] Le serveur dédié Palworld n'a pas pu s'installer : " + ex.Message);
+                await Liberer(false);
+                ChangerEtat(Etat.Arrete, "Le serveur dédié Palworld n'a pas pu s'installer (" + ex.Message + "). Réessaie dans un moment.");
+                return false;
+            }
+            finally { Progression(null, 0, 0); }
+        }
+
+        void LancerPalworld()
+        {
+            port = Palworld.PortJeu;
+            maxJoueurs = 32;
+            joueurs.Clear();
+            joueursPalworld = new List<Dictionary<string, object>>();
+            adresseJava = bedrockHote = bedrockPort = null;
+            lancement++;
+            playitEtat = "";
+            aEteEnLigne = false;
+            debutEnLigne = 0;
+            activite = false;
+            synchro.EnvoiEnAttente = true;
+            synchro.SauverEtat();
+            Journal("[Appli] Démarrage du serveur dédié Palworld…");
+            ChangerEtat(Etat.Demarrage, "Lancement du serveur…");
+
+            // Le relais : son IP et son port UDP sont l'adresse que le serveur annonce à la liste des
+            // serveurs communautaires (la PS5 n'entre que par là).
+            string relais = Ici.Relais, ipPublique = "";
+            int portPublic = Palworld.PortJeu;
+            try
+            {
+                if (File.Exists(relais))
+                {
+                    var r = Json.Lire(relais);
+                    ipPublique = Json.Texte(r, "hote") ?? "";
+                    if (Json.Nombre(r, "bedrock") > 0) portPublic = (int)Json.Nombre(r, "bedrock");
+                }
+            }
+            catch { }
+            string motAdmin = Palworld.NouveauMotDePasse();
+            int portApi;
+            Process p;
+            try
+            {
+                if (string.IsNullOrEmpty(actuel.Monde) || string.IsNullOrEmpty(actuel.MotDePasse))
+                    throw new Exception("le cloud n'a pas donné l'identifiant du monde ni le mot de passe (Worker pas à jour ?)");
+                portApi = Palworld.PortLibre();
+                Palworld.Brancher(Ici.Dossier, actuel.Monde, Journal);
+                Palworld.Regler(Ici.Dossier, actuel.Monde, actuel.Nom, actuel.MotDePasse, motAdmin, portApi, ipPublique, portPublic);
+                // Sa sortie va au journal telle quelle : les lignes de Minecraft (« joined the game »…)
+                // n'y sont pas cherchées, les joueurs viennent de l'API.
+                p = Palworld.Lancer(true, l => { string x = Ansi.Replace(l, ""); Ui(() => Journal("[Palworld] " + x)); });
+                p.Exited += (o, a) => Ui(() => FinServeur(p));
+                p.Start();
+            }
+            catch (Exception ex)
+            {
+                Journal("[Appli] Le serveur dédié Palworld n'a pas pu démarrer : " + ex.Message);
+                synchro.EnvoiEnAttente = false;
+                synchro.SauverEtat();
+                var t = Liberer(false);
+                ChangerEtat(Etat.Arrete, "Le serveur n'a pas pu démarrer (" + ex.Message + ").");
+                return;
+            }
+            serveur = p;
+            entreeServeur = null;
+            GroupeProcessus.Rattacher(p);
+            p.BeginOutputReadLine();
+            p.BeginErrorReadLine();
+            EmpecherVeille(true);
+            apiPalworld = new ApiPalworld(portApi, motAdmin);
+            palworldDepuis = DateTime.Now;
+            prochainPalworld = DateTime.Now.AddSeconds(2);
+
+            if (options.SansPlayit) return;
+            if (!File.Exists(relais))
+            {
+                InfoPlayit("desactive", "Ce monde n'a pas encore d'adresse : on ne peut le rejoindre que depuis ce PC (127.0.0.1:" + Palworld.PortJeu + ").");
+                return;
+            }
+            annulPlayit = new CancellationTokenSource();
+            var jetonPlayit = annulPlayit.Token;
+            string code = actuel.Code;
+            Task.Run(() => DemarrerRelais(relais, code, jetonPlayit, true));
+        }
+
+        // Toutes les 2 s au démarrage (prêt quand /info répond), puis toutes les 10 s : les joueurs
+        // connectés (/players), comme les lignes « joined the game » de Minecraft.
+        async void SurveillerPalworld()
+        {
+            palworldEnCours = true;
+            var api = apiPalworld;
+            int n = lancement;
+            try
+            {
+                if (etat == Etat.Demarrage)
+                {
+                    var info = await Task.Run(() => api.Lire("info", 3000));
+                    if (n != lancement || etat != Etat.Demarrage || serveur == null) return;
+                    if (info == null)
+                    {
+                        prochainPalworld = DateTime.Now.AddSeconds(2);
+                        if ((DateTime.Now - palworldDepuis).TotalMinutes > 10)
+                        {
+                            Journal("[Appli] Le serveur dédié ne répond toujours pas après 10 minutes : arrêt.");
+                            var t = Arreter(null);
+                        }
+                        return;
+                    }
+                    Journal("[Appli] Serveur Palworld prêt (version " + (Json.Texte(info, "version") ?? "?") + ").");
+                    aEteEnLigne = true;
+                    prochaineSynchro = DateTime.Now.Add(IntervalleEnvois());
+                    prochainPalworld = DateTime.Now.AddSeconds(5);
+                    ChangerEtat(Etat.EnLigne, options.SansPlayit ? "Serveur prêt (sans relais : test)."
+                        : playitEtat == "ok" ? detail : "Serveur prêt. Connexion du tunnel…");
+                    if (options.AutoArret > 0) PlusTard(options.AutoArret, () => { if (etat == Etat.EnLigne) { var t = Arreter(null); } });
+                    if (options.AutoPasser > 0) PlusTard(options.AutoPasser, LancerPassage);
+                    return;
+                }
+                prochainPalworld = DateTime.Now.AddSeconds(10);
+                if (etat != Etat.EnLigne) return;
+                var liste = await Task.Run(() => api.Joueurs());
+                if (liste == null || n != lancement || serveur == null) return;
+                joueursPalworld = liste;
+                var noms = new SortedSet<string>(liste.Select(j => Json.Texte(j, "name")).Where(x => !string.IsNullOrWhiteSpace(x)), StringComparer.OrdinalIgnoreCase);
+                bool change = false;
+                foreach (var nom in noms.Where(x => !joueurs.Contains(x)).ToList())
+                {
+                    joueurs.Add(nom);
+                    Journal("[Palworld] " + nom + " a rejoint la partie.");
+                    change = true;
+                }
+                foreach (var nom in joueurs.Where(x => !noms.Contains(x)).ToList())
+                {
+                    joueurs.Remove(nom);
+                    Journal("[Palworld] " + nom + " a quitté la partie.");
+                    change = true;
+                }
+                if (joueurs.Count > 0) activite = true;
+                if (change) EnvoyerEtat();
+            }
+            catch (Exception ex) { Journal("[Appli] Serveur Palworld pas relu : " + ex.Message); }
+            finally { palworldEnCours = false; }
+        }
+
+        // La console d'un serveur Palworld : pas d'entrée texte, les commandes passent par l'API.
+        async void CommandePalworld(string commande)
+        {
+            var api = apiPalworld;
+            if (api == null) { Journal("[Appli] Le serveur n'est pas encore prêt."); return; }
+            int espace = commande.IndexOf(' ');
+            string verbe = (espace < 0 ? commande : commande.Substring(0, espace)).ToLowerInvariant();
+            string reste = espace < 0 ? "" : commande.Substring(espace + 1).Trim();
+            switch (verbe)
+            {
+                case "save-off":
+                case "save-on":
+                    return;
+                case "say":
+                case "annonce":
+                case "announce":
+                case "broadcast":
+                    if (reste.Length == 0) { Journal("[Appli] say <message>"); return; }
+                    if (!await Task.Run(() => api.Envoyer("announce", new Dictionary<string, object> { { "message", reste } }, 15000)))
+                        Journal("[Appli] Message pas envoyé : le serveur ne répond pas.");
+                    return;
+                case "save":
+                case "save-all":
+                case "sauvegarder":
+                    Journal(await Task.Run(() => api.Envoyer("save", null)) ? "[Palworld] Monde sauvegardé." : "[Appli] Le serveur n'a pas pu sauvegarder.");
+                    return;
+                case "players":
+                case "joueurs":
+                case "showplayers":
+                    var liste = await Task.Run(() => api.Joueurs());
+                    if (liste == null) { Journal("[Appli] Le serveur ne répond pas."); return; }
+                    if (liste.Count == 0) Journal("[Palworld] Personne en ligne.");
+                    foreach (var j in liste)
+                        Journal("[Palworld] " + Json.Texte(j, "name") + " : niveau " + Json.Nombre(j, "level") + ", " + Json.Texte(j, "userId"));
+                    return;
+                case "kick":
+                case "ban":
+                case "unban":
+                    string id = IdJoueurPalworld(reste);
+                    if (id == null) { Journal("[Appli] " + verbe + " <pseudo ou identifiant> (« joueurs » donne les identifiants)."); return; }
+                    var corps = new Dictionary<string, object> { { "userid", id } };
+                    if (verbe != "unban") corps["message"] = verbe == "ban" ? "Banni du serveur." : "Expulsé du serveur.";
+                    Journal(await Task.Run(() => api.Envoyer(verbe, corps, 15000)) ? "[Palworld] " + verbe + " : " + reste + "." : "[Appli] Le serveur a refusé : " + verbe + " " + reste + ".");
+                    return;
+                case "stop":
+                    var t = Arreter(null);
+                    return;
+                default:
+                    Journal("[Appli] Commandes du serveur Palworld : say <message>, save, joueurs, kick <pseudo>, ban <pseudo>, unban <identifiant>, stop.");
+                    return;
+            }
+        }
+
+        // Un pseudo de joueur connecté devient son identifiant (steam_…, ps_…) ; sinon tel quel.
+        string IdJoueurPalworld(string texte)
+        {
+            texte = (texte ?? "").Trim();
+            if (texte.Length == 0) return null;
+            var j = joueursPalworld.FirstOrDefault(x => string.Equals(Json.Texte(x, "name"), texte, StringComparison.OrdinalIgnoreCase));
+            if (j != null) return Json.Texte(j, "userId");
+            return Regex.IsMatch(texte, "^[A-Za-z0-9_-]{3,64}$") ? texte : null;
+        }
+
+        // Envoi en jeu : le serveur sauvegarde (/save), on attend qu'il ait fini d'écrire, puis on
+        // copie ce qui a changé. Palworld n'a pas de « save-off » : il peut réécrire pendant la copie
+        // (sauvegarde automatique), alors on vérifie qu'aucun .sav n'a bougé et on recommence sinon.
+        async Task<Envoi> PreparerPalworld(HashSet<string> connus)
+        {
+            string dossier = Ici.Dossier;
+            for (int essai = 1; essai <= 3; essai++)
+            {
+                var api = apiPalworld;
+                if (api == null || serveur == null || serveur.HasExited) return null;
+                if (!await Task.Run(() => api.Envoyer("save", null)))
+                    Journal("[Appli] Le serveur n'a pas répondu à la demande de sauvegarde : envoi de sa dernière sauvegarde automatique.");
+                bool stable = await Task.Run(() => Palworld.AttendreSauvegardeStable(dossier, 60000));
+                var avant = Palworld.EtatSav(dossier);
+                var envoi = await Task.Run(() => synchro.Preparer(synchro.Analyser(false), connus));
+                var apres = Palworld.EtatSav(dossier);
+                bool inchange = avant.Count == apres.Count && apres.All(e => avant.ContainsKey(e.Key) && avant[e.Key] == e.Value);
+                if (stable && inchange && Palworld.SavesEntiers(dossier)) return envoi;
+                Journal("[Appli] Le serveur écrivait le monde pendant la copie : nouvel essai (" + essai + "/3).");
+                await Task.Delay(2000);
+            }
+            Journal("[Appli] Monde pas envoyé cette fois : le serveur l'écrivait sans arrêt.");
+            return null;
+        }
+
+        // Arrêt : sauvegarde, puis /shutdown (avec un message aux joueurs), et en dernier recours
+        // /stop puis l'arrêt forcé.
+        async Task ArreterPalworld(Process p, string message)
+        {
+            var api = apiPalworld;
+            bool demande = false;
+            if (api != null)
+            {
+                demande = await Task.Run(() =>
+                {
+                    api.Envoyer("save", null);
+                    return api.Envoyer("shutdown", new Dictionary<string, object>
+                        { { "waittime", message != null ? 10 : 1 }, { "message", message ?? "Le serveur s'arrête, à bientôt." } }, 15000);
+                });
+            }
+            if (!demande) Journal("[Appli] Le serveur ne répond pas à la demande d'arrêt.");
+            bool fini = demande && await Task.Run(() => p.WaitForExit(120000));
+            if (!fini && api != null && !p.HasExited)
+            {
+                await Task.Run(() => api.Envoyer("stop", null, 5000));
+                fini = await Task.Run(() => p.WaitForExit(20000));
+            }
+            if (!fini && !p.HasExited)
+            {
+                Journal("[Appli] Le serveur ne répond plus, arrêt forcé.");
+                try { p.Kill(); }
+                catch { }
+            }
         }
 
         // ---------------------------------------------------------------- Sons of the Forest
@@ -4030,20 +4410,28 @@ namespace SurvieGifi
                 {
                     if (etat != Etat.EnLigne || jeton == null || synchro.Local == null) return false;
                     activite = joueurs.Count > 0;
+                    var connus = synchro.Local.Hashes();
+                    Envoi envoi;
+                    if (EstPalworld)
+                    {
+                        envoi = await PreparerPalworld(connus);
+                        if (envoi == null) return false;
+                    }
+                    else
+                    {
                     attenteSauvegarde = new TaskCompletionSource<bool>();
                     EnvoyerCommande("save-off");
                     ecritureCoupee = true;
                     EnvoyerCommande("save-all flush");
                     await Task.WhenAny(attenteSauvegarde.Task, Task.Delay(120000));
                     attenteSauvegarde = null;
-                    var connus = synchro.Local.Hashes();
-                    Envoi envoi;
                     // Sans hacher pendant l'analyse : Preparer lit et hache une seule fois ce qui a changé.
                     try { envoi = await Task.Run(() => synchro.Preparer(synchro.Analyser(false), connus)); }
                     finally
                     {
                         if (serveur != null && !serveur.HasExited) EnvoyerCommande("save-on");
                         ecritureCoupee = false;
+                    }
                     }
                     string j = jeton;
                     long generationBase = synchro.Local.Generation;
@@ -4394,6 +4782,11 @@ namespace SurvieGifi
             if (p == null || p.HasExited) return;
             Journal("[Appli] Arrêt du serveur…");
             ChangerEtat(Etat.Arret, "Enregistrement du monde et arrêt…");
+            if (EstPalworld)
+            {
+                await ArreterPalworld(p, messageExpulsion);
+                return;
+            }
             if (messageExpulsion != null)
             {
                 try { entreeServeur.WriteLine("kick @a " + messageExpulsion); }
@@ -4428,6 +4821,20 @@ namespace SurvieGifi
             Journal(prevu ? "[Appli] Serveur arrêté." : "[Appli] Le serveur s'est arrêté tout seul (code " + code + ").");
 
             string fin = prevu ? "Serveur arrêté." : "Le serveur s'est arrêté tout seul : regarde la console.";
+            apiPalworld = null;
+            if (EstPalworld && jeton != null && !perdu && !Palworld.SavesEntiers(Ici.Dossier))
+            {
+                // Arrêt brutal en pleine écriture : un .sav tronqué ne doit jamais remplacer le monde du
+                // cloud, qui garde le dernier envoi (15 min au plus). Celui de ce PC est mis de côté.
+                alerte = "Le serveur Palworld s'est arrêté pendant qu'il écrivait le monde : rien n'est envoyé au cloud, qui garde le dernier envoi. Le monde de ce PC est gardé dans « sauvegardes », et le serveur dédié a les siennes dans son dossier backup.";
+                Journal("[Appli] " + alerte);
+                await MettreDeCote(true);
+                await Liberer(false);
+                transfert = passage = false;
+                ChangerEtat(Etat.Arrete, alerte);
+                if (fermetureDemandee || fermerApresPassage || options.FermerApres) Close();
+                return;
+            }
             if (jeton != null && !perdu)
             {
                 bool passer = transfert;
@@ -4482,7 +4889,8 @@ namespace SurvieGifi
             if (fichiers == null) fichiers = synchro.Analyser();
             var racines = new[] { "partie.json", "server.properties", "ops.json", "whitelist.json", "banned-players.json", "banned-ips.json", "usercache.json" };
             var dossiers = EstSotf ? new[] { "monde/", "personnages/" } : new[] { "world/" };
-            var choisis = fichiers.Where(e => dossiers.Any(d => e.Key.StartsWith(d, StringComparison.OrdinalIgnoreCase))
+            bool pal = EstPalworld;
+            var choisis = fichiers.Where(e => pal || dossiers.Any(d => e.Key.StartsWith(d, StringComparison.OrdinalIgnoreCase))
                     || racines.Contains(e.Key, StringComparer.OrdinalIgnoreCase))
                 .ToDictionary(e => e.Key, e => e.Value, StringComparer.OrdinalIgnoreCase);
             if (!SynchroServeur.AUnMonde(choisis)) throw new Exception("pas de monde dans le dossier du serveur");
@@ -4546,7 +4954,13 @@ namespace SurvieGifi
         {
             try
             {
-                if (serveur != null && !serveur.HasExited)
+                if (serveur != null && !serveur.HasExited && EstPalworld && apiPalworld != null)
+                {
+                    apiPalworld.Envoyer("save", null, 10000);
+                    apiPalworld.Envoyer("shutdown", new Dictionary<string, object> { { "waittime", 1 }, { "message", "Le PC de l'hôte s'éteint." } }, 5000);
+                    serveur.WaitForExit(20000);
+                }
+                else if (serveur != null && !serveur.HasExited)
                 {
                     entreeServeur.WriteLine("stop");
                     serveur.WaitForExit(25000);
@@ -4721,7 +5135,7 @@ namespace SurvieGifi
         // <ip du VPS>:<port Bedrock> à Warden. Le jeton n'ouvre que cet emplacement.
         static readonly Regex Base64Cle = new Regex("^[A-Za-z0-9+/]{43}=$");
 
-        void DemarrerRelais(string fichier, string code, CancellationToken jeton)
+        void DemarrerRelais(string fichier, string code, CancellationToken jeton, bool udpSeul = false)
         {
             try
             {
@@ -4746,10 +5160,11 @@ namespace SurvieGifi
                 if (jeton.IsCancellationRequested) return;
                 InfoPlayit("connexion", "Connexion au relais…");
 
+                // Palworld (udpSeul) : le jeu n'utilise que l'UDP, par le port « Bedrock » de l'emplacement.
                 string local = "127.0.0.1:" + port;
                 string toml = "[client]\nremote_addr = \"" + hote + ":" + portRelais + "\"\n" +
                     "[client.transport]\ntype = \"noise\"\n[client.transport.noise]\nremote_public_key = \"" + cle + "\"\n" +
-                    "[client.services." + service + "-java]\ntype = \"tcp\"\ntoken = \"" + secret + "\"\nlocal_addr = \"" + local + "\"\n" +
+                    (udpSeul ? "" : "[client.services." + service + "-java]\ntype = \"tcp\"\ntoken = \"" + secret + "\"\nlocal_addr = \"" + local + "\"\n") +
                     "[client.services." + service + "-bedrock]\ntype = \"udp\"\ntoken = \"" + secret + "\"\nlocal_addr = \"" + local + "\"\n";
                 string fichierToml = Path.Combine(Path.GetDirectoryName(fichier), "relais.toml");
                 File.WriteAllText(fichierToml, toml, new UTF8Encoding(false));
@@ -4770,13 +5185,14 @@ namespace SurvieGifi
                     if (e.Data == null) return;
                     string ligne = Ansi.Replace(e.Data, "");
                     // Le canal de chaque service (Java, Bedrock) établi : les joueurs peuvent passer.
-                    if (ligne.Contains("Control channel established") && Interlocked.Increment(ref canaux) == 2 && !pret)
+                    if (ligne.Contains("Control channel established") && Interlocked.Increment(ref canaux) == (udpSeul ? 1 : 2) && !pret)
                     {
                         pret = true;
                         string adresse = (dns ?? hote) + ":" + java, annonce = hote + ":" + bedrock;
                         Ui(() =>
                         {
                             if (rathole != p) return;
+                            if (udpSeul) { EnvoyerEtat(); return; }
                             adresseJava = adresse;
                             if (Creation.NetherNet && annonce != annonceBedrock)
                             {
