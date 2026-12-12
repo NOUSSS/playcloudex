@@ -387,9 +387,14 @@ function objet(raw) {
 // ------------------------------------------------------------------ positions et temps
 
 // Coordonnées du monde → celles de la carte du jeu (Palworld 1.0 : même formule que les outils
-// de carte de la communauté, x et y de l'écran du jeu).
+// de carte de la communauté, x et y de l'écran du jeu). L'Arbre-Monde a sa propre carte, ailleurs
+// dans le monde et à une autre échelle (paldb.cc, treemap : X 347 351,5 à 689 148,5, Y -818 197 à
+// -476 400, 1 335,14 unités par point) : sa position porte alors carte: "arbre".
+const ARBRE = { minX: 347351.5, maxX: 689148.5, minY: -818197, maxY: -476400, pas: 1335.144531, x0: -648.7, y0: 127.7 };
 export function versCarte(p) {
   if (!p) return null;
+  if (p.x >= ARBRE.minX && p.x <= ARBRE.maxX && p.y >= ARBRE.minY && p.y <= ARBRE.maxY)
+    return { x: Math.round((p.y - ARBRE.minY) / ARBRE.pas - ARBRE.y0), y: Math.round((p.x - ARBRE.minX) / ARBRE.pas - ARBRE.x0), carte: "arbre" };
   return { x: Math.round((p.y - 158000) / 459), y: Math.round((p.x + 123888) / 459) };
 }
 const TICKS_1970 = 621355968000000000;
@@ -542,6 +547,7 @@ export async function lireMondePalworld(lire, fichiers) {
       conteneursDe[m[1].toUpperCase()] = {
         inventaire: idDe(inv.CommonContainerId), armes: idDe(inv.WeaponLoadOutContainerId), armure: idDe(inv.PlayerEquipArmorContainerId),
         nourriture: idDe(inv.FoodEquipContainerId), importants: idDe(inv.EssentialContainerId), equipe: idDe(sd.OtomoCharacterContainerId),
+        box: idDe(sd.PalStorageContainerId),
       };
       parUid[m[1].toUpperCase()] = {
         uid: m[1].toUpperCase(),
@@ -626,7 +632,11 @@ export async function lireMondePalworld(lire, fichiers) {
     // sp gardé pour les pals d'un joueur : leur détail (fiche) n'est fait que pour ceux qu'elle montre.
     const place = sp.SlotId && sp.SlotId.ContainerId && typeof sp.SlotId.ContainerId.ID === "string"
       ? { conteneur: sp.SlotId.ContainerId.ID, index: nombre(sp.SlotId.SlotIndex) } : null;
-    meilleurs.push({ espece, alpha, niveau: niv, nom: texte(sp.NickName, 30), rare: !!sp.IsRarePal, proprio, rang: nombre(sp.Rank), sp: proprio ? sp : null, place });
+    // Un pal mis au travail dans une base n'a plus de dresseur (il est à la guilde) : le dernier qui
+    // l'a eu est le dernier de OldOwnerPlayerUIds. Il n'apparaît que dans le Paldex de sa fiche.
+    const anciens = Array.isArray(sp.OldOwnerPlayerUIds) ? sp.OldOwnerPlayerUIds.filter((u) => typeof u === "string" && u !== GUID_NUL) : [];
+    meilleurs.push({ espece, alpha, niveau: niv, nom: texte(sp.NickName, 30), rare: !!sp.IsRarePal, proprio, rang: nombre(sp.Rank),
+      sp: proprio || anciens.length ? sp : null, place, anciens: proprio ? null : anciens });
   }
   // Les meilleurs pals de chacun (niveau, puis rang de fusion) : le premier lui sert d'avatar.
   const tri = (a, b) => b.niveau - a.niveau || b.rang - a.rang || a.alpha - b.alpha;
@@ -641,18 +651,30 @@ export async function lireMondePalworld(lire, fichiers) {
     const uid = p.place && equipeDe[p.place.conteneur];
     if (uid && p.sp) (equipesDuMoment[uid] || (equipesDuMoment[uid] = [])).push(p);
   }
-  // Détails pour la fiche : équipe du moment, puis les meilleurs pals.
+  // Où est chaque pal d'un joueur : son équipe, sa Palbox, sinon une base (ou ailleurs).
+  const boxDe = {};
+  for (const [uid, c] of Object.entries(conteneursDe)) if (c.box) boxDe[c.box] = uid;
+  const lieuDe = (p) => !p.place ? null : equipeDe[p.place.conteneur] ? "equipe" : boxDe[p.place.conteneur] ? "box" : "base";
+  // Détails pour la fiche : équipe du moment, puis les meilleurs pals ; tous ses pals pour le Paldex
+  // (route /public/pals, une espèce à la fois).
   const details = new Map();
-  const detail = (p) => { if (!details.has(p)) details.set(p, { ...detailPal(p.sp), place: p.place ? p.place.index : null }); return details.get(p); };
+  const detail = (p) => { if (!details.has(p)) details.set(p, { ...detailPal(p.sp), place: p.place ? p.place.index : null, lieu: lieuDe(p) }); return details.get(p); };
   const fiches = {};
-  for (const uid of new Set([...Object.keys(equipes), ...Object.keys(equipesDuMoment)])) {
+  const tousDe = {};
+  const connus = new Set([...Object.keys(joueurs), ...Object.keys(parUid)]);
+  for (const p of meilleurs) {
+    const qui = p.proprio || (p.anciens || []).filter((u) => connus.has(u)).pop();
+    if (qui && p.sp) (tousDe[qui] || (tousDe[qui] = [])).push(p);
+  }
+  for (const uid of new Set([...Object.keys(equipes), ...Object.keys(equipesDuMoment), ...Object.keys(tousDe)])) {
     fiches[uid] = {
       equipe: (equipesDuMoment[uid] || []).sort((a, b) => a.place.index - b.place.index).slice(0, 5).map(detail),
       // Ses meilleurs pals hors de l'équipe (déjà montrée au-dessus).
       meilleurs: (equipes[uid] || []).filter((p) => p.sp && !(equipesDuMoment[uid] || []).includes(p)).map(detail),
+      tous: (tousDe[uid] || []).sort(tri).map(detail),
     };
   }
-  const sansSp = ({ sp, place, ...p }) => p;
+  const sansSp = ({ sp, place, anciens, ...p }) => p;
   for (const uid of Object.keys(equipes)) equipes[uid] = equipes[uid].map(sansSp);
   resultat.pals = {
     total, rares, sauvages: sansProprio,
@@ -677,6 +699,8 @@ export async function lireMondePalworld(lire, fichiers) {
     };
   }
   w.ItemContainerSaveData = null;
+  // Aptitudes au travail de chaque espèce (filtres du Paldex de la page).
+  resultat.travaux = TRAVAIL;
 
   // Guildes et bases.
   const guildeDe = {};
