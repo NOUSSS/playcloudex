@@ -934,10 +934,10 @@ namespace SurvieGifi
 
         void OuvrirLien(string url)
         {
-            // Seules les pages playit.gg (et le CLUF de Minecraft, la connexion du compte console)
-            // s'ouvrent, dans le navigateur habituel.
+            // Seules les pages playit.gg (et le CLUF de Minecraft, la connexion du compte console, la
+            // page d'un serveur sur exemple.com) s'ouvrent, dans le navigateur habituel.
             if (url == null || !(url.StartsWith("https://playit.gg/") || url == "https://aka.ms/MinecraftEULA"
-                || url == "https://www.microsoft.com/link")) return;
+                || url == "https://www.microsoft.com/link" || Regex.IsMatch(url, @"^https://([a-z0-9-]+\.)?cloudex\.com/[a-z0-9-]*$"))) return;
             try { Process.Start(url); }
             catch { }
         }
@@ -1261,6 +1261,9 @@ namespace SurvieGifi
             PosterCreation(new Dictionary<string, object>
             {
                 { "fini", true }, { "code", c.Code }, { "nom", c.Nom }, { "adresse", c.Tunnel ? c.Id + ".exemple.com" : null },
+                // Sa page (joueurs, stuff, qui héberge) : à son adresse quand elle vise le relais (Caddy sur
+                // le VPS), sinon sur le site (une adresse playit vise les serveurs de playit, pas le VPS).
+                { "site", c.SurRelais ? "https://" + c.Id + ".exemple.com" : "https://cloudex.exemple.com/" + c.Id },
                 { "de", c.PrendreAdresseDe }, { "remarques", c.Remarques.ToArray() }
             });
             if (apercu) { EnvoyerEtat(); return; }

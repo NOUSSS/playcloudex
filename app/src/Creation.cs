@@ -293,6 +293,7 @@ namespace SurvieGifi
         public string PrendreAdresseDe;                        // serveur dont l'adresse passe à celui-ci (null : nouvel agent)
         public bool AdresseLibre;                              // reprend une adresse retirée par l'admin (registre.adressesLibres)
         public bool Relais;                                    // prend un emplacement libre du relais (VPS), sans playit
+        public bool SurRelais;                                 // le Worker lui a donné un emplacement du relais (sa page est alors à son adresse)
         public ReglagesServeur Reglages = new ReglagesServeur();
         public readonly List<string> Remarques = new List<string>();   // réglages qui n'ont pas pris
         public string Code;                                    // code d'accès, une fois enregistré
@@ -354,6 +355,7 @@ namespace SurvieGifi
             Verifier(r);
             Code = Json.Texte(r.Donnees, "code");
             // Un Worker d'avant les adresses retirées ignore adresseLibre : le serveur est alors sans adresse.
+            SurRelais = Tunnel && Relais && !string.IsNullOrEmpty(Json.Texte(r.Donnees, "relais"));
             if (Tunnel && Relais && string.IsNullOrEmpty(Json.Texte(r.Donnees, "relais")))
                 Remarques.Add("le cloud ne lui a pas donné d'emplacement du relais (Worker pas à jour ?) : il est créé sans adresse, « Lui donner une adresse » le rattrapera");
             if (Tunnel && AdresseLibre && string.IsNullOrEmpty(Json.Texte(r.Donnees, "playit")))

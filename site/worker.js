@@ -24,8 +24,11 @@ const CSP = [
   "frame-ancestors 'none'",
 ].join("; ");
 
-// Page d'un serveur : têtes des joueurs Minecraft chez mc-heads.net (d'après leur uuid).
-const CSP_SERVEUR = CSP.replace("img-src 'self' data:", "img-src 'self' data: https://mc-heads.net");
+// Page d'un serveur : têtes et corps des joueurs Minecraft chez mc-heads.net (d'après leur uuid),
+// icônes des objets et noms français (fr_fr.json) chez assets.mcasset.cloud, d'après la version du monde.
+const MCASSET = "https://assets.mcasset.cloud";
+const CSP_SERVEUR = CSP.replace("img-src 'self' data:", "img-src 'self' data: https://mc-heads.net " + MCASSET)
+  .replace("connect-src 'self'", "connect-src 'self' " + MCASSET);
 
 const ENTETES_PAGE = {
   "Content-Type": "text/html; charset=utf-8",
@@ -82,22 +85,52 @@ async function telecharger(req, env) {
 // Les adresses <id>.exemple.com ne peuvent pas porter la page : ce sont des CNAME non proxifiés
 // vers le relais ou playit, qui servent au jeu.
 
+// La page est aussi servie à l'adresse du serveur (petit-bois.exemple.com…) : ces noms visent le
+// VPS du relais, où Caddy (/etc/caddy/Caddyfile) passe chaque requête au site avec l'en-tête
+// X-Cloudex-Hote. Il n'est cru que venant du VPS ; le site demande au Worker des serveurs à quel
+// serveur ce nom appartient (/public/domaine), et Caddy aussi, avant de faire un certificat.
+const VPS_RELAIS = ["203.0.113.10"];
 const ID = /^[a-z0-9-]{1,40}$/;
+
+// Adresse du visiteur : celle que donne Caddy quand la requête vient du VPS.
+function ipVisiteur(req) {
+  const ip = req.headers.get("CF-Connecting-IP") || "inconnue";
+  const relayee = VPS_RELAIS.includes(ip) && (req.headers.get("X-Forwarded-For") || "").split(",")[0].trim();
+  return relayee || ip;
+}
+function hoteRelaye(req) {
+  const h = (req.headers.get("X-Cloudex-Hote") || "").toLowerCase();
+  return h && VPS_RELAIS.includes(req.headers.get("CF-Connecting-IP") || "") && /^[a-z0-9.-]{1,120}$/.test(h) ? h : null;
+}
+// La page d'un serveur, avec son identifiant (lu par le script de la page).
+const pageDe = (id) => pageServeur.replace('<meta name="cloudex-serveur" content="">', '<meta name="cloudex-serveur" content="' + id + '">');
+const reponsePage = (req, id) => new Response(req.method === "HEAD" ? null : pageDe(id), { headers: { ...ENTETES_PAGE, "Content-Security-Policy": CSP_SERVEUR, "X-Robots-Tag": "noindex" } });
 const PAGES_RESERVEES = new Set(["telecharger", "api", "apercu.jpg", "index.html"]);
 
 async function api(req, env, url) {
   if (req.method !== "GET") return json({ erreur: "methode" }, 405);
   if (!env.JEU) return json({ erreur: "indisponible" }, 503);
   if (env.LIMITE_TABLEAU) {
-    const { success } = await env.LIMITE_TABLEAU.limit({ key: req.headers.get("CF-Connecting-IP") || "inconnue" });
+    const { success } = await env.LIMITE_TABLEAU.limit({ key: ipVisiteur(req) });
     if (!success) return json({ erreur: "trop" }, 429);
   }
-  const route = { "/api/serveur": "/public/serveur", "/api/joueurs": "/public/joueurs" }[url.pathname];
+  // Caddy demande s'il peut faire un certificat pour ce nom : oui si c'est l'adresse d'un serveur.
+  if (url.pathname === "/api/domaine") {
+    try {
+      const r = await env.JEU.fetch(new Request("https://survie-gifi/public/domaine?domain=" + encodeURIComponent(url.searchParams.get("domain") || "")));
+      return new Response(r.body, { status: r.status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+    } catch (e) {
+      return json({ erreur: "serveurs" }, 502);
+    }
+  }
+  const route = { "/api/serveur": "/public/serveur", "/api/joueurs": "/public/joueurs", "/api/joueur": "/public/joueur" }[url.pathname];
   const id = url.searchParams.get("id") || "";
+  const uuid = (url.searchParams.get("uuid") || "").toLowerCase();
   if (!route) return json({ erreur: "route" }, 404);
   if (!ID.test(id)) return json({ erreur: "absent" }, 404);
+  if (route === "/public/joueur" && !/^[0-9a-f-]{36}$/.test(uuid)) return json({ erreur: "uuid" }, 400);
   try {
-    const r = await env.JEU.fetch(new Request("https://survie-gifi" + route + "?id=" + id));
+    const r = await env.JEU.fetch(new Request("https://survie-gifi" + route + "?id=" + id + (route === "/public/joueur" ? "&uuid=" + uuid : "")));
     return new Response(r.body, { status: r.status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
   } catch (e) {
     return json({ erreur: "serveurs" }, 502);
@@ -110,6 +143,16 @@ export default {
     if (url.pathname === "/telecharger") return telecharger(req, env);
     if (url.pathname.startsWith("/api/")) return api(req, env, url);
     if (req.method !== "GET" && req.method !== "HEAD") return new Response(null, { status: 405 });
+    // À l'adresse d'un serveur (par Caddy, sur le VPS du relais) : sa page à la racine.
+    const hote = hoteRelaye(req);
+    if (hote && url.pathname === "/") {
+      let id = null;
+      try {
+        const r = await env.JEU.fetch(new Request("https://survie-gifi/public/domaine?domain=" + encodeURIComponent(hote)));
+        if (r.ok) id = (await r.json()).id;
+      } catch (e) {}
+      return id ? reponsePage(req, id) : Response.redirect("https://cloudex.exemple.com/", 302);
+    }
     if (url.pathname === "/") return new Response(req.method === "HEAD" ? null : page, { headers: ENTETES_PAGE });
     if (url.pathname === "/apercu.jpg") {
       return new Response(req.method === "HEAD" ? null : apercu, {
@@ -118,8 +161,7 @@ export default {
     }
     if (url.pathname === "/index.html") return Response.redirect(url.origin + "/", 301);
     const id = url.pathname.slice(1).replace(/\/$/, "");
-    if (ID.test(id) && !PAGES_RESERVEES.has(id))
-      return new Response(req.method === "HEAD" ? null : pageServeur, { headers: { ...ENTETES_PAGE, "Content-Security-Policy": CSP_SERVEUR, "X-Robots-Tag": "noindex" } });
+    if (ID.test(id) && !PAGES_RESERVEES.has(id)) return reponsePage(req, id);
     return new Response("Page introuvable.", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
   },
 };

@@ -1978,7 +1978,7 @@
     if (m.etape) Object.assign(crea, { etape: m.etape, texte: m.texte, fait: m.fait || 0, total: m.total || 0 });
     if (m.lien) crea.lien = m.lien;
     if (m.erreur) crea.erreur = m.erreur;
-    if (m.fini) Object.assign(crea, { fin: true, code: m.code, adresse: m.adresse, remarques: m.remarques || [] });
+    if (m.fini) Object.assign(crea, { fin: true, code: m.code, adresse: m.adresse, site: m.site, remarques: m.remarques || [] });
     afficherSuivi();
   }
 
@@ -2040,6 +2040,9 @@
           + " Arrête-le quand tu veux."
           + (crea.de ? " « " + crea.de + " » n’a plus d’adresse : son monde reste dans le cloud, et tu pourras lui en redonner une." : "")
         : "";
+      // La page du serveur (qui héberge, joueurs, stuff), faite en même temps que lui.
+      if (crea.fin && crea.site) $("creaTexteFin").textContent += " Il a aussi sa page, " + crea.site.replace(/^https:\/\//, "") + "\u00a0: qui héberge, les joueurs" + (sotf ? "" : " et leur stuff")
+        + (crea.adresse ? ", à la même adresse que pour se connecter." : ".");
       const remarques = (crea.fin && crea.remarques) || [];
       $("creaRemarques").textContent = remarques.length ? "À noter : " + remarques.join(" ; ") + "." : "";
       const zone = $("creaBoutons");
@@ -2052,6 +2055,7 @@
         zone.append(b);
         return b;
       };
+      if (crea.fin && crea.site) bouton("Ouvrir sa page", "ghost", () => envoyer({ action: "lien", url: crea.site }));
       if (crea.fin) bouton("Fermer", "vert", fermerCreation).focus();
       else if (crea.erreur) {
         bouton("Fermer", "ghost", fermerCreation);

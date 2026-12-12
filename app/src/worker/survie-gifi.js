@@ -792,7 +792,7 @@ async function routesAdmin(req, env, url) {
 // La page d'un serveur sur le site (https://cloudex.exemple.com/<id>, Worker « cloudex-site », par
 // sa liaison de service) : routes sans clé, en lecture seule, comme /relais/etat. Elles ne disent
 // que ce que voit déjà quiconque rejoint le serveur ou lit son DNS : nom, adresses, qui héberge,
-// qui joue, et les statistiques des joueurs tirées du monde. Jamais le code d'accès, la clé
+// qui joue, les statistiques et le stuff des joueurs tirés du monde (coffre de l'Ender exclu). Jamais le code d'accès, la clé
 // playit, le jeton du relais ni l'identifiant des PC. Un serveur supprimé, ou marqué
 // « prive: true » dans le registre, n'y est pas.
 
@@ -987,13 +987,120 @@ async function joueursPublics(env, id, s) {
   return resultat;
 }
 
+// Texte d'un composant de texte Minecraft (chaîne, JSON ou compound NBT), sans mise en forme.
+function texteMc(v, profondeur = 0) {
+  if (v == null || profondeur > 4) return "";
+  if (typeof v === "string") {
+    if (/^[{["]/.test(v)) { try { return texteMc(JSON.parse(v), profondeur + 1); } catch (e) {} }
+    return v;
+  }
+  if (Array.isArray(v)) return v.map((x) => texteMc(x, profondeur + 1)).join("");
+  if (typeof v === "object") return (typeof v.text === "string" ? v.text : "") + (Array.isArray(v.extra) ? v.extra.map((x) => texteMc(x, profondeur + 1)).join("") : "");
+  return "";
+}
+
+const court = (id) => String(id || "").replace(/^minecraft:/, "").slice(0, 60);
+
+// Une pile d'objets (format 1.20.5+ « components », ou ancien « tag ») → ce que montre la page.
+function objetPublic(p) {
+  if (!p || typeof p.id !== "string" || /(^|:)air$/.test(p.id)) return null;
+  const c = p.components || {};
+  const o = { id: court(p.id), n: Number.isFinite(p.count) ? p.count : Number.isFinite(p.Count) ? p.Count : 1 };
+  const nom = c["minecraft:custom_name"] != null ? texteMc(c["minecraft:custom_name"]) : p.tag && p.tag.display ? texteMc(p.tag.display.Name) : "";
+  if (nom) o.nom = nom.slice(0, 60);
+  const ench = [];
+  for (const cle of ["minecraft:enchantments", "minecraft:stored_enchantments"]) {
+    const e = c[cle];
+    const niveaux = e && typeof e === "object" ? (e.levels && typeof e.levels === "object" ? e.levels : e) : null;
+    if (niveaux) for (const [k, n] of Object.entries(niveaux)) if (Number.isFinite(n) && k !== "show_in_tooltip") ench.push([court(k), n]);
+  }
+  for (const e of (p.tag && (p.tag.Enchantments || p.tag.StoredEnchantments)) || []) if (e && e.id) ench.push([court(e.id), e.lvl | 0]);
+  if (ench.length) o.ench = ench.slice(0, 20);
+  const degats = Number.isFinite(c["minecraft:damage"]) ? c["minecraft:damage"] : p.tag && Number.isFinite(p.tag.Damage) ? p.tag.Damage : 0;
+  if (degats > 0) o.degats = degats;
+  if (Number.isFinite(c["minecraft:max_damage"])) o.max = c["minecraft:max_damage"];
+  return o;
+}
+
+// La fiche d'un joueur Minecraft (playerdata/<uuid>.dat de la génération courante) : inventaire,
+// armure, seconde main, vie, faim, niveau, position. Le coffre de l'Ender reste privé, comme
+// dans l'appli : « EnderItems » n'est jamais renvoyé.
+async function fichePublique(env, id, s, uuid) {
+  const stub = env.COORD.get(env.COORD.idFromName(id));
+  const v = await stub.fetch(new Request("https://coordinateur/etat", { headers: { "x-salon": id } })).then((r) => r.json());
+  if ((s.jeu || "minecraft") !== "minecraft" || !v.generation) return null;
+  const cle = "https://cache.survie-gifi/public/joueur/" + id + "/" + v.generation + "/" + uuid;
+  const cache = typeof caches !== "undefined" ? caches.default : null;
+  if (cache) {
+    const deja = await cache.match(cle);
+    if (deja) return deja.json();
+  }
+  const m = await lireJson(env.SEAU, id + "/mondes/" + v.generation + ".json");
+  const fichiers = (m && m.fichiers) || {};
+  const chemin = Object.keys(fichiers).find((c) => new RegExp("^[^/]+/(?:players/data|playerdata)/" + uuid + "\\.dat$", "i").test(c));
+  if (!chemin) return null;
+  const brut = await octetsDuMonde(env, id, fichiers[chemin].h);
+  if (!brut) return null;
+  const n = lireNbt(await gunzip(brut)) || {};
+  const inventaire = [], equipement = {};
+  for (const p of Array.isArray(n.Inventory) ? n.Inventory : []) {
+    const o = objetPublic(p), slot = p && Number.isFinite(p.Slot) ? p.Slot : -1;
+    if (!o) continue;
+    const ancien = { 100: "feet", 101: "legs", 102: "chest", 103: "head", [-106]: "offhand" }[slot];
+    if (ancien) equipement[ancien] = o;
+    else if (slot >= 0 && slot < 36) inventaire.push({ slot, ...o });
+  }
+  for (const [k, p] of Object.entries(n.equipment && typeof n.equipment === "object" ? n.equipment : {})) {
+    const o = objetPublic(p);
+    if (o && ["head", "chest", "legs", "feet", "offhand"].includes(k)) equipement[k] = o;
+  }
+  let vieMax = 20;
+  for (const a of Array.isArray(n.attributes) ? n.attributes : []) if (/max_health$/.test(a.id || a.Name || "")) vieMax = Number.isFinite(a.base) ? a.base : Number.isFinite(a.Base) ? a.Base : 20;
+  const pos = Array.isArray(n.Pos) ? n.Pos.map((x) => Math.floor(x)) : null;
+  const fiche = {
+    uuid, generation: v.generation,
+    vie: Number.isFinite(n.Health) ? Math.round(n.Health * 10) / 10 : 20, vieMax,
+    faim: Number.isFinite(n.foodLevel) ? n.foodLevel : 20,
+    niveau: Number.isFinite(n.XpLevel) ? n.XpLevel : 0, xp: Number.isFinite(n.XpP) ? n.XpP : 0,
+    mode: Number.isFinite(n.playerGameType) ? n.playerGameType : 0,
+    selection: Number.isFinite(n.SelectedItemSlot) ? n.SelectedItemSlot : 0,
+    dimension: court(n.Dimension) || "overworld", pos,
+    inventaire, equipement,
+  };
+  if (cache) await cache.put(cle, new Response(JSON.stringify(fiche), { headers: { "cache-control": "max-age=604800" } }));
+  return fiche;
+}
+
+// Le serveur dont c'est l'adresse (<sous-domaine>.exemple.com, ou l'adresse Java faite à la main de
+// Survie Lagon) : la page du serveur y est aussi servie, par Caddy sur le VPS du relais, qui demande
+// ici s'il peut faire un certificat pour ce nom (on_demand_tls) puis passe la page au site.
+function serveurDuDomaine(registre, domaine) {
+  const d = String(domaine || "").toLowerCase().replace(/\.$/, "");
+  if (!d.endsWith("." + DOMAINE) || d.length > 120) return null;
+  const id = Object.keys(registre.serveurs).find((i) => {
+    const s = registre.serveurs[i];
+    return s && !s.prive && (String(s.dns || "").toLowerCase() === d || String((s.adresses || {}).java || "").toLowerCase() === d);
+  });
+  return id || null;
+}
+
 async function routesPubliques(req, env, url) {
   if (req.method !== "GET") return json({ erreur: "methode" }, 405);
+  if (url.pathname === "/public/domaine") {
+    const id = serveurDuDomaine(await lireRegistre(env), url.searchParams.get("domain"));
+    return id ? json({ id }) : json({ erreur: "absent" }, 404);
+  }
   const id = url.searchParams.get("id");
   const s = serveurPublic(await lireRegistre(env), id);
   if (!s) return json({ erreur: "absent" }, 404);
   if (url.pathname === "/public/serveur") return json(await vuePublique(env, id, s));
   if (url.pathname === "/public/joueurs") return json(await joueursPublics(env, id, s));
+  if (url.pathname === "/public/joueur") {
+    const uuid = (url.searchParams.get("uuid") || "").toLowerCase();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(uuid)) return json({ erreur: "uuid" }, 400);
+    const fiche = await fichePublique(env, id, s, uuid);
+    return fiche ? json(fiche) : json({ erreur: "absent" }, 404);
+  }
   return json({ erreur: "route" }, 404);
 }
 
