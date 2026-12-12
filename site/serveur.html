@@ -244,7 +244,22 @@
   .rejoindre .vide { max-width: 320px; padding: 10px 14px; text-align: right; background: rgba(22, 20, 18, .82); border: 2px solid var(--filet); border-radius: 8px; color: var(--texte-2); }
   .aide { margin: -8px 0 20px; color: var(--texte-3); font-size: 13px; font-weight: 500; }
   .voir-plus { width: 100%; margin-top: 10px; }
-  .colonne-droite:not(.tout) .classement:nth-child(n+4) { display: none; }
+  #joueurs .voir-plus { width: auto; display: block; margin: 12px auto 0; padding: 0 22px; }
+  .voir-plus[hidden], #joueurs .voir-plus[hidden] { display: none; }
+  .colonne-droite .classement:nth-child(n+4) { display: none; }
+  .cartes > .cache { display: none; }
+  #joueurs + #activite { margin-top: 24px; }
+
+  /* Fenêtre (tous les classements, tous les joueurs) : la page derrière ne défile pas. */
+  html:has(dialog[open]) { overflow: hidden; }
+  .fenetre { width: min(1040px, calc(100vw - 48px)); max-height: calc(100vh - 96px); margin: auto; padding: 0; color: var(--texte); background: var(--puits); border: 2px solid var(--filet); border-radius: 10px; display: none; flex-direction: column; }
+  .fenetre[open] { display: flex; }
+  .fenetre::backdrop { background: rgba(10, 9, 8, .72); }
+  .fenetre-tete { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 2px solid var(--filet); }
+  .fenetre-tete h2 { font-size: 18px; line-height: 24px; font-weight: 700; }
+  .fenetre-corps { overflow-y: auto; padding: 18px; overscroll-behavior: contain; }
+  .fenetre .classements { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+  .fenetre .classement { display: block !important; }
 
   /* Fil d'activité */
   .fil { padding: 6px 16px 10px; }
@@ -326,6 +341,10 @@
   @media (min-width: 1081px) {
     .inv-mc { zoom: 1.5; }   /* inventaire à l'échelle de la page sur un grand écran */
     .colonne-droite .classements { grid-template-columns: 1fr; gap: 10px; }
+  }
+  @media (max-width: 640px) {
+    .fenetre { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; border: 0; border-radius: 0; }
+    .fenetre-corps { padding: 14px; }
   }
   @media (max-width: 900px) { .rejoindre { display: none; } }
   @media (max-width: 1080px) {
@@ -446,6 +465,11 @@
         <div class="titre"><h2 id="titreJoueurs">Joueurs</h2><p id="joueursSous"></p></div>
         <ul class="cartes" id="cartes"></ul>
         <p class="vide" id="joueursVide">Lecture du monde…</p>
+        <button type="button" class="bouton voir-plus" id="tousJoueurs" hidden>Voir tous les joueurs</button>
+      </section>
+      <section class="panneau fil" id="activite" aria-labelledby="titreActivite">
+        <div class="fil-tete"><h2 id="titreActivite">Dernière activité</h2></div>
+        <ol id="fil"></ol>
       </section>
     </div>
 
@@ -453,11 +477,7 @@
       <section id="classements" aria-labelledby="titreClassements">
         <div class="titre"><h2 id="titreClassements">Classements</h2><p id="classementsDate"></p></div>
         <div class="classements" id="listeClassements"></div>
-        <button type="button" class="bouton voir-plus" id="voirPlus" hidden>Voir plus</button>
-      </section>
-      <section class="panneau fil" id="activite" aria-labelledby="titreActivite">
-        <div class="fil-tete"><h2 id="titreActivite">Dernière activité</h2></div>
-        <ol id="fil"></ol>
+        <button type="button" class="bouton voir-plus" id="voirPlus" hidden>Tous les classements</button>
       </section>
     </div>
   </div>
@@ -517,6 +537,10 @@
 </main>
 
 
+<dialog class="fenetre" id="fenetre" aria-labelledby="fenetreTitre">
+  <div class="fenetre-tete"><h2 id="fenetreTitre"></h2><button type="button" class="bouton" id="fenetreFermer" aria-label="Fermer">Fermer</button></div>
+  <div class="fenetre-corps" id="fenetreCorps"></div>
+</dialog>
 <script>
 (() => {
   "use strict";
@@ -595,7 +619,9 @@
     const autres = forme.classements || CLASSEMENTS_PAR_DEFAUT, np = combien("classementProgres", 3);
     const tailles = sotf ? [] : autres.slice(0, 1).concat(np ? [np] : [], autres.slice(1));  // même ordre que dessinerJoueurs
     $("listeClassements").replaceChildren(...tailles.map(classementSquelette));
-    $("classements").hidden = !tailles.length;    $("voirPlus").hidden = tailles.length <= 3;
+    $("classements").hidden = !tailles.length;
+    $("voirPlus").hidden = tailles.length <= 3;
+    limiterJoueurs();
   }
   // Avant la carte et les progrès du monde (Minecraft) : leur place, onglets compris. La carte a une
   // hauteur fixe ; les progrès montrent d'abord leur première catégorie, dont le nombre est connu.
@@ -627,7 +653,37 @@
 
   // Lien qui ouvre l'appli sur ce serveur (LienCloudex dans Cloudex.cs).
   const lienAppli = "cloudex://serveur/" + encodeURIComponent(ID);
-  $("voirPlus").addEventListener("click", () => { $("voirPlus").textContent = $("classements").parentElement.classList.toggle("tout") ? "Voir moins" : "Voir plus"; });
+  // Fenêtre « tous les classements » / « tous les joueurs » : une copie de la liste, la page ne bouge pas.
+  // <dialog> en modal : Échap ferme, le reste de la page est inerte ; un clic sur un joueur ouvre sa fiche.
+  function ouvrirFenetre(titre, contenu) {
+    $("fenetreTitre").textContent = titre;
+    $("fenetreCorps").replaceChildren(contenu);
+    $("fenetre").showModal();
+    $("fenetreFermer").focus();
+  }
+  $("fenetreFermer").addEventListener("click", () => $("fenetre").close());
+  $("fenetre").addEventListener("click", (e) => { if (e.target === $("fenetre") || e.target.closest("a[href^='#']")) $("fenetre").close(); });
+  $("voirPlus").addEventListener("click", () => {
+    const copie = $("listeClassements").cloneNode(true); copie.removeAttribute("id");
+    ouvrirFenetre("Classements", copie);
+  });
+  $("tousJoueurs").addEventListener("click", () => {
+    const copie = $("cartes").cloneNode(true); copie.removeAttribute("id");
+    for (const c of copie.children) c.classList.remove("cache");
+    ouvrirFenetre("Joueurs", copie);
+  });
+  // Joueurs : deux lignes au plus sur la page, le reste dans la fenêtre.
+  function limiterJoueurs() {
+    const liste = $("cartes"), cartes = [...liste.children];
+    for (const c of cartes) c.classList.remove("cache");
+    const colonnes = getComputedStyle(liste).gridTemplateColumns.split(" ").filter(Boolean).length || 1;
+    const max = colonnes * 2;
+    cartes.forEach((c, i) => c.classList.toggle("cache", i >= max));
+    $("tousJoueurs").hidden = cartes.length <= max || cartes[0].classList.contains("squelette");
+    $("tousJoueurs").textContent = "Voir les " + cartes.length + " joueurs";
+  }
+  let attenteLargeur = 0;
+  window.addEventListener("resize", () => { cancelAnimationFrame(attenteLargeur); attenteLargeur = requestAnimationFrame(limiterJoueurs); });
   $("hebergerHaut").href = lienAppli;
   $("hebergerHaut").addEventListener("click", () => { $("aideAppli").hidden = false; });
 
@@ -836,6 +892,7 @@
     else tri.sort((x, y) => enJeu(y.nom) - enJeu(x.nom));
     $("joueursSous").textContent = pluriel(tri.length, "joueur");
     for (const x of tri) cartes.append(carte(x));
+    limiterJoueurs();
     if (d.jeu === "sotf") return;
 
     // Les plus parlants d'abord : les trois premiers se voient, le reste derrière « Voir plus ».
