@@ -74,7 +74,9 @@ $meta = [ordered]@{
         @{ type = 'ratelimit'; name = 'LIMITE'; namespace_id = '1092'; simple = @{ limit = 10; period = 60 } },
         # Page de chaque serveur (/<id>) : routes publiques du Worker des serveurs, en lecture seule.
         @{ type = 'service'; name = 'JEU'; service = 'survie-gifi'; environment = 'production' },
-        @{ type = 'ratelimit'; name = 'LIMITE_TABLEAU'; namespace_id = '1093'; simple = @{ limit = 120; period = 60 } }
+        @{ type = 'ratelimit'; name = 'LIMITE_TABLEAU'; namespace_id = '1093'; simple = @{ limit = 120; period = 60 } },
+        # Images relayées pas encore en cache (pals, objets, carte de Palpagos, blocs) : à part des données.
+        @{ type = 'ratelimit'; name = 'LIMITE_IMAGES'; namespace_id = '1095'; simple = @{ limit = 1200; period = 60 } }
     )
 }
 $fichierMeta = Join-Path $env:TEMP 'cloudex-site-meta.json'
