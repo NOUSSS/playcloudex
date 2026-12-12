@@ -162,17 +162,13 @@
   .puces { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
   .puce { border: 1px solid var(--filet); background: var(--puits); border-radius: 999px; padding: 3px 12px; color: var(--texte-2); font-size: 12px; }
   .puce.vert { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, var(--filet)); }
-  .tuiles.six { grid-template-columns: repeat(6, minmax(0, 1fr)); margin-top: 16px; }
+  .tuiles.six { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 16px; }
   .tuiles.six .tuile { min-height: 92px; padding: 14px 16px; }
   .tuiles.six .chiffre { font-size: 28px; line-height: 32px; }
   /* Vie et faim comme dans le jeu : 10 cœurs, 10 cuisses (la faim se vide de gauche à droite, comme en jeu). */
-  .icones-mc { display: grid; grid-template-columns: repeat(10, minmax(0, 18px)); gap: 2px; margin-top: 12px; }
-  .icones-mc.faim { direction: rtl; }
-  .xp-mc { margin-top: 8px; display: grid; justify-items: center; gap: 2px; max-width: 218px; }
-  .xp-niveau { font-family: var(--pixel); font-weight: 600; font-size: 20px; line-height: 22px; color: #80ff20; text-shadow: 2px 2px 0 #000, -1px 0 0 #000, 1px 0 0 #000, 0 -1px 0 #000, 0 1px 0 #000; }
-  .xp-barre { position: relative; display: block; width: 100%; aspect-ratio: 182 / 5; background-size: 100% 100%; image-rendering: pixelated; }
-  .xp-barre i { position: absolute; inset: 0; background-size: 100% 100%; image-rendering: pixelated; }
-  .icones-mc span { aspect-ratio: 1; background-size: 100% 100%; image-rendering: pixelated; }
+  /* Vie, faim et niveau : le HUD du jeu redessiné (182 px de large en jeu, rendu 6 fois plus grand). */
+  .tuile.hud { grid-column: 1 / -1; min-height: 0; padding: 18px 12px; display: grid; place-items: center; }
+  .hud-mc { display: block; width: 100%; max-width: 546px; height: auto; aspect-ratio: 182 / 15; }
   .tuile .sous { margin-top: 8px; font-size: 13px; line-height: 18px; color: var(--texte-2); font-variant-numeric: tabular-nums; }
   .jauge { height: 6px; border-radius: 3px; background: var(--puits); margin-top: 8px; overflow: hidden; }
   .jauge i { display: block; height: 100%; background: var(--t, var(--cle)); }
@@ -218,6 +214,9 @@
   .absent { max-width: 560px; margin: 12vh auto; text-align: center; color: var(--texte-2); }
   .absent h1 { font-family: var(--dymo); font-size: 28px; color: var(--texte); margin-bottom: 8px; }
 
+  @media (min-width: 1081px) {
+    .inv-mc { zoom: 1.5; }   /* inventaire à l'échelle de la page sur un grand écran */
+  }
   @media (max-width: 1080px) {
     .colonnes { grid-template-columns: 1fr; }
     .tuiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -233,7 +232,9 @@
     .cartes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     .mini { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .mini div:nth-child(3) { display: none; }
-    .tuiles.six { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tuiles.six { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .tuiles.six .tuile:not(.hud) { padding: 12px; }
+    .tuiles.six .chiffre { font-size: 24px; line-height: 28px; }
     .fiche-tete { flex-direction: column; align-items: flex-start; }
     .grille-inv { grid-template-columns: repeat(9, 34px); }
     .slot { width: 34px; height: 34px; }
@@ -610,12 +611,13 @@
   // Icônes et noms français des objets : assets.mcasset.cloud, à la version du monde.
   const MCASSET = "https://assets.mcasset.cloud/";
   const versionMc = () => (joueurs && joueurs.monde && /^[0-9.]+$/.test(joueurs.monde.version || "") ? joueurs.monde.version : "26.2");
-  let langue = null, langueVersion = null;
+  let langue = null, langueEn = {}, langueVersion = null;
   async function chargerLangue() {
     const v = versionMc();
     if (langue && langueVersion === v) return langue;
     langueVersion = v;
-    try { langue = await (await fetch(MCASSET + v + "/assets/minecraft/lang/fr_fr.json")).json(); } catch (e) { langue = {}; }
+    const json = (l) => fetch(MCASSET + v + "/assets/minecraft/lang/" + l + ".json").then((r) => r.json()).catch(() => ({}));
+    [langue, langueEn] = await Promise.all([json("fr_fr"), json("en_us")]);
     return langue;
   }
   const humain = (id) => id.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
@@ -659,15 +661,23 @@
 
   function icone(id, conteneur, avecReflet) {
     const t = TEXTURE[id] || id;
-    const sources = [MCASSET + versionMc() + "/assets/minecraft/textures/item/" + t + ".png", MCASSET + versionMc() + "/assets/minecraft/textures/block/" + t + ".png"];
+    // Un objet à plat a sa texture d'objet ; un bloc (coffre, terre cuite…) est dessiné en 3D dans l'inventaire :
+    // son icône vient alors du wiki Minecraft (rendus du jeu, « Invicon_<nom anglais> », relayés par /api/icone),
+    // sinon sa texture de bloc.
+    const anglais = langueEn["block.minecraft." + id] || langueEn["item.minecraft." + id];
+    const sources = [MCASSET + versionMc() + "/assets/minecraft/textures/item/" + t + ".png",
+      ...(anglais ? ["/api/icone?nom=" + encodeURIComponent(anglais.replace(/ /g, "_"))] : []),
+      MCASSET + versionMc() + "/assets/minecraft/textures/block/" + t + ".png"];
     const img = el("img", { alt: "", loading: "lazy", width: "32", height: "32" });
+    // mcasset permet la lecture d'une autre origine (le reflet des objets enchantés s'en sert) ; le wiki non.
+    const charger = (src) => { if (src.startsWith(MCASSET)) img.crossOrigin = "anonymous"; else img.removeAttribute("crossorigin"); img.src = src; };
     let k = 0;
     img.addEventListener("error", () => {
-      if (++k < sources.length) img.src = sources[k];
+      if (++k < sources.length) charger(sources[k]);
       else { img.replaceWith(el("span", { classe: "lettre", texte: humain(id).slice(0, 2) })); if (conteneur.reflet) conteneur.reflet.remove(); }
     });
     img.addEventListener("load", () => { if (avecReflet) { const r = el("span", { classe: "reflet" }); r.style.webkitMaskImage = r.style.maskImage = "url(" + img.src + ")"; conteneur.append(r); conteneur.reflet = r; } });
-    img.src = sources[0];
+    charger(sources[0]);
     return img;
   }
 
@@ -737,27 +747,14 @@
     $("fichePuces").replaceChildren(...(vert ? [el("span", { classe: "puce vert", texte: "En jeu" })] : []));
     const tuile = (titre, valeur, couleur, jauge) => el("div", { classe: "tuile", style: "--t:" + couleur }, el("h2", { texte: titre }), el("p", { classe: "chiffre", texte: valeur }),
       jauge != null ? el("div", { classe: "jauge" }, el("i", { style: "width:" + Math.round(Math.max(0, Math.min(1, jauge)) * 100) + "%" })) : null);
-    // Cœurs ou cuisses dessinés avec les sprites du jeu (une icône = 2 points).
-    const tuileIcones = (titre, sorte, valeur, max, couleur) => {
-      const hud = MCASSET + versionMc() + "/assets/minecraft/textures/gui/sprites/hud/";
-      const [plein, demi, vide] = sorte === "vie" ? ["heart/full", "heart/half", "heart/container"] : ["food_full", "food_half", "food_empty"];
-      const n = Math.min(20, Math.max(1, Math.ceil((max || 20) / 2))), points = Math.max(0, Math.round(valeur || 0));
-      const rang = el("div", { classe: "icones-mc " + sorte, role: "img", "aria-label": titre + " : " + (Math.round(valeur * 10) / 10).toLocaleString("fr-FR") + " sur " + max });
-      for (let k = 0; k < n; k++) {
-        const haut = points >= 2 * k + 2 ? plein : points === 2 * k + 1 ? demi : null;
-        rang.append(el("span", { style: "background-image:" + (haut ? "url(" + hud + haut + ".png)," : "") + "url(" + hud + vide + ".png)" }));
-      }
-      return el("div", { classe: "tuile", style: "--t:" + couleur }, el("h2", { texte: titre }), rang);
-    };
-    // Niveau comme en jeu : le chiffre vert au-dessus de la barre d'expérience (sprites du jeu, 182 × 5).
-    const tuileXp = (niveau, xp) => {
-      const hud = MCASSET + versionMc() + "/assets/minecraft/textures/gui/sprites/hud/";
-      const part = Math.max(0, Math.min(1, xp || 0));
-      return el("div", { classe: "tuile", style: "--t:var(--ok)" }, el("h2", { texte: "Niveau" }),
-        el("div", { classe: "xp-mc", role: "img", "aria-label": "Niveau " + niveau + ", " + Math.round(part * 100) + " % vers le suivant" },
-          el("span", { classe: "xp-niveau", texte: String(niveau) }),
-          el("span", { classe: "xp-barre", style: "background-image:url(" + hud + "experience_bar_background.png)" },
-            el("i", { style: "clip-path:inset(0 " + ((1 - part) * 100).toFixed(1) + "% 0 0);background-image:url(" + hud + "experience_bar_progress.png)" }))));
+    // Vie, faim et niveau comme le HUD du jeu : cœurs à gauche, cuisses à droite, barre d'expérience
+    // dessous et niveau en vert cerné de noir, avec la police du jeu (font/ascii.png). Positions de Gui.java.
+    const tuileHud = (f) => {
+      const vie = Math.max(0, Math.round(f.vie || 0)), faim = Math.max(0, Math.round(f.faim || 0)), niveau = f.niveau || 0;
+      const cv = el("canvas", { classe: "hud-mc", width: String(182 * 6), height: String(15 * 6), role: "img",
+        "aria-label": "Vie " + (Math.round((f.vie || 0) * 10) / 10).toLocaleString("fr-FR") + " sur " + (f.vieMax || 20) + ", faim " + faim + " sur 20, niveau " + niveau });
+      dessinerHud(cv, vie, faim, niveau, Math.max(0, Math.min(1, f.xp || 0)));
+      return el("div", { classe: "tuile hud", style: "--t:var(--ok)" }, cv);
     };
     const tuilesStats = () => [tuile("Temps de jeu", heures(j.secondes || 0), "var(--cle-violet)"), tuile("Morts", entier(j.morts), "var(--cle-rose)"), tuile("Créatures", entier(j.creatures), "var(--cle-sarcelle)")];
     $("ficheTuiles").replaceChildren(...tuilesStats());
@@ -776,11 +773,46 @@
       el("span", { classe: "puce", texte: MODES[f.mode] || "Survie" }),
       el("span", { classe: "puce", texte: dim + (f.pos ? " · " + f.pos.join(" ") : "") }));
     $("ficheTuiles").replaceChildren(
-      tuileIcones("Vie", "vie", f.vie, f.vieMax, "#e04848"),
-      tuileIcones("Faim", "faim", f.faim, 20, "var(--attente)"),
-      tuileXp(f.niveau || 0, f.xp),
+      tuileHud(f),
       ...tuilesStats());
     dessinerStuff(f, j);
+  }
+
+  const chargerImage = (src) => new Promise((ok, ko) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => ok(i); i.onerror = ko; i.src = src; });
+  async function dessinerHud(cv, vie, faim, niveau, part) {
+    const base = MCASSET + versionMc() + "/assets/minecraft/textures/", noms = ["heart/container", "heart/full", "heart/half", "food_empty", "food_full", "food_half", "experience_bar_background", "experience_bar_progress"];
+    let im;
+    try {
+      im = Object.fromEntries(await Promise.all([...noms.map((n) => chargerImage(base + "gui/sprites/hud/" + n + ".png").then((i) => [n, i])),
+        chargerImage(base + "font/ascii.png").then((i) => ["ascii", i])]));
+    } catch (e) { return; }
+    const c = cv.getContext("2d");
+    c.imageSmoothingEnabled = false; c.setTransform(6, 0, 0, 6, 0, 0);
+    const poser = (n, x, y) => c.drawImage(im[n], x, y);
+    for (let k = 0; k < 10; k++) {
+      poser("heart/container", k * 8, 0);
+      if (vie >= 2 * k + 2) poser("heart/full", k * 8, 0); else if (vie === 2 * k + 1) poser("heart/half", k * 8, 0);
+      const x = 182 - 9 - k * 8;   // les cuisses partent de la droite
+      poser("food_empty", x, 0);
+      if (faim >= 2 * k + 2) poser("food_full", x, 0); else if (faim === 2 * k + 1) poser("food_half", x, 0);
+    }
+    poser("experience_bar_background", 0, 10);
+    const plein = Math.round(part * 182);
+    if (plein > 0) c.drawImage(im.experience_bar_progress, 0, 0, plein, 5, 0, 10, plein, 5);
+    if (niveau <= 0) return;   // comme en jeu : pas de chiffre au niveau 0
+    const texte = String(niveau), large = texte.length * 6;
+    const teinte = (couleur) => {
+      const o = document.createElement("canvas"); o.width = large; o.height = 8;
+      const g = o.getContext("2d"); g.imageSmoothingEnabled = false;
+      [...texte].forEach((ch, i) => { const code = ch.charCodeAt(0); g.drawImage(im.ascii, (code % 16) * 8, Math.floor(code / 16) * 8, 5, 8, i * 6, 0, 5, 8); });
+      g.globalCompositeOperation = "source-in"; g.fillStyle = couleur; g.fillRect(0, 0, large, 8);
+      return o;
+    };
+    // Le chiffre est une fois et demie plus grand qu'en jeu, pour se lire aussi sur téléphone ; posé sur la barre.
+    const e = 1.5;
+    const noir = teinte("#000"), vert = teinte("#80ff20"), x = (182 - large * e) / 2, y = 11 - 7 * e;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) c.drawImage(noir, x + dx * e, y + dy * e, large * e, 8 * e);
+    c.drawImage(vert, x, y, large * e, 8 * e);
   }
 
   function choisirOnglet(stuff) {

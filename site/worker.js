@@ -108,8 +108,39 @@ const pageDe = (id) => pageServeur.replace('<meta name="cloudex-serveur" content
 const reponsePage = (req, id) => new Response(req.method === "HEAD" ? null : pageDe(id), { headers: { ...ENTETES_PAGE, "Content-Security-Policy": CSP_SERVEUR, "X-Robots-Tag": "noindex" } });
 const PAGES_RESERVEES = new Set(["telecharger", "api", "apercu.jpg", "index.html"]);
 
+// Icône d'inventaire d'un bloc (coffre, terre cuite…), dessiné en 3D par le jeu : le rendu du wiki
+// Minecraft (« Invicon_<nom anglais>.png »), relayé ici parce que le wiki refuse d'être affiché sur
+// une autre origine. Gardé 30 jours dans le cache de Cloudflare ; seul un défaut de cache compte
+// dans la limite d'appels.
+const NOM_ICONE = /^[A-Za-z0-9_'().,!-]{1,80}$/;
+async function icone(req, env, url) {
+  const nom = url.searchParams.get("nom") || "";
+  if (!NOM_ICONE.test(nom)) return new Response(null, { status: 400 });
+  const cle = new Request("https://cloudex.exemple.com/api/icone?nom=" + encodeURIComponent(nom));
+  const cache = caches.default;
+  const garde = await cache.match(cle);
+  if (garde) return garde;
+  if (env.LIMITE_TABLEAU) {
+    const { success } = await env.LIMITE_TABLEAU.limit({ key: ipVisiteur(req) });
+    if (!success) return new Response(null, { status: 429 });
+  }
+  let r;
+  try {
+    r = await fetch("https://minecraft.wiki/images/Invicon_" + encodeURIComponent(nom) + ".png", { headers: { "User-Agent": "cloudex-site (tableau de bord Minecraft)" } });
+  } catch (e) {
+    return new Response(null, { status: 502 });
+  }
+  const type = r.headers.get("Content-Type") || "";
+  const reponse = r.ok && type.startsWith("image/png")
+    ? new Response(r.body, { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=2592000", "X-Content-Type-Options": "nosniff" } })
+    : new Response(null, { status: 404, headers: { "Cache-Control": "public, max-age=86400" } });
+  await cache.put(cle, reponse.clone());
+  return reponse;
+}
+
 async function api(req, env, url) {
   if (req.method !== "GET") return json({ erreur: "methode" }, 405);
+  if (url.pathname === "/api/icone") return icone(req, env, url);
   if (!env.JEU) return json({ erreur: "indisponible" }, 503);
   if (env.LIMITE_TABLEAU) {
     const { success } = await env.LIMITE_TABLEAU.limit({ key: ipVisiteur(req) });
