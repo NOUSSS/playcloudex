@@ -585,6 +585,9 @@ namespace SurvieGifi
         bool accesEnCours;                                              // l'appli se signale au relais (qui peut entrer)
         readonly HashSet<string> demandesVues = new HashSet<string>();  // demandes d'entrée déjà signalées
         readonly Dictionary<string, object> etatsAutres = new Dictionary<string, object>();   // id → résumé (liste des serveurs)
+        // id → dernier /etat lu et son heure : un serveur qu'on vient de quitter garde son résumé dans la
+        // liste, et celui qu'on rouvre s'affiche tout de suite (le sondage le remet à jour juste après).
+        readonly Dictionary<string, Tuple<DateTime, Dictionary<string, object>>> derniersEtats = new Dictionary<string, Tuple<DateTime, Dictionary<string, object>>>();
         bool personnagesEnCours;                // Sons of the Forest : envoi du personnage de ce joueur (EnvoiPersonnages)
         DateTime prochainsPersonnages;
         bool suppressionEnCours;                // l'admin supprime le serveur affiché
@@ -1133,7 +1136,20 @@ namespace SurvieGifi
             prochainSondage = prochainesInfos = DateTime.Now;
             Journal("[Appli] Serveur affiché : " + s.Nom + ".");
             if (string.IsNullOrEmpty(moi.Pseudo)) DemanderPseudo();
+            // Retour instantané : ce qu'on savait de ce serveur il y a moins de 2 minutes, en attendant le sondage.
+            Tuple<DateTime, Dictionary<string, object>> connu;
+            if (!apercu && derniersEtats.TryGetValue(s.Id, out connu) && DateTime.Now - connu.Item1 < TimeSpan.FromMinutes(2))
+                MajDistant(connu.Item2);
             EnvoyerEtat();
+        }
+
+        // Dernier état d'un serveur lu au cloud : gardé pour y revenir, et résumé pour la liste.
+        void RetenirEtat(string id, Dictionary<string, object> d)
+        {
+            if (d == null || !d.ContainsKey("generation")) return;
+            derniersEtats[id] = Tuple.Create(DateTime.Now, d);
+            try { etatsAutres[id] = Resume(d); }
+            catch { }
         }
 
         // Code d'accès tapé par le joueur : le Worker dit à quel serveur il correspond.
@@ -1705,6 +1721,7 @@ namespace SurvieGifi
                     {
                         var r = await Task.Run(() => Nuage.Appeler("GET", "/etat", null, null, null, 15000, s.Code));
                         resume = Resume(r.Donnees);
+                        RetenirEtat(s.Id, r.Donnees);
                         if (!s.Sotf && !s.Palworld) { SignalerEnvies(s.Id, r.Donnees); SignalerDemandes(s.Id, r.Donnees); }
                     }
                     catch (ServeurSupprimeException ex) { ServeurSupprime(s, ex.Nom); continue; }
@@ -1746,6 +1763,7 @@ namespace SurvieGifi
             if (affiche && !apercu && !PeutChanger()) return false;
             MesServeurs.Liste.RemoveAll(x => x.Id == s.Id);
             etatsAutres.Remove(s.Id);
+            derniersEtats.Remove(s.Id);
             if (!apercu)
             {
                 try
@@ -2387,6 +2405,7 @@ namespace SurvieGifi
             try
             {
                 var r = await Task.Run(() => Nuage.Appeler("GET", "/etat", null, null, null, 15000, s.Code));
+                RetenirEtat(s.Id, r.Donnees);
                 if (s != actuel) return;   // on a changé de serveur pendant l'appel
                 NuageOk();
                 if (jeton == null) MajDistant(r.Donnees);
