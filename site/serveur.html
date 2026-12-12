@@ -216,6 +216,93 @@
   .fenetre .sous-onglets { margin-top: 0; }
   .paldex li.pas-vu .pal-icone img { filter: brightness(0) invert(.32); opacity: .7; }
   .paldex li.pas-vu b { color: var(--texte-3); }
+  /* Paldex : pastille du nombre de pals qu'on a, case ouvrable (bouton étendu sur toute la case), filtres
+     (recherche, éléments, aptitudes au travail ; repliés derrière « Filtres » sur téléphone). */
+  .paldex li { position: relative; }
+  .pdx-icone { position: relative; display: block; width: 52px; height: 52px; }
+  .pdx-nb { position: absolute; right: -6px; bottom: -6px; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; background: var(--survol);
+    border: 2px solid var(--tableau); color: var(--texte); font-family: var(--dymo); font-weight: 800; font-size: 12px; line-height: 18px; text-align: center; }
+  .paldex li.ouvrable { transition: border-color .12s, background-color .12s, transform 140ms var(--ease-out, cubic-bezier(.23, 1, .32, 1)); }
+  .paldex li.ouvrable:active { transform: scale(.98); }
+  .pdx-ouvrir { position: absolute; inset: -2px; width: auto; border: 0; border-radius: 8px; background: none; cursor: pointer; }
+  .pdx-ouvrir:focus-visible { outline: 2px solid var(--cle); outline-offset: 2px; }
+  .pdx-filtres { display: grid; gap: 10px; margin: 0 0 14px; }
+  .pdx-ligne { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+  .pdx-ligne .sous-onglets { margin: 0; }
+  .pdx-filtres.seul { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+  .pdx-outils { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+  .pdx-cherche { width: 200px; height: 40px; padding: 0 12px; border-radius: 8px; border: 2px solid var(--filet); background: var(--tableau); color: var(--texte); font: inherit; font-weight: 500; }
+  .pdx-cherche::placeholder { color: var(--texte-3); }
+  .pdx-cherche:focus { outline: none; border-color: var(--cle); }
+  .pdx-effacer, .pdx-plus { height: 40px; padding: 0 14px; border-radius: 8px; border: 2px solid var(--filet); background: none; color: var(--texte-2); font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .pdx-effacer[hidden], .pdx-plus { display: none; }
+  .pdx-groupes { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+  .pdx-groupe { display: flex; flex-wrap: wrap; gap: 4px; }
+  .pdx-puce { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border-radius: 8px; border: 2px solid var(--filet); background: var(--tableau); cursor: pointer;
+    transition: border-color .12s, background-color .12s, transform 120ms var(--ease-out, cubic-bezier(.23, 1, .32, 1)); }
+  .pdx-puce img { display: block; opacity: .6; transition: opacity .12s; }
+  .pdx-puce[aria-pressed="true"] { border-color: var(--cle); background: color-mix(in srgb, var(--cle) 22%, var(--tableau)); }
+  .pdx-puce[aria-pressed="true"] img { opacity: 1; }
+  .pdx-puce:active { transform: scale(.94); }
+  .pdx-puce:focus-visible, .pdx-effacer:focus-visible, .pdx-plus:focus-visible { outline: 2px solid var(--cle); outline-offset: 2px; }
+  @media (hover: hover) and (pointer: fine) {
+    .paldex li.ouvrable:hover { border-color: var(--bord); background: var(--survol); }
+    .pdx-puce:hover { border-color: var(--bord); } .pdx-puce:hover img { opacity: 1; }
+    .pdx-effacer:hover, .pdx-plus:hover { color: var(--texte); background: var(--survol); }
+  }
+  .pdx-vide { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 0; color: var(--texte-2); font-weight: 600; }
+  /* Fenêtre d'un pal : l'espèce, puis les pals de chacun (cartes de la fiche). */
+  .pdx-fenetre { display: grid; gap: 14px; }
+  .pdx-fenetre h3 { margin: 6px 0 0; }
+  .pdx-retour { justify-self: start; margin: 0; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; cursor: pointer; }
+  .pdx-espece { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 14px; }
+  .pdx-espece .pw-espece { margin-bottom: 8px; font-size: 14px; }
+  .pdx-chiffres { display: flex; gap: 6px; }
+  .pdx-chiffres div { min-width: 96px; padding: 6px 12px; background: var(--pw-case); border-radius: 6px; }
+  .pdx-chiffres dt { font-size: 11px; font-weight: 700; color: var(--pw-texte-2); }
+  .pdx-chiffres dd { font-family: var(--dymo); font-weight: 800; font-size: 18px; line-height: 24px; }
+  .pdx-chiffres .tetes { display: flex; gap: 4px; padding: 2px 0; }
+  .pdx-qui { display: flex; align-items: center; gap: 8px; }
+  .pdx-qui .compte { color: var(--texte-3); font-weight: 600; }
+  .badge.lieu { background: var(--pw-case); color: var(--pw-texte-2); }
+  @media (max-width: 640px) {
+    .pdx-outils { width: 100%; margin-left: 0; order: -1; }
+    .pdx-cherche { flex: 1; width: auto; min-width: 0; }
+    .pdx-plus { display: block; }
+    .pdx-groupes:not(.ouvert) { display: none; }
+    .pdx-espece { grid-template-columns: 64px minmax(0, 1fr); }
+    .pdx-espece .pw-portrait { width: 64px; height: 64px; }
+    .pdx-chiffres { grid-column: 1 / -1; }
+    .pdx-chiffres div { flex: 1; min-width: 0; }
+  }
+
+  /* Animations des écrans de Palworld (règles d'Emil Kowalski : transform et opacity seulement, ease-out
+     franc, moins de 300 ms pour ce qui répond à un geste, rien sur ce qu'on refait sans cesse comme filtrer).
+     - Passifs les plus rares (rangs 4 et 5, turquoise) : un reflet passe de gauche à droite toutes les
+       6 secondes, d'un passif à l'autre, comme la lumière sur l'écran du pal en jeu.
+     - Effet d'un passif : il glisse en place quand on le choisit ; un passif enfoncé rétrécit un peu.
+     - Cartes des pals dans la fenêtre d'un pal : elles arrivent l'une après l'autre (40 ms d'écart).
+     - Bulle d'un objet de l'inventaire : fondu et léger agrandissement depuis l'objet. */
+  .pw-passif { transition: transform 120ms var(--ease-out, cubic-bezier(.23, 1, .32, 1)), box-shadow .12s; }
+  .pw-passif:active { transform: scale(.97); }
+  .pw-passif.r4, .pw-passif.r5 { position: relative; overflow: hidden; isolation: isolate; }
+  .pw-passif.r4::after, .pw-passif.r5::after { content: ""; position: absolute; inset: -2px; z-index: -1; pointer-events: none;
+    background: linear-gradient(105deg, transparent 30%, rgba(200, 255, 248, .34) 48%, rgba(255, 255, 255, .5) 50%, rgba(200, 255, 248, .34) 52%, transparent 70%);
+    transform: translateX(-110%); animation: reflet-passif 6s linear infinite; animation-delay: calc(var(--n, 0) * 120ms); }
+  .pw-passifs > :nth-child(2) { --n: 1; } .pw-passifs > :nth-child(3) { --n: 2; } .pw-passifs > :nth-child(4) { --n: 3; }
+  @keyframes reflet-passif { 0% { transform: translateX(-110%); } 14%, 100% { transform: translateX(110%); } }
+  .pw-effet { transition: opacity 180ms var(--ease-out, cubic-bezier(.23, 1, .32, 1)), transform 180ms var(--ease-out, cubic-bezier(.23, 1, .32, 1)); }
+  @starting-style { .pw-effet { opacity: 0; transform: translateY(-4px); } }
+  .pw-arrive > * { animation: arrivee-pal 240ms var(--ease-out, cubic-bezier(.23, 1, .32, 1)) both; animation-delay: calc(min(var(--i, 0), 8) * 40ms); }
+  @keyframes arrivee-pal { from { opacity: 0; transform: translateY(8px); } }
+  .pw-case:hover .pw-bulle, .pw-case:focus .pw-bulle { transition: opacity 150ms var(--ease-out, cubic-bezier(.23, 1, .32, 1)), transform 150ms var(--ease-out, cubic-bezier(.23, 1, .32, 1)); }
+  @starting-style { .pw-case:hover .pw-bulle, .pw-case:focus .pw-bulle { opacity: 0; transform: translateX(-50%) translateY(3px) scale(.97); } }
+  @media (prefers-reduced-motion: reduce) {
+    .pw-passif.r4::after, .pw-passif.r5::after { animation: none; display: none; }
+    .pw-arrive > * { animation-name: arrivee-pal-douce; }
+    @keyframes arrivee-pal-douce { from { opacity: 0; } }
+    .pw-passif:active, .pdx-puce:active, .paldex li.ouvrable:active { transform: none; }
+  }
   .elements { display: inline-flex; gap: 3px; vertical-align: 1px; margin-left: 4px; }
   .elements i { width: 9px; height: 9px; border-radius: 50%; background: var(--e); }
   .equipe { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
@@ -720,10 +807,11 @@
   </div>
 
   <section id="carte" aria-labelledby="titreCarte" hidden>
-    <div class="titre"><h2 id="titreCarte">Carte</h2><div class="sous-onglets mc-seul" role="tablist" aria-label="Dimension" id="dimensions"></div></div>
+    <div class="titre"><h2 id="titreCarte">Carte</h2><div class="sous-onglets mc-seul" role="tablist" aria-label="Dimension" id="dimensions"></div><div class="sous-onglets pal-seul" role="tablist" aria-label="Carte" id="palCartes"></div></div>
     <div class="carte-corps pal-seul">
       <div class="panneau pal-monde" id="palMonde">
         <div class="pal-plan" id="palPlan"></div>
+        <p class="carte-vide" id="palVide" hidden></p>
         <div class="carte-zoom"><button type="button" id="palPlus" aria-label="Zoomer">+</button><button type="button" id="palMoins" aria-label="Dézoomer">−</button></div>
         <div class="bulle-carte" id="palBulle" hidden></div>
       </div>
@@ -760,6 +848,7 @@
   <section id="progres" aria-labelledby="titreProgres" hidden>
     <div class="titre"><h2 id="titreProgres">Progrès</h2><div class="sous-onglets mc-seul" role="tablist" aria-label="Catégorie" id="categoriesProgres"></div><div class="sous-onglets pal-seul" role="tablist" aria-label="Pals" id="filtresPaldex"></div></div>
     <ol class="progres mc-seul" id="listeProgres"></ol>
+    <div class="pal-seul" id="barrePaldex"></div>
     <ol class="paldex pal-seul" id="paldex"></ol>
     <button type="button" class="bouton voir-plus pal-seul" id="toutPaldex" hidden>Tout le Paldex</button>
   </section>
@@ -958,7 +1047,8 @@
   function ouvrirFenetre(titre, contenu) {
     $("fenetreTitre").textContent = titre;
     $("fenetreCorps").replaceChildren(contenu);
-    $("fenetre").showModal();
+    $("fenetreCorps").scrollTop = 0;
+    if (!$("fenetre").open) $("fenetre").showModal();
     $("fenetreFermer").focus();
   }
   $("fenetreFermer").addEventListener("click", () => $("fenetre").close());
@@ -2010,12 +2100,17 @@
     ["Objets fabriqués", (x) => x.fabrique, (x) => entier(x.fabrique)],
   ];
 
-  // Carte de Palpagos (8192 px chez paldb, 512 px par tuile). Les positions du jeu (x, y de l'écran
-  // de carte) deviennent des fractions de l'image : x vient de l'axe Y du monde, y de l'axe X.
-  const MONDE_MIN_X = -1099400, MONDE_MIN_Y = -724400, MONDE_TAILLE = 1448800;
-  const surCarte = (p) => p && { gauche: (p.x * 459 + 158000 - MONDE_MIN_Y) / MONDE_TAILLE, haut: 1 - (p.y * 459 - 123888 - MONDE_MIN_X) / MONDE_TAILLE };
-  const posTexte = (p) => "X " + p.x + " · Y " + p.y;
-  const vuePal = { taille: 0, tx: 0, ty: 0, niveau: -1, ajustee: false };
+  // Cartes de Palpagos et de l'Arbre-Monde (8192 px chez paldb, 512 px par tuile). Les positions du jeu
+  // (x, y de l'écran de carte) deviennent des fractions de l'image : x vient de l'axe Y du monde, y de
+  // l'axe X. L'Arbre-Monde a son échelle et son origine (position marquée carte: "arbre", palworld.js).
+  const MONDE_MIN_X = -1099400, MONDE_MIN_Y = -724400, MONDE_TAILLE = 1448800, ARBRE_PAS = 1335.144531, ARBRE_TAILLE = 341797;
+  const CARTES_PAL = [["palpagos", "Palpagos"], ["arbre", "Arbre-Monde"]];
+  const carteDe = (p) => (p && p.carte === "arbre" ? "arbre" : "palpagos");
+  const surCarte = (p) => p && (p.carte === "arbre"
+    ? { gauche: (p.x + 127.7) * ARBRE_PAS / ARBRE_TAILLE, haut: 1 - (p.y - 648.7) * ARBRE_PAS / ARBRE_TAILLE }
+    : { gauche: (p.x * 459 + 158000 - MONDE_MIN_Y) / MONDE_TAILLE, haut: 1 - (p.y * 459 - 123888 - MONDE_MIN_X) / MONDE_TAILLE });
+  const posTexte = (p) => "X " + p.x + " · Y " + p.y + (p.carte === "arbre" ? " · Arbre-Monde" : "");
+  const vuePal = { taille: 0, tx: 0, ty: 0, niveau: -1, ajustee: false, carte: null };
   const MAISON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.5 2 11h3v10h5.5v-6h3v6H19V11h3z"/></svg>';
   function placerPlan() {
     const plan = $("palPlan"), boite = $("palMonde").getBoundingClientRect();
@@ -2033,7 +2128,8 @@
       const n = 2 ** niveau, points = [...plan.querySelectorAll(".pal-point")];
       plan.style.gridTemplateColumns = "repeat(" + n + ", 1fr)";
       const tuiles = [];
-      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) tuiles.push(reessayer(el("img", { src: "/api/carte-palworld?z=" + niveau + "&x=" + x + "&y=" + y, alt: "", decoding: "async", loading: "lazy" })));
+      const sorte = vuePal.carte === "arbre" ? "&carte=arbre" : "";
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) tuiles.push(reessayer(el("img", { src: "/api/carte-palworld?z=" + niveau + "&x=" + x + "&y=" + y + sorte, alt: "", decoding: "async", loading: "lazy" })));
       plan.replaceChildren(...tuiles, ...points);
     }
     $("palBulle").hidden = true;
@@ -2046,11 +2142,11 @@
     vuePal.tx = cx - (cx - vuePal.tx) * k; vuePal.ty = cy - (cy - vuePal.ty) * k; vuePal.taille = apres;
     placerPlan();
   }
-  function centrerPal(points, largeur) {
+  function centrerPal(points, largeur, mini) {
     const boite = $("palMonde").getBoundingClientRect();
     if (!points.length || !boite.width) return;
     const g = points.map((p) => p.gauche), h = points.map((p) => p.haut);
-    const etendue = Math.max(Math.max(...g) - Math.min(...g), Math.max(...h) - Math.min(...h), 0.02);
+    const etendue = Math.max(Math.max(...g) - Math.min(...g), Math.max(...h) - Math.min(...h), mini || 0.02);
     vuePal.taille = Math.min(4096, Math.max(Math.max(boite.width, boite.height), (largeur || 0.55) * Math.min(boite.width, boite.height) / etendue));
     const cg = (Math.max(...g) + Math.min(...g)) / 2, ch = (Math.max(...h) + Math.min(...h)) / 2;
     vuePal.tx = boite.width / 2 - cg * vuePal.taille; vuePal.ty = boite.height / 2 - ch * vuePal.taille;
@@ -2062,6 +2158,12 @@
     b.style.left = (r.left + r.width / 2 - boite.left) + "px"; b.style.top = (r.top - boite.top) + "px";
     b.hidden = false;
   }
+  // Palpagos ou l'Arbre-Monde : on change de carte (tuiles, points), la vue se recentre sur ce qu'elle montre.
+  function choisirCartePal(carte) {
+    if (carte === vuePal.carte) return;
+    vuePal.carte = carte; vuePal.niveau = -1; vuePal.ajustee = false;
+    dessinerCartePal();
+  }
   function dessinerCartePal() {
     const j = joueurs;
     if (!j || j.erreur) return;
@@ -2070,19 +2172,29 @@
     const points = [];
     const guildes = Object.fromEntries((j.guildes || []).map((g) => [g.id, g]));
     const bases = (j.bases || []).filter((b) => surCarte(b.position)).sort((a, b) => b.objets - a.objets), basesPlaces = [];
+    // Première fois : la carte où il y a du monde (Palpagos d'abord).
+    if (!vuePal.carte) vuePal.carte = [...bases.map((b) => b.position), ...(j.joueurs || []).map((x) => x.position)].some((p) => p && carteDe(p) === "palpagos") ? "palpagos"
+      : [...bases.map((b) => b.position), ...(j.joueurs || []).map((x) => x.position)].some((p) => p && carteDe(p) === "arbre") ? "arbre" : "palpagos";
+    $("palCartes").replaceChildren(...CARTES_PAL.map(([c, nom]) => {
+      const b = el("button", { type: "button", role: "tab", "aria-selected": String(c === vuePal.carte), texte: nom });
+      b.addEventListener("click", () => choisirCartePal(c));
+      return b;
+    }));
     bases.forEach((b, i) => {
       const s = surCarte(b.position);
       const nom = b.nom || "Base " + (i + 1), g = guildes[b.guilde];
+      b.titre = nom;
+      if (carteDe(b.position) !== vuePal.carte) return;
       const bouton = el("button", { type: "button", classe: "pal-point base", style: "left:" + s.gauche * 100 + "%;top:" + s.haut * 100 + "%", "aria-label": nom });
       bouton.innerHTML = MAISON;
       bouton.addEventListener("click", (e) => { e.stopPropagation(); bullePal(bouton, nom, pluriel(b.objets, "objet"), g ? "Guilde " + g.nom : null, posTexte(b.position)); });
-      plan.append(bouton); points.push(s); b.titre = nom;
+      plan.append(bouton); points.push(s);
       basesPlaces.push(s);
     });
     const places = basesPlaces.slice();
     for (const x of j.joueurs || []) {
       const s = surCarte(x.position);
-      if (!s || s.gauche < 0 || s.gauche > 1 || s.haut < 0 || s.haut > 1) continue;
+      if (!s || carteDe(x.position) !== vuePal.carte || s.gauche < 0 || s.gauche > 1 || s.haut < 0 || s.haut > 1) continue;
       const vert = enJeu(x.nom);
       // Deux joueurs (ou un joueur et sa base) au même endroit : décalés pour qu'on voie chacun.
       const voisins = places.filter((q) => Math.abs(q.gauche - s.gauche) < 0.004 && Math.abs(q.haut - s.haut) < 0.004).length;
@@ -2099,13 +2211,16 @@
     $("palBases").replaceChildren(...bases.map((b) => {
       const s = surCarte(b.position);
       const nom = el("button", { type: "button", classe: "nom" }, el("b", { texte: b.titre }), el("span", { classe: "coord", texte: posTexte(b.position) }));
-      nom.addEventListener("click", () => centrerPal([s], 0.3));
+      nom.addEventListener("click", () => { choisirCartePal(carteDe(b.position)); centrerPal([s], 0.3); });
       const pastille = el("span", { classe: "pastille-poi maison" }); pastille.innerHTML = MAISON;
       return el("li", { classe: "repere" }, pastille, el("span", { style: "min-width:0" }, nom, el("span", { classe: "lien-dim", texte: pluriel(b.objets, "objet") })));
     }));
     if (!bases.length) $("palBases").append(el("li", { classe: "reperes-vide", texte: "Aucune base pour l’instant." }));
+    $("palVide").hidden = points.length > 0;
+    $("palVide").textContent = "Ni joueur ni base " + (vuePal.carte === "arbre" ? "dans l’Arbre-Monde" : "sur Palpagos") + " pour l’instant.";
     retenir("bases", bases.length);
-    if (!vuePal.ajustee) { vuePal.ajustee = true; if (points.length) centrerPal(points); else placerPlan(); }
+    // Un seul point (un joueur seul dans l'Arbre-Monde…) : pas de zoom à fond, on voit les alentours.
+    if (!vuePal.ajustee) { vuePal.ajustee = true; if (points.length) centrerPal(points, 0.55, 0.3); else placerPlan(); }
     else placerPlan();
   }
   {
@@ -2124,63 +2239,229 @@
   }
 
   // Paldex : tous les pals numérotés du jeu ; ceux que personne n'a encore vus en silhouette.
-  let filtrePaldex = "tous";
-  function paldexDe(liste, captures, quiVu) {
+  // Filtres (page et fiche) : vus, possédés ou manquants ; éléments (l'un ou l'autre), aptitudes au
+  // travail (toutes celles choisies), nom ou n°. Un clic sur un pal vu ouvre sa fenêtre (ouvrirEspece).
+  const filtresVides = (statut) => ({ statut, elements: new Set(), travaux: new Set(), texte: "" });
+  const filtresActifs = (F) => F.elements.size + F.travaux.size + (F.texte ? 1 : 0);
+  let filtrePaldex = filtresVides("tous");          // Paldex de la page
+  let filtreFiche = filtresVides("paldex"), filtreFicheDe = null;   // Paldex de la fiche ouverte
+  const sansAccents = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  // { espèce: n } du Worker → Map en minuscules (le jeu écrit parfois la même espèce avec une autre casse).
+  function parEspece(o) {
+    const m = new Map();
+    for (const [k, n] of Object.entries(o || {})) m.set(k.toLowerCase(), (m.get(k.toLowerCase()) || 0) + (n || 0));
+    return m;
+  }
+  const possedesDe = (x) => x._possedes || (x._possedes = parEspece(x.possedes));
+  const capturesDe = (x) => x._captures || (x._captures = parEspece(x.capturesParEspece));
+  // Aptitudes au travail d'une espèce : « 046076114 » = [[4, 6], [7, 6], [11, 4]] (n° de l'aptitude, niveau).
+  let travauxMin = null, travauxSource;
+  function travauxDe(p) {
+    const t = joueurs && joueurs.travaux;
+    if (t !== travauxSource) { travauxSource = t; travauxMin = new Map(Object.entries(t || {}).map(([k, v]) => [k.toLowerCase(), String(v || "")])); }
+    const v = travauxMin.get(p.id.toLowerCase()) || "", r = [];
+    for (let i = 0; i + 2 < v.length; i += 3) r.push([+v.slice(i, i + 2), +v[i + 2]]);
+    return r;
+  }
+  function correspond(p, F) {
+    if (F.elements.size && ![...p.elts].some((l) => F.elements.has(l))) return false;
+    if (F.travaux.size) { const t = new Set(travauxDe(p).map(([n]) => n)); for (const x of F.travaux) if (!t.has(x)) return false; }
+    if (F.texte) { const q = sansAccents(F.texte).replace(/^n°\s*/, ""); if (!sansAccents(p.nom).includes(q) && !p.num.toLowerCase().startsWith(q)) return false; }
+    return true;
+  }
+  // o : captures(p), quiVu(p) → joueurs, et en option possedes(p) (pastille sur l'icône), ouvrir(p),
+  // sansTetes (fiche d'un joueur : ses propres têtes n'apprennent rien).
+  function paldexDe(liste, o) {
     return liste.map((p) => {
-      const vus = quiVu(p), n = captures(p);
-      return el("li", { classe: vus.length ? null : "pas-vu" }, iconePal(p.id),
+      const vus = o.quiVu(p), n = o.captures(p), k = o.possedes ? o.possedes(p) : 0;
+      const li = el("li", { classe: vus.length ? (o.ouvrir ? "ouvrable" : null) : "pas-vu" },
+        el("span", { classe: "pdx-icone" }, iconePal(p.id), k ? el("span", { classe: "pdx-nb", texte: entier(k), "aria-hidden": "true" }) : null),
         el("div", { style: "min-width:0" },
           el("p", { classe: "num" }, "n°" + nb + p.num, elements(p)),
           el("b", { texte: vus.length ? p.nom : "???", title: vus.length ? null : p.nom }),
-          el("p", { classe: "qui" }, vus.length ? [el("span", { classe: "tetes" }, vus.map((x) => teteDe(x.nom, "mini-tete"))), n ? pluriel(n, "capture") : "vu"] : "Pas encore vu")));
+          el("p", { classe: "qui" }, vus.length ? [o.sansTetes ? null : el("span", { classe: "tetes" }, vus.map((x) => teteDe(x.nom, "mini-tete"))),
+            n ? pluriel(n, "capture") : "vu"] : "Pas encore vu")));
+      if (vus.length && o.ouvrir) {
+        const b = el("button", { type: "button", classe: "pdx-ouvrir", "aria-label": p.nom + (k ? ", " + pluriel(k, "pal") + " en ce moment" : "") });
+        b.addEventListener("click", () => o.ouvrir(p));
+        li.append(b);
+      }
+      return li;
     });
   }
-  // Sur la page : trois lignes au plus ; « Tout le Paldex » ouvre la fenêtre, avec les mêmes filtres.
+  // Barre de filtres d'un Paldex, liée à F ; apres() redessine la liste (la barre reste, le champ garde le focus).
+  // Sur téléphone, éléments et aptitudes se replient derrière « Filtres ».
+  function barreFiltres(F, apres, debut) {
+    const effacer = el("button", { type: "button", classe: "pdx-effacer" }, "Effacer");
+    const plus = el("button", { type: "button", classe: "pdx-plus", "aria-expanded": "false" });
+    const maj = () => {
+      const n = filtresActifs(F);
+      effacer.hidden = !n;
+      plus.textContent = "Filtres" + (F.elements.size + F.travaux.size ? " · " + (F.elements.size + F.travaux.size) : "");
+    };
+    const bascule = (ens, cle, image, titre) => {
+      const b = el("button", { type: "button", classe: "pdx-puce", title: titre, "aria-label": titre, "aria-pressed": String(ens.has(cle)) }, image);
+      b.addEventListener("click", () => {
+        if (ens.has(cle)) ens.delete(cle); else ens.add(cle);
+        b.setAttribute("aria-pressed", String(ens.has(cle)));
+        maj(); apres();
+      });
+      return b;
+    };
+    const cherche = el("input", { type: "search", classe: "pdx-cherche", placeholder: "Nom ou n°", "aria-label": "Chercher un pal", autocomplete: "off", spellcheck: "false" });
+    cherche.value = F.texte;
+    cherche.addEventListener("input", () => { F.texte = cherche.value.trim(); maj(); apres(); });
+    const elts = ELEMENTS_ORDRE.map((l, i) => bascule(F.elements, l, imageUi("element", i, 22, ""), ELEMENTS[l][0]));
+    const trav = TRAVAUX.map((t, i) => bascule(F.travaux, i, imageUi("travail", i, 26, ""), t));
+    effacer.addEventListener("click", () => {
+      F.elements.clear(); F.travaux.clear(); F.texte = ""; cherche.value = "";
+      for (const b of [...elts, ...trav]) b.setAttribute("aria-pressed", "false");
+      maj(); apres();
+    });
+    const groupes = el("div", { classe: "pdx-groupes" },
+      el("div", { classe: "pdx-groupe", role: "group", "aria-label": "Éléments" }, elts),
+      el("div", { classe: "pdx-groupe", role: "group", "aria-label": "Aptitudes au travail" }, trav));
+    plus.addEventListener("click", () => {
+      const ouvert = plus.getAttribute("aria-expanded") !== "true";
+      plus.setAttribute("aria-expanded", String(ouvert));
+      groupes.classList.toggle("ouvert", ouvert);
+    });
+    maj();
+    const outils = el("div", { classe: "pdx-outils" }, cherche, plus, effacer);
+    // Sans onglets devant (Paldex de la page, onglets dans le titre) : filtres et recherche sur une ligne.
+    return debut ? el("div", { classe: "pdx-filtres" }, el("div", { classe: "pdx-ligne" }, debut, outils), groupes)
+      : el("div", { classe: "pdx-filtres seul" }, groupes, outils);
+  }
+  const videPaldex = (F, apres) => {
+    const b = el("button", { type: "button", classe: "bouton" }, "Effacer les filtres");
+    b.addEventListener("click", () => { F.elements.clear(); F.travaux.clear(); F.texte = ""; apres(true); });
+    return el("div", { classe: "pdx-vide" }, el("p", { texte: "Aucun pal ne correspond." }), filtresActifs(F) ? b : null);
+  };
+
+  // Sur la page : trois lignes au plus ; « Voir les N pals » ouvre la fenêtre, avec les mêmes filtres.
   function limiterPaldex() {
-    const liste = $("paldex"), cases = [...liste.children];
+    const liste = $("paldex"), cases = [...liste.children].filter((c) => c.tagName === "LI");
     for (const c of cases) c.classList.remove("cache");
     const colonnes = getComputedStyle(liste).gridTemplateColumns.split(" ").filter(Boolean).length || 1;
     cases.forEach((c, i) => c.classList.toggle("cache", i >= colonnes * 3));
-    const total = (NUMEROTES || []).length;
-    $("toutPaldex").hidden = cases.length <= colonnes * 3 && filtrePaldex === "tous" || !cases.length || cases[0].classList.contains("squelette");
-    $("toutPaldex").textContent = "Voir les " + total + " pals";
+    $("toutPaldex").hidden = cases.length <= colonnes * 3 || cases[0].classList.contains("squelette");
+    $("toutPaldex").textContent = "Voir les " + cases.length + " pals";
   }
   window.addEventListener("resize", () => { if (d && d.jeu === "palworld") requestAnimationFrame(limiterPaldex); });
-  $("toutPaldex").addEventListener("click", () => {
-    const corps = el("div");
+  let barrePage = null;
+  function ouvrirToutPaldex() {
+    const onglets = el("div", { classe: "sous-onglets", role: "tablist", "aria-label": "Pals" });
+    const liste = el("ol", { classe: "paldex" });
     const remplir = () => {
-      const { filtres, liste, captures, quiVu } = donneesPaldex();
-      const onglets = el("div", { classe: "sous-onglets", role: "tablist", "aria-label": "Pals" }, filtres.map(([cle, nom, l]) => {
-        const b = el("button", { type: "button", role: "tab", "aria-selected": String(cle === filtrePaldex) }, nom + " ", el("span", { classe: "compte", texte: entier(l.length) }));
-        b.addEventListener("click", () => { filtrePaldex = cle; remplir(); dessinerPaldex(); });
-        return b;
-      }));
-      corps.replaceChildren(onglets, el("ol", { classe: "paldex" }, paldexDe(liste, captures, quiVu)));
+      const { filtres, liste: l, captures, quiVu, possedes } = donneesPaldex();
+      onglets.replaceChildren(...ongletsPaldex(filtres, filtrePaldex, () => remplir()));
+      liste.replaceChildren(...paldexDe(l, { captures, quiVu, possedes, ouvrir: (p) => ouvrirEspece(p, joueurs.joueurs, ouvrirToutPaldex) }));
+      if (!l.length) liste.append(videPaldex(filtrePaldex, () => { corps.replaceChildren(barreFiltres(filtrePaldex, remplir, onglets), liste); remplir(); }));
+      barrePage = null;   // la barre de la page sera refaite avec ces filtres
     };
+    const corps = el("div", null, barreFiltres(filtrePaldex, remplir, onglets), liste);
     remplir();
     ouvrirFenetre("Paldex", corps);
-  });
-  function donneesPaldex() {
-    const j = joueurs;
-    const parJoueur = (j.joueurs || []).map((x) => ({ x, vus: new Set((x.paldex || []).map((id) => id.toLowerCase())), cap: Object.fromEntries(Object.entries(x.capturesParEspece || {}).map(([k, v]) => [k.toLowerCase(), v])) }));
-    const quiVu = (p) => parJoueur.filter((q) => q.vus.has(p.id.toLowerCase())).map((q) => q.x);
-    const captures = (p) => parJoueur.reduce((s, q) => s + (q.cap[p.id.toLowerCase()] || 0), 0);
-    const filtres = [["tous", "Tous", NUMEROTES], ["vus", "Vus", NUMEROTES.filter((p) => quiVu(p).length)], ["manquants", "Manquants", NUMEROTES.filter((p) => !quiVu(p).length)]];
-    return { filtres, liste: (filtres.find((f) => f[0] === filtrePaldex) || filtres[0])[2], captures, quiVu };
   }
-  function dessinerPaldex() {
+  $("toutPaldex").addEventListener("click", ouvrirToutPaldex);
+  $("fenetre").addEventListener("close", () => { if (!barrePage && joueurs && d && d.jeu === "palworld") dessinerPaldex(); });
+  function ongletsPaldex(filtres, F, apres) {
+    return filtres.map(([cle, nom, l]) => {
+      const b = el("button", { type: "button", role: "tab", "aria-selected": String(cle === F.statut) }, nom + " ", el("span", { classe: "compte", texte: entier(l.length) }));
+      b.addEventListener("click", () => { F.statut = cle; apres(); });
+      return b;
+    });
+  }
+  function donneesPaldex() {
+    const j = joueurs, F = filtrePaldex;
+    const parJoueur = (j.joueurs || []).map((x) => ({ x, vus: new Set((x.paldex || []).map((id) => id.toLowerCase())), cap: capturesDe(x), pos: possedesDe(x) }));
+    const quiVu = (p) => parJoueur.filter((q) => q.vus.has(p.id.toLowerCase()) || q.pos.get(p.id.toLowerCase()) > 0).map((q) => q.x);
+    const captures = (p) => parJoueur.reduce((s, q) => s + (q.cap.get(p.id.toLowerCase()) || 0), 0);
+    const possedes = (p) => parJoueur.reduce((s, q) => s + (q.pos.get(p.id.toLowerCase()) || 0), 0);
+    const choisis = NUMEROTES.filter((p) => correspond(p, F));
+    const filtres = [["tous", "Tous", choisis], ["vus", "Vus", choisis.filter((p) => quiVu(p).length)], ["manquants", "Manquants", choisis.filter((p) => !quiVu(p).length)]];
+    return { filtres, liste: (filtres.find((f) => f[0] === F.statut) || filtres[0])[2], captures, quiVu, possedes };
+  }
+  function dessinerPaldex(barreAussi) {
     const j = joueurs;
     if (!j || j.erreur) return;
-    const { filtres, liste, captures, quiVu } = donneesPaldex();
-    $("filtresPaldex").replaceChildren(...filtres.map(([cle, nom, l]) => {
-      const b = el("button", { type: "button", role: "tab", "aria-selected": String(cle === filtrePaldex) }, nom + " ", el("span", { classe: "compte", texte: entier(l.length) }));
-      b.addEventListener("click", () => { filtrePaldex = cle; dessinerPaldex(); });
-      return b;
-    }));
-    $("paldex").replaceChildren(...paldexDe(liste, captures, quiVu));
+    const { filtres, liste, captures, quiVu, possedes } = donneesPaldex();
+    $("filtresPaldex").replaceChildren(...ongletsPaldex(filtres, filtrePaldex, () => dessinerPaldex()));
+    if (!barrePage || barreAussi === true) $("barrePaldex").replaceChildren(barrePage = barreFiltres(filtrePaldex, () => dessinerPaldex()));
+    $("paldex").replaceChildren(...paldexDe(liste, { captures, quiVu, possedes, ouvrir: (p) => ouvrirEspece(p, joueurs.joueurs) }));
+    if (!liste.length) $("paldex").append(videPaldex(filtrePaldex, () => dessinerPaldex(true)));
     $("titreProgres").textContent = "Paldex";
     limiterPaldex();
-    retenir("paldex", $("paldex").querySelectorAll("li:not(.cache)").length);
+    if (!filtresActifs(filtrePaldex)) retenir("paldex", $("paldex").querySelectorAll("li:not(.cache)").length);
+  }
+
+  // Paldex de la fiche d'un joueur : les mêmes filtres, ses captures, combien il en a en ce moment.
+  function dessinerPaldexFiche(j) {
+    if (filtreFicheDe !== j.uuid) { filtreFiche = filtresVides("paldex"); filtreFicheDe = j.uuid; }
+    const F = filtreFiche, sien = new Set((j.paldex || []).map((x) => x.toLowerCase())), cap = capturesDe(j), pos = possedesDe(j);
+    const onglets = el("div", { classe: "sous-onglets", role: "tablist", "aria-label": "Pals" });
+    const liste = el("ol", { classe: "paldex" });
+    const remplir = () => {
+      const choisis = NUMEROTES.filter((p) => correspond(p, F)), id = (p) => p.id.toLowerCase();
+      // Paldex : les espèces inscrites dans son Paldex du jeu (comme la tuile) ; un pal reçu d'un autre
+      // joueur n'y est pas forcément, il reste montré (pas en silhouette) puisqu'il l'a.
+      const filtres = [["paldex", "Paldex", choisis.filter((p) => sien.has(id(p)))], ["possedes", "Possédés", choisis.filter((p) => pos.get(id(p)) > 0)],
+        ["manquants", "Manquants", choisis.filter((p) => !sien.has(id(p)))]];
+      onglets.replaceChildren(...ongletsPaldex(filtres, F, remplir));
+      const l = (filtres.find((f) => f[0] === F.statut) || filtres[0])[2];
+      liste.replaceChildren(...paldexDe(l, { captures: (p) => cap.get(id(p)) || 0, quiVu: (p) => (sien.has(id(p)) || pos.get(id(p)) > 0 ? [j] : []), possedes: (p) => pos.get(id(p)) || 0,
+        ouvrir: (p) => ouvrirEspece(p, [j]), sansTetes: true }));
+      if (!l.length) liste.append(videPaldex(F, () => dessinerPaldexFiche(j)));
+    };
+    $("vueStats").replaceChildren(el("div", { classe: "pdx" }, barreFiltres(F, remplir, onglets), liste));
+    remplir();
+  }
+
+  // Fenêtre d'une espèce : n°, éléments, aptitudes au travail, captures, puis les pals de chacun (équipe,
+  // Palbox ou base) dessinés comme leur écran dans le jeu, lus par /api/pals (une espèce, un joueur).
+  const palsLus = new Map();
+  const LIEUX = { equipe: "Équipe", box: "Palbox", base: "Base" };
+  function ouvrirEspece(p, liste, retour) {
+    const esp = p.id.toLowerCase(), trav = travauxDe(p);
+    const total = (f) => liste.reduce((s, x) => s + f(x), 0);
+    const avec = liste.filter((x) => possedesDe(x).get(esp) > 0);
+    const n = total((x) => possedesDe(x).get(esp) || 0), captures = total((x) => capturesDe(x).get(esp) || 0);
+    const vus = liste.filter((x) => (x.paldex || []).some((id) => id.toLowerCase() === esp) || possedesDe(x).get(esp) > 0);
+    const retourBouton = retour ? el("button", { type: "button", classe: "retour pdx-retour" }, "← Paldex") : null;
+    if (retourBouton) retourBouton.addEventListener("click", retour);
+    const tete = el("div", { classe: "pw-panneau pdx-espece" },
+      iconePal(p.id, "pw-portrait"),
+      el("div", { style: "min-width:0" },
+        el("p", { classe: "pw-espece" }, el("span", { texte: "n°" + nb + p.num }), el("span", { classe: "elts" }, [...p.elts].map(elementPw))),
+        trav.length ? el("ul", { classe: "pw-travail", "aria-label": "Aptitudes au travail" }, trav.map(([t, k]) => el("li", { title: (TRAVAUX[t] || "Travail") + ", niveau " + k },
+          imageUi("travail", t, 26, TRAVAUX[t] || ""), el("b", { texte: String(k) })))) : null),
+      el("dl", { classe: "pdx-chiffres" },
+        el("div", null, el("dt", { texte: "Captures" }), el("dd", { texte: entier(captures) })),
+        el("div", null, el("dt", { texte: "En ce moment" }), el("dd", { texte: entier(n) })),
+        liste.length > 1 ? el("div", null, el("dt", { texte: "Vu par" }), el("dd", null, el("span", { classe: "tetes" }, vus.map((x) => teteDe(x.nom, "mini-tete"))))) : null));
+    const sections = avec.map((x) => {
+      const k = possedesDe(x).get(esp), boite = el("div", { classe: "pw-pals" }, fois(Math.min(k, 3), () => el("article", { classe: "pw-pal pw-panneau squelette", "aria-hidden": "true" })));
+      chargerPals(x, p).then((pals) => {
+        if (!boite.isConnected) return;
+        if (!pals) { boite.replaceChildren(el("p", { classe: "vide", texte: "Ses " + p.nom + " n’ont pas pu être lus." })); return; }
+        boite.replaceChildren(...pals.map((q, i) => { const c = cartePal(q, true); c.style.setProperty("--i", String(i)); return c; }));
+        boite.classList.add("pw-arrive");
+      });
+      return [liste.length > 1 ? el("h3", { classe: "pdx-qui" }, teteDe(x.nom, "mini-tete"), x.nom, el("span", { classe: "compte", texte: entier(k) })) : null, boite];
+    });
+    const rien = el("p", { classe: "vide", texte: liste.length > 1 ? "Personne n’en a en ce moment." : liste[0].nom + " n’en a aucun en ce moment." });
+    ouvrirFenetre(p.nom, el("div", { classe: "pw pdx-fenetre" }, retourBouton, tete, avec.length ? sections.flat() : rien));
+  }
+  // Les pals d'une espèce d'un joueur : lus une fois par sauvegarde du monde ; refusé (trop d'appels)
+  // ou coupé, encore deux essais.
+  function chargerPals(x, p) {
+    const cle = (joueurs.generation || 0) + "/" + x.uuid + "/" + p.id.toLowerCase();
+    if (palsLus.has(cle)) return palsLus.get(cle);
+    const essai = (n) => lire("pals", "&uuid=" + encodeURIComponent(x.uuid) + "&espece=" + encodeURIComponent(p.id)).then((r) => r.pals || [], (e) =>
+      n < 2 && (!e.statut || e.statut === 429 || e.statut >= 500) ? new Promise((ok) => setTimeout(ok, 2500 * (n + 1))).then(() => essai(n + 1)) : null);
+    const promesse = essai(0).then((r) => { if (!r) palsLus.delete(cle); return r; });
+    palsLus.set(cle, promesse);
+    return promesse;
   }
 
   // Fiche d'un joueur de Palworld : son équipe et ses meilleurs pals comme sur leur écran dans le jeu,
@@ -2198,7 +2479,7 @@
   const CADENAS = '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M4 7V5a4 4 0 0 1 8 0v2h1v8H3V7h1Zm2 0h4V5a2 2 0 0 0-4 0v2Z"/></svg>';
   const fichesPal = new Map();
 
-  function cartePal(p) {
+  function cartePal(p, avecLieu) {
     const info = palDe(p.espece), nom = p.surnom || nomPal(p.espece), st = p.stats, a = p.ames || {};
     const effet = el("p", { classe: "pw-effet", "aria-live": "polite", hidden: "" });
     const stat = (titre, v, ame) => el("div", null, el("dt", { texte: titre }),
@@ -2226,6 +2507,7 @@
             p.etoiles ? el("span", { classe: "pw-etoiles", texte: "★".repeat(p.etoiles), title: "Condensé : " + p.etoiles + " étoile" + (p.etoiles > 1 ? "s" : "") }) : null,
             p.alpha ? el("span", { classe: "badge alpha", texte: "Alpha" }) : null, p.rare ? el("span", { classe: "badge rare", texte: "Chanceux" }) : null,
             p.eveil ? el("span", { classe: "badge eveil", texte: "Éveillé" }) : null,
+            avecLieu && LIEUX[p.lieu] ? el("span", { classe: "badge lieu", texte: LIEUX[p.lieu] }) : null,
             p.confiance ? el("span", { classe: "pw-confiance", texte: "♥" + nb + p.confiance, title: "Confiance niveau " + p.confiance }) : null))),
       el("dl", { classe: "pw-stats" }, stat("PV", st && st.pv, a.pv), stat("Attaque", st && st.attaque, a.attaque), stat("Défense", st && st.defense, a.defense), stat("Travail", st && st.travail, a.travail)),
       passifs.length ? el("div", { classe: "pw-passifs" }, passifs) : null, passifs.length ? effet : null,
@@ -2252,7 +2534,7 @@
       equipe.length ? el("div", { classe: "pw-pals" }, places.map((p) => (p ? cartePal(p) : el("div", { classe: "pw-pal pw-panneau libre", texte: "Place libre" }))))
         : el("p", { classe: "vide", texte: "Aucun pal dans l’équipe." }),
       (f.meilleurs || []).length ? el("h3", { texte: "Ses meilleurs pals" }) : null,
-      (f.meilleurs || []).length ? el("div", { classe: "pw-pals" }, f.meilleurs.map(cartePal)) : null));
+      (f.meilleurs || []).length ? el("div", { classe: "pw-pals" }, f.meilleurs.map((p) => cartePal(p, true))) : null));
   }
 
   function casePw(o, sorte) {
@@ -2323,9 +2605,7 @@
     const tuiles = [["Pals", "var(--cle)", entier(j.pals)], ["Captures", "var(--cle-vert)", entier(j.captures)], ["Paldex", "var(--cle-bleu)", entier((j.paldex || []).length) + nb + "/" + nb + NUMEROTES.length],
       ["Boss vaincus", "var(--cle-rose)", entier(j.boss)], ["Tours", "var(--cle-violet)", entier(j.bossTours)], ["Technologies", "var(--cle-jaune)", entier(j.technologies)]];
     $("ficheTuiles").replaceChildren(...tuiles.map(([t, c, v]) => tuileFiche(t, c, v)));
-    const sien = new Set((j.paldex || []).map((x) => x.toLowerCase()));
-    const cap = Object.fromEntries(Object.entries(j.capturesParEspece || {}).map(([k, v]) => [k.toLowerCase(), v]));
-    $("vueStats").replaceChildren(el("ol", { classe: "paldex" }, paldexDe(NUMEROTES.filter((p) => sien.has(p.id.toLowerCase())), (p) => cap[p.id.toLowerCase()] || 0, () => [j])));
+    dessinerPaldexFiche(j);
     const succes = [["Boss des tours", j.bossTours], ["Boss vaincus", j.boss], ["Prédateurs vaincus", j.predateurs], ["Effigies trouvées", j.effigies],
       ["Notes trouvées", j.notes], ["Voyages rapides", j.voyages], ["Zones découvertes", j.zones], ["Donjons terminés", j.donjons],
       ["Camps conquis", j.camps], ["Plateformes pétrolières", j.plateformesPetrolieres], ["Trésors trouvés", j.tresors], ["Poissons pêchés", j.peche],

@@ -1118,7 +1118,7 @@ function palFiche(p) {
   return {
     espece: texteCourt(p.espece, 60), alpha: !!p.alpha, niveau: nombreCourt(p.niveau), surnom: texteCourt(p.surnom, 30), rare: !!p.rare,
     genre: p.genre === "f" || p.genre === "m" ? p.genre : null, etoiles: nombreCourt(p.etoiles), eveil: !!p.eveil, confiance: nombreCourt(p.confiance),
-    place: Number.isFinite(p.place) ? p.place : null,
+    place: Number.isFinite(p.place) ? p.place : null, lieu: ["equipe", "box", "base"].includes(p.lieu) ? p.lieu : null,
     stats: st ? { pv: nombreCourt(st.pv), attaque: nombreCourt(st.attaque), defense: nombreCourt(st.defense), travail: nombreCourt(st.travail) } : null,
     ames: { pv: nombreCourt(a.pv), attaque: nombreCourt(a.attaque), defense: nombreCourt(a.defense), travail: nombreCourt(a.travail) },
     passifs: (p.passifs || []).slice(0, 8).map((x) => ({ id: texteCourt(x.id, 60), nom: texteCourt(x.nom, 60), rang: nombreCourt(x.rang), effet: texteCourt(x.effet, 260) })),
@@ -1168,7 +1168,15 @@ async function mondePalworld(env, id, fichiers) {
       guilde: j.guilde || null,
       meilleurs: (j.meilleurs || []).slice(0, 8).map((p) => ({ espece: texteCourt(p.espece, 60), alpha: !!p.alpha, niveau: p.niveau,
         surnom: texteCourt(p.nom, 30), rare: !!p.rare, rang: p.rang })),
+      // Combien il en a de chaque espèce en ce moment (équipe, Palbox, bases ; alphas compris).
+      possedes: ((j.fiche && j.fiche.tous) || []).reduce((o, p) => {
+        const e = texteCourt(especeDe(p.espece), 60);
+        o[e] = (o[e] || 0) + 1;
+        return o;
+      }, {}),
     })),
+    // Aptitudes au travail de chaque espèce (filtres du Paldex) : 3 chiffres par aptitude (n°, niveau).
+    travaux: Object.fromEntries(Object.entries(w.travaux || {}).slice(0, 400).map(([k, v]) => [texteCourt(k, 60), /^(\d\d\d)+$/.test(v) ? v : ""])),
     guildes: w.guildes.slice(0, 20).map((g) => ({ id: g.id, nom: texteCourt(g.nom, 40), niveauBase: g.niveauBase, bases: g.bases,
       admin: g.admin, membres: [...new Set(g.membres)].filter((u) => connus.has(u)) })),
     bases: w.bases.slice(0, 64).map((b) => ({ nom: b.nom && !/[\u3040-\u30ff\u4e00-\u9fff]/.test(b.nom) ? texteCourt(b.nom, 40) : null, position: b.position, guilde: b.guilde, objets: b.objets })),
@@ -1178,6 +1186,8 @@ async function mondePalworld(env, id, fichiers) {
         surnom: texteCourt(p.nom, 30), rare: p.rare, proprio: p.proprio, rang: p.rang })) },
     constructions: { total: w.constructions.total || 0, sortes: (w.constructions.sortes || []).slice(0, 40) },
     fiches: Object.fromEntries(w.joueurs.slice(0, 64).map((j) => [j.uid, fichePalworld(j)])),
+    // Tous les pals de chacun, détaillés : servis une espèce à la fois par /public/pals.
+    palsDe: Object.fromEntries(w.joueurs.slice(0, 64).map((j) => [j.uid, ((j.fiche && j.fiche.tous) || []).slice(0, 3000).map(palFiche)])),
   };
 }
 
@@ -1187,7 +1197,7 @@ async function joueursPublics(env, id, s) {
   const stub = env.COORD.get(env.COORD.idFromName(id));
   const v = await stub.fetch(new Request("https://coordinateur/etat", { headers: { "x-salon": id } })).then((r) => r.json());
   const jeu = s.jeu || "minecraft";
-  const cle = "https://cache.survie-gifi/public/joueurs/v3/" + id + "/" + v.generation + "-" + (v.majPersonnages || 0);
+  const cle = "https://cache.survie-gifi/public/joueurs/v4/" + id + "/" + v.generation + "-" + (v.majPersonnages || 0);
   const cache = typeof caches !== "undefined" ? caches.default : null;
   if (cache) {
     const deja = await cache.match(cle);
@@ -1751,7 +1761,7 @@ async function routesPubliques(req, env, url) {
     return c ? json(c) : json({ erreur: "absent" }, 404);
   }
   if (url.pathname === "/public/joueurs") {
-    const { fiches, ...r } = await joueursPublics(env, id, s);
+    const { fiches, palsDe, ...r } = await joueursPublics(env, id, s);
     return json(masques.size && Array.isArray(r.joueurs) ? { ...r, joueurs: r.joueurs.filter((j) => !masques.has(String(j.uuid || j.uid || "").toLowerCase())) } : r);
   }
   // Palworld : la fiche d'un joueur (UID du jeu, 32 chiffres hexadécimaux), lue avec les autres.
@@ -1762,6 +1772,17 @@ async function routesPubliques(req, env, url) {
     const r = await joueursPublics(env, id, s);
     const f = r.fiches && Object.prototype.hasOwnProperty.call(r.fiches, uid) ? r.fiches[uid] : null;
     return f ? json({ ...f, generation: r.generation }) : json({ erreur: "absent" }, 404);
+  }
+  // Palworld : les pals d'un joueur d'une espèce (alphas compris), pour le Paldex de sa fiche.
+  if (url.pathname === "/public/pals" && s.jeu === "palworld") {
+    const uid = (url.searchParams.get("uuid") || "").toUpperCase(), espece = url.searchParams.get("espece") || "";
+    if (!/^[0-9A-F]{32}$/.test(uid) || !/^[A-Za-z][A-Za-z0-9_]{0,60}$/.test(espece)) return json({ erreur: "parametres" }, 400);
+    if (masques.has(uid.toLowerCase())) return json({ erreur: "absent" }, 404);
+    const r = await joueursPublics(env, id, s);
+    const tous = r.palsDe && Object.prototype.hasOwnProperty.call(r.palsDe, uid) ? r.palsDe[uid] : null;
+    if (!tous) return json({ erreur: "absent" }, 404);
+    const cible = especeDe(espece).toLowerCase();
+    return json({ espece, generation: r.generation, pals: tous.filter((p) => especeDe(p.espece).toLowerCase() === cible).slice(0, 300) });
   }
   if (url.pathname === "/public/joueur") {
     const uuid = (url.searchParams.get("uuid") || "").toLowerCase();
