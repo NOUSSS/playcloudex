@@ -482,8 +482,8 @@
     let corps;
     if (e === "moi") {
       const joueurs = S.joueurs[s.id] || [];
-      const ligne = S.passage === "attente" ? `<b style="color:var(--attente)">En attente d’un repreneur · 4:32</b> · les joueurs sont prévenus dans le chat`
-        : S.passage === "candidat" ? `<b style="color:var(--ok)">Tom prend le relais</b> · le serveur reste allumé pendant qu’il récupère le monde`
+      const ligne = S.passage === "attente" ? `<b style="color:var(--attente)">En attente de quelqu’un pour prendre la main · 4:32</b> · les joueurs sont prévenus dans le chat`
+        : S.passage === "candidat" ? `<b style="color:var(--ok)">Tom prend la main</b> · le serveur reste allumé pendant qu’il récupère le monde`
         : `<b style="color:var(--ok)">En ligne chez toi</b> depuis 1 h 12`;
       const boutons = S.passage === "attente" ? `<button class="bouton" data-passage="">Annuler</button><button class="bouton principal" data-act="arreter">Arrêter</button>`
         : S.passage === "candidat" ? `<button class="bouton" disabled>Passage en cours…</button>`
@@ -510,8 +510,8 @@
       let phrase, sous, action, milieu = "";
       if (e === "demarrage") { phrase = "Tu prends la clé"; sous = "Le monde arrive sur ce PC."; action = progression(); }
       else if (e === "arret") { phrase = "Tu rends la clé"; sous = "Le monde part dans le cloud. Laisse l’appli ouverte."; action = progression(["Enregistrement du monde", "Envoi du monde", "Envoi du monde"]); }
-      else if (e === "autre" && S.reprise) { phrase = "Tu prends le relais de " + hote; sous = "Le monde arrive pendant qu’il héberge encore. Ça démarre chez toi juste après, à la même adresse."; action = progression(["Récupération du monde", "Récupération du monde", "Démarrage chez toi"]) + `<button class="lien" data-reprise="">Annuler</button>`; }
-      else if (e === "autre" && S.hotePart) { phrase = hote + " veut arrêter"; sous = "Prends le relais : même monde, même adresse, sans attendre."; action = `<button class="bouton principal grand" data-reprise="1">Prendre le relais</button>`; milieu = joueurs.map((j) => tete(j, "g")).join(""); }
+      else if (e === "autre" && S.reprise) { phrase = "Tu prends la main de " + hote; sous = "Le monde arrive pendant qu’il héberge encore. Ça démarre chez toi juste après, à la même adresse."; action = progression(["Récupération du monde", "Récupération du monde", "Démarrage chez toi"]) + `<button class="lien" data-reprise="">Annuler</button>`; }
+      else if (e === "autre" && S.hotePart) { phrase = hote + " veut arrêter"; sous = "Prends la main : même monde, même adresse, sans attendre."; action = `<button class="bouton principal grand" data-reprise="1">Prendre la main</button>`; milieu = joueurs.map((j) => tete(j, "g")).join(""); }
       else if (e === "autre") { phrase = "Chez " + hote; sous = joueurs.length + " en ligne · depuis 25 min"; action = copie("Copier l’adresse") + `<button class="lien" data-act="envie">Je veux héberger après lui</button>`; milieu = joueurs.map((j) => tete(j, "g")).join(""); }
       else {
         phrase = "Personne n’héberge"; sous = s.jeu === "sotf" ? "La partie est dans le cloud." : "Le monde est dans le cloud. Envoyé par Tom à 16:17.";
@@ -541,8 +541,8 @@
     if (!S.modal) return "";
     const v = sauvegardes[S.revenir || 2];
     const m = {
-      passer: ["Passer la main", "Les joueurs sont prévenus dans le chat. Le premier qui clique « Prendre le relais » récupère le monde ; ici, le serveur reste allumé jusqu’à ce qu’il soit prêt.",
-        `<button class="bouton" data-modal="">Annuler</button><button class="bouton principal" data-passage="attente">Proposer le relais</button>`],
+      passer: ["Passer la main", "Les joueurs sont prévenus dans le chat. Le premier qui clique « Prendre la main » récupère le monde ; ici, le serveur reste allumé jusqu’à ce qu’il soit prêt.",
+        `<button class="bouton" data-modal="">Annuler</button><button class="bouton principal" data-passage="attente">Passer la main</button>`],
       revenir: ["Revenir à cette sauvegarde ?", "<b style='color:var(--texte)'>" + v.quand + "</b>, " + (v.ou === "cloud" ? "envoyée par " + v.par : "copie de ce PC") + ". Elle devient le monde de tout le monde ; le monde actuel reste dans les sauvegardes.",
         `<button class="bouton" data-modal="">Annuler</button><button class="bouton principal" data-modal="">Revenir</button>`],
       ajouter: ["Ajouter un serveur", `<input class="champ code" placeholder="XXXX-XXXX-XXXX" style="margin-top:4px">`,
@@ -559,9 +559,9 @@
   const ECRANS = {
     "libre": "Libre", "libre-envie": "Libre, quelqu’un a voulu jouer", "envoi-rate": "Libre, monde pas encore envoyé",
     "demarrage": "Démarrage", "en-ligne": "Chez moi", "demandes": "Chez moi, demandes d’entrée",
-    "passer": "Passer la main (confirmation)", "passage-attente": "Passer la main, en attente", "passage-candidat": "Passer la main, quelqu’un reprend",
+    "passer": "Passer la main (confirmation)", "passage-attente": "Passer la main, en attente", "passage-candidat": "Passer la main, quelqu’un la prend",
     "arret": "Arrêt et envoi", "quitte": "J’ai quitté la partie", "fermer": "Fermer l’appli en hébergeant",
-    "chez-autre": "Chez un autre", "autre-part": "Chez un autre qui veut arrêter", "reprise": "Je prends le relais",
+    "chez-autre": "Chez un autre", "autre-part": "Chez un autre qui veut arrêter", "reprise": "Je prends la main",
     "sauvegardes": "Gérer : sauvegardes", "revenir": "Gérer : revenir à une sauvegarde", "acces": "Gérer : qui peut entrer", "reglages": "Gérer : réglages",
     "survol": "Rail : survol d’un serveur", "ajouter": "Ajouter un serveur",
   };
