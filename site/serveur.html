@@ -1,0 +1,899 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Serveur · Cloudex</title>
+<meta name="robots" content="noindex">
+<meta name="cloudex-serveur" content="">
+<meta name="theme-color" content="#1d1b19">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='58.5 33.5 149 202'%3E%3Cg transform='translate(128 128) rotate(-12) translate(-65.8 -103.4) scale(9.4)'%3E%3Cpath fill='%23f0682a' d='M7 .75 13.25 5v14A2.25 2.25 0 0 1 11 21.25H3A2.25 2.25 0 0 1 .75 19V5Z'/%3E%3Ccircle cx='7' cy='6.7' r='3.45' fill='%23141210'/%3E%3Ccircle cx='7' cy='6.7' r='2.9' fill='%23f4f1ea'/%3E%3Ccircle cx='7' cy='6.7' r='2.25' fill='%234a8af0'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  /* Tableau de bord public d'un serveur (https://cloudex.exemple.com/<id>). Couleurs et direction
+     de l'appli (« le tableau à clés », DESIGN.md à la racine) : mur gris chaud sombre, une couleur
+     de clé par serveur (--cle), nom du serveur et « qui a la clé » sur ruban Dymo. La mise en page
+     est celle d'un tableau de bord : tuiles de chiffres, cartes des joueurs, fil d'activité. */
+  :root {
+    --cle: #f0682a;
+    --cle-orange: #f0682a; --cle-bleu: #4a8af0; --cle-vert: #2d9b5a; --cle-jaune: #f2c12e;
+    --cle-rose: #e8659b; --cle-violet: #9b7cf0; --cle-sarcelle: #2fb3b3;
+    --encre: #141210;
+    --puits: #1d1b19;
+    --mur: #2b2926;
+    --tableau: #242220;
+    --survol: #322f2b;
+    --filet: #3d3934;
+    --bord: #5e5850;
+    --texte: #f4f1ea;
+    --texte-2: #b0a99e;
+    --texte-3: #8f887e;
+    --ruban: #121110;
+    --ok: #6cc28a;
+    --attente: #f0b43c;
+    --dymo: "Archivo", "Segoe UI", sans-serif;
+    --police: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --pixel: "Pixelify Sans", "Segoe UI", sans-serif;
+    --mono: "Cascadia Mono", "Cascadia Code", ui-monospace, Consolas, monospace;
+    --sortie: cubic-bezier(.16, 1, .3, 1);
+    --marge: clamp(16px, 4vw, 40px);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; scrollbar-color: var(--bord) var(--puits); }
+  body { margin: 0; background: var(--puits); color: var(--texte); font-family: var(--police); font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+  ::selection { background: var(--cle); color: var(--encre); }
+  a { color: inherit; }
+  :focus-visible { outline: 2px solid var(--cle); outline-offset: 2px; border-radius: 4px; }
+  h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
+  li { list-style: none; }
+  [hidden] { display: none !important; }
+  .dymo { display: inline-block; background: var(--ruban); color: var(--texte); font-family: var(--dymo); font-stretch: 125%; font-weight: 800; padding: 2px 10px; box-shadow: 0 1px 2px rgba(0, 0, 0, .5); white-space: nowrap; }
+
+  /* Barre du haut */
+  .haut { position: sticky; top: 0; z-index: 5; background: var(--puits); border-bottom: 1px solid var(--filet); }
+  .haut-dedans { max-width: 1320px; margin: 0 auto; padding: 14px var(--marge); display: flex; align-items: center; gap: 20px; }
+  .marque { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; flex: none; }
+  .marque svg { width: 20px; height: 28px; }
+  .marque span { font-family: var(--dymo); font-weight: 700; font-size: 15px; color: var(--texte-2); }
+  .haut .dymo { font-size: 20px; line-height: 26px; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; }
+  .onglets { display: flex; gap: 4px; margin-left: auto; }
+  .onglets a { padding: 6px 12px; border-radius: 4px; text-decoration: none; color: var(--texte-2); font-weight: 600; transition: background-color .12s, color .12s; }
+  .onglets a:hover { background: var(--survol); color: var(--texte); }
+  .onglets a[aria-current] { background: var(--survol); color: var(--texte); }
+  .bouton { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 4px; border: 1px solid var(--bord); background: transparent; color: var(--texte); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; white-space: nowrap; transition: background-color .12s; }
+  .bouton:hover { background: var(--survol); }
+  .bouton.principal { background: var(--cle); border-color: var(--cle); color: var(--encre); }
+  .bouton.principal:hover { background: color-mix(in srgb, var(--cle) 86%, #fff); }
+
+  main { max-width: 1320px; margin: 0 auto; padding: 24px var(--marge) 48px; }
+
+  /* Tuiles de chiffres */
+  .tuiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  .tuile { position: relative; overflow: hidden; background: var(--tableau); border: 2px solid var(--t, var(--bord)); border-radius: 8px; padding: 16px 18px 18px; min-height: 104px; }
+  .tuile h2 { font-size: 12px; line-height: 16px; font-weight: 700; color: var(--texte-2); letter-spacing: .02em; }
+  .tuile .chiffre { margin-top: 8px; font-family: var(--dymo); font-stretch: 90%; font-weight: 800; font-size: 34px; line-height: 38px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tuile .sous { margin-top: 2px; color: var(--texte-3); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tuile svg.fond { position: absolute; right: -8px; bottom: -14px; width: 92px; height: 92px; color: var(--t, var(--bord)); opacity: .14; }
+  .tuile.etat .chiffre { color: var(--cle); }
+  .tuile.etat.libre .chiffre { color: var(--texte); }
+
+  /* Colonnes */
+  .colonnes { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; margin-top: 28px; align-items: start; }
+  .titre { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+  .titre h2 { font-size: 18px; line-height: 24px; font-weight: 700; }
+  .titre p { color: var(--texte-3); font-size: 13px; }
+  section + section { margin-top: 32px; }
+  .panneau { background: var(--tableau); border: 1px solid var(--filet); border-radius: 8px; }
+  .colonne-droite > * + * { margin-top: 16px; }
+  .vide { color: var(--texte-3); padding: 16px 0; }
+
+  /* Cartes des joueurs */
+  .cartes { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+  .carte { background: var(--tableau); border: 1px solid var(--filet); border-radius: 8px; padding: 14px; transition: border-color .12s; }
+  .carte:hover { border-color: var(--bord); }
+  .carte.en-jeu { border-color: color-mix(in srgb, var(--ok) 60%, var(--filet)); }
+  .carte-tete { display: flex; align-items: center; gap: 12px; }
+  .tete { width: 44px; height: 44px; flex: none; border-radius: 6px; background: var(--mur); display: grid; place-items: center; overflow: hidden; font-family: var(--dymo); font-weight: 800; font-size: 20px; color: var(--texte-2); image-rendering: pixelated; }
+  .tete img { width: 100%; height: 100%; display: block; }
+  .carte .nom { font-weight: 700; font-size: 15px; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .carte .vu { color: var(--texte-3); font-size: 12px; line-height: 16px; }
+  .carte .vu.vert { color: var(--ok); font-weight: 600; }
+  .mini { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 12px; }
+  .mini div { background: var(--puits); border: 1px solid var(--filet); border-radius: 6px; padding: 6px 4px; text-align: center; }
+  .mini dt { font-size: 11px; line-height: 14px; color: var(--texte-3); }
+  .mini dd { font-family: var(--dymo); font-weight: 800; font-size: 17px; line-height: 22px; }
+
+  /* Classements */
+  .classements { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .classement { padding: 14px 16px; }
+  .classement h3 { font-size: 13px; font-weight: 700; color: var(--texte-2); margin-bottom: 6px; }
+  .classement li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--filet); }
+  .classement li:first-child { border-top: 0; }
+  .classement .rang { font-family: var(--dymo); font-weight: 800; color: var(--texte-3); }
+  .classement li:first-child .rang { color: var(--cle); }
+  .classement .qui { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .classement .qui > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mini-tete { position: relative; width: 22px; height: 22px; flex: none; border-radius: 4px; background: var(--mur); display: grid; place-items: center; overflow: hidden; font-size: 11px; font-weight: 700; color: var(--texte-2); }
+  .mini-tete img, .pastille img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; image-rendering: pixelated; }
+  .classement .val { font-weight: 700; }
+  a.qui, a.lien-joueur { color: inherit; text-decoration: none; }
+  a.qui:hover span:last-child, a.lien-joueur:hover b, a.lien-joueur:hover { text-decoration: underline; text-underline-offset: 2px; }
+  a.pastille-lien { display: block; text-decoration: none; }
+
+  /* Rejoindre */
+  .rejoindre { padding: 16px; }
+  .rejoindre h2 { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
+  .adresse { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--filet); }
+  .adresse:first-of-type { border-top: 0; }
+  .adresse dt { color: var(--texte-3); font-size: 12px; }
+  .adresse dd { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
+  .copier { height: 28px; padding: 0 10px; font-size: 12px; }
+  .heberger { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--filet); }
+  .heberger p { color: var(--texte-2); margin-bottom: 10px; }
+  .heberger .bouton { width: 100%; }
+  .heberger .aide { margin: 10px 0 0; color: var(--texte-3); font-size: 12px; }
+
+  /* Fil d'activité */
+  .fil { padding: 6px 16px 10px; }
+  .fil-tete { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 0 6px; }
+  .fil-tete h2 { font-size: 16px; font-weight: 700; }
+  .evenement { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px; padding: 10px 0; border-top: 1px solid var(--filet); }
+  .pastille { width: 32px; height: 32px; border-radius: 6px; background: var(--mur); display: grid; place-items: center; font-weight: 700; color: var(--texte-2); position: relative; }
+  .pastille::after { content: ""; position: absolute; right: -2px; bottom: -2px; width: 11px; height: 11px; border-radius: 50%; background: var(--p, var(--bord)); border: 2px solid var(--tableau); z-index: 1; }
+  .evenement p { line-height: 19px; }
+  .evenement b { font-weight: 700; }
+  .evenement time { display: block; color: var(--texte-3); font-size: 12px; line-height: 16px; margin-top: 2px; }
+
+
+  /* Cartes cliquables : la fiche du joueur */
+  a.carte { display: block; text-decoration: none; color: inherit; }
+
+  /* Fiche d'un joueur */
+  .retour { display: inline-flex; align-items: center; gap: 6px; color: var(--texte-2); text-decoration: none; font-weight: 600; margin-bottom: 14px; }
+  .retour:hover { color: var(--texte); }
+  .fiche-tete { display: flex; gap: 22px; align-items: center; padding: 20px 22px; }
+  .corps { width: 104px; height: 168px; flex: none; display: grid; place-items: center; background: var(--mur); border-radius: 8px; overflow: hidden; font-family: var(--dymo); font-weight: 800; font-size: 44px; color: var(--texte-2); }
+  .corps img { height: 156px; image-rendering: pixelated; }
+  .fiche-tete h1 { font-size: 28px; line-height: 34px; font-weight: 700; }
+  .fiche-tete .ligne2 { color: var(--texte-2); margin-top: 2px; }
+  .puces { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .puce { border: 1px solid var(--filet); background: var(--puits); border-radius: 999px; padding: 3px 12px; color: var(--texte-2); font-size: 12px; }
+  .puce.vert { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, var(--filet)); }
+  .tuiles.six { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 16px; }
+  .tuiles.six .tuile { min-height: 92px; padding: 14px 16px; }
+  .tuiles.six .chiffre { font-size: 28px; line-height: 32px; }
+  /* Vie et faim comme dans le jeu : 10 cœurs, 10 cuisses (la faim se vide de gauche à droite, comme en jeu). */
+  /* Vie, faim et niveau : le HUD du jeu redessiné (182 px de large en jeu, rendu 6 fois plus grand). */
+  .tuile.hud { grid-column: 1 / -1; min-height: 0; padding: 18px 12px; display: grid; place-items: center; }
+  .hud-mc { display: block; width: 100%; max-width: 546px; height: auto; aspect-ratio: 182 / 15; }
+  .tuile .sous { margin-top: 8px; font-size: 13px; line-height: 18px; color: var(--texte-2); font-variant-numeric: tabular-nums; }
+  .jauge { height: 6px; border-radius: 3px; background: var(--puits); margin-top: 8px; overflow: hidden; }
+  .jauge i { display: block; height: 100%; background: var(--t, var(--cle)); }
+  .sous-onglets { display: inline-flex; gap: 4px; margin: 22px 0 14px; padding: 4px; background: var(--tableau); border: 1px solid var(--filet); border-radius: 8px; }
+  .sous-onglets button { font: inherit; font-weight: 600; color: var(--texte-2); background: none; border: 0; border-radius: 5px; padding: 6px 14px; cursor: pointer; }
+  .sous-onglets button:hover { color: var(--texte); background: var(--survol); }
+  .sous-onglets button[aria-selected="true"] { color: var(--texte); background: var(--survol); }
+  .stuff { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+
+  /* L'inventaire, dessiné comme en jeu (comme dans l'appli) : panneau gris clair, cases creusées */
+  .inv-mc { display: inline-grid; gap: 4px; padding: 8px 10px 10px; background: #c6c6c6; border-radius: 3px; box-shadow: inset 2px 2px 0 #fff, inset -2px -2px 0 #555, 0 0 0 2px #000; }
+  .inv-mc h3 { font: 400 14px/18px var(--pixel); color: #404040; }
+  .inv-haut { display: flex; gap: 10px; align-items: flex-start; }
+  .grille-inv { display: grid; grid-template-columns: repeat(9, 36px); }
+  .grille-inv.col { grid-template-columns: 36px; }
+  .grille-inv.barre { margin-top: 8px; }
+  .apercu-corps { width: 106px; height: 144px; background: #000; box-shadow: inset 2px 2px 0 #373737, inset -2px -2px 0 #fff; display: grid; place-items: center; overflow: hidden; }
+  .apercu-corps img { height: 132px; image-rendering: pixelated; }
+  .slot { position: relative; width: 36px; height: 36px; background: #8b8b8b; box-shadow: inset 2px 2px 0 #373737, inset -2px -2px 0 #fff; display: grid; place-items: center; }
+  .slot.choisi { z-index: 1; outline: 2px solid #fff; }
+  .slot > img { width: 32px; height: 32px; image-rendering: pixelated; }
+  .slot .lettre { font: 600 13px var(--pixel); color: #373737; }
+  .slot .vide-fond { width: 24px; height: 24px; opacity: .35; }
+  /* Nombre d'objets : police du jeu (font/ascii.png) en blanc, ombre gris foncé, 2 px par pixel du jeu, coin bas droit comme en jeu. */
+  .slot .nb { position: absolute; right: 0; bottom: 0; image-rendering: pixelated; pointer-events: none; }
+  .slot .nb.repli { right: 1px; bottom: -1px; font: 400 15px/16px var(--pixel); color: #fff; text-shadow: 2px 2px 0 #3f3f3f; }
+  .slot .usure { position: absolute; left: 4px; bottom: 3px; width: 28px; height: 4px; background: #000; }
+  .slot .usure i { display: block; height: 2px; }
+  .slot .reflet { position: absolute; inset: 2px; pointer-events: none; background: repeating-linear-gradient(-45deg, rgba(160, 90, 255, 0) 0 10px, rgba(185, 120, 255, .6) 16px, rgba(160, 90, 255, 0) 22px 32px); background-size: 64px 64px; mix-blend-mode: screen; -webkit-mask-size: 32px 32px; mask-size: 32px 32px; -webkit-mask-position: center; mask-position: center; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; animation: reflet 2.6s linear infinite; }
+  @keyframes reflet { from { background-position: 0 0; } to { background-position: -64px -64px; } }
+  .bulle { display: none; position: absolute; z-index: 10; left: 30px; top: -6px; width: max-content; max-width: 260px; padding: 5px 8px 6px; background: rgba(16, 0, 16, .96); border: 2px solid #100010; box-shadow: inset 0 0 0 2px #2d0b5e; color: #fff; font: 13px/1.35 var(--police); pointer-events: none; }
+  .slot:hover .bulle, .slot:focus .bulle { display: block; }
+  .bulle .titre-objet { font: 15px/1.3 var(--pixel); }
+  .bulle .titre-objet.ench { color: #55ffff; } .bulle .titre-objet.nomme { font-style: italic; }
+  .bulle .gris { color: #aaaaaa; } .bulle .id { color: #555555; font-size: 12px; }
+
+  .stats-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+  .stats-liste div { background: var(--tableau); border: 1px solid var(--filet); border-radius: 8px; padding: 12px 14px; }
+  .stats-liste dt { color: var(--texte-3); font-size: 12px; }
+  .stats-liste dd { font-family: var(--dymo); font-weight: 800; font-size: 22px; line-height: 28px; margin-top: 2px; }
+  .note { color: var(--texte-3); font-size: 12px; margin-top: 12px; }
+  .bas { max-width: 1320px; margin: 0 auto; padding: 20px var(--marge) 32px; color: var(--texte-3); font-size: 12px; border-top: 1px solid var(--filet); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+  .bas a { color: var(--texte-2); }
+
+  .absent { max-width: 560px; margin: 12vh auto; text-align: center; color: var(--texte-2); }
+  .absent h1 { font-family: var(--dymo); font-size: 28px; color: var(--texte); margin-bottom: 8px; }
+
+  @media (min-width: 1081px) {
+    .inv-mc { zoom: 1.5; }   /* inventaire à l'échelle de la page sur un grand écran */
+  }
+  @media (max-width: 1080px) {
+    .colonnes { grid-template-columns: 1fr; }
+    .tuiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tuiles.six { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 640px) {
+    .onglets { display: none; }
+    .haut .dymo { font-size: 16px; line-height: 22px; max-width: 46vw; }
+    .marque span { display: none; }
+    .tuile .chiffre { font-size: 26px; line-height: 30px; }
+    .tuiles { gap: 10px; }
+    .classements { grid-template-columns: 1fr; }
+    .cartes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .mini { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .mini div:nth-child(3) { display: none; }
+    .tuiles.six { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .tuiles.six .tuile:not(.hud) { padding: 12px; }
+    .tuiles.six .chiffre { font-size: 24px; line-height: 28px; }
+    .fiche-tete { flex-direction: column; align-items: flex-start; }
+    .grille-inv { grid-template-columns: repeat(9, 34px); }
+    .slot { width: 34px; height: 34px; }
+    .apercu-corps { display: none; }
+    .inv-mc { padding: 6px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="logo" viewBox="58.5 33.5 149 202">
+      <g transform="translate(128 128) rotate(-12) translate(-65.8 -103.4) scale(9.4)">
+        <path fill="#b8471a" transform="translate(.5 .6)" d="M7 .75 13.25 5v14A2.25 2.25 0 0 1 11 21.25H3A2.25 2.25 0 0 1 .75 19V5Z"/>
+        <path fill="#f0682a" d="M7 .75 13.25 5v14A2.25 2.25 0 0 1 11 21.25H3A2.25 2.25 0 0 1 .75 19V5Z"/>
+        <circle cx="7" cy="6.7" r="3.45" fill="#141210"/>
+        <circle cx="7" cy="6.7" r="2.9" fill="#f4f1ea"/>
+        <circle cx="7" cy="6.7" r="2.25" fill="#4a8af0"/>
+        <g fill="#f4f1ea"><circle cx="5" cy="15.7" r="1.75"/><circle cx="7.1" cy="14.6" r="2.3"/><circle cx="9.2" cy="15.7" r="1.75"/><rect x="3.25" y="15.6" width="7.7" height="1.9" rx=".95"/></g>
+      </g>
+    </symbol>
+    <!-- Porte-clés de l'appli : plein quand quelqu'un a la clé -->
+    <symbol id="i-cle" viewBox="0 0 14 22"><path d="M7 .75 13.25 5v14A2.25 2.25 0 0 1 11 21.25H3A2.25 2.25 0 0 1 .75 19V5Z" fill="currentColor"/><circle cx="7" cy="6.7" r="2.4" fill="var(--tableau)"/></symbol>
+    <symbol id="i-joueurs" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4" fill="currentColor"/><path d="M1 21c0-4.4 3.6-7 8-7s8 2.6 8 7z" fill="currentColor"/><circle cx="17.5" cy="9" r="3" fill="currentColor"/><path d="M18 14c3 .3 5 2.5 5 6h-4.5c0-2.4-.6-4.4-.5-6z" fill="currentColor"/></symbol>
+    <symbol id="i-soleil" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="currentColor"/><g stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"/></g></symbol>
+    <symbol id="i-sablier" viewBox="0 0 24 24"><path d="M5 2h14v2c0 3.5-2.5 6-5 8 2.5 2 5 4.5 5 8v2H5v-2c0-3.5 2.5-6 5-8-2.5-2-5-4.5-5-8z" fill="currentColor"/></symbol>
+  </defs>
+</svg>
+
+<header class="haut">
+  <div class="haut-dedans">
+    <a class="marque" href="https://cloudex.exemple.com/" aria-label="Cloudex, le site"><svg aria-hidden="true"><use href="#logo"/></svg><span>Cloudex</span></a>
+    <span class="dymo" id="nom">…</span>
+    <nav class="onglets" aria-label="Sections">
+      <a href="#joueurs">Joueurs</a>
+      <a href="#classements">Classements</a>
+      <a href="#activite">Activité</a>
+    </nav>
+    <a class="bouton principal" id="hebergerHaut" href="#">Héberger</a>
+  </div>
+</header>
+
+<main id="page">
+  <div class="tuiles" aria-live="polite">
+    <div class="tuile etat libre" id="tuileEtat" style="--t: var(--cle)">
+      <h2>Qui a la clé</h2><p class="chiffre" id="etat">…</p><p class="sous" id="etatSous">&nbsp;</p>
+      <svg class="fond" aria-hidden="true"><use href="#i-cle"/></svg>
+    </div>
+    <div class="tuile" style="--t: var(--cle-vert)">
+      <h2>En ligne</h2><p class="chiffre" id="enLigne">–</p><p class="sous" id="enLigneSous">&nbsp;</p>
+      <svg class="fond" aria-hidden="true"><use href="#i-joueurs"/></svg>
+    </div>
+    <div class="tuile" style="--t: var(--cle-bleu)">
+      <h2 id="tuile3Titre">Jour en jeu</h2><p class="chiffre" id="tuile3">–</p><p class="sous" id="tuile3Sous">&nbsp;</p>
+      <svg class="fond" aria-hidden="true"><use href="#i-soleil"/></svg>
+    </div>
+    <div class="tuile" style="--t: var(--cle-violet)">
+      <h2 id="tuile4Titre">Temps de jeu</h2><p class="chiffre" id="tuile4">–</p><p class="sous" id="tuile4Sous">&nbsp;</p>
+      <svg class="fond" aria-hidden="true"><use href="#i-sablier"/></svg>
+    </div>
+  </div>
+
+  <div class="colonnes">
+    <div>
+      <section id="joueurs" aria-labelledby="titreJoueurs">
+        <div class="titre"><h2 id="titreJoueurs">Joueurs</h2><p id="joueursSous"></p></div>
+        <ul class="cartes" id="cartes"></ul>
+        <p class="vide" id="joueursVide">Lecture du monde…</p>
+      </section>
+      <section id="classements" aria-labelledby="titreClassements">
+        <div class="titre"><h2 id="titreClassements">Classements</h2><p id="classementsDate"></p></div>
+        <div class="classements" id="listeClassements"></div>
+      </section>
+    </div>
+
+    <div class="colonne-droite">
+      <div class="panneau rejoindre" id="rejoindre">
+        <h2 id="rejoindreTitre">Rejoindre</h2>
+        <dl id="adresses"></dl>
+        <div class="heberger">
+          <p id="hebergerTexte"></p>
+          <a class="bouton" id="heberger" href="#">Ouvrir dans l’appli</a>
+          <p class="aide" id="aideAppli" hidden>Rien ne s’ouvre ? Il faut Cloudex sur ce PC, lancé au moins une fois depuis sa dernière mise à jour. <a href="https://cloudex.exemple.com/#acces">Télécharger Cloudex</a></p>
+        </div>
+      </div>
+      <section class="panneau fil" id="activite" aria-labelledby="titreActivite">
+        <div class="fil-tete"><h2 id="titreActivite">Dernière activité</h2></div>
+        <ol id="fil"></ol>
+      </section>
+    </div>
+  </div>
+</main>
+
+<main id="fiche" hidden>
+  <a class="retour" href="#">← Tous les joueurs</a>
+  <div class="panneau fiche-tete">
+    <div class="corps" id="ficheCorps" aria-hidden="true"></div>
+    <div style="min-width:0">
+      <h1 id="ficheNom"></h1>
+      <p class="ligne2" id="ficheLigne"></p>
+      <div class="puces" id="fichePuces"></div>
+    </div>
+  </div>
+  <div class="tuiles six" id="ficheTuiles"></div>
+  <div class="sous-onglets" role="tablist" aria-label="Fiche">
+    <button type="button" role="tab" id="ongletStuff" aria-selected="true">Stuff</button>
+    <button type="button" role="tab" id="ongletStats" aria-selected="false">Stats</button>
+  </div>
+  <div id="vueStuff"></div>
+  <div id="vueStats" hidden></div>
+</main>
+
+<footer class="bas">
+  <span>Les joueurs sont lus dans la dernière sauvegarde envoyée au cloud, toutes les 15&nbsp;minutes pendant qu’on joue.</span>
+  <a href="https://cloudex.exemple.com/">Cloudex</a>
+</footer>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  // Identifiant du serveur : mis par le site (page servie à cloudex.exemple.com/<id> ou à l'adresse du serveur).
+  const ID = document.querySelector('meta[name="cloudex-serveur"]').content || location.pathname.replace(/^\/|\/$/g, "");
+  const SONDAGE = 15000;
+  const nb = " ";
+
+  // ---------- outils ----------
+  function el(balise, attributs, ...enfants) {
+    const n = document.createElement(balise);
+    for (const [k, v] of Object.entries(attributs || {})) {
+      if (v == null || v === false) continue;
+      if (k === "classe") n.className = v; else if (k === "texte") n.textContent = v; else n.setAttribute(k, v === true ? "" : v);
+    }
+    for (const e of enfants.flat()) if (e != null && e !== false) n.append(e.nodeType ? e : document.createTextNode(String(e)));
+    return n;
+  }
+  const relatif = new Intl.RelativeTimeFormat("fr", { numeric: "auto" });
+  function ilYa(t, maintenant) {
+    const s = Math.round((t - (maintenant || Date.now())) / 1000), a = Math.abs(s);
+    if (a < 45) return "à l’instant";
+    if (a < 3600) return relatif.format(Math.round(s / 60), "minute");
+    if (a < 86400) return relatif.format(Math.round(s / 3600), "hour");
+    if (a < 30 * 86400) return relatif.format(Math.round(s / 86400), "day");
+    return "le " + new Date(t).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+  }
+  const heure = (t) => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }).replace(":", nb + "h" + nb);
+  const jour = (t) => new Date(t).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" });
+  function duree(ms) {
+    const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+    if (h >= 48) return Math.floor(h / 24) + nb + "j" + nb + (h % 24) + nb + "h";
+    return h ? h + nb + "h" + nb + String(m).padStart(2, "0") : m + nb + "min";
+  }
+  const heures = (s) => (s >= 36000 ? Math.round(s / 3600) : Math.round(s / 360) / 10).toLocaleString("fr-FR") + nb + "h";
+  const entier = (n) => Number(n || 0).toLocaleString("fr-FR");
+  const pluriel = (n, mot) => entier(n) + nb + mot + (n > 1 ? "s" : "");
+
+  // Couleur de clé du serveur, comme dans l'appli (couleurCle) : orange pour Survie Lagon.
+  const COULEURS_CLE = ["#f0682a", "#4a8af0", "#2d9b5a", "#f2c12e", "#e8659b", "#9b7cf0", "#2fb3b3"];
+  const couleurCle = (id) => COULEURS_CLE[id === "principal" ? 0 : [...id].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 7) % COULEURS_CLE.length];
+  document.documentElement.style.setProperty("--cle", couleurCle(ID));
+
+  // Lien qui ouvre l'appli sur ce serveur (LienCloudex dans Cloudex.cs).
+  const lienAppli = "cloudex://serveur/" + encodeURIComponent(ID);
+  for (const a of [$("heberger"), $("hebergerHaut")]) {
+    a.href = lienAppli;
+    a.addEventListener("click", () => { $("aideAppli").hidden = false; });
+  }
+
+  async function lire(route, plus) {
+    const r = await fetch("/api/" + route + "?id=" + encodeURIComponent(ID) + (plus || ""), { cache: "no-store" });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(j.erreur || String(r.status)), { statut: r.status });
+    return j;
+  }
+
+  let d = null, joueurs = null, cleJoueurs = null;
+
+  // ---------- état ----------
+  function etat() {
+    const h = d.hebergeur, sotf = d.jeu === "sotf";
+    if (h) {
+      if (h.passage && h.passage.candidat) return ["Passage à " + h.passage.candidat, "chez " + h.pseudo + " pour l’instant"];
+      const depuis = "depuis " + duree(d.maintenant - h.depuis);
+      if (h.etat === "enligne") return [h.pseudo, (sotf ? "partie lancée " : "en ligne ") + depuis];
+      if (h.etat === "arret" || h.etat === "envoi") return [h.pseudo, sotf ? "envoie la partie" : "arrête le serveur"];
+      if (h.etat === "plugins") return [h.pseudo, "met à jour les plugins"];
+      if (h.etat === "reglages") return [h.pseudo, "change les réglages"];
+      if (h.etat === "retour") return [h.pseudo, "revient à une sauvegarde"];
+      return [h.pseudo, sotf ? "prépare la partie" : "démarre le serveur"];
+    }
+    if (d.reserve) return ["Libre", "gardé pour " + d.reserve.pseudo];
+    return ["Libre", d.majMonde ? "dernier hôte : " + (d.parQui || "?") : "jamais hébergé"];
+  }
+
+  function enJeu(nom) {
+    const h = d && d.hebergeur;
+    if (!h || h.etat !== "enligne") return false;
+    const n = nom.replace(/^\./, "").toLowerCase();
+    return h.joueurs.some((x) => x.replace(/^\./, "").toLowerCase() === n) || (d.jeu === "sotf" && h.pseudo.toLowerCase() === n);
+  }
+
+  function dessinerEtat() {
+    const sotf = d.jeu === "sotf", h = d.hebergeur;
+    if ($("fiche").hidden) document.title = d.nom + " · Cloudex";
+    $("nom").textContent = d.nom;
+    const [titre, sous] = etat();
+    $("etat").replaceChildren(h ? versFiche(h.pseudo, document.createTextNode(titre)) : titre);
+    $("etatSous").textContent = sous;
+    $("tuileEtat").classList.toggle("libre", !h);
+    $("hebergerHaut").textContent = h ? "Ouvrir l’appli" : "Héberger";
+    $("heberger").textContent = h ? "Ouvrir dans l’appli" : "Héberger dans l’appli";
+    $("heberger").className = "bouton";
+
+    const enLigne = h && h.etat === "enligne" ? (sotf ? 1 : h.joueurs.length) : 0;
+    $("enLigne").textContent = h && h.etat === "enligne" ? String(enLigne) : "0";
+    $("enLigneSous").textContent = h && h.etat === "enligne" && !sotf ? (h.joueurs.length ? h.joueurs.join(", ") : "personne pour l’instant") : sotf && h ? "l’hôte et ses invités" : "serveur éteint";
+
+    // Rejoindre : adresses, et comment héberger.
+    const a = d.adresses || {}, liste = $("adresses");
+    liste.replaceChildren();
+    const adresse = (titre, valeur) => {
+      const b = el("button", { classe: "bouton copier", type: "button" }, "Copier");
+      b.addEventListener("click", async () => { try { await navigator.clipboard.writeText(valeur); b.textContent = "Copié"; setTimeout(() => (b.textContent = "Copier"), 1400); } catch (e) {} });
+      liste.append(el("div", { classe: "adresse" }, el("dt", { texte: titre }), el("dd", { texte: valeur }), b));
+    };
+    if (!sotf) {
+      if (a.java) adresse("Java", a.java);
+      if (a.bedrock) adresse("Bedrock", a.bedrock + (a.portBedrock && a.portBedrock !== "443" && a.portBedrock !== "19132" ? ":" + a.portBedrock : ""));
+      if (a.console) adresse("Consoles", a.console);
+    }
+    $("rejoindreTitre").textContent = sotf ? "Jouer" : "Rejoindre";
+    if (sotf) liste.append(el("p", { classe: "vide", texte: h && h.etat === "enligne" ? "La partie tourne chez " + h.pseudo + " : rejoins-la depuis Sons of the Forest, dans ses amis Steam." : "Personne n’héberge la partie pour l’instant." }));
+    else if (!liste.children.length) liste.append(el("p", { classe: "vide", texte: "Ce serveur n’a pas encore d’adresse publique." }));
+    $("hebergerTexte").textContent = !h
+      ? (sotf ? "Personne n’héberge : lance la partie depuis l’appli, elle l’installe dans le jeu avec ton personnage." : "Personne n’héberge : lance-le depuis l’appli, il démarre sur ton PC à la même adresse.")
+      : h.etat === "enligne" && !sotf ? h.pseudo + " l’héberge. Pour le prendre à ton tour, demande-lui de passer la main, puis « Prendre le relais » dans l’appli."
+      : h.pseudo + " a la clé. Elle sera libre quand il aura fini.";
+
+    dessinerFil();
+    dessinerTuilesMonde();
+  }
+
+  // Tuiles 3 et 4 : le monde (Minecraft) ou la partie (Sons of the Forest).
+  function dessinerTuilesMonde() {
+    const sotf = d.jeu === "sotf", j = joueurs;
+    if (sotf) {
+      $("tuile3Titre").textContent = "Dernière sauvegarde";
+      $("tuile3").textContent = d.majMonde ? ilYa(d.majMonde, d.maintenant).replace(/^il y a /, "") : "jamais";
+      $("tuile3Sous").textContent = d.parQui ? "par " + d.parQui : " ";
+      $("tuile4Titre").textContent = "Joueurs";
+      $("tuile4").textContent = j && !j.erreur ? String(j.joueurs.length) : "–";
+      $("tuile4Sous").textContent = j && j.partie && j.partie.hote ? "dernier hôte : " + j.partie.hote : " ";
+      return;
+    }
+    const monde = j && j.monde;
+    $("tuile3Titre").textContent = "Jour en jeu";
+    $("tuile3").textContent = monde && monde.jour ? "J" + entier(monde.jour) : "–";
+    $("tuile3Sous").textContent = monde && monde.version ? "Minecraft " + monde.version : " ";
+    const total = j && !j.erreur ? j.joueurs.reduce((t, x) => t + (x.secondes || 0), 0) : 0;
+    $("tuile4Titre").textContent = "Temps de jeu";
+    $("tuile4").textContent = j && !j.erreur ? heures(total) : "–";
+    $("tuile4Sous").textContent = j && !j.erreur ? "à " + pluriel(j.joueurs.length, "joueur") : " ";
+  }
+
+  // ---------- joueurs ----------
+  // Tête du skin d'après un pseudo seul (classements, activité) : le joueur du monde s'il est connu,
+  // sinon mc-heads par le pseudo ; l'initiale reste tant que l'image n'est pas venue.
+  function teteDe(pseudo, classe) {
+    const nom = String(pseudo || "").replace(/^\./, "");
+    if (d && d.jeu === "sotf") return el("span", { classe, "aria-hidden": "true", texte: (nom.slice(0, 1) || "?").toUpperCase() });
+    const j = joueurs && joueurs.joueurs && joueurs.joueurs.find((x) => x.nom.toLowerCase() === String(pseudo || "").toLowerCase());
+    return el("span", { classe, "aria-hidden": "true" }, imageSkin("avatar", j || (nom ? { nom } : null), 48));
+  }
+
+  // Le joueur du monde qui porte ce pseudo (Minecraft seulement : la fiche n'existe que là).
+  function joueurNomme(pseudo) {
+    if (!d || d.jeu === "sotf" || !pseudo || !joueurs || !joueurs.joueurs) return null;
+    const n = String(pseudo).replace(/^\./, "").toLowerCase();
+    return joueurs.joueurs.find((x) => x.uuid && x.nom.replace(/^\./, "").toLowerCase() === n) || null;
+  }
+  // Partout où un joueur est nommé : un lien vers sa fiche quand on le connaît.
+  function versFiche(pseudo, ...enfants) {
+    const j = joueurNomme(pseudo);
+    return j ? el("a", { classe: "lien-joueur", href: "#joueur/" + j.uuid }, enfants) : enfants.length === 1 ? enfants[0] : el("span", null, enfants);
+  }
+  const nomFort = (pseudo, texte) => versFiche(pseudo, el("b", { texte: texte || pseudo }));
+
+  function tete(j) {
+    // Sons of the Forest n'a pas de skin : l'initiale du pseudo.
+    if (d && d.jeu === "sotf") return el("span", { classe: "tete", "aria-hidden": "true", texte: j.nom.slice(0, 1).toUpperCase() });
+    return el("span", { classe: "tete", "aria-hidden": "true" }, imageSkin("avatar", j, 88));
+  }
+
+  function carte(j) {
+    const sotf = d.jeu === "sotf", vert = enJeu(j.nom);
+    const vu = vert ? "En jeu" : j.derniere ? (sotf ? "Sauvegarde " : "Vu ") + ilYa(j.derniere) : (j.hote ? "Hôte de la partie" : "");
+    const mini = sotf
+      ? [["Rôle", j.hote ? "Hôte" : "Invité"], ["Partie", j.derniere ? jour(j.derniere) : "–"]]
+      : [["Heures", heures(j.secondes || 0)], ["Morts", entier(j.morts)], ["Créatures", entier(j.creatures)]];
+    const lien = !sotf && j.uuid;
+    const contenu = [
+      el("div", { classe: "carte-tete" }, tete(j),
+        el("div", { style: "min-width:0" }, el("p", { classe: "nom", texte: j.nom.replace(/^\./, "") + (j.bedrock ? " · Bedrock" : "") }), el("p", { classe: "vu" + (vert ? " vert" : ""), texte: vu }))),
+      el("dl", { classe: "mini", style: sotf ? "grid-template-columns:1fr 1fr" : null }, mini.map(([k, v]) => el("div", null, el("dt", { texte: k }), el("dd", { texte: v }))))];
+    return el("li", null, lien
+      ? el("a", { classe: "carte" + (vert ? " en-jeu" : ""), href: "#joueur/" + j.uuid, "aria-label": "Fiche de " + j.nom.replace(/^\./, "") }, contenu)
+      : el("div", { classe: "carte" + (vert ? " en-jeu" : "") }, contenu));
+  }
+
+  function dessinerJoueurs() {
+    const j = joueurs, cartes = $("cartes"), vide = $("joueursVide");
+    cartes.replaceChildren();
+    $("listeClassements").replaceChildren();
+    $("classements").hidden = true;
+    if (!j || j.erreur) { vide.hidden = false; vide.textContent = j ? "Les joueurs n’ont pas pu être lus. Nouvel essai dans un moment." : "Lecture du monde…"; return; }
+    if (!j.joueurs.length) { vide.hidden = false; vide.textContent = d.generation ? "Personne n’a encore joué ici." : "Ce serveur n’a encore jamais été hébergé."; return; }
+    vide.hidden = true;
+    const tri = j.joueurs.slice();
+    if (d.jeu !== "sotf") tri.sort((x, y) => enJeu(y.nom) - enJeu(x.nom) || (y.secondes || 0) - (x.secondes || 0));
+    else tri.sort((x, y) => enJeu(y.nom) - enJeu(x.nom));
+    $("joueursSous").textContent = pluriel(tri.length, "joueur");
+    for (const x of tri) cartes.append(carte(x));
+    if (d.jeu === "sotf") return;
+
+    const listes = [
+      ["Temps de jeu", (x) => x.secondes, (x) => heures(x.secondes)],
+      ["Créatures tuées", (x) => x.creatures, (x) => entier(x.creatures)],
+      ["Distance parcourue", (x) => x.km, (x) => entier(x.km) + nb + "km"],
+      ["Blocs minés", (x) => x.blocsMines, (x) => entier(x.blocsMines)],
+      ["Morts", (x) => x.morts, (x) => entier(x.morts)],
+      ["Dragon de l’Ender", (x) => x.dragon, (x) => entier(x.dragon) + nb + "fois"],
+    ];
+    for (const [titre, cle, texte] of listes) {
+      const top = j.joueurs.filter((x) => cle(x) > 0).sort((x, y) => cle(y) - cle(x)).slice(0, 3);
+      if (!top.length) continue;
+      $("listeClassements").append(el("div", { classe: "panneau classement" }, el("h3", { texte: titre }),
+        el("ol", null, top.map((x, i) => el("li", null, el("span", { classe: "rang", texte: String(i + 1) }), el("a", { classe: "qui", href: "#joueur/" + x.uuid }, teteDe(x.nom, "mini-tete"), el("span", { texte: x.nom.replace(/^\./, "") })), el("span", { classe: "val", texte: texte(x) }))))));
+    }
+    $("classementsDate").textContent = d.majMonde ? "sauvegarde du " + jour(d.majMonde) + ", " + heure(d.majMonde) : "";
+    $("classements").hidden = !$("listeClassements").children.length;
+  }
+
+  // ---------- fil d'activité ----------
+  // Ce qui se passe maintenant (hôte, passage, envies), puis les derniers relais : générations du
+  // monde à la suite envoyées par le même joueur.
+  function dessinerFil() {
+    const fil = $("fil"), evts = [], h = d.hebergeur, sotf = d.jeu === "sotf";
+    const evt = (qui, couleur, ...texte) => evts.push({ qui, couleur, texte });
+    if (h) {
+      if (h.passage && h.passage.candidat) evt(h.passage.candidat, "var(--attente)", nomFort(h.passage.candidat), " prend le relais de " + h.pseudo, el("time", { texte: ilYa(h.passage.depuis, d.maintenant) }));
+      evt(h.pseudo, "var(--ok)", nomFort(h.pseudo), h.etat === "enligne" ? (sotf ? " héberge la partie" : " héberge le serveur") : " a pris la clé", el("time", { texte: "depuis " + duree(d.maintenant - h.depuis) }));
+    }
+    for (const e of d.envies || []) evt(e.pseudo, "var(--cle-jaune)", nomFort(e.pseudo), " veut jouer", el("time", { texte: ilYa(e.quand, d.maintenant) }));
+    const tours = [];
+    for (const g of d.generations || []) {
+      const t = tours[tours.length - 1];
+      if (t && t.par === g.par) { t.debut = g.date; t.envois++; } else tours.push({ par: g.par, debut: g.date, fin: g.date, envois: 1 });
+    }
+    for (const t of tours.slice(0, 8)) {
+      const meme = new Date(t.debut).toDateString() === new Date(t.fin).toDateString();
+      const quand = meme ? jour(t.fin) + ", " + (t.envois > 1 ? heure(t.debut) + " – " + heure(t.fin) : heure(t.fin)) : jour(t.debut) + " – " + jour(t.fin);
+      evt(t.par || "?", "var(--cle)", (t.par ? nomFort(t.par) : el("b", { texte: "Quelqu’un" })), (sotf ? " a sauvegardé la partie" : " a envoyé le monde") + (t.envois > 1 ? " " + t.envois + nb + "fois" : ""), el("time", { texte: quand + " · " + ilYa(t.fin, d.maintenant) }));
+    }
+    fil.replaceChildren(...evts.map((e) => el("li", { classe: "evenement" },
+      (() => { const p = teteDe(e.qui === "?" ? "" : e.qui, "pastille"); p.style.setProperty("--p", e.couleur); const a = versFiche(e.qui, p); if (a !== p) { a.classList.add("pastille-lien"); a.setAttribute("aria-hidden", "true"); a.tabIndex = -1; } return a; })(),
+      el("p", null, e.texte))));
+    if (!evts.length) fil.append(el("li", { classe: "vide", texte: "Rien pour l’instant." }));
+  }
+
+
+  // ---------- fiche d'un joueur (#joueur/<uuid>) ----------
+  // Icônes et noms français des objets : assets.mcasset.cloud, à la version du monde.
+  const MCASSET = "https://assets.mcasset.cloud/";
+  const versionMc = () => (joueurs && joueurs.monde && /^[0-9.]+$/.test(joueurs.monde.version || "") ? joueurs.monde.version : "26.2");
+  let langue = null, langueEn = {}, langueVersion = null;
+  async function chargerLangue() {
+    const v = versionMc();
+    if (langue && langueVersion === v) return langue;
+    langueVersion = v;
+    const json = (l) => fetch(MCASSET + v + "/assets/minecraft/lang/" + l + ".json").then((r) => r.json()).catch(() => ({}));
+    [langue, langueEn] = await Promise.all([json("fr_fr"), json("en_us")]);
+    return langue;
+  }
+  const humain = (id) => id.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+  const nomObjet = (id) => (langue && (langue["item.minecraft." + id] || langue["block.minecraft." + id])) || humain(id);
+  const ROMAINS = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
+  const nomEnchant = ([id, n]) => ((langue && langue["enchantment.minecraft." + id]) || humain(id)) + (n > 1 || !/^(mending|silk_touch|infinity|flame|channeling|multishot|aqua_affinity|binding_curse|vanishing_curse)$/.test(id) ? " " + (ROMAINS[n] || n) : "");
+  // Durabilité d'origine des objets qui s'usent (le monde ne la garde que si elle a été changée).
+  const DURABILITE = { wooden: 59, stone: 131, iron: 250, golden: 32, diamond: 1561, netherite: 2031, copper: 190,
+    bow: 384, crossbow: 465, trident: 250, elytra: 432, shield: 336, mace: 500, fishing_rod: 64, shears: 238, flint_and_steel: 64, brush: 64,
+    turtle_helmet: 275, carrot_on_a_stick: 25, warped_fungus_on_a_stick: 100, wolf_armor: 64 };
+  const ARMURE = { leather: [55, 80, 75, 65], chainmail: [165, 240, 225, 195], iron: [165, 240, 225, 195], golden: [77, 112, 105, 91], diamond: [363, 528, 495, 429], netherite: [407, 592, 555, 481], copper: [121, 176, 165, 143] };
+  function durabilite(o) {
+    if (o.max) return o.max;
+    if (DURABILITE[o.id]) return DURABILITE[o.id];
+    let m = /^([a-z]+)_(helmet|chestplate|leggings|boots)$/.exec(o.id);
+    if (m && ARMURE[m[1]]) return ARMURE[m[1]][["helmet", "chestplate", "leggings", "boots"].indexOf(m[2])];
+    m = /^([a-z]+)_(sword|pickaxe|axe|shovel|hoe|spear)$/.exec(o.id);
+    return m ? DURABILITE[m[1]] || 0 : 0;
+  }
+
+  // Objets dont la texture porte un autre nom que l'objet.
+  const TEXTURE = { enchanted_golden_apple: "golden_apple", debug_stick: "stick", furnace: "furnace_front",
+    blast_furnace: "blast_furnace_front", smoker: "smoker_front", crafting_table: "crafting_table_front",
+    barrel: "barrel_side", dispenser: "dispenser_front", dropper: "dropper_front", observer: "observer_front",
+    pumpkin: "pumpkin_side", carved_pumpkin: "carved_pumpkin", jack_o_lantern: "jack_o_lantern",
+    grass_block: "grass_block_side", tnt: "tnt_side", bookshelf: "bookshelf", loom: "loom_front" };
+
+  // Skin d'un joueur chez mc-heads : par son UUID Mojang, ou par son pseudo pour un UUID hors ligne
+  // (version 3, launchers sans compte), que mc-heads ne connaît pas.
+  // Sans skin connu (Bedrock, pseudo inconnu, image en échec) : le skin par défaut du jeu, jamais une initiale.
+  function skin(sorte, j, taille) {
+    const horsLigne = j && j.uuid && j.uuid.charAt(14) === "3";
+    const qui = !j || j.bedrock ? "MHF_Steve" : horsLigne || !j.uuid ? (/^[A-Za-z0-9_]{3,16}$/.test(j.nom || "") ? j.nom : "MHF_Steve") : j.uuid;
+    return "https://mc-heads.net/" + sorte + "/" + encodeURIComponent(qui) + "/" + taille;
+  }
+  function imageSkin(sorte, j, taille) {
+    const img = el("img", { src: skin(sorte, j, taille), alt: "" });
+    img.addEventListener("error", () => { const repli = "https://mc-heads.net/" + sorte + "/MHF_Steve/" + taille; if (img.src !== repli) img.src = repli; });
+    return img;
+  }
+
+  function icone(id, conteneur, avecReflet) {
+    const t = TEXTURE[id] || id;
+    // Un objet à plat a sa texture d'objet ; un bloc (coffre, terre cuite…) est dessiné en 3D dans l'inventaire :
+    // son icône vient alors du wiki Minecraft (rendus du jeu, « Invicon_<nom anglais> », relayés par /api/icone),
+    // sinon sa texture de bloc.
+    const anglais = langueEn["block.minecraft." + id] || langueEn["item.minecraft." + id];
+    const sources = [MCASSET + versionMc() + "/assets/minecraft/textures/item/" + t + ".png",
+      ...(anglais ? ["/api/icone?nom=" + encodeURIComponent(anglais.replace(/ /g, "_"))] : []),
+      MCASSET + versionMc() + "/assets/minecraft/textures/block/" + t + ".png"];
+    const img = el("img", { alt: "", loading: "lazy", width: "32", height: "32" });
+    // mcasset permet la lecture d'une autre origine (le reflet des objets enchantés s'en sert) ; le wiki non.
+    const charger = (src) => { if (src.startsWith(MCASSET)) img.crossOrigin = "anonymous"; else img.removeAttribute("crossorigin"); img.src = src; };
+    let k = 0;
+    img.addEventListener("error", () => {
+      if (++k < sources.length) charger(sources[k]);
+      else { img.replaceWith(el("span", { classe: "lettre", texte: humain(id).slice(0, 2) })); if (conteneur.reflet) conteneur.reflet.remove(); }
+    });
+    img.addEventListener("load", () => { if (avecReflet) { const r = el("span", { classe: "reflet" }); r.style.webkitMaskImage = r.style.maskImage = "url(" + img.src + ")"; conteneur.append(r); conteneur.reflet = r; } });
+    charger(sources[0]);
+    return img;
+  }
+
+  function slot(o, choisi, fond) {
+    const c = el("div", { classe: "slot" + (choisi ? " choisi" : ""), tabindex: o ? "0" : null });
+    if (!o) { if (fond) c.append(el("span", { classe: "vide-fond", "aria-hidden": "true" })); return c; }
+    c.append(icone(o.id, c, !!o.ench));
+    if (o.n > 1) c.append(texteMc(String(o.n), "nb"));
+    const max = o.degats ? durabilite(o) : 0;
+    if (max) {
+      const reste = Math.max(0, 1 - o.degats / max);
+      const u = el("span", { classe: "usure" }, el("i", { style: "width:" + Math.round(reste * 28) + "px;background:hsl(" + Math.round(reste * 120) + ",100%,50%)" }));
+      c.append(u);
+    }
+    c.setAttribute("aria-label", (o.nom || nomObjet(o.id)) + (o.n > 1 ? " ×" + o.n : ""));
+    c.append(el("div", { classe: "bulle", role: "tooltip" },
+      el("p", { classe: "titre-objet" + (o.ench ? " ench" : "") + (o.nom ? " nomme" : ""), texte: o.nom || nomObjet(o.id) }),
+      (o.ench || []).map((e) => el("p", { classe: "gris", texte: nomEnchant(e) })),
+      max ? el("p", { texte: "Durabilité : " + (max - o.degats) + " / " + max }) : null,
+      el("p", { classe: "id", texte: "minecraft:" + o.id })));
+    return c;
+  }
+
+  function dessinerStuff(f, j) {
+    const vue = $("vueStuff");
+    const parSlot = {};
+    for (const o of f.inventaire) parSlot[o.slot] = o;
+    const eq = f.equipement || {};
+    const corps = el("div", { classe: "apercu-corps" });
+    corps.append(imageSkin("body", j, 132));
+    const inv = el("div", { classe: "inv-mc", "aria-label": "Inventaire de " + j.nom },
+      el("div", { classe: "inv-haut" },
+        el("div", { classe: "grille-inv col" }, ["head", "chest", "legs", "feet"].map((k) => slot(eq[k], false, true))),
+        corps,
+        el("div", { classe: "grille-inv col", style: "align-self:end" }, slot(eq.offhand, false, true))),
+      el("h3", { texte: "Inventaire" }),
+      el("div", { classe: "grille-inv" }, Array.from({ length: 27 }, (_, i) => slot(parSlot[i + 9]))),
+      el("div", { classe: "grille-inv barre" }, Array.from({ length: 9 }, (_, i) => slot(parSlot[i], i === f.selection))));
+    vue.replaceChildren(el("div", { classe: "stuff" }, inv),
+      el("p", { classe: "note", texte: "Lu dans la dernière sauvegarde du monde. Le coffre de l’Ender reste privé." }));
+  }
+
+  function dessinerStats(j) {
+    const ligne = (k, v) => el("div", null, el("dt", { texte: k }), el("dd", { texte: v }));
+    $("vueStats").replaceChildren(el("dl", { classe: "stats-liste" },
+      ligne("Temps de jeu", heures(j.secondes || 0)), ligne("Morts", entier(j.morts)), ligne("Créatures tuées", entier(j.creatures)),
+      ligne("Joueurs tués", entier(j.joueursTues)), ligne("Distance parcourue", entier(j.km) + nb + "km"), ligne("Blocs minés", entier(j.blocsMines)),
+      ligne("Dragon de l’Ender", entier(j.dragon) + nb + "fois")));
+  }
+
+  const DIMENSIONS = { overworld: "Surface", the_nether: "Nether", the_end: "End" };
+  const MODES = ["Survie", "Créatif", "Aventure", "Spectateur"];
+
+  async function ouvrirFiche(uuid) {
+    $("page").hidden = true; $("fiche").hidden = false;
+    document.querySelector(".onglets").hidden = true;
+    window.scrollTo(0, 0);
+    const j = joueurs && !joueurs.erreur && joueurs.joueurs.find((x) => x.uuid === uuid);
+    if (!j) { $("ficheNom").textContent = joueurs ? "Joueur introuvable" : "Chargement…"; return; }
+    const nom = j.nom.replace(/^\./, "");
+    document.title = nom + " · " + d.nom + " · Cloudex";
+    $("ficheNom").textContent = nom;
+    const corps = $("ficheCorps");
+    corps.replaceChildren(imageSkin("body", j, 156));
+    const vert = enJeu(j.nom);
+    $("ficheLigne").textContent = (j.bedrock ? "Joueur Bedrock · " : "") + (vert ? "en jeu en ce moment" : j.derniere ? "vu " + ilYa(j.derniere) : "");
+    $("fichePuces").replaceChildren(...(vert ? [el("span", { classe: "puce vert", texte: "En jeu" })] : []));
+    const tuile = (titre, valeur, couleur, jauge) => el("div", { classe: "tuile", style: "--t:" + couleur }, el("h2", { texte: titre }), el("p", { classe: "chiffre", texte: valeur }),
+      jauge != null ? el("div", { classe: "jauge" }, el("i", { style: "width:" + Math.round(Math.max(0, Math.min(1, jauge)) * 100) + "%" })) : null);
+    // Vie, faim et niveau comme le HUD du jeu : cœurs à gauche, cuisses à droite, barre d'expérience
+    // dessous et niveau en vert cerné de noir, avec la police du jeu (font/ascii.png). Positions de Gui.java.
+    const tuileHud = (f) => {
+      const vie = Math.max(0, Math.round(f.vie || 0)), faim = Math.max(0, Math.round(f.faim || 0)), niveau = f.niveau || 0;
+      const cv = el("canvas", { classe: "hud-mc", width: String(182 * 6), height: String(15 * 6), role: "img",
+        "aria-label": "Vie " + (Math.round((f.vie || 0) * 10) / 10).toLocaleString("fr-FR") + " sur " + (f.vieMax || 20) + ", faim " + faim + " sur 20, niveau " + niveau });
+      dessinerHud(cv, vie, faim, niveau, Math.max(0, Math.min(1, f.xp || 0)));
+      return el("div", { classe: "tuile hud", style: "--t:var(--ok)" }, cv);
+    };
+    const tuilesStats = () => [tuile("Temps de jeu", heures(j.secondes || 0), "var(--cle-violet)"), tuile("Morts", entier(j.morts), "var(--cle-rose)"), tuile("Créatures", entier(j.creatures), "var(--cle-sarcelle)")];
+    $("ficheTuiles").replaceChildren(...tuilesStats());
+    $("vueStuff").replaceChildren(el("p", { classe: "vide", texte: "Lecture de l’inventaire…" }));
+    dessinerStats(j);
+    let f;
+    try {
+      [f] = await Promise.all([lire("joueur", "&uuid=" + encodeURIComponent(uuid)), chargerLangue()]);
+    } catch (e) {
+      $("vueStuff").replaceChildren(el("p", { classe: "vide", texte: "L’inventaire n’a pas pu être lu." }));
+      return;
+    }
+    if (location.hash !== "#joueur/" + uuid) return;
+    const dim = DIMENSIONS[f.dimension] || humain(f.dimension);
+    $("fichePuces").replaceChildren(...(vert ? [el("span", { classe: "puce vert", texte: "En jeu" })] : []),
+      el("span", { classe: "puce", texte: MODES[f.mode] || "Survie" }),
+      el("span", { classe: "puce", texte: f.pos ? f.pos.join(" ") : dim, title: dim }));
+    $("ficheTuiles").replaceChildren(
+      tuileHud(f),
+      ...tuilesStats());
+    dessinerStuff(f, j);
+  }
+
+  // Texte dans la police du jeu, dessiné dans un canvas à la taille du jeu (1 px = 1 pixel du jeu),
+  // agrandi 2 fois sans lissage : blanc avec l'ombre du jeu (#3f3f3f, décalée d'un pixel).
+  let policeMc = null;
+  const chargerPoliceMc = () => policeMc || (policeMc = chargerImage(MCASSET + versionMc() + "/assets/minecraft/textures/font/ascii.png"));
+  function texteMc(texte, classe) {
+    const l = texte.length * 6, h = 8;
+    const cv = el("canvas", { classe, width: String(l), height: String(h), "aria-hidden": "true", style: "width:" + l * 2 + "px;height:" + h * 2 + "px" });
+    chargerPoliceMc().then((ascii) => {
+      const c = cv.getContext("2d");
+      const couche = (couleur) => {
+        const o = document.createElement("canvas"); o.width = l; o.height = h;
+        const g = o.getContext("2d");
+        [...texte].forEach((ch, i) => { const k = ch.charCodeAt(0); g.drawImage(ascii, (k % 16) * 8, Math.floor(k / 16) * 8, 5, 8, i * 6, 0, 5, 8); });
+        g.globalCompositeOperation = "source-in"; g.fillStyle = couleur; g.fillRect(0, 0, l, h);
+        return o;
+      };
+      c.drawImage(couche("#3f3f3f"), 1, 1);
+      c.drawImage(couche("#fff"), 0, 0);
+    }).catch(() => { cv.replaceWith(el("span", { classe: classe + " repli", texte })); });
+    return cv;
+  }
+  const chargerImage = (src) => new Promise((ok, ko) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => ok(i); i.onerror = ko; i.src = src; });
+  async function dessinerHud(cv, vie, faim, niveau, part) {
+    const base = MCASSET + versionMc() + "/assets/minecraft/textures/", noms = ["heart/container", "heart/full", "heart/half", "food_empty", "food_full", "food_half", "experience_bar_background", "experience_bar_progress"];
+    let im;
+    try {
+      im = Object.fromEntries(await Promise.all([...noms.map((n) => chargerImage(base + "gui/sprites/hud/" + n + ".png").then((i) => [n, i])),
+        chargerImage(base + "font/ascii.png").then((i) => ["ascii", i])]));
+    } catch (e) { return; }
+    const c = cv.getContext("2d");
+    c.imageSmoothingEnabled = false; c.setTransform(6, 0, 0, 6, 0, 0);
+    const poser = (n, x, y) => c.drawImage(im[n], x, y);
+    for (let k = 0; k < 10; k++) {
+      poser("heart/container", k * 8, 0);
+      if (vie >= 2 * k + 2) poser("heart/full", k * 8, 0); else if (vie === 2 * k + 1) poser("heart/half", k * 8, 0);
+      const x = 182 - 9 - k * 8;   // les cuisses partent de la droite
+      poser("food_empty", x, 0);
+      if (faim >= 2 * k + 2) poser("food_full", x, 0); else if (faim === 2 * k + 1) poser("food_half", x, 0);
+    }
+    poser("experience_bar_background", 0, 10);
+    const plein = Math.round(part * 182);
+    if (plein > 0) c.drawImage(im.experience_bar_progress, 0, 0, plein, 5, 0, 10, plein, 5);
+    if (niveau <= 0) return;   // comme en jeu : pas de chiffre au niveau 0
+    const texte = String(niveau), large = texte.length * 6;
+    const teinte = (couleur) => {
+      const o = document.createElement("canvas"); o.width = large; o.height = 8;
+      const g = o.getContext("2d"); g.imageSmoothingEnabled = false;
+      [...texte].forEach((ch, i) => { const code = ch.charCodeAt(0); g.drawImage(im.ascii, (code % 16) * 8, Math.floor(code / 16) * 8, 5, 8, i * 6, 0, 5, 8); });
+      g.globalCompositeOperation = "source-in"; g.fillStyle = couleur; g.fillRect(0, 0, large, 8);
+      return o;
+    };
+    // Le chiffre est une fois et demie plus grand qu'en jeu, pour se lire aussi sur téléphone ; posé sur la barre.
+    const e = 1.5;
+    const noir = teinte("#000"), vert = teinte("#80ff20"), x = (182 - large * e) / 2, y = 11 - 7 * e;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) c.drawImage(noir, x + dx * e, y + dy * e, large * e, 8 * e);
+    c.drawImage(vert, x, y, large * e, 8 * e);
+  }
+
+  function choisirOnglet(stuff) {
+    $("ongletStuff").setAttribute("aria-selected", String(stuff)); $("ongletStats").setAttribute("aria-selected", String(!stuff));
+    $("vueStuff").hidden = !stuff; $("vueStats").hidden = stuff;
+  }
+  $("ongletStuff").addEventListener("click", () => choisirOnglet(true));
+  $("ongletStats").addEventListener("click", () => choisirOnglet(false));
+
+  function route() {
+    const m = /^#joueur\/([0-9a-f-]{36})$/.exec(location.hash);
+    if (m && d) { choisirOnglet(true); ouvrirFiche(m[1]); return; }
+    if (!$("fiche").hidden) { $("fiche").hidden = true; $("page").hidden = false; document.querySelector(".onglets").hidden = false; if (d) document.title = d.nom + " · Cloudex"; }
+  }
+  window.addEventListener("hashchange", route);
+  // ---------- chargement ----------
+  async function chargerJoueurs() {
+    const cle = d.generation + "-" + (d.majPersonnages || 0);
+    if (cle === cleJoueurs) return;
+    cleJoueurs = cle;
+    try { joueurs = await lire("joueurs"); } catch (e) { joueurs = { erreur: true }; cleJoueurs = null; }
+    dessinerJoueurs();
+    if (d) { dessinerFil(); dessinerEtat(); }
+    dessinerTuilesMonde();
+    if (location.hash.startsWith("#joueur/")) route();
+  }
+
+  async function rafraichir() {
+    try {
+      d = await lire("serveur");
+    } catch (e) {
+      if (e.statut === 404) {
+        $("page").replaceChildren(el("div", { classe: "absent" }, el("h1", { texte: "Serveur introuvable" }), el("p", { texte: "Aucun serveur Cloudex ne porte ce nom. Vérifie le lien qu’on t’a donné." })));
+        $("nom").textContent = "Cloudex";
+        document.querySelector(".onglets").hidden = true;
+        $("hebergerHaut").hidden = true;
+        clearInterval(minuterie);
+      }
+      return;
+    }
+    dessinerEtat();
+    if (joueurs) dessinerJoueurs();
+    chargerJoueurs();
+  }
+
+  // Onglet actif selon la section visible.
+  if ("IntersectionObserver" in window) {
+    const liens = [...document.querySelectorAll(".onglets a")];
+    const observateur = new IntersectionObserver((entrees) => {
+      for (const e of entrees) if (e.isIntersecting) for (const a of liens) a.toggleAttribute("aria-current", a.getAttribute("href") === "#" + e.target.id);
+    }, { rootMargin: "-40% 0px -55% 0px" });
+    for (const id of ["joueurs", "classements", "activite"]) observateur.observe($(id));
+  }
+
+  const minuterie = setInterval(() => { if (!document.hidden) rafraichir(); }, SONDAGE);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) rafraichir(); });
+  rafraichir();
+})();
+</script>
+</body>
+</html>

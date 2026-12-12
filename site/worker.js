@@ -1,10 +1,15 @@
-// Worker « cloudex-site » : sert la landing page de Cloudex (https://cloudex.exemple.com)
-// et donne Cloudex.zip à qui entre le code d'invitation.
+// Worker « cloudex-site » : sert la landing page de Cloudex (https://cloudex.exemple.com),
+// donne Cloudex.zip à qui entre le code d'invitation, et montre chaque serveur sur sa page
+// (/<id> : tableau de bord public, routes /api/…).
 //   SEAU            : bucket R2 « cloudex-site », qui ne contient que Cloudex.zip.
 //   CODE_INVITATION : secret, le code que l'admin donne à ses amis (site\code-invitation.txt).
 //   LIMITE          : limite d'essais par adresse IP (10 par minute).
+//   JEU             : liaison de service vers le Worker « survie-gifi » (les serveurs). Le site n'y
+//                     appelle que ses routes publiques (/public/…, GET, sans clé).
+//   LIMITE_TABLEAU  : limite d'appels à /api/ par adresse IP (120 par minute).
 // Déploiement : site\deployer.ps1.
 import page from "./index.html";
+import pageServeur from "./serveur.html";
 import apercu from "./apercu.jpg"; // image des liens partagés (og:image), première vue du site en 1200 × 630
 
 const CSP = [
@@ -18,6 +23,12 @@ const CSP = [
   "form-action 'self'",
   "frame-ancestors 'none'",
 ].join("; ");
+
+// Page d'un serveur : têtes et corps des joueurs Minecraft chez mc-heads.net (d'après leur uuid),
+// icônes des objets et noms français (fr_fr.json) chez assets.mcasset.cloud, d'après la version du monde.
+const MCASSET = "https://assets.mcasset.cloud";
+const CSP_SERVEUR = CSP.replace("img-src 'self' data:", "img-src 'self' data: https://mc-heads.net " + MCASSET)
+  .replace("connect-src 'self'", "connect-src 'self' " + MCASSET);
 
 const ENTETES_PAGE = {
   "Content-Type": "text/html; charset=utf-8",
@@ -66,11 +77,154 @@ async function telecharger(req, env) {
   });
 }
 
+// ------------------------------------------------------------------ page d'un serveur
+//
+// https://cloudex.exemple.com/<id> : tableau de bord public d'un serveur (serveur.html), sans code.
+// La page lit /api/serveur?id= et /api/joueurs?id=, que ce Worker passe tels quels aux routes
+// publiques du Worker des serveurs (/public/…, lecture seule, rien de secret : voir survie-gifi.js).
+// Les adresses <id>.exemple.com ne peuvent pas porter la page : ce sont des CNAME non proxifiés
+// vers le relais ou playit, qui servent au jeu.
+
+// La page est aussi servie à l'adresse du serveur (petit-bois.exemple.com…) : ces noms visent le
+// VPS du relais, où Caddy (/etc/caddy/Caddyfile) passe chaque requête au site avec l'en-tête
+// X-Cloudex-Hote. Il n'est cru que venant du VPS ; le site demande au Worker des serveurs à quel
+// serveur ce nom appartient (/public/domaine), et Caddy aussi, avant de faire un certificat.
+// IPv4 et IPv6 : Caddy joint Cloudflare en IPv6 quand il le peut.
+const VPS_RELAIS = ["203.0.113.10", "2001:db8:10::10"];
+const ID = /^[a-z0-9-]{1,40}$/;
+
+// Adresse du visiteur : celle que donne Caddy quand la requête vient du VPS.
+function ipVisiteur(req) {
+  const ip = req.headers.get("CF-Connecting-IP") || "inconnue";
+  const relayee = VPS_RELAIS.includes(ip) && (req.headers.get("X-Forwarded-For") || "").split(",")[0].trim();
+  return relayee || ip;
+}
+function hoteRelaye(req) {
+  const h = (req.headers.get("X-Cloudex-Hote") || "").toLowerCase();
+  return h && VPS_RELAIS.includes(req.headers.get("CF-Connecting-IP") || "") && /^[a-z0-9.-]{1,120}$/.test(h) ? h : null;
+}
+// La page d'un serveur, avec son identifiant (lu par le script de la page) et l'aperçu de son lien
+// (Discord, WhatsApp… ne lancent pas le script de la page : titre et description sont écrits ici).
+// Seulement ce qui ne change pas : un aperçu n'est jamais remis à jour dans un message, donc ni
+// image, ni couleur, ni qui héberge (choix de nouss, 12/12/2026). Toujours hors des moteurs de
+// recherche (noindex).
+const echapper = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+async function vueServeur(env, id) {
+  try {
+    const r = await env.JEU.fetch(new Request("https://survie-gifi/public/serveur?id=" + id));
+    return r.ok ? await r.json() : null;
+  } catch (e) {
+    return null;
+  }
+}
+function description(s) {
+  if (s.jeu === "sotf") return "Partie de Sons of the Forest sur Cloudex : joueurs, inventaires et carte de l’île.";
+  return "Serveur Minecraft sur Cloudex : joueurs, classements et stuff." + (s.adresses && s.adresses.java ? " Adresse : " + s.adresses.java : "");
+}
+function pageDe(id, s, origine, chemin) {
+  // Sans theme-color : Discord en ferait la couleur du liseré de l'aperçu.
+  let html = pageServeur.replace('<meta name="cloudex-serveur" content="">', '<meta name="cloudex-serveur" content="' + id + '">')
+    .replace(/<meta name="theme-color"[^>]*>\n?/, "");
+  if (!s) return html;
+  const nom = s.nom || id, desc = description(s);
+  const balises = [
+    '<meta name="description" content="' + echapper(desc) + '">',
+    '<meta property="og:type" content="website">',
+    '<meta property="og:site_name" content="Cloudex">',
+    '<meta property="og:locale" content="fr_FR">',
+    '<meta property="og:title" content="' + echapper(nom) + '">',
+    '<meta property="og:description" content="' + echapper(desc) + '">',
+    '<meta property="og:url" content="' + echapper(origine + chemin) + '">',
+    '<meta name="twitter:card" content="summary">',
+    '<meta name="twitter:title" content="' + echapper(nom) + '">',
+    '<meta name="twitter:description" content="' + echapper(desc) + '">',
+  ].join("\n");
+  return html.replace("<title>Serveur · Cloudex</title>", "<title>" + echapper(nom) + " · Cloudex</title>\n" + balises);
+}
+async function reponsePage(req, env, id, origine, chemin) {
+  const html = pageDe(id, await vueServeur(env, id), origine, chemin);
+  return new Response(req.method === "HEAD" ? null : html, { headers: { ...ENTETES_PAGE, "Content-Security-Policy": CSP_SERVEUR, "X-Robots-Tag": "noindex" } });
+}
+const PAGES_RESERVEES = new Set(["telecharger", "api", "apercu.jpg", "index.html"]);
+
+// Icône d'inventaire d'un bloc (coffre, terre cuite…), dessiné en 3D par le jeu : le rendu du wiki
+// Minecraft (« Invicon_<nom anglais>.png »), relayé ici parce que le wiki refuse d'être affiché sur
+// une autre origine. Gardé 30 jours dans le cache de Cloudflare ; seul un défaut de cache compte
+// dans la limite d'appels.
+const NOM_ICONE = /^[A-Za-z0-9_'().,!-]{1,80}$/;
+async function icone(req, env, url) {
+  const nom = url.searchParams.get("nom") || "";
+  if (!NOM_ICONE.test(nom)) return new Response(null, { status: 400 });
+  const cle = new Request("https://cloudex.exemple.com/api/icone?nom=" + encodeURIComponent(nom));
+  const cache = caches.default;
+  const garde = await cache.match(cle);
+  if (garde) return garde;
+  if (env.LIMITE_TABLEAU) {
+    const { success } = await env.LIMITE_TABLEAU.limit({ key: ipVisiteur(req) });
+    if (!success) return new Response(null, { status: 429 });
+  }
+  let r;
+  try {
+    r = await fetch("https://minecraft.wiki/images/Invicon_" + encodeURIComponent(nom) + ".png", { headers: { "User-Agent": "cloudex-site (tableau de bord Minecraft)" } });
+  } catch (e) {
+    return new Response(null, { status: 502 });
+  }
+  const type = r.headers.get("Content-Type") || "";
+  const reponse = r.ok && type.startsWith("image/png")
+    ? new Response(r.body, { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=2592000", "X-Content-Type-Options": "nosniff" } })
+    : new Response(null, { status: 404, headers: { "Cache-Control": "public, max-age=86400" } });
+  await cache.put(cle, reponse.clone());
+  return reponse;
+}
+
+async function api(req, env, url) {
+  if (req.method !== "GET") return json({ erreur: "methode" }, 405);
+  if (url.pathname === "/api/icone") return icone(req, env, url);
+  if (!env.JEU) return json({ erreur: "indisponible" }, 503);
+  if (env.LIMITE_TABLEAU) {
+    const { success } = await env.LIMITE_TABLEAU.limit({ key: ipVisiteur(req) });
+    if (!success) return json({ erreur: "trop" }, 429);
+  }
+  // Caddy demande s'il peut faire un certificat pour ce nom : oui si c'est l'adresse d'un serveur.
+  if (url.pathname === "/api/domaine") {
+    try {
+      const r = await env.JEU.fetch(new Request("https://survie-gifi/public/domaine?domain=" + encodeURIComponent(url.searchParams.get("domain") || "")));
+      return new Response(r.body, { status: r.status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+    } catch (e) {
+      return json({ erreur: "serveurs" }, 502);
+    }
+  }
+  const route = { "/api/serveur": "/public/serveur", "/api/joueurs": "/public/joueurs", "/api/joueur": "/public/joueur" }[url.pathname];
+  const id = url.searchParams.get("id") || "";
+  const uuid = (url.searchParams.get("uuid") || "").toLowerCase();
+  if (!route) return json({ erreur: "route" }, 404);
+  if (!ID.test(id)) return json({ erreur: "absent" }, 404);
+  if (route === "/public/joueur" && !/^[0-9a-f-]{36}$/.test(uuid)) return json({ erreur: "uuid" }, 400);
+  try {
+    const r = await env.JEU.fetch(new Request("https://survie-gifi" + route + "?id=" + id + (route === "/public/joueur" ? "&uuid=" + uuid : "")));
+    return new Response(r.body, { status: r.status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+  } catch (e) {
+    return json({ erreur: "serveurs" }, 502);
+  }
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (url.pathname === "/telecharger") return telecharger(req, env);
+    if (url.pathname.startsWith("/api/")) return api(req, env, url);
     if (req.method !== "GET" && req.method !== "HEAD") return new Response(null, { status: 405 });
+    // À l'adresse d'un serveur (par Caddy, sur le VPS du relais) : sa page à la racine.
+    const hote = hoteRelaye(req);
+    if (hote && url.pathname === "/") {
+      let id = null;
+      try {
+        const r = await env.JEU.fetch(new Request("https://survie-gifi/public/domaine?domain=" + encodeURIComponent(hote)));
+        if (r.ok) id = (await r.json()).id;
+      } catch (e) {}
+      return id ? reponsePage(req, env, id, "https://" + hote, "/") : Response.redirect("https://cloudex.exemple.com/", 302);
+    }
     if (url.pathname === "/") return new Response(req.method === "HEAD" ? null : page, { headers: ENTETES_PAGE });
     if (url.pathname === "/apercu.jpg") {
       return new Response(req.method === "HEAD" ? null : apercu, {
@@ -78,6 +232,8 @@ export default {
       });
     }
     if (url.pathname === "/index.html") return Response.redirect(url.origin + "/", 301);
+    const id = url.pathname.slice(1).replace(/\/$/, "");
+    if (ID.test(id) && !PAGES_RESERVEES.has(id)) return reponsePage(req, env, id, url.origin, "/" + id);
     return new Response("Page introuvable.", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
   },
 };

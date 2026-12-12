@@ -18,6 +18,9 @@
 //               de Sons of the Forest libre ; --apercu-sotf : la même, hébergée par ce PC, jeu lancé)
 //           --publier-appli (envoie cette version de l'appli dans le cloud : mise à jour pour tous)
 //           --serveur=<id> (serveur affiché au lancement, au lieu du dernier)
+//           cloudex://serveur/<id>[?code=<code>] (lien du bouton « Héberger » de la page d'un serveur
+//               sur le site : comme --serveur=<id>, et le code s'ajoute si ce PC ne connaît pas
+//               encore ce serveur ; appli déjà ouverte : le lien lui est passé, voir LienCloudex)
 //           --ajouter-code=<code> (comme si le joueur tapait ce code d'accès : test)
 //           --creer=<id>:<version>[:tunnel][:cle=valeur…] (crée le serveur « Essai <id> » comme le
 //               dialogue de l'admin, réglages compris, ex. :mode=creative:operateurs=Kenzo92 ;
@@ -135,18 +138,24 @@ namespace SurvieGifi
                     try { cree = mutex.WaitOne(20000); }
                     catch (AbandonedMutexException) { cree = true; }
                 }
+                // Lien du site (cloudex://…) alors que l'appli est ouverte : c'est elle qui l'ouvre.
+                if (!cree && options.Lien != null && LienCloudex.Transmettre(nomMutex, options.Lien)) return;
                 if (!cree)
                 {
                     MessageBox.Show("L'appli est déjà ouverte.", Chemins.NomAppli,
                         MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
+                NomMutex = nomMutex;
+                if (!options.Apercu && !options.Test) LienCloudex.Enregistrer();
                 SetProcessDPIAware();
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 Lancer(options);
             }
         }
+
+        public static string NomMutex;   // propre au dossier de l'appli : nomme aussi l'événement des liens (LienCloudex)
 
         // Méthode séparée : les types WebView2 ne doivent être chargés qu'après AssemblyResolve.
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -199,6 +208,8 @@ namespace SurvieGifi
         public string TestAnnonce;                      // « ip:port » donné à Geyser comme si c'était le tunnel UDP (test)
         public string AdresseTest;                      // serveur dont l'adresse passe au serveur affiché (test, admin)
         public bool AdresseLibreTest, RetraitTest;      // le serveur affiché reprend une adresse retirée, ou retire la sienne (test, admin)
+        public string Lien, CodeLien;                   // lien cloudex:// reçu (site), et le code d'accès qu'il donne
+        public bool Test;                               // lancement de test : ne prend pas les liens cloudex:// à l'appli installée
 
         public Options(string[] args)
         {
@@ -228,6 +239,14 @@ namespace SurvieGifi
             RetraitTest = args.Contains("--retirer-adresse");
             var sv = args.FirstOrDefault(x => x.StartsWith("--sotf-saves="));
             if (sv != null) Sotf.Saves = Path.GetFullPath(sv.Substring("--sotf-saves=".Length));
+            Test = Auto || SynchroSeule || MajPlugins || CodeTest != null || CreationTest != null || AdresseTest != null || Sotf.Saves != null;
+            Lien = args.Skip(1).FirstOrDefault(a => LienCloudex.Lire(a) != null);
+            if (Lien != null)
+            {
+                var l = LienCloudex.Lire(Lien);
+                if (l[0] != null) Serveur = l[0];
+                CodeLien = l[1];
+            }
         }
 
         static int Nombre(string[] args, string prefixe)
@@ -235,6 +254,92 @@ namespace SurvieGifi
             var a = args.FirstOrDefault(x => x.StartsWith(prefixe));
             int n;
             return a != null && int.TryParse(a.Substring(prefixe.Length), out n) ? n : 0;
+        }
+    }
+
+    // Liens cloudex://serveur/<id>[?code=<code>] : le bouton « Héberger » de la page d'un serveur
+    // sur le site (site/serveur.html). Le protocole est enregistré à chaque lancement
+    // pour l'utilisateur (HKCU, sans droits d'admin), vers l'exe de ce dossier : le dernier Cloudex
+    // lancé reçoit les liens. Appli déjà ouverte : la copie lancée par le lien écrit le lien dans
+    // app\lien-a-ouvrir.txt, réveille l'appli ouverte (événement nommé d'après le mutex du dossier)
+    // et s'en va.
+    static class LienCloudex
+    {
+        const string Schema = "cloudex";
+        static readonly Regex Forme = new Regex(@"^cloudex:/*serveur/([a-z0-9-]{1,40})/?(?:\?code=([0-9A-Za-z-]{4,40}))?$", RegexOptions.IgnoreCase);
+        static string Boite { get { return Path.Combine(Chemins.App, "lien-a-ouvrir.txt"); } }
+
+        [DllImport("user32.dll")]
+        static extern bool AllowSetForegroundWindow(int processus);
+
+        // { serveur, code } d'un lien cloudex:// (serveur null s'il n'a pas la bonne forme), ou null si
+        // ce n'est pas un lien cloudex://.
+        public static string[] Lire(string lien)
+        {
+            if (lien == null || !lien.StartsWith(Schema + ":", StringComparison.OrdinalIgnoreCase)) return null;
+            var m = Forme.Match(lien.Trim());
+            if (!m.Success) return new string[] { null, null };
+            return new[] { m.Groups[1].Value.ToLowerInvariant(), m.Groups[2].Success ? m.Groups[2].Value.ToUpperInvariant() : null };
+        }
+
+        public static void Enregistrer()
+        {
+            try
+            {
+                using (var cle = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Classes\" + Schema))
+                {
+                    cle.SetValue("", "URL:" + Chemins.NomAppli);
+                    cle.SetValue("URL Protocol", "");
+                    using (var icone = cle.CreateSubKey("DefaultIcon")) icone.SetValue("", "\"" + Chemins.Exe + "\",0");
+                    using (var commande = cle.CreateSubKey(@"shell\open\command")) commande.SetValue("", "\"" + Chemins.Exe + "\" \"%1\"");
+                }
+            }
+            catch (Exception ex)
+            {
+                Program.JournalFichier("Lien cloudex:// non enregistré : " + ex.Message);
+            }
+        }
+
+        // Passe le lien à l'appli déjà ouverte de ce dossier. Faux si elle ne l'écoute pas (ancienne version).
+        public static bool Transmettre(string nomMutex, string lien)
+        {
+            try
+            {
+                EventWaitHandle evenement;
+                if (!EventWaitHandle.TryOpenExisting(nomMutex + "-lien", out evenement)) return false;
+                using (evenement)
+                {
+                    File.WriteAllText(Boite, lien, Encoding.UTF8);
+                    AllowSetForegroundWindow(-1);   // ASFW_ANY : l'appli ouverte peut passer devant
+                    evenement.Set();
+                }
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static void Ecouter(string nomMutex, Action<string> recu)
+        {
+            EventWaitHandle evenement;
+            try { evenement = new EventWaitHandle(false, EventResetMode.AutoReset, nomMutex + "-lien"); }
+            catch { return; }
+            new Thread(() =>
+            {
+                while (evenement.WaitOne())
+                {
+                    string lien = null;
+                    try
+                    {
+                        lien = File.ReadAllText(Boite, Encoding.UTF8).Trim();
+                        File.Delete(Boite);
+                    }
+                    catch { }
+                    if (Lire(lien) != null) recu(lien);
+                }
+            }) { IsBackground = true, Name = "Liens cloudex://" }.Start();
         }
     }
 
@@ -592,6 +697,7 @@ namespace SurvieGifi
             });
 
             Admin.Charger();
+            if (!apercu && Program.NomMutex != null) LienCloudex.Ecouter(Program.NomMutex, lien => Ui(() => LienDuSite(lien)));
             if (!apercu)
             {
                 MajAppli.Nettoyer();
@@ -670,6 +776,8 @@ namespace SurvieGifi
                     var depart = (options.Serveur != null ? MesServeurs.Trouver(options.Serveur) : null)
                         ?? MesServeurs.Trouver(MesServeurs.Dernier) ?? MesServeurs.Liste.FirstOrDefault();
                     if (depart != null) ChoisirServeur(depart);
+                    // Lien du site pour un serveur que ce PC ne connaît pas encore : son code l'ajoute.
+                    if (options.CodeLien != null && options.Serveur != null && MesServeurs.Trouver(options.Serveur) == null) AjouterCode(options.CodeLien);
                     prochainSondage = prochaineMaj = prochaineMigration = prochainsAutres = DateTime.Now;
                     minuteurNuage.Start();
                     TicNuage();
@@ -826,10 +934,10 @@ namespace SurvieGifi
 
         void OuvrirLien(string url)
         {
-            // Seules les pages playit.gg (et le CLUF de Minecraft, la connexion du compte console)
-            // s'ouvrent, dans le navigateur habituel.
+            // Seules les pages playit.gg (et le CLUF de Minecraft, la connexion du compte console, la
+            // page d'un serveur sur exemple.com) s'ouvrent, dans le navigateur habituel.
             if (url == null || !(url.StartsWith("https://playit.gg/") || url == "https://aka.ms/MinecraftEULA"
-                || url == "https://www.microsoft.com/link")) return;
+                || url == "https://www.microsoft.com/link" || Regex.IsMatch(url, @"^https://([a-z0-9-]+\.)?cloudex\.com(/[a-z0-9-]*)?$"))) return;
             try { Process.Start(url); }
             catch { }
         }
@@ -1153,6 +1261,9 @@ namespace SurvieGifi
             PosterCreation(new Dictionary<string, object>
             {
                 { "fini", true }, { "code", c.Code }, { "nom", c.Nom }, { "adresse", c.Tunnel ? c.Id + ".exemple.com" : null },
+                // Sa page (joueurs, stuff, qui héberge) : à son adresse quand elle vise le relais (Caddy sur
+                // le VPS), sinon sur le site (une adresse playit vise les serveurs de playit, pas le VPS).
+                { "site", c.SurRelais ? "https://" + c.Id + ".exemple.com" : "https://cloudex.exemple.com/" + c.Id },
                 { "de", c.PrendreAdresseDe }, { "remarques", c.Remarques.ToArray() }
             });
             if (apercu) { EnvoyerEtat(); return; }
@@ -1852,6 +1963,24 @@ namespace SurvieGifi
                 FlashWindowEx(ref c);
             }
             catch { }
+        }
+
+        // Lien du site reçu alors que l'appli était déjà ouverte : elle passe devant et montre ce
+        // serveur, si ce PC n'est pas occupé avec un autre (sinon il le dit dans le journal).
+        void LienDuSite(string lien)
+        {
+            AttirerAttention();
+            var l = LienCloudex.Lire(lien);
+            if (l == null || l[0] == null || !initialise || !Connexion.Prete) return;
+            var s = MesServeurs.Trouver(l[0]);
+            if (s == null)
+            {
+                if (l[1] != null) AjouterCode(l[1]);
+                return;
+            }
+            if (actuel != null && actuel.Id == s.Id) return;
+            if (PeutChanger()) ChoisirServeur(s);
+            else Journal("[Appli] « " + s.Nom + " » (lien du site) s'affichera quand ce PC aura fini avec « " + actuel.Nom + " ».");
         }
 
         void AttirerAttention()

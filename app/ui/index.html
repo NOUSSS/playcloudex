@@ -392,6 +392,7 @@
   /* ---------- onglet Joueurs ---------- */
   .vue-joueurs { display: flex; flex-direction: column; gap: 16px; }
   .jr-haut { display: flex; align-items: flex-start; gap: 16px; }
+  .jr-site { flex: none; padding-top: 6px; font-size: var(--t1); line-height: 16px; }
   .jr-haut .source { flex: 1; padding-top: 6px; font-size: var(--t1); line-height: 16px; color: var(--texte-2); }
   .vue-joueurs > .prog { margin: 0; }
   .vue-joueurs > .alerte, .vue-joueurs > .vide { margin: 0; }
@@ -675,6 +676,7 @@
       <p class="detail" id="detail"></p>
     </div>
     <div class="actions">
+      <button id="btnPageServeur" class="bouton mc-seul" hidden title="Sa page publique : joueurs, classements et stuff, sans code">Page du serveur</button>
       <button id="btnLancerJeu" class="bouton sotf-seul" hidden>Lancer le jeu</button>
       <button id="btnPasser" class="bouton mc-seul" hidden>Passer la main</button>
       <button id="btnPrincipal" class="bouton principal"><svg class="spin" aria-hidden="true"><use href="#i-spin"/></svg><span id="btnTexte">Démarrer chez moi</span></button>
@@ -698,6 +700,7 @@
     <section class="vue-joueurs" id="vueJoueurs" hidden>
       <div class="jr-haut">
         <p class="source" id="jrSource"></p>
+        <button class="lien jr-site mc-seul" id="jrSite" hidden>Voir les stats et le stuff sur le site</button>
         <button class="bouton petit" id="jrActualiser">Actualiser</button>
       </div>
       <div class="prog" id="jrProg" hidden>
@@ -1482,7 +1485,21 @@
   // l'hébergeur : on les affiche même serveur arrêté. Si playit annonce d'autres
   // adresses que celles vers lesquelles pointe le DNS, on montre celles de playit
   // (qui marchent) et on prévient qu'il faut mettre à jour le DNS.
+  // Page publique du serveur (site cloudex-site) : à sa propre adresse pour un serveur du relais
+  // (même lien pour jouer et pour la page), sinon cloudex.exemple.com/<id>. Minecraft seulement :
+  // les parties de Sons of the Forest n'ont pas de page.
+  function pageServeur(e) {
+    const s = e.serveur;
+    if (!s || s.jeu === "sotf") return null;
+    const java = (s.adresses || {}).java;
+    return s.relais && java && /\.cloudex\.com$/.test(java) ? "https://" + java : "https://cloudex.exemple.com/" + s.id;
+  }
+
   function afficherAdresses(e) {
+    const page = pageServeur(e);
+    $("btnPageServeur").hidden = $("jrSite").hidden = !page;
+    $("btnPageServeur").dataset.url = $("jrSite").dataset.url = page || "";
+    $("btnPageServeur").title = page ? "Ouvrir " + page.replace(/^https:\/\//, "") + " : joueurs, classements et stuff, sans code" : "";
     const a = e.serveur.adresses || {};
     const javaChange = e.java && a.playitJava && e.java !== a.playitJava;
     // NetherNet : l'hébergeur voit l'adresse Warden dans le journal de Geyser, elle passe avant tout.
@@ -1978,7 +1995,7 @@
     if (m.etape) Object.assign(crea, { etape: m.etape, texte: m.texte, fait: m.fait || 0, total: m.total || 0 });
     if (m.lien) crea.lien = m.lien;
     if (m.erreur) crea.erreur = m.erreur;
-    if (m.fini) Object.assign(crea, { fin: true, code: m.code, adresse: m.adresse, remarques: m.remarques || [] });
+    if (m.fini) Object.assign(crea, { fin: true, code: m.code, adresse: m.adresse, site: m.site, remarques: m.remarques || [] });
     afficherSuivi();
   }
 
@@ -2040,6 +2057,9 @@
           + " Arrête-le quand tu veux."
           + (crea.de ? " « " + crea.de + " » n’a plus d’adresse : son monde reste dans le cloud, et tu pourras lui en redonner une." : "")
         : "";
+      // La page du serveur (qui héberge, joueurs, stuff), faite en même temps que lui.
+      if (crea.fin && crea.site) $("creaTexteFin").textContent += " Il a aussi sa page, " + crea.site.replace(/^https:\/\//, "") + "\u00a0: qui héberge, les joueurs" + (sotf ? "" : " et leur stuff")
+        + (crea.adresse && crea.site === "https://" + crea.adresse ? ", à la même adresse que pour se connecter." : ".");
       const remarques = (crea.fin && crea.remarques) || [];
       $("creaRemarques").textContent = remarques.length ? "À noter : " + remarques.join(" ; ") + "." : "";
       const zone = $("creaBoutons");
@@ -2052,6 +2072,7 @@
         zone.append(b);
         return b;
       };
+      if (crea.fin && crea.site) bouton("Ouvrir sa page", "ghost", () => envoyer({ action: "lien", url: crea.site }));
       if (crea.fin) bouton("Fermer", "vert", fermerCreation).focus();
       else if (crea.erreur) {
         bouton("Fermer", "ghost", fermerCreation);
@@ -2079,6 +2100,7 @@
   $("btnCreer").addEventListener("click", ouvrirCreation);
   $("creaForm").addEventListener("submit", lancerCreation);
   $("creaAnnuler").addEventListener("click", fermerCreation);
+  for (const id of ["btnPageServeur", "jrSite"]) $(id).addEventListener("click", (ev) => { if (ev.currentTarget.dataset.url) envoyer({ action: "lien", url: ev.currentTarget.dataset.url }); });
   $("creaCluf").addEventListener("click", () => envoyer({ action: "lien", url: "https://aka.ms/MinecraftEULA" }));
   $("creaNom").addEventListener("input", () => {
     if (!idModifie) $("creaId").value = slug($("creaNom").value);
