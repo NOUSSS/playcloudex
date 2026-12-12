@@ -636,26 +636,14 @@
      opacity seulement : rien ne pousse la mise en page. */
 
   /* Pression : le bouton s'enfonce un peu sous le doigt. */
-  .bouton, .jeux button, .sous-onglets button, .onglets a, .carte-zoom button, .retour { transition: background-color .12s, color .12s, border-color .12s, transform 160ms var(--ease-out); }
-  .bouton:active, .jeux button:active, .sous-onglets button:active, .onglets a:active, .carte-zoom button:active { transform: scale(.97); }
+  .bouton, .carte-zoom button, .retour { transition: background-color .12s, color .12s, border-color .12s, transform 160ms var(--ease-out); }
+  .bouton:active, .carte-zoom button:active { transform: scale(.97); }
   a.carte { transition: border-color .12s, transform 160ms var(--ease-out); }
   a.carte:active { transform: scale(.985); }
 
   /* Copier → Copié, Héberger → Ouvrir l'appli : les libellés se croisent (flou bref, léger zoom). */
   .libelles > * { transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out), filter 180ms var(--ease-out), visibility 0s; }
   .libelles > :not(.actif) { opacity: 0; transform: scale(.8); filter: blur(3px); transition-property: opacity, transform, filter, visibility; transition-delay: 0s, 0s, 0s, 180ms; }
-
-  /* Onglets à curseur : le fond de l'onglet choisi glisse vers le nouveau (le script place
-     --cx, --cy, --cw, --ch sur la liste). Un fond, jamais une barre sous l'onglet. */
-  .glisse { position: relative; isolation: isolate; }
-  .glisse::before { content: ""; position: absolute; z-index: -1; left: 0; top: 0; width: var(--cw, 0); height: var(--ch, 0); transform: translate(var(--cx, 0), var(--cy, 0)); border-radius: 5px; background: var(--survol); pointer-events: none; }
-  .glisse.vivant::before { transition: transform 260ms var(--ease-in-out), width 260ms var(--ease-in-out), height 260ms var(--ease-in-out); }
-  .glisse button[aria-selected="true"] { background: none; }
-  .glisse button[aria-selected="true"]:hover { background: none; }
-
-  /* L'adresse choisie (Java, Bedrock, Consoles) arrive en fondu. */
-  .adresse.entre { animation: entre 220ms var(--ease-out); }
-  @keyframes entre { from { opacity: 0; transform: translateY(4px); filter: blur(2px); } }
 
   /* Fenêtre (tous les classements, tous les joueurs) : s'ouvre depuis le centre, voile en fondu. */
   .fenetre { opacity: 0; transform: scale(.96); transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out), overlay 160ms allow-discrete, display 160ms allow-discrete; }
@@ -665,7 +653,7 @@
   .fenetre[open]::backdrop { opacity: 1; transition-duration: 240ms; }
   @starting-style { .fenetre[open]::backdrop { opacity: 0; } }
 
-  /* Page ↔ fiche d'un joueur, onglets de la fiche : la vue qui arrive monte un peu en fondu. */
+  /* Page ↔ fiche d'un joueur : la vue qui arrive monte un peu en fondu. */
   .apparait { animation: apparait 260ms var(--ease-out); }
   @keyframes apparait { from { opacity: 0; transform: translateY(8px); } }
 
@@ -698,12 +686,11 @@
   @media (prefers-reduced-motion: reduce) {
     .bande.prete, .squelette, .carte .vu.vert::before, .puce.vert::before { animation: none; }
     .eclat { animation-duration: .01s; }
-    .bouton:active, .jeux button:active, .sous-onglets button:active, .onglets a:active, .carte-zoom button:active, a.carte:active { transform: none; }
+    .bouton:active, .carte-zoom button:active, a.carte:active { transform: none; }
     .libelles > :not(.actif) { transform: none; filter: none; }
     .fenetre { transform: none; }
     @starting-style { .fenetre[open] { transform: none; } }
-    .glisse.vivant::before { transition: none; }
-    .adresse.entre, .apparait, .maj, .bulle-carte:not([hidden]), .form-repere:not([hidden]) { animation-name: fondu; }
+    .apparait, .maj, .bulle-carte:not([hidden]), .form-repere:not([hidden]) { animation-name: fondu; }
     .arrive > *, .inv-mc.remplit .slot > :not(.bulle) { animation-name: fondu; }
   }
   @keyframes fondu { from { opacity: 0; } }
@@ -942,7 +929,7 @@
   const libelles = (...textes) => el("span", { classe: "libelles" }, textes.map((t, i) => el("span", { classe: i ? null : "actif", texte: t })));
 
   // ---------- mouvement ----------
-  // Rejoue une animation d'entrée (classe .apparait, .maj, .entre…) sur un élément.
+  // Rejoue une animation d'entrée (classe .apparait, .maj…) sur un élément.
   function animer(e, classe = "apparait") {
     if (!e) return;
     e.classList.remove(classe); void e.offsetWidth; e.classList.add(classe);
@@ -955,27 +942,6 @@
     c.classList.remove("arrive"); void c.offsetWidth; c.classList.add("arrive");
     setTimeout(() => c.classList.remove("arrive"), 800);
   }
-  // Onglets à curseur : un fond glisse sous l'onglet choisi. Posé sans transition quand la liste
-  // apparaît ou se redessine à l'identique, glissé quand le choix change.
-  function curseur(liste) {
-    liste.classList.add("glisse");
-    let avant = "";
-    const placer = () => {
-      const b = [...liste.querySelectorAll('[aria-selected="true"]')].find((x) => x.offsetWidth);
-      const pos = b ? [b.offsetLeft, b.offsetTop, b.offsetWidth, b.offsetHeight] : [0, 0, 0, 0];
-      const cle = pos.join();
-      if (cle === avant) return;
-      const saut = !avant || avant.endsWith(",0,0") || !pos[2];
-      avant = cle;
-      if (saut) liste.classList.remove("vivant");
-      ["--cx", "--cy", "--cw", "--ch"].forEach((v, i) => liste.style.setProperty(v, pos[i] + "px"));
-      if (saut) { void liste.offsetWidth; requestAnimationFrame(() => liste.classList.add("vivant")); }
-    };
-    new MutationObserver(placer).observe(liste, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-selected", "hidden"] });
-    new ResizeObserver(placer).observe(liste);
-    placer();
-  }
-  document.querySelectorAll(".jeux, .sous-onglets").forEach(curseur);
   const jeuAttendu = () => { const j = d ? d.jeu : forme.jeu; return j === "sotf" || j === "palworld" ? j : "minecraft"; };
   const estPal = () => jeuAttendu() === "palworld";
 
@@ -1150,8 +1116,7 @@
     if (sotf) liste.append(el("p", { classe: "vide", texte: h && h.etat === "enligne" ? "La partie tourne chez " + h.pseudo + " : rejoins-la depuis Sons of the Forest, dans ses amis Steam." : "Personne n’héberge la partie pour l’instant." }));
     const lignes = [...liste.querySelectorAll(".adresse")];
     if (jeuChoisi >= lignes.length) jeuChoisi = 0;
-    const choisir = (i, geste) => {
-      if (geste && i !== jeuChoisi && lignes[i]) animer(lignes[i], "entre");
+    const choisir = (i) => {
       jeuChoisi = i;
       lignes.forEach((l, k) => l.classList.toggle("choisie", k === i));
       const sur = lignes[i] && lignes[i].querySelector("dt").textContent;
@@ -1160,7 +1125,7 @@
     };
     $("jeux").replaceChildren(...lignes.map((l, i) => {
       const b = el("button", { type: "button", role: "tab", "data-i": String(i), texte: l.querySelector("dt").textContent });
-      b.addEventListener("click", () => choisir(i, true));
+      b.addEventListener("click", () => choisir(i));
       return b;
     }));
     $("jeux").hidden = lignes.length < 2;
@@ -1627,7 +1592,7 @@
   }
   for (const n of ["Stuff", "Inventaire", "Stats", "Progres"]) $("onglet" + n).addEventListener("click", () => {
     if ($("onglet" + n).getAttribute("aria-selected") === "true") return;
-    choisirOnglet(n); animer($("vue" + n));
+    choisirOnglet(n);
   });
 
   function route() {
