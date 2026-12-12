@@ -142,7 +142,9 @@ function pageDe(id, s, origine, chemin) {
     '<meta name="twitter:title" content="' + echapper(nom) + '">',
     '<meta name="twitter:description" content="' + echapper(desc) + '">',
   ].join("\n");
-  return html.replace("<title>Serveur · Cloudex</title>", "<title>" + echapper(nom) + " · Cloudex</title>\n" + balises);
+  // L'état du serveur dans la page : le premier affichage n'attend pas /api/serveur.
+  const etat = '<script type="application/json" id="etatServeur">' + JSON.stringify(s).replace(/</g, "\\u003c") + "</script>";
+  return html.replace("<title>Serveur · Cloudex</title>", "<title>" + echapper(nom) + " · Cloudex</title>\n" + balises + "\n" + etat);
 }
 async function reponsePage(req, env, id, origine, chemin) {
   const html = pageDe(id, await vueServeur(env, id), origine, chemin);
