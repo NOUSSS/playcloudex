@@ -406,8 +406,13 @@
   .vue-joueurs { display: flex; flex-direction: column; gap: 16px; }
   .jr-haut { display: flex; align-items: flex-start; gap: 16px; }
   .jr-site { flex: none; padding-top: 6px; font-size: var(--t1); line-height: 16px; }
-  .jr-haut .source { flex: 1; padding-top: 6px; font-size: var(--t1); line-height: 16px; color: var(--texte-2); }
-  .vue-joueurs > .prog { margin: 0; }
+  /* Lecture en cours : la barre prend la place de la phrase sur la source, dans la même case, pour
+     que les fiches en dessous ne descendent pas pendant une relecture. */
+  .jr-etat { flex: 1; min-width: 0; display: grid; }
+  .jr-etat > * { grid-area: 1 / 1; }
+  .jr-etat > .prog { margin: 0; padding-top: 6px; }
+  .jr-etat:has(> .prog:not([hidden])) > .source { visibility: hidden; }
+  .jr-haut .source { padding-top: 6px; font-size: var(--t1); line-height: 16px; color: var(--texte-2); }
   .vue-joueurs > .alerte, .vue-joueurs > .vide { margin: 0; }
   .vide { color: var(--texte-2); }
   .jr-corps { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 24px; align-items: start; }
@@ -564,6 +569,7 @@
   .zone-carte { width: min(100%, 640px); }
   .carte-sotf { position: relative; aspect-ratio: 1; overflow: hidden; background: #3f5e88; border: 1px solid var(--filet); border-radius: var(--r); cursor: grab; touch-action: none; user-select: none; }
   .carte-sotf.glisse { cursor: grabbing; }
+  .carte-sotf.attente { display: grid; place-items: center; padding: 24px; cursor: default; text-align: center; color: var(--texte); font-size: var(--t1); }
   .carte-sotf .plan { position: absolute; inset: 0; transform-origin: 0 0; --inverse: 1; }
   .carte-sotf .fond { width: 100%; height: 100%; display: block; filter: saturate(.6) brightness(.78); pointer-events: none; -webkit-user-drag: none; }
   .carte-sotf .repere { position: absolute; display: grid; place-items: center; transform: translate(-50%, -50%) scale(var(--inverse)); }
@@ -712,13 +718,15 @@
   <div class="contenu">
     <section class="vue-joueurs" id="vueJoueurs" hidden>
       <div class="jr-haut">
-        <p class="source" id="jrSource"></p>
+        <div class="jr-etat">
+          <p class="source" id="jrSource"></p>
+          <div class="prog" id="jrProg" hidden>
+            <div class="lib"><span id="jrProgTexte"></span><span id="jrProgChiffres"></span></div>
+            <div class="barre"><i id="jrProgBarre"></i></div>
+          </div>
+        </div>
         <button class="lien jr-site mc-seul" id="jrSite" hidden>Voir les stats et le stuff sur le site</button>
         <button class="bouton petit" id="jrActualiser">Actualiser</button>
-      </div>
-      <div class="prog" id="jrProg" hidden>
-        <div class="lib"><span id="jrProgTexte"></span><span id="jrProgChiffres"></span></div>
-        <div class="barre"><i id="jrProgBarre"></i></div>
       </div>
       <div class="alerte" id="jrErreur" hidden><p></p></div>
       <p class="vide" id="jrVide" hidden></p>
@@ -3302,6 +3310,16 @@
     return z;
   }
 
+  // Pendant le téléchargement de la carte : la même zone (cadre carré, légende d'une ligne), vide,
+  // pour que rien ne bouge quand elle arrive.
+  function carteSotfEnAttente() {
+    const cadre = elt("div", "carte-sotf attente");
+    cadre.append(elt("span", "", "Téléchargement de la carte de l’île (3,4 Mo, une seule fois)…"));
+    const z = elt("div", "zone-carte");
+    z.append(cadre, elt("p", "legende-carte", "\u00a0"));
+    return z;
+  }
+
   // ---- « La partie » : capture de la dernière sauvegarde, Kelvin et Virginia, avancement.
 
   const relation = (s) => s >= 50 ? "très bonne" : s >= 15 ? "bonne" : s > -15 ? "neutre" : s > -50 ? "mauvaise" : "hostile";
@@ -3367,7 +3385,7 @@
     if (p.carte || p.carteEnCours) {
       const b = elt("div", "bloc large");
       b.append(elt("h4", "", "Carte de l’île"),
-        p.carte ? carteSotf(p) : elt("p", "legende-carte", "Téléchargement de la carte de l’île (3,4 Mo, une seule fois)… Elle s’affichera ici."));
+        p.carte ? carteSotf(p) : carteSotfEnAttente());
       panneau.append(b);
     }
     const compagnons = elt("div", "compagnons");
