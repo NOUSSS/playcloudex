@@ -30,6 +30,13 @@
 //   chacun l'affiche (« Machin veut jouer »). Routes sans clé : elles ne disent rien de plus
 //   que le relais lui-même, que tout le monde peut joindre (nom du serveur, éteint ou non), et
 //   une envie n'est gardée que pour un pseudo déjà vu en jeu sur ce serveur.
+// - Qui peut entrer (12/12/2026) : l'aiguilleur demande, pour chaque connexion Java, si ce pseudo
+//   peut entrer depuis cette IP (/relais/entree). Oui si une appli Cloudex avec le code du serveur
+//   a été vue sur cette connexion (elle s'y signale par le relais : /acces/jeton puis /relais/ici),
+//   ou si le pseudo a déjà été accepté depuis cette IP. Sinon une demande attend dans l'appli de
+//   chacun (Accepter / Refuser). Ces deux routes ne répondent qu'au VPS du relais. Les joueurs
+//   Bedrock (compte Xbox vérifié) ne passent pas par le relais : l'appli qui héberge les compare
+//   à la liste et expulse les autres (/acces/demande).
 // - Site (https://cloudex.exemple.com/<id>) : la page publique d'un serveur lit /public/serveur et
 //   /public/joueurs, sans clé, en lecture seule (voir « vue publique »).
 //
@@ -42,6 +49,18 @@ const BAIL = 3 * 60 * 1000;        // sans signal de l'hébergeur pendant 3 min 
 const RESERVE = 5 * 60 * 1000;     // après un passage de main, la place est gardée 5 min au repreneur
 const DUREE_ENVIE = 15 * 60 * 1000; // « Machin veut jouer » reste affiché 15 min (ou jusqu'à ce que quelqu'un héberge)
 const CONNUS_MAX = 200;            // pseudos vus en jeu gardés par serveur
+// Qui peut entrer (voir en tête).
+const ACCES_APPLI = 7 * 24 * 3600 * 1000;    // une appli vue sur une connexion lui ouvre la porte 7 jours
+const ACCES_DEMANDE = 24 * 3600 * 1000;      // une demande reste 24 h dans les applis
+const ACCES_REFUS_IP = 7 * 24 * 3600 * 1000; // une connexion refusée ne refait pas de demande pendant 7 jours
+const ACCES_JETON = 2 * 60 * 1000;           // jeton de l'appli pour se signaler par le relais
+const ACCES_IPS = 8;                         // connexions gardées par joueur
+const ACCES_DEMANDES_MAX = 20;
+const ACCES_JOUEURS_MAX = 300;
+// Java : lettres, chiffres, « _ » ; Bedrock (Floodgate) : le même, précédé d'un point.
+const PSEUDO_ACCES = /^\.?[A-Za-z0-9_]{1,16}$/;
+// Le VPS du relais, seul à pouvoir appeler /relais/entree et /relais/ici (en plus de registre.relais.hote).
+const IPS_RELAIS = ["203.0.113.10", "2001:db8:10::10"];
 const GARDER_DERNIERES = 30;       // générations du monde gardées quoi qu'il arrive
 const GARDER_JOURS = 30;           // + la dernière génération de chacun de ces jours
 const GARDER_APPLI = 5;            // versions de l'appli gardées
@@ -459,6 +478,7 @@ function etatRelais(v) {
 }
 
 async function routesRelais(req, env, url) {
+  if (url.pathname === "/relais/entree" || url.pathname === "/relais/ici") return routesGarde(req, env, url);
   let port, pseudo;
   if (url.pathname === "/relais/etat" && req.method === "GET") port = Number(url.searchParams.get("port"));
   else if (url.pathname === "/relais/envie" && req.method === "POST") {
@@ -480,6 +500,36 @@ async function routesRelais(req, env, url) {
   const v = await (await stub.fetch(new Request("https://coordinateur/etat", { headers: { "x-salon": trouve.id } }))).json();
   return json({ nom: trouve.s.nom, etat: etatRelais(v) });
 }
+
+// Qui peut entrer : seul le VPS du relais demande (son IP, vue par Cloudflare).
+async function routesGarde(req, env, url) {
+  if (req.method !== "POST") return json({ erreur: "methode" }, 405);
+  const registre = await lireRegistre(env);
+  const appelant = req.headers.get("cf-connecting-ip") || "";
+  const relais = [...IPS_RELAIS, registre.relais && registre.relais.hote].filter(Boolean);
+  if (!relais.includes(appelant)) return json({ erreur: "relais" }, 403);
+  const corps = await req.json().catch(() => ({}));
+  if (!ipValide(corps.ip)) return json({ erreur: "ip" }, 400);
+  let id;
+  if (url.pathname === "/relais/ici") {
+    const m = /^([a-z0-9-]{1,40})\.[0-9a-f]{32}$/.exec(String(corps.jeton || ""));
+    if (!m || !registre.serveurs[m[1]]) return json({ ok: false }, 404);
+    id = m[1];
+  } else {
+    if (!portValide(corps.port)) return json({ erreur: "port" }, 400);
+    if (typeof corps.pseudo !== "string" || !/^[A-Za-z0-9_]{1,16}$/.test(corps.pseudo)) return json({ erreur: "pseudo" }, 400);
+    const trouve = serveurDuPortRelais(registre, corps.port);
+    if (!trouve) return json({ erreur: "absent" }, 404);
+    id = trouve.id;
+  }
+  const stub = env.COORD.get(env.COORD.idFromName(id));
+  const r = await stub.fetch(new Request("https://coordinateur" + url.pathname, {
+    method: "POST", headers: { "x-salon": id, "content-type": "application/json" }, body: JSON.stringify(corps),
+  }));
+  return json(await r.json(), r.status);
+}
+
+const ipValide = (ip) => typeof ip === "string" && ip.length <= 45 && (/^\d{1,3}(\.\d{1,3}){3}$/.test(ip) || /^[0-9a-f:]+$/i.test(ip));
 
 // Pseudos vus en jeu sur un serveur (Java : lettres, chiffres, « _ ») : seuls ceux-là peuvent
 // faire dire « Machin veut jouer ». Vrai si la liste a changé.
@@ -1335,6 +1385,13 @@ export class Coordinateur {
     if (this.s.verrou && t - this.s.verrou.signal > BAIL) this.s.verrou = null;
     if (this.s.reserve && t > this.s.reserve.jusqua) this.s.reserve = null;
     for (const [k, e] of Object.entries(this.s.envies || {})) if (t - e.quand > DUREE_ENVIE) delete this.s.envies[k];
+    const a = this.s.acces;
+    if (a) {
+      for (const [k, d] of Object.entries(a.demandes)) if (t - d.quand > ACCES_DEMANDE) delete a.demandes[k];
+      for (const [k, v] of Object.entries(a.applis)) if (t - v.quand > ACCES_APPLI) delete a.applis[k];
+      for (const [k, q] of Object.entries(a.ipsRefusees)) if (t - q > ACCES_REFUS_IP) delete a.ipsRefusees[k];
+      for (const [k, q] of Object.entries(a.jetons)) if (t - q.quand > ACCES_JETON) delete a.jetons[k];
+    }
     return this.s;
   }
 
@@ -1358,7 +1415,82 @@ export class Coordinateur {
       majPersonnages: s.majPersonnages || 0,
       // Ceux qui ont essayé de se connecter au serveur éteint (par le relais), le plus récent d'abord.
       envies: Object.values(s.envies || {}).sort((a, b) => b.quand - a.quand),
+      acces: this.vueAcces(s),
     };
+  }
+
+  // Qui peut entrer, pour l'appli (jamais les IP).
+  vueAcces(s) {
+    const a = s.acces;
+    if (!a) return null;
+    const ipsApplis = new Set(Object.keys(a.applis));
+    return {
+      actif: a.actif,
+      demandes: Object.values(a.demandes).sort((x, y) => y.quand - x.quand)
+        .map((d) => ({ pseudo: d.pseudo, sorte: d.sorte, quand: d.quand })),
+      joueurs: Object.values(a.joueurs).sort((x, y) => x.pseudo.localeCompare(y.pseudo, "fr", { sensitivity: "base" }))
+        .map((j) => ({
+          pseudo: j.pseudo, bedrock: j.pseudo.startsWith("."), endroits: Object.keys(j.ips || {}).length,
+          appli: Object.keys(j.ips || {}).some((ip) => ipsApplis.has(ip)), par: j.par || null, quand: j.quand || null,
+        })),
+      refuses: Object.values(a.refuses).sort((x, y) => y.quand - x.quand).map((r) => ({ pseudo: r.pseudo, par: r.par || null, quand: r.quand })),
+    };
+  }
+
+  // Première fois : la liste part de ceux qui ont déjà joué ici (usercache.json de la génération
+  // courante et pseudos vus en jeu), sauf les bannis du serveur (banned-players.json). Rien n'est
+  // gardé si le monde ne se lit pas : on réessaiera.
+  async amorcerAcces(s, salon) {
+    if (s.acces) return true;
+    const noms = new Map();
+    const ajouter = (n) => { if (typeof n === "string" && PSEUDO_ACCES.test(n)) noms.set(n.toLowerCase(), n); };
+    const bannis = new Set();
+    if (s.generation) {
+      const m = await lireJson(this.env.SEAU, salon + "/mondes/" + s.generation + ".json").catch(() => undefined);
+      if (m === undefined) return false;
+      const f = (m && m.fichiers) || {};
+      const lire = async (chemin) => {
+        if (!f[chemin]) return [];
+        const v = await jsonDuMonde(this.env, salon, f[chemin].h);
+        return Array.isArray(v) ? v : [];
+      };
+      for (const b of await lire("banned-players.json")) if (b && typeof b.name === "string") bannis.add(b.name.toLowerCase());
+      for (const e of await lire("usercache.json")) if (e) ajouter(e.name);
+    }
+    for (const n of Object.values(s.connus || {})) ajouter(n);
+    const t = Date.now();
+    const joueurs = {};
+    for (const [k, n] of noms) if (!bannis.has(k)) joueurs[k] = { pseudo: n, ips: {}, par: "déjà venu", quand: t };
+    s.acces = { actif: true, joueurs, refuses: {}, demandes: {}, applis: {}, ipsRefusees: {}, jetons: {} };
+    for (const k of bannis) s.acces.refuses[k] = { pseudo: k, par: "banni", quand: t };
+    await this.sauver();
+    return true;
+  }
+
+  // Une connexion Java par le relais : entre-t-elle ? Sinon, la demande attend dans les applis.
+  entree(s, pseudo, ip) {
+    const a = s.acces, t = Date.now(), cle = pseudo.toLowerCase();
+    if (!a.actif) return { entre: true };
+    const j = a.joueurs[cle];
+    const accepter = (par) => {
+      const nouveau = a.joueurs[cle] || (a.joueurs[cle] = { pseudo, ips: {}, par, quand: t });
+      nouveau.ips[ip] = t;
+      const ips = Object.keys(nouveau.ips).sort((x, y) => nouveau.ips[y] - nouveau.ips[x]);
+      for (const vieille of ips.slice(ACCES_IPS)) delete nouveau.ips[vieille];
+      delete a.demandes[cle];
+      delete a.refuses[cle];
+      return { entre: true };
+    };
+    if (a.applis[ip]) return accepter("appli");
+    if (j && j.ips && j.ips[ip]) { j.ips[ip] = t; return { entre: true }; }
+    if (a.refuses[cle] || a.ipsRefusees[ip]) return { entre: false, raison: "refuse" };
+    const avant = a.demandes[cle];
+    // Une seule demande par connexion : un autre pseudo depuis la même IP remplace la précédente.
+    for (const [k, d] of Object.entries(a.demandes)) if (k !== cle && d.ip === ip) delete a.demandes[k];
+    a.demandes[cle] = { pseudo, sorte: j ? "endroit" : "nouveau", ip, quand: avant ? avant.quand : t, essai: t };
+    const cles = Object.keys(a.demandes).sort((x, y) => a.demandes[y].quand - a.demandes[x].quand);
+    for (const k of cles.slice(ACCES_DEMANDES_MAX)) delete a.demandes[k];
+    return { entre: false, raison: avant ? "attente" : j ? "endroit" : "demande" };
   }
 
   async fetch(req) {
@@ -1371,9 +1503,88 @@ export class Coordinateur {
     const perdu = () => json({ ok: false, perdu: true, ...this.vue(s) }, 409);
     const texte = (v, n) => String(v == null ? "" : v).slice(0, n);
 
+    if (url.pathname === "/etat" || url.pathname.startsWith("/acces/") || url.pathname === "/relais/entree" || url.pathname === "/relais/ici") {
+      const pret = await this.amorcerAcces(s, salon).catch(() => false);
+      if (!pret && url.pathname !== "/etat") {
+        // Liste pas encore faite (monde illisible pour l'instant) : on laisse entrer, comme avant.
+        return url.pathname === "/relais/entree" ? json({ entre: true, provisoire: true }) : json({ ok: false, erreur: "acces" }, 503);
+      }
+    }
+
     switch (url.pathname) {
       case "/etat":
         return json(this.vue(s));
+
+      // Par le relais (routesGarde) : un joueur Java se connecte.
+      case "/relais/entree": {
+        const r = this.entree(s, texte(corps.pseudo, 16), texte(corps.ip, 45));
+        await this.sauver();
+        return json(r);
+      }
+
+      // Par le relais (routesGarde) : une appli avec le code s'est signalée depuis cette connexion.
+      case "/relais/ici": {
+        const j = s.acces.jetons[texte(corps.jeton, 80)];
+        if (!j) return json({ ok: false }, 404);
+        delete s.acces.jetons[corps.jeton];
+        s.acces.applis[texte(corps.ip, 45)] = { quand: t, pseudo: j.pseudo };
+        await this.sauver();
+        return json({ ok: true });
+      }
+
+      // L'appli demande un jeton pour se signaler par le relais (voir /relais/ici).
+      case "/acces/jeton": {
+        const jeton = salon + "." + [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+        const jetons = Object.keys(s.acces.jetons);
+        if (jetons.length >= 50) delete s.acces.jetons[jetons[0]];
+        s.acces.jetons[jeton] = { quand: t, pseudo: texte(corps.pseudo, 40) || null };
+        await this.sauver();
+        const registre = await lireRegistre(this.env);
+        const r = relaisDe(registre, registre.serveurs[salon]);
+        return json({ ok: true, jeton, hote: r ? r.hote : null, port: r ? r.java : null });
+      }
+
+      // L'appli qui héberge a expulsé un joueur qui n'est pas sur la liste (Bedrock, ou serveur sans
+      // relais) : sa demande attend comme les autres. Rien sans pseudo valable.
+      case "/acces/demande": {
+        const pseudo = texte(corps.pseudo, 17);
+        if (!PSEUDO_ACCES.test(pseudo)) return json({ ok: false, erreur: "pseudo" }, 400);
+        const a = s.acces, cle = pseudo.toLowerCase();
+        if (a.joueurs[cle]) return json({ ok: true, accepte: true, ...this.vue(s) });
+        if (a.refuses[cle]) return json({ ok: true, refuse: true, ...this.vue(s) });
+        if (!a.demandes[cle]) a.demandes[cle] = { pseudo, sorte: "nouveau", ip: null, quand: t, essai: t };
+        else a.demandes[cle].essai = t;
+        await this.sauver();
+        return json({ ok: true, ...this.vue(s) });
+      }
+
+      // Accepter, refuser ou retirer un joueur (n'importe quelle appli qui a le code).
+      case "/acces/decider": {
+        const pseudo = texte(corps.pseudo, 17), cle = pseudo.toLowerCase(), par = texte(corps.par, 40) || null;
+        const a = s.acces;
+        if (!PSEUDO_ACCES.test(pseudo)) return json({ ok: false, erreur: "pseudo" }, 400);
+        const d = a.demandes[cle];
+        if (corps.decision === "accepter") {
+          if (Object.keys(a.joueurs).length >= ACCES_JOUEURS_MAX && !a.joueurs[cle]) return json({ ok: false, erreur: "plein" }, 409);
+          const j = a.joueurs[cle] || (a.joueurs[cle] = { pseudo: d ? d.pseudo : (a.refuses[cle] || {}).pseudo || pseudo, ips: {}, par, quand: t });
+          if (d && d.ip) { j.ips[d.ip] = t; delete a.ipsRefusees[d.ip]; }
+          const r = a.refuses[cle];
+          if (r && r.ip) delete a.ipsRefusees[r.ip];
+          delete a.demandes[cle];
+          delete a.refuses[cle];
+        } else if (corps.decision === "refuser") {
+          a.refuses[cle] = { pseudo: d ? d.pseudo : (a.joueurs[cle] || {}).pseudo || pseudo, par, quand: t, ip: d ? d.ip : null };
+          if (d && d.ip && !Object.values(a.joueurs).some((j) => j.ips && j.ips[d.ip])) a.ipsRefusees[d.ip] = t;
+          delete a.demandes[cle];
+          // Un joueur connu qui se connecte d'ailleurs : « Non » ne le retire pas de la liste.
+          if (d && d.sorte === "endroit") delete a.refuses[cle];
+        } else if (corps.decision === "retirer") {
+          delete a.joueurs[cle];
+          delete a.refuses[cle];
+        } else return json({ ok: false, erreur: "decision" }, 400);
+        await this.sauver();
+        return json({ ok: true, ...this.vue(s) });
+      }
 
       case "/prendre": {
         const machine = texte(corps.machine, 64);
