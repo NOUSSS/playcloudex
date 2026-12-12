@@ -216,6 +216,21 @@ function iconePal(req, env, url) {
   const dossier = /^Yakushima/.test(id) ? "Yakushima/" : "";
   return imagePaldb(req, env, new Request("https://cloudex.exemple.com/api/pal?id=" + id), "Pal/Texture/PalIcon/Normal/" + dossier + "T_" + id + "_icon_normal.webp");
 }
+// Icônes des objets (InventoryItemIcon, « Armor_AncientHelmet ») et quelques icônes de l'interface
+// du jeu : éléments, aptitudes au travail, rang des compétences passives.
+function objetPalworld(req, env, url) {
+  const id = url.searchParams.get("id") || "";
+  if (!ID_PAL.test(id)) return new Response(null, { status: 400 });
+  return imagePaldb(req, env, new Request("https://cloudex.exemple.com/api/objet-palworld?id=" + id), "Others/InventoryItemIcon/Texture/T_itemicon_" + id + ".webp");
+}
+const UI_PALWORLD = { element: [/^0[0-8]$/, "Pal/Texture/UI/InGame/T_Icon_element_s_"], travail: [/^(0\d|1[0-2])$/, "Pal/Texture/UI/InGame/T_icon_palwork_"],
+  rang: [/^0[1-5]$/, "Pal/Texture/UI/Main_Menu/T_icon_skillstatus_rank_arrow_"] };
+function uiPalworld(req, env, url) {
+  const sorte = url.searchParams.get("sorte") || "", n = url.searchParams.get("n") || "";
+  const u = Object.prototype.hasOwnProperty.call(UI_PALWORLD, sorte) ? UI_PALWORLD[sorte] : null;
+  if (!u || !u[0].test(n)) return new Response(null, { status: 400 });
+  return imagePaldb(req, env, new Request("https://cloudex.exemple.com/api/ui-palworld?sorte=" + sorte + "&n=" + n), u[1] + n + ".webp");
+}
 function tuilePalworld(req, env, url) {
   const [z, x, y] = ["z", "x", "y"].map((k) => Number(url.searchParams.get(k)));
   if (![z, x, y].every(Number.isInteger) || z < 0 || z > 4 || x < 0 || y < 0 || x >= 2 ** z || y >= 2 ** z) return new Response(null, { status: 400 });
@@ -289,6 +304,8 @@ async function api(req, env, url) {
   if (url.pathname === "/api/icone") return icone(req, env, url);
   if (url.pathname === "/api/pal") return iconePal(req, env, url);
   if (url.pathname === "/api/carte-palworld") return tuilePalworld(req, env, url);
+  if (url.pathname === "/api/objet-palworld") return objetPalworld(req, env, url);
+  if (url.pathname === "/api/ui-palworld") return uiPalworld(req, env, url);
   if (!env.JEU) return json({ erreur: "indisponible" }, 503);
   if (url.pathname === "/api/tuile") return tuile(env, url);
   if (env.LIMITE_TABLEAU) {
@@ -310,7 +327,8 @@ async function api(req, env, url) {
   const uuid = (url.searchParams.get("uuid") || "").toLowerCase();
   if (!route) return json({ erreur: "route" }, 404);
   if (!ID.test(id)) return json({ erreur: "absent" }, 404);
-  if (route === "/public/joueur" && !/^[0-9a-f-]{36}$/.test(uuid)) return json({ erreur: "uuid" }, 400);
+  // UUID de Minecraft, ou UID d'un joueur de Palworld (32 chiffres hexadécimaux).
+  if (route === "/public/joueur" && !/^([0-9a-f-]{36}|[0-9a-f]{32})$/.test(uuid)) return json({ erreur: "uuid" }, 400);
   try {
     const r = await env.JEU.fetch(new Request("https://survie-gifi" + route + "?id=" + id + (route === "/public/joueur" ? "&uuid=" + uuid : "")));
     // L'icône du serveur : une image, gardée 5 minutes par le navigateur.

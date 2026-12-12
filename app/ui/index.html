@@ -264,6 +264,8 @@
   #secPalworld .a-copier:hover .indic, #secPalworld .a-copier:focus-visible .indic, #secPalworld .a-copier.copie .indic { opacity: 1; }
   .av.sphere { background: var(--puits); }
   .av.sphere svg { width: 100%; height: 100%; }
+  .av.pal { width: 30px; height: 30px; margin: -3px 0; border-radius: 50%; background: var(--puits); image-rendering: auto; }
+  .av.pal img { width: 100%; height: 100%; object-fit: contain; }
   .copiable { min-width: 0; flex-direction: column; align-items: stretch; gap: 6px; }
   .copiable > small { font-weight: 500; }
   .copiable .bouton { align-self: flex-start; }
@@ -1796,8 +1798,9 @@
   const initiale = (t) => (String(t || "").replace(/^\./, "").charAt(0) || "?").toUpperCase();
 
   let joueursAffiches = null;
+  let palsJoueurs = null;   // Palworld : { serveur, pals: { pseudo en minuscules: espèce de son meilleur pal } }
   function afficherJoueurs(joueurs) {
-    const cle = [etat.mode, etat.pseudo, fiches ? fiches.lu : ""].concat(joueurs).join("|");
+    const cle = [etat.mode, etat.pseudo, fiches ? fiches.lu : "", palsJoueurs ? palsJoueurs.serveur + Object.keys(palsJoueurs.pals || {}).length : ""].concat(joueurs).join("|");
     if (cle === joueursAffiches) return;
     joueursAffiches = cle;
     // Une ligne par joueur connecté (tête, pseudo, Bedrock) : un clic ouvre sa fiche.
@@ -1873,10 +1876,17 @@
     const av = document.createElement("span");
     av.className = "av";
     const lettre = () => { av.textContent = initiale(nom); av.style.background = couleur(nom); };
-    // Palworld : ni skin ni initiale, une sphère.
+    // Palworld : son meilleur pal, comme sur la page du serveur ; une sphère tant qu'il n'est pas connu.
     if (estPal(etat)) {
-      av.classList.add("sphere");
-      av.innerHTML = '<svg aria-hidden="true"><use href="#i-sphere"/></svg>';
+      const sphere = () => { av.className = "av sphere"; av.innerHTML = '<svg aria-hidden="true"><use href="#i-sphere"/></svg>'; };
+      const espece = palsJoueurs && palsJoueurs.serveur === etat.serveur.id ? (palsJoueurs.pals || {})[nom.toLowerCase()] : null;
+      if (!espece) { sphere(); return av; }
+      av.classList.add("pal");
+      const img = document.createElement("img");
+      img.alt = "";
+      img.src = "https://cloudex.exemple.com/api/pal?id=" + encodeURIComponent(espece);
+      img.onerror = sphere;
+      av.append(img);
       return av;
     }
     const lu = fiches && fiches.jeu !== "sotf" && (fiches.joueurs || []).find((j) => j.tete && j.nom.toLowerCase() === nom.toLowerCase());
@@ -3963,6 +3973,7 @@
       else if (m.type === "pseudo") modalPseudo(m);
       else if (m.type === "codeResultat") resultatCode(m);
       else if (m.type === "joueurs") recevoirJoueurs(m);
+      else if (m.type === "palsJoueurs") { palsJoueurs = m; appliquer(etat); }
       else if (m.type === "sauvegardes") recevoirSauvegardes(m);
       else if (m.type === "retour") retourFait(m);
       else if (m.type === "reglages") { reglages = m; majReglages(etat); }

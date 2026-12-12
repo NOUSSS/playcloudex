@@ -228,6 +228,99 @@
   .succes li { padding: 12px 14px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; }
   .succes span { display: block; color: var(--texte-2); font-size: 13px; font-weight: 600; }
   .succes strong { display: block; margin-top: 2px; font-family: var(--dymo); font-weight: 800; font-size: 24px; line-height: 30px; }
+
+  /* Palworld : fiche d'un joueur dessinée comme les écrans du jeu (pals de l'équipe, inventaire),
+     panneaux bleu nuit du jeu, icônes du jeu (éléments, aptitudes, rang des passifs, objets). */
+  .pw { --pw-fond: #131b23; --pw-case: #1c2732; --pw-trait: #33414e; --pw-texte: #eef3f7; --pw-texte-2: #a7b6c3; --pw-or: #f5c542; }
+  .pw h3 { margin: 22px 0 10px; font-size: 15px; font-weight: 700; color: var(--texte); }
+  .pw h3:first-child { margin-top: 0; }
+  .pw-panneau { background: linear-gradient(180deg, #17212b, #111921); border: 2px solid var(--pw-trait); border-radius: 10px; color: var(--pw-texte); }
+  .pw-pals { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; }
+  .pw-pal { display: flex; flex-direction: column; gap: 12px; padding: 14px; min-width: 0; }
+  .pw-pal.libre { align-items: center; justify-content: center; min-height: 120px; color: var(--pw-texte-2); font-weight: 600; border-style: dashed; background: none; }
+  .pw-pal.squelette { min-height: 330px; }
+  .pw-tete { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; align-items: center; }
+  .pw-portrait { width: 72px; height: 72px; border-radius: 50%; background: radial-gradient(circle at 50% 40%, #2a3946, #18222c 70%); border: 2px solid var(--pw-trait); }
+  .pw-pal.alpha .pw-portrait { border-color: color-mix(in srgb, var(--cle-rose) 70%, var(--pw-trait)); }
+  .pw-pal.rare .pw-portrait { border-color: var(--pw-or); }
+  .pw-nom { display: flex; align-items: center; gap: 6px; font-size: 17px; font-weight: 700; line-height: 22px; min-width: 0; }
+  .pw-nom span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pw-genre { font-size: 15px; font-weight: 800; }
+  .pw-genre.m { color: #6fb4ff; } .pw-genre.f { color: #ff8fc2; }
+  .pw-espece { display: flex; align-items: center; gap: 6px; color: var(--pw-texte-2); font-weight: 600; font-size: 13px; min-width: 0; }
+  .pw-espece .elts { display: inline-flex; gap: 2px; }
+  .pw-element img { display: block; width: 18px; height: 18px; }
+  .pw-niv { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-top: 2px; }
+  .pw-niv b { font-family: var(--dymo); font-weight: 800; font-size: 18px; }
+  .pw-etoiles { color: var(--pw-or); letter-spacing: 1px; font-size: 13px; }
+  .pw-confiance { color: #ff8fa8; font-size: 12px; font-weight: 700; }
+  .pw-niv .badge { margin-left: 0; }
+  .badge.eveil { background: color-mix(in srgb, var(--cle-sarcelle) 30%, var(--tableau)); color: #c7fbfb; }
+  .pw-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .pw-stats div { background: var(--pw-case); border-radius: 6px; padding: 6px 8px; min-width: 0; }
+  .pw-stats dt { font-size: 11px; font-weight: 700; color: var(--pw-texte-2); }
+  .pw-stats dd { font-family: var(--dymo); font-weight: 800; font-size: 16px; line-height: 20px; white-space: nowrap; }
+  .pw-stats small { margin-left: 3px; font-family: var(--police); font-size: 11px; font-weight: 700; color: #c9a8ff; }
+  .pw-passifs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .pw-passif { display: flex; align-items: center; gap: 6px; min-width: 0; font: inherit; font-size: 13px; font-weight: 700; color: var(--pw-texte); text-align: left;
+    background: var(--pw-case); border: 2px solid var(--pw-trait); border-radius: 6px; padding: 4px 8px; cursor: pointer; }
+  .pw-passif span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pw-passif[aria-pressed="true"] { border-color: var(--pw-texte-2); }
+  .pw-rang { flex: none; width: 16px; height: 16px; background: var(--c, var(--pw-or)); -webkit-mask: var(--img) center / contain no-repeat; mask: var(--img) center / contain no-repeat; }
+  .pw-passif.r4 { border-color: transparent; background: linear-gradient(var(--pw-case), var(--pw-case)) padding-box, linear-gradient(90deg, #ff6b6b, #ffd45c, #6bff9e, #5cc8ff, #c07bff) border-box; }
+  .pw-passif.r4 .pw-rang { --c: linear-gradient(90deg, #ffd45c, #6bff9e, #5cc8ff); background: var(--c); }
+  .pw-passif.r5 { border-color: #3fd0c9; background: color-mix(in srgb, #3fd0c9 14%, var(--pw-case)); }
+  .pw-passif.r5 .pw-rang { --c: #6ff2e8; }
+  .pw-passif.neg { color: #ffb3b3; }
+  .pw-passif.neg .pw-rang { --c: #ff5c5c; transform: rotate(180deg); }
+  .pw-effet { color: var(--pw-texte-2); font-size: 13px; line-height: 18px; }
+  .pw-attaques { display: grid; gap: 4px; }
+  .pw-attaques li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 4px 8px; border-radius: 6px;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--e) 26%, var(--pw-case)), var(--pw-case) 70%); font-weight: 600; font-size: 13px; }
+  .pw-attaques .nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pw-attaques .puiss { font-family: var(--dymo); font-weight: 800; color: var(--pw-texte-2); }
+  .pw-travail { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pw-travail li { display: flex; align-items: center; gap: 2px; padding: 2px 8px 2px 4px; background: var(--pw-case); border-radius: 6px; }
+  .pw-travail img { width: 26px; height: 26px; display: block; }
+  .pw-travail b { font-family: var(--dymo); font-weight: 800; font-size: 15px; }
+  .pw-inventaire { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 20px; padding: 16px; align-items: start; }
+  .pw-inventaire h4 { font-size: 12px; font-weight: 700; color: var(--pw-texte-2); margin: 14px 0 6px; }
+  .pw-inventaire h4:first-child { margin-top: 0; }
+  .pw-rangee { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pw-sac-tete { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .pw-or { display: inline-flex; align-items: center; gap: 6px; font-family: var(--dymo); font-weight: 800; font-size: 18px; color: var(--pw-or); }
+  .pw-or img { width: 26px; height: 26px; }
+  .pw-sac-tete small { color: var(--pw-texte-2); font-size: 12px; font-weight: 700; }
+  .pw-sac { display: grid; grid-template-columns: repeat(auto-fill, 52px); gap: 6px; }
+  .pw-case { position: relative; width: 52px; height: 52px; border-radius: 6px; background: var(--pw-case); border: 2px solid var(--pw-trait); display: grid; place-items: center; }
+  .pw-case img { width: 42px; height: 42px; object-fit: contain; }
+  .pw-case.r1 { background: linear-gradient(180deg, var(--pw-case) 35%, #2f6b3c); border-color: #3f8a50; }
+  .pw-case.r2 { background: linear-gradient(180deg, var(--pw-case) 35%, #23518f); border-color: #3a74c4; }
+  .pw-case.r3 { background: linear-gradient(180deg, var(--pw-case) 35%, #5a3192); border-color: #8752d1; }
+  .pw-case.r4 { background: linear-gradient(180deg, var(--pw-case) 35%, #8a5a12); border-color: #d99a2b; }
+  .pw-case.verrou { background: repeating-linear-gradient(-45deg, #151d25 0 6px, #18222b 6px 12px); border-style: dashed; color: #5d6d7a; }
+  .pw-case.verrou svg { width: 16px; height: 16px; }
+  .pw-case .etiquette { font-size: 10px; font-weight: 700; color: #6d7f8d; text-align: center; line-height: 12px; padding: 0 2px; }
+  .pw-case .nb { position: absolute; right: 3px; bottom: 1px; font-size: 12px; font-weight: 800; color: #fff; text-shadow: 0 1px 2px #000, 0 0 2px #000; }
+  .pw-case .lettre { font-weight: 800; color: var(--pw-texte-2); }
+  .pw-bulle { display: none; position: absolute; z-index: 10; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); width: max-content; max-width: 240px;
+    padding: 6px 10px; background: #0b1117; border: 2px solid var(--pw-trait); border-radius: 6px; color: var(--pw-texte); font-size: 13px; font-weight: 600; pointer-events: none; }
+  .pw-case:hover .pw-bulle, .pw-case:focus .pw-bulle { display: block; }
+  .pw-bulle .t { font-weight: 800; }
+  .pw-bulle .t.r1 { color: #7fe08f; } .pw-bulle .t.r2 { color: #7fb2ff; } .pw-bulle .t.r3 { color: #c79bff; } .pw-bulle .t.r4 { color: #ffc95c; }
+  .pw-statut { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; padding: 16px; margin-top: 12px; }
+  .pw-statut div { display: flex; justify-content: space-between; gap: 8px; padding: 6px 10px; background: var(--pw-case); border-radius: 6px; font-weight: 600; }
+  .pw-statut dt { color: var(--pw-texte-2); }
+  .pw-statut dd { font-family: var(--dymo); font-weight: 800; white-space: nowrap; }
+  .pw-statut dd small { margin-left: 4px; font-family: var(--police); font-size: 12px; color: var(--pw-or); }
+  @media (max-width: 640px) {
+    .pw-pals { grid-template-columns: minmax(0, 1fr); }
+    .pw-inventaire { grid-template-columns: minmax(0, 1fr); }
+    .pw-sac { grid-template-columns: repeat(auto-fill, 46px); gap: 5px; }
+    .pw-inventaire { padding: 14px 12px; }
+    .pw-rangee { gap: 5px; }
+    .pw-inventaire .pw-case { width: 46px; height: 46px; } .pw-inventaire .pw-case img { width: 36px; height: 36px; }
+  }
   .astuce { max-width: 440px; color: var(--texte-2); font-size: 12px; line-height: 16px; font-weight: 600; text-align: right; text-shadow: 0 1px 2px rgba(0, 0, 0, .9); }
 
   /* Tuiles de chiffres */
@@ -598,10 +691,12 @@
   <div class="tuiles six" id="ficheTuiles"></div>
   <div class="sous-onglets" role="tablist" aria-label="Fiche">
     <button type="button" role="tab" id="ongletStuff" aria-selected="true"><span class="mc-seul">Stuff</span><span class="pal-seul">Équipe</span></button>
+    <button type="button" role="tab" id="ongletInventaire" aria-selected="false" class="pal-seul">Inventaire</button>
     <button type="button" role="tab" id="ongletStats" aria-selected="false"><span class="mc-seul">Stats</span><span class="pal-seul">Paldex</span></button>
     <button type="button" role="tab" id="ongletProgres" aria-selected="false"><span class="mc-seul">Progrès</span><span class="pal-seul">Succès</span></button>
   </div>
   <div id="vueStuff"></div>
+  <div id="vueInventaire" hidden></div>
   <div id="vueStats" hidden></div>
   <ol class="progres progres-fiche" id="vueProgres" hidden></ol>
 </main>
@@ -1301,9 +1396,10 @@
 
   function choisirOnglet(quoi) {
     if (quoi === true) quoi = "Stuff"; else if (quoi === false) quoi = "Stats";
-    for (const n of ["Stuff", "Stats", "Progres"]) { $("onglet" + n).setAttribute("aria-selected", String(n === quoi)); $("vue" + n).hidden = n !== quoi; }
+    for (const n of ["Stuff", "Inventaire", "Stats", "Progres"]) { $("onglet" + n).setAttribute("aria-selected", String(n === quoi)); $("vue" + n).hidden = n !== quoi; }
   }
   $("ongletStuff").addEventListener("click", () => choisirOnglet("Stuff"));
+  $("ongletInventaire").addEventListener("click", () => choisirOnglet("Inventaire"));
   $("ongletStats").addEventListener("click", () => choisirOnglet("Stats"));
   $("ongletProgres").addEventListener("click", () => choisirOnglet("Progres"));
 
@@ -1937,7 +2033,125 @@
     retenir("paldex", $("paldex").querySelectorAll("li:not(.cache)").length);
   }
 
-  // Fiche d'un joueur de Palworld : son équipe (ses meilleurs pals), son Paldex et ses succès.
+  // Fiche d'un joueur de Palworld : son équipe et ses meilleurs pals comme sur leur écran dans le jeu,
+  // son inventaire (équipement, armes, sac), son Paldex et ses succès. Le détail (pals, inventaire,
+  // points de statut) vient de /api/joueur, lu avec le reste du monde par le Worker.
+  const ELEMENTS_ORDRE = ["n", "f", "e", "l", "h", "s", "d", "t", "g"];   // numéro du jeu → lettre de PALS_TEXTE
+  const TRAVAUX = ["Allumage de feu", "Arrosage", "Semence", "Génération d’énergie", "Artisanat", "Collecte", "Abattage", "Extraction",
+    "Pharmacie", "Extraction de pétrole", "Réfrigération", "Transport", "Exploitation"];
+  const deux = (n) => String(n).padStart(2, "0");
+  const imageUi = (sorte, n, taille, alt) => el("img", { src: "/api/ui-palworld?sorte=" + sorte + "&n=" + deux(n), alt: alt || "", width: String(taille), height: String(taille), loading: "lazy", decoding: "async" });
+  const elementPw = (lettre) => { const i = Math.max(0, ELEMENTS_ORDRE.indexOf(lettre)), e = ELEMENTS[ELEMENTS_ORDRE[i]]; return el("span", { classe: "pw-element", title: e[0] }, imageUi("element", i, 18, e[0])); };
+  const compact = (n) => (n < 10000 ? entier(n) : n < 1e6 ? Math.floor(n / 1000) + nb + "k" : (Math.floor(n / 1e5) / 10).toLocaleString("fr-FR") + nb + "M");
+  const CADENAS = '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M4 7V5a4 4 0 0 1 8 0v2h1v8H3V7h1Zm2 0h4V5a2 2 0 0 0-4 0v2Z"/></svg>';
+  const fichesPal = new Map();
+
+  function cartePal(p) {
+    const info = palDe(p.espece), nom = p.surnom || nomPal(p.espece), st = p.stats, a = p.ames || {};
+    const effet = el("p", { classe: "pw-effet", "aria-live": "polite", hidden: "" });
+    const stat = (titre, v, ame) => el("div", null, el("dt", { texte: titre }),
+      el("dd", null, st ? entier(v) : "?", ame ? el("small", { texte: "+" + ame, title: "Âmes : +" + ame * 3 + " %" }) : null));
+    const passifs = (p.passifs || []).map((x) => {
+      const r = x.rang || 0;
+      const b = el("button", { type: "button", classe: "pw-passif " + (r < 0 ? "neg" : "r" + r), "aria-pressed": "false", title: x.effet || "" },
+        r ? el("i", { classe: "pw-rang", style: "--img:url(/api/ui-palworld?sorte=rang&n=" + deux(Math.min(5, Math.abs(r))) + ")", "aria-hidden": "true" }) : null,
+        el("span", { texte: x.nom || humain(x.id || "?") }));
+      b.addEventListener("click", () => {
+        const deja = b.getAttribute("aria-pressed") === "true";
+        for (const o of b.parentNode.children) o.setAttribute("aria-pressed", "false");
+        b.setAttribute("aria-pressed", String(!deja));
+        effet.hidden = deja || !x.effet;
+        effet.textContent = x.effet || "";
+      });
+      return b;
+    });
+    return el("article", { classe: "pw-pal pw-panneau" + (p.alpha ? " alpha" : "") + (p.rare ? " rare" : "") },
+      el("div", { classe: "pw-tete" }, iconePal(p.espece, "pw-portrait"),
+        el("div", { style: "min-width:0" },
+          el("p", { classe: "pw-nom" }, el("span", { texte: nom }), p.genre ? el("span", { classe: "pw-genre " + p.genre, texte: p.genre === "f" ? "♀" : "♂", title: p.genre === "f" ? "Femelle" : "Mâle" }) : null),
+          el("p", { classe: "pw-espece" }, p.surnom ? el("span", { texte: nomPal(p.espece) }) : null, el("span", { classe: "elts" }, (info ? [...info.elts] : []).map(elementPw))),
+          el("p", { classe: "pw-niv" }, el("b", { texte: "Niv." + nb + p.niveau }),
+            p.etoiles ? el("span", { classe: "pw-etoiles", texte: "★".repeat(p.etoiles), title: "Condensé : " + p.etoiles + " étoile" + (p.etoiles > 1 ? "s" : "") }) : null,
+            p.alpha ? el("span", { classe: "badge alpha", texte: "Alpha" }) : null, p.rare ? el("span", { classe: "badge rare", texte: "Chanceux" }) : null,
+            p.eveil ? el("span", { classe: "badge eveil", texte: "Éveillé" }) : null,
+            p.confiance ? el("span", { classe: "pw-confiance", texte: "♥" + nb + p.confiance, title: "Confiance niveau " + p.confiance }) : null))),
+      el("dl", { classe: "pw-stats" }, stat("PV", st && st.pv, a.pv), stat("Attaque", st && st.attaque, a.attaque), stat("Défense", st && st.defense, a.defense), stat("Travail", st && st.travail, a.travail)),
+      passifs.length ? el("div", { classe: "pw-passifs" }, passifs) : null, passifs.length ? effet : null,
+      (p.attaques || []).length ? el("ol", { classe: "pw-attaques" }, p.attaques.map((x) => el("li", { style: "--e:" + (ELEMENTS[ELEMENTS_ORDRE[x.element]] || ELEMENTS.n)[1] },
+        elementPw(ELEMENTS_ORDRE[x.element] || "n"), el("span", { classe: "nom", texte: x.nom || humain(x.id || "?") }), el("span", { classe: "puiss", texte: x.puissance ? String(x.puissance) : "", title: "Puissance" })))) : null,
+      (p.travail || []).length ? el("ul", { classe: "pw-travail", "aria-label": "Aptitudes au travail" }, p.travail.map(([t, n]) => el("li", { title: (TRAVAUX[t] || "Travail") + ", niveau " + n },
+        imageUi("travail", t, 26, TRAVAUX[t] || ""), el("b", { texte: String(n) })))) : null);
+  }
+
+  function dessinerEquipePal(j, f) {
+    const vue = $("vueStuff");
+    if (f === undefined) { vue.replaceChildren(el("div", { classe: "pw" }, el("div", { classe: "pw-pals" }, fois(3, () => el("article", { classe: "pw-pal pw-panneau squelette", "aria-hidden": "true" }))))); return; }
+    if (!f) {   // fiche illisible : ses meilleurs pals, comme dans la liste des joueurs
+      vue.replaceChildren((j.meilleurs || []).length ? el("ul", { classe: "equipe" }, j.meilleurs.map((p) => el("li", null, iconePal(p.espece),
+        el("div", { style: "min-width:0" }, el("b", { texte: p.surnom || nomPal(p.espece) }), el("p", null, el("span", { classe: "niv", texte: "Niv." + nb + p.niveau })))))) : el("p", { classe: "vide", texte: "Pas encore de pal." }));
+      return;
+    }
+    const equipe = f.equipe || [];
+    const places = Array.from({ length: 5 }, (_, i) => equipe.find((p) => p.place === i));   // les 5 places de l'équipe, comme en jeu
+    vue.replaceChildren(el("div", { classe: "pw" },
+      el("h3", { texte: "Équipe" }),
+      equipe.length ? el("div", { classe: "pw-pals" }, places.map((p) => (p ? cartePal(p) : el("div", { classe: "pw-pal pw-panneau libre", texte: "Place libre" }))))
+        : el("p", { classe: "vide", texte: "Aucun pal dans l’équipe." }),
+      (f.meilleurs || []).length ? el("h3", { texte: "Ses meilleurs pals" }) : null,
+      (f.meilleurs || []).length ? el("div", { classe: "pw-pals" }, f.meilleurs.map(cartePal)) : null));
+  }
+
+  function casePw(o, sorte) {
+    const c = el("div", { classe: "pw-case" + (o ? " r" + (o.rarete || 0) : "") + (sorte === "verrou" ? " verrou" : "") });
+    if (o) {
+      const nom = o.nom || humain(o.id || "?");
+      c.tabIndex = 0;
+      c.setAttribute("role", "img");
+      c.setAttribute("aria-label", nom + (o.n > 1 ? " ×" + o.n : ""));
+      const img = el("img", { src: "/api/objet-palworld?id=" + encodeURIComponent(o.icone || o.id), alt: "", loading: "lazy", decoding: "async" });
+      img.addEventListener("error", () => img.replaceWith(el("span", { classe: "lettre", texte: nom.slice(0, 2) })), { once: true });
+      c.append(img);
+      if (o.n > 1) c.append(el("span", { classe: "nb", texte: compact(o.n) }));
+      c.append(el("div", { classe: "pw-bulle", role: "tooltip" }, el("p", { classe: "t r" + (o.rarete || 0), texte: nom }), o.n > 1 ? el("p", { texte: "×" + nb + entier(o.n) }) : null));
+    } else if (sorte === "verrou") {
+      c.innerHTML = CADENAS;
+      c.setAttribute("aria-label", "Emplacement verrouillé");
+    } else if (sorte) c.append(el("span", { classe: "etiquette", texte: sorte }));
+    return c;
+  }
+
+  function dessinerInventairePal(f) {
+    const vue = $("vueInventaire");
+    if (f === undefined) { vue.replaceChildren(el("div", { classe: "pw" }, el("div", { classe: "pw-panneau pw-inventaire squelette", style: "min-height:420px", "aria-hidden": "true" }))); return; }
+    const inv = f && f.inventaire;
+    if (!inv) { vue.replaceChildren(el("p", { classe: "vide", texte: "L’inventaire n’a pas pu être lu." })); return; }
+    const par = (c) => { const m = {}; for (const o of (c && c.objets) || []) m[o.s] = o; return m; };
+    const armure = par(inv.armure), armes = par(inv.armes), nourriture = par(inv.nourriture), sac = par(inv.sac);
+    const places = Math.max(inv.sac.places || 0, ...Object.keys(sac).map((k) => +k + 1));
+    const pleines = (inv.sac.objets || []).length;
+    const ACCESSOIRES = [2, 3, 6, 7];
+    const statuts = f.statuts || [];
+    vue.replaceChildren(el("div", { classe: "pw" },
+      el("div", { classe: "pw-panneau pw-inventaire" },
+        el("div", null,
+          el("h4", { texte: "Équipement" }),
+          el("div", { classe: "pw-rangee" }, [[0, "Tête"], [1, "Corps"], [4, "Bouclier"], [5, "Planeur"], [8, "Module"]].map(([i, t]) => casePw(armure[i], t))),
+          el("h4", { texte: "Accessoires" }),
+          el("div", { classe: "pw-rangee" }, ACCESSOIRES.map((i, k) => (k < inv.placesAccessoires ? casePw(armure[i], "") : casePw(null, "verrou")))),
+          el("h4", { texte: "Armes" }),
+          el("div", { classe: "pw-rangee" }, Array.from({ length: 6 }, (_, i) => (i < inv.placesArmes ? casePw(armes[i], "") : casePw(null, "verrou")))),
+          el("h4", { texte: "Nourriture" }),
+          el("div", { classe: "pw-rangee" }, Array.from({ length: Math.max(5, inv.nourriture.places || 0) }, (_, i) => casePw(nourriture[i], "")))),
+        el("div", { style: "min-width:0" },
+          el("div", { classe: "pw-sac-tete" },
+            el("span", { classe: "pw-or", title: "Pièces d’or" }, el("img", { src: "/api/objet-palworld?id=Material_Money", alt: "", loading: "lazy" }), entier(inv.argent)),
+            el("small", { texte: pleines + nb + "/" + nb + places + " emplacements" + (inv.importants ? " · " + inv.importants + " objets importants" : "") })),
+          el("div", { classe: "pw-sac" }, Array.from({ length: places }, (_, i) => casePw(sac[i]))))),
+      statuts.length ? el("h3", { texte: "Statut" }) : null,
+      statuts.length ? el("dl", { classe: "pw-panneau pw-statut" }, statuts.map(([nom, a, b]) => el("div", null, el("dt", { texte: nom }),
+        el("dd", { title: b ? a + " points de niveau, +" + b + " en bonus" : null }, String(a), b ? el("small", { texte: "+" + b }) : null)))) : null));
+  }
+
   function ouvrirFichePal(uid) {
     $("page").hidden = true; $("fiche").hidden = false;
     document.querySelector(".onglets").hidden = true;
@@ -1954,10 +2168,6 @@
     const tuiles = [["Pals", "var(--cle)", entier(j.pals)], ["Captures", "var(--cle-vert)", entier(j.captures)], ["Paldex", "var(--cle-bleu)", entier((j.paldex || []).length) + nb + "/" + nb + NUMEROTES.length],
       ["Boss vaincus", "var(--cle-rose)", entier(j.boss)], ["Tours", "var(--cle-violet)", entier(j.bossTours)], ["Technologies", "var(--cle-jaune)", entier(j.technologies)]];
     $("ficheTuiles").replaceChildren(...tuiles.map(([t, c, v]) => tuileFiche(t, c, v)));
-    $("vueStuff").replaceChildren((j.meilleurs || []).length ? el("ul", { classe: "equipe" }, j.meilleurs.map((p) => el("li", null, iconePal(p.espece),
-      el("div", { style: "min-width:0" }, el("b", { texte: p.surnom || nomPal(p.espece) }),
-        p.surnom || p.alpha || p.rare ? el("p", { classe: "num" }, p.surnom ? nomPal(p.espece) : null, p.alpha ? el("span", { classe: "badge alpha", texte: "Alpha" }) : null, p.rare ? el("span", { classe: "badge rare", texte: "Rare" }) : null) : null,
-        el("p", null, el("span", { classe: "niv", texte: "Niv." + nb + p.niveau }), p.rang ? el("span", { classe: "etoiles", texte: " " + "★".repeat(Math.min(5, p.rang)), title: "Condensé " + p.rang + " fois" }) : null))))) : el("p", { classe: "vide", texte: "Pas encore de pal." }));
     const sien = new Set((j.paldex || []).map((x) => x.toLowerCase()));
     const cap = Object.fromEntries(Object.entries(j.capturesParEspece || {}).map(([k, v]) => [k.toLowerCase(), v]));
     $("vueStats").replaceChildren(el("ol", { classe: "paldex" }, paldexDe(NUMEROTES.filter((p) => sien.has(p.id.toLowerCase())), (p) => cap[p.id.toLowerCase()] || 0, () => [j])));
@@ -1965,8 +2175,22 @@
       ["Notes trouvées", j.notes], ["Voyages rapides", j.voyages], ["Zones découvertes", j.zones], ["Donjons terminés", j.donjons],
       ["Camps conquis", j.camps], ["Plateformes pétrolières", j.plateformesPetrolieres], ["Trésors trouvés", j.tresors], ["Poissons pêchés", j.peche],
       ["Victoires à l’arène", j.arene], ["Pals condensés", j.rangs], ["Quêtes terminées", j.quetes], ["Objets fabriqués", j.fabrique]];
-    $("vueProgres").className = "succes";
-    $("vueProgres").replaceChildren(...succes.map(([t, v]) => el("li", null, el("span", { texte: t }), el("strong", { texte: entier(v || 0) }))));
+    const dessinerSucces = (f) => {
+      $("vueProgres").className = "succes";
+      $("vueProgres").replaceChildren(...succes.concat(f && f.pointsArene ? [["Points d’arène", f.pointsArene]] : []).map(([t, v]) => el("li", null, el("span", { texte: t }), el("strong", { texte: entier(v || 0) }))));
+    };
+    dessinerSucces(null);
+    // Pals et inventaire : lus une fois par sauvegarde du monde.
+    const cle = (joueurs.generation || 0) + "/" + j.uuid;
+    const deja = fichesPal.get(cle);
+    const poser = (f) => { dessinerEquipePal(j, f); dessinerInventairePal(f); dessinerSucces(f); };
+    if (deja !== undefined) { poser(deja); return; }
+    poser(undefined);
+    const cible = location.hash;
+    lire("joueur", "&uuid=" + encodeURIComponent(j.uuid)).catch(() => null).then((f) => {
+      if (f) fichesPal.set(cle, f);
+      if (location.hash === cible) poser(f);
+    });
   }
 
   // ---------- chargement ----------
