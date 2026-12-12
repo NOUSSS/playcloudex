@@ -53,7 +53,7 @@
   .dymo { display: inline-block; background: var(--ruban); color: var(--texte); font-family: var(--dymo); font-stretch: 125%; font-weight: 800; padding: 2px 10px; box-shadow: 0 1px 2px rgba(0, 0, 0, .5); white-space: nowrap; }
 
   /* Barre du haut */
-  .haut { position: sticky; top: 0; z-index: 5; background: var(--puits); border-bottom: 1px solid var(--filet); }
+  .haut { position: sticky; top: 0; z-index: 5; background: var(--puits); border-bottom: 2px solid var(--filet); }
   .haut-dedans { max-width: 1320px; margin: 0 auto; padding: 14px var(--marge); display: flex; align-items: center; gap: 20px; }
   .marque { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; flex: none; }
   .marque svg { width: 20px; height: 28px; }
@@ -63,12 +63,39 @@
   .onglets a { padding: 6px 12px; border-radius: 4px; text-decoration: none; color: var(--texte-2); font-weight: 600; transition: background-color .12s, color .12s; }
   .onglets a:hover { background: var(--survol); color: var(--texte); }
   .onglets a[aria-current] { background: var(--survol); color: var(--texte); }
-  .bouton { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 4px; border: 1px solid var(--bord); background: transparent; color: var(--texte); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; white-space: nowrap; transition: background-color .12s; }
+  .bouton { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 4px; border: 2px solid var(--bord); background: transparent; color: var(--texte); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; white-space: nowrap; transition: background-color .12s; }
   .bouton:hover { background: var(--survol); }
   .bouton.principal { background: var(--cle); border-color: var(--cle); color: var(--encre); }
   .bouton.principal:hover { background: color-mix(in srgb, var(--cle) 86%, #fff); }
 
   main { max-width: 1320px; margin: 0 auto; padding: 24px var(--marge) 48px; }
+
+  /* Bannière : l'icône du serveur (server-icon.png du monde) devant le panorama de l'écran titre de
+     sa version de Minecraft, qui défile lentement comme dans le jeu. */
+  .banniere { position: relative; overflow: hidden; isolation: isolate; min-height: 196px; margin-bottom: 20px; border: 2px solid var(--filet); border-radius: 8px; background: var(--mur); display: flex; align-items: flex-end; }
+  .panorama { position: absolute; inset: 0; z-index: -2; overflow: hidden; }
+  .bande { position: absolute; left: 0; top: 50%; height: 230%; display: flex; transform: translateY(-50%); opacity: 0; transition: opacity .8s var(--sortie); }
+  .bande.prete { opacity: 1; animation: panorama 160s linear infinite; }
+  .bande img { height: 100%; aspect-ratio: 1; display: block; flex: none; image-rendering: pixelated; }
+  @keyframes panorama { from { transform: translate(0, -50%); } to { transform: translate(-50%, -50%); } }
+  .banniere::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(29, 27, 25, .94) 0%, rgba(29, 27, 25, .72) 42%, rgba(29, 27, 25, .28) 100%), linear-gradient(0deg, rgba(29, 27, 25, .85) 0%, rgba(29, 27, 25, 0) 60%); }
+  .banniere-dedans { display: flex; align-items: center; gap: 20px; padding: 24px 26px; min-width: 0; }
+  .icone-serveur { width: 104px; height: 104px; flex: none; padding: 4px; border-radius: 8px; background: var(--ruban); border: 2px solid var(--cle); box-shadow: 0 10px 28px rgba(0, 0, 0, .55); }
+  .icone-serveur img { width: 100%; height: 100%; display: block; border-radius: 4px; image-rendering: pixelated; }
+  .banniere h1.dymo { font-size: 34px; line-height: 42px; padding: 2px 14px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .banniere-ligne { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; color: var(--texte-2); font-weight: 600; text-shadow: 0 1px 2px rgba(0, 0, 0, .8); }
+  .banniere-ligne span { display: inline-flex; align-items: center; gap: 6px; }
+  .banniere-ligne .point { width: 8px; height: 8px; border-radius: 50%; background: var(--texte-3); }
+  .banniere-ligne .point.vert { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent); }
+  .banniere-ligne .point.cle { background: var(--cle); }
+  /* Le nom du serveur passe dans la barre du haut une fois la bannière dépassée. */
+  .haut .dymo { transition: opacity .2s; }
+  .haut.sous-banniere .dymo { opacity: 0; pointer-events: none; }
+
+  /* Section atteinte depuis le menu du haut : un éclat bref autour d'elle. */
+  #joueurs, #classements, #activite { scroll-margin-top: 84px; border-radius: 8px; }
+  .eclat { animation: eclat 1.3s var(--sortie); }
+  @keyframes eclat { 0%, 25% { box-shadow: 0 0 0 2px var(--cle), 0 0 0 10px color-mix(in srgb, var(--cle) 22%, transparent); background-color: color-mix(in srgb, var(--cle) 7%, transparent); } 100% { box-shadow: 0 0 0 2px transparent, 0 0 0 10px transparent; } }
 
   /* Tuiles de chiffres */
   .tuiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
@@ -86,13 +113,13 @@
   .titre h2 { font-size: 18px; line-height: 24px; font-weight: 700; }
   .titre p { color: var(--texte-3); font-size: 13px; }
   section + section { margin-top: 32px; }
-  .panneau { background: var(--tableau); border: 1px solid var(--filet); border-radius: 8px; }
+  .panneau { background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; }
   .colonne-droite > * + * { margin-top: 16px; }
   .vide { color: var(--texte-3); padding: 16px 0; }
 
   /* Cartes des joueurs */
   .cartes { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
-  .carte { background: var(--tableau); border: 1px solid var(--filet); border-radius: 8px; padding: 14px; transition: border-color .12s; }
+  .carte { background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; padding: 14px; transition: border-color .12s; }
   .carte:hover { border-color: var(--bord); }
   .carte.en-jeu { border-color: color-mix(in srgb, var(--ok) 60%, var(--filet)); }
   .carte-tete { display: flex; align-items: center; gap: 12px; }
@@ -102,7 +129,7 @@
   .carte .vu { color: var(--texte-3); font-size: 12px; line-height: 16px; }
   .carte .vu.vert { color: var(--ok); font-weight: 600; }
   .mini { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 12px; }
-  .mini div { background: var(--puits); border: 1px solid var(--filet); border-radius: 6px; padding: 6px 4px; text-align: center; }
+  .mini div { background: var(--puits); border: 2px solid var(--filet); border-radius: 6px; padding: 6px 4px; text-align: center; }
   .mini dt { font-size: 11px; line-height: 14px; color: var(--texte-3); }
   .mini dd { font-family: var(--dymo); font-weight: 800; font-size: 17px; line-height: 22px; }
 
@@ -110,7 +137,7 @@
   .classements { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
   .classement { padding: 14px 16px; }
   .classement h3 { font-size: 13px; font-weight: 700; color: var(--texte-2); margin-bottom: 6px; }
-  .classement li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--filet); }
+  .classement li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 6px 0; border-top: 2px solid var(--filet); }
   .classement li:first-child { border-top: 0; }
   .classement .rang { font-family: var(--dymo); font-weight: 800; color: var(--texte-3); }
   .classement li:first-child .rang { color: var(--cle); }
@@ -126,12 +153,12 @@
   /* Rejoindre */
   .rejoindre { padding: 16px; }
   .rejoindre h2 { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
-  .adresse { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--filet); }
+  .adresse { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 2px solid var(--filet); }
   .adresse:first-of-type { border-top: 0; }
   .adresse dt { color: var(--texte-3); font-size: 12px; }
   .adresse dd { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
   .copier { height: 28px; padding: 0 10px; font-size: 12px; }
-  .heberger { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--filet); }
+  .heberger { margin-top: 14px; padding-top: 14px; border-top: 2px solid var(--filet); }
   .heberger p { color: var(--texte-2); margin-bottom: 10px; }
   .heberger .bouton { width: 100%; }
   .heberger .aide { margin: 10px 0 0; color: var(--texte-3); font-size: 12px; }
@@ -140,7 +167,7 @@
   .fil { padding: 6px 16px 10px; }
   .fil-tete { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 0 6px; }
   .fil-tete h2 { font-size: 16px; font-weight: 700; }
-  .evenement { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px; padding: 10px 0; border-top: 1px solid var(--filet); }
+  .evenement { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px; padding: 10px 0; border-top: 2px solid var(--filet); }
   .pastille { width: 32px; height: 32px; border-radius: 6px; background: var(--mur); display: grid; place-items: center; font-weight: 700; color: var(--texte-2); position: relative; }
   .pastille::after { content: ""; position: absolute; right: -2px; bottom: -2px; width: 11px; height: 11px; border-radius: 50%; background: var(--p, var(--bord)); border: 2px solid var(--tableau); z-index: 1; }
   .evenement p { line-height: 19px; }
@@ -160,7 +187,7 @@
   .fiche-tete h1 { font-size: 28px; line-height: 34px; font-weight: 700; }
   .fiche-tete .ligne2 { color: var(--texte-2); margin-top: 2px; }
   .puces { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
-  .puce { border: 1px solid var(--filet); background: var(--puits); border-radius: 999px; padding: 3px 12px; color: var(--texte-2); font-size: 12px; }
+  .puce { border: 2px solid var(--filet); background: var(--puits); border-radius: 999px; padding: 3px 12px; color: var(--texte-2); font-size: 12px; }
   .puce.vert { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, var(--filet)); }
   .tuiles.six { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 16px; }
   .tuiles.six .tuile { min-height: 92px; padding: 14px 16px; }
@@ -172,7 +199,7 @@
   .tuile .sous { margin-top: 8px; font-size: 13px; line-height: 18px; color: var(--texte-2); font-variant-numeric: tabular-nums; }
   .jauge { height: 6px; border-radius: 3px; background: var(--puits); margin-top: 8px; overflow: hidden; }
   .jauge i { display: block; height: 100%; background: var(--t, var(--cle)); }
-  .sous-onglets { display: inline-flex; gap: 4px; margin: 22px 0 14px; padding: 4px; background: var(--tableau); border: 1px solid var(--filet); border-radius: 8px; }
+  .sous-onglets { display: inline-flex; gap: 4px; margin: 22px 0 14px; padding: 4px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; }
   .sous-onglets button { font: inherit; font-weight: 600; color: var(--texte-2); background: none; border: 0; border-radius: 5px; padding: 6px 14px; cursor: pointer; }
   .sous-onglets button:hover { color: var(--texte); background: var(--survol); }
   .sous-onglets button[aria-selected="true"] { color: var(--texte); background: var(--survol); }
@@ -206,11 +233,11 @@
   .bulle .gris { color: #aaaaaa; } .bulle .id { color: #555555; font-size: 12px; }
 
   .stats-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
-  .stats-liste div { background: var(--tableau); border: 1px solid var(--filet); border-radius: 8px; padding: 12px 14px; }
+  .stats-liste div { background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; padding: 12px 14px; }
   .stats-liste dt { color: var(--texte-3); font-size: 12px; }
   .stats-liste dd { font-family: var(--dymo); font-weight: 800; font-size: 22px; line-height: 28px; margin-top: 2px; }
   .note { color: var(--texte-3); font-size: 12px; margin-top: 12px; }
-  .bas { max-width: 1320px; margin: 0 auto; padding: 20px var(--marge) 32px; color: var(--texte-3); font-size: 12px; border-top: 1px solid var(--filet); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+  .bas { max-width: 1320px; margin: 0 auto; padding: 20px var(--marge) 32px; color: var(--texte-3); font-size: 12px; border-top: 2px solid var(--filet); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
   .bas a { color: var(--texte-2); }
 
   .absent { max-width: 560px; margin: 12vh auto; text-align: center; color: var(--texte-2); }
@@ -226,6 +253,11 @@
   }
   @media (max-width: 640px) {
     .onglets { display: none; }
+    .banniere { min-height: 150px; }
+    .banniere-dedans { gap: 14px; padding: 16px; }
+    .icone-serveur { width: 72px; height: 72px; padding: 3px; }
+    .banniere h1.dymo { font-size: 22px; line-height: 30px; padding: 1px 10px; white-space: normal; overflow-wrap: anywhere; -webkit-box-decoration-break: clone; box-decoration-break: clone; display: inline; }
+    .banniere-ligne { margin-top: 8px; font-size: 13px; }
     .haut .dymo { font-size: 16px; line-height: 22px; max-width: 46vw; }
     .marque span { display: none; }
     .tuile .chiffre { font-size: 26px; line-height: 30px; }
@@ -243,7 +275,7 @@
     .apercu-corps { display: none; }
     .inv-mc { padding: 6px; }
   }
-  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .bande.prete { animation: none; } .eclat { animation-duration: .01s; } }
 </style>
 </head>
 <body>
@@ -282,6 +314,16 @@
 </header>
 
 <main id="page">
+  <section class="banniere" id="banniere" aria-labelledby="banniereNom">
+    <div class="panorama" aria-hidden="true"><div class="bande" id="bande"></div></div>
+    <div class="banniere-dedans">
+      <div class="icone-serveur"><img id="iconeServeur" alt="" width="64" height="64"></div>
+      <div style="min-width:0">
+        <h1 class="dymo" id="banniereNom">…</h1>
+        <p class="banniere-ligne" id="banniereLigne"></p>
+      </div>
+    </div>
+  </section>
   <div class="tuiles" aria-live="polite">
     <div class="tuile etat libre" id="tuileEtat" style="--t: var(--cle)">
       <h2>Qui a la clé</h2><p class="chiffre" id="etat">…</p><p class="sous" id="etatSous">&nbsp;</p>
@@ -444,6 +486,7 @@
     const sotf = d.jeu === "sotf", h = d.hebergeur;
     if ($("fiche").hidden) document.title = d.nom + " · Cloudex";
     $("nom").textContent = d.nom;
+    dessinerBanniere();
     const [titre, sous] = etat();
     $("etat").replaceChildren(h ? versFiche(h.pseudo, document.createTextNode(titre)) : titre);
     $("etatSous").textContent = sous;
@@ -482,6 +525,49 @@
   }
 
   // Tuiles 3 et 4 : le monde (Minecraft) ou la partie (Sons of the Forest).
+  // ---------- bannière ----------
+  let iconeChargee = false, panoramaVersion = null;
+  function dessinerBanniere() {
+    const sotf = d.jeu === "sotf", h = d.hebergeur, a = d.adresses || {};
+    $("banniereNom").textContent = d.nom;
+    const monde = joueurs && joueurs.monde;
+    const enLigne = h && h.etat === "enligne";
+    const morceaux = [
+      el("span", null, el("i", { classe: "point" + (enLigne ? " vert" : h ? " cle" : ""), "aria-hidden": "true" }),
+        enLigne ? (sotf ? "En jeu chez " + h.pseudo : "En ligne chez " + h.pseudo) : h ? h.pseudo + " a la clé" : "Libre"),
+      el("span", { texte: sotf ? "Sons of the Forest" : "Minecraft" + (monde && monde.version ? " " + monde.version : "") }),
+    ];
+    if (!sotf && a.java) morceaux.push(el("span", { texte: a.java }));
+    $("banniereLigne").replaceChildren(...morceaux);
+    if (!iconeChargee) {
+      iconeChargee = true;
+      const img = $("iconeServeur"), repli = "/api/icone?nom=Grass_Block";
+      img.addEventListener("error", () => { if (!img.src.endsWith(repli)) img.src = repli; });
+      img.addEventListener("load", () => {
+        // L'icône du serveur devient celle de l'onglet du navigateur.
+        if (img.src.endsWith(repli)) return;
+        const lien = document.querySelector("link[rel=icon]");
+        if (lien) { lien.removeAttribute("type"); lien.href = img.src; }
+      });
+      img.src = sotf ? repli : "/api/icone-serveur?id=" + encodeURIComponent(ID);
+    }
+    // Panorama de l'écran titre de la version du monde (4 faces qui font le tour), une seule fois la
+    // version connue. Rien pour Sons of the Forest.
+    if (!sotf && joueurs && panoramaVersion !== versionMc()) {
+      panoramaVersion = versionMc();
+      const bande = $("bande"), base = MCASSET + panoramaVersion + "/assets/minecraft/textures/gui/title/background/panorama_";
+      bande.classList.remove("prete");
+      const faces = [0, 1, 2, 3, 0, 1, 2, 3].map((i) => el("img", { src: base + i + ".png", alt: "", decoding: "async" }));
+      let restantes = 4;
+      faces.slice(0, 4).forEach((img) => {
+        const fin = () => { if (--restantes === 0) bande.classList.add("prete"); };
+        img.addEventListener("load", fin, { once: true });
+        img.addEventListener("error", () => { restantes = -1; }, { once: true });
+      });
+      bande.replaceChildren(...faces);
+    }
+  }
+
   function dessinerTuilesMonde() {
     const sotf = d.jeu === "sotf", j = joueurs;
     if (sotf) {
@@ -773,7 +859,7 @@
     const dim = DIMENSIONS[f.dimension] || humain(f.dimension);
     $("fichePuces").replaceChildren(...(vert ? [el("span", { classe: "puce vert", texte: "En jeu" })] : []),
       el("span", { classe: "puce", texte: MODES[f.mode] || "Survie" }),
-      el("span", { classe: "puce", texte: f.pos ? f.pos.join(" ") : dim, title: dim }));
+      el("span", { classe: "puce", texte: f.pos ? "X " + f.pos[0] + " · Y " + f.pos[1] + " · Z " + f.pos[2] : dim, title: dim }));
     $("ficheTuiles").replaceChildren(
       tuileHud(f),
       ...tuilesStats());
@@ -881,13 +967,55 @@
     chargerJoueurs();
   }
 
-  // Onglet actif selon la section visible.
-  if ("IntersectionObserver" in window) {
-    const liens = [...document.querySelectorAll(".onglets a")];
-    const observateur = new IntersectionObserver((entrees) => {
-      for (const e of entrees) if (e.isIntersecting) for (const a of liens) a.toggleAttribute("aria-current", a.getAttribute("href") === "#" + e.target.id);
-    }, { rootMargin: "-40% 0px -55% 0px" });
-    for (const id of ["joueurs", "classements", "activite"]) observateur.observe($(id));
+  // Menu du haut. Un clic garde son onglet actif pendant le défilement, puis la section atteinte a
+  // un éclat bref. Sinon, l'onglet suit la lecture : la section de la colonne principale dont le haut
+  // a passé le premier quart de l'écran ; « Activité » seulement quand elle est sous les autres
+  // (mobile), pas quand elle est à côté, dans la colonne de droite.
+  {
+    const liens = [...document.querySelectorAll(".onglets a")], haut = document.querySelector(".haut");
+    const SECTIONS = ["joueurs", "classements", "activite"];
+    let cible = null, attente = 0;
+    const marquer = (id) => { for (const a of liens) a.toggleAttribute("aria-current", a.getAttribute("href") === "#" + id); };
+    const suivre = () => {
+      if (cible || !$("fiche").hidden) return;
+      const gauche = $("joueurs").getBoundingClientRect().left;
+      const dansLeFil = SECTIONS.filter((id) => Math.abs($(id).getBoundingClientRect().left - gauche) < 4);
+      const ligne = haut.getBoundingClientRect().bottom + window.innerHeight * 0.25;
+      let choisi = null;
+      for (const id of dansLeFil) if ($(id).getBoundingClientRect().top <= ligne) choisi = id;
+      if (window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2 && window.scrollY > 0) choisi = dansLeFil[dansLeFil.length - 1];
+      marquer(choisi);
+    };
+    const arrive = () => {
+      if (!cible) return;
+      const s = $(cible);
+      cible = null;
+      s.classList.remove("eclat"); void s.offsetWidth; s.classList.add("eclat");
+      s.addEventListener("animationend", () => s.classList.remove("eclat"), { once: true });
+    };
+    let calme = 0;
+    window.addEventListener("scroll", () => {
+      if (cible) { clearTimeout(calme); calme = setTimeout(arrive, 140); return; }
+      suivre();
+    }, { passive: true });
+    window.addEventListener("scrollend", () => { if (cible) { clearTimeout(calme); arrive(); } });
+    for (const a of liens) a.addEventListener("click", (e) => {
+      const id = a.getAttribute("href").slice(1);
+      if (!$(id)) return;
+      e.preventDefault();
+      marquer(id);
+      cible = id;
+      history.replaceState(null, "", "#" + id);
+      const avant = window.scrollY;
+      $(id).scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+      // Déjà en place (rien à faire défiler) : l'éclat tout de suite.
+      clearTimeout(attente);
+      attente = setTimeout(() => { if (cible === id && window.scrollY === avant) arrive(); }, 120);
+    });
+    // Le nom du serveur passe dans la barre du haut quand la bannière n'est plus visible.
+    if ("IntersectionObserver" in window) new IntersectionObserver(([e]) => haut.classList.toggle("sous-banniere", e.isIntersecting && $("fiche").hidden),
+      { rootMargin: "-60px 0px 0px 0px" }).observe($("banniereNom"));
+    else haut.classList.add("sous-banniere");
   }
 
   const minuterie = setInterval(() => { if (!document.hidden) rafraichir(); }, SONDAGE);

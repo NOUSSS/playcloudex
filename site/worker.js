@@ -195,7 +195,7 @@ async function api(req, env, url) {
       return json({ erreur: "serveurs" }, 502);
     }
   }
-  const route = { "/api/serveur": "/public/serveur", "/api/joueurs": "/public/joueurs", "/api/joueur": "/public/joueur" }[url.pathname];
+  const route = { "/api/serveur": "/public/serveur", "/api/joueurs": "/public/joueurs", "/api/joueur": "/public/joueur", "/api/icone-serveur": "/public/icone" }[url.pathname];
   const id = url.searchParams.get("id") || "";
   const uuid = (url.searchParams.get("uuid") || "").toLowerCase();
   if (!route) return json({ erreur: "route" }, 404);
@@ -203,6 +203,11 @@ async function api(req, env, url) {
   if (route === "/public/joueur" && !/^[0-9a-f-]{36}$/.test(uuid)) return json({ erreur: "uuid" }, 400);
   try {
     const r = await env.JEU.fetch(new Request("https://survie-gifi" + route + "?id=" + id + (route === "/public/joueur" ? "&uuid=" + uuid : "")));
+    // L'icône du serveur : une image, gardée 5 minutes par le navigateur.
+    if (route === "/public/icone") {
+      const type = r.headers.get("Content-Type") === "image/png" ? "image/png" : "text/plain; charset=utf-8";
+      return new Response(r.body, { status: r.status, headers: { "Content-Type": type, "Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff" } });
+    }
     return new Response(r.body, { status: r.status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
   } catch (e) {
     return json({ erreur: "serveurs" }, 502);

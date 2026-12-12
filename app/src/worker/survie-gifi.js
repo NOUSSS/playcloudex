@@ -1034,6 +1034,22 @@ function objetPublic(p) {
   return o;
 }
 
+// L'icône du serveur (server-icon.png de la génération courante, 64 × 64 dans le jeu) : rien
+// d'autre du dossier n'est servi. 404 sans icône ; la page dessine alors un bloc d'herbe.
+async function iconePublique(env, id, s) {
+  const absent = () => new Response("absent", { status: 404, headers: { "Cache-Control": "public, max-age=300" } });
+  if ((s.jeu || "minecraft") !== "minecraft") return absent();
+  const stub = env.COORD.get(env.COORD.idFromName(id));
+  const v = await stub.fetch(new Request("https://coordinateur/etat", { headers: { "x-salon": id } })).then((r) => r.json());
+  if (!v.generation) return absent();
+  const m = await lireJson(env.SEAU, id + "/mondes/" + v.generation + ".json");
+  const f = m && m.fichiers && m.fichiers["server-icon.png"];
+  const png = f && await octetsDuMonde(env, id, f.h);
+  const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (!png || png.length > 256 * 1024 || signature.some((o, i) => png[i] !== o)) return absent();
+  return new Response(png, { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff" } });
+}
+
 // La fiche d'un joueur Minecraft (playerdata/<uuid>.dat de la génération courante) : inventaire,
 // armure, seconde main, vie, faim, niveau, position. Le coffre de l'Ender reste privé, comme
 // dans l'appli : « EnderItems » n'est jamais renvoyé.
@@ -1106,6 +1122,7 @@ async function routesPubliques(req, env, url) {
   const s = serveurPublic(await lireRegistre(env), id);
   if (!s) return json({ erreur: "absent" }, 404);
   if (url.pathname === "/public/serveur") return json(await vuePublique(env, id, s));
+  if (url.pathname === "/public/icone") return iconePublique(env, id, s);
   // joueursMasques (registre, par serveur) : UUID cachés de la vue publique (comptes en double de
   // l'admin…). Leurs fichiers restent dans le monde.
   const masques = new Set((Array.isArray(s.joueursMasques) ? s.joueursMasques : []).map((u) => String(u).toLowerCase()));
