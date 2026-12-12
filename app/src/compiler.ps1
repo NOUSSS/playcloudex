@@ -1,5 +1,5 @@
 ﻿# Recompile « Cloudex.exe » (« Serveur Minecraft.exe » jusqu'à la version 16, « Serveurs de jeu.exe »
-# jusqu'à la 29) à partir de Cloudex.cs, Nuage.cs, Serveurs.cs, Creation.cs, Joueurs.cs, JoueursSotf.cs, Sotf.cs, Consoles.cs et Sauvegardes.cs.
+# jusqu'à la 29) à partir de Cloudex.cs, Nuage.cs, Serveurs.cs, Creation.cs, Joueurs.cs, JoueursSotf.cs, Sotf.cs, Palworld.cs, Consoles.cs et Sauvegardes.cs.
 #   -Publier : envoie ensuite cette version de l'appli dans le cloud ; chaque PC
 #              la récupère tout seul au prochain lancement de l'appli.
 param([string]$Sortie, [switch]$Publier)
@@ -21,7 +21,7 @@ $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
     /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll `
     /r:System.Windows.Forms.dll /r:System.Drawing.dll `
     "/r:$bin\Microsoft.Web.WebView2.Core.dll" "/r:$bin\Microsoft.Web.WebView2.WinForms.dll" `
-    "$ici\Cloudex.cs" "$ici\Nuage.cs" "$ici\Serveurs.cs" "$ici\Creation.cs" "$ici\Joueurs.cs" "$ici\JoueursSotf.cs" "$ici\Sotf.cs" "$ici\Consoles.cs" "$ici\Sauvegardes.cs"
+    "$ici\Cloudex.cs" "$ici\Nuage.cs" "$ici\Serveurs.cs" "$ici\Creation.cs" "$ici\Joueurs.cs" "$ici\JoueursSotf.cs" "$ici\Sotf.cs" "$ici\Palworld.cs" "$ici\Consoles.cs" "$ici\Sauvegardes.cs"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 # Windows refuse d'écraser ou d'effacer un exe qui tourne, mais accepte de le renommer : l'ancien
 # part en « .ancien », effacé au prochain lancement (MajAppli.Nettoyer), comme pour une mise à jour.

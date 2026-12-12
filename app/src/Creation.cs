@@ -17,6 +17,10 @@
 // Une partie de Sons of the Forest (Jeu = « sotf ») n'est qu'enregistrée : rien à télécharger
 // ni à lancer, ni tunnel. Le premier qui l'héberge y met la partie multijoueur la plus récente
 // de son jeu (PartieSotf.Importer, voir Sotf.cs).
+// Un monde Palworld (Jeu = « palworld ») passe toujours par le relais : le serveur dédié est
+// installé (SteamCMD), puis le monde est soit importé (copie d'un dossier de monde de ce PC,
+// jamais déplacé), soit créé par un premier lancement ; le Worker l'enregistre avec son
+// identifiant de monde et un mot de passe du jeu tiré au sort.
 
 using System;
 using System.Collections;
@@ -288,7 +292,9 @@ namespace SurvieGifi
     class Creation
     {
         public string Id, Nom, Version;
-        public string Jeu;                                     // « sotf » : partie de Sons of the Forest ; sinon Minecraft
+        public string Jeu;                                     // « sotf » : partie de Sons of the Forest ; « palworld » ; sinon Minecraft
+        public string SourcePalworld;                          // Palworld : dossier d'un monde à importer (null : monde neuf)
+        public string MondePalworld;                           // … son identifiant, une fois choisi
         public bool Tunnel;
         public string PrendreAdresseDe;                        // serveur dont l'adresse passe à celui-ci (null : nouvel agent)
         public bool AdresseLibre;                              // reprend une adresse retirée par l'admin (registre.adressesLibres)
@@ -305,6 +311,7 @@ namespace SurvieGifi
         public static readonly Regex IdValide = new Regex("^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$");
 
         public bool Sotf { get { return Jeu == "sotf"; } }
+        public bool Palworld { get { return Jeu == "palworld"; } }
 
         string Dossier { get { return Path.Combine(Chemins.Serveurs, Id); } }
 
@@ -314,11 +321,12 @@ namespace SurvieGifi
             if (Admin.Cle == null) throw new Exception("seul l'admin peut créer un serveur");
             if (!IdValide.IsMatch(Id ?? "") || Id.Length < 2)
                 throw new Exception((Sotf ? "identifiant" : "adresse") + " invalide : lettres minuscules, chiffres et tirets");
-            if (!Sotf && !Paper.VersionFinale.IsMatch(Version ?? "")) throw new Exception("version de Minecraft invalide");
+            if (!Sotf && !Palworld && !Paper.VersionFinale.IsMatch(Version ?? "")) throw new Exception("version de Minecraft invalide");
             // Sons of the Forest aussi : un dossier resté là partirait au cloud comme la partie.
             if (Directory.Exists(Dossier) && Directory.EnumerateFileSystemEntries(Dossier).Any())
                 throw new Exception("le dossier serveurs\\" + Id + " existe déjà sur ce PC");
             if (Sotf) return EnregistrerSotf();
+            if (Palworld) return CreerPalworld();
 
             Etape("verif", "Vérification du nom et de l'adresse…", 0, 0);
             var corps = Corps();
@@ -382,6 +390,75 @@ namespace SurvieGifi
             return r.Donnees;
         }
 
+        // Monde Palworld : toujours sur le relais (le jeu se joint en UDP, à une adresse fixe).
+        Dictionary<string, object> CreerPalworld()
+        {
+            Tunnel = Relais = true;
+            Etape("verif", "Vérification du nom et de l'adresse…", 0, 0);
+            if (SourcePalworld != null)
+            {
+                var monde = global::SurvieGifi.Palworld.DecrireMonde(SourcePalworld);
+                if (monde == null) throw new Exception("pas de monde Palworld (Level.sav) dans " + SourcePalworld);
+                if (Json.Vrai(monde, "coop"))
+                    throw new Exception("ce monde vient d'une partie en coop : l'hôte y perdrait son personnage sur un serveur. Choisis le monde d'un serveur dédié");
+                MondePalworld = Json.Texte(monde, "monde");
+            }
+            // Un monde sans identifiant valable (dossier renommé) en reçoit un neuf : seule la carte
+            // découverte des joueurs, rangée sous l'ancien nom, ne suivrait pas.
+            if (MondePalworld == null) MondePalworld = NouveauMonde();
+            var corps = Corps();
+            corps["essai"] = true;
+            Verifier(Nuage.Appeler("POST", "/admin/serveur", corps, null, Admin.Cle, 30000, ""));
+
+            Etape("telechargement", global::SurvieGifi.Palworld.Installe() ? "Mise à jour du serveur dédié Palworld…" : "Installation du serveur dédié Palworld (plusieurs Go)…", 0, 0);
+            global::SurvieGifi.Palworld.Installer(t => { }, (texte, fait, total) => { if (texte != null) Etape("telechargement", texte, fait, total); });
+            Annulation.ThrowIfCancellationRequested();
+
+            string temp = Dossier + ".creation";
+            if (Directory.Exists(temp)) Directory.Delete(temp, true);
+            Directory.CreateDirectory(temp);
+            try
+            {
+                if (SourcePalworld != null)
+                {
+                    Etape("lancement", "Copie du monde (l'original n'est pas touché)…", 0, 0);
+                    Directory.Delete(temp);
+                    global::SurvieGifi.Palworld.Importer(SourcePalworld, temp, t => { });
+                }
+                else
+                {
+                    Etape("lancement", "Premier lancement du serveur dédié (création du monde)…", 0, 0);
+                    global::SurvieGifi.Palworld.PremierLancement(temp, MondePalworld, Nom, t => { }, Annulation);
+                }
+                if (!global::SurvieGifi.Palworld.AUnMonde(temp)) throw new Exception("pas de Level.sav dans le monde créé");
+            }
+            catch
+            {
+                try { Directory.Delete(temp, true); }
+                catch { }
+                throw;
+            }
+
+            Etape("enregistrement", "Enregistrement du serveur (il prend un emplacement du relais)…", 0, 0);
+            var r = Nuage.Appeler("POST", "/admin/serveur", Corps(), null, Admin.Cle, 30000, "");
+            Verifier(r);
+            Code = Json.Texte(r.Donnees, "code");
+            SurRelais = !string.IsNullOrEmpty(Json.Texte(r.Donnees, "relais"));
+            if (!SurRelais) Remarques.Add("le cloud ne lui a pas donné d'emplacement du relais : on ne pourra pas le rejoindre tant qu'il n'en a pas");
+            try { Directory.Delete(Path.Combine(temp, "backup"), true); }
+            catch { }
+            if (Directory.Exists(Dossier)) Directory.Delete(Dossier, false);   // vide (vérifié au début)
+            Directory.Move(temp, Dossier);
+            return r.Donnees;
+        }
+
+        static string NouveauMonde()
+        {
+            var octets = new byte[16];
+            using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(octets);
+            return BitConverter.ToString(octets).Replace("-", "").ToUpperInvariant();
+        }
+
         // Clé playit gardée dès qu'elle est obtenue, là où l'appli la range pour héberger : si la
         // création échoue plus loin, un nouvel essai la reprend au lieu de créer un autre agent
         // (playit gratuit n'en permet que deux).
@@ -391,6 +468,11 @@ namespace SurvieGifi
         {
             var corps = new Dictionary<string, object> { { "id", Id }, { "nom", Nom }, { "nouveau", true }, { "adresses", new Dictionary<string, object>() } };
             if (Sotf) corps["jeu"] = "sotf";
+            if (Palworld)
+            {
+                corps["jeu"] = "palworld";
+                corps["palworld"] = new Dictionary<string, object> { { "monde", MondePalworld } };
+            }
             if (Tunnel) corps["dns"] = Id;
             if (Tunnel && Relais) corps["relais"] = "libre";
             else if (Tunnel && PrendreAdresseDe != null) corps["prendreAdresseDe"] = PrendreAdresseDe;
@@ -424,6 +506,8 @@ namespace SurvieGifi
                 case "id": throw new Exception("cette adresse est réservée ou invalide");
                 case "nom": throw new Exception("il faut un nom au serveur");
                 case "jeu": throw new Exception("le Worker du cloud ne connaît pas ce jeu : redéploie-le (worker\\deployer.ps1)");
+                case "monde": throw new Exception("identifiant du monde Palworld invalide");
+                case "palworld-relais": throw new Exception("un monde Palworld passe seulement par le relais, sans playit");
                 case "admin": throw new Exception("la clé d'admin de ce PC est refusée");
                 default: throw new Exception("le cloud refuse : " + (erreur ?? r.Code.ToString()));
             }

@@ -176,6 +176,60 @@
   .progres-fiche li { grid-template-columns: 40px minmax(0, 1fr) auto; }
   .progres-fiche time { color: var(--texte-3); font-size: 12px; font-weight: 500; white-space: nowrap; }
 
+  /* Palworld (data-jeu sur <body>) : carte de Palpagos et Paldex à la place de la carte dessinée et
+     des progrès de Minecraft. Icônes des pals et tuiles de la carte : paldb.cc, relayées par le site. */
+  body[data-jeu="palworld"] .mc-seul, body:not([data-jeu="palworld"]) .pal-seul { display: none !important; }
+  .pal-icone { display: grid; place-items: center; overflow: hidden; }
+  .pal-icone img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .tete.pal img, .mini-tete.pal img, .pastille.pal img, .corps.pal img { image-rendering: auto; }
+  .tete.pal, .corps.pal { background: radial-gradient(circle at 50% 38%, #3a3632, var(--mur) 70%); }
+  .corps.pal { width: 140px; height: 140px; border-radius: 50%; }
+  .corps.pal img { width: 120px; height: 120px; object-fit: contain; }
+  .pal-monde { position: relative; overflow: hidden; height: 560px; padding: 0; background: #0f2029; touch-action: none; cursor: grab; }
+  .pal-monde.glisse { cursor: grabbing; }
+  .pal-plan { position: absolute; left: 0; top: 0; display: grid; }
+  .pal-plan img { width: 100%; height: 100%; display: block; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+  .pal-point { position: absolute; z-index: 1; transform: translate(-50%, -50%); padding: 0; margin: 0; font: inherit; cursor: pointer; display: grid; place-items: center; }
+  .pal-point.base { width: 30px; height: 30px; border-radius: 8px; background: var(--ruban); border: 2px solid var(--cle); color: var(--cle); }
+  .pal-point.base svg { width: 18px; height: 18px; }
+  .pal-point.joueur { z-index: 2; width: 40px; height: 40px; border-radius: 50%; background: var(--ruban); border: 2px solid var(--texte-2); overflow: hidden; }
+  .pal-point.joueur.en-jeu { border-color: var(--ok); }
+  .pal-point.joueur img { width: 34px; height: 34px; object-fit: contain; }
+  .pal-point:hover, .pal-point:focus-visible { z-index: 3; }
+  .guilde { margin: -4px 0 12px; color: var(--texte-3); font-size: 13px; font-weight: 500; }
+  .repere .pastille-poi.maison { background: none; color: var(--cle); width: 16px; height: 16px; }
+  .paldex { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+  .paldex li { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 10px; align-items: center; padding: 10px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; }
+  .paldex .pal-icone { width: 52px; height: 52px; border-radius: 8px; background: var(--puits); }
+  .paldex .num { color: var(--texte-3); font-size: 12px; line-height: 16px; font-weight: 600; }
+  .paldex b { display: block; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .paldex .qui { min-height: 20px; margin-top: 2px; display: flex; align-items: center; gap: 6px; color: var(--texte-2); font-size: 12px; font-weight: 600; }
+  .paldex .qui .mini-tete { width: 18px; height: 18px; }
+  .paldex li.pas-vu { background: transparent; }
+  .paldex > .cache { display: none; }
+  #toutPaldex { width: auto; display: block; margin: 12px auto 0; padding: 0 22px; }
+  #toutPaldex[hidden] { display: none; }
+  .fenetre .sous-onglets { margin-top: 0; }
+  .paldex li.pas-vu .pal-icone img { filter: brightness(0) invert(.32); opacity: .7; }
+  .paldex li.pas-vu b { color: var(--texte-3); }
+  .elements { display: inline-flex; gap: 3px; vertical-align: 1px; margin-left: 4px; }
+  .elements i { width: 9px; height: 9px; border-radius: 50%; background: var(--e); }
+  .equipe { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+  .equipe li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; align-items: center; padding: 12px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; }
+  .equipe .pal-icone { width: 64px; height: 64px; border-radius: 50%; background: var(--puits); }
+  .equipe b { display: block; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .equipe .niv { font-family: var(--dymo); font-weight: 800; font-size: 18px; }
+  .equipe .etoiles { color: var(--cle-jaune); letter-spacing: 1px; font-size: 12px; }
+  .equipe .num .badge:first-child { margin-left: 0; }
+  .badge { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; font-size: 11px; line-height: 16px; font-weight: 700; vertical-align: 1px; background: var(--survol); color: var(--texte-2); }
+  .badge.alpha { background: color-mix(in srgb, var(--cle-rose) 28%, var(--tableau)); color: #ffd1e4; }
+  .badge.rare { background: color-mix(in srgb, var(--cle-jaune) 26%, var(--tableau)); color: #ffe9a8; }
+  .succes { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+  .succes li { padding: 12px 14px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; }
+  .succes span { display: block; color: var(--texte-2); font-size: 13px; font-weight: 600; }
+  .succes strong { display: block; margin-top: 2px; font-family: var(--dymo); font-weight: 800; font-size: 24px; line-height: 30px; }
+  .astuce { max-width: 440px; color: var(--texte-2); font-size: 12px; line-height: 16px; font-weight: 600; text-align: right; text-shadow: 0 1px 2px rgba(0, 0, 0, .9); }
+
   /* Tuiles de chiffres */
   .tuiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
   .tuile { position: relative; overflow: hidden; background: var(--tableau); border: 2px solid var(--t, var(--bord)); border-radius: 8px; padding: 16px 18px 18px; min-height: 104px; }
@@ -405,6 +459,7 @@
     <symbol id="i-cle" viewBox="0 0 14 22"><path d="M7 .75 13.25 5v14A2.25 2.25 0 0 1 11 21.25H3A2.25 2.25 0 0 1 .75 19V5Z" fill="currentColor"/><circle cx="7" cy="6.7" r="2.4" fill="var(--tableau)"/></symbol>
     <symbol id="i-joueurs" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4" fill="currentColor"/><path d="M1 21c0-4.4 3.6-7 8-7s8 2.6 8 7z" fill="currentColor"/><circle cx="17.5" cy="9" r="3" fill="currentColor"/><path d="M18 14c3 .3 5 2.5 5 6h-4.5c0-2.4-.6-4.4-.5-6z" fill="currentColor"/></symbol>
     <symbol id="i-soleil" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="currentColor"/><g stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"/></g></symbol>
+    <symbol id="i-sphere" viewBox="0 0 24 24"><path d="M12 1.5A10.5 10.5 0 0 0 1.6 10.6h6.1a4.4 4.4 0 0 1 8.6 0h6.1A10.5 10.5 0 0 0 12 1.5Z" fill="currentColor"/><path d="M1.6 13.4a10.5 10.5 0 0 0 20.8 0h-6.1a4.4 4.4 0 0 1-8.6 0Z" fill="currentColor"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/></symbol>
     <symbol id="i-sablier" viewBox="0 0 24 24"><path d="M5 2h14v2c0 3.5-2.5 6-5 8 2.5 2 5 4.5 5 8v2H5v-2c0-3.5 2.5-6 5-8-2.5-2-5-4.5-5-8z" fill="currentColor"/></symbol>
   </defs>
 </svg>
@@ -416,7 +471,7 @@
     <nav class="onglets" aria-label="Sections">
       <a href="#joueurs">Joueurs</a>
       <a href="#carte">Carte</a>
-      <a href="#progres">Progrès</a>
+      <a href="#progres"><span class="mc-seul">Progrès</span><span class="pal-seul">Paldex</span></a>
       <a href="#classements">Classements</a>
       <a href="#activite">Activité</a>
     </nav>
@@ -436,6 +491,7 @@
       <div class="rejoindre" id="rejoindre">
         <div class="jeux" role="tablist" aria-label="Jeu" id="jeux" hidden></div>
         <dl id="adresses"></dl>
+        <p class="astuce pal-seul" id="astuce"></p>
       </div>
     </div>
   </section>
@@ -455,7 +511,7 @@
     </div>
     <div class="tuile" style="--t: var(--cle-violet)">
       <h2 id="tuile4Titre">Temps de jeu</h2><p class="chiffre" id="tuile4">–</p><p class="sous" id="tuile4Sous">&nbsp;</p>
-      <svg class="fond" aria-hidden="true"><use href="#i-sablier"/></svg>
+      <svg class="fond" aria-hidden="true"><use id="tuile4Icone" href="#i-sablier"/></svg>
     </div>
   </div>
 
@@ -483,8 +539,20 @@
   </div>
 
   <section id="carte" aria-labelledby="titreCarte" hidden>
-    <div class="titre"><h2 id="titreCarte">Carte</h2><div class="sous-onglets" role="tablist" aria-label="Dimension" id="dimensions"></div></div>
-    <div class="carte-corps">
+    <div class="titre"><h2 id="titreCarte">Carte</h2><div class="sous-onglets mc-seul" role="tablist" aria-label="Dimension" id="dimensions"></div></div>
+    <div class="carte-corps pal-seul">
+      <div class="panneau pal-monde" id="palMonde">
+        <div class="pal-plan" id="palPlan"></div>
+        <div class="carte-zoom"><button type="button" id="palPlus" aria-label="Zoomer">+</button><button type="button" id="palMoins" aria-label="Dézoomer">−</button></div>
+        <div class="bulle-carte" id="palBulle" hidden></div>
+      </div>
+      <div class="panneau reperes-cote">
+        <div class="reperes-tete"><h3 id="palGuilde">Bases</h3></div>
+        <p class="guilde" id="palGuildeSous"></p>
+        <ul class="reperes" id="palBases"></ul>
+      </div>
+    </div>
+    <div class="carte-corps mc-seul">
       <div class="panneau carte-monde" id="carteMonde">
         <canvas id="carteCanvas" role="img" aria-label="Carte du monde"></canvas>
         <p class="carte-vide" id="carteVide" hidden></p>
@@ -509,8 +577,10 @@
   </section>
 
   <section id="progres" aria-labelledby="titreProgres" hidden>
-    <div class="titre"><h2 id="titreProgres">Progrès</h2><div class="sous-onglets" role="tablist" aria-label="Catégorie" id="categoriesProgres"></div></div>
-    <ol class="progres" id="listeProgres"></ol>
+    <div class="titre"><h2 id="titreProgres">Progrès</h2><div class="sous-onglets mc-seul" role="tablist" aria-label="Catégorie" id="categoriesProgres"></div><div class="sous-onglets pal-seul" role="tablist" aria-label="Pals" id="filtresPaldex"></div></div>
+    <ol class="progres mc-seul" id="listeProgres"></ol>
+    <ol class="paldex pal-seul" id="paldex"></ol>
+    <button type="button" class="bouton voir-plus pal-seul" id="toutPaldex" hidden>Tout le Paldex</button>
   </section>
 
 </main>
@@ -527,9 +597,9 @@
   </div>
   <div class="tuiles six" id="ficheTuiles"></div>
   <div class="sous-onglets" role="tablist" aria-label="Fiche">
-    <button type="button" role="tab" id="ongletStuff" aria-selected="true">Stuff</button>
-    <button type="button" role="tab" id="ongletStats" aria-selected="false">Stats</button>
-    <button type="button" role="tab" id="ongletProgres" aria-selected="false">Progrès</button>
+    <button type="button" role="tab" id="ongletStuff" aria-selected="true"><span class="mc-seul">Stuff</span><span class="pal-seul">Équipe</span></button>
+    <button type="button" role="tab" id="ongletStats" aria-selected="false"><span class="mc-seul">Stats</span><span class="pal-seul">Paldex</span></button>
+    <button type="button" role="tab" id="ongletProgres" aria-selected="false"><span class="mc-seul">Progrès</span><span class="pal-seul">Succès</span></button>
   </div>
   <div id="vueStuff"></div>
   <div id="vueStats" hidden></div>
@@ -598,7 +668,8 @@
     for (const s of bouton.querySelectorAll(".libelles > span")) s.classList.toggle("actif", s.textContent === texte);
   }
   const libelles = (...textes) => el("span", { classe: "libelles" }, textes.map((t, i) => el("span", { classe: i ? null : "actif", texte: t })));
-  const jeuAttendu = () => (d ? d.jeu : forme.jeu) === "sotf" ? "sotf" : "minecraft";
+  const jeuAttendu = () => { const j = d ? d.jeu : forme.jeu; return j === "sotf" || j === "palworld" ? j : "minecraft"; };
+  const estPal = () => jeuAttendu() === "palworld";
 
   function carteSquelette(sotf) {
     return el("li", { classe: "squelette", "aria-hidden": "true" }, el("div", { classe: "carte" },
@@ -627,6 +698,16 @@
   // hauteur fixe ; les progrès montrent d'abord leur première catégorie, dont le nombre est connu.
   function squelettesMonde() {
     const mc = jeuAttendu() === "minecraft";
+    document.body.dataset.jeu = jeuAttendu();
+    if (estPal()) {
+      // Palworld : la carte (hauteur fixe) et le Paldex, en cases vides tant que le monde n'est pas lu.
+      $("carte").hidden = $("progres").hidden = false;
+      $("palBases").replaceChildren(...fois(combien("bases", 2), () => el("li", { classe: "repere squelette", "aria-hidden": "true" },
+        el("span", { classe: "pastille-poi", style: "--c:var(--survol)" }), el("span", null, el("b", null, barre("55%")), el("span", { classe: "coord" }, barre("70%"))))));
+      $("paldex").replaceChildren(...fois(combien("paldex", 12), () => el("li", { classe: "pas-vu squelette", "aria-hidden": "true" }, el("span", { classe: "pal-icone" }),
+        el("div", { style: "min-width:0" }, el("p", { classe: "num" }, barre("30px")), el("b", null, barre("70%")), el("p", { classe: "qui" }, barre("50%"))))));
+      return;
+    }
     $("carte").hidden = !mc || forme.carte === false;
     $("dimensions").replaceChildren(...["overworld", "the_nether", "the_end"].map((x) => el("button", { type: "button", role: "tab", tabindex: "-1", "aria-selected": String(x === "overworld"), texte: NOMS_DIM[x] })));
     $("carteVide").textContent = "Lecture de la carte…"; $("carteVide").hidden = false;
@@ -731,6 +812,8 @@
     $("tuileEtat").classList.toggle("libre", !h);
     libelle($("hebergerHaut"), h ? "Ouvrir l’appli" : "Héberger");
 
+    document.body.dataset.jeu = d.jeu || "minecraft";
+    const pal = d.jeu === "palworld";
     const enLigne = h && h.etat === "enligne" ? (sotf ? 1 : h.joueurs.length) : 0;
     $("enLigne").textContent = h && h.etat === "enligne" ? String(enLigne) : "0";
     $("enLigneSous").textContent = h && h.etat === "enligne" && !sotf ? (h.joueurs.length ? h.joueurs.join(", ") : "personne pour l’instant") : sotf && h ? "l’hôte et ses invités" : " ";
@@ -743,7 +826,11 @@
       b.addEventListener("click", async () => { try { await navigator.clipboard.writeText(valeur); libelle(b, "Copié"); setTimeout(() => libelle(b, "Copier"), 1400); } catch (e) {} });
       liste.append(el("div", { classe: "adresse" }, el("dt", { texte: titre }), el("dd", { texte: valeur, title: valeur }), b));
     };
-    if (!sotf) {
+    // Palworld : l'adresse sur PC (Rejoindre une partie multijoueur), le nom du serveur sur PS5
+    // (Serveurs communautaires). Le mot de passe n'est pas public : Cloudex le donne aux joueurs.
+    if (pal && a.palworld) { adresse("PC", a.palworld); adresse("PS5", d.nom); }
+    else if (pal) liste.append(el("p", { classe: "vide", texte: "Pas encore d’adresse : le premier hébergement la crée." }));
+    if (!sotf && !pal) {
       if (a.java) adresse("Java", a.java);
       if (a.bedrock) adresse("Bedrock", a.bedrock + (a.portBedrock && a.portBedrock !== "443" && a.portBedrock !== "19132" ? ":" + a.portBedrock : ""));
       if (a.console) adresse("Consoles", a.console);
@@ -754,6 +841,8 @@
     const choisir = (i) => {
       jeuChoisi = i;
       lignes.forEach((l, k) => l.classList.toggle("choisie", k === i));
+      const sur = lignes[i] && lignes[i].querySelector("dt").textContent;
+      $("astuce").textContent = !pal || !sur ? "" : (sur === "PS5" ? "Serveurs communautaires, puis ce nom." : "Partie multijoueur, puis cette adresse.") + " Mot de passe dans Cloudex.";
       for (const b of $("jeux").children) b.setAttribute("aria-selected", String(+b.dataset.i === i));
     };
     $("jeux").replaceChildren(...lignes.map((l, i) => {
@@ -775,6 +864,7 @@
   function dessinerBanniere() {
     const sotf = d.jeu === "sotf";
     $("banniereNom").textContent = d.nom;
+    if (d.jeu === "palworld") { banniereLogo(); majBanniereLigne(); return; }
     const monde = joueurs && joueurs.monde;
     $("banniereLigne").textContent = sotf ? "Sons of the Forest" : "Minecraft" + (monde && monde.version ? " " + monde.version : "");
     if (!iconeChargee) {
@@ -813,6 +903,17 @@
 
   function dessinerTuilesMonde() {
     const sotf = d.jeu === "sotf", j = joueurs;
+    if (d.jeu === "palworld") {
+      const lu = j && !j.erreur && j.pals;
+      $("tuile3Titre").textContent = "Jour en jeu";
+      $("tuile3").textContent = j && !j.erreur && j.jour != null ? "J" + entier(j.jour) : "–";
+      $("tuile3Sous").textContent = " ";
+      $("tuile4Titre").textContent = "Pals";
+      $("tuile4Icone").setAttribute("href", "#i-sphere");
+      $("tuile4").textContent = lu ? entier(j.pals.total) : "–";
+      $("tuile4Sous").textContent = lu ? pluriel(j.pals.especes.length, "espèce") : " ";
+      return;
+    }
     if (sotf) {
       $("tuile3Titre").textContent = "Dernière sauvegarde";
       $("tuile3").textContent = d.majMonde ? ilYa(d.majMonde, d.maintenant).replace(/^il y a /, "") : "jamais";
@@ -838,6 +939,7 @@
   function teteDe(pseudo, classe) {
     const nom = String(pseudo || "").replace(/^\./, "");
     if (d && d.jeu === "sotf") return el("span", { classe, "aria-hidden": "true", texte: (nom.slice(0, 1) || "?").toUpperCase() });
+    if (d && d.jeu === "palworld") return el("span", { classe: classe + " pal", "aria-hidden": "true" }, avatarPal(joueurNomme(pseudo)));
     const j = joueurs && joueurs.joueurs && joueurs.joueurs.find((x) => x.nom.toLowerCase() === String(pseudo || "").toLowerCase());
     return el("span", { classe, "aria-hidden": "true" }, imageSkin("avatar", j || (nom ? { nom } : null), 48));
   }
@@ -858,15 +960,18 @@
   function tete(j) {
     // Sons of the Forest n'a pas de skin : l'initiale du pseudo.
     if (d && d.jeu === "sotf") return el("span", { classe: "tete", "aria-hidden": "true", texte: j.nom.slice(0, 1).toUpperCase() });
+    if (d && d.jeu === "palworld") return el("span", { classe: "tete pal", "aria-hidden": "true" }, avatarPal(j));
     return el("span", { classe: "tete", "aria-hidden": "true" }, imageSkin("avatar", j, 88));
   }
 
   function carte(j) {
-    const sotf = d.jeu === "sotf", vert = enJeu(j.nom);
+    const sotf = d.jeu === "sotf", pal = d.jeu === "palworld", vert = enJeu(j.nom);
     const vu = vert ? "En jeu" : j.derniere ? (sotf ? "Sauvegarde " : "Vu ") + ilYa(j.derniere) : (j.hote ? "Hôte de la partie" : "");
     const mini = sotf
       ? [["Rôle", j.hote ? "Hôte" : "Invité"], ["Partie", j.derniere ? jour(j.derniere) : "–"]]
+      : pal ? [["Niveau", entier(j.niveau)], ["Pals", entier(j.pals)], ["Paldex", entier((j.paldex || []).length)]]
       : [["Heures", heures(j.secondes || 0)], ["Morts", entier(j.morts)], ["Créatures", entier(j.creatures)]];
+    if (pal && consolePal(j)) j = { ...j, nom: j.nom + " · " + consolePal(j) };
     const lien = !sotf && j.uuid;
     const contenu = [
       el("div", { classe: "carte-tete" }, tete(j),
@@ -888,7 +993,8 @@
     if (!j.joueurs.length) { vide.hidden = false; vide.textContent = d.generation ? "Personne n’a encore joué ici." : "Ce serveur n’a encore jamais été hébergé."; return; }
     vide.hidden = true;
     const tri = j.joueurs.slice();
-    if (d.jeu !== "sotf") tri.sort((x, y) => enJeu(y.nom) - enJeu(x.nom) || (y.secondes || 0) - (x.secondes || 0));
+    if (d.jeu === "palworld") tri.sort((x, y) => enJeu(y.nom) - enJeu(x.nom) || y.niveau - x.niveau || (y.pals || 0) - (x.pals || 0));
+    else if (d.jeu !== "sotf") tri.sort((x, y) => enJeu(y.nom) - enJeu(x.nom) || (y.secondes || 0) - (x.secondes || 0));
     else tri.sort((x, y) => enJeu(y.nom) - enJeu(x.nom));
     $("joueursSous").textContent = pluriel(tri.length, "joueur");
     for (const x of tri) cartes.append(carte(x));
@@ -896,7 +1002,7 @@
     if (d.jeu === "sotf") return;
 
     // Les plus parlants d'abord : les trois premiers se voient, le reste derrière « Voir plus ».
-    const listes = [
+    const listes = d.jeu === "palworld" ? CLASSEMENTS_PAL : [
       ["Temps de jeu", (x) => x.secondes, (x) => heures(x.secondes)],
       ["Progrès", (x) => faitsDe(x.uuid).length, (x) => entier(faitsDe(x.uuid).length)],
       ["Créatures tuées", (x) => x.creatures, (x) => entier(x.creatures)],
@@ -1098,6 +1204,7 @@
   async function ouvrirFiche(uuid) {
     // Même joueur (nouvelle sauvegarde du monde) : la page reste où elle est.
     if (ficheOuverte !== uuid) { ficheOuverte = uuid; window.scrollTo(0, 0); }
+    if (d.jeu === "palworld") { ouvrirFichePal(uuid); return; }
     // L'appli ouvre la fiche par le pseudo (#joueur/<pseudo>) : elle ne connaît pas l'UUID.
     const sans = (t) => String(t).replace(/^\./, "").toLowerCase();
     const j = joueurs && !joueurs.erreur && (joueurs.joueurs.find((x) => x.uuid === uuid) || joueurs.joueurs.find((x) => sans(x.nom) === sans(uuid)));
@@ -1201,7 +1308,7 @@
   $("ongletProgres").addEventListener("click", () => choisirOnglet("Progres"));
 
   function route() {
-    const m = /^#joueur\/([0-9a-f-]{36}|\.?\w{1,16})$/.exec(location.hash);   // UUID, ou pseudo (lien de l’appli)
+    const m = /^#joueur\/([0-9a-f-]{36}|[0-9a-f]{32}|\.?\w{1,16})$/.exec(location.hash);   // UUID, ou pseudo (lien de l’appli)
     if (m && d) { choisirOnglet(true); ouvrirFiche(m[1]); return; }
     ficheOuverte = null;
     if (!$("fiche").hidden) { $("fiche").hidden = true; $("page").hidden = false; document.querySelector(".onglets").hidden = false; if (d) document.title = d.nom + " · Cloudex"; }
@@ -1577,6 +1684,12 @@
   }
 
   async function chargerMonde() {
+    if (d.jeu === "palworld") {
+      // Palworld : tout est dans /api/joueurs (carte, guilde, Paldex).
+      mondeLu = true;
+      dessinerCartePal(); dessinerPaldex();
+      return;
+    }
     if (d.jeu === "sotf" || !d.generation) {
       // Pas de monde à lire : les places gardées pour la carte et les progrès s'en vont.
       if (!mondeLu) { mondeLu = true; dessinerProgres(); dessinerCarteTout(); if (joueurs && !joueurs.erreur) dessinerJoueurs(); }
@@ -1590,10 +1703,270 @@
     dessinerProgres();
     dessinerCarteTout();
     if (joueurs && !joueurs.erreur) dessinerJoueurs();
-    const m = /^#joueur\/([0-9a-f-]{36}|\.?\w{1,16})$/.exec(location.hash);
+    const m = /^#joueur\/([0-9a-f-]{36}|[0-9a-f]{32}|\.?\w{1,16})$/.exec(location.hash);
     const sans = (t) => String(t).replace(/^\./, "").toLowerCase();
     const j = m && joueurs && !joueurs.erreur && joueurs.joueurs.find((x) => x.uuid === m[1] || sans(x.nom) === sans(m[1]));
     if (j) dessinerProgresFiche(j.uuid);
+  }
+
+  // ---------- Palworld ----------
+  // Les pals du jeu, en français (d'après paldb.cc, 12/12/2026) : identifiant|n° du Paldex|nom|éléments.
+  const PALS_TEXTE = "SheepBall|1|Lamball|n;PinkCat|2|Cattiva|n;ChickenPal|3|Chikipi|n;Carbunclo|4|Lifmunk|h;BluePlatypus|5|Fuack|e;BluePlatypus_Fire|5B|Fuack Ignis|ef;CuteFox|6|Vixy|n;FlyingManta|7|Celaray|e;FlyingManta_Thunder|7B|Celaray Lux|el;WoolFox|8|Cremis|n;KendoFrog|9|Croajiro|e;KendoFrog_Dark|9B|Croajiro Noct|es;LeafMomonga|10|Herbil|hn;Ganesha|11|Teafant|e;PlantSlime|12|Gumoss|ht;SamuraiDog|13|Pupperai|t;CloverFairy|14|Clovee|hn;Hedgehog|15|Jolthog|l;Hedgehog_Ice|15B|Jolthog Cryst|g;NegativeKoala|16|Depresso|s;Penguin|17|Pengullet|eg;Penguin_Electric|17B|Pengullet Lux|el;CaptainPenguin|18|Penking|eg;CaptainPenguin_Black|18B|Penking Lux|el;WizardOwl|19|Hoocrates|s;Alpaca|20|Melpaca|n;KingAlpaca|21|Kingpaca|n;KingAlpaca_Ice|21B|Kingpaca Cryst|g;DreamDemon|22|Daedream|s;Monkey|23|Tanzee|h;Monkey_Fire|23B|Tanzee Ignis|f;NightFox|24|Nox|s;LavaGirl|25|Flambelle|f;FlameBambi|26|Rooby|f;Bastet|27|Mau|s;Bastet_Ice|27B|Mau Cryst|g;Boar|28|Rushoar|t;Kitsunebi|29|Foxparks|f;Kitsunebi_Ice|29B|Foxparks Cryst|g;NegativeOctopus|30|Killamari|se;NegativeOctopus_Neutral|30B|Killamari Primo|ne;CuteMole|31|Fuddler|t;Deer|32|Eikthyrdeer|n;Deer_Ground|32B|Eikthyrdeer Terra|t;Garm|33|Direhowl|n;BerryGoat|34|Caprity|h;BerryGoat_Dark|34B|Caprity Noct|s;MopBaby|35|Swee|g;MopKing|36|Sweepa|g;TentacleTurtle|37|Turtacle|e;TentacleTurtle_Ground|37B|Turtacle Terra|et;WindChimes|38|Hangyu|t;WindChimes_Ice|38B|Hangyu Cryst|g;SweetsSheep|39|Woolipop|n;SweetsSheep_Ground|39B|Woolipop Terra|t;CowPal|40|Mozzarina|n;BlueDragon|41|Azurobe|ed;BlueDragon_Ice|41B|Azurobe Cryst|gd;ElecCat|42|Sparkit|l;Kelpie|43|Kelpsea|e;Kelpie_Fire|43B|Kelpsea Ignis|f;PinkRabbit|44|Ribbuny|n;PinkRabbit_Grass|44B|Ribbuny Botan|h;JellyfishFairy|45|Jelliette|e;JellyfishGhost|46|Jellroy|es;ClioneTwins|47|Amione|e;OctopusGirl|48|Gloopie|es;OctopusGirl_Neutral|48B|Gloopie Primo|en;Eagle|49|Galeclaw|n;GhostBlackCat|50|Wispaw|s;HawkBird|51|Nitewing|n;CatBat|52|Tombat|s;ColorfulBird|53|Tocotoco|n;Kirin|54|Univolt|l;Kirin_Ice|54B|Univolt Cryst|g;SharkKid|55|Gobfin|e;SharkKid_Fire|55B|Gobfin Ignis|f;Werewolf|56|Loupmoon|s;Werewolf_Ice|56B|Loupmoon Cryst|g;DarkCrow|57|Cawgnito|s;FlameBuffalo|58|Arsox|f;FluffyBird|59|Muffly|g;LittleBriarRose|60|Bristla|h;CuteButterfly|61|Cinnamoth|h;ElecPomeranian|62|Puffolt|l;FairyDragon|63|Elphidran|d;FairyDragon_Water|63B|Elphidran Aqua|de;BirdDragon|64|Vanwyrm|fs;BirdDragon_Ice|64B|Vanwyrm Cryst|gs;CatVampire|65|Felbat|s;VioletFairy|66|Vaelet|h;SoldierBee|67|Beegarde|h;QueenBee|68|Elizabee|h;PinkLizard|69|Lovander|s;NaughtyCat|70|Grintale|n;PurpleSpider|71|Tarantriss|s;IceSeal|72|Polapup|ge;IceSeal_Ground|72B|Polapup Terra|gt;LizardMan|73|Leezpunk|s;LizardMan_Fire|73B|Leezpunk Ignis|f;Gorilla|74|Gorirat|n;Gorilla_Ground|74B|Gorirat Terra|t;Serpent|75|Surfent|e;Serpent_Ground|75B|Surfent Terra|t;RobinHood|76|Robinquill|h;RobinHood_Ground|76B|Robinquill Terra|ht;FlowerRabbit|77|Flopie|h;FoxMage|78|Wixen|f;FoxMage_Dark|78B|Wixen Noct|fs;CatMage|79|Katress|s;CatMage_Fire|79B|Katress Ignis|sf;HadesBird|80|Helzephyr|s;HadesBird_Electric|80B|Helzephyr Lux|sl;GrassMinotaur|81|Elgrove|h;GrassMinotaur_Ice|81B|Elgrove Cryst|g;Mutant|82|Lunaris|n;FengyunDeeper|83|Fenglope|n;FengyunDeeper_Electric|83B|Fenglope Lux|l;FlowerDinosaur|84|Dinossom|hd;FlowerDinosaur_Electric|84B|Dinossom Lux|ld;Ronin|85|Bushi|f;Ronin_Dark|85B|Bushi Noct|fs;IceCrocodile|86|Munchill|ge;GrassMammoth|87|Mammorest|ht;GrassMammoth_Ice|87B|Mammorest Cryst|gt;StuffedShark|88|Finsider|e;StuffedShark_Fire|88B|Finsider Ignis|ef;FlowerDoll|89|Petallia|h;FlowerDoll_Fire|89B|Petallia Ignis|hf;PandaGirl|90|Leafan|h;Baphomet|91|Incineram|fs;Baphomet_Dark|91B|Incineram Noct|s;RaijinDaughter|92|Dazzi|l;RaijinDaughter_Water|92B|Dazzi Noct|sl;FireKirin|93|Pyrin|f;FireKirin_Dark|93B|Pyrin Noct|fs;LazyDragon|94|Relaxaurus|de;LazyDragon_Electric|94B|Relaxaurus Lux|dl;IceFox|95|Foxcicle|g;ThunderBird|96|Beakon|l;ThunderBird_Ice|96B|Beakon Cryst|g;GhostAnglerfish|97|Ghangler|se;GhostAnglerfish_Fire|97B|Ghangler Ignis|fe;ThunderDog|98|Rayhound|l;ThunderDog_Ice|98B|Rayhound Cryst|g;DarkScorpion|99|Menasting|st;DarkScorpion_Ground|99B|Menasting Terra|t;CactusDoll|100|Needoll|h;CactusDoll_Dark|100B|Needoll Noct|sh;IceDeer|101|Reindrix|g;GrassPanda|102|Mossanda|h;GrassPanda_Electric|102B|Mossanda Lux|l;WeaselDragon|103|Chillet|gd;WeaselDragon_Fire|103B|Chillet Ignis|fd;RedArmorBird|104|Ragnahawk|f;VolcanoDragon|105|Moldron|ft;VolcanoDragon_Ice|105B|Moldron Cryst|gt;TropicalOstrich|106|Palumba|h;DrillGame|107|Digtoise|t;SakuraSaurus|108|Broncherry|h;SakuraSaurus_Water|108B|Broncherry Aqua|he;LazyCatfish|109|Dumud|te;LazyCatfish_Gold|109B|Dumud Gild|te;Plesiosaur|110|Braloha|ht;AmaterasuWolf|111|Kitsun|f;AmaterasuWolf_Dark|111B|Kitsun Noct|s;Manticore|112|Blazehowl|f;Manticore_Dark|112B|Blazehowl Noct|fs;HerculesBeetle|113|Warsect|th;HerculesBeetle_Ground|113B|Warsect Terra|t;SnowPeafowl|114|Frostplume|g;DarkFlameFox|115|Majex|sf;WhiteMoth|116|Sibelyx|g;WhiteMoth_Neutral|116B|Sibelyx Primo|n;GhostBeast|117|Maraith|s;MushroomDragon|118|Shroomer|h;MushroomDragon_Dark|118B|Shroomer Noct|hs;IceWitch|119|Icelyn|g;MummyPal|120|Gildra|st;Umihebi|121|Jormuntide|de;Umihebi_Fire|121B|Jormuntide Ignis|df;Suzaku|122|Suzaku|f;Suzaku_Water|122B|Suzaku Aqua|e;FeatherOstrich|123|Dazemu|t;SkyDragon|124|Quivern|d;SkyDragon_Grass|124B|Quivern Botan|dh;LeafPrincess|125|Lullu|h;SmallArmadillo|126|Kikit|t;GuardianDog|127|Yakumo|n;SwordCutlassfish|128|Skutlass|e;SwordCutlassfish_Fire|128B|Skutlass Ignis|ef;VolcanicMonster|129|Reptyro|ft;VolcanicMonster_Ice|129B|Reptyro Cryst|gt;NightBlueHorse|130|Starryon|s;NightBlueHorse_Neutral|130B|Starryon Primo|n;RockBeast|131|Pierdon|t;RockBeast_Ice|131B|Pierdon Cryst|g;WhiteTiger|132|Cryolinx|g;WhiteTiger_Ground|132B|Cryolinx Terra|t;SmallYeti|133|Snugloo|g;Yeti|134|Wumpo|g;Yeti_Grass|134B|Wumpo Botan|h;CandleGhost|135|Sootseer|sf;VenusFlytrap|136|Carnibora|h;KingBahamut|137|Blazamut|f;KingBahamut_Dragon|137B|Blazamut Ryu|df;GrassGolem|138|Dualith|th;GrassGolem_Dark|138B|Dualith Noct|ts;Anubis|139|Anubis|t;Sekhmet|140|Sekhmet|t;ScorpionMan|141|Prixter|st;ScorpionMan_Electric|141B|Prixter Lux|lt;CubeTurtle|142|Tetroise|t;CubeTurtle_Neutral|142B|Tetroise Primo|n;BadCatgirl|143|Nyafia|s;MimicDog|144|Mimog|n;DarkAlien|145|Xenovader|s;WhiteAlienDragon|146|Xenogard|d;BlueberryFairy|147|Prunelia|hs;GhostRabbit|148|Nitemary|s;GhostRabbit_Grass|148B|Nitemary Botan|h;BlackPuppy|149|Smokie|s;BlackPuppy_Ice|149B|Smokie Cryst|sg;MysteryMask|150|Omascul|s;IceNarwhal|151|Whalaska|ge;IceNarwhal_Fire|151B|Whalaska Ignis|gf;GrassRabbitMan|152|Verdash|h;GrimGirl|153|Splatterina|s;GoldenHorse|154|Gildane|t;SifuDog|155|Dogen|n;SumoDog|156|Bulldosu|t;WhiteDeer|157|Celesdir|n;WhiteDeer_Dark|157B|Celesdir Noct|s;BlackMetalDragon|158|Astegon|ds;WingGolem|159|Knocklem|t;WingGolem_Fire|159B|Knocklem Ignis|f;WhiteShieldDragon|160|Silvegis|d;BlueThunderHorse|161|Azurmane|l;LongCat|162|Valentail|n;ElecSnail|163|Snock|l;ElecSnail_Ground|163B|Snock Terra|lt;DandelionGirl|164|Souffline|h;BrownRabbit|165|Lapiron|t;HoodGhost|166|Hoodle|s;ElecLizard|167|Slowatt|l;OniGhostGirl|168|Bakemi|s;KingSunfish|169|Solmora|e;KingSunfish_Thunder|169B|Solmora Lux|el;SleeveRabbit|170|Lapure|n;GhostDragon|171|Eidrolon|ds;GhostDragon_Fire|171B|Eidrolon Ignis|df;ThunderFluffyBird|172|Dynamoff|l;RedFlowerBird|173|Tropicaw|h;FoxExorcist|174|Flaracle|f;LotusDragon|175|Ophydia|he;ClownRabbit|176|Dupin|f;ThiefBird|177|Roujay|s;SnakeGirl|178|Venusa|s;MushroomLady|179|Mycora|h;LanternButler|180|Loomen|sf;MoonChild|181|Wistella|s;MonochromeQueen|182|Solenne|sn;KabukiMan|183|Renjishi|f;DomeArmorDragon|184|Aegidron|dt;ElecPanda|185|Grizzbolt|l;LilyQueen|186|Lyleen|h;LilyQueen_Dark|186B|Lyleen Noct|s;ThunderDragonMan|187|Orserk|dl;Horus|188|Faleris|f;Horus_Water|188B|Faleris Aqua|e;BlackGriffon|189|Shadowbeak|s;MoonQueen|190|Selyne|sn;SnowTigerBeastman|191|Bastigor|g;BlueSkyDragon|192|Shaolong|de;Mothman|193|Silvance|h;FlowerPrince|194|Dandilord|hs;NightLady|195|Bellanoir|s;NightLady_Dark|195B|Bellanoir Libero|s;DarkMechaDragon|196|Xenolord|sd;LegendDeer|197|Hartalis|n;SaintCentaur|198|Paladius|n;BlackCentaur|199|Necromus|s;IceHorse|200|Frostallion|g;IceHorse_Dark|200B|Frostallion Noct|s;PoseidonOrca|201|Neptilius|e;JetDragon|202|Jetragon|d;KingWhale|203|Panthalus|e;WorldTreeDragon|204|Astralym|;YakushimaMonster001||Gelée verte|h|Y;YakushimaMonster001_Blue||Gelée bleue|e|Y;YakushimaMonster001_Red||Gelée rouge|f|Y;YakushimaMonster001_Purple||Gelée violette|s|Y;YakushimaMonster001_Pink||Gelée lumineuse|n|Y;YakushimaMonster001_Rainbow||Gelée arc-en-ciel|n|Y;YakushimaMonster002||Épée envoûtée|n|Y;YakushimaMonster003||Chauve-souris des grottes|n|Y;YakushimaMonster003_Purple||Chauve-souris lumineuse|n|Y;YakushimaBoss001||Œil de Cthulhu|s|Y;YakushimaBoss001_Small||Œil de démon|s|Y";
+  const ELEMENTS = { n: ["Neutre", "#c9bca6"], f: ["Feu", "#f0682a"], e: ["Eau", "#4a8af0"], h: ["Plante", "#6cc28a"], l: ["Électrique", "#f2c12e"],
+    g: ["Glace", "#8fd6f0"], t: ["Terre", "#b9824f"], s: ["Ténèbres", "#9b7cf0"], d: ["Dragon", "#e8659b"] };
+  const PALS = new Map();
+  for (const ligne of PALS_TEXTE.split(";")) { const [id, num, nom, elts] = ligne.split("|"); PALS.set(id.toLowerCase(), { id, num, nom, elts: elts || "" }); }
+  const NUMEROTES = [...PALS.values()].filter((p) => p.num).sort((a, b) => parseInt(a.num) - parseInt(b.num) || a.num.localeCompare(b.num));
+  const palDe = (id) => PALS.get(String(id || "").replace(/_otomo$/i, "").toLowerCase()) || null;
+  const nomPal = (id) => { const p = palDe(id); return p ? p.nom : humain(String(id || "?")); };
+  const LOGO_PALWORLD = "data:image/png;base64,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";
+  function imagePal(id) {
+    const p = palDe(id);
+    const img = el("img", { src: p ? "/api/pal?id=" + encodeURIComponent(p.id) : LOGO_PALWORLD, alt: "", loading: "lazy", decoding: "async" });
+    if (p) img.addEventListener("error", () => { img.src = LOGO_PALWORLD; }, { once: true });
+    return img;
+  }
+  const iconePal = (id, classe) => el("span", { classe: "pal-icone" + (classe ? " " + classe : ""), "aria-hidden": "true" }, imagePal(id));
+  // L'avatar d'un joueur de Palworld : son meilleur pal (pas de skin dans ce jeu).
+  const avatarPal = (j) => imagePal(j && j.meilleurs && j.meilleurs[0] ? j.meilleurs[0].espece : null);
+  const consolePal = (j) => (/^(PS5|PS4|Xbox)/i.test(j.plateforme || "") ? j.plateforme : null);
+  const elements = (p) => el("span", { classe: "elements", "aria-label": p ? [...p.elts].map((c) => (ELEMENTS[c] || [c])[0]).join(", ") : null },
+    (p ? [...p.elts] : []).map((c) => el("i", { style: "--e:" + (ELEMENTS[c] || ["", "#888"])[1], title: (ELEMENTS[c] || [c])[0] })));
+
+  function banniereLogo() {
+    if (iconeChargee) return;
+    iconeChargee = true;
+    $("iconeServeur").src = LOGO_PALWORLD;
+    const lien = document.querySelector("link[rel=icon]");
+    if (lien) { lien.removeAttribute("type"); lien.href = LOGO_PALWORLD; }
+    // Derrière, la carte de Palpagos qui défile lentement (comme le panorama de Minecraft).
+    const bande = $("bande");
+    const poser = () => {
+      const tuiles = [0, 1, 2, 3, 0, 1, 2, 3].map((x) => el("img", { src: "/api/carte-palworld?z=2&x=" + x + "&y=1", alt: "", decoding: "async", fetchpriority: "low", style: "image-rendering:auto" }));
+      let restantes = 4;
+      tuiles.slice(0, 4).forEach((img) => img.addEventListener("load", () => { if (--restantes === 0) bande.classList.add("prete"); }, { once: true }));
+      bande.replaceChildren(...tuiles);
+    };
+    const auRepos = () => (window.requestIdleCallback || setTimeout)(poser, { timeout: 2000 });
+    if (document.readyState === "complete") auRepos(); else addEventListener("load", auRepos, { once: true });
+  }
+  const majBanniereLigne = () => { if (d && d.jeu === "palworld") $("banniereLigne").textContent = "Palworld" + (joueurs && joueurs.jour != null ? " · jour " + entier(joueurs.jour) : ""); };
+
+  const CLASSEMENTS_PAL = [
+    ["Paldex", (x) => (x.paldex || []).length, (x) => entier((x.paldex || []).length) + nb + "/" + nb + NUMEROTES.length],
+    ["Pals capturés", (x) => x.captures, (x) => entier(x.captures)],
+    ["Boss vaincus", (x) => x.boss, (x) => entier(x.boss)],
+    ["Niveau", (x) => x.niveau * 1e9 + (x.exp || 0), (x) => entier(x.niveau)],
+    ["Zones découvertes", (x) => x.zones, (x) => entier(x.zones)],
+    ["Effigies", (x) => x.effigies, (x) => entier(x.effigies)],
+    ["Donjons terminés", (x) => x.donjons, (x) => entier(x.donjons)],
+    ["Poissons pêchés", (x) => x.peche, (x) => entier(x.peche)],
+    ["Objets fabriqués", (x) => x.fabrique, (x) => entier(x.fabrique)],
+  ];
+
+  // Carte de Palpagos (8192 px chez paldb, 512 px par tuile). Les positions du jeu (x, y de l'écran
+  // de carte) deviennent des fractions de l'image : x vient de l'axe Y du monde, y de l'axe X.
+  const MONDE_MIN_X = -1099400, MONDE_MIN_Y = -724400, MONDE_TAILLE = 1448800;
+  const surCarte = (p) => p && { gauche: (p.x * 459 + 158000 - MONDE_MIN_Y) / MONDE_TAILLE, haut: 1 - (p.y * 459 - 123888 - MONDE_MIN_X) / MONDE_TAILLE };
+  const posTexte = (p) => "X " + p.x + " · Y " + p.y;
+  const vuePal = { taille: 0, tx: 0, ty: 0, niveau: -1, ajustee: false };
+  const MAISON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.5 2 11h3v10h5.5v-6h3v6H19V11h3z"/></svg>';
+  function placerPlan() {
+    const plan = $("palPlan"), boite = $("palMonde").getBoundingClientRect();
+    const mini = Math.max(boite.width, boite.height) || 500;
+    vuePal.taille = Math.max(mini, Math.min(8192, vuePal.taille || mini));
+    const t = vuePal.taille;
+    // La carte couvre toujours tout le cadre (jamais de vide sur un bord).
+    vuePal.tx = Math.min(Math.max(vuePal.tx, boite.width - t), 0);
+    vuePal.ty = Math.min(Math.max(vuePal.ty, boite.height - t), 0);
+    Object.assign(plan.style, { width: t + "px", height: t + "px", transform: "translate(" + vuePal.tx + "px," + vuePal.ty + "px)" });
+    // Des tuiles assez fines pour la taille affichée (au plus 8 × 8, soit 4096 px).
+    const niveau = Math.max(0, Math.min(3, Math.ceil(Math.log2(t / 512) - 0.15)));
+    if (niveau !== vuePal.niveau) {
+      vuePal.niveau = niveau;
+      const n = 2 ** niveau, points = [...plan.querySelectorAll(".pal-point")];
+      plan.style.gridTemplateColumns = "repeat(" + n + ", 1fr)";
+      const tuiles = [];
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) tuiles.push(el("img", { src: "/api/carte-palworld?z=" + niveau + "&x=" + x + "&y=" + y, alt: "", decoding: "async", loading: "lazy" }));
+      plan.replaceChildren(...tuiles, ...points);
+    }
+    $("palBulle").hidden = true;
+  }
+  function zoomPal(facteur, cx, cy) {
+    const boite = $("palMonde").getBoundingClientRect();
+    if (cx == null) { cx = boite.width / 2; cy = boite.height / 2; }
+    const avant = vuePal.taille, apres = Math.max(Math.max(boite.width, boite.height), Math.min(8192, avant * facteur));
+    const k = apres / avant;
+    vuePal.tx = cx - (cx - vuePal.tx) * k; vuePal.ty = cy - (cy - vuePal.ty) * k; vuePal.taille = apres;
+    placerPlan();
+  }
+  function centrerPal(points, largeur) {
+    const boite = $("palMonde").getBoundingClientRect();
+    if (!points.length || !boite.width) return;
+    const g = points.map((p) => p.gauche), h = points.map((p) => p.haut);
+    const etendue = Math.max(Math.max(...g) - Math.min(...g), Math.max(...h) - Math.min(...h), 0.02);
+    vuePal.taille = Math.min(4096, Math.max(Math.max(boite.width, boite.height), (largeur || 0.55) * Math.min(boite.width, boite.height) / etendue));
+    const cg = (Math.max(...g) + Math.min(...g)) / 2, ch = (Math.max(...h) + Math.min(...h)) / 2;
+    vuePal.tx = boite.width / 2 - cg * vuePal.taille; vuePal.ty = boite.height / 2 - ch * vuePal.taille;
+    placerPlan();
+  }
+  function bullePal(point, titre, ...lignes) {
+    const b = $("palBulle"), boite = $("palMonde").getBoundingClientRect(), r = point.getBoundingClientRect();
+    b.replaceChildren(titre, ...lignes.filter(Boolean).map((l) => el("small", { texte: l })));
+    b.style.left = (r.left + r.width / 2 - boite.left) + "px"; b.style.top = (r.top - boite.top) + "px";
+    b.hidden = false;
+  }
+  function dessinerCartePal() {
+    const j = joueurs;
+    if (!j || j.erreur) return;
+    const plan = $("palPlan");
+    for (const p of [...plan.querySelectorAll(".pal-point")]) p.remove();
+    const points = [];
+    const guildes = Object.fromEntries((j.guildes || []).map((g) => [g.id, g]));
+    const bases = (j.bases || []).filter((b) => surCarte(b.position)).sort((a, b) => b.objets - a.objets), basesPlaces = [];
+    bases.forEach((b, i) => {
+      const s = surCarte(b.position);
+      const nom = b.nom || "Base " + (i + 1), g = guildes[b.guilde];
+      const bouton = el("button", { type: "button", classe: "pal-point base", style: "left:" + s.gauche * 100 + "%;top:" + s.haut * 100 + "%", "aria-label": nom });
+      bouton.innerHTML = MAISON;
+      bouton.addEventListener("click", (e) => { e.stopPropagation(); bullePal(bouton, nom, pluriel(b.objets, "objet"), g ? "Guilde " + g.nom : null, posTexte(b.position)); });
+      plan.append(bouton); points.push(s); b.titre = nom;
+      basesPlaces.push(s);
+    });
+    const places = basesPlaces.slice();
+    for (const x of j.joueurs || []) {
+      const s = surCarte(x.position);
+      if (!s || s.gauche < 0 || s.gauche > 1 || s.haut < 0 || s.haut > 1) continue;
+      const vert = enJeu(x.nom);
+      // Deux joueurs (ou un joueur et sa base) au même endroit : décalés pour qu'on voie chacun.
+      const voisins = places.filter((q) => Math.abs(q.gauche - s.gauche) < 0.004 && Math.abs(q.haut - s.haut) < 0.004).length;
+      const decalage = voisins ? "margin-left:" + 34 * voisins + "px;" : "";
+      const a = el("a", { classe: "pal-point joueur" + (vert ? " en-jeu" : ""), href: "#joueur/" + x.uuid, style: decalage + "left:" + s.gauche * 100 + "%;top:" + s.haut * 100 + "%", "aria-label": "Fiche de " + x.nom }, avatarPal(x));
+      places.push(s);
+      a.addEventListener("mouseenter", () => bullePal(a, x.nom, "Niveau " + x.niveau, vert ? "En jeu" : x.derniere ? "Vu " + ilYa(x.derniere) : null));
+      plan.append(a); points.push(s);
+    }
+    // Côté : la guilde et ses bases (un clic centre la carte dessus).
+    const g = (j.guildes || [])[0];
+    $("palGuilde").textContent = g ? "Guilde " + g.nom : "Bases";
+    $("palGuildeSous").textContent = g ? pluriel(g.bases, "base") + " · niveau " + g.niveauBase : "";
+    $("palBases").replaceChildren(...bases.map((b) => {
+      const s = surCarte(b.position);
+      const nom = el("button", { type: "button", classe: "nom" }, el("b", { texte: b.titre }), el("span", { classe: "coord", texte: posTexte(b.position) }));
+      nom.addEventListener("click", () => centrerPal([s], 0.3));
+      const pastille = el("span", { classe: "pastille-poi maison" }); pastille.innerHTML = MAISON;
+      return el("li", { classe: "repere" }, pastille, el("span", { style: "min-width:0" }, nom, el("span", { classe: "lien-dim", texte: pluriel(b.objets, "objet") })));
+    }));
+    if (!bases.length) $("palBases").append(el("li", { classe: "reperes-vide", texte: "Aucune base pour l’instant." }));
+    retenir("bases", bases.length);
+    if (!vuePal.ajustee) { vuePal.ajustee = true; if (points.length) centrerPal(points); else placerPlan(); }
+    else placerPlan();
+  }
+  {
+    // Glisser pour se déplacer, molette et boutons pour zoomer.
+    const monde = $("palMonde");
+    let prise = null;
+    monde.addEventListener("pointerdown", (e) => { if (e.target.closest(".pal-point, .carte-zoom, .bulle-carte")) return; prise = { x: e.clientX, y: e.clientY, tx: vuePal.tx, ty: vuePal.ty }; monde.setPointerCapture(e.pointerId); monde.classList.add("glisse"); });
+    monde.addEventListener("pointermove", (e) => { if (!prise) return; vuePal.tx = prise.tx + e.clientX - prise.x; vuePal.ty = prise.ty + e.clientY - prise.y; placerPlan(); });
+    const lacher = () => { prise = null; monde.classList.remove("glisse"); };
+    monde.addEventListener("pointerup", lacher); monde.addEventListener("pointercancel", lacher);
+    monde.addEventListener("wheel", (e) => { e.preventDefault(); const r = monde.getBoundingClientRect(); zoomPal(e.deltaY < 0 ? 1.25 : 0.8, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+    monde.addEventListener("click", (e) => { if (!e.target.closest(".pal-point, .bulle-carte")) $("palBulle").hidden = true; });
+    $("palPlus").addEventListener("click", () => zoomPal(2));
+    $("palMoins").addEventListener("click", () => zoomPal(0.5));
+    window.addEventListener("resize", () => { if (d && d.jeu === "palworld" && vuePal.taille) placerPlan(); });
+  }
+
+  // Paldex : tous les pals numérotés du jeu ; ceux que personne n'a encore vus en silhouette.
+  let filtrePaldex = "tous";
+  function paldexDe(liste, captures, quiVu) {
+    return liste.map((p) => {
+      const vus = quiVu(p), n = captures(p);
+      return el("li", { classe: vus.length ? null : "pas-vu" }, iconePal(p.id),
+        el("div", { style: "min-width:0" },
+          el("p", { classe: "num" }, "n°" + nb + p.num, elements(p)),
+          el("b", { texte: vus.length ? p.nom : "???", title: vus.length ? null : p.nom }),
+          el("p", { classe: "qui" }, vus.length ? [el("span", { classe: "tetes" }, vus.map((x) => teteDe(x.nom, "mini-tete"))), n ? pluriel(n, "capture") : "vu"] : "Pas encore vu")));
+    });
+  }
+  // Sur la page : trois lignes au plus ; « Tout le Paldex » ouvre la fenêtre, avec les mêmes filtres.
+  function limiterPaldex() {
+    const liste = $("paldex"), cases = [...liste.children];
+    for (const c of cases) c.classList.remove("cache");
+    const colonnes = getComputedStyle(liste).gridTemplateColumns.split(" ").filter(Boolean).length || 1;
+    cases.forEach((c, i) => c.classList.toggle("cache", i >= colonnes * 3));
+    const total = (NUMEROTES || []).length;
+    $("toutPaldex").hidden = cases.length <= colonnes * 3 && filtrePaldex === "tous" || !cases.length || cases[0].classList.contains("squelette");
+    $("toutPaldex").textContent = "Voir les " + total + " pals";
+  }
+  window.addEventListener("resize", () => { if (d && d.jeu === "palworld") requestAnimationFrame(limiterPaldex); });
+  $("toutPaldex").addEventListener("click", () => {
+    const corps = el("div");
+    const remplir = () => {
+      const { filtres, liste, captures, quiVu } = donneesPaldex();
+      const onglets = el("div", { classe: "sous-onglets", role: "tablist", "aria-label": "Pals" }, filtres.map(([cle, nom, l]) => {
+        const b = el("button", { type: "button", role: "tab", "aria-selected": String(cle === filtrePaldex) }, nom + " ", el("span", { classe: "compte", texte: entier(l.length) }));
+        b.addEventListener("click", () => { filtrePaldex = cle; remplir(); dessinerPaldex(); });
+        return b;
+      }));
+      corps.replaceChildren(onglets, el("ol", { classe: "paldex" }, paldexDe(liste, captures, quiVu)));
+    };
+    remplir();
+    ouvrirFenetre("Paldex", corps);
+  });
+  function donneesPaldex() {
+    const j = joueurs;
+    const parJoueur = (j.joueurs || []).map((x) => ({ x, vus: new Set((x.paldex || []).map((id) => id.toLowerCase())), cap: Object.fromEntries(Object.entries(x.capturesParEspece || {}).map(([k, v]) => [k.toLowerCase(), v])) }));
+    const quiVu = (p) => parJoueur.filter((q) => q.vus.has(p.id.toLowerCase())).map((q) => q.x);
+    const captures = (p) => parJoueur.reduce((s, q) => s + (q.cap[p.id.toLowerCase()] || 0), 0);
+    const filtres = [["tous", "Tous", NUMEROTES], ["vus", "Vus", NUMEROTES.filter((p) => quiVu(p).length)], ["manquants", "Manquants", NUMEROTES.filter((p) => !quiVu(p).length)]];
+    return { filtres, liste: (filtres.find((f) => f[0] === filtrePaldex) || filtres[0])[2], captures, quiVu };
+  }
+  function dessinerPaldex() {
+    const j = joueurs;
+    if (!j || j.erreur) return;
+    const { filtres, liste, captures, quiVu } = donneesPaldex();
+    $("filtresPaldex").replaceChildren(...filtres.map(([cle, nom, l]) => {
+      const b = el("button", { type: "button", role: "tab", "aria-selected": String(cle === filtrePaldex) }, nom + " ", el("span", { classe: "compte", texte: entier(l.length) }));
+      b.addEventListener("click", () => { filtrePaldex = cle; dessinerPaldex(); });
+      return b;
+    }));
+    $("paldex").replaceChildren(...paldexDe(liste, captures, quiVu));
+    $("titreProgres").textContent = "Paldex";
+    limiterPaldex();
+    retenir("paldex", $("paldex").querySelectorAll("li:not(.cache)").length);
+  }
+
+  // Fiche d'un joueur de Palworld : son équipe (ses meilleurs pals), son Paldex et ses succès.
+  function ouvrirFichePal(uid) {
+    $("page").hidden = true; $("fiche").hidden = false;
+    document.querySelector(".onglets").hidden = true;
+    const j = joueurs && !joueurs.erreur && joueurs.joueurs.find((x) => x.uuid === uid || x.nom.toLowerCase() === String(uid).toLowerCase());
+    $("ficheCorps").className = "corps pal";
+    if (!j) { $("ficheNom").replaceChildren(joueurs ? "Joueur introuvable" : barre("180px")); $("ficheCorps").replaceChildren(); return; }
+    document.title = j.nom + " · " + d.nom + " · Cloudex";
+    const vert = enJeu(j.nom), g = (joueurs.guildes || []).find((x) => x.id === j.guilde);
+    $("ficheNom").textContent = j.nom;
+    $("ficheCorps").replaceChildren(avatarPal(j));
+    $("ficheLigne").textContent = "Niveau " + j.niveau + (j.plateforme ? " · " + (j.plateforme === "Steam" ? "PC" : j.plateforme) : "") + (vert ? "" : j.derniere ? " · vu " + ilYa(j.derniere) : "");
+    $("fichePuces").replaceChildren(...[vert && el("span", { classe: "puce vert", texte: "En jeu" }), g && el("span", { classe: "puce", texte: "Guilde " + g.nom }),
+      j.fini && el("span", { classe: "puce", texte: "Histoire terminée" }), j.position && el("span", { classe: "puce", texte: posTexte(j.position) })].filter(Boolean));
+    const tuiles = [["Pals", "var(--cle)", entier(j.pals)], ["Captures", "var(--cle-vert)", entier(j.captures)], ["Paldex", "var(--cle-bleu)", entier((j.paldex || []).length) + nb + "/" + nb + NUMEROTES.length],
+      ["Boss vaincus", "var(--cle-rose)", entier(j.boss)], ["Tours", "var(--cle-violet)", entier(j.bossTours)], ["Technologies", "var(--cle-jaune)", entier(j.technologies)]];
+    $("ficheTuiles").replaceChildren(...tuiles.map(([t, c, v]) => tuileFiche(t, c, v)));
+    $("vueStuff").replaceChildren((j.meilleurs || []).length ? el("ul", { classe: "equipe" }, j.meilleurs.map((p) => el("li", null, iconePal(p.espece),
+      el("div", { style: "min-width:0" }, el("b", { texte: p.surnom || nomPal(p.espece) }),
+        p.surnom || p.alpha || p.rare ? el("p", { classe: "num" }, p.surnom ? nomPal(p.espece) : null, p.alpha ? el("span", { classe: "badge alpha", texte: "Alpha" }) : null, p.rare ? el("span", { classe: "badge rare", texte: "Rare" }) : null) : null,
+        el("p", null, el("span", { classe: "niv", texte: "Niv." + nb + p.niveau }), p.rang ? el("span", { classe: "etoiles", texte: " " + "★".repeat(Math.min(5, p.rang)), title: "Condensé " + p.rang + " fois" }) : null))))) : el("p", { classe: "vide", texte: "Pas encore de pal." }));
+    const sien = new Set((j.paldex || []).map((x) => x.toLowerCase()));
+    const cap = Object.fromEntries(Object.entries(j.capturesParEspece || {}).map(([k, v]) => [k.toLowerCase(), v]));
+    $("vueStats").replaceChildren(el("ol", { classe: "paldex" }, paldexDe(NUMEROTES.filter((p) => sien.has(p.id.toLowerCase())), (p) => cap[p.id.toLowerCase()] || 0, () => [j])));
+    const succes = [["Boss des tours", j.bossTours], ["Boss vaincus", j.boss], ["Prédateurs vaincus", j.predateurs], ["Effigies trouvées", j.effigies],
+      ["Notes trouvées", j.notes], ["Voyages rapides", j.voyages], ["Zones découvertes", j.zones], ["Donjons terminés", j.donjons],
+      ["Camps conquis", j.camps], ["Plateformes pétrolières", j.plateformesPetrolieres], ["Trésors trouvés", j.tresors], ["Poissons pêchés", j.peche],
+      ["Victoires à l’arène", j.arene], ["Pals condensés", j.rangs], ["Quêtes terminées", j.quetes], ["Objets fabriqués", j.fabrique]];
+    $("vueProgres").className = "succes";
+    $("vueProgres").replaceChildren(...succes.map(([t, v]) => el("li", null, el("span", { texte: t }), el("strong", { texte: entier(v || 0) }))));
   }
 
   // ---------- chargement ----------
@@ -1602,8 +1975,11 @@
     if (cle === cleJoueurs) return;
     cleJoueurs = cle;
     try { joueurs = await lire("joueurs"); } catch (e) { joueurs = { erreur: true }; cleJoueurs = null; }
+    // Palworld : l'identifiant du joueur (UID du jeu) sert de lien vers sa fiche, comme l'UUID de Minecraft.
+    if (d.jeu === "palworld" && joueurs && Array.isArray(joueurs.joueurs)) for (const x of joueurs.joueurs) x.uuid = String(x.uid || "").toLowerCase();
     dessinerJoueurs();
     if (d) { dessinerFil(); dessinerEtat(); }
+    majBanniereLigne();
     dessinerTuilesMonde();
     if (location.hash.startsWith("#joueur/")) route();
     chargerMonde();

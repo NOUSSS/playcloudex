@@ -19,12 +19,17 @@ namespace SurvieGifi
         public Dictionary<string, object> Adresses = new Dictionary<string, object>();
         public bool Tunnel;   // le serveur a un tunnel playit ou le relais (sinon : joignable seulement depuis le PC qui héberge)
         public bool SurRelais;   // son adresse est un emplacement du relais (VPS) : rien à retirer
-        public string Jeu;    // « sotf » : une partie de Sons of the Forest (voir Sotf.cs) ; sinon Minecraft
+        public string Jeu;    // « sotf » : une partie de Sons of the Forest (voir Sotf.cs), « palworld » (Palworld.cs) ; sinon Minecraft
+        // Palworld : identifiant du monde (nom de son dossier pour le serveur dédié, le même sur tous
+        // les PC) et mot de passe du jeu, que les joueurs tapent en entrant.
+        public string Monde, MotDePasse;
 
         public bool Sotf { get { return Jeu == "sotf"; } }
+        public bool Palworld { get { return Jeu == "palworld"; } }
 
         public static InfosServeur Depuis(Dictionary<string, object> d)
         {
+            var pw = Json.Dico(d, "palworld");
             return new InfosServeur
             {
                 Id = Json.Texte(d, "id"),
@@ -33,7 +38,9 @@ namespace SurvieGifi
                 Adresses = Json.Dico(d, "adresses") ?? new Dictionary<string, object>(),
                 Tunnel = Json.Vrai(d, "tunnel"),
                 SurRelais = Json.Vrai(d, "relais"),
-                Jeu = Json.Texte(d, "jeu")
+                Jeu = Json.Texte(d, "jeu"),
+                Monde = Json.Texte(pw, "monde"),
+                MotDePasse = Json.Texte(pw, "motDePasse")
             };
         }
 
@@ -41,7 +48,8 @@ namespace SurvieGifi
         {
             return new Dictionary<string, object>
             {
-                { "id", Id }, { "nom", Nom }, { "code", Code }, { "adresses", Adresses }, { "tunnel", Tunnel }, { "relais", SurRelais }, { "jeu", Jeu }
+                { "id", Id }, { "nom", Nom }, { "code", Code }, { "adresses", Adresses }, { "tunnel", Tunnel }, { "relais", SurRelais }, { "jeu", Jeu },
+                { "palworld", Monde == null ? null : new Dictionary<string, object> { { "monde", Monde }, { "motDePasse", MotDePasse } } }
             };
         }
 
@@ -52,6 +60,12 @@ namespace SurvieGifi
             Nom = Json.Texte(d, "nom") ?? Nom ?? Id;
             Jeu = Json.Texte(d, "jeu") ?? Jeu;
             Adresses = Json.Dico(d, "adresses") ?? new Dictionary<string, object>();
+            var pw = Json.Dico(d, "palworld");
+            if (pw != null)
+            {
+                Monde = Json.Texte(pw, "monde") ?? Monde;
+                MotDePasse = Json.Texte(pw, "motDePasse") ?? MotDePasse;
+            }
             string playit = Json.Texte(d, "playit");
             var relais = Json.Dico(d, "relais");
             Tunnel = !string.IsNullOrEmpty(playit) || relais != null;

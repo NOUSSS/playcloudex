@@ -1,0 +1,602 @@
+// Palworld : un serveur de l'appli peut être un monde Palworld. Il tourne sur le serveur dédié
+// officiel (PalServer, application Steam 2394010), que l'appli installe et met à jour elle-même
+// avec SteamCMD (anonyme, sans compte Steam) dans app\palserver, partagé par tous les serveurs
+// Palworld de ce PC.
+//
+// Le monde d'un serveur (serveurs\<id>\, synchronisé avec le cloud) est tel que le serveur dédié
+// l'écrit : Level.sav, LevelMeta.sav, Players\<joueur>.sav… plus, s'il y en a un,
+// PalWorldSettings.ini (les réglages du monde, qui voyagent avec lui). Au lancement, une jonction
+// le branche là où le serveur dédié le cherche : Pal\Saved\SaveGames\0\<identifiant du monde>.
+// L'identifiant est le même sur tous les PC (il vient du registre) : c'est sous ce nom que chaque
+// joueur garde sa carte découverte, qui ne se perd donc plus d'un hôte à l'autre. Les sauvegardes
+// que le serveur fait lui-même (backup\) restent sur le PC qui héberge.
+//
+// Le jeu se joint en UDP, par le relais du VPS (palworld.exemple.com:<port>), et la PS5 seulement
+// par la liste « Serveurs communautaires » : le serveur s'y inscrit (-publiclobby) avec l'adresse
+// du relais (PublicIP, PublicPort). Le mot de passe du jeu (ServerPassword) vient du registre.
+// L'appli pilote le serveur par son API REST, sur 127.0.0.1, avec un mot de passe d'admin tiré à
+// chaque lancement : prêt (/info), joueurs (/players), sauvegarde (/save), arrêt (/shutdown).
+//
+// Formats vérifiés sur le serveur dédié v1.0.5 (build 25247047) le 12/12/2026.
+
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+
+namespace SurvieGifi
+{
+    static class Palworld
+    {
+        public const string AppSteam = "2394010";
+        public const int PortJeu = 8211;   // UDP, sur ce PC : le relais y amène les joueurs
+        public static readonly string Dossier = Path.Combine(Chemins.App, "palserver");
+        public static readonly string DossierSteamCmd = Path.Combine(Chemins.App, "steamcmd");
+        public static readonly string SteamCmd = Path.Combine(DossierSteamCmd, "steamcmd.exe");
+        public static readonly string Exe = Path.Combine(Dossier, @"Pal\Binaries\Win64\PalServer-Win64-Shipping-Cmd.exe");
+        static readonly string Config = Path.Combine(Dossier, @"Pal\Saved\Config\WindowsServer");
+        static readonly string SaveGames = Path.Combine(Dossier, @"Pal\Saved\SaveGames\0");
+        const string UrlSteamCmd = "https://steamcdn-a.akamaihd.net/client/installer/steamcmd.zip";
+        public static readonly Regex MondeValide = new Regex("^[0-9A-F]{32}$");
+
+        public static bool Installe() { return File.Exists(Exe); }
+
+        // Installe ou met à jour le serveur dédié : plusieurs Go la première fois, quelques
+        // secondes ensuite quand il est déjà à jour. Lève une exception si ça n'a pas marché.
+        public static void Installer(Action<string> journal, Action<string, long, long> progression)
+        {
+            if (!File.Exists(SteamCmd))
+            {
+                journal("[Palworld] Téléchargement de SteamCMD (l'outil de Valve qui installe le serveur dédié)…");
+                Directory.CreateDirectory(DossierSteamCmd);
+                string zip = Path.Combine(DossierSteamCmd, "steamcmd.zip.telechargement");
+                using (var wc = new WebClient()) wc.DownloadFile(UrlSteamCmd, zip);
+                using (var z = ZipFile.OpenRead(zip))
+                    foreach (var e in z.Entries)
+                    {
+                        // Seulement des fichiers à plat, comme dans le zip de Valve.
+                        if (e.Name.Length == 0 || e.FullName.Contains("/") || e.FullName.Contains("\\") || e.FullName.Contains("..")) continue;
+                        e.ExtractToFile(Path.Combine(DossierSteamCmd, e.Name), true);
+                    }
+                File.Delete(zip);
+                if (!File.Exists(SteamCmd)) throw new Exception("SteamCMD introuvable après le téléchargement");
+            }
+            bool premiere = !File.Exists(Exe);
+            journal(premiere ? "[Palworld] Installation du serveur dédié Palworld (plusieurs Go, une seule fois)…" : "[Palworld] Mise à jour du serveur dédié…");
+            string erreur = null;
+            for (int essai = 1; essai <= 3; essai++)
+            {
+                // Au tout premier lancement, SteamCMD se met d'abord à jour lui-même puis s'arrête : on recommence.
+                bool ok = LancerSteamCmd("+force_install_dir \"" + Dossier + "\" +login anonymous +app_update " + AppSteam
+                    + (premiere ? " validate" : "") + " +quit", journal, progression, out erreur);
+                if (ok && File.Exists(Exe)) return;
+            }
+            throw new Exception("SteamCMD n'a pas pu installer le serveur dédié" + (erreur != null ? " (" + erreur + ")" : ""));
+        }
+
+        static readonly Regex ProgresSteam = new Regex(@"progress: ([0-9.]+) \((\d+) / (\d+)\)");
+
+        static bool LancerSteamCmd(string arguments, Action<string> journal, Action<string, long, long> progression, out string erreur)
+        {
+            erreur = null;
+            bool succes = false;
+            string derniere = null;
+            var infos = new ProcessStartInfo(SteamCmd, arguments)
+            {
+                WorkingDirectory = DossierSteamCmd,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8
+            };
+            using (var p = new Process { StartInfo = infos })
+            {
+                DataReceivedEventHandler lire = (o, e) =>
+                {
+                    if (string.IsNullOrWhiteSpace(e.Data)) return;
+                    string ligne = e.Data.Trim();
+                    var m = ProgresSteam.Match(ligne);
+                    if (m.Success && progression != null)
+                    {
+                        long fait, total;
+                        if (long.TryParse(m.Groups[2].Value, out fait) && long.TryParse(m.Groups[3].Value, out total) && total > 0)
+                            progression("Installation du serveur dédié Palworld…", fait, total);
+                        return;
+                    }
+                    if (ligne.StartsWith("Success! App '" + AppSteam + "'")) succes = true;
+                    if (ligne.StartsWith("Error! ") || ligne.StartsWith("ERROR! ")) derniere = ligne;
+                    if (ligne.StartsWith("Success!") || ligne.StartsWith("Error!") || ligne.StartsWith("ERROR!") || ligne.StartsWith("Update state"))
+                        journal("[Palworld] SteamCMD : " + ligne);
+                };
+                p.OutputDataReceived += lire;
+                p.ErrorDataReceived += lire;
+                p.Start();
+                GroupeProcessus.Rattacher(p);
+                p.BeginOutputReadLine();
+                p.BeginErrorReadLine();
+                p.WaitForExit();
+                if (progression != null) progression(null, 0, 0);
+                if (!succes) erreur = derniere ?? "code " + p.ExitCode;
+            }
+            return succes;
+        }
+
+        // Le monde du serveur (serveurs\<id>) branché là où le serveur dédié le cherche. Un vrai
+        // dossier qui serait déjà à ce nom (un essai, une installation à la main) est mis de côté,
+        // jamais effacé.
+        public static void Brancher(string dossierMonde, string monde, Action<string> journal)
+        {
+            if (!MondeValide.IsMatch(monde ?? "")) throw new Exception("identifiant du monde invalide");
+            Directory.CreateDirectory(SaveGames);
+            Directory.CreateDirectory(dossierMonde);
+            string lien = Path.Combine(SaveGames, monde);
+            if (Directory.Exists(lien) || File.Exists(lien))
+            {
+                if ((File.GetAttributes(lien) & FileAttributes.ReparsePoint) != 0) RetirerJonction(lien);
+                else
+                {
+                    string cote = lien + ".avant-cloudex-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+                    Directory.Move(lien, cote);
+                    journal("[Palworld] Un monde qui était déjà dans le serveur dédié a été mis de côté (rien n'est effacé) : " + cote);
+                }
+            }
+            Commande("/c mklink /J \"" + lien + "\" \"" + Path.GetFullPath(dossierMonde) + "\"");
+            if (!Directory.Exists(lien) || (File.GetAttributes(lien) & FileAttributes.ReparsePoint) == 0)
+                throw new Exception("le monde n'a pas pu être branché au serveur dédié");
+        }
+
+        // Retire le lien vers un monde (après le premier lancement d'une création : le dossier visé
+        // change de nom ensuite). Un vrai dossier n'est jamais touché.
+        public static void Debrancher(string monde)
+        {
+            if (!MondeValide.IsMatch(monde ?? "")) return;
+            string lien = Path.Combine(SaveGames, monde);
+            if (Directory.Exists(lien) && (File.GetAttributes(lien) & FileAttributes.ReparsePoint) != 0) RetirerJonction(lien);
+        }
+
+        // rmdir sur une jonction n'enlève que le lien, jamais ce qu'il y a dans le dossier visé.
+        static void RetirerJonction(string lien)
+        {
+            Commande("/c rmdir \"" + lien + "\"");
+            if (Directory.Exists(lien)) throw new Exception("ancien lien vers le monde pas retiré : " + lien);
+        }
+
+        static void Commande(string arguments)
+        {
+            var infos = new ProcessStartInfo("cmd.exe", arguments) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            using (var p = Process.Start(infos))
+            {
+                p.StandardOutput.ReadToEnd();
+                p.StandardError.ReadToEnd();
+                p.WaitForExit(30000);
+            }
+        }
+
+        // Réglages écrits avant chaque lancement. GameUserSettings.ini : quel monde ouvrir.
+        // PalWorldSettings.ini : les réglages du monde (PalWorldSettings.ini de son dossier s'il en a
+        // un, sinon ceux par défaut du serveur dédié), plus ce que l'appli fixe à chaque fois.
+        public static void Regler(string dossierMonde, string monde, string nom, string motDePasse, string motAdmin,
+            int portApi, string ipPublique, int portPublic)
+        {
+            Directory.CreateDirectory(Config);
+            EcrireCle(Path.Combine(Config, "GameUserSettings.ini"), "/Script/Pal.PalGameLocalSettings", "DedicatedServerName", monde);
+            string source = Path.Combine(dossierMonde, "PalWorldSettings.ini");
+            if (!File.Exists(source)) source = Path.Combine(Dossier, "DefaultPalWorldSettings.ini");
+            string options = LireOptions(source);
+            var fixes = new List<KeyValuePair<string, string>>
+            {
+                new KeyValuePair<string, string>("ServerName", Guillemets(nom)),
+                new KeyValuePair<string, string>("ServerPassword", Guillemets(motDePasse)),
+                new KeyValuePair<string, string>("AdminPassword", Guillemets(motAdmin)),
+                new KeyValuePair<string, string>("PublicIP", Guillemets(ipPublique ?? "")),
+                new KeyValuePair<string, string>("PublicPort", portPublic.ToString(CultureInfo.InvariantCulture)),
+                new KeyValuePair<string, string>("RESTAPIEnabled", "True"),
+                new KeyValuePair<string, string>("RESTAPIPort", portApi.ToString(CultureInfo.InvariantCulture)),
+                new KeyValuePair<string, string>("RCONEnabled", "False"),
+                new KeyValuePair<string, string>("CrossplayPlatforms", "(Steam,Xbox,PS5,Mac)")
+            };
+            foreach (var f in fixes) options = Remplacer(options, f.Key, f.Value);
+            File.WriteAllText(Path.Combine(Config, "PalWorldSettings.ini"),
+                "[/Script/Pal.PalGameWorldSettings]\r\nOptionSettings=" + options + "\r\n", new UTF8Encoding(false));
+        }
+
+        static string Guillemets(string s)
+        {
+            return "\"" + (s ?? "").Replace("\"", "").Replace("\r", "").Replace("\n", "") + "\"";
+        }
+
+        static string LireOptions(string chemin)
+        {
+            try
+            {
+                foreach (var ligne in File.ReadAllLines(chemin))
+                {
+                    string l = ligne.Trim();
+                    if (l.StartsWith("OptionSettings=", StringComparison.OrdinalIgnoreCase)) return l.Substring("OptionSettings=".Length).Trim();
+                }
+            }
+            catch { }
+            return "()";
+        }
+
+        // Les éléments de « (Cle=Valeur,Cle2="…",Cle3=(a,b)) », séparés aux virgules du premier niveau.
+        public static List<string> Elements(string options)
+        {
+            var liste = new List<string>();
+            string s = (options ?? "").Trim();
+            if (s.StartsWith("(") && s.EndsWith(")")) s = s.Substring(1, s.Length - 2);
+            var courant = new StringBuilder();
+            int profondeur = 0;
+            bool guillemets = false;
+            foreach (char c in s)
+            {
+                if (c == '"') guillemets = !guillemets;
+                else if (!guillemets && c == '(') profondeur++;
+                else if (!guillemets && c == ')') profondeur--;
+                if (c == ',' && !guillemets && profondeur == 0)
+                {
+                    if (courant.Length > 0) liste.Add(courant.ToString());
+                    courant.Clear();
+                    continue;
+                }
+                courant.Append(c);
+            }
+            if (courant.Length > 0) liste.Add(courant.ToString());
+            return liste;
+        }
+
+        public static string Remplacer(string options, string cle, string valeur)
+        {
+            var liste = Elements(options);
+            bool fait = false;
+            for (int i = 0; i < liste.Count; i++)
+            {
+                int egal = liste[i].IndexOf('=');
+                if (egal > 0 && string.Equals(liste[i].Substring(0, egal).Trim(), cle, StringComparison.OrdinalIgnoreCase))
+                {
+                    liste[i] = cle + "=" + valeur;
+                    fait = true;
+                }
+            }
+            if (!fait) liste.Add(cle + "=" + valeur);
+            return "(" + string.Join(",", liste) + ")";
+        }
+
+        public static string Valeur(string options, string cle)
+        {
+            foreach (var e in Elements(options))
+            {
+                int egal = e.IndexOf('=');
+                if (egal > 0 && string.Equals(e.Substring(0, egal).Trim(), cle, StringComparison.OrdinalIgnoreCase))
+                    return e.Substring(egal + 1).Trim().Trim('"');
+            }
+            return null;
+        }
+
+        // Écrit « cle=valeur » dans la section voulue d'un .ini, sans toucher au reste.
+        static void EcrireCle(string chemin, string section, string cle, string valeur)
+        {
+            var lignes = File.Exists(chemin) ? File.ReadAllLines(chemin).ToList() : new List<string>();
+            string entete = "[" + section + "]";
+            int debut = lignes.FindIndex(l => l.Trim().Equals(entete, StringComparison.OrdinalIgnoreCase));
+            if (debut < 0)
+            {
+                if (lignes.Count > 0 && lignes[lignes.Count - 1].Trim().Length > 0) lignes.Add("");
+                lignes.Add(entete);
+                lignes.Add(cle + "=" + valeur);
+            }
+            else
+            {
+                int fin = debut + 1;
+                while (fin < lignes.Count && !lignes[fin].TrimStart().StartsWith("[")) fin++;
+                int i = Enumerable.Range(debut + 1, fin - debut - 1)
+                    .FirstOrDefault(k => lignes[k].Split('=')[0].Trim().Equals(cle, StringComparison.OrdinalIgnoreCase));
+                if (i > debut) lignes[i] = cle + "=" + valeur;
+                else lignes.Insert(fin, cle + "=" + valeur);
+            }
+            File.WriteAllLines(chemin, lignes, new UTF8Encoding(false));
+        }
+
+        // Arguments du serveur dédié : port du jeu, inscription à la liste des serveurs
+        // communautaires (seul moyen d'entrer pour la PS5) et réglages de performance conseillés.
+        public static string Arguments(bool publique = true)
+        {
+            return "-port=" + PortJeu + (publique ? " -publiclobby" : "") + " -useperfthreads -NoAsyncLoadingThread -UseMultithreadForDS";
+        }
+
+        // Lance le serveur dédié sur un monde déjà branché et réglé. Sa sortie part au journal.
+        public static Process Lancer(bool publique, Action<string> ligne)
+        {
+            var infos = new ProcessStartInfo(Exe, Arguments(publique))
+            {
+                WorkingDirectory = Path.GetDirectoryName(Exe),
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8
+            };
+            var p = new Process { StartInfo = infos, EnableRaisingEvents = true };
+            if (ligne != null)
+            {
+                p.OutputDataReceived += (o, a) => { if (!string.IsNullOrWhiteSpace(a.Data)) ligne(a.Data); };
+                p.ErrorDataReceived += (o, a) => { if (!string.IsNullOrWhiteSpace(a.Data)) ligne(a.Data); };
+            }
+            return p;
+        }
+
+        // Création d'un monde neuf : un premier lancement, sans s'inscrire dans la liste publique,
+        // jusqu'à sa première sauvegarde (Level.sav), puis arrêt. Le lien vers le dossier est retiré
+        // à la fin : le dossier de création change de nom ensuite.
+        public static void PremierLancement(string dossierMonde, string monde, string nom, Action<string> journal, CancellationToken annulation)
+        {
+            Brancher(dossierMonde, monde, journal);
+            Process p = null;
+            try
+            {
+                string motAdmin = NouveauMotDePasse();
+                int portApi = PortLibre();
+                Regler(dossierMonde, monde, nom, NouveauMotDePasse(), motAdmin, portApi, "", PortJeu);
+                p = Lancer(false, l => journal("[Palworld] " + l));
+                p.Start();
+                GroupeProcessus.Rattacher(p);
+                p.BeginOutputReadLine();
+                p.BeginErrorReadLine();
+                var api = new ApiPalworld(portApi, motAdmin);
+                var fin = DateTime.Now.AddMinutes(5);
+                while (api.Lire("info", 3000) == null)
+                {
+                    annulation.ThrowIfCancellationRequested();
+                    if (p.HasExited) throw new Exception("le serveur dédié s'est arrêté au premier lancement (code " + p.ExitCode + ")");
+                    if (DateTime.Now > fin) throw new Exception("le serveur dédié ne répond pas après 5 minutes");
+                    Thread.Sleep(2000);
+                }
+                api.Envoyer("save", null);
+                if (!AttendreSauvegardeStable(dossierMonde, 120000)) throw new Exception("le monde n'a pas été écrit par le serveur dédié");
+                api.Envoyer("shutdown", new Dictionary<string, object> { { "waittime", 1 }, { "message", "Création terminée" } });
+                if (!p.WaitForExit(60000)) { api.Envoyer("stop", null, 5000); if (!p.WaitForExit(15000)) p.Kill(); }
+            }
+            finally
+            {
+                try { if (p != null && !p.HasExited) p.Kill(); }
+                catch { }
+                Debrancher(monde);
+            }
+        }
+
+        // Mondes Palworld trouvés sur ce PC, pour en importer un à la création : ceux du serveur
+        // dédié de l'appli (un vrai dossier, pas le lien vers un serveur déjà créé) et ceux du jeu
+        // (parties en coop, que l'on peut voir mais pas importer telles quelles : le personnage
+        // de l'hôte n'y a pas d'identifiant à lui).
+        public static List<Dictionary<string, object>> MondesTrouves()
+        {
+            var liste = new List<Dictionary<string, object>>();
+            var dossiers = new List<string>();
+            try { if (Directory.Exists(SaveGames)) dossiers.AddRange(Directory.GetDirectories(SaveGames)); }
+            catch { }
+            try
+            {
+                string jeu = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Pal\Saved\SaveGames");
+                if (Directory.Exists(jeu))
+                    foreach (var compte in Directory.GetDirectories(jeu)) dossiers.AddRange(Directory.GetDirectories(compte));
+            }
+            catch { }
+            foreach (var d in dossiers)
+            {
+                try
+                {
+                    if ((File.GetAttributes(d) & FileAttributes.ReparsePoint) != 0) continue;
+                    var info = DecrireMonde(d);
+                    if (info != null) liste.Add(info);
+                }
+                catch { }
+            }
+            return liste.OrderByDescending(x => (long)x["date"]).ToList();
+        }
+
+        // Un dossier de monde : son identifiant (nom du dossier), date et taille de Level.sav,
+        // nombre de joueurs, et s'il vient d'une partie en coop. null si ce n'est pas un monde.
+        public static Dictionary<string, object> DecrireMonde(string dossier)
+        {
+            string level = Path.Combine(dossier, "Level.sav");
+            if (!File.Exists(level)) return null;
+            string joueurs = Path.Combine(dossier, "Players");
+            var fichiers = Directory.Exists(joueurs) ? Directory.GetFiles(joueurs, "*.sav") : new string[0];
+            string nom = Path.GetFileName(dossier.TrimEnd('\\', '/'));
+            return new Dictionary<string, object>
+            {
+                { "chemin", dossier }, { "monde", MondeValide.IsMatch(nom) ? nom : null },
+                { "date", (long)(File.GetLastWriteTimeUtc(level) - new DateTime(1970, 1, 1)).TotalMilliseconds },
+                { "taille", new FileInfo(level).Length }, { "joueurs", fichiers.Count(f => !Path.GetFileName(f).Contains("_dps")) },
+                { "coop", EstCoop(dossier) }
+            };
+        }
+
+        // Partie en coop : l'hôte y est le joueur 00000000000000000000000000000001.
+        public static bool EstCoop(string dossier)
+        {
+            return File.Exists(Path.Combine(dossier, @"Players\00000000000000000000000000000001.sav"));
+        }
+
+        public static string NouveauMotDePasse()
+        {
+            var octets = new byte[18];
+            using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(octets);
+            return Convert.ToBase64String(octets).Replace("+", "").Replace("/", "").Replace("=", "");
+        }
+
+        public static int PortLibre()
+        {
+            var l = new TcpListener(IPAddress.Loopback, 0);
+            l.Start();
+            int port = ((IPEndPoint)l.LocalEndpoint).Port;
+            l.Stop();
+            return port;
+        }
+
+        // Un .sav entier : en-tête (taille décompressée, taille compressée, « PlM » ou « PlZ ») et
+        // longueur du fichier qui va avec. Un fichier que le serveur est en train d'écrire ne passe pas.
+        public static bool SavComplet(string chemin)
+        {
+            try
+            {
+                using (var f = new FileStream(chemin, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                {
+                    var t = new byte[24];
+                    if (f.Read(t, 0, 24) < 12) return false;
+                    int decal = 0;
+                    if (t[8] == 'C' && t[9] == 'N' && t[10] == 'K') decal = 12;
+                    if (!(t[decal + 8] == 'P' && t[decal + 9] == 'l' && (t[decal + 10] == 'M' || t[decal + 10] == 'Z'))) return false;
+                    long compresse = BitConverter.ToUInt32(t, decal + 4);
+                    return f.Length == compresse + 12 + decal;
+                }
+            }
+            catch { return false; }
+        }
+
+        // Les .sav du monde (sans backup\) et leur date : pour voir si le serveur écrit encore.
+        public static Dictionary<string, DateTime> EtatSav(string dossierMonde)
+        {
+            var d = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+            if (!Directory.Exists(dossierMonde)) return d;
+            foreach (var f in Directory.GetFiles(dossierMonde, "*.sav", SearchOption.TopDirectoryOnly)
+                .Concat(Directory.Exists(Path.Combine(dossierMonde, "Players")) ? Directory.GetFiles(Path.Combine(dossierMonde, "Players"), "*.sav") : new string[0]))
+                d[f] = File.GetLastWriteTimeUtc(f);
+            return d;
+        }
+
+        // Attend que le serveur ait fini d'écrire sa sauvegarde : tous les .sav entiers et plus
+        // rien qui bouge pendant 3 s. Faux au bout du délai.
+        public static bool AttendreSauvegardeStable(string dossierMonde, int delaiMs)
+        {
+            var fin = DateTime.Now.AddMilliseconds(delaiMs);
+            var avant = EtatSav(dossierMonde);
+            Thread.Sleep(3000);
+            while (DateTime.Now < fin)
+            {
+                var maintenant = EtatSav(dossierMonde);
+                bool stable = maintenant.Count == avant.Count && maintenant.All(e => avant.ContainsKey(e.Key) && avant[e.Key] == e.Value);
+                if (stable && maintenant.Keys.All(SavComplet) && maintenant.Keys.Any(k => Path.GetFileName(k).Equals("Level.sav", StringComparison.OrdinalIgnoreCase)))
+                    return true;
+                avant = maintenant;
+                Thread.Sleep(1000);
+            }
+            return false;
+        }
+
+        // Tous les .sav du monde entiers (pas un arrêt en pleine écriture).
+        public static bool SavesEntiers(string dossierMonde)
+        {
+            return EtatSav(dossierMonde).Keys.All(SavComplet);
+        }
+
+        public static bool AUnMonde(string dossierMonde)
+        {
+            return File.Exists(Path.Combine(dossierMonde, "Level.sav"));
+        }
+
+        // Importe un monde existant (dossier avec Level.sav) dans le dossier du serveur : copie, jamais
+        // de déplacement, et sans backup\ (les sauvegardes du serveur dédié d'où il vient).
+        public static void Importer(string source, string dossierMonde, Action<string> journal)
+        {
+            if (!File.Exists(Path.Combine(source, "Level.sav"))) throw new Exception("pas de Level.sav dans " + source);
+            Directory.CreateDirectory(dossierMonde);
+            if (Directory.EnumerateFileSystemEntries(dossierMonde).Any()) throw new Exception("le dossier du serveur n'est pas vide");
+            int n = 0;
+            foreach (var f in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+            {
+                string relatif = f.Substring(source.TrimEnd('\\').Length + 1);
+                if (relatif.StartsWith("backup\\", StringComparison.OrdinalIgnoreCase)) continue;
+                string cible = Path.Combine(dossierMonde, relatif);
+                Directory.CreateDirectory(Path.GetDirectoryName(cible));
+                File.Copy(f, cible, false);
+                if (!MemesOctets(f, cible)) throw new Exception("copie différente de l'original : " + relatif);
+                n++;
+            }
+            journal("[Palworld] Monde importé : " + n + " fichier(s) copié(s) depuis " + source + " (l'original n'est pas touché).");
+        }
+
+        static bool MemesOctets(string a, string b)
+        {
+            using (var sha = SHA256.Create())
+            {
+                byte[] ha, hb;
+                using (var f = File.OpenRead(a)) ha = sha.ComputeHash(f);
+                using (var f = File.OpenRead(b)) hb = sha.ComputeHash(f);
+                return ha.SequenceEqual(hb);
+            }
+        }
+    }
+
+    // L'API REST du serveur dédié, sur ce PC seulement (127.0.0.1), avec le mot de passe d'admin
+    // tiré au lancement.
+    class ApiPalworld
+    {
+        readonly string racine, autorisation;
+
+        public ApiPalworld(int port, string motAdmin)
+        {
+            racine = "http://127.0.0.1:" + port + "/v1/api/";
+            autorisation = "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes("admin:" + motAdmin));
+        }
+
+        HttpWebRequest Requete(string chemin, string methode, int delaiMs)
+        {
+            var r = (HttpWebRequest)WebRequest.Create(racine + chemin);
+            r.Method = methode;
+            r.Proxy = null;
+            r.Timeout = r.ReadWriteTimeout = delaiMs;
+            r.Headers["Authorization"] = autorisation;
+            r.Accept = "application/json";
+            return r;
+        }
+
+        // null si le serveur ne répond pas (encore).
+        public Dictionary<string, object> Lire(string chemin, int delaiMs = 5000)
+        {
+            try
+            {
+                using (var rep = (HttpWebResponse)Requete(chemin, "GET", delaiMs).GetResponse())
+                using (var lecteur = new StreamReader(rep.GetResponseStream(), Encoding.UTF8))
+                {
+                    string texte = lecteur.ReadToEnd();
+                    return Json.Serialiseur.Deserialize<Dictionary<string, object>>(texte) ?? new Dictionary<string, object>();
+                }
+            }
+            catch { return null; }
+        }
+
+        public bool Envoyer(string chemin, Dictionary<string, object> corps, int delaiMs = 60000)
+        {
+            try
+            {
+                var r = Requete(chemin, "POST", delaiMs);
+                byte[] octets = Encoding.UTF8.GetBytes(corps == null ? "{}" : Json.Serialiseur.Serialize(corps));
+                r.ContentType = "application/json";
+                r.ContentLength = octets.Length;
+                using (var s = r.GetRequestStream()) s.Write(octets, 0, octets.Length);
+                using (var rep = (HttpWebResponse)r.GetResponse()) return (int)rep.StatusCode < 300;
+            }
+            catch { return false; }
+        }
+
+        // Joueurs connectés : nom, niveau, position (/players).
+        public List<Dictionary<string, object>> Joueurs()
+        {
+            var d = Lire("players");
+            return d == null ? null : Json.Dicos(d, "players");
+        }
+    }
+}

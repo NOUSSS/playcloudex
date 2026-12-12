@@ -182,6 +182,46 @@ async function icone(req, env, url) {
   return reponse;
 }
 
+// Palworld : icône d'un pal (d'après son identifiant du jeu, « SheepBall ») et tuiles de la carte de
+// Palpagos (8192 px, 512 px par tuile, z 0 à 4), chez paldb.cc, relayées pour être gardées 30 jours
+// dans le cache de Cloudflare (un seul appel chez eux par image). Seul un défaut de cache compte
+// dans la limite d'appels.
+const PALDB = "https://cdn.paldb.cc/image/";
+const ID_PAL = /^[A-Za-z][A-Za-z0-9_]{0,60}$/;
+async function imagePaldb(req, env, cle, chemin) {
+  const cache = caches.default;
+  const garde = await cache.match(cle);
+  if (garde) return garde;
+  if (env.LIMITE_TABLEAU) {
+    const { success } = await env.LIMITE_TABLEAU.limit({ key: ipVisiteur(req) });
+    if (!success) return new Response(null, { status: 429 });
+  }
+  let r;
+  try {
+    r = await fetch(PALDB + chemin, { headers: { "User-Agent": "cloudex-site (page d'un serveur Palworld)" } });
+  } catch (e) {
+    return new Response(null, { status: 502 });
+  }
+  const type = r.headers.get("Content-Type") || "";
+  const reponse = r.ok && type.startsWith("image/webp")
+    ? new Response(r.body, { headers: { "Content-Type": "image/webp", "Cache-Control": "public, max-age=2592000", "X-Content-Type-Options": "nosniff" } })
+    : new Response(null, { status: 404, headers: { "Cache-Control": "public, max-age=86400" } });
+  await cache.put(cle, reponse.clone());
+  return reponse;
+}
+function iconePal(req, env, url) {
+  const id = url.searchParams.get("id") || "";
+  if (!ID_PAL.test(id)) return new Response(null, { status: 400 });
+  // Les pals de l'île de Yakushima ont leurs icônes dans un sous-dossier.
+  const dossier = /^Yakushima/.test(id) ? "Yakushima/" : "";
+  return imagePaldb(req, env, new Request("https://cloudex.exemple.com/api/pal?id=" + id), "Pal/Texture/PalIcon/Normal/" + dossier + "T_" + id + "_icon_normal.webp");
+}
+function tuilePalworld(req, env, url) {
+  const [z, x, y] = ["z", "x", "y"].map((k) => Number(url.searchParams.get(k)));
+  if (![z, x, y].every(Number.isInteger) || z < 0 || z > 4 || x < 0 || y < 0 || x >= 2 ** z || y >= 2 ** z) return new Response(null, { status: 400 });
+  return imagePaldb(req, env, new Request("https://cloudex.exemple.com/api/carte-palworld?z=" + z + "&x=" + x + "&y=" + y), "map8/z" + z + "x" + x + "y" + y + ".webp");
+}
+
 // Repères de la carte : changés depuis la page avec le code du serveur, passé au Worker des serveurs
 // (route /reperes, en-tête X-Code). 10 essais par minute et par IP, comme le code d'invitation.
 async function reperes(req, env) {
@@ -247,6 +287,8 @@ async function api(req, env, url) {
   if (url.pathname === "/api/reperes/droit" && req.method === "GET") return droitReperes(req, env, url);
   if (req.method !== "GET") return json({ erreur: "methode" }, 405);
   if (url.pathname === "/api/icone") return icone(req, env, url);
+  if (url.pathname === "/api/pal") return iconePal(req, env, url);
+  if (url.pathname === "/api/carte-palworld") return tuilePalworld(req, env, url);
   if (!env.JEU) return json({ erreur: "indisponible" }, 503);
   if (url.pathname === "/api/tuile") return tuile(env, url);
   if (env.LIMITE_TABLEAU) {

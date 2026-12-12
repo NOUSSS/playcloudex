@@ -18,6 +18,8 @@
       adresses: { java: "creatif.exemple.com", bedrock: "creatif.wdn.gg", portBedrock: "443", nethernet: true } },
     { id: "test", nom: "Test", jeu: "minecraft", tunnel: false, adresses: {} },
     { id: "foret", nom: "La forêt", jeu: "sotf", tunnel: false, adresses: {} },
+    { id: "palworld", nom: "Palworld", jeu: "palworld", tunnel: true, relais: true,
+      adresses: { palworld: "palworld.exemple.com:19204", relaisPalworld: "relais.exemple.com:19204" } },
   ];
   // Prototype « reconnaître les jeux » (/jeux/) : un serveur Palworld en plus.
   if (params.has("jeux")) serveurs.splice(3, 0, { id: "pal", nom: "Palworld", jeu: "palworld", tunnel: false, adresses: {} });
@@ -27,12 +29,16 @@
   };
   if (params.has("jeux")) autres.pal = { hebergeur: { pseudo: "Tom", etat: "enligne" }, joueurs: ["Tom", "Léa"], depuis: maintenant() - 40 * 60000 };
   const vide = params.has("vide");
-  // ?s=<id> : ce serveur affiché, ce PC n'héberge pas.
+  // ?s=<id> : ce serveur affiché, ce PC n'héberge pas (sauf ?e=enligne) ; ?e=libre|autre|enligne :
+  // chez personne, chez un autre, chez moi.
   let actuel = vide ? null : serveurs.find((x) => x.id === params.get("s")) || serveurs[0];
-  let etatLocal = vide || params.has("s") ? "arrete" : "enligne";   // ce PC : arrete, synchro, demarrage, enligne, arret, envoi
-  let joueurs = ["Kenzo92", ".lucas889"];
+  const pal = () => !!(actuel && actuel.jeu === "palworld");
+  if (actuel && params.get("e") === "autre" && !autres[actuel.id])
+    autres[actuel.id] = { hebergeur: { pseudo: "Tom", etat: "enligne" }, joueurs: pal() ? ["Tom", "KenzoPD"] : ["Tom"], depuis: maintenant() - 40 * 60000 };
+  let etatLocal = vide || ["libre", "autre"].includes(params.get("e")) || (params.has("s") && params.get("e") !== "enligne") ? "arrete" : "enligne";   // ce PC : arrete, synchro, demarrage, enligne, arret, envoi
+  let joueurs = pal() ? ["nouss", "KenzoPD"] : ["Kenzo92", ".lucas889"];
   let debut = maintenant() - (72 * 60 + 14) * 1000;
-  let detail = "Tunnel playit.gg prêt : tes potes peuvent se connecter.";
+  let detail = pal() ? "Relais prêt : tes potes peuvent se connecter." : "Tunnel playit.gg prêt : tes potes peuvent se connecter.";
   let progression = null;
 
   const mode = () => {
@@ -69,17 +75,18 @@
       java: m === "moi" && etatLocal === "enligne" ? "exemple-tunnel.tun.ply.gg:65397" : null,
       bedrockHote: m === "moi" && actuel.tunnel ? "exemple.wdn.gg" : null, bedrockPort: m === "moi" && actuel.tunnel ? "443" : null,
       joueurs: m === "autre" ? a.joueurs : m === "moi" ? joueurs : [],
-      maxJoueurs: 20, debut: m === "autre" ? a.depuis : m === "moi" && etatLocal === "enligne" ? debut : 0,
+      maxJoueurs: pal() ? 32 : 20, debut: m === "autre" ? a.depuis : m === "moi" && etatLocal === "enligne" ? debut : 0,
       playit: { etat: m === "moi" ? "ok" : "" }, sauvegarde: "12/12/2026 à 09:48",
       hebergeur: m === "autre" ? a.hebergeur : null, passage: null, reserve: null, relais: false, precharge: false,
-      envies: [], acces: sotf ? null : acces, fermeture: false, pseudo: "Kenzo92",
+      envies: [], acces: sotf || pal() ? null : acces, fermeture: false, pseudo: "Kenzo92",
       nuage: { pret: true, erreur: null, majMonde: maintenant() - 2 * 3600000, parQui: "Tom", majPersonnages: 0 },
       progression, alerte: null, envoiRate: false, maj: false,
       plugins: actuel && actuel.id === "principal" ? ["Geyser 2.12.0 (build 1265)", "ViaVersion 5.12.1"] : null,
       majPlugins: false, reglages: false, retour: false,
       consoles: { installees: !!(actuel && actuel.id === "principal"), compte: "Survie Lagon", alerte: null, connexion: null, ajout: false },
       serveur: actuel && { id: actuel.id, nom: actuel.nom, adresses: actuel.adresses, tunnel: actuel.tunnel,
-                           relais: false, jeu: actuel.jeu, code: "EXEMPLE-CODE" },
+                           relais: !!actuel.relais, jeu: actuel.jeu, code: "EXEMPLE-CODE" },
+      palworld: pal() ? { motDePasse: "ABCD-EFGH-JKMN", adresse: actuel.adresses.palworld, installe: true } : null,
       sotf: sotf ? { installee: null, jeuLance: false, lancer: false, partie: null, vide: false } : null,
       serveurs: (vide ? [] : serveurs).map((s) => ({ id: s.id, nom: s.nom, jeu: s.jeu, resume: resume(s) })),
       peutChanger: etatLocal === "arrete", codeRefuse: false, migration: false, admin: true, creation: false,
@@ -116,7 +123,18 @@
     pret() {
       envoyerEtat();
       poster({ type: "console", lignes: historique.slice() });
-      if (!vide && historique.length === 0) {
+      if (!vide && historique.length === 0 && pal()) {
+        journal("[Appli] Aperçu dans un navigateur : rien n'est lancé, rien ne part au cloud.");
+        journal("[Palworld] SteamCMD : Success! App '2394010' already up to date.");
+        journal("[Appli] Démarrage du serveur dédié Palworld…");
+        journal("[Palworld] Setting breakpad minidump AppID = 2394010");
+        journal("[Appli] Serveur Palworld prêt (version v1.0.5.102999).");
+        journal("[playit] Tunnel prêt.");
+        journal("[Palworld] nouss a rejoint la partie.");
+        journal("[Palworld] KenzoPD a rejoint la partie.");
+        journal("[Appli] Monde envoyé au cloud (3 fichier(s) modifié(s)).");
+        journal("> say Bienvenue sur le serveur");
+      } else if (!vide && historique.length === 0) {
         journal("[Appli] Aperçu dans un navigateur : rien n'est lancé, rien ne part au cloud.");
         journal("[playit] Tunnel playit.gg prêt.");
         journal("> say salut tout le monde");
@@ -150,6 +168,17 @@
       ], () => { joueurs = []; envoyerEtat(); });
     },
     commande(m) { journal("> " + m.texte); },
+    // Dialogue « Créer un serveur » : comme --apercu (versions, emplacements du relais, mondes Palworld de ce PC).
+    infosCreation() {
+      poster({ type: "infosCreation", versions: ["26.3", "26.2", "26.1.2", "1.21.11"], ids: serveurs.map((x) => x.id).filter((x) => x !== "palworld"),
+        relais: 6, libres: [], adresses: [], tunnels: 2, max: 2,
+        mondesPalworld: [
+          { chemin: "C:\\dev\\Cloudex\\app\\palserver\\Pal\\Saved\\SaveGames\\0\\3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5F", monde: "3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5F",
+            date: maintenant() - 4 * 3600000, taille: 2741310, joueurs: 2, coop: false },
+          { chemin: "C:\\Users\\Moi\\AppData\\Local\\Pal\\Saved\\SaveGames\\76561190000000001\\3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5D", monde: "3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5D",
+            date: maintenant() - 108 * 86400000, taille: 412000, joueurs: 1, coop: true },
+        ] });
+    },
     code(m) { poster({ type: "codeResultat", ok: false, erreur: "pas dans l'aperçu du navigateur (code « " + m.texte + " »)" }); },
     joueurs(m) { poster({ type: "joueurs", serveur: actuel && actuel.id, erreur: "pas dans l'aperçu du navigateur" }); },
     lien(m) { if (m.texte) window.open(m.texte, "_blank"); },
