@@ -1924,9 +1924,12 @@ export class Coordinateur {
       delete a.refuses[cle];
       return { entre: true };
     };
+    // Un pseudo refusé reste dehors, même depuis une IP où une appli s'est signalée (même Wi-Fi,
+    // IP partagée d'un opérateur mobile) : seul « Accepter » dans l'appli le fait entrer.
+    if (a.refuses[cle]) return { entre: false, raison: "refuse" };
     if (a.applis[ip]) return accepter("appli");
     if (j && j.ips && j.ips[ip]) { j.ips[ip] = t; return { entre: true }; }
-    if (a.refuses[cle] || a.ipsRefusees[ip]) return { entre: false, raison: "refuse" };
+    if (a.ipsRefusees[ip]) return { entre: false, raison: "refuse" };
     const avant = a.demandes[cle];
     // Une seule demande par connexion : un autre pseudo depuis la même IP remplace la précédente.
     for (const [k, d] of Object.entries(a.demandes)) if (k !== cle && d.ip === ip) delete a.demandes[k];
