@@ -1,7 +1,8 @@
 ﻿# Met en ligne la landing page de Cloudex sur https://cloudex.exemple.com :
 #   - bucket R2 « cloudex-site » (créé s'il manque), qui reçoit Cloudex.zip (fait par app\src\paquet.ps1) ;
-#   - Worker « cloudex-site » (worker.js, index.html et apercu.jpg, l'image des liens partagés), avec le
-#     secret CODE_INVITATION ;
+#   - Worker « cloudex-site » (worker.js, index.html, serveurs.html, la page « Vos serveurs », et
+#     apercu.jpg, l'image des liens partagés), avec le secret CODE_INVITATION et la liaison JEU vers le
+#     Worker « survie-gifi » (lectures de la page « Vos serveurs ») ;
 #   - domaine cloudex.exemple.com rattaché au Worker (Cloudflare écrit l'entrée DNS).
 # Le code d'invitation est lu dans site\code-invitation.txt (jamais commité) ; s'il manque,
 # un code est tiré au sort et écrit dans ce fichier. Pour le changer : modifier le fichier,
@@ -63,14 +64,17 @@ if (-not $SansZip) {
     Verifier (Cf -X PUT "$api/r2/buckets/$seau/objects/Cloudex.zip" -H 'Content-Type: application/zip' --data-binary "@$zip") 'Cloudex.zip' | Out-Null
 }
 
-# Script : worker.js (module) et index.html (module texte), secret et liaisons dans les métadonnées.
+# Script : worker.js (module), index.html et serveurs.html (modules texte), secret et liaisons dans les métadonnées.
 $meta = [ordered]@{
     main_module        = 'worker.js'
     compatibility_date = '2026-06-01'
     bindings           = @(
         @{ type = 'r2_bucket'; name = 'SEAU'; bucket_name = $seau },
         @{ type = 'secret_text'; name = 'CODE_INVITATION'; text = $code },
-        @{ type = 'ratelimit'; name = 'LIMITE'; namespace_id = '1092'; simple = @{ limit = 10; period = 60 } }
+        @{ type = 'ratelimit'; name = 'LIMITE'; namespace_id = '1092'; simple = @{ limit = 10; period = 60 } },
+        # Page « Vos serveurs » : lectures sur le Worker des serveurs, avec le code d'accès que donne la page.
+        @{ type = 'service'; name = 'JEU'; service = 'survie-gifi'; environment = 'production' },
+        @{ type = 'ratelimit'; name = 'LIMITE_TABLEAU'; namespace_id = '1093'; simple = @{ limit = 120; period = 60 } }
     )
 }
 $fichierMeta = Join-Path $env:TEMP 'cloudex-site-meta.json'
@@ -80,6 +84,7 @@ try {
         -F "metadata=@$fichierMeta;type=application/json" `
         -F "worker.js=@$ici\worker.js;type=application/javascript+module" `
         -F "index.html=@$ici\index.html;type=text/plain" `
+        -F "serveurs.html=@$ici\serveurs.html;type=text/plain" `
         -F "apercu.jpg=@$ici\apercu.jpg;type=application/octet-stream") 'Script' | Out-Null
 } finally { Remove-Item $fichierMeta }
 

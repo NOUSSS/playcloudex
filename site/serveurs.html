@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vos serveurs · Cloudex</title>
+<meta name="description" content="Vos serveurs Cloudex : qui héberge, qui joue, et ce qui s’est passé.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#ad4129">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='58.5 33.5 149 202'%3E%3Cg transform='translate(128 128) rotate(-12) translate(-65.8 -103.4) scale(9.4)'%3E%3Cpath fill='%23f0682a' d='M7 .75 13.25 5v14A2.25 2.25 0 0 1 11 21.25H3A2.25 2.25 0 0 1 .75 19V5Z'/%3E%3Ccircle cx='7' cy='6.7' r='3.45' fill='%23141210'/%3E%3Ccircle cx='7' cy='6.7' r='2.9' fill='%23f4f1ea'/%3E%3Ccircle cx='7' cy='6.7' r='2.25' fill='%234a8af0'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+<style>
+  /* Mêmes jetons que index.html (la piste de relais, site/DESIGN.md) : chaque serveur y est un
+     tableau d'affichage, ses joueurs des dossards épinglés, ses derniers relais une feuille de départ. */
+  :root {
+    --tartan: #ad4129;
+    --tartan-fonce: #8c331f;
+    --pelouse: #2f6b3c;
+    --peinture: #f4f1ea;
+    --peinture-2: #f9e1d6;
+    --filet-peint: rgba(244, 241, 234, .55);
+    --zone: #f2c12e;
+    --temoin: #f0682a;
+    --papier: #f7f4ec;
+    --papier-filet: #ddd6c8;
+    --encre: #141210;
+    --encre-2: #5b544b;
+    --tableau: #141210;
+    --tableau-filet: #2e2a26;
+    --tableau-cadre: #34302b;
+    --tableau-texte: #f4f1ea;
+    --tableau-2: #a39b8f;
+    --epingle: #b9b2a6;
+    --epingle-bord: #77706a;
+    --tribune: #1c1a17;
+    --tribune-texte: #b0a99e;
+    --ruban: #121110;
+    --police: "Archivo", "Segoe UI", system-ui, sans-serif;
+    --peint: 70%;
+    --large: 125%;
+    --marge: clamp(16px, 6.5vw, 96px);
+    --section: clamp(64px, 8vw, 112px);
+    --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.4 -.55'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)' opacity='.5'/%3E%3C/svg%3E");
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html { scrollbar-color: var(--peinture-2) var(--tartan-fonce); -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; min-height: 100vh; display: flex; flex-direction: column;
+    background: var(--tartan) var(--grain); color: var(--peinture);
+    font-family: var(--police); font-size: 18px; line-height: 1.55;
+    font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased;
+  }
+  main { flex: 1; }
+  ::selection { background: var(--zone); color: var(--encre); }
+  a { color: inherit; }
+  :focus-visible { outline: 3px solid var(--zone); outline-offset: 3px; border-radius: 2px; }
+  h1, h2, h3, p, ol, ul, dl, dd { margin: 0; padding: 0; }
+  li { list-style: none; }
+  [hidden] { display: none !important; }
+  .peint { font-stretch: var(--peint); font-weight: 860; letter-spacing: -0.005em; line-height: .94; text-wrap: balance; }
+
+  .marque { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; }
+  .marque svg { width: 24px; height: 33px; flex: none; }
+  .dymo { background: var(--ruban); color: var(--peinture); font-stretch: var(--large); font-weight: 800; font-size: 18px; line-height: 24px; padding: 3px 10px; box-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
+  .haut { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 24px var(--marge); }
+  .haut nav ul { display: flex; gap: 28px; }
+  .haut nav a { font-weight: 600; font-size: 16px; text-decoration: none; text-underline-offset: 6px; text-decoration-thickness: 2px; }
+  .haut nav a:hover, .haut nav a[aria-current] { text-decoration: underline; }
+
+  .intro { padding: clamp(40px, 7vw, 88px) var(--marge) 0; max-width: calc(var(--marge) + 760px); }
+  h1 { font-size: clamp(46px, 6.3vw, 96px); }
+  .intro p { margin-top: 20px; color: var(--peinture-2); font-size: 19px; max-width: 34em; }
+
+  .bouton {
+    display: inline-block; text-decoration: none; text-align: center;
+    font: inherit; font-weight: 700; font-size: 18px; line-height: 24px;
+    background: var(--peinture); color: var(--encre);
+    border: 0; border-radius: 3px; padding: 14px 24px; cursor: pointer; transition: background-color .15s;
+  }
+  .bouton:hover { background: var(--zone); }
+  .bouton:disabled { cursor: progress; background: var(--peinture-2); }
+  .lien { font: inherit; font-weight: 600; background: none; border: 0; padding: 0; color: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 2px; text-decoration-color: var(--peinture-2); }
+  .lien:hover { text-decoration-color: var(--peinture); }
+
+  /* Le code d'accès : le même champ papier que le code d'invitation */
+  .ajout { padding: 40px var(--marge) 0; max-width: calc(600px + 2 * var(--marge)); }
+  .ajout label { display: block; font-weight: 700; font-size: 16px; line-height: 24px; margin-bottom: 8px; }
+  .ligne-code { display: flex; flex-wrap: wrap; gap: 12px; }
+  .ligne-code input {
+    flex: 1 1 260px; min-width: 0; height: 56px; padding: 0 18px;
+    background: var(--papier); color: var(--encre); caret-color: var(--temoin);
+    border: 0; border-radius: 3px;
+    font: inherit; font-stretch: var(--peint); font-weight: 800; font-size: 26px; letter-spacing: .08em; text-transform: uppercase;
+    box-shadow: 0 3px 4px rgba(60, 14, 4, .35);
+  }
+  .ligne-code .bouton { height: 56px; }
+  .aide { margin-top: 12px; min-height: 26px; font-size: 16px; color: var(--peinture-2); }
+  .aide.erreur { color: var(--peinture); font-weight: 700; }
+
+  /* Un serveur : son couloir, entre deux lignes peintes */
+  .serveurs { margin-top: var(--section); border-bottom: 5px solid var(--peinture); }
+  .serveurs:empty { display: none; }
+  .serveur { border-top: 5px solid var(--peinture); padding: clamp(32px, 5vw, 56px) var(--marge) clamp(40px, 6vw, 72px); }
+  .serveur-tete { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px 24px; }
+  .serveur h2 { font-size: clamp(40px, 5vw, 72px); }
+  .serveur-tete .lien { font-size: 15px; color: var(--peinture-2); }
+  .grille { display: grid; grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: clamp(24px, 4vw, 56px); margin-top: 32px; align-items: start; }
+
+  .tableau {
+    background: var(--tableau); color: var(--tableau-texte);
+    border: 6px solid var(--tableau-cadre); border-radius: 5px; padding: 14px 18px 16px;
+    box-shadow: 0 14px 30px rgba(50, 10, 2, .35), 0 2px 5px rgba(50, 10, 2, .3);
+  }
+  .tb-tete { display: flex; justify-content: space-between; gap: 16px; font-size: 14px; color: var(--tableau-2); padding-bottom: 10px; border-bottom: 1px solid var(--tableau-filet); }
+  .tb-etat { margin: 14px 0 12px; color: var(--zone); font-stretch: var(--peint); font-weight: 820; font-size: 36px; line-height: 40px; min-height: 40px; }
+  .tb-etat.libre { color: var(--tableau-texte); }
+  .tb-lignes div { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-top: 1px solid var(--tableau-filet); font-size: 15px; }
+  .tb-lignes dt { color: var(--tableau-2); flex: none; }
+  .tb-lignes dd { font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+  .copier { font: inherit; font-weight: 600; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: right; text-decoration: underline dotted var(--tableau-2); text-underline-offset: 4px; }
+  .copier:hover { color: var(--zone); }
+
+  .cote > * + * { margin-top: 24px; }
+  .cote > p { color: var(--peinture-2); max-width: 32em; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+  .actions .petit { font-size: 15px; color: var(--peinture-2); max-width: 26em; }
+  .actions .petit a { color: var(--peinture); text-underline-offset: 4px; }
+  /* Ceux qui veulent jouer : la zone de relais jaune, ce qui compte maintenant */
+  .envies { background: var(--zone); color: var(--encre); border-radius: 3px; padding: 12px 16px; font-weight: 600; max-width: 32em; box-shadow: 0 3px 4px rgba(60, 14, 4, .3); }
+  .envies li + li { margin-top: 4px; }
+  .envies time { font-weight: 400; color: #4a3d10; }
+
+  h3 { font-size: 24px; line-height: 30px; font-weight: 700; margin-top: clamp(40px, 5vw, 56px); }
+  h3 small { font-size: 16px; font-weight: 400; color: var(--peinture-2); margin-left: 8px; }
+
+  /* Joueurs : un dossard chacun */
+  .dossards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 24px 20px; margin-top: 20px; }
+  .dossard {
+    position: relative; background: var(--papier); color: var(--encre); border-radius: 3px;
+    padding: 22px 18px 16px; box-shadow: 0 4px 6px rgba(60, 14, 4, .4);
+  }
+  .dossard:nth-child(3n+1) { transform: rotate(-1.2deg); }
+  .dossard:nth-child(3n+2) { transform: rotate(.8deg); }
+  .dossard::before, .dossard::after { content: ""; position: absolute; top: 9px; width: 7px; height: 7px; border-radius: 50%; background: var(--epingle); border: 1.2px solid var(--epingle-bord); }
+  .dossard::before { left: 9px; }
+  .dossard::after { right: 9px; }
+  .dossard .nom { font-weight: 600; font-size: 17px; color: var(--encre-2); text-align: center; overflow-wrap: anywhere; }
+  .dossard .numero { font-stretch: var(--peint); font-weight: 900; font-size: 56px; line-height: 1; text-align: center; margin: 4px 0 2px; }
+  .dossard .unite { font-size: 14px; color: var(--encre-2); text-align: center; }
+  .dossard dl { margin-top: 12px; font-size: 14px; }
+  .dossard dl div { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-top: 1px solid var(--papier-filet); }
+  .dossard dt { color: var(--encre-2); }
+  .dossard dd { font-weight: 600; text-align: right; }
+  .dossard .en-jeu { position: absolute; top: -10px; left: 50%; transform: translateX(-50%); background: var(--zone); color: var(--encre); font-size: 13px; font-weight: 700; padding: 1px 10px; border-radius: 2px; white-space: nowrap; }
+  .vide { margin-top: 16px; color: var(--peinture-2); }
+
+  /* Derniers relais : la feuille de départ punaisée */
+  .feuille {
+    position: relative; background: var(--papier); color: var(--encre); border-radius: 2px;
+    max-width: 920px; margin-top: 20px; padding: 32px clamp(20px, 3vw, 36px) 20px;
+    box-shadow: 0 16px 34px rgba(60, 14, 4, .32), 0 2px 4px rgba(60, 14, 4, .25);
+  }
+  .feuille::before, .feuille::after { content: ""; position: absolute; top: 12px; width: 9px; height: 9px; border-radius: 50%; background: var(--epingle); border: 1.5px solid var(--epingle-bord); }
+  .feuille::before { left: 12px; }
+  .feuille::after { right: 12px; }
+  .depart { width: 100%; border-collapse: collapse; font-size: 16px; }
+  .depart th { text-align: left; font-weight: 700; font-size: 14px; color: var(--encre-2); padding: 0 16px 8px 0; border-bottom: 2px solid var(--encre); }
+  .depart td { padding: 12px 16px 12px 0; border-bottom: 1px solid var(--papier-filet); vertical-align: top; }
+  .depart td:first-child { font-weight: 700; }
+  .depart tr:last-child td { border-bottom: 0; }
+
+  .bas { background: var(--tribune); padding: 32px var(--marge); margin-top: var(--section); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; font-size: 15px; color: var(--tribune-texte); }
+  .bas p { max-width: 40em; }
+
+  @media (max-width: 899px) {
+    .grille { grid-template-columns: 1fr; }
+    .grille .tableau { max-width: 440px; }
+  }
+  @media (max-width: 560px) {
+    body { font-size: 17px; }
+    .haut nav li:not(:last-child) { display: none; }
+    .dossards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 12px; }
+    .dossard .numero { font-size: 44px; }
+    .depart thead { display: none; }
+    .depart tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--papier-filet); }
+    .depart tr:last-child { border-bottom: 0; }
+    .depart td { display: block; padding: 2px 0; border: 0; }
+    .depart td[data-titre]::before { content: attr(data-titre) "\00a0: "; color: var(--encre-2); font-weight: 400; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bouton { transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="logo" viewBox="58.5 33.5 149 202">
+      <g transform="translate(128 128) rotate(-12) translate(-65.8 -103.4) scale(9.4)">
+        <path fill="#b8471a" transform="translate(.5 .6)" d="M7 .75 13.25 5v14A2.25 2.25 0 0 1 11 21.25H3A2.25 2.25 0 0 1 .75 19V5Z"/>
+        <path fill="#f0682a" d="M7 .75 13.25 5v14A2.25 2.25 0 0 1 11 21.25H3A2.25 2.25 0 0 1 .75 19V5Z"/>
+        <circle cx="7" cy="6.7" r="3.45" fill="#141210"/>
+        <circle cx="7" cy="6.7" r="2.9" fill="#f4f1ea"/>
+        <circle cx="7" cy="6.7" r="2.25" fill="#4a8af0"/>
+        <path fill="#2f6bd0" d="M9.25 6.7A2.25 2.25 0 0 1 5.4 8.3 2.6 2.6 0 0 0 9.1 5.9a2.25 2.25 0 0 1 .15.8Z"/>
+        <circle cx="6.25" cy="5.95" r=".72" fill="#cfe2ff"/>
+        <g fill="#f4f1ea">
+          <circle cx="5" cy="15.7" r="1.75"/>
+          <circle cx="7.1" cy="14.6" r="2.3"/>
+          <circle cx="9.2" cy="15.7" r="1.75"/>
+          <rect x="3.25" y="15.6" width="7.7" height="1.9" rx=".95"/>
+        </g>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+
+<header class="haut">
+  <a class="marque" href="/" aria-label="Cloudex, accueil du site">
+    <svg aria-hidden="true"><use href="#logo"/></svg>
+    <span class="dymo">Cloudex</span>
+  </a>
+  <nav aria-label="Pages">
+    <ul>
+      <li><a href="/">Le site</a></li>
+      <li><a href="/#acces">Télécharger</a></li>
+      <li><a href="/serveurs" aria-current="page">Vos serveurs</a></li>
+    </ul>
+  </nav>
+</header>
+
+<main>
+  <section class="intro" aria-labelledby="titre">
+    <h1 class="peint" id="titre">Vos serveurs</h1>
+    <p>Qui héberge, qui joue, et qui a eu le monde en dernier. Pour lancer un serveur, la page vous renvoie dans l’appli&#8239;: c’est elle qui le fait tourner sur votre PC.</p>
+  </section>
+
+  <form class="ajout" id="ajout" novalidate>
+    <label for="code" id="titreCode">Ajouter un serveur</label>
+    <div class="ligne-code">
+      <input id="code" name="code" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code d’accès" aria-describedby="aideCode">
+      <button class="bouton" id="ajouter" type="submit">Ajouter</button>
+    </div>
+    <p class="aide" id="aideCode" aria-live="polite">Le même code d’accès que dans l’appli. Il reste dans ce navigateur, nulle part ailleurs.</p>
+  </form>
+
+  <div class="serveurs" id="serveurs"></div>
+</main>
+
+<footer class="bas">
+  <a class="marque" href="/" aria-label="Cloudex, accueil du site"><svg aria-hidden="true"><use href="#logo"/></svg><span class="dymo">Cloudex</span></a>
+  <p>Les joueurs sont lus dans la dernière sauvegarde du monde envoyée au cloud&#8239;: ce qui se passe en jeu depuis y arrive au prochain envoi, toutes les 15&nbsp;minutes.</p>
+</footer>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const CLE = "cloudex-codes";
+  const SONDAGE = 15000;   // l'état de chaque serveur, toutes les 15 s quand la page est visible
+
+  // ---------- petits outils ----------
+  // Construit un élément ; le texte passe toujours par textContent (rien d'interprété).
+  function el(balise, attributs, ...enfants) {
+    const n = document.createElement(balise);
+    for (const [k, v] of Object.entries(attributs || {})) {
+      if (v == null || v === false) continue;
+      if (k === "classe") n.className = v; else if (k === "texte") n.textContent = v; else n.setAttribute(k, v === true ? "" : v);
+    }
+    for (const e of enfants.flat()) if (e != null && e !== false) n.append(e.nodeType ? e : document.createTextNode(String(e)));
+    return n;
+  }
+  const ligne = (titre, ...valeur) => el("div", null, el("dt", { texte: titre }), el("dd", null, ...valeur));
+  const nb = " ", fin = " ";
+  const pluriel = (n, mot) => n + nb + mot + (n > 1 ? "s" : "");
+
+  const relatif = new Intl.RelativeTimeFormat("fr", { numeric: "auto" });
+  function ilYa(t, maintenant) {
+    const s = Math.round((t - (maintenant || Date.now())) / 1000);
+    const a = Math.abs(s);
+    if (a < 45) return "à l’instant";
+    if (a < 3600) return relatif.format(Math.round(s / 60), "minute");
+    if (a < 86400) return relatif.format(Math.round(s / 3600), "hour");
+    if (a < 30 * 86400) return relatif.format(Math.round(s / 86400), "day");
+    return "le " + new Date(t).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+  }
+  const heure = (t) => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }).replace(":", nb + "h" + nb);
+  const jour = (t) => new Date(t).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" });
+  function duree(ms) {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+    if (h >= 48) return Math.floor(h / 24) + nb + "j" + nb + (h % 24) + nb + "h";
+    return h ? h + nb + "h" + nb + String(m).padStart(2, "0") : m + nb + "min";
+  }
+  function copier(texte) {
+    const b = el("button", { classe: "copier", type: "button", title: "Copier" }, texte);
+    b.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(texte); b.textContent = "Copié"; setTimeout(() => (b.textContent = texte), 1400); } catch (e) {}
+    });
+    return b;
+  }
+
+  // ---------- les codes gardés dans ce navigateur ----------
+  const normaliser = (s) => String(s || "").trim().toUpperCase().replace(/\s+/g, "");
+  function codes() { try { const c = JSON.parse(localStorage.getItem(CLE)); return Array.isArray(c) ? c.filter((x) => typeof x === "string") : []; } catch (e) { return []; } }
+  function garder(liste) { try { localStorage.setItem(CLE, JSON.stringify(liste)); } catch (e) {} }
+
+  async function appeler(chemin, code) {
+    const r = await fetch(chemin, { headers: { "X-Code": code }, cache: "no-store" });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(j.erreur || String(r.status)), { statut: r.status, corps: j });
+    return j;
+  }
+
+  // ---------- un serveur ----------
+  const serveurs = new Map();   // code → { code, section, donnees, joueurs, genJoueurs, … }
+  const liste = $("serveurs");
+
+  // Ce que dit le tableau : [texte, libre ?]
+  function etat(d) {
+    const h = d.hebergeur, sotf = d.jeu === "sotf";
+    if (h) {
+      if (h.passage && h.passage.candidat) return ["Passage à " + h.passage.candidat, false];
+      if (h.etat === "enligne") return ["Chez " + h.pseudo, false];
+      if (h.etat === "arret" || h.etat === "envoi") return [sotf ? h.pseudo + " envoie la partie" : "Arrêt chez " + h.pseudo, false];
+      if (h.etat === "plugins") return [h.pseudo + " met à jour les plugins", false];
+      if (h.etat === "reglages") return [h.pseudo + " change les réglages", false];
+      if (h.etat === "retour") return [h.pseudo + " revient à une sauvegarde", false];
+      return [(sotf ? "Préparation chez " : "Démarrage chez ") + h.pseudo, false];
+    }
+    if (d.reserve) return ["Gardé pour " + d.reserve.pseudo, false];
+    return ["Libre", true];
+  }
+
+  // Les derniers relais : générations du monde à la suite envoyées par le même joueur.
+  function relais(gens) {
+    const tours = [];
+    for (const g of gens) {   // de la plus récente à la plus ancienne
+      const t = tours[tours.length - 1];
+      if (t && t.par === g.par) { t.debut = g.date; t.envois++; }
+      else tours.push({ par: g.par, debut: g.date, fin: g.date, envois: 1 });
+    }
+    return tours.slice(0, 8);
+  }
+
+  function dessinerTableau(s) {
+    const d = s.donnees, h = d.hebergeur, sotf = d.jeu === "sotf";
+    const [texte, libre] = etat(d);
+    const lignes = [];
+    if (h) lignes.push(ligne(h.etat === "enligne" ? (sotf ? "Partie lancée" : "En ligne depuis") : "Hébergé depuis", duree(d.maintenant - h.depuis)));
+    if (h && !sotf) lignes.push(ligne("Joueurs en jeu", h.joueurs.length ? h.joueurs.join(", ") : "personne"));
+    const a = d.adresses || {};
+    if (!sotf && a.java) lignes.push(ligne("Java", copier(a.java)));
+    if (!sotf && a.bedrock) {
+      const port = a.portBedrock && a.portBedrock !== "443" && a.portBedrock !== "19132" ? a.portBedrock : null;
+      lignes.push(ligne(port ? "Bedrock (port " + port + ")" : "Bedrock", copier(a.bedrock)));
+    }
+    if (!sotf && a.console) lignes.push(ligne("Consoles", "ami Xbox " + a.console));
+    if (d.majMonde) lignes.push(ligne(sotf ? "Partie sauvegardée" : "Monde sauvegardé", ilYa(d.majMonde, d.maintenant) + (d.parQui ? " par " + d.parQui : "")));
+    else lignes.push(ligne(sotf ? "Partie" : "Monde", "jamais hébergé"));
+    return el("div", { classe: "tableau" },
+      el("div", { classe: "tb-tete" }, el("span", { texte: sotf ? "Sons of the Forest" : "Serveur Minecraft" }), el("span", { texte: "En direct" })),
+      el("p", { classe: "tb-etat" + (libre ? " libre" : ""), "aria-live": "polite", texte: texte }),
+      el("dl", { classe: "tb-lignes" }, lignes));
+  }
+
+  function dessinerCote(s) {
+    const d = s.donnees, h = d.hebergeur, sotf = d.jeu === "sotf";
+    const enfants = [];
+    if (!h && d.envies && d.envies.length)
+      enfants.push(el("ul", { classe: "envies", "aria-label": "Envies de jouer" },
+        d.envies.map((e) => el("li", null, e.pseudo + " veut jouer ", el("time", { texte: "(" + ilYa(e.quand, d.maintenant) + ")" })))));
+    let explication;
+    if (!h) explication = sotf ? "Personne n’héberge la partie. Lancez-la depuis l’appli : elle l’installe dans le jeu, avec votre personnage." : "Personne n’héberge le serveur. Lancez-le depuis l’appli : il démarre sur votre PC, à la même adresse que d’habitude.";
+    else if (h.etat === "enligne") explication = sotf ? "La partie tourne chez " + h.pseudo + " : rejoignez-la dans Sons of the Forest. Pour l’héberger ensuite, attendez qu’il la ferme." : "Le serveur tourne sur le PC de " + h.pseudo + " : connectez-vous aux adresses du tableau. Pour l’héberger à votre tour, demandez-lui de passer la main, puis « Prendre le relais » dans l’appli.";
+    else explication = h.pseudo + " s’occupe du serveur : il sera joignable (ou libre) dans un instant.";
+    enfants.push(el("p", { texte: explication }));
+    const ouvrir = el("a", { classe: "bouton", href: "cloudex://serveur/" + encodeURIComponent(d.id) + "?code=" + encodeURIComponent(s.code) }, h ? "Ouvrir dans l’appli" : "Héberger dans l’appli");
+    ouvrir.addEventListener("click", () => { s.aideVue = true; s.aide.hidden = false; });
+    s.aide = el("p", { classe: "petit", hidden: !s.aideVue }, "Rien ne s’ouvre ? Il faut Cloudex sur ce PC, lancé au moins une fois depuis sa dernière mise à jour. ", el("a", { href: "/#acces", texte: "Télécharger Cloudex" }), ".");
+    enfants.push(el("div", { classe: "actions" }, ouvrir, s.aide));
+    return el("div", { classe: "cote" }, enfants);
+  }
+
+  function dossard(j, d) {
+    const sotf = d.jeu === "sotf";
+    const enJeu = d.hebergeur && d.hebergeur.etat === "enligne" &&
+      (d.hebergeur.joueurs.some((n) => n.toLowerCase() === j.nom.replace(/^\./, "").toLowerCase() || n.toLowerCase() === j.nom.toLowerCase()) || (sotf && d.hebergeur.pseudo.toLowerCase() === j.nom.toLowerCase()));
+    const infos = [];
+    if (sotf) {
+      if (j.hote) infos.push(ligne("Hôte", "dernière partie"));
+      infos.push(ligne("Sauvegarde", j.derniere ? ilYa(j.derniere) : "inconnue"));
+    } else {
+      infos.push(ligne("Morts", String(j.morts)));
+      infos.push(ligne("Créatures", String(j.creatures)));
+      if (j.km) infos.push(ligne("Parcouru", j.km + nb + "km"));
+      if (j.dragon) infos.push(ligne("Dragon", j.dragon + nb + "fois"));
+      if (j.derniere) infos.push(ligne("Venu", ilYa(j.derniere)));
+    }
+    const heures = Math.floor((j.secondes || 0) / 3600);
+    return el("li", { classe: "dossard" },
+      enJeu ? el("span", { classe: "en-jeu", texte: "En jeu" }) : null,
+      el("p", { classe: "nom", texte: j.nom + (j.bedrock ? " · Bedrock" : "") }),
+      sotf ? el("p", { classe: "numero", texte: j.nom.slice(0, 1).toUpperCase() })
+           : [el("p", { classe: "numero", texte: String(heures) }), el("p", { classe: "unite", texte: heures > 1 ? "heures de jeu" : "heure de jeu" })],
+      el("dl", null, infos));
+  }
+
+  function dessinerJoueurs(s) {
+    const d = s.donnees, j = s.joueurs;
+    const titre = el("h3", null, "Joueurs");
+    if (!j) return [titre, el("p", { classe: "vide", texte: "Lecture du monde…" })];
+    if (j.erreur) return [titre, el("p", { classe: "vide", texte: "Les joueurs n’ont pas pu être lus. Nouvel essai dans un moment." })];
+    if (!j.joueurs.length) return [titre, el("p", { classe: "vide", texte: d.generation ? "Personne n’a encore joué dans ce monde." : "Le monde n’a encore jamais été hébergé." })];
+    const tri = j.joueurs.slice();
+    if (d.jeu !== "sotf") tri.sort((x, y) => (y.secondes || 0) - (x.secondes || 0));
+    titre.append(el("small", { texte: pluriel(tri.length, "joueur") }));
+    return [titre, el("ul", { classe: "dossards" }, tri.map((x) => dossard(x, d)))];
+  }
+
+  function dessinerRelais(s) {
+    const tours = relais(s.donnees.generations || []);
+    if (!tours.length) return [];
+    const sotf = s.donnees.jeu === "sotf";
+    const rangs = tours.map((t) => {
+      const meme = new Date(t.debut).toDateString() === new Date(t.fin).toDateString();
+      const quand = meme ? jour(t.fin) + ", " + (t.envois > 1 ? heure(t.debut) + " – " + heure(t.fin) : heure(t.fin))
+                         : jour(t.debut) + " " + heure(t.debut) + " – " + jour(t.fin) + " " + heure(t.fin);
+      return el("tr", null,
+        el("td", { texte: t.par || "Inconnu" }),
+        el("td", { "data-titre": "Quand", texte: quand }),
+        el("td", { "data-titre": "Envois", texte: String(t.envois) }));
+    });
+    return [el("h3", null, "Les derniers relais"),
+      el("div", { classe: "feuille" }, el("table", { classe: "depart" },
+        el("thead", null, el("tr", null, el("th", { scope: "col", texte: "Hébergé par" }), el("th", { scope: "col", texte: "Quand" }), el("th", { scope: "col", texte: sotf ? "Envois de la partie" : "Envois du monde" }))),
+        el("tbody", null, rangs)))];
+  }
+
+  function dessiner(s) {
+    const sec = s.section;
+    sec.replaceChildren();
+    const retirer = el("button", { classe: "lien", type: "button" }, "Retirer de cette page");
+    retirer.addEventListener("click", () => oublier(s.code));
+    if (!s.donnees) {
+      sec.append(el("div", { classe: "serveur-tete" }, el("h2", { classe: "peint", texte: s.erreur ? "Code refusé" : "Serveur" }), retirer),
+        el("p", { classe: "vide", texte: s.erreur || "Chargement…" }));
+      return;
+    }
+    const d = s.donnees;
+    sec.setAttribute("aria-label", d.nom);
+    const parties = [el("div", { classe: "serveur-tete" }, el("h2", { classe: "peint", texte: d.nom }), retirer),
+      s.erreur ? el("p", { classe: "vide", texte: s.erreur }) : null,
+      el("div", { classe: "grille" }, dessinerTableau(s), dessinerCote(s)),
+      dessinerJoueurs(s), dessinerRelais(s)];
+    sec.append(...parties.flat().filter(Boolean));
+  }
+
+  async function chargerJoueurs(s) {
+    const cle = s.donnees.generation + "-" + (s.donnees.majPersonnages || 0);
+    if (s.cleJoueurs === cle && s.joueurs && !s.joueurs.erreur) return;
+    s.cleJoueurs = cle;
+    try { s.joueurs = await appeler("/api/joueurs", s.code); }
+    catch (e) { s.joueurs = { erreur: true }; s.cleJoueurs = null; }
+    dessiner(s);
+  }
+
+  async function rafraichir(s) {
+    try {
+      s.donnees = await appeler("/api/serveur", s.code);
+      s.erreur = null;
+    } catch (e) {
+      if (e.statut === 410) { s.erreur = "« " + (e.corps.nom || "Ce serveur") + " » a été supprimé par l’admin."; s.donnees = null; s.mort = true; }
+      else if (e.statut === 401) { s.erreur = "Ce code ne correspond plus à aucun serveur : l’admin l’a peut-être changé."; s.donnees = null; s.mort = true; }
+      else if (e.statut === 429) s.erreur = "Trop d’appels d’affilée : la page attend un peu.";
+      else s.erreur = "Le cloud ne répond pas pour l’instant. Nouvel essai dans 15 secondes.";
+    }
+    dessiner(s);
+    if (s.donnees) chargerJoueurs(s);
+  }
+
+  function suivre(code) {
+    if (serveurs.has(code)) return serveurs.get(code);
+    const s = { code, section: el("section", { classe: "serveur" }) };
+    serveurs.set(code, s);
+    liste.append(s.section);
+    dessiner(s);
+    return s;
+  }
+
+  function oublier(code) {
+    const s = serveurs.get(code);
+    if (s) s.section.remove();
+    serveurs.delete(code);
+    garder(codes().filter((c) => c !== code));
+  }
+
+  // ---------- ajout d'un code ----------
+  const formulaire = $("ajout"), champ = $("code"), aide = $("aideCode"), bouton = $("ajouter");
+  const aideNormale = aide.textContent;
+  formulaire.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const code = normaliser(champ.value);
+    aide.className = "aide"; champ.removeAttribute("aria-invalid");
+    if (!/^[0-9A-Z-]{4,40}$/.test(code)) { aide.textContent = "Entrez le code d’accès du serveur, comme dans l’appli (par exemple ABCD-EFGH-JKMN)."; aide.className = "aide erreur"; champ.setAttribute("aria-invalid", "true"); champ.focus(); return; }
+    if (serveurs.has(code)) { aide.textContent = "Ce serveur est déjà sur la page."; serveurs.get(code).section.scrollIntoView({ behavior: "smooth" }); return; }
+    bouton.disabled = true; bouton.textContent = "Vérification…";
+    try {
+      const d = await appeler("/api/serveur", code);
+      // Le même serveur sous un autre code (l'admin l'a changé) : le nouveau remplace l'ancien.
+      for (const [c, s] of serveurs) if (s.donnees && s.donnees.id === d.id) oublier(c);
+      garder(codes().concat(code));
+      const s = suivre(code);
+      s.donnees = d; dessiner(s); chargerJoueurs(s);
+      champ.value = ""; aide.textContent = "« " + d.nom + " » est ajouté.";
+      s.section.scrollIntoView({ behavior: "smooth" });
+    } catch (e) {
+      aide.className = "aide erreur"; champ.setAttribute("aria-invalid", "true");
+      aide.textContent = e.statut === 401 ? "Ce code ne correspond à aucun serveur. Vérifiez-le auprès de l’admin."
+        : e.statut === 410 ? "« " + (e.corps.nom || "Ce serveur") + " » a été supprimé par l’admin."
+        : e.statut === 429 ? "Trop d’essais d’affilée. Réessayez dans une minute."
+        : "Le cloud ne répond pas pour l’instant. Réessayez dans un moment.";
+    } finally {
+      bouton.disabled = false; bouton.textContent = "Ajouter";
+    }
+  });
+  champ.addEventListener("input", () => { if (aide.classList.contains("erreur")) { aide.className = "aide"; aide.textContent = aideNormale; champ.removeAttribute("aria-invalid"); } });
+
+  // ---------- départ et sondage ----------
+  const depart = codes();
+  if (depart.length) $("titreCode").textContent = "Ajouter un autre serveur";
+  for (const c of depart) rafraichir(suivre(c));
+  setInterval(() => {
+    if (document.hidden) return;
+    for (const s of serveurs.values()) if (!s.mort) rafraichir(s);
+  }, SONDAGE);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) for (const s of serveurs.values()) if (!s.mort) rafraichir(s);
+  });
+})();
+</script>
+</body>
+</html>
