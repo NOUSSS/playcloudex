@@ -937,7 +937,7 @@ namespace SurvieGifi
             // Seules les pages playit.gg (et le CLUF de Minecraft, la connexion du compte console, la
             // page d'un serveur sur exemple.com) s'ouvrent, dans le navigateur habituel.
             if (url == null || !(url.StartsWith("https://playit.gg/") || url == "https://aka.ms/MinecraftEULA"
-                || url == "https://www.microsoft.com/link" || Regex.IsMatch(url, @"^https://([a-z0-9-]+\.)?cloudex\.com/[a-z0-9-]*$"))) return;
+                || url == "https://www.microsoft.com/link" || Regex.IsMatch(url, @"^https://([a-z0-9-]+\.)?cloudex\.com(/[a-z0-9-]*)?$"))) return;
             try { Process.Start(url); }
             catch { }
         }
