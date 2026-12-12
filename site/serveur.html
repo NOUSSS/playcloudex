@@ -28,8 +28,8 @@
     --filet: #3d3934;
     --bord: #5e5850;
     --texte: #f4f1ea;
-    --texte-2: #b0a99e;
-    --texte-3: #8f887e;
+    --texte-2: #c4bdb1;
+    --texte-3: #a59e93;
     --ruban: #121110;
     --ok: #6cc28a;
     --attente: #f0b43c;
@@ -98,7 +98,7 @@
   .tuile { position: relative; overflow: hidden; background: var(--tableau); border: 2px solid var(--t, var(--bord)); border-radius: 8px; padding: 16px 18px 18px; min-height: 104px; }
   .tuile h2 { font-size: 12px; line-height: 16px; font-weight: 700; color: var(--texte-2); letter-spacing: .02em; }
   .tuile .chiffre { margin-top: 8px; font-family: var(--dymo); font-stretch: 90%; font-weight: 800; font-size: 34px; line-height: 38px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tuile .sous { margin-top: 2px; color: var(--texte-3); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tuile .sous { margin-top: 2px; color: var(--texte-3); font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tuile svg.fond { position: absolute; right: -8px; bottom: -14px; width: 92px; height: 92px; color: var(--t, var(--bord)); opacity: .14; }
   .tuile.etat .chiffre { color: var(--cle); }
   .tuile.etat.libre .chiffre { color: var(--texte); }
@@ -107,11 +107,11 @@
   .colonnes { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; margin-top: 28px; align-items: start; }
   .titre { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
   .titre h2 { font-size: 18px; line-height: 24px; font-weight: 700; }
-  .titre p { color: var(--texte-3); font-size: 13px; }
+  .titre p { color: var(--texte-3); font-size: 13px; font-weight: 500; }
   section + section { margin-top: 32px; }
   .panneau { background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; }
   .colonne-droite > * + * { margin-top: 16px; }
-  .vide { color: var(--texte-3); padding: 16px 0; }
+  .vide { color: var(--texte-3); padding: 16px 0; font-weight: 500; }
 
   /* Cartes des joueurs */
   .cartes { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
@@ -122,11 +122,11 @@
   .tete { width: 44px; height: 44px; flex: none; border-radius: 6px; background: var(--mur); display: grid; place-items: center; overflow: hidden; font-family: var(--dymo); font-weight: 800; font-size: 20px; color: var(--texte-2); image-rendering: pixelated; }
   .tete img { width: 100%; height: 100%; display: block; }
   .carte .nom { font-weight: 700; font-size: 15px; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .carte .vu { color: var(--texte-3); font-size: 12px; line-height: 16px; }
+  .carte .vu { color: var(--texte-3); font-size: 12px; line-height: 16px; font-weight: 500; }
   .carte .vu.vert { color: var(--ok); font-weight: 600; }
   .mini { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 12px; }
   .mini div { background: var(--puits); border: 2px solid var(--filet); border-radius: 6px; padding: 6px 4px; text-align: center; }
-  .mini dt { font-size: 11px; line-height: 14px; color: var(--texte-3); }
+  .mini dt { font-size: 12px; line-height: 15px; font-weight: 600; color: var(--texte-2); }
   .mini dd { font-family: var(--dymo); font-weight: 800; font-size: 17px; line-height: 22px; }
 
   /* Classements */
@@ -151,13 +151,13 @@
   .rejoindre h2 { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
   .adresse { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 2px solid var(--filet); }
   .adresse:first-of-type { border-top: 0; }
-  .adresse dt { color: var(--texte-3); font-size: 12px; }
+  .adresse dt { color: var(--texte-2); font-size: 12px; font-weight: 600; }
   .adresse dd { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
   .copier { height: 28px; padding: 0 10px; font-size: 12px; }
   .heberger { margin-top: 14px; padding-top: 14px; border-top: 2px solid var(--filet); }
-  .heberger p { color: var(--texte-2); margin-bottom: 10px; }
+  .heberger p { color: var(--texte-2); margin-bottom: 10px; font-weight: 500; }
   .heberger .bouton { width: 100%; }
-  .heberger .aide { margin: 10px 0 0; color: var(--texte-3); font-size: 12px; }
+  .heberger .aide { margin: 10px 0 0; color: var(--texte-3); font-size: 12px; font-weight: 500; }
 
   /* Fil d'activité */
   .fil { padding: 6px 16px 10px; }
@@ -168,7 +168,7 @@
   .pastille::after { content: ""; position: absolute; right: -2px; bottom: -2px; width: 11px; height: 11px; border-radius: 50%; background: var(--p, var(--bord)); border: 2px solid var(--tableau); z-index: 1; }
   .evenement p { line-height: 19px; }
   .evenement b { font-weight: 700; }
-  .evenement time { display: block; color: var(--texte-3); font-size: 12px; line-height: 16px; margin-top: 2px; }
+  .evenement time { display: block; color: var(--texte-3); font-size: 12px; line-height: 16px; margin-top: 2px; font-weight: 500; }
 
 
   /* Cartes cliquables : la fiche du joueur */
@@ -183,7 +183,7 @@
   .fiche-tete h1 { font-size: 28px; line-height: 34px; font-weight: 700; }
   .fiche-tete .ligne2 { color: var(--texte-2); margin-top: 2px; }
   .puces { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
-  .puce { border: 2px solid var(--filet); background: var(--puits); border-radius: 999px; padding: 3px 12px; color: var(--texte-2); font-size: 12px; }
+  .puce { border: 2px solid var(--filet); background: var(--puits); border-radius: 999px; padding: 3px 12px; color: var(--texte-2); font-size: 12px; font-weight: 600; }
   .puce.vert { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, var(--filet)); }
   .tuiles.six { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 16px; }
   .tuiles.six .tuile { min-height: 92px; padding: 14px 16px; }
@@ -192,7 +192,7 @@
   /* Vie, faim et niveau : le HUD du jeu redessiné (182 px de large en jeu, rendu 6 fois plus grand). */
   .tuile.hud { grid-column: 1 / -1; min-height: 0; padding: 18px 12px; display: grid; place-items: center; }
   .hud-mc { display: block; width: 100%; max-width: 546px; height: auto; aspect-ratio: 182 / 15; }
-  .tuile .sous { margin-top: 8px; font-size: 13px; line-height: 18px; color: var(--texte-2); font-variant-numeric: tabular-nums; }
+  .tuile .sous { margin-top: 8px; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--texte-2); font-variant-numeric: tabular-nums; }
   .jauge { height: 6px; border-radius: 3px; background: var(--puits); margin-top: 8px; overflow: hidden; }
   .jauge i { display: block; height: 100%; background: var(--t, var(--cle)); }
   .sous-onglets { display: inline-flex; gap: 4px; margin: 22px 0 14px; padding: 4px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; }
@@ -230,7 +230,7 @@
 
   .stats-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
   .stats-liste div { background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; padding: 12px 14px; }
-  .stats-liste dt { color: var(--texte-3); font-size: 12px; }
+  .stats-liste dt { color: var(--texte-2); font-size: 12px; font-weight: 600; }
   .stats-liste dd { font-family: var(--dymo); font-weight: 800; font-size: 22px; line-height: 28px; margin-top: 2px; }
 
   .absent { max-width: 560px; margin: 12vh auto; text-align: center; color: var(--texte-2); }
