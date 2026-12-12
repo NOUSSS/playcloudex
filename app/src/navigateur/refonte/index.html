@@ -145,8 +145,8 @@
   .dA .vide-etat { padding: 20px; border: var(--trait) dashed var(--filet); border-radius: var(--r); color: var(--texte-2); font-weight: 500; }
 
   /* Tiroir à droite : il passe par-dessus, rien ne bouge dessous. */
-  .voile { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 20; animation: fondu .15s both; }
-  .tiroir { position: fixed; top: 0; right: 0; bottom: 0; width: min(460px, 92vw); z-index: 21; display: flex; flex-direction: column;
+  .voile { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 30; animation: fondu .15s both; }
+  .tiroir { position: fixed; top: 0; right: 0; bottom: 0; width: min(460px, 92vw); z-index: 31; display: flex; flex-direction: column;
     background: var(--tableau); border-left: var(--trait) solid var(--filet); box-shadow: var(--ombre); animation: glisse .25s var(--sortie) both; }
   .tiroir header { display: flex; align-items: center; justify-content: space-between; padding: 20px 24px; border-bottom: var(--trait) solid var(--filet); }
   .tiroir .corps { flex: 1; overflow: auto; padding: 20px 24px; display: flex; flex-direction: column; gap: 24px; }
@@ -201,6 +201,26 @@
   .dB .en-ligne li small { margin-left: auto; }
   .dB .poste-cote .adresse { height: 40px; } .dB .poste-cote .adresse code { font-size: 13px; }
 
+  .dB .rail .crochet.survol .nom-survol { opacity: 1; }
+  .dB .rail .crochet.survol { background: var(--survol); }
+  .dB .texte-scene { min-height: 48px; max-width: 460px; }
+  .dB .heads { min-height: 36px; align-items: center; }
+  .dB .zone-action { height: 96px; justify-content: flex-start; }
+  .alerte-b { display: inline-block; max-width: 460px; padding: 8px 12px; border: var(--trait) solid #6b5626; border-radius: var(--r); color: var(--texte); font-weight: 500; }
+  .gerer { position: relative; }
+  .point { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--attente); }
+  .gerer .point { position: absolute; top: -4px; right: -4px; border: 2px solid var(--mur); width: 12px; height: 12px; }
+  .dB .poste-tete .lien { margin-right: 4px; }
+  .joueur-l { display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; font-weight: 600; }
+  .joueur-l:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+  .bouton.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+  .bouton:disabled { color: var(--texte-3); border-color: var(--filet); cursor: default; background: none; }
+  .champ.code { height: 40px; font: 16px var(--mono); letter-spacing: .08em; }
+  .dialogue { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 31; width: min(440px, 92vw); display: flex; flex-direction: column; gap: 12px;
+    padding: 24px; background: var(--tableau); border: var(--trait) solid var(--filet); border-radius: 8px; box-shadow: var(--ombre); animation: fondu .15s both; }
+  .dialogue h3 { font-size: var(--t3); line-height: 24px; font-weight: 600; }
+  .dialogue .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+  .dialogue ~ .x, .voile + .dialogue { }
   .feuille { position: fixed; inset: 0; z-index: 21; display: grid; grid-template-rows: auto 1fr; background: var(--mur); animation: fondu .15s both; }
   .feuille header { display: flex; align-items: center; gap: 24px; padding: 16px 24px; border-bottom: var(--trait) solid var(--filet); }
   .feuille header nav { display: flex; gap: 4px; flex: 1; }
@@ -258,6 +278,7 @@
 <div class="proto" id="proto">
   <span>Prototype</span>
   <div data-groupe="dir"><button data-dir="A">A · Épuré</button> <button data-dir="B">B · Selon le moment</button> <button data-dir="C">C · Tableau à clés</button></div>
+  <select id="choixEcran" aria-label="Écran de B" style="height:24px;background:#0d0c0b;color:var(--texte);border:2px solid var(--filet);border-radius:3px;font-weight:600;font-size:12px"></select>
   <div data-groupe="etat"><button data-et="libre">Libre</button> <button data-et="demarrage">Démarrage</button> <button data-et="moi">Chez moi</button> <button data-et="autre">Chez un autre</button></div>
 </div>
 
@@ -324,6 +345,7 @@
     if (e === "moi") return "Chez toi · " + (S.joueurs[s.id] || []).length + " en ligne";
     if (e === "autre") return "Chez " + S.hote[s.id] + " · " + (S.joueurs[s.id] || []).length + " en ligne";
     if (e === "demarrage") return "Démarrage…";
+    if (e === "arret") return "Envoi du monde…";
     if (S.envie[s.id]) return S.envie[s.id] + " veut jouer";
     return "Libre";
   };
@@ -364,10 +386,9 @@
     if (e === "libre") return `<button class="bouton principal ${grand}" data-act="heberger">Héberger chez moi</button>`;
     if (e === "moi") return `<button class="bouton principal ${grand}" data-act="arreter">Arrêter</button>`;
     if (e === "autre") return `<button class="bouton ${grand}" data-act="envie">Je veux héberger après</button>`;
-    return `<button class="bouton ${grand}" disabled>Démarrage…</button>`;
+    return `<button class="bouton ${grand}" disabled>${e === "arret" ? "Arrêt…" : "Démarrage…"}</button>`;
   }
-  function progression() {
-    const etapes = ["Récupération du monde", "Démarrage du serveur", "Ouverture de l’adresse"];
+  function progression(etapes = ["Récupération du monde", "Démarrage du serveur", "Ouverture de l’adresse"]) {
     const i = Math.min(2, Math.floor(S.prog / 34));
     return `<div class="prog"><div class="lib"><span>${etapes[i]}</span><span>${Math.min(100, S.prog)} %</span></div><div class="barre"><i style="width:${Math.min(100, S.prog)}%"></i></div></div>`;
   }
@@ -448,53 +469,123 @@
   // ======================= B : Selon le moment =======================
   // L'écran change avec la situation. Libre : une clé, une phrase, un bouton. Chez un autre :
   // l'adresse à copier. Chez moi : le poste de l'hôte (console au centre, demandes et joueurs à côté).
+  // Tout ce qui est rare (sauvegardes, qui peut entrer, réglages) est derrière « Gérer ».
+  const plugins = (s) => s.id === "principal";
+  function boutonGerer(s, nu) {
+    return `<button class="bouton ${nu ? "nu" : "petit"} gerer" data-feuille="sauvegardes"><svg width="16" height="16"><use href="#i-reglages"/></svg>Gérer${plugins(s) ? `<span class="point" title="Plugins à mettre à jour"></span>` : ""}</button>`;
+  }
   function rendreB() {
     const s = srv(), e = etat();
-    const rail = `<nav class="rail">${serveurs.map((x) => `<button class="crochet" data-srv="${x.id}" aria-current="${x.id === S.id}" aria-label="${esc(x.nom)}">${cle(x)}${nbDemandes(x.id) ? `<span class="pastille"></span>` : ""}<span class="nom-survol">${esc(x.nom)} · ${sousTitre(x)}</span></button>`).join("")}
-      <button class="plus" data-toast="Entrer un code d’accès" aria-label="Ajouter un serveur">+</button></nav>`;
-    const roue = `<div class="roue">${lienSite(s, "Page du serveur")}<button class="bouton petit" data-feuille="sauvegardes"><svg width="16" height="16"><use href="#i-reglages"/></svg>Gérer</button></div>`;
+    const rail = `<nav class="rail">${serveurs.map((x) => `<button class="crochet ${S.survol === x.id ? "survol" : ""}" data-srv="${x.id}" aria-current="${x.id === S.id}" aria-label="${esc(x.nom)}">${cle(x)}${nbDemandes(x.id) && S.etat[x.id] === "moi" ? `<span class="pastille"></span>` : ""}<span class="nom-survol">${esc(x.nom)} · ${sousTitre(x)}</span></button>`).join("")}
+      <button class="plus" data-modal="ajouter" aria-label="Ajouter un serveur">+</button></nav>`;
+    const roue = `<div class="roue">${lienSite(s, "Page du serveur")}${boutonGerer(s)}</div>`;
     let corps;
     if (e === "moi") {
       const joueurs = S.joueurs[s.id] || [];
+      const ligne = S.passage === "attente" ? `<b style="color:var(--attente)">En attente d’un repreneur · 4:32</b> · les joueurs sont prévenus dans le chat`
+        : S.passage === "candidat" ? `<b style="color:var(--ok)">Tom prend le relais</b> · le serveur reste allumé pendant qu’il récupère le monde`
+        : `<b style="color:var(--ok)">En ligne chez toi</b> depuis 1 h 12`;
+      const boutons = S.passage === "attente" ? `<button class="bouton" data-passage="">Annuler</button><button class="bouton principal" data-act="arreter">Arrêter</button>`
+        : S.passage === "candidat" ? `<button class="bouton" disabled>Passage en cours…</button>`
+        : `<button class="bouton" data-modal="passer">Passer la main</button>${boutonPrincipal(s)}`;
       corps = `<div class="poste">
         <header class="poste-tete">
           <div class="titre"><div style="display:flex;align-items:center;gap:10px"><h1 class="dymo">${esc(s.nom)}</h1>${cle(s)}</div>
-            <p class="discret"><b style="color:var(--ok)">En ligne chez toi</b> depuis 1 h 12</p></div>
-          <button class="bouton nu" data-feuille="sauvegardes"><svg width="16" height="16"><use href="#i-reglages"/></svg>Gérer</button><button class="bouton" data-act="passer">Passer la main</button>${boutonPrincipal(s)}
+            <p class="discret">${ligne}</p></div>
+          ${lienSite(s, "Page du serveur")}${boutonGerer(s, true)}${boutons}
         </header>
         <div class="poste-corps">
           <section class="poste-console"><div class="log">${logHtml()}</div>${formCmd}</section>
           <aside class="poste-cote">
-            ${S.demandes.length ? `<div class="groupe"><h2>Demandes</h2>${demandes(s, false)}</div>` : ""}
-            <div class="groupe"><h2>En ligne · ${joueurs.length}</h2><ul class="en-ligne">${joueurs.map((j) => `<li>${tete(j)}${esc(j)}<small>${j.startsWith(".") ? "Bedrock" : ""}</small></li>`).join("")}</ul></div>
+            ${S.demandes.length && s.id === "principal" ? `<div class="groupe"><h2>Demandes</h2>${demandes(s, false)}</div>` : ""}
+            <div class="groupe"><h2>En ligne · ${joueurs.length}</h2><ul class="en-ligne">${joueurs.map((j) => `<li><button class="joueur-l" data-site title="Sa fiche sur le site">${tete(j)}${esc(j)}</button><small>${j.startsWith(".") ? "Bedrock" : ""}</small></li>`).join("")}</ul></div>
             ${blocAdresse(s, true)}
           </aside>
         </div>
       </div>`;
     } else {
       const joueurs = S.joueurs[s.id] || [];
-      const action = e === "demarrage" ? progression()
-        : e === "autre" ? `<button class="adresse ${S.copie === "adr" ? "copie" : ""}" data-copier="adr" style="height:52px"><code>${esc(s.adr.java)}</code><span class="indic">${S.copie === "adr" ? "Copiée" : "Copier l’adresse"}</span></button>`
-        : boutonPrincipal(s, "grand");
-      const phrase = { libre: "Personne n’héberge", autre: "Chez " + S.hote[s.id], demarrage: "Tu prends la clé" }[e];
-      const sous = { libre: "Le monde est dans le cloud. Envoyé par Tom à 16:17.", autre: joueurs.length + " en ligne · depuis 25 min", demarrage: "Le monde arrive sur ce PC." }[e];
+      const hote = S.hote[s.id];
+      const copie = (txt) => `<button class="adresse ${S.copie === "adr" ? "copie" : ""}" data-copier="adr" style="height:52px"><code>${esc(s.adr.java)}</code><span class="indic">${S.copie === "adr" ? "Copiée" : txt}</span></button>`;
+      let phrase, sous, action, milieu = "";
+      if (e === "demarrage") { phrase = "Tu prends la clé"; sous = "Le monde arrive sur ce PC."; action = progression(); }
+      else if (e === "arret") { phrase = "Tu rends la clé"; sous = "Le monde part dans le cloud. Laisse l’appli ouverte."; action = progression(["Enregistrement du monde", "Envoi du monde", "Envoi du monde"]); }
+      else if (e === "autre" && S.reprise) { phrase = "Tu prends le relais de " + hote; sous = "Le monde arrive pendant qu’il héberge encore. Ça démarre chez toi juste après, à la même adresse."; action = progression(["Récupération du monde", "Récupération du monde", "Démarrage chez toi"]) + `<button class="lien" data-reprise="">Annuler</button>`; }
+      else if (e === "autre" && S.hotePart) { phrase = hote + " veut arrêter"; sous = "Prends le relais : même monde, même adresse, sans attendre."; action = `<button class="bouton principal grand" data-reprise="1">Prendre le relais</button>`; milieu = joueurs.map((j) => tete(j, "g")).join(""); }
+      else if (e === "autre") { phrase = "Chez " + hote; sous = joueurs.length + " en ligne · depuis 25 min"; action = copie("Copier l’adresse") + `<button class="lien" data-act="envie">Je veux héberger après lui</button>`; milieu = joueurs.map((j) => tete(j, "g")).join(""); }
+      else {
+        phrase = "Personne n’héberge"; sous = s.jeu === "sotf" ? "La partie est dans le cloud." : "Le monde est dans le cloud. Envoyé par Tom à 16:17.";
+        action = boutonPrincipal(s, "grand");
+        if (S.envoiRate) milieu = `<span class="alerte-b">Ton dernier monde n’est pas encore dans le cloud. L’appli réessaie toutes les 2 min. <button class="lien">Réessayer</button></span>`;
+        else if (S.envie[s.id]) milieu = `<span class="envie">${tete(S.envie[s.id])}${S.envie[s.id]} a essayé de jouer il y a 2 min</span>`;
+      }
       corps = `<div class="scene">
         ${cle(s, "grande-cle")}
         <h1 class="dymo">${esc(s.nom)}</h1>
-        <div><p class="phrase">${phrase}</p><p class="sous">${sous}</p></div>
-        <div class="heads">${e === "autre" ? joueurs.map((j) => tete(j, "g")).join("") : e === "libre" && S.envie[s.id] ? `<span class="envie">${tete(S.envie[s.id])}${S.envie[s.id]} veut jouer</span>` : ""}</div>
-        <div class="zone-action">${action}${e === "autre" ? `<button class="lien" data-act="envie">Je veux héberger après lui</button>` : ""}</div>
+        <div class="texte-scene"><p class="phrase">${phrase}</p><p class="sous">${sous}</p></div>
+        <div class="heads">${milieu}</div>
+        <div class="zone-action">${action}</div>
       </div>`;
     }
-    return `<div class="dB">${rail}<main>${e === "moi" ? "" : roue}${corps}</main></div>${feuilleB()}`;
+    return `<div class="dB">${rail}<main>${e === "moi" ? "" : roue}${corps}</main></div>${feuilleB()}${modalB()}`;
   }
   function feuilleB() {
     if (!S.panneau) return "";
     const ongs = [["sauvegardes", "Sauvegardes"], ["acces", "Qui peut entrer"], ["reglages", "Réglages"]];
     const corps = { sauvegardes: contenuSauvegardes(), acces: contenuAcces(), reglages: contenuReglages() }[S.panneau] || contenuSauvegardes();
     return `<div class="feuille"><header><span class="dymo petit">${esc(srv().nom)}</span>
-      <nav>${ongs.map(([k, l]) => `<button class="ong" data-feuille="${k}" aria-selected="${S.panneau === k}">${l}</button>`).join("")}</nav>
+      <nav>${ongs.map(([k, l]) => `<button class="ong" data-feuille="${k}" aria-selected="${S.panneau === k}">${l}${k === "reglages" && plugins(srv()) ? `<span class="point" style="margin-left:8px"></span>` : ""}</button>`).join("")}</nav>
       <button class="bouton petit" data-fermer>Fermer</button></header><div class="corps"><div>${corps}</div></div></div>`;
+  }
+  function modalB() {
+    if (!S.modal) return "";
+    const v = sauvegardes[S.revenir || 2];
+    const m = {
+      passer: ["Passer la main", "Les joueurs sont prévenus dans le chat. Le premier qui clique « Prendre le relais » récupère le monde ; ici, le serveur reste allumé jusqu’à ce qu’il soit prêt.",
+        `<button class="bouton" data-modal="">Annuler</button><button class="bouton principal" data-passage="attente">Proposer le relais</button>`],
+      revenir: ["Revenir à cette sauvegarde ?", "<b style='color:var(--texte)'>" + v.quand + "</b>, " + (v.ou === "cloud" ? "envoyée par " + v.par : "copie de ce PC") + ". Elle devient le monde de tout le monde ; le monde actuel reste dans les sauvegardes.",
+        `<button class="bouton" data-modal="">Annuler</button><button class="bouton principal" data-modal="">Revenir</button>`],
+      ajouter: ["Ajouter un serveur", `<input class="champ code" placeholder="XXXX-XXXX-XXXX" style="margin-top:4px">`,
+        `<button class="lien" style="margin-right:auto" data-modal="" data-toast="Création d’un serveur (admin)">Créer un serveur</button><button class="bouton" data-modal="">Annuler</button><button class="bouton principal" data-modal="">Rejoindre</button>`],
+      quitte: ["Tu as quitté la partie", "1 joueur est encore connecté sur ton serveur.",
+        `<button class="bouton" data-modal="">Laisser tourner</button><button class="bouton" data-modal="passer">Passer la main</button><button class="bouton danger" data-act="arreter">Arrêter</button>`],
+      fermer: ["Le serveur tourne chez toi", "1 joueur est connecté. Passe la main ou arrête : le monde part au cloud dans les deux cas.",
+        `<button class="bouton" data-modal="">Annuler</button><button class="bouton" data-modal="passer">Passer la main</button><button class="bouton danger" data-act="arreter">Arrêter et fermer</button>`],
+    }[S.modal];
+    return `<div class="voile" data-modal=""></div><div class="dialogue" role="dialog"><h3>${m[0]}</h3><div class="discret" style="font-size:14px;line-height:20px">${m[1]}</div><div class="row">${m[2]}</div></div>`;
+  }
+
+  // Tous les écrans de B, pour les captures : ?d=B&v=<écran>.
+  const ECRANS = {
+    "libre": "Libre", "libre-envie": "Libre, quelqu’un a voulu jouer", "envoi-rate": "Libre, monde pas encore envoyé",
+    "demarrage": "Démarrage", "en-ligne": "Chez moi", "demandes": "Chez moi, demandes d’entrée",
+    "passer": "Passer la main (confirmation)", "passage-attente": "Passer la main, en attente", "passage-candidat": "Passer la main, quelqu’un reprend",
+    "arret": "Arrêt et envoi", "quitte": "J’ai quitté la partie", "fermer": "Fermer l’appli en hébergeant",
+    "chez-autre": "Chez un autre", "autre-part": "Chez un autre qui veut arrêter", "reprise": "Je prends le relais",
+    "sauvegardes": "Gérer : sauvegardes", "revenir": "Gérer : revenir à une sauvegarde", "acces": "Gérer : qui peut entrer", "reglages": "Gérer : réglages",
+    "survol": "Rail : survol d’un serveur", "ajouter": "Ajouter un serveur",
+  };
+  function ecran(v) {
+    Object.assign(S, { id: "principal", panneau: null, modal: null, passage: null, reprise: false, hotePart: false, envoiRate: false, survol: null, prog: 25 });
+    S.etat.principal = "moi"; S.envie.principal = null; S.demandes = [];
+    const dem = () => { S.demandes = [{ pseudo: "Kevin_92", sorte: "nouveau" }, { pseudo: "Tom", sorte: "endroit" }]; };
+    ({
+      "libre": () => { S.etat.principal = "libre"; },
+      "libre-envie": () => { S.etat.principal = "libre"; S.envie.principal = "Lucas_mc"; },
+      "envoi-rate": () => { S.etat.principal = "libre"; S.envoiRate = true; },
+      "demarrage": () => { S.etat.principal = "demarrage"; },
+      "en-ligne": () => {}, "demandes": dem,
+      "passer": () => { S.modal = "passer"; }, "passage-attente": () => { S.passage = "attente"; }, "passage-candidat": () => { S.passage = "candidat"; },
+      "arret": () => { S.etat.principal = "arret"; S.prog = 60; },
+      "quitte": () => { S.modal = "quitte"; }, "fermer": () => { S.modal = "fermer"; },
+      "chez-autre": () => { S.id = "creatif"; }, "autre-part": () => { S.id = "creatif"; S.hotePart = true; },
+      "reprise": () => { S.id = "creatif"; S.reprise = true; S.prog = 25; },
+      "sauvegardes": () => { S.etat.principal = "libre"; S.panneau = "sauvegardes"; },
+      "revenir": () => { S.etat.principal = "libre"; S.panneau = "sauvegardes"; S.modal = "revenir"; },
+      "acces": () => { S.panneau = "acces"; }, "reglages": () => { S.etat.principal = "libre"; S.panneau = "reglages"; },
+      "survol": () => { S.etat.principal = "libre"; S.survol = "creatif"; },
+      "ajouter": () => { S.etat.principal = "libre"; S.modal = "ajouter"; },
+    }[v] || (() => {}))();
   }
 
   // ======================= C : Le tableau à clés =======================
@@ -551,7 +642,7 @@
     }, 120);
   }
   document.addEventListener("click", (ev) => {
-    const b = ev.target.closest("button, [data-fermer]");
+    const b = ev.target.closest("button, [data-fermer], [data-modal]");
     if (!b) return;
     const d = b.dataset;
     if (d.dir) { S.dir = d.dir; S.panneau = null; }
@@ -561,24 +652,35 @@
     else if (d.copier !== undefined) { S.copie = d.copier; toast("Adresse copiée"); setTimeout(() => { S.copie = null; rendre(); }, 1500); }
     else if (d.decider) { S.demandes = S.demandes.filter((x) => x.pseudo !== d.p); toast(d.decider === "oui" ? d.p + " peut entrer" : d.p + " est refusé"); }
     else if (d.act === "heberger") return demarrer();
-    else if (d.act === "arreter") { toast("Monde envoyé au cloud. La clé est au tableau."); S.etat[S.id] = "libre"; }
-    else if (d.act === "passer") { toast("Le premier qui héberge reprendra la partie sans coupure"); }
+    else if (d.act === "arreter") {
+      S.modal = null; S.passage = null; S.etat[S.id] = "arret"; S.prog = 0; const id = S.id;
+      const t = setInterval(() => { S.prog += 5; if (S.prog >= 100) { clearInterval(t); S.etat[id] = "libre"; } if (S.id === id) rendre(); }, 120);
+    }
+    else if (d.act === "passer") { S.modal = "passer"; }
     else if (d.act === "envie") { toast("Les autres voient que tu veux jouer"); }
+    else if (d.modal !== undefined && d.passage === undefined) S.modal = d.modal || null;
+    else if (d.passage !== undefined) { S.modal = null; S.passage = d.passage || null; }
+    else if (d.reprise !== undefined) { S.reprise = !!d.reprise; S.hotePart = false; S.prog = 25; }
+    else if (d.ecran) { ecran(d.ecran); }
     else if (d.panneau) S.panneau = d.panneau;
     else if (d.feuille) S.panneau = d.feuille;
     else if (d.onglet) S.onglet = d.onglet;
     else if (d.fermer !== undefined) S.panneau = null;
     else if (d.site !== undefined) { toast("Ouvre " + (srv().site || "la page du serveur") + " dans le navigateur"); return; }
     else if (d.toast) { toast(d.toast); return; }
-    else if (d.revenir) { toast("Le monde du " + sauvegardes[+d.revenir].quand + " est publié"); return; }
+    else if (d.revenir) { S.revenir = +d.revenir; S.modal = "revenir"; }
     else return;
     rendre();
   });
   document.addEventListener("submit", (ev) => { ev.preventDefault(); const i = ev.target.querySelector("input"); if (i && i.value) { logs.push(["cmd-l", "> " + i.value + "\n"]); i.value = ""; rendre(); } });
   document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && S.panneau) { S.panneau = null; rendre(); } });
+  if (p.get("v") && S.dir === "B") ecran(p.get("v"));
   if (p.get("p")) S.panneau = p.get("p");
   if (p.get("o")) S.onglet = p.get("o");
   if (p.get("s")) S.id = p.get("s");
+  const sel = $("#choixEcran");
+  sel.innerHTML = `<option value="">Écrans de B…</option>` + Object.entries(ECRANS).map(([k, l]) => `<option value="${k}">${l}</option>`).join("");
+  sel.addEventListener("change", () => { if (sel.value) { S.dir = "B"; ecran(sel.value); rendre(); } });
   rendre();
 })();
 </script>
