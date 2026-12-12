@@ -97,7 +97,7 @@
   .bande img { height: 100%; aspect-ratio: 1; display: block; flex: none; image-rendering: pixelated; }
   @keyframes panorama { from { transform: translate(0, -50%); } to { transform: translate(-50%, -50%); } }
   .banniere::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(29, 27, 25, .94) 0%, rgba(29, 27, 25, .72) 42%, rgba(29, 27, 25, .28) 100%), linear-gradient(0deg, rgba(29, 27, 25, .85) 0%, rgba(29, 27, 25, 0) 60%); }
-  .banniere-dedans { display: flex; align-items: center; gap: 20px; padding: 24px 26px; min-width: 0; }
+  .banniere-dedans { display: flex; align-items: center; gap: 20px; padding: 24px 26px; min-width: 0; width: 100%; }
   .icone-serveur { width: 104px; height: 104px; flex: none; padding: 4px; border-radius: 8px; background: var(--ruban); border: 2px solid var(--cle); box-shadow: 0 10px 28px rgba(0, 0, 0, .55); }
   .icone-serveur img { width: 100%; height: 100%; display: block; border-radius: 4px; image-rendering: pixelated; }
   .banniere h1.dymo { font-size: 34px; line-height: 42px; padding: 2px 14px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
@@ -229,18 +229,22 @@
   a.qui:hover span:last-child, a.lien-joueur:hover b, a.lien-joueur:hover { text-decoration: underline; text-underline-offset: 2px; }
   a.pastille-lien { display: block; text-decoration: none; }
 
-  /* Rejoindre */
-  .rejoindre { padding: 16px; }
-  .rejoindre h2 { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
-  .adresse { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 2px solid var(--filet); }
-  .adresse:first-of-type { border-top: 0; }
-  .adresse dt { color: var(--texte-2); font-size: 12px; font-weight: 600; }
-  .adresse dd { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
-  .copier { height: 28px; padding: 0 10px; font-size: 12px; }
-  .heberger { margin-top: 14px; padding-top: 14px; border-top: 2px solid var(--filet); }
-  .heberger p { color: var(--texte-2); margin-bottom: 10px; font-weight: 500; }
-  .heberger .bouton { width: 100%; }
-  .heberger .aide { margin: 10px 0 0; color: var(--texte-3); font-size: 12px; font-weight: 500; }
+  /* Rejoindre : dans la bannière, une adresse en grand et le jeu au choix (PC seulement). */
+  .rejoindre { margin-left: auto; flex: none; display: grid; gap: 8px; justify-items: end; max-width: 50%; }
+  .jeux { display: flex; gap: 2px; padding: 3px; background: rgba(22, 20, 18, .82); border: 2px solid var(--filet); border-radius: 8px; }
+  .jeux[hidden] { display: none; }
+  .jeux button { font: inherit; font-size: 13px; font-weight: 600; color: var(--texte-2); background: none; border: 0; border-radius: 5px; padding: 5px 12px; cursor: pointer; }
+  .jeux button:hover { color: var(--texte); }
+  .jeux button[aria-selected="true"] { color: var(--texte); background: var(--survol); }
+  .adresse { display: none; align-items: center; gap: 10px; padding: 6px 6px 6px 16px; max-width: 100%; background: rgba(22, 20, 18, .82); border: 2px solid var(--filet); border-radius: 8px; }
+  .adresse.choisie { display: flex; }
+  .adresse dt { display: none; }
+  .adresse dd { min-width: 0; font-family: var(--mono); font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .copier { flex: none; height: 34px; padding: 0 14px; font-size: 13px; }
+  .rejoindre .vide { max-width: 320px; padding: 10px 14px; text-align: right; background: rgba(22, 20, 18, .82); border: 2px solid var(--filet); border-radius: 8px; color: var(--texte-2); }
+  .aide { margin: -8px 0 20px; color: var(--texte-3); font-size: 13px; font-weight: 500; }
+  .voir-plus { width: 100%; margin-top: 10px; }
+  .colonne-droite:not(.tout) .classement:nth-child(n+4) { display: none; }
 
   /* Fil d'activité */
   .fil { padding: 6px 16px 10px; }
@@ -321,7 +325,9 @@
 
   @media (min-width: 1081px) {
     .inv-mc { zoom: 1.5; }   /* inventaire à l'échelle de la page sur un grand écran */
+    .colonne-droite .classements { grid-template-columns: 1fr; gap: 10px; }
   }
+  @media (max-width: 900px) { .rejoindre { display: none; } }
   @media (max-width: 1080px) {
     .colonnes { grid-template-columns: 1fr; }
     .carte-corps { grid-template-columns: 1fr; }
@@ -408,8 +414,13 @@
         <h1 class="dymo" id="banniereNom"><i class="ebauche" style="width:200px"></i></h1>
         <p class="banniere-ligne" id="banniereLigne"><i class="ebauche" style="width:120px"></i></p>
       </div>
+      <div class="rejoindre" id="rejoindre">
+        <div class="jeux" role="tablist" aria-label="Jeu" id="jeux" hidden></div>
+        <dl id="adresses"></dl>
+      </div>
     </div>
   </section>
+  <p class="aide" id="aideAppli" hidden>Rien ne s’ouvre ? Il faut Cloudex sur ce PC, lancé au moins une fois depuis sa dernière mise à jour. <a href="https://cloudex.exemple.com/#acces">Télécharger Cloudex</a></p>
   <div class="tuiles" aria-live="polite">
     <div class="tuile etat libre" id="tuileEtat" style="--t: var(--cle)">
       <h2>Qui a la clé</h2><p class="chiffre" id="etat">…</p><p class="sous" id="etatSous">&nbsp;</p>
@@ -439,15 +450,11 @@
     </div>
 
     <div class="colonne-droite">
-      <div class="panneau rejoindre" id="rejoindre">
-        <h2 id="rejoindreTitre">Rejoindre</h2>
-        <dl id="adresses"></dl>
-        <div class="heberger">
-          <p id="hebergerTexte"></p>
-          <a class="bouton" id="heberger" href="#">Ouvrir dans l’appli</a>
-          <p class="aide" id="aideAppli" hidden>Rien ne s’ouvre ? Il faut Cloudex sur ce PC, lancé au moins une fois depuis sa dernière mise à jour. <a href="https://cloudex.exemple.com/#acces">Télécharger Cloudex</a></p>
-        </div>
-      </div>
+      <section id="classements" aria-labelledby="titreClassements">
+        <div class="titre"><h2 id="titreClassements">Classements</h2><p id="classementsDate"></p></div>
+        <div class="classements" id="listeClassements"></div>
+        <button type="button" class="bouton voir-plus" id="voirPlus" hidden>Voir plus</button>
+      </section>
       <section class="panneau fil" id="activite" aria-labelledby="titreActivite">
         <div class="fil-tete"><h2 id="titreActivite">Dernière activité</h2></div>
         <ol id="fil"></ol>
@@ -486,10 +493,6 @@
     <ol class="progres" id="listeProgres"></ol>
   </section>
 
-  <section id="classements" aria-labelledby="titreClassements">
-    <div class="titre"><h2 id="titreClassements">Classements</h2><p id="classementsDate"></p></div>
-    <div class="classements" id="listeClassements"></div>
-  </section>
 </main>
 
 <main id="fiche" hidden>
@@ -589,9 +592,10 @@
     $("cartes").replaceChildren(...fois(n, () => carteSquelette(sotf)));
     vide.textContent = "Lecture du monde…";
     vide.hidden = n > 0;
-    const tailles = sotf ? [] : (forme.classements || CLASSEMENTS_PAR_DEFAUT).concat(combien("classementProgres", 3) ? [combien("classementProgres", 3)] : []);
+    const autres = forme.classements || CLASSEMENTS_PAR_DEFAUT, np = combien("classementProgres", 3);
+    const tailles = sotf ? [] : autres.slice(0, 1).concat(np ? [np] : [], autres.slice(1));  // même ordre que dessinerJoueurs
     $("listeClassements").replaceChildren(...tailles.map(classementSquelette));
-    $("classements").hidden = !tailles.length;
+    $("classements").hidden = !tailles.length;    $("voirPlus").hidden = tailles.length <= 3;
   }
   // Avant la carte et les progrès du monde (Minecraft) : leur place, onglets compris. La carte a une
   // hauteur fixe ; les progrès montrent d'abord leur première catégorie, dont le nombre est connu.
@@ -610,9 +614,8 @@
   }
   // Colonne de droite avant l'état du serveur : adresses, texte pour héberger, fil d'activité.
   function squelettesEtat() {
-    $("adresses").replaceChildren(...fois(combien("adresses", 2), () => el("div", { classe: "adresse squelette", "aria-hidden": "true" },
-      el("dt", null, barre("44px")), el("dd", null, barre("80%")), el("span", { classe: "bouton copier", style: "visibility:hidden" }, "Copier"))));
-    $("hebergerTexte").replaceChildren(...fois(combien("heberger", 2), (i) => el("span", { style: "display:block" }, barre(i ? "55%" : "92%"))));
+    $("adresses").replaceChildren(el("div", { classe: "adresse choisie squelette", "aria-hidden": "true" },
+      el("dd", { style: "width:260px" }, barre("100%")), el("span", { classe: "bouton copier", style: "visibility:hidden" }, "Copier")));
     $("fil").replaceChildren(...fois(combien("fil", 4), () => el("li", { classe: "evenement squelette", "aria-hidden": "true" },
       el("span", { classe: "pastille" }), el("p", null, barre("75%"), el("time", null, barre("40%"))))));
   }
@@ -624,10 +627,9 @@
 
   // Lien qui ouvre l'appli sur ce serveur (LienCloudex dans Cloudex.cs).
   const lienAppli = "cloudex://serveur/" + encodeURIComponent(ID);
-  for (const a of [$("heberger"), $("hebergerHaut")]) {
-    a.href = lienAppli;
-    a.addEventListener("click", () => { $("aideAppli").hidden = false; });
-  }
+  $("voirPlus").addEventListener("click", () => { $("voirPlus").textContent = $("classements").parentElement.classList.toggle("tout") ? "Voir moins" : "Voir plus"; });
+  $("hebergerHaut").href = lienAppli;
+  $("hebergerHaut").addEventListener("click", () => { $("aideAppli").hidden = false; });
 
   async function lire(route, plus) {
     const r = await fetch("/api/" + route + "?id=" + encodeURIComponent(ID) + (plus || ""), { cache: "no-store" });
@@ -636,7 +638,7 @@
     return j;
   }
 
-  let d = null, joueurs = null, cleJoueurs = null;
+  let d = null, joueurs = null, cleJoueurs = null, jeuChoisi = 0;
 
   // ---------- état ----------
   function etat() {
@@ -672,36 +674,40 @@
     $("etatSous").textContent = sous;
     $("tuileEtat").classList.toggle("libre", !h);
     libelle($("hebergerHaut"), h ? "Ouvrir l’appli" : "Héberger");
-    $("heberger").textContent = h ? "Ouvrir dans l’appli" : "Héberger dans l’appli";
-    $("heberger").className = "bouton";
 
     const enLigne = h && h.etat === "enligne" ? (sotf ? 1 : h.joueurs.length) : 0;
     $("enLigne").textContent = h && h.etat === "enligne" ? String(enLigne) : "0";
     $("enLigneSous").textContent = h && h.etat === "enligne" && !sotf ? (h.joueurs.length ? h.joueurs.join(", ") : "personne pour l’instant") : sotf && h ? "l’hôte et ses invités" : " ";
 
-    // Rejoindre : adresses, et comment héberger.
+    // Rejoindre (bannière) : une adresse à la fois, le jeu au choix au-dessus.
     const a = d.adresses || {}, liste = $("adresses");
     liste.replaceChildren();
     const adresse = (titre, valeur) => {
       const b = el("button", { classe: "bouton copier", type: "button", "aria-label": "Copier l’adresse " + titre }, libelles("Copier", "Copié"));
       b.addEventListener("click", async () => { try { await navigator.clipboard.writeText(valeur); libelle(b, "Copié"); setTimeout(() => libelle(b, "Copier"), 1400); } catch (e) {} });
-      liste.append(el("div", { classe: "adresse" }, el("dt", { texte: titre }), el("dd", { texte: valeur }), b));
+      liste.append(el("div", { classe: "adresse" }, el("dt", { texte: titre }), el("dd", { texte: valeur, title: valeur }), b));
     };
     if (!sotf) {
       if (a.java) adresse("Java", a.java);
       if (a.bedrock) adresse("Bedrock", a.bedrock + (a.portBedrock && a.portBedrock !== "443" && a.portBedrock !== "19132" ? ":" + a.portBedrock : ""));
       if (a.console) adresse("Consoles", a.console);
     }
-    $("rejoindreTitre").textContent = sotf ? "Jouer" : "Rejoindre";
     if (sotf) liste.append(el("p", { classe: "vide", texte: h && h.etat === "enligne" ? "La partie tourne chez " + h.pseudo + " : rejoins-la depuis Sons of the Forest, dans ses amis Steam." : "Personne n’héberge la partie pour l’instant." }));
-    else if (!liste.children.length) liste.append(el("p", { classe: "vide", texte: "Ce serveur n’a pas encore d’adresse publique." }));
-    $("hebergerTexte").textContent = !h
-      ? (sotf ? "Lance la partie depuis l’appli, elle l’installe dans le jeu avec ton personnage." : "Le serveur démarre sur ton PC, à la même adresse.")
-      : h.etat === "enligne" && !sotf ? h.pseudo + " l’héberge. Pour l’héberger à ton tour, demande-lui de te passer la main depuis l’appli."
-      : h.pseudo + " a la clé. Elle sera libre à la fin de sa partie.";
+    const lignes = [...liste.querySelectorAll(".adresse")];
+    if (jeuChoisi >= lignes.length) jeuChoisi = 0;
+    const choisir = (i) => {
+      jeuChoisi = i;
+      lignes.forEach((l, k) => l.classList.toggle("choisie", k === i));
+      for (const b of $("jeux").children) b.setAttribute("aria-selected", String(+b.dataset.i === i));
+    };
+    $("jeux").replaceChildren(...lignes.map((l, i) => {
+      const b = el("button", { type: "button", role: "tab", "data-i": String(i), texte: l.querySelector("dt").textContent });
+      b.addEventListener("click", () => choisir(i));
+      return b;
+    }));
+    $("jeux").hidden = lignes.length < 2;
+    choisir(jeuChoisi);
     retenir("jeu", d.jeu || "minecraft");
-    retenir("adresses", liste.children.length);
-    if (!$("page").hidden) retenir("heberger", Math.max(1, Math.round($("hebergerTexte").offsetHeight / 20)));
 
     dessinerFil();
     dessinerTuilesMonde();
@@ -832,14 +838,15 @@
     for (const x of tri) cartes.append(carte(x));
     if (d.jeu === "sotf") return;
 
+    // Les plus parlants d'abord : les trois premiers se voient, le reste derrière « Voir plus ».
     const listes = [
       ["Temps de jeu", (x) => x.secondes, (x) => heures(x.secondes)],
+      ["Progrès", (x) => faitsDe(x.uuid).length, (x) => entier(faitsDe(x.uuid).length)],
       ["Créatures tuées", (x) => x.creatures, (x) => entier(x.creatures)],
       ["Distance parcourue", (x) => x.km, (x) => entier(x.km) + nb + "km"],
       ["Blocs minés", (x) => x.blocsMines, (x) => entier(x.blocsMines)],
       ["Morts", (x) => x.morts, (x) => entier(x.morts)],
       ["Dragon de l’Ender", (x) => x.dragon, (x) => entier(x.dragon) + nb + "fois"],
-      ["Progrès", (x) => faitsDe(x.uuid).length, (x) => entier(faitsDe(x.uuid).length)],
     ];
     const tailles = [];
     for (const [titre, cle, texte] of listes) {
@@ -851,8 +858,9 @@
       $("listeClassements").append(el("div", { classe: "panneau classement" }, el("h3", { texte: titre }),
         el("ol", null, top.map((x, i) => el("li", null, el("span", { classe: "rang", texte: String(i + 1) }), el("a", { classe: "qui", href: "#joueur/" + x.uuid }, teteDe(x.nom, "mini-tete"), el("span", { texte: x.nom.replace(/^\./, "") })), el("span", { classe: "val", texte: texte(x) }))))));
     }
-    $("classementsDate").textContent = d.majMonde ? "sauvegarde du " + jour(d.majMonde) + ", " + heure(d.majMonde) : "";
+    $("classementsDate").textContent = d.majMonde ? jour(d.majMonde) : "";
     $("classements").hidden = !$("listeClassements").children.length;
+    $("voirPlus").hidden = $("listeClassements").children.length <= 3;
     retenir("classements", tailles);
   }
 
