@@ -1098,7 +1098,9 @@
   async function ouvrirFiche(uuid) {
     // Même joueur (nouvelle sauvegarde du monde) : la page reste où elle est.
     if (ficheOuverte !== uuid) { ficheOuverte = uuid; window.scrollTo(0, 0); }
-    const j = joueurs && !joueurs.erreur && joueurs.joueurs.find((x) => x.uuid === uuid);
+    // L'appli ouvre la fiche par le pseudo (#joueur/<pseudo>) : elle ne connaît pas l'UUID.
+    const sans = (t) => String(t).replace(/^\./, "").toLowerCase();
+    const j = joueurs && !joueurs.erreur && (joueurs.joueurs.find((x) => x.uuid === uuid) || joueurs.joueurs.find((x) => sans(x.nom) === sans(uuid)));
     if (!j) { montrerFiche(null); if (joueurs) $("ficheNom").textContent = "Joueur introuvable"; return; }
     montrerFiche(j);
     const nom = j.nom.replace(/^\./, "");
@@ -1107,10 +1109,10 @@
     $("ficheLigne").textContent = (j.bedrock ? "Joueur Bedrock" + (!vert && j.derniere ? " · " : "") : "") + (vert ? "" : j.derniere ? "vu " + ilYa(j.derniere) : "");
     if (vert) $("fichePuces").prepend(el("span", { classe: "puce vert", texte: "En jeu" }));
     dessinerStats(j);
-    dessinerProgresFiche(uuid);
+    dessinerProgresFiche(j.uuid);
     let f;
     try {
-      [f] = await Promise.all([lire("joueur", "&uuid=" + encodeURIComponent(uuid)), chargerLangue()]);
+      [f] = await Promise.all([lire("joueur", "&uuid=" + encodeURIComponent(j.uuid)), chargerLangue()]);
     } catch (e) {
       if (location.hash !== "#joueur/" + uuid) return;
       $("fichePuces").replaceChildren(...(vert ? [el("span", { classe: "puce vert", texte: "En jeu" })] : []));
@@ -1199,7 +1201,7 @@
   $("ongletProgres").addEventListener("click", () => choisirOnglet("Progres"));
 
   function route() {
-    const m = /^#joueur\/([0-9a-f-]{36})$/.exec(location.hash);
+    const m = /^#joueur\/([0-9a-f-]{36}|\.?\w{1,16})$/.exec(location.hash);   // UUID, ou pseudo (lien de l’appli)
     if (m && d) { choisirOnglet(true); ouvrirFiche(m[1]); return; }
     ficheOuverte = null;
     if (!$("fiche").hidden) { $("fiche").hidden = true; $("page").hidden = false; document.querySelector(".onglets").hidden = false; if (d) document.title = d.nom + " · Cloudex"; }
