@@ -147,13 +147,16 @@
   /* ---------- cadre : rail des clés | serveur affiché ---------- */
   .cadre { height: 100%; display: grid; grid-template-columns: 72px minmax(0, 1fr); }
   /* Le tableau à clés : une clé par serveur, son nom et son état au survol. */
-  .cote { min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 0; background: var(--tableau); border-right: 2px solid var(--filet); }
+  .cote { position: relative; z-index: 15; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 0; background: var(--tableau); border-right: 2px solid var(--filet); }
   .liste { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
   .srv { position: relative; width: 52px; height: 60px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r); background: none; transition: background-color .12s; }
   .srv:hover:not(:disabled), .srv:focus-visible { background: var(--survol); }
   .srv[aria-current] { background: var(--choisi); }
   .srv:disabled:not([aria-current]) { cursor: not-allowed; opacity: .55; }
-  .srv .cle { width: 20px; height: 32px; }
+  .srv .cle { width: 20px; height: 32px; transform: translate(-4px, -3px); }
+  .srv .logo-jeu { position: absolute; right: 7px; bottom: 7px; box-shadow: 0 0 0 2px var(--tableau); transition: box-shadow .12s; }
+  .srv[aria-current] .logo-jeu { box-shadow: 0 0 0 2px var(--choisi); }
+  .srv:hover:not(:disabled) .logo-jeu, .srv:focus-visible .logo-jeu { box-shadow: 0 0 0 2px var(--survol); }
   .srv .point { position: absolute; top: 6px; right: 6px; width: 10px; height: 10px; border: 2px solid var(--tableau); }
   /* Nom et état : bulle à droite de la clé, au survol ou au clavier. */
   .srv .txt { position: absolute; z-index: 25; left: 60px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 2px; padding: 6px 10px;
@@ -203,6 +206,11 @@
   .cle.grande { order: 1; width: 56px; height: 88px; }
   .cle.grande.libre { stroke-width: 1.4px; }
   #cadre[data-vue="poste"] .cle.grande { display: none; }
+  /* Le logo du jeu, en pastille au coin de la clé (rail, grande clé) ou devant le nom (poste). */
+  .logo-jeu { display: block; flex: none; width: 20px; height: 20px; border-radius: 4px; object-fit: cover; }
+  #logoJeu { order: 1; width: 32px; height: 32px; margin-top: -52px; transform: translateX(30px); box-shadow: 0 0 0 3px var(--mur); }
+  #cadre[data-vue="poste"] #logoJeu, #cadre[data-vue="scene"] #logoJeuEntete { display: none; }
+  #logoJeuEntete { width: 28px; height: 28px; }
 
   /* ---------- poste de l'hôte : console au centre, le reste à côté ---------- */
   #cadre[data-vue="poste"] .app { display: grid; grid-template-rows: auto auto minmax(0, 1fr); overflow: hidden; }
@@ -757,8 +765,10 @@
 
   <header class="top">
     <svg class="cle grande" id="grandeCle" aria-hidden="true"><use href="#porte-cle"/></svg>
+    <img class="logo-jeu" id="logoJeu" alt="" hidden>
     <div class="titre">
       <div class="etiquettes">
+        <img class="logo-jeu" id="logoJeuEntete" alt="" hidden>
         <h1 class="dymo" id="nomServeur">Cloudex</h1>
         <svg class="cle" id="cleEntete" aria-hidden="true"><use href="#porte-cle"/></svg>
         <p class="dymo petit" id="cleServeur"></p>
@@ -986,9 +996,9 @@
     <h3 id="creaTitre">Créer un serveur</h3>
     <form id="creaForm" autocomplete="off">
       <div class="choix-jeu" role="radiogroup" aria-label="Jeu">
-        <label data-jeu="minecraft"><input type="radio" name="creaJeu" value="minecraft" checked><img class="vignette" src="minecraft.png" alt=""><b>Minecraft</b><span>Serveur Paper, lancé par l’appli</span></label>
-        <label data-jeu="sotf"><input type="radio" name="creaJeu" value="sotf"><svg class="vignette" aria-hidden="true"><use href="#i-foret"/></svg><b>Sons of the Forest</b><span>Partie hébergée depuis le jeu</span></label>
-        <label data-jeu="palworld"><input type="radio" name="creaJeu" value="palworld"><svg class="vignette" aria-hidden="true"><use href="#i-sphere"/></svg><b>Palworld</b><span>Serveur dédié, lancé par l’appli</span></label>
+        <label data-jeu="minecraft"><input type="radio" name="creaJeu" value="minecraft" checked><img class="vignette" src="jeux/minecraft.png" alt=""><b>Minecraft</b><span>Serveur Paper, lancé par l’appli</span></label>
+        <label data-jeu="sotf"><input type="radio" name="creaJeu" value="sotf"><img class="vignette" src="jeux/sotf.png" alt=""><b>Sons of the Forest</b><span>Partie hébergée depuis le jeu</span></label>
+        <label data-jeu="palworld"><input type="radio" name="creaJeu" value="palworld"><img class="vignette" src="jeux/palworld.png" alt=""><b>Palworld</b><span>Serveur dédié, lancé par l’appli</span></label>
       </div>
       <p class="note intro crea-mc">Un serveur Paper neuf, partagé comme les autres : chacun pourra l’héberger avec son code d’accès. Tout se change ensuite dans server.properties ou en jeu (/gamerule).</p>
       <p class="note intro crea-pal">Un monde Palworld partagé : chacun l’héberge à son tour avec son code d’accès. On y entre avec un mot de passe, sur PC comme sur PS5.</p>
@@ -1262,6 +1272,8 @@
     // Le porte-clés du serveur affiché, à côté de l'étiquette : plein quand la clé est prise.
     $("cleEntete").setAttribute("class", "cle" + (e.mode === "libre" ? " libre" : ""));
     $("grandeCle").setAttribute("class", "cle grande" + (e.mode === "libre" ? " libre" : ""));
+    logoJeu(jeuConnu(e.serveur.jeu), $("logoJeu"));
+    logoJeu(jeuConnu(e.serveur.jeu), $("logoJeuEntete"));
     document.title = "Cloudex – " + e.serveur.nom;
     afficherServeurs(e);
 
@@ -1401,6 +1413,17 @@
     return ["Démarrage chez " + h.pseudo + "…", "ambre"];
   }
 
+  // Les jeux et leur logo (app/ui/jeux/<jeu>.png : icônes officielles des jeux).
+  const JEUX = { minecraft: "Minecraft", palworld: "Palworld", sotf: "Sons of the Forest" };
+  const jeuConnu = (j) => (JEUX[j] ? j : "minecraft");
+  function logoJeu(jeu, img) {
+    img = img || Object.assign(document.createElement("img"), { className: "logo-jeu", alt: "" });
+    if (img.dataset.jeu !== jeu) { img.dataset.jeu = jeu; img.src = "jeux/" + jeu + ".png"; }
+    img.title = JEUX[jeu];
+    img.hidden = false;
+    return img;
+  }
+
   let serveursAffiches = null;
   function afficherServeurs(e) {
     const actuel = e.serveur.id;
@@ -1412,7 +1435,7 @@
       // Clé prise : quelqu'un héberge (ou ce PC s'en occupe) ; sinon elle est au tableau.
       const prise = s.id === actuel ? e.mode !== "libre" : !!(s.resume && s.resume.hebergeur);
       const inconnue = s.id !== actuel && (!s.resume || !!s.resume.erreur);   // on ne sait pas qui l'a
-      return { id: s.id, nom: s.nom, jeu: s.jeu === "sotf" ? "sotf" : "minecraft", texte, teinte, prise, inconnue, couleur: couleurCle(s.id, e.serveurs),
+      return { id: s.id, nom: s.nom, jeu: jeuConnu(s.jeu), texte, teinte, prise, inconnue, couleur: couleurCle(s.id, e.serveurs),
         actif: s.id === actuel, bloque: s.id !== actuel && !e.peutChanger };
     });
     // Reconstruite seulement si elle change : un clic ne tombe pas sur un bouton remplacé.
@@ -1443,8 +1466,8 @@
       sous.dataset.teinte = l.teinte;
       sous.textContent = l.texte;
       txt.append(nom, sous);
-      b.append(cle, txt);
-      b.setAttribute("aria-label", l.nom + " : " + l.texte);
+      b.append(cle, logoJeu(l.jeu), txt);
+      b.setAttribute("aria-label", l.nom + " : " + l.texte + " (" + JEUX[l.jeu] + ")");
       if (l.teinte === "ambre") b.append(Object.assign(document.createElement("span"), { className: "point" }));
       b.addEventListener("click", () => envoyer({ action: "choisir", id: l.id }));
       zone.append(b);

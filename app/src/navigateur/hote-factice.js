@@ -21,17 +21,21 @@
     { id: "palworld", nom: "Palworld", jeu: "palworld", tunnel: true, relais: true,
       adresses: { palworld: "palworld.exemple.com:19204", relaisPalworld: "relais.exemple.com:19204" } },
   ];
+  // Prototype « reconnaître les jeux » (/jeux/) : un serveur Palworld en plus.
+  if (params.has("jeux")) serveurs.splice(3, 0, { id: "pal", nom: "Palworld", jeu: "palworld", tunnel: false, adresses: {} });
   // Ce que le cloud dirait de chaque serveur : hébergé par un autre, ou libre.
   const autres = {
     creatif: { hebergeur: { pseudo: "lucas889", etat: "enligne" }, joueurs: ["lucas889", "Tom"], depuis: maintenant() - 25 * 60000 },
   };
+  if (params.has("jeux")) autres.pal = { hebergeur: { pseudo: "Tom", etat: "enligne" }, joueurs: ["Tom", "Léa"], depuis: maintenant() - 40 * 60000 };
   const vide = params.has("vide");
-  // ?s=<id> : serveur affiché au départ ; ?e=libre|autre|enligne : chez personne, chez un autre, chez moi.
+  // ?s=<id> : ce serveur affiché, ce PC n'héberge pas (sauf ?e=enligne) ; ?e=libre|autre|enligne :
+  // chez personne, chez un autre, chez moi.
   let actuel = vide ? null : serveurs.find((x) => x.id === params.get("s")) || serveurs[0];
   const pal = () => !!(actuel && actuel.jeu === "palworld");
   if (actuel && params.get("e") === "autre" && !autres[actuel.id])
     autres[actuel.id] = { hebergeur: { pseudo: "Tom", etat: "enligne" }, joueurs: pal() ? ["Tom", "KenzoPD"] : ["Tom"], depuis: maintenant() - 40 * 60000 };
-  let etatLocal = vide || ["libre", "autre"].includes(params.get("e")) ? "arrete" : "enligne";   // ce PC : arrete, synchro, demarrage, enligne, arret, envoi
+  let etatLocal = vide || ["libre", "autre"].includes(params.get("e")) || (params.has("s") && params.get("e") !== "enligne") ? "arrete" : "enligne";   // ce PC : arrete, synchro, demarrage, enligne, arret, envoi
   let joueurs = pal() ? ["nouss", "KenzoPD"] : ["Kenzo92", ".lucas889"];
   let debut = maintenant() - (72 * 60 + 14) * 1000;
   let detail = pal() ? "Relais prêt : tes potes peuvent se connecter." : "Tunnel playit.gg prêt : tes potes peuvent se connecter.";
