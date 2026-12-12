@@ -2042,7 +2042,7 @@
         : "";
       // La page du serveur (qui héberge, joueurs, stuff), faite en même temps que lui.
       if (crea.fin && crea.site) $("creaTexteFin").textContent += " Il a aussi sa page, " + crea.site.replace(/^https:\/\//, "") + "\u00a0: qui héberge, les joueurs" + (sotf ? "" : " et leur stuff")
-        + (crea.adresse ? ", à la même adresse que pour se connecter." : ".");
+        + (crea.adresse && crea.site === "https://" + crea.adresse ? ", à la même adresse que pour se connecter." : ".");
       const remarques = (crea.fin && crea.remarques) || [];
       $("creaRemarques").textContent = remarques.length ? "À noter : " + remarques.join(" ; ") + "." : "";
       const zone = $("creaBoutons");
