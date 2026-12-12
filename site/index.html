@@ -91,7 +91,6 @@
   .hero h1 { font-size: clamp(40px, 4.7vw, 66px); }
   .hero h1 em { font-style: normal; color: var(--cle); }
   .chapeau { margin-top: 20px; font-size: 19px; color: var(--texte-2); max-width: 32em; }
-  .chapeau b { color: var(--texte); font-weight: 600; }
 
   /* Téléchargement avec le code d'invitation */
   .invitation { margin-top: 32px; max-width: 520px; scroll-margin-top: 100px; }
@@ -110,9 +109,6 @@
   .installer li { counter-increment: etape; display: grid; grid-template-columns: 28px 1fr; gap: 6px; padding: 12px 0; border-top: 2px solid var(--filet); font-size: 15px; }
   .installer li:first-child { border-top: 0; }
   .installer li::before { content: counter(etape); font-weight: 800; color: var(--cle); }
-  .faits-courts { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 18px; font-size: 14px; color: var(--texte-3); }
-  .faits-courts li { display: inline-flex; align-items: center; gap: 7px; }
-  .faits-courts svg { width: 16px; height: 16px; color: var(--ok); }
 
   /* L'appli, redessinée en HTML (pas une capture : nette sur tous les écrans) */
   .fenetre { background: var(--mur); border: 2px solid var(--filet); border-radius: 10px; box-shadow: 0 30px 60px rgba(0, 0, 0, .45), 0 4px 10px rgba(0, 0, 0, .3); overflow: hidden; font-size: 14px; line-height: 20px; }
@@ -173,18 +169,12 @@
   .atouts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin-top: 40px; border-top: 2px solid var(--filet); }
   .atouts li { padding: 26px 24px 28px 0; border-bottom: 2px solid var(--filet); }
   .atouts li:not(:nth-child(3n + 1)) { padding-left: 24px; border-left: 2px solid var(--filet); }
-  .atouts svg { width: 30px; height: 30px; color: var(--c, var(--cle)); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  .atouts h3 { margin-top: 14px; font-size: 19px; line-height: 25px; font-weight: 700; }
+  .atouts h3 { font-size: 19px; line-height: 25px; font-weight: 700; }
   .atouts p { margin-top: 6px; color: var(--texte-2); font-size: 16px; }
 
   /* Chaque serveur a sa page */
   .page-serveur .dedans { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: clamp(32px, 5vw, 72px); align-items: center; }
   .page-serveur .intro { max-width: 30em; }
-  .points { margin-top: 24px; }
-  .points li { display: grid; grid-template-columns: 22px 1fr; gap: 10px; padding: 10px 0; border-top: 2px solid var(--filet); color: var(--texte-2); font-size: 16px; }
-  .points li:first-child { border-top: 0; }
-  .points svg { width: 22px; height: 22px; margin-top: 1px; }
-  .points b { color: var(--texte); font-weight: 600; }
   .exemple { margin-top: 24px; display: flex; flex-wrap: wrap; gap: 10px; }
 
   .navigateur { background: var(--puits); border: 2px solid var(--filet); border-radius: 10px; overflow: hidden; box-shadow: 0 30px 60px rgba(0, 0, 0, .45); font-size: 13px; line-height: 18px; }
@@ -242,7 +232,6 @@
   .fin { margin-top: var(--section); background: var(--tableau); border-top: 2px solid var(--filet); }
   .fin .dedans { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 24px; padding-top: 48px; padding-bottom: 48px; }
   .fin h2 { font-size: clamp(30px, 3.4vw, 44px); }
-  .fin p { margin-top: 8px; color: var(--texte-2); }
   .bas { border-top: 2px solid var(--filet); }
   .bas .dedans { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-top: 24px; padding-bottom: 24px; color: var(--texte-3); font-size: 14px; }
 
@@ -332,8 +321,8 @@
     <nav aria-label="Sections">
       <ul>
         <li><a href="#comment">Comment ça marche</a></li>
-        <li><a href="#atouts">Ce qu’il fait</a></li>
-        <li><a href="#pages">Pages des serveurs</a></li>
+        <li><a href="#atouts">Fonctions</a></li>
+        <li><a href="#pages">Pages</a></li>
         <li><a href="#questions">Questions</a></li>
         <li><a class="bouton principal" href="#acces" data-vers-code>Télécharger</a></li>
       </ul>
@@ -346,7 +335,7 @@
     <div class="dedans">
       <div>
         <h1 class="gros" id="titre">Vos serveurs de jeu entre potes, <em>sans payer d’hébergeur.</em></h1>
-        <p class="chapeau">Cloudex est une appli Windows. <b>Celui qui veut jouer lance le serveur sur son PC</b>&#8239;; le monde est gardé dans le cloud et l’adresse ne change jamais, quel que soit le PC. Pour Minecraft et Sons&nbsp;of&nbsp;the&nbsp;Forest.</p>
+        <p class="chapeau">Une appli Windows pour héberger Minecraft et Sons&nbsp;of&nbsp;the&nbsp;Forest chacun son tour. Le monde suit par le cloud, l’adresse ne change pas.</p>
 
         <form class="invitation" id="acces" novalidate>
           <label for="code">Code d’invitation</label>
@@ -354,18 +343,13 @@
             <input id="code" name="code" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX" aria-describedby="aideCode">
             <button class="bouton principal" id="telecharger" type="submit">Télécharger Cloudex</button>
           </div>
-          <p class="aide" id="aideCode" aria-live="polite">Cloudex est privé&#8239;: le code vient de la personne qui t’a invité.</p>
+          <p class="aide" id="aideCode" aria-live="polite">Le code vient de la personne qui t’a invité.</p>
         </form>
         <ol class="installer" id="installer" tabindex="-1" aria-labelledby="aideCode" hidden>
           <li><span>Dézippe le dossier, par exemple dans Documents.</span></li>
           <li><span>Ouvre Cloudex.exe. Si Windows affiche «&nbsp;Windows a protégé votre PC&nbsp;», clique sur «&nbsp;Informations complémentaires&nbsp;», puis «&nbsp;Exécuter quand même&nbsp;». S’il dit «&nbsp;Smart App Control a bloqué une application&nbsp;», désactive Smart App Control dans Sécurité Windows («&nbsp;Contrôle des applications et du navigateur&nbsp;»), puis relance l’appli.</span></li>
           <li><span>Tape le code d’accès de ton serveur, puis ton pseudo.</span></li>
         </ol>
-        <ul class="faits-courts">
-          <li><svg aria-hidden="true"><use href="#coche"/></svg>Gratuit</li>
-          <li><svg aria-hidden="true"><use href="#coche"/></svg>Windows 10 et 11</li>
-          <li><svg aria-hidden="true"><use href="#coche"/></svg>Rien à ouvrir sur la box</li>
-        </ul>
       </div>
 
       <div class="fenetre" role="img" aria-label="L’appli Cloudex : la liste des serveurs à gauche, et Survie, en ligne chez Tom avec trois joueurs, à l’adresse survie.exemple.com.">
@@ -399,7 +383,6 @@
             </div>
             <div class="console">
               <div class="info">[Cloud] Monde envoyé, il y a 4 min.</div>
-              <div>[Serveur] Kenzo a rejoint la partie</div>
               <div class="cmd">&gt; say ce soir on finit le château</div>
             </div>
           </div>
@@ -412,18 +395,9 @@
     <div class="dedans">
       <h2 class="gros" id="titre-comment">Comment ça marche</h2>
       <ol class="etapes">
-        <li>
-          <h3>Tu télécharges l’appli</h3>
-          <p>Avec ton code d’invitation, ici même. Un zip à dézipper, rien à installer.</p>
-        </li>
-        <li>
-          <h3>Tu tapes le code du serveur</h3>
-          <p>Chaque serveur a son code d’accès. L’appli montre aussitôt s’il tourne, chez qui, et qui est connecté.</p>
-        </li>
-        <li>
-          <h3>Tu joues</h3>
-          <p>Quelqu’un héberge déjà&#8239;? Tu le rejoins à l’adresse du serveur. Personne&#8239;? Un clic sur «&nbsp;Héberger&nbsp;»&#8239;: le monde arrive du cloud et le serveur démarre chez toi.</p>
-        </li>
+        <li><h3>Télécharge l’appli</h3><p>Avec ton code d’invitation.</p></li>
+        <li><h3>Tape le code du serveur</h3><p>Donné par l’admin du serveur.</p></li>
+        <li><h3>Héberge ou rejoins</h3><p>Personne n’héberge&#8239;? Le serveur démarre chez toi.</p></li>
       </ol>
     </div>
   </section>
@@ -432,36 +406,12 @@
     <div class="dedans">
       <h2 class="gros" id="titre-atouts">Ce que fait Cloudex</h2>
       <ul class="atouts">
-        <li style="--c: var(--cle-bleu)">
-          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 24h15a6 6 0 0 0 .8-11.95A8 8 0 0 0 9.3 13 5.5 5.5 0 0 0 9 24Z"/><path d="M16 14v7m-3-3 3 3 3-3"/></svg>
-          <h3>Le monde est toujours à l’abri</h3>
-          <p>Envoyé au cloud toutes les quinze minutes et à l’arrêt. Trente jours d’historique, et retour à une ancienne sauvegarde en un clic.</p>
-        </li>
-        <li style="--c: var(--cle-orange)">
-          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 16h22M16 5c3.5 3 5 7 5 11s-1.5 8-5 11c-3.5-3-5-7-5-11s1.5-8 5-11Z"/><circle cx="16" cy="16" r="11"/></svg>
-          <h3>Une adresse qui ne change jamais</h3>
-          <p>Chaque serveur a la sienne, <code>nom.exemple.com</code>, quel que soit le PC qui héberge. Rien à ouvrir sur la box, rien à redonner aux autres.</p>
-        </li>
-        <li style="--c: var(--cle-vert)">
-          <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="1.5"/><path d="M8 25h8M12 19v6"/><rect x="22" y="11" width="7" height="14" rx="1.5"/><path d="M25 22h1"/></svg>
-          <h3>PC, téléphone et consoles</h3>
-          <p>Minecraft Java sur PC, Bedrock sur téléphone, et PS5, Xbox ou Switch par l’onglet Amis du jeu. Tout le monde dans le même monde.</p>
-        </li>
-        <li style="--c: var(--cle-jaune)">
-          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 11h19m-4-4 4 4-4 4M27 21H8m4-4-4 4 4 4"/></svg>
-          <h3>Tu pars, un pote reprend</h3>
-          <p>Le monde passe chez lui pendant que vous jouez encore, puis le serveur redémarre sur son PC. Un PC qui plante se libère tout seul en trois minutes.</p>
-        </li>
-        <li style="--c: var(--cle-sarcelle)">
-          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 4 8 15h4l-6 8h20l-6-8h4Z"/><path d="M16 23v5"/></svg>
-          <h3>Sons of the Forest aussi</h3>
-          <p>La partie voyage de PC en PC, avec le personnage et l’inventaire de chacun. L’hôte héberge depuis le jeu, l’appli s’occupe des sauvegardes.</p>
-        </li>
-        <li style="--c: var(--cle-rose)">
-          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M13 5h6v4l4 2 3-3 4 4-3 3 1 3h4v6h-4l-1 3 3 3-4 4-3-3-4 2v4h-6v-4l-4-2-3 3-4-4 3-3-1-3H3v-6h4l1-3-3-3 4-4 3 3 4-2Z" transform="translate(16 16) scale(.78) translate(-16 -16)"/><circle cx="16" cy="16" r="4"/></svg>
-          <h3>Rien à régler</h3>
-          <p>Java, Paper et les plugins sont fournis et mis à jour avant chaque hébergement. L’appli elle-même se met à jour toute seule.</p>
-        </li>
+        <li><h3>Monde sauvegardé</h3><p>Envoyé au cloud toutes les 15&nbsp;minutes. 30&nbsp;jours d’historique.</p></li>
+        <li><h3>Adresse fixe</h3><p><code>nom.exemple.com</code>, quel que soit le PC. Rien à ouvrir sur la box.</p></li>
+        <li><h3>PC, téléphone, consoles</h3><p>Java, Bedrock, PS5, Xbox et Switch dans le même monde.</p></li>
+        <li><h3>Passer la main</h3><p>Tu pars, un pote reprend le serveur sur son PC.</p></li>
+        <li><h3>Sons of the Forest</h3><p>La partie et les personnages voyagent aussi.</p></li>
+        <li><h3>Rien à régler</h3><p>Java, Paper et les plugins sont fournis et tenus à jour.</p></li>
       </ul>
     </div>
   </section>
@@ -470,13 +420,7 @@
     <div class="dedans">
       <div>
         <h2 class="gros" id="titre-pages">Chaque serveur a sa page</h2>
-        <p class="intro">Le lien pour jouer est aussi celui de sa page. Ouvre <code>nom.exemple.com</code> dans un navigateur, sur PC ou téléphone, sans appli ni code.</p>
-        <ul class="points">
-          <li><svg aria-hidden="true" style="color: var(--ok)"><use href="#coche"/></svg><span><b>Qui a la clé</b>, qui est en ligne, le jour en jeu et les adresses à copier.</span></li>
-          <li><svg aria-hidden="true" style="color: var(--ok)"><use href="#coche"/></svg><span><b>La fiche de chaque joueur</b>&#8239;: vie, faim, niveau et stuff, dessinés comme en jeu.</span></li>
-          <li><svg aria-hidden="true" style="color: var(--ok)"><use href="#coche"/></svg><span><b>Les classements</b>&#8239;: temps de jeu, créatures tuées, distance, blocs minés.</span></li>
-          <li><svg aria-hidden="true" style="color: var(--ok)"><use href="#coche"/></svg><span><b>Un bouton «&nbsp;Héberger&nbsp;»</b> qui ouvre directement le serveur dans l’appli.</span></li>
-        </ul>
+        <p class="intro">Le lien pour jouer ouvre aussi sa page&#8239;: joueurs, stuff, classements. Sans appli ni code.</p>
         <div class="exemple"><a class="bouton" href="https://petit-bois.exemple.com" target="_blank" rel="noopener">Voir une vraie page</a></div>
       </div>
 
@@ -527,20 +471,17 @@
     <div class="dedans">
       <h2 class="gros" id="titre-questions">Questions</h2>
       <dl>
-        <div><dt>C’est vraiment gratuit&#8239;?</dt><dd>Oui. Le serveur tourne sur le PC de celui qui joue&#8239;; le cloud ne fait que garder le monde entre deux parties.</dd></div>
-        <div><dt>Faut-il l’appli pour jouer&#8239;?</dt><dd>Seulement pour héberger, sur Windows 10 ou 11. Pour rejoindre, le jeu suffit&#8239;: Minecraft sur PC, téléphone ou console, Sons of the Forest sur PC.</dd></div>
-        <div><dt>Deux potes peuvent-ils héberger en même temps&#8239;?</dt><dd>Non, un seul PC à la fois, sinon le monde se dédoublerait. Les autres voient chez qui il tourne et le rejoignent.</dd></div>
-        <div><dt>Et si l’hôte éteint son PC d’un coup&#8239;?</dt><dd>Le serveur se libère au bout de trois minutes. Le suivant repart du dernier envoi au cloud, au pire quinze minutes plus tôt.</dd></div>
+        <div><dt>C’est gratuit&#8239;?</dt><dd>Oui. Le serveur tourne sur le PC de celui qui joue.</dd></div>
+        <div><dt>Faut-il l’appli pour jouer&#8239;?</dt><dd>Seulement pour héberger. Pour rejoindre, le jeu suffit.</dd></div>
+        <div><dt>Deux hôtes en même temps&#8239;?</dt><dd>Non, un seul PC à la fois. Les autres le rejoignent.</dd></div>
+        <div><dt>Et si l’hôte plante&#8239;?</dt><dd>Le serveur se libère en trois minutes et repart du dernier envoi.</dd></div>
       </dl>
     </div>
   </section>
 
   <section class="fin" aria-labelledby="titre-fin">
     <div class="dedans">
-      <div>
-        <h2 class="gros" id="titre-fin">Tu as reçu une invitation&#8239;?</h2>
-        <p>Tape ton code et télécharge Cloudex en quelques secondes.</p>
-      </div>
+      <h2 class="gros" id="titre-fin">Tu as reçu une invitation&#8239;?</h2>
       <a class="bouton principal" href="#acces" data-vers-code>Télécharger Cloudex</a>
     </div>
   </section>
@@ -549,7 +490,6 @@
 <footer class="bas">
   <div class="dedans">
     <a class="marque" href="#" aria-label="Cloudex, haut de page"><svg aria-hidden="true"><use href="#logo"/></svg><span class="dymo">Cloudex</span></a>
-    <span>Des serveurs de jeu partagés entre potes, sur invitation.</span>
   </div>
 </footer>
 

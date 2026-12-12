@@ -31,9 +31,8 @@ règles et couleurs dans le `DESIGN.md` de la racine.
    « Télécharger Cloudex » (le formulaire `#acces`, lien gardé par `serveur.html`), et
    l'appli redessinée en HTML (liste des serveurs avec leurs clés, serveur en ligne).
 2. Comment ça marche : trois étapes (télécharger, code du serveur, jouer).
-3. Ce que fait Cloudex : six atouts (cloud, adresse fixe, appareils, passer la main,
-   Sons of the Forest, rien à régler).
-4. Chaque serveur a sa page : `<id>.exemple.com`, tableau de bord redessiné (tuiles,
+3. Ce que fait Cloudex : six atouts d'une ligne, sans icône.
+4. Chaque serveur a sa page : une phrase, le tableau de bord redessiné (tuiles,
    joueurs, fiche avec HUD et barre d'objets), lien vers une vraie page.
 5. Questions, puis un dernier appel vers le champ du code.
 
@@ -46,5 +45,8 @@ adresse de serveur dans les maquettes.
   `data:` seulement, d'où les têtes dessinées au lieu de mc-heads.net.
 - Pas de défilement horizontal sur téléphone (vérifier `scrollWidth` à 390 px).
 - Tutoiement, comme dans l'appli.
+- Peu de texte (demande de nouss, 12/12/2026, passe faite avec le guide unslop-ui) :
+  une phrase sous le titre, une ligne par étape ou atout, pas d'icône décorative ni de
+  liste qui redit ce que montre la maquette, pas de sous-titre réflexe.
 - `apercu.jpg` : première vue capturée en 1200 × 630 (Playwright, échelle 1), à refaire
   après un changement visible de cette vue.
