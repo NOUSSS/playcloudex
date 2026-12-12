@@ -64,7 +64,7 @@ if (-not $SansZip) {
     Verifier (Cf -X PUT "$api/r2/buckets/$seau/objects/Cloudex.zip" -H 'Content-Type: application/zip' --data-binary "@$zip") 'Cloudex.zip' | Out-Null
 }
 
-# Script : worker.js et vignette.js (modules), index.html et serveur.html (modules texte), secret et liaisons dans les métadonnées.
+# Script : worker.js (module), index.html et serveur.html (modules texte), secret et liaisons dans les métadonnées.
 $meta = [ordered]@{
     main_module        = 'worker.js'
     compatibility_date = '2026-06-01'
@@ -83,7 +83,6 @@ try {
     Verifier (Cf -X PUT "$api/workers/scripts/$nom" `
         -F "metadata=@$fichierMeta;type=application/json" `
         -F "worker.js=@$ici\worker.js;type=application/javascript+module" `
-        -F "vignette.js=@$ici\vignette.js;type=application/javascript+module" `
         -F "index.html=@$ici\index.html;type=text/plain" `
         -F "serveur.html=@$ici\serveur.html;type=text/plain" `
         -F "apercu.jpg=@$ici\apercu.jpg;type=application/octet-stream") 'Script' | Out-Null
