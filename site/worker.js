@@ -197,11 +197,33 @@ async function reperes(req, env) {
   }
 }
 
+// Image d'une région de la carte (rendue et gardée par survie-gifi). Hors limite d'appels : une
+// carte en demande des dizaines d'un coup. L'empreinte de la région (h) est dans l'adresse, donc
+// l'image ne change jamais pour une adresse donnée : gardée une semaine par le navigateur et le cache.
+async function tuile(env, url) {
+  const id = url.searchParams.get("id") || "", dim = url.searchParams.get("dim") || "";
+  const rx = url.searchParams.get("rx") || "", rz = url.searchParams.get("rz") || "", h = url.searchParams.get("h") || "";
+  if (!ID.test(id) || !/^(overworld|the_nether|the_end)$/.test(dim) || !/^-?\d{1,6}$/.test(rx) || !/^-?\d{1,6}$/.test(rz) || !/^[0-9a-f]{16}$/.test(h)) return json({ erreur: "tuile" }, 400);
+  const cache = caches.default, cle = new Request("https://cloudex-tuiles/" + id + "/" + dim + "/" + rx + "/" + rz + "/" + h);
+  const deja = await cache.match(cle);
+  if (deja) return deja;
+  try {
+    const r = await env.JEU.fetch(new Request("https://survie-gifi/public/tuile?id=" + id + "&dim=" + dim + "&rx=" + rx + "&rz=" + rz));
+    if (r.status !== 200 || r.headers.get("Content-Type") !== "image/png") return json({ erreur: "absent" }, r.status === 200 ? 502 : r.status);
+    const rep = new Response(r.body, { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=604800, immutable", "X-Content-Type-Options": "nosniff" } });
+    await cache.put(cle, rep.clone());
+    return rep;
+  } catch (e) {
+    return json({ erreur: "serveurs" }, 502);
+  }
+}
+
 async function api(req, env, url) {
   if (url.pathname === "/api/reperes" && req.method === "POST") return reperes(req, env);
   if (req.method !== "GET") return json({ erreur: "methode" }, 405);
   if (url.pathname === "/api/icone") return icone(req, env, url);
   if (!env.JEU) return json({ erreur: "indisponible" }, 503);
+  if (url.pathname === "/api/tuile") return tuile(env, url);
   if (env.LIMITE_TABLEAU) {
     const { success } = await env.LIMITE_TABLEAU.limit({ key: ipVisiteur(req) });
     if (!success) return json({ erreur: "trop" }, 429);

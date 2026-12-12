@@ -95,7 +95,9 @@
 
   /* Carte du monde : cartes faites en jeu, zones explorées, joueurs, lits, points d'intérêt */
   .titre .sous-onglets { margin: 0; }
-  .carte-monde { position: relative; overflow: hidden; height: 440px; padding: 0; background: var(--puits); touch-action: none; cursor: grab; }
+  .colonnes ~ section { margin-top: 40px; }
+  .carte-corps { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: stretch; }
+  .carte-monde { position: relative; overflow: hidden; height: 560px; padding: 0; background: var(--puits); touch-action: none; cursor: grab; }
   .carte-monde.glisse { cursor: grabbing; }
   .carte-monde canvas { display: block; width: 100%; height: 100%; }
   .carte-zoom { position: absolute; right: 10px; top: 10px; display: grid; gap: 6px; }
@@ -105,11 +107,12 @@
   .bulle-carte small { display: block; color: var(--texte-2); font-weight: 500; font-size: 12px; }
   .bulle-carte a { color: var(--texte); }
   .carte-vide { position: absolute; inset: 0; display: grid; place-items: center; color: var(--texte-3); font-weight: 500; pointer-events: none; }
-  .reperes-tete { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 18px 0 10px; }
+  .reperes-cote { padding: 14px; height: 560px; display: flex; flex-direction: column; min-width: 0; }
+  .reperes-tete { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; }
   .reperes-tete h3 { font-size: 15px; font-weight: 700; }
-  .reperes { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+  .reperes { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 8px; overflow-y: auto; flex: 1; min-height: 0; }
   .reperes-vide { grid-column: 1 / -1; color: var(--texte-3); font-weight: 500; padding: 4px 0; }
-  .repere { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 12px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; }
+  .repere { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 12px; background: var(--puits); border: 2px solid var(--filet); border-radius: 8px; }
   .repere .pastille-poi { width: 14px; height: 14px; margin-top: 3px; border-radius: 4px; background: var(--c); }
   .repere b { display: block; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .repere button.nom { all: unset; cursor: pointer; display: block; min-width: 0; }
@@ -120,16 +123,18 @@
   .repere .actions-repere { grid-column: 2; display: flex; gap: 6px; }
   .repere .actions-repere:empty { display: none; }
   .repere .actions-repere button { height: 26px; padding: 0 8px; font-size: 12px; }
-  .form-repere { margin-top: 12px; padding: 16px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+  .form-repere { margin-bottom: 14px; padding-bottom: 14px; border-bottom: 2px solid var(--filet); display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
   .form-repere label { display: grid; gap: 4px; font-size: 12px; font-weight: 600; color: var(--texte-2); }
-  .form-repere .large { grid-column: span 2; }
+  .form-repere label { grid-column: span 2; }
+  .form-repere .large { grid-column: 1 / -1; }
+  .form-repere .moitie { grid-column: span 3; }
   .form-repere input, .form-repere select { height: 36px; padding: 0 10px; border-radius: 4px; border: 2px solid var(--bord); background: var(--puits); color: var(--texte); font: inherit; font-weight: 500; min-width: 0; }
   .form-repere input:focus, .form-repere select:focus { outline: none; border-color: var(--cle); }
   .form-repere .boutons { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .form-repere .erreur { color: #ff8a7a; font-weight: 600; }
 
   /* Progrès : qui a fait quoi en premier */
-  .progres { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .progres { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
   .progres li { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 12px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; }
   .icone-progres { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 6px; background: var(--puits); }
   .icone-progres img { width: 32px; height: 32px; image-rendering: pixelated; }
@@ -138,6 +143,17 @@
   .progres .premier { display: flex; align-items: center; gap: 6px; color: var(--texte-2); font-size: 13px; font-weight: 500; flex-wrap: wrap; }
   .progres .premier .mini-tete { width: 18px; height: 18px; }
   .progres .autres { color: var(--texte-3); }
+  #listeProgres li { align-items: start; }
+  .progres .desc { color: var(--texte-3); font-size: 13px; font-weight: 500; line-height: 18px; margin: 2px 0 8px; }
+  .progres .tetes { display: inline-flex; }
+  .progres .tetes a + a { margin-left: -4px; }
+  .progres .tetes .mini-tete { width: 20px; height: 20px; border: 2px solid var(--tableau); border-radius: 4px; box-sizing: content-box; }
+  .progres li.pas-fait { background: transparent; }
+  .progres li.pas-fait .icone-progres img { filter: grayscale(1) brightness(.55); }
+  .progres li.pas-fait b { color: var(--texte-2); }
+  .progres li.pas-fait .premier { color: var(--texte-3); }
+  .progres li.defi.fait { border-color: color-mix(in srgb, var(--cle-violet) 55%, var(--filet)); }
+  .sous-onglets .compte { color: var(--texte-3); font-weight: 600; margin-left: 2px; }
   .progres-fiche li { grid-template-columns: 40px minmax(0, 1fr) auto; }
   .progres-fiche time { color: var(--texte-3); font-size: 12px; font-weight: 500; white-space: nowrap; }
 
@@ -178,7 +194,7 @@
   .mini dd { font-family: var(--dymo); font-weight: 800; font-size: 17px; line-height: 22px; }
 
   /* Classements */
-  .classements { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .classements { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
   .classement { padding: 14px 16px; }
   .classement h3 { font-size: 13px; font-weight: 700; color: var(--texte-2); margin-bottom: 6px; }
   .classement li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 6px 0; border-top: 2px solid var(--filet); }
@@ -289,6 +305,9 @@
   }
   @media (max-width: 1080px) {
     .colonnes { grid-template-columns: 1fr; }
+    .carte-corps { grid-template-columns: 1fr; }
+    .reperes-cote { height: auto; }
+    .reperes { overflow: visible; }
     .tuiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .tuiles.six { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
@@ -306,9 +325,8 @@
     .classements { grid-template-columns: 1fr; }
     .progres { grid-template-columns: 1fr; }
     .carte-monde { height: 360px; }
-    .form-repere { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .form-repere .large { grid-column: 1 / -1; }
     .titre:has(.sous-onglets) { flex-wrap: wrap; }
+    .sous-onglets { flex-wrap: wrap; }
     .cartes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     .mini { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .mini div:nth-child(3) { display: none; }
@@ -398,35 +416,6 @@
         <ul class="cartes" id="cartes"></ul>
         <p class="vide" id="joueursVide">Lecture du monde…</p>
       </section>
-      <section id="carte" aria-labelledby="titreCarte" hidden>
-        <div class="titre"><h2 id="titreCarte">Carte</h2><div class="sous-onglets" role="tablist" aria-label="Dimension" id="dimensions"></div></div>
-        <div class="panneau carte-monde" id="carteMonde">
-          <canvas id="carteCanvas" role="img" aria-label="Carte du monde"></canvas>
-          <p class="carte-vide" id="carteVide" hidden></p>
-          <div class="carte-zoom"><button type="button" id="zoomPlus" aria-label="Zoomer">+</button><button type="button" id="zoomMoins" aria-label="Dézoomer">−</button></div>
-          <div class="bulle-carte" id="bulleCarte" hidden></div>
-        </div>
-        <div class="reperes-tete"><h3>Points d’intérêt</h3><button type="button" class="bouton" id="ajouterRepere">Ajouter un repère</button></div>
-        <form class="panneau form-repere" id="formRepere" hidden novalidate>
-          <label class="large">Nom<input id="rNom" maxlength="40" required></label>
-          <label>Type<select id="rType"><option value="maison">Maison</option><option value="base">Base</option><option value="portail">Portail</option><option value="hub">Hub du Nether</option><option value="ferme">Ferme</option><option value="mine">Mine</option><option value="village">Village</option><option value="autre">Autre</option></select></label>
-          <label>Dimension<select id="rDim"><option value="overworld">Surface</option><option value="the_nether">Nether</option><option value="the_end">End</option></select></label>
-          <label>X<input id="rX" inputmode="numeric" required></label>
-          <label>Y<input id="rY" inputmode="numeric"></label>
-          <label>Z<input id="rZ" inputmode="numeric" required></label>
-          <label class="large" id="rCodeBloc">Code du serveur<input id="rCode" type="password" autocomplete="off"></label>
-          <div class="boutons"><button type="submit" class="bouton principal" id="rEnregistrer">Enregistrer</button><button type="button" class="bouton" id="rAnnuler">Annuler</button><span class="erreur" id="rErreur" role="alert"></span></div>
-        </form>
-        <ul class="reperes" id="listeReperes"></ul>
-      </section>
-      <section id="progres" aria-labelledby="titreProgres" hidden>
-        <div class="titre"><h2 id="titreProgres">Progrès</h2></div>
-        <ol class="progres" id="listeProgres"></ol>
-      </section>
-      <section id="classements" aria-labelledby="titreClassements">
-        <div class="titre"><h2 id="titreClassements">Classements</h2><p id="classementsDate"></p></div>
-        <div class="classements" id="listeClassements"></div>
-      </section>
     </div>
 
     <div class="colonne-droite">
@@ -445,6 +434,42 @@
       </section>
     </div>
   </div>
+
+  <section id="carte" aria-labelledby="titreCarte" hidden>
+    <div class="titre"><h2 id="titreCarte">Carte</h2><div class="sous-onglets" role="tablist" aria-label="Dimension" id="dimensions"></div></div>
+    <div class="carte-corps">
+      <div class="panneau carte-monde" id="carteMonde">
+        <canvas id="carteCanvas" role="img" aria-label="Carte du monde"></canvas>
+        <p class="carte-vide" id="carteVide" hidden></p>
+        <div class="carte-zoom"><button type="button" id="zoomPlus" aria-label="Zoomer">+</button><button type="button" id="zoomMoins" aria-label="Dézoomer">−</button></div>
+        <div class="bulle-carte" id="bulleCarte" hidden></div>
+      </div>
+      <div class="panneau reperes-cote">
+        <div class="reperes-tete"><h3>Repères</h3><button type="button" class="bouton" id="ajouterRepere">Ajouter</button></div>
+        <form class="form-repere" id="formRepere" hidden novalidate>
+          <label class="large">Nom<input id="rNom" maxlength="40" required></label>
+          <label class="moitie">Type<select id="rType"><option value="maison">Maison</option><option value="base">Base</option><option value="portail">Portail</option><option value="hub">Hub du Nether</option><option value="ferme">Ferme</option><option value="mine">Mine</option><option value="village">Village</option><option value="autre">Autre</option></select></label>
+          <label class="moitie">Dimension<select id="rDim"><option value="overworld">Surface</option><option value="the_nether">Nether</option><option value="the_end">End</option></select></label>
+          <label>X<input id="rX" inputmode="numeric" required></label>
+          <label>Y<input id="rY" inputmode="numeric"></label>
+          <label>Z<input id="rZ" inputmode="numeric" required></label>
+          <label class="large" id="rCodeBloc">Code du serveur<input id="rCode" type="password" autocomplete="off"></label>
+          <div class="boutons"><button type="submit" class="bouton principal" id="rEnregistrer">Enregistrer</button><button type="button" class="bouton" id="rAnnuler">Annuler</button><span class="erreur" id="rErreur" role="alert"></span></div>
+        </form>
+        <ul class="reperes" id="listeReperes"></ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="progres" aria-labelledby="titreProgres" hidden>
+    <div class="titre"><h2 id="titreProgres">Progrès</h2><div class="sous-onglets" role="tablist" aria-label="Catégorie" id="categoriesProgres"></div></div>
+    <ol class="progres" id="listeProgres"></ol>
+  </section>
+
+  <section id="classements" aria-labelledby="titreClassements">
+    <div class="titre"><h2 id="titreClassements">Classements</h2><p id="classementsDate"></p></div>
+    <div class="classements" id="listeClassements"></div>
+  </section>
 </main>
 
 <main id="fiche" hidden>
@@ -588,8 +613,8 @@
     else if (!liste.children.length) liste.append(el("p", { classe: "vide", texte: "Ce serveur n’a pas encore d’adresse publique." }));
     $("hebergerTexte").textContent = !h
       ? (sotf ? "Lance la partie depuis l’appli, elle l’installe dans le jeu avec ton personnage." : "Le serveur démarre sur ton PC, à la même adresse.")
-      : h.etat === "enligne" && !sotf ? h.pseudo + " l’héberge. Pour le prendre à ton tour, demande-lui de passer la main, puis « Prendre le relais » dans l’appli."
-      : h.pseudo + " a la clé. Elle sera libre quand il aura fini.";
+      : h.etat === "enligne" && !sotf ? h.pseudo + " l’héberge. Pour l’héberger à ton tour, demande-lui de te passer la main depuis l’appli."
+      : h.pseudo + " a la clé. Elle sera libre à la fin de sa partie.";
 
     dessinerFil();
     dessinerTuilesMonde();
@@ -739,7 +764,7 @@
     const fil = $("fil"), evts = [], h = d.hebergeur, sotf = d.jeu === "sotf";
     const evt = (qui, couleur, ...texte) => evts.push({ qui, couleur, texte });
     if (h) {
-      if (h.passage && h.passage.candidat) evt(h.passage.candidat, "var(--attente)", nomFort(h.passage.candidat), " prend le relais de " + h.pseudo, el("time", { texte: ilYa(h.passage.depuis, d.maintenant) }));
+      if (h.passage && h.passage.candidat) evt(h.passage.candidat, "var(--attente)", nomFort(h.passage.candidat), " prend la main après " + h.pseudo, el("time", { texte: ilYa(h.passage.depuis, d.maintenant) }));
     }
     for (const e of d.envies || []) evt(e.pseudo, "var(--cle-jaune)", nomFort(e.pseudo), " veut jouer", el("time", { texte: ilYa(e.quand, d.maintenant) }));
     const tours = [];
@@ -1006,49 +1031,60 @@
   // Progrès du jeu (advancements) lus dans le monde : les grandes étapes, avec qui les a faites en
   // premier, puis la liste de chacun dans sa fiche. Titres en français et icônes de mcasset.
   let progres = null, carteDonnees = null, cleMonde = null;
-  const ETAPES = [
-    ["story/mine_diamond", "diamond"], ["story/enter_the_nether", "flint_and_steel"], ["nether/find_fortress", "nether_bricks"],
-    ["nether/obtain_blaze_rod", "blaze_rod"], ["story/follow_ender_eye", "ender_eye"], ["story/enter_the_end", "end_stone"],
-    ["end/kill_dragon", "dragon_head"], ["end/find_end_city", "purpur_block"], ["end/elytra", "elytra"],
-    ["nether/summon_wither", "nether_star"], ["nether/create_beacon", "beacon"], ["nether/netherite_armor", "netherite_chestplate"],
-    ["story/shiny_gear", "diamond_chestplate"], ["story/cure_zombie_villager", "golden_apple"], ["adventure/totem_of_undying", "totem_of_undying"],
-    ["adventure/hero_of_the_village", "white_banner"], ["adventure/trade", "emerald"], ["husbandry/tame_an_animal", "lead"],
-  ];
+  // Tous les progrès du jeu (Minecraft 26.3, data/minecraft/advancement du client.jar), dans l'ordre
+  // de leur arbre : [id, icône, cadre (0 tâche, 1 but, 2 défi), caché]. Un progrès caché n'apparaît
+  // que si quelqu'un l'a fait, comme en jeu.
+  const LISTE_PROGRES = [["adventure/root","map",0],["adventure/avoid_vibration","sculk_sensor",0],["adventure/brush_armadillo","armadillo_scute",0],["adventure/crafters_crafting_crafters","crafter",0],["adventure/fall_from_world_height","water_bucket",0],["adventure/heart_transplanter","creaking_heart",0],["adventure/honey_block_slide","honey_block",0],["adventure/kill_a_mob","iron_sword",0],["adventure/kill_all_mobs","diamond_sword",2],["adventure/kill_mob_near_sculk_catalyst","sculk_catalyst",2],["adventure/shoot_arrow","bow",0],["adventure/bullseye","target",2],["adventure/sniper_duel","arrow",2],["adventure/spear_many_mobs","iron_spear",1],["adventure/throw_trident","trident",0],["adventure/very_very_frightening","trident",0],["adventure/totem_of_undying","totem_of_undying",1],["adventure/lightning_rod_with_villager_no_fire","lightning_rod",0],["adventure/minecraft_trials_edition","chiseled_tuff",0],["adventure/blowback","wind_charge",2],["adventure/lighten_up","copper_bulb",0],["adventure/overoverkill","mace",2],["adventure/under_lock_and_key","trial_key",0],["adventure/revaulting","ominous_trial_key",1],["adventure/who_needs_rockets","wind_charge",0],["adventure/ol_betsy","crossbow",0],["adventure/arbalistic","crossbow",2,1],["adventure/two_birds_one_arrow","crossbow",2],["adventure/whos_the_pillager_now","crossbow",0],["adventure/read_power_of_chiseled_bookshelf","chiseled_bookshelf",0],["adventure/salvage_sherd","brush",0],["adventure/craft_decorated_pot_using_only_sherds","decorated_pot",0],["adventure/sleep_in_bed","red_bed",0],["adventure/adventuring_time","diamond_boots",2],["adventure/play_jukebox_in_meadows","jukebox",0],["adventure/walk_on_powder_snow_with_leather_boots","leather_boots",0],["adventure/spyglass_at_parrot","spyglass",0],["adventure/spyglass_at_ghast","spyglass",0],["adventure/spyglass_at_dragon","spyglass",0],["adventure/trade","emerald",0],["adventure/summon_iron_golem","carved_pumpkin",1],["adventure/trade_at_world_height","emerald",0],["adventure/trim_with_any_armor_pattern","dune_armor_trim_smithing_template",0],["adventure/trim_with_all_exclusive_armor_patterns","silence_armor_trim_smithing_template",2],["adventure/use_lodestone","lodestone",0],["adventure/voluntary_exile","white_banner",0,1],["adventure/hero_of_the_village","white_banner",2,1],["end/root","end_stone",0],["end/kill_dragon","dragon_head",0],["end/dragon_breath","dragon_breath",1],["end/dragon_egg","dragon_egg",1],["end/enter_end_gateway","ender_pearl",0],["end/find_end_city","purpur_block",0],["end/elytra","elytra",1],["end/levitate","shulker_shell",2],["end/respawn_dragon","end_crystal",1],["husbandry/root","hay_block",0],["husbandry/allay_deliver_item_to_player","cookie",0,1],["husbandry/allay_deliver_cake_to_note_block","note_block",0,1],["husbandry/breed_an_animal","wheat",0],["husbandry/bred_all_animals","golden_carrot",2],["husbandry/fishy_business","fishing_rod",0],["husbandry/tactical_fishing","pufferfish_bucket",0],["husbandry/axolotl_in_a_bucket","axolotl_bucket",0],["husbandry/kill_axolotl_target","tropical_fish_bucket",0],["husbandry/make_a_sign_glow","glow_ink_sac",0],["husbandry/obtain_sniffer_egg","sniffer_egg",0,1],["husbandry/feed_snifflet","torchflower_seeds",0,1],["husbandry/plant_any_sniffer_seed","pitcher_pod",0,1],["husbandry/place_dried_ghast_in_water","dried_ghast",0],["husbandry/plant_seed","wheat",0],["husbandry/balanced_diet","apple",2],["husbandry/obtain_netherite_hoe","netherite_hoe",2],["husbandry/ride_a_boat_with_a_goat","oak_boat",0],["husbandry/safely_harvest_honey","honey_bottle",0],["husbandry/wax_on","honeycomb",0],["husbandry/wax_off","stone_axe",0],["husbandry/silk_touch_nest","bee_nest",0],["husbandry/tadpole_in_a_bucket","tadpole_bucket",0],["husbandry/leash_all_frog_variants","lead",0],["husbandry/froglights","verdant_froglight",2],["husbandry/tame_an_animal","lead",0],["husbandry/complete_catalogue","cod",2],["husbandry/remove_wolf_armor","shears",0],["husbandry/repair_wolf_armor","wolf_armor",0],["husbandry/whole_pack","bone",2],["husbandry/uh_oh","tnt",0],["nether/root","red_nether_bricks",0],["nether/distract_piglin","gold_ingot",0],["nether/fast_travel","map",2],["nether/find_bastion","polished_blackstone_bricks",0],["nether/loot_bastion","chest",0],["nether/find_fortress","nether_bricks",0],["nether/get_wither_skull","wither_skeleton_skull",0],["nether/summon_wither","nether_star",0],["nether/create_beacon","beacon",0],["nether/create_full_beacon","beacon",1],["nether/obtain_blaze_rod","blaze_rod",0],["nether/brew_potion","potion",0],["nether/all_potions","milk_bucket",2],["nether/all_effects","bucket",2,1],["nether/obtain_ancient_debris","ancient_debris",0],["nether/netherite_armor","netherite_chestplate",2],["nether/obtain_crying_obsidian","crying_obsidian",0],["nether/charge_respawn_anchor","respawn_anchor",0],["nether/return_to_sender","fire_charge",2],["nether/uneasy_alliance","ghast_tear",2],["nether/ride_strider","warped_fungus_on_a_stick",0],["nether/explore_nether","netherite_boots",2],["nether/ride_strider_in_overworld_lava","warped_fungus_on_a_stick",0],["story/root","grass_block",0],["story/mine_stone","wooden_pickaxe",0],["story/upgrade_tools","stone_pickaxe",0],["story/smelt_iron","iron_ingot",0],["story/iron_tools","iron_pickaxe",0],["story/mine_diamond","diamond",0],["story/enchant_item","enchanted_book",0],["story/shiny_gear","diamond_chestplate",0],["story/lava_bucket","lava_bucket",0],["story/form_obsidian","obsidian",0],["story/enter_the_nether","flint_and_steel",0],["story/cure_zombie_villager","golden_apple",1],["story/follow_ender_eye","ender_eye",0],["story/enter_the_end","end_stone",0],["story/obtain_armor","iron_chestplate",0],["story/deflect_arrow","shield",0]];
+  const CATEGORIES = [["story", "Minecraft"], ["nether", "Nether"], ["end", "L’End"], ["adventure", "Aventure"], ["husbandry", "Agriculture"]];
+  let categorieProgres = "story";
+  const iconesProgres = new Map(LISTE_PROGRES.map(([id, i]) => [id, i]));
   const titreProgres = (id) => (langue && langue["advancements." + id.replace("/", ".") + ".title"]) || humain(id.split("/").pop());
+  const descriptionProgres = (id) => (langue && langue["advancements." + id.replace("/", ".") + ".description"]) || "";
   const nomDeUuid = (uuid) => { const j = joueurs && joueurs.joueurs && joueurs.joueurs.find((x) => x.uuid === uuid); return j ? j.nom : null; };
   const faitsDe = (uuid) => { const p = progres && progres.joueurs.find((x) => x.uuid === uuid); return p ? p.faits.filter(([id]) => !id.endsWith("/root")) : []; };
-  // Icône d'un progrès : celle des grandes étapes, sinon lue dans sa définition (data/minecraft/advancement).
-  const iconesProgres = new Map(ETAPES);
-  async function iconeProgres(id) {
-    if (iconesProgres.has(id)) return iconesProgres.get(id);
-    try {
-      const a = await fetch(MCASSET + versionMc() + "/data/minecraft/advancement/" + id + ".json").then((r) => r.json());
-      const i = String((a.display && a.display.icon && (a.display.icon.id || a.display.icon.item)) || "").replace(/^minecraft:/, "");
-      iconesProgres.set(id, i || null);
-      return i || null;
-    } catch (e) { iconesProgres.set(id, null); return null; }
-  }
   function caseProgres(id) {
     const c = el("span", { classe: "icone-progres", "aria-hidden": "true" });
-    iconeProgres(id).then((i) => { if (i) c.append(icone(i, c)); });
+    const i = iconesProgres.get(id);
+    if (i) c.append(icone(i, c));
     return c;
   }
+  // Qui a fait ce progrès, du premier au dernier (joueurs connus de la page seulement).
+  const quiAFait = (id) => progres.joueurs.map((p) => [p.uuid, (p.faits.find((f) => f[0] === id) || [])[1]])
+    .filter(([u, t]) => t !== undefined && nomDeUuid(u)).sort((a, b) => (a[1] || Infinity) - (b[1] || Infinity));
 
   function dessinerProgres() {
     const liste = $("listeProgres");
     liste.replaceChildren();
     if (!progres || !joueurs || d.jeu === "sotf") { $("progres").hidden = true; return; }
-    for (const [id] of ETAPES) {
-      const qui = progres.joueurs.map((p) => [p.uuid, (p.faits.find((f) => f[0] === id) || [])[1]]).filter(([u, t]) => t !== undefined && nomDeUuid(u))
-        .sort((a, b) => (a[1] || Infinity) - (b[1] || Infinity));
-      if (!qui.length) continue;
-      const [uuid, quand] = qui[0], nom = nomDeUuid(uuid).replace(/^\./, "");
-      liste.append(el("li", null, caseProgres(id), el("div", { style: "min-width:0" }, el("b", { texte: titreProgres(id) }),
-        el("p", { classe: "premier" }, el("a", { classe: "qui lien-joueur", href: "#joueur/" + uuid, style: "display:inline-flex;align-items:center;gap:6px" }, teteDe(nomDeUuid(uuid), "mini-tete"), el("b", { texte: nom, style: "display:inline" })),
-          quand ? el("span", { texte: jour(quand) }) : null,
-          qui.length > 1 ? el("span", { classe: "autres", texte: "+" + (qui.length - 1) }) : null))));
+    // Par catégorie : ce qui est visible (caché seulement si fait) et ce qui est fait.
+    const parCat = new Map(CATEGORIES.map(([c]) => [c, { tous: [], faits: 0 }]));
+    for (const [id, , cadre, cache] of LISTE_PROGRES) {
+      if (id.endsWith("/root")) continue;
+      const cat = parCat.get(id.split("/")[0]);
+      if (!cat) continue;
+      const qui = quiAFait(id);
+      if (cache && !qui.length) continue;
+      cat.tous.push({ id, cadre, qui });
+      if (qui.length) cat.faits++;
     }
-    $("progres").hidden = !liste.children.length;
+    $("categoriesProgres").replaceChildren(...CATEGORIES.map(([c, nom]) => {
+      const n = parCat.get(c);
+      const b = el("button", { type: "button", role: "tab", "aria-selected": String(c === categorieProgres) }, nom + " ", el("span", { classe: "compte", texte: n.faits + "/" + n.tous.length }));
+      b.addEventListener("click", () => { categorieProgres = c; dessinerProgres(); });
+      return b;
+    }));
+    for (const { id, cadre, qui } of parCat.get(categorieProgres).tous) {
+      const fait = qui.length > 0;
+      const bas = fait
+        ? el("p", { classe: "premier" },
+            el("span", { classe: "tetes" }, ...qui.slice(0, 6).map(([u]) => el("a", { href: "#joueur/" + u, title: nomDeUuid(u).replace(/^\./, "") }, teteDe(nomDeUuid(u), "mini-tete")))),
+            qui.length > 6 ? el("span", { classe: "autres", texte: "+" + (qui.length - 6) }) : null,
+            el("span", { texte: (qui.length === 1 ? nomDeUuid(qui[0][0]).replace(/^\./, "") : "En premier : " + nomDeUuid(qui[0][0]).replace(/^\./, "")) + (qui[0][1] ? ", " + jour(qui[0][1]) : "") }))
+        : el("p", { classe: "premier", texte: "Personne pour l’instant" });
+      liste.append(el("li", { classe: (fait ? "fait" : "pas-fait") + (cadre === 2 ? " defi" : "") }, caseProgres(id),
+        el("div", { style: "min-width:0" }, el("b", { texte: titreProgres(id) }), el("p", { classe: "desc", texte: descriptionProgres(id) }), bas)));
+    }
+    $("progres").hidden = false;
   }
 
   function dessinerProgresFiche(uuid) {
@@ -1058,33 +1094,41 @@
   }
 
   // ---------- carte ----------
-  // Cartes faites en jeu (couleurs de MapColor, 4 nuances chacune), régions explorées, joueurs, lits,
-  // point d'apparition, villages, portails et repères. Coordonnées du monde : x vers l'est, z vers le sud.
-  const COULEURS_CARTE = [0,0,0,127,178,56,247,233,163,199,199,199,255,0,0,160,160,255,167,167,167,0,124,0,255,255,255,164,168,184,151,109,77,112,112,112,64,64,255,143,119,72,255,252,245,216,127,51,178,76,216,102,153,216,229,229,51,127,204,25,242,127,165,76,76,76,153,153,153,76,127,153,127,63,178,51,76,178,102,76,51,102,127,51,153,51,51,25,25,25,250,238,77,92,219,213,74,128,255,0,217,58,129,86,49,112,2,0,209,177,161,159,82,36,149,87,108,112,108,138,186,133,36,103,117,53,160,77,78,57,41,35,135,107,98,87,92,92,122,73,88,76,62,92,76,50,35,76,82,42,142,60,46,37,22,16,189,48,49,148,63,97,92,25,29,22,126,134,58,142,140,86,44,62,20,180,133,100,100,100,216,175,147,127,167,150];
-  const NUANCES = [180, 220, 255, 135];
+  // Le monde vu de dessus, région par région : chaque région (512 × 512 blocs) est une image rendue
+  // par le serveur depuis les blocs du monde (/api/tuile), refaite seulement quand la région change.
+  // Par-dessus : point d'apparition, joueurs, lits et repères. x vers l'est, z vers le sud.
   const NOMS_DIM = { overworld: "Surface", the_nether: "Nether", the_end: "End" };
+  // Le Nether et l'End n'ont de régions que si quelqu'un y est entré (progrès « root ») :
+  // le jeu génère des chunks autour d'un portail sans que personne n'y aille.
+  const RACINE_DIM = { the_nether: "nether/root", the_end: "end/root" };
+  const regionsDe = (dim) => {
+    const r = (carteDonnees && carteDonnees.regions[dim]) || [];
+    if (!RACINE_DIM[dim] || !progres) return r;
+    return progres.joueurs.some((p) => p.faits.some((f) => f[0] === RACINE_DIM[dim])) ? r : [];
+  };
+  const VIDE_DIM = { overworld: "Le monde n’a pas encore été exploré.", the_nether: "Personne n’est encore allé dans le Nether.", the_end: "Personne n’est encore allé dans l’End." };
   const COULEURS_POI = { maison: "var(--cle-orange)", base: "var(--cle-orange)", portail: "var(--cle-violet)", hub: "var(--cle-violet)", ferme: "var(--cle-vert)",
     mine: "var(--cle-bleu)", village: "var(--cle-jaune)", autre: "var(--cle-sarcelle)", lit: "#e0453a", spawn: "#f4f1ea" };
   const NOMS_TYPE = { maison: "Maison", base: "Base", portail: "Portail", hub: "Hub du Nether", ferme: "Ferme", mine: "Mine", village: "Village", autre: "Repère" };
   const vue = { dim: "overworld", cx: 0, cz: 0, ech: 1, ajustee: {} };
-  const imagesCartes = new Map();
+  const tuiles = new Map();
   const tetesCarte = new Map();
   const couleurCss = (v) => v.startsWith("var(") ? getComputedStyle(document.documentElement).getPropertyValue(v.slice(4, -1)).trim() : v;
   const coordTexte = (p) => "X " + p[0] + (p[1] != null ? " · Y " + p[1] : "") + " · Z " + p[2];
 
-  function imageCarte(c) {
-    if (imagesCartes.has(c.n)) return imagesCartes.get(c.n);
-    const o = document.createElement("canvas"); o.width = o.height = 128;
-    const g = o.getContext("2d"), im = g.createImageData(128, 128), b = atob(c.couleurs);
-    for (let k = 0; k < 16384; k++) {
-      const v = b.charCodeAt(k), base = v >> 2, m = NUANCES[v & 3];
-      if (base === 0 || base * 3 + 2 >= COULEURS_CARTE.length) continue;
-      im.data[4 * k] = COULEURS_CARTE[base * 3] * m / 255; im.data[4 * k + 1] = COULEURS_CARTE[base * 3 + 1] * m / 255;
-      im.data[4 * k + 2] = COULEURS_CARTE[base * 3 + 2] * m / 255; im.data[4 * k + 3] = 255;
+  // L'image d'une région, chargée à la demande (une seule fois).
+  function tuile(dim, rx, rz, h) {
+    const cle = dim + "/" + rx + "/" + rz + "/" + h;
+    let t = tuiles.get(cle);
+    if (!t) {
+      t = new Image();
+      t.decoding = "async";
+      t.onload = () => dessinerCarte();
+      t.onerror = () => { t.rate = true; };
+      t.src = "/api/tuile?id=" + encodeURIComponent(ID) + "&dim=" + dim + "&rx=" + rx + "&rz=" + rz + "&h=" + h;
+      tuiles.set(cle, t);
     }
-    g.putImageData(im, 0, 0);
-    imagesCartes.set(c.n, o);
-    return o;
+    return t;
   }
 
   // Tout ce qui se pointe sur la carte de cette dimension.
@@ -1100,23 +1144,21 @@
       if (j.pos && j.dim === dim) pts.push({ sorte: "joueur", pos: j.pos, nom: nom.replace(/^\./, ""), uuid: j.uuid, brut: nom });
     }
     for (const l of lits.values()) pts.push({ ...l, nom: "Lit de " + l.noms.join(", ") });
-    if (dim === "overworld") for (const v of c.villages || []) pts.push({ sorte: "village", pos: v, nom: "Village" });
-    for (const p of (c.portails && c.portails[dim]) || []) pts.push({ sorte: "portail", pos: p, nom: "Portail du Nether" });
     for (const r of c.reperes || []) if (r.dim === dim) pts.push({ sorte: "repere", type: r.type, pos: [r.x, r.y, r.z], nom: r.nom, repere: r });
     return pts;
   }
 
+  // Cadrage : là où sont les joueurs, leurs lits et les repères ; sinon toutes les régions.
   function ajuster(dim) {
     const c = carteDonnees, cv = $("carteCanvas"), w = cv.clientWidth || 600, h = cv.clientHeight || 400;
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     const prendre = (x, z) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); };
-    for (const p of pointsCarte(dim)) if (p.sorte !== "village") prendre(p.pos[0], p.pos[2]);
-    for (const m of c.cartes.filter((m) => m.dim === dim)) { const t = 64 << m.echelle; prendre(m.x - t, m.z - t); prendre(m.x + t, m.z + t); }
-    if (!Number.isFinite(x0)) for (const [rx, rz] of (c.regions[dim] || [])) { prendre(rx * 512, rz * 512); prendre(rx * 512 + 512, rz * 512 + 512); }
+    for (const p of pointsCarte(dim)) prendre(p.pos[0], p.pos[2]);
+    if (!Number.isFinite(x0)) for (const [rx, rz] of regionsDe(dim)) { prendre(rx * 512, rz * 512); prendre(rx * 512 + 512, rz * 512 + 512); }
     if (!Number.isFinite(x0)) { x0 = z0 = -128; x1 = z1 = 128; }
-    const marge = 64;
+    const marge = 160;
     vue.cx = (x0 + x1) / 2; vue.cz = (z0 + z1) / 2;
-    vue.ech = Math.max(1 / 16, Math.min(4, Math.min(w / (x1 - x0 + 2 * marge), h / (z1 - z0 + 2 * marge))));
+    vue.ech = Math.max(1 / 8, Math.min(2, Math.min(w / (x1 - x0 + 2 * marge), h / (z1 - z0 + 2 * marge))));
   }
 
   function dessinerCarte() {
@@ -1129,19 +1171,21 @@
     g.setTransform(r, 0, 0, r, 0, 0);
     g.fillStyle = couleurCss("var(--puits)"); g.fillRect(0, 0, w, h);
     const ecran = (x, z) => [(x - vue.cx) * vue.ech + w / 2, (z - vue.cz) * vue.ech + h / 2];
-    // Régions explorées (512 × 512 blocs), en fond.
-    g.fillStyle = couleurCss("var(--mur)");
-    for (const [rx, rz] of c.regions[vue.dim] || []) { const [sx, sz] = ecran(rx * 512, rz * 512); g.fillRect(Math.floor(sx), Math.floor(sz), Math.ceil(512 * vue.ech) + 1, Math.ceil(512 * vue.ech) + 1); }
-    // Cartes faites en jeu : les plus larges d'abord, les plus précises par-dessus.
-    g.imageSmoothingEnabled = false;
-    for (const m of c.cartes.filter((m) => m.dim === vue.dim).sort((a, b) => b.echelle - a.echelle || a.n - b.n)) {
-      const t = 128 << m.echelle, [sx, sz] = ecran(m.x - t / 2, m.z - t / 2);
-      g.drawImage(imageCarte(m), sx, sz, t * vue.ech, t * vue.ech);
+    // Les régions visibles : leur image, ou une case en attendant qu'elle arrive.
+    g.imageSmoothingEnabled = vue.ech < 1;
+    const cote = 512 * vue.ech, attente = couleurCss("var(--mur)");
+    const regions = regionsDe(vue.dim);
+    for (const [rx, rz, hh] of regions) {
+      const [sx, sz] = ecran(rx * 512, rz * 512);
+      if (sx > w || sz > h || sx + cote < 0 || sz + cote < 0) continue;
+      const t = tuile(vue.dim, rx, rz, hh);
+      if (t.complete && t.naturalWidth) g.drawImage(t, sx, sz, cote, cote);
+      else if (!t.rate) { g.fillStyle = attente; g.fillRect(Math.floor(sx) + 1, Math.floor(sz) + 1, Math.ceil(cote) - 2, Math.ceil(cote) - 2); }
     }
     // Points : repères et lieux, puis les têtes des joueurs par-dessus.
     const pts = pointsCarte(vue.dim);
     vue.places = [];
-    const ordre = { village: 0, portail: 1, spawn: 2, lit: 3, repere: 4, joueur: 5 };
+    const ordre = { spawn: 0, lit: 1, repere: 2, joueur: 3 };
     for (const p of pts.sort((a, b) => ordre[a.sorte] - ordre[b.sorte])) {
       const [sx, sz] = ecran(p.pos[0], p.pos[2]);
       if (sx < -40 || sz < -40 || sx > w + 40 || sz > h + 40) continue;
@@ -1158,8 +1202,6 @@
       g.fillStyle = couleur; g.strokeStyle = "#000"; g.lineWidth = 2;
       if (p.sorte === "spawn") { g.beginPath(); for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, rr = k % 2 ? 4 : 10; g.lineTo(sx + rr * Math.sin(a), sz - rr * Math.cos(a)); } g.closePath(); g.fill(); g.stroke(); }
       else if (p.sorte === "lit") { g.fillRect(sx - 8, sz - 5, 16, 10); g.strokeRect(sx - 8, sz - 5, 16, 10); g.fillStyle = "#f4f1ea"; g.fillRect(sx - 8, sz - 5, 5, 10); }
-      else if (p.sorte === "portail") { g.fillRect(sx - 5, sz - 8, 10, 16); g.strokeRect(sx - 5, sz - 8, 10, 16); }
-      else if (p.sorte === "village") { g.beginPath(); g.arc(sx, sz, 6, 0, 2 * Math.PI); g.fill(); g.stroke(); }
       else {
         g.beginPath(); g.moveTo(sx, sz); g.lineTo(sx - 7, sz - 11); g.arc(sx, sz - 13, 7, Math.PI * 0.85, Math.PI * 0.15); g.closePath(); g.fill(); g.stroke();
         // Le nom du repère à côté de son épingle.
@@ -1167,9 +1209,9 @@
         g.strokeText(p.nom, sx + 10, sz - 9); g.fillStyle = couleurCss("var(--texte)"); g.fillText(p.nom, sx + 10, sz - 9);
       }
     }
-    const vide = !c.cartes.some((m) => m.dim === vue.dim) && !(c.regions[vue.dim] || []).length && !pts.length;
+    const vide = !regions.length;
     $("carteVide").hidden = !vide;
-    $("carteVide").textContent = vide ? "Personne n’est encore allé ici." : "";
+    $("carteVide").textContent = vide ? VIDE_DIM[vue.dim] : "";
     if (vue.bulle) placerBulle();
   }
 
@@ -1198,33 +1240,29 @@
     dessinerReperes();
   }
 
+  // Les repères notés par les joueurs, pour la dimension affichée (rien n'est trouvé tout seul).
   function dessinerReperes() {
     const c = carteDonnees, liste = $("listeReperes");
     liste.replaceChildren();
     if (!c) return;
-    const lignes = [];
-    for (const r of c.reperes || []) lignes.push({ nom: r.nom, type: r.type, dim: r.dim, pos: [r.x, r.y, r.z], repere: r });
-    for (const v of c.villages || []) lignes.push({ nom: "Village", type: "village", dim: "overworld", pos: v });
-    for (const [dim, l] of Object.entries(c.portails || {})) for (const p of l) lignes.push({ nom: "Portail du Nether", type: "portail", dim, pos: p });
-    // La liste suit l'onglet de la carte : seulement les points de la dimension affichée.
-    const ici = lignes.filter((l) => l.dim === vue.dim);
-    if (!ici.length) liste.append(el("li", { classe: "reperes-vide", texte: "Aucun point ici pour l’instant." }));
-    for (const l of ici) {
-      const autre = (l.type === "portail" || l.type === "hub") && l.dim !== "the_end"
-        ? (l.dim === "overworld" ? "Nether : X " + Math.floor(l.pos[0] / 8) + " · Z " + Math.floor(l.pos[2] / 8) : "Surface : X " + l.pos[0] * 8 + " · Z " + l.pos[2] * 8) : null;
-      const aller = el("button", { type: "button", classe: "nom" }, el("b", { texte: l.nom }),
-        el("span", { classe: "coord", texte: coordTexte(l.pos) }),
-        autre ? el("span", { classe: "lien-dim", style: "display:block", texte: autre }) : null);
+    const ici = (c.reperes || []).filter((r) => r.dim === vue.dim);
+    if (!ici.length) liste.append(el("li", { classe: "reperes-vide", texte: "Aucun repère ici pour l’instant." }));
+    for (const r of ici) {
+      const pos = [r.x, r.y, r.z];
+      const autre = (r.type === "portail" || r.type === "hub") && r.dim !== "the_end"
+        ? (r.dim === "overworld" ? "Nether : X " + Math.floor(r.x / 8) + " · Z " + Math.floor(r.z / 8) : "Surface : X " + r.x * 8 + " · Z " + r.z * 8) : null;
+      const aller = el("button", { type: "button", classe: "nom" }, el("b", { texte: r.nom }),
+        el("span", { classe: "coord", texte: coordTexte(pos) }),
+        autre ? el("span", { classe: "lien-dim", texte: autre }) : null);
       aller.addEventListener("click", () => {
-        vue.cx = l.pos[0]; vue.cz = l.pos[2]; vue.ech = Math.max(vue.ech, 1);
+        vue.cx = r.x; vue.cz = r.z; vue.ech = Math.max(vue.ech, 1);
         dessinerCarte();
-        montrerBulle({ sorte: l.repere ? "repere" : l.type, type: l.type, pos: l.pos, nom: l.nom });
+        montrerBulle({ sorte: "repere", type: r.type, pos, nom: r.nom });
         $("carteMonde").scrollIntoView({ behavior: "smooth", block: "nearest" });
       });
-      const actions = l.repere ? el("span", { classe: "actions-repere" },
-        (() => { const b = el("button", { type: "button", classe: "bouton", texte: "Modifier" }); b.addEventListener("click", () => ouvrirForm(l.repere)); return b; })(),
-        (() => { const b = el("button", { type: "button", classe: "bouton", texte: "Supprimer" }); b.addEventListener("click", () => supprimerRepere(l.repere, b)); return b; })()) : el("span");
-      liste.append(el("li", { classe: "repere" }, el("span", { classe: "pastille-poi", style: "--c:" + COULEURS_POI[l.type], "aria-hidden": "true" }), aller, actions));
+      const bouton = (texte, f) => { const b = el("button", { type: "button", classe: "bouton", texte }); b.addEventListener("click", () => f(b)); return b; };
+      const actions = el("span", { classe: "actions-repere" }, bouton("Modifier", () => ouvrirForm(r)), bouton("Supprimer", (b) => supprimerRepere(r, b)));
+      liste.append(el("li", { classe: "repere" }, el("span", { classe: "pastille-poi", style: "--c:" + COULEURS_POI[r.type], "aria-hidden": "true" }), aller, actions));
     }
   }
 
@@ -1232,14 +1270,12 @@
     const c = carteDonnees;
     if (!c || d.jeu === "sotf") { $("carte").hidden = true; return; }
     $("carte").hidden = false;
-    const dims = ["overworld", "the_nether", "the_end"].filter((x) => x === "overworld" || (c.regions[x] || []).length || c.cartes.some((m) => m.dim === x) || pointsCarte(x).length);
-    if (!dims.includes(vue.dim)) vue.dim = "overworld";
-    $("dimensions").replaceChildren(...dims.map((x) => {
+    // Les trois dimensions, toujours : un onglet vide dit que personne n'y est allé.
+    $("dimensions").replaceChildren(...["overworld", "the_nether", "the_end"].map((x) => {
       const b = el("button", { type: "button", role: "tab", "data-dim": x, "aria-selected": String(x === vue.dim), texte: NOMS_DIM[x] });
       b.addEventListener("click", () => choisirDim(x));
       return b;
     }));
-    $("dimensions").hidden = dims.length < 2;
     dessinerReperes();
     requestAnimationFrame(() => choisirDim(vue.dim));
   }
@@ -1349,7 +1385,6 @@
     cleMonde = d.generation;
     const [p, c] = await Promise.all([lire("progres").catch(() => null), lire("carte").catch(() => null), chargerLangue()]);
     progres = p; carteDonnees = c;
-    imagesCartes.clear();
     vue.ajustee = {};
     dessinerProgres();
     dessinerCarteTout();
