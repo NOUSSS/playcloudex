@@ -8,6 +8,9 @@
 <meta name="cloudex-serveur" content="">
 <meta name="theme-color" content="#1d1b19">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='58.5 33.5 149 202'%3E%3Cg transform='translate(128 128) rotate(-12) translate(-65.8 -103.4) scale(9.4)'%3E%3Cpath fill='%23f0682a' d='M7 .75 13.25 5v14A2.25 2.25 0 0 1 11 21.25H3A2.25 2.25 0 0 1 .75 19V5Z'/%3E%3Ccircle cx='7' cy='6.7' r='3.45' fill='%23141210'/%3E%3Ccircle cx='7' cy='6.7' r='2.9' fill='%23f4f1ea'/%3E%3Ccircle cx='7' cy='6.7' r='2.25' fill='%234a8af0'/%3E%3C/g%3E%3C/svg%3E">
+<!-- Premier affichage seulement une fois la page entière lue : le script en bas pose les squelettes
+     du chargement avant ; sans ça, le navigateur peint la page à moitié reçue, sans eux, puis tout descend. -->
+<script type="module" blocking="render">/* page lue */</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" rel="stylesheet">
@@ -42,7 +45,7 @@
     color-scheme: dark;
   }
   * { box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; scrollbar-color: var(--bord) var(--puits); }
+  html { -webkit-text-size-adjust: 100%; scrollbar-color: var(--bord) var(--puits); scrollbar-gutter: stable; }
   body { margin: 0; background: var(--puits); color: var(--texte); font-family: var(--police); font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
   ::selection { background: var(--cle); color: var(--encre); }
   a { color: inherit; }
@@ -67,6 +70,19 @@
   .bouton:hover { background: var(--survol); }
   .bouton.principal { background: var(--cle); border-color: var(--cle); color: var(--encre); }
   .bouton.principal:hover { background: color-mix(in srgb, var(--cle) 86%, #fff); }
+  /* Bouton dont le texte change (Héberger / Ouvrir l'appli, Copier / Copié) : tous ses textes
+     occupent la même case, seul l'actif se voit ; le bouton garde la largeur du plus long. */
+  .libelles { display: inline-grid; }
+  .libelles > * { grid-area: 1 / 1; text-align: center; }
+  .libelles > :not(.actif) { visibility: hidden; }
+  /* Le bouton du haut reste à droite quand le menu n'est pas là (téléphone, fiche d'un joueur). */
+  .onglets[hidden] + .bouton { margin-left: auto; }
+
+  /* Squelettes du chargement : la forme exacte de ce qui arrive (mêmes blocs, mêmes classes), pour
+     que rien ne bouge à l'arrivée des données. Leur nombre est celui de la dernière visite. */
+  .ebauche { display: inline-block; vertical-align: middle; width: 60%; max-width: 100%; height: 10px; border-radius: 4px; background: var(--survol); }
+  .squelette { animation: squelette 1.6s ease-in-out infinite; pointer-events: none; }
+  @keyframes squelette { 50% { opacity: .5; } }
 
   main { max-width: 1320px; margin: 0 auto; padding: 24px var(--marge) 48px; }
 
@@ -83,7 +99,7 @@
   .icone-serveur { width: 104px; height: 104px; flex: none; padding: 4px; border-radius: 8px; background: var(--ruban); border: 2px solid var(--cle); box-shadow: 0 10px 28px rgba(0, 0, 0, .55); }
   .icone-serveur img { width: 100%; height: 100%; display: block; border-radius: 4px; image-rendering: pixelated; }
   .banniere h1.dymo { font-size: 34px; line-height: 42px; padding: 2px 14px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-  .banniere-ligne { margin-top: 12px; color: var(--texte-2); font-weight: 600; text-shadow: 0 1px 2px rgba(0, 0, 0, .8); }
+  .banniere-ligne { min-height: 20px; margin-top: 12px; color: var(--texte-2); font-weight: 600; text-shadow: 0 1px 2px rgba(0, 0, 0, .8); }
   /* Le nom du serveur passe dans la barre du haut une fois la bannière dépassée. */
   .haut .dymo { transition: opacity .2s; }
   .haut.sous-banniere .dymo { opacity: 0; pointer-events: none; }
@@ -94,7 +110,7 @@
   @keyframes eclat { 0%, 25% { box-shadow: 0 0 0 2px var(--cle), 0 0 0 10px color-mix(in srgb, var(--cle) 22%, transparent); background-color: color-mix(in srgb, var(--cle) 7%, transparent); } 100% { box-shadow: 0 0 0 2px transparent, 0 0 0 10px transparent; } }
 
   /* Carte du monde : cartes faites en jeu, zones explorées, joueurs, lits, points d'intérêt */
-  .titre .sous-onglets { margin: 0; }
+  .titre .sous-onglets { margin: 0; min-height: 44px; }
   .colonnes ~ section { margin-top: 40px; }
   .carte-corps { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: stretch; }
   .carte-monde { position: relative; overflow: hidden; height: 560px; padding: 0; background: var(--puits); touch-action: none; cursor: grab; }
@@ -140,7 +156,7 @@
   .icone-progres img { width: 32px; height: 32px; image-rendering: pixelated; }
   .icone-progres .lettre { font: 600 13px var(--pixel); color: var(--texte-2); }
   .progres b { display: block; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .progres .premier { display: flex; align-items: center; gap: 6px; color: var(--texte-2); font-size: 13px; font-weight: 500; flex-wrap: wrap; }
+  .progres .premier { min-height: 24px; display: flex; align-items: center; gap: 6px; color: var(--texte-2); font-size: 13px; font-weight: 500; flex-wrap: wrap; }
   .progres .premier .mini-tete { width: 18px; height: 18px; }
   .progres .autres { color: var(--texte-3); }
   #listeProgres li { align-items: start; }
@@ -186,7 +202,7 @@
   .tete { width: 44px; height: 44px; flex: none; border-radius: 6px; background: var(--mur); display: grid; place-items: center; overflow: hidden; font-family: var(--dymo); font-weight: 800; font-size: 20px; color: var(--texte-2); image-rendering: pixelated; }
   .tete img { width: 100%; height: 100%; display: block; }
   .carte .nom { font-weight: 700; font-size: 15px; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .carte .vu { color: var(--texte-3); font-size: 12px; line-height: 16px; font-weight: 500; }
+  .carte .vu { min-height: 16px; color: var(--texte-3); font-size: 12px; line-height: 16px; font-weight: 500; }
   .carte .vu.vert { color: var(--ok); font-weight: 600; }
   .mini { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 12px; }
   .mini div { background: var(--puits); border: 2px solid var(--filet); border-radius: 6px; padding: 6px 4px; text-align: center; }
@@ -244,9 +260,9 @@
   .fiche-tete { display: flex; gap: 22px; align-items: center; padding: 20px 22px; }
   .corps { width: 104px; height: 168px; flex: none; display: grid; place-items: center; background: var(--mur); border-radius: 8px; overflow: hidden; font-family: var(--dymo); font-weight: 800; font-size: 44px; color: var(--texte-2); }
   .corps img { height: 156px; image-rendering: pixelated; }
-  .fiche-tete h1 { font-size: 28px; line-height: 34px; font-weight: 700; }
-  .fiche-tete .ligne2 { color: var(--texte-2); margin-top: 2px; }
-  .puces { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .fiche-tete h1 { min-height: 34px; font-size: 28px; line-height: 34px; font-weight: 700; }
+  .fiche-tete .ligne2 { min-height: 20px; color: var(--texte-2); margin-top: 2px; }
+  .puces { min-height: 30px; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
   .puce { border: 2px solid var(--filet); background: var(--puits); border-radius: 999px; padding: 3px 12px; color: var(--texte-2); font-size: 12px; font-weight: 600; }
   .puce.vert { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, var(--filet)); }
   .tuiles.six { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 16px; }
@@ -313,10 +329,11 @@
   }
   @media (max-width: 640px) {
     .onglets { display: none; }
+    .onglets + .bouton { margin-left: auto; }
     .banniere { min-height: 150px; }
     .banniere-dedans { gap: 14px; padding: 16px; }
     .icone-serveur { width: 72px; height: 72px; padding: 3px; }
-    .banniere h1.dymo { font-size: 22px; line-height: 30px; padding: 1px 10px; white-space: normal; overflow-wrap: anywhere; -webkit-box-decoration-break: clone; box-decoration-break: clone; display: inline; }
+    .banniere h1.dymo { font-size: 22px; line-height: 30px; padding: 1px 10px; white-space: normal; overflow-wrap: anywhere; -webkit-box-decoration-break: clone; box-decoration-break: clone; display: inline; vertical-align: top; }  /* ligne de 30 px quelle que soit la police (Archivo arrive après) */
     .banniere-ligne { margin-top: 8px; font-size: 13px; }
     .haut .dymo { font-size: 16px; line-height: 22px; max-width: 46vw; }
     .marque span { display: none; }
@@ -339,7 +356,7 @@
     .apercu-corps { display: none; }
     .inv-mc { padding: 6px; }
   }
-  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .bande.prete { animation: none; } .eclat { animation-duration: .01s; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .bande.prete, .squelette { animation: none; } .eclat { animation-duration: .01s; } }
 </style>
 </head>
 <body>
@@ -375,7 +392,7 @@
       <a href="#classements">Classements</a>
       <a href="#activite">Activité</a>
     </nav>
-    <a class="bouton principal" id="hebergerHaut" href="#">Héberger</a>
+    <a class="bouton principal" id="hebergerHaut" href="#"><span class="libelles"><span class="actif">Héberger</span><span>Ouvrir l’appli</span></span></a>
   </div>
 </header>
 
@@ -385,8 +402,8 @@
     <div class="banniere-dedans">
       <div class="icone-serveur"><img id="iconeServeur" alt="" width="64" height="64"></div>
       <div style="min-width:0">
-        <h1 class="dymo" id="banniereNom">…</h1>
-        <p class="banniere-ligne" id="banniereLigne"></p>
+        <h1 class="dymo" id="banniereNom"><i class="ebauche" style="width:200px"></i></h1>
+        <p class="banniere-ligne" id="banniereLigne"><i class="ebauche" style="width:120px"></i></p>
       </div>
     </div>
   </section>
@@ -533,6 +550,70 @@
   const entier = (n) => Number(n || 0).toLocaleString("fr-FR");
   const pluriel = (n, mot) => entier(n) + nb + mot + (n > 1 ? "s" : "");
 
+  // ---------- squelettes du chargement ----------
+  // Ce que la page montrait à la dernière visite de ce serveur (nombre de joueurs, de classements, de
+  // repères…), gardé dans ce navigateur : les squelettes du chargement suivant ont la même forme.
+  const CLE_FORME = "cloudex-forme-" + ID;
+  const forme = (() => { try { return JSON.parse(localStorage.getItem(CLE_FORME)) || {}; } catch (e) { return {}; } })();
+  function retenir(k, v) {
+    if (JSON.stringify(forme[k]) === JSON.stringify(v)) return;
+    forme[k] = v;
+    try { localStorage.setItem(CLE_FORME, JSON.stringify(forme)); } catch (e) {}
+  }
+  const combien = (k, defaut) => (Number.isFinite(forme[k]) ? forme[k] : defaut);
+  const fois = (n, f) => Array.from({ length: n }, (_, i) => f(i));
+  const barre = (largeur) => el("i", { classe: "ebauche", style: largeur ? "width:" + largeur : null });
+  // Texte d'un bouton à plusieurs textes (.libelles) : le bouton garde la largeur du plus long.
+  function libelle(bouton, texte) {
+    for (const s of bouton.querySelectorAll(".libelles > span")) s.classList.toggle("actif", s.textContent === texte);
+  }
+  const libelles = (...textes) => el("span", { classe: "libelles" }, textes.map((t, i) => el("span", { classe: i ? null : "actif", texte: t })));
+  const jeuAttendu = () => (d ? d.jeu : forme.jeu) === "sotf" ? "sotf" : "minecraft";
+
+  function carteSquelette(sotf) {
+    return el("li", { classe: "squelette", "aria-hidden": "true" }, el("div", { classe: "carte" },
+      el("div", { classe: "carte-tete" }, el("span", { classe: "tete" }),
+        el("div", { style: "min-width:0;flex:1" }, el("p", { classe: "nom" }, barre("62%")), el("p", { classe: "vu" }, barre("38%")))),
+      el("dl", { classe: "mini", style: sotf ? "grid-template-columns:1fr 1fr" : null }, fois(sotf ? 2 : 3, () => el("div", null, el("dt", null, barre("70%")), el("dd", null, barre("45%")))))));
+  }
+  const classementSquelette = (n) => el("div", { classe: "panneau classement squelette", "aria-hidden": "true" }, el("h3", null, barre("45%")),
+    el("ol", null, fois(n, () => el("li", null, el("span", { classe: "rang" }, barre("10px")), el("span", { classe: "qui" }, el("span", { classe: "mini-tete" }), barre("55%")), el("span", { classe: "val" }, barre("34px"))))));
+  const CLASSEMENTS_PAR_DEFAUT = [3, 3, 3, 3, 3];
+
+  // Avant les joueurs : leurs cartes et les classements, en squelette.
+  function squelettesJoueurs() {
+    const sotf = jeuAttendu() === "sotf", n = combien("joueurs", 4), vide = $("joueursVide");
+    $("cartes").replaceChildren(...fois(n, () => carteSquelette(sotf)));
+    vide.textContent = "Lecture du monde…";
+    vide.hidden = n > 0;
+    const tailles = sotf ? [] : (forme.classements || CLASSEMENTS_PAR_DEFAUT).concat(combien("classementProgres", 3) ? [combien("classementProgres", 3)] : []);
+    $("listeClassements").replaceChildren(...tailles.map(classementSquelette));
+    $("classements").hidden = !tailles.length;
+  }
+  // Avant la carte et les progrès du monde (Minecraft) : leur place, onglets compris. La carte a une
+  // hauteur fixe ; les progrès montrent d'abord leur première catégorie, dont le nombre est connu.
+  function squelettesMonde() {
+    const mc = jeuAttendu() === "minecraft";
+    $("carte").hidden = !mc || forme.carte === false;
+    $("dimensions").replaceChildren(...["overworld", "the_nether", "the_end"].map((x) => el("button", { type: "button", role: "tab", tabindex: "-1", "aria-selected": String(x === "overworld"), texte: NOMS_DIM[x] })));
+    $("carteVide").textContent = "Lecture de la carte…"; $("carteVide").hidden = false;
+    $("listeReperes").replaceChildren(...fois(combien("reperes", 1), () => el("li", { classe: "repere squelette", "aria-hidden": "true" },
+      el("span", { classe: "pastille-poi", style: "--c:var(--survol)" }), el("span", null, el("b", null, barre("55%")), el("span", { classe: "coord" }, barre("70%"))))));
+    $("categoriesProgres").replaceChildren(...CATEGORIES.map(([c, nom]) => el("button", { type: "button", role: "tab", tabindex: "-1", "aria-selected": String(c === categorieProgres) }, nom + " ", el("span", { classe: "compte" }, barre("26px")))));
+    const n = mc ? LISTE_PROGRES.filter(([id, , , cache]) => id.startsWith(categorieProgres + "/") && !id.endsWith("/root") && !cache).length : 0;
+    $("listeProgres").replaceChildren(...fois(n, () => el("li", { classe: "pas-fait squelette", "aria-hidden": "true" }, el("span", { classe: "icone-progres" }),
+      el("div", { style: "min-width:0" }, el("b", null, barre("65%")), el("p", { classe: "desc" }, el("span", { style: "display:block" }, barre("90%")), el("span", { style: "display:block" }, barre("55%"))), el("p", { classe: "premier" }, barre("45%"))))));
+    $("progres").hidden = !n;
+  }
+  // Colonne de droite avant l'état du serveur : adresses, texte pour héberger, fil d'activité.
+  function squelettesEtat() {
+    $("adresses").replaceChildren(...fois(combien("adresses", 2), () => el("div", { classe: "adresse squelette", "aria-hidden": "true" },
+      el("dt", null, barre("44px")), el("dd", null, barre("80%")), el("span", { classe: "bouton copier", style: "visibility:hidden" }, "Copier"))));
+    $("hebergerTexte").replaceChildren(...fois(combien("heberger", 2), (i) => el("span", { style: "display:block" }, barre(i ? "55%" : "92%"))));
+    $("fil").replaceChildren(...fois(combien("fil", 4), () => el("li", { classe: "evenement squelette", "aria-hidden": "true" },
+      el("span", { classe: "pastille" }), el("p", null, barre("75%"), el("time", null, barre("40%"))))));
+  }
+
   // Couleur de clé du serveur, comme dans l'appli (couleurCle) : orange pour Survie Lagon.
   const COULEURS_CLE = ["#f0682a", "#4a8af0", "#2d9b5a", "#f2c12e", "#e8659b", "#9b7cf0", "#2fb3b3"];
   const couleurCle = (id) => COULEURS_CLE[id === "principal" ? 0 : [...id].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 7) % COULEURS_CLE.length];
@@ -587,7 +668,7 @@
     $("etat").replaceChildren(h ? versFiche(h.pseudo, document.createTextNode(titre)) : titre);
     $("etatSous").textContent = sous;
     $("tuileEtat").classList.toggle("libre", !h);
-    $("hebergerHaut").textContent = h ? "Ouvrir l’appli" : "Héberger";
+    libelle($("hebergerHaut"), h ? "Ouvrir l’appli" : "Héberger");
     $("heberger").textContent = h ? "Ouvrir dans l’appli" : "Héberger dans l’appli";
     $("heberger").className = "bouton";
 
@@ -599,8 +680,8 @@
     const a = d.adresses || {}, liste = $("adresses");
     liste.replaceChildren();
     const adresse = (titre, valeur) => {
-      const b = el("button", { classe: "bouton copier", type: "button" }, "Copier");
-      b.addEventListener("click", async () => { try { await navigator.clipboard.writeText(valeur); b.textContent = "Copié"; setTimeout(() => (b.textContent = "Copier"), 1400); } catch (e) {} });
+      const b = el("button", { classe: "bouton copier", type: "button", "aria-label": "Copier l’adresse " + titre }, libelles("Copier", "Copié"));
+      b.addEventListener("click", async () => { try { await navigator.clipboard.writeText(valeur); libelle(b, "Copié"); setTimeout(() => libelle(b, "Copier"), 1400); } catch (e) {} });
       liste.append(el("div", { classe: "adresse" }, el("dt", { texte: titre }), el("dd", { texte: valeur }), b));
     };
     if (!sotf) {
@@ -615,6 +696,9 @@
       ? (sotf ? "Lance la partie depuis l’appli, elle l’installe dans le jeu avec ton personnage." : "Le serveur démarre sur ton PC, à la même adresse.")
       : h.etat === "enligne" && !sotf ? h.pseudo + " l’héberge. Pour l’héberger à ton tour, demande-lui de te passer la main depuis l’appli."
       : h.pseudo + " a la clé. Elle sera libre à la fin de sa partie.";
+    retenir("jeu", d.jeu || "minecraft");
+    retenir("adresses", liste.children.length);
+    if (!$("page").hidden) retenir("heberger", Math.max(1, Math.round($("hebergerTexte").offsetHeight / 20)));
 
     dessinerFil();
     dessinerTuilesMonde();
@@ -725,10 +809,12 @@
 
   function dessinerJoueurs() {
     const j = joueurs, cartes = $("cartes"), vide = $("joueursVide");
+    if (!j) { squelettesJoueurs(); return; }
     cartes.replaceChildren();
     $("listeClassements").replaceChildren();
     $("classements").hidden = true;
-    if (!j || j.erreur) { vide.hidden = false; vide.textContent = j ? "Les joueurs n’ont pas pu être lus. Nouvel essai dans un moment." : "Lecture du monde…"; return; }
+    if (j.erreur) { vide.hidden = false; vide.textContent = "Les joueurs n’ont pas pu être lus. Nouvel essai dans un moment."; return; }
+    retenir("joueurs", j.joueurs.length);
     if (!j.joueurs.length) { vide.hidden = false; vide.textContent = d.generation ? "Personne n’a encore joué ici." : "Ce serveur n’a encore jamais été hébergé."; return; }
     vide.hidden = true;
     const tri = j.joueurs.slice();
@@ -747,14 +833,19 @@
       ["Dragon de l’Ender", (x) => x.dragon, (x) => entier(x.dragon) + nb + "fois"],
       ["Progrès", (x) => faitsDe(x.uuid).length, (x) => entier(faitsDe(x.uuid).length)],
     ];
+    const tailles = [];
     for (const [titre, cle, texte] of listes) {
+      // Les progrès arrivent avec le monde, après les joueurs : leur classement garde sa place en attendant.
+      if (titre === "Progrès" && !mondeLu) { const n = combien("classementProgres", 3); if (n) $("listeClassements").append(classementSquelette(n)); continue; }
       const top = j.joueurs.filter((x) => cle(x) > 0).sort((x, y) => cle(y) - cle(x)).slice(0, 3);
+      if (titre === "Progrès") retenir("classementProgres", top.length); else if (top.length) tailles.push(top.length);
       if (!top.length) continue;
       $("listeClassements").append(el("div", { classe: "panneau classement" }, el("h3", { texte: titre }),
         el("ol", null, top.map((x, i) => el("li", null, el("span", { classe: "rang", texte: String(i + 1) }), el("a", { classe: "qui", href: "#joueur/" + x.uuid }, teteDe(x.nom, "mini-tete"), el("span", { texte: x.nom.replace(/^\./, "") })), el("span", { classe: "val", texte: texte(x) }))))));
     }
     $("classementsDate").textContent = d.majMonde ? "sauvegarde du " + jour(d.majMonde) + ", " + heure(d.majMonde) : "";
     $("classements").hidden = !$("listeClassements").children.length;
+    retenir("classements", tailles);
   }
 
   // ---------- fil d'activité ----------
@@ -781,6 +872,7 @@
       (() => { const p = teteDe(e.qui === "?" ? "" : e.qui, "pastille"); p.style.setProperty("--p", e.couleur); const a = versFiche(e.qui, p); if (a !== p) { a.classList.add("pastille-lien"); a.setAttribute("aria-hidden", "true"); a.tabIndex = -1; } return a; })(),
       el("p", null, e.texte))));
     if (!evts.length) fil.append(el("li", { classe: "vide", texte: "Rien pour l’instant." }));
+    retenir("fil", fil.children.length);
   }
 
 
@@ -878,22 +970,23 @@
     return c;
   }
 
+  // Sans f (inventaire pas encore lu) : l'inventaire vide, à sa taille, en squelette.
   function dessinerStuff(f, j) {
     const vue = $("vueStuff");
     const parSlot = {};
-    for (const o of f.inventaire) parSlot[o.slot] = o;
-    const eq = f.equipement || {};
+    for (const o of (f && f.inventaire) || []) parSlot[o.slot] = o;
+    const eq = (f && f.equipement) || {};
     const corps = el("div", { classe: "apercu-corps" });
-    corps.append(imageSkin("body", j, 132));
-    const inv = el("div", { classe: "inv-mc", "aria-label": "Inventaire de " + j.nom },
+    if (j) corps.append(imageSkin("body", j, 132));
+    const inv = el("div", { classe: "inv-mc", "aria-label": f ? "Inventaire de " + j.nom : "Lecture de l’inventaire…" },
       el("div", { classe: "inv-haut" },
         el("div", { classe: "grille-inv col" }, ["head", "chest", "legs", "feet"].map((k) => slot(eq[k], false, true))),
         corps,
         el("div", { classe: "grille-inv col", style: "align-self:end" }, slot(eq.offhand, false, true))),
       el("h3", { texte: "Inventaire" }),
       el("div", { classe: "grille-inv" }, Array.from({ length: 27 }, (_, i) => slot(parSlot[i + 9]))),
-      el("div", { classe: "grille-inv barre" }, Array.from({ length: 9 }, (_, i) => slot(parSlot[i], i === f.selection))));
-    vue.replaceChildren(el("div", { classe: "stuff" }, inv));
+      el("div", { classe: "grille-inv barre" }, Array.from({ length: 9 }, (_, i) => slot(parSlot[i], f && i === f.selection))));
+    vue.replaceChildren(el("div", { classe: "stuff" + (f ? "" : " squelette") }, inv));
   }
 
   function dessinerStats(j) {
@@ -907,40 +1000,48 @@
   const DIMENSIONS = { overworld: "Surface", the_nether: "Nether", the_end: "End" };
   const MODES = ["Survie", "Créatif", "Aventure", "Spectateur"];
 
-  async function ouvrirFiche(uuid) {
+  // La fiche avant ses données : chaque bloc à sa taille finale (nom, puces, HUD, tuiles, inventaire
+  // vide), rempli ensuite sur place. Sans joueur connu (lien direct, joueurs pas encore lus) : squelette.
+  const TUILES_FICHE = [["Temps de jeu", "var(--cle-violet)"], ["Morts", "var(--cle-rose)"], ["Créatures", "var(--cle-sarcelle)"]];
+  const tuileFiche = (titre, couleur, valeur) => el("div", { classe: "tuile", style: "--t:" + couleur }, el("h2", { texte: titre }), el("p", { classe: "chiffre" }, valeur));
+  const tuilesStats = (j) => TUILES_FICHE.map(([titre, couleur], i) => tuileFiche(titre, couleur, !j ? barre("55%") : i === 0 ? heures(j.secondes || 0) : entier(i === 1 ? j.morts : j.creatures)));
+  const pucesSquelette = () => [el("span", { classe: "puce squelette", "aria-hidden": "true" }, barre("44px")), el("span", { classe: "puce squelette", "aria-hidden": "true" }, barre("120px"))];
+  function tuileHud() {
+    const cv = el("canvas", { classe: "hud-mc", width: String(182 * 6), height: String(15 * 6), role: "img", "aria-label": "Vie, faim et niveau" });
+    return el("div", { classe: "tuile hud squelette", style: "--t:var(--ok)" }, cv);
+  }
+  function montrerFiche(j) {
     $("page").hidden = true; $("fiche").hidden = false;
     document.querySelector(".onglets").hidden = true;
-    window.scrollTo(0, 0);
+    $("ficheNom").replaceChildren(j ? j.nom.replace(/^\./, "") : barre("180px"));
+    $("ficheCorps").replaceChildren(...(j ? [imageSkin("body", j, 156)] : []));
+    $("ficheLigne").textContent = "";
+    $("fichePuces").replaceChildren(...pucesSquelette());
+    $("ficheTuiles").replaceChildren(tuileHud(), ...tuilesStats(j));
+    dessinerStuff(null, j);
+  }
+
+  let ficheOuverte = null;
+  async function ouvrirFiche(uuid) {
+    // Même joueur (nouvelle sauvegarde du monde) : la page reste où elle est.
+    if (ficheOuverte !== uuid) { ficheOuverte = uuid; window.scrollTo(0, 0); }
     const j = joueurs && !joueurs.erreur && joueurs.joueurs.find((x) => x.uuid === uuid);
-    if (!j) { $("ficheNom").textContent = joueurs ? "Joueur introuvable" : "Chargement…"; return; }
+    if (!j) { montrerFiche(null); if (joueurs) $("ficheNom").textContent = "Joueur introuvable"; return; }
+    montrerFiche(j);
     const nom = j.nom.replace(/^\./, "");
     document.title = nom + " · " + d.nom + " · Cloudex";
-    $("ficheNom").textContent = nom;
-    const corps = $("ficheCorps");
-    corps.replaceChildren(imageSkin("body", j, 156));
     const vert = enJeu(j.nom);
     $("ficheLigne").textContent = (j.bedrock ? "Joueur Bedrock" + (!vert && j.derniere ? " · " : "") : "") + (vert ? "" : j.derniere ? "vu " + ilYa(j.derniere) : "");
-    $("fichePuces").replaceChildren(...(vert ? [el("span", { classe: "puce vert", texte: "En jeu" })] : []));
-    const tuile = (titre, valeur, couleur, jauge) => el("div", { classe: "tuile", style: "--t:" + couleur }, el("h2", { texte: titre }), el("p", { classe: "chiffre", texte: valeur }),
-      jauge != null ? el("div", { classe: "jauge" }, el("i", { style: "width:" + Math.round(Math.max(0, Math.min(1, jauge)) * 100) + "%" })) : null);
-    // Vie, faim et niveau comme le HUD du jeu : cœurs à gauche, cuisses à droite, barre d'expérience
-    // dessous et niveau en vert cerné de noir, avec la police du jeu (font/ascii.png). Positions de Gui.java.
-    const tuileHud = (f) => {
-      const vie = Math.max(0, Math.round(f.vie || 0)), faim = Math.max(0, Math.round(f.faim || 0)), niveau = f.niveau || 0;
-      const cv = el("canvas", { classe: "hud-mc", width: String(182 * 6), height: String(15 * 6), role: "img",
-        "aria-label": "Vie " + (Math.round((f.vie || 0) * 10) / 10).toLocaleString("fr-FR") + " sur " + (f.vieMax || 20) + ", faim " + faim + " sur 20, niveau " + niveau });
-      dessinerHud(cv, vie, faim, niveau, Math.max(0, Math.min(1, f.xp || 0)));
-      return el("div", { classe: "tuile hud", style: "--t:var(--ok)" }, cv);
-    };
-    const tuilesStats = () => [tuile("Temps de jeu", heures(j.secondes || 0), "var(--cle-violet)"), tuile("Morts", entier(j.morts), "var(--cle-rose)"), tuile("Créatures", entier(j.creatures), "var(--cle-sarcelle)")];
-    $("ficheTuiles").replaceChildren(...tuilesStats());
-    $("vueStuff").replaceChildren(el("p", { classe: "vide", texte: "Lecture de l’inventaire…" }));
+    if (vert) $("fichePuces").prepend(el("span", { classe: "puce vert", texte: "En jeu" }));
     dessinerStats(j);
     dessinerProgresFiche(uuid);
     let f;
     try {
       [f] = await Promise.all([lire("joueur", "&uuid=" + encodeURIComponent(uuid)), chargerLangue()]);
     } catch (e) {
+      if (location.hash !== "#joueur/" + uuid) return;
+      $("fichePuces").replaceChildren(...(vert ? [el("span", { classe: "puce vert", texte: "En jeu" })] : []));
+      $("ficheTuiles").firstChild.classList.remove("squelette");
       $("vueStuff").replaceChildren(el("p", { classe: "vide", texte: "L’inventaire n’a pas pu être lu." }));
       return;
     }
@@ -949,9 +1050,12 @@
     $("fichePuces").replaceChildren(...(vert ? [el("span", { classe: "puce vert", texte: "En jeu" })] : []),
       el("span", { classe: "puce", texte: MODES[f.mode] || "Survie" }),
       el("span", { classe: "puce", texte: f.pos ? "X " + f.pos[0] + " · Y " + f.pos[1] + " · Z " + f.pos[2] : dim, title: dim }));
-    $("ficheTuiles").replaceChildren(
-      tuileHud(f),
-      ...tuilesStats());
+    // Vie, faim et niveau comme le HUD du jeu : cœurs à gauche, cuisses à droite, barre d'expérience
+    // dessous et niveau en vert cerné de noir, avec la police du jeu (font/ascii.png). Positions de Gui.java.
+    const hud = $("ficheTuiles").firstChild, cv = hud.querySelector("canvas");
+    const vie = Math.max(0, Math.round(f.vie || 0)), faim = Math.max(0, Math.round(f.faim || 0)), niveau = f.niveau || 0;
+    cv.setAttribute("aria-label", "Vie " + (Math.round((f.vie || 0) * 10) / 10).toLocaleString("fr-FR") + " sur " + (f.vieMax || 20) + ", faim " + faim + " sur 20, niveau " + niveau);
+    dessinerHud(cv, vie, faim, niveau, Math.max(0, Math.min(1, f.xp || 0))).finally(() => hud.classList.remove("squelette"));
     dessinerStuff(f, j);
   }
 
@@ -1024,13 +1128,14 @@
   function route() {
     const m = /^#joueur\/([0-9a-f-]{36})$/.exec(location.hash);
     if (m && d) { choisirOnglet(true); ouvrirFiche(m[1]); return; }
+    ficheOuverte = null;
     if (!$("fiche").hidden) { $("fiche").hidden = true; $("page").hidden = false; document.querySelector(".onglets").hidden = false; if (d) document.title = d.nom + " · Cloudex"; }
   }
   window.addEventListener("hashchange", route);
   // ---------- progrès ----------
   // Progrès du jeu (advancements) lus dans le monde : les grandes étapes, avec qui les a faites en
   // premier, puis la liste de chacun dans sa fiche. Titres en français et icônes de mcasset.
-  let progres = null, carteDonnees = null, cleMonde = null;
+  let progres = null, carteDonnees = null, cleMonde = null, mondeLu = false;
   // Tous les progrès du jeu (Minecraft 26.3, data/minecraft/advancement du client.jar), dans l'ordre
   // de leur arbre : [id, icône, cadre (0 tâche, 1 but, 2 défi), caché]. Un progrès caché n'apparaît
   // que si quelqu'un l'a fait, comme en jeu.
@@ -1246,6 +1351,7 @@
     liste.replaceChildren();
     if (!c) return;
     const ici = (c.reperes || []).filter((r) => r.dim === vue.dim);
+    if (vue.dim === "overworld") retenir("reperes", Math.max(1, ici.length));
     if (!ici.length) liste.append(el("li", { classe: "reperes-vide", texte: "Aucun repère ici pour l’instant." }));
     for (const r of ici) {
       const pos = [r.x, r.y, r.z];
@@ -1268,8 +1374,9 @@
 
   function dessinerCarteTout() {
     const c = carteDonnees;
-    if (!c || d.jeu === "sotf") { $("carte").hidden = true; return; }
+    if (!c || d.jeu === "sotf") { $("carte").hidden = true; if (d.jeu !== "sotf" && d.generation) retenir("carte", false); return; }
     $("carte").hidden = false;
+    retenir("carte", true);
     // Les trois dimensions, toujours : un onglet vide dit que personne n'y est allé.
     $("dimensions").replaceChildren(...["overworld", "the_nether", "the_end"].map((x) => {
       const b = el("button", { type: "button", role: "tab", "data-dim": x, "aria-selected": String(x === vue.dim), texte: NOMS_DIM[x] });
@@ -1381,10 +1488,15 @@
   }
 
   async function chargerMonde() {
-    if (d.jeu === "sotf" || !d.generation || cleMonde === d.generation) return;
+    if (d.jeu === "sotf" || !d.generation) {
+      // Pas de monde à lire : les places gardées pour la carte et les progrès s'en vont.
+      if (!mondeLu) { mondeLu = true; dessinerProgres(); dessinerCarteTout(); if (joueurs && !joueurs.erreur) dessinerJoueurs(); }
+      return;
+    }
+    if (cleMonde === d.generation) return;
     cleMonde = d.generation;
     const [p, c] = await Promise.all([lire("progres").catch(() => null), lire("carte").catch(() => null), chargerLangue()]);
-    progres = p; carteDonnees = c;
+    progres = p; carteDonnees = c; mondeLu = true;
     vue.ajustee = {};
     dessinerProgres();
     dessinerCarteTout();
@@ -1407,6 +1519,7 @@
   }
 
   async function rafraichir() {
+    const premier = !d;
     try {
       d = await lire("serveur");
     } catch (e) {
@@ -1419,6 +1532,8 @@
       }
       return;
     }
+    // Premier état d'un serveur d'un autre jeu que prévu : les squelettes prennent sa forme.
+    if (premier && !joueurs && (forme.jeu || "minecraft") !== (d.jeu || "minecraft")) { squelettesJoueurs(); squelettesMonde(); }
     dessinerEtat();
     if (joueurs) dessinerJoueurs();
     chargerJoueurs();
@@ -1477,6 +1592,8 @@
 
   const minuterie = setInterval(() => { if (!document.hidden) rafraichir(); }, SONDAGE);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) rafraichir(); });
+  squelettesEtat(); squelettesJoueurs(); squelettesMonde();
+  if (/^#joueur\/[0-9a-f-]{36}$/.test(location.hash)) montrerFiche(null);
   rafraichir();
 })();
 </script>
