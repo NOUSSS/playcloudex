@@ -83,11 +83,7 @@
   .icone-serveur { width: 104px; height: 104px; flex: none; padding: 4px; border-radius: 8px; background: var(--ruban); border: 2px solid var(--cle); box-shadow: 0 10px 28px rgba(0, 0, 0, .55); }
   .icone-serveur img { width: 100%; height: 100%; display: block; border-radius: 4px; image-rendering: pixelated; }
   .banniere h1.dymo { font-size: 34px; line-height: 42px; padding: 2px 14px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-  .banniere-ligne { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; color: var(--texte-2); font-weight: 600; text-shadow: 0 1px 2px rgba(0, 0, 0, .8); }
-  .banniere-ligne span { display: inline-flex; align-items: center; gap: 6px; }
-  .banniere-ligne .point { width: 8px; height: 8px; border-radius: 50%; background: var(--texte-3); }
-  .banniere-ligne .point.vert { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent); }
-  .banniere-ligne .point.cle { background: var(--cle); }
+  .banniere-ligne { margin-top: 12px; color: var(--texte-2); font-weight: 600; text-shadow: 0 1px 2px rgba(0, 0, 0, .8); }
   /* Le nom du serveur passe dans la barre du haut une fois la bannière dépassée. */
   .haut .dymo { transition: opacity .2s; }
   .haut.sous-banniere .dymo { opacity: 0; pointer-events: none; }
@@ -236,9 +232,6 @@
   .stats-liste div { background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; padding: 12px 14px; }
   .stats-liste dt { color: var(--texte-3); font-size: 12px; }
   .stats-liste dd { font-family: var(--dymo); font-weight: 800; font-size: 22px; line-height: 28px; margin-top: 2px; }
-  .note { color: var(--texte-3); font-size: 12px; margin-top: 12px; }
-  .bas { max-width: 1320px; margin: 0 auto; padding: 20px var(--marge) 32px; color: var(--texte-3); font-size: 12px; border-top: 2px solid var(--filet); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
-  .bas a { color: var(--texte-2); }
 
   .absent { max-width: 560px; margin: 12vh auto; text-align: center; color: var(--texte-2); }
   .absent h1 { font-family: var(--dymo); font-size: 28px; color: var(--texte); margin-bottom: 8px; }
@@ -393,10 +386,6 @@
   <div id="vueStats" hidden></div>
 </main>
 
-<footer class="bas">
-  <span>Les joueurs sont lus dans la dernière sauvegarde envoyée au cloud, toutes les 15&nbsp;minutes pendant qu’on joue.</span>
-  <a href="https://cloudex.exemple.com/">Cloudex</a>
-</footer>
 
 <script>
 (() => {
@@ -497,7 +486,7 @@
 
     const enLigne = h && h.etat === "enligne" ? (sotf ? 1 : h.joueurs.length) : 0;
     $("enLigne").textContent = h && h.etat === "enligne" ? String(enLigne) : "0";
-    $("enLigneSous").textContent = h && h.etat === "enligne" && !sotf ? (h.joueurs.length ? h.joueurs.join(", ") : "personne pour l’instant") : sotf && h ? "l’hôte et ses invités" : "serveur éteint";
+    $("enLigneSous").textContent = h && h.etat === "enligne" && !sotf ? (h.joueurs.length ? h.joueurs.join(", ") : "personne pour l’instant") : sotf && h ? "l’hôte et ses invités" : " ";
 
     // Rejoindre : adresses, et comment héberger.
     const a = d.adresses || {}, liste = $("adresses");
@@ -516,7 +505,7 @@
     if (sotf) liste.append(el("p", { classe: "vide", texte: h && h.etat === "enligne" ? "La partie tourne chez " + h.pseudo + " : rejoins-la depuis Sons of the Forest, dans ses amis Steam." : "Personne n’héberge la partie pour l’instant." }));
     else if (!liste.children.length) liste.append(el("p", { classe: "vide", texte: "Ce serveur n’a pas encore d’adresse publique." }));
     $("hebergerTexte").textContent = !h
-      ? (sotf ? "Personne n’héberge : lance la partie depuis l’appli, elle l’installe dans le jeu avec ton personnage." : "Personne n’héberge : lance-le depuis l’appli, il démarre sur ton PC à la même adresse.")
+      ? (sotf ? "Lance la partie depuis l’appli, elle l’installe dans le jeu avec ton personnage." : "Le serveur démarre sur ton PC, à la même adresse.")
       : h.etat === "enligne" && !sotf ? h.pseudo + " l’héberge. Pour le prendre à ton tour, demande-lui de passer la main, puis « Prendre le relais » dans l’appli."
       : h.pseudo + " a la clé. Elle sera libre quand il aura fini.";
 
@@ -528,17 +517,10 @@
   // ---------- bannière ----------
   let iconeChargee = false, panoramaVersion = null;
   function dessinerBanniere() {
-    const sotf = d.jeu === "sotf", h = d.hebergeur, a = d.adresses || {};
+    const sotf = d.jeu === "sotf";
     $("banniereNom").textContent = d.nom;
     const monde = joueurs && joueurs.monde;
-    const enLigne = h && h.etat === "enligne";
-    const morceaux = [
-      el("span", null, el("i", { classe: "point" + (enLigne ? " vert" : h ? " cle" : ""), "aria-hidden": "true" }),
-        enLigne ? (sotf ? "En jeu chez " + h.pseudo : "En ligne chez " + h.pseudo) : h ? h.pseudo + " a la clé" : "Libre"),
-      el("span", { texte: sotf ? "Sons of the Forest" : "Minecraft" + (monde && monde.version ? " " + monde.version : "") }),
-    ];
-    if (!sotf && a.java) morceaux.push(el("span", { texte: a.java }));
-    $("banniereLigne").replaceChildren(...morceaux);
+    $("banniereLigne").textContent = sotf ? "Sons of the Forest" : "Minecraft" + (monde && monde.version ? " " + monde.version : "");
     if (!iconeChargee) {
       iconeChargee = true;
       const img = $("iconeServeur"), repli = "/api/icone?nom=Grass_Block";
@@ -582,11 +564,11 @@
     const monde = j && j.monde;
     $("tuile3Titre").textContent = "Jour en jeu";
     $("tuile3").textContent = monde && monde.jour ? "J" + entier(monde.jour) : "–";
-    $("tuile3Sous").textContent = monde && monde.version ? "Minecraft " + monde.version : " ";
+    $("tuile3Sous").textContent = " ";
     const total = j && !j.erreur ? j.joueurs.reduce((t, x) => t + (x.secondes || 0), 0) : 0;
     $("tuile4Titre").textContent = "Temps de jeu";
     $("tuile4").textContent = j && !j.erreur ? heures(total) : "–";
-    $("tuile4Sous").textContent = j && !j.erreur ? "à " + pluriel(j.joueurs.length, "joueur") : " ";
+    $("tuile4Sous").textContent = " ";
   }
 
   // ---------- joueurs ----------
@@ -675,7 +657,6 @@
     const evt = (qui, couleur, ...texte) => evts.push({ qui, couleur, texte });
     if (h) {
       if (h.passage && h.passage.candidat) evt(h.passage.candidat, "var(--attente)", nomFort(h.passage.candidat), " prend le relais de " + h.pseudo, el("time", { texte: ilYa(h.passage.depuis, d.maintenant) }));
-      evt(h.pseudo, "var(--ok)", nomFort(h.pseudo), h.etat === "enligne" ? (sotf ? " héberge la partie" : " héberge le serveur") : " a pris la clé", el("time", { texte: "depuis " + duree(d.maintenant - h.depuis) }));
     }
     for (const e of d.envies || []) evt(e.pseudo, "var(--cle-jaune)", nomFort(e.pseudo), " veut jouer", el("time", { texte: ilYa(e.quand, d.maintenant) }));
     const tours = [];
@@ -804,8 +785,7 @@
       el("h3", { texte: "Inventaire" }),
       el("div", { classe: "grille-inv" }, Array.from({ length: 27 }, (_, i) => slot(parSlot[i + 9]))),
       el("div", { classe: "grille-inv barre" }, Array.from({ length: 9 }, (_, i) => slot(parSlot[i], i === f.selection))));
-    vue.replaceChildren(el("div", { classe: "stuff" }, inv),
-      el("p", { classe: "note", texte: "Lu dans la dernière sauvegarde du monde. Le coffre de l’Ender reste privé." }));
+    vue.replaceChildren(el("div", { classe: "stuff" }, inv));
   }
 
   function dessinerStats(j) {
@@ -831,7 +811,7 @@
     const corps = $("ficheCorps");
     corps.replaceChildren(imageSkin("body", j, 156));
     const vert = enJeu(j.nom);
-    $("ficheLigne").textContent = (j.bedrock ? "Joueur Bedrock · " : "") + (vert ? "en jeu en ce moment" : j.derniere ? "vu " + ilYa(j.derniere) : "");
+    $("ficheLigne").textContent = (j.bedrock ? "Joueur Bedrock" + (!vert && j.derniere ? " · " : "") : "") + (vert ? "" : j.derniere ? "vu " + ilYa(j.derniere) : "");
     $("fichePuces").replaceChildren(...(vert ? [el("span", { classe: "puce vert", texte: "En jeu" })] : []));
     const tuile = (titre, valeur, couleur, jauge) => el("div", { classe: "tuile", style: "--t:" + couleur }, el("h2", { texte: titre }), el("p", { classe: "chiffre", texte: valeur }),
       jauge != null ? el("div", { classe: "jauge" }, el("i", { style: "width:" + Math.round(Math.max(0, Math.min(1, jauge)) * 100) + "%" })) : null);
