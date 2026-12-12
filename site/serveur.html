@@ -1590,8 +1590,10 @@
     dessinerProgres();
     dessinerCarteTout();
     if (joueurs && !joueurs.erreur) dessinerJoueurs();
-    const m = /^#joueur\/([0-9a-f-]{36})$/.exec(location.hash);
-    if (m) dessinerProgresFiche(m[1]);
+    const m = /^#joueur\/([0-9a-f-]{36}|\.?\w{1,16})$/.exec(location.hash);
+    const sans = (t) => String(t).replace(/^\./, "").toLowerCase();
+    const j = m && joueurs && !joueurs.erreur && joueurs.joueurs.find((x) => x.uuid === m[1] || sans(x.nom) === sans(m[1]));
+    if (j) dessinerProgresFiche(j.uuid);
   }
 
   // ---------- chargement ----------
