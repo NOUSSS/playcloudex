@@ -43,6 +43,20 @@
     return a ? { hebergeur: a.hebergeur, joueurs: a.joueurs.length, relais: false } : { hebergeur: null, envie: null };
   };
 
+  // Qui peut entrer : une demande, un pote d'un nouvel endroit, la liste (comme --apercu).
+  const t0 = Date.now();
+  const acces = {
+    actif: true,
+    demandes: [{ pseudo: "Kevin_92", sorte: "nouveau", quand: t0 - 60000 }, { pseudo: "Tom", sorte: "endroit", quand: t0 - 240000 }],
+    joueurs: [
+      { pseudo: ".lucas889", bedrock: true, endroits: 0, appli: false, par: "déjà venu", quand: t0 },
+      { pseudo: "Lucas_mc", bedrock: false, endroits: 2, appli: false, par: "Kenzo92", quand: t0 },
+      { pseudo: "Kenzo92", bedrock: false, endroits: 2, appli: true, par: "appli", quand: t0 },
+      { pseudo: "Tom", bedrock: false, endroits: 1, appli: false, par: "déjà venu", quand: t0 },
+    ],
+    refuses: [{ pseudo: "xX_Raider_Xx", par: "Kenzo92", quand: t0 - 86400000 }],
+  };
+
   function envoyerEtat() {
     const m = mode(), a = actuel && autres[actuel.id];
     const sotf = actuel && actuel.jeu === "sotf";
@@ -54,7 +68,7 @@
       maxJoueurs: 20, debut: m === "autre" ? a.depuis : m === "moi" && etatLocal === "enligne" ? debut : 0,
       playit: { etat: m === "moi" ? "ok" : "" }, sauvegarde: "12/12/2026 à 09:48",
       hebergeur: m === "autre" ? a.hebergeur : null, passage: null, reserve: null, relais: false, precharge: false,
-      envies: [], fermeture: false, pseudo: "Kenzo92",
+      envies: [], acces: sotf ? null : acces, fermeture: false, pseudo: "Kenzo92",
       nuage: { pret: true, erreur: null, majMonde: maintenant() - 2 * 3600000, parQui: "Tom", majPersonnages: 0 },
       progression, alerte: null, envoiRate: false, maj: false,
       plugins: actuel && actuel.id === "principal" ? ["Geyser 2.12.0 (build 1265)", "ViaVersion 5.12.1"] : null,
@@ -79,6 +93,22 @@
   }
 
   const actions = {
+    acces: ({ pseudo, decision }) => {
+      const cle = pseudo.toLowerCase(), d = acces.demandes.find((x) => x.pseudo.toLowerCase() === cle);
+      acces.demandes = acces.demandes.filter((x) => x !== d);
+      if (decision === "accepter") {
+        acces.refuses = acces.refuses.filter((x) => x.pseudo.toLowerCase() !== cle);
+        if (!acces.joueurs.some((j) => j.pseudo.toLowerCase() === cle))
+          acces.joueurs.push({ pseudo, bedrock: pseudo.startsWith("."), endroits: 1, appli: false, par: "Kenzo92", quand: Date.now() });
+      } else if (decision === "refuser" && !(d && d.sorte === "endroit")) {
+        acces.refuses.unshift({ pseudo, par: "Kenzo92", quand: Date.now() });
+      } else if (decision === "retirer") {
+        acces.joueurs = acces.joueurs.filter((j) => j.pseudo.toLowerCase() !== cle);
+      }
+      acces.joueurs.sort((x, y) => x.pseudo.localeCompare(y.pseudo, "fr", { sensitivity: "base" }));
+      journal("[Appli] " + pseudo + " : " + decision + " (aperçu, rien n'est envoyé).");
+      envoyerEtat();
+    },
     pret() {
       envoyerEtat();
       poster({ type: "console", lignes: historique.slice() });

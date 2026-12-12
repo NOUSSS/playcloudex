@@ -581,7 +581,9 @@ namespace SurvieGifi
         bool codeRefuse;                        // le Worker ne reconnaît plus le code de ce serveur
         bool migration;                         // installation d'avant les codes : on récupère le code de son serveur
         bool migrationEnCours, autresEnCours, autoLance;
-        DateTime prochaineMigration, prochainesInfos, prochainsAutres;
+        DateTime prochaineMigration, prochainesInfos, prochainsAutres, prochainSignalAcces;
+        bool accesEnCours;                                              // l'appli se signale au relais (qui peut entrer)
+        readonly HashSet<string> demandesVues = new HashSet<string>();  // demandes d'entrée déjà signalées
         readonly Dictionary<string, object> etatsAutres = new Dictionary<string, object>();   // id → résumé (liste des serveurs)
         bool personnagesEnCours;                // Sons of the Forest : envoi du personnage de ce joueur (EnvoiPersonnages)
         DateTime prochainsPersonnages;
@@ -838,6 +840,9 @@ namespace SurvieGifi
                 case "renoncer":
                     Renoncer();
                     break;
+                case "acces":
+                    DeciderAcces(Json.Texte(message, "pseudo"), Json.Texte(message, "decision"));
+                    break;
                 case "reessayerEnvoi":
                     ReessayerEnvoi();
                     break;
@@ -1016,6 +1021,8 @@ namespace SurvieGifi
                 { "precharge", prechargeEnCours },
                 // Ceux qui ont essayé de rejoindre le serveur éteint (par le relais), quand personne ne l'héberge.
                 { "envies", mode == "libre" && !EstSotf ? Envies(distant).ToArray() : new object[0] },
+                // Qui peut entrer : liste des joueurs acceptés, demandes en attente (jamais d'IP).
+                { "acces", EstSotf ? null : Json.Dico(distant, "acces") },
                 // L'appli se fermera d'elle-même à la fin de l'arrêt ou de l'envoi : la page
                 // demande de ne pas la tuer entre-temps (monde à moitié envoyé, place gardée).
                 { "fermeture", (fermetureDemandee || fermerApresPassage || options.FermerApres)
@@ -1632,7 +1639,7 @@ namespace SurvieGifi
                     {
                         var r = await Task.Run(() => Nuage.Appeler("GET", "/etat", null, null, null, 15000, s.Code));
                         resume = Resume(r.Donnees);
-                        if (!s.Sotf) SignalerEnvies(s.Id, r.Donnees);
+                        if (!s.Sotf) { SignalerEnvies(s.Id, r.Donnees); SignalerDemandes(s.Id, r.Donnees); }
                     }
                     catch (ServeurSupprimeException ex) { ServeurSupprime(s, ex.Nom); continue; }
                     catch (AccesRefuseException) { resume = new Dictionary<string, object> { { "erreur", "code" } }; }
@@ -1810,18 +1817,140 @@ namespace SurvieGifi
         static Dictionary<string, object> Resume(Dictionary<string, object> d)
         {
             var h = Json.Dico(d, "hebergeur");
+            var demande = Json.Dicos(Json.Dico(d, "acces"), "demandes").FirstOrDefault();
+            string qui = demande != null ? Json.Texte(demande, "pseudo") : null;
             if (h == null)
             {
                 var envie = Envies(d).FirstOrDefault() as Dictionary<string, object>;
-                return new Dictionary<string, object> { { "hebergeur", null }, { "envie", envie != null ? envie["pseudo"] : null } };
+                return new Dictionary<string, object> { { "hebergeur", null }, { "envie", envie != null ? envie["pseudo"] : null }, { "demande", qui } };
             }
             var p = Json.Dico(h, "passage");
             return new Dictionary<string, object>
             {
                 { "hebergeur", new Dictionary<string, object> { { "pseudo", Json.Texte(h, "pseudo") }, { "etat", Json.Texte(h, "etat") } } },
                 { "joueurs", Json.Textes(h, "joueurs").Count },
-                { "relais", p != null && Json.Dico(p, "candidat") == null }
+                { "relais", p != null && Json.Dico(p, "candidat") == null },
+                { "demande", qui }
             };
+        }
+
+        // ---------------------------------------------------------------- qui peut entrer
+
+        // Une demande d'entrée qu'on n'avait pas encore vue : la fenêtre clignote, et si ce PC
+        // héberge ce serveur, ceux qui jouent la voient passer dans le chat.
+        void SignalerDemandes(string id, Dictionary<string, object> d)
+        {
+            bool nouvelle = false;
+            foreach (var e in Json.Dicos(Json.Dico(d, "acces"), "demandes"))
+            {
+                string pseudo = Json.Texte(e, "pseudo");
+                if (string.IsNullOrEmpty(pseudo) || !demandesVues.Add(id + "|" + pseudo.ToLowerInvariant() + "|" + Json.Nombre(e, "quand"))) continue;
+                nouvelle = true;
+                bool endroit = Json.Texte(e, "sorte") == "endroit";
+                Journal("[Appli] " + pseudo + (endroit ? " se connecte à " + NomServeur(id) + " depuis un nouvel endroit"
+                    : " demande à entrer sur " + NomServeur(id)) + " : accepte ou refuse en haut de la page du serveur.");
+                if (actuel != null && actuel.Id == id && jeton != null && serveur != null && !serveur.HasExited && entreeServeur != null)
+                {
+                    string texte = endroit ? pseudo + " se connecte depuis un nouvel endroit. " : pseudo + " demande à entrer sur le serveur. ";
+                    string tellraw = "tellraw @a [\"\",{\"text\":\"[Cloudex] \",\"color\":\"gold\"},{\"text\":" + JsonAscii(texte)
+                        + "},{\"text\":" + JsonAscii("Accepte-le ou refuse-le dans l'appli Cloudex.") + ",\"color\":\"gray\"}]";
+                    try { entreeServeur.WriteLine(tellraw); } catch { }
+                }
+            }
+            if (nouvelle) Clignoter();
+        }
+
+        // Texte JSON sans caractère hors ASCII (\u00e9…) : la console du serveur le lit quel que soit l'encodage.
+        static string JsonAscii(string texte)
+        {
+            var sb = new StringBuilder("\"");
+            foreach (char c in texte)
+            {
+                if (c == '"' || c == '\\') sb.Append('\\').Append(c);
+                else if (c < 32 || c > 126) sb.Append("\\u").Append(((int)c).ToString("x4"));
+                else sb.Append(c);
+            }
+            return sb.Append('"').ToString();
+        }
+
+        // Accepter, refuser ou retirer un joueur (bouton de la page).
+        async void DeciderAcces(string pseudo, string decision)
+        {
+            var s = actuel;
+            if (s == null || string.IsNullOrEmpty(pseudo)) return;
+            if (apercu) { Journal("[Appli] Aperçu : " + decision + " " + pseudo + " (rien n'est envoyé)."); return; }
+            try
+            {
+                var r = await Task.Run(() => Nuage.Appeler("POST", "/acces/decider", new Dictionary<string, object>
+                    { { "pseudo", pseudo }, { "decision", decision }, { "par", moi.Pseudo } }, null, null, 15000, s.Code));
+                if (r.Code != 200) { Journal("[Appli] Le cloud n'a pas pris en compte ce choix (" + r.Code + ")."); return; }
+                if (s != actuel) return;
+                Journal("[Appli] " + pseudo + (decision == "accepter" ? " peut entrer sur " : decision == "refuser" ? " est refusé sur " : " est retiré de la liste de ") + s.Nom + ".");
+                // Retiré ou refusé alors qu'il joue sur ce PC : il sort tout de suite.
+                if (decision != "accepter" && jeton != null && serveur != null && !serveur.HasExited && entreeServeur != null
+                    && joueurs.Any(j => string.Equals(j, pseudo, StringComparison.OrdinalIgnoreCase)))
+                    try { entreeServeur.WriteLine("kick " + pseudo + " Tu n'es plus sur la liste de ce serveur."); } catch { }
+                if (jeton == null) MajDistant(r.Donnees);
+                else { var a = Json.Dico(r.Donnees, "acces"); if (a != null && distant != null) distant["acces"] = a; }
+                EnvoyerEtat();
+            }
+            catch (Exception ex) { Journal("[Appli] Choix non envoyé : " + ex.Message); }
+        }
+
+        // Toutes les 5 minutes, l'appli se signale au relais pour chaque serveur Minecraft de la liste :
+        // un pseudo qui se connecte depuis la même connexion internet entre sans demande.
+        async void SignalerAuRelais()
+        {
+            if (accesEnCours || apercu) return;
+            accesEnCours = true;
+            prochainSignalAcces = DateTime.Now.AddMinutes(5);
+            try
+            {
+                foreach (var s in MesServeurs.Liste.Where(x => !x.Sotf).ToList())
+                {
+                    try
+                    {
+                        string pseudo = moi.Pseudo;
+                        var r = await Task.Run(() => Nuage.Appeler("POST", "/acces/jeton", new Dictionary<string, object> { { "pseudo", pseudo } }, null, null, 15000, s.Code));
+                        string jetonIci = Json.Texte(r.Donnees, "jeton"), hote = Json.Texte(r.Donnees, "hote");
+                        int port = (int)Json.Nombre(r.Donnees, "port");
+                        if (r.Code != 200 || string.IsNullOrEmpty(jetonIci) || string.IsNullOrEmpty(hote) || port <= 0) continue;
+                        await Task.Run(() => Nuage.SignalerParRelais(hote, port, jetonIci));
+                    }
+                    catch { }   // ancien Worker, relais injoignable : on réessaiera
+                }
+            }
+            finally { accesEnCours = false; }
+        }
+
+        // Un joueur Bedrock (Floodgate : pseudo précédé d'un point) ne passe pas par l'aiguilleur du
+        // relais, ni un joueur Java d'un serveur sans relais : l'appli qui héberge le compare à la
+        // liste et l'expulse s'il n'y est pas. Sa demande attend dans les applis, comme les autres.
+        async void VerifierEntree(string nom)
+        {
+            var s = actuel;
+            if (s == null || s.Sotf || string.IsNullOrEmpty(nom) || apercu) return;
+            if (!nom.StartsWith(".") && s.SurRelais) return;   // Java par le relais : déjà vérifié
+            if (string.Equals(nom, moi.Pseudo, StringComparison.OrdinalIgnoreCase)) return;
+            Dictionary<string, object> acces;
+            try { acces = Json.Dico((await Task.Run(() => Nuage.Appeler("GET", "/etat", null, null, null, 15000, s.Code))).Donnees, "acces"); }
+            catch { return; }   // cloud injoignable : on laisse jouer
+            if (s != actuel || acces == null || !Json.Vrai(acces, "actif")) return;
+            Func<string, bool> dans = cle => Json.Dicos(acces, cle).Any(j => string.Equals(Json.Texte(j, "pseudo"), nom, StringComparison.OrdinalIgnoreCase));
+            if (dans("joueurs")) return;
+            bool refuse = dans("refuses");
+            string message = refuse ? "Ta demande pour rejoindre ce serveur a été refusée."
+                : "Demande envoyée à " + s.Nom + " : tu n'es pas encore sur la liste. Demande à un pote qui a l'appli Cloudex d'appuyer sur Accepter, puis reconnecte-toi.";
+            if (jeton != null && serveur != null && !serveur.HasExited && entreeServeur != null)
+                try { entreeServeur.WriteLine("kick " + nom + " " + message); } catch { }
+            Journal("[Appli] " + nom + " n'est pas sur la liste de " + s.Nom + " : expulsé" + (refuse ? " (refusé)." : ", sa demande attend dans Cloudex."));
+            if (refuse) return;
+            try
+            {
+                var r = await Task.Run(() => Nuage.Appeler("POST", "/acces/demande", new Dictionary<string, object> { { "pseudo", nom } }, null, null, 15000, s.Code));
+                if (s == actuel && jeton != null && Json.Dico(r.Donnees, "acces") != null && distant != null) { distant["acces"] = Json.Dico(r.Donnees, "acces"); EnvoyerEtat(); }
+            }
+            catch { }
         }
 
         void EnvoyerConsole()
@@ -2074,6 +2203,22 @@ namespace SurvieGifi
                 EnvoyerEtat();
                 return;
             }
+            // Qui peut entrer : une demande, un pote d'un nouvel endroit, la liste.
+            {
+                long t = Epoque();
+                Func<string, string, long, Dictionary<string, object>> demande = (pseudo, sorte, minutes) =>
+                    new Dictionary<string, object> { { "pseudo", pseudo }, { "sorte", sorte }, { "quand", t - minutes * 60000 } };
+                Func<string, int, bool, string, Dictionary<string, object>> joueur = (pseudo, endroits, appli, par) =>
+                    new Dictionary<string, object> { { "pseudo", pseudo }, { "bedrock", pseudo.StartsWith(".") }, { "endroits", endroits }, { "appli", appli }, { "par", par }, { "quand", t - 3600000 } };
+                if (distant == null) distant = new Dictionary<string, object>();
+                distant["acces"] = new Dictionary<string, object>
+                {
+                    { "actif", true },
+                    { "demandes", new object[] { demande("Kevin_92", "nouveau", 1), demande("Tom", "endroit", 4) } },
+                    { "joueurs", new object[] { joueur(".lucas889", 0, false, "déjà venu"), joueur("Kenzo92", 2, true, "appli"), joueur("Tom", 1, false, "déjà venu"), joueur("Lucas_mc", 2, false, "Kenzo92") } },
+                    { "refuses", new object[] { new Dictionary<string, object> { { "pseudo", "xX_Raider_Xx" }, { "par", "Kenzo92" }, { "quand", t - 86400000 } } } },
+                };
+            }
             adresseJava = "exemple-tunnel.tun.ply.gg:65397";
             bedrockHote = "exemple.wdn.gg";
             bedrockPort = "443";
@@ -2097,6 +2242,7 @@ namespace SurvieGifi
             var t = DateTime.Now;
             if (migration && t >= prochaineMigration) MigrerConnexion();
             if (MesServeurs.Liste.Count > (actuel == null ? 0 : 1) && t >= prochainsAutres) SonderAutres();
+            if (t >= prochainSignalAcces) SignalerAuRelais();
             if (actuel == null)
             {
                 // Pas encore de serveur : l'appli peut quand même se mettre à jour avec l'ancienne clé.
@@ -2203,6 +2349,7 @@ namespace SurvieGifi
         {
             if (d == null || !d.ContainsKey("generation")) return;
             distant = d;
+            if (actuel != null && !actuel.Sotf) SignalerDemandes(actuel.Id, d);
             var h = Hebergeur();
             if (relais)
             {
@@ -3488,6 +3635,7 @@ namespace SurvieGifi
             {
                 change = joueurs.Add(m.Groups[1].Value);
                 activite = true;
+                VerifierEntree(m.Groups[1].Value);
             }
             m = Quitte.Match(ligne);
             if (m.Success)
