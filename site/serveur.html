@@ -62,7 +62,7 @@
   .onglets { display: flex; gap: 4px; margin-left: auto; }
   .onglets a { padding: 6px 12px; border-radius: 4px; text-decoration: none; color: var(--texte-2); font-weight: 600; transition: background-color .12s, color .12s; }
   .onglets a:hover { background: var(--survol); color: var(--texte); }
-  .onglets a[aria-current] { background: var(--survol); color: var(--texte); box-shadow: inset 0 -2px 0 var(--cle); }
+  .onglets a[aria-current] { background: var(--survol); color: var(--texte); }
   .bouton { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 4px; border: 1px solid var(--bord); background: transparent; color: var(--texte); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; white-space: nowrap; transition: background-color .12s; }
   .bouton:hover { background: var(--survol); }
   .bouton.principal { background: var(--cle); border-color: var(--cle); color: var(--encre); }
@@ -114,7 +114,10 @@
   .classement li:first-child { border-top: 0; }
   .classement .rang { font-family: var(--dymo); font-weight: 800; color: var(--texte-3); }
   .classement li:first-child .rang { color: var(--cle); }
-  .classement .qui { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .classement .qui { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .classement .qui > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mini-tete { position: relative; width: 22px; height: 22px; flex: none; border-radius: 4px; background: var(--mur); display: grid; place-items: center; overflow: hidden; font-size: 11px; font-weight: 700; color: var(--texte-2); }
+  .mini-tete img, .pastille img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; image-rendering: pixelated; }
   .classement .val { font-weight: 700; }
 
   /* Rejoindre */
@@ -135,8 +138,8 @@
   .fil-tete { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 0 6px; }
   .fil-tete h2 { font-size: 16px; font-weight: 700; }
   .evenement { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px; padding: 10px 0; border-top: 1px solid var(--filet); }
-  .pastille { width: 32px; height: 32px; border-radius: 50%; background: var(--mur); display: grid; place-items: center; font-weight: 700; color: var(--texte-2); position: relative; }
-  .pastille::after { content: ""; position: absolute; right: -2px; bottom: -2px; width: 11px; height: 11px; border-radius: 50%; background: var(--p, var(--bord)); border: 2px solid var(--tableau); }
+  .pastille { width: 32px; height: 32px; border-radius: 6px; background: var(--mur); display: grid; place-items: center; font-weight: 700; color: var(--texte-2); position: relative; }
+  .pastille::after { content: ""; position: absolute; right: -2px; bottom: -2px; width: 11px; height: 11px; border-radius: 50%; background: var(--p, var(--bord)); border: 2px solid var(--tableau); z-index: 1; }
   .evenement p { line-height: 19px; }
   .evenement b { font-weight: 700; }
   .evenement time { display: block; color: var(--texte-3); font-size: 12px; line-height: 16px; margin-top: 2px; }
@@ -159,12 +162,17 @@
   .tuiles.six { grid-template-columns: repeat(6, minmax(0, 1fr)); margin-top: 16px; }
   .tuiles.six .tuile { min-height: 92px; padding: 14px 16px; }
   .tuiles.six .chiffre { font-size: 28px; line-height: 32px; }
+  /* Vie et faim comme dans le jeu : 10 cœurs, 10 cuisses (la faim se vide de gauche à droite, comme en jeu). */
+  .icones-mc { display: grid; grid-template-columns: repeat(10, minmax(0, 18px)); gap: 2px; margin-top: 12px; }
+  .icones-mc.faim { direction: rtl; }
+  .icones-mc span { aspect-ratio: 1; background-size: 100% 100%; image-rendering: pixelated; }
+  .tuile .sous { margin-top: 8px; font-size: 13px; line-height: 18px; color: var(--texte-2); font-variant-numeric: tabular-nums; }
   .jauge { height: 6px; border-radius: 3px; background: var(--puits); margin-top: 8px; overflow: hidden; }
   .jauge i { display: block; height: 100%; background: var(--t, var(--cle)); }
   .sous-onglets { display: inline-flex; gap: 4px; margin: 22px 0 14px; padding: 4px; background: var(--tableau); border: 1px solid var(--filet); border-radius: 8px; }
   .sous-onglets button { font: inherit; font-weight: 600; color: var(--texte-2); background: none; border: 0; border-radius: 5px; padding: 6px 14px; cursor: pointer; }
   .sous-onglets button:hover { color: var(--texte); background: var(--survol); }
-  .sous-onglets button[aria-selected="true"] { color: var(--texte); background: var(--survol); box-shadow: inset 0 -2px 0 var(--cle); }
+  .sous-onglets button[aria-selected="true"] { color: var(--texte); background: var(--survol); }
   .stuff { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
 
   /* L'inventaire, dessiné comme en jeu (comme dans l'appli) : panneau gris clair, cases creusées */
@@ -215,8 +223,8 @@
     .tuile .chiffre { font-size: 26px; line-height: 30px; }
     .tuiles { gap: 10px; }
     .classements { grid-template-columns: 1fr; }
-    .cartes { grid-template-columns: 1fr 1fr; gap: 10px; }
-    .mini { grid-template-columns: 1fr 1fr; }
+    .cartes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .mini { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .mini div:nth-child(3) { display: none; }
     .tuiles.six { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .fiche-tete { flex-direction: column; align-items: flex-start; }
@@ -486,13 +494,19 @@
   }
 
   // ---------- joueurs ----------
+  // Tête du skin d'après un pseudo seul (classements, activité) : le joueur du monde s'il est connu,
+  // sinon mc-heads par le pseudo ; l'initiale reste tant que l'image n'est pas venue.
+  function teteDe(pseudo, classe) {
+    const nom = String(pseudo || "").replace(/^\./, "");
+    if (d && d.jeu === "sotf") return el("span", { classe, "aria-hidden": "true", texte: (nom.slice(0, 1) || "?").toUpperCase() });
+    const j = joueurs && joueurs.joueurs && joueurs.joueurs.find((x) => x.nom.toLowerCase() === String(pseudo || "").toLowerCase());
+    return el("span", { classe, "aria-hidden": "true" }, imageSkin("avatar", j || (nom ? { nom } : null), 48));
+  }
+
   function tete(j) {
-    const t = el("span", { classe: "tete", "aria-hidden": "true", texte: j.nom.replace(/^\./, "").slice(0, 1).toUpperCase() });
-    if (j.uuid && !j.bedrock) {
-      const img = el("img", { src: skin("avatar", j, 88), alt: "", loading: "lazy", width: "44", height: "44" });
-      img.addEventListener("load", () => t.replaceChildren(img));
-    }
-    return t;
+    // Sons of the Forest n'a pas de skin : l'initiale du pseudo.
+    if (d && d.jeu === "sotf") return el("span", { classe: "tete", "aria-hidden": "true", texte: j.nom.slice(0, 1).toUpperCase() });
+    return el("span", { classe: "tete", "aria-hidden": "true" }, imageSkin("avatar", j, 88));
   }
 
   function carte(j) {
@@ -538,7 +552,7 @@
       const top = j.joueurs.filter((x) => cle(x) > 0).sort((x, y) => cle(y) - cle(x)).slice(0, 3);
       if (!top.length) continue;
       $("listeClassements").append(el("div", { classe: "panneau classement" }, el("h3", { texte: titre }),
-        el("ol", null, top.map((x, i) => el("li", null, el("span", { classe: "rang", texte: String(i + 1) }), el("span", { classe: "qui", texte: x.nom.replace(/^\./, "") }), el("span", { classe: "val", texte: texte(x) }))))));
+        el("ol", null, top.map((x, i) => el("li", null, el("span", { classe: "rang", texte: String(i + 1) }), el("span", { classe: "qui" }, teteDe(x.nom, "mini-tete"), el("span", { texte: x.nom.replace(/^\./, "") })), el("span", { classe: "val", texte: texte(x) }))))));
     }
     $("classements").hidden = !$("listeClassements").children.length;
   }
@@ -565,7 +579,7 @@
       evt(t.par || "?", "var(--cle)", el("b", { texte: t.par || "Quelqu’un" }), (sotf ? " a sauvegardé la partie" : " a envoyé le monde") + (t.envois > 1 ? " " + t.envois + nb + "fois" : ""), el("time", { texte: quand + " · " + ilYa(t.fin, d.maintenant) }));
     }
     fil.replaceChildren(...evts.map((e) => el("li", { classe: "evenement" },
-      el("span", { classe: "pastille", style: "--p:" + e.couleur, "aria-hidden": "true", texte: e.qui.replace(/^\./, "").slice(0, 1).toUpperCase() }),
+      (() => { const p = teteDe(e.qui === "?" ? "" : e.qui, "pastille"); p.style.setProperty("--p", e.couleur); return p; })(),
       el("p", null, e.texte))));
     if (!evts.length) fil.append(el("li", { classe: "vide", texte: "Rien pour l’instant." }));
   }
@@ -610,9 +624,16 @@
 
   // Skin d'un joueur chez mc-heads : par son UUID Mojang, ou par son pseudo pour un UUID hors ligne
   // (version 3, launchers sans compte), que mc-heads ne connaît pas.
+  // Sans skin connu (Bedrock, pseudo inconnu, image en échec) : le skin par défaut du jeu, jamais une initiale.
   function skin(sorte, j, taille) {
-    const horsLigne = j.uuid && j.uuid.charAt(14) === "3";
-    return "https://mc-heads.net/" + sorte + "/" + encodeURIComponent(horsLigne && j.nom ? j.nom : j.uuid) + "/" + taille;
+    const horsLigne = j && j.uuid && j.uuid.charAt(14) === "3";
+    const qui = !j || j.bedrock ? "MHF_Steve" : horsLigne || !j.uuid ? (/^[A-Za-z0-9_]{3,16}$/.test(j.nom || "") ? j.nom : "MHF_Steve") : j.uuid;
+    return "https://mc-heads.net/" + sorte + "/" + encodeURIComponent(qui) + "/" + taille;
+  }
+  function imageSkin(sorte, j, taille) {
+    const img = el("img", { src: skin(sorte, j, taille), alt: "" });
+    img.addEventListener("error", () => { const repli = "https://mc-heads.net/" + sorte + "/MHF_Steve/" + taille; if (img.src !== repli) img.src = repli; });
+    return img;
   }
 
   function icone(id, conteneur, avecReflet) {
@@ -655,7 +676,7 @@
     for (const o of f.inventaire) parSlot[o.slot] = o;
     const eq = f.equipement || {};
     const corps = el("div", { classe: "apercu-corps" });
-    if (j.uuid && !j.bedrock) corps.append(el("img", { src: skin("body", j, 132), alt: "" }));
+    corps.append(imageSkin("body", j, 132));
     const inv = el("div", { classe: "inv-mc", "aria-label": "Inventaire de " + j.nom },
       el("div", { classe: "inv-haut" },
         el("div", { classe: "grille-inv col" }, ["head", "chest", "legs", "feet"].map((k) => slot(eq[k], false, true))),
@@ -689,13 +710,25 @@
     document.title = nom + " · " + d.nom + " · Cloudex";
     $("ficheNom").textContent = nom;
     const corps = $("ficheCorps");
-    corps.replaceChildren(nom.slice(0, 1).toUpperCase());
-    if (!j.bedrock) { const img = el("img", { src: skin("body", j, 156), alt: "" }); img.addEventListener("load", () => corps.replaceChildren(img)); }
+    corps.replaceChildren(imageSkin("body", j, 156));
     const vert = enJeu(j.nom);
     $("ficheLigne").textContent = (j.bedrock ? "Joueur Bedrock · " : "") + (vert ? "en jeu en ce moment" : j.derniere ? "vu " + ilYa(j.derniere) : "");
     $("fichePuces").replaceChildren(...(vert ? [el("span", { classe: "puce vert", texte: "En jeu" })] : []));
     const tuile = (titre, valeur, couleur, jauge) => el("div", { classe: "tuile", style: "--t:" + couleur }, el("h2", { texte: titre }), el("p", { classe: "chiffre", texte: valeur }),
       jauge != null ? el("div", { classe: "jauge" }, el("i", { style: "width:" + Math.round(Math.max(0, Math.min(1, jauge)) * 100) + "%" })) : null);
+    // Cœurs ou cuisses dessinés avec les sprites du jeu (une icône = 2 points), le compte en petit dessous.
+    const tuileIcones = (titre, sorte, valeur, max, couleur) => {
+      const hud = MCASSET + versionMc() + "/assets/minecraft/textures/gui/sprites/hud/";
+      const [plein, demi, vide] = sorte === "vie" ? ["heart/full", "heart/half", "heart/container"] : ["food_full", "food_half", "food_empty"];
+      const n = Math.min(20, Math.max(1, Math.ceil((max || 20) / 2))), points = Math.max(0, Math.round(valeur || 0));
+      const rang = el("div", { classe: "icones-mc " + sorte, role: "img", "aria-label": titre + " : " + (Math.round(valeur * 10) / 10).toLocaleString("fr-FR") + " sur " + max });
+      for (let k = 0; k < n; k++) {
+        const haut = points >= 2 * k + 2 ? plein : points === 2 * k + 1 ? demi : null;
+        rang.append(el("span", { style: "background-image:" + (haut ? "url(" + hud + haut + ".png)," : "") + "url(" + hud + vide + ".png)" }));
+      }
+      return el("div", { classe: "tuile", style: "--t:" + couleur }, el("h2", { texte: titre }), rang,
+        el("p", { classe: "sous", texte: (Math.round(valeur * 10) / 10).toLocaleString("fr-FR") + " / " + max }));
+    };
     const tuilesStats = () => [tuile("Temps de jeu", heures(j.secondes || 0), "var(--cle-violet)"), tuile("Morts", entier(j.morts), "var(--cle-rose)"), tuile("Créatures", entier(j.creatures), "var(--cle-sarcelle)")];
     $("ficheTuiles").replaceChildren(...tuilesStats());
     $("vueStuff").replaceChildren(el("p", { classe: "vide", texte: "Lecture de l’inventaire…" }));
@@ -713,8 +746,8 @@
       el("span", { classe: "puce", texte: MODES[f.mode] || "Survie" }),
       el("span", { classe: "puce", texte: dim + (f.pos ? " · " + f.pos.join(" ") : "") }));
     $("ficheTuiles").replaceChildren(
-      tuile("Vie", (Math.round(f.vie * 10) / 10).toLocaleString("fr-FR") + " / " + f.vieMax, "#e04848", f.vie / f.vieMax),
-      tuile("Faim", f.faim + " / 20", "var(--attente)", f.faim / 20),
+      tuileIcones("Vie", "vie", f.vie, f.vieMax, "#e04848"),
+      tuileIcones("Faim", "faim", f.faim, 20, "var(--attente)"),
       tuile("Niveau", String(f.niveau), "var(--ok)", f.xp),
       ...tuilesStats());
     dessinerStuff(f, j);
@@ -740,6 +773,7 @@
     cleJoueurs = cle;
     try { joueurs = await lire("joueurs"); } catch (e) { joueurs = { erreur: true }; cleJoueurs = null; }
     dessinerJoueurs();
+    if (d) dessinerFil();
     dessinerTuilesMonde();
     if (location.hash.startsWith("#joueur/")) route();
   }
