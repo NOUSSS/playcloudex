@@ -19,6 +19,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -254,6 +255,54 @@ namespace SurvieGifi
                 if (reponse.Code >= 500) throw new Exception("le cloud répond une erreur " + reponse.Code);
                 return reponse;
             }
+        }
+
+        // Qui peut entrer : l'appli se signale à l'aiguilleur du relais par une poignée de main de
+        // Minecraft dont le nom est « cloudex-ici.<jeton> » (jeton donné par le Worker, /acces/jeton).
+        // En IPv4, comme le jeu : le relais retient l'adresse internet de ce PC. Vrai si c'est noté.
+        public static bool SignalerParRelais(string hote, int port, string jeton)
+        {
+            IPAddress ip;
+            if (!IPAddress.TryParse(hote, out ip))
+                ip = Dns.GetHostAddresses(hote).First(a => a.AddressFamily == AddressFamily.InterNetwork);
+            using (var client = new TcpClient(AddressFamily.InterNetwork))
+            {
+                var connexion = client.BeginConnect(ip, port, null, null);
+                if (!connexion.AsyncWaitHandle.WaitOne(5000)) return false;
+                client.EndConnect(connexion);
+                client.ReceiveTimeout = client.SendTimeout = 5000;
+                var corps = new List<byte>();
+                corps.AddRange(VarInt(0));        // paquet 0 : poignée de main
+                corps.AddRange(VarInt(774));      // version du protocole (sans importance ici)
+                byte[] nom = Encoding.UTF8.GetBytes("cloudex-ici." + jeton);
+                corps.AddRange(VarInt(nom.Length));
+                corps.AddRange(nom);
+                corps.Add((byte)(port >> 8));
+                corps.Add((byte)(port & 0xff));
+                corps.AddRange(VarInt(1));        // état suivant : liste des serveurs
+                byte[] paquet = VarInt(corps.Count).Concat(corps).ToArray();
+                var flux = client.GetStream();
+                flux.Write(paquet, 0, paquet.Length);
+                var recu = new MemoryStream();
+                var tampon = new byte[256];
+                int lu;
+                while (recu.Length < 1024 && (lu = flux.Read(tampon, 0, tampon.Length)) > 0) recu.Write(tampon, 0, lu);
+                return Encoding.UTF8.GetString(recu.ToArray()).Contains("\"ok\":true");
+            }
+        }
+
+        static byte[] VarInt(int n)
+        {
+            var octets = new List<byte>();
+            uint v = (uint)n;
+            do
+            {
+                byte b = (byte)(v & 0x7f);
+                v >>= 7;
+                if (v != 0) b |= 0x80;
+                octets.Add(b);
+            } while (v != 0);
+            return octets.ToArray();
         }
 
         // Réessaie une opération réseau qui a échoué (coupure, délai dépassé…).
