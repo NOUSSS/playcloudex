@@ -192,7 +192,9 @@
   .slot > img { width: 32px; height: 32px; image-rendering: pixelated; }
   .slot .lettre { font: 600 13px var(--pixel); color: #373737; }
   .slot .vide-fond { width: 24px; height: 24px; opacity: .35; }
-  .slot .nb { position: absolute; right: 1px; bottom: -1px; font: 400 15px/16px var(--pixel); color: #fff; text-shadow: 2px 2px 0 #3f3f3f; pointer-events: none; }
+  /* Nombre d'objets : police du jeu (font/ascii.png) en blanc, ombre gris foncé, 2 px par pixel du jeu, coin bas droit comme en jeu. */
+  .slot .nb { position: absolute; right: 0; bottom: 0; image-rendering: pixelated; pointer-events: none; }
+  .slot .nb.repli { right: 1px; bottom: -1px; font: 400 15px/16px var(--pixel); color: #fff; text-shadow: 2px 2px 0 #3f3f3f; }
   .slot .usure { position: absolute; left: 4px; bottom: 3px; width: 28px; height: 4px; background: #000; }
   .slot .usure i { display: block; height: 2px; }
   .slot .reflet { position: absolute; inset: 2px; pointer-events: none; background: repeating-linear-gradient(-45deg, rgba(160, 90, 255, 0) 0 10px, rgba(185, 120, 255, .6) 16px, rgba(160, 90, 255, 0) 22px 32px); background-size: 64px 64px; mix-blend-mode: screen; -webkit-mask-size: 32px 32px; mask-size: 32px 32px; -webkit-mask-position: center; mask-position: center; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; animation: reflet 2.6s linear infinite; }
@@ -685,7 +687,7 @@
     const c = el("div", { classe: "slot" + (choisi ? " choisi" : ""), tabindex: o ? "0" : null });
     if (!o) { if (fond) c.append(el("span", { classe: "vide-fond", "aria-hidden": "true" })); return c; }
     c.append(icone(o.id, c, !!o.ench));
-    if (o.n > 1) c.append(el("span", { classe: "nb", texte: String(o.n) }));
+    if (o.n > 1) c.append(texteMc(String(o.n), "nb"));
     const max = o.degats ? durabilite(o) : 0;
     if (max) {
       const reste = Math.max(0, 1 - o.degats / max);
@@ -771,13 +773,34 @@
     const dim = DIMENSIONS[f.dimension] || humain(f.dimension);
     $("fichePuces").replaceChildren(...(vert ? [el("span", { classe: "puce vert", texte: "En jeu" })] : []),
       el("span", { classe: "puce", texte: MODES[f.mode] || "Survie" }),
-      el("span", { classe: "puce", texte: dim + (f.pos ? " · " + f.pos.join(" ") : "") }));
+      el("span", { classe: "puce", texte: f.pos ? f.pos.join(" ") : dim, title: dim }));
     $("ficheTuiles").replaceChildren(
       tuileHud(f),
       ...tuilesStats());
     dessinerStuff(f, j);
   }
 
+  // Texte dans la police du jeu, dessiné dans un canvas à la taille du jeu (1 px = 1 pixel du jeu),
+  // agrandi 2 fois sans lissage : blanc avec l'ombre du jeu (#3f3f3f, décalée d'un pixel).
+  let policeMc = null;
+  const chargerPoliceMc = () => policeMc || (policeMc = chargerImage(MCASSET + versionMc() + "/assets/minecraft/textures/font/ascii.png"));
+  function texteMc(texte, classe) {
+    const l = texte.length * 6, h = 8;
+    const cv = el("canvas", { classe, width: String(l), height: String(h), "aria-hidden": "true", style: "width:" + l * 2 + "px;height:" + h * 2 + "px" });
+    chargerPoliceMc().then((ascii) => {
+      const c = cv.getContext("2d");
+      const couche = (couleur) => {
+        const o = document.createElement("canvas"); o.width = l; o.height = h;
+        const g = o.getContext("2d");
+        [...texte].forEach((ch, i) => { const k = ch.charCodeAt(0); g.drawImage(ascii, (k % 16) * 8, Math.floor(k / 16) * 8, 5, 8, i * 6, 0, 5, 8); });
+        g.globalCompositeOperation = "source-in"; g.fillStyle = couleur; g.fillRect(0, 0, l, h);
+        return o;
+      };
+      c.drawImage(couche("#3f3f3f"), 1, 1);
+      c.drawImage(couche("#fff"), 0, 0);
+    }).catch(() => { cv.replaceWith(el("span", { classe: classe + " repli", texte })); });
+    return cv;
+  }
   const chargerImage = (src) => new Promise((ok, ko) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => ok(i); i.onerror = ko; i.src = src; });
   async function dessinerHud(cv, vie, faim, niveau, part) {
     const base = MCASSET + versionMc() + "/assets/minecraft/textures/", noms = ["heart/container", "heart/full", "heart/half", "food_empty", "food_full", "food_half", "experience_bar_background", "experience_bar_progress"];
