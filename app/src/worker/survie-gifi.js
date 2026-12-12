@@ -529,6 +529,38 @@ async function routesGarde(req, env, url) {
   return json(await r.json(), r.status);
 }
 
+// Le site (Worker cloudex-site, liaison JEU) pour un visiteur dont la connexion est reconnue sur ce
+// serveur (appli Cloudex avec le code vue sur cette IP, ou joueur accepté depuis là) : il change les
+// repères sans taper le code. Le site prouve qui il est par le secret CLE_SITE, et donne l'IP du
+// visiteur ; sans ce secret, rien.
+async function routesSite(req, env, url) {
+  if (!env.CLE_SITE || req.headers.get("x-site-cle") !== env.CLE_SITE) return json({ erreur: "site" }, 403);
+  const ip = req.headers.get("x-ip-visiteur") || "";
+  const registre = await lireRegistre(env);
+  let id, corps = null;
+  if (url.pathname === "/site/reconnu" && req.method === "GET") id = url.searchParams.get("id");
+  else if (url.pathname === "/site/reperes" && req.method === "POST") { corps = await req.json().catch(() => ({})); id = corps.id; }
+  else return json({ erreur: "route" }, 404);
+  if (!serveurPublic(registre, id) || !ipValide(ip)) return json({ reconnu: false, erreur: "code" }, url.pathname === "/site/reconnu" ? 200 : 403);
+  const stub = env.COORD.get(env.COORD.idFromName(id));
+  const r = await stub.fetch(new Request("https://coordinateur/acces/reconnu", {
+    method: "POST", headers: { "x-salon": id, "content-type": "application/json" }, body: JSON.stringify({ ip }),
+  }));
+  const reconnu = !!(await r.json().catch(() => ({}))).reconnu;
+  if (url.pathname === "/site/reconnu") return json({ reconnu });
+  if (!reconnu) return json({ ok: false, erreur: "code" }, 403);
+  return routeReperes(new Request(req.url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corps) }), env, id, registre);
+}
+
+// Même connexion : même IPv4, ou même /64 en IPv6 (adresses temporaires d'un même PC).
+function prefixeIp(ip) {
+  if (!ip.includes(":")) return ip;
+  const [g, d] = ip.toLowerCase().split("::");
+  const gauche = g ? g.split(":") : [], droite = d !== undefined && d ? d.split(":") : [];
+  const groupes = d === undefined ? gauche : [...gauche, ...Array(8 - gauche.length - droite.length).fill("0"), ...droite];
+  return groupes.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, "")).join(":") + "::/64";
+}
+
 const ipValide = (ip) => typeof ip === "string" && ip.length <= 45 && (/^\d{1,3}(\.\d{1,3}){3}$/.test(ip) || /^[0-9a-f:]+$/i.test(ip));
 
 // Pseudos vus en jeu sur un serveur (Java : lettres, chiffres, « _ ») : seuls ceux-là peuvent
@@ -1588,6 +1620,7 @@ export default {
     // Sans clé (voir en tête) : jamais transmis tel quel au Coordinateur.
     if (url.pathname.startsWith("/relais/")) return routesRelais(req, env, url);
     if (url.pathname.startsWith("/public/")) return routesPubliques(req, env, url);
+    if (url.pathname.startsWith("/site/")) return routesSite(req, env, url);
     const admin = !!env.ADMIN && req.headers.get("x-admin") === env.ADMIN;
     const ancienneCle = !!env.CLE && req.headers.get("x-cle") === env.CLE;
     const code = req.headers.get("x-code");
@@ -1942,8 +1975,19 @@ export class Coordinateur {
         return json({ ok: true });
       }
 
-      // L'appli demande un jeton pour se signaler par le relais (voir /relais/ici).
+      // Le site demande si une IP est reconnue (routesSite) : appli vue là, ou joueur accepté depuis là.
+      case "/acces/reconnu": {
+        const ip = prefixeIp(texte(corps.ip, 45));
+        const a = s.acces;
+        const connues = [...Object.keys(a.applis), ...Object.values(a.joueurs).flatMap((j) => Object.keys(j.ips || {}))];
+        return json({ reconnu: !!ip && connues.some((x) => prefixeIp(x) === ip) });
+      }
+
+      // L'appli demande un jeton pour se signaler par le relais (voir /relais/ici). L'IP qui la porte
+      // jusqu'ici (souvent IPv6) compte aussi comme celle d'une appli : le site la reconnaît.
       case "/acces/jeton": {
+        const ipAppli = req.headers.get("cf-connecting-ip") || "";
+        if (ipValide(ipAppli)) s.acces.applis[ipAppli] = { quand: t, pseudo: texte(corps.pseudo, 40) || null };
         const jeton = salon + "." + [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
         const jetons = Object.keys(s.acces.jetons);
         if (jetons.length >= 50) delete s.acces.jetons[jetons[0]];

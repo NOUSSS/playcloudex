@@ -143,6 +143,7 @@
   .form-repere label { display: grid; gap: 4px; font-size: 12px; font-weight: 600; color: var(--texte-2); }
   .form-repere label { grid-column: span 2; }
   .form-repere .large { grid-column: 1 / -1; }
+  .form-repere label small { color: var(--texte-3); font-size: 12px; font-weight: 500; }
   .form-repere .moitie { grid-column: span 3; }
   .form-repere input, .form-repere select { height: 36px; padding: 0 10px; border-radius: 4px; border: 2px solid var(--bord); background: var(--puits); color: var(--texte); font: inherit; font-weight: 500; min-width: 0; }
   .form-repere input:focus, .form-repere select:focus { outline: none; border-color: var(--cle); }
@@ -470,7 +471,7 @@
           <label>X<input id="rX" inputmode="numeric" required></label>
           <label>Y<input id="rY" inputmode="numeric"></label>
           <label>Z<input id="rZ" inputmode="numeric" required></label>
-          <label class="large" id="rCodeBloc">Code du serveur<input id="rCode" type="password" autocomplete="off"></label>
+          <label class="large" id="rCodeBloc">Code du serveur<input id="rCode" type="password" autocomplete="off"><small>Pour que des inconnus ne touchent pas à vos repères. Avec Cloudex ouvert sur ta connexion, pas besoin.</small></label>
           <div class="boutons"><button type="submit" class="bouton principal" id="rEnregistrer">Enregistrer</button><button type="button" class="bouton" id="rAnnuler">Annuler</button><span class="erreur" id="rErreur" role="alert"></span></div>
         </form>
         <ul class="reperes" id="listeReperes"></ul>
@@ -1439,13 +1440,20 @@
   // gardé dans ce navigateur après le premier essai réussi.
   const CLE_CODE = "cloudex-code-" + ID;
   let repereEnCours = null;
+  // Connexion reconnue (appli Cloudex ouverte sur cette connexion, ou joueur accepté depuis là) :
+  // pas de code à taper.
+  let reconnu = false;
+  fetch("/api/reperes/droit?id=" + encodeURIComponent(ID)).then((r) => r.json()).then((j) => {
+    reconnu = !!j.reconnu;
+    if (reconnu && !$("formRepere").hidden && !$("rCode").value) $("rCodeBloc").hidden = true;
+  }).catch(() => {});
   function ouvrirForm(r) {
     repereEnCours = r || null;
     const f = $("formRepere");
     f.hidden = false;
     $("rNom").value = r ? r.nom : ""; $("rType").value = r ? r.type : "maison"; $("rDim").value = r ? r.dim : vue.dim;
     $("rX").value = r ? r.x : ""; $("rY").value = r && r.y != null ? r.y : ""; $("rZ").value = r ? r.z : "";
-    $("rCodeBloc").hidden = !!localStorage.getItem(CLE_CODE); $("rCode").value = "";
+    $("rCodeBloc").hidden = reconnu || !!localStorage.getItem(CLE_CODE); $("rCode").value = "";
     $("rErreur").textContent = "";
     $("rEnregistrer").textContent = r ? "Enregistrer" : "Ajouter";
     $("rNom").focus();
@@ -1454,17 +1462,19 @@
   $("rAnnuler").addEventListener("click", () => { $("formRepere").hidden = true; });
   async function envoyerRepere(corps) {
     const code = localStorage.getItem(CLE_CODE) || $("rCode").value.trim();
-    if (!code) { $("formRepere").hidden = false; $("rCodeBloc").hidden = false; $("rErreur").textContent = "Il faut le code du serveur."; $("rCode").focus(); return null; }
-    const r = await fetch("/api/reperes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...corps, id: ID, code }) });
+    if (!code && !reconnu) { $("formRepere").hidden = false; $("rCodeBloc").hidden = false; $("rErreur").textContent = "Il faut le code du serveur."; $("rCode").focus(); return null; }
+    const r = await fetch("/api/reperes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(code ? { ...corps, id: ID, code } : { ...corps, id: ID }) });
     const j = await r.json().catch(() => ({}));
     if (r.status === 403 || j.erreur === "code") {
       localStorage.removeItem(CLE_CODE);
+      reconnu = false;
       $("formRepere").hidden = false; $("rCodeBloc").hidden = false;
-      $("rErreur").textContent = "Ce code n’ouvre pas ce serveur."; $("rCode").focus();
+      $("rErreur").textContent = code ? "Ce code n’ouvre pas ce serveur." : "Ta connexion n’est pas reconnue : entre le code du serveur.";
+      $("rCode").focus();
       return null;
     }
     if (!r.ok || !j.ok) { $("rErreur").textContent = r.status === 429 ? "Trop d’essais. Réessaie dans une minute." : j.erreur === "trop" ? "200 repères au plus : supprimes-en un." : "Le repère n’a pas été enregistré. Vérifie le nom et les coordonnées."; return null; }
-    localStorage.setItem(CLE_CODE, code);
+    if (code) localStorage.setItem(CLE_CODE, code);
     carteDonnees.reperes = j.reperes;
     dessinerReperes(); dessinerCarte();
     return j;

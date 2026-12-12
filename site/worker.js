@@ -187,10 +187,17 @@ async function reperes(req, env) {
     if (!success) return json({ ok: false, erreur: "trop" }, 429);
   }
   const corps = await req.json().catch(() => null);
-  if (!corps || typeof corps.code !== "string" || !corps.code || corps.code.length > 80 || !ID.test(corps.id || "")) return json({ ok: false, erreur: "code" }, 400);
+  if (!corps || !ID.test(corps.id || "")) return json({ ok: false, erreur: "code" }, 400);
   const { code, ...reste } = corps;
+  // Sans code : le Worker des serveurs regarde si la connexion du visiteur est reconnue (appli
+  // Cloudex ouverte sur cette connexion, ou joueur accepté depuis là).
+  const sansCode = !code;
+  if (sansCode && !env.CLE_SITE) return json({ ok: false, erreur: "code" }, 403);
+  if (!sansCode && (typeof code !== "string" || code.length > 80)) return json({ ok: false, erreur: "code" }, 400);
   try {
-    const r = await env.JEU.fetch(new Request("https://survie-gifi/reperes", { method: "POST", headers: { "x-code": code, "content-type": "application/json" }, body: JSON.stringify(reste) }));
+    const r = await env.JEU.fetch(sansCode
+      ? new Request("https://survie-gifi/site/reperes", { method: "POST", headers: { "x-site-cle": env.CLE_SITE, "x-ip-visiteur": ipVisiteur(req), "content-type": "application/json" }, body: JSON.stringify(reste) })
+      : new Request("https://survie-gifi/reperes", { method: "POST", headers: { "x-code": code, "content-type": "application/json" }, body: JSON.stringify(reste) }));
     return new Response(r.body, { status: r.status === 401 ? 403 : r.status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
   } catch (e) {
     return json({ ok: false, erreur: "serveurs" }, 502);
@@ -218,8 +225,22 @@ async function tuile(env, url) {
   }
 }
 
+// La page demande si ce visiteur peut changer les repères sans code (connexion reconnue).
+async function droitReperes(req, env, url) {
+  const id = url.searchParams.get("id") || "";
+  if (!env.JEU || !env.CLE_SITE || !ID.test(id)) return json({ reconnu: false });
+  try {
+    const r = await env.JEU.fetch(new Request("https://survie-gifi/site/reconnu?id=" + id, { headers: { "x-site-cle": env.CLE_SITE, "x-ip-visiteur": ipVisiteur(req) } }));
+    const j = await r.json().catch(() => ({}));
+    return new Response(JSON.stringify({ reconnu: !!j.reconnu }), { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+  } catch (e) {
+    return json({ reconnu: false });
+  }
+}
+
 async function api(req, env, url) {
   if (url.pathname === "/api/reperes" && req.method === "POST") return reperes(req, env);
+  if (url.pathname === "/api/reperes/droit" && req.method === "GET") return droitReperes(req, env, url);
   if (req.method !== "GET") return json({ erreur: "methode" }, 405);
   if (url.pathname === "/api/icone") return icone(req, env, url);
   if (!env.JEU) return json({ erreur: "indisponible" }, 503);
