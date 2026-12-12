@@ -36,6 +36,8 @@ const ENTETES_PAGE = {
   "Content-Security-Policy": CSP,
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
+  // Toujours en HTTPS (le code d'invitation et celui d'un serveur se tapent sur ces pages).
+  "Strict-Transport-Security": "max-age=31536000",
 };
 
 function json(objet, statut) {
@@ -281,6 +283,11 @@ async function api(req, env, url) {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    // http:// : la même adresse en https (la zone ne force pas HTTPS pour ses autres noms).
+    if (url.protocol === "http:") {
+      url.protocol = "https:";
+      return Response.redirect(url.toString(), 301);
+    }
     if (url.pathname === "/telecharger") return telecharger(req, env);
     if (url.pathname.startsWith("/api/")) return api(req, env, url);
     if (req.method !== "GET" && req.method !== "HEAD") return new Response(null, { status: 405 });

@@ -42,8 +42,9 @@
 //
 // Accès : l'en-tête X-Code (code d'accès d'un serveur) n'ouvre que ce serveur, plus
 // la lecture de l'appli. X-Admin ouvre tout. X-Cle (ancienne clé partagée, avant les
-// codes) ouvre encore le salon de l'en-tête X-Salon, le temps que toutes les applis
-// se mettent à jour : retirer le secret CLE du Worker la désactive.
+// codes) ouvre encore le salon de l'en-tête X-Salon s'il existait avant les codes (principal,
+// test, et l'appli), le temps que toutes les applis se mettent à jour : retirer le secret CLE
+// du Worker la désactive.
 
 const BAIL = 3 * 60 * 1000;        // sans signal de l'hébergeur pendant 3 min : verrou libéré
 const RESERVE = 5 * 60 * 1000;     // après un passage de main, la place est gardée 5 min au repreneur
@@ -61,6 +62,8 @@ const ACCES_JOUEURS_MAX = 300;
 const PSEUDO_ACCES = /^\.?[A-Za-z0-9_]{1,16}$/;
 // Le VPS du relais, seul à pouvoir appeler /relais/entree et /relais/ici (en plus de registre.relais.hote).
 const IPS_RELAIS = ["203.0.113.10", "2001:db8:10::10"];
+// Salons d'avant les codes d'accès, les seuls que l'ancienne clé partagée (X-Cle) ouvre encore.
+const ANCIENS_SALONS = ["principal", "test", "appli"];
 const GARDER_DERNIERES = 30;       // générations du monde gardées quoi qu'il arrive
 const GARDER_JOURS = 30;           // + la dernière génération de chacun de ces jours
 const GARDER_APPLI = 5;            // versions de l'appli gardées
@@ -82,6 +85,14 @@ function json(donnees, statut = 200) {
     status: statut,
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
+}
+
+// Comparaison à temps constant d'une clé reçue avec un secret (sur les empreintes : même longueur).
+async function cleEgale(recue, secret) {
+  if (!secret || typeof recue !== "string" || !recue) return false;
+  const enc = new TextEncoder();
+  const [a, b] = await Promise.all([recue, secret].map((t) => crypto.subtle.digest("SHA-256", enc.encode(t))));
+  return crypto.subtle.timingSafeEqual(a, b);
 }
 
 function nomSalon(req) {
@@ -534,7 +545,7 @@ async function routesGarde(req, env, url) {
 // repères sans taper le code. Le site prouve qui il est par le secret CLE_SITE, et donne l'IP du
 // visiteur ; sans ce secret, rien.
 async function routesSite(req, env, url) {
-  if (!env.CLE_SITE || req.headers.get("x-site-cle") !== env.CLE_SITE) return json({ erreur: "site" }, 403);
+  if (!(await cleEgale(req.headers.get("x-site-cle"), env.CLE_SITE))) return json({ erreur: "site" }, 403);
   const ip = req.headers.get("x-ip-visiteur") || "";
   const registre = await lireRegistre(env);
   let id, corps = null;
@@ -1618,13 +1629,27 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     // Sans clé (voir en tête) : jamais transmis tel quel au Coordinateur.
+    const sansCle = url.pathname.startsWith("/relais/") || url.pathname.startsWith("/public/");
+    // Routes sans clé appelées en direct (workers.dev) : limite d'appels par IP. Le site passe par
+    // sa liaison de service (sans CF-Connecting-IP) et a déjà sa propre limite ; le VPS du relais
+    // (/relais/entree, /relais/ici, /relais/etat) n'est pas limité.
+    if (sansCle && env.LIMITE_PUBLIC) {
+      const ip = req.headers.get("cf-connecting-ip");
+      if (ip && !IPS_RELAIS.includes(ip)) {
+        const { success } = await env.LIMITE_PUBLIC.limit({ key: ip });
+        if (!success) return json({ erreur: "trop" }, 429);
+      }
+    }
     if (url.pathname.startsWith("/relais/")) return routesRelais(req, env, url);
     if (url.pathname.startsWith("/public/")) return routesPubliques(req, env, url);
     if (url.pathname.startsWith("/site/")) return routesSite(req, env, url);
-    const admin = !!env.ADMIN && req.headers.get("x-admin") === env.ADMIN;
-    const ancienneCle = !!env.CLE && req.headers.get("x-cle") === env.CLE;
+    const admin = await cleEgale(req.headers.get("x-admin"), env.ADMIN);
     const code = req.headers.get("x-code");
     const demande = nomSalon(req);
+    // Ancienne clé partagée (avant les codes) : seulement les salons qui existaient alors, et la
+    // lecture de l'appli (mise à jour, puis /migration qui donne le code de son serveur). Les
+    // serveurs créés depuis n'ont jamais eu besoin d'elle.
+    const ancienneCle = !admin && !code && ANCIENS_SALONS.includes(demande) && await cleEgale(req.headers.get("x-cle"), env.CLE);
 
     // Qui parle, et à quel salon il a droit.
     let salon, registre = await lireRegistre(env);
