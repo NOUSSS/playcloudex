@@ -1106,10 +1106,17 @@ async function routesPubliques(req, env, url) {
   const s = serveurPublic(await lireRegistre(env), id);
   if (!s) return json({ erreur: "absent" }, 404);
   if (url.pathname === "/public/serveur") return json(await vuePublique(env, id, s));
-  if (url.pathname === "/public/joueurs") return json(await joueursPublics(env, id, s));
+  // joueursMasques (registre, par serveur) : UUID cachés de la vue publique (comptes en double de
+  // l'admin…). Leurs fichiers restent dans le monde.
+  const masques = new Set((Array.isArray(s.joueursMasques) ? s.joueursMasques : []).map((u) => String(u).toLowerCase()));
+  if (url.pathname === "/public/joueurs") {
+    const r = await joueursPublics(env, id, s);
+    return json(masques.size && Array.isArray(r.joueurs) ? { ...r, joueurs: r.joueurs.filter((j) => !masques.has(String(j.uuid || "").toLowerCase())) } : r);
+  }
   if (url.pathname === "/public/joueur") {
     const uuid = (url.searchParams.get("uuid") || "").toLowerCase();
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(uuid)) return json({ erreur: "uuid" }, 400);
+    if (masques.has(uuid)) return json({ erreur: "absent" }, 404);
     const fiche = await fichePublique(env, id, s, uuid);
     return fiche ? json(fiche) : json({ erreur: "absent" }, 404);
   }

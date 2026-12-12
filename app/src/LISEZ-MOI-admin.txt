@@ -51,8 +51,9 @@ COMMENT ÇA MARCHE
   tunnel) ; au-delà, playit Premium (puis serveurs.ps1 -MaxAdresses N), ou
   reprendre l'adresse d'un autre serveur (voir « Plus d'adresse libre »). Un
   serveur sans tunnel ne se joint que depuis le PC qui l'héberge.
-- Survie Lagon : minecraft.exemple.com (SRV) et bedrock.exemple.com pointent
-  vers exemple-tunnel / exemple-tunnel .tun.ply.gg (à la main).
+- Survie Lagon : lagon.exemple.com (CNAME + SRV port 25603, depuis le
+  12/12/2026, à la main) vise le relais, comme l'ancien minecraft.exemple.com
+  (gardé). bedrock.exemple.com vise aussi le relais.
   bedrock.exemple.com ne sert plus depuis NetherNet (voir plus bas).
 - Serveurs créés depuis l'appli : une seule adresse, <adresse>.exemple.com,
   pour Java (SRV, sans port) et Bedrock (CNAME, avec le port affiché). Le

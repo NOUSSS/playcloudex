@@ -7,7 +7,7 @@ et suit celui qui héberge. Les adresses ne changent jamais : l'appli les
 affiche en haut de la fenêtre de chaque serveur.
 
 Survie Lagon :
-  - PC (Java) : minecraft.exemple.com (sans port)
+  - PC (Java) : lagon.exemple.com (sans port)
   - Téléphone (Bedrock) : l'adresse en .wdn.gg affichée dans l'appli,
     port 443 (Minecraft Bedrock 26.40 ou plus récent).
     L'ancienne adresse (bedrock.exemple.com, port 65398) ne marche plus :
