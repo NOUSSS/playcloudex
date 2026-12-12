@@ -49,6 +49,9 @@
     --mono: "Cascadia Mono", "Cascadia Code", ui-monospace, Consolas, monospace;
     --marge: clamp(16px, 5vw, 64px);
     --section: clamp(72px, 10vw, 128px);
+    /* Courbes des animations (d'après les skills d'Emil Kowalski) */
+    --ease-out: cubic-bezier(.23, 1, .32, 1);
+    --ease-in-out: cubic-bezier(.77, 0, .175, 1);
     --large: 1200px;
     color-scheme: dark;
   }
@@ -276,11 +279,54 @@
     .haut .dedans { gap: 12px; }
     .ligne-code .bouton { flex: 1 1 100%; }
   }
+
+  /* ---------- Mouvement ----------
+     Une page qu'on voit rarement : elle peut se montrer un peu. Les maquettes s'animent pour
+     expliquer (les joueurs se connectent, la vie et le niveau se remplissent), le reste entre en
+     fondu une fois à l'écran. Transform et opacity seulement : rien ne pousse la mise en page. */
+  .bouton { transition: background-color .12s, transform 160ms var(--ease-out); }
+  .bouton:active { transform: scale(.97); }
+
+  /* Première vue : le titre, la phrase, le champ, puis l'appli, à la suite. */
+  .hero h1, .chapeau, .invitation { animation: monte 640ms var(--ease-out) both; }
+  .chapeau { animation-delay: 70ms; }
+  .invitation { animation-delay: 140ms; }
+  .hero .fenetre { animation: monte-fenetre 800ms var(--ease-out) 180ms both; }
+  @keyframes monte { from { opacity: 0; transform: translateY(14px); } }
+  @keyframes monte-fenetre { from { opacity: 0; transform: translateY(24px) scale(.97); } }
+  /* Dans l'appli dessinée, les potes se connectent un par un. */
+  .hero .joueur-c { animation: connecte 360ms var(--ease-out) both; animation-delay: calc(900ms + var(--i, 0) * 160ms); }
+  @keyframes connecte { from { opacity: 0; transform: scale(.85); } }
+
+  /* Le reste entre une fois à l'écran (seulement si le script tourne : sans lui, tout est là). */
+  .anime .revele { opacity: 0; transform: translateY(18px); }
+  .anime .revele.vu { opacity: 1; transform: none; transition: opacity 600ms var(--ease-out), transform 600ms var(--ease-out); transition-delay: calc(var(--i, 0) * 70ms); }
+  /* La page d'un serveur dessinée : la vie et la faim se remplissent, puis le niveau. */
+  .anime .navigateur .rang-icones svg { opacity: 0; transform: scale(.6); }
+  .anime .navigateur.vu .rang-icones svg { opacity: 1; transform: none; transition: opacity 220ms var(--ease-out), transform 220ms var(--ease-out); transition-delay: calc(500ms + var(--i, 0) * 45ms); }
+  .anime .navigateur .xp i { transform: scaleX(0); transform-origin: left; }
+  .anime .navigateur.vu .xp i { transform: none; transition: transform 900ms var(--ease-out) 900ms; }
+  .anime .navigateur .case.choisie { outline-color: transparent; }
+  .anime .navigateur.vu .case.choisie { outline-color: #fff; transition: outline-color 200ms var(--ease-out) 1500ms; }
+
+  /* Code refusé : le champ fait non de la tête. Les étapes d'installation arrivent à la suite. */
+  .secoue { animation: secoue 360ms var(--ease-out); }
+  @keyframes secoue { 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+  .installer:not([hidden]) li { animation: monte 420ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * 80ms); }
+  .installer li:nth-child(2) { --i: 1; }
+  .installer li:nth-child(3) { --i: 2; }
+
+  /* Moins de mouvement : des fondus seulement, rien ne se déplace. */
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
-    .bouton { transition: none; }
+    .bouton:active { transform: none; }
+    .hero h1, .chapeau, .invitation, .hero .fenetre, .hero .joueur-c, .installer:not([hidden]) li { animation-name: fondu; }
+    .anime .revele, .anime .navigateur .rang-icones svg, .anime .navigateur .xp i { transform: none; }
+    .secoue { animation: none; }
   }
+  @keyframes fondu { from { opacity: 0; } }
 </style>
+<script>if ("IntersectionObserver" in window) document.documentElement.classList.add("anime");</script>
 </head>
 <body>
 
@@ -666,6 +712,22 @@
     }
   });
 
+  // Le reste de la page entre en fondu une fois à l'écran (une seule fois). Les éléments d'un même
+  // groupe arrivent l'un après l'autre (--i).
+  document.querySelectorAll(".hero .joueur-c").forEach((x, i) => x.style.setProperty("--i", i));
+  document.querySelectorAll(".navigateur .rang-icones").forEach((r) => [...r.children].forEach((x, i) => x.style.setProperty("--i", i)));
+  if (document.documentElement.classList.contains("anime")) {
+    const groupes = [".bloc h2", ".bloc .intro", ".exemple", ".etapes li", ".atouts li", ".navigateur", ".questions dl > div", ".fin .dedans > *"];
+    const vus = new IntersectionObserver((entrees) => {
+      for (const e of entrees) if (e.isIntersecting) { e.target.classList.add("vu"); vus.unobserve(e.target); }
+    }, { rootMargin: "0px 0px -12% 0px" });
+    for (const g of groupes) document.querySelectorAll(g).forEach((x) => {
+      const freres = [...x.parentElement.children].filter((y) => y.matches(g));
+      x.style.setProperty("--i", freres.length > 1 ? freres.indexOf(x) % 3 : 0);
+      x.classList.add("revele"); vus.observe(x);
+    });
+  }
+
   // Les liens « Télécharger » mènent au champ du code.
   const champ = $("code");
   document.querySelectorAll("[data-vers-code]").forEach((a) => a.addEventListener("click", (ev) => {
@@ -677,7 +739,11 @@
   // Téléchargement avec le code d'invitation : le Worker vérifie le code et renvoie Cloudex.zip.
   const formulaire = $("acces"), aide = $("aideCode"), telecharger = $("telecharger"), installer = $("installer");
   const aideDepart = aide.textContent;
-  function erreur(texte) { aide.textContent = texte; aide.className = "aide erreur"; champ.setAttribute("aria-invalid", "true"); }
+  function erreur(texte) {
+    aide.textContent = texte; aide.className = "aide erreur"; champ.setAttribute("aria-invalid", "true");
+    const ligne = champ.parentElement;
+    ligne.classList.remove("secoue"); void ligne.offsetWidth; ligne.classList.add("secoue");
+  }
   // Mise en forme XXXX-XXXX-XXXX pendant la saisie, seulement quand on écrit en fin de champ.
   champ.addEventListener("input", () => {
     if (champ.selectionStart !== champ.value.length) return;

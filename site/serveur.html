@@ -43,6 +43,10 @@
     --pixel: "Pixelify Sans", "Segoe UI", sans-serif;
     --mono: "Cascadia Mono", "Cascadia Code", ui-monospace, Consolas, monospace;
     --sortie: cubic-bezier(.16, 1, .3, 1);
+    /* Courbes des animations (d'après les skills d'Emil Kowalski) : ease-out franc pour ce qui entre
+       ou répond à un geste, ease-in-out pour ce qui se déplace à l'écran. */
+    --ease-out: cubic-bezier(.23, 1, .32, 1);
+    --ease-in-out: cubic-bezier(.77, 0, .175, 1);
     --marge: clamp(16px, 4vw, 40px);
     color-scheme: dark;
   }
@@ -538,7 +542,84 @@
     .apercu-corps { display: none; }
     .inv-mc { padding: 6px; }
   }
-  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .bande.prete, .squelette { animation: none; } .eclat { animation-duration: .01s; } }
+
+  /* ---------- Mouvement ----------
+     Peu, court, et seulement là où il dit quelque chose : un geste entendu, un choix qui change,
+     des données qui arrivent. Jamais sur ce qui revient à chaque rafraîchissement. Transform et
+     opacity seulement : rien ne pousse la mise en page. */
+
+  /* Pression : le bouton s'enfonce un peu sous le doigt. */
+  .bouton, .jeux button, .sous-onglets button, .onglets a, .carte-zoom button, .retour { transition: background-color .12s, color .12s, border-color .12s, transform 160ms var(--ease-out); }
+  .bouton:active, .jeux button:active, .sous-onglets button:active, .onglets a:active, .carte-zoom button:active { transform: scale(.97); }
+  a.carte { transition: border-color .12s, transform 160ms var(--ease-out); }
+  a.carte:active { transform: scale(.985); }
+
+  /* Copier → Copié, Héberger → Ouvrir l'appli : les libellés se croisent (flou bref, léger zoom). */
+  .libelles > * { transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out), filter 180ms var(--ease-out), visibility 0s; }
+  .libelles > :not(.actif) { opacity: 0; transform: scale(.8); filter: blur(3px); transition-property: opacity, transform, filter, visibility; transition-delay: 0s, 0s, 0s, 180ms; }
+
+  /* Onglets à curseur : le fond de l'onglet choisi glisse vers le nouveau (le script place
+     --cx, --cy, --cw, --ch sur la liste). Un fond, jamais une barre sous l'onglet. */
+  .glisse { position: relative; isolation: isolate; }
+  .glisse::before { content: ""; position: absolute; z-index: -1; left: 0; top: 0; width: var(--cw, 0); height: var(--ch, 0); transform: translate(var(--cx, 0), var(--cy, 0)); border-radius: 5px; background: var(--survol); pointer-events: none; }
+  .glisse.vivant::before { transition: transform 260ms var(--ease-in-out), width 260ms var(--ease-in-out), height 260ms var(--ease-in-out); }
+  .glisse button[aria-selected="true"] { background: none; }
+  .glisse button[aria-selected="true"]:hover { background: none; }
+
+  /* L'adresse choisie (Java, Bedrock, Consoles) arrive en fondu. */
+  .adresse.entre { animation: entre 220ms var(--ease-out); }
+  @keyframes entre { from { opacity: 0; transform: translateY(4px); filter: blur(2px); } }
+
+  /* Fenêtre (tous les classements, tous les joueurs) : s'ouvre depuis le centre, voile en fondu. */
+  .fenetre { opacity: 0; transform: scale(.96); transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out), overlay 160ms allow-discrete, display 160ms allow-discrete; }
+  .fenetre[open] { opacity: 1; transform: none; transition-duration: 240ms; }
+  @starting-style { .fenetre[open] { opacity: 0; transform: scale(.96); } }
+  .fenetre::backdrop { opacity: 0; transition: opacity 160ms var(--ease-out), overlay 160ms allow-discrete, display 160ms allow-discrete; }
+  .fenetre[open]::backdrop { opacity: 1; transition-duration: 240ms; }
+  @starting-style { .fenetre[open]::backdrop { opacity: 0; } }
+
+  /* Page ↔ fiche d'un joueur, onglets de la fiche : la vue qui arrive monte un peu en fondu. */
+  .apparait { animation: apparait 260ms var(--ease-out); }
+  @keyframes apparait { from { opacity: 0; transform: translateY(8px); } }
+
+  /* Données qui remplacent les squelettes : en fondu, l'une après l'autre (40 ms, 240 ms au plus). */
+  .arrive > * { animation: arrive 320ms var(--ease-out) both; animation-delay: calc(min(var(--i, 0), 6) * 40ms); }
+  @keyframes arrive { from { opacity: 0; transform: translateY(6px); } }
+
+  /* Inventaire : à l'arrivée de la fiche, les objets se posent case après case (10 ms par case). */
+  .inv-mc.remplit .slot > :not(.bulle) { animation: objet 240ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * 10ms); }
+  @keyframes objet { from { opacity: 0; transform: scale(.7); } }
+
+  /* Un chiffre des tuiles qui change pendant qu'on regarde (quelqu'un arrive, l'hôte change). */
+  .maj { animation: maj 360ms var(--ease-out); }
+  @keyframes maj { from { opacity: 0; transform: translateY(-6px); filter: blur(2px); } }
+
+  /* En jeu : un point qui respire, comme un voyant. */
+  .carte .vu.vert::before, .puce.vert::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--ok); vertical-align: 1px; animation: voyant 2.4s ease-in-out infinite; }
+  @keyframes voyant { 50% { opacity: .35; } }
+
+  /* Bulle de la carte et formulaire de repère : sortent de leur point d'ancrage. */
+  .bulle-carte:not([hidden]) { animation: bulle 160ms var(--ease-out); }
+  @keyframes bulle { from { opacity: 0; transform: translate(-50%, calc(-100% - 8px)) scale(.96); } }
+  .form-repere:not([hidden]) { animation: apparait 220ms var(--ease-out); }
+
+  /* Icône du serveur : en fondu une fois chargée, au lieu d'apparaître d'un coup. */
+  .icone-serveur img { transition: opacity 300ms var(--ease-out); }
+  .icone-serveur img.charge { opacity: 0; }
+
+  /* Moins de mouvement : on garde les fondus (ils aident à suivre), on retire les déplacements. */
+  @media (prefers-reduced-motion: reduce) {
+    .bande.prete, .squelette, .carte .vu.vert::before, .puce.vert::before { animation: none; }
+    .eclat { animation-duration: .01s; }
+    .bouton:active, .jeux button:active, .sous-onglets button:active, .onglets a:active, .carte-zoom button:active, a.carte:active { transform: none; }
+    .libelles > :not(.actif) { transform: none; filter: none; }
+    .fenetre { transform: none; }
+    @starting-style { .fenetre[open] { transform: none; } }
+    .glisse.vivant::before { transition: none; }
+    .adresse.entre, .apparait, .maj, .bulle-carte:not([hidden]), .form-repere:not([hidden]) { animation-name: fondu; }
+    .arrive > *, .inv-mc.remplit .slot > :not(.bulle) { animation-name: fondu; }
+  }
+  @keyframes fondu { from { opacity: 0; } }
 </style>
 </head>
 <body>
@@ -770,6 +851,42 @@
     for (const s of bouton.querySelectorAll(".libelles > span")) s.classList.toggle("actif", s.textContent === texte);
   }
   const libelles = (...textes) => el("span", { classe: "libelles" }, textes.map((t, i) => el("span", { classe: i ? null : "actif", texte: t })));
+
+  // ---------- mouvement ----------
+  // Rejoue une animation d'entrée (classe .apparait, .maj, .entre…) sur un élément.
+  function animer(e, classe = "apparait") {
+    if (!e) return;
+    e.classList.remove(classe); void e.offsetWidth; e.classList.add(classe);
+    e.addEventListener("animationend", (ev) => { if (ev.target === e) e.classList.remove(classe); }, { once: true });
+  }
+  // Données qui remplacent leurs squelettes : en fondu, l'une après l'autre.
+  function arriver(c) {
+    if (!c) return;
+    [...c.children].forEach((x, i) => x.style.setProperty("--i", i));
+    c.classList.remove("arrive"); void c.offsetWidth; c.classList.add("arrive");
+    setTimeout(() => c.classList.remove("arrive"), 800);
+  }
+  // Onglets à curseur : un fond glisse sous l'onglet choisi. Posé sans transition quand la liste
+  // apparaît ou se redessine à l'identique, glissé quand le choix change.
+  function curseur(liste) {
+    liste.classList.add("glisse");
+    let avant = "";
+    const placer = () => {
+      const b = [...liste.querySelectorAll('[aria-selected="true"]')].find((x) => x.offsetWidth);
+      const pos = b ? [b.offsetLeft, b.offsetTop, b.offsetWidth, b.offsetHeight] : [0, 0, 0, 0];
+      const cle = pos.join();
+      if (cle === avant) return;
+      const saut = !avant || avant.endsWith(",0,0") || !pos[2];
+      avant = cle;
+      if (saut) liste.classList.remove("vivant");
+      ["--cx", "--cy", "--cw", "--ch"].forEach((v, i) => liste.style.setProperty(v, pos[i] + "px"));
+      if (saut) { void liste.offsetWidth; requestAnimationFrame(() => liste.classList.add("vivant")); }
+    };
+    new MutationObserver(placer).observe(liste, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-selected", "hidden"] });
+    new ResizeObserver(placer).observe(liste);
+    placer();
+  }
+  document.querySelectorAll(".jeux, .sous-onglets").forEach(curseur);
   const jeuAttendu = () => { const j = d ? d.jeu : forme.jeu; return j === "sotf" || j === "palworld" ? j : "minecraft"; };
   const estPal = () => jeuAttendu() === "palworld";
 
@@ -909,6 +1026,7 @@
     $("nom").textContent = d.nom;
     dessinerBanniere();
     const [titre, sous] = etat();
+    const etatAvant = $("etat").textContent, enLigneAvant = $("enLigne").textContent;
     $("etat").replaceChildren(h ? versFiche(h.pseudo, document.createTextNode(titre)) : titre);
     $("etatSous").textContent = sous;
     $("tuileEtat").classList.toggle("libre", !h);
@@ -918,6 +1036,8 @@
     const pal = d.jeu === "palworld";
     const enLigne = h && h.etat === "enligne" ? (sotf ? 1 : h.joueurs.length) : 0;
     $("enLigne").textContent = h && h.etat === "enligne" ? String(enLigne) : "0";
+    if (etatAvant !== "…" && etatAvant !== $("etat").textContent) animer($("etat"), "maj");
+    if (enLigneAvant !== "–" && enLigneAvant !== $("enLigne").textContent) animer($("enLigne"), "maj");
     $("enLigneSous").textContent = h && h.etat === "enligne" && !sotf ? (h.joueurs.length ? h.joueurs.join(", ") : "personne pour l’instant") : sotf && h ? "l’hôte et ses invités" : " ";
 
     // Rejoindre (bannière) : une adresse à la fois, le jeu au choix au-dessus.
@@ -940,7 +1060,8 @@
     if (sotf) liste.append(el("p", { classe: "vide", texte: h && h.etat === "enligne" ? "La partie tourne chez " + h.pseudo + " : rejoins-la depuis Sons of the Forest, dans ses amis Steam." : "Personne n’héberge la partie pour l’instant." }));
     const lignes = [...liste.querySelectorAll(".adresse")];
     if (jeuChoisi >= lignes.length) jeuChoisi = 0;
-    const choisir = (i) => {
+    const choisir = (i, geste) => {
+      if (geste && i !== jeuChoisi && lignes[i]) animer(lignes[i], "entre");
       jeuChoisi = i;
       lignes.forEach((l, k) => l.classList.toggle("choisie", k === i));
       const sur = lignes[i] && lignes[i].querySelector("dt").textContent;
@@ -949,7 +1070,7 @@
     };
     $("jeux").replaceChildren(...lignes.map((l, i) => {
       const b = el("button", { type: "button", role: "tab", "data-i": String(i), texte: l.querySelector("dt").textContent });
-      b.addEventListener("click", () => choisir(i));
+      b.addEventListener("click", () => choisir(i, true));
       return b;
     }));
     $("jeux").hidden = lignes.length < 2;
@@ -973,7 +1094,9 @@
       iconeChargee = true;
       const img = $("iconeServeur"), repli = "/api/icone?nom=Grass_Block";
       img.addEventListener("error", () => { if (!img.src.endsWith(repli)) img.src = repli; });
+      img.classList.add("charge");
       img.addEventListener("load", () => {
+        img.classList.remove("charge");
         // L'icône du serveur devient celle de l'onglet du navigateur.
         if (img.src.endsWith(repli)) return;
         const lien = document.querySelector("link[rel=icon]");
@@ -1087,6 +1210,7 @@
   function dessinerJoueurs() {
     const j = joueurs, cartes = $("cartes"), vide = $("joueursVide");
     if (!j) { squelettesJoueurs(); return; }
+    const cartesSquelette = !!cartes.querySelector(".squelette"), classementsSquelette = !!$("listeClassements").querySelector(".squelette");
     cartes.replaceChildren();
     $("listeClassements").replaceChildren();
     $("classements").hidden = true;
@@ -1101,6 +1225,7 @@
     $("joueursSous").textContent = pluriel(tri.length, "joueur");
     for (const x of tri) cartes.append(carte(x));
     limiterJoueurs();
+    if (cartesSquelette) arriver(cartes);
     if (d.jeu === "sotf") return;
 
     // Les plus parlants d'abord : les trois premiers se voient, le reste derrière « Voir plus ».
@@ -1126,6 +1251,7 @@
     $("classementsDate").textContent = d.majMonde ? jour(d.majMonde) : "";
     $("classements").hidden = !$("listeClassements").children.length;
     $("voirPlus").hidden = $("listeClassements").children.length <= 3;
+    if (classementsSquelette) arriver($("listeClassements"));
     retenir("classements", tailles);
   }
 
@@ -1133,7 +1259,7 @@
   // Ce qui se passe maintenant (hôte, passage, envies), puis les derniers relais : générations du
   // monde à la suite envoyées par le même joueur.
   function dessinerFil() {
-    const fil = $("fil"), evts = [], h = d.hebergeur, sotf = d.jeu === "sotf";
+    const fil = $("fil"), evts = [], h = d.hebergeur, sotf = d.jeu === "sotf", filSquelette = !!fil.querySelector(".squelette");
     const evt = (qui, couleur, ...texte) => evts.push({ qui, couleur, texte });
     if (h) {
       if (h.passage && h.passage.candidat) evt(h.passage.candidat, "var(--attente)", nomFort(h.passage.candidat), " prend la main après " + h.pseudo, el("time", { texte: ilYa(h.passage.depuis, d.maintenant) }));
@@ -1153,6 +1279,7 @@
       (() => { const p = teteDe(e.qui === "?" ? "" : e.qui, "pastille"); p.style.setProperty("--p", e.couleur); const a = versFiche(e.qui, p); if (a !== p) { a.classList.add("pastille-lien"); a.setAttribute("aria-hidden", "true"); a.tabIndex = -1; } return a; })(),
       el("p", null, e.texte))));
     if (!evts.length) fil.append(el("li", { classe: "vide", texte: "Rien pour l’instant." }));
+    if (filSquelette) arriver(fil);
     retenir("fil", fil.children.length);
   }
 
@@ -1267,7 +1394,9 @@
       el("h3", { texte: "Inventaire" }),
       el("div", { classe: "grille-inv" }, Array.from({ length: 27 }, (_, i) => slot(parSlot[i + 9]))),
       el("div", { classe: "grille-inv barre" }, Array.from({ length: 9 }, (_, i) => slot(parSlot[i], f && i === f.selection))));
+    const remplit = f && !!vue.querySelector(".stuff.squelette");
     vue.replaceChildren(el("div", { classe: "stuff" + (f ? "" : " squelette") }, inv));
+    if (remplit) { inv.querySelectorAll(".slot").forEach((x, i) => x.style.setProperty("--i", i)); inv.classList.add("remplit"); setTimeout(() => inv.classList.remove("remplit"), 900); }
   }
 
   function dessinerStats(j) {
@@ -1292,6 +1421,7 @@
     return el("div", { classe: "tuile hud squelette", style: "--t:var(--ok)" }, cv);
   }
   function montrerFiche(j) {
+    if ($("fiche").hidden) animer($("fiche"));
     $("page").hidden = true; $("fiche").hidden = false;
     document.querySelector(".onglets").hidden = true;
     $("ficheNom").replaceChildren(j ? j.nom.replace(/^\./, "") : barre("180px"));
@@ -1405,16 +1535,16 @@
     if (quoi === true) quoi = "Stuff"; else if (quoi === false) quoi = "Stats";
     for (const n of ["Stuff", "Inventaire", "Stats", "Progres"]) { $("onglet" + n).setAttribute("aria-selected", String(n === quoi)); $("vue" + n).hidden = n !== quoi; }
   }
-  $("ongletStuff").addEventListener("click", () => choisirOnglet("Stuff"));
-  $("ongletInventaire").addEventListener("click", () => choisirOnglet("Inventaire"));
-  $("ongletStats").addEventListener("click", () => choisirOnglet("Stats"));
-  $("ongletProgres").addEventListener("click", () => choisirOnglet("Progres"));
+  for (const n of ["Stuff", "Inventaire", "Stats", "Progres"]) $("onglet" + n).addEventListener("click", () => {
+    if ($("onglet" + n).getAttribute("aria-selected") === "true") return;
+    choisirOnglet(n); animer($("vue" + n));
+  });
 
   function route() {
     const m = /^#joueur\/([0-9a-f-]{36}|[0-9a-f]{32}|\.?\w{1,16})$/.exec(location.hash);   // UUID, ou pseudo (lien de l’appli)
     if (m && d) { choisirOnglet(true); ouvrirFiche(m[1]); return; }
     ficheOuverte = null;
-    if (!$("fiche").hidden) { $("fiche").hidden = true; $("page").hidden = false; document.querySelector(".onglets").hidden = false; if (d) document.title = d.nom + " · Cloudex"; }
+    if (!$("fiche").hidden) { $("fiche").hidden = true; $("page").hidden = false; animer($("page")); document.querySelector(".onglets").hidden = false; if (d) document.title = d.nom + " · Cloudex"; }
   }
   window.addEventListener("hashchange", route);
   // ---------- progrès ----------
