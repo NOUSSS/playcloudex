@@ -6,6 +6,9 @@ param([string]$Sortie, [switch]$Publier)
 $ici = Split-Path -Parent $MyInvocation.MyCommand.Path
 $racine = (Resolve-Path (Join-Path $ici '..\..')).Path
 if (-not $Sortie) { $Sortie = Join-Path $racine 'Cloudex.exe' }
+# Compilé d'abord à côté (.tmp, jamais publié) : Cloudex peut rester ouvert pendant ce temps.
+$final = $Sortie
+$Sortie = $final + '.tmp'
 if (-not (Test-Path (Join-Path $ici 'icone.ico'))) {
     & (Join-Path $ici 'icone.ps1')
 }
@@ -20,6 +23,14 @@ $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
     "/r:$bin\Microsoft.Web.WebView2.Core.dll" "/r:$bin\Microsoft.Web.WebView2.WinForms.dll" `
     "$ici\Cloudex.cs" "$ici\Nuage.cs" "$ici\Serveurs.cs" "$ici\Creation.cs" "$ici\Joueurs.cs" "$ici\JoueursSotf.cs" "$ici\Sotf.cs" "$ici\Consoles.cs" "$ici\Sauvegardes.cs"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+# Windows refuse d'écraser ou d'effacer un exe qui tourne, mais accepte de le renommer : l'ancien
+# part en « .ancien », effacé au prochain lancement (MajAppli.Nettoyer), comme pour une mise à jour.
+if (Test-Path -LiteralPath $final) {
+    try { Remove-Item -LiteralPath $final -ErrorAction Stop }
+    catch { Move-Item -LiteralPath $final -Destination ($final + '.' + [DateTime]::Now.Ticks + '.ancien') }
+}
+Move-Item -LiteralPath $Sortie -Destination $final
+$Sortie = $final
 
 if ($Publier) {
     $p = Start-Process -FilePath $Sortie -ArgumentList '--publier-appli' -Wait -PassThru
