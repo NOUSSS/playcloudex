@@ -18,8 +18,8 @@
 //               de Sons of the Forest libre ; --apercu-sotf : la même, hébergée par ce PC, jeu lancé)
 //           --publier-appli (envoie cette version de l'appli dans le cloud : mise à jour pour tous)
 //           --serveur=<id> (serveur affiché au lancement, au lieu du dernier)
-//           cloudex://serveur/<id>[?code=<code>] (lien du bouton « Héberger dans l'appli » de la page « Vos
-//               serveurs » du site : comme --serveur=<id>, et le code s'ajoute si ce PC ne connaît pas
+//           cloudex://serveur/<id>[?code=<code>] (lien du bouton « Héberger » de la page d'un serveur
+//               sur le site : comme --serveur=<id>, et le code s'ajoute si ce PC ne connaît pas
 //               encore ce serveur ; appli déjà ouverte : le lien lui est passé, voir LienCloudex)
 //           --ajouter-code=<code> (comme si le joueur tapait ce code d'accès : test)
 //           --creer=<id>:<version>[:tunnel][:cle=valeur…] (crée le serveur « Essai <id> » comme le
@@ -257,8 +257,8 @@ namespace SurvieGifi
         }
     }
 
-    // Liens cloudex://serveur/<id>[?code=<code>] : le bouton « Héberger dans l'appli » de la page
-    // « Vos serveurs » du site (site/serveurs.html). Le protocole est enregistré à chaque lancement
+    // Liens cloudex://serveur/<id>[?code=<code>] : le bouton « Héberger » de la page d'un serveur
+    // sur le site (site/serveur.html). Le protocole est enregistré à chaque lancement
     // pour l'utilisateur (HKCU, sans droits d'admin), vers l'exe de ce dossier : le dernier Cloudex
     // lancé reçoit les liens. Appli déjà ouverte : la copie lancée par le lien écrit le lien dans
     // app\lien-a-ouvrir.txt, réveille l'appli ouverte (événement nommé d'après le mutex du dossier)
