@@ -1953,10 +1953,23 @@
   const palDe = (id) => PALS.get(String(id || "").replace(/_otomo$/i, "").toLowerCase()) || null;
   const nomPal = (id) => { const p = palDe(id); return p ? p.nom : humain(String(id || "?")); };
   const LOGO_PALWORLD = "data:image/png;base64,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";
+  // Image relayée par le site (pals, objets, interface, carte de Palpagos) : si elle est refusée (trop
+  // d'images d'un coup) ou coupée, deux nouveaux essais quelques secondes plus tard, puis le repli.
+  function reessayer(img, repli) {
+    let essais = 0;
+    img.addEventListener("error", () => {
+      if (essais < 2 && img.src.includes("/api/")) {
+        essais++;
+        const src = img.src.replace(/&r=\d+$/, "") + "&r=" + essais;
+        setTimeout(() => { img.src = src; }, 1500 * essais + Math.random() * 1500);
+      } else if (repli) { essais = 9; repli(); }
+    });
+    return img;
+  }
   function imagePal(id) {
     const p = palDe(id);
     const img = el("img", { src: p ? "/api/pal?id=" + encodeURIComponent(p.id) : LOGO_PALWORLD, alt: "", loading: "lazy", decoding: "async" });
-    if (p) img.addEventListener("error", () => { img.src = LOGO_PALWORLD; }, { once: true });
+    if (p) reessayer(img, () => { img.src = LOGO_PALWORLD; });
     return img;
   }
   const iconePal = (id, classe) => el("span", { classe: "pal-icone" + (classe ? " " + classe : ""), "aria-hidden": "true" }, imagePal(id));
@@ -1975,7 +1988,7 @@
     // Derrière, la carte de Palpagos qui défile lentement (comme le panorama de Minecraft).
     const bande = $("bande");
     const poser = () => {
-      const tuiles = [0, 1, 2, 3, 0, 1, 2, 3].map((x) => el("img", { src: "/api/carte-palworld?z=2&x=" + x + "&y=1", alt: "", decoding: "async", fetchpriority: "low", style: "image-rendering:auto" }));
+      const tuiles = [0, 1, 2, 3, 0, 1, 2, 3].map((x) => reessayer(el("img", { src: "/api/carte-palworld?z=2&x=" + x + "&y=1", alt: "", decoding: "async", fetchpriority: "low", style: "image-rendering:auto" })));
       let restantes = 4;
       tuiles.slice(0, 4).forEach((img) => img.addEventListener("load", () => { if (--restantes === 0) bande.classList.add("prete"); }, { once: true }));
       bande.replaceChildren(...tuiles);
@@ -2020,7 +2033,7 @@
       const n = 2 ** niveau, points = [...plan.querySelectorAll(".pal-point")];
       plan.style.gridTemplateColumns = "repeat(" + n + ", 1fr)";
       const tuiles = [];
-      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) tuiles.push(el("img", { src: "/api/carte-palworld?z=" + niveau + "&x=" + x + "&y=" + y, alt: "", decoding: "async", loading: "lazy" }));
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) tuiles.push(reessayer(el("img", { src: "/api/carte-palworld?z=" + niveau + "&x=" + x + "&y=" + y, alt: "", decoding: "async", loading: "lazy" })));
       plan.replaceChildren(...tuiles, ...points);
     }
     $("palBulle").hidden = true;
@@ -2179,7 +2192,7 @@
   const TRAVAUX = ["Allumage de feu", "Arrosage", "Semence", "Génération d’énergie", "Artisanat", "Collecte", "Abattage", "Extraction",
     "Pharmacie", "Extraction de pétrole", "Réfrigération", "Transport", "Exploitation"];
   const deux = (n) => String(n).padStart(2, "0");
-  const imageUi = (sorte, n, taille, alt) => el("img", { src: "/api/ui-palworld?sorte=" + sorte + "&n=" + deux(n), alt: alt || "", width: String(taille), height: String(taille), loading: "lazy", decoding: "async" });
+  const imageUi = (sorte, n, taille, alt) => reessayer(el("img", { src: "/api/ui-palworld?sorte=" + sorte + "&n=" + deux(n), alt: alt || "", width: String(taille), height: String(taille), loading: "lazy", decoding: "async" }));
   const elementPw = (lettre) => { const i = Math.max(0, ELEMENTS_ORDRE.indexOf(lettre)), e = ELEMENTS[ELEMENTS_ORDRE[i]]; return el("span", { classe: "pw-element", title: e[0] }, imageUi("element", i, 18, e[0])); };
   const compact = (n) => (n < 10000 ? entier(n) : n < 1e6 ? Math.floor(n / 1000) + nb + "k" : (Math.floor(n / 1e5) / 10).toLocaleString("fr-FR") + nb + "M");
   const CADENAS = '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M4 7V5a4 4 0 0 1 8 0v2h1v8H3V7h1Zm2 0h4V5a2 2 0 0 0-4 0v2Z"/></svg>';
@@ -2249,8 +2262,9 @@
       c.tabIndex = 0;
       c.setAttribute("role", "img");
       c.setAttribute("aria-label", nom + (o.n > 1 ? " ×" + o.n : ""));
-      const img = el("img", { src: "/api/objet-palworld?id=" + encodeURIComponent(o.icone || o.id), alt: "", loading: "lazy", decoding: "async" });
-      img.addEventListener("error", () => img.replaceWith(el("span", { classe: "lettre", texte: nom.slice(0, 2) })), { once: true });
+      const ic = String(o.icone || o.id || "");   // « +x » : icône T_icon_item_x chez paldb
+      const img = el("img", { src: "/api/objet-palworld?" + (ic[0] === "+" ? "p=2&id=" + encodeURIComponent(ic.slice(1)) : "id=" + encodeURIComponent(ic)), alt: "", loading: "lazy", decoding: "async" });
+      reessayer(img, () => img.replaceWith(el("span", { classe: "lettre", texte: nom.slice(0, 2) })));
       c.append(img);
       if (o.n > 1) c.append(el("span", { classe: "nb", texte: compact(o.n) }));
       c.append(el("div", { classe: "pw-bulle", role: "tooltip" }, el("p", { classe: "t r" + (o.rarete || 0), texte: nom }), o.n > 1 ? el("p", { texte: "×" + nb + entier(o.n) }) : null));
@@ -2328,7 +2342,11 @@
     if (deja !== undefined) { poser(deja); return; }
     poser(undefined);
     const cible = location.hash;
-    lire("joueur", "&uuid=" + encodeURIComponent(j.uuid)).catch(() => null).then((f) => {
+    // Refusée (trop d'appels) ou coupée : encore deux essais avant « n'a pas pu être lu ».
+    const lireFiche = (essai) => lire("joueur", "&uuid=" + encodeURIComponent(j.uuid)).catch((e) =>
+      essai < 2 && (!e.statut || e.statut === 429 || e.statut >= 500) && location.hash === cible
+        ? new Promise((ok) => setTimeout(ok, 2500 * (essai + 1))).then(() => lireFiche(essai + 1)) : null);
+    lireFiche(0).then((f) => {
       if (f) fichesPal.set(cle, f);
       if (location.hash === cible) poser(f);
     });

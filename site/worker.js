@@ -7,6 +7,10 @@
 //   JEU             : liaison de service vers le Worker « survie-gifi » (les serveurs). Le site n'y
 //                     appelle que ses routes publiques (/public/…, GET, sans clé).
 //   LIMITE_TABLEAU  : limite d'appels à /api/ par adresse IP (120 par minute).
+//   LIMITE_IMAGES   : limite à part pour les images relayées pas encore en cache (icônes des blocs,
+//                     des pals, des objets, carte de Palpagos : 1200 par minute). Une page Palworld en
+//                     demande des centaines d'un coup (Paldex, carte) : comptées avec les données, elles
+//                     faisaient refuser la fiche du joueur et remplaçaient des icônes (12/12/2026).
 // Déploiement : site\deployer.ps1.
 import page from "./index.html";
 import pageServeur from "./serveur.html";
@@ -101,6 +105,13 @@ function ipVisiteur(req) {
   const relayee = VPS_RELAIS.includes(ip) && (req.headers.get("X-Forwarded-For") || "").split(",")[0].trim();
   return relayee || ip;
 }
+// Une image relayée de plus pour ce visiteur (seulement quand elle n'est pas en cache).
+async function imagePermise(req, env) {
+  const limite = env.LIMITE_IMAGES || env.LIMITE_TABLEAU;
+  if (!limite) return true;
+  const { success } = await limite.limit({ key: ipVisiteur(req) });
+  return success;
+}
 function hoteRelaye(req) {
   const h = (req.headers.get("X-Cloudex-Hote") || "").toLowerCase();
   return h && VPS_RELAIS.includes(req.headers.get("CF-Connecting-IP") || "") && /^[a-z0-9.-]{1,120}$/.test(h) ? h : null;
@@ -155,7 +166,7 @@ const PAGES_RESERVEES = new Set(["telecharger", "api", "apercu.jpg", "index.html
 // Icône d'inventaire d'un bloc (coffre, terre cuite…), dessiné en 3D par le jeu : le rendu du wiki
 // Minecraft (« Invicon_<nom anglais>.png »), relayé ici parce que le wiki refuse d'être affiché sur
 // une autre origine. Gardé 30 jours dans le cache de Cloudflare ; seul un défaut de cache compte
-// dans la limite d'appels.
+// dans la limite des images.
 const NOM_ICONE = /^[A-Za-z0-9_'().,!-]{1,80}$/;
 async function icone(req, env, url) {
   const nom = url.searchParams.get("nom") || "";
@@ -164,10 +175,7 @@ async function icone(req, env, url) {
   const cache = caches.default;
   const garde = await cache.match(cle);
   if (garde) return garde;
-  if (env.LIMITE_TABLEAU) {
-    const { success } = await env.LIMITE_TABLEAU.limit({ key: ipVisiteur(req) });
-    if (!success) return new Response(null, { status: 429 });
-  }
+  if (!(await imagePermise(req, env))) return new Response(null, { status: 429, headers: { "Retry-After": "5" } });
   let r;
   try {
     r = await fetch("https://minecraft.wiki/images/Invicon_" + encodeURIComponent(nom) + ".png", { headers: { "User-Agent": "cloudex-site (tableau de bord Minecraft)" } });
@@ -185,17 +193,14 @@ async function icone(req, env, url) {
 // Palworld : icône d'un pal (d'après son identifiant du jeu, « SheepBall ») et tuiles de la carte de
 // Palpagos (8192 px, 512 px par tuile, z 0 à 4), chez paldb.cc, relayées pour être gardées 30 jours
 // dans le cache de Cloudflare (un seul appel chez eux par image). Seul un défaut de cache compte
-// dans la limite d'appels.
+// dans la limite des images.
 const PALDB = "https://cdn.paldb.cc/image/";
 const ID_PAL = /^[A-Za-z][A-Za-z0-9_]{0,60}$/;
 async function imagePaldb(req, env, cle, chemin) {
   const cache = caches.default;
   const garde = await cache.match(cle);
   if (garde) return garde;
-  if (env.LIMITE_TABLEAU) {
-    const { success } = await env.LIMITE_TABLEAU.limit({ key: ipVisiteur(req) });
-    if (!success) return new Response(null, { status: 429 });
-  }
+  if (!(await imagePermise(req, env))) return new Response(null, { status: 429, headers: { "Retry-After": "5" } });
   let r;
   try {
     r = await fetch(PALDB + chemin, { headers: { "User-Agent": "cloudex-site (page d'un serveur Palworld)" } });
@@ -219,10 +224,12 @@ function iconePal(req, env, url) {
 // Icônes des objets (InventoryItemIcon, « Armor_AncientHelmet ») et quelques images de l'interface
 // du jeu : éléments (pastille, et symbole seul pour les attaques), aptitudes au travail, rang des
 // compétences passives et motif à triangles du fond des plus rares.
+// p=2 : icônes nommées T_icon_item_… chez paldb (trophées de boss, Preuve de Victoire…).
 function objetPalworld(req, env, url) {
-  const id = url.searchParams.get("id") || "";
+  const id = url.searchParams.get("id") || "", p2 = url.searchParams.get("p") === "2";
   if (!ID_PAL.test(id)) return new Response(null, { status: 400 });
-  return imagePaldb(req, env, new Request("https://cloudex.exemple.com/api/objet-palworld?id=" + id), "Others/InventoryItemIcon/Texture/T_itemicon_" + id + ".webp");
+  return imagePaldb(req, env, new Request("https://cloudex.exemple.com/api/objet-palworld?id=" + id + (p2 ? "&p=2" : "")),
+    "Others/InventoryItemIcon/Texture/" + (p2 ? "T_icon_item_" : "T_itemicon_") + id + ".webp");
 }
 const UI_PALWORLD = { element: [/^0[0-8]$/, "Pal/Texture/UI/InGame/T_Icon_element_s_"], travail: [/^(0\d|1[0-2])$/, "Pal/Texture/UI/InGame/T_icon_palwork_"],
   rang: [/^0[1-5]$/, "Pal/Texture/UI/Main_Menu/T_icon_skillstatus_rank_arrow_"], symbole: [/^0[0-8]$/, "Pal/Texture/UI/Main_Menu/T_Icon_element_"],
