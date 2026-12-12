@@ -34,7 +34,7 @@ createServer(async (req, res) => {
     let corps = await readFile(fichier);
     if (extname(fichier) === ".html")
       corps = corps.toString("utf8").replace("<head>", '<head>\n<script src="/hote-factice.js"></script>'
-        + (new URL(req.url, "http://x").searchParams.has("jeux") ? '\n<script src="/jeux/variantes.js"></script>' : ""));
+        + (new URL(req.url, "http://x").searchParams.get("jeux") ? '\n<script src="/jeux/variantes.js"></script>' : ""));
     res.writeHead(200, { "content-type": types[extname(fichier)] || "application/octet-stream" });
     res.end(corps);
   } catch {
