@@ -920,13 +920,25 @@ async function mondeMinecraft(env, id, fichiers) {
       jour: Number.isFinite(data.DayTime) ? Math.floor(data.DayTime / 24000) + 1 : null,
       version: data.Version && typeof data.Version.Name === "string" ? data.Version.Name.slice(0, 20) : null,
     };
+    // Depuis 26.x, l'heure du jour n'est plus dans level.dat : horloge de l'Overworld dans
+    // world_clocks.dat de sa dimension (total_ticks).
+    if (resultat.monde && resultat.monde.jour == null) {
+      const horloge = fichiers[nomMonde + "/dimensions/minecraft/overworld/data/minecraft/world_clocks.dat"]
+        || fichiers[nomMonde + "/data/minecraft/world_clocks.dat"];
+      const o = horloge && await octetsDuMonde(env, id, horloge.h);
+      const c = o && ((lireNbt(await gunzip(o)) || {}).data || {})["minecraft:overworld"];
+      if (c && Number.isFinite(c.total_ticks) && c.total_ticks > 0) resultat.monde.jour = Math.floor(c.total_ticks / 24000) + 1;
+    }
   } catch (e) {}
   const cache = fichiers["usercache.json"] ? await jsonDuMonde(env, id, fichiers["usercache.json"].h) : null;
   const noms = {};
   for (const e of Array.isArray(cache) ? cache : []) {
     if (e && typeof e.uuid === "string" && typeof e.name === "string") {
       const fin = dateUsercache(e.expiresOn);
-      noms[e.uuid.toLowerCase()] = { nom: e.name.slice(0, 40), derniere: fin ? fin - 30 * 86400000 : null };
+      // Un mois du calendrier avant l'expiration (pas 30 jours : décembre en a 31).
+      let derniere = null;
+      if (fin) { const d = new Date(fin); d.setUTCMonth(d.getUTCMonth() - 1); derniere = Math.min(d.getTime(), Date.now()); }
+      noms[e.uuid.toLowerCase()] = { nom: e.name.slice(0, 40), derniere };
     }
   }
   const liste = (parMonde[nomMonde] || [])
@@ -974,7 +986,7 @@ async function joueursPublics(env, id, s) {
   const stub = env.COORD.get(env.COORD.idFromName(id));
   const v = await stub.fetch(new Request("https://coordinateur/etat", { headers: { "x-salon": id } })).then((r) => r.json());
   const jeu = s.jeu || "minecraft";
-  const cle = "https://cache.survie-gifi/public/joueurs/" + id + "/" + v.generation + "-" + (v.majPersonnages || 0);
+  const cle = "https://cache.survie-gifi/public/joueurs/v2/" + id + "/" + v.generation + "-" + (v.majPersonnages || 0);
   const cache = typeof caches !== "undefined" ? caches.default : null;
   if (cache) {
     const deja = await cache.match(cle);

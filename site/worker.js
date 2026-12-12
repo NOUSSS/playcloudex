@@ -89,7 +89,8 @@ async function telecharger(req, env) {
 // VPS du relais, où Caddy (/etc/caddy/Caddyfile) passe chaque requête au site avec l'en-tête
 // X-Cloudex-Hote. Il n'est cru que venant du VPS ; le site demande au Worker des serveurs à quel
 // serveur ce nom appartient (/public/domaine), et Caddy aussi, avant de faire un certificat.
-const VPS_RELAIS = ["203.0.113.10"];
+// IPv4 et IPv6 : Caddy joint Cloudflare en IPv6 quand il le peut.
+const VPS_RELAIS = ["203.0.113.10", "2001:db8:10::10"];
 const ID = /^[a-z0-9-]{1,40}$/;
 
 // Adresse du visiteur : celle que donne Caddy quand la requête vient du VPS.

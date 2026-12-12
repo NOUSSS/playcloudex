@@ -489,7 +489,7 @@
   function tete(j) {
     const t = el("span", { classe: "tete", "aria-hidden": "true", texte: j.nom.replace(/^\./, "").slice(0, 1).toUpperCase() });
     if (j.uuid && !j.bedrock) {
-      const img = el("img", { src: "https://mc-heads.net/avatar/" + j.uuid + "/88", alt: "", loading: "lazy", width: "44", height: "44" });
+      const img = el("img", { src: skin("avatar", j, 88), alt: "", loading: "lazy", width: "44", height: "44" });
       img.addEventListener("load", () => t.replaceChildren(img));
     }
     return t;
@@ -602,7 +602,18 @@
   }
 
   // Objets dont la texture porte un autre nom que l'objet.
-  const TEXTURE = { enchanted_golden_apple: "golden_apple", debug_stick: "stick" };
+  const TEXTURE = { enchanted_golden_apple: "golden_apple", debug_stick: "stick", furnace: "furnace_front",
+    blast_furnace: "blast_furnace_front", smoker: "smoker_front", crafting_table: "crafting_table_front",
+    barrel: "barrel_side", dispenser: "dispenser_front", dropper: "dropper_front", observer: "observer_front",
+    pumpkin: "pumpkin_side", carved_pumpkin: "carved_pumpkin", jack_o_lantern: "jack_o_lantern",
+    grass_block: "grass_block_side", tnt: "tnt_side", bookshelf: "bookshelf", loom: "loom_front" };
+
+  // Skin d'un joueur chez mc-heads : par son UUID Mojang, ou par son pseudo pour un UUID hors ligne
+  // (version 3, launchers sans compte), que mc-heads ne connaît pas.
+  function skin(sorte, j, taille) {
+    const horsLigne = j.uuid && j.uuid.charAt(14) === "3";
+    return "https://mc-heads.net/" + sorte + "/" + encodeURIComponent(horsLigne && j.nom ? j.nom : j.uuid) + "/" + taille;
+  }
 
   function icone(id, conteneur, avecReflet) {
     const t = TEXTURE[id] || id;
@@ -644,7 +655,7 @@
     for (const o of f.inventaire) parSlot[o.slot] = o;
     const eq = f.equipement || {};
     const corps = el("div", { classe: "apercu-corps" });
-    if (j.uuid && !j.bedrock) corps.append(el("img", { src: "https://mc-heads.net/body/" + j.uuid + "/132", alt: "" }));
+    if (j.uuid && !j.bedrock) corps.append(el("img", { src: skin("body", j, 132), alt: "" }));
     const inv = el("div", { classe: "inv-mc", "aria-label": "Inventaire de " + j.nom },
       el("div", { classe: "inv-haut" },
         el("div", { classe: "grille-inv col" }, ["head", "chest", "legs", "feet"].map((k) => slot(eq[k], false, true))),
@@ -679,10 +690,10 @@
     $("ficheNom").textContent = nom;
     const corps = $("ficheCorps");
     corps.replaceChildren(nom.slice(0, 1).toUpperCase());
-    if (!j.bedrock) { const img = el("img", { src: "https://mc-heads.net/body/" + j.uuid + "/156", alt: "" }); img.addEventListener("load", () => corps.replaceChildren(img)); }
+    if (!j.bedrock) { const img = el("img", { src: skin("body", j, 156), alt: "" }); img.addEventListener("load", () => corps.replaceChildren(img)); }
     const vert = enJeu(j.nom);
     $("ficheLigne").textContent = (j.bedrock ? "Joueur Bedrock · " : "") + (vert ? "en jeu en ce moment" : j.derniere ? "vu " + ilYa(j.derniere) : "");
-    $("fichePuces").replaceChildren(vert ? el("span", { classe: "puce vert", texte: "En jeu" }) : null);
+    $("fichePuces").replaceChildren(...(vert ? [el("span", { classe: "puce vert", texte: "En jeu" })] : []));
     const tuile = (titre, valeur, couleur, jauge) => el("div", { classe: "tuile", style: "--t:" + couleur }, el("h2", { texte: titre }), el("p", { classe: "chiffre", texte: valeur }),
       jauge != null ? el("div", { classe: "jauge" }, el("i", { style: "width:" + Math.round(Math.max(0, Math.min(1, jauge)) * 100) + "%" })) : null);
     const tuilesStats = () => [tuile("Temps de jeu", heures(j.secondes || 0), "var(--cle-violet)"), tuile("Morts", entier(j.morts), "var(--cle-rose)"), tuile("Créatures", entier(j.creatures), "var(--cle-sarcelle)")];
@@ -698,7 +709,7 @@
     }
     if (location.hash !== "#joueur/" + uuid) return;
     const dim = DIMENSIONS[f.dimension] || humain(f.dimension);
-    $("fichePuces").replaceChildren(vert ? el("span", { classe: "puce vert", texte: "En jeu" }) : null,
+    $("fichePuces").replaceChildren(...(vert ? [el("span", { classe: "puce vert", texte: "En jeu" })] : []),
       el("span", { classe: "puce", texte: MODES[f.mode] || "Survie" }),
       el("span", { classe: "puce", texte: dim + (f.pos ? " · " + f.pos.join(" ") : "") }));
     $("ficheTuiles").replaceChildren(
