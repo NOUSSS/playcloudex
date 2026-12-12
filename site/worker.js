@@ -10,7 +10,7 @@
 // Déploiement : site\deployer.ps1.
 import page from "./index.html";
 import pageServeur from "./serveur.html";
-import proto from "./proto.html"; // prototypes d'organisation de la page d'un serveur (?proto=1, 2 ou 3)
+import proto from "./proto.html"; // prototypes d'organisation de la page d'un serveur (?proto=a, b ou c : adresses dans la bannière)
 import apercu from "./apercu.jpg"; // image des liens partagés (og:image), première vue du site en 1200 × 630
 
 const CSP = [
@@ -147,7 +147,7 @@ function pageDe(id, s, origine, chemin) {
   const etat = '<script type="application/json" id="etatServeur">' + JSON.stringify(s).replace(/</g, "\\u003c") + "</script>";
   return html.replace("<title>Serveur · Cloudex</title>", "<title>" + echapper(nom) + " · Cloudex</title>\n" + balises + "\n" + etat);
 }
-// Prototype d'organisation (?proto=1, 2 ou 3) : la page de toujours, plus la couche de proto.html
+// Prototype d'organisation (?proto=a, b ou c : adresses dans la bannière) : la page de toujours, plus la couche de proto.html
 // (styles en fin de page, script dans celui de la page pour en lire les données).
 function avecProto(html, n) {
   const style = proto.slice(proto.indexOf("<style>"), proto.indexOf("</style>") + 8);
@@ -158,7 +158,7 @@ function avecProto(html, n) {
 async function reponsePage(req, env, id, origine, chemin) {
   let html = pageDe(id, await vueServeur(env, id), origine, chemin);
   const n = new URL(req.url).searchParams.get("proto");
-  if (/^[123]$/.test(n || "")) html = avecProto(html, n);
+  if (/^[abc]$/.test(n || "")) html = avecProto(html, n);
   return new Response(req.method === "HEAD" ? null : html, { headers: { ...ENTETES_PAGE, "Content-Security-Policy": CSP_SERVEUR, "X-Robots-Tag": "noindex" } });
 }
 const PAGES_RESERVEES = new Set(["telecharger", "api", "apercu.jpg", "index.html"]);
