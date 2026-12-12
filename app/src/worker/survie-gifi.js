@@ -1608,6 +1608,19 @@ function serveurDuDomaine(registre, domaine) {
   return id || null;
 }
 
+// Les UUID bannis du serveur (banned-players.json de la génération courante), en cache par génération.
+async function bannisPublics(env, id, s) {
+  if ((s.jeu || "minecraft") !== "minecraft") return [];
+  const v = await etatCoord(env, id);
+  if (!v.generation) return [];
+  return parGeneration("bannis", id, v.generation, async () => {
+    const m = await lireJson(env.SEAU, id + "/mondes/" + v.generation + ".json");
+    const f = m && m.fichiers && m.fichiers["banned-players.json"];
+    const liste = f ? await jsonDuMonde(env, id, f.h).catch(() => null) : null;
+    return Array.isArray(liste) ? liste.filter((b) => b && typeof b.uuid === "string").map((b) => b.uuid.toLowerCase()) : [];
+  });
+}
+
 async function routesPubliques(req, env, url) {
   if (req.method !== "GET") return json({ erreur: "methode" }, 405);
   if (url.pathname === "/public/domaine") {
@@ -1620,8 +1633,9 @@ async function routesPubliques(req, env, url) {
   if (url.pathname === "/public/serveur") return json(await vuePublique(env, id, s));
   if (url.pathname === "/public/icone") return iconePublique(env, id, s);
   // joueursMasques (registre, par serveur) : UUID cachés de la vue publique (comptes en double de
-  // l'admin…). Leurs fichiers restent dans le monde.
+  // l'admin…), plus les bannis du serveur (banned-players.json). Leurs fichiers restent dans le monde.
   const masques = new Set((Array.isArray(s.joueursMasques) ? s.joueursMasques : []).map((u) => String(u).toLowerCase()));
+  if (url.pathname !== "/public/tuile") for (const u of await bannisPublics(env, id, s)) masques.add(u);
   if (url.pathname === "/public/progres") return json(await progresPublics(env, id, s, masques));
   if (url.pathname === "/public/tuile") return tuilePublique(env, id, s, url);
   if (url.pathname === "/public/carte") {
