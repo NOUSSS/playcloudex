@@ -262,23 +262,30 @@
   .pw-stats dd { font-family: var(--dymo); font-weight: 800; font-size: 16px; line-height: 20px; white-space: nowrap; }
   .pw-stats small { margin-left: 3px; font-family: var(--police); font-size: 11px; font-weight: 700; color: #c9a8ff; }
   .pw-passifs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-  .pw-passif { display: flex; align-items: center; gap: 6px; min-width: 0; font: inherit; font-size: 13px; font-weight: 700; color: var(--pw-texte); text-align: left;
-    background: var(--pw-case); border: 2px solid var(--pw-trait); border-radius: 6px; padding: 4px 8px; cursor: pointer; }
+  /* Compétences passives et attaques dessinées comme l'écran d'un pal dans le jeu : barre épaisse à gauche,
+     nom à gauche, rang à droite (blanc au rang 1, jaune aux rangs 2 et 3, turquoise sur motif à triangles
+     pour les plus rares, flèches rouges vers le bas pour les négatives), étiquette de l'élément à droite. */
+  .pw-passif { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; font: inherit; font-size: 13px; font-weight: 700;
+    color: var(--pw-texte); text-align: left; background: #121b20; border: 2px solid #3c484d; border-left: 5px solid #d7eef4; border-radius: 2px;
+    padding: 4px 6px 4px 8px; cursor: pointer; }
   .pw-passif span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .pw-passif[aria-pressed="true"] { border-color: var(--pw-texte-2); }
-  .pw-rang { flex: none; width: 16px; height: 16px; background: var(--c, var(--pw-or)); -webkit-mask: var(--img) center / contain no-repeat; mask: var(--img) center / contain no-repeat; }
-  .pw-passif.r4 { border-color: transparent; background: linear-gradient(var(--pw-case), var(--pw-case)) padding-box, linear-gradient(90deg, #ff6b6b, #ffd45c, #6bff9e, #5cc8ff, #c07bff) border-box; }
-  .pw-passif.r4 .pw-rang { --c: linear-gradient(90deg, #ffd45c, #6bff9e, #5cc8ff); background: var(--c); }
-  .pw-passif.r5 { border-color: #3fd0c9; background: color-mix(in srgb, #3fd0c9 14%, var(--pw-case)); }
-  .pw-passif.r5 .pw-rang { --c: #6ff2e8; }
-  .pw-passif.neg { color: #ffb3b3; }
-  .pw-passif.neg .pw-rang { --c: #ff5c5c; transform: rotate(180deg); }
+  .pw-passif[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--pw-texte-2); }
+  .pw-rang { flex: none; order: 2; width: 18px; height: 18px; background: var(--c, #fff); -webkit-mask: var(--img) center / contain no-repeat; mask: var(--img) center / contain no-repeat; }
+  .pw-passif.r2, .pw-passif.r3 { --c: #ffdd00; color: #ffe04a; border-color: #b8a700; border-left-color: #ffdd00; background: #2c2c0f; }
+  .pw-passif.r4, .pw-passif.r5 { --c: #5cf1e2; color: #68ffd8; border-color: #48cfc1; border-left-color: #5cf1e2;
+    background: linear-gradient(90deg, rgba(20, 86, 82, .9), rgba(52, 62, 140, .9)), #1d2a3a url(/api/ui-palworld?sorte=motif&n=02) left center / auto 100% repeat-x; }
+  .pw-passif.r5 { background: linear-gradient(90deg, rgba(20, 86, 82, .9), rgba(77, 9, 160, .85)), #1d2a3a url(/api/ui-palworld?sorte=motif&n=02) left center / auto 100% repeat-x; }
+  .pw-passif.neg { --c: #ff4d4d; border-left-color: #6f7c80; }
+  .pw-passif.neg .pw-rang { transform: scaleY(-1); }
   .pw-effet { color: var(--pw-texte-2); font-size: 13px; line-height: 18px; }
   .pw-attaques { display: grid; gap: 4px; }
-  .pw-attaques li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 4px 8px; border-radius: 6px;
-    background: linear-gradient(90deg, color-mix(in srgb, var(--e) 26%, var(--pw-case)), var(--pw-case) 70%); font-weight: 600; font-size: 13px; }
-  .pw-attaques .nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .pw-attaques .puiss { font-family: var(--dymo); font-weight: 800; color: var(--pw-texte-2); }
+  .pw-attaques li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; min-height: 30px; background: #0e171c;
+    border: 2px solid #2c383d; border-left: 5px solid #d7eef4; border-radius: 2px; font-weight: 600; font-size: 13px; }
+  .pw-attaques .nom { align-self: center; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pw-attaques .etiquette { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 92px; padding: 0 10px 0 22px;
+    background: var(--e); clip-path: polygon(14px 0, 100% 0, 100% 100%, 0 100%); color: #fff; }
+  .pw-attaques .etiquette img { display: block; width: 18px; height: 18px; filter: brightness(0) invert(1); }
+  .pw-attaques .puiss { font-family: var(--dymo); font-weight: 800; text-shadow: 0 1px 1px rgba(0, 0, 0, .35); }
   .pw-travail { display: flex; flex-wrap: wrap; gap: 6px; }
   .pw-travail li { display: flex; align-items: center; gap: 2px; padding: 2px 8px 2px 4px; background: var(--pw-case); border-radius: 6px; }
   .pw-travail img { width: 26px; height: 26px; display: block; }
@@ -2037,6 +2044,8 @@
   // son inventaire (équipement, armes, sac), son Paldex et ses succès. Le détail (pals, inventaire,
   // points de statut) vient de /api/joueur, lu avec le reste du monde par le Worker.
   const ELEMENTS_ORDRE = ["n", "f", "e", "l", "h", "s", "d", "t", "g"];   // numéro du jeu → lettre de PALS_TEXTE
+  // Fond de l'étiquette d'une attaque, par numéro d'élément (relevé sur l'écran du jeu pour Ténèbres et Glace).
+  const ETIQUETTES = ["#8e8278", "#d9532e", "#2f74d6", "#cf9f16", "#4f9a32", "#3c2355", "#83389f", "#a2663a", "#18b0c0"];
   const TRAVAUX = ["Allumage de feu", "Arrosage", "Semence", "Génération d’énergie", "Artisanat", "Collecte", "Abattage", "Extraction",
     "Pharmacie", "Extraction de pétrole", "Réfrigération", "Transport", "Exploitation"];
   const deux = (n) => String(n).padStart(2, "0");
@@ -2077,8 +2086,10 @@
             p.confiance ? el("span", { classe: "pw-confiance", texte: "♥" + nb + p.confiance, title: "Confiance niveau " + p.confiance }) : null))),
       el("dl", { classe: "pw-stats" }, stat("PV", st && st.pv, a.pv), stat("Attaque", st && st.attaque, a.attaque), stat("Défense", st && st.defense, a.defense), stat("Travail", st && st.travail, a.travail)),
       passifs.length ? el("div", { classe: "pw-passifs" }, passifs) : null, passifs.length ? effet : null,
-      (p.attaques || []).length ? el("ol", { classe: "pw-attaques" }, p.attaques.map((x) => el("li", { style: "--e:" + (ELEMENTS[ELEMENTS_ORDRE[x.element]] || ELEMENTS.n)[1] },
-        elementPw(ELEMENTS_ORDRE[x.element] || "n"), el("span", { classe: "nom", texte: x.nom || humain(x.id || "?") }), el("span", { classe: "puiss", texte: x.puissance ? String(x.puissance) : "", title: "Puissance" })))) : null,
+      (p.attaques || []).length ? el("ol", { classe: "pw-attaques" }, p.attaques.map((x) => { const e = ELEMENTS_ORDRE[x.element] ? x.element : 0;
+        return el("li", null, el("span", { classe: "nom", texte: x.nom || humain(x.id || "?") }),
+          el("span", { classe: "etiquette", style: "--e:" + ETIQUETTES[e], title: ELEMENTS[ELEMENTS_ORDRE[e]][0] }, imageUi("symbole", e, 18, ELEMENTS[ELEMENTS_ORDRE[e]][0]),
+            el("span", { classe: "puiss", texte: x.puissance ? String(x.puissance) : "", title: "Puissance" }))); })) : null,
       (p.travail || []).length ? el("ul", { classe: "pw-travail", "aria-label": "Aptitudes au travail" }, p.travail.map(([t, n]) => el("li", { title: (TRAVAUX[t] || "Travail") + ", niveau " + n },
         imageUi("travail", t, 26, TRAVAUX[t] || ""), el("b", { texte: String(n) })))) : null);
   }

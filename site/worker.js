@@ -216,15 +216,17 @@ function iconePal(req, env, url) {
   const dossier = /^Yakushima/.test(id) ? "Yakushima/" : "";
   return imagePaldb(req, env, new Request("https://cloudex.exemple.com/api/pal?id=" + id), "Pal/Texture/PalIcon/Normal/" + dossier + "T_" + id + "_icon_normal.webp");
 }
-// Icônes des objets (InventoryItemIcon, « Armor_AncientHelmet ») et quelques icônes de l'interface
-// du jeu : éléments, aptitudes au travail, rang des compétences passives.
+// Icônes des objets (InventoryItemIcon, « Armor_AncientHelmet ») et quelques images de l'interface
+// du jeu : éléments (pastille, et symbole seul pour les attaques), aptitudes au travail, rang des
+// compétences passives et motif à triangles du fond des plus rares.
 function objetPalworld(req, env, url) {
   const id = url.searchParams.get("id") || "";
   if (!ID_PAL.test(id)) return new Response(null, { status: 400 });
   return imagePaldb(req, env, new Request("https://cloudex.exemple.com/api/objet-palworld?id=" + id), "Others/InventoryItemIcon/Texture/T_itemicon_" + id + ".webp");
 }
 const UI_PALWORLD = { element: [/^0[0-8]$/, "Pal/Texture/UI/InGame/T_Icon_element_s_"], travail: [/^(0\d|1[0-2])$/, "Pal/Texture/UI/InGame/T_icon_palwork_"],
-  rang: [/^0[1-5]$/, "Pal/Texture/UI/Main_Menu/T_icon_skillstatus_rank_arrow_"] };
+  rang: [/^0[1-5]$/, "Pal/Texture/UI/Main_Menu/T_icon_skillstatus_rank_arrow_"], symbole: [/^0[0-8]$/, "Pal/Texture/UI/Main_Menu/T_Icon_element_"],
+  motif: [/^02$/, "Pal/Texture/UI/Main_Menu/T_prt_pal_skill_base_"] };
 function uiPalworld(req, env, url) {
   const sorte = url.searchParams.get("sorte") || "", n = url.searchParams.get("n") || "";
   const u = Object.prototype.hasOwnProperty.call(UI_PALWORLD, sorte) ? UI_PALWORLD[sorte] : null;
