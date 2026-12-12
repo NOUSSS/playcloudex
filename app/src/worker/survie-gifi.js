@@ -1487,6 +1487,24 @@ async function lireReperes(env, id) {
   const r = await lireJson(env.SEAU, id + "/reperes.json").catch(() => null);
   return Array.isArray(r && r.reperes) ? r.reperes : [];
 }
+// Avant chaque changement, la version d'avant part dans <id>/reperes-historique/<date>.json
+// (les REPERES_HISTORIQUE dernières gardées) : un repère effacé par erreur se retrouve.
+const REPERES_HISTORIQUE = 200;
+async function garderReperes(env, id) {
+  const avant = await env.SEAU.get(id + "/reperes.json");
+  if (!avant) return;
+  const prefixe = id + "/reperes-historique/";
+  await env.SEAU.put(prefixe + Date.now() + ".json", await avant.arrayBuffer(), { httpMetadata: { contentType: "application/json" } });
+  const cles = [];
+  let curseur;
+  do {
+    const l = await env.SEAU.list({ prefix: prefixe, cursor: curseur });
+    for (const o of l.objects) cles.push(o.key);
+    curseur = l.truncated ? l.cursor : undefined;
+  } while (curseur);
+  cles.sort();
+  for (const k of cles.slice(0, Math.max(0, cles.length - REPERES_HISTORIQUE))) await env.SEAU.delete(k);
+}
 function repereValide(r) {
   if (!r || typeof r !== "object") return null;
   const nom = texteCourt(r.nom, 40);
@@ -1523,6 +1541,7 @@ async function routeReperes(req, env, salon, registre) {
     if (i < 0) return json({ ok: false, erreur: "absent" }, 404);
     reperes.splice(i, 1);
   } else return json({ ok: false, erreur: "action" }, 400);
+  await garderReperes(env, salon);
   await env.SEAU.put(salon + "/reperes.json", JSON.stringify({ reperes }), { httpMetadata: { contentType: "application/json" } });
   return json({ ok: true, reperes });
 }
