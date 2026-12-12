@@ -11,6 +11,7 @@
 import page from "./index.html";
 import pageServeur from "./serveur.html";
 import apercu from "./apercu.jpg"; // image des liens partagés (og:image), première vue du site en 1200 × 630
+import { dessinerVignette, etatVignette } from "./vignette.js"; // image des liens partagés d'un serveur
 
 const CSP = [
   "default-src 'self'",
@@ -103,10 +104,98 @@ function hoteRelaye(req) {
   const h = (req.headers.get("X-Cloudex-Hote") || "").toLowerCase();
   return h && VPS_RELAIS.includes(req.headers.get("CF-Connecting-IP") || "") && /^[a-z0-9.-]{1,120}$/.test(h) ? h : null;
 }
-// La page d'un serveur, avec son identifiant (lu par le script de la page).
-const pageDe = (id) => pageServeur.replace('<meta name="cloudex-serveur" content="">', '<meta name="cloudex-serveur" content="' + id + '">');
-const reponsePage = (req, id) => new Response(req.method === "HEAD" ? null : pageDe(id), { headers: { ...ENTETES_PAGE, "Content-Security-Policy": CSP_SERVEUR, "X-Robots-Tag": "noindex" } });
-const PAGES_RESERVEES = new Set(["telecharger", "api", "apercu.jpg", "index.html"]);
+// La page d'un serveur, avec son identifiant (lu par le script de la page) et l'aperçu de son lien
+// (Discord, WhatsApp… ne lancent pas le script de la page : titre, description, image et couleur
+// sont écrits ici dans le HTML, d'après la vue publique du serveur). Toujours hors des moteurs de
+// recherche (noindex).
+const COULEURS_CLE = ["#f0682a", "#4a8af0", "#2d9b5a", "#f2c12e", "#e8659b", "#9b7cf0", "#2fb3b3"];   // couleurCle de la page
+const couleurCle = (id) => COULEURS_CLE[id === "principal" ? 0 : [...id].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 7) % COULEURS_CLE.length];
+const echapper = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const pluriel = (n, mot) => n + " " + mot + (n > 1 ? "s" : "");
+
+async function vueServeur(env, id) {
+  try {
+    const r = await env.JEU.fetch(new Request("https://survie-gifi/public/serveur?id=" + id));
+    return r.ok ? await r.json() : null;
+  } catch (e) {
+    return null;
+  }
+}
+// Empreinte de ce que montre la vignette : son adresse change avec, pour que Discord la redemande.
+async function empreinte(etat) {
+  const o = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(etat))));
+  return [...o.slice(0, 6)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function description(s) {
+  const h = s.hebergeur, sotf = s.jeu === "sotf";
+  let texte;
+  if (!h) texte = (sotf ? "Libre : personne n’héberge la partie." : "Libre : personne n’héberge le serveur.") + " Lance-le depuis l’appli Cloudex.";
+  else if (h.etat !== "enligne") texte = h.pseudo.replace(/^\./, "") + " a la clé : " + (sotf ? "la partie démarre." : "le serveur démarre.");
+  else if (sotf) texte = h.pseudo + " héberge la partie.";
+  else {
+    const j = (h.joueurs || []).map((x) => x.replace(/^\./, ""));
+    texte = h.pseudo.replace(/^\./, "") + " héberge le serveur. " + (j.length ? pluriel(j.length, "joueur") + " en ligne : " + j.slice(0, 12).join(", ") + (j.length > 12 ? "…" : "") + "." : "Personne en jeu pour l’instant.");
+  }
+  if (!sotf && s.adresses && s.adresses.java) texte += " Adresse : " + s.adresses.java;
+  return texte;
+}
+async function pageDe(id, s, origine, chemin) {
+  let html = pageServeur.replace('<meta name="cloudex-serveur" content="">', '<meta name="cloudex-serveur" content="' + id + '">');
+  if (!s) return html;
+  const nom = s.nom || id, desc = description(s), cle = couleurCle(id);
+  const image = origine + "/apercu/" + id + ".png?v=" + (await empreinte(etatVignette(s)));
+  const balises = [
+    '<meta name="description" content="' + echapper(desc) + '">',
+    '<meta property="og:type" content="website">',
+    '<meta property="og:site_name" content="Cloudex">',
+    '<meta property="og:locale" content="fr_FR">',
+    '<meta property="og:title" content="' + echapper(nom) + '">',
+    '<meta property="og:description" content="' + echapper(desc) + '">',
+    '<meta property="og:url" content="' + echapper(origine + chemin) + '">',
+    '<meta property="og:image" content="' + echapper(image) + '">',
+    '<meta property="og:image:type" content="image/png">',
+    '<meta property="og:image:width" content="1200">',
+    '<meta property="og:image:height" content="630">',
+    '<meta property="og:image:alt" content="' + echapper(nom + " sur Cloudex : " + desc) + '">',
+    '<meta name="twitter:card" content="summary_large_image">',
+    '<meta name="twitter:title" content="' + echapper(nom) + '">',
+    '<meta name="twitter:description" content="' + echapper(desc) + '">',
+    '<meta name="twitter:image" content="' + echapper(image) + '">',
+  ].join("\n");
+  return html.replace("<title>Serveur · Cloudex</title>", "<title>" + echapper(nom) + " · Cloudex</title>")
+    .replace('<meta name="theme-color" content="#1d1b19">', '<meta name="theme-color" content="' + cle + '">\n' + balises);
+}
+async function reponsePage(req, env, id, origine, chemin) {
+  const s = await vueServeur(env, id);
+  const html = await pageDe(id, s, origine, chemin);
+  return new Response(req.method === "HEAD" ? null : html, { headers: { ...ENTETES_PAGE, "Cache-Control": "public, max-age=60", "Content-Security-Policy": CSP_SERVEUR, "X-Robots-Tag": "noindex" } });
+}
+
+// Image de l'aperçu d'un serveur (/apercu/<id>.png?v=…), gardée une journée dans le cache de
+// Cloudflare sous son empreinte : redessinée seulement quand l'hôte ou les joueurs changent.
+async function vignette(req, env, id, ctx) {
+  const url = new URL(req.url);
+  const cache = caches.default, cle = new Request("https://cloudex.exemple.com/apercu/" + id + ".png?v=" + (url.searchParams.get("v") || ""));
+  const garde = await cache.match(cle);
+  if (garde) return garde;
+  if (env.LIMITE_TABLEAU) {
+    const { success } = await env.LIMITE_TABLEAU.limit({ key: ipVisiteur(req) });
+    if (!success) return new Response(null, { status: 429 });
+  }
+  const s = await vueServeur(env, id);
+  if (!s) return new Response(null, { status: 404 });
+  let png;
+  try {
+    png = await dessinerVignette(etatVignette(s), couleurCle(id));
+  } catch (e) {
+    return Response.redirect("https://cloudex.exemple.com/apercu.jpg", 302);
+  }
+  const rep = new Response(png, { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff" } });
+  const copie = rep.clone();
+  if (ctx) ctx.waitUntil(cache.put(cle, copie)); else await cache.put(cle, copie);
+  return rep;
+}
+const PAGES_RESERVEES = new Set(["telecharger", "api", "apercu", "apercu.jpg", "index.html"]);
 
 // Icône d'inventaire d'un bloc (coffre, terre cuite…), dessiné en 3D par le jeu : le rendu du wiki
 // Minecraft (« Invicon_<nom anglais>.png »), relayé ici parce que le wiki refuse d'être affiché sur
@@ -170,7 +259,7 @@ async function api(req, env, url) {
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (url.pathname === "/telecharger") return telecharger(req, env);
     if (url.pathname.startsWith("/api/")) return api(req, env, url);
@@ -183,7 +272,7 @@ export default {
         const r = await env.JEU.fetch(new Request("https://survie-gifi/public/domaine?domain=" + encodeURIComponent(hote)));
         if (r.ok) id = (await r.json()).id;
       } catch (e) {}
-      return id ? reponsePage(req, id) : Response.redirect("https://cloudex.exemple.com/", 302);
+      return id ? reponsePage(req, env, id, "https://" + hote, "/") : Response.redirect("https://cloudex.exemple.com/", 302);
     }
     if (url.pathname === "/") return new Response(req.method === "HEAD" ? null : page, { headers: ENTETES_PAGE });
     if (url.pathname === "/apercu.jpg") {
@@ -192,8 +281,10 @@ export default {
       });
     }
     if (url.pathname === "/index.html") return Response.redirect(url.origin + "/", 301);
+    const apercuServeur = /^\/apercu\/([a-z0-9-]{1,40})\.png$/.exec(url.pathname);
+    if (apercuServeur) return vignette(req, env, apercuServeur[1], ctx);
     const id = url.pathname.slice(1).replace(/\/$/, "");
-    if (ID.test(id) && !PAGES_RESERVEES.has(id)) return reponsePage(req, id);
+    if (ID.test(id) && !PAGES_RESERVEES.has(id)) return reponsePage(req, env, id, url.origin, "/" + id);
     return new Response("Page introuvable.", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
   },
 };
