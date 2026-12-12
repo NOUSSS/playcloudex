@@ -3,307 +3,292 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cloudex</title>
-<meta name="description" content="Cloudex fait passer un serveur de jeu de PC en PC entre amis : celui qui veut jouer l’héberge, le monde suit par le cloud, l’adresse ne change jamais.">
-<meta name="theme-color" content="#ad4129">
+<title>Cloudex : vos serveurs de jeu entre potes</title>
+<meta name="description" content="Cloudex est une appli Windows pour héberger à tour de rôle vos serveurs Minecraft et vos parties de Sons of the Forest entre potes : le monde est gardé dans le cloud, l’adresse ne change jamais, sans payer d’hébergeur.">
+<meta name="theme-color" content="#1d1b19">
 <link rel="canonical" href="https://cloudex.exemple.com/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://cloudex.exemple.com/">
 <meta property="og:site_name" content="Cloudex">
 <meta property="og:locale" content="fr_FR">
-<meta property="og:title" content="Cloudex">
-<meta property="og:description" content="Un serveur de jeu qui passe de PC en PC entre amis&#8239;: le monde suit par le cloud, et l’adresse ne change jamais.">
+<meta property="og:title" content="Cloudex : vos serveurs de jeu entre potes">
+<meta property="og:description" content="Minecraft et Sons of the Forest hébergés à tour de rôle sur vos PC : le monde est gardé dans le cloud et l’adresse ne change jamais.">
 <meta property="og:image" content="https://cloudex.exemple.com/apercu.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Un virage de piste d’athlétisme où le témoin passe du dossard de Kenzo à celui de Vous, à côté du tableau d’affichage «&#8239;Chez vous&#8239;».">
+<meta property="og:image:alt" content="L’appli Cloudex : la liste des serveurs de la bande, chacun avec son porte-clés, et le serveur Survie en ligne chez Tom.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='58.5 33.5 149 202'%3E%3Cg transform='translate(128 128) rotate(-12) translate(-65.8 -103.4) scale(9.4)'%3E%3Cpath fill='%23f0682a' d='M7 .75 13.25 5v14A2.25 2.25 0 0 1 11 21.25H3A2.25 2.25 0 0 1 .75 19V5Z'/%3E%3Ccircle cx='7' cy='6.7' r='3.45' fill='%23141210'/%3E%3Ccircle cx='7' cy='6.7' r='2.9' fill='%23f4f1ea'/%3E%3Ccircle cx='7' cy='6.7' r='2.25' fill='%234a8af0'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" rel="stylesheet">
 <style>
+  /* La page d'accueil de Cloudex. Couleurs et direction de l'appli (« le tableau à clés »,
+     DESIGN.md à la racine) : mur gris chaud sombre, un porte-clés par serveur, nom sur ruban Dymo,
+     orange de la clé du serveur principal pour l'action. Règles dans site/DESIGN.md. */
   :root {
-    /* Le stade */
-    --tartan: #ad4129;
-    --tartan-fonce: #8c331f;
-    --pelouse: #2f6b3c;
-    --peinture: #f4f1ea;
-    --peinture-2: #f9e1d6;      /* texte secondaire sur le tartan */
-    --peinture-2-pelouse: #dcebdc; /* texte secondaire sur la pelouse */
-    --filet-peint: rgba(244, 241, 234, .55); /* filet peint entre deux lignes de texte */
-    --zone: #f2c12e;
-    --temoin: #f0682a;
-    --temoin-ombre: #b8471a;
-    --temoin-reflet: #f7a57f;
-    --papier: #f7f4ec;
-    --papier-filet: #ddd6c8;
+    --cle: #f0682a;
+    --cle-orange: #f0682a; --cle-bleu: #4a8af0; --cle-vert: #2d9b5a; --cle-jaune: #f2c12e;
+    --cle-rose: #e8659b; --cle-violet: #9b7cf0; --cle-sarcelle: #2fb3b3;
     --encre: #141210;
-    --encre-2: #5b544b;
-    --tableau: #141210;
-    --tableau-filet: #2e2a26;
-    --tableau-cadre: #34302b;
-    --epingle: #b9b2a6;
-    --epingle-bord: #77706a;
-    --tableau-texte: #f4f1ea;
-    --tableau-2: #a39b8f;
-    --tribune: #1c1a17;
-    --tribune-texte: #b0a99e;
-    --ruban: #121110;           /* ruban de l’étiquette Dymo, comme dans l’appli */
-
-    /* Type */
+    --puits: #1d1b19;
+    --mur: #2b2926;
+    --tableau: #242220;
+    --survol: #322f2b;
+    --choisi: #3a3632;
+    --filet: #3d3934;
+    --bord: #5e5850;
+    --texte: #f4f1ea;
+    --texte-2: #b0a99e;
+    --texte-3: #8f887e;
+    --ruban: #121110;
+    --ok: #6cc28a;
     --police: "Archivo", "Segoe UI", system-ui, sans-serif;
-    --peint: 70%;   /* largeur de l’Archivo peint sur la piste */
-    --large: 125%;  /* largeur de l’étiquette du logo */
-
-    /* Espaces */
-    --marge: clamp(16px, 6.5vw, 96px);
-    --section: clamp(80px, 11vw, 144px);
-
-    --sortie: cubic-bezier(.16, 1, .3, 1);
-    --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.4 -.55'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)' opacity='.5'/%3E%3C/svg%3E");
+    --pixel: "Pixelify Sans", "Segoe UI", sans-serif;
+    --mono: "Cascadia Mono", "Cascadia Code", ui-monospace, Consolas, monospace;
+    --marge: clamp(16px, 5vw, 64px);
+    --section: clamp(72px, 10vw, 128px);
+    --large: 1200px;
     color-scheme: dark;
   }
-
   * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; scrollbar-color: var(--peinture-2) var(--tartan-fonce); -webkit-text-size-adjust: 100%; }
-  body {
-    margin: 0;
-    background: var(--tartan) var(--grain);
-    color: var(--peinture);
-    font-family: var(--police);
-    font-size: 18px;
-    line-height: 1.55;
-    font-variant-numeric: tabular-nums;
-    -webkit-font-smoothing: antialiased;
-  }
-  ::selection { background: var(--zone); color: var(--encre); }
+  html { scroll-behavior: smooth; scrollbar-color: var(--bord) var(--puits); -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--puits); color: var(--texte); font-family: var(--police); font-size: 17px; line-height: 1.55; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+  ::selection { background: var(--cle); color: var(--encre); }
   a { color: inherit; }
-  :focus-visible { outline: 3px solid var(--zone); outline-offset: 3px; border-radius: 2px; }
+  :focus-visible { outline: 2px solid var(--cle); outline-offset: 3px; border-radius: 4px; }
   h1, h2, h3, p, ol, ul, dl, dd { margin: 0; padding: 0; }
   li { list-style: none; }
+  [hidden] { display: none !important; }
+  code { font-family: var(--mono); font-size: .9em; color: var(--texte); background: var(--mur); padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
+  .dedans { max-width: var(--large); margin: 0 auto; padding: 0 var(--marge); }
 
-  /* Ce qui est peint sur la piste */
-  .peint { font-stretch: var(--peint); font-weight: 860; letter-spacing: -0.005em; line-height: .94; text-wrap: balance; }
+  .dymo { display: inline-block; background: var(--ruban); color: var(--texte); font-stretch: 125%; font-weight: 800; padding: 2px 10px; box-shadow: 0 1px 2px rgba(0, 0, 0, .5); white-space: nowrap; }
+  .gros { font-stretch: 72%; font-weight: 860; letter-spacing: -0.005em; line-height: .98; text-wrap: balance; }
 
-  /* Logo : le porte-clés et son étiquette Dymo, comme dans l’appli */
-  .marque { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; }
-  .marque svg { width: 24px; height: 33px; flex: none; }
-  .dymo {
-    background: var(--ruban); color: var(--peinture);
-    font-stretch: var(--large); font-weight: 800; font-size: 18px; line-height: 24px;
-    padding: 3px 10px; box-shadow: 0 1px 2px rgba(0, 0, 0, .5);
-  }
+  /* Boutons, comme dans l'appli : le principal a la couleur de la clé */
+  .bouton { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 48px; padding: 0 22px; border-radius: 4px; border: 2px solid var(--bord); background: transparent; color: var(--texte); font: inherit; font-weight: 700; font-size: 17px; text-decoration: none; cursor: pointer; white-space: nowrap; transition: background-color .12s; }
+  .bouton:hover { background: var(--survol); }
+  .bouton.principal { background: var(--cle); border-color: var(--cle); color: var(--encre); }
+  .bouton.principal:hover { background: color-mix(in srgb, var(--cle) 86%, #fff); }
+  .bouton:disabled { cursor: progress; opacity: .8; }
 
   /* En-tête */
-  .haut {
-    position: absolute; z-index: 3; top: 0; left: 0; right: 0;
-    display: flex; align-items: center; justify-content: space-between; gap: 24px;
-    padding: 24px var(--marge);
-  }
-  .haut nav ul { display: flex; gap: 28px; }
-  .haut nav a { font-weight: 600; font-size: 16px; text-decoration: none; text-underline-offset: 6px; text-decoration-thickness: 2px; }
-  .haut nav a:hover { text-decoration: underline; }
+  .haut { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--puits) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 2px solid var(--filet); }
+  .haut .dedans { display: flex; align-items: center; gap: 24px; height: 68px; }
+  .marque { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; flex: none; }
+  .marque svg { width: 22px; height: 30px; flex: none; }
+  .marque .dymo { font-size: 18px; line-height: 24px; }
+  .haut nav { margin-left: auto; }
+  .haut nav ul { display: flex; align-items: center; gap: 4px; }
+  .haut nav a:not(.bouton) { display: block; padding: 6px 12px; border-radius: 4px; text-decoration: none; color: var(--texte-2); font-weight: 600; font-size: 15px; }
+  .haut nav a:not(.bouton):hover { background: var(--survol); color: var(--texte); }
+  .haut nav .bouton { height: 38px; padding: 0 16px; font-size: 15px; margin-left: 8px; }
 
-  /* Première vue : le virage */
-  .hero { position: relative; min-height: max(100svh, 640px); overflow: hidden; }
-  .piste { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-  .ligne { fill: none; stroke: var(--peinture); stroke-width: 5; }
-  .bordure { fill: none; stroke: var(--peinture); stroke-width: 9; }
-  .zone { fill: var(--zone); opacity: .3; }
-  .zone-ligne { stroke: var(--zone); stroke-width: 7; stroke-linecap: butt; }
-  .num-couloir { fill: var(--peinture); font-family: var(--police); font-stretch: var(--peint); font-weight: 900; font-size: 64px; }
-  .dossard { filter: drop-shadow(0 3px 3px rgba(60, 14, 4, .45)); }
-  .dossard rect { fill: var(--papier); }
-  .dossard .nom { fill: var(--encre-2); font-family: var(--police); font-weight: 600; font-size: 19px; }
-  .dossard .numero { fill: var(--encre); font-family: var(--police); font-stretch: var(--peint); font-weight: 900; font-size: 66px; }
-  .dossard .epingle { fill: var(--epingle); stroke: var(--epingle-bord); stroke-width: 1.2; }
-  .temoin-ombre { fill: rgba(60, 14, 4, .4); }
-  .trace { fill: none; stroke: var(--temoin); stroke-width: 5; stroke-linecap: round; opacity: .55; }
+  /* Première vue */
+  .hero { padding: clamp(40px, 7vw, 88px) 0 clamp(56px, 8vw, 96px); }
+  .hero .dedans { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: clamp(32px, 5vw, 64px); align-items: center; }
+  .hero h1 { font-size: clamp(40px, 4.7vw, 66px); }
+  .hero h1 em { font-style: normal; color: var(--cle); }
+  .chapeau { margin-top: 20px; font-size: 19px; color: var(--texte-2); max-width: 32em; }
+  .chapeau b { color: var(--texte); font-weight: 600; }
 
-  .hero-texte {
-    position: relative; z-index: 2;
-    padding: clamp(120px, 19vh, 200px) var(--marge) 64px;
-    max-width: calc(var(--marge) + 600px);
-  }
-  .hero h1 { font-size: clamp(46px, 6.3vw, 96px); max-width: 11ch; }
-  .hero-texte > p { margin-top: 24px; max-width: 30em; color: var(--peinture-2); font-size: 19px; }
-  .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 16px 28px; margin-top: 32px; }
-  .bouton {
-    font: inherit; font-weight: 700; font-size: 18px; line-height: 24px;
-    background: var(--peinture); color: var(--encre);
-    border: 0; border-radius: 3px; padding: 14px 24px; cursor: pointer;
-    transition: background-color .15s;
-  }
-  .bouton:hover { background: var(--zone); }
-  .bouton[aria-disabled="true"] { cursor: progress; }
-  /* Un bouton dont le texte change garde la largeur de son plus long libellé (data-reserve) : rien ne bouge à côté. */
-  .bouton[data-reserve] { display: inline-grid; justify-items: center; align-content: center; }
-  .bouton[data-reserve]::after { content: attr(data-reserve); height: 0; overflow: hidden; visibility: hidden; }
-  .lien { font-weight: 600; text-underline-offset: 6px; text-decoration-thickness: 2px; text-decoration-color: var(--peinture-2); }
-  .lien:hover { text-decoration-color: var(--peinture); }
-  .faits-courts { margin-top: 28px; font-size: 16px; color: var(--peinture-2); max-width: 32em; }
-  .faits-courts a { color: var(--peinture); text-underline-offset: 4px; text-decoration-color: var(--peinture-2); }
-  .faits-courts a:hover { text-decoration-color: var(--peinture); }
+  /* Téléchargement avec le code d'invitation */
+  .invitation { margin-top: 32px; max-width: 520px; scroll-margin-top: 100px; }
+  .invitation label { display: block; font-weight: 700; font-size: 15px; margin-bottom: 8px; }
+  .ligne-code { display: flex; flex-wrap: wrap; gap: 10px; }
+  .ligne-code input { flex: 1 1 220px; min-width: 0; height: 48px; padding: 0 16px; background: var(--tableau); color: var(--texte); caret-color: var(--cle); border: 2px solid var(--bord); border-radius: 4px; font: inherit; font-family: var(--mono); font-weight: 600; font-size: 19px; letter-spacing: .08em; text-transform: uppercase; }
+  .ligne-code input::placeholder { color: var(--texte-3); letter-spacing: .08em; }
+  .ligne-code input:focus { outline: 0; border-color: var(--cle); }
+  .ligne-code input[aria-invalid="true"] { border-color: #ff7b6b; }
+  .ligne-code .bouton { flex: 0 0 auto; }
+  .aide { margin-top: 10px; min-height: 24px; font-size: 15px; color: var(--texte-3); }
+  .aide.erreur { color: #ff7b6b; font-weight: 600; }
+  .installer { margin-top: 8px; counter-reset: etape; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; padding: 4px 18px; }
+  .installer:focus { outline: 0; }
+  .installer:focus-visible { outline: 2px solid var(--cle); outline-offset: 3px; }
+  .installer li { counter-increment: etape; display: grid; grid-template-columns: 28px 1fr; gap: 6px; padding: 12px 0; border-top: 2px solid var(--filet); font-size: 15px; }
+  .installer li:first-child { border-top: 0; }
+  .installer li::before { content: counter(etape); font-weight: 800; color: var(--cle); }
+  .faits-courts { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 18px; font-size: 14px; color: var(--texte-3); }
+  .faits-courts li { display: inline-flex; align-items: center; gap: 7px; }
+  .faits-courts svg { width: 16px; height: 16px; color: var(--ok); }
 
-  /* Tableau d’affichage du stade */
-  .tableau {
-    background: var(--tableau); color: var(--tableau-texte);
-    border: 6px solid var(--tableau-cadre); border-radius: 5px; padding: 14px 18px 16px;
-    box-shadow: 0 14px 30px rgba(50, 10, 2, .35), 0 2px 5px rgba(50, 10, 2, .3);
-  }
-  .tb-tete { display: flex; justify-content: space-between; gap: 16px; font-size: 14px; color: var(--tableau-2); padding-bottom: 10px; border-bottom: 1px solid var(--tableau-filet); }
-  .tb-etat {
-    margin: 14px 0 12px; color: var(--zone);
-    font-stretch: var(--peint); font-weight: 820; font-size: 36px; line-height: 40px; min-height: 40px;
-  }
-  .tb-lignes div { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-top: 1px solid var(--tableau-filet); font-size: 15px; }
-  .tb-lignes dt { color: var(--tableau-2); }
-  .tb-lignes dd { font-weight: 600; text-align: right; }
-  .meme { color: var(--zone); font-weight: 600; opacity: 0; transition: opacity .4s var(--sortie); margin-right: 8px; }
-  .meme.vu { opacity: 1; }
-  .hero .tableau { position: absolute; z-index: 2; top: clamp(104px, 15vh, 150px); right: calc(var(--marge) + 8vw); width: 340px; }
+  /* L'appli, redessinée en HTML (pas une capture : nette sur tous les écrans) */
+  .fenetre { background: var(--mur); border: 2px solid var(--filet); border-radius: 10px; box-shadow: 0 30px 60px rgba(0, 0, 0, .45), 0 4px 10px rgba(0, 0, 0, .3); overflow: hidden; font-size: 14px; line-height: 20px; }
+  .fenetre-barre { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; background: var(--puits); border-bottom: 2px solid var(--filet); color: var(--texte-3); font-size: 12px; }
+  .fenetre-barre svg { width: 12px; height: 16px; }
+  .fenetre-barre .ctrl { margin-left: auto; display: flex; gap: 14px; }
+  .fenetre-barre .ctrl i { display: block; width: 10px; height: 10px; border: 2px solid var(--bord); border-radius: 2px; }
+  .appli { display: grid; grid-template-columns: 188px minmax(0, 1fr); min-height: 380px; }
+  .liste { background: var(--puits); border-right: 2px solid var(--filet); padding: 12px 8px; }
+  .liste h3 { font-size: 13px; font-weight: 700; color: var(--texte-2); padding: 0 8px 8px; }
+  .serveur-l { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; align-items: center; padding: 8px; border-radius: 6px; }
+  .serveur-l.choisi { background: var(--choisi); }
+  .serveur-l b { display: block; font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .serveur-l span { display: block; color: var(--texte-3); font-size: 12px; line-height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cle { width: 16px; height: 22px; color: var(--c, var(--cle)); }
+  .cle { overflow: visible; }
+  .cle.vide { --plein: none; --trou: none; }
+  .vue { padding: 18px 20px; min-width: 0; }
+  .vue-tete { display: flex; align-items: flex-start; gap: 14px; }
+  .vignette { width: 52px; height: 52px; flex: none; image-rendering: pixelated; }
+  .vue-tete .dymo { font-size: 22px; line-height: 30px; }
+  .vue-tete .etat { margin-top: 4px; color: var(--texte-2); font-size: 13px; }
+  .vue-tete .etat b { color: var(--ok); font-weight: 600; }
+  .vue-tete .badge { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+  .vue-tete .badge .cle { width: 11px; height: 15px; }
+  .vue-tete .badge .dymo { font-size: 12px; line-height: 16px; padding: 1px 7px; }
+  .onglets-vue { display: flex; gap: 4px; margin: 18px 0 14px; }
+  .onglets-vue span { padding: 5px 10px; border-radius: 4px; color: var(--texte-2); font-weight: 600; font-size: 13px; }
+  .onglets-vue span.actif { background: var(--survol); color: var(--texte); }
+  .adresses { border: 2px solid var(--filet); border-radius: 6px; background: var(--tableau); padding: 0 12px; }
+  .adresses div { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 8px 0; min-width: 0; }
+  .adresses div + div { border-top: 2px solid var(--filet); }
+  .adresses dt { color: var(--texte-3); font-size: 12px; }
+  .adresses dd { font-family: var(--mono); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .connectes { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin-top: 16px; color: var(--texte-2); font-size: 13px; }
+  .connectes > span:first-child { color: var(--texte-3); }
+  .joueur-c { display: inline-flex; align-items: center; gap: 7px; color: var(--texte); }
+  .tete { display: block; flex: none; image-rendering: pixelated; border-radius: 3px; }
+  .joueur-c .tete { width: 22px; height: 22px; }
+  .console { margin-top: 16px; background: var(--puits); border: 2px solid var(--filet); border-radius: 6px; padding: 10px 12px; font-family: var(--mono); font-size: 12px; line-height: 19px; color: #ddd8ce; }
+  .console .info { color: #9ec3f0; }
+  .console .cmd { color: var(--cle); }
 
   /* Sections */
-  section { scroll-margin-top: 24px; }
-  h2 { font-size: clamp(40px, 5vw, 72px); }
+  section { scroll-margin-top: 80px; }
+  .bloc { padding: var(--section) 0 0; }
+  .bloc h2 { font-size: clamp(34px, 4.2vw, 56px); max-width: 18ch; }
+  .bloc .intro { margin-top: 16px; color: var(--texte-2); font-size: 18px; max-width: 36em; }
 
-  /* Le relais : la ligne droite */
-  .droite { padding-top: var(--section); }
-  .droite h2 { padding: 0 var(--marge); }
-  .couloirs { margin-top: 48px; border-bottom: 5px solid var(--peinture); }
-  .couloirs li {
-    display: grid; grid-template-columns: clamp(64px, 11vw, 168px) 1fr; align-items: center;
-    border-top: 5px solid var(--peinture);
-    padding: 0 var(--marge) 0 0;
-    min-height: 168px;
+  /* Comment ça marche : trois étapes */
+  .etapes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 40px; counter-reset: etape; }
+  .etapes li { counter-increment: etape; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; padding: 22px 22px 24px; }
+  .etapes li::before { content: counter(etape); display: block; font-stretch: 72%; font-weight: 900; font-size: 44px; line-height: 1; color: var(--cle); }
+  .etapes h3 { margin-top: 14px; font-size: 20px; line-height: 26px; font-weight: 700; }
+  .etapes p { margin-top: 8px; color: var(--texte-2); font-size: 16px; }
+
+  /* Ce que fait Cloudex */
+  .atouts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin-top: 40px; border-top: 2px solid var(--filet); }
+  .atouts li { padding: 26px 24px 28px 0; border-bottom: 2px solid var(--filet); }
+  .atouts li:not(:nth-child(3n + 1)) { padding-left: 24px; border-left: 2px solid var(--filet); }
+  .atouts svg { width: 30px; height: 30px; color: var(--c, var(--cle)); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .atouts h3 { margin-top: 14px; font-size: 19px; line-height: 25px; font-weight: 700; }
+  .atouts p { margin-top: 6px; color: var(--texte-2); font-size: 16px; }
+
+  /* Chaque serveur a sa page */
+  .page-serveur .dedans { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: clamp(32px, 5vw, 72px); align-items: center; }
+  .page-serveur .intro { max-width: 30em; }
+  .points { margin-top: 24px; }
+  .points li { display: grid; grid-template-columns: 22px 1fr; gap: 10px; padding: 10px 0; border-top: 2px solid var(--filet); color: var(--texte-2); font-size: 16px; }
+  .points li:first-child { border-top: 0; }
+  .points svg { width: 22px; height: 22px; margin-top: 1px; }
+  .points b { color: var(--texte); font-weight: 600; }
+  .exemple { margin-top: 24px; display: flex; flex-wrap: wrap; gap: 10px; }
+
+  .navigateur { background: var(--puits); border: 2px solid var(--filet); border-radius: 10px; overflow: hidden; box-shadow: 0 30px 60px rgba(0, 0, 0, .45); font-size: 13px; line-height: 18px; }
+  .nav-barre { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 12px; border-bottom: 2px solid var(--filet); background: var(--mur); }
+  .nav-barre .points-f { display: flex; gap: 6px; }
+  .nav-barre .points-f i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--bord); }
+  .nav-barre .url { flex: 1; min-width: 0; height: 24px; display: flex; align-items: center; gap: 6px; padding: 0 10px; background: var(--puits); border-radius: 12px; color: var(--texte-2); font-size: 12px; overflow: hidden; white-space: nowrap; }
+  .nav-barre .url svg { width: 10px; height: 12px; flex: none; }
+  .nav-barre .url b { color: var(--texte); font-weight: 600; }
+  .tdb { padding: 14px; }
+  .tdb-tete { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; }
+  .tdb-tete .dymo { font-size: 17px; line-height: 23px; }
+  .tdb-tete .onglets-vue { margin: 0 0 0 auto; }
+  .tdb-tete .h { display: inline-flex; align-items: center; height: 28px; padding: 0 10px; border-radius: 4px; background: var(--cle); color: var(--encre); font-weight: 700; font-size: 12px; }
+  .tuiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .tuile { background: var(--tableau); border: 2px solid var(--t, var(--bord)); border-radius: 7px; padding: 9px 10px 10px; min-width: 0; }
+  .tuile h4 { margin: 0; font-size: 11px; line-height: 14px; font-weight: 700; color: var(--texte-2); }
+  .tuile .chiffre { margin-top: 4px; font-stretch: 90%; font-weight: 800; font-size: 22px; line-height: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tuile .sous { color: var(--texte-3); font-size: 11px; line-height: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tdb-corps { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 10px; margin-top: 10px; }
+  .panneau { background: var(--tableau); border: 2px solid var(--filet); border-radius: 7px; padding: 10px 12px; min-width: 0; }
+  .panneau h4 { margin: 0 0 4px; font-size: 12px; font-weight: 700; color: var(--texte-2); }
+  .ligne-j { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 6px 0; border-top: 2px solid var(--filet); }
+  .ligne-j:first-of-type { border-top: 0; }
+  .ligne-j .tete { width: 26px; height: 26px; }
+  .ligne-j b { display: block; font-weight: 700; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ligne-j small { display: block; color: var(--texte-3); font-size: 11px; line-height: 14px; }
+  .ligne-j small.vert { color: var(--ok); font-weight: 600; }
+  .ligne-j .val { font-weight: 700; font-size: 13px; }
+  .fiche-tete { display: flex; align-items: center; gap: 10px; }
+  .fiche-tete .tete { width: 34px; height: 34px; }
+  .fiche-tete b { font-size: 15px; }
+  .fiche-tete small { display: block; color: var(--texte-3); font-size: 11px; }
+  .hud { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; margin-top: 14px; }
+  .hud .rang-icones { display: flex; gap: 1px; }
+  .hud .rang-icones.droite { flex-direction: row-reverse; }
+  .hud svg { flex: 1 1 0; min-width: 0; max-width: 16px; aspect-ratio: 1; image-rendering: pixelated; shape-rendering: crispEdges; }
+  .xp { grid-column: 1 / -1; position: relative; height: 7px; margin: 20px 0 2px; background: #000; border: 1px solid #000; }
+  .xp i { position: absolute; inset: 0 auto 0 0; width: 62%; background: #80ff20; box-shadow: inset 0 -2px 0 #3fa000; }
+  .xp span { position: absolute; left: 50%; top: -15px; transform: translateX(-50%); font: 600 13px/14px var(--pixel); color: #80ff20; text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000; }
+  /* La barre d'objets, dessinée comme en jeu */
+  .barre-mc { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); margin-top: 14px; padding: 3px; background: #c6c6c6; border-radius: 2px; box-shadow: inset 2px 2px 0 #fff, inset -2px -2px 0 #555, 0 0 0 2px #000; }
+  .case { position: relative; aspect-ratio: 1; background: #8b8b8b; box-shadow: inset 2px 2px 0 #373737, inset -2px -2px 0 #fff; display: grid; place-items: center; }
+  .case.choisie { outline: 2px solid #fff; z-index: 1; }
+  .case svg { width: 74%; height: 74%; image-rendering: pixelated; shape-rendering: crispEdges; }
+  .case .nb { position: absolute; right: 1px; bottom: -2px; font: 600 14px/14px var(--pixel); color: #fff; text-shadow: 2px 2px 0 #3f3f3f; }
+
+  /* Questions */
+  .questions dl { margin-top: 32px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 48px; }
+  .questions dl > div { padding: 20px 0; border-top: 2px solid var(--filet); }
+  .questions dt { font-weight: 700; font-size: 18px; line-height: 25px; }
+  .questions dd { margin-top: 6px; color: var(--texte-2); font-size: 16px; }
+
+  /* Dernier appel */
+  .fin { margin-top: var(--section); background: var(--tableau); border-top: 2px solid var(--filet); }
+  .fin .dedans { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 24px; padding-top: 48px; padding-bottom: 48px; }
+  .fin h2 { font-size: clamp(30px, 3.4vw, 44px); }
+  .fin p { margin-top: 8px; color: var(--texte-2); }
+  .bas { border-top: 2px solid var(--filet); }
+  .bas .dedans { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-top: 24px; padding-bottom: 24px; color: var(--texte-3); font-size: 14px; }
+
+  /* Tablette */
+  @media (max-width: 1023px) {
+    .hero .dedans, .page-serveur .dedans { grid-template-columns: 1fr; }
+    .hero h1 { max-width: 16ch; }
+    .page-serveur .navigateur { order: 2; }
+    .atouts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .atouts li:not(:nth-child(3n + 1)) { padding-left: 0; border-left: 0; }
+    .atouts li:nth-child(2n) { padding-left: 24px; border-left: 2px solid var(--filet); }
   }
-  .couloirs .num {
-    align-self: stretch; display: grid; place-items: center;
-    border-right: 5px solid var(--peinture);
-    font-stretch: var(--peint); font-weight: 900; font-size: clamp(64px, 8vw, 120px); line-height: 1;
-  }
-  .couloirs li > div { padding: 28px 0 28px clamp(20px, 4vw, 56px); max-width: calc(46em + 56px); }
-  .couloirs h3 { font-size: 24px; line-height: 30px; font-weight: 700; }
-  .couloirs p { margin-top: 8px; color: var(--peinture-2); }
-
-  /* Les jeux : la liste de départ affichée */
-  .jeux { padding: var(--section) var(--marge) 0; }
-  .feuille {
-    position: relative;
-    background: var(--papier); color: var(--encre);
-    max-width: 1080px; padding: clamp(24px, 4vw, 48px); padding-top: clamp(40px, 5vw, 56px);
-    border-radius: 2px;
-    box-shadow: 0 16px 34px rgba(60, 14, 4, .32), 0 2px 4px rgba(60, 14, 4, .25);
-  }
-  /* Épinglée comme les dossards */
-  .feuille::before, .feuille::after {
-    content: ""; position: absolute; top: 14px; width: 9px; height: 9px; border-radius: 50%;
-    background: var(--epingle); border: 1.5px solid var(--epingle-bord);
-  }
-  .feuille::before { left: 14px; }
-  .feuille::after { right: 14px; }
-  .feuille h2 { color: var(--encre); }
-  .depart { width: 100%; border-collapse: collapse; margin-top: 32px; font-size: 17px; }
-  .depart th { text-align: left; font-weight: 700; font-size: 15px; color: var(--encre-2); padding: 0 16px 10px 0; border-bottom: 2px solid var(--encre); }
-  .depart td { padding: 16px 16px 16px 0; border-bottom: 1px solid var(--papier-filet); vertical-align: top; }
-  .depart td:first-child { font-weight: 700; white-space: nowrap; }
-  .depart tr:last-child td { border-bottom: 0; }
-  .feuille .note { margin-top: 24px; padding-top: 20px; border-top: 2px solid var(--encre); color: var(--encre-2); }
-
-  /* La pelouse */
-  .pelouse { margin-top: var(--section); background: var(--pelouse) var(--grain); border-top: 9px solid var(--peinture); border-bottom: 9px solid var(--peinture); }
-  .pelouse .faits li, .pelouse dd { color: var(--peinture-2-pelouse); }
-  .sauvegardes { padding: var(--section) var(--marge); }
-  .deux { display: grid; grid-template-columns: minmax(0, 520px) minmax(0, 1fr); gap: clamp(32px, 6vw, 96px); margin-top: 48px; align-items: start; }
-  .passages { margin-top: 6px; }
-  .passages li { display: grid; grid-template-columns: 64px 1fr; gap: 12px; padding: 9px 0; border-top: 1px solid var(--tableau-filet); font-size: 16px; }
-  .passages li:first-child { border-top: 0; }
-  .passages time { color: var(--zone); font-weight: 700; }
-  .faits li { padding: 18px 0; border-top: 2px solid var(--filet-peint); max-width: 36em; }
-  .faits li:first-child { border-top: 0; padding-top: 0; }
-  .faits b { color: var(--peinture); font-weight: 700; }
-
-  .questions { padding: 0 var(--marge) var(--section); }
-  .questions dl { margin-top: 40px; max-width: 900px; }
-  .questions div { padding: 22px 0; border-top: 2px solid var(--filet-peint); }
-  .questions dt { font-weight: 700; font-size: 20px; line-height: 28px; }
-  .questions dd { margin-top: 6px; max-width: 42em; }
-
-  /* L’arrivée */
-  .arrivee { padding-top: var(--section); }
-  .arrivee .contenu { padding: 0 var(--marge); max-width: calc(640px + 2 * var(--marge)); }
-  .arrivee .contenu > p { margin-top: 24px; color: var(--peinture-2); max-width: 32em; }
-
-  /* Le code d’invitation : un champ papier, saisi en capitales peintes ; l’erreur se dit dans .aide, le jaune reste au focus */
-  .invitation { margin-top: 40px; max-width: 600px; }
-  .invitation label { display: block; font-weight: 700; font-size: 16px; line-height: 24px; margin-bottom: 8px; }
-  .ligne-code { display: flex; flex-wrap: wrap; gap: 12px; }
-  .ligne-code input {
-    flex: 1 1 260px; min-width: 0; height: 56px; padding: 0 18px;
-    background: var(--papier); color: var(--encre); caret-color: var(--temoin);
-    border: 0; border-radius: 3px;
-    font: inherit; font-stretch: var(--peint); font-weight: 800; font-size: 26px; letter-spacing: .08em; text-transform: uppercase;
-    box-shadow: 0 3px 4px rgba(60, 14, 4, .35);
-  }
-  .ligne-code .bouton { height: 56px; }
-  .bouton:disabled { cursor: progress; background: var(--peinture-2); }
-  .aide { margin-top: 12px; min-height: 26px; font-size: 16px; color: var(--peinture-2); }
-  .aide.erreur { color: var(--peinture); font-weight: 700; }
-  .installer { margin-top: 28px; max-width: 34em; counter-reset: etape; }
-  .installer:focus { outline: 0; }
-  .installer:focus-visible { outline: 3px solid var(--zone); outline-offset: 8px; }
-  .installer li { counter-increment: etape; display: grid; grid-template-columns: 40px 1fr; gap: 8px; padding: 14px 0; border-top: 2px solid var(--filet-peint); }
-  .installer li::before { content: counter(etape); font-stretch: var(--peint); font-weight: 900; font-size: 30px; line-height: 28px; }
-
-  /* La fin de la ligne droite : quatre couloirs coupés par la ligne d’arrivée */
-  .fin { position: relative; margin-top: clamp(64px, 8vw, 104px); border-top: 5px solid var(--peinture); }
-  .fin span { display: block; height: clamp(44px, 5vw, 64px); border-bottom: 5px solid var(--peinture); }
-  .fin span:last-child { border-bottom: 0; }
-  .fin::after { content: ""; position: absolute; top: -5px; bottom: 0; right: clamp(48px, 16vw, 260px); width: 14px; background: var(--peinture); }
-
-  .bas { background: var(--tribune); padding: 32px var(--marge); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; font-size: 15px; color: var(--tribune-texte); }
-
-  /* Tablette et téléphone : le virage passe sous le texte */
-  @media (max-width: 1099px) {
-    .hero { min-height: 0; display: flex; flex-direction: column; }
-    .hero-texte { max-width: none; padding-bottom: 32px; }
-    .hero h1 { max-width: 12ch; }
-    .piste { position: relative; height: clamp(300px, 52vw, 460px); order: 2; }
-    .hero .tableau { position: relative; top: auto; right: auto; order: 3; width: auto; max-width: 420px; margin: 8px var(--marge) 56px; }
-    .haut nav ul { gap: 20px; }
-  }
-  @media (max-width: 760px) {
-    body { font-size: 17px; }
-    .haut { flex-wrap: wrap; row-gap: 14px; padding-top: 20px; }
-    .haut nav { width: 100%; }
-    .haut nav ul { gap: 4px 16px; flex-wrap: wrap; }
-    .haut nav a { font-size: 15px; }
-    .hero-texte { padding-top: 132px; }
-    .hero-texte > p { font-size: 17px; }
-    .deux { grid-template-columns: 1fr; }
-    .couloirs li { min-height: 0; }
-    .couloirs li > div { padding: 24px 0 24px 20px; }
-    .couloirs h3 { font-size: 20px; line-height: 26px; }
-    .depart thead { display: none; }
-    .depart tr { display: block; padding: 16px 0; border-bottom: 1px solid var(--papier-filet); }
-    .depart tr:last-child { border-bottom: 0; }
-    .depart td { display: block; padding: 2px 0; border: 0; white-space: normal; }
-    .depart td:first-child { font-size: 19px; margin-bottom: 4px; }
-    .depart td[data-titre]::before { content: attr(data-titre) "\00a0: "; color: var(--encre-2); }
-    .fin::after { width: 10px; }
-  }
-  /* Téléphone : le logo et « Télécharger » sur une ligne ; les sections se suivent au défilement. */
-  @media (max-width: 560px) {
-    .haut { flex-wrap: nowrap; }
-    .haut nav { width: auto; }
+  /* Téléphone : rien ne dépasse en largeur */
+  @media (max-width: 719px) {
+    body { font-size: 16px; }
     .haut nav li:not(:last-child) { display: none; }
-    .haut nav a { font-size: 16px; }
-    .hero-texte { padding-top: 104px; }
+    .chapeau { font-size: 17px; }
+    .appli { grid-template-columns: 1fr; min-height: 0; }
+    .liste { border-right: 0; border-bottom: 2px solid var(--filet); display: flex; gap: 4px; overflow: hidden; padding: 8px; }
+    .liste h3 { display: none; }
+    .serveur-l { flex: 1 1 0; min-width: 0; padding: 6px; gap: 6px; grid-template-columns: 14px minmax(0, 1fr); }
+    .serveur-l .cle { width: 13px; height: 18px; }
+    .serveur-l b { font-size: 12px; }
+    .serveur-l span { font-size: 11px; }
+    .vue { padding: 14px; }
+    .vue-tete { flex-wrap: wrap; }
+    .vignette { width: 40px; height: 40px; }
+    .vue-tete .dymo { font-size: 18px; line-height: 26px; }
+    .adresses div { grid-template-columns: 1fr; gap: 2px; }
+    .console { display: none; }
+    .etapes { grid-template-columns: 1fr; }
+    .atouts { grid-template-columns: 1fr; }
+    .atouts li, .atouts li:nth-child(2n) { padding: 22px 0; border-left: 0; }
+    .tdb-tete .onglets-vue { display: none; }
+    .tdb-tete .h { margin-left: auto; }
+    .tuiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tdb-corps { grid-template-columns: 1fr; }
+    .questions dl { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 420px) {
+    .haut .dedans { gap: 12px; }
+    .ligne-code .bouton { flex: 1 1 100%; }
   }
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
-    .dossard, .meme, .bouton { transition: none; }
+    .bouton { transition: none; }
   }
 </style>
 </head>
@@ -328,311 +313,429 @@
         </g>
       </g>
     </symbol>
+    <!-- Porte-clés d'un serveur, comme dans la liste de l'appli : plein quand quelqu'un héberge, vide quand c'est libre -->
+    <symbol id="cle" viewBox="0 0 16 22">
+      <path style="fill: var(--plein, currentColor)" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M8 1.5 14.5 6v12.5a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2V6Z"/>
+      <circle cx="8" cy="7.4" r="2.2" style="fill: var(--trou, #1d1b19)" stroke="currentColor" stroke-width="2"/>
+    </symbol>
+    <symbol id="coche" viewBox="0 0 16 16"><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="cadenas" viewBox="0 0 10 12"><rect x="1" y="5" width="8" height="6" rx="1" fill="currentColor"/><path d="M3 5V3.5a2 2 0 0 1 4 0V5" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
   </defs>
 </svg>
 
 <header class="haut">
-  <a class="marque" href="#" aria-label="Cloudex, haut de page">
-    <svg aria-hidden="true"><use href="#logo"/></svg>
-    <span class="dymo">Cloudex</span>
-  </a>
-  <nav aria-label="Sections">
-    <ul>
-      <li><a href="#relais">Le relais</a></li>
-      <li><a href="#jeux">Les jeux</a></li>
-      <li><a href="#sauvegardes">Sauvegardes</a></li>
-      <li><a href="#questions">Questions</a></li>
-      <li><a href="#acces">Télécharger</a></li>
-    </ul>
-  </nav>
+  <div class="dedans">
+    <a class="marque" href="#" aria-label="Cloudex, haut de page">
+      <svg aria-hidden="true"><use href="#logo"/></svg>
+      <span class="dymo">Cloudex</span>
+    </a>
+    <nav aria-label="Sections">
+      <ul>
+        <li><a href="#comment">Comment ça marche</a></li>
+        <li><a href="#atouts">Ce qu’il fait</a></li>
+        <li><a href="#pages">Pages des serveurs</a></li>
+        <li><a href="#questions">Questions</a></li>
+        <li><a class="bouton principal" href="#acces" data-vers-code>Télécharger</a></li>
+      </ul>
+    </nav>
+  </div>
 </header>
 
 <main>
   <section class="hero" aria-labelledby="titre">
-    <svg class="piste" id="piste" viewBox="0 0 1440 900" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">
-      <!-- Pelouse et bordure intérieure -->
-      <ellipse cx="1520" cy="1060" rx="500" ry="300" style="fill: var(--pelouse)"/>
-      <ellipse class="bordure" cx="1520" cy="1060" rx="500" ry="300"/>
-      <!-- Lignes de couloir -->
-      <ellipse class="ligne" cx="1520" cy="1060" rx="590" ry="375"/>
-      <ellipse class="ligne" cx="1520" cy="1060" rx="680" ry="450"/>
-      <ellipse class="ligne" cx="1520" cy="1060" rx="770" ry="525"/>
-      <ellipse class="ligne" cx="1520" cy="1060" rx="860" ry="600"/>
-      <!-- Zone de relais du couloir 3 : peinte en jaune, fermée par ses deux lignes -->
-      <path class="zone" d="M1170.4 592.2 A770 525 0 0 0 947.8 708.7 L1014.7 758.9 A680 450 0 0 1 1211.3 659 Z"/>
-      <line class="zone-ligne" x1="1211.3" y1="659" x2="1170.4" y2="592.2"/>
-      <line class="zone-ligne" x1="1014.7" y1="758.9" x2="947.8" y2="708.7"/>
-      <!-- Numéros peints sur une même ligne en travers de la piste (θ = 214°) : encre centrée sur le milieu du couloir, le haut du chiffre suit le couloir -->
-      <text class="num-couloir" transform="translate(1051.6 885.8) rotate(47.4)" text-anchor="middle">1</text>
-      <text class="num-couloir" transform="translate(977.4 844.9) rotate(46.1)" text-anchor="middle">2</text>
-      <text class="num-couloir" transform="translate(903.4 802.9) rotate(45.1)" text-anchor="middle">3</text>
-      <text class="num-couloir" transform="translate(828.6 761.5) rotate(44.3)" text-anchor="middle">4</text>
-      <!-- Trace du dernier passage -->
-      <path class="trace" id="trace" d="M1190.8 626.1 A725 487 0 0 0 989.7 727.9" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/>
-      <!-- Les deux relayeurs -->
-      <g class="dossard" id="dossardHote" transform="translate(1272 602.4) rotate(-13.7)">
-        <rect x="-70" y="-56" width="140" height="112" rx="3"/>
-        <text class="nom" x="0" y="-26" text-anchor="middle">Kenzo</text>
-        <text class="numero" x="0" y="38" text-anchor="middle">92</text>
-        <circle class="epingle" cx="-57" cy="-44" r="3.5"/><circle class="epingle" cx="57" cy="-44" r="3.5"/>
-        <circle class="epingle" cx="-57" cy="44" r="3.5"/><circle class="epingle" cx="57" cy="44" r="3.5"/>
-      </g>
-      <g class="dossard" id="dossardVous" transform="translate(1054 687) rotate(-29.4)">
-        <rect x="-70" y="-56" width="140" height="112" rx="3"/>
-        <text class="nom" x="0" y="-26" text-anchor="middle">Vous</text>
-        <text class="numero" x="0" y="38" text-anchor="middle">27</text>
-        <circle class="epingle" cx="-57" cy="-44" r="3.5"/><circle class="epingle" cx="57" cy="-44" r="3.5"/>
-        <circle class="epingle" cx="-57" cy="44" r="3.5"/><circle class="epingle" cx="57" cy="44" r="3.5"/>
-      </g>
-      <!-- Le témoin : le monde -->
-      <g id="temoin" transform="translate(1190.8 626.1) rotate(-18.9)">
-        <rect class="temoin-ombre" x="-52" y="-9" width="104" height="24" rx="12"/>
-        <rect x="-52" y="-12" width="104" height="24" rx="12" style="fill: var(--temoin)"/>
-        <rect x="-52" y="-12" width="16" height="24" rx="8" style="fill: var(--temoin-ombre)"/>
-        <rect x="36" y="-12" width="16" height="24" rx="8" style="fill: var(--temoin-ombre)"/>
-        <rect x="-34" y="-7" width="68" height="4" rx="2" style="fill: var(--temoin-reflet)"/>
-      </g>
-    </svg>
+    <div class="dedans">
+      <div>
+        <h1 class="gros" id="titre">Vos serveurs de jeu entre potes, <em>sans payer d’hébergeur.</em></h1>
+        <p class="chapeau">Cloudex est une appli Windows. <b>Celui qui veut jouer lance le serveur sur son PC</b>&#8239;; le monde est gardé dans le cloud et l’adresse ne change jamais, quel que soit le PC. Pour Minecraft et Sons&nbsp;of&nbsp;the&nbsp;Forest.</p>
 
-    <div class="hero-texte">
-      <h1 class="peint" id="titre">Un serveur de jeu qui passe de PC en PC.</h1>
-      <p>Celui qui veut jouer l’héberge sur son PC. Quand il part, il passe le relais&#8239;: le monde suit par le cloud, et l’adresse ne change jamais.</p>
-      <div class="actions">
-        <button class="bouton" id="passer" type="button" data-reserve="Revoir le passage">Passer le relais</button>
-        <a class="lien" href="#acces">Télécharger avec une invitation</a>
-      </div>
-      <p class="faits-courts">Pour Minecraft Java, Minecraft Bedrock et Sons&nbsp;of&nbsp;the&nbsp;Forest, sur Windows&nbsp;10 et&nbsp;11.</p>
-    </div>
-
-    <div class="tableau" id="tableau">
-      <div class="tb-tete"><span>Serveur Minecraft</span><span>Démonstration</span></div>
-      <p class="tb-etat" id="etat" aria-live="polite">Chez Kenzo</p>
-      <dl class="tb-lignes">
-        <div><dt id="chronoTitre">En ligne depuis</dt><dd id="chrono">1&nbsp;h&nbsp;12&nbsp;min&nbsp;08&nbsp;s</dd></div>
-        <div><dt>Adresse</dt><dd><span class="meme" id="meme">la même</span>survie.example.com</dd></div>
-      </dl>
-    </div>
-  </section>
-
-  <section class="droite" id="relais" aria-labelledby="titre-relais">
-    <h2 class="peint" id="titre-relais">Le relais, couloir par couloir</h2>
-    <ol class="couloirs">
-      <li><span class="num" aria-hidden="true">1</span><div>
-        <h3>Vous voyez qui a le monde.</h3>
-        <p>Pour chaque serveur, Cloudex montre s’il tourne, chez qui, avec combien de joueurs, et l’adresse pour le rejoindre.</p>
-      </div></li>
-      <li><span class="num" aria-hidden="true">2</span><div>
-        <h3>Personne ne joue&#8239;? Vous démarrez chez vous.</h3>
-        <p>L’appli récupère le monde dans le cloud et lance le serveur sur votre PC. Les autres voient aussitôt que c’est chez vous.</p>
-      </div></li>
-      <li><span class="num" aria-hidden="true">3</span><div>
-        <h3>Vous partez, d’autres jouent encore&#8239;: vous passez le relais.</h3>
-        <p>Les joueurs sont prévenus dans le chat. Le premier qui clique sur «&nbsp;Prendre le relais&nbsp;» récupère le serveur, qui redémarre chez lui avec le même monde. La coupure dure une à deux minutes.</p>
-      </div></li>
-      <li><span class="num" aria-hidden="true">4</span><div>
-        <h3>L’adresse ne bouge pas.</h3>
-        <p>Un tunnel garde la même adresse quel que soit le PC qui héberge. Rien à ouvrir sur la box, rien à redonner aux autres.</p>
-      </div></li>
-    </ol>
-  </section>
-
-  <section class="jeux" id="jeux" aria-labelledby="titre-jeux">
-    <div class="feuille">
-      <h2 class="peint" id="titre-jeux">Les jeux</h2>
-      <table class="depart">
-        <thead><tr><th scope="col">Jeu</th><th scope="col">Pour rejoindre</th><th scope="col">Ce qui voyage</th></tr></thead>
-        <tbody>
-          <tr><td>Minecraft Java</td><td data-titre="Pour rejoindre">Une adresse fixe, sans port, depuis le PC.</td><td data-titre="Ce qui voyage">Le serveur et son monde, plugins mis à jour avant chaque hébergement.</td></tr>
-          <tr><td>Minecraft Bedrock</td><td data-titre="Pour rejoindre">Une adresse fixe, port 443, depuis un téléphone ou une console.</td><td data-titre="Ce qui voyage">Le même monde que sur PC, joué ensemble.</td></tr>
-          <tr><td>Sons of the Forest</td><td data-titre="Pour rejoindre">Par le menu du jeu&#8239;: Multijoueur, Rejoindre.</td><td data-titre="Ce qui voyage">La partie, et le personnage de chacun avec son inventaire.</td></tr>
-        </tbody>
-      </table>
-      <p class="note">Dans l’appli, l’onglet Joueurs montre l’inventaire, la vie et la position de chacun, lus dans le monde, même quand le serveur est éteint.</p>
-    </div>
-  </section>
-
-  <div class="pelouse">
-    <section class="sauvegardes" id="sauvegardes" aria-labelledby="titre-sauvegardes">
-      <h2 class="peint" id="titre-sauvegardes">Rien ne se perd</h2>
-      <div class="deux">
-        <div class="tableau">
-          <div class="tb-tete"><span>Temps de passage</span><span>Démonstration</span></div>
-          <ol class="passages">
-            <li><time>21:42</time><span>Monde envoyé au cloud, chez&nbsp;vous</span></li>
-            <li><time>21:27</time><span>Monde envoyé au cloud, chez&nbsp;vous</span></li>
-            <li><time>21:12</time><span>En ligne chez vous</span></li>
-            <li><time>21:11</time><span>Relais passé de Kenzo à vous</span></li>
-            <li><time>20:56</time><span>Monde envoyé au cloud, chez&nbsp;Kenzo</span></li>
-            <li><time>20:41</time><span>Monde envoyé au cloud, chez&nbsp;Kenzo</span></li>
-          </ol>
-        </div>
-        <ul class="faits">
-          <li><b>Toutes les quinze minutes.</b> Pendant qu’un PC héberge, le monde part au cloud toutes les quinze minutes, et une dernière fois à l’arrêt.</li>
-          <li><b>Trente jours d’historique.</b> Le cloud garde les trente derniers envois, plus un par jour sur trente jours.</li>
-          <li><b>Un PC qui plante ne bloque personne.</b> Le serveur se libère au bout de trois minutes et le suivant repart du dernier envoi.</li>
-          <li><b>Jamais deux versions mélangées.</b> Une version arrivée en retard est mise de côté dans les sauvegardes, pas écrasée.</li>
+        <form class="invitation" id="acces" novalidate>
+          <label for="code">Code d’invitation</label>
+          <div class="ligne-code">
+            <input id="code" name="code" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX" aria-describedby="aideCode">
+            <button class="bouton principal" id="telecharger" type="submit">Télécharger Cloudex</button>
+          </div>
+          <p class="aide" id="aideCode" aria-live="polite">Cloudex est privé&#8239;: le code vient de la personne qui t’a invité.</p>
+        </form>
+        <ol class="installer" id="installer" tabindex="-1" aria-labelledby="aideCode" hidden>
+          <li><span>Dézippe le dossier, par exemple dans Documents.</span></li>
+          <li><span>Ouvre Cloudex.exe. Si Windows affiche «&nbsp;Windows a protégé votre PC&nbsp;», clique sur «&nbsp;Informations complémentaires&nbsp;», puis «&nbsp;Exécuter quand même&nbsp;». S’il dit «&nbsp;Smart App Control a bloqué une application&nbsp;», désactive Smart App Control dans Sécurité Windows («&nbsp;Contrôle des applications et du navigateur&nbsp;»), puis relance l’appli.</span></li>
+          <li><span>Tape le code d’accès de ton serveur, puis ton pseudo.</span></li>
+        </ol>
+        <ul class="faits-courts">
+          <li><svg aria-hidden="true"><use href="#coche"/></svg>Gratuit</li>
+          <li><svg aria-hidden="true"><use href="#coche"/></svg>Windows 10 et 11</li>
+          <li><svg aria-hidden="true"><use href="#coche"/></svg>Rien à ouvrir sur la box</li>
         </ul>
       </div>
-    </section>
 
-    <section class="questions" id="questions" aria-labelledby="titre-questions">
-      <h2 class="peint" id="titre-questions">Questions</h2>
-      <dl>
-        <div><dt>Faut-il payer un hébergeur&#8239;?</dt><dd>Non. Le serveur tourne sur le PC de celui qui joue&#8239;; le cloud ne fait que ranger le monde entre deux parties.</dd></div>
-        <div><dt>Deux personnes peuvent-elles héberger en même temps&#8239;?</dt><dd>Non, un seul PC à la fois. Le premier qui démarre a le monde&#8239;; les autres voient chez qui il tourne et s’y connectent.</dd></div>
-        <div><dt>Et si celui qui héberge éteint son PC sans arrêter le serveur&#8239;?</dt><dd>Le serveur se libère au bout de trois minutes. Le suivant reprend le dernier envoi au cloud, au pire quinze minutes plus tôt.</dd></div>
-        <div><dt>Faut-il l’appli pour jouer&#8239;?</dt><dd>Seulement pour héberger, sur Windows 10 ou 11. Pour rejoindre, le jeu suffit&#8239;: Minecraft sur PC, téléphone ou console, Sons of the Forest sur PC.</dd></div>
-      </dl>
-    </section>
-  </div>
-
-  <section class="arrivee" id="acces" aria-labelledby="titre-acces">
-    <div class="contenu">
-      <h2 class="peint" id="titre-acces">Sur invitation</h2>
-      <p>Cloudex est un projet privé, fait pour un groupe d’amis. Avec une invitation, entrez le code reçu pour télécharger l’appli&#8239;; elle vous demandera ensuite le code d’accès de votre serveur.</p>
-      <form class="invitation" id="invitation" novalidate>
-        <label for="code">Code d’invitation</label>
-        <div class="ligne-code">
-          <input id="code" name="code" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="aideCode">
-          <button class="bouton" id="telecharger" type="submit" data-reserve="Télécharger Cloudex">Télécharger Cloudex</button>
+      <div class="fenetre" role="img" aria-label="L’appli Cloudex : la liste des serveurs à gauche, et Survie, en ligne chez Tom avec trois joueurs, à l’adresse survie.exemple.com.">
+        <div class="fenetre-barre"><svg aria-hidden="true"><use href="#logo"/></svg>Cloudex<span class="ctrl"><i></i><i></i><i></i></span></div>
+        <div class="appli">
+          <div class="liste">
+            <h3>Serveurs</h3>
+            <div class="serveur-l choisi"><svg class="cle" style="--c: var(--cle-orange)"><use href="#cle"/></svg><div><b>Survie</b><span>Chez Tom, 3 joueurs</span></div></div>
+            <div class="serveur-l"><svg class="cle" style="--c: var(--cle-jaune)"><use href="#cle"/></svg><div><b>Créatif</b><span>Chez Lina, 1 joueur</span></div></div>
+            <div class="serveur-l"><svg class="cle vide" style="--c: var(--cle-sarcelle)"><use href="#cle"/></svg><div><b>La forêt</b><span>Libre</span></div></div>
+          </div>
+          <div class="vue">
+            <div class="vue-tete">
+              <svg class="vignette" data-sprite="herbe" aria-hidden="true"></svg>
+              <div>
+                <span class="dymo">Survie</span><span class="badge"><svg class="cle"><use href="#cle"/></svg><span class="dymo">La clé est chez Tom</span></span>
+                <p class="etat"><b>En ligne</b> depuis 1&nbsp;h&nbsp;12 · 3&nbsp;/&nbsp;20 joueurs</p>
+              </div>
+            </div>
+            <div class="onglets-vue"><span class="actif">Serveur</span><span>Joueurs</span><span>Sauvegardes</span></div>
+            <dl class="adresses">
+              <div><dt>PC (Java)</dt><dd>survie.exemple.com</dd></div>
+              <div><dt>Téléphone (Bedrock)</dt><dd>survie.wdn.gg</dd></div>
+              <div><dt>PS5, Xbox, Switch</dt><dd>Survie</dd></div>
+            </dl>
+            <div class="connectes">
+              <span>Connectés</span>
+              <span class="joueur-c"><svg class="tete" data-tete="tom" aria-hidden="true"></svg>Tom</span>
+              <span class="joueur-c"><svg class="tete" data-tete="kenzo" aria-hidden="true"></svg>Kenzo</span>
+              <span class="joueur-c"><svg class="tete" data-tete="mae" aria-hidden="true"></svg>Maé</span>
+            </div>
+            <div class="console">
+              <div class="info">[Cloud] Monde envoyé, il y a 4 min.</div>
+              <div>[Serveur] Kenzo a rejoint la partie</div>
+              <div class="cmd">&gt; say ce soir on finit le château</div>
+            </div>
+          </div>
         </div>
-        <p class="aide" id="aideCode" aria-live="polite"></p>
-      </form>
-      <ol class="installer" id="installer" tabindex="-1" aria-labelledby="aideCode" hidden>
-        <li><span>Dézippez le dossier, par exemple dans Documents.</span></li>
-        <li><span>Ouvrez Cloudex.exe. Si Windows affiche «&nbsp;Windows a protégé votre PC&nbsp;», cliquez sur «&nbsp;Informations complémentaires&nbsp;», puis sur «&nbsp;Exécuter quand même&nbsp;». S’il indique plutôt «&nbsp;Smart App Control a bloqué une application&nbsp;», désactivez Smart App Control dans Sécurité Windows, rubrique «&nbsp;Contrôle des applications et du navigateur&nbsp;», puis relancez l’appli.</span></li>
-        <li><span>Entrez le code d’accès de votre serveur, puis votre pseudo.</span></li>
+      </div>
+    </div>
+  </section>
+
+  <section class="bloc" id="comment" aria-labelledby="titre-comment">
+    <div class="dedans">
+      <h2 class="gros" id="titre-comment">Comment ça marche</h2>
+      <ol class="etapes">
+        <li>
+          <h3>Tu télécharges l’appli</h3>
+          <p>Avec ton code d’invitation, ici même. Un zip à dézipper, rien à installer.</p>
+        </li>
+        <li>
+          <h3>Tu tapes le code du serveur</h3>
+          <p>Chaque serveur a son code d’accès. L’appli montre aussitôt s’il tourne, chez qui, et qui est connecté.</p>
+        </li>
+        <li>
+          <h3>Tu joues</h3>
+          <p>Quelqu’un héberge déjà&#8239;? Tu le rejoins à l’adresse du serveur. Personne&#8239;? Un clic sur «&nbsp;Héberger&nbsp;»&#8239;: le monde arrive du cloud et le serveur démarre chez toi.</p>
+        </li>
       </ol>
     </div>
-    <div class="fin" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+  </section>
+
+  <section class="bloc" id="atouts" aria-labelledby="titre-atouts">
+    <div class="dedans">
+      <h2 class="gros" id="titre-atouts">Ce que fait Cloudex</h2>
+      <ul class="atouts">
+        <li style="--c: var(--cle-bleu)">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 24h15a6 6 0 0 0 .8-11.95A8 8 0 0 0 9.3 13 5.5 5.5 0 0 0 9 24Z"/><path d="M16 14v7m-3-3 3 3 3-3"/></svg>
+          <h3>Le monde est toujours à l’abri</h3>
+          <p>Envoyé au cloud toutes les quinze minutes et à l’arrêt. Trente jours d’historique, et retour à une ancienne sauvegarde en un clic.</p>
+        </li>
+        <li style="--c: var(--cle-orange)">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 16h22M16 5c3.5 3 5 7 5 11s-1.5 8-5 11c-3.5-3-5-7-5-11s1.5-8 5-11Z"/><circle cx="16" cy="16" r="11"/></svg>
+          <h3>Une adresse qui ne change jamais</h3>
+          <p>Chaque serveur a la sienne, <code>nom.exemple.com</code>, quel que soit le PC qui héberge. Rien à ouvrir sur la box, rien à redonner aux autres.</p>
+        </li>
+        <li style="--c: var(--cle-vert)">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="1.5"/><path d="M8 25h8M12 19v6"/><rect x="22" y="11" width="7" height="14" rx="1.5"/><path d="M25 22h1"/></svg>
+          <h3>PC, téléphone et consoles</h3>
+          <p>Minecraft Java sur PC, Bedrock sur téléphone, et PS5, Xbox ou Switch par l’onglet Amis du jeu. Tout le monde dans le même monde.</p>
+        </li>
+        <li style="--c: var(--cle-jaune)">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 11h19m-4-4 4 4-4 4M27 21H8m4-4-4 4 4 4"/></svg>
+          <h3>Tu pars, un pote reprend</h3>
+          <p>Le monde passe chez lui pendant que vous jouez encore, puis le serveur redémarre sur son PC. Un PC qui plante se libère tout seul en trois minutes.</p>
+        </li>
+        <li style="--c: var(--cle-sarcelle)">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 4 8 15h4l-6 8h20l-6-8h4Z"/><path d="M16 23v5"/></svg>
+          <h3>Sons of the Forest aussi</h3>
+          <p>La partie voyage de PC en PC, avec le personnage et l’inventaire de chacun. L’hôte héberge depuis le jeu, l’appli s’occupe des sauvegardes.</p>
+        </li>
+        <li style="--c: var(--cle-rose)">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M13 5h6v4l4 2 3-3 4 4-3 3 1 3h4v6h-4l-1 3 3 3-4 4-3-3-4 2v4h-6v-4l-4-2-3 3-4-4 3-3-1-3H3v-6h4l1-3-3-3 4-4 3 3 4-2Z" transform="translate(16 16) scale(.78) translate(-16 -16)"/><circle cx="16" cy="16" r="4"/></svg>
+          <h3>Rien à régler</h3>
+          <p>Java, Paper et les plugins sont fournis et mis à jour avant chaque hébergement. L’appli elle-même se met à jour toute seule.</p>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="bloc page-serveur" id="pages" aria-labelledby="titre-pages">
+    <div class="dedans">
+      <div>
+        <h2 class="gros" id="titre-pages">Chaque serveur a sa page</h2>
+        <p class="intro">Le lien pour jouer est aussi celui de sa page. Ouvre <code>nom.exemple.com</code> dans un navigateur, sur PC ou téléphone, sans appli ni code.</p>
+        <ul class="points">
+          <li><svg aria-hidden="true" style="color: var(--ok)"><use href="#coche"/></svg><span><b>Qui a la clé</b>, qui est en ligne, le jour en jeu et les adresses à copier.</span></li>
+          <li><svg aria-hidden="true" style="color: var(--ok)"><use href="#coche"/></svg><span><b>La fiche de chaque joueur</b>&#8239;: vie, faim, niveau et stuff, dessinés comme en jeu.</span></li>
+          <li><svg aria-hidden="true" style="color: var(--ok)"><use href="#coche"/></svg><span><b>Les classements</b>&#8239;: temps de jeu, créatures tuées, distance, blocs minés.</span></li>
+          <li><svg aria-hidden="true" style="color: var(--ok)"><use href="#coche"/></svg><span><b>Un bouton «&nbsp;Héberger&nbsp;»</b> qui ouvre directement le serveur dans l’appli.</span></li>
+        </ul>
+        <div class="exemple"><a class="bouton" href="https://petit-bois.exemple.com" target="_blank" rel="noopener">Voir une vraie page</a></div>
+      </div>
+
+      <div class="navigateur" role="img" aria-label="La page du serveur Survie à survie.exemple.com : Tom a la clé, 3 joueurs en ligne, jour 64, et la fiche de Kenzo avec sa vie, sa faim, son niveau et sa barre d’objets.">
+        <div class="nav-barre"><span class="points-f"><i></i><i></i><i></i></span><span class="url"><svg aria-hidden="true"><use href="#cadenas"/></svg><span><b>survie</b>.exemple.com</span></span></div>
+        <div class="tdb">
+          <div class="tdb-tete"><span class="dymo">Survie</span><span class="onglets-vue"><span class="actif">Joueurs</span><span>Classements</span><span>Activité</span></span><span class="h">Héberger</span></div>
+          <div class="tuiles">
+            <div class="tuile" style="--t: var(--cle-orange)"><h4>Qui a la clé</h4><p class="chiffre" style="color: var(--cle)">Tom</p><p class="sous">depuis 1 h 12</p></div>
+            <div class="tuile" style="--t: var(--cle-vert)"><h4>En ligne</h4><p class="chiffre">3</p><p class="sous">sur 20</p></div>
+            <div class="tuile" style="--t: var(--cle-bleu)"><h4>Jour en jeu</h4><p class="chiffre">J64</p><p class="sous">Minecraft 26.2</p></div>
+            <div class="tuile" style="--t: var(--cle-violet)"><h4>Temps de jeu</h4><p class="chiffre">41 h</p><p class="sous">à 5 joueurs</p></div>
+          </div>
+          <div class="tdb-corps">
+            <div class="panneau">
+              <h4>Joueurs</h4>
+              <div class="ligne-j"><svg class="tete" data-tete="tom" aria-hidden="true"></svg><div><b>Tom</b><small class="vert">En jeu</small></div><span class="val">15 h</span></div>
+              <div class="ligne-j"><svg class="tete" data-tete="kenzo" aria-hidden="true"></svg><div><b>Kenzo</b><small class="vert">En jeu</small></div><span class="val">9 h</span></div>
+              <div class="ligne-j"><svg class="tete" data-tete="mae" aria-hidden="true"></svg><div><b>Maé</b><small class="vert">En jeu</small></div><span class="val">8 h</span></div>
+              <div class="ligne-j"><svg class="tete" data-tete="lina" aria-hidden="true"></svg><div><b>Lina</b><small>Vu hier</small></div><span class="val">6 h</span></div>
+            </div>
+            <div class="panneau">
+              <div class="fiche-tete"><svg class="tete" data-tete="kenzo" aria-hidden="true"></svg><div><b>Kenzo</b><small>En jeu · Overworld</small></div></div>
+              <div class="hud">
+                <div class="rang-icones" data-hud="coeur" data-valeur="17"></div>
+                <div class="rang-icones droite" data-hud="faim" data-valeur="14"></div>
+                <div class="xp"><i></i><span>23</span></div>
+              </div>
+              <div class="barre-mc">
+                <div class="case choisie"><svg data-sprite="epee"></svg></div>
+                <div class="case"><svg data-sprite="pioche"></svg></div>
+                <div class="case"><svg data-sprite="torche"></svg><span class="nb">48</span></div>
+                <div class="case"><svg data-sprite="pomme"></svg><span class="nb">7</span></div>
+                <div class="case"><svg data-sprite="herbe"></svg><span class="nb">64</span></div>
+                <div class="case"><svg data-sprite="pain"></svg><span class="nb">12</span></div>
+                <div class="case"></div>
+                <div class="case"></div>
+                <div class="case"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="bloc questions" id="questions" aria-labelledby="titre-questions">
+    <div class="dedans">
+      <h2 class="gros" id="titre-questions">Questions</h2>
+      <dl>
+        <div><dt>C’est vraiment gratuit&#8239;?</dt><dd>Oui. Le serveur tourne sur le PC de celui qui joue&#8239;; le cloud ne fait que garder le monde entre deux parties.</dd></div>
+        <div><dt>Faut-il l’appli pour jouer&#8239;?</dt><dd>Seulement pour héberger, sur Windows 10 ou 11. Pour rejoindre, le jeu suffit&#8239;: Minecraft sur PC, téléphone ou console, Sons of the Forest sur PC.</dd></div>
+        <div><dt>Deux potes peuvent-ils héberger en même temps&#8239;?</dt><dd>Non, un seul PC à la fois, sinon le monde se dédoublerait. Les autres voient chez qui il tourne et le rejoignent.</dd></div>
+        <div><dt>Et si l’hôte éteint son PC d’un coup&#8239;?</dt><dd>Le serveur se libère au bout de trois minutes. Le suivant repart du dernier envoi au cloud, au pire quinze minutes plus tôt.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="fin" aria-labelledby="titre-fin">
+    <div class="dedans">
+      <div>
+        <h2 class="gros" id="titre-fin">Tu as reçu une invitation&#8239;?</h2>
+        <p>Tape ton code et télécharge Cloudex en quelques secondes.</p>
+      </div>
+      <a class="bouton principal" href="#acces" data-vers-code>Télécharger Cloudex</a>
+    </div>
   </section>
 </main>
 
 <footer class="bas">
-  <a class="marque" href="#" aria-label="Cloudex, haut de page"><svg aria-hidden="true"><use href="#logo"/></svg><span class="dymo">Cloudex</span></a>
-  <span>Un serveur de jeu partagé, sur invitation.</span>
+  <div class="dedans">
+    <a class="marque" href="#" aria-label="Cloudex, haut de page"><svg aria-hidden="true"><use href="#logo"/></svg><span class="dymo">Cloudex</span></a>
+    <span>Des serveurs de jeu partagés entre potes, sur invitation.</span>
+  </div>
 </footer>
 
 <script>
 (() => {
   "use strict";
-  const sobre = matchMedia("(prefers-reduced-motion: reduce)");
   const $ = (id) => document.getElementById(id);
-  const piste = $("piste"), temoin = $("temoin"), trace = $("trace");
-  const hote = $("dossardHote");
-  const etat = $("etat"), chrono = $("chrono"), chronoTitre = $("chronoTitre"), meme = $("meme"), bouton = $("passer");
+  const NS = "http://www.w3.org/2000/svg";
 
-  // Couloir 3 : centre de l’ellipse et rayons du milieu du couloir.
-  const CX = 1520, CY = 1060, RX = 725, RY = 487;
-  const DEPART = 243, ARRIVEE = 223; // en degrés, le témoin court vers les angles décroissants
-
-  // Pose un élément sur le couloir 3 : angle, écart vers l’extérieur, rotation en plus.
-  function poser(el, deg, ecart, tourne) {
-    const t = deg * Math.PI / 180, rx = RX + ecart, ry = RY + ecart * RY / RX;
-    const x = CX + rx * Math.cos(t), y = CY + ry * Math.sin(t);
-    const a = Math.atan2(ry * Math.cos(t), -rx * Math.sin(t)) * 180 / Math.PI + tourne;
-    el.setAttribute("transform", "translate(" + x.toFixed(1) + " " + y.toFixed(1) + ") rotate(" + a.toFixed(1) + ")");
-  }
-  const placer = (deg) => poser(temoin, deg, 0, 0);
-
-  // Kenzo a passé le témoin : il sort du couloir.
-  function sortirHote() {
-    if (sobre.matches) { poser(hote, 251, 72, 10); return; }
-    const t0 = performance.now();
-    (function pas(t) {
-      const p = Math.min(1, (t - t0) / 800), e = 1 - Math.pow(1 - p, 4);
-      poser(hote, 250 + e, 72 * e, 10 * e);
-      if (p < 1) requestAnimationFrame(pas);
-    })(t0);
+  // Petits dessins en pixels, comme en jeu : une lettre par pixel, « . » transparent.
+  function dessiner(svg, lignes, couleurs) {
+    const h = lignes.length, l = Math.max(...lignes.map((r) => r.length));
+    svg.setAttribute("viewBox", "0 0 " + l + " " + h);
+    svg.setAttribute("shape-rendering", "crispEdges");
+    let d = "";
+    lignes.forEach((ligne, y) => {
+      for (let x = 0; x < ligne.length; x++) {
+        const c = couleurs[ligne[x]];
+        if (c) d += '<rect x="' + x + '" y="' + y + '" width="1.02" height="1.02" fill="' + c + '"/>';
+      }
+    });
+    svg.innerHTML = d;
   }
 
-  // Cadrage du dessin, toujours calé en bas à droite ; il déborde de son cadre, donc la place en plus montre
-  // davantage de piste.
-  // Grand écran : le dessin couvre la première vue (comme « slice »), sauf si le dossard de Kenzo, une fois
-  // sorti du couloir, passait alors à moins de 32 px sous le tableau d’affichage (écran large et peu haut) :
-  // l’échelle descend juste assez pour l’éviter.
-  // Écran étroit : le virage de plus près, les deux dossards, la zone et les numéros entiers (meet).
-  const etroit = matchMedia("(max-width: 1099px)");
-  const hero = piste.parentElement, tableauHero = hero.querySelector(".tableau");
-  const HAUT_DOSSARD = 497; // haut du dossard de Kenzo sorti du couloir, en unités du dessin
-  function cadrer() {
-    if (etroit.matches) { piste.setAttribute("viewBox", "780 470 660 430"); return; }
-    const W = piste.clientWidth, H = piste.clientHeight;
-    if (!W || !H) return;
-    const bas = tableauHero.offsetTop + tableauHero.offsetHeight + 32;
-    const s = Math.min(Math.max(W / 1440, H / 900), (H - bas) / (900 - HAUT_DOSSARD));
-    const l = W / s, h = H / s;
-    piste.setAttribute("viewBox", [1440 - l, 900 - h, l, h].map((v) => v.toFixed(1)).join(" "));
+  // Têtes de joueurs (8 × 8), dessinées pour la page : cheveux, peau, yeux, bouche.
+  const visage = [
+    "CCCCCCCC",
+    "CCCCCCCC",
+    "CPPPPPPC",
+    "PPPPPPPP",
+    "PBYPPYBP",
+    "PPPNNPPP",
+    "PPMMMMPP",
+    "PPPPPPPP",
+  ];
+  const visageLong = [
+    "CCCCCCCC",
+    "CCCCCCCC",
+    "CCPPPPCC",
+    "CPPPPPPC",
+    "CBYPPYBC",
+    "CPPNNPPC",
+    "CPPMMPPC",
+    "CPPPPPPC",
+  ];
+  const TETES = {
+    tom:   [visage,     { C: "#3b2614", P: "#c48d6a", B: "#fff", Y: "#3d5db8", N: "#9c6a4c", M: "#7a4a35" }],
+    kenzo: [visage,     { C: "#1b1b1f", P: "#8e5c3d", B: "#fff", Y: "#3a2416", N: "#6e4429", M: "#4e2d1b" }],
+    mae:   [visageLong, { C: "#d9a441", P: "#efc4a4", B: "#fff", Y: "#2f8a5b", N: "#d29e80", M: "#b05a5a" }],
+    lina:  [visageLong, { C: "#7a2f22", P: "#e0ab86", B: "#fff", Y: "#6b4226", N: "#c48b68", M: "#9c4b45" }],
+  };
+  document.querySelectorAll("[data-tete]").forEach((svg) => {
+    const t = TETES[svg.dataset.tete];
+    if (t) dessiner(svg, t[0], t[1]);
+  });
+
+  // Objets de la barre (10 × 10, redessinés à la main) et vignette du serveur.
+  const SPRITES = {
+    epee: [[
+      "........DD",
+      ".......DWD",
+      "......DWCD",
+      ".....DWCD.",
+      "....DWCD..",
+      ".G.DWCD...",
+      "..GDCD....",
+      "..HGG.....",
+      ".H..G.....",
+      "K.........",
+    ], { D: "#1d7f73", C: "#4aedd9", W: "#c5fff6", G: "#5a3b1f", H: "#7a5230", K: "#3a2614" }],
+    pioche: [[
+      "..DCCCCD..",
+      ".D.....CD.",
+      "......H.CD",
+      ".....H...C",
+      "....H....D",
+      "...H......",
+      "..H.......",
+      ".H........",
+      "H.........",
+      "..........",
+    ], { D: "#1d7f73", C: "#4aedd9", H: "#7a5230" }],
+    torche: [[
+      "....YY....",
+      "...YOOY...",
+      "...YOOY...",
+      "....HH....",
+      "....HH....",
+      "....HH....",
+      "....HH....",
+      "....HH....",
+      "....HH....",
+      "..........",
+    ], { Y: "#ffd84a", O: "#ff9a1f", H: "#6e4a28" }],
+    pomme: [[
+      ".....H....",
+      "....HL....",
+      "..RR.RR...",
+      ".RWRRRRR..",
+      ".RWRRRRR..",
+      ".RRRRRRR..",
+      ".RRRRRRD..",
+      "..RRRRD...",
+      "...RDD....",
+      "..........",
+    ], { H: "#5a3b1f", L: "#3f9b2f", R: "#d8282c", W: "#ff9a9a", D: "#8e1418" }],
+    pain: [[
+      "..........",
+      "..........",
+      "...BBBB...",
+      ".BBLBLBBB.",
+      "BLBBLBBLBB",
+      "BBBBBBBBBB",
+      ".DBBBBBBD.",
+      "..DDDDDD..",
+      "..........",
+      "..........",
+    ], { B: "#c98a3a", L: "#e8b866", D: "#8a5a22" }],
+    herbe: [[
+      "GGgGGGgGGG",
+      "GgGGGgGGgG",
+      "GTGgTGGTGg",
+      "TdTTdTTdTT",
+      "dDdddDdddD",
+      "ddDdddddDd",
+      "dddDddDddd",
+      "DdddddddDd",
+      "ddDddDdddd",
+      "dddddddDdd",
+    ], { G: "#6aaa3a", g: "#7fc24a", T: "#4f8a2a", d: "#8b5a35", D: "#6b4226" }],
+  };
+  document.querySelectorAll("[data-sprite]").forEach((svg) => {
+    const s = SPRITES[svg.dataset.sprite];
+    if (s) dessiner(svg, s[0], s[1]);
+  });
+
+  // Vie et faim comme le HUD du jeu : dix icônes, demi-icônes comprises.
+  const COEUR = [
+    ".KK.KK.",
+    "KRWKRRK",
+    "KRRRRRK",
+    "KRRRRRK",
+    ".KRRRK.",
+    "..KRK..",
+    "...K...",
+  ];
+  const CUISSE = [
+    "...KKK.",
+    "..KBBBK",
+    ".KBLBBK",
+    ".KBBBBK",
+    "KWKBBK.",
+    "KWWKK..",
+    ".KK....",
+  ];
+  function moitie(lignes, cote, vide) {
+    // Garde une moitié pleine (cote : "g" ou "d"), l'autre vide.
+    return lignes.map((r) => r.split("").map((c, x) => (c !== "K" && c !== "." && (cote === "g" ? x > 3 : x < 3)) ? vide : c).join(""));
   }
-  new ResizeObserver(cadrer).observe(hero);
-  etroit.addEventListener("change", cadrer); cadrer();
-
-  // Le compteur « en ligne depuis » tourne pour de vrai.
-  let debut = Date.now() - (72 * 60 + 8) * 1000, compteur = null;
-  function duree() {
-    const s = Math.floor((Date.now() - debut) / 1000);
-    const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, r = s % 60;
-    const nb = " ";
-    return (h ? h + nb + "h" + nb : "") + (h || m ? String(m).padStart(h ? 2 : 1, "0") + nb + "min" + nb : "") + String(r).padStart(h || m ? 2 : 1, "0") + nb + "s";
-  }
-  function tourner() { chrono.textContent = duree(); }
-  function lancerCompteur() { clearInterval(compteur); chronoTitre.textContent = "En ligne depuis"; tourner(); compteur = setInterval(tourner, 1000); }
-  lancerCompteur();
-
-  let enCours = false, fait = false, automatique = !sobre.matches, minuteries = [];
-  function plusTard(ms, f) { minuteries.push(setTimeout(f, ms)); }
-
-  function remettre() {
-    minuteries.forEach(clearTimeout); minuteries = [];
-    placer(DEPART);
-    trace.style.transition = "none"; trace.style.strokeDashoffset = "1";
-    poser(hote, 250, 0, 0); meme.classList.remove("vu");
-    etat.textContent = "Chez Kenzo";
-    debut = Date.now() - (72 * 60 + 8) * 1000; lancerCompteur();
-  }
-
-  function courir(duree, fin) {
-    if (sobre.matches) { placer(ARRIVEE); trace.style.strokeDashoffset = "0"; fin(); return; }
-    const t0 = performance.now();
-    trace.style.transition = "none";
-    function pas(t) {
-      const p = Math.min(1, (t - t0) / duree);
-      const e = p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
-      placer(DEPART + (ARRIVEE - DEPART) * e);
-      trace.style.strokeDashoffset = String(1 - e);
-      if (p < 1) requestAnimationFrame(pas); else fin();
+  const vider = (lignes, vide) => lignes.map((r) => r.replace(/[^K.]/g, vide));
+  const PAL_COEUR = { K: "#000", R: "#e01b1b", W: "#ffb3b3", V: "#3a0d0d" };
+  const PAL_FAIM = { K: "#000", B: "#b5672e", L: "#e09a5a", W: "#efe6d6", V: "#3a2a1a" };
+  document.querySelectorAll("[data-hud]").forEach((rang) => {
+    const coeur = rang.dataset.hud === "coeur";
+    const plein = coeur ? COEUR : CUISSE, pal = coeur ? PAL_COEUR : PAL_FAIM;
+    const v = Number(rang.dataset.valeur);
+    for (let i = 0; i < 10; i++) {
+      const reste = v - i * 2;
+      const lignes = reste >= 2 ? plein : reste === 1 ? moitie(plein, coeur ? "g" : "d", "V") : vider(plein, "V");
+      const svg = document.createElementNS(NS, "svg");
+      dessiner(svg, lignes, pal);
+      rang.append(svg);
     }
-    requestAnimationFrame(pas);
-  }
+  });
 
-  function passer() {
-    if (enCours) return;
-    if (fait) remettre();
-    enCours = true; fait = false;
-    bouton.setAttribute("aria-disabled", "true");
-    clearInterval(compteur); chronoTitre.textContent = "Serveur"; chrono.textContent = "hors ligne";
-    const vite = sobre.matches ? 0 : 1;
-    etat.textContent = "Arrêt chez Kenzo";
-    plusTard(700 * vite, () => {
-      etat.textContent = "Monde envoyé au cloud";
-      courir(1700, () => {});
-    });
-    plusTard(1500 * vite, () => { etat.textContent = "Démarrage chez vous"; });
-    plusTard(2500 * vite, () => {
-      etat.textContent = "Chez vous";
-      sortirHote();
-      meme.classList.add("vu");
-      debut = Date.now(); lancerCompteur();
-      enCours = false; fait = true;
-      bouton.removeAttribute("aria-disabled");
-      bouton.textContent = "Revoir le passage";
-    });
-  }
+  // Les liens « Télécharger » mènent au champ du code.
+  const champ = $("code");
+  document.querySelectorAll("[data-vers-code]").forEach((a) => a.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    $("acces").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
+    setTimeout(() => champ.focus({ preventScroll: true }), 350);
+  }));
 
-  bouton.addEventListener("click", () => { automatique = false; passer(); });
-
-  // Téléchargement avec le code d’invitation : le Worker vérifie le code et renvoie Cloudex.zip.
-  const formulaire = $("invitation"), champ = $("code"), aide = $("aideCode"), telecharger = $("telecharger"), installer = $("installer");
+  // Téléchargement avec le code d'invitation : le Worker vérifie le code et renvoie Cloudex.zip.
+  const formulaire = $("acces"), aide = $("aideCode"), telecharger = $("telecharger"), installer = $("installer");
+  const aideDepart = aide.textContent;
   function erreur(texte) { aide.textContent = texte; aide.className = "aide erreur"; champ.setAttribute("aria-invalid", "true"); }
   // Mise en forme XXXX-XXXX-XXXX pendant la saisie, seulement quand on écrit en fin de champ.
   champ.addEventListener("input", () => {
@@ -643,13 +746,13 @@
   formulaire.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const code = champ.value.trim();
-    if (!code) { erreur("Entrez le code reçu avec votre invitation."); champ.focus(); return; }
+    if (!code) { erreur("Entre le code reçu avec ton invitation."); champ.focus(); return; }
     telecharger.disabled = true; telecharger.textContent = "Vérification…";
-    aide.textContent = ""; aide.className = "aide"; champ.removeAttribute("aria-invalid");
+    aide.textContent = aideDepart; aide.className = "aide"; champ.removeAttribute("aria-invalid");
     try {
       const r = await fetch("/telecharger", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
-      if (r.status === 403) { erreur("Ce code ne marche pas. Vérifiez-le auprès de la personne qui vous l’a donné. Le code d’accès d’un serveur, lui, se tape dans l’appli."); champ.focus(); return; }
-      if (r.status === 429) { erreur("Trop d’essais d’affilée. Réessayez dans une minute."); return; }
+      if (r.status === 403) { erreur("Ce code ne marche pas. Vérifie-le auprès de la personne qui te l’a donné. Le code d’accès d’un serveur, lui, se tape dans l’appli."); champ.focus(); return; }
+      if (r.status === 429) { erreur("Trop d’essais d’affilée. Réessaie dans une minute."); return; }
       if (!r.ok) throw new Error(String(r.status));
       telecharger.textContent = "Téléchargement…";
       const zip = await r.blob();
@@ -657,25 +760,14 @@
       lien.href = URL.createObjectURL(zip); lien.download = "Cloudex.zip";
       document.body.append(lien); lien.click(); lien.remove();
       setTimeout(() => URL.revokeObjectURL(lien.href), 60000);
-      aide.textContent = "Cloudex.zip est téléchargé. Pour l’installer :";
+      aide.textContent = "Cloudex.zip est téléchargé. Pour l’installer :";
       installer.hidden = false; installer.focus();
     } catch (e) {
-      erreur("Le téléchargement n’a pas abouti. Réessayez dans un moment.");
+      erreur("Le téléchargement n’a pas abouti. Réessaie dans un moment.");
     } finally {
       telecharger.disabled = false; telecharger.textContent = "Télécharger Cloudex";
     }
   });
-
-  // Un premier passage, tout seul, quand le virage est à l’écran.
-  if (automatique && "IntersectionObserver" in window) {
-    const vu = new IntersectionObserver((entrees) => {
-      if (entrees.some((e) => e.isIntersecting)) {
-        vu.disconnect();
-        setTimeout(() => { if (automatique && !enCours && !fait) passer(); }, 1600);
-      }
-    }, { threshold: .4 });
-    vu.observe(piste);
-  }
 })();
 </script>
 </body>
