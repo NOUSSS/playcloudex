@@ -1,0 +1,272 @@
+<!-- Prototypes d'organisation de la page d'un serveur (12/12/2026), pour que nouss compare :
+     ?proto=1 onglets, ?proto=2 tableau de bord en tuiles, ?proto=3 carte d'abord.
+     worker.js ajoute ce morceau à la fin de serveur.html et pose data-proto sur <body>. Les
+     sections de la vraie page sont déplacées, pas recopiées : tout leur code marche tel quel. -->
+<style>
+  [data-proto] .onglets { display: none !important; }
+  [data-proto] .onglets + .bouton { margin-left: auto; }
+  .p-compte { color: var(--texte-3); font-weight: 600; margin-left: 6px; }
+  .p-barre { display: flex; gap: 4px; padding: 4px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; }
+  .p-barre button { flex: 1; font: inherit; font-size: 15px; font-weight: 700; color: var(--texte-2); background: none; border: 0; border-radius: 5px; padding: 10px 14px; cursor: pointer; white-space: nowrap; }
+  .p-barre button:hover { color: var(--texte); background: var(--survol); }
+  .p-barre button[aria-selected="true"] { color: var(--texte); background: var(--survol); }
+
+  /* ---------- 1. Onglets : un bandeau court, puis une vue par écran ---------- */
+  [data-proto="1"] .banniere { min-height: 0; margin-bottom: 12px; }
+  [data-proto="1"] .banniere-dedans { padding: 16px 20px; }
+  [data-proto="1"] .icone-serveur { width: 72px; height: 72px; }
+  [data-proto="1"] .banniere h1.dymo { font-size: 26px; line-height: 34px; }
+  [data-proto="1"] .tuiles { gap: 10px; }
+  [data-proto="1"] .tuiles .tuile, [data-proto="1"] .tuiles.six .tuile { padding: 12px 14px; min-height: 0; }
+  [data-proto="1"] .tuiles .chiffre { font-size: 22px; line-height: 28px; }
+  [data-proto="1"] .tuiles .fond { display: none; }
+  [data-proto="1"] .p-barre { position: sticky; top: 68px; z-index: 4; margin: 16px 0 20px; box-shadow: 0 0 0 10px var(--puits); }
+  [data-proto="1"] .p-vue:not(.p-actif) { display: none !important; }
+  [data-proto="1"] .colonnes ~ section { margin-top: 0; }
+  [data-proto="1"] #carte > .titre h2, [data-proto="1"] #progres > .titre h2, [data-proto="1"] #classements > .titre h2 { visibility: hidden; }
+  [data-proto="1"] .carte-monde, [data-proto="1"] .reperes-cote { height: max(440px, calc(100vh - 230px)); }
+
+  /* ---------- 2. Tableau de bord : tout en un écran, chaque tuile s'ouvre en grand ---------- */
+  [data-proto="2"] main#page { padding-top: 16px; }
+  [data-proto="2"] .p-haut { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 14px; margin-bottom: 14px; }
+  [data-proto="2"] .banniere { min-height: 0; margin: 0; }
+  [data-proto="2"] .banniere-dedans { padding: 14px 18px; }
+  [data-proto="2"] .icone-serveur { width: 64px; height: 64px; }
+  [data-proto="2"] .banniere h1.dymo { font-size: 24px; line-height: 32px; }
+  [data-proto="2"] .banniere-ligne { margin-top: 6px; }
+  [data-proto="2"] .tuiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+  [data-proto="2"] .tuiles .tuile, [data-proto="2"] .tuiles.six .tuile { padding: 10px 12px; min-height: 0; }
+  [data-proto="2"] .tuiles .chiffre { font-size: 20px; line-height: 26px; }
+  [data-proto="2"] .tuiles .sous { display: none; }
+  [data-proto="2"] .tuiles .fond { display: none; }
+  [data-proto="2"] #rejoindre { margin: 0; padding: 14px 16px; }
+  [data-proto="2"] #rejoindre h2 { margin-bottom: 6px; }
+  [data-proto="2"] #rejoindre .heberger { margin-top: 8px; padding-top: 10px; }
+  [data-proto="2"] #rejoindre #hebergerTexte, [data-proto="2"] #rejoindre .aide { display: none; }
+  [data-proto="2"] .p-bento { display: grid; gap: 14px; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: 300px 300px;
+    grid-template-areas: "carte carte joueurs" "reperes progres classements"; }
+  [data-proto="2"] .p-tuile { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; padding: 0; }
+  [data-proto="2"] .p-tuile > .p-tete { display: flex; align-items: center; gap: 10px; padding: 12px 14px 10px; }
+  [data-proto="2"] .p-tuile > .p-tete h2 { font-size: 16px; font-weight: 700; margin-right: auto; }
+  [data-proto="2"] .p-tuile > .p-tete .p-ouvrir { font: inherit; font-size: 13px; font-weight: 600; color: var(--texte-2); background: none; border: 2px solid var(--filet); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  [data-proto="2"] .p-tuile > .p-tete .p-ouvrir:hover { color: var(--texte); border-color: var(--bord); }
+  [data-proto="2"] .p-tuile > .p-corps { flex: 1; min-height: 0; overflow: hidden; padding: 0 14px 14px; -webkit-mask-image: linear-gradient(#000 80%, transparent); mask-image: linear-gradient(#000 80%, transparent); }
+  [data-proto="2"] .p-tuile.p-carte > .p-corps { padding: 0; -webkit-mask-image: none; mask-image: none; }
+  [data-proto="2"] .p-tuile .titre { display: none; }
+  [data-proto="2"] .p-tuile section { margin: 0 !important; }
+  [data-proto="2"] .p-carte { grid-area: carte; } [data-proto="2"] .p-joueurs { grid-area: joueurs; }
+  [data-proto="2"] .p-reperes { grid-area: reperes; } [data-proto="2"] .p-progres { grid-area: progres; } [data-proto="2"] .p-classements { grid-area: classements; }
+  [data-proto="2"] .p-carte #carte, [data-proto="2"] .p-carte .carte-corps { height: 100%; display: block; }
+  [data-proto="2"] .p-carte .carte-monde { height: 100%; border: 0; border-radius: 0; }
+  [data-proto="2"] .p-carte .reperes-cote { display: none; }
+  [data-proto="2"] .p-tuile .sous-onglets { margin: 0; }
+  [data-proto="2"] .p-tuile .sous-onglets button { padding: 4px 10px; font-size: 13px; }
+  /* Aperçus : joueurs en liste, classements réduits au premier, derniers progrès. */
+  [data-proto="2"] .p-joueurs:not(.p-grand) .cartes { grid-template-columns: 1fr; gap: 6px; }
+  [data-proto="2"] .p-joueurs:not(.p-grand) .cartes .carte { padding: 8px 10px; }
+  [data-proto="2"] .p-joueurs:not(.p-grand) .cartes .carte > :not(:first-child) { display: none; }
+  [data-proto="2"] .p-reperes .reperes-cote { height: auto; padding: 0; border: 0; background: none; }
+  [data-proto="2"] .p-reperes .reperes-tete { display: none; }
+  [data-proto="2"] .p-reperes .reperes { flex: none; overflow: visible; }
+  [data-proto="2"] .p-bento > * { margin: 0 !important; }
+  [data-proto="2"] .p-reperes:not(.p-grand) .actions-repere { display: none; }
+  [data-proto="2"] .p-classements:not(.p-grand) .classements { display: grid; grid-template-columns: 1fr; gap: 0; }
+  [data-proto="2"] .p-classements:not(.p-grand) .classement { background: none; border: 0; border-bottom: 2px solid var(--filet); border-radius: 0; padding: 8px 0; display: grid; grid-template-columns: 130px minmax(0, 1fr); align-items: center; }
+  [data-proto="2"] .p-classements:not(.p-grand) .classement h3 { margin: 0; font-size: 13px; color: var(--texte-3); }
+  [data-proto="2"] .p-classements:not(.p-grand) .classement li:not(:first-child) { display: none; }
+  [data-proto="2"] .p-classements:not(.p-grand) .classement ol { margin: 0; }
+  [data-proto="2"] .p-classements:not(.p-grand) .classement .rang { display: none; }
+  [data-proto="2"] .p-classements:not(.p-grand) .classement li { grid-template-columns: minmax(0, 1fr) auto; padding: 0; }
+  [data-proto="2"] .p-progres:not(.p-grand) #progres { display: none !important; }
+  [data-proto="2"] .p-progres.p-grand .p-derniers { display: none; }
+  .p-derniers { display: grid; gap: 8px; }
+  .p-derniers li { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 10px; align-items: center; }
+  .p-derniers b { display: block; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .p-derniers .qui { display: flex; align-items: center; gap: 6px; color: var(--texte-2); font-size: 13px; font-weight: 500; }
+  .p-derniers .mini-tete { width: 18px; height: 18px; }
+  /* Une tuile ouverte prend tout l'écran. */
+  [data-proto="2"] .p-tuile.p-grand { position: fixed; inset: 72px 24px 24px; z-index: 6; box-shadow: 0 0 0 100vmax rgba(10, 9, 8, .72); }
+  [data-proto="2"] .p-tuile.p-grand > .p-corps { overflow: auto; -webkit-mask-image: none; mask-image: none; }
+  [data-proto="2"] .p-carte.p-grand .carte-corps { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 0; }
+  [data-proto="2"] .p-carte.p-grand .reperes-cote { display: flex; height: 100%; border-width: 0 0 0 2px; border-radius: 0; }
+
+  /* ---------- 3. Carte d'abord : la carte en grand, le reste dans un panneau à côté ---------- */
+  [data-proto="3"] main#page { max-width: none; padding: 0; }
+  [data-proto="3"] .p-scene { display: grid; grid-template-columns: minmax(0, 1fr) 440px; height: calc(100vh - 68px); }
+  [data-proto="3"] .p-plan { position: relative; min-width: 0; }
+  [data-proto="3"] .p-plan .carte-monde { position: absolute; inset: 0; height: auto; border: 0; border-radius: 0; }
+  [data-proto="3"] .p-plan .sous-onglets { position: absolute; top: 14px; left: 14px; z-index: 2; margin: 0; }
+  [data-proto="3"] .p-plan .carte-vide { z-index: 1; }
+  [data-proto="3"] #carte { display: none !important; }
+  [data-proto="3"] .p-cote { display: flex; flex-direction: column; min-height: 0; background: var(--puits); border-left: 2px solid var(--filet); }
+  [data-proto="3"] .p-cote-haut { padding: 14px 16px 12px; border-bottom: 2px solid var(--filet); }
+  [data-proto="3"] .banniere { min-height: 0; margin: 0 0 10px; }
+  [data-proto="3"] .banniere-dedans { padding: 12px 14px; gap: 12px; }
+  [data-proto="3"] .icone-serveur { width: 52px; height: 52px; padding: 2px; }
+  [data-proto="3"] .banniere h1.dymo { font-size: 20px; line-height: 28px; padding: 0 10px; }
+  [data-proto="3"] .banniere-ligne { margin-top: 4px; font-size: 13px; }
+  [data-proto="3"] .tuiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  [data-proto="3"] .tuiles .tuile, [data-proto="3"] .tuiles.six .tuile { padding: 8px 10px; min-height: 0; }
+  [data-proto="3"] .tuiles h2 { font-size: 11px; }
+  [data-proto="3"] .tuiles .chiffre { font-size: 17px; line-height: 22px; }
+  [data-proto="3"] .tuiles .sous, [data-proto="3"] .tuiles .fond { display: none; }
+  [data-proto="3"] .p-barre { margin: 12px 16px 0; }
+  [data-proto="3"] .p-barre button { font-size: 13px; padding: 8px 4px; flex: 1 1 auto; min-width: 0; }
+  [data-proto="3"] .p-compte { display: none; }
+  [data-proto="3"] .p-cote, [data-proto="3"] .p-plan, [data-proto="3"] .p-contenu { min-width: 0; }
+  [data-proto="3"] .p-contenu { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px 20px; }
+  [data-proto="3"] .p-vue:not(.p-actif) { display: none !important; }
+  [data-proto="3"] .p-contenu .titre h2 { display: none; }
+  [data-proto="3"] .p-contenu .cartes { grid-template-columns: 1fr; }
+  [data-proto="3"] .p-contenu .progres { grid-template-columns: 1fr; }
+  [data-proto="3"] .p-contenu .classements { grid-template-columns: 1fr; }
+  [data-proto="3"] .p-contenu section { margin: 0 !important; }
+  [data-proto="3"] .p-contenu .sous-onglets { margin: 0 0 12px; flex-wrap: wrap; }
+  [data-proto="3"] .p-contenu .reperes-cote { height: auto; padding: 0; border: 0; background: none; }
+  [data-proto="3"] .p-contenu .reperes { overflow: visible; }
+  [data-proto="3"] .p-contenu .panneau + .panneau { margin-top: 14px; }
+
+  @media (max-width: 1080px) {
+    [data-proto="2"] .p-haut { grid-template-columns: 1fr; }
+    [data-proto="2"] .p-bento { grid-template-columns: 1fr; grid-template-rows: 340px repeat(4, 260px); grid-template-areas: "carte" "joueurs" "reperes" "progres" "classements"; }
+    [data-proto="2"] .p-tuile.p-grand { inset: 64px 0 0; border-radius: 0; }
+    [data-proto="2"] .p-carte.p-grand .carte-corps { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
+    [data-proto="2"] .p-carte.p-grand .reperes-cote { border-width: 2px 0 0; max-height: 40vh; }
+    [data-proto="3"] .p-scene { grid-template-columns: 1fr; height: auto; }
+    [data-proto="3"] .p-plan { height: 56vh; position: sticky; top: 64px; z-index: 1; }
+    [data-proto="3"] .p-cote { position: relative; z-index: 2; border-left: 0; border-top: 2px solid var(--filet); border-radius: 14px 14px 0 0; margin-top: -14px; }
+    [data-proto="3"] .p-contenu { overflow: visible; }
+  }
+  @media (max-width: 640px) {
+    [data-proto="1"] .tuiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+    [data-proto="1"] .tuiles .tuile { padding: 8px; }
+    [data-proto="1"] .tuiles h2 { font-size: 10px; }
+    [data-proto="1"] .tuiles .chiffre { font-size: 15px; line-height: 20px; }
+    [data-proto="1"] .tuiles .sous { display: none; }
+    [data-proto="1"] .p-barre { top: 62px; }
+    [data-proto="1"] .p-barre button { font-size: 13px; padding: 9px 4px; }
+    [data-proto="1"] .p-compte { display: none; }
+    [data-proto="1"] .carte-monde { height: 62vh; }
+    [data-proto="2"] .tuiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    [data-proto="3"] .tuiles h2 { font-size: 10px; }
+    [data-proto="3"] .tuiles .chiffre { font-size: 15px; }
+    [data-proto="3"] .p-barre button { font-size: 12px; padding: 8px 2px; }
+  }
+</style>
+<script>
+  // Couche des prototypes : réorganise les sections de la vraie page selon data-proto.
+  {
+    const N = document.body.dataset.proto;
+    // Les éléments sont pris tant qu'ils sont dans la page : déplacés, getElementById ne les trouve plus.
+    const R = {};
+    for (const id of ["page", "banniere", "carte", "carteMonde", "dimensions", "joueurs", "progres", "classements", "rejoindre", "activite", "ajouterRepere"]) R[id] = document.getElementById(id);
+    const $p = (id) => R[id];
+    const page = $p("page");
+    const barre = (vues, garder) => {
+      const nav = el("nav", { classe: "p-barre", role: "tablist", "aria-label": "Vues" });
+      const boutons = vues.map(([cle, nom]) => {
+        const b = el("button", { type: "button", role: "tab", "data-vue": cle }, nom, el("span", { classe: "p-compte" }));
+        b.addEventListener("click", () => choisir(cle));
+        return b;
+      });
+      nav.append(...boutons);
+      const choisir = (cle) => {
+        for (const b of boutons) b.setAttribute("aria-selected", String(b.dataset.vue === cle));
+        for (const [c, , noeuds] of vues) for (const n of noeuds()) n.classList.toggle("p-actif", c === cle);
+        const u = new URL(location.href); u.searchParams.set("vue", cle); history.replaceState(null, "", u);
+        if (cle === "carte" || N === "3") { carteProche = true; redessiner(); }
+        if (garder) garder(cle);
+      };
+      const depart = new URL(location.href).searchParams.get("vue");
+      for (const [, , noeuds] of vues) for (const n of noeuds()) n.classList.add("p-vue");
+      choisir(vues.some(([c]) => c === depart) ? depart : vues[0][0]);
+      return { nav, boutons };
+    };
+    // Petits chiffres à côté des onglets, remis à jour quand les données arrivent.
+    const comptes = (boutons) => setInterval(() => {
+      const n = {
+        joueurs: joueurs && joueurs.joueurs ? joueurs.joueurs.length : "",
+        carte: carteDonnees && carteDonnees.reperes ? carteDonnees.reperes.length || "" : "",
+        reperes: carteDonnees && carteDonnees.reperes ? carteDonnees.reperes.length : "",
+        progres: progres ? new Set(progres.joueurs.flatMap((p) => p.faits.map((f) => f[0]).filter((id) => !id.endsWith("/root")))).size : "",
+      };
+      for (const b of boutons) b.lastChild.textContent = n[b.dataset.vue] != null ? String(n[b.dataset.vue]) : "";
+    }, 1000);
+
+    if (N === "1") {
+      const colonnes = page.querySelector(".colonnes");
+      const { nav, boutons } = barre([
+        ["joueurs", "Joueurs", () => [colonnes]],
+        ["carte", "Carte", () => [$p("carte")]],
+        ["progres", "Progrès", () => [$p("progres")]],
+        ["classements", "Classements", () => [$p("classements")]],
+      ]);
+      page.querySelector(".tuiles").after(nav);
+      comptes(boutons);
+    }
+
+    if (N === "2") {
+      const haut = el("div", { classe: "p-haut" });
+      const gauche = el("div");
+      page.prepend(haut);
+      gauche.append($p("banniere"), page.querySelector(".tuiles"));
+      haut.append(gauche, $p("rejoindre"));
+      const tuile = (classe, titre, ...corps) => {
+        const ouvrir = el("button", { type: "button", classe: "p-ouvrir", texte: "Tout voir" });
+        const t = el("div", { classe: "panneau p-tuile " + classe }, el("div", { classe: "p-tete" }, el("h2", { texte: titre }), ouvrir), el("div", { classe: "p-corps" }, ...corps));
+        ouvrir.addEventListener("click", () => {
+          const grand = !t.classList.contains("p-grand");
+          for (const x of document.querySelectorAll(".p-grand")) { x.classList.remove("p-grand"); x.querySelector(".p-ouvrir").textContent = "Tout voir"; }
+          t.classList.toggle("p-grand", grand); ouvrir.textContent = grand ? "Fermer" : "Tout voir";
+          if (classe === "p-carte") redessiner();
+        });
+        return t;
+      };
+      const derniers = el("ol", { classe: "p-derniers" });
+      const carte = tuile("p-carte", "Carte", $p("carte"));
+      carte.querySelector(".p-tete").insertBefore($p("dimensions"), carte.querySelector(".p-ouvrir"));
+      const reperes = tuile("p-reperes", "Repères", $p("carte").querySelector(".reperes-cote"));
+      reperes.querySelector(".p-tete").insertBefore($p("ajouterRepere"), reperes.querySelector(".p-ouvrir"));
+      const bento = el("div", { classe: "p-bento" }, carte, tuile("p-joueurs", "Joueurs", $p("joueurs")), reperes,
+        tuile("p-progres", "Derniers progrès", derniers, $p("progres")), tuile("p-classements", "Classements", $p("classements")));
+      page.querySelector(".colonnes").before(bento);
+      // L'activité reste sous les tuiles, comme un journal.
+      page.querySelector(".colonnes").replaceWith($p("activite"));
+      $p("activite").style.marginTop = "14px";
+      addEventListener("keydown", (e) => { if (e.key === "Escape") { const g = document.querySelector(".p-grand .p-ouvrir"); if (g) g.click(); } });
+      // Derniers progrès : tous les joueurs, du plus récent au plus ancien.
+      let vu = null;
+      setInterval(() => {
+        if (!progres || progres === vu) return;
+        vu = progres;
+        const tous = [];
+        for (const p of progres.joueurs) for (const [id, t] of p.faits) if (!id.endsWith("/root")) tous.push([t || 0, id, p.uuid]);
+        tous.sort((a, b) => b[0] - a[0]);
+        derniers.replaceChildren(...tous.slice(0, 8).map(([t, id, u]) => el("li", null, caseProgres(id),
+          el("div", { style: "min-width:0" }, el("b", { texte: titreProgres(id) }),
+            el("a", { classe: "qui", href: "#joueur/" + u }, teteDe(nomDeUuid(u), "mini-tete"), el("span", { texte: nomDeUuid(u).replace(/^\./, "") + (t ? " · " + jour(t) : "") }))))));
+      }, 500);
+    }
+
+    if (N === "3") {
+      const plan = el("div", { classe: "p-plan" }, $p("dimensions"), $p("carteMonde"));
+      const contenu = el("div", { classe: "p-contenu" });
+      const reperes = page.querySelector(".reperes-cote");
+      const infos = el("div", null, $p("rejoindre"), $p("activite"));
+      contenu.append($p("joueurs"), reperes, $p("progres"), $p("classements"), infos);
+      const haut = el("div", { classe: "p-cote-haut" }, $p("banniere"), page.querySelector(".tuiles"));
+      const { nav, boutons } = barre([
+        ["joueurs", "Joueurs", () => [$p("joueurs")]],
+        ["reperes", "Repères", () => [reperes]],
+        ["progres", "Progrès", () => [$p("progres")]],
+        ["classements", "Classements", () => [$p("classements")]],
+        ["infos", "Rejoindre", () => [infos]],
+      ]);
+      const cote = el("aside", { classe: "p-cote" }, haut, nav, contenu);
+      page.prepend(el("div", { classe: "p-scene" }, plan, cote));
+      page.querySelector(".colonnes").remove();
+      comptes(boutons);
+      carteProche = true; redessiner();
+    }
+  }
+</script>
