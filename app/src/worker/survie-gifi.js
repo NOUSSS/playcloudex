@@ -896,10 +896,13 @@ async function jsonDuMonde(env, id, h) {
 
 // Lecteur NBT minimal (level.dat, déjà décompressé) : un objet { nom: valeur }, listes en tableaux,
 // longs en Number (assez précis pour l'heure du monde).
-function lireNbt(octets) {
+// octetsGardes : les tableaux d'octets (couleurs d'une carte) sont rendus au lieu d'être sautés.
+// Les petits tableaux d'entiers (positions [x, y, z], UUID) sont rendus en tableau.
+const DECODEUR_NBT = new TextDecoder();
+function lireNbt(octets, octetsGardes) {
   const d = new DataView(octets.buffer, octets.byteOffset, octets.byteLength);
   let i = 0;
-  const chaine = () => { const n = d.getUint16(i); i += 2; const t = new TextDecoder().decode(octets.subarray(i, i + n)); i += n; return t; };
+  const chaine = () => { const n = d.getUint16(i); i += 2; const t = DECODEUR_NBT.decode(octets.subarray(i, i + n)); i += n; return t; };
   const valeur = (type) => {
     switch (type) {
       case 1: return d.getInt8(i++);
@@ -908,12 +911,12 @@ function lireNbt(octets) {
       case 4: i += 8; return Number(d.getBigInt64(i - 8));
       case 5: i += 4; return d.getFloat32(i - 4);
       case 6: i += 8; return d.getFloat64(i - 8);
-      case 7: { const n = d.getInt32(i); i += 4 + n; return null; }
+      case 7: { const n = d.getInt32(i); i += 4 + n; return octetsGardes ? octets.subarray(i - n, i) : null; }
       case 8: return chaine();
       case 9: { const t = d.getInt8(i++); const n = d.getInt32(i); i += 4; const l = []; for (let k = 0; k < n; k++) l.push(valeur(t)); return l; }
       case 10: { const o = {}; for (;;) { const t = d.getInt8(i++); if (t === 0) return o; const nom = chaine(); o[nom] = valeur(t); } }
-      case 11: { const n = d.getInt32(i); i += 4 + 4 * n; return null; }
-      case 12: { const n = d.getInt32(i); i += 4 + 8 * n; return null; }
+      case 11: { const n = d.getInt32(i); i += 4; if (n > 16) { i += 4 * n; return null; } const l = []; for (let k = 0; k < n; k++) { l.push(d.getInt32(i)); i += 4; } return l; }
+      case 12: { const n = d.getInt32(i); i += 4 + 8 * n; return octetsGardes ? octets.subarray(i - 8 * n, i) : null; }
       default: throw new Error("nbt");
     }
   };
@@ -1084,6 +1087,403 @@ function objetPublic(p) {
   return o;
 }
 
+// L'icône du serveur (server-icon.png de la génération courante, 64 × 64 dans le jeu) : rien
+// d'autre du dossier n'est servi. 404 sans icône ; la page dessine alors un bloc d'herbe.
+async function iconePublique(env, id, s) {
+  const absent = () => new Response("absent", { status: 404, headers: { "Cache-Control": "public, max-age=300" } });
+  if ((s.jeu || "minecraft") !== "minecraft") return absent();
+  const stub = env.COORD.get(env.COORD.idFromName(id));
+  const v = await stub.fetch(new Request("https://coordinateur/etat", { headers: { "x-salon": id } })).then((r) => r.json());
+  if (!v.generation) return absent();
+  const m = await lireJson(env.SEAU, id + "/mondes/" + v.generation + ".json");
+  const f = m && m.fichiers && m.fichiers["server-icon.png"];
+  const png = f && await octetsDuMonde(env, id, f.h);
+  const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (!png || png.length > 256 * 1024 || signature.some((o, i) => png[i] !== o)) return absent();
+  return new Response(png, { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff" } });
+}
+
+// ------------------------------------------------------------------ progrès, carte, repères
+
+// Le dossier du monde (« world » d'ordinaire) : celui qui a level.dat.
+function dossierMonde(fichiers) {
+  if (fichiers["world/level.dat"]) return "world";
+  const c = Object.keys(fichiers).find((x) => /^[^/]+\/level\.dat$/.test(x));
+  return c ? c.split("/")[0] : null;
+}
+
+async function etatCoord(env, id) {
+  const stub = env.COORD.get(env.COORD.idFromName(id));
+  return stub.fetch(new Request("https://coordinateur/etat", { headers: { "x-salon": id } })).then((r) => r.json());
+}
+
+// Gardé dans le cache par génération : le monde d'une génération ne change plus.
+async function parGeneration(nom, id, generation, calcul) {
+  const cle = "https://cache.survie-gifi/public/" + nom + "/v1/" + id + "/" + generation;
+  const cache = typeof caches !== "undefined" ? caches.default : null;
+  if (cache) { const deja = await cache.match(cle); if (deja) return deja.json(); }
+  const r = await calcul();
+  if (cache) await cache.put(cle, new Response(JSON.stringify(r), { headers: { "cache-control": "max-age=604800" } }));
+  return r;
+}
+
+// Progrès (advancements/<uuid>.json) : pour chaque joueur, les progrès faits et quand (dernier
+// critère rempli). Les recettes débloquées n'en sont pas.
+async function progresPublics(env, id, s, masques) {
+  const v = await etatCoord(env, id);
+  if ((s.jeu || "minecraft") !== "minecraft" || !v.generation) return { joueurs: [] };
+  const r = await parGeneration("progres", id, v.generation, async () => {
+    const m = await lireJson(env.SEAU, id + "/mondes/" + v.generation + ".json");
+    const fichiers = (m && m.fichiers) || {};
+    const joueurs = [];
+    for (const [chemin, f] of Object.entries(fichiers)) {
+      const x = /^[^/]+\/(?:players\/)?advancements\/([0-9a-f-]{36})\.json$/i.exec(chemin);
+      if (!x || joueurs.length >= 200) continue;
+      const a = await jsonDuMonde(env, id, f.h);
+      if (!a || typeof a !== "object") continue;
+      const faits = [];
+      for (const [cle, p] of Object.entries(a)) {
+        if (!p || p.done !== true || !/^minecraft:[a-z_]+\/[a-z0-9_/]+$/.test(cle) || cle.startsWith("minecraft:recipes/")) continue;
+        const dates = Object.values(p.criteria || {}).map(dateUsercache).filter(Number.isFinite);
+        faits.push([cle.slice(10), dates.length ? Math.max(...dates) : null]);
+      }
+      if (faits.length) joueurs.push({ uuid: x[1].toLowerCase(), faits: faits.slice(0, 300) });
+    }
+    return { generation: v.generation, joueurs };
+  });
+  return { ...r, joueurs: r.joueurs.filter((j) => !masques.has(j.uuid)) };
+}
+
+// Fichier de région (.mca) : 1024 morceaux au plus, chacun compressé à part (zlib d'ordinaire).
+async function morceauxRegion(octets, avecIndex) {
+  const d = new DataView(octets.buffer, octets.byteOffset, octets.byteLength);
+  const sortie = [];
+  for (let k = 0; k < 1024 && 4 * k + 4 <= octets.length; k++) {
+    const loc = d.getUint32(4 * k), debut = (loc >>> 8) * 4096;
+    if (!debut || debut + 5 > octets.length) continue;
+    const longueur = d.getUint32(debut), sorte = octets[debut + 4];
+    const brut = octets.subarray(debut + 5, debut + 4 + longueur);
+    try {
+      const o = sorte === 2 ? new Uint8Array(await new Response(new Response(brut).body.pipeThrough(new DecompressionStream("deflate"))).arrayBuffer())
+        : sorte === 1 ? await gunzip(brut) : sorte === 3 ? brut : null;
+      if (o) sortie.push(avecIndex ? { k, octets: o } : o);
+    } catch (e) {}
+  }
+  return sortie;
+}
+
+const DIMS = { overworld: "overworld", the_nether: "the_nether", the_end: "the_end" };
+const dimCourte = (x) => { const c = String(x || "").replace(/^minecraft:/, ""); return DIMS[c] || (x === 0 ? "overworld" : x === -1 ? "the_nether" : x === 1 ? "the_end" : null); };
+
+// Couleur moyenne de la texture du dessus de chaque bloc, tirée du client.jar de Minecraft 26.3
+// (bloc:rrvvbb, suivi de h pour l'herbe, f feuillage, s sapin, b bouleau, e eau : teintés par biome).
+const TABLE_BLOCS = "acacia_button:a85a32,acacia_door:a85f3d,acacia_fence:a85a32,acacia_fence_gate:a85a32,acacia_hanging_sign:9b573e,acacia_leaves:959595f,acacia_log:975937,acacia_planks:a85a32,acacia_pressure_plate:a85a32,acacia_sapling:777618,acacia_shelf:9c5636,acacia_sign:9d5a36,acacia_slab:a85a32,acacia_stairs:a85a32,acacia_trapdoor:9d5733,acacia_wall_hanging_sign:9b573e,acacia_wall_sign:9d5a36,acacia_wood:676157,activator_rail:73574a,allium:9f89b8,amethyst_block:8662bf,amethyst_cluster:a47fcf,ancient_debris:5f423a,andesite:888889,andesite_slab:888889,andesite_stairs:888889,andesite_wall:888889,anvil:494949,attached_melon_stem:9a9a9a,attached_pumpkin_stem:9a9a9a,azalea:667d30,azalea_leaves:5a732c,azure_bluet:a9cd7f,bamboo:5e9014,bamboo_block:8b8e3e,bamboo_button:c1ad50,bamboo_door:bfab51,bamboo_fence:cfba59,bamboo_fence_gate:ceba57,bamboo_hanging_sign:b4a455,bamboo_mosaic:beaa4e,bamboo_mosaic_slab:beaa4e,bamboo_mosaic_stairs:beaa4e,bamboo_planks:c1ad50,bamboo_pressure_plate:c1ad50,bamboo_sapling:5c5924,bamboo_shelf:b6a44c,bamboo_sign:d0bb58,bamboo_slab:c1ad50,bamboo_stairs:c1ad50,bamboo_trapdoor:c7b355,bamboo_wall_hanging_sign:b4a455,bamboo_wall_sign:d0bb58,barrel:87653a,basalt:515156,beacon:b0d6db,bedrock:555555,bee_nest:caa04b,beehive:b5925a,beetroots:428a29,bell:bd942a,big_dripleaf:708e34,big_dripleaf_stem:5b732e,birch_button:c0af79,birch_door:dcd2b0,birch_fence:c0af79,birch_fence_gate:c0af79,birch_hanging_sign:b09e6f,birch_leaves:838182b,birch_log:c1b387,birch_planks:c0af79,birch_pressure_plate:c0af79,birch_sapling:80a150,birch_shelf:af9c6a,birch_sign:c3b484,birch_slab:c0af79,birch_stairs:c0af79,birch_trapdoor:cfc29d,birch_wall_hanging_sign:b09e6f,birch_wall_sign:c3b484,birch_wood:d9d7d2,black_banner:a2834f,black_bed:a2834f,black_candle:26253a,black_candle_cake:f8dfd6,black_carpet:15151a,black_concrete:080a0f,black_concrete_powder:191b20,black_concrete_slab:080a0f,black_concrete_stairs:080a0f,black_glazed_terracotta:441e20,black_shulker_box:19191e,black_stained_glass:191919,black_stained_glass_pane:191919,black_terracotta:251710,black_wall_banner:a2834f,black_wool:15151a,black_wool_slab:15151a,black_wool_stairs:15151a,blackstone:2a242a,blackstone_slab:2a242a,blackstone_stairs:2a242a,blackstone_wall:2a2429,blast_furnace:515051,blue_banner:a2834f,blue_bed:a2834f,blue_candle:394ca1,blue_candle_cake:f8dfd6,blue_carpet:35399d,blue_concrete:2d2f8f,blue_concrete_powder:4649a7,blue_concrete_slab:2d2f8f,blue_concrete_stairs:2d2f8f,blue_glazed_terracotta:2f418b,blue_ice:74a8fd,blue_orchid:2fa2a8,blue_shulker_box:2c2e8c,blue_stained_glass:334cb2,blue_stained_glass_pane:334cb2,blue_terracotta:4a3c5b,blue_wall_banner:a2834f,blue_wool:35399d,blue_wool_slab:35399d,blue_wool_stairs:35399d,bone_block:d2ceb3,bookshelf:a2834f,brain_coral:c65598,brain_coral_block:cf5b9f,brain_coral_fan:cb549a,brain_coral_wall_fan:cb549a,brewing_stand:7a6551,brick_slab:976253,brick_stairs:976253,brick_wall:976253,bricks:976253,brown_banner:a2834f,brown_bed:a2834f,brown_candle:704629,brown_candle_cake:f8dfd6,brown_carpet:724829,brown_concrete:603c20,brown_concrete_powder:7e5536,brown_concrete_slab:603c20,brown_concrete_stairs:603c20,brown_glazed_terracotta:786a56,brown_mushroom:9a755c,brown_mushroom_block:957051,brown_shulker_box:6a4224,brown_stained_glass:664c33,brown_stained_glass_pane:664c33,brown_terracotta:4d3324,brown_wall_banner:a2834f,brown_wool:724829,brown_wool_slab:724829,brown_wool_stairs:724829,bubble_column:b1b1b1e,bubble_coral:a118a0,bubble_coral_block:a51aa2,bubble_coral_fan:a0219f,bubble_coral_wall_fan:a0219f,budding_amethyst:8460bb,bush:787978h,cactus:567f2b,cactus_flower:d27987,cake:f8dfd6,calcite:dfe0dd,calibrated_sculk_sensor:1c4f65,campfire:4f4b44,candle:e8c999,candle_cake:f8dfd6,carrots:2d6e28,cartography_table:442c14,carved_pumpkin:c67718,cauldron:4a494a,cave_vines:5a6d29,cave_vines_plant:586626,chain_command_block:83a194,cherry_button:e3b3ad,cherry_door:dfaba5,cherry_fence:e3b3ad,cherry_fence_gate:e3b3ad,cherry_hanging_sign:bd8288,cherry_leaves:e5adc2,cherry_log:b98d89,cherry_planks:e3b3ad,cherry_pressure_plate:e3b3ad,cherry_sapling:a4768f,cherry_shelf:cb8281,cherry_sign:cc9e9b,cherry_slab:e3b3ad,cherry_stairs:e3b3ad,cherry_trapdoor:e2b3ac,cherry_wall_hanging_sign:bd8288,cherry_wall_sign:cc9e9b,cherry_wood:37212c,chest:a2834f,chipped_anvil:494949,chiseled_bookshelf:b29159,chiseled_cinnabar:933737,chiseled_copper:b8654a,chiseled_deepslate:363637,chiseled_nether_bricks:2e171b,chiseled_polished_blackstone:363139,chiseled_quartz_block:e8e3d9,chiseled_red_sandstone:b5621f,chiseled_resin_bricks:c95419,chiseled_sandstone:e0d6aa,chiseled_stone_bricks:787778,chiseled_sulfur:bbaa5b,chiseled_tuff:5e635b,chiseled_tuff_bricks:6f726b,chorus_flower:977998,chorus_plant:5e395e,cinnabar:98534e,cinnabar_brick_slab:943836,cinnabar_brick_stairs:943836,cinnabar_brick_wall:943836,cinnabar_bricks:943836,cinnabar_slab:98534e,cinnabar_stairs:98534e,cinnabar_wall:98534e,clay:a1a6b3,closed_eyeblossom:6c6265,coal_block:101010,coal_ore:6a6a69,coarse_dirt:77563b,cobbled_deepslate:4d4d51,cobbled_deepslate_slab:4d4d51,cobbled_deepslate_stairs:4d4d51,cobbled_deepslate_wall:4d4d51,cobblestone:807f80,cobblestone_slab:807f80,cobblestone_stairs:807f80,cobblestone_wall:807f80,cobweb:e5e9ea,cocoa:85873e,command_block:b1866c,comparator:a6a2a0,composter:996334,conduit:a08c71,copper_bars:9c5137,copper_block:c06c50,copper_bulb:9c5739,copper_chain:984f37,copper_chest:c06c50,copper_door:c16d53,copper_golem_statue:c06c50,copper_grate:c06c4f,copper_lantern:a06e4d,copper_ore:7d7e78,copper_torch:756e49,copper_trapdoor:bf6a50,copper_wall_torch:756e49,cornflower:507993,cracked_deepslate_bricks:414141,cracked_deepslate_tiles:353535,cracked_nether_bricks:281418,cracked_polished_blackstone_bricks:2c262c,cracked_stone_bricks:767676,crafter:706364,crafting_table:816a46,creaking_heart:99542d,creeper_head:513e33,creeper_wall_head:513e33,crimson_button:653147,crimson_door:72374f,crimson_fence:653147,crimson_fence_gate:653147,crimson_fungus:8d2c1e,crimson_hanging_sign:7a3957,crimson_hyphae:5d1a1e,crimson_nylium:831f1f,crimson_planks:653147,crimson_pressure_plate:653147,crimson_roots:7e082a,crimson_shelf:813453,crimson_sign:652f43,crimson_slab:653147,crimson_stairs:653147,crimson_stem:713246,crimson_trapdoor:683348,crimson_wall_hanging_sign:7a3957,crimson_wall_sign:652f43,crying_obsidian:210a3c,cut_copper:bf6b51,cut_copper_slab:bf6b51,cut_copper_stairs:bf6b51,cut_red_sandstone:b5621f,cut_red_sandstone_slab:b5621f,cut_sandstone:e0d6aa,cut_sandstone_slab:e0d6aa,cyan_banner:a2834f,cyan_bed:a2834f,cyan_candle:117c7c,cyan_candle_cake:f8dfd6,cyan_carpet:158a91,cyan_concrete:157788,cyan_concrete_powder:25949d,cyan_concrete_slab:157788,cyan_concrete_stairs:157788,cyan_glazed_terracotta:34777d,cyan_shulker_box:147987,cyan_stained_glass:4c7f99,cyan_stained_glass_pane:4c7f99,cyan_terracotta:575b5b,cyan_wall_banner:a2834f,cyan_wool:158a91,cyan_wool_slab:158a91,cyan_wool_stairs:158a91,damaged_anvil:484848,dandelion:94ac2b,dark_oak_button:432b14,dark_oak_door:4d3419,dark_oak_fence:432b14,dark_oak_fence_gate:432b14,dark_oak_hanging_sign:44382a,dark_oak_leaves:979797f,dark_oak_log:442d16,dark_oak_planks:432b14,dark_oak_pressure_plate:432b14,dark_oak_sapling:3d5b1f,dark_oak_shelf:423321,dark_oak_sign:402a14,dark_oak_slab:432b14,dark_oak_stairs:432b14,dark_oak_trapdoor:4b3217,dark_oak_wall_hanging_sign:44382a,dark_oak_wall_sign:402a14,dark_oak_wood:3c2f1a,dark_prismarine:345c4c,dark_prismarine_slab:345c4c,dark_prismarine_stairs:345c4c,daylight_detector:83745f,dead_brain_coral:867d79,dead_brain_coral_block:7c7672,dead_brain_coral_fan:857d79,dead_brain_coral_wall_fan:857d79,dead_bubble_coral:857d79,dead_bubble_coral_block:847c77,dead_bubble_coral_fan:8d8782,dead_bubble_coral_wall_fan:8d8782,dead_bush:6b4f29,dead_fire_coral:89807c,dead_fire_coral_block:847c78,dead_fire_coral_fan:7d7673,dead_fire_coral_wall_fan:7d7673,dead_horn_coral:8f8782,dead_horn_coral_block:867e7a,dead_horn_coral_fan:867e79,dead_horn_coral_wall_fan:867e79,dead_tube_coral:766f6c,dead_tube_coral_block:827b78,dead_tube_coral_fan:807a76,dead_tube_coral_wall_fan:807a76,decorated_pot:985e44,deepslate:575759,deepslate_brick_slab:474747,deepslate_brick_stairs:474747,deepslate_brick_wall:474747,deepslate_bricks:474747,deepslate_coal_ore:4a4a4c,deepslate_copper_ore:5c5d59,deepslate_diamond_ore:536a6b,deepslate_emerald_ore:4e6858,deepslate_gold_ore:73674e,deepslate_iron_ore:6b645f,deepslate_lapis_ore:505b73,deepslate_redstone_ore:69494b,deepslate_tile_slab:373737,deepslate_tile_stairs:373737,deepslate_tile_wall:373737,deepslate_tiles:373737,detector_rail:7b695a,diamond_block:62ede4,diamond_ore:798d8d,diorite:bdbcbd,diorite_slab:bdbcbd,diorite_stairs:bdbcbd,diorite_wall:bdbcbd,dirt:866043,dirt_path:947a41,dispenser:6e6e6e,dragon_egg:0d0910,dragon_head:513e33,dragon_wall_head:513e33,dried_ghast:9f9191,dried_kelp_block:26311e,dripstone_block:866c5d,dropper:6e6e6e,emerald_block:2acb58,emerald_ore:6c8874,enchanting_table:814b55,end_gateway:0f0b19,end_portal:0f0b19,end_portal_frame:5b7961,end_rod:d0c6bb,end_stone:dcdf9e,end_stone_brick_slab:dae0a2,end_stone_brick_stairs:dae0a2,end_stone_brick_wall:dae0a2,end_stone_bricks:dae0a2,ender_chest:0f0b19,exposed_chiseled_copper:9b7765,exposed_copper:a17e68,exposed_copper_bars:866c59,exposed_copper_bulb:876c5a,exposed_copper_chain:7e6654,exposed_copper_chest:a17e68,exposed_copper_door:a47b6a,exposed_copper_golem_statue:a17e68,exposed_copper_grate:a27e69,exposed_copper_lantern:96856a,exposed_copper_trapdoor:a17d69,exposed_cut_copper:9b7a65,exposed_cut_copper_slab:9b7a65,exposed_cut_copper_stairs:9b7a65,exposed_lightning_rod:9f7868,farmland:8f6747,fern:7c7d7ch,fire:d58e35,fire_coral:a7262f,fire_coral_block:a4232f,fire_coral_fan:9f232e,fire_coral_wall_fan:9f232e,firefly_bush:58532b,fletching_table:ad9b6f,flower_pot:7c4535,flowering_azalea:707a40,flowering_azalea_leaves:646f3d,frogspawn:6e5f57,frosted_ice:8cb5fd,furnace:6e6e6e,gilded_blackstone:382b26,glass:b0d6db,glass_pane:b0d6db,glow_item_frame:c0af79,glow_lichen:70837a,glowstone:ac8354,gold_block:f6d03e,gold_ore:91866b,golden_dandelion:a06625,granite:956756,granite_slab:956756,granite_stairs:956756,granite_wall:956756,grass_block:939393h,gravel:847f7f,gray_banner:a2834f,gray_bed:a2834f,gray_candle:505e61,gray_candle_cake:f8dfd6,gray_carpet:3f4448,gray_concrete:373a3e,gray_concrete_powder:4d5155,gray_concrete_slab:373a3e,gray_concrete_stairs:373a3e,gray_glazed_terracotta:535a5e,gray_shulker_box:373b3e,gray_stained_glass:4c4c4c,gray_stained_glass_pane:4c4c4c,gray_terracotta:3a2a24,gray_wall_banner:a2834f,gray_wool:3f4448,gray_wool_slab:3f4448,gray_wool_stairs:3f4448,green_banner:a2834f,green_bed:a2834f,green_candle:496015,green_candle_cake:f8dfd6,green_carpet:556e1c,green_concrete:495b24,green_concrete_powder:61772d,green_concrete_slab:495b24,green_concrete_stairs:495b24,green_glazed_terracotta:758e43,green_shulker_box:4f6520,green_stained_glass:667f33,green_stained_glass_pane:667f33,green_terracotta:4c532a,green_wall_banner:a2834f,green_wool:556e1c,green_wool_slab:556e1c,green_wool_stairs:556e1c,grindstone:8c8c8c,hanging_roots:a1735c,hay_block:a68b0c,heavy_core:52565e,heavy_weighted_pressure_plate:dcdcdc,honey_block:fbbc3a,honeycomb_block:e5941e,hopper:4c4a4c,horn_coral:d1ba3f,horn_coral_block:d8c842,horn_coral_fan:ceb73d,horn_coral_wall_fan:ceb73d,ice:92b8fe,infested_chiseled_stone_bricks:787778,infested_cobblestone:807f80,infested_cracked_stone_bricks:767676,infested_deepslate:575759,infested_mossy_stone_bricks:737969,infested_stone:7e7e7e,infested_stone_bricks:7a7a7a,iron_bars:898b88,iron_block:dcdcdc,iron_chain:333a4a,iron_door:c2c1c1,iron_ore:88817b,iron_trapdoor:cbcaca,item_frame:c0af79,jack_o_lantern:c67718,jigsaw:504651,jukebox:5e402f,jungle_button:a07351,jungle_door:a47855,jungle_fence:a07351,jungle_fence_gate:a07351,jungle_hanging_sign:957850,jungle_leaves:9d9a90f,jungle_log:966d47,jungle_planks:a07351,jungle_pressure_plate:a07351,jungle_sapling:305111,jungle_shelf:9c7a4a,jungle_sign:966d49,jungle_slab:a07351,jungle_stairs:a07351,jungle_trapdoor:996e4d,jungle_wall_hanging_sign:957850,jungle_wall_sign:966d49,jungle_wood:554419,kelp:588e2d,kelp_plant:57832b,ladder:7d6137,lantern:6b5c55,lapis_block:1f438c,lapis_ore:6b768d,large_amethyst_bud:a17ecb,large_fern:848484h,lava:d9691a,lava_cauldron:4a494a,leaf_litter:ababab,lectern:ae8a53,lever:807f80,light_blue_banner:a2834f,light_blue_bed:a2834f,light_blue_candle:238ac5,light_blue_candle_cake:f8dfd6,light_blue_carpet:3aafd9,light_blue_concrete:2489c7,light_blue_concrete_powder:4ab5d5,light_blue_concrete_slab:2489c7,light_blue_concrete_stairs:2489c7,light_blue_glazed_terracotta:5fa5d1,light_blue_shulker_box:31a4d4,light_blue_stained_glass:6699d8,light_blue_stained_glass_pane:6699d8,light_blue_terracotta:716d8a,light_blue_wall_banner:a2834f,light_blue_wool:3aafd9,light_blue_wool_slab:3aafd9,light_blue_wool_stairs:3aafd9,light_gray_banner:a2834f,light_gray_bed:a2834f,light_gray_candle:767970,light_gray_candle_cake:f8dfd6,light_gray_carpet:8e8e87,light_gray_concrete:7d7d73,light_gray_concrete_powder:9b9b94,light_gray_concrete_slab:7d7d73,light_gray_concrete_stairs:7d7d73,light_gray_glazed_terracotta:90a6a8,light_gray_shulker_box:7c7c73,light_gray_stained_glass:999999,light_gray_stained_glass_pane:999999,light_gray_terracotta:876b62,light_gray_wall_banner:a2834f,light_gray_wool:8e8e87,light_gray_wool_slab:8e8e87,light_gray_wool_stairs:8e8e87,light_weighted_pressure_plate:f6d03e,lightning_rod:c56f53,lilac:897c7f,lily_of_the_valley:7baf5f,lily_pad:868686,lime_banner:a2834f,lime_bed:a2834f,lime_candle:62ac17,lime_candle_cake:f8dfd6,lime_carpet:70b91a,lime_concrete:5ea918,lime_concrete_powder:7dbd2a,lime_concrete_slab:5ea918,lime_concrete_stairs:5ea918,lime_glazed_terracotta:a3c637,lime_shulker_box:64ad17,lime_stained_glass:7fcc19,lime_stained_glass_pane:7fcc19,lime_terracotta:687635,lime_wall_banner:a2834f,lime_wool:70b91a,lime_wool_slab:70b91a,lime_wool_stairs:70b91a,lodestone:939599,loom:8e775c,magenta_banner:a2834f,magenta_bed:a2834f,magenta_candle:a12e99,magenta_candle_cake:f8dfd6,magenta_carpet:be45b4,magenta_concrete:a9309f,magenta_concrete_powder:c154b9,magenta_concrete_slab:a9309f,magenta_concrete_stairs:a9309f,magenta_glazed_terracotta:d064c0,magenta_shulker_box:ae36a4,magenta_stained_glass:b24cd8,magenta_stained_glass_pane:b24cd8,magenta_terracotta:96586d,magenta_wall_banner:a2834f,magenta_wool:be45b4,magenta_wool_slab:be45b4,magenta_wool_stairs:be45b4,magma_block:8e3f1f,mangrove_button:763631,mangrove_door:71312f,mangrove_fence:763631,mangrove_fence_gate:763631,mangrove_hanging_sign:6f3835,mangrove_leaves:828181f,mangrove_log:67312a,mangrove_planks:763631,mangrove_pressure_plate:763631,mangrove_propagule:60af54,mangrove_roots:4b3c27,mangrove_shelf:6d2d2a,mangrove_sign:70372f,mangrove_slab:763631,mangrove_stairs:763631,mangrove_trapdoor:6f2f2a,mangrove_wall_hanging_sign:6f3835,mangrove_wall_sign:70372f,mangrove_wood:544329,medium_amethyst_bud:9e78ca,melon:6f911f,melon_stem:9a9a9a,moss_block:596e2d,moss_carpet:596e2d,mossy_cobblestone:6e765f,mossy_cobblestone_slab:6e765f,mossy_cobblestone_stairs:6e765f,mossy_cobblestone_wall:6e765f,mossy_stone_brick_slab:737969,mossy_stone_brick_stairs:737969,mossy_stone_brick_wall:737969,mossy_stone_bricks:737969,moving_piston:6e6961,mud:3c393d,mud_brick_slab:89684f,mud_brick_stairs:89684f,mud_brick_wall:89684f,mud_bricks:89684f,muddy_mangrove_roots:463b2d,mushroom_stem:cbc5ba,mycelium:6f6365,nether_brick_fence:2c161a,nether_brick_slab:2c161a,nether_brick_stairs:2c161a,nether_brick_wall:2c161a,nether_bricks:2c161a,nether_gold_ore:73372a,nether_portal:590cc0,nether_quartz_ore:76423e,nether_sprouts:149785,nether_wart:761316,nether_wart_block:730302,netherite_block:433d40,netherrack:622626,note_block:593b29,oak_button:a2834f,oak_door:8d6f42,oak_fence:a2834f,oak_fence_gate:a2834f,oak_hanging_sign:9c8153,oak_leaves:909090f,oak_log:977a49,oak_planks:a2834f,oak_pressure_plate:a2834f,oak_sapling:4e6b29,oak_shelf:917343,oak_sign:9a7c4a,oak_slab:a2834f,oak_stairs:a2834f,oak_trapdoor:7d6339,oak_wall_hanging_sign:9c8153,oak_wall_sign:9a7c4a,oak_wood:6d5533,observer:626262,obsidian:0f0b19,ochre_froglight:fbf5ce,open_eyeblossom:857d80,orange_banner:a2834f,orange_bed:a2834f,orange_candle:db6409,orange_candle_cake:f8dfd6,orange_carpet:f17614,orange_concrete:e06101,orange_concrete_powder:e38420,orange_concrete_slab:e06101,orange_concrete_stairs:e06101,orange_glazed_terracotta:9b935c,orange_poplar_leaves:bc5618f,orange_shulker_box:ea6a09,orange_stained_glass:d87f33,orange_stained_glass_pane:d87f33,orange_terracotta:a25426,orange_tulip:5d8e1f,orange_wall_banner:a2834f,orange_wool:f17614,orange_wool_slab:f17614,orange_wool_stairs:f17614,oxeye_daisy:b3ca8f,oxidized_chiseled_copper:54a284,oxidized_copper:52a385,oxidized_copper_bars:407b65,oxidized_copper_bulb:46846d,oxidized_copper_chain:3e7663,oxidized_copper_chest:52a385,oxidized_copper_door:52a085,oxidized_copper_golem_statue:52a385,oxidized_copper_grate:52a183,oxidized_copper_lantern:508c70,oxidized_copper_trapdoor:54a184,oxidized_cut_copper:509a7e,oxidized_cut_copper_slab:509a7e,oxidized_cut_copper_stairs:509a7e,oxidized_lightning_rod:4f9a80,packed_ice:8eb4fa,packed_mud:8e6b50,pale_hanging_moss:636862,pale_moss_block:6b7069,pale_moss_carpet:6b7069,pale_oak_button:e4dad8,pale_oak_door:d8d0cf,pale_oak_fence:e4dad8,pale_oak_fence_gate:e4dad8,pale_oak_hanging_sign:d1c9cb,pale_oak_leaves:757a73,pale_oak_log:c7bdbc,pale_oak_planks:e4dad8,pale_oak_pressure_plate:e4dad8,pale_oak_sapling:6e6a64,pale_oak_shelf:e4d9d8,pale_oak_sign:cec4c2,pale_oak_slab:e4dad8,pale_oak_stairs:e4dad8,pale_oak_trapdoor:e6dcdb,pale_oak_wall_hanging_sign:d1c9cb,pale_oak_wall_sign:cec4c2,pale_oak_wood:584e4b,pearlescent_froglight:f6f0f0,peony:57655e,petrified_oak_slab:a2834f,piglin_head:513e33,piglin_wall_head:513e33,pink_banner:a2834f,pink_bed:a2834f,pink_candle:d0668e,pink_candle_cake:f8dfd6,pink_carpet:ee8dac,pink_concrete:d6658f,pink_concrete_powder:e599b5,pink_concrete_slab:d6658f,pink_concrete_stairs:d6658f,pink_glazed_terracotta:eb9bb6,pink_petals:f7b5db,pink_shulker_box:e67a9e,pink_stained_glass:f27fa5,pink_stained_glass_pane:f27fa5,pink_terracotta:a24e4f,pink_tulip:639d4e,pink_wall_banner:a2834f,pink_wool:ee8dac,pink_wool_slab:ee8dac,pink_wool_stairs:ee8dac,piston:6e6961,piston_head:6e6961,pitcher_crop:c2a667,pitcher_plant:687e5d,player_head:513e33,player_wall_head:513e33,podzol:5c3f18,pointed_dripstone:81675a,polished_andesite:848786,polished_andesite_slab:848786,polished_andesite_stairs:848786,polished_basalt:636365,polished_blackstone:353139,polished_blackstone_brick_slab:302b32,polished_blackstone_brick_stairs:302b32,polished_blackstone_brick_wall:302b32,polished_blackstone_bricks:302b32,polished_blackstone_button:353139,polished_blackstone_pressure_plate:353139,polished_blackstone_slab:353139,polished_blackstone_stairs:353139,polished_blackstone_wall:353139,polished_cinnabar:993a37,polished_cinnabar_slab:993a37,polished_cinnabar_stairs:993a37,polished_cinnabar_wall:993a37,polished_deepslate:484949,polished_deepslate_slab:484949,polished_deepslate_stairs:484949,polished_deepslate_wall:484949,polished_diorite:c1c1c3,polished_diorite_slab:c1c1c3,polished_diorite_stairs:c1c1c3,polished_granite:9a6b59,polished_granite_slab:9a6b59,polished_granite_stairs:9a6b59,polished_sulfur:bcaa5b,polished_sulfur_slab:bcaa5b,polished_sulfur_stairs:bcaa5b,polished_sulfur_wall:bcaa5b,polished_tuff:626864,polished_tuff_slab:626864,polished_tuff_stairs:626864,polished_tuff_wall:626864,poplar_button:96897f,poplar_door:988c81,poplar_fence:96897f,poplar_fence_gate:96897f,poplar_hanging_sign:908780,poplar_log:887a6e,poplar_planks:96897f,poplar_pressure_plate:96897f,poplar_sapling:8f4f26,poplar_shelf:94877e,poplar_sign:8d7f74,poplar_slab:96897f,poplar_stairs:96897f,poplar_trapdoor:95887e,poplar_wall_hanging_sign:908780,poplar_wall_sign:8d7f74,poplar_wood:4f3d2b,poppy:814126,potatoes:3b8229,potent_sulfur:d3d161,potted_acacia_sapling:777618,potted_allium:9f89b8,potted_azalea_bush:657b30,potted_azure_bluet:a9cd7f,potted_bamboo:7c4535,potted_birch_sapling:80a150,potted_blue_orchid:2fa2a8,potted_brown_mushroom:9a755c,potted_cactus:7c4535,potted_cherry_sapling:a4768f,potted_closed_eyeblossom:6c6265,potted_cornflower:507993,potted_crimson_fungus:8d2c1e,potted_crimson_roots:7f0829,potted_dandelion:94ac2b,potted_dark_oak_sapling:3d5b1f,potted_dead_bush:6b4f29,potted_fern:7c7d7c,potted_flowering_azalea_bush:737846,potted_golden_dandelion:a06625,potted_jungle_sapling:305111,potted_lily_of_the_valley:7baf5f,potted_mangrove_propagule:7c4535,potted_oak_sapling:4e6b29,potted_open_eyeblossom:857d80,potted_orange_tulip:5d8e1f,potted_oxeye_daisy:b3ca8f,potted_pale_oak_sapling:6e6a64,potted_pink_tulip:639d4e,potted_poplar_sapling:8f4f26,potted_poppy:814126,potted_red_mushroom:d94b44,potted_red_tulip:5a8121,potted_spruce_sapling:2d3c25,potted_torchflower:65654d,potted_warped_fungus:4a6d58,potted_warped_roots:15897b,potted_white_tulip:5ea547,potted_wither_rose:292d17,powder_snow:f8fdfd,powder_snow_cauldron:4a494a,powered_rail:8a6e4a,prismarine:62a292,prismarine_brick_slab:63ac9e,prismarine_brick_stairs:63ac9e,prismarine_bricks:63ac9e,prismarine_slab:62a292,prismarine_stairs:62a292,prismarine_wall:62a292,pumpkin:c67718,pumpkin_stem:9a9a9a,purple_banner:a2834f,purple_bed:a2834f,purple_candle:69229f,purple_candle_cake:f8dfd6,purple_carpet:7a2aad,purple_concrete:64209c,purple_concrete_powder:8438b2,purple_concrete_slab:64209c,purple_concrete_stairs:64209c,purple_glazed_terracotta:6e3098,purple_shulker_box:67209c,purple_stained_glass:7f3fb2,purple_stained_glass_pane:7f3fb2,purple_terracotta:764656,purple_wall_banner:a2834f,purple_wool:7a2aad,purple_wool_slab:7a2aad,purple_wool_stairs:7a2aad,purpur_block:aa7eaa,purpur_pillar:ac80ab,purpur_slab:aa7eaa,purpur_stairs:aa7eaa,quartz_block:ece6df,quartz_bricks:ebe5de,quartz_pillar:ebe6df,quartz_slab:ece6df,quartz_stairs:ece6df,rail:7e7059,raw_copper_block:9a6a4f,raw_gold_block:dea92f,raw_iron_block:a6886b,red_banner:a2834f,red_bed:a2834f,red_candle:992724,red_candle_cake:f8dfd6,red_carpet:a12723,red_concrete:8e2121,red_concrete_powder:a83633,red_concrete_slab:8e2121,red_concrete_stairs:8e2121,red_glazed_terracotta:b63c35,red_mushroom:d94b44,red_mushroom_block:c82f2d,red_nether_brick_slab:460709,red_nether_brick_stairs:460709,red_nether_brick_wall:460709,red_nether_bricks:460709,red_poplar_leaves:9a2c27f,red_sand:bf6721,red_sandstone:b5621f,red_sandstone_slab:b5621f,red_sandstone_stairs:b5621f,red_sandstone_wall:bb631d,red_shrub:7a2316,red_shulker_box:8c1f1e,red_stained_glass:993333,red_stained_glass_pane:993333,red_terracotta:8f3d2f,red_tulip:5a8121,red_wall_banner:a2834f,red_wool:a12723,red_wool_slab:a12723,red_wool_stairs:a12723,redstone_block:b01905,redstone_lamp:5f371e,redstone_ore:8c6e6e,redstone_torch:65462c,redstone_wall_torch:65462c,redstone_wire:f0f0f0,reinforced_deepslate:50534f,repeater:a09d9c,repeating_command_block:816eab,resin_block:d96319,resin_brick_slab:ce5818,resin_brick_stairs:ce5818,resin_brick_wall:ce5818,resin_bricks:ce5818,resin_clump:df701b,respawn_anchor:221634,rooted_dirt:90684d,rose_bush:625426,sand:dbcfa3,sandstone:e0d6aa,sandstone_slab:e0d6aa,sandstone_stairs:e0d6aa,sandstone_wall:d8cb9c,scaffolding:aa8449,sculk:0d1c22,sculk_catalyst:0f2026,sculk_sensor:074654,sculk_shrieker:c7cdaa,sculk_vein:08313b,sea_lantern:acc8bf,sea_pickle:5a6128,seagrass:337e09,shelf_mushroom:cd9759,short_dry_grass:bb9f6c,short_grass:929192h,shroomlight:f19347,shulker_box:8b618b,skeleton_skull:513e33,skeleton_wall_skull:513e33,slime_block:70c05c,small_amethyst_bud:8463c0,small_dripleaf:5b732e,smithing_table:392527,smoker:555451,smooth_basalt:49484e,smooth_quartz:ede6e0,smooth_quartz_slab:ede6e0,smooth_quartz_stairs:ede6e0,smooth_red_sandstone:b5621f,smooth_red_sandstone_slab:b5621f,smooth_red_sandstone_stairs:b5621f,smooth_sandstone:e0d6aa,smooth_sandstone_slab:e0d6aa,smooth_sandstone_stairs:e0d6aa,smooth_stone:9f9f9f,smooth_stone_slab:9f9f9f,sniffer_egg:876944,snow:f9fefe,snow_block:f9fefe,soul_campfire:4f4b44,soul_fire:38ccd1,soul_lantern:476372,soul_sand:513e33,soul_soil:4c3a2f,soul_torch:6d735a,soul_wall_torch:6d735a,spawner:242e3f,sponge:c4c04b,spore_blossom:cf619f,spruce_button:735531,spruce_door:6a5031,spruce_fence:735531,spruce_fence_gate:735531,spruce_hanging_sign:6b5639,spruce_leaves:7e7e7es,spruce_log:6d502f,spruce_planks:735531,spruce_pressure_plate:735531,spruce_sapling:2d3c25,spruce_shelf:685330,spruce_sign:694d2c,spruce_slab:735531,spruce_stairs:735531,spruce_trapdoor:684f30,spruce_wall_hanging_sign:6b5639,spruce_wall_sign:694d2c,spruce_wood:3b2611,sticky_piston:6e6961,stone:7e7e7e,stone_brick_slab:7a7a7a,stone_brick_stairs:7a7a7a,stone_brick_wall:7a7a7a,stone_bricks:7a7a7a,stone_button:7e7e7e,stone_pressure_plate:7e7e7e,stone_slab:7e7e7e,stone_stairs:7e7e7e,stonecutter:7b776f,straw_bed:9b811a,stripped_acacia_log:a65b34,stripped_acacia_wood:af5d3c,stripped_bamboo_block:b29f49,stripped_birch_log:bfac74,stripped_birch_wood:c5b076,stripped_cherry_log:dda59e,stripped_cherry_wood:d79195,stripped_crimson_hyphae:89395a,stripped_crimson_stem:7a3853,stripped_dark_oak_log:422c17,stripped_dark_oak_wood:493924,stripped_jungle_log:a67b52,stripped_jungle_wood:ab8555,stripped_mangrove_log:6d2c2b,stripped_mangrove_wood:783630,stripped_oak_log:a0824d,stripped_oak_wood:b19056,stripped_pale_oak_log:ebe3e2,stripped_pale_oak_wood:f6eeed,stripped_poplar_log:988b81,stripped_poplar_wood:a5998c,stripped_spruce_log:715732,stripped_spruce_wood:745a34,stripped_warped_hyphae:3a9794,stripped_warped_stem:34817c,structure_block:443a46,sugar_cane:95c165h,sulfur:beaf66,sulfur_brick_slab:bba85b,sulfur_brick_stairs:bba85b,sulfur_brick_wall:bba85b,sulfur_bricks:bba85b,sulfur_slab:beaf66,sulfur_spike:b7aa5f,sulfur_stairs:beaf66,sulfur_wall:beaf66,sunflower:39871f,suspicious_gravel:827d7c,suspicious_sand:dacc9f,sweet_berry_bush:2b5a38,tall_dry_grass:c5ac7b,tall_grass:808080h,tall_seagrass:2e7604,target:e2aa9e,terracotta:985e44,test_block:84bf75,test_instance_block:7f7977,tinted_glass:2c272e,tnt:8f3e36,torch:8b7140,torchflower:65654d,torchflower_crop:1d6243,trapped_chest:a2834f,trial_spawner:3f515c,tripwire:818181,tripwire_hook:a2834f,tube_coral:3053c5,tube_coral_block:3157cf,tube_coral_fan:335cd1,tube_coral_wall_fan:335cd1,tuff:6c6d67,tuff_brick_slab:62675f,tuff_brick_stairs:62675f,tuff_brick_wall:62675f,tuff_bricks:62675f,tuff_slab:6c6d67,tuff_stairs:6c6d67,tuff_wall:6c6d67,turtle_egg:e4e3c0,twisting_vines:148f7c,twisting_vines_plant:14887a,vault:37464f,verdant_froglight:e5f4e4,vine:747474f,wall_torch:8b7140,warped_button:2b6963,warped_door:2d7f79,warped_fence:2b6963,warped_fence_gate:2b6963,warped_fungus:4a6d58,warped_hanging_sign:378786,warped_hyphae:3a3b4e,warped_nylium:2b7265,warped_planks:2b6963,warped_pressure_plate:2b6963,warped_roots:148a7c,warped_shelf:338d86,warped_sign:2b6562,warped_slab:2b6963,warped_stairs:2b6963,warped_stem:356e6e,warped_trapdoor:2f7870,warped_wall_hanging_sign:378786,warped_wall_sign:2b6562,warped_wart_block:177879,water:b1b1b1e,water_cauldron:4a494a,waxed_chiseled_copper:b8654a,waxed_copper_bars:9c5137,waxed_copper_block:c06c50,waxed_copper_bulb:9c5739,waxed_copper_chain:984f37,waxed_copper_chest:c06c50,waxed_copper_door:c16d53,waxed_copper_golem_statue:c06c50,waxed_copper_grate:c06c4f,waxed_copper_lantern:a06e4d,waxed_copper_trapdoor:bf6a50,waxed_cut_copper:bf6b51,waxed_cut_copper_slab:bf6b51,waxed_cut_copper_stairs:bf6b51,waxed_exposed_chiseled_copper:9b7765,waxed_exposed_copper:a17e68,waxed_exposed_copper_bars:866c59,waxed_exposed_copper_bulb:876c5a,waxed_exposed_copper_chain:7e6654,waxed_exposed_copper_chest:a17e68,waxed_exposed_copper_door:a47b6a,waxed_exposed_copper_golem_statue:a17e68,waxed_exposed_copper_grate:a27e69,waxed_exposed_copper_lantern:96856a,waxed_exposed_copper_trapdoor:a17d69,waxed_exposed_cut_copper:9b7a65,waxed_exposed_cut_copper_slab:9b7a65,waxed_exposed_cut_copper_stairs:9b7a65,waxed_exposed_lightning_rod:9f7868,waxed_lightning_rod:c56f53,waxed_oxidized_chiseled_copper:54a284,waxed_oxidized_copper:52a385,waxed_oxidized_copper_bars:407b65,waxed_oxidized_copper_bulb:46846d,waxed_oxidized_copper_chain:3e7663,waxed_oxidized_copper_chest:52a385,waxed_oxidized_copper_door:52a085,waxed_oxidized_copper_golem_statue:52a385,waxed_oxidized_copper_grate:52a183,waxed_oxidized_copper_lantern:508c70,waxed_oxidized_copper_trapdoor:54a184,waxed_oxidized_cut_copper:509a7e,waxed_oxidized_cut_copper_slab:509a7e,waxed_oxidized_cut_copper_stairs:509a7e,waxed_oxidized_lightning_rod:4f9a80,waxed_weathered_chiseled_copper:69976f,waxed_weathered_copper:6c996e,waxed_weathered_copper_bars:557b5e,waxed_weathered_copper_bulb:5c7f63,waxed_weathered_copper_chain:496d5c,waxed_weathered_copper_chest:6c996e,waxed_weathered_copper_door:6e976e,waxed_weathered_copper_golem_statue:6c996e,waxed_weathered_copper_grate:6a996f,waxed_weathered_copper_lantern:618765,waxed_weathered_copper_trapdoor:6d996e,waxed_weathered_cut_copper:6d916c,waxed_weathered_cut_copper_slab:6d916c,waxed_weathered_cut_copper_stairs:6d916c,waxed_weathered_lightning_rod:618e69,weathered_chiseled_copper:69976f,weathered_copper:6c996e,weathered_copper_bars:557b5e,weathered_copper_bulb:5c7f63,weathered_copper_chain:496d5c,weathered_copper_chest:6c996e,weathered_copper_door:6e976e,weathered_copper_golem_statue:6c996e,weathered_copper_grate:6a996f,weathered_copper_lantern:618765,weathered_copper_trapdoor:6d996e,weathered_cut_copper:6d916c,weathered_cut_copper_slab:6d916c,weathered_cut_copper_stairs:6d916c,weathered_lightning_rod:618e69,weeping_vines:690100,weeping_vines_plant:85100c,wet_sponge:abb546,wheat:098010,white_banner:a2834f,white_bed:a2834f,white_candle:d2d9da,white_candle_cake:f8dfd6,white_carpet:eaeced,white_concrete:cfd5d6,white_concrete_powder:e2e3e4,white_concrete_slab:cfd5d6,white_concrete_stairs:cfd5d6,white_glazed_terracotta:bcd4cb,white_shulker_box:d8dddd,white_stained_glass:ffffff,white_stained_glass_pane:ffffff,white_terracotta:d2b2a1,white_tulip:5ea547,white_wall_banner:a2834f,white_wool:eaeced,white_wool_slab:eaeced,white_wool_stairs:eaeced,wildflowers:edd675,wither_rose:292d17,wither_skeleton_skull:513e33,wither_skeleton_wall_skull:513e33,yellow_banner:a2834f,yellow_bed:a2834f,yellow_candle:d1a532,yellow_candle_cake:f8dfd6,yellow_carpet:f9c628,yellow_concrete:f1af15,yellow_concrete_powder:e9c737,yellow_concrete_slab:f1af15,yellow_concrete_stairs:f1af15,yellow_glazed_terracotta:eac059,yellow_poplar_leaves:d78628f,yellow_shulker_box:f8bd1d,yellow_stained_glass:e5e533,yellow_stained_glass_pane:e5e533,yellow_terracotta:ba8523,yellow_wall_banner:a2834f,yellow_wool:f9c628,yellow_wool_slab:f9c628,yellow_wool_stairs:f9c628,zombie_head:513e33,zombie_wall_head:513e33";
+// ---------- carte du monde : rendu d'une région vue de dessus ----------
+// Une région (r.X.Z.mca, 512 × 512 blocs) devient une image de 512 × 512 pixels, un pixel par
+// colonne : couleur moyenne de la texture du bloc du dessus (tirée du client.jar), herbe,
+// feuilles et eau teintées selon le biome, relief ombré comme sur les cartes du jeu.
+// Le Nether est vu sous son plafond de bedrock. L'image est rangée dans R2 sous l'empreinte du
+// fichier de la région : elle n'est refaite que quand la région change.
+const COULEURS_BLOCS = (() => {
+  const m = new Map();
+  for (const e of TABLE_BLOCS.split(",")) {
+    const k = e.indexOf(":"), v = e.slice(k + 1);
+    m.set(e.slice(0, k), [parseInt(v.slice(0, 2), 16), parseInt(v.slice(2, 4), 16), parseInt(v.slice(4, 6), 16), v[6] || ""]);
+  }
+  return m;
+})();
+// Teintes d'herbe et de feuillage par biome (valeurs du jeu), eau à part ; défaut : plaine.
+const TEINTES_BIOMES = {
+  plains: ["91bd59", "77ab2f"], sunflower_plains: ["91bd59", "77ab2f"], meadow: ["83bb6d", "63a948"],
+  forest: ["79c05a", "59ae30"], flower_forest: ["79c05a", "59ae30"], birch_forest: ["88bb67", "6ba941"],
+  old_growth_birch_forest: ["88bb67", "6ba941"], dark_forest: ["507a32", "59ae30"], pale_garden: ["778272", "878d76"],
+  taiga: ["86b783", "68a464"], old_growth_pine_taiga: ["86b87f", "68a55f"], old_growth_spruce_taiga: ["86b87f", "68a55f"],
+  snowy_taiga: ["80b497", "60a17b"], snowy_plains: ["80b497", "60a17b"], ice_spikes: ["80b497", "60a17b"],
+  snowy_slopes: ["80b497", "60a17b"], frozen_peaks: ["80b497", "60a17b"], jagged_peaks: ["80b497", "60a17b"],
+  grove: ["80b497", "60a17b"], frozen_river: ["80b497", "60a17b"], snowy_beach: ["83b593", "64a278"],
+  stony_peaks: ["9abe4b", "82ac1e"], windswept_hills: ["8ab689", "6da36b"], windswept_forest: ["8ab689", "6da36b"],
+  windswept_gravelly_hills: ["8ab689", "6da36b"], stony_shore: ["8ab689", "6da36b"],
+  swamp: ["6a7039", "6a7039"], mangrove_swamp: ["6a7039", "8db127"],
+  jungle: ["59c93c", "30bb0b"], bamboo_jungle: ["59c93c", "30bb0b"], sparse_jungle: ["64c73f", "3eb80f"],
+  savanna: ["bfb755", "aea42a"], savanna_plateau: ["bfb755", "aea42a"], windswept_savanna: ["bfb755", "aea42a"],
+  desert: ["bfb755", "aea42a"], badlands: ["90814d", "9e814d"], eroded_badlands: ["90814d", "9e814d"],
+  wooded_badlands: ["90814d", "9e814d"], beach: ["91bd59", "77ab2f"], river: ["8eb971", "71a74d"],
+  ocean: ["8eb971", "71a74d"], deep_ocean: ["8eb971", "71a74d"], cherry_grove: ["b6db61", "b6db61"],
+  mushroom_fields: ["55c93f", "2bbb0f"], lush_caves: ["8eb971", "71a74d"],
+};
+const EAUX_BIOMES = {
+  warm_ocean: "43d5ee", lukewarm_ocean: "45adf2", deep_lukewarm_ocean: "45adf2", cold_ocean: "3d57d6",
+  deep_cold_ocean: "3d57d6", frozen_ocean: "3938c9", deep_frozen_ocean: "3938c9", frozen_river: "3938c9",
+  swamp: "617b64", mangrove_swamp: "3a7a6a", snowy_plains: "3d57d6", snowy_taiga: "3d57d6", cherry_grove: "5db7ef",
+  meadow: "0e4ecf", lush_caves: "3f76e4",
+};
+const rvb = (h) => [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+const TEINTES_RVB = new Map(Object.entries(TEINTES_BIOMES).map(([k, [h, f]]) => [k, [rvb(h), rvb(f)]]));
+const EAUX_RVB = new Map(Object.entries(EAUX_BIOMES).map(([k, h]) => [k, rvb(h)]));
+const EAU_DEFAUT = rvb("3f76e4"), HERBE_DEFAUT = rvb("91bd59"), FEUILLES_DEFAUT = rvb("77ab2f");
+const SAPIN = rvb("619961"), BOULEAU = rvb("80a755");
+
+// Lecture d'une valeur dans un tableau de longs « tassés » (sans chevauchement, depuis 1.16).
+function valeurTassee(o, bits, i) {
+  const parLong = Math.floor(64 / bits), l = Math.floor(i / parLong), dec = (i - l * parLong) * bits, masque = (1 << bits) - 1;
+  const p = l * 8;
+  if (p + 8 > o.length) return 0;
+  const hi = ((o[p] << 24) | (o[p + 1] << 16) | (o[p + 2] << 8) | o[p + 3]) >>> 0;
+  const lo = ((o[p + 4] << 24) | (o[p + 5] << 16) | (o[p + 6] << 8) | o[p + 7]) >>> 0;
+  if (dec + bits <= 32) return (lo >>> dec) & masque;
+  if (dec >= 32) return (hi >>> (dec - 32)) & masque;
+  return ((lo >>> dec) | (hi << (32 - dec))) & masque;
+}
+// lireNbt(…, true) rend un tableau de longs tel quel : ses octets, grand-boutiste.
+const octetsLongs = (a) => (a && a.length ? a : null);
+
+const NON_BLOCS = new Set(["air", "cave_air", "void_air", "light", "barrier", "structure_void"]);
+// Une entrée de palette : "minecraft:x", ou un composé ({ Name }, { id, properties } ou { "": nom } sur 26.x).
+const nomPalette = (p) => String(typeof p === "string" ? p : (p && (p.Name || p.id || p[""])) || "").replace(/^minecraft:/, "");
+function sectionLisible(s) {
+  const bs = s && s.block_states;
+  if (!bs || !Array.isArray(bs.palette) || !bs.palette.length) return null;
+  const palette = bs.palette.map(nomPalette);
+  const vide = palette.length === 1 && NON_BLOCS.has(palette[0]);
+  const bits = Math.max(4, Math.ceil(Math.log2(palette.length)));
+  const data = palette.length > 1 ? octetsLongs(bs.data) : null;
+  const b = s.biomes || {};
+  const biomes = Array.isArray(b.palette) ? b.palette.map(nomPalette) : ["plains"];
+  const bitsB = biomes.length > 1 ? Math.ceil(Math.log2(biomes.length)) : 0;
+  const dataB = biomes.length > 1 ? octetsLongs(b.data) : null;
+  return {
+    vide,
+    bloc: (x, y, z) => (data ? palette[valeurTassee(data, bits, (y << 8) | (z << 4) | x)] || "air" : palette[0]),
+    biome: (x, y, z) => (dataB ? biomes[valeurTassee(dataB, bitsB, ((y >> 2) << 4) | ((z >> 2) << 2) | (x >> 2))] || "plains" : biomes[0]),
+  };
+}
+
+function couleurBloc(nom, biome) {
+  const c = COULEURS_BLOCS.get(nom);
+  if (!c) return null;
+  const t = c[3];
+  if (!t) return c;
+  let teinte;
+  if (t === "e") teinte = EAUX_RVB.get(biome) || EAU_DEFAUT;
+  else if (t === "s") teinte = SAPIN;
+  else if (t === "b") teinte = BOULEAU;
+  else { const tb = TEINTES_RVB.get(biome); teinte = t === "h" ? (tb ? tb[0] : HERBE_DEFAUT) : (tb ? tb[1] : FEUILLES_DEFAUT); }
+  return [(c[0] * teinte[0]) / 255, (c[1] * teinte[1]) / 255, (c[2] * teinte[2]) / 255, t];
+}
+
+async function rendreRegion(octets, dim) {
+  const T = 512, haut = new Int16Array(T * T).fill(-32768), pix = new Uint8Array(T * T * 4);
+  const eauProf = new Uint8Array(T * T);
+  const morceaux = await morceauxRegion(octets, true);
+  for (const { k, octets: m } of morceaux) {
+    let n;
+    try { n = lireNbt(m, true) || {}; } catch (e) { continue; }
+    const statut = String(n.Status || "");
+    if (statut && !/full$/.test(statut)) continue;
+    const cx = k & 31, cz = k >> 5;
+    const sections = new Map();
+    let yMin = 1e9;
+    for (const s of n.sections || []) { if (!s || typeof s.Y !== "number") continue; const l = sectionLisible(s); if (l) { sections.set(s.Y, l); if (s.Y < yMin) yMin = s.Y; } }
+    if (!sections.size) continue;
+    const ys = [...sections.keys()].sort((a, b) => b - a);
+    const bloc = (x, y, z) => { const s = sections.get(y >> 4); return s && !s.vide ? s.bloc(x, y & 15, z) : "air"; };
+    const biome = (x, y, z) => { const s = sections.get(y >> 4); return s ? s.biome(x, y & 15, z) : "plains"; };
+    const hm = n.Heightmaps && octetsLongs(n.Heightmaps.MOTION_BLOCKING);
+    const minY = (typeof n.yPos === "number" ? n.yPos : yMin) * 16;
+    const yHaut = (ys[0] + 1) * 16 - 1;
+    for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) {
+      let y = null;
+      if (dim === "the_nether") {
+        // Sous le plafond : on descend jusqu'au premier vide, puis jusqu'au premier bloc.
+        let yy = Math.min(yHaut, 126), vu = false;
+        for (; yy >= minY; yy--) {
+          const s = sections.get(yy >> 4);
+          if (s && s.vide) { vu = true; yy = (yy & ~15); continue; }
+          const b = bloc(x, yy, z);
+          if (NON_BLOCS.has(b) || !COULEURS_BLOCS.has(b)) { vu = true; continue; }
+          if (vu) break;
+        }
+        if (yy >= minY && vu) y = yy;
+      } else if (hm) {
+        const h = valeurTassee(hm, 9, (z << 4) | x);
+        if (h > 0) y = minY + h - 1;
+      } else {
+        for (let yy = yHaut; yy >= minY; yy--) { const b = bloc(x, yy, z); if (!NON_BLOCS.has(b)) { y = yy; break; } }
+      }
+      if (y === null) continue;
+      let nom = bloc(x, y, z), yy = y;
+      // Un bloc sans couleur connue (fleur, torche…) laisse voir celui du dessous.
+      while (yy > minY && (NON_BLOCS.has(nom) || !COULEURS_BLOCS.has(nom))) nom = bloc(x, --yy, z);
+      const bio = biome(x, yy, z);
+      let c = couleurBloc(nom, bio);
+      if (!c) continue;
+      const px = cx * 16 + x, pz = cz * 16 + z, i = pz * T + px;
+      if (c[3] === "e" || nom === "water" || nom === "bubble_column") {
+        let p = 0, fond = null;
+        for (let y2 = yy - 1; y2 > minY && p < 24; y2--) {
+          const b2 = bloc(x, y2, z);
+          if (b2 === "water" || b2 === "bubble_column" || b2 === "seagrass" || b2 === "tall_seagrass" || b2 === "kelp" || b2 === "kelp_plant") { p++; continue; }
+          fond = couleurBloc(b2, bio); break;
+        }
+        eauProf[i] = Math.min(255, p + 1);
+        const a = Math.max(0.45, Math.min(0.92, 0.55 + p * 0.04));
+        if (fond) c = [c[0] * a + fond[0] * (1 - a), c[1] * a + fond[1] * (1 - a), c[2] * a + fond[2] * (1 - a)];
+        const ass = 1 - Math.min(0.35, p * 0.018);
+        c = [c[0] * ass, c[1] * ass, c[2] * ass];
+      }
+      haut[i] = yy;
+      pix[i * 4] = c[0]; pix[i * 4 + 1] = c[1]; pix[i * 4 + 2] = c[2]; pix[i * 4 + 3] = 255;
+    }
+  }
+  // Relief : plus clair si la colonne dépasse sa voisine du nord-ouest, plus sombre sinon (pas sur l'eau).
+  for (let z = T - 1; z >= 0; z--) for (let x = T - 1; x >= 0; x--) {
+    const i = z * T + x;
+    if (!pix[i * 4 + 3] || eauProf[i]) continue;
+    const v = z > 0 && x > 0 ? haut[i - T - 1] : z > 0 ? haut[i - T] : x > 0 ? haut[i - 1] : -32768;
+    if (v === -32768) continue;
+    const d = haut[i] - v, f = d > 0 ? Math.min(1.18, 1 + d * 0.06) : d < 0 ? Math.max(0.72, 1 + d * 0.06) : 1;
+    if (f !== 1) for (let c = 0; c < 3; c++) pix[i * 4 + c] = Math.min(255, pix[i * 4 + c] * f);
+  }
+  return pix;
+}
+
+// PNG RVBA sans dépendance (zlib par CompressionStream).
+const TABLE_CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(o) { let c = 0xffffffff; for (let i = 0; i < o.length; i++) c = TABLE_CRC[(c ^ o[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+async function png(pix, l, h) {
+  const brut = new Uint8Array((l * 4 + 1) * h);
+  for (let y = 0; y < h; y++) { brut[y * (l * 4 + 1)] = 0; brut.set(pix.subarray(y * l * 4, (y + 1) * l * 4), y * (l * 4 + 1) + 1); }
+  const z = new Uint8Array(await new Response(new Response(brut).body.pipeThrough(new CompressionStream("deflate"))).arrayBuffer());
+  const bloc = (type, data) => {
+    const o = new Uint8Array(12 + data.length), d = new DataView(o.buffer);
+    d.setUint32(0, data.length); for (let k = 0; k < 4; k++) o[4 + k] = type.charCodeAt(k);
+    o.set(data, 8); d.setUint32(8 + data.length, crc32(o.subarray(4, 8 + data.length))); return o;
+  };
+  const ihdr = new Uint8Array(13), di = new DataView(ihdr.buffer);
+  di.setUint32(0, l); di.setUint32(4, h); ihdr[8] = 8; ihdr[9] = 6;
+  const parts = [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), bloc("IHDR", ihdr), bloc("IDAT", z), bloc("IEND", new Uint8Array(0))];
+  const o = new Uint8Array(parts.reduce((t, p) => t + p.length, 0)); let p = 0;
+  for (const x of parts) { o.set(x, p); p += x.length; }
+  return o;
+}
+// ---------- fin du rendu de la carte ----------
+
+// La carte : régions de chaque dimension (avec l'empreinte de leur fichier, qui nomme leur image,
+// rendue à part par /public/tuile), point d'apparition, dernière position et lit de chaque joueur.
+// Rien n'est repéré tout seul dans le monde (ni village ni portail) : les repères sont ceux des joueurs.
+const REGEX_REGION = /^[^/]+\/(?:dimensions\/minecraft\/([a-z_]+)\/|(DIM-1\/|DIM1\/)?)region\/r\.(-?\d+)\.(-?\d+)\.mca$/;
+async function cartePublique(env, id, s, masques) {
+  const v = await etatCoord(env, id);
+  if ((s.jeu || "minecraft") !== "minecraft" || !v.generation) return null;
+  const r = await parGeneration("carte2", id, v.generation, async () => {
+    const m = await lireJson(env.SEAU, id + "/mondes/" + v.generation + ".json");
+    const fichiers = (m && m.fichiers) || {};
+    const monde = dossierMonde(fichiers);
+    const resultat = { generation: v.generation, regions: {}, spawn: null, joueurs: [] };
+    if (!monde) return resultat;
+    try {
+      const o = fichiers[monde + "/level.dat"] && await octetsDuMonde(env, id, fichiers[monde + "/level.dat"].h);
+      const data = ((o && lireNbt(await gunzip(o))) || {}).Data || {};
+      const sp = data.spawn && Array.isArray(data.spawn.pos) ? data.spawn.pos : Number.isFinite(data.SpawnX) ? [data.SpawnX, data.SpawnY, data.SpawnZ] : null;
+      if (sp) resultat.spawn = [sp[0], sp[1], sp[2]];
+    } catch (e) {}
+    for (const [chemin, f] of Object.entries(fichiers)) {
+      const x = REGEX_REGION.exec(chemin);
+      if (!x || !chemin.startsWith(monde + "/")) continue;
+      const dim = x[1] ? DIMS[x[1]] : x[2] === "DIM-1/" ? "the_nether" : x[2] === "DIM1/" ? "the_end" : "overworld";
+      if (dim && (f.t || 1) > 8192 && /^[0-9a-f]{64}$/.test(f.h || "")) (resultat.regions[dim] = resultat.regions[dim] || []).push([Number(x[3]), Number(x[4]), f.h.slice(0, 16)]);
+    }
+    // Joueurs : dernière position et lit (respawn depuis 1.21.5, SpawnX… avant).
+    for (const [chemin, f] of Object.entries(fichiers)) {
+      const x = /^[^/]+\/(?:players\/data|playerdata)\/([0-9a-f-]{36})\.dat$/i.exec(chemin);
+      if (!x || resultat.joueurs.length >= 200) continue;
+      try {
+        const n = lireNbt(await gunzip(await octetsDuMonde(env, id, f.h))) || {};
+        const j = { uuid: x[1].toLowerCase() };
+        if (Array.isArray(n.Pos) && n.Pos.length === 3) { j.pos = n.Pos.map((c) => Math.floor(c)); j.dim = dimCourte(n.Dimension) || "overworld"; }
+        const lit = n.respawn && Array.isArray(n.respawn.pos) ? { pos: n.respawn.pos, dim: n.respawn.dimension }
+          : Number.isFinite(n.SpawnX) ? { pos: [n.SpawnX, n.SpawnY, n.SpawnZ], dim: n.SpawnDimension } : null;
+        if (lit) j.lit = { pos: lit.pos.slice(0, 3), dim: dimCourte(lit.dim) || "overworld" };
+        if (j.pos || j.lit) resultat.joueurs.push(j);
+      } catch (e) {}
+    }
+    return resultat;
+  });
+  return { ...r, joueurs: r.joueurs.filter((j) => !masques.has(j.uuid)), reperes: await lireReperes(env, id) };
+}
+
+// L'image d'une région (512 × 512 px, un pixel par bloc), rangée dans R2 sous l'empreinte du
+// fichier : <id>/tuiles/v1/<dim>/<sha>.png. Rendue au premier appel, servie telle quelle ensuite.
+async function tuilePublique(env, id, s, url) {
+  const dim = DIMS[url.searchParams.get("dim")], rx = Number(url.searchParams.get("rx")), rz = Number(url.searchParams.get("rz"));
+  if ((s.jeu || "minecraft") !== "minecraft" || !dim || !Number.isInteger(rx) || !Number.isInteger(rz)) return json({ erreur: "tuile" }, 400);
+  const v = await etatCoord(env, id);
+  if (!v.generation) return json({ erreur: "absent" }, 404);
+  const m = await lireJson(env.SEAU, id + "/mondes/" + v.generation + ".json");
+  const fichiers = (m && m.fichiers) || {};
+  const monde = dossierMonde(fichiers);
+  const fin = "region/r." + rx + "." + rz + ".mca";
+  const chemin = monde && Object.keys(fichiers).find((c) => c.startsWith(monde + "/") && c.endsWith(fin) && (() => { const x = REGEX_REGION.exec(c); return x && (x[1] ? DIMS[x[1]] : x[2] === "DIM-1/" ? "the_nether" : x[2] === "DIM1/" ? "the_end" : "overworld") === dim; })());
+  const h = chemin && fichiers[chemin].h;
+  if (!h || !/^[0-9a-f]{64}$/.test(h)) return json({ erreur: "absent" }, 404);
+  const cle = id + "/tuiles/v1/" + dim + "/" + h + ".png";
+  const entetes = { "content-type": "image/png", "cache-control": "public, max-age=604800, immutable" };
+  const deja = await env.SEAU.get(cle);
+  if (deja) return new Response(deja.body, { headers: entetes });
+  const o = await octetsDuMonde(env, id, h);
+  if (!o) return json({ erreur: "absent" }, 404);
+  const image = await png(await rendreRegion(o, dim), 512, 512);
+  await env.SEAU.put(cle, image, { httpMetadata: { contentType: "image/png" } });
+  return new Response(image, { headers: entetes });
+}
+
+// Repères notés à la main (maison, hub du Nether…) : <id>/reperes.json, lus par tous, changés
+// par ceux qui ont le code du serveur (route /reperes).
+const TYPES_REPERE = ["maison", "base", "portail", "hub", "ferme", "mine", "village", "autre"];
+async function lireReperes(env, id) {
+  const r = await lireJson(env.SEAU, id + "/reperes.json").catch(() => null);
+  return Array.isArray(r && r.reperes) ? r.reperes : [];
+}
+function repereValide(r) {
+  if (!r || typeof r !== "object") return null;
+  const nom = texteCourt(r.nom, 40);
+  const coord = (v) => (Number.isFinite(Number(v)) && Math.abs(Number(v)) <= 30000000 ? Math.round(Number(v)) : null);
+  const x = coord(r.x), y = r.y === "" || r.y == null ? null : coord(r.y), z = coord(r.z);
+  const dim = DIMS[r.dim] || null;
+  if (!nom || x == null || z == null || !dim) return null;
+  return { nom, type: TYPES_REPERE.includes(r.type) ? r.type : "autre", dim, x, y, z, note: texteCourt(r.note || "", 120) || undefined };
+}
+async function routeReperes(req, env, salon, registre) {
+  const s = registre.serveurs[salon];
+  if (!s || (s.jeu || "minecraft") !== "minecraft") return json({ erreur: "absent" }, 404);
+  if (req.method === "GET") return json({ id: salon, reperes: await lireReperes(env, salon) });
+  if (req.method !== "POST") return json({ erreur: "methode" }, 405);
+  const corps = await req.json().catch(() => ({}));
+  // La page dit de quel serveur elle parle : un code d'un autre serveur ne change rien ici.
+  if (corps.id !== salon) return json({ ok: false, erreur: "code" }, 403);
+  if (corps.action === "verifier") return json({ ok: true, id: salon });
+  const reperes = await lireReperes(env, salon);
+  const qui = texteCourt(corps.par, 40);
+  if (corps.action === "ajouter" || corps.action === "modifier") {
+    const r = repereValide(corps.repere);
+    if (!r) return json({ ok: false, erreur: "repere" }, 400);
+    if (corps.action === "ajouter") {
+      if (reperes.length >= 200) return json({ ok: false, erreur: "trop" }, 400);
+      reperes.push({ id: crypto.randomUUID().slice(0, 8), ...r, par: qui || undefined, quand: Date.now() });
+    } else {
+      const i = reperes.findIndex((x) => x.id === corps.repere.id);
+      if (i < 0) return json({ ok: false, erreur: "absent" }, 404);
+      reperes[i] = { ...reperes[i], ...r, par: qui || reperes[i].par, quand: Date.now() };
+    }
+  } else if (corps.action === "supprimer") {
+    const i = reperes.findIndex((x) => x.id === (corps.repere && corps.repere.id));
+    if (i < 0) return json({ ok: false, erreur: "absent" }, 404);
+    reperes.splice(i, 1);
+  } else return json({ ok: false, erreur: "action" }, 400);
+  await env.SEAU.put(salon + "/reperes.json", JSON.stringify({ reperes }), { httpMetadata: { contentType: "application/json" } });
+  return json({ ok: true, reperes });
+}
+
 // La fiche d'un joueur Minecraft (playerdata/<uuid>.dat de la génération courante) : inventaire,
 // armure, seconde main, vie, faim, niveau, position. Le coffre de l'Ender reste privé, comme
 // dans l'appli : « EnderItems » n'est jamais renvoyé.
@@ -1156,9 +1556,16 @@ async function routesPubliques(req, env, url) {
   const s = serveurPublic(await lireRegistre(env), id);
   if (!s) return json({ erreur: "absent" }, 404);
   if (url.pathname === "/public/serveur") return json(await vuePublique(env, id, s));
+  if (url.pathname === "/public/icone") return iconePublique(env, id, s);
   // joueursMasques (registre, par serveur) : UUID cachés de la vue publique (comptes en double de
   // l'admin…). Leurs fichiers restent dans le monde.
   const masques = new Set((Array.isArray(s.joueursMasques) ? s.joueursMasques : []).map((u) => String(u).toLowerCase()));
+  if (url.pathname === "/public/progres") return json(await progresPublics(env, id, s, masques));
+  if (url.pathname === "/public/tuile") return tuilePublique(env, id, s, url);
+  if (url.pathname === "/public/carte") {
+    const c = await cartePublique(env, id, s, masques);
+    return c ? json(c) : json({ erreur: "absent" }, 404);
+  }
   if (url.pathname === "/public/joueurs") {
     const r = await joueursPublics(env, id, s);
     return json(masques.size && Array.isArray(r.joueurs) ? { ...r, joueurs: r.joueurs.filter((j) => !masques.has(String(j.uuid || "").toLowerCase())) } : r);
@@ -1220,6 +1627,9 @@ export default {
       const s = registre.serveurs[salon];
       return s ? json({ ok: true, ...vueServeur(salon, s, registre), code: s.code }) : json({ erreur: "absent" }, 404);
     }
+
+    // Repères de la carte (page publique du serveur) : lus et changés avec le code du serveur.
+    if (url.pathname === "/reperes") return salon === "appli" ? json({ erreur: "salon" }, 400) : routeReperes(req, env, salon, registre);
 
     // L'appli qui héberge a ses tunnels playit : le DNS du serveur suit (adresses lues chez playit).
     if (url.pathname === "/dns" && req.method === "POST") {

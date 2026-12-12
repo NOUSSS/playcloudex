@@ -178,10 +178,52 @@ async function icone(req, env, url) {
   return reponse;
 }
 
+// Repères de la carte : changés depuis la page avec le code du serveur, passé au Worker des serveurs
+// (route /reperes, en-tête X-Code). 10 essais par minute et par IP, comme le code d'invitation.
+async function reperes(req, env) {
+  if (!env.JEU) return json({ erreur: "indisponible" }, 503);
+  if (env.LIMITE) {
+    const { success } = await env.LIMITE.limit({ key: "reperes:" + ipVisiteur(req) });
+    if (!success) return json({ ok: false, erreur: "trop" }, 429);
+  }
+  const corps = await req.json().catch(() => null);
+  if (!corps || typeof corps.code !== "string" || !corps.code || corps.code.length > 80 || !ID.test(corps.id || "")) return json({ ok: false, erreur: "code" }, 400);
+  const { code, ...reste } = corps;
+  try {
+    const r = await env.JEU.fetch(new Request("https://survie-gifi/reperes", { method: "POST", headers: { "x-code": code, "content-type": "application/json" }, body: JSON.stringify(reste) }));
+    return new Response(r.body, { status: r.status === 401 ? 403 : r.status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+  } catch (e) {
+    return json({ ok: false, erreur: "serveurs" }, 502);
+  }
+}
+
+// Image d'une région de la carte (rendue et gardée par survie-gifi). Hors limite d'appels : une
+// carte en demande des dizaines d'un coup. L'empreinte de la région (h) est dans l'adresse, donc
+// l'image ne change jamais pour une adresse donnée : gardée une semaine par le navigateur et le cache.
+async function tuile(env, url) {
+  const id = url.searchParams.get("id") || "", dim = url.searchParams.get("dim") || "";
+  const rx = url.searchParams.get("rx") || "", rz = url.searchParams.get("rz") || "", h = url.searchParams.get("h") || "";
+  if (!ID.test(id) || !/^(overworld|the_nether|the_end)$/.test(dim) || !/^-?\d{1,6}$/.test(rx) || !/^-?\d{1,6}$/.test(rz) || !/^[0-9a-f]{16}$/.test(h)) return json({ erreur: "tuile" }, 400);
+  const cache = caches.default, cle = new Request("https://cloudex-tuiles/" + id + "/" + dim + "/" + rx + "/" + rz + "/" + h);
+  const deja = await cache.match(cle);
+  if (deja) return deja;
+  try {
+    const r = await env.JEU.fetch(new Request("https://survie-gifi/public/tuile?id=" + id + "&dim=" + dim + "&rx=" + rx + "&rz=" + rz));
+    if (r.status !== 200 || r.headers.get("Content-Type") !== "image/png") return json({ erreur: "absent" }, r.status === 200 ? 502 : r.status);
+    const rep = new Response(r.body, { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=604800, immutable", "X-Content-Type-Options": "nosniff" } });
+    await cache.put(cle, rep.clone());
+    return rep;
+  } catch (e) {
+    return json({ erreur: "serveurs" }, 502);
+  }
+}
+
 async function api(req, env, url) {
+  if (url.pathname === "/api/reperes" && req.method === "POST") return reperes(req, env);
   if (req.method !== "GET") return json({ erreur: "methode" }, 405);
   if (url.pathname === "/api/icone") return icone(req, env, url);
   if (!env.JEU) return json({ erreur: "indisponible" }, 503);
+  if (url.pathname === "/api/tuile") return tuile(env, url);
   if (env.LIMITE_TABLEAU) {
     const { success } = await env.LIMITE_TABLEAU.limit({ key: ipVisiteur(req) });
     if (!success) return json({ erreur: "trop" }, 429);
@@ -195,7 +237,8 @@ async function api(req, env, url) {
       return json({ erreur: "serveurs" }, 502);
     }
   }
-  const route = { "/api/serveur": "/public/serveur", "/api/joueurs": "/public/joueurs", "/api/joueur": "/public/joueur" }[url.pathname];
+  const route = { "/api/serveur": "/public/serveur", "/api/joueurs": "/public/joueurs", "/api/joueur": "/public/joueur", "/api/icone-serveur": "/public/icone",
+    "/api/progres": "/public/progres", "/api/carte": "/public/carte" }[url.pathname];
   const id = url.searchParams.get("id") || "";
   const uuid = (url.searchParams.get("uuid") || "").toLowerCase();
   if (!route) return json({ erreur: "route" }, 404);
@@ -203,6 +246,11 @@ async function api(req, env, url) {
   if (route === "/public/joueur" && !/^[0-9a-f-]{36}$/.test(uuid)) return json({ erreur: "uuid" }, 400);
   try {
     const r = await env.JEU.fetch(new Request("https://survie-gifi" + route + "?id=" + id + (route === "/public/joueur" ? "&uuid=" + uuid : "")));
+    // L'icône du serveur : une image, gardée 5 minutes par le navigateur.
+    if (route === "/public/icone") {
+      const type = r.headers.get("Content-Type") === "image/png" ? "image/png" : "text/plain; charset=utf-8";
+      return new Response(r.body, { status: r.status, headers: { "Content-Type": type, "Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff" } });
+    }
     return new Response(r.body, { status: r.status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
   } catch (e) {
     return json({ erreur: "serveurs" }, 502);
