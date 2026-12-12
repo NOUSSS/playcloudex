@@ -13,7 +13,9 @@
 <script type="module" blocking="render">/* page lue */</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" rel="stylesheet">
+<!-- Polices sans bloquer le premier affichage : la page s'affiche avec celles du système, puis change. -->
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" rel="stylesheet"></noscript>
 <style>
   /* Tableau de bord public d'un serveur (https://cloudex.exemple.com/<id>). Couleurs et direction
      de l'appli (« le tableau à clés », DESIGN.md à la racine) : mur gris chaud sombre, une couleur
@@ -731,14 +733,19 @@
       panoramaVersion = versionMc();
       const bande = $("bande"), base = MCASSET + panoramaVersion + "/assets/minecraft/textures/gui/title/background/panorama_";
       bande.classList.remove("prete");
-      const faces = [0, 1, 2, 3, 0, 1, 2, 3].map((i) => el("img", { src: base + i + ".png", alt: "", decoding: "async" }));
-      let restantes = 4;
-      faces.slice(0, 4).forEach((img) => {
-        const fin = () => { if (--restantes === 0) bande.classList.add("prete"); };
-        img.addEventListener("load", fin, { once: true });
-        img.addEventListener("error", () => { restantes = -1; }, { once: true });
-      });
-      bande.replaceChildren(...faces);
+      // Quatre grandes images (≈ 3 Mo) : seulement une fois la page chargée, sans rien retarder.
+      const poser = () => {
+        const faces = [0, 1, 2, 3, 0, 1, 2, 3].map((i) => el("img", { src: base + i + ".png", alt: "", decoding: "async", fetchpriority: "low" }));
+        let restantes = 4;
+        faces.slice(0, 4).forEach((img) => {
+          const fin = () => { if (--restantes === 0) bande.classList.add("prete"); };
+          img.addEventListener("load", fin, { once: true });
+          img.addEventListener("error", () => { restantes = -1; }, { once: true });
+        });
+        bande.replaceChildren(...faces);
+      };
+      const auRepos = () => (window.requestIdleCallback || setTimeout)(poser, { timeout: 2000 });
+      if (document.readyState === "complete") auRepos(); else addEventListener("load", auRepos, { once: true });
     }
   }
 
@@ -1223,13 +1230,18 @@
   const coordTexte = (p) => "X " + p[0] + (p[1] != null ? " · Y " + p[1] : "") + " · Z " + p[2];
 
   // L'image d'une région, chargée à la demande (une seule fois).
+  // Les tuiles (≈ 100 Ko chacune) ne se demandent qu'une fois la carte près de l'écran : sur
+  // téléphone, la page s'ouvre sans les télécharger. Les redessins sont regroupés, un par image.
+  let carteProche = !("IntersectionObserver" in window), redessinPrevu = false;
+  const redessiner = () => { if (redessinPrevu) return; redessinPrevu = true; requestAnimationFrame(() => { redessinPrevu = false; dessinerCarte(); }); };
+  if (!carteProche) new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting) && !carteProche) { carteProche = true; redessiner(); } }, { rootMargin: "600px 0px" }).observe($("carte"));
   function tuile(dim, rx, rz, h) {
     const cle = dim + "/" + rx + "/" + rz + "/" + h;
     let t = tuiles.get(cle);
     if (!t) {
       t = new Image();
       t.decoding = "async";
-      t.onload = () => dessinerCarte();
+      t.onload = redessiner;
       t.onerror = () => { t.rate = true; };
       t.src = "/api/tuile?id=" + encodeURIComponent(ID) + "&dim=" + dim + "&rx=" + rx + "&rz=" + rz + "&h=" + h;
       tuiles.set(cle, t);
@@ -1284,7 +1296,7 @@
     for (const [rx, rz, hh] of regions) {
       const [sx, sz] = ecran(rx * 512, rz * 512);
       if (sx > w || sz > h || sx + cote < 0 || sz + cote < 0) continue;
-      const t = tuile(vue.dim, rx, rz, hh);
+      const t = carteProche ? tuile(vue.dim, rx, rz, hh) : {};
       if (t.complete && t.naturalWidth) g.drawImage(t, sx, sz, cote, cote);
       else if (!t.rate) { g.fillStyle = attente; g.fillRect(Math.floor(sx) + 1, Math.floor(sz) + 1, Math.ceil(cote) - 2, Math.ceil(cote) - 2); }
     }
@@ -1397,7 +1409,7 @@
       const ax = ox == null ? w / 2 : ox, az = oz == null ? h / 2 : oz;
       const wx = (ax - w / 2) / vue.ech + vue.cx, wz = (az - h / 2) / vue.ech + vue.cz;
       vue.ech = ech; vue.cx = wx - (ax - w / 2) / ech; vue.cz = wz - (az - h / 2) / ech;
-      dessinerCarte();
+      redessiner();
     };
     $("zoomPlus").addEventListener("click", () => zoomer(2));
     $("zoomMoins").addEventListener("click", () => zoomer(0.5));
@@ -1419,7 +1431,7 @@
       const dx = e.clientX - depart.x, dy = e.clientY - depart.y;
       if (Math.abs(dx) + Math.abs(dy) > 4) bouge = true;
       vue.cx = depart.cx - dx / vue.ech; vue.cz = depart.cz - dy / vue.ech;
-      dessinerCarte();
+      redessiner();
     });
     const fin = (e) => {
       doigts.delete(e.pointerId); zone.classList.remove("glisse");
@@ -1433,7 +1445,7 @@
       depart = null;
     };
     cv.addEventListener("pointerup", fin); cv.addEventListener("pointercancel", fin);
-    new ResizeObserver(() => dessinerCarte()).observe(zone);
+    new ResizeObserver(redessiner).observe(zone);
   }
 
   // Repères : ajoutés, changés ou retirés avec le code du serveur (celui qu'on tape dans l'appli),
@@ -1530,8 +1542,17 @@
 
   async function rafraichir() {
     const premier = !d;
+    // Premier affichage : l'état du serveur écrit dans la page par le site, sans attendre l'API.
+    // Il peut dater de la mise en cache de la page : on relit tout de suite derrière.
+    const integre = premier && document.getElementById("etatServeur");
+    let ecrit = null;
+    if (integre) {
+      integre.remove();
+      try { ecrit = JSON.parse(integre.textContent); } catch (e) { ecrit = null; }
+      if (ecrit && ecrit.nom) setTimeout(rafraichir, 0); else ecrit = null;
+    }
     try {
-      d = await lire("serveur");
+      d = ecrit || await lire("serveur");
     } catch (e) {
       if (e.statut === 404) {
         $("page").replaceChildren(el("div", { classe: "absent" }, el("h1", { texte: "Serveur introuvable" }), el("p", { texte: "Aucun serveur Cloudex ne porte ce nom. Vérifie le lien qu’on t’a donné." })));
