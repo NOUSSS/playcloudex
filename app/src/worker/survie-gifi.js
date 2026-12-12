@@ -46,6 +46,8 @@
 // test, et l'appli), le temps que toutes les applis se mettent à jour : retirer le secret CLE
 // du Worker la désactive.
 
+import { lireMondePalworld, especeDe } from "./palworld.js";
+
 const BAIL = 3 * 60 * 1000;        // sans signal de l'hébergeur pendant 3 min : verrou libéré
 const RESERVE = 5 * 60 * 1000;     // après un passage de main, la place est gardée 5 min au repreneur
 const DUREE_ENVIE = 15 * 60 * 1000; // « Machin veut jouer » reste affiché 15 min (ou jusqu'à ce que quelqu'un héberge)
@@ -1105,6 +1107,44 @@ async function partieSotf(env, id, fichiers) {
   return {
     joueurs: Object.values(joueurs).sort((x, y) => (y.derniere || 0) - (x.derniere || 0)),
     partie: partie ? { nom: texteCourt(partie.nom, 80), hote: texteCourt(partie.hote, 40), date: Date.parse(partie.date) || null } : null,
+  };
+}
+
+// Palworld : joueurs, guilde, bases, pals et constructions lus dans Level.sav et Players/*.sav de la
+// génération (palworld.js). Jusqu'à ~50 Mo à décompresser : fait une fois par génération (cache).
+async function mondePalworld(env, id, fichiers) {
+  const lire = async (chemin) => (fichiers[chemin] ? octetsDuMonde(env, id, fichiers[chemin].h) : null);
+  let w;
+  try { w = await lireMondePalworld(lire, fichiers); }
+  catch (e) { return { joueurs: [], erreur: "lecture" }; }
+  const connus = new Set(w.joueurs.map((j) => j.uid));
+  return {
+    nomMonde: w.nomMonde || null,
+    jour: Number.isFinite(w.jour) ? w.jour : null,
+    joueurs: w.joueurs.slice(0, 64).map((j) => ({
+      uid: j.uid, nom: texteCourt(j.nom, 40), niveau: j.niveau, position: j.position || null, derniere: j.derniere || null,
+      plateforme: texteCourt(j.plateforme, 20), technologies: j.technologies || 0, pals: j.pals || 0, captures: j.captures || 0,
+      // Paldex : espèces vues (capturées ou vaincues) ; captures par espèce, alphas regroupés.
+      paldex: (j.paldeck || []).slice(0, 400).map((x) => texteCourt(x, 60)),
+      capturesParEspece: Object.entries(j.capturesParEspece || {}).slice(0, 400).reduce((o, [k, n]) => {
+        const e = texteCourt(especeDe(k), 60);
+        o[e] = (o[e] || 0) + n;
+        return o;
+      }, {}),
+      especes: j.especesCapturees || 0, bossTours: j.bossTours || 0, boss: j.boss || 0, predateurs: j.predateurs || 0,
+      effigies: j.effigies || 0, notes: j.notes || 0, voyages: j.voyages || 0, zones: j.zones || 0, donjons: j.donjons || 0,
+      plateformesPetrolieres: j.plateformes || 0, camps: j.camps || 0, tresors: j.tresors || 0, peche: j.peche || 0,
+      fabrique: j.fabrique || 0, arene: j.arene || 0, rangs: j.rangs || 0, fini: !!j.fini, quetes: j.quetes || 0,
+      guilde: j.guilde || null,
+    })),
+    guildes: w.guildes.slice(0, 20).map((g) => ({ id: g.id, nom: texteCourt(g.nom, 40), niveauBase: g.niveauBase, bases: g.bases,
+      admin: g.admin, membres: [...new Set(g.membres)].filter((u) => connus.has(u)) })),
+    bases: w.bases.slice(0, 64).map((b) => ({ position: b.position, guilde: b.guilde, objets: b.objets })),
+    pals: { total: w.pals.total || 0, rares: w.pals.rares || 0, sansDresseur: w.pals.sauvages || 0,
+      especes: (w.pals.especes || []).slice(0, 400).map((e) => ({ id: texteCourt(e.id, 60), n: e.n, alphas: e.alphas, rares: e.rares, niveauMax: e.niveauMax })),
+      meilleurs: (w.pals.meilleurs || []).slice(0, 12).map((p) => ({ espece: texteCourt(p.espece, 60), alpha: !!p.alpha, niveau: p.niveau,
+        surnom: texteCourt(p.nom, 30), rare: p.rare, proprio: p.proprio, rang: p.rang })) },
+    constructions: { total: w.constructions.total || 0, sortes: (w.constructions.sortes || []).slice(0, 40) },
   };
 }
 
