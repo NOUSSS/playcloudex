@@ -119,6 +119,9 @@
   .mini-tete { position: relative; width: 22px; height: 22px; flex: none; border-radius: 4px; background: var(--mur); display: grid; place-items: center; overflow: hidden; font-size: 11px; font-weight: 700; color: var(--texte-2); }
   .mini-tete img, .pastille img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; image-rendering: pixelated; }
   .classement .val { font-weight: 700; }
+  a.qui, a.lien-joueur { color: inherit; text-decoration: none; }
+  a.qui:hover span:last-child, a.lien-joueur:hover b, a.lien-joueur:hover { text-decoration: underline; text-underline-offset: 2px; }
+  a.pastille-lien { display: block; text-decoration: none; }
 
   /* Rejoindre */
   .rejoindre { padding: 16px; }
@@ -165,6 +168,10 @@
   /* Vie et faim comme dans le jeu : 10 cœurs, 10 cuisses (la faim se vide de gauche à droite, comme en jeu). */
   .icones-mc { display: grid; grid-template-columns: repeat(10, minmax(0, 18px)); gap: 2px; margin-top: 12px; }
   .icones-mc.faim { direction: rtl; }
+  .xp-mc { margin-top: 8px; display: grid; justify-items: center; gap: 2px; max-width: 218px; }
+  .xp-niveau { font-family: var(--pixel); font-weight: 600; font-size: 20px; line-height: 22px; color: #80ff20; text-shadow: 2px 2px 0 #000, -1px 0 0 #000, 1px 0 0 #000, 0 -1px 0 #000, 0 1px 0 #000; }
+  .xp-barre { position: relative; display: block; width: 100%; aspect-ratio: 182 / 5; background-size: 100% 100%; image-rendering: pixelated; }
+  .xp-barre i { position: absolute; inset: 0; background-size: 100% 100%; image-rendering: pixelated; }
   .icones-mc span { aspect-ratio: 1; background-size: 100% 100%; image-rendering: pixelated; }
   .tuile .sous { margin-top: 8px; font-size: 13px; line-height: 18px; color: var(--texte-2); font-variant-numeric: tabular-nums; }
   .jauge { height: 6px; border-radius: 3px; background: var(--puits); margin-top: 8px; overflow: hidden; }
@@ -299,7 +306,7 @@
         <p class="vide" id="joueursVide">Lecture du monde…</p>
       </section>
       <section id="classements" aria-labelledby="titreClassements">
-        <div class="titre"><h2 id="titreClassements">Classements</h2><p>d’après la dernière sauvegarde du monde</p></div>
+        <div class="titre"><h2 id="titreClassements">Classements</h2><p id="classementsDate"></p></div>
         <div class="classements" id="listeClassements"></div>
       </section>
     </div>
@@ -435,7 +442,7 @@
     if ($("fiche").hidden) document.title = d.nom + " · Cloudex";
     $("nom").textContent = d.nom;
     const [titre, sous] = etat();
-    $("etat").textContent = titre;
+    $("etat").replaceChildren(h ? versFiche(h.pseudo, document.createTextNode(titre)) : titre);
     $("etatSous").textContent = sous;
     $("tuileEtat").classList.toggle("libre", !h);
     $("hebergerHaut").textContent = h ? "Ouvrir l’appli" : "Héberger";
@@ -503,6 +510,19 @@
     return el("span", { classe, "aria-hidden": "true" }, imageSkin("avatar", j || (nom ? { nom } : null), 48));
   }
 
+  // Le joueur du monde qui porte ce pseudo (Minecraft seulement : la fiche n'existe que là).
+  function joueurNomme(pseudo) {
+    if (!d || d.jeu === "sotf" || !pseudo || !joueurs || !joueurs.joueurs) return null;
+    const n = String(pseudo).replace(/^\./, "").toLowerCase();
+    return joueurs.joueurs.find((x) => x.uuid && x.nom.replace(/^\./, "").toLowerCase() === n) || null;
+  }
+  // Partout où un joueur est nommé : un lien vers sa fiche quand on le connaît.
+  function versFiche(pseudo, ...enfants) {
+    const j = joueurNomme(pseudo);
+    return j ? el("a", { classe: "lien-joueur", href: "#joueur/" + j.uuid }, enfants) : enfants.length === 1 ? enfants[0] : el("span", null, enfants);
+  }
+  const nomFort = (pseudo, texte) => versFiche(pseudo, el("b", { texte: texte || pseudo }));
+
   function tete(j) {
     // Sons of the Forest n'a pas de skin : l'initiale du pseudo.
     if (d && d.jeu === "sotf") return el("span", { classe: "tete", "aria-hidden": "true", texte: j.nom.slice(0, 1).toUpperCase() });
@@ -552,8 +572,9 @@
       const top = j.joueurs.filter((x) => cle(x) > 0).sort((x, y) => cle(y) - cle(x)).slice(0, 3);
       if (!top.length) continue;
       $("listeClassements").append(el("div", { classe: "panneau classement" }, el("h3", { texte: titre }),
-        el("ol", null, top.map((x, i) => el("li", null, el("span", { classe: "rang", texte: String(i + 1) }), el("span", { classe: "qui" }, teteDe(x.nom, "mini-tete"), el("span", { texte: x.nom.replace(/^\./, "") })), el("span", { classe: "val", texte: texte(x) }))))));
+        el("ol", null, top.map((x, i) => el("li", null, el("span", { classe: "rang", texte: String(i + 1) }), el("a", { classe: "qui", href: "#joueur/" + x.uuid }, teteDe(x.nom, "mini-tete"), el("span", { texte: x.nom.replace(/^\./, "") })), el("span", { classe: "val", texte: texte(x) }))))));
     }
+    $("classementsDate").textContent = d.majMonde ? "sauvegarde du " + jour(d.majMonde) + ", " + heure(d.majMonde) : "";
     $("classements").hidden = !$("listeClassements").children.length;
   }
 
@@ -564,10 +585,10 @@
     const fil = $("fil"), evts = [], h = d.hebergeur, sotf = d.jeu === "sotf";
     const evt = (qui, couleur, ...texte) => evts.push({ qui, couleur, texte });
     if (h) {
-      if (h.passage && h.passage.candidat) evt(h.passage.candidat, "var(--attente)", el("b", { texte: h.passage.candidat }), " prend le relais de " + h.pseudo, el("time", { texte: ilYa(h.passage.depuis, d.maintenant) }));
-      evt(h.pseudo, "var(--ok)", el("b", { texte: h.pseudo }), h.etat === "enligne" ? (sotf ? " héberge la partie" : " héberge le serveur") : " a pris la clé", el("time", { texte: "depuis " + duree(d.maintenant - h.depuis) }));
+      if (h.passage && h.passage.candidat) evt(h.passage.candidat, "var(--attente)", nomFort(h.passage.candidat), " prend le relais de " + h.pseudo, el("time", { texte: ilYa(h.passage.depuis, d.maintenant) }));
+      evt(h.pseudo, "var(--ok)", nomFort(h.pseudo), h.etat === "enligne" ? (sotf ? " héberge la partie" : " héberge le serveur") : " a pris la clé", el("time", { texte: "depuis " + duree(d.maintenant - h.depuis) }));
     }
-    for (const e of d.envies || []) evt(e.pseudo, "var(--cle-jaune)", el("b", { texte: e.pseudo }), " veut jouer", el("time", { texte: ilYa(e.quand, d.maintenant) }));
+    for (const e of d.envies || []) evt(e.pseudo, "var(--cle-jaune)", nomFort(e.pseudo), " veut jouer", el("time", { texte: ilYa(e.quand, d.maintenant) }));
     const tours = [];
     for (const g of d.generations || []) {
       const t = tours[tours.length - 1];
@@ -576,10 +597,10 @@
     for (const t of tours.slice(0, 8)) {
       const meme = new Date(t.debut).toDateString() === new Date(t.fin).toDateString();
       const quand = meme ? jour(t.fin) + ", " + (t.envois > 1 ? heure(t.debut) + " – " + heure(t.fin) : heure(t.fin)) : jour(t.debut) + " – " + jour(t.fin);
-      evt(t.par || "?", "var(--cle)", el("b", { texte: t.par || "Quelqu’un" }), (sotf ? " a sauvegardé la partie" : " a envoyé le monde") + (t.envois > 1 ? " " + t.envois + nb + "fois" : ""), el("time", { texte: quand + " · " + ilYa(t.fin, d.maintenant) }));
+      evt(t.par || "?", "var(--cle)", (t.par ? nomFort(t.par) : el("b", { texte: "Quelqu’un" })), (sotf ? " a sauvegardé la partie" : " a envoyé le monde") + (t.envois > 1 ? " " + t.envois + nb + "fois" : ""), el("time", { texte: quand + " · " + ilYa(t.fin, d.maintenant) }));
     }
     fil.replaceChildren(...evts.map((e) => el("li", { classe: "evenement" },
-      (() => { const p = teteDe(e.qui === "?" ? "" : e.qui, "pastille"); p.style.setProperty("--p", e.couleur); return p; })(),
+      (() => { const p = teteDe(e.qui === "?" ? "" : e.qui, "pastille"); p.style.setProperty("--p", e.couleur); const a = versFiche(e.qui, p); if (a !== p) { a.classList.add("pastille-lien"); a.setAttribute("aria-hidden", "true"); a.tabIndex = -1; } return a; })(),
       el("p", null, e.texte))));
     if (!evts.length) fil.append(el("li", { classe: "vide", texte: "Rien pour l’instant." }));
   }
@@ -716,7 +737,7 @@
     $("fichePuces").replaceChildren(...(vert ? [el("span", { classe: "puce vert", texte: "En jeu" })] : []));
     const tuile = (titre, valeur, couleur, jauge) => el("div", { classe: "tuile", style: "--t:" + couleur }, el("h2", { texte: titre }), el("p", { classe: "chiffre", texte: valeur }),
       jauge != null ? el("div", { classe: "jauge" }, el("i", { style: "width:" + Math.round(Math.max(0, Math.min(1, jauge)) * 100) + "%" })) : null);
-    // Cœurs ou cuisses dessinés avec les sprites du jeu (une icône = 2 points), le compte en petit dessous.
+    // Cœurs ou cuisses dessinés avec les sprites du jeu (une icône = 2 points).
     const tuileIcones = (titre, sorte, valeur, max, couleur) => {
       const hud = MCASSET + versionMc() + "/assets/minecraft/textures/gui/sprites/hud/";
       const [plein, demi, vide] = sorte === "vie" ? ["heart/full", "heart/half", "heart/container"] : ["food_full", "food_half", "food_empty"];
@@ -726,8 +747,17 @@
         const haut = points >= 2 * k + 2 ? plein : points === 2 * k + 1 ? demi : null;
         rang.append(el("span", { style: "background-image:" + (haut ? "url(" + hud + haut + ".png)," : "") + "url(" + hud + vide + ".png)" }));
       }
-      return el("div", { classe: "tuile", style: "--t:" + couleur }, el("h2", { texte: titre }), rang,
-        el("p", { classe: "sous", texte: (Math.round(valeur * 10) / 10).toLocaleString("fr-FR") + " / " + max }));
+      return el("div", { classe: "tuile", style: "--t:" + couleur }, el("h2", { texte: titre }), rang);
+    };
+    // Niveau comme en jeu : le chiffre vert au-dessus de la barre d'expérience (sprites du jeu, 182 × 5).
+    const tuileXp = (niveau, xp) => {
+      const hud = MCASSET + versionMc() + "/assets/minecraft/textures/gui/sprites/hud/";
+      const part = Math.max(0, Math.min(1, xp || 0));
+      return el("div", { classe: "tuile", style: "--t:var(--ok)" }, el("h2", { texte: "Niveau" }),
+        el("div", { classe: "xp-mc", role: "img", "aria-label": "Niveau " + niveau + ", " + Math.round(part * 100) + " % vers le suivant" },
+          el("span", { classe: "xp-niveau", texte: String(niveau) }),
+          el("span", { classe: "xp-barre", style: "background-image:url(" + hud + "experience_bar_background.png)" },
+            el("i", { style: "clip-path:inset(0 " + ((1 - part) * 100).toFixed(1) + "% 0 0);background-image:url(" + hud + "experience_bar_progress.png)" }))));
     };
     const tuilesStats = () => [tuile("Temps de jeu", heures(j.secondes || 0), "var(--cle-violet)"), tuile("Morts", entier(j.morts), "var(--cle-rose)"), tuile("Créatures", entier(j.creatures), "var(--cle-sarcelle)")];
     $("ficheTuiles").replaceChildren(...tuilesStats());
@@ -748,7 +778,7 @@
     $("ficheTuiles").replaceChildren(
       tuileIcones("Vie", "vie", f.vie, f.vieMax, "#e04848"),
       tuileIcones("Faim", "faim", f.faim, 20, "var(--attente)"),
-      tuile("Niveau", String(f.niveau), "var(--ok)", f.xp),
+      tuileXp(f.niveau || 0, f.xp),
       ...tuilesStats());
     dessinerStuff(f, j);
   }
@@ -773,7 +803,7 @@
     cleJoueurs = cle;
     try { joueurs = await lire("joueurs"); } catch (e) { joueurs = { erreur: true }; cleJoueurs = null; }
     dessinerJoueurs();
-    if (d) dessinerFil();
+    if (d) { dessinerFil(); dessinerEtat(); }
     dessinerTuilesMonde();
     if (location.hash.startsWith("#joueur/")) route();
   }
