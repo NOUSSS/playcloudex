@@ -2277,7 +2277,7 @@ namespace SurvieGifi
             if (passage && !transfert && !passageExpire && Epoque() - passageDepuis > MinutesPourReprendre * 60000L)
             {
                 passageExpire = true;
-                Journal("[Appli] Personne n'a pris le relais.");
+                Journal("[Appli] Personne n'a pris la main.");
                 Poster(new Dictionary<string, object> { { "type", "passageExpire" } });
                 AttirerAttention();
             }
@@ -4163,7 +4163,7 @@ namespace SurvieGifi
             passageDepuis = Epoque();
             prochainSignal = DateTime.Now.AddSeconds(3);
             Journal("[Appli] Passage de main proposé : en attente de quelqu'un pour reprendre le serveur…");
-            EnvoyerCommande("say " + moi.Pseudo + " arrête d'héberger. Pour garder le serveur allumé, ouvre l'appli " + Chemins.NomAppli + " et clique sur « Prendre le relais ».");
+            EnvoyerCommande("say " + moi.Pseudo + " arrête d'héberger. Pour garder le serveur allumé, ouvre l'appli " + Chemins.NomAppli + " et clique sur « Prendre la main ».");
             EnvoyerEtat();
         }
 
@@ -4207,8 +4207,8 @@ namespace SurvieGifi
         // lui (FinServeur). Les joueurs ne restent dehors que le temps de l'arrêt et du démarrage.
         async void PasserLaMain(string machine, string qui)
         {
-            Journal("[Appli] " + qui + " prend le relais : envoi du monde pendant que les joueurs continuent…");
-            EnvoyerCommande("say " + qui + " prend le relais. Continuez à jouer : le monde part d'abord vers son PC.");
+            Journal("[Appli] " + qui + " prend la main : envoi du monde pendant que les joueurs continuent…");
+            EnvoyerCommande("say " + qui + " prend la main. Continuez à jouer : le monde part d'abord vers son PC.");
             attentePret = true;
             EnvoyerEtat();
             try
@@ -4226,8 +4226,8 @@ namespace SurvieGifi
                         // Il a renoncé : on continue d'héberger en attendant quelqu'un d'autre.
                         transfert = false;
                         passageDepuis = Epoque();
-                        Journal("[Appli] " + qui + " ne prend plus le relais : ce PC continue d'héberger en attendant quelqu'un d'autre.");
-                        EnvoyerCommande("say " + qui + " ne prend finalement pas le relais.");
+                        Journal("[Appli] " + qui + " ne prend plus la main : ce PC continue d'héberger en attendant quelqu'un d'autre.");
+                        EnvoyerCommande("say " + qui + " ne prend finalement pas la main.");
                         return;
                     }
                     if (!Json.Vrai(c, "precharge") || Json.Nombre(c, "pret") >= generation) break;
@@ -4257,7 +4257,7 @@ namespace SurvieGifi
         {
             if (relais || etat != Etat.Arrete || jeton != null || majEnCours || actuel == null || EstSotf) return;
             if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); return; }
-            if (!MajAppli.Installee()) { alerte = "Attends la fin de la mise à jour de l'appli avant de prendre le relais."; EnvoyerEtat(); return; }
+            if (!MajAppli.Installee()) { alerte = "Attends la fin de la mise à jour de l'appli avant de prendre la main."; EnvoyerEtat(); return; }
             ReponseNuage r;
             // precharge : ce PC récupère le monde pendant que l'autre héberge encore (Precharger).
             var corps = new Dictionary<string, object> { { "machine", moi.Machine }, { "pseudo", moi.Pseudo }, { "precharge", true } };
@@ -4266,7 +4266,7 @@ namespace SurvieGifi
             if (!r.Ok)
             {
                 string raison = Json.Texte(r.Donnees, "raison");
-                alerte = raison == "deja-pris" ? "Quelqu'un d'autre a déjà pris le relais." : "Le passage de main n'est plus d'actualité.";
+                alerte = raison == "deja-pris" ? "Quelqu'un d'autre a déjà pris la main." : "Le passage de main n'est plus d'actualité.";
                 MajDistant(r.Donnees);
                 return;
             }
@@ -4277,7 +4277,7 @@ namespace SurvieGifi
             alerte = null;
             prochainSondage = DateTime.Now;
             var h = Json.Dico(r.Donnees, "hebergeur");
-            Journal("[Appli] Tu prends le relais : le monde arrive sur ce PC pendant que " + Json.Texte(h, "pseudo") + " héberge encore…");
+            Journal("[Appli] Tu prends la main : le monde arrive sur ce PC pendant que " + Json.Texte(h, "pseudo") + " héberge encore…");
             MajDistant(r.Donnees);
         }
 
@@ -4437,7 +4437,7 @@ namespace SurvieGifi
                     var c = Json.Dico(Json.Dico(Hebergeur(), "passage"), "candidat");
                     Journal("[Appli] Monde envoyé au cloud (génération " + synchro.Local.Generation + ").");
                     await Liberer(passer);
-                    fin += passer && c != null ? " Monde envoyé : " + Json.Texte(c, "pseudo") + " prend le relais." : " Monde envoyé au cloud.";
+                    fin += passer && c != null ? " Monde envoyé : " + Json.Texte(c, "pseudo") + " prend la main." : " Monde envoyé au cloud.";
                 }
                 else if (!perdu)
                 {
