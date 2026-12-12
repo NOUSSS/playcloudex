@@ -122,6 +122,8 @@
     },
     pret() {
       envoyerEtat();
+      // Palworld : le meilleur pal de chaque joueur (comme ChargerPalsJoueurs d'après la page du serveur).
+      if (pal()) poster({ type: "palsJoueurs", serveur: actuel.id, pals: { nouss: "IceHorse_Dark", kenzopd: "FlowerPrince" } });
       poster({ type: "console", lignes: historique.slice() });
       if (!vide && historique.length === 0 && pal()) {
         journal("[Appli] Aperçu dans un navigateur : rien n'est lancé, rien ne part au cloud.");

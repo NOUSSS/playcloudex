@@ -18,6 +18,7 @@
 // instancié avec les deux fonctions qu'il attend (agrandir la mémoire, copier dans la mémoire).
 
 import oozWasm from "./ooz.wasm";
+import { OBJETS, ATTAQUES, PASSIFS, EFFETS, ESPECES, TRAVAIL } from "./palworld-donnees.js";
 
 // ------------------------------------------------------------------ décompression
 
@@ -88,6 +89,9 @@ const INDICES = {
   ".worldSaveData.BaseCampSaveData.Key": "Guid",
   ".worldSaveData.BaseCampSaveData.Value": "StructProperty",
   ".worldSaveData.BaseCampSaveData.Value.ModuleMap.Value": "StructProperty",
+  // Conteneurs d'objets (inventaires, coffres…) : clé { ID: Guid }.
+  ".worldSaveData.ItemContainerSaveData.Key": "StructProperty",
+  ".worldSaveData.ItemContainerSaveData.Value": "StructProperty",
 };
 
 const hex8 = (n) => (n >>> 0).toString(16).toUpperCase().padStart(8, "0");
@@ -401,6 +405,121 @@ const niveauDe = (sp) => nombre(typeof sp.Level === "object" && sp.Level ? sp.Le
 const texte = (x, max) => (typeof x === "string" ? x.slice(0, max || 40) : null);
 const vraies = (paires) => (paires || []).filter(([, v]) => v === true || v > 0).map(([k]) => String(k));
 
+// ------------------------------------------------------------------ pals et inventaires, comme en jeu
+
+// Noms des tables de palworld-donnees.js en minuscules (le jeu écrit « BOSS_IceHorse_Dark »,
+// « boss_icehorse_dark »… selon les versions).
+let especesMin = null, travailMin = null;
+const especeConnue = (code) => {
+  if (!especesMin) {
+    especesMin = new Map(Object.entries(ESPECES).map(([k, v]) => [k.toLowerCase(), v]));
+    travailMin = new Map(Object.entries(TRAVAIL).map(([k, v]) => [k.toLowerCase(), v]));
+  }
+  const c = String(code || "").toLowerCase();
+  return { stats: especesMin.get(c) || null, travail: travailMin.get(c) || "" };
+};
+
+// Confiance (amitié) : niveaux 0 à 10 d'après les points (paldb.cc, wiki du jeu).
+const SEUILS_CONFIANCE = [0, 6000, 13000, 21000, 30000, 40000, 55000, 80000, 110000, 150000, 200000];
+const niveauConfiance = (points) => { let n = 0; for (let i = 1; i < SEUILS_CONFIANCE.length; i++) if (points >= SEUILS_CONFIANCE[i]) n = i; return n; };
+
+// Aptitudes au travail : nom du jeu → numéro de son icône (T_icon_palwork_NN de paldb.cc).
+const TRAVAUX = { EmitFlame: 0, Watering: 1, Seeding: 2, GenerateElectricity: 3, Handcraft: 4, Collection: 5, Deforest: 6,
+  Mining: 7, OilExtraction: 9, ProductMedicine: 8, Cool: 10, Transport: 11, MonsterFarm: 12 };
+
+const finEnum = (x) => String(x || "").split("::").pop();
+
+// Un pal comme sur son écran dans le jeu : niveau, genre, étoiles (condensation), éveil, confiance,
+// PV, attaque, défense et vitesse de travail calculés comme le jeu (formules de paldb.cc, vérifiées
+// sur des pals du monde), âmes, compétences passives et actives, aptitudes au travail.
+export function detailPal(sp) {
+  const brutId = texte(sp.CharacterID, 60) || "?";
+  const alpha = /^boss_/i.test(brutId);
+  const espece = especeDe(brutId);
+  const niveau = niveauDe(sp);
+  const etoiles = Math.max(0, Math.min(4, nombre(sp.Rank) - 1));
+  const ames = { pv: nombre(sp.Rank_HP), attaque: nombre(sp.Rank_Attack), defense: nombre(sp.Rank_Defence), travail: nombre(sp.Rank_CraftSpeed) };
+  const confiance = niveauConfiance(nombre(sp.FriendshipPoint));
+  const eveil = sp.bIsAwakening === true;
+  const passifs = (Array.isArray(sp.PassiveSkillList) ? sp.PassiveSkillList : []).slice(0, 8).map((id) => {
+    const p = PASSIFS[id];
+    return { id: texte(id, 60), nom: p ? p[0] : null, rang: p ? p[1] : 0, effet: p ? p[2] : null };
+  });
+  const attaques = (Array.isArray(sp.EquipWaza) ? sp.EquipWaza : []).slice(0, 3).map((x) => {
+    const id = finEnum(x), a = ATTAQUES[id];
+    return { id: texte(id, 60), nom: a && a[0] ? a[0] : null, element: a ? a[1] : 0, puissance: a ? a[2] : 0 };
+  });
+  // Statistiques : base de l'espèce (celle de l'alpha pour un alpha), +10 % éveillé, bonus de confiance,
+  // potentiel (0-100), étoiles (+5 % chacune), âmes (+3 % chacune), passifs.
+  const connue = especeConnue(espece);
+  let stats = null;
+  const base = connue.stats && (alpha && Array.isArray(connue.stats[6]) ? connue.stats[6] : connue.stats);
+  if (base) {
+    const bonus = [0, 0, 0, 0];   // attaque, défense, travail, PV (en %)
+    for (const p of passifs) { const e = EFFETS[p.id]; if (e) for (let i = 0; i < 4; i++) bonus[i] += e[i] || 0; }
+    const ev = eveil ? 1.1 : 1, k = 1 + 0.05 * etoiles;
+    const eff = (i) => base[i] * ev + (base[i + 3] || 0) * confiance;
+    const iv = (x) => 1 + Math.max(0, Math.min(100, nombre(x))) * 0.003;
+    stats = {
+      pv: Math.floor((500 + 5 * niveau + Math.floor(eff(0) * niveau * 0.5 * iv(sp.Talent_HP))) * k * (1 + 0.03 * ames.pv) * (1 + bonus[3] / 100)),
+      attaque: Math.floor((100 + Math.floor(eff(1) * niveau * 0.075 * iv(sp.Talent_Shot))) * k * (1 + 0.03 * ames.attaque) * (1 + bonus[0] / 100)),
+      defense: Math.floor((50 + Math.floor(eff(2) * niveau * 0.075 * iv(sp.Talent_Defense))) * k * (1 + 0.03 * ames.defense) * (1 + bonus[1] / 100)),
+      travail: Math.floor(70 * k * (1 + 0.03 * ames.travail) * (1 + bonus[2] / 100)),
+    };
+  }
+  // Aptitudes : celles de l'espèce ; la condensation ajoute 1 à la meilleure (1 étoile), à la 2e (2),
+  // à la 3e (3), puis 1 à toutes (4 étoiles) ; plus les niveaux gagnés (livres, passifs « Apprenti
+  // éleveur »…). 10 au plus (Palworld 1.0).
+  const travail = new Map();
+  for (let i = 0; i + 3 <= connue.travail.length; i += 3) travail.set(+connue.travail.slice(i, i + 2), +connue.travail[i + 2]);
+  const parNiveau = [...travail].sort((x, y) => y[1] - x[1]).map(([t]) => t);
+  for (let i = 0; i < Math.min(3, etoiles, parNiveau.length); i++) travail.set(parNiveau[i], travail.get(parNiveau[i]) + 1);
+  if (etoiles >= 4) for (const t of parNiveau) travail.set(t, travail.get(t) + 1);
+  for (const x of Array.isArray(sp.GotWorkSuitabilityAddRankList) ? sp.GotWorkSuitabilityAddRankList : []) {
+    const t = TRAVAUX[finEnum(x && x.WorkSuitability)];
+    if (t !== undefined && nombre(x.Rank) > 0) travail.set(t, (travail.get(t) || 0) + nombre(x.Rank));
+  }
+  for (const p of passifs) {
+    const m = /^WorkSuitabilityAddRank_([A-Za-z]+)_(\d)$/.exec(p.id || "");
+    const t = m ? TRAVAUX[m[1]] : undefined;
+    if (t !== undefined) travail.set(t, (travail.get(t) || 0) + +m[2]);
+  }
+  const genre = /female/i.test(String(sp.Gender || "")) ? "f" : /male/i.test(String(sp.Gender || "")) ? "m" : null;
+  return {
+    espece, alpha, niveau, surnom: texte(sp.NickName, 30), rare: !!sp.IsRarePal, genre, etoiles, eveil, confiance,
+    stats, ames, passifs, attaques, travail: [...travail].filter(([, n]) => n > 0).map(([t, n]) => [t, Math.min(10, n)]).sort((a, b) => a[0] - b[0]),
+  };
+}
+
+// Les objets d'un conteneur (inventaire, armes, armure, sacoche à nourriture) : RawData de chaque
+// emplacement = numéro de l'emplacement, quantité, identifiant de l'objet (Palworld 1.0).
+function contenu(c) {
+  const objets = [];
+  for (const s of (c && Array.isArray(c.Slots) ? c.Slots : [])) {
+    const raw = s && s.RawData;
+    if (!(raw instanceof Uint8Array) || raw.length < 12) continue;
+    try {
+      const r = new Lecteur(raw);
+      const place = r.i32(), n = r.i32(), id = r.fstring();
+      if (!id || n <= 0 || place < 0 || place > 500) continue;
+      const o = OBJETS[id];
+      objets.push({ s: place, n, id: texte(id, 60), nom: o && o[0] ? o[0] : null, icone: o ? o[1] : null, rarete: o ? o[2] : 0 });
+    } catch (e) { /* emplacement illisible */ }
+  }
+  return { places: nombre(c && c.SlotNum), objets: objets.sort((a, b) => a.s - b.s) };
+}
+
+// Points de statut du joueur (noms japonais du jeu) → libellés de l'écran de statut.
+const STATUTS = [["最大HP", "PV max"], ["最大SP", "Endurance max"], ["攻撃力", "Attaque"], ["所持重量", "Poids max"], ["作業速度", "Vitesse de travail"],
+  ["捕獲率", "Taux de capture"], ["移動速度アップ", "Vitesse de déplacement"], ["スタミナ消費軽減", "Économie d'endurance"], ["状態異常耐性", "Résistance aux altérations"],
+  ["空腹率低減", "Faim ralentie"], ["食料腐敗低減", "Conservation des aliments"], ["滑空速度", "Vitesse de vol plané"], ["崖登り速度", "Vitesse d'escalade"],
+  ["泳ぎ速度", "Vitesse de nage"], ["経験値ボーナス", "Bonus d'expérience"], ["パルスフィアホーミング", "Guidage des sphères"], ["虹パッシブ率", "Passifs arc-en-ciel"]];
+function statuts(sp) {
+  const points = (l) => Object.fromEntries((Array.isArray(l) ? l : []).map((x) => [String(x && x.StatusName), nombre(x && x.StatusPoint)]));
+  const a = points(sp.GotStatusPointList), b = points(sp.GotExStatusPointList);
+  return STATUTS.filter(([jp]) => jp in a || jp in b).map(([jp, nom]) => [nom, a[jp] || 0, b[jp] || 0]);
+}
+
 // Tout ce que la page montre d'un monde Palworld. lire(chemin) rend les octets d'un fichier du
 // monde (« Level.sav », « Players/<UID>.sav »…) ou null.
 export async function lireMondePalworld(lire, fichiers) {
@@ -408,7 +527,8 @@ export async function lireMondePalworld(lire, fichiers) {
   const resultat = { joueurs: [], guildes: [], bases: [], pals: {}, constructions: {} };
 
   // Joueurs d'abord (petits fichiers) : le décompresseur ne garde que le dernier fichier ouvert.
-  const parUid = {};
+  // conteneursDe : où sont ses objets et son équipe de pals (identifiants des conteneurs du monde).
+  const parUid = {}, conteneursDe = {};
   for (const chemin of Object.keys(fichiers || {}).sort()) {
     const m = /^Players\/([0-9A-F]{32})\.sav$/i.exec(chemin);
     if (!m) continue;
@@ -418,6 +538,11 @@ export async function lireMondePalworld(lire, fichiers) {
       const sd = (lireGvas(await ouvrirSav(brut, ooz)).SaveData) || {};
       const rec = sd.RecordData || {};
       const t = sd.LastTransform && sd.LastTransform.Translation;
+      const inv = sd.InventoryInfo || {}, idDe = (x) => (x && typeof x.ID === "string" ? x.ID : null);
+      conteneursDe[m[1].toUpperCase()] = {
+        inventaire: idDe(inv.CommonContainerId), armes: idDe(inv.WeaponLoadOutContainerId), armure: idDe(inv.PlayerEquipArmorContainerId),
+        nourriture: idDe(inv.FoodEquipContainerId), importants: idDe(inv.EssentialContainerId), equipe: idDe(sd.OtomoCharacterContainerId),
+      };
       parUid[m[1].toUpperCase()] = {
         uid: m[1].toUpperCase(),
         position: t ? versCarte(t) : null,
@@ -464,7 +589,7 @@ export async function lireMondePalworld(lire, fichiers) {
   const garder = (chemin) => {
     const m = /^\.worldSaveData\.([^.]+)/.exec(chemin);
     if (!m) return true;
-    return ["CharacterSaveParameterMap", "GroupSaveDataMap", "BaseCampSaveData", "GameTimeSaveData", "MapObjectSaveData"].includes(m[1])
+    return ["CharacterSaveParameterMap", "GroupSaveDataMap", "BaseCampSaveData", "GameTimeSaveData", "MapObjectSaveData", "ItemContainerSaveData"].includes(m[1])
       && !/^\.worldSaveData\.MapObjectSaveData\.MapObjectSaveData\.(ConcreteModel|ModelMap|EffectMap)/.test(chemin)
       && !/\.Model\.(EffectMap|BuildProcess|Connector)/.test(chemin);
   };
@@ -482,7 +607,7 @@ export async function lireMondePalworld(lire, fichiers) {
     if (!sp) continue;
     if (sp.IsPlayer) {
       const uid = String(cle.PlayerUId || "");
-      joueurs[uid] = { uid, nom: texte(sp.NickName, 40) || "?", niveau: niveauDe(sp), exp: nombre(sp.Exp) };
+      joueurs[uid] = { uid, nom: texte(sp.NickName, 40) || "?", niveau: niveauDe(sp), exp: nombre(sp.Exp), statuts: statuts(sp), pointsArene: nombre(sp.ArenaRankPoint) };
       continue;
     }
     total++;
@@ -498,18 +623,60 @@ export async function lireMondePalworld(lire, fichiers) {
     const proprio = sp.OwnerPlayerUId && sp.OwnerPlayerUId !== GUID_NUL ? sp.OwnerPlayerUId : null;
     if (proprio) palsParJoueur[proprio] = (palsParJoueur[proprio] || 0) + 1;
     else sansProprio++;
-    meilleurs.push({ espece, alpha, niveau: niv, nom: texte(sp.NickName, 30), rare: !!sp.IsRarePal, proprio, rang: nombre(sp.Rank) });
+    // sp gardé pour les pals d'un joueur : leur détail (fiche) n'est fait que pour ceux qu'elle montre.
+    const place = sp.SlotId && sp.SlotId.ContainerId && typeof sp.SlotId.ContainerId.ID === "string"
+      ? { conteneur: sp.SlotId.ContainerId.ID, index: nombre(sp.SlotId.SlotIndex) } : null;
+    meilleurs.push({ espece, alpha, niveau: niv, nom: texte(sp.NickName, 30), rare: !!sp.IsRarePal, proprio, rang: nombre(sp.Rank), sp: proprio ? sp : null, place });
   }
   // Les meilleurs pals de chacun (niveau, puis rang de fusion) : le premier lui sert d'avatar.
   const tri = (a, b) => b.niveau - a.niveau || b.rang - a.rang || a.alpha - b.alpha;
   const equipes = {};
   for (const p of meilleurs) if (p.proprio) (equipes[p.proprio] || (equipes[p.proprio] = [])).push(p);
   for (const uid of Object.keys(equipes)) equipes[uid] = equipes[uid].sort(tri).slice(0, 8);
+  // Équipe du moment de chacun : les pals rangés dans son conteneur « Otomo » (5 places).
+  const equipeDe = {};
+  for (const [uid, c] of Object.entries(conteneursDe)) if (c.equipe) equipeDe[c.equipe] = uid;
+  const equipesDuMoment = {};
+  for (const p of meilleurs) {
+    const uid = p.place && equipeDe[p.place.conteneur];
+    if (uid && p.sp) (equipesDuMoment[uid] || (equipesDuMoment[uid] = [])).push(p);
+  }
+  // Détails pour la fiche : équipe du moment, puis les meilleurs pals.
+  const details = new Map();
+  const detail = (p) => { if (!details.has(p)) details.set(p, { ...detailPal(p.sp), place: p.place ? p.place.index : null }); return details.get(p); };
+  const fiches = {};
+  for (const uid of new Set([...Object.keys(equipes), ...Object.keys(equipesDuMoment)])) {
+    fiches[uid] = {
+      equipe: (equipesDuMoment[uid] || []).sort((a, b) => a.place.index - b.place.index).slice(0, 5).map(detail),
+      // Ses meilleurs pals hors de l'équipe (déjà montrée au-dessus).
+      meilleurs: (equipes[uid] || []).filter((p) => p.sp && !(equipesDuMoment[uid] || []).includes(p)).map(detail),
+    };
+  }
+  const sansSp = ({ sp, place, ...p }) => p;
+  for (const uid of Object.keys(equipes)) equipes[uid] = equipes[uid].map(sansSp);
   resultat.pals = {
     total, rares, sauvages: sansProprio,
     especes: Object.values(especes).sort((a, b) => b.n - a.n),
-    meilleurs: meilleurs.slice().sort(tri).slice(0, 12),
+    meilleurs: meilleurs.slice().sort(tri).slice(0, 12).map(sansSp),
   };
+  // Inventaires : objets, armes, armure et nourriture de chacun.
+  const conteneurs = new Map();
+  for (const [k, v] of w.ItemContainerSaveData || []) if (k && typeof k.ID === "string") conteneurs.set(k.ID, v);
+  for (const [uid, c] of Object.entries(conteneursDe)) {
+    const lire = (id) => contenu(id ? conteneurs.get(id) : null);
+    const importants = lire(c.importants).objets;
+    const compte = (motif) => importants.filter((o) => motif.test(o.id)).length;
+    const inventaire = lire(c.inventaire);
+    (fiches[uid] || (fiches[uid] = { equipe: [], meilleurs: [] })).inventaire = {
+      argent: inventaire.objets.filter((o) => o.id === "Money").reduce((t, o) => t + o.n, 0),
+      sac: inventaire, armes: lire(c.armes), armure: lire(c.armure), nourriture: lire(c.nourriture),
+      // Emplacements débloqués : 4 armes et 2 accessoires au départ, plus les objets qui en ouvrent.
+      placesArmes: Math.min(6, 4 + compte(/^UnlockEquipmentSlot_Weapon_/)),
+      placesAccessoires: Math.min(4, 2 + compte(/^UnlockEquipmentSlot_Accessory_/)),
+      importants: importants.length,
+    };
+  }
+  w.ItemContainerSaveData = null;
 
   // Guildes et bases.
   const guildeDe = {};
@@ -551,7 +718,7 @@ export async function lireMondePalworld(lire, fichiers) {
   const uids = new Set([...Object.keys(joueurs), ...Object.keys(parUid)]);
   resultat.joueurs = [...uids].map((uid) => {
     const j = joueurs[uid] || { uid, nom: "?", niveau: 1, exp: 0 };
-    return { ...j, ...(parUid[uid] || {}), pals: palsParJoueur[uid] || 0, guilde: guildeDe[uid] || null, meilleurs: equipes[uid] || [] };
+    return { ...j, ...(parUid[uid] || {}), pals: palsParJoueur[uid] || 0, guilde: guildeDe[uid] || null, meilleurs: equipes[uid] || [], fiche: fiches[uid] || null };
   }).sort((a, b) => b.niveau - a.niveau || b.exp - a.exp);
   return resultat;
 }

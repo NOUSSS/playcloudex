@@ -2412,11 +2412,41 @@ namespace SurvieGifi
             finally { sondageEnCours = false; }
         }
 
+        // Palworld : dans la liste des joueurs, l'avatar de chacun est son meilleur pal, comme sur la page du
+        // serveur (pas de skin dans ce jeu). Lu dans la vue publique du Worker (/public/joueurs, nom du
+        // joueur et espèce de son premier pal), une fois par génération du monde.
+        string palsLus;   // « <serveur>/<génération> » déjà lus
+        async void ChargerPalsJoueurs()
+        {
+            var s = actuel;
+            long generation = Json.Nombre(distant, "generation");
+            if (s == null || !s.Palworld || generation <= 0) return;
+            string cle = s.Id + "/" + generation;
+            if (palsLus == cle) return;
+            palsLus = cle;
+            try
+            {
+                var r = await Task.Run(() => Nuage.Appeler("GET", "/public/joueurs?id=" + Uri.EscapeDataString(s.Id), null, null, null, 60000, s.Code));
+                var pals = new Dictionary<string, object>();
+                foreach (var j in Json.Dicos(r.Donnees, "joueurs"))
+                {
+                    string nom = Json.Texte(j, "nom");
+                    var meilleurs = Json.Dicos(j, "meilleurs");
+                    string espece = meilleurs.Count > 0 ? Json.Texte(meilleurs[0], "espece") : null;
+                    if (!string.IsNullOrEmpty(nom) && espece != null && Regex.IsMatch(espece, "^[A-Za-z][A-Za-z0-9_]{0,60}$"))
+                        pals[nom.ToLowerInvariant()] = espece;
+                }
+                if (s == actuel) Poster(new Dictionary<string, object> { { "type", "palsJoueurs" }, { "serveur", s.Id }, { "pals", pals } });
+            }
+            catch (Exception) { if (palsLus == cle) palsLus = null; }   // réessayé au prochain sondage
+        }
+
         void MajDistant(Dictionary<string, object> d)
         {
             if (d == null || !d.ContainsKey("generation")) return;
             distant = d;
             if (actuel != null && !actuel.Sotf && !actuel.Palworld) SignalerDemandes(actuel.Id, d);
+            if (actuel != null && actuel.Palworld) ChargerPalsJoueurs();
             var h = Hebergeur();
             if (relais)
             {
@@ -3881,6 +3911,7 @@ namespace SurvieGifi
         {
             bool deja = Palworld.Installe();
             ChangerEtat(Etat.Synchro, deja ? "Mise à jour du serveur dédié Palworld…" : "Installation du serveur dédié Palworld (plusieurs Go, une seule fois)…");
+            string erreur;
             try
             {
                 await Task.Run(() => Palworld.Installer(JournalUi, (t, f, n) => Ui(() => Progression(t, f, n))));
@@ -3893,12 +3924,14 @@ namespace SurvieGifi
                     Journal("[Appli] Serveur dédié pas mis à jour (" + ex.Message + ") : il se lance dans sa version actuelle.");
                     return true;
                 }
-                Journal("[Appli] Le serveur dédié Palworld n'a pas pu s'installer : " + ex.Message);
-                await Liberer(false);
-                ChangerEtat(Etat.Arrete, "Le serveur dédié Palworld n'a pas pu s'installer (" + ex.Message + "). Réessaie dans un moment.");
-                return false;
+                erreur = ex.Message;
             }
             finally { Progression(null, 0, 0); }
+            // Hors du catch : C# 5 (csc du .NET Framework) n'y permet pas d'await.
+            Journal("[Appli] Le serveur dédié Palworld n'a pas pu s'installer : " + erreur);
+            await Liberer(false);
+            ChangerEtat(Etat.Arrete, "Le serveur dédié Palworld n'a pas pu s'installer (" + erreur + "). Réessaie dans un moment.");
+            return false;
         }
 
         void LancerPalworld()
