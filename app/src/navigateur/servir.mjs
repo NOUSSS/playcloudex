@@ -1,6 +1,7 @@
 // Sert l'interface de Cloudex (app/ui) à un navigateur ordinaire, avec l'hôte factice
 // (hote-factice.js) à la place du C#. Usage : node app/src/navigateur/servir.mjs [port]
-// puis http://localhost:8137/ (?vide : écran du premier lancement) ; /refonte/ : pistes de refonte.
+// puis http://localhost:8137/ (?vide : écran du premier lancement) ; /refonte/ : pistes de refonte ;
+// ?jeux=A|B|C|D : variantes pour reconnaître le jeu de chaque serveur.
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join, dirname, extname, normalize } from "node:path";
@@ -18,6 +19,11 @@ createServer(async (req, res) => {
       res.writeHead(200, { "content-type": types[".js"] });
       return res.end(await readFile(join(ici, "hote-factice.js")));
     }
+    // Prototype « reconnaître les jeux » : /?jeux=A|B|C|D (variantes.js habille la vraie interface).
+    if (chemin === "/jeux/variantes.js") {
+      res.writeHead(200, { "content-type": types[".js"] });
+      return res.end(await readFile(join(ici, "jeux", "variantes.js")));
+    }
     // Pistes de refonte (prototype cliquable, aucun hôte) : /refonte/
     if (chemin === "/refonte" || chemin === "/refonte/") {
       res.writeHead(200, { "content-type": types[".html"] });
@@ -27,7 +33,8 @@ createServer(async (req, res) => {
     if (!fichier.startsWith(ui)) throw new Error("hors de app/ui");
     let corps = await readFile(fichier);
     if (extname(fichier) === ".html")
-      corps = corps.toString("utf8").replace("<head>", '<head>\n<script src="/hote-factice.js"></script>');
+      corps = corps.toString("utf8").replace("<head>", '<head>\n<script src="/hote-factice.js"></script>'
+        + (new URL(req.url, "http://x").searchParams.get("jeux") ? '\n<script src="/jeux/variantes.js"></script>' : ""));
     res.writeHead(200, { "content-type": types[extname(fichier)] || "application/octet-stream" });
     res.end(corps);
   } catch {
