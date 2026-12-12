@@ -1969,7 +1969,10 @@ export class Coordinateur {
   }
 
   // Une connexion Java par le relais : entre-t-elle ? Sinon, la demande attend dans les applis.
-  entree(s, pseudo, ip) {
+  // « sansDemande » (dit par l'aiguilleur) : connexion par l'IP nue du relais ou depuis une IP qui
+  // essaie plusieurs serveurs à la suite (robot qui balaie les ports) : elle entre si elle est
+  // connue, sinon refusée sans créer de demande dans les applis.
+  entree(s, pseudo, ip, sansDemande) {
     const a = s.acces, t = Date.now(), cle = pseudo.toLowerCase();
     if (!a.actif) return { entre: true };
     const j = a.joueurs[cle];
@@ -1988,6 +1991,7 @@ export class Coordinateur {
     if (a.applis[ip]) return accepter("appli");
     if (j && j.ips && j.ips[ip]) { j.ips[ip] = t; return { entre: true }; }
     if (a.ipsRefusees[ip]) return { entre: false, raison: "refuse" };
+    if (sansDemande && !a.demandes[cle]) return { entre: false, raison: "adresse" };
     const avant = a.demandes[cle];
     // Une seule demande par connexion : un autre pseudo depuis la même IP remplace la précédente.
     for (const [k, d] of Object.entries(a.demandes)) if (k !== cle && d.ip === ip) delete a.demandes[k];
@@ -2021,7 +2025,7 @@ export class Coordinateur {
 
       // Par le relais (routesGarde) : un joueur Java se connecte.
       case "/relais/entree": {
-        const r = this.entree(s, texte(corps.pseudo, 16), texte(corps.ip, 45));
+        const r = this.entree(s, texte(corps.pseudo, 16), texte(corps.ip, 45), corps.sansDemande === true);
         await this.sauver();
         return json(r);
       }
