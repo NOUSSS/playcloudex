@@ -881,6 +881,9 @@ namespace SurvieGifi
         {
             if (dossierLocal && Local != null && Local.Generation == generationBase && Manifeste.Identiques(envoi.Fichiers, Local.Fichiers))
                 return Local;
+            // Jamais une génération sans monde par-dessus un monde : chaque PC effacerait le sien en la recevant.
+            if (!AUnMonde(envoi.Fichiers) && Local != null && AUnMonde(Local.Fichiers))
+                throw new Exception("le dossier du serveur n'a plus de monde sur ce PC : rien n'est envoyé");
             var corps = new Dictionary<string, object>
             {
                 { "jeton", jeton }, { "base", generationBase }, { "fichiers", Manifeste.FichiersJson(envoi.Fichiers) }
@@ -921,6 +924,9 @@ namespace SurvieGifi
         // Met ce PC à jour avec une génération du cloud.
         public void Recuperer(Dictionary<string, Fichier> fichiers, Manifeste m)
         {
+            // Une génération sans monde n'efface jamais le monde de ce PC.
+            if (!AUnMonde(m.Fichiers) && AUnMonde(fichiers))
+                throw new Exception("la dernière version du cloud n'a pas de monde : rien n'est changé sur ce PC (reviens à une sauvegarde dans « Gérer », ou préviens l'admin)");
             Arbre.Filtrer(m);
             var aTelecharger = m.Fichiers.Where(e =>
             {
@@ -957,6 +963,38 @@ namespace SurvieGifi
     {
         public const string NomExe = Chemins.NomAppli + ".exe";
         public static readonly string[] AnciensNomsExe = { "Serveurs de jeu.exe", "Serveur Minecraft.exe" };
+        // Sans eux l'appli ne se lance pas ou n'héberge pas. Appliquer efface de chaque PC ce que la
+        // version publiée n'a pas : une version sans l'un d'eux (dossier incomplet, fichier mis en
+        // quarantaine par l'antivirus) le retirerait donc à tout le monde. Publier la refuse.
+        public static readonly string[] Indispensables =
+        {
+            NomExe, InterfaceAppli, "app/java/bin/java.exe", "app/playit/playitd.exe", "app/playit/rathole.exe",
+            "app/bin/Microsoft.Web.WebView2.Core.dll", "app/bin/Microsoft.Web.WebView2.WinForms.dll"
+        };
+        const string InterfaceAppli = "app/ui/index.html";
+
+        // Les fichiers indispensables absents d'une liste de chemins (« / », casse indifférente).
+        public static List<string> Manquants(IEnumerable<string> chemins)
+        {
+            var presents = new HashSet<string>(chemins, StringComparer.OrdinalIgnoreCase);
+            return Indispensables.Where(i => !presents.Contains(i)).ToList();
+        }
+
+        // Nettement moins de fichiers que la version en ligne (plus d'un sur dix en moins) : le dossier
+        // de ce PC est sans doute incomplet (Java à moitié là, dossier de l'interface vidé…).
+        public static bool ChuteNette(int ici, int enLigne)
+        {
+            return enLigne > 0 && (long)ici * 10 < (long)enLigne * 9;
+        }
+
+        // Ce qui manque à une version du cloud pour être installée sans casser ce PC : seulement l'exe
+        // et l'interface, qui existeront toujours (une liste plus longue bloquerait les mises à jour
+        // le jour où un autre fichier disparaît pour de bon). Vide si tout va bien.
+        public static List<string> ManquantsPourInstaller(IEnumerable<string> chemins)
+        {
+            var presents = new HashSet<string>(chemins, StringComparer.OrdinalIgnoreCase);
+            return new[] { NomExe, InterfaceAppli }.Where(i => !presents.Contains(i)).ToList();
+        }
 
         // Cet exe tourne sous un ancien nom (raccourci, ou juste après la mise à jour qui l'a renommé).
         public static bool SousAncienNom()
@@ -1051,6 +1089,10 @@ namespace SurvieGifi
         {
             var m = Manifeste.Depuis(donnees);
             long version = Json.Nombre(donnees, "version");
+            // Avant de toucher à quoi que ce soit : une version sans exe ou sans interface viderait ce PC.
+            var absents = ManquantsPourInstaller(m.Fichiers.Keys);
+            if (absents.Count > 0)
+                throw new Exception("la version " + version + " du cloud est incomplète (sans " + string.Join(", ", absents) + ") : rien n'est changé sur ce PC");
             foreach (var ancien in AnciensNomsExe) m.Fichiers.Remove(ancien);   // pour les versions d'avant les changements de nom, voir Publier
             var arbre = Arbre();
             int exclus = arbre.Filtrer(m);
@@ -1086,17 +1128,28 @@ namespace SurvieGifi
 
         // « Cloudex.exe --publier-appli » : envoie cette version de l'appli dans le cloud.
         // Demande la clé d'admin (app\src\cle-admin.txt), qui n'est jamais partagée.
-        public static long Publier(Action<string> journal)
+        // malgreTout (« --publier-appli --moins-de-fichiers ») : accepte nettement moins de fichiers
+        // que la version en ligne (changement voulu) ; les fichiers indispensables restent exigés.
+        public static long Publier(Action<string> journal, bool malgreTout = false)
         {
-            string admin = File.ReadAllText(Chemins.CleAdmin).Trim();
             var arbre = Arbre();
             var fichiers = arbre.Analyser(null);
+            // Avant même de lire la clé d'admin : un dossier incomplet ne publie rien.
+            var manquants = Manquants(fichiers.Keys);
+            if (manquants.Count > 0)
+                throw new Exception("il manque " + string.Join(", ", manquants) + " dans ce dossier (antivirus ? dossier incomplet ?) : rien n'est publié");
+            string admin = File.ReadAllText(Chemins.CleAdmin).Trim();
             // Le même exe sous les anciens noms, les seuls que les versions 29 et d'avant mettent à jour.
             Fichier exe;
             if (fichiers.TryGetValue(NomExe, out exe))
                 foreach (var ancien in AnciensNomsExe) fichiers[ancien] = exe;
             var distant = Nuage.Appeler("GET", "/appli", null, "appli", admin);
-            var connus = Manifeste.Depuis(distant.Donnees).Hashes();
+            if (!distant.Ok) throw new Exception("le cloud ne dit pas quelle version est en ligne (" + distant.Brut + ") : rien n'est publié");
+            var enLigne = Manifeste.Depuis(distant.Donnees);
+            if (!malgreTout && ChuteNette(fichiers.Count, enLigne.Fichiers.Count))
+                throw new Exception("ce dossier n'a que " + fichiers.Count + " fichiers, la version en ligne en a " + enLigne.Fichiers.Count
+                    + " : rien n'est publié. Si c'est voulu : \"" + NomExe + "\" --publier-appli --moins-de-fichiers");
+            var connus = enLigne.Hashes();
             var aEnvoyer = fichiers.Where(e => !connus.Contains(e.Value.H)).GroupBy(e => e.Value.H).Select(g => g.First()).ToList();
             journal("Publication de l'appli : " + fichiers.Count + " fichiers, " + aEnvoyer.Count + " à envoyer.");
             string dossier = Path.Combine(Path.GetTempPath(), "survie-gifi-publication");

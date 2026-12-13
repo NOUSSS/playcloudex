@@ -113,6 +113,12 @@ async function manquants(seau, prefixe, hashes) {
   return absents;
 }
 
+// Même règle que SynchroServeur.AUnMonde de l'appli : un dossier « world » (Minecraft), la
+// sauvegarde d'une partie de Sons of the Forest ou le Level.sav d'un monde Palworld.
+function aUnMonde(fichiers) {
+  return Object.keys(fichiers || {}).some((k) => /^world\//i.test(k) || /^monde\/SaveData\.zip$/i.test(k) || /^Level\.sav$/i.test(k));
+}
+
 function hashesDe(manifeste) {
   return new Set(Object.values((manifeste && manifeste.fichiers) || {}).map((f) => f.h));
 }
@@ -1050,6 +1056,7 @@ async function mondeMinecraft(env, id, fichiers) {
   if (!nomMonde) return resultat;
   try {
     const niveau = fichiers[nomMonde + "/level.dat"] && await octetsDuMonde(env, id, fichiers[nomMonde + "/level.dat"].h);
+    if (fichiers[nomMonde + "/level.dat"] && !niveau) resultat.partiel = true;
     const data = niveau && (lireNbt(await gunzip(niveau)) || {}).Data;
     if (data) resultat.monde = {
       jour: Number.isFinite(data.DayTime) ? Math.floor(data.DayTime / 24000) + 1 : null,
@@ -1064,8 +1071,9 @@ async function mondeMinecraft(env, id, fichiers) {
       const c = o && ((lireNbt(await gunzip(o)) || {}).data || {})["minecraft:overworld"];
       if (c && Number.isFinite(c.total_ticks) && c.total_ticks > 0) resultat.monde.jour = Math.floor(c.total_ticks / 24000) + 1;
     }
-  } catch (e) {}
+  } catch (e) { resultat.partiel = true; }
   const cache = fichiers["usercache.json"] ? await jsonDuMonde(env, id, fichiers["usercache.json"].h) : null;
+  if (fichiers["usercache.json"] && !cache) resultat.partiel = true;
   const noms = {};
   for (const e of Array.isArray(cache) ? cache : []) {
     if (e && typeof e.uuid === "string" && typeof e.name === "string") {
@@ -1081,6 +1089,7 @@ async function mondeMinecraft(env, id, fichiers) {
     .sort((x, y) => (noms[y.uuid].derniere || 0) - (noms[x.uuid].derniere || 0))
     .slice(0, JOUEURS_PUBLICS_MAX);
   const stats = await Promise.all(liste.map((j) => jsonDuMonde(env, id, j.h)));
+  if (stats.some((x) => !x)) resultat.partiel = true;
   resultat.joueurs = liste.map((j, i) => ({
     // Joueurs Bedrock (Floodgate) : uuid en 00000000-0000-0000-…, pseudo précédé d'un point.
     nom: noms[j.uuid].nom, uuid: j.uuid, bedrock: j.uuid.startsWith("00000000-0000-0000-"),
@@ -1148,12 +1157,20 @@ function fichePalworld(j) {
 // génération (palworld.js). Jusqu'à ~50 Mo à décompresser : fait une fois par génération (cache).
 // fiches : le détail de chaque joueur, gardé avec le reste mais servi seulement par /public/joueur.
 async function mondePalworld(env, id, fichiers) {
-  const lire = async (chemin) => (fichiers[chemin] ? octetsDuMonde(env, id, fichiers[chemin].h) : null);
+  // partiel : un fichier listé dans la génération n'a pas pu être lu (voir joueursPublics).
+  let partiel = false;
+  const lire = async (chemin) => {
+    if (!fichiers[chemin]) return null;
+    const o = await octetsDuMonde(env, id, fichiers[chemin].h);
+    if (!o) partiel = true;
+    return o;
+  };
   let w;
   try { w = await lireMondePalworld(lire, fichiers); }
   catch (e) { return { joueurs: [], erreur: "lecture" }; }
   const connus = new Set(w.joueurs.map((j) => j.uid));
   return {
+    ...(partiel ? { partiel: true } : {}),
     nomMonde: w.nomMonde || null,
     jour: Number.isFinite(w.jour) ? w.jour : null,
     joueurs: w.joueurs.slice(0, 64).map((j) => ({
@@ -1197,7 +1214,18 @@ async function mondePalworld(env, id, fichiers) {
 }
 
 // Les joueurs, lus dans la génération courante : gardés en cache par génération (elle ne change
-// plus une fois publiée).
+// plus une fois publiée). Une lecture douteuse (erreur, fichier listé mais illisible, génération
+// sans manifeste) n'est gardée qu'une minute : assez pour ne pas relire un gros monde à chaque
+// appel, pas assez pour qu'une panne d'un instant dure toute la génération.
+const GARDE_LECTURE = 604800, GARDE_DOUTE = 60;
+// Lectures en cours dans cette instance, par clé de cache : deux demandes arrivées ensemble sur une
+// génération pas encore lue (la liste et une fiche, à l'ouverture de la page) partagent la même
+// lecture. Un monde Palworld prend près de 64 Mo le temps d'être lu : deux à la fois dépassent la
+// mémoire d'un Worker. Si la lecture partagée ne revient pas (la demande qui l'a lancée a été
+// coupée, sans passer par son « finally »), celle qui attend la retire de la table après
+// ATTENTE_LECTURE et lit à sa place, inscrite à son tour : les suivantes partagent sa lecture.
+const lecturesEnCours = new Map();
+const ATTENTE_LECTURE = 20000;
 async function joueursPublics(env, id, s) {
   const stub = env.COORD.get(env.COORD.idFromName(id));
   const v = await stub.fetch(new Request("https://coordinateur/etat", { headers: { "x-salon": id } })).then((r) => r.json());
@@ -1208,12 +1236,32 @@ async function joueursPublics(env, id, s) {
     const deja = await cache.match(cle);
     if (deja) return deja.json();
   }
-  let resultat = { generation: v.generation, jeu, joueurs: [] };
-  const m = v.generation ? await lireJson(env.SEAU, id + "/mondes/" + v.generation + ".json") : null;
-  if (m) Object.assign(resultat, jeu === "sotf" ? await partieSotf(env, id, m.fichiers || {})
-    : jeu === "palworld" ? await mondePalworld(env, id, m.fichiers || {}) : await mondeMinecraft(env, id, m.fichiers || {}));
-  if (cache) await cache.put(cle, new Response(JSON.stringify(resultat), { headers: { "cache-control": "max-age=604800" } }));
-  return resultat;
+  const lire = async () => {
+    let resultat = { generation: v.generation, jeu, joueurs: [] };
+    const m = v.generation ? await lireJson(env.SEAU, id + "/mondes/" + v.generation + ".json") : null;
+    if (m) Object.assign(resultat, jeu === "sotf" ? await partieSotf(env, id, m.fichiers || {})
+      : jeu === "palworld" ? await mondePalworld(env, id, m.fichiers || {}) : await mondeMinecraft(env, id, m.fichiers || {}));
+    const doute = (v.generation && !m) || resultat.erreur || resultat.partiel;
+    if (cache) await cache.put(cle, new Response(JSON.stringify(resultat), { headers: { "cache-control": "max-age=" + (doute ? GARDE_DOUTE : GARDE_LECTURE) } }));
+    return resultat;
+  };
+  const lancer = async () => {
+    const lecture = lire();
+    lecturesEnCours.set(cle, lecture);
+    try { return await lecture; }
+    finally { if (lecturesEnCours.get(cle) === lecture) lecturesEnCours.delete(cle); }
+  };
+  const autre = lecturesEnCours.get(cle);
+  if (!autre) return lancer();
+  let minuterie;
+  const trop = new Promise((fini) => { minuterie = setTimeout(() => fini(null), ATTENTE_LECTURE); });
+  const r = await Promise.race([autre.catch(() => null), trop]);
+  clearTimeout(minuterie);
+  if (r) return r;
+  // La lecture partagée n'est pas revenue (demande coupée : son « finally » ne tourne jamais) :
+  // elle ne retient plus les suivantes. Si une autre demande a déjà pris sa place, on lit sans s'inscrire.
+  if (lecturesEnCours.get(cle) === autre) lecturesEnCours.delete(cle);
+  return lecturesEnCours.has(cle) ? lire() : lancer();
 }
 
 // Texte d'un composant de texte Minecraft (chaîne, JSON ou compound NBT), sans mise en forme.
@@ -2419,6 +2467,9 @@ export class Coordinateur {
       const fichiers = corps.fichiers || {};
       if (!manifesteValide(fichiers)) { reponse = json({ ok: false, erreur: "chemins" }, 400); return; }
       const avant = s.generation ? await lireJson(this.env.SEAU, salon + "/mondes/" + s.generation + ".json") : null;
+      // Une génération sans monde ne remplace jamais une génération qui en a un : chaque PC
+      // effacerait le sien en la récupérant (dossier du serveur disparu chez celui qui publie).
+      if (avant && aUnMonde(avant.fichiers) && !aUnMonde(fichiers)) { reponse = json({ ok: false, erreur: "monde-absent" }, 400); return; }
       const connus = hashesDe(avant);
       const nouveaux = [...hashesDe({ fichiers })].filter((h) => !connus.has(h));
       const absents = await manquants(this.env.SEAU, salon + "/objets/", nouveaux);

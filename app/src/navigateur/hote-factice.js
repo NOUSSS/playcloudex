@@ -192,6 +192,9 @@
     copier(m) { if (navigator.clipboard && m.texte) navigator.clipboard.writeText(m.texte).catch(() => {}); },
   };
 
+  // Pour les bancs (app/src/tests/banc-interface.mjs) : renvoyer l'état, ou poster un message à la page.
+  window.hoteFactice = { poster, envoyerEtat };
+
   window.chrome = window.chrome || {};
   window.chrome.webview = {
     addEventListener(type, f) { if (type === "message") ecouteurs.push(f); },

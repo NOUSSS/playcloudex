@@ -1,0 +1,179 @@
+// Banc de l'interface de l'appli (app/ui/index.html) dans Chromium, avec l'hôte factice
+// (app/src/navigateur) : aucun réseau hors de cette machine, rien n'est lancé.
+// Prérequis : Playwright et son Chromium (pas dans le dépôt). Usage : node banc-interface.mjs <dépôt>
+import { spawn } from "node:child_process";
+import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
+const { chromium } = createRequire(import.meta.url)("playwright");
+
+const depot = process.argv[2];
+const port = 8100 + Math.floor(Math.random() * 800);
+const serveur = spawn(process.execPath, [depot + "/app/src/navigateur/servir.mjs", String(port)], { stdio: ["ignore", "pipe", "inherit"] });
+await new Promise((ok) => serveur.stdout.once("data", ok));
+const navigateur = await chromium.launch();
+let reussis = 0, rates = 0;
+const verifier = (nom, bon, detail) => {
+  console.log((bon ? "OK   " : "ECHEC") + " " + nom + (bon || !detail ? "" : " : " + detail));
+  bon ? reussis++ : rates++;
+};
+
+// Une page sur l'interface : tout ce qui n'est pas cette machine est coupé (polices, images du site).
+async function ouvrir(requete, largeur = 1000, hauteur = 820) {
+  const page = await navigateur.newPage({ viewport: { width: largeur, height: hauteur } });
+  await page.route("**/*", (r) => (new URL(r.request().url()).hostname === "localhost" ? r.continue() : r.abort()));
+  await page.goto("http://localhost:" + port + "/" + requete);
+  await page.waitForSelector("#cadre[data-vue]");
+  // Les actions envoyées à l'hôte, pour les relire.
+  await page.evaluate(() => {
+    window.actionsEnvoyees = [];
+    const hote = window.chrome.webview, envoi = hote.postMessage.bind(hote);
+    hote.postMessage = (m) => { window.actionsEnvoyees.push(m); envoi(m); };
+  });
+  return page;
+}
+const actions = (page, nom) => page.evaluate((n) => window.actionsEnvoyees.filter((m) => m.action === n), nom);
+// Le même état renvoyé par l'hôte, comme le sondage du cloud ou une progression.
+const memeEtat = async (page) => { await page.evaluate(() => window.hoteFactice.envoyerEtat()); await page.waitForTimeout(50); };
+
+try {
+  // ---- Bandeaux : un état identique ne doit pas remplacer les boutons ----
+  {
+    const page = await ouvrir("");
+    const accepter = page.locator("#bandeaux button", { hasText: "Accepter" }).first();
+    await accepter.waitFor();
+    const boite = await accepter.boundingBox();
+    await page.mouse.move(boite.x + boite.width / 2, boite.y + boite.height / 2);
+    await page.mouse.down();
+    await memeEtat(page);
+    await page.mouse.up();
+    await page.waitForTimeout(50);
+    verifier("bandeau : le clic à cheval sur un état identique part quand même", (await actions(page, "acces")).length === 1);
+    await page.close();
+  }
+  {
+    const page = await ouvrir("");
+    const refuser = page.locator("#bandeaux button", { hasText: "Refuser" }).first();
+    await refuser.focus();
+    await memeEtat(page);
+    verifier("bandeau : le focus clavier reste sur le bouton après un état identique",
+      await page.evaluate(() => document.activeElement && document.activeElement.textContent === "Refuser"));
+    await page.close();
+  }
+  {
+    // Un état qui change vraiment les bandeaux doit, lui, être affiché.
+    const page = await ouvrir("");
+    await page.locator("#bandeaux button", { hasText: "Accepter" }).first().click();
+    await page.waitForTimeout(100);
+    verifier("bandeau : une demande traitée disparaît", (await page.locator("#bandeaux button", { hasText: "Accepter" }).count()) === 0);
+    await page.close();
+  }
+
+  // ---- Sauvegardes : la liste n'est refaite que si elle change ----
+  {
+    const page = await ouvrir("?s=test");
+    await page.click("#btnGerer");
+    const t = Date.now();
+    const liste = { type: "sauvegardes", serveur: "test", taillePc: 52428800, liste: [
+      { id: "g42", date: t - 3600000, par: "Tom", cloud: true, actuelle: true },
+      { id: "g41", date: t - 7200000, par: "Kenzo92", cloud: true, actuelle: false },
+    ] };
+    await page.evaluate((m) => window.hoteFactice.poster(m), liste);
+    const revenir = page.locator("#svListe button", { hasText: "Revenir ici" }).first();
+    await revenir.waitFor();
+    const boite = await revenir.boundingBox();
+    await page.mouse.move(boite.x + boite.width / 2, boite.y + boite.height / 2);
+    await page.mouse.down();
+    await memeEtat(page);
+    await page.mouse.up();
+    await page.waitForTimeout(50);
+    verifier("sauvegardes : le clic sur « Revenir ici » à cheval sur un état ouvre la confirmation",
+      await page.evaluate(() => !document.getElementById("modal").hidden));
+    await page.close();
+  }
+
+  // ---- Serveur affiché changé sans la page (lien du site, serveur supprimé) : « Gérer » et les fenêtres se ferment ----
+  {
+    // Ce que fait l'appli quand le site ouvre cloudex://serveur/<id> : elle affiche cet autre serveur.
+    const lienDuSite = async (page, id) => {
+      await page.evaluate((i) => window.chrome.webview.postMessage({ action: "choisir", id: i }), id);
+      await page.waitForFunction((nom) => document.title.endsWith(nom), "Créatif");
+    };
+    // Le dernier état reçu, pour en renvoyer un sans serveur (le dernier vient d'être supprimé).
+    const garderEtats = (page) => page.evaluate(() => window.chrome.webview.addEventListener("message", (ev) => { if (ev.data.type === "etat") window.dernierEtat = ev.data; }));
+    const ouvert = (page, id) => page.evaluate((i) => !document.getElementById(i).hidden, id);
+
+    let page = await ouvrir("?s=test");
+    await page.click("#btnGerer");
+    await lienDuSite(page, "creatif");
+    verifier("Gérer : se ferme quand un autre serveur s'affiche", !(await ouvert(page, "feuille")));
+    await page.close();
+
+    page = await ouvrir("?s=test");
+    await garderEtats(page);
+    await memeEtat(page);
+    await page.click("#btnGerer");
+    await page.evaluate(() => window.hoteFactice.poster(Object.assign({}, window.dernierEtat, { serveur: null, serveurs: [] })));
+    await page.waitForFunction(() => !document.getElementById("accueil").hidden);
+    verifier("Gérer : se ferme quand il n'y a plus de serveur", !(await ouvert(page, "feuille")));
+    await page.close();
+
+    page = await ouvrir("?s=test");
+    await page.click("#btnGerer");
+    await page.click("#ongletReglages");
+    await page.click("#btnSupprimer");
+    const titre = await page.textContent("#modalTitre");
+    await lienDuSite(page, "creatif");
+    verifier("fenêtre : « " + titre + " » se ferme quand un autre serveur s'affiche", !(await ouvert(page, "modal")));
+    await page.close();
+
+    // Les fenêtres qui ne parlent pas du serveur affiché restent.
+    page = await ouvrir("?s=test");
+    await page.evaluate(() => window.hoteFactice.poster({ type: "pseudo", actuel: "" }));
+    await page.waitForSelector("#modal:not([hidden])");
+    await lienDuSite(page, "creatif");
+    verifier("fenêtre : le pseudo demandé reste quand un autre serveur s'affiche", await ouvert(page, "modal"));
+    await page.close();
+
+    page = await ouvrir("?s=test");
+    await page.evaluate(() => window.hoteFactice.poster({ type: "serveurSupprime", id: "foret", nom: "La forêt" }));
+    await page.waitForSelector("#modal:not([hidden])");
+    await lienDuSite(page, "creatif");
+    verifier("fenêtre : « Serveur supprimé » reste quand un autre serveur s'affiche", await ouvert(page, "modal"));
+    await page.close();
+
+    // Les actions qui visent le serveur affiché disent lequel.
+    page = await ouvrir("?s=test");
+    await page.click("#btnGerer");
+    const t = Date.now();
+    await page.evaluate((m) => window.hoteFactice.poster(m), { type: "sauvegardes", serveur: "test", taillePc: 0, liste: [
+      { id: "g:42", date: t - 3600000, par: "Tom", cloud: true, actuelle: true },
+      { id: "g:41", date: t - 7200000, par: "Kenzo92", cloud: true, actuelle: false },
+    ] });
+    await page.locator("#svListe button", { hasText: "Revenir ici" }).first().click();
+    await page.locator("#modalBoutons button", { hasText: "Revenir à cette sauvegarde" }).click();
+    const retours = await actions(page, "revenir");
+    verifier("action : « revenir » dit pour quel serveur", retours.length === 1 && retours[0].pour === "test" && retours[0].id === "g:41", JSON.stringify(retours));
+    await page.click("#ongletReglages");
+    await page.click("#btnSupprimer");
+    await page.locator("#modalBoutons button", { hasText: "Supprimer" }).click();
+    const suppressions = await actions(page, "supprimerServeur");
+    verifier("action : « supprimerServeur » dit pour quel serveur", suppressions.length === 1 && suppressions[0].pour === "test", JSON.stringify(suppressions));
+    await page.close();
+
+    // Côté appli (lu dans la source, rien n'est compilé ici) : chaque action de la liste existe, et le refus aussi.
+    page = await ouvrir("?s=test");
+    const source = await page.evaluate(async () => (await fetch("/")).text());
+    const liste = (/const ACTIONS_DU_SERVEUR = \[([^\]]*)\]/.exec(source) || ["", ""])[1].match(/"[a-zA-Z]+"/g) || [];
+    const appli = readFileSync(depot + "/app/src/Cloudex.cs", "utf8");
+    const absentes = liste.filter((a) => !appli.includes("case " + a + ":"));
+    verifier("appli : les actions du serveur affiché sont connues de Cloudex.cs, qui refuse celles d'un autre",
+      liste.length >= 10 && absentes.length === 0 && appli.includes('Json.Texte(message, "pour")') && appli.includes("void RefuserAutreServeur("),
+      liste.length + " action(s) dans la page" + (absentes.length ? ", inconnues : " + absentes.join(", ") : ""));
+    await page.close();
+  }
+} finally {
+  await navigateur.close();
+  serveur.kill();
+}
+console.log("\n" + reussis + " réussis, " + rates + " en échec");
+process.exit(rates ? 1 : 0);
