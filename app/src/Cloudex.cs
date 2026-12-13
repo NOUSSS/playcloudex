@@ -2641,7 +2641,21 @@ namespace SurvieGifi
             {
                 var t = Arreter(qui + " a repris le serveur : reconnecte-toi, même adresse.");
             }
+            // Serveur déjà arrêté, envoi raté en attente d'un nouvel essai : il n'y aura plus d'essai
+            // (plus de jeton), le monde de ce PC est mis de côté tout de suite.
+            else if (envoiRate && etat == Etat.Arrete) MettreDeCoteApresPerte(alerte);
             EnvoyerEtat();
+        }
+
+        // Verrou perdu entre deux essais d'envoi (serveur arrêté, « envoi raté ») : le monde de ce PC
+        // est gardé dans « sauvegardes » et l'appli revient à l'arrêt, libre d'héberger de nouveau.
+        async void MettreDeCoteApresPerte(string fin)
+        {
+            ChangerEtat(Etat.Envoi, "Le monde de ce PC est gardé dans « sauvegardes »…");
+            try { await MettreDeCote(true); }
+            catch (Exception ex) { Journal("[Appli] Le monde de ce PC n'a pas pu être mis de côté : " + ex.Message); }
+            ChangerEtat(Etat.Arrete, fin);
+            if (fermetureDemandee) Close();
         }
 
         // Sons of the Forest, verrou perdu en pleine partie : la partie de ce PC est mise de côté
