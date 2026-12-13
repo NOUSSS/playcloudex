@@ -1566,21 +1566,22 @@ async function mortsPubliques(env, id, s, masques) {
 }
 
 // Fichier de région (.mca) : 1024 morceaux au plus, chacun compressé à part (zlib d'ordinaire).
-async function morceauxRegion(octets, avecIndex) {
+// Un morceau (chunk) à la fois : on ne garde jamais les 1024 morceaux décompressés en même temps
+// (des dizaines de Mo par région, plusieurs tuiles rendues ensemble dépassaient les 128 Mo du Worker).
+async function* morceauxRegion(octets) {
   const d = new DataView(octets.buffer, octets.byteOffset, octets.byteLength);
-  const sortie = [];
   for (let k = 0; k < 1024 && 4 * k + 4 <= octets.length; k++) {
     const loc = d.getUint32(4 * k), debut = (loc >>> 8) * 4096;
     if (!debut || debut + 5 > octets.length) continue;
     const longueur = d.getUint32(debut), sorte = octets[debut + 4];
     const brut = octets.subarray(debut + 5, debut + 4 + longueur);
+    let o = null;
     try {
-      const o = sorte === 2 ? new Uint8Array(await new Response(new Response(brut).body.pipeThrough(new DecompressionStream("deflate"))).arrayBuffer())
+      o = sorte === 2 ? new Uint8Array(await new Response(new Response(brut).body.pipeThrough(new DecompressionStream("deflate"))).arrayBuffer())
         : sorte === 1 ? await gunzip(brut) : sorte === 3 ? brut : null;
-      if (o) sortie.push(avecIndex ? { k, octets: o } : o);
     } catch (e) {}
+    if (o) yield { k, octets: o };
   }
-  return sortie;
 }
 
 // Sans prototype : DIMS[x] ne rend rien pour « constructor » ou « toString ».
@@ -1686,8 +1687,7 @@ function couleurBloc(nom, biome) {
 async function rendreRegion(octets, dim) {
   const T = 512, haut = new Int16Array(T * T).fill(-32768), pix = new Uint8Array(T * T * 4);
   const eauProf = new Uint8Array(T * T);
-  const morceaux = await morceauxRegion(octets, true);
-  for (const { k, octets: m } of morceaux) {
+  for await (const { k, octets: m } of morceauxRegion(octets)) {
     let n;
     try { n = lireNbt(m, true) || {}; } catch (e) { continue; }
     const statut = String(n.Status || "");
@@ -1862,11 +1862,39 @@ async function tuilePublique(env, id, s, url) {
   const entetes = { "content-type": "image/png", "cache-control": exacte ? "public, max-age=604800, immutable" : "no-store" };
   const deja = await env.SEAU.get(cle);
   if (deja) return new Response(deja.body, { headers: entetes });
-  const o = await octetsDuMonde(env, id, h);
-  if (!o) return json({ erreur: "absent" }, 404);
-  const image = await png(await rendreRegion(o, dim), 512, 512);
-  await env.SEAU.put(cle, image, { httpMetadata: { contentType: "image/png" } });
-  return new Response(image, { headers: entetes });
+  // Peu de rendus à la fois par instance : une carte en demande des dizaines d'un coup après un
+  // changement du monde, et ensemble ils dépassaient la mémoire du Worker (toutes les requêtes de
+  // l'instance échouaient alors, et la carte restait noire). Chacun fait ses propres appels (pas de
+  // promesse partagée entre requêtes) ; une tuile rendue pendant l'attente est reprise telle quelle.
+  const tour = await attendreTourDeRendu();
+  try {
+    const rendue = await env.SEAU.get(cle);
+    if (rendue) return new Response(rendue.body, { headers: entetes });
+    const o = await octetsDuMonde(env, id, h);
+    if (!o) return json({ erreur: "absent" }, 404);
+    const image = await png(await rendreRegion(o, dim), 512, 512);
+    await env.SEAU.put(cle, image, { httpMetadata: { contentType: "image/png" } });
+    return new Response(image, { headers: entetes });
+  } finally {
+    rendusActifs.delete(tour);
+  }
+}
+// Une requête coupée (visiteur parti) ne rend jamais sa place : passé RENDU_PERDU ms, elle compte
+// pour libre. L'attente se fait par minuterie, sans dépendre d'une autre requête.
+const RENDUS_MAX = 2, RENDU_PERDU = 30000, ATTENTE_RENDU = 60000;
+const rendusActifs = new Set();
+async function attendreTourDeRendu() {
+  const limite = Date.now() + ATTENTE_RENDU;
+  for (;;) {
+    const maintenant = Date.now();
+    for (const t of rendusActifs) if (maintenant - t.debut > RENDU_PERDU) rendusActifs.delete(t);
+    if (rendusActifs.size < RENDUS_MAX || maintenant > limite) {
+      const t = { debut: maintenant };
+      rendusActifs.add(t);
+      return t;
+    }
+    await new Promise((r) => setTimeout(r, 150));
+  }
 }
 
 // Repères notés à la main (maison, hub du Nether…) : <id>/reperes.json, lus par tous, changés
