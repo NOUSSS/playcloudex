@@ -183,9 +183,17 @@
     },
     code(m) { poster({ type: "codeResultat", ok: false, erreur: "pas dans l'aperçu du navigateur (code « " + m.texte + " »)" }); },
     joueurs(m) { poster({ type: "joueurs", serveur: actuel && actuel.id, erreur: "pas dans l'aperçu du navigateur" }); },
-    lien(m) { if (m.texte) window.open(m.texte, "_blank"); },
+    // Même filtre que OuvrirLien (Cloudex.cs) : un lien refusé là-bas se voit ici dans la console.
+    lien(m) {
+      const permis = /^https:\/\/([a-z0-9-]+\.)?cloudex\.com(\/[a-z0-9-]*)?(#joueur\/[A-Za-z0-9_.~%-]{1,120})?$/;
+      if (permis.test(m.url || "")) window.open(m.url, "_blank");
+      else console.warn("[hôte factice] lien refusé par le filtre de l'appli : " + m.url);
+    },
     copier(m) { if (navigator.clipboard && m.texte) navigator.clipboard.writeText(m.texte).catch(() => {}); },
   };
+
+  // Pour les bancs (app/src/tests/banc-interface.mjs) : renvoyer l'état, ou poster un message à la page.
+  window.hoteFactice = { poster, envoyerEtat };
 
   window.chrome = window.chrome || {};
   window.chrome.webview = {

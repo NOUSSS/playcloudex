@@ -1,0 +1,75 @@
+// Faux site pour le banc de la page d'un serveur (banc-page-site.mjs) : sert site/serveur.html à
+// /<id> et de fausses routes /api/ tenues en mémoire. Aucun appel extérieur, aucun secret.
+// Un id qui commence par « pal » est un monde Palworld, « absent » un serveur qui n'existe pas.
+// Usage : const { serveur, etat } = fauxSite("<dépôt>"); serveur.listen(port, "127.0.0.1");
+import http from "node:http";
+import fs from "node:fs";
+
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+const uuid = (i) => "00000000-0000-4000-8000-" + String(i).padStart(12, "0");
+const NOMS = ["Tom", "Kenzo", "Mae", "Lina", "Wwwwwwwwwwwwwwww", ".BedrockJoueur", "Sami", "Noa", "Ilyes", "Jade", "Leo", "Zoe"];
+const PALS = ["SheepBall", "PinkCat", "ChickenPal", "Anubis", "JetDragon"];
+
+export function fauxSite(depot) {
+  // Les heures ne bougent pas pendant un essai : la page écrit « il y a 10 min », qui ne doit pas
+  // changer entre deux lectures sans que l'essai l'ait voulu.
+  const T0 = Date.now();
+  // Ce que les essais changent : etat.echecs["/api/carte"] = 2 fait échouer les 2 prochains appels (502).
+  const etat = {
+    generation: 5, echecs: {}, appels: {}, enJeu: ["Tom", "Kenzo"], palIllisible: false,
+    adresses: { java: "survie.exemple.com", bedrock: "survie.wdn.gg" },
+    reperes: [{ id: "r1", nom: "Maison de Tom au bord du grand lac gelé", type: "maison", dim: "overworld", x: 120, y: 64, z: -340 }],
+  };
+  const vu = (i) => T0 - (i + 1) * 3600e3 - 600e3;
+  const joueursMc = () => ({ generation: etat.generation, jeu: "minecraft", monde: { version: "26.2", jour: 64 },
+    joueurs: NOMS.map((nom, i) => ({ uuid: uuid(i + 1), nom, bedrock: nom.startsWith("."), secondes: 90000 - i * 5000, morts: i, creatures: 1234 * (12 - i), km: 100 - i,
+      blocsMines: 50000 - i * 100, dragon: i === 0 ? 1 : 0, joueursTues: 0, derniere: vu(i) })) });
+  const joueursPal = () => (etat.palIllisible ? { generation: etat.generation, joueurs: [], erreur: "lecture" } : {
+    generation: etat.generation, jeu: "palworld", jour: 12, pals: { total: 240, especes: PALS },
+    joueurs: ["Jean Michel", "Maé", "Tom"].map((nom, i) => ({ uid: String(i + 1).repeat(32), nom, niveau: 40 - i, position: { x: 100 + i * 40, y: -200 }, derniere: vu(i),
+      plateforme: i ? "Steam" : "PS5", pals: 80, captures: 300, paldex: PALS, capturesParEspece: { SheepBall: 12 }, boss: 3, bossTours: 2, technologies: 50, zones: 10,
+      effigies: 5, donjons: 2, peche: 1, fabrique: 9, guilde: "g1", meilleurs: [{ espece: "Anubis", niveau: 45 }] })),
+    guildes: [{ id: "g1", nom: "Les potes", niveauBase: 12, bases: 2 }], bases: [{ nom: null, position: { x: 100, y: -200 }, guilde: "g1", objets: 420 }] });
+  const palFiche = (p) => ({ espece: p, niveau: 50, surnom: null, genre: "m", etoiles: 4, alpha: true, place: 0, confiance: 5,
+    stats: { pv: 12345, attaque: 1234, defense: 1099, travail: 170 }, ames: { pv: 20, attaque: 20, defense: 20, travail: 20 },
+    passifs: [{ id: "a", nom: "Légende", rang: 4, effet: "Attaque +20 %" }, { id: "b", nom: "Musclé", rang: 2, effet: "Efficacité au travail +30 %" }],
+    attaques: [{ id: "x", nom: "Colère du dragon ancestral", element: 8, puissance: 150 }], travail: [[4, 4], [11, 2]] });
+  const fichePal = () => ({ equipe: PALS.map((p, i) => ({ ...palFiche(p), place: i })), meilleurs: [palFiche("Anubis")],
+    inventaire: { armure: { objets: [] }, armes: { objets: [] }, nourriture: { places: 5, objets: [] }, placesAccessoires: 2, placesArmes: 4, argent: 123456, importants: 3,
+      sac: { places: 42, objets: Array.from({ length: 42 }, (_, i) => ({ s: i, n: 100 + i, id: "Wood", nom: "Lingot de métal raffiné au nom très long " + i, rarete: i % 5 })) } },
+    statuts: [["Vie", 10, 2], ["Endurance", 5, 0]] });
+  const ficheMc = () => ({ dimension: "overworld", mode: 0, pos: [120, 64, -340], vie: 17, faim: 14, niveau: 23, xp: 0.6, selection: 0,
+    equipement: { head: { id: "diamond_helmet", n: 1, ench: [["protection", 4]] } },
+    inventaire: Array.from({ length: 36 }, (_, i) => ({ slot: i, id: "diamond_sword", n: 1 + (i % 3), nom: i % 2 ? "L’épée légendaire de la bande des potes" : null,
+      ench: [["sharpness", 5], ["unbreaking", 3]], degats: 100 })) });
+  const json = (res, o, statut = 200) => { res.writeHead(statut, { "content-type": "application/json" }); res.end(JSON.stringify(o)); };
+  const page = (id) => fs.readFileSync(depot + "/site/serveur.html", "utf8").replace('<meta name="cloudex-serveur" content="">', '<meta name="cloudex-serveur" content="' + id + '">');
+
+  const serveur = http.createServer(async (req, res) => {
+    const u = new URL(req.url, "http://localhost");
+    const id = u.searchParams.get("id") || "";
+    const pal = id.startsWith("pal");
+    etat.appels[u.pathname] = (etat.appels[u.pathname] || 0) + 1;
+    if (etat.echecs[u.pathname] > 0) { etat.echecs[u.pathname]--; return json(res, { erreur: "serveurs" }, 502); }
+    if (u.pathname === "/api/serveur") {
+      if (id === "absent") return json(res, { erreur: "absent" }, 404);
+      return json(res, { id, nom: pal ? "Palpagos des potes" : "Survie des potes du lycée", jeu: pal ? "palworld" : "minecraft",
+        adresses: pal ? { palworld: "pal.exemple.com:19201" } : etat.adresses,
+        maintenant: T0, generation: etat.generation, majMonde: T0 - 6e5, parQui: "Tom", majPersonnages: 0,
+        hebergeur: { pseudo: "Tom", depuis: T0 - 4e6, etat: "enligne", joueurs: pal ? ["Tom"] : etat.enJeu, passage: null }, reserve: null,
+        envies: [{ pseudo: "Lina", quand: T0 - 6e4 }],
+        generations: Array.from({ length: 12 }, (_, i) => ({ generation: etat.generation - i, date: T0 - 6e5 - i * 5e6, par: i % 2 ? "Tom" : "Kenzo" })) });
+    }
+    if (u.pathname === "/api/joueurs") return json(res, pal ? joueursPal() : joueursMc());
+    if (u.pathname === "/api/joueur") return json(res, pal ? fichePal() : ficheMc());
+    if (u.pathname === "/api/progres") return json(res, { joueurs: NOMS.map((_, i) => ({ uuid: uuid(i + 1),
+      faits: [["story/root", 1], ["story/mine_stone", 1700000000000 + i], ["nether/root", 5], ["husbandry/plant_seed", 1700000000000]] })) });
+    if (u.pathname === "/api/carte") return json(res, { regions: { overworld: [[0, 0, "0123456789abcdef"], [-1, -1, "0123456789abcdee"]], the_nether: [], the_end: [] }, spawn: [0, 64, 0],
+      joueurs: NOMS.map((_, i) => ({ uuid: uuid(i + 1), pos: [i * 30, 64, i * -20], dim: "overworld", lit: { dim: "overworld", pos: [5, 64, 5] } })), reperes: etat.reperes });
+    if (u.pathname === "/api/reperes/droit") return json(res, { reconnu: false });
+    if (u.pathname.startsWith("/api/")) { res.writeHead(200, { "content-type": "image/png" }); return res.end(PNG); }
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    res.end(page(u.pathname.slice(1)));
+  });
+  return { serveur, etat, uuid };
+}

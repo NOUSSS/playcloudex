@@ -78,6 +78,10 @@ $meta = [ordered]@{
         # Images relayées pas encore en cache (pals, objets, carte de Palpagos, blocs) : à part des données.
         @{ type = 'ratelimit'; name = 'LIMITE_IMAGES'; namespace_id = '1095'; simple = @{ limit = 1200; period = 60 } }
     )
+    # CLE_SITE (repères sans code, partagée avec survie-gifi) n'est écrite nulle part sur ce PC :
+    # Cloudflare garde les secrets déjà là. Sans cette ligne, l'envoi l'efface.
+    # Secrets gardés : CLE_SITE
+    keep_bindings      = @('secret_text')
 }
 $fichierMeta = Join-Path $env:TEMP 'cloudex-site-meta.json'
 [IO.File]::WriteAllText($fichierMeta, ($meta | ConvertTo-Json -Depth 6 -Compress))
@@ -93,4 +97,13 @@ try {
 # Pas d'adresse workers.dev : le site ne se voit qu'à son domaine.
 Verifier (Json POST "$api/workers/scripts/$nom/subdomain" @{ enabled = $false; previews_enabled = $false }) 'Adresse workers.dev coupée' | Out-Null
 Verifier (Json PUT "$api/workers/domains" @{ environment = 'production'; hostname = $domaine; service = $nom; zone_id = $zone }) "Domaine $domaine" | Out-Null
+
+# Après l'envoi : ce que worker.js lit dans son environnement est bien là. Une liaison absente ne
+# fait pas d'erreur (le Worker s'en passe en silence) : on le dit ici.
+try {
+    $liaisons = (Verifier (Cf "$api/workers/scripts/$nom/settings") 'Liaisons').result.bindings | ForEach-Object { $_.name }
+    foreach ($attendue in @('SEAU', 'CODE_INVITATION', 'LIMITE', 'JEU', 'LIMITE_TABLEAU', 'LIMITE_IMAGES', 'CLE_SITE')) {
+        if ($liaisons -notcontains $attendue) { Write-Warning "Liaison $attendue absente du Worker $nom." }
+    }
+} catch { Write-Warning "Liaisons du Worker $nom non relues : $_" }
 Write-Host "En ligne : https://$domaine"

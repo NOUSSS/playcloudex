@@ -163,6 +163,15 @@ async function reponsePage(req, env, id, origine, chemin) {
 }
 const PAGES_RESERVEES = new Set(["telecharger", "api", "apercu.jpg", "index.html"]);
 
+// La source n'a pas donné l'image. Absente chez elle (404, 410) : c'est une réponse, gardée 24 h.
+// Tout le reste (panne, refus, page d'erreur à la place de l'image) peut être passager : 502 sans
+// rien garder, pour que la prochaine demande réessaie.
+function sansImage(statut) {
+  return statut === 404 || statut === 410
+    ? new Response(null, { status: 404, headers: { "Cache-Control": "public, max-age=86400" } })
+    : new Response(null, { status: 502, headers: { "Cache-Control": "no-store" } });
+}
+
 // Icône d'inventaire d'un bloc (coffre, terre cuite…), dessiné en 3D par le jeu : le rendu du wiki
 // Minecraft (« Invicon_<nom anglais>.png »), relayé ici parce que le wiki refuse d'être affiché sur
 // une autre origine. Gardé 30 jours dans le cache de Cloudflare ; seul un défaut de cache compte
@@ -185,8 +194,8 @@ async function icone(req, env, url) {
   const type = r.headers.get("Content-Type") || "";
   const reponse = r.ok && type.startsWith("image/png")
     ? new Response(r.body, { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=2592000", "X-Content-Type-Options": "nosniff" } })
-    : new Response(null, { status: 404, headers: { "Cache-Control": "public, max-age=86400" } });
-  await cache.put(cle, reponse.clone());
+    : sansImage(r.status);
+  if (reponse.status !== 502) await cache.put(cle, reponse.clone());
   return reponse;
 }
 
@@ -210,8 +219,8 @@ async function imagePaldb(req, env, cle, chemin) {
   const type = r.headers.get("Content-Type") || "";
   const reponse = r.ok && type.startsWith("image/webp")
     ? new Response(r.body, { headers: { "Content-Type": "image/webp", "Cache-Control": "public, max-age=2592000", "X-Content-Type-Options": "nosniff" } })
-    : new Response(null, { status: 404, headers: { "Cache-Control": "public, max-age=86400" } });
-  await cache.put(cle, reponse.clone());
+    : sansImage(r.status);
+  if (reponse.status !== 502) await cache.put(cle, reponse.clone());
   return reponse;
 }
 function iconePal(req, env, url) {
@@ -249,9 +258,19 @@ function tuilePalworld(req, env, url) {
     (arbre ? "treemap8" : "map8") + "/z" + z + "x" + x + "y" + y + ".webp");
 }
 
+// Une écriture ne vient que de la page elle-même : corps en JSON (une page d'un autre site ne peut pas
+// l'envoyer sans l'accord du navigateur) et origine égale à l'adresse servie, cloudex.exemple.com ou
+// l'adresse du serveur relayée par Caddy. Sans ça, une page piégée ouverte sur une connexion
+// reconnue changerait les repères sans code.
+function ecritureDeLaPage(req, url) {
+  const type = (req.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
+  return type === "application/json" && req.headers.get("Origin") === "https://" + (hoteRelaye(req) || url.host);
+}
+
 // Repères de la carte : changés depuis la page avec le code du serveur, passé au Worker des serveurs
 // (route /reperes, en-tête X-Code). 10 essais par minute et par IP, comme le code d'invitation.
-async function reperes(req, env) {
+async function reperes(req, env, url) {
+  if (!ecritureDeLaPage(req, url)) return json({ ok: false, erreur: "origine" }, 400);
   if (!env.JEU) return json({ erreur: "indisponible" }, 503);
   if (env.LIMITE) {
     const { success } = await env.LIMITE.limit({ key: "reperes:" + ipVisiteur(req) });
@@ -310,7 +329,7 @@ async function droitReperes(req, env, url) {
 }
 
 async function api(req, env, url) {
-  if (url.pathname === "/api/reperes" && req.method === "POST") return reperes(req, env);
+  if (url.pathname === "/api/reperes" && req.method === "POST") return reperes(req, env, url);
   if (url.pathname === "/api/reperes/droit" && req.method === "GET") return droitReperes(req, env, url);
   if (req.method !== "GET") return json({ erreur: "methode" }, 405);
   if (url.pathname === "/api/icone") return icone(req, env, url);

@@ -1113,7 +1113,16 @@
 <script>
   const hote = window.chrome && window.chrome.webview;
   const $ = (id) => document.getElementById(id);
-  const envoyer = (message) => { if (hote) hote.postMessage(message); };
+  // Ces actions visent le serveur affiché : elles disent lequel (« pour »), et l'appli refuse celle
+  // qui a été préparée pour un autre. Le serveur affiché peut changer sans la page : lien du site,
+  // serveur supprimé par l'admin.
+  const ACTIONS_DU_SERVEUR = ["demarrer", "relais", "acces", "majPlugins", "changerReglages", "ouvrirConsoles",
+    "donnerAdresse", "retirerAdresse", "supprimerServeur", "revenir"];
+  const envoyer = (message) => {
+    if (!hote) return;
+    if (etat.serveur && ACTIONS_DU_SERVEUR.includes(message.action)) message = Object.assign({ pour: etat.serveur.id }, message);
+    hote.postMessage(message);
+  };
 
   // « initial » : rien d'affiché tant que l'appli n'a pas dit s'il y a un serveur (pas d'écran d'accueil qui clignote).
   let etat = { etat: "arrete", mode: "libre", serveurs: [], initial: true };
@@ -1259,7 +1268,25 @@
     modalAttente = true;
   }
 
+  // Le serveur affiché a changé sans que la page l'ait demandé (lien du site, serveur supprimé) :
+  // « Gérer » et les fenêtres ouvertes parlaient de l'ancien, on les ferme.
+  let serveurAffiche = null;
+  function suivreServeurAffiche(e) {
+    const id = e.serveur ? e.serveur.id : null;
+    if (id === serveurAffiche) return;
+    const avant = serveurAffiche;
+    serveurAffiche = id;
+    if (avant === null) return;   // premier serveur affiché : rien d'ouvert ne parlait d'un autre
+    if (!$("feuille").hidden) choisirOnglet("serveur");
+    if (!$("modal").hidden && !modalGardee) {
+      if (adresse === "infos") adresse = null;   // comme « Annuler » : le bouton redevient cliquable
+      if (retrait === "infos") retrait = null;
+      fermerModal();
+    }
+  }
+
   function afficher(e) {
+    suivreServeurAffiche(e);
     afficherAccueil(e);
     if (!e.serveur) return;   // plus aucun serveur (le dernier vient d'être supprimé) : l'accueil
     const sotf = estSotf(e);
@@ -1493,7 +1520,7 @@
     ouvrirModal({ titre: titre || "Ajouter un serveur", texte: texte || "Entre le code d’accès que t’a donné l’admin du serveur.",
       champ: { placeholder: "XXXX-XXXX-XXXX", aide: "", max: 20, code: true },
       boutons: (etat.admin && !titre ? [{ texte: "Créer un serveur", action: () => { attenteCode = null; ouvrirCreation(); } }] : [])
-        .concat([{ texte: "Annuler", action: () => { attenteCode = null; } }, { texte: "Ajouter", style: "vert", action: valider }]) });
+        .concat([{ texte: "Annuler", action: () => { attenteCode = null; } }, { texte: "Ajouter", style: "vert", action: valider }]), garde: true });
     $("modalChamp").onkeydown = (ev) => { if (ev.key === "Enter") valider(); };
   }
 
@@ -1628,6 +1655,7 @@
 
   const esc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+  let bandeauxAffiches = null;
   function afficherBandeaux(e) {
     const liste = [];
     const n = e.nuage || {};
@@ -1695,11 +1723,22 @@
     if (co.alerte === "age" && e.mode === "moi")
       liste.push(bandeau("", "Le compte console doit faire vérifier son âge sur xbox.com, sinon le serveur peut ne pas apparaître chez ses amis."));
 
-    const zone = $("bandeaux");
-    zone.textContent = "";
-    zone.append(...liste);
+    // Refaits seulement s'ils changent : un clic ne tombe pas sur un bouton remplacé (pendant un
+    // transfert, l'état arrive jusqu'à quatre fois par seconde). Ce que font leurs boutons (code,
+    // lien, nom du serveur) est écrit dans leur texte ; le pseudo exact d'une demande s'y ajoute.
+    const cle = liste.map((b) => b.outerHTML).join("") + JSON.stringify(demandes.slice(0, 3).map((d) => d.pseudo));
+    if (cle !== bandeauxAffiches) {
+      bandeauxAffiches = cle;
+      const zone = $("bandeaux");
+      zone.textContent = "";
+      zone.append(...liste);
+    }
     majCompte();
   }
+
+  // Nom d'un joueur dans un lien : encodeURIComponent laisse cinq signes que le filtre des liens
+  // de l'appli (OuvrirLien) refuse.
+  const nomDansLien = (nom) => encodeURIComponent(nom).replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
 
   // Adresses du serveur (données par le Worker) : entrées DNS Cloudflare, par exemple
   // minecraft.exemple.com, qui renvoient vers son tunnel playit. Le tunnel suit
@@ -1819,7 +1858,7 @@
       ligne.className = "joueur";
       const page = pageServeur(etat);
       ligne.title = page ? "Sa fiche sur le site" : "Voir sa fiche";
-      ligne.addEventListener("click", () => page ? envoyer({ action: "lien", url: page + "#joueur/" + encodeURIComponent(nom) }) : ouvrirFiche(nom));
+      ligne.addEventListener("click", () => page ? envoyer({ action: "lien", url: page + "#joueur/" + nomDansLien(nom) }) : ouvrirFiche(nom));
       const b = document.createElement("span");
       b.textContent = nom.replace(/^\./, "");
       ligne.append(avatar(nom), b);
@@ -1956,7 +1995,9 @@
 
   // ---------- fenêtres de choix ----------
   let modalEchap = null;
-  function ouvrirModal({ titre, texte, champ, boutons, echap, image }) {
+  let modalGardee = false;   // « garde » : la fenêtre ne parle pas du serveur affiché, elle reste s'il change
+  function ouvrirModal({ titre, texte, champ, boutons, echap, image, garde }) {
+    modalGardee = !!garde;
     modalAttente = false;   // une autre fenêtre remplace celle de la fermeture
     $("modalTitre").textContent = titre;
     $("modalTexte").textContent = texte;
@@ -2054,7 +2095,7 @@
       texte: "Il sert à montrer aux autres qui héberge le serveur, et à savoir quand tu quittes la partie.",
       champ: { valeur: m.actuel || "", placeholder: "Kenzo92", aide: "Ton pseudo Java, tel qu’il apparaît en jeu." },
       boutons: m.actuel ? [{ texte: "Annuler", action: () => {} }, { texte: "Valider", style: "vert", action: valider }] : [{ texte: "Valider", style: "vert", action: valider }],
-      echap: !!m.actuel });
+      echap: !!m.actuel, garde: true });
     $("modalChamp").onkeydown = (ev) => { if (ev.key === "Enter" && valider() !== false) fermerModal(); };
   }
 
@@ -2683,7 +2724,7 @@
     const texte = ici ? "« " + m.nom + " » est supprimé : il disparaît de la liste de tous ceux qui avaient son code. Son contenu reste gardé dans le cloud."
       : "« " + m.nom + " » a été supprimé par l’admin : il n’est plus dans ta liste.";
     if (!ici && !$("modal").hidden) { toast(texte); return; }   // une autre fenêtre est ouverte : on ne la remplace pas
-    ouvrirModal({ titre: "Serveur supprimé", texte, boutons: [{ texte: "OK", style: "vert", action: () => {} }] });
+    ouvrirModal({ titre: "Serveur supprimé", texte, boutons: [{ texte: "OK", style: "vert", action: () => {} }], garde: true });
   }
   $("btnSupprimer").addEventListener("click", ouvrirSuppression);
 
@@ -2866,6 +2907,7 @@
 
   // ---- onglet Sauvegardes : les versions du monde (cloud et ce PC), groupées par jour.
   let sauvegardes = null, majMondeSauv = 0, sauvAttente = false, sauvServeur = null;
+  let sauvegardesAffichees = null;
 
   function demanderSauvegardes() {
     sauvAttente = true;
@@ -2921,6 +2963,10 @@
     $("svVide").textContent = !m ? "Chargement…" : "Aucune sauvegarde pour l’instant : la première arrive après 15 minutes de jeu.";
     $("svTaille").hidden = !m || !m.taillePc;
     if (m && m.taillePc) $("svTaille").textContent = "Sauvegardes gardées sur ce PC : " + Math.max(1, Math.round(m.taillePc / 1048576)) + " Mo";
+    // La liste n'est refaite que si elle change, comme les bandeaux (« Revenir ici » reste cliquable).
+    const cle = JSON.stringify([liste.map((s) => [s.id, s.date, s.par, s.cloud, s.sorte, s.actuelle]), libre, new Date().toDateString()]);
+    if (cle === sauvegardesAffichees) return;
+    sauvegardesAffichees = cle;
     const zone = $("svListe");
     zone.textContent = "";
     let jourCourant = null;

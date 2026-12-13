@@ -17,6 +17,8 @@
 //               --serveur=foret ou --apercu-sotf) ; --serveur=foret : une partie
 //               de Sons of the Forest libre ; --apercu-sotf : la même, hébergée par ce PC, jeu lancé)
 //           --publier-appli (envoie cette version de l'appli dans le cloud : mise à jour pour tous)
+//               (refusé si un fichier indispensable manque ou s'il y a nettement moins de fichiers
+//               qu'en ligne ; --moins-de-fichiers avec lui : accepte la baisse, quand elle est voulue)
 //           --serveur=<id> (serveur affiché au lancement, au lieu du dernier)
 //           cloudex://serveur/<id>[?code=<code>] (lien du bouton « Héberger » de la page d'un serveur
 //               sur le site : comme --serveur=<id>, et le code s'ajoute si ce PC ne connaît pas
@@ -115,7 +117,7 @@ namespace SurvieGifi
             {
                 try
                 {
-                    MajAppli.Publier(Program.JournalFichier);
+                    MajAppli.Publier(Program.JournalFichier, args.Contains("--moins-de-fichiers"));
                     Environment.ExitCode = 0;
                 }
                 catch (Exception ex)
@@ -612,6 +614,8 @@ namespace SurvieGifi
         bool envoiRate;                         // l'envoi final du monde a échoué : on réessaie
         bool passerApresEnvoi;                  // … et la place revient au repreneur une fois envoyé
         bool majEnCours, rattrapageFait, premierSondage = true, autoEnAttente;
+        DateTime prochainRattrapage;            // rattrapage raté : pas de nouvel essai avant cette heure
+        int essaisRattrapage;
         string alerte;                          // message important affiché en bandeau
         string progTexte;
         long progFait, progTotal;
@@ -770,6 +774,14 @@ namespace SurvieGifi
             catch { return; }
             string action = Json.Texte(message, "action");
             string texte = Json.Texte(message, "texte");
+            // Action préparée par la page pour un autre serveur que celui affiché (il a changé sans
+            // elle : lien du site, serveur supprimé) : refusée, et la page le sait.
+            string pour = Json.Texte(message, "pour");
+            if (pour != null && (actuel == null || actuel.Id != pour))
+            {
+                RefuserAutreServeur(action);
+                return;
+            }
             switch (action)
             {
                 case "pret":
@@ -953,9 +965,10 @@ namespace SurvieGifi
         void OuvrirLien(string url)
         {
             // Seules les pages playit.gg (et le CLUF de Minecraft, la connexion du compte console, la
-            // page d'un serveur sur exemple.com) s'ouvrent, dans le navigateur habituel.
+            // page d'un serveur sur exemple.com, avec la fiche d'un joueur `#joueur/<nom encodé>`)
+            // s'ouvrent, dans le navigateur habituel.
             if (url == null || !(url.StartsWith("https://playit.gg/") || url == "https://aka.ms/MinecraftEULA"
-                || url == "https://www.microsoft.com/link" || Regex.IsMatch(url, @"^https://([a-z0-9-]+\.)?cloudex\.com(/[a-z0-9-]*)?$"))) return;
+                || url == "https://www.microsoft.com/link" || Regex.IsMatch(url, @"^https://([a-z0-9-]+\.)?cloudex\.com(/[a-z0-9-]*)?(#joueur/[A-Za-z0-9_.~%-]{1,120})?$"))) return;
             try { Process.Start(url); }
             catch { }
         }
@@ -1091,6 +1104,32 @@ namespace SurvieGifi
             });
         }
 
+        // La page attend une réponse à certaines actions (fenêtre « Suppression… », « Retrait de
+        // l'adresse… ») : chaque refus en donne une, par les messages d'erreur qu'elle connaît déjà.
+        void RefuserAutreServeur(string action)
+        {
+            const string raison = "ce n'est plus le serveur affiché, recommence";
+            Journal("[Appli] Action « " + action + " » ignorée : elle visait un serveur qui n'est plus affiché.");
+            switch (action)
+            {
+                case "supprimerServeur":
+                    Poster(new Dictionary<string, object> { { "type", "suppression" }, { "erreur", raison } });
+                    break;
+                case "retirerAdresse":
+                    PosterAdresse(new Dictionary<string, object> { { "retrait", true }, { "erreur", raison } });
+                    break;
+                case "donnerAdresse":
+                    PosterAdresse(new Dictionary<string, object> { { "erreur", raison } });
+                    break;
+                case "revenir":
+                    Poster(new Dictionary<string, object> { { "type", "retour" }, { "erreur", raison } });
+                    break;
+                case "changerReglages":
+                    Poster(new Dictionary<string, object> { { "type", "reglagesChanges" }, { "erreur", raison } });
+                    break;
+            }
+        }
+
         // Changer de serveur affiché : seulement quand ce PC n'en héberge aucun et n'est pas en train
         // d'en reprendre ou d'en créer un.
         bool PeutChanger()
@@ -1115,6 +1154,8 @@ namespace SurvieGifi
             pretAnnonce = -1;
             premierSondage = true;
             rattrapageFait = false;
+            essaisRattrapage = 0;
+            prochainRattrapage = DateTime.MinValue;
             joueurs.Clear();
             adresseJava = bedrockHote = bedrockPort = null;
             playitEtat = "";
@@ -2493,7 +2534,7 @@ namespace SurvieGifi
                 var p = Json.Dico(h, "passage");
                 if (p != null && Json.Dico(p, "candidat") == null) PrendreRelais();
             }
-            if (!rattrapageFait && jeton == null && etat == Etat.Arrete && synchro.EnvoiEnAttente) Rattraper();
+            if (!rattrapageFait && jeton == null && etat == Etat.Arrete && !majEnCours && synchro.EnvoiEnAttente && DateTime.Now >= prochainRattrapage) Rattraper();
             EnvoyerEtat();
         }
 
@@ -2710,6 +2751,14 @@ namespace SurvieGifi
             if (etat != Etat.Arrete || jeton != null || majEnCours || majPluginsEnCours || retourEnCours || creationEnCours || relais || envoiRate || apercu) return;
             if (!Connexion.Prete || actuel == null) return;
             if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); return; }
+            if (synchro.EnvoiEnAttente)
+            {
+                // Une génération publiée maintenant passerait devant la partie que ce PC n'a pas encore envoyée.
+                Journal(consoles ? "[Appli] Consoles pas ouvertes : ce PC a encore une partie à envoyer au cloud. Héberge le serveur une fois d'abord."
+                    : "[Appli] Plugins pas mis à jour : ce PC a encore une partie à envoyer au cloud. Héberge le serveur une fois d'abord.");
+                FinMajPlugins();
+                return;
+            }
             if (Mode() != "libre")
             {
                 Journal(consoles ? "[Appli] Consoles pas ouvertes : le serveur est occupé. Réessaie quand personne ne l'héberge."
@@ -2974,6 +3023,7 @@ namespace SurvieGifi
             {
                 if (mode == "moi") erreur = ReglagesLocaux(changements);
                 else if (mode == "autre") erreur = "quelqu'un héberge le serveur : seul lui peut changer les réglages en ce moment";
+                else if (synchro.EnvoiEnAttente) erreur = "ce PC a encore une partie à envoyer au cloud : héberge le serveur une fois d'abord";
                 else if (reglagesEnCours || retourEnCours || majPluginsEnCours || majEnCours || creationEnCours || relais || envoiRate || !PeutChanger())
                     erreur = "l'appli est occupée, réessaie dans un instant";
                 else if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); erreur = "choisis d'abord ton pseudo"; }
@@ -3549,6 +3599,16 @@ namespace SurvieGifi
             if (local != null && local.Generation >= generation)
             {
                 if (!changements && local.Generation == generation) return;
+                // Le dossier de ce PC n'a plus de monde alors que sa dernière génération en avait un
+                // (dossier supprimé, déplacé, vidé par un antivirus) : ce n'est pas un changement à
+                // envoyer, chaque autre PC effacerait son monde en le recevant. Le cloud repasse devant.
+                if (!SynchroServeur.AUnMonde(fichiers) && SynchroServeur.AUnMonde(local.Fichiers))
+                {
+                    JournalUi("[Appli] Le dossier du serveur sur ce PC n'a plus de monde : il est repris dans le cloud.");
+                    var m1 = synchro.Telecharger(generation);
+                    synchro.Recuperer(fichiers, m1);
+                    return;
+                }
                 // Ce PC a plus récent que le cloud (partie interrompue avant l'envoi) : on l'envoie.
                 var base_ = local.Generation == generation ? local : synchro.Telecharger(generation);
                 JournalUi("[Appli] Ce PC a des changements qui ne sont pas encore dans le cloud (dernière partie interrompue) : envoi.");
@@ -3566,6 +3626,15 @@ namespace SurvieGifi
             JournalUi("[Appli] " + (partieSotf != null ? "Partie" : "Monde") + " à jour (dernière version envoyée par " + (m.Par ?? "?") + ").");
         }
 
+        // Rattrapage raté (cloud injoignable, place réservée, synchro en échec) : nouvel essai plus
+        // tard, de plus en plus espacé (2, 4, 6… 15 min au plus), tant que ce PC a une partie à envoyer.
+        void RattraperPlusTard()
+        {
+            essaisRattrapage++;
+            prochainRattrapage = DateTime.Now.AddMinutes(Math.Min(15, 2 * essaisRattrapage));
+            rattrapageFait = false;
+        }
+
         // L'appli s'était fermée pendant que ce PC hébergeait : on envoie ce qui manque au cloud.
         async void Rattraper()
         {
@@ -3577,8 +3646,8 @@ namespace SurvieGifi
                 : "[Appli] La dernière partie hébergée ici ne s'est pas terminée normalement : envoi du monde au cloud.");
             long avant = synchro.Local != null ? synchro.Local.Generation : 0;
             long generation = await Prendre(EstSotf ? "Envoi de la partie de ton dernier hébergement…" : "Envoi du monde de ta dernière partie…");
-            if (generation < 0) return;
-            if (!await SynchroniserAvant(generation)) return;
+            if (generation < 0) { RattraperPlusTard(); return; }
+            if (!await SynchroniserAvant(generation)) { RattraperPlusTard(); return; }
             if (EstSotf && generation <= avant && Sotf.JeuLance())
             {
                 // Sons of the Forest tourne encore (l'appli a été relancée pendant la partie) et
@@ -4576,9 +4645,13 @@ namespace SurvieGifi
         async Task MettreDeCote(bool sauvegarder)
         {
             envoiRate = passerApresEnvoi = false;
-            if (sauvegarder) await SauvegardeLocale("conflit");
+            bool gardee = !sauvegarder || await SauvegardeLocale("conflit");
             synchro.EnvoiEnAttente = false;
-            synchro.IgnorerChangements = true;
+            // Sans copie dans « sauvegardes », les changements de ce PC ne sont pas « déjà mis de côté » :
+            // le prochain démarrage les gardera lui-même (« avant-synchro ») avant de reprendre le monde du
+            // cloud, et s'arrêtera s'il n'y arrive pas non plus.
+            synchro.IgnorerChangements = gardee;
+            if (!gardee) Journal("[Appli] Le monde de ce PC reste dans le dossier du serveur : il sera gardé dans « sauvegardes » avant la prochaine synchro.");
             synchro.SauverEtat();
         }
 
@@ -4921,16 +4994,20 @@ namespace SurvieGifi
             if ((fermetureDemandee || fermerApresPassage || options.FermerApres) && !envoiRate) Close();
         }
 
-        async Task SauvegardeLocale(string prefixe)
+        // Vrai si le point de sauvegarde a bien été écrit.
+        async Task<bool> SauvegardeLocale(string prefixe)
         {
             ChangerEtat(etat, "Sauvegarde du monde sur ce PC…");
+            bool faite = false;
             try
             {
                 await Task.Run(() => SauvegarderMonde(prefixe));
+                faite = true;
                 Journal("[Appli] " + (EstSotf ? "Partie sauvegardée" : "Monde sauvegardé") + " sur ce PC.");
             }
             catch (Exception ex) { Journal("[Appli] La sauvegarde locale du monde a échoué : " + ex.Message); }
             MajDerniereSauvegarde();
+            return faite;
         }
 
         // Sauvegarde du monde sur ce PC, sans doublons (SauvegardesLocales). Minecraft : le dossier

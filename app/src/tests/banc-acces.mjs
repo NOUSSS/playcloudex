@@ -1,0 +1,202 @@
+if (!crypto.subtle.timingSafeEqual) crypto.subtle.timingSafeEqual = (a, b) => { const x = new Uint8Array(a.buffer ? a.buffer.slice(a.byteOffset, a.byteOffset + a.byteLength) : a), y = new Uint8Array(b.buffer ? b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) : b); if (x.length !== y.length) throw new TypeError("longueurs"); let d = 0; for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i]; return d === 0; };
+// Banc « qui peut entrer » : Worker survie-gifi en mémoire derrière un petit serveur HTTP, vrai
+// aiguilleur, faux Paper sur 127.0.0.1:35602, clients Minecraft factices.
+import http from "node:http";
+import net from "node:net";
+import { spawn } from "node:child_process";
+const [, , cheminWorker, cheminAiguilleur] = process.argv;
+const mod = await import(cheminWorker);
+const W = mod.default, Coordinateur = mod.Coordinateur;
+const objets = new Map();
+const gz = async (o) => new Uint8Array(await new Response(new Blob([JSON.stringify(o)]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
+const SEAU = {
+  async get(k) { if (!objets.has(k)) return null; const v = objets.get(k);
+    return { body: new Blob([v]).stream(), async text() { return typeof v === "string" ? v : new TextDecoder().decode(v); },
+      async json() { return JSON.parse(await this.text()); } }; },
+  async head(k) { return objets.has(k) ? { key: k, size: 1 } : null; },
+  async put(k, v) { objets.set(k, v); return { key: k }; },
+  async delete(k) { objets.delete(k); },
+  async list({ prefix = "" } = {}) { return { objects: [...objets.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key })), truncated: false }; },
+};
+const instances = new Map();
+const env = { SEAU, ADMIN: "admin-test" };
+env.COORD = { idFromName: (n) => n, get: (id) => { if (!instances.has(id)) { const st = new Map();
+  instances.set(id, new Coordinateur({ storage: { get: async k => st.get(k), put: async (k, v) => { st.set(k, structuredClone(v)); } } }, env)); }
+  const o = instances.get(id); return { fetch: (r) => o.fetch(r) }; } };
+// Registre : petit-bois sur e2 (25602), monde avec usercache (Ami, Copain, .Xboxeur, Intrus banni).
+objets.set("registre/serveurs.json", JSON.stringify({
+  serveurs: { "petit-bois": { nom: "Petit Bois", code: "CODEPAL99", relais: "e2" } },
+  relais: { hote: "203.0.113.10", dns: "relais.exemple.com", port: 2333, cle: "x", emplacements: { e2: { jeton: "0".repeat(32), java: 25602, bedrock: 19202 } } },
+}));
+const h1 = "a".repeat(64), h2 = "b".repeat(64);
+objets.set("petit-bois/objets/" + h1, await gz([{ name: "Ami", uuid: "1" }, { name: "Copain", uuid: "2" }, { name: ".Xboxeur", uuid: "3" }, { name: "Intrus", uuid: "4" }]));
+objets.set("petit-bois/objets/" + h2, await gz([{ name: "Intrus", uuid: "4" }]));
+objets.set("petit-bois/mondes/3.json", JSON.stringify({ fichiers: { "usercache.json": { h: h1 }, "banned-players.json": { h: h2 } } }));
+// génération 3 : on la pose dans le Coordinateur
+env.COORD.get("petit-bois");
+await instances.get("petit-bois").charger(); instances.get("petit-bois").s.generation = 3;
+
+let ipVue = "203.0.113.10";
+const srv = http.createServer(async (req, res) => {
+  const morceaux = []; for await (const m of req) morceaux.push(m);
+  const h = new Headers(); for (const [k, v] of Object.entries(req.headers)) h.set(k, v);
+  h.set("cf-connecting-ip", ipVue);
+  const r = await W.fetch(new Request("https://banc" + req.url, { method: req.method, headers: h, body: req.method === "POST" ? Buffer.concat(morceaux) : undefined }), env, {});
+  res.writeHead(r.status, { "content-type": "application/json" }); res.end(Buffer.from(await r.arrayBuffer()));
+}).listen(8787);
+// faux Paper : répond « BIENVENUE » à toute connexion
+net.createServer(c => c.once("data", () => c.end("BIENVENUE"))).listen(35602, "127.0.0.1");
+const aig = spawn("node", [cheminAiguilleur], { env: { ...process.env, CLOUDEX_WORKER: "http://127.0.0.1:8787" }, stdio: ["ignore", "pipe", "pipe"] });
+let journalAig = ""; aig.stdout.on("data", d => journalAig += d); aig.stderr.on("data", d => journalAig += d);
+await new Promise(r => setTimeout(r, 800));
+
+const varInt = (n) => { const o = []; do { let b = n & 0x7f; n >>>= 7; if (n) b |= 0x80; o.push(b); } while (n); return Buffer.from(o); };
+const ch = (t) => { const b = Buffer.from(t); return Buffer.concat([varInt(b.length), b]); };
+const pq = (id, ...m) => { const c = Buffer.concat([varInt(id), ...m]); return Buffer.concat([varInt(c.length), c]); };
+function connecter(pseudo, { nom = "petit-bois.exemple.com", port = 25602, suivant = 2, ip = "127.0.0.1", depuis } = {}) {
+  return new Promise((ok) => {
+    const s = net.connect({ host: ip, port, ...(depuis ? { localAddress: depuis } : {}) });
+    let tout = Buffer.alloc(0);
+    s.on("data", d => tout = Buffer.concat([tout, d]));
+    s.on("close", () => ok(tout.toString("utf8")));
+    s.on("error", () => ok("ERREUR"));
+    const hs = pq(0, varInt(774), ch(nom), Buffer.from([port >> 8, port & 255]), varInt(suivant));
+    s.write(suivant === 1 ? hs : Buffer.concat([hs, pq(0, ch(pseudo), Buffer.alloc(16))]));
+    setTimeout(() => s.end(), 3000);
+  });
+}
+const code = { "x-code": "CODEPAL99" };
+const appel = async (chemin, corps) => { const r = await W.fetch(new Request("https://banc" + chemin, { method: corps ? "POST" : "GET", headers: { ...code, "content-type": "application/json" }, body: corps ? JSON.stringify(corps) : undefined }), env, {}); return { statut: r.status, j: await r.json() }; };
+let ok = 0, ko = 0;
+const verifie = (n, c, d) => { if (c) { ok++; console.log("OK   ", n); } else { ko++; console.log("ECHEC", n, String(JSON.stringify(d)).slice(0, 400)); } };
+
+try { console.log("amorcer:", await instances.get("petit-bois").amorcerAcces(instances.get("petit-bois").s, "petit-bois")); } catch (e) { console.log("amorcer erreur", e); }
+let r = await appel("/etat"); console.log(JSON.stringify(r).slice(0,300));
+const noms = (r.j.acces && r.j.acces.joueurs || []).map(j => j.pseudo).sort();
+verifie("liste amorcée sans le banni", JSON.stringify(noms) === JSON.stringify([".Xboxeur", "Ami", "Copain"]), r.j.acces);
+verifie("banni dans les refusés", r.j.acces.refuses.some(x => x.pseudo === "intrus"), r.j.acces);
+let t = await connecter("Inconnu");
+verifie("inconnu : demande envoyée", t.includes("Demande envoyée à Petit Bois"), t);
+r = await appel("/etat");
+verifie("la demande arrive dans l'appli", r.j.acces.demandes.length === 1 && r.j.acces.demandes[0].sorte === "nouveau", r.j.acces);
+verifie("pas d'IP dans /etat", !JSON.stringify(r.j).includes("127.0.0.1"), r.j.acces);
+t = await connecter("Inconnu");
+verifie("2e essai : attend toujours", t.includes("attend toujours"), t);
+t = await connecter("Ami");
+verifie("ami connu, nouvel endroit : même message", t.includes("Demande envoyée"), t);
+r = await appel("/etat");
+verifie("demande d'un autre pseudo depuis la même IP remplace", r.j.acces.demandes.length === 1 && r.j.acces.demandes[0].sorte === "endroit", r.j.acces.demandes);
+r = await appel("/acces/decider", { pseudo: "Ami", decision: "accepter", par: "Kenzo92" });
+verifie("accepter", r.statut === 200 && r.j.acces.demandes.length === 0, r.j);
+t = await connecter("Ami");
+verifie("ami accepté : passe au serveur", t === "BIENVENUE", t);
+t = await connecter("Ami", { nom: "petit-bois.exemple.com", port: 25565 });
+verifie("par le port 25565 aussi (SRV réel)", t === "BIENVENUE" || t === "", t);
+t = await connecter("Intrus");
+verifie("banni : refusé", t.includes("refusée"), t);
+// Appli : jeton puis poignée de main « cloudex-ici »
+r = await appel("/acces/jeton", { pseudo: "Copain" });
+verifie("jeton de l'appli", r.j.ok && r.j.port === 25602 && r.j.hote === "203.0.113.10", r.j);
+t = await connecter("", { nom: "cloudex-ici." + r.j.jeton, suivant: 1 });
+verifie("l'appli se signale", t.includes('{"ok":true}'), t);
+t = await connecter("", { nom: "cloudex-ici." + r.j.jeton, suivant: 1 });
+verifie("jeton à usage unique", t.includes('{"ok":false}'), t);
+t = await connecter("NouveauPote");
+verifie("appli vue sur cette connexion : un nouveau pseudo entre", t === "BIENVENUE", t);
+r = await appel("/etat");
+verifie("et il est ajouté à la liste (par appli)", r.j.acces.joueurs.some(j => j.pseudo === "NouveauPote" && j.appli), r.j.acces.joueurs);
+// Refus
+r = await appel("/acces/decider", { pseudo: "NouveauPote", decision: "retirer" });
+verifie("retirer", !r.j.acces.joueurs.some(j => j.pseudo === "NouveauPote"), r.j.acces);
+// Bedrock par l'appli qui héberge
+r = await appel("/acces/demande", { pseudo: ".Inconnu360" });
+verifie("demande Bedrock", r.j.acces.demandes.some(d => d.pseudo === ".Inconnu360"), r.j.acces);
+r = await appel("/acces/demande", { pseudo: ".Xboxeur" });
+verifie("Bedrock déjà accepté", r.j.accepte === true, r.j);
+r = await appel("/acces/decider", { pseudo: ".Inconnu360", decision: "refuser", par: "Kenzo92" });
+verifie("refuser Bedrock", r.j.acces.refuses.some(x => x.pseudo === ".Inconnu360"), r.j.acces);
+// Robots : IP nue, ou balayage de plusieurs ports
+t = await connecter("Robot", { nom: "203.0.113.10", depuis: "127.0.0.2" });
+verifie("IP nue : refusé, invité à taper l'adresse", t.includes("adresse du serveur"), t);
+r = await appel("/etat");
+verifie("IP nue : aucune demande dans l'appli", !r.j.acces.demandes.some(d => d.pseudo === "Robot"), r.j.acces.demandes);
+t = await connecter("Ami", { nom: "203.0.113.10" });
+verifie("IP nue : un ami connu passe quand même", t === "BIENVENUE", t);
+t = await connecter("Scan", { port: 25601, depuis: "127.0.0.3" });
+verifie("emplacement vide : aucun serveur", t.includes("Aucun serveur ici"), t);
+await connecter("Scan", { port: 25603, depuis: "127.0.0.3" });
+t = await connecter("Scan", { depuis: "127.0.0.3" });
+r = await appel("/etat");
+verifie("balayage de 3 ports : pas de demande", !r.j.acces.demandes.some(d => d.pseudo === "Scan") && !t.includes("Demande envoyée"), [t, r.j.acces.demandes]);
+t = await connecter("Humain", { nom: "relais.exemple.com", depuis: "127.0.0.4" });
+verifie("par relais.exemple.com:port : demande envoyée", t.includes("Demande envoyée"), t);
+// Pseudos et identifiants qui sont aussi des propriétés de tout objet JavaScript (constructor,
+// __proto__) : ils ne doivent ni passer pour connus, ni casser l'état, ni désigner un serveur.
+const sansCode = async (chemin, corps) => { try { const x = await W.fetch(new Request("https://banc" + chemin, { method: corps ? "POST" : "GET", headers: { "content-type": "application/json" }, body: corps ? JSON.stringify(corps) : undefined }), env, {}); return { statut: x.status, j: await x.json().catch(() => null) }; } catch (e) { return { statut: 500, j: { exception: String(e && e.name) } }; } };
+r = await sansCode("/relais/envie", { port: 25602, pseudo: "constructor" });
+verifie("envie « constructor » : pseudo inconnu, rien de gardé", r.statut === 200 && r.j.connu === false && r.j.garde === false, r);
+r = await sansCode("/relais/envie", { port: 25602, pseudo: "__proto__" });
+verifie("envie « __proto__ » : refusée", r.statut === 400 && r.j.erreur === "pseudo", r);
+const sur = async (chemin, corps) => { try { return await appel(chemin, corps); } catch (e) { return { statut: 500, j: { exception: String(e && e.name), acces: { demandes: [], refuses: [] } } }; } };
+r = await sur("/acces/demande", { pseudo: ".ApresEnvie" });
+verifie("l'état se sauve encore après ces envies", r.statut === 200 && r.j.acces.demandes.some(d => d.pseudo === ".ApresEnvie"), r);
+r = await appel("/etat");
+verifie("aucune envie sans pseudo dans /etat", r.j.envies.every(e => typeof e.pseudo === "string"), r.j.envies);
+await sur("/acces/decider", { pseudo: ".ApresEnvie", decision: "refuser" });
+await sur("/acces/decider", { pseudo: ".ApresEnvie", decision: "retirer" });
+r = await sur("/acces/demande", { pseudo: "constructor" });
+verifie("demande « constructor » : pas accepté d'office", r.statut === 200 && r.j.accepte !== true && r.j.acces.demandes.some(d => d.pseudo === "constructor"), r.j);
+r = await sur("/acces/decider", { pseudo: "constructor", decision: "refuser", par: "Kenzo92" });
+verifie("refuser « constructor » : rangé avec son pseudo", r.statut === 200 && r.j.acces.refuses.some(x => x.pseudo === "constructor"), r.j && r.j.acces);
+await sur("/acces/decider", { pseudo: "constructor", decision: "retirer" });
+r = await sansCode("/public/serveur?id=constructor");
+verifie("/public/serveur?id=constructor : 404", r.statut === 404, r);
+r = await sansCode("/public/tuile?id=petit-bois&dim=constructor&rx=0&rz=0");
+verifie("/public/tuile dim=constructor : 400", r.statut === 400, r);
+// Bornes de l'aiguilleur : nom trop long sur 25565, connexions d'une même IP, poignée de main
+// envoyée au compte-gouttes.
+{
+  const ouvrir = (depuis) => new Promise((pret) => {
+    const s = net.connect({ host: "127.0.0.1", port: 25602, localAddress: depuis });
+    let ferme = false;
+    s.on("close", () => { ferme = true; }); s.on("error", () => {});
+    s.on("connect", () => pret({ s, ferme: () => ferme }));
+  });
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  const long = "a".repeat(64) + ".exemple.com";
+  await connecter("Ami", { nom: long, port: 25565 });
+  await pause(200);
+  verifie("25565 : nom de plus de 63 caractères refusé sans lecture DNS", /a{40}\S* : hors zone/.test(journalAig), journalAig.slice(-300));
+  const tenues = [];
+  for (let i = 0; i < 21; i++) tenues.push(await ouvrir("127.0.0.7"));
+  await pause(300);
+  const coupees = tenues.filter((c) => c.ferme()).length;
+  t = await connecter("", { suivant: 1, depuis: "127.0.0.8" });
+  verifie("21 connexions d'une même IP : seule la 21e est coupée", coupees === 1 && tenues[20].ferme(), coupees);
+  verifie("pendant ce temps, une autre IP passe", t === "BIENVENUE", t);
+  for (const c of tenues) c.s.destroy();
+  await pause(200);
+  const goutte = await ouvrir("127.0.0.9");
+  const hs = pq(0, varInt(774), ch("petit-bois.exemple.com"), Buffer.from([25602 >> 8, 25602 & 255]), varInt(2));
+  const debut = Date.now();
+  for (let i = 0; i < hs.length - 1 && !goutte.ferme() && Date.now() - debut < 14000; i++) { goutte.s.write(hs.subarray(i, i + 1)); await pause(2000); }
+  verifie("poignée de main au compte-gouttes : coupée avant 14 s", goutte.ferme() && Date.now() - debut < 14000, Date.now() - debut);
+  goutte.s.destroy();
+}
+// Routes du relais : seulement depuis le VPS
+ipVue = "1.2.3.4";
+const rr = await (await fetch("http://127.0.0.1:8787/relais/entree", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ port: 25602, pseudo: "Pirate", ip: "9.9.9.9" }) })).json();
+verifie("/relais/entree refusé hors VPS", rr.erreur === "relais", rr);
+// Worker injoignable : l'ami déjà entré passe, un inconnu non
+ipVue = "203.0.113.10";
+srv.close(); srv.closeAllConnections();
+t = await connecter("Ami");
+verifie("Worker en panne : ami déjà entré passe", t === "BIENVENUE", t);
+t = await connecter("Autre");
+verifie("Worker en panne : inconnu refusé avec message", t.includes("Impossible de vérifier"), t);
+t = await connecter("", { suivant: 1 });
+verifie("liste des serveurs inchangée (passe au serveur)", t === "BIENVENUE", t);
+aig.kill();
+console.log("\n" + ok + " réussis, " + ko + " en échec");
+if (ko) console.log(journalAig);
+process.exit(ko ? 1 : 0);

@@ -41,8 +41,13 @@ $meta = [ordered]@{
     compatibility_date = '2026-06-01'
     bindings           = @(
         @{ type = 'r2_bucket'; name = 'SEAU'; bucket_name = 'survie-gifi' },
-        @{ type = 'durable_object_namespace'; name = 'COORD'; class_name = 'Coordinateur' }
+        @{ type = 'durable_object_namespace'; name = 'COORD'; class_name = 'Coordinateur' },
+        # Routes sans clé appelées en direct (/public/, /relais/) : limite d'appels par IP. Sans cette
+        # ligne, l'envoi retire la liaison et survie-gifi.js ne limite plus rien, sans erreur.
+        @{ type = 'ratelimit'; name = 'LIMITE_PUBLIC'; namespace_id = '1094'; simple = @{ limit = 120; period = 60 } }
     )
+    # Les secrets ne sont pas renvoyés à chaque fois : Cloudflare garde ceux qui sont déjà là.
+    # Secrets gardés : ADMIN, CLE, CF_DNS, CLE_SITE
     keep_bindings      = @('secret_text')
 }
 if ($existants -notcontains $nom) { $meta.migrations = @{ new_tag = 'v1'; new_sqlite_classes = @('Coordinateur') } }
@@ -85,3 +90,12 @@ if ($JetonDns) {
     Write-Host ('Jeton DNS : ok (' + $r.result.id + ')')
     Verifier (EnvoyerJson PUT "$api/workers/scripts/$nom/secrets" @{ name = 'CF_DNS'; text = $r.result.value; type = 'secret_text' }) 'Secret CF_DNS'
 }
+
+# Après l'envoi : ce que survie-gifi.js lit dans son environnement est bien là. Une liaison absente
+# ne fait pas d'erreur (le Worker s'en passe en silence) : on le dit ici.
+try {
+    $liaisons = (Invoke-RestMethod -Headers $entete "$api/workers/scripts/$nom/settings").result.bindings | ForEach-Object { $_.name }
+    foreach ($attendue in @('SEAU', 'COORD', 'LIMITE_PUBLIC', 'ADMIN', 'CLE_SITE')) {
+        if ($liaisons -notcontains $attendue) { Write-Warning "Liaison $attendue absente du Worker $nom." }
+    }
+} catch { Write-Warning "Liaisons du Worker $nom non relues : $_" }

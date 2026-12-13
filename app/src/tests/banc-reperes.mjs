@@ -1,0 +1,105 @@
+if (!crypto.subtle.timingSafeEqual) crypto.subtle.timingSafeEqual = (a, b) => { const x = new Uint8Array(a.buffer ? a.buffer.slice(a.byteOffset, a.byteOffset + a.byteLength) : a), y = new Uint8Array(b.buffer ? b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) : b); if (x.length !== y.length) throw new TypeError("longueurs"); let d = 0; for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i]; return d === 0; };
+// Banc : repères sans code pour une connexion reconnue (site/worker.js → survie-gifi en mémoire).
+// node banc-reperes.mjs <dépôt>
+const [, , depot] = process.argv;
+const mod = await import(depot + "/app/src/worker/survie-gifi.js");
+import { readFileSync, writeFileSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+const dossier = mkdtempSync(tmpdir() + "/banc-reperes-");
+writeFileSync(dossier + "/site.mjs", readFileSync(depot + "/site/worker.js", "utf8").replace(/import (\w+) from "\.\/[^"]+";/g, (_, n) => `const ${n} = "<page ${n}>";`));
+const site = (await import(dossier + "/site.mjs")).default;
+const W = mod.default, Coordinateur = mod.Coordinateur;
+const objets = new Map();
+const SEAU = {
+  get: async (k) => objets.has(k) ? { text: async () => String(objets.get(k)), json: async () => JSON.parse(objets.get(k)), arrayBuffer: async () => new TextEncoder().encode(objets.get(k)).buffer, body: null } : null,
+  put: async (k, v) => { objets.set(k, typeof v === "string" ? v : v instanceof ArrayBuffer || ArrayBuffer.isView(v) ? new TextDecoder().decode(v) : String(v)); },
+  head: async (k) => objets.has(k) ? {} : null, delete: async (k) => { objets.delete(k); }, list: async ({ prefix = "" } = {}) => ({ objects: [...objets.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key })), truncated: false }),
+};
+const instances = new Map();
+const env = { SEAU, ADMIN: "admin-test", CLE_SITE: "secret-site" };
+env.COORD = { idFromName: (n) => n, get: (id) => { if (!instances.has(id)) { const st = new Map();
+  instances.set(id, new Coordinateur({ storage: { get: async k => st.get(k), put: async (k, v) => { st.set(k, structuredClone(v)); } } }, env)); }
+  const o = instances.get(id); return { fetch: (r) => o.fetch(r) }; } };
+objets.set("registre/serveurs.json", JSON.stringify({ serveurs: { "petit-bois": { nom: "Petit Bois", code: "CODEPAL99", relais: "e2" } },
+  relais: { hote: "203.0.113.10", dns: "relais.exemple.com", port: 2333, cle: "x", emplacements: { e2: { jeton: "0".repeat(32), java: 25602, bedrock: 19202 } } } }));
+const envSite = { CLE_SITE: "secret-site", JEU: { fetch: (r) => W.fetch(r, env, {}) } };
+let ok = 0, ko = 0;
+const verifie = (n, c, d) => { if (c) { ok++; console.log("OK   ", n); } else { ko++; console.log("ECHEC", n, String(JSON.stringify(d)).slice(0, 300)); } };
+const viaSite = async (ip, chemin, corps, e = envSite) => { const r = await site.fetch(new Request("https://cloudex.exemple.com" + chemin, { method: corps ? "POST" : "GET", headers: { "CF-Connecting-IP": ip, "content-type": "application/json", ...(corps ? { "Origin": "https://cloudex.exemple.com" } : {}) }, body: corps ? JSON.stringify(corps) : undefined }), e, {}); return { statut: r.status, j: await r.json() }; };
+const repere = { nom: "Maison", type: "maison", dim: "overworld", x: 10, y: 64, z: -20 };
+
+// L'appli se signale (jeton) depuis une IPv6
+let r = await W.fetch(new Request("https://banc/acces/jeton", { method: "POST", headers: { "x-code": "CODEPAL99", "cf-connecting-ip": "2a01:e0a:1f2:3450:1111:2222:3333:4444", "content-type": "application/json" }, body: JSON.stringify({ pseudo: "Kenzo92" }) }), env, {});
+verifie("jeton donné", r.status === 200, await r.clone().json());
+r = await viaSite("2a01:e0a:1f2:3450:aaaa::5", "/api/reperes/droit?id=petit-bois");
+verifie("même /64 IPv6 reconnu", r.j.reconnu === true, r.j);
+r = await viaSite("2a01:e0a:1f2:3451::5", "/api/reperes/droit?id=petit-bois");
+verifie("autre /64 pas reconnu", r.j.reconnu === false, r.j);
+r = await viaSite("9.9.9.9", "/api/reperes/droit?id=petit-bois");
+verifie("inconnu IPv4 pas reconnu", r.j.reconnu === false, r.j);
+r = await viaSite("2a01:e0a:1f2:3450::9", "/api/reperes", { id: "petit-bois", action: "ajouter", repere, par: "Kenzo92" });
+verifie("ajout sans code, connexion reconnue", r.statut === 200 && r.j.ok, r);
+r = await viaSite("9.9.9.9", "/api/reperes", { id: "petit-bois", action: "ajouter", repere, par: "Pirate" });
+verifie("ajout sans code refusé pour un inconnu", r.statut === 403 && r.j.erreur === "code", r);
+r = await viaSite("9.9.9.9", "/api/reperes", { id: "petit-bois", code: "CODEPAL99", action: "ajouter", repere: { ...repere, nom: "Ferme" }, par: "Ami" });
+verifie("ajout avec code toujours possible", r.statut === 200 && r.j.ok, r);
+r = await viaSite("9.9.9.9", "/api/reperes", { id: "petit-bois", code: "MAUVAISCODE", action: "ajouter", repere, par: "Pirate" });
+verifie("mauvais code refusé", r.statut === 403, r);
+const liste = JSON.parse(objets.get("petit-bois/reperes.json") || "{}");
+verifie("deux repères enregistrés", JSON.stringify(liste).includes("Maison") && JSON.stringify(liste).includes("Ferme"), liste);
+const hist = [...objets.keys()].filter(k => k.startsWith("petit-bois/reperes-historique/"));
+verifie("version d'avant gardée dans l'historique", hist.length === 1 && objets.get(hist[0]).includes("Maison") && !objets.get(hist[0]).includes("Ferme"), hist);
+// Sans le secret : rien
+r = await W.fetch(new Request("https://banc/site/reconnu?id=petit-bois", { headers: { "x-ip-visiteur": "2a01:e0a:1f2:3450::9" } }), env, {});
+verifie("survie-gifi /site sans secret : 403", r.status === 403, r.status);
+r = await W.fetch(new Request("https://banc/site/reperes", { method: "POST", headers: { "x-site-cle": "faux", "x-ip-visiteur": "2a01:e0a:1f2:3450::9" }, body: JSON.stringify({ id: "petit-bois", action: "ajouter", repere }) }), env, {});
+verifie("survie-gifi /site mauvais secret : 403", r.status === 403, r.status);
+r = await viaSite("2a01:e0a:1f2:3450::9", "/api/reperes/droit?id=petit-bois", null, { JEU: envSite.JEU });
+verifie("site sans CLE_SITE : pas reconnu", r.j.reconnu === false, r.j);
+r = await viaSite("2a01:e0a:1f2:3450::9", "/api/reperes", { id: "petit-bois", action: "ajouter", repere }, { JEU: envSite.JEU });
+verifie("site sans CLE_SITE : ajout sans code refusé", r.statut === 403, r);
+r = await viaSite("2a01:e0a:1f2:3450::9", "/api/reperes/droit?id=inexistant");
+verifie("serveur inconnu : pas reconnu", r.j.reconnu === false, r.j);
+// Faux X-Forwarded-For d'un visiteur ordinaire : ignoré
+r = await site.fetch(new Request("https://cloudex.exemple.com/api/reperes/droit?id=petit-bois", { headers: { "CF-Connecting-IP": "9.9.9.9", "X-Forwarded-For": "2a01:e0a:1f2:3450::9" } }), envSite, {});
+verifie("X-Forwarded-For forgé ignoré", (await r.json()).reconnu === false, "");
+// Un pseudo refusé n'entre pas, même depuis une IP où une appli s'est signalée
+const entree = async (pseudo, ip) => (await (await W.fetch(new Request("https://banc/relais/entree", { method: "POST", headers: { "cf-connecting-ip": "203.0.113.10", "content-type": "application/json" }, body: JSON.stringify({ port: 25602, pseudo, ip }) }), env, {})).json());
+r = await W.fetch(new Request("https://banc/acces/jeton", { method: "POST", headers: { "x-code": "CODEPAL99", "cf-connecting-ip": "5.5.5.5", "content-type": "application/json" }, body: "{}" }), env, {});
+let e = await entree("Pote", "5.5.5.5");
+verifie("même IP qu'une appli : entre", e.entre === true, e);
+await W.fetch(new Request("https://banc/acces/decider", { method: "POST", headers: { "x-code": "CODEPAL99", "content-type": "application/json" }, body: JSON.stringify({ pseudo: "Gêneur", decision: "refuser", par: "Kenzo92" }) }), env, {});
+e = await entree("Geneur", "5.5.5.5");
+await W.fetch(new Request("https://banc/acces/decider", { method: "POST", headers: { "x-code": "CODEPAL99", "content-type": "application/json" }, body: JSON.stringify({ pseudo: "Geneur", decision: "refuser", par: "Kenzo92" }) }), env, {});
+e = await entree("Geneur", "5.5.5.5");
+verifie("refusé reste dehors malgré l'appli sur son IP", e.entre === false && e.raison === "refuse", e);
+// Une écriture de repères ne vient que de la page elle-même : corps en JSON et origine égale à
+// l'adresse servie (cloudex.exemple.com, ou l'adresse du serveur relayée par Caddy depuis le VPS).
+const poster = async (entetes) => {
+  const r = await site.fetch(new Request("https://cloudex.exemple.com/api/reperes", { method: "POST", headers: { "CF-Connecting-IP": "2a01:e0a:1f2:3450::9", ...entetes },
+    body: JSON.stringify({ id: "petit-bois", action: "ajouter", repere: { ...repere, nom: "Origine" } }) }), envSite, {});
+  return { statut: r.status, j: await r.json().catch(() => ({})) };
+};
+const refuse = (r) => r.statut === 400 && r.j.erreur === "origine";
+r = await poster({ "content-type": "text/plain", "Origin": "https://exemple.com" });
+verifie("autre site, formulaire simple : refusé", refuse(r), r);
+r = await poster({ "content-type": "application/json", "Origin": "https://exemple.com" });
+verifie("autre site, JSON : refusé", refuse(r), r);
+r = await poster({ "content-type": "text/plain", "Origin": "https://cloudex.exemple.com" });
+verifie("bonne origine, corps pas en JSON : refusé", refuse(r), r);
+r = await poster({ "content-type": "application/json" });
+verifie("sans origine : refusé", refuse(r), r);
+r = await poster({ "content-type": "application/json", "Origin": "null" });
+verifie("origine « null » : refusé", refuse(r), r);
+r = await poster({ "content-type": "application/json", "Origin": "https://pirate.exemple.com", "X-Cloudex-Hote": "pirate.exemple.com" });
+verifie("X-Cloudex-Hote forgé par un visiteur : refusé", refuse(r), r);
+const parCaddy = { "CF-Connecting-IP": "203.0.113.10", "X-Forwarded-For": "2a01:e0a:1f2:3450::9", "X-Cloudex-Hote": "petit-bois.exemple.com", "content-type": "application/json" };
+r = await poster({ ...parCaddy, "Origin": "https://cloudex.exemple.com" });
+verifie("à l'adresse du serveur, origine d'une autre adresse : refusé", refuse(r), r);
+verifie("aucun refus n'a écrit de repère", !String(objets.get("petit-bois/reperes.json")).includes("Origine"), "");
+r = await poster({ ...parCaddy, "Origin": "https://petit-bois.exemple.com" });
+verifie("à l'adresse du serveur (par Caddy), même origine : accepté", r.statut === 200 && r.j.ok === true, r);
+r = await poster({ "content-type": "application/json; charset=utf-8", "Origin": "https://cloudex.exemple.com" });
+verifie("cloudex.exemple.com, même origine : accepté", r.statut === 200 && r.j.ok === true, r);
+console.log("\n" + ok + " réussis, " + ko + " en échec");
+process.exit(ko ? 1 : 0);
