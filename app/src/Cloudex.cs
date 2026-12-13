@@ -774,6 +774,14 @@ namespace SurvieGifi
             catch { return; }
             string action = Json.Texte(message, "action");
             string texte = Json.Texte(message, "texte");
+            // Action préparée par la page pour un autre serveur que celui affiché (il a changé sans
+            // elle : lien du site, serveur supprimé) : refusée, et la page le sait.
+            string pour = Json.Texte(message, "pour");
+            if (pour != null && (actuel == null || actuel.Id != pour))
+            {
+                RefuserAutreServeur(action);
+                return;
+            }
             switch (action)
             {
                 case "pret":
@@ -1094,6 +1102,32 @@ namespace SurvieGifi
                 { "admin", EstAdmin },
                 { "creation", creationEnCours }
             });
+        }
+
+        // La page attend une réponse à certaines actions (fenêtre « Suppression… », « Retrait de
+        // l'adresse… ») : chaque refus en donne une, par les messages d'erreur qu'elle connaît déjà.
+        void RefuserAutreServeur(string action)
+        {
+            const string raison = "ce n'est plus le serveur affiché, recommence";
+            Journal("[Appli] Action « " + action + " » ignorée : elle visait un serveur qui n'est plus affiché.");
+            switch (action)
+            {
+                case "supprimerServeur":
+                    Poster(new Dictionary<string, object> { { "type", "suppression" }, { "erreur", raison } });
+                    break;
+                case "retirerAdresse":
+                    PosterAdresse(new Dictionary<string, object> { { "retrait", true }, { "erreur", raison } });
+                    break;
+                case "donnerAdresse":
+                    PosterAdresse(new Dictionary<string, object> { { "erreur", raison } });
+                    break;
+                case "revenir":
+                    Poster(new Dictionary<string, object> { { "type", "retour" }, { "erreur", raison } });
+                    break;
+                case "changerReglages":
+                    Poster(new Dictionary<string, object> { { "type", "reglagesChanges" }, { "erreur", raison } });
+                    break;
+            }
         }
 
         // Changer de serveur affiché : seulement quand ce PC n'en héberge aucun et n'est pas en train

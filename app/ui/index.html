@@ -1113,7 +1113,16 @@
 <script>
   const hote = window.chrome && window.chrome.webview;
   const $ = (id) => document.getElementById(id);
-  const envoyer = (message) => { if (hote) hote.postMessage(message); };
+  // Ces actions visent le serveur affiché : elles disent lequel (« pour »), et l'appli refuse celle
+  // qui a été préparée pour un autre. Le serveur affiché peut changer sans la page : lien du site,
+  // serveur supprimé par l'admin.
+  const ACTIONS_DU_SERVEUR = ["demarrer", "relais", "acces", "majPlugins", "changerReglages", "ouvrirConsoles",
+    "donnerAdresse", "retirerAdresse", "supprimerServeur", "revenir"];
+  const envoyer = (message) => {
+    if (!hote) return;
+    if (etat.serveur && ACTIONS_DU_SERVEUR.includes(message.action)) message = Object.assign({ pour: etat.serveur.id }, message);
+    hote.postMessage(message);
+  };
 
   // « initial » : rien d'affiché tant que l'appli n'a pas dit s'il y a un serveur (pas d'écran d'accueil qui clignote).
   let etat = { etat: "arrete", mode: "libre", serveurs: [], initial: true };
@@ -1259,7 +1268,25 @@
     modalAttente = true;
   }
 
+  // Le serveur affiché a changé sans que la page l'ait demandé (lien du site, serveur supprimé) :
+  // « Gérer » et les fenêtres ouvertes parlaient de l'ancien, on les ferme.
+  let serveurAffiche = null;
+  function suivreServeurAffiche(e) {
+    const id = e.serveur ? e.serveur.id : null;
+    if (id === serveurAffiche) return;
+    const avant = serveurAffiche;
+    serveurAffiche = id;
+    if (avant === null) return;   // premier serveur affiché : rien d'ouvert ne parlait d'un autre
+    if (!$("feuille").hidden) choisirOnglet("serveur");
+    if (!$("modal").hidden && !modalGardee) {
+      if (adresse === "infos") adresse = null;   // comme « Annuler » : le bouton redevient cliquable
+      if (retrait === "infos") retrait = null;
+      fermerModal();
+    }
+  }
+
   function afficher(e) {
+    suivreServeurAffiche(e);
     afficherAccueil(e);
     if (!e.serveur) return;   // plus aucun serveur (le dernier vient d'être supprimé) : l'accueil
     const sotf = estSotf(e);
@@ -1493,7 +1520,7 @@
     ouvrirModal({ titre: titre || "Ajouter un serveur", texte: texte || "Entre le code d’accès que t’a donné l’admin du serveur.",
       champ: { placeholder: "XXXX-XXXX-XXXX", aide: "", max: 20, code: true },
       boutons: (etat.admin && !titre ? [{ texte: "Créer un serveur", action: () => { attenteCode = null; ouvrirCreation(); } }] : [])
-        .concat([{ texte: "Annuler", action: () => { attenteCode = null; } }, { texte: "Ajouter", style: "vert", action: valider }]) });
+        .concat([{ texte: "Annuler", action: () => { attenteCode = null; } }, { texte: "Ajouter", style: "vert", action: valider }]), garde: true });
     $("modalChamp").onkeydown = (ev) => { if (ev.key === "Enter") valider(); };
   }
 
@@ -1968,7 +1995,9 @@
 
   // ---------- fenêtres de choix ----------
   let modalEchap = null;
-  function ouvrirModal({ titre, texte, champ, boutons, echap, image }) {
+  let modalGardee = false;   // « garde » : la fenêtre ne parle pas du serveur affiché, elle reste s'il change
+  function ouvrirModal({ titre, texte, champ, boutons, echap, image, garde }) {
+    modalGardee = !!garde;
     modalAttente = false;   // une autre fenêtre remplace celle de la fermeture
     $("modalTitre").textContent = titre;
     $("modalTexte").textContent = texte;
@@ -2066,7 +2095,7 @@
       texte: "Il sert à montrer aux autres qui héberge le serveur, et à savoir quand tu quittes la partie.",
       champ: { valeur: m.actuel || "", placeholder: "Kenzo92", aide: "Ton pseudo Java, tel qu’il apparaît en jeu." },
       boutons: m.actuel ? [{ texte: "Annuler", action: () => {} }, { texte: "Valider", style: "vert", action: valider }] : [{ texte: "Valider", style: "vert", action: valider }],
-      echap: !!m.actuel });
+      echap: !!m.actuel, garde: true });
     $("modalChamp").onkeydown = (ev) => { if (ev.key === "Enter" && valider() !== false) fermerModal(); };
   }
 
@@ -2695,7 +2724,7 @@
     const texte = ici ? "« " + m.nom + " » est supprimé : il disparaît de la liste de tous ceux qui avaient son code. Son contenu reste gardé dans le cloud."
       : "« " + m.nom + " » a été supprimé par l’admin : il n’est plus dans ta liste.";
     if (!ici && !$("modal").hidden) { toast(texte); return; }   // une autre fenêtre est ouverte : on ne la remplace pas
-    ouvrirModal({ titre: "Serveur supprimé", texte, boutons: [{ texte: "OK", style: "vert", action: () => {} }] });
+    ouvrirModal({ titre: "Serveur supprimé", texte, boutons: [{ texte: "OK", style: "vert", action: () => {} }], garde: true });
   }
   $("btnSupprimer").addEventListener("click", ouvrirSuppression);
 

@@ -3,6 +3,7 @@
 // Prérequis : Playwright et son Chromium (pas dans le dépôt). Usage : node banc-interface.mjs <dépôt>
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
 const { chromium } = createRequire(import.meta.url)("playwright");
 
 const depot = process.argv[2];
@@ -87,6 +88,87 @@ try {
     await page.waitForTimeout(50);
     verifier("sauvegardes : le clic sur « Revenir ici » à cheval sur un état ouvre la confirmation",
       await page.evaluate(() => !document.getElementById("modal").hidden));
+    await page.close();
+  }
+
+  // ---- Serveur affiché changé sans la page (lien du site, serveur supprimé) : « Gérer » et les fenêtres se ferment ----
+  {
+    // Ce que fait l'appli quand le site ouvre cloudex://serveur/<id> : elle affiche cet autre serveur.
+    const lienDuSite = async (page, id) => {
+      await page.evaluate((i) => window.chrome.webview.postMessage({ action: "choisir", id: i }), id);
+      await page.waitForFunction((nom) => document.title.endsWith(nom), "Créatif");
+    };
+    // Le dernier état reçu, pour en renvoyer un sans serveur (le dernier vient d'être supprimé).
+    const garderEtats = (page) => page.evaluate(() => window.chrome.webview.addEventListener("message", (ev) => { if (ev.data.type === "etat") window.dernierEtat = ev.data; }));
+    const ouvert = (page, id) => page.evaluate((i) => !document.getElementById(i).hidden, id);
+
+    let page = await ouvrir("?s=test");
+    await page.click("#btnGerer");
+    await lienDuSite(page, "creatif");
+    verifier("Gérer : se ferme quand un autre serveur s'affiche", !(await ouvert(page, "feuille")));
+    await page.close();
+
+    page = await ouvrir("?s=test");
+    await garderEtats(page);
+    await memeEtat(page);
+    await page.click("#btnGerer");
+    await page.evaluate(() => window.hoteFactice.poster(Object.assign({}, window.dernierEtat, { serveur: null, serveurs: [] })));
+    await page.waitForFunction(() => !document.getElementById("accueil").hidden);
+    verifier("Gérer : se ferme quand il n'y a plus de serveur", !(await ouvert(page, "feuille")));
+    await page.close();
+
+    page = await ouvrir("?s=test");
+    await page.click("#btnGerer");
+    await page.click("#ongletReglages");
+    await page.click("#btnSupprimer");
+    const titre = await page.textContent("#modalTitre");
+    await lienDuSite(page, "creatif");
+    verifier("fenêtre : « " + titre + " » se ferme quand un autre serveur s'affiche", !(await ouvert(page, "modal")));
+    await page.close();
+
+    // Les fenêtres qui ne parlent pas du serveur affiché restent.
+    page = await ouvrir("?s=test");
+    await page.evaluate(() => window.hoteFactice.poster({ type: "pseudo", actuel: "" }));
+    await page.waitForSelector("#modal:not([hidden])");
+    await lienDuSite(page, "creatif");
+    verifier("fenêtre : le pseudo demandé reste quand un autre serveur s'affiche", await ouvert(page, "modal"));
+    await page.close();
+
+    page = await ouvrir("?s=test");
+    await page.evaluate(() => window.hoteFactice.poster({ type: "serveurSupprime", id: "foret", nom: "La forêt" }));
+    await page.waitForSelector("#modal:not([hidden])");
+    await lienDuSite(page, "creatif");
+    verifier("fenêtre : « Serveur supprimé » reste quand un autre serveur s'affiche", await ouvert(page, "modal"));
+    await page.close();
+
+    // Les actions qui visent le serveur affiché disent lequel.
+    page = await ouvrir("?s=test");
+    await page.click("#btnGerer");
+    const t = Date.now();
+    await page.evaluate((m) => window.hoteFactice.poster(m), { type: "sauvegardes", serveur: "test", taillePc: 0, liste: [
+      { id: "g:42", date: t - 3600000, par: "Tom", cloud: true, actuelle: true },
+      { id: "g:41", date: t - 7200000, par: "Kenzo92", cloud: true, actuelle: false },
+    ] });
+    await page.locator("#svListe button", { hasText: "Revenir ici" }).first().click();
+    await page.locator("#modalBoutons button", { hasText: "Revenir à cette sauvegarde" }).click();
+    const retours = await actions(page, "revenir");
+    verifier("action : « revenir » dit pour quel serveur", retours.length === 1 && retours[0].pour === "test" && retours[0].id === "g:41", JSON.stringify(retours));
+    await page.click("#ongletReglages");
+    await page.click("#btnSupprimer");
+    await page.locator("#modalBoutons button", { hasText: "Supprimer" }).click();
+    const suppressions = await actions(page, "supprimerServeur");
+    verifier("action : « supprimerServeur » dit pour quel serveur", suppressions.length === 1 && suppressions[0].pour === "test", JSON.stringify(suppressions));
+    await page.close();
+
+    // Côté appli (lu dans la source, rien n'est compilé ici) : chaque action de la liste existe, et le refus aussi.
+    page = await ouvrir("?s=test");
+    const source = await page.evaluate(async () => (await fetch("/")).text());
+    const liste = (/const ACTIONS_DU_SERVEUR = \[([^\]]*)\]/.exec(source) || ["", ""])[1].match(/"[a-zA-Z]+"/g) || [];
+    const appli = readFileSync(depot + "/app/src/Cloudex.cs", "utf8");
+    const absentes = liste.filter((a) => !appli.includes("case " + a + ":"));
+    verifier("appli : les actions du serveur affiché sont connues de Cloudex.cs, qui refuse celles d'un autre",
+      liste.length >= 10 && absentes.length === 0 && appli.includes('Json.Texte(message, "pour")') && appli.includes("void RefuserAutreServeur("),
+      liste.length + " action(s) dans la page" + (absentes.length ? ", inconnues : " + absentes.join(", ") : ""));
     await page.close();
   }
 } finally {
