@@ -31,8 +31,11 @@ const CSP = [
 // Page d'un serveur : têtes et corps des joueurs Minecraft chez mc-heads.net (d'après leur uuid),
 // icônes des objets et noms français (fr_fr.json) chez assets.mcasset.cloud, d'après la version du monde.
 const MCASSET = "https://assets.mcasset.cloud";
+// Elle peut aussi s'afficher dans l'appli Cloudex (vue « Page », iframe de https://appli.survie, l'hôte
+// virtuel de WebView2), et nulle part ailleurs.
 const CSP_SERVEUR = CSP.replace("img-src 'self' data:", "img-src 'self' data: https://mc-heads.net " + MCASSET)
-  .replace("connect-src 'self'", "connect-src 'self' " + MCASSET);
+  .replace("connect-src 'self'", "connect-src 'self' " + MCASSET)
+  .replace("frame-ancestors 'none'", "frame-ancestors https://appli.survie");
 
 const ENTETES_PAGE = {
   "Content-Type": "text/html; charset=utf-8",

@@ -10,6 +10,9 @@
   const historique = [];
   const journal = (l) => { historique.push(l); poster({ type: "console", lignes: [l] }); };
   const params = new URLSearchParams(location.search);
+  // Page du serveur dans l'appli : ?origineSite=http://localhost:8138 (relais du site qui la laisse
+  // entrer dans un iframe, comme le fait le vrai site pour https://appli.survie).
+  if (params.get("origineSite")) window.cloudexOrigineSite = params.get("origineSite");
 
   const serveurs = [
     { id: "principal", nom: "Survie Lagon", jeu: "minecraft", tunnel: true,

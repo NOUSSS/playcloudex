@@ -2,6 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
+<script>if (/[?&]appli(=|&|$)/.test(location.search)) document.documentElement.classList.add("dans-appli");</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Serveur · Cloudex</title>
 <meta name="robots" content="noindex">
@@ -67,6 +68,59 @@
   .marque { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; flex: none; }
   .marque svg { width: 20px; height: 28px; }
   .marque span { font-family: var(--dymo); font-weight: 700; font-size: 15px; color: var(--texte-2); }
+  /* Dans l'appli (?appli, iframe de Cloudex) : ni le lien vers le site, ni « Héberger », que l'appli a déjà. */
+  .dans-appli .marque, .dans-appli #hebergerHaut, .dans-appli #aideAppli { display: none !important; }
+  /* Tout en un (13/12/2026, choix de nouss) : dans l'appli, la barre du haut porte l'état du serveur
+     et les boutons de l'appli, la console est ancrée en bas quand le serveur tourne sur ce PC. Tout
+     vient de l'appli (message « etat ») ; un clic lui revient (message « clic »). */
+  .dans-appli .haut-dedans { max-width: none; }
+  .dans-appli .haut .dymo { opacity: 1 !important; pointer-events: auto !important; flex: none; max-width: 22vw; font-size: 16px; line-height: 22px; }
+  .dans-appli .onglets { margin-left: 8px; margin-right: auto; }
+  .dans-appli .onglets a { padding: 6px 10px; }
+  .ap-poste { display: flex; align-items: center; gap: 8px; flex: none; min-width: 0; }
+  .ap-etat { display: flex; align-items: center; gap: 8px; margin-right: 8px; min-width: 0; font-weight: 600; white-space: nowrap; }
+  .ap-etat span:last-child { overflow: hidden; text-overflow: ellipsis; }
+  .ap-etat i { width: 10px; height: 10px; flex: none; border-radius: 50%; background: var(--texte-3); }
+  .ap-etat[data-teinte="moi"] i { background: var(--cle-vert); }
+  .ap-etat[data-teinte="autre"] i { background: var(--cle); }
+  .ap-poste .bouton.danger { border-color: #d9534f; color: #f2a19e; }
+  .ap-poste .bouton[aria-busy="true"] { opacity: .7; cursor: progress; }
+  .ap-gerer { position: relative; width: 36px; padding: 0; }
+  .ap-gerer svg { flex: none; width: 18px; height: 18px; }
+  .ap-gerer .point { position: absolute; top: -5px; right: -5px; width: 12px; height: 12px; border-radius: 50%; background: var(--attente); border: 2px solid var(--puits); }
+  .ap-haut { display: grid; gap: 12px; margin-bottom: 20px; }
+  .ap-haut:empty { display: none; }
+  .ap-prog { display: grid; gap: 8px; padding: 12px 16px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; font-weight: 600; }
+  .ap-prog .lib { display: flex; justify-content: space-between; gap: 12px; }
+  .ap-prog .lib span:last-child { color: var(--texte-2); font-variant-numeric: tabular-nums; }
+  .ap-prog .barre { height: 8px; border-radius: 4px; background: var(--puits); overflow: hidden; }
+  .ap-prog .barre i { display: block; height: 100%; background: var(--cle); transition: width .3s; }
+  .ap-bandeaux { display: flex; flex-wrap: wrap; gap: 12px; }
+  .ap-bandeau { flex: 1 1 420px; max-width: 640px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 10px 14px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; }
+  .ap-bandeau.demande { border-color: var(--cle); }
+  .ap-bandeau img { width: 32px; height: 32px; flex: none; border-radius: 2px; image-rendering: pixelated; background: var(--puits); }
+  .ap-bandeau p { flex: 1 1 220px; font-weight: 500; overflow-wrap: anywhere; }
+  .ap-bandeau p b { font-weight: 700; }
+  .ap-bandeau .boutons { display: flex; gap: 8px; margin-left: auto; }
+  .ap-bandeau .bouton { height: 32px; padding: 0 12px; }
+  .ap-mdp { display: flex; align-items: center; gap: 8px; color: var(--texte-2); font-weight: 600; }
+  .ap-mdp code { color: var(--texte); font-size: 15px; }
+  .ap-dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--puits); border-top: 2px solid var(--filet); }
+  .ap-dock-tete { display: flex; align-items: center; gap: 12px; width: 100%; height: 40px; padding: 0 var(--marge); background: none; border: 0; color: var(--texte-2); font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
+  .ap-dock-tete:hover { color: var(--texte); }
+  .ap-dock-tete svg { width: 12px; height: 12px; margin-left: auto; transition: transform .15s; }
+  .ap-dock[data-replie] .ap-dock-tete svg { transform: rotate(180deg); }
+  .ap-dock-corps { display: grid; grid-template-rows: minmax(0, 1fr) auto; height: 240px; border-top: 2px solid var(--filet); }
+  .ap-dock[data-replie] .ap-dock-corps { display: none; }
+  .ap-log { overflow: auto; padding: 10px var(--marge); font: 500 13px/20px ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--texte-2); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+  .ap-log .appli { color: var(--texte); } .ap-log .pit { color: #7fb0f5; } .ap-log .cmd-l { color: var(--cle); }
+  .ap-log .warn { color: var(--attente); } .ap-log .err { color: #f2716b; } .ap-log .ok { color: #5cc48a; }
+  .ap-cmd { display: flex; gap: 8px; padding: 10px var(--marge); border-top: 2px solid var(--filet); }
+  .ap-cmd input { flex: 1; min-width: 0; height: 36px; padding: 0 12px; background: var(--mur); border: 2px solid var(--bord); border-radius: 4px; color: var(--texte); font: 500 13px ui-monospace, Consolas, monospace; }
+  .ap-cmd input:focus { outline: none; border-color: var(--cle); }
+  .dans-appli.ap-dock-la main { padding-bottom: 320px; }
+  .dans-appli.ap-dock-la.ap-dock-replie main { padding-bottom: 88px; }
+  @media (max-width: 1180px) { .ap-etat span:last-child { display: none; } .ap-etat { margin-right: 0; } }
   .haut .dymo { font-size: 20px; line-height: 26px; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; }
   .onglets { display: flex; gap: 4px; margin-left: auto; }
   .onglets a { padding: 6px 12px; border-radius: 4px; text-decoration: none; color: var(--texte-2); font-weight: 600; transition: background-color .12s, color .12s; }
@@ -440,6 +494,15 @@
   .tuile svg.fond { position: absolute; right: -8px; bottom: -14px; width: 92px; height: 92px; color: var(--t, var(--bord)); opacity: .14; }
   .tuile.etat .chiffre { color: var(--cle); }
   .tuile.etat.libre .chiffre { color: var(--texte); }
+  /* Démarrage, arrêt, envoi… : la clé respire et une barre court au pied de la tuile (avec le
+     pourcentage quand il est connu, sinon un trait qui va et vient). */
+  .tuile-avance { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: color-mix(in srgb, var(--cle) 18%, transparent); overflow: hidden; }
+  .tuile-avance i { position: absolute; top: 0; bottom: 0; left: 0; background: var(--cle); transition: width .4s; }
+  .tuile-avance.indefini i { width: 30%; animation: va-et-vient 1.4s ease-in-out infinite alternate; }
+  @keyframes va-et-vient { from { transform: translateX(-100%); } to { transform: translateX(333%); } }
+  .tuile.etat.en-cours svg.fond { animation: respire 1.6s ease-in-out infinite; }
+  @keyframes respire { 50% { opacity: .32; } }
+  @media (prefers-reduced-motion: reduce) { .tuile-avance.indefini i { animation: none; width: 100%; opacity: .5; } .tuile.etat.en-cours svg.fond { animation: none; } }
 
   /* Colonnes */
   .colonnes { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; margin-top: 28px; align-items: start; }
@@ -764,10 +827,12 @@
       </div>
     </div>
   </section>
+  <div class="ap-haut" id="apHaut" hidden></div>
   <p class="aide" id="aideAppli" hidden>Rien ne s’ouvre ? Il faut Cloudex sur ce PC, lancé au moins une fois depuis sa dernière mise à jour. <a href="https://cloudex.exemple.com/#acces">Télécharger Cloudex</a></p>
   <div class="tuiles" aria-live="polite">
     <div class="tuile etat libre" id="tuileEtat" style="--t: var(--cle)">
       <h2>Qui a la clé</h2><p class="chiffre" id="etat">…</p><p class="sous" id="etatSous">&nbsp;</p>
+      <div class="tuile-avance" id="tuileAvance" hidden><i></i></div>
       <svg class="fond" aria-hidden="true"><use href="#i-cle"/></svg>
     </div>
     <div class="tuile" style="--t: var(--cle-vert)">
@@ -1093,7 +1158,13 @@
   let d = null, joueurs = null, cleJoueurs = null, jeuChoisi = 0;
 
   // ---------- état ----------
+  // En cours (démarrage, arrêt, envoi…) : la tuile s'anime et la page se relit toutes les 3 s.
+  const enTransition = () => !!(d && d.hebergeur && (d.hebergeur.etat !== "enligne" || (d.hebergeur.passage && d.hebergeur.passage.candidat)));
+  // Dans l'appli, ce que ce PC fait lui-même passe avant ce que dit le cloud (en retard de quelques
+  // secondes) : rempli par dansAppli quand ce PC héberge ou prépare.
+  let localAppli = null;
   function etat() {
+    if (localAppli) return [localAppli.pseudo || "Toi", localAppli.sous];
     const h = d.hebergeur, sotf = d.jeu === "sotf";
     if (h) {
       if (h.passage && h.passage.candidat) return ["Passage à " + h.passage.candidat, "chez " + h.pseudo + " pour l’instant"];
@@ -1126,7 +1197,15 @@
     const quiHeberge = el("span", null, h ? versFiche(h.pseudo, document.createTextNode(titre)) : titre);
     if ($("etat").innerHTML !== quiHeberge.innerHTML) $("etat").replaceChildren(...quiHeberge.childNodes);
     $("etatSous").textContent = sous;
-    $("tuileEtat").classList.toggle("libre", !h);
+    $("tuileEtat").classList.toggle("libre", !h && !localAppli);
+    // Avancement : celui de ce PC dans l'appli, sinon celui que l'hôte a signalé (h.avancement).
+    const av = localAppli ? localAppli.avancement : h && h.etat !== "enligne" ? h.avancement || null : null;
+    const bouge = localAppli ? localAppli.bouge : enTransition();
+    $("tuileEtat").classList.toggle("en-cours", bouge);
+    $("tuileAvance").hidden = !bouge;
+    $("tuileAvance").classList.toggle("indefini", !(av && av.part > 0));
+    $("tuileAvance").firstElementChild.style.width = av && av.part > 0 ? Math.min(100, av.part) + "%" : "";
+    if (!localAppli && av && av.texte) $("etatSous").textContent = av.texte + (av.part > 0 ? " · " + Math.round(av.part) + " %" : "");
     libelle($("hebergerHaut"), h ? "Ouvrir l’appli" : "Héberger");
 
     document.body.dataset.jeu = d.jeu || "minecraft";
@@ -1163,7 +1242,8 @@
       jeuChoisi = i;
       lignes().forEach((l, k) => l.classList.toggle("choisie", k === i));
       const sur = lignes()[i] && lignes()[i].querySelector("dt").textContent;
-      $("astuce").textContent = !pal || !sur ? "" : (sur === "PS5" ? "Serveurs communautaires, puis ce nom." : "Partie multijoueur, puis cette adresse.") + " Mot de passe dans Cloudex.";
+      if (pal && mdpAppli) $("astuce").replaceChildren(noeudMdp());   // dans l'appli : le mot de passe lui-même
+      else $("astuce").textContent = !pal || !sur ? "" : (sur === "PS5" ? "Serveurs communautaires, puis ce nom." : "Partie multijoueur, puis cette adresse.") + " Mot de passe dans Cloudex.";
       for (const b of $("jeux").children) b.setAttribute("aria-selected", String(+b.dataset.i === i));
     };
     majEnfants($("jeux"), lignes().map((l, i) => {
@@ -2780,6 +2860,8 @@
         document.querySelector(".onglets").hidden = true;
         $("hebergerHaut").hidden = true;
         clearInterval(minuterie);
+        // Dans l'appli : elle reprend son propre écran.
+        if (document.documentElement.classList.contains("dans-appli") && window.parent !== window) window.parent.postMessage({ cloudex: "absent" }, ORIGINE_APPLI);
       }
       return;
     }
@@ -2842,9 +2924,125 @@
   }
 
   const minuterie = setInterval(() => { if (!document.hidden) rafraichir(); }, SONDAGE);
+  setInterval(() => { if (!document.hidden && enTransition()) rafraichir(); }, 3000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) rafraichir(); });
   squelettesEtat(); squelettesJoueurs(); squelettesMonde();
   if (/^#joueur\/[0-9a-f-]{36}$/.test(location.hash)) montrerFiche(null);
+  // ---------- dans l'appli (tout en un) ----------
+  // Seulement dans l'iframe de l'appli Cloudex (https://appli.survie, hôte virtuel de WebView2) :
+  // ailleurs la page ne change pas. Les messages ne sont acceptés que de cette origine-là.
+  const ORIGINE_APPLI = "https://appli.survie";
+  let mdpAppli = null;
+  function noeudMdp() {
+    const copier = el("button", { classe: "bouton", type: "button", texte: "Copier" });
+    copier.addEventListener("click", async () => { try { await navigator.clipboard.writeText(mdpAppli); libelle(copier, "Copié"); setTimeout(() => libelle(copier, "Copier"), 1400); } catch (e) {} });
+    return el("span", { classe: "ap-mdp" }, "Mot de passe ", el("code", { texte: mdpAppli }), copier);
+  }
+  if (document.documentElement.classList.contains("dans-appli") && window.parent !== window) dansAppli();
+  function dansAppli() {
+    const appli = (m) => window.parent.postMessage(m, ORIGINE_APPLI);
+    const clic = (cible) => appli({ cloudex: "clic", cible });
+    const RIDEAU = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+    const poste = el("div", { classe: "ap-poste", id: "apPoste" });
+    document.querySelector(".haut-dedans").append(poste);
+    let dock = null, vu = "";
+    function bouton(b) {
+      const n = el("button", { classe: "bouton" + (b.principal ? " principal" : "") + (b.danger ? " danger" : ""), type: "button", texte: b.texte });
+      if (b.desactive || b.occupe) n.disabled = true;
+      if (b.occupe) n.setAttribute("aria-busy", "true");
+      n.addEventListener("click", () => clic(b.cible));
+      return n;
+    }
+    function texteGras(t, gras) {
+      const p = el("p");
+      if (gras && t.startsWith(gras)) p.append(el("b", { texte: gras }), t.slice(gras.length)); else p.textContent = t;
+      return p;
+    }
+    let teinteAvant = null, vuEtat = null;
+    function dessiner(m) {
+      // La tuile « Qui a la clé » suit ce PC sans attendre le cloud ; tout changement d'état de
+      // l'appli relit aussitôt la page (les autres serveurs, l'arrivée d'un hôte…).
+      const ici = m.teinte === "moi";
+      localAppli = ici ? { pseudo: m.pseudo, sous: m.prog && m.prog.texte
+          ? m.prog.texte.replace(/[….\s]+$/, "").replace(/^./, (c) => c.toLowerCase()) + (m.prog.part ? " · " + Math.round(m.prog.part) + " %" : "")
+          : (m.etat || "").replace(/^./, (c) => c.toLowerCase()),
+        bouge: !!m.prog || !/^en ligne/i.test(m.etat || ""), avancement: m.prog ? { part: m.prog.part } : null } : null;
+      if (d) dessinerEtat();
+      if (teinteAvant !== null && (teinteAvant !== m.teinte || (!ici && m.etat !== vuEtat))) rafraichir();
+      teinteAvant = m.teinte; vuEtat = m.etat;
+      const etat = el("p", { classe: "ap-etat", title: m.detail || "" }, el("i"), el("span", { texte: m.etat || "" }));
+      etat.dataset.teinte = m.teinte || "libre";
+      const gerer = el("button", { classe: "bouton ap-gerer", type: "button", title: m.gerer.texte, "aria-label": m.gerer.texte });
+      gerer.innerHTML = RIDEAU;
+      if (m.gerer.point) gerer.append(el("span", { classe: "point" }));
+      gerer.addEventListener("click", () => clic(m.gerer.cible));
+      poste.replaceChildren(etat, gerer, ...m.boutons.map(bouton));
+      // Avancement (préparation, envoi), puis bandeaux (demandes d'entrée, alertes) sous la bannière.
+      const haut = [];
+      if (m.prog) {
+        const barre = el("i"); barre.style.width = Math.max(0, Math.min(100, m.prog.part)) + "%";
+        haut.push(el("div", { classe: "ap-prog" }, el("div", { classe: "lib" }, el("span", { texte: m.prog.texte }), el("span", { texte: m.prog.chiffres })), el("div", { classe: "barre" }, barre)));
+      }
+      if (m.bandeaux.length) haut.push(el("div", { classe: "ap-bandeaux" }, ...m.bandeaux.map((b) => {
+        const n = el("div", { classe: "ap-bandeau " + (b.sorte || "") });
+        if (b.sorte === "demande") {
+          const img = el("img", { alt: "" });
+          img.src = "https://mc-heads.net/avatar/" + encodeURIComponent(/^\./.test(b.pseudo) || !b.pseudo ? "MHF_Steve" : b.pseudo) + "/32";
+          n.append(img);
+        }
+        n.append(texteGras(b.texte, b.gras));
+        if (b.boutons.length) n.append(el("div", { classe: "boutons" }, ...b.boutons.map(bouton)));
+        return n;
+      })));
+      $("apHaut").replaceChildren(...haut);
+      $("apHaut").hidden = !haut.length;
+      // Palworld : le mot de passe, que la page publique ne montre jamais, vient de l'appli.
+      const mdp = m.palworld && typeof m.palworld.motDePasse === "string" ? m.palworld.motDePasse : null;
+      if (mdp !== mdpAppli) { mdpAppli = mdp; if (mdp) $("astuce").replaceChildren(noeudMdp()); }
+      console_(m.console);
+    }
+    function console_(c) {
+      if (!c) { if (dock) { dock.remove(); dock = null; } document.documentElement.classList.remove("ap-dock-la", "ap-dock-replie"); return; }
+      if (!dock) {
+        const tete = el("button", { classe: "ap-dock-tete", type: "button", "aria-expanded": "true" }, "Console");
+        tete.insertAdjacentHTML("beforeend", '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2"/></svg>');
+        const champ = el("input", { "aria-label": "Commande du serveur", autocomplete: "off", spellcheck: "false" });
+        const form = el("form", { classe: "ap-cmd" }, champ, el("button", { classe: "bouton", texte: "Envoyer" }));
+        form.addEventListener("submit", (ev) => { ev.preventDefault(); const t = champ.value.trim(); if (t) { appli({ cloudex: "commande", texte: t }); champ.value = ""; } });
+        dock = el("section", { classe: "ap-dock", "aria-label": "Console" }, tete, el("div", { classe: "ap-dock-corps" }, el("div", { classe: "ap-log", id: "apLog", role: "log" }), form));
+        const replier = (oui) => {
+          dock.toggleAttribute("data-replie", oui); tete.setAttribute("aria-expanded", String(!oui));
+          document.documentElement.classList.toggle("ap-dock-replie", oui);
+          try { localStorage.setItem("cloudex-console-repliee", oui ? "1" : ""); } catch (e) {}
+        };
+        tete.addEventListener("click", () => replier(!dock.hasAttribute("data-replie")));
+        document.body.append(dock);
+        document.documentElement.classList.add("ap-dock-la");
+        let replie = false; try { replie = !!localStorage.getItem("cloudex-console-repliee"); } catch (e) {}
+        replier(replie);
+      }
+      const champ = dock.querySelector("input");
+      champ.disabled = !c.actif; champ.placeholder = c.aide || ""; dock.querySelector(".ap-cmd .bouton").disabled = !c.actif;
+    }
+    function lignes(l) {
+      const log = $("apLog");
+      if (!log) return;
+      const enBas = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+      log.append(...l.map((x) => el("div", { classe: /^[a-z-]+$/.test(x.c || "") ? x.c : null, texte: x.t })));
+      while (log.childElementCount > 500) log.firstChild.remove();
+      if (enBas) log.scrollTop = log.scrollHeight;
+    }
+    window.addEventListener("message", (ev) => {
+      const m = ev.data;
+      if (ev.origin !== ORIGINE_APPLI || ev.source !== window.parent || !m || typeof m !== "object") return;
+      if (m.cloudex === "etat" && Array.isArray(m.boutons) && Array.isArray(m.bandeaux) && m.gerer) {
+        const j = JSON.stringify(m);
+        if (j !== vu) { vu = j; dessiner(m); }
+      } else if (m.cloudex === "console" && Array.isArray(m.lignes)) lignes(m.lignes);
+    });
+    appli({ cloudex: "pret" });
+  }
+
   rafraichir();
 })();
 </script>

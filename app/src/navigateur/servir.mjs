@@ -1,7 +1,9 @@
 // Sert l'interface de Cloudex (app/ui) à un navigateur ordinaire, avec l'hôte factice
 // (hote-factice.js) à la place du C#. Usage : node app/src/navigateur/servir.mjs [port]
 // puis http://localhost:8137/ (?vide : écran du premier lancement) ; /refonte/ : pistes de refonte ;
-// ?jeux=A|B|C|D : variantes pour reconnaître le jeu de chaque serveur.
+// ?jeux=A|B|C|D : variantes pour reconnaître le jeu de chaque serveur ;
+// ?origineSite=http://localhost:8138 : la page du serveur dans l'appli (tout en un), servie par
+// relais-site.mjs (le vrai site ne se laisse afficher que dans l'appli).
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join, dirname, extname, normalize } from "node:path";

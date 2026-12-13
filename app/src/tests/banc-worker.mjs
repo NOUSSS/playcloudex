@@ -55,6 +55,15 @@ r = await appel("/prendre", { methode: "POST", entetes: qui, corps: { machine: "
 verifie("pc-b refusé (occupé)", r.statut === 409 && r.j.occupe, r);
 r = await appel("/signal", { methode: "POST", entetes: qui, corps: { jeton, etat: "en-jeu", joueurs: ["A", "C"] } });
 verifie("signal de l'hébergeur", r.statut === 200 && r.j.hebergeur.joueurs.length === 2, r);
+// Avancement pendant le démarrage : vu par les autres (appli et page publique), puis effacé.
+r = await appel("/signal", { methode: "POST", entetes: qui, corps: { jeton, etat: "synchro", joueurs: [], avancement: { texte: "Récupération du monde " + "x".repeat(80), part: 145 } } });
+verifie("avancement gardé, borné (texte 40, part 100)", r.statut === 200 && r.j.hebergeur.avancement && r.j.hebergeur.avancement.texte.length <= 40 && r.j.hebergeur.avancement.part === 100, r);
+{ const p = await appel("/public/serveur?id=banc");
+  verifie("page publique : avancement de l'hôte qui démarre", p.statut === 200 && p.j.hebergeur && p.j.hebergeur.avancement && p.j.hebergeur.avancement.part === 100, p); }
+r = await appel("/signal", { methode: "POST", entetes: qui, corps: { jeton, etat: "enligne", joueurs: [] } });
+verifie("avancement effacé au signal suivant", r.statut === 200 && !r.j.hebergeur.avancement, r);
+{ const p = await appel("/public/serveur?id=banc");
+  verifie("page publique : pas d'avancement une fois en ligne", p.statut === 200 && p.j.hebergeur && !p.j.hebergeur.avancement, p); }
 r = await appel("/signal", { methode: "POST", entetes: qui, corps: { jeton: "faux" } });
 verifie("signal avec un faux jeton : perdu", r.statut === 409 && r.j.perdu, r);
 r = await appel("/liberer", { methode: "POST", entetes: qui, corps: { jeton } });
