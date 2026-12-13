@@ -43,6 +43,12 @@
   // ?vide-auto : ce PC héberge un serveur vide, qui s'arrêtera tout seul dans 1:45 (compte à rebours).
   let arretAuto = params.has("vide-auto") ? maintenant() + 105000 : null;
   if (arretAuto) joueurs = [];
+  // &arrivee : quelqu'un se connecte 4 s plus tard, l'arrêt automatique est annulé.
+  if (arretAuto && params.has("arrivee")) setTimeout(() => {
+    arretAuto = null; joueurs = ["Tom"];
+    journal("[Appli] Tom s'est connecté : arrêt automatique annulé, le serveur reste allumé.");
+    envoyerEtat();
+  }, 4000);
   let annulable = false, annule = false, debutDemarrage = 0, finAnnulation = 0;   // « Annuler » pendant la préparation d'un démarrage
 
   const mode = () => {

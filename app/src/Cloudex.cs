@@ -727,6 +727,7 @@ namespace SurvieGifi
         DateTime prochainJeu, jeuAbsentDepuis = DateTime.MinValue;
         DateTime videDepuis = DateTime.MinValue;   // serveur en ligne sans personne dessus depuis (MinutesServeurVide)
         long arretAutoA;                       // heure (ms) de l'arrêt tout seul, une fois annoncé ; 0 sinon
+        bool arretAutoFait;                    // l'arrêt en cours vient du serveur vide (message de fin)
         const int MinutesEntreImports = 2;     // sauvegardes faites dans le jeu envoyées au cloud au plus tous les…
 
         bool EstSotf { get { return actuel != null && actuel.Sotf; } }
@@ -5121,7 +5122,12 @@ namespace SurvieGifi
             if (!vide)
             {
                 videDepuis = DateTime.MinValue;
-                if (arretAutoA > 0) { arretAutoA = 0; EnvoyerEtat(); }
+                if (arretAutoA > 0)
+                {
+                    arretAutoA = 0;
+                    if (joueurs.Count > 0) Journal("[Appli] " + string.Join(", ", joueurs) + " s'est connecté : arrêt automatique annulé, le serveur reste allumé.");
+                    EnvoyerEtat();
+                }
                 return;
             }
             if (videDepuis == DateTime.MinValue) { videDepuis = t; return; }
@@ -5139,7 +5145,9 @@ namespace SurvieGifi
             videDepuis = DateTime.MinValue;
             arretAutoA = 0;
             Journal("[Appli] Personne sur le serveur depuis " + MinutesServeurVide + " minutes : arrêt automatique (le monde est enregistré puis envoyé au cloud).");
-            var a = Arreter(null);
+            arretAutoFait = true;
+            // Message lu par qui arriverait pile pendant l'arrêt (Minecraft : expulsion ; Palworld : annonce).
+            var a = Arreter("Le serveur s'arrête tout seul : personne n'y jouait. Relance-le depuis Cloudex.");
         }
 
         // « Laisser tourner » pendant le compte à rebours : le délai repart de zéro.
@@ -5196,7 +5204,10 @@ namespace SurvieGifi
             playitEtat = "";
             Journal(prevu ? "[Appli] Serveur arrêté." : "[Appli] Le serveur s'est arrêté tout seul (code " + code + ").");
 
-            string fin = prevu ? "Serveur arrêté." : "Le serveur s'est arrêté tout seul : regarde la console.";
+            string fin = !prevu ? "Le serveur s'est arrêté tout seul : regarde la console."
+                : arretAutoFait ? "Arrêté tout seul : personne n'y jouait depuis " + MinutesServeurVide + " minutes."
+                : "Serveur arrêté.";
+            arretAutoFait = false;
             apiPalworld = null;
             if (EstPalworld && jeton != null && !perdu && !Palworld.SavesEntiers(Ici.Dossier))
             {

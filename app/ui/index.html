@@ -1259,6 +1259,8 @@
   function arretAutomatique(e) {
     const a = e.arretAuto || null;
     if (!a) {
+      // Quelqu'un est arrivé pendant le compte à rebours : l'arrêt est annulé.
+      if (arretAutoVu && e.etat === "enligne" && (e.joueurs || []).length) toast("Quelqu’un s’est connecté : le serveur reste allumé");
       arretAutoVu = null;
       clearInterval(arretAutoMinuteur);
       if (modalArretAuto) { modalArretAuto = false; fermerModal(); }
