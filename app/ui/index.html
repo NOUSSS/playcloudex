@@ -189,6 +189,9 @@
   .vue-site { display: none; position: relative; min-width: 0; min-height: 0; grid-column: 2; grid-row: 1; background: var(--mur); }
   .vue-site iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--mur); }
   #cadre[data-integre] > .vue-site { display: block; animation: fondu .15s both; }
+  /* Changement de serveur : la page du nouveau serveur se charge à la place de l'ancienne, sans
+     repasser par l'écran de l'appli (il clignotait le temps du chargement). */
+  #cadre[data-integre="attente"] > .vue-site iframe { pointer-events: none; }
   #cadre[data-integre] > .app { grid-column: 2; grid-row: 1; visibility: hidden; }
   .fleche { width: 12px; height: 12px; margin-left: 4px; vertical-align: -1px; }
   .lib-cote { font-size: var(--t1); line-height: 16px; font-weight: 600; color: var(--texte-2); }
@@ -1792,12 +1795,20 @@
   //    { cloudex: "console", lignes } (lignes pas encore envoyées).
   const ORIGINE_SITE = window.cloudexOrigineSite || "https://cloudex.exemple.com";   // autre origine : essais hors de l'appli (hote-factice.js)
   const adressePage = (e) => pageServeur(e) && ORIGINE_SITE + "/" + encodeURIComponent(e.serveur.id) + "?appli";
-  const integre = { url: null, pret: false, dernier: "", lignes: new WeakSet(), prevu: 0 };
+  const integre = { url: null, pret: false, dernier: "", lignes: new WeakSet(), prevu: 0, absents: new Set(), attente: 0 };
+  // Tant que la nouvelle page se charge, la vue reste sur la page (« attente ») : l'écran de l'appli
+  // ne revient que si la page dit que le serveur n'est pas sur le site (« absent », retenu pour la
+  // suite) ou ne s'annonce pas à temps (site injoignable).
+  const ATTENTE_PAGE = 8000;
   function suivrePage(e) {
     const url = adressePage(e);
     if (url === integre.url) return;
     integre.url = url; integre.pret = false; integre.dernier = ""; integre.lignes = new WeakSet();
-    delete $("cadre").dataset.integre;
+    clearTimeout(integre.attente);
+    if (url && !integre.absents.has(url)) {
+      $("cadre").dataset.integre = "attente";
+      integre.attente = setTimeout(() => { if (integre.url === url && !integre.pret) delete $("cadre").dataset.integre; }, ATTENTE_PAGE);
+    } else delete $("cadre").dataset.integre;
     if (url) $("cadreSite").src = url; else $("cadreSite").removeAttribute("src");
   }
   const versPage = (m) => { if (integre.pret && $("cadreSite").contentWindow) $("cadreSite").contentWindow.postMessage(m, ORIGINE_SITE); };
@@ -1850,11 +1861,14 @@
     if (ev.origin !== ORIGINE_SITE || ev.source !== $("cadreSite").contentWindow || !m || typeof m !== "object") return;
     if (m.cloudex === "pret") {
       integre.pret = true; integre.dernier = ""; integre.lignes = new WeakSet();
-      $("cadre").dataset.integre = "";
+      clearTimeout(integre.attente);
+      // Serveur déjà vu absent du site : sa page va le redire, l'écran de l'appli reste.
+      if (!integre.absents.has(integre.url)) $("cadre").dataset.integre = "";
       miroirPage();
     } else if (m.cloudex === "absent") {
       // Serveur introuvable sur le site (pas encore public, ou privé) : l'écran de l'appli revient.
       integre.pret = false;
+      clearTimeout(integre.attente); if (integre.url) integre.absents.add(integre.url);
       delete $("cadre").dataset.integre;
     } else if (!integre.pret) return;
     else if (m.cloudex === "clic") {
