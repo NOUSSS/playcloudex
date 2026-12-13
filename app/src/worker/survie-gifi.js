@@ -944,10 +944,21 @@ function serveurPublic(registre, id) {
 const texteCourt = (v, n) => (typeof v === "string" ? v.slice(0, n) : null);
 const nombreOuNull = (v) => (Number.isFinite(v) ? v : null);
 
+// Liste des générations d'un serveur (une lecture de la liste du bucket) : gardée par instance tant
+// que la génération courante ne change pas, dix minutes au plus. La page d'un serveur redemande
+// /public/serveur toutes les 15 secondes, pour chaque visiteur.
+const generationsGardees = new Map();   // id -> { generation, quand, liste }
+const GARDE_GENERATIONS = 10 * 60 * 1000;
 async function vuePublique(env, id, s) {
   const stub = env.COORD.get(env.COORD.idFromName(id));
   const appel = (chemin) => stub.fetch(new Request("https://coordinateur" + chemin, { headers: { "x-salon": id } })).then((r) => r.json());
-  const [v, m] = await Promise.all([appel("/etat"), appel("/mondes").catch(() => ({ generations: [] }))]);
+  const v = await appel("/etat");
+  let memo = generationsGardees.get(id);
+  if (!memo || memo.generation !== v.generation || Date.now() - memo.quand > GARDE_GENERATIONS) {
+    const m = await appel("/mondes").catch(() => null);
+    memo = { generation: v.generation, quand: Date.now(), liste: (m && m.generations) || [] };
+    if (m) generationsGardees.set(id, memo);   // une liste qui n'a pas pu être lue n'est pas gardée
+  }
   const a = s.adresses || {};
   const adresses = {};
   for (const k of ["java", "bedrock", "portBedrock", "console", "palworld"]) if (typeof a[k] === "string" && a[k]) adresses[k] = a[k].slice(0, 120);
@@ -965,7 +976,7 @@ async function vuePublique(env, id, s) {
     } : null,
     reserve: v.reserve ? { pseudo: texteCourt(v.reserve.pseudo, 40), jusqua: nombreOuNull(v.reserve.jusqua) } : null,
     envies: (v.envies || []).slice(0, 20).map((e) => ({ pseudo: texteCourt(e.pseudo, 16), quand: nombreOuNull(e.quand) })),
-    generations: ((m && m.generations) || []).slice(0, 80).map((g) => ({ generation: g.generation, date: g.date, par: texteCourt(g.par, 40) })),
+    generations: memo.liste.slice(0, 80).map((g) => ({ generation: g.generation, date: g.date, par: texteCourt(g.par, 40) })),
   };
 }
 
