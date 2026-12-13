@@ -1,0 +1,161 @@
+// Banc du registre et du ménage (Worker survie-gifi en mémoire, aucun réseau) :
+// - deux écritures du registre qui se croisent ne s'effacent pas l'une l'autre ;
+// - le ménage n'efface pas un objet qu'une génération du monde (ou une version de l'appli)
+//   publiée pendant son passage vient de citer.
+// Le faux bucket imite ce dont ces deux chemins ont besoin : empreinte (etag) de chaque objet,
+// écriture sous condition (onlyIf.etagMatches), date de dépôt, liste par dossier (delimiter).
+// Usage : node --import ./app/src/tests/wasm-loader.mjs app/src/tests/banc-registre.mjs app/src/worker/survie-gifi.js
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+if (!crypto.subtle.timingSafeEqual) crypto.subtle.timingSafeEqual = (a, b) => { const x = new Uint8Array(a), y = new Uint8Array(b); if (x.length !== y.length) throw new TypeError("longueurs"); let d = 0; for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i]; return d === 0; };
+const [, , chemin] = process.argv;
+const mod = await import(pathToFileURL(resolve(chemin)).href);
+const W = mod.default, Coordinateur = mod.Coordinateur;
+
+const objets = new Map();   // clé -> { v, etag, quand }
+let numero = 0;
+const SEAU = {
+  avantLecture: null, avantListe: null,   // crochets du banc : (clé ou préfixe) => promesse
+  async get(k) {
+    if (this.avantLecture) await this.avantLecture(k);
+    const o = objets.get(k);
+    if (!o) return null;
+    const texte = typeof o.v === "string" ? o.v : new TextDecoder().decode(o.v);
+    return { key: k, etag: o.etag, body: o.v, async text() { return texte; }, async json() { return JSON.parse(texte); }, async arrayBuffer() { return o.v; } };
+  },
+  async head(k) { const o = objets.get(k); return o ? { key: k, etag: o.etag, size: 1 } : null; },
+  async put(k, v, options = {}) {
+    const avant = objets.get(k), cond = options.onlyIf && options.onlyIf.etagMatches;
+    if (cond && (!avant || avant.etag !== cond)) return null;   // comme R2 : rien d'écrit, null
+    const o = { v, etag: "e" + (++numero), quand: new Date(), meta: options.customMetadata };
+    objets.set(k, o);
+    return { key: k, etag: o.etag };
+  },
+  async delete(k) { for (const x of [].concat(k)) objets.delete(x); },
+  async list({ prefix = "", delimiter } = {}) {
+    if (this.avantListe) await this.avantListe(prefix);
+    const cles = [...objets.keys()].filter((k) => k.startsWith(prefix));
+    if (delimiter) return { objects: [], delimitedPrefixes: [...new Set(cles.map((k) => k.slice(0, k.indexOf(delimiter, prefix.length) + 1)).filter(Boolean))], truncated: false };
+    return { objects: cles.map((key) => ({ key, size: 1, uploaded: objets.get(key).quand, customMetadata: objets.get(key).meta })), truncated: false };
+  },
+};
+const instances = new Map();
+const env = { SEAU, ADMIN: "admin-test" };
+env.COORD = { idFromName: (n) => n, get: (id) => {
+  if (!instances.has(id)) { const st = new Map();
+    instances.set(id, new Coordinateur({ storage: { get: async (k) => st.get(k), put: async (k, v) => { st.set(k, structuredClone(v)); } }, blockConcurrencyWhile: (f) => f() }, env)); }
+  const o = instances.get(id); return { fetch: (r) => o.fetch(r) }; } };
+
+let ok = 0, ko = 0;
+const verifie = (nom, cond, detail) => { if (cond) { ok++; console.log("OK   ", nom); } else { ko++; console.log("ECHEC", nom, String(JSON.stringify(detail)).slice(0, 400)); } };
+async function appel(chemin, { methode = "GET", entetes = {}, corps } = {}) {
+  try {
+    const r = await W.fetch(new Request("https://banc" + chemin, { method: methode, headers: { "content-type": "application/json", ...entetes }, body: corps ? JSON.stringify(corps) : undefined }), env, {});
+    return { statut: r.status, j: await r.json().catch(() => null) };
+  } catch (e) { return { statut: 500, j: { exception: String(e && e.message) } }; }
+}
+const admin = { "x-admin": "admin-test" };
+const registre = () => JSON.parse(objets.get("registre/serveurs.json").v);
+const menage = async () => { const attentes = []; await W.scheduled({}, env, { waitUntil: (p) => attentes.push(p) }); await Promise.all(attentes); };
+
+// ---------------------------------------------------------------- registre
+let r = await appel("/admin/serveur", { methode: "POST", entetes: admin, corps: { id: "banc", nom: "Banc", nouveau: true } });
+verifie("(banc) premier serveur créé", r.statut === 200 && !!registre().serveurs.banc, r);
+const code = registre().serveurs.banc.code;
+
+// Deux changements du registre lancés ensemble : chacun lit le registre avant que l'autre ait
+// écrit (la première lecture attend la seconde, une demi-seconde au plus).
+async function ensemble(un, deux) {
+  let lectures = 0, lacher;
+  const lues = new Promise((x) => { lacher = x; });
+  SEAU.avantLecture = async (k) => {
+    if (k !== "registre/serveurs.json" || lectures >= 2) return;
+    if (++lectures >= 2) lacher();
+    await Promise.race([lues, new Promise((x) => setTimeout(x, 500))]);
+  };
+  try {
+    return await Promise.all([un, deux].map((corps) => appel("/admin/serveur", { methode: "POST", entetes: admin, corps })));
+  } finally {
+    SEAU.avantLecture = null;
+  }
+}
+const [a, b] = await ensemble(
+  { id: "aa1", nom: "Un", nouveau: true },
+  { id: "bb2", nom: "Deux", nouveau: true });
+let reg = registre();
+verifie("deux créations ensemble : les deux serveurs sont au registre", a.statut === 200 && b.statut === 200 && !!reg.serveurs.aa1 && !!reg.serveurs.bb2 && !!reg.serveurs.banc, [a.statut, b.statut, Object.keys(reg.serveurs)]);
+
+// Le même serveur changé des deux côtés : pas de fusion possible, la seconde écriture est refusée
+// (409 « conflit »), la première reste.
+const [c, d] = await ensemble(
+  { id: "aa1", nom: "Un bis" },
+  { id: "aa1", nom: "Un ter" });
+reg = registre();
+const statuts = [c.statut, d.statut].sort().join(",");
+verifie("même serveur changé des deux côtés : une écriture passe, l'autre répond 409 conflit", statuts === "200,409" && [c, d].some((x) => x.j && x.j.erreur === "conflit") && /^Un (bis|ter)$/.test(reg.serveurs.aa1.nom), [c, d, reg.serveurs.aa1 && reg.serveurs.aa1.nom]);
+r = await appel("/admin/serveur", { methode: "POST", entetes: admin, corps: { id: "aa1", nom: "Un final" } });
+verifie("après un conflit, l'écriture suivante passe", r.statut === 200 && registre().serveurs.aa1.nom === "Un final", r);
+r = await appel("/serveur", { entetes: { "x-code": code } });
+verifie("le code du premier serveur marche toujours", r.statut === 200 && r.j.nom === "Banc", r);
+
+// Deux serveurs différents qui prennent ensemble le même emplacement du relais : chaque
+// changement est bon seul, leur fusion ne l'est pas. Un seul passe.
+r = await appel("/admin/reglages", { methode: "POST", entetes: admin, corps: { relais: { hote: "203.0.113.9", dns: "relais.exemple.fr", port: 2333,
+  cle: "A".repeat(43) + "=", emplacements: { e1: { jeton: "0".repeat(32), java: 25601, bedrock: 19201 } } } } });
+verifie("(banc) relais réglé", r.statut === 200 && r.j.relais === 1, r);
+const [e, f] = await ensemble(
+  { id: "aa1", relais: "e1" },
+  { id: "bb2", relais: "e1" });
+reg = registre();
+const sur = Object.keys(reg.serveurs).filter((i) => reg.serveurs[i].relais === "e1");
+verifie("même emplacement du relais pris des deux côtés : un seul l'a, l'autre répond 409 conflit",
+  [e.statut, f.statut].sort().join(",") === "200,409" && [e, f].some((x) => x.j && x.j.erreur === "conflit") && sur.length === 1, [e, f, sur]);
+
+// ---------------------------------------------------------------- ménage
+const sha = (c) => c.repeat(64);
+const h1 = sha("1"), h2 = sha("2"), h3 = sha("3");
+for (const h of [h1, h2, h3]) await SEAU.put("banc/objets/" + h, "x");
+let p = await appel("/prendre", { methode: "POST", entetes: { "x-code": code }, corps: { machine: "pc", pseudo: "Hote" } });
+const jeton = p.j.jeton;
+r = await appel("/monde", { methode: "POST", entetes: { "x-code": code }, corps: { jeton, base: 0, fichiers: { "a.txt": { h: h1, t: 1 } } } });
+verifie("(banc) génération 1 publiée", r.statut === 200 && r.j.generation === 1, r);
+// Tous les objets ont plus de 24 h : h2 et h3 ne sont cités par aucune génération.
+for (const [k, o] of objets) if (k.startsWith("banc/objets/")) o.quand = new Date(Date.now() - 3 * 86400000);
+// Pendant le ménage, juste avant qu'il liste les objets : une génération 2 qui cite h2 est publiée.
+let publie = null;
+SEAU.avantListe = async (prefixe) => {
+  if (prefixe !== "banc/objets/" || publie) return;
+  publie = await appel("/monde", { methode: "POST", entetes: { "x-code": code }, corps: { jeton, base: 1, fichiers: { "a.txt": { h: h1, t: 1 }, "b.txt": { h: h2, t: 1 } } } });
+};
+await menage();
+SEAU.avantListe = null;
+verifie("(banc) génération 2 publiée pendant le ménage", publie && publie.statut === 200 && publie.j.generation === 2, publie);
+verifie("ménage : l'objet cité par la génération publiée entre-temps est toujours là", objets.has("banc/objets/" + h2) && objets.has("banc/objets/" + h1), [...objets.keys()].filter((k) => k.startsWith("banc/objets/")));
+await menage();
+verifie("ménage suivant : l'objet que rien ne cite est effacé, les autres restent", !objets.has("banc/objets/" + h3) && objets.has("banc/objets/" + h2) && objets.has("banc/objets/" + h1), [...objets.keys()].filter((k) => k.startsWith("banc/objets/")));
+// L'effacement par le Coordinateur ne se commande pas du dehors, même avec la clé d'admin.
+const dehors = { generation: 2, majPersonnages: 0, cles: ["banc/objets/" + h1] };
+r = await appel("/admin/menage", { methode: "POST", entetes: admin, corps: dehors });
+const r2 = await appel("/admin/menage", { methode: "POST", entetes: { "x-code": code }, corps: dehors });
+verifie("garde : /admin/menage n'est pas joignable du dehors (404 pour l'admin, 403 avec un code)", r.statut === 404 && r2.statut === 403 && objets.has("banc/objets/" + h1), [r, r2]);
+
+// Même chose pour l'appli : une version publiée pendant le ménage cite un objet ancien.
+const hA = sha("a"), hB = sha("b"), hC = sha("c");
+for (const h of [hA, hB, hC]) await SEAU.put("appli/objets/" + h, "x");
+r = await appel("/appli", { methode: "POST", entetes: admin, corps: { fichiers: { "a.dll": { h: hA } } } });
+verifie("(banc) version 1 de l'appli publiée", r.statut === 200 && r.j.version === 1, r);
+for (const [k, o] of objets) if (k.startsWith("appli/objets/")) o.quand = new Date(Date.now() - 3 * 86400000);
+let version2 = null;
+SEAU.avantListe = async (prefixe) => {
+  if (prefixe !== "appli/objets/" || version2) return;
+  version2 = await appel("/appli", { methode: "POST", entetes: admin, corps: { fichiers: { "a.dll": { h: hA }, "b.dll": { h: hB } } } });
+};
+await menage();
+SEAU.avantListe = null;
+verifie("(banc) version 2 de l'appli publiée pendant le ménage", version2 && version2.statut === 200 && version2.j.version === 2, version2);
+verifie("ménage : l'objet cité par la version publiée entre-temps est toujours là", objets.has("appli/objets/" + hB) && objets.has("appli/objets/" + hA), [...objets.keys()].filter((k) => k.startsWith("appli/objets/")));
+await menage();
+verifie("ménage suivant : l'objet de l'appli que rien ne cite est effacé, les autres restent", !objets.has("appli/objets/" + hC) && objets.has("appli/objets/" + hB) && objets.has("appli/objets/" + hA), [...objets.keys()].filter((k) => k.startsWith("appli/objets/")));
+
+console.log("\n" + ok + " réussis, " + ko + " en échec");
+process.exit(ko ? 1 : 0);

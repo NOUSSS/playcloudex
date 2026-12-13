@@ -5,10 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cloudex</title>
 <!-- Archivo large : les étiquettes Dymo ; Pixelify Sans : l'infobulle des objets de Minecraft,
-     comme en jeu. Sans internet, l'interface retombe sur Segoe UI. -->
+     comme en jeu. Sans internet, l'interface retombe sur Segoe UI.
+     media="print" puis "all" une fois chargée : la feuille de Google ne retient ni l'affichage ni
+     le script de la page (donc pas le démarrage de l'appli) quand internet est lent. -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,800&family=Pixelify+Sans:wght@400;600&display=swap">
+<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,800&family=Pixelify+Sans:wght@400;600&display=swap">
 <style>
   /* Le tableau à clés : chaque serveur a son porte-clés (une couleur), plein quand quelqu'un a la
      clé (il héberge), en contour quand elle est au tableau. Le nom du serveur affiché et celui qui
@@ -1563,6 +1565,7 @@
       if (sotf && e.etat === "enligne") texte = "J’ai fini";
       else if (e.etat === "demarrage" || e.etat === "enligne") texte = "Arrêter";
       else if (e.etat === "arrete") { texte = "Envoi en attente"; desactive = true; }
+      else if (e.etat === "synchro" && e.annulable) texte = "Annuler";   // clic par erreur : rien n'est encore lancé
       else { texte = { synchro: "Préparation…", arret: "Arrêt…", envoi: "Envoi…" }[e.etat] || "…"; occupe = desactive = true; }
     } else if (e.mode === "autre") {
       cache = !passageOffert(e);

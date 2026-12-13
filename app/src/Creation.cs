@@ -11,9 +11,10 @@
 //    ViaBackwards) sont téléchargés dans serveurs\<id>.creation, sha256 vérifiés ;
 // 4. un premier lancement de Paper crée le monde et les réglages : s'il échoue, rien
 //    n'est enregistré ;
-// 5. le Worker enregistre le serveur (code d'accès, clé playit, sous-domaine) et le
-//    dossier prend sa place dans serveurs\<id>. L'appli l'héberge ensuite pour l'envoyer
-//    au cloud ; le Worker crée le DNS dès que les tunnels playit existent.
+// 5. le dossier prend sa place dans serveurs\<id>, puis le Worker enregistre le serveur
+//    (code d'accès, clé playit, sous-domaine) ; si l'enregistrement échoue, le dossier
+//    retourne dans serveurs\<id>.creation et rien n'est enregistré. L'appli l'héberge ensuite
+//    pour l'envoyer au cloud ; le Worker crée le DNS dès que les tunnels playit existent.
 // Une partie de Sons of the Forest (Jeu = « sotf ») n'est qu'enregistrée : rien à télécharger
 // ni à lancer, ni tunnel. Le premier qui l'héberge y met la partie multijoueur la plus récente
 // de son jeu (PartieSotf.Importer, voir Sotf.cs).
@@ -359,8 +360,17 @@ namespace SurvieGifi
                 : AdresseLibre && Tunnel ? "Enregistrement du serveur (il reprend une adresse retirée)…" : "Enregistrement du serveur…", 0, 0);
             corps = Corps();
             if (clePlayit != null) corps["playit"] = clePlayit;
-            var r = Nuage.Appeler("POST", "/admin/serveur", corps, null, Admin.Cle, 30000, "");
-            Verifier(r);
+            foreach (var vieux in new[] { "logs", "crash-reports" })
+            {
+                try { Directory.Delete(Path.Combine(temp, vieux), true); }
+                catch { }
+            }
+            ReponseNuage r = null;
+            PlacerPuisEnregistrer(temp, Dossier, () =>
+            {
+                r = Nuage.Appeler("POST", "/admin/serveur", corps, null, Admin.Cle, 30000, "");
+                Verifier(r);
+            });
             Code = Json.Texte(r.Donnees, "code");
             // Un Worker d'avant les adresses retirées ignore adresseLibre : le serveur est alors sans adresse.
             SurRelais = Tunnel && Relais && !string.IsNullOrEmpty(Json.Texte(r.Donnees, "relais"));
@@ -368,14 +378,45 @@ namespace SurvieGifi
                 Remarques.Add("le cloud ne lui a pas donné d'emplacement du relais (Worker pas à jour ?) : il est créé sans adresse, « Lui donner une adresse » le rattrapera");
             if (Tunnel && AdresseLibre && string.IsNullOrEmpty(Json.Texte(r.Donnees, "playit")))
                 Remarques.Add("le cloud ne lui a pas donné l'adresse retirée (Worker pas à jour ?) : il est créé sans adresse, « Lui donner une adresse » le rattrapera");
-            foreach (var vieux in new[] { "logs", "crash-reports" })
-            {
-                try { Directory.Delete(Path.Combine(temp, vieux), true); }
-                catch { }
-            }
-            if (Directory.Exists(Dossier)) Directory.Delete(Dossier, false);   // vide (vérifié au début)
-            Directory.Move(temp, Dossier);
             return r.Donnees;
+        }
+
+        // Les deux derniers gestes d'une création, dans cet ordre : le dossier préparé prend sa place,
+        // puis le serveur est enregistré. Dans l'autre sens, un dossier qui ne se déplaçait pas laissait
+        // un serveur enregistré sans dossier, impossible à recréer (« un serveur porte déjà cette
+        // adresse »). Si l'enregistrement échoue, le dossier retourne de côté : rien n'est enregistré
+        // et un nouvel essai repart de zéro.
+        public static void PlacerPuisEnregistrer(string temp, string dossier, Action enregistrer)
+        {
+            MettreEnPlace(temp, dossier);
+            try { enregistrer(); }
+            catch
+            {
+                try { Directory.Move(dossier, temp); }
+                catch { }
+                throw;
+            }
+        }
+
+        // Un antivirus ou une fenêtre de l'Explorateur peut tenir un fichier un instant : cinq essais.
+        static void MettreEnPlace(string temp, string dossier)
+        {
+            for (int essai = 1; ; essai++)
+            {
+                string raison = null;
+                try
+                {
+                    if (Directory.Exists(dossier)) Directory.Delete(dossier, false);   // vide (vérifié au début de Lancer)
+                    Directory.Move(temp, dossier);
+                    return;
+                }
+                catch (IOException ex) { raison = ex.Message; }
+                catch (UnauthorizedAccessException ex) { raison = ex.Message; }
+                if (essai >= 5)
+                    throw new Exception("le dossier serveurs\\" + Path.GetFileName(dossier) + " n'a pas pu être mis en place ("
+                        + raison + ") : ferme ce qui l'utilise et recommence, rien n'a été enregistré");
+                Thread.Sleep(500);
+            }
         }
 
         // Partie de Sons of the Forest : seulement l'enregistrement (code d'accès), sans adresse ni
@@ -440,15 +481,17 @@ namespace SurvieGifi
             }
 
             Etape("enregistrement", "Enregistrement du serveur (il prend un emplacement du relais)…", 0, 0);
-            var r = Nuage.Appeler("POST", "/admin/serveur", Corps(), null, Admin.Cle, 30000, "");
-            Verifier(r);
+            try { Directory.Delete(Path.Combine(temp, "backup"), true); }
+            catch { }
+            ReponseNuage r = null;
+            PlacerPuisEnregistrer(temp, Dossier, () =>
+            {
+                r = Nuage.Appeler("POST", "/admin/serveur", Corps(), null, Admin.Cle, 30000, "");
+                Verifier(r);
+            });
             Code = Json.Texte(r.Donnees, "code");
             SurRelais = !string.IsNullOrEmpty(Json.Texte(r.Donnees, "relais"));
             if (!SurRelais) Remarques.Add("le cloud ne lui a pas donné d'emplacement du relais : on ne pourra pas le rejoindre tant qu'il n'en a pas");
-            try { Directory.Delete(Path.Combine(temp, "backup"), true); }
-            catch { }
-            if (Directory.Exists(Dossier)) Directory.Delete(Dossier, false);   // vide (vérifié au début)
-            Directory.Move(temp, Dossier);
             return r.Donnees;
         }
 

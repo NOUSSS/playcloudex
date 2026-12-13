@@ -86,8 +86,15 @@ export async function ouvrirSav(octets, ooz) {
   if (magie !== "PlZ" && magie !== "PlM") throw new Error("pas une sauvegarde Palworld (" + magie + ")");
   if (brut > TAILLE_MAX) throw new Error("sauvegarde trop grosse pour être lue ici (" + brut + " octets annoncés)");
   if (magie === "PlZ") {
-    let r = await inflate(donnees, sorte === 0x32 ? TAILLE_MAX : brut);
-    if (sorte === 0x32) r = await inflate(r, brut);
+    let r;
+    if (sorte === 0x32) {
+      // Anciennes versions du jeu : zlib deux fois, et « comp » est la taille d'après la première
+      // décompression, pas celle des données du fichier, qui vont donc jusqu'au bout.
+      if (comp > TAILLE_MAX) throw new Error("sauvegarde trop grosse pour être lue ici (" + comp + " octets annoncés)");
+      r = await inflate(octets.subarray(d + 12), comp);
+      if (r.length !== comp) throw new Error("taille décompressée inattendue");
+      r = await inflate(r, brut);
+    } else r = await inflate(donnees, brut);
     if (r.length !== brut) throw new Error("taille décompressée inattendue");
     return r;
   }
