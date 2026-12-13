@@ -1217,6 +1217,41 @@
     etat = e;
     afficher(e);
     attenteFermeture(e);
+    arretAutomatique(e);
+  }
+
+  // Serveur vide depuis un moment : il s'arrête tout seul à l'heure donnée par l'appli
+  // (e.arretAuto, en ms). Compte à rebours dans une fenêtre, « Laisser tourner » relance le délai.
+  let arretAutoVu = null, arretAutoMinuteur = null, modalArretAuto = false;
+  function arretAutomatique(e) {
+    const a = e.arretAuto || null;
+    if (!a) {
+      // Quelqu'un est arrivé pendant le compte à rebours : l'arrêt est annulé.
+      if (arretAutoVu && e.etat === "enligne" && (e.joueurs || []).length) toast("Quelqu’un s’est connecté : le serveur reste allumé");
+      arretAutoVu = null;
+      clearInterval(arretAutoMinuteur);
+      if (modalArretAuto) { modalArretAuto = false; fermerModal(); }
+      return;
+    }
+    if (a === arretAutoVu) return;   // déjà montré (ou remplacé par une autre fenêtre)
+    arretAutoVu = a;
+    const texte = () => {
+      const s = Math.max(0, Math.ceil((a - Date.now()) / 1000));
+      return "Plus personne n’est connecté. Le serveur s’arrête tout seul dans "
+        + Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0")
+        + ". Le monde sera enregistré et envoyé au cloud.";
+    };
+    ouvrirModal({ titre: "Le serveur est vide", texte: texte(), echap: false,
+      boutons: [
+        { texte: "Laisser tourner", action: () => envoyer({ action: "laisserTourner" }) },
+        { texte: "Arrêter maintenant", style: "danger", action: () => envoyer({ action: "arreter" }) }
+      ] });
+    modalArretAuto = true;
+    clearInterval(arretAutoMinuteur);
+    arretAutoMinuteur = setInterval(() => {
+      if (!modalArretAuto || $("modal").hidden) { clearInterval(arretAutoMinuteur); return; }
+      $("modalTexte").textContent = texte();
+    }, 1000);
   }
 
   // Fermeture demandée pendant l'arrêt ou l'envoi : l'appli se fermera seule, et la tuer
@@ -2082,6 +2117,7 @@
   function ouvrirModal({ titre, texte, champ, boutons, echap, image, garde }) {
     modalGardee = !!garde;
     modalAttente = false;   // une autre fenêtre remplace celle de la fermeture
+    modalArretAuto = false;  // ou celle de l'arrêt automatique
     $("modalTitre").textContent = titre;
     $("modalTexte").textContent = texte;
     $("modalLogo").hidden = !image;   // aperçu d'une image (nouveau logo du serveur)
@@ -2156,10 +2192,12 @@
           { texte: "Arrêter le serveur", style: "danger", action: () => envoyer({ action: "arreter" }) }
         ] });
     } else {
-      ouvrirModal({ titre: "Plus personne n’est connecté", texte: "Tu as quitté la partie et le serveur est vide. On l’arrête ? Le monde sera enregistré et envoyé au cloud.",
+      ouvrirModal({ titre: "Plus personne n’est connecté",
+        texte: "Tu as quitté la partie et le serveur est vide. S’il le reste, il s’arrêtera tout seul dans "
+          + (m.minutes || 10) + " minutes. Le monde sera enregistré et envoyé au cloud.",
         boutons: [
-          { texte: "Laisser tourner", action: () => {} },
-          { texte: "Arrêter le serveur", style: "danger", action: () => envoyer({ action: "arreter" }) }
+          { texte: "D’accord", action: () => {} },
+          { texte: "Arrêter maintenant", style: "danger", action: () => envoyer({ action: "arreter" }) }
         ] });
     }
   }
