@@ -640,6 +640,8 @@ namespace SurvieGifi
         bool attentePret;                       // passage de main : le serveur tourne encore, le repreneur récupère le monde
         bool relais;                            // on attend de reprendre le serveur de quelqu'un d'autre
         DateTime relaisDepuis;
+        string relaisAvancee;                   // état de l'hébergeur et génération vus au dernier sondage (repreneur)
+        DateTime prochainBattement;             // repreneur : prochain « je suis toujours là » au Worker
         bool prechargeEnCours;                  // … et on récupère déjà le monde pendant qu'il héberge encore
         bool prechargeImpossible;               // … ce que ce PC ne peut pas faire (monde local pas envoyé)
         bool renoncementDit, renoncementEnCours;   // … et l'hébergeur le sait (sinon redit au prochain sondage)
@@ -2452,6 +2454,7 @@ namespace SurvieGifi
                 Poster(new Dictionary<string, object> { { "type", "passageExpire" } });
                 AttirerAttention();
             }
+            if (relais && t >= prochainBattement) Battement();
             if (relais && !prechargeEnCours && (t - relaisDepuis).TotalMinutes > 10)
             {
                 alerte = "Le passage de main n'a pas abouti : l'autre PC n'a pas fini d'envoyer le monde.";
@@ -2555,6 +2558,10 @@ namespace SurvieGifi
             var h = Hebergeur();
             if (relais)
             {
+                // Le renoncement au bout de 10 min (TicNuage) compte depuis la dernière avancée du passage
+                // de main : l'hébergeur change d'état (en jeu, arrêt, envoi) ou le monde du cloud avance.
+                string avancee = Json.Texte(h, "etat") + "/" + Json.Nombre(d, "generation");
+                if (avancee != relaisAvancee) { relaisAvancee = avancee; relaisDepuis = DateTime.Now; }
                 var r = Json.Dico(d, "reserve");
                 var p = Json.Dico(h, "passage");
                 if (h == null && EstMoi(r))
@@ -2646,14 +2653,24 @@ namespace SurvieGifi
             passage = false;
             if (j == null) return;
             var corps = new Dictionary<string, object> { { "jeton", j }, { "passer", passer } };
-            try
+            // Trois essais : sans cet appel, le cloud ne libère qu'au bout de 3 min et, dans un passage
+            // de main, sans rien réserver au repreneur (il verrait « annulé », serveur éteint).
+            for (int essai = 1; ; essai++)
             {
-                var r = await Task.Run(() => Nuage.Appeler("POST", "/liberer", corps));
-                MajDistant(r.Donnees);
-            }
-            catch (Exception ex)
-            {
-                Journal("[Appli] Le cloud n'a pas pu être prévenu (il libérera le serveur tout seul dans 3 min) : " + ex.Message);
+                string erreur;
+                try
+                {
+                    var r = await Task.Run(() => Nuage.Appeler("POST", "/liberer", corps));
+                    MajDistant(r.Donnees);
+                    return;
+                }
+                catch (Exception ex) { erreur = ex.Message; }
+                if (essai >= 3)
+                {
+                    Journal("[Appli] Le cloud n'a pas pu être prévenu (il libérera le serveur tout seul dans 3 min) : " + erreur);
+                    return;
+                }
+                await Task.Delay(3000 * essai);
             }
         }
 
@@ -4906,7 +4923,7 @@ namespace SurvieGifi
             if (!MajAppli.Installee()) { alerte = "Attends la fin de la mise à jour de l'appli avant de prendre la main."; EnvoyerEtat(); return; }
             ReponseNuage r;
             // precharge : ce PC récupère le monde pendant que l'autre héberge encore (Precharger).
-            var corps = new Dictionary<string, object> { { "machine", moi.Machine }, { "pseudo", moi.Pseudo }, { "precharge", true } };
+            var corps = new Dictionary<string, object> { { "machine", moi.Machine }, { "pseudo", moi.Pseudo }, { "precharge", true }, { "battement", true } };
             try { r = await Task.Run(() => Nuage.Appeler("POST", "/candidater", corps)); }
             catch (Exception ex) { NuageKo(ex); return; }
             if (!r.Ok)
@@ -4918,6 +4935,8 @@ namespace SurvieGifi
             }
             relais = true;
             relaisDepuis = DateTime.Now;
+            relaisAvancee = null;
+            prochainBattement = DateTime.Now.AddSeconds(10);
             prechargeImpossible = renoncementDit = false;
             pretAnnonce = -1;
             alerte = null;
@@ -5016,6 +5035,21 @@ namespace SurvieGifi
                 Journal("[Appli] L'hébergeur n'a pas pu être prévenu (nouvel essai dans un moment) : " + ex.Message);
                 return false;
             }
+        }
+
+        // Repreneur : toutes les 10 s, redit au Worker que cette appli attend toujours, même pendant
+        // la récupération du monde. Sans nouvelles pendant une minute, le Worker retire la candidature :
+        // l'hébergeur garde alors son serveur allumé au lieu de l'arrêter pour quelqu'un qui n'est plus là.
+        async void Battement()
+        {
+            prochainBattement = DateTime.Now.AddSeconds(10);
+            var corps = new Dictionary<string, object> { { "machine", moi.Machine }, { "pseudo", moi.Pseudo }, { "maj", true }, { "battement", true } };
+            try
+            {
+                var r = await Task.Run(() => Nuage.Appeler("POST", "/candidater", corps, null, null, 15000));
+                if (relais) MajDistant(r.Donnees);
+            }
+            catch { }   // réseau : le battement suivant le redira
         }
 
         async void Renoncer()
