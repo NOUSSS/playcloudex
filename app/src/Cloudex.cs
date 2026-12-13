@@ -613,6 +613,9 @@ namespace SurvieGifi
         readonly HashSet<string> enviesVues = new HashSet<string>();   // « Machin veut jouer » déjà signalés (clignotement)
         bool envoiRate;                         // l'envoi final du monde a échoué : on réessaie
         bool passerApresEnvoi;                  // … et la place revient au repreneur une fois envoyé
+        // « Héberger chez moi » cliqué, serveur pas encore lancé (réservation, récupération du monde,
+        // plugins) : le bouton devient « Annuler » (AnnulerDemarrage).
+        bool demarrageEnCours, demarrageAnnule;
         bool majEnCours, rattrapageFait, premierSondage = true, autoEnAttente;
         DateTime prochainRattrapage;            // rattrapage raté : pas de nouvel essai avant cette heure
         int essaisRattrapage;
@@ -845,6 +848,7 @@ namespace SurvieGifi
                     break;
                 case "arreter":
                     if (EstSotf) TerminerSotf();
+                    else if (demarrageEnCours && etat == Etat.Synchro) AnnulerDemarrage();
                     else if (etat == Etat.Demarrage || etat == Etat.EnLigne) { var t = Arreter(null); }
                     break;
                 case "lancerJeu":
@@ -1045,6 +1049,8 @@ namespace SurvieGifi
                 { "reserve", reserveVue },
                 { "relais", relais },
                 { "precharge", prechargeEnCours },
+                // Démarrage en préparation : « Annuler » à la place du bouton grisé.
+                { "annulable", demarrageEnCours && !demarrageAnnule && etat == Etat.Synchro },
                 // Ceux qui ont essayé de rejoindre le serveur éteint (par le relais), quand personne ne l'héberge.
                 { "envies", mode == "libre" && !EstSotf && !EstPalworld ? Envies(distant).ToArray() : new object[0] },
                 // Qui peut entrer : liste des joueurs acceptés, demandes en attente (jamais d'IP).
@@ -2671,20 +2677,51 @@ namespace SurvieGifi
             relais = false;
             passage = transfert = passageExpire = false;
             if (EstSotf) { DemarrerSotf(); return; }
-            long generation = await Reserver();
-            if (generation < 0) return;
-            // Le monde récupéré en avance (passage de main) : on le laisse finir, la place est à nous.
-            while (prechargeEnCours) await Task.Delay(500);
-            if (!await SynchroniserAvant(generation) || VerrouLache()) return;
-            if (EstPalworld)
+            demarrageEnCours = true;
+            demarrageAnnule = false;
+            try
             {
-                if (!await InstallerPalworld() || VerrouLache()) return;
-                LancerPalworld();
-                return;
+                long generation = await Reserver();
+                if (generation < 0) return;
+                // Le monde récupéré en avance (passage de main) : on le laisse finir, la place est à nous.
+                while (prechargeEnCours) await Task.Delay(500);
+                if (await DemarrageAbandonne()) return;
+                if (!await SynchroniserAvant(generation) || VerrouLache() || await DemarrageAbandonne()) return;
+                if (EstPalworld)
+                {
+                    if (!await InstallerPalworld() || VerrouLache() || await DemarrageAbandonne()) return;
+                    demarrageEnCours = false;
+                    LancerPalworld();
+                    return;
+                }
+                await MettreAJourPlugins();
+                if (VerrouLache() || await DemarrageAbandonne()) return;
+                demarrageEnCours = false;
+                LancerServeur();
             }
-            await MettreAJourPlugins();
-            if (VerrouLache()) return;
-            LancerServeur();
+            finally { demarrageEnCours = demarrageAnnule = false; }
+        }
+
+        // « Annuler » pendant la préparation d'un démarrage (clic par erreur sur « Héberger chez
+        // moi ») : l'étape en cours finit (une récupération du monde coupée au milieu laisserait un
+        // monde à moitié à jour), puis la place est rendue. Le serveur n'a pas tourné : rien n'est
+        // envoyé au cloud, aucune génération n'est publiée, le monde de ce PC est celui du cloud.
+        void AnnulerDemarrage()
+        {
+            if (!demarrageEnCours || demarrageAnnule) return;
+            demarrageAnnule = true;
+            Journal("[Appli] Démarrage annulé : la place est rendue dès la fin de l'étape en cours.");
+            ChangerEtat(Etat.Synchro, "Annulation du démarrage…");
+        }
+
+        // Vrai si le démarrage a été annulé : la place est alors rendue et ce PC repasse à l'arrêt.
+        async Task<bool> DemarrageAbandonne()
+        {
+            if (!demarrageAnnule) return false;
+            await Liberer(false);
+            Journal("[Appli] Démarrage annulé, place rendue : rien n'a été envoyé au cloud.");
+            ChangerEtat(Etat.Arrete, "Démarrage annulé. Rien n'a changé.");
+            return true;
         }
 
         // Réserve le serveur pour ce PC, clé playit et adresses relues avant (l'admin a pu les
