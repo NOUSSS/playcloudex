@@ -302,6 +302,42 @@ try {
     verifier("page : plus de reste de l'ancien onglet Joueurs de Minecraft", restes.length === 0, restes.join(", "));
     await page.close();
   }
+  // ---- Goûts du propriétaire : pas de petit texte maigre, filets de 2 px dans « Gérer » ----
+  for (const [nom, requete, clics] of [["le poste", "", []], ["Gérer, Qui peut entrer", "", ["#btnGerer", "#ongletAcces"]],
+    ["Gérer, Réglages", "", ["#btnGerer", "#ongletReglages"]], ["Gérer, Sauvegardes", "?s=test", ["#btnGerer"]]]) {
+    const page = await ouvrir(requete);
+    for (const s of clics) await page.click(s);
+    if (requete === "?s=test") {
+      await page.evaluate(() => window.hoteFactice.poster({ type: "sauvegardes", serveur: "test", taillePc: 52428800, liste: [
+        { id: "g42", date: Date.now() - 3600000, par: "Tom", cloud: true, actuelle: true },
+        { id: "g41", date: Date.now() - 7200000, par: "Kenzo92", cloud: false, sorte: "avant-retour", actuelle: false } ] }));
+      await page.waitForSelector("#svListe .sv-ligne");
+    }
+    await page.waitForTimeout(100);
+    const r = await page.evaluate(() => {
+      // Textes visibles de 12 px ou moins, hors police à chasse fixe (console, adresses, codes).
+      const maigres = new Set(), fins = new Set();
+      const marche = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n = marche.nextNode(); n; n = marche.nextNode()) {
+        const e = n.parentElement;
+        if (!n.textContent.trim() || !e.getClientRects().length || e.closest("script, style")) continue;
+        const style = getComputedStyle(e);
+        if (style.visibility === "hidden" || /mono/i.test(style.fontFamily)) continue;
+        if (parseFloat(style.fontSize) <= 12 && Number(style.fontWeight) < 500) maigres.add((e.id ? "#" + e.id : e.tagName.toLowerCase() + "." + e.className) + " « " + n.textContent.trim().slice(0, 30) + " »");
+      }
+      // Filets des listes de « Gérer ».
+      for (const e of document.querySelectorAll("#feuille .feuille-tete, #feuille .rangs, #feuille .acces, #feuille .note-reglages, #feuille .sv-ligne, #feuille .qui-entre li")) {
+        if (!e.getClientRects().length) continue;
+        const style = getComputedStyle(e);
+        for (const cote of ["Top", "Bottom"])
+          if (style["border" + cote + "Style"] !== "none" && parseFloat(style["border" + cote + "Width"]) < 2) fins.add(e.id ? "#" + e.id : "." + e.className.split(" ")[0]);
+      }
+      return { maigres: [...maigres], fins: [...fins] };
+    });
+    verifier(nom + " : aucun petit texte en graisse maigre", r.maigres.length === 0, r.maigres.join(", "));
+    verifier(nom + " : filets de 2 px", r.fins.length === 0, r.fins.join(", "));
+    await page.close();
+  }
 } finally {
   await navigateur.close();
   serveur.kill();
