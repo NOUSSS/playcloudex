@@ -81,11 +81,6 @@
   .dans-appli .onglets { margin-left: 8px; }   /* boutons de l'appli calés à droite : ils ne flottent plus au milieu de la place libre */
   .dans-appli .onglets a { padding: 6px 10px; }
   .ap-poste { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; margin-left: auto; }
-  .ap-etat { display: flex; align-items: center; gap: 8px; height: 36px; margin-right: 4px; padding: 0 12px; min-width: 0; max-width: 300px; border: 2px solid var(--filet); border-radius: 18px; font-weight: 600; white-space: nowrap; }
-  .ap-etat span:last-child { overflow: hidden; text-overflow: ellipsis; }
-  .ap-etat i { width: 10px; height: 10px; flex: none; border-radius: 50%; background: var(--texte-3); }
-  .ap-etat[data-teinte="moi"] i { background: var(--cle-vert); }
-  .ap-etat[data-teinte="autre"] i { background: var(--cle); }
   .ap-poste .bouton.danger { border-color: #d9534f; color: #f2a19e; }
   .ap-poste .bouton[aria-busy="true"] { cursor: progress; }
   .ap-poste .bouton.occupe { opacity: .8; }
@@ -125,7 +120,6 @@
   .ap-cmd input:focus { outline: none; border-color: var(--cle); }
   .dans-appli.ap-dock-la main { padding-bottom: 320px; }
   .dans-appli.ap-dock-la.ap-dock-replie main { padding-bottom: 88px; }
-  .ap-etat { flex: 0 1 auto; min-width: 150px; }
   .ap-gerer { flex: none; }
   /* Fenêtre étroite : le nom du serveur (déjà dans la bannière et le rail) laisse la place à l'état. */
   @media (max-width: 1050px) { .dans-appli .haut .dymo { display: none; } .dans-appli .onglets { margin-left: 0; } .dans-appli .onglets a { padding: 6px 8px; } }
@@ -537,12 +531,19 @@
   .tuile .chiffre { margin-top: 8px; font-family: var(--dymo); font-stretch: 90%; font-weight: 800; font-size: 34px; line-height: 38px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tuile .sous { margin-top: 2px; color: var(--texte-3); font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tuile svg.fond { position: absolute; right: -8px; bottom: -14px; width: 92px; height: 92px; color: var(--t, var(--bord)); opacity: .14; }
-  .tuile.etat .chiffre { color: var(--cle); }
-  .tuile.etat.libre .chiffre { color: var(--texte); }
+  /* Tuile « Serveur » (13/12/2026, choix A de nouss) : éteint (gris), en ligne (vert) ou en train de
+     changer (jaune), écrit en toutes lettres ; plus d'état dans la barre du haut de l'appli. */
+  .tuile.etat { --t: var(--bord); }
+  .tuile.etat[data-mode="on"] { --t: var(--cle-vert); }
+  .tuile.etat[data-mode="move"] { --t: var(--attente); }
+  .tuile.etat .chiffre { color: var(--texte-2); }
+  .tuile.etat[data-mode="on"] .chiffre { color: #5cc48a; }
+  .tuile.etat[data-mode="move"] .chiffre { color: var(--attente); }
+  .tuile.etat svg.fond { opacity: .22; }
   /* Démarrage, arrêt, envoi… : la clé respire et une barre court au pied de la tuile (avec le
      pourcentage quand il est connu, sinon un trait qui va et vient). */
-  .tuile-avance { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: color-mix(in srgb, var(--cle) 18%, transparent); overflow: hidden; }
-  .tuile-avance i { position: absolute; top: 0; bottom: 0; left: 0; background: var(--cle); transition: width .4s; }
+  .tuile-avance { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: color-mix(in srgb, var(--t) 18%, transparent); overflow: hidden; }
+  .tuile-avance i { position: absolute; top: 0; bottom: 0; left: 0; background: var(--t); transition: width .4s; }
   .tuile-avance.indefini i { width: 30%; animation: va-et-vient 1.4s ease-in-out infinite alternate; }
   @keyframes va-et-vient { from { transform: translateX(-100%); } to { transform: translateX(333%); } }
   .tuile.etat.en-cours svg.fond { animation: respire 1.6s ease-in-out infinite; }
@@ -858,10 +859,10 @@
       </g>
     </symbol>
     <!-- Porte-clés de l'appli : plein quand quelqu'un a la clé -->
-    <symbol id="i-cle" viewBox="0 0 14 22"><path d="M7 .75 13.25 5v14A2.25 2.25 0 0 1 11 21.25H3A2.25 2.25 0 0 1 .75 19V5Z" fill="currentColor"/><circle cx="7" cy="6.7" r="2.4" fill="var(--tableau)"/></symbol>
     <symbol id="i-joueurs" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4" fill="currentColor"/><path d="M1 21c0-4.4 3.6-7 8-7s8 2.6 8 7z" fill="currentColor"/><circle cx="17.5" cy="9" r="3" fill="currentColor"/><path d="M18 14c3 .3 5 2.5 5 6h-4.5c0-2.4-.6-4.4-.5-6z" fill="currentColor"/></symbol>
     <symbol id="i-soleil" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="currentColor"/><g stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"/></g></symbol>
     <symbol id="i-sphere" viewBox="0 0 24 24"><path d="M12 1.5A10.5 10.5 0 0 0 1.6 10.6h6.1a4.4 4.4 0 0 1 8.6 0h6.1A10.5 10.5 0 0 0 12 1.5Z" fill="currentColor"/><path d="M1.6 13.4a10.5 10.5 0 0 0 20.8 0h-6.1a4.4 4.4 0 0 1-8.6 0Z" fill="currentColor"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/></symbol>
+    <symbol id="i-marche" viewBox="0 0 24 24"><path d="M12 2.5v9" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M6.3 5.8a8.5 8.5 0 1 0 11.4 0" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></symbol>
     <symbol id="i-sablier" viewBox="0 0 24 24"><path d="M5 2h14v2c0 3.5-2.5 6-5 8 2.5 2 5 4.5 5 8v2H5v-2c0-3.5 2.5-6 5-8-2.5-2-5-4.5-5-8z" fill="currentColor"/></symbol>
   </defs>
 </svg>
@@ -900,13 +901,13 @@
   <div class="ap-haut" id="apHaut" hidden></div>
   <p class="aide" id="aideAppli" hidden>Rien ne s’ouvre ? Il faut Cloudex sur ce PC, lancé au moins une fois depuis sa dernière mise à jour. <a href="https://cloudex.exemple.com/#acces">Télécharger Cloudex</a></p>
   <div class="tuiles" aria-live="polite">
-    <div class="tuile etat libre" id="tuileEtat" style="--t: var(--cle)">
-      <h2>Qui a la clé</h2><p class="chiffre" id="etat">…</p><p class="sous" id="etatSous">&nbsp;</p>
+    <div class="tuile etat" id="tuileEtat" data-mode="off">
+      <h2>Serveur</h2><p class="chiffre" id="etat">…</p><p class="sous" id="etatSous">&nbsp;</p>
       <div class="tuile-avance" id="tuileAvance" hidden><i></i></div>
-      <svg class="fond" aria-hidden="true"><use href="#i-cle"/></svg>
+      <svg class="fond" aria-hidden="true"><use href="#i-marche"/></svg>
     </div>
     <div class="tuile" style="--t: var(--cle-vert)">
-      <h2>En ligne</h2><p class="chiffre" id="enLigne">–</p><p class="sous" id="enLigneSous">&nbsp;</p>
+      <h2>Connectés</h2><p class="chiffre" id="enLigne">–</p><p class="sous" id="enLigneSous">&nbsp;</p>
       <svg class="fond" aria-hidden="true"><use href="#i-joueurs"/></svg>
     </div>
     <div class="tuile" style="--t: var(--cle-bleu)">
@@ -1252,21 +1253,19 @@
   // Dans l'appli, ce que ce PC fait lui-même passe avant ce que dit le cloud (en retard de quelques
   // secondes) : rempli par dansAppli quand ce PC héberge ou prépare.
   let localAppli = null;
-  function etat() {
-    if (localAppli) return [localAppli.pseudo || "Toi", localAppli.sous];
-    const h = d.hebergeur, sotf = d.jeu === "sotf";
+  // État du serveur, en clair : éteint (off), en ligne (on) ou en train de changer (move), et chez qui.
+  function allure() {
+    const h = d.hebergeur;
+    if (localAppli) return { mode: localAppli.bouge ? "move" : "on", mot: localAppli.bouge ? "Démarre" : "En ligne", qui: null, sous: "chez toi" + (localAppli.sous ? " · " + localAppli.sous : "") };
     if (h) {
-      if (h.passage && h.passage.candidat) return ["Passage à " + h.passage.candidat, "chez " + h.pseudo + " pour l’instant"];
-      const depuis = "depuis " + duree(d.maintenant - h.depuis);
-      if (h.etat === "enligne") return [h.pseudo, (sotf ? "partie lancée " : "en ligne ") + depuis];
-      if (h.etat === "arret" || h.etat === "envoi") return [h.pseudo, sotf ? "envoie la partie" : "arrête le serveur"];
-      if (h.etat === "plugins") return [h.pseudo, "met à jour les plugins"];
-      if (h.etat === "reglages") return [h.pseudo, "change les réglages"];
-      if (h.etat === "retour") return [h.pseudo, "revient à une sauvegarde"];
-      return [h.pseudo, sotf ? "prépare la partie" : "démarre le serveur"];
+      if (h.passage && h.passage.candidat) return { mode: "move", mot: "Change d’hôte", qui: h.pseudo, sous: "vers " + h.passage.candidat };
+      if (h.etat === "enligne") return { mode: "on", mot: "En ligne", qui: h.pseudo, sous: "depuis " + duree(d.maintenant - h.depuis) };
+      const mot = { arret: "S’arrête", envoi: "S’arrête", plugins: "Mise à jour", reglages: "Réglages", retour: "Restauration" }[h.etat] || "Démarre";
+      const av = h.avancement;
+      return { mode: "move", mot, qui: h.pseudo, sous: av && av.texte ? av.texte + (av.part > 0 ? " · " + Math.round(av.part) + " %" : "") : "" };
     }
-    if (d.reserve) return ["Libre", "gardé pour " + d.reserve.pseudo];
-    return ["Libre", d.majMonde ? "dernier hôte : " + (d.parQui || "?") : "jamais hébergé"];
+    if (d.reserve) return { mode: "off", mot: "Éteint", qui: null, sous: "gardé pour " + d.reserve.pseudo };
+    return { mode: "off", mot: "Éteint", qui: null, sous: d.majMonde ? "dernier hôte : " + (d.parQui || "?") : "jamais hébergé" };
   }
 
   function enJeu(nom) {
@@ -1283,12 +1282,13 @@
     if ($("fiche").hidden) document.title = d.nom + " · Cloudex";
     $("nom").textContent = d.nom;
     dessinerBanniere();
-    const [titre, sous] = etat();
+    const al = allure();
     const etatAvant = $("etat").textContent, enLigneAvant = $("enLigne").textContent;
-    const quiHeberge = el("span", null, h ? versFiche(h.pseudo, document.createTextNode(titre)) : titre);
-    if ($("etat").innerHTML !== quiHeberge.innerHTML) $("etat").replaceChildren(...quiHeberge.childNodes);
-    $("etatSous").textContent = sous;
-    $("tuileEtat").classList.toggle("libre", !h && !localAppli);
+    $("etat").textContent = al.mot;
+    $("tuileEtat").dataset.mode = al.mode;
+    // « chez <hôte> » mène à sa fiche ; puis depuis quand, ou l'étape en cours.
+    if (al.qui) $("etatSous").replaceChildren("chez ", versFiche(al.qui, document.createTextNode(al.qui)), al.sous ? " · " + al.sous : "");
+    else $("etatSous").textContent = al.sous || "\u00a0";
     // Avancement : celui de ce PC dans l'appli, sinon celui que l'hôte a signalé (h.avancement).
     const av = localAppli ? localAppli.avancement : h && h.etat !== "enligne" ? h.avancement || null : null;
     const bouge = localAppli ? localAppli.bouge : enTransition();
@@ -1296,7 +1296,6 @@
     $("tuileAvance").hidden = !bouge;
     $("tuileAvance").classList.toggle("indefini", !(av && av.part > 0));
     $("tuileAvance").firstElementChild.style.width = av && av.part > 0 ? Math.min(100, av.part) + "%" : "";
-    if (!localAppli && av && av.texte) $("etatSous").textContent = av.texte + (av.part > 0 ? " · " + Math.round(av.part) + " %" : "");
     libelle($("hebergerHaut"), h ? "Ouvrir l’appli" : "Héberger");
 
     document.body.dataset.jeu = d.jeu || "minecraft";
@@ -3232,7 +3231,7 @@
     }
     let teinteAvant = null, vuEtat = null;
     function dessiner(m) {
-      // La tuile « Qui a la clé » suit ce PC sans attendre le cloud ; tout changement d'état de
+      // La tuile « Serveur » suit ce PC sans attendre le cloud ; tout changement d'état de
       // l'appli relit aussitôt la page (les autres serveurs, l'arrivée d'un hôte…).
       const ici = m.teinte === "moi";
       localAppli = ici ? { pseudo: m.pseudo, sous: m.prog && m.prog.texte
@@ -3242,15 +3241,13 @@
       if (d) dessinerEtat();
       if (teinteAvant !== null && (teinteAvant !== m.teinte || (!ici && m.etat !== vuEtat))) rafraichir();
       teinteAvant = m.teinte; vuEtat = m.etat;
-      const etat = el("p", { classe: "ap-etat", title: m.detail || "" }, el("i"), el("span", { texte: m.etat || "" }));
-      etat.dataset.teinte = m.teinte || "libre";
       const gerer = el("button", { classe: "bouton ap-gerer", type: "button", title: m.gerer.texte });
       gerer.innerHTML = RIDEAU;
       gerer.append("Gérer");
       if (m.gerer.point) gerer.append(el("span", { classe: "point" }));
       gerer.cible = m.gerer.cible;
       gerer.addEventListener("click", () => { if (performance.now() - (gerer.depuis || 0) >= GARDE_CLIC) clic(m.gerer.cible); });
-      poste.replaceChildren(etat, gerer, ...m.boutons.map(bouton));
+      poste.replaceChildren(gerer, ...m.boutons.map(bouton));
       // Avancement (préparation, envoi) sur le filet de la barre du haut ; bandeaux (demandes
       // d'entrée, alertes) sous la bannière.
       avance.hidden = !m.prog;
