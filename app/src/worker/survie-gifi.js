@@ -1222,7 +1222,8 @@ const GARDE_LECTURE = 604800, GARDE_DOUTE = 60;
 // génération pas encore lue (la liste et une fiche, à l'ouverture de la page) partagent la même
 // lecture. Un monde Palworld prend près de 64 Mo le temps d'être lu : deux à la fois dépassent la
 // mémoire d'un Worker. Si la lecture partagée ne revient pas (la demande qui l'a lancée a été
-// coupée), celle qui attend lit elle-même après ATTENTE_LECTURE.
+// coupée, sans passer par son « finally »), celle qui attend la retire de la table après
+// ATTENTE_LECTURE et lit à sa place, inscrite à son tour : les suivantes partagent sa lecture.
 const lecturesEnCours = new Map();
 const ATTENTE_LECTURE = 20000;
 async function joueursPublics(env, id, s) {
@@ -1244,19 +1245,23 @@ async function joueursPublics(env, id, s) {
     if (cache) await cache.put(cle, new Response(JSON.stringify(resultat), { headers: { "cache-control": "max-age=" + (doute ? GARDE_DOUTE : GARDE_LECTURE) } }));
     return resultat;
   };
+  const lancer = async () => {
+    const lecture = lire();
+    lecturesEnCours.set(cle, lecture);
+    try { return await lecture; }
+    finally { if (lecturesEnCours.get(cle) === lecture) lecturesEnCours.delete(cle); }
+  };
   const autre = lecturesEnCours.get(cle);
-  if (autre) {
-    let minuterie;
-    const trop = new Promise((fini) => { minuterie = setTimeout(() => fini(null), ATTENTE_LECTURE); });
-    const r = await Promise.race([autre.catch(() => null), trop]);
-    clearTimeout(minuterie);
-    if (r) return r;
-    return lire();
-  }
-  const lecture = lire();
-  lecturesEnCours.set(cle, lecture);
-  try { return await lecture; }
-  finally { if (lecturesEnCours.get(cle) === lecture) lecturesEnCours.delete(cle); }
+  if (!autre) return lancer();
+  let minuterie;
+  const trop = new Promise((fini) => { minuterie = setTimeout(() => fini(null), ATTENTE_LECTURE); });
+  const r = await Promise.race([autre.catch(() => null), trop]);
+  clearTimeout(minuterie);
+  if (r) return r;
+  // La lecture partagée n'est pas revenue (demande coupée : son « finally » ne tourne jamais) :
+  // elle ne retient plus les suivantes. Si une autre demande a déjà pris sa place, on lit sans s'inscrire.
+  if (lecturesEnCours.get(cle) === autre) lecturesEnCours.delete(cle);
+  return lecturesEnCours.has(cle) ? lire() : lancer();
 }
 
 // Texte d'un composant de texte Minecraft (chaîne, JSON ou compound NBT), sans mise en forme.

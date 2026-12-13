@@ -287,6 +287,31 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
     const [a, b] = await Promise.all([site("/api/joueurs?id=pal"), site("/api/joueur?id=pal&uuid=" + "0".repeat(32))]);
     const lectures = lus.filter((k) => k === "pal/objets/" + fp["Level.sav"].h).length;
     verifie("Palworld : deux demandes ensemble, une seule lecture du monde", a.statut === 200 && b.statut === 404 && lectures === 1, [a.statut, b.statut, lectures]);
+
+    // Une lecture partagée qui ne revient jamais (chez Cloudflare, une demande coupée ne passe pas
+    // par son « finally ») : la première lecture de Level.sav reste suspendue, et la demande A avec
+    // elle. Cache vidé avant chaque demande, comme là où le Cache API ne garde rien.
+    const cleSav = "pal/objets/" + fp["Level.sav"].h, getSuivi = SEAU.get;
+    let signaler;
+    const suspendue = new Promise((fini) => { signaler = fini; });
+    SEAU.get = async function (k) {
+      if (k !== cleSav || !signaler) return getSuivi.call(this, k);
+      const dire = signaler; signaler = null; dire();
+      return new Promise(() => {});
+    };
+    garde.clear();
+    site("/api/joueurs?id=pal"); // A : jamais attendue, elle ne répondra pas
+    await suspendue;
+    garde.clear();
+    let depart = Date.now();
+    const rb = await site("/api/joueurs?id=pal");
+    const dureeB = Date.now() - depart;
+    verifie("Palworld : lecture partagée qui ne revient pas, la demande suivante lit elle-même après l'attente", rb.statut === 200 && dureeB >= 19000 && dureeB < 30000, [rb.statut, dureeB]);
+    garde.clear();
+    depart = Date.now();
+    const rc = await site("/api/joueurs?id=pal");
+    const dureeC = Date.now() - depart;
+    verifie("Palworld : la lecture morte ne retient plus la demande d'après", rc.statut === 200 && dureeC < 5000, [rc.statut, dureeC]);
   } finally { globalThis.fetch = vraiFetch; SEAU.get = vraiGet; delete globalThis.caches; }
 }
 console.log(`\n${ok} réussis, ${ko} en échec`);
