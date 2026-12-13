@@ -1319,7 +1319,8 @@ async function progresPublics(env, id, s, masques) {
 // Statistique deaths en hausse = mort(s) entre les deux ; lieu = LastDeathLocation ; heure = date de
 // la génération moins time_since_death (bornée à l'intervalle) ; cause = killed_by en hausse (la
 // créature), et le tueur quand un autre joueur voit killed.minecraft:player monter dans la même
-// génération. Rangé dans <id>/morts.json, qui survit au ménage des générations (mis à jour juste
+// génération. Toutes les morts restent, même celles d'une partie abandonnée par un retour à une
+// sauvegarde. Rangé dans <id>/morts.json, qui survit au ménage des générations (mis à jour juste
 // avant). La première génération lue ne donne que la dernière mort de chacun, « avant » sa date.
 const MORTS_MAX = 2000;
 async function majMorts(env, id, budgetMs) {
@@ -1376,7 +1377,7 @@ async function mortsDeGeneration(env, id, h, fichiers, g) {
       if (avant) {
         const t = Number.isFinite(c.depuisMort) ? g.date - c.depuisMort * 50 : g.date;
         mort.quand = Math.round(Math.min(g.date, Math.max(h.date || 0, t)));
-      } else mort.avant = g.date;
+      } else { mort.avant = g.date; mort.total = c.d; }   // total : ses morts d'avant le début de l'historique
       if (avant) {
         // par : combien de morts par créature (killed_by) ; le reste (chute, lave…) n'y est pas.
         const par = {};
@@ -1394,15 +1395,9 @@ async function mortsDeGeneration(env, id, h, fichiers, g) {
         if (l && Array.isArray(l.pos) && l.pos.length === 3) { mort.pos = l.pos.slice(0, 3); mort.dim = dimCourte(l.dimension) || "overworld"; }
       } catch (e) {}
       h.morts.push(mort);
-    } else if (c.avant && c.d < c.avant.d) {
-      // Retour à une sauvegarde : les morts de la partie abandonnée s'en vont, les plus récentes d'abord.
-      let reste = c.avant.d - c.d;
-      for (let i = h.morts.length - 1; i >= 0 && reste > 0; i--) {
-        const m = h.morts[i];
-        if (m.uuid !== c.uuid || m.avant) continue;
-        if (m.n > reste) { m.n -= reste; reste = 0; } else { reste -= m.n; h.morts.splice(i, 1); }
-      }
     }
+    // Retour à une sauvegarde (compteur qui redescend) : les morts déjà notées restent, toutes parties
+    // confondues (choix de nouss, 13/12/2026) ; on repart du compteur repris.
     h.suivi[c.uuid] = { s: c.s, d: c.d, k: c.k, p: c.p };
   }
 }
