@@ -3550,6 +3550,16 @@ namespace SurvieGifi
             if (local != null && local.Generation >= generation)
             {
                 if (!changements && local.Generation == generation) return;
+                // Le dossier de ce PC n'a plus de monde alors que sa dernière génération en avait un
+                // (dossier supprimé, déplacé, vidé par un antivirus) : ce n'est pas un changement à
+                // envoyer, chaque autre PC effacerait son monde en le recevant. Le cloud repasse devant.
+                if (!SynchroServeur.AUnMonde(fichiers) && SynchroServeur.AUnMonde(local.Fichiers))
+                {
+                    JournalUi("[Appli] Le dossier du serveur sur ce PC n'a plus de monde : il est repris dans le cloud.");
+                    var m1 = synchro.Telecharger(generation);
+                    synchro.Recuperer(fichiers, m1);
+                    return;
+                }
                 // Ce PC a plus récent que le cloud (partie interrompue avant l'envoi) : on l'envoie.
                 var base_ = local.Generation == generation ? local : synchro.Telecharger(generation);
                 JournalUi("[Appli] Ce PC a des changements qui ne sont pas encore dans le cloud (dernière partie interrompue) : envoi.");

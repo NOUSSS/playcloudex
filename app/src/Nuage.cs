@@ -881,6 +881,9 @@ namespace SurvieGifi
         {
             if (dossierLocal && Local != null && Local.Generation == generationBase && Manifeste.Identiques(envoi.Fichiers, Local.Fichiers))
                 return Local;
+            // Jamais une génération sans monde par-dessus un monde : chaque PC effacerait le sien en la recevant.
+            if (!AUnMonde(envoi.Fichiers) && Local != null && AUnMonde(Local.Fichiers))
+                throw new Exception("le dossier du serveur n'a plus de monde sur ce PC : rien n'est envoyé");
             var corps = new Dictionary<string, object>
             {
                 { "jeton", jeton }, { "base", generationBase }, { "fichiers", Manifeste.FichiersJson(envoi.Fichiers) }
@@ -921,6 +924,9 @@ namespace SurvieGifi
         // Met ce PC à jour avec une génération du cloud.
         public void Recuperer(Dictionary<string, Fichier> fichiers, Manifeste m)
         {
+            // Une génération sans monde n'efface jamais le monde de ce PC.
+            if (!AUnMonde(m.Fichiers) && AUnMonde(fichiers))
+                throw new Exception("la dernière version du cloud n'a pas de monde : rien n'est changé sur ce PC (reviens à une sauvegarde dans « Gérer », ou préviens l'admin)");
             Arbre.Filtrer(m);
             var aTelecharger = m.Fichiers.Where(e =>
             {
