@@ -2229,6 +2229,9 @@ export default {
   },
 };
 
+// Une liste d'objets de R2 en une ligne (clés et dates de dépôt) : pour voir si elle a changé.
+const signature = (objets) => objets.map((o) => o.key + "@" + o.uploaded.getTime()).sort().join(" ");
+
 async function menage(env) {
   const seau = env.SEAU;
   const racines = await seau.list({ delimiter: "/" });
@@ -2237,12 +2240,34 @@ async function menage(env) {
     const salon = prefixe.replace(/\/$/, "");
     if (salon === "registre") continue;
     let gardes = [];
+    // Repère pris avant de lire les générations : la génération courante et la date des
+    // personnages (Sons of the Forest, gardés par le Coordinateur, hors des générations). Si l'un
+    // des deux a bougé quand vient l'effacement, le Coordinateur le refuse. Illisible : on ne
+    // touche à rien de ce serveur.
+    let stub = null, repere = null, personnages = [];
+    if (salon !== "appli") {
+      try {
+        stub = env.COORD.get(env.COORD.idFromName(salon));
+        const r = await stub.fetch(new Request("https://coordinateur/personnages", { headers: { "x-salon": salon } }));
+        if (!r.ok) continue;
+        const j = await r.json();
+        if (!Number.isInteger(j.generation)) continue;
+        personnages = j.personnages || [];
+        repere = { generation: j.generation, majPersonnages: j.majPersonnages || 0 };
+      } catch (e) {
+        continue;
+      }
+    }
+    let versionsVues = null;
     if (salon === "appli") {
-      const versions = (await listerTout(seau, "appli/versions/"))
+      const liste = await listerTout(seau, "appli/versions/");
+      const versions = liste
         .map((o) => ({ cle: o.key, n: parseInt(o.key.split("/").pop()) }))
         .filter((v) => v.n > 0).sort((a, b) => b.n - a.n);
       gardes = versions.slice(0, GARDER_APPLI);
-      for (const v of versions.slice(GARDER_APPLI)) await seau.delete(v.cle);
+      const parties = new Set(versions.slice(GARDER_APPLI).map((v) => v.cle));
+      for (const cle of parties) await seau.delete(cle);
+      versionsVues = signature(liste.filter((o) => !parties.has(o.key)));
       gardes = gardes.map((v) => v.cle).concat("appli/actuelle.json");
     } else {
       // Les morts de ces générations d'abord : elles ne se retrouvent plus une fois effacées.
@@ -2266,22 +2291,28 @@ async function menage(env) {
 
     const references = new Set();
     for (const cle of gardes) for (const h of hashesDe(await lireJson(seau, cle))) references.add(h);
-    // Les personnages de ceux qui ont rejoint une partie de Sons of the Forest (gardés par le
-    // Coordinateur, hors des générations). Illisibles : on n'efface rien de ce serveur.
-    if (salon !== "appli") {
-      try {
-        const stub = env.COORD.get(env.COORD.idFromName(salon));
-        const r = await stub.fetch(new Request("https://coordinateur/personnages", { headers: { "x-salon": salon } }));
-        if (!r.ok) continue;
-        for (const p of (await r.json()).personnages || []) references.add(p.h);
-      } catch (e) {
-        continue;
-      }
-    }
+    for (const p of personnages) references.add(p.h);
     const aSupprimer = (await listerTout(seau, salon + "/objets/"))
       .filter((o) => !references.has(o.key.split("/").pop()) && maintenant - o.uploaded.getTime() > 86400000)
       .map((o) => o.key);
-    for (let i = 0; i < aSupprimer.length; i += 1000) await seau.delete(aSupprimer.slice(i, i + 1000));
+    for (let i = 0; i < aSupprimer.length; i += 1000) {
+      const lot = aSupprimer.slice(i, i + 1000);
+      if (salon === "appli") {
+        // Deuxième passe : une version publiée depuis la liste cite peut-être un de ces objets.
+        if (signature(await listerTout(seau, "appli/versions/")) !== versionsVues) break;
+        await seau.delete(lot);
+        continue;
+      }
+      // Les objets d'un serveur partent par son Coordinateur, qui refuse si une génération (ou un
+      // personnage) est arrivée depuis le repère : le ménage de demain reprendra.
+      try {
+        const r = await stub.fetch(new Request("https://coordinateur/admin/menage", { method: "POST",
+          headers: { "x-salon": salon, "content-type": "application/json" }, body: JSON.stringify({ ...repere, cles: lot }) }));
+        if (!r.ok || !(await r.json()).ok) break;
+      } catch (e) {
+        break;
+      }
+    }
   }
 }
 
@@ -2627,7 +2658,7 @@ export class Coordinateur {
       // par leur appli après chaque sauvegarde ({ pseudo, h : sha256 du zip déjà dans R2, date :
       // heure de la sauvegarde }). Un par joueur, le plus récent ; pas besoin du verrou.
       case "/personnages": {
-        if (req.method === "GET") return json({ personnages: Object.values(s.personnages || {}), majPersonnages: s.majPersonnages || 0 });
+        if (req.method === "GET") return json({ personnages: Object.values(s.personnages || {}), majPersonnages: s.majPersonnages || 0, generation: s.generation });
         const pseudo = texte(corps.pseudo, 40).trim();
         const date = Number(corps.date);
         if (!pseudo || !/^[0-9a-f]{64}$/.test(corps.h || "") || !Number.isFinite(date) || date <= 0 || date > t + 86400000)
@@ -2651,6 +2682,21 @@ export class Coordinateur {
             par: (o.customMetadata && o.customMetadata.par) || null }))
           .filter((g) => g.generation > 0).sort((a, b) => b.generation - a.generation);
         return json({ generations: gens });
+      }
+
+      // Ménage quotidien, appelé par le Worker seulement (il ne transmet jamais /admin/… venu d'un
+      // joueur). Efface des objets de ce serveur que plus rien ne cite, à condition que rien n'ait
+      // été publié depuis le repère du ménage ; dans le même tour que publier, pour qu'aucune
+      // génération ne puisse citer un objet au moment où il part.
+      case "/admin/menage": {
+        let reponse;
+        await this.ctx.blockConcurrencyWhile(async () => {
+          if (s.generation !== corps.generation || (s.majPersonnages || 0) !== corps.majPersonnages) { reponse = json({ ok: false, change: true }); return; }
+          const cles = (Array.isArray(corps.cles) ? corps.cles : []).filter((c) => typeof c === "string" && c.startsWith(salon + "/objets/")).slice(0, 1000);
+          if (cles.length) await this.env.SEAU.delete(cles);
+          reponse = json({ ok: true, effaces: cles.length });
+        });
+        return reponse;
       }
 
       // Admin seulement (via routesAdmin). Revient à la dernière génération dont le manifeste

@@ -41,6 +41,8 @@ echo "== Banc de la page d'un serveur (navigateur)"
 node "$ICI/banc-page-site.mjs" "$D"
 echo "== Banc « qui peut entrer »"
 banc "$ICI/banc-acces.mjs" "$D/app/src/worker/survie-gifi.js" "$D/app/src/relais/aiguilleur.mjs"
+echo "== Banc du registre et du ménage"
+banc "$ICI/banc-registre.mjs" "$D/app/src/worker/survie-gifi.js"
 if [ -n "$MONDE_PALWORLD" ]; then
   echo "== Banc Palworld"
   banc "$ICI/banc-palworld.mjs" "$D/app/src/worker/survie-gifi.js" "$MONDE_PALWORLD"
