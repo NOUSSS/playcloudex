@@ -84,7 +84,8 @@
   .ap-etat[data-teinte="moi"] i { background: var(--cle-vert); }
   .ap-etat[data-teinte="autre"] i { background: var(--cle); }
   .ap-poste .bouton.danger { border-color: #d9534f; color: #f2a19e; }
-  .ap-poste .bouton[aria-busy="true"] { opacity: .7; cursor: progress; }
+  .ap-poste .bouton[aria-busy="true"] { cursor: progress; }
+  .ap-poste .bouton.occupe { opacity: .8; }
   .ap-gerer { position: relative; gap: 8px; padding: 0 12px; }
   .ap-gerer svg { flex: none; width: 18px; height: 18px; }
   .ap-gerer .point { position: absolute; top: -5px; right: -5px; width: 12px; height: 12px; border-radius: 50%; background: var(--attente); border: 2px solid var(--puits); }
@@ -222,20 +223,11 @@
   .groupe.plie .groupe-tete svg { transform: rotate(-90deg); }
   .groupe.plie > ul { display: none; }
   .groupe > ul { display: grid; gap: 6px; }
-  .repere.court { grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; padding: 8px 8px 8px 12px; }
-  .repere.court .pastille-poi { margin-top: 0; }
-  .repere.court.range { grid-template-columns: minmax(0, 1fr) auto; }
+  .repere.court { grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 8px 8px 8px 12px; }
   .repere.court .coord { font-size: 12px; }
-  .repere .loin, .repere.court .lien-dim { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--texte-3); font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .repere.court .lien-dim { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--texte-3); font-size: 12px; font-weight: 500; white-space: nowrap; }
   .repere .modifier { width: 32px; height: 32px; padding: 0; }
   .repere .modifier svg { width: 16px; height: 16px; }
-  .filtres-reperes:empty { display: none; }
-  .filtres-reperes { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
-  .filtres-reperes button { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 999px; border: 2px solid var(--filet); background: transparent; color: var(--texte-2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
-  .filtres-reperes button:hover { color: var(--texte); border-color: var(--bord); }
-  .filtres-reperes button[aria-pressed="true"] { color: var(--texte); border-color: var(--c, var(--texte)); background: color-mix(in srgb, var(--c, var(--texte)) 14%, transparent); }
-  .filtres-reperes i { width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
-  .filtres-reperes b { font-weight: 700; color: var(--texte-3); }
   .form-repere .erreur:not(:empty) { flex-basis: 100%; }
   .form-repere .boutons .bouton { padding: 0 12px; }
   .form-repere .supprimer { color: #ff8a7a; }
@@ -245,6 +237,7 @@
   .bouton.charge > * { visibility: hidden; }
   .bouton.charge::after { content: ""; position: absolute; inset: 0; margin: auto; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--texte); border-right-color: transparent; animation: tourne .7s linear infinite; }
   .bouton.principal.charge::after { border-color: var(--encre); border-right-color: transparent; }
+  .bouton.occupe::before { content: ""; flex: none; width: 12px; height: 12px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: tourne .7s linear infinite; }
   @keyframes tourne { to { transform: rotate(360deg); } }
   .form-repere { margin-bottom: 14px; padding-bottom: 14px; border-bottom: 2px solid var(--filet); display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
   .form-repere label { display: grid; gap: 4px; font-size: 12px; font-weight: 600; color: var(--texte-2); }
@@ -973,7 +966,6 @@
           <label class="large" id="rCodeBloc">Code du serveur<input id="rCode" type="password" autocomplete="off"><small>Pour que des inconnus ne touchent pas à vos repères. Avec Cloudex ouvert sur ta connexion, pas besoin.</small></label>
           <div class="boutons"><button type="submit" class="bouton principal" id="rEnregistrer">Enregistrer</button><button type="button" class="bouton" id="rAnnuler">Annuler</button><button type="button" class="bouton supprimer" id="rSupprimer" hidden>Supprimer</button><span class="erreur" id="rErreur" role="alert"></span></div>
         </form>
-        <div class="filtres-reperes" id="filtresReperes"></div>
         <ul class="reperes" id="listeReperes"></ul>
       </div>
     </div>
@@ -2126,7 +2118,7 @@
       const nom = nomDeUuid(m.uuid);
       if (nom) pts.push({ sorte: "mort", pos: m.pos, nom: "Mort de " + nom.replace(/^\./, ""), mort: m });
     }
-    for (const r of c.reperes || []) if (r.dim === dim && (!filtreRepere || r.type === filtreRepere)) pts.push({ sorte: "repere", type: r.type, pos: [r.x, r.y, r.z], nom: r.nom, repere: r });
+    for (const r of c.reperes || []) if (r.dim === dim) pts.push({ sorte: "repere", type: r.type, pos: [r.x, r.y, r.z], nom: r.nom, repere: r });
     return pts;
   }
 
@@ -2228,23 +2220,20 @@
   }
 
   // Les repères notés par les joueurs, pour la dimension affichée (rien n'est trouvé tout seul),
-  // rangés par type : un groupe par type, repliable (choix gardé dans ce navigateur).
-  // PROTOTYPE : ?reperes=A (groupes repliables), B (filtres), C (groupes + distance de la maison).
-  const VARIANTE_REPERES = (new URLSearchParams(location.search).get("reperes") || "A").toUpperCase();
+  // rangés par type : un groupe par type, repliable (choix gardé dans ce navigateur ; un groupe de
+  // plus de 3 repères commence replié).
   const ORDRE_TYPES = ["maison", "base", "portail", "hub", "ferme", "mine", "village", "autre"];
   const GROUPES_TYPE = { maison: "Maisons", base: "Bases", portail: "Portails", hub: "Hubs du Nether", ferme: "Fermes", mine: "Mines", village: "Villages", autre: "Autres" };
   const CRAYON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
   const CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const CLE_PLIES = "cloudex-reperes-plies-" + ID;
   const plies = (() => { try { return JSON.parse(localStorage.getItem(CLE_PLIES)) || {}; } catch (e) { return {}; } })();
-  let filtreRepere = null;
-  function ligneRepere(r, loin, groupe) {
+  function ligneRepere(r) {
     const pos = [r.x, r.y, r.z];
     const autre = (r.type === "portail" || r.type === "hub") && r.dim !== "the_end"
       ? (r.dim === "overworld" ? "Nether : X " + Math.floor(r.x / 8) + " · Z " + Math.floor(r.z / 8) : "Surface : X " + r.x * 8 + " · Z " + r.z * 8) : null;
     const aller = el("button", { type: "button", classe: "nom" }, el("b", { texte: r.nom }),
       el("span", { classe: "coord", texte: coordTexte(pos) }),
-      loin ? el("span", { classe: "loin", texte: loin }) : null,
       autre ? el("span", { classe: "lien-dim", texte: autre }) : null);
     aller.addEventListener("click", () => {
       vue.cx = r.x; vue.cz = r.z; vue.ech = Math.max(vue.ech, 1);
@@ -2255,20 +2244,12 @@
     const modifier = el("button", { type: "button", classe: "bouton modifier", "aria-label": "Modifier " + r.nom, title: "Modifier" });
     modifier.innerHTML = CRAYON;
     modifier.addEventListener("click", () => ouvrirForm(r));
-    // Rangé dans un groupe, la couleur du type est déjà sur le titre du groupe.
-    const pastille = groupe ? null : el("span", { classe: "pastille-poi", style: "--c:" + COULEURS_POI[r.type], "aria-hidden": "true" });
-    return el("li", { classe: "repere court" + (groupe ? " range" : "") }, pastille, aller, modifier);
-  }
-  // « à 2 300 blocs de la maison » (variante C) : distance à plat depuis la première maison.
-  function distanceMaison(r, maison) {
-    if (!maison || r === maison) return null;
-    const d = Math.round(Math.hypot(r.x - maison.x, r.z - maison.z) / 10) * 10;
-    return "à " + entier(d) + nb + "blocs de " + maison.nom;
+    // La couleur du type est sur le titre du groupe.
+    return el("li", { classe: "repere court" }, aller, modifier);
   }
   function dessinerReperes() {
     const c = carteDonnees, liste = $("listeReperes");
     liste.replaceChildren();
-    $("filtresReperes").replaceChildren();
     if (!c) return;
     const ici = (c.reperes || []).filter((r) => r.dim === vue.dim);
     if (vue.dim === "overworld") retenir("reperes", Math.max(1, ici.length));
@@ -2277,29 +2258,14 @@
     for (const t of ORDRE_TYPES) parType.set(t, []);
     for (const r of ici) (parType.get(r.type) || parType.get("autre")).push(r);
     const types = ORDRE_TYPES.filter((t) => parType.get(t).length);
-    if (VARIANTE_REPERES === "B") {
-      // Filtres : une puce par type, la liste et la carte ne montrent que ce type.
-      if (filtreRepere && !types.includes(filtreRepere)) filtreRepere = null;
-      const puce = (t) => {
-        const b = el("button", { type: "button", "aria-pressed": String(filtreRepere === t), style: t ? "--c:" + COULEURS_POI[t] : null },
-          t ? el("i") : null, t ? GROUPES_TYPE[t] : "Tous", el("b", { texte: t ? parType.get(t).length : ici.length }));
-        b.addEventListener("click", () => { filtreRepere = t; dessinerReperes(); dessinerCarte(); });
-        return b;
-      };
-      if (types.length > 1) $("filtresReperes").append(puce(null), ...types.map(puce));
-      for (const t of types) if (!filtreRepere || filtreRepere === t) for (const r of parType.get(t)) liste.append(ligneRepere(r));
-      return;
-    }
-    const maison = VARIANTE_REPERES === "C" ? (parType.get("maison")[0] || parType.get("base")[0]) : null;
     for (const t of types) {
-      let rs = parType.get(t);
-      if (maison) rs = rs.slice().sort((a, b) => Math.hypot(a.x - maison.x, a.z - maison.z) - Math.hypot(b.x - maison.x, b.z - maison.z));
+      const rs = parType.get(t);
       // Un groupe de plus de 3 repères est replié tant qu'on ne l'a pas ouvert.
       const plie = plies[t] != null ? plies[t] : rs.length > 3;
       const tete = el("button", { type: "button", classe: "groupe-tete", "aria-expanded": String(!plie) },
         el("span", { classe: "pastille-poi", style: "--c:" + COULEURS_POI[t], "aria-hidden": "true" }), GROUPES_TYPE[t], el("span", { classe: "nb", texte: rs.length }));
       tete.insertAdjacentHTML("beforeend", CHEVRON);
-      const groupe = el("li", { classe: "groupe" + (plie ? " plie" : "") }, tete, el("ul", {}, rs.map((r) => ligneRepere(r, maison && distanceMaison(r, maison), true))));
+      const groupe = el("li", { classe: "groupe" + (plie ? " plie" : "") }, tete, el("ul", {}, rs.map(ligneRepere)));
       tete.addEventListener("click", () => {
         const p = !groupe.classList.toggle("plie");
         tete.setAttribute("aria-expanded", String(p));
@@ -2427,6 +2393,7 @@
     const repere = { nom: $("rNom").value.trim(), type: $("rType").value, dim: $("rDim").value, x: nombre($("rX").value), y: nombre($("rY").value), z: nombre($("rZ").value) };
     if (!repere.nom || !Number.isFinite(repere.x) || !Number.isFinite(repere.z)) { $("rErreur").textContent = "Il faut un nom, X et Z."; return; }
     if (repereEnCours) repere.id = repereEnCours.id;
+    plies[ORDRE_TYPES.includes(repere.type) ? repere.type : "autre"] = false;   // le groupe du repère s'ouvre pour le montrer
     await travail($("rEnregistrer"), async () => {
       if (await envoyerRepere({ action: repereEnCours ? "modifier" : "ajouter", repere })) { $("formRepere").hidden = true; if (vue.dim !== repere.dim) choisirDim(repere.dim); }
     });
@@ -3217,9 +3184,11 @@
     document.querySelector(".haut-dedans").append(poste);
     let dock = null, vu = "";
     function bouton(b) {
-      const n = el("button", { classe: "bouton" + (b.principal ? " principal" : "") + (b.danger ? " danger" : ""), type: "button", texte: b.texte });
-      if (b.desactive || b.occupe) n.disabled = true;
-      if (b.occupe) n.setAttribute("aria-busy", "true");
+      // Roue de l'appli : à côté du texte pour son bouton principal (« Préparation… »), à la place
+      // du texte pour un bouton qui attend une réponse (Accepter, Annuler…).
+      const n = el("button", { classe: "bouton" + (b.principal ? " principal" : "") + (b.danger ? " danger" : "") + (b.occupe ? " occupe" : "") + (b.charge ? " charge" : ""), type: "button", texte: b.texte });
+      if (b.desactive || b.occupe || b.charge) n.disabled = true;
+      if (b.occupe || b.charge) n.setAttribute("aria-busy", "true");
       n.addEventListener("click", () => clic(b.cible));
       return n;
     }

@@ -76,6 +76,9 @@
   .bouton.principal { background: var(--cle); border-color: var(--cle); color: var(--encre); }
   .bouton.principal:hover { background: color-mix(in srgb, var(--cle) 86%, #fff); }
   .bouton:disabled { cursor: progress; opacity: .8; }
+  /* Pendant la vérification et le téléchargement : une roue à côté du texte. */
+  .bouton.occupe::before { content: ""; flex: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: tourne .7s linear infinite; }
+  @keyframes tourne { to { transform: rotate(360deg); } }
 
   /* En-tête */
   .haut { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--puits) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 2px solid var(--filet); }
@@ -754,7 +757,7 @@
     ev.preventDefault();
     const code = champ.value.trim();
     if (!code) { erreur("Entre le code reçu avec ton invitation."); champ.focus(); return; }
-    telecharger.disabled = true; telecharger.textContent = "Vérification…";
+    telecharger.disabled = true; telecharger.classList.add("occupe"); telecharger.setAttribute("aria-busy", "true"); telecharger.textContent = "Vérification…";
     aide.textContent = aideDepart; aide.className = "aide"; champ.removeAttribute("aria-invalid");
     try {
       const r = await fetch("/telecharger", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
@@ -772,7 +775,7 @@
     } catch (e) {
       erreur("Le téléchargement n’a pas abouti. Réessaie dans un moment.");
     } finally {
-      telecharger.disabled = false; telecharger.textContent = "Télécharger Cloudex";
+      telecharger.disabled = false; telecharger.classList.remove("occupe"); telecharger.removeAttribute("aria-busy"); telecharger.textContent = "Télécharger Cloudex";
     }
   });
 })();

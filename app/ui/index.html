@@ -113,6 +113,13 @@
   .bouton .spin { display: none; width: 14px; height: 14px; animation: tourne .8s linear infinite; }
   .bouton.occupe .spin { display: block; }
   @keyframes tourne { to { transform: rotate(360deg); } }
+  /* Bouton qui attend une réponse (code, accès, réglages…) : une roue à la place du texte, même taille. */
+  .bouton.charge { position: relative; color: transparent !important; cursor: progress; }
+  .bouton.charge > * { visibility: hidden; }
+  .bouton.charge::after { content: ""; position: absolute; inset: 0; margin: auto; width: 14px; height: 14px; border-radius: 50%;
+    border: 2px solid var(--texte-2); border-right-color: transparent; animation: tourne .7s linear infinite; }
+  .bouton.principal.charge:disabled { background: var(--cle); border-color: var(--cle); }
+  .bouton.principal.charge::after { border-color: var(--encre); border-right-color: transparent; }
   .lien { padding: 0; border: 0; background: none; color: var(--texte); font-weight: 600; text-decoration: underline; text-decoration-color: var(--bord);
     text-underline-offset: 3px; transition: text-decoration-color .12s; }
   .lien:hover:not(:disabled) { text-decoration-color: currentColor; }
@@ -1099,6 +1106,21 @@
   // « initial » : rien d'affiché tant que l'appli n'a pas dit s'il y a un serveur (pas d'écran d'accueil qui clignote).
   let etat = { etat: "arrete", mode: "libre", serveurs: [], initial: true };
   let debut = 0;
+  // Roue dans un bouton le temps d'une réponse. attendreEtat : jusqu'au prochain état envoyé par
+  // l'appli (qui suit chaque action), sans attendre plus de 20 s.
+  function charger(b, oui) {
+    if (!b) return;
+    b.classList.toggle("charge", oui);
+    b.disabled = oui;
+    if (oui) b.setAttribute("aria-busy", "true"); else b.removeAttribute("aria-busy");
+  }
+  const enAttenteEtat = new Set();
+  function attendreEtat(b) {
+    charger(b, true);
+    enAttenteEtat.add(b);
+    setTimeout(() => { if (enAttenteEtat.delete(b)) charger(b, false); }, 20000);
+  }
+  function libererAttente() { for (const b of enAttenteEtat) charger(b, false); enAttenteEtat.clear(); }
   let attenteCode = null;   // « accueil » ou « modal » : où afficher la réponse au code tapé
 
   // ---------- état ----------
@@ -1534,8 +1556,10 @@
         $("modalAide").className = "aide err";
         return false;
       }
-      $("modalAide").textContent = "Vérification…";
+      if (attenteCode === "modal") return false;
+      $("modalAide").textContent = "";
       $("modalAide").className = "aide";
+      charger($("modalBoutons").lastElementChild, true);
       attenteCode = "modal";
       envoyer({ action: "code", texte: v });
       return false;   // la fenêtre se ferme quand le code est accepté
@@ -1552,9 +1576,9 @@
     attenteCode = null;
     if (ou === "modal") {
       if (m.ok) { fermerModal(); toast("Serveur ajouté"); }
-      else { $("modalAide").textContent = m.erreur; $("modalAide").className = "aide err"; }
+      else { charger($("modalBoutons").lastElementChild, false); $("modalAide").textContent = m.erreur; $("modalAide").className = "aide err"; }
     } else if (ou === "accueil") {
-      $("btnRejoindre").disabled = false;
+      charger($("btnRejoindre"), false);
       erreurCode = m.ok ? null : m.erreur;
       aideAccueil(erreurCode || "", !m.ok);
     }
@@ -1665,7 +1689,7 @@
         const bouton = document.createElement("button");
         bouton.className = classeBouton(b.style);
         bouton.textContent = b.texte;
-        bouton.addEventListener("click", b.action);
+        bouton.addEventListener("click", () => { if (b.attente) attendreEtat(bouton); b.action(bouton); });
         zone.append(bouton);
       }
       div.append(zone);
@@ -1697,8 +1721,8 @@
       const b = bandeau("demande", endroit
           ? "<b>" + esc(sansPoint(d.pseudo)) + "</b> se connecte depuis un nouvel endroit. C’est bien lui ?" + plus
           : "<b>" + esc(sansPoint(d.pseudo)) + "</b>" + (d.pseudo.startsWith(".") ? " (Bedrock)" : "") + " demande à entrer sur " + esc(e.serveur.nom) + ". Tu le connais ?" + plus,
-        endroit ? [{ texte: "Non", action: choix("refuser") }, { texte: "Oui, c’est lui", style: "vert", action: choix("accepter") }]
-                : [{ texte: "Refuser", action: choix("refuser") }, { texte: "Accepter", style: "vert", action: choix("accepter") }]);
+        endroit ? [{ texte: "Non", attente: true, action: choix("refuser") }, { texte: "Oui, c’est lui", style: "vert", attente: true, action: choix("accepter") }]
+                : [{ texte: "Refuser", attente: true, action: choix("refuser") }, { texte: "Accepter", style: "vert", attente: true, action: choix("accepter") }]);
       b.prepend(avatar(d.pseudo));
       b.dataset.pseudo = d.pseudo;   // pour la page du serveur (tout en un)
       liste.push(b);
@@ -1710,12 +1734,12 @@
       if (p.candidat && p.attente) liste.push(bandeau("ok", "<b>" + esc(p.candidat) + "</b> prend la main. Le serveur reste allumé pendant qu’il récupère le monde, puis s’arrête ici et démarre chez lui."));
       else if (p.candidat) liste.push(bandeau("ok", "<b>" + esc(p.candidat) + "</b> prend la main : enregistrement du monde, puis envoi vers le cloud…"));
       else liste.push(bandeau("info", "En attente de quelqu’un pour prendre la main <span id='compte'></span>. Les joueurs connectés sont prévenus dans le chat.",
-        [{ texte: "Annuler", action: () => envoyer({ action: "annulerPassage" }) }]));
+        [{ texte: "Annuler", attente: true, action: () => envoyer({ action: "annulerPassage" }) }]));
     } else if (p && h && e.mode === "autre") {
       if (e.relais) liste.push(bandeau("ok", e.precharge
         ? "Le monde arrive sur ton PC pendant que <b>" + esc(h.pseudo) + "</b> héberge encore. Le serveur démarre chez toi juste après, à la même adresse."
         : "<b>" + esc(h.pseudo) + "</b> enregistre et envoie le monde. Le serveur démarre chez toi dans un instant, à la même adresse.",
-        [{ texte: "Annuler", action: () => envoyer({ action: "renoncer" }) }]));
+        [{ texte: "Annuler", attente: true, action: () => envoyer({ action: "renoncer" }) }]));
       else if (p.candidat) liste.push(bandeau("info", "<b>" + esc(p.candidat) + "</b> prend la main de " + esc(h.pseudo) + "."));
       // Sinon (il veut arrêter) : « Prendre la main » est le bouton de la scène.
     }
@@ -1732,7 +1756,7 @@
       else liste.push(bandeau("info", "Passage de main en cours : la place est réservée à <b>" + esc(e.reserve.pseudo) + "</b> pendant quelques minutes."));
     }
     if (e.envoiRate) liste.push(bandeau("", (estSotf(e) ? "La partie" : "Le monde") + " n’est pas encore dans le cloud. L’appli réessaie toutes les 2 minutes : laisse-la ouverte.",
-      [{ texte: "Réessayer maintenant", action: () => envoyer({ action: "reessayerEnvoi" }) }]));
+      [{ texte: "Réessayer maintenant", attente: true, action: () => envoyer({ action: "reessayerEnvoi" }) }]));
     if (!e.serveur.tunnel && n.pret && !e.codeRefuse && !estSotf(e))
       liste.push(bandeau("info", "<b>" + esc(e.serveur.nom) + "</b> n’a pas d’adresse internet : on ne peut le rejoindre que depuis le PC qui l’héberge.",
         e.admin ? [{ texte: "Lui donner une adresse", action: ouvrirAdresse }] : []));
@@ -1824,7 +1848,7 @@
         texte: a.querySelector("p").textContent, gras: (a.querySelector("p b") || {}).textContent || "",
         sorte: a.classList.contains("demande") ? "demande" : a.classList.contains("ok") ? "ok" : a.classList.contains("info") ? "info" : "",
         pseudo: a.dataset.pseudo || "",
-        boutons: [...a.querySelectorAll(".boutons .bouton")].map((b, j) => ({ cible: "b" + i + "." + j, texte: b.textContent, principal: b.classList.contains("principal"), danger: b.classList.contains("danger") })),
+        boutons: [...a.querySelectorAll(".boutons .bouton")].map((b, j) => ({ cible: "b" + i + "." + j, texte: b.textContent, principal: b.classList.contains("principal"), danger: b.classList.contains("danger"), charge: b.classList.contains("charge") })),
       })),
       prog, palworld: pal,
       console: $("cadre").dataset.vue === "poste" ? { actif: !$("cmd").disabled, aide: $("cmd").placeholder, mc: !estPal(e) } : null,
@@ -1999,7 +2023,7 @@
       const btn = document.createElement("button");
       btn.className = "bouton petit";
       btn.textContent = bouton;
-      btn.addEventListener("click", () => envoyer({ action: "acces", pseudo: nom, decision }));
+      btn.addEventListener("click", () => { attendreEtat(btn); envoyer({ action: "acces", pseudo: nom, decision }); });
       li.append(avatar(nom), texte, btn);
       return li;
     };
@@ -2881,7 +2905,7 @@
   // lus par l'appli dans le dossier de ce PC quand il héberge, sinon dans le cloud. On les
   // change quand personne n'héberge (pour tout le monde, tout de suite) ou en hébergeant
   // (au prochain démarrage du serveur).
-  let reglages = null, reglagesCle = null, reglagesEnvoi = false;
+  let reglages = null, reglagesCle = null, reglagesEnvoi = false, reglagesBouton = null;
 
   function majReglages(e) {
     if (!e.serveur || estSotf(e)) return;
@@ -2906,14 +2930,17 @@
     // Les codes de couleur (§a…) ne se voient pas en jeu : retirés ici, gardés dans le champ.
     $("descriptionTexte").textContent = (r.description || "").replace(/§./g, "").replace(/\s+/g, " ").trim() || "—";
     for (const id of ["verifComptes", "btnLogo", "btnRetirerLogo", "btnDescription"]) $(id).disabled = !actif;
+    // Le bouton qui a lancé le changement tourne jusqu'à la réponse.
+    for (const id of ["btnLogo", "btnRetirerLogo", "btnDescription"]) $(id).classList.toggle("charge", reglagesEnvoi && reglagesBouton === id);
     $("reglagesNote").textContent = r.erreur ? "Réglages illisibles pour l’instant : " + r.erreur + "."
       : e.mode === "autre" && h ? h.pseudo + " héberge le serveur : lui seul peut changer les réglages en ce moment."
       : e.mode === "moi" && !reglagesEnvoi && !e.reglages ? (ici ? "Un changement compte au prochain démarrage du serveur." : "Les réglages se changent une fois le serveur en ligne.")
       : "";
   }
 
-  function changerReglages(m) {
+  function changerReglages(m, bouton) {
     reglagesEnvoi = true;
+    reglagesBouton = bouton || null;
     majReglages(etat);
     envoyer(Object.assign({ action: "changerReglages" }, m));
   }
@@ -2942,7 +2969,7 @@
     const actuelle = ((reglages && reglages.description) || "").replace(/\s+/g, " ").trim();
     const valider = () => {
       const voulue = $("modalChamp").value.trim();
-      if (voulue !== actuelle) changerReglages({ description: voulue });
+      if (voulue !== actuelle) changerReglages({ description: voulue }, "btnDescription");
     };
     ouvrirModal({
       titre: "Description du serveur",
@@ -2959,7 +2986,7 @@
   $("btnRetirerLogo").addEventListener("click", () => ouvrirModal({
     titre: "Retirer le logo ?",
     texte: "Minecraft montrera son icône par défaut dans la liste des serveurs, " + pourQui() + ".",
-    boutons: [{ texte: "Annuler", action: () => {} }, { texte: "Retirer", style: "danger", action: () => changerReglages({ logo: "" }) }]
+    boutons: [{ texte: "Annuler", action: () => {} }, { texte: "Retirer", style: "danger", action: () => changerReglages({ logo: "" }, "btnRetirerLogo") }]
   }));
   // L'image choisie, recadrée au carré par le centre et mise en 64 × 64 (taille exigée par Minecraft).
   $("fichierLogo").addEventListener("change", async () => {
@@ -2980,7 +3007,7 @@
         titre: "Utiliser ce logo ?",
         texte: "Il remplacera celui de la liste des serveurs de Minecraft, " + pourQui() + ".",
         image: png,
-        boutons: [{ texte: "Annuler", action: () => {} }, { texte: "Utiliser ce logo", style: "vert", action: () => changerReglages({ logo: png.split(",")[1] }) }]
+        boutons: [{ texte: "Annuler", action: () => {} }, { texte: "Utiliser ce logo", style: "vert", action: () => changerReglages({ logo: png.split(",")[1] }, "btnLogo") }]
       });
     } catch {
       toast("Image illisible : choisis un PNG, un JPEG ou un GIF.");
@@ -3049,7 +3076,7 @@
   $("ongletSauvegardes").addEventListener("click", () => choisirOnglet("sauvegardes"));
   $("ongletAcces").addEventListener("click", () => choisirOnglet("acces"));
   $("ongletReglages").addEventListener("click", () => choisirOnglet("reglages"));
-  $("btnMajPlugins").addEventListener("click", () => envoyer({ action: "majPlugins" }));
+  $("btnMajPlugins").addEventListener("click", () => { attendreEtat($("btnMajPlugins")); envoyer({ action: "majPlugins" }); });
   $("svActualiser").addEventListener("click", () => demanderSauvegardes());
 
   // ---- onglet Sauvegardes : les versions du monde (cloud et ce PC), groupées par jour.
@@ -3074,7 +3101,7 @@
   // Autre serveur affiché, ou nouvelle version du monde : la liste est à relire.
   function suivreSauvegardes(e) {
     if (estSotf(e)) { if (onglet === "sauvegardes") choisirOnglet("serveur"); return; }
-    if (e.serveur && sauvServeur !== e.serveur.id) { sauvegardes = null; sauvAttente = false; sauvServeur = e.serveur.id; }
+    if (e.serveur && sauvServeur !== e.serveur.id) { sauvegardes = null; sauvAttente = false; sauvServeur = e.serveur.id; charger($("svActualiser"), false); }
     if (onglet !== "sauvegardes") return;
     const maj = (e.nuage || {}).majMonde || 0;
     if (!sauvAttente && (!sauvegardes || maj !== majMondeSauv)) { demanderSauvegardes(); return; }
@@ -3097,6 +3124,7 @@
   const heure = (ms) => new Date(ms).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
   function afficherSauvegardes() {
+    charger($("svActualiser"), sauvAttente);
     const e = etat, m = sauvegardes, h = e.hebergeur;
     const libre = peutRevenir(e);
     $("svNote").textContent = e.mode === "moi" ? "Arrête d’abord le serveur pour revenir à une sauvegarde."
@@ -3165,7 +3193,7 @@
     else toast("Monde revenu à la sauvegarde pour tout le monde.");
     if (onglet === "sauvegardes") demanderSauvegardes();
   }
-  $("jrActualiser").addEventListener("click", () => envoyer({ action: "joueurs", forcer: true }));
+  $("jrActualiser").addEventListener("click", () => { charger($("jrActualiser"), true); envoyer({ action: "joueurs", forcer: true }); });
 
   // À chaque état : autre serveur (fiches à jeter) ou nouveau monde dans le cloud (à relire).
   function suivreJoueurs(e) {
@@ -3199,11 +3227,11 @@
       $("jrProgTexte").textContent = c.texte || "";
       $("jrProgChiffres").textContent = c.total ? mo(c.fait) + " / " + mo(c.total) + " · " + Math.floor(100 * c.fait / c.total) + " %" : "";
       $("jrProgBarre").style.width = c.total ? Math.min(100, 100 * c.fait / c.total) + "%" : "";
-      $("jrActualiser").disabled = true;
+      charger($("jrActualiser"), true);
       return;
     }
     prog.hidden = true;
-    $("jrActualiser").disabled = false;
+    charger($("jrActualiser"), false);
     const err = $("jrErreur");
     err.hidden = !m.erreur;
     err.querySelector("p").textContent = m.erreur ? "Lecture du monde impossible : " + m.erreur + "." : "";
@@ -3883,8 +3911,8 @@
     }
     attenteCode = "accueil";
     erreurCode = null;
-    aideAccueil("Vérification…", false);
-    $("btnRejoindre").disabled = true;
+    aideAccueil("", false);
+    charger($("btnRejoindre"), true);
     envoyer({ action: "code", texte: v });
   });
 
@@ -3932,7 +3960,7 @@
   if (hote) {
     hote.addEventListener("message", (ev) => {
       const m = ev.data;
-      if (m.type === "etat") appliquer(m);
+      if (m.type === "etat") { libererAttente(); appliquer(m); }
       else if (m.type === "console") ajouterLignes(m.lignes);
       else if (m.type === "fermeture") modalFermeture(m);
       else if (m.type === "hoteParti") modalHoteParti(m);
