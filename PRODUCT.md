@@ -13,9 +13,9 @@ l'échelle de Windows en plus), 560 × 560 au plus petit, souvent agrandie.
 ## Users
 
 Une bande de potes francophones qui jouent ensemble (Minecraft Java et Bedrock,
-Sons of the Forest). Chacun a l'appli sur son PC, souvent ouverte à côté du jeu.
-Ils viennent y voir si quelqu'un héberge, copier l'adresse, lancer le serveur
-chez eux, passer la main en partant, regarder l'inventaire des autres.
+Palworld, Sons of the Forest). Chacun a l'appli sur son PC, souvent ouverte à
+côté du jeu. Ils viennent y voir si quelqu'un héberge, copier l'adresse, lancer
+le serveur chez eux, passer la main en partant, regarder la page du serveur.
 
 Un admin (Kenzo92) crée les serveurs, distribue les codes d'accès, règle les
 adresses ; ses écrans (création, suppression, adresses) n'existent que pour lui.
@@ -32,7 +32,7 @@ où, et héberge ou rejoint sans poser de question.
 ## Positioning
 
 L'hébergement à tour de rôle : un monde partagé qui passe de PC en PC (verrou,
-passage de main, « Prendre le relais »), une adresse fixe par tunnel, plusieurs
+passage de main, « Prendre la main »), une adresse fixe par tunnel, plusieurs
 jeux sous le même principe. Des outils voisins existent (Zerocraft Sync,
 embersave, SharedWorld) ; celui-ci reste privé, fait pour ce groupe.
 
@@ -47,8 +47,11 @@ embersave, SharedWorld) ; celui-ci reste privé, fait pour ce groupe.
 - Sons of the Forest : pas d'adresse ; l'hôte lance la partie dans le jeu,
   l'appli fait voyager la partie et les personnages ; la fermeture du jeu
   termine l'hébergement.
-- Joueurs : pour Minecraft et Palworld, un clic sur un joueur ouvre sa fiche
-  sur le site (inventaire, statistiques, progrès) ; onglet Joueurs dans l'appli
+- Palworld : serveur dédié lancé par l'appli, adresse fixe, mot de passe du
+  jeu ; pas de « Qui peut entrer ».
+- Joueurs : pour Minecraft et Palworld, la page du serveur s'affiche dans
+  l'appli (joueurs, classements, carte, progrès ; un clic sur un joueur ouvre
+  sa fiche : inventaire, statistiques, progrès) ; onglet Joueurs dans l'appli
   pour Sons of the Forest seulement (personnage, inventaire, état de la partie,
   carte de l'île).
 - Admin : création d'un serveur (Minecraft avec tous les réglages du monde, ou
@@ -64,7 +67,7 @@ embersave, SharedWorld) ; celui-ci reste privé, fait pour ce groupe.
 - `--apercu` et ses variantes remplissent l'interface d'exemples sans rien
   lancer : c'est le banc de l'interface.
 - D'autres jeux pourront s'ajouter : rien dans l'interface ne doit supposer
-  qu'il n'y en a que deux.
+  qu'il n'y en a que trois.
 - Tout le texte, le code et les journaux sont en français.
 
 ## Brand Commitments
