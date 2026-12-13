@@ -49,6 +49,53 @@ for (const [chemin, jeu] of [["/test", "minecraft"], ["/pal", "palworld"]]) {
   await fermer(p);
 }
 
+// ---------- un sondage sans changement ne refait rien (plan 014) ----------
+for (const chemin of ["/test", "/pal"]) {
+  const p = await ouvrir(chemin);
+  await p.evaluate(() => {
+    const zones = { cartes: "#cartes > li", fil: "#fil > li", adresses: "#adresses > *", jeux: "#jeux > *", classements: "#listeClassements > *" };
+    window.__avant = Object.fromEntries(Object.entries(zones).map(([k, s]) => [k, [...document.querySelectorAll(s)]]));
+    window.__anims = [];
+    document.addEventListener("animationstart", (e) => window.__anims.push(e.animationName), true);
+  });
+  await p.locator("#cartes a.carte").nth(1).focus();
+  const foyer = await p.evaluate(() => document.activeElement.getAttribute("aria-label"));
+  await sonder(p);
+  await sonder(p);
+  const r = await p.evaluate(() => ({ refaits: Object.entries(window.__avant).filter(([, l]) => !l.length || l.some((x) => !x.isConnected)).map(([k]) => k),
+    anims: window.__anims, foyer: document.activeElement.getAttribute("aria-label") }));
+  verifie(chemin + " : sondage sans changement, aucun nœud refait", !r.refaits.length, r.refaits);
+  verifie(chemin + " : sondage sans changement, aucune animation relancée", !r.anims.length, r.anims);
+  verifie(chemin + " : sondage sans changement, le foyer du clavier reste", !!foyer && r.foyer === foyer, [foyer, r.foyer]);
+  await fermer(p);
+}
+// Un changement se voit toujours, et seul ce qui a changé est refait.
+{
+  const p = await ouvrir("/test");
+  await p.evaluate(() => { window.__cartes = [...document.querySelectorAll("#cartes > li")]; });
+  await p.locator("#cartes a.carte").nth(1).focus();   // Kenzo, en jeu
+  etat.enJeu = ["Tom"];                                 // Kenzo quitte la partie
+  await sonder(p);
+  const r = await p.evaluate(() => ({ gardees: window.__cartes.filter((x) => x.isConnected).length, total: window.__cartes.length,
+    kenzo: [...document.querySelectorAll("#cartes a.carte")].find((a) => a.getAttribute("aria-label") === "Fiche de Kenzo").querySelector(".vu").textContent,
+    enLigne: document.querySelector("#enLigne").textContent, foyer: document.activeElement.getAttribute("aria-label") }));
+  verifie("un joueur quitte la partie : sa carte et le compteur changent", /^Vu /.test(r.kenzo) && r.enLigne === "1", r);
+  verifie("un joueur quitte la partie : seule sa carte est refaite", r.gardees === r.total - 1, r);
+  verifie("un joueur quitte la partie : le foyer du clavier passe à sa nouvelle carte", r.foyer === "Fiche de Kenzo", r);
+  // Une adresse change : sa ligne est refaite, et le choix du jeu agit bien sur les lignes en place.
+  etat.adresses = { java: "nouvelle.exemple.com", bedrock: "survie.wdn.gg" };
+  await sonder(p);
+  const choisies = () => p.evaluate(() => [...document.querySelectorAll("#adresses .adresse.choisie dd")].map((x) => x.textContent));
+  await p.locator("#jeux button", { hasText: "Bedrock" }).click();
+  const bedrock = await choisies();
+  await p.locator("#jeux button", { hasText: "Java" }).click();
+  const java = await choisies();
+  verifie("une adresse change : le choix du jeu montre une seule adresse, la bonne", bedrock.join() === "survie.wdn.gg" && java.join() === "nouvelle.exemple.com", { bedrock, java });
+  etat.enJeu = ["Tom", "Kenzo"];
+  etat.adresses = { java: "survie.exemple.com", bedrock: "survie.wdn.gg" };
+  await fermer(p);
+}
+
 // ---------- fin des cas (chaque plan ajoute les siens au-dessus de cette ligne) ----------
 await nav.close();
 serveur.close();

@@ -944,6 +944,30 @@
     c.classList.remove("arrive"); void c.offsetWidth; c.classList.add("arrive");
     setTimeout(() => c.classList.remove("arrive"), 800);
   }
+  // Pose des éléments dans un conteneur sans toucher à ceux qui y sont déjà et n'ont pas changé. La
+  // page est relue toutes les 15 s : un nœud refait perd le foyer du clavier et la sélection, et
+  // relance ses animations. Chaque élément posé garde sa signature (son HTML au moment de la pose) ;
+  // au passage suivant, le nœud en place qui a la même signature reste, à sa place ou déplacé.
+  function majEnfants(conteneur, elements) {
+    const anciens = new Map();
+    for (const a of conteneur.children) if (a.__pose != null) { if (!anciens.has(a.__pose)) anciens.set(a.__pose, []); anciens.get(a.__pose).push(a); }
+    const voulus = elements.map((n) => {
+      const s = n.outerHTML, memes = anciens.get(s);
+      if (memes && memes.length) return memes.shift();
+      n.__pose = s;
+      return n;
+    });
+    const FOYER = "a[href], button", actif = document.activeElement;
+    const rang = conteneur.contains(actif) ? [...conteneur.children].findIndex((a) => a.contains(actif)) : -1;
+    const dans = rang < 0 ? -1 : [...conteneur.children[rang].querySelectorAll(FOYER)].indexOf(actif);
+    const gardes = new Set(voulus);
+    for (const a of [...conteneur.children]) if (!gardes.has(a)) a.remove();
+    voulus.forEach((n, i) => { if (conteneur.children[i] !== n) conteneur.insertBefore(n, conteneur.children[i] || null); });
+    // Le foyer était dans un élément déplacé ou refait : il y revient, ou passe à celui qui le remplace.
+    if (rang < 0 || document.activeElement === actif) return;
+    const suite = actif.isConnected ? actif : voulus[rang] && (voulus[rang].matches(FOYER) ? voulus[rang] : voulus[rang].querySelectorAll(FOYER)[Math.max(dans, 0)]);
+    if (suite) suite.focus({ preventScroll: true });
+  }
   const jeuAttendu = () => { const j = d ? d.jeu : forme.jeu; return j === "sotf" || j === "palworld" ? j : "minecraft"; };
   const estPal = () => jeuAttendu() === "palworld";
 
@@ -1085,7 +1109,8 @@
     dessinerBanniere();
     const [titre, sous] = etat();
     const etatAvant = $("etat").textContent, enLigneAvant = $("enLigne").textContent;
-    $("etat").replaceChildren(h ? versFiche(h.pseudo, document.createTextNode(titre)) : titre);
+    const quiHeberge = el("span", null, h ? versFiche(h.pseudo, document.createTextNode(titre)) : titre);
+    if ($("etat").innerHTML !== quiHeberge.innerHTML) $("etat").replaceChildren(...quiHeberge.childNodes);
     $("etatSous").textContent = sous;
     $("tuileEtat").classList.toggle("libre", !h);
     libelle($("hebergerHaut"), h ? "Ouvrir l’appli" : "Héberger");
@@ -1099,38 +1124,40 @@
     $("enLigneSous").textContent = h && h.etat === "enligne" && !sotf ? (h.joueurs.length ? h.joueurs.join(", ") : "personne pour l’instant") : sotf && h ? "l’hôte et ses invités" : " ";
 
     // Rejoindre (bannière) : une adresse à la fois, le jeu au choix au-dessus.
-    const a = d.adresses || {}, liste = $("adresses");
-    liste.replaceChildren();
+    const a = d.adresses || {}, liste = $("adresses"), neuves = [];
     const adresse = (titre, valeur) => {
       const b = el("button", { classe: "bouton copier", type: "button", "aria-label": "Copier l’adresse " + titre }, libelles("Copier", "Copié"));
       b.addEventListener("click", async () => { try { await navigator.clipboard.writeText(valeur); libelle(b, "Copié"); setTimeout(() => libelle(b, "Copier"), 1400); } catch (e) {} });
-      liste.append(el("div", { classe: "adresse" }, el("dt", { texte: titre }), el("dd", { texte: valeur, title: valeur }), b));
+      neuves.push(el("div", { classe: "adresse" }, el("dt", { texte: titre }), el("dd", { texte: valeur, title: valeur }), b));
     };
     // Palworld : l'adresse sur PC (Rejoindre une partie multijoueur), le nom du serveur sur PS5
     // (Serveurs communautaires). Le mot de passe n'est pas public : Cloudex le donne aux joueurs.
     if (pal && a.palworld) { adresse("PC", a.palworld); adresse("PS5", d.nom); }
-    else if (pal) liste.append(el("p", { classe: "vide", texte: "Pas encore d’adresse : le premier hébergement la crée." }));
+    else if (pal) neuves.push(el("p", { classe: "vide", texte: "Pas encore d’adresse : le premier hébergement la crée." }));
     if (!sotf && !pal) {
       if (a.java) adresse("Java", a.java);
       if (a.bedrock) adresse("Bedrock", a.bedrock + (a.portBedrock && a.portBedrock !== "443" && a.portBedrock !== "19132" ? ":" + a.portBedrock : ""));
       if (a.console) adresse("Consoles", a.console);
     }
-    if (sotf) liste.append(el("p", { classe: "vide", texte: h && h.etat === "enligne" ? "La partie tourne chez " + h.pseudo + " : rejoins-la depuis Sons of the Forest, dans ses amis Steam." : "Personne n’héberge la partie pour l’instant." }));
-    const lignes = [...liste.querySelectorAll(".adresse")];
-    if (jeuChoisi >= lignes.length) jeuChoisi = 0;
+    if (sotf) neuves.push(el("p", { classe: "vide", texte: h && h.etat === "enligne" ? "La partie tourne chez " + h.pseudo + " : rejoins-la depuis Sons of the Forest, dans ses amis Steam." : "Personne n’héberge la partie pour l’instant." }));
+    majEnfants(liste, neuves);
+    // Les lignes sont relues à chaque appel : un bouton de jeu gardé d'un sondage à l'autre ne doit
+    // pas agir sur des lignes d'avant.
+    const lignes = () => [...liste.querySelectorAll(".adresse")];
+    if (jeuChoisi >= lignes().length) jeuChoisi = 0;
     const choisir = (i) => {
       jeuChoisi = i;
-      lignes.forEach((l, k) => l.classList.toggle("choisie", k === i));
-      const sur = lignes[i] && lignes[i].querySelector("dt").textContent;
+      lignes().forEach((l, k) => l.classList.toggle("choisie", k === i));
+      const sur = lignes()[i] && lignes()[i].querySelector("dt").textContent;
       $("astuce").textContent = !pal || !sur ? "" : (sur === "PS5" ? "Serveurs communautaires, puis ce nom." : "Partie multijoueur, puis cette adresse.") + " Mot de passe dans Cloudex.";
       for (const b of $("jeux").children) b.setAttribute("aria-selected", String(+b.dataset.i === i));
     };
-    $("jeux").replaceChildren(...lignes.map((l, i) => {
+    majEnfants($("jeux"), lignes().map((l, i) => {
       const b = el("button", { type: "button", role: "tab", "data-i": String(i), texte: l.querySelector("dt").textContent });
       b.addEventListener("click", () => choisir(i));
       return b;
     }));
-    $("jeux").hidden = lignes.length < 2;
+    $("jeux").hidden = lignes().length < 2;
     choisir(jeuChoisi);
     retenir("jeu", d.jeu || "minecraft");
 
@@ -1268,22 +1295,20 @@
     const j = joueurs, cartes = $("cartes"), vide = $("joueursVide");
     if (!j) { squelettesJoueurs(); return; }
     const cartesSquelette = !!cartes.querySelector(".squelette"), classementsSquelette = !!$("listeClassements").querySelector(".squelette");
-    cartes.replaceChildren();
-    $("listeClassements").replaceChildren();
-    $("classements").hidden = true;
-    if (j.erreur) { vide.hidden = false; vide.textContent = "Les joueurs n’ont pas pu être lus. Nouvel essai dans un moment."; return; }
+    const rien = (texte) => { cartes.replaceChildren(); $("listeClassements").replaceChildren(); $("classements").hidden = true; vide.hidden = false; vide.textContent = texte; };
+    if (j.erreur) { rien("Les joueurs n’ont pas pu être lus. Nouvel essai dans un moment."); return; }
     retenir("joueurs", j.joueurs.length);
-    if (!j.joueurs.length) { vide.hidden = false; vide.textContent = d.generation ? "Personne n’a encore joué ici." : "Ce serveur n’a encore jamais été hébergé."; return; }
+    if (!j.joueurs.length) { rien(d.generation ? "Personne n’a encore joué ici." : "Ce serveur n’a encore jamais été hébergé."); return; }
     vide.hidden = true;
     const tri = j.joueurs.slice();
     if (d.jeu === "palworld") tri.sort((x, y) => enJeu(y.nom) - enJeu(x.nom) || y.niveau - x.niveau || (y.pals || 0) - (x.pals || 0));
     else if (d.jeu !== "sotf") tri.sort((x, y) => enJeu(y.nom) - enJeu(x.nom) || (y.secondes || 0) - (x.secondes || 0));
     else tri.sort((x, y) => enJeu(y.nom) - enJeu(x.nom));
     $("joueursSous").textContent = entier(tri.length);
-    for (const x of tri) cartes.append(carte(x));
+    majEnfants(cartes, tri.map(carte));
     limiterJoueurs();
     if (cartesSquelette) arriver(cartes);
-    if (d.jeu === "sotf") return;
+    if (d.jeu === "sotf") { $("listeClassements").replaceChildren(); $("classements").hidden = true; return; }
 
     // Les plus parlants d'abord : les trois premiers se voient, le reste derrière « Voir plus ».
     const listes = d.jeu === "palworld" ? CLASSEMENTS_PAL : [
@@ -1295,16 +1320,17 @@
       ["Morts", (x) => x.morts, (x) => entier(x.morts)],
       ["Dragon de l’Ender", (x) => x.dragon, (x) => entier(x.dragon) + nb + "fois"],
     ];
-    const tailles = [];
+    const tailles = [], panneaux = [];
     for (const [titre, cle, texte] of listes) {
       // Les progrès arrivent avec le monde, après les joueurs : leur classement garde sa place en attendant.
-      if (titre === "Progrès" && !mondeLu) { const n = combien("classementProgres", 3); if (n) $("listeClassements").append(classementSquelette(n)); continue; }
+      if (titre === "Progrès" && !mondeLu) { const n = combien("classementProgres", 3); if (n) panneaux.push(classementSquelette(n)); continue; }
       const top = j.joueurs.filter((x) => cle(x) > 0).sort((x, y) => cle(y) - cle(x)).slice(0, 3);
       if (titre === "Progrès") retenir("classementProgres", top.length); else if (top.length) tailles.push(top.length);
       if (!top.length) continue;
-      $("listeClassements").append(el("div", { classe: "panneau classement" }, el("h3", { texte: titre }),
+      panneaux.push(el("div", { classe: "panneau classement" }, el("h3", { texte: titre }),
         el("ol", null, top.map((x, i) => el("li", null, el("span", { classe: "rang", texte: String(i + 1) }), el("a", { classe: "qui", href: "#joueur/" + x.uuid }, teteDe(x.nom, "mini-tete"), el("span", { texte: x.nom.replace(/^\./, "") })), el("span", { classe: "val", texte: texte(x) }))))));
     }
+    majEnfants($("listeClassements"), panneaux);
     $("classementsDate").textContent = d.majMonde ? jour(d.majMonde) : "";
     $("classements").hidden = !$("listeClassements").children.length;
     $("voirPlus").hidden = $("listeClassements").children.length <= 3;
@@ -1332,10 +1358,10 @@
       const quand = meme ? jour(t.fin) + ", " + (t.envois > 1 ? heure(t.debut) + " – " + heure(t.fin) : heure(t.fin)) : jour(t.debut) + " – " + jour(t.fin);
       evt(t.par || "?", "var(--cle)", (t.par ? nomFort(t.par) : el("b", { texte: "Quelqu’un" })), (sotf ? " a sauvegardé la partie" : " a envoyé le monde") + (t.envois > 1 ? " " + t.envois + nb + "fois" : ""), el("time", { texte: quand + " · " + ilYa(t.fin, d.maintenant) }));
     }
-    fil.replaceChildren(...evts.map((e) => el("li", { classe: "evenement" },
+    const lignes = evts.map((e) => el("li", { classe: "evenement" },
       (() => { const p = teteDe(e.qui === "?" ? "" : e.qui, "pastille"); p.style.setProperty("--p", e.couleur); const a = versFiche(e.qui, p); if (a !== p) { a.classList.add("pastille-lien"); a.setAttribute("aria-hidden", "true"); a.tabIndex = -1; } return a; })(),
-      el("p", null, e.texte))));
-    if (!evts.length) fil.append(el("li", { classe: "vide", texte: "Rien pour l’instant." }));
+      el("p", null, e.texte)));
+    majEnfants(fil, lignes.length ? lignes : [el("li", { classe: "vide", texte: "Rien pour l’instant." })]);
     if (filSquelette) arriver(fil);
     retenir("fil", fil.children.length);
   }
