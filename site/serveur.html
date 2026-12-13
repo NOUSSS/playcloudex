@@ -2051,8 +2051,15 @@
       t = new Image();
       t.decoding = "async";
       t.onload = redessiner;
-      t.onerror = () => { t.rate = true; };
-      t.src = "/api/tuile?id=" + encodeURIComponent(ID) + "&dim=" + dim + "&rx=" + rx + "&rz=" + rz + "&h=" + h;
+      // Refusée (trop de demandes) ou pas encore rendue à temps : redemandée plus tard (2, 4, 8,
+      // 16 puis 30 s), la case d'attente reste affichée. Abandon après 6 essais.
+      const adresse = "/api/tuile?id=" + encodeURIComponent(ID) + "&dim=" + dim + "&rx=" + rx + "&rz=" + rz + "&h=" + h;
+      let essais = 0;
+      t.onerror = () => {
+        if (++essais > 6) { t.rate = true; redessiner(); return; }
+        setTimeout(() => { t.src = adresse + "&essai=" + essais; }, Math.min(30000, 1000 * 2 ** essais));
+      };
+      t.src = adresse;
       tuiles.set(cle, t);
     }
     return t;
