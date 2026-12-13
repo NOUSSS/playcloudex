@@ -143,7 +143,8 @@ for (const chemin of ["/test", "/pal"]) {
 
   // Fiche d'un joueur qui n'existe pas : ni squelette, ni chiffres d'un autre.
   const fiche = (p) => p.evaluate(() => { const vus = (s) => [...document.querySelectorAll(s)].filter((x) => x.offsetParent).length;
-    return { nom: document.querySelector("#ficheNom").textContent, titre: document.title, squelettes: vus("#fiche .squelette") + vus("#fiche .ebauche"),
+    const h1 = document.querySelector("#ficheAbsente h1");   // l'écran « Joueur introuvable » (plan 036)
+    return { nom: h1 && h1.offsetParent ? h1.textContent : "", titre: document.title, squelettes: vus("#fiche .squelette") + vus("#fiche .ebauche"),
       reste: ["fichePuces", "ficheTuiles", "vueStuff", "vueInventaire", "vueStats", "vueProgres"].map((id) => document.getElementById(id)).filter((x) => x.offsetParent && x.textContent.trim()).map((x) => x.id) }; });
   const propre = (r) => r.nom === "Joueur introuvable" && r.squelettes === 0 && !r.reste.length && !/Kenzo|Jean Michel/.test(r.titre);
   p = await ouvrir("/test#joueur/" + uuid(99));
@@ -178,6 +179,177 @@ for (const chemin of ["/test", "/pal"]) {
   r = await p.evaluate(() => document.querySelector("#ficheNom").textContent);
   verifie("fiche après la panne : le joueur s'affiche", r === "Kenzo", r);
   await fermer(p);
+}
+
+// ---------- chargement sans saut (plan 036) ----------
+{
+  // Les sauts de mise en page (layout-shift), notés dès l'ouverture avec la zone de la page qui a bougé.
+  const observer = () => {
+    window.__sauts = [];
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__sauts.push({ v: e.value, ou: (e.sources || []).map((s) => {
+      const n = s.node && (s.node.nodeType === 1 ? s.node : s.node.parentElement), z = n && n.closest("section[id], main[id], header");
+      return z ? z.id || z.tagName : n ? n.tagName : "?"; }) }); }).observe({ type: "layout-shift", buffered: true });
+  };
+  // Textes du jeu (titres et descriptions des progrès) : la page les prend chez mcasset, coupé ici.
+  // Des descriptions d'une ligne, de deux lignes, et une absente, comme dans le vrai jeu.
+  const LANGUE = {};
+  ["mine_stone", "upgrade_tools", "smelt_iron", "iron_tools", "mine_diamond", "enchant_item", "shiny_gear", "lava_bucket", "form_obsidian", "enter_the_nether",
+    "cure_zombie_villager", "follow_ender_eye", "enter_the_end", "obtain_armor", "deflect_arrow"].forEach((id, i) => {
+    LANGUE["advancements.story." + id + ".title"] = "Progrès " + (i + 1);
+    if (i !== 4) LANGUE["advancements.story." + id + ".description"] = i % 3 ? "Fabriquez une meilleure pioche." : "Minez de la roche avec votre nouvelle pioche, puis rapportez-la au campement des potes avant la nuit.";
+  });
+  // Un contexte (le stockage du navigateur y reste d'une page à l'autre), appels /api/ ralentis au besoin.
+  async function contexte(largeur = 1280, attente = 0) {
+    const c = await nav.newContext({ viewport: { width: largeur, height: 900 }, deviceScaleFactor: captures ? 2 : 1, isMobile: largeur < 500, hasTouch: largeur < 500 });
+    await c.addInitScript(observer);
+    await c.route("**/*", async (r) => {
+      const u = r.request().url();
+      if (/^https:\/\/assets\.mcasset\.cloud\/.*\/lang\/fr_fr\.json$/.test(u)) return r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(LANGUE) });
+      if (!u.startsWith(B + "/")) return r.abort();
+      if (attente && u.startsWith(B + "/api/")) await new Promise((ok) => setTimeout(ok, attente));
+      return r.continue().catch(() => {});
+    });
+    return c;
+  }
+  async function page(c, chemin, pause = 1500) {
+    const p = await c.newPage();
+    p.erreurs = [];
+    p.on("pageerror", (e) => p.erreurs.push(e.message));
+    await p.goto(B + chemin);
+    await p.waitForTimeout(pause);
+    return p;
+  }
+  const sauts = (p, zone) => p.evaluate((zone) => Math.round(window.__sauts.filter((s) => !zone || s.ou.includes(zone)).reduce((t, s) => t + s.v, 0) * 10000) / 10000, zone || null);
+  const KENZO = uuid(2);
+  let c, p, r;
+
+  // 1 et 2. Les joueurs échouent une fois : cartes, classements et progrès attendent en squelette.
+  etat.echecs["/api/joueurs"] = 1;
+  p = await ouvrir("/test");
+  r = await p.evaluate(() => ({ squelettes: document.querySelectorAll("#cartes .squelette").length, phrase: !document.querySelector("#joueursVide").hidden,
+    progres: !document.querySelector("#progres").hidden, progresSq: document.querySelectorAll("#listeProgres .squelette").length, comptes: document.querySelector("#categoriesProgres").textContent }));
+  verifie("joueurs en panne : les squelettes des joueurs restent", r.squelettes > 0 && !r.phrase, r);
+  verifie("joueurs en panne : les progrès restent en squelette", r.progres && r.progresSq > 0 && !/ 0\/15/.test(r.comptes), r);
+  await fermer(p);
+
+  // Les progrès échouent une fois (ils sont relus au sondage suivant) : leur squelette reste aussi.
+  etat.echecs["/api/progres"] = 1;
+  p = await ouvrir("/test");
+  r = await p.evaluate(() => ({ progres: !document.querySelector("#progres").hidden, progresSq: document.querySelectorAll("#listeProgres .squelette").length }));
+  verifie("progrès en panne une fois : leur squelette reste en attendant", r.progres && r.progresSq > 0, r);
+  await fermer(p);
+
+  // 3. À leur retour, tout se remplit sur place (la forme d'une visite normale est déjà retenue).
+  c = await contexte();
+  p = await page(c, "/test");
+  await p.close();
+  etat.echecs["/api/joueurs"] = 1;
+  p = await page(c, "/test");
+  const place = () => p.evaluate(() => ({ haut: document.documentElement.scrollHeight, titre: Math.round(document.querySelector("#titreProgres").getBoundingClientRect().top + scrollY),
+    cartes: document.querySelectorAll("#cartes > li:not(.squelette)").length, comptes: document.querySelector("#categoriesProgres").textContent }));
+  const avant = await place();
+  await capture(p, "036-joueurs-en-panne");
+  await sonder(p); await sonder(p);
+  const apres = await place();
+  verifie("joueurs revenus : tout se remplit sur place", avant.cartes === 0 && apres.cartes === 12 && /Minecraft 1\/15/.test(apres.comptes) && Math.abs(apres.titre - avant.titre) <= 2 && Math.abs(apres.haut - avant.haut) <= 2, { avant, apres });
+  await c.close();
+
+  // 4. Trois lectures ratées de suite : la page le dit, les squelettes s'en vont.
+  etat.echecs["/api/joueurs"] = 3;
+  p = await ouvrir("/test");
+  await sonder(p); await sonder(p);
+  r = await p.evaluate(() => ({ phrase: document.querySelector("#joueursVide").hidden ? "" : document.querySelector("#joueursVide").textContent, squelettes: document.querySelectorAll("#cartes .squelette").length,
+    progres: !document.querySelector("#progres").hidden, bouton: !document.querySelector("#tousJoueurs").hidden }));
+  verifie("joueurs en panne trois fois de suite : la phrase le dit", /Les joueurs n’ont pas pu être lus/.test(r.phrase) && r.squelettes === 0 && !r.progres && !r.bouton, r);
+  etat.echecs["/api/joueurs"] = 0;
+  await fermer(p);
+
+  // 5. Progrès : à la deuxième visite, les squelettes ont déjà la hauteur des vraies cartes.
+  for (const largeur of [1280, 390]) {
+    c = await contexte(largeur, 300);
+    p = await page(c, "/test", 2500);
+    await p.close();
+    p = await page(c, "/test", 0);
+    const mesure = () => p.evaluate(() => ({ haut: document.querySelector("#listeProgres").getBoundingClientRect().height, squelettes: document.querySelectorAll("#listeProgres .squelette").length,
+      faits: document.querySelectorAll("#listeProgres li.fait").length }));
+    const vide = await mesure();
+    await p.waitForTimeout(2500);
+    const plein = await mesure();
+    r = { vide, plein, sauts: await sauts(p, "progres") };
+    verifie("progrès : la 2e visite ne bouge pas (" + largeur + " px)", vide.squelettes > 0 && plein.squelettes === 0 && plein.faits === 1 && vide.haut === plein.haut && r.sauts === 0, r);
+    await c.close();
+  }
+
+  // 6. Fiche d'un joueur en jeu, lien direct, sur téléphone : rien ne saute pendant le chargement.
+  // À 375 px aussi : avec les polices de ce banc, c'est là que la puce « En jeu » faisait passer la
+  // rangée des puces sur deux lignes (à 390 px elle tenait de justesse).
+  for (const largeur of [390, 375]) {
+    c = await contexte(largeur, 300);
+    p = await page(c, "/test#joueur/" + KENZO, 0);
+    await p.waitForFunction(() => document.querySelectorAll("#vueStuff .slot").length > 30 && !document.querySelector("#vueStuff .stuff.squelette"), null, { timeout: 8000 }).catch(() => {});
+    await p.waitForTimeout(600);
+    r = { sauts: await sauts(p), ...(await p.evaluate(() => ({ nom: document.querySelector("#ficheNom").textContent, ligne: document.querySelector("#ficheLigne").innerText.trim(),
+      puces: [...document.querySelectorAll("#fichePuces .puce")].filter((x) => x.offsetParent).map((x) => x.textContent), haut: document.querySelector("#fichePuces").getBoundingClientRect().height,
+      large: document.documentElement.scrollWidth - window.innerWidth, detail: window.__sauts.filter((s) => s.v > 0.001) }))) };
+    verifie("fiche d'un joueur en jeu sur téléphone : aucun saut (" + largeur + " px)", r.nom === "Kenzo" && r.sauts < 0.001 && r.large <= 0 && r.ligne === "En jeu" && r.puces.length === 2 && !r.puces.includes("En jeu"), r);
+    if (largeur === 390) await capture(p, "036-fiche-en-jeu-telephone");
+    await c.close();
+  }
+  // Sur PC rien ne change : la puce « En jeu » reste, la ligne sous le nom reste vide.
+  p = await ouvrir("/test#joueur/" + KENZO);
+  r = await p.evaluate(() => ({ ligne: document.querySelector("#ficheLigne").innerText.trim(), puces: [...document.querySelectorAll("#fichePuces .puce")].filter((x) => x.offsetParent).map((x) => x.textContent) }));
+  verifie("fiche d'un joueur en jeu sur PC : la puce « En jeu » reste", r.ligne === "" && r.puces[0] === "En jeu" && r.puces.length === 3, r);
+  await fermer(p);
+
+  // 7 à 10. « Joueur introuvable » : le titre centré et les joueurs du serveur, rien d'autre.
+  const absente = (p) => p.evaluate(() => {
+    // Le centre de la fenêtre : celui de la page, sans la place gardée à droite pour la barre de défilement.
+    const f = document.querySelector("#fiche"), a = document.querySelector("#ficheAbsente"), L = document.body.getBoundingClientRect().width;
+    const vus = [...f.children].filter((x) => x.offsetParent).map((x) => x.id || x.className);
+    if (!a) return { vus, bloc: false };
+    const h1 = a.querySelector("h1"), liens = [...a.querySelectorAll('a[href^="#joueur/"]')], noms = liens.map((l) => l.textContent);
+    let reste = a.textContent;
+    for (const n of noms) reste = reste.replace(n, "");
+    const t = h1 && h1.getBoundingClientRect();
+    return { vus, bloc: true, titre: h1 && h1.textContent, noms, tetes: liens.filter((l) => l.querySelector(".tete")).length, pals: liens.filter((l) => l.querySelector(".tete.pal")).length, reste,
+      ecart: t ? Math.round(Math.abs((t.left + t.right) / 2 - L / 2) * 10) / 10 : null, large: document.documentElement.scrollWidth - window.innerWidth,
+      depassent: liens.filter((l) => { const b = l.getBoundingClientRect(), n = l.lastElementChild.getBoundingClientRect(); return b.left < 0 || b.right > L || n.right > b.right; }).length };
+  });
+  const NOMS_MC = ["Tom", "Kenzo", "Mae", "Lina", "Wwwwwwwwwwwwwwww", "BedrockJoueur", "Sami", "Noa", "Ilyes", "Jade", "Leo", "Zoe"];
+  const centre = (r, n) => r.bloc && r.vus.join() === "retour,ficheAbsente" && r.titre === "Joueur introuvable" && r.noms.length === n && r.tetes === n && r.reste === "Joueur introuvable"
+    && r.ecart !== null && r.ecart < 2 && r.large <= 0 && r.depassent === 0;
+  for (const largeur of [1280, 390]) {
+    p = await ouvrir("/test#joueur/inconnu", largeur);
+    r = await absente(p);
+    verifie("joueur introuvable : titre centré et joueurs du serveur (" + largeur + " px)", centre(r, 12) && r.pals === 0 && r.noms.slice().sort().join() === NOMS_MC.slice().sort().join() && !p.erreurs.length, { ...r, erreurs: p.erreurs });
+    await capture(p, "036-introuvable-minecraft-" + largeur);
+    if (largeur === 1280) {
+      // 8. Un clic sur un joueur ouvre sa fiche ; « Tous les joueurs » ramène à la page.
+      await p.locator("#ficheAbsente a", { hasText: "Kenzo" }).click({ timeout: 2000 }).catch(() => {});
+      await p.waitForTimeout(900);
+      r = await p.evaluate(() => ({ lien: location.hash, bloc: !!(document.querySelector("#ficheAbsente") || {}).offsetParent, nom: document.querySelector("#ficheNom").textContent }));
+      await p.locator("#fiche .retour").click();
+      await p.waitForTimeout(400);
+      r.page = await p.evaluate(() => !document.querySelector("#page").hidden && document.querySelector("#fiche").hidden);
+      verifie("joueur introuvable : un clic sur un joueur ouvre sa fiche", r.lien === "#joueur/" + KENZO && !r.bloc && r.nom === "Kenzo" && r.page, r);
+      // 9. Depuis l'écran « introuvable », un lien vers un vrai joueur : la fiche revient entière.
+      await p.evaluate(() => { location.hash = "#joueur/inconnu"; });
+      await p.waitForTimeout(500);
+      const absent = (await absente(p)).vus.join();
+      await p.evaluate((u) => { location.hash = "#joueur/" + u; }, KENZO);
+      await p.waitForTimeout(900);
+      r = await p.evaluate(() => ({ bloc: !!(document.querySelector("#ficheAbsente") || {}).offsetParent, tete: !!document.querySelector("#fiche .fiche-tete").offsetParent, retour: !!document.querySelector("#fiche .retour").offsetParent,
+        onglets: !!document.querySelector("#fiche .sous-onglets").offsetParent, nom: document.querySelector("#ficheNom").textContent }));
+      verifie("joueur introuvable puis un vrai joueur : la fiche revient entière", absent === "retour,ficheAbsente" && !r.bloc && r.tete && r.retour && r.onglets && r.nom === "Kenzo", { absent, ...r });
+    }
+    await fermer(p);
+    // 10. Pareil sur Palworld : ses trois joueurs, avec leur meilleur pal en avatar.
+    p = await ouvrir("/palpagos#joueur/inconnu", largeur);
+    r = await absente(p);
+    verifie("Palworld, joueur introuvable : titre centré et joueurs du serveur (" + largeur + " px)", centre(r, 3) && r.pals === 3 && r.noms.slice().sort().join() === "Jean Michel,Maé,Tom" && !p.erreurs.length, { ...r, erreurs: p.erreurs });
+    await capture(p, "036-introuvable-palworld-" + largeur);
+    await fermer(p);
+  }
 }
 
 // ---------- fin des cas (chaque plan ajoute les siens au-dessus de cette ligne) ----------
