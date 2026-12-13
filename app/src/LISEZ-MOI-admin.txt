@@ -112,25 +112,14 @@ COMMENT ÇA MARCHE
   réglages »). Ce PC héberge : écrits dans son dossier (Paper garde
   server.properties ouvert, écriture partagée), lus au prochain démarrage.
   Tout joueur qui a le code peut les changer.
-- Onglet « Joueurs » (app\src\Joueurs.cs) : inventaire, équipement, vie,
-  position, statistiques et progrès de chaque joueur, lus dans les
-  fichiers du monde (world\players\data, stats, advancements ; usercache.json
-  pour les pseudos). Quand ce PC héberge : son dossier, relu chaque minute
-  (Paper enregistre les joueurs toutes les 5 min). Sinon : la dernière
-  génération du cloud, fichier par fichier (rangés dans app\cache\joueurs ;
-  ceux identiques sur ce PC ne sont pas téléchargés). Visible par tous ceux
-  qui ont le code du serveur, coordonnées comprises. Le coffre de l'Ender
-  reste privé : l'appli ne lit pas son contenu (grille floue « Contenu
-  privé »), même si le fichier du joueur le contient.
-  Icônes, noms français et images du jeu : client.jar et fr_fr.json de la
-  version du monde (level.dat), téléchargés chez Mojang une fois par version
-  (~40 Mo, sha1 vérifié) dans app\cache\minecraft\<version> ; icônes dessinées
-  par l'appli (à plat, ou en 3D pour les blocs) dans icones-N (changer
-  Icones.Version si le dessin change). Skins dans app\cache\skins (Mojang pour
-  Java, GeyserMC pour Bedrock, une fois par jour). app\cache n'est ni
-  synchronisé ni mis à jour avec l'appli : on peut l'effacer, tout revient.
-  Essai sans rien lancer : "Cloudex.exe" --apercu-joueurs (lit
-  serveurs\principal du dossier de l'exe).
+- Joueurs de Minecraft : leur inventaire, leurs statistiques et leurs progrès
+  se regardent sur le site (page du serveur, fiche d'un joueur), lus par le
+  Worker dans le dernier monde envoyé au cloud. L'appli ne les lit plus : un
+  clic sur un joueur en ligne ouvre sa fiche sur le site. De l'ancien onglet
+  il reste app\src\Joueurs.cs (Val, lecture d'un fichier du cloud), dont se
+  servent les réglages et Sons of the Forest. Les dossiers app\cache\minecraft
+  et app\cache\skins d'une ancienne version ne servent plus : on peut les
+  effacer.
 - Onglet « Joueurs » d'une partie Sons of the Forest (app\src\JoueursSotf.cs) :
   même source (dossier local quand ce PC héberge, sinon dernière génération
   du cloud). Un personnage par personnages\<pseudo>.zip, plus celui de

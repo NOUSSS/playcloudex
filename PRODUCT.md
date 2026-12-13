@@ -47,9 +47,10 @@ embersave, SharedWorld) ; celui-ci reste privé, fait pour ce groupe.
 - Sons of the Forest : pas d'adresse ; l'hôte lance la partie dans le jeu,
   l'appli fait voyager la partie et les personnages ; la fermeture du jeu
   termine l'hébergement.
-- Onglet Joueurs : inventaire, vie, faim, position, statistiques, progrès
-  (Minecraft) ; personnage, inventaire, état de la partie, carte de l'île
-  (Sons of the Forest).
+- Joueurs : pour Minecraft et Palworld, un clic sur un joueur ouvre sa fiche
+  sur le site (inventaire, statistiques, progrès) ; onglet Joueurs dans l'appli
+  pour Sons of the Forest seulement (personnage, inventaire, état de la partie,
+  carte de l'île).
 - Admin : création d'un serveur (Minecraft avec tous les réglages du monde, ou
   partie de Sons of the Forest), adresses playit à passer d'un serveur à
   l'autre, suppression.
@@ -77,7 +78,7 @@ embersave, SharedWorld) ; celui-ci reste privé, fait pour ce groupe.
   l'appli.
 - Tutoiement : l'appli parle aux potes comme un pote (« Entre le code que
   t'a donné l'admin »).
-- L'inventaire Minecraft de l'onglet Joueurs reste dessiné comme en jeu.
+- L'inventaire Minecraft reste dessiné comme en jeu, sur le site (fiche d'un joueur).
 
 ## Evidence on Hand
 
