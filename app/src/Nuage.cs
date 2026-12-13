@@ -332,6 +332,20 @@ namespace SurvieGifi
         // vide complet (en-tête, bloc final, CRC et taille à zéro).
         static readonly byte[] GzipVide = { 0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0x0b, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
+        // Le corps d'un objet part par blocs : ReadWriteTimeout vaut alors pour chaque bloc (un envoi
+        // qui n'avance plus du tout est coupé au bout d'une minute), pas pour l'objet entier.
+        const int BlocEnvoi = 64 * 1024;
+        const int DelaiBloc = 60000;
+
+        // Délai total de l'envoi d'un objet (Timeout, qui court de l'ouverture à la réponse) : trois
+        // minutes, plus le temps de l'envoyer à 8 Ko/s (ce qui reste à chacun des transferts menés de
+        // front sur une ligne lente), une heure au plus. Avant, 180 s pour tout objet : un gros fichier
+        // de région ne passait jamais sur une ligne lente, quel que soit le nombre d'essais.
+        public static int DelaiEnvoi(long taille)
+        {
+            return (int)Math.Min(3600000L, 180000L + taille / 8);
+        }
+
         // « code » : celui d'un autre serveur que celui affiché (Connexion.Code par défaut).
         public static void EnvoyerObjet(string hash, string fichierGz, string salon, string admin, string code = null)
         {
@@ -341,13 +355,16 @@ namespace SurvieGifi
             using (var h = SHA256.Create()) sha = Hex(h.ComputeHash(gz));
             Reessayer(() =>
             {
-                var req = Requete("PUT", "/objet/" + hash, salon, 180000, code);
+                var req = Requete("PUT", "/objet/" + hash, salon, DelaiEnvoi(gz.Length), code);
+                req.ReadWriteTimeout = DelaiBloc;
                 if (admin != null) req.Headers["X-Admin"] = admin;
                 req.Headers["X-Sha256-Gz"] = sha;
                 req.ContentType = "application/gzip";
                 req.ContentLength = gz.Length;
                 req.AllowWriteStreamBuffering = false;
-                using (var flux = req.GetRequestStream()) flux.Write(gz, 0, gz.Length);
+                using (var flux = req.GetRequestStream())
+                    for (int fait = 0; fait < gz.Length; fait += BlocEnvoi)
+                        flux.Write(gz, fait, Math.Min(BlocEnvoi, gz.Length - fait));
                 using (req.GetResponse()) { }
             });
         }
