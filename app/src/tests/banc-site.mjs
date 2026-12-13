@@ -1,0 +1,234 @@
+if (!crypto.subtle.timingSafeEqual) crypto.subtle.timingSafeEqual = (a, b) => { const x = new Uint8Array(a.buffer ? a.buffer.slice(a.byteOffset, a.byteOffset + a.byteLength) : a), y = new Uint8Array(b.buffer ? b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) : b); if (x.length !== y.length) throw new TypeError("longueurs"); let d = 0; for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i]; return d === 0; };
+// Banc en mémoire pour la page publique d'un serveur : le Worker du site (site/worker.js) relié au Worker
+// survie-gifi (liaison JEU), R2 et Durable Objects factices, aucun réseau.
+// node banc-site.mjs <dépôt>   (copie worker.js en remplaçant les imports de fichiers par des textes)
+import { readFileSync, writeFileSync, mkdtempSync } from "node:fs";
+import { gzipSync } from "node:zlib";
+import { createHash } from "node:crypto";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+const depot = process.argv[2];
+const dossier = mkdtempSync(join(tmpdir(), "banc-site-"));
+const src = readFileSync(join(depot, "site/worker.js"), "utf8")
+  .replace(/import (\w+) from "\.\/[^"]+";/g, (_, n) => `const ${n} = "<page ${n}>";`);
+writeFileSync(join(dossier, "site.mjs"), src);
+try { writeFileSync(join(dossier, "vignette.js"), readFileSync(join(depot, "site/vignette.js"), "utf8")); } catch (e) {}
+writeFileSync(join(dossier, "jeu.mjs"), readFileSync(join(depot, "app/src/worker/survie-gifi.js"), "utf8"));
+// Palworld (depuis le 12/12/2026) : le Worker importe palworld.js et ooz.wasm (lancer avec le chargeur .wasm).
+for (const f of ["palworld.js", "palworld-donnees.js", "ooz.wasm"]) { try { writeFileSync(join(dossier, f), readFileSync(join(depot, "app/src/worker", f))); } catch (e) {} }
+const Site = (await import(join(dossier, "site.mjs"))).default;
+const jeu = await import(join(dossier, "jeu.mjs"));
+
+const objets = new Map();
+const flux = (v) => new Response(v).body;
+const SEAU = {
+  async get(k) { if (!objets.has(k)) return null; const o = objets.get(k);
+    return { body: flux(o.v), size: o.v.length, async text() { return new TextDecoder().decode(o.v); }, async json() { return JSON.parse(await this.text()); } }; },
+  async head(k) { return objets.has(k) ? { key: k, size: objets.get(k).v.length } : null; },
+  async put(k, v, opt = {}) { const b = typeof v === "string" ? new TextEncoder().encode(v) : v instanceof Uint8Array ? v : new Uint8Array(await new Response(v).arrayBuffer());
+    objets.set(k, { v: b, meta: opt.customMetadata, quand: new Date(Date.now() + objets.size) }); return { key: k }; },
+  async delete(k) { for (const x of [].concat(k)) objets.delete(x); },
+  async list({ prefix = "" } = {}) { return { objects: [...objets.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key, size: objets.get(key).v.length, uploaded: objets.get(key).quand, customMetadata: objets.get(key).meta })), truncated: false }; },
+};
+const instances = new Map();
+const envJeu = { SEAU, ADMIN: "admin-test" };
+envJeu.COORD = { idFromName: (n) => n, get: (id) => { if (!instances.has(id)) { const st = new Map();
+  instances.set(id, new jeu.Coordinateur({ storage: { get: async (k) => st.get(k), put: async (k, v) => { st.set(k, structuredClone(v)); } }, blockConcurrencyWhile: (f) => f() }, envJeu)); }
+  const o = instances.get(id); return { fetch: (r) => o.fetch(r) }; } };
+let appelsJeu = [];
+const envSite = { JEU: { fetch: (req) => { appelsJeu.push(req.method + " " + new URL(req.url).pathname + " " + [...req.headers.keys()].join(",")); return jeu.default.fetch(req, envJeu, {}); } } };
+
+let ok = 0, ko = 0;
+const verifie = (nom, cond, detail) => { if (cond) { ok++; console.log("OK  ", nom); } else { ko++; console.log("ECHEC", nom, JSON.stringify(detail)); } };
+async function jeuAppel(chemin, { methode = "GET", entetes = {}, corps } = {}) {
+  const r = await jeu.default.fetch(new Request("https://banc" + chemin, { method: methode, headers: { "content-type": "application/json", ...entetes }, body: corps ? JSON.stringify(corps) : undefined }), envJeu, {});
+  return { statut: r.status, j: await r.json().catch(() => null) };
+}
+async function site(chemin, { methode = "GET", entetes = {} } = {}) {
+  const r = await Site.fetch(new Request("https://cloudex.exemple.com" + chemin, { method: methode, headers: entetes }), envSite, { waitUntil() {} });
+  const t = await r.text();
+  let j = null; try { j = JSON.parse(t); } catch (e) {}
+  return { statut: r.status, j, t, r };
+}
+const admin = { "x-admin": "admin-test" };
+const sha = (b) => createHash("sha256").update(b).digest("hex");
+async function deposer(salon, contenu) {
+  const b = Buffer.isBuffer(contenu) ? contenu : Buffer.from(contenu); const h = sha(b);
+  await SEAU.put(salon + "/objets/" + h, new Uint8Array(gzipSync(b))); return { h, t: b.length };
+}
+
+// Deux serveurs : Minecraft et Sons of the Forest, avec un faux relais et une clé playit à ne pas laisser passer.
+await SEAU.put("registre/serveurs.json", JSON.stringify({ serveurs: {
+  survie: { nom: "Survie Lagon", dns: "survie.exemple.com", code: "ABCD-EFGH-JKMN", playit: "secret-playit = 1", relais: "e3", adresses: { java: "minecraft.exemple.com", bedrock: "survie.wdn.gg", portBedrock: "443", nethernet: true, relaisJava: "relais:25603" } },
+  foret: { nom: "La forêt", code: "PQRS-TUVW-XYZ2", jeu: "sotf" },
+  cache: { nom: "Caché", code: "CACH-ECAC-HECA", prive: true },
+}, supprimes: { vieux: { nom: "Ancien", code: "VIEU-XVIE-UXVI" } },
+  relais: { hote: "1.2.3.4", dns: "relais.exemple.com", port: 2333, cle: "x", emplacements: { e3: { jeton: "jeton-secret", java: 25603, bedrock: 19203 } } } }));
+const mc = { "x-code": "ABCD-EFGH-JKMN" }, sf = { "x-code": "PQRS-TUVW-XYZ2" };
+
+// level.dat : NBT gzippé, Data.DayTime = 3283 jours et demi, Data.Version.Name = 26.2
+function nbt() {
+  const parts = [];
+  const u8 = (n) => parts.push(Buffer.from([n]));
+  const str = (t) => { const b = Buffer.from(t); const l = Buffer.alloc(2); l.writeUInt16BE(b.length); parts.push(l, b); };
+  const tag = (type, nom) => { u8(type); str(nom); };
+  tag(10, ""); tag(10, "Data");
+  tag(4, "DayTime"); const l = Buffer.alloc(8); l.writeBigInt64BE(BigInt(3283 * 24000 + 12000)); parts.push(l);
+  tag(10, "Version"); tag(8, "Name"); str("26.2"); tag(3, "Id"); const i = Buffer.alloc(4); i.writeInt32BE(4000); parts.push(i); u8(0);
+  tag(9, "ServerBrands"); u8(8); const n = Buffer.alloc(4); n.writeInt32BE(1); parts.push(n); str("Paper");
+  u8(0); u8(0);
+  return gzipSync(Buffer.concat(parts));
+}
+
+
+// Petit encodeur NBT pour le banc : [type, valeur] ; compound = objet, liste = [9, typeElem, [...]].
+function nbtEnc(racine) {
+  const parts = [];
+  const str = (t) => { const b = Buffer.from(t); const l = Buffer.alloc(2); l.writeUInt16BE(b.length); parts.push(l, b); };
+  const val = (type, v) => {
+    const b = (n, f) => { const x = Buffer.alloc(n); f(x); parts.push(x); };
+    if (type === 1) b(1, (x) => x.writeInt8(v));
+    else if (type === 3) b(4, (x) => x.writeInt32BE(v));
+    else if (type === 4) b(8, (x) => x.writeBigInt64BE(BigInt(v)));
+    else if (type === 5) b(4, (x) => x.writeFloatBE(v));
+    else if (type === 6) b(8, (x) => x.writeDoubleBE(v));
+    else if (type === 8) str(v);
+    else if (type === 9) { b(1, (x) => x.writeInt8(v[0])); b(4, (x) => x.writeInt32BE(v[1].length)); for (const e of v[1]) val(v[0], e); }
+    else if (type === 10) { for (const [k, [t, w]] of Object.entries(v)) { b(1, (x) => x.writeInt8(t)); str(k); val(t, w); } parts.push(Buffer.from([0])); }
+  };
+  parts.push(Buffer.from([10])); str(""); val(10, racine);
+  return gzipSync(Buffer.concat(parts));
+}
+
+let r = await site("/petit-bois");
+verifie("page /<id> servie, CSP avec mc-heads.net", r.statut === 200 && r.t === "<page pageServeur>" && /img-src 'self' data: https:\/\/mc-heads\.net/.test(r.r.headers.get("content-security-policy")), r.statut);
+r = await site("/");
+verifie("landing inchangée", r.t === "<page page>" && !/mc-heads/.test(r.r.headers.get("content-security-policy")), r.t);
+r = await site("/Pas_un_id");
+verifie("chemin qui n'est pas un id : 404", r.statut === 404, r.statut);
+r = await site("/api/serveur?id=inconnu");
+verifie("serveur inconnu : 404", r.statut === 404, r.j);
+r = await site("/api/serveur?id=vieux");
+verifie("serveur supprimé : 404", r.statut === 404, r.j);
+r = await site("/api/serveur?id=cache");
+verifie("serveur privé : 404", r.statut === 404, r.j);
+r = await site("/api/serveur?id=../registre");
+verifie("id mal formé : 404 sans appel", r.statut === 404, r.j);
+r = await site("/api/serveur?id=survie", { methode: "POST" });
+verifie("POST refusé", r.statut === 405, r.statut);
+
+r = await site("/api/serveur?id=survie");
+verifie("serveur libre, sans code", r.statut === 200 && r.j.nom === "Survie Lagon" && r.j.hebergeur === null && r.j.generation === 0, r.j);
+verifie("ni code, ni clé playit, ni jeton du relais", !/ABCD|secret|jeton|relais/.test(r.t), r.t);
+verifie("adresses Java et Bedrock", r.j.adresses.java === "minecraft.exemple.com" && r.j.adresses.bedrock === "survie.wdn.gg", r.j.adresses);
+r = await site("/api/joueurs?id=survie");
+verifie("monde jamais hébergé : aucun joueur", r.statut === 200 && r.j.joueurs.length === 0, r.j);
+
+let p = await jeuAppel("/prendre", { methode: "POST", entetes: mc, corps: { machine: "pc-hote", pseudo: "Kenzo" } });
+const jeton = p.j.jeton;
+await jeuAppel("/signal", { methode: "POST", entetes: mc, corps: { jeton, etat: "enligne", joueurs: ["Tom"] } });
+const u1 = "11111111-2222-3333-4444-555555555555", u2 = "00000000-0000-0000-0009-01f2b3c4d5e6", u3 = "33333333-3333-3333-3333-333333333333";
+const f = {
+  "world/level.dat": await deposer("survie", nbt()),
+  "usercache.json": await deposer("survie", JSON.stringify([
+    { name: "Tom", uuid: u1, expiresOn: "2027-01-10 21:15:00 +0100" },
+    { name: ".Lea", uuid: u2, expiresOn: "2027-01-01 10:00:00 +0100" },
+    { name: "Banni", uuid: u3, expiresOn: "2027-01-01 10:00:00 +0100" }])),
+  "banned-players.json": await deposer("survie", JSON.stringify([{ uuid: u3, name: "Banni", reason: "x" }])),
+  ["world/players/stats/" + u3 + ".json"]: await deposer("survie", JSON.stringify({ stats: { "minecraft:custom": { "minecraft:play_time": 20 * 60 } } })),
+  ["world/players/stats/" + u1 + ".json"]: await deposer("survie", JSON.stringify({ stats: { "minecraft:custom": { "minecraft:play_time": 20 * 3600 * 5, "minecraft:deaths": 3, "minecraft:mob_kills": 42, "minecraft:walk_one_cm": 250000 }, "minecraft:killed": { "minecraft:ender_dragon": 1 }, "minecraft:mined": { "minecraft:stone": 100, "minecraft:dirt": 20 } } })),
+  ["world/players/data/" + u1 + ".dat"]: await deposer("survie", nbtEnc({
+    Health: [5, 17.5], foodLevel: [3, 18], XpLevel: [3, 30], XpP: [5, 0.5], SelectedItemSlot: [3, 2], playerGameType: [3, 0],
+    Dimension: [8, "minecraft:the_nether"], Pos: [9, [6, [10.7, 64, -20.2]]],
+    Inventory: [9, [10, [
+      { Slot: [1, 2], id: [8, "minecraft:diamond_sword"], count: [3, 1], components: [10, { "minecraft:enchantments": [10, { "minecraft:sharpness": [3, 5], "minecraft:mending": [3, 1] }], "minecraft:damage": [3, 300], "minecraft:custom_name": [10, { text: [8, "Excalibur"] }] }] },
+      { Slot: [1, 12], id: [8, "minecraft:oak_log"], count: [3, 64] }]]],
+    equipment: [10, { head: [10, { id: [8, "minecraft:netherite_helmet"], count: [3, 1] }], offhand: [10, { id: [8, "minecraft:shield"], count: [3, 1] }] }],
+    EnderItems: [9, [10, [{ Slot: [1, 0], id: [8, "minecraft:elytra"], count: [3, 1] }]]],
+  })),
+  ["world/players/stats/" + u2 + ".json"]: await deposer("survie", JSON.stringify({ stats: { "minecraft:custom": { "minecraft:play_time": 20 * 600 } } })),
+};
+p = await jeuAppel("/monde", { methode: "POST", entetes: mc, corps: { jeton, base: 0, fichiers: f } });
+verifie("(banc) génération publiée", p.statut === 200 && p.j.generation === 1, p.j);
+
+r = await site("/api/serveur?id=survie");
+verifie("hébergé par Kenzo, Tom en jeu", r.j.hebergeur && r.j.hebergeur.pseudo === "Kenzo" && r.j.hebergeur.etat === "enligne" && r.j.hebergeur.joueurs[0] === "Tom", r.j);
+verifie("identifiant du PC non transmis", !("machine" in r.j.hebergeur) && !/pc-hote/.test(r.t), r.t);
+verifie("historique : génération 1 par Kenzo", r.j.generations.length === 1 && r.j.generations[0].par === "Kenzo", r.j.generations);
+appelsJeu = [];
+r = await site("/api/joueurs?id=survie");
+const tom = r.j.joueurs.find((j) => j.nom === "Tom"), lea = r.j.joueurs.find((j) => j.nom === ".Lea");
+verifie("Tom : 5 h, 3 morts, 42 créatures, 3 km, dragon, 120 blocs", tom && tom.secondes === 18000 && tom.morts === 3 && tom.creatures === 42 && tom.km === 3 && tom.dragon === 1 && tom.blocsMines === 120, tom);
+verifie("Tom : dernière venue un mois du calendrier avant l'expiration", tom && new Date(tom.derniere).toISOString().startsWith("2026-12-10T20:15"), tom && new Date(tom.derniere).toISOString());
+verifie("Léa : joueuse Bedrock", lea && lea.bedrock && lea.secondes === 600, lea);
+verifie("monde : jour 3284, Minecraft 26.2 (level.dat)", r.j.monde && r.j.monde.jour === 3284 && r.j.monde.version === "26.2", r.j.monde);
+verifie("le site n'appelle que /public/ en GET, sans clé", appelsJeu.every((a) => /^GET \/public\//.test(a) && !/x-code|x-admin|x-cle/.test(a)), appelsJeu);
+
+r = await site("/api/joueur?id=survie&uuid=" + u1);
+const fi = r.j || {};
+verifie("fiche : vie 17,5, faim 18, niveau 30, Nether", r.statut === 200 && fi.vie === 17.5 && fi.faim === 18 && fi.niveau === 30 && fi.dimension === "the_nether" && fi.pos.join() === "10,64,-21", fi);
+const epee = (fi.inventaire || []).find((o) => o.slot === 2);
+verifie("fiche : épée nommée, enchantée, usée", epee && epee.id === "diamond_sword" && epee.nom === "Excalibur" && epee.degats === 300 && epee.ench.some((e) => e[0] === "sharpness" && e[1] === 5), epee);
+verifie("fiche : casque et bouclier", fi.equipement && fi.equipement.head.id === "netherite_helmet" && fi.equipement.offhand.id === "shield", fi.equipement);
+verifie("fiche : coffre de l'Ender jamais renvoyé", !/elytra|EnderItems/i.test(r.t), r.t);
+r = await site("/api/joueur?id=survie&uuid=pas-un-uuid");
+verifie("fiche : uuid mal formé : 400", r.statut === 400, r.j);
+r = await site("/api/joueur?id=survie&uuid=" + u2);
+verifie("fiche : joueur sans fichier : 404", r.statut === 404, r.j);
+r = await site("/petit-bois");
+verifie("CSP : icônes et noms chez assets.mcasset.cloud", /img-src[^;]*assets\.mcasset\.cloud/.test(r.r.headers.get("content-security-policy")) && /connect-src 'self' https:\/\/assets\.mcasset\.cloud/.test(r.r.headers.get("content-security-policy")), r.r.headers.get("content-security-policy"));
+
+// À l'adresse du serveur, par Caddy sur le VPS du relais.
+r = await site("/api/domaine?domain=survie.exemple.com");
+verifie("Caddy : certificat permis pour l'adresse d'un serveur", r.statut === 200 && r.j.id === "survie", r.j);
+r = await site("/api/domaine?domain=n-importe-quoi.exemple.com");
+verifie("Caddy : refusé pour un autre nom", r.statut === 404, r.j);
+r = await site("/api/domaine?domain=cache.exemple.com");
+verifie("Caddy : refusé pour un nom d'ailleurs", r.statut === 404, r.j);
+const vps = { "cf-connecting-ip": "203.0.113.10", "x-cloudex-hote": "survie.exemple.com", "x-forwarded-for": "1.2.3.4" };
+r = await site("/", { entetes: vps });
+verifie("adresse du serveur : sa page à la racine", r.statut === 200 && r.t === "<page pageServeur>", r.t);
+r = await site("/", { entetes: { ...vps, "cf-connecting-ip": "9.9.9.9" } });
+verifie("en-tête X-Cloudex-Hote ignoré hors du VPS : landing", r.t === "<page page>", r.t);
+r = await site("/", { entetes: { ...vps, "x-cloudex-hote": "inconnu.exemple.com" } });
+verifie("adresse inconnue : renvoyé vers le site", r.statut === 302, r.statut);
+r = await site("/api/serveur?id=survie", { entetes: vps });
+verifie("API à travers Caddy", r.statut === 200 && r.j.id === "survie", r.statut);
+
+p = await jeuAppel("/prendre", { methode: "POST", entetes: sf, corps: { machine: "pc-max", pseudo: "Max" } });
+const fs2 = {
+  "monde/SaveData.zip": await deposer("foret", "zip"),
+  "personnages/Max.zip": await deposer("foret", "perso max"),
+  "partie.json": await deposer("foret", JSON.stringify({ gameId: "123", nom: "Partie", hote: "Max", date: "2026-12-11T20:00:00+01:00" })),
+};
+await jeuAppel("/monde", { methode: "POST", entetes: sf, corps: { jeton: p.j.jeton, base: 0, fichiers: fs2 } });
+const zoe = await deposer("foret", "perso zoe");
+await jeuAppel("/personnages", { methode: "POST", entetes: sf, corps: { pseudo: "Zoé", h: zoe.h, date: Date.parse("2026-12-11T22:00:00+01:00") } });
+await jeuAppel("/liberer", { methode: "POST", entetes: sf, corps: { jeton: p.j.jeton } });
+r = await site("/api/serveur?id=foret");
+verifie("partie libre, jeu sotf, sauvée par Max", r.j.jeu === "sotf" && r.j.hebergeur === null && r.j.parQui === "Max", r.j);
+r = await site("/api/joueurs?id=foret");
+const max = r.j.joueurs.find((j) => j.nom === "Max"), z = r.j.joueurs.find((j) => j.nom === "Zoé");
+verifie("Max hôte de la dernière partie, Zoé venue sans héberger", max && max.hote && z && !z.hote && r.j.joueurs[0].nom === "Zoé", r.j);
+r = await jeuAppel("/public/serveur?id=survie", { methode: "POST" });
+verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405, r);
+
+{
+  const l = await site("/api/joueurs?id=survie");
+  verifie("joueur banni (banned-players.json) absent de la page", l.j && !l.j.joueurs.some((j) => j.uuid === u3) && l.j.joueurs.some((j) => j.nom === "Tom"), l.j && l.j.joueurs.map((j) => j.nom));
+  const f = await site("/api/joueur?id=survie&uuid=" + u3);
+  verifie("fiche d'un joueur banni : 404", f.statut === 404, f.statut);
+}
+// Joueurs masqués (registre.serveurs.<id>.joueursMasques) : absents de la liste, fiche en 404.
+{
+  const reg = JSON.parse(await (await SEAU.get("registre/serveurs.json")).text());
+  reg.serveurs.survie.joueursMasques = [u2.toUpperCase()];
+  await SEAU.put("registre/serveurs.json", JSON.stringify(reg));
+  await new Promise((r) => setTimeout(r, 30100)); // le Worker garde le registre 30 s
+  const l = await site("/api/joueurs?id=survie");
+  verifie("joueur masqué absent de la liste, les autres restent", l.j && !l.j.joueurs.some((j) => j.uuid === u2) && l.j.joueurs.some((j) => j.nom === "Tom"), l.j && l.j.joueurs.map((j) => j.nom));
+  const f = await site("/api/joueur?id=survie&uuid=" + u2);
+  verifie("fiche d'un joueur masqué : 404", f.statut === 404, f.statut);
+}
+console.log(`\n${ok} réussis, ${ko} en échec`);
+process.exit(ko ? 1 : 0);
