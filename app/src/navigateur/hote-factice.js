@@ -41,7 +41,7 @@
   let etatLocal = vide || ["libre", "autre"].includes(params.get("e")) || (params.has("s") && params.get("e") !== "enligne") ? "arrete" : "enligne";   // ce PC : arrete, synchro, demarrage, enligne, arret, envoi
   let joueurs = pal() ? ["nouss", "KenzoPD"] : ["Kenzo92", ".lucas889"];
   let debut = maintenant() - (72 * 60 + 14) * 1000;
-  let detail = pal() ? "Relais prêt : tes potes peuvent se connecter." : "Tunnel playit.gg prêt : tes potes peuvent se connecter.";
+  let detail = pal() ? "Adresse prête : tes potes peuvent se connecter." : "Tunnel playit.gg prêt : tes potes peuvent se connecter.";
   let progression = null;
   // ?vide-auto : ce PC héberge un serveur vide, qui s'arrêtera tout seul dans 1:45 (compte à rebours).
   let arretAuto = params.has("vide-auto") ? maintenant() + 105000 : null;

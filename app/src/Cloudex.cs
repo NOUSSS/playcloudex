@@ -4375,7 +4375,7 @@ namespace SurvieGifi
                     aEteEnLigne = true;
                     prochaineSynchro = DateTime.Now.Add(IntervalleEnvois());
                     prochainPalworld = DateTime.Now.AddSeconds(5);
-                    ChangerEtat(Etat.EnLigne, options.SansPlayit ? "Serveur prêt (sans relais : test)."
+                    ChangerEtat(Etat.EnLigne, options.SansPlayit ? "Serveur prêt (sans adresse : test)."
                         : playitEtat == "ok" ? detail : "Serveur prêt. Connexion du tunnel…");
                     if (options.AutoArret > 0) PlusTard(options.AutoArret, () => { if (etat == Etat.EnLigne) { var t = Arreter(null); } });
                     if (options.AutoPasser > 0) PlusTard(options.AutoPasser, LancerPassage);
@@ -5168,7 +5168,7 @@ namespace SurvieGifi
                 MajDistant(r.Donnees);
             }
             catch { }
-            Journal("[Appli] Relais annulé.");
+            Journal("[Appli] Prise de main annulée.");
             EnvoyerEtat();
         }
 
@@ -5601,7 +5601,7 @@ namespace SurvieGifi
                     || secret == null || !Regex.IsMatch(secret, "^[0-9a-f]{32,64}$") || cle == null || !Base64Cle.IsMatch(cle)
                     || portRelais <= 0 || java <= 0 || bedrock <= 0)
                 {
-                    InfoPlayit("erreur", "Le réglage du relais de ce serveur est incomplet : préviens l'admin du serveur.");
+                    InfoPlayit("erreur", "Le réglage de l'adresse de ce serveur est incomplet : préviens l'admin du serveur.");
                     return;
                 }
                 string manque = ExeEnPlace("app/playit/rathole.exe", Chemins.Rathole);
@@ -5611,7 +5611,7 @@ namespace SurvieGifi
                     return;
                 }
                 if (jeton.IsCancellationRequested) return;
-                InfoPlayit("connexion", "Connexion au relais…");
+                InfoPlayit("connexion", "Connexion de l'adresse…");
 
                 // Palworld (udpSeul) : le jeu n'utilise que l'UDP, par le port « Bedrock » de l'emplacement.
                 string local = "127.0.0.1:" + port;
@@ -5654,11 +5654,11 @@ namespace SurvieGifi
                             }
                             EnvoyerEtat();
                         });
-                        InfoPlayit("ok", "Relais prêt : tes potes peuvent se connecter.");
+                        InfoPlayit("ok", "Adresse prête : tes potes peuvent se connecter.");
                         Task.Run(() => SynchroDns(code));
                     }
                     else if (ligne.Contains(" ERROR ") || ligne.Contains(" WARN "))
-                        JournalUi("[playit] Relais : " + ligne.Substring(Math.Max(0, ligne.IndexOf(": ", StringComparison.Ordinal) + 2)));
+                        JournalUi("[playit] Adresse : " + ligne.Substring(Math.Max(0, ligne.IndexOf(": ", StringComparison.Ordinal) + 2)));
                 };
                 p.OutputDataReceived += lire;
                 p.ErrorDataReceived += lire;
@@ -5667,7 +5667,7 @@ namespace SurvieGifi
                     Ui(() =>
                     {
                         if (rathole == p && !jeton.IsCancellationRequested)
-                            InfoPlayit("erreur", "Le relais s'est arrêté : relance le serveur, ou préviens l'admin si ça dure.");
+                            InfoPlayit("erreur", "L'adresse s'est coupée : relance le serveur, ou préviens l'admin si ça dure.");
                     });
                 };
                 Ui(() =>
@@ -5687,13 +5687,13 @@ namespace SurvieGifi
                     catch (Exception ex)
                     {
                         InfoPlayit("erreur", LancementRefuse(ex) ? AvisAntivirus("rathole.exe")
-                            : "Le relais n'a pas pu démarrer : " + ex.Message);
+                            : "L'adresse n'a pas pu se connecter : " + ex.Message);
                     }
                 });
             }
             catch (Exception ex)
             {
-                if (!jeton.IsCancellationRequested) InfoPlayit("erreur", "Le relais n'a pas pu démarrer : " + ex.Message);
+                if (!jeton.IsCancellationRequested) InfoPlayit("erreur", "L'adresse n'a pas pu se connecter : " + ex.Message);
             }
         }
 
