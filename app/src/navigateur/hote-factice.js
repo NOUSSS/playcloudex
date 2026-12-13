@@ -40,6 +40,9 @@
   let debut = maintenant() - (72 * 60 + 14) * 1000;
   let detail = pal() ? "Relais prêt : tes potes peuvent se connecter." : "Tunnel playit.gg prêt : tes potes peuvent se connecter.";
   let progression = null;
+  // ?vide-auto : ce PC héberge un serveur vide, qui s'arrêtera tout seul dans 1:45 (compte à rebours).
+  let arretAuto = params.has("vide-auto") ? maintenant() + 105000 : null;
+  if (arretAuto) joueurs = [];
   let annulable = false, annule = false, debutDemarrage = 0, finAnnulation = 0;   // « Annuler » pendant la préparation d'un démarrage
 
   const mode = () => {
@@ -79,6 +82,7 @@
       maxJoueurs: pal() ? 32 : 20, debut: m === "autre" ? a.depuis : m === "moi" && etatLocal === "enligne" ? debut : 0,
       playit: { etat: m === "moi" ? "ok" : "" }, sauvegarde: "12/12/2026 à 09:48",
       hebergeur: m === "autre" ? a.hebergeur : null, passage: null, reserve: null, relais: false, precharge: false,
+      arretAuto: mode() === "moi" && etatLocal === "enligne" ? arretAuto : null,
       annulable: annulable && !annule && etatLocal === "synchro" && maintenant() - debutDemarrage >= 1900,   // 2 s : un double clic n'annule pas
       envies: [], acces: sotf || pal() ? null : acces, fermeture: false, pseudo: "Kenzo92",
       nuage: { pret: true, erreur: null, majMonde: maintenant() - 2 * 3600000, parQui: "Tom", majPersonnages: 0 },
@@ -173,8 +177,15 @@
         { etat: "enligne", detail: "Tunnel playit.gg prêt : tes potes peuvent se connecter.", journal: "[playit] Tunnel playit.gg prêt.", ms: 0 },
       ], () => { debut = maintenant(); envoyerEtat(); });
     },
+    laisserTourner() {
+      if (!arretAuto) return;
+      arretAuto = null;
+      journal("[Appli] Arrêt automatique repoussé : le serveur reste allumé (10 minutes de plus s'il reste vide).");
+      envoyerEtat();
+    },
     arreter() {
       if (mode() !== "moi") return;
+      arretAuto = null;
       if (etatLocal === "synchro" && annulable) {
         if (maintenant() - debutDemarrage < 1900) return;   // double clic sur « Héberger chez moi »
         // Comme AnnulerDemarrage : la récupération du monde est coupée tout de suite, la place rendue.

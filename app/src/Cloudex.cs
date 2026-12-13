@@ -574,6 +574,11 @@ namespace SurvieGifi
         const int MaxHistorique = 800;
         const int MinutesEntreEnvois = 15;
         const int MinutesPourReprendre = 3;
+        // Serveur vide (Minecraft ou Palworld qui tourne ici) : arrêt tout seul, monde enregistré et
+        // envoyé au cloud, place rendue. L'appli prévient pendant les dernières secondes (« Laisser
+        // tourner » relance le délai) : un hôte parti ne garde plus le serveur pour rien.
+        const int MinutesServeurVide = 10;
+        const int SecondesAvantArretAuto = 120;
         const int MinutesAttenteRepreneur = 4;   // passage de main : temps laissé au repreneur pour récupérer le monde, serveur allumé
 
         [DllImport("kernel32.dll")]
@@ -720,6 +725,8 @@ namespace SurvieGifi
         bool jeuVu;                            // le jeu a tourné pendant l'hébergement : sa fermeture le termine
         bool jeuOuvert, releveJeu;             // le jeu tourne sur ce PC (relevé toutes les 3 s, hébergement ou pas)
         DateTime prochainJeu, jeuAbsentDepuis = DateTime.MinValue;
+        DateTime videDepuis = DateTime.MinValue;   // serveur en ligne sans personne dessus depuis (MinutesServeurVide)
+        long arretAutoA;                       // heure (ms) de l'arrêt tout seul, une fois annoncé ; 0 sinon
         const int MinutesEntreImports = 2;     // sauvegardes faites dans le jeu envoyées au cloud au plus tous les…
 
         bool EstSotf { get { return actuel != null && actuel.Sotf; } }
@@ -907,6 +914,9 @@ namespace SurvieGifi
                     break;
                 case "lancerJeu":
                     LancerJeu();
+                    break;
+                case "laisserTourner":
+                    LaisserTourner();
                     break;
                 case "passer":
                     LancerPassage();
@@ -1105,6 +1115,8 @@ namespace SurvieGifi
                 { "precharge", prechargeEnCours },
                 // Démarrage en préparation : « Annuler » à la place du bouton grisé.
                 { "annulable", Annulable() },
+                // Serveur vide : heure (ms) à laquelle il s'arrêtera tout seul, pendant le compte à rebours.
+                { "arretAuto", arretAutoA > 0 ? (object)arretAutoA : null },
                 // Ceux qui ont essayé de rejoindre le serveur éteint (par le relais), quand personne ne l'héberge.
                 { "envies", mode == "libre" && !EstSotf && !EstPalworld ? Envies(distant).ToArray() : new object[0] },
                 // Qui peut entrer : liste des joueurs acceptés, demandes en attente (jamais d'IP).
@@ -2446,6 +2458,7 @@ namespace SurvieGifi
 
             if (EstSotf && t >= prochainJeu) SurveillerJeu();
             if (EstPalworld && serveur != null && apiPalworld != null && !palworldEnCours && t >= prochainPalworld) SurveillerPalworld();
+            SurveillerVide(t);
             if (etat == Etat.EnLigne && jeton != null && !passage && t >= prochaineSynchro)
             {
                 if (EstSotf) EnvoyerPartie();
@@ -4024,7 +4037,7 @@ namespace SurvieGifi
                 if (etat == Etat.EnLigne && !passage && !string.IsNullOrEmpty(moi.Pseudo)
                     && string.Equals(nom, moi.Pseudo, StringComparison.OrdinalIgnoreCase))
                 {
-                    Poster(new Dictionary<string, object> { { "type", "hoteParti" }, { "restants", joueurs.Count } });
+                    Poster(new Dictionary<string, object> { { "type", "hoteParti" }, { "restants", joueurs.Count }, { "minutes", MinutesServeurVide } });
                     AttirerAttention();
                 }
             }
@@ -5097,6 +5110,47 @@ namespace SurvieGifi
         }
 
         // ---------------------------------------------------------------- arrêt
+
+        // Serveur vide (Minecraft ou Palworld, qui tourne sur ce PC) depuis MinutesServeurVide : arrêt
+        // comme le bouton (monde enregistré, envoyé au cloud, place rendue). Le délai repart de zéro
+        // dès que quelqu'un se connecte, pendant un passage de main ou si l'hôte dit « Laisser tourner ».
+        void SurveillerVide(DateTime t)
+        {
+            bool vide = etat == Etat.EnLigne && jeton != null && !perdu && !passage && !transfert
+                && !EstSotf && serveur != null && !serveur.HasExited && joueurs.Count == 0;
+            if (!vide)
+            {
+                videDepuis = DateTime.MinValue;
+                if (arretAutoA > 0) { arretAutoA = 0; EnvoyerEtat(); }
+                return;
+            }
+            if (videDepuis == DateTime.MinValue) { videDepuis = t; return; }
+            double reste = MinutesServeurVide * 60 - (t - videDepuis).TotalSeconds;
+            if (reste > SecondesAvantArretAuto) return;
+            if (arretAutoA == 0)
+            {
+                arretAutoA = Epoque() + (long)(reste * 1000);
+                Journal("[Appli] Personne sur le serveur depuis " + (MinutesServeurVide - SecondesAvantArretAuto / 60)
+                    + " minutes : il s'arrêtera tout seul dans " + (int)Math.Ceiling(reste / 60) + " minutes si personne ne vient.");
+                EnvoyerEtat();
+                AttirerAttention();
+            }
+            if (reste > 0) return;
+            videDepuis = DateTime.MinValue;
+            arretAutoA = 0;
+            Journal("[Appli] Personne sur le serveur depuis " + MinutesServeurVide + " minutes : arrêt automatique (le monde est enregistré puis envoyé au cloud).");
+            var a = Arreter(null);
+        }
+
+        // « Laisser tourner » pendant le compte à rebours : le délai repart de zéro.
+        void LaisserTourner()
+        {
+            if (arretAutoA == 0) return;
+            arretAutoA = 0;
+            videDepuis = DateTime.Now;
+            Journal("[Appli] Arrêt automatique repoussé : le serveur reste allumé (" + MinutesServeurVide + " minutes de plus s'il reste vide).");
+            EnvoyerEtat();
+        }
 
         async Task Arreter(string messageExpulsion)
         {
