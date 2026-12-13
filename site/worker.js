@@ -163,6 +163,15 @@ async function reponsePage(req, env, id, origine, chemin) {
 }
 const PAGES_RESERVEES = new Set(["telecharger", "api", "apercu.jpg", "index.html"]);
 
+// La source n'a pas donné l'image. Absente chez elle (404, 410) : c'est une réponse, gardée 24 h.
+// Tout le reste (panne, refus, page d'erreur à la place de l'image) peut être passager : 502 sans
+// rien garder, pour que la prochaine demande réessaie.
+function sansImage(statut) {
+  return statut === 404 || statut === 410
+    ? new Response(null, { status: 404, headers: { "Cache-Control": "public, max-age=86400" } })
+    : new Response(null, { status: 502, headers: { "Cache-Control": "no-store" } });
+}
+
 // Icône d'inventaire d'un bloc (coffre, terre cuite…), dessiné en 3D par le jeu : le rendu du wiki
 // Minecraft (« Invicon_<nom anglais>.png »), relayé ici parce que le wiki refuse d'être affiché sur
 // une autre origine. Gardé 30 jours dans le cache de Cloudflare ; seul un défaut de cache compte
@@ -185,8 +194,8 @@ async function icone(req, env, url) {
   const type = r.headers.get("Content-Type") || "";
   const reponse = r.ok && type.startsWith("image/png")
     ? new Response(r.body, { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=2592000", "X-Content-Type-Options": "nosniff" } })
-    : new Response(null, { status: 404, headers: { "Cache-Control": "public, max-age=86400" } });
-  await cache.put(cle, reponse.clone());
+    : sansImage(r.status);
+  if (reponse.status !== 502) await cache.put(cle, reponse.clone());
   return reponse;
 }
 
@@ -210,8 +219,8 @@ async function imagePaldb(req, env, cle, chemin) {
   const type = r.headers.get("Content-Type") || "";
   const reponse = r.ok && type.startsWith("image/webp")
     ? new Response(r.body, { headers: { "Content-Type": "image/webp", "Cache-Control": "public, max-age=2592000", "X-Content-Type-Options": "nosniff" } })
-    : new Response(null, { status: 404, headers: { "Cache-Control": "public, max-age=86400" } });
-  await cache.put(cle, reponse.clone());
+    : sansImage(r.status);
+  if (reponse.status !== 502) await cache.put(cle, reponse.clone());
   return reponse;
 }
 function iconePal(req, env, url) {
