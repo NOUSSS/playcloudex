@@ -615,7 +615,11 @@ namespace SurvieGifi
         bool passerApresEnvoi;                  // … et la place revient au repreneur une fois envoyé
         // « Héberger chez moi » cliqué, serveur pas encore lancé (réservation, récupération du monde,
         // plugins) : le bouton devient « Annuler » (AnnulerDemarrage).
+        // « Annuler » n'est proposé qu'au bout de 2 s : un double clic sur « Héberger chez moi »
+        // ne doit pas annuler aussitôt le démarrage qu'il vient de lancer.
         bool demarrageEnCours, demarrageAnnule;
+        DateTime debutDemarrage, finAnnulation;   // finAnnulation : un double clic sur « Annuler » ne relance pas
+        const int SecondesAvantAnnuler = 2;
         bool majEnCours, rattrapageFait, premierSondage = true, autoEnAttente;
         DateTime prochainRattrapage;            // rattrapage raté : pas de nouvel essai avant cette heure
         int essaisRattrapage;
@@ -848,7 +852,7 @@ namespace SurvieGifi
                     break;
                 case "arreter":
                     if (EstSotf) TerminerSotf();
-                    else if (demarrageEnCours && etat == Etat.Synchro) AnnulerDemarrage();
+                    else if (demarrageEnCours) AnnulerDemarrage();   // ignoré pendant les 2 premières secondes (double clic)
                     else if (etat == Etat.Demarrage || etat == Etat.EnLigne) { var t = Arreter(null); }
                     break;
                 case "lancerJeu":
@@ -1050,7 +1054,7 @@ namespace SurvieGifi
                 { "relais", relais },
                 { "precharge", prechargeEnCours },
                 // Démarrage en préparation : « Annuler » à la place du bouton grisé.
-                { "annulable", demarrageEnCours && !demarrageAnnule && etat == Etat.Synchro },
+                { "annulable", Annulable() },
                 // Ceux qui ont essayé de rejoindre le serveur éteint (par le relais), quand personne ne l'héberge.
                 { "envies", mode == "libre" && !EstSotf && !EstPalworld ? Envies(distant).ToArray() : new object[0] },
                 // Qui peut entrer : liste des joueurs acceptés, demandes en attente (jamais d'IP).
@@ -2667,6 +2671,7 @@ namespace SurvieGifi
         {
             if (etat != Etat.Arrete || jeton != null || majEnCours || creationEnCours || apercu) return;
             if (!Connexion.Prete || actuel == null) return;
+            if ((DateTime.Now - finAnnulation).TotalSeconds < SecondesAvantAnnuler) return;
             if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); return; }
             if (!MajAppli.Installee())
             {
@@ -2679,6 +2684,8 @@ namespace SurvieGifi
             if (EstSotf) { DemarrerSotf(); return; }
             demarrageEnCours = true;
             demarrageAnnule = false;
+            debutDemarrage = DateTime.Now;
+            PlusTard(SecondesAvantAnnuler, () => { if (demarrageEnCours) EnvoyerEtat(); });   // le bouton devient « Annuler »
             try
             {
                 long generation = await Reserver();
@@ -2708,10 +2715,16 @@ namespace SurvieGifi
         // envoyé au cloud, aucune génération n'est publiée, le monde de ce PC est celui du cloud.
         void AnnulerDemarrage()
         {
-            if (!demarrageEnCours || demarrageAnnule) return;
+            if (!Annulable()) return;
             demarrageAnnule = true;
             Journal("[Appli] Démarrage annulé : la place est rendue dès la fin de l'étape en cours.");
             ChangerEtat(Etat.Synchro, "Annulation du démarrage…");
+        }
+
+        bool Annulable()
+        {
+            return demarrageEnCours && !demarrageAnnule && etat == Etat.Synchro
+                && (DateTime.Now - debutDemarrage).TotalSeconds >= SecondesAvantAnnuler - 0.1;
         }
 
         // Vrai si le démarrage a été annulé : la place est alors rendue et ce PC repasse à l'arrêt.
@@ -2719,6 +2732,7 @@ namespace SurvieGifi
         {
             if (!demarrageAnnule) return false;
             await Liberer(false);
+            finAnnulation = DateTime.Now;
             Journal("[Appli] Démarrage annulé, place rendue : rien n'a été envoyé au cloud.");
             ChangerEtat(Etat.Arrete, "Démarrage annulé. Rien n'a changé.");
             return true;
