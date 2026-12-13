@@ -30,6 +30,8 @@ echo "== Banc des liaisons"
 node "$ICI/banc-liaisons.mjs" "$D"
 echo "== Banc du Worker"
 banc "$ICI/banc-worker.mjs" "$D/app/src/worker/survie-gifi.js"
+echo "== Banc des sauvegardes Palworld abîmées"
+banc "$ICI/banc-sav.mjs" "$D" $MONDE_PALWORLD
 echo "== Banc des repères"
 banc "$ICI/banc-reperes.mjs" "$D"
 echo "== Banc du site"
