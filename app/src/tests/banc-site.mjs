@@ -62,6 +62,7 @@ await SEAU.put("registre/serveurs.json", JSON.stringify({ serveurs: {
   survie: { nom: "Survie Lagon", dns: "survie.exemple.com", code: "ABCD-EFGH-JKMN", playit: "secret-playit = 1", relais: "e3", adresses: { java: "minecraft.exemple.com", bedrock: "survie.wdn.gg", portBedrock: "443", nethernet: true, relaisJava: "relais:25603" } },
   foret: { nom: "La forêt", code: "PQRS-TUVW-XYZ2", jeu: "sotf" },
   cache: { nom: "Caché", code: "CACH-ECAC-HECA", prive: true },
+  pal: { nom: "Palpagos", code: "PALW-ORLD-PALW", jeu: "palworld" },
 }, supprimes: { vieux: { nom: "Ancien", code: "VIEU-XVIE-UXVI" } },
   relais: { hote: "1.2.3.4", dns: "relais.exemple.com", port: 2333, cle: "x", emplacements: { e3: { jeton: "jeton-secret", java: 25603, bedrock: 19203 } } } }));
 const mc = { "x-code": "ABCD-EFGH-JKMN" }, sf = { "x-code": "PQRS-TUVW-XYZ2" };
@@ -229,6 +230,64 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
   verifie("joueur masqué absent de la liste, les autres restent", l.j && !l.j.joueurs.some((j) => j.uuid === u2) && l.j.joueurs.some((j) => j.nom === "Tom"), l.j && l.j.joueurs.map((j) => j.nom));
   const f = await site("/api/joueur?id=survie&uuid=" + u2);
   verifie("fiche d'un joueur masqué : 404", f.statut === 404, f.statut);
+}
+// Échecs passagers (source d'images en panne, fichier du monde illisible un instant) : ils ne
+// doivent pas rester en cache un jour ou une semaine. Faux cache et fausse source, le temps du bloc.
+{
+  const garde = new Map();
+  const cleDe = (c) => (typeof c === "string" ? c : c.url);
+  globalThis.caches = { default: {
+    async match(c) { const x = garde.get(cleDe(c)); return x ? x.clone() : undefined; },
+    async put(c, x) { garde.set(cleDe(c), x); } } };
+  const vraiFetch = globalThis.fetch, vraiGet = SEAU.get;
+  let amont = () => new Response("panne", { status: 503 }), appelsAmont = 0;
+  globalThis.fetch = async () => { appelsAmont++; return amont(); };
+  const lus = [];
+  SEAU.get = async function (k) { lus.push(k); return vraiGet.call(this, k); };
+  const dureeGardee = (morceau) => { const k = [...garde.keys()].find((c) => c.includes(morceau)); return k ? garde.get(k).headers.get("cache-control") : null; };
+  try {
+    // Images relayées par le site.
+    let i = await site("/api/pal?id=SheepBall");
+    verifie("image : source en panne, pas de 404 gardé", i.statut === 502 && garde.size === 0, [i.statut, [...garde.keys()]]);
+    amont = () => new Response(new Uint8Array([1, 2, 3]), { headers: { "Content-Type": "image/webp" } });
+    i = await site("/api/pal?id=SheepBall");
+    verifie("image : servie dès que la source répond", i.statut === 200 && i.r.headers.get("content-type") === "image/webp", i.statut);
+    amont = () => new Response("trop", { status: 429 });
+    i = await site("/api/icone?nom=Chest");
+    amont = () => new Response(new Uint8Array([1, 2, 3]), { headers: { "Content-Type": "image/png" } });
+    const i2 = await site("/api/icone?nom=Chest");
+    verifie("icône de bloc : refus de la source non gardé", i.statut === 502 && i2.statut === 200, [i.statut, i2.statut]);
+    amont = () => new Response("", { status: 404 });
+    i = await site("/api/pal?id=PalInconnu");
+    const avant = appelsAmont;
+    const i3 = await site("/api/pal?id=PalInconnu");
+    verifie("image absente chez la source : 404 gardé (un seul appel)", i.statut === 404 && i3.statut === 404 && appelsAmont === avant, [i.statut, i3.statut, appelsAmont - avant]);
+
+    // Minecraft : level.dat illisible un instant (objet rendu absent, puis remis).
+    const cleNiveau = "survie/objets/" + f["world/level.dat"].h, niveau = objets.get(cleNiveau);
+    objets.delete(cleNiveau);
+    let l = await site("/api/joueurs?id=survie");
+    verifie("monde lu à moitié : gardé une minute, pas une semaine", l.statut === 200 && l.j.monde === null && /max-age=60$/.test(dureeGardee("/public/joueurs/") || ""), [l.j && l.j.monde, dureeGardee("/public/joueurs/")]);
+    objets.set(cleNiveau, niveau);
+    garde.clear();
+    l = await site("/api/joueurs?id=survie");
+    verifie("monde lu en entier : gardé une semaine", l.j.monde && l.j.monde.version === "26.2" && /max-age=604800$/.test(dureeGardee("/public/joueurs/") || ""), [l.j && l.j.monde, dureeGardee("/public/joueurs/")]);
+
+    // Palworld : Level.sav illisible, puis deux visiteurs en même temps.
+    const pw = { "x-code": "PALW-ORLD-PALW" };
+    const pp = await jeuAppel("/prendre", { methode: "POST", entetes: pw, corps: { machine: "pc-pal", pseudo: "Pal" } });
+    const fp = { "Level.sav": await deposer("pal", "pas un monde"), "LevelMeta.sav": await deposer("pal", "meta") };
+    const gp = await jeuAppel("/monde", { methode: "POST", entetes: pw, corps: { jeton: pp.j.jeton, base: 0, fichiers: fp } });
+    verifie("(banc) génération Palworld publiée", gp.statut === 200 && gp.j.generation === 1, gp.j);
+    garde.clear();
+    l = await site("/api/joueurs?id=pal");
+    verifie("Palworld illisible : erreur gardée une minute", l.statut === 200 && l.j.erreur === "lecture" && /max-age=60$/.test(dureeGardee("/public/joueurs/") || ""), [l.j, dureeGardee("/public/joueurs/")]);
+    garde.clear();
+    lus.length = 0;
+    const [a, b] = await Promise.all([site("/api/joueurs?id=pal"), site("/api/joueur?id=pal&uuid=" + "0".repeat(32))]);
+    const lectures = lus.filter((k) => k === "pal/objets/" + fp["Level.sav"].h).length;
+    verifie("Palworld : deux demandes ensemble, une seule lecture du monde", a.statut === 200 && b.statut === 404 && lectures === 1, [a.statut, b.statut, lectures]);
+  } finally { globalThis.fetch = vraiFetch; SEAU.get = vraiGet; delete globalThis.caches; }
 }
 console.log(`\n${ok} réussis, ${ko} en échec`);
 process.exit(ko ? 1 : 0);
