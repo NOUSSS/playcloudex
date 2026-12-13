@@ -31,6 +31,8 @@ echo "== Banc des repères"
 banc "$ICI/banc-reperes.mjs" "$D"
 echo "== Banc du site"
 banc "$ICI/banc-site.mjs" "$D"
+echo "== Banc de la page d'un serveur (navigateur)"
+node "$ICI/banc-page-site.mjs" "$D"
 echo "== Banc « qui peut entrer »"
 banc "$ICI/banc-acces.mjs" "$D/app/src/worker/survie-gifi.js" "$D/app/src/relais/aiguilleur.mjs"
 if [ -n "$MONDE_PALWORLD" ]; then
