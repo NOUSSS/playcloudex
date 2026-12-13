@@ -1823,15 +1823,17 @@
   // Tant que la nouvelle page se charge, la vue reste sur la page (« attente ») : l'écran de l'appli
   // ne revient que si la page dit que le serveur n'est pas sur le site (« absent », retenu pour la
   // suite) ou ne s'annonce pas à temps (site injoignable).
-  const ATTENTE_PAGE = 8000;
+  // Site qui ne s'est pas annoncé à temps une fois : on n'attend plus aux changements suivants (l'hôte
+  // garde ses boutons), jusqu'à la prochaine page qui s'annonce.
+  const ATTENTE_PAGE = 3000;
   function suivrePage(e) {
     const url = adressePage(e);
     if (url === integre.url) return;
     integre.url = url; integre.pret = false; integre.dernier = ""; integre.lignes = new WeakSet();
     clearTimeout(integre.attente);
-    if (url && !integre.absents.has(url)) {
+    if (url && !integre.absents.has(url) && !integre.injoignable) {
       $("cadre").dataset.integre = "attente";
-      integre.attente = setTimeout(() => { if (integre.url === url && !integre.pret) delete $("cadre").dataset.integre; }, ATTENTE_PAGE);
+      integre.attente = setTimeout(() => { if (integre.url === url && !integre.pret) { integre.injoignable = true; delete $("cadre").dataset.integre; } }, ATTENTE_PAGE);
     } else delete $("cadre").dataset.integre;
     if (url) $("cadreSite").src = url; else $("cadreSite").removeAttribute("src");
   }
@@ -1885,7 +1887,7 @@
     if (ev.origin !== ORIGINE_SITE || ev.source !== $("cadreSite").contentWindow || !m || typeof m !== "object") return;
     if (m.cloudex === "pret") {
       integre.pret = true; integre.dernier = ""; integre.lignes = new WeakSet();
-      clearTimeout(integre.attente);
+      clearTimeout(integre.attente); integre.injoignable = false;
       // Serveur déjà vu absent du site : sa page va le redire, l'écran de l'appli reste.
       if (!integre.absents.has(integre.url)) $("cadre").dataset.integre = "";
       miroirPage();
