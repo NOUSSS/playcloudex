@@ -2,8 +2,8 @@
 // (hote-factice.js) à la place du C#. Usage : node app/src/navigateur/servir.mjs [port]
 // puis http://localhost:8137/ (?vide : écran du premier lancement) ; /refonte/ : pistes de refonte ;
 // ?jeux=A|B|C|D : variantes pour reconnaître le jeu de chaque serveur ;
-// ?origineSite=<url> : d'où vient la vue « Page » (le vrai site ne se laisse afficher que dans l'appli,
-// il faut un relais local qui retire son frame-ancestors).
+// ?origineSite=http://localhost:8138 : la page du serveur dans l'appli (tout en un), servie par
+// relais-site.mjs (le vrai site ne se laisse afficher que dans l'appli).
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join, dirname, extname, normalize } from "node:path";
@@ -26,11 +26,6 @@ createServer(async (req, res) => {
       res.writeHead(200, { "content-type": types[".js"] });
       return res.end(await readFile(join(ici, "jeux", "variantes.js")));
     }
-    // Prototype « tout en un » : /?integre=v1|v2|v3 (la page du site porte les commandes de l'appli).
-    if (chemin === "/integre/app.js") {
-      res.writeHead(200, { "content-type": types[".js"] });
-      return res.end(await readFile(join(ici, "integre", "app.js")));
-    }
     // Pistes de refonte (prototype cliquable, aucun hôte) : /refonte/
     if (chemin === "/refonte" || chemin === "/refonte/") {
       res.writeHead(200, { "content-type": types[".html"] });
@@ -41,8 +36,7 @@ createServer(async (req, res) => {
     let corps = await readFile(fichier);
     if (extname(fichier) === ".html")
       corps = corps.toString("utf8").replace("<head>", '<head>\n<script src="/hote-factice.js"></script>'
-        + (new URL(req.url, "http://x").searchParams.get("jeux") ? '\n<script src="/jeux/variantes.js"></script>' : "")
-        + (new URL(req.url, "http://x").searchParams.get("integre") ? '\n<script src="/integre/app.js"></script>' : ""));
+        + (new URL(req.url, "http://x").searchParams.get("jeux") ? '\n<script src="/jeux/variantes.js"></script>' : ""));
     res.writeHead(200, { "content-type": types[extname(fichier)] || "application/octet-stream" });
     res.end(corps);
   } catch {
