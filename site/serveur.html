@@ -2963,7 +2963,9 @@
       // La tuile « Qui a la clé » suit ce PC sans attendre le cloud ; tout changement d'état de
       // l'appli relit aussitôt la page (les autres serveurs, l'arrivée d'un hôte…).
       const ici = m.teinte === "moi";
-      localAppli = ici ? { pseudo: m.pseudo, sous: (m.etat || "").replace(/^./, (c) => c.toLowerCase()) + (m.prog && m.prog.chiffres ? " · " + m.prog.chiffres : ""),
+      localAppli = ici ? { pseudo: m.pseudo, sous: m.prog && m.prog.texte
+          ? m.prog.texte.replace(/[….\s]+$/, "").replace(/^./, (c) => c.toLowerCase()) + (m.prog.part ? " · " + Math.round(m.prog.part) + " %" : "")
+          : (m.etat || "").replace(/^./, (c) => c.toLowerCase()),
         bouge: !!m.prog || !/^en ligne/i.test(m.etat || ""), avancement: m.prog ? { part: m.prog.part } : null } : null;
       if (d) dessinerEtat();
       if (teinteAvant !== null && (teinteAvant !== m.teinte || (!ici && m.etat !== vuEtat))) rafraichir();
