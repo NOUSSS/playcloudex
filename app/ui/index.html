@@ -1628,6 +1628,7 @@
 
   const esc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+  let bandeauxAffiches = null;
   function afficherBandeaux(e) {
     const liste = [];
     const n = e.nuage || {};
@@ -1695,9 +1696,16 @@
     if (co.alerte === "age" && e.mode === "moi")
       liste.push(bandeau("", "Le compte console doit faire vérifier son âge sur xbox.com, sinon le serveur peut ne pas apparaître chez ses amis."));
 
-    const zone = $("bandeaux");
-    zone.textContent = "";
-    zone.append(...liste);
+    // Refaits seulement s'ils changent : un clic ne tombe pas sur un bouton remplacé (pendant un
+    // transfert, l'état arrive jusqu'à quatre fois par seconde). Ce que font leurs boutons (code,
+    // lien, nom du serveur) est écrit dans leur texte ; le pseudo exact d'une demande s'y ajoute.
+    const cle = liste.map((b) => b.outerHTML).join("") + JSON.stringify(demandes.slice(0, 3).map((d) => d.pseudo));
+    if (cle !== bandeauxAffiches) {
+      bandeauxAffiches = cle;
+      const zone = $("bandeaux");
+      zone.textContent = "";
+      zone.append(...liste);
+    }
     majCompte();
   }
 
@@ -2870,6 +2878,7 @@
 
   // ---- onglet Sauvegardes : les versions du monde (cloud et ce PC), groupées par jour.
   let sauvegardes = null, majMondeSauv = 0, sauvAttente = false, sauvServeur = null;
+  let sauvegardesAffichees = null;
 
   function demanderSauvegardes() {
     sauvAttente = true;
@@ -2925,6 +2934,10 @@
     $("svVide").textContent = !m ? "Chargement…" : "Aucune sauvegarde pour l’instant : la première arrive après 15 minutes de jeu.";
     $("svTaille").hidden = !m || !m.taillePc;
     if (m && m.taillePc) $("svTaille").textContent = "Sauvegardes gardées sur ce PC : " + Math.max(1, Math.round(m.taillePc / 1048576)) + " Mo";
+    // La liste n'est refaite que si elle change, comme les bandeaux (« Revenir ici » reste cliquable).
+    const cle = JSON.stringify([liste.map((s) => [s.id, s.date, s.par, s.cloud, s.sorte, s.actuelle]), libre, new Date().toDateString()]);
+    if (cle === sauvegardesAffichees) return;
+    sauvegardesAffichees = cle;
     const zone = $("svListe");
     zone.textContent = "";
     let jourCourant = null;

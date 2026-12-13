@@ -4,6 +4,7 @@
 # Usage : sh app/src/tests/verifier.sh
 #   MONDE_PALWORLD=<dossier d'un monde Palworld> : ajoute le banc Palworld (il lui faut un vrai monde).
 #   DLL_WEBVIEW2=<dossier des DLL WebView2>      : compile aussi le C# avec mcs (voir compiler-linux.sh).
+#   BANC_INTERFACE=1                             : ajoute le banc de l'interface (il lui faut Playwright et son Chromium).
 # Prérequis : Node 22 ou plus récent, python3.
 set -e
 ICI="$(cd "$(dirname "$0")" && pwd)"
@@ -35,6 +36,10 @@ banc "$ICI/banc-acces.mjs" "$D/app/src/worker/survie-gifi.js" "$D/app/src/relais
 if [ -n "$MONDE_PALWORLD" ]; then
   echo "== Banc Palworld"
   banc "$ICI/banc-palworld.mjs" "$D/app/src/worker/survie-gifi.js" "$MONDE_PALWORLD"
+fi
+if [ -n "$BANC_INTERFACE" ]; then
+  echo "== Banc de l'interface (Chromium)"
+  node "$ICI/banc-interface.mjs" "$D"
 fi
 if [ -n "$DLL_WEBVIEW2" ]; then
   echo "== Compilation du C# (mcs)"
