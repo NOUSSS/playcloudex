@@ -84,12 +84,16 @@ namespace SurvieGifi
         }
 
         static readonly Regex ProgresSteam = new Regex(@"progress: ([0-9.]+) \((\d+) / (\d+)\)");
+        // SteamCMD écrit sans arrêt pendant qu'il travaille. Muet aussi longtemps, il est bloqué
+        // (connexion à Steam figée, disque plein…) : on l'arrête au lieu d'attendre pour toujours.
+        const int MinutesSilenceSteamCmd = 15;
 
         static bool LancerSteamCmd(string arguments, Action<string> journal, Action<string, long, long> progression, out string erreur)
         {
             erreur = null;
             bool succes = false;
             string derniere = null;
+            long activite = DateTime.UtcNow.Ticks;   // dernière ligne reçue de SteamCMD
             var infos = new ProcessStartInfo(SteamCmd, arguments)
             {
                 WorkingDirectory = DossierSteamCmd,
@@ -103,6 +107,7 @@ namespace SurvieGifi
             {
                 DataReceivedEventHandler lire = (o, e) =>
                 {
+                    if (e.Data != null) Interlocked.Exchange(ref activite, DateTime.UtcNow.Ticks);
                     if (string.IsNullOrWhiteSpace(e.Data)) return;
                     string ligne = e.Data.Trim();
                     var m = ProgresSteam.Match(ligne);
@@ -124,9 +129,20 @@ namespace SurvieGifi
                 GroupeProcessus.Rattacher(p);
                 p.BeginOutputReadLine();
                 p.BeginErrorReadLine();
-                p.WaitForExit();
+                bool muet = false;
+                while (!p.WaitForExit(5000))
+                {
+                    if (DateTime.UtcNow.Ticks - Interlocked.Read(ref activite) < TimeSpan.FromMinutes(MinutesSilenceSteamCmd).Ticks) continue;
+                    muet = true;
+                    journal("[Palworld] SteamCMD ne dit plus rien depuis " + MinutesSilenceSteamCmd + " minutes : arrêté.");
+                    try { p.Kill(); }
+                    catch { }
+                    break;
+                }
+                p.WaitForExit();   // fin du processus et des dernières lignes de sa sortie
                 if (progression != null) progression(null, 0, 0);
-                if (!succes) erreur = derniere ?? "code " + p.ExitCode;
+                if (muet) { succes = false; erreur = "SteamCMD ne répondait plus"; }
+                else if (!succes) erreur = derniere ?? "code " + p.ExitCode;
             }
             return succes;
         }
