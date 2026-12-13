@@ -535,6 +535,23 @@
   .tuile svg.fond { position: absolute; right: -8px; bottom: -14px; width: 92px; height: 92px; color: var(--t, var(--bord)); opacity: .14; }
   .tuile.etat .chiffre { color: var(--cle); }
   .tuile.etat.libre .chiffre { color: var(--texte); }
+  /* État du serveur (13/12/2026) : éteint, en ligne ou en train de changer, écrit en toutes lettres. */
+  .tuile.etat[data-mode] { --t: var(--bord); }
+  .tuile.etat[data-mode="on"] { --t: var(--cle-vert); }
+  .tuile.etat[data-mode="move"] { --t: var(--attente); }
+  .tuile.etat[data-mode] .chiffre { color: var(--texte-2); }
+  .tuile.etat[data-mode="on"] .chiffre { color: #5cc48a; }
+  .tuile.etat[data-mode="move"] .chiffre { color: var(--attente); }
+  .tuile.etat[data-mode] svg.fond { opacity: .22; }
+  .pastille-etat { display: inline-flex; align-items: center; gap: 8px; flex: none; height: 30px; padding: 0 12px; border-radius: 15px; background: rgba(20, 18, 16, .82); border: 2px solid var(--bord); color: var(--texte-2); font-weight: 700; font-size: 14px; white-space: nowrap; }
+  .pastille-etat i { width: 10px; height: 10px; border-radius: 50%; background: var(--texte-3); }
+  .pastille-etat[data-mode="on"] { border-color: var(--cle-vert); color: #8fdcae; }
+  .pastille-etat[data-mode="on"] i { background: #5cc48a; }
+  .pastille-etat[data-mode="move"] { border-color: var(--attente); color: var(--attente); }
+  .pastille-etat[data-mode="move"] i { background: var(--attente); }
+  .banniere-ligne .pastille-etat { margin-right: 10px; text-shadow: none; vertical-align: middle; }
+  .haut .pastille-etat { height: 36px; border-radius: 18px; margin-left: 12px; }
+  .onglets + .pastille-etat { margin-left: auto; }
   /* Démarrage, arrêt, envoi… : la clé respire et une barre court au pied de la tuile (avec le
      pourcentage quand il est connu, sinon un trait qui va et vient). */
   .tuile-avance { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: color-mix(in srgb, var(--cle) 18%, transparent); overflow: hidden; }
@@ -858,6 +875,8 @@
     <symbol id="i-joueurs" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4" fill="currentColor"/><path d="M1 21c0-4.4 3.6-7 8-7s8 2.6 8 7z" fill="currentColor"/><circle cx="17.5" cy="9" r="3" fill="currentColor"/><path d="M18 14c3 .3 5 2.5 5 6h-4.5c0-2.4-.6-4.4-.5-6z" fill="currentColor"/></symbol>
     <symbol id="i-soleil" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="currentColor"/><g stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"/></g></symbol>
     <symbol id="i-sphere" viewBox="0 0 24 24"><path d="M12 1.5A10.5 10.5 0 0 0 1.6 10.6h6.1a4.4 4.4 0 0 1 8.6 0h6.1A10.5 10.5 0 0 0 12 1.5Z" fill="currentColor"/><path d="M1.6 13.4a10.5 10.5 0 0 0 20.8 0h-6.1a4.4 4.4 0 0 1-8.6 0Z" fill="currentColor"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/></symbol>
+    <symbol id="i-marche" viewBox="0 0 24 24"><path d="M12 2.5v9" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M6.3 5.8a8.5 8.5 0 1 0 11.4 0" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></symbol>
+    <symbol id="i-maison" viewBox="0 0 24 24"><path d="M12 2 1.5 11h3v11h6v-7h3v7h6V11h3z" fill="currentColor"/></symbol>
     <symbol id="i-sablier" viewBox="0 0 24 24"><path d="M5 2h14v2c0 3.5-2.5 6-5 8 2.5 2 5 4.5 5 8v2H5v-2c0-3.5 2.5-6 5-8-2.5-2-5-4.5-5-8z" fill="currentColor"/></symbol>
   </defs>
 </svg>
@@ -897,12 +916,12 @@
   <p class="aide" id="aideAppli" hidden>Rien ne s’ouvre ? Il faut Cloudex sur ce PC, lancé au moins une fois depuis sa dernière mise à jour. <a href="https://cloudex.exemple.com/#acces">Télécharger Cloudex</a></p>
   <div class="tuiles" aria-live="polite">
     <div class="tuile etat libre" id="tuileEtat" style="--t: var(--cle)">
-      <h2>Qui a la clé</h2><p class="chiffre" id="etat">…</p><p class="sous" id="etatSous">&nbsp;</p>
+      <h2 id="tuileEtatTitre">Qui a la clé</h2><p class="chiffre" id="etat">…</p><p class="sous" id="etatSous">&nbsp;</p>
       <div class="tuile-avance" id="tuileAvance" hidden><i></i></div>
-      <svg class="fond" aria-hidden="true"><use href="#i-cle"/></svg>
+      <svg class="fond" aria-hidden="true"><use id="tuileEtatIcone" href="#i-cle"/></svg>
     </div>
     <div class="tuile" style="--t: var(--cle-vert)">
-      <h2>En ligne</h2><p class="chiffre" id="enLigne">–</p><p class="sous" id="enLigneSous">&nbsp;</p>
+      <h2>Connectés</h2><p class="chiffre" id="enLigne">–</p><p class="sous" id="enLigneSous">&nbsp;</p>
       <svg class="fond" aria-hidden="true"><use href="#i-joueurs"/></svg>
     </div>
     <div class="tuile" style="--t: var(--cle-bleu)">
@@ -1249,6 +1268,7 @@
   // secondes) : rempli par dansAppli quand ce PC héberge ou prépare.
   let localAppli = null;
   function etat() {
+    if (VARIANTE === "A") return [allure().mot, ""];
     if (localAppli) return [localAppli.pseudo || "Toi", localAppli.sous];
     const h = d.hebergeur, sotf = d.jeu === "sotf";
     if (h) {
@@ -1261,8 +1281,52 @@
       if (h.etat === "retour") return [h.pseudo, "revient à une sauvegarde"];
       return [h.pseudo, sotf ? "prépare la partie" : "démarre le serveur"];
     }
-    if (d.reserve) return ["Libre", "gardé pour " + d.reserve.pseudo];
-    return ["Libre", d.majMonde ? "dernier hôte : " + (d.parQui || "?") : "jamais hébergé"];
+    if (d.reserve) return ["Personne", "gardé pour " + d.reserve.pseudo];
+    return ["Personne", d.majMonde ? "dernier hôte : " + (d.parQui || "?") : "jamais hébergé"];
+  }
+
+  // État du serveur, en clair : éteint (off), en ligne (on) ou en train de changer (move).
+  // Prototype : VARIANTE A = la tuile dit tout ; B = pastille dans la bannière ; C = pastille dans la barre du haut.
+  const VARIANTE = "A";
+  function allure() {
+    const h = d.hebergeur, sotf = d.jeu === "sotf";
+    if (localAppli) return { mode: localAppli.bouge ? "move" : "on", mot: localAppli.bouge ? "Démarre" : "En ligne", qui: "toi", sous: localAppli.sous };
+    if (h) {
+      const depuis = "depuis " + duree(d.maintenant - h.depuis);
+      if (h.passage && h.passage.candidat) return { mode: "move", mot: "Change d’hôte", qui: h.pseudo, sous: "vers " + h.passage.candidat };
+      if (h.etat === "enligne") return { mode: "on", mot: "En ligne", qui: h.pseudo, sous: depuis };
+      const mot = { arret: "S’arrête", envoi: "S’arrête", plugins: "Mise à jour", reglages: "Réglages", retour: "Restauration" }[h.etat] || "Démarre";
+      return { mode: "move", mot, qui: h.pseudo, sous: h.avancement && h.avancement.texte ? h.avancement.texte + (h.avancement.part > 0 ? " · " + Math.round(h.avancement.part) + " %" : "") : "" };
+    }
+    if (d.reserve) return { mode: "off", mot: "Éteint", qui: null, sous: "gardé pour " + d.reserve.pseudo };
+    return { mode: "off", mot: "Éteint", qui: null, sous: d.majMonde ? "dernier hôte : " + (d.parQui || "?") : "jamais hébergé" };
+  }
+  function pastilleEtat(a) {
+    let p = document.getElementById("pastilleEtat");
+    if (!p) { p = el("span", { classe: "pastille-etat", id: "pastilleEtat" }, el("i"), el("span")); }
+    p.dataset.mode = a.mode; p.lastChild.textContent = a.mot;
+    return p;
+  }
+  function dessinerAllure() {
+    const a = allure(), t = $("tuileEtat");
+    if (VARIANTE === "A") {
+      t.dataset.mode = a.mode; t.style.removeProperty("--t");
+      $("tuileEtatTitre").textContent = "Serveur";
+      $("tuileEtatIcone").setAttribute("href", "#i-marche");
+      const chez = a.qui ? "chez " + a.qui : "";
+      $("etatSous").textContent = [chez, a.sous].filter(Boolean).join(" · ") || " ";
+      if (a.qui && a.qui !== "toi") $("etatSous").replaceChildren("chez ", versFiche(a.qui, document.createTextNode(a.qui)), a.sous ? " · " + a.sous : "");
+      return;
+    }
+    $("tuileEtatTitre").textContent = "Hôte";
+    $("tuileEtatIcone").setAttribute("href", "#i-maison");
+    const p = pastilleEtat(a);
+    if (VARIANTE === "B") { if (p.parentNode !== $("banniereLigne")) $("banniereLigne").prepend(p); }
+    else {
+      const poste = document.getElementById("apPoste");
+      if (poste) { if (poste.firstChild !== p) poste.prepend(p); }
+      else if (p.parentNode !== document.querySelector(".haut-dedans")) document.querySelector(".onglets").after(p);
+    }
   }
 
   function enJeu(nom) {
@@ -1281,7 +1345,7 @@
     dessinerBanniere();
     const [titre, sous] = etat();
     const etatAvant = $("etat").textContent, enLigneAvant = $("enLigne").textContent;
-    const quiHeberge = el("span", null, h ? versFiche(h.pseudo, document.createTextNode(titre)) : titre);
+    const quiHeberge = el("span", null, h && VARIANTE !== "A" ? versFiche(h.pseudo, document.createTextNode(titre)) : titre);
     if ($("etat").innerHTML !== quiHeberge.innerHTML) $("etat").replaceChildren(...quiHeberge.childNodes);
     $("etatSous").textContent = sous;
     $("tuileEtat").classList.toggle("libre", !h && !localAppli);
@@ -1294,6 +1358,7 @@
     $("tuileAvance").firstElementChild.style.width = av && av.part > 0 ? Math.min(100, av.part) + "%" : "";
     if (!localAppli && av && av.texte) $("etatSous").textContent = av.texte + (av.part > 0 ? " · " + Math.round(av.part) + " %" : "");
     libelle($("hebergerHaut"), h ? "Ouvrir l’appli" : "Héberger");
+    dessinerAllure();
 
     document.body.dataset.jeu = d.jeu || "minecraft";
     const pal = d.jeu === "palworld";
@@ -1355,6 +1420,7 @@
     if (d.jeu === "palworld") { banniereLogo(); majBanniereLigne(); return; }
     const monde = joueurs && joueurs.monde;
     $("banniereLigne").textContent = sotf ? "Sons of the Forest" : "Minecraft" + (monde && monde.version ? " " + monde.version : "");
+    if (VARIANTE === "B" && d) $("banniereLigne").prepend(pastilleEtat(allure()));
     if (!iconeChargee) {
       iconeChargee = true;
       const img = $("iconeServeur"), repli = "/api/icone?nom=Grass_Block";
@@ -2506,7 +2572,7 @@
     const auRepos = () => (window.requestIdleCallback || setTimeout)(poser, { timeout: 2000 });
     if (document.readyState === "complete") auRepos(); else addEventListener("load", auRepos, { once: true });
   }
-  const majBanniereLigne = () => { if (d && d.jeu === "palworld") $("banniereLigne").textContent = "Palworld" + (joueurs && joueurs.jour != null ? " · jour " + entier(joueurs.jour) : ""); };
+  const majBanniereLigne = () => { if (d && d.jeu === "palworld") { $("banniereLigne").textContent = "Palworld" + (joueurs && joueurs.jour != null ? " · jour " + entier(joueurs.jour) : ""); if (VARIANTE === "B") $("banniereLigne").prepend(pastilleEtat(allure())); } };
 
   const CLASSEMENTS_PAL = [
     ["Paldex", (x) => (x.paldex || []).length, (x) => entier((x.paldex || []).length) + nb + "/" + nb + NUMEROTES.length],
@@ -3227,7 +3293,8 @@
       gerer.append("Gérer");
       if (m.gerer.point) gerer.append(el("span", { classe: "point" }));
       gerer.addEventListener("click", () => clic(m.gerer.cible));
-      poste.replaceChildren(etat, gerer, ...m.boutons.map(bouton));
+      poste.replaceChildren(gerer, ...m.boutons.map(bouton));
+      if (d) dessinerAllure();
       // Avancement (préparation, envoi), puis bandeaux (demandes d'entrée, alertes) sous la bannière.
       const haut = [];
       if (m.prog) {
