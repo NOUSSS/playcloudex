@@ -84,7 +84,8 @@
   .ap-etat[data-teinte="moi"] i { background: var(--cle-vert); }
   .ap-etat[data-teinte="autre"] i { background: var(--cle); }
   .ap-poste .bouton.danger { border-color: #d9534f; color: #f2a19e; }
-  .ap-poste .bouton[aria-busy="true"] { opacity: .7; cursor: progress; }
+  .ap-poste .bouton[aria-busy="true"] { cursor: progress; }
+  .ap-poste .bouton.occupe { opacity: .8; }
   .ap-gerer { position: relative; gap: 8px; padding: 0 12px; }
   .ap-gerer svg { flex: none; width: 18px; height: 18px; }
   .ap-gerer .point { position: absolute; top: -5px; right: -5px; width: 12px; height: 12px; border-radius: 50%; background: var(--attente); border: 2px solid var(--puits); }
@@ -209,6 +210,35 @@
   .repere .actions-repere { grid-column: 2; display: flex; gap: 6px; }
   .repere .actions-repere:empty { display: none; }
   .repere .actions-repere button { height: 26px; padding: 0 8px; font-size: 12px; }
+  /* Repères rangés par type : un groupe par type (titre repliable, nombre), une ligne courte par
+     repère ; Modifier au bout de la ligne, Supprimer dans le formulaire. */
+  .reperes .groupe { display: grid; gap: 6px; }
+  .reperes .groupe + .groupe { margin-top: 6px; }
+  .groupe-tete { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0 4px; cursor: pointer; border-radius: 4px; font-size: 13px; font-weight: 700; color: var(--texte-2); }
+  .groupe-tete:hover { color: var(--texte); background: var(--survol); }
+  .groupe-tete:focus-visible { outline: 2px solid var(--cle); outline-offset: 2px; }
+  .groupe-tete .pastille-poi { width: 10px; height: 10px; border-radius: 3px; background: var(--c); flex: none; }
+  .groupe-tete .nb { margin-left: 2px; padding: 1px 7px; border-radius: 999px; background: var(--puits); border: 2px solid var(--filet); font-size: 12px; font-weight: 600; color: var(--texte-2); }
+  .groupe-tete svg { margin-left: auto; width: 16px; height: 16px; transition: transform 160ms var(--ease-out); }
+  .groupe.plie .groupe-tete svg { transform: rotate(-90deg); }
+  .groupe.plie > ul { display: none; }
+  .groupe > ul { display: grid; gap: 6px; }
+  .repere.court { grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 8px 8px 8px 12px; }
+  .repere.court .coord { font-size: 12px; }
+  .repere.court .lien-dim { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--texte-3); font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .repere .modifier { width: 32px; height: 32px; padding: 0; }
+  .repere .modifier svg { width: 16px; height: 16px; }
+  .form-repere .erreur:not(:empty) { flex-basis: 100%; }
+  .form-repere .boutons .bouton { padding: 0 12px; }
+  .form-repere .supprimer { color: #ff8a7a; }
+  /* Bouton qui travaille (Ajouter, Enregistrer, Supprimer…) : une roue tourne à la place de son texte,
+     le bouton garde sa taille. */
+  .bouton.charge { position: relative; color: transparent !important; cursor: progress; }
+  .bouton.charge > * { visibility: hidden; }
+  .bouton.charge::after { content: ""; position: absolute; inset: 0; margin: auto; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--texte); border-right-color: transparent; animation: tourne .7s linear infinite; }
+  .bouton.principal.charge::after { border-color: var(--encre); border-right-color: transparent; }
+  .bouton.occupe::before { content: ""; flex: none; width: 12px; height: 12px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: tourne .7s linear infinite; }
+  @keyframes tourne { to { transform: rotate(360deg); } }
   .form-repere { margin-bottom: 14px; padding-bottom: 14px; border-bottom: 2px solid var(--filet); display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
   .form-repere label { display: grid; gap: 4px; font-size: 12px; font-weight: 600; color: var(--texte-2); }
   .form-repere label { grid-column: span 2; }
@@ -934,7 +964,7 @@
           <label>Y<input id="rY" inputmode="numeric"></label>
           <label>Z<input id="rZ" inputmode="numeric" required></label>
           <label class="large" id="rCodeBloc">Code du serveur<input id="rCode" type="password" autocomplete="off"><small>Pour que des inconnus ne touchent pas à vos repères. Avec Cloudex ouvert sur ta connexion, pas besoin.</small></label>
-          <div class="boutons"><button type="submit" class="bouton principal" id="rEnregistrer">Enregistrer</button><button type="button" class="bouton" id="rAnnuler">Annuler</button><span class="erreur" id="rErreur" role="alert"></span></div>
+          <div class="boutons"><button type="submit" class="bouton principal" id="rEnregistrer">Enregistrer</button><button type="button" class="bouton" id="rAnnuler">Annuler</button><button type="button" class="bouton supprimer" id="rSupprimer" hidden>Supprimer</button><span class="erreur" id="rErreur" role="alert"></span></div>
         </form>
         <ul class="reperes" id="listeReperes"></ul>
       </div>
@@ -1037,6 +1067,11 @@
   // Texte d'un bouton à plusieurs textes (.libelles) : le bouton garde la largeur du plus long.
   function libelle(bouton, texte) {
     for (const s of bouton.querySelectorAll(".libelles > span")) s.classList.toggle("actif", s.textContent === texte);
+  }
+  // Le temps d'un envoi : la roue dans le bouton, et pas de second clic.
+  async function travail(bouton, f) {
+    bouton.classList.add("charge"); bouton.setAttribute("aria-busy", "true"); bouton.disabled = true;
+    try { return await f(); } finally { bouton.classList.remove("charge"); bouton.removeAttribute("aria-busy"); bouton.disabled = false; }
   }
   const libelles = (...textes) => el("span", { classe: "libelles" }, textes.map((t, i) => el("span", { classe: i ? null : "actif", texte: t })));
 
@@ -2184,30 +2219,60 @@
     dessinerReperes();
   }
 
-  // Les repères notés par les joueurs, pour la dimension affichée (rien n'est trouvé tout seul).
+  // Les repères notés par les joueurs, pour la dimension affichée (rien n'est trouvé tout seul),
+  // rangés par type : un groupe par type, repliable (choix gardé dans ce navigateur ; un groupe de
+  // plus de 3 repères commence replié).
+  const ORDRE_TYPES = ["maison", "base", "portail", "hub", "ferme", "mine", "village", "autre"];
+  const GROUPES_TYPE = { maison: "Maisons", base: "Bases", portail: "Portails", hub: "Hubs du Nether", ferme: "Fermes", mine: "Mines", village: "Villages", autre: "Autres" };
+  const CRAYON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+  const CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const CLE_PLIES = "cloudex-reperes-plies-" + ID;
+  const plies = (() => { try { return JSON.parse(localStorage.getItem(CLE_PLIES)) || {}; } catch (e) { return {}; } })();
+  function ligneRepere(r) {
+    const pos = [r.x, r.y, r.z];
+    const autre = (r.type === "portail" || r.type === "hub") && r.dim !== "the_end"
+      ? (r.dim === "overworld" ? "Nether : X " + Math.floor(r.x / 8) + " · Z " + Math.floor(r.z / 8) : "Surface : X " + r.x * 8 + " · Z " + r.z * 8) : null;
+    const aller = el("button", { type: "button", classe: "nom" }, el("b", { texte: r.nom }),
+      el("span", { classe: "coord", texte: coordTexte(pos) }),
+      autre ? el("span", { classe: "lien-dim", texte: autre }) : null);
+    aller.addEventListener("click", () => {
+      vue.cx = r.x; vue.cz = r.z; vue.ech = Math.max(vue.ech, 1);
+      dessinerCarte();
+      montrerBulle({ sorte: "repere", type: r.type, pos, nom: r.nom });
+      $("carteMonde").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+    const modifier = el("button", { type: "button", classe: "bouton modifier", "aria-label": "Modifier " + r.nom, title: "Modifier" });
+    modifier.innerHTML = CRAYON;
+    modifier.addEventListener("click", () => ouvrirForm(r));
+    // La couleur du type est sur le titre du groupe.
+    return el("li", { classe: "repere court" }, aller, modifier);
+  }
   function dessinerReperes() {
     const c = carteDonnees, liste = $("listeReperes");
     liste.replaceChildren();
     if (!c) return;
     const ici = (c.reperes || []).filter((r) => r.dim === vue.dim);
     if (vue.dim === "overworld") retenir("reperes", Math.max(1, ici.length));
-    if (!ici.length) liste.append(el("li", { classe: "reperes-vide", texte: "Aucun repère ici pour l’instant." }));
-    for (const r of ici) {
-      const pos = [r.x, r.y, r.z];
-      const autre = (r.type === "portail" || r.type === "hub") && r.dim !== "the_end"
-        ? (r.dim === "overworld" ? "Nether : X " + Math.floor(r.x / 8) + " · Z " + Math.floor(r.z / 8) : "Surface : X " + r.x * 8 + " · Z " + r.z * 8) : null;
-      const aller = el("button", { type: "button", classe: "nom" }, el("b", { texte: r.nom }),
-        el("span", { classe: "coord", texte: coordTexte(pos) }),
-        autre ? el("span", { classe: "lien-dim", texte: autre }) : null);
-      aller.addEventListener("click", () => {
-        vue.cx = r.x; vue.cz = r.z; vue.ech = Math.max(vue.ech, 1);
-        dessinerCarte();
-        montrerBulle({ sorte: "repere", type: r.type, pos, nom: r.nom });
-        $("carteMonde").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    if (!ici.length) { liste.append(el("li", { classe: "reperes-vide", texte: "Aucun repère ici pour l’instant." })); return; }
+    const parType = new Map();
+    for (const t of ORDRE_TYPES) parType.set(t, []);
+    for (const r of ici) (parType.get(r.type) || parType.get("autre")).push(r);
+    const types = ORDRE_TYPES.filter((t) => parType.get(t).length);
+    for (const t of types) {
+      const rs = parType.get(t);
+      // Un groupe de plus de 3 repères est replié tant qu'on ne l'a pas ouvert.
+      const plie = plies[t] != null ? plies[t] : rs.length > 3;
+      const tete = el("button", { type: "button", classe: "groupe-tete", "aria-expanded": String(!plie) },
+        el("span", { classe: "pastille-poi", style: "--c:" + COULEURS_POI[t], "aria-hidden": "true" }), GROUPES_TYPE[t], el("span", { classe: "nb", texte: rs.length }));
+      tete.insertAdjacentHTML("beforeend", CHEVRON);
+      const groupe = el("li", { classe: "groupe" + (plie ? " plie" : "") }, tete, el("ul", {}, rs.map(ligneRepere)));
+      tete.addEventListener("click", () => {
+        const p = !groupe.classList.toggle("plie");
+        tete.setAttribute("aria-expanded", String(p));
+        plies[t] = !p;
+        try { localStorage.setItem(CLE_PLIES, JSON.stringify(plies)); } catch (e) {}
       });
-      const bouton = (texte, f) => { const b = el("button", { type: "button", classe: "bouton", texte }); b.addEventListener("click", () => f(b)); return b; };
-      const actions = el("span", { classe: "actions-repere" }, bouton("Modifier", () => ouvrirForm(r)), bouton("Supprimer", (b) => supprimerRepere(r, b)));
-      liste.append(el("li", { classe: "repere" }, el("span", { classe: "pastille-poi", style: "--c:" + COULEURS_POI[r.type], "aria-hidden": "true" }), aller, actions));
+      liste.append(groupe);
     }
   }
 
@@ -2296,6 +2361,7 @@
     $("rCodeBloc").hidden = reconnu || !!localStorage.getItem(CLE_CODE); $("rCode").value = "";
     $("rErreur").textContent = "";
     $("rEnregistrer").textContent = r ? "Enregistrer" : "Ajouter";
+    const sup = $("rSupprimer"); sup.hidden = !r; sup.dataset.sur = ""; sup.textContent = "Supprimer";
     $("rNom").focus();
   }
   $("ajouterRepere").addEventListener("click", () => ouvrirForm(null));
@@ -2303,7 +2369,9 @@
   async function envoyerRepere(corps) {
     const code = localStorage.getItem(CLE_CODE) || $("rCode").value.trim();
     if (!code && !reconnu) { $("formRepere").hidden = false; $("rCodeBloc").hidden = false; $("rErreur").textContent = "Il faut le code du serveur."; $("rCode").focus(); return null; }
-    const r = await fetch("/api/reperes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(code ? { ...corps, id: ID, code } : { ...corps, id: ID }) });
+    let r;
+    try { r = await fetch("/api/reperes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(code ? { ...corps, id: ID, code } : { ...corps, id: ID }) }); }
+    catch (e) { $("rErreur").textContent = "Pas de réponse du site. Réessaie dans un moment."; return null; }
     const j = await r.json().catch(() => ({}));
     if (r.status === 403 || j.erreur === "code") {
       localStorage.removeItem(CLE_CODE);
@@ -2325,17 +2393,20 @@
     const repere = { nom: $("rNom").value.trim(), type: $("rType").value, dim: $("rDim").value, x: nombre($("rX").value), y: nombre($("rY").value), z: nombre($("rZ").value) };
     if (!repere.nom || !Number.isFinite(repere.x) || !Number.isFinite(repere.z)) { $("rErreur").textContent = "Il faut un nom, X et Z."; return; }
     if (repereEnCours) repere.id = repereEnCours.id;
-    $("rEnregistrer").disabled = true;
-    try {
+    plies[ORDRE_TYPES.includes(repere.type) ? repere.type : "autre"] = false;   // le groupe du repère s'ouvre pour le montrer
+    await travail($("rEnregistrer"), async () => {
       if (await envoyerRepere({ action: repereEnCours ? "modifier" : "ajouter", repere })) { $("formRepere").hidden = true; if (vue.dim !== repere.dim) choisirDim(repere.dim); }
-    } finally { $("rEnregistrer").disabled = false; }
+    });
   });
-  async function supprimerRepere(r, bouton) {
-    if (bouton.dataset.sur !== "1") { bouton.dataset.sur = "1"; bouton.textContent = "Confirmer"; setTimeout(() => { bouton.dataset.sur = ""; bouton.textContent = "Supprimer"; }, 3000); return; }
-    repereEnCours = null;
+  // Supprimer : un premier clic demande « Confirmer », le second supprime.
+  $("rSupprimer").addEventListener("click", async () => {
+    const b = $("rSupprimer"), r = repereEnCours;
+    if (!r) return;
+    if (b.dataset.sur !== "1") { b.dataset.sur = "1"; b.textContent = "Confirmer"; setTimeout(() => { if (b.dataset.sur === "1") { b.dataset.sur = ""; b.textContent = "Supprimer"; } }, 3000); return; }
+    b.dataset.sur = "";
     $("rErreur").textContent = "";
-    await envoyerRepere({ action: "supprimer", repere: { id: r.id } });
-  }
+    await travail(b, async () => { if (await envoyerRepere({ action: "supprimer", repere: { id: r.id } })) { $("formRepere").hidden = true; repereEnCours = null; } });
+  });
 
   // Après une lecture ratée du monde : à relire aux sondages suivants, de plus en plus espacés.
   let mondeARelire = false, mondeApres = 0, essaisMonde = 0;
@@ -3113,9 +3184,11 @@
     document.querySelector(".haut-dedans").append(poste);
     let dock = null, vu = "";
     function bouton(b) {
-      const n = el("button", { classe: "bouton" + (b.principal ? " principal" : "") + (b.danger ? " danger" : ""), type: "button", texte: b.texte });
-      if (b.desactive || b.occupe) n.disabled = true;
-      if (b.occupe) n.setAttribute("aria-busy", "true");
+      // Roue de l'appli : à côté du texte pour son bouton principal (« Préparation… »), à la place
+      // du texte pour un bouton qui attend une réponse (Accepter, Annuler…).
+      const n = el("button", { classe: "bouton" + (b.principal ? " principal" : "") + (b.danger ? " danger" : "") + (b.occupe ? " occupe" : "") + (b.charge ? " charge" : ""), type: "button", texte: b.texte });
+      if (b.desactive || b.occupe || b.charge) n.disabled = true;
+      if (b.occupe || b.charge) n.setAttribute("aria-busy", "true");
       n.addEventListener("click", () => clic(b.cible));
       return n;
     }
