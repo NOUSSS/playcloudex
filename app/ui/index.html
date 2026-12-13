@@ -482,7 +482,6 @@
   /* ---------- onglet Joueurs ---------- */
   .vue-joueurs { display: flex; flex-direction: column; gap: 16px; }
   .jr-haut { display: flex; align-items: flex-start; gap: 16px; }
-  .jr-site { flex: none; padding-top: 6px; font-size: var(--t1); line-height: 16px; }
   /* Lecture en cours : la barre prend la place de la phrase sur la source, dans la même case, pour
      que les fiches en dessous ne descendent pas pendant une relecture. */
   .jr-etat { flex: 1; min-width: 0; display: grid; }
@@ -527,31 +526,19 @@
   .etiquette { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border: 1px solid var(--bord); border-radius: 3px; font-size: var(--t1); font-weight: 400; line-height: 18px; color: var(--texte-2); }
   .statut { font-size: var(--t1); line-height: 16px; color: var(--texte-2); }
   .statut b { color: var(--ok); }
-  .jauges { display: flex; flex-direction: column; gap: 4px; }
-  .jauge { display: flex; align-items: center; gap: 8px; }
-  .icones { display: flex; }
-  .icones.inverse { flex-direction: row-reverse; }
-  .icones span { position: relative; width: 16px; height: 18px; flex: none; }
-  .icones img { position: absolute; left: 0; top: 0; width: 18px; height: 18px; image-rendering: pixelated; }
-  .xp { display: flex; align-items: center; gap: 8px; }
-  .xp .barre-xp { position: relative; width: 182px; height: 10px; flex: none; }
-  .xp .barre-xp img { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
-  .xp b { min-width: 22px; font: 700 16px var(--ui); color: #80ff20; text-shadow: 2px 0 #000, -2px 0 #000, 0 2px #000, 0 -2px #000; }
   .lieux { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 4px 16px; font-size: var(--t1); line-height: 16px; }
   .lieux .k { color: var(--texte-2); }
   .lieux button { padding: 0; border: 0; background: none; font: var(--t1)/16px var(--mono); text-align: left; text-decoration: underline dotted transparent;
     text-underline-offset: 3px; transition: text-decoration-color .12s; }
   .lieux button:hover { text-decoration-color: var(--texte-2); }
-  .effets { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: var(--t1); line-height: 16px; color: var(--texte-2); }
   .panneau { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px; }
   .bloc { display: flex; flex-direction: column; gap: 8px; }
   .bloc.large { width: 100%; }
   .bloc > h4 { font-size: var(--t1); line-height: 16px; font-weight: 600; color: var(--texte-2); }
   .bloc > h4 span { margin-left: 8px; color: var(--texte); }
 
-  /* Cases d'objets : à l'interface pour Sons of the Forest… */
+  /* Cases d'objets (Sons of the Forest). */
   .grille-inv { display: grid; grid-template-columns: repeat(9, 40px); gap: 4px; }
-  .grille-inv.equipement { grid-template-columns: repeat(5, 40px); }
   .slot-inv { position: relative; width: 40px; height: 40px; display: grid; place-items: center; background: var(--puits); border: 1px solid var(--filet); border-radius: var(--r); }
   .slot-inv.choisi { border-color: var(--texte); }
   .slot-inv .objet { position: relative; width: 32px; height: 32px; }
@@ -565,39 +552,7 @@
   .reflet { position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(-45deg, rgba(160, 90, 255, 0) 0 10px, rgba(185, 120, 255, .55) 16px, rgba(160, 90, 255, 0) 22px 32px);
     background-size: 64px 64px; mix-blend-mode: screen; -webkit-mask-size: 100% 100%; animation: reflet 2.6s linear infinite; }
   @keyframes reflet { from { background-position: 0 0; } to { background-position: -64px -64px; } }
-  /* … et comme en jeu pour l'inventaire de Minecraft : panneau gris clair, cases creusées. */
-  .inv-mc { padding: 8px 10px 10px; gap: 4px; background: #c6c6c6; border-radius: 3px; box-shadow: inset 2px 2px 0 #fff, inset -2px -2px 0 #555, 0 0 0 2px #000; }
-  .inv-mc > h4 { font: 400 14px/18px var(--pixel); color: #404040; }
-  .inv-mc .grille-inv { grid-template-columns: repeat(9, 36px); gap: 0; }
-  .inv-mc .grille-inv.equipement { grid-template-columns: repeat(5, 36px); }
-  .inv-mc .grille-inv.barre-objets { margin-top: 8px; }
-  .inv-mc .slot-inv { width: 36px; height: 36px; background: #8b8b8b; border: 0; border-radius: 0; box-shadow: inset 2px 2px 0 #373737, inset -2px -2px 0 #fff; }
-  .inv-mc .slot-inv.choisi { z-index: 1; outline: 2px solid #fff; outline-offset: 0; }
-  .inv-mc .slot-inv .fond { opacity: .45; }
-  .prive { position: relative; width: max-content; }
-  .prive .grille-inv { filter: blur(3px); opacity: .6; }
-  .prive > .voile { position: absolute; inset: 0; display: grid; place-items: center; font: 600 14px var(--pixel); color: #404040; }
 
-  .chiffres { width: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 0 24px; }
-  .chiffre { display: flex; flex-direction: column; padding: 8px 0; border-top: 1px solid var(--filet); }
-  .chiffre b { font-size: var(--t3); line-height: 24px; }
-  .chiffre span { font-size: var(--t1); line-height: 16px; color: var(--texte-2); }
-  .tops { width: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px 24px; }
-  .top-ligne { display: flex; align-items: center; gap: 8px; height: 28px; font-size: var(--t1); }
-  .top-ligne img, .top-ligne .rien { width: 24px; height: 24px; flex: none; }
-  .top-ligne .nom { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .resume-progres { width: 100%; color: var(--texte-2); }
-  .resume-progres b { color: var(--texte); }
-  .categorie { width: 100%; display: flex; flex-direction: column; gap: 8px; }
-  .categorie h4 { font-size: var(--t1); line-height: 16px; font-weight: 600; color: var(--texte-2); }
-  .categorie h4 span { margin-left: 4px; color: var(--texte); }
-  .avances { display: flex; flex-wrap: wrap; gap: 4px; }
-  .avance { position: relative; width: 44px; height: 44px; display: grid; place-items: center; }
-  .avance > img.cadre { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
-  .avance > img.icone { position: relative; width: 26px; height: 26px; }
-  .avance.non > img.icone { opacity: .7; }
-  .avance .part { position: absolute; right: -2px; bottom: -3px; padding: 0 3px; background: var(--puits); color: var(--attente); font-size: 11px; font-weight: 600; line-height: 14px; }
-  .avance.sans-cadre { background: var(--puits); border: 1px solid var(--filet); border-radius: var(--r); }
 
   /* Infobulle : à l'interface, ou comme en jeu sur ce qui vient de Minecraft (.mc). */
   .bulle { position: fixed; z-index: 50; max-width: 340px; padding: 8px 12px; background: var(--choisi); border: 1px solid var(--bord); border-radius: var(--r);
@@ -898,7 +853,6 @@
             <div class="barre"><i id="jrProgBarre"></i></div>
           </div>
         </div>
-        <button class="lien jr-site mc-seul" id="jrSite" hidden>Voir les stats et le stuff sur le site</button>
         <button class="bouton petit" id="jrActualiser">Actualiser</button>
       </div>
       <div class="alerte" id="jrErreur" hidden><p></p></div>
@@ -1765,8 +1719,8 @@
 
   function afficherAdresses(e) {
     const page = pageServeur(e);
-    $("btnPageServeur").hidden = $("jrSite").hidden = !page;
-    $("btnPageServeur").dataset.url = $("jrSite").dataset.url = page || "";
+    $("btnPageServeur").hidden = !page;
+    $("btnPageServeur").dataset.url = page || "";
     $("btnPageServeur").title = page ? "Ouvrir " + page.replace(/^https:\/\//, "") + " : joueurs, classements et stuff, sans code" : "";
     const a = e.serveur.adresses || {};
     const javaChange = e.java && a.playitJava && e.java !== a.playitJava;
@@ -1861,8 +1815,8 @@
       const ligne = document.createElement("button");
       ligne.className = "joueur";
       const page = pageServeur(etat);
-      ligne.title = page ? "Sa fiche sur le site" : "Voir sa fiche";
-      ligne.addEventListener("click", () => page ? envoyer({ action: "lien", url: page + "#joueur/" + nomDansLien(nom) }) : ouvrirFiche(nom));
+      if (page) ligne.title = "Sa fiche sur le site";
+      ligne.addEventListener("click", () => { if (page) envoyer({ action: "lien", url: page + "#joueur/" + nomDansLien(nom) }); });
       const b = document.createElement("span");
       b.textContent = nom.replace(/^\./, "");
       ligne.append(avatar(nom), b);
@@ -2529,7 +2483,7 @@
   $("btnCreer").addEventListener("click", ouvrirCreation);
   $("creaForm").addEventListener("submit", lancerCreation);
   $("creaAnnuler").addEventListener("click", fermerCreation);
-  for (const id of ["btnPageServeur", "jrSite"]) $(id).addEventListener("click", (ev) => { if (ev.currentTarget.dataset.url) envoyer({ action: "lien", url: ev.currentTarget.dataset.url }); });
+  $("btnPageServeur").addEventListener("click", (ev) => { if (ev.currentTarget.dataset.url) envoyer({ action: "lien", url: ev.currentTarget.dataset.url }); });
   $("creaCluf").addEventListener("click", () => envoyer({ action: "lien", url: "https://aka.ms/MinecraftEULA" }));
   $("creaNom").addEventListener("input", () => {
     if (!idModifie) $("creaId").value = slug($("creaNom").value);
@@ -2873,11 +2827,9 @@
   // le dossier du serveur quand ce PC héberge, sinon le dernier monde envoyé au cloud. Icônes,
   // skins et images du jeu sont dans app\cache, servi sous https://cache.survie/.
   const CACHE = "https://cache.survie/";
-  const DIMENSIONS = { "minecraft:overworld": "Monde normal", "minecraft:the_nether": "Nether", "minecraft:the_end": "L’End" };
-  const MODES = ["Survie", "Créatif", "Aventure", "Spectateur"];
   let onglet = "serveur";
   let fiches = null, fichesServeur = null;   // dernière lecture de l'appli, et de quel serveur
-  let joueurChoisi = null, nomVoulu = null, sousOnglet = "inventaire";
+  let joueurChoisi = null;
   const PARTIE = "sotf:partie";   // joueurChoisi : « La partie » de Sons of the Forest
   let majMondeVue = null, majPersosVue = null;
 
@@ -2895,11 +2847,6 @@
   }
   const nombre = (n) => Math.round(Number(n) || 0).toLocaleString("fr-FR");
   const sansPoint = (nom) => String(nom || "").replace(/^\./, "");
-  function duree(ticks) {
-    const s = Math.floor((ticks || 0) / 20);
-    const j = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
-    return j ? j + " j " + h + " h" : h ? h + " h " + String(m).padStart(2, "0") : m + " min";
-  }
   function jour(ms) {
     const d = new Date(ms), options = { day: "numeric", month: "long" };
     if (d.getFullYear() !== new Date().getFullYear()) options.year = "numeric";
@@ -3055,13 +3002,6 @@
   }
   $("jrActualiser").addEventListener("click", () => envoyer({ action: "joueurs", forcer: true }));
 
-  // Depuis la liste des joueurs connectés : sa fiche.
-  function ouvrirFiche(nom) {
-    nomVoulu = nom;
-    joueurChoisi = null;
-    choisirOnglet("joueurs");
-  }
-
   // À chaque état : autre serveur (fiches à jeter) ou nouveau monde dans le cloud (à relire).
   function suivreJoueurs(e) {
     if (fichesServeur && e.serveur && e.serveur.id !== fichesServeur) {
@@ -3143,11 +3083,6 @@
       : "La partie n’est pas encore dans le cloud : le premier qui l’héberge l’y met.";
     $("jrCorps").hidden = !f || (!joueurs.length && !avecPartie);
     if (!f || (!joueurs.length && !avecPartie)) return;
-    if (nomVoulu) {
-      const voulu = joueurs.find((j) => j.nom.toLowerCase() === nomVoulu.toLowerCase());
-      if (voulu) joueurChoisi = voulu.uuid;
-      nomVoulu = null;
-    }
     if (!joueurs.some((j) => j.uuid === joueurChoisi) && !(avecPartie && joueurChoisi === PARTIE)) {
       const moi = joueurs.find((j) => etat.pseudo && sansPoint(j.nom).toLowerCase() === etat.pseudo.toLowerCase());
       joueurChoisi = (moi || joueursTries()[0] || { uuid: PARTIE }).uuid;
@@ -3214,108 +3149,6 @@
     if (fiches.jeu === "sotf" && fiches.partie && joueurChoisi === PARTIE) { fichePartieSotf(zone, fiches.partie); return; }
     if (!j) return;
     if (fiches.jeu === "sotf") { ficheSotf(zone, j); return; }
-    const present = enLigne().has(j.nom.toLowerCase());
-
-    // En-tête : corps, nom, vie, faim, armure, expérience, où il est.
-    const haut = elt("div", "fiche-haut");
-    const cadre = elt("span", "case");
-    if (j.corps) cadre.append(image(j.corps, "corps"));
-    else cadre.append(tete(j));
-    const infos = elt("div", "fiche-infos");
-    const h3 = elt("h3", "", sansPoint(j.nom));
-    if (j.bedrock) h3.append(elt("span", "etiquette bedrock", "Bedrock"));
-    if (j.mode) h3.append(elt("span", "etiquette", MODES[j.mode] || ""));
-    const statut = elt("div", "statut");
-    if (present) statut.append(elt("b", "", "En ligne"));
-    else if (j.derniere) statut.append("Vu pour la dernière fois " + quand(j.derniere));
-    if (j.premiere) statut.append((statut.childNodes.length ? " · " : "") + "Arrivé le " + jour(j.premiere));
-    if (j.stats && j.stats.custom && j.stats.custom.play_time) statut.append(" · " + duree(j.stats.custom.play_time) + " de jeu");
-    infos.append(h3, statut, jauges(j), lieux(j));
-    if (j.effets && j.effets.length) {
-      const ef = elt("div", "effets");
-      for (const e of j.effets) {
-        const s = e.duree < 0 ? "∞" : Math.floor(e.duree / 1200) + ":" + String(Math.floor(e.duree / 20) % 60).padStart(2, "0");
-        ef.append(elt("span", "", e.nom + (e.niveau > 1 ? " " + (["", "I", "II", "III", "IV", "V"][e.niveau] || e.niveau) : "") + " (" + s + ")"));
-      }
-      infos.append(ef);
-    }
-    haut.append(cadre, infos);
-
-    const choix = elt("div", "onglets sous");
-    choix.setAttribute("role", "tablist");
-    const panneau = elt("div", "panneau");
-    const vues = [["inventaire", "Inventaire"], ["stats", "Statistiques"], ["progres", "Progrès"]];
-    for (const [id, nom] of vues) {
-      const b = elt("button", "onglet" + (sousOnglet === id ? " actif" : ""), nom);
-      b.setAttribute("role", "tab");
-      b.setAttribute("aria-selected", sousOnglet === id);
-      b.addEventListener("click", () => { sousOnglet = id; afficherFiche(); });
-      choix.append(b);
-    }
-    if (sousOnglet === "stats") panneauStats(panneau, j);
-    else if (sousOnglet === "progres") panneauProgres(panneau, j);
-    else panneauInventaire(panneau, j);
-    zone.append(haut, choix, panneau);
-  }
-
-  // Rangée d'icônes du jeu (cœurs, cuisses de poulet, plastrons) : valeur en demi-icônes.
-  function icones(total, valeur, plein, moitie, vide, inverse) {
-    const r = elt("span", "icones" + (inverse ? " inverse" : ""));
-    for (let i = 0; i < total; i++) {
-      const s = elt("span");
-      s.append(image(fiches.gui + vide + ".png"));
-      const v = valeur - 2 * i;
-      if (v >= 2) s.append(image(fiches.gui + plein + ".png"));
-      else if (v === 1) s.append(image(fiches.gui + moitie + ".png"));
-      r.append(s);
-    }
-    return r;
-  }
-
-  function jauges(j) {
-    const z = elt("div", "jauges");
-    const vie = Math.ceil(j.vie), max = Math.max(1, Math.round(j.vieMax || 20));
-    const ligne = (contenu, texte, titre) => {
-      const l = elt("div", "jauge");
-      if (contenu) l.append(contenu);
-      l.append(elt("small", "", texte));
-      if (titre) l.title = titre;
-      z.append(l);
-    };
-    const gui = !!fiches.gui;
-    ligne(gui ? icones(Math.ceil(max / 2), vie, "coeur", "coeur-moitie", "coeur-vide") : null,
-      "Vie " + String(Math.round(j.vie * 10) / 10).replace(".", ",") + " / " + max);
-    ligne(gui ? icones(10, j.faim, "faim", "faim-moitie", "faim-vide", true) : null,
-      "Faim " + j.faim + " / 20", "Saturation : " + String(j.saturation).replace(".", ","));
-    if (j.armure > 0) ligne(gui ? icones(10, j.armure, "armure", "armure-moitie", "armure-vide") : null, "Armure " + j.armure);
-    const xp = elt("div", "xp");
-    if (gui) {
-      const barre = elt("span", "barre-xp");
-      const p = image(fiches.gui + "xp-barre.png");
-      p.style.clipPath = "inset(0 " + (100 - Math.min(100, Math.max(0, j.xp * 100))) + "% 0 0)";
-      barre.append(image(fiches.gui + "xp-fond.png"), p);
-      xp.append(barre);
-    }
-    xp.append(elt("b", "", j.niveau));
-    xp.append(elt("small", "", "niveau" + (j.niveau > 1 ? "x" : "")));
-    z.append(xp);
-    return z;
-  }
-
-  function lieux(j) {
-    const z = elt("div", "lieux");
-    const ajouter = (k, l) => {
-      if (!l || !l.pos || l.pos.length < 3) return;
-      const pos = l.pos.map((x) => Math.floor(x));
-      const b = elt("button", "", (DIMENSIONS[l.dimension] || String(l.dimension || "").replace(/^minecraft:/, "")) + " · X " + pos[0] + "  Y " + pos[1] + "  Z " + pos[2]);
-      b.title = "Copier les coordonnées";
-      b.addEventListener("click", () => { envoyer({ action: "copier", texte: pos.join(" ") }); toast(pos.join(" ") + " copié"); });
-      z.append(elt("span", "k", k), b);
-    };
-    ajouter("Position", { dimension: j.dimension, pos: j.pos });
-    ajouter("Réapparition", j.lit);
-    ajouter("Dernière mort", j.mort);
-    return z;
   }
 
   // ---- Sons of the Forest (JoueursSotf.cs) : le personnage gardé avec la partie de chaque joueur
@@ -3861,119 +3694,6 @@
     b.style.top = Math.max(6, y) + "px";
   }
   function cacherBulle() { $("bulle").hidden = true; }
-
-  function grille(objets, debut, fin, classe, choisi) {
-    const g = elt("div", "grille-inv" + (classe ? " " + classe : ""));
-    for (let i = debut; i < fin; i++) g.append(caseObjet(objets.find((o) => o.slot === i), { choisi: i === choisi }));
-    return g;
-  }
-
-  function panneauInventaire(p, j) {
-    const eq = j.equipement || {};
-    // Comme dans le jeu : panneaux gris clair, cases creusées, titres en lettres pixel.
-    const blocEq = elt("div", "bloc inv-mc");
-    const ge = elt("div", "grille-inv equipement");
-    for (const [cle, fond, titre] of [["head", "case-casque", "Tête"], ["chest", "case-plastron", "Torse"], ["legs", "case-jambieres", "Jambes"],
-      ["feet", "case-bottes", "Pieds"], ["offhand", "case-bouclier", "Seconde main"]])
-      ge.append(caseObjet(eq[cle], { fond, titre }));
-    blocEq.append(elt("h4", "", "Équipement"), ge);
-
-    const inv = j.inventaire || [];
-    const blocInv = elt("div", "bloc inv-mc");
-    blocInv.append(elt("h4", "", "Inventaire"), grille(inv, 9, 36), grille(inv, 0, 9, "barre-objets", j.selection));
-
-    // Le coffre de l'Ender reste privé : l'appli ne lit pas son contenu, la grille est vide et floue.
-    const blocEnder = elt("div", "bloc inv-mc");
-    const prive = elt("div", "prive");
-    prive.append(grille([], 0, 27), elt("div", "voile", "Contenu privé"));
-    blocEnder.append(elt("h4", "", "Coffre de l’Ender"), prive);
-    p.append(blocEq, blocInv, blocEnder);
-  }
-
-  function panneauStats(p, j) {
-    const s = j.stats;
-    if (!s) { p.append(elt("p", "vide", "Pas de statistiques pour ce joueur.")); return; }
-    const c = s.custom || {}, t = s.totaux || {};
-    const chiffres = elt("div", "chiffres");
-    const ajouter = (valeur, libelle, toujours) => {
-      if (!toujours && !valeur) return;
-      const d = elt("div", "chiffre");
-      d.append(elt("b", "", valeur), elt("span", "", libelle));
-      chiffres.append(d);
-    };
-    const n = (x) => x ? nombre(x) : 0;
-    ajouter(duree(c.play_time), "Temps de jeu", true);
-    ajouter(nombre(c.deaths), "Morts", true);
-    if (c.time_since_death) ajouter(duree(c.time_since_death), "Depuis la dernière mort", true);
-    ajouter(String(Math.round((t.distance || 0) / 10000) / 10).replace(".", ",") + " km", "Distance parcourue", true);
-    ajouter(n(c.mob_kills), "Créatures tuées");
-    ajouter(n(c.player_kills), "Joueurs tués");
-    ajouter(n(t.mines), "Blocs minés");
-    ajouter(n(t.fabriques), "Objets fabriqués");
-    ajouter(c.damage_dealt ? nombre(c.damage_dealt / 20) : 0, "Dégâts infligés (cœurs)");
-    ajouter(c.damage_taken ? nombre(c.damage_taken / 20) : 0, "Dégâts subis (cœurs)");
-    ajouter(n(c.jump), "Sauts");
-    ajouter(n(c.sleep_in_bed), "Nuits dans un lit");
-    ajouter(n(c.fish_caught), "Poissons pêchés");
-    ajouter(n(c.animals_bred), "Animaux élevés");
-    ajouter(n(c.traded_with_villager), "Échanges avec des villageois");
-    ajouter(n(c.enchant_item), "Objets enchantés");
-    ajouter(n(c.open_chest), "Coffres ouverts");
-    ajouter(n(t.casses), "Outils cassés");
-
-    const tops = elt("div", "tops");
-    for (const [cle, titre] of [["mines", "Les plus minés"], ["tues", "Créatures tuées"], ["tuePar", "Tué par"], ["utilises", "Les plus utilisés"], ["fabriques", "Les plus fabriqués"]]) {
-      const liste = s[cle] || [];
-      if (!liste.length) continue;
-      const b = elt("div", "bloc");
-      b.append(elt("h4", "", titre));
-      for (const x of liste) {
-        const l = elt("div", "top-ligne");
-        l.append(x.icone ? image(x.icone) : elt("span", "rien"), elt("span", "nom", x.nom), elt("b", "", nombre(x.n)));
-        b.append(l);
-      }
-      tops.append(b);
-    }
-    p.append(chiffres, tops);
-  }
-
-  function panneauProgres(p, j) {
-    const defs = fiches.progresDefs || [];
-    if (!defs.length) { p.append(elt("p", "vide", "Progrès indisponibles (ressources du jeu pas téléchargées).")); return; }
-    const faits = j.progres || {};
-    const total = defs.reduce((s, c) => s + c.progres.length, 0);
-    const obtenus = Object.values(faits).filter((x) => x[0]).length;
-    const resume = elt("p", "resume-progres");
-    resume.append(elt("b", "", obtenus), " progrès obtenus sur ", elt("b", "", total), ". Les progrès secrets n’apparaissent qu’une fois obtenus.");
-    p.append(resume);
-    for (const cat of defs) {
-      const bloc = elt("div", "categorie");
-      const n = cat.progres.filter((x) => faits[x.id] && faits[x.id][0]).length;
-      const h4 = elt("h4", "", cat.titre + " ");
-      h4.append(elt("span", "", n + " / " + cat.progres.length));
-      const zone = elt("div", "avances");
-      for (const a of cat.progres) {
-        const f = faits[a.id];
-        const fait = !!(f && f[0]);
-        if (a.cache && !fait) continue;   // progrès secret : caché tant qu'il n'est pas obtenu, comme en jeu
-        const cadre = { task: "tache", goal: "objectif", challenge: "defi" }[a.cadre] || "tache";
-        const d = elt("span", "avance" + (fait ? "" : " non") + (fiches.gui ? "" : " sans-cadre"));
-        if (fiches.gui) d.append(image(fiches.gui + cadre + (fait ? "" : "-non") + ".png", "cadre"));
-        d.append(a.icone ? image(a.icone, "icone") : elt("span"));
-        if (!fait && f && a.total > 1) d.append(elt("span", "part", f[2] + "/" + a.total));
-        survol(d, () => {
-          const fr = document.createDocumentFragment();
-          fr.append(elt("div", "b-titre" + (a.cadre === "challenge" ? " c-epic" : fait ? " c-uncommon" : ""), a.titre));
-          fr.append(elt("div", a.cadre === "challenge" ? "c-mauve" : "c-vert", a.description));
-          fr.append(elt("div", "c-gris", fait ? "Obtenu " + (f[1] ? quand(f[1]) : "") : f && a.total > 1 ? "Progression : " + f[2] + " / " + a.total : "Pas encore obtenu"));
-          return fr;
-        });
-        zone.append(d);
-      }
-      bloc.append(h4, zone);
-      p.append(bloc);
-    }
-  }
 
   // ---------- actions ----------
   $("btnPrincipal").addEventListener("click", () => {

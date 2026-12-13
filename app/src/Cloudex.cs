@@ -13,8 +13,8 @@
 // Options : --apercu (interface remplie d'exemples, sans rien lancer ; --apercu-sans-adresse : le
 //               serveur Test, sans adresse, avec « Lui donner une adresse » pour l'admin ;
 //               --serveur=creatif : Créatif arrêté, avec « Retirer l'adresse » ; --apercu-joueurs : ouvert sur
-//               l'onglet Joueurs, lu dans serveurs\principal de ce dossier (serveurs\foret avec
-//               --serveur=foret ou --apercu-sotf) ; --serveur=foret : une partie
+//               l'onglet Joueurs d'une partie de Sons of the Forest, lue dans serveurs\foret de ce dossier
+//               (avec --serveur=foret ou --apercu-sotf) ; --serveur=foret : une partie
 //               de Sons of the Forest libre ; --apercu-sotf : la même, hébergée par ce PC, jeu lancé)
 //           --publier-appli (envoie cette version de l'appli dans le cloud : mise à jour pour tous)
 //               (refusé si un fichier indispensable manque ou s'il y a nettement moins de fichiers
@@ -382,7 +382,7 @@ namespace SurvieGifi
         public static readonly string IndexAppli = Path.Combine(App, "index-appli.json");
         public static readonly string VersionAppli = Path.Combine(App, "version-appli.txt");
         public static readonly string CleAdmin = Path.Combine(App, @"src\cle-admin.txt");
-        public static readonly string Cache = Path.Combine(App, "cache");   // onglet Joueurs : ressources du jeu, icônes, skins (voir Joueurs.cs)
+        public static readonly string Cache = Path.Combine(App, "cache");   // onglet Joueurs de Sons of the Forest, réglages lus dans le cloud
         public static readonly string JeuSotf = Path.Combine(App, "sotf-jeu.txt");   // exe de Sons of the Forest vu sur ce PC (bouton « Lancer le jeu »)
         public const string TubePlayitd = @"\\.\pipe\playitd-survie-gifi";
     }
@@ -705,7 +705,7 @@ namespace SurvieGifi
         bool adresseEnCours;                  // l'admin donne une adresse au serveur affiché
         CancellationTokenSource annulAdresse;
 
-        // Onglet Joueurs (voir Joueurs.cs) : dernières fiches lues, et de quel monde
+        // Onglet Joueurs (Sons of the Forest, voir JoueursSotf.cs) : dernières fiches lues, et de quelle partie
         bool joueursEnCours;
         Dictionary<string, object> fiches;
         string fichesServeur;
@@ -2337,10 +2337,10 @@ namespace SurvieGifi
             var foret = new InfosServeur { Id = "foret", Nom = "La forêt", Jeu = "sotf" };
             MesServeurs.Liste.Add(foret);
             etatsAutres["foret"] = Resume(new Dictionary<string, object>());
-            // --apercu-joueurs : ouvert sur l'onglet Joueurs, lu dans serveurs\<id> de ce dossier.
+            // --apercu-joueurs : ouvert sur l'onglet Joueurs d'une partie de Sons of the Forest, lue dans serveurs\<id> de ce dossier.
             Action ongletJoueurs = () =>
             {
-                if (args.Contains("--apercu-joueurs")) Poster(new Dictionary<string, object> { { "type", "onglet" }, { "nom", "joueurs" } });
+                if (args.Contains("--apercu-joueurs") && EstSotf) Poster(new Dictionary<string, object> { { "type", "onglet" }, { "nom", "joueurs" } });
             };
             if (args.Contains("--apercu-sotf"))
             {
@@ -3587,7 +3587,8 @@ namespace SurvieGifi
 
         async void ChargerJoueurs(bool forcer)
         {
-            if (actuel == null) return;
+            // Sons of the Forest seulement : les fiches des joueurs de Minecraft et de Palworld sont sur le site.
+            if (actuel == null || !EstSotf) return;
             if (joueursEnCours) { joueursRedemandes = true; return; }
             var s = actuel;
             bool sotf = EstSotf;
@@ -3642,7 +3643,7 @@ namespace SurvieGifi
                         }
                         catch { }   // sans eux : ceux qui ont hébergé
                     }
-                    return sotf ? FichesSotf.Lire(ici, arbre, m, progression, rejoints, s.Code) : FichesJoueurs.Lire(ici, arbre, m, progression);
+                    return FichesSotf.Lire(ici, arbre, m, progression, rejoints, s.Code);
                 });
                 if (s != actuel) return;
                 d["source"] = dossierLocal ? "local" : "cloud";
