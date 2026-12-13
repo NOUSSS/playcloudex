@@ -96,6 +96,90 @@ for (const chemin of ["/test", "/pal"]) {
   await fermer(p);
 }
 
+// ---------- pannes passagères et fiche introuvable (plan 015) ----------
+{
+  // La carte et les progrès échouent une fois : ils reviennent au sondage suivant.
+  etat.echecs["/api/carte"] = 1; etat.echecs["/api/progres"] = 1;
+  let p = await ouvrir("/test");
+  await sonder(p);
+  let r = await p.evaluate(() => ({ carte: !document.querySelector("#carte").hidden, progres: !document.querySelector("#progres").hidden, forme: JSON.parse(localStorage.getItem("cloudex-forme-test") || "{}").carte }));
+  verifie("carte et progrès en panne une fois : revenus au sondage suivant", r.carte && r.progres, r);
+  verifie("carte en panne : « pas de carte » n'est pas retenu dans le navigateur", r.forme !== false, r);
+  await fermer(p);
+
+  // Les joueurs échouent une fois : à leur retour, les progrès portent leurs noms.
+  etat.echecs["/api/joueurs"] = 1;
+  p = await ouvrir("/test");
+  r = await p.evaluate(() => ({ visible: !document.querySelector("#progres").hidden, comptes: document.querySelector("#categoriesProgres").textContent }));
+  verifie("joueurs en panne : pas de progrès à « 0/15 » en attendant", !r.visible || !/ 0\/15/.test(r.comptes), r);
+  await sonder(p); await sonder(p);
+  r = await p.evaluate(() => ({ cartes: document.querySelectorAll("#cartes > li:not(.squelette)").length, visible: !document.querySelector("#progres").hidden, comptes: document.querySelector("#categoriesProgres").textContent }));
+  verifie("joueurs revenus : les progrès sont redessinés avec eux", r.cartes === 12 && r.visible && /Minecraft 1\/15/.test(r.comptes), r);
+  await capture(p, "015-progres-apres-le-retour-des-joueurs", "#progres");
+  await fermer(p);
+
+  // Le serveur ne répond pas au premier affichage : la page le dit, puis se remplit toute seule.
+  etat.echecs["/api/serveur"] = 99;
+  p = await ouvrir("/test");
+  r = await p.evaluate(() => document.querySelector("#etatSous").textContent.trim());
+  verifie("serveur sans réponse au premier affichage : la page le dit", r === "Pas de réponse", r);
+  await capture(p, "015-serveur-sans-reponse");
+  etat.echecs["/api/serveur"] = 0;
+  await sonder(p); await p.waitForTimeout(800);
+  r = await p.evaluate(() => ({ cartes: document.querySelectorAll("#cartes > li:not(.squelette)").length, sous: document.querySelector("#etatSous").textContent }));
+  verifie("serveur revenu : la page se remplit, le message s'en va", r.cartes === 12 && !/réponse/.test(r.sous), r);
+  await fermer(p);
+
+  // Monde Palworld illisible : un message juste, pas de squelettes qui restent.
+  etat.palIllisible = true;
+  p = await ouvrir("/pal");
+  await sonder(p);
+  r = await p.evaluate(() => ({ texte: document.querySelector("#joueursVide").textContent, squelettes: [...document.querySelectorAll("#page .squelette")].filter((x) => x.offsetParent).length }));
+  verifie("monde Palworld illisible : message sans promesse d'un essai « dans un moment »", /monde n’a pas pu être lu/.test(r.texte) && !/dans un moment/.test(r.texte), r);
+  verifie("monde Palworld illisible : aucun squelette ne reste", r.squelettes === 0, r);
+  await capture(p, "015-palworld-illisible");
+  etat.palIllisible = false;
+  await fermer(p);
+
+  // Fiche d'un joueur qui n'existe pas : ni squelette, ni chiffres d'un autre.
+  const fiche = (p) => p.evaluate(() => { const vus = (s) => [...document.querySelectorAll(s)].filter((x) => x.offsetParent).length;
+    return { nom: document.querySelector("#ficheNom").textContent, titre: document.title, squelettes: vus("#fiche .squelette") + vus("#fiche .ebauche"),
+      reste: ["fichePuces", "ficheTuiles", "vueStuff", "vueInventaire", "vueStats", "vueProgres"].map((id) => document.getElementById(id)).filter((x) => x.offsetParent && x.textContent.trim()).map((x) => x.id) }; });
+  const propre = (r) => r.nom === "Joueur introuvable" && r.squelettes === 0 && !r.reste.length && !/Kenzo|Jean Michel/.test(r.titre);
+  p = await ouvrir("/test#joueur/" + uuid(99));
+  r = await fiche(p);
+  verifie("Minecraft, joueur introuvable (lien direct) : pas de squelette", propre(r), r);
+  await fermer(p);
+  p = await ouvrir("/test#joueur/" + uuid(2));
+  await p.locator("#ongletStats").click();
+  await p.evaluate((u) => { location.hash = "#joueur/" + u; }, uuid(99));
+  await p.waitForTimeout(600);
+  r = await fiche(p);
+  verifie("Minecraft, joueur introuvable après la fiche d'un autre : rien de l'autre", propre(r), r);
+  await capture(p, "015-fiche-introuvable-minecraft");
+  await p.evaluate((u) => { location.hash = "#joueur/" + u; }, uuid(2));
+  await p.waitForTimeout(900);
+  r = await p.evaluate(() => ({ nom: document.querySelector("#ficheNom").textContent, onglets: !!document.querySelector("#fiche .sous-onglets").offsetParent, corps: !!document.querySelector("#ficheCorps img") && !!document.querySelector("#ficheCorps").offsetParent, cases: document.querySelectorAll("#vueStuff .slot").length }));
+  verifie("puis une vraie fiche : elle revient entière", r.nom === "Kenzo" && r.onglets && r.corps && r.cases > 30, r);
+  await fermer(p);
+  p = await ouvrir("/pal#joueur/" + "1".repeat(32));
+  await p.evaluate(() => { location.hash = "#joueur/" + "9".repeat(32); });
+  await p.waitForTimeout(600);
+  r = await fiche(p);
+  verifie("Palworld, joueur introuvable après la fiche d'un autre : rien de l'autre", propre(r), r);
+  await capture(p, "015-fiche-introuvable-palworld");
+  await fermer(p);
+  // Les joueurs sont en panne : ce n'est pas « introuvable », la fiche attend puis s'affiche.
+  etat.echecs["/api/joueurs"] = 1;
+  p = await ouvrir("/test#joueur/" + uuid(2));
+  r = await p.evaluate(() => document.querySelector("#ficheNom").textContent);
+  verifie("fiche pendant une panne des joueurs : pas « introuvable »", r !== "Joueur introuvable", r);
+  await sonder(p); await sonder(p);
+  r = await p.evaluate(() => document.querySelector("#ficheNom").textContent);
+  verifie("fiche après la panne : le joueur s'affiche", r === "Kenzo", r);
+  await fermer(p);
+}
+
 // ---------- fin des cas (chaque plan ajoute les siens au-dessus de cette ligne) ----------
 await nav.close();
 serveur.close();

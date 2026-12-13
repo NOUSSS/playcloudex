@@ -1296,7 +1296,7 @@
     if (!j) { squelettesJoueurs(); return; }
     const cartesSquelette = !!cartes.querySelector(".squelette"), classementsSquelette = !!$("listeClassements").querySelector(".squelette");
     const rien = (texte) => { cartes.replaceChildren(); $("listeClassements").replaceChildren(); $("classements").hidden = true; vide.hidden = false; vide.textContent = texte; };
-    if (j.erreur) { rien("Les joueurs n’ont pas pu être lus. Nouvel essai dans un moment."); return; }
+    if (j.erreur) { rien((j.erreur === "lecture" ? "Le monde n’a pas pu être lu. Nouvel essai au prochain envoi du monde." : "Les joueurs n’ont pas pu être lus. Nouvel essai dans un moment.")); return; }
     retenir("joueurs", j.joueurs.length);
     if (!j.joueurs.length) { rien(d.generation ? "Personne n’a encore joué ici." : "Ce serveur n’a encore jamais été hébergé."); return; }
     vide.hidden = true;
@@ -1515,15 +1515,29 @@
     dessinerStuff(null, j);
   }
 
+  // Le lien ne mène à aucun joueur de ce monde : la fiche le dit, sans squelette ni chiffres d'un autre.
+  function ficheIntrouvable() {
+    if ($("fiche").hidden) animer($("fiche"));
+    $("page").hidden = true; $("fiche").hidden = false;
+    document.querySelector(".onglets").hidden = true;
+    document.querySelector("#fiche .sous-onglets").hidden = $("ficheCorps").hidden = true;
+    document.title = d.nom + " · Cloudex";
+    $("ficheNom").textContent = "Joueur introuvable";
+    $("ficheLigne").textContent = joueurs && joueurs.erreur ? "Le monde n’a pas pu être lu." : "Ce lien ne mène à aucun joueur de ce serveur.";
+    for (const id of ["fichePuces", "ficheTuiles", "vueStuff", "vueInventaire", "vueStats", "vueProgres"]) $(id).replaceChildren();
+  }
+
   let ficheOuverte = null;
   async function ouvrirFiche(uuid) {
     // Même joueur (nouvelle sauvegarde du monde) : la page reste où elle est.
     if (ficheOuverte !== uuid) { ficheOuverte = uuid; window.scrollTo(0, 0); }
+    document.querySelector("#fiche .sous-onglets").hidden = $("ficheCorps").hidden = false;
     if (d.jeu === "palworld") { ouvrirFichePal(uuid); return; }
     // L'appli ouvre la fiche par le pseudo (#joueur/<pseudo>) : elle ne connaît pas l'UUID.
     const sans = (t) => String(t).replace(/^\./, "").toLowerCase();
     const j = joueurs && !joueurs.erreur && (joueurs.joueurs.find((x) => x.uuid === uuid) || joueurs.joueurs.find((x) => sans(x.nom) === sans(uuid)));
-    if (!j) { montrerFiche(null); if (joueurs) $("ficheNom").textContent = "Joueur introuvable"; return; }
+    // Joueurs pas encore lus, ou en panne (ils seront relus) : la fiche attend en squelette.
+    if (!j) { if (joueurs && !joueurs.erreur) ficheIntrouvable(); else montrerFiche(null); return; }
     montrerFiche(j);
     const nom = j.nom.replace(/^\./, "");
     document.title = nom + " · " + d.nom + " · Cloudex";
@@ -1668,7 +1682,7 @@
   function dessinerProgres() {
     const liste = $("listeProgres");
     liste.replaceChildren();
-    if (!progres || !joueurs || d.jeu === "sotf") { $("progres").hidden = true; return; }
+    if (!progres || !joueurs || joueurs.erreur || d.jeu === "sotf") { $("progres").hidden = true; return; }
     // Par catégorie : ce qui est visible (caché seulement si fait) et ce qui est fait.
     const parCat = new Map(CATEGORIES.map(([c]) => [c, { tous: [], faits: 0 }]));
     for (const [id, , cadre, cache] of LISTE_PROGRES) {
@@ -1887,7 +1901,9 @@
 
   function dessinerCarteTout() {
     const c = carteDonnees;
-    if (!c || d.jeu === "sotf") { $("carte").hidden = true; if (d.jeu !== "sotf" && d.generation) retenir("carte", false); return; }
+    // Pas de carte lue (panne passagère) : rien n'est retenu dans le navigateur, la place de la carte
+    // reste prévue à la prochaine visite.
+    if (!c || d.jeu === "sotf") { $("carte").hidden = true; return; }
     $("carte").hidden = false;
     retenir("carte", true);
     // Les trois dimensions, toujours : un onglet vide dit que personne n'y est allé.
@@ -2009,10 +2025,14 @@
     await envoyerRepere({ action: "supprimer", repere: { id: r.id } });
   }
 
+  // Après une lecture ratée du monde : à relire aux sondages suivants, de plus en plus espacés.
+  let mondeARelire = false, mondeApres = 0, essaisMonde = 0;
   async function chargerMonde() {
     if (d.jeu === "palworld") {
-      // Palworld : tout est dans /api/joueurs (carte, guilde, Paldex).
+      // Palworld : tout est dans /api/joueurs (carte, guilde, Paldex). Joueurs pas lus : la carte et
+      // le Paldex s'en vont, au lieu de garder leurs squelettes.
       mondeLu = true;
+      $("carte").hidden = $("progres").hidden = !!(joueurs && joueurs.erreur);
       dessinerCartePal(); dessinerPaldex();
       return;
     }
@@ -2021,10 +2041,25 @@
       if (!mondeLu) { mondeLu = true; dessinerProgres(); dessinerCarteTout(); if (joueurs && !joueurs.erreur) dessinerJoueurs(); }
       return;
     }
-    if (cleMonde === d.generation) return;
-    cleMonde = d.generation;
-    const [p, c] = await Promise.all([lire("progres").catch(() => null), lire("carte").catch(() => null), chargerLangue()]);
-    progres = p; carteDonnees = c; mondeLu = true;
+    if (cleMonde === d.generation) {
+      // Même monde, joueurs relus (ils reviennent après une panne) : progrès et carte portent leurs noms.
+      if (mondeLu) { dessinerProgres(); dessinerCarteTout(); }
+      return;
+    }
+    if (Date.now() < mondeApres) return;
+    const generation = d.generation;
+    cleMonde = generation;
+    mondeARelire = false;
+    let rate = false;
+    const essai = (route) => lire(route).catch(() => { rate = true; return null; });
+    const [p, c] = await Promise.all([essai("progres"), essai("carte"), chargerLangue()]);
+    // Lecture ratée : ce monde reste à lire. Nouvel essai au sondage suivant, puis 15 s, 45 s… 5 min au plus.
+    if (rate) { if (cleMonde === generation) cleMonde = null; mondeARelire = true; mondeApres = Date.now() + Math.min(300000, 15000 * (2 ** essaisMonde++ - 1)); }
+    else essaisMonde = 0;
+    // Ce qui n'a pas pu être relu garde sa dernière version.
+    if (p) progres = p;
+    if (c) carteDonnees = c;
+    mondeLu = true;
     vue.ajustee = {};
     dessinerProgres();
     dessinerCarteTout();
@@ -2597,7 +2632,11 @@
     document.querySelector(".onglets").hidden = true;
     const j = joueurs && !joueurs.erreur && joueurs.joueurs.find((x) => x.uuid === uid || x.nom.toLowerCase() === String(uid).toLowerCase());
     $("ficheCorps").className = "corps pal";
-    if (!j) { $("ficheNom").replaceChildren(joueurs ? "Joueur introuvable" : barre("180px")); $("ficheCorps").replaceChildren(); return; }
+    if (!j) {
+      if (joueurs && joueurs.erreur !== true) ficheIntrouvable();
+      else { $("ficheNom").replaceChildren(barre("180px")); $("ficheCorps").replaceChildren(); }
+      return;
+    }
     document.title = j.nom + " · " + d.nom + " · Cloudex";
     const vert = enJeu(j.nom), g = (joueurs.guildes || []).find((x) => x.id === j.guilde);
     $("ficheNom").textContent = j.nom;
@@ -2638,7 +2677,7 @@
   // ---------- chargement ----------
   async function chargerJoueurs() {
     const cle = d.generation + "-" + (d.majPersonnages || 0);
-    if (cle === cleJoueurs) return;
+    if (cle === cleJoueurs) { if (mondeARelire) chargerMonde(); return; }
     cleJoueurs = cle;
     try { joueurs = await lire("joueurs"); } catch (e) { joueurs = { erreur: true }; cleJoueurs = null; }
     // Palworld : l'identifiant du joueur (UID du jeu) sert de lien vers sa fiche, comme l'UUID de Minecraft.
@@ -2671,7 +2710,7 @@
         document.querySelector(".onglets").hidden = true;
         $("hebergerHaut").hidden = true;
         clearInterval(minuterie);
-      }
+      } else if (premier) $("etatSous").textContent = "Pas de réponse";
       return;
     }
     // Premier état d'un serveur d'un autre jeu que prévu : les squelettes prennent sa forme.
