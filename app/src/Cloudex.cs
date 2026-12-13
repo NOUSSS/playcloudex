@@ -612,6 +612,8 @@ namespace SurvieGifi
         bool envoiRate;                         // l'envoi final du monde a échoué : on réessaie
         bool passerApresEnvoi;                  // … et la place revient au repreneur une fois envoyé
         bool majEnCours, rattrapageFait, premierSondage = true, autoEnAttente;
+        DateTime prochainRattrapage;            // rattrapage raté : pas de nouvel essai avant cette heure
+        int essaisRattrapage;
         string alerte;                          // message important affiché en bandeau
         string progTexte;
         long progFait, progTotal;
@@ -1116,6 +1118,8 @@ namespace SurvieGifi
             pretAnnonce = -1;
             premierSondage = true;
             rattrapageFait = false;
+            essaisRattrapage = 0;
+            prochainRattrapage = DateTime.MinValue;
             joueurs.Clear();
             adresseJava = bedrockHote = bedrockPort = null;
             playitEtat = "";
@@ -2494,7 +2498,7 @@ namespace SurvieGifi
                 var p = Json.Dico(h, "passage");
                 if (p != null && Json.Dico(p, "candidat") == null) PrendreRelais();
             }
-            if (!rattrapageFait && jeton == null && etat == Etat.Arrete && synchro.EnvoiEnAttente) Rattraper();
+            if (!rattrapageFait && jeton == null && etat == Etat.Arrete && !majEnCours && synchro.EnvoiEnAttente && DateTime.Now >= prochainRattrapage) Rattraper();
             EnvoyerEtat();
         }
 
@@ -2711,6 +2715,14 @@ namespace SurvieGifi
             if (etat != Etat.Arrete || jeton != null || majEnCours || majPluginsEnCours || retourEnCours || creationEnCours || relais || envoiRate || apercu) return;
             if (!Connexion.Prete || actuel == null) return;
             if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); return; }
+            if (synchro.EnvoiEnAttente)
+            {
+                // Une génération publiée maintenant passerait devant la partie que ce PC n'a pas encore envoyée.
+                Journal(consoles ? "[Appli] Consoles pas ouvertes : ce PC a encore une partie à envoyer au cloud. Héberge le serveur une fois d'abord."
+                    : "[Appli] Plugins pas mis à jour : ce PC a encore une partie à envoyer au cloud. Héberge le serveur une fois d'abord.");
+                FinMajPlugins();
+                return;
+            }
             if (Mode() != "libre")
             {
                 Journal(consoles ? "[Appli] Consoles pas ouvertes : le serveur est occupé. Réessaie quand personne ne l'héberge."
@@ -2975,6 +2987,7 @@ namespace SurvieGifi
             {
                 if (mode == "moi") erreur = ReglagesLocaux(changements);
                 else if (mode == "autre") erreur = "quelqu'un héberge le serveur : seul lui peut changer les réglages en ce moment";
+                else if (synchro.EnvoiEnAttente) erreur = "ce PC a encore une partie à envoyer au cloud : héberge le serveur une fois d'abord";
                 else if (reglagesEnCours || retourEnCours || majPluginsEnCours || majEnCours || creationEnCours || relais || envoiRate || !PeutChanger())
                     erreur = "l'appli est occupée, réessaie dans un instant";
                 else if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); erreur = "choisis d'abord ton pseudo"; }
@@ -3577,6 +3590,15 @@ namespace SurvieGifi
             JournalUi("[Appli] " + (partieSotf != null ? "Partie" : "Monde") + " à jour (dernière version envoyée par " + (m.Par ?? "?") + ").");
         }
 
+        // Rattrapage raté (cloud injoignable, place réservée, synchro en échec) : nouvel essai plus
+        // tard, de plus en plus espacé (2, 4, 6… 15 min au plus), tant que ce PC a une partie à envoyer.
+        void RattraperPlusTard()
+        {
+            essaisRattrapage++;
+            prochainRattrapage = DateTime.Now.AddMinutes(Math.Min(15, 2 * essaisRattrapage));
+            rattrapageFait = false;
+        }
+
         // L'appli s'était fermée pendant que ce PC hébergeait : on envoie ce qui manque au cloud.
         async void Rattraper()
         {
@@ -3588,8 +3610,8 @@ namespace SurvieGifi
                 : "[Appli] La dernière partie hébergée ici ne s'est pas terminée normalement : envoi du monde au cloud.");
             long avant = synchro.Local != null ? synchro.Local.Generation : 0;
             long generation = await Prendre(EstSotf ? "Envoi de la partie de ton dernier hébergement…" : "Envoi du monde de ta dernière partie…");
-            if (generation < 0) return;
-            if (!await SynchroniserAvant(generation)) return;
+            if (generation < 0) { RattraperPlusTard(); return; }
+            if (!await SynchroniserAvant(generation)) { RattraperPlusTard(); return; }
             if (EstSotf && generation <= avant && Sotf.JeuLance())
             {
                 // Sons of the Forest tourne encore (l'appli a été relancée pendant la partie) et
