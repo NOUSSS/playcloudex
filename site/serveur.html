@@ -124,12 +124,12 @@
   .ap-gerer { flex: none; }
   /* Fenêtre étroite : le nom du serveur (déjà dans la bannière et le rail) laisse la place à l'état. */
   @media (max-width: 1050px) { .dans-appli .haut .dymo { display: none; } .dans-appli .onglets { margin-left: 0; } .dans-appli .onglets a { padding: 6px 8px; } }
-  /* Fiche d'un joueur ouverte dans l'appli : la barre garde de quoi revenir.
-     A : les onglets restent (un clic ramène à la section). B : un bouton « ← nom du serveur ». */
-  .dans-appli[data-fiche="a"] .onglets[hidden] { display: flex !important; }
-  .haut .ap-retour { display: none; margin-left: 8px; margin-right: auto; }
-  .dans-appli[data-fiche="b"].fiche-ouverte .haut .ap-retour { display: inline-flex; margin-left: 0; }
-  .dans-appli[data-fiche="b"].fiche-ouverte .haut .dymo { display: none; }
+  /* Fiche d'un joueur ouverte dans l'appli : un bouton « ← nom du serveur » ramène à la page
+     (choix de nouss, 13/12/2026), à la place du nom et des onglets. */
+  .haut .ap-retour { display: none; }
+  .dans-appli.fiche-ouverte .haut .ap-retour { display: inline-flex; margin-left: 0; }
+  .dans-appli.fiche-ouverte .haut .dymo { display: none; }
+  .dans-appli #fiche > .retour { display: none; }   /* le bouton du haut suffit */
   .haut .dymo { font-size: 20px; line-height: 26px; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; }
   .onglets { display: flex; gap: 4px; margin-left: auto; }
   .onglets a { padding: 6px 12px; border-radius: 4px; text-decoration: none; color: var(--texte-2); font-weight: 600; transition: background-color .12s, color .12s; }
@@ -3104,7 +3104,6 @@
     retour.addEventListener("click", () => document.querySelector(".retour").click());
     document.querySelector(".onglets").after(retour);
     document.querySelector(".haut-dedans").append(poste);
-    if (!document.documentElement.dataset.fiche) document.documentElement.dataset.fiche = "a";
     let dock = null, vu = "";
     function bouton(b) {
       const n = el("button", { classe: "bouton" + (b.principal ? " principal" : "") + (b.danger ? " danger" : ""), type: "button", texte: b.texte });
