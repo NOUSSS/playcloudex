@@ -19,7 +19,10 @@
 //           --publier-appli (envoie cette version de l'appli dans le cloud : mise à jour pour tous)
 //               (refusé si un fichier indispensable manque ou s'il y a nettement moins de fichiers
 //               qu'en ligne ; --moins-de-fichiers avec lui : accepte la baisse, quand elle est voulue)
-//           --serveur=<id> (serveur affiché au lancement, au lieu du dernier)
+//           --serveur=<id> (serveur affiché au lancement, au lieu du dernier ; avec --auto,
+//               --synchro-seule ou --maj-plugins, rien n'est fait si ce serveur n'est pas celui
+//               affiché : inconnu de ce PC, l'appli le dit dans son journal et, avec
+//               --fermer-apres, se ferme)
 //           cloudex://serveur/<id>[?code=<code>] (lien du bouton « Héberger » de la page d'un serveur
 //               sur le site : comme --serveur=<id>, et le code s'ajoute si ce PC ne connaît pas
 //               encore ce serveur ; appli déjà ouverte : le lien lui est passé, voir LienCloudex)
@@ -256,6 +259,16 @@ namespace SurvieGifi
             var a = args.FirstOrDefault(x => x.StartsWith(prefixe));
             int n;
             return a != null && int.TryParse(a.Substring(prefixe.Length), out n) ? n : 0;
+        }
+
+        // Une action lancée toute seule (--auto, --synchro-seule, --maj-plugins) avec --serveur=<id>
+        // ne vise que ce serveur : jamais celui que l'appli affiche à sa place quand ce PC ne le
+        // connaît pas (le dernier vu, peut-être un vrai monde). Sans --serveur, --auto et
+        // --synchro-seule visent le serveur affiché, comme avant ; --maj-plugins exige --serveur.
+        public static bool ActionPermise(string demande, string affiche, bool majPlugins)
+        {
+            if (demande == null) return !majPlugins;
+            return string.Equals(demande, affiche, StringComparison.OrdinalIgnoreCase);
         }
     }
 
@@ -2505,13 +2518,30 @@ namespace SurvieGifi
                     var h = Hebergeur();
                     Journal(h == null ? "[Appli] Personne n'héberge " + s.Nom + " en ce moment."
                         : "[Appli] " + s.Nom + " est hébergé par " + Json.Texte(h, "pseudo") + ".");
-                    // --maj-plugins réécrit le monde : seulement sur le serveur nommé par --serveur,
-                    // jamais sur celui affiché à sa place (inconnu de ce PC, ou pas encore ajouté).
-                    if (!autoLance && options.MajPlugins && !string.Equals(s.Id, options.Serveur, StringComparison.OrdinalIgnoreCase))
-                        Journal("[Appli] --maj-plugins ne vise que le serveur donné par --serveur=<id> : rien n'est fait sur " + s.Nom + ".");
+                    // Une action lancée toute seule (--auto, --synchro-seule, --maj-plugins) héberge ou
+                    // réécrit le monde : seulement sur le serveur nommé par --serveur, jamais sur celui
+                    // affiché à sa place (inconnu de ce PC, ou pas encore ajouté). Voir Options.ActionPermise.
+                    bool actionDemandee = options.Auto || options.SynchroSeule || options.MajPlugins;
+                    if (!autoLance && actionDemandee && !Options.ActionPermise(options.Serveur, s.Id, options.MajPlugins))
+                    {
+                        string option = options.Auto ? "--auto" : options.MajPlugins ? "--maj-plugins" : "--synchro-seule";
+                        bool inconnu = options.Serveur != null && MesServeurs.Trouver(options.Serveur) == null;
+                        Journal("[Appli] " + option + " ne vise que le serveur donné par --serveur=<id>"
+                            + (options.Serveur == null ? "" : " (« " + options.Serveur + " » n'est pas "
+                                + (inconnu ? "connu de ce PC)" : "celui affiché)"))
+                            + " : rien n'est fait sur " + s.Nom + ".");
+                        // --fermer-apres : un serveur que ce PC ne connaît pas, et qu'aucun code ne va
+                        // ajouter, ne sera jamais affiché. On ferme, pour qu'un essai ne reste pas bloqué.
+                        if (options.FermerApres && inconnu && options.CodeTest == null && options.CodeLien == null
+                            && etat == Etat.Arrete && jeton == null)
+                        {
+                            fermetureForcee = true;
+                            Close();
+                        }
+                    }
                     else if (!autoLance)
                     {
-                        autoEnAttente = options.Auto || options.SynchroSeule || options.MajPlugins;
+                        autoEnAttente = actionDemandee;
                         autoLance = true;
                     }
                 }
