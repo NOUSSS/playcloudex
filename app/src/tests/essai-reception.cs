@@ -46,8 +46,9 @@ static class EssaiReception
         connexion.GetField("Code").SetValue(null, "ESSAI");
 
         string objets = Path.Combine(travail, "objets");
-        // Racine finie par « \ » : sous Linux, les chemins de l'appli (« world\a.mca ») restent dedans.
-        string racine = Path.Combine(travail, "monde") + "\\";
+        // Sous Linux, racine finie par « \ » : les chemins de l'appli (« world\a.mca ») restent dedans.
+        bool windows = Path.DirectorySeparatorChar == '\\';
+        string racine = Path.Combine(travail, "monde") + (windows ? "" : "\\");
         string etat = Path.Combine(travail, "etat");
         Directory.CreateDirectory(objets);
         Directory.CreateDirectory(racine);
@@ -67,7 +68,8 @@ static class EssaiReception
             { "world/region/r.1.0.mca", Hasard(300000, 14) }, { "world/region/r.2.0.mca", commun },
             { "world/region/r.3.0.mca", commun }, { "server.properties", ancien["server.properties"] }
         };
-        Func<string, string> chemin = rel => racine.TrimEnd('\\') + "\\/" + rel.Replace('/', '\\');
+        Func<string, string> chemin = rel => windows ? Path.Combine(racine, rel.Replace('/', '\\'))
+            : racine.TrimEnd('\\') + "\\/" + rel.Replace('/', '\\');
         var fichier = T("Fichier");
         var typeDico = typeof(Dictionary<,>).MakeGenericType(typeof(string), fichier);
         Func<string, long, object> f = (h, t) => { var x = Activator.CreateInstance(fichier); fichier.GetField("H").SetValue(x, h); fichier.GetField("T").SetValue(x, t); return x; };
@@ -75,6 +77,7 @@ static class EssaiReception
         foreach (var e in ancien)
         {
             string c = chemin(e.Key);
+            Directory.CreateDirectory(Path.GetDirectoryName(c));
             File.WriteAllBytes(c, e.Value);
             locaux[e.Key] = f(Sha(e.Value), e.Value.Length);
         }
