@@ -494,6 +494,15 @@
   .tuile svg.fond { position: absolute; right: -8px; bottom: -14px; width: 92px; height: 92px; color: var(--t, var(--bord)); opacity: .14; }
   .tuile.etat .chiffre { color: var(--cle); }
   .tuile.etat.libre .chiffre { color: var(--texte); }
+  /* Démarrage, arrêt, envoi… : la clé respire et une barre court au pied de la tuile (avec le
+     pourcentage quand il est connu, sinon un trait qui va et vient). */
+  .tuile-avance { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: color-mix(in srgb, var(--cle) 18%, transparent); overflow: hidden; }
+  .tuile-avance i { position: absolute; top: 0; bottom: 0; left: 0; background: var(--cle); transition: width .4s; }
+  .tuile-avance.indefini i { width: 30%; animation: va-et-vient 1.4s ease-in-out infinite alternate; }
+  @keyframes va-et-vient { from { transform: translateX(-100%); } to { transform: translateX(333%); } }
+  .tuile.etat.en-cours svg.fond { animation: respire 1.6s ease-in-out infinite; }
+  @keyframes respire { 50% { opacity: .32; } }
+  @media (prefers-reduced-motion: reduce) { .tuile-avance.indefini i { animation: none; width: 100%; opacity: .5; } .tuile.etat.en-cours svg.fond { animation: none; } }
 
   /* Colonnes */
   .colonnes { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; margin-top: 28px; align-items: start; }
@@ -823,6 +832,7 @@
   <div class="tuiles" aria-live="polite">
     <div class="tuile etat libre" id="tuileEtat" style="--t: var(--cle)">
       <h2>Qui a la clé</h2><p class="chiffre" id="etat">…</p><p class="sous" id="etatSous">&nbsp;</p>
+      <div class="tuile-avance" id="tuileAvance" hidden><i></i></div>
       <svg class="fond" aria-hidden="true"><use href="#i-cle"/></svg>
     </div>
     <div class="tuile" style="--t: var(--cle-vert)">
@@ -1148,7 +1158,13 @@
   let d = null, joueurs = null, cleJoueurs = null, jeuChoisi = 0;
 
   // ---------- état ----------
+  // En cours (démarrage, arrêt, envoi…) : la tuile s'anime et la page se relit toutes les 3 s.
+  const enTransition = () => !!(d && d.hebergeur && (d.hebergeur.etat !== "enligne" || (d.hebergeur.passage && d.hebergeur.passage.candidat)));
+  // Dans l'appli, ce que ce PC fait lui-même passe avant ce que dit le cloud (en retard de quelques
+  // secondes) : rempli par dansAppli quand ce PC héberge ou prépare.
+  let localAppli = null;
   function etat() {
+    if (localAppli) return [localAppli.pseudo || "Toi", localAppli.sous];
     const h = d.hebergeur, sotf = d.jeu === "sotf";
     if (h) {
       if (h.passage && h.passage.candidat) return ["Passage à " + h.passage.candidat, "chez " + h.pseudo + " pour l’instant"];
@@ -1181,7 +1197,15 @@
     const quiHeberge = el("span", null, h ? versFiche(h.pseudo, document.createTextNode(titre)) : titre);
     if ($("etat").innerHTML !== quiHeberge.innerHTML) $("etat").replaceChildren(...quiHeberge.childNodes);
     $("etatSous").textContent = sous;
-    $("tuileEtat").classList.toggle("libre", !h);
+    $("tuileEtat").classList.toggle("libre", !h && !localAppli);
+    // Avancement : celui de ce PC dans l'appli, sinon celui que l'hôte a signalé (h.avancement).
+    const av = localAppli ? localAppli.avancement : h && h.etat !== "enligne" ? h.avancement || null : null;
+    const bouge = localAppli ? localAppli.bouge : enTransition();
+    $("tuileEtat").classList.toggle("en-cours", bouge);
+    $("tuileAvance").hidden = !bouge;
+    $("tuileAvance").classList.toggle("indefini", !(av && av.part > 0));
+    $("tuileAvance").firstElementChild.style.width = av && av.part > 0 ? Math.min(100, av.part) + "%" : "";
+    if (!localAppli && av && av.texte) $("etatSous").textContent = av.texte + (av.part > 0 ? " · " + Math.round(av.part) + " %" : "");
     libelle($("hebergerHaut"), h ? "Ouvrir l’appli" : "Héberger");
 
     document.body.dataset.jeu = d.jeu || "minecraft";
@@ -2900,6 +2924,7 @@
   }
 
   const minuterie = setInterval(() => { if (!document.hidden) rafraichir(); }, SONDAGE);
+  setInterval(() => { if (!document.hidden && enTransition()) rafraichir(); }, 3000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) rafraichir(); });
   squelettesEtat(); squelettesJoueurs(); squelettesMonde();
   if (/^#joueur\/[0-9a-f-]{36}$/.test(location.hash)) montrerFiche(null);
@@ -2933,7 +2958,16 @@
       if (gras && t.startsWith(gras)) p.append(el("b", { texte: gras }), t.slice(gras.length)); else p.textContent = t;
       return p;
     }
+    let teinteAvant = null, vuEtat = null;
     function dessiner(m) {
+      // La tuile « Qui a la clé » suit ce PC sans attendre le cloud ; tout changement d'état de
+      // l'appli relit aussitôt la page (les autres serveurs, l'arrivée d'un hôte…).
+      const ici = m.teinte === "moi";
+      localAppli = ici ? { pseudo: m.pseudo, sous: (m.etat || "").replace(/^./, (c) => c.toLowerCase()) + (m.prog && m.prog.chiffres ? " · " + m.prog.chiffres : ""),
+        bouge: !!m.prog || !/^en ligne/i.test(m.etat || ""), avancement: m.prog ? { part: m.prog.part } : null } : null;
+      if (d) dessinerEtat();
+      if (teinteAvant !== null && (teinteAvant !== m.teinte || (!ici && m.etat !== vuEtat))) rafraichir();
+      teinteAvant = m.teinte; vuEtat = m.etat;
       const etat = el("p", { classe: "ap-etat", title: m.detail || "" }, el("i"), el("span", { texte: m.etat || "" }));
       etat.dataset.teinte = m.teinte || "libre";
       const gerer = el("button", { classe: "bouton ap-gerer", type: "button", title: m.gerer.texte, "aria-label": m.gerer.texte });

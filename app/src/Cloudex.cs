@@ -1029,7 +1029,7 @@ namespace SurvieGifi
             long debut = debutEnLigne;
             if (mode == "autre")
             {
-                hebergeur = new Dictionary<string, object> { { "pseudo", Json.Texte(h, "pseudo") }, { "etat", Json.Texte(h, "etat") } };
+                hebergeur = new Dictionary<string, object> { { "pseudo", Json.Texte(h, "pseudo") }, { "etat", Json.Texte(h, "etat") }, { "avancement", Json.Dico(h, "avancement") } };
                 listeJoueurs = Json.Textes(h, "joueurs").ToArray();
                 debut = Json.Texte(h, "etat") == "enligne" ? Json.Nombre(h, "depuis") : 0;
             }
@@ -2139,6 +2139,8 @@ namespace SurvieGifi
         // Barre de progression (synchro, mise à jour). Texte null : on la cache.
         void Progression(string texte, long fait, long total)
         {
+            if (texte != null && texte != progTexte && jeton != null && prochainSignal > DateTime.Now.AddSeconds(3))
+                prochainSignal = DateTime.Now.AddSeconds(1);   // nouvelle étape : les autres la voient vite
             progTexte = texte;
             progFait = fait;
             progTotal = total;
@@ -2564,7 +2566,7 @@ namespace SurvieGifi
         {
             if (signalEnCours || jeton == null) return;
             signalEnCours = true;
-            prochainSignal = DateTime.Now.AddSeconds(passage || transfert ? 3 : 20);
+            prochainSignal = DateTime.Now.AddSeconds(passage || transfert || progTexte != null ? 3 : 20);
             string j = jeton;
             // « plugins », « reglages », « retour » : les autres PC ne doivent pas croire que le serveur démarre.
             var corps = new Dictionary<string, object>
@@ -2572,6 +2574,12 @@ namespace SurvieGifi
                 { "jeton", j }, { "etat", majPluginsEnCours ? "plugins" : reglagesEnCours ? "reglages" : retourEnCours ? "retour" : NomsEtats[(int)etat] },
                 { "joueurs", joueurs.ToArray() }
             };
+            // Étape et pourcentage de la barre de ce PC (récupération, vérification, envoi du monde) :
+            // la page du serveur et les autres PC les montrent (« récupération du monde · 45 % »).
+            if (progTexte != null)
+                corps["avancement"] = new Dictionary<string, object> {
+                    { "texte", progTexte.TrimEnd('…', '.', ' ') },
+                    { "part", progTotal > 0 ? Math.Round(Math.Min(100.0, progFait * 100.0 / progTotal)) : 0.0 } };
             try
             {
                 var r = await Task.Run(() => Nuage.Appeler("POST", "/signal", corps, null, null, 15000));

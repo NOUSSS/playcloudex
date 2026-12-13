@@ -973,6 +973,7 @@ async function vuePublique(env, id, s) {
       pseudo: texteCourt(h.pseudo, 40), depuis: nombreOuNull(h.depuis), etat: texteCourt(h.etat, 20),
       joueurs: Array.isArray(h.joueurs) ? h.joueurs.slice(0, 100).map((j) => texteCourt(j, 40)) : [],
       passage: h.passage ? { depuis: nombreOuNull(h.passage.depuis), candidat: c ? texteCourt(c.pseudo, 40) : null } : null,
+      avancement: h.avancement && h.etat !== "enligne" ? { texte: texteCourt(h.avancement.texte, 40), part: nombreOuNull(h.avancement.part) || 0 } : null,
     } : null,
     reserve: v.reserve ? { pseudo: texteCourt(v.reserve.pseudo, 40), jusqua: nombreOuNull(v.reserve.jusqua) } : null,
     envies: (v.envies || []).slice(0, 20).map((e) => ({ pseudo: texteCourt(e.pseudo, 16), quand: nombreOuNull(e.quand) })),
@@ -2241,7 +2242,7 @@ export class Coordinateur {
       parQui: s.parQui,
       hebergeur: v ? {
         machine: v.machine, pseudo: v.pseudo, depuis: v.depuis, signal: v.signal,
-        etat: v.etat, joueurs: v.joueurs,
+        etat: v.etat, joueurs: v.joueurs, avancement: v.avancement || null,
         passage: v.passage ? { depuis: v.passage.depuis, candidat: v.passage.candidat } : null,
       } : null,
       reserve: s.reserve,
@@ -2461,6 +2462,11 @@ export class Coordinateur {
         if (!tient()) return perdu();
         s.verrou.signal = t;
         if (typeof corps.etat === "string") s.verrou.etat = texte(corps.etat, 20);
+        // Avancement de la préparation ou de l'envoi (étape et pourcentage), pour la page du serveur et
+        // les autres PC ; absent du signal : effacé (la barre de l'hôte a disparu).
+        const av = corps.avancement;
+        s.verrou.avancement = av && typeof av === "object" && typeof av.texte === "string"
+          ? { texte: texte(av.texte, 40), part: Number.isFinite(av.part) ? Math.max(0, Math.min(100, Math.round(av.part))) : 0 } : null;
         if (Array.isArray(corps.joueurs)) {
           s.verrou.joueurs = corps.joueurs.slice(0, 100).map((j) => texte(j, 40));
           noterConnus(s, s.verrou.joueurs);

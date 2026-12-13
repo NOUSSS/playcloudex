@@ -1346,6 +1346,9 @@
         ? h.pseudo + " remet le monde à une sauvegarde, sans lancer le serveur : il sera libre dans un instant."
         : h.pseudo + " s’occupe du serveur. Il sera joignable aux adresses habituelles dans un instant.";
     }
+    // L'hôte dit où il en est (étape et pourcentage de sa barre) : on le montre tel quel.
+    if (e.mode === "autre" && h && h.etat !== "enligne" && h.avancement && h.avancement.texte)
+      detail = h.avancement.texte + (h.avancement.part > 0 ? " · " + h.avancement.part + " %" : "") + " chez " + h.pseudo + ".";
     // Au repos, l'appli dit « Clique sur Démarrer chez moi… » : le bouton et le journal le disent déjà.
     if (e.mode === "libre" && /^(Clique sur «\s*(Démarrer|Héberger) chez moi\s*»|Prêt\.?$)/.test(detail)) detail = "";
     // Libre : d'où vient le monde (le pied de page n'existe plus).
@@ -1805,7 +1808,7 @@
     const prog = visible($("prog")) ? { texte: $("progTexte").textContent, chiffres: $("progChiffres").textContent, part: parseFloat($("progBarre").style.width) || 0 } : null;
     const pal = estPal(e) && e.palworld && e.palworld.motDePasse ? { motDePasse: e.palworld.motDePasse } : null;
     return {
-      cloudex: "etat",
+      cloudex: "etat", pseudo: e.pseudo || "",
       etat: $("etatTexte").textContent + ($("blocDuree").hidden ? "" : $("blocDuree").textContent),
       detail: $("detail").textContent, teinte: e.mode === "moi" ? "moi" : e.mode === "autre" ? "autre" : "libre",
       boutons: ["btnLancerJeu", "btnPasser", "btnPrincipal"].filter((id) => visible($(id))).map(bouton),
