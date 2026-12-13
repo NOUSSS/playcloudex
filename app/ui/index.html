@@ -386,6 +386,7 @@
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
   .modal { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 16px; background: rgba(12, 11, 10, .62); }
   .modal:not([hidden]) .dialog { animation: entree .2s var(--sortie); }
+  .dialog:focus-visible { outline: none; }   /* focus posé par la page sur une fenêtre sans bouton */
   @keyframes entree { from { opacity: 0; transform: translateY(6px); } }
   .dialog { width: min(460px, 100%); max-height: 100%; overflow-y: auto; padding: 24px; background: var(--tableau); border: 1px solid var(--filet);
     border-radius: var(--r-fenetre); box-shadow: var(--ombre); }
@@ -983,7 +984,7 @@
 <div class="bulle" id="bulle" hidden></div>
 
 <div class="modal" id="modal" hidden>
-  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="modalTitre">
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="modalTitre" tabindex="-1">
     <h3 id="modalTitre"></h3>
     <p id="modalTexte"></p>
     <span class="logo-serveur plein" id="modalLogo" hidden><img id="modalImage" alt="Nouveau logo"></span>
@@ -1993,6 +1994,31 @@
     if (enBas) log.scrollTop = log.scrollHeight;
   }
 
+  // ---------- clavier : une seule couche à la fois ----------
+  // « Gérer », une fenêtre ou « Créer un serveur » passe par-dessus : ce qui est dessous devient
+  // inerte (ni Tab ni Entrée n'y arrivent), et le focus revient d'où il était parti à la fermeture.
+  const retours = {};   // couche → ce qui avait le focus à son ouverture
+  function majCouches() {
+    const fenetre = !$("modal").hidden || !$("creation").hidden;
+    $("feuille").inert = fenetre;
+    $("cadre").inert = $("accueil").inert = fenetre || !$("feuille").hidden;
+  }
+  function couche(id, ouverte) {
+    const el = $(id), etait = !el.hidden;
+    if (ouverte && !etait) {
+      // « Créer un serveur » s'ouvre depuis la fenêtre « Ajouter un serveur », qui se ferme
+      // aussitôt : on reviendra là d'où celle-ci était partie.
+      const actif = document.activeElement;
+      retours[id] = id === "creation" && actif && actif.closest("#modal") ? retours.modal : actif;
+    }
+    el.hidden = !ouverte;
+    majCouches();
+    if (ouverte || !etait) return;
+    const retour = retours[id];
+    retours[id] = null;
+    if (retour && retour.isConnected && retour.getClientRects().length && !retour.closest("[inert]")) retour.focus();
+  }
+
   // ---------- fenêtres de choix ----------
   let modalEchap = null;
   let modalGardee = false;   // « garde » : la fenêtre ne parle pas du serveur affiché, elle reste s'il change
@@ -2023,11 +2049,11 @@
       zone.append(bouton);
     }
     modalEchap = echap === undefined ? true : echap;
-    $("modal").hidden = false;
-    const cible = champ ? $("modalChamp") : zone.lastElementChild;   // aucun bouton : l'appli travaille
-    if (cible) cible.focus();
+    couche("modal", true);
+    // Aucun bouton (l'appli travaille) : le focus va sur la fenêtre elle-même.
+    (champ ? $("modalChamp") : zone.lastElementChild || $("modal").firstElementChild).focus();
   }
-  function fermerModal() { $("modal").hidden = true; }
+  function fermerModal() { couche("modal", false); }
 
   function modalFermeture(m) {
     const boutons = [{ texte: "Annuler", action: () => {} }];
@@ -2120,11 +2146,11 @@
     .replace(/[^a-z0-9]+/g, "-").replace(/^-+/, "").slice(0, 32).replace(/-+$/, "");
 
   function ouvrirCreation() {
-    if (crea && !crea.fin && !crea.erreur) { $("creation").hidden = false; return; }
+    if (crea && !crea.fin && !crea.erreur) { couche("creation", true); return; }
     // Après un échec ou une annulation, le formulaire garde ce qui avait été choisi.
     if (formulaireNeuf || (crea && crea.fin)) reinitialiserCrea();
     montrerFormulaire("");
-    $("creation").hidden = false;
+    couche("creation", true);
     $("creaNom").focus();
   }
 
@@ -2262,7 +2288,7 @@
 
   function fermerCreation() {
     if (crea && !crea.fin && !crea.erreur) return;   // pendant la création : bouton Annuler
-    $("creation").hidden = true;
+    couche("creation", false);
     if (crea && crea.erreur) crea = null;
   }
 
@@ -2880,13 +2906,19 @@
   // « serveur » : la feuille Gérer fermée ; sinon l'onglet de la feuille.
   function choisirOnglet(o) {
     onglet = o;
-    $("feuille").hidden = o === "serveur";
+    const dejaOuverte = !$("feuille").hidden;
+    couche("feuille", o !== "serveur");
     for (const [id, nom] of [["ongletSauvegardes", "sauvegardes"], ["ongletAcces", "acces"], ["ongletJoueurs", "joueurs"], ["ongletReglages", "reglages"]])
       $(id).setAttribute("aria-selected", o === nom);
     $("vueSauv").hidden = o !== "sauvegardes";
     $("vueAcces").hidden = o !== "acces";
     $("vueReglages").hidden = o !== "reglages";
     $("vueJoueurs").hidden = o !== "joueurs";
+    // À l'ouverture, le focus entre dans la feuille : sur l'onglet montré.
+    if (o !== "serveur" && !dejaOuverte) {
+      const choisi = $("feuille").querySelector('.onglet[aria-selected="true"]');
+      (choisi && choisi.getClientRects().length ? choisi : $("btnFermerFeuille")).focus();
+    }
     cacherBulle();
     if (o === "sauvegardes") demanderSauvegardes();
     if (o === "joueurs") {
