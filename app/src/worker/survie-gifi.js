@@ -1313,6 +1313,110 @@ async function progresPublics(env, id, s, masques) {
   return { ...r, joueurs: r.joueurs.filter((j) => !masques.has(j.uuid)) };
 }
 
+// ------------------------------------------------------------------ morts
+// Historique des morts (Minecraft). Le jeu ne garde que la dernière (LastDeathLocation, sans date) :
+// on le refait en comparant les générations l'une après l'autre (une toutes les 15 min de jeu).
+// Statistique deaths en hausse = mort(s) entre les deux ; lieu = LastDeathLocation ; heure = date de
+// la génération moins time_since_death (bornée à l'intervalle) ; cause = killed_by en hausse (la
+// créature), et le tueur quand un autre joueur voit killed.minecraft:player monter dans la même
+// génération. Rangé dans <id>/morts.json, qui survit au ménage des générations (mis à jour juste
+// avant). La première génération lue ne donne que la dernière mort de chacun, « avant » sa date.
+const MORTS_MAX = 2000;
+async function majMorts(env, id, budgetMs) {
+  const cle = id + "/morts.json";
+  const objet = await env.SEAU.get(cle);
+  let h = null;
+  if (objet) try { h = JSON.parse(await objet.text()); } catch (e) {}
+  if (!h || h.v !== 1) h = { v: 1, derniere: 0, date: 0, debut: 0, suivi: {}, morts: [] };
+  const gens = (await listerTout(env.SEAU, id + "/mondes/"))
+    .map((o) => ({ n: parseInt(o.key.split("/").pop()), cle: o.key, date: o.uploaded.getTime() }))
+    .filter((g) => g.n > h.derniere).sort((a, b) => a.n - b.n);
+  const debut = Date.now();
+  let change = false;
+  for (const g of gens) {
+    if (Date.now() - debut > budgetMs) break;
+    const m = await lireJson(env.SEAU, g.cle);
+    await mortsDeGeneration(env, id, h, (m && m.fichiers) || {}, g);
+    if (!h.debut) h.debut = g.date;
+    h.derniere = g.n; h.date = g.date; change = true;
+  }
+  if (change) {
+    if (h.morts.length > MORTS_MAX) h.morts = h.morts.slice(-MORTS_MAX);
+    // Deux lectures en même temps : la seconde écriture n'écrase pas la première.
+    await env.SEAU.put(cle, JSON.stringify(h), objet ? { onlyIf: { etagMatches: objet.etag } } : {});
+  }
+  return h;
+}
+
+async function mortsDeGeneration(env, id, h, fichiers, g) {
+  const monde = dossierMonde(fichiers);
+  if (!monde) return;
+  const premiere = h.derniere === 0;
+  const lus = [];
+  for (const [chemin, f] of Object.entries(fichiers)) {
+    const x = /^([^/]+)\/(?:players\/)?stats\/([0-9a-f-]{36})\.json$/i.exec(chemin);
+    if (!x || x[1] !== monde) continue;
+    const uuid = x[2].toLowerCase(), avant = h.suivi[uuid];
+    if (avant && avant.s === f.h) continue;
+    const j = await jsonDuMonde(env, id, f.h);
+    if (!j || !j.stats || typeof j.stats !== "object") continue;
+    const nombre = (v) => (Number.isFinite(v) ? v : 0);
+    const custom = j.stats["minecraft:custom"] || {};
+    const k = {};
+    for (const [e, v] of Object.entries(j.stats["minecraft:killed_by"] || {})) if (Number.isFinite(v) && v > 0) k[court(e)] = v;
+    lus.push({ uuid, avant, s: f.h, d: nombre(custom["minecraft:deaths"]), k,
+      p: nombre((j.stats["minecraft:killed"] || {})["minecraft:player"]), depuisMort: custom["minecraft:time_since_death"] });
+  }
+  const tueurs = lus.filter((c) => c.avant && c.p > (c.avant.p || 0)).map((c) => c.uuid);
+  for (const c of lus) {
+    // Joueur apparu après la première génération lue : il partait de zéro.
+    const avant = c.avant || (premiere ? null : { d: 0, k: {}, p: 0 });
+    if (avant ? c.d > avant.d : c.d > 0) {
+      const mort = { uuid: c.uuid, n: avant ? c.d - avant.d : 1 };
+      if (avant) {
+        const t = Number.isFinite(c.depuisMort) ? g.date - c.depuisMort * 50 : g.date;
+        mort.quand = Math.round(Math.min(g.date, Math.max(h.date || 0, t)));
+      } else mort.avant = g.date;
+      if (avant) {
+        const par = Object.keys(c.k).filter((e) => c.k[e] > ((avant.k || {})[e] || 0)).sort((a, b) => (c.k[b] - ((avant.k || {})[b] || 0)) - (c.k[a] - ((avant.k || {})[a] || 0)));
+        if (par.length) mort.par = par.slice(0, 3);
+        const tueur = par.includes("player") ? tueurs.find((u) => u !== c.uuid) : null;
+        if (tueur) mort.tueur = tueur;
+      }
+      const chemin = Object.keys(fichiers).find((x) => x.startsWith(monde + "/") && new RegExp("/(?:players/data|playerdata)/" + c.uuid + "\\.dat$", "i").test(x));
+      try {
+        const o = chemin && await octetsDuMonde(env, id, fichiers[chemin].h);
+        const l = o && (lireNbt(await gunzip(o)) || {}).LastDeathLocation;
+        if (l && Array.isArray(l.pos) && l.pos.length === 3) { mort.pos = l.pos.slice(0, 3); mort.dim = dimCourte(l.dimension) || "overworld"; }
+      } catch (e) {}
+      h.morts.push(mort);
+    } else if (c.avant && c.d < c.avant.d) {
+      // Retour à une sauvegarde : les morts de la partie abandonnée s'en vont, les plus récentes d'abord.
+      let reste = c.avant.d - c.d;
+      for (let i = h.morts.length - 1; i >= 0 && reste > 0; i--) {
+        const m = h.morts[i];
+        if (m.uuid !== c.uuid || m.avant) continue;
+        if (m.n > reste) { m.n -= reste; reste = 0; } else { reste -= m.n; h.morts.splice(i, 1); }
+      }
+    }
+    h.suivi[c.uuid] = { s: c.s, d: c.d, k: c.k, p: c.p };
+  }
+}
+
+// /public/morts : l'historique, mis à jour d'abord s'il manque des générations (8 s au plus : le
+// reste à la lecture suivante ; le ménage quotidien le complète aussi).
+async function mortsPubliques(env, id, s, masques) {
+  if ((s.jeu || "minecraft") !== "minecraft") return { morts: [] };
+  const v = await etatCoord(env, id);
+  let h = null;
+  try { h = await lireJson(env.SEAU, id + "/morts.json"); } catch (e) {}
+  if (!h || h.v !== 1 || (v.generation && v.generation > h.derniere)) h = await majMorts(env, id, 8000);
+  return {
+    generation: h.derniere, depuis: h.debut || null,
+    morts: h.morts.filter((m) => !masques.has(m.uuid)).slice(-MORTS_MAX).reverse(),
+  };
+}
+
 // Fichier de région (.mca) : 1024 morceaux au plus, chacun compressé à part (zlib d'ordinaire).
 async function morceauxRegion(octets, avecIndex) {
   const d = new DataView(octets.buffer, octets.byteOffset, octets.byteLength);
@@ -1755,6 +1859,7 @@ async function routesPubliques(req, env, url) {
   const masques = new Set((Array.isArray(s.joueursMasques) ? s.joueursMasques : []).map((u) => String(u).toLowerCase()));
   if (url.pathname !== "/public/tuile") for (const u of await bannisPublics(env, id, s)) masques.add(u);
   if (url.pathname === "/public/progres") return json(await progresPublics(env, id, s, masques));
+  if (url.pathname === "/public/morts") return json(await mortsPubliques(env, id, s, masques));
   if (url.pathname === "/public/tuile") return tuilePublique(env, id, s, url);
   if (url.pathname === "/public/carte") {
     const c = await cartePublique(env, id, s, masques);
@@ -1973,6 +2078,11 @@ async function menage(env) {
       for (const v of versions.slice(GARDER_APPLI)) await seau.delete(v.cle);
       gardes = gardes.map((v) => v.cle).concat("appli/actuelle.json");
     } else {
+      // Les morts de ces générations d'abord : elles ne se retrouvent plus une fois effacées.
+      try {
+        const s = (await lireRegistre(env)).serveurs[salon];
+        if (s && (s.jeu || "minecraft") === "minecraft") await majMorts(env, salon, 120000);
+      } catch (e) {}
       const gens = (await listerTout(seau, salon + "/mondes/"))
         .map((o) => ({ cle: o.key, n: parseInt(o.key.split("/").pop()), date: o.uploaded.getTime() }))
         .filter((g) => g.n > 0).sort((a, b) => b.n - a.n);

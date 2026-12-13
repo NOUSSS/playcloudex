@@ -179,6 +179,17 @@
   .sous-onglets .compte { color: var(--texte-3); font-weight: 600; margin-left: 2px; }
   .progres-fiche li { grid-template-columns: 40px minmax(0, 1fr) auto; }
   .progres-fiche time { color: var(--texte-3); font-size: 12px; font-weight: 500; white-space: nowrap; }
+  /* Morts d'un joueur (fiche) : une ligne par mort, un clic la montre sur la carte. */
+  .morts-fiche { grid-template-columns: 1fr; }
+  .morts-fiche li { display: block; padding: 0; }
+  .morts-fiche .ligne-mort { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%; padding: 10px 12px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; }
+  .morts-fiche button.ligne-mort { cursor: pointer; }
+  .morts-fiche button.ligne-mort:hover { background: var(--survol); }
+  .morts-fiche .icone-progres img.coeur { width: 27px; height: 27px; }
+  .morts-fiche .lieu { display: block; color: var(--texte-3); font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .morts-fiche .fois { margin-left: 8px; color: var(--cle-rose); }
+  .morts-fiche time { color: var(--texte-3); font-size: 12px; font-weight: 500; white-space: nowrap; text-align: right; }
+  .morts-fiche li.pas-fait .icone-progres img { filter: grayscale(1) brightness(.55); }
 
   /* Palworld (data-jeu sur <body>) : carte de Palpagos et Paldex à la place de la carte dessinée et
      des progrès de Minecraft. Icônes des pals et tuiles de la carte : paldb.cc, relayées par le site. */
@@ -616,6 +627,8 @@
     .tuiles { gap: 10px; }
     .classements { grid-template-columns: 1fr; }
     .progres { grid-template-columns: 1fr; }
+    .morts-fiche .ligne-mort { grid-template-columns: 40px minmax(0, 1fr); }
+    .morts-fiche time { grid-column: 2; text-align: left; margin-top: -8px; }
     .carte-monde { height: 360px; }
     .titre:has(.sous-onglets) { flex-wrap: wrap; }
     .sous-onglets { flex-wrap: wrap; }
@@ -860,11 +873,13 @@
     <button type="button" role="tab" id="ongletInventaire" aria-selected="false" class="pal-seul">Inventaire</button>
     <button type="button" role="tab" id="ongletStats" aria-selected="false"><span class="mc-seul">Stats</span><span class="pal-seul">Paldex</span></button>
     <button type="button" role="tab" id="ongletProgres" aria-selected="false"><span class="mc-seul">Progrès</span><span class="pal-seul">Succès</span></button>
+    <button type="button" role="tab" id="ongletMorts" aria-selected="false" class="mc-seul">Morts</button>
   </div>
   <div id="vueStuff"></div>
   <div id="vueInventaire" hidden></div>
   <div id="vueStats" hidden></div>
   <ol class="progres progres-fiche" id="vueProgres" hidden></ol>
+  <ol class="progres morts-fiche" id="vueMorts" hidden></ol>
 </main>
 
 
@@ -1506,6 +1521,7 @@
     if (vert) $("fichePuces").prepend(el("span", { classe: "puce vert", texte: "En jeu" }));
     dessinerStats(j);
     dessinerProgresFiche(j.uuid);
+    dessinerMortsFiche(j);
     let f;
     try {
       [f] = await Promise.all([lire("joueur", "&uuid=" + encodeURIComponent(j.uuid)), chargerLangue()]);
@@ -1590,9 +1606,9 @@
 
   function choisirOnglet(quoi) {
     if (quoi === true) quoi = "Stuff"; else if (quoi === false) quoi = "Stats";
-    for (const n of ["Stuff", "Inventaire", "Stats", "Progres"]) { $("onglet" + n).setAttribute("aria-selected", String(n === quoi)); $("vue" + n).hidden = n !== quoi; }
+    for (const n of ["Stuff", "Inventaire", "Stats", "Progres", "Morts"]) { $("onglet" + n).setAttribute("aria-selected", String(n === quoi)); $("vue" + n).hidden = n !== quoi; }
   }
-  for (const n of ["Stuff", "Inventaire", "Stats", "Progres"]) $("onglet" + n).addEventListener("click", () => {
+  for (const n of ["Stuff", "Inventaire", "Stats", "Progres", "Morts"]) $("onglet" + n).addEventListener("click", () => {
     if ($("onglet" + n).getAttribute("aria-selected") === "true") return;
     choisirOnglet(n);
   });
@@ -1670,6 +1686,67 @@
     $("vueProgres").replaceChildren(...faits.map(([id, t]) => el("li", null, caseProgres(id), el("b", { texte: titreProgres(id) }), t ? el("time", { texte: jour(t) }) : el("span"))));
   }
 
+  // ---------- morts ----------
+  // Historique des morts (/api/morts), refait par le serveur en comparant les sauvegardes du monde
+  // (une toutes les 15 min de jeu) : quand, où (la dernière, s'il y en a eu plusieurs entre deux
+  // sauvegardes) et par quoi (créature ou joueur ; rien pour une chute, la lave…). Plus récentes d'abord.
+  let morts = null, cleMorts = null;
+  async function chargerMorts() {
+    if (cleMorts === d.generation) return;
+    cleMorts = d.generation;
+    try { morts = await lire("morts"); } catch (e) { morts = { erreur: true, morts: [] }; cleMorts = null; }
+    redessiner();
+    const m = /^#joueur\/(.+)$/.exec(location.hash);
+    const j = m && joueurs && !joueurs.erreur && joueurs.joueurs.find((x) => x.uuid === m[1] || x.nom.replace(/^\./, "").toLowerCase() === m[1].replace(/^\./, "").toLowerCase());
+    if (j) dessinerMortsFiche(j);
+  }
+  const nomCreature = (id, m) => id === "player" ? (m.tueur && nomDeUuid(m.tueur) ? nomDeUuid(m.tueur).replace(/^\./, "") : "Un joueur")
+    : (langue && langue["entity.minecraft." + id]) || humain(id);
+  const causeMort = (m) => m.par ? m.par.map((x) => nomCreature(x, m)).join(", ") : m.avant ? "Cause inconnue" : "Chute, lave, noyade…";
+  const quandMort = (m) => m.avant ? "avant le " + jour(m.avant) : jour(m.quand) + " · " + heure(m.quand);
+  const imageMc = (chemin, classe) => { const i = el("img", { src: MCASSET + versionMc() + "/assets/minecraft/textures/" + chemin + ".png", alt: "", loading: "lazy", classe }); i.onerror = () => { i.style.visibility = "hidden"; }; return i; };
+  function iconeMort(m) {
+    const x = m.par && m.par[0];
+    const i = !x ? imageMc("gui/sprites/hud/heart/container", "coeur")
+      : x === "player" ? (m.tueur && nomDeUuid(m.tueur) ? el("img", { src: skin("avatar", { nom: nomDeUuid(m.tueur), uuid: m.tueur }, 32), alt: "" }) : imageMc("item/iron_sword"))
+      : imageMc("item/" + x + "_spawn_egg");
+    return el("span", { classe: "icone-progres", "aria-hidden": "true" }, i);
+  }
+  function voirMortSurCarte(m, nom) {
+    // Après le retour à la page (hashchange) : la carte doit être visible pour être cadrée.
+    window.addEventListener("hashchange", () => setTimeout(() => {
+      if (!carteDonnees || $("carte").hidden) return;
+      choisirDim(m.dim || "overworld");
+      vue.cx = m.pos[0]; vue.cz = m.pos[2]; vue.ech = Math.max(vue.ech, 1);
+      dessinerCarte();
+      montrerBulle({ sorte: "mort", pos: m.pos, nom: "Mort de " + nom, mort: m });
+      $("carteMonde").scrollIntoView({ block: "center" });
+    }, 50), { once: true });
+    location.hash = "#carte";
+  }
+  function dessinerMortsFiche(j) {
+    const liste = $("vueMorts"), nom = j.nom.replace(/^\./, "");
+    if (!morts) { liste.replaceChildren(el("li", null, el("div", { classe: "ligne-mort" }, el("span", { classe: "icone-progres" }), el("span", null, barre("50%")), el("span")))); return; }
+    if (morts.erreur) { liste.replaceChildren(el("p", { classe: "vide", texte: "L’historique des morts n’a pas pu être lu." })); return; }
+    const siennes = morts.morts.filter((m) => m.uuid === j.uuid);
+    const lignes = siennes.map((m) => {
+      const contenu = [iconeMort(m),
+        el("span", { style: "min-width:0" }, el("b", null, causeMort(m), m.n > 1 ? el("span", { classe: "fois", texte: "× " + m.n }) : null),
+          m.pos ? el("span", { classe: "lieu", texte: (m.n > 1 ? "La dernière · " : "") + (NOMS_DIM[m.dim] || "Surface") + " · " + coordTexte(m.pos) }) : null),
+        el("time", { texte: quandMort(m) })];
+      if (!m.pos) return el("li", null, el("div", { classe: "ligne-mort" }, ...contenu));
+      const b = el("button", { type: "button", classe: "ligne-mort", title: "Voir sur la carte" }, ...contenu);
+      b.addEventListener("click", () => voirMortSurCarte(m, nom));
+      return el("li", null, b);
+    });
+    // Les morts d'avant le début de l'historique : le compteur du jeu les connaît, pas le détail.
+    const avant = (j.morts || 0) - siennes.reduce((t, m) => t + (m.n || 1), 0);
+    if (avant > 0 && morts.depuis) lignes.push(el("li", { classe: "pas-fait" }, el("div", { classe: "ligne-mort" },
+      el("span", { classe: "icone-progres", "aria-hidden": "true" }, imageMc("gui/sprites/hud/heart/container", "coeur")),
+      el("b", { texte: avant + (avant > 1 ? " morts plus anciennes" : " mort plus ancienne") }), el("time", { texte: "avant le " + jour(morts.depuis) }))));
+    liste.replaceChildren(...(lignes.length ? lignes : [el("p", { classe: "vide", texte: "Jamais mort." })]));
+  }
+
   // ---------- carte ----------
   // Le monde vu de dessus, région par région : chaque région (512 × 512 blocs) est une image rendue
   // par le serveur depuis les blocs du monde (/api/tuile), refaite seulement quand la région change.
@@ -1726,6 +1803,11 @@
       if (j.pos && j.dim === dim) pts.push({ sorte: "joueur", pos: j.pos, nom: nom.replace(/^\./, ""), uuid: j.uuid, brut: nom });
     }
     for (const l of lits.values()) pts.push({ ...l, nom: "Lit de " + l.noms.join(", ") });
+    // Les morts (les 60 dernières de cette dimension) : une croix, sous le reste.
+    for (const m of ((morts && morts.morts) || []).filter((x) => x.pos && x.dim === dim).slice(0, 60)) {
+      const nom = nomDeUuid(m.uuid);
+      if (nom) pts.push({ sorte: "mort", pos: m.pos, nom: "Mort de " + nom.replace(/^\./, ""), mort: m });
+    }
     for (const r of c.reperes || []) if (r.dim === dim) pts.push({ sorte: "repere", type: r.type, pos: [r.x, r.y, r.z], nom: r.nom, repere: r });
     return pts;
   }
@@ -1735,7 +1817,7 @@
     const c = carteDonnees, cv = $("carteCanvas"), w = cv.clientWidth || 600, h = cv.clientHeight || 400;
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     const prendre = (x, z) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); };
-    for (const p of pointsCarte(dim)) prendre(p.pos[0], p.pos[2]);
+    for (const p of pointsCarte(dim)) if (p.sorte !== "mort") prendre(p.pos[0], p.pos[2]);
     if (!Number.isFinite(x0)) for (const [rx, rz] of regionsDe(dim)) { prendre(rx * 512, rz * 512); prendre(rx * 512 + 512, rz * 512 + 512); }
     if (!Number.isFinite(x0)) { x0 = z0 = -128; x1 = z1 = 128; }
     const marge = 160;
@@ -1767,7 +1849,7 @@
     // Points : repères et lieux, puis les têtes des joueurs par-dessus.
     const pts = pointsCarte(vue.dim);
     vue.places = [];
-    const ordre = { spawn: 0, lit: 1, repere: 2, joueur: 3 };
+    const ordre = { mort: -1, spawn: 0, lit: 1, repere: 2, joueur: 3 };
     for (const p of pts.sort((a, b) => ordre[a.sorte] - ordre[b.sorte])) {
       const [sx, sz] = ecran(p.pos[0], p.pos[2]);
       if (sx < -40 || sz < -40 || sx > w + 40 || sz > h + 40) continue;
@@ -1778,6 +1860,11 @@
         g.fillStyle = "#000"; g.fillRect(sx - 12, sz - 12, 24, 24);
         if (im.complete && im.naturalWidth) g.drawImage(im, sx - 11, sz - 11, 22, 22);
         g.strokeStyle = couleurCss("var(--texte)"); g.lineWidth = 2; g.strokeRect(sx - 12, sz - 12, 24, 24);
+        continue;
+      }
+      if (p.sorte === "mort") {
+        const croix = (l, c) => { g.lineWidth = l; g.strokeStyle = c; g.beginPath(); g.moveTo(sx - 5, sz - 5); g.lineTo(sx + 5, sz + 5); g.moveTo(sx + 5, sz - 5); g.lineTo(sx - 5, sz + 5); g.stroke(); };
+        g.lineCap = "square"; croix(6, "#000"); croix(2, couleurCss("var(--cle-rose)")); g.lineCap = "butt";
         continue;
       }
       const couleur = couleurCss(COULEURS_POI[p.sorte === "repere" ? p.type : p.sorte] || "var(--cle)");
@@ -1807,7 +1894,7 @@
     const b = $("bulleCarte");
     if (!p) { b.hidden = true; return; }
     const titre = p.sorte === "joueur" ? el("a", { href: "#joueur/" + p.uuid, texte: p.nom }) : document.createTextNode(p.nom);
-    const detail = p.sorte === "joueur" ? "Dernière position · " : p.sorte === "repere" ? NOMS_TYPE[p.type] + " · " : "";
+    const detail = p.sorte === "joueur" ? "Dernière position · " : p.sorte === "repere" ? NOMS_TYPE[p.type] + " · " : p.sorte === "mort" ? causeMort(p.mort) + " · " + quandMort(p.mort) + " · " : "";
     b.replaceChildren(titre, el("small", { texte: detail + coordTexte(p.pos) }));
     b.hidden = false;
     placerBulle();
@@ -1990,6 +2077,7 @@
     const [p, c] = await Promise.all([lire("progres").catch(() => null), lire("carte").catch(() => null), chargerLangue()]);
     progres = p; carteDonnees = c; mondeLu = true;
     vue.ajustee = {};
+    chargerMorts();
     dessinerProgres();
     dessinerCarteTout();
     if (joueurs && !joueurs.erreur) dessinerJoueurs();
