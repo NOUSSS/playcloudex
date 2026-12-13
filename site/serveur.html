@@ -145,6 +145,7 @@
   @keyframes squelette { 50% { opacity: .5; } }
 
   main { max-width: 1320px; margin: 0 auto; padding: 24px var(--marge) 48px; }
+  #fiche { overflow-x: clip; }   /* une bulle d'objet n'élargit jamais la page, même avant d'être recadrée */
 
   /* Bannière : l'icône du serveur (server-icon.png du monde) devant le panorama de l'écran titre de
      sa version de Minecraft, qui défile lentement comme dans le jeu. */
@@ -466,7 +467,7 @@
   .pw-case .nb { position: absolute; right: 3px; bottom: 1px; font-size: 12px; font-weight: 800; color: #fff; text-shadow: 0 1px 2px #000, 0 0 2px #000; }
   .pw-case .lettre { font-weight: 800; color: var(--pw-texte-2); }
   .pw-bulle { display: none; position: absolute; z-index: 10; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); width: max-content; max-width: 240px;
-    padding: 6px 10px; background: #0b1117; border: 2px solid var(--pw-trait); border-radius: 6px; color: var(--pw-texte); font-size: 13px; font-weight: 600; pointer-events: none; }
+    padding: 6px 10px; background: #0b1117; border: 2px solid var(--pw-trait); border-radius: 6px; color: var(--pw-texte); font-size: 13px; font-weight: 600; pointer-events: none; translate: var(--dx, 0px) 0; }
   .pw-case:hover .pw-bulle, .pw-case:focus .pw-bulle { display: block; }
   .pw-bulle .t { font-weight: 800; }
   .pw-bulle .t.r1 { color: #7fe08f; } .pw-bulle .t.r2 { color: #7fb2ff; } .pw-bulle .t.r3 { color: #c79bff; } .pw-bulle .t.r4 { color: #ffc95c; }
@@ -482,6 +483,7 @@
     .pw-inventaire { padding: 14px 12px; }
     .pw-rangee { gap: 5px; }
     .pw-inventaire .pw-case { width: 46px; height: 46px; } .pw-inventaire .pw-case img { width: 36px; height: 36px; }
+    .pw-stats dd { white-space: normal; } .pw-stats small { display: inline-block; }   /* « 12 345 +20 » : les âmes à la ligne plutôt que hors de la case */
   }
   .astuce { max-width: 440px; color: var(--texte-2); font-size: 12px; line-height: 16px; font-weight: 600; text-align: right; text-shadow: 0 1px 2px rgba(0, 0, 0, .9); }
 
@@ -661,7 +663,7 @@
   .slot .usure i { display: block; height: 2px; }
   .slot .reflet { position: absolute; inset: 2px; pointer-events: none; background: repeating-linear-gradient(-45deg, rgba(160, 90, 255, 0) 0 10px, rgba(185, 120, 255, .6) 16px, rgba(160, 90, 255, 0) 22px 32px); background-size: 64px 64px; mix-blend-mode: screen; -webkit-mask-size: 32px 32px; mask-size: 32px 32px; -webkit-mask-position: center; mask-position: center; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; animation: reflet 2.6s linear infinite; }
   @keyframes reflet { from { background-position: 0 0; } to { background-position: -64px -64px; } }
-  .bulle { display: none; position: absolute; z-index: 10; left: 30px; top: -6px; width: max-content; max-width: 260px; padding: 5px 8px 6px; background: rgba(16, 0, 16, .96); border: 2px solid #100010; box-shadow: inset 0 0 0 2px #2d0b5e; color: #fff; font: 13px/1.35 var(--police); pointer-events: none; }
+  .bulle { display: none; position: absolute; z-index: 10; left: 30px; top: -6px; width: max-content; max-width: 260px; padding: 5px 8px 6px; background: rgba(16, 0, 16, .96); border: 2px solid #100010; box-shadow: inset 0 0 0 2px #2d0b5e; color: #fff; font: 13px/1.35 var(--police); pointer-events: none; translate: var(--dx, 0px) var(--dy, 0px); }
   .slot:hover .bulle, .slot:focus .bulle { display: block; }
   .bulle .titre-objet { font: 15px/1.3 var(--pixel); }
   .bulle .titre-objet.ench { color: #55ffff; } .bulle .titre-objet.nomme { font-style: italic; }
@@ -1786,6 +1788,25 @@
   for (const n of ["Stuff", "Inventaire", "Stats", "Progres", "Morts"]) $("onglet" + n).addEventListener("click", () => {
     if ($("onglet" + n).getAttribute("aria-selected") === "true") return;
     choisirOnglet(n);
+  });
+
+  // Bulle d'un objet (inventaire Minecraft, sac Palworld) : ramenée dans l'écran quand elle en
+  // sortirait, par la propriété translate (l'apparition de la bulle anime déjà transform).
+  function recadrerBulle(c) {
+    const b = c.querySelector(":scope > .bulle, :scope > .pw-bulle");
+    if (!b) return;
+    b.style.setProperty("--dx", "0px");
+    b.style.setProperty("--dy", "0px");
+    const r = b.getBoundingClientRect(), marge = 8, large = document.documentElement.clientWidth;
+    const dx = !r.width ? 0 : r.right > large - marge ? Math.max(large - marge - r.right, marge - r.left) : r.left < marge ? marge - r.left : 0;
+    b.style.setProperty("--dx", Math.round(dx) + "px");
+    // Décalée, la bulle d'un objet Minecraft (posée à côté de sa case) la recouvrirait : elle passe
+    // au-dessus, comme celle de Palworld.
+    if (dx && b.classList.contains("bulle")) b.style.setProperty("--dy", 2 - Math.round(r.height) + "px");
+  }
+  for (const evenement of ["pointerover", "focusin"]) $("fiche").addEventListener(evenement, (e) => {
+    const c = e.target.closest && e.target.closest(".slot, .pw-case");
+    if (c) recadrerBulle(c);
   });
 
   // Le joueur que désigne le lien (#joueur/<UUID, UID ou nom>). L'appli ouvre la fiche par le nom,

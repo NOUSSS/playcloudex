@@ -352,6 +352,53 @@ for (const chemin of ["/test", "/pal"]) {
   }
 }
 
+// ---------- bulles des objets et stats des pals sur téléphone (plan 024) ----------
+for (const largeur of [390, 360]) {
+  // La bulle de l'objet qui a le foyer : ses bords, et la largeur de la page (elle ne doit pas s'élargir).
+  const bulle = (p) => p.evaluate(() => { const c = document.activeElement, b = c.querySelector(".bulle, .pw-bulle"), r = b ? b.getBoundingClientRect() : { left: -1, right: -1 }, s = c.getBoundingClientRect();
+    const cache = b && Math.min(r.right, s.right) - Math.max(r.left, s.left) > s.width / 2 && Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top) > s.height / 2;
+    return { gauche: Math.round(r.left), droite: Math.round(r.right), cache, page: Math.max(document.documentElement.scrollWidth, window.innerWidth), ecran: document.documentElement.clientWidth }; });
+  // Dans l'écran, sans élargir la page, et sans recouvrir la case qu'elle décrit.
+  const dedans = (r) => r.gauche >= 0 && r.droite > r.gauche && r.droite <= r.ecran && r.page <= r.ecran && !r.cache;
+  let p = await ouvrir("/test#joueur/" + uuid(1), largeur);
+  for (const [nom, cases, i, image] of [["5e case de la barre", "#vueStuff .grille-inv.barre .slot", 4], ["9e case de la barre", "#vueStuff .grille-inv.barre .slot", 8, "024-minecraft-barre"],
+    ["9e case de l'inventaire (nom long)", "#vueStuff .grille-inv:not(.barre):not(.col) .slot", 8, "024-minecraft-inventaire"]]) {
+    await p.locator(cases).nth(i).focus();   // comme un appui du doigt : la case prend le foyer, sa bulle se montre
+    await p.locator(cases).nth(i).evaluate((e) => e.scrollIntoView({ block: "center" }));
+    await p.waitForTimeout(250);
+    const r = await bulle(p);
+    verifie(largeur + " px, Minecraft, bulle de la " + nom + " : dans l'écran, page pas élargie", dedans(r), r);
+    if (largeur === 390 && image) await capture(p, image);
+  }
+  await fermer(p);
+  p = await ouvrir("/pal#joueur/" + "1".repeat(32), largeur);
+  const stats = await p.evaluate(() => [...document.querySelectorAll(".pw-stats dd")].filter((x) => x.scrollWidth > x.clientWidth).map((x) => x.textContent));
+  verifie(largeur + " px, Palworld, stats d'un pal : aucune ne sort de sa case", !stats.length, stats);
+  if (largeur === 390) await capture(p, "024-palworld-stats", ".pw-stats");
+  await p.locator("#ongletInventaire").click();
+  await p.mouse.move(1, 1);   // la souris ne reste pas au-dessus d'une case (sa bulle se montrerait aussi)
+  await p.waitForTimeout(300);
+  const parRangee = await p.evaluate(() => { const c = [...document.querySelectorAll(".pw-sac .pw-case")], y = c[0].getBoundingClientRect().top; return c.filter((x) => x.getBoundingClientRect().top === y).length; });
+  for (const [nom, i] of [["1re case du sac", 0], ["dernière case de la 1re rangée du sac", parRangee - 1]]) {
+    await p.locator(".pw-sac .pw-case").nth(i).focus();
+    await p.locator(".pw-sac .pw-case").nth(i).evaluate((e) => e.scrollIntoView({ block: "center" }));
+    await p.waitForTimeout(300);
+    const r = await bulle(p);
+    verifie(largeur + " px, Palworld, bulle de la " + nom + " : dans l'écran, page pas élargie", dedans(r), r);
+    if (largeur === 390) await capture(p, "024-palworld-sac-" + (i ? "fin" : "debut"));
+  }
+  await fermer(p);
+}
+// Sur un grand écran rien ne bouge : la bulle reste à côté de son objet, sans décalage.
+{
+  const p = await ouvrir("/test#joueur/" + uuid(1));
+  await p.locator("#vueStuff .grille-inv.barre .slot").nth(8).focus();
+  await p.waitForTimeout(250);
+  const r = await p.evaluate(() => { const c = document.activeElement, b = c.querySelector(".bulle"); return { ecart: Math.round(b.getBoundingClientRect().left - c.getBoundingClientRect().left), dx: b.style.getPropertyValue("--dx") }; });
+  verifie("1280 px, Minecraft : la bulle reste à côté de son objet", r.ecart > 0 && (r.dx === "" || r.dx === "0px"), r);
+  await fermer(p);
+}
+
 // ---------- fin des cas (chaque plan ajoute les siens au-dessus de cette ligne) ----------
 await nav.close();
 serveur.close();
