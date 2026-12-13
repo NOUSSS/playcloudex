@@ -50,6 +50,7 @@ import { lireMondePalworld, especeDe } from "./palworld.js";
 
 const BAIL = 3 * 60 * 1000;        // sans signal de l'hébergeur pendant 3 min : verrou libéré
 const RESERVE = 5 * 60 * 1000;     // après un passage de main, la place est gardée 5 min au repreneur
+const CANDIDAT_MUET = 60 * 1000;  // repreneur dont l'appli donne des nouvelles (battement) : sans elles pendant 1 min, il a disparu
 const DUREE_ENVIE = 15 * 60 * 1000; // « Machin veut jouer » reste affiché 15 min (ou jusqu'à ce que quelqu'un héberge)
 const CONNUS_MAX = 200;            // pseudos vus en jeu gardés par serveur
 // Qui peut entrer (voir en tête).
@@ -166,19 +167,102 @@ async function listerTout(seau, prefixe, options = {}) {
 
 // Relu au plus toutes les 30 s par instance du Worker (chaque requête de l'appli en a besoin).
 let registreEnCache = null, registreLu = 0;
+// Pour chaque registre lu « frais » (celui qu'une route va changer puis écrire) : l'empreinte
+// (etag) et le texte de ce qui a été lu. ecrireRegistre s'en sert pour ne jamais écraser ce
+// qu'une autre requête a écrit entre cette lecture et son écriture.
+const origineDe = new WeakMap();
 
+class ConflitRegistre extends Error {
+  constructor() { super("conflit du registre"); }
+}
+const refusConflit = (e) => { if (e instanceof ConflitRegistre) return json({ erreur: "conflit" }, 409); throw e; };
+// Hors des routes d'admin : rien de noté cette fois, l'appli le redit à la prochaine mise en ligne.
+const sansConflit = (promesse, defaut) => promesse.catch((e) => { if (e instanceof ConflitRegistre) return defaut; throw e; });
+
+// frais : relu dans R2, et rendu en copie privée (celui qui la change sans l'écrire ne salit pas
+// le cache des autres requêtes).
 async function lireRegistre(env, frais) {
   if (frais || !registreEnCache || Date.now() - registreLu > 30000) {
-    registreEnCache = (await lireJson(env.SEAU, REGISTRE)) || { serveurs: {} };
+    const o = await env.SEAU.get(REGISTRE);
+    const texte = o ? await o.text() : null;
+    registreEnCache = texte ? JSON.parse(texte) : { serveurs: {} };
     registreLu = Date.now();
+    if (frais) {
+      const prive = texte ? JSON.parse(texte) : { serveurs: {} };
+      origineDe.set(prive, { etag: o ? o.etag : null, texte });
+      return prive;
+    }
   }
   return registreEnCache;
 }
 
+const pareil = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// Fusion à trois : les changements de « mien » depuis « base », refaits sur « actuel », clé par
+// clé. « tables » : clés dont le contenu se fusionne lui-même clé par clé (un serveur à la fois).
+// null : les deux ont changé la même chose autrement.
+function fusion3(base, mien, actuel, tables) {
+  base = base || {}; mien = mien || {}; actuel = actuel || {};
+  const sortie = {};
+  for (const k of new Set([...Object.keys(actuel), ...Object.keys(mien)])) {
+    let v;
+    if (tables.includes(k)) {
+      v = fusion3(base[k], mien[k], actuel[k], []);
+      if (!v) return null;
+    }
+    else if (pareil(mien[k], base[k])) v = actuel[k];
+    else if (pareil(actuel[k], base[k]) || pareil(actuel[k], mien[k])) v = mien[k];
+    else return null;
+    if (v !== undefined) sortie[k] = v;
+  }
+  return sortie;
+}
+
+// Ce qu'une fusion ne doit jamais créer : deux serveurs sur le même emplacement du relais
+// (supprimés compris), avec le même sous-domaine, le même code ou la même clé playit (adresses
+// libres comprises). Ces valeurs restent en mémoire : ne jamais les journaliser.
+function doublonsRegistre(r) {
+  const vus = new Set(), doubles = [];
+  const noter = (sorte, v) => {
+    if (!v) return;
+    const c = sorte + ":" + v;
+    if (vus.has(c)) doubles.push(c);
+    vus.add(c);
+  };
+  for (const s of Object.values(r.serveurs || {})) { noter("relais", s.relais); noter("dns", s.dns); noter("code", s.code); noter("playit", s.playit); }
+  for (const s of Object.values(r.supprimes || {})) { noter("relais", s.relais); noter("playit", s.playit); }
+  for (const a of r.adressesLibres || []) noter("playit", a && a.playit);
+  return doubles;
+}
+
+const ESSAIS_REGISTRE = 4;
+
+// Écrit le registre seulement s'il est encore tel que « registre » l'a lu (onlyIf de R2). Sinon
+// les changements de « registre » sont refaits sur ce qu'il y a maintenant (sur place : la route
+// garde le même objet), et on réessaie ; ConflitRegistre si les deux ont changé la même chose.
 async function ecrireRegistre(env, registre) {
-  await env.SEAU.put(REGISTRE, JSON.stringify(registre));
-  registreEnCache = registre;
-  registreLu = Date.now();
+  for (let essai = 1; ; essai++) {
+    const origine = origineDe.get(registre);
+    const texte = JSON.stringify(registre);
+    const ecrit = await env.SEAU.put(REGISTRE, texte, origine && origine.etag ? { onlyIf: { etagMatches: origine.etag } } : undefined);
+    if (ecrit !== null) {
+      origineDe.set(registre, { etag: ecrit && ecrit.etag ? ecrit.etag : null, texte });
+      registreEnCache = JSON.parse(texte);
+      registreLu = Date.now();
+      return;
+    }
+    registreLu = 0;   // le cache de cette instance est en retard
+    const o = await env.SEAU.get(REGISTRE);
+    const texteActuel = o ? await o.text() : null;
+    const actuel = texteActuel ? JSON.parse(texteActuel) : { serveurs: {} };
+    const fusion = essai < ESSAIS_REGISTRE ? fusion3(origine.texte ? JSON.parse(origine.texte) : {}, registre, actuel, ["serveurs", "supprimes"]) : null;
+    if (!fusion) throw new ConflitRegistre();
+    const deja = doublonsRegistre(actuel).concat(doublonsRegistre(registre));
+    if (doublonsRegistre(fusion).some((d) => !deja.includes(d))) throw new ConflitRegistre();
+    for (const k of Object.keys(registre)) delete registre[k];
+    Object.assign(registre, fusion);
+    origineDe.set(registre, { etag: o ? o.etag : null, texte: texteActuel });
+  }
 }
 
 // Les codes se tapent à la main : casse, espaces et tirets ne comptent pas.
@@ -944,10 +1028,21 @@ function serveurPublic(registre, id) {
 const texteCourt = (v, n) => (typeof v === "string" ? v.slice(0, n) : null);
 const nombreOuNull = (v) => (Number.isFinite(v) ? v : null);
 
+// Liste des générations d'un serveur (une lecture de la liste du bucket) : gardée par instance tant
+// que la génération courante ne change pas, dix minutes au plus. La page d'un serveur redemande
+// /public/serveur toutes les 15 secondes, pour chaque visiteur.
+const generationsGardees = new Map();   // id -> { generation, quand, liste }
+const GARDE_GENERATIONS = 10 * 60 * 1000;
 async function vuePublique(env, id, s) {
   const stub = env.COORD.get(env.COORD.idFromName(id));
   const appel = (chemin) => stub.fetch(new Request("https://coordinateur" + chemin, { headers: { "x-salon": id } })).then((r) => r.json());
-  const [v, m] = await Promise.all([appel("/etat"), appel("/mondes").catch(() => ({ generations: [] }))]);
+  const v = await appel("/etat");
+  let memo = generationsGardees.get(id);
+  if (!memo || memo.generation !== v.generation || Date.now() - memo.quand > GARDE_GENERATIONS) {
+    const m = await appel("/mondes").catch(() => null);
+    memo = { generation: v.generation, quand: Date.now(), liste: (m && m.generations) || [] };
+    if (m) generationsGardees.set(id, memo);   // une liste qui n'a pas pu être lue n'est pas gardée
+  }
   const a = s.adresses || {};
   const adresses = {};
   for (const k of ["java", "bedrock", "portBedrock", "console", "palworld"]) if (typeof a[k] === "string" && a[k]) adresses[k] = a[k].slice(0, 120);
@@ -965,7 +1060,7 @@ async function vuePublique(env, id, s) {
     } : null,
     reserve: v.reserve ? { pseudo: texteCourt(v.reserve.pseudo, 40), jusqua: nombreOuNull(v.reserve.jusqua) } : null,
     envies: (v.envies || []).slice(0, 20).map((e) => ({ pseudo: texteCourt(e.pseudo, 16), quand: nombreOuNull(e.quand) })),
-    generations: ((m && m.generations) || []).slice(0, 80).map((g) => ({ generation: g.generation, date: g.date, par: texteCourt(g.par, 40) })),
+    generations: memo.liste.slice(0, 80).map((g) => ({ generation: g.generation, date: g.date, par: texteCourt(g.par, 40) })),
   };
 }
 
@@ -1056,6 +1151,7 @@ async function mondeMinecraft(env, id, fichiers) {
   if (!nomMonde) return resultat;
   try {
     const niveau = fichiers[nomMonde + "/level.dat"] && await octetsDuMonde(env, id, fichiers[nomMonde + "/level.dat"].h);
+    if (fichiers[nomMonde + "/level.dat"] && !niveau) resultat.partiel = true;
     const data = niveau && (lireNbt(await gunzip(niveau)) || {}).Data;
     if (data) resultat.monde = {
       jour: Number.isFinite(data.DayTime) ? Math.floor(data.DayTime / 24000) + 1 : null,
@@ -1070,8 +1166,9 @@ async function mondeMinecraft(env, id, fichiers) {
       const c = o && ((lireNbt(await gunzip(o)) || {}).data || {})["minecraft:overworld"];
       if (c && Number.isFinite(c.total_ticks) && c.total_ticks > 0) resultat.monde.jour = Math.floor(c.total_ticks / 24000) + 1;
     }
-  } catch (e) {}
+  } catch (e) { resultat.partiel = true; }
   const cache = fichiers["usercache.json"] ? await jsonDuMonde(env, id, fichiers["usercache.json"].h) : null;
+  if (fichiers["usercache.json"] && !cache) resultat.partiel = true;
   const noms = {};
   for (const e of Array.isArray(cache) ? cache : []) {
     if (e && typeof e.uuid === "string" && typeof e.name === "string") {
@@ -1087,6 +1184,7 @@ async function mondeMinecraft(env, id, fichiers) {
     .sort((x, y) => (noms[y.uuid].derniere || 0) - (noms[x.uuid].derniere || 0))
     .slice(0, JOUEURS_PUBLICS_MAX);
   const stats = await Promise.all(liste.map((j) => jsonDuMonde(env, id, j.h)));
+  if (stats.some((x) => !x)) resultat.partiel = true;
   resultat.joueurs = liste.map((j, i) => ({
     // Joueurs Bedrock (Floodgate) : uuid en 00000000-0000-0000-…, pseudo précédé d'un point.
     nom: noms[j.uuid].nom, uuid: j.uuid, bedrock: j.uuid.startsWith("00000000-0000-0000-"),
@@ -1154,12 +1252,20 @@ function fichePalworld(j) {
 // génération (palworld.js). Jusqu'à ~50 Mo à décompresser : fait une fois par génération (cache).
 // fiches : le détail de chaque joueur, gardé avec le reste mais servi seulement par /public/joueur.
 async function mondePalworld(env, id, fichiers) {
-  const lire = async (chemin) => (fichiers[chemin] ? octetsDuMonde(env, id, fichiers[chemin].h) : null);
+  // partiel : un fichier listé dans la génération n'a pas pu être lu (voir joueursPublics).
+  let partiel = false;
+  const lire = async (chemin) => {
+    if (!fichiers[chemin]) return null;
+    const o = await octetsDuMonde(env, id, fichiers[chemin].h);
+    if (!o) partiel = true;
+    return o;
+  };
   let w;
   try { w = await lireMondePalworld(lire, fichiers); }
   catch (e) { return { joueurs: [], erreur: "lecture" }; }
   const connus = new Set(w.joueurs.map((j) => j.uid));
   return {
+    ...(partiel ? { partiel: true } : {}),
     nomMonde: w.nomMonde || null,
     jour: Number.isFinite(w.jour) ? w.jour : null,
     joueurs: w.joueurs.slice(0, 64).map((j) => ({
@@ -1203,7 +1309,18 @@ async function mondePalworld(env, id, fichiers) {
 }
 
 // Les joueurs, lus dans la génération courante : gardés en cache par génération (elle ne change
-// plus une fois publiée).
+// plus une fois publiée). Une lecture douteuse (erreur, fichier listé mais illisible, génération
+// sans manifeste) n'est gardée qu'une minute : assez pour ne pas relire un gros monde à chaque
+// appel, pas assez pour qu'une panne d'un instant dure toute la génération.
+const GARDE_LECTURE = 604800, GARDE_DOUTE = 60;
+// Lectures en cours dans cette instance, par clé de cache : deux demandes arrivées ensemble sur une
+// génération pas encore lue (la liste et une fiche, à l'ouverture de la page) partagent la même
+// lecture. Un monde Palworld prend près de 64 Mo le temps d'être lu : deux à la fois dépassent la
+// mémoire d'un Worker. Si la lecture partagée ne revient pas (la demande qui l'a lancée a été
+// coupée, sans passer par son « finally »), celle qui attend la retire de la table après
+// ATTENTE_LECTURE et lit à sa place, inscrite à son tour : les suivantes partagent sa lecture.
+const lecturesEnCours = new Map();
+const ATTENTE_LECTURE = 20000;
 async function joueursPublics(env, id, s) {
   const stub = env.COORD.get(env.COORD.idFromName(id));
   const v = await stub.fetch(new Request("https://coordinateur/etat", { headers: { "x-salon": id } })).then((r) => r.json());
@@ -1214,12 +1331,32 @@ async function joueursPublics(env, id, s) {
     const deja = await cache.match(cle);
     if (deja) return deja.json();
   }
-  let resultat = { generation: v.generation, jeu, joueurs: [] };
-  const m = v.generation ? await lireJson(env.SEAU, id + "/mondes/" + v.generation + ".json") : null;
-  if (m) Object.assign(resultat, jeu === "sotf" ? await partieSotf(env, id, m.fichiers || {})
-    : jeu === "palworld" ? await mondePalworld(env, id, m.fichiers || {}) : await mondeMinecraft(env, id, m.fichiers || {}));
-  if (cache) await cache.put(cle, new Response(JSON.stringify(resultat), { headers: { "cache-control": "max-age=604800" } }));
-  return resultat;
+  const lire = async () => {
+    let resultat = { generation: v.generation, jeu, joueurs: [] };
+    const m = v.generation ? await lireJson(env.SEAU, id + "/mondes/" + v.generation + ".json") : null;
+    if (m) Object.assign(resultat, jeu === "sotf" ? await partieSotf(env, id, m.fichiers || {})
+      : jeu === "palworld" ? await mondePalworld(env, id, m.fichiers || {}) : await mondeMinecraft(env, id, m.fichiers || {}));
+    const doute = (v.generation && !m) || resultat.erreur || resultat.partiel;
+    if (cache) await cache.put(cle, new Response(JSON.stringify(resultat), { headers: { "cache-control": "max-age=" + (doute ? GARDE_DOUTE : GARDE_LECTURE) } }));
+    return resultat;
+  };
+  const lancer = async () => {
+    const lecture = lire();
+    lecturesEnCours.set(cle, lecture);
+    try { return await lecture; }
+    finally { if (lecturesEnCours.get(cle) === lecture) lecturesEnCours.delete(cle); }
+  };
+  const autre = lecturesEnCours.get(cle);
+  if (!autre) return lancer();
+  let minuterie;
+  const trop = new Promise((fini) => { minuterie = setTimeout(() => fini(null), ATTENTE_LECTURE); });
+  const r = await Promise.race([autre.catch(() => null), trop]);
+  clearTimeout(minuterie);
+  if (r) return r;
+  // La lecture partagée n'est pas revenue (demande coupée : son « finally » ne tourne jamais) :
+  // elle ne retient plus les suivantes. Si une autre demande a déjà pris sa place, on lit sans s'inscrire.
+  if (lecturesEnCours.get(cle) === autre) lecturesEnCours.delete(cle);
+  return lecturesEnCours.has(cle) ? lire() : lancer();
 }
 
 // Texte d'un composant de texte Minecraft (chaîne, JSON ou compound NBT), sans mise en forme.
@@ -1322,6 +1459,109 @@ async function progresPublics(env, id, s, masques) {
     return { generation: v.generation, joueurs };
   });
   return { ...r, joueurs: r.joueurs.filter((j) => !masques.has(j.uuid)) };
+}
+
+// ------------------------------------------------------------------ morts
+// Historique des morts (Minecraft). Le jeu ne garde que la dernière (LastDeathLocation, sans date) :
+// on le refait en comparant les générations l'une après l'autre (une toutes les 15 min de jeu).
+// Statistique deaths en hausse = mort(s) entre les deux ; lieu = LastDeathLocation ; heure = date de
+// la génération moins time_since_death (bornée à l'intervalle) ; cause = killed_by en hausse (la
+// créature), et le tueur quand un autre joueur voit killed.minecraft:player monter dans la même
+// génération. Toutes les morts restent, même celles d'une partie abandonnée par un retour à une
+// sauvegarde. Rangé dans <id>/morts.json, qui survit au ménage des générations (mis à jour juste
+// avant). La première génération lue ne donne que la dernière mort de chacun, « avant » sa date.
+const MORTS_MAX = 2000;
+async function majMorts(env, id, budgetMs) {
+  const cle = id + "/morts.json";
+  const objet = await env.SEAU.get(cle);
+  let h = null;
+  if (objet) try { h = JSON.parse(await objet.text()); } catch (e) {}
+  if (!h || h.v !== 1) h = { v: 1, derniere: 0, date: 0, debut: 0, suivi: {}, morts: [] };
+  const gens = (await listerTout(env.SEAU, id + "/mondes/"))
+    .map((o) => ({ n: parseInt(o.key.split("/").pop()), cle: o.key, date: o.uploaded.getTime() }))
+    .filter((g) => g.n > h.derniere).sort((a, b) => a.n - b.n);
+  const debut = Date.now();
+  let change = false;
+  for (const g of gens) {
+    if (Date.now() - debut > budgetMs) break;
+    const m = await lireJson(env.SEAU, g.cle);
+    await mortsDeGeneration(env, id, h, (m && m.fichiers) || {}, g);
+    if (!h.debut) h.debut = g.date;
+    h.derniere = g.n; h.date = g.date; change = true;
+  }
+  if (change) {
+    if (h.morts.length > MORTS_MAX) h.morts = h.morts.slice(-MORTS_MAX);
+    // Deux lectures en même temps : la seconde écriture n'écrase pas la première.
+    await env.SEAU.put(cle, JSON.stringify(h), objet ? { onlyIf: { etagMatches: objet.etag } } : {});
+  }
+  return h;
+}
+
+async function mortsDeGeneration(env, id, h, fichiers, g) {
+  const monde = dossierMonde(fichiers);
+  if (!monde) return;
+  const premiere = h.derniere === 0;
+  const lus = [];
+  for (const [chemin, f] of Object.entries(fichiers)) {
+    const x = /^([^/]+)\/(?:players\/)?stats\/([0-9a-f-]{36})\.json$/i.exec(chemin);
+    if (!x || x[1] !== monde) continue;
+    const uuid = x[2].toLowerCase(), avant = h.suivi[uuid];
+    if (avant && avant.s === f.h) continue;
+    const j = await jsonDuMonde(env, id, f.h);
+    if (!j || !j.stats || typeof j.stats !== "object") continue;
+    const nombre = (v) => (Number.isFinite(v) ? v : 0);
+    const custom = j.stats["minecraft:custom"] || {};
+    const k = {};
+    for (const [e, v] of Object.entries(j.stats["minecraft:killed_by"] || {})) if (Number.isFinite(v) && v > 0) k[court(e)] = v;
+    lus.push({ uuid, avant, s: f.h, d: nombre(custom["minecraft:deaths"]), k,
+      p: nombre((j.stats["minecraft:killed"] || {})["minecraft:player"]), depuisMort: custom["minecraft:time_since_death"] });
+  }
+  const tueurs = lus.filter((c) => c.avant && c.p > (c.avant.p || 0)).map((c) => c.uuid);
+  for (const c of lus) {
+    // Joueur apparu après la première génération lue : il partait de zéro.
+    const avant = c.avant || (premiere ? null : { d: 0, k: {}, p: 0 });
+    if (avant ? c.d > avant.d : c.d > 0) {
+      const mort = { uuid: c.uuid, n: avant ? c.d - avant.d : 1 };
+      if (avant) {
+        const t = Number.isFinite(c.depuisMort) ? g.date - c.depuisMort * 50 : g.date;
+        mort.quand = Math.round(Math.min(g.date, Math.max(h.date || 0, t)));
+      } else { mort.avant = g.date; mort.total = c.d; }   // total : ses morts d'avant le début de l'historique
+      if (avant) {
+        // par : combien de morts par créature (killed_by) ; le reste (chute, lave…) n'y est pas.
+        const par = {};
+        for (const e of Object.keys(c.k)) { const n = c.k[e] - ((avant.k || {})[e] || 0); if (n > 0) par[e] = n; }
+        if (Object.keys(par).length) mort.par = par;
+        const tueur = par.player ? tueurs.find((u) => u !== c.uuid) : null;
+        if (tueur) mort.tueur = tueur;
+        // Plusieurs morts entre deux sauvegardes : entre « depuis » et « quand » (la dernière).
+        if (mort.n > 1 && h.date) mort.depuis = h.date;
+      }
+      const chemin = Object.keys(fichiers).find((x) => x.startsWith(monde + "/") && new RegExp("/(?:players/data|playerdata)/" + c.uuid + "\\.dat$", "i").test(x));
+      try {
+        const o = chemin && await octetsDuMonde(env, id, fichiers[chemin].h);
+        const l = o && (lireNbt(await gunzip(o)) || {}).LastDeathLocation;
+        if (l && Array.isArray(l.pos) && l.pos.length === 3) { mort.pos = l.pos.slice(0, 3); mort.dim = dimCourte(l.dimension) || "overworld"; }
+      } catch (e) {}
+      h.morts.push(mort);
+    }
+    // Retour à une sauvegarde (compteur qui redescend) : les morts déjà notées restent, toutes parties
+    // confondues (choix de nouss, 13/12/2026) ; on repart du compteur repris.
+    h.suivi[c.uuid] = { s: c.s, d: c.d, k: c.k, p: c.p };
+  }
+}
+
+// /public/morts : l'historique, mis à jour d'abord s'il manque des générations (8 s au plus : le
+// reste à la lecture suivante ; le ménage quotidien le complète aussi).
+async function mortsPubliques(env, id, s, masques) {
+  if ((s.jeu || "minecraft") !== "minecraft") return { morts: [] };
+  const v = await etatCoord(env, id);
+  let h = null;
+  try { h = await lireJson(env.SEAU, id + "/morts.json"); } catch (e) {}
+  if (!h || h.v !== 1 || (v.generation && v.generation > h.derniere)) h = await majMorts(env, id, 8000);
+  return {
+    generation: h.derniere, depuis: h.debut || null,
+    morts: h.morts.filter((m) => !masques.has(m.uuid)).slice(-MORTS_MAX).reverse(),
+  };
 }
 
 // Fichier de région (.mca) : 1024 morceaux au plus, chacun compressé à part (zlib d'ordinaire).
@@ -1583,22 +1823,42 @@ async function cartePublique(env, id, s, masques) {
   return { ...r, joueurs: r.joueurs.filter((j) => !masques.has(j.uuid)), reperes: await lireReperes(env, id) };
 }
 
+// Les régions d'une génération (« dimension/rx/rz » → empreinte du fichier), lues une fois par
+// instance : une carte demande des dizaines de tuiles d'un coup, et le manifeste d'un monde est gros.
+const regionsGardees = new Map();   // id -> { generation, regions }
+async function regionsDe(env, id, generation) {
+  const memo = regionsGardees.get(id);
+  if (memo && memo.generation === generation) return memo.regions;
+  const m = await lireJson(env.SEAU, id + "/mondes/" + generation + ".json");
+  const fichiers = (m && m.fichiers) || {};
+  const monde = dossierMonde(fichiers), regions = new Map();
+  for (const [chemin, f] of Object.entries(fichiers)) {
+    const x = REGEX_REGION.exec(chemin);
+    if (!x || !monde || !chemin.startsWith(monde + "/") || !/^[0-9a-f]{64}$/.test((f && f.h) || "")) continue;
+    const dim = x[1] ? DIMS[x[1]] : x[2] === "DIM-1/" ? "the_nether" : x[2] === "DIM1/" ? "the_end" : "overworld";
+    if (dim) regions.set(dim + "/" + Number(x[3]) + "/" + Number(x[4]), f.h);
+  }
+  if (m) regionsGardees.set(id, { generation, regions });   // un manifeste introuvable n'est pas gardé
+  return regions;
+}
+
 // L'image d'une région (512 × 512 px, un pixel par bloc), rangée dans R2 sous l'empreinte du
 // fichier : <id>/tuiles/v1/<dim>/<sha>.png. Rendue au premier appel, servie telle quelle ensuite.
+// h (facultatif) : les 16 premiers caractères de l'empreinte, donnés par /public/carte. S'il ne
+// correspond pas (monde changé depuis, ou valeur inventée), l'image du moment part quand même,
+// mais sans promettre qu'elle ne changera pas : celui qui relaie ne la garde pas sous cette adresse.
 async function tuilePublique(env, id, s, url) {
   const dim = DIMS[url.searchParams.get("dim")], rx = Number(url.searchParams.get("rx")), rz = Number(url.searchParams.get("rz"));
-  if ((s.jeu || "minecraft") !== "minecraft" || !dim || !Number.isInteger(rx) || !Number.isInteger(rz)) return json({ erreur: "tuile" }, 400);
+  const demande = url.searchParams.get("h");
+  if ((s.jeu || "minecraft") !== "minecraft" || !dim || !Number.isInteger(rx) || !Number.isInteger(rz)
+    || (demande !== null && !/^[0-9a-f]{16}$/.test(demande))) return json({ erreur: "tuile" }, 400);
   const v = await etatCoord(env, id);
   if (!v.generation) return json({ erreur: "absent" }, 404);
-  const m = await lireJson(env.SEAU, id + "/mondes/" + v.generation + ".json");
-  const fichiers = (m && m.fichiers) || {};
-  const monde = dossierMonde(fichiers);
-  const fin = "region/r." + rx + "." + rz + ".mca";
-  const chemin = monde && Object.keys(fichiers).find((c) => c.startsWith(monde + "/") && c.endsWith(fin) && (() => { const x = REGEX_REGION.exec(c); return x && (x[1] ? DIMS[x[1]] : x[2] === "DIM-1/" ? "the_nether" : x[2] === "DIM1/" ? "the_end" : "overworld") === dim; })());
-  const h = chemin && fichiers[chemin].h;
-  if (!h || !/^[0-9a-f]{64}$/.test(h)) return json({ erreur: "absent" }, 404);
+  const h = (await regionsDe(env, id, v.generation)).get(dim + "/" + rx + "/" + rz);
+  if (!h) return json({ erreur: "absent" }, 404);
   const cle = id + "/tuiles/v1/" + dim + "/" + h + ".png";
-  const entetes = { "content-type": "image/png", "cache-control": "public, max-age=604800, immutable" };
+  const exacte = demande === null || h.startsWith(demande);
+  const entetes = { "content-type": "image/png", "cache-control": exacte ? "public, max-age=604800, immutable" : "no-store" };
   const deja = await env.SEAU.get(cle);
   if (deja) return new Response(deja.body, { headers: entetes });
   const o = await octetsDuMonde(env, id, h);
@@ -1767,6 +2027,7 @@ async function routesPubliques(req, env, url) {
   const masques = new Set((Array.isArray(s.joueursMasques) ? s.joueursMasques : []).map((u) => String(u).toLowerCase()));
   if (url.pathname !== "/public/tuile") for (const u of await bannisPublics(env, id, s)) masques.add(u);
   if (url.pathname === "/public/progres") return json(await progresPublics(env, id, s, masques));
+  if (url.pathname === "/public/morts") return json(await mortsPubliques(env, id, s, masques));
   if (url.pathname === "/public/tuile") return tuilePublique(env, id, s, url);
   if (url.pathname === "/public/carte") {
     const c = await cartePublique(env, id, s, masques);
@@ -1854,7 +2115,7 @@ export default {
     }
     if (salon === "registre") return json({ erreur: "salon" }, 400);
 
-    if (url.pathname.startsWith("/admin/")) return admin ? routesAdmin(req, env, url) : json({ erreur: "admin" }, 403);
+    if (url.pathname.startsWith("/admin/")) return admin ? routesAdmin(req, env, url).catch(refusConflit) : json({ erreur: "admin" }, 403);
 
     // Le serveur de ce code : nom, adresses, clé du tunnel playit.
     if (url.pathname === "/serveur") {
@@ -1879,13 +2140,13 @@ export default {
       if (corps && corps.bedrock !== undefined) {
         const adr = adresseWarden(corps.bedrock);
         if (!adr) return json({ ok: false, erreur: "bedrock" }, 400);
-        bedrockNote = await noterBedrock(env, salon, adr);
+        bedrockNote = await sansConflit(noterBedrock(env, salon, adr), false);
       }
       let consoleNote = false;
       if (corps && corps.console !== undefined) {
         const pseudo = pseudoXbox(corps.console);
         if (!pseudo) return json({ ok: false, erreur: "console" }, 400);
-        consoleNote = await noterConsole(env, salon, pseudo);
+        consoleNote = await sansConflit(noterConsole(env, salon, pseudo), false);
       }
       const avant = derniereSynchroDns.get(salon);
       if (avant && Date.now() - avant.quand < 60000) return json({ ...avant.resultat, bedrockNote, consoleNote });
@@ -1969,6 +2230,9 @@ export default {
   },
 };
 
+// Une liste d'objets de R2 en une ligne (clés et dates de dépôt) : pour voir si elle a changé.
+const signature = (objets) => objets.map((o) => o.key + "@" + o.uploaded.getTime()).sort().join(" ");
+
 async function menage(env) {
   const seau = env.SEAU;
   const racines = await seau.list({ delimiter: "/" });
@@ -1977,14 +2241,41 @@ async function menage(env) {
     const salon = prefixe.replace(/\/$/, "");
     if (salon === "registre") continue;
     let gardes = [];
+    // Repère pris avant de lire les générations : la génération courante et la date des
+    // personnages (Sons of the Forest, gardés par le Coordinateur, hors des générations). Si l'un
+    // des deux a bougé quand vient l'effacement, le Coordinateur le refuse. Illisible : on ne
+    // touche à rien de ce serveur.
+    let stub = null, repere = null, personnages = [];
+    if (salon !== "appli") {
+      try {
+        stub = env.COORD.get(env.COORD.idFromName(salon));
+        const r = await stub.fetch(new Request("https://coordinateur/personnages", { headers: { "x-salon": salon } }));
+        if (!r.ok) continue;
+        const j = await r.json();
+        if (!Number.isInteger(j.generation)) continue;
+        personnages = j.personnages || [];
+        repere = { generation: j.generation, majPersonnages: j.majPersonnages || 0 };
+      } catch (e) {
+        continue;
+      }
+    }
+    let versionsVues = null;
     if (salon === "appli") {
-      const versions = (await listerTout(seau, "appli/versions/"))
+      const liste = await listerTout(seau, "appli/versions/");
+      const versions = liste
         .map((o) => ({ cle: o.key, n: parseInt(o.key.split("/").pop()) }))
         .filter((v) => v.n > 0).sort((a, b) => b.n - a.n);
       gardes = versions.slice(0, GARDER_APPLI);
-      for (const v of versions.slice(GARDER_APPLI)) await seau.delete(v.cle);
+      const parties = new Set(versions.slice(GARDER_APPLI).map((v) => v.cle));
+      for (const cle of parties) await seau.delete(cle);
+      versionsVues = signature(liste.filter((o) => !parties.has(o.key)));
       gardes = gardes.map((v) => v.cle).concat("appli/actuelle.json");
     } else {
+      // Les morts de ces générations d'abord : elles ne se retrouvent plus une fois effacées.
+      try {
+        const s = (await lireRegistre(env)).serveurs[salon];
+        if (s && (s.jeu || "minecraft") === "minecraft") await majMorts(env, salon, 120000);
+      } catch (e) {}
       const gens = (await listerTout(seau, salon + "/mondes/"))
         .map((o) => ({ cle: o.key, n: parseInt(o.key.split("/").pop()), date: o.uploaded.getTime() }))
         .filter((g) => g.n > 0).sort((a, b) => b.n - a.n);
@@ -2001,22 +2292,28 @@ async function menage(env) {
 
     const references = new Set();
     for (const cle of gardes) for (const h of hashesDe(await lireJson(seau, cle))) references.add(h);
-    // Les personnages de ceux qui ont rejoint une partie de Sons of the Forest (gardés par le
-    // Coordinateur, hors des générations). Illisibles : on n'efface rien de ce serveur.
-    if (salon !== "appli") {
-      try {
-        const stub = env.COORD.get(env.COORD.idFromName(salon));
-        const r = await stub.fetch(new Request("https://coordinateur/personnages", { headers: { "x-salon": salon } }));
-        if (!r.ok) continue;
-        for (const p of (await r.json()).personnages || []) references.add(p.h);
-      } catch (e) {
-        continue;
-      }
-    }
+    for (const p of personnages) references.add(p.h);
     const aSupprimer = (await listerTout(seau, salon + "/objets/"))
       .filter((o) => !references.has(o.key.split("/").pop()) && maintenant - o.uploaded.getTime() > 86400000)
       .map((o) => o.key);
-    for (let i = 0; i < aSupprimer.length; i += 1000) await seau.delete(aSupprimer.slice(i, i + 1000));
+    for (let i = 0; i < aSupprimer.length; i += 1000) {
+      const lot = aSupprimer.slice(i, i + 1000);
+      if (salon === "appli") {
+        // Deuxième passe : une version publiée depuis la liste cite peut-être un de ces objets.
+        if (signature(await listerTout(seau, "appli/versions/")) !== versionsVues) break;
+        await seau.delete(lot);
+        continue;
+      }
+      // Les objets d'un serveur partent par son Coordinateur, qui refuse si une génération (ou un
+      // personnage) est arrivée depuis le repère : le ménage de demain reprendra.
+      try {
+        const r = await stub.fetch(new Request("https://coordinateur/admin/menage", { method: "POST",
+          headers: { "x-salon": salon, "content-type": "application/json" }, body: JSON.stringify({ ...repere, cles: lot }) }));
+        if (!r.ok || !(await r.json()).ok) break;
+      } catch (e) {
+        break;
+      }
+    }
   }
 }
 
@@ -2035,6 +2332,11 @@ export class Coordinateur {
     const t = Date.now();
     if (this.s.verrou && t - this.s.verrou.signal > BAIL) this.s.verrou = null;
     if (this.s.reserve && t > this.s.reserve.jusqua) this.s.reserve = null;
+    // Passage de main : un repreneur dont l'appli donne des nouvelles (battement, toutes les 10 s)
+    // et qui se tait plus d'une minute a disparu (appli fermée, PC éteint, réseau coupé). Sa
+    // candidature tombe : l'hébergeur garde le serveur allumé, et rien ne lui est réservé.
+    const pm = this.s.verrou && this.s.verrou.passage;
+    if (pm && pm.candidat && pm.candidat.bat && t - pm.candidat.vu > CANDIDAT_MUET) pm.candidat = null;
     for (const [k, e] of Object.entries(this.s.envies || {})) if (t - e.quand > DUREE_ENVIE) delete this.s.envies[k];
     const a = this.s.acces;
     if (a) {
@@ -2306,11 +2608,16 @@ export class Coordinateur {
         // réinscrire, il a pu renoncer entre-temps.
         if (corps.maj === true && !c) return json({ ok: false, raison: "pas-candidat", ...this.vue(s) }, 409);
         const pret = Number.isFinite(corps.pret) ? corps.pret : null;
+        // battement : l'appli du repreneur rappelle toutes les 10 s tant qu'elle attend (charger()
+        // retire un repreneur muet). Une appli d'avant ne l'envoie pas : elle n'est jamais retirée.
         if (c) {
+          c.vu = t;
+          if (corps.battement === true) c.bat = true;
           if (typeof corps.precharge === "boolean") c.precharge = corps.precharge;
           if (pret !== null) c.pret = pret;
         } else {
-          s.verrou.passage.candidat = { machine, pseudo: texte(corps.pseudo, 40) || "?", depuis: t, precharge: corps.precharge === true, pret: pret || 0 };
+          s.verrou.passage.candidat = { machine, pseudo: texte(corps.pseudo, 40) || "?", depuis: t, vu: t, bat: corps.battement === true,
+            precharge: corps.precharge === true, pret: pret || 0 };
         }
         await this.sauver();
         return json({ ok: true, ...this.vue(s) });
@@ -2362,7 +2669,7 @@ export class Coordinateur {
       // par leur appli après chaque sauvegarde ({ pseudo, h : sha256 du zip déjà dans R2, date :
       // heure de la sauvegarde }). Un par joueur, le plus récent ; pas besoin du verrou.
       case "/personnages": {
-        if (req.method === "GET") return json({ personnages: Object.values(s.personnages || {}), majPersonnages: s.majPersonnages || 0 });
+        if (req.method === "GET") return json({ personnages: Object.values(s.personnages || {}), majPersonnages: s.majPersonnages || 0, generation: s.generation });
         const pseudo = texte(corps.pseudo, 40).trim();
         const date = Number(corps.date);
         if (!pseudo || !/^[0-9a-f]{64}$/.test(corps.h || "") || !Number.isFinite(date) || date <= 0 || date > t + 86400000)
@@ -2386,6 +2693,21 @@ export class Coordinateur {
             par: (o.customMetadata && o.customMetadata.par) || null }))
           .filter((g) => g.generation > 0).sort((a, b) => b.generation - a.generation);
         return json({ generations: gens });
+      }
+
+      // Ménage quotidien, appelé par le Worker seulement (il ne transmet jamais /admin/… venu d'un
+      // joueur). Efface des objets de ce serveur que plus rien ne cite, à condition que rien n'ait
+      // été publié depuis le repère du ménage ; dans le même tour que publier, pour qu'aucune
+      // génération ne puisse citer un objet au moment où il part.
+      case "/admin/menage": {
+        let reponse;
+        await this.ctx.blockConcurrencyWhile(async () => {
+          if (s.generation !== corps.generation || (s.majPersonnages || 0) !== corps.majPersonnages) { reponse = json({ ok: false, change: true }); return; }
+          const cles = (Array.isArray(corps.cles) ? corps.cles : []).filter((c) => typeof c === "string" && c.startsWith(salon + "/objets/")).slice(0, 1000);
+          if (cles.length) await this.env.SEAU.delete(cles);
+          reponse = json({ ok: true, effaces: cles.length });
+        });
+        return reponse;
       }
 
       // Admin seulement (via routesAdmin). Revient à la dernière génération dont le manifeste

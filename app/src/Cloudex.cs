@@ -13,11 +13,16 @@
 // Options : --apercu (interface remplie d'exemples, sans rien lancer ; --apercu-sans-adresse : le
 //               serveur Test, sans adresse, avec « Lui donner une adresse » pour l'admin ;
 //               --serveur=creatif : Créatif arrêté, avec « Retirer l'adresse » ; --apercu-joueurs : ouvert sur
-//               l'onglet Joueurs, lu dans serveurs\principal de ce dossier (serveurs\foret avec
-//               --serveur=foret ou --apercu-sotf) ; --serveur=foret : une partie
+//               l'onglet Joueurs d'une partie de Sons of the Forest, lue dans serveurs\foret de ce dossier
+//               (avec --serveur=foret ou --apercu-sotf) ; --serveur=foret : une partie
 //               de Sons of the Forest libre ; --apercu-sotf : la même, hébergée par ce PC, jeu lancé)
 //           --publier-appli (envoie cette version de l'appli dans le cloud : mise à jour pour tous)
-//           --serveur=<id> (serveur affiché au lancement, au lieu du dernier)
+//               (refusé si un fichier indispensable manque ou s'il y a nettement moins de fichiers
+//               qu'en ligne ; --moins-de-fichiers avec lui : accepte la baisse, quand elle est voulue)
+//           --serveur=<id> (serveur affiché au lancement, au lieu du dernier ; avec --auto,
+//               --synchro-seule ou --maj-plugins, rien n'est fait si ce serveur n'est pas celui
+//               affiché : inconnu de ce PC, l'appli le dit dans son journal et, avec
+//               --fermer-apres, se ferme)
 //           cloudex://serveur/<id>[?code=<code>] (lien du bouton « Héberger » de la page d'un serveur
 //               sur le site : comme --serveur=<id>, et le code s'ajoute si ce PC ne connaît pas
 //               encore ce serveur ; appli déjà ouverte : le lien lui est passé, voir LienCloudex)
@@ -115,7 +120,7 @@ namespace SurvieGifi
             {
                 try
                 {
-                    MajAppli.Publier(Program.JournalFichier);
+                    MajAppli.Publier(Program.JournalFichier, args.Contains("--moins-de-fichiers"));
                     Environment.ExitCode = 0;
                 }
                 catch (Exception ex)
@@ -255,6 +260,16 @@ namespace SurvieGifi
             int n;
             return a != null && int.TryParse(a.Substring(prefixe.Length), out n) ? n : 0;
         }
+
+        // Une action lancée toute seule (--auto, --synchro-seule, --maj-plugins) avec --serveur=<id>
+        // ne vise que ce serveur : jamais celui que l'appli affiche à sa place quand ce PC ne le
+        // connaît pas (le dernier vu, peut-être un vrai monde). Sans --serveur, --auto et
+        // --synchro-seule visent le serveur affiché, comme avant ; --maj-plugins exige --serveur.
+        public static bool ActionPermise(string demande, string affiche, bool majPlugins)
+        {
+            if (demande == null) return !majPlugins;
+            return string.Equals(demande, affiche, StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     // Liens cloudex://serveur/<id>[?code=<code>] : le bouton « Héberger » de la page d'un serveur
@@ -367,9 +382,32 @@ namespace SurvieGifi
         public static readonly string IndexAppli = Path.Combine(App, "index-appli.json");
         public static readonly string VersionAppli = Path.Combine(App, "version-appli.txt");
         public static readonly string CleAdmin = Path.Combine(App, @"src\cle-admin.txt");
-        public static readonly string Cache = Path.Combine(App, "cache");   // onglet Joueurs : ressources du jeu, icônes, skins (voir Joueurs.cs)
+        public static readonly string Cache = Path.Combine(App, "cache");   // onglet Joueurs de Sons of the Forest, réglages lus dans le cloud
         public static readonly string JeuSotf = Path.Combine(App, "sotf-jeu.txt");   // exe de Sons of the Forest vu sur ce PC (bouton « Lancer le jeu »)
         public const string TubePlayitd = @"\\.\pipe\playitd-survie-gifi";
+    }
+
+    // Les dossiers du monde d'un serveur Minecraft, dans le dossier du serveur. Avant Minecraft 26.1,
+    // Paper range le Nether et l'End à côté de « world » (world_nether, world_the_end) ; depuis, ils
+    // sont dans world/dimensions/. Les sauvegardes de ce PC et le retour à une sauvegarde prennent les trois.
+    static class MondeMinecraft
+    {
+        public static readonly string[] Dossiers = { "world/", "world_nether/", "world_the_end/" };
+
+        // Le dossier du monde où se trouve ce fichier (« world_nether/ »…), ou null.
+        public static string Dossier(string relatif)
+        {
+            return Dossiers.FirstOrDefault(d => relatif.StartsWith(d, StringComparison.OrdinalIgnoreCase));
+        }
+
+        // Ce fichier est-il remplacé par un retour à cette sauvegarde ? Oui s'il est dans un dossier du
+        // monde que la sauvegarde contient. Un dossier qu'elle n'a pas (Nether et End d'un serveur d'avant
+        // la 26.1, que les sauvegardes de ce PC ne gardaient pas encore) reste celui du monde actuel.
+        public static bool Remis(string relatif, IEnumerable<string> sauvegarde)
+        {
+            string dossier = Dossier(relatif);
+            return dossier != null && sauvegarde.Any(k => k.StartsWith(dossier, StringComparison.OrdinalIgnoreCase));
+        }
     }
 
     // Rattache les processus lancés (Java, playitd) à l'appli : si elle plante,
@@ -516,11 +554,22 @@ namespace SurvieGifi
         static readonly string[] NomsEtats = { "arrete", "synchro", "demarrage", "enligne", "arret", "envoi" };
         static readonly Color Fond = Color.FromArgb(14, 15, 17);
         static readonly Regex Ansi = new Regex(@"\x1B\[[0-9;?]*[A-Za-z]");
+        // En-tête d'une ligne du journal du serveur (« [12:00:00 INFO]: », ou « [12:00:00] [Server thread/INFO]: »),
+        // puis trois étiquettes de plugin au plus, d'un ou deux mots (« [Geyser-Spigot] [mcxboxbroadcast]
+        // [Primary Session] », relevé le 13/12/2026). Ce qui suit est ce que le serveur a écrit : les
+        // détections ne cherchent que là, et depuis le début. Une ligne que les joueurs font écrire
+        // (« <Bob> … », « [Not Secure] <Bob> … », « * Bob … », « Bob issued server command: … ») garde
+        // son début et n'est donc jamais prise pour une ligne du serveur, quoi qu'elle contienne :
+        // « [Not Secure] », que Paper met devant le chat, n'est jamais comptée comme une étiquette.
+        static readonly Regex EnTete = new Regex(@"^.*?(?:INFO|WARN|ERROR)\]: (?:\[(?!Not Secure\])[A-Za-z0-9_.-]{1,32}(?: [A-Za-z0-9_.-]{1,32})?\] ){0,3}");
         // Depuis Paper 26.3, ces messages passent par « System chat: » dans la console.
-        static readonly Regex Rejoint = new Regex(@"INFO\]: (?:System chat: )?(\S+) joined the game");
-        static readonly Regex Quitte = new Regex(@"INFO\]: (?:System chat: )?(\S+) left the game");
-        // Geyser inscrit chez Warden (NetherNet) : l'adresse que tapent les joueurs Bedrock.
-        static readonly Regex AdresseWarden = new Regex(@"Players can join at (?:https://)?([A-Za-z0-9.-]+)(?::(\d+))?/? \(instance");
+        static readonly Regex Rejoint = new Regex(@"^(?:System chat: )?([A-Za-z0-9_.]{1,16}) joined the game$");
+        static readonly Regex Quitte = new Regex(@"^(?:System chat: )?([A-Za-z0-9_.]{1,16}) left the game$");
+        static readonly Regex Pret = new Regex(@"^Done \(");
+        static readonly Regex Sauvegardee = new Regex(@"^(?:System chat: )?Saved the game$");
+        // Geyser inscrit chez Warden (NetherNet) : l'adresse que tapent les joueurs Bedrock. Geyser 2.12.1
+        // écrit « Registered with the external signaling service. Players can join at https://… (instance …). ».
+        static readonly Regex AdresseWarden = new Regex(@"^(?:Registered with the external signaling service\. )?Players can join at (?:https://)?([A-Za-z0-9.-]+)(?::(\d+))?/? \(instance");
         static readonly Regex LienWarden = new Regex(@"https://panel\.warden\.cloud/claim/\S+");
         const int MaxHistorique = 800;
         const int MinutesEntreEnvois = 15;
@@ -604,6 +653,8 @@ namespace SurvieGifi
         bool attentePret;                       // passage de main : le serveur tourne encore, le repreneur récupère le monde
         bool relais;                            // on attend de reprendre le serveur de quelqu'un d'autre
         DateTime relaisDepuis;
+        string relaisAvancee;                   // état de l'hébergeur et génération vus au dernier sondage (repreneur)
+        DateTime prochainBattement;             // repreneur : prochain « je suis toujours là » au Worker
         bool prechargeEnCours;                  // … et on récupère déjà le monde pendant qu'il héberge encore
         bool prechargeImpossible;               // … ce que ce PC ne peut pas faire (monde local pas envoyé)
         bool renoncementDit, renoncementEnCours;   // … et l'hébergeur le sait (sinon redit au prochain sondage)
@@ -611,7 +662,17 @@ namespace SurvieGifi
         readonly HashSet<string> enviesVues = new HashSet<string>();   // « Machin veut jouer » déjà signalés (clignotement)
         bool envoiRate;                         // l'envoi final du monde a échoué : on réessaie
         bool passerApresEnvoi;                  // … et la place revient au repreneur une fois envoyé
+        // « Héberger chez moi » cliqué, serveur pas encore lancé (réservation, récupération du monde,
+        // plugins) : le bouton devient « Annuler » (AnnulerDemarrage).
+        // « Annuler » n'est proposé qu'au bout de 2 s : un double clic sur « Héberger chez moi »
+        // ne doit pas annuler aussitôt le démarrage qu'il vient de lancer.
+        bool demarrageEnCours, demarrageAnnule;
+        DateTime debutDemarrage, finAnnulation;
+        CancellationTokenSource annulDemarrage;   // coupe la récupération du monde en cours   // finAnnulation : un double clic sur « Annuler » ne relance pas
+        const int SecondesAvantAnnuler = 2;
         bool majEnCours, rattrapageFait, premierSondage = true, autoEnAttente;
+        DateTime prochainRattrapage;            // rattrapage raté : pas de nouvel essai avant cette heure
+        int essaisRattrapage;
         string alerte;                          // message important affiché en bandeau
         string progTexte;
         long progFait, progTotal;
@@ -644,7 +705,7 @@ namespace SurvieGifi
         bool adresseEnCours;                  // l'admin donne une adresse au serveur affiché
         CancellationTokenSource annulAdresse;
 
-        // Onglet Joueurs (voir Joueurs.cs) : dernières fiches lues, et de quel monde
+        // Onglet Joueurs (Sons of the Forest, voir JoueursSotf.cs) : dernières fiches lues, et de quelle partie
         bool joueursEnCours;
         Dictionary<string, object> fiches;
         string fichesServeur;
@@ -770,6 +831,14 @@ namespace SurvieGifi
             catch { return; }
             string action = Json.Texte(message, "action");
             string texte = Json.Texte(message, "texte");
+            // Action préparée par la page pour un autre serveur que celui affiché (il a changé sans
+            // elle : lien du site, serveur supprimé) : refusée, et la page le sait.
+            string pour = Json.Texte(message, "pour");
+            if (pour != null && (actuel == null || actuel.Id != pour))
+            {
+                RefuserAutreServeur(action);
+                return;
+            }
             switch (action)
             {
                 case "pret":
@@ -833,6 +902,7 @@ namespace SurvieGifi
                     break;
                 case "arreter":
                     if (EstSotf) TerminerSotf();
+                    else if (demarrageEnCours) AnnulerDemarrage();   // ignoré pendant les 2 premières secondes (double clic)
                     else if (etat == Etat.Demarrage || etat == Etat.EnLigne) { var t = Arreter(null); }
                     break;
                 case "lancerJeu":
@@ -1033,6 +1103,8 @@ namespace SurvieGifi
                 { "reserve", reserveVue },
                 { "relais", relais },
                 { "precharge", prechargeEnCours },
+                // Démarrage en préparation : « Annuler » à la place du bouton grisé.
+                { "annulable", Annulable() },
                 // Ceux qui ont essayé de rejoindre le serveur éteint (par le relais), quand personne ne l'héberge.
                 { "envies", mode == "libre" && !EstSotf && !EstPalworld ? Envies(distant).ToArray() : new object[0] },
                 // Qui peut entrer : liste des joueurs acceptés, demandes en attente (jamais d'IP).
@@ -1092,6 +1164,32 @@ namespace SurvieGifi
             });
         }
 
+        // La page attend une réponse à certaines actions (fenêtre « Suppression… », « Retrait de
+        // l'adresse… ») : chaque refus en donne une, par les messages d'erreur qu'elle connaît déjà.
+        void RefuserAutreServeur(string action)
+        {
+            const string raison = "ce n'est plus le serveur affiché, recommence";
+            Journal("[Appli] Action « " + action + " » ignorée : elle visait un serveur qui n'est plus affiché.");
+            switch (action)
+            {
+                case "supprimerServeur":
+                    Poster(new Dictionary<string, object> { { "type", "suppression" }, { "erreur", raison } });
+                    break;
+                case "retirerAdresse":
+                    PosterAdresse(new Dictionary<string, object> { { "retrait", true }, { "erreur", raison } });
+                    break;
+                case "donnerAdresse":
+                    PosterAdresse(new Dictionary<string, object> { { "erreur", raison } });
+                    break;
+                case "revenir":
+                    Poster(new Dictionary<string, object> { { "type", "retour" }, { "erreur", raison } });
+                    break;
+                case "changerReglages":
+                    Poster(new Dictionary<string, object> { { "type", "reglagesChanges" }, { "erreur", raison } });
+                    break;
+            }
+        }
+
         // Changer de serveur affiché : seulement quand ce PC n'en héberge aucun et n'est pas en train
         // d'en reprendre ou d'en créer un.
         bool PeutChanger()
@@ -1116,6 +1214,8 @@ namespace SurvieGifi
             pretAnnonce = -1;
             premierSondage = true;
             rattrapageFait = false;
+            essaisRattrapage = 0;
+            prochainRattrapage = DateTime.MinValue;
             joueurs.Clear();
             adresseJava = bedrockHote = bedrockPort = null;
             playitEtat = "";
@@ -2237,10 +2337,10 @@ namespace SurvieGifi
             var foret = new InfosServeur { Id = "foret", Nom = "La forêt", Jeu = "sotf" };
             MesServeurs.Liste.Add(foret);
             etatsAutres["foret"] = Resume(new Dictionary<string, object>());
-            // --apercu-joueurs : ouvert sur l'onglet Joueurs, lu dans serveurs\<id> de ce dossier.
+            // --apercu-joueurs : ouvert sur l'onglet Joueurs d'une partie de Sons of the Forest, lue dans serveurs\<id> de ce dossier.
             Action ongletJoueurs = () =>
             {
-                if (args.Contains("--apercu-joueurs")) Poster(new Dictionary<string, object> { { "type", "onglet" }, { "nom", "joueurs" } });
+                if (args.Contains("--apercu-joueurs") && EstSotf) Poster(new Dictionary<string, object> { { "type", "onglet" }, { "nom", "joueurs" } });
             };
             if (args.Contains("--apercu-sotf"))
             {
@@ -2367,6 +2467,7 @@ namespace SurvieGifi
                 Poster(new Dictionary<string, object> { { "type", "passageExpire" } });
                 AttirerAttention();
             }
+            if (relais && t >= prochainBattement) Battement();
             if (relais && !prechargeEnCours && (t - relaisDepuis).TotalMinutes > 10)
             {
                 alerte = "Le passage de main n'a pas abouti : l'autre PC n'a pas fini d'envoyer le monde.";
@@ -2417,13 +2518,30 @@ namespace SurvieGifi
                     var h = Hebergeur();
                     Journal(h == null ? "[Appli] Personne n'héberge " + s.Nom + " en ce moment."
                         : "[Appli] " + s.Nom + " est hébergé par " + Json.Texte(h, "pseudo") + ".");
-                    // --maj-plugins réécrit le monde : seulement sur le serveur nommé par --serveur,
-                    // jamais sur celui affiché à sa place (inconnu de ce PC, ou pas encore ajouté).
-                    if (!autoLance && options.MajPlugins && !string.Equals(s.Id, options.Serveur, StringComparison.OrdinalIgnoreCase))
-                        Journal("[Appli] --maj-plugins ne vise que le serveur donné par --serveur=<id> : rien n'est fait sur " + s.Nom + ".");
+                    // Une action lancée toute seule (--auto, --synchro-seule, --maj-plugins) héberge ou
+                    // réécrit le monde : seulement sur le serveur nommé par --serveur, jamais sur celui
+                    // affiché à sa place (inconnu de ce PC, ou pas encore ajouté). Voir Options.ActionPermise.
+                    bool actionDemandee = options.Auto || options.SynchroSeule || options.MajPlugins;
+                    if (!autoLance && actionDemandee && !Options.ActionPermise(options.Serveur, s.Id, options.MajPlugins))
+                    {
+                        string option = options.Auto ? "--auto" : options.MajPlugins ? "--maj-plugins" : "--synchro-seule";
+                        bool inconnu = options.Serveur != null && MesServeurs.Trouver(options.Serveur) == null;
+                        Journal("[Appli] " + option + " ne vise que le serveur donné par --serveur=<id>"
+                            + (options.Serveur == null ? "" : " (« " + options.Serveur + " » n'est pas "
+                                + (inconnu ? "connu de ce PC)" : "celui affiché)"))
+                            + " : rien n'est fait sur " + s.Nom + ".");
+                        // --fermer-apres : un serveur que ce PC ne connaît pas, et qu'aucun code ne va
+                        // ajouter, ne sera jamais affiché. On ferme, pour qu'un essai ne reste pas bloqué.
+                        if (options.FermerApres && inconnu && options.CodeTest == null && options.CodeLien == null
+                            && etat == Etat.Arrete && jeton == null)
+                        {
+                            fermetureForcee = true;
+                            Close();
+                        }
+                    }
                     else if (!autoLance)
                     {
-                        autoEnAttente = options.Auto || options.SynchroSeule || options.MajPlugins;
+                        autoEnAttente = actionDemandee;
                         autoLance = true;
                     }
                 }
@@ -2470,6 +2588,10 @@ namespace SurvieGifi
             var h = Hebergeur();
             if (relais)
             {
+                // Le renoncement au bout de 10 min (TicNuage) compte depuis la dernière avancée du passage
+                // de main : l'hébergeur change d'état (en jeu, arrêt, envoi) ou le monde du cloud avance.
+                string avancee = Json.Texte(h, "etat") + "/" + Json.Nombre(d, "generation");
+                if (avancee != relaisAvancee) { relaisAvancee = avancee; relaisDepuis = DateTime.Now; }
                 var r = Json.Dico(d, "reserve");
                 var p = Json.Dico(h, "passage");
                 if (h == null && EstMoi(r))
@@ -2494,7 +2616,7 @@ namespace SurvieGifi
                 var p = Json.Dico(h, "passage");
                 if (p != null && Json.Dico(p, "candidat") == null) PrendreRelais();
             }
-            if (!rattrapageFait && jeton == null && etat == Etat.Arrete && synchro.EnvoiEnAttente) Rattraper();
+            if (!rattrapageFait && jeton == null && etat == Etat.Arrete && !majEnCours && synchro.EnvoiEnAttente && DateTime.Now >= prochainRattrapage) Rattraper();
             EnvoyerEtat();
         }
 
@@ -2561,14 +2683,24 @@ namespace SurvieGifi
             passage = false;
             if (j == null) return;
             var corps = new Dictionary<string, object> { { "jeton", j }, { "passer", passer } };
-            try
+            // Trois essais : sans cet appel, le cloud ne libère qu'au bout de 3 min et, dans un passage
+            // de main, sans rien réserver au repreneur (il verrait « annulé », serveur éteint).
+            for (int essai = 1; ; essai++)
             {
-                var r = await Task.Run(() => Nuage.Appeler("POST", "/liberer", corps));
-                MajDistant(r.Donnees);
-            }
-            catch (Exception ex)
-            {
-                Journal("[Appli] Le cloud n'a pas pu être prévenu (il libérera le serveur tout seul dans 3 min) : " + ex.Message);
+                string erreur;
+                try
+                {
+                    var r = await Task.Run(() => Nuage.Appeler("POST", "/liberer", corps));
+                    MajDistant(r.Donnees);
+                    return;
+                }
+                catch (Exception ex) { erreur = ex.Message; }
+                if (essai >= 3)
+                {
+                    Journal("[Appli] Le cloud n'a pas pu être prévenu (il libérera le serveur tout seul dans 3 min) : " + erreur);
+                    return;
+                }
+                await Task.Delay(3000 * essai);
             }
         }
 
@@ -2601,7 +2733,21 @@ namespace SurvieGifi
             {
                 var t = Arreter(qui + " a repris le serveur : reconnecte-toi, même adresse.");
             }
+            // Serveur déjà arrêté, envoi raté en attente d'un nouvel essai : il n'y aura plus d'essai
+            // (plus de jeton), le monde de ce PC est mis de côté tout de suite.
+            else if (envoiRate && etat == Etat.Arrete) MettreDeCoteApresPerte(alerte);
             EnvoyerEtat();
+        }
+
+        // Verrou perdu entre deux essais d'envoi (serveur arrêté, « envoi raté ») : le monde de ce PC
+        // est gardé dans « sauvegardes » et l'appli revient à l'arrêt, libre d'héberger de nouveau.
+        async void MettreDeCoteApresPerte(string fin)
+        {
+            ChangerEtat(Etat.Envoi, "Le monde de ce PC est gardé dans « sauvegardes »…");
+            try { await MettreDeCote(true); }
+            catch (Exception ex) { Journal("[Appli] Le monde de ce PC n'a pas pu être mis de côté : " + ex.Message); }
+            ChangerEtat(Etat.Arrete, fin);
+            if (fermetureDemandee) Close();
         }
 
         // Sons of the Forest, verrou perdu en pleine partie : la partie de ce PC est mise de côté
@@ -2621,6 +2767,7 @@ namespace SurvieGifi
         {
             if (etat != Etat.Arrete || jeton != null || majEnCours || creationEnCours || apercu) return;
             if (!Connexion.Prete || actuel == null) return;
+            if ((DateTime.Now - finAnnulation).TotalSeconds < SecondesAvantAnnuler) return;
             if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); return; }
             if (!MajAppli.Installee())
             {
@@ -2631,20 +2778,68 @@ namespace SurvieGifi
             relais = false;
             passage = transfert = passageExpire = false;
             if (EstSotf) { DemarrerSotf(); return; }
-            long generation = await Reserver();
-            if (generation < 0) return;
-            // Le monde récupéré en avance (passage de main) : on le laisse finir, la place est à nous.
-            while (prechargeEnCours) await Task.Delay(500);
-            if (!await SynchroniserAvant(generation) || VerrouLache()) return;
-            if (EstPalworld)
+            demarrageEnCours = true;
+            demarrageAnnule = false;
+            debutDemarrage = DateTime.Now;
+            var annulation = new CancellationTokenSource();
+            annulDemarrage = annulation;
+            PlusTard(SecondesAvantAnnuler, () => { if (demarrageEnCours) EnvoyerEtat(); });   // le bouton devient « Annuler »
+            try
             {
-                if (!await InstallerPalworld() || VerrouLache()) return;
-                LancerPalworld();
-                return;
+                long generation = await Reserver();
+                if (generation < 0) return;
+                // Le monde récupéré en avance (passage de main) : on le laisse finir, la place est à nous.
+                while (prechargeEnCours) await Task.Delay(500);
+                if (await DemarrageAbandonne()) return;
+                if (!await SynchroniserAvant(generation, annulation.Token) || VerrouLache() || await DemarrageAbandonne()) return;
+                if (EstPalworld)
+                {
+                    if (!await InstallerPalworld() || VerrouLache() || await DemarrageAbandonne()) return;
+                    demarrageEnCours = false;
+                    LancerPalworld();
+                    return;
+                }
+                await MettreAJourPlugins();
+                if (VerrouLache() || await DemarrageAbandonne()) return;
+                demarrageEnCours = false;
+                LancerServeur();
             }
-            await MettreAJourPlugins();
-            if (VerrouLache()) return;
-            LancerServeur();
+            finally
+            {
+                demarrageEnCours = demarrageAnnule = false;
+                if (annulDemarrage == annulation) annulDemarrage = null;
+                annulation.Dispose();
+            }
+        }
+
+        // « Annuler » pendant la préparation d'un démarrage (clic par erreur sur « Héberger chez
+        // moi ») : l'étape en cours finit (une récupération du monde coupée au milieu laisserait un
+        // monde à moitié à jour), puis la place est rendue. Le serveur n'a pas tourné : rien n'est
+        // envoyé au cloud, aucune génération n'est publiée, le monde de ce PC est celui du cloud.
+        void AnnulerDemarrage()
+        {
+            if (!Annulable()) return;
+            demarrageAnnule = true;
+            if (annulDemarrage != null) annulDemarrage.Cancel();   // récupération du monde coupée tout de suite
+            Journal("[Appli] Démarrage annulé.");
+            ChangerEtat(Etat.Synchro, "Annulation du démarrage…");
+        }
+
+        bool Annulable()
+        {
+            return demarrageEnCours && !demarrageAnnule && etat == Etat.Synchro
+                && (DateTime.Now - debutDemarrage).TotalSeconds >= SecondesAvantAnnuler - 0.1;
+        }
+
+        // Vrai si le démarrage a été annulé : la place est alors rendue et ce PC repasse à l'arrêt.
+        async Task<bool> DemarrageAbandonne()
+        {
+            if (!demarrageAnnule) return false;
+            await Liberer(false);
+            finAnnulation = DateTime.Now;
+            Journal("[Appli] Démarrage annulé, place rendue : rien n'a été envoyé au cloud.");
+            ChangerEtat(Etat.Arrete, "Démarrage annulé. Rien n'a changé.");
+            return true;
         }
 
         // Réserve le serveur pour ce PC, clé playit et adresses relues avant (l'admin a pu les
@@ -2711,6 +2906,14 @@ namespace SurvieGifi
             if (etat != Etat.Arrete || jeton != null || majEnCours || majPluginsEnCours || retourEnCours || creationEnCours || relais || envoiRate || apercu) return;
             if (!Connexion.Prete || actuel == null) return;
             if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); return; }
+            if (synchro.EnvoiEnAttente)
+            {
+                // Une génération publiée maintenant passerait devant la partie que ce PC n'a pas encore envoyée.
+                Journal(consoles ? "[Appli] Consoles pas ouvertes : ce PC a encore une partie à envoyer au cloud. Héberge le serveur une fois d'abord."
+                    : "[Appli] Plugins pas mis à jour : ce PC a encore une partie à envoyer au cloud. Héberge le serveur une fois d'abord.");
+                FinMajPlugins();
+                return;
+            }
             if (Mode() != "libre")
             {
                 Journal(consoles ? "[Appli] Consoles pas ouvertes : le serveur est occupé. Réessaie quand personne ne l'héberge."
@@ -2975,6 +3178,7 @@ namespace SurvieGifi
             {
                 if (mode == "moi") erreur = ReglagesLocaux(changements);
                 else if (mode == "autre") erreur = "quelqu'un héberge le serveur : seul lui peut changer les réglages en ce moment";
+                else if (synchro.EnvoiEnAttente) erreur = "ce PC a encore une partie à envoyer au cloud : héberge le serveur une fois d'abord";
                 else if (reglagesEnCours || retourEnCours || majPluginsEnCours || majEnCours || creationEnCours || relais || envoiRate || !PeutChanger())
                     erreur = "l'appli est occupée, réessaie dans un instant";
                 else if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); erreur = "choisis d'abord ton pseudo"; }
@@ -3119,7 +3323,7 @@ namespace SurvieGifi
         static bool DuMonde(string relatif, bool palworld)
         {
             if (palworld) return !relatif.Equals("PalWorldSettings.ini", StringComparison.OrdinalIgnoreCase);
-            return relatif.StartsWith("world/", StringComparison.OrdinalIgnoreCase);
+            return MondeMinecraft.Dossier(relatif) != null;
         }
 
         static string Quand(long ms)
@@ -3266,8 +3470,11 @@ namespace SurvieGifi
                         objets = SauvegardesLocales.Objets(sauvegardes);
                     }
                     else throw new Exception("sauvegarde inconnue");
-                    var fichiers = base_.Fichiers.Where(e => !DuMonde(e.Key, pal)).ToDictionary(e => e.Key, e => e.Value, StringComparer.OrdinalIgnoreCase);
-                    foreach (var e in monde.Where(e => DuMonde(e.Key, pal))) fichiers[e.Key] = e.Value;
+                    // Minecraft : seuls les dossiers du monde que la sauvegarde contient sont remplacés.
+                    var gardes = monde.Keys.ToList();
+                    Func<string, bool> remis = k => pal ? DuMonde(k, true) : MondeMinecraft.Remis(k, gardes);
+                    var fichiers = base_.Fichiers.Where(e => !remis(e.Key)).ToDictionary(e => e.Key, e => e.Value, StringComparer.OrdinalIgnoreCase);
+                    foreach (var e in monde.Where(e => remis(e.Key))) fichiers[e.Key] = e.Value;
                     if (!SynchroServeur.AUnMonde(fichiers)) throw new Exception("cette sauvegarde n'a pas de monde");
                     if (Manifeste.Identiques(fichiers, base_.Fichiers)) throw new Exception("le monde est déjà celui de cette sauvegarde");
                     var r = new Envoi { Fichiers = fichiers, Dossier = objets };
@@ -3380,7 +3587,8 @@ namespace SurvieGifi
 
         async void ChargerJoueurs(bool forcer)
         {
-            if (actuel == null) return;
+            // Sons of the Forest seulement : les fiches des joueurs de Minecraft et de Palworld sont sur le site.
+            if (actuel == null || !EstSotf) return;
             if (joueursEnCours) { joueursRedemandes = true; return; }
             var s = actuel;
             bool sotf = EstSotf;
@@ -3435,7 +3643,7 @@ namespace SurvieGifi
                         }
                         catch { }   // sans eux : ceux qui ont hébergé
                     }
-                    return sotf ? FichesSotf.Lire(ici, arbre, m, progression, rejoints, s.Code) : FichesJoueurs.Lire(ici, arbre, m, progression);
+                    return FichesSotf.Lire(ici, arbre, m, progression, rejoints, s.Code);
                 });
                 if (s != actuel) return;
                 d["source"] = dossierLocal ? "local" : "cloud";
@@ -3470,7 +3678,9 @@ namespace SurvieGifi
             Poster(m);
         }
 
-        async Task<bool> SynchroniserAvant(long generation)
+        // « annulation » : seulement pour un démarrage (« Annuler ») ; elle coupe la récupération du
+        // monde (Recuperer), jamais un envoi.
+        async Task<bool> SynchroniserAvant(long generation, CancellationToken annulation = default(CancellationToken))
         {
             string erreur = null;
             var p = Partie;
@@ -3478,7 +3688,7 @@ namespace SurvieGifi
             try
             {
                 await verrouEnvoi.WaitAsync();
-                try { await Task.Run(() => SynchroniserAvantDemarrage(generation, p, pseudo)); }
+                try { await Task.Run(() => SynchroniserAvantDemarrage(generation, p, pseudo, annulation)); }
                 finally { verrouEnvoi.Release(); }
                 return true;
             }
@@ -3488,8 +3698,15 @@ namespace SurvieGifi
                 ChangerEtat(Etat.Arrete, "Le serveur a été repris par quelqu'un d'autre.");
                 return false;
             }
-            catch (Exception ex) { erreur = ex.Message; }
+            catch (Exception ex) { erreur = annulation.IsCancellationRequested ? null : ex.Message; }
             finally { Progression(null, 0, 0); }
+
+            if (erreur == null)
+            {
+                // Récupération coupée par « Annuler » : le monde de ce PC n'a pas été touché.
+                await DemarrageAbandonne();
+                return false;
+            }
 
             Journal("[Appli] Synchro avec le cloud impossible : " + erreur);
             await Liberer(false);
@@ -3499,7 +3716,7 @@ namespace SurvieGifi
 
         // Avant de lancer le serveur : mettre ce PC et le cloud d'accord sur le monde.
         // « partieSotf » : serveur Sons of the Forest (null pour Minecraft).
-        void SynchroniserAvantDemarrage(long generation, PartieSotf partieSotf, string pseudo)
+        void SynchroniserAvantDemarrage(long generation, PartieSotf partieSotf, string pseudo, CancellationToken annulation = default(CancellationToken))
         {
             // Une partie hébergée ici et pas envoyée (appli fermée pendant la partie) : sa dernière
             // sauvegarde revient d'abord du jeu, puis part comme n'importe quel changement de ce PC.
@@ -3528,7 +3745,7 @@ namespace SurvieGifi
                 JournalUi("[Appli] Le monde Palworld de ce PC a un fichier incomplet (arrêt en pleine écriture) : gardé dans ses sauvegardes, le monde du cloud passe devant.");
                 synchro.IgnorerChangements = true;
                 var m0 = synchro.Telecharger(generation);
-                synchro.Recuperer(fichiers, m0);
+                synchro.Recuperer(fichiers, m0, annulation);
                 return;
             }
 
@@ -3557,7 +3774,7 @@ namespace SurvieGifi
                 {
                     JournalUi("[Appli] Le dossier du serveur sur ce PC n'a plus de monde : il est repris dans le cloud.");
                     var m1 = synchro.Telecharger(generation);
-                    synchro.Recuperer(fichiers, m1);
+                    synchro.Recuperer(fichiers, m1, annulation);
                     return;
                 }
                 // Ce PC a plus récent que le cloud (partie interrompue avant l'envoi) : on l'envoie.
@@ -3573,8 +3790,17 @@ namespace SurvieGifi
                 JournalUi("[Appli] Ce PC avait des changements qui ne sont pas dans le cloud : gardés dans ses sauvegardes.");
             }
             var m = synchro.Telecharger(generation);
-            synchro.Recuperer(fichiers, m);
+            synchro.Recuperer(fichiers, m, annulation);
             JournalUi("[Appli] " + (partieSotf != null ? "Partie" : "Monde") + " à jour (dernière version envoyée par " + (m.Par ?? "?") + ").");
+        }
+
+        // Rattrapage raté (cloud injoignable, place réservée, synchro en échec) : nouvel essai plus
+        // tard, de plus en plus espacé (2, 4, 6… 15 min au plus), tant que ce PC a une partie à envoyer.
+        void RattraperPlusTard()
+        {
+            essaisRattrapage++;
+            prochainRattrapage = DateTime.Now.AddMinutes(Math.Min(15, 2 * essaisRattrapage));
+            rattrapageFait = false;
         }
 
         // L'appli s'était fermée pendant que ce PC hébergeait : on envoie ce qui manque au cloud.
@@ -3588,8 +3814,8 @@ namespace SurvieGifi
                 : "[Appli] La dernière partie hébergée ici ne s'est pas terminée normalement : envoi du monde au cloud.");
             long avant = synchro.Local != null ? synchro.Local.Generation : 0;
             long generation = await Prendre(EstSotf ? "Envoi de la partie de ton dernier hébergement…" : "Envoi du monde de ta dernière partie…");
-            if (generation < 0) return;
-            if (!await SynchroniserAvant(generation)) return;
+            if (generation < 0) { RattraperPlusTard(); return; }
+            if (!await SynchroniserAvant(generation)) { RattraperPlusTard(); return; }
             if (EstSotf && generation <= avant && Sotf.JeuLance())
             {
                 // Sons of the Forest tourne encore (l'appli a été relancée pendant la partie) et
@@ -3726,30 +3952,36 @@ namespace SurvieGifi
         {
             // Le lien pour réclamer l'instance Warden donne la main sur l'adresse Bedrock : admin seulement.
             if (Admin.Cle == null) ligne = LienWarden.Replace(ligne, "(lien réservé à l'admin)");
+            // Ce que le serveur a écrit, sans l'en-tête du journal : la seule base des détections.
+            var tete = EnTete.Match(ligne);
+            string corps = tete.Success ? ligne.Substring(tete.Length) : "";
             // Consoles : le code de connexion relierait au serveur le compte Microsoft de qui le tape.
-            var cc = Consoles.CodeConnexion.Match(ligne);
-            if (cc.Success)
+            // Masquer large, croire étroit : toute ligne qui ressemble au code est cachée à qui n'est pas
+            // l'admin, mais le bandeau de l'admin ne croit qu'une ligne écrite par le serveur.
+            var cc = Consoles.CodeConnexion.Match(corps);
+            if (Admin.Cle == null)
             {
-                if (Admin.Cle == null)
+                if (cc.Success || Consoles.CodeAMasquer.IsMatch(ligne))
                     ligne = "[Appli] Le compte console du serveur n'est pas connecté : l'admin doit héberger une fois pour le connecter.";
-                else if (consoleConnexion == null || Json.Texte(consoleConnexion, "code") != cc.Groups[2].Value)
-                {
-                    consoleConnexion = new Dictionary<string, object> { { "lien", cc.Groups[1].Value }, { "code", cc.Groups[2].Value } };
-                    EnvoyerEtat();
-                }
+            }
+            else if (cc.Success && (consoleConnexion == null || Json.Texte(consoleConnexion, "code") != cc.Groups[2].Value))
+            {
+                consoleConnexion = new Dictionary<string, object> { { "lien", cc.Groups[1].Value }, { "code", cc.Groups[2].Value } };
+                EnvoyerEtat();
             }
             Journal(ligne);
-            TraiterLigneConsoles(ligne);
+            TraiterLigneConsoles(corps);
             bool tunnel = actuel != null && actuel.Tunnel && !options.SansPlayit || options.TestAnnonce != null;
             if (ligne.Contains("is a loopback address which only accepts connections") && tunnel)
                 Journal("[Appli] Avertissement sans objet ici : le tunnel playit relaie les joueurs Bedrock jusqu'à 127.0.0.1.");
             // Fin d'une inscription chez Warden, réussie ou non (au lancement ou après un rechargement).
-            bool nxsFini = Creation.NetherNet && (ligne.Contains("Players can join at")
-                || ligne.Contains("Could not start the external signaling service") || ligne.Contains("Could not register with the external signaling service"));
+            var w = AdresseWarden.Match(corps);
+            bool nxsFini = Creation.NetherNet && (w.Success
+                || corps.Contains("Could not start the external signaling service") || corps.Contains("Could not register with the external signaling service"));
             if (nxsFini)
             {
                 nxsOccupe = false;
-                nxsEchec = !ligne.Contains("Players can join at");
+                nxsEchec = !w.Success;
                 if (nxsEchec && !tunnel)
                     Journal("[Appli] Sans tunnel playit, pas de NetherNet : les joueurs Bedrock ne peuvent pas entrer sur ce serveur.");
                 else if (nxsEchec && !annonceDonnee)
@@ -3757,11 +3989,10 @@ namespace SurvieGifi
                 else if (nxsEchec)
                     Journal("[Appli] Geyser n'a pas pu s'inscrire chez Warden : les joueurs Bedrock ne peuvent pas entrer pour l'instant (les joueurs Java, si).");
             }
-            var w = AdresseWarden.Match(ligne);
             if (w.Success) NoterAdresseWarden(w.Groups[1].Value.ToLowerInvariant(), w.Groups[2].Success ? w.Groups[2].Value : "443");
             if (nxsFini) AppliquerAnnonce();
             bool change = false;
-            if (etat == Etat.Demarrage && ligne.Contains("]: Done ("))
+            if (etat == Etat.Demarrage && Pret.IsMatch(corps))
             {
                 aEteEnLigne = true;
                 prochaineSynchro = DateTime.Now.Add(IntervalleEnvois());
@@ -3777,15 +4008,15 @@ namespace SurvieGifi
                     Task.Run(() => Nuage.Appeler("POST", "/liberer", new Dictionary<string, object> { { "jeton", j } }));
                 });
             }
-            if (attenteSauvegarde != null && ligne.Contains("Saved the game")) attenteSauvegarde.TrySetResult(true);
-            var m = Rejoint.Match(ligne);
+            if (attenteSauvegarde != null && Sauvegardee.IsMatch(corps)) attenteSauvegarde.TrySetResult(true);
+            var m = Rejoint.Match(corps);
             if (m.Success)
             {
                 change = joueurs.Add(m.Groups[1].Value);
                 activite = true;
                 VerifierEntree(m.Groups[1].Value);
             }
-            m = Quitte.Match(ligne);
+            m = Quitte.Match(corps);
             if (m.Success)
             {
                 string nom = m.Groups[1].Value;
@@ -4482,12 +4713,20 @@ namespace SurvieGifi
                     }
                     else
                     {
-                    attenteSauvegarde = new TaskCompletionSource<bool>();
+                    var attente = new TaskCompletionSource<bool>();
+                    attenteSauvegarde = attente;
                     EnvoyerCommande("save-off");
                     ecritureCoupee = true;
                     EnvoyerCommande("save-all flush");
-                    await Task.WhenAny(attenteSauvegarde.Task, Task.Delay(120000));
+                    var finie = await Task.WhenAny(attente.Task, Task.Delay(120000));
                     attenteSauvegarde = null;
+                    if (finie != attente.Task)
+                    {
+                        // Le serveur n'a pas dit « Saved the game » : ses fichiers sont peut-être encore en
+                        // cours d'écriture, ils ne partent pas (le « finally » du bas lui rend l'écriture).
+                        Journal("[Appli] Le serveur n'a pas fini d'enregistrer le monde en 2 minutes : rien n'est envoyé cette fois.");
+                        return false;
+                    }
                     // Sans hacher pendant l'analyse : Preparer lit et hache une seule fois ce qui a changé.
                     try { envoi = await Task.Run(() => synchro.Preparer(synchro.Analyser(false), connus)); }
                     finally
@@ -4587,9 +4826,13 @@ namespace SurvieGifi
         async Task MettreDeCote(bool sauvegarder)
         {
             envoiRate = passerApresEnvoi = false;
-            if (sauvegarder) await SauvegardeLocale("conflit");
+            bool gardee = !sauvegarder || await SauvegardeLocale("conflit");
             synchro.EnvoiEnAttente = false;
-            synchro.IgnorerChangements = true;
+            // Sans copie dans « sauvegardes », les changements de ce PC ne sont pas « déjà mis de côté » :
+            // le prochain démarrage les gardera lui-même (« avant-synchro ») avant de reprendre le monde du
+            // cloud, et s'arrêtera s'il n'y arrive pas non plus.
+            synchro.IgnorerChangements = gardee;
+            if (!gardee) Journal("[Appli] Le monde de ce PC reste dans le dossier du serveur : il sera gardé dans « sauvegardes » avant la prochaine synchro.");
             synchro.SauverEtat();
         }
 
@@ -4711,7 +4954,7 @@ namespace SurvieGifi
             if (!MajAppli.Installee()) { alerte = "Attends la fin de la mise à jour de l'appli avant de prendre la main."; EnvoyerEtat(); return; }
             ReponseNuage r;
             // precharge : ce PC récupère le monde pendant que l'autre héberge encore (Precharger).
-            var corps = new Dictionary<string, object> { { "machine", moi.Machine }, { "pseudo", moi.Pseudo }, { "precharge", true } };
+            var corps = new Dictionary<string, object> { { "machine", moi.Machine }, { "pseudo", moi.Pseudo }, { "precharge", true }, { "battement", true } };
             try { r = await Task.Run(() => Nuage.Appeler("POST", "/candidater", corps)); }
             catch (Exception ex) { NuageKo(ex); return; }
             if (!r.Ok)
@@ -4723,6 +4966,8 @@ namespace SurvieGifi
             }
             relais = true;
             relaisDepuis = DateTime.Now;
+            relaisAvancee = null;
+            prochainBattement = DateTime.Now.AddSeconds(10);
             prechargeImpossible = renoncementDit = false;
             pretAnnonce = -1;
             alerte = null;
@@ -4821,6 +5066,21 @@ namespace SurvieGifi
                 Journal("[Appli] L'hébergeur n'a pas pu être prévenu (nouvel essai dans un moment) : " + ex.Message);
                 return false;
             }
+        }
+
+        // Repreneur : toutes les 10 s, redit au Worker que cette appli attend toujours, même pendant
+        // la récupération du monde. Sans nouvelles pendant une minute, le Worker retire la candidature :
+        // l'hébergeur garde alors son serveur allumé au lieu de l'arrêter pour quelqu'un qui n'est plus là.
+        async void Battement()
+        {
+            prochainBattement = DateTime.Now.AddSeconds(10);
+            var corps = new Dictionary<string, object> { { "machine", moi.Machine }, { "pseudo", moi.Pseudo }, { "maj", true }, { "battement", true } };
+            try
+            {
+                var r = await Task.Run(() => Nuage.Appeler("POST", "/candidater", corps, null, null, 15000));
+                if (relais) MajDistant(r.Donnees);
+            }
+            catch { }   // réseau : le battement suivant le redira
         }
 
         async void Renoncer()
@@ -4932,16 +5192,20 @@ namespace SurvieGifi
             if ((fermetureDemandee || fermerApresPassage || options.FermerApres) && !envoiRate) Close();
         }
 
-        async Task SauvegardeLocale(string prefixe)
+        // Vrai si le point de sauvegarde a bien été écrit.
+        async Task<bool> SauvegardeLocale(string prefixe)
         {
             ChangerEtat(etat, "Sauvegarde du monde sur ce PC…");
+            bool faite = false;
             try
             {
                 await Task.Run(() => SauvegarderMonde(prefixe));
+                faite = true;
                 Journal("[Appli] " + (EstSotf ? "Partie sauvegardée" : "Monde sauvegardé") + " sur ce PC.");
             }
             catch (Exception ex) { Journal("[Appli] La sauvegarde locale du monde a échoué : " + ex.Message); }
             MajDerniereSauvegarde();
+            return faite;
         }
 
         // Sauvegarde du monde sur ce PC, sans doublons (SauvegardesLocales). Minecraft : le dossier
@@ -4951,7 +5215,7 @@ namespace SurvieGifi
         {
             if (fichiers == null) fichiers = synchro.Analyser();
             var racines = new[] { "partie.json", "server.properties", "ops.json", "whitelist.json", "banned-players.json", "banned-ips.json", "usercache.json" };
-            var dossiers = EstSotf ? new[] { "monde/", "personnages/" } : new[] { "world/" };
+            var dossiers = EstSotf ? new[] { "monde/", "personnages/" } : MondeMinecraft.Dossiers;
             bool pal = EstPalworld;
             var choisis = fichiers.Where(e => pal || dossiers.Any(d => e.Key.StartsWith(d, StringComparison.OrdinalIgnoreCase))
                     || racines.Contains(e.Key, StringComparer.OrdinalIgnoreCase))

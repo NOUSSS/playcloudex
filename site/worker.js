@@ -163,6 +163,15 @@ async function reponsePage(req, env, id, origine, chemin) {
 }
 const PAGES_RESERVEES = new Set(["telecharger", "api", "apercu.jpg", "index.html"]);
 
+// La source n'a pas donné l'image. Absente chez elle (404, 410) : c'est une réponse, gardée 24 h.
+// Tout le reste (panne, refus, page d'erreur à la place de l'image) peut être passager : 502 sans
+// rien garder, pour que la prochaine demande réessaie.
+function sansImage(statut) {
+  return statut === 404 || statut === 410
+    ? new Response(null, { status: 404, headers: { "Cache-Control": "public, max-age=86400" } })
+    : new Response(null, { status: 502, headers: { "Cache-Control": "no-store" } });
+}
+
 // Icône d'inventaire d'un bloc (coffre, terre cuite…), dessiné en 3D par le jeu : le rendu du wiki
 // Minecraft (« Invicon_<nom anglais>.png »), relayé ici parce que le wiki refuse d'être affiché sur
 // une autre origine. Gardé 30 jours dans le cache de Cloudflare ; seul un défaut de cache compte
@@ -185,8 +194,8 @@ async function icone(req, env, url) {
   const type = r.headers.get("Content-Type") || "";
   const reponse = r.ok && type.startsWith("image/png")
     ? new Response(r.body, { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=2592000", "X-Content-Type-Options": "nosniff" } })
-    : new Response(null, { status: 404, headers: { "Cache-Control": "public, max-age=86400" } });
-  await cache.put(cle, reponse.clone());
+    : sansImage(r.status);
+  if (reponse.status !== 502) await cache.put(cle, reponse.clone());
   return reponse;
 }
 
@@ -210,8 +219,8 @@ async function imagePaldb(req, env, cle, chemin) {
   const type = r.headers.get("Content-Type") || "";
   const reponse = r.ok && type.startsWith("image/webp")
     ? new Response(r.body, { headers: { "Content-Type": "image/webp", "Cache-Control": "public, max-age=2592000", "X-Content-Type-Options": "nosniff" } })
-    : new Response(null, { status: 404, headers: { "Cache-Control": "public, max-age=86400" } });
-  await cache.put(cle, reponse.clone());
+    : sansImage(r.status);
+  if (reponse.status !== 502) await cache.put(cle, reponse.clone());
   return reponse;
 }
 function iconePal(req, env, url) {
@@ -285,21 +294,25 @@ async function reperes(req, env, url) {
   }
 }
 
-// Image d'une région de la carte (rendue et gardée par survie-gifi). Hors limite d'appels : une
-// carte en demande des dizaines d'un coup. L'empreinte de la région (h) est dans l'adresse, donc
-// l'image ne change jamais pour une adresse donnée : gardée une semaine par le navigateur et le cache.
-async function tuile(env, url) {
+// Image d'une région de la carte (rendue et gardée par survie-gifi). L'empreinte de la région (h)
+// est dans l'adresse, donc l'image ne change jamais pour une adresse donnée : gardée une semaine par
+// le navigateur et le cache. Une carte en demande des dizaines d'un coup : seul un défaut de cache
+// compte, dans la limite des images. survie-gifi vérifie h : une empreinte périmée (page ouverte
+// avant un changement du monde) ou inventée reçoit l'image du moment, sans qu'elle soit gardée.
+async function tuile(req, env, url) {
   const id = url.searchParams.get("id") || "", dim = url.searchParams.get("dim") || "";
   const rx = url.searchParams.get("rx") || "", rz = url.searchParams.get("rz") || "", h = url.searchParams.get("h") || "";
   if (!ID.test(id) || !/^(overworld|the_nether|the_end)$/.test(dim) || !/^-?\d{1,6}$/.test(rx) || !/^-?\d{1,6}$/.test(rz) || !/^[0-9a-f]{16}$/.test(h)) return json({ erreur: "tuile" }, 400);
   const cache = caches.default, cle = new Request("https://cloudex-tuiles/" + id + "/" + dim + "/" + rx + "/" + rz + "/" + h);
   const deja = await cache.match(cle);
   if (deja) return deja;
+  if (!(await imagePermise(req, env))) return new Response(null, { status: 429, headers: { "Retry-After": "5" } });
   try {
-    const r = await env.JEU.fetch(new Request("https://survie-gifi/public/tuile?id=" + id + "&dim=" + dim + "&rx=" + rx + "&rz=" + rz));
+    const r = await env.JEU.fetch(new Request("https://survie-gifi/public/tuile?id=" + id + "&dim=" + dim + "&rx=" + rx + "&rz=" + rz + "&h=" + h));
     if (r.status !== 200 || r.headers.get("Content-Type") !== "image/png") return json({ erreur: "absent" }, r.status === 200 ? 502 : r.status);
-    const rep = new Response(r.body, { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=604800, immutable", "X-Content-Type-Options": "nosniff" } });
-    await cache.put(cle, rep.clone());
+    const exacte = /immutable/.test(r.headers.get("Cache-Control") || "");
+    const rep = new Response(r.body, { headers: { "Content-Type": "image/png", "Cache-Control": exacte ? "public, max-age=604800, immutable" : "no-store", "X-Content-Type-Options": "nosniff" } });
+    if (exacte) await cache.put(cle, rep.clone());
     return rep;
   } catch (e) {
     return json({ erreur: "serveurs" }, 502);
@@ -329,7 +342,7 @@ async function api(req, env, url) {
   if (url.pathname === "/api/objet-palworld") return objetPalworld(req, env, url);
   if (url.pathname === "/api/ui-palworld") return uiPalworld(req, env, url);
   if (!env.JEU) return json({ erreur: "indisponible" }, 503);
-  if (url.pathname === "/api/tuile") return tuile(env, url);
+  if (url.pathname === "/api/tuile") return tuile(req, env, url);
   if (env.LIMITE_TABLEAU) {
     const { success } = await env.LIMITE_TABLEAU.limit({ key: ipVisiteur(req) });
     if (!success) return json({ erreur: "trop" }, 429);
@@ -344,7 +357,7 @@ async function api(req, env, url) {
     }
   }
   const route = { "/api/serveur": "/public/serveur", "/api/joueurs": "/public/joueurs", "/api/joueur": "/public/joueur", "/api/icone-serveur": "/public/icone",
-    "/api/progres": "/public/progres", "/api/carte": "/public/carte", "/api/pals": "/public/pals" }[url.pathname];
+    "/api/progres": "/public/progres", "/api/carte": "/public/carte", "/api/pals": "/public/pals", "/api/morts": "/public/morts" }[url.pathname];
   const id = url.searchParams.get("id") || "";
   const uuid = (url.searchParams.get("uuid") || "").toLowerCase();
   if (!route) return json({ erreur: "route" }, 404);

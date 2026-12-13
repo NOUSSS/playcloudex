@@ -84,12 +84,16 @@ namespace SurvieGifi
         }
 
         static readonly Regex ProgresSteam = new Regex(@"progress: ([0-9.]+) \((\d+) / (\d+)\)");
+        // SteamCMD écrit sans arrêt pendant qu'il travaille. Muet aussi longtemps, il est bloqué
+        // (connexion à Steam figée, disque plein…) : on l'arrête au lieu d'attendre pour toujours.
+        const int MinutesSilenceSteamCmd = 15;
 
         static bool LancerSteamCmd(string arguments, Action<string> journal, Action<string, long, long> progression, out string erreur)
         {
             erreur = null;
             bool succes = false;
             string derniere = null;
+            long activite = DateTime.UtcNow.Ticks;   // dernière ligne reçue de SteamCMD
             var infos = new ProcessStartInfo(SteamCmd, arguments)
             {
                 WorkingDirectory = DossierSteamCmd,
@@ -103,6 +107,7 @@ namespace SurvieGifi
             {
                 DataReceivedEventHandler lire = (o, e) =>
                 {
+                    if (e.Data != null) Interlocked.Exchange(ref activite, DateTime.UtcNow.Ticks);
                     if (string.IsNullOrWhiteSpace(e.Data)) return;
                     string ligne = e.Data.Trim();
                     var m = ProgresSteam.Match(ligne);
@@ -124,9 +129,23 @@ namespace SurvieGifi
                 GroupeProcessus.Rattacher(p);
                 p.BeginOutputReadLine();
                 p.BeginErrorReadLine();
-                p.WaitForExit();
+                bool muet = false;
+                while (!p.WaitForExit(5000))
+                {
+                    if (DateTime.UtcNow.Ticks - Interlocked.Read(ref activite) < TimeSpan.FromMinutes(MinutesSilenceSteamCmd).Ticks) continue;
+                    muet = true;
+                    journal("[Palworld] SteamCMD ne dit plus rien depuis " + MinutesSilenceSteamCmd + " minutes : arrêté.");
+                    try { p.Kill(); }
+                    catch { }
+                    break;
+                }
+                // Fin du processus et des dernières lignes de sa sortie. Après un arrêt forcé, un
+                // processus enfant peut garder la sortie ouverte : l'attente est alors bornée.
+                if (muet) p.WaitForExit(10000);
+                else p.WaitForExit();
                 if (progression != null) progression(null, 0, 0);
-                if (!succes) erreur = derniere ?? "code " + p.ExitCode;
+                if (muet) { succes = false; erreur = "SteamCMD ne répondait plus"; }
+                else if (!succes) erreur = derniere ?? "code " + p.ExitCode;
             }
             return succes;
         }
@@ -448,6 +467,9 @@ namespace SurvieGifi
 
         // Un .sav entier : en-tête (taille décompressée, taille compressée, « PlM » ou « PlZ ») et
         // longueur du fichier qui va avec. Un fichier que le serveur est en train d'écrire ne passe pas.
+        // Sorte 0x32 (« PlZ » des anciennes versions du jeu) : zlib deux fois, et la taille compressée
+        // de l'en-tête est celle d'après la première décompression, pas celle du fichier. Il est entier
+        // si cette première décompression va jusqu'au bout et donne exactement cette taille.
         public static bool SavComplet(string chemin)
         {
             try
@@ -460,10 +482,41 @@ namespace SurvieGifi
                     if (t[8] == 'C' && t[9] == 'N' && t[10] == 'K') decal = 12;
                     if (!(t[decal + 8] == 'P' && t[decal + 9] == 'l' && (t[decal + 10] == 'M' || t[decal + 10] == 'Z'))) return false;
                     long compresse = BitConverter.ToUInt32(t, decal + 4);
-                    return f.Length == compresse + 12 + decal;
+                    if (t[decal + 10] != 'Z' || t[decal + 11] != 0x32) return f.Length == compresse + 12 + decal;
+                    return ZlibEntier(f, decal + 12, compresse);
                 }
             }
             catch { return false; }
+        }
+
+        // Le flux zlib qui commence à « debut » s'ouvre jusqu'à sa fin en exactement « attendu » octets,
+        // et le fichier s'arrête sur l'Adler-32 de ce contenu (4 octets, gros-boutiste). Rien n'est
+        // gardé en mémoire. Un fichier amputé échoue au compte ou à l'Adler-32.
+        static bool ZlibEntier(FileStream f, long debut, long attendu)
+        {
+            if (f.Length < debut + 6) return false;
+            f.Position = debut + 2;   // après les 2 octets d'en-tête de zlib
+            long compte = 0;
+            ulong a = 1, b = 0;
+            var bloc = new byte[65536];
+            using (var z = new DeflateStream(f, CompressionMode.Decompress, true))
+            {
+                int n;
+                while ((n = z.Read(bloc, 0, bloc.Length)) > 0)
+                {
+                    compte += n;
+                    if (compte > attendu) return false;
+                    for (int i = 0; i < n; i++) { a += bloc[i]; b += a; }
+                    a %= 65521;
+                    b %= 65521;
+                }
+            }
+            if (compte != attendu) return false;
+            var fin = new byte[4];
+            f.Position = f.Length - 4;
+            if (f.Read(fin, 0, 4) != 4) return false;
+            uint adler = ((uint)fin[0] << 24) | ((uint)fin[1] << 16) | ((uint)fin[2] << 8) | fin[3];
+            return adler == (uint)((b << 16) | a);
         }
 
         // Les .sav du monde (sans backup\) et leur date : pour voir si le serveur écrit encore.

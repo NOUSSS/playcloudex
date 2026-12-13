@@ -332,6 +332,20 @@ namespace SurvieGifi
         // vide complet (en-tête, bloc final, CRC et taille à zéro).
         static readonly byte[] GzipVide = { 0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0x0b, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
+        // Le corps d'un objet part par blocs : ReadWriteTimeout vaut alors pour chaque bloc (un envoi
+        // qui n'avance plus du tout est coupé au bout d'une minute), pas pour l'objet entier.
+        const int BlocEnvoi = 64 * 1024;
+        const int DelaiBloc = 60000;
+
+        // Délai total de l'envoi d'un objet (Timeout, qui court de l'ouverture à la réponse) : trois
+        // minutes, plus le temps de l'envoyer à 8 Ko/s (ce qui reste à chacun des transferts menés de
+        // front sur une ligne lente), une heure au plus. Avant, 180 s pour tout objet : un gros fichier
+        // de région ne passait jamais sur une ligne lente, quel que soit le nombre d'essais.
+        public static int DelaiEnvoi(long taille)
+        {
+            return (int)Math.Min(3600000L, 180000L + taille / 8);
+        }
+
         // « code » : celui d'un autre serveur que celui affiché (Connexion.Code par défaut).
         public static void EnvoyerObjet(string hash, string fichierGz, string salon, string admin, string code = null)
         {
@@ -341,13 +355,16 @@ namespace SurvieGifi
             using (var h = SHA256.Create()) sha = Hex(h.ComputeHash(gz));
             Reessayer(() =>
             {
-                var req = Requete("PUT", "/objet/" + hash, salon, 180000, code);
+                var req = Requete("PUT", "/objet/" + hash, salon, DelaiEnvoi(gz.Length), code);
+                req.ReadWriteTimeout = DelaiBloc;
                 if (admin != null) req.Headers["X-Admin"] = admin;
                 req.Headers["X-Sha256-Gz"] = sha;
                 req.ContentType = "application/gzip";
                 req.ContentLength = gz.Length;
                 req.AllowWriteStreamBuffering = false;
-                using (var flux = req.GetRequestStream()) flux.Write(gz, 0, gz.Length);
+                using (var flux = req.GetRequestStream())
+                    for (int fait = 0; fait < gz.Length; fait += BlocEnvoi)
+                        flux.Write(gz, fait, Math.Min(BlocEnvoi, gz.Length - fait));
                 using (req.GetResponse()) { }
             });
         }
@@ -355,41 +372,102 @@ namespace SurvieGifi
         // Télécharge un fichier, le décompresse et vérifie son sha256 avant de le mettre en place.
         public static void RecupererObjet(string hash, string destination, string salon, string code = null)
         {
+            RecupererObjet(hash, destination, salon, code, CancellationToken.None);
+        }
+
+        // « annulation » : coupe le téléchargement en cours de route ; le fichier à moitié reçu
+        // (« .telechargement ») est effacé et « destination » n'est pas touchée.
+        public static void RecupererObjet(string hash, string destination, string salon, string code, CancellationToken annulation)
+        {
             Directory.CreateDirectory(Path.GetDirectoryName(destination));
             string temporaire = destination + ".telechargement";
-            Reessayer(() =>
+            try
             {
-                var req = Requete("GET", "/objet/" + hash, salon, 180000, code);
-                string obtenu;
-                using (var rep = req.GetResponse())
-                using (var gz = new GZipStream(rep.GetResponseStream(), CompressionMode.Decompress))
-                using (var sortie = new FileStream(temporaire, FileMode.Create, FileAccess.Write))
-                using (var sha = SHA256.Create())
+                Reessayer(() =>
                 {
-                    using (var crypto = new CryptoStream(sortie, sha, CryptoStreamMode.Write))
-                        gz.CopyTo(crypto);
-                    obtenu = Hex(sha.Hash);
+                    annulation.ThrowIfCancellationRequested();
+                    try { RecevoirObjet(hash, temporaire, salon, code, annulation); }
+                    catch (Exception)
+                    {
+                        // Requête coupée par l'annulation : pas de nouvel essai (Reessayer attendrait).
+                        if (annulation.IsCancellationRequested) throw new OperationCanceledException(annulation);
+                        throw;
+                    }
+                });
+            }
+            catch (Exception)
+            {
+                if (annulation.IsCancellationRequested)
+                {
+                    try { File.Delete(temporaire); }
+                    catch { }
+                    throw new OperationCanceledException(annulation);
                 }
-                if (obtenu != hash) throw new IOException("fichier abîmé pendant le téléchargement");
-            });
+                throw;
+            }
             Remplacer(temporaire, destination);
+        }
+
+        static void RecevoirObjet(string hash, string temporaire, string salon, string code, CancellationToken annulation)
+        {
+            var req = Requete("GET", "/objet/" + hash, salon, 180000, code);
+            string obtenu;
+            using (annulation.Register(() => { try { req.Abort(); } catch { } }))
+            using (var rep = req.GetResponse())
+            using (var gz = new GZipStream(rep.GetResponseStream(), CompressionMode.Decompress))
+            using (var sortie = new FileStream(temporaire, FileMode.Create, FileAccess.Write))
+            using (var sha = SHA256.Create())
+            {
+                using (var crypto = new CryptoStream(sortie, sha, CryptoStreamMode.Write))
+                {
+                    var tampon = new byte[81920];
+                    int n;
+                    while ((n = gz.Read(tampon, 0, tampon.Length)) > 0)
+                    {
+                        annulation.ThrowIfCancellationRequested();
+                        crypto.Write(tampon, 0, n);
+                    }
+                }
+                obtenu = Hex(sha.Hash);
+            }
+            if (obtenu != hash) throw new IOException("fichier abîmé pendant le téléchargement");
         }
 
         // Met un fichier en place. Si l'ancien est utilisé (l'exe ou une DLL de l'appli qui tourne),
         // Windows refuse de le supprimer mais accepte de le renommer : il part en « .ancien ».
+        // Si le nouveau ne prend pas sa place (un antivirus le tient, par exemple), l'ancien y
+        // retourne : mieux vaut la version d'avant que plus de fichier du tout (sans l'exe, l'appli
+        // ne se relance plus, et MajAppli.Nettoyer efface les « .ancien » au lancement suivant).
         public static void Remplacer(string source, string destination)
         {
+            Remplacer(source, destination, File.Delete, File.Move);
+        }
+
+        // Le même, avec ses deux gestes en paramètres : l'essai (tests/essai-remplacer.cs) peut ainsi
+        // jouer un fichier utilisé ou un déplacement refusé sans Windows.
+        public static void Remplacer(string source, string destination, Action<string> supprimer, Action<string, string> deplacer)
+        {
+            string ancien = null;
             if (File.Exists(destination))
             {
                 File.SetAttributes(destination, FileAttributes.Normal);
-                try { File.Delete(destination); }
+                try { supprimer(destination); }
                 catch (Exception)
                 {
-                    string ancien = destination + "." + DateTime.Now.Ticks + ".ancien";
-                    File.Move(destination, ancien);
+                    ancien = destination + "." + DateTime.Now.Ticks + ".ancien";
+                    deplacer(destination, ancien);
                 }
             }
-            File.Move(source, destination);
+            try { deplacer(source, destination); }
+            catch (Exception)
+            {
+                if (ancien != null && !File.Exists(destination))
+                {
+                    try { deplacer(ancien, destination); }
+                    catch (Exception) { }
+                }
+                throw;
+            }
         }
 
         public static string Hex(byte[] octets)
@@ -921,8 +999,18 @@ namespace SurvieGifi
             return Publier(envoi, jeton, generationBase, pseudo);
         }
 
-        // Met ce PC à jour avec une génération du cloud.
+        // Met ce PC à jour avec une génération du cloud, en deux temps. D'abord tout est téléchargé
+        // à part (app\serveurs\<id>\envoi-reception, un fichier par sha256) sans toucher au monde
+        // de ce PC : « annulation » (« Annuler » pendant un démarrage) peut couper là n'importe
+        // quand, le monde reste celui d'avant, entier, et ce qui est déjà reçu resservira au
+        // prochain essai. Puis tout est mis en place d'un coup (des renommages sur le même disque,
+        // sans réseau), sans annulation possible.
         public void Recuperer(Dictionary<string, Fichier> fichiers, Manifeste m)
+        {
+            Recuperer(fichiers, m, CancellationToken.None);
+        }
+
+        public void Recuperer(Dictionary<string, Fichier> fichiers, Manifeste m, CancellationToken annulation)
         {
             // Une génération sans monde n'efface jamais le monde de ce PC.
             if (!AUnMonde(m.Fichiers) && AUnMonde(fichiers))
@@ -933,14 +1021,40 @@ namespace SurvieGifi
                 Fichier f;
                 return !(fichiers.TryGetValue(e.Key, out f) && f.H == e.Value.H);
             }).ToList();
-            long total = aTelecharger.Sum(e => e.Value.T), fait = 0;
+            string reception = Ici.Envoi + "-reception";
+            Directory.CreateDirectory(reception);
+            var objets = aTelecharger.GroupBy(e => e.Value.H, StringComparer.OrdinalIgnoreCase).Select(g => g.First().Value).ToList();
+            long total = objets.Sum(f => f.T), fait = 0;
             Progression("Récupération du monde…", 0, total);
-            Nuage.EnParallele(aTelecharger, Nuage.Transferts, e =>
+            Nuage.EnParallele(objets, Nuage.Transferts, f =>
             {
-                Nuage.RecupererObjet(e.Value.H, Arbre.Chemin(e.Key), null);
-                Arbre.Noter(e.Key, e.Value.H);
-                Progression("Récupération du monde…", Interlocked.Add(ref fait, e.Value.T), total);
+                annulation.ThrowIfCancellationRequested();
+                string recu = Path.Combine(reception, f.H);
+                // Déjà reçu lors d'un essai annulé : un fichier n'y arrive qu'entier et vérifié.
+                if (!File.Exists(recu)) Nuage.RecupererObjet(f.H, recu, null, null, annulation);
+                Progression("Récupération du monde…", Interlocked.Add(ref fait, f.T), total);
             });
+            annulation.ThrowIfCancellationRequested();
+
+            // Mise en place. Un même contenu à plusieurs chemins : copié, le dernier déplacé.
+            foreach (var groupe in aTelecharger.GroupBy(e => e.Value.H, StringComparer.OrdinalIgnoreCase))
+            {
+                string recu = Path.Combine(reception, groupe.Key);
+                var chemins = groupe.ToList();
+                for (int i = 0; i < chemins.Count; i++)
+                {
+                    string destination = Arbre.Chemin(chemins[i].Key);
+                    Directory.CreateDirectory(Path.GetDirectoryName(destination));
+                    string source = recu;
+                    if (i < chemins.Count - 1)
+                    {
+                        source = destination + ".telechargement";
+                        File.Copy(recu, source, true);
+                    }
+                    Nuage.Remplacer(source, destination);
+                    Arbre.Noter(chemins[i].Key, chemins[i].Value.H);
+                }
+            }
             foreach (var relatif in fichiers.Keys.Where(k => !m.Fichiers.ContainsKey(k)))
             {
                 try { File.Delete(Arbre.Chemin(relatif)); }
@@ -949,6 +1063,8 @@ namespace SurvieGifi
             }
             Arbre.SauverIndex();
             SauverLocal(m);
+            try { Directory.Delete(reception, true); }
+            catch { }
         }
     }
 
@@ -963,6 +1079,38 @@ namespace SurvieGifi
     {
         public const string NomExe = Chemins.NomAppli + ".exe";
         public static readonly string[] AnciensNomsExe = { "Serveurs de jeu.exe", "Serveur Minecraft.exe" };
+        // Sans eux l'appli ne se lance pas ou n'héberge pas. Appliquer efface de chaque PC ce que la
+        // version publiée n'a pas : une version sans l'un d'eux (dossier incomplet, fichier mis en
+        // quarantaine par l'antivirus) le retirerait donc à tout le monde. Publier la refuse.
+        public static readonly string[] Indispensables =
+        {
+            NomExe, InterfaceAppli, "app/java/bin/java.exe", "app/playit/playitd.exe", "app/playit/rathole.exe",
+            "app/bin/Microsoft.Web.WebView2.Core.dll", "app/bin/Microsoft.Web.WebView2.WinForms.dll", "app/bin/WebView2Loader.dll"
+        };
+        const string InterfaceAppli = "app/ui/index.html";
+
+        // Les fichiers indispensables absents d'une liste de chemins (« / », casse indifférente).
+        public static List<string> Manquants(IEnumerable<string> chemins)
+        {
+            var presents = new HashSet<string>(chemins, StringComparer.OrdinalIgnoreCase);
+            return Indispensables.Where(i => !presents.Contains(i)).ToList();
+        }
+
+        // Nettement moins de fichiers que la version en ligne (plus d'un sur dix en moins) : le dossier
+        // de ce PC est sans doute incomplet (Java à moitié là, dossier de l'interface vidé…).
+        public static bool ChuteNette(int ici, int enLigne)
+        {
+            return enLigne > 0 && (long)ici * 10 < (long)enLigne * 9;
+        }
+
+        // Ce qui manque à une version du cloud pour être installée sans casser ce PC : seulement l'exe
+        // et l'interface, qui existeront toujours (une liste plus longue bloquerait les mises à jour
+        // le jour où un autre fichier disparaît pour de bon). Vide si tout va bien.
+        public static List<string> ManquantsPourInstaller(IEnumerable<string> chemins)
+        {
+            var presents = new HashSet<string>(chemins, StringComparer.OrdinalIgnoreCase);
+            return new[] { NomExe, InterfaceAppli }.Where(i => !presents.Contains(i)).ToList();
+        }
 
         // Cet exe tourne sous un ancien nom (raccourci, ou juste après la mise à jour qui l'a renommé).
         public static bool SousAncienNom()
@@ -1057,6 +1205,10 @@ namespace SurvieGifi
         {
             var m = Manifeste.Depuis(donnees);
             long version = Json.Nombre(donnees, "version");
+            // Avant de toucher à quoi que ce soit : une version sans exe ou sans interface viderait ce PC.
+            var absents = ManquantsPourInstaller(m.Fichiers.Keys);
+            if (absents.Count > 0)
+                throw new Exception("la version " + version + " du cloud est incomplète (sans " + string.Join(", ", absents) + ") : rien n'est changé sur ce PC");
             foreach (var ancien in AnciensNomsExe) m.Fichiers.Remove(ancien);   // pour les versions d'avant les changements de nom, voir Publier
             var arbre = Arbre();
             int exclus = arbre.Filtrer(m);
@@ -1092,17 +1244,28 @@ namespace SurvieGifi
 
         // « Cloudex.exe --publier-appli » : envoie cette version de l'appli dans le cloud.
         // Demande la clé d'admin (app\src\cle-admin.txt), qui n'est jamais partagée.
-        public static long Publier(Action<string> journal)
+        // malgreTout (« --publier-appli --moins-de-fichiers ») : accepte nettement moins de fichiers
+        // que la version en ligne (changement voulu) ; les fichiers indispensables restent exigés.
+        public static long Publier(Action<string> journal, bool malgreTout = false)
         {
-            string admin = File.ReadAllText(Chemins.CleAdmin).Trim();
             var arbre = Arbre();
             var fichiers = arbre.Analyser(null);
+            // Avant même de lire la clé d'admin : un dossier incomplet ne publie rien.
+            var manquants = Manquants(fichiers.Keys);
+            if (manquants.Count > 0)
+                throw new Exception("il manque " + string.Join(", ", manquants) + " dans ce dossier (antivirus ? dossier incomplet ?) : rien n'est publié");
+            string admin = File.ReadAllText(Chemins.CleAdmin).Trim();
             // Le même exe sous les anciens noms, les seuls que les versions 29 et d'avant mettent à jour.
             Fichier exe;
             if (fichiers.TryGetValue(NomExe, out exe))
                 foreach (var ancien in AnciensNomsExe) fichiers[ancien] = exe;
             var distant = Nuage.Appeler("GET", "/appli", null, "appli", admin);
-            var connus = Manifeste.Depuis(distant.Donnees).Hashes();
+            if (!distant.Ok) throw new Exception("le cloud ne dit pas quelle version est en ligne (" + distant.Brut + ") : rien n'est publié");
+            var enLigne = Manifeste.Depuis(distant.Donnees);
+            if (!malgreTout && ChuteNette(fichiers.Count, enLigne.Fichiers.Count))
+                throw new Exception("ce dossier n'a que " + fichiers.Count + " fichiers, la version en ligne en a " + enLigne.Fichiers.Count
+                    + " : rien n'est publié. Si c'est voulu : \"" + NomExe + "\" --publier-appli --moins-de-fichiers");
+            var connus = enLigne.Hashes();
             var aEnvoyer = fichiers.Where(e => !connus.Contains(e.Value.H)).GroupBy(e => e.Value.H).Select(g => g.First()).ToList();
             journal("Publication de l'appli : " + fichiers.Count + " fichiers, " + aEnvoyer.Count + " à envoyer.");
             string dossier = Path.Combine(Path.GetTempPath(), "survie-gifi-publication");
