@@ -355,24 +355,65 @@ namespace SurvieGifi
         // Télécharge un fichier, le décompresse et vérifie son sha256 avant de le mettre en place.
         public static void RecupererObjet(string hash, string destination, string salon, string code = null)
         {
+            RecupererObjet(hash, destination, salon, code, CancellationToken.None);
+        }
+
+        // « annulation » : coupe le téléchargement en cours de route ; le fichier à moitié reçu
+        // (« .telechargement ») est effacé et « destination » n'est pas touchée.
+        public static void RecupererObjet(string hash, string destination, string salon, string code, CancellationToken annulation)
+        {
             Directory.CreateDirectory(Path.GetDirectoryName(destination));
             string temporaire = destination + ".telechargement";
-            Reessayer(() =>
+            try
             {
-                var req = Requete("GET", "/objet/" + hash, salon, 180000, code);
-                string obtenu;
-                using (var rep = req.GetResponse())
-                using (var gz = new GZipStream(rep.GetResponseStream(), CompressionMode.Decompress))
-                using (var sortie = new FileStream(temporaire, FileMode.Create, FileAccess.Write))
-                using (var sha = SHA256.Create())
+                Reessayer(() =>
                 {
-                    using (var crypto = new CryptoStream(sortie, sha, CryptoStreamMode.Write))
-                        gz.CopyTo(crypto);
-                    obtenu = Hex(sha.Hash);
+                    annulation.ThrowIfCancellationRequested();
+                    try { RecevoirObjet(hash, temporaire, salon, code, annulation); }
+                    catch (Exception)
+                    {
+                        // Requête coupée par l'annulation : pas de nouvel essai (Reessayer attendrait).
+                        if (annulation.IsCancellationRequested) throw new OperationCanceledException(annulation);
+                        throw;
+                    }
+                });
+            }
+            catch (Exception)
+            {
+                if (annulation.IsCancellationRequested)
+                {
+                    try { File.Delete(temporaire); }
+                    catch { }
+                    throw new OperationCanceledException(annulation);
                 }
-                if (obtenu != hash) throw new IOException("fichier abîmé pendant le téléchargement");
-            });
+                throw;
+            }
             Remplacer(temporaire, destination);
+        }
+
+        static void RecevoirObjet(string hash, string temporaire, string salon, string code, CancellationToken annulation)
+        {
+            var req = Requete("GET", "/objet/" + hash, salon, 180000, code);
+            string obtenu;
+            using (annulation.Register(() => { try { req.Abort(); } catch { } }))
+            using (var rep = req.GetResponse())
+            using (var gz = new GZipStream(rep.GetResponseStream(), CompressionMode.Decompress))
+            using (var sortie = new FileStream(temporaire, FileMode.Create, FileAccess.Write))
+            using (var sha = SHA256.Create())
+            {
+                using (var crypto = new CryptoStream(sortie, sha, CryptoStreamMode.Write))
+                {
+                    var tampon = new byte[81920];
+                    int n;
+                    while ((n = gz.Read(tampon, 0, tampon.Length)) > 0)
+                    {
+                        annulation.ThrowIfCancellationRequested();
+                        crypto.Write(tampon, 0, n);
+                    }
+                }
+                obtenu = Hex(sha.Hash);
+            }
+            if (obtenu != hash) throw new IOException("fichier abîmé pendant le téléchargement");
         }
 
         // Met un fichier en place. Si l'ancien est utilisé (l'exe ou une DLL de l'appli qui tourne),
@@ -941,8 +982,18 @@ namespace SurvieGifi
             return Publier(envoi, jeton, generationBase, pseudo);
         }
 
-        // Met ce PC à jour avec une génération du cloud.
+        // Met ce PC à jour avec une génération du cloud, en deux temps. D'abord tout est téléchargé
+        // à part (app\serveurs\<id>\envoi-reception, un fichier par sha256) sans toucher au monde
+        // de ce PC : « annulation » (« Annuler » pendant un démarrage) peut couper là n'importe
+        // quand, le monde reste celui d'avant, entier, et ce qui est déjà reçu resservira au
+        // prochain essai. Puis tout est mis en place d'un coup (des renommages sur le même disque,
+        // sans réseau), sans annulation possible.
         public void Recuperer(Dictionary<string, Fichier> fichiers, Manifeste m)
+        {
+            Recuperer(fichiers, m, CancellationToken.None);
+        }
+
+        public void Recuperer(Dictionary<string, Fichier> fichiers, Manifeste m, CancellationToken annulation)
         {
             // Une génération sans monde n'efface jamais le monde de ce PC.
             if (!AUnMonde(m.Fichiers) && AUnMonde(fichiers))
@@ -953,14 +1004,40 @@ namespace SurvieGifi
                 Fichier f;
                 return !(fichiers.TryGetValue(e.Key, out f) && f.H == e.Value.H);
             }).ToList();
-            long total = aTelecharger.Sum(e => e.Value.T), fait = 0;
+            string reception = Ici.Envoi + "-reception";
+            Directory.CreateDirectory(reception);
+            var objets = aTelecharger.GroupBy(e => e.Value.H, StringComparer.OrdinalIgnoreCase).Select(g => g.First().Value).ToList();
+            long total = objets.Sum(f => f.T), fait = 0;
             Progression("Récupération du monde…", 0, total);
-            Nuage.EnParallele(aTelecharger, Nuage.Transferts, e =>
+            Nuage.EnParallele(objets, Nuage.Transferts, f =>
             {
-                Nuage.RecupererObjet(e.Value.H, Arbre.Chemin(e.Key), null);
-                Arbre.Noter(e.Key, e.Value.H);
-                Progression("Récupération du monde…", Interlocked.Add(ref fait, e.Value.T), total);
+                annulation.ThrowIfCancellationRequested();
+                string recu = Path.Combine(reception, f.H);
+                // Déjà reçu lors d'un essai annulé : un fichier n'y arrive qu'entier et vérifié.
+                if (!File.Exists(recu)) Nuage.RecupererObjet(f.H, recu, null, null, annulation);
+                Progression("Récupération du monde…", Interlocked.Add(ref fait, f.T), total);
             });
+            annulation.ThrowIfCancellationRequested();
+
+            // Mise en place. Un même contenu à plusieurs chemins : copié, le dernier déplacé.
+            foreach (var groupe in aTelecharger.GroupBy(e => e.Value.H, StringComparer.OrdinalIgnoreCase))
+            {
+                string recu = Path.Combine(reception, groupe.Key);
+                var chemins = groupe.ToList();
+                for (int i = 0; i < chemins.Count; i++)
+                {
+                    string destination = Arbre.Chemin(chemins[i].Key);
+                    Directory.CreateDirectory(Path.GetDirectoryName(destination));
+                    string source = recu;
+                    if (i < chemins.Count - 1)
+                    {
+                        source = destination + ".telechargement";
+                        File.Copy(recu, source, true);
+                    }
+                    Nuage.Remplacer(source, destination);
+                    Arbre.Noter(chemins[i].Key, chemins[i].Value.H);
+                }
+            }
             foreach (var relatif in fichiers.Keys.Where(k => !m.Fichiers.ContainsKey(k)))
             {
                 try { File.Delete(Arbre.Chemin(relatif)); }
@@ -969,6 +1046,8 @@ namespace SurvieGifi
             }
             Arbre.SauverIndex();
             SauverLocal(m);
+            try { Directory.Delete(reception, true); }
+            catch { }
         }
     }
 

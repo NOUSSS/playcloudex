@@ -69,6 +69,14 @@ if [ -n "$DLL_WEBVIEW2" ]; then
     echo "== Essai d'un remplacement ou d'une création interrompus (mono)"
     mcs -langversion:5 -codepage:utf8 -out:/tmp/build/essai-remplacer.exe "$ICI/essai-remplacer.cs"
     mono /tmp/build/essai-remplacer.exe /tmp/build/Cloudex.exe
+    echo "== Essai de la récupération du monde et de son annulation (mono)"
+    TRAVAIL=$(mktemp -d)
+    mkdir -p "$TRAVAIL/objets"
+    node "$ICI/essai-reception.mjs" 8471 "$TRAVAIL/objets" & FAUX=$!
+    sleep 1
+    mcs -codepage:utf8 -out:/tmp/build/essai-reception.exe "$ICI/essai-reception.cs"
+    mono /tmp/build/essai-reception.exe /tmp/build/Cloudex.exe 8471 "$TRAVAIL" || { kill $FAUX; exit 1; }
+    kill $FAUX; rm -rf "$TRAVAIL"
   fi
 fi
 echo "== Tout est bon"
