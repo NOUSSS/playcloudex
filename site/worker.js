@@ -249,9 +249,19 @@ function tuilePalworld(req, env, url) {
     (arbre ? "treemap8" : "map8") + "/z" + z + "x" + x + "y" + y + ".webp");
 }
 
+// Une écriture ne vient que de la page elle-même : corps en JSON (une page d'un autre site ne peut pas
+// l'envoyer sans l'accord du navigateur) et origine égale à l'adresse servie, cloudex.exemple.com ou
+// l'adresse du serveur relayée par Caddy. Sans ça, une page piégée ouverte sur une connexion
+// reconnue changerait les repères sans code.
+function ecritureDeLaPage(req, url) {
+  const type = (req.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
+  return type === "application/json" && req.headers.get("Origin") === "https://" + (hoteRelaye(req) || url.host);
+}
+
 // Repères de la carte : changés depuis la page avec le code du serveur, passé au Worker des serveurs
 // (route /reperes, en-tête X-Code). 10 essais par minute et par IP, comme le code d'invitation.
-async function reperes(req, env) {
+async function reperes(req, env, url) {
+  if (!ecritureDeLaPage(req, url)) return json({ ok: false, erreur: "origine" }, 400);
   if (!env.JEU) return json({ erreur: "indisponible" }, 503);
   if (env.LIMITE) {
     const { success } = await env.LIMITE.limit({ key: "reperes:" + ipVisiteur(req) });
@@ -310,7 +320,7 @@ async function droitReperes(req, env, url) {
 }
 
 async function api(req, env, url) {
-  if (url.pathname === "/api/reperes" && req.method === "POST") return reperes(req, env);
+  if (url.pathname === "/api/reperes" && req.method === "POST") return reperes(req, env, url);
   if (url.pathname === "/api/reperes/droit" && req.method === "GET") return droitReperes(req, env, url);
   if (req.method !== "GET") return json({ erreur: "methode" }, 405);
   if (url.pathname === "/api/icone") return icone(req, env, url);
