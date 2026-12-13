@@ -58,6 +58,9 @@ if [ -n "$DLL_WEBVIEW2" ]; then
     echo "== Essai des gardes de la mise à jour (mono)"
     mcs -codepage:utf8 -out:/tmp/build/essai-majappli.exe "$ICI/essai-majappli.cs"
     mono /tmp/build/essai-majappli.exe /tmp/build/Cloudex.exe
+    echo "== Essai des sauvegardes Palworld entières (mono)"
+    mcs -codepage:utf8 -out:/tmp/build/essai-sav.exe "$ICI/essai-sav.cs"
+    mono /tmp/build/essai-sav.exe /tmp/build/Cloudex.exe
   fi
   if command -v mono >/dev/null 2>&1; then
     echo "== Essai des dossiers du monde Minecraft (mono)"
