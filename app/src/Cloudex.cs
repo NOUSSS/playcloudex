@@ -518,11 +518,22 @@ namespace SurvieGifi
         static readonly string[] NomsEtats = { "arrete", "synchro", "demarrage", "enligne", "arret", "envoi" };
         static readonly Color Fond = Color.FromArgb(14, 15, 17);
         static readonly Regex Ansi = new Regex(@"\x1B\[[0-9;?]*[A-Za-z]");
+        // En-tête d'une ligne du journal du serveur (« [12:00:00 INFO]: », ou « [12:00:00] [Server thread/INFO]: »),
+        // puis trois étiquettes de plugin au plus, d'un ou deux mots (« [Geyser-Spigot] [mcxboxbroadcast]
+        // [Primary Session] », relevé le 13/12/2026). Ce qui suit est ce que le serveur a écrit : les
+        // détections ne cherchent que là, et depuis le début. Une ligne que les joueurs font écrire
+        // (« <Bob> … », « [Not Secure] <Bob> … », « * Bob … », « Bob issued server command: … ») garde
+        // son début et n'est donc jamais prise pour une ligne du serveur, quoi qu'elle contienne :
+        // « [Not Secure] », que Paper met devant le chat, n'est jamais comptée comme une étiquette.
+        static readonly Regex EnTete = new Regex(@"^.*?(?:INFO|WARN|ERROR)\]: (?:\[(?!Not Secure\])[A-Za-z0-9_.-]{1,32}(?: [A-Za-z0-9_.-]{1,32})?\] ){0,3}");
         // Depuis Paper 26.3, ces messages passent par « System chat: » dans la console.
-        static readonly Regex Rejoint = new Regex(@"INFO\]: (?:System chat: )?(\S+) joined the game");
-        static readonly Regex Quitte = new Regex(@"INFO\]: (?:System chat: )?(\S+) left the game");
-        // Geyser inscrit chez Warden (NetherNet) : l'adresse que tapent les joueurs Bedrock.
-        static readonly Regex AdresseWarden = new Regex(@"Players can join at (?:https://)?([A-Za-z0-9.-]+)(?::(\d+))?/? \(instance");
+        static readonly Regex Rejoint = new Regex(@"^(?:System chat: )?([A-Za-z0-9_.]{1,16}) joined the game$");
+        static readonly Regex Quitte = new Regex(@"^(?:System chat: )?([A-Za-z0-9_.]{1,16}) left the game$");
+        static readonly Regex Pret = new Regex(@"^Done \(");
+        static readonly Regex Sauvegardee = new Regex(@"^(?:System chat: )?Saved the game$");
+        // Geyser inscrit chez Warden (NetherNet) : l'adresse que tapent les joueurs Bedrock. Geyser 2.12.1
+        // écrit « Registered with the external signaling service. Players can join at https://… (instance …). ».
+        static readonly Regex AdresseWarden = new Regex(@"^(?:Registered with the external signaling service\. )?Players can join at (?:https://)?([A-Za-z0-9.-]+)(?::(\d+))?/? \(instance");
         static readonly Regex LienWarden = new Regex(@"https://panel\.warden\.cloud/claim/\S+");
         const int MaxHistorique = 800;
         const int MinutesEntreEnvois = 15;
@@ -3798,30 +3809,36 @@ namespace SurvieGifi
         {
             // Le lien pour réclamer l'instance Warden donne la main sur l'adresse Bedrock : admin seulement.
             if (Admin.Cle == null) ligne = LienWarden.Replace(ligne, "(lien réservé à l'admin)");
+            // Ce que le serveur a écrit, sans l'en-tête du journal : la seule base des détections.
+            var tete = EnTete.Match(ligne);
+            string corps = tete.Success ? ligne.Substring(tete.Length) : "";
             // Consoles : le code de connexion relierait au serveur le compte Microsoft de qui le tape.
-            var cc = Consoles.CodeConnexion.Match(ligne);
-            if (cc.Success)
+            // Masquer large, croire étroit : toute ligne qui ressemble au code est cachée à qui n'est pas
+            // l'admin, mais le bandeau de l'admin ne croit qu'une ligne écrite par le serveur.
+            var cc = Consoles.CodeConnexion.Match(corps);
+            if (Admin.Cle == null)
             {
-                if (Admin.Cle == null)
+                if (cc.Success || Consoles.CodeAMasquer.IsMatch(ligne))
                     ligne = "[Appli] Le compte console du serveur n'est pas connecté : l'admin doit héberger une fois pour le connecter.";
-                else if (consoleConnexion == null || Json.Texte(consoleConnexion, "code") != cc.Groups[2].Value)
-                {
-                    consoleConnexion = new Dictionary<string, object> { { "lien", cc.Groups[1].Value }, { "code", cc.Groups[2].Value } };
-                    EnvoyerEtat();
-                }
+            }
+            else if (cc.Success && (consoleConnexion == null || Json.Texte(consoleConnexion, "code") != cc.Groups[2].Value))
+            {
+                consoleConnexion = new Dictionary<string, object> { { "lien", cc.Groups[1].Value }, { "code", cc.Groups[2].Value } };
+                EnvoyerEtat();
             }
             Journal(ligne);
-            TraiterLigneConsoles(ligne);
+            TraiterLigneConsoles(corps);
             bool tunnel = actuel != null && actuel.Tunnel && !options.SansPlayit || options.TestAnnonce != null;
             if (ligne.Contains("is a loopback address which only accepts connections") && tunnel)
                 Journal("[Appli] Avertissement sans objet ici : le tunnel playit relaie les joueurs Bedrock jusqu'à 127.0.0.1.");
             // Fin d'une inscription chez Warden, réussie ou non (au lancement ou après un rechargement).
-            bool nxsFini = Creation.NetherNet && (ligne.Contains("Players can join at")
-                || ligne.Contains("Could not start the external signaling service") || ligne.Contains("Could not register with the external signaling service"));
+            var w = AdresseWarden.Match(corps);
+            bool nxsFini = Creation.NetherNet && (w.Success
+                || corps.Contains("Could not start the external signaling service") || corps.Contains("Could not register with the external signaling service"));
             if (nxsFini)
             {
                 nxsOccupe = false;
-                nxsEchec = !ligne.Contains("Players can join at");
+                nxsEchec = !w.Success;
                 if (nxsEchec && !tunnel)
                     Journal("[Appli] Sans tunnel playit, pas de NetherNet : les joueurs Bedrock ne peuvent pas entrer sur ce serveur.");
                 else if (nxsEchec && !annonceDonnee)
@@ -3829,11 +3846,10 @@ namespace SurvieGifi
                 else if (nxsEchec)
                     Journal("[Appli] Geyser n'a pas pu s'inscrire chez Warden : les joueurs Bedrock ne peuvent pas entrer pour l'instant (les joueurs Java, si).");
             }
-            var w = AdresseWarden.Match(ligne);
             if (w.Success) NoterAdresseWarden(w.Groups[1].Value.ToLowerInvariant(), w.Groups[2].Success ? w.Groups[2].Value : "443");
             if (nxsFini) AppliquerAnnonce();
             bool change = false;
-            if (etat == Etat.Demarrage && ligne.Contains("]: Done ("))
+            if (etat == Etat.Demarrage && Pret.IsMatch(corps))
             {
                 aEteEnLigne = true;
                 prochaineSynchro = DateTime.Now.Add(IntervalleEnvois());
@@ -3849,15 +3865,15 @@ namespace SurvieGifi
                     Task.Run(() => Nuage.Appeler("POST", "/liberer", new Dictionary<string, object> { { "jeton", j } }));
                 });
             }
-            if (attenteSauvegarde != null && ligne.Contains("Saved the game")) attenteSauvegarde.TrySetResult(true);
-            var m = Rejoint.Match(ligne);
+            if (attenteSauvegarde != null && Sauvegardee.IsMatch(corps)) attenteSauvegarde.TrySetResult(true);
+            var m = Rejoint.Match(corps);
             if (m.Success)
             {
                 change = joueurs.Add(m.Groups[1].Value);
                 activite = true;
                 VerifierEntree(m.Groups[1].Value);
             }
-            m = Quitte.Match(ligne);
+            m = Quitte.Match(corps);
             if (m.Success)
             {
                 string nom = m.Groups[1].Value;

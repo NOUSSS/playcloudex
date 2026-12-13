@@ -23,6 +23,8 @@ python3 "$ICI/verif-csharp5.py" "$D/app/src"
 node "$ICI/verif-gardes.mjs" "$D"
 echo "== Banc des liens"
 node "$ICI/banc-liens.mjs" "$D"
+echo "== Banc de la console"
+node "$ICI/banc-console.mjs" "$D" "$ICI/lignes-console.txt"
 
 echo "== Banc des liaisons"
 node "$ICI/banc-liaisons.mjs" "$D"
