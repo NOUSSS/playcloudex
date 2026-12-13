@@ -20,6 +20,7 @@ node "$ICI/scripts-des-pages.mjs" "$D/app/ui/index.html" "$D/site/index.html" "$
 
 echo "== Règles du C# 5"
 python3 "$ICI/verif-csharp5.py" "$D/app/src"
+node "$ICI/verif-attentes.mjs" "$D/app/src"
 node "$ICI/verif-gardes.mjs" "$D"
 echo "== Banc des liens"
 node "$ICI/banc-liens.mjs" "$D"

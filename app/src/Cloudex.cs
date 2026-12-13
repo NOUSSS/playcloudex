@@ -4570,12 +4570,20 @@ namespace SurvieGifi
                     }
                     else
                     {
-                    attenteSauvegarde = new TaskCompletionSource<bool>();
+                    var attente = new TaskCompletionSource<bool>();
+                    attenteSauvegarde = attente;
                     EnvoyerCommande("save-off");
                     ecritureCoupee = true;
                     EnvoyerCommande("save-all flush");
-                    await Task.WhenAny(attenteSauvegarde.Task, Task.Delay(120000));
+                    var finie = await Task.WhenAny(attente.Task, Task.Delay(120000));
                     attenteSauvegarde = null;
+                    if (finie != attente.Task)
+                    {
+                        // Le serveur n'a pas dit « Saved the game » : ses fichiers sont peut-être encore en
+                        // cours d'écriture, ils ne partent pas (le « finally » du bas lui rend l'écriture).
+                        Journal("[Appli] Le serveur n'a pas fini d'enregistrer le monde en 2 minutes : rien n'est envoyé cette fois.");
+                        return false;
+                    }
                     // Sans hacher pendant l'analyse : Preparer lit et hache une seule fois ce qui a changé.
                     try { envoi = await Task.Run(() => synchro.Preparer(synchro.Analyser(false), connus)); }
                     finally
