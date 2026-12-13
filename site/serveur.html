@@ -145,6 +145,7 @@
   @keyframes squelette { 50% { opacity: .5; } }
 
   main { max-width: 1320px; margin: 0 auto; padding: 24px var(--marge) 48px; }
+  #fiche { overflow-x: clip; }   /* une bulle d'objet n'élargit jamais la page, même avant d'être recadrée */
 
   /* Bannière : l'icône du serveur (server-icon.png du monde) devant le panorama de l'écran titre de
      sa version de Minecraft, qui défile lentement comme dans le jeu. */
@@ -466,7 +467,7 @@
   .pw-case .nb { position: absolute; right: 3px; bottom: 1px; font-size: 12px; font-weight: 800; color: #fff; text-shadow: 0 1px 2px #000, 0 0 2px #000; }
   .pw-case .lettre { font-weight: 800; color: var(--pw-texte-2); }
   .pw-bulle { display: none; position: absolute; z-index: 10; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); width: max-content; max-width: 240px;
-    padding: 6px 10px; background: #0b1117; border: 2px solid var(--pw-trait); border-radius: 6px; color: var(--pw-texte); font-size: 13px; font-weight: 600; pointer-events: none; }
+    padding: 6px 10px; background: #0b1117; border: 2px solid var(--pw-trait); border-radius: 6px; color: var(--pw-texte); font-size: 13px; font-weight: 600; pointer-events: none; translate: var(--dx, 0px) 0; }
   .pw-case:hover .pw-bulle, .pw-case:focus .pw-bulle { display: block; }
   .pw-bulle .t { font-weight: 800; }
   .pw-bulle .t.r1 { color: #7fe08f; } .pw-bulle .t.r2 { color: #7fb2ff; } .pw-bulle .t.r3 { color: #c79bff; } .pw-bulle .t.r4 { color: #ffc95c; }
@@ -482,6 +483,7 @@
     .pw-inventaire { padding: 14px 12px; }
     .pw-rangee { gap: 5px; }
     .pw-inventaire .pw-case { width: 46px; height: 46px; } .pw-inventaire .pw-case img { width: 36px; height: 36px; }
+    .pw-stats dd { white-space: normal; } .pw-stats small { display: inline-block; }   /* « 12 345 +20 » : les âmes à la ligne plutôt que hors de la case */
   }
   .astuce { max-width: 440px; color: var(--texte-2); font-size: 12px; line-height: 16px; font-weight: 600; text-align: right; text-shadow: 0 1px 2px rgba(0, 0, 0, .9); }
 
@@ -599,6 +601,20 @@
   /* Fiche d'un joueur */
   .retour { display: inline-flex; align-items: center; gap: 6px; color: var(--texte-2); text-decoration: none; font-weight: 600; margin-bottom: 14px; }
   .retour:hover { color: var(--texte); }
+  /* Lien vers un joueur qui n'existe pas : le titre centré et les joueurs du serveur, rien du reste de la fiche. */
+  #fiche[data-absent] > :not(#ficheAbsente):not(.retour) { display: none !important; }
+  #ficheAbsente { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; min-height: min(520px, calc(100vh - 220px)); text-align: center; }
+  #ficheAbsente[hidden] { display: none; }
+  /* Dans l'appli, console ancrée en bas : l'écran se centre dans ce qui reste au-dessus d'elle. */
+  .dans-appli.ap-dock-la #ficheAbsente { min-height: min(520px, calc(100vh - 492px)); }
+  .dans-appli.ap-dock-la.ap-dock-replie #ficheAbsente { min-height: min(520px, calc(100vh - 260px)); }
+  #ficheAbsente h1 { font-size: 28px; line-height: 34px; font-weight: 700; }
+  #ficheAbsente .autres { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; max-width: 760px; padding: 0; margin: 0; }
+  #ficheAbsente .autres li { max-width: 100%; }
+  #ficheAbsente .autres a { display: flex; align-items: center; gap: 10px; max-width: 100%; padding: 8px 14px 8px 8px; border: 2px solid var(--filet); border-radius: 8px; background: var(--tableau); color: var(--texte); text-decoration: none; font-weight: 600; }
+  #ficheAbsente .autres a:hover { border-color: var(--bord); background: var(--survol); }
+  #ficheAbsente .autres a span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #ficheAbsente .autres .tete { width: 32px; height: 32px; border-radius: 5px; }
   .fiche-tete { display: flex; gap: 22px; align-items: center; padding: 20px 22px; }
   .corps { width: 104px; height: 168px; flex: none; display: grid; place-items: center; background: var(--mur); border-radius: 8px; overflow: hidden; font-family: var(--dymo); font-weight: 800; font-size: 44px; color: var(--texte-2); }
   .corps img { height: 156px; image-rendering: pixelated; }
@@ -607,6 +623,9 @@
   .puces { min-height: 30px; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
   .puce { border: 2px solid var(--filet); background: var(--puits); border-radius: 999px; padding: 3px 12px; color: var(--texte-2); font-size: 12px; font-weight: 600; }
   .puce.vert { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, var(--filet)); }
+  /* « En jeu » écrit sous le nom : sur téléphone seulement, à la place de la puce (fiche Minecraft). */
+  .fiche-tete .ligne2 .en-jeu { display: none; color: var(--ok); font-weight: 600; }
+  .fiche-tete .ligne2 .en-jeu.point { color: inherit; font-weight: inherit; }
   .tuiles.six { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 16px; }
   .tuiles.six .tuile { min-height: 92px; padding: 14px 16px; }
   .tuiles.six .chiffre { font-size: 28px; line-height: 32px; }
@@ -644,7 +663,7 @@
   .slot .usure i { display: block; height: 2px; }
   .slot .reflet { position: absolute; inset: 2px; pointer-events: none; background: repeating-linear-gradient(-45deg, rgba(160, 90, 255, 0) 0 10px, rgba(185, 120, 255, .6) 16px, rgba(160, 90, 255, 0) 22px 32px); background-size: 64px 64px; mix-blend-mode: screen; -webkit-mask-size: 32px 32px; mask-size: 32px 32px; -webkit-mask-position: center; mask-position: center; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; animation: reflet 2.6s linear infinite; }
   @keyframes reflet { from { background-position: 0 0; } to { background-position: -64px -64px; } }
-  .bulle { display: none; position: absolute; z-index: 10; left: 30px; top: -6px; width: max-content; max-width: 260px; padding: 5px 8px 6px; background: rgba(16, 0, 16, .96); border: 2px solid #100010; box-shadow: inset 0 0 0 2px #2d0b5e; color: #fff; font: 13px/1.35 var(--police); pointer-events: none; }
+  .bulle { display: none; position: absolute; z-index: 10; left: 30px; top: -6px; width: max-content; max-width: 260px; padding: 5px 8px 6px; background: rgba(16, 0, 16, .96); border: 2px solid #100010; box-shadow: inset 0 0 0 2px #2d0b5e; color: #fff; font: 13px/1.35 var(--police); pointer-events: none; translate: var(--dx, 0px) var(--dy, 0px); }
   .slot:hover .bulle, .slot:focus .bulle { display: block; }
   .bulle .titre-objet { font: 15px/1.3 var(--pixel); }
   .bulle .titre-objet.ench { color: #55ffff; } .bulle .titre-objet.nomme { font-style: italic; }
@@ -701,6 +720,8 @@
     .tuiles.six .tuile:not(.hud) { padding: 12px; }
     .tuiles.six .chiffre { font-size: 24px; line-height: 28px; }
     .fiche-tete { flex-direction: column; align-items: flex-start; }
+    .fiche-tete .ligne2 .en-jeu { display: inline; }
+    body[data-jeu="minecraft"] .fiche-tete .puces .puce.vert { display: none; }
     .grille-inv { grid-template-columns: repeat(9, 34px); }
     .slot { width: 34px; height: 34px; }
     .apercu-corps { display: none; }
@@ -923,6 +944,7 @@
 
 <main id="fiche" hidden>
   <a class="retour" href="#">← Tous les joueurs</a>
+  <div id="ficheAbsente" hidden></div>
   <div class="panneau fiche-tete">
     <div class="corps" id="ficheCorps" aria-hidden="true"></div>
     <div style="min-width:0">
@@ -1092,11 +1114,24 @@
     $("carteVide").textContent = "Lecture de la carte…"; $("carteVide").hidden = false;
     $("listeReperes").replaceChildren(...fois(combien("reperes", 1), () => el("li", { classe: "repere squelette", "aria-hidden": "true" },
       el("span", { classe: "pastille-poi", style: "--c:var(--survol)" }), el("span", null, el("b", null, barre("55%")), el("span", { classe: "coord" }, barre("70%"))))));
+    squelettesProgres();
+  }
+  // Les progrès avant leurs données : les onglets des catégories et une carte grise par progrès de la
+  // première catégorie. Ce que la dernière visite a montré (progresFaits, progresDesc) leur donne la
+  // hauteur des vraies cartes : lignes de la description, têtes de ceux qui ont fait le progrès.
+  function squelettesProgres() {
+    const mc = jeuAttendu() === "minecraft", faits = forme.progresFaits || {}, descs = forme.progresDesc || {};
     $("categoriesProgres").replaceChildren(...CATEGORIES.map(([c, nom]) => el("button", { type: "button", role: "tab", tabindex: "-1", "aria-selected": String(c === categorieProgres) }, nom + " ", el("span", { classe: "compte" }, barre("26px")))));
-    const n = mc ? LISTE_PROGRES.filter(([id, , , cache]) => id.startsWith(categorieProgres + "/") && !id.endsWith("/root") && !cache).length : 0;
-    $("listeProgres").replaceChildren(...fois(n, () => el("li", { classe: "pas-fait squelette", "aria-hidden": "true" }, el("span", { classe: "icone-progres" }),
-      el("div", { style: "min-width:0" }, el("b", null, barre("65%")), el("p", { classe: "desc" }, el("span", { style: "display:block" }, barre("90%")), el("span", { style: "display:block" }, barre("55%"))), el("p", { classe: "premier" }, barre("45%"))))));
-    $("progres").hidden = !n;
+    const ids = mc ? LISTE_PROGRES.filter(([id, , , cache]) => id.startsWith(categorieProgres + "/") && !id.endsWith("/root") && (!cache || faits[id])).map(([id]) => id) : [];
+    const ligne = (largeur) => el("span", { style: "display:block" }, barre(largeur));
+    $("listeProgres").replaceChildren(...ids.map((id) => {
+      const lignes = Number.isInteger(descs[id]) ? Math.min(descs[id], 4) : 2;
+      const bas = !faits[id] ? el("p", { classe: "premier" }, barre("45%"))
+        : el("p", { classe: "premier" }, el("span", { classe: "tetes", style: "height:24px" + (faits[id] === 2 ? ";flex:1 0 100%" : "") }), el("span", { style: "flex:1 1 40%" }, barre("70%")));
+      return el("li", { classe: "pas-fait squelette", "aria-hidden": "true" }, el("span", { classe: "icone-progres" }),
+        el("div", { style: "min-width:0" }, el("b", null, barre("65%")), el("p", { classe: "desc" }, fois(lignes, (i) => ligne(i === lignes - 1 && i ? "55%" : "90%"))), bas));
+    }));
+    $("progres").hidden = !ids.length;
   }
   // Colonne de droite avant l'état du serveur : adresses, texte pour héberger, fil d'activité.
   function squelettesEtat() {
@@ -1140,7 +1175,9 @@
     const colonnes = getComputedStyle(liste).gridTemplateColumns.split(" ").filter(Boolean).length || 1;
     const max = colonnes * 2;
     cartes.forEach((c, i) => c.classList.toggle("cache", i >= max));
-    $("tousJoueurs").hidden = cartes.length <= max || cartes[0].classList.contains("squelette");
+    // Cartes en squelette : le bouton garde sa place sans se montrer, pour ne rien pousser à leur arrivée.
+    $("tousJoueurs").hidden = cartes.length <= max;
+    $("tousJoueurs").style.visibility = cartes.length && cartes[0].classList.contains("squelette") ? "hidden" : "";
     $("tousJoueurs").textContent = "Voir les " + cartes.length + " joueurs";
   }
   let attenteLargeur = 0;
@@ -1156,6 +1193,9 @@
   }
 
   let d = null, joueurs = null, cleJoueurs = null, jeuChoisi = 0;
+  // Lectures des joueurs ratées de suite : avant la troisième, les squelettes attendent à leur place.
+  let essaisJoueurs = 0;
+  const ESSAIS_PATIENTS = 3;
 
   // ---------- état ----------
   // En cours (démarrage, arrêt, envoi…) : la tuile s'anime et la page se relit toutes les 3 s.
@@ -1385,19 +1425,27 @@
       : el("div", { classe: "carte" + (vert ? " en-jeu" : "") }, contenu));
   }
 
+  // L'ordre des joueurs : en jeu d'abord, puis le niveau (Palworld) ou le temps de jeu (Minecraft).
+  function trierJoueurs(liste) {
+    const tri = liste.slice();
+    if (d.jeu === "palworld") tri.sort((x, y) => enJeu(y.nom) - enJeu(x.nom) || y.niveau - x.niveau || (y.pals || 0) - (x.pals || 0));
+    else if (d.jeu !== "sotf") tri.sort((x, y) => enJeu(y.nom) - enJeu(x.nom) || (y.secondes || 0) - (x.secondes || 0));
+    else tri.sort((x, y) => enJeu(y.nom) - enJeu(x.nom));
+    return tri;
+  }
+
   function dessinerJoueurs() {
     const j = joueurs, cartes = $("cartes"), vide = $("joueursVide");
     if (!j) { squelettesJoueurs(); return; }
     const cartesSquelette = !!cartes.querySelector(".squelette"), classementsSquelette = !!$("listeClassements").querySelector(".squelette");
-    const rien = (texte) => { cartes.replaceChildren(); $("listeClassements").replaceChildren(); $("classements").hidden = true; vide.hidden = false; vide.textContent = texte; };
-    if (j.erreur) { rien("Les joueurs n’ont pas pu être lus. Nouvel essai dans un moment."); return; }
+    const rien = (texte) => { cartes.replaceChildren(); $("tousJoueurs").hidden = true; $("listeClassements").replaceChildren(); $("classements").hidden = true; vide.hidden = false; vide.textContent = texte; };
+    // Panne passagère (relue au sondage suivant) : les cartes et les classements attendent en squelette.
+    if (j.erreur === true && essaisJoueurs < ESSAIS_PATIENTS) { if (!cartesSquelette) squelettesJoueurs(); return; }
+    if (j.erreur) { rien((j.erreur === "lecture" ? "Le monde n’a pas pu être lu. Nouvel essai au prochain envoi du monde." : "Les joueurs n’ont pas pu être lus. Nouvel essai dans un moment.")); return; }
     retenir("joueurs", j.joueurs.length);
     if (!j.joueurs.length) { rien(d.generation ? "Personne n’a encore joué ici." : "Ce serveur n’a encore jamais été hébergé."); return; }
     vide.hidden = true;
-    const tri = j.joueurs.slice();
-    if (d.jeu === "palworld") tri.sort((x, y) => enJeu(y.nom) - enJeu(x.nom) || y.niveau - x.niveau || (y.pals || 0) - (x.pals || 0));
-    else if (d.jeu !== "sotf") tri.sort((x, y) => enJeu(y.nom) - enJeu(x.nom) || (y.secondes || 0) - (x.secondes || 0));
-    else tri.sort((x, y) => enJeu(y.nom) - enJeu(x.nom));
+    const tri = trierJoueurs(j.joueurs);
     $("joueursSous").textContent = entier(tri.length);
     majEnfants(cartes, tri.map(carte));
     limiterJoueurs();
@@ -1609,23 +1657,47 @@
     dessinerStuff(null, j);
   }
 
+  // Le lien ne mène à aucun joueur de ce monde : le titre, et les joueurs du serveur pour retrouver le
+  // bon (même ordre que les cartes de la page, 12 au plus : « Tous les joueurs » mène aux autres).
+  // Rien de la fiche ne reste, ni squelette ni chiffres d'un autre.
+  const ABSENTS_MAX = 12;
+  function ficheIntrouvable() {
+    if ($("fiche").hidden) animer($("fiche"));
+    $("page").hidden = true; $("fiche").hidden = false;
+    document.querySelector(".onglets").hidden = true;
+    document.title = d.nom + " · Cloudex";
+    for (const id of ["ficheNom", "ficheLigne", "ficheCorps", "fichePuces", "ficheTuiles", "vueStuff", "vueInventaire", "vueStats", "vueProgres", "vueMorts"]) $(id).replaceChildren();
+    $("fiche").dataset.absent = "1";
+    const liste = trierJoueurs((joueurs && joueurs.joueurs || []).filter((j) => j.uuid)).slice(0, ABSENTS_MAX);
+    $("ficheAbsente").hidden = false;
+    $("ficheAbsente").replaceChildren(el("h1", { texte: "Joueur introuvable" }),
+      liste.length ? el("ul", { classe: "autres" }, liste.map((j) => el("li", null,
+        el("a", { href: "#joueur/" + j.uuid }, teteDe(j.nom, "tete"), el("span", { texte: j.nom.replace(/^\./, "") }))))) : null);
+  }
+
   let ficheOuverte = null;
   async function ouvrirFiche(uuid) {
     // Même joueur (nouvelle sauvegarde du monde) : la page reste où elle est.
     if (ficheOuverte !== uuid) { ficheOuverte = uuid; window.scrollTo(0, 0); }
+    delete $("fiche").dataset.absent; $("ficheAbsente").hidden = true;
     if (d.jeu === "palworld") { ouvrirFichePal(uuid); return; }
     // L'appli ouvre la fiche par le pseudo (#joueur/<pseudo>) : elle ne connaît pas l'UUID.
     const sans = (t) => String(t).replace(/^\./, "").toLowerCase();
     const j = joueurs && !joueurs.erreur && (joueurs.joueurs.find((x) => x.uuid === uuid) || joueurs.joueurs.find((x) => sans(x.nom) === sans(uuid)));
-    if (!j) { montrerFiche(null); if (joueurs) $("ficheNom").textContent = "Joueur introuvable"; return; }
+    // Joueurs pas encore lus, ou en panne (ils seront relus) : la fiche attend en squelette.
+    if (!j) { if (joueurs && !joueurs.erreur) ficheIntrouvable(); else montrerFiche(null); return; }
     montrerFiche(j);
     const nom = j.nom.replace(/^\./, "");
     document.title = nom + " · " + d.nom + " · Cloudex";
     const vert = enJeu(j.nom);
     $("ficheLigne").textContent = (j.bedrock ? "Joueur Bedrock" + (!vert && j.derniere ? " · " : "") : "") + (vert ? "" : j.derniere ? "vu " + ilYa(j.derniere) : "");
+    // En jeu : une puce sur PC ; sur téléphone, écrit sur cette ligne (une troisième puce ferait passer la rangée sur deux lignes).
+    if (vert) $("ficheLigne").append(j.bedrock ? el("span", { classe: "en-jeu point", texte: " · " }) : "", el("span", { classe: "en-jeu", texte: "En jeu" }));
     if (vert) $("fichePuces").prepend(el("span", { classe: "puce vert", texte: "En jeu" }));
     dessinerStats(j);
-    dessinerProgresFiche(j.uuid);
+    // Progrès pas encore lus : l'onglet « Progrès » reste comme il est (chargerMonde le règle à leur
+    // arrivée), au lieu de s'en aller puis de revenir.
+    if (mondeLu) dessinerProgresFiche(j.uuid);
     dessinerMortsFiche(j);
     let f;
     try {
@@ -1718,6 +1790,25 @@
     choisirOnglet(n);
   });
 
+  // Bulle d'un objet (inventaire Minecraft, sac Palworld) : ramenée dans l'écran quand elle en
+  // sortirait, par la propriété translate (l'apparition de la bulle anime déjà transform).
+  function recadrerBulle(c) {
+    const b = c.querySelector(":scope > .bulle, :scope > .pw-bulle");
+    if (!b) return;
+    b.style.setProperty("--dx", "0px");
+    b.style.setProperty("--dy", "0px");
+    const r = b.getBoundingClientRect(), marge = 8, large = document.documentElement.clientWidth;
+    const dx = !r.width ? 0 : r.right > large - marge ? Math.max(large - marge - r.right, marge - r.left) : r.left < marge ? marge - r.left : 0;
+    b.style.setProperty("--dx", Math.round(dx) + "px");
+    // Décalée, la bulle d'un objet Minecraft (posée à côté de sa case) la recouvrirait : elle passe
+    // au-dessus, comme celle de Palworld.
+    if (dx && b.classList.contains("bulle")) b.style.setProperty("--dy", 2 - Math.round(r.height) + "px");
+  }
+  for (const evenement of ["pointerover", "focusin"]) $("fiche").addEventListener(evenement, (e) => {
+    const c = e.target.closest && e.target.closest(".slot, .pw-case");
+    if (c) recadrerBulle(c);
+  });
+
   // Le joueur que désigne le lien (#joueur/<UUID, UID ou nom>). L'appli ouvre la fiche par le nom,
   // encodé : un nom Palworld peut avoir des espaces et des accents.
   function cibleDuLien() {
@@ -1762,8 +1853,17 @@
 
   function dessinerProgres() {
     const liste = $("listeProgres");
+    const cacher = () => { liste.replaceChildren(); $("progres").hidden = true; };
+    if (d.jeu === "sotf") { cacher(); return; }
+    // Joueurs pas encore lus, ou en panne passagère : les progrès attendent en squelette, à leur place.
+    // Pareil pour des progrès pas encore lus quand le monde va être relu sous peu.
+    const attente = !joueurs || (joueurs.erreur === true && essaisJoueurs < ESSAIS_PATIENTS);
+    if (progres ? attente : !!d.generation && mondeARelire && essaisMonde < ESSAIS_PATIENTS) {
+      if ($("progres").hidden || !liste.querySelector(".squelette")) squelettesProgres();
+      return;
+    }
+    if (!progres || joueurs.erreur) { cacher(); return; }
     liste.replaceChildren();
-    if (!progres || !joueurs || d.jeu === "sotf") { $("progres").hidden = true; return; }
     // Par catégorie : ce qui est visible (caché seulement si fait) et ce qui est fait.
     const parCat = new Map(CATEGORIES.map(([c]) => [c, { tous: [], faits: 0 }]));
     for (const [id, , cadre, cache] of LISTE_PROGRES) {
@@ -1793,6 +1893,24 @@
         el("div", { style: "min-width:0" }, el("b", { texte: titreProgres(id) }), el("p", { classe: "desc", texte: descriptionProgres(id) }), bas)));
     }
     $("progres").hidden = false;
+    retenirFormeProgres(parCat.get(categorieProgres).tous);
+  }
+  // La forme des cartes de la première catégorie (celle des squelettes), pour la visite suivante :
+  // progresFaits = { id: 1 ou 2 } pour un progrès fait (têtes et nom sur une ligne ou sur deux),
+  // progresDesc = { id: lignes de la description }. Mesuré sur les cartes posées ; liste pas à l'écran
+  // (fiche ouverte) : rien n'est mesuré, et sans forme déjà retenue, deux lignes dès qu'ils sont plusieurs.
+  function retenirFormeProgres(cartes) {
+    if (categorieProgres !== CATEGORIES[0][0]) return;
+    const lis = [...$("listeProgres").children], visible = !!$("listeProgres").offsetParent;
+    if (!visible && forme.progresFaits) return;
+    const faits = {}, descs = {};
+    cartes.forEach(({ id, qui }, i) => {
+      const desc = visible && lis[i].querySelector(".desc"), bas = visible && lis[i].querySelector(".premier");
+      if (qui.length) faits[id] = (bas ? bas.offsetHeight > 36 : qui.length > 1) ? 2 : 1;
+      if (desc) descs[id] = Math.round(desc.offsetHeight / 18);
+    });
+    retenir("progresFaits", faits);
+    if (visible) retenir("progresDesc", descs);
   }
 
   function dessinerProgresFiche(uuid) {
@@ -2075,7 +2193,9 @@
 
   function dessinerCarteTout() {
     const c = carteDonnees;
-    if (!c || d.jeu === "sotf") { $("carte").hidden = true; if (d.jeu !== "sotf" && d.generation) retenir("carte", false); return; }
+    // Pas de carte lue (panne passagère) : rien n'est retenu dans le navigateur, la place de la carte
+    // reste prévue à la prochaine visite.
+    if (!c || d.jeu === "sotf") { $("carte").hidden = true; return; }
     $("carte").hidden = false;
     retenir("carte", true);
     // Les trois dimensions, toujours : un onglet vide dit que personne n'y est allé.
@@ -2197,10 +2317,14 @@
     await envoyerRepere({ action: "supprimer", repere: { id: r.id } });
   }
 
+  // Après une lecture ratée du monde : à relire aux sondages suivants, de plus en plus espacés.
+  let mondeARelire = false, mondeApres = 0, essaisMonde = 0;
   async function chargerMonde() {
     if (d.jeu === "palworld") {
-      // Palworld : tout est dans /api/joueurs (carte, guilde, Paldex).
+      // Palworld : tout est dans /api/joueurs (carte, guilde, Paldex). Joueurs pas lus : la carte et
+      // le Paldex s'en vont, au lieu de garder leurs squelettes.
       mondeLu = true;
+      $("carte").hidden = $("progres").hidden = !!(joueurs && joueurs.erreur);
       dessinerCartePal(); dessinerPaldex();
       return;
     }
@@ -2209,11 +2333,26 @@
       if (!mondeLu) { mondeLu = true; dessinerProgres(); dessinerCarteTout(); if (joueurs && !joueurs.erreur) dessinerJoueurs(); }
       return;
     }
-    if (cleMonde === d.generation) return;
-    cleMonde = d.generation;
+    if (cleMonde === d.generation) {
+      // Même monde, joueurs relus (ils reviennent après une panne) : progrès et carte portent leurs noms.
+      if (mondeLu) { dessinerProgres(); dessinerCarteTout(); }
+      return;
+    }
+    if (Date.now() < mondeApres) return;
+    const generation = d.generation;
+    cleMonde = generation;
+    mondeARelire = false;
     chargerMorts();
-    const [p, c] = await Promise.all([lire("progres").catch(() => null), lire("carte").catch(() => null), chargerLangue()]);
-    progres = p; carteDonnees = c; mondeLu = true;
+    let rate = false;
+    const essai = (route) => lire(route).catch(() => { rate = true; return null; });
+    const [p, c] = await Promise.all([essai("progres"), essai("carte"), chargerLangue()]);
+    // Lecture ratée : ce monde reste à lire. Nouvel essai au sondage suivant, puis 15 s, 45 s… 5 min au plus.
+    if (rate) { if (cleMonde === generation) cleMonde = null; mondeARelire = true; mondeApres = Date.now() + Math.min(300000, 15000 * (2 ** essaisMonde++ - 1)); }
+    else essaisMonde = 0;
+    // Ce qui n'a pas pu être relu garde sa dernière version.
+    if (p) progres = p;
+    if (c) carteDonnees = c;
+    mondeLu = true;
     vue.ajustee = {};
     dessinerProgres();
     dessinerCarteTout();
@@ -2786,7 +2925,11 @@
     document.querySelector(".onglets").hidden = true;
     const j = joueurs && !joueurs.erreur && joueurs.joueurs.find((x) => x.uuid === uid || x.nom.toLowerCase() === String(uid).toLowerCase());
     $("ficheCorps").className = "corps pal";
-    if (!j) { $("ficheNom").replaceChildren(joueurs ? "Joueur introuvable" : barre("180px")); $("ficheCorps").replaceChildren(); return; }
+    if (!j) {
+      if (joueurs && joueurs.erreur !== true) ficheIntrouvable();
+      else { $("ficheNom").replaceChildren(barre("180px")); $("ficheCorps").replaceChildren(); }
+      return;
+    }
     document.title = j.nom + " · " + d.nom + " · Cloudex";
     const vert = enJeu(j.nom), g = (joueurs.guildes || []).find((x) => x.id === j.guilde);
     $("ficheNom").textContent = j.nom;
@@ -2827,9 +2970,9 @@
   // ---------- chargement ----------
   async function chargerJoueurs() {
     const cle = d.generation + "-" + (d.majPersonnages || 0);
-    if (cle === cleJoueurs) return;
+    if (cle === cleJoueurs) { if (mondeARelire) chargerMonde(); return; }
     cleJoueurs = cle;
-    try { joueurs = await lire("joueurs"); } catch (e) { joueurs = { erreur: true }; cleJoueurs = null; }
+    try { joueurs = await lire("joueurs"); essaisJoueurs = 0; } catch (e) { joueurs = { erreur: true }; cleJoueurs = null; essaisJoueurs++; }
     // Palworld : l'identifiant du joueur (UID du jeu) sert de lien vers sa fiche, comme l'UUID de Minecraft.
     if (d.jeu === "palworld" && joueurs && Array.isArray(joueurs.joueurs)) for (const x of joueurs.joueurs) x.uuid = String(x.uid || "").toLowerCase();
     dessinerJoueurs();
@@ -2862,7 +3005,7 @@
         clearInterval(minuterie);
         // Dans l'appli : elle reprend son propre écran.
         if (document.documentElement.classList.contains("dans-appli") && window.parent !== window) window.parent.postMessage({ cloudex: "absent" }, ORIGINE_APPLI);
-      }
+      } else if (premier) $("etatSous").textContent = "Pas de réponse";
       return;
     }
     // Premier état d'un serveur d'un autre jeu que prévu : les squelettes prennent sa forme.
