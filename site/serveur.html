@@ -77,15 +77,15 @@
   .dans-appli .haut .dymo { opacity: 1 !important; pointer-events: auto !important; flex: none; max-width: 22vw; font-size: 16px; line-height: 22px; }
   .dans-appli .onglets { margin-left: 8px; margin-right: auto; }
   .dans-appli .onglets a { padding: 6px 10px; }
-  .ap-poste { display: flex; align-items: center; gap: 8px; flex: none; min-width: 0; }
-  .ap-etat { display: flex; align-items: center; gap: 8px; margin-right: 8px; min-width: 0; font-weight: 600; white-space: nowrap; }
+  .ap-poste { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; margin-left: auto; }
+  .ap-etat { display: flex; align-items: center; gap: 8px; height: 36px; margin-right: 4px; padding: 0 12px; min-width: 0; max-width: 300px; border: 2px solid var(--filet); border-radius: 18px; font-weight: 600; white-space: nowrap; }
   .ap-etat span:last-child { overflow: hidden; text-overflow: ellipsis; }
   .ap-etat i { width: 10px; height: 10px; flex: none; border-radius: 50%; background: var(--texte-3); }
   .ap-etat[data-teinte="moi"] i { background: var(--cle-vert); }
   .ap-etat[data-teinte="autre"] i { background: var(--cle); }
   .ap-poste .bouton.danger { border-color: #d9534f; color: #f2a19e; }
   .ap-poste .bouton[aria-busy="true"] { opacity: .7; cursor: progress; }
-  .ap-gerer { position: relative; width: 36px; padding: 0; }
+  .ap-gerer { position: relative; gap: 8px; padding: 0 12px; }
   .ap-gerer svg { flex: none; width: 18px; height: 18px; }
   .ap-gerer .point { position: absolute; top: -5px; right: -5px; width: 12px; height: 12px; border-radius: 50%; background: var(--attente); border: 2px solid var(--puits); }
   .ap-haut { display: grid; gap: 12px; margin-bottom: 20px; }
@@ -120,7 +120,16 @@
   .ap-cmd input:focus { outline: none; border-color: var(--cle); }
   .dans-appli.ap-dock-la main { padding-bottom: 320px; }
   .dans-appli.ap-dock-la.ap-dock-replie main { padding-bottom: 88px; }
-  @media (max-width: 1180px) { .ap-etat span:last-child { display: none; } .ap-etat { margin-right: 0; } }
+  .ap-etat { flex: 0 1 auto; min-width: 150px; }
+  .ap-gerer { flex: none; }
+  /* Fenêtre étroite : le nom du serveur (déjà dans la bannière et le rail) laisse la place à l'état. */
+  @media (max-width: 1050px) { .dans-appli .haut .dymo { display: none; } .dans-appli .onglets { margin-left: 0; } .dans-appli .onglets a { padding: 6px 8px; } }
+  /* Fiche d'un joueur ouverte dans l'appli : la barre garde de quoi revenir.
+     A : les onglets restent (un clic ramène à la section). B : un bouton « ← nom du serveur ». */
+  .dans-appli[data-fiche="a"] .onglets[hidden] { display: flex !important; }
+  .haut .ap-retour { display: none; margin-left: 8px; margin-right: auto; }
+  .dans-appli[data-fiche="b"].fiche-ouverte .haut .ap-retour { display: inline-flex; margin-left: 0; }
+  .dans-appli[data-fiche="b"].fiche-ouverte .haut .dymo { display: none; }
   .haut .dymo { font-size: 20px; line-height: 26px; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; }
   .onglets { display: flex; gap: 4px; margin-left: auto; }
   .onglets a { padding: 6px 12px; border-radius: 4px; text-decoration: none; color: var(--texte-2); font-weight: 600; transition: background-color .12s, color .12s; }
@@ -1228,6 +1237,8 @@
   }
 
   function dessinerEtat() {
+    const retourAppli = document.querySelector(".ap-retour");
+    if (retourAppli && d) retourAppli.textContent = "← " + d.nom;
     const sotf = d.jeu === "sotf", h = d.hebergeur;
     if ($("fiche").hidden) document.title = d.nom + " · Cloudex";
     $("nom").textContent = d.nom;
@@ -1649,6 +1660,7 @@
     if ($("fiche").hidden) animer($("fiche"));
     $("page").hidden = true; $("fiche").hidden = false;
     document.querySelector(".onglets").hidden = true;
+    document.documentElement.classList.add("fiche-ouverte");
     $("ficheNom").replaceChildren(j ? j.nom.replace(/^\./, "") : barre("180px"));
     $("ficheCorps").replaceChildren(...(j ? [imageSkin("body", j, 156)] : []));
     $("ficheLigne").textContent = "";
@@ -1665,6 +1677,7 @@
     if ($("fiche").hidden) animer($("fiche"));
     $("page").hidden = true; $("fiche").hidden = false;
     document.querySelector(".onglets").hidden = true;
+    document.documentElement.classList.add("fiche-ouverte");
     document.title = d.nom + " · Cloudex";
     for (const id of ["ficheNom", "ficheLigne", "ficheCorps", "fichePuces", "ficheTuiles", "vueStuff", "vueInventaire", "vueStats", "vueProgres", "vueMorts"]) $(id).replaceChildren();
     $("fiche").dataset.absent = "1";
@@ -1823,7 +1836,7 @@
     const cible = cibleDuLien();   // UUID, UID, ou nom (lien de l’appli)
     if (cible && d) { choisirOnglet(true); ouvrirFiche(cible); return; }
     ficheOuverte = null;
-    if (!$("fiche").hidden) { $("fiche").hidden = true; $("page").hidden = false; animer($("page")); document.querySelector(".onglets").hidden = false; if (d) document.title = d.nom + " · Cloudex"; }
+    if (!$("fiche").hidden) { $("fiche").hidden = true; $("page").hidden = false; animer($("page")); document.querySelector(".onglets").hidden = false; document.documentElement.classList.remove("fiche-ouverte"); if (d) document.title = d.nom + " · Cloudex"; }
   }
   window.addEventListener("hashchange", route);
   // ---------- progrès ----------
@@ -3087,7 +3100,11 @@
     const clic = (cible) => appli({ cloudex: "clic", cible });
     const RIDEAU = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
     const poste = el("div", { classe: "ap-poste", id: "apPoste" });
+    const retour = el("button", { classe: "bouton ap-retour", type: "button" });
+    retour.addEventListener("click", () => document.querySelector(".retour").click());
+    document.querySelector(".onglets").after(retour);
     document.querySelector(".haut-dedans").append(poste);
+    if (!document.documentElement.dataset.fiche) document.documentElement.dataset.fiche = "a";
     let dock = null, vu = "";
     function bouton(b) {
       const n = el("button", { classe: "bouton" + (b.principal ? " principal" : "") + (b.danger ? " danger" : ""), type: "button", texte: b.texte });
@@ -3115,8 +3132,9 @@
       teinteAvant = m.teinte; vuEtat = m.etat;
       const etat = el("p", { classe: "ap-etat", title: m.detail || "" }, el("i"), el("span", { texte: m.etat || "" }));
       etat.dataset.teinte = m.teinte || "libre";
-      const gerer = el("button", { classe: "bouton ap-gerer", type: "button", title: m.gerer.texte, "aria-label": m.gerer.texte });
+      const gerer = el("button", { classe: "bouton ap-gerer", type: "button", title: m.gerer.texte });
       gerer.innerHTML = RIDEAU;
+      gerer.append("Gérer");
       if (m.gerer.point) gerer.append(el("span", { classe: "point" }));
       gerer.addEventListener("click", () => clic(m.gerer.cible));
       poste.replaceChildren(etat, gerer, ...m.boutons.map(bouton));
