@@ -84,7 +84,8 @@ namespace SurvieGifi
         [STAThread]
         static void Main()
         {
-            var args = Environment.GetCommandLineArgs();
+            // Lancé par un lien cloudex:// : seul le lien est lu, aucune option (voir LienCloudex.SeulLeLien).
+            var args = LienCloudex.SeulLeLien(Environment.GetCommandLineArgs());
             // Lancé sous l'ancien nom de l'exe alors que le nouveau est là (vieux raccourci) : on passe dessus.
             if (MajAppli.SousAncienNom() && File.Exists(Chemins.Exe))
             {
@@ -295,6 +296,19 @@ namespace SurvieGifi
             var m = Forme.Match(lien.Trim());
             if (!m.Success) return new string[] { null, null };
             return new[] { m.Groups[1].Value.ToLowerInvariant(), m.Groups[2].Success ? m.Groups[2].Value.ToUpperInvariant() : null };
+        }
+
+        // La ligne de commande quand un de ses arguments est un lien cloudex:// : l'exe, ce lien, et
+        // « --redemarrage » (que l'appli ajoute elle-même après une mise à jour). Sinon, inchangée.
+        // Windows met le lien tel quel à la place de « %1 » : un guillemet dans le lien pouvait ajouter
+        // des options à la ligne de commande (--publier-appli, --creer=…) sur le PC de qui clique.
+        public static string[] SeulLeLien(string[] args)
+        {
+            string lien = args.Skip(1).FirstOrDefault(a => a.StartsWith(Schema + ":", StringComparison.OrdinalIgnoreCase));
+            if (lien == null) return args;
+            var gardes = new List<string> { args[0], lien };
+            if (args.Contains("--redemarrage")) gardes.Add("--redemarrage");
+            return gardes.ToArray();
         }
 
         public static void Enregistrer()
@@ -879,7 +893,7 @@ namespace SurvieGifi
                         ?? MesServeurs.Trouver(MesServeurs.Dernier) ?? MesServeurs.Liste.FirstOrDefault();
                     if (depart != null) ChoisirServeur(depart);
                     // Lien du site pour un serveur que ce PC ne connaît pas encore : son code l'ajoute.
-                    if (options.CodeLien != null && options.Serveur != null && MesServeurs.Trouver(options.Serveur) == null) AjouterCode(options.CodeLien);
+                    if (options.CodeLien != null && options.Serveur != null && MesServeurs.Trouver(options.Serveur) == null) AjouterCode(options.CodeLien, true);
                     prochainSondage = prochaineMaj = prochaineMigration = prochainsAutres = DateTime.Now;
                     minuteurNuage.Start();
                     TicNuage();
@@ -910,6 +924,12 @@ namespace SurvieGifi
                     break;
                 case "code":
                     AjouterCode(texte);
+                    break;
+                case "lienServeur":
+                    // Réponse à la question posée après un lien cloudex:// avec un code.
+                    var propose = lienEnAttente;
+                    lienEnAttente = null;
+                    if (propose != null && Json.Vrai(message, "ok")) AjouterServeur(propose);
                     break;
                 case "supprimerServeur":
                     SupprimerServeur();
@@ -1284,8 +1304,12 @@ namespace SurvieGifi
             catch { }
         }
 
+        InfosServeur lienEnAttente;   // serveur proposé par un lien cloudex://, tant que le joueur n'a pas répondu
+
         // Code d'accès tapé par le joueur : le Worker dit à quel serveur il correspond.
-        async void AjouterCode(string texte)
+        // duLien : le code vient d'un lien cloudex://, que n'importe quelle page peut fabriquer ; le
+        // serveur ne s'ajoute alors qu'après un oui du joueur (message « lienServeur »).
+        async void AjouterCode(string texte, bool duLien = false)
         {
             string code = (texte ?? "").Trim().ToUpperInvariant();
             if (code.Length == 0 || apercu) return;
@@ -1298,6 +1322,17 @@ namespace SurvieGifi
             if (!r.Ok || id == null) { ResultatCode("Ce code ne correspond à aucun serveur. Vérifie-le auprès de l'admin."); return; }
             var s = new InfosServeur { Id = id, Code = code };
             s.MajDepuis(r.Donnees);
+            if (duLien)
+            {
+                lienEnAttente = s;
+                Poster(new Dictionary<string, object> { { "type", "lienServeur" }, { "nom", s.Nom } });
+                return;
+            }
+            AjouterServeur(s);
+        }
+
+        void AjouterServeur(InfosServeur s)
+        {
             MesServeurs.Ajouter(s);
             migration = false;
             Journal("[Appli] Serveur ajouté : " + s.Nom + ".");
@@ -2322,7 +2357,7 @@ namespace SurvieGifi
             var s = MesServeurs.Trouver(l[0]);
             if (s == null)
             {
-                if (l[1] != null) AjouterCode(l[1]);
+                if (l[1] != null) AjouterCode(l[1], true);
                 return;
             }
             if (actuel != null && actuel.Id == s.Id) return;

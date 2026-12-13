@@ -81,5 +81,10 @@ if [ -n "$DLL_WEBVIEW2" ]; then
     mcs -codepage:utf8 -out:/tmp/build/essai-options.exe "$ICI/essai-options.cs"
     mono /tmp/build/essai-options.exe /tmp/build/Cloudex.exe
   fi
+  if command -v mono >/dev/null 2>&1; then
+    echo "== Essai des liens cloudex:// (mono)"
+    mcs -codepage:utf8 -out:/tmp/build/essai-lien-cloudex.exe "$ICI/essai-lien-cloudex.cs"
+    mono /tmp/build/essai-lien-cloudex.exe /tmp/build/Cloudex.exe
+  fi
 fi
 echo "== Tout est bon"

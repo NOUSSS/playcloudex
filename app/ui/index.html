@@ -2202,6 +2202,16 @@
     }
   }
 
+  // Un lien cloudex:// propose un serveur avec son code : rien ne s'ajoute sans un oui.
+  function modalLienServeur(m) {
+    ouvrirModal({ titre: "Ajouter « " + m.nom + " » ?",
+      texte: "Un lien te propose ce serveur. Ajoute-le seulement s’il vient de quelqu’un que tu connais.",
+      boutons: [
+        { texte: "Non merci", action: () => envoyer({ action: "lienServeur", ok: false }) },
+        { texte: "Ajouter", style: "vert", action: () => envoyer({ action: "lienServeur", ok: true }) }
+      ], garde: true });
+  }
+
   function modalPseudo(m) {
     const valider = () => {
       const v = $("modalChamp").value.trim();
@@ -3911,6 +3921,7 @@
       else if (m.type === "hoteParti") modalHoteParti(m);
       else if (m.type === "pseudo") modalPseudo(m);
       else if (m.type === "codeResultat") resultatCode(m);
+      else if (m.type === "lienServeur") modalLienServeur(m);
       else if (m.type === "joueurs") recevoirJoueurs(m);
       else if (m.type === "palsJoueurs") { palsJoueurs = m; appliquer(etat); }
       else if (m.type === "sauvegardes") recevoirSauvegardes(m);

@@ -146,6 +146,8 @@
     },
     pret() {
       envoyerEtat();
+      // ?lien : comme si un lien cloudex:// venait de proposer un serveur (question « Ajouter … ? »).
+      if (params.has("lien")) poster({ type: "lienServeur", nom: params.get("lien") || "Le serveur de Tom" });
       // Palworld : le meilleur pal de chaque joueur (comme ChargerPalsJoueurs d'après la page du serveur).
       if (pal()) poster({ type: "palsJoueurs", serveur: actuel.id, pals: { nouss: "IceHorse_Dark", kenzopd: "FlowerPrince" } });
       poster({ type: "console", lignes: historique.slice() });
@@ -221,6 +223,7 @@
             date: maintenant() - 108 * 86400000, taille: 412000, joueurs: 1, coop: true },
         ] });
     },
+    lienServeur(m) { journal("[Appli] Aperçu : serveur proposé par un lien " + (m.ok ? "accepté." : "refusé.")); },
     code(m) { poster({ type: "codeResultat", ok: false, erreur: "pas dans l'aperçu du navigateur (code « " + m.texte + " »)" }); },
     joueurs(m) { poster({ type: "joueurs", serveur: actuel && actuel.id, erreur: "pas dans l'aperçu du navigateur" }); },
     // Même filtre que OuvrirLien (Cloudex.cs) : un lien refusé là-bas se voit ici dans la console.
