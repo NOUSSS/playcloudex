@@ -181,6 +181,15 @@
   .gerer { position: relative; }
   .gerer .ico { width: 16px; height: 16px; }
   .gerer .point { position: absolute; top: -5px; right: -5px; width: 12px; height: 12px; border: 2px solid var(--mur); }
+  /* Tout en un (13/12/2026, choix de nouss) : la page publique du serveur (site cloudex-site, ?appli)
+     prend la place de l'écran du serveur, rail compris à gauche, et porte elle-même l'état, les
+     boutons, les bandeaux et la console, qu'elle reçoit de l'appli (miroirPage). L'écran de l'appli
+     reste dessous, invisible : chaque clic de la page y déclenche le vrai bouton. Tant que la page ne
+     s'est pas annoncée (hors ligne, site en panne), l'écran de l'appli s'affiche comme avant. */
+  .vue-site { display: none; position: relative; min-width: 0; min-height: 0; grid-column: 2; grid-row: 1; background: var(--mur); }
+  .vue-site iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--mur); }
+  #cadre[data-integre] > .vue-site { display: block; animation: fondu .15s both; }
+  #cadre[data-integre] > .app { grid-column: 2; grid-row: 1; visibility: hidden; }
   .fleche { width: 12px; height: 12px; margin-left: 4px; vertical-align: -1px; }
   .lib-cote { font-size: var(--t1); line-height: 16px; font-weight: 600; color: var(--texte-2); }
 
@@ -829,6 +838,10 @@
     </aside>
   </div>
 </main>
+
+<section class="vue-site" id="vueSite">
+  <iframe id="cadreSite" title="Page du serveur" allow="clipboard-write"></iframe>
+</section>
 </div>
 
 <!-- « Gérer » : ce qui sert rarement, par-dessus l'écran du serveur. -->
@@ -1204,6 +1217,41 @@
     etat = e;
     afficher(e);
     attenteFermeture(e);
+    arretAutomatique(e);
+  }
+
+  // Serveur vide depuis un moment : il s'arrête tout seul à l'heure donnée par l'appli
+  // (e.arretAuto, en ms). Compte à rebours dans une fenêtre, « Laisser tourner » relance le délai.
+  let arretAutoVu = null, arretAutoMinuteur = null, modalArretAuto = false;
+  function arretAutomatique(e) {
+    const a = e.arretAuto || null;
+    if (!a) {
+      // Quelqu'un est arrivé pendant le compte à rebours : l'arrêt est annulé.
+      if (arretAutoVu && e.etat === "enligne" && (e.joueurs || []).length) toast("Quelqu’un s’est connecté : le serveur reste allumé");
+      arretAutoVu = null;
+      clearInterval(arretAutoMinuteur);
+      if (modalArretAuto) { modalArretAuto = false; fermerModal(); }
+      return;
+    }
+    if (a === arretAutoVu) return;   // déjà montré (ou remplacé par une autre fenêtre)
+    arretAutoVu = a;
+    const texte = () => {
+      const s = Math.max(0, Math.ceil((a - Date.now()) / 1000));
+      return "Plus personne n’est connecté. Le serveur s’arrête tout seul dans "
+        + Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0")
+        + ". Le monde sera enregistré et envoyé au cloud.";
+    };
+    ouvrirModal({ titre: "Le serveur est vide", texte: texte(), echap: false,
+      boutons: [
+        { texte: "Laisser tourner", action: () => envoyer({ action: "laisserTourner" }) },
+        { texte: "Arrêter maintenant", style: "danger", action: () => envoyer({ action: "arreter" }) }
+      ] });
+    modalArretAuto = true;
+    clearInterval(arretAutoMinuteur);
+    arretAutoMinuteur = setInterval(() => {
+      if (!modalArretAuto || $("modal").hidden) { clearInterval(arretAutoMinuteur); return; }
+      $("modalTexte").textContent = texte();
+    }, 1000);
   }
 
   // Fermeture demandée pendant l'arrêt ou l'envoi : l'appli se fermera seule, et la tuer
@@ -1289,6 +1337,9 @@
         ? h.pseudo + " remet le monde à une sauvegarde, sans lancer le serveur : il sera libre dans un instant."
         : h.pseudo + " s’occupe du serveur. Il sera joignable aux adresses habituelles dans un instant.";
     }
+    // L'hôte dit où il en est (étape et pourcentage de sa barre) : on le montre tel quel.
+    if (e.mode === "autre" && h && h.etat !== "enligne" && h.avancement && h.avancement.texte)
+      detail = h.avancement.texte + (h.avancement.part > 0 ? " · " + h.avancement.part + " %" : "") + " chez " + h.pseudo + ".";
     // Au repos, l'appli dit « Clique sur Démarrer chez moi… » : le bouton et le journal le disent déjà.
     if (e.mode === "libre" && /^(Clique sur «\s*(Démarrer|Héberger) chez moi\s*»|Prêt\.?$)/.test(detail)) detail = "";
     // Libre : d'où vient le monde (le pied de page n'existe plus).
@@ -1634,6 +1685,7 @@
         endroit ? [{ texte: "Non", action: choix("refuser") }, { texte: "Oui, c’est lui", style: "vert", action: choix("accepter") }]
                 : [{ texte: "Refuser", action: choix("refuser") }, { texte: "Accepter", style: "vert", action: choix("accepter") }]);
       b.prepend(avatar(d.pseudo));
+      b.dataset.pseudo = d.pseudo;   // pour la page du serveur (tout en un)
       liste.push(b);
     });
 
@@ -1717,11 +1769,94 @@
     return s.relais && java && /\.cloudex\.com$/.test(java) ? "https://" + java : "https://cloudex.exemple.com/" + s.id;
   }
 
+  // Tout en un : la page du serveur dans l'appli, toujours à cloudex.exemple.com/<id> (sans dépendre
+  // du relais), avec ?appli. Protocole (postMessage, origines vérifiées des deux côtés) :
+  //  page → appli : { cloudex: "pret" } ; { cloudex: "absent" } (serveur introuvable sur le site) ; { cloudex: "clic", cible } (un bouton de l'écran de
+  //    l'appli, `cible` donnée par miroirPage) ; { cloudex: "commande", texte } (console).
+  //  appli → page : { cloudex: "etat", … } (ce que montre l'écran de l'appli, voir etatPourPage) ;
+  //    { cloudex: "console", lignes } (lignes pas encore envoyées).
+  const ORIGINE_SITE = window.cloudexOrigineSite || "https://cloudex.exemple.com";   // autre origine : essais hors de l'appli (hote-factice.js)
+  const adressePage = (e) => pageServeur(e) && ORIGINE_SITE + "/" + encodeURIComponent(e.serveur.id) + "?appli";
+  const integre = { url: null, pret: false, dernier: "", lignes: new WeakSet(), prevu: 0 };
+  function suivrePage(e) {
+    const url = adressePage(e);
+    if (url === integre.url) return;
+    integre.url = url; integre.pret = false; integre.dernier = ""; integre.lignes = new WeakSet();
+    delete $("cadre").dataset.integre;
+    if (url) $("cadreSite").src = url; else $("cadreSite").removeAttribute("src");
+  }
+  const versPage = (m) => { if (integre.pret && $("cadreSite").contentWindow) $("cadreSite").contentWindow.postMessage(m, ORIGINE_SITE); };
+
+  // Ce que montre l'écran de l'appli (invisible), lu dans son DOM : ainsi rien de sa logique ne change.
+  const visible = (n) => n && !n.hidden && !n.closest("[hidden]") && getComputedStyle(n).display !== "none";
+  const ciblesPage = () => {
+    const c = {};
+    for (const id of ["btnLancerJeu", "btnPasser", "btnPrincipal", "btnGerer"]) c[id] = $(id);
+    $("bandeaux").querySelectorAll(".alerte").forEach((a, i) => a.querySelectorAll(".boutons .bouton").forEach((b, j) => { c["b" + i + "." + j] = b; }));
+    return c;
+  };
+  function etatPourPage() {
+    const e = etat, bouton = (id) => { const b = $(id); return { cible: id, texte: b.textContent.trim(), principal: b.classList.contains("principal"), danger: b.classList.contains("danger"), desactive: b.disabled, occupe: b.classList.contains("occupe") }; };
+    const prog = visible($("prog")) ? { texte: $("progTexte").textContent, chiffres: $("progChiffres").textContent, part: parseFloat($("progBarre").style.width) || 0 } : null;
+    const pal = estPal(e) && e.palworld && e.palworld.motDePasse ? { motDePasse: e.palworld.motDePasse } : null;
+    return {
+      cloudex: "etat", pseudo: e.pseudo || "",
+      etat: $("etatTexte").textContent + ($("blocDuree").hidden ? "" : $("blocDuree").textContent),
+      detail: $("detail").textContent, teinte: e.mode === "moi" ? "moi" : e.mode === "autre" ? "autre" : "libre",
+      boutons: ["btnLancerJeu", "btnPasser", "btnPrincipal"].filter((id) => visible($(id))).map(bouton),
+      gerer: { cible: "btnGerer", texte: $("titreGerer").textContent, point: !$("pointGerer").hidden },
+      bandeaux: [...$("bandeaux").querySelectorAll(".alerte")].map((a, i) => ({
+        texte: a.querySelector("p").textContent, gras: (a.querySelector("p b") || {}).textContent || "",
+        sorte: a.classList.contains("demande") ? "demande" : a.classList.contains("ok") ? "ok" : a.classList.contains("info") ? "info" : "",
+        pseudo: a.dataset.pseudo || "",
+        boutons: [...a.querySelectorAll(".boutons .bouton")].map((b, j) => ({ cible: "b" + i + "." + j, texte: b.textContent, principal: b.classList.contains("principal"), danger: b.classList.contains("danger") })),
+      })),
+      prog, palworld: pal,
+      console: $("cadre").dataset.vue === "poste" ? { actif: !$("cmd").disabled, aide: $("cmd").placeholder, mc: !estPal(e) } : null,
+    };
+  }
+  function miroirPage() {
+    integre.prevu = 0;
+    if (!integre.pret) return;
+    const m = etatPourPage(), j = JSON.stringify(m);
+    if (j !== integre.dernier) { integre.dernier = j; versPage(m); }
+    // Lignes de la console pas encore envoyées (le journal en garde un nombre borné).
+    const neuves = [...$("log").children].filter((d) => !integre.lignes.has(d));
+    if (neuves.length) {
+      neuves.forEach((d) => integre.lignes.add(d));
+      versPage({ cloudex: "console", lignes: neuves.map((d) => ({ t: d.textContent, c: d.className || (d.querySelector("span:last-child") || {}).className || "" })) });
+    }
+  }
+  const prevoirMiroir = () => { if (!integre.prevu) integre.prevu = requestAnimationFrame(miroirPage); };
+  new MutationObserver(prevoirMiroir).observe($("app"), { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden", "disabled", "class", "style", "placeholder"] });
+  new MutationObserver(prevoirMiroir).observe($("cadre"), { attributes: true, attributeFilter: ["data-vue"] });
+  window.addEventListener("message", (ev) => {
+    const m = ev.data;
+    if (ev.origin !== ORIGINE_SITE || ev.source !== $("cadreSite").contentWindow || !m || typeof m !== "object") return;
+    if (m.cloudex === "pret") {
+      integre.pret = true; integre.dernier = ""; integre.lignes = new WeakSet();
+      $("cadre").dataset.integre = "";
+      miroirPage();
+    } else if (m.cloudex === "absent") {
+      // Serveur introuvable sur le site (pas encore public, ou privé) : l'écran de l'appli revient.
+      integre.pret = false;
+      delete $("cadre").dataset.integre;
+    } else if (!integre.pret) return;
+    else if (m.cloudex === "clic") {
+      const b = ciblesPage()[m.cible];
+      if (b && !b.disabled && visible(b)) b.click();
+    } else if (m.cloudex === "commande" && typeof m.texte === "string" && !$("cmd").disabled) {
+      $("cmd").value = m.texte.slice(0, 500);
+      $("formCmd").requestSubmit();
+    }
+  });
+
   function afficherAdresses(e) {
     const page = pageServeur(e);
     $("btnPageServeur").hidden = !page;
     $("btnPageServeur").dataset.url = page || "";
     $("btnPageServeur").title = page ? "Ouvrir " + page.replace(/^https:\/\//, "") + " : joueurs, classements et stuff, sans code" : "";
+    suivrePage(e);
     const a = e.serveur.adresses || {};
     const javaChange = e.java && a.playitJava && e.java !== a.playitJava;
     // NetherNet : l'hébergeur voit l'adresse Warden dans le journal de Geyser, elle passe avant tout.
@@ -1982,6 +2117,7 @@
   function ouvrirModal({ titre, texte, champ, boutons, echap, image, garde }) {
     modalGardee = !!garde;
     modalAttente = false;   // une autre fenêtre remplace celle de la fermeture
+    modalArretAuto = false;  // ou celle de l'arrêt automatique
     $("modalTitre").textContent = titre;
     $("modalTexte").textContent = texte;
     $("modalLogo").hidden = !image;   // aperçu d'une image (nouveau logo du serveur)
@@ -2056,10 +2192,12 @@
           { texte: "Arrêter le serveur", style: "danger", action: () => envoyer({ action: "arreter" }) }
         ] });
     } else {
-      ouvrirModal({ titre: "Plus personne n’est connecté", texte: "Tu as quitté la partie et le serveur est vide. On l’arrête ? Le monde sera enregistré et envoyé au cloud.",
+      ouvrirModal({ titre: "Plus personne n’est connecté",
+        texte: "Tu as quitté la partie et le serveur est vide. S’il le reste, il s’arrêtera tout seul dans "
+          + (m.minutes || 10) + " minutes. Le monde sera enregistré et envoyé au cloud.",
         boutons: [
-          { texte: "Laisser tourner", action: () => {} },
-          { texte: "Arrêter le serveur", style: "danger", action: () => envoyer({ action: "arreter" }) }
+          { texte: "D’accord", action: () => {} },
+          { texte: "Arrêter maintenant", style: "danger", action: () => envoyer({ action: "arreter" }) }
         ] });
     }
   }

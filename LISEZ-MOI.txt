@@ -127,6 +127,10 @@ connecter, ceux qui ont l'appli ouverte voient que tu veux jouer.
 
 Si tu quittes la partie pendant que tu héberges, l'appli te demande ce
 qu'on fait du serveur (le laisser tourner, passer la main, l'arrêter).
+Quand plus personne n'est connecté pendant 10 minutes, le serveur
+s'arrête tout seul (monde enregistré et envoyé au cloud, place rendue),
+même si tu n'es plus devant ton PC. L'appli prévient 2 minutes avant :
+"Laisser tourner" repousse l'arrêt.
 
 
 SONS OF THE FOREST
