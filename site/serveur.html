@@ -1597,9 +1597,19 @@
     choisirOnglet(n);
   });
 
+  // Le joueur que désigne le lien (#joueur/<UUID, UID ou nom>). L'appli ouvre la fiche par le nom,
+  // encodé : un nom Palworld peut avoir des espaces et des accents.
+  function cibleDuLien() {
+    const m = /^#joueur\/(.{1,160})$/.exec(location.hash);
+    if (!m) return null;
+    let cible;
+    try { cible = decodeURIComponent(m[1]); } catch (e) { return null; }
+    return cible.length <= 40 ? cible : null;
+  }
+
   function route() {
-    const m = /^#joueur\/([0-9a-f-]{36}|[0-9a-f]{32}|\.?\w{1,16})$/.exec(location.hash);   // UUID, ou pseudo (lien de l’appli)
-    if (m && d) { choisirOnglet(true); ouvrirFiche(m[1]); return; }
+    const cible = cibleDuLien();   // UUID, UID, ou nom (lien de l’appli)
+    if (cible && d) { choisirOnglet(true); ouvrirFiche(cible); return; }
     ficheOuverte = null;
     if (!$("fiche").hidden) { $("fiche").hidden = true; $("page").hidden = false; animer($("page")); document.querySelector(".onglets").hidden = false; if (d) document.title = d.nom + " · Cloudex"; }
   }
@@ -1993,9 +2003,9 @@
     dessinerProgres();
     dessinerCarteTout();
     if (joueurs && !joueurs.erreur) dessinerJoueurs();
-    const m = /^#joueur\/([0-9a-f-]{36}|[0-9a-f]{32}|\.?\w{1,16})$/.exec(location.hash);
+    const cible = cibleDuLien();
     const sans = (t) => String(t).replace(/^\./, "").toLowerCase();
-    const j = m && joueurs && !joueurs.erreur && joueurs.joueurs.find((x) => x.uuid === m[1] || sans(x.nom) === sans(m[1]));
+    const j = cible && joueurs && !joueurs.erreur && joueurs.joueurs.find((x) => x.uuid === cible || sans(x.nom) === sans(cible));
     if (j) dessinerProgresFiche(j.uuid);
   }
 
