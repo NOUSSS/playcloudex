@@ -96,10 +96,11 @@
   }
 
   // Une suite d'étapes, comme le ferait le vrai hébergement (en accéléré).
-  function etapes(liste, fin) {
+  let serie = 0;   // une annulation arrête la suite d'étapes en cours
+  function etapes(liste, fin, n = ++serie) {
     const [premiere, ...reste] = liste;
     if (annule) {
-      // Démarrage annulé : la place est rendue à la fin de l'étape en cours (comme DemarrageAbandonne).
+      // Démarrage annulé : la place est rendue (comme DemarrageAbandonne).
       annule = annulable = false; etatLocal = "arrete"; finAnnulation = maintenant(); detail = "Démarrage annulé. Rien n'a changé."; progression = null;
       journal("[Appli] Démarrage annulé, place rendue : rien n'a été envoyé au cloud.");
       envoyerEtat();
@@ -110,7 +111,7 @@
     etatLocal = premiere.etat; detail = premiere.detail; progression = premiere.progression || null;
     if (premiere.journal) journal(premiere.journal);
     envoyerEtat();
-    plusTard(premiere.ms || 1500, () => etapes(reste, fin));
+    plusTard(premiere.ms || 1500, () => { if (n === serie) etapes(reste, fin, n); });
   }
 
   const actions = {
@@ -176,9 +177,9 @@
       if (mode() !== "moi") return;
       if (etatLocal === "synchro" && annulable) {
         if (maintenant() - debutDemarrage < 1900) return;   // double clic sur « Héberger chez moi »
-        annule = true; detail = "Annulation du démarrage…";
-        journal("[Appli] Démarrage annulé : la place est rendue dès la fin de l'étape en cours.");
-        envoyerEtat();
+        // Comme AnnulerDemarrage : la récupération du monde est coupée tout de suite, la place rendue.
+        annule = true; journal("[Appli] Démarrage annulé.");
+        etapes([], null);
         return;
       }
       etapes([
