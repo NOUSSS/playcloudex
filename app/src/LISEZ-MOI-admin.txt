@@ -79,7 +79,10 @@ COMMENT ÇA MARCHE
   config\paper-world-defaults.yml, flèches, orbes d'expérience et boules de
   feu ou de neige limités par tronçon à la sauvegarde (pas les perles de
   l'Ender : chambres de stase), pas d'entrée dans un tronçon pas encore
-  chargé (élytres), explosions optimisées. Distance de simulation : 8 par
+  chargé (élytres), explosions optimisées. Objets au sol (stuff lâché à
+  la mort) : 25 min avant de disparaître au lieu de 5 (spigot.yml,
+  item-despawn-rate 30000 ; une valeur plus grande mise à la main, jusqu'à
+  32767, est gardée). Le compteur ne tourne que si un joueur est près. Distance de simulation : 8 par
   défaut à la création ; un serveur d'avant y est ramené une seule fois
   (fichier cloudex-simulation.txt dans son dossier : ensuite l'appli n'y
   touche plus, on peut la remonter à la main dans server.properties). Pour

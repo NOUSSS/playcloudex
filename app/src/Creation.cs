@@ -829,6 +829,13 @@ namespace SurvieGifi
             new[] { "fireball", "8" }, new[] { "small_fireball", "8" }
         };
 
+        // Objets au sol (stuff lâché à la mort surtout) : 25 min avant de disparaître au lieu de 5.
+        // Le compteur ne tourne que tant qu'un joueur est assez près pour que le tronçon soit
+        // simulé. Pas plus de 32767 : l'âge d'un objet s'enregistre sur 16 bits, et au-delà il
+        // repartirait en négatif à la sauvegarde (-32768 = objet éternel). Une valeur plus grande
+        // déjà mise à la main dans spigot.yml (jusqu'à 32767) est gardée.
+        public const int DisparitionObjets = 30000;
+
         public static void MarquerSimulation(string dossier)
         {
             File.WriteAllText(Path.Combine(dossier, Marque),
@@ -876,6 +883,22 @@ namespace SurvieGifi
                 {
                     File.WriteAllText(f, apres, new UTF8Encoding(false));
                     faits.Add("options de performance de Paper réglées");
+                }
+            }
+            string spigot = Path.Combine(dossier, "spigot.yml");
+            if (File.Exists(spigot))
+            {
+                string avant = File.ReadAllText(spigot, Encoding.UTF8);
+                var y = new ConfigYaml(avant);
+                const string cle = "world-settings/default/item-despawn-rate";
+                int actuel;
+                string v = y.Valeur(cle);
+                if (v != null && (!int.TryParse(v, out actuel) || actuel < DisparitionObjets || actuel > 32767))
+                {
+                    y.Regler(cle, DisparitionObjets.ToString());
+                    File.WriteAllText(spigot, y.Texte(), new UTF8Encoding(false));
+                    faits.Add("objets au sol gardés " + (DisparitionObjets / 1200) + " min au lieu de " +
+                        (int.TryParse(v, out actuel) && actuel > 0 ? Math.Round(actuel / 1200.0, 1) + " min" : v));
                 }
             }
             return faits;
