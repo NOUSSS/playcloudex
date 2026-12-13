@@ -13,8 +13,8 @@ Survie Lagon :
     L'ancienne adresse (bedrock.exemple.com, port 65398) ne marche plus :
     Bedrock passe à NetherNet, sa nouvelle façon de se connecter.
   - PS5, Xbox, Switch : ces consoles ne savent pas taper d'adresse. Dans
-    Minecraft, ajoute en ami le compte affiché dans l'appli (rangée
-    "PS5, Xbox, Switch"), une seule fois. Le serveur apparaît ensuite dans
+    Minecraft, ajoute en ami le compte affiché dans l'appli (adresse
+    "Consoles"), une seule fois. Le serveur apparaît ensuite dans
     l'onglet Amis dès que quelqu'un l'héberge.
 
 
@@ -69,7 +69,7 @@ JOUER
 Ouvre l'appli, choisis le serveur :
   - "En ligne chez Untel" : le serveur tourne chez quelqu'un, connecte-toi
     aux adresses du haut, comme d'habitude.
-  - "Arrêté" : personne n'héberge. Clique sur "Démarrer chez moi" :
+  - "Arrêté" : personne n'héberge. Clique sur "Héberger chez moi" :
     l'appli récupère le monde depuis le cloud, puis lance le serveur sur ton
     PC. Les autres voient tout de suite que c'est chez toi.
 
@@ -81,8 +81,8 @@ Pendant que tu héberges :
 
 RÉGLAGES
 --------
-Le bloc "Gérer le serveur", en bas de l'onglet Serveur (cliquer dessus
-pour le déplier), change deux choses :
+"Gérer" ouvre les réglages du serveur. L'onglet "Réglages" change deux
+choses :
   - Le logo : celui que Minecraft montre dans la liste des serveurs.
     "Changer" prend une image (recadrée au carré, mise en 64 × 64).
   - "Vérifier les comptes Minecraft" : décoché, on entre sans compte
@@ -96,15 +96,13 @@ Quand quelqu'un d'autre héberge, lui seul peut les changer.
 
 LES JOUEURS
 -----------
-L'onglet "Joueurs" (sous l'état du serveur) montre chaque joueur du monde :
-inventaire, vie, faim, niveau, position, dernière mort, statistiques et
-progrès. Passe la souris sur un objet pour voir ses enchantements, ou le
-contenu d'une boîte de Shulker. Clique sur des coordonnées pour les copier.
-Le contenu des coffres de l'Ender reste privé : personne ne le voit.
-C'est lu dans le monde : celui du cloud (jusqu'à 15 minutes de retard sur
-ce qui se passe en jeu), ou celui de ton PC quand c'est toi qui héberges.
-La première fois, l'appli télécharge chez Mojang les images du jeu
-(environ 40 Mo).
+La page du serveur s'affiche dans l'appli : qui héberge, les joueurs,
+les classements, la carte, les progrès. Clique sur un joueur pour
+ouvrir sa fiche : inventaire, vie, faim, niveau, position, statistiques,
+progrès et morts. Le contenu des coffres de l'Ender reste privé :
+personne ne le voit.
+C'est lu dans le monde du cloud : jusqu'à 15 minutes de retard sur ce
+qui se passe en jeu.
 
 
 ARRÊTER, OU PASSER LA MAIN
@@ -114,12 +112,12 @@ cloud. Attends que l'appli dise "Monde envoyé au cloud" avant d'éteindre.
 
 "Passer la main" (quand tu veux partir mais que d'autres jouent encore) :
 les joueurs sont prévenus dans le chat, et ceux qui ont l'appli ouverte
-voient un bouton "Prendre le relais". Le premier qui clique récupère le
+voient un bouton "Prendre la main". Le premier qui clique récupère le
 serveur : le monde part d'abord vers son PC pendant que tout le monde
 continue de jouer (quelques minutes au plus), puis le serveur s'arrête chez
 toi et redémarre chez lui avec le même monde et à la même adresse. La
-coupure ne dure que l'arrêt et le démarrage. Si personne ne prend le
-relais en 3 minutes, l'appli te demande si tu continues ou si tu arrêtes.
+coupure ne dure que l'arrêt et le démarrage. Si personne ne prend la
+main en 3 minutes, l'appli te demande si tu continues ou si tu arrêtes.
 
 Quand le serveur est éteint, la liste des serveurs du jeu le dit (personne
 n'héberge, changement de PC, démarrage). Si tu essaies quand même de te
