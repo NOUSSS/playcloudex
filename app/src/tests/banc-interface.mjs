@@ -372,20 +372,26 @@ try {
     const attendre = (page, selecteur) => page.waitForSelector(selecteur, { state: "attached", timeout: 5000 }).then(() => true, () => false);
     const PAGE_TEST = ORIGINE_SITE + "/test?appli";
 
-    // Site muet (injoignable) : l'attente, puis l'écran de l'appli au bout de 8 s (horloge de Playwright, rien n'est attendu pour de vrai).
+    // Site muet (injoignable) : l'attente, puis l'écran de l'appli au bout de 3 s (horloge de Playwright, rien n'est attendu pour de vrai).
     let page = await ouvrir("?s=test", 1000, 820, "muet", true);
     await attendre(page, '#cadre[data-integre="attente"]');
     let e = await ecran(page);
     verifier("page du site : muette, l'écran de l'appli est caché en l'attendant",
       e.integre === "attente" && e.appli === "hidden" && e.adresse === PAGE_TEST && !(await prendFocus(page, "btnGerer")), JSON.stringify(e));
     verifier("page du site : muette, l'iframe ne prend pas les clics pendant l'attente", e.clics === "none" && e.vueSite === "block", JSON.stringify(e));
-    await page.clock.fastForward(5000);
+    await page.clock.fastForward(2000);
     e = await ecran(page);
-    verifier("page du site : muette, l'attente dure encore au bout de 5 s", e.integre === "attente" && e.appli === "hidden", JSON.stringify(e));
-    await page.clock.fastForward(3000);
+    verifier("page du site : muette, l'attente dure encore au bout de 2 s", e.integre === "attente" && e.appli === "hidden", JSON.stringify(e));
+    await page.clock.fastForward(1000);
     e = await ecran(page);
-    verifier("page du site : muette, l'écran de l'appli revient au bout de 8 s et « Gérer » prend le focus",
+    verifier("page du site : muette, l'écran de l'appli revient au bout de 3 s et « Gérer » prend le focus",
       e.integre === null && e.appli === "visible" && e.vueSite === "none" && (await prendFocus(page, "btnGerer")), JSON.stringify(e));
+    // Site toujours muet : changer de serveur ne refait pas attendre (l'hôte garde ses boutons).
+    await page.evaluate(() => window.chrome.webview.postMessage({ action: "choisir", id: "creatif" }));
+    await page.waitForFunction(() => document.title.endsWith("Créatif"));
+    e = await ecran(page);
+    verifier("page du site : muette une fois, le serveur suivant ne refait pas attendre",
+      e.integre === null && e.appli === "visible", JSON.stringify(e));
     await page.close();
 
     // Serveur absent du site : l'écran de l'appli revient dès que la page le dit.
@@ -393,7 +399,7 @@ try {
     page = await ouvrir("?s=test");
     const duree = Date.now() - depart;
     e = await ecran(page);
-    verifier("page du site : serveur absent, l'écran de l'appli est là sans attendre les 8 s",
+    verifier("page du site : serveur absent, l'écran de l'appli est là sans attendre les 3 s",
       e.integre === null && e.appli === "visible" && duree < 6000 && page.pagesDuSite.join() === PAGE_TEST && (await prendFocus(page, "btnGerer")),
       duree + " ms " + JSON.stringify(e) + " " + page.pagesDuSite.join());
 
