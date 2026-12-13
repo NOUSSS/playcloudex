@@ -757,6 +757,13 @@ namespace SurvieGifi
 
             vue = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Fond };
             Controls.Add(vue);
+            // Fenêtre réduite : la page n'est plus dessinée (animations, relecture du site toutes les
+            // 15 s arrêtées) ; le C# continue d'héberger et de lui écrire. Elle se remet à jour en revenant.
+            Resize += (o, e) =>
+            {
+                bool reduite = WindowState == FormWindowState.Minimized;
+                if (vue.Visible == reduite) vue.Visible = !reduite;
+            };
 
             minuteurConsole = new System.Windows.Forms.Timer { Interval = 120 };
             minuteurConsole.Tick += (o, e) => EnvoyerConsole();
