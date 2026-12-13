@@ -102,6 +102,14 @@ namespace SurvieGifi
                 string chemin = Path.Combine(Chemins.Bin, new AssemblyName(a.Name).Name + ".dll");
                 return File.Exists(chemin) ? Assembly.UnsafeLoadFrom(chemin) : null;
             };
+            // Une erreur que rien n'attrape ne doit ni fermer l'appli en silence ni couper le serveur :
+            // sa trace complète va dans journal-appli.txt. Sur le fil de l'interface, l'appli continue
+            // (comme « Continuer » de la fenêtre d'erreur de Windows Forms) ; sur un autre fil, .NET
+            // ferme l'appli : le serveur de jeu est d'abord arrêté proprement (ArretUrgence).
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += (s, e) => Incident(e.Exception, "interface", false);
+            AppDomain.CurrentDomain.UnhandledException += (s, e) => Incident(e.ExceptionObject, "autre fil", e.IsTerminating);
+            TaskScheduler.UnobservedTaskException += (s, e) => { e.SetObserved(); Incident(e.Exception, "tâche", false); };
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             // Les transferts du monde (Nuage.Transferts à la fois) ne doivent pas faire attendre les
             // appels courts qui passent en même temps (signal du verrou, sondages) : ni pour une
@@ -159,6 +167,21 @@ namespace SurvieGifi
                 Application.SetCompatibleTextRenderingDefault(false);
                 Lancer(options);
             }
+        }
+
+        // Posée par la fenêtre : arrête proprement le serveur de jeu avant que l'appli ne se ferme sur
+        // une erreur (sinon le job object coupe Java sans qu'il enregistre le monde).
+        public static Action ArretUrgence;
+
+        static void Incident(object erreur, string ou, bool fatal)
+        {
+            JournalFichier("[Appli] Erreur " + (fatal ? "fatale" : "inattendue") + " (" + ou + ") : " + erreur);
+            if (!fatal) return;
+            var arret = ArretUrgence;
+            if (arret == null) return;
+            JournalFichier("[Appli] L'appli va se fermer : arrêt du serveur de jeu pour qu'il enregistre le monde.");
+            try { arret(); }
+            catch { }
         }
 
         public static string NomMutex;   // propre au dossier de l'appli : nomme aussi l'événement des liens (LienCloudex)
@@ -613,7 +636,7 @@ namespace SurvieGifi
 
         readonly Options options;
         readonly bool apercu;
-        readonly WebView2 vue;
+        WebView2 vue;   // remplacé si le navigateur de WebView2 s'arrête (RelancerVue)
         readonly System.Windows.Forms.Timer minuteurConsole, minuteurNuage;
         bool pageprete, initialise;
 
@@ -779,6 +802,7 @@ namespace SurvieGifi
 
             vue = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Fond };
             Controls.Add(vue);
+            Program.ArretUrgence = ArretUrgence;
             // Fenêtre réduite : la page n'est plus dessinée (animations, relecture du site toutes les
             // 15 s arrêtées) ; le C# continue d'héberger et de lui écrire. Elle se remet à jour en revenant.
             Resize += (o, e) =>
@@ -822,9 +846,18 @@ namespace SurvieGifi
         protected override async void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
+            // Une seule fois : WebView2 refuse ce réglage une fois son chargeur chargé.
+            try { CoreWebView2Environment.SetLoaderDllFolderPath(Chemins.Bin); }
+            catch (Exception ex) { Program.JournalFichier("[Appli] Dossier des DLL de WebView2 refusé : " + ex.Message); }
+            await OuvrirVue();
+        }
+
+        // Prépare WebView2 et charge l'interface. Rappelée quand le navigateur de WebView2 s'est
+        // arrêté (ProcessFailed) : un nouveau contrôle remplace l'ancien, le serveur continue.
+        async Task OuvrirVue()
+        {
             try
             {
-                CoreWebView2Environment.SetLoaderDllFolderPath(Chemins.Bin);
                 var environnement = await CoreWebView2Environment.CreateAsync(null, Chemins.DonneesWebView, null);
                 await vue.EnsureCoreWebView2Async(environnement);
                 var coeur = vue.CoreWebView2;
@@ -848,13 +881,53 @@ namespace SurvieGifi
                 {
                     if (!PageDuSite(a.Uri)) { a.Cancel = true; OuvrirLien(a.Uri); }
                 };
+                coeur.ProcessFailed += VueEnPanne;
                 coeur.Navigate("https://appli.survie/index.html");
             }
             catch (Exception ex)
             {
+                Program.JournalFichier("[Appli] WebView2 n'a pas pu s'ouvrir : " + ex);
                 MessageBox.Show(this, "Impossible d'afficher l'interface (WebView2) :\n" + ex.Message,
                     Chemins.NomAppli, MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
+        }
+
+        // Un processus de WebView2 a lâché (mémoire du PC pleine, pilote graphique…). L'interface
+        // n'est qu'une vue : le serveur, les envois et le verrou continuent dans le C#. Page plantée :
+        // on la recharge ; navigateur arrêté : un nouveau contrôle, au plus une fois par minute.
+        DateTime derniereRelanceVue = DateTime.MinValue;
+        int relancesVue;
+        void VueEnPanne(object sender, CoreWebView2ProcessFailedEventArgs a)
+        {
+            // Par le nom : la version des DLL de WebView2 de app\bin n'a peut-être pas toutes les sortes.
+            string sorte = a.ProcessFailedKind.ToString();
+            Program.JournalFichier("[Appli] WebView2 en panne : " + sorte + ".");
+            bool navigateur = sorte == "BrowserProcessExited";
+            // La page de l'appli ou celle du site (dans son propre processus) : on recharge tout.
+            bool page = sorte == "RenderProcessExited" || sorte == "RenderProcessUnresponsive" || sorte == "FrameRenderProcessExited";
+            if (!navigateur && !page) return;   // GPU, utilitaires : WebView2 les relance seul
+            Ui(() => RelancerVue(navigateur));
+        }
+
+        async void RelancerVue(bool navigateur)
+        {
+            if (IsDisposed) return;
+            // Pannes en boucle (plus de 3 à moins d'une minute d'écart) : on laisse tel quel.
+            if ((DateTime.Now - derniereRelanceVue).TotalMinutes >= 1) relancesVue = 0;
+            if (++relancesVue > 3) return;
+            derniereRelanceVue = DateTime.Now;
+            pageprete = false;
+            try
+            {
+                if (!navigateur && vue.CoreWebView2 != null) { vue.Reload(); return; }
+                var ancienne = vue;
+                vue = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Fond, Visible = ancienne.Visible };
+                Controls.Add(vue);
+                Controls.Remove(ancienne);
+                try { ancienne.Dispose(); } catch { }
+                await OuvrirVue();
+            }
+            catch (Exception ex) { Program.JournalFichier("[Appli] Interface pas relancée : " + ex.Message); }
         }
 
         // ---------------------------------------------------------------- page ↔ appli
@@ -5403,6 +5476,9 @@ namespace SurvieGifi
             base.OnFormClosing(e);
         }
 
+        // Fermeture de session Windows, ou erreur fatale de l'appli (Program.Incident, appelée sur le
+        // fil qui plante) : le serveur de jeu enregistre le monde et s'arrête. Au lancement suivant,
+        // l'appli envoie au cloud ce qui est resté sur ce PC.
         void ArretUrgence()
         {
             try
@@ -5415,6 +5491,7 @@ namespace SurvieGifi
                 }
                 else if (serveur != null && !serveur.HasExited)
                 {
+                    entreeServeur.WriteLine("save-on");   // un envoi en jeu l'a peut-être coupé
                     entreeServeur.WriteLine("stop");
                     serveur.WaitForExit(25000);
                 }
