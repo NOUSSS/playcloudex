@@ -377,19 +377,39 @@ namespace SurvieGifi
 
         // Met un fichier en place. Si l'ancien est utilisé (l'exe ou une DLL de l'appli qui tourne),
         // Windows refuse de le supprimer mais accepte de le renommer : il part en « .ancien ».
+        // Si le nouveau ne prend pas sa place (un antivirus le tient, par exemple), l'ancien y
+        // retourne : mieux vaut la version d'avant que plus de fichier du tout (sans l'exe, l'appli
+        // ne se relance plus, et MajAppli.Nettoyer efface les « .ancien » au lancement suivant).
         public static void Remplacer(string source, string destination)
         {
+            Remplacer(source, destination, File.Delete, File.Move);
+        }
+
+        // Le même, avec ses deux gestes en paramètres : l'essai (tests/essai-remplacer.cs) peut ainsi
+        // jouer un fichier utilisé ou un déplacement refusé sans Windows.
+        public static void Remplacer(string source, string destination, Action<string> supprimer, Action<string, string> deplacer)
+        {
+            string ancien = null;
             if (File.Exists(destination))
             {
                 File.SetAttributes(destination, FileAttributes.Normal);
-                try { File.Delete(destination); }
+                try { supprimer(destination); }
                 catch (Exception)
                 {
-                    string ancien = destination + "." + DateTime.Now.Ticks + ".ancien";
-                    File.Move(destination, ancien);
+                    ancien = destination + "." + DateTime.Now.Ticks + ".ancien";
+                    deplacer(destination, ancien);
                 }
             }
-            File.Move(source, destination);
+            try { deplacer(source, destination); }
+            catch (Exception)
+            {
+                if (ancien != null && !File.Exists(destination))
+                {
+                    try { deplacer(ancien, destination); }
+                    catch (Exception) { }
+                }
+                throw;
+            }
         }
 
         public static string Hex(byte[] octets)

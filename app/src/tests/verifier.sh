@@ -61,6 +61,9 @@ if [ -n "$DLL_WEBVIEW2" ]; then
     echo "== Essai des dossiers du monde Minecraft (mono)"
     mcs -codepage:utf8 -out:/tmp/build/essai-monde-minecraft.exe "$ICI/essai-monde-minecraft.cs"
     mono /tmp/build/essai-monde-minecraft.exe /tmp/build/Cloudex.exe
+    echo "== Essai d'un remplacement ou d'une création interrompus (mono)"
+    mcs -langversion:5 -codepage:utf8 -out:/tmp/build/essai-remplacer.exe "$ICI/essai-remplacer.cs"
+    mono /tmp/build/essai-remplacer.exe /tmp/build/Cloudex.exe
   fi
 fi
 echo "== Tout est bon"
