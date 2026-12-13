@@ -1547,6 +1547,7 @@
       if (sotf && e.etat === "enligne") texte = "J’ai fini";
       else if (e.etat === "demarrage" || e.etat === "enligne") texte = "Arrêter";
       else if (e.etat === "arrete") { texte = "Envoi en attente"; desactive = true; }
+      else if (e.etat === "synchro" && e.annulable) texte = "Annuler";   // clic par erreur : rien n'est encore lancé
       else { texte = { synchro: "Préparation…", arret: "Arrêt…", envoi: "Envoi…" }[e.etat] || "…"; occupe = desactive = true; }
     } else if (e.mode === "autre") {
       cache = !passageOffert(e);

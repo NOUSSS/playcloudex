@@ -624,6 +624,14 @@ namespace SurvieGifi
         readonly HashSet<string> enviesVues = new HashSet<string>();   // « Machin veut jouer » déjà signalés (clignotement)
         bool envoiRate;                         // l'envoi final du monde a échoué : on réessaie
         bool passerApresEnvoi;                  // … et la place revient au repreneur une fois envoyé
+        // « Héberger chez moi » cliqué, serveur pas encore lancé (réservation, récupération du monde,
+        // plugins) : le bouton devient « Annuler » (AnnulerDemarrage).
+        // « Annuler » n'est proposé qu'au bout de 2 s : un double clic sur « Héberger chez moi »
+        // ne doit pas annuler aussitôt le démarrage qu'il vient de lancer.
+        bool demarrageEnCours, demarrageAnnule;
+        DateTime debutDemarrage, finAnnulation;
+        CancellationTokenSource annulDemarrage;   // coupe la récupération du monde en cours   // finAnnulation : un double clic sur « Annuler » ne relance pas
+        const int SecondesAvantAnnuler = 2;
         bool majEnCours, rattrapageFait, premierSondage = true, autoEnAttente;
         DateTime prochainRattrapage;            // rattrapage raté : pas de nouvel essai avant cette heure
         int essaisRattrapage;
@@ -856,6 +864,7 @@ namespace SurvieGifi
                     break;
                 case "arreter":
                     if (EstSotf) TerminerSotf();
+                    else if (demarrageEnCours) AnnulerDemarrage();   // ignoré pendant les 2 premières secondes (double clic)
                     else if (etat == Etat.Demarrage || etat == Etat.EnLigne) { var t = Arreter(null); }
                     break;
                 case "lancerJeu":
@@ -1056,6 +1065,8 @@ namespace SurvieGifi
                 { "reserve", reserveVue },
                 { "relais", relais },
                 { "precharge", prechargeEnCours },
+                // Démarrage en préparation : « Annuler » à la place du bouton grisé.
+                { "annulable", Annulable() },
                 // Ceux qui ont essayé de rejoindre le serveur éteint (par le relais), quand personne ne l'héberge.
                 { "envies", mode == "libre" && !EstSotf && !EstPalworld ? Envies(distant).ToArray() : new object[0] },
                 // Qui peut entrer : liste des joueurs acceptés, demandes en attente (jamais d'IP).
@@ -2686,6 +2697,7 @@ namespace SurvieGifi
         {
             if (etat != Etat.Arrete || jeton != null || majEnCours || creationEnCours || apercu) return;
             if (!Connexion.Prete || actuel == null) return;
+            if ((DateTime.Now - finAnnulation).TotalSeconds < SecondesAvantAnnuler) return;
             if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); return; }
             if (!MajAppli.Installee())
             {
@@ -2696,20 +2708,68 @@ namespace SurvieGifi
             relais = false;
             passage = transfert = passageExpire = false;
             if (EstSotf) { DemarrerSotf(); return; }
-            long generation = await Reserver();
-            if (generation < 0) return;
-            // Le monde récupéré en avance (passage de main) : on le laisse finir, la place est à nous.
-            while (prechargeEnCours) await Task.Delay(500);
-            if (!await SynchroniserAvant(generation) || VerrouLache()) return;
-            if (EstPalworld)
+            demarrageEnCours = true;
+            demarrageAnnule = false;
+            debutDemarrage = DateTime.Now;
+            var annulation = new CancellationTokenSource();
+            annulDemarrage = annulation;
+            PlusTard(SecondesAvantAnnuler, () => { if (demarrageEnCours) EnvoyerEtat(); });   // le bouton devient « Annuler »
+            try
             {
-                if (!await InstallerPalworld() || VerrouLache()) return;
-                LancerPalworld();
-                return;
+                long generation = await Reserver();
+                if (generation < 0) return;
+                // Le monde récupéré en avance (passage de main) : on le laisse finir, la place est à nous.
+                while (prechargeEnCours) await Task.Delay(500);
+                if (await DemarrageAbandonne()) return;
+                if (!await SynchroniserAvant(generation, annulation.Token) || VerrouLache() || await DemarrageAbandonne()) return;
+                if (EstPalworld)
+                {
+                    if (!await InstallerPalworld() || VerrouLache() || await DemarrageAbandonne()) return;
+                    demarrageEnCours = false;
+                    LancerPalworld();
+                    return;
+                }
+                await MettreAJourPlugins();
+                if (VerrouLache() || await DemarrageAbandonne()) return;
+                demarrageEnCours = false;
+                LancerServeur();
             }
-            await MettreAJourPlugins();
-            if (VerrouLache()) return;
-            LancerServeur();
+            finally
+            {
+                demarrageEnCours = demarrageAnnule = false;
+                if (annulDemarrage == annulation) annulDemarrage = null;
+                annulation.Dispose();
+            }
+        }
+
+        // « Annuler » pendant la préparation d'un démarrage (clic par erreur sur « Héberger chez
+        // moi ») : l'étape en cours finit (une récupération du monde coupée au milieu laisserait un
+        // monde à moitié à jour), puis la place est rendue. Le serveur n'a pas tourné : rien n'est
+        // envoyé au cloud, aucune génération n'est publiée, le monde de ce PC est celui du cloud.
+        void AnnulerDemarrage()
+        {
+            if (!Annulable()) return;
+            demarrageAnnule = true;
+            if (annulDemarrage != null) annulDemarrage.Cancel();   // récupération du monde coupée tout de suite
+            Journal("[Appli] Démarrage annulé.");
+            ChangerEtat(Etat.Synchro, "Annulation du démarrage…");
+        }
+
+        bool Annulable()
+        {
+            return demarrageEnCours && !demarrageAnnule && etat == Etat.Synchro
+                && (DateTime.Now - debutDemarrage).TotalSeconds >= SecondesAvantAnnuler - 0.1;
+        }
+
+        // Vrai si le démarrage a été annulé : la place est alors rendue et ce PC repasse à l'arrêt.
+        async Task<bool> DemarrageAbandonne()
+        {
+            if (!demarrageAnnule) return false;
+            await Liberer(false);
+            finAnnulation = DateTime.Now;
+            Journal("[Appli] Démarrage annulé, place rendue : rien n'a été envoyé au cloud.");
+            ChangerEtat(Etat.Arrete, "Démarrage annulé. Rien n'a changé.");
+            return true;
         }
 
         // Réserve le serveur pour ce PC, clé playit et adresses relues avant (l'admin a pu les
@@ -3544,7 +3604,9 @@ namespace SurvieGifi
             Poster(m);
         }
 
-        async Task<bool> SynchroniserAvant(long generation)
+        // « annulation » : seulement pour un démarrage (« Annuler ») ; elle coupe la récupération du
+        // monde (Recuperer), jamais un envoi.
+        async Task<bool> SynchroniserAvant(long generation, CancellationToken annulation = default(CancellationToken))
         {
             string erreur = null;
             var p = Partie;
@@ -3552,7 +3614,7 @@ namespace SurvieGifi
             try
             {
                 await verrouEnvoi.WaitAsync();
-                try { await Task.Run(() => SynchroniserAvantDemarrage(generation, p, pseudo)); }
+                try { await Task.Run(() => SynchroniserAvantDemarrage(generation, p, pseudo, annulation)); }
                 finally { verrouEnvoi.Release(); }
                 return true;
             }
@@ -3562,8 +3624,15 @@ namespace SurvieGifi
                 ChangerEtat(Etat.Arrete, "Le serveur a été repris par quelqu'un d'autre.");
                 return false;
             }
-            catch (Exception ex) { erreur = ex.Message; }
+            catch (Exception ex) { erreur = annulation.IsCancellationRequested ? null : ex.Message; }
             finally { Progression(null, 0, 0); }
+
+            if (erreur == null)
+            {
+                // Récupération coupée par « Annuler » : le monde de ce PC n'a pas été touché.
+                await DemarrageAbandonne();
+                return false;
+            }
 
             Journal("[Appli] Synchro avec le cloud impossible : " + erreur);
             await Liberer(false);
@@ -3573,7 +3642,7 @@ namespace SurvieGifi
 
         // Avant de lancer le serveur : mettre ce PC et le cloud d'accord sur le monde.
         // « partieSotf » : serveur Sons of the Forest (null pour Minecraft).
-        void SynchroniserAvantDemarrage(long generation, PartieSotf partieSotf, string pseudo)
+        void SynchroniserAvantDemarrage(long generation, PartieSotf partieSotf, string pseudo, CancellationToken annulation = default(CancellationToken))
         {
             // Une partie hébergée ici et pas envoyée (appli fermée pendant la partie) : sa dernière
             // sauvegarde revient d'abord du jeu, puis part comme n'importe quel changement de ce PC.
@@ -3602,7 +3671,7 @@ namespace SurvieGifi
                 JournalUi("[Appli] Le monde Palworld de ce PC a un fichier incomplet (arrêt en pleine écriture) : gardé dans ses sauvegardes, le monde du cloud passe devant.");
                 synchro.IgnorerChangements = true;
                 var m0 = synchro.Telecharger(generation);
-                synchro.Recuperer(fichiers, m0);
+                synchro.Recuperer(fichiers, m0, annulation);
                 return;
             }
 
@@ -3631,7 +3700,7 @@ namespace SurvieGifi
                 {
                     JournalUi("[Appli] Le dossier du serveur sur ce PC n'a plus de monde : il est repris dans le cloud.");
                     var m1 = synchro.Telecharger(generation);
-                    synchro.Recuperer(fichiers, m1);
+                    synchro.Recuperer(fichiers, m1, annulation);
                     return;
                 }
                 // Ce PC a plus récent que le cloud (partie interrompue avant l'envoi) : on l'envoie.
@@ -3647,7 +3716,7 @@ namespace SurvieGifi
                 JournalUi("[Appli] Ce PC avait des changements qui ne sont pas dans le cloud : gardés dans ses sauvegardes.");
             }
             var m = synchro.Telecharger(generation);
-            synchro.Recuperer(fichiers, m);
+            synchro.Recuperer(fichiers, m, annulation);
             JournalUi("[Appli] " + (partieSotf != null ? "Partie" : "Monde") + " à jour (dernière version envoyée par " + (m.Par ?? "?") + ").");
         }
 

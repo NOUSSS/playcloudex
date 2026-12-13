@@ -40,6 +40,7 @@
   let debut = maintenant() - (72 * 60 + 14) * 1000;
   let detail = pal() ? "Relais prêt : tes potes peuvent se connecter." : "Tunnel playit.gg prêt : tes potes peuvent se connecter.";
   let progression = null;
+  let annulable = false, annule = false, debutDemarrage = 0, finAnnulation = 0;   // « Annuler » pendant la préparation d'un démarrage
 
   const mode = () => {
     if (!actuel) return "libre";
@@ -78,6 +79,7 @@
       maxJoueurs: pal() ? 32 : 20, debut: m === "autre" ? a.depuis : m === "moi" && etatLocal === "enligne" ? debut : 0,
       playit: { etat: m === "moi" ? "ok" : "" }, sauvegarde: "12/12/2026 à 09:48",
       hebergeur: m === "autre" ? a.hebergeur : null, passage: null, reserve: null, relais: false, precharge: false,
+      annulable: annulable && !annule && etatLocal === "synchro" && maintenant() - debutDemarrage >= 1900,   // 2 s : un double clic n'annule pas
       envies: [], acces: sotf || pal() ? null : acces, fermeture: false, pseudo: "Kenzo92",
       nuage: { pret: true, erreur: null, majMonde: maintenant() - 2 * 3600000, parQui: "Tom", majPersonnages: 0 },
       progression, alerte: null, envoiRate: false, maj: false,
@@ -94,13 +96,22 @@
   }
 
   // Une suite d'étapes, comme le ferait le vrai hébergement (en accéléré).
-  function etapes(liste, fin) {
+  let serie = 0;   // une annulation arrête la suite d'étapes en cours
+  function etapes(liste, fin, n = ++serie) {
     const [premiere, ...reste] = liste;
+    if (annule) {
+      // Démarrage annulé : la place est rendue (comme DemarrageAbandonne).
+      annule = annulable = false; etatLocal = "arrete"; finAnnulation = maintenant(); detail = "Démarrage annulé. Rien n'a changé."; progression = null;
+      journal("[Appli] Démarrage annulé, place rendue : rien n'a été envoyé au cloud.");
+      envoyerEtat();
+      return;
+    }
+    if (premiere && premiere.etat !== "synchro") annulable = false;
     if (!premiere) { if (fin) fin(); return; }
     etatLocal = premiere.etat; detail = premiere.detail; progression = premiere.progression || null;
     if (premiere.journal) journal(premiere.journal);
     envoyerEtat();
-    plusTard(premiere.ms || 1500, () => etapes(reste, fin));
+    plusTard(premiere.ms || 1500, () => { if (n === serie) etapes(reste, fin, n); });
   }
 
   const actions = {
@@ -150,11 +161,13 @@
       envoyerEtat();
     },
     demarrer() {
-      if (mode() !== "libre") return;
+      if (mode() !== "libre" || maintenant() - finAnnulation < 1900) return;   // double clic sur « Annuler »
       joueurs = [];
+      annulable = true; annule = false; debutDemarrage = maintenant();
+      plusTard(2000, envoyerEtat);
       etapes([
         { etat: "synchro", detail: "Récupération du monde…", journal: "[Appli] Récupération du monde depuis le cloud.",
-          progression: { texte: "Récupération du monde", fait: 48e6, total: 120e6 } },
+          progression: { texte: "Récupération du monde", fait: 48e6, total: 120e6 }, ms: 2500 },
         { etat: "synchro", detail: "Récupération du monde…", progression: { texte: "Récupération du monde", fait: 120e6, total: 120e6 } },
         { etat: "demarrage", detail: "Démarrage du serveur…", journal: "[Server thread/INFO]: Starting minecraft server version 26.2", ms: 2000 },
         { etat: "enligne", detail: "Tunnel playit.gg prêt : tes potes peuvent se connecter.", journal: "[playit] Tunnel playit.gg prêt.", ms: 0 },
@@ -162,6 +175,13 @@
     },
     arreter() {
       if (mode() !== "moi") return;
+      if (etatLocal === "synchro" && annulable) {
+        if (maintenant() - debutDemarrage < 1900) return;   // double clic sur « Héberger chez moi »
+        // Comme AnnulerDemarrage : la récupération du monde est coupée tout de suite, la place rendue.
+        annule = true; journal("[Appli] Démarrage annulé.");
+        etapes([], null);
+        return;
+      }
       etapes([
         { etat: "arret", detail: "Arrêt du serveur…", journal: "> stop" },
         { etat: "envoi", detail: "Envoi du monde…", journal: "[Appli] Envoi du monde au cloud.",
