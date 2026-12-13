@@ -314,5 +314,50 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
     verifie("Palworld : la lecture morte ne retient plus la demande d'après", rc.statut === 200 && dureeC < 5000, [rc.statut, dureeC]);
   } finally { globalThis.fetch = vraiFetch; SEAU.get = vraiGet; delete globalThis.caches; }
 }
+// Tuiles de la carte et liste des générations : pas de relecture du manifeste par tuile, une
+// empreinte (h) inventée ou périmée n'est pas gardée, les défauts de cache comptent dans la limite
+// des images, et la liste des générations n'est pas relue à chaque /api/serveur.
+{
+  const etat = (await site("/api/serveur?id=survie")).j.generation;
+  const region = await deposer("survie", Buffer.alloc(8193));
+  let g = await jeuAppel("/monde", { methode: "POST", entetes: mc, corps: { jeton, base: etat, fichiers: { ...f, "world/region/r.0.0.mca": region } } });
+  verifie("(banc) génération avec une région", g.statut === 200 && g.j.generation === etat + 1, g.j);
+  const c = await site("/api/carte?id=survie");
+  const h = c.j && c.j.regions && c.j.regions.overworld && c.j.regions.overworld[0] && c.j.regions.overworld[0][2];
+  verifie("(banc) la carte donne la région et son empreinte", h === region.h.slice(0, 16), c.j && c.j.regions);
+  const garde = new Map();
+  const cleDe = (x) => (typeof x === "string" ? x : x.url);
+  globalThis.caches = { default: {
+    async match(x) { const r = garde.get(cleDe(x)); return r ? r.clone() : undefined; },
+    async put(x, r) { garde.set(cleDe(x), r); } } };
+  const vraiGet = SEAU.get, vraiList = SEAU.list;
+  const lus = [], listes = [];
+  SEAU.get = async function (k) { lus.push(k); return vraiGet.call(this, k); };
+  SEAU.list = async function (o) { listes.push((o && o.prefix) || ""); return vraiList.call(this, o); };
+  try {
+    const adresse = (rx, hh) => "/api/tuile?id=survie&dim=overworld&rx=" + rx + "&rz=0&h=" + hh;
+    let i = await site(adresse(0, h));
+    verifie("tuile : image servie et gardée", i.statut === 200 && i.r.headers.get("content-type") === "image/png" && /immutable/.test(i.r.headers.get("cache-control")) && garde.size === 1, [i.statut, garde.size]);
+    i = await site(adresse(0, "0".repeat(16)));
+    verifie("tuile : empreinte inventée, image du moment mais rien de gardé", i.statut === 200 && !/immutable/.test(i.r.headers.get("cache-control") || "") && garde.size === 1, [i.statut, i.r.headers.get("cache-control"), garde.size]);
+    await site(adresse(5, "1".repeat(16)));
+    await site(adresse(6, "2".repeat(16)));
+    const manifestes = lus.filter((k) => k === "survie/mondes/" + (etat + 1) + ".json").length;
+    verifie("tuiles : le manifeste n'est lu qu'une fois", manifestes <= 1, manifestes);
+    envSite.LIMITE_IMAGES = { limit: async () => ({ success: false }) };
+    i = await site(adresse(7, "3".repeat(16)));
+    const i2 = await site(adresse(0, h));
+    delete envSite.LIMITE_IMAGES;
+    verifie("tuile : un défaut de cache compte dans la limite des images", i.statut === 429 && i2.statut === 200, [i.statut, i2.statut]);
+    listes.length = 0;
+    let s1 = await site("/api/serveur?id=survie");
+    const s2 = await site("/api/serveur?id=survie");
+    const lectures = listes.filter((p) => p === "survie/mondes/").length;
+    verifie("générations : la liste n'est lue qu'une fois pour deux appels", s1.j.generations.length === etat + 1 && s2.j.generations.length === etat + 1 && lectures === 1, [s1.j.generations.length, lectures]);
+    g = await jeuAppel("/monde", { methode: "POST", entetes: mc, corps: { jeton, base: etat + 1, fichiers: f } });
+    s1 = await site("/api/serveur?id=survie");
+    verifie("générations : une nouvelle génération se voit tout de suite", g.j.generation === etat + 2 && s1.j.generations.length === etat + 2 && s1.j.generations[0].generation === etat + 2, [g.j, s1.j.generations.length]);
+  } finally { SEAU.get = vraiGet; SEAU.list = vraiList; delete envSite.LIMITE_IMAGES; delete globalThis.caches; }
+}
 console.log(`\n${ok} réussis, ${ko} en échec`);
 process.exit(ko ? 1 : 0);

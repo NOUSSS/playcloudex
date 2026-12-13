@@ -171,6 +171,68 @@ try {
       liste.length + " action(s) dans la page" + (absentes.length ? ", inconnues : " + absentes.join(", ") : ""));
     await page.close();
   }
+
+  // ---- Clavier : sous « Gérer » ou une fenêtre, rien ne reçoit le focus ; il revient d'où il était parti ----
+  {
+    // Où est le focus : la couche (ou « page ») et l'identifiant ou le texte de l'élément.
+    const focus = (page) => page.evaluate(() => {
+      const a = document.activeElement;
+      if (!a || a === document.body) return "page";
+      const c = a.closest("#modal, #creation, #feuille, #cadre, #accueil");
+      return (c ? c.id : "?") + ":" + (a.id || a.textContent.trim().slice(0, 20) || a.className);
+    });
+    // Tab plusieurs fois : la liste des couches traversées.
+    const tabuler = async (page, fois) => {
+      const vues = new Set();
+      for (let i = 0; i < fois; i++) { await page.keyboard.press("Tab"); vues.add((await focus(page)).split(":")[0]); }
+      return [...vues].filter((c) => c !== "page");
+    };
+    const inerte = (page, id) => page.evaluate((i) => document.getElementById(i).inert === true, id);
+
+    let page = await ouvrir("?s=test");
+    await page.focus("#btnGerer");
+    await page.keyboard.press("Enter");
+    verifier("clavier : « Gérer » ouverte, l'écran dessous est inerte", await inerte(page, "cadre"));
+    verifier("clavier : « Gérer » ouverte, le focus est dans la feuille", (await focus(page)).startsWith("feuille:"), await focus(page));
+    let couches = await tabuler(page, 30);
+    verifier("clavier : Tab ne sort pas de « Gérer »", couches.join() === "feuille", couches.join(", "));
+    await page.keyboard.press("Escape");
+    verifier("clavier : « Gérer » fermée, le focus revient sur le bouton Gérer", (await focus(page)) === "cadre:btnGerer", await focus(page));
+    verifier("clavier : « Gérer » fermée, l'écran n'est plus inerte", !(await inerte(page, "cadre")));
+    await page.close();
+
+    // Une fenêtre ouverte depuis « Gérer ».
+    page = await ouvrir("?s=test");
+    await page.click("#btnGerer");
+    await page.click("#ongletReglages");
+    await page.focus("#btnSupprimer");
+    await page.keyboard.press("Enter");
+    verifier("clavier : fenêtre ouverte, « Gérer » et l'écran sont inertes", (await inerte(page, "feuille")) && (await inerte(page, "cadre")));
+    couches = await tabuler(page, 12);
+    verifier("clavier : Tab ne sort pas de la fenêtre", couches.join() === "modal", couches.join(", "));
+    await page.locator("#modalBoutons button", { hasText: "Annuler" }).click();
+    verifier("clavier : fenêtre fermée, le focus revient sur le bouton qui l'avait ouverte", (await focus(page)) === "feuille:btnSupprimer", await focus(page));
+    verifier("clavier : fenêtre fermée, « Gérer » n'est plus inerte", !(await inerte(page, "feuille")) && (await inerte(page, "cadre")));
+    // Fenêtre sans bouton (l'appli travaille) : le focus est sur la fenêtre, pas derrière.
+    await page.click("#btnSupprimer");
+    await page.locator("#modalBoutons button", { hasText: "Supprimer" }).click();
+    await page.waitForFunction(() => document.getElementById("modalTexte").textContent === "Suppression…");
+    verifier("clavier : fenêtre sans bouton, le focus est sur la fenêtre", (await focus(page)).startsWith("modal:"), await focus(page));
+    await page.close();
+
+    // « Créer un serveur », ouverte depuis « Ajouter un serveur ».
+    page = await ouvrir("?s=test");
+    await page.focus("#btnAjouter");
+    await page.keyboard.press("Enter");
+    await page.locator("#modalBoutons button", { hasText: "Créer un serveur" }).click();
+    await page.waitForSelector("#creation:not([hidden])");
+    verifier("clavier : « Créer un serveur » ouverte, l'écran dessous est inerte", await inerte(page, "cadre"));
+    couches = await tabuler(page, 40);
+    verifier("clavier : Tab ne sort pas de « Créer un serveur »", couches.join() === "creation", couches.join(", "));
+    await page.keyboard.press("Escape");
+    verifier("clavier : « Créer un serveur » fermée, le focus revient sur le bouton « + »", (await focus(page)) === "cadre:btnAjouter", await focus(page));
+    await page.close();
+  }
 } finally {
   await navigateur.close();
   serveur.kill();

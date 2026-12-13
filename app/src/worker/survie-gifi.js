@@ -944,10 +944,21 @@ function serveurPublic(registre, id) {
 const texteCourt = (v, n) => (typeof v === "string" ? v.slice(0, n) : null);
 const nombreOuNull = (v) => (Number.isFinite(v) ? v : null);
 
+// Liste des générations d'un serveur (une lecture de la liste du bucket) : gardée par instance tant
+// que la génération courante ne change pas, dix minutes au plus. La page d'un serveur redemande
+// /public/serveur toutes les 15 secondes, pour chaque visiteur.
+const generationsGardees = new Map();   // id -> { generation, quand, liste }
+const GARDE_GENERATIONS = 10 * 60 * 1000;
 async function vuePublique(env, id, s) {
   const stub = env.COORD.get(env.COORD.idFromName(id));
   const appel = (chemin) => stub.fetch(new Request("https://coordinateur" + chemin, { headers: { "x-salon": id } })).then((r) => r.json());
-  const [v, m] = await Promise.all([appel("/etat"), appel("/mondes").catch(() => ({ generations: [] }))]);
+  const v = await appel("/etat");
+  let memo = generationsGardees.get(id);
+  if (!memo || memo.generation !== v.generation || Date.now() - memo.quand > GARDE_GENERATIONS) {
+    const m = await appel("/mondes").catch(() => null);
+    memo = { generation: v.generation, quand: Date.now(), liste: (m && m.generations) || [] };
+    if (m) generationsGardees.set(id, memo);   // une liste qui n'a pas pu être lue n'est pas gardée
+  }
   const a = s.adresses || {};
   const adresses = {};
   for (const k of ["java", "bedrock", "portBedrock", "console", "palworld"]) if (typeof a[k] === "string" && a[k]) adresses[k] = a[k].slice(0, 120);
@@ -965,7 +976,7 @@ async function vuePublique(env, id, s) {
     } : null,
     reserve: v.reserve ? { pseudo: texteCourt(v.reserve.pseudo, 40), jusqua: nombreOuNull(v.reserve.jusqua) } : null,
     envies: (v.envies || []).slice(0, 20).map((e) => ({ pseudo: texteCourt(e.pseudo, 16), quand: nombreOuNull(e.quand) })),
-    generations: ((m && m.generations) || []).slice(0, 80).map((g) => ({ generation: g.generation, date: g.date, par: texteCourt(g.par, 40) })),
+    generations: memo.liste.slice(0, 80).map((g) => ({ generation: g.generation, date: g.date, par: texteCourt(g.par, 40) })),
   };
 }
 
@@ -1728,22 +1739,42 @@ async function cartePublique(env, id, s, masques) {
   return { ...r, joueurs: r.joueurs.filter((j) => !masques.has(j.uuid)), reperes: await lireReperes(env, id) };
 }
 
+// Les régions d'une génération (« dimension/rx/rz » → empreinte du fichier), lues une fois par
+// instance : une carte demande des dizaines de tuiles d'un coup, et le manifeste d'un monde est gros.
+const regionsGardees = new Map();   // id -> { generation, regions }
+async function regionsDe(env, id, generation) {
+  const memo = regionsGardees.get(id);
+  if (memo && memo.generation === generation) return memo.regions;
+  const m = await lireJson(env.SEAU, id + "/mondes/" + generation + ".json");
+  const fichiers = (m && m.fichiers) || {};
+  const monde = dossierMonde(fichiers), regions = new Map();
+  for (const [chemin, f] of Object.entries(fichiers)) {
+    const x = REGEX_REGION.exec(chemin);
+    if (!x || !monde || !chemin.startsWith(monde + "/") || !/^[0-9a-f]{64}$/.test((f && f.h) || "")) continue;
+    const dim = x[1] ? DIMS[x[1]] : x[2] === "DIM-1/" ? "the_nether" : x[2] === "DIM1/" ? "the_end" : "overworld";
+    if (dim) regions.set(dim + "/" + Number(x[3]) + "/" + Number(x[4]), f.h);
+  }
+  if (m) regionsGardees.set(id, { generation, regions });   // un manifeste introuvable n'est pas gardé
+  return regions;
+}
+
 // L'image d'une région (512 × 512 px, un pixel par bloc), rangée dans R2 sous l'empreinte du
 // fichier : <id>/tuiles/v1/<dim>/<sha>.png. Rendue au premier appel, servie telle quelle ensuite.
+// h (facultatif) : les 16 premiers caractères de l'empreinte, donnés par /public/carte. S'il ne
+// correspond pas (monde changé depuis, ou valeur inventée), l'image du moment part quand même,
+// mais sans promettre qu'elle ne changera pas : celui qui relaie ne la garde pas sous cette adresse.
 async function tuilePublique(env, id, s, url) {
   const dim = DIMS[url.searchParams.get("dim")], rx = Number(url.searchParams.get("rx")), rz = Number(url.searchParams.get("rz"));
-  if ((s.jeu || "minecraft") !== "minecraft" || !dim || !Number.isInteger(rx) || !Number.isInteger(rz)) return json({ erreur: "tuile" }, 400);
+  const demande = url.searchParams.get("h");
+  if ((s.jeu || "minecraft") !== "minecraft" || !dim || !Number.isInteger(rx) || !Number.isInteger(rz)
+    || (demande !== null && !/^[0-9a-f]{16}$/.test(demande))) return json({ erreur: "tuile" }, 400);
   const v = await etatCoord(env, id);
   if (!v.generation) return json({ erreur: "absent" }, 404);
-  const m = await lireJson(env.SEAU, id + "/mondes/" + v.generation + ".json");
-  const fichiers = (m && m.fichiers) || {};
-  const monde = dossierMonde(fichiers);
-  const fin = "region/r." + rx + "." + rz + ".mca";
-  const chemin = monde && Object.keys(fichiers).find((c) => c.startsWith(monde + "/") && c.endsWith(fin) && (() => { const x = REGEX_REGION.exec(c); return x && (x[1] ? DIMS[x[1]] : x[2] === "DIM-1/" ? "the_nether" : x[2] === "DIM1/" ? "the_end" : "overworld") === dim; })());
-  const h = chemin && fichiers[chemin].h;
-  if (!h || !/^[0-9a-f]{64}$/.test(h)) return json({ erreur: "absent" }, 404);
+  const h = (await regionsDe(env, id, v.generation)).get(dim + "/" + rx + "/" + rz);
+  if (!h) return json({ erreur: "absent" }, 404);
   const cle = id + "/tuiles/v1/" + dim + "/" + h + ".png";
-  const entetes = { "content-type": "image/png", "cache-control": "public, max-age=604800, immutable" };
+  const exacte = demande === null || h.startsWith(demande);
+  const entetes = { "content-type": "image/png", "cache-control": exacte ? "public, max-age=604800, immutable" : "no-store" };
   const deja = await env.SEAU.get(cle);
   if (deja) return new Response(deja.body, { headers: entetes });
   const o = await octetsDuMonde(env, id, h);

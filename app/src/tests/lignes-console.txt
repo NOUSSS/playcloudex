@@ -1,0 +1,50 @@
+# Lignes réelles du serveur Minecraft (Paper 26.2-121, Geyser 2.12.1, MCXboxBroadcast, Floodgate),
+# relevées le 13/12/2026 dans serveurs\petit-bois\logs\latest.log et les journaux des 5 et 6/12/2026.
+# Format : « Expression<tabulation>ligne », # pour un commentaire. banc-console.mjs vérifie que chaque
+# ligne est détectée par son expression.
+#
+# La console affichée par l'appli n'est écrite nulle part sur disque : ces lignes viennent donc du
+# fichier journal de Paper. Le message est le même dans la console et dans le fichier (même événement
+# log4j) ; seul l'en-tête diffère : fichier « [HH:mm:ss] [fil/NIVEAU]: message », console
+# « [HH:mm:ss NIVEAU]: message » (réglage log4j de Paper). Chaque ligne est donc donnée deux fois :
+# telle qu'elle est dans le fichier, puis TRANSPOSÉE sous l'en-tête de la console (même heure, même
+# message ; cette seconde forme n'a pas été relevée telle quelle).
+#
+# Les adresses IP sont retirées ; le code de connexion, l'identifiant de l'instance Warden et le
+# numéro du compte Xbox sont remplacés par des faux de même forme.
+#
+# Joueur Java qui entre : fichier, puis transposée.
+Rejoint	[15:37:58] [Server thread/INFO]: System chat: Kenzo92 joined the game
+Rejoint	[15:37:58 INFO]: System chat: Kenzo92 joined the game
+# Joueur Bedrock qui entre (Floodgate : un point devant le pseudo) : fichier, puis transposée.
+Rejoint	[23:36:19] [Server thread/INFO]: System chat: .kenzo4165 joined the game
+Rejoint	[23:36:19 INFO]: System chat: .kenzo4165 joined the game
+# Joueur qui sort : fichier, puis transposée.
+Quitte	[15:52:49] [Server thread/INFO]: System chat: Kenzo92 left the game
+Quitte	[15:52:49 INFO]: System chat: Kenzo92 left the game
+# Serveur prêt : fichier, puis transposée.
+Pret	[15:37:15] [Server thread/INFO]: Done (16.209s)! For help, type "help"
+Pret	[15:37:15 INFO]: Done (16.209s)! For help, type "help"
+# Monde sauvegardé (après un save-all) : fichier, puis transposée.
+Sauvegardee	[15:52:16] [Server thread/INFO]: System chat: Saved the game
+Sauvegardee	[15:52:16 INFO]: System chat: Saved the game
+# Geyser inscrit chez Warden (identifiant de l'instance remplacé) : fichier, puis transposée.
+AdresseWarden	[15:37:16] [nethernet-provider/INFO]: [Geyser-Spigot] Registered with the external signaling service. Players can join at https://exemple.wdn.gg (instance gs_0123456789abcdef0123456789abcdef).
+AdresseWarden	[15:37:16 INFO]: [Geyser-Spigot] Registered with the external signaling service. Players can join at https://exemple.wdn.gg (instance gs_0123456789abcdef0123456789abcdef).
+# Compte console connecté (serveur ouvert aux consoles ; numéro du compte remplacé) : fichier, puis transposée.
+Connecte	[15:37:15] [MCXboxBroadcast Thread-1/INFO]: [Geyser-Spigot] [mcxboxbroadcast] [Primary Session] Successfully authenticated as serveurxbox31 (2535400000000000) with 0/1000 friends
+Connecte	[15:37:15 INFO]: [Geyser-Spigot] [mcxboxbroadcast] [Primary Session] Successfully authenticated as serveurxbox31 (2535400000000000) with 0/1000 friends
+# Code de connexion du compte console (code remplacé par un faux) : fichier, puis transposée.
+CodeConnexion	[22:22:25] [MCXboxBroadcast Thread-1/INFO]: [Geyser-Spigot] [mcxboxbroadcast] [Auth] To sign in, use a web browser to open the page https://www.microsoft.com/link and enter the code ABCD1234 to authenticate.
+CodeConnexion	[22:22:25 INFO]: [Geyser-Spigot] [mcxboxbroadcast] [Auth] To sign in, use a web browser to open the page https://www.microsoft.com/link and enter the code ABCD1234 to authenticate.
+#
+# Pour information (lignes du fichier, telles quelles ; aucune ne doit être détectée) :
+# chat d'un joueur Java :
+#   [16:38:54] [Async Chat Thread - #0/INFO]: [Not Secure] <Kenzo92> allo
+# juste avant « Saved the game » :
+#   [15:52:16] [Server thread/INFO]: System chat: Saving the game (this may take a moment!)
+# connexion, déconnexion, commande d'un joueur :
+#   [15:37:59] [Server thread/INFO]: Kenzo92[/IP] logged in with entity id 79 at ([minecraft:overworld]-997.39, 102.0, 874.97)
+#   [15:52:49] [Server thread/INFO]: Kenzo92 lost connection: Disconnected
+#   [15:38:15] [Server thread/INFO]: Kenzo92 issued server command: /skin notification ignore-cracked-client
+# Pas de ligne de chat Bedrock ni de /me dans ces journaux.

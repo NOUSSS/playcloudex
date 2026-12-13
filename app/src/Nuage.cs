@@ -969,7 +969,7 @@ namespace SurvieGifi
         public static readonly string[] Indispensables =
         {
             NomExe, InterfaceAppli, "app/java/bin/java.exe", "app/playit/playitd.exe", "app/playit/rathole.exe",
-            "app/bin/Microsoft.Web.WebView2.Core.dll", "app/bin/Microsoft.Web.WebView2.WinForms.dll"
+            "app/bin/Microsoft.Web.WebView2.Core.dll", "app/bin/Microsoft.Web.WebView2.WinForms.dll", "app/bin/WebView2Loader.dll"
         };
         const string InterfaceAppli = "app/ui/index.html";
 

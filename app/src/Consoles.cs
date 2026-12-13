@@ -30,9 +30,11 @@ namespace SurvieGifi
         const string Versions = "https://api.github.com/repos/MCXboxBroadcast/Broadcaster/releases/latest";
 
         // « To sign in, use a web browser to open the page https://www.microsoft.com/link and enter the code XXXX to authenticate. »
-        public static readonly Regex CodeConnexion = new Regex(@"open the page (https://\S+) and enter the code (\S+) to authenticate");
+        public static readonly Regex CodeConnexion = new Regex(@"^To sign in, use a web browser to open the page (https://\S+) and enter the code ([A-Za-z0-9-]{4,16}) to authenticate");
+        // Pour cacher le code à qui n'est pas l'admin : volontairement large, sur toute la ligne.
+        public static readonly Regex CodeAMasquer = new Regex(@"enter the code \S+ to authenticate");
         // « Successfully authenticated as Pseudo (2535…) with 3/1000 friends »
-        public static readonly Regex Connecte = new Regex(@"Successfully authenticated as (.+?) \(\d+\) with");
+        public static readonly Regex Connecte = new Regex(@"^Successfully authenticated as (.+?) \(\d+\) with");
         public static readonly Regex Invisible = new Regex(@"'Others can see if you're online' is set to 'Only Me'");
         public static readonly Regex AgeAVerifier = new Regex(@"account requiring age verification");
 
