@@ -2,6 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
+<script>if (/[?&]appli(=|&|$)/.test(location.search)) document.documentElement.classList.add("dans-appli");</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Serveur · Cloudex</title>
 <meta name="robots" content="noindex">
@@ -67,6 +68,9 @@
   .marque { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; flex: none; }
   .marque svg { width: 20px; height: 28px; }
   .marque span { font-family: var(--dymo); font-weight: 700; font-size: 15px; color: var(--texte-2); }
+  /* Dans l'appli (?appli, iframe de Cloudex) : ni le lien vers le site, ni « Héberger », que l'appli a déjà. */
+  .dans-appli .marque, .dans-appli #hebergerHaut, .dans-appli #aideAppli { display: none !important; }
+  .dans-appli .haut-dedans { padding-right: 200px; } /* place pour les boutons de l'appli, par-dessus */
   .haut .dymo { font-size: 20px; line-height: 26px; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; }
   .onglets { display: flex; gap: 4px; margin-left: auto; }
   .onglets a { padding: 6px 12px; border-radius: 4px; text-decoration: none; color: var(--texte-2); font-weight: 600; transition: background-color .12s, color .12s; }
