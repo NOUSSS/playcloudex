@@ -1220,6 +1220,19 @@
     afficher(e);
     attenteFermeture(e);
     arretAutomatique(e);
+    retourHote(e);
+  }
+
+  // « Tu as quitté la partie » : la fenêtre se ferme toute seule quand l'hôte revient en jeu
+  // (ou que le serveur n'est plus en ligne), sinon elle reste là pendant qu'il joue.
+  let modalHotePartiOuverte = false;
+  function retourHote(e) {
+    if (!modalHotePartiOuverte) return;
+    const moi = (e.pseudo || "").toLowerCase();
+    const revenu = moi && (e.joueurs || []).some((j) => String(j).toLowerCase() === moi);
+    if (!revenu && e.etat === "enligne") return;
+    modalHotePartiOuverte = false;
+    if (!$("modal").hidden) fermerModal();
   }
 
   // Serveur vide depuis un moment : il s'arrête tout seul à l'heure donnée par l'appli
@@ -2120,6 +2133,7 @@
     modalGardee = !!garde;
     modalAttente = false;   // une autre fenêtre remplace celle de la fermeture
     modalArretAuto = false;  // ou celle de l'arrêt automatique
+    modalHotePartiOuverte = false;   // ou celle de l'hôte parti
     $("modalTitre").textContent = titre;
     $("modalTexte").textContent = texte;
     $("modalLogo").hidden = !image;   // aperçu d'une image (nouveau logo du serveur)
@@ -2202,6 +2216,7 @@
           { texte: "Arrêter maintenant", style: "danger", action: () => envoyer({ action: "arreter" }) }
         ] });
     }
+    modalHotePartiOuverte = true;
   }
 
   // Un lien cloudex:// propose un serveur avec son code : rien ne s'ajoute sans un oui.
