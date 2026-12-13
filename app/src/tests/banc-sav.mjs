@@ -28,6 +28,15 @@ const tableau = (nom, type, taille, contenu) => prop(nom, "ArrayProperty", taill
 const gvas = (proprietes) => Buffer.concat([u32(0x53415647), u32(3), u32(0), u32(0), Buffer.alloc(10), fstr("x"), u32(0), u32(0), fstr("x"), proprietes, AUCUNE]);
 // Un .sav : taille ouverte, taille compressée, « PlZ » ou « PlM », sorte, données.
 const sav = (annonce, magie, donnees) => new Uint8Array(Buffer.concat([u32(annonce), u32(donnees.length), Buffer.from(magie, "latin1"), u8(0x31), donnees]));
+// Un .sav « PlZ » de sorte 0x32 (anciennes versions du jeu) : zlib deux fois, et la taille
+// « compressée » de l'en-tête est celle d'après la première décompression.
+const savAncien = (contenu) => { const une = deflateSync(contenu);
+  return new Uint8Array(Buffer.concat([u32(contenu.length), u32(une.length), Buffer.from("PlZ", "latin1"), u8(0x32), deflateSync(une)])); };
+// 200 Ko d'octets au hasard, toujours les mêmes : rien à gagner à les compresser, donc le fichier
+// compressé deux fois est plus long que sa taille « compressée » annoncée.
+const hasard = () => { const b = Buffer.alloc(200 * 1024); let x = 34;
+  for (let i = 0; i < b.length; i++) { x = (Math.imul(x, 1103515245) + 12345) >>> 0; b[i] = x >>> 16; }
+  return b; };
 // zlib de « mo » Mo de zéros, sans jamais les garder en mémoire.
 async function bombe(mo) {
   const d = createDeflate(), morceaux = [], zero = Buffer.alloc(MO);
@@ -56,6 +65,16 @@ const CAS = {
     const r = await refus(pal.ouvrirSav(sav(1000, "PlZ", await bombe(400))), /taille décompressée inattendue/);
     const mo = memoire();
     return r || (mo > 300 ? "refusée, mais après avoir tout ouvert (" + mo + " Mo de mémoire)" : null);
+  },
+  "PlZ 0x32 (zlib deux fois) : lu jusqu'au bout du fichier": async (pal) => {
+    const contenu = hasard(), fichier = savAncien(contenu);
+    if (fichier.length <= 12 + new DataView(fichier.buffer).getUint32(4, true)) return "le fichier fabriqué n'est pas plus long que sa taille annoncée";
+    try { return Buffer.compare(Buffer.from(await pal.ouvrirSav(fichier)), contenu) === 0 ? null : "contenu rendu différent du contenu de départ"; }
+    catch (e) { return "refusé : " + (e && (e.message || e.code)); }
+  },
+  "PlZ 0x32 amputé de 1000 octets : refusé": async (pal) => {
+    try { await pal.ouvrirSav(savAncien(hasard()).slice(0, -1000)); return "accepté au lieu d'être refusé"; }
+    catch (e) { return null; }
   },
   "liste de 4 milliards d'octets dans un fichier de 100 octets : sautée sans remplir la mémoire": async (pal) => {
     const p = pal.lireGvas(new Uint8Array(gvas(tableau("X", "ByteProperty", 8, Buffer.concat([u32(0xffffffff), u32(0)])))));

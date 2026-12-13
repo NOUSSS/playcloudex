@@ -166,19 +166,102 @@ async function listerTout(seau, prefixe, options = {}) {
 
 // Relu au plus toutes les 30 s par instance du Worker (chaque requête de l'appli en a besoin).
 let registreEnCache = null, registreLu = 0;
+// Pour chaque registre lu « frais » (celui qu'une route va changer puis écrire) : l'empreinte
+// (etag) et le texte de ce qui a été lu. ecrireRegistre s'en sert pour ne jamais écraser ce
+// qu'une autre requête a écrit entre cette lecture et son écriture.
+const origineDe = new WeakMap();
 
+class ConflitRegistre extends Error {
+  constructor() { super("conflit du registre"); }
+}
+const refusConflit = (e) => { if (e instanceof ConflitRegistre) return json({ erreur: "conflit" }, 409); throw e; };
+// Hors des routes d'admin : rien de noté cette fois, l'appli le redit à la prochaine mise en ligne.
+const sansConflit = (promesse, defaut) => promesse.catch((e) => { if (e instanceof ConflitRegistre) return defaut; throw e; });
+
+// frais : relu dans R2, et rendu en copie privée (celui qui la change sans l'écrire ne salit pas
+// le cache des autres requêtes).
 async function lireRegistre(env, frais) {
   if (frais || !registreEnCache || Date.now() - registreLu > 30000) {
-    registreEnCache = (await lireJson(env.SEAU, REGISTRE)) || { serveurs: {} };
+    const o = await env.SEAU.get(REGISTRE);
+    const texte = o ? await o.text() : null;
+    registreEnCache = texte ? JSON.parse(texte) : { serveurs: {} };
     registreLu = Date.now();
+    if (frais) {
+      const prive = texte ? JSON.parse(texte) : { serveurs: {} };
+      origineDe.set(prive, { etag: o ? o.etag : null, texte });
+      return prive;
+    }
   }
   return registreEnCache;
 }
 
+const pareil = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// Fusion à trois : les changements de « mien » depuis « base », refaits sur « actuel », clé par
+// clé. « tables » : clés dont le contenu se fusionne lui-même clé par clé (un serveur à la fois).
+// null : les deux ont changé la même chose autrement.
+function fusion3(base, mien, actuel, tables) {
+  base = base || {}; mien = mien || {}; actuel = actuel || {};
+  const sortie = {};
+  for (const k of new Set([...Object.keys(actuel), ...Object.keys(mien)])) {
+    let v;
+    if (tables.includes(k)) {
+      v = fusion3(base[k], mien[k], actuel[k], []);
+      if (!v) return null;
+    }
+    else if (pareil(mien[k], base[k])) v = actuel[k];
+    else if (pareil(actuel[k], base[k]) || pareil(actuel[k], mien[k])) v = mien[k];
+    else return null;
+    if (v !== undefined) sortie[k] = v;
+  }
+  return sortie;
+}
+
+// Ce qu'une fusion ne doit jamais créer : deux serveurs sur le même emplacement du relais
+// (supprimés compris), avec le même sous-domaine, le même code ou la même clé playit (adresses
+// libres comprises). Ces valeurs restent en mémoire : ne jamais les journaliser.
+function doublonsRegistre(r) {
+  const vus = new Set(), doubles = [];
+  const noter = (sorte, v) => {
+    if (!v) return;
+    const c = sorte + ":" + v;
+    if (vus.has(c)) doubles.push(c);
+    vus.add(c);
+  };
+  for (const s of Object.values(r.serveurs || {})) { noter("relais", s.relais); noter("dns", s.dns); noter("code", s.code); noter("playit", s.playit); }
+  for (const s of Object.values(r.supprimes || {})) { noter("relais", s.relais); noter("playit", s.playit); }
+  for (const a of r.adressesLibres || []) noter("playit", a && a.playit);
+  return doubles;
+}
+
+const ESSAIS_REGISTRE = 4;
+
+// Écrit le registre seulement s'il est encore tel que « registre » l'a lu (onlyIf de R2). Sinon
+// les changements de « registre » sont refaits sur ce qu'il y a maintenant (sur place : la route
+// garde le même objet), et on réessaie ; ConflitRegistre si les deux ont changé la même chose.
 async function ecrireRegistre(env, registre) {
-  await env.SEAU.put(REGISTRE, JSON.stringify(registre));
-  registreEnCache = registre;
-  registreLu = Date.now();
+  for (let essai = 1; ; essai++) {
+    const origine = origineDe.get(registre);
+    const texte = JSON.stringify(registre);
+    const ecrit = await env.SEAU.put(REGISTRE, texte, origine && origine.etag ? { onlyIf: { etagMatches: origine.etag } } : undefined);
+    if (ecrit !== null) {
+      origineDe.set(registre, { etag: ecrit && ecrit.etag ? ecrit.etag : null, texte });
+      registreEnCache = JSON.parse(texte);
+      registreLu = Date.now();
+      return;
+    }
+    registreLu = 0;   // le cache de cette instance est en retard
+    const o = await env.SEAU.get(REGISTRE);
+    const texteActuel = o ? await o.text() : null;
+    const actuel = texteActuel ? JSON.parse(texteActuel) : { serveurs: {} };
+    const fusion = essai < ESSAIS_REGISTRE ? fusion3(origine.texte ? JSON.parse(origine.texte) : {}, registre, actuel, ["serveurs", "supprimes"]) : null;
+    if (!fusion) throw new ConflitRegistre();
+    const deja = doublonsRegistre(actuel).concat(doublonsRegistre(registre));
+    if (doublonsRegistre(fusion).some((d) => !deja.includes(d))) throw new ConflitRegistre();
+    for (const k of Object.keys(registre)) delete registre[k];
+    Object.assign(registre, fusion);
+    origineDe.set(registre, { etag: o ? o.etag : null, texte: texteActuel });
+  }
 }
 
 // Les codes se tapent à la main : casse, espaces et tirets ne comptent pas.
@@ -2031,7 +2114,7 @@ export default {
     }
     if (salon === "registre") return json({ erreur: "salon" }, 400);
 
-    if (url.pathname.startsWith("/admin/")) return admin ? routesAdmin(req, env, url) : json({ erreur: "admin" }, 403);
+    if (url.pathname.startsWith("/admin/")) return admin ? routesAdmin(req, env, url).catch(refusConflit) : json({ erreur: "admin" }, 403);
 
     // Le serveur de ce code : nom, adresses, clé du tunnel playit.
     if (url.pathname === "/serveur") {
@@ -2056,13 +2139,13 @@ export default {
       if (corps && corps.bedrock !== undefined) {
         const adr = adresseWarden(corps.bedrock);
         if (!adr) return json({ ok: false, erreur: "bedrock" }, 400);
-        bedrockNote = await noterBedrock(env, salon, adr);
+        bedrockNote = await sansConflit(noterBedrock(env, salon, adr), false);
       }
       let consoleNote = false;
       if (corps && corps.console !== undefined) {
         const pseudo = pseudoXbox(corps.console);
         if (!pseudo) return json({ ok: false, erreur: "console" }, 400);
-        consoleNote = await noterConsole(env, salon, pseudo);
+        consoleNote = await sansConflit(noterConsole(env, salon, pseudo), false);
       }
       const avant = derniereSynchroDns.get(salon);
       if (avant && Date.now() - avant.quand < 60000) return json({ ...avant.resultat, bedrockNote, consoleNote });
@@ -2146,6 +2229,9 @@ export default {
   },
 };
 
+// Une liste d'objets de R2 en une ligne (clés et dates de dépôt) : pour voir si elle a changé.
+const signature = (objets) => objets.map((o) => o.key + "@" + o.uploaded.getTime()).sort().join(" ");
+
 async function menage(env) {
   const seau = env.SEAU;
   const racines = await seau.list({ delimiter: "/" });
@@ -2154,12 +2240,34 @@ async function menage(env) {
     const salon = prefixe.replace(/\/$/, "");
     if (salon === "registre") continue;
     let gardes = [];
+    // Repère pris avant de lire les générations : la génération courante et la date des
+    // personnages (Sons of the Forest, gardés par le Coordinateur, hors des générations). Si l'un
+    // des deux a bougé quand vient l'effacement, le Coordinateur le refuse. Illisible : on ne
+    // touche à rien de ce serveur.
+    let stub = null, repere = null, personnages = [];
+    if (salon !== "appli") {
+      try {
+        stub = env.COORD.get(env.COORD.idFromName(salon));
+        const r = await stub.fetch(new Request("https://coordinateur/personnages", { headers: { "x-salon": salon } }));
+        if (!r.ok) continue;
+        const j = await r.json();
+        if (!Number.isInteger(j.generation)) continue;
+        personnages = j.personnages || [];
+        repere = { generation: j.generation, majPersonnages: j.majPersonnages || 0 };
+      } catch (e) {
+        continue;
+      }
+    }
+    let versionsVues = null;
     if (salon === "appli") {
-      const versions = (await listerTout(seau, "appli/versions/"))
+      const liste = await listerTout(seau, "appli/versions/");
+      const versions = liste
         .map((o) => ({ cle: o.key, n: parseInt(o.key.split("/").pop()) }))
         .filter((v) => v.n > 0).sort((a, b) => b.n - a.n);
       gardes = versions.slice(0, GARDER_APPLI);
-      for (const v of versions.slice(GARDER_APPLI)) await seau.delete(v.cle);
+      const parties = new Set(versions.slice(GARDER_APPLI).map((v) => v.cle));
+      for (const cle of parties) await seau.delete(cle);
+      versionsVues = signature(liste.filter((o) => !parties.has(o.key)));
       gardes = gardes.map((v) => v.cle).concat("appli/actuelle.json");
     } else {
       // Les morts de ces générations d'abord : elles ne se retrouvent plus une fois effacées.
@@ -2183,22 +2291,28 @@ async function menage(env) {
 
     const references = new Set();
     for (const cle of gardes) for (const h of hashesDe(await lireJson(seau, cle))) references.add(h);
-    // Les personnages de ceux qui ont rejoint une partie de Sons of the Forest (gardés par le
-    // Coordinateur, hors des générations). Illisibles : on n'efface rien de ce serveur.
-    if (salon !== "appli") {
-      try {
-        const stub = env.COORD.get(env.COORD.idFromName(salon));
-        const r = await stub.fetch(new Request("https://coordinateur/personnages", { headers: { "x-salon": salon } }));
-        if (!r.ok) continue;
-        for (const p of (await r.json()).personnages || []) references.add(p.h);
-      } catch (e) {
-        continue;
-      }
-    }
+    for (const p of personnages) references.add(p.h);
     const aSupprimer = (await listerTout(seau, salon + "/objets/"))
       .filter((o) => !references.has(o.key.split("/").pop()) && maintenant - o.uploaded.getTime() > 86400000)
       .map((o) => o.key);
-    for (let i = 0; i < aSupprimer.length; i += 1000) await seau.delete(aSupprimer.slice(i, i + 1000));
+    for (let i = 0; i < aSupprimer.length; i += 1000) {
+      const lot = aSupprimer.slice(i, i + 1000);
+      if (salon === "appli") {
+        // Deuxième passe : une version publiée depuis la liste cite peut-être un de ces objets.
+        if (signature(await listerTout(seau, "appli/versions/")) !== versionsVues) break;
+        await seau.delete(lot);
+        continue;
+      }
+      // Les objets d'un serveur partent par son Coordinateur, qui refuse si une génération (ou un
+      // personnage) est arrivée depuis le repère : le ménage de demain reprendra.
+      try {
+        const r = await stub.fetch(new Request("https://coordinateur/admin/menage", { method: "POST",
+          headers: { "x-salon": salon, "content-type": "application/json" }, body: JSON.stringify({ ...repere, cles: lot }) }));
+        if (!r.ok || !(await r.json()).ok) break;
+      } catch (e) {
+        break;
+      }
+    }
   }
 }
 
@@ -2544,7 +2658,7 @@ export class Coordinateur {
       // par leur appli après chaque sauvegarde ({ pseudo, h : sha256 du zip déjà dans R2, date :
       // heure de la sauvegarde }). Un par joueur, le plus récent ; pas besoin du verrou.
       case "/personnages": {
-        if (req.method === "GET") return json({ personnages: Object.values(s.personnages || {}), majPersonnages: s.majPersonnages || 0 });
+        if (req.method === "GET") return json({ personnages: Object.values(s.personnages || {}), majPersonnages: s.majPersonnages || 0, generation: s.generation });
         const pseudo = texte(corps.pseudo, 40).trim();
         const date = Number(corps.date);
         if (!pseudo || !/^[0-9a-f]{64}$/.test(corps.h || "") || !Number.isFinite(date) || date <= 0 || date > t + 86400000)
@@ -2568,6 +2682,21 @@ export class Coordinateur {
             par: (o.customMetadata && o.customMetadata.par) || null }))
           .filter((g) => g.generation > 0).sort((a, b) => b.generation - a.generation);
         return json({ generations: gens });
+      }
+
+      // Ménage quotidien, appelé par le Worker seulement (il ne transmet jamais /admin/… venu d'un
+      // joueur). Efface des objets de ce serveur que plus rien ne cite, à condition que rien n'ait
+      // été publié depuis le repère du ménage ; dans le même tour que publier, pour qu'aucune
+      // génération ne puisse citer un objet au moment où il part.
+      case "/admin/menage": {
+        let reponse;
+        await this.ctx.blockConcurrencyWhile(async () => {
+          if (s.generation !== corps.generation || (s.majPersonnages || 0) !== corps.majPersonnages) { reponse = json({ ok: false, change: true }); return; }
+          const cles = (Array.isArray(corps.cles) ? corps.cles : []).filter((c) => typeof c === "string" && c.startsWith(salon + "/objets/")).slice(0, 1000);
+          if (cles.length) await this.env.SEAU.delete(cles);
+          reponse = json({ ok: true, effaces: cles.length });
+        });
+        return reponse;
       }
 
       // Admin seulement (via routesAdmin). Revient à la dernière génération dont le manifeste

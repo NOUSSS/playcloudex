@@ -374,6 +374,29 @@ namespace SurvieGifi
         public const string TubePlayitd = @"\\.\pipe\playitd-survie-gifi";
     }
 
+    // Les dossiers du monde d'un serveur Minecraft, dans le dossier du serveur. Avant Minecraft 26.1,
+    // Paper range le Nether et l'End à côté de « world » (world_nether, world_the_end) ; depuis, ils
+    // sont dans world/dimensions/. Les sauvegardes de ce PC et le retour à une sauvegarde prennent les trois.
+    static class MondeMinecraft
+    {
+        public static readonly string[] Dossiers = { "world/", "world_nether/", "world_the_end/" };
+
+        // Le dossier du monde où se trouve ce fichier (« world_nether/ »…), ou null.
+        public static string Dossier(string relatif)
+        {
+            return Dossiers.FirstOrDefault(d => relatif.StartsWith(d, StringComparison.OrdinalIgnoreCase));
+        }
+
+        // Ce fichier est-il remplacé par un retour à cette sauvegarde ? Oui s'il est dans un dossier du
+        // monde que la sauvegarde contient. Un dossier qu'elle n'a pas (Nether et End d'un serveur d'avant
+        // la 26.1, que les sauvegardes de ce PC ne gardaient pas encore) reste celui du monde actuel.
+        public static bool Remis(string relatif, IEnumerable<string> sauvegarde)
+        {
+            string dossier = Dossier(relatif);
+            return dossier != null && sauvegarde.Any(k => k.StartsWith(dossier, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
     // Rattache les processus lancés (Java, playitd) à l'appli : si elle plante,
     // Windows les ferme aussi au lieu de les laisser tourner sans contrôle.
     static class GroupeProcessus
@@ -3253,7 +3276,7 @@ namespace SurvieGifi
         static bool DuMonde(string relatif, bool palworld)
         {
             if (palworld) return !relatif.Equals("PalWorldSettings.ini", StringComparison.OrdinalIgnoreCase);
-            return relatif.StartsWith("world/", StringComparison.OrdinalIgnoreCase);
+            return MondeMinecraft.Dossier(relatif) != null;
         }
 
         static string Quand(long ms)
@@ -3400,8 +3423,11 @@ namespace SurvieGifi
                         objets = SauvegardesLocales.Objets(sauvegardes);
                     }
                     else throw new Exception("sauvegarde inconnue");
-                    var fichiers = base_.Fichiers.Where(e => !DuMonde(e.Key, pal)).ToDictionary(e => e.Key, e => e.Value, StringComparer.OrdinalIgnoreCase);
-                    foreach (var e in monde.Where(e => DuMonde(e.Key, pal))) fichiers[e.Key] = e.Value;
+                    // Minecraft : seuls les dossiers du monde que la sauvegarde contient sont remplacés.
+                    var gardes = monde.Keys.ToList();
+                    Func<string, bool> remis = k => pal ? DuMonde(k, true) : MondeMinecraft.Remis(k, gardes);
+                    var fichiers = base_.Fichiers.Where(e => !remis(e.Key)).ToDictionary(e => e.Key, e => e.Value, StringComparer.OrdinalIgnoreCase);
+                    foreach (var e in monde.Where(e => remis(e.Key))) fichiers[e.Key] = e.Value;
                     if (!SynchroServeur.AUnMonde(fichiers)) throw new Exception("cette sauvegarde n'a pas de monde");
                     if (Manifeste.Identiques(fichiers, base_.Fichiers)) throw new Exception("le monde est déjà celui de cette sauvegarde");
                     var r = new Envoi { Fichiers = fichiers, Dossier = objets };
@@ -4639,12 +4665,20 @@ namespace SurvieGifi
                     }
                     else
                     {
-                    attenteSauvegarde = new TaskCompletionSource<bool>();
+                    var attente = new TaskCompletionSource<bool>();
+                    attenteSauvegarde = attente;
                     EnvoyerCommande("save-off");
                     ecritureCoupee = true;
                     EnvoyerCommande("save-all flush");
-                    await Task.WhenAny(attenteSauvegarde.Task, Task.Delay(120000));
+                    var finie = await Task.WhenAny(attente.Task, Task.Delay(120000));
                     attenteSauvegarde = null;
+                    if (finie != attente.Task)
+                    {
+                        // Le serveur n'a pas dit « Saved the game » : ses fichiers sont peut-être encore en
+                        // cours d'écriture, ils ne partent pas (le « finally » du bas lui rend l'écriture).
+                        Journal("[Appli] Le serveur n'a pas fini d'enregistrer le monde en 2 minutes : rien n'est envoyé cette fois.");
+                        return false;
+                    }
                     // Sans hacher pendant l'analyse : Preparer lit et hache une seule fois ce qui a changé.
                     try { envoi = await Task.Run(() => synchro.Preparer(synchro.Analyser(false), connus)); }
                     finally
@@ -5116,7 +5150,7 @@ namespace SurvieGifi
         {
             if (fichiers == null) fichiers = synchro.Analyser();
             var racines = new[] { "partie.json", "server.properties", "ops.json", "whitelist.json", "banned-players.json", "banned-ips.json", "usercache.json" };
-            var dossiers = EstSotf ? new[] { "monde/", "personnages/" } : new[] { "world/" };
+            var dossiers = EstSotf ? new[] { "monde/", "personnages/" } : MondeMinecraft.Dossiers;
             bool pal = EstPalworld;
             var choisis = fichiers.Where(e => pal || dossiers.Any(d => e.Key.StartsWith(d, StringComparison.OrdinalIgnoreCase))
                     || racines.Contains(e.Key, StringComparer.OrdinalIgnoreCase))
