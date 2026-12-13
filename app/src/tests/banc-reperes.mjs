@@ -25,7 +25,7 @@ objets.set("registre/serveurs.json", JSON.stringify({ serveurs: { "petit-bois": 
 const envSite = { CLE_SITE: "secret-site", JEU: { fetch: (r) => W.fetch(r, env, {}) } };
 let ok = 0, ko = 0;
 const verifie = (n, c, d) => { if (c) { ok++; console.log("OK   ", n); } else { ko++; console.log("ECHEC", n, String(JSON.stringify(d)).slice(0, 300)); } };
-const viaSite = async (ip, chemin, corps, e = envSite) => { const r = await site.fetch(new Request("https://cloudex.exemple.com" + chemin, { method: corps ? "POST" : "GET", headers: { "CF-Connecting-IP": ip, "content-type": "application/json" }, body: corps ? JSON.stringify(corps) : undefined }), e, {}); return { statut: r.status, j: await r.json() }; };
+const viaSite = async (ip, chemin, corps, e = envSite) => { const r = await site.fetch(new Request("https://cloudex.exemple.com" + chemin, { method: corps ? "POST" : "GET", headers: { "CF-Connecting-IP": ip, "content-type": "application/json", ...(corps ? { "Origin": "https://cloudex.exemple.com" } : {}) }, body: corps ? JSON.stringify(corps) : undefined }), e, {}); return { statut: r.status, j: await r.json() }; };
 const repere = { nom: "Maison", type: "maison", dim: "overworld", x: 10, y: 64, z: -20 };
 
 // L'appli se signale (jeton) depuis une IPv6
@@ -73,5 +73,33 @@ e = await entree("Geneur", "5.5.5.5");
 await W.fetch(new Request("https://banc/acces/decider", { method: "POST", headers: { "x-code": "CODEPAL99", "content-type": "application/json" }, body: JSON.stringify({ pseudo: "Geneur", decision: "refuser", par: "Kenzo92" }) }), env, {});
 e = await entree("Geneur", "5.5.5.5");
 verifie("refusé reste dehors malgré l'appli sur son IP", e.entre === false && e.raison === "refuse", e);
+// Une écriture de repères ne vient que de la page elle-même : corps en JSON et origine égale à
+// l'adresse servie (cloudex.exemple.com, ou l'adresse du serveur relayée par Caddy depuis le VPS).
+const poster = async (entetes) => {
+  const r = await site.fetch(new Request("https://cloudex.exemple.com/api/reperes", { method: "POST", headers: { "CF-Connecting-IP": "2a01:e0a:1f2:3450::9", ...entetes },
+    body: JSON.stringify({ id: "petit-bois", action: "ajouter", repere: { ...repere, nom: "Origine" } }) }), envSite, {});
+  return { statut: r.status, j: await r.json().catch(() => ({})) };
+};
+const refuse = (r) => r.statut === 400 && r.j.erreur === "origine";
+r = await poster({ "content-type": "text/plain", "Origin": "https://exemple.com" });
+verifie("autre site, formulaire simple : refusé", refuse(r), r);
+r = await poster({ "content-type": "application/json", "Origin": "https://exemple.com" });
+verifie("autre site, JSON : refusé", refuse(r), r);
+r = await poster({ "content-type": "text/plain", "Origin": "https://cloudex.exemple.com" });
+verifie("bonne origine, corps pas en JSON : refusé", refuse(r), r);
+r = await poster({ "content-type": "application/json" });
+verifie("sans origine : refusé", refuse(r), r);
+r = await poster({ "content-type": "application/json", "Origin": "null" });
+verifie("origine « null » : refusé", refuse(r), r);
+r = await poster({ "content-type": "application/json", "Origin": "https://pirate.exemple.com", "X-Cloudex-Hote": "pirate.exemple.com" });
+verifie("X-Cloudex-Hote forgé par un visiteur : refusé", refuse(r), r);
+const parCaddy = { "CF-Connecting-IP": "203.0.113.10", "X-Forwarded-For": "2a01:e0a:1f2:3450::9", "X-Cloudex-Hote": "petit-bois.exemple.com", "content-type": "application/json" };
+r = await poster({ ...parCaddy, "Origin": "https://cloudex.exemple.com" });
+verifie("à l'adresse du serveur, origine d'une autre adresse : refusé", refuse(r), r);
+verifie("aucun refus n'a écrit de repère", !String(objets.get("petit-bois/reperes.json")).includes("Origine"), "");
+r = await poster({ ...parCaddy, "Origin": "https://petit-bois.exemple.com" });
+verifie("à l'adresse du serveur (par Caddy), même origine : accepté", r.statut === 200 && r.j.ok === true, r);
+r = await poster({ "content-type": "application/json; charset=utf-8", "Origin": "https://cloudex.exemple.com" });
+verifie("cloudex.exemple.com, même origine : accepté", r.statut === 200 && r.j.ok === true, r);
 console.log("\n" + ok + " réussis, " + ko + " en échec");
 process.exit(ko ? 1 : 0);

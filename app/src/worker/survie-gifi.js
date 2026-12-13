@@ -515,7 +515,7 @@ async function routesRelais(req, env, url) {
     const corps = await req.json().catch(() => ({}));
     port = corps.port;
     pseudo = corps.pseudo;
-    if (typeof pseudo !== "string" || !/^[A-Za-z0-9_]{1,16}$/.test(pseudo)) return json({ erreur: "pseudo" }, 400);
+    if (typeof pseudo !== "string" || !/^[A-Za-z0-9_]{1,16}$/.test(pseudo) || !cleSure(pseudo)) return json({ erreur: "pseudo" }, 400);
   } else return json({ erreur: "route" }, 404);
   if (!portValide(port)) return json({ erreur: "port" }, 400);
   const trouve = serveurDuPortRelais(await lireRegistre(env), port);
@@ -543,11 +543,11 @@ async function routesGarde(req, env, url) {
   let id;
   if (url.pathname === "/relais/ici") {
     const m = /^([a-z0-9-]{1,40})\.[0-9a-f]{32}$/.exec(String(corps.jeton || ""));
-    if (!m || !registre.serveurs[m[1]]) return json({ ok: false }, 404);
+    if (!m || !propre(registre.serveurs, m[1])) return json({ ok: false }, 404);
     id = m[1];
   } else {
     if (!portValide(corps.port)) return json({ erreur: "port" }, 400);
-    if (typeof corps.pseudo !== "string" || !/^[A-Za-z0-9_]{1,16}$/.test(corps.pseudo)) return json({ erreur: "pseudo" }, 400);
+    if (typeof corps.pseudo !== "string" || !/^[A-Za-z0-9_]{1,16}$/.test(corps.pseudo) || !cleSure(corps.pseudo)) return json({ erreur: "pseudo" }, 400);
     const trouve = serveurDuPortRelais(registre, corps.port);
     if (!trouve) return json({ erreur: "absent" }, 404);
     id = trouve.id;
@@ -591,6 +591,11 @@ function prefixeIp(ip) {
   return groupes.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, "")).join(":") + "::/64";
 }
 
+// Lecture d'une table par une clé venue du client (pseudo, identifiant) : seulement ce que la table
+// contient vraiment. Sans cela « constructor » ou « __proto__ » rendent ce que tout objet hérite.
+const propre = (table, cle) => (table != null && Object.hasOwn(table, cle) ? table[cle] : undefined);
+// Un pseudo qui peut servir de clé : « __proto__ » changerait le prototype de la table au lieu d'y entrer.
+const cleSure = (pseudo) => typeof pseudo === "string" && pseudo.toLowerCase() !== "__proto__";
 const ipValide = (ip) => typeof ip === "string" && ip.length <= 45 && (/^\d{1,3}(\.\d{1,3}){3}$/.test(ip) || /^[0-9a-f:]+$/i.test(ip));
 
 // Pseudos vus en jeu sur un serveur (Java : lettres, chiffres, « _ ») : seuls ceux-là peuvent
@@ -600,7 +605,7 @@ function noterConnus(s, noms) {
   let change = false;
   for (const n of noms) {
     const nom = String(n == null ? "" : n).trim();
-    if (!/^[A-Za-z0-9_]{1,16}$/.test(nom) || c[nom.toLowerCase()] === nom) continue;
+    if (!/^[A-Za-z0-9_]{1,16}$/.test(nom) || !cleSure(nom) || propre(c, nom.toLowerCase()) === nom) continue;
     c[nom.toLowerCase()] = nom;
     change = true;
   }
@@ -926,7 +931,7 @@ async function routesAdmin(req, env, url) {
 const JOUEURS_PUBLICS_MAX = 60;
 
 function serveurPublic(registre, id) {
-  const s = /^[a-z0-9-]{1,40}$/.test(id || "") ? registre.serveurs[id] : null;
+  const s = /^[a-z0-9-]{1,40}$/.test(id || "") ? propre(registre.serveurs, id) : null;
   return s && !s.prive ? s : null;
 }
 
@@ -1331,7 +1336,8 @@ async function morceauxRegion(octets, avecIndex) {
   return sortie;
 }
 
-const DIMS = { overworld: "overworld", the_nether: "the_nether", the_end: "the_end" };
+// Sans prototype : DIMS[x] ne rend rien pour « constructor » ou « toString ».
+const DIMS = Object.assign(Object.create(null), { overworld: "overworld", the_nether: "the_nether", the_end: "the_end" });
 const dimCourte = (x) => { const c = String(x || "").replace(/^minecraft:/, ""); return DIMS[c] || (x === 0 ? "overworld" : x === -1 ? "the_nether" : x === 1 ? "the_end" : null); };
 
 // Couleur moyenne de la texture du dessus de chaque bloc, tirée du client.jar de Minecraft 26.3
@@ -2113,9 +2119,9 @@ export class Coordinateur {
   entree(s, pseudo, ip, sansDemande) {
     const a = s.acces, t = Date.now(), cle = pseudo.toLowerCase();
     if (!a.actif) return { entre: true };
-    const j = a.joueurs[cle];
+    const j = propre(a.joueurs, cle);
     const accepter = (par) => {
-      const nouveau = a.joueurs[cle] || (a.joueurs[cle] = { pseudo, ips: {}, par, quand: t });
+      const nouveau = j || (a.joueurs[cle] = { pseudo, ips: {}, par, quand: t });
       nouveau.ips[ip] = t;
       const ips = Object.keys(nouveau.ips).sort((x, y) => nouveau.ips[y] - nouveau.ips[x]);
       for (const vieille of ips.slice(ACCES_IPS)) delete nouveau.ips[vieille];
@@ -2125,12 +2131,12 @@ export class Coordinateur {
     };
     // Un pseudo refusé reste dehors, même depuis une IP où une appli s'est signalée (même Wi-Fi,
     // IP partagée d'un opérateur mobile) : seul « Accepter » dans l'appli le fait entrer.
-    if (a.refuses[cle]) return { entre: false, raison: "refuse" };
+    if (propre(a.refuses, cle)) return { entre: false, raison: "refuse" };
     if (a.applis[ip]) return accepter("appli");
     if (j && j.ips && j.ips[ip]) { j.ips[ip] = t; return { entre: true }; }
     if (a.ipsRefusees[ip]) return { entre: false, raison: "refuse" };
-    if (sansDemande && !a.demandes[cle]) return { entre: false, raison: "adresse" };
-    const avant = a.demandes[cle];
+    const avant = propre(a.demandes, cle);
+    if (sansDemande && !avant) return { entre: false, raison: "adresse" };
     // Une seule demande par connexion : un autre pseudo depuis la même IP remplace la précédente.
     for (const [k, d] of Object.entries(a.demandes)) if (k !== cle && d.ip === ip) delete a.demandes[k];
     a.demandes[cle] = { pseudo, sorte: j ? "endroit" : "nouveau", ip, quand: avant ? avant.quand : t, essai: t };
@@ -2205,12 +2211,13 @@ export class Coordinateur {
       // relais) : sa demande attend comme les autres. Rien sans pseudo valable.
       case "/acces/demande": {
         const pseudo = texte(corps.pseudo, 17);
-        if (!PSEUDO_ACCES.test(pseudo)) return json({ ok: false, erreur: "pseudo" }, 400);
+        if (!PSEUDO_ACCES.test(pseudo) || !cleSure(pseudo)) return json({ ok: false, erreur: "pseudo" }, 400);
         const a = s.acces, cle = pseudo.toLowerCase();
-        if (a.joueurs[cle]) return json({ ok: true, accepte: true, ...this.vue(s) });
-        if (a.refuses[cle]) return json({ ok: true, refuse: true, ...this.vue(s) });
-        if (!a.demandes[cle]) a.demandes[cle] = { pseudo, sorte: "nouveau", ip: null, quand: t, essai: t };
-        else a.demandes[cle].essai = t;
+        if (propre(a.joueurs, cle)) return json({ ok: true, accepte: true, ...this.vue(s) });
+        if (propre(a.refuses, cle)) return json({ ok: true, refuse: true, ...this.vue(s) });
+        const attente = propre(a.demandes, cle);
+        if (!attente) a.demandes[cle] = { pseudo, sorte: "nouveau", ip: null, quand: t, essai: t };
+        else attente.essai = t;
         await this.sauver();
         return json({ ok: true, ...this.vue(s) });
       }
@@ -2219,18 +2226,18 @@ export class Coordinateur {
       case "/acces/decider": {
         const pseudo = texte(corps.pseudo, 17), cle = pseudo.toLowerCase(), par = texte(corps.par, 40) || null;
         const a = s.acces;
-        if (!PSEUDO_ACCES.test(pseudo)) return json({ ok: false, erreur: "pseudo" }, 400);
-        const d = a.demandes[cle];
+        if (!PSEUDO_ACCES.test(pseudo) || !cleSure(pseudo)) return json({ ok: false, erreur: "pseudo" }, 400);
+        const d = propre(a.demandes, cle), connu = propre(a.joueurs, cle), refuse = propre(a.refuses, cle);
         if (corps.decision === "accepter") {
-          if (Object.keys(a.joueurs).length >= ACCES_JOUEURS_MAX && !a.joueurs[cle]) return json({ ok: false, erreur: "plein" }, 409);
-          const j = a.joueurs[cle] || (a.joueurs[cle] = { pseudo: d ? d.pseudo : (a.refuses[cle] || {}).pseudo || pseudo, ips: {}, par, quand: t });
+          if (Object.keys(a.joueurs).length >= ACCES_JOUEURS_MAX && !connu) return json({ ok: false, erreur: "plein" }, 409);
+          const j = connu || (a.joueurs[cle] = { pseudo: d ? d.pseudo : (refuse || {}).pseudo || pseudo, ips: {}, par, quand: t });
           if (d && d.ip) { j.ips[d.ip] = t; delete a.ipsRefusees[d.ip]; }
-          const r = a.refuses[cle];
+          const r = refuse;
           if (r && r.ip) delete a.ipsRefusees[r.ip];
           delete a.demandes[cle];
           delete a.refuses[cle];
         } else if (corps.decision === "refuser") {
-          a.refuses[cle] = { pseudo: d ? d.pseudo : (a.joueurs[cle] || {}).pseudo || pseudo, par, quand: t, ip: d ? d.ip : null };
+          a.refuses[cle] = { pseudo: d ? d.pseudo : (connu || {}).pseudo || pseudo, par, quand: t, ip: d ? d.ip : null };
           if (d && d.ip && !Object.values(a.joueurs).some((j) => j.ips && j.ips[d.ip])) a.ipsRefusees[d.ip] = t;
           delete a.demandes[cle];
           // Un joueur connu qui se connecte d'ailleurs : « Non » ne le retire pas de la liste.
@@ -2307,10 +2314,11 @@ export class Coordinateur {
       // seulement pour un pseudo déjà vu en jeu ici, et quand personne n'héberge.
       case "/relais/envie": {
         const cle = texte(corps.pseudo, 16).toLowerCase();
-        const nom = (s.connus || {})[cle];
+        const nom = propre(s.connus, cle);
         if (s.verrou || !nom) return json({ ok: true, garde: false, connu: !!nom });
         const envies = s.envies || (s.envies = {});
-        if (envies[cle] && t - envies[cle].quand < 60000) return json({ ok: true, garde: false, connu: true });
+        const deja = propre(envies, cle);
+        if (deja && t - deja.quand < 60000) return json({ ok: true, garde: false, connu: true });
         envies[cle] = { pseudo: nom, quand: t };
         await this.sauver();
         return json({ ok: true, garde: true, connu: true });

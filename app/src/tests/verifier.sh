@@ -19,7 +19,11 @@ node "$ICI/scripts-des-pages.mjs" "$D/app/ui/index.html" "$D/site/index.html" "$
 
 echo "== Règles du C# 5"
 python3 "$ICI/verif-csharp5.py" "$D/app/src"
+echo "== Banc des liens"
+node "$ICI/banc-liens.mjs" "$D"
 
+echo "== Banc des liaisons"
+node "$ICI/banc-liaisons.mjs" "$D"
 echo "== Banc du Worker"
 banc "$ICI/banc-worker.mjs" "$D/app/src/worker/survie-gifi.js"
 echo "== Banc des repères"

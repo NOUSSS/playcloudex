@@ -1701,6 +1701,10 @@
     majCompte();
   }
 
+  // Nom d'un joueur dans un lien : encodeURIComponent laisse cinq signes que le filtre des liens
+  // de l'appli (OuvrirLien) refuse.
+  const nomDansLien = (nom) => encodeURIComponent(nom).replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
+
   // Adresses du serveur (données par le Worker) : entrées DNS Cloudflare, par exemple
   // minecraft.exemple.com, qui renvoient vers son tunnel playit. Le tunnel suit
   // l'hébergeur : on les affiche même serveur arrêté. Si playit annonce d'autres
@@ -1819,7 +1823,7 @@
       ligne.className = "joueur";
       const page = pageServeur(etat);
       ligne.title = page ? "Sa fiche sur le site" : "Voir sa fiche";
-      ligne.addEventListener("click", () => page ? envoyer({ action: "lien", url: page + "#joueur/" + encodeURIComponent(nom) }) : ouvrirFiche(nom));
+      ligne.addEventListener("click", () => page ? envoyer({ action: "lien", url: page + "#joueur/" + nomDansLien(nom) }) : ouvrirFiche(nom));
       const b = document.createElement("span");
       b.textContent = nom.replace(/^\./, "");
       ligne.append(avatar(nom), b);

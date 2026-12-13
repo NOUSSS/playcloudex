@@ -130,6 +130,29 @@ r = await appel("/etat");
 verifie("balayage de 3 ports : pas de demande", !r.j.acces.demandes.some(d => d.pseudo === "Scan") && !t.includes("Demande envoyée"), [t, r.j.acces.demandes]);
 t = await connecter("Humain", { nom: "relais.exemple.com", depuis: "127.0.0.4" });
 verifie("par relais.exemple.com:port : demande envoyée", t.includes("Demande envoyée"), t);
+// Pseudos et identifiants qui sont aussi des propriétés de tout objet JavaScript (constructor,
+// __proto__) : ils ne doivent ni passer pour connus, ni casser l'état, ni désigner un serveur.
+const sansCode = async (chemin, corps) => { try { const x = await W.fetch(new Request("https://banc" + chemin, { method: corps ? "POST" : "GET", headers: { "content-type": "application/json" }, body: corps ? JSON.stringify(corps) : undefined }), env, {}); return { statut: x.status, j: await x.json().catch(() => null) }; } catch (e) { return { statut: 500, j: { exception: String(e && e.name) } }; } };
+r = await sansCode("/relais/envie", { port: 25602, pseudo: "constructor" });
+verifie("envie « constructor » : pseudo inconnu, rien de gardé", r.statut === 200 && r.j.connu === false && r.j.garde === false, r);
+r = await sansCode("/relais/envie", { port: 25602, pseudo: "__proto__" });
+verifie("envie « __proto__ » : refusée", r.statut === 400 && r.j.erreur === "pseudo", r);
+const sur = async (chemin, corps) => { try { return await appel(chemin, corps); } catch (e) { return { statut: 500, j: { exception: String(e && e.name), acces: { demandes: [], refuses: [] } } }; } };
+r = await sur("/acces/demande", { pseudo: ".ApresEnvie" });
+verifie("l'état se sauve encore après ces envies", r.statut === 200 && r.j.acces.demandes.some(d => d.pseudo === ".ApresEnvie"), r);
+r = await appel("/etat");
+verifie("aucune envie sans pseudo dans /etat", r.j.envies.every(e => typeof e.pseudo === "string"), r.j.envies);
+await sur("/acces/decider", { pseudo: ".ApresEnvie", decision: "refuser" });
+await sur("/acces/decider", { pseudo: ".ApresEnvie", decision: "retirer" });
+r = await sur("/acces/demande", { pseudo: "constructor" });
+verifie("demande « constructor » : pas accepté d'office", r.statut === 200 && r.j.accepte !== true && r.j.acces.demandes.some(d => d.pseudo === "constructor"), r.j);
+r = await sur("/acces/decider", { pseudo: "constructor", decision: "refuser", par: "Kenzo92" });
+verifie("refuser « constructor » : rangé avec son pseudo", r.statut === 200 && r.j.acces.refuses.some(x => x.pseudo === "constructor"), r.j && r.j.acces);
+await sur("/acces/decider", { pseudo: "constructor", decision: "retirer" });
+r = await sansCode("/public/serveur?id=constructor");
+verifie("/public/serveur?id=constructor : 404", r.statut === 404, r);
+r = await sansCode("/public/tuile?id=petit-bois&dim=constructor&rx=0&rz=0");
+verifie("/public/tuile dim=constructor : 400", r.statut === 400, r);
 // Routes du relais : seulement depuis le VPS
 ipVue = "1.2.3.4";
 const rr = await (await fetch("http://127.0.0.1:8787/relais/entree", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ port: 25602, pseudo: "Pirate", ip: "9.9.9.9" }) })).json();
