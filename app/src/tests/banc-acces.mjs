@@ -153,6 +153,36 @@ r = await sansCode("/public/serveur?id=constructor");
 verifie("/public/serveur?id=constructor : 404", r.statut === 404, r);
 r = await sansCode("/public/tuile?id=petit-bois&dim=constructor&rx=0&rz=0");
 verifie("/public/tuile dim=constructor : 400", r.statut === 400, r);
+// Bornes de l'aiguilleur : nom trop long sur 25565, connexions d'une même IP, poignée de main
+// envoyée au compte-gouttes.
+{
+  const ouvrir = (depuis) => new Promise((pret) => {
+    const s = net.connect({ host: "127.0.0.1", port: 25602, localAddress: depuis });
+    let ferme = false;
+    s.on("close", () => { ferme = true; }); s.on("error", () => {});
+    s.on("connect", () => pret({ s, ferme: () => ferme }));
+  });
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  const long = "a".repeat(64) + ".exemple.com";
+  await connecter("Ami", { nom: long, port: 25565 });
+  await pause(200);
+  verifie("25565 : nom de plus de 63 caractères refusé sans lecture DNS", /a{40}\S* : hors zone/.test(journalAig), journalAig.slice(-300));
+  const tenues = [];
+  for (let i = 0; i < 21; i++) tenues.push(await ouvrir("127.0.0.7"));
+  await pause(300);
+  const coupees = tenues.filter((c) => c.ferme()).length;
+  t = await connecter("", { suivant: 1, depuis: "127.0.0.8" });
+  verifie("21 connexions d'une même IP : seule la 21e est coupée", coupees === 1 && tenues[20].ferme(), coupees);
+  verifie("pendant ce temps, une autre IP passe", t === "BIENVENUE", t);
+  for (const c of tenues) c.s.destroy();
+  await pause(200);
+  const goutte = await ouvrir("127.0.0.9");
+  const hs = pq(0, varInt(774), ch("petit-bois.exemple.com"), Buffer.from([25602 >> 8, 25602 & 255]), varInt(2));
+  const debut = Date.now();
+  for (let i = 0; i < hs.length - 1 && !goutte.ferme() && Date.now() - debut < 14000; i++) { goutte.s.write(hs.subarray(i, i + 1)); await pause(2000); }
+  verifie("poignée de main au compte-gouttes : coupée avant 14 s", goutte.ferme() && Date.now() - debut < 14000, Date.now() - debut);
+  goutte.s.destroy();
+}
 // Routes du relais : seulement depuis le VPS
 ipVue = "1.2.3.4";
 const rr = await (await fetch("http://127.0.0.1:8787/relais/entree", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ port: 25602, pseudo: "Pirate", ip: "9.9.9.9" }) })).json();
