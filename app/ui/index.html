@@ -5,10 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cloudex</title>
 <!-- Archivo large : les étiquettes Dymo ; Pixelify Sans : l'infobulle des objets de Minecraft,
-     comme en jeu. Sans internet, l'interface retombe sur Segoe UI. -->
+     comme en jeu. Sans internet, l'interface retombe sur Segoe UI.
+     media="print" puis "all" une fois chargée : la feuille de Google ne retient ni l'affichage ni
+     le script de la page (donc pas le démarrage de l'appli) quand internet est lent. -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,800&family=Pixelify+Sans:wght@400;600&display=swap">
+<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,800&family=Pixelify+Sans:wght@400;600&display=swap">
 <style>
   /* Le tableau à clés : chaque serveur a son porte-clés (une couleur), plein quand quelqu'un a la
      clé (il héberge), en contour quand elle est au tableau. Le nom du serveur affiché et celui qui
