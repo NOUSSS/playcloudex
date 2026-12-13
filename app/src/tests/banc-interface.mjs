@@ -1,5 +1,6 @@
 // Banc de l'interface de l'appli (app/ui/index.html) dans Chromium, avec l'hôte factice
-// (app/src/navigateur) : aucun réseau hors de cette machine, rien n'est lancé.
+// (app/src/navigateur) : aucun réseau hors de cette machine, rien n'est lancé. La page du site
+// que l'appli affiche à la place de son écran est une fausse page d'une ligne, fabriquée ici.
 // Prérequis : Playwright et son Chromium (pas dans le dépôt). Usage : node banc-interface.mjs <dépôt>
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
@@ -17,12 +18,30 @@ const verifier = (nom, bon, detail) => {
   bon ? reussis++ : rates++;
 };
 
-// Une page sur l'interface : tout ce qui n'est pas cette machine est coupé (polices, images du site).
-async function ouvrir(requete, largeur = 1000, hauteur = 820) {
+// Une page sur l'interface : tout ce qui n'est pas cette machine est coupé (polices, images du site),
+// sauf la page du serveur dans l'iframe, jouée ici par un faux site : « absent » (le serveur n'est pas
+// sur le site, l'écran de l'appli revient), « pret » (la page prend la place) ou « muet » (requête
+// coupée, la page ne s'annonce jamais). `horloge` : celle de Playwright, installée avant le chargement.
+const ORIGINE_SITE = "https://cloudex.exemple.com";
+async function ouvrir(requete, largeur = 1000, hauteur = 820, site = "absent", horloge = false) {
   const page = await navigateur.newPage({ viewport: { width: largeur, height: hauteur } });
-  await page.route("**/*", (r) => (new URL(r.request().url()).hostname === "localhost" ? r.continue() : r.abort()));
+  page.pagesDuSite = [];   // les pages que le faux site a servies
+  await page.route("**/*", (r) => {
+    const demande = r.request(), adresse = new URL(demande.url());
+    if (adresse.hostname === "localhost") return r.continue();
+    if (site === "muet" || adresse.origin !== ORIGINE_SITE || demande.resourceType() !== "document") return r.abort();
+    page.pagesDuSite.push(demande.url());
+    return r.fulfill({ status: 200, contentType: "text/html; charset=utf-8",
+      body: '<!doctype html><script>parent.postMessage({ cloudex: "' + site + '" }, "*")</script>' });
+  });
+  if (horloge) await page.clock.install();
   await page.goto("http://localhost:" + port + "/" + requete);
   await page.waitForSelector("#cadre[data-vue]");
+  // Serveur absent du site : on rend la page une fois le premier état reçu (un serveur affiché porte
+  // data-jeu, l'accueil cache le cadre) et l'écran de l'appli revenu. Sans page (accueil, Sons of the
+  // Forest), l'attribut data-integre n'est jamais posé : rien à attendre.
+  if (site === "absent")
+    await page.waitForFunction(() => { const c = document.getElementById("cadre"); return (c.hidden || c.dataset.jeu) && !c.hasAttribute("data-integre"); });
   // Les actions envoyées à l'hôte, pour les relire.
   await page.evaluate(() => {
     window.actionsEnvoyees = [];
@@ -336,6 +355,84 @@ try {
     });
     verifier(nom + " : aucun petit texte en graisse maigre", r.maigres.length === 0, r.maigres.join(", "));
     verifier(nom + " : filets de 2 px", r.fins.length === 0, r.fins.join(", "));
+    await page.close();
+  }
+
+  // ---- Page du site dans l'appli : l'écran de l'appli est caché tant que la page ne s'est pas annoncée ----
+  {
+    // Où en est l'écran : l'attribut de #cadre (null : l'écran de l'appli), ce qui se voit et ce qui reçoit les clics.
+    const ecran = (page) => page.evaluate(() => ({
+      integre: document.getElementById("cadre").getAttribute("data-integre"),
+      appli: getComputedStyle(document.querySelector("#cadre > .app")).visibility,
+      vueSite: getComputedStyle(document.getElementById("vueSite")).display,
+      clics: getComputedStyle(document.getElementById("cadreSite")).pointerEvents,
+      adresse: document.getElementById("cadreSite").getAttribute("src") }));
+    // Le focus demandé sans attendre (page.focus attendrait un bouton caché) : true s'il est pris.
+    const prendFocus = (page, id) => page.evaluate((i) => { document.getElementById(i).focus(); return document.activeElement.id === i; }, id);
+    const attendre = (page, selecteur) => page.waitForSelector(selecteur, { state: "attached", timeout: 5000 }).then(() => true, () => false);
+    const PAGE_TEST = ORIGINE_SITE + "/test?appli";
+
+    // Site muet (injoignable) : l'attente, puis l'écran de l'appli au bout de 8 s (horloge de Playwright, rien n'est attendu pour de vrai).
+    let page = await ouvrir("?s=test", 1000, 820, "muet", true);
+    await attendre(page, '#cadre[data-integre="attente"]');
+    let e = await ecran(page);
+    verifier("page du site : muette, l'écran de l'appli est caché en l'attendant",
+      e.integre === "attente" && e.appli === "hidden" && e.adresse === PAGE_TEST && !(await prendFocus(page, "btnGerer")), JSON.stringify(e));
+    verifier("page du site : muette, l'iframe ne prend pas les clics pendant l'attente", e.clics === "none" && e.vueSite === "block", JSON.stringify(e));
+    await page.clock.fastForward(5000);
+    e = await ecran(page);
+    verifier("page du site : muette, l'attente dure encore au bout de 5 s", e.integre === "attente" && e.appli === "hidden", JSON.stringify(e));
+    await page.clock.fastForward(3000);
+    e = await ecran(page);
+    verifier("page du site : muette, l'écran de l'appli revient au bout de 8 s et « Gérer » prend le focus",
+      e.integre === null && e.appli === "visible" && e.vueSite === "none" && (await prendFocus(page, "btnGerer")), JSON.stringify(e));
+    await page.close();
+
+    // Serveur absent du site : l'écran de l'appli revient dès que la page le dit.
+    const depart = Date.now();
+    page = await ouvrir("?s=test");
+    const duree = Date.now() - depart;
+    e = await ecran(page);
+    verifier("page du site : serveur absent, l'écran de l'appli est là sans attendre les 8 s",
+      e.integre === null && e.appli === "visible" && duree < 6000 && page.pagesDuSite.join() === PAGE_TEST && (await prendFocus(page, "btnGerer")),
+      duree + " ms " + JSON.stringify(e) + " " + page.pagesDuSite.join());
+
+    // Absent retenu : revenir à ce serveur ne repasse pas par l'attente. Chaque changement de
+    // data-integre est noté (l'attente d'un faux site qui répond aussitôt ne se verrait pas autrement).
+    await page.evaluate(() => {
+      window.integreVus = [];
+      new MutationObserver((l) => l.forEach(() => window.integreVus.push(document.getElementById("cadre").getAttribute("data-integre"))))
+        .observe(document.getElementById("cadre"), { attributes: true, attributeFilter: ["data-integre"] });
+    });
+    const choisir = async (id, nom) => {
+      await page.evaluate((i) => window.chrome.webview.postMessage({ action: "choisir", id: i }), id);
+      await page.waitForFunction((n) => document.title.endsWith(n), nom);
+    };
+    await choisir("creatif", "Créatif");
+    await page.waitForFunction(() => window.integreVus.length >= 2, null, { timeout: 5000 }).catch(() => {});
+    const autre = await page.evaluate(() => window.integreVus.splice(0).map(String).join());
+    await choisir("test", "Test");
+    await page.waitForTimeout(200);
+    const retour = await page.evaluate(() => window.integreVus.map(String).join());
+    e = await ecran(page);
+    verifier("page du site : serveur absent retenu, y revenir ne repasse pas par l'attente",
+      autre === "attente,null" && retour === "" && e.integre === null && e.appli === "visible" && e.adresse === PAGE_TEST,
+      "autre serveur : " + autre + " ; retour : " + retour + " " + JSON.stringify(e));
+    await page.close();
+
+    // Page prête : elle prend la place de l'écran de l'appli et reçoit les clics.
+    page = await ouvrir("?s=test", 1000, 820, "pret");
+    await attendre(page, '#cadre[data-integre=""]');
+    e = await ecran(page);
+    verifier("page du site : prête, elle remplace l'écran de l'appli et reçoit les clics",
+      e.integre === "" && e.appli === "hidden" && e.vueSite === "block" && e.clics !== "none" && page.pagesDuSite.join() === PAGE_TEST, JSON.stringify(e));
+    await page.close();
+
+    // Sons of the Forest : pas de page sur le site, donc jamais d'attente (même site muet).
+    page = await ouvrir("?s=foret", 1000, 820, "muet");
+    await attendre(page, '#cadre[data-jeu="sotf"]');
+    e = await ecran(page);
+    verifier("page du site : Sons of the Forest n'en a pas, l'écran de l'appli reste", e.integre === null && e.appli === "visible" && e.adresse === null, JSON.stringify(e));
     await page.close();
   }
 } finally {
