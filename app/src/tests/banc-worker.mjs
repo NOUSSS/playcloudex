@@ -94,5 +94,52 @@ r = await appel("/reperes", { methode: "POST", corps: { id: "banc", action: "sup
 verifie("repère sans code : 401", r.statut === 401, r);
 r = await appel("/reperes", { methode: "POST", entetes: qui, corps: { id: "banc", action: "supprimer", repere: { id: idRep } } });
 verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
+// Passage de main : un repreneur dont l'appli donne des nouvelles (battement) puis se tait disparaît
+// de lui-même ; une appli d'avant, sans battement, reste candidate. L'horloge est avancée à la main.
+{
+  const vraie = Date.now;
+  let avance = 0;
+  Date.now = () => vraie() + avance;
+  const plus = (secondes) => { avance += secondes * 1000; };
+  try {
+    r = await appel("/prendre", { methode: "POST", entetes: qui, corps: { machine: "pc-a", pseudo: "A" } });
+    const j3 = r.j && r.j.jeton;
+    const signal = () => appel("/signal", { methode: "POST", entetes: qui, corps: { jeton: j3, etat: "enligne", joueurs: [] } });
+    const candidat = async () => { const e = await appel("/etat", { entetes: qui }); return e.j && e.j.hebergeur && e.j.hebergeur.passage && e.j.hebergeur.passage.candidat; };
+    r = await appel("/passer", { methode: "POST", entetes: qui, corps: { jeton: j3, actif: true } });
+    verifie("passage de main proposé", r.statut === 200 && r.j.hebergeur.passage && r.j.hebergeur.passage.candidat === null, r);
+    r = await appel("/candidater", { methode: "POST", entetes: qui, corps: { machine: "pc-b", pseudo: "B", precharge: true, battement: true } });
+    verifie("pc-b se propose", r.statut === 200 && r.j.hebergeur.passage.candidat.machine === "pc-b", r);
+    plus(40); await signal();
+    r = await appel("/candidater", { methode: "POST", entetes: qui, corps: { machine: "pc-b", pseudo: "B", maj: true, battement: true } });
+    verifie("battement accepté", r.statut === 200, r);
+    plus(40); await signal();
+    let c = await candidat();
+    verifie("repreneur qui donne des nouvelles : toujours candidat", !!c && c.machine === "pc-b", c);
+    plus(70); await signal();
+    c = await candidat();
+    verifie("repreneur muet depuis plus d'une minute : retiré", c === null, c);
+    r = await appel("/candidater", { methode: "POST", entetes: qui, corps: { machine: "pc-b", pseudo: "B", maj: true, battement: true } });
+    verifie("son battement tardif ne le réinscrit pas", r.statut === 409 && r.j.raison === "pas-candidat", r);
+    r = await appel("/candidater", { methode: "POST", entetes: qui, corps: { machine: "pc-b", pseudo: "B", precharge: true, battement: true } });
+    verifie("il peut se proposer de nouveau", r.statut === 200 && r.j.hebergeur.passage.candidat.machine === "pc-b", r);
+    plus(70);
+    r = await appel("/liberer", { methode: "POST", entetes: qui, corps: { jeton: j3, passer: true } });
+    verifie("rien n'est réservé à un repreneur disparu", r.statut === 200 && r.j.reserve === null, r);
+
+    r = await appel("/prendre", { methode: "POST", entetes: qui, corps: { machine: "pc-a", pseudo: "A" } });
+    const j4 = r.j && r.j.jeton;
+    await appel("/passer", { methode: "POST", entetes: qui, corps: { jeton: j4, actif: true } });
+    r = await appel("/candidater", { methode: "POST", entetes: qui, corps: { machine: "pc-c", pseudo: "C", precharge: true } });
+    verifie("pc-c (appli d'avant, sans battement) se propose", r.statut === 200, r);
+    plus(150); await appel("/signal", { methode: "POST", entetes: qui, corps: { jeton: j4, etat: "enligne", joueurs: [] } });
+    c = await candidat();
+    verifie("sans battement : jamais retiré", !!c && c.machine === "pc-c", c);
+    r = await appel("/liberer", { methode: "POST", entetes: qui, corps: { jeton: j4, passer: true } });
+    verifie("la place lui est réservée", r.statut === 200 && r.j.reserve && r.j.reserve.machine === "pc-c", r);
+    r = await appel("/renoncer", { methode: "POST", entetes: qui, corps: { machine: "pc-c" } });
+    verifie("pc-c renonce : plus de réserve", r.statut === 200 && r.j.reserve === null, r);
+  } finally { Date.now = vraie; }
+}
 console.log(`\n${ok} réussis, ${ko} en échec`);
 process.exit(ko ? 1 : 0);

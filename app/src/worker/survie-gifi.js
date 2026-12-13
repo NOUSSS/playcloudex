@@ -50,6 +50,7 @@ import { lireMondePalworld, especeDe } from "./palworld.js";
 
 const BAIL = 3 * 60 * 1000;        // sans signal de l'hébergeur pendant 3 min : verrou libéré
 const RESERVE = 5 * 60 * 1000;     // après un passage de main, la place est gardée 5 min au repreneur
+const CANDIDAT_MUET = 60 * 1000;  // repreneur dont l'appli donne des nouvelles (battement) : sans elles pendant 1 min, il a disparu
 const DUREE_ENVIE = 15 * 60 * 1000; // « Machin veut jouer » reste affiché 15 min (ou jusqu'à ce que quelqu'un héberge)
 const CONNUS_MAX = 200;            // pseudos vus en jeu gardés par serveur
 // Qui peut entrer (voir en tête).
@@ -2331,6 +2332,11 @@ export class Coordinateur {
     const t = Date.now();
     if (this.s.verrou && t - this.s.verrou.signal > BAIL) this.s.verrou = null;
     if (this.s.reserve && t > this.s.reserve.jusqua) this.s.reserve = null;
+    // Passage de main : un repreneur dont l'appli donne des nouvelles (battement, toutes les 10 s)
+    // et qui se tait plus d'une minute a disparu (appli fermée, PC éteint, réseau coupé). Sa
+    // candidature tombe : l'hébergeur garde le serveur allumé, et rien ne lui est réservé.
+    const pm = this.s.verrou && this.s.verrou.passage;
+    if (pm && pm.candidat && pm.candidat.bat && t - pm.candidat.vu > CANDIDAT_MUET) pm.candidat = null;
     for (const [k, e] of Object.entries(this.s.envies || {})) if (t - e.quand > DUREE_ENVIE) delete this.s.envies[k];
     const a = this.s.acces;
     if (a) {
@@ -2602,11 +2608,16 @@ export class Coordinateur {
         // réinscrire, il a pu renoncer entre-temps.
         if (corps.maj === true && !c) return json({ ok: false, raison: "pas-candidat", ...this.vue(s) }, 409);
         const pret = Number.isFinite(corps.pret) ? corps.pret : null;
+        // battement : l'appli du repreneur rappelle toutes les 10 s tant qu'elle attend (charger()
+        // retire un repreneur muet). Une appli d'avant ne l'envoie pas : elle n'est jamais retirée.
         if (c) {
+          c.vu = t;
+          if (corps.battement === true) c.bat = true;
           if (typeof corps.precharge === "boolean") c.precharge = corps.precharge;
           if (pret !== null) c.pret = pret;
         } else {
-          s.verrou.passage.candidat = { machine, pseudo: texte(corps.pseudo, 40) || "?", depuis: t, precharge: corps.precharge === true, pret: pret || 0 };
+          s.verrou.passage.candidat = { machine, pseudo: texte(corps.pseudo, 40) || "?", depuis: t, vu: t, bat: corps.battement === true,
+            precharge: corps.precharge === true, pret: pret || 0 };
         }
         await this.sauver();
         return json({ ok: true, ...this.vue(s) });

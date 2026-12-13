@@ -77,6 +77,9 @@ if [ -n "$DLL_WEBVIEW2" ]; then
     mcs -codepage:utf8 -out:/tmp/build/essai-reception.exe "$ICI/essai-reception.cs"
     mono /tmp/build/essai-reception.exe /tmp/build/Cloudex.exe 8471 "$TRAVAIL" || { kill $FAUX; exit 1; }
     kill $FAUX; rm -rf "$TRAVAIL"
+    echo "== Essai des options de test (mono)"
+    mcs -codepage:utf8 -out:/tmp/build/essai-options.exe "$ICI/essai-options.cs"
+    mono /tmp/build/essai-options.exe /tmp/build/Cloudex.exe
   fi
 fi
 echo "== Tout est bon"
