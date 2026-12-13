@@ -17,6 +17,8 @@
 //               --serveur=foret ou --apercu-sotf) ; --serveur=foret : une partie
 //               de Sons of the Forest libre ; --apercu-sotf : la même, hébergée par ce PC, jeu lancé)
 //           --publier-appli (envoie cette version de l'appli dans le cloud : mise à jour pour tous)
+//               (refusé si un fichier indispensable manque ou s'il y a nettement moins de fichiers
+//               qu'en ligne ; --moins-de-fichiers avec lui : accepte la baisse, quand elle est voulue)
 //           --serveur=<id> (serveur affiché au lancement, au lieu du dernier)
 //           cloudex://serveur/<id>[?code=<code>] (lien du bouton « Héberger » de la page d'un serveur
 //               sur le site : comme --serveur=<id>, et le code s'ajoute si ce PC ne connaît pas
@@ -115,7 +117,7 @@ namespace SurvieGifi
             {
                 try
                 {
-                    MajAppli.Publier(Program.JournalFichier);
+                    MajAppli.Publier(Program.JournalFichier, args.Contains("--moins-de-fichiers"));
                     Environment.ExitCode = 0;
                 }
                 catch (Exception ex)

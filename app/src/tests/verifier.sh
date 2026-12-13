@@ -47,5 +47,10 @@ fi
 if [ -n "$DLL_WEBVIEW2" ]; then
   echo "== Compilation du C# (mcs)"
   sh "$ICI/compiler-linux.sh" "$D" "$DLL_WEBVIEW2"
+  if command -v mono >/dev/null 2>&1; then
+    echo "== Essai des gardes de la mise à jour (mono)"
+    mcs -codepage:utf8 -out:/tmp/build/essai-majappli.exe "$ICI/essai-majappli.cs"
+    mono /tmp/build/essai-majappli.exe /tmp/build/Cloudex.exe
+  fi
 fi
 echo "== Tout est bon"
