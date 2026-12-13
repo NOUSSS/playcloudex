@@ -4587,9 +4587,13 @@ namespace SurvieGifi
         async Task MettreDeCote(bool sauvegarder)
         {
             envoiRate = passerApresEnvoi = false;
-            if (sauvegarder) await SauvegardeLocale("conflit");
+            bool gardee = !sauvegarder || await SauvegardeLocale("conflit");
             synchro.EnvoiEnAttente = false;
-            synchro.IgnorerChangements = true;
+            // Sans copie dans « sauvegardes », les changements de ce PC ne sont pas « déjà mis de côté » :
+            // le prochain démarrage les gardera lui-même (« avant-synchro ») avant de reprendre le monde du
+            // cloud, et s'arrêtera s'il n'y arrive pas non plus.
+            synchro.IgnorerChangements = gardee;
+            if (!gardee) Journal("[Appli] Le monde de ce PC reste dans le dossier du serveur : il sera gardé dans « sauvegardes » avant la prochaine synchro.");
             synchro.SauverEtat();
         }
 
@@ -4932,16 +4936,20 @@ namespace SurvieGifi
             if ((fermetureDemandee || fermerApresPassage || options.FermerApres) && !envoiRate) Close();
         }
 
-        async Task SauvegardeLocale(string prefixe)
+        // Vrai si le point de sauvegarde a bien été écrit.
+        async Task<bool> SauvegardeLocale(string prefixe)
         {
             ChangerEtat(etat, "Sauvegarde du monde sur ce PC…");
+            bool faite = false;
             try
             {
                 await Task.Run(() => SauvegarderMonde(prefixe));
+                faite = true;
                 Journal("[Appli] " + (EstSotf ? "Partie sauvegardée" : "Monde sauvegardé") + " sur ce PC.");
             }
             catch (Exception ex) { Journal("[Appli] La sauvegarde locale du monde a échoué : " + ex.Message); }
             MajDerniereSauvegarde();
+            return faite;
         }
 
         // Sauvegarde du monde sur ce PC, sans doublons (SauvegardesLocales). Minecraft : le dossier
