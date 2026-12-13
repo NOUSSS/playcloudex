@@ -61,6 +61,25 @@ r = await appel("/liberer", { methode: "POST", entetes: qui, corps: { jeton } })
 verifie("libérer", r.statut === 200, r);
 r = await appel("/etat", { entetes: qui });
 verifie("/etat : libre de nouveau", r.j && r.j.hebergeur === null, r);
+// Générations du monde : une génération sans monde ne remplace jamais une génération qui en a un.
+{
+  const h = (c) => c.repeat(64);
+  for (const c of ["a", "b", "c"]) objets.set("banc/objets/" + h(c), "x");
+  r = await appel("/prendre", { methode: "POST", entetes: qui, corps: { machine: "pc-a", pseudo: "A" } });
+  const j2 = r.j && r.j.jeton;
+  r = await appel("/monde", { methode: "POST", entetes: qui, corps: { jeton: j2, base: 0, fichiers: { "server.properties": { h: h("a"), t: 1 }, "world/level.dat": { h: h("b"), t: 1 } } } });
+  verifie("première génération publiée", r.statut === 200 && r.j.generation === 1, r);
+  r = await appel("/monde", { methode: "POST", entetes: qui, corps: { jeton: j2, base: 1, fichiers: {} } });
+  verifie("génération vide refusée", r.statut === 400 && r.j.erreur === "monde-absent", r);
+  r = await appel("/monde", { methode: "POST", entetes: qui, corps: { jeton: j2, base: 1, fichiers: { "server.properties": { h: h("a"), t: 1 } } } });
+  verifie("génération sans monde refusée", r.statut === 400 && r.j.erreur === "monde-absent", r);
+  r = await appel("/etat", { entetes: qui });
+  verifie("le monde du cloud n'a pas bougé", r.j && r.j.generation === 1, r);
+  r = await appel("/monde", { methode: "POST", entetes: qui, corps: { jeton: j2, base: 1, fichiers: { "server.properties": { h: h("a"), t: 1 }, "world/level.dat": { h: h("c"), t: 1 } } } });
+  verifie("génération suivante avec monde acceptée", r.statut === 200 && r.j.generation === 2, r);
+  r = await appel("/liberer", { methode: "POST", entetes: qui, corps: { jeton: j2 } });
+  verifie("libérer après publication", r.statut === 200, r);
+}
 // Repères (points d'intérêt entrés à la main)
 r = await appel("/reperes", { methode: "POST", entetes: qui, corps: { id: "autre", action: "ajouter", repere: { nom: "x", type: "maison", dim: "overworld", x: 1, y: 2, z: 3 } } });
 verifie("repère : mauvais serveur refusé", r.statut === 403, r);

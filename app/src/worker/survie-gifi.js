@@ -113,6 +113,12 @@ async function manquants(seau, prefixe, hashes) {
   return absents;
 }
 
+// Même règle que SynchroServeur.AUnMonde de l'appli : un dossier « world » (Minecraft), la
+// sauvegarde d'une partie de Sons of the Forest ou le Level.sav d'un monde Palworld.
+function aUnMonde(fichiers) {
+  return Object.keys(fichiers || {}).some((k) => /^world\//i.test(k) || /^monde\/SaveData\.zip$/i.test(k) || /^Level\.sav$/i.test(k));
+}
+
 function hashesDe(manifeste) {
   return new Set(Object.values((manifeste && manifeste.fichiers) || {}).map((f) => f.h));
 }
@@ -2419,6 +2425,9 @@ export class Coordinateur {
       const fichiers = corps.fichiers || {};
       if (!manifesteValide(fichiers)) { reponse = json({ ok: false, erreur: "chemins" }, 400); return; }
       const avant = s.generation ? await lireJson(this.env.SEAU, salon + "/mondes/" + s.generation + ".json") : null;
+      // Une génération sans monde ne remplace jamais une génération qui en a un : chaque PC
+      // effacerait le sien en la récupérant (dossier du serveur disparu chez celui qui publie).
+      if (avant && aUnMonde(avant.fichiers) && !aUnMonde(fichiers)) { reponse = json({ ok: false, erreur: "monde-absent" }, 400); return; }
       const connus = hashesDe(avant);
       const nouveaux = [...hashesDe({ fichiers })].filter((h) => !connus.has(h));
       const absents = await manquants(this.env.SEAU, salon + "/objets/", nouveaux);
