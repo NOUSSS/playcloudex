@@ -1378,10 +1378,14 @@ async function mortsDeGeneration(env, id, h, fichiers, g) {
         mort.quand = Math.round(Math.min(g.date, Math.max(h.date || 0, t)));
       } else mort.avant = g.date;
       if (avant) {
-        const par = Object.keys(c.k).filter((e) => c.k[e] > ((avant.k || {})[e] || 0)).sort((a, b) => (c.k[b] - ((avant.k || {})[b] || 0)) - (c.k[a] - ((avant.k || {})[a] || 0)));
-        if (par.length) mort.par = par.slice(0, 3);
-        const tueur = par.includes("player") ? tueurs.find((u) => u !== c.uuid) : null;
+        // par : combien de morts par créature (killed_by) ; le reste (chute, lave…) n'y est pas.
+        const par = {};
+        for (const e of Object.keys(c.k)) { const n = c.k[e] - ((avant.k || {})[e] || 0); if (n > 0) par[e] = n; }
+        if (Object.keys(par).length) mort.par = par;
+        const tueur = par.player ? tueurs.find((u) => u !== c.uuid) : null;
         if (tueur) mort.tueur = tueur;
+        // Plusieurs morts entre deux sauvegardes : entre « depuis » et « quand » (la dernière).
+        if (mort.n > 1 && h.date) mort.depuis = h.date;
       }
       const chemin = Object.keys(fichiers).find((x) => x.startsWith(monde + "/") && new RegExp("/(?:players/data|playerdata)/" + c.uuid + "\\.dat$", "i").test(x));
       try {

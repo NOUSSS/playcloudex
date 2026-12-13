@@ -187,7 +187,9 @@
   .morts-fiche button.ligne-mort:hover { background: var(--survol); }
   .morts-fiche .icone-progres img.coeur { width: 27px; height: 27px; }
   .morts-fiche .lieu { display: block; color: var(--texte-3); font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .morts-fiche .fois { margin-left: 8px; color: var(--cle-rose); }
+  .morts-fiche .causes { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 4px 0 2px; color: var(--texte-2); font-size: 13px; font-weight: 500; }
+  .morts-fiche .cause { display: inline-flex; align-items: center; gap: 6px; }
+  .morts-fiche .cause img { width: 16px; height: 16px; image-rendering: pixelated; }
   .morts-fiche time { color: var(--texte-3); font-size: 12px; font-weight: 500; white-space: nowrap; text-align: right; }
   .morts-fiche li.pas-fait .icone-progres img { filter: grayscale(1) brightness(.55); }
 
@@ -1694,23 +1696,37 @@
   async function chargerMorts() {
     if (cleMorts === d.generation) return;
     cleMorts = d.generation;
-    try { morts = await lire("morts"); } catch (e) { morts = { erreur: true, morts: [] }; cleMorts = null; }
+    try { [morts] = await Promise.all([lire("morts"), chargerLangue().catch(() => null)]); } catch (e) { morts = { erreur: true, morts: [] }; cleMorts = null; }
     redessiner();
     const m = /^#joueur\/(.+)$/.exec(location.hash);
     const j = m && joueurs && !joueurs.erreur && joueurs.joueurs.find((x) => x.uuid === m[1] || x.nom.replace(/^\./, "").toLowerCase() === m[1].replace(/^\./, "").toLowerCase());
     if (j) dessinerMortsFiche(j);
   }
-  const nomCreature = (id, m) => id === "player" ? (m.tueur && nomDeUuid(m.tueur) ? nomDeUuid(m.tueur).replace(/^\./, "") : "Un joueur")
+  // Comme les messages de mort du jeu : « Tué par Zombie ». Le jeu ne compte pas les morts sans
+  // créature (chute, lave, noyade…) : ce qui manque à killed_by.
+  const nomTueur = (id, m) => id === "player" ? (m.tueur && nomDeUuid(m.tueur) ? nomDeUuid(m.tueur).replace(/^\./, "") : "un joueur")
     : (langue && langue["entity.minecraft." + id]) || humain(id);
-  const causeMort = (m) => m.par ? m.par.map((x) => nomCreature(x, m)).join(", ") : m.avant ? "Cause inconnue" : "Chute, lave, noyade…";
-  const quandMort = (m) => m.avant ? "avant le " + jour(m.avant) : jour(m.quand) + " · " + heure(m.quand);
+  const SANS_CREATURE = "Chute, lave, noyade…";
+  function causesMort(m) {
+    const l = Object.entries(m.par || {}).sort((a, b) => b[1] - a[1]).map(([id, n]) => ({ id, n }));
+    const reste = (m.n || 1) - l.reduce((t, c) => t + c.n, 0);
+    if (reste > 0 && !m.avant) l.push({ id: null, n: reste });
+    return l;
+  }
+  const texteCause = (c, m) => c.id ? "Tué par " + nomTueur(c.id, m) : SANS_CREATURE;
+  const causeMort = (m) => m.avant ? "Cause inconnue" : m.n > 1 ? m.n + " morts" : texteCause(causesMort(m)[0] || { id: null }, m);
+  const quandMort = (m) => {
+    if (m.avant) return "avant le " + jour(m.avant);
+    if (m.n > 1 && m.depuis) return jour(m.depuis) === jour(m.quand) ? jour(m.quand) + " · " + heure(m.depuis) + " – " + heure(m.quand) : "du " + jour(m.depuis) + " au " + jour(m.quand);
+    return jour(m.quand) + " · " + heure(m.quand);
+  };
   const imageMc = (chemin, classe) => { const i = el("img", { src: MCASSET + versionMc() + "/assets/minecraft/textures/" + chemin + ".png", alt: "", loading: "lazy", classe }); i.onerror = () => { i.style.visibility = "hidden"; }; return i; };
+  const imageCause = (id, m) => !id ? imageMc("gui/sprites/hud/heart/container", "coeur")
+    : id === "player" ? (m.tueur && nomDeUuid(m.tueur) ? el("img", { src: skin("avatar", { nom: nomDeUuid(m.tueur), uuid: m.tueur }, 32), alt: "" }) : imageMc("item/iron_sword"))
+    : imageMc("item/" + id + "_spawn_egg");
   function iconeMort(m) {
-    const x = m.par && m.par[0];
-    const i = !x ? imageMc("gui/sprites/hud/heart/container", "coeur")
-      : x === "player" ? (m.tueur && nomDeUuid(m.tueur) ? el("img", { src: skin("avatar", { nom: nomDeUuid(m.tueur), uuid: m.tueur }, 32), alt: "" }) : imageMc("item/iron_sword"))
-      : imageMc("item/" + x + "_spawn_egg");
-    return el("span", { classe: "icone-progres", "aria-hidden": "true" }, i);
+    const c = m.n > 1 || m.avant ? null : causesMort(m)[0];
+    return el("span", { classe: "icone-progres", "aria-hidden": "true" }, imageCause(c && c.id, m));
   }
   function voirMortSurCarte(m, nom) {
     // Après le retour à la page (hashchange) : la carte doit être visible pour être cadrée.
@@ -1731,8 +1747,10 @@
     const siennes = morts.morts.filter((m) => m.uuid === j.uuid);
     const lignes = siennes.map((m) => {
       const contenu = [iconeMort(m),
-        el("span", { style: "min-width:0" }, el("b", null, causeMort(m), m.n > 1 ? el("span", { classe: "fois", texte: "× " + m.n }) : null),
-          m.pos ? el("span", { classe: "lieu", texte: (m.n > 1 ? "La dernière · " : "") + (NOMS_DIM[m.dim] || "Surface") + " · " + coordTexte(m.pos) }) : null),
+        el("span", { style: "min-width:0" }, el("b", { texte: causeMort(m) }),
+          // Plusieurs morts entre deux sauvegardes : chaque cause et son nombre, puis l'endroit de la dernière.
+          m.n > 1 ? el("span", { classe: "causes" }, causesMort(m).map((c) => el("span", { classe: "cause" }, imageCause(c.id, m), texteCause(c, m) + (c.n > 1 ? nb + "×" + nb + c.n : "")))) : null,
+          m.pos ? el("span", { classe: "lieu", texte: (m.n > 1 ? "Dernière mort : " : "") + (NOMS_DIM[m.dim] || "Surface") + " · " + coordTexte(m.pos) }) : null),
         el("time", { texte: quandMort(m) })];
       if (!m.pos) return el("li", null, el("div", { classe: "ligne-mort" }, ...contenu));
       const b = el("button", { type: "button", classe: "ligne-mort", title: "Voir sur la carte" }, ...contenu);
@@ -1894,7 +1912,7 @@
     const b = $("bulleCarte");
     if (!p) { b.hidden = true; return; }
     const titre = p.sorte === "joueur" ? el("a", { href: "#joueur/" + p.uuid, texte: p.nom }) : document.createTextNode(p.nom);
-    const detail = p.sorte === "joueur" ? "Dernière position · " : p.sorte === "repere" ? NOMS_TYPE[p.type] + " · " : p.sorte === "mort" ? causeMort(p.mort) + " · " + quandMort(p.mort) + " · " : "";
+    const detail = p.sorte === "joueur" ? "Dernière position · " : p.sorte === "repere" ? NOMS_TYPE[p.type] + " · " : p.sorte === "mort" ? (p.mort.n > 1 ? "Dernière de " + p.mort.n + " morts · " + jour(p.mort.quand) + " · " + heure(p.mort.quand) : causeMort(p.mort) + " · " + quandMort(p.mort)) + " · " : "";
     b.replaceChildren(titre, el("small", { texte: detail + coordTexte(p.pos) }));
     b.hidden = false;
     placerBulle();
@@ -2074,10 +2092,10 @@
     }
     if (cleMonde === d.generation) return;
     cleMonde = d.generation;
+    chargerMorts();
     const [p, c] = await Promise.all([lire("progres").catch(() => null), lire("carte").catch(() => null), chargerLangue()]);
     progres = p; carteDonnees = c; mondeLu = true;
     vue.ajustee = {};
-    chargerMorts();
     dessinerProgres();
     dessinerCarteTout();
     if (joueurs && !joueurs.erreur) dessinerJoueurs();
