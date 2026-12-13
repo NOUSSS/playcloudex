@@ -767,6 +767,12 @@ namespace SurvieGifi
                 {
                     if (!a.Uri.StartsWith("https://appli.survie/")) { a.Cancel = true; OuvrirLien(a.Uri); }
                 };
+                // Page du serveur dans l'appli (vue « Page », iframe) : seulement le site de Cloudex ;
+                // un autre lien qu'elle suivrait part dans le navigateur habituel (OuvrirLien filtre).
+                coeur.FrameNavigationStarting += (o, a) =>
+                {
+                    if (!PageDuSite(a.Uri)) { a.Cancel = true; OuvrirLien(a.Uri); }
+                };
                 coeur.Navigate("https://appli.survie/index.html");
             }
             catch (Exception ex)
@@ -971,6 +977,11 @@ namespace SurvieGifi
                     Close();
                     break;
             }
+        }
+
+        static bool PageDuSite(string url)
+        {
+            return url != null && (url == "about:blank" || url.StartsWith("https://cloudex.exemple.com/"));
         }
 
         void OuvrirLien(string url)

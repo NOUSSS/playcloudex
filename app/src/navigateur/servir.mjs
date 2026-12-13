@@ -1,8 +1,9 @@
 // Sert l'interface de Cloudex (app/ui) à un navigateur ordinaire, avec l'hôte factice
 // (hote-factice.js) à la place du C#. Usage : node app/src/navigateur/servir.mjs [port]
 // puis http://localhost:8137/ (?vide : écran du premier lancement) ; /refonte/ : pistes de refonte ;
-// ?jeux=A|B|C|D : variantes pour reconnaître le jeu de chaque serveur ; ?site=A|B|C : la page du
-// serveur dans l'appli (avec un relais du site sur le port 8138 qui la laisse entrer dans un iframe).
+// ?jeux=A|B|C|D : variantes pour reconnaître le jeu de chaque serveur ;
+// ?origineSite=<url> : d'où vient la vue « Page » (le vrai site ne se laisse afficher que dans l'appli,
+// il faut un relais local qui retire son frame-ancestors).
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join, dirname, extname, normalize } from "node:path";
@@ -25,11 +26,6 @@ createServer(async (req, res) => {
       res.writeHead(200, { "content-type": types[".js"] });
       return res.end(await readFile(join(ici, "jeux", "variantes.js")));
     }
-    // Prototype « la page du serveur dans l'appli » : /?site=A|B|C (variantes.js, page du site en iframe).
-    if (chemin === "/site/variantes.js") {
-      res.writeHead(200, { "content-type": types[".js"] });
-      return res.end(await readFile(join(ici, "site", "variantes.js")));
-    }
     // Pistes de refonte (prototype cliquable, aucun hôte) : /refonte/
     if (chemin === "/refonte" || chemin === "/refonte/") {
       res.writeHead(200, { "content-type": types[".html"] });
@@ -40,8 +36,7 @@ createServer(async (req, res) => {
     let corps = await readFile(fichier);
     if (extname(fichier) === ".html")
       corps = corps.toString("utf8").replace("<head>", '<head>\n<script src="/hote-factice.js"></script>'
-        + (new URL(req.url, "http://x").searchParams.get("jeux") ? '\n<script src="/jeux/variantes.js"></script>' : "")
-        + (new URL(req.url, "http://x").searchParams.get("site") ? '\n<script src="/site/variantes.js"></script>' : ""));
+        + (new URL(req.url, "http://x").searchParams.get("jeux") ? '\n<script src="/jeux/variantes.js"></script>' : ""));
     res.writeHead(200, { "content-type": types[extname(fichier)] || "application/octet-stream" });
     res.end(corps);
   } catch {

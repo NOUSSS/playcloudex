@@ -179,6 +179,17 @@
   .gerer { position: relative; }
   .gerer .ico { width: 16px; height: 16px; }
   .gerer .point { position: absolute; top: -5px; right: -5px; width: 12px; height: 12px; border: 2px solid var(--mur); }
+  /* Serveur / Page : la page publique du serveur (site cloudex-site, ?appli) dans l'appli, à la place
+     de l'écran du serveur ; le rail reste. Même dessin que le choix de l'adresse. */
+  .bascule { display: inline-flex; gap: 4px; }
+  .bascule button { height: 32px; padding: 0 12px; border: 2px solid transparent; border-radius: var(--r); background: none; color: var(--texte-2); font-weight: 600; }
+  .bascule button:hover { color: var(--texte); }
+  .bascule button[aria-pressed="true"] { border-color: var(--bord); color: var(--texte); }
+  .vue-site { position: relative; min-width: 0; min-height: 0; grid-column: 2; grid-row: 1; background: var(--mur); }
+  .vue-site iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--mur); }
+  /* Par-dessus la barre du site, qui garde 200 px pour elle (.dans-appli de site/serveur.html). */
+  .vue-site .bascule { position: absolute; z-index: 1; top: 15px; right: 16px; }
+  #cadre[data-page] > .app { grid-column: 2; grid-row: 1; visibility: hidden; }
   .fleche { width: 12px; height: 12px; margin-left: 4px; vertical-align: -1px; }
   .lib-cote { font-size: var(--t1); line-height: 16px; font-weight: 600; color: var(--texte-2); }
 
@@ -762,7 +773,9 @@
 
 <main class="app" id="app">
   <div class="outils">
-    <button id="btnPageServeur" class="lien mc-seul" hidden>Page du serveur<svg class="fleche" aria-hidden="true"><use href="#i-sortie"/></svg></button>
+    <div class="bascule mc-seul" id="basculeServeur" role="group" aria-label="Vue" hidden>
+      <button data-k="serveur" aria-pressed="true">Serveur</button><button data-k="page" aria-pressed="false" title="Joueurs, carte, classements">Page</button>
+    </div>
     <button id="btnGerer" class="bouton petit gerer"><svg class="ico" aria-hidden="true"><use href="#i-reglages"/></svg><span id="titreGerer">Gérer</span><span class="point" id="pointGerer" hidden></span></button>
   </div>
 
@@ -872,6 +885,13 @@
     </aside>
   </div>
 </main>
+
+<section class="vue-site" id="vueSite" hidden>
+  <div class="bascule" role="group" aria-label="Vue">
+    <button data-k="serveur" aria-pressed="false">Serveur</button><button data-k="page" aria-pressed="true">Page</button>
+  </div>
+  <iframe id="cadreSite" title="Page du serveur"></iframe>
+</section>
 </div>
 
 <!-- « Gérer » : ce qui sert rarement, par-dessus l'écran du serveur. -->
@@ -1760,11 +1780,42 @@
     return s.relais && java && /\.cloudex\.com$/.test(java) ? "https://" + java : "https://cloudex.exemple.com/" + s.id;
   }
 
+  // Page du serveur dans l'appli : toujours à cloudex.exemple.com/<id> (sans dépendre du relais),
+  // avec ?appli (ni logo du site ni « Héberger »). La vue « Page » reste choisie d'un serveur à
+  // l'autre, tant que le serveur affiché en a une.
+  let vuePage = false;
+  const ORIGINE_SITE = window.cloudexOrigineSite || "https://cloudex.exemple.com";   // autre origine : essais hors de l'appli (hote-factice.js)
+  const adressePage = (e) => pageServeur(e) && ORIGINE_SITE + "/" + encodeURIComponent(e.serveur.id) + "?appli";
+  function suivrePage(e) {
+    const url = adressePage(e);
+    if (!url) vuePage = false;
+    const cadre = $("cadreSite");
+    // Autre serveur : la page d'avant ne reste pas affichée sous la nouvelle.
+    if (cadre.dataset.base && cadre.dataset.base !== url) { cadre.dataset.base = ""; cadre.removeAttribute("src"); }
+    if (vuePage && url && cadre.dataset.base !== url) { cadre.dataset.base = url; cadre.src = url; }
+    $("vueSite").hidden = !vuePage;
+    if (vuePage) $("cadre").dataset.page = ""; else delete $("cadre").dataset.page;
+    for (const b of document.querySelectorAll(".bascule button")) b.setAttribute("aria-pressed", String((b.dataset.k === "page") === vuePage));
+  }
+  // Montre la page (et la fiche d'un joueur : `#joueur/<pseudo>`, sans recharger la page).
+  function montrerPage(hash) {
+    if (!etat || !adressePage(etat)) return;
+    vuePage = true;
+    suivrePage(etat);
+    const url = adressePage(etat);
+    if (hash != null) $("cadreSite").src = url + hash;
+    $("cadreSite").focus();
+  }
+  function montrerServeur() {
+    vuePage = false;
+    if (etat) suivrePage(etat);
+  }
+
   function afficherAdresses(e) {
     const page = pageServeur(e);
-    $("btnPageServeur").hidden = $("jrSite").hidden = !page;
-    $("btnPageServeur").dataset.url = $("jrSite").dataset.url = page || "";
-    $("btnPageServeur").title = page ? "Ouvrir " + page.replace(/^https:\/\//, "") + " : joueurs, classements et stuff, sans code" : "";
+    $("basculeServeur").hidden = $("jrSite").hidden = !page;
+    $("jrSite").dataset.url = page || "";
+    suivrePage(e);
     const a = e.serveur.adresses || {};
     const javaChange = e.java && a.playitJava && e.java !== a.playitJava;
     // NetherNet : l'hébergeur voit l'adresse Warden dans le journal de Geyser, elle passe avant tout.
@@ -1858,8 +1909,8 @@
       const ligne = document.createElement("button");
       ligne.className = "joueur";
       const page = pageServeur(etat);
-      ligne.title = page ? "Sa fiche sur le site" : "Voir sa fiche";
-      ligne.addEventListener("click", () => page ? envoyer({ action: "lien", url: page + "#joueur/" + nomDansLien(nom) }) : ouvrirFiche(nom));
+      ligne.title = "Voir sa fiche";
+      ligne.addEventListener("click", () => page ? montrerPage("#joueur/" + nomDansLien(nom)) : ouvrirFiche(nom));
       const b = document.createElement("span");
       b.textContent = nom.replace(/^\./, "");
       ligne.append(avatar(nom), b);
@@ -2526,7 +2577,11 @@
   $("btnCreer").addEventListener("click", ouvrirCreation);
   $("creaForm").addEventListener("submit", lancerCreation);
   $("creaAnnuler").addEventListener("click", fermerCreation);
-  for (const id of ["btnPageServeur", "jrSite"]) $(id).addEventListener("click", (ev) => { if (ev.currentTarget.dataset.url) envoyer({ action: "lien", url: ev.currentTarget.dataset.url }); });
+  $("jrSite").addEventListener("click", (ev) => { if (ev.currentTarget.dataset.url) envoyer({ action: "lien", url: ev.currentTarget.dataset.url }); });
+  for (const g of document.querySelectorAll(".bascule")) g.addEventListener("click", (ev) => {
+    const b = ev.target.closest("button");
+    if (b) b.dataset.k === "page" ? montrerPage() : montrerServeur();
+  });
   $("creaCluf").addEventListener("click", () => envoyer({ action: "lien", url: "https://aka.ms/MinecraftEULA" }));
   $("creaNom").addEventListener("input", () => {
     if (!idModifie) $("creaId").value = slug($("creaNom").value);
