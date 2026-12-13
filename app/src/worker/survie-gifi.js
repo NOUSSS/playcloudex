@@ -166,19 +166,102 @@ async function listerTout(seau, prefixe, options = {}) {
 
 // Relu au plus toutes les 30 s par instance du Worker (chaque requête de l'appli en a besoin).
 let registreEnCache = null, registreLu = 0;
+// Pour chaque registre lu « frais » (celui qu'une route va changer puis écrire) : l'empreinte
+// (etag) et le texte de ce qui a été lu. ecrireRegistre s'en sert pour ne jamais écraser ce
+// qu'une autre requête a écrit entre cette lecture et son écriture.
+const origineDe = new WeakMap();
 
+class ConflitRegistre extends Error {
+  constructor() { super("conflit du registre"); }
+}
+const refusConflit = (e) => { if (e instanceof ConflitRegistre) return json({ erreur: "conflit" }, 409); throw e; };
+// Hors des routes d'admin : rien de noté cette fois, l'appli le redit à la prochaine mise en ligne.
+const sansConflit = (promesse, defaut) => promesse.catch((e) => { if (e instanceof ConflitRegistre) return defaut; throw e; });
+
+// frais : relu dans R2, et rendu en copie privée (celui qui la change sans l'écrire ne salit pas
+// le cache des autres requêtes).
 async function lireRegistre(env, frais) {
   if (frais || !registreEnCache || Date.now() - registreLu > 30000) {
-    registreEnCache = (await lireJson(env.SEAU, REGISTRE)) || { serveurs: {} };
+    const o = await env.SEAU.get(REGISTRE);
+    const texte = o ? await o.text() : null;
+    registreEnCache = texte ? JSON.parse(texte) : { serveurs: {} };
     registreLu = Date.now();
+    if (frais) {
+      const prive = texte ? JSON.parse(texte) : { serveurs: {} };
+      origineDe.set(prive, { etag: o ? o.etag : null, texte });
+      return prive;
+    }
   }
   return registreEnCache;
 }
 
+const pareil = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// Fusion à trois : les changements de « mien » depuis « base », refaits sur « actuel », clé par
+// clé. « tables » : clés dont le contenu se fusionne lui-même clé par clé (un serveur à la fois).
+// null : les deux ont changé la même chose autrement.
+function fusion3(base, mien, actuel, tables) {
+  base = base || {}; mien = mien || {}; actuel = actuel || {};
+  const sortie = {};
+  for (const k of new Set([...Object.keys(actuel), ...Object.keys(mien)])) {
+    let v;
+    if (tables.includes(k)) {
+      v = fusion3(base[k], mien[k], actuel[k], []);
+      if (!v) return null;
+    }
+    else if (pareil(mien[k], base[k])) v = actuel[k];
+    else if (pareil(actuel[k], base[k]) || pareil(actuel[k], mien[k])) v = mien[k];
+    else return null;
+    if (v !== undefined) sortie[k] = v;
+  }
+  return sortie;
+}
+
+// Ce qu'une fusion ne doit jamais créer : deux serveurs sur le même emplacement du relais
+// (supprimés compris), avec le même sous-domaine, le même code ou la même clé playit (adresses
+// libres comprises). Ces valeurs restent en mémoire : ne jamais les journaliser.
+function doublonsRegistre(r) {
+  const vus = new Set(), doubles = [];
+  const noter = (sorte, v) => {
+    if (!v) return;
+    const c = sorte + ":" + v;
+    if (vus.has(c)) doubles.push(c);
+    vus.add(c);
+  };
+  for (const s of Object.values(r.serveurs || {})) { noter("relais", s.relais); noter("dns", s.dns); noter("code", s.code); noter("playit", s.playit); }
+  for (const s of Object.values(r.supprimes || {})) { noter("relais", s.relais); noter("playit", s.playit); }
+  for (const a of r.adressesLibres || []) noter("playit", a && a.playit);
+  return doubles;
+}
+
+const ESSAIS_REGISTRE = 4;
+
+// Écrit le registre seulement s'il est encore tel que « registre » l'a lu (onlyIf de R2). Sinon
+// les changements de « registre » sont refaits sur ce qu'il y a maintenant (sur place : la route
+// garde le même objet), et on réessaie ; ConflitRegistre si les deux ont changé la même chose.
 async function ecrireRegistre(env, registre) {
-  await env.SEAU.put(REGISTRE, JSON.stringify(registre));
-  registreEnCache = registre;
-  registreLu = Date.now();
+  for (let essai = 1; ; essai++) {
+    const origine = origineDe.get(registre);
+    const texte = JSON.stringify(registre);
+    const ecrit = await env.SEAU.put(REGISTRE, texte, origine && origine.etag ? { onlyIf: { etagMatches: origine.etag } } : undefined);
+    if (ecrit !== null) {
+      origineDe.set(registre, { etag: ecrit && ecrit.etag ? ecrit.etag : null, texte });
+      registreEnCache = JSON.parse(texte);
+      registreLu = Date.now();
+      return;
+    }
+    registreLu = 0;   // le cache de cette instance est en retard
+    const o = await env.SEAU.get(REGISTRE);
+    const texteActuel = o ? await o.text() : null;
+    const actuel = texteActuel ? JSON.parse(texteActuel) : { serveurs: {} };
+    const fusion = essai < ESSAIS_REGISTRE ? fusion3(origine.texte ? JSON.parse(origine.texte) : {}, registre, actuel, ["serveurs", "supprimes"]) : null;
+    if (!fusion) throw new ConflitRegistre();
+    const deja = doublonsRegistre(actuel).concat(doublonsRegistre(registre));
+    if (doublonsRegistre(fusion).some((d) => !deja.includes(d))) throw new ConflitRegistre();
+    for (const k of Object.keys(registre)) delete registre[k];
+    Object.assign(registre, fusion);
+    origineDe.set(registre, { etag: o ? o.etag : null, texte: texteActuel });
+  }
 }
 
 // Les codes se tapent à la main : casse, espaces et tirets ne comptent pas.
@@ -2031,7 +2114,7 @@ export default {
     }
     if (salon === "registre") return json({ erreur: "salon" }, 400);
 
-    if (url.pathname.startsWith("/admin/")) return admin ? routesAdmin(req, env, url) : json({ erreur: "admin" }, 403);
+    if (url.pathname.startsWith("/admin/")) return admin ? routesAdmin(req, env, url).catch(refusConflit) : json({ erreur: "admin" }, 403);
 
     // Le serveur de ce code : nom, adresses, clé du tunnel playit.
     if (url.pathname === "/serveur") {
@@ -2056,13 +2139,13 @@ export default {
       if (corps && corps.bedrock !== undefined) {
         const adr = adresseWarden(corps.bedrock);
         if (!adr) return json({ ok: false, erreur: "bedrock" }, 400);
-        bedrockNote = await noterBedrock(env, salon, adr);
+        bedrockNote = await sansConflit(noterBedrock(env, salon, adr), false);
       }
       let consoleNote = false;
       if (corps && corps.console !== undefined) {
         const pseudo = pseudoXbox(corps.console);
         if (!pseudo) return json({ ok: false, erreur: "console" }, 400);
-        consoleNote = await noterConsole(env, salon, pseudo);
+        consoleNote = await sansConflit(noterConsole(env, salon, pseudo), false);
       }
       const avant = derniereSynchroDns.get(salon);
       if (avant && Date.now() - avant.quand < 60000) return json({ ...avant.resultat, bedrockNote, consoleNote });
