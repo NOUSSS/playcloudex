@@ -666,6 +666,12 @@
   .fiche-tete .ligne2 .en-jeu { display: none; color: var(--ok); font-weight: 600; }
   .fiche-tete .ligne2 .en-jeu.point { color: inherit; font-weight: inherit; }
   .tuiles.six { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 16px; }
+  .partie-fiche { margin-top: 32px; }
+  .tuile .chiffre .dragon { margin-left: 8px; font-family: var(--police); font-size: 13px; font-weight: 600; color: var(--texte-2); }
+  .partie-fiche[hidden] { display: none; }
+  /* D'où viennent les infos de la fiche : discret, sous l'en-tête (choix A de nouss). */
+  .fiche-date { display: flex; align-items: center; gap: 6px; min-height: 20px; margin-top: 12px; color: var(--texte-3); font-size: 13px; font-weight: 500; cursor: help; }
+  .fiche-date svg { width: 14px; height: 14px; flex: none; }
   .tuiles.six .tuile { min-height: 92px; padding: 14px 16px; }
   .tuiles.six .chiffre { font-size: 28px; line-height: 32px; }
   /* Vie et faim comme dans le jeu : 10 cœurs, 10 cuisses (la faim se vide de gauche à droite, comme en jeu). */
@@ -992,19 +998,14 @@
       <div class="puces" id="fichePuces"></div>
     </div>
   </div>
+  <p class="fiche-date" id="ficheDate" title="Vie, inventaire, position et stats viennent de la dernière sauvegarde du monde envoyée au cloud : toutes les 15 minutes quand le serveur tourne, et à l’arrêt."></p>
   <div class="tuiles six" id="ficheTuiles"></div>
-  <div class="sous-onglets" role="tablist" aria-label="Fiche">
-    <button type="button" role="tab" id="ongletStuff" aria-selected="true"><span class="mc-seul">Stuff</span><span class="pal-seul">Équipe</span></button>
-    <button type="button" role="tab" id="ongletInventaire" aria-selected="false" class="pal-seul">Inventaire</button>
-    <button type="button" role="tab" id="ongletStats" aria-selected="false"><span class="mc-seul">Stats</span><span class="pal-seul">Paldex</span></button>
-    <button type="button" role="tab" id="ongletProgres" aria-selected="false"><span class="mc-seul">Progrès</span><span class="pal-seul">Succès</span></button>
-    <button type="button" role="tab" id="ongletMorts" aria-selected="false" class="mc-seul">Morts</button>
-  </div>
-  <div id="vueStuff"></div>
-  <div id="vueInventaire" hidden></div>
-  <div id="vueStats" hidden></div>
-  <ol class="progres progres-fiche" id="vueProgres" hidden></ol>
-  <ol class="progres morts-fiche" id="vueMorts" hidden></ol>
+  <!-- Tout à la suite, comme la page du serveur (plus d'onglets : on ne voyait pas qu'il fallait cliquer, 13/12/2026). -->
+  <section class="partie-fiche" id="partieStuff"><div class="titre"><h2><span class="mc-seul">Stuff</span><span class="pal-seul">Équipe</span></h2></div><div id="vueStuff"></div></section>
+  <section class="partie-fiche pal-seul" id="partieInventaire"><div class="titre"><h2>Inventaire</h2></div><div id="vueInventaire"></div></section>
+  <section class="partie-fiche" id="partieProgres"><div class="titre"><h2><span class="mc-seul">Progrès</span><span class="pal-seul">Succès</span><span class="nombre" id="nombreProgres"></span></h2></div><ol class="progres progres-fiche" id="vueProgres"></ol></section>
+  <section class="partie-fiche mc-seul" id="partieMorts"><div class="titre"><h2>Morts</h2></div><ol class="progres morts-fiche" id="vueMorts"></ol></section>
+  <section class="partie-fiche pal-seul" id="partieStats"><div class="titre"><h2>Paldex</h2></div><div id="vueStats"></div></section>
 </main>
 
 
@@ -1670,22 +1671,19 @@
     if (remplit) { inv.querySelectorAll(".slot").forEach((x, i) => x.style.setProperty("--i", i)); inv.classList.add("remplit"); setTimeout(() => inv.classList.remove("remplit"), 900); }
   }
 
-  function dessinerStats(j) {
-    const ligne = (k, v) => el("div", null, el("dt", { texte: k }), el("dd", { texte: v }));
-    $("vueStats").replaceChildren(el("dl", { classe: "stats-liste" },
-      ligne("Temps de jeu", heures(j.secondes || 0)), ligne("Morts", entier(j.morts)), ligne("Créatures tuées", entier(j.creatures)),
-      ligne("Joueurs tués", entier(j.joueursTues)), ligne("Distance parcourue", entier(j.km) + nb + "km"), ligne("Blocs minés", entier(j.blocsMines)),
-      ligne("Dragon de l’Ender", entier(j.dragon) + nb + "fois")));
-  }
-
   const DIMENSIONS = { overworld: "Surface", the_nether: "Nether", the_end: "End" };
   const MODES = ["Survie", "Créatif", "Aventure", "Spectateur"];
 
   // La fiche avant ses données : chaque bloc à sa taille finale (nom, puces, HUD, tuiles, inventaire
   // vide), rempli ensuite sur place. Sans joueur connu (lien direct, joueurs pas encore lus) : squelette.
-  const TUILES_FICHE = [["Temps de jeu", "var(--cle-violet)"], ["Morts", "var(--cle-rose)"], ["Créatures", "var(--cle-sarcelle)"]];
+  // Toutes les stats du joueur en tuiles (l'ancien onglet « Stats » les répétait).
+  const TUILES_FICHE = [["Temps de jeu", "var(--cle-violet)", (j) => heures(j.secondes || 0)], ["Morts", "var(--cle-rose)", (j) => entier(j.morts)],
+    ["Créatures tuées", "var(--cle-sarcelle)", (j) => entier(j.creatures)], ["Joueurs tués", "var(--cle-jaune)", (j) => entier(j.joueursTues)],
+    ["Distance", "var(--cle-bleu)", (j) => entier(j.km) + nb + "km"], ["Blocs minés", "var(--cle-vert)", (j) => entier(j.blocsMines)]];
   const tuileFiche = (titre, couleur, valeur) => el("div", { classe: "tuile", style: "--t:" + couleur }, el("h2", { texte: titre }), el("p", { classe: "chiffre" }, valeur));
-  const tuilesStats = (j) => TUILES_FICHE.map(([titre, couleur], i) => tuileFiche(titre, couleur, !j ? barre("55%") : i === 0 ? heures(j.secondes || 0) : entier(i === 1 ? j.morts : j.creatures)));
+  // Le dragon de l'Ender à côté du chiffre des créatures (sur la même ligne : la tuile garde sa hauteur).
+  const tuilesStats = (j) => TUILES_FICHE.map(([titre, couleur, f]) => tuileFiche(titre, couleur, !j ? barre("55%")
+    : j.dragon > 0 && titre === "Créatures tuées" ? [f(j), el("small", { classe: "dragon", texte: "+" + nb + (j.dragon > 1 ? j.dragon + nb + "dragons" : "dragon"), title: "Dragon de l’Ender tué " + j.dragon + nb + "fois" })] : f(j)));
   const pucesSquelette = () => [el("span", { classe: "puce squelette", "aria-hidden": "true" }, barre("44px")), el("span", { classe: "puce squelette", "aria-hidden": "true" }, barre("120px"))];
   function tuileHud() {
     const cv = el("canvas", { classe: "hud-mc", width: String(182 * 6), height: String(15 * 6), role: "img", "aria-label": "Vie, faim et niveau" });
@@ -1742,7 +1740,6 @@
     // En jeu : une puce sur PC ; sur téléphone, écrit sur cette ligne (une troisième puce ferait passer la rangée sur deux lignes).
     if (vert) $("ficheLigne").append(j.bedrock ? el("span", { classe: "en-jeu point", texte: " · " }) : "", el("span", { classe: "en-jeu", texte: "En jeu" }));
     if (vert) $("fichePuces").prepend(el("span", { classe: "puce vert", texte: "En jeu" }));
-    dessinerStats(j);
     // Progrès pas encore lus : l'onglet « Progrès » reste comme il est (chargerMonde le règle à leur
     // arrivée), au lieu de s'en aller puis de revenir.
     if (mondeLu) dessinerProgresFiche(j.uuid);
@@ -1829,15 +1826,6 @@
     c.drawImage(vert, x, y, large * e, 8 * e);
   }
 
-  function choisirOnglet(quoi) {
-    if (quoi === true) quoi = "Stuff"; else if (quoi === false) quoi = "Stats";
-    for (const n of ["Stuff", "Inventaire", "Stats", "Progres", "Morts"]) { $("onglet" + n).setAttribute("aria-selected", String(n === quoi)); $("vue" + n).hidden = n !== quoi; }
-  }
-  for (const n of ["Stuff", "Inventaire", "Stats", "Progres", "Morts"]) $("onglet" + n).addEventListener("click", () => {
-    if ($("onglet" + n).getAttribute("aria-selected") === "true") return;
-    choisirOnglet(n);
-  });
-
   // Bulle d'un objet (inventaire Minecraft, sac Palworld) : ramenée dans l'écran quand elle en
   // sortirait, par la propriété translate (l'apparition de la bulle anime déjà transform).
   function recadrerBulle(c) {
@@ -1867,9 +1855,18 @@
     return cible.length <= 40 ? cible : null;
   }
 
+  // La fiche n'est pas en direct : elle montre la dernière sauvegarde du monde envoyée au cloud.
+  function dateFiche() {
+    const t = d && d.jeu !== "sotf" && d.majMonde;
+    const icone = el("span", { "aria-hidden": "true", style: "display:contents" });
+    icone.innerHTML = '<svg viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="2" d="M8 4v4l2.5 2M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0Z"/></svg>';
+    $("ficheDate").replaceChildren(...(t ? [icone,
+      el("span", { texte: "Sauvegarde du monde " + ilYa(t, d.maintenant) })] : []));
+  }
+
   function route() {
     const cible = cibleDuLien();   // UUID, UID, ou nom (lien de l’appli)
-    if (cible && d) { choisirOnglet(true); ouvrirFiche(cible); return; }
+    if (cible && d) { ouvrirFiche(cible); return; }
     ficheOuverte = null;
     if (!$("fiche").hidden) { $("fiche").hidden = true; $("page").hidden = false; animer($("page")); document.querySelector(".onglets").hidden = false; document.documentElement.classList.remove("fiche-ouverte"); if (d) document.title = d.nom + " · Cloudex"; }
   }
@@ -1963,7 +1960,8 @@
 
   function dessinerProgresFiche(uuid) {
     const faits = faitsDe(uuid).sort((a, b) => (b[1] || 0) - (a[1] || 0));
-    $("ongletProgres").hidden = !faits.length;
+    $("partieProgres").hidden = !faits.length;
+    $("nombreProgres").textContent = faits.length ? String(faits.length) : "";
     $("vueProgres").replaceChildren(...faits.map(([id, t]) => el("li", null, caseProgres(id), el("b", { texte: titreProgres(id) }), t ? el("time", { texte: jour(t) }) : el("span"))));
   }
 
@@ -2823,7 +2821,7 @@
     const F = filtreFiche, sien = new Set((j.paldex || []).map((x) => x.toLowerCase())), cap = capturesDe(j), pos = possedesDe(j);
     const onglets = el("div", { classe: "sous-onglets", role: "tablist", "aria-label": "Pals" });
     const liste = el("ol", { classe: "paldex" });
-    const remplir = () => {
+    let remplir = () => {
       const choisis = NUMEROTES.filter((p) => correspond(p, F)), id = (p) => p.id.toLowerCase();
       // Paldex : les espèces inscrites dans son Paldex du jeu (comme la tuile) ; un pal reçu d'un autre
       // joueur n'y est pas forcément, il reste montré (pas en silhouette) puisqu'il l'a.
@@ -2835,7 +2833,20 @@
         ouvrir: (p) => ouvrirEspece(p, [j]), sansTetes: true }));
       if (!l.length) liste.append(videPaldex(F, () => dessinerPaldexFiche(j)));
     };
-    $("vueStats").replaceChildren(el("div", { classe: "pdx" }, barreFiltres(F, remplir, onglets), liste));
+    // Trois lignes, comme sur la page du serveur ; le bouton montre le reste sur place.
+    const tout = el("button", { type: "button", classe: "bouton voir-plus", hidden: true });
+    let ouvert = false;
+    const limiter = () => {
+      const cases = [...liste.children].filter((c) => c.tagName === "LI");
+      const colonnes = getComputedStyle(liste).gridTemplateColumns.split(" ").filter(Boolean).length || 1;
+      cases.forEach((c, i) => c.classList.toggle("cache", !ouvert && i >= colonnes * 3));
+      tout.hidden = ouvert || cases.length <= colonnes * 3;
+      tout.textContent = "Voir les " + cases.length + " pals";
+    };
+    tout.addEventListener("click", () => { ouvert = true; limiter(); });
+    const remplirTout = remplir;
+    remplir = () => { remplirTout(); limiter(); };
+    $("vueStats").replaceChildren(el("div", { classe: "pdx" }, barreFiltres(F, () => remplir(), onglets), liste, tout));
     remplir();
   }
 
@@ -2952,7 +2963,6 @@
     const equipe = f.equipe || [];
     const places = Array.from({ length: 5 }, (_, i) => equipe.find((p) => p.place === i));   // les 5 places de l'équipe, comme en jeu
     vue.replaceChildren(el("div", { classe: "pw" },
-      el("h3", { texte: "Équipe" }),
       equipe.length ? el("div", { classe: "pw-pals" }, places.map((p) => (p ? cartePal(p) : el("div", { classe: "pw-pal pw-panneau libre", texte: "Place libre" }))))
         : el("p", { classe: "vide", texte: "Aucun pal dans l’équipe." }),
       (f.meilleurs || []).length ? el("h3", { texte: "Ses meilleurs pals" }) : null,
@@ -3102,6 +3112,7 @@
     // Premier état d'un serveur d'un autre jeu que prévu : les squelettes prennent sa forme.
     if (premier && !joueurs && (forme.jeu || "minecraft") !== (d.jeu || "minecraft")) { squelettesJoueurs(); squelettesMonde(); }
     dessinerEtat();
+    dateFiche();
     if (joueurs) dessinerJoueurs();
     chargerJoueurs();
   }

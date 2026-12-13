@@ -152,7 +152,7 @@ for (const chemin of ["/test", "/pal"]) {
   verifie("Minecraft, joueur introuvable (lien direct) : pas de squelette", propre(r), r);
   await fermer(p);
   p = await ouvrir("/test#joueur/" + uuid(2));
-  await p.locator("#ongletStats").click();
+  await p.locator("#vueMorts").scrollIntoViewIfNeeded();
   await p.evaluate((u) => { location.hash = "#joueur/" + u; }, uuid(99));
   await p.waitForTimeout(600);
   r = await fiche(p);
@@ -160,7 +160,7 @@ for (const chemin of ["/test", "/pal"]) {
   await capture(p, "015-fiche-introuvable-minecraft");
   await p.evaluate((u) => { location.hash = "#joueur/" + u; }, uuid(2));
   await p.waitForTimeout(900);
-  r = await p.evaluate(() => ({ nom: document.querySelector("#ficheNom").textContent, onglets: !!document.querySelector("#fiche .sous-onglets").offsetParent, corps: !!document.querySelector("#ficheCorps img") && !!document.querySelector("#ficheCorps").offsetParent, cases: document.querySelectorAll("#vueStuff .slot").length }));
+  r = await p.evaluate(() => ({ nom: document.querySelector("#ficheNom").textContent, onglets: !!document.querySelector("#partieStuff").offsetParent && !!document.querySelector("#ficheDate").offsetParent, corps: !!document.querySelector("#ficheCorps img") && !!document.querySelector("#ficheCorps").offsetParent, cases: document.querySelectorAll("#vueStuff .slot").length }));
   verifie("puis une vraie fiche : elle revient entière", r.nom === "Kenzo" && r.onglets && r.corps && r.cases > 30, r);
   await fermer(p);
   p = await ouvrir("/pal#joueur/" + "1".repeat(32));
@@ -339,7 +339,7 @@ for (const chemin of ["/test", "/pal"]) {
       await p.evaluate((u) => { location.hash = "#joueur/" + u; }, KENZO);
       await p.waitForTimeout(900);
       r = await p.evaluate(() => ({ bloc: !!(document.querySelector("#ficheAbsente") || {}).offsetParent, tete: !!document.querySelector("#fiche .fiche-tete").offsetParent, retour: !!document.querySelector("#fiche .retour").offsetParent,
-        onglets: !!document.querySelector("#fiche .sous-onglets").offsetParent, nom: document.querySelector("#ficheNom").textContent }));
+        onglets: !!document.querySelector("#partieStuff").offsetParent && !!document.querySelector("#ficheDate").offsetParent, nom: document.querySelector("#ficheNom").textContent }));
       verifie("joueur introuvable puis un vrai joueur : la fiche revient entière", absent === "retour,ficheAbsente" && !r.bloc && r.tete && r.retour && r.onglets && r.nom === "Kenzo", { absent, ...r });
     }
     await fermer(p);
@@ -375,7 +375,7 @@ for (const largeur of [390, 360]) {
   const stats = await p.evaluate(() => [...document.querySelectorAll(".pw-stats dd")].filter((x) => x.scrollWidth > x.clientWidth).map((x) => x.textContent));
   verifie(largeur + " px, Palworld, stats d'un pal : aucune ne sort de sa case", !stats.length, stats);
   if (largeur === 390) await capture(p, "024-palworld-stats", ".pw-stats");
-  await p.locator("#ongletInventaire").click();
+  await p.locator("#vueInventaire").scrollIntoViewIfNeeded();
   await p.mouse.move(1, 1);   // la souris ne reste pas au-dessus d'une case (sa bulle se montrerait aussi)
   await p.waitForTimeout(300);
   const parRangee = await p.evaluate(() => { const c = [...document.querySelectorAll(".pw-sac .pw-case")], y = c[0].getBoundingClientRect().top; return c.filter((x) => x.getBoundingClientRect().top === y).length; });
