@@ -514,6 +514,15 @@ namespace SurvieGifi
             }
             catch { }
         }
+
+        // Le serveur passe devant les programmes ordinaires du PC (priorité « Supérieure à la
+        // normale ») : l'hôte joue souvent sur le même PC, et son jeu ne doit pas faire attendre les
+        // autres joueurs. Pas « Haute » : elle passerait aussi devant Windows.
+        public static void Prioriser(Process p)
+        {
+            try { p.PriorityClass = ProcessPriorityClass.AboveNormal; }
+            catch { }
+        }
     }
 
     // Appels à l'API de playit.gg (mêmes routes que l'agent officiel 1.0.10).
@@ -774,6 +783,11 @@ namespace SurvieGifi
         List<Dictionary<string, object>> joueursPalworld = new List<Dictionary<string, object>>();
         DateTime prochainPalworld, palworldDepuis;
         bool palworldEnCours;
+        MesurePalworld mesurePalworld;         // tenue du serveur pendant cet hébergement (null : pas encore prêt)
+        DemarrageRapide.Lancement demarrageRapide;   // Paper : lancé avec le cache de Java, ou en l'enregistrant
+        string jvmLance;                       // réglages de Java de ce lancement (les mêmes pour fabriquer le cache)
+        string DossierAot { get { return Path.Combine(Path.GetDirectoryName(Ici.Manifeste), "aot"); } }
+        DateTime prochaineMesurePalworld;
         bool EstPalworld { get { return actuel != null && actuel.Palworld; } }
 
         // Ce qu'affiche un serveur arrêté qu'on vient d'afficher.
@@ -4037,10 +4051,16 @@ namespace SurvieGifi
             catch (Exception ex) { Journal("[Appli] Réglages de MCXboxBroadcast pas vérifiés : " + ex.Message); }
 
             int go = MemoireJavaGo();
+            string jvm = "-Xms" + Math.Max(1, go - 2) + "G -Xmx" + go + "G " + Performances.ArgumentsJava;
+            demarrageRapide = null;
+            try { demarrageRapide = DemarrageRapide.Preparer(Ici.Dossier, DossierAot, Chemins.Java, jvm); }
+            catch (Exception ex) { Journal("[Appli] Démarrage rapide pas préparé : " + ex.Message); }
+            if (demarrageRapide != null && demarrageRapide.Note != null) Journal("[Appli] Lancement de Paper : " + demarrageRapide.Note + ".");
+            jvmLance = jvm;
             var infos = new ProcessStartInfo(Chemins.Java,
-                "-Xms" + Math.Max(1, go - 2) + "G -Xmx" + go + "G " + Performances.ArgumentsJava + " -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 " +
+                jvm + " -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 " +
                 Consoles.ArgumentsJava(Ici.Dossier, port) +
-                "-Dterminal.jline=false -Dterminal.ansi=false -jar server.jar --nogui")
+                "-Dterminal.jline=false -Dterminal.ansi=false " + (demarrageRapide != null ? demarrageRapide.Arguments : "-jar server.jar") + " --nogui")
             {
                 WorkingDirectory = Ici.Dossier,
                 UseShellExecute = false,
@@ -4067,6 +4087,7 @@ namespace SurvieGifi
             }
             serveur = p;
             GroupeProcessus.Rattacher(p);
+            GroupeProcessus.Prioriser(p);
             entreeServeur = new StreamWriter(p.StandardInput.BaseStream, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
             // Ligne vide : absorbe un éventuel BOM déjà écrit par Process.StandardInput,
             // sinon la première vraie commande (« stop ») n'est pas reconnue.
@@ -4402,6 +4423,7 @@ namespace SurvieGifi
             serveur = p;
             entreeServeur = null;
             GroupeProcessus.Rattacher(p);
+            GroupeProcessus.Prioriser(p);
             p.BeginOutputReadLine();
             p.BeginErrorReadLine();
             EmpecherVeille(true);
@@ -4445,6 +4467,8 @@ namespace SurvieGifi
                         return;
                     }
                     Journal("[Appli] Serveur Palworld prêt (version " + (Json.Texte(info, "version") ?? "?") + ").");
+                    mesurePalworld = new MesurePalworld();
+                    prochaineMesurePalworld = DateTime.Now.AddSeconds(MesurePalworld.SecondesEntreMesures);
                     aEteEnLigne = true;
                     prochaineSynchro = DateTime.Now.Add(IntervalleEnvois());
                     prochainPalworld = DateTime.Now.AddSeconds(5);
@@ -4456,6 +4480,15 @@ namespace SurvieGifi
                 }
                 prochainPalworld = DateTime.Now.AddSeconds(10);
                 if (etat != Etat.EnLigne) return;
+                var mesure = mesurePalworld;
+                if (mesure != null && DateTime.Now >= prochaineMesurePalworld)
+                {
+                    prochaineMesurePalworld = DateTime.Now.AddSeconds(MesurePalworld.SecondesEntreMesures);
+                    var metriques = await Task.Run(() => api.Lire("metrics", 3000));
+                    if (n != lancement || serveur == null) return;
+                    string ligne = metriques == null ? null : mesure.Noter(metriques);
+                    if (ligne != null) Journal("[Appli] " + ligne);
+                }
                 var liste = await Task.Run(() => api.Joueurs());
                 if (liste == null || n != lancement || serveur == null) return;
                 joueursPalworld = liste;
@@ -5338,12 +5371,25 @@ namespace SurvieGifi
             adresseJava = bedrockHote = bedrockPort = null;
             playitEtat = "";
             Journal(prevu ? "[Appli] Serveur arrêté." : "[Appli] Le serveur s'est arrêté tout seul (code " + code + ").");
+            // Paper lancé sans paperclip (démarrage rapide) et arrêté avant d'être prêt : après deux
+            // fois, retour au lancement habituel pour cette version de Paper.
+            if (!prevu && !aEteEnLigne && demarrageRapide != null)
+            {
+                DemarrageRapide.NoterEchec(demarrageRapide, "arrêté avant d'être prêt (code " + code + ")");
+                demarrageRapide = null;
+            }
 
             string fin = !prevu ? "Le serveur s'est arrêté tout seul : regarde la console."
                 : arretAutoFait ? "Arrêté tout seul : personne n'y jouait depuis " + MinutesServeurVide + " minutes."
                 : "Serveur arrêté.";
             arretAutoFait = false;
             apiPalworld = null;
+            if (mesurePalworld != null)
+            {
+                string bilan = mesurePalworld.Bilan();
+                if (bilan != null) Journal("[Appli] " + bilan);
+                mesurePalworld = null;
+            }
             if (EstPalworld && jeton != null && !perdu && !Palworld.SavesEntiers(Ici.Dossier))
             {
                 // Arrêt brutal en pleine écriture : un .sav tronqué ne doit jamais remplacer le monde du
@@ -5388,7 +5434,25 @@ namespace SurvieGifi
                 if (aEteEnLigne) await SauvegardeLocale("auto");
                 ChangerEtat(Etat.Arrete, fin);
             }
+            FabriquerCacheJava();
             if ((fermetureDemandee || fermerApresPassage || options.FermerApres) && !envoiRate) Close();
+        }
+
+        // Après un hébergement qui a enregistré ce que Paper charge : le cache du démarrage rapide se
+        // fabrique en tâche de fond (une dizaine de secondes de calcul, priorité basse). Fermer l'appli
+        // l'interrompt sans dommage : il se fera après le prochain hébergement.
+        async void FabriquerCacheJava()
+        {
+            var l = demarrageRapide;
+            demarrageRapide = null;
+            if (l == null || l.Configuration == null) return;
+            string dossier = Ici.Dossier, jvm = jvmLance;
+            try
+            {
+                string note = await Task.Run(() => DemarrageRapide.Fabriquer(dossier, Chemins.Java, jvm, l));
+                if (note != null) Journal("[Appli] " + char.ToUpper(note[0]) + note.Substring(1) + ".");
+            }
+            catch (Exception ex) { Journal("[Appli] Cache de démarrage rapide pas fabriqué : " + ex.Message); }
         }
 
         // Vrai si le point de sauvegarde a bien été écrit.
