@@ -1,5 +1,10 @@
 if (!crypto.subtle.timingSafeEqual) crypto.subtle.timingSafeEqual = (a, b) => { const x = new Uint8Array(a.buffer ? a.buffer.slice(a.byteOffset, a.byteOffset + a.byteLength) : a), y = new Uint8Array(b.buffer ? b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) : b); if (x.length !== y.length) throw new TypeError("longueurs"); let d = 0; for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i]; return d === 0; };
 // Banc en mémoire pour le Worker survie-gifi : R2 et Durable Objects factices, aucun réseau.
+// crypto.DigestStream (propre aux Workers) : l'empreinte de tout ce qui y passe.
+if (!crypto.DigestStream) crypto.DigestStream = class extends WritableStream {
+  constructor(algo) { const morceaux = []; let fini; const digest = new Promise((r) => { fini = r; });
+    super({ write(m) { morceaux.push(m); }, async close() { fini(await crypto.subtle.digest(algo, Buffer.concat(morceaux))); } }); this.digest = digest; }
+};
 const [, , chemin] = process.argv;
 const mod = await import(chemin);
 const W = mod.default, Coordinateur = mod.Coordinateur;
@@ -237,6 +242,68 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
     r = await appel("/renoncer", { methode: "POST", entetes: qui, corps: { machine: "pc-c" } });
     verifie("pc-c renonce : plus de réserve", r.statut === 200 && r.j.reserve === null, r);
   } finally { Date.now = vraie; }
+}
+// Envoi par différence (/objet/<sha>/difference) : le Worker refait une région depuis la version
+// d'avant et les seuls secteurs changés, et ne range que ce dont le sha256 est le bon.
+{
+  const { gzipSync, gunzipSync } = await import("node:zlib");
+  const { createHash, randomBytes } = await import("node:crypto");
+  const sha = (o) => createHash("sha256").update(o).digest("hex");
+  const S = 4096;
+  const empreintes = (o) => Buffer.concat(Array.from({ length: Math.ceil(o.length / S) }, (_, i) => createHash("sha256").update(o.subarray(i * S, (i + 1) * S)).digest().subarray(0, 8)));
+  const morceaux = (o, liste) => { const t = Buffer.alloc(4 + 4 * liste.length); t.writeUInt32BE(liste.length, 0); liste.forEach((i, k) => t.writeUInt32BE(i, 4 + 4 * k));
+    return gzipSync(Buffer.concat([t, ...liste.map((i) => o.subarray(i * S, (i + 1) * S))])); };
+  const envoi = async (methode, cible, base, taille, corps) => {
+    const rep = await W.fetch(new Request("https://banc/objet/" + cible + "/difference", { method: methode, body: corps,
+      headers: { ...qui, "x-base": base, "x-taille": String(taille), "content-type": "application/octet-stream" } }), env, {});
+    return { statut: rep.status, j: await rep.json().catch(() => null) };
+  };
+  const ancien = randomBytes(64 * S), hAncien = sha(ancien);
+  // Nouvelle version : deux secteurs changés, deux ajoutés.
+  const nouveau = Buffer.concat([ancien, randomBytes(2 * S)]); randomBytes(S).copy(nouveau, 3 * S); randomBytes(S).copy(nouveau, 10 * S);
+  const hNouveau = sha(nouveau);
+  r = await envoi("POST", hNouveau, hAncien, nouveau.length, empreintes(nouveau));
+  verifie("différence : version d'avant absente → 404 base (l'appli envoie tout)", r.statut === 404 && r.j.erreur === "base", r);
+  objets.set("banc/objets/" + hAncien, new Uint8Array(gzipSync(ancien)));
+  r = await envoi("POST", hNouveau, hAncien, nouveau.length, empreintes(nouveau).subarray(8));
+  verifie("différence : empreintes de la mauvaise longueur refusées", r.statut === 400, r);
+  r = await envoi("POST", hNouveau, hAncien, nouveau.length, empreintes(nouveau));
+  verifie("différence : seuls les secteurs changés ou ajoutés sont demandés", r.statut === 200 && JSON.stringify(r.j.manquants) === "[3,10,64,65]", r);
+  const demandes = r.j.manquants;
+  r = await envoi("PUT", hNouveau, hAncien, nouveau.length, morceaux(nouveau, [10, 3, 64, 65]));
+  verifie("différence : secteurs dans le désordre refusés", r.statut === 400 && !objets.has("banc/objets/" + hNouveau), r);
+  const faux = Buffer.from(nouveau); faux[10 * S] ^= 1;
+  r = await envoi("PUT", hNouveau, hAncien, nouveau.length, morceaux(faux, demandes));
+  verifie("différence : fichier refait au mauvais sha256 → 422, rien de rangé", r.statut === 422 && r.j.erreur === "difference" && !objets.has("banc/objets/" + hNouveau), r);
+  r = await envoi("PUT", hNouveau, hAncien, nouveau.length, morceaux(nouveau, demandes));
+  const range = objets.get("banc/objets/" + hNouveau);
+  verifie("différence : région refaite, rangée en gzip comme un envoi entier", r.statut === 200 && r.j.secteurs === 4 && !!range && sha(gunzipSync(range)) === hNouveau, r);
+  verifie("différence : la version d'avant n'a pas bougé", sha(gunzipSync(objets.get("banc/objets/" + hAncien))) === hAncien);
+  r = await envoi("POST", hNouveau, hAncien, nouveau.length, empreintes(nouveau));
+  verifie("différence : déjà dans le cloud → rien à envoyer", r.statut === 200 && r.j.deja === true, r);
+  // Plus court que la version d'avant, dernier secteur incomplet.
+  const court = Buffer.from(ancien.subarray(0, 10 * S + 100)); randomBytes(50).copy(court, 10 * S + 10);
+  const hCourt = sha(court);
+  r = await envoi("POST", hCourt, hAncien, court.length, empreintes(court));
+  verifie("différence : fichier raccourci, seul le dernier bout est demandé", r.statut === 200 && JSON.stringify(r.j.manquants) === "[10]", r);
+  r = await envoi("PUT", hCourt, hAncien, court.length, morceaux(court, [10]));
+  verifie("différence : fichier raccourci refait", r.statut === 200 && sha(gunzipSync(objets.get("banc/objets/" + hCourt))) === hCourt, r);
+  r = await envoi("PUT", sha(Buffer.from("x")), hAncien, 1e9, morceaux(court, [10]));
+  verifie("différence : taille hors bornes refusée", r.statut === 400, r);
+  // Plusieurs à la fois : deux reconstructions au plus, les autres refusées tout de suite (429, l'appli
+  // réessaie), jamais mises en attente sur une autre requête (workerd les couperait). Puis tout repasse.
+  const lot = Array.from({ length: 6 }, () => { const o = Buffer.from(ancien); randomBytes(S).copy(o, 7 * S); return o; });
+  const lentGet = SEAU.get; SEAU.get = async (k) => { await new Promise((ok) => setTimeout(ok, 30)); return lentGet(k); };
+  const reps = await Promise.all(lot.map((o) => envoi("PUT", sha(o), hAncien, o.length, morceaux(o, [7]))));
+  SEAU.get = lentGet;
+  const statuts = reps.map((x) => x.statut);
+  verifie("différence : six de front, deux refaites et les autres refusées « occupe »", statuts.filter((x) => x === 200).length === 2
+    && reps.every((x) => x.statut === 200 || (x.statut === 429 && x.j.erreur === "occupe")), statuts);
+  const encore = [];
+  for (const o of lot) encore.push((await envoi("PUT", sha(o), hAncien, o.length, morceaux(o, [7]))).statut);
+  verifie("différence : les places se libèrent, chacune passe ensuite", encore.every((x) => x === 200) && lot.every((o) => objets.has("banc/objets/" + sha(o))), encore);
+  const appli = await W.fetch(new Request("https://banc/objet/" + hNouveau + "/difference", { method: "POST", headers: { "x-admin": "admin-test", "x-salon": "appli", "x-base": hAncien, "x-taille": "1" }, body: "" }), env, {});
+  verifie("différence : jamais pour les fichiers de l'appli", appli.status === 400, appli.status);
 }
 console.log(`\n${ok} réussis, ${ko} en échec`);
 process.exit(ko ? 1 : 0);
