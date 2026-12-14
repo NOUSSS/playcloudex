@@ -4307,6 +4307,8 @@ namespace SurvieGifi
             consolesInstallees = Consoles.Installee(Ici.Dossier);
             try { Consoles.Regler(Ici.Dossier); }
             catch (Exception ex) { Journal("[Appli] Réglages de MCXboxBroadcast pas vérifiés : " + ex.Message); }
+            try { if (PluginCloudex.Installer(Ici.Dossier)) Journal("[Appli] Plugin Cloudex (repères en jeu) mis dans le serveur."); }
+            catch (Exception ex) { Journal("[Appli] Plugin Cloudex pas installé : " + ex.Message); }
 
             int go = MemoireJavaGo();
             string jvm = "-Xms" + Math.Max(1, go - 2) + "G -Xmx" + go + "G " + Performances.ArgumentsJava;
@@ -4329,6 +4331,7 @@ namespace SurvieGifi
                 StandardOutputEncoding = Encoding.UTF8,
                 StandardErrorEncoding = Encoding.UTF8
             };
+            PluginCloudex.Variables(infos, actuel);
             var p = new Process { StartInfo = infos, EnableRaisingEvents = true };
             p.OutputDataReceived += (o, a) => { if (a.Data != null) LigneServeur(a.Data); };
             p.ErrorDataReceived += (o, a) => { if (a.Data != null) LigneServeur(a.Data); };

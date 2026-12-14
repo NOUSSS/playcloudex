@@ -79,6 +79,12 @@ Pendant que tu héberges :
   - La case en bas de la fenêtre envoie des commandes au serveur
     (say salut, op Pseudo, whitelist add Pseudo…).
 
+Dans le jeu (Minecraft) :
+  - /reperes liste les repères du serveur (ceux du site), avec leurs
+    coordonnées. Clique sur une ligne pour copier ses coordonnées.
+  - /repere ajouter Ma base note l'endroit où tu es : il apparaît aussi
+    sur le site. Clique ensuite sur une icône pour lui en donner une.
+
 RÉGLAGES
 --------
 "Gérer" ouvre les réglages du serveur. L'onglet "Réglages" change deux

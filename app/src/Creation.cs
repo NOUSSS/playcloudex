@@ -1444,13 +1444,21 @@ namespace SurvieGifi
         // lancer : Geyser doit suivre chaque version de Bedrock (26.60 le 27/10/2026 ; NetherNet
         // par Warden demande aussi un Geyser récent), et ViaVersion la version de Java que vise
         // Geyser. Les nouveaux fichiers partent au cloud avec le monde. Renvoie les plugins remplacés.
+        // Serveur aux plugins de Cloudex (Geyser ou ViaVersion), qui ne garde pas ses versions : ni
+        // « test » (Paper seul) ni un serveur marqué Garder.
+        public static bool AMettreAJour(string dossier)
+        {
+            string plugins = Path.Combine(dossier, "plugins");
+            if (File.Exists(Path.Combine(plugins, Garder))) return false;
+            var connus = Geyser.Select(p => p[1]).Concat(Via.Select(p => p + ".jar"));
+            return connus.Any(n => File.Exists(Path.Combine(plugins, n)));
+        }
+
         public static List<string> MettreAJour(string dossier, Action<string, long, long> progression, CancellationToken annulation)
         {
             var faits = new List<string>();
             string plugins = Path.Combine(dossier, "plugins");
-            if (File.Exists(Path.Combine(plugins, Garder))) return faits;
-            var connus = Geyser.Select(p => p[1]).Concat(Via.Select(p => p + ".jar"));
-            if (!connus.Any(n => File.Exists(Path.Combine(plugins, n)))) return faits;
+            if (!AMettreAJour(dossier)) return faits;
             foreach (var p in DerniersEnCache())
             {
                 string chemin = Path.Combine(dossier, p.Fichier);
@@ -1470,6 +1478,52 @@ namespace SurvieGifi
                 faits.Add(chunky.Nom + " (pré-génération du monde)");
             }
             return faits;
+        }
+    }
+
+    // Plugin Paper maison (app/src/plugin, compilé par son construire.sh) : les repères du serveur
+    // dans le jeu (/reperes, /repere ajouter). Il voyage dans l'exe (ressource « Cloudex.jar ») et
+    // part dans plugins\ avant chaque lancement, là où l'appli met à jour les autres plugins. Il
+    // parle au Worker avec le code du serveur, que l'appli lui passe au lancement (Variables) :
+    // jamais écrit dans le monde, qui voyage chez chacun.
+    static class PluginCloudex
+    {
+        public const string Fichier = @"plugins\Cloudex.jar";
+
+        static byte[] Jar()
+        {
+            using (var flux = typeof(PluginCloudex).Assembly.GetManifestResourceStream("Cloudex.jar"))
+            {
+                if (flux == null) return null;
+                var m = new MemoryStream();
+                flux.CopyTo(m);
+                return m.ToArray();
+            }
+        }
+
+        // Met le plugin de cette version de l'appli dans le serveur. true : fichier posé ou remplacé.
+        public static bool Installer(string dossier)
+        {
+            if (!Plugins.AMettreAJour(dossier)) return false;
+            byte[] jar = Jar();
+            if (jar == null) return false;
+            string chemin = Path.Combine(dossier, Fichier.Replace('\\', Path.DirectorySeparatorChar));
+            if (File.Exists(chemin) && File.ReadAllBytes(chemin).SequenceEqual(jar)) return false;
+            File.WriteAllBytes(chemin + ".tmp", jar);
+            if (File.Exists(chemin)) File.Delete(chemin);
+            File.Move(chemin + ".tmp", chemin);
+            return true;
+        }
+
+        // Ce que le plugin lit au démarrage (variables d'environnement de Java).
+        public static void Variables(ProcessStartInfo infos, InfosServeur s)
+        {
+            if (s == null || string.IsNullOrEmpty(s.Code) || string.IsNullOrEmpty(Connexion.Url)) return;
+            infos.EnvironmentVariables["CLOUDEX_WORKER"] = Connexion.Url;
+            infos.EnvironmentVariables["CLOUDEX_CODE"] = s.Code;
+            infos.EnvironmentVariables["CLOUDEX_SERVEUR"] = s.Id;
+            infos.EnvironmentVariables["CLOUDEX_NOM"] = s.Nom ?? s.Id;
+            infos.EnvironmentVariables["CLOUDEX_SITE"] = "https://cloudex.exemple.com/" + s.Id;
         }
     }
 
