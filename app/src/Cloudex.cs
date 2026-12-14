@@ -595,10 +595,14 @@ namespace SurvieGifi
             }
             string erreur = c.Lignes.LastOrDefault(l => l.Contains(" ERROR ") || l.Contains(" WARN "));
             // Sans l'en-tête de la ligne (date, niveau, module) : « …: Failed to run the control channel… ».
-            if (erreur != null) erreur = erreur.Substring(Math.Max(0, erreur.IndexOf(": ", StringComparison.Ordinal) + 2));
+            if (erreur != null)
+            {
+                int i = erreur.IndexOf("rathole::client: ", StringComparison.Ordinal);
+                if (i >= 0) erreur = erreur.Substring(i + 17);
+            }
             string detail = erreur != null ? " (« " + Court(erreur, 100) + " »)" : "";
-            bool refus = c.Lignes.Any(l => (l.Contains(" ERROR ") || l.Contains(" WARN "))
-                && Regex.IsMatch(l, "(?i)token|auth|handshake|noise|decrypt|service .* not"));
+            // Seulement ce que rathole dit d'un jeton ou d'une clé refusés (pas un flux coupé en route).
+            bool refus = erreur != null && Regex.IsMatch(erreur, "(?i)decrypt|invalid token|token .*(invalid|mismatch)|service .* (not exist|not found)|unknown service");
             if (refus)
                 return R("refus", "L'adresse refuse ce PC.", "Son réglage n'est plus le bon" + detail + ".",
                     "Préviens l'admin : il doit refaire l'adresse de ce serveur.");
@@ -668,7 +672,7 @@ namespace SurvieGifi
             try
             {
                 var infos = new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -Command \"" +
-                    "foreach($c in 'AntiVirusProduct','FirewallProduct'){Get-CimInstance -Namespace root/SecurityCenter2 -ClassName $c -ErrorAction SilentlyContinue | ForEach-Object displayName}\"")
+                    "[Console]::OutputEncoding=[Text.Encoding]::UTF8;foreach($c in 'AntiVirusProduct','FirewallProduct'){Get-CimInstance -Namespace root/SecurityCenter2 -ClassName $c -ErrorAction SilentlyContinue | ForEach-Object displayName}\"")
                 {
                     UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
                     StandardOutputEncoding = Encoding.UTF8
@@ -6092,8 +6096,12 @@ namespace SurvieGifi
                         Ui(() =>
                         {
                             if (rathole != p) return;
-                            if (souciAdresse != null) Journal("[playit] Adresse : le souci est réglé.");
-                            souciAdresse = null;
+                            if (souciAdresse != null)
+                            {
+                                Journal("[playit] Adresse : le souci est réglé.");
+                                souciAdresse = null;
+                                Signal();
+                            }
                             if (udpSeul) { EnvoyerEtat(); return; }
                             adresseJava = adresse;
                             if (Creation.NetherNet && annonce != annonceBedrock)
@@ -6114,20 +6122,28 @@ namespace SurvieGifi
                 // Pas de canal au bout de 30 s, ou rathole fermé : diagnostic du PC (ce qui cloche, pourquoi,
                 // quoi faire), montré à l'hôte et envoyé au cloud pour les autres.
                 string exe = Chemins.Rathole;
+                // Un canal établi (Java sans Bedrock) : les joueurs Java passent, rien à diagnostiquer.
+                // Un diagnostic à la fois (fermeture avant les 30 s, « Revérifier »).
+                int diagEnCours = 0;
                 Action diagnostiquer = () => Task.Run(() =>
                 {
-                    if (pret || jeton.IsCancellationRequested) return;
-                    var constat = DiagnosticAdresse.Mesurer(hote, (int)portRelais, (int)java, exe, p, lignes);
-                    var res = DiagnosticAdresse.Conclure(constat, (int)portRelais);
-                    Ui(() =>
+                    if (pret || canaux > 0 || jeton.IsCancellationRequested) return;
+                    if (Interlocked.Exchange(ref diagEnCours, 1) == 1) return;
+                    try
                     {
-                        if (rathole != p || pret || jeton.IsCancellationRequested) return;
-                        souciAdresse = res;
-                        Journal("[playit] Diagnostic de l'adresse (" + res.Code + ") : " + res.Probleme + " " + res.Raison + " À faire : " + res.Solution);
-                        foreach (var l in constat.Lignes.Skip(Math.Max(0, constat.Lignes.Count - 5))) Journal("[playit] rathole : " + l);
-                        InfoPlayit("erreur", res.Probleme);
-                        Signal();
-                    });
+                        var constat = DiagnosticAdresse.Mesurer(hote, (int)portRelais, (int)java, exe, p, lignes);
+                        var res = DiagnosticAdresse.Conclure(constat, (int)portRelais);
+                        Ui(() =>
+                        {
+                            if (rathole != p || pret || jeton.IsCancellationRequested) return;
+                            souciAdresse = res;
+                            Journal("[playit] Diagnostic de l'adresse (" + res.Code + ") : " + res.Probleme + " " + res.Raison + " À faire : " + res.Solution);
+                            foreach (var l in constat.Lignes.Skip(Math.Max(0, constat.Lignes.Count - 5))) Journal("[playit] rathole : " + l);
+                            InfoPlayit("erreur", res.Probleme);
+                            Signal();
+                        });
+                    }
+                    finally { Interlocked.Exchange(ref diagEnCours, 0); }
                 });
                 p.Exited += (o, e) =>
                 {
@@ -6135,6 +6151,9 @@ namespace SurvieGifi
                     {
                         if (rathole == p && !jeton.IsCancellationRequested)
                         {
+                            // Fermé, même après s'être connecté (antivirus en route) : plus aucun canal.
+                            pret = false;
+                            canaux = 0;
                             InfoPlayit("erreur", "L'adresse s'est coupée : relance le serveur, ou préviens l'admin si ça dure.");
                             diagnostiquer();
                         }
