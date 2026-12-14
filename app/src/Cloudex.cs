@@ -801,6 +801,8 @@ namespace SurvieGifi
         static readonly Regex Quitte = new Regex(@"^(?:System chat: )?([A-Za-z0-9_.]{1,16}) left the game$");
         static readonly Regex Pret = new Regex(@"^Done \(");
         static readonly Regex Sauvegardee = new Regex(@"^(?:System chat: )?Saved the game$");
+        // Ce qu'écrit Paper pour un « save-all flush » : caché de la console quand c'est l'écriture régulière (EcrireMonde).
+        static readonly Regex LignesEcriture = new Regex(@"^(?:System chat: )?(?:Saving the game|Saved the game|Saving all chunkholders|Saved \d+ block chunks)");
         // Geyser inscrit chez Warden (NetherNet) : l'adresse que tapent les joueurs Bedrock. Geyser 2.12.1
         // écrit « Registered with the external signaling service. Players can join at https://… (instance …). ».
         static readonly Regex AdresseWarden = new Regex(@"^(?:Registered with the external signaling service\. )?Players can join at (?:https://)?([A-Za-z0-9.-]+)(?::(\d+))?/? \(instance");
@@ -925,6 +927,11 @@ namespace SurvieGifi
         long progFait, progTotal;
         DateTime derniereProg;
         DateTime prochainSignal, prochainSondage, prochaineSynchro, prochaineMaj, prochainEssaiEnvoi;
+        // Écriture régulière du monde sur le disque (Minecraft, quelqu'un joue) : une coupure de
+        // courant ne perd plus que les 2 dernières minutes au lieu de 5 (écriture de Paper) ; à la
+        // relance, l'appli envoie ce qui est sur le disque (Rattraper).
+        DateTime prochaineEcriture, silenceEcriture;
+        const int MinutesEntreEcritures = 2;
         bool signalEnCours, sondageEnCours, synchroEnCours, activite;
         TaskCompletionSource<bool> attenteSauvegarde;
 
@@ -2823,7 +2830,10 @@ namespace SurvieGifi
             if (EstPalworld && serveur != null && apiPalworld != null && !palworldEnCours && t >= prochainPalworld) SurveillerPalworld();
             SurveillerVide(t);
             SuivrePreGeneration(t);
-            if (etat == Etat.EnLigne && jeton != null && !passage && t >= prochaineSynchro)
+            if (!EstSotf && !EstPalworld && etat == Etat.EnLigne && !synchroEnCours && joueurs.Count > 0 && t >= prochaineEcriture) EcrireMonde();
+            // Pas d'envoi tant que la dernière écriture régulière n'a pas fini de répondre : son « Saved the
+            // game » serait pris pour celui de l'envoi (EnvoyerEnJeu), qui copierait pendant l'écriture.
+            if (etat == Etat.EnLigne && jeton != null && !passage && t >= prochaineSynchro && t >= silenceEcriture)
             {
                 if (EstSotf) EnvoyerPartie();
                 else SynchroPeriodique();
@@ -4398,7 +4408,7 @@ namespace SurvieGifi
                 consoleConnexion = new Dictionary<string, object> { { "lien", cc.Groups[1].Value }, { "code", cc.Groups[2].Value } };
                 EnvoyerEtat();
             }
-            Journal(ligne);
+            if (!(DateTime.Now < silenceEcriture && LignesEcriture.IsMatch(corps))) Journal(ligne);
             TraiterLigneConsoles(corps);
             bool tunnel = actuel != null && actuel.Tunnel && !options.SansPlayit || options.TestAnnonce != null;
             if (ligne.Contains("is a loopback address which only accepts connections") && tunnel)
@@ -5129,6 +5139,16 @@ namespace SurvieGifi
 
         // ---------------------------------------------------------------- envoi du monde au cloud
 
+        // « save-all flush » sans l'afficher : Paper écrit tout le monde sur le disque, tout de suite.
+        void EcrireMonde()
+        {
+            prochaineEcriture = DateTime.Now.AddMinutes(MinutesEntreEcritures);
+            if (serveur == null || serveur.HasExited || entreeServeur == null) return;
+            silenceEcriture = DateTime.Now.AddSeconds(30);
+            try { entreeServeur.WriteLine("save-all flush"); }
+            catch { }
+        }
+
         // Toutes les 15 min.
         async void SynchroPeriodique()
         {
@@ -5362,6 +5382,7 @@ namespace SurvieGifi
             try
             {
                 while (synchroEnCours) await Task.Delay(500);   // un envoi périodique déjà parti : il compte aussi
+                while (DateTime.Now < silenceEcriture) await Task.Delay(500);   // écriture régulière en cours (EcrireMonde)
                 if (etat != Etat.EnLigne || !transfert) return;
                 await EnvoyerEnJeu();
                 long generation = synchro.Local != null ? synchro.Local.Generation : 0;
