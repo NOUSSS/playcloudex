@@ -6127,6 +6127,7 @@ namespace SurvieGifi
                     WorkingDirectory = Chemins.PlayitDir
                 };
                 var p = new Process { StartInfo = infos, EnableRaisingEvents = true };
+                Action diagnostiquer = null;
                 DataReceivedEventHandler lire = (o, e) =>
                 {
                     if (e.Data == null) return;
@@ -6163,17 +6164,22 @@ namespace SurvieGifi
                         Task.Run(() => SynchroDns(code));
                     }
                     else if (ligne.Contains(" ERROR ") || ligne.Contains(" WARN "))
+                    {
                         JournalUi("[playit] Adresse : " + ligne.Substring(Math.Max(0, ligne.IndexOf(": ", StringComparison.Ordinal) + 2)));
+                        // rathole se plaint : diagnostic tout de suite, sans attendre les 30 s (3 s de grâce
+                        // pour un raté passager suivi d'un canal établi).
+                        if (!pret && diagnostiquer != null) Task.Delay(3000).ContinueWith(_ => diagnostiquer());
+                    }
                 };
                 p.OutputDataReceived += lire;
                 p.ErrorDataReceived += lire;
-                // Pas de canal au bout de 30 s, ou rathole fermé : diagnostic du PC (ce qui cloche, pourquoi,
+                // Pas de canal au bout de 30 s, erreur de rathole, ou rathole fermé : diagnostic du PC (ce qui cloche, pourquoi,
                 // quoi faire), montré à l'hôte et envoyé au cloud pour les autres.
                 string exe = Chemins.Rathole;
                 // Un canal établi (Java sans Bedrock) : les joueurs Java passent, rien à diagnostiquer.
                 // Un diagnostic à la fois (fermeture avant les 30 s, « Revérifier »).
                 int diagEnCours = 0;
-                Action diagnostiquer = () => Task.Run(() =>
+                diagnostiquer = () => Task.Run(() =>
                 {
                     if (pret || canaux > 0 || jeton.IsCancellationRequested) return;
                     if (Interlocked.Exchange(ref diagEnCours, 1) == 1) return;

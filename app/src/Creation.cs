@@ -883,6 +883,9 @@ namespace SurvieGifi
         // déjà mise à la main dans spigot.yml (jusqu'à 32767) est gardée.
         public const int DisparitionObjets = 30000;
 
+        // Écriture automatique du monde par Paper, en ticks (2 min ; 5 min par défaut).
+        public const int EcritureMonde = 2400;
+
         static readonly string[] NosPlugins = { "geyser", "floodgate", "viaversion", "viabackwards", "viarewind", "chunky" };
 
         static bool SeulementNosPlugins(string dossier)
@@ -961,6 +964,26 @@ namespace SurvieGifi
                     File.WriteAllText(spigot, y.Texte(), new UTF8Encoding(false));
                     faits.Add("objets au sol gardés " + (DisparitionObjets / 1200) + " min au lieu de " +
                         (int.TryParse(v, out actuel) && actuel > 0 ? Math.Round(actuel / 1200.0, 1) + " min" : v));
+                }
+            }
+            // Écriture automatique du monde toutes les 2 min au lieu de 5 (bukkit.yml, en ticks ; les
+            // mondes de Paper suivent cette valeur tant que leur auto-save-interval reste « default »).
+            // Une coupure de courant chez l'hôte ne perd plus que les 2 dernières minutes : à la relance,
+            // l'appli envoie ce qui est sur le disque. Paper écrit par petits morceaux, sans à-coup ni
+            // message dans le chat. Une valeur plus courte déjà mise à la main est gardée.
+            string bukkit = Path.Combine(dossier, "bukkit.yml");
+            if (File.Exists(bukkit))
+            {
+                string avant = File.ReadAllText(bukkit, Encoding.UTF8);
+                var y = new ConfigYaml(avant);
+                const string cle = "ticks-per/autosave";
+                int actuel;
+                string v = y.Valeur(cle);
+                if (v != null && (!int.TryParse(v, out actuel) || actuel <= 0 || actuel > EcritureMonde))
+                {
+                    y.Regler(cle, EcritureMonde.ToString());
+                    File.WriteAllText(bukkit, y.Texte(), new UTF8Encoding(false));
+                    faits.Add("monde écrit sur le disque toutes les " + (EcritureMonde / 1200) + " min");
                 }
             }
             if (PreGeneration.Regler(dossier)) faits.Add("Chunky réglé pour la pré-génération du monde");
