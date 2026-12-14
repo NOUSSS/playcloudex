@@ -525,6 +525,194 @@ namespace SurvieGifi
         }
     }
 
+    // Diagnostic du PC quand l'adresse (relais) ne se connecte pas : l'hôte lit ce qui cloche, pourquoi
+    // et quoi faire, sans qu'on fouille son PC. Constat (essais réseau) d'abord, conclusion ensuite :
+    // Conclure ne touche pas au réseau (essai mono sans réseau).
+    static class DiagnosticAdresse
+    {
+        public class Constat
+        {
+            public bool ExePresent = true, ExeVivant = true;
+            public int CodeSortie;                          // si l'exe s'est arrêté
+            public bool Internet = true;                    // le cloud (HTTPS) répond
+            public bool PortControle = true, PortJava = true;   // TCP vers le relais, depuis Cloudex
+            public string Vpn;                              // nom d'une carte de VPN active, ou null
+            public string Antivirus;                        // antivirus ou pare-feu autre que celui de Windows, ou null
+            public List<string> Lignes = new List<string>();    // dernières lignes de rathole
+        }
+
+        public class Resultat
+        {
+            public string Code, Probleme, Raison, Solution;
+            public Dictionary<string, object> Vue()
+            {
+                return new Dictionary<string, object> { { "code", Code }, { "probleme", Probleme }, { "raison", Raison }, { "solution", Solution } };
+            }
+        }
+
+        // Où autoriser rathole.exe : l'antivirus installé s'il y en a un autre que celui de Windows.
+        static string Autoriser(Constat c)
+        {
+            return "Autorise rathole.exe dans " + (c.Antivirus ?? "Sécurité Windows > Historique de protection");
+        }
+
+        // Ce que lisent les autres joueurs (appli, tuile de la page du serveur) : la cause, en court.
+        public static readonly Dictionary<string, string> PourLesAutres = new Dictionary<string, string>
+        {
+            { "exe", "antivirus" }, { "internet", "plus d'internet" }, { "vpn", "VPN actif" },
+            { "port", "pare-feu ou box" }, { "relais", "connexion filtrée" }, { "refus", "adresse à refaire" },
+            { "arret", "rathole.exe arrêté" }, { "filtre", "antivirus ou pare-feu" },
+        };
+
+        static Resultat R(string code, string probleme, string raison, string solution)
+        {
+            return new Resultat { Code = code, Probleme = probleme, Raison = raison, Solution = solution };
+        }
+
+        // Du plus sûr au plus probable. Peu de texte : le problème, sa cause, quoi faire.
+        public static Resultat Conclure(Constat c, int portControle)
+        {
+            string av = c.Antivirus ?? "L'antivirus";
+            if (!c.ExePresent)
+                return R("exe", "rathole.exe a disparu.", av + " l'a sans doute mis en quarantaine.",
+                    Autoriser(c) + ", puis relance le serveur.");
+            if (!c.Internet && !c.PortJava && !c.PortControle)
+                return R("internet", "Ce PC n'a plus internet.", "Ni le cloud ni l'adresse ne répondent.",
+                    "Vérifie le Wi-Fi ou le câble, puis relance le serveur.");
+            if (!c.PortControle)
+            {
+                if (c.Vpn != null)
+                    return R("vpn", "Le VPN bloque l'adresse.", "« " + c.Vpn + " » est actif sur ce PC.",
+                        "Coupe le VPN, puis relance le serveur.");
+                if (c.PortJava)
+                    return R("port", "L'adresse est bloquée sur ce PC (port " + portControle + ").",
+                        (c.Antivirus != null ? c.Antivirus + ", un pare-feu" : "Un pare-feu, un antivirus") + " ou ta box bloque ce port.",
+                        Autoriser(c) + ", ou teste en partage de connexion du téléphone.");
+                return R("relais", "L'adresse ne répond pas depuis ce PC.",
+                    c.Internet ? "Internet marche : ta box, ton fournisseur ou un pare-feu la bloque."
+                               : "La connexion de ce PC est filtrée.",
+                    "Teste en partage de connexion du téléphone : si ça marche, c'est ta box. Sinon, préviens l'admin.");
+            }
+            string erreur = c.Lignes.LastOrDefault(l => l.Contains(" ERROR ") || l.Contains(" WARN "));
+            // Sans l'en-tête de la ligne (date, niveau, module) : « …: Failed to run the control channel… ».
+            if (erreur != null)
+            {
+                int i = erreur.IndexOf("rathole::client: ", StringComparison.Ordinal);
+                if (i >= 0) erreur = erreur.Substring(i + 17);
+            }
+            string detail = erreur != null ? " (« " + Court(erreur, 100) + " »)" : "";
+            // Seulement ce que rathole dit d'un jeton ou d'une clé refusés (pas un flux coupé en route).
+            bool refus = erreur != null && Regex.IsMatch(erreur, "(?i)decrypt|invalid token|token .*(invalid|mismatch)|service .* (not exist|not found)|unknown service");
+            if (refus)
+                return R("refus", "L'adresse refuse ce PC.", "Son réglage n'est plus le bon" + detail + ".",
+                    "Préviens l'admin : il doit refaire l'adresse de ce serveur.");
+            if (!c.ExeVivant)
+                return R("arret", "rathole.exe s'est arrêté (code " + c.CodeSortie + ").",
+                    "L'adresse est joignable : " + av.Substring(0, 1).ToLowerInvariant() + av.Substring(1) + " l'a peut-être fermé" + detail + ".",
+                    "Relance le serveur. Si ça recommence : " + Autoriser(c).Substring(0, 1).ToLowerInvariant() + Autoriser(c).Substring(1) + ".");
+            return R("filtre", "rathole.exe est bloqué sur ce PC.",
+                "L'adresse répond à Cloudex mais pas à rathole.exe : " + (c.Antivirus ?? "un antivirus ou un pare-feu") + " le filtre" + detail + ".",
+                Autoriser(c) + ", puis relance le serveur.");
+        }
+
+        static string Court(string s, int n)
+        {
+            s = s.Trim();
+            return s.Length <= n ? s : s.Substring(0, n) + "…";
+        }
+
+        // Essais réseau (quelques secondes au plus) : hors du fil de l'interface.
+        public static Constat Mesurer(string hote, int portControle, int portJava, string exe, Process p, IEnumerable<string> lignes)
+        {
+            var c = new Constat();
+            c.ExePresent = File.Exists(exe);
+            try { c.ExeVivant = p != null && !p.HasExited; if (!c.ExeVivant && p != null) c.CodeSortie = p.ExitCode; }
+            catch { c.ExeVivant = false; }
+            if (lignes != null) lock (lignes) c.Lignes = lignes.ToList();
+            var controle = Task.Run(() => Joindre(hote, portControle));
+            var java = Task.Run(() => Joindre(hote, portJava));
+            var internet = Task.Run(() => Internet());
+            c.PortControle = controle.Result;
+            c.PortJava = java.Result;
+            c.Internet = internet.Result;
+            c.Vpn = VpnActif();
+            c.Antivirus = AutresProtections();
+            return c;
+        }
+
+        public static bool Joindre(string hote, int port)
+        {
+            try
+            {
+                using (var t = new System.Net.Sockets.TcpClient())
+                {
+                    var a = t.BeginConnect(hote, port, null, null);
+                    if (!a.AsyncWaitHandle.WaitOne(6000)) return false;
+                    t.EndConnect(a);
+                    return t.Connected;
+                }
+            }
+            catch { return false; }
+        }
+
+        static bool Internet()
+        {
+            try
+            {
+                var u = new Uri(Connexion.Url);
+                return Joindre(u.Host, u.Port);
+            }
+            catch { return false; }
+        }
+
+        // Antivirus et pare-feu déclarés au Centre de sécurité de Windows, sauf ceux de Microsoft
+        // (PowerShell : pas de référence à System.Management). null : aucun, ou lecture impossible.
+        static string AutresProtections()
+        {
+            try
+            {
+                var infos = new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -Command \"" +
+                    "[Console]::OutputEncoding=[Text.Encoding]::UTF8;foreach($c in 'AntiVirusProduct','FirewallProduct'){Get-CimInstance -Namespace root/SecurityCenter2 -ClassName $c -ErrorAction SilentlyContinue | ForEach-Object displayName}\"")
+                {
+                    UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
+                    StandardOutputEncoding = Encoding.UTF8
+                };
+                using (var p = Process.Start(infos))
+                {
+                    var lecture = p.StandardOutput.ReadToEndAsync();
+                    if (!p.WaitForExit(8000)) { try { p.Kill(); } catch { } return null; }
+                    return AutresQueWindows(lecture.Result);
+                }
+            }
+            catch { return null; }
+        }
+
+        public static string AutresQueWindows(string sortie)
+        {
+            var noms = (sortie ?? "").Split('\r', '\n').Select(l => l.Trim())
+                .Where(l => l.Length > 0 && !Regex.IsMatch(l, "(?i)windows|microsoft"))
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            return noms.Count == 0 ? null : string.Join(", ", noms);
+        }
+
+        static readonly Regex NomVpn = new Regex("(?i)vpn|wireguard|nordlynx|openvpn|tap-windows|wintun|warp|mullvad|surfshark|cyberghost|windscribe|hide\\.me|proton");
+
+        static string VpnActif()
+        {
+            try
+            {
+                foreach (var n in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (n.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up) continue;
+                    if (NomVpn.IsMatch(n.Description ?? "") || NomVpn.IsMatch(n.Name ?? ""))
+                        return string.IsNullOrEmpty(n.Name) ? n.Description : n.Name;
+                }
+            }
+            catch { }
+            return null;
+        }
+    }
+
     // Appels à l'API de playit.gg (mêmes routes que l'agent officiel 1.0.10).
     static class Playit
     {
@@ -669,6 +857,9 @@ namespace SurvieGifi
         readonly List<string> aEnvoyer = new List<string>();
 
         Process serveur, playitd, rathole;
+        string erreurAdresse;                      // dernière erreur de l'adresse (playit ou relais), pour l'hôte
+        DiagnosticAdresse.Resultat souciAdresse;   // l'adresse (relais) ne se connecte pas : ce qui cloche chez l'hôte
+        Action diagnostiquerAdresse;               // refait le diagnostic du lancement en cours (« Revérifier »)
         StreamWriter entreeServeur;
         bool aEteEnLigne, fermetureDemandee, fermetureForcee;
         int port = 25005;
@@ -1091,6 +1282,9 @@ namespace SurvieGifi
                     alerte = null;
                     EnvoyerEtat();
                     break;
+                case "diagnostic":
+                    if (diagnostiquerAdresse != null) diagnostiquerAdresse();
+                    break;
                 case "commande":
                     EnvoyerCommande(texte);
                     break;
@@ -1213,7 +1407,7 @@ namespace SurvieGifi
             {
                 // muet : plus de signal depuis 1 min (coupure, plantage) ; le cloud libère au bout de 3 min.
                 long signal = Json.Nombre(h, "signal");
-                hebergeur = new Dictionary<string, object> { { "pseudo", Json.Texte(h, "pseudo") }, { "etat", Json.Texte(h, "etat") }, { "avancement", Json.Dico(h, "avancement") },
+                hebergeur = new Dictionary<string, object> { { "pseudo", Json.Texte(h, "pseudo") }, { "etat", Json.Texte(h, "etat") }, { "avancement", Json.Dico(h, "avancement") }, { "souci", Json.Dico(h, "souci") },
                     { "muet", signal > 0 && Json.Nombre(distant, "maintenant") - signal > SecondesHoteMuet * 1000 } };
                 listeJoueurs = Json.Textes(h, "joueurs").ToArray();
                 debut = Json.Texte(h, "etat") == "enligne" ? Json.Nombre(h, "depuis") : 0;
@@ -1279,6 +1473,8 @@ namespace SurvieGifi
                     } },
                 { "progression", progTexte == null ? null : new Dictionary<string, object> { { "texte", progTexte }, { "fait", progFait }, { "total", progTotal } } },
                 { "alerte", alerte },
+                { "souciAdresse", mode == "moi" && souciAdresse != null ? souciAdresse.Vue() : null },
+                { "erreurAdresse", mode == "moi" && (etat == Etat.Demarrage || etat == Etat.EnLigne) ? erreurAdresse : null },
                 { "envoiRate", envoiRate },
                 { "maj", majEnCours },
                 { "plugins", pluginsEnRetard == null ? null : pluginsEnRetard.ToArray() },
@@ -1377,6 +1573,7 @@ namespace SurvieGifi
             joueurs.Clear();
             adresseJava = bedrockHote = bedrockPort = null;
             playitEtat = "";
+            erreurAdresse = null;
             pluginsEnRetard = null;
             consolesInstallees = false;
             consoleCompte = consoleAlerte = null;
@@ -2367,6 +2564,9 @@ namespace SurvieGifi
             Ui(() =>
             {
                 if (etatTunnel != null) playitEtat = etatTunnel;
+                // Une erreur de l'adresse (antivirus, exe manquant…) reste affichée à l'hôte jusqu'au
+                // prochain état de l'adresse : la ligne de détail ne se voit plus pendant l'hébergement.
+                if (etatTunnel != null) erreurAdresse = etatTunnel == "erreur" ? message : null;
                 Journal("[playit] " + message);
                 if (etat == Etat.Demarrage || etat == Etat.EnLigne) detail = message;
                 EnvoyerEtat();
@@ -2815,6 +3015,9 @@ namespace SurvieGifi
                 corps["avancement"] = new Dictionary<string, object> {
                     { "texte", progTexte.TrimEnd('…', '.', ' ') },
                     { "part", progTotal > 0 ? Math.Round(Math.Min(100.0, progFait * 100.0 / progTotal)) : 0.0 } };
+            // Diagnostic de l'adresse : les autres PC et la page du serveur disent pourquoi c'est injoignable.
+            if (souciAdresse != null)
+                corps["souci"] = new Dictionary<string, object> { { "code", souciAdresse.Code }, { "texte", DiagnosticAdresse.PourLesAutres[souciAdresse.Code] } };
             try
             {
                 var r = await Task.Run(() => Nuage.Appeler("POST", "/signal", corps, null, null, 15000));
@@ -4086,6 +4289,7 @@ namespace SurvieGifi
             nxsDepuis = DateTime.Now;
             annonceEnAttente = nxsRessaye = nxsEchec = annonceDonnee = false;
             playitEtat = "";
+            erreurAdresse = null;
             aEteEnLigne = false;
             debutEnLigne = 0;
             activite = false;
@@ -4439,6 +4643,7 @@ namespace SurvieGifi
             adresseJava = bedrockHote = bedrockPort = null;
             lancement++;
             playitEtat = "";
+            erreurAdresse = null;
             aEteEnLigne = false;
             debutEnLigne = 0;
             activite = false;
@@ -5514,6 +5719,7 @@ namespace SurvieGifi
             joueurs.Clear();
             adresseJava = bedrockHote = bedrockPort = null;
             playitEtat = "";
+            erreurAdresse = null;
             Journal(prevu ? "[Appli] Serveur arrêté." : "[Appli] Le serveur s'est arrêté tout seul (code " + code + ").");
             // Paper lancé sans paperclip (démarrage rapide) et arrêté avant d'être prêt : après deux
             // fois, retour au lancement habituel pour cette version de Paper.
@@ -5863,6 +6069,8 @@ namespace SurvieGifi
                 catch { }
             }
             playitd = rathole = null;
+            souciAdresse = null;
+            diagnostiquerAdresse = null;
         }
 
         // ---------------------------------------------------------------- relais (VPS + rathole)
@@ -5909,6 +6117,7 @@ namespace SurvieGifi
 
                 int canaux = 0;
                 bool pret = false;
+                var lignes = new List<string>();   // dernières lignes de rathole, pour le diagnostic
                 var infos = new ProcessStartInfo(Chemins.Rathole, "--client \"" + fichierToml + "\"")
                 {
                     UseShellExecute = false,
@@ -5922,6 +6131,11 @@ namespace SurvieGifi
                 {
                     if (e.Data == null) return;
                     string ligne = Ansi.Replace(e.Data, "");
+                    lock (lignes)
+                    {
+                        lignes.Add(ligne);
+                        if (lignes.Count > 20) lignes.RemoveAt(0);
+                    }
                     // Le canal de chaque service (Java, Bedrock) établi : les joueurs peuvent passer.
                     if (ligne.Contains("Control channel established") && Interlocked.Increment(ref canaux) == (udpSeul ? 1 : 2) && !pret)
                     {
@@ -5930,6 +6144,12 @@ namespace SurvieGifi
                         Ui(() =>
                         {
                             if (rathole != p) return;
+                            if (souciAdresse != null)
+                            {
+                                Journal("[playit] Adresse : le souci est réglé.");
+                                souciAdresse = null;
+                                Signal();
+                            }
                             if (udpSeul) { EnvoyerEtat(); return; }
                             adresseJava = adresse;
                             if (Creation.NetherNet && annonce != annonceBedrock)
@@ -5947,12 +6167,44 @@ namespace SurvieGifi
                 };
                 p.OutputDataReceived += lire;
                 p.ErrorDataReceived += lire;
+                // Pas de canal au bout de 30 s, ou rathole fermé : diagnostic du PC (ce qui cloche, pourquoi,
+                // quoi faire), montré à l'hôte et envoyé au cloud pour les autres.
+                string exe = Chemins.Rathole;
+                // Un canal établi (Java sans Bedrock) : les joueurs Java passent, rien à diagnostiquer.
+                // Un diagnostic à la fois (fermeture avant les 30 s, « Revérifier »).
+                int diagEnCours = 0;
+                Action diagnostiquer = () => Task.Run(() =>
+                {
+                    if (pret || canaux > 0 || jeton.IsCancellationRequested) return;
+                    if (Interlocked.Exchange(ref diagEnCours, 1) == 1) return;
+                    try
+                    {
+                        var constat = DiagnosticAdresse.Mesurer(hote, (int)portRelais, (int)java, exe, p, lignes);
+                        var res = DiagnosticAdresse.Conclure(constat, (int)portRelais);
+                        Ui(() =>
+                        {
+                            if (rathole != p || pret || jeton.IsCancellationRequested) return;
+                            souciAdresse = res;
+                            Journal("[playit] Diagnostic de l'adresse (" + res.Code + ") : " + res.Probleme + " " + res.Raison + " À faire : " + res.Solution);
+                            foreach (var l in constat.Lignes.Skip(Math.Max(0, constat.Lignes.Count - 5))) Journal("[playit] rathole : " + l);
+                            InfoPlayit("erreur", res.Probleme);
+                            Signal();
+                        });
+                    }
+                    finally { Interlocked.Exchange(ref diagEnCours, 0); }
+                });
                 p.Exited += (o, e) =>
                 {
                     Ui(() =>
                     {
                         if (rathole == p && !jeton.IsCancellationRequested)
+                        {
+                            // Fermé, même après s'être connecté (antivirus en route) : plus aucun canal.
+                            pret = false;
+                            canaux = 0;
                             InfoPlayit("erreur", "L'adresse s'est coupée : relance le serveur, ou préviens l'admin si ça dure.");
+                            diagnostiquer();
+                        }
                     });
                 };
                 Ui(() =>
@@ -5966,8 +6218,10 @@ namespace SurvieGifi
                         p.Start();
                         GroupeProcessus.Rattacher(p);
                         rathole = p;
+                        diagnostiquerAdresse = diagnostiquer;
                         p.BeginOutputReadLine();
                         p.BeginErrorReadLine();
+                        Task.Delay(30000).ContinueWith(_ => diagnostiquer());
                     }
                     catch (Exception ex)
                     {

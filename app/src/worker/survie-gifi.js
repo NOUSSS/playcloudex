@@ -1197,6 +1197,7 @@ async function vuePublique(env, id, s) {
       joueurs: Array.isArray(h.joueurs) ? h.joueurs.slice(0, 100).map((j) => texteCourt(j, 40)) : [],
       passage: h.passage ? { depuis: nombreOuNull(h.passage.depuis), candidat: c ? texteCourt(c.pseudo, 40) : null } : null,
       avancement: h.avancement && h.etat !== "enligne" ? { texte: texteCourt(h.avancement.texte, 40), part: nombreOuNull(h.avancement.part) || 0 } : null,
+      souci: h.souci && h.souci.texte ? { code: texteCourt(h.souci.code, 20), texte: texteCourt(h.souci.texte, 120) } : null,
     } : null,
     reserve: v.reserve ? { pseudo: texteCourt(v.reserve.pseudo, 40), jusqua: nombreOuNull(v.reserve.jusqua) } : null,
     coupure: v.coupure && !h ? { pseudo: texteCourt(v.coupure.pseudo, 40), quand: nombreOuNull(v.coupure.quand), envoi: nombreOuNull(v.coupure.envoi) } : null,
@@ -2655,7 +2656,7 @@ export class Coordinateur {
       parQui: s.parQui,
       hebergeur: v ? {
         machine: v.machine, pseudo: v.pseudo, depuis: v.depuis, signal: v.signal,
-        etat: v.etat, joueurs: v.joueurs, avancement: v.avancement || null,
+        etat: v.etat, joueurs: v.joueurs, avancement: v.avancement || null, souci: v.souci || null,
         passage: v.passage ? { depuis: v.passage.depuis, candidat: v.passage.candidat } : null,
       } : null,
       reserve: s.reserve,
@@ -2892,6 +2893,10 @@ export class Coordinateur {
         const av = corps.avancement;
         s.verrou.avancement = av && typeof av === "object" && typeof av.texte === "string"
           ? { texte: texte(av.texte, 40), part: Number.isFinite(av.part) ? Math.max(0, Math.min(100, Math.round(av.part))) : 0 } : null;
+        // Diagnostic de l'adresse chez l'hôte (le relais ne le joint pas) ; absent du signal : effacé.
+        const so = corps.souci;
+        s.verrou.souci = so && typeof so === "object" && typeof so.texte === "string"
+          ? { code: texte(so.code, 20), texte: texte(so.texte, 120) } : null;
         if (Array.isArray(corps.joueurs)) {
           s.verrou.joueurs = corps.joueurs.slice(0, 100).map((j) => texte(j, 40));
           noterConnus(s, s.verrou.joueurs);

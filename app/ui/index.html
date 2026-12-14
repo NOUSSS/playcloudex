@@ -1377,6 +1377,9 @@
         ? h.pseudo + " remet le monde à une sauvegarde, sans lancer le serveur : il sera libre dans un instant."
         : h.pseudo + " s’occupe du serveur. Il sera joignable aux adresses habituelles dans un instant.";
     }
+    // Le diagnostic de l'hôte : pourquoi le serveur en ligne est injoignable.
+    if (!sotf && e.mode === "autre" && h && h.etat === "enligne" && h.souci && h.souci.texte)
+      detail = "Injoignable chez " + h.pseudo + " : " + h.souci.texte + ".";
     // L'hôte dit où il en est (étape et pourcentage de sa barre) : on le montre tel quel.
     if (e.mode === "autre" && h && h.etat !== "enligne" && h.avancement && h.avancement.texte)
       detail = h.avancement.texte + (h.avancement.part > 0 ? " · " + h.avancement.part + " %" : "") + " chez " + h.pseudo + ".";
@@ -1715,6 +1718,12 @@
       [{ texte: "Entrer le nouveau code", action: () => modalCode("Nouveau code d’accès", "Entre le nouveau code de " + e.serveur.nom + ".") }]));
     else if (n.erreur) liste.push(bandeau("", "Le cloud ne répond pas (" + esc(n.erreur) + "). Sans lui, impossible de savoir qui héberge : vérifie ta connexion internet."));
     if (e.alerte) liste.push(bandeau("", esc(e.alerte), [{ texte: "OK", action: () => envoyer({ action: "alerteOk" }) }]));
+    // L'adresse ne se connecte pas : diagnostic du PC (ce qui cloche, pourquoi, quoi faire), ou
+    // l'erreur de l'adresse telle quelle (antivirus, exe manquant…).
+    const sa = e.souciAdresse;
+    if (sa) liste.push(bandeau("", "<b>" + esc(sa.probleme) + "</b> " + esc(sa.raison) + " À faire : " + esc(sa.solution),
+      [{ texte: "Revérifier", attente: true, action: () => envoyer({ action: "diagnostic" }) }]));
+    else if (e.erreurAdresse) liste.push(bandeau("", esc(e.erreurAdresse)));
     // Qui peut entrer : chaque demande, avec la tête du joueur (les trois plus récentes, le reste dans le texte).
     const demandes = (e.acces && e.acces.demandes) || [];
     demandes.slice(0, 3).forEach((d, i) => {

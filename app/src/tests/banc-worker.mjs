@@ -69,6 +69,13 @@ r = await appel("/signal", { methode: "POST", entetes: qui, corps: { jeton, etat
 verifie("avancement effacé au signal suivant", r.statut === 200 && !r.j.hebergeur.avancement, r);
 { const p = await appel("/public/serveur?id=banc");
   verifie("page publique : pas d'avancement une fois en ligne", p.statut === 200 && p.j.hebergeur && !p.j.hebergeur.avancement, p); }
+// Diagnostic de l'adresse chez l'hôte : vu par les autres (appli et page publique), puis effacé.
+r = await appel("/signal", { methode: "POST", entetes: qui, corps: { jeton, etat: "enligne", joueurs: [], souci: { code: "port", texte: "sa box bloque le relais" + "x".repeat(200) } } });
+verifie("souci de l'adresse gardé, borné (texte 120)", r.statut === 200 && r.j.hebergeur.souci && r.j.hebergeur.souci.code === "port" && r.j.hebergeur.souci.texte.length <= 120, r);
+{ const p = await appel("/public/serveur?id=banc");
+  verifie("page publique : souci de l'adresse", p.statut === 200 && p.j.hebergeur && p.j.hebergeur.souci && p.j.hebergeur.souci.code === "port", p); }
+r = await appel("/signal", { methode: "POST", entetes: qui, corps: { jeton, etat: "enligne", joueurs: [] } });
+verifie("souci effacé au signal suivant", r.statut === 200 && !r.j.hebergeur.souci, r);
 r = await appel("/signal", { methode: "POST", entetes: qui, corps: { jeton: "faux" } });
 verifie("signal avec un faux jeton : perdu", r.statut === 409 && r.j.perdu, r);
 r = await appel("/liberer", { methode: "POST", entetes: qui, corps: { jeton } });
