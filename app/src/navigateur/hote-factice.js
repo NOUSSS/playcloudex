@@ -105,12 +105,16 @@
       joueurs: m === "autre" ? a.joueurs : m === "moi" ? joueurs : [],
       maxJoueurs: pal() ? 32 : 20, debut: m === "autre" ? a.depuis : m === "moi" && etatLocal === "enligne" ? debut : 0,
       playit: { etat: m === "moi" ? "ok" : "" }, sauvegarde: "12/12/2026 à 09:48",
-      hebergeur: m === "autre" ? Object.assign({}, a.hebergeur, souci ? { souci: { code: "port", texte: "pare-feu ou box" } } : {}) : null, passage: null, reserve: null, relais: false, precharge: false,
+      hebergeur: m === "autre" ? Object.assign({}, a.hebergeur, souci ? { souci: { code: "port", texte: "pare-feu ou box" } } : {}, { muet: params.has("muet") }) : null, passage: null, reserve: null, relais: false, precharge: false,
+      // ?coupure : l'hôte d'avant a été coupé sans envoyer son monde (fenêtre de confirmation au clic sur Héberger).
+      coupure: m === "libre" && params.has("coupure") ? { pseudo: "Tom", quand: maintenant() - 12 * 60000, envoi: maintenant() - 26 * 60000 } : null,
+      // ?alerte=… : bandeau d'alerte de l'appli (texte libre).
+      alerte: params.get("alerte"),
       arretAuto: mode() === "moi" && etatLocal === "enligne" ? arretAuto : null,
       annulable: annulable && !annule && etatLocal === "synchro" && maintenant() - debutDemarrage >= 1900,   // 2 s : un double clic n'annule pas
       envies: [], acces: sotf || pal() ? null : acces, fermeture: false, pseudo: "Kenzo92",
       nuage: { pret: true, erreur: null, majMonde: maintenant() - 2 * 3600000, parQui: "Tom", majPersonnages: 0 },
-      progression, alerte: null, envoiRate: false, maj: false,
+      progression, envoiRate: false, maj: false,
       // ?souci : l'adresse ne se connecte pas (diagnostic du PC chez l'hôte, sa cause chez les autres).
       souciAdresse: souci && m === "moi" && etatLocal === "enligne" ? { code: "port", probleme: "L'adresse est bloquée sur ce PC (port 2333).",
         raison: "Avast Antivirus, un pare-feu ou ta box bloque ce port.",

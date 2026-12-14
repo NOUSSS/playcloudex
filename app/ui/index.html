@@ -1763,6 +1763,14 @@
       const quand = min < 1 ? "à l’instant" : "il y a " + min + " min";
       liste.push(bandeau("info", qui + (noms.length > 1 ? " ont" : " a") + " essayé de jouer " + quand + "."));
     }
+    // L'hébergeur d'avant a été coupé (courant, plantage) sans envoyer son monde : héberger ici
+    // partirait d'un monde plus ancien (voir modalCoupure).
+    if (e.coupure && e.mode === "libre" && !e.reserve)
+      liste.push(bandeau("", "<b>" + esc(e.coupure.pseudo) + "</b> a été coupé " + quand(e.coupure.quand).replace("aujourd’hui ", "")
+        + " sans envoyer son monde (dernier envoi : " + heure(e.coupure.envoi) + "). Attends qu’il rouvre Cloudex."));
+    // L'hébergeur ne donne plus de nouvelles depuis 1 min : le cloud libère le serveur au bout de 3.
+    if (h && h.muet && e.mode === "autre" && !p)
+      liste.push(bandeau("", "<b>" + esc(h.pseudo) + "</b> ne répond plus (coupure ?). Sans nouvelles dans 2 minutes, le serveur sera libéré."));
     if (e.reserve && e.mode === "libre") {
       if (e.reserve.moi) liste.push(bandeau("ok", "Le monde est arrivé : le serveur démarre chez toi."));
       else liste.push(bandeau("info", "Passage de main en cours : la place est réservée à <b>" + esc(e.reserve.pseudo) + "</b> pendant quelques minutes."));
@@ -2245,6 +2253,18 @@
           : "L’appli va l’arrêter proprement, enregistrer le monde et l’envoyer au cloud avant de se fermer.",
         boutons: boutons.concat({ texte: "Arrêter et fermer", style: "danger", action: () => envoyer({ action: "fermer" }) }) });
     }
+  }
+
+  // Héberger alors que l'hébergeur d'avant a été coupé sans envoyer son monde (aussi quand le cloud
+  // le dit au moment de réserver : confirmerCoupure).
+  function modalCoupure() {
+    const c = etat.coupure;
+    if (!c) return;
+    ouvrirModal({ titre: c.pseudo + " n’a pas envoyé son monde",
+      texte: "Sa partie s’est coupée à " + heure(c.quand) + ". En hébergeant maintenant, tu repars du monde de " + heure(c.envoi)
+        + " : ce qu’il a joué depuis resterait sur son PC, pas dans le monde.",
+      boutons: [{ texte: "Attendre", style: "vert", action: () => {} },
+                { texte: "Héberger quand même", style: "danger", action: () => envoyer({ action: "demarrer", malgreCoupure: true }) }] });
   }
 
   function modalHoteParti(m) {
@@ -3917,6 +3937,7 @@
   $("btnPrincipal").addEventListener("click", () => {
     if (etat.mode === "moi") envoyer({ action: "arreter" });
     else if (etat.mode === "autre") { if (passageOffert(etat)) envoyer({ action: "relais" }); }
+    else if (etat.coupure) modalCoupure();
     else envoyer({ action: "demarrer" });
   });
   $("btnPasser").addEventListener("click", () => {
@@ -3989,6 +4010,7 @@
       else if (m.type === "console") ajouterLignes(m.lignes);
       else if (m.type === "fermeture") modalFermeture(m);
       else if (m.type === "hoteParti") modalHoteParti(m);
+      else if (m.type === "confirmerCoupure") modalCoupure();
       else if (m.type === "pseudo") modalPseudo(m);
       else if (m.type === "codeResultat") resultatCode(m);
       else if (m.type === "lienServeur") modalLienServeur(m);
