@@ -788,6 +788,10 @@ namespace SurvieGifi
         string jvmLance;                       // réglages de Java de ce lancement (les mêmes pour fabriquer le cache)
         string DossierAot { get { return Path.Combine(Path.GetDirectoryName(Ici.Manifeste), "aot"); } }
         DateTime prochaineMesurePalworld;
+        // Pré-génération du monde (PreGeneration) : null tant que pas lue pour ce lancement, puis
+        // « absente », « a-lancer », « en-pause », « en-cours » ou « finie ».
+        string pregen;
+        DateTime pregenReponse = DateTime.MinValue;   // commande envoyée à Chunky, pas encore de réponse
         bool EstPalworld { get { return actuel != null && actuel.Palworld; } }
 
         // Ce qu'affiche un serveur arrêté qu'on vient d'afficher.
@@ -2602,6 +2606,7 @@ namespace SurvieGifi
             if (EstSotf && t >= prochainJeu) SurveillerJeu();
             if (EstPalworld && serveur != null && apiPalworld != null && !palworldEnCours && t >= prochainPalworld) SurveillerPalworld();
             SurveillerVide(t);
+            SuivrePreGeneration(t);
             if (etat == Etat.EnLigne && jeton != null && !passage && t >= prochaineSynchro)
             {
                 if (EstSotf) EnvoyerPartie();
@@ -4086,6 +4091,8 @@ namespace SurvieGifi
                 return;
             }
             serveur = p;
+            pregen = null;
+            pregenReponse = DateTime.MinValue;
             GroupeProcessus.Rattacher(p);
             GroupeProcessus.Prioriser(p);
             entreeServeur = new StreamWriter(p.StandardInput.BaseStream, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
@@ -4184,6 +4191,16 @@ namespace SurvieGifi
                 change = joueurs.Add(m.Groups[1].Value);
                 activite = true;
                 VerifierEntree(m.Groups[1].Value);
+                if (pregen == "en-cours") PauserPreGeneration(m.Groups[1].Value + " s'est connecté");
+            }
+            if (corps.StartsWith("[Chunky] "))
+            {
+                pregenReponse = DateTime.MinValue;
+                if (corps.StartsWith("[Chunky] Task finished for ")) FinirPreGeneration();
+                // Tâche perdue (dossier de Chunky effacé) : une nouvelle, les chunks déjà faits passent vite.
+                else if (corps.StartsWith("[Chunky] No tasks to continue") && pregen == "en-cours") pregen = "a-lancer";
+                // Tâche déjà là alors que l'appli en lançait une : on la reprend.
+                else if (corps.StartsWith("[Chunky] A task was already started for this world") && pregen == "en-cours") EnvoyerCommande("chunky continue");
             }
             m = Quitte.Match(corps);
             if (m.Success)
@@ -4877,6 +4894,8 @@ namespace SurvieGifi
         {
             if (synchroEnCours) return false;
             synchroEnCours = true;
+            // Chunky en pause pendant l'écriture coupée : il reprend au tour suivant si personne n'est là.
+            if (pregen == "en-cours") PauserPreGeneration("envoi du monde au cloud");
             bool ecritureCoupee = false;
             try
             {
@@ -5316,6 +5335,82 @@ namespace SurvieGifi
             arretAutoFait = true;
             // Message lu par qui arriverait pile pendant l'arrêt (Minecraft : expulsion ; Palworld : annonce).
             var a = Arreter("Le serveur s'arrête tout seul : personne n'y jouait. Relance-le depuis Cloudex.");
+        }
+
+        // Pré-génération du monde (PreGeneration) : Chunky tourne quand le serveur Minecraft qui tourne
+        // ici est vide depuis une minute, et s'arrête dès que quelqu'un arrive, qu'un envoi du monde
+        // commence ou qu'une main passe. Java passe alors sous la priorité normale : le PC de l'hôte
+        // garde la main pour le reste.
+        void SuivrePreGeneration(DateTime t)
+        {
+            if (EstSotf || EstPalworld || serveur == null || serveur.HasExited) return;
+            if (etat != Etat.EnLigne || jeton == null)
+            {
+                if (pregen == "en-cours") PauserPreGeneration("serveur plus en ligne ici");
+                return;
+            }
+            if (pregen == null)
+            {
+                try { pregen = PreGeneration.Installe(Ici.Dossier) ? PreGeneration.Etat(Ici.Dossier) : "absente"; }
+                catch (Exception ex)
+                {
+                    pregen = "absente";
+                    Journal("[Appli] Pré-génération du monde pas lue : " + ex.Message);
+                }
+            }
+            if (pregen == "absente" || pregen == "finie") return;
+            if (pregenReponse != DateTime.MinValue && (t - pregenReponse).TotalSeconds > 20)
+            {
+                pregen = "absente";
+                pregenReponse = DateTime.MinValue;
+                GroupeProcessus.Prioriser(serveur);
+                Journal("[Appli] Chunky ne répond pas : pas de pré-génération du monde pendant cet hébergement.");
+                return;
+            }
+            bool occupe = joueurs.Count > 0 || perdu || passage || transfert || synchroEnCours;
+            if (pregen == "en-cours")
+            {
+                if (occupe) PauserPreGeneration(joueurs.Count > 0 ? string.Join(", ", joueurs) + " sur le serveur" : "serveur occupé");
+                return;
+            }
+            if (occupe || videDepuis == DateTime.MinValue || (t - videDepuis).TotalSeconds < 60) return;
+            bool nouvelle = pregen == "a-lancer";
+            try { if (nouvelle) PreGeneration.Photographier(Ici.Dossier); }
+            catch (Exception ex)
+            {
+                pregen = "absente";
+                Journal("[Appli] Pré-génération du monde pas lancée : " + ex.Message);
+                return;
+            }
+            foreach (var c in PreGeneration.Commandes(pregen)) EnvoyerCommande(c);
+            pregen = "en-cours";
+            pregenReponse = t;
+            try { serveur.PriorityClass = ProcessPriorityClass.BelowNormal; }
+            catch { }
+            Journal(nouvelle
+                ? "[Appli] Personne sur le serveur : pré-génération du monde (" + PreGeneration.Rayon + " blocs autour du centre), en pause dès que quelqu'un se connecte."
+                : "[Appli] Personne sur le serveur : la pré-génération du monde reprend.");
+        }
+
+        void PauserPreGeneration(string raison)
+        {
+            if (pregen != "en-cours") return;
+            pregen = "en-pause";
+            if (serveur != null && !serveur.HasExited)
+            {
+                EnvoyerCommande("chunky pause");
+                GroupeProcessus.Prioriser(serveur);
+            }
+            Journal("[Appli] Pré-génération du monde en pause (" + raison + ").");
+        }
+
+        void FinirPreGeneration()
+        {
+            pregen = "finie";
+            try { PreGeneration.NoterFin(Ici.Dossier); }
+            catch (Exception ex) { Journal("[Appli] Fin de la pré-génération pas notée : " + ex.Message); }
+            if (serveur != null && !serveur.HasExited) GroupeProcessus.Prioriser(serveur);
+            Journal("[Appli] Pré-génération du monde terminée : plus de terrain à générer pendant le jeu à moins de " + PreGeneration.Rayon + " blocs du centre.");
         }
 
         // « Laisser tourner » pendant le compte à rebours : le délai repart de zéro.

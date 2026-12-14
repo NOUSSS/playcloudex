@@ -4,8 +4,10 @@
 // - démarrage rapide de Paper : enregistrement, puis cache, puis lancement habituel après deux
 //   échecs ou si paperclip n'a pas encore extrait sa version (DemarrageRapide) ;
 // - entonnoirs : « disable-move-event » seulement avec nos plugins (Performances.Regler) ;
-// - mesure du serveur Palworld : lignes du journal et bilan (MesurePalworld).
-// Usage : mcs -codepage:utf8 -r:System.IO.Compression.dll -r:System.IO.Compression.FileSystem.dll -out:/tmp/build/essai-optimisation.exe essai-optimisation.cs
+// - mesure du serveur Palworld : lignes du journal et bilan (MesurePalworld) ;
+// - pré-génération du monde : version de Paper, réglages de Chunky, état de sa tâche, liste des
+//   chunks d'avant (PreGeneration).
+// Usage : mcs -codepage:utf8 -r:System.IO.Compression.dll -r:System.IO.Compression.FileSystem.dll -r:System.Web.Extensions.dll -out:/tmp/build/essai-optimisation.exe essai-optimisation.cs
 //         mono /tmp/build/essai-optimisation.exe <Cloudex.exe>
 using System;
 using System.Collections;
@@ -47,6 +49,7 @@ static class EssaiOptimisation
             Demarrage(tmp);
             Entonnoirs(tmp);
             Mesure();
+            PreGen(tmp);
         }
         finally { try { Directory.Delete(tmp, true); } catch { } }
         Console.WriteLine();
@@ -142,6 +145,70 @@ static class EssaiOptimisation
         Cas("deux échecs pour cette version : lancement habituel", preparer() == null);
         File.WriteAllBytes(Path.Combine(srv, "versions", "26.2", "paper-26.2.jar"), Encoding.UTF8.GetBytes("un autre build"));
         Cas("jar extrait d'une autre version de Paper : lancement habituel", Appel(dr, "Preparer", srv, aot, java, "-Xmx5G") == null);
+    }
+
+    static void PreGen(string tmp)
+    {
+        var pg = T("PreGeneration");
+        string srv = Path.Combine(tmp, "pregen");
+        Directory.CreateDirectory(Path.Combine(srv, "plugins"));
+        Zip(Path.Combine(srv, "server.jar"), new Dictionary<string, string> { { "META-INF/versions.list", "00\t26.2\t26.2/paper-26.2.jar\n" } });
+        Cas("pré-génération : version de Paper lue dans server.jar", (string)Appel(pg, "VersionPaper", srv) == "26.2");
+        Cas("pré-génération : rien sans Chunky", !(bool)Appel(pg, "Installe", srv) && !(bool)Appel(pg, "Regler", srv));
+        File.WriteAllText(Path.Combine(srv, "plugins", "Chunky.jar"), "");
+        string conf = Path.Combine(srv, "plugins", "Chunky", "config.yml");
+        bool fait = (bool)Appel(pg, "Regler", srv);
+        string texte = File.Exists(conf) ? File.ReadAllText(conf) : "";
+        Cas("Chunky : réglages écrits avant son premier lancement", fait && texte.Contains("silent: true") && texte.Contains("continue-on-restart: false") && texte.Contains("language: en"), texte);
+        File.WriteAllText(conf, "# Chunky Configuration\nversion: 2\nlanguage: en\ncontinue-on-restart: false\nforce-load-existing-chunks: false\nsilent: false\nupdate-interval: 1\n");
+        fait = (bool)Appel(pg, "Regler", srv);
+        texte = File.ReadAllText(conf);
+        Cas("Chunky : sa configuration gardée, progression coupée", fait && texte.Contains("silent: true") && texte.Contains("update-interval: 1") && texte.StartsWith("# Chunky"), texte);
+        Cas("Chunky : déjà réglé, rien de réécrit", !(bool)Appel(pg, "Regler", srv));
+
+        Cas("pré-génération : à lancer au début", (string)Appel(pg, "Etat", srv) == "a-lancer");
+        string regions = Path.Combine(srv, "world", "dimensions", "minecraft", "overworld", "region");
+        Directory.CreateDirectory(regions);
+        var tete = new byte[8192];
+        tete[0 * 4 + 2] = 2; tete[0 * 4 + 3] = 1; tete[900 * 4 + 1] = 1; tete[900 * 4 + 3] = 1;
+        File.WriteAllBytes(Path.Combine(regions, "r.0.0.mca"), tete);
+        File.WriteAllBytes(Path.Combine(regions, "r.-1.2.mca"), new byte[8192]);
+        Appel(pg, "Photographier", srv);
+        string marque = Path.Combine(srv, "cloudex-pregeneration.json");
+        var m = File.Exists(marque) ? (Dictionary<string, object>)new System.Web.Script.Serialization.JavaScriptSerializer().DeserializeObject(File.ReadAllText(marque)) : null;
+        var avant = m == null ? null : (Dictionary<string, object>)m["avant"];
+        byte[] bits = avant != null && avant.ContainsKey("0.0") ? Convert.FromBase64String((string)avant["0.0"]) : new byte[0];
+        Cas("liste des chunks d'avant : un bit par chunk présent", bits.Length == 128 && bits[0] == 1 && (bits[900 >> 3] & (1 << (900 & 7))) != 0
+            && bits.Sum(b => Convert.ToString(b, 2).Count(c => c == '1')) == 2 && !avant.ContainsKey("-1.2"), m == null ? "pas de marque" : File.ReadAllText(marque));
+        Cas("marque : carré de 3000 blocs autour de 0, 0, pas finie", m != null && Convert.ToInt32(m["rayon"]) == 3000 && !(bool)m["finie"]
+            && ((object[])m["centre"]).Select(Convert.ToInt32).SequenceEqual(new[] { 0, 0 }));
+        string premiere = File.ReadAllText(marque);
+        File.WriteAllBytes(Path.Combine(regions, "r.5.5.mca"), tete);
+        Appel(pg, "Photographier", srv);
+        Cas("liste des chunks d'avant jamais refaite", File.ReadAllText(marque) == premiere);
+
+        string tache = Path.Combine(srv, "plugins", "Chunky", "tasks", "minecraft", "overworld.properties");
+        Directory.CreateDirectory(Path.GetDirectoryName(tache));
+        File.WriteAllText(tache, "world=minecraft:overworld\ncancelled=false\ncenter-x=0.0\ncenter-z=0.0\nradius=3000.0\nshape=square\n");
+        Cas("tâche de Chunky en cours : à reprendre", (string)Appel(pg, "Etat", srv) == "en-pause");
+        File.WriteAllText(tache, "world=minecraft:overworld\ncancelled=false\nradius=600.0\n");
+        Cas("tâche d'un autre rayon : la nôtre à lancer", (string)Appel(pg, "Etat", srv) == "a-lancer");
+        File.WriteAllText(tache, "world=minecraft:overworld\ncancelled=true\nradius=3000.0\n");
+        Cas("tâche finie sans que l'appli l'ait vu : finie", (string)Appel(pg, "Etat", srv) == "finie");
+        File.WriteAllText(tache, "cancelled=false\nradius=3000.0\n");
+        Appel(pg, "NoterFin", srv);
+        Cas("fin notée : finie pour tous les PC", (string)Appel(pg, "Etat", srv) == "finie" && File.ReadAllText(marque).Contains("\"fin\""));
+        var reprise = (string[])Appel(pg, "Commandes", "en-pause");
+        var debut = (string[])Appel(pg, "Commandes", "a-lancer");
+        Cas("commandes : reprise, ou carré de 3000 autour de 0, 0", reprise.SequenceEqual(new[] { "chunky continue" })
+            && debut.Contains("chunky center 0 0") && debut.Contains("chunky radius 3000") && debut.Last() == "chunky start", string.Join(" | ", debut));
+
+        // Chunky compte parmi nos plugins : l'événement des entonnoirs reste coupé.
+        string yml = Path.Combine(srv, @"config\paper-world-defaults.yml");
+        File.WriteAllText(yml, "_version: 31\nhopper:\n  cooldown-when-full: true\n  disable-move-event: false\n");
+        File.WriteAllText(Path.Combine(srv, "plugins", "Geyser-Spigot.jar"), "");
+        Appel(T("Performances"), "Regler", srv);
+        Cas("Chunky avec nos plugins : entonnoirs toujours allégés", File.ReadAllText(yml).Contains("  disable-move-event: true"));
     }
 
     static void Entonnoirs(string tmp)
