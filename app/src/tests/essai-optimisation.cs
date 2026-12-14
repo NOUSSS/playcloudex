@@ -201,7 +201,8 @@ static class EssaiOptimisation
         var reprise = (string[])Appel(pg, "Commandes", "en-pause");
         var debut = (string[])Appel(pg, "Commandes", "a-lancer");
         Cas("commandes : reprise, ou carré de 3000 autour de 0, 0", reprise.SequenceEqual(new[] { "chunky continue" })
-            && debut.Contains("chunky center 0 0") && debut.Contains("chunky radius 3000") && debut.Last() == "chunky start", string.Join(" | ", debut));
+            && debut.Contains("chunky center 0 0") && debut.Contains("chunky radius 3000") && debut.Contains("chunky pattern region")
+            && debut.Last() == "chunky start", string.Join(" | ", debut));
 
         // Chunky compte parmi nos plugins : l'événement des entonnoirs reste coupé.
         string yml = Path.Combine(srv, @"config\paper-world-defaults.yml");

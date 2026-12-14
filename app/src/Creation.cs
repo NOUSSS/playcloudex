@@ -1121,10 +1121,13 @@ namespace SurvieGifi
             Json.Ecrire(Path.Combine(dossier, Marque), m);
         }
 
+        // Motif « region » : une région (.mca) finie avant la suivante, en partant du centre. À chaque
+        // arrêt, une seule région est à moitié faite : les autres ne repartent pas au cloud ni dans les
+        // sauvegardes à chaque étape, comme avec l'anneau par défaut de Chunky (des dizaines à la fois).
         public static string[] Commandes(string etat)
         {
             return etat == "en-pause" ? new[] { "chunky continue" }
-                : new[] { "chunky center 0 0", "chunky shape square", "chunky radius " + Rayon, "chunky start" };
+                : new[] { "chunky center 0 0", "chunky shape square", "chunky radius " + Rayon, "chunky pattern region", "chunky start" };
         }
     }
 
