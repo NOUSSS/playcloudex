@@ -30,6 +30,9 @@ code qui le porte ; l'usage par l'admin dans `LISEZ-MOI-admin.txt`.
   en snake_case sur les versions récentes.
 - Bedrock passe par NetherNet (signalisation Warden, `<nom>.wdn.gg` port 443) ; l'inscription de
   Geyser voyage avec le monde. Détails dans `LISEZ-MOI-admin.txt`.
+- Plugin maison `plugin/` (repères en jeu) : après un changement de ses sources, `construire.sh`
+  (JDK 25, Maven) refait `plugin/Cloudex.jar`, gardé dans le dépôt et mis dans l'exe. Le code du
+  serveur lui arrive par l'environnement de Java, jamais écrit dans le monde.
 - La pré-génération (Chunky) ne tourne que serveur vide et s'arrête dès qu'un joueur arrive, qu'un
   envoi commence ou qu'une main passe.
 

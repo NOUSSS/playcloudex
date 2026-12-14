@@ -1,0 +1,285 @@
+package com.cloudex.cloudex;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TextComponent;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.object.ObjectContents;
+import org.bukkit.Location;
+import org.bukkit.World;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
+import org.bukkit.plugin.java.JavaPlugin;
+
+// Les repères du serveur (notés dans l'appli ou sur le site) dans le jeu : /reperes les liste dans
+// le chat, /repere ajouter <nom> note l'endroit où l'on est. Pas de guidage (choix de nouss,
+// 14/12/2026 : les coordonnées suffisent). Le plugin ne parle qu'au Worker survie-gifi (route
+// /reperes), avec le code du serveur que l'appli lui passe au lancement (variables CLOUDEX_*) :
+// rien n'est écrit dans le monde, qui voyage chez chacun.
+public final class Cloudex extends JavaPlugin {
+    // Ordre et icônes des types du Worker (TYPES_REPERE), comme les groupes du site.
+    static final String[] TYPES = { "maison", "base", "portail", "hub", "ferme", "mine", "village", "autre" };
+    static final Map<String, String> ICONES = Map.of(
+        "maison", "item/oak_door", "base", "block/oak_planks", "portail", "block/obsidian", "hub", "block/crimson_nylium",
+        "ferme", "item/wheat", "mine", "item/iron_pickaxe", "village", "item/emerald", "autre", "item/name_tag");
+    static final Map<String, String> NOMS_TYPES = Map.of(
+        "maison", "Maison", "base", "Base", "portail", "Portail", "hub", "Hub", "ferme", "Ferme", "mine", "Mine",
+        "village", "Village", "autre", "Autre");
+    static final Map<String, String> NOMS_DIMS = Map.of("the_nether", "Nether", "the_end", "End");
+
+    final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
+    final Map<UUID, Long> derniereDemande = new HashMap<>();
+    String worker, code, serveur, nom, site;
+
+    @Override
+    public void onEnable() {
+        worker = System.getenv("CLOUDEX_WORKER");
+        code = System.getenv("CLOUDEX_CODE");
+        serveur = System.getenv("CLOUDEX_SERVEUR");
+        nom = System.getenv("CLOUDEX_NOM");
+        site = System.getenv("CLOUDEX_SITE");
+        if (pret()) getLogger().info("Repères de « " + nom + " » disponibles en jeu (/reperes).");
+        else getLogger().info("Lancé sans l'appli Cloudex : /reperes ne sait pas où lire les repères.");
+    }
+
+    boolean pret() {
+        return worker != null && code != null && serveur != null && !worker.isBlank() && !code.isBlank() && !serveur.isBlank();
+    }
+
+    @Override
+    public boolean onCommand(CommandSender qui, Command commande, String alias, String[] args) {
+        if (!pret()) { qui.sendMessage(cloudex().append(gris("Repères indisponibles : le serveur n'a pas été lancé par l'appli."))); return true; }
+        if (commande.getName().equals("reperes") || args.length == 0) { lister(qui); return true; }
+        if (!(qui instanceof Player joueur)) { qui.sendMessage(gris("Seul un joueur peut noter un repère.")); return true; }
+        if (args[0].equalsIgnoreCase("ajouter")) {
+            String n = String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length)).trim();
+            if (n.isEmpty()) { joueur.sendMessage(cloudex().append(gris("Donne un nom : /repere ajouter Ma base"))); return true; }
+            ajouter(joueur, n.length() > 40 ? n.substring(0, 40) : n);
+            return true;
+        }
+        // « /repere type <id> <type> » : les icônes cliquables qui suivent un ajout.
+        if (args[0].equalsIgnoreCase("type") && args.length == 3) { changerType(joueur, args[1], args[2]); return true; }
+        return false;
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender qui, Command commande, String alias, String[] args) {
+        if (commande.getName().equals("repere") && args.length == 1 && "ajouter".startsWith(args[0].toLowerCase())) return List.of("ajouter");
+        return List.of();
+    }
+
+    // ---------- liste ----------
+
+    void lister(CommandSender qui) {
+        if (tropTot(qui)) return;
+        demander("GET", null).whenComplete((r, erreur) -> {
+            if (erreur != null || r == null || r.has("erreur") || !r.has("reperes")) {
+                if (erreur != null) getLogger().warning("Repères pas lus : " + erreur);
+                else getLogger().warning("Repères pas lus : " + r);
+                qui.sendMessage(cloudex().append(gris("Repères pas lus pour l'instant, réessaie dans un moment.")));
+                return;
+            }
+            boolean icones = !sansIcones(qui);
+            List<JsonObject> reperes = new ArrayList<>();
+            for (JsonElement e : tableau(r, "reperes")) if (e.isJsonObject()) reperes.add(e.getAsJsonObject());
+            reperes.sort(Comparator.comparingInt((JsonObject o) -> rangType(texte(o, "type"))).thenComparing(o -> texte(o, "nom").toLowerCase()));
+            TextComponent.Builder m = Component.text();
+            m.append(cloudex()).append(Component.text("Repères de ")).append(Component.text(nom == null ? serveur : nom, NamedTextColor.YELLOW));
+            if (reperes.isEmpty()) m.append(Component.newline()).append(gris(" Aucun pour l'instant."));
+            for (JsonObject o : reperes) m.append(Component.newline()).append(ligne(o, icones));
+            m.append(Component.newline()).append(Component.text(" "))
+                .append(Component.text("+ Noter ma position", NamedTextColor.AQUA, TextDecoration.UNDERLINED)
+                    .clickEvent(ClickEvent.suggestCommand("/repere ajouter "))
+                    .hoverEvent(HoverEvent.showText(gris("/repere ajouter <nom>"))));
+            if (site != null && !site.isBlank())
+                m.append(Component.text("   ")).append(Component.text("Voir la carte", NamedTextColor.GRAY, TextDecoration.UNDERLINED)
+                    .clickEvent(ClickEvent.openUrl(site + "#carte")));
+            qui.sendMessage(m.build());
+        });
+    }
+
+    Component ligne(JsonObject o, boolean icones) {
+        String coords = texte(o, "x") + " " + (o.has("y") && !o.get("y").isJsonNull() ? texte(o, "y") + " " : "") + texte(o, "z");
+        String dim = NOMS_DIMS.get(texte(o, "dim"));
+        TextComponent.Builder survol = Component.text();
+        String par = texte(o, "par");
+        survol.append(par.isEmpty() ? Component.text(texte(o, "nom")) : Component.text("Noté par ").append(Component.text(par, NamedTextColor.YELLOW)));
+        if (!texte(o, "note").isEmpty()) survol.append(Component.newline()).append(Component.text(texte(o, "note"), NamedTextColor.WHITE));
+        survol.append(Component.newline()).append(gris("Clic : copier les coordonnées"));
+        TextComponent.Builder l = Component.text().content(" ");
+        if (icones) l.append(icone(texte(o, "type"))).append(Component.text(" "));
+        l.append(Component.text(texte(o, "nom"), NamedTextColor.WHITE)).append(Component.text("  "))
+            .append(gris((dim == null ? "" : dim + " ") + coords));
+        return l.build().clickEvent(ClickEvent.copyToClipboard(coords)).hoverEvent(HoverEvent.showText(survol.build()));
+    }
+
+    // ---------- ajout ----------
+
+    void ajouter(Player joueur, String n) {
+        if (tropTot(joueur)) return;
+        Location p = joueur.getLocation();
+        JsonObject repere = new JsonObject();
+        repere.addProperty("nom", n);
+        repere.addProperty("type", "autre");
+        repere.addProperty("dim", dimension(p.getWorld()));
+        repere.addProperty("x", p.getBlockX());
+        repere.addProperty("y", p.getBlockY());
+        repere.addProperty("z", p.getBlockZ());
+        JsonObject corps = corps("ajouter", joueur);
+        corps.add("repere", repere);
+        demander("POST", corps).whenComplete((r, erreur) -> {
+            if (erreur != null) getLogger().warning("Repère pas noté : " + erreur);
+            if (erreur != null || r == null || !vrai(r, "ok")) { refus(joueur, r); return; }
+            // Le Worker ajoute à la fin : le dernier de ce nom et de cette place est le nôtre.
+            JsonObject note = null;
+            for (JsonElement e : tableau(r, "reperes"))
+                if (e.isJsonObject() && texte(e.getAsJsonObject(), "nom").equals(n) && texte(e.getAsJsonObject(), "x").equals(String.valueOf(p.getBlockX()))
+                    && texte(e.getAsJsonObject(), "z").equals(String.valueOf(p.getBlockZ()))) note = e.getAsJsonObject();
+            TextComponent.Builder m = Component.text().append(cloudex());
+            if (!sansIcones(joueur)) m.append(icone("autre")).append(Component.text(" "));
+            m.append(Component.text(n, NamedTextColor.YELLOW)).append(Component.text(" noté ici."));
+            m.append(Component.newline()).append(gris(" Il apparaît dans l'appli et sur le site."));
+            if (note != null && !sansIcones(joueur)) {
+                m.append(Component.newline()).append(gris(" Icône : "));
+                for (String t : TYPES)
+                    m.append(icone(t).clickEvent(ClickEvent.runCommand("/repere type " + texte(note, "id") + " " + t))
+                        .hoverEvent(HoverEvent.showText(Component.text(NOMS_TYPES.get(t))))).append(Component.text(" "));
+            }
+            joueur.sendMessage(m.build());
+        });
+    }
+
+    void changerType(Player joueur, String id, String type) {
+        if (!ICONES.containsKey(type) || tropTot(joueur)) return;
+        demander("GET", null).thenCompose(r -> {
+            JsonObject trouve = null;
+            for (JsonElement e : tableau(r, "reperes")) if (e.isJsonObject() && texte(e.getAsJsonObject(), "id").equals(id)) trouve = e.getAsJsonObject();
+            if (trouve == null) return CompletableFuture.completedFuture((JsonObject) null);
+            JsonObject repere = trouve;
+            repere.addProperty("type", type);
+            JsonObject corps = corps("modifier", joueur);
+            if (!texte(repere, "par").isEmpty()) corps.addProperty("par", texte(repere, "par"));   // « Noté par » reste l'auteur
+            corps.add("repere", repere);
+            return demander("POST", corps).thenApply(x -> { x.add("_repere", repere); return x; });
+        }).whenComplete((r, erreur) -> {
+            if (erreur != null) getLogger().warning("Icône pas changée : " + erreur);
+            if (erreur != null || r == null || !vrai(r, "ok")) { refus(joueur, r); return; }
+            JsonObject o = r.getAsJsonObject("_repere");
+            joueur.sendMessage(Component.text().append(cloudex()).append(sansIcones(joueur) ? Component.empty() : icone(type).append(Component.text(" "))).append(Component.text(texte(o, "nom"), NamedTextColor.YELLOW))
+                .append(Component.text(" : " + NOMS_TYPES.get(type).toLowerCase() + ".")).build());
+        });
+    }
+
+    void refus(CommandSender qui, JsonObject r) {
+        String e = r == null ? "" : texte(r, "erreur");
+        getLogger().warning("Repère pas noté : " + (r == null ? "pas de réponse du Worker" : r));
+        qui.sendMessage(cloudex().append(gris(e.equals("trop") ? "Déjà 200 repères : efface-en un sur le site d'abord."
+            : "Repère pas noté pour l'instant, réessaie dans un moment.")));
+    }
+
+    // ---------- Worker ----------
+
+    JsonObject corps(String action, Player joueur) {
+        JsonObject c = new JsonObject();
+        c.addProperty("action", action);
+        c.addProperty("id", serveur);
+        c.addProperty("par", joueur.getName());
+        return c;
+    }
+
+    CompletableFuture<JsonObject> demander(String methode, JsonObject corps) {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(worker.replaceAll("/+$", "") + "/reperes"))
+            .timeout(Duration.ofSeconds(15)).header("User-Agent", "cloudex-plugin/1").header("X-Code", code).header("X-Salon", serveur);
+        if (corps == null) b.GET();
+        else b.header("content-type", "application/json").POST(HttpRequest.BodyPublishers.ofString(new Gson().toJson(corps)));
+        return http.sendAsync(b.build(), HttpResponse.BodyHandlers.ofString()).thenApply(r -> {
+            JsonElement e = JsonParser.parseString(r.body());
+            if (!e.isJsonObject()) throw new IllegalStateException("réponse " + r.statusCode());
+            if (r.statusCode() >= 500) throw new IllegalStateException("réponse " + r.statusCode());
+            return e.getAsJsonObject();
+        });
+    }
+
+    // Une demande par seconde et par joueur au plus : le Worker n'est pas un chat.
+    boolean tropTot(CommandSender qui) {
+        if (!(qui instanceof Player j)) return false;
+        long maintenant = System.currentTimeMillis();
+        Long avant = derniereDemande.get(j.getUniqueId());
+        if (avant != null && maintenant - avant < 1000) { j.sendMessage(cloudex().append(gris("Une seconde…"))); return true; }
+        derniereDemande.put(j.getUniqueId(), maintenant);
+        return false;
+    }
+
+    // ---------- outils ----------
+
+    // Joueur Bedrock (par Geyser) : il ne sait pas montrer les icônes du chat, la ligne garde
+    // seulement le texte. La console non plus. Floodgate le dit s'il est là ; sinon ses UUID
+    // de Bedrock commencent par 64 bits à zéro.
+    static boolean sansIcones(CommandSender qui) {
+        if (!(qui instanceof Player j)) return true;
+        try {
+            Class<?> api = Class.forName("org.geysermc.floodgate.api.FloodgateApi");
+            Object instance = api.getMethod("getInstance").invoke(null);
+            return (Boolean) api.getMethod("isFloodgatePlayer", UUID.class).invoke(instance, j.getUniqueId());
+        } catch (ReflectiveOperationException | LinkageError e) {
+            return j.getUniqueId().getMostSignificantBits() == 0;
+        }
+    }
+
+    static String dimension(World w) {
+        return switch (w.getEnvironment()) { case NETHER -> "the_nether"; case THE_END -> "the_end"; default -> "overworld"; };
+    }
+
+    static int rangType(String t) {
+        for (int i = 0; i < TYPES.length; i++) if (TYPES[i].equals(t)) return i;
+        return TYPES.length;
+    }
+
+    // Les textures d'objets sont dans l'atlas « items », celles de blocs dans « blocks ».
+    static Component icone(String type) {
+        String sprite = ICONES.getOrDefault(type, ICONES.get("autre"));
+        Key atlas = Key.key(sprite.startsWith("item/") ? "items" : "blocks");
+        return Component.object(ObjectContents.sprite(atlas, Key.key(sprite)));
+    }
+
+    static Component cloudex() {
+        return Component.text().append(Component.text("[Cloudex] ", NamedTextColor.GOLD)).build();
+    }
+
+    static Component gris(String t) {
+        return Component.text(t, NamedTextColor.GRAY);
+    }
+
+    static JsonArray tableau(JsonObject o, String cle) {
+        return o != null && o.has(cle) && o.get(cle).isJsonArray() ? o.getAsJsonArray(cle) : new JsonArray();
+    }
+
+    static String texte(JsonObject o, String cle) {
+        return o != null && o.has(cle) && !o.get(cle).isJsonNull() ? o.get(cle).getAsString() : "";
+    }
+
+    static boolean vrai(JsonObject o, String cle) {
+        return o != null && o.has(cle) && o.get(cle).isJsonPrimitive() && o.get(cle).getAsBoolean();
+    }
+}

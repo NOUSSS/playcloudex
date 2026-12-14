@@ -16,6 +16,9 @@
 !/app/ui/
 !/site/
 
+# Compilation du plugin (seul plugin/Cloudex.jar est gardé).
+/app/src/plugin/target/
+
 # Secrets : jamais dans le dépôt.
 /app/src/cle-admin.txt
 /site/code-invitation.txt
