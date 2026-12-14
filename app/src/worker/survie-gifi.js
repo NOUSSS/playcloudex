@@ -49,7 +49,8 @@
 import { lireMondePalworld, especeDe } from "./palworld.js";
 // zlib de Node (option nodejs_compat du Worker) : décompresser les 1024 morceaux d'une région avec
 // inflateSync prend 0,1 s, contre 0,5 s avec un DecompressionStream par morceau (mesuré le 13/12/2026).
-import { inflateSync } from "node:zlib";
+import { inflateSync, gzipSync } from "node:zlib";
+import { createHash } from "node:crypto";
 
 const BAIL = 3 * 60 * 1000;        // sans signal de l'hébergeur pendant 3 min : verrou libéré
 const RESERVE = 5 * 60 * 1000;     // après un passage de main, la place est gardée 5 min au repreneur
@@ -148,6 +149,125 @@ async function contenuConforme(seau, cle, attendu) {
   } catch (e) {
     return false;
   }
+}
+
+// ------------------------------------------------------------------ envoi par différence
+// Une région Minecraft (.mca) change par petits bouts : la plupart de ses secteurs de 4 Kio sont
+// les mêmes qu'à l'envoi d'avant. L'appli qui héberge donne l'empreinte de chaque secteur du fichier
+// à envoyer (POST), le Worker répond ceux qui diffèrent de la version d'avant (déjà dans R2),
+// l'appli n'envoie qu'eux (PUT), et le Worker refait le fichier, vérifie son sha256 et le range
+// comme un envoi entier. Rien ne change dans R2 (mêmes objets entiers, mêmes manifestes) ; au
+// moindre refus, l'appli envoie le fichier entier comme avant (Nuage.EnvoyerDifference).
+const SECTEUR = 4096;
+const EMPREINTE = 8;                        // octets gardés du sha256 de chaque secteur
+const DIFFERENCE_MAX = 32 * 1024 * 1024;    // une région pleine fait 9,5 Mo ; au-delà, envoi entier
+// Une reconstruction tient ≈ 30 Mo (version d'avant, morceaux reçus, gzip) : deux à la fois au plus
+// par instance (128 Mo), les autres attendent leur tour.
+const RECONSTRUCTIONS = 2;
+let reconstructions = 0;
+const enAttente = [];
+async function aSonTour(f) {
+  if (reconstructions < RECONSTRUCTIONS) reconstructions++;
+  else await new Promise((r) => enAttente.push(r));
+  try { return await f(); }
+  finally {
+    const suivant = enAttente.shift();
+    if (suivant) suivant(); else reconstructions--;
+  }
+}
+
+function empreintesSecteurs(octets) {
+  const n = Math.ceil(octets.length / SECTEUR), e = new Uint8Array(n * EMPREINTE);
+  for (let i = 0; i < n; i++)
+    e.set(createHash("sha256").update(octets.subarray(i * SECTEUR, Math.min(octets.length, (i + 1) * SECTEUR))).digest().subarray(0, EMPREINTE), i * EMPREINTE);
+  return e;
+}
+
+// Décompresse ce qu'envoie l'appli, sans jamais dépasser « max » octets.
+async function gunzipBorne(octets, max) {
+  const lecteur = new Response(octets).body.pipeThrough(new DecompressionStream("gzip")).getReader();
+  const morceaux = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await lecteur.read();
+    if (done) break;
+    total += value.length;
+    if (total > max) { await lecteur.cancel(); throw new Error("trop long"); }
+    morceaux.push(value);
+  }
+  const tout = new Uint8Array(total);
+  let p = 0;
+  for (const m of morceaux) { tout.set(m, p); p += m.length; }
+  return tout;
+}
+
+const hexDe = (tampon) => [...new Uint8Array(tampon)].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+async function routeDifference(req, env, salon, cible) {
+  const base = (req.headers.get("x-base") || "").toLowerCase();
+  const taille = Number(req.headers.get("x-taille"));
+  const ignorer = async () => { if (req.body) await req.body.pipeTo(new WritableStream()).catch(() => {}); };
+  if (!/^[0-9a-f]{64}$/.test(base) || base === cible || !Number.isInteger(taille) || taille < 1 || taille > DIFFERENCE_MAX) {
+    await ignorer();
+    return json({ erreur: "entetes" }, 400);
+  }
+  const cle = salon + "/objets/" + cible;
+  if (await env.SEAU.head(cle)) {
+    await ignorer();
+    return json({ ok: true, deja: true });
+  }
+  const n = Math.ceil(taille / SECTEUR);
+  return aSonTour(async () => {
+    const tete = await env.SEAU.head(salon + "/objets/" + base);
+    const ancien = tete && tete.size <= DIFFERENCE_MAX ? await octetsDuMonde(env, salon, base) : null;
+    if (!ancien || ancien.length > DIFFERENCE_MAX) {
+      await ignorer();
+      return json({ erreur: "base" }, 404);
+    }
+    const corps = new Uint8Array(await req.arrayBuffer());
+    if (req.method === "POST") {
+      if (corps.length !== n * EMPREINTE) return json({ erreur: "empreintes" }, 400);
+      const a = empreintesSecteurs(ancien), manquants = [];
+      for (let i = 0; i < n; i++) {
+        let pareil = (i + 1) * EMPREINTE <= a.length;
+        for (let k = 0; pareil && k < EMPREINTE; k++) pareil = a[i * EMPREINTE + k] === corps[i * EMPREINTE + k];
+        if (!pareil) manquants.push(i);
+      }
+      return json({ ok: true, manquants });
+    }
+    // PUT : gzip de [nombre][numéros des secteurs, croissants][leurs octets], entiers sur 4 octets
+    // (gros-boutistes). Un secteur fait 4 Kio, sauf le dernier du fichier s'il est plus court.
+    let brut;
+    try { brut = await gunzipBorne(corps, 4 + 4 * n + taille); }
+    catch (e) { return json({ erreur: "morceaux" }, 400); }
+    const d = new DataView(brut.buffer, brut.byteOffset, brut.byteLength);
+    const nombre = brut.length >= 4 ? d.getUint32(0) : -1;
+    if (nombre < 0 || nombre > n || brut.length < 4 + 4 * nombre) return json({ erreur: "morceaux" }, 400);
+    const fichier = ancien.length === taille ? ancien : new Uint8Array(taille);
+    if (fichier !== ancien) fichier.set(ancien.subarray(0, Math.min(ancien.length, taille)));
+    let p = 4 + 4 * nombre, avant = -1;
+    for (let k = 0; k < nombre; k++) {
+      const i = d.getUint32(4 + 4 * k), l = Math.min(SECTEUR, taille - i * SECTEUR);
+      if (i <= avant || i >= n || p + l > brut.length) return json({ erreur: "morceaux" }, 400);
+      fichier.set(brut.subarray(p, p + l), i * SECTEUR);
+      p += l;
+      avant = i;
+    }
+    if (p !== brut.length) return json({ erreur: "morceaux" }, 400);
+    if (hexDe(await crypto.subtle.digest("SHA-256", fichier)) !== cible) return json({ erreur: "difference" }, 422);
+    const gz = gzipSync(fichier, { level: 1 });   // les morceaux sont déjà compressés : niveau 6 ne gagne que 0,1 %
+    try {
+      await env.SEAU.put(cle, gz, { sha256: hexDe(await crypto.subtle.digest("SHA-256", gz)) });
+    } catch (e) {
+      return json({ erreur: "integrite", detail: String(e && e.message || e) }, 422);
+    }
+    // Relu comme un envoi entier : ce qui est rangé redonne bien le fichier attendu.
+    if (!(await contenuConforme(env.SEAU, cle, cible))) {
+      await env.SEAU.delete(cle);
+      return json({ erreur: "contenu" }, 422);
+    }
+    return json({ ok: true, secteurs: nombre });
+  });
 }
 
 async function lireJson(seau, cle) {
@@ -2284,6 +2404,14 @@ export default {
       catch (e) { resultat = { ok: false, erreur: "synchro", detail: String(e && e.message || e) }; }
       derniereSynchroDns.set(salon, { quand: Date.now(), resultat });
       return json({ ...resultat, bedrockNote, consoleNote });
+    }
+
+    // Région envoyée par différence (voir routeDifference) : jamais pour l'appli elle-même.
+    const md = url.pathname.match(/^\/objet\/([0-9a-f]{64})\/difference$/);
+    if (md) {
+      if (salon === "appli") return json({ erreur: "salon" }, 400);
+      if (req.method !== "POST" && req.method !== "PUT") return json({ erreur: "methode" }, 405);
+      return routeDifference(req, env, salon, md[1]);
     }
 
     // Fichiers par contenu : directement entre l'appli et R2.

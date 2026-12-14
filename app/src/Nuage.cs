@@ -236,6 +236,12 @@ namespace SurvieGifi
                 req.ContentLength = donnees.Length;
                 using (var flux = req.GetRequestStream()) flux.Write(donnees, 0, donnees.Length);
             }
+            return Lire(req);
+        }
+
+        // La réponse du Worker (JSON), y compris pour un code d'erreur.
+        static ReponseNuage Lire(HttpWebRequest req)
+        {
             HttpWebResponse rep;
             try { rep = (HttpWebResponse)req.GetResponse(); }
             catch (WebException ex)
@@ -368,6 +374,77 @@ namespace SurvieGifi
                         flux.Write(gz, fait, Math.Min(BlocEnvoi, gz.Length - fait));
                 using (req.GetResponse()) { }
             });
+        }
+
+        // Envoi par différence d'une région Minecraft (voir routeDifference dans le Worker) : le cloud
+        // a la version d'avant (« base_ ») ; on donne au Worker l'empreinte de chaque secteur de 4 Kio
+        // du fichier, il répond ceux qui ont changé et seuls ceux-là partent. Il refait le fichier et
+        // ne le range que si son sha256 est « hash ». Faux s'il ne l'a pas pris (version d'avant
+        // absente, Worker sans cette route, trop de changements, erreur, coupure) : le fichier part
+        // alors en entier, comme avant.
+        public const int Secteur = 4096;
+        const int Empreinte = 8;   // octets gardés du sha256 de chaque secteur
+        static volatile bool differenceAbsente;   // Worker d'avant cette route : plus d'essai jusqu'à la fermeture
+
+        public static bool EnvoyerDifference(string hash, string base_, string fichier)
+        {
+            if (differenceAbsente) return false;
+            try
+            {
+                byte[] contenu = File.ReadAllBytes(fichier);
+                int n = (contenu.Length + Secteur - 1) / Secteur;
+                var empreintes = new byte[n * Empreinte];
+                using (var sha = SHA256.Create())
+                    for (int i = 0; i < n; i++)
+                        Buffer.BlockCopy(sha.ComputeHash(contenu, i * Secteur, Math.Min(Secteur, contenu.Length - i * Secteur)), 0, empreintes, i * Empreinte, Empreinte);
+                var r = Difference("POST", hash, base_, contenu.Length, empreintes);
+                if (r.Code == 404 && Json.Texte(r.Donnees, "erreur") == "route") { differenceAbsente = true; return false; }
+                if (!r.Ok) return false;
+                if (Json.Vrai(r.Donnees, "deja")) return true;
+                var manquants = new List<int>();
+                foreach (var t in Json.Textes(r.Donnees, "manquants"))
+                {
+                    int i;
+                    if (!int.TryParse(t, out i) || i < 0 || i >= n || (manquants.Count > 0 && i <= manquants[manquants.Count - 1])) return false;
+                    manquants.Add(i);
+                }
+                // Plus des trois quarts du fichier à envoyer : autant l'envoyer entier.
+                if (manquants.Count * 4L > n * 3L) return false;
+                // Nombre de secteurs, leurs numéros (entiers de 4 octets, gros-boutistes), puis leurs octets.
+                var tete = new byte[4 + 4 * manquants.Count];
+                for (int k = -1; k < manquants.Count; k++)
+                {
+                    int v = k < 0 ? manquants.Count : manquants[k], p = 4 + 4 * k;
+                    tete[p] = (byte)(v >> 24); tete[p + 1] = (byte)(v >> 16); tete[p + 2] = (byte)(v >> 8); tete[p + 3] = (byte)v;
+                }
+                byte[] corps;
+                using (var memoire = new MemoryStream())
+                {
+                    using (var gz = new GZipStream(memoire, CompressionLevel.Fastest, true))
+                    {
+                        gz.Write(tete, 0, tete.Length);
+                        foreach (int i in manquants) gz.Write(contenu, i * Secteur, Math.Min(Secteur, contenu.Length - i * Secteur));
+                    }
+                    corps = memoire.ToArray();
+                }
+                return Difference("PUT", hash, base_, contenu.Length, corps).Ok;
+            }
+            catch (Exception) { return false; }
+        }
+
+        static ReponseNuage Difference(string methode, string hash, string base_, long taille, byte[] corps)
+        {
+            var req = Requete(methode, "/objet/" + hash + "/difference", null, DelaiEnvoi(corps.Length));
+            req.ReadWriteTimeout = DelaiBloc;
+            req.Headers["X-Base"] = base_;
+            req.Headers["X-Taille"] = taille.ToString();
+            req.ContentType = "application/octet-stream";
+            req.ContentLength = corps.Length;
+            req.AllowWriteStreamBuffering = false;
+            using (var flux = req.GetRequestStream())
+                for (int fait = 0; fait < corps.Length; fait += BlocEnvoi)
+                    flux.Write(corps, fait, Math.Min(BlocEnvoi, corps.Length - fait));
+            return Lire(req);
         }
 
         // Télécharge un fichier, le décompresse et vérifie son sha256 avant de le mettre en place.
@@ -800,6 +877,9 @@ namespace SurvieGifi
         public Dictionary<string, Fichier> Fichiers;
         public List<string> Objets = new List<string>();   // sha256 à envoyer (préparés dans app\envoi)
         public string Dossier;                             // où sont les <sha256>.gz, si ce n'est pas app\envoi
+        // Régions dont le cloud a la version d'avant : sha256 → celui de cette version. Gardées telles
+        // quelles (<sha256>.brut) pour partir par différence (Nuage.EnvoyerDifference).
+        public Dictionary<string, string> Bases = new Dictionary<string, string>();
     }
 
     // Le dossier d'un serveur : ce qui est partagé (monde, plugins, config) et la
@@ -944,12 +1024,29 @@ namespace SurvieGifi
                 }
                 if (aCompresser)
                 {
-                    Compresser(h, contenu);
-                    lock (verrou) envoi.Objets.Add(h);
+                    string base_ = BaseDifference(relatif, contenu.Length, h, connus);
+                    if (base_ != null) File.WriteAllBytes(Path.Combine(Ici.Envoi, h + ".brut"), contenu);
+                    else Compresser(h, contenu);
+                    lock (verrou)
+                    {
+                        envoi.Objets.Add(h);
+                        if (base_ != null) envoi.Bases[h] = base_;
+                    }
                 }
                 Progression("Préparation de l'envoi…", Interlocked.Add(ref fait, fichiers[relatif].T), total);
             });
             return envoi;
+        }
+
+        // Une région Minecraft déjà dans le cloud sous ce chemin (génération de ce PC) part par
+        // différence : le sha256 de sa version d'avant, ou null (fichier entier). Pas les petites :
+        // l'aller-retour de plus ne gagnerait presque rien.
+        string BaseDifference(string relatif, long taille, string h, HashSet<string> connus)
+        {
+            Fichier avant;
+            if (Local == null || taille < 64 * 1024 || !relatif.EndsWith(".mca", StringComparison.OrdinalIgnoreCase)) return null;
+            if (!Local.Fichiers.TryGetValue(relatif, out avant) || avant.H == null || avant.H == h || !connus.Contains(avant.H)) return null;
+            return avant.H;
         }
 
         void Compresser(string h, byte[] contenu)
@@ -984,15 +1081,32 @@ namespace SurvieGifi
             return Publier(envoi, jeton, base_.Generation, pseudo, false);
         }
 
-        void Envoyer(List<string> hashes, string dossier)
+        // « bases » : régions à envoyer par différence (<sha256>.brut, voir Envoi.Bases). Si le Worker
+        // ne la prend pas, la région est compressée et part en entier, comme les autres.
+        void Envoyer(List<string> hashes, string dossier, Dictionary<string, string> bases)
         {
-            long fait = 0, total = hashes.Sum(h => new FileInfo(Path.Combine(dossier, h + ".gz")).Length);
+            Func<string, string> fichier = h =>
+            {
+                string brut = Path.Combine(dossier, h + ".brut");
+                return File.Exists(brut) ? brut : Path.Combine(dossier, h + ".gz");
+            };
+            long fait = 0, total = hashes.Sum(h => new FileInfo(fichier(h)).Length);
             Progression("Envoi du monde vers le cloud…", 0, total);
             Nuage.EnParallele(hashes, Nuage.Transferts, h =>
             {
-                string gz = Path.Combine(dossier, h + ".gz");
-                long taille = new FileInfo(gz).Length;
-                Nuage.EnvoyerObjet(h, gz, null, null);
+                string chemin = fichier(h), base_;
+                long taille = new FileInfo(chemin).Length;
+                if (!chemin.EndsWith(".brut")) Nuage.EnvoyerObjet(h, chemin, null, null);
+                else if (!bases.TryGetValue(h, out base_) || !Nuage.EnvoyerDifference(h, base_, chemin))
+                {
+                    string gz = Path.Combine(dossier, h + ".gz");
+                    using (var sortie = new FileStream(gz, FileMode.Create, FileAccess.Write))
+                    using (var compression = new GZipStream(sortie, CompressionLevel.Fastest))
+                    using (var entree = File.OpenRead(chemin))
+                        entree.CopyTo(compression);
+                    File.Delete(chemin);
+                    Nuage.EnvoyerObjet(h, gz, null, null);
+                }
                 Progression("Envoi du monde vers le cloud…", Interlocked.Add(ref fait, taille), total);
             });
         }
@@ -1021,7 +1135,7 @@ namespace SurvieGifi
                 var absents = Json.Textes(r.Donnees, "manquants");
                 if (r.Ok || absents.Count == 0 || essai > 0) break;
                 if (!absents.All(prepares.Contains)) throw new Exception("des fichiers du monde manquent dans le cloud");
-                Envoyer(absents, envoi.Dossier ?? Ici.Envoi);
+                Envoyer(absents, envoi.Dossier ?? Ici.Envoi, envoi.Bases);
             }
             if (!r.Ok) throw new Exception("le cloud a refusé le monde : " + r.Brut);
             var m = new Manifeste
