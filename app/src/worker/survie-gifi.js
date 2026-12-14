@@ -2618,7 +2618,10 @@ export class Coordinateur {
       // a tourné : ce qu'il a joué depuis son dernier envoi n'est que sur son PC. Gardé jusqu'à ce
       // qu'il revienne (son appli renvoie le monde) ou qu'un autre héberge quand même.
       const v = this.s.verrou;
-      if (SERVEUR_LANCE.includes(v.etat)) this.s.coupure = { machine: v.machine, pseudo: v.pseudo, quand: v.signal,
+      // Pas de faux avertissement : monde publié par ce verrou dans la dernière minute avant de se taire
+      // pendant l'arrêt (seul /liberer s'est perdu).
+      const envoye = ["arret", "envoi"].includes(v.etat) && this.s.parJeton === v.jeton && v.signal - this.s.majMonde < 60 * 1000;
+      if (SERVEUR_LANCE.includes(v.etat) && !envoye) this.s.coupure = { machine: v.machine, pseudo: v.pseudo, quand: v.signal,
         envoi: this.s.parJeton === v.jeton ? this.s.majMonde : v.depuis };
       this.s.verrou = null;
     }
@@ -2862,10 +2865,10 @@ export class Coordinateur {
         // Un autre que l'hébergeur coupé : l'appli (qui le dit par « coupureConnue ») fait confirmer,
         // car il partirait d'un monde plus ancien. Les applis d'avant passent, comme avant.
         if (s.coupure && s.coupure.machine !== machine && corps.coupureConnue === true && corps.malgreCoupure !== true)
-          return json({ ok: false, coupure: true, ...this.vue(s) }, 409);
-        // L'hébergeur coupé qui revient garde l'avertissement tant que son monde n'est pas rattrapé
-        // (publier, ou /liberer avec « ajour ») : son rattrapage peut encore échouer.
-        if (s.coupure && s.coupure.machine !== machine) s.coupure = null;
+          return json({ ok: false, ...this.vue(s), refusCoupure: true }, 409);
+        // L'avertissement reste tant que rien n'a changé le monde : il tombe quand un serveur tourne de
+        // nouveau (/signal), à une publication, ou quand l'hôte coupé a rattrapé son monde (/liberer
+        // avec « ajour ») ; pas avant, car une préparation peut encore être annulée ou échouer.
         s.verrou = {
           machine, pseudo: texte(corps.pseudo, 40) || "?", jeton: crypto.randomUUID(),
           depuis: t, signal: t, etat: "synchro", joueurs: [], passage: null,
@@ -2881,8 +2884,9 @@ export class Coordinateur {
         if (!tient()) return perdu();
         s.verrou.signal = t;
         if (typeof corps.etat === "string") s.verrou.etat = texte(corps.etat, 20);
-        // L'hébergeur coupé relance son serveur : son monde a été rattrapé avant (envoyé, ou mis de côté).
-        if (s.coupure && s.coupure.machine === s.verrou.machine && SERVEUR_LANCE.includes(s.verrou.etat)) s.coupure = null;
+        // Un serveur tourne de nouveau : celui de l'hôte coupé (son monde a été rattrapé avant : envoyé
+        // ou mis de côté), ou celui d'un autre qui a confirmé (ou d'une appli d'avant).
+        if (s.coupure && SERVEUR_LANCE.includes(s.verrou.etat)) s.coupure = null;
         // Avancement de la préparation ou de l'envoi (étape et pourcentage), pour la page du serveur et
         // les autres PC ; absent du signal : effacé (la barre de l'hôte a disparu).
         const av = corps.avancement;
@@ -3073,7 +3077,7 @@ export class Coordinateur {
       s.parQui = s.verrou.pseudo;
       s.parJeton = s.verrou.jeton;
       s.verrou.signal = t;
-      if (s.coupure && s.coupure.machine === s.verrou.machine) s.coupure = null;   // son monde est rattrapé
+      s.coupure = null;   // le monde du cloud a changé : l'avertissement ne vaut plus
       await this.sauver();
       reponse = json({ ok: true, ...this.vue(s) });
     });

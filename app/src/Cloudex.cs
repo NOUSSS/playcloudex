@@ -727,7 +727,7 @@ namespace SurvieGifi
         // Hébergeur coupé sans avoir envoyé son monde (le Worker le retient : « coupure ») :
         // héberger quand même a été confirmé ; la partie de ce PC a été mise de côté (cloud plus récent) ;
         // l'hébergeur coupé, revenu pendant qu'un autre héberge, a été prévenu.
-        bool malgreCoupure, partieMiseDeCote, repriseDite;
+        bool malgreCoupure, partieMiseDeCote, repriseDite;   // malgreCoupure : lu (et remis à faux) au début de Demarrer
         const int SecondesHoteMuet = 60;        // sans signal de l'hébergeur depuis 1 min (toutes les 20 s) : « ne répond plus »
         string alerte;                          // message important affiché en bandeau
         string progTexte;
@@ -1371,7 +1371,7 @@ namespace SurvieGifi
             prechargeImpossible = renoncementDit = false;
             pretAnnonce = -1;
             premierSondage = true;
-            rattrapageFait = false;
+            rattrapageFait = repriseDite = malgreCoupure = false;
             essaisRattrapage = 0;
             prochainRattrapage = DateTime.MinValue;
             joueurs.Clear();
@@ -2829,14 +2829,14 @@ namespace SurvieGifi
         }
 
         // Réserve le serveur pour ce PC. Renvoie la génération du monde dans le cloud, ou -1.
-        async Task<long> Prendre(string texte)
+        async Task<long> Prendre(string texte, bool heberger = false, bool malgre = false)
         {
             ChangerEtat(Etat.Synchro, texte);
             ReponseNuage r;
-            // coupureConnue : cette appli sait faire confirmer quand l'hébergeur d'avant a été coupé.
+            // coupureConnue : cette appli sait faire confirmer quand l'hébergeur d'avant a été coupé
+            // (pas Sons of the Forest, qu'on n'adapte plus : il passe comme avant).
             var corps = new Dictionary<string, object> { { "machine", moi.Machine }, { "pseudo", moi.Pseudo }, { "ancien", synchro.DernierJeton },
-                { "coupureConnue", true }, { "malgreCoupure", malgreCoupure } };
-            malgreCoupure = false;
+                { "coupureConnue", !EstSotf }, { "malgreCoupure", malgre } };
             try { r = await Task.Run(() => Nuage.Appeler("POST", "/prendre", corps)); }
             catch (Exception ex)
             {
@@ -2851,11 +2851,12 @@ namespace SurvieGifi
                 var h = Hebergeur();
                 var reserve = Json.Dico(distant, "reserve");
                 var coupure = Json.Dico(distant, "coupure");
-                if (Json.Vrai(r.Donnees, "coupure") && coupure != null)
+                if (Json.Vrai(r.Donnees, "refusCoupure") && coupure != null)
                 {
-                    // L'hébergeur d'avant a été coupé sans envoyer son monde : la page fait confirmer.
-                    ChangerEtat(Etat.Arrete, Json.Texte(coupure, "pseudo") + " n'a pas envoyé son monde avant d'être coupé.");
-                    Poster(new Dictionary<string, object> { { "type", "confirmerCoupure" } });
+                    // L'hébergeur d'avant a été coupé sans envoyer son monde : pour héberger, la page fait
+                    // confirmer ; le reste (plugins, réglages, rattrapage de ce PC) attend son retour.
+                    ChangerEtat(Etat.Arrete, Json.Texte(coupure, "pseudo") + " a été coupé sans envoyer son monde : attends qu'il rouvre Cloudex.");
+                    if (heberger) Poster(new Dictionary<string, object> { { "type", "confirmerCoupure" } });
                     return -1;
                 }
                 ChangerEtat(Etat.Arrete, h != null ? Json.Texte(h, "pseudo") + " héberge déjà le serveur."
@@ -2960,6 +2961,8 @@ namespace SurvieGifi
 
         async void Demarrer()
         {
+            bool malgre = malgreCoupure;
+            malgreCoupure = false;
             if (etat != Etat.Arrete || jeton != null || majEnCours || creationEnCours || apercu) return;
             if (!Connexion.Prete || actuel == null) return;
             if ((DateTime.Now - finAnnulation).TotalSeconds < SecondesAvantAnnuler) return;
@@ -2981,7 +2984,7 @@ namespace SurvieGifi
             PlusTard(SecondesAvantAnnuler, () => { if (demarrageEnCours) EnvoyerEtat(); });   // le bouton devient « Annuler »
             try
             {
-                long generation = await Reserver();
+                long generation = await Reserver(true, malgre);
                 if (generation < 0) return;
                 // Le monde récupéré en avance (passage de main) : on le laisse finir, la place est à nous.
                 while (prechargeEnCours) await Task.Delay(500);
@@ -3039,7 +3042,9 @@ namespace SurvieGifi
 
         // Réserve le serveur pour ce PC, clé playit et adresses relues avant (l'admin a pu les
         // changer). Renvoie la génération du monde dans le cloud, ou -1.
-        async Task<long> Reserver()
+        // « heberger » : réservation pour héberger (pas les plugins, réglages ou retour à une sauvegarde) :
+        // si l'hébergeur d'avant a été coupé, la page fait confirmer ; « malgre » : c'est confirmé.
+        async Task<long> Reserver(bool heberger = false, bool malgre = false)
         {
             alerte = null;
             ChangerEtat(Etat.Synchro, "Réservation du serveur…");
@@ -3049,7 +3054,7 @@ namespace SurvieGifi
                 ChangerEtat(Etat.Arrete, "Le code d'accès de ce serveur est refusé : demande le nouveau code à l'admin.");
                 return -1;
             }
-            long generation = await Prendre("Réservation du serveur…");
+            long generation = await Prendre("Réservation du serveur…", heberger, malgre);
             // Relue une fois la place prise : l'admin a pu retirer l'adresse juste avant
             // (/admin/liberer revérifie après coup que personne n'a pris la place).
             if (generation >= 0) await RafraichirInfos();
@@ -4008,7 +4013,8 @@ namespace SurvieGifi
             {
                 // Quelqu'un a repris pendant que ce PC était coupé : sa partie sera mise de côté (onglet
                 // Sauvegardes) au rattrapage, fait quand le serveur sera libre.
-                if (!repriseDite && !EstSotf)
+                if (EstSotf) return;   // comme avant : au prochain lancement de l'appli
+                if (!repriseDite)
                 {
                     repriseDite = true;
                     alerte = Json.Texte(h, "pseudo") + " héberge depuis ta coupure : ce que tu as joué depuis ton dernier envoi n'est pas dans son monde. Ce PC le garde dans ses sauvegardes.";
