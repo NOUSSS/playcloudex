@@ -194,9 +194,10 @@ remplace, et ta partie si quelqu'un a repris le serveur pendant que ton
 PC était coupé d'internet.
 
 Revenir à une sauvegarde (Minecraft) : onglet "Sauvegardes" du serveur,
-"Revenir ici" sur le moment voulu, quand personne n'héberge. Le monde
-revient à ce moment-là pour tout le monde ; le monde d'avant reste dans
-la liste, on peut y revenir.
+"Revenir ici" sur le moment voulu, quand personne n'héberge, puis tape
+le nom du serveur pour confirmer. Le monde revient à ce moment-là pour
+tout le monde (préviens les autres) ; le monde d'avant reste dans la
+liste, on peut y revenir.
 
 Les sauvegardes de ton PC partagent les fichiers qui n'ont pas changé
 (dossier "sauvegardes\<serveur>" : "points" et "objets") : elles prennent
