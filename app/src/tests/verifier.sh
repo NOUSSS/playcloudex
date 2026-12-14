@@ -88,7 +88,7 @@ if [ -n "$DLL_WEBVIEW2" ]; then
     mcs -codepage:utf8 -out:/tmp/build/essai-lien-cloudex.exe "$ICI/essai-lien-cloudex.cs"
     mono /tmp/build/essai-lien-cloudex.exe /tmp/build/Cloudex.exe
     echo "== Essai des optimisations d'office (mono)"
-    mcs -codepage:utf8 -r:System.IO.Compression.dll -r:System.IO.Compression.FileSystem.dll \
+    mcs -codepage:utf8 -r:System.IO.Compression.dll -r:System.IO.Compression.FileSystem.dll -r:System.Web.Extensions.dll \
       -out:/tmp/build/essai-optimisation.exe "$ICI/essai-optimisation.cs"
     mono /tmp/build/essai-optimisation.exe /tmp/build/Cloudex.exe
   fi

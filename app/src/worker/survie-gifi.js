@@ -1686,14 +1686,19 @@ function couleurBloc(nom, biome) {
   return [(c[0] * teinte[0]) / 255, (c[1] * teinte[1]) / 255, (c[2] * teinte[2]) / 255, t];
 }
 
-async function rendreRegion(octets, dim) {
+// filtre (facultatif) : 1 pour chaque chunk pré-généré (voir filtrePregen), dessiné seulement si un
+// joueur y est passé (InhabitedTime) ou tout près (PRES_HABITE chunks, la vue d'un joueur dépasse un
+// peu la zone où le temps passé compte).
+const PRES_HABITE = 2;
+async function rendreRegion(octets, dim, filtre) {
   const T = 512, haut = new Int16Array(T * T).fill(-32768), pix = new Uint8Array(T * T * 4);
-  const eauProf = new Uint8Array(T * T);
+  const eauProf = new Uint8Array(T * T), habite = new Uint8Array(1024);
   for await (const { k, octets: m } of morceauxRegion(octets)) {
     let n;
     try { n = lireNbt(m, true) || {}; } catch (e) { continue; }
     const statut = String(n.Status || "");
     if (statut && !/full$/.test(statut)) continue;
+    if (Number(n.InhabitedTime) > 0) habite[k] = 1;
     const cx = k & 31, cz = k >> 5;
     const sections = new Map();
     let yMin = 1e9;
@@ -1747,6 +1752,20 @@ async function rendreRegion(octets, dim) {
       }
       haut[i] = yy;
       pix[i * 4] = c[0]; pix[i * 4 + 1] = c[1]; pix[i * 4 + 2] = c[2]; pix[i * 4 + 3] = 255;
+    }
+  }
+  if (filtre) for (let k = 0; k < 1024; k++) {
+    if (!filtre[k] || habite[k]) continue;
+    const cx = k & 31, cz = k >> 5;
+    let vu = false;
+    for (let dz = -PRES_HABITE; dz <= PRES_HABITE && !vu; dz++) for (let dx = -PRES_HABITE; dx <= PRES_HABITE; dx++) {
+      const x = cx + dx, z = cz + dz;
+      if (x >= 0 && x < 32 && z >= 0 && z < 32 && habite[(z << 5) | x]) { vu = true; break; }
+    }
+    if (vu) continue;
+    for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) {
+      const i = (cz * 16 + z) * T + cx * 16 + x;
+      haut[i] = -32768; eauProf[i] = 0; pix[i * 4 + 3] = 0;
     }
   }
   // Relief : plus clair si la colonne dépasse sa voisine du nord-ouest, plus sombre sinon (pas sur l'eau).
@@ -1828,21 +1847,54 @@ async function cartePublique(env, id, s, masques) {
 
 // Les régions d'une génération (« dimension/rx/rz » → empreinte du fichier), lues une fois par
 // instance : une carte demande des dizaines de tuiles d'un coup, et le manifeste d'un monde est gros.
-const regionsGardees = new Map();   // id -> { generation, regions }
+const regionsGardees = new Map();   // id -> { generation, regions, pregen }
 async function regionsDe(env, id, generation) {
   const memo = regionsGardees.get(id);
   if (memo && memo.generation === generation) return memo.regions;
   const m = await lireJson(env.SEAU, id + "/mondes/" + generation + ".json");
   const fichiers = (m && m.fichiers) || {};
   const monde = dossierMonde(fichiers), regions = new Map();
+  const marque = fichiers[MARQUE_PREGEN], pregen = marque && /^[0-9a-f]{64}$/.test(marque.h || "") ? marque.h : null;
   for (const [chemin, f] of Object.entries(fichiers)) {
     const x = REGEX_REGION.exec(chemin);
     if (!x || !monde || !chemin.startsWith(monde + "/") || !/^[0-9a-f]{64}$/.test((f && f.h) || "")) continue;
     const dim = x[1] ? DIMS[x[1]] : x[2] === "DIM-1/" ? "the_nether" : x[2] === "DIM1/" ? "the_end" : "overworld";
     if (dim) regions.set(dim + "/" + Number(x[3]) + "/" + Number(x[4]), f.h);
   }
-  if (m) regionsGardees.set(id, { generation, regions });   // un manifeste introuvable n'est pas gardé
+  if (m) regionsGardees.set(id, { generation, regions, pregen });   // un manifeste introuvable n'est pas gardé
   return regions;
+}
+
+// Pré-génération du monde (PreGeneration de l'appli, Chunky) : cloudex-pregeneration.json donne le
+// carré pré-généré et, région par région, les chunks qui existaient avant (1 bit chacun). Un chunk du
+// carré absent de cette liste n'a été fait que par Chunky : la carte ne le montre que si quelqu'un y
+// est passé, sinon elle dévoilerait le terrain (villages compris) que personne n'a vu.
+const MARQUE_PREGEN = "cloudex-pregeneration.json";
+const pregenLues = new Map();   // sha -> marque lue
+async function filtrePregen(env, id, generation, rx, rz) {
+  await regionsDe(env, id, generation);
+  const memo = regionsGardees.get(id), h = memo && memo.generation === generation ? memo.pregen : null;
+  if (!h) return null;
+  let m = pregenLues.get(h);
+  if (m === undefined) {
+    m = (await jsonDuMonde(env, id, h)) || null;
+    if (pregenLues.size > 20) pregenLues.clear();
+    pregenLues.set(h, m);
+  }
+  const r = m && Number(m.rayon), c = m && Array.isArray(m.centre) ? m.centre.map(Number) : null;
+  if (!(r > 0) || !c || !Number.isFinite(c[0]) || !Number.isFinite(c[1])) return null;
+  let avant = null;
+  const b64 = m.avant && m.avant[rx + "." + rz];
+  if (typeof b64 === "string") { try { avant = Uint8Array.from(atob(b64), (x) => x.charCodeAt(0)); } catch (e) {} }
+  const filtre = new Uint8Array(1024);
+  let un = false;
+  for (let k = 0; k < 1024; k++) {
+    const x = (rx * 32 + (k & 31)) * 16, z = (rz * 32 + (k >> 5)) * 16;
+    if (x + 15 < c[0] - r || x > c[0] + r || z + 15 < c[1] - r || z > c[1] + r) continue;
+    if (avant && avant.length > k >> 3 && (avant[k >> 3] >> (k & 7)) & 1) continue;
+    filtre[k] = 1; un = true;
+  }
+  return un ? filtre : null;
 }
 
 // L'image d'une région (512 × 512 px, un pixel par bloc), rangée dans R2 sous l'empreinte du
@@ -1872,7 +1924,7 @@ async function tuilePublique(env, id, s, url) {
   try {
     const rendue = await env.SEAU.get(cle);
     if (rendue) return new Response(rendue.body, { headers: entetes });
-    const image = await dessinerTuile(env, id, dim, h, cle);
+    const image = await dessinerTuile(env, id, dim, h, cle, v.generation, rx, rz);
     if (!image) return json({ erreur: "absent" }, 404);
     return new Response(image, { headers: entetes });
   } finally {
@@ -1881,10 +1933,11 @@ async function tuilePublique(env, id, s, url) {
 }
 const cleTuile = (id, dim, h) => id + "/tuiles/v1/" + dim + "/" + h + ".png";
 // Dessine la tuile d'une région et la range dans R2 (null : fichier de la région introuvable).
-async function dessinerTuile(env, id, dim, h, cle) {
+async function dessinerTuile(env, id, dim, h, cle, generation, rx, rz) {
   const o = await octetsDuMonde(env, id, h);
   if (!o) return null;
-  const image = await png(await rendreRegion(o, dim), 512, 512);
+  const filtre = dim === "overworld" ? await filtrePregen(env, id, generation, rx, rz) : null;
+  const image = await png(await rendreRegion(o, dim, filtre), 512, 512);
   await env.SEAU.put(cle, image, { httpMetadata: { contentType: "image/png" } });
   return image;
 }
@@ -1910,7 +1963,7 @@ async function preparerTuiles(env, id, chemins) {
     if (await env.SEAU.head(cle)) continue;
     const tour = await attendreTourDeRendu();
     try {
-      if (!(await env.SEAU.head(cle)) && await dessinerTuile(env, id, dim, h, cle)) faites++;
+      if (!(await env.SEAU.head(cle)) && await dessinerTuile(env, id, dim, h, cle, v.generation, Number(x[3]), Number(x[4]))) faites++;
     } finally {
       rendusActifs.delete(tour);
     }

@@ -115,6 +115,68 @@ verifie("/etat : libre de nouveau", r.j && r.j.hebergeur === null, r);
   const png = new Uint8Array(await t.arrayBuffer());
   verifie("la page reçoit la tuile dessinée d'avance", t.status === 200 && png[1] === 80 && png[2] === 78 && png[3] === 71, t.status);
 }
+// Pré-génération (Chunky) : un chunk du carré qui n'existait pas avant et où personne n'est passé
+// reste masqué sur la carte ; les autres sont dessinés comme avant.
+{
+  const { deflateSync, gzipSync, inflateSync } = await import("node:zlib");
+  const h = (c) => c.repeat(64);
+  const enc = new TextEncoder();
+  const nbt = (racine) => {
+    const o = [];
+    const i16 = (v) => o.push((v >> 8) & 255, v & 255), i32 = (v) => o.push((v >>> 24) & 255, (v >> 16) & 255, (v >> 8) & 255, v & 255);
+    const chaine = (t) => { const b = enc.encode(t); i16(b.length); o.push(...b); };
+    const TYPES = { b: 1, i: 3, l: 4, s: 8, L: 9, c: 10 };
+    const valeur = ([t, v, w]) => {
+      if (t === "b") o.push(v & 255);
+      else if (t === "i") i32(v);
+      else if (t === "l") { i32(0); i32(v); }
+      else if (t === "s") chaine(v);
+      else if (t === "L") { o.push(TYPES[v]); i32(w.length); for (const e of w) valeur(e); }
+      else if (t === "c") { for (const [k, e] of Object.entries(v)) { o.push(TYPES[e[0]]); chaine(k); valeur(e); } o.push(0); }
+    };
+    o.push(10); chaine(""); valeur(racine);
+    return new Uint8Array(o);
+  };
+  const morceau = (habite) => nbt(["c", { Status: ["s", "minecraft:full"], InhabitedTime: ["l", habite], yPos: ["i", 0],
+    sections: ["L", "c", [["c", { Y: ["b", 0], block_states: ["c", { palette: ["L", "c", [["c", { Name: ["s", "minecraft:stone"] }]]] }],
+      biomes: ["c", { palette: ["L", "s", [["s", "minecraft:plains"]]] }] }]]] }]);
+  // k = cx + 32 * cz : 0 pré-généré jamais vu, 10 habité, 12 à côté du 10, 900 déjà là avant.
+  const chunks = { 0: 0, 10: 120, 12: 0, 900: 0 };
+  const blocs = Object.entries(chunks).map(([k, hab]) => [Number(k), deflateSync(morceau(hab))]);
+  const secteurs = blocs.reduce((t, [, b]) => t + Math.ceil((b.length + 5) / 4096), 0);
+  const region = new Uint8Array(8192 + secteurs * 4096), dv = new DataView(region.buffer);
+  let secteur = 2;
+  for (const [k, b] of blocs) {
+    const n = Math.ceil((b.length + 5) / 4096);
+    dv.setUint32(k * 4, (secteur << 8) | n);
+    dv.setUint32(secteur * 4096, b.length + 1); region[secteur * 4096 + 4] = 2; region.set(b, secteur * 4096 + 5);
+    secteur += n;
+  }
+  const avant = new Uint8Array(128); avant[900 >> 3] |= 1 << (900 & 7);
+  const marque = { version: 1, centre: [0, 0], rayon: 3000, finie: false, avant: { "0.0": Buffer.from(avant).toString("base64") } };
+  objets.set("banc/objets/" + h("e"), new Uint8Array(gzipSync(region)));
+  objets.set("banc/objets/" + h("f"), new Uint8Array(gzipSync(enc.encode(JSON.stringify(marque)))));
+  r = await appel("/prendre", { methode: "POST", entetes: qui, corps: { machine: "pc-a", pseudo: "A" } });
+  const j4 = r.j && r.j.jeton;
+  r = await appel("/monde", { methode: "POST", entetes: qui, corps: { jeton: j4, base: 3, fichiers: { "server.properties": { h: h("a"), t: 1 },
+    "world/level.dat": { h: h("c"), t: 1 }, "world/region/r.0.0.mca": { h: h("e"), t: region.length },
+    "cloudex-pregeneration.json": { h: h("f"), t: 1 } } } });
+  verifie("(banc) génération pré-générée publiée", r.statut === 200 && r.j.generation === 4, r);
+  await appel("/liberer", { methode: "POST", entetes: qui, corps: { jeton: j4 } });
+  const t = await W.fetch(new Request("https://banc/public/tuile?id=banc&dim=overworld&rx=0&rz=0"), env, {});
+  const png = new Uint8Array(await t.arrayBuffer());
+  let idat = [], i = 8;
+  while (i < png.length) {
+    const n = (png[i] << 24 | png[i + 1] << 16 | png[i + 2] << 8 | png[i + 3]) >>> 0, type = String.fromCharCode(...png.subarray(i + 4, i + 8));
+    if (type === "IDAT") idat.push(png.subarray(i + 8, i + 8 + n));
+    i += 12 + n;
+  }
+  const brut = inflateSync(Buffer.concat(idat.map((x) => Buffer.from(x))));
+  const alpha = (k) => { const x = (k & 31) * 16 + 8, z = (k >> 5) * 16 + 8; return brut[z * (512 * 4 + 1) + 1 + x * 4 + 3]; };
+  verifie("carte : chunk pré-généré où personne n'est passé masqué", t.status === 200 && alpha(0) === 0, [t.status, alpha(0)]);
+  verifie("carte : chunk habité dessiné, et son voisin à 2 chunks", alpha(10) === 255 && alpha(12) === 255, [alpha(10), alpha(12)]);
+  verifie("carte : chunk qui existait avant la pré-génération dessiné", alpha(900) === 255, alpha(900));
+}
 // Repères (points d'intérêt entrés à la main)
 r = await appel("/reperes", { methode: "POST", entetes: qui, corps: { id: "autre", action: "ajouter", repere: { nom: "x", type: "maison", dim: "overworld", x: 1, y: 2, z: 3 } } });
 verifie("repère : mauvais serveur refusé", r.statut === 403, r);

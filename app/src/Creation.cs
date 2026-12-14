@@ -632,7 +632,8 @@ namespace SurvieGifi
             var liste = new List<Plugins.AFaire>();
             var paper = Paper.Build(Version);
             liste.Add(new Plugins.AFaire { Nom = "Paper " + Version + " build " + paper[2] + (paper[3] == "STABLE" ? "" : " (" + paper[3] + ")"), Url = paper[0], Sha256 = paper[1], Fichier = "server.jar" });
-            liste.AddRange(Plugins.Derniers());
+            // Chunky seulement s'il est fait pour cette version de Paper (les autres suivent Paper de près).
+            liste.AddRange(Plugins.Derniers().Where(p => p.Fichier != PreGeneration.Plugin || (p.VersionsPaper != null && p.VersionsPaper.Contains(Version))));
             for (int i = 0; i < liste.Count; i++)
             {
                 var f = liste[i];
@@ -882,7 +883,7 @@ namespace SurvieGifi
         // déjà mise à la main dans spigot.yml (jusqu'à 32767) est gardée.
         public const int DisparitionObjets = 30000;
 
-        static readonly string[] NosPlugins = { "geyser", "floodgate", "viaversion", "viabackwards", "viarewind" };
+        static readonly string[] NosPlugins = { "geyser", "floodgate", "viaversion", "viabackwards", "viarewind", "chunky" };
 
         static bool SeulementNosPlugins(string dossier)
         {
@@ -962,6 +963,7 @@ namespace SurvieGifi
                         (int.TryParse(v, out actuel) && actuel > 0 ? Math.Round(actuel / 1200.0, 1) + " min" : v));
                 }
             }
+            if (PreGeneration.Regler(dossier)) faits.Add("Chunky réglé pour la pré-génération du monde");
             return faits;
         }
     }
@@ -977,6 +979,158 @@ namespace SurvieGifi
     // principale, sinon le gain tombe de moitié), seulement quand paperclip a déjà extrait sa
     // version et ses bibliothèques (versions\ et libraries\, pas synchronisés) : la première fois
     // sur un PC, et après une nouvelle version de Paper, le lancement reste « -jar server.jar ».
+    // Pré-génération du monde Minecraft (lot 2 de l'optimisation, 14/12/2026) : Chunky génère d'avance
+    // le terrain d'un carré autour de 0, 0, seulement quand personne n'est connecté
+    // (SuivrePreGeneration dans Cloudex.cs) : explorer ne fait plus générer de chunks pendant le jeu.
+    // Chunky garde sa tâche dans plugins\Chunky\tasks, qui voyage avec le monde : un autre PC la
+    // reprend où elle en était. La carte du site ne montre pas ces chunks tant que personne n'y est
+    // allé : Marque garde la liste des chunks qui existaient avant (Photographier).
+    static class PreGeneration
+    {
+        public const string Projet = "Chunky";
+        public const string Plugin = @"plugins\Chunky.jar";
+        public const int Rayon = 3000;   // carré de 6 000 blocs de côté
+        public const string Marque = "cloudex-pregeneration.json";
+        const string Tache = @"plugins\Chunky\tasks\minecraft\overworld.properties";
+
+        static string Chemin(string dossier, string relatif)
+        {
+            return Path.Combine(dossier, relatif.Replace('\\', Path.DirectorySeparatorChar));
+        }
+
+        public static bool Installe(string dossier)
+        {
+            string plugins = Path.Combine(dossier, "plugins");
+            return Directory.Exists(plugins) && Directory.GetFiles(plugins, "*.jar")
+                .Any(f => Path.GetFileName(f).StartsWith("chunky", StringComparison.OrdinalIgnoreCase));
+        }
+
+        // Version de Paper du server.jar (« 26.2 »), lue dans la liste de paperclip ; null si inconnue.
+        public static string VersionPaper(string dossier)
+        {
+            try
+            {
+                using (var zip = ZipFile.OpenRead(Path.Combine(dossier, "server.jar")))
+                {
+                    var e = zip.GetEntry("META-INF/versions.list");
+                    if (e == null) return null;
+                    using (var l = new StreamReader(e.Open()))
+                    {
+                        var c = (l.ReadLine() ?? "").Split('\t');
+                        return c.Length >= 3 && c[2].Contains("/") ? c[2].Substring(0, c[2].IndexOf('/')) : null;
+                    }
+                }
+            }
+            catch { return null; }
+        }
+
+        // Avant chaque lancement : Chunky en anglais (l'appli lit ses messages), sans sa progression
+        // toutes les secondes dans la console, et sans repartir seul au démarrage.
+        public static bool Regler(string dossier)
+        {
+            if (!Installe(dossier)) return false;
+            string f = Chemin(dossier, @"plugins\Chunky\config.yml");
+            string avant = File.Exists(f) ? File.ReadAllText(f, Encoding.UTF8) : "version: 2\n";
+            var y = new ConfigYaml(avant);
+            y.Regler("language", "en");
+            y.Regler("continue-on-restart", "false");
+            y.Regler("silent", "true");
+            string apres = y.Texte();
+            if (apres == avant && File.Exists(f)) return false;
+            Directory.CreateDirectory(Path.GetDirectoryName(f));
+            File.WriteAllText(f, apres, new UTF8Encoding(false));
+            return true;
+        }
+
+        // « finie », « en-pause » (tâche de Chunky à reprendre) ou « a-lancer ».
+        public static string Etat(string dossier)
+        {
+            var m = LireMarque(dossier);
+            if (m != null && Json.Vrai(m, "finie")) return "finie";
+            string t = Chemin(dossier, Tache);
+            if (m != null && File.Exists(t))
+            {
+                var p = File.ReadAllLines(t).Select(l => l.Split(new[] { '=' }, 2)).Where(c => c.Length == 2)
+                    .GroupBy(c => c[0].Trim()).ToDictionary(g => g.Key, g => g.First()[1].Trim());
+                string annulee, rayon;
+                p.TryGetValue("cancelled", out annulee);
+                p.TryGetValue("radius", out rayon);
+                double r;
+                bool notre = double.TryParse(rayon, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out r) && (int)r == Rayon;
+                // Chunky marque « cancelled » une tâche finie : finie sans que l'appli l'ait vu (arrêt juste après).
+                if (notre) return annulee == "false" ? "en-pause" : "finie";
+            }
+            return "a-lancer";
+        }
+
+        static Dictionary<string, object> LireMarque(string dossier)
+        {
+            try { return Json.Lire(Path.Combine(dossier, Marque)); }
+            catch { return null; }
+        }
+
+        static string DossierRegions(string dossier)
+        {
+            string monde = Path.Combine(dossier, "world");
+            string neuf = Path.Combine(monde, "dimensions", "minecraft", "overworld", "region");
+            return Directory.Exists(neuf) ? neuf : Path.Combine(monde, "region");
+        }
+
+        // Juste avant la première tâche : la liste des chunks qui existent déjà (1 bit par chunk de
+        // chaque région, d'après l'en-tête du fichier), pour que la carte du site les montre comme
+        // avant. Jamais refaite ensuite.
+        public static void Photographier(string dossier)
+        {
+            var m = LireMarque(dossier);
+            if (m != null && m.ContainsKey("avant")) return;
+            var avant = new Dictionary<string, object>();
+            string regions = DossierRegions(dossier);
+            if (Directory.Exists(regions))
+                foreach (var f in Directory.GetFiles(regions, "r.*.mca"))
+                {
+                    var x = Regex.Match(Path.GetFileName(f), @"^r\.(-?\d+)\.(-?\d+)\.mca$");
+                    if (!x.Success) continue;
+                    var tete = new byte[4096];
+                    int lu = 0;
+                    using (var e = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                        while (lu < tete.Length)
+                        {
+                            int n = e.Read(tete, lu, tete.Length - lu);
+                            if (n <= 0) break;
+                            lu += n;
+                        }
+                    var bits = new byte[128];
+                    bool un = false;
+                    for (int k = 0; k < 1024 && k * 4 + 3 < lu; k++)
+                        if (tete[k * 4] != 0 || tete[k * 4 + 1] != 0 || tete[k * 4 + 2] != 0) { bits[k >> 3] |= (byte)(1 << (k & 7)); un = true; }
+                    if (un) avant[x.Groups[1].Value + "." + x.Groups[2].Value] = Convert.ToBase64String(bits);
+                }
+            Json.Ecrire(Path.Combine(dossier, Marque), new Dictionary<string, object>
+            {
+                { "version", 1 }, { "centre", new[] { 0, 0 } }, { "rayon", Rayon },
+                { "debut", DateTime.UtcNow.ToString("s") + "Z" }, { "finie", false }, { "avant", avant }
+            });
+        }
+
+        public static void NoterFin(string dossier)
+        {
+            var m = LireMarque(dossier);
+            if (m == null) return;
+            m["finie"] = true;
+            m["fin"] = DateTime.UtcNow.ToString("s") + "Z";
+            Json.Ecrire(Path.Combine(dossier, Marque), m);
+        }
+
+        // Motif « region » : une région (.mca) finie avant la suivante, en partant du centre. À chaque
+        // arrêt, une seule région est à moitié faite : les autres ne repartent pas au cloud ni dans les
+        // sauvegardes à chaque étape, comme avec l'anneau par défaut de Chunky (des dizaines à la fois).
+        public static string[] Commandes(string etat)
+        {
+            return etat == "en-pause" ? new[] { "chunky continue" }
+                : new[] { "chunky center 0 0", "chunky shape square", "chunky radius " + Rayon, "chunky pattern region", "chunky start" };
+        }
+    }
+
     static class DemarrageRapide
     {
         public class Lancement
@@ -1183,6 +1337,7 @@ namespace SurvieGifi
         public class AFaire
         {
             public string Nom, Url, Sha256, Fichier;
+            public List<string> VersionsPaper;   // versions de Paper annoncées par Hangar (null : pas vérifié)
         }
 
         static readonly string[][] Geyser = { new[] { "geyser", "Geyser-Spigot.jar" }, new[] { "floodgate", "floodgate-spigot.jar" } };
@@ -1236,18 +1391,22 @@ namespace SurvieGifi
                     Fichier = @"plugins\" + p[1]
                 });
             }
-            foreach (var p in Via)
+            // Chunky (PreGeneration) : installé d'office par MettreAJour, les autres seulement mis à jour.
+            foreach (var p in Via.Concat(new[] { PreGeneration.Projet }))
             {
                 string api = "https://hangar.papermc.io/api/v1/projects/" + p;
                 string version = Web.Texte(api + "/latestrelease").Trim();
                 var v = Web.LireJson(api + "/versions/" + Uri.EscapeDataString(version));
                 var jar = Json.Dico(Json.Dico(v, "downloads"), "PAPER");
+                var plateformes = Json.Dico(v, "platformDependencies");
+                var versions = plateformes != null && plateformes.ContainsKey("PAPER") ? plateformes["PAPER"] as ArrayList : null;
                 liste.Add(new AFaire
                 {
                     Nom = p + " " + version,
                     Url = Json.Texte(jar, "downloadUrl"),
                     Sha256 = Json.Texte(Json.Dico(jar, "fileInfo"), "sha256Hash"),
-                    Fichier = @"plugins\" + p + ".jar"
+                    Fichier = @"plugins\" + p + ".jar",
+                    VersionsPaper = versions == null ? null : versions.Cast<object>().Select(x => Convert.ToString(x)).ToList()
                 });
             }
             // Extension des consoles (Consoles.cs), mise à jour seulement là où elle est installée.
@@ -1276,6 +1435,16 @@ namespace SurvieGifi
                 string texte = "Mise à jour de " + p.Nom + "…";
                 Web.Fichier(p.Url, chemin, p.Sha256, (fait, total) => progression(texte, fait, total), annulation);
                 faits.Add(p.Nom);
+            }
+            // Chunky, pour pré-générer le monde : ajouté aux serveurs qui ont les plugins de Cloudex, si
+            // Hangar le dit fait pour leur version de Paper.
+            var chunky = DerniersEnCache().FirstOrDefault(p => p.Fichier == PreGeneration.Plugin);
+            if (chunky != null && !PreGeneration.Installe(dossier) && chunky.VersionsPaper != null
+                && chunky.VersionsPaper.Contains(PreGeneration.VersionPaper(dossier) ?? ""))
+            {
+                string texte = "Ajout de " + chunky.Nom + "…";
+                Web.Fichier(chunky.Url, Path.Combine(dossier, chunky.Fichier), chunky.Sha256, (fait, total) => progression(texte, fait, total), annulation);
+                faits.Add(chunky.Nom + " (pré-génération du monde)");
             }
             return faits;
         }
