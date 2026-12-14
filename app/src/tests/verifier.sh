@@ -83,7 +83,7 @@ if [ -n "$DLL_WEBVIEW2" ]; then
     kill $FAUX; rm -rf "$TRAVAIL"
     echo "== Essai de l'envoi des régions par différence, contre le vrai Worker (mono)"
     TRAVAIL=$(mktemp -d)
-    banc "$ICI/worker-local.mjs" 8472 "$D/app/src/worker/survie-gifi.js" & LOCAL=$!
+    node --import "$ICI/wasm-loader.mjs" "$ICI/worker-local.mjs" 8472 "$D/app/src/worker/survie-gifi.js" & LOCAL=$!
     sleep 1
     mcs -codepage:utf8 -r:System.Web.Extensions.dll -out:/tmp/build/essai-envoi-difference.exe "$ICI/essai-envoi-difference.cs"
     mono /tmp/build/essai-envoi-difference.exe /tmp/build/Cloudex.exe 8472 "$TRAVAIL" || { kill $LOCAL; exit 1; }

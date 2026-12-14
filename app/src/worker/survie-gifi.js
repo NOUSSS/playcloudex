@@ -160,20 +160,20 @@ async function contenuConforme(seau, cle, attendu) {
 // moindre refus, l'appli envoie le fichier entier comme avant (Nuage.EnvoyerDifference).
 const SECTEUR = 4096;
 const EMPREINTE = 8;                        // octets gardés du sha256 de chaque secteur
-const DIFFERENCE_MAX = 32 * 1024 * 1024;    // une région pleine fait 9,5 Mo ; au-delà, envoi entier
-// Une reconstruction tient ≈ 30 Mo (version d'avant, morceaux reçus, gzip) : deux à la fois au plus
-// par instance (128 Mo), les autres attendent leur tour.
+const DIFFERENCE_MAX = 16 * 1024 * 1024;    // une région pleine fait 9,5 Mo ; au-delà, envoi entier
+// Une reconstruction tient 30 à 40 Mo (version d'avant, morceaux reçus, gzip) : deux à la fois au plus
+// par instance (128 Mo). Une de plus est refusée tout de suite (429, l'appli réessaie) : jamais
+// d'attente sur une promesse d'une autre requête, que workerd prend pour un blocage et coupe. Une
+// place se libère d'elle-même au bout de 2 min si sa requête a été coupée sans finir.
 const RECONSTRUCTIONS = 2;
-let reconstructions = 0;
-const enAttente = [];
-async function aSonTour(f) {
-  if (reconstructions < RECONSTRUCTIONS) reconstructions++;
-  else await new Promise((r) => enAttente.push(r));
-  try { return await f(); }
-  finally {
-    const suivant = enAttente.shift();
-    if (suivant) suivant(); else reconstructions--;
-  }
+const places = new Set();
+function prendrePlace() {
+  const maintenant = Date.now();
+  for (const p of places) if (maintenant - p.depuis > 120000) places.delete(p);
+  if (places.size >= RECONSTRUCTIONS) return null;
+  const place = { depuis: maintenant };
+  places.add(place);
+  return place;
 }
 
 function empreintesSecteurs(octets) {
@@ -183,17 +183,19 @@ function empreintesSecteurs(octets) {
   return e;
 }
 
-// Décompresse ce qu'envoie l'appli, sans jamais dépasser « max » octets.
-async function gunzipBorne(octets, max) {
-  const lecteur = new Response(octets).body.pipeThrough(new DecompressionStream("gzip")).getReader();
+// Lit un flux en entier, sans jamais dépasser « max » octets.
+async function lireBorne(flux, max) {
   const morceaux = [];
   let total = 0;
-  for (;;) {
-    const { done, value } = await lecteur.read();
-    if (done) break;
-    total += value.length;
-    if (total > max) { await lecteur.cancel(); throw new Error("trop long"); }
-    morceaux.push(value);
+  if (flux) {
+    const lecteur = flux.getReader();
+    for (;;) {
+      const { done, value } = await lecteur.read();
+      if (done) break;
+      total += value.length;
+      if (total > max) { await lecteur.cancel(); throw new Error("trop long"); }
+      morceaux.push(value);
+    }
   }
   const tout = new Uint8Array(total);
   let p = 0;
@@ -217,16 +219,18 @@ async function routeDifference(req, env, salon, cible) {
     return json({ ok: true, deja: true });
   }
   const n = Math.ceil(taille / SECTEUR);
-  return aSonTour(async () => {
+  // Le corps d'abord, sans tenir de place : sur une ligne lente, il arrive sans rien d'autre en mémoire.
+  let corps;
+  try { corps = await lireBorne(req.body, req.method === "POST" ? n * EMPREINTE : 2 * (4 + 4 * n + taille) + 65536); }
+  catch (e) { return json({ erreur: "corps" }, 413); }
+  if (req.method === "POST" && corps.length !== n * EMPREINTE) return json({ erreur: "empreintes" }, 400);
+  const place = prendrePlace();
+  if (!place) return json({ erreur: "occupe" }, 429);
+  try {
     const tete = await env.SEAU.head(salon + "/objets/" + base);
-    const ancien = tete && tete.size <= DIFFERENCE_MAX ? await octetsDuMonde(env, salon, base) : null;
-    if (!ancien || ancien.length > DIFFERENCE_MAX) {
-      await ignorer();
-      return json({ erreur: "base" }, 404);
-    }
-    const corps = new Uint8Array(await req.arrayBuffer());
+    let ancien = tete && tete.size <= DIFFERENCE_MAX ? await octetsDuMonde(env, salon, base) : null;
+    if (!ancien || ancien.length > DIFFERENCE_MAX) return json({ erreur: "base" }, 404);
     if (req.method === "POST") {
-      if (corps.length !== n * EMPREINTE) return json({ erreur: "empreintes" }, 400);
       const a = empreintesSecteurs(ancien), manquants = [];
       for (let i = 0; i < n; i++) {
         let pareil = (i + 1) * EMPREINTE <= a.length;
@@ -238,13 +242,18 @@ async function routeDifference(req, env, salon, cible) {
     // PUT : gzip de [nombre][numéros des secteurs, croissants][leurs octets], entiers sur 4 octets
     // (gros-boutistes). Un secteur fait 4 Kio, sauf le dernier du fichier s'il est plus court.
     let brut;
-    try { brut = await gunzipBorne(corps, 4 + 4 * n + taille); }
+    try { brut = await lireBorne(new Response(corps).body.pipeThrough(new DecompressionStream("gzip")), 4 + 4 * n + taille); }
     catch (e) { return json({ erreur: "morceaux" }, 400); }
+    corps = null;
     const d = new DataView(brut.buffer, brut.byteOffset, brut.byteLength);
     const nombre = brut.length >= 4 ? d.getUint32(0) : -1;
     if (nombre < 0 || nombre > n || brut.length < 4 + 4 * nombre) return json({ erreur: "morceaux" }, 400);
-    const fichier = ancien.length === taille ? ancien : new Uint8Array(taille);
-    if (fichier !== ancien) fichier.set(ancien.subarray(0, Math.min(ancien.length, taille)));
+    let fichier = ancien;
+    if (ancien.length !== taille) {
+      fichier = new Uint8Array(taille);
+      fichier.set(ancien.subarray(0, Math.min(ancien.length, taille)));
+    }
+    ancien = null;
     let p = 4 + 4 * nombre, avant = -1;
     for (let k = 0; k < nombre; k++) {
       const i = d.getUint32(4 + 4 * k), l = Math.min(SECTEUR, taille - i * SECTEUR);
@@ -254,8 +263,10 @@ async function routeDifference(req, env, salon, cible) {
       avant = i;
     }
     if (p !== brut.length) return json({ erreur: "morceaux" }, 400);
+    brut = null;
     if (hexDe(await crypto.subtle.digest("SHA-256", fichier)) !== cible) return json({ erreur: "difference" }, 422);
     const gz = gzipSync(fichier, { level: 1 });   // les morceaux sont déjà compressés : niveau 6 ne gagne que 0,1 %
+    fichier = null;
     try {
       await env.SEAU.put(cle, gz, { sha256: hexDe(await crypto.subtle.digest("SHA-256", gz)) });
     } catch (e) {
@@ -267,7 +278,9 @@ async function routeDifference(req, env, salon, cible) {
       return json({ erreur: "contenu" }, 422);
     }
     return json({ ok: true, secteurs: nombre });
-  });
+  } finally {
+    places.delete(place);
+  }
 }
 
 async function lireJson(seau, cle) {

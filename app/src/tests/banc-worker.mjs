@@ -290,10 +290,18 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
   verifie("différence : fichier raccourci refait", r.statut === 200 && sha(gunzipSync(objets.get("banc/objets/" + hCourt))) === hCourt, r);
   r = await envoi("PUT", sha(Buffer.from("x")), hAncien, 1e9, morceaux(court, [10]));
   verifie("différence : taille hors bornes refusée", r.statut === 400, r);
-  // Plusieurs à la fois (huit transferts de front dans l'appli) : chacun passe à son tour.
+  // Plusieurs à la fois : deux reconstructions au plus, les autres refusées tout de suite (429, l'appli
+  // réessaie), jamais mises en attente sur une autre requête (workerd les couperait). Puis tout repasse.
   const lot = Array.from({ length: 6 }, () => { const o = Buffer.from(ancien); randomBytes(S).copy(o, 7 * S); return o; });
+  const lentGet = SEAU.get; SEAU.get = async (k) => { await new Promise((ok) => setTimeout(ok, 30)); return lentGet(k); };
   const reps = await Promise.all(lot.map((o) => envoi("PUT", sha(o), hAncien, o.length, morceaux(o, [7]))));
-  verifie("différence : six reconstructions de front, toutes rangées", reps.every((x) => x.statut === 200) && lot.every((o) => objets.has("banc/objets/" + sha(o))), reps.map((x) => x.statut));
+  SEAU.get = lentGet;
+  const statuts = reps.map((x) => x.statut);
+  verifie("différence : six de front, deux refaites et les autres refusées « occupe »", statuts.filter((x) => x === 200).length === 2
+    && reps.every((x) => x.statut === 200 || (x.statut === 429 && x.j.erreur === "occupe")), statuts);
+  const encore = [];
+  for (const o of lot) encore.push((await envoi("PUT", sha(o), hAncien, o.length, morceaux(o, [7]))).statut);
+  verifie("différence : les places se libèrent, chacune passe ensuite", encore.every((x) => x === 200) && lot.every((o) => objets.has("banc/objets/" + sha(o))), encore);
   const appli = await W.fetch(new Request("https://banc/objet/" + hNouveau + "/difference", { method: "POST", headers: { "x-admin": "admin-test", "x-salon": "appli", "x-base": hAncien, "x-taille": "1" }, body: "" }), env, {});
   verifie("différence : jamais pour les fichiers de l'appli", appli.status === 400, appli.status);
 }

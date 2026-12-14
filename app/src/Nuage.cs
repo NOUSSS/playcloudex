@@ -385,10 +385,13 @@ namespace SurvieGifi
         public const int Secteur = 4096;
         const int Empreinte = 8;   // octets gardés du sha256 de chaque secteur
         static volatile bool differenceAbsente;   // Worker d'avant cette route : plus d'essai jusqu'à la fermeture
+        // Deux à la fois, comme le Worker (mémoire) ; les autres transferts continuent pendant ce temps.
+        static readonly SemaphoreSlim differences = new SemaphoreSlim(2);
 
         public static bool EnvoyerDifference(string hash, string base_, string fichier)
         {
             if (differenceAbsente) return false;
+            differences.Wait();
             try
             {
                 byte[] contenu = File.ReadAllBytes(fichier);
@@ -430,9 +433,21 @@ namespace SurvieGifi
                 return Difference("PUT", hash, base_, contenu.Length, corps).Ok;
             }
             catch (Exception) { return false; }
+            finally { differences.Release(); }
         }
 
+        // Le Worker refuse quand il refait déjà deux fichiers (429, « occupe ») : nouvel essai un peu plus tard.
         static ReponseNuage Difference(string methode, string hash, string base_, long taille, byte[] corps)
+        {
+            for (int essai = 1; ; essai++)
+            {
+                var r = Difference1(methode, hash, base_, taille, corps);
+                if (r.Code != 429 || essai >= 4) return r;
+                Thread.Sleep(500 * essai);
+            }
+        }
+
+        static ReponseNuage Difference1(string methode, string hash, string base_, long taille, byte[] corps)
         {
             var req = Requete(methode, "/objet/" + hash + "/difference", null, DelaiEnvoi(corps.Length));
             req.ReadWriteTimeout = DelaiBloc;
