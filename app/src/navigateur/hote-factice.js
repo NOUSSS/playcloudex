@@ -104,12 +104,16 @@
       joueurs: m === "autre" ? a.joueurs : m === "moi" ? joueurs : [],
       maxJoueurs: pal() ? 32 : 20, debut: m === "autre" ? a.depuis : m === "moi" && etatLocal === "enligne" ? debut : 0,
       playit: { etat: m === "moi" ? "ok" : "" }, sauvegarde: "12/12/2026 à 09:48",
-      hebergeur: m === "autre" ? a.hebergeur : null, passage: null, reserve: null, relais: false, precharge: false,
+      hebergeur: m === "autre" ? { ...a.hebergeur, muet: params.has("muet") } : null, passage: null, reserve: null, relais: false, precharge: false,
+      // ?coupure : l'hôte d'avant a été coupé sans envoyer son monde (fenêtre de confirmation au clic sur Héberger).
+      coupure: m === "libre" && params.has("coupure") ? { pseudo: "Tom", quand: maintenant() - 12 * 60000, envoi: maintenant() - 26 * 60000 } : null,
+      // ?alerte=… : bandeau d'alerte de l'appli (texte libre).
+      alerte: params.get("alerte"),
       arretAuto: mode() === "moi" && etatLocal === "enligne" ? arretAuto : null,
       annulable: annulable && !annule && etatLocal === "synchro" && maintenant() - debutDemarrage >= 1900,   // 2 s : un double clic n'annule pas
       envies: [], acces: sotf || pal() ? null : acces, fermeture: false, pseudo: "Kenzo92",
       nuage: { pret: true, erreur: null, majMonde: maintenant() - 2 * 3600000, parQui: "Tom", majPersonnages: 0 },
-      progression, alerte: null, envoiRate: false, maj: false,
+      progression, envoiRate: false, maj: false,
       plugins: actuel && actuel.id === "principal" ? ["Geyser 2.12.0 (build 1265)", "ViaVersion 5.12.1"] : null,
       majPlugins: false, reglages: false, retour: false,
       consoles: { installees: !!(actuel && actuel.id === "principal"), compte: "Survie Lagon", alerte: null, connexion: null, ajout: false },

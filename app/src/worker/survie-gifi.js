@@ -54,6 +54,8 @@ import { createHash } from "node:crypto";
 
 const BAIL = 3 * 60 * 1000;        // sans signal de l'hébergeur pendant 3 min : verrou libéré
 const RESERVE = 5 * 60 * 1000;     // après un passage de main, la place est gardée 5 min au repreneur
+const HOTE_MUET = 60 * 1000;       // hébergeur sans signal depuis 1 min (il en donne toutes les 20 s) : « ne répond plus »
+const SERVEUR_LANCE = ["demarrage", "enligne", "arret", "envoi"];   // états où le monde de l'hébergeur a pu changer
 const CANDIDAT_MUET = 60 * 1000;  // repreneur dont l'appli donne des nouvelles (battement) : sans elles pendant 1 min, il a disparu
 const DUREE_ENVIE = 15 * 60 * 1000; // « Machin veut jouer » reste affiché 15 min (ou jusqu'à ce que quelqu'un héberge)
 const CONNUS_MAX = 200;            // pseudos vus en jeu gardés par serveur
@@ -1191,11 +1193,13 @@ async function vuePublique(env, id, s) {
     majPersonnages: v.majPersonnages || 0,
     hebergeur: h ? {
       pseudo: texteCourt(h.pseudo, 40), depuis: nombreOuNull(h.depuis), etat: texteCourt(h.etat, 20),
+      muet: Number.isFinite(h.signal) && v.maintenant - h.signal > HOTE_MUET,
       joueurs: Array.isArray(h.joueurs) ? h.joueurs.slice(0, 100).map((j) => texteCourt(j, 40)) : [],
       passage: h.passage ? { depuis: nombreOuNull(h.passage.depuis), candidat: c ? texteCourt(c.pseudo, 40) : null } : null,
       avancement: h.avancement && h.etat !== "enligne" ? { texte: texteCourt(h.avancement.texte, 40), part: nombreOuNull(h.avancement.part) || 0 } : null,
     } : null,
     reserve: v.reserve ? { pseudo: texteCourt(v.reserve.pseudo, 40), jusqua: nombreOuNull(v.reserve.jusqua) } : null,
+    coupure: v.coupure && !h ? { pseudo: texteCourt(v.coupure.pseudo, 40), quand: nombreOuNull(v.coupure.quand), envoi: nombreOuNull(v.coupure.envoi) } : null,
     envies: (v.envies || []).slice(0, 20).map((e) => ({ pseudo: texteCourt(e.pseudo, 16), quand: nombreOuNull(e.quand) })),
     generations: memo.liste.slice(0, 80).map((g) => ({ generation: g.generation, date: g.date, par: texteCourt(g.par, 40) })),
   };
@@ -2609,7 +2613,15 @@ export class Coordinateur {
         { verrou: null, reserve: null, generation: 0, majMonde: 0, parQui: null };
     }
     const t = Date.now();
-    if (this.s.verrou && t - this.s.verrou.signal > BAIL) this.s.verrou = null;
+    if (this.s.verrou && t - this.s.verrou.signal > BAIL) {
+      // L'hébergeur s'est tu sans libérer (coupure de courant, plantage, réseau) alors que son serveur
+      // a tourné : ce qu'il a joué depuis son dernier envoi n'est que sur son PC. Gardé jusqu'à ce
+      // qu'il revienne (son appli renvoie le monde) ou qu'un autre héberge quand même.
+      const v = this.s.verrou;
+      if (SERVEUR_LANCE.includes(v.etat)) this.s.coupure = { machine: v.machine, pseudo: v.pseudo, quand: v.signal,
+        envoi: this.s.parJeton === v.jeton ? this.s.majMonde : v.depuis };
+      this.s.verrou = null;
+    }
     if (this.s.reserve && t > this.s.reserve.jusqua) this.s.reserve = null;
     // Passage de main : un repreneur dont l'appli donne des nouvelles (battement, toutes les 10 s)
     // et qui se tait plus d'une minute a disparu (appli fermée, PC éteint, réseau coupé). Sa
@@ -2644,6 +2656,8 @@ export class Coordinateur {
         passage: v.passage ? { depuis: v.passage.depuis, candidat: v.passage.candidat } : null,
       } : null,
       reserve: s.reserve,
+      // Dernier hébergeur coupé sans avoir envoyé son monde (voir charger) : quand, et son dernier envoi.
+      coupure: s.coupure || null,
       majPersonnages: s.majPersonnages || 0,
       // Ceux qui ont essayé de se connecter au serveur éteint (par le relais), le plus récent d'abord.
       envies: Object.values(s.envies || {}).sort((a, b) => b.quand - a.quand),
@@ -2845,6 +2859,13 @@ export class Coordinateur {
         if (s.verrou && (s.verrou.machine !== machine || s.verrou.jeton !== corps.ancien))
           return json({ ok: false, occupe: true, ...this.vue(s) }, 409);
         if (s.reserve && s.reserve.machine !== machine) return json({ ok: false, reserve: true, ...this.vue(s) }, 409);
+        // Un autre que l'hébergeur coupé : l'appli (qui le dit par « coupureConnue ») fait confirmer,
+        // car il partirait d'un monde plus ancien. Les applis d'avant passent, comme avant.
+        if (s.coupure && s.coupure.machine !== machine && corps.coupureConnue === true && corps.malgreCoupure !== true)
+          return json({ ok: false, coupure: true, ...this.vue(s) }, 409);
+        // L'hébergeur coupé qui revient garde l'avertissement tant que son monde n'est pas rattrapé
+        // (publier, ou /liberer avec « ajour ») : son rattrapage peut encore échouer.
+        if (s.coupure && s.coupure.machine !== machine) s.coupure = null;
         s.verrou = {
           machine, pseudo: texte(corps.pseudo, 40) || "?", jeton: crypto.randomUUID(),
           depuis: t, signal: t, etat: "synchro", joueurs: [], passage: null,
@@ -2860,6 +2881,8 @@ export class Coordinateur {
         if (!tient()) return perdu();
         s.verrou.signal = t;
         if (typeof corps.etat === "string") s.verrou.etat = texte(corps.etat, 20);
+        // L'hébergeur coupé relance son serveur : son monde a été rattrapé avant (envoyé, ou mis de côté).
+        if (s.coupure && s.coupure.machine === s.verrou.machine && SERVEUR_LANCE.includes(s.verrou.etat)) s.coupure = null;
         // Avancement de la préparation ou de l'envoi (étape et pourcentage), pour la page du serveur et
         // les autres PC ; absent du signal : effacé (la barre de l'hôte a disparu).
         const av = corps.avancement;
@@ -2934,6 +2957,8 @@ export class Coordinateur {
         if (!tient()) return perdu();
         const c = s.verrou.passage && s.verrou.passage.candidat;
         s.reserve = corps.passer && c ? { machine: c.machine, pseudo: c.pseudo, jusqua: t + RESERVE } : null;
+        // « ajour » : ce PC et le cloud ont le même monde (rattrapage fini) : plus rien à attendre de lui.
+        if (corps.ajour === true && s.coupure && s.coupure.machine === s.verrou.machine) s.coupure = null;
         s.verrou = null;
         await this.sauver();
         return json({ ok: true, ...this.vue(s) });
@@ -3048,6 +3073,7 @@ export class Coordinateur {
       s.parQui = s.verrou.pseudo;
       s.parJeton = s.verrou.jeton;
       s.verrou.signal = t;
+      if (s.coupure && s.coupure.machine === s.verrou.machine) s.coupure = null;   // son monde est rattrapé
       await this.sauver();
       reponse = json({ ok: true, ...this.vue(s) });
     });

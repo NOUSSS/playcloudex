@@ -241,6 +241,48 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
     verifie("la place lui est réservée", r.statut === 200 && r.j.reserve && r.j.reserve.machine === "pc-c", r);
     r = await appel("/renoncer", { methode: "POST", entetes: qui, corps: { machine: "pc-c" } });
     verifie("pc-c renonce : plus de réserve", r.statut === 200 && r.j.reserve === null, r);
+
+    // Hébergeur coupé (courant, plantage) : son verrou tombe au bout du bail, mais le cloud se souvient
+    // qu'il n'a pas envoyé son monde. Une appli à jour fait confirmer un autre PC ; l'hôte qui revient
+    // garde l'avertissement jusqu'à ce que son monde soit rattrapé.
+    r = await appel("/prendre", { methode: "POST", entetes: qui, corps: { machine: "pc-a", pseudo: "A" } });
+    const j5 = r.j && r.j.jeton;
+    await appel("/signal", { methode: "POST", entetes: qui, corps: { jeton: j5, etat: "enligne", joueurs: ["A"] } });
+    plus(70);
+    r = await appel("/public/serveur?id=banc");
+    verifie("hôte muet depuis plus d'une minute : « muet » sur la page publique", r.statut === 200 && r.j.hebergeur && r.j.hebergeur.muet === true, r.j && r.j.hebergeur);
+    plus(200);
+    r = await appel("/etat", { entetes: qui });
+    verifie("bail passé : verrou libéré et coupure retenue", !r.j.hebergeur && r.j.coupure && r.j.coupure.machine === "pc-a" && r.j.coupure.pseudo === "A", r.j);
+    r = await appel("/public/serveur?id=banc");
+    verifie("coupure sur la page publique, sans la machine", r.j.coupure && r.j.coupure.pseudo === "A" && !("machine" in r.j.coupure), r.j && r.j.coupure);
+    r = await appel("/prendre", { methode: "POST", entetes: qui, corps: { machine: "pc-b", pseudo: "B", coupureConnue: true } });
+    verifie("pc-b (appli à jour) doit confirmer", r.statut === 409 && r.j.coupure, r);
+    r = await appel("/prendre", { methode: "POST", entetes: qui, corps: { machine: "pc-a", pseudo: "A", ancien: j5 } });
+    const j6 = r.j && r.j.jeton;
+    verifie("l'hôte coupé revient : il reprend, l'avertissement reste", r.statut === 200 && r.j.coupure && r.j.coupure.machine === "pc-a", r);
+    plus(200);
+    r = await appel("/etat", { entetes: qui });
+    verifie("rattrapage interrompu (préparation) : coupure inchangée", !r.j.hebergeur && r.j.coupure && r.j.coupure.machine === "pc-a", r.j);
+    r = await appel("/prendre", { methode: "POST", entetes: qui, corps: { machine: "pc-a", pseudo: "A" } });
+    r = await appel("/liberer", { methode: "POST", entetes: qui, corps: { jeton: r.j.jeton, ajour: true } });
+    verifie("rattrapage fini (ajour) : plus d'avertissement", r.statut === 200 && r.j.coupure === null, r.j);
+    r = await appel("/prendre", { methode: "POST", entetes: qui, corps: { machine: "pc-a", pseudo: "A" } });
+    await appel("/signal", { methode: "POST", entetes: qui, corps: { jeton: r.j.jeton, etat: "enligne", joueurs: [] } });
+    plus(200);
+    r = await appel("/prendre", { methode: "POST", entetes: qui, corps: { machine: "pc-b", pseudo: "B" } });
+    verifie("appli d'avant : passe sans confirmer, l'avertissement tombe", r.statut === 200 && r.j.coupure === null, r);
+    await appel("/liberer", { methode: "POST", entetes: qui, corps: { jeton: r.j.jeton } });
+    r = await appel("/prendre", { methode: "POST", entetes: qui, corps: { machine: "pc-a", pseudo: "A" } });
+    plus(200);
+    r = await appel("/etat", { entetes: qui });
+    verifie("coupé pendant la préparation (rien lancé) : pas d'avertissement", !r.j.hebergeur && r.j.coupure === null, r.j);
+    r = await appel("/prendre", { methode: "POST", entetes: qui, corps: { machine: "pc-a", pseudo: "A" } });
+    await appel("/signal", { methode: "POST", entetes: qui, corps: { jeton: r.j.jeton, etat: "enligne", joueurs: [] } });
+    plus(200);
+    r = await appel("/prendre", { methode: "POST", entetes: qui, corps: { machine: "pc-b", pseudo: "B", coupureConnue: true, malgreCoupure: true } });
+    verifie("pc-b confirme : il héberge, l'avertissement tombe", r.statut === 200 && r.j.coupure === null, r);
+    await appel("/liberer", { methode: "POST", entetes: qui, corps: { jeton: r.j.jeton } });
   } finally { Date.now = vraie; }
 }
 // Envoi par différence (/objet/<sha>/difference) : le Worker refait une région depuis la version

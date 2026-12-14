@@ -1259,12 +1259,16 @@
     if (localAppli) return { mode: localAppli.bouge ? "move" : "on", mot: localAppli.bouge ? "Démarre" : "En ligne", qui: null, sous: "chez toi" + (localAppli.sous ? " · " + localAppli.sous : "") };
     if (h) {
       if (h.passage && h.passage.candidat) return { mode: "move", mot: "Change d’hôte", qui: h.pseudo, sous: "vers " + h.passage.candidat };
+      // Plus de nouvelles de l'hôte depuis 1 min (coupure, plantage) : le cloud libère au bout de 3.
+      if (h.muet) return { mode: "off", mot: "Ne répond plus", qui: h.pseudo, sous: "" };
       if (h.etat === "enligne") return { mode: "on", mot: "En ligne", qui: h.pseudo, sous: "depuis " + duree(d.maintenant - h.depuis) };
       const mot = { arret: "S’arrête", envoi: "S’arrête", plugins: "Mise à jour", reglages: "Réglages", retour: "Restauration" }[h.etat] || "Démarre";
       const av = h.avancement;
       return { mode: "move", mot, qui: h.pseudo, sous: av && av.texte ? av.texte + (av.part > 0 ? " · " + Math.round(av.part) + " %" : "") : "" };
     }
     if (d.reserve) return { mode: "off", mot: "Éteint", qui: null, sous: "gardé pour " + d.reserve.pseudo };
+    // Hôte coupé sans avoir envoyé son monde : la suite de sa partie n'est que sur son PC.
+    if (d.coupure) return { mode: "off", mot: "Éteint", qui: d.coupure.pseudo, sous: "coupé à " + new Date(d.coupure.quand).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) };
     return { mode: "off", mot: "Éteint", qui: null, sous: d.majMonde ? "dernier hôte : " + (d.parQui || "?") : "jamais hébergé" };
   }
 
