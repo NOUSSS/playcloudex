@@ -388,8 +388,10 @@ namespace SurvieGifi
         // Deux à la fois, comme le Worker (mémoire) ; les autres transferts continuent pendant ce temps.
         static readonly SemaphoreSlim differences = new SemaphoreSlim(2);
 
-        public static bool EnvoyerDifference(string hash, string base_, string fichier)
+        // « envoyes » : octets partis (empreintes et secteurs), pour le journal.
+        public static bool EnvoyerDifference(string hash, string base_, string fichier, out long envoyes)
         {
+            envoyes = 0;
             if (differenceAbsente) return false;
             differences.Wait();
             try
@@ -400,6 +402,7 @@ namespace SurvieGifi
                 using (var sha = SHA256.Create())
                     for (int i = 0; i < n; i++)
                         Buffer.BlockCopy(sha.ComputeHash(contenu, i * Secteur, Math.Min(Secteur, contenu.Length - i * Secteur)), 0, empreintes, i * Empreinte, Empreinte);
+                envoyes = empreintes.Length;
                 var r = Difference("POST", hash, base_, contenu.Length, empreintes);
                 if (r.Code == 404 && Json.Texte(r.Donnees, "erreur") == "route") { differenceAbsente = true; return false; }
                 if (!r.Ok) return false;
@@ -430,6 +433,7 @@ namespace SurvieGifi
                     }
                     corps = memoire.ToArray();
                 }
+                envoyes += corps.Length;
                 return Difference("PUT", hash, base_, contenu.Length, corps).Ok;
             }
             catch (Exception) { return false; }
@@ -908,6 +912,7 @@ namespace SurvieGifi
         public bool IgnorerChangements;      // changements locaux déjà mis de côté (conflit)
         public string DernierJeton;          // dernier verrou pris : le reprendre après un plantage
         public Action<string, long, long> Progression = (t, f, n) => { };
+        public Action<string> Journal = t => { };
 
         // Re-générés par Paper au démarrage, propres à ce PC ou anciens : pas partagés. Palworld :
         // backup/, les sauvegardes que le serveur dédié fait lui-même, restent sur le PC qui héberge.
@@ -1106,14 +1111,23 @@ namespace SurvieGifi
                 return File.Exists(brut) ? brut : Path.Combine(dossier, h + ".gz");
             };
             long fait = 0, total = hashes.Sum(h => new FileInfo(fichier(h)).Length);
+            int prises = 0, refusees = 0;
+            long envoyes = 0, regions = 0;
             Progression("Envoi du monde vers le cloud…", 0, total);
             Nuage.EnParallele(hashes, Nuage.Transferts, h =>
             {
                 string chemin = fichier(h), base_;
-                long taille = new FileInfo(chemin).Length;
+                long taille = new FileInfo(chemin).Length, octets;
                 if (!chemin.EndsWith(".brut")) Nuage.EnvoyerObjet(h, chemin, null, null);
-                else if (!bases.TryGetValue(h, out base_) || !Nuage.EnvoyerDifference(h, base_, chemin))
+                else if (bases.TryGetValue(h, out base_) && Nuage.EnvoyerDifference(h, base_, chemin, out octets))
                 {
+                    Interlocked.Increment(ref prises);
+                    Interlocked.Add(ref envoyes, octets);
+                    Interlocked.Add(ref regions, taille);
+                }
+                else
+                {
+                    Interlocked.Increment(ref refusees);
                     string gz = Path.Combine(dossier, h + ".gz");
                     using (var sortie = new FileStream(gz, FileMode.Create, FileAccess.Write))
                     using (var compression = new GZipStream(sortie, CompressionLevel.Fastest))
@@ -1124,6 +1138,9 @@ namespace SurvieGifi
                 }
                 Progression("Envoi du monde vers le cloud…", Interlocked.Add(ref fait, taille), total);
             });
+            if (prises + refusees > 0)
+                Journal("[Appli] Régions envoyées par différence : " + prises + (refusees > 0 ? " (" + refusees + " envoyée(s) en entier)" : "")
+                    + ", " + (envoyes >> 10) + " Ko partis pour " + (regions >> 10) + " Ko de régions.");
         }
 
         // Publie la nouvelle génération (le Worker vérifie que c'est bien nous qui tenons le verrou).

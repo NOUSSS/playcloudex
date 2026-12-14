@@ -1347,6 +1347,7 @@ namespace SurvieGifi
             MesServeurs.Enregistrer();
             synchro = new SynchroServeur(ServeurLocal.Pour(s.Id));
             synchro.Progression = (texte, fait, total) => Ui(() => Progression(texte, fait, total));
+            synchro.Journal = JournalUi;
             // Rien de ce qu'on savait de l'autre serveur ne vaut pour celui-ci.
             distant = null;
             erreurNuage = alerte = null;

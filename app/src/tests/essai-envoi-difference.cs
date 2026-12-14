@@ -87,6 +87,8 @@ static class EssaiEnvoiDifference
         champ("EtatLocal", Path.Combine(etat, "etat.json")); champ("Envoi", Path.Combine(etat, "envoi"));
         var synchroType = T("SynchroServeur");
         var synchro = Activator.CreateInstance(synchroType, ici);
+        var journal = new List<string>();
+        synchroType.GetField("Journal").SetValue(synchro, (Action<string>)(t => { lock (journal) journal.Add(t); }));
         var nuage = T("Nuage");
         var appeler = nuage.GetMethod("Appeler");
         var reponse = (object)appeler.Invoke(null, new object[] { "POST", "/prendre", new Dictionary<string, object> { { "machine", "pc-essai" }, { "pseudo", "Essai" } }, null, null, 20000, null });
@@ -171,6 +173,8 @@ static class EssaiEnvoiDifference
         long octets = ecart(avant, apres, "octets"), entiers = 200704 + 40000 + 600;   // région refaite (complétée), petite, level.dat
         Cas("secteurs changés : la grande région envoie bien moins que son poids (" + (octets - entiers) + " octets au-delà des fichiers entiers)",
             octets - entiers < 60000);
+        string ligne = journal.LastOrDefault() ?? "";
+        Cas("secteurs changés : le journal le dit (" + ligne + ")", ligne.StartsWith("[Appli] Régions envoyées par différence : 1 (1 envoyée(s) en entier), "));
 
         // 3. Version d'avant absente du cloud : la région part entière.
         var h2 = Sha(Complete(grande, monde[grande]));
