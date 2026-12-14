@@ -228,6 +228,15 @@ static class EssaiOptimisation
         File.WriteAllText(Path.Combine(srv, "plugins", "CoreProtect-23.jar"), "");
         Appel(perf, "Regler", srv);
         Cas("un plugin de plus (CoreProtect) : événement remis", File.ReadAllText(yml).Contains("  disable-move-event: false"));
+        // Écriture du monde : bukkit.yml tel que Paper l'écrit (ticks-per sous la racine).
+        string bukkit = Path.Combine(srv, "bukkit.yml");
+        File.WriteAllText(bukkit, "settings:\n  allow-end: true\nticks-per:\n  animal-spawns: 400\n  autosave: 6000\naliases: now-in-commands.yml\n");
+        Appel(perf, "Regler", srv);
+        string b = File.ReadAllText(bukkit);
+        Cas("monde écrit toutes les 2 min (bukkit.yml)", b.Contains("  autosave: 2400\n") && b.Contains("  animal-spawns: 400\n") && b.Contains("aliases: now-in-commands.yml"), b);
+        File.WriteAllText(bukkit, "ticks-per:\n  autosave: 1200\n");
+        Appel(perf, "Regler", srv);
+        Cas("valeur plus courte mise à la main : gardée", File.ReadAllText(bukkit).Contains("autosave: 1200"));
         Cas("Java : en-têtes d'objets compacts", ((string)perf.GetField("ArgumentsJava").GetValue(null)).Contains("-XX:+UseCompactObjectHeaders"));
     }
 
