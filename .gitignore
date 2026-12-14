@@ -3,6 +3,10 @@
 /*
 !/.gitignore
 !/CLAUDE.md
+!/AGENTS.md
+!/.claude/
+/.claude/*
+!/.claude/rules/
 !/DESIGN.md
 !/PRODUCT.md
 !/LISEZ-MOI.txt

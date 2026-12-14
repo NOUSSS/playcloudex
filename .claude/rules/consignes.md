@@ -1,0 +1,32 @@
+---
+paths:
+  - "**/AGENTS.md"
+  - "**/CLAUDE.md"
+  - ".claude/**/*.md"
+---
+
+# Écrire une consigne
+
+Tout ce qui est chargé à chaque session coûte un peu d'attention sur chaque tâche. N'écrire que ce
+que l'agent ne trouverait pas en lisant le code, ou mettrait du temps à retrouver :
+
+- un piège (service externe, plateforme, code qui semble mort mais ne l'est pas) ;
+- une décision qui n'est pas dans le dépôt (choix de nouss, ce qui a été essayé et écarté, avec la
+  raison en une demi-phrase) ;
+- les commandes, et comment vérifier son travail ;
+- ce qu'il ne faut jamais faire, et pourquoi.
+
+Ne pas écrire :
+
+- ce que fait le code, ni la liste de ses fichiers, champs, constantes ou délais : le code fait foi,
+  un chemin suffit ;
+- le récit d'un incident ou d'une PR : garder la règle qu'il a laissée ; le détail daté va dans le
+  commentaire du code qu'il justifie, l'historique dans git ;
+- un « depuis le … » ajouté à la suite d'un passage : réécrire le passage quand la décision change ;
+- la même règle dans deux fichiers : un seul l'écrit, l'autre y renvoie ;
+- de l'insistance (majuscules, gras, IMPORTANT).
+
+Où la mettre : `AGENTS.md` racine pour ce qui vaut partout (moins de 200 lignes) ; `AGENTS.md`
+d'un dossier, avec un `CLAUDE.md` voisin qui ne contient que `@AGENTS.md`, pour ce qui ne vaut que
+là ; une vérification de `app/src/tests/` pour une règle sans exception. `verif-consignes.mjs`
+vérifie la taille de ces fichiers et que les chemins cités existent.

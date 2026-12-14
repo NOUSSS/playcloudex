@@ -1,0 +1,55 @@
+# Appli (C#)
+
+Ce qui vaut pour les sources de l'appli. Le détail de chaque mécanisme est dans le commentaire du
+code qui le porte ; l'usage par l'admin dans `LISEZ-MOI-admin.txt`.
+
+## Synchro et sauvegardes
+
+- Le monde voyage par contenu (sha256 + gzip) en générations ; le Worker tient le verrou : un seul
+  hébergeur à la fois, jamais d'écriture du monde sans le verrou.
+- Une région `.mca` est hachée et envoyée complétée de zéros à un multiple de 4 Ko, comme Paper à
+  l'arrêt (`Nuage.Completer`) ; sinon toutes les régions touchées repartent en entier. Pareil dans
+  les sauvegardes de ce PC.
+- Les `*.lock` (verrous du serveur qui tourne) ne voyagent pas.
+- Passer la main : l'hébergeur envoie sans arrêter pendant que le repreneur précharge ; l'arrêt ne
+  vient qu'ensuite. Ne pas remettre l'arrêt avant l'envoi.
+- Ancien rangement à un seul serveur (`serveur/`, `app/etat-local.json`…) : `Migration.Locale` le
+  déplace ; tant que ça échoue, l'appli le lit en place. Ne pas retirer cette lecture.
+
+## Minecraft
+
+- Paper n'écoute que sur 127.0.0.1 ; seuls le tunnel ou le relais y mènent.
+- Plugins remis à leur dernière version avant chaque hébergement, sauf si
+  `plugins/NE-PAS-METTRE-A-JOUR.txt` existe.
+- Java 25 refuse `G1RSetUpdatingPauseIntervalMillis` ; `item-despawn-rate` ne dépasse pas 32767
+  (âge d'un objet sur 16 bits).
+- Règles de jeu : depuis 1.21.9, pvp, monstres, Nether et blocs de commande sont des règles de jeu,
+  en snake_case sur les versions récentes.
+- Bedrock passe par NetherNet (signalisation Warden, `<nom>.wdn.gg` port 443) ; l'inscription de
+  Geyser voyage avec le monde. Détails dans `LISEZ-MOI-admin.txt`.
+- La pré-génération (Chunky) ne tourne que serveur vide et s'arrête dès qu'un joueur arrive, qu'un
+  envoi commence ou qu'une main passe.
+
+## Palworld
+
+- Toujours le serveur dédié, jamais une partie en coop : l'hôte y changerait d'UID et perdrait son
+  personnage. L'import refuse un monde de coop.
+- Pas de `-useperfthreads -NoAsyncLoadingThread -UseMultithreadForDS` : la doc officielle 1.0 dit
+  qu'elles peuvent faire perdre.
+- Sauvegarder par l'API REST du serveur et vérifier que les `.sav` sont entiers avant chaque envoi.
+- Importer un monde existant le copie ; l'original n'est jamais touché.
+- Relais seulement (pas de playit). Pas de « Qui peut entrer » : le mot de passe du jeu suffit.
+
+## Adresses (relais, playit, DNS)
+
+- Un nouveau serveur prend un emplacement libre du relais ; playit ne sert qu'au-delà. playit
+  gratuit : 2 agents au plus, et retirer seulement Java ou Bedrock ne libère aucune place.
+- L'admin fait passer l'agent playit d'un serveur à un autre (« Lui donner une adresse », « Retirer
+  l'adresse ») ; la clé libérée attend dans `registre.adressesLibres`, aucune n'est effacée.
+- Le relais lui-même : `relais/AGENTS.md`.
+
+## Interface
+
+- L'interface parle au C# par messages WebView2 (`MessageRecu`) ; consignes dans `app/ui/AGENTS.md`.
+- La fenêtre du site dans l'appli ne quitte pas cloudex.exemple.com (`FrameNavigationStarting`,
+  `PageDuSite`).

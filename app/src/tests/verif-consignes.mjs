@@ -1,0 +1,36 @@
+// Garde-fou des consignes des agents (AGENTS.md, CLAUDE.md, .claude/rules) : taille bornée, et
+// chaque chemin du dépôt cité entre accents graves (`app/src/…`, `app/ui/…`, `site/…`) existe
+// encore. Les fichiers hors dépôt (secrets, ignorés par git) ne sont pas vérifiés.
+// Usage : node verif-consignes.mjs <racine du dépôt>
+import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import { execFileSync } from "node:child_process";
+
+const racine = process.argv[2];
+const MAX_RACINE = 200, MAX_DOSSIER = 80;   // lignes
+const fichiers = [];
+const parcourir = (d, dansClaude) => {
+  for (const n of readdirSync(d)) {
+    if (n === ".git" || n === "node_modules") continue;
+    const p = join(d, n);
+    if (statSync(p).isDirectory()) parcourir(p, dansClaude || n === ".claude");
+    else if (n === "AGENTS.md" || n === "CLAUDE.md" || (dansClaude && n.endsWith(".md"))) fichiers.push(p);
+  }
+};
+parcourir(racine, false);
+
+const ignore = (c) => {
+  try { execFileSync("git", ["-C", racine, "check-ignore", "-q", c]); return true; } catch { return false; }
+};
+let fautes = 0;
+for (const f of fichiers) {
+  const rel = relative(racine, f), texte = readFileSync(f, "utf8"), lignes = texte.split("\n").length;
+  const max = rel === "AGENTS.md" || rel === "CLAUDE.md" ? MAX_RACINE : MAX_DOSSIER;
+  if (lignes > max) { console.error(`${rel} : ${lignes} lignes, ${max} au plus`); fautes++; }
+  for (const [, c] of texte.matchAll(/`((?:app\/src|app\/ui|site)\/[^`\s]*)`/g)) {
+    if (/[<>*]/.test(c) || existsSync(join(racine, c)) || ignore(c)) continue;
+    console.error(`${rel} : chemin introuvable ${c}`); fautes++;
+  }
+}
+if (fautes) process.exit(1);
+console.log(`${fichiers.length} fichiers de consignes vérifiés`);

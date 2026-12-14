@@ -4,7 +4,8 @@ Ce dossier reste dans les sources (app/src) : il n'est jamais envoyé aux joueur
 Tout vérifier, depuis n'importe quel dossier :
     sh app/src/tests/verifier.sh
 Il vérifie la syntaxe des scripts (Workers, aiguilleur, <script> des pages), les règles du
-C# 5 (verif-csharp5.py), puis lance les bancs en mémoire : Worker survie-gifi, repères, site,
+C# 5 (verif-csharp5.py), les consignes des agents (verif-consignes.mjs : taille des
+AGENTS.md et CLAUDE.md, chemins cités qui existent), puis lance les bancs en mémoire : Worker survie-gifi, repères, site,
 « qui peut entrer ». Tout va bien quand la dernière ligne est « == Tout est bon » (code 0).
 Prérequis : Node 22 ou plus récent, python3.
 
