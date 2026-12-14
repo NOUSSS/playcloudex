@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Plugin Paper « Cloudex » : les repères du serveur dans le jeu. Compilé par construire.sh. -->
+<!-- Plugin Paper « Cloudex » : les repères du serveur dans le jeu. Compilé par construire.sh contre
+     la plus ancienne version de Paper de nos serveurs (26.2) : il tourne aussi sur les suivantes. -->
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
@@ -20,7 +21,7 @@
     <dependency>
       <groupId>io.papermc.paper</groupId>
       <artifactId>paper-api</artifactId>
-      <version>26.3.build.277-stable</version>
+      <version>26.2.build.135-stable</version>
       <scope>provided</scope>
     </dependency>
   </dependencies>

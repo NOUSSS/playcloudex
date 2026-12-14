@@ -2,6 +2,7 @@ name: Cloudex
 version: '1'
 main: com.cloudex.cloudex.Cloudex
 api-version: '26.1'
+softdepend: [floodgate]
 description: Les repères du serveur (ceux de l'appli et du site) dans le jeu.
 commands:
   reperes:

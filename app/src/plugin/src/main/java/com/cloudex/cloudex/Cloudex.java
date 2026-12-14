@@ -94,7 +94,12 @@ public final class Cloudex extends JavaPlugin {
     void lister(CommandSender qui) {
         if (tropTot(qui)) return;
         demander("GET", null).whenComplete((r, erreur) -> {
-            if (erreur != null || r == null) { qui.sendMessage(cloudex().append(gris("Repères pas lus pour l'instant, réessaie dans un moment."))); return; }
+            if (erreur != null || r == null || r.has("erreur") || !r.has("reperes")) {
+                if (erreur != null) getLogger().warning("Repères pas lus : " + erreur);
+                else getLogger().warning("Repères pas lus : " + r);
+                qui.sendMessage(cloudex().append(gris("Repères pas lus pour l'instant, réessaie dans un moment.")));
+                return;
+            }
             boolean icones = !sansIcones(qui);
             List<JsonObject> reperes = new ArrayList<>();
             for (JsonElement e : tableau(r, "reperes")) if (e.isJsonObject()) reperes.add(e.getAsJsonObject());
@@ -144,6 +149,7 @@ public final class Cloudex extends JavaPlugin {
         JsonObject corps = corps("ajouter", joueur);
         corps.add("repere", repere);
         demander("POST", corps).whenComplete((r, erreur) -> {
+            if (erreur != null) getLogger().warning("Repère pas noté : " + erreur);
             if (erreur != null || r == null || !vrai(r, "ok")) { refus(joueur, r); return; }
             // Le Worker ajoute à la fin : le dernier de ce nom et de cette place est le nôtre.
             JsonObject note = null;
@@ -173,9 +179,11 @@ public final class Cloudex extends JavaPlugin {
             JsonObject repere = trouve;
             repere.addProperty("type", type);
             JsonObject corps = corps("modifier", joueur);
+            if (!texte(repere, "par").isEmpty()) corps.addProperty("par", texte(repere, "par"));   // « Noté par » reste l'auteur
             corps.add("repere", repere);
             return demander("POST", corps).thenApply(x -> { x.add("_repere", repere); return x; });
         }).whenComplete((r, erreur) -> {
+            if (erreur != null) getLogger().warning("Icône pas changée : " + erreur);
             if (erreur != null || r == null || !vrai(r, "ok")) { refus(joueur, r); return; }
             JsonObject o = r.getAsJsonObject("_repere");
             joueur.sendMessage(Component.text().append(cloudex()).append(sansIcones(joueur) ? Component.empty() : icone(type).append(Component.text(" "))).append(Component.text(texte(o, "nom"), NamedTextColor.YELLOW))
@@ -185,6 +193,7 @@ public final class Cloudex extends JavaPlugin {
 
     void refus(CommandSender qui, JsonObject r) {
         String e = r == null ? "" : texte(r, "erreur");
+        getLogger().warning("Repère pas noté : " + (r == null ? "pas de réponse du Worker" : r));
         qui.sendMessage(cloudex().append(gris(e.equals("trop") ? "Déjà 200 repères : efface-en un sur le site d'abord."
             : "Repère pas noté pour l'instant, réessaie dans un moment.")));
     }
@@ -212,12 +221,12 @@ public final class Cloudex extends JavaPlugin {
         });
     }
 
-    // Une demande toutes les 2 s par joueur au plus : le Worker n'est pas un chat.
+    // Une demande par seconde et par joueur au plus : le Worker n'est pas un chat.
     boolean tropTot(CommandSender qui) {
         if (!(qui instanceof Player j)) return false;
         long maintenant = System.currentTimeMillis();
         Long avant = derniereDemande.get(j.getUniqueId());
-        if (avant != null && maintenant - avant < 2000) return true;
+        if (avant != null && maintenant - avant < 1000) { j.sendMessage(cloudex().append(gris("Une seconde…"))); return true; }
         derniereDemande.put(j.getUniqueId(), maintenant);
         return false;
     }
@@ -247,8 +256,11 @@ public final class Cloudex extends JavaPlugin {
         return TYPES.length;
     }
 
+    // Les textures d'objets sont dans l'atlas « items », celles de blocs dans « blocks ».
     static Component icone(String type) {
-        return Component.object(ObjectContents.sprite(Key.key(ICONES.getOrDefault(type, ICONES.get("autre")))));
+        String sprite = ICONES.getOrDefault(type, ICONES.get("autre"));
+        Key atlas = Key.key(sprite.startsWith("item/") ? "items" : "blocks");
+        return Component.object(ObjectContents.sprite(atlas, Key.key(sprite)));
     }
 
     static Component cloudex() {

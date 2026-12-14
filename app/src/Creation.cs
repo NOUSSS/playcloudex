@@ -1440,10 +1440,6 @@ namespace SurvieGifi
             return liste;
         }
 
-        // Remet à leur dernière version les plugins déjà installés d'un serveur, avant de le
-        // lancer : Geyser doit suivre chaque version de Bedrock (26.60 le 27/10/2026 ; NetherNet
-        // par Warden demande aussi un Geyser récent), et ViaVersion la version de Java que vise
-        // Geyser. Les nouveaux fichiers partent au cloud avec le monde. Renvoie les plugins remplacés.
         // Serveur aux plugins de Cloudex (Geyser ou ViaVersion), qui ne garde pas ses versions : ni
         // « test » (Paper seul) ni un serveur marqué Garder.
         public static bool AMettreAJour(string dossier)
@@ -1454,6 +1450,10 @@ namespace SurvieGifi
             return connus.Any(n => File.Exists(Path.Combine(plugins, n)));
         }
 
+        // Remet à leur dernière version les plugins déjà installés d'un serveur, avant de le
+        // lancer : Geyser doit suivre chaque version de Bedrock (26.60 le 27/10/2026 ; NetherNet
+        // par Warden demande aussi un Geyser récent), et ViaVersion la version de Java que vise
+        // Geyser. Les nouveaux fichiers partent au cloud avec le monde. Renvoie les plugins remplacés.
         public static List<string> MettreAJour(string dossier, Action<string, long, long> progression, CancellationToken annulation)
         {
             var faits = new List<string>();
