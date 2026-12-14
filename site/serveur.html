@@ -1259,6 +1259,8 @@
     if (localAppli) return { mode: localAppli.bouge ? "move" : "on", mot: localAppli.bouge ? "Démarre" : "En ligne", qui: null, sous: "chez toi" + (localAppli.sous ? " · " + localAppli.sous : "") };
     if (h) {
       if (h.passage && h.passage.candidat) return { mode: "move", mot: "Change d’hôte", qui: h.pseudo, sous: "vers " + h.passage.candidat };
+      // Lancé, mais l'appli de l'hôte a trouvé pourquoi personne ne le joint (diagnostic de l'adresse).
+      if (h.etat === "enligne" && h.souci && h.souci.texte) return { mode: "move", mot: "Bloqué", qui: h.pseudo, sous: h.souci.texte };
       if (h.etat === "enligne") return { mode: "on", mot: "En ligne", qui: h.pseudo, sous: "depuis " + duree(d.maintenant - h.depuis) };
       const mot = { arret: "S’arrête", envoi: "S’arrête", plugins: "Mise à jour", reglages: "Réglages", retour: "Restauration" }[h.etat] || "Démarre";
       const av = h.avancement;
@@ -1289,6 +1291,7 @@
     // « chez <hôte> » mène à sa fiche ; puis depuis quand, ou l'étape en cours.
     if (al.qui) $("etatSous").replaceChildren("chez ", versFiche(al.qui, document.createTextNode(al.qui)), al.sous ? " · " + al.sous : "");
     else $("etatSous").textContent = al.sous || "\u00a0";
+    $("etatSous").title = al.sous || "";
     // Avancement : celui de ce PC dans l'appli, sinon celui que l'hôte a signalé (h.avancement).
     const av = localAppli ? localAppli.avancement : h && h.etat !== "enligne" ? h.avancement || null : null;
     const bouge = localAppli ? localAppli.bouge : enTransition();

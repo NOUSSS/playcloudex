@@ -32,6 +32,7 @@
   };
   if (params.has("jeux")) autres.pal = { hebergeur: { pseudo: "Tom", etat: "enligne" }, joueurs: ["Tom", "Léa"], depuis: maintenant() - 40 * 60000 };
   const vide = params.has("vide");
+  const souci = params.has("souci");
   // ?s=<id> : ce serveur affiché, ce PC n'héberge pas (sauf ?e=enligne) ; ?e=libre|autre|enligne :
   // chez personne, chez un autre, chez moi.
   let actuel = vide ? null : serveurs.find((x) => x.id === params.get("s")) || serveurs[0];
@@ -104,12 +105,17 @@
       joueurs: m === "autre" ? a.joueurs : m === "moi" ? joueurs : [],
       maxJoueurs: pal() ? 32 : 20, debut: m === "autre" ? a.depuis : m === "moi" && etatLocal === "enligne" ? debut : 0,
       playit: { etat: m === "moi" ? "ok" : "" }, sauvegarde: "12/12/2026 à 09:48",
-      hebergeur: m === "autre" ? a.hebergeur : null, passage: null, reserve: null, relais: false, precharge: false,
+      hebergeur: m === "autre" ? Object.assign({}, a.hebergeur, souci ? { souci: { code: "port", texte: "pare-feu ou box" } } : {}) : null, passage: null, reserve: null, relais: false, precharge: false,
       arretAuto: mode() === "moi" && etatLocal === "enligne" ? arretAuto : null,
       annulable: annulable && !annule && etatLocal === "synchro" && maintenant() - debutDemarrage >= 1900,   // 2 s : un double clic n'annule pas
       envies: [], acces: sotf || pal() ? null : acces, fermeture: false, pseudo: "Kenzo92",
       nuage: { pret: true, erreur: null, majMonde: maintenant() - 2 * 3600000, parQui: "Tom", majPersonnages: 0 },
       progression, alerte: null, envoiRate: false, maj: false,
+      // ?souci : l'adresse ne se connecte pas (diagnostic du PC chez l'hôte, sa cause chez les autres).
+      souciAdresse: souci && m === "moi" && etatLocal === "enligne" ? { code: "port", probleme: "L'adresse est bloquée sur ce PC (port 2333).",
+        raison: "Avast Antivirus, un pare-feu ou ta box bloque ce port.",
+        solution: "Autorise rathole.exe dans Avast Antivirus, ou teste en partage de connexion du téléphone." } : null,
+      erreurAdresse: null,
       plugins: actuel && actuel.id === "principal" ? ["Geyser 2.12.0 (build 1265)", "ViaVersion 5.12.1"] : null,
       majPlugins: false, reglages: false, retour: false,
       consoles: { installees: !!(actuel && actuel.id === "principal"), compte: "Survie Lagon", alerte: null, connexion: null, ajout: false },
