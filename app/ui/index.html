@@ -108,6 +108,7 @@
   .bouton.principal:disabled { background: var(--choisi); border-color: var(--choisi); color: var(--texte-2); }
   .bouton.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
   .bouton.danger:hover:not(:disabled), .bouton.danger:active:not(:disabled) { background: var(--danger-presse); border-color: var(--danger-presse); }
+  .bouton.danger:disabled { background: var(--choisi); border-color: var(--choisi); color: var(--texte-2); }
   .bouton.petit { height: 28px; padding: 0 12px; font-size: var(--t1); line-height: 26px; }
   .bouton.copie { border-color: var(--ok); color: var(--ok); }
   .bouton .spin { display: none; width: 14px; height: 14px; animation: tourne .8s linear infinite; }
@@ -2196,6 +2197,7 @@
     $("modalLogo").hidden = !image;   // aperçu d'une image (nouveau logo du serveur)
     if (image) $("modalImage").src = image;
     $("modalChamp").hidden = !champ;
+    $("modalChamp").oninput = null;   // posé par la fenêtre qui en a besoin (retour à une sauvegarde)
     $("modalAide").hidden = !champ;
     $("modalAide").className = "aide";
     if (champ) {
@@ -2220,6 +2222,9 @@
     (champ ? $("modalChamp") : zone.lastElementChild || $("modal").firstElementChild).focus();
   }
   function fermerModal() { couche("modal", false); }
+  // Entrée dans le champ : chaque fenêtre valide et se ferme dans son onkeydown. Sans preventDefault,
+  // le keypress qui suit irait au bouton qui l'avait ouverte (focus rendu) et le recliquerait.
+  $("modalChamp").addEventListener("keydown", (ev) => { if (ev.key === "Enter") ev.preventDefault(); });
 
   function modalFermeture(m) {
     const boutons = [{ texte: "Annuler", action: () => {} }];
@@ -3221,14 +3226,36 @@
     }
   }
 
+  // Le monde recule pour tout le monde : on tape le nom du serveur pour confirmer (14/12/2026, un retour
+  // fait sans que les autres le sachent). Majuscules, accents, apostrophes et espaces en trop ne comptent pas.
+  const pourComparer = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[’‘`]/g, "'").replace(/\s+/g, " ").trim();
   function confirmerRetour(s) {
+    const nom = etat.serveur ? etat.serveur.nom : "";
+    const bon = () => !!nom && pourComparer($("modalChamp").value) === pourComparer(nom);
+    const valider = () => {
+      if (!bon()) {
+        $("modalAide").textContent = "Ce n’est pas le nom du serveur.";
+        $("modalAide").className = "aide err";
+        return false;
+      }
+      envoyer({ action: "revenir", id: s.id });
+    };
     ouvrirModal({
       titre: "Revenir à cette sauvegarde ?",
-      texte: nomJour(s.date) + " à " + heure(s.date) + " : le monde revient à ce moment-là pour tout le monde (constructions, coffres, inventaires, positions). "
-        + "Le monde actuel reste dans la liste : tu pourras y revenir.",
+      texte: nomJour(s.date) + " à " + heure(s.date) + " : le monde revient à ce moment-là pour tout le monde, ce qui a été fait depuis disparaît. "
+        + "Le monde actuel reste dans la liste. Pour confirmer, tape le nom du serveur : " + nom,
+      champ: { max: Math.max(40, nom.length + 8) },
       boutons: [{ texte: "Annuler", action: () => {} },
-                { texte: "Revenir à cette sauvegarde", style: "vert", action: () => envoyer({ action: "revenir", id: s.id }) }]
+                { texte: "Revenir à cette sauvegarde", style: "danger", action: valider }]
     });
+    const confirmer = $("modalBoutons").lastElementChild;
+    confirmer.disabled = true;
+    $("modalChamp").oninput = () => {
+      confirmer.disabled = !bon();
+      $("modalAide").textContent = "";
+      $("modalAide").className = "aide";
+    };
+    $("modalChamp").onkeydown = (ev) => { if (ev.key === "Enter" && valider() !== false) fermerModal(); };
   }
 
   function retourFait(m) {
