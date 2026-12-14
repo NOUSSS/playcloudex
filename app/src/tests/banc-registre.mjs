@@ -133,6 +133,16 @@ verifie("(banc) génération 2 publiée pendant le ménage", publie && publie.st
 verifie("ménage : l'objet cité par la génération publiée entre-temps est toujours là", objets.has("banc/objets/" + h2) && objets.has("banc/objets/" + h1), [...objets.keys()].filter((k) => k.startsWith("banc/objets/")));
 await menage();
 verifie("ménage suivant : l'objet que rien ne cite est effacé, les autres restent", !objets.has("banc/objets/" + h3) && objets.has("banc/objets/" + h2) && objets.has("banc/objets/" + h1), [...objets.keys()].filter((k) => k.startsWith("banc/objets/")));
+// Tuiles de la carte (un cache) : celle d'une région qu'aucune génération gardée ne cite part, un jour
+// après son dessin ; celle d'une région citée et une toute récente restent.
+{
+  const t = (h) => "banc/tuiles/v1/overworld/" + h + ".png", h4 = sha("4");
+  for (const h of [h1, h3, h4]) await SEAU.put(t(h), "png");
+  for (const h of [h1, h3]) objets.get(t(h)).quand = new Date(Date.now() - 2 * 86400000);
+  await menage();
+  verifie("ménage : tuile d'une région plus citée effacée, les autres restent", !objets.has(t(h3)) && objets.has(t(h1)) && objets.has(t(h4)),
+    [...objets.keys()].filter((k) => k.startsWith("banc/tuiles/")));
+}
 // L'effacement par le Coordinateur ne se commande pas du dehors, même avec la clé d'admin.
 const dehors = { generation: 2, majPersonnages: 0, cles: ["banc/objets/" + h1] };
 r = await appel("/admin/menage", { methode: "POST", entetes: admin, corps: dehors });

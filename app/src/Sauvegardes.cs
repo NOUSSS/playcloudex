@@ -136,6 +136,8 @@ namespace SurvieGifi
                     try { contenu = LireFichier(Path.Combine(racine, e.Key.Replace('/', '\\'))); }
                     catch (FileNotFoundException) { continue; }
                     catch (DirectoryNotFoundException) { continue; }
+                    // Régions complétées comme dans le cloud (Nuage.ACompleter) : pas de doublon pour quelques zéros.
+                    contenu = Nuage.Completer(e.Key, contenu);
                     string h = Sha(contenu);
                     Ranger(dossier, h, contenu);
                     p.Fichiers[e.Key] = new Fichier { H = h, T = contenu.Length };

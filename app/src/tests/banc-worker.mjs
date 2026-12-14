@@ -6,7 +6,7 @@ const W = mod.default, Coordinateur = mod.Coordinateur;
 const objets = new Map();
 const SEAU = {
   async get(k) { if (!objets.has(k)) return null; const v = objets.get(k);
-    return { body: v, async text() { return typeof v === "string" ? v : new TextDecoder().decode(v); },
+    return { body: v instanceof Uint8Array ? new Response(v).body : v, async text() { return typeof v === "string" ? v : new TextDecoder().decode(v); },
       async json() { return JSON.parse(await this.text()); }, async arrayBuffer() { return v; } }; },
   async head(k) { return objets.has(k) ? { key: k, size: 1 } : null; },
   async put(k, v) { objets.set(k, typeof v === "string" ? v : v); return { key: k }; },
@@ -88,6 +88,32 @@ verifie("/etat : libre de nouveau", r.j && r.j.hebergeur === null, r);
   verifie("génération suivante avec monde acceptée", r.statut === 200 && r.j.generation === 2, r);
   r = await appel("/liberer", { methode: "POST", entetes: qui, corps: { jeton: j2 } });
   verifie("libérer après publication", r.statut === 200, r);
+}
+// Tuiles de la carte dessinées d'avance (/tuiles/preparer) : les régions qu'une appli vient de publier.
+{
+  const { deflateSync, gzipSync } = await import("node:zlib");
+  const h = (c) => c.repeat(64);
+  // Une région d'un seul morceau, vide (NBT : un compound sans rien) : la tuile est dessinée quand même.
+  const region = new Uint8Array(8192 + 4096), dv = new DataView(region.buffer);
+  const nbt = deflateSync(new Uint8Array([10, 0, 0, 0]));
+  dv.setUint32(0, (2 << 8) | 1); dv.setUint32(8192, nbt.length + 1); region[8196] = 2; region.set(nbt, 8197);
+  objets.set("banc/objets/" + h("d"), new Uint8Array(gzipSync(region)));
+  r = await appel("/prendre", { methode: "POST", entetes: qui, corps: { machine: "pc-a", pseudo: "A" } });
+  const j3 = r.j && r.j.jeton;
+  r = await appel("/monde", { methode: "POST", entetes: qui, corps: { jeton: j3, base: 2, fichiers: { "server.properties": { h: h("a"), t: 1 },
+    "world/level.dat": { h: h("c"), t: 1 }, "world/region/r.0.0.mca": { h: h("d"), t: region.length } } } });
+  verifie("(banc) génération avec une région publiée", r.statut === 200 && r.j.generation === 3, r);
+  await appel("/liberer", { methode: "POST", entetes: qui, corps: { jeton: j3 } });
+  r = await appel("/tuiles/preparer", { methode: "POST", corps: { chemins: ["world/region/r.0.0.mca"] } });
+  verifie("tuiles d'avance : refusé sans code", r.statut === 401, r);
+  r = await appel("/tuiles/preparer", { methode: "POST", entetes: qui, corps: { chemins: ["world/region/r.0.0.mca", "world/region/r.5.5.mca", "../x", 3] } });
+  verifie("tuiles d'avance : la région publiée est dessinée, les autres ignorées", r.statut === 200 && r.j.faites === 1 && r.j.restants.length === 0
+    && objets.has("banc/tuiles/v1/overworld/" + h("d") + ".png"), r);
+  r = await appel("/tuiles/preparer", { methode: "POST", entetes: qui, corps: { chemins: ["world/region/r.0.0.mca"] } });
+  verifie("tuiles d'avance : déjà dessinée, rien à refaire", r.statut === 200 && r.j.faites === 0, r);
+  const t = await W.fetch(new Request("https://banc/public/tuile?id=banc&dim=overworld&rx=0&rz=0"), env, {});
+  const png = new Uint8Array(await t.arrayBuffer());
+  verifie("la page reçoit la tuile dessinée d'avance", t.status === 200 && png[1] === 80 && png[2] === 78 && png[3] === 71, t.status);
 }
 // Repères (points d'intérêt entrés à la main)
 r = await appel("/reperes", { methode: "POST", entetes: qui, corps: { id: "autre", action: "ajouter", repere: { nom: "x", type: "maison", dim: "overworld", x: 1, y: 2, z: 3 } } });

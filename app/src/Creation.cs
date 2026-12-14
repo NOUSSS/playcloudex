@@ -28,6 +28,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Security.Cryptography;
@@ -849,11 +850,13 @@ namespace SurvieGifi
         // G1RSetUpdatingPauseIntervalMillis, retiré de Java (Java 25 refuse alors de démarrer),
         // et AlwaysPreTouch (prendrait d'avance toute la mémoire du PC où l'hébergeur joue).
         // IgnoreUnrecognizedVMOptions : un réglage retiré par un Java futur n'empêche pas le lancement.
+        // UseCompactObjectHeaders (Java 25, JEP 519) : des objets plus petits, 9 % de mémoire en moins
+        // après le démarrage avec Geyser et Via (253 Mo au lieu de 279, mesuré le 13/12/2026), même durée.
         public const string ArgumentsJava = "-XX:+IgnoreUnrecognizedVMOptions -XX:+UseG1GC -XX:+ParallelRefProcEnabled " +
             "-XX:MaxGCPauseMillis=200 -XX:+UnlockExperimentalVMOptions -XX:+DisableExplicitGC -XX:G1NewSizePercent=30 " +
             "-XX:G1MaxNewSizePercent=40 -XX:G1HeapRegionSize=8M -XX:G1ReservePercent=20 -XX:G1HeapWastePercent=5 " +
             "-XX:G1MixedGCCountTarget=4 -XX:InitiatingHeapOccupancyPercent=15 -XX:G1MixedGCLiveThresholdPercent=90 " +
-            "-XX:SurvivorRatio=32 -XX:+PerfDisableSharedMem -XX:MaxTenuringThreshold=1";
+            "-XX:SurvivorRatio=32 -XX:+PerfDisableSharedMem -XX:MaxTenuringThreshold=1 -XX:+UseCompactObjectHeaders";
 
         // Distance de simulation (créatures, fermes, redstone) ; la distance de vue reste au choix
         // de l'admin. Défaut d'un nouveau serveur, et plafond donné une fois aux serveurs d'avant.
@@ -878,6 +881,16 @@ namespace SurvieGifi
         // repartirait en négatif à la sauvegarde (-32768 = objet éternel). Une valeur plus grande
         // déjà mise à la main dans spigot.yml (jusqu'à 32767) est gardée.
         public const int DisparitionObjets = 30000;
+
+        static readonly string[] NosPlugins = { "geyser", "floodgate", "viaversion", "viabackwards", "viarewind" };
+
+        static bool SeulementNosPlugins(string dossier)
+        {
+            string plugins = Path.Combine(dossier, "plugins");
+            if (!Directory.Exists(plugins)) return true;
+            return Directory.GetFiles(plugins, "*.jar").Select(f => Path.GetFileName(f).ToLowerInvariant())
+                .All(n => NosPlugins.Any(p => n.StartsWith(p)));
+        }
 
         public static void MarquerSimulation(string dossier)
         {
@@ -919,6 +932,11 @@ namespace SurvieGifi
                 // Pas plus vite que le chargement des tronçons, en élytre surtout.
                 y.Regler("chunks/prevent-moving-into-unloaded-chunks", "true");
                 y.Regler("environment/optimize-explosions", "true");
+                // Entonnoirs : Paper ne prévient plus les plugins de chaque objet déplacé (gros gain avec
+                // beaucoup d'entonnoirs). Seuls les plugins de protection ou de registre (WorldGuard,
+                // CoreProtect…) en ont besoin : coupé tant que le serveur n'a que les plugins de Cloudex,
+                // remis dès qu'un autre arrive.
+                y.Regler("hopper/disable-move-event", SeulementNosPlugins(dossier) ? "true" : "false");
                 string apres = y.Texte();
                 // Paper écrit l'en-tête en CRLF et le reste en LF, ConfigYaml tout pareil : seules
                 // les valeurs comptent, sinon le fichier serait réécrit à chaque lancement.
@@ -945,6 +963,215 @@ namespace SurvieGifi
                 }
             }
             return faits;
+        }
+    }
+
+    // Démarrage plus rapide de Paper (cache AOT de Java 25, projet Leyden) : Java garde dans un
+    // fichier les classes de Paper déjà chargées et liées, et le profil de ses méthodes. Mesuré le
+    // 13/12/2026 avec Geyser et Via : 13,4 s → 7,5 s jusqu'au « Done ». En deux temps : un
+    // hébergement enregistre ce qu'il charge (son arrêt prend une dizaine de secondes de plus, une
+    // fois), puis l'appli fabrique le cache en tâche de fond, serveur arrêté. Il n'existe que sur ce
+    // PC (app\serveurs\<id>\aot, environ 250 Mo), jamais dans le cloud, et se refait seul quand
+    // Paper, Java ou les réglages de Java changent ; un cache qui ne colle plus est ignoré par Java,
+    // le serveur démarre alors comme avant. Paper est lancé sans paperclip (-cp et sa classe
+    // principale, sinon le gain tombe de moitié), seulement quand paperclip a déjà extrait sa
+    // version et ses bibliothèques (versions\ et libraries\, pas synchronisés) : la première fois
+    // sur un PC, et après une nouvelle version de Paper, le lancement reste « -jar server.jar ».
+    static class DemarrageRapide
+    {
+        public class Lancement
+        {
+            public string Arguments;       // à la place de « -jar server.jar »
+            public string Configuration;   // enregistrement à transformer en cache après l'arrêt (null : rien à faire)
+            public string Cache;
+            public string Classpath;
+            public string Note;            // pour le journal
+            public string Cle, DossierAot;
+        }
+
+        // Journal de Java sur le cache coupé : un enregistrement écrit des centaines d'avertissements
+        // (classes de plugins non retenues) qui noieraient la console.
+        const string Silence = "-Xlog:aot*=off -Xlog:cds*=off ";
+        const int EchecsMax = 2;
+
+        static string Lire(ZipArchive zip, string nom)
+        {
+            var e = zip.GetEntry(nom);
+            if (e == null) return null;
+            using (var lecteur = new StreamReader(e.Open(), new UTF8Encoding(false))) return lecteur.ReadToEnd();
+        }
+
+        static string Sha(string texte)
+        {
+            using (var sha = SHA256.Create()) return Nuage.Hex(sha.ComputeHash(Encoding.UTF8.GetBytes(texte)));
+        }
+
+        // Le jar de la version de Paper extrait par paperclip est-il celui de ce server.jar ? Même nom
+        // d'une version de Paper à l'autre : son sha256 est noté à côté du cache (taille et date)
+        // pour ne pas relire 50 Mo à chaque lancement.
+        static bool JarAJour(string chemin, string attendu, string dossierAot)
+        {
+            var info = new FileInfo(chemin);
+            if (!info.Exists) return false;
+            string memo = Path.Combine(dossierAot, "version-paper.txt");
+            string cle = info.Length + " " + info.LastWriteTimeUtc.Ticks + " ";
+            try
+            {
+                if (File.Exists(memo) && File.ReadAllText(memo) == cle + attendu) return true;
+            }
+            catch { }
+            if (!string.Equals(Nuage.HacherFichier(chemin), attendu, StringComparison.OrdinalIgnoreCase)) return false;
+            try { File.WriteAllText(memo, cle + attendu); }
+            catch { }
+            return true;
+        }
+
+        // Comment lancer Paper : null pour le lancement habituel (« -jar server.jar »). « jvm » : les
+        // réglages de mémoire et de G1 du lancement, qui doivent être les mêmes à l'enregistrement,
+        // à la fabrication du cache et à son usage.
+        public static Lancement Preparer(string dossier, string dossierAot, string java, string jvm)
+        {
+            string jar = Path.Combine(dossier, "server.jar");
+            if (!File.Exists(jar) || !File.Exists(java)) return null;
+            string versions, bibliotheques, principale;
+            using (var zip = ZipFile.OpenRead(jar))
+            {
+                versions = Lire(zip, "META-INF/versions.list");
+                bibliotheques = Lire(zip, "META-INF/libraries.list");
+                principale = (Lire(zip, "META-INF/main-class") ?? "").Trim();
+            }
+            // Pas un paperclip (autre serveur, ou format changé) : lancement habituel.
+            if (versions == null || bibliotheques == null || !Regex.IsMatch(principale, @"^[A-Za-z0-9_.$]+$")) return null;
+            var chemins = new List<string>();
+            string shaVersion = null;
+            foreach (var l in versions.Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0))
+            {
+                var c = l.Split('\t');
+                if (c.Length < 3) return null;
+                chemins.Add("versions/" + c[2]);
+                shaVersion = c[0];
+            }
+            foreach (var l in bibliotheques.Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0))
+            {
+                var c = l.Split('\t');
+                if (c.Length < 3) return null;
+                chemins.Add("libraries/" + c[2]);
+            }
+            if (chemins.Count < 2 || shaVersion == null || chemins.Any(c => c.Contains("..") || c.Contains(" ") || c.Contains(";"))) return null;
+            if (chemins.Any(c => !File.Exists(Path.Combine(dossier, c.Replace('/', Path.DirectorySeparatorChar))))) return null;
+            Directory.CreateDirectory(dossierAot);
+            if (!JarAJour(Path.Combine(dossier, chemins[0].Replace('/', Path.DirectorySeparatorChar)), shaVersion, dossierAot)) return null;
+
+            string classpath = string.Join(Path.PathSeparator.ToString(), chemins.Select(c => c.Replace('/', Path.DirectorySeparatorChar)));
+            // Le cache vaut pour ce Paper, ce Java (fichier release et taille de ses modules) et ces réglages.
+            string racineJava = Path.GetDirectoryName(Path.GetDirectoryName(java));
+            string release = "", modules = "";
+            try { release = File.ReadAllText(Path.Combine(racineJava, "release")); }
+            catch { }
+            try { modules = new FileInfo(Path.Combine(racineJava, "lib", "modules")).Length.ToString(); }
+            catch { }
+            string cle = Sha(versions + "|" + bibliotheques + "|" + principale + "|" + release + "|" + modules + "|" + jvm).Substring(0, 16);
+            // Deux échecs (cache pas fabriqué, ou serveur arrêté avant d'être prêt) : lancement habituel.
+            if (Echecs(dossierAot, cle) >= EchecsMax) return null;
+            var lancement = new Lancement { Classpath = classpath, Cle = cle, DossierAot = dossierAot };
+            lancement.Cache = Path.Combine(dossierAot, "paper-" + cle + ".aot");
+            lancement.Configuration = Path.Combine(dossierAot, "paper-" + cle + ".aotconf");
+            string cp = "-cp " + classpath + " " + principale;
+            if (File.Exists(lancement.Cache))
+            {
+                lancement.Arguments = Silence + "-XX:AOTCache=\"" + lancement.Cache + "\" " + cp;
+                lancement.Configuration = lancement.Cache = null;
+                lancement.Note = "démarrage rapide (cache de Java)";
+                return lancement;
+            }
+            if (File.Exists(lancement.Configuration))
+            {
+                // Enregistrement déjà fait, cache pas encore fabriqué (appli fermée juste après l'arrêt) :
+                // lancement direct, le cache sera fabriqué après cet hébergement.
+                lancement.Arguments = cp;
+                return lancement;
+            }
+            lancement.Arguments = Silence + "-XX:AOTMode=record -XX:AOTConfiguration=\"" + lancement.Configuration + "\" " + cp;
+            lancement.Note = "enregistrement pour le démarrage rapide (l'arrêt prendra quelques secondes de plus, une fois)";
+            return lancement;
+        }
+
+        static int Echecs(string dossierAot, string cle)
+        {
+            try { return File.ReadAllLines(Path.Combine(dossierAot, "paper-" + cle + ".echecs")).Length; }
+            catch { return 0; }
+        }
+
+        public static void NoterEchec(Lancement l, string detail)
+        {
+            if (l == null) return;
+            try { File.AppendAllText(Path.Combine(l.DossierAot, "paper-" + l.Cle + ".echecs"), DateTime.Now.ToString("s") + " " + detail + "\n"); }
+            catch { }
+        }
+
+        // Après l'hébergement : fabrique le cache depuis l'enregistrement, en tâche de fond et sans
+        // passer devant le reste du PC. Renvoie ce qu'il faut dire au journal (null : rien à faire).
+        public static string Fabriquer(string dossier, string java, string jvm, Lancement l)
+        {
+            if (l == null || l.Configuration == null || l.Cache == null || File.Exists(l.Cache)) return null;
+            var conf = new FileInfo(l.Configuration);
+            if (!conf.Exists) return null;
+            string dossierAot = l.DossierAot, cle = l.Cle;
+            string partiel = l.Cache + ".partiel";
+            try { File.Delete(partiel); }
+            catch { }
+            bool reussi = false;
+            string detail = "";
+            if (conf.Length < (1 << 20)) detail = "enregistrement incomplet (serveur arrêté brutalement ?)";
+            else
+            {
+                var infos = new ProcessStartInfo(java, jvm + " " + Silence + "-XX:AOTMode=create -XX:AOTConfiguration=\"" + l.Configuration +
+                    "\" -XX:AOTCache=\"" + partiel + "\" -cp " + l.Classpath)
+                {
+                    WorkingDirectory = dossier,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                };
+                using (var p = Process.Start(infos))
+                {
+                    GroupeProcessus.Rattacher(p);
+                    try { p.PriorityClass = ProcessPriorityClass.BelowNormal; }
+                    catch { }
+                    var sortie = p.StandardError.ReadToEndAsync();
+                    p.StandardOutput.ReadToEnd();
+                    if (!p.WaitForExit(600000))
+                    {
+                        try { p.Kill(); }
+                        catch { }
+                        detail = "trop long";
+                    }
+                    else
+                    {
+                        var f = new FileInfo(partiel);
+                        reussi = p.ExitCode == 0 && f.Exists && f.Length > (10 << 20);
+                        if (!reussi) detail = "Java a répondu " + p.ExitCode + " " + (sortie.Result ?? "").Trim().Split('\n').LastOrDefault();
+                    }
+                }
+            }
+            if (reussi)
+            {
+                File.Move(partiel, l.Cache);
+                foreach (var f in Directory.GetFiles(dossierAot, "paper-*"))
+                    if (!string.Equals(f, l.Cache, StringComparison.OrdinalIgnoreCase))
+                    {
+                        try { File.Delete(f); }
+                        catch { }
+                    }
+                return "démarrage rapide de Paper prêt pour les prochains lancements (cache de " + (new FileInfo(l.Cache).Length >> 20) + " Mo sur ce PC)";
+            }
+            try { File.Delete(partiel); }
+            catch { }
+            try { File.Delete(l.Configuration); }
+            catch { }
+            NoterEchec(l, detail);
+            return "cache de démarrage rapide pas fabriqué (" + detail + ")" + (Echecs(dossierAot, cle) >= EchecsMax ? " : plus d'essai pour cette version de Paper" : " : nouvel essai au prochain hébergement");
         }
     }
 

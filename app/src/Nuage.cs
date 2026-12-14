@@ -22,6 +22,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
@@ -484,6 +485,50 @@ namespace SurvieGifi
                 return Hex(sha.ComputeHash(flux));
         }
 
+        // Régions de Minecraft (.mca) : en se fermant, Paper complète chaque fichier par des zéros
+        // jusqu'au bout de son dernier secteur de 4 Ko, ce qu'il ne fait pas pendant le jeu. La même
+        // région repartait donc en entier à l'arrêt pour ces seuls zéros (537 Mo le 13/12/2026, pour
+        // 228 régions au contenu identique). La copie partagée (cloud, sauvegardes de ce PC) est
+        // toujours complétée comme Paper le fera : même contenu et même empreinte avant et après
+        // l'arrêt. Paper lit les deux formes ; « chemin » : relatif ou complet, seule sa fin compte.
+        public static bool ACompleter(string chemin, long taille)
+        {
+            return taille >= 8192 && taille % 4096 != 0 && chemin.EndsWith(".mca", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static long TaillePartagee(string chemin, long taille)
+        {
+            return ACompleter(chemin, taille) ? (taille + 4095) / 4096 * 4096 : taille;
+        }
+
+        public static byte[] Completer(string chemin, byte[] contenu)
+        {
+            if (!ACompleter(chemin, contenu.Length)) return contenu;
+            var complet = new byte[TaillePartagee(chemin, contenu.Length)];
+            Buffer.BlockCopy(contenu, 0, complet, 0, contenu.Length);
+            return complet;
+        }
+
+        // sha256 de la copie partagée d'un fichier du dossier d'un serveur (voir ACompleter).
+        public static string HacherPartage(string chemin)
+        {
+            using (var flux = new FileStream(chemin, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16))
+            using (var sha = SHA256.Create())
+            {
+                var tampon = new byte[1 << 16];
+                long lu = 0;
+                int n;
+                while ((n = flux.Read(tampon, 0, tampon.Length)) > 0)
+                {
+                    sha.TransformBlock(tampon, 0, n, null, 0);
+                    lu += n;
+                }
+                var zeros = new byte[TaillePartagee(chemin, lu) - lu];
+                sha.TransformFinalBlock(zeros, 0, zeros.Length);
+                return Hex(sha.Hash);
+            }
+        }
+
         // Lance l'action sur plusieurs éléments à la fois (transferts) ; remonte la première erreur.
         public static void EnParallele<T>(IList<T> elements, int nombre, Action<T> action)
         {
@@ -695,14 +740,14 @@ namespace SurvieGifi
                     else
                     {
                         string h;
-                        try { h = Nuage.HacherFichier(p.Value.FullName); }
+                        try { h = Nuage.HacherPartage(p.Value.FullName); }
                         catch (FileNotFoundException) { continue; }
                         e = new Entree { T = p.Value.Length, D = p.Value.LastWriteTimeUtc.Ticks, H = h };
                         fait += p.Value.Length;
                         if (progression != null) progression(fait, total);
                     }
                     nouvelIndex[p.Key] = e;
-                    resultat[p.Key] = new Fichier { H = e.H, T = e.T };
+                    resultat[p.Key] = new Fichier { H = e.H, T = Nuage.TaillePartagee(p.Key, e.T) };
                 }
                 index = nouvelIndex;
                 EnregistrerIndex();
@@ -721,7 +766,7 @@ namespace SurvieGifi
                 if (!info.Exists) return null;
                 Entree e;
                 if (index.TryGetValue(relatif, out e) && e.T == info.Length && e.D == info.LastWriteTimeUtc.Ticks && e.H != null) return e.H;
-                string h = Nuage.HacherFichier(info.FullName);
+                string h = Nuage.HacherPartage(info.FullName);
                 index[relatif] = new Entree { T = info.Length, D = info.LastWriteTimeUtc.Ticks, H = h };
                 return h;
             }
@@ -886,6 +931,7 @@ namespace SurvieGifi
                 }
                 catch (FileNotFoundException) { lock (verrou) envoi.Fichiers.Remove(relatif); return; }
                 catch (DirectoryNotFoundException) { lock (verrou) envoi.Fichiers.Remove(relatif); return; }
+                contenu = Nuage.Completer(relatif, contenu);
                 string h;
                 using (var sha = SHA256.Create()) h = Nuage.Hex(sha.ComputeHash(contenu));
                 bool aCompresser;
@@ -988,6 +1034,7 @@ namespace SurvieGifi
             if (dossierLocal) SauverLocal(m);
             try { Directory.Delete(Ici.Envoi, true); }
             catch { }
+            TuilesCarte.Preparer(Connexion.Code, envoi.Fichiers.Where(e => prepares.Contains(e.Value.H) && TuilesCarte.EstRegion(e.Key)).Select(e => e.Key));
             return m;
         }
 
@@ -1065,6 +1112,68 @@ namespace SurvieGifi
             SauverLocal(m);
             try { Directory.Delete(reception, true); }
             catch { }
+        }
+    }
+
+    // Carte de la page du serveur (Minecraft) : après chaque génération publiée, le Worker dessine
+    // d'avance les tuiles des régions envoyées (route /tuiles/preparer, quelques secondes par
+    // appel, il rend ce qui reste). La carte s'ouvre alors sans attendre le dessin. En tâche de
+    // fond, un appel à la fois ; un échec n'arrête rien d'autre : la page dessine elle-même ce qui
+    // manque, comme avant.
+    static class TuilesCarte
+    {
+        static readonly Regex Region = new Regex(@"(^|/)region/r\.-?\d+\.-?\d+\.mca$", RegexOptions.IgnoreCase);
+        static readonly object verrou = new object();
+        static readonly Queue<KeyValuePair<string, List<string>>> file = new Queue<KeyValuePair<string, List<string>>>();
+        static bool enCours;
+        const int ParAppel = 32;
+
+        public static bool EstRegion(string relatif) { return Region.IsMatch(relatif); }
+
+        public static void Preparer(string code, IEnumerable<string> regions)
+        {
+            var liste = regions.ToList();
+            if (string.IsNullOrEmpty(code) || liste.Count == 0) return;
+            lock (verrou)
+            {
+                file.Enqueue(new KeyValuePair<string, List<string>>(code, liste));
+                if (enCours) return;
+                enCours = true;
+            }
+            Task.Run(() => Boucle());
+        }
+
+        static void Boucle()
+        {
+            for (;;)
+            {
+                KeyValuePair<string, List<string>> travail;
+                lock (verrou)
+                {
+                    if (file.Count == 0) { enCours = false; return; }
+                    travail = file.Dequeue();
+                }
+                int faites = 0;
+                var reste = travail.Value;
+                try
+                {
+                    while (reste.Count > 0)
+                    {
+                        var lot = reste.Take(ParAppel).ToList();
+                        var r = Nuage.Appeler("POST", "/tuiles/preparer", new Dictionary<string, object> { { "chemins", lot } }, null, null, 60000, travail.Key);
+                        if (!r.Ok) break;
+                        int f = (int)Json.Nombre(r.Donnees, "faites");
+                        var restants = Json.Textes(r.Donnees, "restants");
+                        faites += f;
+                        // Aucun progrès sur ce lot (Worker trop occupé) : on laisse la page s'en charger.
+                        if (f == 0 && restants.Count >= lot.Count) break;
+                        reste = restants.Concat(reste.Skip(ParAppel)).ToList();
+                        Thread.Sleep(200);
+                    }
+                }
+                catch (Exception ex) { Program.JournalFichier("[Appli] Tuiles de la carte pas préparées : " + ex.Message); }
+                if (faites > 0) Program.JournalFichier("[Appli] Carte du site : " + faites + (faites > 1 ? " tuiles dessinées" : " tuile dessinée") + " d'avance.");
+            }
         }
     }
 

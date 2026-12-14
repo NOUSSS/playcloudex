@@ -326,11 +326,13 @@ namespace SurvieGifi
             File.WriteAllLines(chemin, lignes, new UTF8Encoding(false));
         }
 
-        // Arguments du serveur dédié : port du jeu, inscription à la liste des serveurs
-        // communautaires (seul moyen d'entrer pour la PS5) et réglages de performance conseillés.
+        // Arguments du serveur dédié : port du jeu et inscription à la liste des serveurs
+        // communautaires (seul moyen d'entrer pour la PS5). Plus de « -useperfthreads
+        // -NoAsyncLoadingThread -UseMultithreadForDS » : depuis la 1.0, la doc officielle dit que
+        // le serveur peut aller plus vite sans eux (retirés le 14/12/2026, mesure dans le journal).
         public static string Arguments(bool publique = true)
         {
-            return "-port=" + PortJeu + (publique ? " -publiclobby" : "") + " -useperfthreads -NoAsyncLoadingThread -UseMultithreadForDS";
+            return "-port=" + PortJeu + (publique ? " -publiclobby" : "");
         }
 
         // Lance le serveur dédié sur un monde déjà branché et réglé. Sa sortie part au journal.
@@ -590,6 +592,77 @@ namespace SurvieGifi
                 using (var f = File.OpenRead(b)) hb = sha.ComputeHash(f);
                 return ha.SequenceEqual(hb);
             }
+        }
+    }
+
+    // La tenue du serveur pendant un hébergement, lue une fois par minute (/v1/api/metrics) :
+    // images par seconde du serveur (60 au mieux), durée d'une image, joueurs et bases. Une ligne au
+    // journal toutes les 5 minutes et un bilan à l'arrêt. Un serveur à 60 avec du délai en jeu
+    // désigne le réseau ; un serveur qui tombe à 30 désigne le serveur ou le PC qui héberge.
+    class MesurePalworld
+    {
+        public const int SecondesEntreMesures = 60;
+        const int MinutesEntreLignes = 5;
+        readonly List<double> fps = new List<double>(), images = new List<double>();
+        readonly List<double> fpsPeriode = new List<double>(), imagesPeriode = new List<double>();
+        int joueursMax, joueursPeriode;
+        long bases = -1;
+        readonly DateTime debut = DateTime.Now;
+        DateTime finPeriode = DateTime.Now.AddMinutes(MinutesEntreLignes);
+
+        static double Nombre(Dictionary<string, object> d, string cle)
+        {
+            object v;
+            if (d == null || !d.TryGetValue(cle, out v) || v == null) return double.NaN;
+            try { return Convert.ToDouble(v, CultureInfo.InvariantCulture); }
+            catch { return double.NaN; }
+        }
+
+        static double Mediane(IEnumerable<double> valeurs)
+        {
+            var t = valeurs.OrderBy(x => x).ToList();
+            if (t.Count == 0) return double.NaN;
+            return t.Count % 2 == 1 ? t[t.Count / 2] : (t[t.Count / 2 - 1] + t[t.Count / 2]) / 2;
+        }
+
+        static string Ms(double v) { return Math.Round(v).ToString(CultureInfo.InvariantCulture) + " ms"; }
+        static string Entier(double v) { return Math.Round(v).ToString(CultureInfo.InvariantCulture); }
+
+        // Une mesure (réponse de /metrics) ; renvoie la ligne du journal quand une période de
+        // 5 minutes se termine, sinon null.
+        public string Noter(Dictionary<string, object> m)
+        {
+            double f = Nombre(m, "serverfps"), t = Nombre(m, "serverframetime"), j = Nombre(m, "currentplayernum"), b = Nombre(m, "basecampnum");
+            if (double.IsNaN(f) && double.IsNaN(t)) return null;
+            if (!double.IsNaN(f)) { fps.Add(f); fpsPeriode.Add(f); }
+            if (!double.IsNaN(t)) { images.Add(t); imagesPeriode.Add(t); }
+            if (!double.IsNaN(j)) { joueursPeriode = Math.Max(joueursPeriode, (int)j); joueursMax = Math.Max(joueursMax, (int)j); }
+            if (!double.IsNaN(b)) bases = (long)b;
+            if (DateTime.Now < finPeriode) return null;
+            var f5 = fpsPeriode.ToList();
+            var t5 = imagesPeriode.ToList();
+            string ligne = "Serveur Palworld, " + MinutesEntreLignes + " dernières minutes : "
+                + (f5.Count > 0 ? Entier(f5.Average()) + " images/s (au plus bas " + Entier(f5.Min()) + ")" : "images/s inconnues")
+                + (t5.Count > 0 ? ", image de " + Ms(t5.Average()) + " (au pire " + Ms(t5.Max()) + ")" : "")
+                + ", " + joueursPeriode + (joueursPeriode > 1 ? " joueurs" : " joueur")
+                + (bases >= 0 ? ", " + bases + (bases > 1 ? " bases" : " base") : "") + ".";
+            fpsPeriode.Clear();
+            imagesPeriode.Clear();
+            joueursPeriode = 0;
+            finPeriode = DateTime.Now.AddMinutes(MinutesEntreLignes);
+            return ligne;
+        }
+
+        // Bilan de l'hébergement, ou null sans aucune mesure.
+        public string Bilan()
+        {
+            if (fps.Count == 0 && images.Count == 0) return null;
+            int minutes = (int)Math.Round((DateTime.Now - debut).TotalMinutes);
+            return "Serveur Palworld, bilan des " + minutes + " min : "
+                + (fps.Count > 0 ? Entier(Mediane(fps)) + " images/s en médiane, " + Entier(fps.Min()) + " au plus bas" : "images/s inconnues")
+                + (images.Count > 0 ? " ; image de " + Ms(Mediane(images)) + " en médiane, " + Ms(images.Max()) + " au pire" : "")
+                + " ; jusqu'à " + joueursMax + (joueursMax > 1 ? " joueurs" : " joueur")
+                + (bases >= 0 ? ", " + bases + (bases > 1 ? " bases" : " base") : "") + ".";
         }
     }
 

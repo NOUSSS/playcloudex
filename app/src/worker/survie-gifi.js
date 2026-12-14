@@ -47,6 +47,9 @@
 // du Worker la désactive.
 
 import { lireMondePalworld, especeDe } from "./palworld.js";
+// zlib de Node (option nodejs_compat du Worker) : décompresser les 1024 morceaux d'une région avec
+// inflateSync prend 0,1 s, contre 0,5 s avec un DecompressionStream par morceau (mesuré le 13/12/2026).
+import { inflateSync } from "node:zlib";
 
 const BAIL = 3 * 60 * 1000;        // sans signal de l'hébergeur pendant 3 min : verrou libéré
 const RESERVE = 5 * 60 * 1000;     // après un passage de main, la place est gardée 5 min au repreneur
@@ -1577,8 +1580,7 @@ async function* morceauxRegion(octets) {
     const brut = octets.subarray(debut + 5, debut + 4 + longueur);
     let o = null;
     try {
-      o = sorte === 2 ? new Uint8Array(await new Response(new Response(brut).body.pipeThrough(new DecompressionStream("deflate"))).arrayBuffer())
-        : sorte === 1 ? await gunzip(brut) : sorte === 3 ? brut : null;
+      o = sorte === 2 ? inflateSync(brut) : sorte === 1 ? await gunzip(brut) : sorte === 3 ? brut : null;
     } catch (e) {}
     if (o) yield { k, octets: o };
   }
@@ -1857,7 +1859,7 @@ async function tuilePublique(env, id, s, url) {
   if (!v.generation) return json({ erreur: "absent" }, 404);
   const h = (await regionsDe(env, id, v.generation)).get(dim + "/" + rx + "/" + rz);
   if (!h) return json({ erreur: "absent" }, 404);
-  const cle = id + "/tuiles/v1/" + dim + "/" + h + ".png";
+  const cle = cleTuile(id, dim, h);
   const exacte = demande === null || h.startsWith(demande);
   const entetes = { "content-type": "image/png", "cache-control": exacte ? "public, max-age=604800, immutable" : "no-store" };
   const deja = await env.SEAU.get(cle);
@@ -1870,14 +1872,50 @@ async function tuilePublique(env, id, s, url) {
   try {
     const rendue = await env.SEAU.get(cle);
     if (rendue) return new Response(rendue.body, { headers: entetes });
-    const o = await octetsDuMonde(env, id, h);
-    if (!o) return json({ erreur: "absent" }, 404);
-    const image = await png(await rendreRegion(o, dim), 512, 512);
-    await env.SEAU.put(cle, image, { httpMetadata: { contentType: "image/png" } });
+    const image = await dessinerTuile(env, id, dim, h, cle);
+    if (!image) return json({ erreur: "absent" }, 404);
     return new Response(image, { headers: entetes });
   } finally {
     rendusActifs.delete(tour);
   }
+}
+const cleTuile = (id, dim, h) => id + "/tuiles/v1/" + dim + "/" + h + ".png";
+// Dessine la tuile d'une région et la range dans R2 (null : fichier de la région introuvable).
+async function dessinerTuile(env, id, dim, h, cle) {
+  const o = await octetsDuMonde(env, id, h);
+  if (!o) return null;
+  const image = await png(await rendreRegion(o, dim), 512, 512);
+  await env.SEAU.put(cle, image, { httpMetadata: { contentType: "image/png" } });
+  return image;
+}
+
+// Tuiles dessinées d'avance (route /tuiles/preparer) : après chaque génération, l'appli qui l'a
+// publiée donne les régions qu'elle vient d'envoyer. Celles de la génération courante sans tuile
+// sont dessinées tout de suite, une à la fois, quelques secondes par appel au plus : l'appli
+// renvoie ce qui reste. La carte de la page s'ouvre alors sans attendre le dessin.
+const PREPARATION_MS = 8000, PREPARATION_MAX = 64;
+async function preparerTuiles(env, id, chemins) {
+  const v = await etatCoord(env, id);
+  if (!v.generation) return { ok: true, faites: 0, restants: [] };
+  const regions = await regionsDe(env, id, v.generation);
+  const debut = Date.now(), restants = [];
+  let faites = 0;
+  for (const chemin of chemins) {
+    if (Date.now() - debut > PREPARATION_MS) { restants.push(chemin); continue; }
+    const x = REGEX_REGION.exec(chemin);
+    const dim = x && (x[1] ? DIMS[x[1]] : x[2] === "DIM-1/" ? "the_nether" : x[2] === "DIM1/" ? "the_end" : "overworld");
+    const h = dim && regions.get(dim + "/" + Number(x[3]) + "/" + Number(x[4]));
+    if (!h) continue;
+    const cle = cleTuile(id, dim, h);
+    if (await env.SEAU.head(cle)) continue;
+    const tour = await attendreTourDeRendu();
+    try {
+      if (!(await env.SEAU.head(cle)) && await dessinerTuile(env, id, dim, h, cle)) faites++;
+    } finally {
+      rendusActifs.delete(tour);
+    }
+  }
+  return { ok: true, faites, restants };
 }
 // Une requête coupée (visiteur parti) ne rend jamais sa place : passé RENDU_PERDU ms, elle compte
 // pour libre. L'attente se fait par minuterie, sans dépendre d'une autre requête.
@@ -2162,6 +2200,15 @@ export default {
     // Repères de la carte (page publique du serveur) : lus et changés avec le code du serveur.
     if (url.pathname === "/reperes") return salon === "appli" ? json({ erreur: "salon" }, 400) : routeReperes(req, env, salon, registre);
 
+    // Tuiles de la carte des régions qu'une appli vient de publier (voir preparerTuiles).
+    if (url.pathname === "/tuiles/preparer" && req.method === "POST") {
+      const s = registre.serveurs[salon];
+      if (!s || (s.jeu || "minecraft") !== "minecraft") return json({ ok: true, faites: 0, restants: [] });
+      const corps = await req.json().catch(() => ({}));
+      const chemins = Array.isArray(corps && corps.chemins) ? corps.chemins.filter((c) => typeof c === "string" && c.length < 200).slice(0, PREPARATION_MAX) : [];
+      return json(await preparerTuiles(env, salon, chemins));
+    }
+
     // L'appli qui héberge a ses tunnels playit : le DNS du serveur suit (adresses lues chez playit).
     if (url.pathname === "/dns" && req.method === "POST") {
       const corps = await req.json().catch(() => ({}));
@@ -2342,6 +2389,15 @@ async function menage(env) {
       } catch (e) {
         break;
       }
+    }
+    // Tuiles de la carte (un cache, dessinées d'avance à chaque génération) : celles des régions
+    // qu'aucune génération gardée ne cite partent aussi, un jour au moins après leur dessin. Une
+    // tuile effacée qui resservirait se redessine à la demande.
+    if (salon !== "appli") {
+      const tuiles = (await listerTout(seau, salon + "/tuiles/"))
+        .filter((o) => !references.has(o.key.split("/").pop().replace(/\.png$/, "")) && maintenant - o.uploaded.getTime() > 86400000)
+        .map((o) => o.key);
+      for (let i = 0; i < tuiles.length; i += 1000) await seau.delete(tuiles.slice(i, i + 1000));
     }
   }
 }

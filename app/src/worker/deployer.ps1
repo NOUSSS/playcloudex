@@ -39,6 +39,8 @@ $existants = (Invoke-RestMethod -Headers $entete "$api/workers/scripts").result 
 $meta = [ordered]@{
     main_module        = 'survie-gifi.js'
     compatibility_date = '2026-06-01'
+    # node:zlib (inflateSync) pour décompresser vite les régions de la carte.
+    compatibility_flags = @('nodejs_compat')
     bindings           = @(
         @{ type = 'r2_bucket'; name = 'SEAU'; bucket_name = 'survie-gifi' },
         @{ type = 'durable_object_namespace'; name = 'COORD'; class_name = 'Coordinateur' },
