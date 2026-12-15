@@ -3186,8 +3186,11 @@
     else haut.classList.add("sous-banniere");
   }
 
-  const minuterie = setInterval(() => { if (!document.hidden) rafraichir(); }, SONDAGE);
-  setInterval(() => { if (!document.hidden && enTransition()) rafraichir(); }, 3000);
+  // En veille : page d'un autre serveur gardée cachée par l'appli (message « veille »), elle ne relit
+  // plus le site, et se relit dès qu'on la remontre.
+  let enVeille = false;
+  const minuterie = setInterval(() => { if (!document.hidden && !enVeille) rafraichir(); }, SONDAGE);
+  setInterval(() => { if (!document.hidden && !enVeille && enTransition()) rafraichir(); }, 3000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) rafraichir(); });
   squelettesEtat(); squelettesJoueurs(); squelettesMonde();
   if (/^#joueur\/[0-9a-f-]{36}$/.test(location.hash)) montrerFiche(null);
@@ -3329,6 +3332,7 @@
         if (j !== vu) { vu = j; dessiner(m); }
         document.documentElement.classList.add("ap-pret");
       } else if (m.cloudex === "console" && Array.isArray(m.lignes)) lignes(m.lignes);
+      else if (m.cloudex === "veille" && enVeille !== !!m.oui) { enVeille = !!m.oui; if (!enVeille) rafraichir(); }
     });
     appli({ cloudex: "pret" });
     setTimeout(() => document.documentElement.classList.add("ap-pret"), 1500);   // appli muette : la page quand même
