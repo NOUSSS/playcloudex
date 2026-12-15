@@ -538,6 +538,7 @@ namespace SurvieGifi
             public bool PortControle = true, PortJava = true;   // TCP vers le relais, depuis Cloudex
             public string Vpn;                              // nom d'une carte de VPN active, ou null
             public string Antivirus;                        // antivirus ou pare-feu autre que celui de Windows, ou null
+            public bool DejaCorrige;                        // « Corriger » déjà fait sur ce PC : la cause est ailleurs
             public List<string> Lignes = new List<string>();    // dernières lignes de rathole
         }
 
@@ -555,14 +556,19 @@ namespace SurvieGifi
         // Celui de Windows seul : le bouton « Corriger » le fait (exception pour le dossier de Cloudex).
         static string Autoriser(Constat c)
         {
-            return c.Antivirus == null ? "Clique sur « Corriger » (Windows demande ton accord)"
-                : "Autorise rathole.exe dans " + c.Antivirus;
+            return Corrigible(c) ? "Clique sur « Corriger » (Windows demande ton accord)"
+                : "Autorise rathole.exe dans " + (c.Antivirus ?? "Sécurité Windows > Historique de protection");
+        }
+
+        static bool Corrigible(Constat c)
+        {
+            return c.Antivirus == null && !c.DejaCorrige;
         }
 
         // Antivirus en cause et Cloudex sait le régler : celui de Windows, sans autre antivirus.
         static Resultat Av(Constat c, Resultat r)
         {
-            r.Corrigible = c.Antivirus == null;
+            r.Corrigible = Corrigible(c);
             return r;
         }
 
@@ -585,7 +591,7 @@ namespace SurvieGifi
             string av = c.Antivirus ?? "L'antivirus";
             if (!c.ExePresent)
                 return Av(c, R("exe", "rathole.exe a disparu.", av + " l'a sans doute mis en quarantaine.",
-                    Autoriser(c) + (c.Antivirus == null ? "." : ", puis relance le serveur.")));
+                    Autoriser(c) + (Corrigible(c) ? "." : ", puis relance le serveur.")));
             if (!c.Internet && !c.PortJava && !c.PortControle)
                 return R("internet", "Ce PC n'a plus internet.", "Ni le cloud ni l'adresse ne répondent.",
                     "Vérifie le Wi-Fi ou le câble, puis relance le serveur.");
@@ -619,10 +625,10 @@ namespace SurvieGifi
             if (!c.ExeVivant)
                 return Av(c, R("arret", "rathole.exe s'est arrêté (code " + c.CodeSortie + ").",
                     "L'adresse est joignable : " + av.Substring(0, 1).ToLowerInvariant() + av.Substring(1) + " l'a peut-être fermé" + detail + ".",
-                    c.Antivirus == null ? Autoriser(c) + "." : "Relance le serveur. Si ça recommence : " + Autoriser(c).Substring(0, 1).ToLowerInvariant() + Autoriser(c).Substring(1) + "."));
+                    Corrigible(c) ? Autoriser(c) + "." : "Relance le serveur. Si ça recommence : " + Autoriser(c).Substring(0, 1).ToLowerInvariant() + Autoriser(c).Substring(1) + "."));
             return Av(c, R("filtre", "rathole.exe est bloqué sur ce PC.",
                 "L'adresse répond à Cloudex mais pas à rathole.exe : " + (c.Antivirus ?? "un antivirus ou un pare-feu") + " le filtre" + detail + ".",
-                Autoriser(c) + (c.Antivirus == null ? "." : ", puis relance le serveur.")));
+                Autoriser(c) + (Corrigible(c) ? "." : ", puis relance le serveur, ou teste en partage de connexion du téléphone.")));
         }
 
         static string Court(string s, int n)
@@ -647,6 +653,7 @@ namespace SurvieGifi
             c.Internet = internet.Result;
             c.Vpn = VpnActif();
             c.Antivirus = AutresProtections();
+            c.DejaCorrige = File.Exists(Corrections.Fait);
             return c;
         }
 
@@ -727,15 +734,37 @@ namespace SurvieGifi
     // exception de Microsoft Defender pour tout le dossier de Cloudex (rathole.exe, playitd.exe, Java,
     // les mondes), et une règle sortante du pare-feu pour les deux exe d'adresse. Il faut les droits
     // d'administrateur : Windows montre sa fenêtre d'accord (UAC), le joueur n'a qu'à dire oui.
+    // Une fois faite, le diagnostic ne la repropose plus (fichier Fait) : la cause est alors ailleurs.
     static class Corrections
     {
+        public static readonly string Fait = Path.Combine(Chemins.App, "antivirus-corrige.txt");
+
+        // Le dossier de Cloudex, sauf s'il est un dossier commun (exe lancé depuis le Bureau ou
+        // Téléchargements, racine d'un disque) : alors seulement app\.
+        static string Dossier()
+        {
+            string r = Chemins.Racine.TrimEnd('\\', '/');
+            var communs = new List<string> { Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                Environment.GetFolderPath(Environment.SpecialFolder.Desktop), Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads") };
+            bool commun = Path.GetPathRoot(Chemins.Racine).TrimEnd('\\', '/') == r
+                || communs.Any(d => !string.IsNullOrEmpty(d) && string.Equals(d.TrimEnd('\\', '/'), r, StringComparison.OrdinalIgnoreCase));
+            return commun ? Chemins.App : Chemins.Racine;
+        }
+
+        // Entre apostrophes pour PowerShell, qui prend aussi ‘ ’ ‚ ‛ pour des apostrophes.
+        public static string Guillemets(string t)
+        {
+            return "'" + Regex.Replace(t, "['\u2018\u2019\u201A\u201B]", m => m.Value + m.Value) + "'";
+        }
+
         // null : fait. Sinon ce qu'il faut dire au joueur.
         public static string Antivirus()
         {
-            Func<string, string> q = t => "'" + t.Replace("'", "''") + "'";
+            Func<string, string> q = Guillemets;
             string script =
                 "$ErrorActionPreference='Stop'\n" +
-                "try { Add-MpPreference -ExclusionPath " + q(Chemins.Racine) + " } catch { exit 3 }\n" +
+                "try { Add-MpPreference -ExclusionPath " + q(Dossier()) + " } catch { exit 3 }\n" +
                 "foreach ($e in @(" + q(Chemins.Rathole) + "," + q(Chemins.Playitd) + ")) {\n" +
                 "  $n = 'Cloudex ' + [IO.Path]::GetFileName($e)\n" +
                 "  try { Get-NetFirewallRule -DisplayName $n -ErrorAction SilentlyContinue | Remove-NetFirewallRule;" +
@@ -761,6 +790,8 @@ namespace SurvieGifi
                 return ex.NativeErrorCode == 1223 ? "Tu as refusé l'accord de Windows : rien n'a changé." : "La correction n'a pas pu se lancer : " + ex.Message;
             }
             catch (Exception ex) { return "La correction n'a pas pu se lancer : " + ex.Message; }
+            try { File.WriteAllText(Fait, DateTime.Now.ToString("yyyy-MM-dd HH:mm") + " : exception ajoutée pour " + Dossier() + "\r\n"); }
+            catch { }
             return null;
         }
     }
@@ -1533,7 +1564,7 @@ namespace SurvieGifi
                 { "alerte", alerte },
                 { "souciAdresse", mode == "moi" && souciAdresse != null ? souciAdresse.Vue() : null },
                 { "erreurAdresse", mode == "moi" && (etat == Etat.Demarrage || etat == Etat.EnLigne) ? erreurAdresse : null },
-                { "erreurAntivirus", erreurAntivirus && relancerAdresse != null },
+                { "erreurAntivirus", erreurAntivirus && relancerAdresse != null && !File.Exists(Corrections.Fait) },
                 { "correction", correctionEnCours },
                 { "envoiRate", envoiRate },
                 { "maj", majEnCours },
@@ -6077,8 +6108,10 @@ namespace SurvieGifi
             EnvoyerEtat();
             Task.Run(() =>
             {
-                string erreur = Corrections.Antivirus();
-                string autre = erreur == null ? DiagnosticAdresse.AutresProtections() : null;
+                // Un autre antivirus remplace celui de Windows : l'exception ne servirait à rien.
+                string autre = DiagnosticAdresse.AutresProtections();
+                string erreur = autre != null ? "Cloudex ne peut pas régler " + autre + " : autorise rathole.exe dedans, puis relance le serveur."
+                    : Corrections.Antivirus();
                 Ui(() =>
                 {
                     correctionEnCours = false;
@@ -6090,7 +6123,6 @@ namespace SurvieGifi
                         return;
                     }
                     Journal("[playit] Correction : dossier de Cloudex ajouté aux exceptions de l'antivirus de Windows.");
-                    if (autre != null) alerte = "Exception ajoutée dans l'antivirus de Windows. Si l'adresse bloque encore, autorise rathole.exe dans " + autre + ".";
                     if (relancerAdresse != relancer) { EnvoyerEtat(); return; }   // serveur arrêté ou relancé entre-temps
                     souciAdresse = null;
                     erreurAdresse = null;
