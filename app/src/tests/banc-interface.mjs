@@ -374,8 +374,8 @@ try {
       integre: document.getElementById("cadre").getAttribute("data-integre"),
       appli: getComputedStyle(document.querySelector("#cadre > .app")).visibility,
       vueSite: getComputedStyle(document.getElementById("vueSite")).display,
-      clics: getComputedStyle(document.getElementById("cadreSite")).pointerEvents,
-      adresse: document.getElementById("cadreSite").getAttribute("src") }));
+      clics: document.getElementById("cadreSite") && getComputedStyle(document.getElementById("cadreSite")).pointerEvents,
+      adresse: document.getElementById("cadreSite") && document.getElementById("cadreSite").getAttribute("src") }));
     // Le focus demandé sans attendre (page.focus attendrait un bouton caché) : true s'il est pris.
     const prendFocus = (page, id) => page.evaluate((i) => { document.getElementById(i).focus(); return document.activeElement.id === i; }, id);
     const attendre = (page, selecteur) => page.waitForSelector(selecteur, { state: "attached", timeout: 5000 }).then(() => true, () => false);
@@ -441,6 +441,22 @@ try {
     e = await ecran(page);
     verifier("page du site : prête, elle remplace l'écran de l'appli et reçoit les clics",
       e.integre === "" && e.appli === "hidden" && e.vueSite === "block" && e.clics !== "none" && page.pagesDuSite.join() === PAGE_TEST, JSON.stringify(e));
+    // Changer de serveur : la page choisie se montre dès le clic dans la barre, et revenir ne recharge rien.
+    const cliquer = (nom) => page.evaluate((n) => {
+      [...document.querySelectorAll("#listeServeurs .srv")].find((b) => b.textContent.includes(n)).click();
+      return document.getElementById("cadreSite").getAttribute("src");
+    }, nom);
+    // La page de Créatif se charge d'avance, une fois celle de Test prête.
+    await page.waitForFunction(() => [...document.querySelectorAll("#vueSite iframe")].some((f) => f.src.includes("/creatif?")), null, { timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(300);
+    const aussitot = await cliquer("Créatif");
+    await page.waitForFunction(() => document.title.endsWith("Créatif"));
+    await attendre(page, '#cadre[data-integre=""]');
+    const retour2 = await cliquer("Test");
+    await page.waitForFunction(() => document.title.endsWith("Test"));
+    verifier("page du site : montrée dès le clic dans la barre, et pas rechargée au retour",
+      aussitot === ORIGINE_SITE + "/creatif?appli" && retour2 === PAGE_TEST && page.pagesDuSite.filter((u) => u === PAGE_TEST).length === 1,
+      aussitot + " " + retour2 + " " + page.pagesDuSite.join());
     await page.close();
 
     // Sons of the Forest : pas de page sur le site, donc jamais d'attente (même site muet).

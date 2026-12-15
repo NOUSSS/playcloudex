@@ -1559,8 +1559,12 @@
         const s = (etat.serveurs || []).find((x) => x.id === l.id);
         if (s) allerVers(s);
         envoyer({ action: "choisir", id: l.id });
-        // Changement refusé par l'appli : la barre revient à ce qu'elle dit.
-        setTimeout(() => { if (etat.serveur && etat.serveur.id !== l.id) { serveursAffiches = null; afficherServeurs(etat); } }, 2500);
+        // Changement refusé par l'appli : la barre et la page reviennent à ce qu'elle dit.
+        setTimeout(() => {
+          if (!etat.serveur || etat.serveur.id === l.id) return;
+          serveursAffiches = null; afficherServeurs(etat);
+          integre.attendu = null; aller(adressePage(etat)); prevoirMiroir();
+        }, 2500);
       });
       zone.append(b);
     }
@@ -1906,13 +1910,20 @@
     if (cible === integre.vise) return;   // déjà là, ou déjà en route
     integre.vise = cible;
     clearTimeout(integre.attente);
+    // La page montrée ne reçoit plus l'état ni ne clique tant que l'appli n'a pas affiché son serveur.
+    if (integre.page) { integre.page.synchro = false; integre.page.dernier = ""; }
+    if (cible && cible.pret) { montrer(cible); $("cadre").dataset.integre = ""; miroirPage(); return; }
     if (!cible || cible.absent || integre.injoignable) { montrer(cible); delete $("cadre").dataset.integre; return; }
-    if (cible.pret) { montrer(cible); $("cadre").dataset.integre = ""; miroirPage(); return; }
     // Pas encore prête : l'ancienne page reste en attendant ; sans ancienne page, la nouvelle se charge à sa place.
     if (!integre.page || !integre.page.pret || !("integre" in $("cadre").dataset)) montrer(cible);
     $("cadre").dataset.integre = "attente";
     integre.attente = setTimeout(() => {
-      if (integre.vise === cible && !cible.pret) { integre.injoignable = true; montrer(cible); delete $("cadre").dataset.integre; }
+      if (integre.vise !== cible || cible.pret) return;
+      // Page muette (site injoignable, erreur) : oubliée, elle se rechargera au prochain passage.
+      integre.injoignable = true;
+      montrer(null); integre.vise = null;
+      cible.f.remove(); integre.pages.delete(cible.url);
+      delete $("cadre").dataset.integre;
     }, ATTENTE_PAGE);
   }
   // Clic dans la barre : la page du serveur choisi se montre tout de suite, sans attendre l'appli
@@ -1969,7 +1980,7 @@
     integre.prevu = 0;
     const p = integre.page;
     // Seulement à la page du serveur que l'appli affiche (pas à celle montrée d'avance après un clic).
-    if (!p || !p.pret || !etat.serveur || p.url !== adressePage(etat)) return;
+    if (!p || !p.pret || p !== integre.vise || !etat.serveur || p.url !== adressePage(etat)) return;
     const m = etatPourPage(), j = JSON.stringify(m);
     if (j !== p.dernier) { p.dernier = j; versPage(m); }
     p.synchro = true;
