@@ -32,7 +32,8 @@
   };
   if (params.has("jeux")) autres.pal = { hebergeur: { pseudo: "Tom", etat: "enligne" }, joueurs: ["Tom", "Léa"], depuis: maintenant() - 40 * 60000 };
   const vide = params.has("vide");
-  const souci = params.has("souci");
+  let souci = params.has("souci");   // ?souci=antivirus : souci que « Corriger » règle
+  let correction = false;
   // ?s=<id> : ce serveur affiché, ce PC n'héberge pas (sauf ?e=enligne) ; ?e=libre|autre|enligne :
   // chez personne, chez un autre, chez moi.
   let actuel = vide ? null : serveurs.find((x) => x.id === params.get("s")) || serveurs[0];
@@ -117,9 +118,14 @@
       nuage: { pret: true, erreur: null, majMonde, parQui: "Tom", majPersonnages: 0 },
       progression, envoiRate: false, maj: false,
       // ?souci : l'adresse ne se connecte pas (diagnostic du PC chez l'hôte, sa cause chez les autres).
-      souciAdresse: souci && m === "moi" && etatLocal === "enligne" ? { code: "port", probleme: "L'adresse est bloquée sur ce PC (port 2333).",
-        raison: "Avast Antivirus, un pare-feu ou ta box bloque ce port.",
-        solution: "Autorise rathole.exe dans Avast Antivirus, ou teste en partage de connexion du téléphone." } : null,
+      souciAdresse: !(souci && m === "moi" && etatLocal === "enligne") ? null : params.get("souci") === "antivirus"
+        ? { code: "filtre", probleme: "rathole.exe est bloqué sur ce PC.", corrigible: true,
+            raison: "L'adresse répond à Cloudex mais pas à rathole.exe : un antivirus ou un pare-feu le filtre.",
+            solution: "Clique sur « Corriger » (Windows demande ton accord)." }
+        : { code: "port", probleme: "L'adresse est bloquée sur ce PC (port 2333).",
+            raison: "Avast Antivirus, un pare-feu ou ta box bloque ce port.",
+            solution: "Autorise rathole.exe dans Avast Antivirus, ou teste en partage de connexion du téléphone." },
+      correction, erreurAntivirus: false,
       erreurAdresse: null,
       plugins: actuel && actuel.id === "principal" ? ["Geyser 2.12.0 (build 1265)", "ViaVersion 5.12.1"] : null,
       majPlugins: false, reglages: false, retour: false,
@@ -153,6 +159,12 @@
   }
 
   const actions = {
+    // « Corriger » : la fenêtre d'accord de Windows, puis l'adresse se reconnecte.
+    corriger() {
+      correction = true;
+      envoyerEtat();
+      plusTard(2500, () => { correction = false; souci = false; journal("[playit] Correction : dossier de Cloudex ajouté aux exceptions de l'antivirus de Windows."); envoyerEtat(); });
+    },
     acces: ({ pseudo, decision }) => {
       const cle = pseudo.toLowerCase(), d = acces.demandes.find((x) => x.pseudo.toLowerCase() === cle);
       acces.demandes = acces.demandes.filter((x) => x !== d);

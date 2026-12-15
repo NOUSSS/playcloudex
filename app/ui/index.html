@@ -1697,6 +1697,7 @@
         bouton.className = classeBouton(b.style);
         bouton.textContent = b.texte;
         bouton.addEventListener("click", () => { if (b.attente) attendreEtat(bouton); b.action(bouton); });
+        if (b.enCours) charger(bouton, true);
         zone.append(bouton);
       }
       div.append(zone);
@@ -1721,10 +1722,12 @@
     if (e.alerte) liste.push(bandeau("", esc(e.alerte), [{ texte: "OK", action: () => envoyer({ action: "alerteOk" }) }]));
     // L'adresse ne se connecte pas : diagnostic du PC (ce qui cloche, pourquoi, quoi faire), ou
     // l'erreur de l'adresse telle quelle (antivirus, exe manquant…).
+    // « Corriger » : l'appli règle elle-même ce qu'elle sait régler (exception de l'antivirus de Windows).
     const sa = e.souciAdresse;
+    const corriger = { texte: "Corriger", style: "vert", enCours: !!e.correction, action: (b) => { charger(b, true); envoyer({ action: "corriger" }); } };
     if (sa) liste.push(bandeau("", "<b>" + esc(sa.probleme) + "</b> " + esc(sa.raison) + " À faire : " + esc(sa.solution),
-      [{ texte: "Revérifier", attente: true, action: () => envoyer({ action: "diagnostic" }) }]));
-    else if (e.erreurAdresse) liste.push(bandeau("", esc(e.erreurAdresse)));
+      [{ texte: "Revérifier", attente: true, action: () => envoyer({ action: "diagnostic" }) }].concat(sa.corrigible ? [corriger] : [])));
+    else if (e.erreurAdresse) liste.push(bandeau("", esc(e.erreurAdresse), e.erreurAntivirus ? [corriger] : null));
     // Qui peut entrer : chaque demande, avec la tête du joueur (les trois plus récentes, le reste dans le texte).
     const demandes = (e.acces && e.acces.demandes) || [];
     demandes.slice(0, 3).forEach((d, i) => {
