@@ -195,11 +195,14 @@
      reste dessous, invisible : chaque clic de la page y déclenche le vrai bouton. Tant que la page ne
      s'est pas annoncée (hors ligne, site en panne), l'écran de l'appli s'affiche comme avant. */
   .vue-site { display: none; position: relative; min-width: 0; min-height: 0; grid-column: 2; grid-row: 1; background: var(--mur); }
-  .vue-site iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--mur); }
+  /* Une page par serveur, gardée ouverte : seule #cadreSite (celle du serveur affiché) se voit. */
+  .vue-site iframe { position: absolute; inset: 0; display: block; width: 100%; height: 100%; border: 0; background: var(--mur); visibility: hidden; }
+  .vue-site #cadreSite { visibility: visible; }
   #cadre[data-integre] > .vue-site { display: block; animation: fondu .15s both; }
-  /* Changement de serveur : la page du nouveau serveur se charge à la place de l'ancienne, sans
+  /* Changement vers un serveur dont la page n'est pas encore chargée : l'ancienne reste, pâlie, sans
      repasser par l'écran de l'appli (il clignotait le temps du chargement). */
   #cadre[data-integre="attente"] > .vue-site iframe { pointer-events: none; }
+  #cadre[data-integre="attente"] > .vue-site #cadreSite { opacity: .5; transition: opacity .15s .1s; }
   #cadre[data-integre] > .app { grid-column: 2; grid-row: 1; visibility: hidden; }
   .fleche { width: 12px; height: 12px; margin-left: 4px; vertical-align: -1px; }
   .lib-cote { font-size: var(--t1); line-height: 16px; font-weight: 600; color: var(--texte-2); }
@@ -852,9 +855,7 @@
   </div>
 </main>
 
-<section class="vue-site" id="vueSite">
-  <iframe id="cadreSite" title="Page du serveur" allow="clipboard-write"></iframe>
-</section>
+<section class="vue-site" id="vueSite"></section>
 </div>
 
 <!-- « Gérer » : ce qui sert rarement, par-dessus l'écran du serveur. -->
@@ -1550,7 +1551,17 @@
       b.append(cle, logoJeu(l.jeu), txt);
       b.setAttribute("aria-label", l.nom + " : " + l.texte + " (" + JEUX[l.jeu] + ")");
       if (l.teinte === "ambre") b.append(Object.assign(document.createElement("span"), { className: "point" }));
-      b.addEventListener("click", () => envoyer({ action: "choisir", id: l.id }));
+      b.addEventListener("click", () => {
+        // Retour immédiat : le serveur choisi est marqué et sa page montrée avant la réponse de l'appli.
+        for (const x of zone.children) x.removeAttribute("aria-current");
+        b.setAttribute("aria-current", "true");
+        b.disabled = true;
+        const s = (etat.serveurs || []).find((x) => x.id === l.id);
+        if (s) allerVers(s);
+        envoyer({ action: "choisir", id: l.id });
+        // Changement refusé par l'appli : la barre revient à ce qu'elle dit.
+        setTimeout(() => { if (etat.serveur && etat.serveur.id !== l.id) { serveursAffiches = null; afficherServeurs(etat); } }, 2500);
+      });
       zone.append(b);
     }
   }
@@ -1837,28 +1848,94 @@
   //  page → appli : { cloudex: "pret" } ; { cloudex: "absent" } (serveur introuvable sur le site) ; { cloudex: "clic", cible } (un bouton de l'écran de
   //    l'appli, `cible` donnée par miroirPage) ; { cloudex: "commande", texte } (console).
   //  appli → page : { cloudex: "etat", … } (ce que montre l'écran de l'appli, voir etatPourPage) ;
-  //    { cloudex: "console", lignes } (lignes pas encore envoyées).
+  //    { cloudex: "console", lignes } (lignes pas encore envoyées) ; { cloudex: "veille", oui } (page cachée ou remontrée).
   const ORIGINE_SITE = window.cloudexOrigineSite || "https://cloudex.exemple.com";   // autre origine : essais hors de l'appli (hote-factice.js)
-  const adressePage = (e) => pageServeur(e) && ORIGINE_SITE + "/" + encodeURIComponent(e.serveur.id) + "?appli";
-  const integre = { url: null, pret: false, dernier: "", lignes: new WeakSet(), prevu: 0, absents: new Set(), attente: 0 };
-  // Tant que la nouvelle page se charge, la vue reste sur la page (« attente ») : l'écran de l'appli
-  // ne revient que si la page dit que le serveur n'est pas sur le site (« absent », retenu pour la
-  // suite) ou ne s'annonce pas à temps (site injoignable).
+  const pageDe = (id) => ORIGINE_SITE + "/" + encodeURIComponent(id) + "?appli";
+  const adressePage = (e) => pageServeur(e) && pageDe(e.serveur.id);
+  // Une page par serveur, gardée ouverte (adresse → entrée) : revenir à un serveur ne recharge rien,
+  // et une fois la page affichée prête, celles des autres serveurs de la barre se chargent en
+  // avance, cachées et en veille (elles ne relisent plus le site). Entrée : { url, f (iframe), pret,
+  // absent (serveur pas sur le site), dernier, lignes, synchro (a reçu l'état de son serveur depuis
+  // qu'elle est montrée : avant, ses clics ne comptent pas), vu }. La page montrée porte l'id cadreSite.
+  // Tant qu'une nouvelle page se charge, l'ancienne reste (« attente ») : l'écran de l'appli ne revient
+  // que si la page dit que le serveur n'est pas sur le site (« absent », retenu) ou ne s'annonce pas
+  // à temps (site injoignable).
   // Site qui ne s'est pas annoncé à temps une fois : on n'attend plus aux changements suivants (l'hôte
   // garde ses boutons), jusqu'à la prochaine page qui s'annonce.
-  const ATTENTE_PAGE = 3000;
-  function suivrePage(e) {
-    const url = adressePage(e);
-    if (url === integre.url) return;
-    integre.url = url; integre.pret = false; integre.dernier = ""; integre.lignes = new WeakSet();
-    clearTimeout(integre.attente);
-    if (url && !integre.absents.has(url) && !integre.injoignable) {
-      $("cadre").dataset.integre = "attente";
-      integre.attente = setTimeout(() => { if (integre.url === url && !integre.pret) { integre.injoignable = true; delete $("cadre").dataset.integre; } }, ATTENTE_PAGE);
-    } else delete $("cadre").dataset.integre;
-    if (url) $("cadreSite").src = url; else $("cadreSite").removeAttribute("src");
+  const ATTENTE_PAGE = 3000, MAX_PAGES = 6;
+  const integre = { pages: new Map(), page: null, vise: null, attendu: null, prevu: 0, attente: 0, injoignable: false, prechargees: false };
+  const veille = (p, oui) => { if (p.pret && p.f.contentWindow) p.f.contentWindow.postMessage({ cloudex: "veille", oui }, ORIGINE_SITE); };
+  function pagePour(url) {
+    let p = integre.pages.get(url);
+    if (!p) {
+      const f = document.createElement("iframe");
+      f.title = "Page du serveur";
+      f.allow = "clipboard-write";
+      f.src = url;
+      $("vueSite").append(f);
+      p = { url, f, pret: false, absent: false, dernier: "", lignes: new WeakSet(), synchro: false, vu: 0 };
+      integre.pages.set(url, p);
+      // Trop de pages : la plus anciennement vue s'en va (jamais celle montrée ou attendue).
+      const vieille = integre.pages.size > MAX_PAGES && [...integre.pages.values()]
+        .filter((x) => x !== p && x !== integre.page && x !== integre.vise).sort((x, y) => x.vu - y.vu)[0];
+      if (vieille) { vieille.f.remove(); integre.pages.delete(vieille.url); }
+    }
+    p.vu = performance.now();
+    return p;
   }
-  const versPage = (m) => { if (integre.pret && $("cadreSite").contentWindow) $("cadreSite").contentWindow.postMessage(m, ORIGINE_SITE); };
+  function montrer(p) {
+    const avant = integre.page;
+    if (avant === p) return;
+    if (avant) { avant.f.removeAttribute("id"); veille(avant, true); }
+    integre.page = p;
+    if (!p) return;
+    p.f.id = "cadreSite";
+    p.synchro = false; p.dernier = "";
+    veille(p, false);
+  }
+  function suivrePage(e) {
+    // Serveur choisi dans la barre (déjà montré) : un état de l'ancien serveur arrivé entre-temps ne ramène pas sa page.
+    const a = integre.attendu;
+    if (a && e.serveur && e.serveur.id !== a.id && performance.now() < a.fin) return;
+    integre.attendu = null;
+    aller(adressePage(e));
+    prevoirMiroir();   // page montrée d'avance : l'état de son serveur vient d'arriver
+  }
+  function aller(url) {
+    const cible = url ? pagePour(url) : null;
+    if (cible === integre.vise) return;   // déjà là, ou déjà en route
+    integre.vise = cible;
+    clearTimeout(integre.attente);
+    if (!cible || cible.absent || integre.injoignable) { montrer(cible); delete $("cadre").dataset.integre; return; }
+    if (cible.pret) { montrer(cible); $("cadre").dataset.integre = ""; miroirPage(); return; }
+    // Pas encore prête : l'ancienne page reste en attendant ; sans ancienne page, la nouvelle se charge à sa place.
+    if (!integre.page || !integre.page.pret || !("integre" in $("cadre").dataset)) montrer(cible);
+    $("cadre").dataset.integre = "attente";
+    integre.attente = setTimeout(() => {
+      if (integre.vise === cible && !cible.pret) { integre.injoignable = true; montrer(cible); delete $("cadre").dataset.integre; }
+    }, ATTENTE_PAGE);
+  }
+  // Clic dans la barre : la page du serveur choisi se montre tout de suite, sans attendre l'appli
+  // (elle reçoit l'état de son serveur dès que l'appli l'a affiché).
+  function allerVers(s) {
+    if (s.jeu === "sotf") return;
+    integre.attendu = { id: s.id, fin: performance.now() + 2000 };
+    aller(pageDe(s.id));
+  }
+  // Les pages des autres serveurs de la barre, une à une, une fois la page affichée prête.
+  function precharger() {
+    if (integre.prechargees) return;
+    integre.prechargees = true;
+    const urls = (etat.serveurs || []).filter((s) => s.jeu !== "sotf").map((s) => pageDe(s.id));
+    const suivant = () => {
+      const url = urls.find((u) => !integre.pages.has(u));
+      if (!url || integre.injoignable || integre.pages.size >= MAX_PAGES) return;
+      pagePour(url);
+      setTimeout(suivant, 1500);
+    };
+    setTimeout(suivant, 1000);
+  }
+  const versPage = (m) => { const p = integre.page; if (p && p.pret && p.f.contentWindow) p.f.contentWindow.postMessage(m, ORIGINE_SITE); };
 
   // Ce que montre l'écran de l'appli (invisible), lu dans son DOM : ainsi rien de sa logique ne change.
   const visible = (n) => n && !n.hidden && !n.closest("[hidden]") && getComputedStyle(n).display !== "none";
@@ -1890,13 +1967,16 @@
   }
   function miroirPage() {
     integre.prevu = 0;
-    if (!integre.pret) return;
+    const p = integre.page;
+    // Seulement à la page du serveur que l'appli affiche (pas à celle montrée d'avance après un clic).
+    if (!p || !p.pret || !etat.serveur || p.url !== adressePage(etat)) return;
     const m = etatPourPage(), j = JSON.stringify(m);
-    if (j !== integre.dernier) { integre.dernier = j; versPage(m); }
+    if (j !== p.dernier) { p.dernier = j; versPage(m); }
+    p.synchro = true;
     // Lignes de la console pas encore envoyées (le journal en garde un nombre borné).
-    const neuves = [...$("log").children].filter((d) => !integre.lignes.has(d));
+    const neuves = [...$("log").children].filter((d) => !p.lignes.has(d));
     if (neuves.length) {
-      neuves.forEach((d) => integre.lignes.add(d));
+      neuves.forEach((d) => p.lignes.add(d));
       versPage({ cloudex: "console", lignes: neuves.map((d) => ({ t: d.textContent, c: d.className || (d.querySelector("span:last-child") || {}).className || "" })) });
     }
   }
@@ -1905,19 +1985,28 @@
   new MutationObserver(prevoirMiroir).observe($("cadre"), { attributes: true, attributeFilter: ["data-vue"] });
   window.addEventListener("message", (ev) => {
     const m = ev.data;
-    if (ev.origin !== ORIGINE_SITE || ev.source !== $("cadreSite").contentWindow || !m || typeof m !== "object") return;
+    if (ev.origin !== ORIGINE_SITE || !m || typeof m !== "object") return;
+    let p = null;
+    for (const x of integre.pages.values()) if (x.f.contentWindow === ev.source) p = x;
+    if (!p) return;
     if (m.cloudex === "pret") {
-      integre.pret = true; integre.dernier = ""; integre.lignes = new WeakSet();
-      clearTimeout(integre.attente); integre.injoignable = false;
-      // Serveur déjà vu absent du site : sa page va le redire, l'écran de l'appli reste.
-      if (!integre.absents.has(integre.url)) $("cadre").dataset.integre = "";
+      p.pret = true; p.absent = false; p.dernier = ""; p.lignes = new WeakSet();
+      integre.injoignable = false;
+      // Chargée d'avance : en veille jusqu'à ce qu'on la montre.
+      if (p !== integre.vise) { veille(p, true); return; }
+      clearTimeout(integre.attente);
+      montrer(p);
+      $("cadre").dataset.integre = "";
       miroirPage();
+      precharger();
     } else if (m.cloudex === "absent") {
       // Serveur introuvable sur le site (pas encore public, ou privé) : l'écran de l'appli revient.
-      integre.pret = false;
-      clearTimeout(integre.attente); if (integre.url) integre.absents.add(integre.url);
+      p.pret = false; p.absent = true;
+      if (p !== integre.vise) return;
+      clearTimeout(integre.attente);
+      montrer(p);
       delete $("cadre").dataset.integre;
-    } else if (!integre.pret) return;
+    } else if (!p.pret || p !== integre.page || !p.synchro) return;
     else if (m.cloudex === "clic") {
       const b = ciblesPage()[m.cible];
       if (b && !b.disabled && visible(b)) b.click();
