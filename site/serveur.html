@@ -184,6 +184,10 @@
   .carte-corps { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: stretch; }
   .carte-monde { position: relative; overflow: hidden; height: 560px; padding: 0; background: var(--puits); touch-action: none; cursor: grab; }
   .carte-monde.glisse { cursor: grabbing; }
+  /* Glisser déplace la carte : ni sélection ni image fantôme traînée sous la souris (marqueurs compris). */
+  .carte-monde, .pal-monde { user-select: none; -webkit-user-select: none; }
+  .carte-monde img, .pal-monde img { -webkit-user-drag: none; }
+  .carte-monde .bulle-carte, .pal-monde .bulle-carte { user-select: text; -webkit-user-select: text; }   /* coordonnées à copier */
   .carte-monde canvas { display: block; width: 100%; height: 100%; }
   .carte-zoom { position: absolute; right: 10px; top: 10px; display: grid; gap: 6px; }
   .carte-zoom button { width: 34px; height: 34px; border-radius: 6px; border: 2px solid var(--bord); background: var(--tableau); color: var(--texte); font: 700 18px/1 var(--police); cursor: pointer; }
@@ -1699,11 +1703,16 @@
     const cv = el("canvas", { classe: "hud-mc", width: String(182 * 6), height: String(15 * 6), role: "img", "aria-label": "Vie, faim et niveau" });
     return el("div", { classe: "tuile hud squelette", style: "--t:var(--ok)" }, cv);
   }
-  function montrerFiche(j) {
-    if ($("fiche").hidden) animer($("fiche"));
+  // La page cède la place à la fiche (Minecraft, Palworld, joueur introuvable). Dans l'appli, la
+  // classe montre le bouton « ← nom du serveur » de la barre, seul chemin du retour.
+  function passerALaFiche() {
     $("page").hidden = true; $("fiche").hidden = false;
     document.querySelector(".onglets").hidden = true;
     document.documentElement.classList.add("fiche-ouverte");
+  }
+  function montrerFiche(j) {
+    if ($("fiche").hidden) animer($("fiche"));
+    passerALaFiche();
     $("ficheNom").replaceChildren(j ? j.nom.replace(/^\./, "") : barre("180px"));
     $("ficheCorps").replaceChildren(...(j ? [imageSkin("body", j, 156)] : []));
     $("ficheLigne").textContent = "";
@@ -1718,9 +1727,7 @@
   const ABSENTS_MAX = 12;
   function ficheIntrouvable() {
     if ($("fiche").hidden) animer($("fiche"));
-    $("page").hidden = true; $("fiche").hidden = false;
-    document.querySelector(".onglets").hidden = true;
-    document.documentElement.classList.add("fiche-ouverte");
+    passerALaFiche();
     document.title = d.nom + " · Cloudex";
     for (const id of ["ficheNom", "ficheLigne", "ficheCorps", "fichePuces", "ficheTuiles", "vueStuff", "vueInventaire", "vueStats", "vueProgres", "vueMorts"]) $(id).replaceChildren();
     $("fiche").dataset.absent = "1";
@@ -2315,8 +2322,9 @@
     $("zoomPlus").addEventListener("click", () => zoomer(2));
     $("zoomMoins").addEventListener("click", () => zoomer(0.5));
     cv.addEventListener("wheel", (e) => { e.preventDefault(); const r = cv.getBoundingClientRect(); zoomer(e.deltaY < 0 ? 1.25 : 0.8, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+    zone.addEventListener("dragstart", (e) => e.preventDefault());
     cv.addEventListener("pointerdown", (e) => {
-      cv.setPointerCapture(e.pointerId); doigts.set(e.pointerId, [e.clientX, e.clientY]);
+      e.preventDefault(); cv.setPointerCapture(e.pointerId); doigts.set(e.pointerId, [e.clientX, e.clientY]);
       depart = { x: e.clientX, y: e.clientY, cx: vue.cx, cz: vue.cz }; bouge = false; zone.classList.add("glisse");
       if (doigts.size === 2) { const [a, b] = [...doigts.values()]; ecart = Math.hypot(a[0] - b[0], a[1] - b[1]); }
     });
@@ -2657,7 +2665,8 @@
     // Glisser pour se déplacer, molette et boutons pour zoomer.
     const monde = $("palMonde");
     let prise = null;
-    monde.addEventListener("pointerdown", (e) => { if (e.target.closest(".pal-point, .carte-zoom, .bulle-carte")) return; prise = { x: e.clientX, y: e.clientY, tx: vuePal.tx, ty: vuePal.ty }; monde.setPointerCapture(e.pointerId); monde.classList.add("glisse"); });
+    monde.addEventListener("dragstart", (e) => e.preventDefault());
+    monde.addEventListener("pointerdown", (e) => { if (e.target.closest(".pal-point, .carte-zoom, .bulle-carte")) return; e.preventDefault(); prise = { x: e.clientX, y: e.clientY, tx: vuePal.tx, ty: vuePal.ty }; monde.setPointerCapture(e.pointerId); monde.classList.add("glisse"); });
     monde.addEventListener("pointermove", (e) => { if (!prise) return; vuePal.tx = prise.tx + e.clientX - prise.x; vuePal.ty = prise.ty + e.clientY - prise.y; placerPlan(); });
     const lacher = () => { prise = null; monde.classList.remove("glisse"); };
     monde.addEventListener("pointerup", lacher); monde.addEventListener("pointercancel", lacher);
@@ -3032,8 +3041,7 @@
   }
 
   function ouvrirFichePal(uid) {
-    $("page").hidden = true; $("fiche").hidden = false;
-    document.querySelector(".onglets").hidden = true;
+    passerALaFiche();
     const j = joueurs && !joueurs.erreur && joueurs.joueurs.find((x) => x.uuid === uid || x.nom.toLowerCase() === String(uid).toLowerCase());
     $("ficheCorps").className = "corps pal";
     if (!j) {
