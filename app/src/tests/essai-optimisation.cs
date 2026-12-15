@@ -154,6 +154,12 @@ static class EssaiOptimisation
         Directory.CreateDirectory(Path.Combine(srv, "plugins"));
         Zip(Path.Combine(srv, "server.jar"), new Dictionary<string, string> { { "META-INF/versions.list", "00\t26.2\t26.2/paper-26.2.jar\n" } });
         Cas("pré-génération : version de Paper lue dans server.jar", (string)Appel(pg, "VersionPaper", srv) == "26.2");
+        // Réponse de Hangar telle que l'appli la lit (DeserializeObject : tableaux en object[]).
+        var hangar = new System.Web.Script.Serialization.JavaScriptSerializer().DeserializeObject(
+            "{\"name\":\"1.5.120\",\"platformDependencies\":{\"PAPER\":[\"26.1\",\"26.2\",\"26.3\"]}}") as Dictionary<string, object>;
+        var versions = Appel(T("Plugins"), "VersionsPaper", hangar) as List<string>;
+        Cas("Chunky : versions de Paper lues dans la réponse de Hangar", versions != null && versions.Contains("26.2") && versions.Count == 3,
+            versions == null ? "null" : string.Join(",", versions));
         Cas("pré-génération : rien sans Chunky", !(bool)Appel(pg, "Installe", srv) && !(bool)Appel(pg, "Regler", srv));
         File.WriteAllText(Path.Combine(srv, "plugins", "Chunky.jar"), "");
         string conf = Path.Combine(srv, "plugins", "Chunky", "config.yml");
