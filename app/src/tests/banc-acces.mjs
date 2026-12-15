@@ -21,11 +21,11 @@ const SEAU = {
 const instances = new Map();
 const env = { SEAU, ADMIN: "admin-test" };
 env.COORD = { idFromName: (n) => n, get: (id) => { if (!instances.has(id)) { const st = new Map();
-  instances.set(id, new Coordinateur({ storage: { get: async k => st.get(k), put: async (k, v) => { st.set(k, structuredClone(v)); } } }, env)); }
+  instances.set(id, new Coordinateur({ storage: { get: async k => st.get(k), put: async (k, v) => { st.set(k, structuredClone(v)); }, setAlarm: async () => {} } }, env)); }
   const o = instances.get(id); return { fetch: (r) => o.fetch(r) }; } };
 // Registre : petit-bois sur e2 (25602), monde avec usercache (Ami, Copain, .Xboxeur, Intrus banni).
 objets.set("registre/serveurs.json", JSON.stringify({
-  serveurs: { "petit-bois": { nom: "Petit Bois", code: "CODEPAL99", relais: "e2" } },
+  serveurs: { "petit-bois": { nom: "Petit Bois", code: "CODEPAL99", relais: "e2", dns: "petit-bois.exemple.com" } },
   relais: { hote: "203.0.113.10", dns: "relais.exemple.com", port: 2333, cle: "x", emplacements: { e2: { jeton: "0".repeat(32), java: 25602, bedrock: 19202 } } },
 }));
 const h1 = "a".repeat(64), h2 = "b".repeat(64);
@@ -182,6 +182,76 @@ verifie("/public/tuile dim=constructor : 400", r.statut === 400, r);
   for (let i = 0; i < hs.length - 1 && !goutte.ferme() && Date.now() - debut < 14000; i++) { goutte.s.write(hs.subarray(i, i + 1)); await pause(2000); }
   verifie("poignée de main au compte-gouttes : coupée avant 14 s", goutte.ferme() && Date.now() - debut < 14000, Date.now() - debut);
   goutte.s.destroy();
+}
+// Connexion directe : faux DNS de Cloudflare, fausse prise du Worker vers le PC de l'hôte.
+{
+  const entrees = []; let n = 0;
+  const api = http.createServer(async (req, res) => {
+    const morceaux = []; for await (const m of req) morceaux.push(m);
+    const u = new URL(req.url, "http://x"), id = u.pathname.split("/dns_records/")[1];
+    let result = null;
+    if (req.method === "GET") result = entrees.filter((e) => e.name === u.searchParams.get("name"));
+    else if (req.method === "POST") { result = { id: "e" + ++n, ...JSON.parse(Buffer.concat(morceaux)) }; entrees.push(result); }
+    else if (req.method === "PATCH") { const e = entrees.find((x) => x.id === id); Object.assign(e, JSON.parse(Buffer.concat(morceaux))); result = e; }
+    else if (req.method === "DELETE") entrees.splice(entrees.findIndex((x) => x.id === id), 1);
+    res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ success: true, result }));
+  }).listen(8788);
+  env.API_CF = "http://127.0.0.1:8788"; env.CF_DNS = "jeton";
+  const ouverts = new Set(["82.66.1.2:25602"]);
+  globalThis.connecterFactice = ({ hostname, port }) => {
+    const ok = ouverts.has(hostname + ":" + port);
+    const opened = ok ? Promise.resolve() : Promise.reject(new Error("refusé")); opened.catch(() => {});
+    let recu = null;
+    return { opened, close: async () => {},
+      writable: new WritableStream({ write(c) { recu = c; } }),
+      readable: new ReadableStream({ async pull(c) { await new Promise((r) => setTimeout(r, 10)); c.enqueue(recu && recu[recu.length - 2] === 1 ? new TextEncoder().encode("\x40\x00\x3e{\"version\":{}}") : new Uint8Array()); } }) };
+  };
+  const srvDe = () => entrees.find((e) => e.type === "SRV");
+  const aDirect = () => entrees.find((e) => e.name === "j-petit-bois.exemple.com");
+  let p = await appel("/prendre", { machine: "pc-hote", pseudo: "Ami" });
+  const jeton = p.j.jeton;
+  r = await appel("/dns", {});
+  verifie("avant : SRV vers le relais", r.j.ok && srvDe() && srvDe().data.target === "relais.exemple.com" && srvDe().data.port === 25602, [r.j, entrees]);
+  r = await appel("/direct", { jeton, port: 25602, ip: "192.168.1.20" });
+  verifie("IP privée : pas de direct", r.j.direct === false && r.j.raison === "ip", r.j);
+  r = await appel("/direct", { jeton, port: 25699, ip: "82.66.1.2" });
+  verifie("port fermé chez l'hôte : pas de direct, DNS intact", r.j.direct === false && r.j.raison === "injoignable" && srvDe().data.target === "relais.exemple.com", r.j);
+  r = await appel("/direct", { jeton: "faux", port: 25602, ip: "82.66.1.2" });
+  verifie("sans le verrou : refusé", r.statut === 409, r);
+  r = await appel("/direct", { jeton, port: 25602, ip: "82.66.1.2" });
+  verifie("port joignable : direct", r.j.direct === true, r.j);
+  verifie("A j-<nom> = IP de l'hôte, TTL 60", aDirect() && aDirect().type === "A" && aDirect().content === "82.66.1.2" && aDirect().ttl === 60 && aDirect().comment.includes("[appli:petit-bois]"), entrees);
+  verifie("SRV vers j-<nom>, TTL 60", srvDe().data.target === "j-petit-bois.exemple.com" && srvDe().data.port === 25602 && srvDe().ttl === 60, srvDe());
+  r = await appel("/etat");
+  verifie("/etat dit direct, sans l'IP", r.j.direct && !JSON.stringify(r.j).includes("82.66.1.2"), r.j.direct);
+  r = await sansCode("/public/serveur?id=petit-bois");
+  verifie("/public/serveur sans l'IP de l'hôte", !JSON.stringify(r.j).includes("82.66.1.2"), r.statut);
+  // /dns (appelé par l'appli à chaque hébergement) ne remet pas le relais pendant le direct
+  const dns = await synchroDnsParRoute();
+  verifie("/dns garde le direct", dns.ok && srvDe().data.target === "j-petit-bois.exemple.com", [dns, srvDe()]);
+  r = await appel("/direct/entree", { pseudo: "Ami", ip: "127.0.0.1" });
+  verifie("garde du plugin : ami connu à cet endroit entre", r.j.entre === true, r.j);
+  r = await appel("/direct/entree", { pseudo: "Etranger", ip: "5.6.7.8" });
+  verifie("garde du plugin : inconnu, demande dans l'appli", r.j.entre === false && r.j.raison === "demande", r.j);
+  r = await appel("/direct/entree", { pseudo: "__proto__", ip: "5.6.7.8" });
+  verifie("garde du plugin : pseudo piégé refusé", r.statut === 400, r);
+  r = await appel("/liberer", { jeton });
+  verifie("arrêt : SRV revenu au relais, A directe effacée", srvDe().data.target === "relais.exemple.com" && srvDe().data.port === 25602 && !aDirect(), entrees);
+  r = await appel("/etat");
+  verifie("arrêt : plus de direct dans /etat", r.j.direct === null, r.j.direct);
+  // Hôte coupé net (courant) : l'alarme remet le relais quand il se tait.
+  p = await appel("/prendre", { machine: "pc-hote", pseudo: "Ami" });
+  r = await appel("/direct", { jeton: p.j.jeton, port: 25602, ip: "82.66.1.2" });
+  const coord = instances.get("petit-bois");
+  await coord.alarm();
+  verifie("hôte vivant : l'alarme garde le direct", srvDe().data.target === "j-petit-bois.exemple.com", srvDe());
+  coord.s.verrou.signal = Date.now() - 2 * 60 * 1000;
+  await coord.alarm();
+  verifie("hôte muet : l'alarme remet le relais", srvDe().data.target === "relais.exemple.com" && !aDirect() && coord.s.direct === null, entrees);
+  await appel("/liberer", { jeton: p.j.jeton });
+  async function synchroDnsParRoute() { await new Promise((ok) => setTimeout(ok, 0)); const x = await W.fetch(new Request("https://banc/admin/dns", { method: "POST", headers: { "x-admin": "admin-test", "content-type": "application/json" }, body: JSON.stringify({ id: "petit-bois" }) }), env, {}); return x.json(); }
+  api.close();
+  delete globalThis.connecterFactice;
 }
 // Routes du relais : seulement depuis le VPS
 ipVue = "1.2.3.4";

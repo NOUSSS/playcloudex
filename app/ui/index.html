@@ -1726,6 +1726,9 @@
 
   const esc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+  // Maquettes de la connexion directe (choix en cours) : A = bandeau seulement s'il faut agir, B = état
+  // toujours dit. Le faux hôte du navigateur la choisit (?vd=B).
+  const VARIANTE_DIRECT = window.varianteDirect || "A";
   let bandeauxAffiches = null;
   function afficherBandeaux(e) {
     const liste = [];
@@ -1743,6 +1746,19 @@
     if (sa) liste.push(bandeau("", "<b>" + esc(sa.probleme) + "</b> " + esc(sa.raison) + " À faire : " + esc(sa.solution),
       [{ texte: "Revérifier", attente: true, action: () => envoyer({ action: "diagnostic" }) }].concat(sa.corrigible ? [corriger] : [])));
     else if (e.erreurAdresse) liste.push(bandeau("", esc(e.erreurAdresse), e.erreurAntivirus ? [corriger] : null));
+    // Connexion directe (Minecraft, chez l'hôte) : tes potes arrivent sur ce PC sans détour quand la box
+    // le permet. Il faut que Windows laisse entrer Minecraft : « Autoriser » (fenêtre d'accord de Windows).
+    const d = e.direct;
+    if (d && d.etat === "parefeu")
+      liste.push(bandeau("info", "<b>Moins de délai pour tes potes :</b> ils peuvent arriver sur ton PC sans détour. Windows doit d’abord laisser entrer Minecraft.",
+        [{ texte: "Autoriser", style: "vert", enCours: !!d.reglage, action: (b) => { charger(b, true); envoyer({ action: "directParefeu" }); } }]));
+    else if (d && VARIANTE_DIRECT === "B") {
+      if (d.etat === "actif") liste.push(bandeau("ok", "<b>Connexion directe :</b> tes potes arrivent sur ton PC sans détour.",
+        [{ texte: "Couper", attente: true, action: () => envoyer({ action: "directVoulue", actif: false }) }]));
+      else if (d.etat === "relais" && d.raison === "coupee") liste.push(bandeau("info", "<b>Connexion directe coupée.</b> Tes potes passent par le chemin habituel.",
+        [{ texte: "Rallumer", attente: true, action: () => envoyer({ action: "directVoulue", actif: true }) }]));
+      else if (d.etat === "relais" && d.texte) liste.push(bandeau("info", "<b>Pas de connexion directe :</b> " + esc(d.texte) + ". Tes potes passent par le chemin habituel."));
+    }
     // Qui peut entrer : chaque demande, avec la tête du joueur (les trois plus récentes, le reste dans le texte).
     const demandes = (e.acces && e.acces.demandes) || [];
     demandes.slice(0, 3).forEach((d, i) => {

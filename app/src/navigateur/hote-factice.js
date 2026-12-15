@@ -32,6 +32,11 @@
   };
   if (params.has("jeux")) autres.pal = { hebergeur: { pseudo: "Tom", etat: "enligne" }, joueurs: ["Tom", "Léa"], depuis: maintenant() - 40 * 60000 };
   const vide = params.has("vide");
+  // ?direct=actif|parefeu|upnp|coupee : connexion directe chez l'hôte ; ?vd=A|B : maquette.
+  let direct = params.get("direct");
+  let reglageDirect = false;
+  window.varianteDirect = params.get("vd") || "A";
+  const textesDirect = { upnp: "ta box n’ouvre pas de port toute seule (UPnP coupé)", coupee: "tu l’as coupée" };
   let souci = params.has("souci");   // ?souci=antivirus : souci que « Corriger » règle
   let correction = false;
   // ?s=<id> : ce serveur affiché, ce PC n'héberge pas (sauf ?e=enligne) ; ?e=libre|autre|enligne :
@@ -126,6 +131,8 @@
             raison: "Avast Antivirus, un pare-feu ou ta box bloque ce port.",
             solution: "Autorise rathole.exe dans Avast Antivirus, ou teste en partage de connexion du téléphone." },
       correction, erreurAntivirus: false,
+      direct: direct && m === "moi" && etatLocal === "enligne" && !pal() ? { etat: direct === "actif" || direct === "parefeu" ? direct : "relais",
+        raison: direct === "actif" || direct === "parefeu" ? null : direct, texte: textesDirect[direct] || null, voulue: direct !== "coupee", reglage: reglageDirect } : null,
       erreurAdresse: null,
       plugins: actuel && actuel.id === "principal" ? ["Geyser 2.12.0 (build 1265)", "ViaVersion 5.12.1"] : null,
       majPlugins: false, reglages: false, retour: false,
@@ -165,6 +172,14 @@
       envoyerEtat();
       plusTard(2500, () => { correction = false; souci = false; journal("[playit] Correction : dossier de Cloudex ajouté aux exceptions de l'antivirus de Windows."); envoyerEtat(); });
     },
+    // Connexion directe : règle du pare-feu (accord de Windows), puis active au prochain lancement.
+    directParefeu() {
+      reglageDirect = true;
+      envoyerEtat();
+      plusTard(2000, () => { reglageDirect = false; direct = "relance"; textesDirect.relance = "réglé : elle se fera au prochain lancement du serveur";
+        journal("[Appli] Windows laisse entrer les joueurs : connexion directe au prochain lancement du serveur."); envoyerEtat(); });
+    },
+    directVoulue: ({ actif }) => { direct = actif ? "actif" : "coupee"; envoyerEtat(); },
     acces: ({ pseudo, decision }) => {
       const cle = pseudo.toLowerCase(), d = acces.demandes.find((x) => x.pseudo.toLowerCase() === cle);
       acces.demandes = acces.demandes.filter((x) => x !== d);

@@ -827,6 +827,185 @@ namespace SurvieGifi
         }
     }
 
+    // Connexion directe (15/12/2026) : les joueurs Java arrivent sur ce PC sans passer par le relais.
+    // L'appli ouvre le port de l'emplacement sur la box (UPnP, intégré à Windows) vers Paper, puis le
+    // Worker vérifie de l'extérieur que Minecraft y répond et fait viser la box par le SRV de l'adresse
+    // (route /direct). Le relais reste branché : au moindre souci, rien ne change pour les joueurs.
+    // Il faut que Windows laisse entrer Java (règle du pare-feu, faite une fois avec l'accord de
+    // Windows) : sans elle, Paper reste sur 127.0.0.1, sinon Windows ouvrirait sa fenêtre à chaque
+    // lancement. « Relais seulement » (fichier Coupee) : l'IP de la box n'est jamais donnée.
+    static class ConnexionDirecte
+    {
+        public static readonly string Coupee = Path.Combine(Chemins.App, "connexion-directe-coupee.txt");
+        const string NomRegle = "Cloudex Java (connexion directe)";
+        const string Description = "Cloudex (connexion directe)";
+
+        public static bool Voulue { get { return !File.Exists(Coupee); } }
+
+        static object Lire(object o, string nom) { return o.GetType().InvokeMember(nom, BindingFlags.GetProperty, null, o, null); }
+        static object Appeler(object o, string nom, params object[] args) { return o.GetType().InvokeMember(nom, BindingFlags.InvokeMethod, null, o, args); }
+
+        // Les objets COM de Windows (pare-feu, UPnP) dans un fil à part, en appartement unique.
+        static T EnSta<T>(Func<T> f)
+        {
+            T r = default(T);
+            Exception erreur = null;
+            var fil = new Thread(() => { try { r = f(); } catch (Exception ex) { erreur = ex; } });
+            fil.SetApartmentState(ApartmentState.STA);
+            fil.IsBackground = true;
+            fil.Start();
+            if (!fil.Join(60000)) throw new TimeoutException("Windows n'a pas répondu à temps.");
+            if (erreur != null) throw erreur is TargetInvocationException && erreur.InnerException != null ? erreur.InnerException : erreur;
+            return r;
+        }
+
+        // Windows laisse-t-il entrer des connexions vers ce programme ? Une règle entrante active qui
+        // l'autorise, et aucune qui le bloque (une règle de blocage l'emporte).
+        public static bool ParefeuOuvert(string programme)
+        {
+            try
+            {
+                return EnSta(() =>
+                {
+                    var t = Type.GetTypeFromProgID("HNetCfg.FwPolicy2");
+                    if (t == null) return false;
+                    object politique = Activator.CreateInstance(t);
+                    bool permis = false;
+                    foreach (object regle in (IEnumerable)Lire(politique, "Rules"))
+                    {
+                        string app = Lire(regle, "ApplicationName") as string;
+                        if (string.IsNullOrEmpty(app) || !string.Equals(Path.GetFullPath(app), Path.GetFullPath(programme), StringComparison.OrdinalIgnoreCase)) continue;
+                        if (!(bool)Lire(regle, "Enabled") || Convert.ToInt32(Lire(regle, "Direction")) != 1) continue;
+                        int protocole = Convert.ToInt32(Lire(regle, "Protocol"));
+                        if (protocole != 6 && protocole != 256) continue;
+                        if (Convert.ToInt32(Lire(regle, "Action")) == 0) return false;
+                        permis = true;
+                    }
+                    return permis;
+                });
+            }
+            catch { return false; }
+        }
+
+        // Règle entrante pour Java (fenêtre d'accord de Windows). null : fait ; sinon ce qu'il faut dire.
+        public static string OuvrirParefeu(string programme)
+        {
+            string script = "$ErrorActionPreference='Stop'\n" +
+                "try { Get-NetFirewallRule -DisplayName " + Corrections.Guillemets(NomRegle) + " -ErrorAction SilentlyContinue | Remove-NetFirewallRule;" +
+                " New-NetFirewallRule -DisplayName " + Corrections.Guillemets(NomRegle) + " -Direction Inbound -Program " + Corrections.Guillemets(programme) +
+                " -Protocol TCP -Action Allow -Profile Any | Out-Null } catch { exit 3 }\nexit 0\n";
+            var infos = new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand " +
+                Convert.ToBase64String(Encoding.Unicode.GetBytes(script)))
+            {
+                UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden
+            };
+            try
+            {
+                using (var p = Process.Start(infos))
+                {
+                    if (p == null) return "Windows n'a pas lancé le réglage.";
+                    if (!p.WaitForExit(60000)) return "Le réglage n'a pas répondu à temps.";
+                    if (p.ExitCode != 0) return "Windows a refusé la règle du pare-feu (code " + p.ExitCode + ").";
+                }
+            }
+            catch (System.ComponentModel.Win32Exception ex)
+            {
+                return ex.NativeErrorCode == 1223 ? "Tu as refusé l'accord de Windows : rien n'a changé." : "Le réglage n'a pas pu se lancer : " + ex.Message;
+            }
+            catch (Exception ex) { return "Le réglage n'a pas pu se lancer : " + ex.Message; }
+            return null;
+        }
+
+        // IPv4 de ce PC sur le réseau de la box (celle de la route par défaut).
+        public static string IpLocale()
+        {
+            using (var s = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.InterNetwork, System.Net.Sockets.SocketType.Dgram, System.Net.Sockets.ProtocolType.Udp))
+            {
+                s.Connect("1.1.1.1", 53);
+                return ((IPEndPoint)s.LocalEndPoint).Address.ToString();
+            }
+        }
+
+        static object Redirections()
+        {
+            var t = Type.GetTypeFromProgID("HNetCfg.NATUPnP");
+            if (t == null) return null;
+            object nat = Activator.CreateInstance(t);
+            // Windows cherche la box en arrière-plan : la liste peut manquer au premier appel.
+            for (int essai = 0; essai < 4; essai++)
+            {
+                object c = Lire(nat, "StaticPortMappingCollection");
+                if (c != null) return c;
+                Thread.Sleep(2500);
+            }
+            return null;
+        }
+
+        static object Redirection(object liste, int externe)
+        {
+            try { return Appeler(liste, "Item", externe, "TCP"); }
+            catch { return null; }   // absente
+        }
+
+        // Ouvre le port « externe » de la box vers ce PC. Rend l'IPv4 de la box ; une exception dit
+        // pourquoi non (son message est la raison montrée à l'hôte).
+        public static string Ouvrir(int externe, int interne, string ipLocale)
+        {
+            return EnSta(() =>
+            {
+                object liste = Redirections();
+                if (liste == null) throw new InvalidOperationException("upnp");
+                object deja = Redirection(liste, externe);
+                if (deja != null)
+                {
+                    // Le port est déjà ouvert vers un autre appareil de la maison : on n'y touche pas.
+                    if (!string.Equals(Lire(deja, "InternalClient") as string, ipLocale, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("port-pris");
+                    Appeler(liste, "Remove", externe, "TCP");
+                }
+                object r = Appeler(liste, "Add", externe, "TCP", interne, ipLocale, true, Description);
+                string ip = r != null ? Lire(r, "ExternalIPAddress") as string : null;
+                if (string.IsNullOrEmpty(ip)) throw new InvalidOperationException("ip");
+                return ip;
+            });
+        }
+
+        // Referme le port, s'il mène toujours à ce PC et vient de Cloudex.
+        public static void Fermer(int externe, string ipLocale)
+        {
+            try
+            {
+                EnSta(() =>
+                {
+                    object liste = Redirections();
+                    object r = liste != null ? Redirection(liste, externe) : null;
+                    if (r != null && string.Equals(Lire(r, "InternalClient") as string, ipLocale, StringComparison.OrdinalIgnoreCase)
+                        && Lire(r, "Description") as string == Description)
+                        Appeler(liste, "Remove", externe, "TCP");
+                    return true;
+                });
+            }
+            catch { }
+        }
+
+        // Ce que voit l'hôte, d'après la raison (appli ou Worker).
+        public static string Texte(string raison)
+        {
+            switch (raison)
+            {
+                case "upnp": return "ta box n'ouvre pas de port toute seule (UPnP coupé)";
+                case "port-pris": return "le port est déjà ouvert vers un autre appareil de ta box";
+                case "ip": return "ta box n'a pas d'adresse IPv4 à elle (adresse partagée)";
+                case "injoignable": return "ton PC ne répond pas depuis Internet";
+                case "parefeu": return "Windows ne laisse pas entrer les joueurs";
+                case "coupee": return "tu l'as coupée";
+                case "relance": return "réglé : elle se fera au prochain lancement du serveur";
+                case "pas-de-dns": return "l'adresse de ce serveur est faite à la main";
+                default: return "l'adresse n'a pas pu changer (" + raison + ")";
+            }
+        }
+    }
+
     // Appels à l'API de playit.gg (mêmes routes que l'agent officiel 1.0.10).
     static class Playit
     {
@@ -977,6 +1156,11 @@ namespace SurvieGifi
         Action relancerAdresse;                    // reconnecte l'adresse du lancement en cours (après « Corriger »)
         bool correctionEnCours;                    // « Corriger » : la fenêtre d'accord de Windows est ouverte
         bool erreurAntivirus;                      // erreurAdresse vient de l'antivirus (exe disparu ou refusé)
+        // Connexion directe (voir ConnexionDirecte) : Paper écoute sur toutes les adresses (directPrevu),
+        // état pour l'hôte (« essai », « actif », « relais », « parefeu ») et sa raison, port ouvert sur la box.
+        bool directPrevu, reglageDirectEnCours;
+        string directEtat = "", directRaison, directIpLocale;
+        int directPort;
         StreamWriter entreeServeur;
         bool aEteEnLigne, fermetureDemandee, fermetureForcee;
         int port = 25005;
@@ -1405,6 +1589,12 @@ namespace SurvieGifi
                 case "corriger":
                     Corriger();
                     break;
+                case "directParefeu":
+                    ReglerParefeuDirect();
+                    break;
+                case "directVoulue":
+                    ChoisirDirect(Json.Vrai(message, "actif"));
+                    break;
                 case "commande":
                     EnvoyerCommande(texte);
                     break;
@@ -1597,6 +1787,9 @@ namespace SurvieGifi
                 { "erreurAdresse", mode == "moi" && (etat == Etat.Demarrage || etat == Etat.EnLigne) ? erreurAdresse : null },
                 { "erreurAntivirus", erreurAntivirus && relancerAdresse != null && !File.Exists(Corrections.Fait) },
                 { "correction", correctionEnCours },
+                { "direct", mode == "moi" && directEtat != "" ? new Dictionary<string, object> {
+                    { "etat", directEtat }, { "raison", directRaison }, { "texte", directRaison == null ? null : ConnexionDirecte.Texte(directRaison) },
+                    { "voulue", ConnexionDirecte.Voulue }, { "reglage", reglageDirectEnCours } } : null },
                 { "envoiRate", envoiRate },
                 { "maj", majEnCours },
                 { "plugins", pluginsEnRetard == null ? null : pluginsEnRetard.ToArray() },
@@ -4440,10 +4633,23 @@ namespace SurvieGifi
             catch (Exception ex) { Journal("[Appli] Démarrage rapide pas préparé : " + ex.Message); }
             if (demarrageRapide != null && demarrageRapide.Note != null) Journal("[Appli] Lancement de Paper : " + demarrageRapide.Note + ".");
             jvmLance = jvm;
+            directEtat = "";
+            directRaison = null;
+            directPort = 0;
+            directPrevu = false;
+            if (!options.SansPlayit && actuel != null && actuel.SurRelais && File.Exists(Ici.Relais))
+            {
+                if (!ConnexionDirecte.Voulue) { directEtat = "relais"; directRaison = "coupee"; }
+                else if (!ConnexionDirecte.ParefeuOuvert(Chemins.Java)) { directEtat = "parefeu"; directRaison = "parefeu"; }
+                else directPrevu = true;
+            }
             var infos = new ProcessStartInfo(Chemins.Java,
                 jvm + " -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 " +
                 Consoles.ArgumentsJava(Ici.Dossier, port) +
-                "-Dterminal.jline=false -Dterminal.ansi=false " + (demarrageRapide != null ? demarrageRapide.Arguments : "-jar server.jar") + " --nogui")
+                "-Dterminal.jline=false -Dterminal.ansi=false " + (demarrageRapide != null ? demarrageRapide.Arguments : "-jar server.jar") + " --nogui" +
+                // Connexion directe : Paper écoute aussi sur le réseau de la box (le plugin Cloudex y fait
+                // la garde à l'entrée du relais) ; sinon seulement sur 127.0.0.1 (server.properties).
+                (directPrevu ? " --host 0.0.0.0" : ""))
             {
                 WorkingDirectory = Ici.Dossier,
                 UseShellExecute = false,
@@ -4558,6 +4764,7 @@ namespace SurvieGifi
                 ChangerEtat(Etat.EnLigne, options.SansPlayit ? "Serveur prêt (sans tunnel playit : test)."
                     : playitEtat == "ok" ? detail : "Serveur prêt. Connexion du tunnel playit.gg…");
                 AppliquerAnnonce();
+                if (directPrevu) EssayerDirect();
                 if (options.AutoArret > 0) PlusTard(options.AutoArret, () => { if (etat == Etat.EnLigne) { var t = Arreter(null); } });
                 if (options.AutoPasser > 0) PlusTard(options.AutoPasser, LancerPassage);
                 if (options.TestPerte > 0) PlusTard(options.TestPerte, () =>
@@ -5845,6 +6052,9 @@ namespace SurvieGifi
             serveur = null;
             entreeServeur = null;
             if (annulPlayit != null) annulPlayit.Cancel();
+            FermerDirect();
+            directEtat = "";
+            directPrevu = false;
             ArreterPlayitd();
             relancerAdresse = null;
             erreurAntivirus = false;
@@ -6127,6 +6337,103 @@ namespace SurvieGifi
                     InfoPlayit("erreur", LancementRefuse(ex) ? AvisAntivirus("playitd.exe")
                         : "playit.gg n'a pas pu démarrer : " + ex.Message);
             }
+        }
+
+        // Connexion directe, une fois Paper prêt : port de l'emplacement ouvert sur la box vers Paper,
+        // puis le Worker vérifie de l'extérieur et fait viser la box par le SRV. Sinon, le relais.
+        async void EssayerDirect()
+        {
+            string j = jeton;
+            Process p = serveur;
+            int interne = port, externe = 0;
+            try { externe = (int)Json.Nombre(Json.Lire(Ici.Relais), "java"); }
+            catch { }
+            if (externe <= 0 || j == null || p == null) return;
+            directEtat = "essai";
+            directRaison = null;
+            EnvoyerEtat();
+            string raison = null;
+            bool actif = false;
+            try
+            {
+                string ipLocale = await Task.Run(() => ConnexionDirecte.IpLocale());
+                string ipBox = await Task.Run(() => ConnexionDirecte.Ouvrir(externe, interne, ipLocale));
+                if (serveur == p) { directPort = externe; directIpLocale = ipLocale; }
+                var r = await Task.Run(() => Nuage.Appeler("POST", "/direct",
+                    new Dictionary<string, object> { { "jeton", j }, { "port", externe }, { "ip", ipBox } }));
+                actif = Json.Vrai(r.Donnees, "direct");
+                if (!actif) raison = Json.Texte(r.Donnees, "raison") ?? (Json.Vrai(r.Donnees, "perdu") ? "perdu" : "erreur");
+            }
+            catch (InvalidOperationException ex) { raison = ex.Message; }
+            catch (Exception ex)
+            {
+                raison = "erreur";
+                Journal("[Appli] Connexion directe : " + ex.Message);
+            }
+            if (serveur != p || jeton != j) { FermerDirect(); return; }   // arrêté ou repris entre-temps
+            directEtat = actif ? "actif" : "relais";
+            directRaison = raison;
+            Journal(actif ? "[Appli] Connexion directe : les joueurs Java arrivent sur ce PC sans détour."
+                : "[Appli] Pas de connexion directe (" + ConnexionDirecte.Texte(raison) + ") : les joueurs passent par le chemin habituel.");
+            if (!actif) FermerDirect();
+            EnvoyerEtat();
+        }
+
+        // Referme le port de la box (le Worker remet le relais de lui-même à /liberer).
+        void FermerDirect()
+        {
+            if (directPort <= 0) return;
+            int p = directPort;
+            string ip = directIpLocale;
+            directPort = 0;
+            Task.Run(() => ConnexionDirecte.Fermer(p, ip));
+        }
+
+        // « Relais seulement » ou retour à la connexion directe. Coupée en plein hébergement : les joueurs
+        // reviennent tout de suite au relais. Rallumée : au prochain lancement (Paper doit écouter ailleurs).
+        void ChoisirDirect(bool actif)
+        {
+            try
+            {
+                if (actif) { if (File.Exists(ConnexionDirecte.Coupee)) File.Delete(ConnexionDirecte.Coupee); }
+                else File.WriteAllText(ConnexionDirecte.Coupee, DateTime.Now.ToString("yyyy-MM-dd HH:mm") + " : connexion directe coupée\r\n");
+            }
+            catch (Exception ex) { Journal("[Appli] Réglage de la connexion directe pas changé : " + ex.Message); }
+            if (!actif && directEtat == "actif" && jeton != null)
+            {
+                string j = jeton;
+                Task.Run(() => { try { Nuage.Appeler("POST", "/direct", new Dictionary<string, object> { { "jeton", j }, { "fin", true } }); } catch { } });
+                FermerDirect();
+                directEtat = "relais";
+                directRaison = "coupee";
+                Journal("[Appli] Connexion directe coupée : les joueurs Java repassent par le chemin habituel.");
+            }
+            else if (!actif && directEtat != "") { directEtat = "relais"; directRaison = "coupee"; }
+            EnvoyerEtat();
+        }
+
+        // Règle du pare-feu pour Java (fenêtre d'accord de Windows) ; la connexion directe se fait au
+        // prochain lancement du serveur.
+        void ReglerParefeuDirect()
+        {
+            if (reglageDirectEnCours) return;
+            reglageDirectEnCours = true;
+            EnvoyerEtat();
+            Task.Run(() =>
+            {
+                string erreur = ConnexionDirecte.OuvrirParefeu(Chemins.Java);
+                Ui(() =>
+                {
+                    reglageDirectEnCours = false;
+                    if (erreur != null) { alerte = erreur; Journal("[Appli] Connexion directe : " + erreur); }
+                    else
+                    {
+                        Journal("[Appli] Windows laisse entrer les joueurs : connexion directe au prochain lancement du serveur.");
+                        if (directEtat == "parefeu") { directEtat = "relais"; directRaison = "relance"; }
+                    }
+                    EnvoyerEtat();
+                });
+            });
         }
 
         // « Corriger » : exception de l'antivirus de Windows pour le dossier de Cloudex (fenêtre d'accord

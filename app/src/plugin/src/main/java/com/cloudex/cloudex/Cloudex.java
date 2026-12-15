@@ -5,6 +5,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import java.net.Inet6Address;
+import java.net.InetAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -17,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
@@ -30,6 +33,10 @@ import org.bukkit.World;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 // Les repères du serveur (notés dans l'appli ou sur le site) dans le jeu : /reperes les liste dans
@@ -37,7 +44,13 @@ import org.bukkit.plugin.java.JavaPlugin;
 // 14/12/2026 : les coordonnées suffisent). Le plugin ne parle qu'au Worker survie-gifi (route
 // /reperes), avec le code du serveur que l'appli lui passe au lancement (variables CLOUDEX_*) :
 // rien n'est écrit dans le monde, qui voyage chez chacun.
-public final class Cloudex extends JavaPlugin {
+//
+// Qui peut entrer, en connexion directe (15/12/2026) : un joueur Java qui arrive chez l'hôte sans
+// passer par le relais (SRV vers la box de l'hôte) n'a pas croisé l'aiguilleur. Le plugin pose donc
+// au Worker la même question (/direct/entree : ce pseudo, depuis cette IP ?) et refuse avec les
+// mêmes messages. Les connexions de ce PC, de la maison ou par le relais (rathole : 127.0.0.1) ont
+// déjà été vérifiées ou viennent de chez l'hôte : elles passent.
+public final class Cloudex extends JavaPlugin implements Listener {
     // Ordre et icônes des types du Worker (TYPES_REPERE), comme les groupes du site.
     static final String[] TYPES = { "maison", "base", "portail", "hub", "ferme", "mine", "village", "autre" };
     static final Map<String, String> ICONES = Map.of(
@@ -50,6 +63,9 @@ public final class Cloudex extends JavaPlugin {
 
     final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
     final Map<UUID, Long> derniereDemande = new HashMap<>();
+    // Pseudo + IP déjà entrés : si le Worker ne répond pas, ils passent quand même (7 jours, comme l'aiguilleur).
+    final Map<String, Long> entres = new ConcurrentHashMap<>();
+    static final long MEMOIRE_ENTREES = 7L * 24 * 3600 * 1000;
     String worker, code, serveur, nom, site;
 
     @Override
@@ -59,6 +75,7 @@ public final class Cloudex extends JavaPlugin {
         serveur = System.getenv("CLOUDEX_SERVEUR");
         nom = System.getenv("CLOUDEX_NOM");
         site = System.getenv("CLOUDEX_SITE");
+        getServer().getPluginManager().registerEvents(this, this);
         if (pret()) getLogger().info("Repères de « " + nom + " » disponibles en jeu (/reperes).");
         else getLogger().info("Lancé sans l'appli Cloudex : /reperes ne sait pas où lire les repères.");
     }
@@ -196,6 +213,61 @@ public final class Cloudex extends JavaPlugin {
         getLogger().warning("Repère pas noté : " + (r == null ? "pas de réponse du Worker" : r));
         qui.sendMessage(cloudex().append(gris(e.equals("trop") ? "Déjà 200 repères : efface-en un sur le site d'abord."
             : "Repère pas noté pour l'instant, réessaie dans un moment.")));
+    }
+
+    // ---------- qui peut entrer (connexion directe) ----------
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void avantConnexion(AsyncPlayerPreLoginEvent e) {
+        if (!pret() || e.getLoginResult() != AsyncPlayerPreLoginEvent.Result.ALLOWED) return;
+        InetAddress a = e.getAddress();
+        if (a == null || a.isLoopbackAddress() || a.isSiteLocalAddress() || a.isLinkLocalAddress() || a.isAnyLocalAddress()) return;
+        if (a instanceof Inet6Address && (a.getAddress()[0] & 0xfe) == 0xfc) return;   // IPv6 privée (fc00::/7)
+        String ip = a.getHostAddress().replaceAll("%.*$", "");
+        String pseudo = e.getName();
+        String cle = pseudo.toLowerCase() + "|" + ip;
+        String raison;
+        try {
+            JsonObject c = new JsonObject();
+            c.addProperty("pseudo", pseudo);
+            c.addProperty("ip", ip);
+            HttpRequest req = HttpRequest.newBuilder(URI.create(worker.replaceAll("/+$", "") + "/direct/entree"))
+                .timeout(Duration.ofSeconds(8)).header("User-Agent", "cloudex-plugin/1").header("X-Code", code).header("X-Salon", serveur)
+                .header("content-type", "application/json").POST(HttpRequest.BodyPublishers.ofString(new Gson().toJson(c))).build();
+            HttpResponse<String> r = http.send(req, HttpResponse.BodyHandlers.ofString());
+            JsonElement j = JsonParser.parseString(r.body());
+            if (r.statusCode() >= 500 || !j.isJsonObject()) throw new IllegalStateException("réponse " + r.statusCode());
+            JsonObject o = j.getAsJsonObject();
+            if (vrai(o, "entre")) { entres.put(cle, System.currentTimeMillis()); return; }
+            raison = texte(o, "raison");
+            if (raison.isEmpty()) throw new IllegalStateException("réponse " + o);
+        } catch (Exception ex) {
+            Long avant = entres.get(cle);
+            if (avant != null && System.currentTimeMillis() - avant < MEMOIRE_ENTREES) return;
+            getLogger().warning("Connexion de " + pseudo + " pas vérifiée : " + ex.getMessage());
+            raison = "erreur";
+        }
+        getLogger().info(pseudo + " refusé en connexion directe (" + raison + ").");
+        e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_WHITELIST, messageGarde(raison));
+    }
+
+    // Les messages de l'aiguilleur du relais (relais/aiguilleur.mjs, messageGarde), mot pour mot.
+    Component messageGarde(String raison) {
+        String n = nom == null ? serveur : nom;
+        Component appli = gris("\n\nTu as l'appli ? Ouvre-la avec le code du serveur, puis reconnecte-toi.");
+        Component accepter = Component.text("Accepter", NamedTextColor.GREEN);
+        return switch (raison) {
+            case "attente" -> Component.text().append(Component.text("Ta demande attend toujours (" + n + ")", NamedTextColor.YELLOW))
+                .append(Component.text("\n\nPersonne ne l'a encore acceptée.\nDemande à un pote qui a l'appli Cloudex d'appuyer sur "))
+                .append(accepter).append(Component.text(",\npuis reconnecte-toi.")).append(appli).build();
+            case "refuse" -> Component.text().append(Component.text(n, NamedTextColor.YELLOW))
+                .append(Component.text("\n\nTa demande pour rejoindre ce serveur a été refusée.")).build();
+            case "erreur" -> Component.text().append(Component.text(n, NamedTextColor.YELLOW))
+                .append(Component.text("\n\nImpossible de vérifier ta connexion pour le moment.\nRéessaie dans une minute.")).build();
+            default -> Component.text().append(Component.text("Demande envoyée à " + n, NamedTextColor.YELLOW))
+                .append(Component.text("\n\nTu n'es pas encore sur la liste de ce serveur.\nDemande à un pote qui a l'appli Cloudex d'appuyer sur "))
+                .append(accepter).append(Component.text(",\npuis reconnecte-toi.")).append(appli).build();
+        };
     }
 
     // ---------- Worker ----------

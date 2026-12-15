@@ -21,7 +21,9 @@ code qui le porte ; l'usage par l'admin dans `LISEZ-MOI-admin.txt`.
 
 ## Minecraft
 
-- Paper n'écoute que sur 127.0.0.1 ; seuls le tunnel ou le relais y mènent.
+- Paper n'écoute que sur 127.0.0.1 (tunnel ou relais), sauf en connexion directe (`ConnexionDirecte`) :
+  `--host 0.0.0.0`, port de l'emplacement ouvert par UPnP, et la garde à l'entrée est alors faite
+  par le plugin Cloudex (`/direct/entree`). Seulement si Windows a une règle entrante pour Java.
 - Plugins remis à leur dernière version avant chaque hébergement, sauf si
   `plugins/NE-PAS-METTRE-A-JOUR.txt` existe.
 - Java 25 refuse `G1RSetUpdatingPauseIntervalMillis` ; `item-despawn-rate` ne dépasse pas 32767
