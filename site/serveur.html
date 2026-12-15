@@ -187,6 +187,7 @@
   /* Glisser déplace la carte : ni sélection ni image fantôme traînée sous la souris (marqueurs compris). */
   .carte-monde, .pal-monde { user-select: none; -webkit-user-select: none; }
   .carte-monde img, .pal-monde img { -webkit-user-drag: none; }
+  .carte-monde .bulle-carte, .pal-monde .bulle-carte { user-select: text; -webkit-user-select: text; }   /* coordonnées à copier */
   .carte-monde canvas { display: block; width: 100%; height: 100%; }
   .carte-zoom { position: absolute; right: 10px; top: 10px; display: grid; gap: 6px; }
   .carte-zoom button { width: 34px; height: 34px; border-radius: 6px; border: 2px solid var(--bord); background: var(--tableau); color: var(--texte); font: 700 18px/1 var(--police); cursor: pointer; }
