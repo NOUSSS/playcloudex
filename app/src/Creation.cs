@@ -1421,15 +1421,13 @@ namespace SurvieGifi
                 string version = Web.Texte(api + "/latestrelease").Trim();
                 var v = Web.LireJson(api + "/versions/" + Uri.EscapeDataString(version));
                 var jar = Json.Dico(Json.Dico(v, "downloads"), "PAPER");
-                var plateformes = Json.Dico(v, "platformDependencies");
-                var versions = plateformes != null && plateformes.ContainsKey("PAPER") ? plateformes["PAPER"] as ArrayList : null;
                 liste.Add(new AFaire
                 {
                     Nom = p + " " + version,
                     Url = Json.Texte(jar, "downloadUrl"),
                     Sha256 = Json.Texte(Json.Dico(jar, "fileInfo"), "sha256Hash"),
                     Fichier = @"plugins\" + p + ".jar",
-                    VersionsPaper = versions == null ? null : versions.Cast<object>().Select(x => Convert.ToString(x)).ToList()
+                    VersionsPaper = VersionsPaper(v)
                 });
             }
             // Extension des consoles (Consoles.cs), mise à jour seulement là où elle est installée.
@@ -1438,6 +1436,16 @@ namespace SurvieGifi
             catch (Exception ex) { Program.JournalFichier("[Appli] Version de MCXboxBroadcast pas lue : " + ex.Message); }
             lock (verrouCache) { enCache = liste; cacheDu = DateTime.Now; }
             return liste;
+        }
+
+        // Versions de Paper qu'une version de plugin sur Hangar dit prendre en charge, null si elle
+        // n'en dit rien. DeserializeObject rend les tableaux en object[], jamais en ArrayList.
+        public static List<string> VersionsPaper(Dictionary<string, object> version)
+        {
+            var plateformes = Json.Dico(version, "platformDependencies");
+            object paper;
+            if (plateformes == null || !plateformes.TryGetValue("PAPER", out paper)) return null;
+            return Val.Liste(paper).Select(x => Convert.ToString(x)).ToList();
         }
 
         // Serveur aux plugins de Cloudex (Geyser ou ViaVersion), qui ne garde pas ses versions : ni

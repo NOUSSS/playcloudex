@@ -46,7 +46,8 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
   les trois noms à chaque publication.
 - C# 5 (csc du .NET Framework 4.8) : pas de `$"…"`, `?.`, `nameof`, ni d'`await` dans `catch` ou
   `finally`. mcs les laisse passer sous Linux ; `verif-csharp5.py` les attrape. JSON par
-  `JavaScriptSerializer`, ni NuGet ni projet : csc et les DLL de `app/bin`.
+  `JavaScriptSerializer` (tableaux en `object[]`, jamais `ArrayList` : `Val.Liste`), ni NuGet ni
+  projet : csc et les DLL de `app/bin`.
 - `core.autocrlf=false` : git ne réécrit pas les fichiers, certains sont publiés chez les joueurs.
 - Le `.gitignore` est une liste blanche : un nouveau fichier hors des dossiers suivis n'est pas
   commité ; un nouveau fichier de secret dans un dossier suivi doit y être ajouté avant tout commit.
