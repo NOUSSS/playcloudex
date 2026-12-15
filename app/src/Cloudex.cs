@@ -515,12 +515,43 @@ namespace SurvieGifi
             catch { }
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        struct EtatEconomie
+        {
+            public uint Version, ControlMask, StateMask;
+        }
+
+        [DllImport("kernel32.dll")]
+        static extern bool SetProcessInformation(IntPtr processus, int classe, ref EtatEconomie info, uint taille);
+
         // Le serveur passe devant les programmes ordinaires du PC (priorité « Supérieure à la
         // normale ») : l'hôte joue souvent sur le même PC, et son jeu ne doit pas faire attendre les
         // autres joueurs. Pas « Haute » : elle passerait aussi devant Windows.
         public static void Prioriser(Process p)
         {
             try { p.PriorityClass = ProcessPriorityClass.AboveNormal; }
+            catch { }
+            SansEconomie(p);
+        }
+
+        // Windows 11 ralentit d'office un programme qu'on ne voit ni n'entend, comme le serveur lancé
+        // sans fenêtre : il ignore sa demande d'horloge fine et peut le passer en économie (EcoQoS).
+        // Essai du 15/12/2026 sur un vrai serveur Palworld : horloge fine ignorée, 32 images/s (une
+        // image tous les deux tops de 15,6 ms) ; exempté, 60. Le serveur en est exempté, Minecraft aussi.
+        static void SansEconomie(Process p)
+        {
+            try
+            {
+                // ProcessPowerThrottling (4) ; EXECUTION_SPEED (1) et IGNORE_TIMER_RESOLUTION (4)
+                // coupés. Avant Windows 11, seul le premier existe.
+                var e = new EtatEconomie { Version = 1, ControlMask = 0x5, StateMask = 0 };
+                uint taille = (uint)Marshal.SizeOf(typeof(EtatEconomie));
+                if (!SetProcessInformation(p.Handle, 4, ref e, taille))
+                {
+                    e.ControlMask = 0x1;
+                    SetProcessInformation(p.Handle, 4, ref e, taille);
+                }
+            }
             catch { }
         }
     }
