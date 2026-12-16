@@ -77,6 +77,8 @@ public final class Cloudex extends JavaPlugin implements Listener {
         site = System.getenv("CLOUDEX_SITE");
         getServer().getPluginManager().registerEvents(this, this);
         if (pret()) getLogger().info("Repères de « " + nom + " » disponibles en jeu (/reperes).");
+        // L'appli attend cette ligne avant d'ouvrir le serveur à Internet (connexion directe).
+        if (pret()) getLogger().info("Garde de la connexion directe active.");
         else getLogger().info("Lancé sans l'appli Cloudex : /reperes ne sait pas où lire les repères.");
     }
 
@@ -225,6 +227,8 @@ public final class Cloudex extends JavaPlugin implements Listener {
         if (a instanceof Inet6Address && (a.getAddress()[0] & 0xfe) == 0xfc) return;   // IPv6 privée (fc00::/7)
         String ip = a.getHostAddress().replaceAll("%.*$", "");
         String pseudo = e.getName();
+        // Joueurs Bedrock (Floodgate, pseudo en « . ») : l'appli qui héberge les vérifie déjà.
+        if (pseudo.startsWith(".")) return;
         String cle = pseudo.toLowerCase() + "|" + ip;
         String raison;
         try {

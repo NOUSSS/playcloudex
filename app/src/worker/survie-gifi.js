@@ -628,7 +628,8 @@ async function joignable(ip, port) {
   const hote = [...new TextEncoder().encode(ip)];
   const corps = [0, ...varInt(0), ...varInt(hote.length), ...hote, port >> 8, port & 255, 1];
   const paquet = new Uint8Array([...varInt(corps.length), ...corps, 1, 0]);
-  const delai = (ms) => new Promise((_, non) => setTimeout(() => non(new Error("délai")), ms));
+  const minuteries = [];
+  const delai = (ms) => new Promise((_, non) => minuteries.push(setTimeout(() => non(new Error("délai")), ms)));
   let prise;
   try {
     prise = connect({ hostname: ip, port });
@@ -644,6 +645,7 @@ async function joignable(ip, port) {
   } catch (e) {
     return false;
   } finally {
+    minuteries.forEach(clearTimeout);
     if (prise) prise.close().catch(() => {});
   }
 }
@@ -662,6 +664,8 @@ async function synchroDns(env, id, direct) {
     direct = (await (await stub.fetch(new Request("https://coordinateur/direct/cible", { headers: { "x-salon": id } }))).json()).direct || null;
   }
   if (direct && (!relais || s.jeu === "palworld")) return { ok: false, erreur: "pas-de-direct" };
+  // Le port de l'emplacement seulement : l'aiguilleur (25565) suit ce SRV vers ce même emplacement.
+  if (direct && direct.port !== relais.java) return { ok: false, erreur: "port" };
   // Avec un relais, les adresses sont fixes : son nom et les ports de l'emplacement.
   const t = relais ? { java: { hote: relais.dns, port: relais.java }, bedrock: { hote: relais.dns, port: relais.bedrock } }
     : await tunnelsPlayit(env, s.playit);
@@ -689,6 +693,9 @@ async function synchroDns(env, id, direct) {
     pareil: (e) => memeHote(e.content, cname.hote) && !e.proxied });
 
   let ecrites = 0;
+  // Rien d'écrit si l'un des noms est pris : l'adresse de la box ne reste jamais seule.
+  for (const v of voulues)
+    if ((await entreesDns(env, v.name)).some((e) => !(e.comment || "").includes(marque(id)))) return { ok: false, erreur: "dns-pris", nom: v.name };
   for (const v of voulues) {
     const existantes = await entreesDns(env, v.name);
     if (existantes.some((e) => !(e.comment || "").includes(marque(id)))) return { ok: false, erreur: "dns-pris", nom: v.name };
@@ -2554,6 +2561,9 @@ export default {
       return json({ erreur: "methode" }, 405);
     }
 
+    // Interne (synchroDns) : l'IP de l'hôte ne sort pas par cette route.
+    if (url.pathname === "/direct/cible") return json({ erreur: "route" }, 404);
+
     // Le Durable Object lit le salon dans X-Salon : on y met celui qu'on vient d'autoriser.
     const entetes = new Headers(req.headers);
     entetes.set("x-salon", salon);
@@ -2886,12 +2896,21 @@ export class Coordinateur {
         if (!Number.isInteger(port) || port < 1024 || port > 65535) return json({ erreur: "port" }, 400);
         const vue = req.headers.get("cf-connecting-ip") || "";
         const ip = ipv4Publique(corps.ip) ? corps.ip : ipv4Publique(vue) ? vue : null;
-        if (!ip) return json({ ok: true, direct: false, raison: "ip" });
-        if (!(await joignable(ip, port))) return json({ ok: true, direct: false, raison: "injoignable" });
+        // Pas de direct cette fois : celui d'avant (même hébergement, Paper relancé) ne tient plus non plus.
+        const refus = async (raison) => {
+          if (s.direct) await this.finDirect();
+          return json({ ok: true, direct: false, raison });
+        };
+        if (!ip) return refus("ip");
+        if (!(await joignable(ip, port))) return refus("injoignable");
         let r;
         try { r = await synchroDns(this.env, salon, { ip, port }); }
         catch (e) { r = { ok: false, erreur: "dns" }; }
-        if (!r.ok) return json({ ok: true, direct: false, raison: r.erreur });
+        if (!r.ok) {
+          // Écriture à moitié faite (Cloudflare en panne) : retour au relais, adresse de la box effacée.
+          if (r.erreur === "dns") { s.direct = s.direct || { salon, ip, port, jeton: corps.jeton, depuis: t }; await this.finDirect(); }
+          return refus(r.erreur);
+        }
         if (!s.verrou || s.verrou.jeton !== corps.jeton) {   // parti pendant la vérification
           s.direct = { salon, ip, port, jeton: corps.jeton, depuis: t };
           await this.finDirect();

@@ -874,7 +874,9 @@ namespace SurvieGifi
                     foreach (object regle in (IEnumerable)Lire(politique, "Rules"))
                     {
                         string app = Lire(regle, "ApplicationName") as string;
-                        if (string.IsNullOrEmpty(app) || !string.Equals(Path.GetFullPath(app), Path.GetFullPath(programme), StringComparison.OrdinalIgnoreCase)) continue;
+                        if (string.IsNullOrEmpty(app)) continue;
+                        try { if (!string.Equals(Path.GetFullPath(Environment.ExpandEnvironmentVariables(app)), Path.GetFullPath(programme), StringComparison.OrdinalIgnoreCase)) continue; }
+                        catch { continue; }   // chemin illisible d'une autre règle
                         if (!(bool)Lire(regle, "Enabled") || Convert.ToInt32(Lire(regle, "Direction")) != 1) continue;
                         int protocole = Convert.ToInt32(Lire(regle, "Protocol"));
                         if (protocole != 6 && protocole != 256) continue;
@@ -943,7 +945,8 @@ namespace SurvieGifi
 
         static object Redirection(object liste, int externe)
         {
-            try { return Appeler(liste, "Item", externe, "TCP"); }
+            // Item est une propriété à paramètres : propget, pas un appel de méthode.
+            try { return liste.GetType().InvokeMember("Item", BindingFlags.GetProperty | BindingFlags.InvokeMethod, null, liste, new object[] { externe, "TCP" }); }
             catch { return null; }   // absente
         }
 
@@ -1001,6 +1004,7 @@ namespace SurvieGifi
                 case "coupee": return "tu l'as coupée";
                 case "relance": return "réglé : elle se fera au prochain lancement du serveur";
                 case "pas-de-dns": return "l'adresse de ce serveur est faite à la main";
+                case "garde": return "le plugin Cloudex du serveur n'a pas démarré sa garde à l'entrée";
                 default: return "l'adresse n'a pas pu changer (" + raison + ")";
             }
         }
@@ -1158,7 +1162,7 @@ namespace SurvieGifi
         bool erreurAntivirus;                      // erreurAdresse vient de l'antivirus (exe disparu ou refusé)
         // Connexion directe (voir ConnexionDirecte) : Paper écoute sur toutes les adresses (directPrevu),
         // état pour l'hôte (« essai », « actif », « relais », « parefeu ») et sa raison, port ouvert sur la box.
-        bool directPrevu, reglageDirectEnCours;
+        bool directPrevu, reglageDirectEnCours, gardeDirect;
         string directEtat = "", directRaison, directIpLocale;
         int directPort;
         StreamWriter entreeServeur;
@@ -4643,6 +4647,13 @@ namespace SurvieGifi
                 else if (!ConnexionDirecte.ParefeuOuvert(Chemins.Java)) { directEtat = "parefeu"; directRaison = "parefeu"; }
                 else directPrevu = true;
             }
+            gardeDirect = false;
+            // Pas de direct cette fois : celui d'un lancement d'avant sous le même verrou est défait.
+            if (!directPrevu && jeton != null && actuel != null && actuel.SurRelais)
+            {
+                string jd = jeton;
+                Task.Run(() => { try { Nuage.Appeler("POST", "/direct", new Dictionary<string, object> { { "jeton", jd }, { "fin", true } }); } catch { } });
+            }
             var infos = new ProcessStartInfo(Chemins.Java,
                 jvm + " -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 " +
                 Consoles.ArgumentsJava(Ici.Dossier, port) +
@@ -4754,6 +4765,7 @@ namespace SurvieGifi
                 else if (nxsEchec)
                     Journal("[Appli] Geyser n'a pas pu s'inscrire chez Warden : les joueurs Bedrock ne peuvent pas entrer pour l'instant (les joueurs Java, si).");
             }
+            if (corps.Contains("Garde de la connexion directe active.")) gardeDirect = true;
             if (w.Success) NoterAdresseWarden(w.Groups[1].Value.ToLowerInvariant(), w.Groups[2].Success ? w.Groups[2].Value : "443");
             if (nxsFini) AppliquerAnnonce();
             bool change = false;
@@ -4764,7 +4776,9 @@ namespace SurvieGifi
                 ChangerEtat(Etat.EnLigne, options.SansPlayit ? "Serveur prêt (sans tunnel playit : test)."
                     : playitEtat == "ok" ? detail : "Serveur prêt. Connexion du tunnel playit.gg…");
                 AppliquerAnnonce();
-                if (directPrevu) EssayerDirect();
+                // Sans la garde du plugin (ancien plugin gardé, pas de code), le serveur ne s'ouvre pas à Internet.
+                if (directPrevu && gardeDirect) EssayerDirect();
+                else if (directPrevu) { directEtat = "relais"; directRaison = "garde"; Journal("[Appli] Pas de connexion directe : le plugin Cloudex n'a pas mis sa garde à l'entrée."); }
                 if (options.AutoArret > 0) PlusTard(options.AutoArret, () => { if (etat == Etat.EnLigne) { var t = Arreter(null); } });
                 if (options.AutoPasser > 0) PlusTard(options.AutoPasser, LancerPassage);
                 if (options.TestPerte > 0) PlusTard(options.TestPerte, () =>
@@ -6370,7 +6384,14 @@ namespace SurvieGifi
                 raison = "erreur";
                 Journal("[Appli] Connexion directe : " + ex.Message);
             }
-            if (serveur != p || jeton != j) { FermerDirect(); return; }   // arrêté ou repris entre-temps
+            // Arrêté, repris ou connexion directe coupée entre-temps : rien ne doit rester ouvert.
+            if (serveur != p || jeton != j || !ConnexionDirecte.Voulue)
+            {
+                if (actif) Task.Run(() => { try { Nuage.Appeler("POST", "/direct", new Dictionary<string, object> { { "jeton", j }, { "fin", true } }); } catch { } });
+                FermerDirect();
+                if (serveur == p && jeton == j) { directEtat = "relais"; directRaison = "coupee"; EnvoyerEtat(); }
+                return;
+            }
             directEtat = actif ? "actif" : "relais";
             directRaison = raison;
             Journal(actif ? "[Appli] Connexion directe : les joueurs Java arrivent sur ce PC sans détour."
@@ -6409,6 +6430,7 @@ namespace SurvieGifi
                 Journal("[Appli] Connexion directe coupée : les joueurs Java repassent par le chemin habituel.");
             }
             else if (!actif && directEtat != "") { directEtat = "relais"; directRaison = "coupee"; }
+            else if (actif && directEtat == "relais" && directRaison == "coupee") directRaison = "relance";
             EnvoyerEtat();
         }
 
