@@ -1096,8 +1096,8 @@ namespace SurvieGifi
                 case "coupee": return "tu l'as coupée";
                 case "relance": return "réglé : elle se fera au prochain lancement du serveur";
                 case "pas-de-dns": return "l'adresse de ce serveur est faite à la main";
-                case "garde": return "le plugin Cloudex du serveur n'a pas démarré sa garde à l'entrée";
-                default: return "l'adresse n'a pas pu changer (" + raison + ")";
+                case "garde": return "le serveur n'était pas encore prêt pour ça, Cloudex le prépare pour la prochaine fois";
+                default: return "un petit souci passager (" + raison + "), Cloudex réessaiera";
             }
         }
     }
@@ -4760,7 +4760,15 @@ namespace SurvieGifi
             {
                 if (!ConnexionDirecte.Voulue) { directEtat = "relais"; directRaison = "coupee"; }
                 else if (!(bool)(parefeuJava = ConnexionDirecte.ParefeuPret(false))) { directEtat = "parefeu"; directRaison = "parefeu"; }
-                else directPrevu = true;
+                else
+                {
+                    // La garde à l'entrée vient du plugin Cloudex : posé même sur un serveur sans autres
+                    // plugins (serveur d'essai). Sans lui, Paper reste sur 127.0.0.1.
+                    try { if (PluginCloudex.Installer(Ici.Dossier, true)) Journal("[Appli] Plugin Cloudex mis dans le serveur (garde de la connexion directe)."); }
+                    catch (Exception ex) { Journal("[Appli] Plugin Cloudex pas installé : " + ex.Message); }
+                    if (File.Exists(Path.Combine(Ici.Dossier, PluginCloudex.Fichier))) directPrevu = true;
+                    else { directEtat = "relais"; directRaison = "garde"; }
+                }
             }
             if (directEtape != null)
             {

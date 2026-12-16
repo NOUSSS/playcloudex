@@ -1510,13 +1510,15 @@ namespace SurvieGifi
         }
 
         // Met le plugin de cette version de l'appli dans le serveur. true : fichier posé ou remplacé.
-        public static bool Installer(string dossier)
+        // toujours : même sur un serveur que l'appli ne tient pas à jour (connexion directe : la garde).
+        public static bool Installer(string dossier, bool toujours = false)
         {
-            if (!Plugins.AMettreAJour(dossier)) return false;
+            if (!toujours && !Plugins.AMettreAJour(dossier)) return false;
             byte[] jar = Jar();
             if (jar == null) return false;
             string chemin = Path.Combine(dossier, Fichier.Replace('\\', Path.DirectorySeparatorChar));
             if (File.Exists(chemin) && File.ReadAllBytes(chemin).SequenceEqual(jar)) return false;
+            Directory.CreateDirectory(Path.GetDirectoryName(chemin));
             File.WriteAllBytes(chemin + ".tmp", jar);
             if (File.Exists(chemin)) File.Delete(chemin);
             File.Move(chemin + ".tmp", chemin);

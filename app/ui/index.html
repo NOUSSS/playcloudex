@@ -496,6 +496,9 @@
   .etapes .info { grid-column: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; font-size: var(--t1); line-height: 16px;
     color: var(--texte-2); user-select: text; overflow-wrap: anywhere; }
   .etapes .info .err { color: var(--erreur); }
+  /* Connexion sans détour pas possible cette fois : rien de grave, pas de rouge. */
+  .etapes li.passe { color: var(--texte-2); }
+  .etapes .info .bof { color: var(--texte-2); }
   .etapes .info .prog { width: 100%; margin: 0; }
   .fin { display: flex; flex-direction: column; gap: 4px; margin-bottom: 16px; }
   .fin .k { font-size: var(--t1); line-height: 16px; font-weight: 500; color: var(--texte-2); }
@@ -1757,14 +1760,16 @@
       // Raté seulement quand l'appli le dit (chemin habituel gardé, ou Windows qui refuse) ; sinon
       // l'étape en cours tourne, comme à la création d'un serveur.
       const rate = n === i && (d.etat === "relais" || d.etat === "parefeu");
-      li.className = n < i ? "fait" : n === i ? (rate ? "rate" : "encours") : "";
+      li.className = n < i ? "fait" : n === i ? (rate ? "passe" : "encours") : "";
       li.innerHTML = '<span class="marque">' + (n < i ? '<svg width="14" height="14"><use href="#i-check"/></svg>'
         : n === i && !rate ? '<svg class="spin" width="14" height="14"><use href="#i-spin"/></svg>' : "<i></i>") + "</span><span></span>";
       li.lastChild.textContent = libelle;
-      if (rate && d.texte) { const info = document.createElement("div"); info.className = "info"; info.innerHTML = '<span class="err"></span>'; info.firstChild.textContent = "Pas possible : " + d.texte + ". Tes potes passent par le chemin habituel."; li.append(info); }
+      if (rate && d.texte) { const info = document.createElement("div"); info.className = "info"; info.innerHTML = '<span class="bof"></span>'; info.firstChild.textContent = "Pas cette fois : " + d.texte + "."; li.append(info); }
       liste.append(li);
     });
+    const passe = d.etat === "relais" || d.etat === "parefeu";
     $("directNote").textContent = d.etape === "fini" ? "C’est fait : tes potes arrivent sur ton PC sans détour, à la même adresse."
+      : passe ? "Ton serveur marche quand même : tes potes jouent à la même adresse, avec juste un peu plus de délai. Cloudex réessaiera tout seul."
       : "Tes potes peuvent déjà jouer pendant ce temps.";
     $("directFermer").textContent = d.etape === "fini" || d.etat === "relais" || d.etat === "parefeu" ? "OK" : "Fermer";
   }
