@@ -2574,8 +2574,10 @@ namespace SurvieGifi
             catch (Exception ex) { Journal("[Appli] Choix non envoyé : " + ex.Message); }
         }
 
-        // Toutes les 5 minutes, l'appli se signale au relais pour chaque serveur Minecraft de la liste :
-        // un pseudo qui se connecte depuis la même connexion internet entre sans demande.
+        // Toutes les 5 minutes, l'appli se signale pour chaque serveur de la liste (sauf Sons of the
+        // Forest). Minecraft : par le relais aussi, et un pseudo qui se connecte depuis la même connexion
+        // internet entre sans demande. Le site reconnaît cette connexion (repères sans code, menu
+        // « Mes serveurs ») ; Palworld s'arrête au jeton, qui suffit pour ça.
         async void SignalerAuRelais()
         {
             if (accesEnCours || apercu) return;
@@ -2583,12 +2585,13 @@ namespace SurvieGifi
             prochainSignalAcces = DateTime.Now.AddMinutes(5);
             try
             {
-                foreach (var s in MesServeurs.Liste.Where(x => !x.Sotf && !x.Palworld).ToList())
+                foreach (var s in MesServeurs.Liste.Where(x => !x.Sotf).ToList())
                 {
                     try
                     {
                         string pseudo = moi.Pseudo;
                         var r = await Task.Run(() => Nuage.Appeler("POST", "/acces/jeton", new Dictionary<string, object> { { "pseudo", pseudo } }, null, null, 15000, s.Code));
+                        if (s.Palworld) continue;
                         string jetonIci = Json.Texte(r.Donnees, "jeton"), hote = Json.Texte(r.Donnees, "hote");
                         int port = (int)Json.Nombre(r.Donnees, "port");
                         if (r.Code != 200 || string.IsNullOrEmpty(jetonIci) || string.IsNullOrEmpty(hote) || port <= 0) continue;
