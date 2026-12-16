@@ -795,6 +795,7 @@ async function routesSite(req, env, url) {
   if (!(await cleEgale(req.headers.get("x-site-cle"), env.CLE_SITE))) return json({ erreur: "site" }, 403);
   const ip = req.headers.get("x-ip-visiteur") || "";
   const registre = await lireRegistre(env);
+  if (url.pathname === "/site/mes-serveurs" && req.method === "GET") return mesServeurs(env, registre, ip);
   let id, corps = null;
   if (url.pathname === "/site/reconnu" && req.method === "GET") id = url.searchParams.get("id");
   else if (url.pathname === "/site/reperes" && req.method === "POST") { corps = await req.json().catch(() => ({})); id = corps.id; }
@@ -808,6 +809,42 @@ async function routesSite(req, env, url) {
   if (url.pathname === "/site/reconnu") return json({ reconnu });
   if (!reconnu) return json({ ok: false, erreur: "code" }, 403);
   return routeReperes(new Request(req.url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corps) }), env, id, registre);
+}
+
+// « Mes serveurs » du site : les serveurs publics où cette connexion est reconnue (comme pour les
+// repères), avec de quoi les montrer dans le menu : qui héberge, qui joue, dernière partie. Un
+// Coordinateur par serveur, en parallèle ; un serveur qui ne répond pas est laissé de côté.
+async function mesServeurs(env, registre, ip) {
+  if (!ipValide(ip)) return json({ serveurs: [] });
+  const ids = Object.keys(registre.serveurs || {}).filter((id) => serveurPublic(registre, id)).slice(0, 60);
+  const liste = await Promise.all(ids.map(async (id) => {
+    try {
+      const s = registre.serveurs[id];
+      const r = await env.COORD.get(env.COORD.idFromName(id)).fetch(new Request("https://coordinateur/acces/mien", {
+        method: "POST", headers: { "x-salon": id, "content-type": "application/json" }, body: JSON.stringify({ ip }),
+      }));
+      const v = await r.json().catch(() => ({}));
+      if (!v.reconnu || !v.vue) return null;
+      const h = v.vue.hebergeur;
+      return {
+        id, nom: s.nom, jeu: s.jeu || "minecraft",
+        hebergeur: h ? {
+          pseudo: texteCourt(h.pseudo, 40), etat: texteCourt(h.etat, 20), depuis: nombreOuNull(h.depuis),
+          muet: Number.isFinite(h.signal) && v.vue.maintenant - h.signal > HOTE_MUET,
+          joueurs: Array.isArray(h.joueurs) ? h.joueurs.slice(0, 20).map((j) => texteCourt(j, 40)) : [],
+        } : null,
+        majMonde: nombreOuNull(v.vue.majMonde), parQui: texteCourt(v.vue.parQui, 40),
+      };
+    } catch (e) { return null; }
+  }));
+  return json({ maintenant: Date.now(), serveurs: liste.filter(Boolean) });
+}
+
+// Une appli avec le code vue sur cette connexion, ou un joueur accepté depuis là.
+function connexionReconnue(a, ipVisiteur) {
+  const ip = prefixeIp(ipVisiteur);
+  const connues = [...Object.keys(a.applis), ...Object.values(a.joueurs).flatMap((j) => Object.keys(j.ips || {}))];
+  return !!ip && connues.some((x) => prefixeIp(x) === ip);
 }
 
 // Même connexion : même IPv4, ou même /64 en IPv6 (adresses temporaires d'un même PC).
@@ -2790,11 +2827,13 @@ export class Coordinateur {
       }
 
       // Le site demande si une IP est reconnue (routesSite) : appli vue là, ou joueur accepté depuis là.
-      case "/acces/reconnu": {
-        const ip = prefixeIp(texte(corps.ip, 45));
-        const a = s.acces;
-        const connues = [...Object.keys(a.applis), ...Object.values(a.joueurs).flatMap((j) => Object.keys(j.ips || {}))];
-        return json({ reconnu: !!ip && connues.some((x) => prefixeIp(x) === ip) });
+      case "/acces/reconnu":
+        return json({ reconnu: connexionReconnue(s.acces, texte(corps.ip, 45)) });
+
+      // « Mes serveurs » du site (mesServeurs) : reconnu comme ci-dessus, et l'état du serveur s'il l'est.
+      case "/acces/mien": {
+        const reconnu = connexionReconnue(s.acces, texte(corps.ip, 45));
+        return json({ reconnu, vue: reconnu ? this.vue(s) : null });
       }
 
       // L'appli demande un jeton pour se signaler par le relais (voir /relais/ici). L'IP qui la porte

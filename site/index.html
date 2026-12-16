@@ -328,6 +328,40 @@
     .secoue { animation: none; }
   }
   @keyframes fondu { from { opacity: 0; } }
+  /* « Mes serveurs » : menu de la barre, les serveurs où cette connexion est reconnue (appli Cloudex
+     vue ici). Caché tant que la liste est vide. Copie identique dans index.html et serveur.html. */
+  .ms { position: relative; flex: none; }
+  .ms > button { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border-radius: 4px; border: 2px solid var(--bord); background: var(--survol); color: var(--texte); font: inherit; font-weight: 700; font-size: 15px; cursor: pointer; white-space: nowrap; }
+  .ms > button:hover { border-color: var(--texte-3); }
+  .ms-pile { display: inline-flex; }
+  .ms-pile svg { width: 11px; height: 15px; margin-right: -2px; }
+  .ms-fleche { width: 10px; height: 10px; transition: transform .15s; }
+  .ms > button[aria-expanded="true"] .ms-fleche { transform: rotate(180deg); }
+  .ms-cle { overflow: visible; color: var(--c); }
+  .ms-cle path, .ms-cle circle { stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+  .ms-cle path { fill: currentColor; }
+  .ms-cle circle { fill: var(--puits); }
+  .ms-cle.ms-vide path { fill: none; }
+  .ms-cle.ms-vide circle { fill: none; }
+  .ms-panneau { position: absolute; right: 0; top: calc(100% + 10px); width: 380px; max-height: calc(100vh - 100px); overflow-y: auto; background: var(--mur); border: 2px solid var(--bord); border-radius: 8px; box-shadow: 0 24px 48px rgba(0, 0, 0, .5); padding: 8px; z-index: 20; text-align: left; }
+  .ms-panneau h2 { margin: 0; font-size: 13px; line-height: 18px; font-weight: 700; color: var(--texte-2); padding: 6px 8px 8px; }
+  .ms-ligne { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px; border-radius: 6px; text-decoration: none; color: var(--texte); }
+  .ms-ligne:hover, .ms-ligne:focus-visible { background: var(--survol); }
+  .ms-ligne[aria-current] { background: color-mix(in srgb, var(--survol) 60%, var(--bord)); }
+  .ms-ligne img { width: 36px; height: 36px; border-radius: 4px; image-rendering: pixelated; background: var(--puits); }
+  .ms-ligne b { display: flex; align-items: center; gap: 7px; min-width: 0; font-weight: 700; font-size: 15px; line-height: 20px; }
+  .ms-ligne b span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ms-ligne b svg { width: 11px; height: 15px; flex: none; }
+  .ms-ligne small { display: block; margin-top: 2px; color: var(--texte-3); font-size: 13px; line-height: 18px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ms-ligne small .ms-vert { color: var(--ok); font-weight: 700; }
+  .ms-tetes { display: flex; align-items: center; gap: 3px; color: var(--texte-2); font-size: 13px; font-weight: 600; }
+  .ms-tetes img { width: 20px; height: 20px; border-radius: 2px; background: none; }
+  @media (max-width: 719px) {
+    .ms > button { padding: 0 10px; }
+    .ms-panneau { position: fixed; left: 8px; right: 8px; width: auto; max-height: calc(100vh - 90px); }
+  }
+  /* Téléphone : avec « Mes serveurs », le bouton Télécharger laisse la place (l'appli est déjà là). */
+  @media (max-width: 719px) { .ms-oui .haut nav { display: none; } .ms { margin-left: auto; } }
 </style>
 <script>if ("IntersectionObserver" in window) document.documentElement.classList.add("anime");</script>
 </head>
@@ -377,6 +411,10 @@
         <li><a class="bouton principal" href="#acces" data-vers-code>Télécharger</a></li>
       </ul>
     </nav>
+    <div class="ms" id="mesServeurs" hidden>
+      <button type="button" aria-expanded="false" aria-controls="mesServeursListe"><span class="ms-pile" aria-hidden="true"></span><span class="ms-texte">Mes serveurs</span><svg class="ms-fleche" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+      <div class="ms-panneau" id="mesServeursListe" hidden><h2>Mes serveurs</h2><div class="ms-lignes"></div></div>
+    </div>
   </div>
 </header>
 
@@ -778,6 +816,94 @@
       telecharger.disabled = false; telecharger.classList.remove("occupe"); telecharger.removeAttribute("aria-busy"); telecharger.textContent = "Télécharger Cloudex";
     }
   });
+})();
+</script>
+<script>
+// « Mes serveurs » : menu de la barre. Le site demande au Worker des serveurs ceux où cette connexion
+// est reconnue (/api/mes-serveurs : appli Cloudex vue ici, ou joueur accepté depuis là). Rien dans
+// l'appli (?appli) : elle a sa propre liste. Copie identique dans index.html et serveur.html.
+(() => {
+  const menu = document.getElementById("mesServeurs");
+  if (!menu || /[?&]appli(=|&|$)/.test(location.search)) return;
+  const bouton = menu.querySelector("button"), panneau = menu.querySelector(".ms-panneau"), lignes = menu.querySelector(".ms-lignes");
+  const NS = "http://www.w3.org/2000/svg", nb = " ";
+  // Couleur de clé d'un serveur, comme dans l'appli (couleurCle) : orange pour Survie Lagon.
+  const COULEURS = ["#f0682a", "#4a8af0", "#2d9b5a", "#f2c12e", "#e8659b", "#9b7cf0", "#2fb3b3"];
+  const couleur = (id) => COULEURS[id === "principal" ? 0 : [...id].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 7) % COULEURS.length];
+  // À l'adresse d'un serveur (par le VPS), les liens mènent au site.
+  const h = location.hostname, base = /\.cloudex\.com$/.test(h) && h !== "cloudex.exemple.com" ? "https://cloudex.exemple.com" : "";
+  const ici = (document.querySelector("meta[name=cloudex-serveur]") || {}).content || null;
+  const cle = (s) => {
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 16 22"); svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("class", "ms-cle" + (s.hebergeur ? "" : " ms-vide")); svg.style.setProperty("--c", couleur(s.id));
+    svg.innerHTML = '<path d="M8 1.5 14.5 6v12.5a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2V6Z"/><circle cx="8" cy="7.4" r="2.2"/>';
+    return svg;
+  };
+  const el = (tag, classe, texte) => { const n = document.createElement(tag); if (classe) n.className = classe; if (texte != null) n.textContent = texte; return n; };
+  const relatif = new Intl.RelativeTimeFormat("fr", { numeric: "auto" });
+  const ilYa = (t, m) => {
+    const s = Math.round((t - m) / 1000), a = Math.abs(s);
+    if (a < 3600) return relatif.format(Math.round(s / 60), "minute");
+    if (a < 86400) return relatif.format(Math.round(s / 3600), "hour");
+    return relatif.format(Math.round(s / 86400), "day");
+  };
+  const duree = (ms) => { const m = Math.max(0, Math.floor(ms / 60000)), hh = Math.floor(m / 60); return hh ? hh + nb + "h" + nb + String(m % 60).padStart(2, "0") : m + nb + "min"; };
+  const enLigne = (s) => s.hebergeur && s.hebergeur.etat === "enligne" && !s.hebergeur.muet;
+  function etat(s, m) {
+    const x = s.hebergeur, p = el("small");
+    if (x && x.muet) p.textContent = "Chez " + x.pseudo + " · ne répond plus";
+    else if (enLigne(s)) { p.append(el("span", "ms-vert", "En ligne"), " chez " + x.pseudo + (x.depuis ? " · " + duree(m - x.depuis) : "")); }
+    else if (x) p.textContent = "Démarre chez " + x.pseudo;
+    else p.textContent = "Éteint" + (s.majMonde ? " · joué " + ilYa(s.majMonde, m) + (s.parQui ? " chez " + s.parQui : "") : "");
+    return p;
+  }
+  function icone(s) {
+    const img = el("img"), repli = "/api/icone?nom=Grass_Block";
+    img.alt = ""; img.width = img.height = 36; img.loading = "lazy";
+    img.addEventListener("error", () => { if (!img.src.endsWith(repli)) img.src = repli; });
+    img.src = s.jeu === "palworld" ? "/api/pal?id=SheepBall" : s.jeu === "minecraft" ? "/api/icone-serveur?id=" + encodeURIComponent(s.id) : repli;
+    return img;
+  }
+  function tetes(s) {
+    const t = el("span", "ms-tetes"), joueurs = enLigne(s) ? s.hebergeur.joueurs : [];
+    if (s.jeu !== "minecraft") { if (joueurs.length) t.textContent = joueurs.length + nb + "joueur" + (joueurs.length > 1 ? "s" : ""); return t; }
+    for (const p of joueurs.slice(0, 3)) {
+      const img = el("img"); img.alt = p; img.title = p; img.width = img.height = 20;
+      img.src = "https://mc-heads.net/avatar/" + encodeURIComponent(/^\./.test(p) ? "MHF_Steve" : p) + "/20";
+      t.append(img);
+    }
+    if (joueurs.length > 3) t.append("+" + (joueurs.length - 3));
+    return t;
+  }
+  function remplir(d) {
+    const m = d.maintenant || Date.now();
+    const liste = d.serveurs.slice().sort((a, b) => (enLigne(b) - enLigne(a)) || ((b.majMonde || 0) - (a.majMonde || 0)));
+    const pile = menu.querySelector(".ms-pile");
+    pile.replaceChildren(...liste.slice(0, 4).map(cle));
+    lignes.replaceChildren(...liste.map((s) => {
+      const a = el("a", "ms-ligne"); a.href = base + "/" + s.id;
+      if (s.id === ici) a.setAttribute("aria-current", "page");
+      const nom = el("b"); nom.append(cle(s), el("span", null, s.nom || s.id));
+      const texte = el("div"); texte.append(nom, etat(s, m));
+      a.append(icone(s), texte, tetes(s));
+      return a;
+    }));
+    menu.hidden = !liste.length;
+    document.documentElement.classList.toggle("ms-oui", !!liste.length);
+  }
+  const charger = () => fetch("/api/mes-serveurs").then((r) => r.json()).then((d) => { if (d && Array.isArray(d.serveurs)) remplir(d); }).catch(() => {});
+  const ouvrir = (oui) => {
+    bouton.setAttribute("aria-expanded", String(oui)); panneau.hidden = !oui;
+    if (!oui) return;
+    // Téléphone : le panneau prend la largeur de l'écran, juste sous la barre du haut.
+    panneau.style.top = matchMedia("(max-width: 719px)").matches ? menu.closest("header").getBoundingClientRect().bottom + 6 + "px" : "";
+    charger();
+  };
+  bouton.addEventListener("click", () => ouvrir(panneau.hidden));
+  document.addEventListener("click", (e) => { if (!panneau.hidden && !menu.contains(e.target)) ouvrir(false); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !panneau.hidden) { ouvrir(false); bouton.focus(); } });
+  charger();
 })();
 </script>
 </body>

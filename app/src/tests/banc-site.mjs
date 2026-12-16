@@ -104,7 +104,8 @@ function nbtEnc(racine) {
 let r = await site("/petit-bois");
 verifie("page /<id> servie, CSP avec mc-heads.net", r.statut === 200 && r.t === "<page pageServeur>" && /img-src 'self' data: https:\/\/mc-heads\.net/.test(r.r.headers.get("content-security-policy")), r.statut);
 r = await site("/");
-verifie("landing inchangée", r.t === "<page page>" && !/mc-heads/.test(r.r.headers.get("content-security-policy")), r.t);
+// La landing n'admet que mc-heads.net en plus (têtes du menu « Mes serveurs »), ni mcasset ni iframe.
+verifie("landing inchangée", r.t === "<page page>" && /img-src 'self' data: https:\/\/mc-heads\.net;/.test(r.r.headers.get("content-security-policy")) && /frame-ancestors 'none'/.test(r.r.headers.get("content-security-policy")), r.t);
 r = await site("/Pas_un_id");
 verifie("chemin qui n'est pas un id : 404", r.statut === 404, r.statut);
 r = await site("/api/serveur?id=inconnu");

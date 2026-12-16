@@ -40,7 +40,8 @@ const CSP_SERVEUR = CSP.replace("img-src 'self' data:", "img-src 'self' data: ht
 const ENTETES_PAGE = {
   "Content-Type": "text/html; charset=utf-8",
   "Cache-Control": "public, max-age=300",
-  "Content-Security-Policy": CSP,
+  // Têtes des joueurs du menu « Mes serveurs » chez mc-heads.net, comme sur la page d'un serveur.
+  "Content-Security-Policy": CSP.replace("img-src 'self' data:", "img-src 'self' data: https://mc-heads.net"),
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   // Toujours en HTTPS (le code d'invitation et celui d'un serveur se tapent sur ces pages).
@@ -335,6 +336,20 @@ async function droitReperes(req, env, url) {
   }
 }
 
+// « Mes serveurs » (menu de la barre, sur l'accueil et les pages des serveurs) : ceux où la connexion
+// du visiteur est reconnue, comme pour les repères (appli Cloudex vue sur cette connexion, ou joueur
+// accepté depuis là). Rien sans le secret CLE_SITE : liste vide, et le menu ne s'affiche pas.
+async function mesServeurs(req, env) {
+  if (!env.CLE_SITE) return json({ serveurs: [] });
+  try {
+    const r = await env.JEU.fetch(new Request("https://survie-gifi/site/mes-serveurs", { headers: { "x-site-cle": env.CLE_SITE, "x-ip-visiteur": ipVisiteur(req) } }));
+    const j = await r.json().catch(() => ({}));
+    return json({ maintenant: j.maintenant || Date.now(), serveurs: Array.isArray(j.serveurs) ? j.serveurs : [] });
+  } catch (e) {
+    return json({ serveurs: [] });
+  }
+}
+
 async function api(req, env, url) {
   if (url.pathname === "/api/reperes" && req.method === "POST") return reperes(req, env, url);
   if (url.pathname === "/api/reperes/droit" && req.method === "GET") return droitReperes(req, env, url);
@@ -350,6 +365,7 @@ async function api(req, env, url) {
     const { success } = await env.LIMITE_TABLEAU.limit({ key: ipVisiteur(req) });
     if (!success) return json({ erreur: "trop" }, 429);
   }
+  if (url.pathname === "/api/mes-serveurs") return mesServeurs(req, env);
   // Caddy demande s'il peut faire un certificat pour ce nom : oui si c'est l'adresse d'un serveur.
   if (url.pathname === "/api/domaine") {
     try {
