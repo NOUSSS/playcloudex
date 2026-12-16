@@ -32,10 +32,9 @@
   };
   if (params.has("jeux")) autres.pal = { hebergeur: { pseudo: "Tom", etat: "enligne" }, joueurs: ["Tom", "Léa"], depuis: maintenant() - 40 * 60000 };
   const vide = params.has("vide");
-  // ?direct=actif|parefeu|upnp|coupee : connexion directe chez l'hôte ; ?vd=A|B : maquette.
+  // ?direct=actif|parefeu|upnp|coupee : connexion directe chez l'hôte.
   let direct = params.get("direct");
   let reglageDirect = false;
-  window.varianteDirect = params.get("vd") || "A";
   const textesDirect = { upnp: "ta box n’ouvre pas de port toute seule (UPnP coupé)", coupee: "tu l’as coupée" };
   let souci = params.has("souci");   // ?souci=antivirus : souci que « Corriger » règle
   let correction = false;
