@@ -1790,7 +1790,7 @@
     // Choix A de nouss (16/12/2026) : un bandeau seulement quand il faut agir, rien quand ça marche.
     const d = e.direct;
     if (d && d.etat === "parefeu")
-      liste.push(bandeau("info", "<b>Moins de délai pour tes potes :</b> ils peuvent arriver sur ton PC sans détour. Windows doit d’abord laisser entrer Minecraft.",
+      liste.push(bandeau("info", "<b>Moins de délai pour tes potes :</b> ils peuvent arriver sur ton PC sans détour. Windows doit d’abord laisser entrer " + (e.serveur && e.serveur.jeu === "palworld" ? "Palworld" : "Minecraft") + ".",
         [{ texte: "Autoriser", style: "vert", enCours: !!d.reglage, action: (b) => { charger(b, true); envoyer({ action: "directParefeu" }); } }]));
     // Qui peut entrer : chaque demande, avec la tête du joueur (les trois plus récentes, le reste dans le texte).
     const demandes = (e.acces && e.acces.demandes) || [];

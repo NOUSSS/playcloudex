@@ -72,7 +72,7 @@ namespace SurvieGifi
             var methodes = new List<KeyValuePair<string, Func<Ouverture>>>();
             if (passerelle != null)
             {
-                methodes.Add(new KeyValuePair<string, Func<Ouverture>>("UPnP", () => OuvrirUpnp(proto, externe, interne, ipLocale, passerelle)));
+                methodes.Add(new KeyValuePair<string, Func<Ouverture>>("UPnP", () => OuvrirUpnp(proto, externe, interne, ipLocale, passerelle, false)));
                 methodes.Add(new KeyValuePair<string, Func<Ouverture>>("PCP", () => OuvrirPcp(proto, externe, interne, ipLocale, passerelle, null)));
                 methodes.Add(new KeyValuePair<string, Func<Ouverture>>("NAT-PMP", () => OuvrirPmp(proto, externe, interne, ipLocale, passerelle)));
             }
@@ -116,7 +116,7 @@ namespace SurvieGifi
                 case "main": return o;   // redirection faite à la main par l'hôte : on n'y touche pas
                 case "pcp": return OuvrirPcp(o.Proto, o.Externe, o.Interne, o.IpLocale, o.Passerelle, o.Nonce);
                 case "nat-pmp": return OuvrirPmp(o.Proto, o.Externe, o.Interne, o.IpLocale, o.Passerelle);
-                default: return OuvrirUpnp(o.Proto, o.Externe, o.Interne, o.IpLocale, o.Passerelle);
+                default: return OuvrirUpnp(o.Proto, o.Externe, o.Interne, o.IpLocale, o.Passerelle, true);
             }
         }
 
@@ -274,7 +274,9 @@ namespace SurvieGifi
             catch (ErreurUpnp) { return null; }   // 714 : pas d'entrée (certaines box répondent 402 ou 501)
         }
 
-        static Ouverture OuvrirUpnp(string proto, int externe, int interne, string ipLocale, string passerelle)
+        // renouvellement : la redirection est la nôtre, quelle que soit la description que la box rend
+        // (certaines la tronquent ou la perdent).
+        static Ouverture OuvrirUpnp(string proto, int externe, int interne, string ipLocale, string passerelle, bool renouvellement)
         {
             var adresses = Chercher(ipLocale, passerelle);
             if (adresses.Count == 0) throw new Exception("pas de réponse à la recherche");
@@ -305,7 +307,7 @@ namespace SurvieGifi
                         var deja = EntreeUpnp(controle, service, proto, externe);
                         if (deja != null && deja[0] != "" && deja[0] != ipLocale) throw new InvalidOperationException("port-pris");
                         // Redirection faite à la main vers ce PC : on s'en sert sans la remplacer ni l'effacer.
-                        if (deja != null && deja[0] == ipLocale && deja[1] != Description)
+                        if (!renouvellement && deja != null && deja[0] == ipLocale && deja[1] != Description)
                             return new Ouverture { Methode = "main", Proto = proto, Externe = externe, Interne = interne, IpLocale = ipLocale,
                                 Passerelle = passerelle, IpExterne = ip };
                         Action<string> ajouter = duree => Soap(controle, service, "AddPortMapping", "NewRemoteHost", "", "NewExternalPort", externe.ToString(),

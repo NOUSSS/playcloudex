@@ -796,9 +796,9 @@ async function noterConsole(env, id, pseudo) {
 // ------------------------------------------------------------------ relais (aiguilleur du VPS)
 
 // Le serveur dont l'emplacement du relais a ce port Java public ({ id, s }), ou null.
-function serveurDuPortRelais(registre, port) {
+function serveurDuPortRelais(registre, port, sorte = "java") {
   const emplacements = (registre.relais && registre.relais.emplacements) || {};
-  const nom = Object.keys(emplacements).find((e) => emplacements[e].java === port);
+  const nom = Object.keys(emplacements).find((e) => emplacements[e][sorte] === port);
   const id = nom && Object.keys(registre.serveurs).find((i) => registre.serveurs[i].relais === nom);
   return id ? { id, s: registre.serveurs[id] } : null;
 }
@@ -817,7 +817,7 @@ function etatRelais(v) {
 }
 
 async function routesRelais(req, env, url) {
-  if (url.pathname === "/relais/entree" || url.pathname === "/relais/ici") return routesGarde(req, env, url);
+  if (url.pathname === "/relais/entree" || url.pathname === "/relais/ici" || url.pathname === "/relais/sonde") return routesGarde(req, env, url);
   let port, pseudo;
   if (url.pathname === "/relais/etat" && req.method === "GET") port = Number(url.searchParams.get("port"));
   else if (url.pathname === "/relais/envie" && req.method === "POST") {
@@ -854,6 +854,11 @@ async function routesGarde(req, env, url) {
     const m = /^([a-z0-9-]{1,40})\.[0-9a-f]{32}$/.exec(String(corps.jeton || ""));
     if (!m || !propre(registre.serveurs, m[1])) return json({ ok: false }, 404);
     id = m[1];
+  } else if (url.pathname === "/relais/sonde") {
+    // Sonde UDP envoyée par l'aiguilleur : seule cette IP pourra servir de connexion directe UDP.
+    const trouve = portValide(corps.port) && serveurDuPortRelais(registre, corps.port, "bedrock");
+    if (!trouve) return json({ erreur: "absent" }, 404);
+    id = trouve.id;
   } else {
     if (!portValide(corps.port)) return json({ erreur: "port" }, 400);
     if (typeof corps.pseudo !== "string" || !/^[A-Za-z0-9_]{1,16}$/.test(corps.pseudo) || !cleSure(corps.pseudo)) return json({ erreur: "pseudo" }, 400);
@@ -2845,6 +2850,9 @@ export class Coordinateur {
       const r = await synchroDns(this.env, d.salon, null);
       if (r.ok || r.erreur === "pas-de-dns") { this.s.direct = null; await this.sauver(); return; }
     } catch (e) {}
+    // Noté « à défaire » : l'alarme ne fait plus que réessayer, et /dns ne revise plus la box.
+    d.aDefaire = true;
+    await this.sauver();
     await this.ctx.storage.setAlarm(Date.now() + 60 * 1000);
   }
 
@@ -2856,9 +2864,10 @@ export class Coordinateur {
     const s = await this.charger();
     if (!s.direct) return;
     const v = s.verrou;
-    if (v && v.jeton === s.direct.jeton && Date.now() - v.signal <= HOTE_MUET) {
+    if (!s.direct.aDefaire && v && v.jeton === s.direct.jeton && Date.now() - v.signal <= HOTE_MUET) {
       const d = s.direct;
-      // UDP (Palworld) : pas de test d'ici ; l'appli redemande le port à sa box et refait la sonde.
+      // UDP (Palworld) : pas de test d'ici ; l'appli redemande le port à sa box toutes les quelques
+      // minutes et ne garde le direct que tant qu'elle l'obtient.
       const repond = d.udp || await joignable(d.ip, d.port).catch(() => false);
       if (this.s.direct !== d) return;   // fini pendant la vérification
       d.rates = repond ? 0 : (d.rates || 0) + 1;
@@ -2926,6 +2935,7 @@ export class Coordinateur {
         if (!ip) return refus("ip");
         // UDP (Palworld) : le Worker ne sait pas le tester ; l'appli l'a vérifié avec la sonde du relais.
         const udp = corps.udp === true;
+        if (udp && !(s.sonde && s.sonde.ip === ip && t - s.sonde.quand < 10 * 60 * 1000)) return refus("injoignable");
         if (!udp && !(await joignable(ip, port))) return refus("injoignable");
         let r;
         try { r = await synchroDns(this.env, salon, { ip, port, udp }); }
@@ -2948,7 +2958,7 @@ export class Coordinateur {
 
       // Pour synchroDns (route /dns) : la cible de la connexion directe en cours.
       case "/direct/cible":
-        return json({ direct: s.direct ? { ip: s.direct.ip, port: s.direct.port, udp: !!s.direct.udp } : null });
+        return json({ direct: s.direct && !s.direct.aDefaire ? { ip: s.direct.ip, port: s.direct.port, udp: !!s.direct.udp } : null });
 
       // Par le relais (routesGarde) : un joueur Java se connecte.
       case "/relais/entree": {
@@ -2956,6 +2966,13 @@ export class Coordinateur {
         await this.sauver();
         return json(r);
       }
+
+      // Par le relais (routesGarde) : l'aiguilleur envoie une sonde UDP à cette IP. /direct en UDP
+      // (Palworld), que le Worker ne peut pas tester, n'accepte que cette IP, dans les 10 minutes.
+      case "/relais/sonde":
+        s.sonde = { ip: texte(corps.ip, 45), quand: t };
+        await this.sauver();
+        return json({ ok: true });
 
       // Par le relais (routesGarde) : une appli avec le code s'est signalée depuis cette connexion.
       case "/relais/ici": {

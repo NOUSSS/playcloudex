@@ -827,7 +827,8 @@ namespace SurvieGifi
         }
     }
 
-    // Connexion directe (15/12/2026) : les joueurs Java arrivent sur ce PC sans passer par le relais.
+    // Connexion directe (15/12/2026, par défaut depuis le 16/12) : les joueurs arrivent sur ce PC sans passer
+    // par le relais (Java : SRV vers j-<nom> ; Palworld : <nom> lui-même), le relais restant en secours.
     // L'appli ouvre le port de l'emplacement sur la box (UPnP, intégré à Windows) vers Paper, puis le
     // Worker vérifie de l'extérieur que Minecraft y répond et fait viser la box par le SRV de l'adresse
     // (route /direct). Le relais reste branché : au moindre souci, rien ne change pour les joueurs.
@@ -5152,6 +5153,8 @@ namespace SurvieGifi
             catch (Exception ex)
             {
                 Journal("[Appli] Le serveur dédié Palworld n'a pas pu démarrer : " + ex.Message);
+                FermerDirect();
+                directPrevu = false;
                 synchro.EnvoiEnAttente = false;
                 synchro.SauverEtat();
                 var t = Liberer(false);
@@ -6552,7 +6555,11 @@ namespace SurvieGifi
                 hoteRelais = Json.Texte(r, "hote");
             }
             catch { }
-            if (externe <= 0 || portJava <= 0 || string.IsNullOrEmpty(hoteRelais)) return;
+            if (externe <= 0 || portJava <= 0 || string.IsNullOrEmpty(hoteRelais))
+            {
+                if (directEtape != null) { directEtat = "relais"; directRaison = "erreur"; }
+                return;
+            }
             directEtat = "essai";
             if (directEtape != null) directEtape = "port";
             EnvoyerEtat();
@@ -6647,7 +6654,10 @@ namespace SurvieGifi
                         continue;
                     }
                     Box.Ouverture o = directOuverture;
-                    if (o == null || (DateTime.Now - renouvele).TotalSeconds < Math.Min(20 * 60, o.Duree / 2)) continue;
+                    // Palworld : pas de test depuis Internet pendant la partie ; le port redemandé souvent
+                    // tient lieu de vérification (box redémarrée, IP changée : vu en 5 minutes au plus).
+                    int periode = EstPalworld ? 5 * 60 : 20 * 60;
+                    if (o == null || (DateTime.Now - renouvele).TotalSeconds < Math.Min(periode, o.Duree / 2)) continue;
                     renouvele = DateTime.Now;
                     string avant = o.IpExterne;
                     try
@@ -6660,7 +6670,20 @@ namespace SurvieGifi
                             if (EstPalworld) EnvoyerDirectPalworld(); else EssayerDirect();
                         }
                     }
-                    catch (Exception ex) { Journal("[Appli] Connexion directe : la box n'a pas redonné le port (" + ex.Message + ")."); }
+                    catch (Exception ex)
+                    {
+                        Journal("[Appli] Connexion directe : la box n'a pas redonné le port (" + ex.Message + ").");
+                        if (EstPalworld && directOuverture == o)
+                        {
+                            // Rien ne prouve plus que la box mène ici : retour au chemin habituel.
+                            string j = jeton;
+                            if (j != null) { var t = Task.Run(() => { try { Nuage.Appeler("POST", "/direct", new Dictionary<string, object> { { "jeton", j }, { "fin", true } }); } catch { } }); }
+                            FermerDirect();
+                            directEtat = "relais";
+                            directRaison = "upnp";
+                            EnvoyerEtat();
+                        }
+                    }
                     // Arrêté ou refermé pendant le renouvellement : le port redonné ne doit pas rester.
                     if (directOuverture != o) { var t = Task.Run(() => ConnexionDirecte.Fermer(o)); }
                 }
@@ -6699,7 +6722,7 @@ namespace SurvieGifi
                 FermerDirect();
                 directEtat = "relais";
                 directRaison = "coupee";
-                Journal("[Appli] Connexion directe coupée : les joueurs Java repassent par le chemin habituel.");
+                Journal("[Appli] Connexion directe coupée : les joueurs repassent par le chemin habituel.");
             }
             else if (!actif && directEtat != "") { directEtat = "relais"; directRaison = "coupee"; }
             else if (actif && directEtat == "relais" && directRaison == "coupee") directRaison = "relance";
