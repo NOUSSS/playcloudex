@@ -21,12 +21,14 @@ const SEAU = {
 const instances = new Map();
 const env = { SEAU, ADMIN: "admin-test" };
 env.COORD = { idFromName: (n) => n, get: (id) => { if (!instances.has(id)) { const st = new Map();
-  instances.set(id, new Coordinateur({ storage: { get: async k => st.get(k), put: async (k, v) => { st.set(k, structuredClone(v)); } } }, env)); }
+  instances.set(id, new Coordinateur({ storage: { get: async k => st.get(k), put: async (k, v) => { st.set(k, structuredClone(v)); }, setAlarm: async () => {} } }, env)); }
   const o = instances.get(id); return { fetch: (r) => o.fetch(r) }; } };
 // Registre : petit-bois sur e2 (25602), monde avec usercache (Ami, Copain, .Xboxeur, Intrus banni).
 objets.set("registre/serveurs.json", JSON.stringify({
-  serveurs: { "petit-bois": { nom: "Petit Bois", code: "CODEPAL99", relais: "e2" } },
-  relais: { hote: "203.0.113.10", dns: "relais.exemple.com", port: 2333, cle: "x", emplacements: { e2: { jeton: "0".repeat(32), java: 25602, bedrock: 19202 } } },
+  serveurs: { "petit-bois": { nom: "Petit Bois", code: "CODEPAL99", relais: "e2", dns: "petit-bois.exemple.com" },
+    "monde-pal": { nom: "Monde Pal", code: "CODEPALW77", jeu: "palworld", relais: "e5", dns: "monde-pal.exemple.com" } },
+  relais: { hote: "203.0.113.10", dns: "relais.exemple.com", port: 2333, cle: "x", emplacements: {
+    e2: { jeton: "0".repeat(32), java: 25602, bedrock: 19202 }, e5: { jeton: "1".repeat(32), java: 25605, bedrock: 19205 } } },
 }));
 const h1 = "a".repeat(64), h2 = "b".repeat(64);
 objets.set("petit-bois/objets/" + h1, await gz([{ name: "Ami", uuid: "1" }, { name: "Copain", uuid: "2" }, { name: ".Xboxeur", uuid: "3" }, { name: "Intrus", uuid: "4" }]));
@@ -103,6 +105,24 @@ t = await connecter("", { nom: "cloudex-ici." + r.j.jeton, suivant: 1 });
 verifie("jeton à usage unique", t.includes('{"ok":false}'), t);
 t = await connecter("NouveauPote");
 verifie("appli vue sur cette connexion : un nouveau pseudo entre", t === "BIENVENUE", t);
+// Sonde UDP de la connexion directe : paquets vers l'IP de qui demande, port UDP d'emplacement seulement.
+{
+  const dgram = await import("node:dgram");
+  const ecoute = dgram.createSocket("udp4");
+  const recus = [];
+  ecoute.on("message", m => recus.push(m.toString()));
+  await new Promise(ok => ecoute.bind(19202, "127.0.0.1", ok));
+  const nonce = "0123456789abcdef0123456789abcdef";
+  t = await connecter("", { nom: "cloudex-sonde.19202." + nonce, suivant: 1 });
+  await new Promise(ok => setTimeout(ok, 1200));
+  verifie("sonde UDP : envoyée à qui demande", t.includes('{"ok":true}') && recus.length === 3 && recus[0] === "cloudex-sonde " + nonce, [t, recus]);
+  t = await connecter("", { nom: "cloudex-sonde.25000." + nonce, suivant: 1 });
+  verifie("sonde UDP : port hors des emplacements refusé", t.includes('{"ok":false}'), t);
+  for (let i = 0; i < 5; i++) await connecter("", { nom: "cloudex-sonde.19202." + nonce, suivant: 1 });
+  t = await connecter("", { nom: "cloudex-sonde.19202." + nonce, suivant: 1 });
+  verifie("sonde UDP : 6 par minute au plus", t.includes('{"ok":false}'), t);
+  ecoute.close();
+}
 r = await appel("/etat");
 verifie("et il est ajouté à la liste (par appli)", r.j.acces.joueurs.some(j => j.pseudo === "NouveauPote" && j.appli), r.j.acces.joueurs);
 // Refus
@@ -182,6 +202,126 @@ verifie("/public/tuile dim=constructor : 400", r.statut === 400, r);
   for (let i = 0; i < hs.length - 1 && !goutte.ferme() && Date.now() - debut < 14000; i++) { goutte.s.write(hs.subarray(i, i + 1)); await pause(2000); }
   verifie("poignée de main au compte-gouttes : coupée avant 14 s", goutte.ferme() && Date.now() - debut < 14000, Date.now() - debut);
   goutte.s.destroy();
+}
+// Connexion directe : faux DNS de Cloudflare, fausse prise du Worker vers le PC de l'hôte.
+{
+  const entrees = []; let n = 0;
+  const api = http.createServer(async (req, res) => {
+    const morceaux = []; for await (const m of req) morceaux.push(m);
+    const u = new URL(req.url, "http://x"), id = u.pathname.split("/dns_records/")[1];
+    let result = null;
+    if (req.method === "GET") result = entrees.filter((e) => e.name === u.searchParams.get("name"));
+    else if (req.method === "POST") { result = { id: "e" + ++n, ...JSON.parse(Buffer.concat(morceaux)) }; entrees.push(result); }
+    else if (req.method === "PATCH") { const e = entrees.find((x) => x.id === id); Object.assign(e, JSON.parse(Buffer.concat(morceaux))); result = e; }
+    else if (req.method === "DELETE") entrees.splice(entrees.findIndex((x) => x.id === id), 1);
+    res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ success: true, result }));
+  }).listen(8788);
+  env.API_CF = "http://127.0.0.1:8788"; env.CF_DNS = "jeton";
+  const ouverts = new Set(["82.66.1.2:25602", "82.66.1.2:25610"]);
+  globalThis.connecterFactice = ({ hostname, port }) => {
+    const ok = ouverts.has(hostname + ":" + port);
+    const opened = ok ? Promise.resolve() : Promise.reject(new Error("refusé")); opened.catch(() => {});
+    let recu = null;
+    return { opened, close: async () => {},
+      writable: new WritableStream({ write(c) { recu = c; } }),
+      readable: new ReadableStream({ async pull(c) { await new Promise((r) => setTimeout(r, 10)); c.enqueue(recu && recu[recu.length - 2] === 1 ? new TextEncoder().encode("\x40\x00\x3e{\"version\":{}}") : new Uint8Array()); } }) };
+  };
+  const srvDe = () => entrees.find((e) => e.type === "SRV");
+  const aDirect = () => entrees.find((e) => e.name === "j-petit-bois.exemple.com");
+  let p = await appel("/prendre", { machine: "pc-hote", pseudo: "Ami" });
+  const jeton = p.j.jeton;
+  r = await appel("/dns", {});
+  verifie("avant : SRV vers le relais", r.j.ok && srvDe() && srvDe().data.target === "relais.exemple.com" && srvDe().data.port === 25602, [r.j, entrees]);
+  r = await appel("/direct", { jeton, port: 25602, ip: "192.168.1.20" });
+  verifie("IP privée : pas de direct", r.j.direct === false && r.j.raison === "ip", r.j);
+  r = await appel("/direct", { jeton, port: 25699, ip: "82.66.1.2" });
+  verifie("port fermé chez l'hôte : pas de direct, DNS intact", r.j.direct === false && r.j.raison === "injoignable" && srvDe().data.target === "relais.exemple.com", r.j);
+  r = await appel("/direct", { jeton: "faux", port: 25602, ip: "82.66.1.2" });
+  verifie("sans le verrou : refusé", r.statut === 409, r);
+  r = await appel("/direct", { jeton, port: 25610, ip: "82.66.1.2" });
+  verifie("autre port que celui de l'emplacement : refusé, rien d'écrit", r.j.direct === false && r.j.raison === "port" && !aDirect(), [r.j, entrees]);
+  r = await appel("/direct", { jeton, port: 25602, ip: "82.66.1.2" });
+  verifie("port joignable : direct", r.j.direct === true, r.j);
+  r = await appel("/direct/cible");
+  verifie("/direct/cible fermée de l'extérieur", r.statut === 404 && !JSON.stringify(r.j).includes("82.66.1.2"), r);
+  verifie("A j-<nom> = IP de l'hôte, TTL 60", aDirect() && aDirect().type === "A" && aDirect().content === "82.66.1.2" && aDirect().ttl === 60 && aDirect().comment.includes("[appli:petit-bois]"), entrees);
+  verifie("SRV vers j-<nom>, TTL 60", srvDe().data.target === "j-petit-bois.exemple.com" && srvDe().data.port === 25602 && srvDe().ttl === 60, srvDe());
+  r = await appel("/etat");
+  verifie("/etat dit direct, sans l'IP", r.j.direct && !JSON.stringify(r.j).includes("82.66.1.2"), r.j.direct);
+  r = await sansCode("/public/serveur?id=petit-bois");
+  verifie("/public/serveur sans l'IP de l'hôte", !JSON.stringify(r.j).includes("82.66.1.2"), r.statut);
+  // /dns (appelé par l'appli à chaque hébergement) ne remet pas le relais pendant le direct
+  const dns = await synchroDnsParRoute();
+  verifie("/dns garde le direct", dns.ok && srvDe().data.target === "j-petit-bois.exemple.com", [dns, srvDe()]);
+  r = await appel("/direct/entree", { pseudo: "Ami", ip: "127.0.0.1" });
+  verifie("garde du plugin : ami connu à cet endroit entre", r.j.entre === true, r.j);
+  r = await appel("/direct/entree", { pseudo: "Etranger", ip: "5.6.7.8" });
+  verifie("garde du plugin : inconnu, demande dans l'appli", r.j.entre === false && r.j.raison === "demande", r.j);
+  r = await appel("/direct/entree", { pseudo: "__proto__", ip: "5.6.7.8" });
+  verifie("garde du plugin : pseudo piégé refusé", r.statut === 400, r);
+  r = await appel("/direct", { jeton, port: 25602, ip: "82.66.1.3" });
+  verifie("nouvel essai raté (Paper relancé) : le direct d'avant est défait", r.j.direct === false && srvDe().data.target === "relais.exemple.com" && !aDirect(), [r.j, entrees]);
+  r = await appel("/direct", { jeton, port: 25602, ip: "82.66.1.2" });
+  verifie("et peut revenir", r.j.direct === true && aDirect(), r.j);
+  r = await appel("/liberer", { jeton });
+  verifie("arrêt : SRV revenu au relais, A directe effacée", srvDe().data.target === "relais.exemple.com" && srvDe().data.port === 25602 && !aDirect(), entrees);
+  r = await appel("/etat");
+  verifie("arrêt : plus de direct dans /etat", r.j.direct === null, r.j.direct);
+  // Hôte coupé net (courant) : l'alarme remet le relais quand il se tait.
+  p = await appel("/prendre", { machine: "pc-hote", pseudo: "Ami" });
+  r = await appel("/direct", { jeton: p.j.jeton, port: 25602, ip: "82.66.1.2" });
+  const coord = instances.get("petit-bois");
+  await coord.alarm();
+  verifie("hôte vivant : l'alarme garde le direct", srvDe().data.target === "j-petit-bois.exemple.com", srvDe());
+  coord.s.verrou.signal = Date.now() - 2 * 60 * 1000;
+  await coord.alarm();
+  verifie("hôte muet : l'alarme remet le relais", srvDe().data.target === "relais.exemple.com" && !aDirect() && coord.s.direct === null, entrees);
+  await appel("/liberer", { jeton: p.j.jeton });
+  // Port refermé sur la box en plein hébergement : une minute ratée ne suffit pas, deux oui.
+  p = await appel("/prendre", { machine: "pc-hote", pseudo: "Ami" });
+  r = await appel("/direct", { jeton: p.j.jeton, port: 25602, ip: "82.66.1.2" });
+  ouverts.delete("82.66.1.2:25602");
+  await coord.alarm();
+  verifie("port refermé, 1re minute : le direct reste", srvDe().data.target === "j-petit-bois.exemple.com" && coord.s.direct.rates === 1, coord.s.direct);
+  await coord.alarm();
+  verifie("port refermé, 2e minute : retour au relais", srvDe().data.target === "relais.exemple.com" && !aDirect() && coord.s.direct === null, entrees);
+  ouverts.add("82.66.1.2:25602");
+  await appel("/liberer", { jeton: p.j.jeton });
+  // Palworld (UDP) : pas de SRV, le nom lui-même vise la box ; l'appli a fait la sonde du relais.
+  {
+    const appelPal = async (chemin, corps) => { const x = await W.fetch(new Request("https://banc" + chemin, { method: "POST", headers: { "x-code": "CODEPALW77", "content-type": "application/json" }, body: JSON.stringify(corps) }), env, {}); return { statut: x.status, j: await x.json() }; };
+    const duNom = () => entrees.filter((e) => e.name === "monde-pal.exemple.com");
+    let q = await appelPal("/prendre", { machine: "pc-pal", pseudo: "Ami" });
+    const jp = q.j.jeton;
+    q = await appelPal("/dns", {});
+    verifie("Palworld avant : CNAME vers le relais", q.j.ok && duNom().length === 1 && duNom()[0].type === "CNAME", [q.j, duNom()]);
+    q = await appelPal("/direct", { jeton: jp, port: 19205, ip: "82.66.1.9" });
+    verifie("Palworld sans « udp » : refusé", q.j.direct === false && duNom()[0].type === "CNAME", q.j);
+    q = await appelPal("/direct", { jeton: jp, port: 19202, ip: "82.66.1.9", udp: true });
+    verifie("Palworld, port d'un autre emplacement : refusé", q.j.direct === false, q.j);
+    q = await appelPal("/direct", { jeton: jp, port: 19205, ip: "82.66.1.9", udp: true });
+    verifie("Palworld sans sonde du relais : refusé", q.j.direct === false && q.j.raison === "injoignable" && duNom()[0].type === "CNAME", q.j);
+    const sonde = async (ip, entetes = { "cf-connecting-ip": "203.0.113.10" }) => { const x = await W.fetch(new Request("https://banc/relais/sonde", { method: "POST", headers: { ...entetes, "content-type": "application/json" }, body: JSON.stringify({ ip, port: 19205 }) }), env, {}); return x.status; };
+    verifie("sonde notée seulement venant du relais", await sonde("82.66.1.9", { "cf-connecting-ip": "5.6.7.8" }) === 403, "");
+    verifie("sonde notée par le relais", await sonde("82.66.1.8") === 200, "");
+    q = await appelPal("/direct", { jeton: jp, port: 19205, ip: "82.66.1.9", udp: true });
+    verifie("Palworld : IP différente de celle sondée, refusé", q.j.direct === false && duNom()[0].type === "CNAME", q.j);
+    await sonde("82.66.1.9");
+    q = await appelPal("/direct", { jeton: jp, port: 19202, ip: "82.66.1.9", udp: true });
+    verifie("Palworld sondé, mais port d'un autre emplacement : refusé (port)", q.j.direct === false && q.j.raison === "port", q.j);
+    q = await appelPal("/direct", { jeton: jp, port: 19205, ip: "82.66.1.9", udp: true });
+    verifie("Palworld en direct : le nom devient une A vers la box, TTL 60, plus de CNAME", q.j.direct === true && duNom().length === 1 && duNom()[0].type === "A" && duNom()[0].content === "82.66.1.9" && duNom()[0].ttl === 60, [q.j, duNom()]);
+    q = await appelPal("/dns", {});
+    verifie("Palworld : la synchro de l'hébergeur garde le direct", q.j.ok && duNom()[0].type === "A", duNom());
+    const cp = instances.get("monde-pal");
+    await cp.alarm();
+    verifie("Palworld : hôte vivant, l'alarme garde le direct sans test TCP", cp.s.direct && duNom()[0].type === "A", cp.s.direct);
+    q = await appelPal("/liberer", { jeton: jp });
+    verifie("Palworld arrêté : CNAME du relais revenu, A partie", duNom().length === 1 && duNom()[0].type === "CNAME" && duNom()[0].content === "relais.exemple.com", duNom());
+  }
+  async function synchroDnsParRoute() { await new Promise((ok) => setTimeout(ok, 0)); const x = await W.fetch(new Request("https://banc/admin/dns", { method: "POST", headers: { "x-admin": "admin-test", "content-type": "application/json" }, body: JSON.stringify({ id: "petit-bois" }) }), env, {}); return x.json(); }
+  api.close();
+  delete globalThis.connecterFactice;
 }
 // Routes du relais : seulement depuis le VPS
 ipVue = "1.2.3.4";

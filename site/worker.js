@@ -95,9 +95,9 @@ async function telecharger(req, env) {
 // Les adresses <id>.exemple.com ne peuvent pas porter la page : ce sont des CNAME non proxifiés
 // vers le relais ou playit, qui servent au jeu.
 
-// La page est aussi servie à l'adresse du serveur (petit-bois.exemple.com…) : ces noms visent le
-// VPS du relais, où Caddy (/etc/caddy/Caddyfile) passe chaque requête au site avec l'en-tête
-// X-Cloudex-Hote. Il n'est cru que venant du VPS ; le site demande au Worker des serveurs à quel
+// L'adresse de jeu du serveur (petit-bois.exemple.com…) ouverte dans un navigateur renvoie à sa page
+// (cloudex.exemple.com/<id>) : ces noms visent le VPS du relais (sauf Palworld en connexion directe), où
+// Caddy (/etc/caddy/Caddyfile) passe chaque requête au site avec l'en-tête X-Cloudex-Hote. Il n'est cru que venant du VPS ; le site demande au Worker des serveurs à quel
 // serveur ce nom appartient (/public/domaine), et Caddy aussi, avant de faire un certificat.
 // IPv4 et IPv6 : Caddy joint Cloudflare en IPv6 quand il le peut.
 const VPS_RELAIS = ["203.0.113.10", "2001:db8:10::10"];
@@ -413,7 +413,9 @@ export default {
     if (url.pathname === "/telecharger") return telecharger(req, env);
     if (url.pathname.startsWith("/api/")) return api(req, env, url);
     if (req.method !== "GET" && req.method !== "HEAD") return new Response(null, { status: 405 });
-    // À l'adresse d'un serveur (par Caddy, sur le VPS du relais) : sa page à la racine.
+    // Adresse de jeu d'un serveur ouverte dans un navigateur (par Caddy, sur le VPS du relais) : renvoi
+    // vers sa page, cloudex.exemple.com/<id>. Depuis le 16/12/2026 (connexion directe), ce nom peut
+    // viser le PC de l'hôte : la page n'y est plus servie.
     const hote = hoteRelaye(req);
     if (hote && url.pathname === "/") {
       let id = null;
@@ -421,7 +423,7 @@ export default {
         const r = await env.JEU.fetch(new Request("https://survie-gifi/public/domaine?domain=" + encodeURIComponent(hote)));
         if (r.ok) id = (await r.json()).id;
       } catch (e) {}
-      return id ? reponsePage(req, env, id, "https://" + hote, "/") : Response.redirect("https://cloudex.exemple.com/", 302);
+      return Response.redirect("https://cloudex.exemple.com/" + (id ? encodeURIComponent(id) + url.search : ""), 302);
     }
     if (url.pathname === "/") return new Response(req.method === "HEAD" ? null : page, { headers: ENTETES_PAGE });
     if (url.pathname === "/apercu.jpg") {

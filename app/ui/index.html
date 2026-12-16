@@ -496,6 +496,9 @@
   .etapes .info { grid-column: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; font-size: var(--t1); line-height: 16px;
     color: var(--texte-2); user-select: text; overflow-wrap: anywhere; }
   .etapes .info .err { color: var(--erreur); }
+  /* Connexion sans détour pas possible cette fois : rien de grave, pas de rouge. */
+  .etapes li.passe { color: var(--texte-2); }
+  .etapes .info .bof { color: var(--texte-2); }
   .etapes .info .prog { width: 100%; margin: 0; }
   .fin { display: flex; flex-direction: column; gap: 4px; margin-bottom: 16px; }
   .fin .k { font-size: var(--t1); line-height: 16px; font-weight: 500; color: var(--texte-2); }
@@ -977,6 +980,15 @@
   </div>
 </div>
 
+<div class="modal" id="fenDirect" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="directTitre" tabindex="-1">
+    <h3 id="directTitre">Connexion sans détour</h3>
+    <ol class="etapes" id="directEtapes"></ol>
+    <p class="note" id="directNote"></p>
+    <div class="row" id="directBoutons"><button class="bouton" id="directFermer">Fermer</button></div>
+  </div>
+</div>
+
 <div class="modal" id="creation" hidden>
   <div class="dialog large" role="dialog" aria-modal="true" aria-labelledby="creaTitre">
     <h3 id="creaTitre">Créer un serveur</h3>
@@ -1402,6 +1414,7 @@
     boutons(e);
     afficherProgression(e.progression);
     afficherBandeaux(e);
+    afficherFenDirect(e);
     afficherAdresses(e);
     majBoutonRetrait(e);
     majBoutonSuppression(e);
@@ -1726,6 +1739,42 @@
 
   const esc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+  // Connexion directe par défaut (nouss, 16/12/2026) : au premier « Héberger » sur ce PC, Windows
+  // demande son accord et cette fenêtre montre les étapes ; ensuite plus rien quand ça marche.
+  const ETAPES_DIRECT = [["windows", "Accord de Windows (une seule fois sur ce PC)"], ["demarrage", "Démarrage du serveur"],
+    ["port", "Ouverture du port sur ta box"], ["verif", "Vérification depuis Internet"], ["adresse", "Adresse .exemple.com dirigée vers ton PC"]];
+  let fenDirectOuverte = 0;
+  function afficherFenDirect(e) {
+    const d = e.direct;
+    if ($("fenDirect").hidden) return;
+    // Lancement qui n'a pas eu lieu (place prise, annulé, mise à jour en cours) : plus rien à suivre.
+    if (!d || !d.etape) { if (Date.now() - fenDirectOuverte > 1500) couche("fenDirect", false); return; }
+    // Palworld : le port de la box est vérifié avant le lancement du serveur.
+    const etapes = e.serveur && e.serveur.jeu === "palworld"
+      ? ["windows", "port", "verif", "demarrage", "adresse"].map((k) => ETAPES_DIRECT.find((x) => x[0] === k)) : ETAPES_DIRECT;
+    const i = d.etape === "fini" ? etapes.length : etapes.findIndex(([k]) => k === d.etape);
+    const liste = $("directEtapes");
+    liste.textContent = "";
+    etapes.forEach(([, libelle], n) => {
+      const li = document.createElement("li");
+      // Raté seulement quand l'appli le dit (chemin habituel gardé, ou Windows qui refuse) ; sinon
+      // l'étape en cours tourne, comme à la création d'un serveur.
+      const rate = n === i && (d.etat === "relais" || d.etat === "parefeu");
+      li.className = n < i ? "fait" : n === i ? (rate ? "passe" : "encours") : "";
+      li.innerHTML = '<span class="marque">' + (n < i ? '<svg width="14" height="14"><use href="#i-check"/></svg>'
+        : n === i && !rate ? '<svg class="spin" width="14" height="14"><use href="#i-spin"/></svg>' : "<i></i>") + "</span><span></span>";
+      li.lastChild.textContent = libelle;
+      if (rate && d.texte) { const info = document.createElement("div"); info.className = "info"; info.innerHTML = '<span class="bof"></span>'; info.firstChild.textContent = "Pas cette fois : " + d.texte + "."; li.append(info); }
+      liste.append(li);
+    });
+    const passe = d.etat === "relais" || d.etat === "parefeu";
+    $("directNote").textContent = d.etape === "fini" ? "C’est fait : tes potes arrivent sur ton PC sans détour, à la même adresse."
+      : passe ? "Ton serveur marche quand même : tes potes jouent à la même adresse, avec juste un peu plus de délai. Cloudex réessaiera tout seul."
+      : "Tes potes peuvent déjà jouer pendant ce temps.";
+    $("directFermer").textContent = d.etape === "fini" || d.etat === "relais" || d.etat === "parefeu" ? "OK" : "Fermer";
+  }
+  $("directFermer").addEventListener("click", () => couche("fenDirect", false));
+
   let bandeauxAffiches = null;
   function afficherBandeaux(e) {
     const liste = [];
@@ -1743,6 +1792,13 @@
     if (sa) liste.push(bandeau("", "<b>" + esc(sa.probleme) + "</b> " + esc(sa.raison) + " À faire : " + esc(sa.solution),
       [{ texte: "Revérifier", attente: true, action: () => envoyer({ action: "diagnostic" }) }].concat(sa.corrigible ? [corriger] : [])));
     else if (e.erreurAdresse) liste.push(bandeau("", esc(e.erreurAdresse), e.erreurAntivirus ? [corriger] : null));
+    // Connexion directe (Minecraft, chez l'hôte) : tes potes arrivent sur ce PC sans détour quand la box
+    // le permet. Il faut que Windows laisse entrer Minecraft : « Autoriser » (fenêtre d'accord de Windows).
+    // Choix A de nouss (16/12/2026) : un bandeau seulement quand il faut agir, rien quand ça marche.
+    const d = e.direct;
+    if (d && d.etat === "parefeu")
+      liste.push(bandeau("info", "<b>Moins de délai pour tes potes :</b> ils peuvent arriver sur ton PC sans détour. Windows doit d’abord laisser entrer " + (e.serveur && e.serveur.jeu === "palworld" ? "Palworld" : "Minecraft") + ".",
+        [{ texte: "Autoriser", style: "vert", enCours: !!d.reglage, action: (b) => { charger(b, true); envoyer({ action: "directParefeu" }); } }]));
     // Qui peut entrer : chaque demande, avec la tête du joueur (les trois plus récentes, le reste dans le texte).
     const demandes = (e.acces && e.acces.demandes) || [];
     demandes.slice(0, 3).forEach((d, i) => {
@@ -1833,18 +1889,13 @@
   // l'hébergeur : on les affiche même serveur arrêté. Si playit annonce d'autres
   // adresses que celles vers lesquelles pointe le DNS, on montre celles de playit
   // (qui marchent) et on prévient qu'il faut mettre à jour le DNS.
-  // Page publique du serveur (site cloudex-site) : à sa propre adresse pour un serveur du relais
-  // (même lien pour jouer et pour la page), sinon cloudex.exemple.com/<id>. Minecraft seulement :
-  // les parties de Sons of the Forest n'ont pas de page.
+  // Page publique du serveur (site cloudex-site) : toujours cloudex.exemple.com/<id> (choix de nouss,
+  // 16/12/2026) ; <id>.exemple.com est l'adresse de jeu, qui peut viser le PC de l'hôte. Les parties de
+  // Sons of the Forest n'ont pas de page.
   function pageServeur(e) {
     const s = e.serveur;
     if (!s || s.jeu === "sotf") return null;
-    if (s.jeu === "palworld") {
-      const pal = String((s.adresses || {}).palworld || "").split(":")[0];
-      return s.relais && /\.cloudex\.com$/.test(pal) ? "https://" + pal : "https://cloudex.exemple.com/" + s.id;
-    }
-    const java = (s.adresses || {}).java;
-    return s.relais && java && /\.cloudex\.com$/.test(java) ? "https://" + java : "https://cloudex.exemple.com/" + s.id;
+    return "https://cloudex.exemple.com/" + s.id;
   }
 
   // Tout en un : la page du serveur dans l'appli, toujours à cloudex.exemple.com/<id> (sans dépendre
@@ -2783,8 +2834,7 @@
           + (crea.de ? " « " + crea.de + " » n’a plus d’adresse : son monde reste dans le cloud, et tu pourras lui en redonner une." : "")
         : "";
       // La page du serveur (qui héberge, joueurs, stuff), faite en même temps que lui.
-      if (crea.fin && crea.site) $("creaTexteFin").textContent += " Il a aussi sa page, " + crea.site.replace(/^https:\/\//, "") + "\u00a0: qui héberge, les joueurs" + (sotf ? "" : " et leur stuff")
-        + (crea.adresse && crea.site === "https://" + crea.adresse ? ", à la même adresse que pour se connecter." : ".");
+      if (crea.fin && crea.site) $("creaTexteFin").textContent += " Il a aussi sa page, " + crea.site.replace(/^https:\/\//, "") + "\u00a0: qui héberge, les joueurs" + (sotf ? "" : " et leur stuff") + ".";
       const remarques = (crea.fin && crea.remarques) || [];
       $("creaRemarques").textContent = remarques.length ? "À noter : " + remarques.join(" ; ") + "." : "";
       const zone = $("creaBoutons");
@@ -4068,6 +4118,7 @@
     if (etat.mode === "moi") envoyer({ action: "arreter" });
     else if (etat.mode === "autre") { if (passageOffert(etat)) envoyer({ action: "relais" }); }
     else if (etat.coupure) modalCoupure();
+    else if (etat.directPropose) { fenDirectOuverte = Date.now(); couche("fenDirect", true); envoyer({ action: "demarrer", direct: true }); }
     else envoyer({ action: "demarrer" });
   });
   $("btnPasser").addEventListener("click", () => {
