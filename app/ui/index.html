@@ -1754,7 +1754,9 @@
     liste.textContent = "";
     etapes.forEach(([, libelle], n) => {
       const li = document.createElement("li");
-      const rate = n === i && d.etat !== "essai" && d.etat !== "actif";
+      // Raté seulement quand l'appli le dit (chemin habituel gardé, ou Windows qui refuse) ; sinon
+      // l'étape en cours tourne, comme à la création d'un serveur.
+      const rate = n === i && (d.etat === "relais" || d.etat === "parefeu");
       li.className = n < i ? "fait" : n === i ? (rate ? "rate" : "encours") : "";
       li.innerHTML = '<span class="marque">' + (n < i ? '<svg width="14" height="14"><use href="#i-check"/></svg>'
         : n === i && !rate ? '<svg class="spin" width="14" height="14"><use href="#i-spin"/></svg>' : "<i></i>") + "</span><span></span>";
@@ -1764,7 +1766,7 @@
     });
     $("directNote").textContent = d.etape === "fini" ? "C’est fait : tes potes arrivent sur ton PC sans détour, à la même adresse."
       : "Tes potes peuvent déjà jouer pendant ce temps.";
-    $("directFermer").textContent = d.etape === "fini" || (d.etat !== "essai" && d.etat !== "actif") ? "OK" : "Fermer";
+    $("directFermer").textContent = d.etape === "fini" || d.etat === "relais" || d.etat === "parefeu" ? "OK" : "Fermer";
   }
   $("directFermer").addEventListener("click", () => couche("fenDirect", false));
 

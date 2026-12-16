@@ -4764,7 +4764,7 @@ namespace SurvieGifi
             }
             if (directEtape != null)
             {
-                if (directPrevu) directEtape = "demarrage";
+                if (directPrevu) { directEtape = "demarrage"; directEtat = "essai"; }
                 else if (directEtat == "") { directEtat = "relais"; directRaison = "erreur"; }
             }
             gardeDirect = false;
