@@ -56,15 +56,21 @@ static class EssaiBox
         object o = Ouvrir("TCP", 25602);
         Cas("UPnP : ouvert par UPnP, IP de la box rendue", Champ(o, "Methode") == "upnp" && Champ(o, "IpExterne") == "82.66.1.2", o.ToString());
         string e = Etat();
-        Cas("UPnP : TCP 25602 → 127.0.0.1:25565, au nom de Cloudex, sans fin", e.Contains("\"TCP 25602\":{\"client\":\"127.0.0.1\",\"interne\":25565,\"desc\":\"Cloudex (connexion directe)\",\"duree\":0"), e);
+        Cas("UPnP : TCP 25602 → 127.0.0.1:25565, au nom de Cloudex, pour 2 h (la box referme si l'appli meurt)", e.Contains("\"TCP 25602\":{\"client\":\"127.0.0.1\",\"interne\":25565,\"desc\":\"Cloudex (connexion directe)\",\"duree\":7200"), e);
         Cas("UPnP : la recherche part vers la passerelle elle-même", e.Contains("\"ssdp\""), e);
         Fermer(o);
         Cas("UPnP : Fermer retire la redirection", !Etat().Contains("TCP 25602"), Etat());
 
-        Regler("{\"dureeObligatoire\":true}");
+        Regler("{\"permanentSeulement\":true}");
         o = Ouvrir("UDP", 25603);
         e = Etat();
-        Cas("UPnP : box qui refuse la durée 0 → durée de 2 h, en UDP", Champ(o, "Methode") == "upnp" && e.Contains("\"UDP 25603\"") && e.Contains("\"duree\":7200"), e);
+        Cas("UPnP : box qui n'accepte que les ports sans fin → sans fin, en UDP", Champ(o, "Methode") == "upnp" && e.Contains("\"UDP 25603\"") && e.Contains("\"duree\":0"), e);
+
+        Regler("{\"deja\":{\"TCP 25602\":{\"client\":\"127.0.0.1\",\"interne\":25565,\"desc\":\"Minecraft\",\"duree\":0,\"methode\":\"upnp\"}}}");
+        o = Ouvrir("TCP", 25602);
+        Fermer(o);
+        e = Etat();
+        Cas("Redirection faite à la main vers ce PC : utilisée, ni remplacée ni effacée", Champ(o, "Methode") == "main" && e.Contains("\"desc\":\"Minecraft\"") && !e.Contains("AddPortMapping"), o + " " + e);
 
         Regler("{\"deja\":{\"TCP 25602\":{\"client\":\"192.168.1.50\",\"interne\":25565,\"desc\":\"autre\",\"duree\":0,\"methode\":\"upnp\"}}}");
         o = Ouvrir("TCP", 25602);

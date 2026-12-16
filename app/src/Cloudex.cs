@@ -870,6 +870,11 @@ namespace SurvieGifi
                     var t = Type.GetTypeFromProgID("HNetCfg.FwPolicy2");
                     if (t == null) return false;
                     object politique = Activator.CreateInstance(t);
+                    // Profils du réseau en cours (Privé, Public…) : une règle faite pour « Privé » seulement
+                    // ne laisse rien entrer quand Windows classe le câble en « Public ».
+                    int profils = 0x7FFFFFFF;
+                    try { profils = Convert.ToInt32(Lire(politique, "CurrentProfileTypes")); }
+                    catch { }
                     bool permis = false;
                     foreach (object regle in (IEnumerable)Lire(politique, "Rules"))
                     {
@@ -878,6 +883,7 @@ namespace SurvieGifi
                         try { if (!string.Equals(Path.GetFullPath(Environment.ExpandEnvironmentVariables(app)), Path.GetFullPath(programme), StringComparison.OrdinalIgnoreCase)) continue; }
                         catch { continue; }   // chemin illisible d'une autre règle
                         if (!(bool)Lire(regle, "Enabled") || Convert.ToInt32(Lire(regle, "Direction")) != 1) continue;
+                        if ((Convert.ToInt32(Lire(regle, "Profiles")) & profils) == 0) continue;
                         int protocole = Convert.ToInt32(Lire(regle, "Protocol"));
                         if (protocole != 6 && protocole != 256) continue;
                         if (Convert.ToInt32(Lire(regle, "Action")) == 0) return false;
@@ -1202,6 +1208,7 @@ namespace SurvieGifi
         // Étape montrée dans la fenêtre d'étapes (windows, demarrage, port, verif, fini), seulement quand
         // l'hôte a lancé le serveur avec l'accord de Windows à donner (premier « Héberger » sur ce PC).
         string directEtape;
+        DateTime dernierEssaiDirect;
         // Règle du pare-feu pour le java de Cloudex : null tant que pas lue. Refusée : on ne redemande plus
         // au clic sur « Héberger » jusqu'à la fermeture de l'appli (le bandeau « Autoriser » reste).
         bool? parefeuJava;
@@ -1756,6 +1763,8 @@ namespace SurvieGifi
         void EnvoyerEtat()
         {
             string mode = Mode();
+            // Fenêtre d'étapes d'un lancement qui n'a pas eu lieu (place prise, annulé) : plus rien à suivre.
+            if (directEtape != null && mode != "moi" && !reglageDirectEnCours && !demarrageEnCours) directEtape = null;
             var h = Hebergeur();
             object hebergeur = null, passageVue = null, reserveVue = null;
             string[] listeJoueurs = joueurs.ToArray();
@@ -4828,7 +4837,7 @@ namespace SurvieGifi
                     : playitEtat == "ok" ? detail : "Serveur prêt. Connexion du tunnel playit.gg…");
                 AppliquerAnnonce();
                 // Sans la garde du plugin (ancien plugin gardé, pas de code), le serveur ne s'ouvre pas à Internet.
-                if (directPrevu && gardeDirect) EssayerDirect();
+                if (directPrevu && gardeDirect) { EssayerDirect(); SurveillerDirect(serveur); }
                 else if (directPrevu) { directEtat = "relais"; directRaison = "garde"; Journal("[Appli] Pas de connexion directe : le plugin Cloudex n'a pas mis sa garde à l'entrée."); }
                 if (options.AutoArret > 0) PlusTard(options.AutoArret, () => { if (etat == Etat.EnLigne) { var t = Arreter(null); } });
                 if (options.AutoPasser > 0) PlusTard(options.AutoPasser, LancerPassage);
@@ -6414,7 +6423,11 @@ namespace SurvieGifi
             int interne = port, externe = 0;
             try { externe = (int)Json.Nombre(Json.Lire(Ici.Relais), "java"); }
             catch { }
-            if (externe <= 0 || j == null || p == null) return;
+            if (externe <= 0 || j == null || p == null)
+            {
+                if (directEtape != null) { directEtat = "relais"; directRaison = "erreur"; EnvoyerEtat(); }
+                return;
+            }
             directEtat = "essai";
             directRaison = null;
             if (directEtape != null) directEtape = "port";
@@ -6428,9 +6441,9 @@ namespace SurvieGifi
                 Box.Ouverture o;
                 try { o = await Task.Run(() => ConnexionDirecte.Ouvrir("TCP", externe, interne, ipLocale, etapes.Add)); }
                 finally { foreach (var e in etapes) Journal("[Appli] Connexion directe, " + e); }
-                if (serveur == p) directOuverture = o;
-                else ConnexionDirecte.Fermer(o);
-                if (serveur == p && directEtape != null) { directEtape = "verif"; EnvoyerEtat(); }
+                if (serveur != p) { var perime = o; var t = Task.Run(() => ConnexionDirecte.Fermer(perime)); throw new InvalidOperationException("coupee"); }
+                directOuverture = o;
+                if (directEtape != null) { directEtape = "verif"; EnvoyerEtat(); }
                 var r = await Task.Run(() => Nuage.Appeler("POST", "/direct",
                     new Dictionary<string, object> { { "jeton", j }, { "port", externe }, { "ip", o.IpExterne } }));
                 actif = Json.Vrai(r.Donnees, "direct");
@@ -6452,25 +6465,53 @@ namespace SurvieGifi
             }
             directEtat = actif ? "actif" : "relais";
             directRaison = raison;
+            dernierEssaiDirect = DateTime.Now;
             if (actif && directEtape != null) directEtape = "fini";
             Journal(actif ? "[Appli] Connexion directe : les joueurs Java arrivent sur ce PC sans détour."
                 : "[Appli] Pas de connexion directe (" + ConnexionDirecte.Texte(raison) + ") : les joueurs passent par le chemin habituel.");
             if (!actif) FermerDirect();
-            else GarderPortDirect(directOuverture);
             EnvoyerEtat();
         }
 
-        // Tant que la connexion directe tient : le port est redemandé à la box toutes les 20 minutes
-        // (durée limitée en PCP / NAT-PMP, box redémarrée entre-temps). Un échec ne coupe rien : le
-        // Worker vérifie lui-même que les joueurs arrivent, et remet le chemin habituel sinon.
-        async void GarderPortDirect(Box.Ouverture o)
+        // Surveillance pendant tout l'hébergement (le direct d'abord, le chemin habituel en secours) :
+        // - port redemandé à la box à mi-durée (20 minutes au plus) : durée limitée en PCP / NAT-PMP,
+        //   box redémarrée entre-temps ;
+        // - le Worker a remis le chemin habituel (deux minutes sans réponse depuis Internet) : on rouvre
+        //   le port et on redemande le direct ;
+        // - pas de direct pour une raison qui peut passer (box muette, port fermé…) : nouvel essai toutes
+        //   les 10 minutes.
+        async void SurveillerDirect(Process p)
         {
-            while (o != null)
+            DateTime renouvele = DateTime.Now;
+            while (true)
             {
-                await Task.Delay(TimeSpan.FromMinutes(20));
-                if (directOuverture != o) return;
-                try { await Task.Run(() => ConnexionDirecte.Renouveler(o)); }
-                catch (Exception ex) { Journal("[Appli] Connexion directe : la box n'a pas redonné le port (" + ex.Message + ")."); }
+                await Task.Delay(TimeSpan.FromMinutes(1));
+                if (serveur != p || etat != Etat.EnLigne || !directPrevu) return;
+                if (directEtat == "essai" || !ConnexionDirecte.Voulue) continue;
+                double depuisEssai = (DateTime.Now - dernierEssaiDirect).TotalMinutes;
+                if (directEtat == "actif")
+                {
+                    bool chezWorker = distant != null && Json.Dico(distant, "direct") != null;
+                    if (!chezWorker && depuisEssai >= 3)
+                    {
+                        Journal("[Appli] Connexion directe : tes potes repassaient par le chemin habituel, nouvel essai.");
+                        EssayerDirect();
+                        continue;
+                    }
+                    Box.Ouverture o = directOuverture;
+                    if (o == null || (DateTime.Now - renouvele).TotalSeconds < Math.Min(20 * 60, o.Duree / 2)) continue;
+                    renouvele = DateTime.Now;
+                    try { await Task.Run(() => ConnexionDirecte.Renouveler(o)); }
+                    catch (Exception ex) { Journal("[Appli] Connexion directe : la box n'a pas redonné le port (" + ex.Message + ")."); }
+                    // Arrêté ou refermé pendant le renouvellement : le port redonné ne doit pas rester.
+                    if (directOuverture != o) { var t = Task.Run(() => ConnexionDirecte.Fermer(o)); }
+                }
+                else if (directEtat == "relais" && depuisEssai >= 10
+                    && (directRaison == "upnp" || directRaison == "injoignable" || directRaison == "erreur" || directRaison == "perdu"))
+                {
+                    renouvele = DateTime.Now;
+                    EssayerDirect();
+                }
             }
         }
 

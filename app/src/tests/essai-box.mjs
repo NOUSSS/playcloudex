@@ -48,7 +48,7 @@ http.createServer((q, r) => {
     }
     if (action === "AddPortMapping") {
       const duree = Number(champ(corps, "NewLeaseDuration"));
-      if (reglage.dureeObligatoire && duree === 0) return erreur(402, "Invalid Args");
+      if (reglage.permanentSeulement && duree !== 0) return erreur(725, "OnlyPermanentLeasesSupported");
       const deja = redirections[cle];
       if (deja && deja.client !== champ(corps, "NewInternalClient")) return erreur(718, "ConflictInMappingEntry");
       redirections[cle] = { client: champ(corps, "NewInternalClient"), interne: Number(champ(corps, "NewInternalPort")), desc: champ(corps, "NewPortMappingDescription"), duree, methode: "upnp" };

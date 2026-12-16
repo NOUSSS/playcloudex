@@ -31,6 +31,7 @@ namespace SurvieGifi
         {
             public string Methode, Proto, IpLocale, Passerelle, IpExterne, ControleUpnp, ServiceUpnp;
             public int Externe, Interne;
+            public int Duree = Box.Duree;   // accordée par la box (secondes)
             public byte[] Nonce;
         }
 
@@ -112,6 +113,7 @@ namespace SurvieGifi
         {
             switch (o.Methode)
             {
+                case "main": return o;   // redirection faite à la main par l'hôte : on n'y touche pas
                 case "pcp": return OuvrirPcp(o.Proto, o.Externe, o.Interne, o.IpLocale, o.Passerelle, o.Nonce);
                 case "nat-pmp": return OuvrirPmp(o.Proto, o.Externe, o.Interne, o.IpLocale, o.Passerelle);
                 default: return OuvrirUpnp(o.Proto, o.Externe, o.Interne, o.IpLocale, o.Passerelle);
@@ -291,18 +293,31 @@ namespace SurvieGifi
                         Soap(controle, service, "GetExternalIPAddress").TryGetValue("NewExternalIPAddress", out ip);
                         // Connexion PPP inactive d'une box qui a les deux : son IP est vide.
                         if (string.IsNullOrEmpty(ip) || ip == "0.0.0.0") { derniere = new Exception("pas d'IP externe"); continue; }
+                        bool laBox = new Uri(controle).Host == passerelle;
+                        // Un autre appareil UPnP de la maison (répéteur, deuxième routeur) derrière la box :
+                        // ouvrir chez lui ne servirait à rien, on passe à la suite.
+                        if (Privee(ip))
+                        {
+                            if (laBox) throw new InvalidOperationException("ip");
+                            derniere = new Exception("appareil UPnP qui n'est pas la box");
+                            continue;
+                        }
                         var deja = EntreeUpnp(controle, service, proto, externe);
                         if (deja != null && deja[0] != "" && deja[0] != ipLocale) throw new InvalidOperationException("port-pris");
+                        // Redirection faite à la main vers ce PC : on s'en sert sans la remplacer ni l'effacer.
+                        if (deja != null && deja[0] == ipLocale && deja[1] != Description)
+                            return new Ouverture { Methode = "main", Proto = proto, Externe = externe, Interne = interne, IpLocale = ipLocale,
+                                Passerelle = passerelle, IpExterne = ip };
                         Action<string> ajouter = duree => Soap(controle, service, "AddPortMapping", "NewRemoteHost", "", "NewExternalPort", externe.ToString(),
                             "NewProtocol", proto, "NewInternalPort", interne.ToString(), "NewInternalClient", ipLocale, "NewEnabled", "1",
                             "NewPortMappingDescription", Description, "NewLeaseDuration", duree);
-                        try { ajouter("0"); }
+                        // Durée limitée d'abord (l'appli renouvelle) : si Cloudex est tué, la box referme
+                        // d'elle-même. 725 (OnlyPermanentLeasesSupported) ou autre refus : sans fin.
+                        try { ajouter(Duree.ToString()); }
                         catch (ErreurUpnp ex)
                         {
                             if (ex.Code == 718) throw new InvalidOperationException("port-pris");
-                            // 725 : la box veut un port sans fin… on en demandait un. Les autres (402,
-                            // 501…) : certaines box refusent la durée 0 : on réessaie avec une durée.
-                            try { ajouter(Duree.ToString()); }
+                            try { ajouter("0"); }
                             catch (ErreurUpnp ex2)
                             {
                                 if (ex2.Code == 718) throw new InvalidOperationException("port-pris");
@@ -372,25 +387,31 @@ namespace SurvieGifi
             if (r == null) throw new Exception("pas de réponse");
             if (r[0] == 0) throw new Exception("la box ne parle que NAT-PMP");
             if (r[3] != 0) throw new Exception("refusé (code " + r[3] + ")");
-            return new[] { Lire16(r, 42), r[56], r[57], r[58], r[59] };
+            return new[] { Lire16(r, 42), r[56], r[57], r[58], r[59], (int)Math.Min(int.MaxValue, ((uint)r[4] << 24) | ((uint)r[5] << 16) | ((uint)r[6] << 8) | r[7]) };
         }
 
         static Ouverture OuvrirPcp(string proto, int externe, int interne, string ipLocale, string passerelle, byte[] nonce)
         {
+            // Nonce tiré de ce PC et du port, toujours le même : après un plantage de l'appli, la box
+            // accepte de redonner le port encore réservé (elle refuse un nonce différent, RFC 6887 §11.3).
             if (nonce == null)
-            {
-                nonce = new byte[12];
-                using (var g = RandomNumberGenerator.Create()) g.GetBytes(nonce);
-            }
+                using (var h = SHA256.Create())
+                    nonce = h.ComputeHash(Encoding.UTF8.GetBytes("cloudex|" + Environment.MachineName + "|" + ipLocale + "|" + proto + "|" + interne)).Take(12).ToArray();
             int[] r = EchangePcp(proto, externe, interne, ipLocale, passerelle, nonce, Duree);
             var o = new Ouverture { Methode = "pcp", Proto = proto, Externe = r[0], Interne = interne, IpLocale = ipLocale, Passerelle = passerelle,
-                Nonce = nonce, IpExterne = r[1] + "." + r[2] + "." + r[3] + "." + r[4] };
+                Nonce = nonce, IpExterne = r[1] + "." + r[2] + "." + r[3] + "." + r[4], Duree = r[5] };
             if (r[0] != externe) { Fermer(o); throw new InvalidOperationException("port-pris"); }
             return o;
         }
 
         // NAT-PMP : rend le port externe obtenu.
         static int EchangePmp(string proto, int interne, int externe, uint duree, string ipLocale, string passerelle)
+        {
+            int accordee;
+            return EchangePmp(proto, interne, externe, duree, ipLocale, passerelle, out accordee);
+        }
+
+        static int EchangePmp(string proto, int interne, int externe, uint duree, string ipLocale, string passerelle, out int accordee)
         {
             var q = new byte[12];
             q[1] = (byte)(proto == "UDP" ? 1 : 2);
@@ -402,6 +423,7 @@ namespace SurvieGifi
             if (r == null) throw new Exception("pas de réponse");
             int code = Lire16(r, 2);
             if (code != 0) throw new Exception("refusé (code " + code + ")");
+            accordee = (int)Math.Min(int.MaxValue, ((uint)r[12] << 24) | ((uint)r[13] << 16) | ((uint)r[14] << 8) | r[15]);
             return Lire16(r, 10);
         }
 
@@ -411,8 +433,9 @@ namespace SurvieGifi
             if (r == null) throw new Exception("pas de réponse");
             if (Lire16(r, 2) != 0) throw new Exception("refusé (code " + Lire16(r, 2) + ")");
             string ip = r[8] + "." + r[9] + "." + r[10] + "." + r[11];
-            int obtenu = EchangePmp(proto, interne, externe, Duree, ipLocale, passerelle);
-            var o = new Ouverture { Methode = "nat-pmp", Proto = proto, Externe = obtenu, Interne = interne, IpLocale = ipLocale, Passerelle = passerelle, IpExterne = ip };
+            int accordee;
+            int obtenu = EchangePmp(proto, interne, externe, Duree, ipLocale, passerelle, out accordee);
+            var o = new Ouverture { Methode = "nat-pmp", Proto = proto, Externe = obtenu, Interne = interne, IpLocale = ipLocale, Passerelle = passerelle, IpExterne = ip, Duree = accordee };
             if (obtenu != externe) { Fermer(o); throw new InvalidOperationException("port-pris"); }
             return o;
         }
