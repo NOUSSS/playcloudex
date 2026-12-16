@@ -361,6 +361,7 @@
     .ms-panneau { position: fixed; left: 8px; right: 8px; width: auto; max-height: calc(100vh - 90px); }
   }
   /* Téléphone : avec « Mes serveurs », le bouton Télécharger laisse la place (l'appli est déjà là). */
+  @media (max-width: 1100px) { .ms-oui .haut nav li:not(:last-child) { display: none; } }
   @media (max-width: 719px) { .ms-oui .haut nav { display: none; } .ms { margin-left: auto; } }
 </style>
 <script>if ("IntersectionObserver" in window) document.documentElement.classList.add("anime");</script>
@@ -854,7 +855,7 @@
     const x = s.hebergeur, p = el("small");
     if (x && x.muet) p.textContent = "Chez " + x.pseudo + " · ne répond plus";
     else if (enLigne(s)) { p.append(el("span", "ms-vert", "En ligne"), " chez " + x.pseudo + (x.depuis ? " · " + duree(m - x.depuis) : "")); }
-    else if (x) p.textContent = "Démarre chez " + x.pseudo;
+    else if (x) p.textContent = ({ arret: "S’arrête", envoi: "S’arrête", plugins: "Mise à jour", reglages: "Réglages", retour: "Restauration" }[x.etat] || "Démarre") + " chez " + x.pseudo;   // comme la tuile de serveur.html
     else p.textContent = "Éteint" + (s.majMonde ? " · joué " + ilYa(s.majMonde, m) + (s.parQui ? " chez " + s.parQui : "") : "");
     return p;
   }

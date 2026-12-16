@@ -879,7 +879,8 @@
     .ms-panneau { position: fixed; left: 8px; right: 8px; width: auto; max-height: calc(100vh - 90px); }
   }
   /* Page d'un serveur, téléphone : les clés seules, la barre est déjà pleine (nom, Héberger). */
-  @media (max-width: 640px) { .ms .ms-texte { display: none; } .ms > button { gap: 6px; } }
+  @media (max-width: 1100px) { .ms .ms-texte { display: none; } .ms > button { gap: 6px; } .ms-oui .onglets a { padding: 6px 8px; } }
+  @media (max-width: 820px) { .ms-oui .onglets { display: none; } .ms-oui .onglets + .bouton { margin-left: auto; } }
 </style>
 </head>
 <body>
@@ -3415,7 +3416,7 @@
     const x = s.hebergeur, p = el("small");
     if (x && x.muet) p.textContent = "Chez " + x.pseudo + " · ne répond plus";
     else if (enLigne(s)) { p.append(el("span", "ms-vert", "En ligne"), " chez " + x.pseudo + (x.depuis ? " · " + duree(m - x.depuis) : "")); }
-    else if (x) p.textContent = "Démarre chez " + x.pseudo;
+    else if (x) p.textContent = ({ arret: "S’arrête", envoi: "S’arrête", plugins: "Mise à jour", reglages: "Réglages", retour: "Restauration" }[x.etat] || "Démarre") + " chez " + x.pseudo;   // comme la tuile de serveur.html
     else p.textContent = "Éteint" + (s.majMonde ? " · joué " + ilYa(s.majMonde, m) + (s.parQui ? " chez " + s.parQui : "") : "");
     return p;
   }
