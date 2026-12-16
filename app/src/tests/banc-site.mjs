@@ -188,7 +188,7 @@ r = await site("/api/domaine?domain=cache.exemple.com");
 verifie("Caddy : refusé pour un nom d'ailleurs", r.statut === 404, r.j);
 const vps = { "cf-connecting-ip": "203.0.113.10", "x-cloudex-hote": "survie.exemple.com", "x-forwarded-for": "1.2.3.4" };
 r = await site("/", { entetes: vps });
-verifie("adresse du serveur : sa page à la racine", r.statut === 200 && r.t === "<page pageServeur>", r.t);
+verifie("adresse de jeu ouverte dans un navigateur : renvoi vers cloudex.exemple.com/<id>", r.statut === 302 && r.r.headers.get("location") === "https://cloudex.exemple.com/survie", [r.statut, r.r.headers.get("location")]);
 r = await site("/", { entetes: { ...vps, "cf-connecting-ip": "9.9.9.9" } });
 verifie("en-tête X-Cloudex-Hote ignoré hors du VPS : landing", r.t === "<page page>", r.t);
 r = await site("/", { entetes: { ...vps, "x-cloudex-hote": "inconnu.exemple.com" } });

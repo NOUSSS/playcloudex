@@ -1746,7 +1746,9 @@
     if ($("fenDirect").hidden) return;
     // Lancement qui n'a pas eu lieu (place prise, annulé, mise à jour en cours) : plus rien à suivre.
     if (!d || !d.etape) { if (Date.now() - fenDirectOuverte > 1500) couche("fenDirect", false); return; }
-    const etapes = ETAPES_DIRECT;
+    // Palworld : le port de la box est vérifié avant le lancement du serveur.
+    const etapes = e.serveur && e.serveur.jeu === "palworld"
+      ? ["windows", "port", "verif", "demarrage", "adresse"].map((k) => ETAPES_DIRECT.find((x) => x[0] === k)) : ETAPES_DIRECT;
     const i = d.etape === "fini" ? etapes.length : etapes.findIndex(([k]) => k === d.etape);
     const liste = $("directEtapes");
     liste.textContent = "";
@@ -1880,18 +1882,13 @@
   // l'hébergeur : on les affiche même serveur arrêté. Si playit annonce d'autres
   // adresses que celles vers lesquelles pointe le DNS, on montre celles de playit
   // (qui marchent) et on prévient qu'il faut mettre à jour le DNS.
-  // Page publique du serveur (site cloudex-site) : à sa propre adresse pour un serveur du relais
-  // (même lien pour jouer et pour la page), sinon cloudex.exemple.com/<id>. Minecraft seulement :
-  // les parties de Sons of the Forest n'ont pas de page.
+  // Page publique du serveur (site cloudex-site) : toujours cloudex.exemple.com/<id> (choix de nouss,
+  // 16/12/2026) ; <id>.exemple.com est l'adresse de jeu, qui peut viser le PC de l'hôte. Les parties de
+  // Sons of the Forest n'ont pas de page.
   function pageServeur(e) {
     const s = e.serveur;
     if (!s || s.jeu === "sotf") return null;
-    if (s.jeu === "palworld") {
-      const pal = String((s.adresses || {}).palworld || "").split(":")[0];
-      return s.relais && /\.cloudex\.com$/.test(pal) ? "https://" + pal : "https://cloudex.exemple.com/" + s.id;
-    }
-    const java = (s.adresses || {}).java;
-    return s.relais && java && /\.cloudex\.com$/.test(java) ? "https://" + java : "https://cloudex.exemple.com/" + s.id;
+    return "https://cloudex.exemple.com/" + s.id;
   }
 
   // Tout en un : la page du serveur dans l'appli, toujours à cloudex.exemple.com/<id> (sans dépendre
@@ -2830,8 +2827,7 @@
           + (crea.de ? " « " + crea.de + " » n’a plus d’adresse : son monde reste dans le cloud, et tu pourras lui en redonner une." : "")
         : "";
       // La page du serveur (qui héberge, joueurs, stuff), faite en même temps que lui.
-      if (crea.fin && crea.site) $("creaTexteFin").textContent += " Il a aussi sa page, " + crea.site.replace(/^https:\/\//, "") + "\u00a0: qui héberge, les joueurs" + (sotf ? "" : " et leur stuff")
-        + (crea.adresse && crea.site === "https://" + crea.adresse ? ", à la même adresse que pour se connecter." : ".");
+      if (crea.fin && crea.site) $("creaTexteFin").textContent += " Il a aussi sa page, " + crea.site.replace(/^https:\/\//, "") + "\u00a0: qui héberge, les joueurs" + (sotf ? "" : " et leur stuff") + ".";
       const remarques = (crea.fin && crea.remarques) || [];
       $("creaRemarques").textContent = remarques.length ? "À noter : " + remarques.join(" ; ") + "." : "";
       const zone = $("creaBoutons");

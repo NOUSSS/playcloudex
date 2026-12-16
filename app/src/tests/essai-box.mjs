@@ -1,10 +1,13 @@
 // Fausse box pour essai-box.cs : répond en UPnP (SSDP + description + SOAP), PCP et NAT-PMP sur
 // 127.0.0.1, selon le réglage reçu par POST /reglage. GET /etat rend les redirections et les requêtes.
-// Usage : node essai-box.mjs <port SSDP> <port PCP/NAT-PMP> <port HTTP>
+// Joue aussi l'aiguilleur du relais pour la sonde UDP (poignée de main « cloudex-sonde.<port>.<nonce> »
+// sur <port aiguilleur> : paquet UDP renvoyé à 127.0.0.1:<port>, sauf si POST /reglage {"sondeMuette":true}).
+// Usage : node essai-box.mjs <port SSDP> <port PCP/NAT-PMP> <port HTTP> <port aiguilleur>
 import dgram from "node:dgram";
 import http from "node:http";
+import net from "node:net";
 
-const [portSsdp, portPmp, portHttp] = process.argv.slice(2).map(Number);
+const [portSsdp, portPmp, portHttp, portAiguilleur] = process.argv.slice(2).map(Number);
 let reglage = {};
 let redirections = {};   // "TCP 25602" → { client, interne, desc, duree, methode }
 let journal = [];
@@ -93,3 +96,13 @@ pmp.on("message", (m, de) => {
   }
 });
 pmp.bind(portPmp, "127.0.0.1");
+
+net.createServer((c) => {
+  c.once("data", (d) => {
+    const m = /cloudex-sonde\.(\d+)\.([0-9a-f]{32})/.exec(d.toString("latin1"));
+    if (m && !reglage.sondeMuette) pmp.send(Buffer.from("cloudex-sonde " + m[2]), Number(m[1]), "127.0.0.1");
+    if (m) journal.push("sonde " + m[1]);
+    const texte = Buffer.from(JSON.stringify({ ok: !!m }));
+    c.end(Buffer.concat([Buffer.from([texte.length + 2, 0, texte.length]), texte]));
+  });
+}).listen(portAiguilleur, "127.0.0.1");

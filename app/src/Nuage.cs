@@ -269,6 +269,13 @@ namespace SurvieGifi
         // En IPv4, comme le jeu : le relais retient l'adresse internet de ce PC. Vrai si c'est noté.
         public static bool SignalerParRelais(string hote, int port, string jeton)
         {
+            return DemanderParRelais(hote, port, "cloudex-ici." + jeton);
+        }
+
+        // Poignée de main de Minecraft au nom donné, réponse {"ok":true} de l'aiguilleur attendue
+        // (cloudex-ici.<jeton>, cloudex-sonde.<port>.<nonce>).
+        public static bool DemanderParRelais(string hote, int port, string nomDemande)
+        {
             IPAddress ip;
             if (!IPAddress.TryParse(hote, out ip))
                 ip = Dns.GetHostAddresses(hote).First(a => a.AddressFamily == AddressFamily.InterNetwork);
@@ -281,7 +288,7 @@ namespace SurvieGifi
                 var corps = new List<byte>();
                 corps.AddRange(VarInt(0));        // paquet 0 : poignée de main
                 corps.AddRange(VarInt(774));      // version du protocole (sans importance ici)
-                byte[] nom = Encoding.UTF8.GetBytes("cloudex-ici." + jeton);
+                byte[] nom = Encoding.UTF8.GetBytes(nomDemande);
                 corps.AddRange(VarInt(nom.Length));
                 corps.AddRange(nom);
                 corps.Add((byte)(port >> 8));

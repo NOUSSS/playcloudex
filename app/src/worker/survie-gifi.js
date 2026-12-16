@@ -663,9 +663,11 @@ async function synchroDns(env, id, direct) {
     const stub = env.COORD.get(env.COORD.idFromName(id));
     direct = (await (await stub.fetch(new Request("https://coordinateur/direct/cible", { headers: { "x-salon": id } }))).json()).direct || null;
   }
-  if (direct && (!relais || s.jeu === "palworld")) return { ok: false, erreur: "pas-de-direct" };
-  // Le port de l'emplacement seulement : l'aiguilleur (25565) suit ce SRV vers ce même emplacement.
-  if (direct && direct.port !== relais.java) return { ok: false, erreur: "port" };
+  if (direct && !relais) return { ok: false, erreur: "pas-de-direct" };
+  // Le port de l'emplacement seulement : l'aiguilleur (25565) suit ce SRV vers ce même emplacement ;
+  // Palworld se joint à <nom>:<port UDP de l'emplacement>, qui doit mener au même port de la box.
+  if (direct && (s.jeu === "palworld" ? !direct.udp || direct.port !== relais.bedrock : direct.udp || direct.port !== relais.java))
+    return { ok: false, erreur: "port" };
   // Avec un relais, les adresses sont fixes : son nom et les ports de l'emplacement.
   const t = relais ? { java: { hote: relais.dns, port: relais.java }, bedrock: { hote: relais.dns, port: relais.bedrock } }
     : await tunnelsPlayit(env, s.playit);
@@ -677,7 +679,12 @@ async function synchroDns(env, id, direct) {
   if (palworld && !relais) return { ok: false, erreur: "pas-de-relais" };
   const commentaire = ("Serveur " + (palworld ? "Palworld " : "Minecraft ") + s.nom).slice(0, 55) + " " + marque(id);   // 100 caractères au plus
   const voulues = [];
-  if (direct) {
+  if (direct && palworld) {
+    // Palworld n'a pas de SRV : le nom lui-même vise la box (la page du serveur est sur
+    // cloudex.exemple.com/<id>, plus à cette adresse).
+    voulues.push({ type: "A", name: nom, content: direct.ip, proxied: false, ttl: TTL_DIRECT,
+      pareil: (e) => e.content === direct.ip && e.ttl === TTL_DIRECT && !e.proxied });
+  } else if (direct) {
     // L'adresse d'abord : le SRV ne vise jamais un nom qui n'existe pas encore.
     voulues.push({ type: "A", name: nomDirect(nom), content: direct.ip, proxied: false, ttl: TTL_DIRECT,
       pareil: (e) => e.content === direct.ip && e.ttl === TTL_DIRECT });
@@ -689,8 +696,9 @@ async function synchroDns(env, id, direct) {
       pareil: (e) => e.data && e.data.port === c.port && memeHote(e.data.target, c.hote) });
   }
   const cname = t.bedrock || t.java;
-  voulues.push({ type: "CNAME", name: nom, content: cname.hote, proxied: false,
-    pareil: (e) => memeHote(e.content, cname.hote) && !e.proxied });
+  if (!(direct && palworld))
+    voulues.push({ type: "CNAME", name: nom, content: cname.hote, proxied: false,
+      pareil: (e) => memeHote(e.content, cname.hote) && !e.proxied });
 
   let ecrites = 0;
   // Rien d'écrit si l'un des noms est pris : l'adresse de la box ne reste jamais seule.
@@ -701,6 +709,10 @@ async function synchroDns(env, id, direct) {
     if (existantes.some((e) => !(e.comment || "").includes(marque(id)))) return { ok: false, erreur: "dns-pris", nom: v.name };
     const e = existantes.find((x) => x.type === v.type);
     if (e && v.pareil(e)) continue;
+    // Un CNAME ne côtoie rien sous le même nom : l'entrée de l'autre sorte (A de la connexion directe
+    // Palworld, ou CNAME du relais) part juste avant.
+    for (const autre of existantes)
+      if (autre.type !== v.type && (v.type === "CNAME" || autre.type === "CNAME")) { await cloudflare(env, "DELETE", "/dns_records/" + autre.id); ecrites++; }
     const { pareil, ...entree } = v;
     const corps = { ttl: 1, ...entree, comment: commentaire };
     if (e) await cloudflare(env, "PATCH", "/dns_records/" + e.id, corps);
@@ -2846,7 +2858,8 @@ export class Coordinateur {
     const v = s.verrou;
     if (v && v.jeton === s.direct.jeton && Date.now() - v.signal <= HOTE_MUET) {
       const d = s.direct;
-      const repond = await joignable(d.ip, d.port).catch(() => false);
+      // UDP (Palworld) : pas de test d'ici ; l'appli redemande le port à sa box et refait la sonde.
+      const repond = d.udp || await joignable(d.ip, d.port).catch(() => false);
       if (this.s.direct !== d) return;   // fini pendant la vérification
       d.rates = repond ? 0 : (d.rates || 0) + 1;
       if (d.rates < 2) {
@@ -2911,21 +2924,23 @@ export class Coordinateur {
           return json({ ok: true, direct: false, raison });
         };
         if (!ip) return refus("ip");
-        if (!(await joignable(ip, port))) return refus("injoignable");
+        // UDP (Palworld) : le Worker ne sait pas le tester ; l'appli l'a vérifié avec la sonde du relais.
+        const udp = corps.udp === true;
+        if (!udp && !(await joignable(ip, port))) return refus("injoignable");
         let r;
-        try { r = await synchroDns(this.env, salon, { ip, port }); }
+        try { r = await synchroDns(this.env, salon, { ip, port, udp }); }
         catch (e) { r = { ok: false, erreur: "dns" }; }
         if (!r.ok) {
           // Écriture à moitié faite (Cloudflare en panne) : retour au relais, adresse de la box effacée.
-          if (r.erreur === "dns") { s.direct = s.direct || { salon, ip, port, jeton: corps.jeton, depuis: t }; await this.finDirect(); }
+          if (r.erreur === "dns") { s.direct = s.direct || { salon, ip, port, udp, jeton: corps.jeton, depuis: t }; await this.finDirect(); }
           return refus(r.erreur);
         }
         if (!s.verrou || s.verrou.jeton !== corps.jeton) {   // parti pendant la vérification
-          s.direct = { salon, ip, port, jeton: corps.jeton, depuis: t };
+          s.direct = { salon, ip, port, udp, jeton: corps.jeton, depuis: t };
           await this.finDirect();
           return perdu();
         }
-        s.direct = { salon, ip, port, jeton: s.verrou.jeton, depuis: s.direct && s.direct.jeton === s.verrou.jeton ? s.direct.depuis : t };
+        s.direct = { salon, ip, port, udp, jeton: s.verrou.jeton, depuis: s.direct && s.direct.jeton === s.verrou.jeton ? s.direct.depuis : t };
         await this.sauver();
         await this.ctx.storage.setAlarm(Date.now() + 60 * 1000);
         return json({ ok: true, direct: true });
@@ -2933,7 +2948,7 @@ export class Coordinateur {
 
       // Pour synchroDns (route /dns) : la cible de la connexion directe en cours.
       case "/direct/cible":
-        return json({ direct: s.direct ? { ip: s.direct.ip, port: s.direct.port } : null });
+        return json({ direct: s.direct ? { ip: s.direct.ip, port: s.direct.port, udp: !!s.direct.udp } : null });
 
       // Par le relais (routesGarde) : un joueur Java se connecte.
       case "/relais/entree": {
