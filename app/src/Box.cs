@@ -1,0 +1,420 @@
+// Ouverture d'un port de la box vers ce PC, pour la connexion directe. Cloudex parle lui-même à la
+// box, sans l'objet UPnP de Windows : celui-ci ne trouve pas la box quand Windows classe le réseau en
+// « Public » (le pare-feu jette les réponses à la recherche envoyée à tout le réseau). On essaie, dans
+// l'ordre : UPnP (recherche envoyée directement à la passerelle, puis à tout le réseau), PCP, NAT-PMP,
+// et enfin l'objet de Windows. Le port externe doit être exactement celui demandé : les potes tapent
+// l'adresse avec ce port (Bedrock, Palworld) ou le SRV le donne (Java).
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Xml;
+
+namespace SurvieGifi
+{
+    static class Box
+    {
+        public const string Description = "Cloudex (connexion directe)";
+        // Durée demandée en PCP / NAT-PMP (et en UPnP quand la box refuse un port sans fin) :
+        // l'appli renouvelle bien avant (Renouveler).
+        public const int Duree = 7200;
+        public static int PortSsdp = 1900, PortPmp = 5351;   // changés seulement par les essais
+
+        // Une ouverture réussie : de quoi la renouveler et la refermer avec la même méthode.
+        public class Ouverture
+        {
+            public string Methode, Proto, IpLocale, Passerelle, IpExterne, ControleUpnp, ServiceUpnp;
+            public int Externe, Interne;
+            public byte[] Nonce;
+        }
+
+        // Passerelle de la carte réseau qui porte ipLocale (celle de la route par défaut).
+        public static string Passerelle(string ipLocale)
+        {
+            foreach (var carte in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (carte.OperationalStatus != OperationalStatus.Up) continue;
+                var p = carte.GetIPProperties();
+                if (!p.UnicastAddresses.Any(a => a.Address.ToString() == ipLocale)) continue;
+                foreach (var g in p.GatewayAddresses)
+                    if (g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any))
+                        return g.Address.ToString();
+            }
+            return null;
+        }
+
+        // Adresse qui n'est pas joignable depuis Internet : la box est elle-même derrière un autre
+        // routeur, ou l'opérateur partage son IPv4 (CGNAT).
+        public static bool Privee(string ip)
+        {
+            IPAddress a;
+            if (!IPAddress.TryParse(ip, out a) || a.AddressFamily != AddressFamily.InterNetwork) return true;
+            byte[] o = a.GetAddressBytes();
+            return o[0] == 0 || o[0] == 10 || o[0] == 127 || (o[0] == 100 && o[1] >= 64 && o[1] < 128)
+                || (o[0] == 169 && o[1] == 254) || (o[0] == 172 && o[1] >= 16 && o[1] < 32) || (o[0] == 192 && o[1] == 168)
+                || o[0] >= 224;
+        }
+
+        // Ouvre proto (« TCP » ou « UDP ») externe → ipLocale:interne. Une exception dit pourquoi non ;
+        // son message est la raison montrée à l'hôte : port-pris, ip, upnp (aucune méthode n'a marché).
+        // journal reçoit le détail de chaque méthode essayée.
+        public static Ouverture Ouvrir(string proto, int externe, int interne, string ipLocale, string passerelle, Action<string> journal)
+        {
+            if (passerelle == null) passerelle = Passerelle(ipLocale);
+            var raisons = new List<string>();
+            var methodes = new List<KeyValuePair<string, Func<Ouverture>>>();
+            if (passerelle != null)
+            {
+                methodes.Add(new KeyValuePair<string, Func<Ouverture>>("UPnP", () => OuvrirUpnp(proto, externe, interne, ipLocale, passerelle)));
+                methodes.Add(new KeyValuePair<string, Func<Ouverture>>("PCP", () => OuvrirPcp(proto, externe, interne, ipLocale, passerelle, null)));
+                methodes.Add(new KeyValuePair<string, Func<Ouverture>>("NAT-PMP", () => OuvrirPmp(proto, externe, interne, ipLocale, passerelle)));
+            }
+            else raisons.Add("passerelle introuvable");
+            foreach (var m in methodes)
+            {
+                try
+                {
+                    Ouverture o = m.Value();
+                    if (Privee(o.IpExterne))
+                    {
+                        // La box a ouvert, mais elle-même n'est pas joignable : inutile de garder le port.
+                        Fermer(o);
+                        throw new InvalidOperationException("ip");
+                    }
+                    if (journal != null) journal(m.Key + " : port " + proto + " " + externe + " ouvert");
+                    return o;
+                }
+                catch (InvalidOperationException ex)
+                {
+                    raisons.Add(ex.Message);
+                    if (journal != null) journal(m.Key + " : " + ex.Message);
+                    // Le port mène déjà ailleurs, ou la box n'a pas d'IPv4 à elle : une autre méthode
+                    // donnerait la même réponse.
+                    if (ex.Message == "port-pris" || ex.Message == "ip") throw;
+                }
+                catch (Exception ex)
+                {
+                    raisons.Add(m.Key + " : " + ex.Message);
+                    if (journal != null) journal(m.Key + " : " + ex.Message);
+                }
+            }
+            throw new InvalidOperationException("upnp");
+        }
+
+        // Même port, même méthode : à refaire régulièrement (box redémarrée, durée PCP/NAT-PMP).
+        public static Ouverture Renouveler(Ouverture o)
+        {
+            switch (o.Methode)
+            {
+                case "pcp": return OuvrirPcp(o.Proto, o.Externe, o.Interne, o.IpLocale, o.Passerelle, o.Nonce);
+                case "nat-pmp": return OuvrirPmp(o.Proto, o.Externe, o.Interne, o.IpLocale, o.Passerelle);
+                default: return OuvrirUpnp(o.Proto, o.Externe, o.Interne, o.IpLocale, o.Passerelle);
+            }
+        }
+
+        public static void Fermer(Ouverture o)
+        {
+            if (o == null) return;
+            try
+            {
+                switch (o.Methode)
+                {
+                    case "pcp": EchangePcp(o.Proto, o.Externe, o.Interne, o.IpLocale, o.Passerelle, o.Nonce, 0); break;
+                    case "nat-pmp": EchangePmp(o.Proto, o.Interne, 0, 0, o.IpLocale, o.Passerelle); break;
+                    case "upnp":
+                        // Seulement si le port mène toujours à ce PC et vient de Cloudex.
+                        var e = EntreeUpnp(o.ControleUpnp, o.ServiceUpnp, o.Proto, o.Externe);
+                        if (e != null && e[0] == o.IpLocale && e[1] == Description)
+                            Soap(o.ControleUpnp, o.ServiceUpnp, "DeletePortMapping", "NewRemoteHost", "", "NewExternalPort", o.Externe.ToString(), "NewProtocol", o.Proto);
+                        break;
+                }
+            }
+            catch { }
+        }
+
+        // ---------- UPnP (IGD) ----------
+
+        static readonly string[] Recherches = {
+            "urn:schemas-upnp-org:device:InternetGatewayDevice:1", "urn:schemas-upnp-org:device:InternetGatewayDevice:2",
+            "urn:schemas-upnp-org:service:WANIPConnection:1", "urn:schemas-upnp-org:service:WANIPConnection:2",
+            "urn:schemas-upnp-org:service:WANPPPConnection:1" };
+
+        // Adresses de description annoncées par la box (celle de la passerelle d'abord).
+        static List<string> Chercher(string ipLocale, string passerelle)
+        {
+            var trouvees = new List<string>();
+            using (var s = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
+            {
+                s.Bind(new IPEndPoint(IPAddress.Parse(ipLocale), 0));
+                var cibles = new List<IPEndPoint> { new IPEndPoint(IPAddress.Parse(passerelle), PortSsdp) };
+                if (PortSsdp == 1900) cibles.Add(new IPEndPoint(IPAddress.Parse("239.255.255.250"), 1900));
+                foreach (var cible in cibles)
+                    foreach (var st in Recherches)
+                    {
+                        string q = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: " + st + "\r\n\r\n";
+                        try { s.SendTo(Encoding.ASCII.GetBytes(q), cible); } catch { }
+                    }
+                var tampon = new byte[2048];
+                DateTime fin = DateTime.UtcNow.AddMilliseconds(2500);
+                while (DateTime.UtcNow < fin)
+                {
+                    int reste = (int)(fin - DateTime.UtcNow).TotalMilliseconds;
+                    if (reste <= 0 || !s.Poll(reste * 1000, SelectMode.SelectRead)) break;
+                    EndPoint de = new IPEndPoint(IPAddress.Any, 0);
+                    int n;
+                    try { n = s.ReceiveFrom(tampon, ref de); } catch { continue; }
+                    var m = Regex.Match(Encoding.ASCII.GetString(tampon, 0, n), @"^LOCATION:\s*(\S+)", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+                    if (!m.Success || trouvees.Contains(m.Groups[1].Value)) continue;
+                    Uri u;
+                    if (!Uri.TryCreate(m.Groups[1].Value, UriKind.Absolute, out u) || u.Scheme != "http") continue;
+                    if (u.Host == passerelle) trouvees.Insert(0, u.ToString()); else trouvees.Add(u.ToString());
+                    // La passerelle a répondu : inutile d'attendre les autres appareils.
+                    if (u.Host == passerelle) fin = DateTime.UtcNow.AddMilliseconds(300);
+                }
+            }
+            return trouvees;
+        }
+
+        static string Lire(string url)
+        {
+            var r = (HttpWebRequest)WebRequest.Create(url);
+            r.Proxy = null;
+            r.Timeout = r.ReadWriteTimeout = 4000;
+            using (var rep = r.GetResponse())
+            using (var f = new StreamReader(rep.GetResponseStream())) return f.ReadToEnd();
+        }
+
+        // Services WANIPConnection / WANPPPConnection de la description : (contrôle, type).
+        static List<string[]> Services(string adresse)
+        {
+            var doc = new XmlDocument { XmlResolver = null };
+            doc.LoadXml(Lire(adresse));
+            Uri base_ = new Uri(adresse);
+            var b = doc.GetElementsByTagName("URLBase");
+            if (b.Count > 0 && !string.IsNullOrWhiteSpace(b[0].InnerText)) Uri.TryCreate(b[0].InnerText.Trim(), UriKind.Absolute, out base_);
+            if (base_ == null) base_ = new Uri(adresse);
+            var liste = new List<string[]>();
+            foreach (XmlNode service in doc.GetElementsByTagName("service"))
+            {
+                string type = null, controle = null;
+                foreach (XmlNode e in service.ChildNodes)
+                {
+                    if (e.LocalName == "serviceType") type = e.InnerText.Trim();
+                    if (e.LocalName == "controlURL") controle = e.InnerText.Trim();
+                }
+                if (type == null || controle == null) continue;
+                if (type.IndexOf(":WANIPConnection:", StringComparison.Ordinal) < 0 && type.IndexOf(":WANPPPConnection:", StringComparison.Ordinal) < 0) continue;
+                liste.Add(new[] { new Uri(base_, controle).ToString(), type });
+            }
+            return liste;
+        }
+
+        class ErreurUpnp : Exception
+        {
+            public readonly int Code;
+            public ErreurUpnp(int code, string texte) : base("UPnP " + code + " " + texte) { Code = code; }
+        }
+
+        // Appel SOAP ; rend les champs de la réponse. Une erreur UPnP lève ErreurUpnp avec son code.
+        static Dictionary<string, string> Soap(string controle, string service, string action, params string[] champs)
+        {
+            var corps = new StringBuilder("<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:")
+                .Append(action).Append(" xmlns:u=\"").Append(service).Append("\">");
+            for (int i = 0; i + 1 < champs.Length; i += 2)
+                corps.Append('<').Append(champs[i]).Append('>').Append(System.Security.SecurityElement.Escape(champs[i + 1])).Append("</").Append(champs[i]).Append('>');
+            corps.Append("</u:").Append(action).Append("></s:Body></s:Envelope>");
+            byte[] octets = Encoding.UTF8.GetBytes(corps.ToString());
+            var r = (HttpWebRequest)WebRequest.Create(controle);
+            r.Method = "POST";
+            r.Proxy = null;
+            r.Timeout = r.ReadWriteTimeout = 4000;
+            r.ContentType = "text/xml; charset=\"utf-8\"";
+            r.Headers["SOAPAction"] = "\"" + service + "#" + action + "\"";
+            r.ContentLength = octets.Length;
+            using (var f = r.GetRequestStream()) f.Write(octets, 0, octets.Length);
+            string texte;
+            try
+            {
+                using (var rep = r.GetResponse())
+                using (var f = new StreamReader(rep.GetResponseStream())) texte = f.ReadToEnd();
+            }
+            catch (WebException ex)
+            {
+                if (ex.Response == null) throw;
+                using (var f = new StreamReader(ex.Response.GetResponseStream())) texte = f.ReadToEnd();
+                var code = Regex.Match(texte, @"<(?:\w+:)?errorCode>\s*(\d+)");
+                var desc = Regex.Match(texte, @"<(?:\w+:)?errorDescription>([^<]*)");
+                throw new ErreurUpnp(code.Success ? int.Parse(code.Groups[1].Value) : 0, desc.Success ? desc.Groups[1].Value : ex.Message);
+            }
+            var champsRep = new Dictionary<string, string>();
+            foreach (Match m in Regex.Matches(texte, @"<(New\w+)>([^<]*)</\1>"))
+                champsRep[m.Groups[1].Value] = WebUtility.HtmlDecode(m.Groups[2].Value);
+            return champsRep;
+        }
+
+        // (client interne, description) de l'entrée externe/proto, ou null si absente.
+        static string[] EntreeUpnp(string controle, string service, string proto, int externe)
+        {
+            try
+            {
+                var e = Soap(controle, service, "GetSpecificPortMappingEntry", "NewRemoteHost", "", "NewExternalPort", externe.ToString(), "NewProtocol", proto);
+                string client, desc;
+                e.TryGetValue("NewInternalClient", out client);
+                e.TryGetValue("NewPortMappingDescription", out desc);
+                return new[] { client ?? "", desc ?? "" };
+            }
+            catch (ErreurUpnp) { return null; }   // 714 : pas d'entrée (certaines box répondent 402 ou 501)
+        }
+
+        static Ouverture OuvrirUpnp(string proto, int externe, int interne, string ipLocale, string passerelle)
+        {
+            var adresses = Chercher(ipLocale, passerelle);
+            if (adresses.Count == 0) throw new Exception("pas de réponse à la recherche");
+            Exception derniere = null;
+            foreach (var adresse in adresses)
+            {
+                List<string[]> services;
+                try { services = Services(adresse); }
+                catch (Exception ex) { derniere = ex; continue; }
+                foreach (var s in services)
+                {
+                    string controle = s[0], service = s[1];
+                    try
+                    {
+                        string ip;
+                        Soap(controle, service, "GetExternalIPAddress").TryGetValue("NewExternalIPAddress", out ip);
+                        // Connexion PPP inactive d'une box qui a les deux : son IP est vide.
+                        if (string.IsNullOrEmpty(ip) || ip == "0.0.0.0") { derniere = new Exception("pas d'IP externe"); continue; }
+                        var deja = EntreeUpnp(controle, service, proto, externe);
+                        if (deja != null && deja[0] != "" && deja[0] != ipLocale) throw new InvalidOperationException("port-pris");
+                        Action<string> ajouter = duree => Soap(controle, service, "AddPortMapping", "NewRemoteHost", "", "NewExternalPort", externe.ToString(),
+                            "NewProtocol", proto, "NewInternalPort", interne.ToString(), "NewInternalClient", ipLocale, "NewEnabled", "1",
+                            "NewPortMappingDescription", Description, "NewLeaseDuration", duree);
+                        try { ajouter("0"); }
+                        catch (ErreurUpnp ex)
+                        {
+                            if (ex.Code == 718) throw new InvalidOperationException("port-pris");
+                            // 725 : la box veut un port sans fin… on en demandait un. Les autres (402,
+                            // 501…) : certaines box refusent la durée 0 : on réessaie avec une durée.
+                            try { ajouter(Duree.ToString()); }
+                            catch (ErreurUpnp ex2)
+                            {
+                                if (ex2.Code == 718) throw new InvalidOperationException("port-pris");
+                                throw;
+                            }
+                        }
+                        return new Ouverture { Methode = "upnp", Proto = proto, Externe = externe, Interne = interne, IpLocale = ipLocale,
+                            Passerelle = passerelle, IpExterne = ip, ControleUpnp = controle, ServiceUpnp = service };
+                    }
+                    catch (InvalidOperationException) { throw; }
+                    catch (Exception ex) { derniere = ex; }
+                }
+            }
+            throw derniere ?? new Exception("pas de service de redirection");
+        }
+
+        // ---------- PCP (RFC 6887) et NAT-PMP (RFC 6886), port 5351 de la passerelle ----------
+
+        // Envoie et attend la réponse (délais 250 ms, 500, 1 s, 2 s comme le veut la RFC, en plus court).
+        static byte[] Echange(byte[] requete, string ipLocale, string passerelle, Func<byte[], int, bool> valide)
+        {
+            using (var s = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
+            {
+                s.Bind(new IPEndPoint(IPAddress.Parse(ipLocale), 0));
+                var cible = new IPEndPoint(IPAddress.Parse(passerelle), PortPmp);
+                var tampon = new byte[1100];
+                int attente = 250;
+                for (int essai = 0; essai < 4; essai++, attente *= 2)
+                {
+                    try { s.SendTo(requete, cible); }
+                    catch (SocketException) { return null; }
+                    DateTime fin = DateTime.UtcNow.AddMilliseconds(attente);
+                    while (DateTime.UtcNow < fin)
+                    {
+                        int reste = (int)(fin - DateTime.UtcNow).TotalMilliseconds;
+                        if (reste <= 0 || !s.Poll(reste * 1000, SelectMode.SelectRead)) break;
+                        EndPoint de = new IPEndPoint(IPAddress.Any, 0);
+                        int n;
+                        try { n = s.ReceiveFrom(tampon, ref de); }
+                        catch (SocketException) { return null; }   // ICMP « port fermé » : rien n'écoute
+                        if (!((IPEndPoint)de).Address.ToString().Equals(passerelle)) continue;
+                        if (valide(tampon, n)) return tampon.Take(n).ToArray();
+                    }
+                }
+            }
+            return null;
+        }
+
+        static int Lire16(byte[] b, int i) { return (b[i] << 8) | b[i + 1]; }
+        static void Ecrire16(byte[] b, int i, int v) { b[i] = (byte)(v >> 8); b[i + 1] = (byte)v; }
+        static void Ecrire32(byte[] b, int i, uint v) { b[i] = (byte)(v >> 24); b[i + 1] = (byte)(v >> 16); b[i + 2] = (byte)(v >> 8); b[i + 3] = (byte)v; }
+
+        // Rend le port externe obtenu et l'IP externe ; lève si la passerelle refuse.
+        static int[] EchangePcp(string proto, int externe, int interne, string ipLocale, string passerelle, byte[] nonce, uint duree)
+        {
+            var q = new byte[60];
+            q[0] = 2; q[1] = 1;   // version 2, MAP
+            Ecrire32(q, 4, duree);
+            q[18] = q[19] = 0xFF;
+            Array.Copy(IPAddress.Parse(ipLocale).GetAddressBytes(), 0, q, 20, 4);
+            Array.Copy(nonce, 0, q, 24, 12);
+            q[36] = (byte)(proto == "UDP" ? 17 : 6);
+            Ecrire16(q, 40, interne);
+            Ecrire16(q, 42, externe);
+            q[54] = q[55] = 0xFF;   // IP externe suggérée : ::ffff:0.0.0.0 (aucune)
+            byte[] r = Echange(q, ipLocale, passerelle, (b, n) => n >= 2 && (b[0] == 0 || (n >= 60 && b[0] == 2 && b[1] == 0x81 && b.Skip(24).Take(12).SequenceEqual(nonce))));
+            if (r == null) throw new Exception("pas de réponse");
+            if (r[0] == 0) throw new Exception("la box ne parle que NAT-PMP");
+            if (r[3] != 0) throw new Exception("refusé (code " + r[3] + ")");
+            return new[] { Lire16(r, 42), r[56], r[57], r[58], r[59] };
+        }
+
+        static Ouverture OuvrirPcp(string proto, int externe, int interne, string ipLocale, string passerelle, byte[] nonce)
+        {
+            if (nonce == null)
+            {
+                nonce = new byte[12];
+                using (var g = RandomNumberGenerator.Create()) g.GetBytes(nonce);
+            }
+            int[] r = EchangePcp(proto, externe, interne, ipLocale, passerelle, nonce, Duree);
+            var o = new Ouverture { Methode = "pcp", Proto = proto, Externe = r[0], Interne = interne, IpLocale = ipLocale, Passerelle = passerelle,
+                Nonce = nonce, IpExterne = r[1] + "." + r[2] + "." + r[3] + "." + r[4] };
+            if (r[0] != externe) { Fermer(o); throw new InvalidOperationException("port-pris"); }
+            return o;
+        }
+
+        // NAT-PMP : rend le port externe obtenu.
+        static int EchangePmp(string proto, int interne, int externe, uint duree, string ipLocale, string passerelle)
+        {
+            var q = new byte[12];
+            q[1] = (byte)(proto == "UDP" ? 1 : 2);
+            Ecrire16(q, 4, interne);
+            Ecrire16(q, 6, externe);
+            Ecrire32(q, 8, duree);
+            byte op = (byte)(128 + q[1]);
+            byte[] r = Echange(q, ipLocale, passerelle, (b, n) => n >= 16 && b[0] == 0 && b[1] == op && Lire16(b, 8) == interne);
+            if (r == null) throw new Exception("pas de réponse");
+            int code = Lire16(r, 2);
+            if (code != 0) throw new Exception("refusé (code " + code + ")");
+            return Lire16(r, 10);
+        }
+
+        static Ouverture OuvrirPmp(string proto, int externe, int interne, string ipLocale, string passerelle)
+        {
+            byte[] r = Echange(new byte[] { 0, 0 }, ipLocale, passerelle, (b, n) => n >= 12 && b[0] == 0 && b[1] == 128);
+            if (r == null) throw new Exception("pas de réponse");
+            if (Lire16(r, 2) != 0) throw new Exception("refusé (code " + Lire16(r, 2) + ")");
+            string ip = r[8] + "." + r[9] + "." + r[10] + "." + r[11];
+            int obtenu = EchangePmp(proto, interne, externe, Duree, ipLocale, passerelle);
+            var o = new Ouverture { Methode = "nat-pmp", Proto = proto, Externe = obtenu, Interne = interne, IpLocale = ipLocale, Passerelle = passerelle, IpExterne = ip };
+            if (obtenu != externe) { Fermer(o); throw new InvalidOperationException("port-pris"); }
+            return o;
+        }
+    }
+}

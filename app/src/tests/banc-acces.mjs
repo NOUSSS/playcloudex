@@ -257,6 +257,16 @@ verifie("/public/tuile dim=constructor : 400", r.statut === 400, r);
   await coord.alarm();
   verifie("hôte muet : l'alarme remet le relais", srvDe().data.target === "relais.exemple.com" && !aDirect() && coord.s.direct === null, entrees);
   await appel("/liberer", { jeton: p.j.jeton });
+  // Port refermé sur la box en plein hébergement : une minute ratée ne suffit pas, deux oui.
+  p = await appel("/prendre", { machine: "pc-hote", pseudo: "Ami" });
+  r = await appel("/direct", { jeton: p.j.jeton, port: 25602, ip: "82.66.1.2" });
+  ouverts.delete("82.66.1.2:25602");
+  await coord.alarm();
+  verifie("port refermé, 1re minute : le direct reste", srvDe().data.target === "j-petit-bois.exemple.com" && coord.s.direct.rates === 1, coord.s.direct);
+  await coord.alarm();
+  verifie("port refermé, 2e minute : retour au relais", srvDe().data.target === "relais.exemple.com" && !aDirect() && coord.s.direct === null, entrees);
+  ouverts.add("82.66.1.2:25602");
+  await appel("/liberer", { jeton: p.j.jeton });
   async function synchroDnsParRoute() { await new Promise((ok) => setTimeout(ok, 0)); const x = await W.fetch(new Request("https://banc/admin/dns", { method: "POST", headers: { "x-admin": "admin-test", "content-type": "application/json" }, body: JSON.stringify({ id: "petit-bois" }) }), env, {}); return x.json(); }
   api.close();
   delete globalThis.connecterFactice;

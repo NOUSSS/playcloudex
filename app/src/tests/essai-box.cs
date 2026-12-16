@@ -1,0 +1,120 @@
+// Essai de Box (Box.cs) : ouverture d'un port de la box par UPnP, PCP puis NAT-PMP, contre la fausse
+// box d'essai-box.mjs sur 127.0.0.1. Vérifie l'ordre des méthodes, le port exact, les refus (port
+// pris, IP partagée) et que Fermer laisse la box comme avant.
+// Usage : node essai-box.mjs 19000 15351 18790 & mono essai-box.exe <Cloudex.exe> 19000 15351 18790
+using System;
+using System.IO;
+using System.Net;
+using System.Reflection;
+using System.Text;
+
+static class EssaiBox
+{
+    static int ok, ko;
+    static string http;
+    static Type box;
+
+    static void Cas(string nom, bool bon, string detail = "")
+    {
+        Console.WriteLine((bon ? "OK    " : "ECHEC ") + nom + (bon || detail == "" ? "" : " : " + detail));
+        if (bon) ok++; else ko++;
+    }
+
+    static string Requete(string chemin, string corps)
+    {
+        var c = new WebClient { Proxy = null };
+        c.Headers["content-type"] = "application/json";
+        return corps == null ? c.DownloadString(http + chemin) : c.UploadString(http + chemin, corps);
+    }
+
+    static void Regler(string json) { Requete("/reglage", json); }
+    static string Etat() { return Requete("/etat", null); }
+
+    // Rend l'ouverture, ou le message de l'exception.
+    static object Ouvrir(string proto, int externe)
+    {
+        try
+        {
+            return box.GetMethod("Ouvrir").Invoke(null, new object[] { proto, externe, 25565, "127.0.0.1", "127.0.0.1", null });
+        }
+        catch (TargetInvocationException ex) { return ex.InnerException.GetType().Name + ":" + ex.InnerException.Message; }
+    }
+
+    static string Champ(object o, string nom) { var f = o.GetType().GetField(nom); return f == null ? null : Convert.ToString(f.GetValue(o)); }
+    static void Fermer(object o) { box.GetMethod("Fermer").Invoke(null, new[] { o }); }
+
+    static int Main(string[] args)
+    {
+        Console.OutputEncoding = new UTF8Encoding(false);
+        box = Assembly.LoadFrom(args[0]).GetType("SurvieGifi.Box");
+        if (box == null) { Console.WriteLine("ECHEC Box introuvable"); return 1; }
+        box.GetField("PortSsdp").SetValue(null, int.Parse(args[1]));
+        box.GetField("PortPmp").SetValue(null, int.Parse(args[2]));
+        http = "http://127.0.0.1:" + args[3];
+
+        Regler("{}");
+        object o = Ouvrir("TCP", 25602);
+        Cas("UPnP : ouvert par UPnP, IP de la box rendue", Champ(o, "Methode") == "upnp" && Champ(o, "IpExterne") == "82.66.1.2", o.ToString());
+        string e = Etat();
+        Cas("UPnP : TCP 25602 → 127.0.0.1:25565, au nom de Cloudex, sans fin", e.Contains("\"TCP 25602\":{\"client\":\"127.0.0.1\",\"interne\":25565,\"desc\":\"Cloudex (connexion directe)\",\"duree\":0"), e);
+        Cas("UPnP : la recherche part vers la passerelle elle-même", e.Contains("\"ssdp\""), e);
+        Fermer(o);
+        Cas("UPnP : Fermer retire la redirection", !Etat().Contains("TCP 25602"), Etat());
+
+        Regler("{\"dureeObligatoire\":true}");
+        o = Ouvrir("UDP", 25603);
+        e = Etat();
+        Cas("UPnP : box qui refuse la durée 0 → durée de 2 h, en UDP", Champ(o, "Methode") == "upnp" && e.Contains("\"UDP 25603\"") && e.Contains("\"duree\":7200"), e);
+
+        Regler("{\"deja\":{\"TCP 25602\":{\"client\":\"192.168.1.50\",\"interne\":25565,\"desc\":\"autre\",\"duree\":0,\"methode\":\"upnp\"}}}");
+        o = Ouvrir("TCP", 25602);
+        e = Etat();
+        Cas("UPnP : port déjà ouvert vers un autre appareil → port-pris, rien touché", o.ToString() == "InvalidOperationException:port-pris" && e.Contains("192.168.1.50") && !e.Contains("pcp"), o + " " + e);
+
+        Regler("{\"deja\":{\"TCP 25602\":{\"client\":\"127.0.0.1\",\"interne\":25565,\"desc\":\"Cloudex (connexion directe)\",\"duree\":0,\"methode\":\"upnp\"}}}");
+        o = Ouvrir("TCP", 25602);
+        Cas("UPnP : redirection déjà là vers ce PC (lancement précédent) → reprise", Champ(o, "Methode") == "upnp", o.ToString());
+
+        Regler("{\"upnp\":false}");
+        o = Ouvrir("TCP", 25602);
+        e = Etat();
+        Cas("Sans UPnP : PCP", Champ(o, "Methode") == "pcp" && Champ(o, "IpExterne") == "82.66.1.2" && e.Contains("\"TCP 25602\""), o + " " + e);
+        object o2 = box.GetMethod("Renouveler").Invoke(null, new[] { o });
+        e = Etat();
+        int premier = e.IndexOf("pcp TCP 25602 7200 "), second = e.LastIndexOf("pcp TCP 25602 7200 ");
+        Cas("PCP : Renouveler redemande avec le même nonce", Champ(o2, "Methode") == "pcp" && premier >= 0 && second > premier
+            && e.Substring(premier, 43) == e.Substring(second, 43), e);
+        Fermer(o);
+        e = Etat();
+        Cas("PCP : Fermer envoie une durée 0 et la redirection part", e.Contains("pcp TCP 25602 0 ") && !e.Contains("\"TCP 25602\""), e);
+
+        Regler("{\"upnp\":false,\"pcpAutrePort\":true}");
+        o = Ouvrir("TCP", 25602);
+        e = Etat();
+        Cas("PCP : la box donne un autre port → port-pris et rien ne reste", o.ToString() == "InvalidOperationException:port-pris" && e.Contains("\"redirections\":{}"), o + " " + e);
+
+        Regler("{\"upnp\":false,\"pcp\":false}");
+        o = Ouvrir("UDP", 25604);
+        e = Etat();
+        Cas("Box NAT-PMP seulement : NAT-PMP, en UDP", Champ(o, "Methode") == "nat-pmp" && e.Contains("\"UDP 25604\"") && e.Contains("pmp UDP 25565 25604 7200"), o + " " + e);
+        Fermer(o);
+        Cas("NAT-PMP : Fermer retire la redirection", !Etat().Contains("\"UDP 25604\""), Etat());
+
+        Regler("{\"upnp\":false,\"pcp\":false,\"pmp\":false}");
+        o = Ouvrir("TCP", 25602);
+        Cas("Aucune méthode : raison upnp", o.ToString() == "InvalidOperationException:upnp", o.ToString());
+
+        Regler("{\"ip\":\"100.70.1.2\"}");
+        o = Ouvrir("TCP", 25602);
+        e = Etat();
+        Cas("IP de la box partagée (100.64/10) : raison ip, port refermé", o.ToString() == "InvalidOperationException:ip" && e.Contains("\"redirections\":{}"), o + " " + e);
+
+        Regler("{\"upnp\":false,\"ip\":\"192.168.0.10\"}");
+        o = Ouvrir("TCP", 25602);
+        e = Etat();
+        Cas("Box derrière une autre box (PCP) : raison ip, port refermé", o.ToString() == "InvalidOperationException:ip" && e.Contains("\"redirections\":{}"), o + " " + e);
+
+        Console.WriteLine(ok + " réussis, " + ko + " échec(s)");
+        return ko == 0 ? 0 : 1;
+    }
+}

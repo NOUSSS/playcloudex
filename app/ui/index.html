@@ -977,6 +977,15 @@
   </div>
 </div>
 
+<div class="modal" id="fenDirect" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="directTitre" tabindex="-1">
+    <h3 id="directTitre">Connexion sans détour</h3>
+    <ol class="etapes" id="directEtapes"></ol>
+    <p class="note" id="directNote"></p>
+    <div class="row" id="directBoutons"><button class="bouton" id="directFermer">Fermer</button></div>
+  </div>
+</div>
+
 <div class="modal" id="creation" hidden>
   <div class="dialog large" role="dialog" aria-modal="true" aria-labelledby="creaTitre">
     <h3 id="creaTitre">Créer un serveur</h3>
@@ -1402,6 +1411,7 @@
     boutons(e);
     afficherProgression(e.progression);
     afficherBandeaux(e);
+    afficherFenDirect(e);
     afficherAdresses(e);
     majBoutonRetrait(e);
     majBoutonSuppression(e);
@@ -1725,6 +1735,33 @@
   const classeBouton = (style) => "bouton" + (style === "vert" ? " principal" : style === "danger" ? " danger" : "");
 
   const esc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  // Connexion directe par défaut (nouss, 16/12/2026) : au premier « Héberger » sur ce PC, Windows
+  // demande son accord et cette fenêtre montre les étapes ; ensuite plus rien quand ça marche.
+  const ETAPES_DIRECT = [["windows", "Accord de Windows (une seule fois sur ce PC)"], ["demarrage", "Démarrage du serveur"],
+    ["port", "Ouverture du port sur ta box"], ["verif", "Vérification depuis Internet"], ["adresse", "Adresse .exemple.com dirigée vers ton PC"]];
+  function afficherFenDirect(e) {
+    const d = e.direct;
+    if (!d || !d.etape || $("fenDirect").hidden) return;
+    const etapes = ETAPES_DIRECT;
+    const i = d.etape === "fini" ? etapes.length : etapes.findIndex(([k]) => k === d.etape);
+    const liste = $("directEtapes");
+    liste.textContent = "";
+    etapes.forEach(([, libelle], n) => {
+      const li = document.createElement("li");
+      const rate = n === i && d.etat !== "essai" && d.etat !== "actif";
+      li.className = n < i ? "fait" : n === i ? (rate ? "rate" : "encours") : "";
+      li.innerHTML = '<span class="marque">' + (n < i ? '<svg width="14" height="14"><use href="#i-check"/></svg>'
+        : n === i && !rate ? '<svg class="spin" width="14" height="14"><use href="#i-spin"/></svg>' : "<i></i>") + "</span><span></span>";
+      li.lastChild.textContent = libelle;
+      if (rate && d.texte) { const info = document.createElement("div"); info.className = "info"; info.innerHTML = '<span class="err"></span>'; info.firstChild.textContent = "Pas possible : " + d.texte + ". Tes potes passent par le chemin habituel."; li.append(info); }
+      liste.append(li);
+    });
+    $("directNote").textContent = d.etape === "fini" ? "C’est fait : tes potes arrivent sur ton PC sans détour, à la même adresse."
+      : "Tes potes peuvent déjà jouer pendant ce temps.";
+    $("directFermer").textContent = d.etape === "fini" || (d.etat !== "essai" && d.etat !== "actif") ? "OK" : "Fermer";
+  }
+  $("directFermer").addEventListener("click", () => couche("fenDirect", false));
 
   let bandeauxAffiches = null;
   function afficherBandeaux(e) {
@@ -4075,6 +4112,7 @@
     if (etat.mode === "moi") envoyer({ action: "arreter" });
     else if (etat.mode === "autre") { if (passageOffert(etat)) envoyer({ action: "relais" }); }
     else if (etat.coupure) modalCoupure();
+    else if (etat.directPropose) { couche("fenDirect", true); envoyer({ action: "demarrer", direct: true }); }
     else envoyer({ action: "demarrer" });
   });
   $("btnPasser").addEventListener("click", () => {

@@ -2837,14 +2837,23 @@ export class Coordinateur {
   }
 
   // Toutes les minutes tant qu'une connexion directe est en place : l'hôte qui ne donne plus signe de
-  // vie (coupure, plantage) ou qui n'héberge plus renvoie les joueurs au relais.
+  // vie (coupure, plantage) ou qui n'héberge plus renvoie les joueurs au relais. Son Minecraft est
+  // aussi redemandé depuis Internet : deux minutes de suite sans réponse (box redémarrée, port
+  // refermé, IP changée), les joueurs reviennent au relais, qui reste ouvert pendant le direct.
   async alarm() {
     const s = await this.charger();
     if (!s.direct) return;
     const v = s.verrou;
     if (v && v.jeton === s.direct.jeton && Date.now() - v.signal <= HOTE_MUET) {
-      await this.ctx.storage.setAlarm(Date.now() + 60 * 1000);
-      return;
+      const d = s.direct;
+      const repond = await joignable(d.ip, d.port).catch(() => false);
+      if (this.s.direct !== d) return;   // fini pendant la vérification
+      d.rates = repond ? 0 : (d.rates || 0) + 1;
+      if (d.rates < 2) {
+        await this.sauver();
+        await this.ctx.storage.setAlarm(Date.now() + 60 * 1000);
+        return;
+      }
     }
     await this.finDirect();
   }
