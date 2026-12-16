@@ -20,7 +20,8 @@ const env = { SEAU, ADMIN: "admin-test", CLE_SITE: "secret-site" };
 env.COORD = { idFromName: (n) => n, get: (id) => { if (!instances.has(id)) { const st = new Map();
   instances.set(id, new Coordinateur({ storage: { get: async k => st.get(k), put: async (k, v) => { st.set(k, structuredClone(v)); } } }, env)); }
   const o = instances.get(id); return { fetch: (r) => o.fetch(r) }; } };
-objets.set("registre/serveurs.json", JSON.stringify({ serveurs: { "petit-bois": { nom: "Petit Bois", code: "CODEPAL99", relais: "e2" } },
+objets.set("registre/serveurs.json", JSON.stringify({ serveurs: { "petit-bois": { nom: "Petit Bois", code: "CODEPAL99", relais: "e2" },
+  "pal": { nom: "Palpagos", jeu: "palworld", code: "CODEPALWO1" }, "cache": { nom: "Caché", code: "CODECACHE1", prive: true }, "autre": { nom: "Autre", code: "CODEAUTRE1" } },
   relais: { hote: "203.0.113.10", dns: "relais.exemple.com", port: 2333, cle: "x", emplacements: { e2: { jeton: "0".repeat(32), java: 25602, bedrock: 19202 } } } }));
 const envSite = { CLE_SITE: "secret-site", JEU: { fetch: (r) => W.fetch(r, env, {}) } };
 let ok = 0, ko = 0;
@@ -101,5 +102,20 @@ r = await poster({ ...parCaddy, "Origin": "https://petit-bois.exemple.com" });
 verifie("à l'adresse du serveur (par Caddy), même origine : accepté", r.statut === 200 && r.j.ok === true, r);
 r = await poster({ "content-type": "application/json; charset=utf-8", "Origin": "https://cloudex.exemple.com" });
 verifie("cloudex.exemple.com, même origine : accepté", r.statut === 200 && r.j.ok === true, r);
+// « Mes serveurs » : les serveurs publics où la connexion est reconnue, rien d'autre.
+const signaler = (code, ip) => W.fetch(new Request("https://banc/acces/jeton", { method: "POST", headers: { "x-code": code, "cf-connecting-ip": ip, "content-type": "application/json" }, body: "{}" }), env, {});
+await signaler("CODEPALWO1", "2a01:e0a:1f2:3450:1111:2222:3333:4444");
+await signaler("CODECACHE1", "2a01:e0a:1f2:3450:1111:2222:3333:4444");
+await signaler("CODEAUTRE1", "8.8.4.4");
+r = await viaSite("2a01:e0a:1f2:3450::77", "/api/mes-serveurs");
+const ids = (r.j.serveurs || []).map((x) => x.id).sort().join(",");
+verifie("mes serveurs : ceux de cette connexion, sans le privé", ids === "pal,petit-bois", r.j);
+verifie("mes serveurs : nom et jeu, sans code", r.j.serveurs.some((x) => x.id === "pal" && x.nom === "Palpagos" && x.jeu === "palworld") && !/CODE/.test(JSON.stringify(r.j)), r.j);
+r = await viaSite("9.9.9.9", "/api/mes-serveurs");
+verifie("mes serveurs : connexion inconnue, liste vide", r.statut === 200 && r.j.serveurs.length === 0, r.j);
+r = await viaSite("2a01:e0a:1f2:3450::77", "/api/mes-serveurs", null, { JEU: envSite.JEU });
+verifie("mes serveurs : site sans CLE_SITE, liste vide", r.j.serveurs.length === 0, r.j);
+r = await W.fetch(new Request("https://banc/site/mes-serveurs", { headers: { "x-ip-visiteur": "2a01:e0a:1f2:3450::77" } }), env, {});
+verifie("survie-gifi /site/mes-serveurs sans secret : 403", r.status === 403, r.status);
 console.log("\n" + ok + " réussis, " + ko + " en échec");
 process.exit(ko ? 1 : 0);

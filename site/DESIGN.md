@@ -42,7 +42,10 @@ adresse de serveur dans les maquettes.
 ## Contraintes
 
 - Une seule page, sans dépendance hors Google Fonts ; CSP du Worker : images `'self'` et
-  `data:` seulement, d'où les têtes dessinées au lieu de mc-heads.net.
+  `data:`, plus mc-heads.net pour les têtes du menu « Mes serveurs » seulement. Les maquettes
+  gardent leurs têtes dessinées (joueurs inventés).
+- Menu « Mes serveurs » (barre du haut, choix B de nouss, 16/12/2026) : les serveurs où la
+  connexion du visiteur est reconnue ; caché si la liste est vide. Même bloc dans `serveur.html`.
 - Pas de défilement horizontal sur téléphone (vérifier `scrollWidth` à 390 px).
 - Tutoiement, comme dans l'appli.
 - Peu de texte (demande de nouss, 12/12/2026, passe faite avec le guide unslop-ui) :
