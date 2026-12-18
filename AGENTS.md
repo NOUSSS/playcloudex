@@ -68,6 +68,10 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 - Site : `$env:CLOUDFLARE_API_TOKEN = '<jeton>'; site\deployer.ps1` (`-SansZip` : page et code seuls).
 - Serveurs et codes : `app\src\serveurs.ps1` (options dans son en-tête).
 - Paquet pour les potes : `app\src\paquet.ps1` (`Cloudex.zip`, sans secret).
+- Mesurer ce que l'appli consomme (processeur, RAM, GPU, disque, ce qu'elle charge), à refaire après
+  un changement lourd : `app\src\mesures\mesurer-appli.ps1` (Windows, `-Lancer` chronomètre le
+  démarrage) et `node app/src/mesures/mesurer-interface.mjs` (Chromium) ; chacun compare à sa
+  mesure précédente (`app/mesures/`, hors dépôt).
 - Interface remplie d'exemples sans rien lancer : `Cloudex.exe --apercu` ; autres options de test
   dans l'en-tête de `Cloudex.cs`. Avant `--auto` ou `--synchro-seule`, vérifier que le serveur de
   `--serveur=<id>` est connu de ce PC (sinon l'appli ne fait rien).

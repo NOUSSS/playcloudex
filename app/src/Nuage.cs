@@ -1446,6 +1446,13 @@ namespace SurvieGifi
                 }
                 catch { }
             }
+            // Restes de l'ancien onglet Joueurs de Minecraft (client.jar de chaque version, ~40 Mo
+            // chacun, et skins) : plus rien ne les lit depuis que les fiches sont sur le site.
+            foreach (var reste in new[] { "minecraft", "skins" })
+            {
+                try { Directory.Delete(Path.Combine(Chemins.Cache, reste), true); }
+                catch { }
+            }
         }
 
         // Remet un fichier de l'appli disparu de ce PC (rathole.exe ou playitd.exe, le plus souvent

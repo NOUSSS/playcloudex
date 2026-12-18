@@ -160,7 +160,10 @@
   .banniere { position: relative; overflow: hidden; isolation: isolate; min-height: 196px; margin-bottom: 20px; border: 2px solid var(--filet); border-radius: 8px; background: var(--mur); display: flex; align-items: flex-end; }
   .panorama { position: absolute; inset: 0; z-index: -2; overflow: hidden; }
   .bande { position: absolute; left: 0; top: 50%; height: 230%; display: flex; transform: translateY(-50%); opacity: 0; transition: opacity .8s var(--sortie); }
-  .bande.prete { opacity: 1; animation: panorama 160s linear infinite; }
+  /* Par pas d'environ un pixel, 10 fois par seconde : le même défilement à l'œil, mais l'écran
+     n'est plus redessiné 60 fois par seconde (6 fois moins de travail graphique au repos,
+     app/src/mesures/mesurer-interface.mjs). */
+  .bande.prete { opacity: 1; animation: panorama 160s steps(1600) infinite; }
   .bande img { height: 100%; aspect-ratio: 1; display: block; flex: none; image-rendering: pixelated; }
   @keyframes panorama { from { transform: translate(0, -50%); } to { transform: translate(-50%, -50%); } }
   .banniere::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(29, 27, 25, .94) 0%, rgba(29, 27, 25, .72) 42%, rgba(29, 27, 25, .28) 100%), linear-gradient(0deg, rgba(29, 27, 25, .85) 0%, rgba(29, 27, 25, 0) 60%); }
