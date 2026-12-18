@@ -75,7 +75,8 @@ const PSEUDO_ACCES = /^\.?[A-Za-z0-9_]{1,16}$/;
 const IPS_RELAIS = ["203.0.113.10", "2001:db8:10::10"];
 // Salons d'avant les codes d'accès, les seuls que l'ancienne clé partagée (X-Cle) ouvre encore.
 const ANCIENS_SALONS = ["principal", "test", "appli"];
-const GARDER_DERNIERES = 30;       // générations du monde gardées quoi qu'il arrive
+const GARDER_DERNIERES = 30;       // générations du monde gardées quoi qu'il arrive (une heure de jeu)
+const GARDER_QUARTS_JOURS = 2;     // + la dernière de chaque quart d'heure sur ces jours
 const GARDER_JOURS = 30;           // + la dernière génération de chacun de ces jours
 const GARDER_APPLI = 5;            // versions de l'appli gardées
 const REGISTRE = "registre/serveurs.json";
@@ -141,6 +142,17 @@ function manifesteValide(fichiers) {
     f && /^[0-9a-f]{64}$/.test(f.h));
 }
 
+// Un gzip, une fois décompressé, a bien ce sha256.
+async function gzipConforme(gz, attendu) {
+  try {
+    const empreinte = new crypto.DigestStream("SHA-256");
+    await new Response(gz).body.pipeThrough(new DecompressionStream("gzip")).pipeTo(empreinte);
+    return hexDe(await empreinte.digest) === attendu;
+  } catch (e) {
+    return false;
+  }
+}
+
 // Vérifie qu'un objet envoyé, une fois décompressé, a bien le sha256 qui lui sert de nom.
 async function contenuConforme(seau, cle, attendu) {
   const o = await seau.get(cle);
@@ -178,6 +190,17 @@ function prendrePlace() {
   const place = { depuis: maintenant };
   places.add(place);
   return place;
+}
+
+// Empreintes des secteurs des dernières régions vues (refaites ici, ou lues pour une comparaison),
+// par objet : l'envoi suivant de la même région (2 min plus tard) compare sans relire la version
+// d'avant dans R2. 20 Ko par région pleine ; perdues avec l'instance, elles se recalculent alors.
+const EMPREINTES_GARDEES = 150;
+const empreintesConnues = new Map();   // salon/sha256 -> Uint8Array
+function noterEmpreintes(cle, e) {
+  empreintesConnues.delete(cle);
+  empreintesConnues.set(cle, e);
+  while (empreintesConnues.size > EMPREINTES_GARDEES) empreintesConnues.delete(empreintesConnues.keys().next().value);
 }
 
 function empreintesSecteurs(octets) {
@@ -228,6 +251,19 @@ async function routeDifference(req, env, salon, cible) {
   try { corps = await lireBorne(req.body, req.method === "POST" ? n * EMPREINTE : 2 * (4 + 4 * n + taille) + 65536); }
   catch (e) { return json({ erreur: "corps" }, 413); }
   if (req.method === "POST" && corps.length !== n * EMPREINTE) return json({ erreur: "empreintes" }, 400);
+  const comparer = (a) => {
+    const manquants = [];
+    for (let i = 0; i < n; i++) {
+      let pareil = (i + 1) * EMPREINTE <= a.length;
+      for (let k = 0; pareil && k < EMPREINTE; k++) pareil = a[i * EMPREINTE + k] === corps[i * EMPREINTE + k];
+      if (!pareil) manquants.push(i);
+    }
+    return json({ ok: true, manquants });
+  };
+  // Empreintes de la version d'avant déjà connues : ni place ni lecture de R2. L'objet doit
+  // toujours exister (le PUT le relira).
+  const connues = req.method === "POST" && empreintesConnues.get(salon + "/" + base);
+  if (connues && await env.SEAU.head(salon + "/objets/" + base)) return comparer(connues);
   const place = prendrePlace();
   if (!place) return json({ erreur: "occupe" }, 429);
   try {
@@ -235,13 +271,9 @@ async function routeDifference(req, env, salon, cible) {
     let ancien = tete && tete.size <= DIFFERENCE_MAX ? await octetsDuMonde(env, salon, base) : null;
     if (!ancien || ancien.length > DIFFERENCE_MAX) return json({ erreur: "base" }, 404);
     if (req.method === "POST") {
-      const a = empreintesSecteurs(ancien), manquants = [];
-      for (let i = 0; i < n; i++) {
-        let pareil = (i + 1) * EMPREINTE <= a.length;
-        for (let k = 0; pareil && k < EMPREINTE; k++) pareil = a[i * EMPREINTE + k] === corps[i * EMPREINTE + k];
-        if (!pareil) manquants.push(i);
-      }
-      return json({ ok: true, manquants });
+      const a = empreintesSecteurs(ancien);
+      noterEmpreintes(salon + "/" + base, a);
+      return comparer(a);
     }
     // PUT : gzip de [nombre][numéros des secteurs, croissants][leurs octets], entiers sur 4 octets
     // (gros-boutistes). Un secteur fait 4 Kio, sauf le dernier du fichier s'il est plus court.
@@ -270,17 +302,17 @@ async function routeDifference(req, env, salon, cible) {
     brut = null;
     if (hexDe(await crypto.subtle.digest("SHA-256", fichier)) !== cible) return json({ erreur: "difference" }, 422);
     const gz = gzipSync(fichier, { level: 1 });   // les morceaux sont déjà compressés : niveau 6 ne gagne que 0,1 %
+    const empreintes = empreintesSecteurs(fichier);
     fichier = null;
+    // Le gzip redonne bien le fichier attendu (vérifié ici, en mémoire), et R2 vérifie à son tour
+    // que ce qu'il range est ce gzip à l'octet près (sha256 du put) : pas besoin de le relire.
+    if (!(await gzipConforme(gz, cible))) return json({ erreur: "contenu" }, 422);
     try {
       await env.SEAU.put(cle, gz, { sha256: hexDe(await crypto.subtle.digest("SHA-256", gz)) });
     } catch (e) {
       return json({ erreur: "integrite", detail: String(e && e.message || e) }, 422);
     }
-    // Relu comme un envoi entier : ce qui est rangé redonne bien le fichier attendu.
-    if (!(await contenuConforme(env.SEAU, cle, cible))) {
-      await env.SEAU.delete(cle);
-      return json({ erreur: "contenu" }, 422);
-    }
+    noterEmpreintes(salon + "/" + cible, empreintes);
     return json({ ok: true, secteurs: nombre });
   } finally {
     places.delete(place);
@@ -1728,7 +1760,7 @@ async function progresPublics(env, id, s, masques) {
 
 // ------------------------------------------------------------------ morts
 // Historique des morts (Minecraft). Le jeu ne garde que la dernière (LastDeathLocation, sans date) :
-// on le refait en comparant les générations l'une après l'autre (une toutes les 15 min de jeu).
+// on le refait en comparant les générations l'une après l'autre (une toutes les 2 min de jeu).
 // Statistique deaths en hausse = mort(s) entre les deux ; lieu = LastDeathLocation ; heure = date de
 // la génération moins time_since_death (bornée à l'intervalle) ; cause = killed_by en hausse (la
 // créature), et le tueur quand un autre joueur voit killed.minecraft:player monter dans la même
@@ -2680,14 +2712,10 @@ async function menage(env) {
       const gens = (await listerTout(seau, salon + "/mondes/"))
         .map((o) => ({ cle: o.key, n: parseInt(o.key.split("/").pop()), date: o.uploaded.getTime() }))
         .filter((g) => g.n > 0).sort((a, b) => b.n - a.n);
-      const garder = new Set(gens.slice(0, GARDER_DERNIERES).map((g) => g.n));
-      const jours = new Set();
-      for (const g of gens) {
-        if (maintenant - g.date > GARDER_JOURS * 86400000) continue;
-        const jour = new Date(g.date).toISOString().slice(0, 10);
-        if (!jours.has(jour)) { jours.add(jour); garder.add(g.n); }
-      }
-      for (const g of gens) if (!garder.has(g.n)) await seau.delete(g.cle);
+      const garder = generationsAGarder(gens, maintenant);
+      // Par lots : une génération toutes les 2 min de jeu, des centaines par jour.
+      const parties = gens.filter((g) => !garder.has(g.n)).map((g) => g.cle);
+      for (let i = 0; i < parties.length; i += 1000) await seau.delete(parties.slice(i, i + 1000));
       gardes = gens.filter((g) => garder.has(g.n)).map((g) => g.cle);
     }
 
@@ -2725,6 +2753,24 @@ async function menage(env) {
       for (let i = 0; i < tuiles.length; i += 1000) await seau.delete(tuiles.slice(i, i + 1000));
     }
   }
+}
+
+// Générations du monde gardées (ménage) et montrées (/mondes) : l'appli en publie une toutes les
+// 2 min de jeu. « gens » : { n, date }, la plus récente d'abord. Rend l'ensemble des n gardés.
+function generationsAGarder(gens, maintenant) {
+  const garder = new Set(gens.slice(0, GARDER_DERNIERES).map((g) => g.n));
+  const quarts = new Set(), jours = new Set();
+  for (const g of gens) {
+    const age = maintenant - g.date;
+    if (age <= GARDER_QUARTS_JOURS * 86400000) {
+      const quart = Math.floor(g.date / 900000);
+      if (!quarts.has(quart)) { quarts.add(quart); garder.add(g.n); }
+    }
+    if (age > GARDER_JOURS * 86400000) continue;
+    const jour = new Date(g.date).toISOString().slice(0, 10);
+    if (!jours.has(jour)) { jours.add(jour); garder.add(g.n); }
+  }
+  return garder;
 }
 
 export class Coordinateur {
@@ -3247,7 +3293,10 @@ export class Coordinateur {
           .map((o) => ({ generation: parseInt(o.key.split("/").pop()), date: o.uploaded.getTime(), taille: o.size,
             par: (o.customMetadata && o.customMetadata.par) || null }))
           .filter((g) => g.generation > 0).sort((a, b) => b.generation - a.generation);
-        return json({ generations: gens });
+        // Celles que le ménage gardera seulement : entre deux ménages, la liste ne se remplit pas
+        // d'un point toutes les 2 min.
+        const gardees = generationsAGarder(gens.map((g) => ({ n: g.generation, date: g.date })), Date.now());
+        return json({ generations: gens.filter((g) => gardees.has(g.generation)) });
       }
 
       // Ménage quotidien, appelé par le Worker seulement (il ne transmet jamais /admin/… venu d'un

@@ -74,7 +74,10 @@ Ouvre l'appli, choisis le serveur :
     PC. Les autres voient tout de suite que c'est chez toi.
 
 Pendant que tu héberges :
-  - Le monde est envoyé au cloud toutes les 15 minutes et à l'arrêt.
+  - Le monde est envoyé au cloud toutes les 2 minutes et à l'arrêt.
+  - Si tu éteins le PC sans arrêter le serveur, Windows attend que l'appli
+    ait arrêté le serveur et envoyé le monde, puis s'éteint tout seul.
+    Ne clique pas sur "Arrêter quand même".
   - Ton PC ne se met pas en veille.
   - La case en bas de la fenêtre envoie des commandes au serveur
     (say salut, op Pseudo, whitelist add Pseudo…).
@@ -107,7 +110,7 @@ les classements, la carte, les progrès. Clique sur un joueur pour
 ouvrir sa fiche : inventaire, vie, faim, niveau, position, statistiques,
 progrès et morts. Le contenu des coffres de l'Ender reste privé :
 personne ne le voit.
-C'est lu dans le monde du cloud : jusqu'à 15 minutes de retard sur ce
+C'est lu dans le monde du cloud : jusqu'à 2 minutes de retard sur ce
 qui se passe en jeu.
 
 
@@ -182,7 +185,7 @@ SI ÇA COUPE
 -----------
 Si le PC de l'hébergeur plante ou perd internet, le serveur est libéré
 au bout de 3 minutes : quelqu'un d'autre peut le relancer, à partir du
-dernier envoi (au pire 15 minutes de jeu perdues).
+dernier envoi (au pire 2 minutes de jeu perdues).
 Quand le PC qui a planté rouvre l'appli :
   - si personne n'a repris le serveur entre-temps, l'appli envoie toute
     seule ce qui manquait au cloud (rien n'est perdu) ;
@@ -192,8 +195,9 @@ Quand le PC qui a planté rouvre l'appli :
 
 SAUVEGARDES
 -----------
-Le cloud garde les 30 derniers envois du monde (un toutes les 15 minutes
-de jeu, et à chaque arrêt), plus un par jour sur 30 jours. Ton PC garde
+Le cloud garde les 30 derniers envois du monde (un toutes les 2 minutes
+de jeu, et à chaque arrêt : la dernière heure), un par quart d'heure sur
+2 jours, et un par jour sur 30 jours. Ton PC garde
 en plus le monde à chaque fois que TU arrêtes le serveur (les 10 plus
 récentes), ton monde local avant qu'une version plus récente du cloud le
 remplace, et ta partie si quelqu'un a repris le serveur pendant que ton

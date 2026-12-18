@@ -15,7 +15,7 @@ const SEAU = {
       async json() { return JSON.parse(await this.text()); }, async arrayBuffer() { return v; } }; },
   async head(k) { return objets.has(k) ? { key: k, size: 1 } : null; },
   async put(k, v) { objets.set(k, typeof v === "string" ? v : v); return { key: k }; },
-  async delete(k) { objets.delete(k); },
+  async delete(k) { for (const c of [].concat(k)) objets.delete(c); },
   async list({ prefix = "" } = {}) { return { objects: [...objets.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key })), truncated: false }; },
 };
 const instances = new Map();
@@ -338,6 +338,18 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
   verifie("différence : la version d'avant n'a pas bougé", sha(gunzipSync(objets.get("banc/objets/" + hAncien))) === hAncien);
   r = await envoi("POST", hNouveau, hAncien, nouveau.length, empreintes(nouveau));
   verifie("différence : déjà dans le cloud → rien à envoyer", r.statut === 200 && r.j.deja === true, r);
+  // L'envoi suivant de la même région (2 min plus tard) part de la version refaite : le Worker en
+  // garde les empreintes et compare sans la relire dans R2, avec le même résultat.
+  {
+    const suivant = Buffer.from(nouveau); randomBytes(S).copy(suivant, 20 * S);
+    const lus = [], lire = SEAU.get; SEAU.get = async (k) => { lus.push(k); return lire(k); };
+    r = await envoi("POST", sha(suivant), hNouveau, suivant.length, empreintes(suivant));
+    SEAU.get = lire;
+    verifie("différence : version d'avant refaite ici → comparée sans relecture, bon secteur demandé",
+      r.statut === 200 && JSON.stringify(r.j.manquants) === "[20]" && !lus.includes("banc/objets/" + hNouveau), [r, lus]);
+    r = await envoi("PUT", sha(suivant), hNouveau, suivant.length, morceaux(suivant, [20]));
+    verifie("différence : puis refaite et rangée", r.statut === 200 && sha(gunzipSync(objets.get("banc/objets/" + sha(suivant)))) === sha(suivant), r);
+  }
   // Plus court que la version d'avant, dernier secteur incomplet.
   const court = Buffer.from(ancien.subarray(0, 10 * S + 100)); randomBytes(50).copy(court, 10 * S + 10);
   const hCourt = sha(court);
