@@ -6750,11 +6750,13 @@ namespace SurvieGifi
                 if (directEtat == "actif")
                 {
                     bool chezWorker = distant != null && Json.Dico(distant, "direct") != null;
+                    // Le Worker a remis le chemin habituel : plus de transferts vers la box tout de suite
+                    // (le nouvel essai attend 3 minutes ; redonnés s'il passe).
+                    if (!chezWorker && depuisEssai >= 1 && !EstPalworld && entreeServeur != null)
+                        try { entreeServeur.WriteLine("cloudex-direct fin"); } catch { }
                     if (!chezWorker && depuisEssai >= 3)
                     {
                         Journal("[Appli] Connexion directe : tes potes repassaient par le chemin habituel, nouvel essai.");
-                        // Plus de transferts vers une route que le Worker ne joint plus (redonnée si l'essai passe).
-                        if (!EstPalworld && entreeServeur != null) try { entreeServeur.WriteLine("cloudex-direct fin"); } catch { }
                         if (EstPalworld) EnvoyerDirectPalworld(); else EssayerDirect();
                         continue;
                     }
@@ -6772,6 +6774,8 @@ namespace SurvieGifi
                         if (n != null && n.IpExterne != avant && directOuverture == o)
                         {
                             o.IpExterne = n.IpExterne;
+                            // Plus de transferts vers l'ancienne IP (la nouvelle est redonnée si le Worker la joint).
+                            if (!EstPalworld && entreeServeur != null) try { entreeServeur.WriteLine("cloudex-direct fin"); } catch { }
                             if (EstPalworld) EnvoyerDirectPalworld(); else EssayerDirect();
                         }
                     }

@@ -236,11 +236,14 @@ public final class Cloudex extends JavaPlugin implements Listener {
 
     volatile String directIp;
     volatile int directPort;
+    // Une commande plus récente (ou « fin ») l'emporte sur un test de route encore en cours.
+    final java.util.concurrent.atomic.AtomicInteger generationDirect = new java.util.concurrent.atomic.AtomicInteger();
     final Map<String, Long> transferes = new ConcurrentHashMap<>();
     static final long ATTENTE_RETRANSFERT = 10L * 60 * 1000;
 
     void commandeDirect(CommandSender qui, String[] args) {
         if (!(qui instanceof ConsoleCommandSender)) return;
+        int generation = generationDirect.incrementAndGet();
         if (args.length == 1 && args[0].equals("fin")) { directIp = null; getLogger().info("Connexion directe finie : plus de bascule."); return; }
         if (args.length != 2 || !args[0].matches("[0-9.]{7,15}") || !args[1].matches("\\d{1,5}")) return;
         String ip = args[0];
@@ -254,6 +257,7 @@ public final class Cloudex extends JavaPlugin implements Listener {
                 return;
             }
             getServer().getScheduler().runTask(this, () -> {
+                if (generation != generationDirect.get()) return;
                 directIp = ip;
                 directPort = port;
                 int n = 0;
