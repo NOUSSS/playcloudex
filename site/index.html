@@ -254,7 +254,14 @@
   /* Téléphone : rien ne dépasse en largeur */
   @media (max-width: 719px) {
     body { font-size: 16px; }
-    .haut nav li:not(:last-child) { display: none; }
+    .haut nav li:not(:last-child):not(.util) { display: none; }
+  }
+  @media (max-width: 400px) {   /* petits téléphones : le logo seul, pour garder Utilitaire et Télécharger */
+    .marque .dymo { display: none; }
+    .haut nav a:not(.bouton) { padding: 6px 8px; }
+    .haut nav .bouton { padding: 0 12px; margin-left: 4px; }
+  }
+  @media (max-width: 719px) {
     .chapeau { font-size: 17px; }
     .appli { grid-template-columns: 1fr; min-height: 0; }
     .liste { border-right: 0; border-bottom: 2px solid var(--filet); display: flex; gap: 4px; overflow: hidden; padding: 8px; }
@@ -409,6 +416,7 @@
         <li><a href="#atouts">Fonctions</a></li>
         <li><a href="#pages">Pages</a></li>
         <li><a href="#questions">Questions</a></li>
+        <li class="util"><a href="/utilitaire">Utilitaire</a></li>
         <li><a class="bouton principal" href="#acces" data-vers-code>Télécharger</a></li>
       </ul>
     </nav>

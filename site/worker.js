@@ -15,6 +15,8 @@
 import page from "./index.html";
 import pageServeur from "./serveur.html";
 import pageUtilitaire from "./utilitaire.html"; // /utilitaire : enchantements, minerais, potions, Nether (même page pour tous)
+import donneesPalworld from "./utilitaire-palworld.json"; // module texte : pals, élevage, recettes (site/outils/releve-paldb.py)
+import cartePalworld from "./utilitaire-palworld-carte.json"; // module texte : zones des pals et repères (site/outils/releve-carte-palworld.py)
 import apercu from "./apercu.jpg"; // image des liens partagés (og:image), première vue du site en 1200 × 630
 
 const CSP = [
@@ -252,7 +254,11 @@ function objetPalworld(req, env, url) {
 }
 const UI_PALWORLD = { element: [/^0[0-8]$/, "Pal/Texture/UI/InGame/T_Icon_element_s_"], travail: [/^(0\d|1[0-2])$/, "Pal/Texture/UI/InGame/T_icon_palwork_"],
   rang: [/^0[1-5]$/, "Pal/Texture/UI/Main_Menu/T_icon_skillstatus_rank_arrow_"], symbole: [/^0[0-8]$/, "Pal/Texture/UI/Main_Menu/T_Icon_element_"],
-  motif: [/^02$/, "Pal/Texture/UI/Main_Menu/T_prt_pal_skill_base_"] };
+  motif: [/^02$/, "Pal/Texture/UI/Main_Menu/T_prt_pal_skill_base_"],
+  // Repères de la carte de l'Utilitaire (boussole du jeu) et pal Alpha.
+  boussole: [/^(dungeon|FTtower|EnemyCamp|tower|TreasureMap_01|Bounty)$/, "Pal/Texture/UI/InGame/T_icon_compass_"], ennemi: [/^strong$/, "Pal/Texture/UI/InGame/T_icon_enemy_"],
+  // Ateliers des recettes (T_icon_buildObject_…, « BlastFurnace_2 »).
+  atelier: [/^[A-Za-z][A-Za-z0-9_]{0,40}$/, "Pal/Texture/BuildObject/PNG/T_icon_buildObject_"] };
 function uiPalworld(req, env, url) {
   const sorte = url.searchParams.get("sorte") || "", n = url.searchParams.get("n") || "";
   const u = Object.prototype.hasOwnProperty.call(UI_PALWORLD, sorte) ? UI_PALWORLD[sorte] : null;
@@ -438,6 +444,12 @@ export default {
       });
     }
     if (url.pathname === "/index.html") return Response.redirect(url.origin + "/", 301);
+    // Données de l'Utilitaire Palworld : ne changent qu'avec un nouveau relevé (redéploiement), gardées 1 jour.
+    if (url.pathname === "/utilitaire/palworld.json" || url.pathname === "/utilitaire/palworld-carte.json") {
+      const d = url.pathname === "/utilitaire/palworld.json" ? donneesPalworld : cartePalworld;
+      const texte = typeof d === "string" ? d : JSON.stringify(d);
+      return new Response(req.method === "HEAD" ? null : texte, { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff" } });
+    }
     if (url.pathname === "/utilitaire" || url.pathname === "/utilitaire/") {
       return new Response(req.method === "HEAD" ? null : pageUtilitaire, { headers: { ...ENTETES_PAGE, "Content-Security-Policy": CSP_UTILITAIRE } });
     }

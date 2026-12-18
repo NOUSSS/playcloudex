@@ -35,6 +35,8 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
   iframe plutôt que de les recoder.
 - Seul l'admin (Kenzo92) crée les serveurs et leurs codes. Supprimer un serveur ne l'efface pas
   (`registre.supprimes`, `-Restaurer`) ; `principal` ne se supprime pas.
+- Jamais de caractère façon emoji dans l'interface (site et appli : ←, →, ▼, ★, ♂, ♥…) : des icônes
+  SVG. Pas de `<datalist>` ni de flèches de champ numérique du navigateur : composants maison.
 - Changement visible de mise en page : montrer des variantes (prototypes cliquables et captures, PC
   et téléphone) avant de mettre en ligne. Peu de texte, pas de doublons.
 - Répondre et écrire en français, code compris (noms, commentaires, journaux, messages).

@@ -3,7 +3,7 @@
 // http://localhost:8137/?origineSite=http://localhost:8138. Il sert site/serveur.html du dépôt (qui
 // attend alors l'appli sur http://localhost:8137 au lieu de https://appli.survie), relaie le reste
 // au vrai site, et retire frame-ancestors. Les serveurs de l'hôte factice « palworld » et
-// « creatif » montrent les vraies pages de lagon-palworld et petit-bois. /utilitaire : site/utilitaire.html du dépôt.
+// « creatif » montrent les vraies pages de lagon-palworld et petit-bois. /utilitaire : site/utilitaire.html du dépôt (et /utilitaire/palworld.json, palworld-carte.json : site/utilitaire-palworld*.json).
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -13,9 +13,21 @@ const page = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "si
 const ALIAS = { palworld: "lagon-palworld", creatif: "petit-bois" };
 createServer(async (req, res) => {
   try {
+    if (req.url === "/utilitaire/palworld.json" || req.url === "/utilitaire/palworld-carte.json") {
+      res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
+      return res.end(readFileSync(join(dirname(page), req.url === "/utilitaire/palworld.json" ? "utilitaire-palworld.json" : "utilitaire-palworld-carte.json")));
+    }
     if (/^\/utilitaire(\?|$)/.test(req.url)) {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
       return res.end(readFileSync(join(dirname(page), "utilitaire.html")));
+    }
+    // Icônes de la boussole du jeu (repères de la carte de l'Utilitaire) : tant que le site en ligne ne les
+    // relaie pas, on les prend directement chez paldb.
+    const boussole = req.url.match(/^\/api\/ui-palworld\?sorte=(boussole|ennemi|atelier)&n=([A-Za-z0-9_]+)$/);
+    if (boussole) {
+      const r = await fetch("https://cdn.paldb.cc/image/Pal/Texture/" + { boussole: "UI/InGame/T_icon_compass_", ennemi: "UI/InGame/T_icon_enemy_", atelier: "BuildObject/PNG/T_icon_buildObject_" }[boussole[1]] + boussole[2] + ".webp");
+      res.writeHead(r.status, { "content-type": "image/webp" });
+      return res.end(Buffer.from(await r.arrayBuffer()));
     }
     const url = req.url.replace(/^\/(palworld|creatif)(?=[/?]|$)/, (x, id) => "/" + ALIAS[id])
       .replace(/([?&]id=)(palworld|creatif)\b/, (x, a, id) => a + ALIAS[id]);

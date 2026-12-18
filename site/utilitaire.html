@@ -122,7 +122,206 @@
   .coord label { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--texte-2); }
   .coord input { width: 100%; min-width: 0; height: 36px; padding: 0 10px; background: var(--puits); border: 2px solid var(--bord); border-radius: 4px; color: var(--texte); font: 16px/20px var(--mono); }
   .coord input:focus { outline: none; border-color: var(--cle); }
-  .fleches { text-align: center; color: var(--texte-3); font-size: 18px; }
+  .fleches { display: grid; place-items: center; color: var(--texte-3); } .fleches svg { width: 22px; height: 22px; }
+
+  /* En-tête : jeu (site seulement) et version de Minecraft. */
+  .jeux { display: flex; gap: 4px; }
+  .jeux a { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 4px; }
+  .jeux a[aria-current] { background: var(--survol); }
+  .jeux img { width: 24px; height: 24px; }
+  .version { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--texte-2); font-weight: 600; }
+  .version select { height: 32px; padding: 0 8px; background: var(--puits); color: var(--texte); border: 2px solid var(--bord); border-radius: 4px; font: 600 14px/20px var(--police); }
+  .version b { color: var(--texte); }
+
+  /* Nourriture : classée par ce qui rassasie le plus longtemps. */
+  .bouffe { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(400px, 100%), 1fr)); gap: 8px; }
+  .plat { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 10px 12px; background: var(--tableau); border-radius: 6px; }
+  .plat b { font-weight: 600; } .plat small { display: block; color: var(--texte-3); font-size: 12px; font-weight: 500; }
+  .cuisses { display: flex; flex-direction: row-reverse; justify-content: flex-end; }
+  .cuisses img { width: 18px; height: 18px; }
+  .tient { grid-column: 2 / -1; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--texte-3); font-weight: 500; }
+  .tient span { flex: 1; height: 6px; background: var(--ruban); border-radius: 2px; position: relative; }
+  .tient span i { position: absolute; inset: 0 auto 0 0; background: #e0a526; border-radius: 2px; }
+
+  /* Palworld : pals (liste et fiche), élevage, recettes. Fiche à droite sur ordinateur, à la place de la liste sur téléphone. */
+  .vide { color: var(--texte-2); }
+  .pw-outils { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 16px; }
+  .pw-outils input, .pw-choix input { height: 40px; padding: 0 12px; background: var(--puits); border: 2px solid var(--bord); border-radius: 6px; color: var(--texte); font: 500 15px/20px var(--police); }
+  .pw-outils input { flex: 1 1 240px; max-width: 360px; }
+  .pw-outils input:focus, .pw-choix input:focus { outline: none; border-color: var(--cle); }
+  .pw-filtres { display: flex; flex-wrap: wrap; gap: 4px; }
+  .pw-filtres button { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; background: var(--tableau); border: 2px solid transparent; border-radius: 6px; cursor: pointer; }
+  .pw-filtres button[aria-pressed="true"] { border-color: var(--cle); background: var(--survol); }
+  .pw-filtres img { width: 24px; height: 24px; }
+  .pw-corps { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 20px; align-items: start; }
+  .pw-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .pw-carte { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 8px 8px; background: var(--tableau); border: 2px solid transparent; border-radius: 8px; color: var(--texte); font: inherit; cursor: pointer; text-align: center; }
+  .pw-carte:hover { background: var(--survol); }
+  .pw-carte[aria-pressed="true"] { border-color: var(--cle); }
+  .pw-carte img.ic { width: 64px; height: 64px; border-radius: 50%; background: var(--puits); }
+  .pw-nom { font-weight: 600; line-height: 18px; } .pw-nom small { display: block; color: var(--texte-3); font-size: 12px; font-weight: 500; }
+  .pw-carte .pw-elts { position: absolute; top: 6px; left: 6px; display: flex; flex-direction: column; gap: 2px; }
+  .pw-elts img { width: 20px; height: 20px; }
+  .pw-travail { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 6px; font: 700 12px/16px var(--police); color: var(--texte-2); }
+  .pw-travail span { display: inline-flex; align-items: center; gap: 1px; }
+  .pw-travail span.choisi { color: var(--cle); }
+  .pw-travail img { width: 18px; height: 18px; }
+  .pw-fiche { position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow: auto; padding: 16px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; }
+  .pw-fiche h2 { font: 800 20px/26px var(--dymo); font-stretch: 110%; } .pw-fiche h2 small { font: 500 13px var(--police); color: var(--texte-3); }
+  .pw-fiche h3 { margin: 16px 0 6px; font-size: 13px; font-weight: 700; color: var(--texte-3); text-transform: uppercase; letter-spacing: .04em; }
+  .pw-fiche p { margin: 0; color: var(--texte-2); font-weight: 500; }
+  .pw-tete { display: flex; align-items: center; gap: 12px; }
+  .pw-tete .grand { width: 88px; height: 88px; border-radius: 50%; background: var(--puits); flex: none; }
+  .pw-tete .pw-obj.grand { border-radius: 8px; padding: 8px; }
+  .pw-fiche .pw-elts { display: flex; gap: 10px; margin-top: 4px; } .pw-fiche .pw-elts span { display: inline-flex; align-items: center; gap: 4px; }
+  .pw-liste-travail { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
+  .pw-liste-travail li { display: flex; align-items: center; gap: 6px; font-weight: 500; } .pw-liste-travail img { width: 24px; height: 24px; } .pw-liste-travail b { margin-left: auto; font: 800 15px var(--dymo); }
+  .pw-stats { display: flex; gap: 16px; } .pw-stats b { color: var(--texte); }
+  .pw-butin, .pw-mats { display: flex; flex-direction: column; gap: 2px; }
+  .pw-butin button, .pw-mats button, .pw-ligne-objet { width: 100%; display: flex; align-items: center; gap: 10px; padding: 4px 6px; background: none; border: 2px solid transparent; border-radius: 6px; color: var(--texte); font: 500 14px/18px var(--police); text-align: left; cursor: pointer; }
+  .pw-butin button:hover, .pw-mats button:hover, .pw-ligne-objet:hover { background: var(--survol); }
+  .pw-butin small, .pw-ligne-objet small { display: block; color: var(--texte-3); font-size: 12px; }
+  .pw-mats b { margin-left: auto; font: 800 15px var(--dymo); }
+  .pw-obj { width: 40px; height: 40px; flex: none; } .pw-sans { width: 40px; height: 40px; flex: none; }
+  .pw-objets { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 4px; align-content: start; }
+  .pw-objets .note { grid-column: 1 / -1; margin-bottom: 6px; }
+  .pw-ligne-objet { background: var(--tableau); }
+  .pw-ligne-objet[aria-pressed="true"] { border-color: var(--cle); }
+  .pw-fab { margin-bottom: 8px !important; }
+  .pw-lache { display: flex; flex-wrap: wrap; gap: 6px; }
+  .svg-ic { width: 18px; height: 18px; flex: none; }
+  .pw-haut-fiche { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 12px; } .pw-haut-fiche .pw-retour { margin-bottom: 0; }
+  .pw-fil { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0 !important; font-weight: 600; }
+  .pw-fil li { display: inline-flex; align-items: center; gap: 4px; } .pw-fil a { padding: 4px 8px; margin: 0 -4px; border-radius: 4px; color: var(--texte-2); text-decoration: none; transition: background-color .12s, color .12s; } .pw-fil a:hover { background: var(--survol); color: var(--texte); }
+  .pw-fil .svg-ic { width: 14px; height: 14px; color: var(--texte-3); }
+  .pw-retour { display: none; align-items: center; gap: 6px; margin-bottom: 12px; padding: 6px 10px; background: var(--survol); border: 0; border-radius: 6px; color: var(--texte); font: 600 14px var(--police); cursor: pointer; transition: background-color .12s; } .pw-retour:hover { background: var(--filet); }
+  .pw-lien { display: inline-block; margin-top: 8px; color: var(--cle); font-weight: 600; }
+  .pw-elevage { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(460px, 100%), 1fr)); gap: 16px; align-items: start; }
+  .pw-bloc { padding: 16px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; display: flex; flex-direction: column; gap: 12px; }
+  .pw-bloc h2 { font: 800 17px/22px var(--dymo); font-stretch: 110%; }
+  .pw-couple { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+  .pw-choix { flex: 1 1 160px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--texte-3); }
+  .pw-plus { font: 800 20px/40px var(--dymo); color: var(--texte-3); }
+  .pw-resultat { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .pw-resultat .pw-pastille:last-child { border-color: var(--cle); }
+  .pw-couples { display: flex; flex-direction: column; gap: 6px; max-height: 520px; overflow: auto; }
+  .pw-couples li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .pw-couples .pw-plus { line-height: 20px; }
+  /* Choix d'un pal : liste de suggestions sous le champ, par-dessus la page (rien ne bouge). */
+  .pw-choix label { font-size: 12px; font-weight: 600; color: var(--texte-3); }
+  .pw-auto { position: relative; } .pw-auto input { width: 100%; }
+  .pw-suggestions { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; right: 0; max-height: 320px; overflow: auto; padding: 4px; background: var(--puits); border: 2px solid var(--bord); border-radius: 8px; box-shadow: 0 12px 28px rgba(0, 0, 0, .45); }
+  .pw-suggestions li { display: flex; align-items: center; gap: 10px; padding: 4px 8px 4px 4px; border-radius: 6px; color: var(--texte); font: 600 14px/18px var(--police); cursor: pointer; }
+  .pw-suggestions li:hover, .pw-suggestions li[aria-selected="true"] { background: var(--survol); }
+  .pw-suggestions img { width: 32px; height: 32px; border-radius: 50%; background: var(--tableau); }
+  .pw-suggestions small { margin-left: auto; color: var(--texte-3); font-size: 12px; font-weight: 500; }
+  /* Quantité : − champ +, sans les flèches du navigateur. */
+  /* Schéma de fabrication : arbre de gauche à droite, traits de 2 px. */
+  .pw-schema { margin: 4px 0 8px; padding: 12px; background: var(--puits); border-radius: 8px; overflow-x: auto; }
+  /* Recette choisie, sur ordinateur : toute la largeur, infos à gauche, schéma de haut en bas à droite
+     (les feuilles s'étalent en largeur, où il y a la place), réduit par ajusterSchema s'il déborde. */
+  @media (min-width: 901px) {
+    .pw-corps-recettes.ouverte { grid-template-columns: minmax(0, 1fr); } .pw-corps-recettes .pw-fiche { min-width: 0; } .pw-corps-recettes.ouverte > :first-child { display: none; }
+    .pw-corps-recettes .pw-fiche { position: static; max-height: none; overflow: visible; }
+    .pw-corps-recettes.ouverte .pw-retour { display: inline-flex; }
+    /* En haut l'objet et sa recette côte à côte, puis le schéma sur toute la largeur, puis le total. */
+    .pw-recette-haut { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 32px; align-items: start; }
+    .pw-recette-haut h3:first-child { margin-top: 4px; }
+    .pw-recette .pw-schema { margin: 16px 0 0; padding: 20px 12px; overflow: hidden; display: flex; justify-content: center; }
+    .pw-recette-bas .pw-mats { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 2px 16px; }
+    .pw-schema .pw-arbre { width: max-content; }
+    .pw-schema .pw-arbre li { flex-direction: column; align-items: center; padding: 0 3px; }
+    .pw-schema .pw-arbre ul { flex-direction: row; gap: 0; padding: 24px 0 0; }
+    .pw-schema .pw-arbre ul::before { left: 50%; top: 0; width: 0; height: 12px; border-top: 0; border-left: 2px solid var(--bord); margin-left: -1px; }
+    .pw-schema .pw-arbre ul > li::before { left: 50%; top: -12px; width: 0; height: 12px; border-top: 0; border-left: 2px solid var(--bord); margin-left: -1px; }
+    .pw-schema .pw-arbre ul > li::after { left: 0; right: 0; top: -12px; bottom: auto; height: 0; border-left: 0; border-top: 2px solid var(--bord); }
+    .pw-schema .pw-arbre ul > li:first-child::after { top: -12px; left: 50%; } .pw-schema .pw-arbre ul > li:last-child::after { right: 50%; height: 0; }
+    .pw-schema .pw-arbre ul > li:only-child::after { display: none; }
+    .pw-schema .pw-noeud b { right: -4px; }
+    .pw-schema .pw-arbre { --n: 48px; }
+  }
+  .pw-arbre, .pw-arbre ul { list-style: none; margin: 0; padding: 0; }
+  /* Chaque objet en haut de ses matériaux : les traits partent à mi-hauteur d'une case (21 px). */
+  .pw-arbre { --n: 44px; --m: calc(var(--n) / 2 - 1px); }
+  .pw-arbre li { position: relative; display: flex; align-items: flex-start; }
+  .pw-arbre ul { position: relative; display: flex; flex-direction: column; gap: 6px; padding-left: 24px; }
+  .pw-arbre ul::before { content: ""; position: absolute; left: 0; top: var(--m); width: 12px; border-top: 2px solid var(--bord); }
+  .pw-arbre ul > li::before { content: ""; position: absolute; left: -12px; top: var(--m); width: 12px; border-top: 2px solid var(--bord); }
+  .pw-arbre ul > li::after { content: ""; position: absolute; left: -12px; top: -3px; bottom: -3px; border-left: 2px solid var(--bord); }
+  .pw-arbre ul > li:first-child::after { top: var(--m); } .pw-arbre ul > li:last-child::after { bottom: auto; height: calc(var(--m) + 5px); } .pw-arbre ul > li:only-child::after { display: none; }
+  .pw-noeud { position: relative; width: var(--n); height: var(--n); flex: none; display: grid; place-items: center; padding: 0; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; cursor: pointer; }
+  .pw-noeud:hover { border-color: var(--bord); }
+  .pw-noeud .pw-obj, .pw-noeud .pw-sans { width: calc(var(--n) - 10px); height: calc(var(--n) - 10px); }
+  .pw-noeud b { position: absolute; right: -6px; bottom: -6px; min-width: 20px; padding: 0 4px; background: var(--puits); border: 2px solid var(--filet); border-radius: 6px; color: var(--texte); font: 800 11px/14px var(--dymo); text-align: center; }
+  .pw-arbre > li > .pw-noeud { border-color: var(--cle); }
+  .pw-desc { margin-top: 12px !important; }
+  /* Niveau de technologie : badge dans le coin de l'image (choix C de nouss). */
+  .pw-image-niv { position: relative; flex: none; display: block; }
+  .pw-image-niv b { position: absolute; left: 4px; bottom: 4px; padding: 1px 6px; background: var(--cle); border-radius: 4px; color: var(--encre); font: 800 12px/16px var(--dymo); }
+  .pw-fab-meta { padding-top: 14px; color: var(--texte-2); font-size: 14px; font-weight: 500; }
+  .pw-tete-nom { min-width: 0; flex: 1; } .pw-nom-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+  .pw-qte { display: inline-flex; align-items: center; flex: none; height: 30px; background: var(--puits); border-radius: 15px; } .pw-qte:focus-within { box-shadow: 0 0 0 2px var(--cle); }
+  .pw-qte button { width: 30px; height: 30px; display: grid; place-items: center; padding: 0; background: none; border: 0; border-radius: 50%; color: var(--texte-3); cursor: pointer; transition: background-color .12s, color .12s; }
+  .pw-qte button:hover { color: var(--texte); background: var(--survol); } .pw-qte .svg-ic { width: 14px; height: 14px; }
+  .pw-qte input { width: 36px; padding: 0; background: none; border: 0; color: var(--texte); text-align: center; font: 800 15px/20px var(--dymo); } .pw-qte input:focus { outline: none; }
+  .pw-ateliers { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pw-ateliers li { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; background: var(--puits); border-radius: 6px; font-weight: 600; font-size: 14px; }
+  .pw-ateliers img { width: 32px; height: 32px; object-fit: contain; }
+  .pw-sources { display: flex; flex-direction: column; gap: 12px; }
+  .pw-sources > div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 4px 12px; align-items: start; }
+  .pw-sources dt { padding-top: 10px; font-size: 13px; font-weight: 700; color: var(--texte-3); }
+  .pw-sources dd { margin: 0; color: var(--texte-2); font-weight: 500; line-height: 22px; } .pw-sources dd:not(:has(.pw-lache, .pw-etiquettes, a)) { padding-top: 8px; }
+  .pw-etiquettes { display: flex; flex-wrap: wrap; gap: 6px; } .pw-etiquettes span, .pw-lieu { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; background: var(--puits); border: 0; border-radius: 6px; color: var(--texte); font: 600 14px/20px var(--police); }
+  .pw-lieu { cursor: pointer; transition: background-color .12s; } .pw-lieu:hover { background: var(--survol); } .pw-lieu .svg-ic { width: 16px; height: 16px; margin-left: -2px; color: var(--cle); }
+  .pw-mini { position: relative; width: 200px; height: 200px; border-radius: 4px; overflow: hidden; background: var(--encre); } .pw-mini img { display: block; width: 100%; height: 100%; }
+  .pw-mini i { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border: 2px solid var(--encre); border-radius: 50%; background: var(--cle); }
+  .pw-survol .pw-mini + small { margin-top: 6px; }
+  .pw-vers-carte { text-decoration: none; } .pw-vers-carte img { border-radius: 0; object-fit: contain; }
+  @media (max-width: 640px) { .pw-sources > div { grid-template-columns: 1fr; } .pw-sources dt { padding-top: 0; } .pw-sources dd:not(:has(.pw-lache, .pw-etiquettes, a)) { padding-top: 0; } }
+  .pw-survol { position: fixed; left: 0; top: 0; z-index: 30; max-width: 280px; padding: 8px 10px; background: var(--puits); border: 2px solid var(--bord); border-radius: 8px; box-shadow: 0 12px 28px rgba(0, 0, 0, .45); pointer-events: none; }
+  .pw-survol b { display: block; font-weight: 700; line-height: 18px; } .pw-survol small { display: block; color: var(--texte-3); font-size: 12px; font-weight: 500; }
+  .pw-survol ul { margin-top: 6px; display: flex; flex-direction: column; gap: 2px; }
+  .pw-survol li { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; } .pw-survol li i { margin-left: auto; padding-left: 8px; font: 800 13px var(--dymo); font-style: normal; }
+  .pw-survol .pw-obj, .pw-survol .pw-sans { width: 24px; height: 24px; }
+  /* Carte de Palpagos */
+  .pw-carte-outils { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+  .pw-carte-pal { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; } .pw-carte-pal .pw-choix { flex: 0 1 320px; }
+  .pw-jour { display: flex; gap: 4px; }
+  .pw-jour button, .pw-couches button { height: 36px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; background: var(--tableau); border: 2px solid transparent; border-radius: 6px; color: var(--texte-2); font: 600 13px/16px var(--police); cursor: pointer; white-space: nowrap; }
+  .pw-jour button[aria-pressed="true"], .pw-couches button[aria-pressed="true"] { border-color: var(--cle); background: var(--survol); color: var(--texte); }
+  .pw-couches { display: flex; flex-wrap: wrap; gap: 4px; }
+  .pw-couches img { width: 22px; height: 22px; object-fit: contain; }
+  .pw-monde { position: relative; height: max(460px, calc(100vh - 260px)); overflow: hidden; background: #0e1a24; border: 2px solid var(--filet); border-radius: 8px; touch-action: none; cursor: grab; user-select: none; }
+  .pw-monde:active { cursor: grabbing; }
+  .pw-plan { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .pw-tuiles { position: absolute; inset: 0; display: grid; } .pw-tuiles img { width: 100%; height: 100%; display: block; }
+  .pw-zones { position: absolute; inset: 0; width: 100%; height: 100%; shape-rendering: crispEdges; pointer-events: none; }
+  .pw-zones path { fill: #f0682a; fill-opacity: .55; } .pw-zones.nuit path { fill: #6f8bff; }
+  .pw-reperes { position: absolute; inset: 0; }
+  .pw-repere { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; padding: 0; display: grid; place-items: center; background: rgba(20, 18, 16, .75); border: 2px solid var(--filet); border-radius: 50%; cursor: pointer; }
+  .pw-repere img { width: 20px; height: 20px; object-fit: contain; }
+  .pw-repere.alpha, .pw-repere.marchand { width: 32px; height: 32px; margin: -16px 0 0 -16px; border-color: #d4a72c; } .pw-repere.alpha img, .pw-repere.marchand img { width: 28px; height: 28px; border-radius: 50%; }
+  .pw-repere.vise { border-color: var(--cle); box-shadow: 0 0 0 3px rgba(240, 104, 42, .45); }
+  /* Ressources (des centaines de points) : petites, sans pastille. */
+  .pw-repere.minerai, .pw-repere.charbon, .pw-repere.soufre, .pw-repere.quartz, .pw-repere.chromite, .pw-repere.hexoquartz, .pw-repere.statue { width: 16px; height: 16px; margin: -8px 0 0 -8px; background: none; border-width: 0; } .pw-repere.minerai img, .pw-repere.charbon img, .pw-repere.soufre img, .pw-repere.quartz img, .pw-repere.chromite img, .pw-repere.hexoquartz img, .pw-repere.statue img { width: 16px; height: 16px; filter: drop-shadow(0 1px 1px #000); }
+  .pw-zoom { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 4px; }
+  .pw-zoom button { width: 36px; height: 36px; display: grid; place-items: center; background: var(--puits); border: 2px solid var(--filet); border-radius: 6px; color: var(--texte); cursor: pointer; }
+  .pw-bulle-carte { position: absolute; z-index: 5; transform: translate(-50%, calc(-100% - 12px)); min-width: 140px; max-width: 240px; padding: 8px 10px; background: var(--puits); border: 2px solid var(--bord); border-radius: 8px; pointer-events: auto; }
+  .pw-bulle-carte b { display: block; font-weight: 700; line-height: 18px; } .pw-bulle-carte small { display: block; color: var(--texte-3); font-size: 12px; font-weight: 500; }
+  .pw-bulle-carte button { margin-top: 6px; padding: 0; background: none; border: 0; color: var(--cle); font: 600 13px var(--police); cursor: pointer; }
+  .pw-carte-etat { position: absolute; left: 10px; bottom: 10px; margin: 0; padding: 6px 10px; background: var(--puits); border-radius: 6px; color: var(--texte-2); font-weight: 600; } .pw-carte-etat:empty { display: none; }
+  @media (max-width: 900px) {
+    .pw-corps { grid-template-columns: 1fr; }
+    .pw-corps .pw-fiche { display: none; position: static; max-height: none; }
+    .pw-corps.ouverte .pw-fiche { display: block; } .pw-corps.ouverte > :first-child { display: none; }
+    .pw-retour { display: inline-flex; }
+    .pw-grille { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+    .pw-carte img.ic { width: 52px; height: 52px; }
+    .pw-monde { height: min(70vh, 560px); }
+    .pw-schema { padding: 10px 6px; } .pw-arbre { --n: 40px; }
+    /* Téléphone : repères en icônes seules (le nom reste dans la bulle et pour les lecteurs d'écran). */
+    .pw-couches button { width: 40px; height: 40px; padding: 0; justify-content: center; } .pw-couches button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
 
   @media (max-width: 640px) {
     main { padding-top: 16px; }
@@ -152,12 +351,9 @@
   <div class="haut-dedans">
     <a class="marque" href="https://cloudex.exemple.com/" aria-label="Cloudex, le site"><svg aria-hidden="true"><use href="#logo"/></svg><span>Cloudex</span></a>
     <h1>Utilitaire</h1>
-    <nav class="onglets" aria-label="Sections">
-      <a href="#enchantements">Enchantements</a>
-      <a href="#minerais">Minerais</a>
-      <a href="#potions">Potions</a>
-      <a href="#nether">Nether</a>
-    </nav>
+    <nav class="jeux" id="jeux" aria-label="Jeu"></nav>
+    <nav class="onglets" id="onglets" aria-label="Sections"></nav>
+    <div class="version" id="version"></div>
   </div>
 </header>
 <main id="vue"></main>
@@ -246,6 +442,64 @@
     { nom: "Infestation", ing: "block/stone", ingNom: "Roche", c: "#8c9b8c" },
   ];
 
+  // Depuis quelle version de Minecraft un objet, un enchantement ou une potion existe (absent : toujours).
+  const DEPUIS = { masse: "1.21", lance: "1.21.11", density: "1.21", breach: "1.21", wind_burst: "1.21", lunge: "1.21.11",
+    swift_sneak: "1.19", Souffle: "1.21", Tissage: "1.21", "Viscosité": "1.21", Infestation: "1.21", boussole: "1.19", vent: "1.21", sac: "1.21.2" };
+  // Versions proposées (le menu). ?version= en impose une (l'appli ne connaît pas encore celle du serveur).
+  const VERSIONS = ["26.3", "26.2", "26.1", "1.21.11", "1.21.4", "1.20.6"];
+  const comparer = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
+  const params = new URLSearchParams(location.search);
+  const versionImposee = /^[0-9.]{1,12}$/.test(params.get("version") || "") ? params.get("version") : null;
+  const memoire = { lire: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, ecrire: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
+  let version = versionImposee || memoire.lire("cloudex-utilitaire-version") || VERSIONS[0];
+  const existe = (cle) => !DEPUIS[cle] || comparer(version, DEPUIS[cle]) >= 0;
+  // Enchantements d'un objet dans cette version : un choix réduit à un seul devient une ligne simple.
+  const lignesDe = (o) => o.l.map((x) => Array.isArray(x) ? (x = x.filter(existe), x.length > 1 ? x : x[0]) : x).filter((x) => x && (Array.isArray(x) || existe(x.replace("?", ""))));
+
+  // Nourriture : faim rendue (en demi-cuisses) et rassasiement (combien de temps elle tient).
+  const NOURRITURE = [
+    { id: "golden_carrot", nom: "Carotte dorée", f: 6, s: 14.4, note: "La meilleure au quotidien" },
+    { id: "cooked_porkchop", nom: "Côtelette de porc cuite", f: 8, s: 12.8 },
+    { id: "cooked_beef", nom: "Steak", f: 8, s: 12.8, note: "Facile à élever en masse" },
+    { id: "rabbit_stew", nom: "Ragoût de lapin", f: 10, s: 12 },
+    { id: "cooked_mutton", nom: "Mouton cuit", f: 6, s: 9.6 },
+    { id: "cooked_salmon", nom: "Saumon cuit", f: 6, s: 9.6 },
+    { id: "golden_apple", nom: "Pomme dorée", f: 4, s: 9.6, note: "Régénération et Absorption : pour les combats" },
+    { id: "golden_apple", nom: "Pomme dorée enchantée", ench: true, f: 4, s: 9.6, note: "Résistance et Résistance au feu en plus" },
+    { id: "cooked_chicken", nom: "Poulet rôti", f: 6, s: 7.2 },
+    { id: "bread", nom: "Pain", f: 5, s: 6, note: "Le plus simple au début" },
+    { id: "baked_potato", nom: "Pomme de terre cuite", f: 5, s: 6 },
+    { id: "cooked_cod", nom: "Morue cuite", f: 5, s: 6 },
+    { id: "pumpkin_pie", nom: "Tarte à la citrouille", f: 8, s: 4.8 },
+    { id: "honey_bottle", nom: "Fiole de miel", f: 6, s: 1.2, note: "Soigne le poison" },
+    { id: "dried_kelp", nom: "Algue séchée", f: 1, s: 0.6, note: "Se mange très vite" },
+  ];
+  const RASSASIEMENT_MAX = 14.4;
+  const HUD = "https://assets.mcasset.cloud/26.2/assets/minecraft/textures/gui/sprites/hud/";
+  const cuisses = (f) => `<span class="cuisses" aria-label="${f / 2} cuisses">${Array.from({ length: Math.ceil(f / 2) }, (_, i) => `<img src="${HUD}${f % 2 && i === Math.ceil(f / 2) - 1 ? "food_half" : "food_full"}.png" alt="">`).join("")}</span>`;
+
+  // Objets à avoir : à quoi ils servent, où les trouver.
+  const AVOIR = [
+    { g: "Survie", id: "totem", nom: "Totem d'immortalité", t: "totem_of_undying", l: ["Te sauve de la mort une fois"], ou: "Évocateurs (manoirs, raids)" },
+    { g: "Survie", id: "pomme", nom: "Pomme dorée enchantée", t: "golden_apple", ench: true, l: ["Régénération, Absorption,", "Résistance et Résistance au feu"], ou: "Coffres seulement" },
+    { g: "Survie", id: "boussole", nom: "Boussole de récupération", t: "recovery_compass_00", l: ["Montre où tu es mort"], ou: "Fragments d'écho (cités antiques)" },
+    { g: "Survie", id: "netherite", nom: "Lingot de netherite", t: "netherite_ingot", l: ["Améliore le diamant (table de forgeron)"], ou: "4 débris antiques et 4 lingots d'or" },
+    { g: "Déplacement", id: "elytres", nom: "Élytres", t: "elytra", l: ["Planer, et voler avec des fusées"], ou: "Navires des cités de l'End" },
+    { g: "Déplacement", id: "fusee", nom: "Fusée de feu d'artifice", t: "firework_rocket", l: ["Propulse les élytres"], ou: "Papier et poudre à canon" },
+    { g: "Déplacement", id: "perle", nom: "Perle de l'Ender", t: "ender_pearl", l: ["Téléporte là où elle tombe"], ou: "Endermen, troc avec les piglins" },
+    { g: "Déplacement", id: "trident", nom: "Trident", t: "trident", l: ["Avec Impulsion : voler sous la pluie"], ou: "Noyés" },
+    { g: "Déplacement", id: "vent", nom: "Charge de vent", t: "wind_charge", l: ["Propulse très haut (avec la masse)"], ou: "Breezes (chambres d'épreuve)" },
+    { g: "Rangement", id: "shulker", nom: "Boîte de Shulker", ic: "Shulker_Box", l: ["Garde son contenu une fois cassée"], ou: "Carapaces de shulker (cités de l'End)" },
+    { g: "Rangement", id: "ender", nom: "Coffre de l'Ender", ic: "Ender_Chest", l: ["Le même coffre partout, à toi seul"], ou: "Obsidienne et œil de l'Ender" },
+    { g: "Rangement", id: "sac", nom: "Sac", t: "bundle", l: ["Plusieurs objets dans une case"], ou: "Cuir et ficelle" },
+  ];
+
+  // Palworld : noms des travaux du jeu (icônes T_icon_palwork_NN chez paldb.cc).
+  const TRAVAUX = ["Allumage de feu", "Arrosage", "Semence", "Génération d’énergie", "Artisanat", "Collecte", "Abattage", "Extraction",
+    "Pharmacie", "Extraction de pétrole", "Réfrigération", "Transport", "Exploitation"];
+  const jeu = params.get("jeu") === "palworld" ? "palworld" : "minecraft";
+
+  const choix = { enchantements: "epee", objets: "totem", nourriture: "golden_carrot" };
   let objet = "epee";
   const vue = document.getElementById("vue");
 
@@ -354,16 +608,22 @@
 
   // L'infobulle d'un objet ; l'inventaire n'est dessiné qu'une fois (le reflet des objets ne repart pas à zéro).
   function bulle(id) {
+    const vv = vue.dataset.vue, a = vv === "objets" && AVOIR.find((x) => x.id === id), n = vv === "nourriture" && NOURRITURE.find((x) => x.id === id && !x.ench);
+    if (a) return `<div class="bulle"><div class="titre">${h(a.nom)}</div><ul>${a.l.map((x) => `<li>${h(x)}</li>`).join("")}<li class="opt">${h(a.ou)}</li></ul></div>`;
+    if (n) return `<div class="bulle"><div class="titre">${h(n.nom)}</div><ul><li>Rend ${n.f / 2} cuisses</li><li>Rassasiement : ${String(n.s).replace(".", ",")}</li></ul></div>${n.note ? `<p class="note">${h(n.note)}</p>` : ""}`;
     const o = OBJETS.find((x) => x.id === id);
-    const lignes = o.l.map((x) => Array.isArray(x)
+    const lignes = lignesDe(o).map((x) => Array.isArray(x)
       ? `<li>${x.map((e) => h(nomE(e))).join("<i>ou</i>")}</li>`
       : x[0] === "?" ? `<li class="opt">${h(nomE(x.slice(1)))}<i>si tu veux</i></li>` : `<li>${h(nomE(x))}</li>`).join("");
     return `<div class="bulle"><div class="titre">${h(o.nom)}</div><ul>${lignes}</ul></div>${o.note ? `<p class="note">${h(o.note)}</p>` : ""}`;
   }
   const GRIS = "#aaaaaa", GRIS_FONCE = "#555555";
   function lignesBulle(id) {
+    const vv = vue.dataset.vue, a = vv === "objets" && AVOIR.find((x) => x.id === id), n = vv === "nourriture" && NOURRITURE.find((x) => x.id === id && !x.ench);
+    if (a) return [[[a.nom, a.ench ? "#55ffff" : "#ffffff"]]].concat(a.l.map((x) => [[x, GRIS]]), [[[a.ou, GRIS_FONCE]]]);
+    if (n) return [[[n.nom, "#ffffff"]], [["Rend " + String(n.f / 2).replace(".", ",") + " cuisses", GRIS]], [["Rassasiement : " + String(n.s).replace(".", ","), GRIS]]];
     const o = OBJETS.find((x) => x.id === id);
-    return [[[o.nom, "#55ffff"]]].concat(o.l.map((x) => Array.isArray(x)
+    return [[[o.nom, "#55ffff"]]].concat(lignesDe(o).map((x) => Array.isArray(x)
       ? [[nomE(x[0]), GRIS], [" ou ", GRIS_FONCE], [nomE(x[1]), GRIS]]
       : x[0] === "?" ? [[nomE(x.slice(1)), GRIS], [" si tu veux", GRIS_FONCE]] : [[nomE(x), GRIS]]));
   }
@@ -373,12 +633,20 @@
     info.innerHTML = bulle(id);
     habillerBulleMc(info.querySelector(".bulle"), lignesBulle(id));
   }
-  function enchantements() {
+  // Un inventaire du jeu (cases rangées par groupe) et l'infobulle de l'objet choisi.
+  const iconeDe = (x, ench) => x.ic ? `<span class="obj"><img src="/api/icone?nom=${x.ic}" alt=""></span>` : icone(x.t || x.id, ench);
+  function inventaire(liste, groupes, ench) {
     return `<div class="ench-vue">
-      <div class="inv">${GROUPES.map((g) => `<div><h2>${g}</h2><div class="cases">${OBJETS.filter((x) => x.g === g).map((x) =>
-        `<button type="button" class="case" data-objet="${x.id}" aria-pressed="${x.id === objet}" aria-label="${h(x.nom)}">${icone(x.t, true)}</button>`).join("")}</div></div>`).join("")}</div>
+      <div class="inv">${groupes.map((g) => `<div>${g ? `<h2>${g}</h2>` : ""}<div class="cases">${liste.filter((x) => !g || x.g === g).map((x) =>
+        `<button type="button" class="case" data-objet="${x.id}" aria-pressed="${x.id === objet}" aria-label="${h(x.nom)}">${iconeDe(x, ench || x.ench)}</button>`).join("")}</div></div>`).join("")}</div>
       <div class="info" id="info" aria-live="polite">${bulle(objet)}</div>
     </div>`;
+  }
+  const enchantements = () => inventaire(OBJETS.filter((x) => existe(x.id)), GROUPES, true);
+  const objets = () => inventaire(AVOIR.filter((x) => existe(x.id)), ["Survie", "Déplacement", "Rangement"]);
+  function nourriture() {
+    return `<div class="bouffe">${NOURRITURE.map((n) => `<div class="plat">${icone(n.id, n.ench)}<div><b>${h(n.nom)}</b>${n.note ? `<small>${h(n.note)}</small>` : ""}</div>${cuisses(n.f)}
+      <div class="tient">Tient<span><i style="width:${(n.s / RASSASIEMENT_MAX) * 100}%"></i></span></div></div>`).join("")}</div>`;
   }
   // Au survol (souris), l'infobulle montre l'objet pointé, comme en jeu ; en sortant, l'objet choisi revient.
   let montre = null;
@@ -404,7 +672,7 @@
   function potions() {
     const fiole = (c) => `<span class="fiole" style="--c:${c}"><span style="--m:url('${tex("potion_overlay")}')"></span><img src="${tex("potion")}" alt=""></span>`;
     return `<p class="base">${icone("potion")}Fiole d’eau<em>+</em>${icone("nether_wart")}Verrues du Nether<em>=</em>Potion étrange</p>
-      <div class="potions">${POTIONS.map((p) => `<div class="potion">${icone(p.ing)}<span class="ing">${h(p.ingNom)}${p.sur ? `<small>sur ${h(p.sur)}</small>` : ""}</span>
+      <div class="potions">${POTIONS.filter((p) => existe(p.nom)).map((p) => `<div class="potion">${icone(p.ing)}<span class="ing">${h(p.ingNom)}${p.sur ? `<small>sur ${h(p.sur)}</small>` : ""}</span>
         ${fiole(p.c)}<b>${h(p.nom)}</b><span class="plus">${p.l ? icone("redstone", false, "petit") : ""}${p.f ? icone("glowstone_dust", false, "petit") : ""}</span></div>`).join("")}</div>
       <p class="legende"><span>${icone("redstone", false, "petit")}dure plus longtemps</span><span>${icone("glowstone_dust", false, "petit")}plus forte</span><span>${icone("gunpowder", false, "petit")}jetable</span><span>${icone("dragon_breath", false, "petit")}nuage</span></p>`;
   }
@@ -413,27 +681,537 @@
     return `<div class="nether-vue">
       <div class="coord"><div class="dim">${icone("block/grass_block_side")}Monde</div>
         <label>X <input id="mx" autocomplete="off" value="800"></label><label>Z <input id="mz" autocomplete="off" value="-1200"></label></div>
-      <div class="fleches" aria-hidden="true">⇅</div>
+      <div class="fleches" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 4v16m0-16L4 8m4-4 4 4m4 12V4m0 16-4-4m4 4 4-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
       <div class="coord"><div class="dim">${icone("block/netherrack")}Nether</div>
         <label>X <input id="nx" autocomplete="off" value="100"></label><label>Z <input id="nz" autocomplete="off" value="-150"></label></div>
       <p class="note">Pose le portail du Nether à ces coordonnées : il mène au bon portail du monde. Y n’a pas à changer.</p>
     </div>`;
   }
 
-  const VUES = { enchantements, minerais, potions, nether };
+  // ---------- Palworld ----------
+  // Données relevées sur paldb.cc par site/outils/releve-paldb.py (pals, élevage, objets et recettes),
+  // servies à part (/utilitaire/palworld.json, gardé en cache) : la page Minecraft ne les charge pas.
+  const ELTS = { Normal: 0, Fire: 1, Water: 2, Electricity: 3, Leaf: 4, Dark: 5, Dragon: 6, Earth: 7, Ice: 8 };
+  const NOMS_ELTS = ["Neutre", "Feu", "Eau", "Électrique", "Plante", "Ténèbres", "Dragon", "Terre", "Glace"];
+  const deux = (n) => String(n).padStart(2, "0");
+  // Icônes en SVG : jamais de caractère façon emoji (←, ▼, ★…), leur rendu change d'un système à l'autre.
+  const ico = (d, plein) => `<svg class="svg-ic" viewBox="0 0 24 24" aria-hidden="true">${plein ? `<path fill="currentColor" d="${d}"/>` : `<path d="${d}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`}</svg>`;
+  const ICO = {
+    retour: ico("M19 12H5m6-6-6 6 6 6"), moins: ico("M6 12h12"), plus: ico("M12 6v12M6 12h12"),
+    soleil: ico("M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"),
+    chevron: ico("m9 6 6 6-6 6"), lune: ico("M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"), viser: ico("M12 3v3m0 12v3M3 12h3m12 0h3M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"),
+    epingle: ico("M12 21s-6-5.6-6-11a6 6 0 0 1 12 0c0 5.4-6 11-6 11zm0-13.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"),
+  };
+  const imgUi = (sorte, n, alt) => `<img src="/api/ui-palworld?sorte=${sorte}&n=${deux(n)}" alt="${h(alt || "")}" title="${h(alt || "")}">`;
+  const imgPal = (id, cls) => `<img class="${cls || "ic"}" src="/api/pal?id=${encodeURIComponent(id)}" alt="" loading="lazy">`;
+  const imgObjet = (o) => !o || !o.ic ? `<span class="pw-sans"></span>` : `<img class="pw-obj" src="/api/objet-palworld?${o.ic.startsWith("T_icon_item_") ? "p=2&id=" + o.ic.slice(12) : "id=" + o.ic}" alt="" loading="lazy">`;
+  let PW = null;
+  const pw = { recherche: "", elts: new Set(), travail: null, pal: null, a: "", b: "", enfant: "", avec: "", objet: null, combien: 1, chercheObjet: "", fil: [], suite: false };
+  // Les créatures hors Paldex (n = -1 : gelées, boss de l'île Yakushima…) passent en dernier.
+  const rangPaldex = (p) => (parseInt(p.n) > 0 ? parseInt(p.n) : 9999);
+  const listePals = () => Object.entries(PW.pals).map(([id, p]) => ({ id, ...p })).sort((x, y) => rangPaldex(x) - rangPaldex(y) || x.n.localeCompare(y.n));
+  const numero = (p) => parseInt(p.n) > 0 ? "#" + p.n + (p.suffixe || "") : "";
+  const sansAccent = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const palParNom = (nom) => { const n = sansAccent(nom.trim()); return Object.keys(PW.pals).find((id) => sansAccent(PW.pals[id].nom) === n) || null; };
+
+  // Élevage comme dans le jeu : même espèce → elle-même ; un couple unique → son enfant ; sinon le pal
+  // de la liste « Breed Combi » dont la puissance (CombiRank) est la plus proche de la moyenne des parents,
+  // le plus puissant à égalité (vérifié sur 1 782 couples de paldb.cc, 18/12/2026).
+  let candidats = null;
+  function enfant(a, b) {
+    if (a === b) return a;
+    const u = PW.uniques.find(([x, y]) => (x === a && y === b) || (x === b && y === a));
+    if (u) return u[2];
+    const cible = Math.floor((PW.pals[a].rang + PW.pals[b].rang + 1) / 2);
+    candidats = candidats || PW.combi.filter((id) => PW.pals[id] && !PW.uniques.some((u) => u[2] === id));
+    let mieux = null, ecart = Infinity;
+    for (const id of candidats) {
+      const p = PW.pals[id], e = Math.abs(p.rang - cible);
+      if (e < ecart || (e === ecart && p.rang > PW.pals[mieux].rang)) { mieux = id; ecart = e; }
+    }
+    return mieux;
+  }
+  let tableEnfants = null;
+  function parentsDe(c) {
+    if (!tableEnfants) {
+      tableEnfants = new Map();
+      const ids = Object.keys(PW.pals).filter((id) => PW.pals[id].rang > 0);
+      for (let i = 0; i < ids.length; i++) for (let j = i; j < ids.length; j++) {
+        const e = enfant(ids[i], ids[j]);
+        if (!tableEnfants.has(e)) tableEnfants.set(e, []);
+        tableEnfants.get(e).push([ids[i], ids[j]]);
+      }
+    }
+    return (tableEnfants.get(c) || []).slice().sort(([a, b], [c2, d]) => (+PW.pals[a].rarete + +PW.pals[b].rarete) - (+PW.pals[c2].rarete + +PW.pals[d].rarete));
+  }
+
+  // --- Pals : liste filtrable et fiche
+  function pals() {
+    if (!PW) return `<p class="vide">${PW === null ? "Chargement des données de Palworld…" : "Les données de Palworld ne répondent pas. Réessaie dans un moment."}</p>`;
+    return `<div class="pw-outils">
+        <input id="pwRecherche" type="search" placeholder="Chercher un pal" autocomplete="off" value="${h(pw.recherche)}">
+        <div class="pw-filtres" aria-label="Éléments">${NOMS_ELTS.map((n, i) => `<button type="button" data-elt="${i}" aria-pressed="${pw.elts.has(i)}">${imgUi("element", i, n)}</button>`).join("")}</div>
+        <div class="pw-filtres" aria-label="Travail">${TRAVAUX.map((t, i) => `<button type="button" data-tri="${i}" aria-pressed="${pw.travail === i}">${imgUi("travail", i, t)}</button>`).join("")}</div>
+      </div>
+      <div class="pw-corps"><div class="pw-grille" id="pwGrille"></div><aside class="pw-fiche" id="pwFiche"></aside></div>`;
+  }
+  function grillePals() {
+    const g = document.getElementById("pwGrille");
+    if (!g) return;
+    const q = sansAccent(pw.recherche);
+    let l = listePals().filter((p) => (!q || sansAccent(p.nom).includes(q) || p.n === q.replace("#", ""))
+      && (!pw.elts.size || p.elts.some((e) => pw.elts.has(ELTS[e]))) && (pw.travail === null || p.travail.some(([t]) => t === pw.travail)));
+    if (pw.travail !== null) l.sort((a, b) => b.travail.find(([t]) => t === pw.travail)[1] - a.travail.find(([t]) => t === pw.travail)[1]);
+    g.innerHTML = l.length ? l.map((p) => `<button type="button" class="pw-carte" data-pal="${p.id}" aria-pressed="${p.id === pw.pal}">
+        ${imgPal(p.id)}<span class="pw-nom">${h(p.nom)}<small>${numero(p)}</small></span>
+        <span class="pw-elts">${p.elts.map((e) => imgUi("element", ELTS[e], NOMS_ELTS[ELTS[e]])).join("")}</span>
+        <span class="pw-travail">${p.travail.map(([t, n]) => `<span${t === pw.travail ? ' class="choisi"' : ""}>${imgUi("travail", t, TRAVAUX[t])}${n}</span>`).join("")}</span>
+      </button>`).join("") : `<p class="vide">Aucun pal ne correspond.</p>`;
+    ficheMaj();
+  }
+  function ficheMaj() {
+    const f = document.getElementById("pwFiche");
+    if (!f) return;
+    const p = pw.pal && PW.pals[pw.pal];
+    document.querySelector(".pw-corps").classList.toggle("ouverte", !!p);
+    if (!p) { f.innerHTML = `<p class="vide">Choisis un pal pour voir sa fiche.</p>`; return; }
+    const parents = parentsDe(pw.pal);
+    f.innerHTML = `<button type="button" class="pw-retour" data-fermer>${ICO.retour}Tous les pals</button>
+      <div class="pw-tete">${imgPal(pw.pal, "grand")}<div><h2>${h(p.nom)} <small>${numero(p)}</small></h2>
+        <p class="pw-elts">${p.elts.map((e) => `<span>${imgUi("element", ELTS[e])}${NOMS_ELTS[ELTS[e]]}</span>`).join("")}</p></div></div>
+      <h3>Travail</h3><ul class="pw-liste-travail">${p.travail.map(([t, n]) => `<li>${imgUi("travail", t)}${TRAVAUX[t]}<b>${n}</b></li>`).join("") || "<li>Aucun</li>"}</ul>
+      ${p.partenaire ? `<h3>Compétence de partenaire</h3><p>${h(p.partenaire)}</p>` : ""}
+      ${p.passifs.length ? `<h3>Passif</h3><p>${p.passifs.map(h).join(", ")}</p>` : ""}
+      <h3>Stats</h3><p class="pw-stats"><span>PV <b>${h(p.pv)}</b></span><span>Attaque <b>${h(p.att)}</b></span><span>Défense <b>${h(p.def)}</b></span></p>
+      ${p.butin.length ? `<h3>Butin</h3><ul class="pw-butin">${p.butin.filter((d) => !d[3]).map(([o, q, pr]) => `<li><button type="button" data-objet="${h(o)}">${imgObjet(PW.objets[o])}<span>${h(PW.objets[o] ? PW.objets[o].nom : o)}<small>${h(q)} · ${h(pr)}</small></span></button></li>`).join("")}</ul>` : ""}
+      <h3>Élevage</h3><p>${parents.length ? `${parents.length} couples de parents donnent ${h(p.nom)}.` : `${h(p.nom)} ne s'obtient pas par l'élevage.`}</p>
+      ${parents.length ? `<a class="pw-lien" href="#elevage" data-enfant="${pw.pal}">Voir les parents</a>` : ""}
+      <h3>Où le trouver</h3><a class="pw-lien" href="#carte" data-carte="${pw.pal}">Voir sur la carte</a>`;
+  }
+
+  // --- Élevage
+  // Choix d'un pal : champ avec suggestions (image, nom, numéro), au clavier comme à la souris.
+  const choixPal = (id, valeur, etiquette) => `<div class="pw-choix"><label for="${id}">${etiquette}</label><div class="pw-auto">
+    <input id="${id}" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${id}-liste" autocomplete="off" spellcheck="false" placeholder="Nom d'un pal" value="${h(valeur)}">
+    <ul class="pw-suggestions" id="${id}-liste" role="listbox" hidden></ul></div></div>`;
+  function suggerer(inp) {
+    const ul = document.getElementById(inp.id + "-liste");
+    if (!ul || !PW) return;
+    const q = sansAccent(inp.value.trim());
+    const debut = (p) => sansAccent(p.nom).startsWith(q);
+    const l = listePals().filter((p) => (p.rang > 0 || inp.id === "pwCartePal") && (!q || sansAccent(p.nom).includes(q)))
+      .sort((x, y) => (q ? debut(y) - debut(x) : 0)).slice(0, 8);
+    if (!l.length || (l.length === 1 && sansAccent(l[0].nom) === q)) return fermerSuggestions(inp);
+    ul.innerHTML = l.map((p, i) => `<li role="option" id="${inp.id}-o${i}" data-choix="${h(p.nom)}" aria-selected="${i === 0 && !!q}">${imgPal(p.id)}<span>${h(p.nom)}</span><small>${numero(p)}</small></li>`).join("");
+    ul.hidden = false; inp.setAttribute("aria-expanded", "true");
+  }
+  function fermerSuggestions(inp) {
+    const ul = document.getElementById(inp.id + "-liste");
+    if (ul) { ul.hidden = true; ul.innerHTML = ""; }
+    inp.setAttribute("aria-expanded", "false");
+  }
+  function choisirPal(inp, nom) {
+    inp.value = nom; fermerSuggestions(inp);
+    inp.dispatchEvent(new Event("input", { bubbles: true }));
+    fermerSuggestions(inp);
+  }
+  function elevage() {
+    if (!PW) return pals();
+    return `<div class="pw-elevage">
+        <section class="pw-bloc"><h2>Deux parents</h2>
+          <div class="pw-couple">${choixPal("pwA", pw.a, "Parent 1")}<span class="pw-plus">+</span>${choixPal("pwB", pw.b, "Parent 2")}</div>
+          <div id="pwBebe"></div></section>
+        <section class="pw-bloc"><h2>Pour obtenir</h2>
+          <div class="pw-couple">${choixPal("pwEnfant", pw.enfant, "Pal voulu")}${choixPal("pwAvec", pw.avec, "Avec (facultatif)")}</div>
+          <div id="pwParents"></div></section>
+      </div>`;
+  }
+  const pastille = (id, mention) => `<button type="button" class="pw-pastille" data-pal="${id}">${imgPal(id)}<span>${h(PW.pals[id].nom)}</span>${mention ? `<small>${mention}</small>` : ""}</button>`;
+  function elevageMaj() {
+    const bebe = document.getElementById("pwBebe"), par = document.getElementById("pwParents");
+    if (!bebe) return;
+    const a = palParNom(pw.a), b = palParNom(pw.b);
+    if (a && b) {
+      const e = enfant(a, b), u = PW.uniques.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
+      bebe.innerHTML = `<div class="pw-resultat">${pastille(a)}<span class="pw-plus">+</span>${pastille(b)}<span class="pw-plus">=</span>${pastille(e)}</div>${u ? `<p class="note">Couple unique : seul ce couple donne ${h(PW.pals[e].nom)}.</p>` : ""}`;
+    } else bebe.innerHTML = "";
+    const c = palParNom(pw.enfant), avec = palParNom(pw.avec);
+    if (!c) { par.innerHTML = ""; return; }
+    let l = parentsDe(c);
+    if (avec) l = l.filter(([x, y]) => x === avec || y === avec);
+    par.innerHTML = l.length ? `<p class="note">${l.length} couple${l.length > 1 ? "s" : ""}${l.length > 60 ? " (les 60 plus faciles)" : ""}</p>
+      <ul class="pw-couples">${l.slice(0, 60).map(([x, y]) => `<li>${pastille(x)}<span class="pw-plus">+</span>${pastille(y)}</li>`).join("")}</ul>`
+      : `<p class="note">${avec ? "Aucun couple avec ce pal." : h(PW.pals[c].nom) + " ne s'obtient pas par l'élevage."}</p>`;
+  }
+
+  // --- Objets et recettes
+  function recettes() {
+    if (!PW) return pals();
+    return `<div class="pw-outils"><input id="pwChercheObjet" type="search" placeholder="Chercher un objet (sphère, lingot, arme…)" autocomplete="off" value="${h(pw.chercheObjet)}"></div>
+      <div class="pw-corps pw-corps-recettes"><div class="pw-objets" id="pwObjets"></div><aside class="pw-fiche" id="pwFicheObjet"></aside></div>`;
+  }
+  function listeObjetsMaj() {
+    const z = document.getElementById("pwObjets");
+    if (!z) return;
+    const q = sansAccent(pw.chercheObjet);
+    // On cherche aussi ce qui ne se fabrique pas (minerai…) : sa fiche dit où le trouver.
+    const l = Object.entries(PW.objets).filter(([, o]) => q ? sansAccent(o.nom).includes(q) : o.materiaux && o.materiaux.length).slice(0, q ? 80 : 40);
+    z.innerHTML = (q ? "" : `<p class="note">Les objets qu'on fabrique. Écris un nom pour chercher.</p>`) + l.map(([id, o]) => `<button type="button" class="pw-ligne-objet" data-objet="${h(id)}" aria-pressed="${id === pw.objet}">${imgObjet(o)}<span>${h(o.nom)}${o.tech ? `<small>Technologie ${o.tech}</small>` : ""}</span></button>`).join("");
+    ficheObjetMaj();
+  }
+  // Matières premières d'une recette : on déroule ce qui se fabrique (sans boucle), jusqu'à ce qui se ramasse.
+  // Ce qui ne sort que d'un broyeur (paldium, fibre…) se ramasse d'abord : on ne le déroule pas.
+  const BROYEURS = ["Concasseur", "Broyeur à glace"];
+  function brut(id, n, total, chemin) {
+    const o = PW.objets[id];
+    if (!o || !o.materiaux || !o.materiaux.length || chemin.includes(id) || chemin.length > 6 || (o.ateliers && o.ateliers.length && o.ateliers.every(a => BROYEURS.includes(a)))) { total.set(id, (total.get(id) || 0) + n); return; }
+    const fois = Math.ceil(n / (o.fait || 1));
+    for (const [m, q] of o.materiaux) brut(m, q * fois, total, [...chemin, id]);
+  }
+  // Schéma de fabrication (comme paldb) : l'objet à gauche, ses matériaux à droite, et ainsi de suite.
+  // S'arrête où s'arrête le total à ramasser (même règle que brut).
+  function noeud(id, n, chemin) {
+    const o = PW.objets[id], nom = o ? o.nom : id;
+    const ouvert = o && o.materiaux && o.materiaux.length && !chemin.includes(id) && chemin.length < 6 && !(chemin.length && o.ateliers && o.ateliers.length && o.ateliers.every((a) => BROYEURS.includes(a)));
+    const fois = Math.ceil(n / ((o && o.fait) || 1));
+    return `<li><button type="button" class="pw-noeud" data-objet="${h(id)}" aria-label="${h(nom)} × ${n}">${imgObjet(o)}<b>${n}</b></button>${ouvert ? `<ul>${o.materiaux.map(([m, q]) => noeud(m, q * fois, [...chemin, id])).join("")}</ul>` : ""}</li>`;
+  }
+  // Schéma et total pour n objets : seule partie refaite quand la quantité change (le champ garde le curseur).
+  function calcul(o, n) {
+    const fois = Math.ceil(n / (o.fait || 1)), total = new Map();
+    for (const [m, q] of o.materiaux) brut(m, q * fois, total, [pw.objet]);
+    const ligneMat = ([m, q]) => `<li><button type="button" data-objet="${h(m)}">${imgObjet(PW.objets[m])}<span>${h(PW.objets[m] ? PW.objets[m].nom : m)}</span><b>× ${q}</b></button></li>`;
+    return [`<ul class="pw-arbre">${noeud(pw.objet, n, [])}</ul>`,
+      `<h3>${[...total.keys()].some((k) => !o.materiaux.some(([m]) => m === k)) ? "En tout, à ramasser" : "Matériaux"}</h3><ul class="pw-mats">${[...total].map(ligneMat).join("")}</ul>`];
+  }
+  // Sur ordinateur, le schéma va de haut en bas et doit tenir en entier : réduit s'il déborde.
+  function ajusterSchema() {
+    const z = document.getElementById("pwSchema"), a = z && z.querySelector(".pw-arbre");
+    if (!a) return;
+    a.style.zoom = "";
+    if (!matchMedia("(min-width: 901px)").matches) return;
+    const k = Math.min((z.clientWidth - 24) / a.offsetWidth, 1);
+    if (k < 1) a.style.zoom = Math.max(0.5, k).toFixed(3);
+  }
+  addEventListener("resize", ajusterSchema);
+  function combienMaj(n, champ) {
+    pw.combien = Math.max(1, Math.min(9999, n | 0));
+    const c = document.getElementById("pwCombien"), z = document.getElementById("pwSchema");
+    if (champ !== false && c) c.value = pw.combien;
+    if (z) { const [schema, total] = calcul(PW.objets[pw.objet], pw.combien); z.innerHTML = schema; document.getElementById("pwTotal").innerHTML = total; ajusterSchema(); }
+  }
+  // Survol d'une case du schéma (souris seulement) : son nom et de quoi elle est faite. Construit au
+  // moment du survol, rien d'avance.
+  let survol = null;
+  function montrerSurvol(b) {
+    const o = PW.objets[b.dataset.objet];
+    if (!o) return;
+    if (!survol) { survol = document.createElement("div"); survol.className = "pw-survol"; survol.setAttribute("role", "tooltip"); document.body.append(survol); }
+    const mats = o.materiaux && o.materiaux.length ? o.materiaux : null;
+    delete survol.dataset.lieu;
+    survol.innerHTML = `<b>${h(o.nom)}</b>${mats ? `<small>${o.ateliers && o.ateliers.length ? h(o.ateliers[0]) : "Se fabrique"}${(o.fait || 1) > 1 ? ` · donne ${o.fait}` : ""}</small>
+      <ul>${mats.map(([m, q]) => `<li>${imgObjet(PW.objets[m])}<span>${h(PW.objets[m] ? PW.objets[m].nom : m)}</span><i>× ${q}</i></li>`).join("")}</ul>` : `<small>Se ramasse</small>`}`;
+    survol.hidden = false;
+    const r = b.getBoundingClientRect(), t = survol.getBoundingClientRect();
+    const x = Math.min(Math.max(8, r.left + r.width / 2 - t.width / 2), innerWidth - t.width - 8);
+    const y = r.top - t.height - 8 > 8 ? r.top - t.height - 8 : r.bottom + 8;
+    survol.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  }
+  const cacherSurvol = () => { if (survol) survol.hidden = true; };
+  if (matchMedia("(hover: hover)").matches) {
+    vue.addEventListener("pointerover", (e) => { const b = jeu === "palworld" && e.target.closest(".pw-noeud, .pw-lieu"); if (b) b.dataset.lieu ? montrerLieu(b) : montrerSurvol(b); });
+    vue.addEventListener("pointerout", (e) => { const b = e.target.closest(".pw-noeud, .pw-lieu"); if (b && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest(".pw-noeud, .pw-lieu") === b)) cacherSurvol(); });
+    addEventListener("scroll", cacherSurvol, { passive: true });
+    addEventListener("hashchange", cacherSurvol);
+  }
+  // Fabrication : où (ateliers avec leur icône), à quel niveau de technologie, combien.
+  const imgAtelier = (ic) => ic ? `<img src="/api/ui-palworld?sorte=atelier&n=${encodeURIComponent(ic)}" alt="" width="32" height="32" loading="lazy">` : "";
+  // Combien en fabriquer : une petite pastille à côté du nom, sans libellé (choix A de nouss).
+  const combien = (n) => `<span class="pw-qte"><button type="button" data-pas="-1" aria-label="Un de moins">${ICO.moins}</button><input id="pwCombien" inputmode="numeric" autocomplete="off" value="${n}" aria-label="Combien en fabriquer"><button type="button" data-pas="1" aria-label="Un de plus">${ICO.plus}</button></span>`;
+  function fabrication(o, n) {
+    const meta = (o.fait || 1) > 1 ? o.fait + " par fabrication" : "";
+    return `<h3>Fabrication</h3>
+      ${o.ateliers && o.ateliers.length ? `<ul class="pw-ateliers">${o.ateliers.map((a, i) => `<li>${imgAtelier((o.atIc || [])[i])}<span>${h(a)}</span></li>`).join("")}</ul>` : ""}
+      ${meta ? `<p class="pw-fab-meta">${meta}</p>` : ""}`;
+  }
+  // Comment l'obtenir sans le fabriquer : pals (et Alpha, tours), raids, carte, coffres, marchands.
+  const COUCHE_DE = { "Ore": "minerai", "Coal": "charbon", "Sulfur": "soufre", "Pure Quartz": "quartz", "Chromite": "chromite", "Hexolite Quartz": "hexoquartz" };
+  // Où sont les marchands, camps, cartes au trésor… : des repères de la carte. Une étiquette qui en a
+  // devient un bouton : au survol, une petite carte (données chargées à ce moment-là) ; au clic, la carte.
+  const VENDEUR = "/api/pal?id=SalesPerson";
+  const LIEUX = {
+    "Colporteur": [(C) => C.reperes.marchand.filter((r) => r[4] === "SalesPerson"), VENDEUR],
+    "Marchand (Hameau)": [(C) => C.reperes.voyage.filter((r) => r[2] === "Hameau"), VENDEUR],
+    "Marchand (Ville du désert)": [(C) => C.reperes.voyage.filter((r) => r[2] === "Ville du désert"), VENDEUR],
+    "Marchand (Village de pêcheurs)": [(C) => C.reperes.voyage.filter((r) => r[2] === "Village de pêcheurs"), VENDEUR],
+    "Arène": [(C) => C.reperes.voyage.filter((r) => r[2] === "Entrée de l'arène"), "/api/ui-palworld?sorte=boussole&n=FTtower"],
+    "Arbre-Monde": [(C) => C.reperes.voyage.filter((r) => r[2] === "Pied de l'Arbre-Monde"), "/api/ui-palworld?sorte=boussole&n=FTtower"],
+    "Camps ennemis": [(C) => C.reperes.camp, "/api/ui-palworld?sorte=boussole&n=EnemyCamp"],
+    "Cartes au trésor": [(C) => C.reperes.tresor, "/api/ui-palworld?sorte=boussole&n=TreasureMap_01"],
+  };
+  const lieuxDe = (nom) => CARTE && LIEUX[nom] ? LIEUX[nom][0](CARTE) : [];
+  const etiquette = (nom) => LIEUX[nom] ? `<button type="button" class="pw-lieu" data-lieu="${h(nom)}">${ICO.epingle}${h(nom)}</button>` : `<span>${h(nom)}</span>`;
+  function montrerLieu(b) {
+    if (!survol) { survol = document.createElement("div"); survol.className = "pw-survol"; survol.setAttribute("role", "tooltip"); document.body.append(survol); }
+    survol.dataset.lieu = b.dataset.lieu;
+    const pts = lieuxDe(b.dataset.lieu);
+    if (!CARTE) chargerCarte();
+    survol.innerHTML = `<div class="pw-mini"><img src="/api/carte-palworld?z=0&x=0&y=0" alt="" width="200" height="200">${pts.map((r) => `<i style="left:${r[0] / 40.96}%;top:${r[1] / 40.96}%"></i>`).join("")}</div>
+      <small>${CARTE ? pts.length > 1 ? pts.length + " endroits" : "" : "Chargement…"}${pts.length > 1 ? " · " : ""}${CARTE ? "Clique pour la grande carte" : ""}</small>`;
+    survol.hidden = false;
+    const r = b.getBoundingClientRect(), t = survol.getBoundingClientRect();
+    const x = Math.min(Math.max(8, r.left + r.width / 2 - t.width / 2), innerWidth - t.width - 8);
+    const y = r.top - t.height - 8 > 8 ? r.top - t.height - 8 : r.bottom + 8;
+    survol.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  }
+  function sources(o) {
+    const ob = o.obtenir;
+    if (!ob) return "";
+    const ligne = (titre, corps) => `<div><dt>${titre}</dt><dd>${corps}</dd></div>`;
+    const pals = (ob.pals || []).filter(([id]) => PW.pals[id]);
+    const couche = COUCHE_DE[ob.carte];
+    return `<dl class="pw-sources">
+      ${couche ? ligne("Sur la carte", `<a class="pw-pastille pw-vers-carte" href="#carte" data-couche-carte="${couche}"><img src="${COUCHES.find((c) => c[0] === couche)[2]}" alt="">Voir où en ramasser</a>`) : ""}
+      ${pals.length ? ligne("Lâché par", `<div class="pw-lache">${pals.map(([id, q]) => pastille(id, q === "alpha" ? "Alpha" : q === "tour" ? "Tour" : "")).join("")}</div>`) : ""}
+      ${(ob.raids || []).length ? ligne("Raids", ob.raids.map(h).join(", ")) : ""}
+      ${(ob.coffres || []).length ? ligne("Coffres", `<div class="pw-etiquettes">${ob.coffres.map(etiquette).join("")}</div>`) : ""}
+      ${(ob.marchands || []).length ? ligne("Marchands", `<div class="pw-etiquettes">${ob.marchands.map(etiquette).join("")}</div>`) : ""}
+    </dl>`;
+  }
+  function ficheObjetMaj() {
+    const f = document.getElementById("pwFicheObjet");
+    if (!f) return;
+    const o = pw.objet && PW.objets[pw.objet];
+    document.querySelector(".pw-corps").classList.toggle("ouverte", !!o);
+    if (!o) { f.innerHTML = `<p class="vide">Choisis un objet pour voir sa recette.</p>`; return; }
+    const n = Math.max(1, pw.combien | 0);
+    const [schema, total] = o.materiaux && o.materiaux.length ? calcul(o, n) : ["", ""];
+    const fil = pw.fil.length > 1 ? `<ol class="pw-fil">${pw.fil.map((id, i) => i < pw.fil.length - 1
+      ? `<li><a href="#recettes/${encodeURIComponent(id)}">${h(PW.objets[id].nom)}</a>${ICO.chevron}</li>` : `<li><b>${h(PW.objets[id].nom)}</b></li>`).join("")}</ol>` : "";
+    const fab = o.materiaux && o.materiaux.length;
+    // En haut : l'objet à gauche ; à droite, comment le fabriquer (ou, sinon, comment l'obtenir).
+    // Puis le schéma sur toute la largeur, le total à ramasser, et les autres façons de l'avoir.
+    f.innerHTML = `<div class="pw-haut-fiche"><button type="button" class="pw-retour" data-fermer>${ICO.retour}Tous les objets</button>${fil}</div>
+      <div class="pw-recette"><div class="pw-recette-haut"><div>
+      <div class="pw-tete">${o.tech ? `<span class="pw-image-niv">${imgObjet(o).replace("pw-obj", "pw-obj grand")}<b title="Niveau de technologie">Nv ${o.tech}</b></span>` : imgObjet(o).replace("pw-obj", "pw-obj grand")}<div class="pw-tete-nom"><div class="pw-nom-ligne"><h2>${h(o.nom)}</h2>${fab ? combien(n) : ""}</div>${o.type ? `<p class="note">${h(o.type)}</p>` : ""}</div></div>
+      ${o.desc ? `<p class="pw-desc">${h(o.desc)}</p>` : ""}</div>
+      <div>${fab ? fabrication(o, n) : `<h3>Comment l'obtenir</h3>${sources(o) || `<p class="note">On ne sait pas encore d'où il vient.</p>`}`}</div></div>
+      ${schema ? `<div class="pw-schema" id="pwSchema">${schema}</div>` : ""}
+      <div class="pw-recette-bas"><div id="pwTotal">${total}</div>
+      ${fab && sources(o) ? `<h3>L'obtenir autrement</h3>${sources(o)}` : ""}</div></div>`;
+    ajusterSchema();
+  }
+
+  // --- Carte de Palpagos : où apparaît un pal (jour, nuit) et repères du jeu. Données à part
+  // (/utilitaire/palworld-carte.json, site/outils/releve-carte-palworld.py), chargées à l'ouverture de
+  // l'onglet. Tuiles : les mêmes que la carte des serveurs (8192 px, 512 px par tuile).
+  const COUCHES = [
+    ["donjon", "Donjons", "/api/ui-palworld?sorte=boussole&n=dungeon"], ["alpha", "Pals Alpha", "/api/ui-palworld?sorte=ennemi&n=strong"],
+    ["tour", "Tours", "/api/ui-palworld?sorte=boussole&n=tower"], ["voyage", "Voyage rapide", "/api/ui-palworld?sorte=boussole&n=FTtower"],
+    ["camp", "Camps ennemis", "/api/ui-palworld?sorte=boussole&n=EnemyCamp"], ["recherche", "Recherchés", "/api/ui-palworld?sorte=boussole&n=Bounty"],
+    ["marchand", "Marchands", "/api/pal?id=SalesPerson"], ["statue", "Statues de Lifmunk", "/api/objet-palworld?id=Relic"],
+    ["tresor", "Cartes au trésor", "/api/ui-palworld?sorte=boussole&n=TreasureMap_01"],
+    ["minerai", "Minerai de métal", "/api/objet-palworld?id=Material_CopperOre"], ["charbon", "Charbon", "/api/objet-palworld?id=Material_Coal"],
+    ["soufre", "Soufre", "/api/objet-palworld?id=Material_Sulfur"], ["quartz", "Quartz pur", "/api/objet-palworld?id=Material_Quartz"],
+    ["chromite", "Chromite", "/api/objet-palworld?id=Material_Chromium"], ["hexoquartz", "Hexoquartz", "/api/objet-palworld?id=Material_RainbowCrystal"],
+  ];
+  let CARTE = null;   // null : pas chargée ; false : en erreur
+  const cv = { t: 0, tx: 0, ty: 0, niveau: -1, couches: new Set(["donjon", "alpha", "tour"]), pal: "", nuit: false, centrer: false, lieu: "" };
+  // Position sur la carte (fractions) → coordonnées affichées par la carte du jeu.
+  const coordJeu = (g, hh) => "X " + Math.round((g * 1448800 - 724400 - 158000) / 459) + " · Y " + Math.round(((1 - hh) * 1448800 - 1099400 + 123888) / 459);
+  function chargerCarte() {
+    if (CARTE !== null) return;
+    CARTE = undefined;
+    fetch(window.PW_CARTE || "/utilitaire/palworld-carte.json").then((r) => r.json()).then((d) => {
+      CARTE = d; carteMaj();
+      const b = survol && !survol.hidden && survol.dataset.lieu && vue.querySelector(`.pw-lieu[data-lieu="${CSS.escape(survol.dataset.lieu)}"]:hover`);
+      if (b) montrerLieu(b);
+    }).catch(() => { CARTE = false; carteMaj(); });
+  }
+  function carte() {
+    if (!PW) return pals();
+    return `<div class="pw-carte-outils">
+        <div class="pw-carte-pal">${choixPal("pwCartePal", cv.pal, "Où trouver un pal")}
+          <div class="pw-jour" role="group" aria-label="Moment"><button type="button" data-nuit="0" aria-pressed="${!cv.nuit}">${ICO.soleil}Jour</button><button type="button" data-nuit="1" aria-pressed="${cv.nuit}">${ICO.lune}Nuit</button></div></div>
+        <div class="pw-couches" aria-label="Repères">${COUCHES.map(([c, nom, src]) => `<button type="button" data-couche="${c}" aria-pressed="${cv.couches.has(c)}" title="${nom}"><img src="${src}" alt="" width="22" height="22"><span>${nom}</span></button>`).join("")}</div>
+      </div>
+      <div class="pw-monde" id="pwMonde"><div class="pw-plan" id="pwPlan"></div>
+        <div class="pw-zoom"><button type="button" data-zoom="2" aria-label="Rapprocher">${ICO.plus}</button><button type="button" data-zoom="0.5" aria-label="Éloigner">${ICO.moins}</button></div>
+        <div class="pw-bulle-carte" id="pwBulleCarte" hidden></div><p class="pw-carte-etat" id="pwCarteEtat"></p></div>`;
+  }
+  function placerCarte() {
+    const plan = document.getElementById("pwPlan"), monde = document.getElementById("pwMonde");
+    if (!plan) return;
+    const b = monde.getBoundingClientRect(), mini = Math.max(b.width, b.height) || 500;
+    if (!cv.t && b.width) { cv.tx = (b.width - mini) / 2; cv.ty = (b.height - mini) / 2; }   // première vue : centrée
+    cv.t = Math.max(mini, Math.min(8192, cv.t || mini));
+    cv.tx = Math.min(Math.max(cv.tx, b.width - cv.t), 0); cv.ty = Math.min(Math.max(cv.ty, b.height - cv.t), 0);
+    Object.assign(plan.style, { width: cv.t + "px", height: cv.t + "px", transform: "translate(" + cv.tx + "px," + cv.ty + "px)" });
+    const niveau = Math.max(0, Math.min(3, Math.ceil(Math.log2(cv.t / 512) - 0.15)));
+    if (niveau !== cv.niveau) {
+      cv.niveau = niveau;
+      const n = 2 ** niveau, tuiles = plan.querySelector(".pw-tuiles");
+      tuiles.style.gridTemplate = "repeat(" + n + ", 1fr) / repeat(" + n + ", 1fr)";   // cases fixes : rien ne bouge au chargement
+      let html = "";
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) html += `<img src="/api/carte-palworld?z=${niveau}&x=${x}&y=${y}" alt="" decoding="async"${niveau ? ' loading="lazy"' : ""}>`;
+      tuiles.innerHTML = html;
+    }
+  }
+  function zoomCarte(k, cx, cy) {
+    const b = document.getElementById("pwMonde").getBoundingClientRect();
+    if (cx == null) { cx = b.width / 2; cy = b.height / 2; }
+    const avant = cv.t, apres = Math.max(Math.max(b.width, b.height), Math.min(8192, avant * k)), r = apres / avant;
+    cv.tx = cx - (cx - cv.tx) * r; cv.ty = cy - (cy - cv.ty) * r; cv.t = apres;
+    document.getElementById("pwBulleCarte").hidden = true;
+    placerCarte();
+  }
+  // Cadre la vue sur des positions (fractions de la carte).
+  function cadrer(points) {
+    const b = document.getElementById("pwMonde").getBoundingClientRect();
+    if (!points.length || !b.width) return;
+    const g = points.map((p) => p[0]), hh = points.map((p) => p[1]);
+    const etendue = Math.max(Math.max(...g) - Math.min(...g), Math.max(...hh) - Math.min(...hh), 0.06);
+    cv.t = Math.min(4096, Math.max(Math.max(b.width, b.height), 0.8 * Math.min(b.width, b.height) / etendue));
+    cv.tx = b.width / 2 - (Math.max(...g) + Math.min(...g)) / 2 * cv.t; cv.ty = b.height / 2 - (Math.max(...hh) + Math.min(...hh)) / 2 * cv.t;
+    placerCarte();
+  }
+  function carteMaj() {
+    const plan = document.getElementById("pwPlan"), etat = document.getElementById("pwCarteEtat");
+    if (!plan) return;
+    if (!plan.firstChild) { plan.innerHTML = `<div class="pw-tuiles"></div><svg class="pw-zones" viewBox="0 0 256 256" preserveAspectRatio="none" aria-hidden="true"><path/></svg><div class="pw-reperes"></div>`; cv.niveau = -1; }
+    placerCarte();
+    if (!CARTE) { etat.textContent = CARTE === false ? "La carte ne répond pas. Réessaie dans un moment." : ""; return chargerCarte(); }
+    // Zones du pal choisi : une case de la grille = 32 px de la carte du jeu.
+    const id = palParNom(cv.pal), z = id && CARTE.zones[id], cases = z ? (cv.nuit && z[1] != null ? z[1] : z[0]) : "";
+    let d = "";
+    for (let i = 0; i < cases.length; i += 4) d += "M" + parseInt(cases.substr(i, 2), 16) + " " + parseInt(cases.substr(i + 2, 2), 16) + "h1v1h-1z";
+    plan.querySelector(".pw-zones path").setAttribute("d", d);
+    plan.querySelector(".pw-zones").classList.toggle("nuit", cv.nuit);
+    const alphas = id ? CARTE.reperes.alpha.filter((r) => r[4] === id) : [];
+    etat.textContent = !id ? "" : cases ? "" : alphas.length ? PW.pals[id].nom + " n'apparaît qu'en Alpha." : z && z[1] === "" && !cv.nuit ? PW.pals[id].nom + " n'apparaît que la nuit." : z ? PW.pals[id].nom + " n'apparaît pas " + (cv.nuit ? "la nuit." : "le jour.") : PW.pals[id].nom + " n'apparaît pas dans la nature à Palpagos.";
+    // Repères des couches choisies (et l'Alpha du pal choisi, même si la couche est éteinte).
+    let html = "";
+    for (const [c, nom, src] of COUCHES) {
+      const liste = cv.couches.has(c) ? CARTE.reperes[c] : c === "alpha" ? alphas : [];
+      for (const r of liste) {
+        const img = c === "alpha" ? "/api/pal?id=" + encodeURIComponent(r[4]) : c === "marchand" ? "/api/pal?id=" + r[4] : src;
+        html += `<button type="button" class="pw-repere ${c}${c === "alpha" && r[4] === id ? " vise" : ""}" style="left:${r[0] / 40.96}%;top:${r[1] / 40.96}%" data-repere="${c}" data-g="${r[0]}" data-h="${r[1]}" data-nom="${h(c === "camp" ? "Camp ennemi" : r[2] || nom)}" data-niv="${r[3] || ""}"${c === "alpha" ? ` data-alpha="${h(r[4])}"` : ""} aria-label="${h(r[2] || nom)}"><img src="${img}" alt="" loading="lazy"></button>`;
+      }
+    }
+    // L'endroit demandé depuis une fiche (un marchand, les camps…), mis en avant.
+    const lieu = lieuxDe(cv.lieu);
+    for (const r of lieu) html += `<button type="button" class="pw-repere vise" style="left:${r[0] / 40.96}%;top:${r[1] / 40.96}%" data-repere="lieu" data-g="${r[0]}" data-h="${r[1]}" data-nom="${h(cv.lieu)}" data-niv="" aria-label="${h(cv.lieu)}"><img src="${LIEUX[cv.lieu][1]}" alt="" loading="lazy"></button>`;
+    if (cv.lieu && !id) etat.textContent = cv.lieu + (lieu.length > 1 ? " : " + lieu.length + " endroits" : "");
+    plan.querySelector(".pw-reperes").innerHTML = html;
+    if (cv.centrer) {
+      cv.centrer = false;
+      const pts = lieu.map((r) => [r[0] / 4096, r[1] / 4096]);
+      for (let i = 0; i < cases.length; i += 4) pts.push([(parseInt(cases.substr(i, 2), 16) + 0.5) / 256, (parseInt(cases.substr(i + 2, 2), 16) + 0.5) / 256]);
+      for (const r of alphas) pts.push([r[0] / 4096, r[1] / 4096]);
+      cadrer(pts);
+    }
+  }
+  function bulleRepere(b) {
+    const bulle = document.getElementById("pwBulleCarte"), monde = document.getElementById("pwMonde").getBoundingClientRect(), r = b.getBoundingClientRect();
+    const g = b.dataset.g / 4096, hh = b.dataset.h / 4096;
+    bulle.innerHTML = `<b>${h(b.dataset.nom)}</b>${b.dataset.niv ? `<small>Niveau ${h(b.dataset.niv)}</small>` : ""}<small>${coordJeu(g, hh)}</small>${b.dataset.alpha && PW.pals[b.dataset.alpha] ? `<button type="button" data-pal="${h(b.dataset.alpha)}">Voir la fiche</button>` : ""}`;
+    bulle.style.left = Math.min(Math.max(r.left + r.width / 2 - monde.left, 90), monde.width - 90) + "px"; bulle.style.top = (r.top - monde.top) + "px";
+    bulle.hidden = false;
+  }
+  // Déplacer (un doigt, la souris), zoomer (deux doigts, la molette). Un appui sans bouger reste un clic.
+  const appuis = new Map();
+  let geste = null;
+  vue.addEventListener("pointerdown", (e) => {
+    const m = e.target.closest("#pwMonde");
+    if (!m || e.target.closest(".pw-zoom, .pw-bulle-carte") || (e.pointerType === "mouse" && e.button !== 0)) return;
+    appuis.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    geste = { bouge: false, depart: [...appuis.values()].map((p) => ({ ...p })), tx: cv.tx, ty: cv.ty, t: cv.t };
+  });
+  addEventListener("pointermove", (e) => {
+    if (!appuis.has(e.pointerId) || !geste) return;
+    appuis.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const p = [...appuis.values()], d = geste.depart, b = document.getElementById("pwMonde").getBoundingClientRect();
+    if (p.length === 1 && d.length === 1) {
+      const dx = p[0].x - d[0].x, dy = p[0].y - d[0].y;
+      if (!geste.bouge && Math.hypot(dx, dy) < 5) return;
+      geste.bouge = true; cv.tx = geste.tx + dx; cv.ty = geste.ty + dy;
+    } else if (p.length === 2 && d.length === 2) {
+      geste.bouge = true;
+      const k = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) / Math.max(1, Math.hypot(d[0].x - d[1].x, d[0].y - d[1].y));
+      const t = Math.max(Math.max(b.width, b.height), Math.min(8192, geste.t * k)), r = t / geste.t;
+      const cx = (d[0].x + d[1].x) / 2 - b.left, cy = (d[0].y + d[1].y) / 2 - b.top, nx = (p[0].x + p[1].x) / 2 - b.left, ny = (p[0].y + p[1].y) / 2 - b.top;
+      cv.t = t; cv.tx = nx - (cx - geste.tx) * r; cv.ty = ny - (cy - geste.ty) * r;
+    } else return;
+    document.getElementById("pwBulleCarte").hidden = true;
+    placerCarte();
+  });
+  const finAppui = (e) => {
+    if (!appuis.delete(e.pointerId)) return;
+    if (geste && geste.bouge) { const g = geste; addEventListener("click", (c) => { if (g.bouge) c.stopPropagation(); }, { capture: true, once: true }); setTimeout(() => (g.bouge = false), 0); }
+    geste = appuis.size ? { bouge: true, depart: [...appuis.values()].map((p) => ({ ...p })), tx: cv.tx, ty: cv.ty, t: cv.t } : null;
+  };
+  addEventListener("pointerup", finAppui); addEventListener("pointercancel", finAppui);
+  vue.addEventListener("wheel", (e) => {
+    const m = e.target.closest("#pwMonde");
+    if (!m) return;
+    e.preventDefault();
+    const b = m.getBoundingClientRect();
+    zoomCarte(Math.exp(-e.deltaY / 400), e.clientX - b.left, e.clientY - b.top);
+  }, { passive: false });
+  addEventListener("resize", () => { if (document.getElementById("pwPlan")) placerCarte(); });
+
+  function chargerPalworld() {
+    fetch(window.PW_DONNEES || "/utilitaire/palworld.json").then((r) => r.json()).then((d) => { PW = d; afficher(); }).catch(() => { PW = false; afficher(); });
+  }
+
+  const VUES = jeu === "palworld" ? { pals, elevage, recettes, carte } : { enchantements, objets, nourriture, minerais, potions, nether };
+  const TITRES = { enchantements: "Enchantements", objets: "Objets", nourriture: "Nourriture", minerais: "Minerais", potions: "Potions", nether: "Nether", pals: "Pals", elevage: "Élevage", recettes: "Recettes", carte: "Carte" };
+  const appli = document.documentElement.classList.contains("dans-appli");
+  function entete() {
+    document.getElementById("onglets").innerHTML = Object.keys(VUES).map((v) => `<a href="#${v}">${TITRES[v]}</a>`).join("");
+    if (!appli) document.getElementById("jeux").innerHTML = [["minecraft", "https://assets.mcasset.cloud/26.2/assets/minecraft/textures/block/grass_block_side.png"], ["palworld", "/api/pal?id=SheepBall"]]
+      .map(([j, src]) => `<a href="?${j === "palworld" ? "jeu=palworld" : ""}" title="${j === "palworld" ? "Palworld" : "Minecraft"}"${j === jeu ? " aria-current=\"page\"" : ""}><img src="${src}" alt="${j === "palworld" ? "Palworld" : "Minecraft"}"></a>`).join("");
+    const ver = document.getElementById("version");
+    if (jeu !== "minecraft") ver.hidden = true;
+    else if (versionImposee) ver.innerHTML = `Version <b>${h(version)}</b>`;
+    else ver.innerHTML = `<label>Version <select id="choixVersion">${VERSIONS.map((v) => `<option${v === version ? " selected" : ""}>${v}</option>`).join("")}</select></label>`;
+  }
+  document.getElementById("version").addEventListener("change", (e) => {
+    version = e.target.value; memoire.ecrire("cloudex-utilitaire-version", version);
+    if (!OBJETS.some((x) => x.id === choix.enchantements && existe(x.id))) choix.enchantements = "epee";
+    if (!existe(choix.objets)) choix.objets = "totem";
+    afficher();
+  });
+  const lireAdresse = () => location.hash.slice(1).split("/").map((x) => { try { return decodeURIComponent(x); } catch (e) { return ""; } });
   function afficher() {
-    const nom = location.hash.slice(1);
-    const v = VUES[nom] ? nom : "enchantements";
+    const [nom, cle] = lireAdresse();
+    const v = VUES[nom] ? nom : Object.keys(VUES)[0];
+    if (jeu === "palworld") appliquerCle(v, cle);
+    if (choix[v]) objet = choix[v];
+    vue.dataset.vue = v;
     vue.innerHTML = VUES[v]();
     montre = objet;
-    poserBulle(objet);
+    if (choix[v]) poserBulle(objet);
+    if (PW) ({ pals: grillePals, elevage: elevageMaj, recettes: listeObjetsMaj, carte: carteMaj })[v]?.();
     for (const a of document.querySelectorAll(".onglets a")) a.toggleAttribute("aria-current", a.getAttribute("href") === "#" + v);
   }
-  addEventListener("hashchange", () => { afficher(); scrollTo(0, 0); });
+  addEventListener("hashchange", () => {
+    const [nom, cle] = lireAdresse();
+    // Même onglet, autre pal ou objet : seule la fiche change (la liste garde ses filtres et son défilement).
+    if (jeu === "palworld" && PW && nom === vue.dataset.vue && (nom === "pals" || nom === "recettes")) {
+      appliquerCle(nom, cle);
+      if (nom === "pals") { for (const b of vue.querySelectorAll(".pw-carte")) b.setAttribute("aria-pressed", String(b.dataset.pal === pw.pal)); ficheMaj(); }
+      else listeObjetsMaj();
+      if (nom === "recettes" || matchMedia("(max-width: 900px)").matches) scrollTo(0, 0);
+      return;
+    }
+    afficher(); scrollTo(0, 0);
+  });
   vue.addEventListener("click", (e) => {
+    if (jeu === "palworld") return clicPalworld(e);
     const c = e.target.closest("[data-objet]");
     if (!c) return;
-    objet = c.dataset.objet;
+    objet = choix[vue.dataset.vue] = c.dataset.objet;
     for (const b of vue.querySelectorAll("[data-objet]")) b.setAttribute("aria-pressed", String(b === c));
     montrer(objet);
   });
@@ -441,13 +1219,97 @@
     vue.addEventListener("pointerover", (e) => { const c = e.target.closest("[data-objet]"); if (c) montrer(c.dataset.objet); });
     vue.addEventListener("pointerout", (e) => { if (e.target.closest(".inv") && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest(".inv"))) montrer(objet); });
   }
+  // Palworld : un clic sur un pal ouvre sa fiche (dans l'onglet Pals), sur un objet sa recette.
+  function clicPalworld(e) {
+    const x = e.target.closest("[data-elt], [data-tri], [data-pal], [data-objet], [data-fermer], [data-enfant], [data-carte], [data-couche], [data-nuit], [data-zoom], [data-repere], [data-pas], [data-choix], [data-couche-carte], [data-lieu]");
+    if (!x) { const bulle = document.getElementById("pwBulleCarte"); if (bulle && !e.target.closest(".pw-bulle-carte")) bulle.hidden = true; return; }
+    if (x.dataset.choix != null) return choisirPal(x.closest(".pw-auto").querySelector("input"), x.dataset.choix);
+    if (x.dataset.coucheCarte) { e.preventDefault(); cv.couches = new Set([x.dataset.coucheCarte]); cv.pal = ""; cv.lieu = ""; location.hash = "#carte"; return; }
+    if (x.dataset.lieu) { cv.lieu = x.dataset.lieu; cv.couches = new Set(); cv.pal = ""; cv.centrer = true; location.hash = "#carte"; return; }
+    if (x.dataset.carte) { e.preventDefault(); cv.pal = PW.pals[x.dataset.carte].nom; cv.lieu = ""; cv.centrer = true; location.hash = "#carte"; return; }
+    if (x.dataset.couche) { const c = x.dataset.couche; cv.couches.has(c) ? cv.couches.delete(c) : cv.couches.add(c); x.setAttribute("aria-pressed", String(cv.couches.has(c))); return carteMaj(); }
+    if (x.dataset.nuit) { cv.nuit = x.dataset.nuit === "1"; for (const b of vue.querySelectorAll("[data-nuit]")) b.setAttribute("aria-pressed", String(b === x)); return carteMaj(); }
+    if (x.dataset.zoom) return zoomCarte(+x.dataset.zoom);
+    if (x.dataset.repere) return bulleRepere(x);
+    if (x.dataset.pas) return combienMaj((pw.combien | 0) + +x.dataset.pas);
+    if (x.dataset.elt) { const i = +x.dataset.elt; pw.elts.has(i) ? pw.elts.delete(i) : pw.elts.add(i); x.setAttribute("aria-pressed", String(pw.elts.has(i))); return grillePals(); }
+    if (x.dataset.tri) { const i = +x.dataset.tri; pw.travail = pw.travail === i ? null : i; for (const b of vue.querySelectorAll("[data-tri]")) b.setAttribute("aria-pressed", String(+b.dataset.tri === pw.travail)); return grillePals(); }
+    if ("fermer" in x.dataset) { location.hash = "#" + vue.dataset.vue; return; }
+    if (x.dataset.enfant) { e.preventDefault(); pw.enfant = PW.pals[x.dataset.enfant].nom; pw.avec = ""; location.hash = "#elevage"; return; }
+    // Un pal ou un objet a son adresse (#pals/SheepBall, #recettes/Ingot) : le bouton Retour du navigateur
+    // ramène à l'écran d'avant. Depuis une recette, l'objet suivant s'ajoute au fil (Noyau IA > Circuit…).
+    if (x.dataset.pal) { location.hash = "#pals/" + encodeURIComponent(x.dataset.pal); return; }
+    if (x.dataset.objet) {
+      pw.suite = vue.dataset.vue === "recettes" && !!x.closest("#pwFicheObjet");
+      location.hash = "#recettes/" + encodeURIComponent(x.dataset.objet);
+    }
+  }
+  // Applique la partie « /clé » de l'adresse ; vrai si la vue est déjà affichée et n'a besoin que d'être mise à jour.
+  function appliquerCle(v, cle) {
+    if (!PW) return;
+    if (v === "pals") pw.pal = cle && Object.hasOwn(PW.pals, cle) ? cle : null;
+    if (v === "recettes") {
+      const id = cle && Object.hasOwn(PW.objets, cle) ? cle : null;
+      if (id !== pw.objet) pw.combien = 1;
+      const i = pw.fil.indexOf(id);
+      pw.fil = !id ? [] : i >= 0 ? pw.fil.slice(0, i + 1) : pw.suite && pw.objet ? [...pw.fil, id] : [id];
+      pw.objet = id; pw.suite = false;
+    }
+  }
+  vue.addEventListener("input", (e) => {
+    if (jeu !== "palworld") return;
+    const id = e.target.id, v = e.target.value;
+    if (id === "pwRecherche") { pw.recherche = v; grillePals(); }
+    if (id === "pwChercheObjet") { pw.chercheObjet = v; if (pw.objet) { pw.objet = null; pw.fil = []; history.replaceState(null, "", "#recettes"); } listeObjetsMaj(); }   // chercher rouvre la liste
+    if (id === "pwCombien") { const n = parseInt(v.replace(/\D/g, ""), 10); if (n) combienMaj(n, false); }
+    if (["pwA", "pwB", "pwEnfant", "pwAvec"].includes(id)) { pw[{ pwA: "a", pwB: "b", pwEnfant: "enfant", pwAvec: "avec" }[id]] = v; elevageMaj(); }
+    if (id === "pwCartePal") { const avant = palParNom(cv.pal); cv.pal = v; if (palParNom(v)) cv.lieu = ""; if (palParNom(v) && palParNom(v) !== avant) cv.centrer = true; carteMaj(); }
+    if (e.target.getAttribute("role") === "combobox") suggerer(e.target);
+  });
+  // Suggestions : flèches pour choisir, Entrée pour prendre, Échap pour fermer.
+  vue.addEventListener("keydown", (e) => {
+    const inp = e.target;
+    if (inp.getAttribute && inp.getAttribute("role") === "combobox") {
+      const ul = document.getElementById(inp.id + "-liste"), l = ul ? [...ul.children] : [];
+      if (e.key === "ArrowDown" && ul.hidden) { suggerer(inp); e.preventDefault(); return; }
+      if (!l.length || ul.hidden) return;
+      const i = l.findIndex((o) => o.getAttribute("aria-selected") === "true");
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const j = e.key === "ArrowDown" ? Math.min(l.length - 1, i + 1) : Math.max(0, i - 1);
+        l.forEach((o, k) => o.setAttribute("aria-selected", String(k === j)));
+        inp.setAttribute("aria-activedescendant", l[j].id); l[j].scrollIntoView({ block: "nearest" });
+      } else if (e.key === "Enter" && i >= 0) { e.preventDefault(); choisirPal(inp, l[i].dataset.choix); }
+      else if (e.key === "Escape") fermerSuggestions(inp);
+    }
+    if (inp.id === "pwCombien" && (e.key === "ArrowUp" || e.key === "ArrowDown")) { e.preventDefault(); combienMaj((pw.combien | 0) + (e.key === "ArrowUp" ? 1 : -1)); }
+  });
+  vue.addEventListener("focusin", (e) => { if (e.target.getAttribute && e.target.getAttribute("role") === "combobox") suggerer(e.target); });
+  vue.addEventListener("change", (e) => { if (e.target.id === "pwCombien") e.target.value = pw.combien; });
+  vue.addEventListener("focusout", (e) => { if (e.target.getAttribute && e.target.getAttribute("role") === "combobox") fermerSuggestions(e.target); });
+  // Un clic dans la liste ne doit pas d'abord retirer le focus du champ (qui fermerait la liste).
+  vue.addEventListener("mousedown", (e) => { if (e.target.closest(".pw-suggestions")) e.preventDefault(); });
   // Monde ⇄ Nether : 8 blocs du monde pour 1 du Nether, arrondi vers le bas comme le jeu.
   vue.addEventListener("input", (e) => {
+    if (jeu !== "minecraft") return;
     const id = e.target.id, n = parseInt(e.target.value.replace("−", "-"), 10), axe = id[1];
     if (id[0] === "m") document.getElementById("n" + axe).value = isNaN(n) ? "" : Math.floor(n / 8);
     if (id[0] === "n") document.getElementById("m" + axe).value = isNaN(n) ? "" : n * 8;
   });
+  entete();
+  // Image relayée par le site refusée (trop d'images d'un coup) ou coupée : deux nouveaux essais
+  // quelques secondes plus tard, comme sur la page d'un serveur.
+  document.addEventListener("error", (e) => {
+    const img = e.target;
+    if (!(img instanceof HTMLImageElement) || !img.src.includes("/api/")) return;
+    const n = +(img.dataset.essais || 0);
+    if (n >= 2) return;
+    img.dataset.essais = n + 1;
+    const src = img.src.replace(/&r=\d+$/, "") + "&r=" + (n + 1);
+    setTimeout(() => { img.src = src; }, 1500 * (n + 1) + Math.random() * 1500);
+  }, true);
   afficher();
+  if (jeu === "palworld") chargerPalworld();
   // Dans l'appli : elle attend ce signe avant de montrer la page (sinon, « le site ne répond pas »).
   // Rien de secret dedans : n'importe quelle origine ; l'appli vérifie, elle, que le message vient du site.
   if (document.documentElement.classList.contains("dans-appli") && parent !== window) parent.postMessage({ cloudex: "utilitaire" }, "*");

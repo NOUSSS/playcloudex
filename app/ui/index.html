@@ -685,6 +685,7 @@
     *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
     .bouton .spin, .etapes .marque .spin { animation: none !important; }
   }
+  svg.suite { width: 14px; height: 14px; vertical-align: -2px; margin: 0 2px; }
 </style>
 </head>
 <body>
@@ -1668,6 +1669,8 @@
     $("btnLancerJeu").hidden = !sotf || !s.lancer || s.jeuLance || (e.mode === "moi" && e.etat !== "enligne");
   }
 
+  // Chemin dans les menus du jeu : un chevron en SVG, pas de caractère « → » (rendu façon emoji).
+  const SUITE = '<svg class="suite" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   // Sons of the Forest : ce qu'il reste à faire, selon qui héberge.
   function afficherEtapesSotf(e) {
     const zone = $("etapesSotf");
@@ -1679,14 +1682,14 @@
     if (s.vide && e.mode === "libre") {
       // Partie neuve : celui qui l'héberge le premier la commence dans le jeu, l'appli la reprend.
       etapes.push(["Partie neuve : personne ne l’a encore hébergée. Le premier qui le fait la commence.", false]);
-      etapes.push(["Dans Sons of the Forest : <b>Multijoueur → Héberger → Nouvelle partie</b>, puis joue jusqu’à pouvoir <b>sauvegarder</b> une fois." +
+      etapes.push(["Dans Sons of the Forest : <b>Multijoueur" + SUITE + "Héberger" + SUITE + "Nouvelle partie</b>, puis joue jusqu’à pouvoir <b>sauvegarder</b> une fois." +
         "<span class=\"note\">Les potes peuvent déjà te rejoindre : leurs personnages suivront.</span>", false]);
       etapes.push(["Ici : <b>Héberger chez moi</b>. L’appli met dans le cloud ta partie multijoueur la plus récente." +
         "<span class=\"note\">Pas celles des autres serveurs de l’appli. Si tu as une autre partie multijoueur plus récente, sauvegarde d’abord la nouvelle.</span>", false]);
       etapes.push(["Ensuite, comme d’habitude : <b>sauvegarde</b> de temps en temps, et quand tu as fini, sauvegarde puis quitte le jeu.", false]);
     } else if (e.mode === "autre" && h) {
       etapes.push(["<b>" + esc(h.pseudo) + "</b> héberge la partie.", h.etat === "enligne"]);
-      etapes.push(["Dans Sons of the Forest : <b>Multijoueur → Rejoindre</b>, puis la partie de " + esc(h.pseudo) + ".", false]);
+      etapes.push(["Dans Sons of the Forest : <b>Multijoueur" + SUITE + "Rejoindre</b>, puis la partie de " + esc(h.pseudo) + ".", false]);
       etapes.push(["Pour garder ton personnage, reste là quand " + esc(h.pseudo) + " sauvegarde." +
         "<span class=\"note\">Ton jeu le garde sur ce PC : l’appli le reprend la prochaine fois que tu héberges.</span>", false]);
     } else {
@@ -1694,7 +1697,7 @@
       etapes.push(["<b>Héberger chez moi</b> : l’appli met la dernière version de " + nomPartie + " dans tes sauvegardes, avec ton personnage." +
         (heberge ? "" : "<span class=\"note\">Si quelqu’un héberge déjà, rejoins-le simplement dans le jeu : rien à faire ici. " +
           "Jamais joué cette partie ? Rejoins d’abord un pote qui l’héberge, pendant qu’il sauvegarde : c’est ce qui crée ton personnage.</span>"), heberge]);
-      etapes.push(["Dans Sons of the Forest : <b>Multijoueur → Héberger → Continuer</b>, puis " + nomPartie + " (tout en haut de la liste).", heberge && s.jeuLance]);
+      etapes.push(["Dans Sons of the Forest : <b>Multijoueur" + SUITE + "Héberger" + SUITE + "Continuer</b>, puis " + nomPartie + " (tout en haut de la liste).", heberge && s.jeuLance]);
       etapes.push(["Les potes te rejoignent. <b>Sauvegarde</b> de temps en temps : chaque sauvegarde part au cloud.", false]);
       etapes.push(["Quand tu as fini : sauvegarde, puis quitte le jeu. L’appli envoie la partie et libère la place.", false]);
     }
@@ -2066,7 +2069,7 @@
   // et gardée. Elle se montre quand elle s'annonce ({ cloudex: "utilitaire" }) ; muette 6 s, une phrase
   // le dit. Un clic sur une clé du rail ramène au serveur (celle du serveur affiché aussi, rendue
   // cliquable le temps que l'utilitaire est ouvert).
-  const utilitaire = { f: null, attente: 0 };
+  const utilitaire = { f: null, attente: 0, jeu: "" };
   function ouvrirUtilitaire(oui) {
     const cadre = $("cadre"), vue = $("vueUtilitaire");
     if (oui === ("utilitaire" in cadre.dataset)) return;
@@ -2082,11 +2085,15 @@
     if (onglet !== "serveur") choisirOnglet("serveur");
     cadre.dataset.utilitaire = "";
     clesCliquables();
-    if (!utilitaire.f || !vue.classList.contains("prete")) {
+    // Celle du jeu du serveur affiché (Palworld ou Minecraft) : rechargée si on a changé de jeu entre-temps.
+    const jeu = estPal(etat) ? "palworld" : "minecraft";
+    if (!utilitaire.f || !vue.classList.contains("prete") || utilitaire.jeu !== jeu) {
       if (utilitaire.f) utilitaire.f.remove();
+      vue.classList.remove("prete");
+      utilitaire.jeu = jeu;
       const f = utilitaire.f = document.createElement("iframe");
       f.title = "Utilitaire";
-      f.src = ORIGINE_SITE + "/utilitaire?appli";
+      f.src = ORIGINE_SITE + "/utilitaire?appli" + (jeu === "palworld" ? "&jeu=palworld" : "");
       vue.append(f);
       $("utilitaireAttente").hidden = true;
       clearTimeout(utilitaire.attente);

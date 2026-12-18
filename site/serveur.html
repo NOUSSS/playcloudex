@@ -445,15 +445,15 @@
   .pw-pal.rare .pw-portrait { border-color: var(--pw-or); }
   .pw-nom { display: flex; align-items: center; gap: 6px; font-size: 17px; font-weight: 700; line-height: 22px; min-width: 0; }
   .pw-nom span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .pw-genre { font-size: 15px; font-weight: 800; }
+  .pw-genre { display: inline-flex; } .pw-genre .svg-ic { width: 15px; height: 15px; }
   .pw-genre.m { color: #6fb4ff; } .pw-genre.f { color: #ff8fc2; }
   .pw-espece { display: flex; align-items: center; gap: 6px; color: var(--pw-texte-2); font-weight: 600; font-size: 13px; min-width: 0; }
   .pw-espece .elts { display: inline-flex; gap: 2px; }
   .pw-element img { display: block; width: 18px; height: 18px; }
   .pw-niv { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-top: 2px; }
   .pw-niv b { font-family: var(--dymo); font-weight: 800; font-size: 18px; }
-  .pw-etoiles { color: var(--pw-or); letter-spacing: 1px; font-size: 13px; }
-  .pw-confiance { color: #ff8fa8; font-size: 12px; font-weight: 700; }
+  .pw-etoiles { display: inline-flex; gap: 1px; color: var(--pw-or); } .pw-etoiles .svg-ic { width: 13px; height: 13px; }
+  .pw-confiance { display: inline-flex; align-items: center; gap: 3px; color: #ff8fa8; font-size: 12px; font-weight: 700; } .pw-confiance .svg-ic { width: 13px; height: 13px; }
   .pw-niv .badge { margin-left: 0; }
   .badge.eveil { background: color-mix(in srgb, var(--cle-sarcelle) 30%, var(--tableau)); color: #c7fbfb; }
   .pw-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
@@ -652,6 +652,7 @@
   /* Fiche d'un joueur */
   .retour { display: inline-flex; align-items: center; gap: 6px; color: var(--texte-2); text-decoration: none; font-weight: 600; margin-bottom: 14px; }
   .retour:hover { color: var(--texte); }
+  .retour .svg-ic, .ap-retour .svg-ic { width: 18px; height: 18px; flex: none; }
   /* Lien vers un joueur qui n'existe pas : le titre centré et les joueurs du serveur, rien du reste de la fiche. */
   #fiche[data-absent] > :not(#ficheAbsente):not(.retour) { display: none !important; }
   #ficheAbsente { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; min-height: min(520px, calc(100vh - 220px)); text-align: center; }
@@ -1043,7 +1044,7 @@
 </main>
 
 <main id="fiche" hidden>
-  <a class="retour" href="#">← Tous les joueurs</a>
+  <a class="retour" href="#"><svg class="svg-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Tous les joueurs</a>
   <div id="ficheAbsente" hidden></div>
   <div class="panneau fiche-tete">
     <div class="corps" id="ficheCorps" aria-hidden="true"></div>
@@ -1086,6 +1087,19 @@
     }
     for (const e of enfants.flat()) if (e != null && e !== false) n.append(e.nodeType ? e : document.createTextNode(String(e)));
     return n;
+  }
+  // Icônes en SVG (jamais de caractère façon emoji : ←, ♂, ★… changent de rendu selon le système).
+  const SVG = {
+    retour: '<path d="M19 12H5m6-6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    male: '<g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10" cy="14" r="6"/><path d="M14.5 9.5 20 4m-5 0h5v5"/></g>',
+    femelle: '<g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="9" r="6"/><path d="M12 15v7m-3.5-3.5h7"/></g>',
+    etoile: '<path fill="currentColor" d="m12 2.5 2.9 6.1 6.6.8-4.9 4.6 1.3 6.5L12 17.3l-5.9 3.2 1.3-6.5-4.9-4.6 6.6-.8z"/>',
+    coeur: '<path fill="currentColor" d="M12 21s-8.5-5.3-8.5-11.2A4.8 4.8 0 0 1 12 6.6a4.8 4.8 0 0 1 8.5 3.2C20.5 15.7 12 21 12 21z"/>',
+  };
+  function svg(nom) {
+    const t = document.createElement("template");
+    t.innerHTML = '<svg class="svg-ic" viewBox="0 0 24 24" aria-hidden="true">' + SVG[nom] + "</svg>";
+    return t.content.firstChild;
   }
   const relatif = new Intl.RelativeTimeFormat("fr", { numeric: "auto" });
   function ilYa(t, maintenant) {
@@ -1333,7 +1347,7 @@
 
   function dessinerEtat() {
     const retourAppli = document.querySelector(".ap-retour");
-    if (retourAppli && d) retourAppli.textContent = "← " + d.nom;
+    if (retourAppli && d) retourAppli.replaceChildren(svg("retour"), d.nom);
     const sotf = d.jeu === "sotf", h = d.hebergeur;
     if ($("fiche").hidden) document.title = d.nom + " · Cloudex";
     $("nom").textContent = d.nom;
@@ -3036,7 +3050,7 @@
     const avec = liste.filter((x) => possedesDe(x).get(esp) > 0);
     const n = total((x) => possedesDe(x).get(esp) || 0), captures = total((x) => capturesDe(x).get(esp) || 0);
     const vus = liste.filter((x) => (x.paldex || []).some((id) => id.toLowerCase() === esp) || possedesDe(x).get(esp) > 0);
-    const retourBouton = retour ? el("button", { type: "button", classe: "retour pdx-retour" }, "← Paldex") : null;
+    const retourBouton = retour ? el("button", { type: "button", classe: "retour pdx-retour" }, svg("retour"), "Paldex") : null;
     if (retourBouton) retourBouton.addEventListener("click", retour);
     const tete = el("div", { classe: "pw-panneau pdx-espece" },
       iconePal(p.id, "pw-portrait"),
@@ -3110,14 +3124,14 @@
     return el("article", { classe: "pw-pal pw-panneau" + (p.alpha ? " alpha" : "") + (p.rare ? " rare" : "") },
       el("div", { classe: "pw-tete" }, iconePal(p.espece, "pw-portrait"),
         el("div", { style: "min-width:0" },
-          el("p", { classe: "pw-nom" }, el("span", { texte: nom }), p.genre ? el("span", { classe: "pw-genre " + p.genre, texte: p.genre === "f" ? "♀" : "♂", title: p.genre === "f" ? "Femelle" : "Mâle" }) : null),
+          el("p", { classe: "pw-nom" }, el("span", { texte: nom }), p.genre ? el("span", { classe: "pw-genre " + p.genre, title: p.genre === "f" ? "Femelle" : "Mâle" }, svg(p.genre === "f" ? "femelle" : "male")) : null),
           el("p", { classe: "pw-espece" }, p.surnom ? el("span", { texte: nomPal(p.espece) }) : null, el("span", { classe: "elts" }, (info ? [...info.elts] : []).map(elementPw))),
           el("p", { classe: "pw-niv" }, el("b", { texte: "Niv." + nb + p.niveau }),
-            p.etoiles ? el("span", { classe: "pw-etoiles", texte: "★".repeat(p.etoiles), title: "Condensé : " + p.etoiles + " étoile" + (p.etoiles > 1 ? "s" : "") }) : null,
+            p.etoiles ? el("span", { classe: "pw-etoiles", title: "Condensé : " + p.etoiles + " étoile" + (p.etoiles > 1 ? "s" : "") }, Array.from({ length: p.etoiles }, () => svg("etoile"))) : null,
             p.alpha ? el("span", { classe: "badge alpha", texte: "Alpha" }) : null, p.rare ? el("span", { classe: "badge rare", texte: "Chanceux" }) : null,
             p.eveil ? el("span", { classe: "badge eveil", texte: "Éveillé" }) : null,
             avecLieu && LIEUX[p.lieu] ? el("span", { classe: "badge lieu", texte: LIEUX[p.lieu] }) : null,
-            p.confiance ? el("span", { classe: "pw-confiance", texte: "♥" + nb + p.confiance, title: "Confiance niveau " + p.confiance }) : null))),
+            p.confiance ? el("span", { classe: "pw-confiance", title: "Confiance niveau " + p.confiance }, svg("coeur"), String(p.confiance)) : null))),
       el("dl", { classe: "pw-stats" }, stat("PV", st && st.pv, a.pv), stat("Attaque", st && st.attaque, a.attaque), stat("Défense", st && st.defense, a.defense), stat("Travail", st && st.travail, a.travail)),
       passifs.length ? el("div", { classe: "pw-passifs" }, passifs) : null, passifs.length ? effet : null,
       (p.attaques || []).length ? el("ol", { classe: "pw-attaques" }, p.attaques.map((x) => { const e = ELEMENTS_ORDRE[x.element] ? x.element : 0;
