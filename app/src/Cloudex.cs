@@ -4768,6 +4768,16 @@ namespace SurvieGifi
                     catch (Exception ex) { Journal("[Appli] Plugin Cloudex pas installé : " + ex.Message); }
                     if (File.Exists(Path.Combine(Ici.Dossier, PluginCloudex.Fichier))) directPrevu = true;
                     else { directEtat = "relais"; directRaison = "garde"; }
+                    // Le plugin bascule vers le direct les joueurs arrivés par le relais (transfert de
+                    // Minecraft) : Paper doit accepter les connexions transférées.
+                    if (directPrevu)
+                        try
+                        {
+                            string chemin = Path.Combine(Ici.Dossier, "server.properties");
+                            byte[] proprietes = File.Exists(chemin) ? File.ReadAllBytes(chemin) : new byte[0];
+                            if (Propriete(proprietes, "accepts-transfers") != "true") EcrirePartage(chemin, AvecPropriete(proprietes, "accepts-transfers", "true"));
+                        }
+                        catch (Exception ex) { Journal("[Appli] Transferts de joueurs pas autorisés dans Paper : " + ex.Message); }
                 }
             }
             if (directEtape != null)
@@ -6616,6 +6626,10 @@ namespace SurvieGifi
             directRaison = raison;
             dernierEssaiDirect = DateTime.Now;
             if (actif && directEtape != null) directEtape = "fini";
+            // Les joueurs déjà là par le relais (ou qui y arrivent encore, adresse gardée en mémoire par
+            // leur PC) passent sur le direct sans rien faire : le plugin les transfère.
+            if (actif && directOuverture != null && entreeServeur != null)
+                try { entreeServeur.WriteLine("cloudex-direct " + directOuverture.IpExterne + " " + directOuverture.Externe); } catch { }
             Journal(actif ? "[Appli] Connexion directe : les joueurs Java arrivent sur ce PC sans détour."
                 : "[Appli] Pas de connexion directe (" + ConnexionDirecte.Texte(raison) + ") : les joueurs passent par le chemin habituel.");
             if (!actif) FermerDirect();
@@ -6739,6 +6753,8 @@ namespace SurvieGifi
                     if (!chezWorker && depuisEssai >= 3)
                     {
                         Journal("[Appli] Connexion directe : tes potes repassaient par le chemin habituel, nouvel essai.");
+                        // Plus de transferts vers une route que le Worker ne joint plus (redonnée si l'essai passe).
+                        if (!EstPalworld && entreeServeur != null) try { entreeServeur.WriteLine("cloudex-direct fin"); } catch { }
                         if (EstPalworld) EnvoyerDirectPalworld(); else EssayerDirect();
                         continue;
                     }
@@ -6791,6 +6807,8 @@ namespace SurvieGifi
             Box.Ouverture o = directOuverture;
             if (o == null) return;
             directOuverture = null;
+            // Plus de transferts vers le direct (Minecraft seulement : la console de Palworld n'en sait rien).
+            if (!EstPalworld && entreeServeur != null) try { entreeServeur.WriteLine("cloudex-direct fin"); } catch { }
             Task.Run(() => ConnexionDirecte.Fermer(o));
         }
 
