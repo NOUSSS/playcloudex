@@ -6189,6 +6189,13 @@ namespace SurvieGifi
         async void FinServeur(Process p)
         {
             if (p != serveur) return;
+            finServeurEnCours = true;
+            try { await FinServeur2(p); }
+            finally { finServeurEnCours = false; }
+        }
+
+        async Task FinServeur2(Process p)
+        {
             bool prevu = etat == Etat.Arret;
             int code = 0;
             try { code = p.ExitCode; }
@@ -6340,8 +6347,9 @@ namespace SurvieGifi
         static extern bool ShutdownBlockReasonCreate(IntPtr fenetre, string raison);
         [DllImport("user32.dll")]
         static extern bool ShutdownBlockReasonDestroy(IntPtr fenetre);
-        const int WM_QUERYENDSESSION = 0x11;
-        bool extinction;   // Windows attend la fin de l'arrêt pour s'éteindre
+        const int WM_QUERYENDSESSION = 0x11, WM_ENDSESSION = 0x16;
+        bool extinction;          // Windows attend la fin de l'arrêt pour s'éteindre
+        bool finServeurEnCours;   // FinServeur : envoi final et place rendue après l'arrêt du serveur
 
         protected override void WndProc(ref Message m)
         {
@@ -6350,6 +6358,24 @@ namespace SurvieGifi
                 m.Result = IntPtr.Zero;
                 return;
             }
+            if (m.Msg == WM_ENDSESSION && extinction)
+            {
+                if (m.WParam != IntPtr.Zero)
+                {
+                    // « Arrêter quand même » : Windows Forms ne lève pas FormClosing pour ce message, et le
+                    // serveur mourrait avec l'appli (GroupeProcessus) : on le laisse enregistrer d'abord.
+                    Journal("[Appli] Extinction forcée : monde enregistré sur ce PC, envoyé au prochain lancement.");
+                    ArretUrgence();
+                }
+                else
+                {
+                    // Extinction annulée : l'arrêt en cours finit normalement, l'appli reste ouverte.
+                    extinction = fermetureDemandee = false;
+                    try { ShutdownBlockReasonDestroy(Handle); }
+                    catch { }
+                    EnvoyerEtat();
+                }
+            }
             base.WndProc(ref m);
         }
 
@@ -6357,7 +6383,10 @@ namespace SurvieGifi
         {
             if (apercu || fermetureForcee || EstSotf) return false;
             if (extinction) return true;
-            if (etat != Etat.Demarrage && etat != Etat.EnLigne && etat != Etat.Arret && etat != Etat.Envoi) return false;
+            // Serveur allumé (ou en train de s'arrêter), ou envoi de fin d'arrêt : ces chemins-là ferment
+            // l'appli à la fin (FermerPourExtinction). Les autres (nouvel essai d'envoi, rattrapage)
+            // laissent Windows faire comme avant : le monde reste sur ce PC, rattrapé au lancement.
+            if (serveur == null && !finServeurEnCours) return false;
             extinction = true;
             fermetureDemandee = true;
             try { ShutdownBlockReasonCreate(Handle, "Cloudex enregistre le monde et l'envoie au cloud. L'ordinateur s'éteint tout seul juste après."); }
