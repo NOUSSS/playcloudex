@@ -1,6 +1,6 @@
 ﻿# Met en ligne la landing page de Cloudex sur https://cloudex.exemple.com :
 #   - bucket R2 « cloudex-site » (créé s'il manque), qui reçoit Cloudex.zip (fait par app\src\paquet.ps1) ;
-#   - Worker « cloudex-site » (worker.js, index.html, serveur.html, la page d'un serveur, et
+#   - Worker « cloudex-site » (worker.js, index.html, serveur.html, la page d'un serveur, utilitaire.html, et
 #     apercu.jpg, l'image des liens partagés), avec le secret CODE_INVITATION et la liaison JEU vers le
 #     Worker « survie-gifi » (lectures de la page d'un serveur) ;
 #   - domaine cloudex.exemple.com rattaché au Worker (Cloudflare écrit l'entrée DNS).
@@ -64,7 +64,7 @@ if (-not $SansZip) {
     Verifier (Cf -X PUT "$api/r2/buckets/$seau/objects/Cloudex.zip" -H 'Content-Type: application/zip' --data-binary "@$zip") 'Cloudex.zip' | Out-Null
 }
 
-# Script : worker.js (module), index.html et serveur.html (modules texte), secret et liaisons dans les métadonnées.
+# Script : worker.js (module), index.html, serveur.html et utilitaire.html (modules texte), secret et liaisons dans les métadonnées.
 $meta = [ordered]@{
     main_module        = 'worker.js'
     compatibility_date = '2026-06-01'
@@ -91,6 +91,7 @@ try {
         -F "worker.js=@$ici\worker.js;type=application/javascript+module" `
         -F "index.html=@$ici\index.html;type=text/plain" `
         -F "serveur.html=@$ici\serveur.html;type=text/plain" `
+        -F "utilitaire.html=@$ici\utilitaire.html;type=text/plain" `
         -F "apercu.jpg=@$ici\apercu.jpg;type=application/octet-stream") 'Script' | Out-Null
 } finally { Remove-Item $fichierMeta }
 

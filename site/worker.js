@@ -14,6 +14,7 @@
 // Déploiement : site\deployer.ps1.
 import page from "./index.html";
 import pageServeur from "./serveur.html";
+import pageUtilitaire from "./utilitaire.html"; // /utilitaire : enchantements, minerais, potions, Nether (même page pour tous)
 import apercu from "./apercu.jpg"; // image des liens partagés (og:image), première vue du site en 1200 × 630
 
 const CSP = [
@@ -35,6 +36,11 @@ const MCASSET = "https://assets.mcasset.cloud";
 // virtuel de WebView2), et nulle part ailleurs.
 const CSP_SERVEUR = CSP.replace("img-src 'self' data:", "img-src 'self' data: https://mc-heads.net " + MCASSET)
   .replace("connect-src 'self'", "connect-src 'self' " + MCASSET)
+  .replace("frame-ancestors 'none'", "frame-ancestors https://appli.survie");
+
+// Utilitaire : icônes et police du jeu chez mcasset ; s'affiche seule ou dans l'appli (bouton livre du rail).
+const CSP_UTILITAIRE = CSP.replace("img-src 'self' data:", "img-src 'self' data: " + MCASSET)
+  .replace("connect-src 'self'", "connect-src 'self' " + MCASSET)   // police du jeu (font/include/default.json)
   .replace("frame-ancestors 'none'", "frame-ancestors https://appli.survie");
 
 const ENTETES_PAGE = {
@@ -165,7 +171,7 @@ async function reponsePage(req, env, id, origine, chemin) {
   const html = pageDe(id, await vueServeur(env, id), origine, chemin);
   return new Response(req.method === "HEAD" ? null : html, { headers: { ...ENTETES_PAGE, "Content-Security-Policy": CSP_SERVEUR, "X-Robots-Tag": "noindex" } });
 }
-const PAGES_RESERVEES = new Set(["telecharger", "api", "apercu.jpg", "index.html"]);
+const PAGES_RESERVEES = new Set(["telecharger", "api", "apercu.jpg", "index.html", "utilitaire"]);
 
 // La source n'a pas donné l'image. Absente chez elle (404, 410) : c'est une réponse, gardée 24 h.
 // Tout le reste (panne, refus, page d'erreur à la place de l'image) peut être passager : 502 sans
@@ -432,6 +438,9 @@ export default {
       });
     }
     if (url.pathname === "/index.html") return Response.redirect(url.origin + "/", 301);
+    if (url.pathname === "/utilitaire" || url.pathname === "/utilitaire/") {
+      return new Response(req.method === "HEAD" ? null : pageUtilitaire, { headers: { ...ENTETES_PAGE, "Content-Security-Policy": CSP_UTILITAIRE } });
+    }
     const id = url.pathname.slice(1).replace(/\/$/, "");
     if (ID.test(id) && !PAGES_RESERVEES.has(id)) return reponsePage(req, env, id, url.origin, "/" + id);
     return new Response("Page introuvable.", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });

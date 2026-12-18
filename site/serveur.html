@@ -722,6 +722,10 @@
   .bulle .titre-objet { font: 15px/1.3 var(--pixel); }
   .bulle .titre-objet.ench { color: #55ffff; } .bulle .titre-objet.nomme { font-style: italic; }
   .bulle .gris { color: #aaaaaa; } .bulle .id { color: #555555; font-size: 12px; }
+  /* Dessinée comme en jeu (dessinerBulleMc) : le texte HTML reste pour les lecteurs d'écran. */
+  .bulle.dessinee { padding: 0; background: none; border: 0; box-shadow: none; max-width: none; }
+  .bulle.dessinee > :not(canvas) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .bulle-mc { display: block; max-width: 100%; height: auto; image-rendering: pixelated; }   /* téléphone : rétrécie plutôt que de déborder */
 
   .stats-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
   .stats-liste div { background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; padding: 12px 14px; }
@@ -1695,16 +1699,23 @@
       c.append(u);
     }
     c.setAttribute("aria-label", (o.nom || nomObjet(o.id)) + (o.n > 1 ? " ×" + o.n : ""));
-    c.append(el("div", { classe: "bulle", role: "tooltip" },
+    const bulle = el("div", { classe: "bulle", role: "tooltip" },
       el("p", { classe: "titre-objet" + (o.ench ? " ench" : "") + (o.nom ? " nomme" : ""), texte: o.nom || nomObjet(o.id) }),
       (o.ench || []).map((e) => el("p", { classe: "gris", texte: nomEnchant(e) })),
       max ? el("p", { texte: "Durabilité : " + (max - o.degats) + " / " + max }) : null,
-      el("p", { classe: "id", texte: "minecraft:" + o.id })));
+      el("p", { classe: "id", texte: "minecraft:" + o.id }));
+    // Dessinée comme en jeu au premier survol (recadrerBulle) : couleurs du jeu.
+    bulle.lignesMc = [[[o.nom || nomObjet(o.id), o.ench ? "#55ffff" : "#ffffff"]]]
+      .concat((o.ench || []).map((e) => [[nomEnchant(e), "#aaaaaa"]]))
+      .concat(max ? [[["Durabilité : " + (max - o.degats) + " / " + max, "#ffffff"]]] : [])
+      .concat([[["minecraft:" + o.id, "#555555"]]]);
+    c.append(bulle);
     return c;
   }
 
   // Sans f (inventaire pas encore lu) : l'inventaire vide, à sa taille, en squelette.
   function dessinerStuff(f, j) {
+    chargerPoliceMcBulle();   // lue d'avance : la bulle se dessine dès le premier survol
     const vue = $("vueStuff");
     const parSlot = {};
     for (const o of (f && f.inventaire) || []) parSlot[o.slot] = o;
@@ -1882,11 +1893,115 @@
     c.drawImage(vert, x, y, large * e, 8 * e);
   }
 
+  // ---------- infobulle de Minecraft, dessinée comme en jeu ----------
+  // Même rendu que le jeu (26.2) : police bitmap du jeu (font/include/default.json : ascii, accentués,
+  // latin étendu ; largeur de chaque lettre lue dans l'image, une colonne d'écart, ombre décalée d'un
+  // pixel au quart de la couleur), fond #100010 à 94 % aux coins coupés et cadre violet en dégradé
+  // (sprites gui/sprites/tooltip/background et frame). Dessinée en pixels du jeu sur un canvas, agrandie
+  // sans lissage (2 pixels d'écran par pixel du jeu). Tant que la police n'est pas lue (ou si mcasset
+  // ne répond pas), le texte HTML de la bulle reste, avec la police Pixelify. Copie dans
+  // site/utilitaire.html et site/serveur.html : les garder pareilles.
+  const POLICE_MC = "https://assets.mcasset.cloud/26.2/assets/minecraft/";
+  let promessePoliceMc = null, glyphesMc = null;
+  function chargerPoliceMcBulle() {
+    if (promessePoliceMc) return promessePoliceMc;
+    const image = (src) => new Promise((ok, ko) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => ok(i); i.onerror = ko; i.src = src; });
+    promessePoliceMc = fetch(POLICE_MC + "font/include/default.json").then((r) => r.json()).then(async (defs) => {
+      const glyphes = new Map([[" ", { avance: 4 }]]);
+      for (const p of defs.providers) {
+        if (p.type !== "bitmap") continue;
+        const img = await image(POLICE_MC + "textures/" + p.file.replace("minecraft:", ""));
+        const lignes = p.chars.map((l) => [...l]);
+        const cw = img.width / lignes[0].length, ch = img.height / lignes.length, h = p.height || 8, k = h / ch;
+        const c = document.createElement("canvas");
+        c.width = img.width; c.height = img.height;
+        const g = c.getContext("2d");
+        g.drawImage(img, 0, 0);
+        const px = g.getImageData(0, 0, c.width, c.height).data;
+        lignes.forEach((l, ly) => l.forEach((car, lx) => {
+          if (car === "\u0000" || car === " " || glyphes.has(car)) return;
+          let w = 0;
+          for (let x = cw - 1; x >= 0 && !w; x--)
+            for (let y = 0; y < ch; y++) if (px[((ly * ch + y) * c.width + lx * cw + x) * 4 + 3]) { w = x + 1; break; }
+          glyphes.set(car, { img, sx: lx * cw, sy: ly * ch, sw: w, sh: ch, dw: Math.round(w * k), dh: h, haut: p.ascent, avance: Math.round(w * k) + 1 });
+        }));
+      }
+      return (glyphesMc = glyphes);
+    }).catch(() => { promessePoliceMc = null; return null; });
+    return promessePoliceMc;
+  }
+  // lignes : [[texte, couleur], …] par ligne. Renvoie le canvas de la bulle, en pixels du jeu.
+  function dessinerBulleMc(glyphes, lignes) {
+    const largeur = (t) => [...t].reduce((s, car) => s + (glyphes.get(car) || glyphes.get("?")).avance, 0);
+    const w = Math.max(...lignes.map((l) => l.reduce((s, [t]) => s + largeur(t), 0)));
+    const h = lignes.length > 1 ? lignes.length * 10 : 8;
+    // Marge du texte plus large que dans le jeu (4 px) : nouss trouvait le texte trop collé au cadre.
+    const M = 7;
+    const W = w + 2 * M, H = h + 2 * M;
+    const c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    const g = c.getContext("2d");
+    g.fillStyle = "rgba(16, 0, 16, .94)";
+    g.fillRect(1, 0, W - 2, H); g.fillRect(0, 1, 1, H - 2); g.fillRect(W - 1, 1, 1, H - 2);
+    const haut = [80, 0, 255], bas = [40, 0, 127];
+    const teinte = (y) => "rgba(" + haut.map((v, i) => Math.round(v + (bas[i] - v) * (y - 1) / (H - 3))).join(",") + ", .31)";
+    g.fillStyle = teinte(1); g.fillRect(2, 1, W - 4, 1);
+    g.fillStyle = teinte(H - 2); g.fillRect(2, H - 2, W - 4, 1);
+    for (let y = 2; y < H - 2; y++) { g.fillStyle = teinte(y); g.fillRect(1, y, 1, 1); g.fillRect(W - 2, y, 1, 1); }
+    // Le texte, ligne par ligne : d'abord en blanc sur un calque, puis teinté (ombre, puis couleur).
+    const calque = document.createElement("canvas");
+    calque.width = W; calque.height = H + 4;
+    const cg = calque.getContext("2d");
+    const teinter = (couleur, dx) => {
+      const t = document.createElement("canvas");
+      t.width = calque.width; t.height = calque.height;
+      const tg = t.getContext("2d");
+      tg.drawImage(calque, 0, 0);
+      tg.globalCompositeOperation = "source-in";
+      tg.fillStyle = couleur; tg.fillRect(0, 0, t.width, t.height);
+      g.drawImage(t, dx, dx - 2);
+    };
+    const quart = (hex) => "#" + hex.slice(1).match(/../g).map((v) => Math.floor(parseInt(v, 16) / 4).toString(16).padStart(2, "0")).join("");
+    let y = M;
+    lignes.forEach((l, n) => {
+      let x = M;
+      for (const [t, couleur] of l) {
+        cg.clearRect(0, 0, calque.width, calque.height);
+        let cx = x;
+        for (const car of t) {
+          const gl = glyphes.get(car) || glyphes.get("?");
+          if (gl.img) cg.drawImage(gl.img, gl.sx, gl.sy, gl.sw, gl.sh, cx, y + 2 + 7 - gl.haut, gl.dw, gl.dh);
+          cx += gl.avance;
+        }
+        teinter(quart(couleur), 1);
+        teinter(couleur, 0);
+        x = cx;
+      }
+      y += n === 0 && lignes.length > 1 ? 12 : 10;
+    });
+    return c;
+  }
+  // Remplace le texte HTML de la bulle par son dessin quand la police est là.
+  function habillerBulleMc(bulle, lignes) {
+    const poser = (glyphes) => {
+      if (!glyphes || !bulle.isConnected) return;
+      const c = dessinerBulleMc(glyphes, lignes);
+      c.className = "bulle-mc";
+      c.setAttribute("aria-hidden", "true");
+      c.style.width = c.width * 2 + "px";
+      bulle.classList.add("dessinee");
+      bulle.append(c);
+    };
+    // Police déjà lue : tout de suite (pas d'éclair du texte HTML au survol).
+    if (glyphesMc) poser(glyphesMc); else chargerPoliceMcBulle().then(poser);
+  }
+
   // Bulle d'un objet (inventaire Minecraft, sac Palworld) : ramenée dans l'écran quand elle en
   // sortirait, par la propriété translate (l'apparition de la bulle anime déjà transform).
   function recadrerBulle(c) {
     const b = c.querySelector(":scope > .bulle, :scope > .pw-bulle");
     if (!b) return;
+    if (b.lignesMc && !b.classList.contains("dessinee") && !b.querySelector("canvas")) habillerBulleMc(b, b.lignesMc);
     b.style.setProperty("--dx", "0px");
     b.style.setProperty("--dy", "0px");
     const r = b.getBoundingClientRect(), marge = 8, large = document.documentElement.clientWidth;

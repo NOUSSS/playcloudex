@@ -18,4 +18,6 @@ touche pas aux serveurs.
   n'est pas en direct (choix de nouss).
 - Repères : saisis sur la page avec le code du serveur (gardé dans le navigateur) ; rien dans
   l'appli.
+- `/utilitaire` (enchantements, minerais, potions, Nether) : la même page pour tous, sans donnée de
+  serveur ; l'appli l'affiche au clic sur le livre du rail. Essai : `relais-site.mjs` la sert du dépôt.
 - Vérifier sur téléphone et PC : pas de défilement horizontal sur téléphone.

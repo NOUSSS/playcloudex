@@ -175,6 +175,20 @@
   .srv .nom { font: 800 var(--t1)/16px var(--dymo); font-stretch: 125%; color: var(--lettre); }
   .srv .sous { font-size: var(--t1); line-height: 16px; font-weight: 500; color: var(--texte-2); }
   .srv .sous[data-teinte="ambre"] { color: var(--attente); }
+  /* Utilitaire (18/12/2026, choix A de nouss) : le livre enchanté au pied du rail ouvre la page
+     cloudex.exemple.com/utilitaire (enchantements, minerais, potions, Nether) à la place du serveur. */
+  .livre { width: 52px; height: 52px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r); background: none; transition: background-color .12s; }
+  .livre:hover, .livre:focus-visible { background: var(--survol); }
+  .livre[aria-current] { background: var(--choisi); }
+  .livre img { width: 32px; height: 32px; image-rendering: pixelated; }
+  #cadre[data-utilitaire] .srv[aria-current] { background: none; }
+  #cadre[data-utilitaire] .srv[aria-current] .logo-jeu { box-shadow: 0 0 0 2px var(--tableau); }
+  .vue-utilitaire { display: none; position: relative; z-index: 1; min-width: 0; min-height: 0; grid-column: 2; grid-row: 1; background: var(--mur); }
+  .vue-utilitaire iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--mur); visibility: hidden; }
+  .vue-utilitaire.prete iframe { visibility: visible; }
+  .vue-utilitaire p { position: absolute; inset: 0; display: grid; place-items: center; color: var(--texte-2); }
+  #cadre[data-utilitaire] > .vue-utilitaire { display: block; animation: fondu .15s both; }
+  #cadre[data-utilitaire] > .app, #cadre[data-utilitaire] > .vue-site { grid-column: 2; grid-row: 1; visibility: hidden; }
   .plus { width: 40px; height: 40px; flex: none; display: grid; place-items: center; padding: 0; border: 2px dashed var(--bord); border-radius: var(--r); background: none; color: var(--texte-2); transition: color .12s, border-color .12s; }
   .plus:hover { color: var(--texte); border-color: var(--texte-2); }
   .point { display: inline-block; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--attente); }
@@ -741,6 +755,7 @@
 <div class="cadre" id="cadre" data-vue="scene">
 <nav class="cote" aria-label="Serveurs">
   <div class="liste" id="listeServeurs"></div>
+  <button class="livre" id="btnUtilitaire" title="Utilitaire" aria-label="Utilitaire"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAAPFBMVEUAAADW1ta3t7fTohbUlhqZmZlbW1ukLCtlSxfFEzmdGzeJISBUPhNSLhBEMxBsFxdEJQphFBQxIQQWEAV8/BcXAAAAAXRSTlMAQObYZgAAAG1JREFUeNp1z0EWgyAMBNA0NA0WwTG5/101Ik9dOLv5ZBbQa8zsWWvOlyxLzREbr6pTbi3kPJ7/0yUx7hIAOy5aiO4Vv5jwIZoShIXI64djhfRlFsMpgGgRgzt1EeZSeh2CskYdAvhKt7j76683mGkGwVjE2/sAAAAASUVORK5CYII=" alt=""></button>
   <button class="plus" id="btnAjouter" title="Ajouter un serveur" aria-label="Ajouter un serveur"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg></button>
   <button class="bouton" id="btnCreer" hidden>Créer un serveur</button>
 </nav>
@@ -859,6 +874,7 @@
 </main>
 
 <section class="vue-site" id="vueSite"></section>
+<section class="vue-utilitaire" id="vueUtilitaire"><p id="utilitaireAttente" hidden>Le site ne répond pas. Réessaie dans un moment.</p></section>
 </div>
 
 <!-- « Gérer » : ce qui sert rarement, par-dessus l'écran du serveur. -->
@@ -1581,6 +1597,7 @@
       });
       zone.append(b);
     }
+    clesCliquables();
   }
 
   function modalCode(titre, texte) {
@@ -2045,6 +2062,54 @@
   const prevoirMiroir = () => { if (!integre.prevu) integre.prevu = requestAnimationFrame(miroirPage); };
   new MutationObserver(prevoirMiroir).observe($("app"), { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden", "disabled", "class", "style", "placeholder"] });
   new MutationObserver(prevoirMiroir).observe($("cadre"), { attributes: true, attributeFilter: ["data-vue"] });
+  // Utilitaire : la page cloudex.exemple.com/utilitaire?appli, chargée au premier clic sur le livre
+  // et gardée. Elle se montre quand elle s'annonce ({ cloudex: "utilitaire" }) ; muette 6 s, une phrase
+  // le dit. Un clic sur une clé du rail ramène au serveur (celle du serveur affiché aussi, rendue
+  // cliquable le temps que l'utilitaire est ouvert).
+  const utilitaire = { f: null, attente: 0 };
+  function ouvrirUtilitaire(oui) {
+    const cadre = $("cadre"), vue = $("vueUtilitaire");
+    if (oui === ("utilitaire" in cadre.dataset)) return;
+    $("btnUtilitaire").toggleAttribute("aria-current", oui);
+    // Fermé : la clé du serveur affiché redevient inactive comme avant, sans refaire la liste (un clic
+    // sur une autre clé est en cours : son bouton doit rester celui de la liste).
+    if (!oui) {
+      delete cadre.dataset.utilitaire;
+      const b = $("listeServeurs").querySelector(".srv[aria-current]");
+      if (b) b.disabled = true;
+      return;
+    }
+    if (onglet !== "serveur") choisirOnglet("serveur");
+    cadre.dataset.utilitaire = "";
+    clesCliquables();
+    if (!utilitaire.f || !vue.classList.contains("prete")) {
+      if (utilitaire.f) utilitaire.f.remove();
+      const f = utilitaire.f = document.createElement("iframe");
+      f.title = "Utilitaire";
+      f.src = ORIGINE_SITE + "/utilitaire?appli";
+      vue.append(f);
+      $("utilitaireAttente").hidden = true;
+      clearTimeout(utilitaire.attente);
+      utilitaire.attente = setTimeout(() => { if (!vue.classList.contains("prete")) $("utilitaireAttente").hidden = false; }, 6000);
+    }
+  }
+  function clesCliquables() {
+    if (!("utilitaire" in $("cadre").dataset)) return;
+    const b = $("listeServeurs").querySelector(".srv[aria-current]");
+    if (b) { b.disabled = false; b.removeAttribute("title"); }
+  }
+  $("btnUtilitaire").addEventListener("click", () => ouvrirUtilitaire(true));
+  $("listeServeurs").addEventListener("click", (ev) => {
+    const b = ev.target.closest(".srv");
+    if (!b || !("utilitaire" in $("cadre").dataset)) return;
+    // La clé du serveur déjà affiché : retour à lui, sans le rechoisir.
+    if (b.hasAttribute("aria-current")) ev.stopPropagation();
+    ouvrirUtilitaire(false);
+  }, true);
+  window.addEventListener("message", (ev) => {
+    if (ev.origin !== ORIGINE_SITE || !utilitaire.f || ev.source !== utilitaire.f.contentWindow) return;
+    if (ev.data && ev.data.cloudex === "utilitaire") { $("vueUtilitaire").classList.add("prete"); $("utilitaireAttente").hidden = true; }
+  });
   window.addEventListener("message", (ev) => {
     const m = ev.data;
     if (ev.origin !== ORIGINE_SITE || !m || typeof m !== "object") return;

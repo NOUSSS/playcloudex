@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<script>if (/[?&]appli(=|&|$)/.test(location.search)) document.documentElement.classList.add("dans-appli");</script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Utilitaire · Cloudex</title>
+<meta name="description" content="Meilleurs enchantements, couches des minerais, potions et coordonnées du Nether pour Minecraft.">
+<meta name="theme-color" content="#1d1b19">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='58.5 33.5 149 202'%3E%3Cg transform='translate(128 128) rotate(-12) translate(-65.8 -103.4) scale(9.4)'%3E%3Cpath fill='%23f0682a' d='M7 .75 13.25 5v14A2.25 2.25 0 0 1 11 21.25H3A2.25 2.25 0 0 1 .75 19V5Z'/%3E%3Ccircle cx='7' cy='6.7' r='3.45' fill='%23141210'/%3E%3Ccircle cx='7' cy='6.7' r='2.9' fill='%23f4f1ea'/%3E%3Ccircle cx='7' cy='6.7' r='2.25' fill='%234a8af0'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" rel="stylesheet"></noscript>
+<style>
+  /* Utilitaire (https://cloudex.exemple.com/utilitaire) : aide de jeu pour Minecraft, la même pour
+     tout le monde (aucune donnée de serveur). Choix de nouss (18/12/2026) : enchantements dans un
+     inventaire du jeu, l'infobulle de Minecraft pour l'objet choisi. Aussi dans l'appli (?appli,
+     bouton livre du rail) : sans le lien vers le site. Direction : site/DESIGN.md. */
+  :root {
+    --cle: #f0682a;
+    --encre: #141210;
+    --puits: #1d1b19;
+    --tableau: #242220;
+    --survol: #322f2b;
+    --filet: #3d3934;
+    --bord: #5e5850;
+    --texte: #f4f1ea;
+    --texte-2: #c4bdb1;
+    --texte-3: #a59e93;
+    --ruban: #121110;
+    --dymo: "Archivo", "Segoe UI", sans-serif;
+    --police: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --pixel: "Pixelify Sans", "Segoe UI", sans-serif;
+    --mono: "Cascadia Mono", "Cascadia Code", ui-monospace, Consolas, monospace;
+    --marge: clamp(16px, 4vw, 40px);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; scrollbar-color: var(--bord) var(--puits); }
+  body { margin: 0; background: var(--puits); color: var(--texte); font-family: var(--police); font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; overflow-x: clip; }
+  ::selection { background: var(--cle); color: var(--encre); }
+  :focus-visible { outline: 2px solid var(--cle); outline-offset: 2px; border-radius: 4px; }
+  h1, h2, p, ul { margin: 0; padding: 0; }
+  li { list-style: none; }
+  [hidden] { display: none !important; }
+  img { image-rendering: pixelated; }
+  .dans-appli body { background: #2b2926; }   /* le mur de l'appli */
+  .dans-appli .marque { display: none; }
+
+  .haut { position: sticky; top: 0; z-index: 5; background: inherit; border-bottom: 2px solid var(--filet); }
+  .dans-appli .haut { background: #2b2926; }
+  .haut-dedans { max-width: 1320px; margin: 0 auto; padding: 14px var(--marge); display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; }
+  .marque { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: inherit; flex: none; }
+  .marque svg { width: 20px; height: 28px; }
+  .marque span { font-family: var(--dymo); font-weight: 700; font-size: 15px; color: var(--texte-2); }
+  h1 { display: inline-block; background: var(--ruban); color: var(--texte); font: 800 20px/28px var(--dymo); font-stretch: 125%; padding: 2px 12px; box-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
+  .onglets { display: flex; flex-wrap: wrap; gap: 4px; }
+  .onglets a { padding: 6px 12px; border-radius: 4px; text-decoration: none; color: var(--texte-2); font-weight: 600; transition: background-color .12s, color .12s; }
+  .onglets a:hover, .onglets a[aria-current] { background: var(--survol); color: var(--texte); }
+
+  main { max-width: 1320px; margin: 0 auto; padding: 24px var(--marge) 48px; }
+  .note { color: var(--texte-2); font-size: 13px; line-height: 18px; font-weight: 500; max-width: 440px; }
+  .obj { position: relative; display: inline-grid; flex: none; width: 32px; height: 32px; }
+  .obj img { width: 100%; height: 100%; }
+  .obj.petit { width: 16px; height: 16px; }
+  /* Reflet violet des objets enchantés, masqué par la forme de l'objet (mcasset permet l'autre origine). */
+  .obj.ench::after { content: ""; position: absolute; inset: 0; -webkit-mask: var(--m) center / 100% 100% no-repeat; mask: var(--m) center / 100% 100% no-repeat;
+    background: linear-gradient(115deg, transparent 30%, rgba(190, 110, 255, .75) 45%, transparent 60%) 0 0 / 300% 100%; mix-blend-mode: screen; animation: reflet 3.2s linear infinite; }
+  @keyframes reflet { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+
+  /* Enchantements : l'inventaire du jeu, puis l'infobulle de l'objet choisi. */
+  .ench-vue { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+  .inv { display: flex; flex-direction: column; gap: 12px; padding: 10px 12px 12px; background: #c6c6c6; border-radius: 3px; box-shadow: inset 2px 2px 0 #fff, inset -2px -2px 0 #555, 0 0 0 2px #000; }
+  .inv h2 { font: 400 14px/18px var(--pixel); color: #404040; margin-bottom: 4px; }
+  .cases { display: grid; grid-template-columns: repeat(6, 48px); }
+  .case { width: 48px; height: 48px; padding: 0; display: grid; place-items: center; border: 0; background: #8b8b8b; box-shadow: inset 2px 2px 0 #373737, inset -2px -2px 0 #fff; cursor: pointer; }
+  .case:hover { background: #a5a5a5; }
+  .case[aria-pressed="true"] { position: relative; z-index: 1; background: #a5a5a5; outline: 2px solid #fff; outline-offset: -2px; }
+  .info { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+  .bulle { width: max-content; max-width: 100%; padding: 6px 10px 8px; background: rgba(16, 0, 16, .96); border: 2px solid #100010; box-shadow: inset 0 0 0 2px #2d0b5e; color: #aaa; font: 15px/1.5 var(--police); }
+  .bulle .titre { color: #55ffff; font: 17px/1.4 var(--pixel); margin-bottom: 2px; }
+  .bulle i { font-style: normal; color: #6b6b6b; margin: 0 6px; }
+  .bulle .opt { color: #777; }
+  /* Dessinée comme en jeu (dessinerBulleMc) : le texte HTML reste pour les lecteurs d'écran. */
+  .bulle.dessinee { padding: 0; background: none; border: 0; box-shadow: none; }
+  .bulle.dessinee > :not(canvas) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .bulle-mc { display: block; max-width: 100%; height: auto; image-rendering: pixelated; }   /* téléphone : rétrécie plutôt que de déborder */
+
+  /* Minerais : la meilleure couche (repère orange) dans la plage où le minerai apparaît. */
+  .echelle, .minerai { display: grid; grid-template-columns: 32px 170px 72px minmax(0, 1fr); gap: 12px; align-items: center; }
+  .echelle { padding-bottom: 4px; }
+  .echelle div { grid-column: 4; position: relative; height: 16px; }
+  .echelle span { position: absolute; transform: translateX(-50%); font-size: 11px; color: var(--texte-3); }
+  .minerai { padding: 8px 0; border-top: 2px solid var(--filet); }
+  .minerai b { font-weight: 600; display: block; } .minerai small { color: var(--texte-3); font-size: 12px; font-weight: 500; }
+  .y { font: 800 15px/20px var(--dymo); font-stretch: 125%; white-space: nowrap; }
+  .y small { display: block; font-family: var(--police); font-stretch: 100%; font-weight: 500; }
+  .barre { position: relative; height: 8px; background: var(--ruban); border-radius: 2px; }
+  .barre span { position: absolute; top: 0; bottom: 0; background: var(--bord); border-radius: 2px; }
+  .barre i { position: absolute; top: -4px; width: 4px; height: 16px; margin-left: -2px; background: var(--cle); }
+  .barre.nether { background: #3a1d1b; } .barre.nether span { background: #7a3a33; }
+
+  /* Potions */
+  .base { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; font-weight: 600; }
+  .base em { font-style: normal; color: var(--texte-3); }
+  .potions { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); gap: 0 28px; }
+  .potion { display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px minmax(0, 1fr) 40px; gap: 10px; align-items: center; padding: 6px 0; border-top: 2px solid var(--filet); }
+  .ing { color: var(--texte-2); font-weight: 500; } .ing small { display: block; color: var(--texte-3); font-size: 12px; }
+  .potion b { font-weight: 600; }
+  .plus { display: flex; gap: 4px; justify-content: flex-end; }
+  .fiole { position: relative; width: 32px; height: 32px; }
+  .fiole img, .fiole span { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .fiole span { background: var(--c); -webkit-mask: var(--m) 0 0 / 100% 100%; mask: var(--m) 0 0 / 100% 100%; }
+  .legende { margin-top: 16px; display: flex; align-items: center; gap: 6px 14px; flex-wrap: wrap; color: var(--texte-2); font-size: 13px; font-weight: 500; }
+  .legende span { display: inline-flex; align-items: center; gap: 6px; }
+
+  /* Nether : coordonnées ÷ 8 dans un sens, × 8 dans l'autre. */
+  .nether-vue { max-width: 440px; display: flex; flex-direction: column; gap: 10px; }
+  .coord { display: grid; grid-template-columns: 112px minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: center; padding: 12px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 4px; }
+  .dim { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .coord label { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--texte-2); }
+  .coord input { width: 100%; min-width: 0; height: 36px; padding: 0 10px; background: var(--puits); border: 2px solid var(--bord); border-radius: 4px; color: var(--texte); font: 16px/20px var(--mono); }
+  .coord input:focus { outline: none; border-color: var(--cle); }
+  .fleches { text-align: center; color: var(--texte-3); font-size: 18px; }
+
+  @media (max-width: 640px) {
+    main { padding-top: 16px; }
+    .cases { grid-template-columns: repeat(5, 44px); } .case { width: 44px; height: 44px; }
+    .echelle { display: none; }
+    .minerai { grid-template-columns: 32px minmax(0, 1fr) auto; } .barre { grid-column: 1 / -1; }
+    .potion { grid-template-columns: 32px minmax(0, 1fr) 32px minmax(0, 1fr); } .plus { display: none; }
+    .coord { grid-template-columns: 1fr 1fr; } .dim { grid-column: 1 / -1; }
+  }
+  @media (prefers-reduced-motion: reduce) { .obj.ench::after { animation: none; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="logo" viewBox="58.5 33.5 149 202">
+    <g transform="translate(128 128) rotate(-12) translate(-65.8 -103.4) scale(9.4)">
+      <path fill="#b8471a" transform="translate(.5 .6)" d="M7 .75 13.25 5v14A2.25 2.25 0 0 1 11 21.25H3A2.25 2.25 0 0 1 .75 19V5Z"/>
+      <path fill="#f0682a" d="M7 .75 13.25 5v14A2.25 2.25 0 0 1 11 21.25H3A2.25 2.25 0 0 1 .75 19V5Z"/>
+      <circle cx="7" cy="6.7" r="3.45" fill="#141210"/>
+      <circle cx="7" cy="6.7" r="2.9" fill="#f4f1ea"/>
+      <circle cx="7" cy="6.7" r="2.25" fill="#4a8af0"/>
+      <g fill="#f4f1ea"><circle cx="5" cy="15.7" r="1.75"/><circle cx="7.1" cy="14.6" r="2.3"/><circle cx="9.2" cy="15.7" r="1.75"/><rect x="3.25" y="15.6" width="7.7" height="1.9" rx=".95"/></g>
+    </g>
+  </symbol>
+</svg>
+<header class="haut">
+  <div class="haut-dedans">
+    <a class="marque" href="https://cloudex.exemple.com/" aria-label="Cloudex, le site"><svg aria-hidden="true"><use href="#logo"/></svg><span>Cloudex</span></a>
+    <h1>Utilitaire</h1>
+    <nav class="onglets" aria-label="Sections">
+      <a href="#enchantements">Enchantements</a>
+      <a href="#minerais">Minerais</a>
+      <a href="#potions">Potions</a>
+      <a href="#nether">Nether</a>
+    </nav>
+  </div>
+</header>
+<main id="vue"></main>
+<script>
+{
+  // Données du jeu en version 26.2 (Java), noms français du jeu (lang/fr_fr.json). Icônes : textures
+  // du jeu chez assets.mcasset.cloud, comme sur la page d'un serveur.
+  const TEX = "https://assets.mcasset.cloud/26.2/assets/minecraft/textures/";
+  const tex = (t) => TEX + (t.includes("/") ? t : "item/" + t) + ".png";
+  const ROMAINS = ["", "I", "II", "III", "IV", "V"];
+  const h = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const icone = (t, ench, cls) => `<span class="obj${ench ? " ench" : ""}${cls ? " " + cls : ""}" style="--m:url('${tex(t)}')"><img src="${tex(t)}" alt="" loading="lazy"></span>`;
+
+  // Enchantement : nom du jeu, niveau maximal.
+  const E = {
+    protection: ["Protection", 4], feather_falling: ["Chute amortie", 4], respiration: ["Apnée", 3],
+    aqua_affinity: ["Affinité aquatique", 1], thorns: ["Épines", 3], depth_strider: ["Agilité aquatique", 3],
+    frost_walker: ["Semelles givrantes", 2], soul_speed: ["Agilité des âmes", 3], swift_sneak: ["Furtivité rapide", 3],
+    sharpness: ["Tranchant", 5], looting: ["Butin", 3], sweeping_edge: ["Affilage", 3], fire_aspect: ["Aura de feu", 2],
+    efficiency: ["Efficacité", 5], fortune: ["Fortune", 3], silk_touch: ["Toucher de soie", 1],
+    unbreaking: ["Solidité", 3], mending: ["Raccommodage", 1],
+    power: ["Puissance", 5], punch: ["Frappe", 2], flame: ["Flamme", 1], infinity: ["Infinité", 1],
+    quick_charge: ["Charge rapide", 3], multishot: ["Tir multiple", 1], piercing: ["Perforation", 4],
+    loyalty: ["Loyauté", 3], impaling: ["Empalement", 5], channeling: ["Canalisation", 1], riptide: ["Impulsion", 3],
+    density: ["Densité", 5], breach: ["Brèche", 4], wind_burst: ["Rafale de vent", 3], lunge: ["Élan", 3],
+    luck_of_the_sea: ["Chance de la mer", 3], lure: ["Appât", 3],
+  };
+  const nomE = (id) => E[id][0] + (E[id][1] > 1 ? " " + ROMAINS[E[id][1]] : "");
+
+  // Par objet : un enchantement par ligne ; un tableau = un choix entre enchantements incompatibles ;
+  // « ? » devant : facultatif. La note dit ce qu'on ne devine pas, en une phrase.
+  const OBJETS = [
+    { g: "Armure", id: "casque", nom: "Casque", t: "netherite_helmet", l: ["protection", "unbreaking", "mending", "respiration", "aqua_affinity"] },
+    { g: "Armure", id: "plastron", nom: "Plastron", t: "netherite_chestplate", l: ["protection", "unbreaking", "mending", "?thorns"], note: "Épines abîme l’armure : à garder pour le PvP." },
+    { g: "Armure", id: "jambieres", nom: "Jambières", t: "netherite_leggings", l: ["protection", "swift_sneak", "unbreaking", "mending"], note: "Furtivité rapide : seulement dans les coffres des cités antiques." },
+    { g: "Armure", id: "bottes", nom: "Bottes", t: "netherite_boots", l: ["protection", "feather_falling", ["depth_strider", "frost_walker"], "soul_speed", "unbreaking", "mending"], note: "Agilité des âmes : en troc avec les piglins." },
+    { g: "Armure", id: "elytres", nom: "Élytres", t: "elytra", l: ["unbreaking", "mending"] },
+    { g: "Armes", id: "epee", nom: "Épée", t: "netherite_sword", l: ["sharpness", "looting", "sweeping_edge", "fire_aspect", "unbreaking", "mending"], note: "Pas de Recul : les monstres sortent de ta portée." },
+    { g: "Armes", id: "lance", nom: "Lance", t: "netherite_spear", l: ["sharpness", "lunge", "looting", "fire_aspect", "unbreaking", "mending"] },
+    { g: "Armes", id: "masse", nom: "Masse", t: "mace", l: [["density", "breach"], "wind_burst", "fire_aspect", "unbreaking", "mending"], note: "Densité pour les grosses chutes, Brèche contre les armures." },
+    { g: "Armes", id: "arc", nom: "Arc", t: "bow", l: ["power", ["infinity", "mending"], "flame", "?punch", "unbreaking"] },
+    { g: "Armes", id: "arbalete", nom: "Arbalète", t: "crossbow_standby", l: ["quick_charge", ["multishot", "piercing"], "unbreaking", "mending"] },
+    { g: "Armes", id: "trident", nom: "Trident", t: "trident", l: [["loyalty", "riptide"], "impaling", "?channeling", "unbreaking", "mending"], note: "Impulsion te propulse sous la pluie ; Canalisation ne va pas avec Impulsion." },
+    { g: "Outils", id: "pioche", nom: "Pioche", t: "netherite_pickaxe", l: ["efficiency", ["fortune", "silk_touch"], "unbreaking", "mending"], note: "Le mieux : deux pioches, une Fortune pour les minerais, une Toucher de soie." },
+    { g: "Outils", id: "hache", nom: "Hache", t: "netherite_axe", l: ["sharpness", "efficiency", "unbreaking", "mending"] },
+    { g: "Outils", id: "pelle", nom: "Pelle", t: "netherite_shovel", l: ["efficiency", "?silk_touch", "unbreaking", "mending"] },
+    { g: "Outils", id: "houe", nom: "Houe", t: "netherite_hoe", l: ["efficiency", "fortune", "unbreaking", "mending"], note: "Fortune sur la houe : plus de récoltes et de pousses." },
+    { g: "Outils", id: "canne", nom: "Canne à pêche", t: "fishing_rod", l: ["luck_of_the_sea", "lure", "unbreaking", "mending"] },
+    { g: "Outils", id: "cisailles", nom: "Cisailles", t: "shears", l: ["efficiency", "unbreaking", "mending"] },
+  ];
+  const GROUPES = ["Armure", "Armes", "Outils"];
+
+  // Minerais : meilleure couche (y), plage où il apparaît (de, a) ; débris antiques sur l'échelle du Nether (0 à 128).
+  const MINERAIS = [
+    { nom: "Diamant", t: "block/deepslate_diamond_ore", y: -59, de: -64, a: 16 },
+    { nom: "Redstone", t: "block/deepslate_redstone_ore", y: -59, de: -64, a: 15 },
+    { nom: "Or", t: "block/gold_ore", y: -16, de: -64, a: 32, note: "partout dans les badlands" },
+    { nom: "Lapis-lazuli", t: "block/lapis_ore", y: 0, de: -64, a: 64 },
+    { nom: "Fer", t: "block/iron_ore", y: 16, de: -64, a: 320, aussi: 232 },
+    { nom: "Cuivre", t: "block/copper_ore", y: 48, de: -16, a: 112 },
+    { nom: "Charbon", t: "block/coal_ore", y: 96, de: 0, a: 320 },
+    { nom: "Émeraude", t: "block/emerald_ore", y: 232, de: -16, a: 320, note: "montagnes seulement" },
+    { nom: "Débris antiques", t: "block/ancient_debris_side", y: 15, de: 8, a: 119, nether: true },
+  ];
+
+  // Potions : ingrédient versé dans une potion étrange ; l : se prolonge (redstone), f : se renforce (poudre lumineuse).
+  const POTIONS = [
+    { nom: "Vision nocturne", ing: "golden_carrot", ingNom: "Carotte dorée", c: "#c2ff66", l: 1 },
+    { nom: "Invisibilité", ing: "fermented_spider_eye", ingNom: "Œil d’araignée fermenté", sur: "vision nocturne", c: "#f6f6f6", l: 1 },
+    { nom: "Résistance au feu", ing: "magma_cream", ingNom: "Crème de magma", c: "#ff9900", l: 1 },
+    { nom: "Rapidité", ing: "sugar", ingNom: "Sucre", c: "#33ebff", l: 1, f: 1 },
+    { nom: "Saut", ing: "rabbit_foot", ingNom: "Patte de lapin", c: "#fdff84", l: 1, f: 1 },
+    { nom: "Force", ing: "blaze_powder", ingNom: "Poudre de Blaze", c: "#ffc700", l: 1, f: 1 },
+    { nom: "Soin", ing: "glistering_melon_slice", ingNom: "Tranche de pastèque scintillante", c: "#f82423", f: 1 },
+    { nom: "Régénération", ing: "ghast_tear", ingNom: "Larme de Ghast", c: "#cd5cab", l: 1, f: 1 },
+    { nom: "Respiration aquatique", ing: "pufferfish", ingNom: "Poisson-globe", c: "#98dac0", l: 1 },
+    { nom: "Chute lente", ing: "phantom_membrane", ingNom: "Membrane de Phantom", c: "#f3cfb9", l: 1 },
+    { nom: "Maître Tortue", ing: "turtle_helmet", ingNom: "Carapace de tortue", c: "#9146f0", l: 1, f: 1 },
+    { nom: "Poison", ing: "spider_eye", ingNom: "Œil d’araignée", c: "#87a363", l: 1, f: 1 },
+    { nom: "Faiblesse", ing: "fermented_spider_eye", ingNom: "Œil d’araignée fermenté", sur: "fiole d’eau", c: "#484d48", l: 1 },
+    { nom: "Lenteur", ing: "fermented_spider_eye", ingNom: "Œil d’araignée fermenté", sur: "rapidité", c: "#8bafe0", l: 1, f: 1 },
+    { nom: "Dégâts", ing: "fermented_spider_eye", ingNom: "Œil d’araignée fermenté", sur: "soin", c: "#a9656a", f: 1 },
+    { nom: "Souffle", ing: "breeze_rod", ingNom: "Bâton de Breeze", c: "#bdc9ff" },
+    { nom: "Tissage", ing: "block/cobweb", ingNom: "Toile d’araignée", c: "#78695a" },
+    { nom: "Viscosité", ing: "block/slime_block", ingNom: "Bloc de slime", c: "#99ffa3" },
+    { nom: "Infestation", ing: "block/stone", ingNom: "Roche", c: "#8c9b8c" },
+  ];
+
+  let objet = "epee";
+  const vue = document.getElementById("vue");
+
+  // ---------- infobulle de Minecraft, dessinée comme en jeu ----------
+  // Même rendu que le jeu (26.2) : police bitmap du jeu (font/include/default.json : ascii, accentués,
+  // latin étendu ; largeur de chaque lettre lue dans l'image, une colonne d'écart, ombre décalée d'un
+  // pixel au quart de la couleur), fond #100010 à 94 % aux coins coupés et cadre violet en dégradé
+  // (sprites gui/sprites/tooltip/background et frame). Dessinée en pixels du jeu sur un canvas, agrandie
+  // sans lissage (2 pixels d'écran par pixel du jeu). Tant que la police n'est pas lue (ou si mcasset
+  // ne répond pas), le texte HTML de la bulle reste, avec la police Pixelify. Copie dans
+  // site/utilitaire.html et site/serveur.html : les garder pareilles.
+  const POLICE_MC = "https://assets.mcasset.cloud/26.2/assets/minecraft/";
+  let promessePoliceMc = null, glyphesMc = null;
+  function chargerPoliceMcBulle() {
+    if (promessePoliceMc) return promessePoliceMc;
+    const image = (src) => new Promise((ok, ko) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => ok(i); i.onerror = ko; i.src = src; });
+    promessePoliceMc = fetch(POLICE_MC + "font/include/default.json").then((r) => r.json()).then(async (defs) => {
+      const glyphes = new Map([[" ", { avance: 4 }]]);
+      for (const p of defs.providers) {
+        if (p.type !== "bitmap") continue;
+        const img = await image(POLICE_MC + "textures/" + p.file.replace("minecraft:", ""));
+        const lignes = p.chars.map((l) => [...l]);
+        const cw = img.width / lignes[0].length, ch = img.height / lignes.length, h = p.height || 8, k = h / ch;
+        const c = document.createElement("canvas");
+        c.width = img.width; c.height = img.height;
+        const g = c.getContext("2d");
+        g.drawImage(img, 0, 0);
+        const px = g.getImageData(0, 0, c.width, c.height).data;
+        lignes.forEach((l, ly) => l.forEach((car, lx) => {
+          if (car === "\u0000" || car === " " || glyphes.has(car)) return;
+          let w = 0;
+          for (let x = cw - 1; x >= 0 && !w; x--)
+            for (let y = 0; y < ch; y++) if (px[((ly * ch + y) * c.width + lx * cw + x) * 4 + 3]) { w = x + 1; break; }
+          glyphes.set(car, { img, sx: lx * cw, sy: ly * ch, sw: w, sh: ch, dw: Math.round(w * k), dh: h, haut: p.ascent, avance: Math.round(w * k) + 1 });
+        }));
+      }
+      return (glyphesMc = glyphes);
+    }).catch(() => { promessePoliceMc = null; return null; });
+    return promessePoliceMc;
+  }
+  // lignes : [[texte, couleur], …] par ligne. Renvoie le canvas de la bulle, en pixels du jeu.
+  function dessinerBulleMc(glyphes, lignes) {
+    const largeur = (t) => [...t].reduce((s, car) => s + (glyphes.get(car) || glyphes.get("?")).avance, 0);
+    const w = Math.max(...lignes.map((l) => l.reduce((s, [t]) => s + largeur(t), 0)));
+    const h = lignes.length > 1 ? lignes.length * 10 : 8;
+    // Marge du texte plus large que dans le jeu (4 px) : nouss trouvait le texte trop collé au cadre.
+    const M = 7;
+    const W = w + 2 * M, H = h + 2 * M;
+    const c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    const g = c.getContext("2d");
+    g.fillStyle = "rgba(16, 0, 16, .94)";
+    g.fillRect(1, 0, W - 2, H); g.fillRect(0, 1, 1, H - 2); g.fillRect(W - 1, 1, 1, H - 2);
+    const haut = [80, 0, 255], bas = [40, 0, 127];
+    const teinte = (y) => "rgba(" + haut.map((v, i) => Math.round(v + (bas[i] - v) * (y - 1) / (H - 3))).join(",") + ", .31)";
+    g.fillStyle = teinte(1); g.fillRect(2, 1, W - 4, 1);
+    g.fillStyle = teinte(H - 2); g.fillRect(2, H - 2, W - 4, 1);
+    for (let y = 2; y < H - 2; y++) { g.fillStyle = teinte(y); g.fillRect(1, y, 1, 1); g.fillRect(W - 2, y, 1, 1); }
+    // Le texte, ligne par ligne : d'abord en blanc sur un calque, puis teinté (ombre, puis couleur).
+    const calque = document.createElement("canvas");
+    calque.width = W; calque.height = H + 4;
+    const cg = calque.getContext("2d");
+    const teinter = (couleur, dx) => {
+      const t = document.createElement("canvas");
+      t.width = calque.width; t.height = calque.height;
+      const tg = t.getContext("2d");
+      tg.drawImage(calque, 0, 0);
+      tg.globalCompositeOperation = "source-in";
+      tg.fillStyle = couleur; tg.fillRect(0, 0, t.width, t.height);
+      g.drawImage(t, dx, dx - 2);
+    };
+    const quart = (hex) => "#" + hex.slice(1).match(/../g).map((v) => Math.floor(parseInt(v, 16) / 4).toString(16).padStart(2, "0")).join("");
+    let y = M;
+    lignes.forEach((l, n) => {
+      let x = M;
+      for (const [t, couleur] of l) {
+        cg.clearRect(0, 0, calque.width, calque.height);
+        let cx = x;
+        for (const car of t) {
+          const gl = glyphes.get(car) || glyphes.get("?");
+          if (gl.img) cg.drawImage(gl.img, gl.sx, gl.sy, gl.sw, gl.sh, cx, y + 2 + 7 - gl.haut, gl.dw, gl.dh);
+          cx += gl.avance;
+        }
+        teinter(quart(couleur), 1);
+        teinter(couleur, 0);
+        x = cx;
+      }
+      y += n === 0 && lignes.length > 1 ? 12 : 10;
+    });
+    return c;
+  }
+  // Remplace le texte HTML de la bulle par son dessin quand la police est là.
+  function habillerBulleMc(bulle, lignes) {
+    const poser = (glyphes) => {
+      if (!glyphes || !bulle.isConnected) return;
+      const c = dessinerBulleMc(glyphes, lignes);
+      c.className = "bulle-mc";
+      c.setAttribute("aria-hidden", "true");
+      c.style.width = c.width * 2 + "px";
+      bulle.classList.add("dessinee");
+      bulle.append(c);
+    };
+    // Police déjà lue : tout de suite (pas d'éclair du texte HTML au survol).
+    if (glyphesMc) poser(glyphesMc); else chargerPoliceMcBulle().then(poser);
+  }
+
+  // L'infobulle d'un objet ; l'inventaire n'est dessiné qu'une fois (le reflet des objets ne repart pas à zéro).
+  function bulle(id) {
+    const o = OBJETS.find((x) => x.id === id);
+    const lignes = o.l.map((x) => Array.isArray(x)
+      ? `<li>${x.map((e) => h(nomE(e))).join("<i>ou</i>")}</li>`
+      : x[0] === "?" ? `<li class="opt">${h(nomE(x.slice(1)))}<i>si tu veux</i></li>` : `<li>${h(nomE(x))}</li>`).join("");
+    return `<div class="bulle"><div class="titre">${h(o.nom)}</div><ul>${lignes}</ul></div>${o.note ? `<p class="note">${h(o.note)}</p>` : ""}`;
+  }
+  const GRIS = "#aaaaaa", GRIS_FONCE = "#555555";
+  function lignesBulle(id) {
+    const o = OBJETS.find((x) => x.id === id);
+    return [[[o.nom, "#55ffff"]]].concat(o.l.map((x) => Array.isArray(x)
+      ? [[nomE(x[0]), GRIS], [" ou ", GRIS_FONCE], [nomE(x[1]), GRIS]]
+      : x[0] === "?" ? [[nomE(x.slice(1)), GRIS], [" si tu veux", GRIS_FONCE]] : [[nomE(x), GRIS]]));
+  }
+  function poserBulle(id) {
+    const info = document.getElementById("info");
+    if (!info) return;
+    info.innerHTML = bulle(id);
+    habillerBulleMc(info.querySelector(".bulle"), lignesBulle(id));
+  }
+  function enchantements() {
+    return `<div class="ench-vue">
+      <div class="inv">${GROUPES.map((g) => `<div><h2>${g}</h2><div class="cases">${OBJETS.filter((x) => x.g === g).map((x) =>
+        `<button type="button" class="case" data-objet="${x.id}" aria-pressed="${x.id === objet}" aria-label="${h(x.nom)}">${icone(x.t, true)}</button>`).join("")}</div></div>`).join("")}</div>
+      <div class="info" id="info" aria-live="polite">${bulle(objet)}</div>
+    </div>`;
+  }
+  // Au survol (souris), l'infobulle montre l'objet pointé, comme en jeu ; en sortant, l'objet choisi revient.
+  let montre = null;
+  function montrer(id) {
+    const info = document.getElementById("info");
+    if (!info || id === montre) return;
+    montre = id;
+    poserBulle(id);
+  }
+
+  function minerais() {
+    const pct = (y) => ((y + 64) / 384) * 100, pctNether = (y) => (y / 128) * 100;
+    return `<div class="echelle" aria-hidden="true"><div>${[-64, 0, 64, 128, 192, 256, 320].map((y) => `<span style="left:${pct(y)}%">${y}</span>`).join("")}</div></div>
+      ${MINERAIS.map((m) => {
+        const p = m.nether ? pctNether : pct;
+        const y = (v) => (v < 0 ? "−" + -v : v);
+        return `<div class="minerai">${icone(m.t)}<div><b>${h(m.nom)}</b>${m.nether ? "<small>Nether (Y 0 à 128)</small>" : m.note ? `<small>${h(m.note)}</small>` : ""}</div>
+          <div class="y">Y ${y(m.y)}${m.aussi ? `<small>ou ${m.aussi}</small>` : ""}</div>
+          <div class="barre${m.nether ? " nether" : ""}" aria-hidden="true"><span style="left:${p(m.de)}%;width:${p(m.a) - p(m.de)}%"></span><i style="left:${p(m.y)}%"></i>${m.aussi ? `<i style="left:${p(m.aussi)}%"></i>` : ""}</div></div>`;
+      }).join("")}`;
+  }
+
+  function potions() {
+    const fiole = (c) => `<span class="fiole" style="--c:${c}"><span style="--m:url('${tex("potion_overlay")}')"></span><img src="${tex("potion")}" alt=""></span>`;
+    return `<p class="base">${icone("potion")}Fiole d’eau<em>+</em>${icone("nether_wart")}Verrues du Nether<em>=</em>Potion étrange</p>
+      <div class="potions">${POTIONS.map((p) => `<div class="potion">${icone(p.ing)}<span class="ing">${h(p.ingNom)}${p.sur ? `<small>sur ${h(p.sur)}</small>` : ""}</span>
+        ${fiole(p.c)}<b>${h(p.nom)}</b><span class="plus">${p.l ? icone("redstone", false, "petit") : ""}${p.f ? icone("glowstone_dust", false, "petit") : ""}</span></div>`).join("")}</div>
+      <p class="legende"><span>${icone("redstone", false, "petit")}dure plus longtemps</span><span>${icone("glowstone_dust", false, "petit")}plus forte</span><span>${icone("gunpowder", false, "petit")}jetable</span><span>${icone("dragon_breath", false, "petit")}nuage</span></p>`;
+  }
+
+  function nether() {
+    return `<div class="nether-vue">
+      <div class="coord"><div class="dim">${icone("block/grass_block_side")}Monde</div>
+        <label>X <input id="mx" autocomplete="off" value="800"></label><label>Z <input id="mz" autocomplete="off" value="-1200"></label></div>
+      <div class="fleches" aria-hidden="true">⇅</div>
+      <div class="coord"><div class="dim">${icone("block/netherrack")}Nether</div>
+        <label>X <input id="nx" autocomplete="off" value="100"></label><label>Z <input id="nz" autocomplete="off" value="-150"></label></div>
+      <p class="note">Pose le portail du Nether à ces coordonnées : il mène au bon portail du monde. Y n’a pas à changer.</p>
+    </div>`;
+  }
+
+  const VUES = { enchantements, minerais, potions, nether };
+  function afficher() {
+    const nom = location.hash.slice(1);
+    const v = VUES[nom] ? nom : "enchantements";
+    vue.innerHTML = VUES[v]();
+    montre = objet;
+    poserBulle(objet);
+    for (const a of document.querySelectorAll(".onglets a")) a.toggleAttribute("aria-current", a.getAttribute("href") === "#" + v);
+  }
+  addEventListener("hashchange", () => { afficher(); scrollTo(0, 0); });
+  vue.addEventListener("click", (e) => {
+    const c = e.target.closest("[data-objet]");
+    if (!c) return;
+    objet = c.dataset.objet;
+    for (const b of vue.querySelectorAll("[data-objet]")) b.setAttribute("aria-pressed", String(b === c));
+    montrer(objet);
+  });
+  if (matchMedia("(hover: hover)").matches) {
+    vue.addEventListener("pointerover", (e) => { const c = e.target.closest("[data-objet]"); if (c) montrer(c.dataset.objet); });
+    vue.addEventListener("pointerout", (e) => { if (e.target.closest(".inv") && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest(".inv"))) montrer(objet); });
+  }
+  // Monde ⇄ Nether : 8 blocs du monde pour 1 du Nether, arrondi vers le bas comme le jeu.
+  vue.addEventListener("input", (e) => {
+    const id = e.target.id, n = parseInt(e.target.value.replace("−", "-"), 10), axe = id[1];
+    if (id[0] === "m") document.getElementById("n" + axe).value = isNaN(n) ? "" : Math.floor(n / 8);
+    if (id[0] === "n") document.getElementById("m" + axe).value = isNaN(n) ? "" : n * 8;
+  });
+  afficher();
+  // Dans l'appli : elle attend ce signe avant de montrer la page (sinon, « le site ne répond pas »).
+  // Rien de secret dedans : n'importe quelle origine ; l'appli vérifie, elle, que le message vient du site.
+  if (document.documentElement.classList.contains("dans-appli") && parent !== window) parent.postMessage({ cloudex: "utilitaire" }, "*");
+}
+</script>
+</body>
+</html>

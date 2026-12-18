@@ -3,7 +3,7 @@
 // http://localhost:8137/?origineSite=http://localhost:8138. Il sert site/serveur.html du dépôt (qui
 // attend alors l'appli sur http://localhost:8137 au lieu de https://appli.survie), relaie le reste
 // au vrai site, et retire frame-ancestors. Les serveurs de l'hôte factice « palworld » et
-// « creatif » montrent les vraies pages de lagon-palworld et petit-bois.
+// « creatif » montrent les vraies pages de lagon-palworld et petit-bois. /utilitaire : site/utilitaire.html du dépôt.
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -13,6 +13,10 @@ const page = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "si
 const ALIAS = { palworld: "lagon-palworld", creatif: "petit-bois" };
 createServer(async (req, res) => {
   try {
+    if (/^\/utilitaire(\?|$)/.test(req.url)) {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      return res.end(readFileSync(join(dirname(page), "utilitaire.html")));
+    }
     const url = req.url.replace(/^\/(palworld|creatif)(?=[/?]|$)/, (x, id) => "/" + ALIAS[id])
       .replace(/([?&]id=)(palworld|creatif)\b/, (x, a, id) => a + ALIAS[id]);
     const r = await fetch("https://cloudex.exemple.com" + url, { headers: { "user-agent": "essai-local" } });
