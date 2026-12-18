@@ -167,5 +167,31 @@ verifie("ménage : l'objet cité par la version publiée entre-temps est toujour
 await menage();
 verifie("ménage suivant : l'objet de l'appli que rien ne cite est effacé, les autres restent", !objets.has("appli/objets/" + hC) && objets.has("appli/objets/" + hB) && objets.has("appli/objets/" + hA), [...objets.keys()].filter((k) => k.startsWith("appli/objets/")));
 
+// Générations gardées (une toutes les 2 min de jeu) : les 30 dernières, la dernière de chaque quart
+// d'heure sur 2 jours, la dernière de chaque jour sur 30 jours ; /mondes montre déjà ce que le
+// ménage gardera.
+{
+  const maintenant = Date.now(), min = 60000, jour = 86400000;
+  const poser = (n, quand) => { const k = "garde/mondes/" + n + ".json"; objets.set(k, { v: '{"fichiers":{}}', etag: "g" + n, quand: new Date(quand) }); };
+  for (let i = 0; i < 150; i++) poser(1000 + i, maintenant - (149 - i) * 2 * min);       // partie de 5 h qui finit maintenant
+  for (let i = 0; i < 40; i++) poser(900 + i, maintenant - 3 * jour + i * 2 * min);     // partie d'il y a 3 jours
+  for (let i = 0; i < 5; i++) poser(800 + i, maintenant - 40 * jour + i * 2 * min);     // il y a 40 jours
+  const coord = env.COORD.get("garde");
+  const vues = (await (await coord.fetch(new Request("https://coordinateur/mondes", { headers: { "x-salon": "garde" } }))).json()).generations.map((g) => g.generation);
+  await menage();
+  const restes = [...objets.keys()].filter((k) => k.startsWith("garde/mondes/")).map((k) => parseInt(k.split("/").pop())).sort((a, b) => b - a);
+  const date = (n) => objets.get("garde/mondes/" + n + ".json").quand.getTime();
+  const recentes = restes.filter((n) => n >= 1000 && n < 1120);
+  const quarts = new Set(recentes.map((n) => Math.floor(date(n) / (15 * min))));
+  const quartsGardes = new Set(restes.filter((n) => n >= 1000).map((n) => Math.floor(date(n) / (15 * min))));
+  let tousLesQuarts = true;
+  for (let n = 1000; n < 1120; n++) if (!restes.includes(n) && !quartsGardes.has(Math.floor((maintenant - (1149 - n) * 2 * min) / (15 * min)))) tousLesQuarts = false;
+  verifie("ménage : les 30 dernières générations restent", [...Array(30).keys()].every((i) => restes.includes(1149 - i)), restes.slice(0, 40));
+  verifie("ménage : avant elles, une seule par quart d'heure, et aucun quart d'heure vide", recentes.length === quarts.size && tousLesQuarts, recentes);
+  verifie("ménage : il y a 3 jours, seule la dernière de la journée reste", restes.filter((n) => n >= 900 && n < 1000).join() === "939", restes.filter((n) => n < 1000));
+  verifie("ménage : plus rien d'il y a 40 jours", !restes.some((n) => n < 900), restes.filter((n) => n < 900));
+  verifie("/mondes montre exactement ce que le ménage garde", vues.join() === restes.join(), { vues: vues.length, restes: restes.length });
+}
+
 console.log("\n" + ok + " réussis, " + ko + " en échec");
 process.exit(ko ? 1 : 0);

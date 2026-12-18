@@ -173,7 +173,7 @@ static class EssaiEnvoiDifference
         long octets = ecart(avant, apres, "octets"), entiers = 200704 + 40000 + 600;   // région refaite (complétée), petite, level.dat
         Cas("secteurs changés : la grande région envoie bien moins que son poids (" + (octets - entiers) + " octets au-delà des fichiers entiers)",
             octets - entiers < 60000);
-        string ligne = journal.LastOrDefault() ?? "";
+        string ligne = journal.LastOrDefault(l => l.StartsWith("[Appli] Régions envoyées")) ?? "";
         Cas("secteurs changés : le journal le dit (" + ligne + ")", ligne.StartsWith("[Appli] Régions envoyées par différence : 1 (1 envoyée(s) en entier), "));
 
         // 3. Version d'avant absente du cloud : la région part entière.

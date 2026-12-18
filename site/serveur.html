@@ -1054,7 +1054,7 @@
       <div class="puces" id="fichePuces"></div>
     </div>
   </div>
-  <p class="fiche-date" id="ficheDate" title="Vie, inventaire, position et stats viennent de la dernière sauvegarde du monde envoyée au cloud : toutes les 15 minutes quand le serveur tourne, et à l’arrêt."></p>
+  <p class="fiche-date" id="ficheDate" title="Vie, inventaire, position et stats viennent de la dernière sauvegarde du monde envoyée au cloud : toutes les 2 minutes quand le serveur tourne, et à l’arrêt."></p>
   <div class="tuiles six" id="ficheTuiles"></div>
   <!-- Tout à la suite, comme la page du serveur (plus d'onglets : on ne voyait pas qu'il fallait cliquer, 13/12/2026). -->
   <section class="partie-fiche" id="partieStuff"><div class="titre"><h2><span class="mc-seul">Stuff</span><span class="pal-seul">Équipe</span></h2></div><div id="vueStuff"></div></section>
@@ -1619,7 +1619,7 @@
     for (const t of tours.slice(0, 8)) {
       const meme = new Date(t.debut).toDateString() === new Date(t.fin).toDateString();
       const quand = meme ? jour(t.fin) + ", " + (t.envois > 1 ? heure(t.debut) + " – " + heure(t.fin) : heure(t.fin)) : jour(t.debut) + " – " + jour(t.fin);
-      evt(t.par || "?", "var(--cle)", (t.par ? nomFort(t.par) : el("b", { texte: "Quelqu’un" })), (sotf ? " a sauvegardé la partie" : " a envoyé le monde") + (t.envois > 1 ? " " + t.envois + nb + "fois" : ""), el("time", { texte: quand + " · " + ilYa(t.fin, d.maintenant) }));
+      evt(t.par || "?", "var(--cle)", (t.par ? nomFort(t.par) : el("b", { texte: "Quelqu’un" })), (sotf ? " a sauvegardé la partie" : " a envoyé le monde"), el("time", { texte: quand + " · " + ilYa(t.fin, d.maintenant) }));
     }
     const lignes = evts.map((e) => el("li", { classe: "evenement" },
       (() => { const p = teteDe(e.qui === "?" ? "" : e.qui, "pastille"); p.style.setProperty("--p", e.couleur); const a = versFiche(e.qui, p); if (a !== p) { a.classList.add("pastille-lien"); a.setAttribute("aria-hidden", "true"); a.tabIndex = -1; } return a; })(),
@@ -2155,7 +2155,7 @@
 
   // ---------- morts ----------
   // Historique des morts (/api/morts), refait par le serveur en comparant les sauvegardes du monde
-  // (une toutes les 15 min de jeu) : quand, où (la dernière, s'il y en a eu plusieurs entre deux
+  // (une toutes les 2 min de jeu) : quand, où (la dernière, s'il y en a eu plusieurs entre deux
   // sauvegardes) et par quoi (créature ou joueur ; rien pour une chute, la lave…). Plus récentes d'abord.
   let morts = null, cleMorts = null;
   async function chargerMorts() {
@@ -2179,7 +2179,7 @@
     return l;
   }
   // Une ligne par mort, dans l'ordre réel. Plusieurs morts entre deux sauvegardes du monde
-  // (15 min de jeu) : chacune sa ligne et sa cause ; l'heure exacte et l'endroit ne sont connus
+  // (2 min de jeu) : chacune sa ligne et sa cause ; l'heure exacte et l'endroit ne sont connus
   // que pour la dernière, les autres ont l'intervalle.
   function deplier(m) {
     if (m.avant) return [{ m, cause: undefined, pos: m.pos, dim: m.dim, avant: m.avant }];

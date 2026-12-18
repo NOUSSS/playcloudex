@@ -906,6 +906,8 @@ namespace SurvieGifi
         // Régions dont le cloud a la version d'avant : sha256 → celui de cette version. Gardées telles
         // quelles (<sha256>.brut) pour partir par différence (Nuage.EnvoyerDifference).
         public Dictionary<string, string> Bases = new Dictionary<string, string>();
+        public bool EnJeu;   // envoi périodique, serveur allumé (tuiles de la carte dessinées moins souvent)
+        public long MsPreparation;   // lecture, empreintes et compression (journal des durées)
     }
 
     // Le dossier d'un serveur : ce qui est partagé (monde, plugins, config) et la
@@ -1016,6 +1018,7 @@ namespace SurvieGifi
         // serveur n'écrit pas (arrêté, ou après « save-off » + « save-all flush »).
         public Envoi Preparer(Dictionary<string, Fichier> fichiers, HashSet<string> connus)
         {
+            var chrono = System.Diagnostics.Stopwatch.StartNew();
             if (Directory.Exists(Ici.Envoi)) Directory.Delete(Ici.Envoi, true);
             Directory.CreateDirectory(Ici.Envoi);
             var envoi = new Envoi { Fichiers = new Dictionary<string, Fichier>(fichiers, StringComparer.OrdinalIgnoreCase) };
@@ -1062,6 +1065,7 @@ namespace SurvieGifi
                 }
                 Progression("Préparation de l'envoi…", Interlocked.Add(ref fait, fichiers[relatif].T), total);
             });
+            envoi.MsPreparation = chrono.ElapsedMilliseconds;
             return envoi;
         }
 
@@ -1166,6 +1170,7 @@ namespace SurvieGifi
                 { "jeton", jeton }, { "base", generationBase }, { "fichiers", Manifeste.FichiersJson(envoi.Fichiers) }
             };
             var prepares = new HashSet<string>(envoi.Objets);
+            var chrono = System.Diagnostics.Stopwatch.StartNew();
             ReponseNuage r;
             for (int essai = 0; ; essai++)
             {
@@ -1177,6 +1182,9 @@ namespace SurvieGifi
                 Envoyer(absents, envoi.Dossier ?? Ici.Envoi, envoi.Bases);
             }
             if (!r.Ok) throw new Exception("le cloud a refusé le monde : " + r.Brut);
+            // Pour savoir où passe le temps d'un envoi (et d'un arrêt) : à relire dans journal-appli.txt.
+            Journal("[Appli] Durées de l'envoi : préparation " + (envoi.MsPreparation / 1000.0).ToString("0.0") + " s, envoi et publication "
+                + (chrono.ElapsedMilliseconds / 1000.0).ToString("0.0") + " s (" + envoi.Objets.Count + " fichier(s)).");
             var m = new Manifeste
             {
                 Generation = Json.Nombre(r.Donnees, "generation"),
@@ -1187,15 +1195,17 @@ namespace SurvieGifi
             if (dossierLocal) SauverLocal(m);
             try { Directory.Delete(Ici.Envoi, true); }
             catch { }
-            TuilesCarte.Preparer(Connexion.Code, envoi.Fichiers.Where(e => prepares.Contains(e.Value.H) && TuilesCarte.EstRegion(e.Key)).Select(e => e.Key));
+            TuilesCarte.Preparer(Connexion.Code, envoi.Fichiers.Where(e => prepares.Contains(e.Value.H) && TuilesCarte.EstRegion(e.Key)).Select(e => e.Key), envoi.EnJeu);
             return m;
         }
 
         // Tout en un, serveur arrêté : analyse, prépare, envoie, publie.
         public Manifeste EnvoyerTout(string jeton, long generationBase, Manifeste manifesteBase, string pseudo)
         {
+            var chrono = System.Diagnostics.Stopwatch.StartNew();
             var fichiers = Analyser();
             var envoi = Preparer(fichiers, manifesteBase != null ? manifesteBase.Hashes() : new HashSet<string>());
+            envoi.MsPreparation = chrono.ElapsedMilliseconds;   // analyse comprise
             return Publier(envoi, jeton, generationBase, pseudo);
         }
 
@@ -1272,9 +1282,14 @@ namespace SurvieGifi
     // d'avance les tuiles des régions envoyées (route /tuiles/preparer, quelques secondes par
     // appel, il rend ce qui reste). La carte s'ouvre alors sans attendre le dessin. En tâche de
     // fond, un appel à la fois ; un échec n'arrête rien d'autre : la page dessine elle-même ce qui
-    // manque, comme avant.
+    // manque, comme avant. Les envois en jeu (toutes les 2 min) ne les demandent qu'une fois par
+    // MinutesEntrePreparations : une région où l'on joue change à chaque envoi, la dessiner à
+    // chaque fois ferait travailler le Worker pour des tuiles aussitôt remplacées.
     static class TuilesCarte
     {
+        const int MinutesEntrePreparations = 10;
+        static readonly Dictionary<string, DateTime> dernieres = new Dictionary<string, DateTime>();
+        static readonly Dictionary<string, HashSet<string>> enAttente = new Dictionary<string, HashSet<string>>();
         static readonly Regex Region = new Regex(@"(^|/)region/r\.-?\d+\.-?\d+\.mca$", RegexOptions.IgnoreCase);
         static readonly object verrou = new object();
         static readonly Queue<KeyValuePair<string, List<string>>> file = new Queue<KeyValuePair<string, List<string>>>();
@@ -1283,12 +1298,21 @@ namespace SurvieGifi
 
         public static bool EstRegion(string relatif) { return Region.IsMatch(relatif); }
 
-        public static void Preparer(string code, IEnumerable<string> regions)
+        public static void Preparer(string code, IEnumerable<string> regions, bool enJeu = false)
         {
-            var liste = regions.ToList();
-            if (string.IsNullOrEmpty(code) || liste.Count == 0) return;
+            if (string.IsNullOrEmpty(code)) return;
+            List<string> liste;
             lock (verrou)
             {
+                HashSet<string> attente;
+                if (!enAttente.TryGetValue(code, out attente)) enAttente[code] = attente = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                attente.UnionWith(regions);
+                DateTime derniere;
+                if (attente.Count == 0) return;
+                if (enJeu && dernieres.TryGetValue(code, out derniere) && DateTime.Now - derniere < TimeSpan.FromMinutes(MinutesEntrePreparations)) return;
+                liste = attente.ToList();
+                attente.Clear();
+                dernieres[code] = DateTime.Now;
                 file.Enqueue(new KeyValuePair<string, List<string>>(code, liste));
                 if (enCours) return;
                 enCours = true;

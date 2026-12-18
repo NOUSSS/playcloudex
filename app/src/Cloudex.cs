@@ -5,7 +5,7 @@
 // (voir Serveurs.cs). Le Worker « survie-gifi » (Cloudflare) sait qui héberge ; le monde
 // voyage par R2 (voir Nuage.cs).
 // L'appli lance le serveur Paper du dossier « serveurs\<id> », ouvre le tunnel playit.gg du
-// serveur (même adresse quel que soit le PC), envoie le monde au cloud toutes les 15 min et à
+// serveur (même adresse quel que soit le PC), envoie le monde au cloud toutes les 2 min et à
 // l'arrêt, et permet de passer la main à quelqu'un d'autre sans éteindre le serveur trop longtemps.
 // L'interface est une page web (app\ui\index.html) affichée par WebView2.
 //
@@ -42,7 +42,7 @@
 //               place ; avec --fermer-apres, ferme ensuite, réussite ou non)
 //           --sans-playit, --auto, --auto-arret=N, --auto-passer=N, --auto-relais, --fermer-apres,
 //           --test-perte=N (rend le verrou en douce N s après la mise en ligne, pour tester la reprise),
-//           --test-envoi=N (envoi périodique toutes les N s au lieu de 15 min),
+//           --test-envoi=N (envoi périodique toutes les N s au lieu de 2 min),
 //           --test-annonce=<ip:port> (adresse donnée à Geyser pour NetherNet comme si c'était le tunnel UDP) : tests
 //           --test-auto (= --sans-playit --auto --auto-arret=8 --fermer-apres)
 //           --sotf-saves=<dossier> (Sons of the Forest : ce dossier à la place du « Saves » du jeu, pour les
@@ -1195,7 +1195,7 @@ namespace SurvieGifi
         static readonly Regex AdresseWarden = new Regex(@"^(?:Registered with the external signaling service\. )?Players can join at (?:https://)?([A-Za-z0-9.-]+)(?::(\d+))?/? \(instance");
         static readonly Regex LienWarden = new Regex(@"https://panel\.warden\.cloud/claim/\S+");
         const int MaxHistorique = 800;
-        const int MinutesEntreEnvois = 15;
+        const int MinutesEntreEnvois = 2;     // monde envoyé au cloud toutes les… (par différence : quelques Ko)
         const int MinutesPourReprendre = 3;
         // Serveur vide (Minecraft ou Palworld qui tourne ici) : arrêt tout seul, monde enregistré et
         // envoyé au cloud, place rendue. L'appli prévient pendant les dernières secondes (« Laisser
@@ -4170,8 +4170,8 @@ namespace SurvieGifi
             return "du " + t.ToString("dd/MM/yyyy à HH:mm");
         }
 
-        // Onglet Sauvegardes : les générations gardées par le cloud (une toutes les 15 min de jeu ;
-        // les 30 dernières, plus la dernière de chaque jour sur 30 jours) et les sauvegardes de ce PC,
+        // Onglet Sauvegardes : les générations gardées par le cloud (une toutes les 2 min de jeu ;
+        // le Worker n'en montre qu'une partie, voir generationsAGarder dans survie-gifi.js) et les sauvegardes de ce PC,
         // la plus récente d'abord. Une sauvegarde de ce PC qui a le même monde qu'une génération du
         // cloud n'est montrée qu'une fois. Réponse « sauvegardes ».
         async void ListerSauvegardes()
@@ -5612,17 +5612,15 @@ namespace SurvieGifi
 
         // ---------------------------------------------------------------- envoi du monde au cloud
 
-        // Toutes les 15 min.
+        // Toutes les 2 min (MinutesEntreEnvois) : une coupure brutale de l'hôte ne perd que ça, et
+        // l'arrêt n'a presque plus rien à envoyer.
         async void SynchroPeriodique()
         {
             if (synchroEnCours) return;
             prochaineSynchro = DateTime.Now.Add(IntervalleEnvois());
             if (!activite && joueurs.Count == 0 && options.TestEnvoi == 0) return;   // personne n'a joué : rien de neuf
             if (!await EnvoyerEnJeu() && etat == Etat.EnLigne && jeton != null)
-            {
-                Journal("[Appli] Nouvel essai d'envoi dans 5 min.");
-                prochaineSynchro = DateTime.Now.AddMinutes(5);
-            }
+                Journal("[Appli] Nouvel essai d'envoi dans " + MinutesEntreEnvois + " min.");
         }
 
         // Serveur en marche : on coupe l'écriture automatique le temps de copier les fichiers modifiés
@@ -5675,6 +5673,7 @@ namespace SurvieGifi
                     string j = jeton;
                     long generationBase = synchro.Local.Generation;
                     if (j == null) return false;
+                    envoi.EnJeu = true;
                     await Task.Run(() => synchro.Publier(envoi, j, generationBase, moi.Pseudo));
                     Journal("[Appli] Monde envoyé au cloud (" + envoi.Objets.Count + " fichier(s) modifié(s)).");
                     return true;
@@ -6190,6 +6189,13 @@ namespace SurvieGifi
         async void FinServeur(Process p)
         {
             if (p != serveur) return;
+            finServeurEnCours = true;
+            try { await FinServeur2(p); }
+            finally { finServeurEnCours = false; }
+        }
+
+        async Task FinServeur2(Process p)
+        {
             bool prevu = etat == Etat.Arret;
             int code = 0;
             try { code = p.ExitCode; }
@@ -6232,14 +6238,15 @@ namespace SurvieGifi
             if (EstPalworld && jeton != null && !perdu && !Palworld.SavesEntiers(Ici.Dossier))
             {
                 // Arrêt brutal en pleine écriture : un .sav tronqué ne doit jamais remplacer le monde du
-                // cloud, qui garde le dernier envoi (15 min au plus). Celui de ce PC est mis de côté.
+                // cloud, qui garde le dernier envoi (2 min au plus). Celui de ce PC est mis de côté.
                 alerte = "Le serveur Palworld s'est arrêté pendant qu'il écrivait le monde : rien n'est envoyé au cloud, qui garde le dernier envoi. Le monde de ce PC est gardé dans « sauvegardes », et le serveur dédié a les siennes dans son dossier backup.";
                 Journal("[Appli] " + alerte);
                 await MettreDeCote(true);
                 await Liberer(false);
                 transfert = passage = false;
                 ChangerEtat(Etat.Arrete, alerte);
-                if (fermetureDemandee || fermerApresPassage || options.FermerApres) Close();
+                if (extinction) FermerPourExtinction();
+                else if (fermetureDemandee || fermerApresPassage || options.FermerApres) Close();
                 return;
             }
             if (jeton != null && !perdu)
@@ -6270,9 +6277,11 @@ namespace SurvieGifi
             else
             {
                 // Copie locale après l'envoi : en cas de passage de main, l'autre PC n'attend pas le zip.
-                if (aEteEnLigne) await SauvegardeLocale("auto");
+                // Windows attend pour s'éteindre : le cloud a le monde, la copie locale attendra.
+                if (aEteEnLigne && !extinction) await SauvegardeLocale("auto");
                 ChangerEtat(Etat.Arrete, fin);
             }
+            if (extinction) { FermerPourExtinction(); return; }
             FabriquerCacheJava();
             if ((fermetureDemandee || fermerApresPassage || options.FermerApres) && !envoiRate) Close();
         }
@@ -6327,6 +6336,75 @@ namespace SurvieGifi
             var local = synchro.Local;
             long generation = local != null && !synchro.ChangementsLocaux(fichiers) ? local.Generation : 0;
             return SauvegardesLocales.Creer(Ici.Sauvegardes, prefixe, Ici.Dossier, choisis, generation, moi.Pseudo, JournalUi);
+        }
+
+        // Extinction de Windows pendant que ce PC héberge (Minecraft, Palworld) : on répond « pas
+        // encore » à WM_QUERYENDSESSION avec une raison, Windows l'affiche sur son écran d'arrêt et
+        // attend. Le serveur s'arrête et le monde part au cloud comme au bouton, puis l'appli se ferme
+        // et Windows reprend l'extinction tout seul. « Arrêter quand même » : WM_ENDSESSION, qui
+        // passe par OnFormClosing (ArretUrgence, monde enregistré sur ce PC et rattrapé au lancement).
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern bool ShutdownBlockReasonCreate(IntPtr fenetre, string raison);
+        [DllImport("user32.dll")]
+        static extern bool ShutdownBlockReasonDestroy(IntPtr fenetre);
+        const int WM_QUERYENDSESSION = 0x11, WM_ENDSESSION = 0x16;
+        bool extinction;          // Windows attend la fin de l'arrêt pour s'éteindre
+        bool finServeurEnCours;   // FinServeur : envoi final et place rendue après l'arrêt du serveur
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == WM_QUERYENDSESSION && RetenirExtinction())
+            {
+                m.Result = IntPtr.Zero;
+                return;
+            }
+            if (m.Msg == WM_ENDSESSION && extinction)
+            {
+                if (m.WParam != IntPtr.Zero)
+                {
+                    // « Arrêter quand même » : Windows Forms ne lève pas FormClosing pour ce message, et le
+                    // serveur mourrait avec l'appli (GroupeProcessus) : on le laisse enregistrer d'abord.
+                    Journal("[Appli] Extinction forcée : monde enregistré sur ce PC, envoyé au prochain lancement.");
+                    ArretUrgence();
+                }
+                else
+                {
+                    // Extinction annulée : l'arrêt en cours finit normalement, l'appli reste ouverte.
+                    extinction = fermetureDemandee = false;
+                    try { ShutdownBlockReasonDestroy(Handle); }
+                    catch { }
+                    EnvoyerEtat();
+                }
+            }
+            base.WndProc(ref m);
+        }
+
+        bool RetenirExtinction()
+        {
+            if (apercu || fermetureForcee || EstSotf) return false;
+            if (extinction) return true;
+            // Serveur allumé (ou en train de s'arrêter), ou envoi de fin d'arrêt : ces chemins-là ferment
+            // l'appli à la fin (FermerPourExtinction). Les autres (nouvel essai d'envoi, rattrapage)
+            // laissent Windows faire comme avant : le monde reste sur ce PC, rattrapé au lancement.
+            if (serveur == null && !finServeurEnCours) return false;
+            extinction = true;
+            fermetureDemandee = true;
+            try { ShutdownBlockReasonCreate(Handle, "Cloudex enregistre le monde et l'envoie au cloud. L'ordinateur s'éteint tout seul juste après."); }
+            catch { }
+            Journal("[Appli] Windows s'éteint : arrêt du serveur et envoi du monde au cloud d'abord.");
+            if (etat == Etat.Demarrage || etat == Etat.EnLigne) { var t = Arreter(null); }
+            else EnvoyerEtat();
+            return true;
+        }
+
+        // Fin de l'arrêt pendant une extinction : envoyé ou pas (alors rattrapé au prochain
+        // lancement), l'appli se ferme pour que Windows continue.
+        void FermerPourExtinction()
+        {
+            try { ShutdownBlockReasonDestroy(Handle); }
+            catch { }
+            fermetureForcee = true;
+            Close();
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
