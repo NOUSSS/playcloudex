@@ -103,14 +103,15 @@ const cdpNav = await navigateur.newBrowserCDPSession();
 // Temps processeur (secondes) de chaque processus de Chromium, par sorte (renderer, GPU…).
 async function tempsProcesseur() {
   const { processInfo } = await cdpNav.send("SystemInfo.getProcessInfo");
-  const parSorte = { total: 0 };
-  for (const p of processInfo) {
-    const sorte = p.type === "renderer" ? "pages" : p.type === "GPU" ? "GPU" : "navigateur";
-    parSorte[sorte] = (parSorte[sorte] || 0) + p.cpuTime; parSorte.total += p.cpuTime;
-  }
-  return parSorte;
+  return processInfo.map((p) => ({ id: p.id, sorte: p.type === "renderer" ? "pages" : p.type === "GPU" ? "GPU" : "navigateur", t: p.cpuTime }));
 }
-const ecartProcesseur = (a, b, duree) => Object.fromEntries(Object.keys(b).map((k) => [k, (100 * (b[k] - (a[k] || 0))) / duree]));
+// Écart par processus (un processus fermé entre-temps ne fait pas baisser la somme), en secondes.
+function ecartS(a, b) {
+  const avant = new Map(a.map((p) => [p.id, p.t])), res = { total: 0 };
+  for (const p of b) { const d = p.t - (avant.get(p.id) || 0); res[p.sorte] = (res[p.sorte] || 0) + d; res.total += d; }
+  return res;
+}
+const ecartProcesseur = (a, b, duree) => Object.fromEntries(Object.entries(ecartS(a, b)).map(([k, v]) => [k, (100 * v) / duree]));
 
 function provenance(url) {
   const u = new URL(url);
@@ -149,14 +150,16 @@ async function scenario(nom) {
   let tPage = null;
   if (!SANS_SITE) {
     try {
-      await page.waitForFunction(() => { const f = document.getElementById("cadreSite"); return f && document.getElementById("cadre").dataset.integre === "pret"; }, null, { timeout: 30000 });
+      // Page prête et montrée : l'appli pose data-integre="" sur #cadre (« attente » avant).
+      await page.waitForFunction(() => { const d = document.getElementById("cadre").dataset; return "integre" in d && d.integre === "" && !!document.getElementById("cadreSite"); }, null, { timeout: 30000 });
       tPage = Date.now() - t0;
     } catch {}
   }
-  // Calme réseau : 3 s sans nouvelle requête (au plus 60 s).
-  while (Date.now() - derniere < 3000 && Date.now() - t0 < 60000) await attendre(250);
-  const tCalme = derniere - t0;
-  const cpuChargement = (await tempsProcesseur()).total - cpu0.total;
+  // Calme réseau : 8 s sans nouvelle requête (au plus 90 s) ; l'appli précharge les autres pages
+  // une à une après la première, à 1 ou 1,5 s d'écart.
+  while (Date.now() - derniere < 8000 && Date.now() - t0 < 90000) await attendre(250);
+  const tCalme = derniere - t0;   // dernière requête du chargement
+  const cpuChargement = ecartS(cpu0, await tempsProcesseur()).total;
 
   // Repos : on ne touche à rien.
   phase = "repos";
@@ -209,7 +212,7 @@ async function scenario(nom) {
 
 // ------------------------------------------------------------ rapport
 const resultat = { date: new Date().toISOString(), commit: "", dureeRepos: DUREE, fichiers, partsAppli: parts("app/ui/index.html"), partsPage: parts("site/serveur.html"), scenarios: [] };
-try { resultat.commit = readFileSync(join(depot, ".git/HEAD"), "utf8").trim(); } catch {}
+try { resultat.commit = (await import("node:child_process")).execSync("git rev-parse --short HEAD", { cwd: depot }).toString().trim(); } catch {}
 for (const s of SCENARIOS) resultat.scenarios.push(await scenario(s));
 await navigateur.close();
 
