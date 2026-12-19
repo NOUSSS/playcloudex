@@ -243,6 +243,22 @@ static class EssaiOptimisation
         File.WriteAllText(bukkit, "ticks-per:\n  autosave: 1200\n");
         Appel(perf, "Regler", srv);
         Cas("valeur plus courte mise à la main : gardée", File.ReadAllText(bukkit).Contains("autosave: 1200"));
+        // Fermes : villageois et animaux toujours actifs (spigot.yml tel que Paper l'écrit, extrait).
+        string spigot = Path.Combine(srv, "spigot.yml");
+        File.WriteAllText(spigot, "world-settings:\n  default:\n    item-despawn-rate: 30000\n    entity-activation-range:\n      animals: 32\n      monsters: 32\n      villagers: 32\n      wake-up-inactive:\n        villagers-every: 600\n      tick-inactive-villagers: true\n    merge-radius:\n      item: 0.5\n");
+        Appel(perf, "Regler", srv);
+        string s = File.ReadAllText(spigot);
+        Cas("fermes : villageois et animaux actifs, monstres inchangés", s.Contains("      animals: 0\n") && s.Contains("      villagers: 0\n")
+            && s.Contains("      monsters: 32\n") && s.Contains("        villagers-every: 600\n") && s.Contains("      item: 0.5\n"), s);
+        File.SetLastWriteTimeUtc(spigot, DateTime.UtcNow.AddHours(-1));
+        Appel(perf, "Regler", srv);
+        Cas("fermes : déjà réglé, spigot.yml pas réécrit", DateTime.UtcNow - File.GetLastWriteTimeUtc(spigot) > TimeSpan.FromMinutes(30));
+        // Paper plus récent (26.4) : plus de spigot.yml, les mêmes options dans paper-world-defaults.yml.
+        File.WriteAllText(yml, "_version: 33\nentities:\n  activation-range:\n    animals: 32\n    misc: 16\n    villagers: 32\n    wake-up-inactive:\n      animals-every: 1200\n  spawning:\n    item-despawn-rate: 6000\nhopper:\n  disable-move-event: false\n");
+        Appel(perf, "Regler", srv);
+        string w = File.ReadAllText(yml);
+        Cas("fermes, Paper 26.4 : réglages dans paper-world-defaults.yml", w.Contains("    animals: 0\n") && w.Contains("    villagers: 0\n")
+            && w.Contains("    misc: 16\n") && w.Contains("    item-despawn-rate: 30000\n"), w);
         Cas("Java : en-têtes d'objets compacts", ((string)perf.GetField("ArgumentsJava").GetValue(null)).Contains("-XX:+UseCompactObjectHeaders"));
     }
 

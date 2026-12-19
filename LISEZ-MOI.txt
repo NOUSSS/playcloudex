@@ -87,6 +87,8 @@ Dans le jeu (Minecraft) :
     coordonnées. Clique sur une ligne pour copier ses coordonnées.
   - /repere ajouter Ma base note l'endroit où tu es : il apparaît aussi
     sur le site. Clique ensuite sur une icône pour lui en donner une.
+  - Un repère avec l'icône Ferme garde la ferme en marche tant que
+    quelqu'un est connecté, même loin (villageois, golems, cultures).
 
 RÉGLAGES
 --------
