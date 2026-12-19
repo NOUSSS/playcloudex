@@ -872,17 +872,22 @@
   // plugin Cloudex envoie quand il change, sinon celui de la dernière sauvegarde du monde. Relu toutes
   // les 20 s tant que l'onglet Enclume est affiché. Joueur inconnu : rien, l'enclume reste « à la main ».
   const idServeur = /^[a-z0-9-]{1,40}$/.test(params.get("id") || "") ? params.get("id") : null;
-  const joueurDemande = (params.get("joueur") || "").trim().slice(0, 40).toLowerCase();
+  // Les pseudos Bedrock (Floodgate) commencent par « . » côté serveur, pas dans l'appli.
+  const sansPointEnc = (n) => String(n || "").trim().replace(/^\./, "").toLowerCase();
+  const joueurDemande = sansPointEnc((params.get("joueur") || "").slice(0, 40));
   let joueurEnc = null;   // { uuid, nom, serveur, majMonde }
   async function chargerInventaire() {
     if (!idServeur || !joueurDemande || jeu !== "minecraft") return;
     const lireApi = (route) => fetch("/api/" + route).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    // La date de la sauvegarde du monde est relue à chaque fois : le monde remonte pendant la partie.
+    const [srv, js] = await Promise.all([lireApi("serveur?id=" + idServeur), joueurEnc ? null : lireApi("joueurs?id=" + idServeur)]);
+    if (!srv || srv.jeu !== "minecraft") return;
     if (!joueurEnc) {
-      const [srv, js] = await Promise.all([lireApi("serveur?id=" + idServeur), lireApi("joueurs?id=" + idServeur)]);
-      const j = srv && srv.jeu === "minecraft" && js && Array.isArray(js.joueurs) && js.joueurs.find((x) => x.uuid === joueurDemande || String(x.nom).toLowerCase() === joueurDemande);
+      const j = js && Array.isArray(js.joueurs) && js.joueurs.find((x) => x.uuid === joueurDemande || sansPointEnc(x.nom) === joueurDemande);
       if (!j) return;
-      joueurEnc = { uuid: j.uuid, nom: j.nom, serveur: srv.nom, majMonde: srv.majMonde || 0 };
+      joueurEnc = { uuid: j.uuid, nom: j.nom, serveur: srv.nom };
     }
+    joueurEnc.majMonde = srv.majMonde || 0;
     const f = await lireApi("joueur?id=" + idServeur + "&uuid=" + joueurEnc.uuid);
     if (!f) return;
     const d = f.direct && f.direct.quand > joueurEnc.majMonde ? f.direct : null;

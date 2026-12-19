@@ -1734,7 +1734,9 @@ async function routeInventaire(req, env, salon, registre) {
   const cle = salon + "/inventaires/" + uuid + ".json";
   // Deux envois qui se croisent : le plus récent reste.
   const avant = await lireJson(env.SEAU, cle).catch(() => null);
-  if (avant && avant.envoi > envoi) return json({ ok: true, ignore: true });
+  // Deux envois croisés du même hôte : le plus ancien est ignoré. L'heure vient du PC qui héberge,
+  // donc seulement face à un envoi reçu il y a moins d'une minute (un autre PC peut avancer).
+  if (avant && avant.envoi > envoi && Date.now() - (avant.quand || 0) < 60000) return json({ ok: true, ignore: true });
   await env.SEAU.put(cle, JSON.stringify({ uuid, nom: texteCourt(c.nom, 16), quand: Date.now(), envoi, inventaire, equipement }), { httpMetadata: { contentType: "application/json" } });
   return json({ ok: true });
 }
