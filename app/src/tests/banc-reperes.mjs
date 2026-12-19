@@ -117,5 +117,23 @@ r = await viaSite("2a01:e0a:1f2:3450::77", "/api/mes-serveurs", null, { JEU: env
 verifie("mes serveurs : site sans CLE_SITE, liste vide", r.j.serveurs.length === 0, r.j);
 r = await W.fetch(new Request("https://banc/site/mes-serveurs", { headers: { "x-ip-visiteur": "2a01:e0a:1f2:3450::77" } }), env, {});
 verifie("survie-gifi /site/mes-serveurs sans secret : 403", r.status === 403, r.status);
+// Inventaire en direct envoyé par le plugin (code du serveur), lu par le site.
+const U = "0a1b2c3d-1111-4222-8333-444455556666";
+const envoyer = (code, salon, corps) => W.fetch(new Request("https://banc/inventaire", { method: "POST", headers: { "x-code": code, "x-salon": salon, "content-type": "application/json" }, body: JSON.stringify(corps) }), env, {});
+const inv = { uuid: U, nom: "Kenzo92", envoi: 2000, inventaire: [{ slot: 0, id: "netherite_sword", n: 1, ench: [["sharpness", 5]], repare: 3 }, { slot: 99, id: "dirt", n: 1 }, { slot: 1, id: "<script>", n: 1 }], equipement: { head: { id: "diamond_helmet", n: 1 } }, ender: [{ slot: 0, id: "diamond", n: 64 }] };
+r = await envoyer("CODEPAL99", "petit-bois", inv);
+verifie("inventaire : reçu avec le code du serveur", r.status === 200, await r.clone().json());
+const garde = JSON.parse(objets.get("petit-bois/inventaires/" + U + ".json") || "{}");
+verifie("inventaire : cases hors inventaire et id bizarres écartés, Ender jamais gardé", garde.inventaire && garde.inventaire.length === 1 && garde.inventaire[0].repare === 3 && !("ender" in garde), garde);
+r = await envoyer("CODEPAL99", "petit-bois", { ...inv, envoi: 1000, inventaire: [] });
+verifie("inventaire : un envoi plus ancien ne remplace pas le récent", JSON.parse(objets.get("petit-bois/inventaires/" + U + ".json")).inventaire.length === 1, await r.clone().json());
+r = await envoyer("MAUVAISCODE", "petit-bois", inv);
+verifie("inventaire : mauvais code refusé", r.status === 401, r.status);
+r = await envoyer("CODEPALWO1", "pal", inv);
+verifie("inventaire : pas pour Palworld", r.status === 404, r.status);
+r = await viaSite("9.9.9.9", "/api/inventaire?id=petit-bois&uuid=" + U);
+verifie("inventaire : lu par le site", r.statut === 200 && r.j.inventaire[0].id === "netherite_sword" && r.j.nom === "Kenzo92", r.j);
+r = await viaSite("9.9.9.9", "/api/inventaire?id=petit-bois&uuid=00000000-0000-0000-0000-000000000000");
+verifie("inventaire : joueur sans envoi, 404", r.statut === 404, r);
 console.log("\n" + ok + " réussis, " + ko + " en échec");
 process.exit(ko ? 1 : 0);

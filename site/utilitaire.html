@@ -868,6 +868,34 @@
   // Le jeu garde repair_cost = 2^passages − 1 dans l'objet.
   const passagesDe = (repare) => Math.min(PASSAGES_MAX, Math.round(Math.log2((repare | 0) + 1)));
   const invJoueur = () => window.inventaireEnclume || null;
+  // L'inventaire d'un joueur (?id=<serveur>&joueur=<pseudo ou UUID>, passés par l'appli) : celui que le
+  // plugin Cloudex envoie quand il change, sinon celui de la dernière sauvegarde du monde. Relu toutes
+  // les 20 s tant que l'onglet Enclume est affiché. Joueur inconnu : rien, l'enclume reste « à la main ».
+  const idServeur = /^[a-z0-9-]{1,40}$/.test(params.get("id") || "") ? params.get("id") : null;
+  const joueurDemande = (params.get("joueur") || "").trim().slice(0, 40).toLowerCase();
+  let joueurEnc = null;   // { uuid, nom, serveur, majMonde }
+  async function chargerInventaire() {
+    if (!idServeur || !joueurDemande || jeu !== "minecraft") return;
+    const lireApi = (route) => fetch("/api/" + route).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (!joueurEnc) {
+      const [srv, js] = await Promise.all([lireApi("serveur?id=" + idServeur), lireApi("joueurs?id=" + idServeur)]);
+      const j = srv && srv.jeu === "minecraft" && js && Array.isArray(js.joueurs) && js.joueurs.find((x) => x.uuid === joueurDemande || String(x.nom).toLowerCase() === joueurDemande);
+      if (!j) return;
+      joueurEnc = { uuid: j.uuid, nom: j.nom, serveur: srv.nom, majMonde: srv.majMonde || 0 };
+    }
+    const f = await lireApi("joueur?id=" + idServeur + "&uuid=" + joueurEnc.uuid);
+    if (!f) return;
+    const d = f.direct && f.direct.quand > joueurEnc.majMonde ? f.direct : null;
+    const inv = { inventaire: (d || f).inventaire || [], quand: d ? d.quand : joueurEnc.majMonde, direct: !!d && Date.now() - d.quand < 5 * 60000, joueur: joueurEnc.nom, serveur: joueurEnc.serveur };
+    const avant = window.inventaireEnclume;
+    if (avant && JSON.stringify(avant.inventaire) === JSON.stringify(inv.inventaire) && avant.direct === inv.direct) return;
+    window.inventaireEnclume = inv;
+    // Une case qui ne porte plus le même objet n'est plus choisie.
+    const memeObjet = (k) => { const [z, sl] = k.split(":"); const a = avant && (avant[z] || []).find((p) => p.slot === +sl), b = (inv[z] || []).find((p) => p.slot === +sl); return a && b && JSON.stringify(a) === JSON.stringify(b); };
+    if (enc.cible && !memeObjet(enc.cible)) { enc.cible = null; enc.choisis.clear(); }
+    for (const k of [...enc.choisis]) if (!memeObjet(k)) enc.choisis.delete(k);
+    if (vue.dataset.vue === "enclume") { if (!avant) vue.innerHTML = enclume(); enclumeMaj(); }
+  }
   const enc = { cible: null, choisis: new Set(), etape: 0,
     objet: "epee", livres: {}, sur: {}, passages: 0, mode: "livres" };   // à la main
   // Avec l'inventaire du joueur, on part de ses objets ; « à la main » seulement sans inventaire (à distance…).
@@ -1044,7 +1072,7 @@
       if (!conseils.length) conseils.push(livres.length > 1 ? { t: "Moins de livres à la fois", d: "Même sans trois d’entre eux, c’est trop cher." } : { t: "Ce livre est trop chargé pour cet objet", d: "Pose-le sur un objet neuf, ou prends un livre moins chargé." });
     }
     const unPar = plan && possible ? unParUn(cible, livres) : null;
-    const direct = inv && v !== "main" ? `<p class="enc-direct${inv.direct ? " oui" : ""}"><i></i>${inv.direct ? "En direct" : "Sauvegarde du monde " + ilYa(inv.quand)} · ${h(inv.joueur || "")}${inv.serveur ? " sur " + h(inv.serveur) : ""}</p>` : "";
+    const direct = inv && v !== "main" ? `<p class="enc-direct${inv.direct ? " oui" : ""}"><i></i>${inv.direct ? "En direct" : "Inventaire " + ilYa(inv.quand)} · ${h(inv.joueur || "")}${inv.serveur ? " sur " + h(inv.serveur) : ""}</p>` : "";
     // Les deux temps, avec la couleur de leur cadre dans l'inventaire.
     const nb = livres.length;
     const etapeGuide = (cls, pastille, titre, texte, mode) => `<li class="${cls}">${mode ? `<button type="button" data-mode="${mode}" aria-pressed="${enc.mode === mode}">` : "<div>"}<span class="pastille ${pastille}">${pastille === "choisi" ? COCHE : ""}</span><span><b>${titre}</b>${texte}</span>${mode ? "</button>" : "</div>"}</li>`;
@@ -1138,6 +1166,10 @@
     vue.addEventListener("pointerleave", cacherBulleEnc);
   }
   addEventListener("hashchange", cacherBulleEnc);
+  if (idServeur && joueurDemande) {
+    chargerInventaire();
+    setInterval(() => { if (!document.hidden && vue.dataset.vue === "enclume") chargerInventaire(); }, 20000);
+  }
   let tailleEnc = 0;
   addEventListener("resize", () => { cancelAnimationFrame(tailleEnc); tailleEnc = requestAnimationFrame(() => { if (vue.dataset.vue === "enclume") enclumeMaj(); }); });
 

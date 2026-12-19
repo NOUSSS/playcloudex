@@ -388,18 +388,21 @@ async function api(req, env, url) {
     }
   }
   const route = { "/api/serveur": "/public/serveur", "/api/joueurs": "/public/joueurs", "/api/joueur": "/public/joueur", "/api/icone-serveur": "/public/icone",
-    "/api/progres": "/public/progres", "/api/carte": "/public/carte", "/api/pals": "/public/pals", "/api/morts": "/public/morts" }[url.pathname];
+    "/api/progres": "/public/progres", "/api/carte": "/public/carte", "/api/pals": "/public/pals", "/api/morts": "/public/morts",
+    "/api/inventaire": "/public/inventaire" }[url.pathname];
   const id = url.searchParams.get("id") || "";
   const uuid = (url.searchParams.get("uuid") || "").toLowerCase();
   if (!route) return json({ erreur: "route" }, 404);
   if (!ID.test(id)) return json({ erreur: "absent" }, 404);
   // UUID de Minecraft, ou UID d'un joueur de Palworld (32 chiffres hexadécimaux).
   if (route === "/public/joueur" && !/^([0-9a-f-]{36}|[0-9a-f]{32})$/.test(uuid)) return json({ erreur: "uuid" }, 400);
+  // Inventaire en direct d'un joueur de Minecraft (envoyé par le plugin) : l'enclume de l'Utilitaire.
+  if (route === "/public/inventaire" && !/^[0-9a-f-]{36}$/.test(uuid)) return json({ erreur: "uuid" }, 400);
   // Les pals d'un joueur de Palworld d'une espèce (fenêtre d'un pal du Paldex de sa fiche).
   const espece = url.searchParams.get("espece") || "";
   if (route === "/public/pals" && (!/^[0-9a-f]{32}$/.test(uuid) || !/^[A-Za-z][A-Za-z0-9_]{0,60}$/.test(espece))) return json({ erreur: "parametres" }, 400);
   let suite = "";
-  if (route === "/public/joueur") suite = "&uuid=" + uuid;
+  if (route === "/public/joueur" || route === "/public/inventaire") suite = "&uuid=" + uuid;
   if (route === "/public/pals") suite = "&uuid=" + uuid + "&espece=" + espece;
   try {
     const r = await env.JEU.fetch(new Request("https://survie-gifi" + route + "?id=" + id + suite));

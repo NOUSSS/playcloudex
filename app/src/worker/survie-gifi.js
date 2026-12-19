@@ -1689,8 +1689,56 @@ function objetPublic(p) {
   const degats = Number.isFinite(c["minecraft:damage"]) ? c["minecraft:damage"] : p.tag && Number.isFinite(p.tag.Damage) ? p.tag.Damage : 0;
   if (degats > 0) o.degats = degats;
   if (Number.isFinite(c["minecraft:max_damage"])) o.max = c["minecraft:max_damage"];
+  // Pénalité d'enclume (2^passages − 1) : l'enclume de l'Utilitaire en a besoin.
+  const repare = Number.isFinite(c["minecraft:repair_cost"]) ? c["minecraft:repair_cost"] : p.tag && Number.isFinite(p.tag.RepairCost) ? p.tag.RepairCost : 0;
+  if (repare > 0) o.repare = repare;
   return o;
 }
+
+// ---------- inventaire en direct ----------
+// Le plugin Cloudex envoie l'inventaire et l'équipement d'un joueur quand ils changent (POST /inventaire,
+// avec le code du serveur), gardés dans R2 : <id>/inventaires/<uuid>.json. La fiche du joueur et
+// l'enclume de l'Utilitaire s'en servent quand c'est plus récent que la dernière sauvegarde du monde.
+// Le coffre de l'Ender n'en fait pas partie (privé).
+const UUID_MC = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+function objetDirect(o) {
+  if (!o || typeof o !== "object" || typeof o.id !== "string" || !/^[a-z0-9_:.\/-]{1,80}$/.test(o.id)) return null;
+  const entier = (v, max) => (Number.isInteger(v) && v >= 0 && v <= max ? v : null);
+  const r = { id: court(o.id), n: entier(o.n, 127) || 1 };
+  const nom = texteCourt(o.nom, 60);
+  if (nom) r.nom = nom;
+  const ench = Array.isArray(o.ench) ? o.ench.filter((e) => Array.isArray(e) && typeof e[0] === "string" && /^[a-z0-9_:]{1,60}$/.test(e[0]) && entier(e[1], 255) !== null).slice(0, 20).map((e) => [court(e[0]), e[1]]) : [];
+  if (ench.length) r.ench = ench;
+  for (const k of ["degats", "max"]) if (entier(o[k], 100000)) r[k] = o[k];
+  if (entier(o.repare, 2147483647)) r.repare = o.repare;
+  return r;
+}
+async function routeInventaire(req, env, salon, registre) {
+  const s = registre.serveurs[salon];
+  if (!s || (s.jeu || "minecraft") !== "minecraft") return json({ erreur: "absent" }, 404);
+  if (req.method !== "POST") return json({ erreur: "methode" }, 405);
+  const texte = await req.text();
+  if (texte.length > 200000) return json({ erreur: "trop" }, 413);
+  let c;
+  try { c = JSON.parse(texte); } catch (e) { return json({ erreur: "json" }, 400); }
+  const uuid = String((c && c.uuid) || "").toLowerCase();
+  if (!UUID_MC.test(uuid)) return json({ erreur: "uuid" }, 400);
+  const inventaire = [];
+  for (const o of Array.isArray(c.inventaire) ? c.inventaire.slice(0, 36) : []) {
+    const r = objetDirect(o), slot = o && Number.isInteger(o.slot) && o.slot >= 0 && o.slot < 36 ? o.slot : -1;
+    if (r && slot >= 0) inventaire.push({ slot, ...r });
+  }
+  const equipement = {};
+  for (const k of ["head", "chest", "legs", "feet", "offhand"]) { const r = objetDirect(c.equipement && c.equipement[k]); if (r) equipement[k] = r; }
+  const envoi = Number.isFinite(c.envoi) ? c.envoi : Date.now();
+  const cle = salon + "/inventaires/" + uuid + ".json";
+  // Deux envois qui se croisent : le plus récent reste.
+  const avant = await lireJson(env.SEAU, cle).catch(() => null);
+  if (avant && avant.envoi > envoi) return json({ ok: true, ignore: true });
+  await env.SEAU.put(cle, JSON.stringify({ uuid, nom: texteCourt(c.nom, 16), quand: Date.now(), envoi, inventaire, equipement }), { httpMetadata: { contentType: "application/json" } });
+  return json({ ok: true });
+}
+const inventaireDirect = (env, id, uuid) => lireJson(env.SEAU, id + "/inventaires/" + uuid + ".json").catch(() => null);
 
 // L'icône du serveur (server-icon.png de la génération courante, 64 × 64 dans le jeu) : rien
 // d'autre du dossier n'est servi. 404 sans icône ; la page dessine alors un bloc d'herbe.
@@ -2471,12 +2519,16 @@ async function routesPubliques(req, env, url) {
     const cible = especeDe(espece).toLowerCase();
     return json({ espece, generation: r.generation, pals: tous.filter((p) => especeDe(p.espece).toLowerCase() === cible).slice(0, 300) });
   }
-  if (url.pathname === "/public/joueur") {
+  if (url.pathname === "/public/joueur" || url.pathname === "/public/inventaire") {
     const uuid = (url.searchParams.get("uuid") || "").toLowerCase();
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(uuid)) return json({ erreur: "uuid" }, 400);
+    if (!UUID_MC.test(uuid)) return json({ erreur: "uuid" }, 400);
     if (masques.has(uuid)) return json({ erreur: "absent" }, 404);
+    // L'inventaire envoyé par le plugin (la page le prend s'il est plus récent que la sauvegarde du monde).
+    const d = await inventaireDirect(env, id, uuid);
+    const direct = d ? { quand: d.quand, inventaire: d.inventaire, equipement: d.equipement } : undefined;
+    if (url.pathname === "/public/inventaire") return direct ? json({ uuid, nom: d.nom, ...direct }) : json({ erreur: "absent" }, 404);
     const fiche = await fichePublique(env, id, s, uuid);
-    return fiche ? json(fiche) : json({ erreur: "absent" }, 404);
+    return fiche ? json({ ...fiche, direct }) : json({ erreur: "absent" }, 404);
   }
   return json({ erreur: "route" }, 404);
 }
@@ -2546,6 +2598,9 @@ export default {
 
     // Repères de la carte (page publique du serveur) : lus et changés avec le code du serveur.
     if (url.pathname === "/reperes") return salon === "appli" ? json({ erreur: "salon" }, 400) : routeReperes(req, env, salon, registre);
+
+    // Inventaire d'un joueur envoyé par le plugin Cloudex (voir routeInventaire).
+    if (url.pathname === "/inventaire") return salon === "appli" ? json({ erreur: "salon" }, 400) : routeInventaire(req, env, salon, registre);
 
     // Tuiles de la carte des régions qu'une appli vient de publier (voir preparerTuiles).
     if (url.pathname === "/tuiles/preparer" && req.method === "POST") {
