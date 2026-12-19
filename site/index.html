@@ -368,8 +368,26 @@
     .ms-panneau { position: fixed; left: 8px; right: 8px; width: auto; max-height: calc(100vh - 90px); }
   }
   /* Téléphone : avec « Mes serveurs », le bouton Télécharger laisse la place (l'appli est déjà là). */
-  @media (max-width: 1100px) { .ms-oui .haut nav li:not(:last-child) { display: none; } }
+  @media (max-width: 1100px) { .ms-oui .haut nav li:not(:last-child):not(.util) { display: none; } }
   @media (max-width: 719px) { .ms-oui .haut nav { display: none; } .ms { margin-left: auto; } }
+  /* Menu : les liens que la barre n'a plus la place de montrer (fenêtre étroite, téléphone). */
+  .menu { position: relative; flex: none; display: none; margin-left: -16px; }
+  .menu > button { width: 38px; height: 38px; display: grid; place-items: center; padding: 0; border-radius: 4px; border: 2px solid var(--bord); background: var(--survol); color: var(--texte); cursor: pointer; }
+  .menu > button:hover { border-color: var(--texte-3); }
+  .menu > button svg { width: 16px; height: 16px; }
+  .menu-panneau { width: 260px; }
+  .menu-panneau ul { display: flex; flex-direction: column; gap: 2px; }
+  .menu-panneau a { display: block; padding: 10px 12px; border-radius: 6px; color: var(--texte); text-decoration: none; font-weight: 600; font-size: 15px; }
+  .menu-panneau a:hover, .menu-panneau a:focus-visible { background: var(--survol); }
+  .menu-panneau a.bouton { margin-top: 6px; display: flex; justify-content: center; color: var(--encre); }
+  @media (max-width: 719px) { .menu { display: block; } .menu-panneau { position: fixed; left: 8px; right: 8px; width: auto; } }
+  @media (max-width: 1100px) { .ms-oui .menu { display: block; } }
+  /* Entre téléphone et PC (moins de 820 px) : les six liens ne tiennent pas, ils passent dans le menu. */
+  @media (max-width: 819px) { .haut nav li:not(:last-child):not(.util) { display: none; } .menu { display: block; } }
+  /* Pas de doublon : le menu ne montre que ce que la barre a caché. */
+  .menu-panneau li.util, .menu-panneau li:last-child { display: none; }
+  @media (max-width: 719px) { .ms-oui .menu-panneau li { display: block; } }
+  @media (max-width: 420px) { .menu { margin-left: -4px; } }
 </style>
 <script>if ("IntersectionObserver" in window) document.documentElement.classList.add("anime");</script>
 </head>
@@ -423,6 +441,10 @@
     <div class="ms" id="mesServeurs" hidden>
       <button type="button" aria-expanded="false" aria-controls="mesServeursListe"><span class="ms-pile" aria-hidden="true"></span><span class="ms-texte">Mes serveurs</span><svg class="ms-fleche" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
       <div class="ms-panneau" id="mesServeursListe" hidden><h2>Mes serveurs</h2><div class="ms-lignes"></div></div>
+    </div>
+    <div class="menu" id="menu">
+      <button type="button" aria-expanded="false" aria-controls="menuListe" aria-label="Menu"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h12M2 8h12M2 12.5h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <div class="ms-panneau menu-panneau" id="menuListe" hidden><ul></ul></div>
     </div>
   </div>
 </header>
@@ -915,6 +937,20 @@
   document.addEventListener("click", (e) => { if (!panneau.hidden && !menu.contains(e.target)) ouvrir(false); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !panneau.hidden) { ouvrir(false); bouton.focus(); } });
   charger();
+})();
+// Menu de la barre : les mêmes liens que la barre, pour quand elle n'a plus la place de les montrer.
+(() => {
+  const menu = document.getElementById("menu"), bouton = menu.querySelector("button"), panneau = menu.querySelector(".menu-panneau");
+  panneau.querySelector("ul").replaceChildren(...[...document.querySelectorAll(".haut nav li")].map((li) => li.cloneNode(true)));
+  const ouvrir = (oui) => {
+    bouton.setAttribute("aria-expanded", String(oui)); panneau.hidden = !oui;
+    if (oui) panneau.style.top = matchMedia("(max-width: 719px)").matches ? menu.closest("header").getBoundingClientRect().bottom + 6 + "px" : "";
+  };
+  bouton.addEventListener("click", () => ouvrir(panneau.hidden));
+  // « Télécharger » : le même effet que le bouton de la barre (le champ du code).
+  panneau.addEventListener("click", (e) => { const a = e.target.closest("a"); if (!a) return; ouvrir(false); if (a.hasAttribute("data-vers-code")) { e.preventDefault(); document.querySelector(".haut nav [data-vers-code]").click(); } });
+  document.addEventListener("click", (e) => { if (!panneau.hidden && !menu.contains(e.target)) ouvrir(false); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !panneau.hidden) { ouvrir(false); bouton.focus(); } });
 })();
 </script>
 </body>

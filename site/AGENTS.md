@@ -20,6 +20,9 @@ touche pas aux serveurs.
   l'appli.
 - `/utilitaire` : la même page pour tous, sans donnée de serveur ; l'appli l'affiche au clic sur le
   livre du rail (`?jeu=palworld` pour un serveur Palworld). Essai : `relais-site.mjs` la sert du dépôt.
+  Enchantements et enclume : table `E`, `INCOMPATIBLES` et `SUR` relevées dans les fichiers du jeu
+  (`data/minecraft/enchantment` et ses tags chez mcasset) ; règles de l'enclume de Java, celles du
+  serveur, Bedrock compris. Les relever à nouveau après une mise à jour du jeu.
   Données Palworld = relevé de paldb.cc (`site/outils/releve-paldb.py`, `releve-carte-palworld.py`),
   pas les fichiers du jeu : relancer les deux après une mise à jour du jeu, puis redéployer le site.
 - Vérifier sur téléphone et PC : pas de défilement horizontal sur téléphone.

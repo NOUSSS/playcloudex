@@ -332,6 +332,70 @@
     .potion { grid-template-columns: 32px minmax(0, 1fr) 32px minmax(0, 1fr); } .plus { display: none; }
     .coord { grid-template-columns: 1fr 1fr; } .dim { grid-column: 1 / -1; }
   }
+  /* Enclume : l'écran du jeu (texture à l'échelle --s, cases aux coordonnées du jeu), les objets à gauche,
+     les fusions à droite (variante B). */
+  .enc-vue { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+  .enc-objets .cases { grid-template-columns: repeat(3, 48px); }
+  .enc-centre { --s: 3; display: flex; flex-direction: column; gap: 14px; }
+  .ecran { position: relative; width: calc(176px * var(--s)); height: calc(166px * var(--s)); background: url("https://assets.mcasset.cloud/26.2/assets/minecraft/textures/gui/container/anvil.png") 0 0 / calc(256px * var(--s)) auto no-repeat; image-rendering: pixelated; font-size: calc(var(--s) * 1px); }
+  .ecran > *, .rangee > * { position: absolute; left: calc(var(--x) * var(--s) * 1px); top: calc(var(--y) * var(--s) * 1px); }
+  .ec { width: calc(16px * var(--s)); height: calc(16px * var(--s)); padding: 0; border: 0; background: none; display: grid; font-size: inherit; }
+  .ec .obj { width: 100%; height: 100%; }
+  .ec.livre { cursor: pointer; } .ec.livre:hover { background: rgba(255, 255, 255, .5); }
+  .ec.eteint .obj { opacity: .3; filter: grayscale(1); }
+  .ec-niv { position: absolute; right: calc(var(--s) * -1px); bottom: calc(var(--s) * -1px); line-height: 0; }
+  .ec-champ { width: calc(110px * var(--s)); height: calc(16px * var(--s)); }
+  .mc canvas { display: block; height: auto; image-rendering: pixelated; }
+  .mc:not(.fait) { font: 400 calc(var(--s) * 8px)/1 var(--pixel); color: attr(data-couleur); }
+  .ec-cout { position: absolute; right: calc(8px * var(--s)); left: auto !important; top: calc(67px * var(--s)); padding: calc(var(--s) * 2px) calc(var(--s) * 2px) 0; background: rgba(0, 0, 0, .31); }
+  .enc-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; color: var(--texte-2); font-weight: 500; } .enc-total b { color: var(--texte); font: 800 24px/30px var(--dymo); font-stretch: 110%; } .enc-total b.rouge { color: #ff6060; }
+  .enc-total span { color: var(--texte-2); }
+  .enc-passages { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; color: var(--texte); font-weight: 600; max-width: calc(176px * var(--s)); } .enc-passages small { flex-basis: 100%; color: var(--texte-3); font-size: 13px; font-weight: 500; }
+  .ec.gene { cursor: not-allowed; }
+  .ec.pile { cursor: pointer; } .ec.pile:hover { background: rgba(255, 255, 255, .5); }
+  /* Objet à enchanter : cadre vert ; livre choisi : cadre jaune et coche (mêmes pastilles dans les deux temps au-dessus). */
+  .ec.cible { background: rgba(128, 255, 32, .45); box-shadow: 0 0 0 calc(var(--s) * 1px) #80ff20, 0 0 0 calc(var(--s) * 2px) #1a1a1a; z-index: 1; }
+  .ec.choisi { background: rgba(255, 255, 85, .45); box-shadow: 0 0 0 calc(var(--s) * 1px) #ffff55, 0 0 0 calc(var(--s) * 2px) #1a1a1a; z-index: 1; }
+  .ec-coche { position: absolute; top: calc(var(--s) * -2px); right: calc(var(--s) * -2px); width: calc(var(--s) * 6px); height: calc(var(--s) * 6px); background: #ffff55; box-shadow: 0 0 0 calc(var(--s) * 1px) #1a1a1a; }
+  .enc-guide { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; max-width: calc(176px * var(--s)); }
+  .enc-guide li > * { display: flex; align-items: center; gap: 12px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; } .enc-guide li > button { cursor: pointer; }
+  .enc-guide li { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border: 2px solid var(--filet); border-radius: 8px; color: var(--texte-3); font-weight: 500; }
+  .enc-guide li > * > span:last-child { display: flex; flex-direction: column; align-items: flex-start; } .enc-guide b { color: var(--texte-2); font-weight: 700; }
+  .enc-guide li.encours { border-color: var(--texte-3); color: var(--texte-2); } .enc-guide li.encours b, .enc-guide li.fait b { color: var(--texte); }
+  .enc-guide li.fait { color: var(--texte); } .enc-guide li.plein::after { content: "8 livres au plus"; margin-left: auto; color: #ff6060; font-weight: 700; white-space: nowrap; }
+  .pastille { position: relative; flex: none; width: 24px; height: 24px; box-shadow: 0 0 0 3px #1a1a1a inset, 0 0 0 6px currentColor inset; }
+  .pastille.cible { color: #80ff20; background: rgba(128, 255, 32, .45); } .pastille.choisi { color: #ffff55; background: rgba(255, 255, 85, .45); } .pastille.deja { color: #55ffff; background: rgba(85, 255, 255, .4); }
+  .ec.deja { background: rgba(85, 255, 255, .4); box-shadow: 0 0 0 calc(var(--s) * 1px) #55ffff, 0 0 0 calc(var(--s) * 2px) #1a1a1a; z-index: 1; }
+  .pastille { display: grid; place-items: center; } .pastille .ec-coche { position: static; width: 12px; height: 12px; background: none; box-shadow: none; }
+  .enc-titre { font: 800 17px/22px var(--dymo); font-stretch: 110%; }
+  .enc-sous { color: var(--texte-2); font-weight: 500; margin: 4px 0 12px; max-width: 440px; }
+  .rg { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 6px 8px; border: 2px solid transparent; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .rg:hover { border-color: var(--filet); } .rg[aria-current] { border-color: var(--texte-3); background: var(--tableau); }
+  .rg-num { flex: none; width: 24px; font: 800 20px/36px var(--dymo); color: var(--texte-2); text-align: center; } .rg[aria-current] .rg-num { color: var(--texte); }
+  .enc-fin { margin-top: 12px; padding-top: 12px; border-top: 2px solid var(--filet); display: flex; flex-direction: column; gap: 6px; }
+  .enc-obtenu { --s: 3; display: flex; align-items: flex-start; gap: 4px; margin-top: 4px; } .enc-obtenu > .ec { position: relative; flex: none; margin-top: 6px; } .bulle-fixe canvas { display: block; image-rendering: pixelated; max-width: 100%; height: auto; }
+  .enc-conseils { margin: 4px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+  .conseil { display: flex; flex-direction: column; width: 100%; padding: 10px 12px; border: 2px solid #ff6060; border-radius: 8px; background: none; color: var(--texte-2); font: inherit; font-weight: 500; text-align: left; } .conseil b { color: var(--texte); font-weight: 700; }
+  button.conseil { cursor: pointer; } button.conseil:hover { background: var(--tableau); }
+  .enc-direct { display: flex; align-items: center; gap: 8px; color: var(--texte-2); font-weight: 600; font-size: 13px; }
+  .enc-direct i { width: 8px; height: 8px; border-radius: 50%; background: var(--texte-3); } .enc-direct.oui i { background: #4ec27a; box-shadow: 0 0 0 3px rgba(78, 194, 122, .25); }
+
+  .pw-qte output { min-width: 28px; text-align: center; font: 800 15px/20px var(--dymo); }
+  .enc-cote-droit { --s: 2; flex: 1 1 260px; }
+  .rangees { margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .rangees li { display: flex; align-items: flex-start; gap: 12px; }
+  .rangee { position: relative; flex: none; width: calc(126px * var(--s)); height: calc(18px * var(--s)); background: url("https://assets.mcasset.cloud/26.2/assets/minecraft/textures/gui/container/anvil.png") calc(-26px * var(--s)) calc(-46px * var(--s)) / calc(256px * var(--s)) auto no-repeat #c6c6c6; image-rendering: pixelated; box-shadow: 0 0 0 calc(var(--s) * 1px) #c6c6c6, 0 0 0 calc(var(--s) * 2px) #000; font-size: calc(var(--s) * 1px); }
+  .rangees .mc canvas { width: auto !important; height: 20px; }
+  .rg-texte { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .rg-texte small { color: var(--texte-3); font-size: 12px; line-height: 16px; font-weight: 500; }
+  .bulle-enc { position: fixed; z-index: 40; pointer-events: none; } .bulle-enc canvas { display: block; image-rendering: pixelated; }
+  @media (max-width: 1100px) { .enc-objets .cases { grid-template-columns: repeat(9, 48px); } }
+  @media (max-width: 600px) { .enc-centre { --s: var(--s-ecran, 2); } .enc-cote-droit { --s: var(--s-rangee, 2); } .rg { flex-wrap: wrap; } .rg-texte { flex-basis: 100%; padding-left: 36px; } .enc-objets .cases { grid-template-columns: repeat(6, 44px); } }
+  /* Tous les enchantements et leur niveau maximal. */
+  .tous { margin-top: 32px; } .tous h2 { font: 800 17px/22px var(--dymo); font-stretch: 110%; margin-bottom: 8px; }
+  .tous ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 0 28px; }
+  .tous li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 2px solid var(--filet); font-weight: 600; }
+  .tous li b { min-width: 32px; padding: 1px 6px; background: var(--ruban); border-radius: 4px; text-align: center; font: 800 14px/20px var(--dymo); }
+  .tous li.malediction span { color: #ff7b6e; }
   @media (prefers-reduced-motion: reduce) { .obj.ench::after { animation: none; } }
 </style>
 </head>
@@ -368,19 +432,53 @@
   const h = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const icone = (t, ench, cls) => `<span class="obj${ench ? " ench" : ""}${cls ? " " + cls : ""}" style="--m:url('${tex(t)}')"><img src="${tex(t)}" alt="" loading="lazy"></span>`;
 
-  // Enchantement : nom du jeu, niveau maximal.
+  // Tous les enchantements, lus dans les fichiers du jeu 26.2 (data/minecraft/enchantment) : nom du jeu,
+  // niveau maximal, coût à l'enclume (anvil_cost : multiplicateur quand il vient d'un objet ; d'un livre,
+  // la moitié, au moins 1).
   const E = {
-    protection: ["Protection", 4], feather_falling: ["Chute amortie", 4], respiration: ["Apnée", 3],
-    aqua_affinity: ["Affinité aquatique", 1], thorns: ["Épines", 3], depth_strider: ["Agilité aquatique", 3],
-    frost_walker: ["Semelles givrantes", 2], soul_speed: ["Agilité des âmes", 3], swift_sneak: ["Furtivité rapide", 3],
-    sharpness: ["Tranchant", 5], looting: ["Butin", 3], sweeping_edge: ["Affilage", 3], fire_aspect: ["Aura de feu", 2],
-    efficiency: ["Efficacité", 5], fortune: ["Fortune", 3], silk_touch: ["Toucher de soie", 1],
-    unbreaking: ["Solidité", 3], mending: ["Raccommodage", 1],
-    power: ["Puissance", 5], punch: ["Frappe", 2], flame: ["Flamme", 1], infinity: ["Infinité", 1],
-    quick_charge: ["Charge rapide", 3], multishot: ["Tir multiple", 1], piercing: ["Perforation", 4],
-    loyalty: ["Loyauté", 3], impaling: ["Empalement", 5], channeling: ["Canalisation", 1], riptide: ["Impulsion", 3],
-    density: ["Densité", 5], breach: ["Brèche", 4], wind_burst: ["Rafale de vent", 3], lunge: ["Élan", 3],
-    luck_of_the_sea: ["Chance de la mer", 3], lure: ["Appât", 3],
+    protection: ["Protection", 4, 1], fire_protection: ["Protection contre le feu", 4, 2],
+    blast_protection: ["Protection contre les explosions", 4, 4],
+    projectile_protection: ["Protection contre les projectiles", 4, 2], feather_falling: ["Chute amortie", 4, 2],
+    respiration: ["Apnée", 3, 4], aqua_affinity: ["Affinité aquatique", 1, 4], thorns: ["Épines", 3, 8],
+    depth_strider: ["Agilité aquatique", 3, 4], frost_walker: ["Semelles givrantes", 2, 4],
+    soul_speed: ["Agilité des âmes", 3, 8], swift_sneak: ["Furtivité rapide", 3, 8], sharpness: ["Tranchant", 5, 1],
+    smite: ["Châtiment", 5, 2], bane_of_arthropods: ["Fléau des arthropodes", 5, 2], knockback: ["Recul", 2, 2],
+    fire_aspect: ["Aura de feu", 2, 4], looting: ["Butin", 3, 4], sweeping_edge: ["Affilage", 3, 4],
+    efficiency: ["Efficacité", 5, 1], silk_touch: ["Toucher de soie", 1, 8], fortune: ["Fortune", 3, 4],
+    unbreaking: ["Solidité", 3, 2], mending: ["Raccommodage", 1, 4], power: ["Puissance", 5, 1],
+    punch: ["Frappe", 2, 4], flame: ["Flamme", 1, 4], infinity: ["Infinité", 1, 8],
+    quick_charge: ["Charge rapide", 3, 2], multishot: ["Tir multiple", 1, 4], piercing: ["Perforation", 4, 1],
+    loyalty: ["Loyauté", 3, 2], impaling: ["Empalement", 5, 4], riptide: ["Impulsion", 3, 4],
+    channeling: ["Canalisation", 1, 8], density: ["Densité", 5, 2], breach: ["Brèche", 4, 4],
+    wind_burst: ["Rafale de vent", 3, 4], lunge: ["Élan", 3, 2], luck_of_the_sea: ["Chance de la mer", 3, 4],
+    lure: ["Appât", 3, 4], binding_curse: ["Malédiction du lien éternel", 1, 8],
+    vanishing_curse: ["Malédiction de disparition", 1, 8]
+  };
+  const MALEDICTIONS = ["binding_curse", "vanishing_curse"];
+  // Enchantements qui ne vont pas ensemble (exclusive_set du jeu), deux à deux dans un même groupe.
+  const INCOMPATIBLES = [["sharpness", "smite", "bane_of_arthropods", "impaling", "density", "breach"],
+    ["protection", "fire_protection", "blast_protection", "projectile_protection"], ["depth_strider", "frost_walker"],
+    ["fortune", "silk_touch"], ["infinity", "mending"], ["multishot", "piercing"], ["riptide", "loyalty"], ["riptide", "channeling"]];
+  const vontEnsemble = (a, b) => a === b || !INCOMPATIBLES.some((g) => g.includes(a) && g.includes(b));
+  // Ce que l'enclume accepte sur chaque objet (supported_items du jeu).
+  const SUR = {
+    casque: "protection fire_protection blast_protection projectile_protection respiration aqua_affinity thorns unbreaking mending binding_curse vanishing_curse",
+    plastron: "protection fire_protection blast_protection projectile_protection thorns unbreaking mending binding_curse vanishing_curse",
+    jambieres: "protection fire_protection blast_protection projectile_protection thorns swift_sneak unbreaking mending binding_curse vanishing_curse",
+    bottes: "protection fire_protection blast_protection projectile_protection feather_falling thorns depth_strider frost_walker soul_speed unbreaking mending binding_curse vanishing_curse",
+    elytres: "unbreaking mending binding_curse vanishing_curse",
+    epee: "sharpness smite bane_of_arthropods knockback fire_aspect looting sweeping_edge unbreaking mending vanishing_curse",
+    lance: "sharpness smite bane_of_arthropods knockback fire_aspect looting unbreaking mending lunge vanishing_curse",
+    masse: "smite bane_of_arthropods fire_aspect unbreaking mending density breach wind_burst vanishing_curse",
+    arc: "unbreaking mending power punch flame infinity vanishing_curse",
+    arbalete: "unbreaking mending quick_charge multishot piercing vanishing_curse",
+    trident: "unbreaking mending loyalty impaling riptide channeling vanishing_curse",
+    pioche: "efficiency silk_touch fortune unbreaking mending vanishing_curse",
+    hache: "sharpness smite bane_of_arthropods efficiency silk_touch fortune unbreaking mending vanishing_curse",
+    pelle: "efficiency silk_touch fortune unbreaking mending vanishing_curse",
+    houe: "efficiency silk_touch fortune unbreaking mending vanishing_curse",
+    canne: "unbreaking mending luck_of_the_sea lure vanishing_curse",
+    cisailles: "efficiency unbreaking mending vanishing_curse",
   };
   const nomE = (id) => E[id][0] + (E[id][1] > 1 ? " " + ROMAINS[E[id][1]] : "");
 
@@ -643,7 +741,7 @@
       <div class="info" id="info" aria-live="polite">${bulle(objet)}</div>
     </div>`;
   }
-  const enchantements = () => inventaire(OBJETS.filter((x) => existe(x.id)), GROUPES, true);
+  const enchantements = () => inventaire(OBJETS.filter((x) => existe(x.id)), GROUPES, true) + tousEnchantements();
   const objets = () => inventaire(AVOIR.filter((x) => existe(x.id)), ["Survie", "Déplacement", "Rangement"]);
   function nourriture() {
     return `<div class="bouffe">${NOURRITURE.map((n) => `<div class="plat">${icone(n.id, n.ench)}<div><b>${h(n.nom)}</b>${n.note ? `<small>${h(n.note)}</small>` : ""}</div>${cuisses(n.f)}
@@ -687,6 +785,367 @@
         <label>X <input id="nx" autocomplete="off" value="100"></label><label>Z <input id="nz" autocomplete="off" value="-150"></label></div>
       <p class="note">Pose le portail du Nether à ces coordonnées : il mène au bon portail du monde. Y n’a pas à changer.</p>
     </div>`;
+  }
+
+  // ---------- Enclume (règles de Java, celles du serveur : Bedrock passe aussi par lui) ----------
+  // Une fusion coûte : pour chaque enchantement du sacrifice, son niveau final × son coût (moitié pour un
+  // livre) ; plus la pénalité des deux côtés (2^passages − 1) ; plus 1 pour renommer. Au-delà de 39
+  // niveaux : « Trop cher ! ». Le résultat garde le plus grand nombre de passages + 1. Recherche exacte du
+  // meilleur ordre sur tous les arbres de fusion (l'objet toujours à gauche).
+  const LIMITE = 39, PASSAGES_MAX = 6;
+  const coutLivre = (id) => Math.max(1, Math.floor(E[id][2] / 2));
+  const penalite = (w) => (1 << w) - 1;
+  // Ce que l'on pose : un objet (cible) et des livres, chacun avec ses enchantements et ses passages.
+  //   cible  : { type (id de OBJETS), t (texture), nom, sur: { id: niveau }, w: passages }
+  //   livre  : { ench: [[id, niveau]…], w: passages, nom }
+  const encPossibles = (o) => SUR[o].split(" ").filter((id) => existe(id) && !MALEDICTIONS.includes(id));
+  // Niveau obtenu sur l'objet quand le livre (id, n) y est posé.
+  const niveauFinal = (id, n, sur) => !sur[id] ? n : sur[id] === n && n < E[id][1] ? n + 1 : Math.max(n, sur[id]);
+  // Ce que coûte un livre posé sur l'objet : enchantements qui ne vont pas sur cet objet ignorés,
+  // incompatibles avec ce qu'il porte déjà : 1 niveau (le jeu les jette).
+  const surObjet = (l, cible) => l.ench.reduce((s, [id, n]) => !encPossibles(cible.type).includes(id) ? s
+    : Object.keys(cible.sur).some((x) => !vontEnsemble(id, x)) ? s + 1 : s + niveauFinal(id, n, cible.sur) * coutLivre(id), 0);
+  const surLivre = (l) => l.ench.reduce((s, [id, n]) => s + n * coutLivre(id), 0);
+  function planEnclume(cible, livres, limite) {
+    const n = livres.length + 1, plein = (1 << n) - 1;
+    if (n === 1) return { total: 0, etapes: [], travail: cible.w, maxi: 0 };
+    // Ce que coûtent les livres d'un groupe posés sur un autre livre (v0) ou sur l'objet (v1).
+    const v0 = new Array(plein + 1).fill(0), v1 = new Array(plein + 1).fill(0);
+    for (let m = 2; m <= plein; m += 2) for (let i = 1; i < n; i++) if (m & (1 << i)) { v0[m] += surLivre(livres[i - 1]); v1[m] += surObjet(livres[i - 1], cible); }
+    const meilleur = new Array(plein + 1);
+    for (let i = 0; i < n; i++) meilleur[1 << i] = new Map([[i ? livres[i - 1].w : cible.w, { cout: 0, maxi: 0 }]]);
+    const bits = (m) => { let c = 0; for (; m; m &= m - 1) c++; return c; };
+    const masques = [...Array(plein).keys()].map((x) => x + 1).filter((m) => bits(m) > 1).sort((a, b) => bits(a) - bits(b));
+    for (const m of masques) {
+      const res = new Map();
+      for (let t = (m - 1) & m; t; t = (t - 1) & m) {
+        const u = m ^ t;
+        if (u & 1) continue;   // l'objet n'est jamais sacrifié
+        const bt = meilleur[t], bu = meilleur[u];
+        if (!bt || !bu) continue;
+        for (const [wt, ct] of bt) for (const [wu, cu] of bu) {
+          const pas = (t & 1 ? v1[u] : v0[u]) + penalite(wt) + penalite(wu);
+          if (pas > limite) continue;
+          const w = Math.max(wt, wu) + 1, cout = ct.cout + cu.cout + pas, maxi = Math.max(ct.maxi, cu.maxi, pas);
+          const deja = res.get(w);
+          if (!deja || cout < deja.cout || (cout === deja.cout && maxi < deja.maxi)) res.set(w, { cout, maxi, t, u, wt, wu, pas });
+        }
+      }
+      if (res.size) meilleur[m] = res;
+    }
+    if (!meilleur[plein]) return null;
+    const [w0, f] = [...meilleur[plein]].sort((a, b) => a[1].cout - b[1].cout || a[0] - b[0])[0];
+    const etapes = [];
+    (function suivre(m, w) {
+      const r = meilleur[m].get(w);
+      if (!r || r.t === undefined) return;
+      suivre(r.t, r.wt); suivre(r.u, r.wu);
+      const groupe = (x) => livres.filter((_, i) => x & (1 << (i + 1)));
+      etapes.push({ objet: !!(r.t & 1), gauche: groupe(r.t), droite: groupe(r.u), cout: r.pas });
+    })(plein, w0);
+    return { total: f.cout, maxi: f.maxi, etapes, travail: w0 };
+  }
+  // Les livres posés un par un sur l'objet : ce que font la plupart des gens.
+  function unParUn(cible, livres) {
+    let w = cible.w, total = 0, maxi = 0;
+    for (const l of livres) { const pas = surObjet(l, cible) + penalite(w) + penalite(l.w); total += pas; maxi = Math.max(maxi, pas); w = Math.max(w, l.w) + 1; }
+    return { total, maxi };
+  }
+
+  // Écran de l'enclume dessiné avec la texture du jeu (gui/container/anvil.png, 176 × 166 pixels du
+  // jeu) : cases et textes posés aux coordonnées du jeu. Avec l'inventaire du joueur (envoyé en direct
+  // par le plugin Cloudex, window.inventaireEnclume en attendant), l'écran montre SES objets, comme en
+  // jeu : un clic sur l'objet à enchanter, puis sur les livres à poser. Sans inventaire (ou « À la
+  // main ») : on choisit l'objet et on dit ses enchantements et les livres.
+  // Les fusions sont listées à droite de l'enclume (variante B, choix de nouss) ; l'enclume montre celle qu'on clique.
+  const varEnc = () => "B";
+  const GUI = TEX + "gui/";
+  const TEXTURE_MC = { crossbow: "crossbow_standby" };
+  const TYPE_OBJET = [[/_helmet$|^turtle_helmet$/, "casque"], [/_chestplate$/, "plastron"], [/_leggings$/, "jambieres"], [/_boots$/, "bottes"], [/^elytra$/, "elytres"],
+    [/_sword$/, "epee"], [/_spear$/, "lance"], [/^mace$/, "masse"], [/^bow$/, "arc"], [/^crossbow$/, "arbalete"], [/^trident$/, "trident"],
+    [/_pickaxe$/, "pioche"], [/_axe$/, "hache"], [/_shovel$/, "pelle"], [/_hoe$/, "houe"], [/^fishing_rod$/, "canne"], [/^shears$/, "cisailles"]];
+  const typeDe = (id) => { const t = (TYPE_OBJET.find(([re]) => re.test(id)) || [])[1]; return t && existe(t) ? t : null; };
+  // Le jeu garde repair_cost = 2^passages − 1 dans l'objet.
+  const passagesDe = (repare) => Math.min(PASSAGES_MAX, Math.round(Math.log2((repare | 0) + 1)));
+  const invJoueur = () => window.inventaireEnclume || null;
+  const enc = { cible: null, choisis: new Set(), etape: 0,
+    objet: "epee", livres: {}, sur: {}, passages: 0, mode: "livres" };   // à la main
+  // Avec l'inventaire du joueur, on part de ses objets ; « à la main » seulement sans inventaire (à distance…).
+  const vueEnc = () => (invJoueur() ? "inventaire" : "main");
+  const pile = (cle) => { const [zone, slot] = cle.split(":"), inv = invJoueur(); return inv && (inv[zone] || []).find((p) => p.slot === +slot) || null; };
+  const enchDe = (p) => (p.ench || []).filter(([id]) => E[id] && !MALEDICTIONS.includes(id));
+  const nomNiv = (id, n) => E[id][0] + (E[id][1] > 1 ? " " + ROMAINS[n] : "");
+  const niveaux = (n) => n + (n > 1 ? " niveaux" : " niveau");
+  const nomPile = (p) => p.nom || p.nomFr || OBJETS.find((o) => o.id === typeDe(p.id))?.nom || (p.id === "enchanted_book" ? "Livre enchanté" : p.id.replace(/_/g, " "));
+  // L'objet et les livres de la situation actuelle (inventaire ou à la main).
+  function situation() {
+    if (vueEnc() !== "main") {
+      const p = enc.cible && pile(enc.cible);
+      if (!p) return { cible: null, livres: [] };
+      const cible = { type: typeDe(p.id), t: TEXTURE_MC[p.id] || p.id, nom: nomPile(p), sur: Object.fromEntries(enchDe(p).filter(([id]) => encPossibles(typeDe(p.id)).includes(id))), w: passagesDe(p.repare) };
+      const livres = [...enc.choisis].map((k) => ({ k, p: pile(k) })).filter((x) => x.p).map(({ k, p: b }) => ({ ench: enchDe(b), w: passagesDe(b.repare), nom: enchDe(b).map(([id, n]) => nomNiv(id, n)).join(", "), k }));
+      return { cible, livres };
+    }
+    const o = OBJETS.find((x) => x.id === enc.objet);
+    const sur = Object.fromEntries(encPossibles(enc.objet).filter((id) => enc.sur[id]).map((id) => [id, enc.sur[id]]));
+    const cible = { type: enc.objet, t: o.t, nom: o.nom, sur, w: enc.passages };
+    const livres = encPossibles(enc.objet).filter((id) => enc.livres[id] && !Object.keys(sur).some((x) => !vontEnsemble(id, x)))
+      .map((id) => ({ ench: [[id, enc.livres[id]]], w: 0, nom: nomNiv(id, enc.livres[id]) }));
+    return { cible, livres };
+  }
+  // Un livre de l'inventaire peut-il aller sur la cible ? (au moins un de ses enchantements)
+  const LIVRES_MAX = 8;
+  // L'enchantement d'un autre livre coché qui gêne celui-ci (le même, ou incompatible), sinon null.
+  function geneCoche(k, b, cible) {
+    const ok = encPossibles(cible.type);
+    for (const c of enc.choisis) {
+      if (c === k) continue;
+      const autre = pile(c);
+      if (!autre) continue;
+      for (const [id] of enchDe(b)) for (const [x] of enchDe(autre)) if (ok.includes(id) && ok.includes(x) && (id === x || !vontEnsemble(id, x))) return x;
+    }
+    return null;
+  }
+  const utile = (b, cible) => enchDe(b).some(([id]) => encPossibles(cible.type).includes(id));
+
+  const pos = (x, y) => `style="--x:${x};--y:${y}"`;
+  // Texte en police du jeu (canvas), avec son ombre ; data-mc garde le texte pour le redessiner.
+  function texteMc(t, couleur, ombre) {
+    const gl = glyphesMc;
+    if (!gl) return null;
+    const larg = [...t].reduce((s, c) => s + (gl.get(c) || gl.get("?")).avance, 0);
+    const c = document.createElement("canvas");
+    c.width = larg + 1; c.height = 10;
+    const g = c.getContext("2d");
+    const calque = document.createElement("canvas");
+    calque.width = c.width; calque.height = c.height;
+    const cg = calque.getContext("2d");
+    let x = 0;
+    for (const car of t) { const q = gl.get(car) || gl.get("?"); if (q.img) cg.drawImage(q.img, q.sx, q.sy, q.sw, q.sh, x, 7 - q.haut, q.dw, q.dh); x += q.avance; }
+    const teinter = (col, d) => { const t2 = document.createElement("canvas"); t2.width = c.width; t2.height = c.height; const tg = t2.getContext("2d"); tg.drawImage(calque, 0, 0); tg.globalCompositeOperation = "source-in"; tg.fillStyle = col; tg.fillRect(0, 0, c.width, c.height); g.drawImage(t2, d, d); };
+    if (ombre) teinter("#" + couleur.slice(1).match(/../g).map((v) => Math.floor(parseInt(v, 16) / 4).toString(16).padStart(2, "0")).join(""), 1);
+    teinter(couleur, 0);
+    return c;
+  }
+  const mc = (t, couleur, ombre, cls) => `<span class="mc ${cls || ""}" data-mc="${h(t)}" data-couleur="${couleur}"${ombre ? " data-ombre" : ""}>${h(t)}</span>`;
+  function dessinerTextesMc(racine) {
+    const faire = () => { for (const s of racine.querySelectorAll(".mc[data-mc]:not(.fait)")) { const c = texteMc(s.dataset.mc, s.dataset.couleur, "ombre" in s.dataset); if (!c) return; s.classList.add("fait"); s.replaceChildren(c); c.style.width = c.width + "em"; } };
+    if (glyphesMc) faire(); else chargerPoliceMcBulle().then(() => racine.isConnected && faire());
+  }
+  const iconeEcran = (t, ench) => `<span class="obj${ench ? " ench" : ""}" style="--m:url('${tex(t)}')"><img src="${tex(t)}" alt=""></span>`;
+  const bulleDe = (lignes) => `data-bulle="${h(JSON.stringify(lignes))}"`;
+  function caseEcran(x, y, t, lignes, ench) {
+    if (!t) return `<span class="ec vide" ${pos(x, y)}></span>`;
+    return `<span class="ec" ${pos(x, y)} ${bulleDe(lignes)}>${iconeEcran(t, ench !== false)}</span>`;
+  }
+  const lignesLivres = (groupe) => ["Livre enchanté", ...groupe.flatMap((l) => l.ench.map(([id, n]) => nomNiv(id, n)))];
+  function lignesObjet(cible, groupe) {
+    const t = { ...cible.sur };
+    for (const l of groupe) for (const [id, n] of l.ench) if (encPossibles(cible.type).includes(id) && !Object.keys(t).some((x) => !vontEnsemble(id, x))) t[id] = niveauFinal(id, n, t);
+    return [cible.nom, ...Object.entries(t).map(([id, n]) => nomNiv(id, n))];
+  }
+  // Ce que porte chaque côté d'une fusion, en mots.
+  const noms = (g) => g.map((l) => l.nom).join(", ");
+  const legende = (e, cible) => (e.objet ? cible.nom : noms(e.gauche)) + " + " + noms(e.droite);
+  // Cases du haut (gauche + droite → résultat), nom et coût, pour une fusion.
+  function hautEcran(e, plan, cible) {
+    if (!e) return caseEcran(27, 47, cible && cible.t, cible && lignesObjet(cible, []), cible && Object.keys(cible.sur).length > 0) + caseEcran(76, 47) + caseEcran(134, 47);
+    const avant = e.objet ? plan.etapes.slice(0, plan.etapes.indexOf(e)).filter((x) => x.objet).flatMap((x) => x.droite) : [];
+    const g = e.objet ? cible.t : "enchanted_book";
+    return caseEcran(27, 47, g, e.objet ? lignesObjet(cible, avant) : lignesLivres(e.gauche))
+      + caseEcran(76, 47, "enchanted_book", lignesLivres(e.droite))
+      + caseEcran(134, 47, g, e.objet ? lignesObjet(cible, avant.concat(e.droite)) : lignesLivres(e.gauche.concat(e.droite)))
+      + `<span class="ec-nom" ${pos(62, 24)}>${mc(e.objet ? cible.nom : "Livre enchanté", "#e0e0e0", true)}</span>`
+      + `<span class="ec-cout${e.cout > LIMITE ? " cher" : ""}">${mc(e.cout > LIMITE ? "Trop cher !" : "Coût d'enchantement : " + e.cout, e.cout > LIMITE ? "#ff6060" : "#80ff20", true)}</span>`;
+  }
+  // Les cases du bas : l'inventaire du joueur (ou son coffre de l'Ender), ou les livres « à la main ».
+  function casesBas(cible) {
+    const v = vueEnc(), inv = invJoueur();
+    if (v === "main") {
+      const livres = encPossibles(enc.objet), surO = enc.mode === "sur";
+      return Array.from({ length: 27 }, (_, i) => {
+        const id = livres[i], x = 8 + (i % 9) * 18, y = 84 + Math.floor(i / 9) * 18;
+        if (!id) return "";
+        const n = (surO ? enc.sur : enc.livres)[id] || 0, gene = !surO && Object.keys(cible.sur).find((x) => !vontEnsemble(id, x));
+        const lignes = gene ? ["Livre enchanté", E[id][0], "Ne va pas avec " + E[gene][0]] : ["Livre enchanté", n ? nomNiv(id, n) : E[id][0] + (surO ? " (pas dessus)" : " (pas choisi)")];
+        return `<button type="button" class="ec livre${gene ? " eteint" : n ? surO ? " deja" : " choisi" : ""}" ${pos(x, y)} data-livre="${id}" aria-label="${h(lignes.slice(1).join(", "))}" ${bulleDe(lignes)}>${iconeEcran("enchanted_book", !gene)}${n && !gene && E[id][1] > 1 ? `<b class="ec-niv">${mc(ROMAINS[n], "#ffffff", true)}</b>` : ""}${n && !gene && !surO ? COCHE : ""}</button>`;
+      }).join("");
+    }
+    return [["inventaire", (i) => i + 9, 27, 84], ["inventaire", (i) => i, 9, 142]].map(([zone, slotDe, nb, y0]) =>
+      Array.from({ length: nb }, (_, i) => casePile(inv, zone, slotDe(i), 8 + (i % 9) * 18, y0 + Math.floor(i / 9) * 18, cible)).join("")).join("");
+  }
+  // Une case de l'inventaire du joueur : l'objet à enchanter (cadre vert) ou un livre choisi (cadre jaune et coche).
+  const COCHE = `<svg class="ec-coche" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 5.2 4.2 7.4 8.2 2.8" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linecap="square"/></svg>`;
+  function casePile(inv, zone, slot, x, y, cible) {
+    const k = zone + ":" + slot, p = (inv[zone] || []).find((q) => q.slot === slot);
+    if (!p) return "";
+    const livre = p.id === "enchanted_book", objet = !!typeDe(p.id);
+    const gene = livre && cible && !enc.choisis.has(k) ? geneCoche(k, p, cible) : null;
+    const actif = livre ? !cible || utile(p, cible) && !gene : objet;
+    const lignes = [nomPile(p), ...enchDe(p).map(([id, n]) => nomNiv(id, n)), ...(p.repare ? ["Passé " + passagesDe(p.repare) + " fois à l’enclume"] : []),
+      ...(livre && cible && !utile(p, cible) ? ["Ne va pas sur " + cible.nom.toLowerCase()] : gene ? [E[gene][0] + " est déjà coché"] : [])];
+    const etat = k === enc.cible ? " cible" : enc.choisis.has(k) ? " choisi" : "";
+    return `<button type="button" class="ec pile${actif ? "" : " eteint"}${etat}" ${pos(x, y)} data-pile="${k}" aria-pressed="${!!etat}" aria-label="${h(lignes.join(", "))}" ${bulleDe(lignes)}>${iconeEcran(TEXTURE_MC[p.id] || p.id, !!(p.ench && p.ench.length))}${p.n > 1 ? `<b class="ec-niv">${mc(String(p.n), "#ffffff", true)}</b>` : ""}${etat === " choisi" ? COCHE : ""}</button>`;
+  }
+  function ecranEnclume(plan, cible) {
+    const e = vueEnc() === "main" && enc.mode === "sur" ? null : plan && plan.etapes.length ? plan.etapes[Math.min(enc.etape, plan.etapes.length - 1)] : null;
+    return `<div class="ecran" role="group" aria-label="Enclume">
+      ${vueEnc() === "main" || e ? "" : `<span ${pos(8, 73)}>${mc("Inventaire", "#404040")}</span>`}
+      <span class="ec-titre" ${pos(60, 6)}>${mc("Réparer et nommer", "#404040")}</span>
+      <img class="ec-champ" ${pos(59, 20)} src="${GUI}sprites/container/anvil/text_field${e ? "" : "_disabled"}.png" alt="">
+      ${hautEcran(e, plan, cible)}${casesBas(cible)}
+    </div>`;
+  }
+  // Une fusion en petit : son numéro, la rangée de cases de l'écran (texture recadrée), son coût et ce qu'on pose.
+  // Un clic la montre dans l'enclume.
+  function rangee(e, plan, i, cible) {
+    const g = e.objet ? cible.t : "enchanted_book";
+    const avant = e.objet ? plan.etapes.slice(0, i).filter((x) => x.objet).flatMap((x) => x.droite) : [];
+    const ic = (x, t, lignes) => `<span class="ec" ${pos(x, 1)} ${bulleDe(lignes)}>${iconeEcran(t, true)}</span>`;
+    return `<li><button type="button" class="rg" data-voir="${i}"${i === enc.etape ? ` aria-current="step"` : ""}><span class="rg-num">${i + 1}</span><span class="rangee">${ic(1, g, e.objet ? lignesObjet(cible, avant) : lignesLivres(e.gauche))}${ic(50, "enchanted_book", lignesLivres(e.droite))}${ic(108, g, e.objet ? lignesObjet(cible, avant.concat(e.droite)) : lignesLivres(e.gauche.concat(e.droite)))}</span>
+      <span class="rg-texte">${mc(e.cout > LIMITE ? "Trop cher !" : niveaux(e.cout), e.cout > LIMITE ? "#ff6060" : "#80ff20", true, "rg-cout")}<small>${h(legende(e, cible))}</small></span></button></li>`;
+  }
+  const ilYa = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "à l’instant" : m < 60 ? "il y a " + m + " min" : "il y a " + Math.round(m / 60) + " h"; };
+  function enclume() {
+    const v = vueEnc();
+    return `<div class="enc-vue enc-${varEnc()}">
+      ${v === "main" ? `<div class="inv enc-objets"><div class="cases">${OBJETS.filter((x) => existe(x.id)).map((x) =>
+        `<button type="button" class="case" data-enc-objet="${x.id}" aria-pressed="${x.id === enc.objet}" aria-label="${h(x.nom)}">${icone(x.t, true)}</button>`).join("")}</div></div>` : ""}
+      <div class="enc-centre" id="encCentre"></div>
+      ${varEnc() === "B" ? `<div class="enc-cote-droit" id="encEtapes"></div>` : ""}
+    </div>`;
+  }
+  function enclumeMaj() {
+    const centre = document.getElementById("encCentre");
+    // Moins de 352 px de large (téléphone étroit) : l'écran et les rangées rétrécissent avec la page.
+    const larg = centre.parentElement.clientWidth;   // .enc-vue : la largeur utile, sans les marges de la page
+    if (larg && larg < 352) { vue.style.setProperty("--s-ecran", String(Math.floor(larg / 176 * 8) / 8)); vue.style.setProperty("--s-rangee", String(Math.floor((larg - 60) / 126 * 8) / 8)); }
+    else { vue.style.removeProperty("--s-ecran"); vue.style.removeProperty("--s-rangee"); }
+    if (!centre) return;
+    for (const b of vue.querySelectorAll("[data-enc-objet]")) b.setAttribute("aria-pressed", String(b.dataset.encObjet === enc.objet));
+    const v = vueEnc(), inv = invJoueur(), { cible, livres } = situation();
+    const plan = cible && livres.length ? planEnclume(cible, livres, LIMITE) || planEnclume(cible, livres, Infinity) : null;
+    const possible = plan && plan.etapes.every((e) => e.cout <= LIMITE);
+    if (plan) enc.etape = Math.min(enc.etape, plan.etapes.length - 1);
+    // Trop cher : ce qui permet quand même de le faire, avec le coût obtenu.
+    const conseils = [];
+    if (plan && !possible) {
+      if (cible.w) { const neuf = planEnclume({ ...cible, w: 0 }, livres, LIMITE); conseils.push({ t: "Repars d’un objet neuf", d: `Déjà passé ${cible.w} fois à l’enclume : chaque passage double le prix.`, c: neuf && neuf.total }); }
+      // Le plus de livres possible sous la limite (en retirant 1, puis 2, puis 3 livres au plus).
+      let mieux = null;
+      for (let r = 1; r <= Math.min(3, livres.length - 1) && !mieux; r++) {
+        const tester = (debut, retires) => {
+          if (retires.length === r) { const p = planEnclume(cible, livres.filter((_, k) => !retires.includes(k)), LIMITE); if (p && (!mieux || p.total < mieux.p.total)) mieux = { p, retires }; return; }
+          for (let k = debut; k < livres.length; k++) tester(k + 1, retires.concat(k));
+        };
+        tester(0, []);
+      }
+      if (mieux) { const ls = mieux.retires.map((k) => livres[k]); conseils.push({ t: ls.length > 1 ? "Laisse de côté les livres " + ls.map((l) => l.nom).join(" et ") : "Laisse le livre " + ls[0].nom + " de côté", d: ls.every((l) => l.k) ? "Un clic les retire." : "Le reste passe.", c: mieux.p.total, k: ls.every((l) => l.k) ? ls.map((l) => l.k).join(" ") : null }); }
+      if (!conseils.length) conseils.push(livres.length > 1 ? { t: "Moins de livres à la fois", d: "Même sans trois d’entre eux, c’est trop cher." } : { t: "Ce livre est trop chargé pour cet objet", d: "Pose-le sur un objet neuf, ou prends un livre moins chargé." });
+    }
+    const unPar = plan && possible ? unParUn(cible, livres) : null;
+    const direct = inv && v !== "main" ? `<p class="enc-direct${inv.direct ? " oui" : ""}"><i></i>${inv.direct ? "En direct" : "Sauvegarde du monde " + ilYa(inv.quand)} · ${h(inv.joueur || "")}${inv.serveur ? " sur " + h(inv.serveur) : ""}</p>` : "";
+    // Les deux temps, avec la couleur de leur cadre dans l'inventaire.
+    const nb = livres.length;
+    const etapeGuide = (cls, pastille, titre, texte, mode) => `<li class="${cls}">${mode ? `<button type="button" data-mode="${mode}" aria-pressed="${enc.mode === mode}">` : "<div>"}<span class="pastille ${pastille}">${pastille === "choisi" ? COCHE : ""}</span><span><b>${titre}</b>${texte}</span>${mode ? "</button>" : "</div>"}</li>`;
+    const deja = Object.keys(enc.sur).filter((id) => enc.sur[id]).map((id) => nomNiv(id, enc.sur[id]));
+    const guide = `<ol class="enc-guide">${v === "main"
+      ? etapeGuide("fait", "cible", "Objet à enchanter", h(cible.nom))
+        + etapeGuide(enc.mode === "sur" ? "encours" : "fait", "deja", "Ce qu’il a déjà", enc.mode === "sur" ? "Clique ses enchantements en bas" : deja.length ? h(deja.join(", ")) : "Rien, il est neuf", "sur")
+        + etapeGuide(enc.mode === "livres" ? "encours" : nb ? "fait" : "", "choisi", "Livres à poser", enc.mode === "livres" && !nb ? "Un ou plusieurs, clique pour cocher" : nb ? nb + (nb > 1 ? " livres cochés" : " livre coché") : "Ensuite", "livres")
+      : etapeGuide(cible ? "fait" : "encours", "cible", "Objet à enchanter", cible ? h(cible.nom) : "Clique dessus dans l’inventaire")
+        + etapeGuide(nb ? "fait" : cible ? "encours" : "", "choisi", "Livres à poser", nb ? nb + (nb > 1 ? " livres cochés" : " livre coché") + ", tu peux en cocher d’autres" : cible ? "Un ou plusieurs, clique pour cocher" : "Ensuite")}</ol>`;
+    const passages = v === "main" && enc.mode === "sur" ? `<div class="enc-passages"><span>Fois où l’objet est déjà passé sur une enclume</span><span class="pw-qte"><button type="button" data-passages="-1" aria-label="Une fois de moins">${ICO.moins}</button><output>${enc.passages}</output><button type="button" data-passages="1" aria-label="Une fois de plus">${ICO.plus}</button></span><small>Chaque passage rend le suivant plus cher. 0 pour un objet sorti de la table d’enchantement.</small></div>` : "";
+    centre.innerHTML = direct + guide + ecranEnclume(plan, cible) + passages;
+    // À droite : le meilleur ordre, de l'objet tel qu'il est à l'objet fini.
+    const droite = document.getElementById("encEtapes");
+    if (droite) {
+      const fin = plan ? lignesObjet(cible, livres) : null;
+      droite.innerHTML = `<h2 class="enc-titre">Le meilleur ordre</h2>` + (!plan
+        ? `<p class="enc-sous">L’ordre de fusion le moins cher s’affiche ici.</p>`
+        : `<p class="enc-sous">Clique une fusion pour la voir dans l’enclume.</p>
+        <ol class="rangees">${plan.etapes.map((e, i) => rangee(e, plan, i, cible)).join("")}</ol>
+        <div class="enc-fin${possible ? "" : " cher"}">${possible
+          ? `<p class="enc-total"><b>${niveaux(plan.total)}</b><span>${unPar && unPar.total > plan.total ? `au lieu de ${unPar.maxi > LIMITE ? "Trop cher !" : niveaux(unPar.total)} un par un` : ""}</span></p>
+            <div class="enc-obtenu"><span class="ec">${iconeEcran(cible.t, true)}</span><span class="bulle-fixe" data-lignes="${h(JSON.stringify(fin))}"></span></div>`
+          : `<p class="enc-total"><b class="rouge">Trop cher !</b><span>Plus de 39 niveaux pour une fusion</span></p>
+            <ul class="enc-conseils">${conseils.map((c) => `<li>${c.k ? `<button type="button" class="conseil" data-retirer="${h(c.k)}">` : `<div class="conseil">`}<b>${h(c.t)}</b><span>${h(c.d)}${c.c ? ` ${niveaux(c.c)} en tout.` : ""}</span>${c.k ? "</button>" : "</div>"}</li>`).join("")}</ul>`}</div>`);
+    }
+    dessinerTextesMc(vue);
+    // L'objet fini : son infobulle du jeu, dessinée.
+    const bf = vue.querySelector(".bulle-fixe");
+    if (bf) chargerPoliceMcBulle().then(() => { if (!bf.isConnected || !glyphesMc) return; const lignes = JSON.parse(bf.dataset.lignes); const cv = dessinerBulleMc(glyphesMc, lignes.map((t, i) => [[t, i ? GRIS : "#55ffff"]])); cv.style.width = cv.width * 2 + "px"; bf.replaceChildren(cv); });
+  }
+  function clicEnclume(e) {
+    const garderFocus = (sel) => { const b = vue.querySelector(sel); if (b) b.focus(); };
+    const o = e.target.closest("[data-enc-objet]");
+    if (o) { if (o.dataset.encObjet !== enc.objet) { enc.objet = o.dataset.encObjet; enc.livres = {}; enc.sur = {}; enc.passages = 0; enc.mode = "sur"; enc.etape = 0; } enclumeMaj(); return true; }
+    const pl = e.target.closest("[data-pile]");
+    if (pl) {
+      const k = pl.dataset.pile, p = pile(k);
+      if (!p) return true;
+      if (p.id === "enchanted_book") {
+        const { cible } = situation();
+        if (enc.choisis.has(k)) enc.choisis.delete(k);
+        else if (cible && (!utile(p, cible) || geneCoche(k, p, cible))) return true;
+        else if (enc.choisis.size >= LIVRES_MAX) { const g = vue.querySelector(".enc-guide li:last-child"); if (g) g.classList.add("plein"); return true; }
+        else enc.choisis.add(k);
+      } else if (typeDe(p.id)) {
+        enc.cible = enc.cible === k ? null : k;
+        const { cible } = situation();
+        if (cible) for (const c of [...enc.choisis]) { const b = pile(c); if (!b || !utile(b, cible) || geneCoche(c, b, cible)) enc.choisis.delete(c); }
+      } else return true;
+      enc.etape = 0; enclumeMaj(); cacherBulleEnc(); garderFocus(`[data-pile="${k}"]`);
+      return true;
+    }
+    const m = e.target.closest("[data-mode]");
+    if (m) { enc.mode = m.dataset.mode; enc.etape = 0; enclumeMaj(); garderFocus(`[data-mode="${enc.mode}"]`); return true; }
+    const l = e.target.closest("[data-livre]");
+    if (l) {
+      const id = l.dataset.livre, t = enc.mode === "sur" ? enc.sur : enc.livres, n = t[id] || 0;
+      if (enc.mode !== "sur" && Object.keys(enc.sur).some((x) => enc.sur[x] && !vontEnsemble(id, x))) return true;
+      // Niveau max d'abord, puis en dessous, puis plus rien. Un enchantement incompatible chasse l'autre.
+      t[id] = n === 0 ? E[id][1] : n - 1;
+      if (t[id]) for (const autre of Object.keys(t)) if (autre !== id && !vontEnsemble(id, autre)) t[autre] = 0;
+      enc.etape = 0; enclumeMaj(); cacherBulleEnc();
+      const b = vue.querySelector(`[data-livre="${id}"]`); if (b) { b.focus(); montrerBulleEnc(b); if (!matchMedia("(hover: hover)").matches) setTimeout(cacherBulleEnc, 1800); }
+      return true;
+    }
+    const p = e.target.closest("[data-passages]");
+    if (p) { enc.passages = Math.min(PASSAGES_MAX, Math.max(0, enc.passages + +p.dataset.passages)); enclumeMaj(); garderFocus(`[data-passages="${p.dataset.passages}"]`); return true; }
+    const voir = e.target.closest("[data-voir]");
+    if (voir) { enc.etape = +voir.dataset.voir; enclumeMaj(); garderFocus(`[data-voir="${enc.etape}"]`); return true; }
+    const r = e.target.closest("[data-retirer]");
+    if (r) { for (const k of r.dataset.retirer.split(" ")) enc.choisis.delete(k); enc.etape = 0; enclumeMaj(); garderFocus(`[data-voir="0"]`); return true; }
+    return false;
+  }
+  // Infobulle du jeu au survol d'une case de l'écran.
+  let bulleEnc = null;
+  function montrerBulleEnc(c) {
+    if (!glyphesMc || !c.dataset.bulle) return;
+    const lignes = JSON.parse(c.dataset.bulle);
+    if (!bulleEnc) { bulleEnc = document.createElement("div"); bulleEnc.className = "bulle-enc"; document.body.append(bulleEnc); }
+    const cv = dessinerBulleMc(glyphesMc, lignes.map((t, i) => [[t, i ? (/^(Ne va pas|Passé )/.test(t) ? GRIS_FONCE : GRIS) : t === "Livre enchanté" ? "#ffff55" : "#55ffff"]]));
+    cv.style.width = cv.width * 2 + "px";
+    bulleEnc.replaceChildren(cv); bulleEnc.hidden = false;
+    const r = c.getBoundingClientRect();
+    bulleEnc.style.left = Math.min(innerWidth - cv.width * 2 - 8, r.right + 8) + "px";
+    bulleEnc.style.top = Math.max(8, r.top - 16) + "px";
+  }
+  const cacherBulleEnc = () => { if (bulleEnc) bulleEnc.hidden = true; };
+  if (matchMedia("(hover: hover)").matches) {
+    vue.addEventListener("pointerover", (e) => { if (vue.dataset.vue !== "enclume") return; const c = e.target.closest("[data-bulle]"); if (c) montrerBulleEnc(c); else cacherBulleEnc(); });
+    vue.addEventListener("pointerleave", cacherBulleEnc);
+  }
+  addEventListener("hashchange", cacherBulleEnc);
+  let tailleEnc = 0;
+  addEventListener("resize", () => { cancelAnimationFrame(tailleEnc); tailleEnc = requestAnimationFrame(() => { if (vue.dataset.vue === "enclume") enclumeMaj(); }); });
+
+  // Tous les enchantements et leur niveau maximal, par ordre alphabétique.
+  function tousEnchantements() {
+    const ids = Object.keys(E).filter((id) => existe(id) && E[id][1] > 1).sort((a, b) => E[a][0].localeCompare(E[b][0], "fr"));
+    return `<section class="tous"><h2>Tous les enchantements</h2><ul>${ids.map((id) =>
+      `<li${MALEDICTIONS.includes(id) ? ' class="malediction"' : ""}><span>${h(E[id][0])}</span><b>${ROMAINS[E[id][1]]}</b></li>`).join("")}</ul></section>`;
   }
 
   // ---------- Palworld ----------
@@ -1165,8 +1624,8 @@
     fetch(window.PW_DONNEES || "/utilitaire/palworld.json").then((r) => r.json()).then((d) => { PW = d; afficher(); }).catch(() => { PW = false; afficher(); });
   }
 
-  const VUES = jeu === "palworld" ? { pals, elevage, recettes, carte } : { enchantements, objets, nourriture, minerais, potions, nether };
-  const TITRES = { enchantements: "Enchantements", objets: "Objets", nourriture: "Nourriture", minerais: "Minerais", potions: "Potions", nether: "Nether", pals: "Pals", elevage: "Élevage", recettes: "Recettes", carte: "Carte" };
+  const VUES = jeu === "palworld" ? { pals, elevage, recettes, carte } : { enchantements, enclume, objets, nourriture, minerais, potions, nether };
+  const TITRES = { enchantements: "Enchantements", enclume: "Enclume", objets: "Objets", nourriture: "Nourriture", minerais: "Minerais", potions: "Potions", nether: "Nether", pals: "Pals", elevage: "Élevage", recettes: "Recettes", carte: "Carte" };
   const appli = document.documentElement.classList.contains("dans-appli");
   // Icône officielle de Palworld (Steam, la même que app/ui/jeux/palworld.png), en webp 64 px :
   // le jeu n'a pas de logo carré, seulement son logo écrit.
@@ -1184,6 +1643,8 @@
     version = e.target.value; memoire.ecrire("cloudex-utilitaire-version", version);
     if (!OBJETS.some((x) => x.id === choix.enchantements && existe(x.id))) choix.enchantements = "epee";
     if (!existe(choix.objets)) choix.objets = "totem";
+    if (!existe(enc.objet)) { enc.objet = "epee"; enc.livres = {}; enc.sur = {}; }
+    enc.cible = null; enc.choisis.clear();
     afficher();
   });
   const lireAdresse = () => location.hash.slice(1).split("/").map((x) => { try { return decodeURIComponent(x); } catch (e) { return ""; } });
@@ -1197,6 +1658,7 @@
     montre = objet;
     if (choix[v]) poserBulle(objet);
     if (PW) ({ pals: grillePals, elevage: elevageMaj, recettes: listeObjetsMaj, carte: carteMaj })[v]?.();
+    if (v === "enclume") enclumeMaj();
     for (const a of document.querySelectorAll(".onglets a")) a.toggleAttribute("aria-current", a.getAttribute("href") === "#" + v);
   }
   addEventListener("hashchange", () => {
@@ -1213,6 +1675,7 @@
   });
   vue.addEventListener("click", (e) => {
     if (jeu === "palworld") return clicPalworld(e);
+    if (vue.dataset.vue === "enclume") return clicEnclume(e);
     const c = e.target.closest("[data-objet]");
     if (!c) return;
     objet = choix[vue.dataset.vue] = c.dataset.objet;
@@ -1289,7 +1752,9 @@
     if (inp.id === "pwCombien" && (e.key === "ArrowUp" || e.key === "ArrowDown")) { e.preventDefault(); combienMaj((pw.combien | 0) + (e.key === "ArrowUp" ? 1 : -1)); }
   });
   vue.addEventListener("focusin", (e) => { if (e.target.getAttribute && e.target.getAttribute("role") === "combobox") suggerer(e.target); });
-  vue.addEventListener("change", (e) => { if (e.target.id === "pwCombien") e.target.value = pw.combien; });
+  vue.addEventListener("change", (e) => {
+    if (e.target.id === "pwCombien") e.target.value = pw.combien;
+  });
   vue.addEventListener("focusout", (e) => { if (e.target.getAttribute && e.target.getAttribute("role") === "combobox") fermerSuggestions(e.target); });
   // Un clic dans la liste ne doit pas d'abord retirer le focus du champ (qui fermerait la liste).
   vue.addEventListener("mousedown", (e) => { if (e.target.closest(".pw-suggestions")) e.preventDefault(); });
@@ -1305,7 +1770,14 @@
   // quelques secondes plus tard, comme sur la page d'un serveur.
   document.addEventListener("error", (e) => {
     const img = e.target;
-    if (!(img instanceof HTMLImageElement) || !img.src.includes("/api/")) return;
+    if (!(img instanceof HTMLImageElement)) return;
+    // Inventaire du joueur : un bloc (bûche, torche…) n'a pas de texture d'objet, on prend celle du bloc.
+    if (img.closest(".ec.pile")) {
+      if (img.src.includes("/textures/item/")) img.src = img.src.replace("/textures/item/", "/textures/block/");
+      else img.parentNode.style.visibility = "hidden";
+      return;
+    }
+    if (!img.src.includes("/api/")) return;
     const n = +(img.dataset.essais || 0);
     if (n >= 2) return;
     img.dataset.essais = n + 1;
