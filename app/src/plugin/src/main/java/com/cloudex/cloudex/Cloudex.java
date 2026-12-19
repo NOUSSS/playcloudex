@@ -71,6 +71,7 @@ public final class Cloudex extends JavaPlugin implements Listener {
     final Map<String, Long> entres = new ConcurrentHashMap<>();
     static final long MEMOIRE_ENTREES = 7L * 24 * 3600 * 1000;
     String worker, code, serveur, nom, site;
+    Fermes fermes;
 
     @Override
     public void onEnable() {
@@ -81,9 +82,20 @@ public final class Cloudex extends JavaPlugin implements Listener {
         site = System.getenv("CLOUDEX_SITE");
         getServer().getPluginManager().registerEvents(this, this);
         if (pret()) getLogger().info("Repères de « " + nom + " » disponibles en jeu (/reperes).");
+        if (pret()) { fermes = new Fermes(this); fermes.demarrer(); }
         // L'appli attend cette ligne avant d'ouvrir le serveur à Internet (connexion directe).
         if (pret()) getLogger().info("Garde de la connexion directe active.");
         else getLogger().info("Lancé sans l'appli Cloudex : /reperes ne sait pas où lire les repères.");
+    }
+
+    @Override
+    public void onDisable() {
+        if (fermes != null) fermes.arreter();
+    }
+
+    // Une liste de repères à jour (réponse du Worker) : les fermes la suivent.
+    void reperesChanges(JsonObject r) {
+        if (fermes != null && r != null && r.has("reperes")) getServer().getScheduler().runTask(this, () -> fermes.lire(r));
     }
 
     boolean pret() {
@@ -175,6 +187,7 @@ public final class Cloudex extends JavaPlugin implements Listener {
         demander("POST", corps).whenComplete((r, erreur) -> {
             if (erreur != null) getLogger().warning("Repère pas noté : " + erreur);
             if (erreur != null || r == null || !vrai(r, "ok")) { refus(joueur, r); return; }
+            reperesChanges(r);
             // Le Worker ajoute à la fin : le dernier de ce nom et de cette place est le nôtre.
             JsonObject note = null;
             for (JsonElement e : tableau(r, "reperes"))
@@ -209,6 +222,7 @@ public final class Cloudex extends JavaPlugin implements Listener {
         }).whenComplete((r, erreur) -> {
             if (erreur != null) getLogger().warning("Icône pas changée : " + erreur);
             if (erreur != null || r == null || !vrai(r, "ok")) { refus(joueur, r); return; }
+            reperesChanges(r);
             JsonObject o = r.getAsJsonObject("_repere");
             joueur.sendMessage(Component.text().append(cloudex()).append(sansIcones(joueur) ? Component.empty() : icone(type).append(Component.text(" "))).append(Component.text(texte(o, "nom"), NamedTextColor.YELLOW))
                 .append(Component.text(" : " + NOMS_TYPES.get(type).toLowerCase() + ".")).build());
