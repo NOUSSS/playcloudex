@@ -352,7 +352,11 @@
   .enc-nav button { width: 40px; height: 40px; display: grid; place-items: center; background: var(--tableau); border: 2px solid var(--filet); border-radius: 6px; color: var(--texte); cursor: pointer; } .enc-nav button:disabled { opacity: .35; cursor: default; }
   .enc-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; color: var(--texte-2); font-weight: 500; } .enc-total b { color: var(--texte); font: 800 24px/30px var(--dymo); font-stretch: 110%; } .enc-total b.rouge { color: #ff6060; }
   .enc-total span { color: var(--texte-2); }
-  .enc-passages { display: flex; align-items: center; gap: 12px; color: var(--texte-2); font-weight: 600; }
+  .enc-passages { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; color: var(--texte); font-weight: 600; max-width: calc(176px * var(--s)); } .enc-passages small { flex-basis: 100%; color: var(--texte-3); font-size: 13px; font-weight: 500; }
+  .enc-modes { display: flex; gap: calc(var(--s) * 2px); width: calc(176px * var(--s)); }
+  .mc-bouton { flex: 1; height: calc(20px * var(--s)); padding: 0; display: grid; place-items: center; border: 0; background: url("https://assets.mcasset.cloud/26.2/assets/minecraft/textures/gui/sprites/widget/button.png") center / 100% 100%; image-rendering: pixelated; cursor: pointer; font-size: calc(var(--s) * 1px); }
+  .mc-bouton:hover, .mc-bouton[aria-selected="true"] { background-image: url("https://assets.mcasset.cloud/26.2/assets/minecraft/textures/gui/sprites/widget/button_highlighted.png"); }
+  .ec.gene { cursor: not-allowed; }
   .pw-qte output { min-width: 28px; text-align: center; font: 800 15px/20px var(--dymo); }
   .enc-cote-droit { --s: 2; flex: 1 1 260px; }
   .rangees { margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -769,7 +773,7 @@
   const LIMITE = 39, PASSAGES_MAX = 6;
   const coutLivre = (id) => Math.max(1, Math.floor(E[id][2] / 2));
   const penalite = (w) => (1 << w) - 1;
-  const enc = { objet: "epee", livres: {}, passages: 0 };
+  const enc = { objet: "epee", livres: {}, sur: {}, passages: 0, mode: "livres" };
   const encPossibles = (o) => SUR[o].split(" ").filter((id) => existe(id) && !MALEDICTIONS.includes(id));
   // Niveau obtenu sur l'objet quand le livre (id, n) y est posé.
   const niveauFinal = (id, n, sur) => !sur[id] ? n : sur[id] === n && n < E[id][1] ? n + 1 : Math.max(n, sur[id]);
@@ -828,10 +832,15 @@
   // jeu) : cases et textes posés aux coordonnées du jeu. Les livres de l'objet choisi remplissent
   // l'inventaire de l'écran ; un clic change leur niveau (max, puis en dessous, puis plus de livre).
   // Variantes du prototype : ?enclume=A (une fusion à la fois) ou B (toutes les fusions à côté).
-  const VARIANTE_ENC = /^[AB]$/.test(params.get("enclume") || "") ? params.get("enclume") : "B";
+  // Variante du prototype : ?enclume=A|B, ou window.varianteEnclume (bascule de l'artefact de démonstration).
+  const varEnc = () => window.varianteEnclume || (/^[AB]$/.test(params.get("enclume") || "") ? params.get("enclume") : "B");
   const GUI = TEX + "gui/";
+  const TEXTURE_MC = { crossbow: "crossbow_standby" };
   const enc2 = { etape: 0 };
-  const livresChoisis = () => encPossibles(enc.objet).filter((id) => enc.livres[id]).map((id) => ({ id, n: enc.livres[id] }));
+  const livresChoisis = () => encPossibles(enc.objet).filter((id) => enc.livres[id] && !bloque(id)).map((id) => ({ id, n: enc.livres[id] }));
+  const surChoisis = () => Object.fromEntries(encPossibles(enc.objet).filter((id) => enc.sur[id]).map((id) => [id, enc.sur[id]]));
+  // Un livre qui ne va pas avec un enchantement déjà sur l'objet : l'enclume ne le poserait pas.
+  const bloque = (id) => Object.keys(surChoisis()).find((x) => !vontEnsemble(id, x)) || null;
   const nomNiv = (id, n) => E[id][0] + (E[id][1] > 1 ? " " + ROMAINS[n] : "");
   const niveaux = (n) => n + (n > 1 ? " niveaux" : " niveau");
   const pos = (x, y) => `style="--x:${x};--y:${y}"`;
@@ -864,11 +873,25 @@
     if (!quoi) return `<span class="ec vide" ${pos(x, y)}></span>`;
     return `<span class="ec" ${pos(x, y)} data-bulle="${h(JSON.stringify(info))}">${iconeEcran(quoi, true)}</span>`;
   }
-  const objetEnc = () => OBJETS.find((x) => x.id === enc.objet);
-  const infoGroupe = (objet, groupe) => [objet ? objetEnc().nom : "Livre enchanté", ...groupe.map((l) => nomNiv(l.id, l.n))];
+  const objetEnc = () => { const o = OBJETS.find((x) => x.id === enc.objet); return enc.mien ? { ...o, t: enc.mien.t, nom: enc.mien.nom || o.nom } : o; };
+  // Objets enchantables du joueur (sauvegarde du monde), dans la barre d'objets de l'écran : un clic
+  // reprend l'objet, ses enchantements et ses passages (le jeu garde repair_cost = 2^passages − 1).
+  // Source : window.objetsEnclume [{ id: "netherite_sword", ench: [["sharpness", 5]], repare: 3 }].
+  const TYPE_OBJET = [[/_helmet$|^turtle_helmet$/, "casque"], [/_chestplate$/, "plastron"], [/_leggings$/, "jambieres"], [/_boots$/, "bottes"], [/^elytra$/, "elytres"],
+    [/_sword$/, "epee"], [/_spear$/, "lance"], [/^mace$/, "masse"], [/^bow$/, "arc"], [/^crossbow$/, "arbalete"], [/^trident$/, "trident"],
+    [/_pickaxe$/, "pioche"], [/_axe$/, "hache"], [/_shovel$/, "pelle"], [/_hoe$/, "houe"], [/^fishing_rod$/, "canne"], [/^shears$/, "cisailles"]];
+  const typeDe = (id) => (TYPE_OBJET.find(([re]) => re.test(id)) || [])[1] || null;
+  const mesObjets = () => (window.objetsEnclume || []).filter((o) => typeDe(o.id) && existe(typeDe(o.id))).slice(0, 9);
+  const passagesDe = (repare) => Math.min(PASSAGES_MAX, Math.round(Math.log2((repare | 0) + 1)));
+  const infoGroupe = (objet, groupe) => {
+    if (!objet) return ["Livre enchanté", ...groupe.map((l) => nomNiv(l.id, l.n))];
+    const t = { ...surChoisis() };
+    for (const l of groupe) t[l.id] = niveauFinal(l.id, l.n, t);
+    return [objetEnc().nom, ...Object.entries(t).map(([id, n]) => nomNiv(id, n))];
+  };
   // Cases du haut (gauche + droite → résultat), nom et coût, pour une fusion.
   function hautEcran(e, tout) {
-    if (!e) return caseEcran(27, 47, objetEnc().t, [objetEnc().nom]) + caseEcran(76, 47) + caseEcran(134, 47);
+    if (!e) return caseEcran(27, 47, objetEnc().t, infoGroupe(true, [])) + caseEcran(76, 47) + caseEcran(134, 47);
     const gauche = e.objet ? objetEnc().t : "enchanted_book";
     const avant = e.objet ? tout.etapes.slice(0, tout.etapes.indexOf(e)).filter((x) => x.objet).flatMap((x) => x.droite) : [];
     return caseEcran(27, 47, gauche, infoGroupe(e.objet, e.objet ? avant : e.gauche))
@@ -882,15 +905,18 @@
     const cases = Array.from({ length: 27 }, (_, i) => {
       const id = livres[i], x = 8 + (i % 9) * 18, y = 84 + Math.floor(i / 9) * 18;
       if (!id) return `<span class="ec vide" ${pos(x, y)}></span>`;
-      const n = enc.livres[id] || 0;
-      return `<button type="button" class="ec livre${n ? "" : " eteint"}" ${pos(x, y)} data-livre="${id}" aria-label="${h(E[id][0])}${n ? " " + ROMAINS[n] : ", pas choisi"}" data-bulle="${h(JSON.stringify(["Livre enchanté", n ? nomNiv(id, n) : E[id][0] + " (pas choisi)"]))}">${iconeEcran("enchanted_book", !!n)}${n && E[id][1] > 1 ? `<b class="ec-niv">${mc(ROMAINS[n], "#ffffff", true)}</b>` : ""}</button>`;
+      const surObjet = enc.mode === "sur", n = (surObjet ? enc.sur : enc.livres)[id] || 0, gene = !surObjet && bloque(id);
+      const bulle = gene ? ["Livre enchanté", E[id][0], "Ne va pas avec " + E[gene][0]] : ["Livre enchanté", n ? nomNiv(id, n) : E[id][0] + (surObjet ? " (pas dessus)" : " (pas choisi)")];
+      return `<button type="button" class="ec livre${n && !gene ? "" : " eteint"}${gene ? " gene" : ""}" ${pos(x, y)} data-livre="${id}" aria-label="${h(E[id][0])}${n ? " " + ROMAINS[n] : ", pas choisi"}" data-bulle="${h(JSON.stringify(bulle))}">${iconeEcran("enchanted_book", !!n && !gene)}${n && !gene && E[id][1] > 1 ? `<b class="ec-niv">${mc(ROMAINS[n], "#ffffff", true)}</b>` : ""}</button>`;
     }).join("");
-    const e = plan && plan.etapes.length ? (VARIANTE_ENC === "A" ? plan.etapes[Math.min(enc2.etape, plan.etapes.length - 1)] : plan.etapes[plan.etapes.length - 1]) : null;
+    const e = enc.mode === "sur" ? null : plan && plan.etapes.length ? (varEnc() === "A" ? plan.etapes[Math.min(enc2.etape, plan.etapes.length - 1)] : plan.etapes[plan.etapes.length - 1]) : null;
     return `<div class="ecran" role="group" aria-label="Enclume">
       <span class="ec-titre" ${pos(60, 6)}>${mc("Réparer et nommer", "#404040")}</span>
       <img class="ec-champ" ${pos(59, 20)} src="${GUI}sprites/container/anvil/text_field${e ? "" : "_disabled"}.png" alt="">
       ${hautEcran(e, plan)}${cases}
-      <span class="ec-titre" ${pos(8, 73)}>${mc("Livres", "#404040")}</span>
+      ${Array.from({ length: 9 }, (_, i) => { const o = mesObjets()[i], x = 8 + i * 18; if (!o) return ""; const t = typeDe(o.id);
+        const info = [o.nom || OBJETS.find((q) => q.id === t).nom, ...(o.ench || []).filter(([id]) => E[id]).map(([id, n]) => nomNiv(id, n)), "Passé " + passagesDe(o.repare) + " fois à l’enclume"];
+        return `<button type="button" class="ec livre" ${pos(x, 142)} data-mien="${i}" aria-label="${h(info.join(", "))}" data-bulle="${h(JSON.stringify(info))}">${iconeEcran(TEXTURE_MC[o.id] || o.id, !!(o.ench && o.ench.length))}</button>`; }).join("")}
     </div>`;
   }
   // Une fusion en petit : la rangée de cases de l'écran (texture recadrée) et son coût.
@@ -904,11 +930,11 @@
       <span class="rg-texte">${mc(e.cout > LIMITE ? "Trop cher !" : niveaux(e.cout), e.cout > LIMITE ? "#ff6060" : "#80ff20", true, "rg-cout")}<small>${h(legende(e))}</small></span></li>`;
   }
   function enclume() {
-    return `<div class="enc-vue enc-${VARIANTE_ENC}">
+    return `<div class="enc-vue enc-${varEnc()}">
       <div class="inv enc-objets"><div class="cases">${OBJETS.filter((x) => existe(x.id)).map((x) =>
         `<button type="button" class="case" data-enc-objet="${x.id}" aria-pressed="${x.id === enc.objet}" aria-label="${h(x.nom)}">${icone(x.t, true)}</button>`).join("")}</div></div>
       <div class="enc-centre" id="encCentre"></div>
-      ${VARIANTE_ENC === "B" ? `<div class="enc-cote-droit" id="encEtapes"></div>` : ""}
+      ${varEnc() === "B" ? `<div class="enc-cote-droit" id="encEtapes"></div>` : ""}
     </div>`;
   }
   function enclumeMaj() {
@@ -916,35 +942,47 @@
     if (!centre) return;
     for (const b of vue.querySelectorAll("[data-enc-objet]")) b.setAttribute("aria-pressed", String(b.dataset.encObjet === enc.objet));
     const livres = livresChoisis();
-    const plan = livres.length ? planEnclume({}, livres, enc.passages, false, LIMITE) || planEnclume({}, livres, enc.passages, false, Infinity) : null;
+    const sur = surChoisis();
+    const plan = livres.length ? planEnclume(sur, livres, enc.passages, false, LIMITE) || planEnclume(sur, livres, enc.passages, false, Infinity) : null;
     const possible = plan && plan.etapes.every((e) => e.cout <= LIMITE);
     if (plan) enc2.etape = Math.min(enc2.etape, plan.etapes.length - 1);
     // Conseils : au plus deux, courts.
     const conseils = [];
-    if (plan && possible) { const n = unParUn({}, livres, enc.passages, false); if (n.maxi > LIMITE) conseils.push("Livres posés un par un : Trop cher !"); else if (n.total > plan.total) conseils.push(`Un par un : ${niveaux(n.total)}`); }
+    if (plan && possible) { const n = unParUn(sur, livres, enc.passages, false); if (n.maxi > LIMITE) conseils.push("Livres posés un par un : Trop cher !"); else if (n.total > plan.total) conseils.push(`Un par un : ${niveaux(n.total)}`); }
     if (plan && !possible) {
-      const sans = livres.map((l, i) => ({ l, p: planEnclume({}, livres.filter((_, k) => k !== i), enc.passages, false, LIMITE) })).filter((x) => x.p).sort((a, b) => a.p.total - b.p.total)[0];
-      if (enc.passages && planEnclume({}, livres, 0, false, LIMITE)) conseils.push("Passe sur un objet neuf");
+      const sans = livres.map((l, i) => ({ l, p: planEnclume(sur, livres.filter((_, k) => k !== i), enc.passages, false, LIMITE) })).filter((x) => x.p).sort((a, b) => a.p.total - b.p.total)[0];
+      if (enc.passages && planEnclume(sur, livres, 0, false, LIMITE)) conseils.push("Passe sur un objet neuf");
       if (sans) conseils.push(`Ou retire ${nomNiv(sans.l.id, sans.l.n)}`);
     }
-    const passages = `<div class="enc-passages"><span>Objet déjà passé à l’enclume</span><span class="pw-qte"><button type="button" data-passages="-1" aria-label="Une fois de moins">${ICO.moins}</button><output>${enc.passages}</output><button type="button" data-passages="1" aria-label="Une fois de plus">${ICO.plus}</button></span></div>`;
-    const total = plan ? `<p class="enc-total">${possible ? `<b>${niveaux(plan.total)}</b> en ${plan.etapes.length} fusion${plan.etapes.length > 1 ? "s" : ""}` : `<b class="rouge">Trop cher !</b>`}${conseils.map((c) => `<span>${h(c)}</span>`).join("")}</p>` : `<p class="enc-total"><span>Clique sur les livres à poser.</span></p>`;
-    const nav = VARIANTE_ENC === "A" && plan && plan.etapes.length > 1 ? `<div class="enc-nav"><button type="button" data-etape="-1" aria-label="Fusion d’avant"${enc2.etape ? "" : " disabled"}>${ICO.retour}</button><span>Fusion ${enc2.etape + 1} sur ${plan.etapes.length}</span><button type="button" data-etape="1" aria-label="Fusion suivante"${enc2.etape < plan.etapes.length - 1 ? "" : " disabled"}>${ICO.chevron}</button></div>` : "";
-    const etape = plan && plan.etapes.length ? plan.etapes[VARIANTE_ENC === "A" ? enc2.etape : plan.etapes.length - 1] : null;
-    centre.innerHTML = ecranEnclume(plan) + (VARIANTE_ENC === "A" && etape ? `<p class="enc-legende">${h(legende(etape))}</p>` : "") + nav + total + passages;
+    const passages = enc.mode !== "sur" ? "" : `<div class="enc-passages"><span>Fois où l’objet est déjà passé sur une enclume</span><span class="pw-qte"><button type="button" data-passages="-1" aria-label="Une fois de moins">${ICO.moins}</button><output>${enc.passages}</output><button type="button" data-passages="1" aria-label="Une fois de plus">${ICO.plus}</button></span><small>Chaque passage rend le suivant plus cher. 0 pour un objet sorti de la table d’enchantement.</small></div>`;
+    const modes = `<div class="enc-modes" role="tablist">${[["sur", "Déjà dessus"], ["livres", "Livres à poser"]].map(([m, t]) => `<button type="button" role="tab" class="mc-bouton" data-mode="${m}" aria-selected="${enc.mode === m}">${mc(t, enc.mode === m ? "#ffffa0" : "#e0e0e0", true)}</button>`).join("")}</div>`;
+    const total = enc.mode === "sur" ? "" : plan ? `<p class="enc-total">${possible ? `<b>${niveaux(plan.total)}</b> en ${plan.etapes.length} fusion${plan.etapes.length > 1 ? "s" : ""}` : `<b class="rouge">Trop cher !</b>`}${conseils.map((c) => `<span>${h(c)}</span>`).join("")}</p>` : `<p class="enc-total"><span>${mesObjets().length ? "Prends un objet dans ta barre (en bas) ou à gauche, puis clique sur les livres." : "Choisis l’objet à gauche, puis clique sur les livres."}</span></p>`;
+    const nav = varEnc() === "A" && plan && plan.etapes.length > 1 ? `<div class="enc-nav"><button type="button" data-etape="-1" aria-label="Fusion d’avant"${enc2.etape ? "" : " disabled"}>${ICO.retour}</button><span>Fusion ${enc2.etape + 1} sur ${plan.etapes.length}</span><button type="button" data-etape="1" aria-label="Fusion suivante"${enc2.etape < plan.etapes.length - 1 ? "" : " disabled"}>${ICO.chevron}</button></div>` : "";
+    const etape = plan && plan.etapes.length ? plan.etapes[varEnc() === "A" ? enc2.etape : plan.etapes.length - 1] : null;
+    centre.innerHTML = modes + ecranEnclume(plan) + (varEnc() === "A" && etape ? `<p class="enc-legende">${h(legende(etape))}</p>` : "") + nav + total + passages;
     const droite = document.getElementById("encEtapes");
     if (droite) droite.innerHTML = plan ? `<ol class="rangees">${plan.etapes.map((e, i) => rangee(e, plan, i)).join("")}</ol>` : "";
     dessinerTextesMc(vue);
   }
   function clicEnclume(e) {
     const o = e.target.closest("[data-enc-objet]");
-    if (o) { if (o.dataset.encObjet !== enc.objet) { enc.objet = o.dataset.encObjet; enc.livres = {}; enc2.etape = 0; } enclumeMaj(); return true; }
+    if (o) { if (o.dataset.encObjet !== enc.objet) { enc.objet = o.dataset.encObjet; enc.mien = null; enc.livres = {}; enc.sur = {}; enc.passages = 0; enc.mode = "sur"; enc2.etape = 0; } enclumeMaj(); return true; }
+    const mien = e.target.closest("[data-mien]");
+    if (mien) {
+      const o = mesObjets()[+mien.dataset.mien];
+      enc.objet = typeDe(o.id); enc.mien = { t: TEXTURE_MC[o.id] || o.id, nom: o.nom }; enc.sur = {}; enc.livres = {}; enc.passages = passagesDe(o.repare); enc2.etape = 0;
+      for (const [id, n] of o.ench || []) if (encPossibles(enc.objet).includes(id)) enc.sur[id] = n;
+      enc.mode = "livres"; enclumeMaj(); return true;
+    }
+    const m = e.target.closest("[data-mode]");
+    if (m) { enc.mode = m.dataset.mode; enc2.etape = 0; enclumeMaj(); vue.querySelector(`[data-mode="${enc.mode}"]`).focus(); return true; }
     const l = e.target.closest("[data-livre]");
     if (l) {
-      const id = l.dataset.livre, n = enc.livres[id] || 0;
-      // Niveau max d'abord, puis en dessous, puis plus de livre. Un livre incompatible chasse l'autre.
-      enc.livres[id] = n === 0 ? E[id][1] : n - 1;
-      if (enc.livres[id]) for (const autre of Object.keys(enc.livres)) if (autre !== id && !vontEnsemble(id, autre)) enc.livres[autre] = 0;
+      const id = l.dataset.livre, t = enc.mode === "sur" ? enc.sur : enc.livres, n = t[id] || 0;
+      if (enc.mode !== "sur" && bloque(id)) return true;
+      // Niveau max d'abord, puis en dessous, puis plus rien. Un enchantement incompatible chasse l'autre.
+      t[id] = n === 0 ? E[id][1] : n - 1;
+      if (t[id]) for (const autre of Object.keys(t)) if (autre !== id && !vontEnsemble(id, autre)) t[autre] = 0;
       enc2.etape = 0; enclumeMaj(); cacherBulleEnc();
       const b = vue.querySelector(`[data-livre="${id}"]`); if (b) { b.focus(); montrerBulleEnc(b); if (!matchMedia("(hover: hover)").matches) setTimeout(cacherBulleEnc, 1800); }
       return true;
@@ -1477,7 +1515,7 @@
     version = e.target.value; memoire.ecrire("cloudex-utilitaire-version", version);
     if (!OBJETS.some((x) => x.id === choix.enchantements && existe(x.id))) choix.enchantements = "epee";
     if (!existe(choix.objets)) choix.objets = "totem";
-    if (!existe(enc.objet)) { enc.objet = "epee"; enc.livres = {}; }
+    if (!existe(enc.objet)) { enc.objet = "epee"; enc.livres = {}; enc.sur = {}; }
     afficher();
   });
   const lireAdresse = () => location.hash.slice(1).split("/").map((x) => { try { return decodeURIComponent(x); } catch (e) { return ""; } });
