@@ -11,3 +11,10 @@ commands:
   repere:
     description: Note un repère là où tu es.
     usage: /repere ajouter <nom>
+  cloudex-direct:
+    description: "Réservé à l'appli Cloudex (console) : bascule des joueurs vers la connexion directe."
+    usage: "/cloudex-direct <ip> <port> | fin"
+    permission: cloudex.direct
+permissions:
+  cloudex.direct:
+    default: op

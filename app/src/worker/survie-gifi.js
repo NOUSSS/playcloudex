@@ -638,8 +638,9 @@ const memeHote = (a, b) => String(a || "").toLowerCase().replace(/\.$/, "") === 
 
 // Connexion directe (15/12/2026) : quand le PC de l'hôte reçoit lui-même les joueurs (port ouvert sur
 // sa box par UPnP, vérifié d'ici), le SRV Java vise j-<nom> = l'IP de sa box, au port ouvert, avec
-// un TTL d'une minute ; le relais reste branché en secours. Bedrock et Palworld n'ont pas de SRV :
-// ils tapent <nom>, qui sert aussi la page du serveur (VPS), et restent sur le relais.
+// un TTL d'une minute ; le relais reste branché en secours. Palworld : <nom> lui-même devient une A
+// vers la box. Le SRV et le CNAME du relais ont aussi un TTL d'une minute (18/12/2026) : sinon les PC
+// gardaient l'ancien chemin jusqu'à 5 minutes après le passage au direct.
 const nomDirect = (nom) => "j-" + nom;
 const TTL_DIRECT = 60;
 
@@ -725,12 +726,12 @@ async function synchroDns(env, id, direct) {
   } else if (t.java && !palworld) {
     const c = await cibleSrv(env, t.java);
     voulues.push({ type: "SRV", name: "_minecraft._tcp." + nom, data: { priority: 0, weight: 5, port: c.port, target: c.hote },
-      pareil: (e) => e.data && e.data.port === c.port && memeHote(e.data.target, c.hote) });
+      ttl: TTL_DIRECT, pareil: (e) => e.data && e.data.port === c.port && memeHote(e.data.target, c.hote) && e.ttl === TTL_DIRECT });
   }
   const cname = t.bedrock || t.java;
   if (!(direct && palworld))
-    voulues.push({ type: "CNAME", name: nom, content: cname.hote, proxied: false,
-      pareil: (e) => memeHote(e.content, cname.hote) && !e.proxied });
+    voulues.push({ type: "CNAME", name: nom, content: cname.hote, proxied: false, ttl: TTL_DIRECT,
+      pareil: (e) => memeHote(e.content, cname.hote) && !e.proxied && e.ttl === TTL_DIRECT });
 
   let ecrites = 0;
   // Rien d'écrit si l'un des noms est pris : l'adresse de la box ne reste jamais seule.

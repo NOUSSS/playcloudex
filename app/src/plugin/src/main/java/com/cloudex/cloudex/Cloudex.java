@@ -7,6 +7,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.net.Inet6Address;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -32,11 +34,13 @@ import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 // Les repères du serveur (notés dans l'appli ou sur le site) dans le jeu : /reperes les liste dans
@@ -88,6 +92,7 @@ public final class Cloudex extends JavaPlugin implements Listener {
 
     @Override
     public boolean onCommand(CommandSender qui, Command commande, String alias, String[] args) {
+        if (commande.getName().equals("cloudex-direct")) { commandeDirect(qui, args); return true; }
         if (!pret()) { qui.sendMessage(cloudex().append(gris("Repères indisponibles : le serveur n'a pas été lancé par l'appli."))); return true; }
         if (commande.getName().equals("reperes") || args.length == 0) { lister(qui); return true; }
         if (!(qui instanceof Player joueur)) { qui.sendMessage(gris("Seul un joueur peut noter un repère.")); return true; }
@@ -215,6 +220,81 @@ public final class Cloudex extends JavaPlugin implements Listener {
         getLogger().warning("Repère pas noté : " + (r == null ? "pas de réponse du Worker" : r));
         qui.sendMessage(cloudex().append(gris(e.equals("trop") ? "Déjà 200 repères : efface-en un sur le site d'abord."
             : "Repère pas noté pour l'instant, réessaie dans un moment.")));
+    }
+
+    // ---------- bascule vers la connexion directe (18/12/2026) ----------
+    //
+    // Le direct s'active quelques secondes après le démarrage : les joueurs déjà entrés par le relais,
+    // ou qui y arrivent encore (adresse gardée en mémoire par leur PC), y resteraient toute la partie,
+    // avec le détour. L'appli tape « cloudex-direct <ip> <port> » dans la console quand le Worker a vu
+    // le serveur joignable à cette adresse (« cloudex-direct fin » quand ce n'est plus le cas) ; le
+    // plugin les transfère alors (transfert de Minecraft 1.20.5+ : un écran de chargement, rien à faire).
+    // Arrivés par le relais = adresse 127.0.0.1 (rathole) et nom tapé qui n'est pas localhost (l'hôte
+    // sur son PC). Bedrock (Geyser) : pas de transfert. Prudence : il faut que ce PC joigne lui-même
+    // l'adresse de la box (sinon l'hôte, arrivé par le relais, serait coupé) ; un joueur revenu par le
+    // relais moins de 10 minutes après un transfert n'est plus transféré (sa route vers la box ne passe pas).
+
+    volatile String directIp;
+    volatile int directPort;
+    // Une commande plus récente (ou « fin ») l'emporte sur un test de route encore en cours.
+    final java.util.concurrent.atomic.AtomicInteger generationDirect = new java.util.concurrent.atomic.AtomicInteger();
+    final Map<String, Long> transferes = new ConcurrentHashMap<>();
+    static final long ATTENTE_RETRANSFERT = 10L * 60 * 1000;
+
+    void commandeDirect(CommandSender qui, String[] args) {
+        if (!(qui instanceof ConsoleCommandSender)) return;
+        int generation = generationDirect.incrementAndGet();
+        if (args.length == 1 && args[0].equals("fin")) { directIp = null; getLogger().info("Connexion directe finie : plus de bascule."); return; }
+        if (args.length != 2 || !args[0].matches("[0-9.]{7,15}") || !args[1].matches("\\d{1,5}")) return;
+        String ip = args[0];
+        int port = Integer.parseInt(args[1]);
+        directIp = null;
+        getServer().getScheduler().runTaskAsynchronously(this, () -> {
+            try (Socket s = new Socket()) {
+                s.connect(new InetSocketAddress(ip, port), 3000);
+            } catch (Exception e) {
+                getLogger().info("Pas de bascule vers la connexion directe : ce PC ne joint pas " + ip + ":" + port + " (" + e.getMessage() + ").");
+                return;
+            }
+            getServer().getScheduler().runTask(this, () -> {
+                if (generation != generationDirect.get()) return;
+                directIp = ip;
+                directPort = port;
+                int n = 0;
+                for (Player j : getServer().getOnlinePlayers()) if (basculer(j)) n++;
+                getLogger().info("Connexion directe : " + n + " joueur(s) basculé(s) depuis le relais.");
+            });
+        });
+    }
+
+    @EventHandler
+    public void arrivee(PlayerJoinEvent e) {
+        if (directIp == null) return;
+        Player j = e.getPlayer();
+        // Un peu après l'arrivée : le jeu du joueur a fini de charger le monde.
+        getServer().getScheduler().runTaskLater(this, () -> { if (j.isOnline()) basculer(j); }, 40L);
+    }
+
+    boolean basculer(Player j) {
+        String ip = directIp;
+        if (ip == null || !getServer().isAcceptingTransfers() || !parLeRelais(j) || sansIcones(j)) return false;
+        String cle = j.getName().toLowerCase();
+        long maintenant = System.currentTimeMillis();
+        Long avant = transferes.get(cle);
+        if (avant != null && maintenant - avant < ATTENTE_RETRANSFERT) return false;
+        transferes.put(cle, maintenant);
+        getLogger().info(j.getName() + " passe sur la connexion directe.");
+        j.transfer(ip, directPort);
+        return true;
+    }
+
+    static boolean parLeRelais(Player j) {
+        InetSocketAddress a = j.getAddress();
+        if (a == null || a.getAddress() == null || !a.getAddress().isLoopbackAddress()) return false;
+        InetSocketAddress h = j.getVirtualHost();
+        if (h == null) return false;
+        String nom = h.getHostString().toLowerCase().replaceAll("\\.$", "");
+        return !(nom.isEmpty() || nom.equals("localhost") || nom.startsWith("127.") || nom.equals("::1") || nom.matches("[0-9.]+"));
     }
 
     // ---------- qui peut entrer (connexion directe) ----------
