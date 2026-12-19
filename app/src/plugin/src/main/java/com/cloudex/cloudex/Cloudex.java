@@ -40,7 +40,15 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
+import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.inventory.meta.Damageable;
+import org.bukkit.inventory.meta.EnchantmentStorageMeta;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.Repairable;
 import org.bukkit.plugin.java.JavaPlugin;
 
 // Les repères du serveur (notés dans l'appli ou sur le site) dans le jeu : /reperes les liste dans
@@ -81,6 +89,8 @@ public final class Cloudex extends JavaPlugin implements Listener {
         nom = System.getenv("CLOUDEX_NOM");
         site = System.getenv("CLOUDEX_SITE");
         getServer().getPluginManager().registerEvents(this, this);
+        // Inventaires en direct : aussi toutes les minutes (objets ramassés sans ouvrir d'inventaire).
+        if (pret()) getServer().getScheduler().runTaskTimer(this, () -> { for (Player j : getServer().getOnlinePlayers()) inventaireBientot(j); }, 1200L, 1200L);
         if (pret()) getLogger().info("Repères de « " + nom + " » disponibles en jeu (/reperes).");
         if (pret()) { fermes = new Fermes(this); fermes.demarrer(); }
         // L'appli attend cette ligne avant d'ouvrir le serveur à Internet (connexion directe).
@@ -366,6 +376,86 @@ public final class Cloudex extends JavaPlugin implements Listener {
                 .append(Component.text("\n\nTu n'es pas encore sur la liste de ce serveur.\nDemande à un pote qui a l'appli Cloudex d'appuyer sur "))
                 .append(accepter).append(Component.text(",\npuis reconnecte-toi.")).append(appli).build();
         };
+    }
+
+    // ---------- inventaire en direct ----------
+    // La fiche d'un joueur sur le site et l'enclume de l'Utilitaire montrent son inventaire et son
+    // équipement tels qu'ils sont maintenant, pas à la dernière sauvegarde du monde : envoyés au Worker
+    // (/inventaire) 2 s après la fermeture d'un inventaire, à l'arrivée, au départ et chaque minute,
+    // seulement s'ils ont changé. Rien n'est écrit dans le monde.
+    final Map<UUID, String> dernierInventaire = new ConcurrentHashMap<>();
+    final Map<UUID, Integer> inventairePrevu = new ConcurrentHashMap<>();
+
+    @EventHandler
+    public void fermeture(InventoryCloseEvent e) { if (e.getPlayer() instanceof Player j) inventaireBientot(j); }
+
+    @EventHandler
+    public void arriveeInventaire(PlayerJoinEvent e) { inventaireBientot(e.getPlayer()); }
+
+    @EventHandler
+    public void depart(PlayerQuitEvent e) { envoyerInventaire(e.getPlayer()); dernierInventaire.remove(e.getPlayer().getUniqueId()); }
+
+    void inventaireBientot(Player j) {
+        if (!pret() || inventairePrevu.containsKey(j.getUniqueId())) return;
+        int t = getServer().getScheduler().runTaskLater(this, () -> {
+            inventairePrevu.remove(j.getUniqueId());
+            if (j.isOnline()) envoyerInventaire(j);
+        }, 40L).getTaskId();
+        inventairePrevu.put(j.getUniqueId(), t);
+    }
+
+    void envoyerInventaire(Player j) {
+        if (!pret()) return;
+        JsonObject c = new JsonObject();
+        c.addProperty("uuid", j.getUniqueId().toString());
+        c.addProperty("nom", j.getName());
+        PlayerInventory inv = j.getInventory();
+        JsonArray liste = new JsonArray();
+        for (int i = 0; i < 36; i++) { JsonObject o = objet(inv.getItem(i)); if (o != null) { o.addProperty("slot", i); liste.add(o); } }
+        c.add("inventaire", liste);
+        JsonObject equipement = new JsonObject();
+        ajouter(equipement, "head", inv.getHelmet()); ajouter(equipement, "chest", inv.getChestplate());
+        ajouter(equipement, "legs", inv.getLeggings()); ajouter(equipement, "feet", inv.getBoots());
+        ajouter(equipement, "offhand", inv.getItemInOffHand());
+        c.add("equipement", equipement);
+        // Le coffre de l'Ender reste privé (comme sur la page du serveur) : jamais envoyé.
+        String texte = new Gson().toJson(c);
+        if (texte.equals(dernierInventaire.get(j.getUniqueId()))) return;
+        dernierInventaire.put(j.getUniqueId(), texte);
+        // L'heure d'envoi : le Worker garde le plus récent si deux envois se croisent.
+        c.addProperty("envoi", System.currentTimeMillis());
+        texte = new Gson().toJson(c);
+        HttpRequest req = HttpRequest.newBuilder(URI.create(worker.replaceAll("/+$", "") + "/inventaire"))
+            .timeout(Duration.ofSeconds(15)).header("User-Agent", "cloudex-plugin/1").header("X-Code", code).header("X-Salon", serveur)
+            .header("content-type", "application/json").POST(HttpRequest.BodyPublishers.ofString(texte)).build();
+        http.sendAsync(req, HttpResponse.BodyHandlers.ofString()).whenComplete((r, erreur) -> {
+            // Perdu ou Worker en panne : renvoyé au prochain changement (ou dans la minute). Refusé (4xx) : pas
+            // renvoyé tant que l'inventaire ne change pas.
+            if (erreur != null || r.statusCode() >= 500) dernierInventaire.remove(j.getUniqueId());
+        });
+    }
+
+    static void ajouter(JsonObject equipement, String place, ItemStack p) { JsonObject o = objet(p); if (o != null) equipement.add(place, o); }
+
+    // Une pile comme objetPublic du Worker : id, nombre, nom donné, enchantements, usure, pénalité d'enclume.
+    static JsonObject objet(ItemStack p) {
+        if (p == null || p.getType().isAir()) return null;
+        JsonObject o = new JsonObject();
+        o.addProperty("id", p.getType().getKey().getKey());
+        o.addProperty("n", p.getAmount());
+        ItemMeta m = p.getItemMeta();
+        if (m == null) return o;
+        if (m.hasDisplayName()) o.addProperty("nom", net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(m.displayName()));
+        JsonArray ench = new JsonArray();
+        var niveaux = m instanceof EnchantmentStorageMeta l ? l.getStoredEnchants() : m.getEnchants();
+        niveaux.forEach((e, n) -> { JsonArray x = new JsonArray(); x.add(e.getKey().getKey()); x.add(n); ench.add(x); });
+        if (!ench.isEmpty()) o.add("ench", ench);
+        if (m instanceof Damageable d && d.hasDamage() && d.getDamage() > 0) {
+            o.addProperty("degats", d.getDamage());
+            if (d.hasMaxDamage()) o.addProperty("max", d.getMaxDamage()); else o.addProperty("max", p.getType().getMaxDurability());
+        }
+        if (m instanceof Repairable r && r.hasRepairCost() && r.getRepairCost() > 0) o.addProperty("repare", r.getRepairCost());
+        return o;
     }
 
     // ---------- Worker ----------

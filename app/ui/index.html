@@ -2085,15 +2085,17 @@
     if (onglet !== "serveur") choisirOnglet("serveur");
     cadre.dataset.utilitaire = "";
     clesCliquables();
-    // Celle du jeu du serveur affiché (Palworld ou Minecraft) : rechargée si on a changé de jeu entre-temps.
+    // Celle du jeu du serveur affiché (Palworld ou Minecraft) : rechargée si on a changé de serveur entre-temps.
+    // Minecraft : le serveur et le pseudo vont avec, pour que l'enclume parte de l'inventaire du joueur.
     const jeu = estPal(etat) ? "palworld" : "minecraft";
-    if (!utilitaire.f || !vue.classList.contains("prete") || utilitaire.jeu !== jeu) {
+    const qui = jeu === "minecraft" && etat.serveur && etat.pseudo ? "&id=" + encodeURIComponent(etat.serveur.id) + "&joueur=" + encodeURIComponent(etat.pseudo) : "";
+    if (!utilitaire.f || !vue.classList.contains("prete") || utilitaire.jeu !== jeu + qui) {
       if (utilitaire.f) utilitaire.f.remove();
       vue.classList.remove("prete");
-      utilitaire.jeu = jeu;
+      utilitaire.jeu = jeu + qui;
       const f = utilitaire.f = document.createElement("iframe");
       f.title = "Utilitaire";
-      f.src = ORIGINE_SITE + "/utilitaire?appli" + (jeu === "palworld" ? "&jeu=palworld" : "");
+      f.src = ORIGINE_SITE + "/utilitaire?appli" + (jeu === "palworld" ? "&jeu=palworld" : qui);
       vue.append(f);
       $("utilitaireAttente").hidden = true;
       clearTimeout(utilitaire.attente);

@@ -1806,9 +1806,11 @@
   }
 
   let ficheOuverte = null;
+  // Inventaire envoyé par le plugin Cloudex plus récent que la sauvegarde du monde : sa date (sinon 0).
+  let ficheDirect = 0;
   async function ouvrirFiche(uuid) {
     // Même joueur (nouvelle sauvegarde du monde) : la page reste où elle est.
-    if (ficheOuverte !== uuid) { ficheOuverte = uuid; window.scrollTo(0, 0); }
+    if (ficheOuverte !== uuid) { ficheOuverte = uuid; ficheDirect = 0; window.scrollTo(0, 0); }
     delete $("fiche").dataset.absent; $("ficheAbsente").hidden = true;
     if (d.jeu === "palworld") { ouvrirFichePal(uuid); return; }
     // L'appli ouvre la fiche par le pseudo (#joueur/<pseudo>) : elle ne connaît pas l'UUID.
@@ -1839,6 +1841,10 @@
       return;
     }
     if (location.hash !== "#joueur/" + uuid) return;
+    // Inventaire en direct (plugin) plus récent que la sauvegarde : il remplace celui de la sauvegarde.
+    ficheDirect = f.direct && f.direct.quand > ((d && d.majMonde) || 0) ? f.direct.quand : 0;
+    if (ficheDirect) f = { ...f, inventaire: f.direct.inventaire || [], equipement: f.direct.equipement || {} };
+    dateFiche();
     const dim = DIMENSIONS[f.dimension] || humain(f.dimension);
     $("fichePuces").replaceChildren(...(vert ? [el("span", { classe: "puce vert", texte: "En jeu" })] : []),
       el("span", { classe: "puce", texte: MODES[f.mode] || "Survie" }),
@@ -2043,19 +2049,21 @@
     return cible.length <= 40 ? cible : null;
   }
 
-  // La fiche n'est pas en direct : elle montre la dernière sauvegarde du monde envoyée au cloud.
+  // La fiche montre la dernière sauvegarde du monde envoyée au cloud ; l'inventaire, lui, peut venir du
+  // plugin Cloudex (envoyé quand il change) : « Inventaire en direct » s'il date de moins de 5 minutes.
   function dateFiche() {
     const t = d && d.jeu !== "sotf" && d.majMonde;
     const icone = el("span", { "aria-hidden": "true", style: "display:contents" });
     icone.innerHTML = '<svg viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="2" d="M8 4v4l2.5 2M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0Z"/></svg>';
-    $("ficheDate").replaceChildren(...(t ? [icone,
-      el("span", { texte: "Sauvegarde du monde " + ilYa(t, d.maintenant) })] : []));
+    const direct = ficheOuverte && ficheDirect;
+    const texte = direct ? (d.maintenant - ficheDirect < 5 * 60000 ? "Inventaire en direct" : "Inventaire " + ilYa(ficheDirect, d.maintenant)) : t ? "Sauvegarde du monde " + ilYa(t, d.maintenant) : "";
+    $("ficheDate").replaceChildren(...(texte ? [icone, el("span", { texte })] : []));
   }
 
   function route() {
     const cible = cibleDuLien();   // UUID, UID, ou nom (lien de l’appli)
     if (cible && d) { ouvrirFiche(cible); return; }
-    ficheOuverte = null;
+    ficheOuverte = null; ficheDirect = 0;
     if (!$("fiche").hidden) { $("fiche").hidden = true; $("page").hidden = false; animer($("page")); document.querySelector(".onglets").hidden = false; document.documentElement.classList.remove("fiche-ouverte"); if (d) document.title = d.nom + " · Cloudex"; }
   }
   window.addEventListener("hashchange", route);
