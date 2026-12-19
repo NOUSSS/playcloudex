@@ -373,7 +373,7 @@
   .rg:hover { border-color: var(--filet); } .rg[aria-current] { border-color: var(--texte-3); background: var(--tableau); }
   .rg-num { flex: none; width: 24px; font: 800 20px/36px var(--dymo); color: var(--texte-2); text-align: center; } .rg[aria-current] .rg-num { color: var(--texte); }
   .enc-fin { margin-top: 12px; padding-top: 12px; border-top: 2px solid var(--filet); display: flex; flex-direction: column; gap: 6px; }
-  .enc-obtenu { color: var(--texte); font-weight: 600; }
+  .enc-obtenu { --s: 3; display: flex; align-items: flex-start; gap: 4px; margin-top: 4px; } .enc-obtenu > .ec { position: relative; flex: none; margin-top: 6px; } .bulle-fixe canvas { display: block; image-rendering: pixelated; max-width: 100%; height: auto; }
   .enc-conseils { margin: 4px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
   .conseil { display: flex; flex-direction: column; width: 100%; padding: 10px 12px; border: 2px solid #ff6060; border-radius: 8px; background: none; color: var(--texte-2); font: inherit; font-weight: 500; text-align: left; } .conseil b { color: var(--texte); font-weight: 700; }
   button.conseil { cursor: pointer; } button.conseil:hover { background: var(--tableau); }
@@ -933,8 +933,8 @@
     return [cible.nom, ...Object.entries(t).map(([id, n]) => nomNiv(id, n))];
   }
   // Ce que porte chaque côté d'une fusion, en mots.
-  const livreDe = (g) => "livre " + g.map((l) => l.nom).join(", ");
-  const legende = (e, cible) => e.objet ? cible.nom + " + " + livreDe(e.droite) : "Livre " + e.gauche.map((l) => l.nom).join(", ") + " + " + livreDe(e.droite) + " = un seul livre";
+  const noms = (g) => g.map((l) => l.nom).join(", ");
+  const legende = (e, cible) => (e.objet ? cible.nom : noms(e.gauche)) + " + " + noms(e.droite);
   // Cases du haut (gauche + droite → résultat), nom et coût, pour une fusion.
   function hautEcran(e, plan, cible) {
     if (!e) return caseEcran(27, 47, cible && cible.t, cible && lignesObjet(cible, []), cible && Object.keys(cible.sur).length > 0) + caseEcran(76, 47) + caseEcran(134, 47);
@@ -1012,7 +1012,7 @@
     // Trop cher : ce qui permet quand même de le faire, avec le coût obtenu.
     const conseils = [];
     if (plan && !possible) {
-      if (cible.w) { const neuf = planEnclume({ ...cible, w: 0 }, livres, LIMITE); conseils.push({ t: "Repars d’un objet neuf", d: `L’objet est déjà passé ${cible.w} fois à l’enclume, et chaque passage double le prix.`, c: neuf && neuf.total }); }
+      if (cible.w) { const neuf = planEnclume({ ...cible, w: 0 }, livres, LIMITE); conseils.push({ t: "Repars d’un objet neuf", d: `Déjà passé ${cible.w} fois à l’enclume : chaque passage double le prix.`, c: neuf && neuf.total }); }
       // Le plus de livres possible sous la limite (en retirant 1, puis 2, puis 3 livres au plus).
       let mieux = null;
       for (let r = 1; r <= Math.min(3, livres.length - 1) && !mieux; r++) {
@@ -1022,7 +1022,7 @@
         };
         tester(0, []);
       }
-      if (mieux) { const ls = mieux.retires.map((k) => livres[k]); conseils.push({ t: ls.length > 1 ? "Laisse de côté les livres " + ls.map((l) => l.nom).join(" et ") : "Laisse le livre " + ls[0].nom + " de côté", d: ls.every((l) => l.k) ? "Clique ici pour les retirer : le reste passe." : "Le reste passe.", c: mieux.p.total, k: ls.every((l) => l.k) ? ls.map((l) => l.k).join(" ") : null }); }
+      if (mieux) { const ls = mieux.retires.map((k) => livres[k]); conseils.push({ t: ls.length > 1 ? "Laisse de côté les livres " + ls.map((l) => l.nom).join(" et ") : "Laisse le livre " + ls[0].nom + " de côté", d: ls.every((l) => l.k) ? "Un clic les retire." : "Le reste passe.", c: mieux.p.total, k: ls.every((l) => l.k) ? ls.map((l) => l.k).join(" ") : null }); }
       if (!conseils.length) conseils.push({ t: "Moins de livres à la fois", d: "Même sans un des livres, c’est trop cher : retires-en plusieurs." });
     }
     const unPar = plan && possible ? unParUn(cible, livres) : null;
@@ -1032,11 +1032,11 @@
     const etapeGuide = (cls, pastille, titre, texte, mode) => `<li class="${cls}">${mode ? `<button type="button" data-mode="${mode}" aria-pressed="${enc.mode === mode}">` : "<div>"}<span class="pastille ${pastille}">${pastille === "choisi" ? COCHE : ""}</span><span><b>${titre}</b>${texte}</span>${mode ? "</button>" : "</div>"}</li>`;
     const deja = Object.keys(enc.sur).filter((id) => enc.sur[id]).map((id) => nomNiv(id, enc.sur[id]));
     const guide = `<ol class="enc-guide">${v === "main"
-      ? etapeGuide("fait", "cible", "Objet à enchanter", h(cible.nom) + " (change-le dans la liste)")
-        + etapeGuide(enc.mode === "sur" ? "encours" : "fait", "deja", "Ce qu’il a déjà", enc.mode === "sur" ? "Clique sur ses enchantements dans les livres en bas" : deja.length ? h(deja.join(", ")) : "Rien, il est neuf", "sur")
-        + etapeGuide(enc.mode === "livres" ? "encours" : nb ? "fait" : "", "choisi", "Livres à poser", enc.mode === "livres" && !nb ? "Clique sur les livres en bas" : nb ? nb + (nb > 1 ? " livres choisis" : " livre choisi") : "Ensuite", "livres")
-      : etapeGuide(cible ? "fait" : "encours", "cible", "Objet à enchanter", cible ? h(cible.nom) : "Clique dessus dans ton inventaire")
-        + etapeGuide(nb ? "fait" : cible ? "encours" : "", "choisi", "Livres à poser", nb ? nb + (nb > 1 ? " livres choisis" : " livre choisi") : cible ? "Clique sur les livres, ceux qui ne vont pas sont grisés" : "Ensuite")}</ol>`;
+      ? etapeGuide("fait", "cible", "Objet à enchanter", h(cible.nom))
+        + etapeGuide(enc.mode === "sur" ? "encours" : "fait", "deja", "Ce qu’il a déjà", enc.mode === "sur" ? "Clique ses enchantements en bas" : deja.length ? h(deja.join(", ")) : "Rien, il est neuf", "sur")
+        + etapeGuide(enc.mode === "livres" ? "encours" : nb ? "fait" : "", "choisi", "Livres à poser", enc.mode === "livres" && !nb ? "Un ou plusieurs, clique pour cocher" : nb ? nb + (nb > 1 ? " livres cochés" : " livre coché") : "Ensuite", "livres")
+      : etapeGuide(cible ? "fait" : "encours", "cible", "Objet à enchanter", cible ? h(cible.nom) : "Clique dessus dans l’inventaire")
+        + etapeGuide(nb ? "fait" : cible ? "encours" : "", "choisi", "Livres à poser", nb ? nb + (nb > 1 ? " livres cochés" : " livre coché") + ", tu peux en cocher d’autres" : cible ? "Un ou plusieurs, clique pour cocher" : "Ensuite")}</ol>`;
     const passages = v === "main" && enc.mode === "sur" ? `<div class="enc-passages"><span>Fois où l’objet est déjà passé sur une enclume</span><span class="pw-qte"><button type="button" data-passages="-1" aria-label="Une fois de moins">${ICO.moins}</button><output>${enc.passages}</output><button type="button" data-passages="1" aria-label="Une fois de plus">${ICO.plus}</button></span><small>Chaque passage rend le suivant plus cher. 0 pour un objet sorti de la table d’enchantement.</small></div>` : "";
     centre.innerHTML = direct + guide + ecranEnclume(plan, cible) + passages;
     // À droite : le meilleur ordre, de l'objet tel qu'il est à l'objet fini.
@@ -1044,15 +1044,19 @@
     if (droite) {
       const fin = plan ? lignesObjet(cible, livres) : null;
       droite.innerHTML = `<h2 class="enc-titre">Le meilleur ordre</h2>` + (!plan
-        ? `<p class="enc-sous">Choisis l’objet puis les livres : les fusions à faire, dans l’ordre le moins cher, s’affichent ici.</p>`
-        : `<p class="enc-sous">Les fusions à faire dans l’ordre, jusqu’à l’objet fini en bas. Clique une fusion pour la voir dans l’enclume.</p>
+        ? `<p class="enc-sous">L’ordre de fusion le moins cher s’affiche ici.</p>`
+        : `<p class="enc-sous">Clique une fusion pour la voir dans l’enclume.</p>
         <ol class="rangees">${plan.etapes.map((e, i) => rangee(e, plan, i, cible)).join("")}</ol>
         <div class="enc-fin${possible ? "" : " cher"}">${possible
-          ? `<p class="enc-total"><b>${niveaux(plan.total)}</b><span>en tout${unPar && unPar.total > plan.total ? `, au lieu de ${unPar.maxi > LIMITE ? "Trop cher !" : niveaux(unPar.total)} en posant les livres un par un` : ""}</span></p><p class="enc-obtenu">${h(fin[0])} : ${h(fin.slice(1).join(", "))}</p>`
-          : `<p class="enc-total"><b class="rouge">Trop cher !</b><span>L’enclume refuse une fusion à plus de 39 niveaux.</span></p>
+          ? `<p class="enc-total"><b>${niveaux(plan.total)}</b><span>${unPar && unPar.total > plan.total ? `au lieu de ${unPar.maxi > LIMITE ? "Trop cher !" : niveaux(unPar.total)} un par un` : ""}</span></p>
+            <div class="enc-obtenu"><span class="ec">${iconeEcran(cible.t, true)}</span><span class="bulle-fixe" data-lignes="${h(JSON.stringify(fin))}"></span></div>`
+          : `<p class="enc-total"><b class="rouge">Trop cher !</b><span>Plus de 39 niveaux pour une fusion</span></p>
             <ul class="enc-conseils">${conseils.map((c) => `<li>${c.k ? `<button type="button" class="conseil" data-retirer="${h(c.k)}">` : `<div class="conseil">`}<b>${h(c.t)}</b><span>${h(c.d)}${c.c ? ` ${niveaux(c.c)} en tout.` : ""}</span>${c.k ? "</button>" : "</div>"}</li>`).join("")}</ul>`}</div>`);
     }
     dessinerTextesMc(vue);
+    // L'objet fini : son infobulle du jeu, dessinée.
+    const bf = vue.querySelector(".bulle-fixe");
+    if (bf) chargerPoliceMcBulle().then(() => { if (!bf.isConnected || !glyphesMc) return; const lignes = JSON.parse(bf.dataset.lignes); const cv = dessinerBulleMc(glyphesMc, lignes.map((t, i) => [[t, i ? GRIS : "#55ffff"]])); cv.style.width = cv.width * 2 + "px"; bf.replaceChildren(cv); });
   }
   function clicEnclume(e) {
     const garderFocus = (sel) => { const b = vue.querySelector(sel); if (b) b.focus(); };
