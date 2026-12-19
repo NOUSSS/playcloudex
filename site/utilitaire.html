@@ -362,7 +362,7 @@
   .enc-guide li { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border: 2px solid var(--filet); border-radius: 8px; color: var(--texte-3); font-weight: 500; }
   .enc-guide li > * > span:last-child { display: flex; flex-direction: column; align-items: flex-start; } .enc-guide b { color: var(--texte-2); font-weight: 700; }
   .enc-guide li.encours { border-color: var(--texte-3); color: var(--texte-2); } .enc-guide li.encours b, .enc-guide li.fait b { color: var(--texte); }
-  .enc-guide li.fait { color: var(--texte); }
+  .enc-guide li.fait { color: var(--texte); } .enc-guide li.plein::after { content: "8 livres au plus"; margin-left: auto; color: #ff6060; font-weight: 700; white-space: nowrap; }
   .pastille { position: relative; flex: none; width: 24px; height: 24px; box-shadow: 0 0 0 3px #1a1a1a inset, 0 0 0 6px currentColor inset; }
   .pastille.cible { color: #80ff20; background: rgba(128, 255, 32, .45); } .pastille.choisi { color: #ffff55; background: rgba(255, 255, 85, .45); } .pastille.deja { color: #55ffff; background: rgba(85, 255, 255, .4); }
   .ec.deja { background: rgba(85, 255, 255, .4); box-shadow: 0 0 0 calc(var(--s) * 1px) #55ffff, 0 0 0 calc(var(--s) * 2px) #1a1a1a; z-index: 1; }
@@ -389,7 +389,7 @@
   .rg-texte { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .rg-texte small { color: var(--texte-3); font-size: 12px; line-height: 16px; font-weight: 500; }
   .bulle-enc { position: fixed; z-index: 40; pointer-events: none; } .bulle-enc canvas { display: block; image-rendering: pixelated; }
   @media (max-width: 1100px) { .enc-objets .cases { grid-template-columns: repeat(9, 48px); } }
-  @media (max-width: 600px) { .rg { flex-wrap: wrap; } .rg-texte { flex-basis: 100%; padding-left: 36px; } .enc-centre { --s: 2; } .enc-objets .cases { grid-template-columns: repeat(6, 44px); } .enc-cote-droit { --s: 2; } }
+  @media (max-width: 600px) { .enc-centre { --s: var(--s-ecran, 2); } .enc-cote-droit { --s: var(--s-rangee, 2); } .rg { flex-wrap: wrap; } .rg-texte { flex-basis: 100%; padding-left: 36px; } .enc-objets .cases { grid-template-columns: repeat(6, 44px); } }
   /* Tous les enchantements et leur niveau maximal. */
   .tous { margin-top: 32px; } .tous h2 { font: 800 17px/22px var(--dymo); font-stretch: 110%; margin-bottom: 8px; }
   .tous ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 0 28px; }
@@ -459,7 +459,7 @@
   const INCOMPATIBLES = [["sharpness", "smite", "bane_of_arthropods", "impaling", "density", "breach"],
     ["protection", "fire_protection", "blast_protection", "projectile_protection"], ["depth_strider", "frost_walker"],
     ["fortune", "silk_touch"], ["infinity", "mending"], ["multishot", "piercing"], ["riptide", "loyalty"], ["riptide", "channeling"]];
-  const vontEnsemble = (a, b) => a !== b && !INCOMPATIBLES.some((g) => g.includes(a) && g.includes(b));
+  const vontEnsemble = (a, b) => a === b || !INCOMPATIBLES.some((g) => g.includes(a) && g.includes(b));
   // Ce que l'enclume accepte sur chaque objet (supported_items du jeu).
   const SUR = {
     casque: "protection fire_protection blast_protection projectile_protection respiration aqua_affinity thorns unbreaking mending binding_curse vanishing_curse",
@@ -894,6 +894,18 @@
     return { cible, livres };
   }
   // Un livre de l'inventaire peut-il aller sur la cible ? (au moins un de ses enchantements)
+  const LIVRES_MAX = 8;
+  // L'enchantement d'un autre livre coché qui gêne celui-ci (le même, ou incompatible), sinon null.
+  function geneCoche(k, b, cible) {
+    const ok = encPossibles(cible.type);
+    for (const c of enc.choisis) {
+      if (c === k) continue;
+      const autre = pile(c);
+      if (!autre) continue;
+      for (const [id] of enchDe(b)) for (const [x] of enchDe(autre)) if (ok.includes(id) && ok.includes(x) && (id === x || !vontEnsemble(id, x))) return x;
+    }
+    return null;
+  }
   const utile = (b, cible) => enchDe(b).some(([id]) => encPossibles(cible.type).includes(id));
 
   const pos = (x, y) => `style="--x:${x};--y:${y}"`;
@@ -968,8 +980,10 @@
     const k = zone + ":" + slot, p = (inv[zone] || []).find((q) => q.slot === slot);
     if (!p) return "";
     const livre = p.id === "enchanted_book", objet = !!typeDe(p.id);
-    const actif = livre ? !cible || utile(p, cible) : objet;
-    const lignes = [nomPile(p), ...enchDe(p).map(([id, n]) => nomNiv(id, n)), ...(p.repare ? ["Passé " + passagesDe(p.repare) + " fois à l’enclume"] : []), ...(livre && cible && !utile(p, cible) ? ["Ne va pas sur " + cible.nom.toLowerCase()] : [])];
+    const gene = livre && cible && !enc.choisis.has(k) ? geneCoche(k, p, cible) : null;
+    const actif = livre ? !cible || utile(p, cible) && !gene : objet;
+    const lignes = [nomPile(p), ...enchDe(p).map(([id, n]) => nomNiv(id, n)), ...(p.repare ? ["Passé " + passagesDe(p.repare) + " fois à l’enclume"] : []),
+      ...(livre && cible && !utile(p, cible) ? ["Ne va pas sur " + cible.nom.toLowerCase()] : gene ? [E[gene][0] + " est déjà coché"] : [])];
     const etat = k === enc.cible ? " cible" : enc.choisis.has(k) ? " choisi" : "";
     return `<button type="button" class="ec pile${actif ? "" : " eteint"}${etat}" ${pos(x, y)} data-pile="${k}" aria-pressed="${!!etat}" aria-label="${h(lignes.join(", "))}" ${bulleDe(lignes)}>${iconeEcran(TEXTURE_MC[p.id] || p.id, !!(p.ench && p.ench.length))}${p.n > 1 ? `<b class="ec-niv">${mc(String(p.n), "#ffffff", true)}</b>` : ""}${etat === " choisi" ? COCHE : ""}</button>`;
   }
@@ -1003,6 +1017,10 @@
   }
   function enclumeMaj() {
     const centre = document.getElementById("encCentre");
+    // Moins de 352 px de large (téléphone étroit) : l'écran et les rangées rétrécissent avec la page.
+    const larg = centre.parentElement.clientWidth;   // .enc-vue : la largeur utile, sans les marges de la page
+    if (larg && larg < 352) { vue.style.setProperty("--s-ecran", String(Math.floor(larg / 176 * 8) / 8)); vue.style.setProperty("--s-rangee", String(Math.floor((larg - 60) / 126 * 8) / 8)); }
+    else { vue.style.removeProperty("--s-ecran"); vue.style.removeProperty("--s-rangee"); }
     if (!centre) return;
     for (const b of vue.querySelectorAll("[data-enc-objet]")) b.setAttribute("aria-pressed", String(b.dataset.encObjet === enc.objet));
     const v = vueEnc(), inv = invJoueur(), { cible, livres } = situation();
@@ -1023,7 +1041,7 @@
         tester(0, []);
       }
       if (mieux) { const ls = mieux.retires.map((k) => livres[k]); conseils.push({ t: ls.length > 1 ? "Laisse de côté les livres " + ls.map((l) => l.nom).join(" et ") : "Laisse le livre " + ls[0].nom + " de côté", d: ls.every((l) => l.k) ? "Un clic les retire." : "Le reste passe.", c: mieux.p.total, k: ls.every((l) => l.k) ? ls.map((l) => l.k).join(" ") : null }); }
-      if (!conseils.length) conseils.push({ t: "Moins de livres à la fois", d: "Même sans un des livres, c’est trop cher : retires-en plusieurs." });
+      if (!conseils.length) conseils.push(livres.length > 1 ? { t: "Moins de livres à la fois", d: "Même sans trois d’entre eux, c’est trop cher." } : { t: "Ce livre est trop chargé pour cet objet", d: "Pose-le sur un objet neuf, ou prends un livre moins chargé." });
     }
     const unPar = plan && possible ? unParUn(cible, livres) : null;
     const direct = inv && v !== "main" ? `<p class="enc-direct${inv.direct ? " oui" : ""}"><i></i>${inv.direct ? "En direct" : "Sauvegarde du monde " + ilYa(inv.quand)} · ${h(inv.joueur || "")}${inv.serveur ? " sur " + h(inv.serveur) : ""}</p>` : "";
@@ -1068,12 +1086,14 @@
       if (!p) return true;
       if (p.id === "enchanted_book") {
         const { cible } = situation();
-        if (cible && !utile(p, cible)) return true;
-        enc.choisis.has(k) ? enc.choisis.delete(k) : enc.choisis.add(k);
+        if (enc.choisis.has(k)) enc.choisis.delete(k);
+        else if (cible && (!utile(p, cible) || geneCoche(k, p, cible))) return true;
+        else if (enc.choisis.size >= LIVRES_MAX) { const g = vue.querySelector(".enc-guide li:last-child"); if (g) g.classList.add("plein"); return true; }
+        else enc.choisis.add(k);
       } else if (typeDe(p.id)) {
         enc.cible = enc.cible === k ? null : k;
         const { cible } = situation();
-        if (cible) for (const c of [...enc.choisis]) { const b = pile(c); if (!b || !utile(b, cible)) enc.choisis.delete(c); }
+        if (cible) for (const c of [...enc.choisis]) { const b = pile(c); if (!b || !utile(b, cible) || geneCoche(c, b, cible)) enc.choisis.delete(c); }
       } else return true;
       enc.etape = 0; enclumeMaj(); cacherBulleEnc(); garderFocus(`[data-pile="${k}"]`);
       return true;
@@ -1096,7 +1116,7 @@
     const voir = e.target.closest("[data-voir]");
     if (voir) { enc.etape = +voir.dataset.voir; enclumeMaj(); garderFocus(`[data-voir="${enc.etape}"]`); return true; }
     const r = e.target.closest("[data-retirer]");
-    if (r) { for (const k of r.dataset.retirer.split(" ")) enc.choisis.delete(k); enc.etape = 0; enclumeMaj(); return true; }
+    if (r) { for (const k of r.dataset.retirer.split(" ")) enc.choisis.delete(k); enc.etape = 0; enclumeMaj(); garderFocus(`[data-voir="0"]`); return true; }
     return false;
   }
   // Infobulle du jeu au survol d'une case de l'écran.
@@ -1118,6 +1138,8 @@
     vue.addEventListener("pointerleave", cacherBulleEnc);
   }
   addEventListener("hashchange", cacherBulleEnc);
+  let tailleEnc = 0;
+  addEventListener("resize", () => { cancelAnimationFrame(tailleEnc); tailleEnc = requestAnimationFrame(() => { if (vue.dataset.vue === "enclume") enclumeMaj(); }); });
 
   // Tous les enchantements et leur niveau maximal, par ordre alphabétique.
   function tousEnchantements() {
