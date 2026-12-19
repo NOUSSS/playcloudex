@@ -903,6 +903,38 @@ namespace SurvieGifi
                 new UTF8Encoding(false));
         }
 
+        // Objets au sol et activité des villageois et animaux, là où cette version de Paper les range.
+        // Une clé absente (autre version) n'est pas ajoutée.
+        static bool ReglerEntites(ConfigYaml y, string disparition, string activation, List<string> faits)
+        {
+            bool change = false;
+            int actuel;
+            string v = y.Valeur(disparition);
+            if (v != null && (!int.TryParse(v, out actuel) || actuel < DisparitionObjets || actuel > 32767))
+            {
+                y.Regler(disparition, DisparitionObjets.ToString());
+                change = true;
+                faits.Add("objets au sol gardés " + (DisparitionObjets / 1200) + " min au lieu de " +
+                    (int.TryParse(v, out actuel) && actuel > 0 ? Math.Round(actuel / 1200.0, 1) + " min" : v));
+            }
+            // Villageois et animaux actifs dans tout ce que le serveur simule, pas seulement à 32 blocs
+            // d'un joueur (défaut de Paper) : au-delà, ils ne bougeaient presque plus, et les fermes
+            // (carottes, golems, vaches) s'arrêtaient dès qu'on s'éloignait (19/12/2026). 0 = toujours
+            // actifs (doc de Paper). Les fermes notées en repère restent en plus chargées par le plugin
+            // Cloudex tant qu'un joueur est connecté.
+            foreach (var type in new[] { "villagers", "animals" })
+            {
+                string a = y.Valeur(activation + type);
+                if (a != null && (!int.TryParse(a, out actuel) || actuel > 0))
+                {
+                    y.Regler(activation + type, "0");
+                    change = true;
+                    faits.Add((type == "villagers" ? "villageois" : "animaux") + " actifs partout où le serveur simule (au lieu de " + a + " blocs)");
+                }
+            }
+            return change;
+        }
+
         // Avant chaque lancement. Renvoie ce qui a changé, pour le journal. Les options de Paper
         // n'existent qu'après son premier lancement (config\paper-world-defaults.yml).
         public static List<string> Regler(string dossier)
@@ -941,6 +973,7 @@ namespace SurvieGifi
                 // CoreProtect…) en ont besoin : coupé tant que le serveur n'a que les plugins de Cloudex,
                 // remis dès qu'un autre arrive.
                 y.Regler("hopper/disable-move-event", SeulementNosPlugins(dossier) ? "true" : "false");
+                ReglerEntites(y, "entities/spawning/item-despawn-rate", "entities/activation-range/", faits);
                 string apres = y.Texte();
                 // Paper écrit l'en-tête en CRLF et le reste en LF, ConfigYaml tout pareil : seules
                 // les valeurs comptent, sinon le fichier serait réécrit à chaque lancement.
@@ -950,21 +983,15 @@ namespace SurvieGifi
                     faits.Add("options de performance de Paper réglées");
                 }
             }
+            // Paper 26.2 : spigot.yml ; les versions suivantes ont repris ces options dans
+            // paper-world-defaults.yml (entities/…) et n'écrivent plus spigot.yml.
             string spigot = Path.Combine(dossier, "spigot.yml");
             if (File.Exists(spigot))
             {
                 string avant = File.ReadAllText(spigot, Encoding.UTF8);
                 var y = new ConfigYaml(avant);
-                const string cle = "world-settings/default/item-despawn-rate";
-                int actuel;
-                string v = y.Valeur(cle);
-                if (v != null && (!int.TryParse(v, out actuel) || actuel < DisparitionObjets || actuel > 32767))
-                {
-                    y.Regler(cle, DisparitionObjets.ToString());
+                if (ReglerEntites(y, "world-settings/default/item-despawn-rate", "world-settings/default/entity-activation-range/", faits))
                     File.WriteAllText(spigot, y.Texte(), new UTF8Encoding(false));
-                    faits.Add("objets au sol gardés " + (DisparitionObjets / 1200) + " min au lieu de " +
-                        (int.TryParse(v, out actuel) && actuel > 0 ? Math.Round(actuel / 1200.0, 1) + " min" : v));
-                }
             }
             // Écriture automatique du monde toutes les 2 min au lieu de 5 (bukkit.yml, en ticks ; les
             // mondes de Paper suivent cette valeur tant que leur auto-save-interval reste « default »).
