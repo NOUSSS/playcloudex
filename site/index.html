@@ -382,6 +382,9 @@
   .menu-panneau a.bouton { margin-top: 6px; display: flex; justify-content: center; color: var(--encre); }
   @media (max-width: 719px) { .menu { display: block; } .menu-panneau { position: fixed; left: 8px; right: 8px; width: auto; } }
   @media (max-width: 1100px) { .ms-oui .menu { display: block; } }
+  /* Pas de doublon : le menu ne montre que ce que la barre a caché. */
+  .menu-panneau li.util, .menu-panneau li:last-child { display: none; }
+  @media (max-width: 719px) { .ms-oui .menu-panneau li { display: block; } }
   @media (max-width: 420px) { .menu { margin-left: -4px; } }
 </style>
 <script>if ("IntersectionObserver" in window) document.documentElement.classList.add("anime");</script>
