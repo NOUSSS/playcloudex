@@ -3,7 +3,9 @@ package com.cloudex.cloudex;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.bukkit.Chunk;
@@ -21,8 +23,8 @@ import org.bukkit.event.player.PlayerQuitEvent;
 //
 // Cultures, cactus et canne poussent seuls dans un tronçon chargé ainsi, au rythme normal (vu sur
 // Paper 26.2 et 26.4, sans joueur à moins de 1 000 blocs) : rien à faire de plus. Les monstres
-// n'apparaissent qu'autour des joueurs : une ferme à monstres ne tourne pas sans quelqu'un à côté
-// (règle du jeu, pas contournée).
+// n'apparaissent qu'autour des joueurs : une ferme dont le repère nomme son monstre (« Ferme à
+// creepers ») est servie par Monstres quand personne n'est à côté.
 //
 // Personne de connecté : tout est relâché (choix de nouss, 19/12/2026 ; l'appli arrête de toute
 // façon un serveur vide au bout de 10 min).
@@ -37,11 +39,13 @@ final class Fermes implements Listener {
     final Map<World, Set<Long>> tenus = new HashMap<>();
     int nbFermes;
     int versionListe;   // une relecture partie avant un ajout en jeu ne remet pas l'ancienne liste
+    final Monstres monstres;
 
-    Fermes(Cloudex plugin) { this.plugin = plugin; }
+    Fermes(Cloudex plugin) { this.plugin = plugin; this.monstres = new Monstres(plugin); }
 
     void demarrer() {
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        monstres.demarrer();
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::relire, 40L, RELECTURE);
     }
 
@@ -65,6 +69,7 @@ final class Fermes implements Listener {
     void lire(JsonObject r) {
         versionListe++;
         Map<World, Set<Long>> nouveaux = new HashMap<>();
+        List<Monstres.Ferme> aMonstres = new ArrayList<>();
         int n = 0;
         for (JsonElement e : Cloudex.tableau(r, "reperes")) {
             if (!e.isJsonObject()) continue;
@@ -76,6 +81,8 @@ final class Fermes implements Listener {
             catch (NumberFormatException ex) { continue; }
             if (w == null) continue;
             n++;
+            Monstres.Ferme m = Monstres.ferme(w, x, Cloudex.texte(o, "y"), z, Cloudex.texte(o, "nom"));
+            if (m != null) aMonstres.add(m);
             Set<Long> s = nouveaux.computeIfAbsent(w, k -> new HashSet<>());
             for (int dx = -RAYON; dx <= RAYON; dx++)
                 for (int dz = -RAYON; dz <= RAYON; dz++) s.add(Chunk.getChunkKey((x >> 4) + dx, (z >> 4) + dz));
@@ -84,6 +91,7 @@ final class Fermes implements Listener {
         nbFermes = n;
         voulus.clear();
         voulus.putAll(nouveaux);
+        monstres.remplacer(aMonstres);
         appliquer();
     }
 

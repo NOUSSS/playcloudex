@@ -89,6 +89,9 @@ Dans le jeu (Minecraft) :
     sur le site. Clique ensuite sur une icône pour lui en donner une.
   - Un repère avec l'icône Ferme garde la ferme en marche tant que
     quelqu'un est connecté, même loin (villageois, golems, cultures).
+    Pour une ferme à monstres, mets le nom du monstre dans le repère
+    ("Ferme à creepers", zombies, squelettes), posé sur l'étage où ils
+    apparaissent : le serveur les fait apparaître même sans personne à côté.
 
 RÉGLAGES
 --------
