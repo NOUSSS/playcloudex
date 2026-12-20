@@ -408,7 +408,7 @@
   .mc-titre { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
   .mc-titre .obj.grand { width: 48px; height: 48px; }
   .mc-titre h2 { font: 800 24px/30px var(--dymo); font-stretch: 110%; }
-  .mc-fiche h3 { margin: 16px 0 8px; font-size: 13px; font-weight: 700; color: var(--texte-3); text-transform: uppercase; letter-spacing: .04em; }
+  .mc-fiche h3, .mc-vide h3 { margin: 16px 0 8px; font-size: 13px; font-weight: 700; color: var(--texte-3); text-transform: uppercase; letter-spacing: .04em; }
   .mc-colonnes { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 40px; align-items: start; }
   /* Sur ordinateur, l'écran reste à gauche même quand la fiche commence par « Comment l'obtenir ». */
   @media (min-width: 1101px) { .mc-colonnes > :first-child:has(.mc-obtenir):has(+ div) { grid-column: 2; grid-row: 1; } .mc-colonnes > :first-child:has(.mc-obtenir) + div { grid-column: 1; grid-row: 1; } }
@@ -432,9 +432,15 @@
   .case.petite { width: 44px; height: 44px; }
   .mc-plus { align-self: center; padding-left: 8px; color: var(--texte-3); font-weight: 600; white-space: nowrap; }
   .mc-vide { display: flex; flex-direction: column; gap: 12px; }
-  .mc-exemples { display: flex; flex-wrap: wrap; gap: 6px; }
-  .mc-exemples button { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 8px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 6px; color: var(--texte); font: 600 14px/18px var(--police); cursor: pointer; }
-  .mc-exemples button:hover { border-color: var(--texte-3); }
+  .mc-vide h3 { margin: 4px 0 -4px; }
+  .mc-avoir { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px; }
+  .mc-avoir button { display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 8px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 6px; color: var(--texte); text-align: left; cursor: pointer; }
+  .mc-avoir button:hover { border-color: var(--texte-3); }
+  .mc-avoir .obj { flex: none; }
+  .mc-avoir span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .mc-avoir b { font: 600 14px/18px var(--police); }
+  .mc-avoir small { color: var(--texte-2); font: 500 13px/17px var(--police); }
+  .mc-desc { margin-top: 2px; color: var(--texte-2); font: 500 15px/20px var(--police); }
   @media (max-width: 1100px) { .mc-colonnes { grid-template-columns: minmax(0, 1fr); } }
   @media (max-width: 600px) { .mc-fiche { --s: 2; } }
   @media (max-width: 389px) { .mc-fiche { --s: 1.75; } }
@@ -619,28 +625,12 @@
   const HUD = "https://assets.mcasset.cloud/26.2/assets/minecraft/textures/gui/sprites/hud/";
   const cuisses = (f) => `<span class="cuisses" aria-label="${f / 2} cuisses">${Array.from({ length: Math.ceil(f / 2) }, (_, i) => `<img src="${HUD}${f % 2 && i === Math.ceil(f / 2) - 1 ? "food_half" : "food_full"}.png" alt="">`).join("")}</span>`;
 
-  // Objets à avoir : à quoi ils servent, où les trouver.
-  const AVOIR = [
-    { g: "Survie", id: "totem", nom: "Totem d'immortalité", t: "totem_of_undying", l: ["Te sauve de la mort une fois"], ou: "Évocateurs (manoirs, raids)" },
-    { g: "Survie", id: "pomme", nom: "Pomme dorée enchantée", t: "golden_apple", ench: true, l: ["Régénération, Absorption,", "Résistance et Résistance au feu"], ou: "Coffres seulement" },
-    { g: "Survie", id: "boussole", nom: "Boussole de récupération", t: "recovery_compass_00", l: ["Montre où tu es mort"], ou: "Fragments d'écho (cités antiques)" },
-    { g: "Survie", id: "netherite", nom: "Lingot de netherite", t: "netherite_ingot", l: ["Améliore le diamant (table de forgeron)"], ou: "4 débris antiques et 4 lingots d'or" },
-    { g: "Déplacement", id: "elytres", nom: "Élytres", t: "elytra", l: ["Planer, et voler avec des fusées"], ou: "Navires des cités de l'End" },
-    { g: "Déplacement", id: "fusee", nom: "Fusée de feu d'artifice", t: "firework_rocket", l: ["Propulse les élytres"], ou: "Papier et poudre à canon" },
-    { g: "Déplacement", id: "perle", nom: "Perle de l'Ender", t: "ender_pearl", l: ["Téléporte là où elle tombe"], ou: "Endermen, troc avec les piglins" },
-    { g: "Déplacement", id: "trident", nom: "Trident", t: "trident", l: ["Avec Impulsion : voler sous la pluie"], ou: "Noyés" },
-    { g: "Déplacement", id: "vent", nom: "Charge de vent", t: "wind_charge", l: ["Propulse très haut (avec la masse)"], ou: "Breezes (chambres d'épreuve)" },
-    { g: "Rangement", id: "shulker", nom: "Boîte de Shulker", ic: "Shulker_Box", l: ["Garde son contenu une fois cassée"], ou: "Carapaces de shulker (cités de l'End)" },
-    { g: "Rangement", id: "ender", nom: "Coffre de l'Ender", ic: "Ender_Chest", l: ["Le même coffre partout, à toi seul"], ou: "Obsidienne et œil de l'Ender" },
-    { g: "Rangement", id: "sac", nom: "Sac", t: "bundle", l: ["Plusieurs objets dans une case"], ou: "Cuir et ficelle" },
-  ];
-
   // Palworld : noms des travaux du jeu (icônes T_icon_palwork_NN chez paldb.cc).
   const TRAVAUX = ["Allumage de feu", "Arrosage", "Semence", "Génération d’énergie", "Artisanat", "Collecte", "Abattage", "Extraction",
     "Pharmacie", "Extraction de pétrole", "Réfrigération", "Transport", "Exploitation"];
   const jeu = params.get("jeu") === "palworld" ? "palworld" : "minecraft";
 
-  const choix = { enchantements: "epee", objets: "totem", nourriture: "golden_carrot" };
+  const choix = { enchantements: "epee", nourriture: "golden_carrot" };
   let objet = "epee";
   const vue = document.getElementById("vue");
 
@@ -749,8 +739,7 @@
 
   // L'infobulle d'un objet ; l'inventaire n'est dessiné qu'une fois (le reflet des objets ne repart pas à zéro).
   function bulle(id) {
-    const vv = vue.dataset.vue, a = vv === "objets" && AVOIR.find((x) => x.id === id), n = vv === "nourriture" && NOURRITURE.find((x) => x.id === id && !x.ench);
-    if (a) return `<div class="bulle"><div class="titre">${h(a.nom)}</div><ul>${a.l.map((x) => `<li>${h(x)}</li>`).join("")}<li class="opt">${h(a.ou)}</li></ul></div>`;
+    const vv = vue.dataset.vue, n = vv === "nourriture" && NOURRITURE.find((x) => x.id === id && !x.ench);
     if (n) return `<div class="bulle"><div class="titre">${h(n.nom)}</div><ul><li>Rend ${n.f / 2} cuisses</li><li>Rassasiement : ${String(n.s).replace(".", ",")}</li></ul></div>${n.note ? `<p class="note">${h(n.note)}</p>` : ""}`;
     const o = OBJETS.find((x) => x.id === id);
     const lignes = lignesDe(o).map((x) => Array.isArray(x)
@@ -760,8 +749,7 @@
   }
   const GRIS = "#aaaaaa", GRIS_FONCE = "#555555";
   function lignesBulle(id) {
-    const vv = vue.dataset.vue, a = vv === "objets" && AVOIR.find((x) => x.id === id), n = vv === "nourriture" && NOURRITURE.find((x) => x.id === id && !x.ench);
-    if (a) return [[[a.nom, a.ench ? "#55ffff" : "#ffffff"]]].concat(a.l.map((x) => [[x, GRIS]]), [[[a.ou, GRIS_FONCE]]]);
+    const vv = vue.dataset.vue, n = vv === "nourriture" && NOURRITURE.find((x) => x.id === id && !x.ench);
     if (n) return [[[n.nom, "#ffffff"]], [["Rend " + String(n.f / 2).replace(".", ",") + " cuisses", GRIS]], [["Rassasiement : " + String(n.s).replace(".", ","), GRIS]]];
     const o = OBJETS.find((x) => x.id === id);
     return [[[o.nom, "#55ffff"]]].concat(lignesDe(o).map((x) => Array.isArray(x)
@@ -784,7 +772,6 @@
     </div>`;
   }
   const enchantements = () => inventaire(OBJETS.filter((x) => existe(x.id)), GROUPES, true) + tousEnchantements();
-  const objets = () => inventaire(AVOIR.filter((x) => existe(x.id)), ["Survie", "Déplacement", "Rangement"]);
   function nourriture() {
     return `<div class="bouffe">${NOURRITURE.map((n) => `<div class="plat">${icone(n.id, n.ench)}<div><b>${h(n.nom)}</b>${n.note ? `<small>${h(n.note)}</small>` : ""}</div>${cuisses(n.f)}
       <div class="tient">Tient<span><i style="width:${(n.s / RASSASIEMENT_MAX) * 100}%"></i></span></div></div>`).join("")}</div>`;
@@ -1826,21 +1813,25 @@
   }
 
   // Fiche d'un objet : nom, recette(s), comment l'obtenir, ce qu'il sert à fabriquer.
+  // Accueil de la Recherche (rien de tapé) : les objets qui valent le coup d'être eus.
+  const A_AVOIR = [["Survie", ["totem_of_undying", "enchanted_golden_apple", "recovery_compass", "netherite_ingot"]],
+    ["Déplacement", ["elytra", "firework_rocket", "ender_pearl", "trident", "wind_charge"]],
+    ["Rangement", ["shulker_box", "ender_chest", "bundle"]]];
   function ficheMc(id) {
-    if (!id) return `<div class="mc-vide"><p class="note">Écris le nom d'un objet, d'un bloc ou d'une nourriture.</p>
-      <div class="mc-exemples">${["crafting_table", "diamond_pickaxe", "enchanting_table", "elytra", "golden_apple", "beacon", "netherite_ingot", "piston"].filter((x) => MC.objets[x]).map((x) => `<button type="button" data-mc-objet="${x}">${iconeMc(x)}<span>${h(nomMc(x))}</span></button>`).join("")}</div></div>`;
+    if (!id) return `<div class="mc-vide">${A_AVOIR.map(([g, l]) => `<h3>${g}</h3><div class="mc-avoir">${l.filter((x) => MC.objets[x]).map((x) =>
+      `<button type="button" data-mc-objet="${x}">${iconeMc(x)}<span><b>${h(nomMc(x))}</b>${MC.objets[x].d ? `<small>${h(MC.objets[x].d)}</small>` : ""}</span></button>`).join("")}</div>`).join("")}</div>`;
     const rec = recettesMc(id), obt = obtenirMc(id);
     // Diamant, lingot… : on le ramasse ; le four (minerai cuit) ou le bloc défait passent après.
     const secondaire = obt && (MC.recettes[id] || []).every((r) => r.x);
     const colRec = rec ? `<div><h3>${secondaire ? "Aussi" : "Fabrication"}</h3>${rec}</div>` : "";
     const colObt = `<div>${obt ? `<h3>Comment l'obtenir</h3>${obt}` : ""}${sertMc(id)}</div>`;
     return `<div class="mc-fiche">
-      <div class="mc-titre">${iconeMc(id, "grand")}<div><h2>${h(nomMc(id))}</h2>${rec ? "" : `<p class="note">Ne se fabrique pas.</p>`}</div></div>
+      <div class="mc-titre">${iconeMc(id, "grand")}<div><h2>${h(nomMc(id))}</h2>${MC.objets[id] && MC.objets[id].d ? `<p class="mc-desc">${h(MC.objets[id].d)}</p>` : ""}${rec ? "" : `<p class="note">Ne se fabrique pas.</p>`}</div></div>
       <div class="mc-colonnes">${secondaire ? colObt + colRec : colRec + colObt}</div>
     </div>`;
   }
   const champMc = () => `<div class="pw-auto mc-champ"><svg class="mc-loupe" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
-    <input id="mcCherche" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="mcCherche-liste" autocomplete="off" spellcheck="false" placeholder="Chercher un objet, en français ou en anglais" value="${h(mcr.q)}" aria-label="Chercher un objet">
+    <input id="mcCherche" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="mcCherche-liste" autocomplete="off" spellcheck="false" placeholder="Nom d’un objet, en français ou anglais" value="${h(mcr.q)}" aria-label="Chercher un objet">
     <ul class="pw-suggestions" id="mcCherche-liste" role="listbox" hidden></ul></div>`;
   // Recherche tolérante : majuscules, accents, ponctuation, pluriels et une faute de frappe par mot ne
   // comptent pas ; chaque mot cherché doit se retrouver (début, milieu ou presque) dans un mot du nom.
@@ -1933,7 +1924,7 @@
     if (x.dataset.mcPage) { mcr.recette += +x.dataset.mcPage; return rechercheMaj(); }
     allerMc(x.dataset.mcObjet);
   }
-  const VUES = jeu === "palworld" ? { pals, elevage, recettes, carte } : { recherche, enchantements, enclume, objets, nourriture, minerais, potions, nether };
+  const VUES = jeu === "palworld" ? { pals, elevage, recettes, carte } : { recherche, enchantements, enclume, nourriture, minerais, potions, nether };
   const TITRES = { recherche: "Recherche", enchantements: "Enchantements", enclume: "Enclume", objets: "Objets", nourriture: "Nourriture", minerais: "Minerais", potions: "Potions", nether: "Nether", pals: "Pals", elevage: "Élevage", recettes: "Recettes", carte: "Carte" };
   const appli = document.documentElement.classList.contains("dans-appli");
   // Icône officielle de Palworld (Steam, la même que app/ui/jeux/palworld.png), en webp 64 px :
@@ -1951,7 +1942,6 @@
   document.getElementById("version").addEventListener("change", (e) => {
     version = e.target.value; memoire.ecrire("cloudex-utilitaire-version", version);
     if (!OBJETS.some((x) => x.id === choix.enchantements && existe(x.id))) choix.enchantements = "epee";
-    if (!existe(choix.objets)) choix.objets = "totem";
     if (!existe(enc.objet)) { enc.objet = "epee"; enc.livres = {}; enc.sur = {}; }
     enc.cible = null; enc.choisis.clear();
     afficher();
