@@ -70,6 +70,20 @@
     journal("[Appli] Tom s'est connecté : arrêt automatique annulé, le serveur reste allumé.");
     envoyerEtat();
   }, 4000);
+  // ?hote-parti : l'hôte quitte la partie (fenêtre « Tu as quitté la partie »), puis revient 3 s plus tard.
+  if (params.has("hote-parti")) {
+    setTimeout(() => {
+      joueurs = joueurs.filter((j) => j !== "Kenzo92");
+      journal("[Server thread/INFO]: Kenzo92 left the game");
+      poster({ type: "hoteParti", restants: joueurs.length, minutes: 10 });
+      envoyerEtat();
+    }, 1500);
+    setTimeout(() => {
+      joueurs = joueurs.concat("Kenzo92");
+      journal("[Server thread/INFO]: Kenzo92 joined the game");
+      envoyerEtat();
+    }, 4500);
+  }
   let annulable = false, annule = false, debutDemarrage = 0, finAnnulation = 0;   // « Annuler » pendant la préparation d'un démarrage
 
   const mode = () => {

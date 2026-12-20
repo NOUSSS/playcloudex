@@ -1201,6 +1201,8 @@ namespace SurvieGifi
         // envoyé au cloud, place rendue. L'appli prévient pendant les dernières secondes (« Laisser
         // tourner » relance le délai) : un hôte parti ne garde plus le serveur pour rien.
         const int MinutesServeurVide = 10;
+        const int MinutesAvantHoteParti = 3;   // hôte déconnecté depuis ce temps : l'appli revient devant
+        int departsHote;   // chaque départ de l'hôte annule la question du départ précédent
         const int SecondesAvantArretAuto = 120;
         const int MinutesAttenteRepreneur = 4;   // passage de main : temps laissé au repreneur pour récupérer le monde, serveur allumé
 
@@ -4984,9 +4986,22 @@ namespace SurvieGifi
             if (m.Success)
             {
                 string nom = m.Groups[1].Value;
-                // L'hôte qui quitte la partie (ou qu'un transfert reconnecte) n'est pas ramené dans
-                // l'appli : le serveur continue, et s'arrête tout seul s'il reste vide.
                 change = joueurs.Remove(nom) || change;
+                // L'hébergeur a quitté la partie : s'il n'est pas revenu au bout de quelques minutes,
+                // on lui demande ce qu'il veut faire du serveur. Se déconnecter puis revenir (ou un
+                // transfert vers la connexion directe) ne lui change pas sa fenêtre.
+                if (etat == Etat.EnLigne && !passage && !string.IsNullOrEmpty(moi.Pseudo)
+                    && string.Equals(nom, moi.Pseudo, StringComparison.OrdinalIgnoreCase))
+                {
+                    int n = lancement, depart = ++departsHote;
+                    PlusTard(MinutesAvantHoteParti * 60, () =>
+                    {
+                        if (n != lancement || depart != departsHote || etat != Etat.EnLigne || passage || joueurs.Contains(moi.Pseudo)) return;
+                        Poster(new Dictionary<string, object> { { "type", "hoteParti" }, { "restants", joueurs.Count },
+                            { "minutes", MinutesServeurVide - MinutesAvantHoteParti } });
+                        AttirerAttention();
+                    });
+                }
             }
             if (change) EnvoyerEtat();
             if (ligne.Contains("FAILED TO BIND"))
@@ -6104,7 +6119,7 @@ namespace SurvieGifi
                 Journal("[Appli] Personne sur le serveur depuis " + (MinutesServeurVide - SecondesAvantArretAuto / 60)
                     + " minutes : il s'arrêtera tout seul dans " + (int)Math.Ceiling(reste / 60) + " minutes si personne ne vient.");
                 EnvoyerEtat();
-                Clignoter();   // sans voler la main : l'hôte joue peut-être à autre chose
+                AttirerAttention();
             }
             if (reste > 0) return;
             videDepuis = DateTime.MinValue;
