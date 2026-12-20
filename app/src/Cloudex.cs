@@ -4777,8 +4777,8 @@ namespace SurvieGifi
                     catch (Exception ex) { Journal("[Appli] Plugin Cloudex pas installé : " + ex.Message); }
                     if (File.Exists(Path.Combine(Ici.Dossier, PluginCloudex.Fichier))) directPrevu = true;
                     else { directEtat = "relais"; directRaison = "garde"; }
-                    // Le plugin bascule vers le direct les joueurs arrivés par le relais (transfert de
-                    // Minecraft) : Paper doit accepter les connexions transférées.
+                    // Connexions transférées acceptées par Paper (le plugin ne transfère plus personne
+                    // depuis le 20/12/2026 : choix de nouss, jamais d'écran « Transfert »).
                     if (directPrevu)
                         try
                         {
@@ -6709,8 +6709,7 @@ namespace SurvieGifi
             directRaison = raison;
             dernierEssaiDirect = DateTime.Now;
             if (actif && directEtape != null) directEtape = "fini";
-            // Les joueurs déjà là par le relais (ou qui y arrivent encore, adresse gardée en mémoire par
-            // leur PC) passent sur le direct sans rien faire : le plugin les transfère.
+            // Sans effet depuis le 20/12/2026 : le plugin ne transfère plus les joueurs arrivés par le relais.
             if (actif && directOuverture != null && entreeServeur != null)
                 try { entreeServeur.WriteLine("cloudex-direct " + directOuverture.IpExterne + " " + directOuverture.Externe); } catch { }
             Journal(actif ? "[Appli] Connexion directe : les joueurs Java arrivent sur ce PC sans détour."

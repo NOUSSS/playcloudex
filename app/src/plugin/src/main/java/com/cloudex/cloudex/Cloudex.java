@@ -7,8 +7,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.net.Inet6Address;
 import java.net.InetAddress;
-import java.net.InetSocketAddress;
-import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -248,89 +246,14 @@ public final class Cloudex extends JavaPlugin implements Listener {
             : "Repère pas noté pour l'instant, réessaie dans un moment.")));
     }
 
-    // ---------- bascule vers la connexion directe (18/12/2026) ----------
+    // ---------- plus de bascule vers la connexion directe (20/12/2026) ----------
     //
-    // Le direct s'active quelques secondes après le démarrage : les joueurs déjà entrés par le relais,
-    // ou qui y arrivent encore (adresse gardée en mémoire par leur PC, ou Minecraft qui ne lit pas le SRV
-    // et frappe relais:25565), y resteraient toute la partie, avec le détour. L'appli tape
-    // « cloudex-direct <ip> <port> » dans la console quand le Worker a vu le serveur joignable à cette
-    // adresse (« cloudex-direct fin » quand ce n'est plus le cas) ; le plugin les transfère alors
-    // (transfert de Minecraft 1.20.5+). Un joueur qui arrive est transféré pendant la configuration,
-    // avant de charger le monde (20/12/2026 : sinon il le chargeait deux fois à chaque connexion) ; ceux
-    // déjà en jeu quand le direct s'active, en jeu. Arrivés par le relais = adresse 127.0.0.1 (rathole)
-    // et nom tapé qui n'est pas localhost (l'hôte sur son PC). Bedrock (Geyser) : pas de transfert.
-    // Prudence : il faut que ce PC joigne lui-même l'adresse de la box (sinon l'hôte, arrivé par le
-    // relais, serait coupé). Un seul transfert par joueur et par connexion directe (choix de nouss,
-    // 20/12/2026 : l'écran « Transfert » à chaque connexion agaçait) : revenu par le relais, il y reste.
+    // Du 18 au 20/12, le plugin transférait vers la connexion directe (transfert de Minecraft) les joueurs
+    // arrivés par le relais. Choix de nouss : l'écran « Transfert » ne doit jamais apparaître. Un joueur
+    // arrivé par le relais y reste ; ceux dont le jeu suit le SRV arrivent en direct d'eux-mêmes.
+    // L'appli tape encore « cloudex-direct … » dans la console : la commande reste, sans effet.
 
-    volatile String directIp;
-    volatile int directPort;
-    // Une commande plus récente (ou « fin ») l'emporte sur un test de route encore en cours.
-    final java.util.concurrent.atomic.AtomicInteger generationDirect = new java.util.concurrent.atomic.AtomicInteger();
-    // Pseudos déjà transférés depuis que la connexion directe est active.
-    final java.util.Set<String> transferes = ConcurrentHashMap.newKeySet();
-
-    void commandeDirect(CommandSender qui, String[] args) {
-        if (!(qui instanceof ConsoleCommandSender)) return;
-        int generation = generationDirect.incrementAndGet();
-        if (args.length == 1 && args[0].equals("fin")) { directIp = null; getLogger().info("Connexion directe finie : plus de bascule."); return; }
-        if (args.length != 2 || !args[0].matches("[0-9.]{7,15}") || !args[1].matches("\\d{1,5}")) return;
-        String ip = args[0];
-        int port = Integer.parseInt(args[1]);
-        directIp = null;
-        getServer().getScheduler().runTaskAsynchronously(this, () -> {
-            try (Socket s = new Socket()) {
-                s.connect(new InetSocketAddress(ip, port), 3000);
-            } catch (Exception e) {
-                getLogger().info("Pas de bascule vers la connexion directe : ce PC ne joint pas " + ip + ":" + port + " (" + e.getMessage() + ").");
-                return;
-            }
-            getServer().getScheduler().runTask(this, () -> {
-                if (generation != generationDirect.get()) return;
-                // Le port d'abord : la configuration (autre fil) lit l'IP puis le port.
-                directPort = port;
-                directIp = ip;
-                transferes.clear();
-                int n = 0;
-                for (Player j : getServer().getOnlinePlayers()) {
-                    if (!parLeRelais(j.getAddress(), j.getVirtualHost()) || sansIcones(j) || !aTransferer(j.getName())) continue;
-                    getLogger().info(j.getName() + " passe sur la connexion directe.");
-                    j.transfer(ip, port);
-                    n++;
-                }
-                getLogger().info("Connexion directe : " + n + " joueur(s) basculé(s) depuis le relais.");
-            });
-        });
-    }
-
-    // Avant le chargement du monde : un seul écran « Transfert », puis le monde, chargé une fois.
-    @EventHandler
-    public void configuration(io.papermc.paper.event.connection.configuration.AsyncPlayerConnectionConfigureEvent e) {
-        var c = e.getConnection();
-        var profil = c.getProfile();
-        String pseudo = profil.getName();
-        if (pseudo == null) return;
-        if (!parLeRelais(c.getClientAddress(), c.getVirtualHost())) return;
-        String ip = directIp;
-        int port = directPort;
-        // Joueurs Bedrock (Floodgate : pseudo en « . », UUID sans partie haute) : pas de transfert.
-        if (ip == null || !getServer().isAcceptingTransfers() || pseudo.startsWith(".")
-            || (profil.getId() != null && profil.getId().getMostSignificantBits() == 0) || !aTransferer(pseudo)) return;
-        getLogger().info(pseudo + " passe sur la connexion directe.");
-        c.transfer(ip, port);
-    }
-
-    // Note le transfert ; faux si ce joueur a déjà été transféré.
-    boolean aTransferer(String pseudo) {
-        return transferes.add(pseudo.toLowerCase());
-    }
-
-    static boolean parLeRelais(InetSocketAddress a, InetSocketAddress h) {
-        if (a == null || a.getAddress() == null || !a.getAddress().isLoopbackAddress()) return false;
-        if (h == null) return false;
-        String nom = h.getHostString().toLowerCase().replaceAll("\\.$", "");
-        return !(nom.isEmpty() || nom.equals("localhost") || nom.startsWith("127.") || nom.equals("::1") || nom.matches("[0-9.]+"));
-    }
+    void commandeDirect(CommandSender qui, String[] args) { }
 
     // ---------- qui peut entrer (connexion directe) ----------
 
