@@ -89,6 +89,8 @@ public final class Cloudex extends JavaPlugin implements Listener {
         nom = System.getenv("CLOUDEX_NOM");
         site = System.getenv("CLOUDEX_SITE");
         getServer().getPluginManager().registerEvents(this, this);
+        // Minage fluide avec une pioche à Raccommodage : sans le Worker, sur tous les serveurs.
+        getServer().getPluginManager().registerEvents(new Minage(this), this);
         // Inventaires en direct : aussi toutes les minutes (objets ramassés sans ouvrir d'inventaire).
         if (pret()) getServer().getScheduler().runTaskTimer(this, () -> { for (Player j : getServer().getOnlinePlayers()) inventaireBientot(j); }, 1200L, 1200L);
         if (pret()) getLogger().info("Repères de « " + nom + " » disponibles en jeu (/reperes).");
