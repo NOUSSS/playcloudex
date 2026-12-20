@@ -289,8 +289,9 @@ public final class Cloudex extends JavaPlugin implements Listener {
             }
             getServer().getScheduler().runTask(this, () -> {
                 if (generation != generationDirect.get()) return;
-                directIp = ip;
+                // Le port d'abord : la configuration (autre fil) lit l'IP puis le port.
                 directPort = port;
+                directIp = ip;
                 int n = 0;
                 for (Player j : getServer().getOnlinePlayers()) {
                     if (!parLeRelais(j.getAddress(), j.getVirtualHost()) || sansIcones(j) || !aTransferer(j.getName())) continue;
