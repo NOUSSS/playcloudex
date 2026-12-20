@@ -23,6 +23,9 @@ touche pas aux serveurs.
   Enchantements et enclume : table `E`, `INCOMPATIBLES` et `SUR` relevées dans les fichiers du jeu
   (`data/minecraft/enchantment` et ses tags chez mcasset) ; règles de l'enclume de Java, celles du
   serveur, Bedrock compris. Les relever à nouveau après une mise à jour du jeu.
+  Recherche (Minecraft) : `site/utilitaire-minecraft.json` relevé dans les fichiers du jeu chez Mojang
+  (`site/outils/releve-minecraft.py`, version en tête) ; ce que les tables de butin ne disent pas est
+  dans sa liste `MAIN`. À relancer après une mise à jour du jeu.
   Données Palworld = relevé de paldb.cc (`site/outils/releve-paldb.py`, `releve-carte-palworld.py`),
   pas les fichiers du jeu : relancer les deux après une mise à jour du jeu, puis redéployer le site.
 - Vérifier sur téléphone et PC : pas de défilement horizontal sur téléphone.

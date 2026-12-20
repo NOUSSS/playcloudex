@@ -64,7 +64,7 @@ if (-not $SansZip) {
     Verifier (Cf -X PUT "$api/r2/buckets/$seau/objects/Cloudex.zip" -H 'Content-Type: application/zip' --data-binary "@$zip") 'Cloudex.zip' | Out-Null
 }
 
-# Script : worker.js (module), index.html, serveur.html, utilitaire.html, utilitaire-palworld.json et utilitaire-palworld-carte.json (modules texte), secret et liaisons dans les métadonnées.
+# Script : worker.js (module), index.html, serveur.html, utilitaire.html, utilitaire-palworld.json, utilitaire-palworld-carte.json et utilitaire-minecraft.json (modules texte), secret et liaisons dans les métadonnées.
 $meta = [ordered]@{
     main_module        = 'worker.js'
     compatibility_date = '2026-06-01'
@@ -94,6 +94,7 @@ try {
         -F "utilitaire.html=@$ici\utilitaire.html;type=text/plain" `
         -F "utilitaire-palworld.json=@$ici\utilitaire-palworld.json;type=text/plain" `
         -F "utilitaire-palworld-carte.json=@$ici\utilitaire-palworld-carte.json;type=text/plain" `
+        -F "utilitaire-minecraft.json=@$ici\utilitaire-minecraft.json;type=text/plain" `
         -F "apercu.jpg=@$ici\apercu.jpg;type=application/octet-stream") 'Script' | Out-Null
 } finally { Remove-Item $fichierMeta }
 

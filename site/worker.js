@@ -17,6 +17,7 @@ import pageServeur from "./serveur.html";
 import pageUtilitaire from "./utilitaire.html"; // /utilitaire : enchantements, minerais, potions, Nether (même page pour tous)
 import donneesPalworld from "./utilitaire-palworld.json"; // module texte : pals, élevage, recettes (site/outils/releve-paldb.py)
 import cartePalworld from "./utilitaire-palworld-carte.json"; // module texte : zones des pals et repères (site/outils/releve-carte-palworld.py)
+import donneesMinecraft from "./utilitaire-minecraft.json"; // module texte : objets, recettes, sources (site/outils/releve-minecraft.py)
 import apercu from "./apercu.jpg"; // image des liens partagés (og:image), première vue du site en 1200 × 630
 
 const CSP = [
@@ -447,9 +448,10 @@ export default {
       });
     }
     if (url.pathname === "/index.html") return Response.redirect(url.origin + "/", 301);
-    // Données de l'Utilitaire Palworld : ne changent qu'avec un nouveau relevé (redéploiement), gardées 1 jour.
-    if (url.pathname === "/utilitaire/palworld.json" || url.pathname === "/utilitaire/palworld-carte.json") {
-      const d = url.pathname === "/utilitaire/palworld.json" ? donneesPalworld : cartePalworld;
+    // Données de l'Utilitaire : ne changent qu'avec un nouveau relevé (redéploiement), gardées 1 jour.
+    const donneesUtilitaire = { "/utilitaire/palworld.json": donneesPalworld, "/utilitaire/palworld-carte.json": cartePalworld, "/utilitaire/minecraft.json": donneesMinecraft };
+    if (Object.hasOwn(donneesUtilitaire, url.pathname)) {
+      const d = donneesUtilitaire[url.pathname];
       const texte = typeof d === "string" ? d : JSON.stringify(d);
       return new Response(req.method === "HEAD" ? null : texte, { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff" } });
     }
