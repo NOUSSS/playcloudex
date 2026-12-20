@@ -137,8 +137,9 @@ Quand le serveur est éteint, la liste des serveurs du jeu le dit (personne
 n'héberge, changement de PC, démarrage). Si tu essaies quand même de te
 connecter, ceux qui ont l'appli ouverte voient que tu veux jouer.
 
-Si tu quittes la partie pendant que tu héberges, l'appli te demande ce
-qu'on fait du serveur (le laisser tourner, passer la main, l'arrêter).
+Si tu quittes la partie pendant que tu héberges et que tu ne reviens pas
+dans les 3 minutes, l'appli te demande ce qu'on fait du serveur (le
+laisser tourner, passer la main, l'arrêter).
 Quand plus personne n'est connecté pendant 10 minutes, le serveur
 s'arrête tout seul (monde enregistré et envoyé au cloud, place rendue),
 même si tu n'es plus devant ton PC. L'appli prévient 2 minutes avant :

@@ -1201,6 +1201,8 @@ namespace SurvieGifi
         // envoyé au cloud, place rendue. L'appli prévient pendant les dernières secondes (« Laisser
         // tourner » relance le délai) : un hôte parti ne garde plus le serveur pour rien.
         const int MinutesServeurVide = 10;
+        const int MinutesAvantHoteParti = 3;   // hôte déconnecté depuis ce temps : l'appli revient devant
+        int departsHote;   // chaque départ de l'hôte annule la question du départ précédent
         const int SecondesAvantArretAuto = 120;
         const int MinutesAttenteRepreneur = 4;   // passage de main : temps laissé au repreneur pour récupérer le monde, serveur allumé
 
@@ -4985,12 +4987,21 @@ namespace SurvieGifi
             {
                 string nom = m.Groups[1].Value;
                 change = joueurs.Remove(nom) || change;
-                // L'hébergeur a quitté la partie : on lui demande ce qu'il veut faire du serveur.
+                // L'hébergeur a quitté la partie : s'il n'est pas revenu au bout de quelques minutes,
+                // on lui demande ce qu'il veut faire du serveur. Se déconnecter puis revenir (ou un
+                // transfert vers la connexion directe) ne lui change pas sa fenêtre.
                 if (etat == Etat.EnLigne && !passage && !string.IsNullOrEmpty(moi.Pseudo)
                     && string.Equals(nom, moi.Pseudo, StringComparison.OrdinalIgnoreCase))
                 {
-                    Poster(new Dictionary<string, object> { { "type", "hoteParti" }, { "restants", joueurs.Count }, { "minutes", MinutesServeurVide } });
-                    AttirerAttention();
+                    int n = lancement, depart = ++departsHote;
+                    PlusTard(MinutesAvantHoteParti * 60, () =>
+                    {
+                        if (n != lancement || depart != departsHote || etat != Etat.EnLigne || passage || joueurs.Contains(moi.Pseudo)) return;
+                        int minutes = videDepuis == DateTime.MinValue ? MinutesServeurVide
+                            : Math.Max(1, (int)Math.Ceiling(MinutesServeurVide - (DateTime.Now - videDepuis).TotalMinutes));
+                        Poster(new Dictionary<string, object> { { "type", "hoteParti" }, { "restants", joueurs.Count }, { "minutes", minutes } });
+                        AttirerAttention();
+                    });
                 }
             }
             if (change) EnvoyerEtat();
