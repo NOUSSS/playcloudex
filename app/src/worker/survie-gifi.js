@@ -3023,9 +3023,10 @@ export class Coordinateur {
         const ok = await joignable(d.ip, 25565).catch(() => false);
         if (this.s.direct !== d) return;
         d.rates25565 = ok ? 0 : (d.rates25565 || 0) + 1;
+        // Cloudflare en panne : réessayé à la minute suivante (p25565 gardé tant que le nom vise la box).
         if (d.rates25565 >= 2) {
-          d.p25565 = false;
-          await synchroDns(this.env, d.salon, { ip: d.ip, port: d.port, udp: !!d.udp, p25565: false }).catch(() => {});
+          const r = await synchroDns(this.env, d.salon, { ip: d.ip, port: d.port, udp: !!d.udp, p25565: false }).catch(() => null);
+          if (r && r.ok && this.s.direct === d) d.p25565 = false;
         }
       }
       if (d.rates < 2) {

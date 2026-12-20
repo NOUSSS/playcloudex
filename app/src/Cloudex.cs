@@ -1007,6 +1007,9 @@ namespace SurvieGifi
         public static Box.Ouverture Ouvrir25565(int interne, Box.Ouverture principale, string ipLocale, Action<string> journal)
         {
             if (principale.Externe == 25565) return null;
+            // PCP et NAT-PMP rangent une redirection par port interne : une seconde vers Paper remplacerait
+            // (et sa fermeture supprimerait) celle de l'emplacement. UPnP seulement (box ou Windows).
+            if (principale.Methode != "upnp" && principale.Methode != "main" && principale.Methode != "windows") return null;
             Box.Ouverture o;
             try { o = Ouvrir("TCP", 25565, interne, ipLocale, null); }
             catch (Exception ex) { journal("[Appli] Connexion directe : port 25565 pas ouvert sur la box (" + ex.Message + ")."); return null; }
