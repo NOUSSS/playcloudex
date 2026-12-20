@@ -1719,7 +1719,11 @@
         const s = MC.sert[i] || (MC.sert[i] = []);
         if (!s.includes(cible)) s.push(cible);
       }
-      MC.liste = Object.keys(d.objets).map((id) => ({ id, n: d.objets[id].n, s: sansAccent(d.objets[id].n) }));
+      // Index de recherche : nom français, nom anglais du jeu et identifiant, découpés en mots.
+      MC.liste = Object.keys(d.objets).map((id) => {
+        const o = d.objets[id], en = o.e || (o.w ? o.w.replace(/_/g, " ") : ""), fr = motsMc(o.n), an = motsMc(en);
+        return { id, n: o.n, en, fr, an, motsFr: fr.split(" "), mots: (fr + " " + an + " " + id.replace(/_/g, " ")).split(" ") };
+      });
       if (vue.dataset.vue === "recherche") afficher();
     }).catch(() => { MC = false; if (vue.dataset.vue === "recherche") afficher(); });
     return mcCharge;
@@ -1836,20 +1840,61 @@
     </div>`;
   }
   const champMc = () => `<div class="pw-auto mc-champ"><svg class="mc-loupe" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
-    <input id="mcCherche" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="mcCherche-liste" autocomplete="off" spellcheck="false" placeholder="Chercher un objet (établi, élytres, balise…)" value="${h(mcr.q)}" aria-label="Chercher un objet">
+    <input id="mcCherche" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="mcCherche-liste" autocomplete="off" spellcheck="false" placeholder="Chercher un objet, en français ou en anglais" value="${h(mcr.q)}" aria-label="Chercher un objet">
     <ul class="pw-suggestions" id="mcCherche-liste" role="listbox" hidden></ul></div>`;
+  // Recherche tolérante : majuscules, accents, ponctuation, pluriels et une faute de frappe par mot ne
+  // comptent pas ; chaque mot cherché doit se retrouver (début, milieu ou presque) dans un mot du nom.
+  const motsMc = (t) => sansAccent(t).replace(/[^a-z0-9]+/g, " ").trim();
+  const PETITS_MOTS = new Set(["de", "du", "des", "d", "en", "a", "au", "aux", "la", "le", "les", "l", "of", "the"]);
+  function uneFaute(a, b) {
+    // Vrai si a et b diffèrent d'une lettre au plus (en plus, en moins, changée ou deux lettres inversées).
+    if (Math.abs(a.length - b.length) > 1) return false;
+    let i = 0;
+    while (i < a.length && a[i] === b[i]) i++;
+    if (i >= a.length || i >= b.length) return true;
+    if (a.length === b.length && a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2)) return true;
+    return a.slice(i + 1) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i) || a.slice(i) === b.slice(i + 1);
+  }
+  function noteMot(m, mots) {
+    let n = 0;
+    const sing = m.length > 3 ? m.replace(/[sx]$/, "") : m;
+    for (const w of mots) {
+      if (w === m || w === sing) return 4;
+      if (w.startsWith(m)) n = Math.max(n, 3);
+      else if (w.startsWith(sing)) n = Math.max(n, 2.5);
+      else if (m.length >= 2 && w.includes(m)) n = Math.max(n, 1.5);
+      else if (m.length >= 4 && (uneFaute(m, w) || uneFaute(m, w.slice(0, m.length)))) n = Math.max(n, 1);
+    }
+    return n;
+  }
   function trouverMc(q, max) {
-    q = sansAccent(q.trim());
-    if (!q) return [];
-    const mots = q.split(/\s+/);
-    return MC.liste.filter((o) => mots.every((m) => o.s.includes(m))).sort((a, b) => (b.s.startsWith(q) - a.s.startsWith(q)) || (a.n.length - b.n.length)).slice(0, max);
+    q = motsMc(q);
+    if (!q || !MC) return [];
+    // Petits mots (« de », « en », « of »…) ignorés : « pioche de diamant » trouve « Pioche en diamant ».
+    const qm = q.split(" ").filter((m) => !PETITS_MOTS.has(m)), r = [];
+    if (!qm.length) qm.push(...q.split(" "));
+    for (const o of MC.liste) {
+      let note = 0, frSeul = true;
+      for (const m of qm) {
+        const n = noteMot(m, o.mots);
+        if (!n) { note = -1; break; }
+        note += n;
+        if (!noteMot(m, o.motsFr)) frSeul = false;
+      }
+      if (note < 0) continue;
+      if (o.fr === q || o.an === q) note += 100;
+      else if (o.fr.startsWith(q) || o.an.startsWith(q)) note += 10;
+      r.push({ o, note, voirEn: !frSeul });
+    }
+    return r.sort((a, b) => (b.note - a.note) || (a.o.n.length - b.o.n.length)).slice(0, max).map((x) => Object.assign({}, x.o, { voirEn: x.voirEn }));
   }
   function suggererMc(inp) {
     const ul = document.getElementById("mcCherche-liste");
     if (!ul || !MC) return;
+    // La liste reste ouverte même quand le nom tapé est exact : l'objet doit toujours rester visible.
     const l = trouverMc(inp.value, 8);
-    if (!l.length || (l.length === 1 && l[0].s === sansAccent(inp.value.trim()))) return fermerSuggestions(inp);
-    ul.innerHTML = l.map((o, i) => `<li role="option" id="mcCherche-o${i}" data-choix="${h(o.id)}" aria-selected="${i === 0}">${iconeMc(o.id)}<span>${h(o.n)}</span></li>`).join("");
+    if (!l.length) return fermerSuggestions(inp);
+    ul.innerHTML = l.map((o, i) => `<li role="option" id="mcCherche-o${i}" data-choix="${h(o.id)}" aria-selected="${i === 0}">${iconeMc(o.id)}<span>${h(o.n)}</span>${o.voirEn && o.en ? `<small>${h(o.en)}</small>` : ""}</li>`).join("");
     ul.hidden = false; inp.setAttribute("aria-expanded", "true");
   }
   function recherche() {

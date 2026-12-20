@@ -83,6 +83,9 @@ for f in dans("assets/minecraft/items/"):
         o["w"] = (EN.get("block.minecraft." + nu) or EN.get("item.minecraft." + nu) or nu).replace(" ", "_")
         b = texture_bloc(m) if m else None
         if b and b != "block/" + id_: o["b"] = b
+    # Nom anglais pour la recherche (« e »), omis quand le nom du wiki le donne déjà.
+    en = EN.get("item.minecraft." + id_) or EN.get("block.minecraft." + id_)
+    if en and en.replace(" ", "_") != o.get("w"): o["e"] = en
     O[id_] = o
 
 # ---------- étiquettes d'objets (#minecraft:planks…), déroulées
