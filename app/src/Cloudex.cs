@@ -6173,6 +6173,7 @@ namespace SurvieGifi
         {
             var p = serveur;
             if (p == null || p.HasExited) return;
+            if (CouperLancement(p)) return;
             Journal("[Appli] Arrêt du serveur…");
             ChangerEtat(Etat.Arret, "Enregistrement du monde et arrêt…");
             if (EstPalworld)
@@ -6194,6 +6195,59 @@ namespace SurvieGifi
                 try { p.Kill(); }
                 catch { }
             }
+        }
+
+        // « Arrêter » avant que le serveur soit prêt (lancé par erreur) : personne n'a pu y jouer
+        // (Paper et Palworld ne laissent entrer qu'une fois prêts), il n'y a rien à enregistrer.
+        // Paper ne lit « stop » qu'à la fin de son chargement : au lieu d'attendre la fin du lancement
+        // puis l'enregistrement, l'envoi et la copie locale, le serveur est coupé tout de suite et ce
+        // qu'il a pu écrire en se chargeant est remis comme dans le cloud (RemettreCommeAvant).
+        // Seulement sur un monde que le cloud a déjà : un tout premier monde suit l'arrêt habituel.
+        bool lancementCoupe;
+
+        bool CouperLancement(Process p)
+        {
+            var local = synchro != null ? synchro.Local : null;
+            if (etat != Etat.Demarrage || aEteEnLigne || jeton == null || perdu
+                || local == null || !SynchroServeur.AUnMonde(local.Fichiers)) return false;
+            lancementCoupe = true;
+            Journal("[Appli] Arrêt avant la fin du lancement : serveur coupé tout de suite, rien à enregistrer.");
+            ChangerEtat(Etat.Arret, "Arrêt du lancement…");
+            try { p.Kill(); }
+            catch { }
+            return true;
+        }
+
+        // Après CouperLancement : le dossier du serveur reprend la génération que ce PC venait de
+        // récupérer (seuls les fichiers changés sont relus dans le cloud). Vrai si c'est fait : plus
+        // rien à envoyer. Faux (cloud injoignable…) : l'arrêt continue comme d'habitude.
+        async Task<bool> RemettreCommeAvant()
+        {
+            var sync = synchro;
+            var local = sync.Local;
+            ChangerEtat(Etat.Arret, "Remise du monde comme avant le lancement…");
+            try
+            {
+                int remis = await Task.Run(() =>
+                {
+                    var fichiers = sync.Analyser();
+                    if (!sync.ChangementsLocaux(fichiers)) return 0;
+                    int n = fichiers.Count(e => { Fichier f; return !local.Fichiers.TryGetValue(e.Key, out f) || f.H != e.Value.H; })
+                        + local.Fichiers.Keys.Count(k => !fichiers.ContainsKey(k));
+                    sync.Recuperer(fichiers, local);
+                    return n;
+                });
+                sync.EnvoiEnAttente = false;
+                sync.SauverEtat();
+                Journal("[Appli] Monde remis comme avant le lancement (" + remis + " fichier" + (remis > 1 ? "s" : "") + " repris du cloud) : rien n'est envoyé.");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Journal("[Appli] Monde pas remis comme avant le lancement (" + ex.Message + ") : envoi habituel.");
+                return false;
+            }
+            finally { Progression(null, 0, 0); }
         }
 
         async void FinServeur(Process p)
@@ -6244,6 +6298,21 @@ namespace SurvieGifi
                 string bilan = mesurePalworld.Bilan();
                 if (bilan != null) Journal("[Appli] " + bilan);
                 mesurePalworld = null;
+            }
+            bool coupe = lancementCoupe;
+            lancementCoupe = false;
+            if (coupe && jeton != null && !perdu)
+            {
+                demarrageRapide = null;   // enregistrement du démarrage rapide interrompu : rien à en tirer
+                if (await RemettreCommeAvant())
+                {
+                    await Liberer(false);
+                    transfert = passage = false;
+                    ChangerEtat(Etat.Arrete, "Lancement arrêté : rien n'a changé.");
+                    if (extinction) FermerPourExtinction();
+                    else if (fermetureDemandee || fermerApresPassage || options.FermerApres) Close();
+                    return;
+                }
             }
             if (EstPalworld && jeton != null && !perdu && !Palworld.SavesEntiers(Ici.Dossier))
             {

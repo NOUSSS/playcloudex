@@ -1317,10 +1317,13 @@
   // Dans l'appli, ce que ce PC fait lui-même passe avant ce que dit le cloud (en retard de quelques
   // secondes) : rempli par dansAppli quand ce PC héberge ou prépare.
   let localAppli = null;
+  // Mot de la tuile pour un état de l'hôte (cloud) ou de ce PC (appli, « cle ») : un envoi pendant la
+  // partie reste « En ligne », un envoi de fin d'arrêt « S'arrête ».
+  const motEtat = (e) => ({ enligne: "En ligne", arrete: "S’arrête", arret: "S’arrête", envoi: "S’arrête", plugins: "Mise à jour", reglages: "Réglages", retour: "Restauration" })[e] || "Démarre";
   // État du serveur, en clair : éteint (off), en ligne (on) ou en train de changer (move), et chez qui.
   function allure() {
     const h = d.hebergeur;
-    if (localAppli) return { mode: localAppli.bouge ? "move" : "on", mot: localAppli.bouge ? "Démarre" : "En ligne", qui: null, sous: "chez toi" + (localAppli.sous ? " · " + localAppli.sous : "") };
+    if (localAppli) return { mode: localAppli.bouge && localAppli.cle !== "enligne" ? "move" : "on", mot: localAppli.cle ? motEtat(localAppli.cle) : localAppli.bouge ? "Démarre" : "En ligne", qui: null, sous: "chez toi" + (localAppli.sous ? " · " + localAppli.sous : "") };
     if (h) {
       if (h.passage && h.passage.candidat) return { mode: "move", mot: "Change d’hôte", qui: h.pseudo, sous: "vers " + h.passage.candidat };
       // Plus de nouvelles de l'hôte depuis 1 min (coupure, plantage) : le cloud libère au bout de 3.
@@ -1328,7 +1331,7 @@
       // Lancé, mais l'appli de l'hôte a trouvé pourquoi personne ne le joint (diagnostic de l'adresse).
       if (h.etat === "enligne" && h.souci && h.souci.texte) return { mode: "move", mot: "Bloqué", qui: h.pseudo, sous: h.souci.texte };
       if (h.etat === "enligne") return { mode: "on", mot: "En ligne", qui: h.pseudo, sous: "depuis " + duree(d.maintenant - h.depuis) };
-      const mot = { arret: "S’arrête", envoi: "S’arrête", plugins: "Mise à jour", reglages: "Réglages", retour: "Restauration" }[h.etat] || "Démarre";
+      const mot = motEtat(h.etat);
       const av = h.avancement;
       return { mode: "move", mot, qui: h.pseudo, sous: av && av.texte ? av.texte + (av.part > 0 ? " · " + Math.round(av.part) + " %" : "") : "" };
     }
@@ -3434,7 +3437,7 @@
       localAppli = ici ? { pseudo: m.pseudo, sous: m.prog && m.prog.texte
           ? m.prog.texte.replace(/[….\s]+$/, "").replace(/^./, (c) => c.toLowerCase()) + (m.prog.part ? " · " + Math.round(m.prog.part) + " %" : "")
           : (m.etat || "").replace(/^./, (c) => c.toLowerCase()),
-        bouge: !!m.prog || !/^en ligne/i.test(m.etat || ""), avancement: m.prog ? { part: m.prog.part } : null } : null;
+        cle: m.cle || "", bouge: !!m.prog || !/^en ligne/i.test(m.etat || ""), avancement: m.prog ? { part: m.prog.part } : null } : null;
       if (d) dessinerEtat();
       if (teinteAvant !== null && (teinteAvant !== m.teinte || (!ici && m.etat !== vuEtat))) rafraichir();
       teinteAvant = m.teinte; vuEtat = m.etat;

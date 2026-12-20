@@ -2033,6 +2033,8 @@
     const pal = estPal(e) && e.palworld && e.palworld.motDePasse ? { motDePasse: e.palworld.motDePasse } : null;
     return {
       cloudex: "etat", pseudo: e.pseudo || "",
+      // État brut de ce PC, pour le mot de la tuile « Serveur » (un envoi en jeu n'est pas un démarrage).
+      cle: e.mode !== "moi" ? "" : e.majPlugins ? "plugins" : e.reglages ? "reglages" : e.retour ? "retour" : e.etat || "",
       etat: $("etatTexte").textContent + ($("blocDuree").hidden ? "" : $("blocDuree").textContent),
       detail: $("detail").textContent, teinte: e.mode === "moi" ? "moi" : e.mode === "autre" ? "autre" : "libre",
       boutons: ["btnLancerJeu", "btnPasser", "btnPrincipal"].filter((id) => visible($(id))).map(bouton),
