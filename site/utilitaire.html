@@ -5,7 +5,7 @@
 <script>if (/[?&]appli(=|&|$)/.test(location.search)) document.documentElement.classList.add("dans-appli");</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Utilitaire · Cloudex</title>
-<meta name="description" content="Meilleurs enchantements, couches des minerais, potions et coordonnées du Nether pour Minecraft.">
+<meta name="description" content="Recette et façon d'obtenir chaque objet, meilleurs enchantements, couches des minerais, potions et coordonnées du Nether pour Minecraft.">
 <meta name="theme-color" content="#1d1b19">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='58.5 33.5 149 202'%3E%3Cg transform='translate(128 128) rotate(-12) translate(-65.8 -103.4) scale(9.4)'%3E%3Cpath fill='%23f0682a' d='M7 .75 13.25 5v14A2.25 2.25 0 0 1 11 21.25H3A2.25 2.25 0 0 1 .75 19V5Z'/%3E%3Ccircle cx='7' cy='6.7' r='3.45' fill='%23141210'/%3E%3Ccircle cx='7' cy='6.7' r='2.9' fill='%23f4f1ea'/%3E%3Ccircle cx='7' cy='6.7' r='2.25' fill='%234a8af0'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -411,7 +411,7 @@
   .mc-fiche h3 { margin: 16px 0 8px; font-size: 13px; font-weight: 700; color: var(--texte-3); text-transform: uppercase; letter-spacing: .04em; }
   .mc-colonnes { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 40px; align-items: start; }
   /* Sur ordinateur, l'écran reste à gauche même quand la fiche commence par « Comment l'obtenir ». */
-  @media (min-width: 1101px) { :is(.mc-a, .mc-b) .mc-colonnes > :first-child:has(.mc-obtenir) { grid-column: 2; grid-row: 1; } :is(.mc-a, .mc-b) .mc-colonnes > :first-child:has(.mc-obtenir) + div { grid-column: 1; grid-row: 1; } }
+  @media (min-width: 1101px) { .mc-colonnes > :first-child:has(.mc-obtenir) { grid-column: 2; grid-row: 1; } .mc-colonnes > :first-child:has(.mc-obtenir) + div { grid-column: 1; grid-row: 1; } }
   .mc-ecran { height: calc(var(--hh) * var(--s) * 1px); background: var(--fond) 0 0 / calc(256px * var(--s)) auto no-repeat; }
   .mc-ecran::after { content: ""; position: absolute; left: calc(var(--s) * 1px); right: calc(var(--s) * 1px); bottom: 0; height: calc(var(--s) * 3px); background: linear-gradient(#c6c6c6 33.3%, #555 33.3% 66.6%, #000 66.6%); }
   .mc-ecran > .ec-titre-c { left: 0; right: 0; top: calc(6px * var(--s)); display: flex; justify-content: center; }
@@ -435,21 +435,9 @@
   .mc-exemples { display: flex; flex-wrap: wrap; gap: 6px; }
   .mc-exemples button { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 8px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 6px; color: var(--texte); font: 600 14px/18px var(--police); cursor: pointer; }
   .mc-exemples button:hover { border-color: var(--texte-3); }
-  .mc-qte { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; color: var(--texte-2); font-weight: 600; }
-  .mc-fiche .pw-mats { max-width: calc(176px * var(--s)); }
-  /* Variante C : l'inventaire créatif du jeu (recherche), la fiche à côté. */
-  .mc-c { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
-  .mc-c > #mcFiche { flex: 1 1 520px; min-width: 0; } .mc-c .mc-colonnes { grid-template-columns: minmax(0, 1fr); }
-  .mc-creatif { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; background: #c6c6c6; border-radius: 3px; box-shadow: inset 2px 2px 0 #fff, inset -2px -2px 0 #555, 0 0 0 2px #000; --s: 2; font-size: 2px; }
-  .mc-creatif-haut { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .mc-creatif-haut input { width: 220px; height: 30px; padding: 0 8px; background: #000; border: 2px solid #a0a0a0; color: #fff; font: 400 16px/20px var(--pixel); }
-  .mc-creatif-haut input:focus { outline: none; border-color: #fff; }
-  .mc-grille { display: grid; grid-template-columns: repeat(9, 44px); grid-auto-rows: 44px; height: calc(44px * 8); overflow-y: auto; align-content: start; scrollbar-color: #8b8b8b #c6c6c6; }
-  .mc-grille .case { width: 44px; height: 44px; }
-  .mc-rien { grid-column: 1 / -1; color: #404040; padding: 8px; }
   @media (max-width: 1100px) { .mc-colonnes { grid-template-columns: minmax(0, 1fr); } }
-  @media (max-width: 600px) { .mc-fiche { --s: 2; } .mc-grille { grid-template-columns: repeat(8, 40px); grid-auto-rows: 40px; height: calc(40px * 6); } .mc-grille .case { width: 40px; height: 40px; } .mc-creatif-haut input { width: 160px; } .mc-c > #mcFiche { flex-basis: 100%; } }
-  @media (max-width: 389px) { .mc-fiche { --s: 1.75; } .mc-grille { grid-template-columns: repeat(7, 40px); } }
+  @media (max-width: 600px) { .mc-fiche { --s: 2; } }
+  @media (max-width: 389px) { .mc-fiche { --s: 1.75; } }
   @media (prefers-reduced-motion: reduce) { .obj.ench::after { animation: none; } }
 </style>
 </head>
@@ -1721,10 +1709,7 @@
   // l'obtenir. Données relevées dans les fichiers du jeu (site/outils/releve-minecraft.py →
   // /utilitaire/minecraft.json), chargées à la première ouverture de l'onglet.
   let MC = null, mcCharge = null;
-  const mcr = { objet: null, q: "", recette: 0, combien: 1 };
-  // Prototype : ?variante=a|b|c (retiré une fois la variante choisie).
-  let VARIANTE = /^[abc]$/.test(params.get("variante") || "") ? params.get("variante") : "a";
-  window.varianteRecherche = (v) => { VARIANTE = v; mcr.q = ""; if (vue.dataset.vue === "recherche") afficher(); };
+  const mcr = { objet: null, q: "", recette: 0 };
   function chargerMc() {
     if (!mcCharge) mcCharge = fetch(window.MC_DONNEES || "/utilitaire/minecraft.json").then((r) => r.json()).then((d) => {
       MC = d;
@@ -1813,7 +1798,7 @@
     for (const s of l) {
       const notes = (s[s.length - 1] instanceof Array && s[0] !== "troc" ? s[s.length - 1] : []).map((n) => NOTES[n]).filter(Boolean).join(", ");
       // Un bloc qui se donne lui-même : seulement s'il ne se fabrique pas (sinon c'est celui qu'on a posé).
-      if (s[0] === "bloc") { if (!MC.recettes[id]) lignes.push([iconeMc(id), "Se casse dans le monde", ""]); }
+      if (s[0] === "bloc") { if (!MC.recettes[id]) lignes.push([iconeMc(id), "Casser le bloc", ""]); }
       else if (s[0] === "casse") lignes.push([MC.objets[s[1]] ? iconeMc(s[1]) : "", MC.objets[s[1]] ? nomMc(s[1]) : s[1], "En le cassant" + (notes ? ", " + notes : ""), MC.objets[s[1]] && s[1] !== id ? s[1] : ""]);
       else if (s[0] === "monstre") lignes.push([`<span class="obj"><img src="${tex(s[1] + "_spawn_egg")}" alt="" loading="lazy" data-bloc="${h(s[1])}"></span>`, MC.noms["m:" + s[1]] || s[1], "Le tuer" + (notes ? ", " + notes : "")]);
       else if (s[0] === "autre") { const ic = (ICONE_AUTRE.find(([re]) => re.test(s[1])) || [])[1]; lignes.push([ic ? iconeMc(ic) : `<span class="obj"></span>`, s[1], notes]); }
@@ -1835,31 +1820,6 @@
     if (!l.length) return "";
     return `<h3>Sert à fabriquer</h3><div class="mc-sert">${l.slice(0, 36).map((x) => `<button type="button" class="case petite" data-mc-objet="${h(x)}" aria-label="${h(nomMc(x))}" ${bulleDe([nomMc(x)])}>${iconeMc(x)}</button>`).join("")}${l.length > 36 ? `<span class="mc-plus">+ ${l.length - 36}</span>` : ""}</div>`;
   }
-  // ---- Total à ramasser (variante B) : on déroule la recette principale jusqu'à ce qui se ramasse.
-  const naturel = (id) => (MC.sources[id] || []).some((s) => ["casse", "monstre", "autre"].includes(s[0]));
-  function recettePrincipale(id) {
-    const l = MC.recettes[id] || [];
-    return l.find((r) => !(r.l && r.l.length === 1 && r.n === 9) && !ingredientsDe(r).some((x) => membres(x).includes(id))) || null;
-  }
-  function brutMc(x, n, total, chemin) {
-    const id = Array.isArray(x) ? x[0] : x;
-    const r = typeof id === "string" && id[0] !== "#" ? recettePrincipale(id) : null;
-    if (!r || chemin.includes(id) || chemin.length > 5 || (chemin.length && naturel(id))) { total.set(id, (total.get(id) || 0) + n); return; }
-    const fois = Math.ceil(n / (r.n || 1));
-    for (const y of ingredientsDe(r)) if (y) brutMc(y, fois, total, [...chemin, id]);
-  }
-  const nomEtiquette = (x) => { const l = membres(x); return nomMc(l[0] || x) + (l.length > 1 ? " (au choix)" : ""); };
-  function totalMc(id) {
-    if (!recettePrincipale(id)) return "";
-    const total = new Map();
-    brutMc(id, mcr.combien, total, []);
-    const ligne = ([x, n]) => { const l = membres(x).filter((i) => MC.objets[i]); return `<li><button type="button" data-mc-objet="${h(l[0] || x)}"${l.length > 1 ? ` data-cycle="${h(l.join(" "))}"` : ""}>${iconeMc(l[0] || x)}<span>${h(nomEtiquette(x))}</span><b>× ${n}</b></button></li>`; };
-    return `<h3>En tout, à ramasser</h3>
-      <div class="pw-qte mc-qte"><span>Combien</span><button type="button" class="mc-fl" data-mc-pas="-1" aria-label="Un de moins">${MOINS}</button><output>${mcr.combien}</output><button type="button" class="mc-fl" data-mc-pas="1" aria-label="Un de plus">${PLUS}</button></div>
-      <ul class="pw-mats">${[...total].map(ligne).join("")}</ul>`;
-  }
-  const MOINS = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>`;
-  const PLUS = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>`;
 
   // Fiche d'un objet : nom, recette(s), comment l'obtenir, ce qu'il sert à fabriquer.
   function ficheMc(id) {
@@ -1868,10 +1828,10 @@
     const rec = recettesMc(id), obt = obtenirMc(id);
     // Diamant, lingot… : on le ramasse ; le four (minerai cuit) ou le bloc défait passent après.
     const secondaire = obt && (MC.recettes[id] || []).every((r) => r.x);
-    const colRec = `<div>${rec ? `<h3>${secondaire ? "Aussi" : "Fabrication"}</h3>${rec}` : `<h3>Fabrication</h3><p class="note">Ne se fabrique pas.</p>`}${VARIANTE === "b" ? totalMc(id) : ""}</div>`;
+    const colRec = rec ? `<div><h3>${secondaire ? "Aussi" : "Fabrication"}</h3>${rec}</div>` : "";
     const colObt = `<div>${obt ? `<h3>Comment l'obtenir</h3>${obt}` : ""}${sertMc(id)}</div>`;
     return `<div class="mc-fiche">
-      <div class="mc-titre">${iconeMc(id, "grand")}<h2>${h(nomMc(id))}</h2></div>
+      <div class="mc-titre">${iconeMc(id, "grand")}<div><h2>${h(nomMc(id))}</h2>${rec ? "" : `<p class="note">Ne se fabrique pas.</p>`}</div></div>
       <div class="mc-colonnes">${secondaire ? colObt + colRec : colRec + colObt}</div>
     </div>`;
   }
@@ -1886,32 +1846,25 @@
   }
   function suggererMc(inp) {
     const ul = document.getElementById("mcCherche-liste");
-    if (!ul || !MC || VARIANTE === "c") return;
+    if (!ul || !MC) return;
     const l = trouverMc(inp.value, 8);
     if (!l.length || (l.length === 1 && l[0].s === sansAccent(inp.value.trim()))) return fermerSuggestions(inp);
     ul.innerHTML = l.map((o, i) => `<li role="option" id="mcCherche-o${i}" data-choix="${h(o.id)}" aria-selected="${i === 0}">${iconeMc(o.id)}<span>${h(o.n)}</span></li>`).join("");
     ul.hidden = false; inp.setAttribute("aria-expanded", "true");
   }
-  function grilleMc() {
-    const l = mcr.q.trim() ? trouverMc(mcr.q, 2000) : MC.liste;
-    return l.length ? l.map((o) => `<button type="button" class="case" data-mc-objet="${h(o.id)}" aria-pressed="${o.id === mcr.objet}" aria-label="${h(o.n)}" ${bulleDe([o.n])}>${iconeMc(o.id)}</button>`).join("") : `<p class="note mc-rien">Aucun objet de ce nom.</p>`;
-  }
   function recherche() {
     if (MC === null) { chargerMc(); return `<p class="note">Chargement des recettes…</p>`; }
     if (MC === false) return `<p class="note">Les recettes n'ont pas pu être chargées. Recharge la page.</p>`;
-    if (VARIANTE === "c") return `<div class="mc-c"><div class="mc-creatif"><div class="mc-creatif-haut">${mc("Rechercher", "#404040")}<input id="mcCherche" autocomplete="off" spellcheck="false" value="${h(mcr.q)}" aria-label="Chercher un objet"></div>
-      <div class="mc-grille" id="mcGrille">${grilleMc()}</div></div><div id="mcFiche">${ficheMc(mcr.objet)}</div></div>`;
-    return `<div class="mc-${VARIANTE}">${champMc()}<div id="mcFiche">${ficheMc(mcr.objet)}</div></div>`;
+    return `<div class="mc-recherche">${champMc()}<div id="mcFiche">${ficheMc(mcr.objet)}</div></div>`;
   }
   function rechercheMaj() {
     const f = document.getElementById("mcFiche");
     if (!f || !MC) return;
     f.innerHTML = ficheMc(mcr.objet);
     dessinerTextesMc(f);
-    for (const b of vue.querySelectorAll("#mcGrille [data-mc-objet]")) b.setAttribute("aria-pressed", String(b.dataset.mcObjet === mcr.objet));
   }
   function allerMc(id) {
-    mcr.recette = 0; mcr.combien = 1;
+    mcr.recette = 0;
     location.hash = "#recherche/" + encodeURIComponent(id);
   }
   // Ingrédients à plusieurs choix : un objet de plus chaque seconde, comme le livre de recettes du jeu.
@@ -1925,15 +1878,13 @@
       img.src = srcMc(id); img.dataset.bloc = id; o.style.setProperty("--m", `url('${srcMc(id)}')`);
       c.dataset.mcObjet = id;
       if (c.dataset.bulle) c.dataset.bulle = JSON.stringify([nomMc(id), "ou " + (l.length - 1) + " autre" + (l.length > 2 ? "s" : "")]);
-      const s = c.querySelector("span:not(.obj)"); if (s && c.closest(".pw-mats")) s.textContent = nomMc(id) + " (au choix)";
     }
   }, 1000);
   function clicMc(e) {
-    const x = e.target.closest("[data-mc-objet], [data-mc-page], [data-mc-pas], [data-choix]");
+    const x = e.target.closest("[data-mc-objet], [data-mc-page], [data-choix]");
     if (!x) return;
     if (x.dataset.choix != null) { const inp = document.getElementById("mcCherche"); fermerSuggestions(inp); mcr.q = ""; inp.value = ""; inp.blur(); return allerMc(x.dataset.choix); }
     if (x.dataset.mcPage) { mcr.recette += +x.dataset.mcPage; return rechercheMaj(); }
-    if (x.dataset.mcPas) { mcr.combien = Math.max(1, Math.min(999, mcr.combien + +x.dataset.mcPas)); return rechercheMaj(); }
     allerMc(x.dataset.mcObjet);
   }
   const VUES = jeu === "palworld" ? { pals, elevage, recettes, carte } : { recherche, enchantements, enclume, objets, nourriture, minerais, potions, nether };
@@ -2085,8 +2036,7 @@
     if (jeu !== "minecraft") return;
     if (e.target.id === "mcCherche") {
       mcr.q = e.target.value;
-      if (VARIANTE === "c") { document.getElementById("mcGrille").innerHTML = grilleMc(); document.getElementById("mcGrille").scrollTop = 0; }
-      else suggererMc(e.target);
+      suggererMc(e.target);
       return;
     }
     if (!/^[mn][xz]$/.test(e.target.id)) return;

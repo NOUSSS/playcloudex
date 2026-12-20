@@ -140,7 +140,7 @@ for f in dans("data/minecraft/recipe/"):
     neuf = (len(ings) == 1 and n == 9) or (len(ings) == 9 and len(set(ings)) == 1)
     e["_ordre"] = (1 if f.rsplit("/", 1)[1].startswith("dye_") or "_dye" in (r.get("group") or "") else 0, neuf,
                    "_ore" in json.dumps(e.get("i", "")), ["etabli", "four", "haut", "fumoir", "camp", "taille", "forge"].index(e["s"]))
-    if neuf or "_ore" in json.dumps(e.get("i", "")): e["x"] = 1   # façon secondaire : la fiche montre d'abord comment l'obtenir
+    if (len(ings) == 1 and n == 9) or "_ore" in json.dumps(e.get("i", "")): e["x"] = 1   # façon secondaire : la fiche montre d'abord comment l'obtenir
     R.setdefault(cible, []).append(e)
 for l in R.values():
     l.sort(key=lambda e: e.pop("_ordre"))
