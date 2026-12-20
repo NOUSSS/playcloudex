@@ -411,7 +411,7 @@
   .mc-fiche h3 { margin: 16px 0 8px; font-size: 13px; font-weight: 700; color: var(--texte-3); text-transform: uppercase; letter-spacing: .04em; }
   .mc-colonnes { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 40px; align-items: start; }
   /* Sur ordinateur, l'écran reste à gauche même quand la fiche commence par « Comment l'obtenir ». */
-  @media (min-width: 1101px) { .mc-colonnes > :first-child:has(.mc-obtenir) { grid-column: 2; grid-row: 1; } .mc-colonnes > :first-child:has(.mc-obtenir) + div { grid-column: 1; grid-row: 1; } }
+  @media (min-width: 1101px) { .mc-colonnes > :first-child:has(.mc-obtenir):has(+ div) { grid-column: 2; grid-row: 1; } .mc-colonnes > :first-child:has(.mc-obtenir) + div { grid-column: 1; grid-row: 1; } }
   .mc-ecran { height: calc(var(--hh) * var(--s) * 1px); background: var(--fond) 0 0 / calc(256px * var(--s)) auto no-repeat; }
   .mc-ecran::after { content: ""; position: absolute; left: calc(var(--s) * 1px); right: calc(var(--s) * 1px); bottom: 0; height: calc(var(--s) * 3px); background: linear-gradient(#c6c6c6 33.3%, #555 33.3% 66.6%, #000 66.6%); }
   .mc-ecran > .ec-titre-c { left: 0; right: 0; top: calc(6px * var(--s)); display: flex; justify-content: center; }
@@ -1717,7 +1717,7 @@
       MC.sert = {};
       for (const [cible, l] of Object.entries(d.recettes)) for (const r of l) for (const x of ingredientsDe(r)) for (const i of membres(x)) {
         const s = MC.sert[i] || (MC.sert[i] = []);
-        if (!s.includes(cible) && s.length < 60) s.push(cible);
+        if (!s.includes(cible)) s.push(cible);
       }
       MC.liste = Object.keys(d.objets).map((id) => ({ id, n: d.objets[id].n, s: sansAccent(d.objets[id].n) }));
       if (vue.dataset.vue === "recherche") afficher();
@@ -1791,7 +1791,7 @@
     [/fiole/i, "glass_bottle"], [/héros|villageois/i, "emerald"], [/chat/i, "string"], [/renifleur/i, "sniffer_egg"], [/panda/i, "slime_ball"], [/poule/i, "egg"], [/tatou/i, "armadillo_scute"],
     [/tortue/i, "turtle_scute"], [/creeper/i, "creeper_head"], [/générateur|chambre|coffre-fort/i, "trial_key"], [/récolte|buisson|lianes/i, "sweet_berries"], [/citrouille/i, "carved_pumpkin"],
     [/end|dragon/i, "end_stone"], [/wither/i, "nether_star"], [/signer|livre/i, "writable_book"], [/établi/i, "crafting_table"], [/noyé/i, "trident"]];
-  const NOTES = { soie: "avec Toucher de soie", cisailles: "avec des cisailles" };
+  const NOTES = { soie: "avec Toucher de soie", cisailles: "avec des cisailles", feu: "s'il meurt en brûlant" };
   function obtenirMc(id) {
     const l = MC.sources[id] || [];
     const lignes = [], coffres = [], trocs = [];
@@ -1864,7 +1864,8 @@
     dessinerTextesMc(f);
   }
   function allerMc(id) {
-    mcr.recette = 0;
+    // Même objet : l'adresse ne change pas, on revient seulement à sa première recette.
+    if (id === mcr.objet) { mcr.recette = 0; return rechercheMaj(); }
     location.hash = "#recherche/" + encodeURIComponent(id);
   }
   // Ingrédients à plusieurs choix : un objet de plus chaque seconde, comme le livre de recettes du jeu.
@@ -1875,7 +1876,7 @@
     for (const c of vue.querySelectorAll("[data-cycle]")) {
       const l = c.dataset.cycle.split(" "), id = l[tourMc % l.length], o = c.querySelector(".obj"), img = o && o.querySelector("img");
       if (!img) continue;
-      img.src = srcMc(id); img.dataset.bloc = id; o.style.setProperty("--m", `url('${srcMc(id)}')`);
+      img.src = srcMc(id); img.dataset.bloc = id; img.style.visibility = ""; o.style.setProperty("--m", `url('${srcMc(id)}')`);
       c.dataset.mcObjet = id;
       if (c.dataset.bulle) c.dataset.bulle = JSON.stringify([nomMc(id), "ou " + (l.length - 1) + " autre" + (l.length > 2 ? "s" : "")]);
     }
@@ -1937,7 +1938,7 @@
       return;
     }
     if (nom === "recherche" && vue.dataset.vue === "recherche" && MC) {
-      mcr.objet = cle && Object.hasOwn(MC.objets, cle) ? cle : null;
+      mcr.objet = cle && Object.hasOwn(MC.objets, cle) ? cle : null; mcr.recette = 0;
       rechercheMaj();
       const f = document.getElementById("mcFiche");
       if (f && f.getBoundingClientRect().top < 0) f.scrollIntoView();
@@ -2023,6 +2024,13 @@
       else if (e.key === "Escape") fermerSuggestions(inp);
     }
     if (inp.id === "pwCombien" && (e.key === "ArrowUp" || e.key === "ArrowDown")) { e.preventDefault(); combienMaj((pw.combien | 0) + (e.key === "ArrowUp" ? 1 : -1)); }
+  });
+  vue.addEventListener("keydown", (e) => {
+    if (e.target.id !== "mcCherche" || e.key !== "Enter" || !MC) return;
+    const ul = document.getElementById("mcCherche-liste");
+    if (ul && !ul.hidden) return;   // une suggestion choisie : le gestionnaire des suggestions s'en charge
+    const o = trouverMc(e.target.value, 1)[0];
+    if (o) { e.preventDefault(); choisirPal(e.target, o.id); }
   });
   vue.addEventListener("focusin", (e) => { if (e.target.getAttribute && e.target.getAttribute("role") === "combobox") suggerer(e.target); });
   vue.addEventListener("change", (e) => {

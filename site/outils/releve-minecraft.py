@@ -189,6 +189,8 @@ def objets_de(entree, notes, chance, pool_poids, r, profondeur=0):
     if "silk_touch" in cond: n.add("soie")
     if "minecraft:shears" in cond or "#minecraft:shears" in cond: n.add("cisailles")
     p = chance * (entree.get("weight", 1) / pool_poids if pool_poids else 1)
+    for c in entree.get("conditions", []):
+        if court(c.get("condition", "")) == "random_chance" and isinstance(c.get("chance"), (int, float)): p *= c["chance"]
     if ty == "item":
         i = court(entree["name"])
         # Un livre enchanté au hasard est écrit « livre » + enchant_randomly / enchant_with_levels.
@@ -196,6 +198,11 @@ def objets_de(entree, notes, chance, pool_poids, r, profondeur=0):
         if i in O:
             a = r.setdefault(i, [0, set()])
             a[0] = max(a[0], p); a[1] |= n
+        # Un monstre mort en brûlant lâche la viande cuite (furnace_smelt) : la recette du four la donne.
+        if "furnace_smelt" in json.dumps(entree.get("functions", [])):
+            cuit = next((c for c, l in R.items() for e in l if e["s"] == "four" and e.get("i") == i), None)
+            if cuit:
+                a = r.setdefault(cuit, [0, set()]); a[0] = max(a[0], p); a[1] |= n | {"feu"}
     elif ty == "tag":
         for i in derouler(court(entree["name"])):
             a = r.setdefault(i, [0, set()]); a[0] = max(a[0], p); a[1] |= n
@@ -209,6 +216,10 @@ def objets_de(entree, notes, chance, pool_poids, r, profondeur=0):
 def table(t, r, notes=frozenset(), chance=1.0, profondeur=0):
     for pool in t.get("pools", []):
         cond = json.dumps(pool.get("conditions", []))
+        # Pool tiré seulement une fois sur N (random_chance) : sa chance baisse d'autant.
+        pc = chance
+        for c in pool.get("conditions", []):
+            if court(c.get("condition", "")) == "random_chance" and isinstance(c.get("chance"), (int, float)): pc *= c["chance"]
         n = set(notes)
         if "silk_touch" in cond and '"inverted"' not in cond: n.add("soie")
         poids = sum(e.get("weight", 1) for e in pool.get("entries", []) if court(e.get("type", "")) != "empty") + sum(e.get("weight", 1) for e in pool.get("entries", []) if court(e.get("type", "")) == "empty")
@@ -216,15 +227,25 @@ def table(t, r, notes=frozenset(), chance=1.0, profondeur=0):
         for e in pool.get("entries", []):
             # chance d'au moins un tirage de cette entrée dans le pool
             q = e.get("weight", 1) / poids if poids else 1
-            objets_de(e, n, chance * (1 - (1 - q) ** k) / q if q else chance, poids, r, profondeur)
+            objets_de(e, n, pc * (1 - (1 - q) ** k) / q if q else pc, poids, r, profondeur)
 
 S = {}  # objet -> liste de sources [sorte, quoi, chance?, notes?]
 def ajouter(i, src):
     l = S.setdefault(i, [])
     if src not in l: l.append(src)
 
+# Les tables appelées par une autre (récompenses rares des coffres-forts…) comptent par celle qui les appelle.
+SOUS_TABLES = set()
+def _sous(x):
+    if isinstance(x, dict):
+        if court(x.get("type", "")) == "loot_table" and isinstance(x.get("value"), str): SOUS_TABLES.add(court(x["value"]))
+        for v in x.values(): _sous(v)
+    elif isinstance(x, list):
+        for v in x: _sous(v)
+for f in dans("data/minecraft/loot_table/"): _sous(lire(f))
 for f in dans("data/minecraft/loot_table/"):
     nom = f[len("data/minecraft/loot_table/"):-5]
+    if nom in SOUS_TABLES: continue
     sorte = nom.split("/")[0]
     r = {}
     table(lire(f), r)
@@ -242,7 +263,11 @@ for f in dans("data/minecraft/loot_table/"):
         elif sorte == "chests":
             parties = nom.split("/")[1:]
             cle = parties[0] if parties[0] in STRUCTURES else parties[-1]
-            src = ["coffre", STRUCTURES.get(cle, cle), round(min(p, 1) * 100)]
+            lieu = STRUCTURES.get(cle, cle)
+            # Les récompenses de la chambre des épreuves sortent des coffres-forts (clé), pas des coffres.
+            if cle == "trial_chambers" and parties[-1].startswith("reward"):
+                lieu = "Coffre-fort sinistre (chambre des épreuves)" if "ominous" in parties[-1] else "Coffre-fort (chambre des épreuves)"
+            src = ["coffre", lieu, round(min(p, 1) * 100)]
         else:
             lib = next((GAMEPLAY[k] for k in sorted(GAMEPLAY, key=len, reverse=True) if nom.startswith(k)), "")
             if not lib: continue
