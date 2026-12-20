@@ -1638,7 +1638,7 @@ namespace SurvieGifi
                 case "arreter":
                     if (EstSotf) TerminerSotf();
                     else if (demarrageEnCours) AnnulerDemarrage();   // ignoré pendant les 2 premières secondes (double clic)
-                    else if (etat == Etat.Demarrage || etat == Etat.EnLigne) { var t = Arreter(null); }
+                    else if (etat == Etat.Demarrage || etat == Etat.EnLigne) { var t = Arreter(null, true); }
                     break;
                 case "lancerJeu":
                     LancerJeu();
@@ -1756,7 +1756,7 @@ namespace SurvieGifi
                     if (annulCreation != null) annulCreation.Cancel();
                     fermetureDemandee = true;
                     if (EstSotf && etat == Etat.EnLigne) TerminerSotf();
-                    else if (etat == Etat.Demarrage || etat == Etat.EnLigne) { var t = Arreter(null); }
+                    else if (etat == Etat.Demarrage || etat == Etat.EnLigne) { var t = Arreter(null, true); }
                     else if (apercu || etat == Etat.Arrete || etat == Etat.Synchro) { fermetureForcee = true; Close(); }
                     break;
                 case "fermerPasser":
@@ -4605,6 +4605,14 @@ namespace SurvieGifi
             if (local != null && local.Generation >= generation)
             {
                 if (!changements && local.Generation == generation) return;
+                // Changements déjà mis de côté ou sans valeur (lancement coupé avant d'être prêt,
+                // récupération interrompue, partie gardée dans « sauvegardes ») : le cloud repasse devant.
+                if (synchro.IgnorerChangements && local.Generation == generation)
+                {
+                    JournalUi("[Appli] Monde de ce PC remis comme dans le cloud (changements sans partie jouée).");
+                    synchro.Recuperer(fichiers, synchro.Telecharger(generation), annulation);
+                    return;
+                }
                 // Le dossier de ce PC n'a plus de monde alors que sa dernière génération en avait un
                 // (dossier supprimé, déplacé, vidé par un antivirus) : ce n'est pas un changement à
                 // envoyer, chaque autre PC effacerait son monde en le recevant. Le cloud repasse devant.
@@ -4729,6 +4737,7 @@ namespace SurvieGifi
             debutEnLigne = 0;
             activite = false;
             synchro.EnvoiEnAttente = true;
+            synchro.IgnorerChangements = false;   // ce qui se jouera ici est à garder (CouperLancement)
             synchro.SauverEtat();
             Journal("[Appli] Démarrage du serveur…");
             ChangerEtat(Etat.Demarrage, "Lancement du serveur…");
@@ -5137,6 +5146,7 @@ namespace SurvieGifi
             debutEnLigne = 0;
             activite = false;
             synchro.EnvoiEnAttente = true;
+            synchro.IgnorerChangements = false;   // ce qui se jouera ici est à garder (CouperLancement)
             synchro.SauverEtat();
             Journal("[Appli] Démarrage du serveur dédié Palworld…");
             ChangerEtat(Etat.Demarrage, "Lancement du serveur…");
@@ -6169,11 +6179,13 @@ namespace SurvieGifi
             EnvoyerEtat();
         }
 
-        async Task Arreter(string messageExpulsion)
+        // « coupable » : arrêt demandé par l'hôte (bouton, fermeture, extinction de Windows), qui
+        // coupe un lancement pas encore prêt (CouperLancement). Pas les arrêts automatiques.
+        async Task Arreter(string messageExpulsion, bool coupable = false)
         {
             var p = serveur;
             if (p == null || p.HasExited) return;
-            if (CouperLancement(p)) return;
+            if (coupable && CouperLancement(p)) return;
             Journal("[Appli] Arrêt du serveur…");
             ChangerEtat(Etat.Arret, "Enregistrement du monde et arrêt…");
             if (EstPalworld)
@@ -6201,16 +6213,22 @@ namespace SurvieGifi
         // (Paper et Palworld ne laissent entrer qu'une fois prêts), il n'y a rien à enregistrer.
         // Paper ne lit « stop » qu'à la fin de son chargement : au lieu d'attendre la fin du lancement
         // puis l'enregistrement, l'envoi et la copie locale, le serveur est coupé tout de suite et ce
-        // qu'il a pu écrire en se chargeant est remis comme dans le cloud (RemettreCommeAvant).
-        // Seulement sur un monde que le cloud a déjà : un tout premier monde suit l'arrêt habituel.
+        // qu'il a pu écrire en se chargeant est remis comme dans le cloud (RemettreCommeAvant). Jamais
+        // si un joueur est entré (ligne « Done » pas reconnue d'une nouvelle version de Paper…).
         bool lancementCoupe;
 
         bool CouperLancement(Process p)
         {
             var local = synchro != null ? synchro.Local : null;
-            if (etat != Etat.Demarrage || aEteEnLigne || jeton == null || perdu
+            if (etat != Etat.Demarrage || aEteEnLigne || jeton == null || perdu || joueurs.Count > 0 || activite
                 || local == null || !SynchroServeur.AUnMonde(local.Fichiers)) return false;
             lancementCoupe = true;
+            // Avant de tuer le serveur, et gardé sur le disque : même si l'appli est fermée avant la
+            // remise, ce qu'écrivait Paper n'est jamais envoyé au cloud (pas de rattrapage) et le
+            // prochain démarrage reprend le monde du cloud (SynchroniserAvantDemarrage).
+            synchro.EnvoiEnAttente = false;
+            synchro.IgnorerChangements = true;
+            synchro.SauverEtat();
             Journal("[Appli] Arrêt avant la fin du lancement : serveur coupé tout de suite, rien à enregistrer.");
             ChangerEtat(Etat.Arret, "Arrêt du lancement…");
             try { p.Kill(); }
@@ -6219,8 +6237,8 @@ namespace SurvieGifi
         }
 
         // Après CouperLancement : le dossier du serveur reprend la génération que ce PC venait de
-        // récupérer (seuls les fichiers changés sont relus dans le cloud). Vrai si c'est fait : plus
-        // rien à envoyer. Faux (cloud injoignable…) : l'arrêt continue comme d'habitude.
+        // récupérer (seuls les fichiers changés sont relus dans le cloud). Faux (cloud injoignable…) :
+        // rien n'est envoyé non plus, le prochain démarrage reprendra le monde du cloud.
         async Task<bool> RemettreCommeAvant()
         {
             var sync = synchro;
@@ -6237,14 +6255,12 @@ namespace SurvieGifi
                     sync.Recuperer(fichiers, local);
                     return n;
                 });
-                sync.EnvoiEnAttente = false;
-                sync.SauverEtat();
                 Journal("[Appli] Monde remis comme avant le lancement (" + remis + " fichier" + (remis > 1 ? "s" : "") + " repris du cloud) : rien n'est envoyé.");
                 return true;
             }
             catch (Exception ex)
             {
-                Journal("[Appli] Monde pas remis comme avant le lancement (" + ex.Message + ") : envoi habituel.");
+                Journal("[Appli] Monde pas remis comme avant le lancement (" + ex.Message + ") : rien n'est envoyé, le prochain démarrage reprendra le monde du cloud.");
                 return false;
             }
             finally { Progression(null, 0, 0); }
@@ -6301,18 +6317,16 @@ namespace SurvieGifi
             }
             bool coupe = lancementCoupe;
             lancementCoupe = false;
+            if (coupe) demarrageRapide = null;   // enregistrement du démarrage rapide interrompu : rien à en tirer
             if (coupe && jeton != null && !perdu)
             {
-                demarrageRapide = null;   // enregistrement du démarrage rapide interrompu : rien à en tirer
-                if (await RemettreCommeAvant())
-                {
-                    await Liberer(false);
-                    transfert = passage = false;
-                    ChangerEtat(Etat.Arrete, "Lancement arrêté : rien n'a changé.");
-                    if (extinction) FermerPourExtinction();
-                    else if (fermetureDemandee || fermerApresPassage || options.FermerApres) Close();
-                    return;
-                }
+                await RemettreCommeAvant();
+                await Liberer(false);
+                transfert = passage = false;
+                ChangerEtat(Etat.Arrete, "Lancement arrêté : rien n'a changé.");
+                if (extinction) FermerPourExtinction();
+                else if (fermetureDemandee || fermerApresPassage || options.FermerApres) Close();
+                return;
             }
             if (EstPalworld && jeton != null && !perdu && !Palworld.SavesEntiers(Ici.Dossier))
             {
@@ -6471,7 +6485,7 @@ namespace SurvieGifi
             try { ShutdownBlockReasonCreate(Handle, "Cloudex enregistre le monde et l'envoie au cloud. L'ordinateur s'éteint tout seul juste après."); }
             catch { }
             Journal("[Appli] Windows s'éteint : arrêt du serveur et envoi du monde au cloud d'abord.");
-            if (etat == Etat.Demarrage || etat == Etat.EnLigne) { var t = Arreter(null); }
+            if (etat == Etat.Demarrage || etat == Etat.EnLigne) { var t = Arreter(null, true); }
             else EnvoyerEtat();
             return true;
         }
@@ -6516,7 +6530,7 @@ namespace SurvieGifi
                 {
                     fermetureDemandee = true;
                     if (EstSotf) TerminerSotf();
-                    else { var t = Arreter(null); }
+                    else { var t = Arreter(null, true); }
                 }
                 return;
             }
