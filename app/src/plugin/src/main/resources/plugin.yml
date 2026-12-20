@@ -3,7 +3,7 @@ version: '1'
 main: com.cloudex.cloudex.Cloudex
 api-version: '26.1'
 softdepend: [floodgate]
-description: Les repères du serveur (ceux de l'appli et du site) dans le jeu.
+description: Les repères du serveur (ceux de l'appli et du site) dans le jeu, et le minage fluide avec Raccommodage.
 commands:
   reperes:
     description: Liste les repères du serveur.
