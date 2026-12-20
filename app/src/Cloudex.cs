@@ -3708,21 +3708,34 @@ namespace SurvieGifi
         }
 
         // Plugins du serveur remis à leur dernière version avant de le lancer (voir
-        // Plugins.MettreAJour). Sans réponse de GeyserMC ou de Hangar, le serveur se lance avec
-        // les plugins qu'il a.
+        // Plugins.MettreAJour) : seulement celles déjà téléchargées d'avance. Les autres le sont
+        // pendant la partie et mises au prochain démarrage. Sans réponse de GeyserMC ou de Hangar,
+        // le serveur se lance avec les plugins qu'il a.
         async Task MettreAJourPlugins()
         {
             string dossier = Ici.Dossier;
-            ChangerEtat(Etat.Synchro, "Recherche de mises à jour des plugins (Geyser, ViaVersion)…");
+            ChangerEtat(Etat.Synchro, "Mise à jour des plugins (Geyser, ViaVersion)…");
+            var plusTard = new List<Plugins.AFaire>();
             try
             {
-                var faits = await Task.Run(() => Plugins.MettreAJour(dossier,
-                    (texte, fait, total) => Ui(() => Progression(texte, fait, total)), CancellationToken.None));
+                var faits = await Task.Run(() => Plugins.MettreAJour(dossier, plusTard));
                 if (faits.Count > 0) Journal("[Appli] Plugins mis à jour : " + string.Join(", ", faits) + ".");
-                PluginsAJour();
+                if (plusTard.Count == 0) PluginsAJour();
             }
             catch (Exception ex) { Journal("[Appli] Plugins pas mis à jour pour l'instant (lancement avec ceux du monde) : " + ex.Message); }
-            finally { Progression(null, 0, 0); }
+            if (plusTard.Count > 0) PrechargerPlugins(plusTard);
+        }
+
+        // Téléchargement en arrière-plan des nouvelles versions, pour le prochain démarrage.
+        void PrechargerPlugins(List<Plugins.AFaire> aPrendre)
+        {
+            Journal("[Appli] Nouvelles versions téléchargées pendant la partie, mises au prochain démarrage : "
+                + string.Join(", ", aPrendre.Select(p => p.Nom)) + ".");
+            Task.Run(() =>
+            {
+                try { Plugins.Precharger(aPrendre, Plugins.DerniersEnCache()); }
+                catch (Exception ex) { Program.JournalFichier("[Appli] Plugins pas téléchargés d'avance (nouvel essai plus tard) : " + ex.Message); }
+            });
         }
 
         void PluginsAJour()
@@ -4395,7 +4408,21 @@ namespace SurvieGifi
                         };
                     }
                     consoles = empreinte(Consoles.Fichier) != null;
-                    return Plugins.EnRetard(empreinte, derniers);
+                    var enRetard = Plugins.EnRetard(empreinte, derniers);
+                    // Téléchargées d'avance, pour un démarrage sans attente. Chunky aussi, quand le
+                    // serveur a les plugins de Cloudex sans lui (MettreAJour l'ajoute).
+                    var aPrendre = enRetard.ToList();
+                    var chunky = derniers.FirstOrDefault(p => p.Fichier == PreGeneration.Plugin);
+                    if (chunky != null && empreinte(@"plugins\" + Plugins.Garder) == null && empreinte(PreGeneration.Plugin) == null
+                        && empreinte(@"plugins\Geyser-Spigot.jar") != null)
+                        aPrendre.Add(chunky);
+                    if (aPrendre.Count > 0)
+                        Task.Run(() =>
+                        {
+                            try { Plugins.Precharger(aPrendre, derniers); }
+                            catch (Exception ex) { Program.JournalFichier("[Appli] Plugins pas téléchargés d'avance (nouvel essai plus tard) : " + ex.Message); }
+                        });
+                    return enRetard;
                 });
                 // Plugins mis à jour pendant la vérification : son résultat est périmé.
                 if (s != actuel || numero != pluginsVerification) return;

@@ -1485,32 +1485,82 @@ namespace SurvieGifi
             return connus.Any(n => File.Exists(Path.Combine(plugins, n)));
         }
 
+        // Nouvelles versions téléchargées d'avance, en arrière-plan, dans app\cache\plugins (une par
+        // empreinte) : la vérification de l'heure (VerifierPlugins) les y met dès qu'elles sortent,
+        // et le démarrage n'a plus qu'à les copier. GeyserMC et Hangar sont parfois très lents chez
+        // un pote (Geyser à 67 % au bout de plusieurs minutes, 20/12) : le démarrage ne les attend plus.
+        static readonly object verrouPrecharge = new object();
+
+        static string EnReserve(AFaire p)
+        {
+            return Path.Combine(Chemins.Cache, "plugins", p.Sha256.ToLowerInvariant() + ".jar");
+        }
+
+        // Télécharge dans la réserve les versions données qui n'y sont pas encore, et retire celles
+        // qui ne sont plus les dernières. Un seul préchargement à la fois ; une erreur arrête le reste.
+        public static void Precharger(IEnumerable<AFaire> aPrendre, List<AFaire> derniers)
+        {
+            lock (verrouPrecharge)
+            {
+                foreach (var p in aPrendre)
+                {
+                    if (string.IsNullOrEmpty(p.Sha256) || File.Exists(EnReserve(p))) continue;
+                    Web.Fichier(p.Url, EnReserve(p), p.Sha256, (fait, total) => { }, CancellationToken.None);
+                    Program.JournalFichier("[Appli] " + p.Nom + " téléchargé d'avance : il sera mis au prochain démarrage.");
+                }
+                string dossier = Path.Combine(Chemins.Cache, "plugins");
+                if (!Directory.Exists(dossier)) return;
+                var gardes = new HashSet<string>(derniers.Where(p => !string.IsNullOrEmpty(p.Sha256))
+                    .Select(p => Path.GetFileName(EnReserve(p))), StringComparer.OrdinalIgnoreCase);
+                foreach (var f in Directory.GetFiles(dossier))
+                    if (!gardes.Contains(Path.GetFileName(f)))
+                        try { File.Delete(f); } catch { }
+            }
+        }
+
+        // Dans la réserve ? Alors copié dans le serveur (une fraction de seconde). Sinon false.
+        static bool DepuisReserve(AFaire p, string chemin)
+        {
+            string r = EnReserve(p);
+            if (!File.Exists(r)) return false;
+            if (!string.Equals(Nuage.HacherFichier(r), p.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                try { File.Delete(r); } catch { }
+                return false;
+            }
+            Directory.CreateDirectory(Path.GetDirectoryName(chemin));
+            File.Copy(r, chemin + ".tmp", true);
+            if (File.Exists(chemin)) File.Delete(chemin);
+            File.Move(chemin + ".tmp", chemin);
+            return true;
+        }
+
         // Remet à leur dernière version les plugins déjà installés d'un serveur, avant de le
         // lancer : Geyser doit suivre chaque version de Bedrock (26.60 le 27/10/2026 ; NetherNet
         // par Warden demande aussi un Geyser récent), et ViaVersion la version de Java que vise
-        // Geyser. Les nouveaux fichiers partent au cloud avec le monde. Renvoie les plugins remplacés.
-        public static List<string> MettreAJour(string dossier, Action<string, long, long> progression, CancellationToken annulation)
+        // Geyser. Les nouveaux fichiers partent au cloud avec le monde. Seules les versions déjà
+        // dans la réserve sont mises : les autres sont téléchargées pendant que le serveur tourne
+        // (« plusTard ») et mises au démarrage suivant. Renvoie les plugins remplacés.
+        public static List<string> MettreAJour(string dossier, List<AFaire> plusTard)
         {
             var faits = new List<string>();
-            string plugins = Path.Combine(dossier, "plugins");
             if (!AMettreAJour(dossier)) return faits;
-            foreach (var p in DerniersEnCache())
+            var derniers = DerniersEnCache();
+            foreach (var p in derniers)
             {
                 string chemin = Path.Combine(dossier, p.Fichier);
                 if (!File.Exists(chemin) || string.Equals(Nuage.HacherFichier(chemin), p.Sha256, StringComparison.OrdinalIgnoreCase)) continue;
-                string texte = "Mise à jour de " + p.Nom + "…";
-                Web.Fichier(p.Url, chemin, p.Sha256, (fait, total) => progression(texte, fait, total), annulation);
-                faits.Add(p.Nom);
+                if (DepuisReserve(p, chemin)) faits.Add(p.Nom);
+                else plusTard.Add(p);
             }
             // Chunky, pour pré-générer le monde : ajouté aux serveurs qui ont les plugins de Cloudex, si
             // Hangar le dit fait pour leur version de Paper.
-            var chunky = DerniersEnCache().FirstOrDefault(p => p.Fichier == PreGeneration.Plugin);
+            var chunky = derniers.FirstOrDefault(p => p.Fichier == PreGeneration.Plugin);
             if (chunky != null && !PreGeneration.Installe(dossier) && chunky.VersionsPaper != null
                 && chunky.VersionsPaper.Contains(PreGeneration.VersionPaper(dossier) ?? ""))
             {
-                string texte = "Ajout de " + chunky.Nom + "…";
-                Web.Fichier(chunky.Url, Path.Combine(dossier, chunky.Fichier), chunky.Sha256, (fait, total) => progression(texte, fait, total), annulation);
-                faits.Add(chunky.Nom + " (pré-génération du monde)");
+                if (DepuisReserve(chunky, Path.Combine(dossier, chunky.Fichier))) faits.Add(chunky.Nom + " (pré-génération du monde)");
+                else plusTard.Add(chunky);
             }
             return faits;
         }
