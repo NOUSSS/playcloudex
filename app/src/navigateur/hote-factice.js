@@ -49,6 +49,7 @@
   const textesDirect = { upnp: "ta box n’ouvre pas de port toute seule", coupee: "tu l’as coupée" };
   let souci = params.has("souci");   // ?souci=antivirus : souci que « Corriger » règle
   let correction = false;
+  const souciExe = (m) => souci && m === "moi" && etatLocal === "enligne" && params.get("souci") === "exe";
   // ?s=<id> : ce serveur affiché, ce PC n'héberge pas (sauf ?e=enligne) ; ?e=libre|autre|enligne :
   // chez personne, chez un autre, chez moi.
   let actuel = vide ? null : serveurs.find((x) => x.id === params.get("s")) || serveurs[0];
@@ -133,18 +134,19 @@
       nuage: { pret: true, erreur: null, majMonde, parQui: "Tom", majPersonnages: 0 },
       progression, envoiRate: false, maj: false,
       // ?souci : l'adresse ne se connecte pas (diagnostic du PC chez l'hôte, sa cause chez les autres).
-      souciAdresse: !(souci && m === "moi" && etatLocal === "enligne") ? null : params.get("souci") === "antivirus"
+      // ?souci=exe : l'antivirus a retiré ou refusé rathole.exe (erreur de l'adresse, sans diagnostic).
+      souciAdresse: !(souci && m === "moi" && etatLocal === "enligne") || params.get("souci") === "exe" ? null : params.get("souci") === "antivirus"
         ? { code: "filtre", probleme: "rathole.exe est bloqué sur ce PC.", corrigible: true,
             raison: "L'adresse répond à Cloudex mais pas à rathole.exe : un antivirus ou un pare-feu le filtre.",
             solution: "Clique sur « Corriger » (Windows demande ton accord)." }
         : { code: "port", probleme: "L'adresse est bloquée sur ce PC (port 2333).",
             raison: "Avast Antivirus, un pare-feu ou ta box bloque ce port.",
             solution: "Autorise rathole.exe dans Avast Antivirus, ou teste en partage de connexion du téléphone." },
-      correction, erreurAntivirus: false,
+      correction, erreurAntivirus: souciExe(m),
       directPropose: m === "libre" && direct === "parefeu",
       direct: direct && m === "moi" && (etatLocal === "enligne" || etapeDirect) && !pal() ? { etape: etapeDirect, etat: ["actif", "parefeu", "essai"].includes(direct) ? direct : "relais",
         raison: ["actif", "parefeu", "essai"].includes(direct) ? null : direct, texte: textesDirect[direct] || null, voulue: direct !== "coupee", reglage: reglageDirect } : null,
-      erreurAdresse: null,
+      erreurAdresse: souciExe(m) ? "L'antivirus bloque rathole.exe (app\\playit) : dans Sécurité Windows > Protection contre les virus et menaces > Historique de protection, autorise-le, puis relance le serveur." : null,
       plugins: actuel && actuel.id === "principal" ? ["Geyser 2.12.0 (build 1265)", "ViaVersion 5.12.1"] : null,
       majPlugins: false, reglages: false, retour: false,
       consoles: { installees: !!(actuel && actuel.id === "principal"), compte: "Survie Lagon", alerte: null, connexion: null, ajout: false },
