@@ -877,7 +877,8 @@ async function routesRelais(req, env, url) {
   // L'hôte et la cause d'un blocage : la liste des serveurs de Minecraft dit à qui s'adresser
   // (nouss, 20/12/2026 : les potes ne lisent que Minecraft).
   const h = v.hebergeur;
-  return json({ nom: trouve.s.nom, etat: etatRelais(v), hote: h ? texteCourt(h.pseudo, 40) : null,
+  // Serveur privé : son hôte n'est dit nulle part sans code (route ouverte à tous).
+  return json({ nom: trouve.s.nom, etat: etatRelais(v), hote: h && !trouve.s.prive ? texteCourt(h.pseudo, 40) : null,
     souci: h && h.souci ? texteCourt(h.souci.code, 20) : null });
 }
 

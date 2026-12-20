@@ -3469,7 +3469,7 @@ namespace SurvieGifi
             if (souciAdresse != null)
                 corps["souci"] = new Dictionary<string, object> { { "code", souciAdresse.Code }, { "texte", DiagnosticAdresse.PourLesAutres[souciAdresse.Code] } };
             // Exe de l'adresse retiré ou refusé par l'antivirus : personne n'entre non plus (tuile « Bloqué »).
-            else if (erreurAntivirus && etat == Etat.EnLigne)
+            else if (erreurAntivirus && etat == Etat.EnLigne && directEtat != "actif")
                 corps["souci"] = new Dictionary<string, object> { { "code", "exe" }, { "texte", DiagnosticAdresse.PourLesAutres["exe"] } };
             try
             {

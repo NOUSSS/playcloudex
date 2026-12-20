@@ -331,7 +331,7 @@ verifie("/public/tuile dim=constructor : 400", r.statut === 400, r);
   await appel("/signal", { jeton: p.j.jeton, etat: "enligne", joueurs: [], souci: { code: "exe", texte: "antivirus" } });
   paperMuet = true;
   t = await connecter("", { suivant: 1, statut: true });
-  verifie("bloqué chez l'hôte : la liste le dit, avec quoi faire", t.includes("Bloqué") && t.includes("Ami doit cliquer Corriger dans Cloudex"), t);
+  verifie("bloqué chez l'hôte : la liste le dit, avec quoi faire", t.includes("Bloqué") && t.includes("Antivirus de Ami : voir Cloudex"), t);
   t = await connecter("Ami");
   verifie("bloqué chez l'hôte : la connexion explique", t.includes("l'antivirus de son PC bloque"), t);
   paperMuet = false;

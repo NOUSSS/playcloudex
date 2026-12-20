@@ -1819,24 +1819,32 @@
   // Adresse bloquée pendant que ce PC héberge : le serveur tourne mais personne d'autre n'entre
   // (nouss, 20/12/2026 : « En ligne » faisait croire que tout allait bien). Fenêtre au milieu de
   // l'écran une fois par souci, bandeau rouge et tuile « Bloqué » tant que ce n'est pas réglé.
-  const adresseBloquee = (e) => e.mode === "moi" && e.etat === "enligne" && !!(e.souciAdresse || e.erreurAdresse);
-  let souciVu = null;
+  // Connexion directe active : le relais n'est qu'un secours, les potes entrent par la box.
+  const adresseBloquee = (e) => e.mode === "moi" && e.etat === "enligne" && !!(e.souciAdresse || e.erreurAdresse)
+    && !(e.direct && e.direct.etat === "actif");
+  let souciVu = false, boutonsAdresse = null;
   function afficherFenAdresse(e, corriger) {
     const sa = e.souciAdresse;
-    if (!adresseBloquee(e)) { souciVu = null; if (!$("fenAdresse").hidden) couche("fenAdresse", false); return; }
-    const cle = sa ? sa.code : e.erreurAdresse;
-    if (cle !== souciVu && $("modal").hidden && $("creation").hidden) { souciVu = cle; couche("fenAdresse", true); $("fenAdresse").querySelector(".dialog").focus(); }
+    // Une fois par blocage (l'erreur brute puis le diagnostic qui la suit ne la rouvrent pas).
+    if (!adresseBloquee(e)) { souciVu = false; if (!$("fenAdresse").hidden) couche("fenAdresse", false); return; }
+    if (!souciVu && $("modal").hidden && $("creation").hidden) { souciVu = true; boutonsAdresse = null; couche("fenAdresse", true); $("fenAdresse").querySelector(".dialog").focus(); }
     if ($("fenAdresse").hidden) return;
     const antivirus = sa ? sa.corrigible : e.erreurAntivirus;
     $("adresseTexte").textContent = sa ? sa.probleme + " " + sa.raison
       : antivirus ? "L’antivirus de Windows bloque ce qui relie ton PC à l’adresse du serveur. Le serveur tourne, mais personne d’autre ne peut le rejoindre."
       : e.erreurAdresse;
     $("adresseNote").textContent = antivirus ? "Cloudex règle ça tout seul : Windows te demandera juste ton accord." : sa ? "À faire : " + sa.solution : "";
+    // Boutons refaits seulement s'ils changent : un clic ne tombe pas sur un bouton remplacé.
+    const cleBoutons = antivirus ? "corriger" + !!e.correction : sa ? "reverifier" : "";
+    if (cleBoutons === boutonsAdresse) return;
+    boutonsAdresse = cleBoutons;
     const boutons = [{ texte: "Plus tard", action: () => couche("fenAdresse", false) }];
     if (antivirus) boutons.push(corriger);
     else if (sa) boutons.push({ texte: "Revérifier", style: "vert", attente: true, action: () => envoyer({ action: "diagnostic" }) });
     const zone = bandeau("", "", boutons).querySelector(".boutons");
+    const focus = $("adresseBoutons").contains(document.activeElement);
     $("adresseBoutons").replaceChildren(...zone.children);
+    if (focus) $("adresseBoutons").lastElementChild.focus();
   }
 
   let bandeauxAffiches = null;
