@@ -1519,20 +1519,32 @@ namespace SurvieGifi
         }
 
         // Dans la réserve ? Alors copié dans le serveur (une fraction de seconde). Sinon false.
+        // Sans le verrou du préchargement, qui peut être en plein téléchargement : un fichier effacé
+        // entre-temps ou une copie ratée laisse ce plugin pour plus tard, sans .tmp dans le monde.
         static bool DepuisReserve(AFaire p, string chemin)
         {
-            string r = EnReserve(p);
-            if (!File.Exists(r)) return false;
-            if (!string.Equals(Nuage.HacherFichier(r), p.Sha256, StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrEmpty(p.Sha256)) return false;
+            string r = EnReserve(p), tmp = chemin + ".tmp";
+            try
             {
-                try { File.Delete(r); } catch { }
+                if (!File.Exists(r)) return false;
+                if (!string.Equals(Nuage.HacherFichier(r), p.Sha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    File.Delete(r);
+                    return false;
+                }
+                Directory.CreateDirectory(Path.GetDirectoryName(chemin));
+                File.Copy(r, tmp, true);
+                if (File.Exists(chemin)) File.Delete(chemin);
+                File.Move(tmp, chemin);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Program.JournalFichier("[Appli] " + p.Nom + " pas copié depuis la réserve : " + ex.Message);
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
                 return false;
             }
-            Directory.CreateDirectory(Path.GetDirectoryName(chemin));
-            File.Copy(r, chemin + ".tmp", true);
-            if (File.Exists(chemin)) File.Delete(chemin);
-            File.Move(chemin + ".tmp", chemin);
-            return true;
         }
 
         // Remet à leur dernière version les plugins déjà installés d'un serveur, avant de le
@@ -1545,7 +1557,12 @@ namespace SurvieGifi
         {
             var faits = new List<string>();
             if (!AMettreAJour(dossier)) return faits;
-            var derniers = DerniersEnCache();
+            // Les versions vues à la dernière vérification, même vieilles de plus de 50 min : ce sont
+            // celles de la réserve, et le démarrage n'attend pas GeyserMC ni Hangar. Le réseau
+            // seulement si l'appli n'a encore rien vérifié.
+            List<AFaire> derniers;
+            lock (verrouCache) derniers = enCache;
+            if (derniers == null) derniers = DerniersEnCache();
             foreach (var p in derniers)
             {
                 string chemin = Path.Combine(dossier, p.Fichier);
