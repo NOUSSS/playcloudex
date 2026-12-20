@@ -1276,19 +1276,6 @@
     afficher(e);
     attenteFermeture(e);
     arretAutomatique(e);
-    retourHote(e);
-  }
-
-  // « Tu as quitté la partie » : la fenêtre se ferme toute seule quand l'hôte revient en jeu
-  // (ou que le serveur n'est plus en ligne), sinon elle reste là pendant qu'il joue.
-  let modalHotePartiOuverte = false;
-  function retourHote(e) {
-    if (!modalHotePartiOuverte) return;
-    const moi = (e.pseudo || "").toLowerCase();
-    const revenu = moi && (e.joueurs || []).some((j) => String(j).toLowerCase() === moi);
-    if (!revenu && e.etat === "enligne") return;
-    modalHotePartiOuverte = false;
-    if (!$("modal").hidden) fermerModal();
   }
 
   // Serveur vide depuis un moment : il s'arrête tout seul à l'heure donnée par l'appli
@@ -2421,7 +2408,6 @@
     modalGardee = !!garde;
     modalAttente = false;   // une autre fenêtre remplace celle de la fermeture
     modalArretAuto = false;  // ou celle de l'arrêt automatique
-    modalHotePartiOuverte = false;   // ou celle de l'hôte parti
     $("modalTitre").textContent = titre;
     $("modalTexte").textContent = texte;
     $("modalLogo").hidden = !image;   // aperçu d'une image (nouveau logo du serveur)
@@ -2500,27 +2486,6 @@
         + " : ce qu’il a joué depuis resterait sur son PC, pas dans le monde.",
       boutons: [{ texte: "Attendre", style: "vert", action: () => {} },
                 { texte: "Héberger quand même", style: "danger", action: () => envoyer({ action: "demarrer", malgreCoupure: true }) }] });
-  }
-
-  function modalHoteParti(m) {
-    if (m.restants > 0) {
-      ouvrirModal({ titre: "Tu as quitté la partie",
-        texte: m.restants + (m.restants > 1 ? " joueurs sont encore connectés" : " joueur est encore connecté") + " sur ton serveur. Que fait-on ?",
-        boutons: [
-          { texte: "Laisser tourner", action: () => {} },
-          { texte: "Passer la main", action: () => envoyer({ action: "passer" }) },
-          { texte: "Arrêter le serveur", style: "danger", action: () => envoyer({ action: "arreter" }) }
-        ] });
-    } else {
-      ouvrirModal({ titre: "Plus personne n’est connecté",
-        texte: "Tu as quitté la partie et le serveur est vide. S’il le reste, il s’arrêtera tout seul dans "
-          + (m.minutes || 10) + " minutes. Le monde sera enregistré et envoyé au cloud.",
-        boutons: [
-          { texte: "D’accord", action: () => {} },
-          { texte: "Arrêter maintenant", style: "danger", action: () => envoyer({ action: "arreter" }) }
-        ] });
-    }
-    modalHotePartiOuverte = true;
   }
 
   // Un lien cloudex:// propose un serveur avec son code : rien ne s'ajoute sans un oui.
@@ -4266,7 +4231,6 @@
       if (m.type === "etat") { libererAttente(); appliquer(m); }
       else if (m.type === "console") ajouterLignes(m.lignes);
       else if (m.type === "fermeture") modalFermeture(m);
-      else if (m.type === "hoteParti") modalHoteParti(m);
       else if (m.type === "confirmerCoupure") modalCoupure();
       else if (m.type === "pseudo") modalPseudo(m);
       else if (m.type === "codeResultat") resultatCode(m);
