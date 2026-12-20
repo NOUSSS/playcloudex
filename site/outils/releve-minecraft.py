@@ -83,6 +83,9 @@ for f in dans("assets/minecraft/items/"):
         o["w"] = (EN.get("block.minecraft." + nu) or EN.get("item.minecraft." + nu) or nu).replace(" ", "_")
         b = texture_bloc(m) if m else None
         if b and b != "block/" + id_: o["b"] = b
+    # Nom anglais pour la recherche (« e »), omis quand le nom du wiki le donne déjà.
+    en = EN.get("item.minecraft." + id_) or EN.get("block.minecraft." + id_)
+    if en and en.replace(" ", "_") != o.get("w"): o["e"] = en
     O[id_] = o
 
 # ---------- étiquettes d'objets (#minecraft:planks…), déroulées
@@ -332,6 +335,13 @@ for l in R.values():
     for e in l:
         for x in json.dumps(e).split('"'):
             if x in O: garder.add(x)
+# Ce que fait un objet pas évident (descriptions-minecraft.json, écrites à la main) : champ « d ».
+import re
+DESC = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "descriptions-minecraft.json"), encoding="utf-8"))
+for i in sorted(set(DESC["objets"]) - garder): print("description sans objet :", i, file=sys.stderr)
+for i in garder:
+    d = DESC["objets"].get(i) or next((t for motif, t in DESC["familles"] if re.search(motif, i)), None)
+    if d: O[i]["d"] = d
 sortie = {
     "version": VERSION,
     "objets": {i: O[i] for i in sorted(garder, key=lambda i: O[i]["n"])},
