@@ -2509,7 +2509,7 @@
       envoyer({ action: "pseudo", texte: v });
     };
     ouvrirModal({ titre: "Ton pseudo Minecraft",
-      texte: "Il sert à montrer aux autres qui héberge le serveur, et à savoir quand tu quittes la partie.",
+      texte: "Il sert à montrer aux autres qui héberge le serveur.",
       champ: { valeur: m.actuel || "", placeholder: "Kenzo92", aide: "Ton pseudo Java, tel qu’il apparaît en jeu." },
       boutons: m.actuel ? [{ texte: "Annuler", action: () => {} }, { texte: "Valider", style: "vert", action: valider }] : [{ texte: "Valider", style: "vert", action: valider }],
       echap: !!m.actuel, garde: true });
