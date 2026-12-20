@@ -1001,6 +1001,29 @@ namespace SurvieGifi
             throw new InvalidOperationException("upnp");
         }
 
+        // Port 25565 de la box vers Paper, en plus du port de l'emplacement. Null si la box refuse (port déjà
+        // pris…), si l'IP n'est pas la même, ou si ce PC ne rejoint pas Paper par la box (l'hôte qui tape
+        // l'adresse serait coupé) : ces joueurs restent alors sur le relais.
+        public static Box.Ouverture Ouvrir25565(int interne, Box.Ouverture principale, string ipLocale, Action<string> journal)
+        {
+            if (principale.Externe == 25565) return null;
+            Box.Ouverture o;
+            try { o = Ouvrir("TCP", 25565, interne, ipLocale, null); }
+            catch (Exception ex) { journal("[Appli] Connexion directe : port 25565 pas ouvert sur la box (" + ex.Message + ")."); return null; }
+            bool joint = o.IpExterne == principale.IpExterne;
+            if (joint)
+                try
+                {
+                    using (var c = new System.Net.Sockets.TcpClient())
+                        joint = c.ConnectAsync(o.IpExterne, 25565).Wait(3000) && c.Connected;
+                }
+                catch { joint = false; }
+            if (joint) return o;
+            journal("[Appli] Connexion directe : ce PC ne rejoint pas son serveur par le port 25565 de la box, pas utilisé.");
+            try { Fermer(o); } catch { }
+            return null;
+        }
+
         // À refaire régulièrement : box redémarrée entre-temps, durée limitée en PCP / NAT-PMP.
         public static Box.Ouverture Renouveler(Box.Ouverture o)
         {
@@ -1265,6 +1288,7 @@ namespace SurvieGifi
         bool? parefeuJava, parefeuPal;
         bool parefeuRefuse;
         Box.Ouverture directOuverture;   // port ouvert sur la box pour la connexion directe
+        Box.Ouverture direct25565;       // port 25565 de la box aussi (jeux qui ne lisent pas le SRV)
         StreamWriter entreeServeur;
         bool aEteEnLigne, fermetureDemandee, fermetureForcee;
         int port = 25005;
@@ -6685,10 +6709,23 @@ namespace SurvieGifi
                 finally { foreach (var e in etapes) Journal("[Appli] Connexion directe, " + e); }
                 if (serveur != p) { var perime = o; var t = Task.Run(() => ConnexionDirecte.Fermer(perime)); throw new InvalidOperationException("coupee"); }
                 directOuverture = o;
+                // Port 25565 de la box vers Paper aussi (20/12/2026) : TLauncher ne lit pas le SRV et frappe
+                // <nom>:25565 ; le Worker fait alors viser la box par le nom lui-même. Sans lui, le relais.
+                Box.Ouverture ancien25565 = direct25565;
+                direct25565 = null;
+                if (ancien25565 != null) await Task.Run(() => ConnexionDirecte.Fermer(ancien25565));
+                var notes25565 = new List<string>();
+                Box.Ouverture o25565 = await Task.Run(() => ConnexionDirecte.Ouvrir25565(interne, o, ipLocale, notes25565.Add));
+                foreach (var n in notes25565) Journal(n);
+                if (serveur != p) { if (o25565 != null) { var t = Task.Run(() => ConnexionDirecte.Fermer(o25565)); } throw new InvalidOperationException("coupee"); }
+                direct25565 = o25565;
                 if (directEtape != null) { directEtape = "verif"; EnvoyerEtat(); }
                 var r = await Task.Run(() => Nuage.Appeler("POST", "/direct",
-                    new Dictionary<string, object> { { "jeton", j }, { "port", externe }, { "ip", o.IpExterne } }));
+                    new Dictionary<string, object> { { "jeton", j }, { "port", externe }, { "ip", o.IpExterne }, { "port25565", o25565 != null } }));
                 actif = Json.Vrai(r.Donnees, "direct");
+                if (actif && o25565 != null)
+                    Journal(Json.Vrai(r.Donnees, "p25565") ? "[Appli] Connexion directe : l'adresse mène aussi ici sur le port 25565 (TLauncher et autres jeux sans SRV)."
+                        : "[Appli] Connexion directe : le port 25565 ne répond pas depuis Internet, ces joueurs prennent le chemin habituel.");
                 if (!actif) raison = Json.Texte(r.Donnees, "raison") ?? (Json.Vrai(r.Donnees, "perdu") ? "perdu" : "erreur");
             }
             catch (InvalidOperationException ex) { raison = ex.Message; }
@@ -6850,6 +6887,10 @@ namespace SurvieGifi
                     if (o == null || (DateTime.Now - renouvele).TotalSeconds < Math.Min(periode, o.Duree / 2)) continue;
                     renouvele = DateTime.Now;
                     string avant = o.IpExterne;
+                    Box.Ouverture o25565 = direct25565;
+                    if (o25565 != null)
+                        try { await Task.Run(() => ConnexionDirecte.Renouveler(o25565)); }
+                        catch (Exception ex) { Journal("[Appli] Connexion directe : la box n'a pas redonné le port 25565 (" + ex.Message + ")."); }
                     try
                     {
                         Box.Ouverture n = await Task.Run(() => ConnexionDirecte.Renouveler(o));
@@ -6891,6 +6932,9 @@ namespace SurvieGifi
         // Referme le port de la box (le Worker remet le relais de lui-même à /liberer).
         void FermerDirect()
         {
+            Box.Ouverture o25565 = direct25565;
+            direct25565 = null;
+            if (o25565 != null) Task.Run(() => ConnexionDirecte.Fermer(o25565));
             Box.Ouverture o = directOuverture;
             if (o == null) return;
             directOuverture = null;
