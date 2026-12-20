@@ -3,7 +3,7 @@
 // http://localhost:8137/?origineSite=http://localhost:8138. Il sert site/serveur.html du dépôt (qui
 // attend alors l'appli sur http://localhost:8137 au lieu de https://appli.survie), relaie le reste
 // au vrai site, et retire frame-ancestors. Les serveurs de l'hôte factice « palworld » et
-// « creatif » montrent les vraies pages de lagon-palworld et petit-bois. /utilitaire : site/utilitaire.html du dépôt (et /utilitaire/palworld.json, palworld-carte.json : site/utilitaire-palworld*.json).
+// « creatif » montrent les vraies pages de lagon-palworld et petit-bois. /utilitaire : site/utilitaire.html du dépôt (et /utilitaire/palworld.json, palworld-carte.json, minecraft.json : site/utilitaire-*.json).
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -13,9 +13,10 @@ const page = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "si
 const ALIAS = { palworld: "lagon-palworld", creatif: "petit-bois" };
 createServer(async (req, res) => {
   try {
-    if (req.url === "/utilitaire/palworld.json" || req.url === "/utilitaire/palworld-carte.json") {
+    const donnees = { "/utilitaire/palworld.json": "utilitaire-palworld.json", "/utilitaire/palworld-carte.json": "utilitaire-palworld-carte.json", "/utilitaire/minecraft.json": "utilitaire-minecraft.json" }[req.url];
+    if (donnees) {
       res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
-      return res.end(readFileSync(join(dirname(page), req.url === "/utilitaire/palworld.json" ? "utilitaire-palworld.json" : "utilitaire-palworld-carte.json")));
+      return res.end(readFileSync(join(dirname(page), donnees)));
     }
     if (/^\/utilitaire(\?|$)/.test(req.url)) {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
