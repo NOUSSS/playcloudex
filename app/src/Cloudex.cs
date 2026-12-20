@@ -4997,8 +4997,9 @@ namespace SurvieGifi
                     PlusTard(MinutesAvantHoteParti * 60, () =>
                     {
                         if (n != lancement || depart != departsHote || etat != Etat.EnLigne || passage || joueurs.Contains(moi.Pseudo)) return;
-                        Poster(new Dictionary<string, object> { { "type", "hoteParti" }, { "restants", joueurs.Count },
-                            { "minutes", MinutesServeurVide - MinutesAvantHoteParti } });
+                        int minutes = videDepuis == DateTime.MinValue ? MinutesServeurVide
+                            : Math.Max(1, (int)Math.Ceiling(MinutesServeurVide - (DateTime.Now - videDepuis).TotalMinutes));
+                        Poster(new Dictionary<string, object> { { "type", "hoteParti" }, { "restants", joueurs.Count }, { "minutes", minutes } });
                         AttirerAttention();
                     });
                 }
