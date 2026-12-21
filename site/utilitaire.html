@@ -833,9 +833,12 @@
   const LIMITE = 39, PIECES_MAX = 10, PASSAGES_MAX = 6;
   const penalite = (w) => (1 << w) - 1;
   const encPossibles = (o) => SUR[o].split(" ").filter((id) => existe(id) && !MALEDICTIONS.includes(id));
+  // Tout ce qui peut aller sur l'objet, malédictions comprises (elles passent à l'enclume et se paient).
+  const surObjet = (o) => SUR[o].split(" ").filter(existe);
   // g et d : { objet (vrai pour un objet, faux pour un livre), ench: { id: niveau }, w: passages } ;
-  // ok : ce qui va sur l'objet (Set), quand la gauche est un objet.
-  function fusion(g, d, ok) {
+  // ok : ce qui va sur l'objet (Set), quand la gauche est un objet ; abime : la gauche est un objet usé
+  // que la droite (le même objet) répare, 2 de plus.
+  function fusion(g, d, ok, abime) {
     const ench = { ...g.ench };
     let prix = 0, pris = false;
     for (const [id, nd] of Object.entries(d.ench)) {
@@ -846,15 +849,15 @@
       ench[id] = n; pris = true;
       prix += n * (d.objet ? E[id][2] : Math.max(1, Math.floor(E[id][2] / 2)));
     }
-    return pris ? { ench, pas: prix + penalite(g.w) + penalite(d.w), w: Math.max(g.w, d.w) + 1 } : null;
+    return pris ? { ench, pas: prix + penalite(g.w) + penalite(d.w) + (abime ? 2 : 0), w: Math.max(g.w, d.w) + 1 } : null;
   }
   const cleEtat = (ench, w) => w + "|" + Object.keys(ench).sort().map((id) => id + ench[id]).join(",");
   const atteint = (ench, voulu) => Object.keys(voulu).every((id) => (ench[id] || 0) >= voulu[id]);
   // Le meilleur arbre de fusion qui donne « voulu » ; pieces[0] est l'objet de départ, toujours à gauche.
   // Chaque groupe de pièces garde ses résultats possibles (enchantements, passages) au plus bas coût.
   function meilleurOrdre(type, pieces, voulu, limite) {
-    const ok = new Set(encPossibles(type)), n = pieces.length, plein = (1 << n) - 1, objetDans = new Uint8Array(plein + 1), nb = new Uint8Array(plein + 1);
-    for (let m = 1; m <= plein; m++) { const reste = m & (m - 1); objetDans[m] = objetDans[reste] | (pieces[31 - Math.clz32(m & -m)].objet ? 1 : 0); nb[m] = nb[reste] + 1; }
+    const ok = new Set(surObjet(type)), n = pieces.length, plein = (1 << n) - 1, objetDans = new Uint8Array(plein + 1), abimeDans = new Uint8Array(plein + 1), nb = new Uint8Array(plein + 1);
+    for (let m = 1; m <= plein; m++) { const reste = m & (m - 1), p = pieces[31 - Math.clz32(m & -m)]; objetDans[m] = objetDans[reste] | (p.objet ? 1 : 0); abimeDans[m] = abimeDans[reste] | (p.abime ? 1 : 0); nb[m] = nb[reste] + 1; }
     const etats = new Array(plein + 1);
     pieces.forEach((p, i) => { etats[1 << i] = new Map([["", { m: 1 << i, ench: p.ench, w: p.w, cout: 0, maxi: 0 }]]); });
     let mieux = null;
@@ -869,7 +872,7 @@
         const u = m ^ t;
         if (u & 1 || objetDans[u] && !objetDans[t] || !etats[t] || !etats[u]) continue;
         for (const a of etats[t].values()) for (const b of etats[u].values()) {
-          const f = fusion({ objet: objetDans[t], ench: a.ench, w: a.w }, { objet: objetDans[u], ench: b.ench, w: b.w }, ok);
+          const f = fusion({ objet: objetDans[t], ench: a.ench, w: a.w }, { objet: objetDans[u], ench: b.ench, w: b.w }, ok, objetDans[u] && abimeDans[t]);
           if (!f || f.pas > limite) continue;
           const cout = a.cout + b.cout + f.pas, maxi = Math.max(a.maxi, b.maxi, f.pas), cle = cleEtat(f.ench, f.w), deja = res.get(cle);
           if (!deja || cout < deja.cout || cout === deja.cout && maxi < deja.maxi) res.set(cle, { m, ench: f.ench, w: f.w, cout, maxi, g: a, d: b, pas: f.pas, objet: !!objetDans[t] });
@@ -881,13 +884,15 @@
   }
   const etapesDe = (s) => { const r = []; (function suivre(x) { if (!x.g) return; suivre(x.g); suivre(x.d); r.push(x); })(s); return r; };
   // Une pile de l'inventaire en pièce pour le calcul.
-  const pieceDe = (p) => ({ k: "inventaire:" + p.slot, objet: p.id === "enchanted_book" ? null : p.id, t: TEXTURE_MC[p.id] || p.id, nom: nomPile(p),
-    ench: Object.fromEntries(enchDe(p)), w: passagesDe(p.repare) });
+  // Les objets portés (armure, main secondaire) en font partie : « (sur toi) » après leur nom.
+  const pieceDe = (p) => ({ k: (p.porte ? "equipement:" : "inventaire:") + p.slot, objet: p.id === "enchanted_book" ? null : p.id, t: TEXTURE_MC[p.id] || p.id,
+    nom: nomPile(p) + (p.porte ? " (sur toi)" : ""), ench: Object.fromEntries(enchDe(p)), w: passagesDe(p.repare), abime: p.id !== "enchanted_book" && p.degats > 0 });
+  const pilesEnc = (inv) => inv ? inv.inventaire.concat(Object.entries(inv.equipement || {}).filter(([, p]) => p && p.id).map(([slot, p]) => ({ ...p, slot, porte: true }))) : null;
   // Le plan pour avoir « voulu » sur un objet de ce type. base : la case de l'objet de départ choisi (ou
   // « neuf »), sinon le meilleur parmi ceux de l'inventaire et un neuf. Renvoie le meilleur essai :
   // { depart, pieces, manque, fin (arbre, null si impossible sous la limite) }.
   function planObjectif(type, voulu, inventaire, base, limite) {
-    const ids = Object.keys(voulu), ok = encPossibles(type);
+    const ids = Object.keys(voulu), ok = surObjet(type);
     const vaAvec = (ench) => Object.keys(ench).every((id) => ids.every((v) => vontEnsemble(id, v)));
     // Rien sur l'objet qui ne soit pas voulu : sinon le calcul ajouterait un enchantement non demandé.
     const rienDeTrop = (ench) => Object.keys(ench).every((id) => voulu[id] || !ok.includes(id));
@@ -904,17 +909,20 @@
       // Par enchantement voulu, les pièces qui servent : celle qui l’a déjà au niveau voulu (la moins
       // passée à l’enclume), sinon les plus hauts niveaux en dessous (4 au plus, pour les fusionner).
       const toutes = livres.concat(sacrifices), garde = new Set();
-      for (const id of ids) {
+      const reste = ids.filter((id) => (d.ench[id] || 0) < voulu[id]);
+      for (const id of reste) {
         const avec = toutes.filter((x) => x.ench[id]).sort((a, b) => Math.min(b.ench[id], voulu[id]) - Math.min(a.ench[id], voulu[id]) || a.w - b.w);
         const pleins = avec.filter((x) => x.ench[id] >= voulu[id]);
-        if (pleins.length) { garde.add(pleins[0]); continue; }
+        // Avec celle qui en porte le plus d'autres voulus au niveau (un livre « Solidité III + Raccommodage »).
+        const plusieurs = (x) => reste.filter((v) => x.ench[v] >= voulu[v]).length;
+        if (pleins.length) { garde.add(pleins[0]); const p2 = pleins.filter((x) => plusieurs(x) > 1).sort((a, b) => plusieurs(b) - plusieurs(a) || a.w - b.w)[0]; if (p2) garde.add(p2); continue; }
         // En dessous : les plus hauts niveaux, jusqu'à pouvoir atteindre le voulu (avec l'objet de départ).
         const pris = [];
         for (const x of avec.slice(0, 4)) { pris.push(x); if (niveauMax(id, [d, ...pris]) >= voulu[id]) break; }
         pris.forEach((x) => garde.add(x));
       }
       // Les pièces les plus utiles d'abord : niveau le plus proche du voulu, le moins passées à l'enclume.
-      const utilite = (x) => Math.max(...ids.map((id) => x.ench[id] ? 4 - Math.min(3, voulu[id] - Math.min(x.ench[id], voulu[id])) : 0)) - x.w / 8;
+      const utilite = (x) => Math.max(0, ...reste.map((id) => x.ench[id] ? 4 - Math.min(3, voulu[id] - Math.min(x.ench[id], voulu[id])) : 0)) - x.w / 8;
       let pool = toutes.filter((x) => garde.has(x)).sort((a, b) => utilite(b) - utilite(a)), manque;
       for (;;) {
         manque = ids.filter((id) => niveauMax(id, [d, ...pool]) < voulu[id]).map((id) => ({ k: null, objet: null, t: "enchanted_book", nom: nomNiv(id, voulu[id]), ench: { [id]: voulu[id] }, w: 0, manque: true }));
@@ -987,7 +995,7 @@
     const f = await lireApi("joueur?id=" + idServeur + "&uuid=" + joueurEnc.uuid);
     if (!f) return;
     const d = f.direct && f.direct.quand > joueurEnc.majMonde ? f.direct : null;
-    const inv = { inventaire: (d || f).inventaire || [], quand: d ? d.quand : joueurEnc.majMonde, direct: !!d && Date.now() - d.quand < 5 * 60000, joueur: joueurEnc.nom, serveur: joueurEnc.serveur };
+    const inv = { inventaire: (d || f).inventaire || [], equipement: (d || f).equipement || {}, quand: d ? d.quand : joueurEnc.majMonde, direct: !!d && Date.now() - d.quand < 5 * 60000, joueur: joueurEnc.nom, serveur: joueurEnc.serveur };
     const avant = window.inventaireEnclume;
     if (avant && JSON.stringify(avant.inventaire) === JSON.stringify(inv.inventaire) && avant.direct === inv.direct) return;
     window.inventaireEnclume = inv;
@@ -1000,15 +1008,16 @@
   const enc = { type: null, base: null, etape: 0, voulus: (() => { try { return JSON.parse(memoire.lire("cloudex-enclume-voulus")) || {}; } catch (e) { return {}; } })() };
   const typeEnc = () => {
     if (enc.type) return enc.type;
-    const inv = invJoueur(), p = inv && inv.inventaire.filter((x) => typeDe(x.id) && x.ench && x.ench.length).sort((a, b) => a.slot - b.slot)[0];
+    const inv = invJoueur(), p = inv && pilesEnc(inv).filter((x) => typeDe(x.id) && x.ench && x.ench.length).sort((a, b) => !!a.porte - !!b.porte || a.slot - b.slot)[0];
     return p ? typeDe(p.id) : OBJETS.find((x) => x.id === "epee" && existe(x.id)) ? "epee" : OBJETS.find((x) => existe(x.id)).id;
   };
   // Les meilleurs enchantements de l'onglet Enchantements, au niveau maximal (le premier d'un choix, pas les facultatifs).
   const conseilles = (type) => lignesDe(OBJETS.find((x) => x.id === type)).map((x) => (Array.isArray(x) ? x : [x])).flat().map((x) => x.replace("?", ""));
   const voulusDefaut = (type) => Object.fromEntries(lignesDe(OBJETS.find((x) => x.id === type)).filter((x) => Array.isArray(x) || !x.startsWith("?")).map((x) => (Array.isArray(x) ? x[0] : x)).map((id) => [id, E[id][1]]));
   const voulusDe = (type) => { const v = enc.voulus[type]; return v ? Object.fromEntries(Object.entries(v).filter(([id]) => encPossibles(type).includes(id))) : voulusDefaut(type); };
-  const changerVoulus = (type, v) => { enc.voulus[type] = v; if (JSON.stringify(v) === JSON.stringify(voulusDefaut(type))) delete enc.voulus[type]; memoire.ecrire("cloudex-enclume-voulus", JSON.stringify(enc.voulus)); };
-  const enchDe = (p) => (p.ench || []).filter(([id]) => E[id] && !MALEDICTIONS.includes(id));
+  const trie = (v) => JSON.stringify(Object.keys(v).sort().map((id) => [id, v[id]]));
+  const changerVoulus = (type, v) => { enc.voulus[type] = v; if (trie(v) === trie(voulusDefaut(type))) delete enc.voulus[type]; memoire.ecrire("cloudex-enclume-voulus", JSON.stringify(enc.voulus)); };
+  const enchDe = (p) => (p.ench || []).filter(([id]) => E[id]);
   const nomNiv = (id, n) => E[id][0] + (E[id][1] > 1 ? " " + ROMAINS[n] : "");
   const niveaux = (n) => n + (n > 1 ? " niveaux" : " niveau");
   const nomPile = (p) => p.nom || p.nomFr || (OBJETS.find((o) => o.id === typeDe(p.id)) || {}).nom || (p.id === "enchanted_book" ? "Livre enchanté" : p.id.replace(/_/g, " "));
@@ -1070,7 +1079,7 @@
     const etat = depart ? " cible" : dans ? " choisi" : "";
     const icone = iconeEcran(TEXTURE_MC[p.id] || p.id, !!(p.ench && p.ench.length)) + (p.n > 1 ? `<b class="ec-niv">${mc(String(p.n), "#ffffff", true)}</b>` : "") + (etat === " choisi" ? COCHE : "");
     if (!objet) return `<span class="ec pile${livre || etat ? "" : " eteint"}${etat}" ${pos(x, y)} ${bulleDe(lignes)}>${icone}</span>`;
-    return `<button type="button" class="ec pile${etat}" ${pos(x, y)} data-pile="${k}" aria-pressed="${depart}" aria-label="${h(lignes.join(", "))}" ${bulleDe(lignes)}>${icone}</button>`;
+    return `<button type="button" class="ec pile${etat}" ${pos(x, y)} data-pile="${k}" aria-pressed="${!!depart}" aria-label="${h(lignes.join(", "))}" ${bulleDe(lignes)}>${icone}</button>`;
   }
   function ecranEnclume(plan, e) {
     const inv = invJoueur(), cases = inv ? [[(i) => i + 9, 27, 84], [(i) => i, 9, 142]].map(([slotDe, nb, y0]) => Array.from({ length: nb }, (_, i) => {
@@ -1105,8 +1114,8 @@
     const inv = invJoueur(), type = typeEnc(), voulu = voulusDe(type), o = OBJETS.find((x) => x.id === type);
     if (enc.base && enc.base !== "neuf" && !(inv && inv.inventaire.some((p) => "inventaire:" + p.slot === enc.base && typeDe(p.id) === type))) enc.base = null;
     const vide = !Object.keys(voulu).length;
-    const plan = vide ? null : planMemo(type, voulu, inv && inv.inventaire, enc.base, LIMITE);
-    const cher = plan && !plan.fin ? planMemo(type, voulu, inv && inv.inventaire, enc.base, Infinity) : null;
+    const plan = vide ? null : planMemo(type, voulu, pilesEnc(inv), enc.base, LIMITE);
+    const cher = plan && !plan.fin ? planMemo(type, voulu, pilesEnc(inv), enc.base, Infinity) : null;
     const montre = plan && plan.fin ? plan : cher && cher.fin ? cher : null;
     const etapes = montre ? etapesDe(montre.fin) : [];
     enc.etape = Math.min(enc.etape, Math.max(0, etapes.length - 1));
@@ -1134,7 +1143,7 @@
     if (vide) html = `<p class="enc-sous">Coche au moins un enchantement.</p>`;
     else if (montre) {
       const p = montre, a = p.pieces.filter((x, i) => (x.neuf || x.manque) && p.fin.m & (1 << i));
-      const aLui = inv && inv.inventaire.some((x) => typeDe(x.id) === type);
+      const aLui = inv && pilesEnc(inv).some((x) => typeDe(x.id) === type);
       if (a.length) html += `<h2 class="enc-titre">À trouver</h2><ul class="enc-manque">${a.map((x) => `<li><span class="ec" ${bulleDe(x.neuf ? [x.nom] : ["Livre enchanté", ...enchTexte(x.ench)])}>${iconeEcran(x.t, !x.neuf)}</span><span><b>${h(x.neuf ? x.nom : enchTexte(x.ench).join(", "))}</b><small>${h(x.neuf ? (aLui ? "À fabriquer : plus simple qu’avec ce que tu as" : "À fabriquer") : ouTrouver(Object.keys(x.ench)[0]))}</small></span></li>`).join("")}</ul>`;
       if (!etapes.length) html += `<p class="enc-total"><b>Rien à faire</b><span>${h(p.depart.nom)} a déjà tout</span></p>`;
       else {
@@ -1142,17 +1151,20 @@
         const fin = [p.depart.nom, ...enchTexte(p.fin.ench)];
         html += `<div class="enc-fin${plan.fin ? "" : " cher"}">${plan.fin
           ? `<p class="enc-total"><b>${niveaux(p.fin.cout)}</b><span>en tout</span></p><div class="enc-obtenu"><span class="ec">${iconeEcran(p.depart.t, true)}</span><span class="bulle-fixe" data-lignes="${h(JSON.stringify(fin))}"></span></div>`
-          : `<p class="enc-total"><b class="rouge">Trop cher !</b><span>Plus de 39 niveaux pour une fusion</span></p><ul class="enc-conseils">${conseilsEnclume(type, voulu, inv, plan).join("")}</ul>`}</div>`;
+          : `<p class="enc-total"><b class="rouge">Trop cher !</b><span>Plus de 39 niveaux pour une fusion</span></p><ul class="enc-conseils" id="encConseils"></ul>`}</div>`;
       }
-    } else html = `<p class="enc-total"><b class="rouge">Impossible</b></p><ul class="enc-conseils">${conseilsEnclume(type, voulu, inv, plan).join("")}</ul>`;
+    } else html = `<p class="enc-total"><b class="rouge">Impossible</b></p><ul class="enc-conseils" id="encConseils"></ul>`;
     document.getElementById("encPlan").innerHTML = html;
+    // Les conseils refont le calcul plusieurs fois : ils viennent juste après, la page est déjà dessinée.
+    const ul = document.getElementById("encConseils");
+    if (ul) setTimeout(() => { if (ul.isConnected) ul.innerHTML = conseilsEnclume(type, voulu, inv, plan).join(""); }, 30);
     dessinerTextesMc(vue);
     const bf = vue.querySelector(".bulle-fixe");
     if (bf) chargerPoliceMcBulle().then(() => { if (!bf.isConnected || !glyphesMc) return; const lignes = JSON.parse(bf.dataset.lignes); const cv = dessinerBulleMc(glyphesMc, lignes.map((t, i) => [[t, i ? GRIS : "#55ffff"]])); cv.style.width = cv.width * 2 + "px"; bf.replaceChildren(cv); });
   }
   // Trop cher (ou impossible) : ce qui passe quand même, en un clic, avec le coût obtenu.
   function conseilsEnclume(type, voulu, inv, plan) {
-    const c = [], invL = inv && inv.inventaire;
+    const c = [], invL = pilesEnc(inv);
     if (enc.base && enc.base !== "neuf") {
       const d = plan && plan.depart, gene = d && Object.keys(d.ench).find((x) => Object.keys(voulu).some((v) => !vontEnsemble(x, v)));
       const p = planMemo(type, voulu, invL, null, LIMITE);
@@ -1162,7 +1174,7 @@
     const sans = Object.keys(voulu).map((id) => { const v = { ...voulu }; delete v[id]; const p = Object.keys(v).length ? planMemo(type, v, invL, enc.base, LIMITE) : null; return p && p.fin ? { id, cout: p.fin.cout } : null; })
       .filter(Boolean).sort((a, b) => a.cout - b.cout).slice(0, 3);
     for (const s of sans) c.push({ t: "Sans " + E[s.id][0], d: niveaux(s.cout) + " en tout.", a: `data-sans="${s.id}"` });
-    if (!c.length) c.push({ t: "Moins d’enchantements à la fois", d: "Même sans l’un d’eux, une fusion dépasse 39 niveaux." });
+    if (!c.length) c.push(Object.keys(voulu).length > 1 ? { t: "Moins d’enchantements à la fois", d: "Même sans l’un d’eux, une fusion dépasse 39 niveaux." } : { t: "Trop cher même seul", d: "Sur cet objet, cette fusion dépasse 39 niveaux." });
     return c.map((x) => `<li>${x.a ? `<button type="button" class="conseil" ${x.a}>` : `<div class="conseil">`}<b>${h(x.t)}</b><span>${h(x.d)}</span>${x.a ? "</button>" : "</div>"}</li>`);
   }
   function clicEnclume(e) {
@@ -1962,8 +1974,8 @@
   document.getElementById("version").addEventListener("change", (e) => {
     version = e.target.value; memoire.ecrire("cloudex-utilitaire-version", version);
     if (!OBJETS.some((x) => x.id === choix.enchantements && existe(x.id))) choix.enchantements = "epee";
-    if (!existe(enc.objet)) { enc.objet = "epee"; enc.livres = {}; enc.sur = {}; }
-    enc.cible = null; enc.choisis.clear();
+    if (enc.type && !existe(enc.type)) enc.type = null;
+    enc.base = null; enc.etape = 0;
     afficher();
   });
   const lireAdresse = () => location.hash.slice(1).split("/").map((x) => { try { return decodeURIComponent(x); } catch (e) { return ""; } });

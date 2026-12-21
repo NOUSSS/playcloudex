@@ -1,5 +1,5 @@
 // Faux site pour le banc de la page d'un serveur (banc-page-site.mjs) : sert site/serveur.html à
-// /<id> et de fausses routes /api/ tenues en mémoire. Aucun appel extérieur, aucun secret.
+// /<id> (site/utilitaire.html à /utilitaire) et de fausses routes /api/ tenues en mémoire. Aucun appel extérieur, aucun secret.
 // Un id qui commence par « pal » est un monde Palworld, « absent » un serveur qui n'existe pas.
 // Usage : const { serveur, etat } = fauxSite("<dépôt>"); serveur.listen(port, "127.0.0.1");
 import http from "node:http";
