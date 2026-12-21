@@ -15,7 +15,6 @@ Règles visuelles : `DESIGN.md` à la racine (« le tableau à clés »). Essai 
   `https://<site>`) ; un clic de la page déclenche le vrai bouton de l'appli
   (`ciblesPage`), jamais une copie de sa logique. Essai :
   `app/src/navigateur/relais-site.mjs` + `servir.mjs`, `?origineSite=http://localhost:8138`.
-- `#cadre[data-jeu]` masque `.mc-seul` et `.sotf-seul` ; une nouvelle fonction n'a pas à prévoir
-  Sons of the Forest.
+- `#cadre[data-jeu]` masque `.mc-seul` et `.sotf-seul`.
 - Un bouton qui attend une réponse montre une roue (classe `charge`, ou `occupe` à côté d'un texte
   qui change).

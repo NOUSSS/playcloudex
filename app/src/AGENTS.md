@@ -28,12 +28,9 @@ code qui le porte ; l'usage par l'admin dans `LISEZ-MOI-admin.txt`.
   (un seul accord de Windows, au premier « Héberger », pose les règles de tous les jeux).
 - Plugins remis à leur dernière version avant chaque hébergement, sauf si
   `plugins/NE-PAS-METTRE-A-JOUR.txt` existe.
-- Java 25 refuse `G1RSetUpdatingPauseIntervalMillis` ; `item-despawn-rate` ne dépasse pas 32767
-  (âge d'un objet sur 16 bits).
-- Règles de jeu : depuis 1.21.9, pvp, monstres, Nether et blocs de commande sont des règles de jeu,
-  en snake_case sur les versions récentes.
-- Bedrock passe par NetherNet (signalisation Warden, `<nom>.wdn.gg` port 443) ; l'inscription de
-  Geyser voyage avec le monde. Détails dans `LISEZ-MOI-admin.txt`.
+- Bedrock (NetherNet) : Geyser écoute le port Bedrock de l'emplacement, en TCP (signalisation) et en
+  UDP (jeu) ; Warden (`<nom>.wdn.gg`) reste en plus pour qui a gardé l'ancienne adresse, et son
+  inscription voyage avec le monde. Détails dans `LISEZ-MOI-admin.txt`.
 - Plugin maison `plugin/` (repères en jeu) : après un changement de ses sources, `construire.sh`
   (JDK 25, Maven) refait `plugin/Cloudex.jar`, gardé dans le dépôt et mis dans l'exe. Le code du
   serveur lui arrive par l'environnement de Java, jamais écrit dans le monde.
@@ -47,9 +44,6 @@ code qui le porte ; l'usage par l'admin dans `LISEZ-MOI-admin.txt`.
   calcule de son compte Steam (`uidSteam`), lu dans le chemin de la partie, jamais deviné. Forme
   inconnue : erreur, pas de monde à moitié converti. Après une grosse mise à jour du jeu, refaire
   `banc-coop.mjs` avec une vraie partie (`PARTIE_COOP`).
-- `WorldOption.sav` passe devant `PalWorldSettings.ini` : ne jamais le laisser dans un monde hébergé.
-- Pas de `-useperfthreads -NoAsyncLoadingThread -UseMultithreadForDS` : la doc officielle 1.0 dit
-  qu'elles peuvent faire perdre.
 - Sauvegarder par l'API REST du serveur et vérifier que les `.sav` sont entiers avant chaque envoi.
 - Importer un monde existant le copie ; l'original n'est jamais touché.
 - Relais seulement (pas de playit), et connexion directe quand la box le permet : vérifiée avant le
@@ -66,9 +60,3 @@ code qui le porte ; l'usage par l'admin dans `LISEZ-MOI-admin.txt`.
 - Sans VPS (`InfosServeur.SansVps`, `Direct.cs`) : aucun relais ni tunnel en secours (choix de nouss),
   la box est donc essayée avant de lancer. Paper garde son port 25005 : des hôtes ont enregistré
   `localhost:25005` dans leur jeu.
-
-## Interface
-
-- L'interface parle au C# par messages WebView2 (`MessageRecu`) ; consignes dans `app/ui/AGENTS.md`.
-- La fenêtre du site dans l'appli ne quitte pas <site> (`FrameNavigationStarting`,
-  `PageDuSite`).

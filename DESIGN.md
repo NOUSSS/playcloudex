@@ -1,189 +1,11 @@
 ---
 name: "Cloudex"
 description: "Le tableau à clés : chaque serveur a son porte-clés, et l’appli dit qui l’a."
-colors:
-  cle-orange: "#f0682a"
-  cle-bleu: "#4a8af0"
-  cle-vert: "#2d9b5a"
-  cle-jaune: "#f2c12e"
-  cle-rose: "#e8659b"
-  cle-violet: "#9b7cf0"
-  cle-sarcelle: "#2fb3b3"
-  encre: "#141210"
-  mur: "#2b2926"
-  tableau: "#242220"
-  puits: "#1d1b19"
-  survol: "#322f2b"
-  choisi: "#3a3632"
-  filet: "#3d3934"
-  bord: "#5e5850"
-  texte: "#f4f1ea"
-  texte-2: "#b0a99e"
-  texte-3: "#8f887e"
-  ruban: "#121110"
-  lettre: "#f4f1ea"
-  ok: "#6cc28a"
-  attente: "#f0b43c"
-  erreur: "#ff7b6b"
-  danger: "#c9372c"
-  danger-presse: "#b02f25"
-  attente-bord: "#6b5626"
-  console: "#ddd8ce"
-  info: "#9ec3f0"
-  mc-panneau: "#c6c6c6"
-  mc-case: "#8b8b8b"
-typography:
-  dymo:
-    fontFamily: "Archivo, 'Segoe UI', sans-serif"
-    fontSize: "24px"
-    fontWeight: 800
-    lineHeight: "28px"
-    fontVariation: "'wdth' 125"
-  dymo-petit:
-    fontFamily: "Archivo, 'Segoe UI', sans-serif"
-    fontSize: "12px"
-    fontWeight: 800
-    lineHeight: "16px"
-    fontVariation: "'wdth' 125"
-  headline:
-    fontFamily: "'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif"
-    fontSize: "18px"
-    fontWeight: 600
-    lineHeight: "24px"
-  title:
-    fontFamily: "'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif"
-    fontSize: "14px"
-    fontWeight: 600
-    lineHeight: "20px"
-  body:
-    fontFamily: "'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif"
-    fontSize: "14px"
-    fontWeight: 400
-    lineHeight: "20px"
-    fontFeature: "'tnum' 1"
-  label:
-    fontFamily: "'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif"
-    fontSize: "12px"
-    fontWeight: 500
-    lineHeight: "16px"
-  mono:
-    fontFamily: "'Cascadia Mono', Consolas, monospace"
-    fontSize: "14px"
-    fontWeight: 400
-    lineHeight: "20px"
-  console:
-    fontFamily: "'Cascadia Mono', Consolas, monospace"
-    fontSize: "12px"
-    fontWeight: 400
-    lineHeight: "20px"
-  code-acces:
-    fontFamily: "'Cascadia Mono', Consolas, monospace"
-    fontSize: "16px"
-    fontWeight: 400
-    letterSpacing: "0.08em"
-  pixel:
-    fontFamily: "'Pixelify Sans', 'Segoe UI', sans-serif"
-    fontSize: "14px"
-    fontWeight: 400
-    lineHeight: "18px"
-rounded:
-  pixel: "2px"
-  petit: "3px"
-  r: "4px"
-  fenetre: "8px"
-spacing:
-  "4": "4px"
-  "8": "8px"
-  "12": "12px"
-  "16": "16px"
-  "24": "24px"
-components:
-  bouton:
-    backgroundColor: "transparent"
-    textColor: "{colors.texte}"
-    rounded: "{rounded.r}"
-    padding: "0 16px"
-    height: "32px"
-  bouton-survol:
-    backgroundColor: "{colors.survol}"
-  bouton-presse:
-    backgroundColor: "{colors.choisi}"
-  bouton-principal:
-    backgroundColor: "{colors.cle-orange}"
-    textColor: "{colors.encre}"
-    rounded: "{rounded.r}"
-    padding: "0 16px"
-    height: "32px"
-  bouton-principal-inactif:
-    backgroundColor: "{colors.choisi}"
-    textColor: "{colors.texte-2}"
-  bouton-danger:
-    backgroundColor: "{colors.danger}"
-    textColor: "#ffffff"
-    rounded: "{rounded.r}"
-    padding: "0 16px"
-    height: "32px"
-  bouton-danger-survol:
-    backgroundColor: "{colors.danger-presse}"
-  bouton-petit:
-    rounded: "{rounded.r}"
-    padding: "0 12px"
-    height: "28px"
-    typography: "{typography.label}"
-  champ:
-    backgroundColor: "{colors.puits}"
-    textColor: "{colors.texte}"
-    rounded: "{rounded.r}"
-    padding: "0 12px"
-    height: "32px"
-  champ-code:
-    backgroundColor: "{colors.puits}"
-    textColor: "{colors.texte}"
-    typography: "{typography.code-acces}"
-    rounded: "{rounded.r}"
-    height: "40px"
-  dymo:
-    backgroundColor: "{colors.ruban}"
-    textColor: "{colors.lettre}"
-    typography: "{typography.dymo}"
-    padding: "4px 12px"
-  dymo-petit:
-    backgroundColor: "{colors.ruban}"
-    textColor: "{colors.lettre}"
-    typography: "{typography.dymo-petit}"
-    padding: "2px 8px"
-  ligne-serveur-actuelle:
-    backgroundColor: "{colors.choisi}"
-  onglet:
-    textColor: "{colors.texte-2}"
-    height: "28px"
-    typography: "{typography.title}"
-  onglet-actif:
-    textColor: "{colors.texte}"
-  alerte:
-    backgroundColor: "{colors.tableau}"
-    rounded: "{rounded.r}"
-    padding: "8px 16px"
-  console:
-    backgroundColor: "{colors.puits}"
-    typography: "{typography.console}"
-    rounded: "{rounded.r}"
-    padding: "12px 16px"
-  fenetre:
-    backgroundColor: "{colors.tableau}"
-    rounded: "{rounded.fenetre}"
-    padding: "24px"
-    width: "460px"
-  inventaire-mc:
-    backgroundColor: "{colors.mc-panneau}"
-    rounded: "{rounded.petit}"
-    padding: "8px 10px 10px"
-  case-mc:
-    backgroundColor: "{colors.mc-case}"
-    size: "36px"
 ---
 
 # Design System: Cloudex
+
+Les valeurs font foi dans le code : variables de `:root` d’`app/ui/index.html` (les noms entre parenthèses ci-dessous), couleurs de clé dans `COULEURS_CLE`. Ici, ce qu’elles veulent dire et quand s’en servir.
 
 ## Overview
 
@@ -231,7 +53,7 @@ Un mur gris chaud à cinq tons, du texte blanc cassé à trois niveaux, sept cou
 - **Console** (console) et **Info** (info) : texte du serveur dans la console ; lignes de playit, et le bleu des bulles de Minecraft.
 
 ### Couleurs du jeu
-- **Panneau et case de Minecraft** (mc-panneau, mc-case) : l’inventaire dessiné comme en jeu, avec ses biseaux blancs et gris foncé. Les couleurs de rareté et de texte de l’infobulle `.bulle.mc` (#ffff55, #55ffff, #ff55ff, #aaaaaa…) sont celles du jeu et ne servent nulle part ailleurs. Les teintes des jauges, de la silhouette et de la carte de Sons of the Forest restent dans ses vues.
+- **Panneau et case de Minecraft** (#c6c6c6, #8b8b8b, dans `site/serveur.html`) : l’inventaire dessiné comme en jeu, avec ses biseaux blancs et gris foncé. Les couleurs de rareté et de texte de l’infobulle `.bulle.mc` (#ffff55, #55ffff, #ff55ff, #aaaaaa…) sont celles du jeu et ne servent nulle part ailleurs. Les teintes des jauges, de la silhouette et de la carte de Sons of the Forest restent dans ses vues.
 
 ### Named Rules
 **The Une Clé, Une Couleur Rule.** Une seule couleur saturée par écran dans le cadre de l’appli : celle du porte-clés du serveur affiché. Elle marque l’action principale et ce qui est choisi, jamais une décoration. Les autres couleurs de clé n’apparaissent que dans leurs porte-clés de la liste.
@@ -270,9 +92,9 @@ Un mur gris chaud à cinq tons, du texte blanc cassé à trois niveaux, sept cou
 
 Deux colonnes sur toute la hauteur : le rail des serveurs à gauche (72 px, une clé par serveur) et la zone du serveur à droite. Le rail garde en bas « + » (ajouter un serveur) et, pour l’admin, « Créer un serveur ».
 
-La zone du serveur suit le moment (refonte du 12/12/2026, piste B). **Scène** (libre, chez un autre, préparation, envoi) : une colonne centrée, la clé en grand (56 × 88 px, contour 1,4 px quand elle est au tableau), le ruban du nom, une phrase en 18 px 600 (« Personne n’héberge », « Chez Tom, 2 joueurs »), une ligne d’aide, ce qui compte (demandes, joueurs, adresse), la barre de progression (380 px) et une seule action de 48 px. **Poste** (le serveur Minecraft tourne ici) : en-tête (ruban, clé, ligne d’état ; « Passer la main » et « Arrêter » calés à droite), puis la console à gauche et une colonne de 300 px à droite sur le tableau (demandes, joueurs en ligne, adresse). « Page du serveur » et « Gérer » restent en haut à droite. L’adresse se montre une à la fois, avec le choix Java / Bedrock / Consoles. « Gérer » ouvre une feuille plein écran (Sauvegardes, Qui peut entrer, Réglages en rangs à filets ; Joueurs pour Sons of the Forest) ; un point ambre sur « Gérer » et sur « Réglages » signale des plugins en retard. Les serveurs sont un rail de 72 px : une clé par serveur, son nom et son état sur un ruban au survol, un point ambre quand quelque chose attend.
+La zone du serveur suit le moment. **Scène** (libre, chez un autre, préparation, envoi) : une colonne centrée, la clé en grand (56 × 88 px, contour 1,4 px quand elle est au tableau), le ruban du nom, une phrase en 18 px 600 (« Personne n’héberge », « Chez Tom, 2 joueurs »), une ligne d’aide, ce qui compte (demandes, joueurs, adresse), la barre de progression (380 px) et une seule action de 48 px. **Poste** (le serveur Minecraft tourne ici) : en-tête (ruban, clé, ligne d’état ; « Passer la main » et « Arrêter » calés à droite), puis la console à gauche et une colonne de 300 px à droite sur le tableau (demandes, joueurs en ligne, adresse). « Page du serveur » et « Gérer » restent en haut à droite. L’adresse se montre une à la fois, avec le choix Java / Bedrock / Consoles. « Gérer » ouvre une feuille plein écran (Sauvegardes, Qui peut entrer, Réglages en rangs à filets ; Joueurs pour Sons of the Forest) ; un point ambre sur « Gérer » et sur « Réglages » signale des plugins en retard. Les serveurs sont un rail de 72 px : une clé par serveur, son nom et son état sur un ruban au survol, un point ambre quand quelque chose attend.
 
-**Tout en un (13/12/2026).** Dès que la page publique du serveur répond, elle remplace la zone du serveur, rail compris à gauche : sa barre du haut porte l’état et les boutons de l’appli, ses demandes et alertes passent sous la bannière, la console est ancrée en bas quand le serveur tourne ici. La scène et le poste décrits ci-dessus restent l’écran de repli (page injoignable, serveur absent du site). Les règles de la page sont dans `site/DESIGN.md`.
+**Tout en un.** Dès que la page publique du serveur répond, elle remplace la zone du serveur, rail compris à gauche : sa barre du haut porte l’état et les boutons de l’appli, ses demandes et alertes passent sous la bannière, la console est ancrée en bas quand le serveur tourne ici. La scène et le poste décrits ci-dessus restent l’écran de repli (page injoignable, serveur absent du site). Les règles de la page sont dans `site/DESIGN.md`.
 
 Échelle d’espacement : 4, 8, 12, 16, 24 px. Marges de la zone : 24 px (16 px en étroit).
 

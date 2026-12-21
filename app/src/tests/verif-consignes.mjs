@@ -1,6 +1,7 @@
 // Garde-fou des consignes des agents (AGENTS.md, CLAUDE.md, .claude/rules) : taille bornée, et
 // chaque chemin du dépôt cité entre accents graves (`app/src/…`, `app/ui/…`, `site/…`) existe
-// encore. Les fichiers hors dépôt (secrets, ignorés par git) ne sont pas vérifiés.
+// encore. Les fichiers hors dépôt (secrets, ignorés par git) ne sont pas vérifiés. À côté de chaque
+// AGENTS.md, un CLAUDE.md qui ne contient que « @AGENTS.md » : sans lui, Claude Code ne le lit pas.
 // Usage : node verif-consignes.mjs <racine du dépôt>
 import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -26,6 +27,12 @@ let fautes = 0;
 for (const f of fichiers) {
   const rel = relative(racine, f), texte = readFileSync(f, "utf8"), lignes = texte.split("\n").length;
   const max = rel === "AGENTS.md" || rel === "CLAUDE.md" ? MAX_RACINE : MAX_DOSSIER;
+  if (rel.endsWith("AGENTS.md")) {
+    const voisin = f.replace(/AGENTS\.md$/, "CLAUDE.md");
+    if (!existsSync(voisin) || readFileSync(voisin, "utf8").trim() !== "@AGENTS.md") {
+      console.error(`${rel} : il lui faut un CLAUDE.md voisin, avec « @AGENTS.md » pour seul contenu`); fautes++;
+    }
+  }
   if (lignes > max) { console.error(`${rel} : ${lignes} lignes, ${max} au plus`); fautes++; }
   for (const [, c] of texte.matchAll(/`((?:app\/src|app\/ui|site)\/[^`\s]*)`/g)) {
     if (/[<>*]/.test(c) || existsSync(join(racine, c)) || ignore(c)) continue;

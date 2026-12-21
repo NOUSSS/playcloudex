@@ -17,6 +17,7 @@ on:
       - "app/src/coop/**"
       - "app/src/worker/ooz.wasm"
       - "app/ui/**"
+      - "!app/ui/**/*.md"   # consignes des agents : ne republient pas l'appli
       - "LISEZ-MOI.txt"
   pull_request:
     paths:

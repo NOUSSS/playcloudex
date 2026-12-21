@@ -174,7 +174,10 @@ verifie("ménage suivant : l'objet de l'appli que rien ne cite est effacé, les 
   const maintenant = Date.now(), min = 60000, jour = 86400000;
   const poser = (n, quand) => { const k = "garde/mondes/" + n + ".json"; objets.set(k, { v: '{"fichiers":{}}', etag: "g" + n, quand: new Date(quand) }); };
   for (let i = 0; i < 150; i++) poser(1000 + i, maintenant - (149 - i) * 2 * min);       // partie de 5 h qui finit maintenant
-  for (let i = 0; i < 40; i++) poser(900 + i, maintenant - 3 * jour + i * 2 * min);     // partie d'il y a 3 jours
+  // Partie d'il y a 3 jours, à midi UTC : partie de l'heure du banc, elle passait minuit entre 22 h 42
+  // et minuit, et il en restait une par jour touché.
+  const midi = Math.floor((maintenant - 3 * jour) / jour) * jour + jour / 2;
+  for (let i = 0; i < 40; i++) poser(900 + i, midi + i * 2 * min);
   for (let i = 0; i < 5; i++) poser(800 + i, maintenant - 40 * jour + i * 2 * min);     // il y a 40 jours
   const coord = env.COORD.get("garde");
   const vues = (await (await coord.fetch(new Request("https://coordinateur/mondes", { headers: { "x-salon": "garde" } }))).json()).generations.map((g) => g.generation);

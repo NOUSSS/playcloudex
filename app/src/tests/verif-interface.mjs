@@ -1,0 +1,32 @@
+// Icônes et composants de l'interface (choix de nouss) : pas de caractère façon emoji (←, →, ▼, ★,
+// ♂, ♥…), dont le rendu change d'un système à l'autre, mais une icône SVG ; pas de <datalist> ni de
+// champ numérique du navigateur, mais un composant maison. Les commentaires ne comptent pas.
+// Usage : node verif-interface.mjs <dépôt>
+import { readFileSync, readdirSync } from "node:fs";
+const depot = process.argv[2];
+const pages = ["app/ui/index.html", "site/worker.js", ...readdirSync(depot + "/site").filter((n) => n.endsWith(".html")).map((n) => "site/" + n)];
+// Champs numériques d'avant la règle (création d'un serveur) : n'en ajouter aucun, retirer d'ici ceux
+// qui passent au composant maison.
+const anciens = new Set(["creaJoueursMax", "creaVue", "creaSimulation", "creaSpawn"]);
+const EMOJI = /[\u2190-\u21FF\u2300-\u23FF\u25A0-\u27BF\u2B00-\u2BFF\u{1F000}-\u{1FAFF}]/u;
+const vide = (s) => s.replace(/[^\n]/g, " ");
+let fautes = 0;
+const dire = (f, i, quoi) => { console.log("ECHEC " + f + ":" + (i + 1) + " : " + quoi); fautes++; };
+for (const f of pages) {
+  const texte = readFileSync(depot + "/" + f, "utf8").replace(/<!--[\s\S]*?-->/g, vide).replace(/(^|\s)\/\*[\s\S]*?\*\//g, vide);
+  texte.split("\n").forEach((brute, i) => {
+    const ligne = brute.replace(/(^|\s)\/\/.*$/, "");
+    const c = EMOJI.exec(ligne);
+    if (c) dire(f, i, "caractère façon emoji « " + c[0] + " » (mets une icône SVG)");
+    if (/<datalist\b|createElement\(["']datalist/.test(ligne)) dire(f, i, "<datalist> (composant maison)");
+    if (/\.type\s*=\s*["']number["']/.test(ligne)) dire(f, i, "champ numérique du navigateur (composant maison)");
+  });
+  // Sur toute la page : une balise peut tenir sur plusieurs lignes.
+  for (const m of texte.matchAll(/<input\b[^>]*\btype=\\?["']?number\b[^>]*/g)) {
+    const id = /\bid="([^"]+)"/.exec(m[0]);
+    if (!id || !anciens.delete(id[1])) dire(f, texte.slice(0, m.index).split("\n").length - 1, "champ numérique du navigateur (composant maison)");
+  }
+}
+for (const id of anciens) { console.log("ECHEC exception devenue inutile, à retirer d'ici : " + id); fautes++; }
+if (fautes) process.exit(1);
+console.log(pages.length + " fichiers d'interface vérifiés");

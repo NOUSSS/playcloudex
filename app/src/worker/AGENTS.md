@@ -8,7 +8,7 @@
   `joueursMasques`.
 - Connexion directe (`/direct`, Coordinateur) : chemin par défaut, le relais reste branché en secours.
   Java : le Worker vérifie lui-même le port de l'hôte (`cloudflare:sockets`, simulé dans les bancs par
-  `wasm-hooks.mjs`) avant de faire viser sa box par le SRV, puis chaque minute (2 ratés : relais).
+  `wasm-hooks.mjs`) avant de faire viser sa box par le SRV, puis régulièrement.
   Palworld (`udp`) : pas de test possible d'ici, l'appli a fait la sonde UDP du relais ; le nom
   lui-même devient une A vers la box (pas de SRV en Palworld). L'alarme remet le relais quand l'hôte se
   tait. Jamais l'IP de l'hôte dans `/etat` ni `/public/`.
@@ -25,8 +25,8 @@
 - `palworld.js`, `palworld-donnees.js`, `ooz.wasm` et `survie-gifi.js` se déploient ensemble.
   `palworld-donnees.js` est généré depuis paldb.cc par un script hors dépôt
   (`/mnt/project-files/palworld/outils/gen-donnees.py`), à relancer après une mise à jour du jeu.
-- `ooz.wasm` est sous GPL-3.0 (ooz-wasm 2.0.0).
-- Se teste dans Node (`app/src/tests/banc-worker.mjs` et les autres bancs), pas avec `wrangler dev`.
+- `wrangler dev` ne marche pas (R2 local en erreur) : se teste dans Node, R2 et Durable Objects en
+  mémoire (`app/src/tests/banc-worker.mjs` et les autres bancs).
 
 # Worker `cloudex-mcp` (MCP de Cloudex)
 
