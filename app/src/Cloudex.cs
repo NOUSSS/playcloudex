@@ -1339,6 +1339,7 @@ namespace SurvieGifi
         // Connexion directe (voir ConnexionDirecte) : Paper écoute sur toutes les adresses (directPrevu),
         // état pour l'hôte (« essai », « actif », « relais », « parefeu ») et sa raison, port ouvert sur la box.
         bool directPrevu, reglageDirectEnCours, gardeDirect;
+        bool directLance;                // port de la box demandé pendant la fin du démarrage, sans attendre « prêt »
         string directEtat = "", directRaison;
         // Étape montrée dans la fenêtre d'étapes (windows, demarrage, port, verif, fini), seulement quand
         // l'hôte a lancé le serveur avec l'accord de Windows à donner (premier « Héberger » sur ce PC).
@@ -1378,6 +1379,16 @@ namespace SurvieGifi
         // Partage avec les potes
         readonly Moi moi = Moi.Charger();
         readonly SemaphoreSlim verrouEnvoi = new SemaphoreSlim(1, 1);
+        // Monde reçu d'avance pendant que personne n'héberge (RecevoirDAvance).
+        Task avance;
+        CancellationTokenSource annulAvance;
+        long avanceGeneration = -1;             // dernière génération reçue ou essayée
+        DateTime prochaineAvance;               // après un échec : pas avant
+        // Durées des étapes du lancement en cours, dites au journal une fois le serveur prêt.
+        readonly List<string> dureesLancement = new List<string>();
+        readonly System.Diagnostics.Stopwatch chronoLancement = new System.Diagnostics.Stopwatch();
+        bool cacheJavaEnCours;                  // cache du démarrage rapide de Paper en fabrication
+        DateTime prochainCacheJava = DateTime.Now.AddMinutes(1);
         Dictionary<string, object> distant;     // dernière réponse du Worker : qui héberge, passage de main…
         string erreurNuage;                     // le cloud ne répond pas
         string jeton;                           // verrou tenu par ce PC (null : on n'héberge pas)
@@ -2094,6 +2105,9 @@ namespace SurvieGifi
 
         void ChoisirServeur(InfosServeur s)
         {
+            if (annulAvance != null) annulAvance.Cancel();
+            avanceGeneration = -1;
+            prochaineAvance = DateTime.MinValue;
             actuel = s;
             Connexion.Code = s.Code;
             MesServeurs.Dernier = s.Id;
@@ -3509,6 +3523,12 @@ namespace SurvieGifi
                 Poster(new Dictionary<string, object> { { "type", "passageExpire" } });
                 AttirerAttention();
             }
+            RecevoirDAvance(t);
+            if (t >= prochainCacheJava)
+            {
+                prochainCacheJava = t.AddMinutes(1);
+                CacheJavaEnAttente();
+            }
             if (relais && t >= prochainBattement) Battement();
             if (relais && !prechargeEnCours && (t - relaisDepuis).TotalMinutes > 10)
             {
@@ -3856,14 +3876,18 @@ namespace SurvieGifi
             var annulation = new CancellationTokenSource();
             annulDemarrage = annulation;
             PlusTard(SecondesAvantAnnuler, () => { if (demarrageEnCours) EnvoyerEtat(); });   // le bouton devient « Annuler »
+            dureesLancement.Clear();
+            chronoLancement.Restart();
             try
             {
                 long generation = await Reserver(true, malgre);
                 if (generation < 0) return;
+                NoterDuree("réservation");
                 // Le monde récupéré en avance (passage de main) : on le laisse finir, la place est à nous.
                 while (prechargeEnCours) await Task.Delay(500);
                 if (await DemarrageAbandonne()) return;
                 if (!await SynchroniserAvant(generation, annulation.Token) || VerrouLache() || await DemarrageAbandonne()) return;
+                NoterDuree("monde");
                 if (EstPalworld)
                 {
                     if (!await InstallerPalworld() || VerrouLache() || await DemarrageAbandonne()) return;
@@ -3871,12 +3895,14 @@ namespace SurvieGifi
                     // être libre pour recevoir la sonde du relais).
                     await PreparerDirectPalworld();
                     if (VerrouLache() || await DemarrageAbandonne()) { FermerDirect(); return; }
+                    NoterDuree("mise à jour et port");
                     demarrageEnCours = false;
                     LancerPalworld();
                     return;
                 }
                 await MettreAJourPlugins();
                 if (VerrouLache() || await DemarrageAbandonne()) return;
+                NoterDuree("plugins");
                 demarrageEnCours = false;
                 LancerServeur();
             }
@@ -3887,6 +3913,58 @@ namespace SurvieGifi
                 annulation.Dispose();
                 if (serveur == null && SansVps) FermerDirect();   // pas lancé : le port essayé se referme
             }
+        }
+
+        void NoterDuree(string etape)
+        {
+            dureesLancement.Add(etape + " " + (chronoLancement.ElapsedMilliseconds / 1000.0).ToString("0.0") + " s");
+            chronoLancement.Restart();
+        }
+
+        // Serveur prêt : où est passé le temps, pour la prochaine fois qu'un lancement paraît long.
+        void DireDurees(string derniere)
+        {
+            NoterDuree(derniere);
+            Journal("[Appli] Durées du lancement : " + string.Join(", ", dureesLancement) + ".");
+            dureesLancement.Clear();
+        }
+
+        // Personne n'héberge et le monde a avancé chez un autre : ce PC, s'il l'a déjà hébergé, reçoit
+        // d'avance ce qui lui manque (des centaines de Mo après une soirée), sans toucher à son monde. Le
+        // prochain « Héberger » n'a plus qu'à le mettre en place.
+        void RecevoirDAvance(DateTime t)
+        {
+            if (EstSotf || etat != Etat.Arrete || jeton != null || relais || majEnCours || creationEnCours || envoiRate
+                || prechargeEnCours || synchroEnCours || fermetureDemandee || distant == null || Hebergeur() != null) return;
+            if (t < prochaineAvance || (avance != null && !avance.IsCompleted)) return;
+            var sync = synchro;
+            long generation = Json.Nombre(distant, "generation");
+            if (sync == null || sync.Local == null || sync.EnvoiEnAttente || generation <= sync.Local.Generation || generation == avanceGeneration) return;
+            avanceGeneration = generation;
+            var annulation = annulAvance = new CancellationTokenSource();
+            avance = Task.Run(() =>
+            {
+                try
+                {
+                    long recus = sync.RecevoirDAvance(generation, annulation.Token);
+                    if (recus > 0) JournalUi("[Appli] Monde reçu d'avance (génération " + generation + ", " + (recus >> 20) + " Mo) : prêt pour le prochain hébergement.");
+                }
+                catch (Exception ex)
+                {
+                    if (annulation.IsCancellationRequested) return;
+                    Program.JournalFichier("[Appli] Monde pas reçu d'avance (nouvel essai plus tard) : " + ex.Message);
+                    Ui(() => { if (annulAvance == annulation) { avanceGeneration = -1; prochaineAvance = DateTime.Now.AddMinutes(10); } });
+                }
+            });
+        }
+
+        // Avant toute récupération du monde : deux à la fois écriraient dans le même dossier de réception.
+        // Ce qui est déjà reçu y reste et resservira.
+        async Task ArreterAvance()
+        {
+            if (annulAvance != null) annulAvance.Cancel();
+            avanceGeneration = -1;
+            if (avance != null) await avance;
         }
 
         // « Annuler » pendant la préparation d'un démarrage (clic par erreur sur « Héberger chez
@@ -4791,6 +4869,7 @@ namespace SurvieGifi
             string erreur = null;
             var p = Partie;
             string pseudo = moi.Pseudo;
+            await ArreterAvance();
             try
             {
                 await verrouEnvoi.WaitAsync();
@@ -4988,6 +5067,13 @@ namespace SurvieGifi
             Close();
         }
 
+        // Mémoire et ramasse-miettes de Paper ; les mêmes pour fabriquer le cache du démarrage rapide.
+        static string ReglagesJvm()
+        {
+            int go = MemoireJavaGo();
+            return "-Xms" + Math.Max(1, go - 2) + "G -Xmx" + go + "G " + Performances.ArgumentsJava;
+        }
+
         void LancerServeur()
         {
             port = LirePropriete("server-port", 25005);
@@ -5045,8 +5131,7 @@ namespace SurvieGifi
             try { if (PluginCloudex.Installer(Ici.Dossier)) Journal("[Appli] Plugin Cloudex (repères en jeu) mis dans le serveur."); }
             catch (Exception ex) { Journal("[Appli] Plugin Cloudex pas installé : " + ex.Message); }
 
-            int go = MemoireJavaGo();
-            string jvm = "-Xms" + Math.Max(1, go - 2) + "G -Xmx" + go + "G " + Performances.ArgumentsJava;
+            string jvm = ReglagesJvm();
             demarrageRapide = null;
             try { demarrageRapide = DemarrageRapide.Preparer(Ici.Dossier, DossierAot, Chemins.Java, jvm); }
             catch (Exception ex) { Journal("[Appli] Démarrage rapide pas préparé : " + ex.Message); }
@@ -5085,7 +5170,7 @@ namespace SurvieGifi
                 if (directPrevu) { directEtape = "demarrage"; directEtat = "essai"; }
                 else if (directEtat == "") { directEtat = "relais"; directRaison = "erreur"; }
             }
-            gardeDirect = false;
+            gardeDirect = directLance = false;
             // Pas de direct cette fois : celui d'un lancement d'avant sous le même verrou est défait.
             if (!directPrevu && jeton != null && actuel != null && actuel.SurRelais)
             {
@@ -5204,7 +5289,13 @@ namespace SurvieGifi
                 else if (nxsEchec)
                     Journal("[Appli] Geyser n'a pas pu s'inscrire chez Warden : les joueurs Bedrock ne peuvent pas entrer pour l'instant (les joueurs Java, si).");
             }
-            if (corps.Contains("Garde de la connexion directe active.")) gardeDirect = true;
+            if (corps.Contains("Garde de la connexion directe active."))
+            {
+                gardeDirect = true;
+                // La garde est en place : le port de la box s'ouvre pendant la fin du démarrage. Pas avec la
+                // fenêtre d'étapes (premier lancement), qui suit l'ordre, ni sans VPS (port déjà ouvert avant d'héberger).
+                if (directPrevu && !SansVps && etat == Etat.Demarrage && !directLance && directEtape == null) { directLance = true; EssayerDirect(); }
+            }
             // Port Bedrock à lui : l'adresse Warden ne sert plus qu'à qui l'a gardée, on ne la montre plus.
             if (w.Success && portBedrock == 0) NoterAdresseWarden(w.Groups[1].Value.ToLowerInvariant(), w.Groups[2].Success ? w.Groups[2].Value : "443");
             if (nxsFini) AppliquerAnnonce();
@@ -5212,13 +5303,14 @@ namespace SurvieGifi
             if (etat == Etat.Demarrage && Pret.IsMatch(corps))
             {
                 aEteEnLigne = true;
+                DireDurees("Paper");
                 prochaineSynchro = DateTime.Now.Add(IntervalleEnvois());
                 ChangerEtat(Etat.EnLigne, options.SansPlayit ? "Serveur prêt (sans tunnel playit : test)."
                     : playitEtat == "ok" ? detail : "Serveur prêt. Connexion du tunnel playit.gg…");
                 AppliquerAnnonce();
                 // Sans la garde du plugin (ancien plugin gardé, pas de code), le serveur ne s'ouvre pas à Internet.
                 if (SansVps) OuvrirAuxJoueurs(directPrevu && gardeDirect);
-                else if (directPrevu && gardeDirect) { EssayerDirect(); SurveillerDirect(serveur); }
+                else if (directPrevu && gardeDirect) { if (!directLance) EssayerDirect(); SurveillerDirect(serveur); }
                 else if (directPrevu) { directEtat = "relais"; directRaison = "garde"; Journal("[Appli] Pas de connexion directe : le plugin Cloudex n'a pas mis sa garde à l'entrée."); }
                 if (options.AutoArret > 0) PlusTard(options.AutoArret, () => { if (etat == Etat.EnLigne) { var t = Arreter(null); } });
                 if (options.AutoPasser > 0) PlusTard(options.AutoPasser, LancerPassage);
@@ -5559,6 +5651,7 @@ namespace SurvieGifi
                         return;
                     }
                     Journal("[Appli] Serveur Palworld prêt (version " + (Json.Texte(info, "version") ?? "?") + ").");
+                    DireDurees("serveur dédié");
                     mesurePalworld = new MesurePalworld();
                     prochaineMesurePalworld = DateTime.Now.AddSeconds(MesurePalworld.SecondesEntreMesures);
                     aEteEnLigne = true;
@@ -6271,6 +6364,7 @@ namespace SurvieGifi
                 prechargeEnCours = true;
                 EnvoyerEtat();
                 string refus = null;
+                await ArreterAvance();
                 try
                 {
                     refus = await Task.Run(() =>
@@ -6711,13 +6805,33 @@ namespace SurvieGifi
             var l = demarrageRapide;
             demarrageRapide = null;
             if (l == null || l.Configuration == null) return;
-            string dossier = Ici.Dossier, jvm = jvmLance;
+            await FabriquerCache(Ici.Dossier, jvmLance, l);
+        }
+
+        async Task FabriquerCache(string dossier, string jvm, DemarrageRapide.Lancement l)
+        {
+            if (cacheJavaEnCours) return;
+            cacheJavaEnCours = true;
             try
             {
                 string note = await Task.Run(() => DemarrageRapide.Fabriquer(dossier, Chemins.Java, jvm, l));
                 if (note != null) Journal("[Appli] " + char.ToUpper(note[0]) + note.Substring(1) + ".");
             }
             catch (Exception ex) { Journal("[Appli] Cache de démarrage rapide pas fabriqué : " + ex.Message); }
+            finally { cacheJavaEnCours = false; }
+        }
+
+        // PC éteint ou appli fermée juste après la partie : l'enregistrement est là, pas le cache. Il se
+        // fabrique dès que l'appli est rouverte et ne fait rien, sinon il n'existerait jamais sur ce PC.
+        async void CacheJavaEnAttente()
+        {
+            if (cacheJavaEnCours || actuel == null || EstSotf || EstPalworld || synchro == null || etat != Etat.Arrete || jeton != null || relais
+                || majEnCours || synchroEnCours || fermetureDemandee || !DemarrageRapide.EnAttente(DossierAot)) return;
+            string dossier = Ici.Dossier, aot = DossierAot, jvm = ReglagesJvm();
+            DemarrageRapide.Lancement l = null;
+            try { l = await Task.Run(() => DemarrageRapide.Preparer(dossier, aot, Chemins.Java, jvm)); }
+            catch { }
+            if (l != null && l.Configuration != null && File.Exists(l.Configuration)) await FabriquerCache(dossier, jvm, l);
         }
 
         // Vrai si le point de sauvegarde a bien été écrit.
@@ -7011,7 +7125,9 @@ namespace SurvieGifi
                 Box.Ouverture o;
                 try { o = await Task.Run(() => ConnexionDirecte.Ouvrir("TCP", externe, interne, ipLocale, etapes.Add)); }
                 finally { foreach (var e in etapes) Journal("[Appli] Connexion directe, " + e); }
-                if (serveur != p) { var perime = o; var t = Task.Run(() => ConnexionDirecte.Fermer(perime)); throw new InvalidOperationException("coupee"); }
+                // Lancement coupé entre-temps : port refermé, sauf si un autre lancement a pris la suite (même
+                // port de la box, c'est maintenant le sien).
+                if (serveur != p) { var perime = o; if (serveur == null) { var t = Task.Run(() => ConnexionDirecte.Fermer(perime)); } throw new InvalidOperationException("coupee"); }
                 directOuverture = o;
                 // Port 25565 de la box vers Paper aussi (20/12/2026) : TLauncher ne lit pas le SRV et frappe
                 // <nom>:25565 ; le Worker fait alors viser la box par le nom lui-même. Sans lui, le relais.
@@ -7021,8 +7137,12 @@ namespace SurvieGifi
                 var notes25565 = new List<string>();
                 Box.Ouverture o25565 = await Task.Run(() => ConnexionDirecte.Ouvrir25565(interne, o, ipLocale, notes25565.Add));
                 foreach (var n in notes25565) Journal(n);
-                if (serveur != p) { if (o25565 != null) { var t = Task.Run(() => ConnexionDirecte.Fermer(o25565)); } throw new InvalidOperationException("coupee"); }
+                if (serveur != p) { if (o25565 != null && serveur == null) { var t = Task.Run(() => ConnexionDirecte.Fermer(o25565)); } throw new InvalidOperationException("coupee"); }
                 direct25565 = o25565;
+                // Port ouvert pendant la fin du démarrage : le Worker vérifie par une demande de statut, à
+                // laquelle Paper ne répond (il raccroche) qu'une fois prêt.
+                while (serveur == p && etat == Etat.Demarrage) await Task.Delay(100);
+                if (serveur != p) throw new InvalidOperationException("coupee");
                 // Bedrock à son port (21/12/2026) : TCP et UDP de l'emplacement vers Geyser, vérifiés par le
                 // Worker (signalisation en TCP) ; la box passe alors avant le relais dans l'annonce de Geyser.
                 // L'ancienne redirection est refermée (attendue) avant d'en redemander une au même port.
@@ -7078,7 +7198,7 @@ namespace SurvieGifi
             if (serveur != p || jeton != j || !ConnexionDirecte.Voulue)
             {
                 if (actif) Task.Run(() => { try { Nuage.Appeler("POST", "/direct", new Dictionary<string, object> { { "jeton", j }, { "fin", true } }); } catch { } });
-                FermerDirect();
+                if (serveur == null || serveur == p) FermerDirect();   // sinon le port est celui du lancement suivant
                 if (serveur == p && jeton == j) { directEtat = "relais"; directRaison = "coupee"; EnvoyerEtat(); }
                 return;
             }

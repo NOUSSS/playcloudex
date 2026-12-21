@@ -4,7 +4,8 @@
 // Vérifie : une annulation en plein téléchargement laisse le monde de ce PC tel quel, rien de
 // « .telechargement » ne traîne, ce qui est reçu resservira ; puis une récupération complète met
 // tout en place (contenu en double compris), efface ce qui n'est plus dans le cloud et vide le
-// dossier de réception.
+// dossier de réception. Et la réception d'avance (RecevoirDAvance), quand personne n'héberge : tout
+// arrive dans le dossier de réception, sans toucher au monde, et la récupération s'en sert.
 // Usage (verifier.sh) : mono essai-reception.exe <Cloudex.exe> <port du faux Worker> <dossier de travail>
 using System;
 using System.Collections.Generic;
@@ -140,6 +141,35 @@ static class EssaiReception
         Cas("relance : le dossier de réception est vidé", !Directory.Exists(reception));
         var local = synchroType.GetField("Local").GetValue(synchro);
         Cas("relance : ce PC a la génération 7", local != null && (long)manifeste.GetField("Generation").GetValue(local) == 7L);
+
+        // 3. Réception d'avance d'une génération suivante, puis récupération sans plus rien demander au cloud.
+        var suivant = new Dictionary<string, byte[]>(nouveau);
+        suivant["world/region/r.0.0.mca"] = Hasard(200000, 21);
+        suivant["world/region/r.4.0.mca"] = Hasard(120000, 22);
+        var precedent = nouveau;
+        nouveau = suivant;
+        foreach (var e in nouveau) File.WriteAllBytes(Path.Combine(objets, Sha(e.Value)), e.Value);
+        // Ce que ce PC a maintenant : la génération 7 mise en place à l'étape 2.
+        var presents = (System.Collections.IDictionary)Activator.CreateInstance(typeDico, StringComparer.OrdinalIgnoreCase);
+        foreach (var e in precedent) presents[e.Key] = f(Sha(e.Value), e.Value.Length);
+        Directory.CreateDirectory(reception);
+        File.WriteAllText(Path.Combine(reception, "perime"), "reste d'une autre génération");
+        byte[] region = File.ReadAllBytes(chemin("world/region/r.0.0.mca"));
+        erreur = null;
+        try { synchroType.GetMethod("RecevoirDAvance", new[] { typeDico, manifeste, typeof(CancellationToken) })
+            .Invoke(synchro, new object[] { presents, nouveauManifeste(), CancellationToken.None }); }
+        catch (TargetInvocationException ex) { erreur = ex.InnerException; }
+        Cas("d'avance : reçu" + (erreur == null ? "" : " (" + erreur.Message + ")"), erreur == null);
+        Cas("d'avance : seulement ce qui manque, restes périmés effacés", new HashSet<string>(Directory.GetFiles(reception).Select(Path.GetFileName))
+            .SetEquals(new[] { Sha(suivant["world/region/r.0.0.mca"]), Sha(suivant["world/region/r.4.0.mca"]) }));
+        Cas("d'avance : le monde de ce PC n'a pas changé", File.ReadAllBytes(chemin("world/region/r.0.0.mca")).SequenceEqual(region)
+            && !File.Exists(chemin("world/region/r.4.0.mca")));
+        foreach (var e in nouveau) File.Delete(Path.Combine(objets, Sha(e.Value)));
+        erreur = null;
+        try { recuperer.Invoke(synchro, new object[] { presents, nouveauManifeste(), CancellationToken.None }); }
+        catch (TargetInvocationException ex) { erreur = ex.InnerException; }
+        Cas("d'avance : la récupération ne redemande rien au cloud" + (erreur == null ? "" : " (" + erreur.Message + ")"), erreur == null
+            && nouveau.All(e => Sha(File.ReadAllBytes(chemin(e.Key))) == Sha(e.Value)));
 
         Console.WriteLine();
         Console.WriteLine(ok + " réussis, " + ko + " en échec");

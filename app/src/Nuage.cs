@@ -266,6 +266,8 @@ namespace SurvieGifi
         // qui fait la durée d'un envoi, pas le débit de la ligne. Mesuré le 07/12/2026 : 16 objets
         // de 6 Mo en 3,4 s à 4, en 1,8 s à 8. Program.Main règle le nombre de connexions en conséquence.
         public const int Transferts = 8;
+        // Monde reçu d'avance (RecevoirDAvance) : personne n'attend, le reste du réseau passe avant.
+        public const int TransfertsDAvance = 3;
 
         // Fichiers lus et compressés de front avant l'envoi (gzip : 48 Mo/s par cœur). La moitié
         // des cœurs au plus : l'envoi périodique se fait pendant que le serveur et le jeu tournent.
@@ -1344,6 +1346,60 @@ namespace SurvieGifi
             return Publier(envoi, jeton, generationBase, pseudo);
         }
 
+        string Reception { get { return Ici.Envoi + "-reception"; } }
+
+        // Fichiers d'une génération que ce PC n'a pas, et leurs contenus sans doublon.
+        static List<KeyValuePair<string, Fichier>> ARecevoir(Dictionary<string, Fichier> fichiers, Manifeste m)
+        {
+            return m.Fichiers.Where(e =>
+            {
+                Fichier f;
+                return !(fichiers.TryGetValue(e.Key, out f) && f.H == e.Value.H);
+            }).ToList();
+        }
+
+        static List<Fichier> Objets(List<KeyValuePair<string, Fichier>> aTelecharger)
+        {
+            return aTelecharger.GroupBy(e => e.Value.H, StringComparer.OrdinalIgnoreCase).Select(g => g.First().Value).ToList();
+        }
+
+        // Le premier temps de Recuperer seul, en silence, pendant que personne n'héberge : ce qui manque à
+        // ce PC est reçu dans le dossier de réception, le monde n'est pas touché. Au « Héberger » suivant,
+        // Recuperer n'a plus qu'à le mettre en place. Renvoie le nombre d'octets reçus.
+        public long RecevoirDAvance(long generation, CancellationToken annulation)
+        {
+            var m = Telecharger(generation);
+            annulation.ThrowIfCancellationRequested();
+            var fichiers = Arbre.Analyser(null);
+            annulation.ThrowIfCancellationRequested();
+            return RecevoirDAvance(fichiers, m, annulation);
+        }
+
+        public long RecevoirDAvance(Dictionary<string, Fichier> fichiers, Manifeste m, CancellationToken annulation)
+        {
+            Arbre.Filtrer(m);
+            var objets = Objets(ARecevoir(fichiers, m));
+            Directory.CreateDirectory(Reception);
+            // Restes d'une génération remplacée depuis : ils ne serviraient plus.
+            var utiles = new HashSet<string>(objets.Select(f => f.H), StringComparer.OrdinalIgnoreCase);
+            foreach (var chemin in Directory.GetFiles(Reception))
+                if (!utiles.Contains(Path.GetFileName(chemin)))
+                {
+                    try { File.Delete(chemin); }
+                    catch { }
+                }
+            long recus = 0;
+            Nuage.EnParallele(objets, Nuage.TransfertsDAvance, f =>
+            {
+                annulation.ThrowIfCancellationRequested();
+                string recu = Path.Combine(Reception, f.H);
+                if (File.Exists(recu)) return;
+                Nuage.RecupererObjet(f.H, recu, null, null, annulation);
+                Interlocked.Add(ref recus, f.T);
+            });
+            return recus;
+        }
+
         // Met ce PC à jour avec une génération du cloud, en deux temps. D'abord tout est téléchargé
         // à part (app\serveurs\<id>\envoi-reception, un fichier par sha256) sans toucher au monde
         // de ce PC : « annulation » (« Annuler » pendant un démarrage) peut couper là n'importe
@@ -1361,14 +1417,10 @@ namespace SurvieGifi
             if (!AUnMonde(m.Fichiers) && AUnMonde(fichiers))
                 throw new Exception("la dernière version du cloud n'a pas de monde : rien n'est changé sur ce PC (reviens à une sauvegarde dans « Gérer », ou préviens l'admin)");
             Arbre.Filtrer(m);
-            var aTelecharger = m.Fichiers.Where(e =>
-            {
-                Fichier f;
-                return !(fichiers.TryGetValue(e.Key, out f) && f.H == e.Value.H);
-            }).ToList();
-            string reception = Ici.Envoi + "-reception";
+            var aTelecharger = ARecevoir(fichiers, m);
+            string reception = Reception;
             Directory.CreateDirectory(reception);
-            var objets = aTelecharger.GroupBy(e => e.Value.H, StringComparer.OrdinalIgnoreCase).Select(g => g.First().Value).ToList();
+            var objets = Objets(aTelecharger);
             long total = objets.Sum(f => f.T), fait = 0;
             Progression("Récupération du monde…", 0, total);
             Nuage.EnParallele(objets, Nuage.Transferts, f =>

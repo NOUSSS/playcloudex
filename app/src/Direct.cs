@@ -366,6 +366,8 @@ namespace SurvieGifi
             int externe = PortEmplacement(pal ? "bedrock" : "java"), interne = pal ? Palworld.PortJeu : port;
             bool vise = false, joint = false;
             Func<bool> fini = () => serveur != p || jeton != j;
+            // Un autre lancement a pris la suite : le même port de la box est maintenant le sien.
+            Func<bool> portRepris = () => serveur != p && (serveur != null || demarrageEnCours);
             directEtat = directEtat == "actif" ? "actif" : "essai";
             directRaison = null;
             if (directEtape != null) directEtape = "verif";
@@ -380,10 +382,10 @@ namespace SurvieGifi
                 foreach (var e in etapes) Journal("[Appli] Ta box, " + e);
                 if (o != null)
                 {
-                    if (fini()) { var t = Task.Run(() => ConnexionDirecte.Fermer(o)); return; }
+                    if (fini()) { if (!portRepris()) { var t = Task.Run(() => ConnexionDirecte.Fermer(o)); } return; }
                     directOuverture = o;
-                    if (!pal) await OuvrirEnPlus(o, interne, ipLocale, fini);
-                    if (fini()) { FermerDirect(); return; }
+                    if (!pal) await OuvrirEnPlus(o, interne, ipLocale, fini, portRepris);
+                    if (fini()) { if (!portRepris()) FermerDirect(); return; }
                 }
                 var corps = new Dictionary<string, object> { { "jeton", j }, { "port", externe }, { "udp", pal }, { "port25565", direct25565 != null } };
                 if (o != null) corps["ip"] = o.IpExterne;
@@ -434,21 +436,21 @@ namespace SurvieGifi
         }
 
         // 25565 (jeux qui ne lisent pas le SRV) et le port Bedrock, en plus du port Java. Refusés : sans gravité.
-        async Task OuvrirEnPlus(Box.Ouverture o, int interne, string ipLocale, Func<bool> fini)
+        async Task OuvrirEnPlus(Box.Ouverture o, int interne, string ipLocale, Func<bool> fini, Func<bool> portRepris)
         {
             var notes = new List<string>();
             if (direct25565 == null)
             {
                 var x = await Task.Run(() => ConnexionDirecte.Ouvrir25565(interne, o, ipLocale, notes.Add, true));
-                if (x != null && fini()) { var t = Task.Run(() => ConnexionDirecte.Fermer(x)); return; }
+                if (fini()) { if (x != null && !portRepris()) { var t = Task.Run(() => ConnexionDirecte.Fermer(x)); } return; }
                 direct25565 = x;
             }
             if (directBedrock == null && portBedrock > 0 && bedrockReseau)
             {
                 int pb = portBedrock;
                 var x = await Task.Run(() => ConnexionDirecte.OuvrirBedrock(pb, o, ipLocale, notes.Add));
-                directBedrock = x;
-                if (fini()) FermerBedrockDirect();
+                if (!fini()) directBedrock = x;
+                else if (x != null && !portRepris()) foreach (var y in x) { var z = y; var t = Task.Run(() => ConnexionDirecte.Fermer(z)); }
             }
             foreach (var n in notes) Journal(n);
         }

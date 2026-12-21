@@ -1323,7 +1323,20 @@ namespace SurvieGifi
         // Journal de Java sur le cache coupé : un enregistrement écrit des centaines d'avertissements
         // (classes de plugins non retenues) qui noieraient la console.
         const string Silence = "-Xlog:aot*=off -Xlog:cds*=off ";
+        // À la fabrication : seulement les erreurs (sur la sortie standard), pour dire au journal ce qui a raté.
+        const string ErreursSeules = "-Xlog:aot*=error -Xlog:cds*=error ";
         const int EchecsMax = 2;
+        // « .echecs2 » : les échecs d'avant le 21/12/2026 (« .echecs ») ne comptent plus. Ils venaient de
+        // l'enregistrement complet, que Java 25 ne sait pas écrire avec beaucoup de plugins (Fabriquer).
+        const string FinEchecs = ".echecs2";
+
+        // Enregistrement déjà fait mais cache pas encore fabriqué (PC éteint ou appli fermée juste après
+        // la partie) : l'appli le fabrique à tête reposée.
+        public static bool EnAttente(string dossierAot)
+        {
+            try { return Directory.Exists(dossierAot) && Directory.GetFiles(dossierAot, "paper-*.aotconf").Length > 0; }
+            catch { return false; }
+        }
 
         static string Lire(ZipArchive zip, string nom)
         {
@@ -1429,15 +1442,54 @@ namespace SurvieGifi
 
         static int Echecs(string dossierAot, string cle)
         {
-            try { return File.ReadAllLines(Path.Combine(dossierAot, "paper-" + cle + ".echecs")).Length; }
+            try { return File.ReadAllLines(Path.Combine(dossierAot, "paper-" + cle + FinEchecs)).Length; }
             catch { return 0; }
         }
 
         public static void NoterEchec(Lancement l, string detail)
         {
             if (l == null) return;
-            try { File.AppendAllText(Path.Combine(l.DossierAot, "paper-" + l.Cle + ".echecs"), DateTime.Now.ToString("s") + " " + detail + "\n"); }
+            try { File.AppendAllText(Path.Combine(l.DossierAot, "paper-" + l.Cle + FinEchecs), DateTime.Now.ToString("s") + " " + detail + "\n"); }
             catch { }
+        }
+
+        // Un essai de fabrication ; « detail » : ce que Java a répondu s'il a échoué.
+        static bool Creer(string dossier, string java, string jvm, Lancement l, string partiel, string options, out string detail)
+        {
+            detail = "";
+            try { File.Delete(partiel); }
+            catch { }
+            var infos = new ProcessStartInfo(java, jvm + " " + ErreursSeules + options + "-XX:AOTMode=create -XX:AOTConfiguration=\"" + l.Configuration +
+                "\" -XX:AOTCache=\"" + partiel + "\" -cp " + l.Classpath)
+            {
+                WorkingDirectory = dossier,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            using (var p = Process.Start(infos))
+            {
+                GroupeProcessus.Rattacher(p);
+                try { p.PriorityClass = ProcessPriorityClass.BelowNormal; }
+                catch { }
+                var erreurs = p.StandardError.ReadToEndAsync();
+                var sortie = p.StandardOutput.ReadToEndAsync();
+                if (!p.WaitForExit(600000))
+                {
+                    try { p.Kill(); }
+                    catch { }
+                    detail = "trop long";
+                    return false;
+                }
+                var f = new FileInfo(partiel);
+                if (p.ExitCode == 0 && f.Exists && f.Length > (10 << 20)) return true;
+                // La dernière ligne d'erreur de Java (il les écrit sur sa sortie standard).
+                string ligne = ((sortie.Result ?? "") + "\n" + (erreurs.Result ?? "")).Split('\n').Select(x => x.Trim())
+                    .LastOrDefault(x => x.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0) ?? "";
+                detail = ("Java a répondu " + p.ExitCode + " " + (ligne.Length > 200 ? ligne.Substring(0, 200) : ligne)).Trim();
+                return false;
+            }
         }
 
         // Après l'hébergement : fabrique le cache depuis l'enregistrement, en tâche de fond et sans
@@ -1456,35 +1508,11 @@ namespace SurvieGifi
             if (conf.Length < (1 << 20)) detail = "enregistrement incomplet (serveur arrêté brutalement ?)";
             else
             {
-                var infos = new ProcessStartInfo(java, jvm + " " + Silence + "-XX:AOTMode=create -XX:AOTConfiguration=\"" + l.Configuration +
-                    "\" -XX:AOTCache=\"" + partiel + "\" -cp " + l.Classpath)
-                {
-                    WorkingDirectory = dossier,
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true
-                };
-                using (var p = Process.Start(infos))
-                {
-                    GroupeProcessus.Rattacher(p);
-                    try { p.PriorityClass = ProcessPriorityClass.BelowNormal; }
-                    catch { }
-                    var sortie = p.StandardError.ReadToEndAsync();
-                    p.StandardOutput.ReadToEnd();
-                    if (!p.WaitForExit(600000))
-                    {
-                        try { p.Kill(); }
-                        catch { }
-                        detail = "trop long";
-                    }
-                    else
-                    {
-                        var f = new FileInfo(partiel);
-                        reussi = p.ExitCode == 0 && f.Exists && f.Length > (10 << 20);
-                        if (!reussi) detail = "Java a répondu " + p.ExitCode + " " + (sortie.Result ?? "").Trim().Split('\n').LastOrDefault();
-                    }
-                }
+                // Avec beaucoup de plugins (Geyser, SkinsRestorer, consoles), Java 25 échoue : une table de
+                // types dépasse les 256 Ko qu'il sait ranger dans le cache (« Cannot archive the sub-graph »).
+                // Sans la liaison d'avance des classes, elle n'y va pas, et le gain est presque le même.
+                reussi = Creer(dossier, java, jvm, l, partiel, "", out detail)
+                    || Creer(dossier, java, jvm, l, partiel, "-XX:-AOTClassLinking ", out detail);
             }
             if (reussi)
             {
