@@ -201,7 +201,9 @@
   .compte-tete { display: flex; align-items: center; gap: 12px; padding: 28px 40px; border-bottom: 2px solid var(--filet); }
   .compte-corps { max-width: 680px; padding: 0 40px 28px; }
   .compte-bloc { display: flex; flex-direction: column; gap: 12px; padding: 20px 0; border-top: 2px solid var(--filet); }
-  .compte-bloc:first-child { border-top: 0; }
+  .compte-bloc:first-of-type { border-top: 0; }
+  #compteErreur { margin-top: 16px; }
+  #btnPhraseAttente { margin-bottom: 20px; }
   .compte-attente { padding: 20px 0; color: var(--texte-2); }
   .compte-attente.err { color: var(--erreur); }
   .mots { display: flex; gap: 8px; }
@@ -926,7 +928,9 @@
   <header class="compte-tete"><svg class="tete" width="30" height="30" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true"><rect width="8" height="8" fill="#2f1e0e"/><rect y="2" width="8" height="6" fill="#b4846d"/><rect y="2" width="1" height="1" fill="#2f1e0e"/><rect x="7" y="2" width="1" height="1" fill="#2f1e0e"/><rect x="1" y="4" width="2" height="1" fill="#fff"/><rect x="2" y="4" width="1" height="1" fill="#523d89"/><rect x="5" y="4" width="2" height="1" fill="#fff"/><rect x="5" y="4" width="1" height="1" fill="#523d89"/><rect x="3" y="5" width="2" height="1" fill="#945a3f"/><rect x="2" y="6" width="4" height="1" fill="#6a4030"/></svg><h1 class="dymo">Mon compte</h1></header>
   <div class="compte-corps">
     <p class="compte-attente" id="compteAttente">Chargement du compte…</p>
+    <button class="lien" id="btnPhraseAttente" hidden>J’ai déjà une phrase</button>
     <div id="compteContenu" hidden>
+      <p class="aide err" id="compteErreur" hidden></p>
       <section class="compte-bloc">
         <h2>Ta phrase de compte</h2>
         <div class="mots" id="compteMots"></div>
@@ -938,14 +942,14 @@
           <p class="aide" id="aidePhrase"></p>
         </form>
       </section>
-      <section class="compte-bloc">
+      <section class="compte-bloc" id="blocAgents">
         <h2>Agents</h2>
         <div class="agents" id="compteAgents"></div>
         <p class="compte-aide"><span class="logos" id="compteExemples"></span><span>Dans Claude, ChatGPT ou un autre agent : ajoute un connecteur personnalisé avec cette adresse.</span></p>
         <button class="a-copier" data-copie="compteMcp" title="Copier l’adresse du connecteur"><code id="compteMcp">—</code><span class="indic">Copier</span></button>
         <p class="compte-note">L’agent te demandera ta phrase, une seule fois. Il lit tes serveurs sans rien y changer.</p>
       </section>
-      <section class="compte-bloc">
+      <section class="compte-bloc" id="blocServeurs">
         <h2>Dans ton compte</h2>
         <div id="compteServeurs"></div>
         <p class="compte-note">Tous les serveurs de cette appli, ajoutés tout seuls.</p>
@@ -2289,15 +2293,17 @@
     if (m.erreurPhrase) { $("aidePhrase").textContent = m.erreurPhrase; $("aidePhrase").className = "aide err"; return; }
     document.querySelectorAll("#compteAgents .bouton.charge").forEach((b) => { b.classList.remove("charge"); b.disabled = false; });
     if (m.erreur) {
-      // Le compte déjà affiché reste ; sinon, la raison à la place.
+      // Le compte déjà affiché reste, l'erreur au-dessus ; sinon, la raison à la place, et de quoi
+      // taper une phrase déjà donnée sur un autre PC.
+      if (compte) { $("compteErreur").textContent = m.erreur; $("compteErreur").hidden = false; return; }
       $("compteAttente").textContent = m.erreur;
       $("compteAttente").className = "compte-attente err";
-      $("compteAttente").hidden = !!compte;
+      if ($("formPhrase").hidden) { $("compteAttente").hidden = false; $("btnPhraseAttente").hidden = false; $("compteContenu").hidden = true; }
       return;
     }
     compte = m;
-    $("compteAttente").hidden = true;
-    $("compteContenu").hidden = false;
+    $("compteAttente").hidden = $("btnPhraseAttente").hidden = $("compteErreur").hidden = true;
+    $("compteContenu").hidden = $("blocAgents").hidden = $("blocServeurs").hidden = false;
     if (m.phraseChangee) montrerFormPhrase(false);
     $("compteMots").innerHTML = String(m.phrase || "").split(" ").map((w) => '<span class="mot">' + esc(w) + "</span>").join("");
     $("comptePhrase").textContent = m.phrase || "—";
@@ -2326,7 +2332,17 @@
     if (oui) $("champPhrase").focus();
   }
   $("btnAutrePhrase").addEventListener("click", () => montrerFormPhrase(true));
-  $("btnAnnulerPhrase").addEventListener("click", () => montrerFormPhrase(false));
+  $("btnAnnulerPhrase").addEventListener("click", () => {
+    montrerFormPhrase(false);
+    if (!compte) { $("compteContenu").hidden = true; $("compteAttente").hidden = $("btnPhraseAttente").hidden = false; }
+  });
+  // Pas de compte affiché (erreur) : seulement le champ de la phrase.
+  $("btnPhraseAttente").addEventListener("click", () => {
+    $("compteAttente").hidden = $("btnPhraseAttente").hidden = true;
+    $("compteContenu").hidden = false;
+    $("blocAgents").hidden = $("blocServeurs").hidden = true;
+    montrerFormPhrase(true);
+  });
   $("formPhrase").addEventListener("submit", (ev) => {
     ev.preventDefault();
     const p = $("champPhrase").value.trim();

@@ -30,5 +30,13 @@ for (const w of workers) {
     verifie(w.nom + " : " + n + (declarees.has(n) ? " déclarée" : " gardée"), declarees.has(n) || (garde && gardes.has(n)));
   }
 }
+// Limiteurs (ratelimit) : un namespace_id ne sert qu'à un seul, sur tout le compte Cloudflare. Deux
+// déclarations du même id avec des limites différentes : l'une écrase l'autre (vu le 21/12/2026).
+const ids = new Map();
+for (const w of workers) for (const m of lire(w.script).matchAll(/name\s*=\s*'([A-Z][A-Z0-9_]*)'\s*;\s*namespace_id\s*=\s*'(\d+)'/g)) {
+  const deja = ids.get(m[2]);
+  verifie("limiteur " + w.nom + "/" + m[1] + " : namespace " + m[2] + (deja ? " déjà pris par " + deja : " à lui seul"), !deja);
+  ids.set(m[2], w.nom + "/" + m[1]);
+}
 console.log("\n" + ok + " réussis, " + ko + " en échec");
 process.exit(ko ? 1 : 0);

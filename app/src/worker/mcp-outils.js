@@ -76,6 +76,18 @@ async function serveurDe(ctx, demande, jeux) {
   return { id, s, nom: s.nom || id, jeu, masques };
 }
 
+// Fichier propre à un compte caché : sa fiche, ses statistiques, ses progrès (UUID dans le nom).
+const fichierMasque = (srv, chemin) => { const x = /\/([0-9a-f-]{36})\.(dat|dat_old|json)$/i.exec(chemin); return !!x && srv.masques.has(x[1].toLowerCase()); };
+// Listes de joueurs (usercache.json, whitelist.json, ops.json…) : sans les comptes cachés.
+function sansMasques(srv, texte) {
+  if (!srv.masques.size) return texte;
+  try {
+    const l = JSON.parse(texte);
+    if (Array.isArray(l)) return JSON.stringify(l.filter((e) => !(e && typeof e === "object" && srv.masques.has(String(e.uuid || e.id || "").toLowerCase()))), null, 1);
+  } catch (e) {}
+  return texte;
+}
+
 // L'état tenu par le Coordinateur du serveur (Durable Object de survie-gifi) : qui héberge, qui joue.
 export async function etatDe(env, id) {
   try {
@@ -141,6 +153,12 @@ async function nomsJoueurs(env, id, fichiers) {
   return r;
 }
 
+// Noms des joueurs sans les comptes cachés (un animal apprivoisé par l'un d'eux ne le nomme pas).
+async function nomsVisibles(ctx, srv, fichiers) {
+  const noms = await nomsJoueurs(ctx.env, srv.id, fichiers);
+  return srv.masques.size ? new Map([...noms].filter(([u]) => !srv.masques.has(u))) : noms;
+}
+
 function cheminJoueur(fichiers, monde, sorte, uuid) {
   const c = sorte === "data" ? [monde + "/players/data/" + uuid + ".dat", monde + "/playerdata/" + uuid + ".dat"]
     : [monde + "/players/" + sorte + "/" + uuid + ".json", monde + "/" + sorte + "/" + uuid + ".json"];
@@ -171,7 +189,7 @@ async function bannisDe(env, id, fichiers) {
 // Un joueur par son pseudo ou son UUID.
 async function trouverJoueur(ctx, srv, w, qui) {
   const monde = exigerMonde(w);
-  const noms = await nomsJoueurs(ctx.env, srv.id, w.fichiers);
+  const noms = await nomsVisibles(ctx, srv, w.fichiers);
   const uuids = uuidsJoueurs(w.fichiers, monde).filter((u) => !srv.masques.has(u));
   const t = String(qui || "").trim().toLowerCase();
   let u = uuids.find((x) => x === t) || uuids.find((x) => (noms.get(x) || "").toLowerCase() === t)
@@ -460,8 +478,9 @@ export function nettoyer(texte) {
     return m[1] + m[2] + m[3] + "(caché)";
   }).join("\n");
   t = t.replace(/("[\w.-]*(?:pass|secret|token|apikey|api_key|private_key|webhook)[\w.-]*"\s*:\s*)"(?:[^"\\]|\\.)*"/gi, '$1"(caché)"');
-  t = t.replace(/\b(\w*(?:Password|Token|Secret)\w*)\s*=\s*("[^"]*"|[^,)\s]*)/gi, '$1="(caché)"');
-  t = t.replace(/(?<![\d.])((?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.])/g, (ip) => (/^(0\.0\.0\.0|127\.)/.test(ip) ? ip : "(IP cachée)"));
+  t = t.replace(/\b(\w*(?:Password|Token|Secret)\w*)\s*=\s*(?!"?\(caché\))("[^"]+"|[^,)\s"]+)/gi, '$1="(caché)"');
+  // Une IP en fin de phrase (suivie d'un point) aussi ; pas un morceau d'une suite plus longue.
+  t = t.replace(/(?<![\d.])((?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?!\d|\.\d)/g, (ip) => (/^(0\.0\.0\.0|127\.)/.test(ip) ? ip : "(IP cachée)"));
   t = t.replace(/(?<![\w:])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?![\w:])/gi, (ip) => ((ip.includes("::") && ip.length > 3) || (ip.match(/:/g) || []).length >= 5 ? (ip === "::1" ? ip : "(IP cachée)") : ip));
   return t;
 }
@@ -556,9 +575,10 @@ outil({
     const m = e.maintenant || Date.now();
     const l = [srv.nom + " (" + NOMS_JEU[srv.jeu] + ") · heure de Paris " + heure(m), ligneHebergeur(e, m)];
     if (e.generation) l.push("Monde : génération " + e.generation + (e.majMonde ? ", envoyée le " + heure(e.majMonde) + " (" + ilYa(e.majMonde, m) + ")" : "") + (e.parQui ? " par " + e.parQui : ""));
-    if (e.reserve) l.push("Réservé : " + jsonCompact(e.reserve, 300));
+    // Jamais l'identifiant du PC (machine) : seulement qui et quand.
+    if (e.reserve) l.push("Réservé pour " + (e.reserve.pseudo || "?") + (e.reserve.jusqua ? " jusqu'à " + heure(e.reserve.jusqua) : ""));
     if (e.direct) l.push("Connexion directe chez l'hôte depuis " + heure(e.direct.depuis));
-    if (e.coupure) l.push("Dernière coupure (hôte parti sans envoyer son monde) : " + jsonCompact(e.coupure, 400));
+    if (e.coupure) l.push("Dernière coupure (hôte parti sans envoyer son monde) : " + (e.coupure.pseudo || "?") + (e.coupure.quand ? " le " + heure(e.coupure.quand) : "") + (e.coupure.envoi ? ", dernier envoi le " + heure(e.coupure.envoi) : ""));
     if (Array.isArray(e.envies) && e.envies.length) l.push("Ont essayé de se connecter au serveur éteint : " + e.envies.slice(0, 20).map((v) => (v.pseudo || "?") + " le " + heure(v.quand)).join(", "));
     const ac = e.acces;
     if (ac) {
@@ -628,7 +648,7 @@ outil({
     }
     const w = await mondeDe(ctx, srv, a.generation);
     const monde = exigerMonde(w);
-    const [noms, bannis, e] = await Promise.all([nomsJoueurs(ctx.env, srv.id, w.fichiers), bannisDe(ctx.env, srv.id, w.fichiers), etatDe(ctx.env, srv.id)]);
+    const [noms, bannis, e] = await Promise.all([nomsVisibles(ctx, srv, w.fichiers), bannisDe(ctx.env, srv.id, w.fichiers), etatDe(ctx.env, srv.id)]);
     const enLigne = enLigneDe(e);
     const uuids = uuidsJoueurs(w.fichiers, monde).filter((u) => !srv.masques.has(u));
     const maintenant = Date.now();
@@ -821,7 +841,7 @@ outil({
     if (a.type && !motif) throw new ErreurOutil("type : un identifiant comme « villager » ou « *zombie* ».");
     const max = Math.min(2000, nombre(a.max, a.detail ? 60 : 400));
     const w = await mondeDe(ctx, srv, a.generation);
-    const noms = await nomsJoueurs(ctx.env, srv.id, w.fichiers);
+    const noms = await nomsVisibles(ctx, srv, w.fichiers);
     const trouvees = [];
     const lus = await parChunk(ctx, srv, w, dim, "entities", b, (cx, cz, nbt) => {
       for (const e of Array.isArray(nbt.Entities) ? nbt.Entities : []) {
@@ -855,9 +875,18 @@ outil({
     const max = Math.min(1000, nombre(a.max, 200));
     const w = await mondeDe(ctx, srv, a.generation);
     const monde = exigerMonde(w);
-    const noms = await nomsJoueurs(ctx.env, srv.id, w.fichiers);
+    const noms = await nomsVisibles(ctx, srv, w.fichiers);
     const l = [enteteMonde(srv, w)];
-    const trouves = [];   // { d (distance), t (texte), n (nombre) }
+    // Résultats { d (distance), t (texte, ou fonction qui le fait), n (nombre) } : seuls les max plus
+    // proches sont gardés (un bloc courant, « stone » ou « * », en donne des millions).
+    const trouves = [];
+    let nbTrouves = 0, totalObjets = 0;
+    const garder = (r) => {
+      nbTrouves++;
+      totalObjets += r.n || 0;
+      trouves.push(r);
+      if (trouves.length >= 2 * max + 500) { trouves.sort((p, q) => p.d - q.d); trouves.length = max; }
+    };
     const sansZone = a.x == null || a.z == null;
     if (sansZone && a.quoi !== "objet") throw new ErreurOutil("Donne un centre x, z (et rayon) : la recherche se fait autour d'un point.");
     let b = null;
@@ -876,20 +905,20 @@ outil({
             const i = sec.indice(lx, ly, lz);
             if (!vises.has(i)) continue;
             const x = cx * 16 + lx, y = sy * 16 + ly, z = cz * 16 + lz;
-            if (dans(b, x, y, z)) trouves.push({ d: dist(x, z), t: x + " " + y + " " + z + " " + texteEtat(sec.etats[i], true) });
+            if (dans(b, x, y, z)) { const e = sec.etats[i]; garder({ d: dist(x, z), t: () => x + " " + y + " " + z + " " + texteEtat(e, true) }); }
           }
         }
       });
     } else if (a.quoi === "entite_bloc") {
       lus = await parChunk(ctx, srv, w, dim, "region", b, (cx, cz, nbt) => {
-        for (const be of Array.isArray(nbt.block_entities) ? nbt.block_entities : []) if (be && motif.test(court(be.id)) && dans(b, be.x, be.y, be.z)) trouves.push({ d: dist(be.x, be.z), t: entiteBlocTexte(be) });
+        for (const be of Array.isArray(nbt.block_entities) ? nbt.block_entities : []) if (be && motif.test(court(be.id)) && dans(b, be.x, be.y, be.z)) garder({ d: dist(be.x, be.z), t: entiteBlocTexte(be) });
       });
     } else if (a.quoi === "entite") {
       lus = await parChunk(ctx, srv, w, dim, "entities", b, (cx, cz, nbt) => {
         for (const e of Array.isArray(nbt.Entities) ? nbt.Entities : []) {
           if (!e || !Array.isArray(e.Pos) || !motif.test(court(e.id))) continue;
           const [x, y, z] = e.Pos.map((v) => Math.floor(Number(v)));
-          if (dans(b, x, y, z)) trouves.push({ d: dist(x, z), t: entiteTexte(e, false, noms) });
+          if (dans(b, x, y, z)) garder({ d: dist(x, z), t: entiteTexte(e, false, noms) });
         }
       });
     } else if (a.quoi === "poi") {
@@ -897,7 +926,7 @@ outil({
         for (const sec of Object.values(nbt.Sections || {})) for (const r of Array.isArray(sec && sec.Records) ? sec.Records : []) {
           if (!r || !Array.isArray(r.pos) || !motif.test(court(r.type))) continue;
           const [x, y, z] = r.pos;
-          if (dans(b, x, y, z)) trouves.push({ d: dist(x, z), t: court(r.type) + " (" + r.pos.join(" ") + ")" + (Number.isFinite(r.free_tickets) ? " · places libres " + r.free_tickets + (r.free_tickets === 0 ? " (pris par un villageois)" : "") : "") });
+          if (dans(b, x, y, z)) garder({ d: dist(x, z), t: court(r.type) + " (" + r.pos.join(" ") + ")" + (Number.isFinite(r.free_tickets) ? " · places libres " + r.free_tickets + (r.free_tickets === 0 ? " (pris par un villageois)" : "") : "") });
         }
       });
     } else if (a.quoi === "objet") {
@@ -907,7 +936,7 @@ outil({
           for (const be of Array.isArray(nbt.block_entities) ? nbt.block_entities : []) {
             if (!be || !dans(b, be.x, be.y, be.z)) continue;
             const n = dansPile(be.Items) + (be.item ? compterObjet(be.item, motif) : 0) + (be.RecordItem ? compterObjet(be.RecordItem, motif) : 0) + (be.Book ? compterObjet(be.Book, motif) : 0);
-            if (n) trouves.push({ d: dist(be.x, be.z), n, t: n + " dans " + court(be.id) + " (" + be.x + " " + be.y + " " + be.z + ")" });
+            if (n) garder({ d: dist(be.x, be.z), n, t: n + " dans " + court(be.id) + " (" + be.x + " " + be.y + " " + be.z + ")" });
           }
         });
         lus = await parChunk(ctx, srv, w, dim, "entities", b, (cx, cz, nbt) => {
@@ -917,7 +946,7 @@ outil({
             if (!dans(b, x, y, z)) continue;
             const eq = e.equipment && typeof e.equipment === "object" ? Object.values(e.equipment) : [];
             const n = dansPile(e.Items) + dansPile(e.Inventory) + dansPile(e.HandItems) + dansPile(e.ArmorItems) + dansPile(eq) + (e.Item ? compterObjet(e.Item, motif) : 0);
-            if (n) trouves.push({ d: dist(x, z), n, t: n + " sur " + court(e.id) + " (" + pos3(e.Pos) + ")" });
+            if (n) garder({ d: dist(x, z), n, t: n + " sur " + court(e.id) + " (" + pos3(e.Pos) + ")" });
           }
         });
       }
@@ -926,14 +955,13 @@ outil({
         if (!p) continue;
         const eq = p.equipment && typeof p.equipment === "object" ? Object.values(p.equipment) : [];
         const n = dansPile(p.Inventory) + dansPile(eq);
-        if (n) trouves.push({ d: -1, n, t: n + " sur le joueur " + (noms.get(u) || u) + " (" + dimCourte(p.Dimension) + " " + pos3(p.Pos) + ", sans le coffre de l'Ender)" });
+        if (n) garder({ d: -1, n, t: n + " sur le joueur " + (noms.get(u) || u) + " (" + dimCourte(p.Dimension) + " " + pos3(p.Pos) + ", sans le coffre de l'Ender)" });
       }
-      const total = trouves.reduce((s, x) => s + x.n, 0);
-      l.push("Total trouvé : " + total + (sansZone ? " (joueurs seulement : donne x, z pour les coffres et entités)" : ""));
+      l.push("Total trouvé : " + totalObjets + (sansZone ? " (joueurs seulement : donne x, z pour les coffres et entités)" : ""));
     }
     trouves.sort((p, q) => p.d - q.d);
-    l.push(pluriel(trouves.length, "résultat") + " pour « " + a.id + " » (" + a.quoi + ")" + (trouves.length > max ? ", les " + max + " plus proches" : "") + " :");
-    l.push(...trouves.slice(0, max).map((x) => "- " + x.t + (x.d > 0 ? " · à " + x.d + " blocs" : "")));
+    l.push(pluriel(nbTrouves, "résultat") + " pour « " + a.id + " » (" + a.quoi + ")" + (nbTrouves > max ? ", les " + max + " plus proches" : "") + " :");
+    l.push(...trouves.slice(0, max).map((x) => "- " + (typeof x.t === "function" ? x.t() : x.t) + (x.d > 0 ? " · à " + x.d + " blocs" : "")));
     if (!sansZone && !lus.chunksLus && a.quoi !== "objet") l.push("Rien de généré ici.");
     return borner(l.join("\n"));
   },
@@ -965,10 +993,15 @@ outil({
       // Échantillon d'au plus 60 manifestes : un fichier de statistiques qui change = le joueur a joué.
       const pas = Math.max(1, Math.ceil(gens.length / 60));
       const ech = gens.filter((g, i) => i % pas === 0 || i === gens.length - 1);
-      const mans = await parallele(ech, 6, (g) => manifeste(ctx.env, srv.id, g.n));
-      const noms = await nomsJoueurs(ctx.env, srv.id, (mans[mans.length - 1] || {}).fichiers || {});
+      // Seulement les empreintes des statistiques de chaque manifeste : 60 manifestes entiers d'un
+      // grand monde ne tiendraient pas dans la mémoire d'un Worker.
       const re = /^[^/]+\/(?:players\/)?stats\/([0-9a-f-]{36})\.json$/i;
-      const hashes = mans.map((m) => { const r = new Map(); for (const [c, f] of Object.entries((m && m.fichiers) || {})) { const x = re.exec(c); if (x) r.set(x[1].toLowerCase(), f.h); } return r; });
+      const hashes = await parallele(ech, 6, async (g) => {
+        const m = await manifeste(ctx.env, srv.id, g.n), r = new Map();
+        for (const [c, f] of Object.entries((m && m.fichiers) || {})) { const x = re.exec(c); if (x) r.set(x[1].toLowerCase(), f.h); }
+        return r;
+      });
+      const noms = await nomsVisibles(ctx, srv, ((await manifeste(ctx.env, srv.id, ech[ech.length - 1].n)) || {}).fichiers || {});
       const periodes = new Map();
       for (let i = 1; i < ech.length; i++) {
         for (const [u, h] of hashes[i]) {
@@ -1004,14 +1037,14 @@ outil({
     for (const c of Object.keys(fa)) if (!fb[c]) retires.push(c);
     const l = [srv.nom + " · de la génération " + wa.n + " (" + heure(wa.m.date) + ") à " + wb.n + " (" + heure(wb.m.date) + ")",
       changes.length + " changés, " + ajoutes.length + " ajoutés, " + retires.length + " retirés"];
-    const noms = await nomsJoueurs(ctx.env, srv.id, fb);
+    const noms = await nomsVisibles(ctx, srv, fb);
     const reRegion = /^(.*?)(region|entities|poi)\/r\.(-?\d+)\.(-?\d+)\.mca$/;
     const regions = [], joueurs = new Set(), autres = [];
     for (const c of [...changes, ...ajoutes]) {
       const r = reRegion.exec(c);
       if (r) { regions.push({ c, sorte: r[2], rx: +r[3], rz: +r[4], dim: /the_nether|DIM-1/.test(r[1]) ? "the_nether" : /the_end|DIM1/.test(r[1]) ? "the_end" : "overworld", neuf: !fa[c] }); continue; }
       const j = /\/([0-9a-f-]{36})\.(dat|json)$/i.exec(c);
-      if (j && /players|playerdata|stats|advancements/.test(c)) { joueurs.add(noms.get(j[1].toLowerCase()) || j[1]); continue; }
+      if (j && /players|playerdata|stats|advancements/.test(c)) { if (!srv.masques.has(j[1].toLowerCase())) joueurs.add(noms.get(j[1].toLowerCase()) || j[1]); continue; }
       autres.push(c);
     }
     if (regions.length) l.push("", "Régions touchées :", ...regions.map((r) => "- " + r.dim + " " + r.sorte + " r." + r.rx + "." + r.rz + " : x " + r.rx * 512 + ".." + (r.rx * 512 + 511) + ", z " + r.rz * 512 + ".." + (r.rz * 512 + 511) + (r.neuf ? " (nouvelle)" : "")));
@@ -1041,7 +1074,7 @@ outil({
     if (!h) { const o = await ctx.env.SEAU.get(srv.id + "/morts.json"); const j = o ? await o.json().catch(() => null) : null; h = j ? { generation: j.derniere, morts: (j.morts || []).slice().reverse() } : null; }
     if (!h) return "Pas d'historique des morts pour " + srv.nom + ".";
     const w = await mondeDe(ctx, srv);
-    const noms = await nomsJoueurs(ctx.env, srv.id, w.fichiers);
+    const noms = await nomsVisibles(ctx, srv, w.fichiers);
     let morts = (h.morts || []).filter((m) => !srv.masques.has(m.uuid));
     if (a.joueur) { const t = String(a.joueur).toLowerCase(); morts = morts.filter((m) => m.uuid === t || (noms.get(m.uuid) || "").toLowerCase() === t); }
     const max = Math.min(500, nombre(a.max, 60));
@@ -1088,7 +1121,7 @@ outil({
     const w = await mondeDe(ctx, srv, a.generation);
     const dossier = String(a.dossier || "").replace(/^\/+/, "");
     const m = a.motif ? new RegExp(echapperRe(String(a.motif)).replace(/\\\*/g, ".*"), "i") : null;
-    const liste = Object.entries(w.fichiers).filter(([c]) => c.startsWith(dossier) && (!m || m.test(c))).sort((p, q) => p[0].localeCompare(q[0]));
+    const liste = Object.entries(w.fichiers).filter(([c]) => c.startsWith(dossier) && (!m || m.test(c)) && !fichierMasque(srv, c)).sort((p, q) => p[0].localeCompare(q[0]));
     const l = [enteteMonde(srv, w), pluriel(liste.length, "fichier") + (dossier ? " dans « " + dossier + " »" : "") + (m ? " pour « " + a.motif + " »" : "")];
     if (liste.length > 500) {
       const parDossier = new Map();
@@ -1109,20 +1142,22 @@ outil({
     const chemin = String(a.chemin).replace(/^\/+/, "");
     if (fichierSecret(chemin)) throw new ErreurOutil("Ce fichier contient des clés ou des données privées : jamais lu par le MCP.");
     const w = await mondeDe(ctx, srv, a.generation);
-    const f = w.fichiers[chemin];
+    const f = fichierMasque(srv, chemin) ? null : w.fichiers[chemin];
     if (!f) throw new ErreurOutil("Pas de fichier « " + chemin + " » dans la génération " + w.n + " (outil fichiers pour la liste).");
     const o = await octetsObjet(ctx.env, srv.id, f.h);
     if (!o) throw new ErreurOutil("Fichier illisible dans le stockage.");
     const tete = enteteMonde(srv, w) + " · " + chemin + " (" + taille(o.length) + ")";
     if (/\.(mca|mcr)$/i.test(chemin)) {
+      const rx = +(/r\.(-?\d+)\./.exec(chemin) || [0, 0])[1], rz = +(/r\.-?\d+\.(-?\d+)\.mc/.exec(chemin) || [0, 0])[1];
       if (a.chunk_x == null || a.chunk_z == null) {
         const presents = [];
         for (let k = 0; k < 1024; k++) { const d = dateMorceau(o, k); if (d && morceau(o, k) !== null) presents.push({ k, d }); }
-        const rx = +(/r\.(-?\d+)\./.exec(chemin) || [0, 0])[1], rz = +(/r\.-?\d+\.(-?\d+)\.mc/.exec(chemin) || [0, 0])[1];
         presents.sort((p, q) => q.d - p.d);
         return borner([tete, pluriel(presents.length, "chunk") + " (cx,cz : date d'écriture, plus récents d'abord) :",
           presents.map((p) => (rx * 32 + (p.k & 31)) + "," + (rz * 32 + (p.k >> 5)) + " " + heure(p.d)).join(" | ")].join("\n"));
       }
+      if (Math.floor(a.chunk_x / 32) !== rx || Math.floor(a.chunk_z / 32) !== rz)
+        throw new ErreurOutil("Le chunk " + a.chunk_x + "," + a.chunk_z + " n'est pas dans r." + rx + "." + rz + " (chunks " + rx * 32 + ".." + (rx * 32 + 31) + ", " + rz * 32 + ".." + (rz * 32 + 31) + ").");
       const k = (a.chunk_z & 31) * 32 + (a.chunk_x & 31);
       const brut = morceau(o, k);
       if (!brut) throw new ErreurOutil("Chunk " + a.chunk_x + "," + a.chunk_z + " absent de cette région.");
@@ -1143,7 +1178,7 @@ outil({
       return tete + (debut ? " · à partir du caractère " + debut : "") + "\n" + borner(texte.slice(debut), 90000);
     }
     if (EXT_TEXTE.test(chemin) || pareTexte(o)) {
-      const texte = nettoyer(new TextDecoder().decode(o));
+      const texte = nettoyer(sansMasques(srv, new TextDecoder().decode(o)));
       const debut = nombre(a.debut, 0);
       const morceauTexte = texte.slice(debut, debut + 90000);
       return tete + (debut ? " · à partir du caractère " + debut : "") + "\n" + morceauTexte + (debut + 90000 < texte.length ? "\n… suite avec debut = " + (debut + 90000) + " (" + texte.length + " caractères en tout)" : "");

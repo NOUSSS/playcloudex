@@ -32,7 +32,10 @@ const DUREE_RENOUVELLEMENT = 90 * 86400;     // s, jeton de renouvellement (agen
 const DUREE_CODE = 600000;                   // ms, code d'autorisation et ticket de la page
 const GRACE_ROTATION = 120000;               // ms, ancien jeton de renouvellement encore accepté
 const APPLI_OUBLIEE = 180 * 86400000;        // ms, appli plus synchronisée : ses serveurs ne comptent plus
-const ECHECS_MAX = 300;                      // phrases fausses (tout le monde) en 10 min avant de bloquer
+// Phrases fausses avant de bloquer : celles d'un même réseau en une heure (lui seul est bloqué), et
+// celles de tout le monde en 10 min (seulement une attaque menée depuis beaucoup de réseaux).
+const ECHECS_RESEAU = 20;
+const ECHECS_MAX = 1000;
 
 // ------------------------------------------------------------------ outils communs
 
@@ -61,6 +64,8 @@ async function empreinte(env, t) {
 
 const h = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const ipDe = (requete) => requete.headers.get("CF-Connecting-IP") || "?";
+// Réseau d'une IP (/24 en IPv4, /48 en IPv6) : une box ou un serveur loué en a toute une plage.
+const reseauDe = (requete) => { const ip = ipDe(requete); return ip.includes(":") ? ip.split(":").slice(0, 3).join(":") : ip.split(".").slice(0, 3).join("."); };
 
 function json(corps, statut = 200, entetes = {}) {
   return new Response(JSON.stringify(corps), { status: statut, headers: { "Content-Type": "application/json; charset=utf-8", ...entetes } });
@@ -111,8 +116,8 @@ const empreintePhrase = (env, p) => empreinte(env, "phrase:" + p.cle);
 
 // Empreinte du code actuel de chaque serveur du registre (refaite quand le registre change).
 let empreintesCache = { registre: null, parId: null };
-async function empreintesCodes(env) {
-  const registre = await lireRegistre(env);
+async function empreintesCodes(env, frais) {
+  const registre = await lireRegistre(env, frais);
   if (empreintesCache.registre !== registre) {
     const parId = {};
     for (const [id, s] of Object.entries(registre.serveurs || {})) {
@@ -126,14 +131,19 @@ async function empreintesCodes(env) {
 
 // Codes envoyés par l'appli → { id: empreinte } des serveurs qu'ils ouvrent.
 async function serveursDesCodes(env, codes) {
-  const { empreintes } = await empreintesCodes(env);
-  const r = {};
+  const voulues = [];
   for (const code of (Array.isArray(codes) ? codes : []).slice(0, 200)) {
     const c = normaliserCode(code);
-    if (!c || c.length > 64) continue;
-    const e = await empreinte(env, "code:" + c);
-    for (const [id, x] of Object.entries(empreintes)) if (x === e) r[id] = e;
+    if (c && c.length <= 64) voulues.push(await empreinte(env, "code:" + c));
   }
+  const trouver = (empreintes) => {
+    const r = {};
+    for (const e of voulues) for (const [id, x] of Object.entries(empreintes)) if (x === e) r[id] = e;
+    return r;
+  };
+  let r = trouver((await empreintesCodes(env)).empreintes);
+  // Un code inconnu : le registre gardé (30 s) date peut-être d'avant un serveur créé ou un code changé.
+  if (Object.keys(r).length < voulues.length) r = trouver((await empreintesCodes(env, true)).empreintes);
   return r;
 }
 
@@ -189,6 +199,23 @@ function memeRetour(enregistre, demande) {
 const nomPropre = (n) => String(n || "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 60);
 const logoPropre = (l) => (typeof l === "string" && /^https:\/\//.test(l) && l.length < 400 ? l : null);
 
+// Corps d'une réponse en texte, ou null s'il dépasse max octets (lu par morceaux, jamais en entier).
+async function texteBorne(r, max) {
+  const lecteur = r.body.getReader(), morceaux = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await lecteur.read();
+    if (done) break;
+    n += value.length;
+    if (n > max) { lecteur.cancel().catch(() => {}); return null; }
+    morceaux.push(value);
+  }
+  const tout = new Uint8Array(n);
+  let i = 0;
+  for (const m of morceaux) { tout.set(m, i); i += m.length; }
+  return new TextDecoder().decode(tout);
+}
+
 // client_id → { id, nom, logo, retours, cimd } ou null.
 const documentsClients = new Map();
 async function clientDe(clientId) {
@@ -210,8 +237,8 @@ async function clientDe(clientId) {
       const r = await fetch(clientId, { headers: { Accept: "application/json" }, redirect: "manual", signal: AbortSignal.timeout(5000) });
       const taille = Number(r.headers.get("Content-Length") || 0);
       if (r.ok && taille < 20000) {
-        const t = await r.text();
-        const d = t.length < 20000 ? JSON.parse(t) : null;
+        const t = await texteBorne(r, 20000);
+        const d = t != null ? JSON.parse(t) : null;
         if (d && d.client_id === clientId && Array.isArray(d.redirect_uris))
           client = { id: clientId, nom: nomPropre(d.client_name), logo: logoPropre(d.logo_uri), retours: d.redirect_uris.filter(retourValide), cimd: true };
       }
@@ -424,7 +451,10 @@ async function autoriser(requete, env, o) {
   else { try { params = await requete.formData(); } catch (e) { params = new URLSearchParams(); } }
   const lire = (k) => { const v = params.get(k); return typeof v === "string" ? v.slice(0, 4000) : null; };
 
-  // Agent et adresse de retour d'abord : s'ils sont faux, rien ne repart vers l'agent.
+  // Agent et adresse de retour d'abord : s'ils sont faux, rien ne repart vers l'agent. Un document
+  // client (https) se télécharge : borné par IP.
+  if (/^https:/i.test(lire("client_id") || "") && !documentsClients.has(lire("client_id")) && !(await limite(env.LIMITE, "document:" + ipDe(requete))))
+    return pageErreur("Trop d'essais d'un coup", "Attends une minute, puis relance la connexion depuis l'agent.");
   const client = await clientDe(lire("client_id"));
   if (!client) return pageErreur("Agent inconnu", "Son identifiant (client_id) manque ou n'est pas valable. Relance la connexion depuis l'agent.");
   let retour = lire("redirect_uri");
@@ -432,7 +462,12 @@ async function autoriser(requete, env, o) {
   if (!retour || !retourValide(retour) || !client.retours.some((r) => memeRetour(r, retour)))
     return pageErreur("Adresse de retour refusée", "L'agent demande à revenir à une adresse qu'il n'a pas déclarée. Relance la connexion depuis l'agent.");
   const state = lire("state");
-  const versAgent = (champs) => Response.redirect(urlRetour(retour, { ...champs, state, iss: o }), 302);
+  // Demande fautive : renvoyée à l'agent s'il est connu ou sur ce PC ; sinon une page, pour que Cloudex
+  // ne serve pas à rediriger vers n'importe quel site (l'inscription est ouverte à tous, RFC 9700 §4.11.2).
+  const connu = agentDe(client, retour);
+  const versAgent = (champs) => (!/^https:/i.test(retour) || connu.cle
+    ? Response.redirect(urlRetour(retour, { ...champs, state, iss: o }), 302)
+    : pageErreur("Demande refusée", connu.nom + " a envoyé une demande de connexion incomplète (" + champs.error + "). Relance la connexion depuis l'agent."));
   if (lire("response_type") !== "code") return versAgent({ error: "unsupported_response_type" });
   const defi = lire("code_challenge");
   if (lire("code_challenge_method") !== "S256" || !/^[A-Za-z0-9_-]{43}$/.test(defi || ""))
@@ -462,7 +497,7 @@ async function autoriser(requete, env, o) {
   const p = lirePhrase(lire("phrase"));
   if (p.erreur) return pagePhrase(qui, demande, { erreur: p.erreur, phrase: lire("phrase") });
   const ticket = aleatoire(24);
-  const r = await gardien(env, "lire", { phrase: await empreintePhrase(env, p), ticket: await sha256(ticket) });
+  const r = await gardien(env, "lire", { phrase: await empreintePhrase(env, p), ticket: await sha256(ticket), reseau: reseauDe(requete) });
   if (r.erreur) return pagePhrase(qui, demande, {
     erreur: r.erreur === "trop" ? "Trop d'essais en ce moment : réessaie dans quelques minutes." : "Cette phrase n'ouvre aucun compte. Elle est dans l'appli Cloudex, Mon compte.",
     phrase: lire("phrase"),
@@ -507,6 +542,7 @@ async function routeJeton(requete, env, o) {
 }
 
 async function routeRevoquer(requete, env) {
+  if (!(await limite(env.LIMITE, "revoquer:" + ipDe(requete)))) return erreurOAuth("slow_down", "Trop de demandes : réessaie dans une minute.", 429);
   const f = await lireFormulaire(requete);
   if (typeof f.token === "string" && f.token) await gardien(env, "revoquer", { jeton: await sha256(f.token) });
   return new Response(null, { status: 200, headers: SANS_CACHE });
@@ -523,6 +559,8 @@ async function sessionDe(requete, env) {
   const c = sessions.get(cle);
   if (c && c.jusqua > Date.now()) return c.session;
   sessions.delete(cle);
+  // Un jeton pas encore gardé ici coûte un appel au Gardien (unique pour tous) : borné par IP.
+  if (!(await limite(env.LIMITE_OUTILS, "jeton:" + ipDe(requete)))) return { trop: true };
   const r = await gardien(env, "jeton", { jeton: cle });
   if (r.erreur) return { invalide: true };
   const { registre, empreintes } = await empreintesCodes(env);
@@ -618,6 +656,7 @@ async function traiterMessage(m, requete, env, session) {
 async function routeMcp(requete, env, o) {
   if (requete.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST, OPTIONS" } });
   const session = await sessionDe(requete, env);
+  if (session && session.trop) return json(rpcErreur(null, -32000, "Trop d'appels : réessaie dans une minute."), 429, { "Retry-After": "60" });
   if (!session || session.invalide) return nonAutorise(o, !!session);
   let corps;
   try { corps = await requete.json(); } catch (e) { return json(rpcErreur(null, -32700, "JSON illisible."), 400); }
@@ -679,9 +718,10 @@ async function routeCompte(action, requete, env, o) {
   if (p.erreur) return json({ erreur: p.erreur }, 400);
   const phrase = await empreintePhrase(env, p);
   let r;
-  if (action === "synchro") r = await gardien(env, "synchro", { phrase, appli, pseudo, serveurs: await serveursDesCodes(env, d.codes) });
-  else if (action === "couper") r = await gardien(env, "couper", { phrase, agent: String(d.agent || "") });
-  else if (action === "quitter") r = await gardien(env, "quitter", { phrase, appli });
+  const reseau = reseauDe(requete);
+  if (action === "synchro") r = await gardien(env, "synchro", { phrase, reseau, appli, pseudo, serveurs: await serveursDesCodes(env, d.codes) });
+  else if (action === "couper") r = await gardien(env, "couper", { phrase, reseau, agent: String(d.agent || "") });
+  else if (action === "quitter") r = await gardien(env, "quitter", { phrase, reseau, appli });
   else return json({ erreur: "Action inconnue." }, 404);
   if (r.erreur === "trop") return json({ erreur: "Trop d'essais en ce moment : réessaie dans quelques minutes." }, 429);
   if (r.erreur) return json({ erreur: "Cette phrase n'ouvre aucun compte." }, 404);
@@ -732,21 +772,33 @@ export class Gardien {
     this.etat = etat;
     this.st = etat.storage;
     this.env = env;
-    this.echecs = [];
+    this.echecs = [];                 // dates des phrases fausses (tout le monde)
+    this.echecsReseau = new Map();    // réseau → dates de ses phrases fausses
     this.alarmeVue = false;
   }
 
-  tropDEchecs() {
-    const depuis = Date.now() - 600000;
-    if (this.echecs.length && this.echecs[0] < depuis) this.echecs = this.echecs.filter((t) => t >= depuis);
-    return this.echecs.length >= ECHECS_MAX;
+  tropDEchecs(reseau) {
+    const maintenant = Date.now();
+    if (this.echecs.length && this.echecs[0] < maintenant - 600000) this.echecs = this.echecs.filter((t) => t >= maintenant - 600000);
+    if (this.echecs.length >= ECHECS_MAX) return true;
+    const recents = (this.echecsReseau.get(reseau) || []).filter((t) => t >= maintenant - 3600000);
+    if (recents.length) this.echecsReseau.set(reseau, recents); else this.echecsReseau.delete(reseau);
+    return recents.length >= ECHECS_RESEAU;
   }
 
-  async compteDe(phrase) {
-    if (this.tropDEchecs()) return { erreur: "trop" };
+  noterEchec(reseau) {
+    const maintenant = Date.now();
+    this.echecs.push(maintenant);
+    if (this.echecsReseau.size > 5000) for (const [k, v] of this.echecsReseau) if (v[v.length - 1] < maintenant - 3600000) this.echecsReseau.delete(k);
+    this.echecsReseau.set(reseau, [...(this.echecsReseau.get(reseau) || []), maintenant]);
+  }
+
+  async compteDe(phrase, reseau) {
+    reseau = String(reseau || "?");
+    if (this.tropDEchecs(reseau)) return { erreur: "trop" };
     const id = typeof phrase === "string" && await this.st.get("p:" + phrase);
     const compte = id && await this.st.get("c:" + id);
-    if (!compte) { this.echecs.push(Date.now()); return { erreur: "inconnue" }; }
+    if (!compte) { this.noterEchec(reseau); return { erreur: "inconnue" }; }
     return { compte };
   }
 
@@ -798,7 +850,7 @@ export class Gardien {
         return this.vue(compte);
       }
       case "synchro": {
-        const { compte, erreur } = await this.compteDe(d.phrase);
+        const { compte, erreur } = await this.compteDe(d.phrase, d.reseau);
         if (erreur) return { erreur };
         compte.applis = compte.applis || {};
         compte.applis[d.appli] = { quand: maintenant, pseudo: d.pseudo, serveurs: d.serveurs || {} };
@@ -806,19 +858,19 @@ export class Gardien {
         return this.vue(compte);
       }
       case "quitter": {
-        const { compte, erreur } = await this.compteDe(d.phrase);
+        const { compte, erreur } = await this.compteDe(d.phrase, d.reseau);
         if (erreur) return { erreur };
         if (compte.applis && compte.applis[d.appli]) { delete compte.applis[d.appli]; await this.st.put("c:" + compte.id, compte); }
         return { ok: true };
       }
       case "couper": {
-        const { compte, erreur } = await this.compteDe(d.phrase);
+        const { compte, erreur } = await this.compteDe(d.phrase, d.reseau);
         if (erreur) return { erreur };
         if ((compte.agents || []).includes(d.agent)) await this.supprimerAgent(d.agent);
         return this.vue(await this.st.get("c:" + compte.id));
       }
       case "lire": {
-        const { compte, erreur } = await this.compteDe(d.phrase);
+        const { compte, erreur } = await this.compteDe(d.phrase, d.reseau);
         if (erreur) return { erreur };
         if (d.ticket) await this.st.put("t:" + d.ticket, { compte: compte.id, expire: maintenant + DUREE_CODE });
         return this.vue(compte);

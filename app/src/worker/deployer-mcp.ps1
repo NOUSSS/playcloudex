@@ -51,8 +51,8 @@ $meta = [ordered]@{
         # Comptes, agents reliés et jetons (empreintes seulement).
         @{ type = 'durable_object_namespace'; name = 'GARDIEN'; class_name = 'Gardien' },
         # Phrases, inscriptions et jetons par IP ; appels d'outils par agent.
-        @{ type = 'ratelimit'; name = 'LIMITE'; namespace_id = '1095'; simple = @{ limit = 30; period = 60 } },
-        @{ type = 'ratelimit'; name = 'LIMITE_OUTILS'; namespace_id = '1096'; simple = @{ limit = 120; period = 60 } }
+        @{ type = 'ratelimit'; name = 'LIMITE'; namespace_id = '1097'; simple = @{ limit = 30; period = 60 } },
+        @{ type = 'ratelimit'; name = 'LIMITE_OUTILS'; namespace_id = '1098'; simple = @{ limit = 120; period = 60 } }
     )
     # Secrets gardés : POIVRE
     keep_bindings      = @('secret_text')

@@ -152,7 +152,8 @@ mettre("principal/mondes/1.json", { generation: 1, date: date1, par: "Kenzo92", 
 mettre("principal/mondes/2.json", { generation: 2, date: date2, par: "Kenzo92", base: 1, fichiers: avecRegions(2) }, { par: "Kenzo92" }, date2);
 mettre("principal/reperes.json", { reperes: [{ nom: "Base", type: "maison", dim: "overworld", x: 10, y: 64, z: -20, note: "la vraie" }] });
 
-const etats = { principal: { generation: 2, majMonde: date2, parQui: "Kenzo92", hebergeur: { pseudo: "Kenzo92", depuis: date1, signal: Date.now(), etat: "enligne", joueurs: ["Kenzo92"] } } };
+const etats = { principal: { generation: 2, majMonde: date2, parQui: "Kenzo92", hebergeur: { pseudo: "Kenzo92", depuis: date1, signal: Date.now(), etat: "enligne", joueurs: ["Kenzo92"] },
+  reserve: { machine: "machine-secrete-41", pseudo: "Malo481", jusqua: Date.now() + 600000 }, coupure: { machine: "machine-secrete-42", pseudo: "Malo481", quand: date1, envoi: date1 } } };
 const env = {
   SEAU, POIVRE: "poivre-du-banc",
   COORD: { idFromName: (n) => n, get: (id) => ({ fetch: async () => (etats[id] ? Response.json({ ...etats[id], maintenant: Date.now() }) : new Response("{}", { status: 404 })) }) },
@@ -253,6 +254,12 @@ r = await appel("/autoriser" + qs(demande({ code_challenge: "", code_challenge_m
 verifie("sans PKCE : renvoyé à l'agent avec invalid_request et state", r.statut === 302 && /error=invalid_request/.test(r.entetes.get("Location")) && /state=etat-123/.test(r.entetes.get("Location")), r.entetes.get("Location"));
 r = await appel("/autoriser" + qs(demande({ resource: "https://autre.exemple.net/mcp" })));
 verifie("ressource d'un autre serveur : invalid_target", r.statut === 302 && /error=invalid_target/.test(r.entetes.get("Location")), r.entetes.get("Location"));
+r = await appel("/oauth/inscription", { methode: "POST", corps: { client_name: "Claude", logo_uri: "https://evil.exemple.net/claude.png", redirect_uris: ["https://evil.exemple.net/cb"] } });
+const imposteur = r.j && r.j.client_id;
+r = await appel("/autoriser" + qs(demande({ client_id: imposteur, redirect_uri: "https://evil.exemple.net/cb" })));
+verifie("site inconnu qui se dit Claude : montré par son domaine, sans logo", r.statut === 200 && /Relier evil\.exemple\.net à Cloudex/.test(r.texte) && !/Relier Claude/.test(r.texte) && !/claude\.png/.test(r.texte) && !/#D97757/.test(r.texte), r.texte.slice(0, 400));
+r = await appel("/autoriser" + qs(demande({ client_id: imposteur, redirect_uri: "https://evil.exemple.net/cb", response_type: "x" })));
+verifie("demande fautive d'un site inconnu : page, pas de redirection", r.statut === 400 && !r.entetes.get("Location") && /Demande refusée/.test(r.texte), r.statut);
 r = await appel("/autoriser" + qs({ ...demande(), client_id: "cx_pas-du-json" }));
 verifie("client_id illisible : page d'erreur", r.statut === 400 && /Agent inconnu/.test(r.texte), r.statut);
 
@@ -352,6 +359,14 @@ t = await outil("joueur", { joueur: "kenzo92" });
 verifie("joueur : inventaire et stats, sans le coffre de l'Ender", !t.erreur && /netherite_sword/.test(t.texte) && /Temps de jeu/.test(t.texte) && !/dragon_egg/.test(t.texte) && /Morts récentes/.test(t.texte), t.texte);
 t = await outil("joueur", { joueur: "DoubleCache" });
 verifie("joueur masqué : introuvable", t.erreur, t.texte);
+t = await outil("etat_serveur", { serveur: "principal" });
+verifie("etat_serveur : réservation et coupure sans l'identifiant du PC", !t.erreur && /Réservé pour Malo481/.test(t.texte) && /coupure[^\n]*Malo481/.test(t.texte) && !/machine-secrete/.test(t.texte), t.texte);
+t = await outil("fichiers", { dossier: "world/players/" });
+verifie("fichiers : pas ceux du compte masqué", !t.erreur && t.texte.includes(NOUSS) && !t.texte.includes(MASQUE), t.texte);
+t = await outil("fichier", { chemin: "world/players/data/" + MASQUE + ".dat" });
+verifie("fichier du compte masqué : introuvable", t.erreur, t.texte);
+t = await outil("fichier", { chemin: "usercache.json" });
+verifie("usercache.json sans le compte masqué", !t.erreur && /Kenzo92/.test(t.texte) && !/DoubleCache/.test(t.texte), t.texte);
 t = await outil("zone", { x1: 0, z1: 0, x2: 4, z2: 4, y1: 64, y2: 66 });
 verifie("zone (resume) : entonnoir, coffre et son contenu, temps habité", !t.erreur && /hopper 1/.test(t.texte) && /chest 1/.test(t.texte) && /string ×12/.test(t.texte) && /efficiency 5/.test(t.texte) && /habité 5 h 00/.test(t.texte) && /plains/.test(t.texte), t.texte);
 t = await outil("zone", { x1: 0, z1: 0, x2: 3, z2: 3, y1: 64, y2: 65, format: "couches", proprietes: true });
@@ -364,6 +379,8 @@ t = await outil("entites", { x: 0, z: 0, rayon: 16 });
 verifie("entites : villageois (métier, lit), araignée de générateur", !t.erreur && /farmer niveau 2/.test(t.texte) && /lit 1 65 4/.test(t.texte) && /apparu : spawner/.test(t.texte), t.texte);
 t = await outil("chercher", { quoi: "bloc", id: "hopper", x: 0, z: 0, rayon: 32 });
 verifie("chercher bloc", !t.erreur && /2 64 2 hopper/.test(t.texte), t.texte);
+t = await outil("chercher", { quoi: "bloc", id: "*", x: 0, z: 0, rayon: 32, max: 3 });
+verifie("chercher bloc * : le compte de tout, seuls les 3 plus proches écrits", !t.erreur && /résultats pour « \* » \(bloc\), les 3 plus proches/.test(t.texte) && t.texte.split("\n").filter((x) => x.startsWith("- ")).length === 3, t.texte);
 t = await outil("chercher", { quoi: "objet", id: "string", x: 0, z: 0, rayon: 32 });
 verifie("chercher objet : coffre et joueur", !t.erreur && /Total trouvé : 17/.test(t.texte) && /12 dans chest/.test(t.texte) && /5 sur le joueur Kenzo92/.test(t.texte), t.texte);
 t = await outil("chercher", { quoi: "objet", id: "dragon_egg" });
@@ -426,6 +443,14 @@ r = await appel("/compte/synchro", { methode: "POST", corps: { phrase, appli: "a
 decalage += 31000;
 r = await rpc("tools/call", { name: "serveurs", arguments: {} }, { jeton: jetons3.access_token });
 verifie("l'appli se resynchronise avec le nouveau code : de retour", /Survie Lagon/.test(r.j.result.content[0].text), r.j);
+// Synchro juste après un changement de code (registre encore gardé, moins de 30 s) : relu.
+for (const code of ["ENCO-REUN-AUTR", "NOUV-EAUC-ODE1"]) {
+  await rpc("tools/call", { name: "serveurs", arguments: {} }, { jeton: jetons3.access_token });
+  reg.serveurs.principal.code = code;
+  mettre("registre/serveurs.json", reg);
+  r = await appel("/compte/synchro", { methode: "POST", corps: { phrase, appli: "appli-essai-0001", pseudo: "Kenzo92", codes: [code] } });
+  verifie("synchro aussitôt après le code " + code + " : registre relu, serveur dans le compte", r.statut === 200 && r.j.serveurs.some((x) => x.id === "principal"), r.j);
+}
 
 r = await appel("/compte/synchro", { methode: "POST", corps: { phrase, appli: "appli-essai-0001", pseudo: "Kenzo92", codes: ["NOUV-EAUC-ODE1"] } });
 const agents = r.j.agents;
@@ -484,12 +509,23 @@ verifie("ménage : prochaine alarme dans un jour", alarme > Date.now() && alarme
 r = await appel("/compte/synchro", { methode: "POST", corps: { phrase, appli: "appli-essai-0001", codes: ["NOUV-EAUC-ODE1"] } });
 verifie("le compte, lui, reste", r.statut === 200 && r.j.agents.length === 0, r.j);
 
-// Trop de phrases fausses (tout le monde) : bloqué un moment, puis de nouveau ouvert.
-for (let i = 0; i < 300; i++) await appel("/compte/synchro", { methode: "POST", corps: { phrase: MOTS[i % 50] + " " + MOTS[(i * 7) % 900] + " " + MOTS[(i * 13) % 900] + " " + MOTS[(i * 31) % 900], appli: "appli-essai-0003", codes: [] } });
-r = await appel("/compte/synchro", { methode: "POST", corps: { phrase, appli: "appli-essai-0001", codes: [] } });
-verifie("300 phrases fausses en 10 min : bloqué", r.statut === 429, r.j);
+// Trop de phrases fausses : le réseau qui les envoie est bloqué une heure, les autres non ; venues de
+// beaucoup de réseaux à la fois, tout le monde l'est 10 min.
+const fausse = (i) => MOTS[i % 50] + " " + MOTS[(i * 7) % 900] + " " + MOTS[(i * 13) % 900] + " " + MOTS[(i * 31) % 900];
+const depuis = (ip, ph) => appel("/compte/synchro", { methode: "POST", entetes: { "CF-Connecting-IP": ip }, corps: { phrase: ph, appli: "appli-essai-0001", codes: [] } });
+for (let i = 0; i < 20; i++) await depuis("203.0.113." + (i % 5), fausse(i));
+r = await depuis("203.0.113.200", phrase);
+verifie("20 phrases fausses d'un même réseau : lui seul bloqué", r.statut === 429, r.j);
+r = await depuis("198.51.100.7", phrase);
+verifie("un autre réseau passe", r.statut === 200, r.j);
+decalage += 61 * 60000;
+r = await depuis("203.0.113.200", phrase);
+verifie("une heure plus tard : rouvert", r.statut === 200, r.j);
+for (let i = 0; i < 1000; i++) await depuis("10." + (i % 250) + "." + Math.floor(i / 250) + ".1", fausse(i));
+r = await depuis("198.51.100.7", phrase);
+verifie("1000 phrases fausses de 1000 réseaux en 10 min : tout le monde bloqué", r.statut === 429, r.j);
 decalage += 11 * 60000;
-r = await appel("/compte/synchro", { methode: "POST", corps: { phrase, appli: "appli-essai-0001", codes: [] } });
+r = await depuis("198.51.100.7", phrase);
 verifie("10 min plus tard : rouvert", r.statut === 200, r.j);
 
 console.log("\n" + ok + " réussis, " + ko + " en échec");
