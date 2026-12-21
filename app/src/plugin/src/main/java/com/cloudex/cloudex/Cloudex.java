@@ -354,8 +354,12 @@ public final class Cloudex extends JavaPlugin implements Listener {
         if (a instanceof Inet6Address && (a.getAddress()[0] & 0xfe) == 0xfc) return;   // IPv6 privée (fc00::/7)
         String ip = a.getHostAddress().replaceAll("%.*$", "");
         String pseudo = e.getName();
-        // Joueurs Bedrock (Floodgate, pseudo en « . ») : l'appli qui héberge les vérifie déjà.
-        if (pseudo.startsWith(".")) return;
+        // Joueurs Bedrock (Floodgate) : l'appli qui héberge les vérifie déjà. Reconnus à l'identifiant
+        // que Floodgate tire du compte Xbox (00000000-0000-0000-…), pas au seul « . » du pseudo : un
+        // client Java hors ligne peut s'appeler « .Malo » (Paper l'accepte, essayé le 21/12/2026), et
+        // son identifiant vient alors de son pseudo. Un compte Bedrock lié à un compte Java prend le
+        // pseudo Java, sans « . » : il passe par la garde comme les autres.
+        if (pseudo.startsWith(".") && e.getUniqueId().getMostSignificantBits() == 0) return;
         String cle = pseudo.toLowerCase() + "|" + ip;
         String raison;
         try {
