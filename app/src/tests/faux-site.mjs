@@ -56,14 +56,9 @@ export function fauxSite(depot) {
       return json(res, { id, nom: pal ? "Palpagos des potes" : "Survie des potes du lycée", jeu: pal ? "palworld" : "minecraft",
         adresses: pal ? { palworld: "pal.exemple.fr:19201" } : etat.adresses,
         maintenant: T0, generation: etat.generation, majMonde: T0 - 6e5, parQui: "Tom", majPersonnages: 0,
-        hebergeur: id === "eteint" ? null : { pseudo: "Tom", depuis: T0 - 4e6, etat: "enligne", joueurs: pal ? ["Tom"] : etat.enJeu, passage: null }, reserve: null,
+        hebergeur: { pseudo: "Tom", depuis: T0 - 4e6, etat: "enligne", joueurs: pal ? ["Tom"] : etat.enJeu, passage: null }, reserve: null,
         envies: [{ pseudo: "Lina", quand: T0 - 6e4 }],
         generations: Array.from({ length: 12 }, (_, i) => ({ generation: etat.generation - i, date: T0 - 6e5 - i * 5e6, par: i % 2 ? "Tom" : "Kenzo" })) });
-    }
-    if (u.pathname === "/api/envie") {
-      let corps = ""; for await (const m of req) corps += m;
-      etat.envie = JSON.parse(corps);
-      return json(res, { ok: true, garde: etat.envie.pseudo !== "Kenzo", connu: etat.envie.pseudo !== "Kenzo" });
     }
     if (u.pathname === "/api/joueurs") return json(res, pal ? joueursPal() : joueursMc());
     if (u.pathname === "/api/joueur") return json(res, pal ? fichePal() : ficheMc());

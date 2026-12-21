@@ -354,26 +354,6 @@ async function droitReperes(req, env, url) {
   }
 }
 
-// « Je veux jouer » : le visiteur prévient les potes que le serveur éteint l'intéresse (leur appli et la
-// page l'affichent un quart d'heure). Le Worker des serveurs ne garde qu'un pseudo déjà vu en jeu.
-async function envie(req, env, url) {
-  if (!ecritureDeLaPage(req, url)) return json({ ok: false, erreur: "origine" }, 400);
-  if (!env.JEU || !env.CLE_SITE) return json({ ok: false, erreur: "indisponible" }, 503);
-  if (env.LIMITE) {
-    const { success } = await env.LIMITE.limit({ key: "envie:" + ipVisiteur(req) });
-    if (!success) return json({ ok: false, erreur: "trop" }, 429);
-  }
-  const corps = await req.json().catch(() => null);
-  if (!corps || !ID.test(corps.id || "") || !/^\.?[A-Za-z0-9_]{1,16}$/.test(corps.pseudo || "")) return json({ ok: false, erreur: "pseudo" }, 400);
-  try {
-    const r = await env.JEU.fetch(new Request("https://survie-gifi/site/envie", { method: "POST",
-      headers: { "x-site-cle": env.CLE_SITE, "x-ip-visiteur": ipVisiteur(req), "content-type": "application/json" }, body: JSON.stringify({ id: corps.id, pseudo: corps.pseudo }) }));
-    return json(await r.json(), r.status);
-  } catch (e) {
-    return json({ ok: false, erreur: "serveurs" }, 502);
-  }
-}
-
 // « Mes serveurs » (menu de la barre, sur l'accueil et les pages des serveurs) : ceux où la connexion
 // du visiteur est reconnue, comme pour les repères (appli Cloudex vue sur cette connexion, ou joueur
 // accepté depuis là). Rien sans le secret CLE_SITE : liste vide, et le menu ne s'affiche pas.
@@ -390,7 +370,6 @@ async function mesServeurs(req, env) {
 
 async function api(req, env, url) {
   if (url.pathname === "/api/reperes" && req.method === "POST") return reperes(req, env, url);
-  if (url.pathname === "/api/envie" && req.method === "POST") return envie(req, env, url);
   if (url.pathname === "/api/reperes/droit" && req.method === "GET") return droitReperes(req, env, url);
   if (req.method !== "GET") return json({ erreur: "methode" }, 405);
   if (url.pathname === "/api/icone") return icone(req, env, url);

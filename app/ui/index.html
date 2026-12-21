@@ -2100,13 +2100,13 @@
       else if (p.candidat) liste.push(bandeau("info", "<b>" + esc(p.candidat) + "</b> prend la main de " + esc(h.pseudo) + "."));
       // Sinon (il veut arrêter) : « Prendre la main » est le bouton de la scène.
     }
-    // « Je veux jouer » sur la page du serveur, ou essai de rejoindre le serveur éteint (tant qu'il y a un relais).
+    // Ceux qui ont essayé de rejoindre le serveur éteint (le relais l'a dit au cloud).
     if (e.envies && e.envies.length && e.mode === "libre" && !e.relais && !e.reserve) {
       const noms = e.envies.map((x) => "<b>" + esc(sansPoint(x.pseudo)) + "</b>");
       const qui = noms.length > 1 ? noms.slice(0, -1).join(", ") + " et " + noms[noms.length - 1] : noms[0];
       const min = e.envies[0].minutes;
       const quand = min < 1 ? "à l’instant" : "il y a " + min + " min";
-      liste.push(bandeau("info", qui + (noms.length > 1 ? " veulent" : " veut") + " jouer (" + quand + ")."));
+      liste.push(bandeau("info", qui + (noms.length > 1 ? " ont" : " a") + " essayé de jouer " + quand + "."));
     }
     // L'hébergeur d'avant a été coupé (courant, plantage) sans envoyer son monde : héberger ici
     // partirait d'un monde plus ancien (voir modalCoupure).

@@ -77,8 +77,6 @@ COMMENT ÇA MARCHE
   Palworld), N = numéro de l'emplacement du serveur. Avant de couper pour
   Survie Lagon, dont le DNS est fait à la main : lui donner dns "minecraft"
   dans le registre et marquer ses entrées [appli:principal].
-- « Je veux jouer », sur la page d'un serveur Minecraft éteint : le joueur
-  choisit sa tête, l'appli des autres le dit pendant un quart d'heure.
 - Serveurs créés depuis l'appli : une seule adresse, <adresse>.<domaine>,
   pour Java (SRV, sans port) et Bedrock (CNAME, avec le port affiché). Le
   Worker l'écrit lui-même d'après les tunnels playit du serveur, à chaque

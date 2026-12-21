@@ -75,7 +75,6 @@ const ACCES_DEMANDES_MAX = 20;
 const ACCES_JOUEURS_MAX = 300;
 const ACCES_NOUVEAUX_PAR_IP = 3;             // nouveaux pseudos qui entrent seuls depuis une même IP, par jour
 // Java : lettres, chiffres, « _ » ; Bedrock (Floodgate) : le même, précédé d'un point.
-const PSEUDO_ENVIE = /^[A-Za-z0-9_]{1,16}$/, PSEUDO_ENVIE_SITE = /^\.?[A-Za-z0-9_]{1,16}$/;   // site : Bedrock aussi
 const PSEUDO_ACCES = /^\.?[A-Za-z0-9_]{1,16}$/;
 // Le VPS du relais, seul à pouvoir appeler /relais/entree et /relais/ici (en plus de registre.relais.hote).
 const IPS_RELAIS = ["203.0.113.10", "2001:db8:10::10"];
@@ -1057,18 +1056,10 @@ async function routesSite(req, env, url) {
   if (url.pathname === "/site/mes-serveurs" && req.method === "GET") return mesServeurs(env, registre, ip);
   let id, corps = null;
   if (url.pathname === "/site/reconnu" && req.method === "GET") id = url.searchParams.get("id");
-  else if ((url.pathname === "/site/reperes" || url.pathname === "/site/envie") && req.method === "POST") { corps = await req.json().catch(() => ({})); id = corps.id; }
+  else if (url.pathname === "/site/reperes" && req.method === "POST") { corps = await req.json().catch(() => ({})); id = corps.id; }
   else return json({ erreur: "route" }, 404);
   if (!serveurPublic(registre, id) || !ipValide(ip)) return json({ reconnu: false, erreur: "code" }, url.pathname === "/site/reconnu" ? 200 : 403);
   const stub = env.COORD.get(env.COORD.idFromName(id));
-  // « Je veux jouer » : pour tout visiteur, mais seulement avec un pseudo déjà vu en jeu ici.
-  if (url.pathname === "/site/envie") {
-    if (typeof corps.pseudo !== "string" || !PSEUDO_ENVIE_SITE.test(corps.pseudo) || !cleSure(corps.pseudo)) return json({ ok: false, erreur: "pseudo" }, 400);
-    const e = await stub.fetch(new Request("https://coordinateur/relais/envie", {
-      method: "POST", headers: { "x-salon": id, "content-type": "application/json" }, body: JSON.stringify({ pseudo: corps.pseudo }),
-    }));
-    return json(await e.json(), e.status);
-  }
   const r = await stub.fetch(new Request("https://coordinateur/acces/reconnu", {
     method: "POST", headers: { "x-salon": id, "content-type": "application/json" }, body: JSON.stringify({ ip }),
   }));
@@ -1538,7 +1529,7 @@ async function vuePublique(env, id, s) {
     } : null,
     reserve: v.reserve ? { pseudo: texteCourt(v.reserve.pseudo, 40), jusqua: nombreOuNull(v.reserve.jusqua) } : null,
     coupure: v.coupure && !h ? { pseudo: texteCourt(v.coupure.pseudo, 40), quand: nombreOuNull(v.coupure.quand), envoi: nombreOuNull(v.coupure.envoi) } : null,
-    envies: (v.envies || []).slice(0, 20).map((e) => ({ pseudo: texteCourt(e.pseudo, 17), quand: nombreOuNull(e.quand) })),
+    envies: (v.envies || []).slice(0, 20).map((e) => ({ pseudo: texteCourt(e.pseudo, 16), quand: nombreOuNull(e.quand) })),
     generations: memo.liste.slice(0, 80).map((g) => ({ generation: g.generation, date: g.date, par: texteCourt(g.par, 40) })),
   };
 }
@@ -3582,10 +3573,8 @@ export class Coordinateur {
       // Par le relais (routesRelais) : quelqu'un a essayé de rejoindre le serveur éteint. Gardé
       // seulement pour un pseudo déjà vu en jeu ici, et quand personne n'héberge.
       case "/relais/envie": {
-        const cle = texte(corps.pseudo, 17).toLowerCase();
-        // Bedrock (« .Pseudo ») n'est pas dans connus : seulement parmi ceux qui peuvent entrer.
-        const accepte = propre((s.acces && s.acces.joueurs) || {}, cle);
-        const nom = propre(s.connus, cle) || (accepte && accepte.pseudo);
+        const cle = texte(corps.pseudo, 16).toLowerCase();
+        const nom = propre(s.connus, cle);
         if (s.verrou || !nom) return json({ ok: true, garde: false, connu: !!nom });
         const envies = s.envies || (s.envies = {});
         const deja = propre(envies, cle);

@@ -476,21 +476,6 @@ verifie("/public/tuile dim=constructor : 400", r.statut === 400, r);
     verifie("garde d'entrée : même connexion IPv6, autre adresse : entre", r.j.entre === true, r.j);
     r = await appel("/direct/entree", { pseudo: "Ami", ip: "2a01:cb00:1:3::1", nom });
     verifie("garde d'entrée : autre connexion IPv6 : pseudo pris", r.j.entre === false && r.j.raison === "pris", r.j);
-    // « Je veux jouer » depuis le site.
-    env.CLE_SITE = "cle-du-site";
-    const site = async (corps, cle = "cle-du-site") => { const x = await W.fetch(new Request("https://banc/site/envie", { method: "POST", headers: { "x-site-cle": cle, "x-ip-visiteur": "5.5.5.5", "content-type": "application/json" }, body: JSON.stringify(corps) }), env, {}); return { statut: x.status, j: await x.json() }; };
-    coord.s.connus = { ...(coord.s.connus || {}), ami: "Ami" };
-    r = await site({ id: "petit-bois", pseudo: "ami" });
-    const envies = (await appel("/etat")).j.envies;
-    verifie("« Je veux jouer » du site : gardé sous le vrai pseudo", r.j.garde === true && envies.some((e) => e.pseudo === "Ami"), [r.j, envies]);
-    coord.s.acces.joueurs[".amibedrock"] = { pseudo: ".AmiBedrock", ips: {}, par: "déjà venu", quand: Date.now() };
-    r = await site({ id: "petit-bois", pseudo: ".AmiBedrock" });
-    verifie("« Je veux jouer » : un pote Bedrock accepté aussi", r.j.garde === true && r.j.connu === true, r.j);
-    r = await site({ id: "petit-bois", pseudo: "JamaisVu" });
-    verifie("« Je veux jouer » : pseudo jamais vu ici, rien", r.j.garde === false && r.j.connu === false, r.j);
-    r = await site({ id: "petit-bois", pseudo: "ami" }, "faux");
-    verifie("« Je veux jouer » : seulement par le site", r.statut === 403, r.j);
-    delete env.CLE_SITE;
     // Retour en arrière.
     await admin("/admin/supprimer", { id: "neuf" });
     r = await admin("/admin/reglages", { sansVps: false });
