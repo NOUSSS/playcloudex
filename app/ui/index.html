@@ -484,6 +484,40 @@
   #modalLogo { margin-bottom: 16px; }
   .row { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 
+  /* ---------- « ta box » : le trajet jusqu'aux potes, coupé là où ça bloque ---------- */
+  #fenBox .dialog { width: min(500px, 100%); }
+  #fenBox h3 { margin-bottom: 2px; }
+  #fenBox .sous-titre { margin-bottom: 16px; color: var(--texte-2); }
+  .trajet { display: grid; grid-template-columns: 1fr 40px 1fr 40px 1fr; align-items: start; margin: 4px 0 20px; text-align: center; }
+  .trajet > div { display: grid; justify-items: center; gap: 8px; color: var(--texte-2); font-size: var(--t1); line-height: 18px; }
+  .trajet .rond { position: relative; width: 60px; height: 60px; display: grid; place-items: center; border: 2px solid var(--bord); border-radius: 12px; background: var(--puits); }
+  .trajet .rond img { max-width: 38px; max-height: 38px; }
+  .trajet .rond > svg { width: 32px; height: 32px; color: var(--texte-2); }
+  .trajet .rond.blanc { background: #fff; }
+  .trajet .rond.plein img { max-width: 56px; max-height: 56px; border-radius: 9px; }
+  .trajet .bon { border-color: var(--ok); }
+  .trajet .mal { border-color: var(--erreur); }
+  .trajet .marque { position: absolute; right: -9px; bottom: -9px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--ok); color: #141210; }
+  .trajet .marque svg { width: 13px; height: 13px; }
+  .trajet .mal .marque { background: var(--erreur); }
+  .trajet .trait { height: 2px; margin-top: 29px; background: var(--ok); }
+  .trajet .trait.coupe { background: repeating-linear-gradient(90deg, var(--bord) 0 5px, transparent 5px 10px); }
+  .a-regler { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; min-height: 48px; margin-bottom: 16px; padding: 8px 0; border: solid var(--filet); border-width: 2px 0; }
+  .a-regler svg { width: 12px; height: 12px; margin: 0 5px; vertical-align: -1px; color: var(--texte-3); }
+  #fenBox .note { margin-bottom: 16px; color: var(--texte-2); }
+  #fenBox details { margin-bottom: 16px; color: var(--texte-2); }
+  #fenBox summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; }
+  #fenBox summary::-webkit-details-marker { display: none; }
+  #fenBox summary svg { width: 12px; height: 12px; transition: transform .16s var(--sortie); }
+  #fenBox details[open] summary svg { transform: rotate(90deg); }
+  #fenBox details dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin-top: 8px; }
+  #fenBox details dd { color: var(--texte); user-select: text; }
+  .attente-box { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; color: var(--texte-2); }
+  .attente-box svg { flex: none; width: 16px; height: 16px; }
+  .attente-box .spin { animation: tourne .8s linear infinite; }
+  .attente-box.ok { color: var(--ok); }
+  @media (max-width: 520px) { .trajet { grid-template-columns: 1fr 20px 1fr 20px 1fr; } .a-regler { flex-wrap: wrap; } }
+
   /* ---------- création d'un serveur (admin) ---------- */
   .dialog.large { width: min(640px, 100%); }
   #creaForm { display: flex; flex-direction: column; gap: 16px; }
@@ -744,6 +778,8 @@
     <symbol id="i-sortie" viewBox="0 0 12 12"><path fill="none" stroke="currentColor" stroke-width="2" d="M4.5 2.5h5v5M9.5 2.5 3 9"/></symbol>
     <symbol id="i-reglages" viewBox="0 0 20 20"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h9M16 6h1M3 14h1M8 14h9"/><circle cx="14" cy="6" r="2"/><circle cx="6" cy="14" r="2"/></g></symbol>
     <symbol id="i-bloque" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="m5.8 5.8 12.4 12.4"/></g></symbol>
+    <symbol id="i-croix" viewBox="0 0 12 12"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="m2.5 2.5 7 7m0-7-7 7"/></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 16.5h.01M11 16.5h.01M17 13V9M8.5 6.5a5 5 0 0 1 7 0M6 3.8a8.6 8.6 0 0 1 12 0"/></g></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
     <!-- Sons of the Forest : sapins dans la brume (vignette du jeu). -->
     <linearGradient id="ciel-foret" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5d6d72"/><stop offset=".8" stop-color="#1a2124"/></linearGradient>
@@ -1096,6 +1132,11 @@
     <p class="note" id="directNote"></p>
     <div class="row" id="directBoutons"><button class="bouton" id="directFermer">Fermer</button></div>
   </div>
+</div>
+
+<!-- Sans VPS, box fermée : ce qu'il faut régler avant d'héberger (e.box, voir Direct.cs). -->
+<div class="modal" id="fenBox" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="boxTitre" tabindex="-1"></div>
 </div>
 
 <div class="modal" id="creation" hidden>
@@ -1524,6 +1565,7 @@
     afficherProgression(e.progression);
     afficherBandeaux(e);
     afficherFenDirect(e);
+    afficherFenBox(e);
     afficherAdresses(e);
     majBoutonRetrait(e);
     majBoutonSuppression(e);
@@ -1633,7 +1675,7 @@
     const actuel = e.serveur.id;
     const dem = e.acces && e.acces.demandes && e.acces.demandes[0];
     const envie = dem ? [sansPoint(dem.pseudo) + " demande à entrer", "ambre"]
-      : e.mode === "libre" && !e.maj && e.envies && e.envies.length ? [e.envies[0].pseudo + " veut jouer", "ambre"] : null;
+      : e.mode === "libre" && !e.maj && e.envies && e.envies.length ? [sansPoint(e.envies[0].pseudo) + " veut jouer", "ambre"] : null;
     const lignes = (e.serveurs || []).map((s) => {
       const [texte, teinte] = s.id === actuel ? envie || texteEtat(e) : resumeServeur(s.resume, s.jeu === "sotf");
       // Clé prise : quelqu'un héberge (ou ce PC s'en occupe) ; sinon elle est au tableau.
@@ -1748,6 +1790,9 @@
       desactive = e.maj || e.relais || reserveAutre || !(e.nuage && e.nuage.pret);
       if (e.relais) { texte = "Démarrage…"; occupe = true; }
     }
+    if (e.box) {   // la box est essayée avant d'héberger ou de prendre la main
+      texte = "Vérification…"; occupe = desactive = true;
+    }
     btn.hidden = cache;
     if (!cache) {
       btn.classList.toggle("occupe", occupe);
@@ -1855,6 +1900,8 @@
   // demande son accord et cette fenêtre montre les étapes ; ensuite plus rien quand ça marche.
   const ETAPES_DIRECT = [["windows", "Accord de Windows (une seule fois sur ce PC)"], ["demarrage", "Démarrage du serveur"],
     ["port", "Ouverture du port sur ta box"], ["verif", "Vérification depuis Internet"], ["adresse", "Adresse de jeu dirigée vers ton PC"]];
+  // Sans VPS : la box est essayée avant le lancement, et c'est le seul chemin des potes.
+  const ETAPES_SANS_VPS = [ETAPES_DIRECT[0], ["port", "Essai de ta box depuis Internet"], ETAPES_DIRECT[1], ["verif", "Adresse de jeu dirigée vers ton PC"]];
   let fenDirectOuverte = 0;
   function afficherFenDirect(e) {
     const d = e.direct;
@@ -1862,16 +1909,19 @@
     // Lancement qui n'a pas eu lieu (place prise, annulé, mise à jour en cours) : plus rien à suivre.
     if (!d || !d.etape) { if (Date.now() - fenDirectOuverte > 1500) couche("fenDirect", false); return; }
     // Palworld : le port de la box est vérifié avant le lancement du serveur.
-    const etapes = e.serveur && e.serveur.jeu === "palworld"
+    const seul = !!(e.serveur && e.serveur.sansVps);
+    $("directTitre").textContent = seul ? "Ouverture à tes potes" : "Connexion sans détour";
+    const etapes = seul ? ETAPES_SANS_VPS : e.serveur && e.serveur.jeu === "palworld"
       ? ["windows", "port", "verif", "demarrage", "adresse"].map((k) => ETAPES_DIRECT.find((x) => x[0] === k)) : ETAPES_DIRECT;
     const i = d.etape === "fini" ? etapes.length : etapes.findIndex(([k]) => k === d.etape);
+    const passe = ["relais", "parefeu", "bloque"].includes(d.etat);
     const liste = $("directEtapes");
     liste.textContent = "";
     etapes.forEach(([, libelle], n) => {
       const li = document.createElement("li");
       // Raté seulement quand l'appli le dit (chemin habituel gardé, ou Windows qui refuse) ; sinon
       // l'étape en cours tourne, comme à la création d'un serveur.
-      const rate = n === i && (d.etat === "relais" || d.etat === "parefeu");
+      const rate = n === i && passe;
       li.className = n < i ? "fait" : n === i ? (rate ? "passe" : "encours") : "";
       li.innerHTML = '<span class="marque">' + (n < i ? '<svg width="14" height="14"><use href="#i-check"/></svg>'
         : n === i && !rate ? '<svg class="spin" width="14" height="14"><use href="#i-spin"/></svg>' : "<i></i>") + "</span><span></span>";
@@ -1879,13 +1929,84 @@
       if (rate && d.texte) { const info = document.createElement("div"); info.className = "info"; info.innerHTML = '<span class="bof"></span>'; info.firstChild.textContent = "Pas cette fois : " + d.texte + "."; li.append(info); }
       liste.append(li);
     });
-    const passe = d.etat === "relais" || d.etat === "parefeu";
-    $("directNote").textContent = d.etape === "fini" ? "C’est fait : tes potes arrivent sur ton PC sans détour, à la même adresse."
+    $("directNote").textContent = seul ? (d.etape === "fini" ? "C’est fait : tes potes peuvent entrer." : "")
+      : d.etape === "fini" ? "C’est fait : tes potes arrivent sur ton PC sans détour, à la même adresse."
       : passe ? "Ton serveur marche quand même : tes potes jouent à la même adresse, avec juste un peu plus de délai. Cloudex réessaiera tout seul."
       : "Tes potes peuvent déjà jouer pendant ce temps.";
-    $("directFermer").textContent = d.etape === "fini" || d.etat === "relais" || d.etat === "parefeu" ? "OK" : "Fermer";
+    $("directFermer").textContent = d.etape === "fini" || passe ? "OK" : "Fermer";
   }
   $("directFermer").addEventListener("click", () => couche("fenDirect", false));
+
+  // ---------- « ta box » (sans VPS) ----------
+  // Choix B : ton PC, ta box, tes potes, et une croix là où ça bloque. Cloudex refait l'essai tout seul ;
+  // réglé, la fenêtre le dit et le serveur part. Chemins des menus : Bouygues, SFR et l'adresse complète
+  // de Free lus dans leur aide ; Orange ne publie pas le sien, d'où le seul nom du réglage.
+  const BOX = {
+    free: { nom: "Freebox", ta: "ta Freebox", upnp: ["Paramètres de la Freebox", "Mode avancé", "UPnP IGD"] },
+    orange: { nom: "Livebox", ta: "ta Livebox", upnp: ["Réglage UPnP"], plein: true },
+    bouygues: { nom: "Bbox", ta: "ta Bbox", upnp: ["Réseau avancé", "UPnP"] },
+    sfr: { nom: "Box SFR", ta: "ta box SFR", upnp: ["Réseau V4", "Nat", "Activation de l’UPnP"], plein: true },
+    "free-mobile": { nom: "Free Mobile", ta: "ta connexion", logo: "free" },
+  };
+  const BOX_INCONNUE = { nom: "Ta box", ta: "ta box", upnp: ["Réglage UPnP"], logo: null };
+  const icone = (id, classe) => "<svg" + (classe ? ' class="' + classe + '"' : "") + ' aria-hidden="true"><use href="#' + id + '"/></svg>';
+  // Pour chaque cas de EssaiBox.Conclure : [titre, sous-titre, contenu, l'essai se refait]. « pc » : c'est le PC qui bloque.
+  function vueBox(x, b) {
+    const aRegler = (menus, bouton, action) => '<div class="a-regler"><span>' + menus.map(esc).join(icone("i-chevron")) + "</span>"
+      + (bouton ? '<button class="bouton petit" data-box="' + action + '">' + bouton + "</button>" : "") + "</div>";
+    const page = x.page ? "Ouvrir" : null, note = (t) => '<p class="note">' + t + "</p>";
+    const laisse = "Ou laisse un pote héberger : le monde l’attend déjà dans le cloud.";
+    switch (x.cas) {
+      case "upnp": return { titre: "Ouvre " + b.ta + " à tes potes", sous: "Un réglage à activer, une seule fois.", essai: true,
+        corps: aRegler(b.upnp || BOX_INCONNUE.upnp, page, "ouvrir") + "<details><summary>" + icone("i-chevron") + "Ouvrir le port à la main</summary><dl><dt>Protocole</dt><dd>" + esc(x.proto)
+          + "</dd><dt>Port externe</dt><dd>" + esc(x.externe) + "</dd><dt>Port interne</dt><dd>" + esc(x.interne) + "</dd>" + (x.ip ? "<dt>Ce PC</dt><dd>" + esc(x.ip) + "</dd>" : "") + "</dl></details>" };
+      case "port": return { titre: "Libère le port " + x.externe, sous: "Ta box l’envoie déjà vers un autre appareil.", essai: true,
+        corps: aRegler(["Redirections de ports", "Retire celle du port " + x.externe], page, "ouvrir") };
+      case "ferme": return { titre: "Tes potes ne passent pas " + b.ta, sous: "Le port est ouvert, mais rien n’arrive jusqu’ici.", essai: true,
+        corps: aRegler(["Baisse le pare-feu de la box, ou coupe celui de ton antivirus"], page, "ouvrir") };
+      case "ip": return x.fai === "free"
+        ? { titre: "Demande ton adresse complète", sous: "Free partage ton adresse entre plusieurs abonnés. L’adresse complète est gratuite.", essai: true,
+            corps: aRegler(["Ma Freebox", "Demander une adresse IP fixe V4 full-stack"], x.page ? "Espace abonné" : null, "ouvrir") + note("Redémarre ensuite la Freebox.") }
+        : { titre: "Tes potes ne peuvent pas entrer", sous: "Ta box n’a pas d’adresse Internet à elle : ton opérateur la partage, ou une autre box est devant.", essai: true,
+            corps: note("Demande une adresse IPv4 dédiée à ton opérateur. " + laisse) };
+      case "vpn": return { titre: "Coupe ton VPN", sous: "Tes potes ne peuvent pas entrer à travers lui.", essai: true, pc: true, corps: "" };
+      case "parefeu": return { titre: "Windows bloque tes potes", sous: "Laisse-le ouvrir le passage, une seule fois sur ce PC.", essai: true, pc: true,
+        corps: aRegler(["Accord de Windows"], "Autoriser", "autoriser") };
+      case "ipv6": return { titre: "Certains potes ne pourront pas entrer", sous: "Ta connexion ne reçoit qu’en IPv6. La plupart des box l’ont, pas tous les téléphones ni le Wi-Fi de l’école.", ouvert: true, corps: "" };
+      default: return { titre: "Tes potes ne peuvent pas entrer", sous: "Cette connexion (4G, 5G ou réseau partagé) ne laisse entrer personne.", corps: note("Laisse un pote héberger : le monde l’attend déjà dans le cloud.") };
+    }
+  }
+  let boxAffichee = null, boxVue = null;   // boxVue : le dernier blocage, montré réglé avec le même logo
+  function afficherFenBox(e) {
+    const x = e.box && e.box.etat === "bloque" ? e.box : null, regle = !!(e.box && e.box.etat === "regle" && boxVue);
+    if (!x && !regle) { boxAffichee = boxVue = null; if (!$("fenBox").hidden) couche("fenBox", false); return; }
+    if (x) boxVue = x;
+    // Refait seulement s'il change : un clic ne tombe pas sur un bouton remplacé, et « à la main » reste déplié.
+    const jeu = (e.serveur && e.serveur.jeu) || "minecraft", cle = JSON.stringify([boxVue, regle, jeu]);
+    if (cle === boxAffichee) return;
+    boxAffichee = cle;
+    const b = BOX[boxVue.fai] || BOX_INCONNUE, v = vueBox(boxVue, b), logo = b.logo === undefined ? boxVue.fai : b.logo;
+    const passe = regle || v.ouvert, rond = (classe, contenu, marque) => '<span class="rond' + classe + '">' + contenu + (marque ? '<span class="marque">' + icone(marque) + "</span>" : "") + "</span>";
+    const pcBloque = v.pc && !passe;
+    const zone = $("fenBox").firstElementChild;
+    zone.innerHTML = '<div class="trajet"><div>' + rond(pcBloque ? " mal" : " bon", '<img src="box/windows.svg" alt="">', pcBloque ? "i-croix" : "i-check") + 'Ton PC</div><span class="trait' + (pcBloque ? " coupe" : "") + '"></span><div>'
+      + rond((logo ? " blanc" : "") + (b.plein ? " plein" : "") + (passe ? " bon" : pcBloque ? "" : " mal"), logo ? '<img src="box/' + logo + '.svg" alt="">' : icone("i-box"), passe ? "i-check" : pcBloque ? null : "i-croix") + esc(b.nom)
+      + '</div><span class="trait' + (passe ? "" : " coupe") + '"></span><div>' + rond(passe ? " bon" : "", '<img src="jeux/' + jeu + '.png" alt="">', passe ? "i-check" : null) + "Tes potes</div></div>"
+      + '<h3 id="boxTitre">' + esc(regle ? "C’est réglé" : v.titre) + '</h3><p class="sous-titre">' + esc(regle ? "Tes potes peuvent entrer." : v.sous) + "</p>"
+      + (regle ? "" : v.corps)
+      + (regle ? '<p class="attente-box ok">' + icone("i-check") + "<span>Le serveur démarre…</span></p>"
+        : v.essai && !x.fini ? '<p class="attente-box">' + icone("i-spin", "spin") + "<span>Cloudex le voit dès que c’est réglé, puis lance le serveur.</span></p>" : "")
+      + (regle ? "" : '<div class="row"><button class="bouton" data-box="annuler">Annuler</button><button class="bouton' + (v.ouvert ? " principal" : "") + '" data-box="passer">' + (v.ouvert ? "Héberger" : "Jouer seul") + "</button></div>");
+    if (boxVue.reglage) charger(zone.querySelector('[data-box="autoriser"]'), true);
+    if ($("fenBox").hidden) { couche("fenDirect", false); couche("fenBox", true); }
+    zone.focus();
+  }
+  $("fenBox").addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-box]");
+    if (!b) return;
+    if (b.dataset.box === "autoriser") { charger(b, true); envoyer({ action: "directParefeu" }); }
+    else envoyer({ action: { ouvrir: "boxOuvrir", annuler: "boxAnnuler", passer: "boxPasser" }[b.dataset.box] });
+  });
 
   // Adresse bloquée pendant que ce PC héberge : le serveur tourne mais personne d'autre n'entre
   // (nouss, 20/12/2026 : « En ligne » faisait croire que tout allait bien). Fenêtre au milieu de
@@ -1945,7 +2066,7 @@
     // le permet. Il faut que Windows laisse entrer Minecraft : « Autoriser » (fenêtre d'accord de Windows).
     // Choix A de nouss (16/12/2026) : un bandeau seulement quand il faut agir, rien quand ça marche.
     const d = e.direct;
-    if (d && d.etat === "parefeu")
+    if (d && d.etat === "parefeu" && !(e.serveur && e.serveur.sansVps))
       liste.push(bandeau("info", "<b>Moins de délai pour tes potes :</b> ils peuvent arriver sur ton PC sans détour. Windows doit d’abord laisser entrer " + (e.serveur && e.serveur.jeu === "palworld" ? "Palworld" : "Minecraft") + ".",
         [{ texte: "Autoriser", style: "vert", enCours: !!d.reglage, action: (b) => { charger(b, true); envoyer({ action: "directParefeu" }); } }]));
     // Qui peut entrer : chaque demande, avec la tête du joueur (les trois plus récentes, le reste dans le texte).
@@ -1979,13 +2100,13 @@
       else if (p.candidat) liste.push(bandeau("info", "<b>" + esc(p.candidat) + "</b> prend la main de " + esc(h.pseudo) + "."));
       // Sinon (il veut arrêter) : « Prendre la main » est le bouton de la scène.
     }
-    // Ceux qui ont essayé de rejoindre le serveur éteint (le relais l'a dit au cloud).
+    // « Je veux jouer » sur la page du serveur, ou essai de rejoindre le serveur éteint (tant qu'il y a un relais).
     if (e.envies && e.envies.length && e.mode === "libre" && !e.relais && !e.reserve) {
-      const noms = e.envies.map((x) => "<b>" + esc(x.pseudo) + "</b>");
+      const noms = e.envies.map((x) => "<b>" + esc(sansPoint(x.pseudo)) + "</b>");
       const qui = noms.length > 1 ? noms.slice(0, -1).join(", ") + " et " + noms[noms.length - 1] : noms[0];
       const min = e.envies[0].minutes;
       const quand = min < 1 ? "à l’instant" : "il y a " + min + " min";
-      liste.push(bandeau("info", qui + (noms.length > 1 ? " ont" : " a") + " essayé de jouer " + quand + "."));
+      liste.push(bandeau("info", qui + (noms.length > 1 ? " veulent" : " veut") + " jouer (" + quand + ")."));
     }
     // L'hébergeur d'avant a été coupé (courant, plantage) sans envoyer son monde : héberger ici
     // partirait d'un monde plus ancien (voir modalCoupure).
@@ -2627,7 +2748,7 @@
   // inerte (ni Tab ni Entrée n'y arrivent), et le focus revient d'où il était parti à la fermeture.
   const retours = {};   // couche → ce qui avait le focus à son ouverture
   function majCouches() {
-    const fenetre = !$("modal").hidden || !$("creation").hidden || !$("fenAdresse").hidden;
+    const fenetre = !$("modal").hidden || !$("creation").hidden || !$("fenAdresse").hidden || !$("fenBox").hidden;
     $("feuille").inert = fenetre;
     $("cadre").inert = $("accueil").inert = fenetre || !$("feuille").hidden;
   }
@@ -4490,6 +4611,7 @@
     if (ev.key !== "Escape") return;
     if (!$("modal").hidden) { if (modalEchap) fermerModal(); }
     else if (!$("fenAdresse").hidden) couche("fenAdresse", false);
+    else if (!$("fenBox").hidden) { if (etat.box && etat.box.etat === "bloque") envoyer({ action: "boxAnnuler" }); }
     else if (!$("creation").hidden) fermerCreation();
     else if (!$("feuille").hidden) choisirOnglet("serveur");
   });

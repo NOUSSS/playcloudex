@@ -552,6 +552,16 @@
   .tuile.etat[data-mode="bloque"] { --t: var(--erreur); }
   .tuile.etat[data-mode="bloque"] .chiffre { color: var(--erreur); }
   .tuile.etat svg.fond { opacity: .22; }
+  /* « Je veux jouer » (serveur éteint), puis la fenêtre où chacun choisit sa tête. */
+  #veuxJouer { position: relative; z-index: 1; max-width: 100%; margin-top: 12px; }
+  #veuxJouer:disabled { background: transparent; border-color: var(--bord); color: var(--texte-2); cursor: default; }
+  .qui-joue { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .qui-joue button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 8px 12px; border: 2px solid var(--bord); border-radius: 6px; background: var(--tableau); color: var(--texte); font: inherit; font-weight: 500; text-align: left; cursor: pointer; }
+  .qui-joue .mini-tete { flex: none; width: 24px; height: 24px; }
+  .qui-joue button:hover { background: var(--survol); }
+  .qui-joue button > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .erreur-envie { margin-top: 12px; color: #ff8a7a; }
+  .erreur-envie:empty { display: none; }
   /* Démarrage, arrêt, envoi… : la clé respire et une barre court au pied de la tuile (avec le
      pourcentage quand il est connu, sinon un trait qui va et vient). */
   .tuile-avance { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: color-mix(in srgb, var(--t) 18%, transparent); overflow: hidden; }
@@ -959,6 +969,7 @@
   <div class="tuiles" aria-live="polite">
     <div class="tuile etat" id="tuileEtat" data-mode="off">
       <h2>Serveur</h2><p class="chiffre" id="etat">…</p><p class="sous" id="etatSous">&nbsp;</p>
+      <button type="button" class="bouton principal" id="veuxJouer" hidden>Je veux jouer</button>
       <div class="tuile-avance" id="tuileAvance" hidden><i></i></div>
       <svg class="fond" aria-hidden="true"><use href="#i-marche"/></svg>
     </div>
@@ -1254,6 +1265,8 @@
   }
   // Colonne de droite avant l'état du serveur : adresses, texte pour héberger, fil d'activité.
   function squelettesEtat() {
+    // Serveur éteint la dernière fois : la place du bouton « Je veux jouer » est gardée.
+    if (forme.jouer) { $("veuxJouer").hidden = false; $("veuxJouer").style.visibility = "hidden"; }
     $("adresses").replaceChildren(el("div", { classe: "adresse choisie squelette", "aria-hidden": "true" },
       el("dd", { style: "width:260px" }, barre("100%")), el("span", { classe: "bouton copier", style: "visibility:hidden" }, "Copier")));
     $("fil").replaceChildren(...fois(combien("fil", 4), () => el("li", { classe: "evenement squelette", "aria-hidden": "true" },
@@ -1355,6 +1368,36 @@
     return h.joueurs.some((x) => x.replace(/^\./, "").toLowerCase() === n) || (d.jeu === "sotf" && h.pseudo.toLowerCase() === n);
   }
 
+  // « Je veux jouer » : pas de compte sur le site, on choisit sa tête parmi les joueurs du monde.
+  let envieDe = null;
+  try { envieDe = localStorage.getItem("cloudex-moi"); } catch (e) {}
+  function choisirQui() {
+    const liste = joueurs && joueurs.joueurs ? trierJoueurs(joueurs.joueurs) : [];
+    const moi = (x) => (envieDe && x.nom.toLowerCase() === envieDe.toLowerCase() ? 1 : 0);
+    liste.sort((x, y) => moi(y) - moi(x));   // la dernière fois, c'était toi
+    const erreur = el("p", { classe: "erreur-envie", role: "alert" });
+    const choix = el("div", { classe: "qui-joue" }, liste.map((x) => {
+      const b = el("button", { type: "button" }, teteDe(x.nom, "mini-tete"), el("span", { texte: x.nom.replace(/^\./, "") }));
+      b.addEventListener("click", () => travail(b, async () => {
+        erreur.textContent = "";
+        const r = await fetch("/api/envie", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: ID, pseudo: x.nom }) }).catch(() => null);
+        const j = r ? await r.json().catch(() => ({})) : {};
+        if (!j.ok || !j.connu) {
+          erreur.textContent = j.ok ? "Cloudex n’a pas encore vu ce joueur en jeu." : r && r.status === 429 ? "Trop d’essais, attends une minute." : "Pas envoyé. Réessaie dans un moment.";
+          return;
+        }
+        envieDe = x.nom;
+        try { localStorage.setItem("cloudex-moi", x.nom); } catch (e) {}
+        d.envies = [{ pseudo: x.nom, quand: d.maintenant }].concat((d.envies || []).filter((e) => e.pseudo.toLowerCase() !== x.nom.toLowerCase()));
+        dessinerEtat(); dessinerFil();
+        $("fenetre").close();
+      }));
+      return b;
+    }));
+    ouvrirFenetre("Qui es-tu ?", el("div", null, liste.length ? choix : el("p", { classe: "vide", texte: "Les joueurs n’ont pas pu être lus. Réessaie dans un moment." }), erreur));
+  }
+  $("veuxJouer").addEventListener("click", choisirQui);
+
   function dessinerEtat() {
     const retourAppli = document.querySelector(".ap-retour");
     if (retourAppli && d) retourAppli.replaceChildren(svg("retour"), d.nom);
@@ -1372,6 +1415,14 @@
     $("etatSous").title = al.sous || "";
     // Avancement : celui de ce PC dans l'appli, sinon celui que l'hôte a signalé (h.avancement).
     const av = localAppli ? localAppli.avancement : h && h.etat !== "enligne" ? h.avancement || null : null;
+    // Éteint : qui veut jouer le dit à ses potes. Minecraft seulement, comme les pseudos connus du cloud.
+    const peut = !h && !localAppli && !d.reserve && !!d.generation && (d.jeu || "minecraft") === "minecraft";
+    const dit = peut && envieDe && (d.envies || []).some((e) => e.pseudo.toLowerCase() === envieDe.toLowerCase());
+    retenir("jouer", peut);
+    $("veuxJouer").hidden = !peut;
+    $("veuxJouer").style.visibility = "";
+    $("veuxJouer").disabled = !!dit;
+    $("veuxJouer").textContent = dit ? "C’est dit" : "Je veux jouer";
     const bouge = localAppli ? localAppli.bouge : enTransition();
     $("tuileEtat").classList.toggle("en-cours", bouge);
     $("tuileAvance").hidden = !bouge;

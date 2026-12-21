@@ -2012,7 +2012,7 @@ namespace SurvieGifi
                 // possible ici, mais pas encore de règle du pare-feu pour Java.
                 { "directPropose", DirectPropose() },
                 // Sans VPS : essai de la box avant d'héberger, et ce qu'il faut y régler (voir VerifierBox).
-                { "box", box },
+                { "box", BoxPourPage() },
                 { "envoiRate", envoiRate },
                 { "maj", majEnCours },
                 { "plugins", pluginsEnRetard == null ? null : pluginsEnRetard.ToArray() },

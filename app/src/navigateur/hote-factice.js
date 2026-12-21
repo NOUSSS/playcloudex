@@ -46,6 +46,16 @@
   };
   let direct = params.get("direct");
   let reglageDirect = false;
+  // ?box=upnp|port|ferme|ip|mobile|vpn|parefeu|ipv6 (et ?fai=free|orange|bouygues|sfr|free-mobile) : sans VPS,
+  // « Héberger » trouve la box fermée. « Ouvrir » ou « Autoriser » la règle 2,5 s plus tard ; ?box=ok : ouverte.
+  const casBox = params.get("box");
+  let box = null, boxPassee = false;
+  const reglerBox = () => plusTard(2500, () => {
+    if (!box || box.etat !== "bloque") return;
+    box = { etat: "regle" }; envoyerEtat();
+    plusTard(1800, passerBox);
+  });
+  const passerBox = () => { if (!box) return; box = null; boxPassee = true; actions.demarrer(); };
   const textesDirect = { upnp: "ta box n’ouvre pas de port toute seule", coupee: "tu l’as coupée" };
   let souci = params.has("souci");   // ?souci=antivirus : souci que « Corriger » règle
   let correction = false;
@@ -147,6 +157,7 @@
             raison: "Avast Antivirus, un pare-feu ou ta box bloque ce port.",
             solution: "Autorise rathole.exe dans Avast Antivirus, ou teste en partage de connexion du téléphone." },
       correction, erreurAntivirus: souciExe(m),
+      box,
       directPropose: m === "libre" && direct === "parefeu",
       direct: direct && m === "moi" && (etatLocal === "enligne" || etapeDirect) && !pal() ? { etape: etapeDirect, etat: ["actif", "parefeu", "essai"].includes(direct) ? direct : "relais",
         raison: ["actif", "parefeu", "essai"].includes(direct) ? null : direct, texte: textesDirect[direct] || null, voulue: direct !== "coupee", reglage: reglageDirect } : null,
@@ -155,7 +166,7 @@
       majPlugins: false, reglages: false, retour: false,
       consoles: { installees: !!(actuel && actuel.id === "principal"), compte: "Survie Lagon", alerte: null, connexion: null, ajout: false },
       serveur: actuel && { id: actuel.id, nom: actuel.nom, adresses: actuel.adresses, tunnel: actuel.tunnel,
-                           relais: !!actuel.relais, jeu: actuel.jeu, code: "EXEMPLE-CODE" },
+                           relais: !!actuel.relais, sansVps: !!casBox, jeu: actuel.jeu, code: "EXEMPLE-CODE" },
       palworld: pal() ? { motDePasse: "ABCD-EFGH-JKMN", adresse: actuel.adresses.palworld, installe: true } : null,
       sotf: sotf ? { installee: null, jeuLance: false, lancer: false, partie: null, vide: false } : null,
       serveurs: (vide ? [] : serveurs).map((s) => ({ id: s.id, nom: s.nom, jeu: s.jeu, resume: resume(s) })),
@@ -191,11 +202,15 @@
     },
     // Connexion directe : règle du pare-feu (accord de Windows), puis active au prochain lancement.
     directParefeu() {
+      if (box) { box.reglage = true; envoyerEtat(); reglerBox(); return; }
       reglageDirect = true;
       envoyerEtat();
       plusTard(2000, () => { reglageDirect = false; direct = "relance"; textesDirect.relance = "réglé : elle se fera au prochain lancement du serveur";
         journal("[Appli] Windows laisse entrer les joueurs : connexion directe au prochain lancement du serveur."); envoyerEtat(); });
     },
+    boxOuvrir() { reglerBox(); },
+    boxAnnuler() { box = null; envoyerEtat(); },
+    boxPasser() { passerBox(); },
     directVoulue: ({ actif }) => { direct = actif ? "actif" : "coupee"; envoyerEtat(); },
     acces: ({ pseudo, decision }) => {
       const cle = pseudo.toLowerCase(), d = acces.demandes.find((x) => x.pseudo.toLowerCase() === cle);
@@ -246,6 +261,17 @@
     },
     demarrer(m) {
       if (mode() !== "libre" || maintenant() - finAnnulation < 1900) return;   // double clic sur « Annuler »
+      if (casBox && !boxPassee) {
+        if (box) return;
+        box = { etat: "essai" }; envoyerEtat();
+        plusTard(1200, () => {
+          if (casBox === "ok") { passerBox(); return; }
+          box = { etat: "bloque", cas: casBox, fai: params.get("fai"), page: ["upnp", "port", "ferme", "ip"].includes(casBox), externe: 25602, interne: 25005, proto: pal() ? "TCP et UDP" : "TCP", ip: "192.168.1.42" };
+          envoyerEtat();
+        });
+        return;
+      }
+      boxPassee = false;
       const avecDirect = m && m.direct;
       if (avecDirect) { direct = "essai"; etapeDirect = "windows"; plusTard(1200, () => { etapeDirect = "demarrage"; envoyerEtat(); }); }
       joueurs = [];
@@ -342,7 +368,7 @@
     serveurs: serveurs.filter((s) => s.id !== "foret").map((s) => ({ id: s.id, nom: s.nom, jeu: s.jeu })) });
 
   // Pour les bancs (app/src/tests/banc-interface.mjs) : renvoyer l'état, ou poster un message à la page.
-  window.hoteFactice = { poster, envoyerEtat };
+  window.hoteFactice = { poster, envoyerEtat, mode };
 
   window.chrome = window.chrome || {};
   window.chrome.webview = {

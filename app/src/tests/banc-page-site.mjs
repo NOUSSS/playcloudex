@@ -49,6 +49,32 @@ for (const [chemin, jeu] of [["/test", "minecraft"], ["/pal", "palworld"]]) {
   await fermer(p);
 }
 
+// ---------- « Je veux jouer » : serveur Minecraft éteint seulement ----------
+for (const largeur of [1280, 390]) {
+  const p = await ouvrir("/eteint", largeur);
+  await capture(p, "envie-eteint-" + largeur);
+  await p.click("#veuxJouer");
+  const choix = p.locator(".qui-joue button");
+  await capture(p, "envie-qui-" + largeur);
+  const n = await choix.count();
+  await choix.filter({ hasText: "Kenzo" }).first().click();
+  await p.waitForFunction(() => document.querySelector(".erreur-envie").textContent);
+  const refus = await p.evaluate(() => ({ ouverte: document.querySelector("#fenetre").open, texte: document.querySelector(".erreur-envie").textContent }));
+  await choix.filter({ hasText: "Mae" }).first().click();
+  await p.waitForFunction(() => document.querySelector("#veuxJouer").disabled);
+  await p.waitForTimeout(400);
+  await capture(p, "envie-dit-" + largeur);
+  const r = await p.evaluate(() => ({ ouverte: document.querySelector("#fenetre").open, fil: document.querySelector("#fil").textContent, deborde: document.documentElement.scrollWidth > innerWidth }));
+  verifie("je veux jouer (" + largeur + " px) : on choisit sa tête, les potes le voient",
+    n === 12 && refus.ouverte && /pas encore vu/.test(refus.texte) && !r.ouverte && /Mae veut jouer/.test(r.fil) && etat.envie.id === "eteint" && etat.envie.pseudo === "Mae" && !r.deborde && !p.erreurs.length, { n, refus, r, envie: etat.envie, erreurs: p.erreurs });
+  await fermer(p);
+}
+{
+  const p = await ouvrir("/test");
+  verifie("je veux jouer : pas de bouton quand quelqu'un héberge", await p.locator("#veuxJouer").isHidden());
+  await fermer(p);
+}
+
 // ---------- un sondage sans changement ne refait rien (plan 014) ----------
 for (const chemin of ["/test", "/pal"]) {
   const p = await ouvrir(chemin);

@@ -1,13 +1,13 @@
 // Banc de l'interface de l'appli (app/ui/index.html) dans Chromium, avec l'hôte factice
 // (app/src/navigateur) : aucun réseau hors de cette machine, rien n'est lancé. La page du site
 // que l'appli affiche à la place de son écran est une fausse page d'une ligne, fabriquée ici.
-// Prérequis : Playwright et son Chromium (pas dans le dépôt). Usage : node banc-interface.mjs <dépôt>
+// Prérequis : Playwright et son Chromium (pas dans le dépôt). Usage : node banc-interface.mjs <dépôt> [captures]
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 const { chromium } = createRequire(import.meta.url)("playwright");
 
-const depot = process.argv[2];
+const depot = process.argv[2], captures = process.argv[3] || null;   // dossier de captures, facultatif
 const port = 8100 + Math.floor(Math.random() * 800);
 const serveur = spawn(process.execPath, [depot + "/app/src/navigateur/servir.mjs", String(port)], { stdio: ["ignore", "pipe", "inherit"] });
 await new Promise((ok) => serveur.stdout.once("data", ok));
@@ -464,6 +464,43 @@ try {
     await attendre(page, '#cadre[data-jeu="sotf"]');
     e = await ecran(page);
     verifier("page du site : Sons of the Forest n'en a pas, l'écran de l'appli reste", e.integre === null && e.appli === "visible" && e.adresse === null, JSON.stringify(e));
+    await page.close();
+  }
+  // ---- Sans VPS : la box fermée se voit avant d'héberger ----
+  {
+    const cas = [["upnp", "free", /Freebox/], ["upnp", "orange", /Livebox/], ["port", "bouygues", /25602/], ["ferme", "sfr", /box SFR/], ["ip", "free", /full-stack/],
+      ["ip", "orange", /IPv4 dédiée/], ["mobile", "free-mobile", /4G/], ["vpn", "", /VPN/], ["parefeu", "", /Windows/], ["ipv6", "free", /IPv6/], ["upnp", "", /ta box/]];
+    for (const [c, fai, texte] of cas) {
+      const page = await ouvrir("?s=test&e=libre&box=" + c + (fai ? "&fai=" + fai : ""), 760, 700);
+      await page.click("#btnPrincipal");
+      await page.waitForSelector("#fenBox:not([hidden])");
+      await page.waitForTimeout(250);
+      if (captures) await page.screenshot({ path: captures + "/box-" + c + "-" + (fai || "inconnu") + ".png" });
+      const v = await page.evaluate(() => ({ texte: document.querySelector("#fenBox").innerText, casse: [...document.querySelectorAll("#fenBox img")].filter((i) => !i.naturalWidth).length,
+        inerte: document.getElementById("cadre").inert, deborde: document.querySelector("#fenBox .dialog").scrollWidth > document.querySelector("#fenBox .dialog").clientWidth }));
+      verifier("box " + c + " " + (fai || "inconnue") + " : le réglage est dit, logos présents", texte.test(v.texte) && !v.casse && v.inerte && !v.deborde && !/undefined|null/.test(v.texte), JSON.stringify(v));
+      await page.close();
+    }
+    let page = await ouvrir("?s=test&e=libre&box=upnp&fai=free", 420, 760);
+    await page.click("#btnPrincipal");
+    await page.waitForFunction(() => /Vérification/.test(document.getElementById("btnTexte").textContent) && document.getElementById("btnPrincipal").disabled);
+    await page.waitForSelector("#fenBox:not([hidden])");
+    await page.click("#fenBox summary");
+    await memeEtat(page);
+    verifier("box : un état identique ne replie pas « à la main »", await page.evaluate(() => document.querySelector("#fenBox details").open));
+    if (captures) await page.screenshot({ path: captures + "/box-etroit.png" });
+    await page.click('[data-box="ouvrir"]');
+    await page.waitForFunction(() => /C’est réglé/.test(document.querySelector("#fenBox").textContent), null, { timeout: 6000 });
+    if (captures) await page.screenshot({ path: captures + "/box-regle.png" });
+    await page.waitForFunction(() => document.getElementById("fenBox").hidden && window.hoteFactice.mode() === "moi", null, { timeout: 6000 }).catch(() => {});
+    verifier("box réglée : la fenêtre le dit, puis le serveur part", await page.evaluate(() => document.getElementById("fenBox").hidden && window.hoteFactice.mode() === "moi"));
+    await page.close();
+    page = await ouvrir("?s=test&e=libre&box=ipv6&fai=free");
+    await page.click("#btnPrincipal");
+    await page.waitForSelector("#fenBox:not([hidden])");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector("#fenBox", { state: "hidden" });
+    verifier("box : Échap annule, rien n'est lancé", (await actions(page, "boxAnnuler")).length === 1 && await page.evaluate(() => window.hoteFactice.mode() === "libre" && !document.getElementById("btnPrincipal").disabled));
     await page.close();
   }
 } finally {

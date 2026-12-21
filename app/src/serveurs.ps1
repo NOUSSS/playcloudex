@@ -32,13 +32,17 @@
 #   serveurs.ps1 -Id survie2 -Relais e1     le serveur passe par l'emplacement e1 du relais au lieu
 #       de playit (-SansRelais : plus de relais) ; -SousDomaine survie2 lui donne
 #       survie2.<domaine>, que l'appli tient à jour à chaque hébergement (comme -Dns).
+#   serveurs.ps1 -CouperRelais              plus de VPS : chaque hôte reçoit les joueurs chez lui.
+#       Refait le DNS de tous les serveurs ; personne ne doit héberger, et tous les PC doivent avoir
+#       une appli qui essaie la box (Direct.cs). -RemettreRelais revient au relais, gardé dans le registre.
 # Ce qui n'est pas donné ne change pas. -Url et -Admin : un autre Worker (tests) ; par
 # défaut, l'adresse de app\connexion.txt et la clé d'admin de app\src\cle-admin.txt.
 param([string]$Id, [string]$Nom, [string]$Java, [string]$Bedrock, [string]$PortBedrock,
       [string]$PlayitJava, [string]$PlayitBedrock, [string]$Playit, [switch]$SansPlayit,
       [switch]$NouveauCode, [switch]$Reparer, [switch]$Dns, [switch]$RetirerAdresse, [switch]$Supprimer, [switch]$Restaurer,
       [int]$MaxAdresses, [ValidateSet('minecraft', 'sotf')][string]$Jeu, [string]$Url, [string]$Admin,
-      [string]$Relais, [switch]$SansRelais, [string]$SousDomaine, [string]$ConfigRelais)
+      [string]$Relais, [switch]$SansRelais, [string]$SousDomaine, [string]$ConfigRelais,
+      [switch]$CouperRelais, [switch]$RemettreRelais)
 $ErrorActionPreference = 'Stop'
 $ici = Split-Path -Parent $MyInvocation.MyCommand.Path
 $racine = (Resolve-Path (Join-Path $ici '..\..')).Path
@@ -81,6 +85,23 @@ if ($ConfigRelais) {
         throw "Réglage du relais refusé : $detail"
     }
     Write-Host ("Relais : {0} emplacement(s)." -f $r.relais)
+    return
+}
+if ($CouperRelais -or $RemettreRelais) {
+    $json = ConvertTo-Json -InputObject @{ sansVps = [bool]$CouperRelais }
+    $r = Invoke-RestMethod -Method Post -Uri "$Url/admin/reglages" -Headers $entetes `
+        -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($json))
+    if ($r.sansVps -ne [bool]$CouperRelais) { throw 'Le Worker en ligne ne connaît pas ce réglage : le redéployer d''abord.' }
+    foreach ($p in @($registre.serveurs.PSObject.Properties | Where-Object { $_.Value.relais })) {
+        $json = ConvertTo-Json -InputObject @{ id = $p.Name }
+        try {
+            $d = Invoke-RestMethod -Method Post -Uri "$Url/admin/dns" -Headers $entetes `
+                -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($json))
+            if ($d.ok -eq $false) { throw ("{0} {1}" -f $d.erreur, $d.detail) }
+            Write-Host ("{0} : adresse refaite." -f $p.Name)
+        } catch { Write-Warning ("{0} : adresse pas refaite ({1}). À relancer : serveurs.ps1 -Id {0} -Dns" -f $p.Name, $_) }
+    }
+    Write-Host $(if ($r.sansVps) { 'Relais coupé : chaque hôte reçoit les joueurs chez lui.' } else { 'Relais remis.' })
     return
 }
 if ($MaxAdresses) {

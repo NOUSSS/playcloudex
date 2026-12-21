@@ -364,7 +364,7 @@ async function envie(req, env, url) {
     if (!success) return json({ ok: false, erreur: "trop" }, 429);
   }
   const corps = await req.json().catch(() => null);
-  if (!corps || !ID.test(corps.id || "") || !/^[A-Za-z0-9_]{1,16}$/.test(corps.pseudo || "")) return json({ ok: false, erreur: "pseudo" }, 400);
+  if (!corps || !ID.test(corps.id || "") || !/^\.?[A-Za-z0-9_]{1,16}$/.test(corps.pseudo || "")) return json({ ok: false, erreur: "pseudo" }, 400);
   try {
     const r = await env.JEU.fetch(new Request("https://survie-gifi/site/envie", { method: "POST",
       headers: { "x-site-cle": env.CLE_SITE, "x-ip-visiteur": ipVisiteur(req), "content-type": "application/json" }, body: JSON.stringify({ id: corps.id, pseudo: corps.pseudo }) }));

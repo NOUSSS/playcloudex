@@ -59,6 +59,9 @@ code qui le porte ; l'usage par l'admin dans `LISEZ-MOI-admin.txt`.
 - L'admin fait passer l'agent playit d'un serveur à un autre (« Lui donner une adresse », « Retirer
   l'adresse ») ; la clé libérée attend dans `registre.adressesLibres`, aucune n'est effacée.
 - Le relais lui-même : `relais/AGENTS.md`.
+- Sans VPS (`InfosServeur.SansVps`, `Direct.cs`) : aucun relais ni tunnel en secours (choix de nouss),
+  la box est donc essayée avant de lancer. Paper garde son port 25005 : des hôtes ont enregistré
+  `localhost:25005` dans leur jeu.
 
 ## Interface
 

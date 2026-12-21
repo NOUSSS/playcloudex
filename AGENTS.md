@@ -17,6 +17,7 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 - `app/src/` : sources de l'appli (C#), jamais envoyées aux joueurs. `Cloudex.cs` (fenêtre, états,
   lancement des serveurs), `Nuage.cs` (Worker, synchro, mise à jour), `Creation.cs`, `Palworld.cs`,
   `Sotf.cs`, `Consoles.cs`, `Sauvegardes.cs`, `Serveurs.cs`, `Box.cs` (ports de la box),
+  `Direct.cs` (sans VPS : essai de la box),
   `Compte.cs` (Mon compte : phrase du MCP).
 - `app/src/worker/` : Worker `survie-gifi` et son Durable Object `Coordinateur` (un par serveur).
 - `app/src/relais/` : ce qui tourne sur le VPS du relais (aiguilleur Java, Caddy).

@@ -193,6 +193,7 @@ namespace SurvieGifi
             if (externe <= 0) { PasserBox(suite); return; }
             boxSuite = suite;
             box = new Dictionary<string, object> { { "etat", "essai" } };
+            if (directEtape != null) directEtape = "port";
             EnvoyerEtat();
             DateTime debut = DateTime.Now;
             bool montree = false;
@@ -238,15 +239,23 @@ namespace SurvieGifi
                 boxPage = c == null ? null : EssaiBox.Page(cas, c.Fai, c.Passerelle);
                 box = new Dictionary<string, object> {
                     { "etat", "bloque" }, { "cas", cas }, { "fai", c == null ? null : c.Fai }, { "page", boxPage != null },
-                    { "externe", externe }, { "interne", interne }, { "proto", pal ? "UDP" : "TCP" }, { "ip", LocaleOuNull() } };
+                    { "externe", externe }, { "interne", interne }, { "proto", pal ? "TCP et UDP" : "TCP" }, { "ip", LocaleOuNull() } };
                 directEtape = null;
                 if (!montree) Journal("[Appli] Tes potes ne pourraient pas entrer (" + cas + ") : serveur pas lancé.");
                 montree = true;
                 EnvoyerEtat();
-                if (!EssaiBox.SeRegle(cas) || (DateTime.Now - debut).TotalMinutes > 20) return;   // la fenêtre reste
+                if (!EssaiBox.SeRegle(cas)) return;   // la fenêtre reste
+                if ((DateTime.Now - debut).TotalMinutes > 20) { box["fini"] = true; EnvoyerEtat(); return; }
                 await Task.Delay(SecondesEntreEssais * 1000);
                 if (n != boxEssai) return;
             }
+        }
+
+        // Pour la page : « reglage » pendant que Windows demande son accord (cas parefeu).
+        Dictionary<string, object> BoxPourPage()
+        {
+            if (box != null) box["reglage"] = reglageDirectEnCours;
+            return box;
         }
 
         static string LocaleOuNull()
@@ -336,7 +345,7 @@ namespace SurvieGifi
             Func<bool> fini = () => serveur != p || jeton != j;
             directEtat = directEtat == "actif" ? "actif" : "essai";
             directRaison = null;
-            if (directEtape != null) directEtape = "port";
+            if (directEtape != null) directEtape = "verif";
             EnvoyerEtat();
             try
             {
@@ -353,7 +362,6 @@ namespace SurvieGifi
                     if (!pal) await OuvrirEnPlus(o, interne, ipLocale, fini);
                     if (fini()) { FermerDirect(); return; }
                 }
-                if (directEtape != null) { directEtape = "verif"; EnvoyerEtat(); }
                 var corps = new Dictionary<string, object> { { "jeton", j }, { "port", externe }, { "udp", pal }, { "port25565", direct25565 != null } };
                 if (o != null) corps["ip"] = o.IpExterne;
                 if (boxIp6 != null) corps["ip6"] = boxIp6;
