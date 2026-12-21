@@ -318,6 +318,7 @@ async function rpc(methode, params, { entetes = {}, jeton = ACCES } = {}) {
 }
 r = await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "banc", version: "1" } });
 verifie("initialize (2025-06-18) : version rendue, outils, instructions", r.statut === 200 && r.j.result.protocolVersion === "2025-06-18" && r.j.result.capabilities.tools && /Cloudex/.test(r.j.result.instructions), r.j);
+const iconeAnnoncee = r.j && r.j.result && r.j.result.serverInfo.icons && r.j.result.serverInfo.icons[0];
 r = await rpc("initialize", { protocolVersion: "2024-01-01" });
 verifie("initialize d'une version inconnue : la plus récente avec initialize", r.j.result.protocolVersion === "2025-11-25", r.j);
 r = await appel("/mcp", { methode: "POST", entetes: { Authorization: "Bearer " + ACCES }, corps: { jsonrpc: "2.0", method: "notifications/initialized" } });
@@ -506,6 +507,12 @@ verifie("accueil : adresse MCP", r.statut === 200 && r.texte.includes(O + "/mcp"
 r = await W.fetch(new Request(O + "/jeux/minecraft.png"), env, {});
 const png = Buffer.from(await r.arrayBuffer());
 verifie("logo Minecraft servi", r.status === 200 && r.headers.get("Content-Type") === "image/png" && png.subarray(1, 4).toString() === "PNG", r.status);
+r = await W.fetch(new Request(iconeAnnoncee ? iconeAnnoncee.src : O + "/rien"), env, {});
+const icone = Buffer.from(await r.arrayBuffer());
+const fav = await W.fetch(new Request(O + "/favicon.ico"), env, {});
+const ico = Buffer.from(await fav.arrayBuffer());
+verifie("icône de Cloudex : annoncée dans serverInfo et servie à tous (PNG, favicon.ico)", r.status === 200 && icone.subarray(1, 4).toString() === "PNG" && r.headers.get("Cross-Origin-Resource-Policy") === "cross-origin"
+  && fav.status === 200 && fav.headers.get("Content-Type") === "image/x-icon" && ico.readUInt16LE(2) === 1 && ico.readUInt16LE(4) === 3, [iconeAnnoncee, r.status, fav.status]);
 const tout = JSON.stringify([...stock]);
 verifie("Gardien : ni phrase, ni code, ni jeton en clair", ![phrase, sansAccent(phrase), "ABCDEFGHJKLM", "NOUVEAUCODE1", jetons.access_token, jetons.refresh_token, code].some((x) => tout.includes(x)), "");
 
