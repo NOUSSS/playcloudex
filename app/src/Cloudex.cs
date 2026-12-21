@@ -789,18 +789,34 @@ namespace SurvieGifi
             return "'" + Regex.Replace(t, "['\u2018\u2019\u201A\u201B]", m => m.Value + m.Value) + "'";
         }
 
-        // null : fait. Sinon ce qu'il faut dire au joueur.
-        public static string Antivirus()
+        // Morceau de script PowerShell (droits d'admin) : exception de l'antivirus de Windows pour le
+        // dossier de Cloudex ($av = 4 si Windows la refuse) et règle sortante du pare-feu pour rathole et
+        // playitd. Joué par « Corriger », et d'office avec l'accord de Windows du premier « Héberger »
+        // (nouss, 20/12/2026 : que ça se règle tout seul, avant que l'antivirus ne bloque l'adresse).
+        public static string Script()
         {
             Func<string, string> q = Guillemets;
-            string script =
-                "$ErrorActionPreference='Stop'\n" +
-                "try { Add-MpPreference -ExclusionPath " + q(Dossier()) + " } catch { exit 3 }\n" +
+            return
+                "$av = 0\n" +
+                "try { Add-MpPreference -ExclusionPath " + q(Dossier()) + " } catch { $av = 4 }\n" +
                 "foreach ($e in @(" + q(Chemins.Rathole) + "," + q(Chemins.Playitd) + ")) {\n" +
                 "  $n = 'Cloudex ' + [IO.Path]::GetFileName($e)\n" +
                 "  try { Get-NetFirewallRule -DisplayName $n -ErrorAction SilentlyContinue | Remove-NetFirewallRule;" +
                 " New-NetFirewallRule -DisplayName $n -Direction Outbound -Program $e -Action Allow | Out-Null } catch { }\n" +
-                "}\nexit 0\n";
+                "}\n";
+        }
+
+        // Marque : plus reproposé ensuite (ni « Corriger », ni l'accord d'office au premier « Héberger »).
+        public static void Noter(string quoi)
+        {
+            try { File.WriteAllText(Fait, DateTime.Now.ToString("yyyy-MM-dd HH:mm") + " : " + quoi + "\r\n"); }
+            catch { }
+        }
+
+        // null : fait. Sinon ce qu'il faut dire au joueur.
+        public static string Antivirus()
+        {
+            string script = "$ErrorActionPreference='Stop'\n" + Script() + "exit $av\n";
             var infos = new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand " +
                 Convert.ToBase64String(Encoding.Unicode.GetBytes(script)))
             {
@@ -812,7 +828,7 @@ namespace SurvieGifi
                 {
                     if (p == null) return "Windows n'a pas lancé la correction.";
                     if (!p.WaitForExit(60000)) return "La correction n'a pas répondu à temps.";
-                    if (p.ExitCode == 3) return "Windows a refusé l'exception (antivirus de Windows coupé ou géré par une autre protection).";
+                    if (p.ExitCode == 4) return "Windows a refusé l'exception (antivirus de Windows coupé ou géré par une autre protection).";
                     if (p.ExitCode != 0) return "La correction a échoué (code " + p.ExitCode + ").";
                 }
             }
@@ -821,8 +837,7 @@ namespace SurvieGifi
                 return ex.NativeErrorCode == 1223 ? "Tu as refusé l'accord de Windows : rien n'a changé." : "La correction n'a pas pu se lancer : " + ex.Message;
             }
             catch (Exception ex) { return "La correction n'a pas pu se lancer : " + ex.Message; }
-            try { File.WriteAllText(Fait, DateTime.Now.ToString("yyyy-MM-dd HH:mm") + " : exception ajoutée pour " + Dossier() + "\r\n"); }
-            catch { }
+            Noter("exception ajoutée pour " + Dossier());
             return null;
         }
     }
@@ -912,9 +927,10 @@ namespace SurvieGifi
         }
 
         // Règle entrante pour Java (fenêtre d'accord de Windows). null : fait ; sinon ce qu'il faut dire.
+        // Le même accord pose l'exception de l'antivirus (Corrections.Script) : un seul « Oui ».
         public static string OuvrirParefeu()
         {
-            var script = new StringBuilder("$ErrorActionPreference='Stop'\ntry {");
+            var script = new StringBuilder("$ErrorActionPreference='Stop'\n" + Corrections.Script() + "try {");
             // Les règles « Bloquer » que Windows pose quand on ferme sa propre fenêtre d'accès sans
             // autoriser l'emportent sur toute règle « Autoriser » : on les retire pour ces programmes-là.
             foreach (var r in Regles())
@@ -923,7 +939,7 @@ namespace SurvieGifi
                       .Append(" Get-NetFirewallRule -DisplayName " + Corrections.Guillemets(r[0]) + " -ErrorAction SilentlyContinue | Remove-NetFirewallRule;")
                       .Append(" New-NetFirewallRule -DisplayName " + Corrections.Guillemets(r[0]) + " -Direction Inbound -Program " + Corrections.Guillemets(r[1]) +
                               " -Action Allow -Profile Any | Out-Null;");
-            script.Append(" } catch { exit 3 }\nexit 0\n");
+            script.Append(" } catch { exit 3 }\nexit $av\n");
             var infos = new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand " +
                 Convert.ToBase64String(Encoding.Unicode.GetBytes(script.ToString())))
             {
@@ -935,7 +951,10 @@ namespace SurvieGifi
                 {
                     if (p == null) return "Windows n'a pas lancé le réglage.";
                     if (!p.WaitForExit(60000)) return "Le réglage n'a pas répondu à temps.";
-                    if (p.ExitCode != 0) return "Windows a refusé la règle du pare-feu (code " + p.ExitCode + ").";
+                    // 4 : pare-feu réglé, exception de l'antivirus refusée (autre antivirus) : pas redemandée.
+                    if (p.ExitCode == 4) Corrections.Noter("exception refusée par Windows (autre antivirus ?)");
+                    else if (p.ExitCode != 0) return "Windows a refusé la règle du pare-feu (code " + p.ExitCode + ").";
+                    else Corrections.Noter("exception ajoutée avec l'accord du premier hébergement");
                 }
             }
             catch (System.ComponentModel.Win32Exception ex)
@@ -3451,6 +3470,9 @@ namespace SurvieGifi
             // Diagnostic de l'adresse : les autres PC et la page du serveur disent pourquoi c'est injoignable.
             if (souciAdresse != null)
                 corps["souci"] = new Dictionary<string, object> { { "code", souciAdresse.Code }, { "texte", DiagnosticAdresse.PourLesAutres[souciAdresse.Code] } };
+            // Exe de l'adresse retiré ou refusé par l'antivirus : personne n'entre non plus (tuile « Bloqué »).
+            else if (erreurAntivirus && etat == Etat.EnLigne && directEtat != "actif")
+                corps["souci"] = new Dictionary<string, object> { { "code", "exe" }, { "texte", DiagnosticAdresse.PourLesAutres["exe"] } };
             try
             {
                 var r = await Task.Run(() => Nuage.Appeler("POST", "/signal", corps, null, null, 15000));
@@ -6978,7 +7000,8 @@ namespace SurvieGifi
                 Task.Run(() => { bool o = ConnexionDirecte.ParefeuPret(pal); Ui(() => { if (pal) parefeuPal = o; else parefeuJava = o; if (!o) EnvoyerEtat(); }); });
                 return false;
             }
-            return connu == false;
+            // Exception de l'antivirus pas encore posée : le même accord de Windows la pose.
+            return connu == false || !File.Exists(Corrections.Fait);
         }
 
         // Premier « Héberger » avec la connexion directe possible : fenêtre d'accord de Windows, puis

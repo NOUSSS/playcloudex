@@ -844,7 +844,11 @@ function etatRelais(v) {
   const h = v.hebergeur;
   if (!h) return v.reserve ? "passage" : "libre";
   if (h.passage && h.passage.candidat) return "passage";
+  // Plus de signal de l'hôte (courant, plantage) : le cloud libère au bout de 3 min.
+  if (Number.isFinite(h.signal) && v.maintenant - h.signal > HOTE_MUET) return "muet";
   if (h.etat === "arret" || h.etat === "envoi") return "arret";
+  // Lancé, mais l'appli de l'hôte a vu que personne ne peut entrer (antivirus, pare-feu, box…).
+  if (h.etat === "enligne" && h.souci && h.souci.code) return "bloque";
   if (h.etat === "enligne") return "enligne";
   return "preparation";
 }
@@ -870,7 +874,12 @@ async function routesRelais(req, env, url) {
     return json(await r.json(), r.status);
   }
   const v = await (await stub.fetch(new Request("https://coordinateur/etat", { headers: { "x-salon": trouve.id } }))).json();
-  return json({ nom: trouve.s.nom, etat: etatRelais(v) });
+  // L'hôte et la cause d'un blocage : la liste des serveurs de Minecraft dit à qui s'adresser
+  // (nouss, 20/12/2026 : les potes ne lisent que Minecraft).
+  const h = v.hebergeur;
+  // Serveur privé : son hôte n'est dit nulle part sans code (route ouverte à tous).
+  return json({ nom: trouve.s.nom, etat: etatRelais(v), hote: h && !trouve.s.prive ? texteCourt(h.pseudo, 40) : null,
+    souci: h && h.souci ? texteCourt(h.souci.code, 20) : null });
 }
 
 // Qui peut entrer : seul le VPS du relais demande (son IP, vue par Cloudflare).

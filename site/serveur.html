@@ -39,6 +39,7 @@
     --ruban: #121110;
     --ok: #6cc28a;
     --attente: #f0b43c;
+    --erreur: #ff7b6b;
     --dymo: "Archivo", "Segoe UI", sans-serif;
     --police: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
     --pixel: "Pixelify Sans", "Segoe UI", sans-serif;
@@ -98,6 +99,7 @@
   .ap-bandeaux { display: flex; flex-wrap: wrap; gap: 12px; }
   .ap-bandeau { flex: 1 1 420px; max-width: 640px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 10px 14px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; }
   .ap-bandeau.demande { border-color: var(--cle); }
+  .ap-bandeau.bloque { border-color: var(--erreur); background: color-mix(in srgb, var(--erreur) 10%, var(--tableau)); }
   .ap-bandeau img { width: 32px; height: 32px; flex: none; border-radius: 2px; image-rendering: pixelated; background: var(--puits); }
   .ap-bandeau p { flex: 1 1 220px; font-weight: 500; overflow-wrap: anywhere; }
   .ap-bandeau p b { font-weight: 700; }
@@ -546,6 +548,9 @@
   .tuile.etat .chiffre { color: var(--texte-2); }
   .tuile.etat[data-mode="on"] .chiffre { color: #5cc48a; }
   .tuile.etat[data-mode="move"] .chiffre { color: var(--attente); }
+  /* Bloqué (20/12/2026) : lancé, mais l'adresse ne laisse entrer personne. */
+  .tuile.etat[data-mode="bloque"] { --t: var(--erreur); }
+  .tuile.etat[data-mode="bloque"] .chiffre { color: var(--erreur); }
   .tuile.etat svg.fond { opacity: .22; }
   /* Démarrage, arrêt, envoi… : la clé respire et une barre court au pied de la tuile (avec le
      pourcentage quand il est connu, sinon un trait qui va et vient). */
@@ -1323,13 +1328,15 @@
   // État du serveur, en clair : éteint (off), en ligne (on) ou en train de changer (move), et chez qui.
   function allure() {
     const h = d.hebergeur;
+    // Ce PC héberge mais l'adresse est bloquée (antivirus, pare-feu, box) : personne d'autre n'entre.
+    if (localAppli && localAppli.bloque) return { mode: "bloque", mot: "Bloqué", qui: null, sous: "chez toi · personne ne peut entrer" };
     if (localAppli) return { mode: localAppli.bouge && localAppli.cle !== "enligne" ? "move" : "on", mot: localAppli.cle ? motEtat(localAppli.cle) : localAppli.bouge ? "Démarre" : "En ligne", qui: null, sous: "chez toi" + (localAppli.sous ? " · " + localAppli.sous : "") };
     if (h) {
       if (h.passage && h.passage.candidat) return { mode: "move", mot: "Change d’hôte", qui: h.pseudo, sous: "vers " + h.passage.candidat };
       // Plus de nouvelles de l'hôte depuis 1 min (coupure, plantage) : le cloud libère au bout de 3.
       if (h.muet) return { mode: "off", mot: "Ne répond plus", qui: h.pseudo, sous: "" };
       // Lancé, mais l'appli de l'hôte a trouvé pourquoi personne ne le joint (diagnostic de l'adresse).
-      if (h.etat === "enligne" && h.souci && h.souci.texte) return { mode: "move", mot: "Bloqué", qui: h.pseudo, sous: h.souci.texte };
+      if (h.etat === "enligne" && h.souci && h.souci.texte) return { mode: "bloque", mot: "Bloqué", qui: h.pseudo, sous: h.souci.texte };
       if (h.etat === "enligne") return { mode: "on", mot: "En ligne", qui: h.pseudo, sous: "depuis " + duree(d.maintenant - h.depuis) };
       const mot = motEtat(h.etat);
       const av = h.avancement;
@@ -3437,7 +3444,7 @@
       localAppli = ici ? { pseudo: m.pseudo, sous: m.prog && m.prog.texte
           ? m.prog.texte.replace(/[….\s]+$/, "").replace(/^./, (c) => c.toLowerCase()) + (m.prog.part ? " · " + Math.round(m.prog.part) + " %" : "")
           : (m.etat || "").replace(/^./, (c) => c.toLowerCase()),
-        cle: m.cle || "", bouge: !!m.prog || !/^en ligne/i.test(m.etat || ""), avancement: m.prog ? { part: m.prog.part } : null } : null;
+        cle: m.cle || "", bloque: !!m.bloque, bouge: !m.bloque && (!!m.prog || !/^en ligne/i.test(m.etat || "")), avancement: m.prog ? { part: m.prog.part } : null } : null;
       if (d) dessinerEtat();
       if (teinteAvant !== null && (teinteAvant !== m.teinte || (!ici && m.etat !== vuEtat))) rafraichir();
       teinteAvant = m.teinte; vuEtat = m.etat;

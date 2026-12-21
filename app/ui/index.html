@@ -348,6 +348,15 @@
   .alerte::before { content: ""; width: 8px; height: 8px; margin-top: 12px; flex: none; border-radius: 50%; background: var(--attente); }
   .alerte.ok::before { background: var(--ok); }
   .alerte.info::before { background: var(--texte-2); }
+  /* Adresse bloquée : le serveur tourne mais personne n'entre (rouge, comme la tuile « Bloqué »). */
+  .alerte.bloque { border-color: var(--erreur); background: color-mix(in srgb, var(--erreur) 10%, var(--tableau)); }
+  .alerte.bloque::before { background: var(--erreur); }
+  .titre-bloque { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; color: var(--erreur); }
+  .titre-bloque h3 { margin: 0 !important; color: var(--texte); }
+  #fenAdresse .dialog { border: 2px solid var(--erreur); }
+  #adresseTexte { margin-bottom: 8px; overflow-wrap: anywhere; }
+  #adresseNote { margin-bottom: 16px; }
+  #adresseNote:empty { display: none; }
   .alerte p { flex: 1 1 240px; margin: 6px 0; overflow-wrap: anywhere; }
   .alerte .boutons { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; }
   /* Qui peut entrer : une demande, avec la tête du joueur ; la liste dans « Gérer le serveur ». */
@@ -696,6 +705,7 @@
     <symbol id="i-chevron" viewBox="0 0 12 12"><path fill="none" stroke="currentColor" stroke-width="1.5" d="M4.5 2.5 8 6l-3.5 3.5"/></symbol>
     <symbol id="i-sortie" viewBox="0 0 12 12"><path fill="none" stroke="currentColor" stroke-width="2" d="M4.5 2.5h5v5M9.5 2.5 3 9"/></symbol>
     <symbol id="i-reglages" viewBox="0 0 20 20"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h9M16 6h1M3 14h1M8 14h9"/><circle cx="14" cy="6" r="2"/><circle cx="6" cy="14" r="2"/></g></symbol>
+    <symbol id="i-bloque" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="m5.8 5.8 12.4 12.4"/></g></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
     <!-- Sons of the Forest : sapins dans la brume (vignette du jeu). -->
     <linearGradient id="ciel-foret" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5d6d72"/><stop offset=".8" stop-color="#1a2124"/></linearGradient>
@@ -994,6 +1004,17 @@
     <input class="champ" id="modalChamp" hidden maxlength="16" spellcheck="false" autocomplete="off">
     <p class="aide" id="modalAide" hidden></p>
     <div class="row" id="modalBoutons"></div>
+  </div>
+</div>
+
+<!-- Adresse bloquée pendant l'hébergement (antivirus, pare-feu, box) : au milieu de l'écran, une fois
+     par souci ; le bandeau rouge reste ensuite tant que ce n'est pas réglé. -->
+<div class="modal" id="fenAdresse" hidden>
+  <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="adresseTitre" aria-describedby="adresseTexte" tabindex="-1">
+    <div class="titre-bloque"><svg width="22" height="22"><use href="#i-bloque"/></svg><h3 id="adresseTitre">Tes potes ne peuvent pas entrer</h3></div>
+    <p id="adresseTexte"></p>
+    <p class="note" id="adresseNote"></p>
+    <div class="row" id="adresseBoutons"></div>
   </div>
 </div>
 
@@ -1795,6 +1816,37 @@
   }
   $("directFermer").addEventListener("click", () => couche("fenDirect", false));
 
+  // Adresse bloquée pendant que ce PC héberge : le serveur tourne mais personne d'autre n'entre
+  // (nouss, 20/12/2026 : « En ligne » faisait croire que tout allait bien). Fenêtre au milieu de
+  // l'écran une fois par souci, bandeau rouge et tuile « Bloqué » tant que ce n'est pas réglé.
+  // Connexion directe active : le relais n'est qu'un secours, les potes entrent par la box.
+  const adresseBloquee = (e) => e.mode === "moi" && e.etat === "enligne" && !!(e.souciAdresse || e.erreurAdresse)
+    && !(e.direct && e.direct.etat === "actif");
+  let souciVu = false, boutonsAdresse = null;
+  function afficherFenAdresse(e, corriger) {
+    const sa = e.souciAdresse;
+    // Une fois par blocage (l'erreur brute puis le diagnostic qui la suit ne la rouvrent pas).
+    if (!adresseBloquee(e)) { souciVu = false; if (!$("fenAdresse").hidden) couche("fenAdresse", false); return; }
+    if (!souciVu && $("modal").hidden && $("creation").hidden) { souciVu = true; boutonsAdresse = null; couche("fenAdresse", true); $("fenAdresse").querySelector(".dialog").focus(); }
+    if ($("fenAdresse").hidden) return;
+    const antivirus = sa ? sa.corrigible : e.erreurAntivirus;
+    $("adresseTexte").textContent = sa ? sa.probleme + " " + sa.raison
+      : antivirus ? "L’antivirus de Windows bloque ce qui relie ton PC à l’adresse du serveur. Le serveur tourne, mais personne d’autre ne peut le rejoindre."
+      : e.erreurAdresse;
+    $("adresseNote").textContent = antivirus ? "Cloudex règle ça tout seul : Windows te demandera juste ton accord." : sa ? "À faire : " + sa.solution : "";
+    // Boutons refaits seulement s'ils changent : un clic ne tombe pas sur un bouton remplacé.
+    const cleBoutons = antivirus ? "corriger" + !!e.correction : sa ? "reverifier" : "";
+    if (cleBoutons === boutonsAdresse) return;
+    boutonsAdresse = cleBoutons;
+    const boutons = [{ texte: "Plus tard", action: () => couche("fenAdresse", false) }];
+    if (antivirus) boutons.push(corriger);
+    else if (sa) boutons.push({ texte: "Revérifier", style: "vert", attente: true, action: () => envoyer({ action: "diagnostic" }) });
+    const zone = bandeau("", "", boutons).querySelector(".boutons");
+    const focus = $("adresseBoutons").contains(document.activeElement);
+    $("adresseBoutons").replaceChildren(...zone.children);
+    if (focus) $("adresseBoutons").lastElementChild.focus();
+  }
+
   let bandeauxAffiches = null;
   function afficherBandeaux(e) {
     const liste = [];
@@ -1809,9 +1861,15 @@
     // « Corriger » : l'appli règle elle-même ce qu'elle sait régler (exception de l'antivirus de Windows).
     const sa = e.souciAdresse;
     const corriger = { texte: "Corriger", style: "vert", enCours: !!e.correction, action: (b) => { charger(b, true); envoyer({ action: "corriger" }); } };
-    if (sa) liste.push(bandeau("", "<b>" + esc(sa.probleme) + "</b> " + esc(sa.raison) + " À faire : " + esc(sa.solution),
+    if (sa) liste.push(bandeau("bloque", "<b>" + esc(sa.probleme) + "</b> " + esc(sa.raison) + " À faire : " + esc(sa.solution),
       [{ texte: "Revérifier", attente: true, action: () => envoyer({ action: "diagnostic" }) }].concat(sa.corrigible ? [corriger] : [])));
-    else if (e.erreurAdresse) liste.push(bandeau("", esc(e.erreurAdresse), e.erreurAntivirus ? [corriger] : null));
+    else if (e.erreurAdresse) {
+      // Antivirus : en clair, le chemin dans Sécurité Windows reste dans la console.
+      const exe = e.erreurAntivirus && /bloque (\S+\.exe)/.exec(e.erreurAdresse);
+      liste.push(bandeau(adresseBloquee(e) ? "bloque" : "", exe ? "<b>Tes potes ne peuvent pas entrer :</b> l’antivirus de Windows bloque " + esc(exe[1]) + "." : esc(e.erreurAdresse),
+        e.erreurAntivirus ? [corriger] : null));
+    }
+    afficherFenAdresse(e, corriger);
     // Connexion directe (Minecraft, chez l'hôte) : tes potes arrivent sur ce PC sans détour quand la box
     // le permet. Il faut que Windows laisse entrer Minecraft : « Autoriser » (fenêtre d'accord de Windows).
     // Choix A de nouss (16/12/2026) : un bandeau seulement quand il faut agir, rien quand ça marche.
@@ -2035,13 +2093,14 @@
       cloudex: "etat", pseudo: e.pseudo || "",
       // État brut de ce PC, pour le mot de la tuile « Serveur » (un envoi en jeu n'est pas un démarrage).
       cle: e.mode !== "moi" ? "" : e.majPlugins ? "plugins" : e.reglages ? "reglages" : e.retour ? "retour" : e.etat || "",
+      bloque: adresseBloquee(e),
       etat: $("etatTexte").textContent + ($("blocDuree").hidden ? "" : $("blocDuree").textContent),
       detail: $("detail").textContent, teinte: e.mode === "moi" ? "moi" : e.mode === "autre" ? "autre" : "libre",
       boutons: ["btnLancerJeu", "btnPasser", "btnPrincipal"].filter((id) => visible($(id))).map(bouton),
       gerer: { cible: "btnGerer", texte: $("titreGerer").textContent, point: !$("pointGerer").hidden },
       bandeaux: [...$("bandeaux").querySelectorAll(".alerte")].map((a, i) => ({
         texte: a.querySelector("p").textContent, gras: (a.querySelector("p b") || {}).textContent || "",
-        sorte: a.classList.contains("demande") ? "demande" : a.classList.contains("ok") ? "ok" : a.classList.contains("info") ? "info" : "",
+        sorte: a.classList.contains("demande") ? "demande" : a.classList.contains("ok") ? "ok" : a.classList.contains("info") ? "info" : a.classList.contains("bloque") ? "bloque" : "",
         pseudo: a.dataset.pseudo || "",
         boutons: [...a.querySelectorAll(".boutons .bouton")].map((b, j) => ({ cible: "b" + i + "." + j, texte: b.textContent, principal: b.classList.contains("principal"), danger: b.classList.contains("danger"), charge: b.classList.contains("charge") })),
       })),
@@ -2394,7 +2453,7 @@
   // inerte (ni Tab ni Entrée n'y arrivent), et le focus revient d'où il était parti à la fermeture.
   const retours = {};   // couche → ce qui avait le focus à son ouverture
   function majCouches() {
-    const fenetre = !$("modal").hidden || !$("creation").hidden;
+    const fenetre = !$("modal").hidden || !$("creation").hidden || !$("fenAdresse").hidden;
     $("feuille").inert = fenetre;
     $("cadre").inert = $("accueil").inert = fenetre || !$("feuille").hidden;
   }
@@ -4256,6 +4315,7 @@
   document.addEventListener("keydown", (ev) => {
     if (ev.key !== "Escape") return;
     if (!$("modal").hidden) { if (modalEchap) fermerModal(); }
+    else if (!$("fenAdresse").hidden) couche("fenAdresse", false);
     else if (!$("creation").hidden) fermerCreation();
     else if (!$("feuille").hidden) choisirOnglet("serveur");
   });

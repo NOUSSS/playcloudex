@@ -46,8 +46,10 @@ const srv = http.createServer(async (req, res) => {
   const r = await W.fetch(new Request("https://banc" + req.url, { method: req.method, headers: h, body: req.method === "POST" ? Buffer.concat(morceaux) : undefined }), env, {});
   res.writeHead(r.status, { "content-type": "application/json" }); res.end(Buffer.from(await r.arrayBuffer()));
 }).listen(8787);
-// faux Paper : répond « BIENVENUE » à toute connexion
-net.createServer(c => c.once("data", () => c.end("BIENVENUE"))).listen(35602, "127.0.0.1");
+// faux Paper : répond « BIENVENUE » à toute connexion (paperMuet : referme sans rien dire, comme
+// rathole sans PC relié)
+let paperMuet = false;
+net.createServer(c => c.once("data", () => paperMuet ? c.destroy() : c.end("BIENVENUE"))).listen(35602, "127.0.0.1");
 const aig = spawn("node", [cheminAiguilleur], { env: { ...process.env, CLOUDEX_WORKER: "http://127.0.0.1:8787" }, stdio: ["ignore", "pipe", "pipe"] });
 let journalAig = ""; aig.stdout.on("data", d => journalAig += d); aig.stderr.on("data", d => journalAig += d);
 await new Promise(r => setTimeout(r, 800));
@@ -55,7 +57,7 @@ await new Promise(r => setTimeout(r, 800));
 const varInt = (n) => { const o = []; do { let b = n & 0x7f; n >>>= 7; if (n) b |= 0x80; o.push(b); } while (n); return Buffer.from(o); };
 const ch = (t) => { const b = Buffer.from(t); return Buffer.concat([varInt(b.length), b]); };
 const pq = (id, ...m) => { const c = Buffer.concat([varInt(id), ...m]); return Buffer.concat([varInt(c.length), c]); };
-function connecter(pseudo, { nom = "petit-bois.exemple.com", port = 25602, suivant = 2, ip = "127.0.0.1", depuis } = {}) {
+function connecter(pseudo, { nom = "petit-bois.exemple.com", port = 25602, suivant = 2, ip = "127.0.0.1", depuis, statut } = {}) {
   return new Promise((ok) => {
     const s = net.connect({ host: ip, port, ...(depuis ? { localAddress: depuis } : {}) });
     let tout = Buffer.alloc(0);
@@ -63,7 +65,7 @@ function connecter(pseudo, { nom = "petit-bois.exemple.com", port = 25602, suiva
     s.on("close", () => ok(tout.toString("utf8")));
     s.on("error", () => ok("ERREUR"));
     const hs = pq(0, varInt(774), ch(nom), Buffer.from([port >> 8, port & 255]), varInt(suivant));
-    s.write(suivant === 1 ? hs : Buffer.concat([hs, pq(0, ch(pseudo), Buffer.alloc(16))]));
+    s.write(suivant === 1 ? (statut ? Buffer.concat([hs, pq(0)]) : hs) : Buffer.concat([hs, pq(0, ch(pseudo), Buffer.alloc(16))]));
     setTimeout(() => s.end(), 3000);
   });
 }
@@ -322,6 +324,18 @@ verifie("/public/tuile dim=constructor : 400", r.statut === 400, r);
   async function synchroDnsParRoute() { await new Promise((ok) => setTimeout(ok, 0)); const x = await W.fetch(new Request("https://banc/admin/dns", { method: "POST", headers: { "x-admin": "admin-test", "content-type": "application/json" }, body: JSON.stringify({ id: "petit-bois" }) }), env, {}); return x.json(); }
   api.close();
   delete globalThis.connecterFactice;
+}
+// Adresse bloquée chez l'hôte (antivirus) : la liste des serveurs de Minecraft dit qui doit agir.
+{
+  const p = await appel("/prendre", { machine: "pc-hote", pseudo: "Ami" });
+  await appel("/signal", { jeton: p.j.jeton, etat: "enligne", joueurs: [], souci: { code: "exe", texte: "antivirus" } });
+  paperMuet = true;
+  t = await connecter("", { suivant: 1, statut: true });
+  verifie("bloqué chez l'hôte : la liste le dit, avec quoi faire", t.includes("Bloqué") && t.includes("Antivirus de Ami : voir Cloudex"), t);
+  t = await connecter("Ami");
+  verifie("bloqué chez l'hôte : la connexion explique", t.includes("l'antivirus de son PC bloque"), t);
+  paperMuet = false;
+  await appel("/liberer", { jeton: p.j.jeton });
 }
 // Routes du relais : seulement depuis le VPS
 ipVue = "1.2.3.4";
