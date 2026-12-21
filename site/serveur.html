@@ -87,7 +87,6 @@
   .ap-poste .bouton.occupe { opacity: .8; }
   .ap-gerer { position: relative; gap: 8px; padding: 0 12px; }
   .ap-gerer svg { flex: none; width: 18px; height: 18px; }
-  .ap-gerer .point { position: absolute; top: -5px; right: -5px; width: 12px; height: 12px; border-radius: 50%; background: var(--attente); border: 2px solid var(--puits); }
   .ap-haut { display: grid; gap: 12px; margin-bottom: 20px; }
   .ap-haut:empty { display: none; }
   /* Avancement (préparation, envoi) : une barre sur le filet du bas de la barre du haut, qui ne pousse
@@ -125,6 +124,9 @@
   .ap-gerer { flex: none; }
   /* Fenêtre étroite : le nom du serveur (déjà dans la bannière et le rail) laisse la place à l'état. */
   @media (max-width: 1050px) { .dans-appli .haut .dymo { display: none; } .dans-appli .onglets { margin-left: 0; } .dans-appli .onglets a { padding: 6px 8px; } }
+  /* Plus étroit encore, les onglets laissent la place aux boutons de l'appli : sinon Gérer, tout à
+     droite, sortait de la fenêtre. */
+  @media (max-width: 820px) { .dans-appli .onglets { display: none; } }
   /* Fiche d'un joueur ouverte dans l'appli : un bouton « ← nom du serveur » ramène à la page
      (choix de nouss, 13/12/2026), à la place du nom et des onglets. */
   .haut .ap-retour { display: none; }
@@ -3451,10 +3453,12 @@
       const gerer = el("button", { classe: "bouton ap-gerer", type: "button", title: m.gerer.texte });
       gerer.innerHTML = RIDEAU;
       gerer.append("Gérer");
-      if (m.gerer.point) gerer.append(el("span", { classe: "point" }));
       gerer.cible = m.gerer.cible;
       gerer.addEventListener("click", () => { if (performance.now() - (gerer.depuis || 0) >= GARDE_CLIC) clic(m.gerer.cible); });
-      poste.replaceChildren(gerer, ...m.boutons.map(bouton));
+      // Gérer tout à droite, à une place fixe : avant, il était à gauche des boutons et glissait
+      // quand « Envoi… » devenait « Héberger chez moi » (plus long), qui arrivait alors sous la
+      // souris de celui qui visait Gérer et relançait le serveur (21/12/2026).
+      poste.replaceChildren(...m.boutons.map(bouton), gerer);
       // Avancement (préparation, envoi) sur le filet de la barre du haut ; bandeaux (demandes
       // d'entrée, alertes) sous la bannière.
       avance.hidden = !m.prog;
