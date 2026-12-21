@@ -12,6 +12,12 @@ $ProgressPreference = 'SilentlyContinue'
 $ici = Split-Path -Parent $MyInvocation.MyCommand.Path
 $racine = (Resolve-Path (Join-Path $ici '..\..')).Path
 $admin = $env:CLOUDEX_CLE_ADMIN
+# Essai d'une PR sans les secrets (pas encore posés, ou PR d'un fork) : rien à télécharger, on saute
+# sans échouer, sinon GitHub envoie un mail « run failed » au propriétaire à chaque envoi.
+if ($Essai -and (-not $admin -or ([string]$env:CLOUDEX_WORKER) -notmatch 'https://')) {
+    Write-Host "::warning::Essai sauté : secrets CLOUDEX_CLE_ADMIN ou CLOUDEX_WORKER absents (Settings > Secrets and variables > Actions)."
+    exit 0
+}
 if (-not $admin) { throw "secret CLOUDEX_CLE_ADMIN absent (Settings > Secrets and variables > Actions) : rien n'est publié" }
 # Le secret peut contenir tout app\connexion.txt (« url=… » et d'autres lignes) : seule l'adresse sert.
 $url = $null
