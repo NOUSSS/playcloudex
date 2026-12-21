@@ -62,9 +62,9 @@ namespace SurvieGifi
             return req;
         }
 
-        public static string Texte(string url)
+        public static string Texte(string url, int delai = 20000)
         {
-            using (var rep = Requete(url, 20000).GetResponse())
+            using (var rep = Requete(url, delai).GetResponse())
             using (var lecteur = new StreamReader(rep.GetResponseStream(), Encoding.UTF8))
                 return lecteur.ReadToEnd();
         }
@@ -159,6 +159,110 @@ namespace SurvieGifi
             var b = Web.LireJson(Api + "/versions/" + version + "/builds/latest");
             var jar = Json.Dico(Json.Dico(b, "downloads"), "server:default");
             return new[] { Json.Texte(jar, "url"), Json.Texte(Json.Dico(jar, "checksums"), "sha256"), Json.Texte(b, "id"), Json.Texte(b, "channel") };
+        }
+
+        // Paper d'un serveur remis au dernier build STABLE de SA version de Minecraft avant chaque
+        // lancement (Plugins.MettreAJour), jamais une autre version : le monde n'est pas converti,
+        // les plugins restent compatibles. Les builds corrigent les failles qui font planter ou
+        // ramer un serveur (26.3 build 277, 12/12/2026 : cartes qui saturaient le réseau d'un
+        // joueur) ; petit-bois tournait encore sur le build 273 du 01/12. Seul un server.jar
+        // reconnu comme un build plus ancien de cette version est remplacé : ni un build plus
+        // récent (alpha mis à la main), ni un autre serveur que Paper. Comme les plugins : pas sur un
+        // serveur sans les plugins de Cloudex (« test ») ni marqué Plugins.Garder.
+        public class DernierBuild
+        {
+            public Plugins.AFaire Jar;        // null : pas de build stable, ou Fill injoignable
+            public HashSet<string> Anciens;   // sha256 des builds plus anciens de la version
+            public DateTime Lu;
+        }
+
+        static readonly Dictionary<string, DernierBuild> derniers = new Dictionary<string, DernierBuild>();
+        static readonly object verrou = new object();
+
+        // Au plus 5 s d'attente au démarrage. Un échec est retenu aussi (Jar null) : pas de nouvel
+        // essai avant la vérification de l'heure suivante (Relire).
+        public static DernierBuild Lire(string version)
+        {
+            DernierBuild d;
+            try { d = LireBuilds(version); }
+            catch (Exception ex)
+            {
+                Program.JournalFichier("[Appli] Dernier build de Paper " + version + " pas lu : " + ex.Message);
+                d = null;
+            }
+            if (d == null) d = new DernierBuild { Lu = DateTime.Now };
+            lock (verrou) derniers[version] = d;
+            return d;
+        }
+
+        static DernierBuild LireBuilds(string version)
+        {
+            var builds = Json.Serialiseur.DeserializeObject(Web.Texte(Api + "/versions/" + version + "/builds", 5000));
+            Dictionary<string, object> stable = null;
+            var tous = new List<Dictionary<string, object>>();
+            foreach (var x in Val.Liste(builds))
+            {
+                var b = x as Dictionary<string, object>;
+                if (b == null) continue;
+                tous.Add(b);
+                if (Json.Texte(b, "channel") == "STABLE" && (stable == null || Val.Entier(b, "id") > Val.Entier(stable, "id"))) stable = b;
+            }
+            if (stable == null) return null;
+            Func<Dictionary<string, object>, string> sha = b => (Json.Texte(Json.Dico(Json.Dico(Json.Dico(b, "downloads"), "server:default"), "checksums"), "sha256") ?? "").ToLowerInvariant();
+            var jar = Json.Dico(Json.Dico(stable, "downloads"), "server:default");
+            var d = new DernierBuild
+            {
+                Jar = new Plugins.AFaire
+                {
+                    Nom = "Paper " + version + " build " + Val.Entier(stable, "id"),
+                    Url = Json.Texte(jar, "url"),
+                    Sha256 = sha(stable),
+                    Fichier = "server.jar"
+                },
+                Anciens = new HashSet<string>(tous.Where(b => Val.Entier(b, "id") < Val.Entier(stable, "id")).Select(sha).Where(h => h.Length == 64)),
+                Lu = DateTime.Now
+            };
+            return string.IsNullOrEmpty(d.Jar.Url) || d.Jar.Sha256.Length != 64 ? null : d;
+        }
+
+        // Le build à mettre dans ce serveur, ou null (déjà au dernier, version inconnue, jar pas
+        // reconnu). Ce qui a été lu pendant l'heure (Relire) suffit : le démarrage n'attend Fill
+        // qu'au premier lancement de cette version depuis l'ouverture de l'appli.
+        public static Plugins.AFaire MiseAJour(string dossier)
+        {
+            string version = PreGeneration.VersionPaper(dossier);
+            if (version == null || !VersionFinale.IsMatch(version)) return null;
+            DernierBuild d;
+            lock (verrou) derniers.TryGetValue(version, out d);
+            if (d == null) d = Lire(version);
+            if (d.Jar == null) return null;
+            string h = (Nuage.HacherFichier(Path.Combine(dossier, "server.jar")) ?? "").ToLowerInvariant();
+            return h != d.Jar.Sha256 && d.Anciens.Contains(h) ? d.Jar : null;
+        }
+
+        // Avec la vérification des plugins, toutes les heures : les versions déjà lues sont relues.
+        public static void Relire()
+        {
+            List<string> versions;
+            lock (verrou) versions = derniers.Where(p => DateTime.Now - p.Value.Lu > TimeSpan.FromMinutes(50)).Select(p => p.Key).ToList();
+            foreach (var v in versions) Lire(v);
+            try { Menage(); }
+            catch (Exception ex) { Program.JournalFichier("[Appli] Réserve de Paper pas rangée : " + ex.Message); }
+        }
+
+        // Réserve des jars de Paper (app\cache\paper), à part de celle des plugins : son ménage
+        // (Plugins.Precharger) ne sait pas quels builds de Paper servent encore, l'appli rouverte
+        // n'ayant rien relu. Ici, un jar qui n'est plus le dernier part au bout de 7 jours.
+        public static string Reserve { get { return Path.Combine(Chemins.Cache, "paper"); } }
+
+        public static void Menage()
+        {
+            if (!Directory.Exists(Reserve)) return;
+            HashSet<string> gardes;
+            lock (verrou) gardes = new HashSet<string>(derniers.Values.Where(d => d.Jar != null).Select(d => d.Jar.Sha256 + ".jar"));
+            foreach (var f in Directory.GetFiles(Reserve))
+                if (!gardes.Contains(Path.GetFileName(f).ToLowerInvariant()) && DateTime.Now - File.GetLastWriteTime(f) > TimeSpan.FromDays(7))
+                    try { File.Delete(f); } catch { }
         }
     }
 
@@ -1461,6 +1565,7 @@ namespace SurvieGifi
             // GitHub en panne ou limité ne doit pas empêcher la mise à jour des autres.
             try { liste.Add(Consoles.Derniere()); }
             catch (Exception ex) { Program.JournalFichier("[Appli] Version de MCXboxBroadcast pas lue : " + ex.Message); }
+            Paper.Relire();
             lock (verrouCache) { enCache = liste; cacheDu = DateTime.Now; }
             return liste;
         }
@@ -1493,7 +1598,7 @@ namespace SurvieGifi
 
         static string EnReserve(AFaire p)
         {
-            return Path.Combine(Chemins.Cache, "plugins", p.Sha256.ToLowerInvariant() + ".jar");
+            return Path.Combine(p.Fichier == "server.jar" ? Paper.Reserve : Path.Combine(Chemins.Cache, "plugins"), p.Sha256.ToLowerInvariant() + ".jar");
         }
 
         // Télécharge dans la réserve les versions données qui n'y sont pas encore, et retire celles
@@ -1579,6 +1684,18 @@ namespace SurvieGifi
                 if (DepuisReserve(chunky, Path.Combine(dossier, chunky.Fichier))) faits.Add(chunky.Nom + " (pré-génération du monde)");
                 else plusTard.Add(chunky);
             }
+            // Paper lui-même : dernier build stable de sa version (failles de plantage corrigées).
+            // Fill (PaperMC) injoignable : le serveur part avec son Paper, les plugins restent à jour.
+            try
+            {
+                var paper = Paper.MiseAJour(dossier);
+                if (paper != null)
+                {
+                    if (DepuisReserve(paper, Path.Combine(dossier, paper.Fichier))) faits.Add(paper.Nom);
+                    else plusTard.Add(paper);
+                }
+            }
+            catch (Exception ex) { Program.JournalFichier("[Appli] Dernier build de Paper pas vérifié : " + ex.Message); }
             return faits;
         }
     }
