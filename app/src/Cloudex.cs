@@ -611,6 +611,7 @@ namespace SurvieGifi
             { "exe", "antivirus" }, { "internet", "plus d'internet" }, { "vpn", "VPN actif" },
             { "port", "pare-feu ou box" }, { "relais", "connexion filtrée" }, { "refus", "adresse à refaire" },
             { "arret", "rathole.exe arrêté" }, { "filtre", "antivirus ou pare-feu" },
+            { "box", "box fermée" }, { "parefeu", "pare-feu de Windows" },
         };
 
         static Resultat R(string code, string probleme, string raison, string solution)
@@ -747,7 +748,7 @@ namespace SurvieGifi
 
         static readonly Regex NomVpn = new Regex("(?i)vpn|wireguard|nordlynx|openvpn|tap-windows|wintun|warp|mullvad|surfshark|cyberghost|windscribe|hide\\.me|proton");
 
-        static string VpnActif()
+        public static string VpnActif()
         {
             try
             {
@@ -867,8 +868,10 @@ namespace SurvieGifi
         }
 
         // Windows laisse-t-il entrer ce qu'il faut pour ce jeu ?
-        public static bool ParefeuPret(bool palworld)
+        // sansVps : Cloudex aussi, en TCP (il essaie la box avant de lancer, voir EssaiBox).
+        public static bool ParefeuPret(bool palworld, bool sansVps = false)
         {
+            if (sansVps) return ParefeuOuvert(palworld ? Palworld.Exe : Chemins.Java, palworld ? 17 : 6) && ParefeuOuvert(Application.ExecutablePath, 6);
             return palworld ? ParefeuOuvert(Palworld.Exe, 17) && ParefeuOuvert(Application.ExecutablePath, 17) : ParefeuOuvert(Chemins.Java, 6);
         }
         const string Description = "Cloudex (connexion directe)";
@@ -1025,7 +1028,8 @@ namespace SurvieGifi
         // Port 25565 de la box vers Paper, en plus du port de l'emplacement. Null si la box refuse (port déjà
         // pris…), si l'IP n'est pas la même, ou si ce PC ne rejoint pas Paper par la box (l'hôte qui tape
         // l'adresse serait coupé) : ces joueurs restent alors sur le relais.
-        public static Box.Ouverture Ouvrir25565(int interne, Box.Ouverture principale, string ipLocale, Action<string> journal)
+        // sansVps : gardé même si ce PC ne se rejoint pas par sa box (le nom la vise de toute façon).
+        public static Box.Ouverture Ouvrir25565(int interne, Box.Ouverture principale, string ipLocale, Action<string> journal, bool sansVps = false)
         {
             if (principale.Externe == 25565) return null;
             // PCP et NAT-PMP rangent une redirection par port interne : une seconde vers Paper remplacerait
@@ -1035,6 +1039,7 @@ namespace SurvieGifi
             try { o = Ouvrir("TCP", 25565, interne, ipLocale, null); }
             catch (Exception ex) { journal("[Appli] Connexion directe : port 25565 pas ouvert sur la box (" + ex.Message + ")."); return null; }
             bool joint = o.IpExterne == principale.IpExterne;
+            if (joint && sansVps) return o;
             if (joint)
                 try
                 {
@@ -1241,7 +1246,7 @@ namespace SurvieGifi
         }
     }
 
-    class FenetrePrincipale : Form
+    partial class FenetrePrincipale : Form
     {
         enum Etat { Arrete, Synchro, Demarrage, EnLigne, Arret, Envoi }
 
@@ -1752,6 +1757,15 @@ namespace SurvieGifi
                 case "acces":
                     DeciderAcces(Json.Texte(message, "pseudo"), Json.Texte(message, "decision"));
                     break;
+                case "boxOuvrir":
+                    OuvrirPageBox();
+                    break;
+                case "boxAnnuler":
+                    if (box != null) FermerBox();
+                    break;
+                case "boxPasser":
+                    PasserOutre();
+                    break;
                 case "reessayerEnvoi":
                     ReessayerEnvoi();
                     break;
@@ -1908,7 +1922,7 @@ namespace SurvieGifi
         {
             string mode = Mode();
             // Fenêtre d'étapes d'un lancement qui n'a pas eu lieu (place prise, annulé) : plus rien à suivre.
-            if (directEtape != null && mode != "moi" && !reglageDirectEnCours && !demarrageEnCours) directEtape = null;
+            if (directEtape != null && mode != "moi" && !reglageDirectEnCours && !demarrageEnCours && box == null) directEtape = null;
             var h = Hebergeur();
             object hebergeur = null, passageVue = null, reserveVue = null;
             string[] listeJoueurs = joueurs.ToArray();
@@ -1993,10 +2007,12 @@ namespace SurvieGifi
                 { "correction", correctionEnCours },
                 { "direct", (mode == "moi" && directEtat != "") || directEtape != null ? new Dictionary<string, object> {
                     { "etat", directEtat }, { "raison", directRaison }, { "texte", directRaison == null ? null : ConnexionDirecte.Texte(directRaison) },
-                    { "voulue", ConnexionDirecte.Voulue }, { "reglage", reglageDirectEnCours }, { "etape", directEtape } } : null },
+                    { "voulue", DirectVoulu }, { "reglage", reglageDirectEnCours }, { "etape", directEtape } } : null },
                 // « Héberger » demandera d'abord l'accord de Windows (fenêtre d'étapes) : connexion directe
                 // possible ici, mais pas encore de règle du pare-feu pour Java.
                 { "directPropose", DirectPropose() },
+                // Sans VPS : essai de la box avant d'héberger, et ce qu'il faut y régler (voir VerifierBox).
+                { "box", box },
                 { "envoiRate", envoiRate },
                 { "maj", majEnCours },
                 { "plugins", pluginsEnRetard == null ? null : pluginsEnRetard.ToArray() },
@@ -2011,7 +2027,7 @@ namespace SurvieGifi
                 { "serveur", actuel == null ? null : new Dictionary<string, object>
                     {
                         { "id", actuel.Id }, { "nom", actuel.Nom }, { "adresses", actuel.Adresses }, { "tunnel", actuel.Tunnel },
-                        { "relais", actuel.SurRelais }, { "jeu", actuel.Jeu ?? "minecraft" },
+                        { "relais", actuel.SurRelais }, { "sansVps", actuel.SansVps }, { "jeu", actuel.Jeu ?? "minecraft" },
                         { "code", EstAdmin ? actuel.Code : null }   // l'admin le copie pour le donner aux potes
                     } },
                 { "sotf", !EstSotf ? null : new Dictionary<string, object>
@@ -3103,7 +3119,9 @@ namespace SurvieGifi
                     {
                         string pseudo = moi.Pseudo;
                         var r = await Task.Run(() => Nuage.Appeler("POST", "/acces/jeton", new Dictionary<string, object> { { "pseudo", pseudo } }, null, null, 15000, s.Code));
-                        if (s.Palworld) continue;
+                        // Sans VPS : une fois de plus en IPv4, l'adresse d'où ce joueur arrivera chez l'hôte.
+                        if (s.SansVps) await Task.Run(() => Nuage.AppelerPar(System.Net.Sockets.AddressFamily.InterNetwork, "POST", "/acces/jeton", new Dictionary<string, object> { { "pseudo", pseudo } }, 15000, s.Code));
+                        if (s.Palworld || s.SansVps) continue;
                         string jetonIci = Json.Texte(r.Donnees, "jeton"), hote = Json.Texte(r.Donnees, "hote");
                         int port = (int)Json.Nombre(r.Donnees, "port");
                         if (r.Code != 200 || string.IsNullOrEmpty(jetonIci) || string.IsNullOrEmpty(hote) || port <= 0) continue;
@@ -3820,6 +3838,8 @@ namespace SurvieGifi
                 prochaineMaj = DateTime.Now;
                 return;
             }
+            // Sans VPS : la box d'abord, avant de réserver le serveur et de récupérer le monde.
+            if (BoxAVerifier()) { VerifierBox(() => { malgreCoupure = malgre; Demarrer(); }); return; }
             relais = false;
             passage = transfert = passageExpire = false;
             if (EstSotf) { DemarrerSotf(); return; }
@@ -3858,6 +3878,7 @@ namespace SurvieGifi
                 demarrageEnCours = demarrageAnnule = false;
                 if (annulDemarrage == annulation) annulDemarrage = null;
                 annulation.Dispose();
+                if (serveur == null && SansVps) FermerDirect();   // pas lancé : le port essayé se referme
             }
         }
 
@@ -4981,12 +5002,13 @@ namespace SurvieGifi
                 }
                 catch { }
                 IPAddress ipRelais;
-                if (portBedrock < 1024 || portBedrock > 65535 || !IPAddress.TryParse(hoteRelais ?? "", out ipRelais)) portBedrock = 0;
+                if (portBedrock < 1024 || portBedrock > 65535 || !SansVps && !IPAddress.TryParse(hoteRelais ?? "", out ipRelais)) portBedrock = 0;
+                else if (SansVps) { if (options.TestAnnonce == null && boxIp != null) annonceBedrock = boxIp + ":" + portBedrock; }
                 // Le relais dès le lancement : Geyser n'est rechargé que si la box passe devant.
                 else if (options.TestAnnonce == null) annonceBedrock = annonceRelais = hoteRelais + ":" + portBedrock;
                 // Geyser n'écoute le réseau de la box que si Windows laisse entrer Java (sinon sa fenêtre à
                 // chaque lancement) : TCP pour la signalisation, UDP pour le jeu.
-                bedrockReseau = portBedrock > 0 && ConnexionDirecte.Voulue
+                bedrockReseau = portBedrock > 0 && DirectVoulu
                     && ConnexionDirecte.ParefeuOuvert(Chemins.Java, 6) && ConnexionDirecte.ParefeuOuvert(Chemins.Java, 17);
             }
             lancement++;
@@ -5025,11 +5047,11 @@ namespace SurvieGifi
             jvmLance = jvm;
             directEtat = "";
             directRaison = null;
-            directOuverture = null;
+            if (!SansVps) directOuverture = null;   // sinon, le port ouvert par l'essai de la box
             directPrevu = false;
             if (!options.SansPlayit && actuel != null && actuel.SurRelais && File.Exists(Ici.Relais))
             {
-                if (!ConnexionDirecte.Voulue) { directEtat = "relais"; directRaison = "coupee"; }
+                if (!DirectVoulu) { directEtat = "relais"; directRaison = "coupee"; }
                 else if (!(bool)(parefeuJava = ConnexionDirecte.ParefeuPret(false))) { directEtat = "parefeu"; directRaison = "parefeu"; }
                 else
                 {
@@ -5115,6 +5137,7 @@ namespace SurvieGifi
                 InfoPlayit("desactive", "Ce serveur n'a pas de tunnel playit : on ne peut s'y connecter que depuis ce PC (localhost:" + port + ").");
                 return;
             }
+            if (SansVps) { PreparerAdresseSeule(); return; }
             annulPlayit = new CancellationTokenSource();
             var jetonPlayit = annulPlayit.Token;
             string secret = Ici.Playit, relais = Ici.Relais, nom = actuel.Nom, code = actuel.Code;
@@ -5187,7 +5210,8 @@ namespace SurvieGifi
                     : playitEtat == "ok" ? detail : "Serveur prêt. Connexion du tunnel playit.gg…");
                 AppliquerAnnonce();
                 // Sans la garde du plugin (ancien plugin gardé, pas de code), le serveur ne s'ouvre pas à Internet.
-                if (directPrevu && gardeDirect) { EssayerDirect(); SurveillerDirect(serveur); }
+                if (SansVps) OuvrirAuxJoueurs(directPrevu && gardeDirect);
+                else if (directPrevu && gardeDirect) { EssayerDirect(); SurveillerDirect(serveur); }
                 else if (directPrevu) { directEtat = "relais"; directRaison = "garde"; Journal("[Appli] Pas de connexion directe : le plugin Cloudex n'a pas mis sa garde à l'entrée."); }
                 if (options.AutoArret > 0) PlusTard(options.AutoArret, () => { if (etat == Etat.EnLigne) { var t = Arreter(null); } });
                 if (options.AutoPasser > 0) PlusTard(options.AutoPasser, LancerPassage);
@@ -5447,7 +5471,7 @@ namespace SurvieGifi
                 if (File.Exists(relais))
                 {
                     var r = Json.Lire(relais);
-                    ipPublique = Json.Texte(r, "hote") ?? "";
+                    ipPublique = (SansVps ? boxIp : Json.Texte(r, "hote")) ?? "";
                     if (Json.Nombre(r, "bedrock") > 0) portPublic = (int)Json.Nombre(r, "bedrock");
                 }
             }
@@ -5499,6 +5523,7 @@ namespace SurvieGifi
             annulPlayit = new CancellationTokenSource();
             var jetonPlayit = annulPlayit.Token;
             string code = actuel.Code;
+            if (SansVps) { PreparerAdresseSeule(); return; }
             relancerAdresse = () => Task.Run(() => DemarrerRelais(relais, code, jetonPlayit, true));
             relancerAdresse();
         }
@@ -5534,7 +5559,8 @@ namespace SurvieGifi
                     prochainPalworld = DateTime.Now.AddSeconds(5);
                     ChangerEtat(Etat.EnLigne, options.SansPlayit ? "Serveur prêt (sans adresse : test)."
                         : playitEtat == "ok" ? detail : "Serveur prêt. Connexion du tunnel…");
-                    if (directPrevu && directOuverture != null) { EnvoyerDirectPalworld(); SurveillerDirect(serveur); }
+                    if (SansVps) OuvrirAuxJoueurs(directPrevu);
+                    else if (directPrevu && directOuverture != null) { EnvoyerDirectPalworld(); SurveillerDirect(serveur); }
                     if (options.AutoArret > 0) PlusTard(options.AutoArret, () => { if (etat == Etat.EnLigne) { var t = Arreter(null); } });
                     if (options.AutoPasser > 0) PlusTard(options.AutoPasser, LancerPassage);
                     return;
@@ -6195,6 +6221,8 @@ namespace SurvieGifi
             if (relais || etat != Etat.Arrete || jeton != null || majEnCours || actuel == null || EstSotf) return;
             if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); return; }
             if (!MajAppli.Installee()) { alerte = "Attends la fin de la mise à jour de l'appli avant de prendre la main."; EnvoyerEtat(); return; }
+            // Sans VPS : ne pas couper la partie des potes pour une box où ils ne pourraient pas entrer.
+            if (BoxAVerifier()) { VerifierBox(PrendreRelais); return; }
             ReponseNuage r;
             // precharge : ce PC récupère le monde pendant que l'autre héberge encore (Precharger).
             var corps = new Dictionary<string, object> { { "machine", moi.Machine }, { "pseudo", moi.Pseudo }, { "precharge", true }, { "battement", true } };
@@ -7065,6 +7093,8 @@ namespace SurvieGifi
             directOuverture = null;
             directPrevu = false;
             if (options.SansPlayit || actuel == null || !actuel.SurRelais || !File.Exists(Ici.Relais)) return;
+            // Sans VPS, le port est essayé avant de réserver (VerifierBox) et ouvert une fois le serveur prêt.
+            if (SansVps) { directPrevu = (bool)(parefeuPal = await Task.Run(() => ConnexionDirecte.ParefeuPret(true, true))); return; }
             if (!ConnexionDirecte.Voulue) { directEtat = "relais"; directRaison = "coupee"; return; }
             if (!(bool)(parefeuPal = await Task.Run(() => ConnexionDirecte.ParefeuPret(true)))) { directEtat = "parefeu"; directRaison = "parefeu"; return; }
             int externe = 0, portJava = 0;
@@ -7293,14 +7323,15 @@ namespace SurvieGifi
         bool DirectPropose()
         {
             if (Mode() != "libre" || EstSotf || actuel == null || !actuel.SurRelais || options.SansPlayit) return false;
-            if (parefeuRefuse || !ConnexionDirecte.Voulue || !File.Exists(Ici.Relais)) return false;
+            if (parefeuRefuse || !DirectVoulu || !File.Exists(Ici.Relais)) return false;
             bool pal = EstPalworld;
             bool? connu = pal ? parefeuPal : parefeuJava;
             if (connu == null)
             {
                 // Lu une fois en arrière-plan (objet COM du pare-feu) : l'état suivant en tiendra compte.
                 if (pal) parefeuPal = true; else parefeuJava = true;
-                Task.Run(() => { bool o = ConnexionDirecte.ParefeuPret(pal); Ui(() => { if (pal) parefeuPal = o; else parefeuJava = o; if (!o) EnvoyerEtat(); }); });
+                bool seul = SansVps;
+                Task.Run(() => { bool o = ConnexionDirecte.ParefeuPret(pal, seul); Ui(() => { if (pal) parefeuPal = o; else parefeuJava = o; if (!o) EnvoyerEtat(); }); });
                 return false;
             }
             // Exception de l'antivirus pas encore posée : le même accord de Windows la pose.
@@ -7317,11 +7348,11 @@ namespace SurvieGifi
             directEtat = "essai";
             directRaison = null;
             EnvoyerEtat();
-            bool pal = EstPalworld;
+            bool pal = EstPalworld, seul = SansVps;
             Task.Run(() =>
             {
                 string erreur = ConnexionDirecte.OuvrirParefeu();
-                bool ouvert = erreur == null && ConnexionDirecte.ParefeuPret(pal);
+                bool ouvert = erreur == null && ConnexionDirecte.ParefeuPret(pal, seul);
                 Ui(() =>
                 {
                     reglageDirectEnCours = false;

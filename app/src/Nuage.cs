@@ -315,16 +315,88 @@ namespace SurvieGifi
             using (rep)
             using (var lecteur = new StreamReader(rep.GetResponseStream(), Encoding.UTF8))
             {
-                var reponse = new ReponseNuage { Code = (int)rep.StatusCode, Brut = lecteur.ReadToEnd() };
-                try { reponse.Donnees = Json.Serialiseur.DeserializeObject(reponse.Brut) as Dictionary<string, object>; }
-                catch { }
-                if (reponse.Donnees == null) reponse.Donnees = new Dictionary<string, object>();
-                if (reponse.Code == 401 && Json.Texte(reponse.Donnees, "erreur") == "supprime")
-                    throw new ServeurSupprimeException(Json.Texte(reponse.Donnees, "nom"));
-                if (reponse.Code == 401) throw new AccesRefuseException();
-                if (reponse.Code >= 500) throw new Exception("le cloud répond une erreur " + reponse.Code);
-                return reponse;
+                return Comprendre((int)rep.StatusCode, lecteur.ReadToEnd());
             }
+        }
+
+        static ReponseNuage Comprendre(int statut, string brut)
+        {
+            var reponse = new ReponseNuage { Code = statut, Brut = brut };
+            try { reponse.Donnees = Json.Serialiseur.DeserializeObject(reponse.Brut) as Dictionary<string, object>; }
+            catch { }
+            if (reponse.Donnees == null) reponse.Donnees = new Dictionary<string, object>();
+            if (reponse.Code == 401 && Json.Texte(reponse.Donnees, "erreur") == "supprime")
+                throw new ServeurSupprimeException(Json.Texte(reponse.Donnees, "nom"));
+            if (reponse.Code == 401) throw new AccesRefuseException();
+            if (reponse.Code >= 500) throw new Exception("le cloud répond une erreur " + reponse.Code);
+            return reponse;
+        }
+
+        // Même appel, en IPv4 ou en IPv6 au choix : le Worker voit alors l'adresse de ce PC par où les
+        // joueurs arriveraient (HttpWebRequest prend celle qu'il veut). null : ce PC n'a pas cette famille.
+        public static ReponseNuage AppelerPar(AddressFamily famille, string methode, string chemin, object corps, int delai, string code = null)
+        {
+            var u = new Uri(Connexion.Url + chemin);
+            IPAddress ip = Dns.GetHostAddresses(u.DnsSafeHost).FirstOrDefault(a => a.AddressFamily == famille);
+            if (ip == null) return null;
+            using (var client = new TcpClient(famille))
+            {
+                try
+                {
+                    var connexion = client.BeginConnect(ip, u.Port, null, null);
+                    if (!connexion.AsyncWaitHandle.WaitOne(5000)) return null;
+                    client.EndConnect(connexion);
+                }
+                catch (SocketException) { return null; }   // pas de route dans cette famille
+                client.ReceiveTimeout = client.SendTimeout = delai;
+                Stream flux = client.GetStream();
+                if (u.Scheme == "https")
+                {
+                    var tls = new System.Net.Security.SslStream(flux);
+                    tls.AuthenticateAsClient(u.DnsSafeHost, null, System.Security.Authentication.SslProtocols.Tls12, false);
+                    flux = tls;
+                }
+                byte[] donnees = corps == null ? new byte[0] : Encoding.UTF8.GetBytes(Json.Serialiseur.Serialize(corps));
+                code = code ?? Connexion.Code;
+                string tete = methode + " " + u.PathAndQuery + " HTTP/1.1\r\nHost: " + u.Authority + "\r\nUser-Agent: survie-gifi-appli/4\r\nConnection: close\r\n" +
+                    (string.IsNullOrEmpty(code) ? "" : "X-Code: " + code + "\r\n") + "X-Salon: " + Connexion.Salon + "\r\n" +
+                    "Content-Type: application/json\r\nContent-Length: " + donnees.Length + "\r\n\r\n";
+                byte[] envoi = Encoding.ASCII.GetBytes(tete).Concat(donnees).ToArray();
+                flux.Write(envoi, 0, envoi.Length);
+                flux.Flush();
+                var recu = new MemoryStream();
+                var tampon = new byte[8192];
+                int lu;
+                while (recu.Length < 1 << 20 && (lu = flux.Read(tampon, 0, tampon.Length)) > 0) recu.Write(tampon, 0, lu);
+                return LireHttp(recu.ToArray());
+            }
+        }
+
+        // Réponse HTTP/1.1 entière (corps en morceaux ou non).
+        static ReponseNuage LireHttp(byte[] octets)
+        {
+            string latin = Encoding.GetEncoding(28591).GetString(octets);   // un caractère par octet
+            int fin = latin.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+            var statut = System.Text.RegularExpressions.Regex.Match(latin, "^HTTP/1\\.[01] ([0-9]{3})");
+            if (fin < 0 || !statut.Success) throw new IOException("réponse du cloud illisible");
+            string corps = latin.Substring(fin + 4);
+            if (latin.Substring(0, fin).IndexOf("\r\ntransfer-encoding: chunked", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                var entier = new StringBuilder();
+                int i = 0;
+                while (true)
+                {
+                    int ligne = corps.IndexOf("\r\n", i, StringComparison.Ordinal);
+                    if (ligne < 0) throw new IOException("réponse du cloud coupée");
+                    int taille = Convert.ToInt32(corps.Substring(i, ligne - i).Split(';')[0].Trim(), 16);
+                    if (taille == 0) break;
+                    if (ligne + 2 + taille > corps.Length) throw new IOException("réponse du cloud coupée");
+                    entier.Append(corps, ligne + 2, taille);
+                    i = ligne + 2 + taille + 2;
+                }
+                corps = entier.ToString();
+            }
+            return Comprendre(int.Parse(statut.Groups[1].Value), Encoding.UTF8.GetString(Encoding.GetEncoding(28591).GetBytes(corps)));
         }
 
         // Qui peut entrer : l'appli se signale à l'aiguilleur du relais par une poignée de main de

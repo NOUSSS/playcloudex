@@ -60,6 +60,8 @@ const HOTE_MUET = 60 * 1000;       // hébergeur sans signal depuis 1 min (il en
 const SERVEUR_LANCE = ["demarrage", "enligne", "arret", "envoi"];   // états où le monde de l'hébergeur a pu changer
 const CANDIDAT_MUET = 60 * 1000;  // repreneur dont l'appli donne des nouvelles (battement) : sans elles pendant 1 min, il a disparu
 const DUREE_ENVIE = 15 * 60 * 1000; // « Machin veut jouer » reste affiché 15 min (ou jusqu'à ce que quelqu'un héberge)
+// Opérateur de la connexion (numéro d'AS) : l'appli montre à l'hôte les réglages de sa box.
+const FAI = { 12322: "free", 3215: "orange", 15557: "sfr", 21502: "sfr", 5410: "bouygues", 51207: "free-mobile" };
 const DUREE_ESSAI = 60 * 60 * 1000; // essai de la box avant d'héberger (/direct/essai) : compte une heure
 const CONNUS_MAX = 200;            // pseudos vus en jeu gardés par serveur
 // Qui peut entrer (voir en tête).
@@ -2890,6 +2892,7 @@ export default {
     // Le Durable Object lit le salon dans X-Salon : on y met celui qu'on vient d'autoriser.
     const entetes = new Headers(req.headers);
     entetes.set("x-salon", salon);
+    entetes.set("x-fai", FAI[(req.cf || {}).asn] || "");
     const stub = env.COORD.get(env.COORD.idFromName(salon));
     return stub.fetch(new Request(req, { headers: entetes }));
   },
@@ -3373,7 +3376,7 @@ export class Coordinateur {
         if (!ipv4Publique(ip) && !ipv6Publique(ip)) return json({ ok: false, erreur: "ip" }, 400);
         const repond = await motRecu(ip, corps.port, corps.mot);
         if (repond) { s.sonde = { ip, port: corps.port, quand: t }; await this.sauver(); }
-        return json({ ok: true, joignable: repond, ip });
+        return json({ ok: true, joignable: repond, ip, fai: req.headers.get("x-fai") || null });
       }
 
       // Pour synchroDns (route /dns) : la cible de la connexion directe en cours.
