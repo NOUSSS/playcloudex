@@ -332,16 +332,12 @@
     .potion { grid-template-columns: 32px minmax(0, 1fr) 32px minmax(0, 1fr); } .plus { display: none; }
     .coord { grid-template-columns: 1fr 1fr; } .dim { grid-column: 1 / -1; }
   }
-  /* Enclume : l'écran du jeu (texture à l'échelle --s, cases aux coordonnées du jeu), les objets à gauche,
-     les fusions à droite (variante B). */
   .enc-vue { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
-  .enc-objets .cases { grid-template-columns: repeat(3, 48px); }
   .enc-centre { --s: 3; display: flex; flex-direction: column; gap: 14px; }
   .ecran { position: relative; width: calc(176px * var(--s)); height: calc(166px * var(--s)); background: url("https://assets.mcasset.cloud/26.2/assets/minecraft/textures/gui/container/anvil.png") 0 0 / calc(256px * var(--s)) auto no-repeat; image-rendering: pixelated; font-size: calc(var(--s) * 1px); }
   .ecran > *, .rangee > * { position: absolute; left: calc(var(--x) * var(--s) * 1px); top: calc(var(--y) * var(--s) * 1px); }
   .ec { width: calc(16px * var(--s)); height: calc(16px * var(--s)); padding: 0; border: 0; background: none; display: grid; font-size: inherit; }
   .ec .obj { width: 100%; height: 100%; }
-  .ec.livre { cursor: pointer; } .ec.livre:hover { background: rgba(255, 255, 255, .5); }
   .ec.eteint .obj { opacity: .3; filter: grayscale(1); }
   .ec-niv { position: absolute; right: calc(var(--s) * -1px); bottom: calc(var(--s) * -1px); line-height: 0; }
   .ec-champ { width: calc(110px * var(--s)); height: calc(16px * var(--s)); }
@@ -350,23 +346,10 @@
   .ec-cout { position: absolute; right: calc(8px * var(--s)); left: auto !important; top: calc(67px * var(--s)); padding: calc(var(--s) * 2px) calc(var(--s) * 2px) 0; background: rgba(0, 0, 0, .31); }
   .enc-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; color: var(--texte-2); font-weight: 500; } .enc-total b { color: var(--texte); font: 800 24px/30px var(--dymo); font-stretch: 110%; } .enc-total b.rouge { color: #ff6060; }
   .enc-total span { color: var(--texte-2); }
-  .enc-passages { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; color: var(--texte); font-weight: 600; max-width: calc(176px * var(--s)); } .enc-passages small { flex-basis: 100%; color: var(--texte-3); font-size: 13px; font-weight: 500; }
-  .ec.gene { cursor: not-allowed; }
   .ec.pile { cursor: pointer; } .ec.pile:hover { background: rgba(255, 255, 255, .5); }
-  /* Objet à enchanter : cadre vert ; livre choisi : cadre jaune et coche (mêmes pastilles dans les deux temps au-dessus). */
   .ec.cible { background: rgba(128, 255, 32, .45); box-shadow: 0 0 0 calc(var(--s) * 1px) #80ff20, 0 0 0 calc(var(--s) * 2px) #1a1a1a; z-index: 1; }
   .ec.choisi { background: rgba(255, 255, 85, .45); box-shadow: 0 0 0 calc(var(--s) * 1px) #ffff55, 0 0 0 calc(var(--s) * 2px) #1a1a1a; z-index: 1; }
   .ec-coche { position: absolute; top: calc(var(--s) * -2px); right: calc(var(--s) * -2px); width: calc(var(--s) * 6px); height: calc(var(--s) * 6px); background: #ffff55; box-shadow: 0 0 0 calc(var(--s) * 1px) #1a1a1a; }
-  .enc-guide { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; max-width: calc(176px * var(--s)); }
-  .enc-guide li > * { display: flex; align-items: center; gap: 12px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; } .enc-guide li > button { cursor: pointer; }
-  .enc-guide li { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border: 2px solid var(--filet); border-radius: 8px; color: var(--texte-3); font-weight: 500; }
-  .enc-guide li > * > span:last-child { display: flex; flex-direction: column; align-items: flex-start; } .enc-guide b { color: var(--texte-2); font-weight: 700; }
-  .enc-guide li.encours { border-color: var(--texte-3); color: var(--texte-2); } .enc-guide li.encours b, .enc-guide li.fait b { color: var(--texte); }
-  .enc-guide li.fait { color: var(--texte); } .enc-guide li.plein::after { content: "8 livres au plus"; margin-left: auto; color: #ff6060; font-weight: 700; white-space: nowrap; }
-  .pastille { position: relative; flex: none; width: 24px; height: 24px; box-shadow: 0 0 0 3px #1a1a1a inset, 0 0 0 6px currentColor inset; }
-  .pastille.cible { color: #80ff20; background: rgba(128, 255, 32, .45); } .pastille.choisi { color: #ffff55; background: rgba(255, 255, 85, .45); } .pastille.deja { color: #55ffff; background: rgba(85, 255, 255, .4); }
-  .ec.deja { background: rgba(85, 255, 255, .4); box-shadow: 0 0 0 calc(var(--s) * 1px) #55ffff, 0 0 0 calc(var(--s) * 2px) #1a1a1a; z-index: 1; }
-  .pastille { display: grid; place-items: center; } .pastille .ec-coche { position: static; width: 12px; height: 12px; background: none; box-shadow: none; }
   .enc-titre { font: 800 17px/22px var(--dymo); font-stretch: 110%; }
   .enc-sous { color: var(--texte-2); font-weight: 500; margin: 4px 0 12px; max-width: 440px; }
   .rg { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 6px 8px; border: 2px solid transparent; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -388,8 +371,33 @@
   .rangees .mc canvas { width: auto !important; height: 20px; }
   .rg-texte { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .rg-texte small { color: var(--texte-3); font-size: 12px; line-height: 16px; font-weight: 500; }
   .bulle-enc { position: fixed; z-index: 40; pointer-events: none; } .bulle-enc canvas { display: block; image-rendering: pixelated; }
-  @media (max-width: 1100px) { .enc-objets .cases { grid-template-columns: repeat(9, 48px); } }
-  @media (max-width: 600px) { .enc-centre { --s: var(--s-ecran, 2); } .enc-cote-droit { --s: var(--s-rangee, 2); } .rg { flex-wrap: wrap; } .rg-texte { flex-basis: 100%; padding-left: 36px; } .enc-objets .cases { grid-template-columns: repeat(6, 44px); } }
+  /* Enclume par objectif : à gauche l'objet et ce qu'on veut, au centre l'écran du jeu (texture à l'échelle --s,
+     cases aux coordonnées du jeu), à droite ce qu'il faut trouver et les fusions. */
+  .enc-gauche { flex: 0 1 312px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+  .enc-objets .cases { grid-template-columns: repeat(6, 44px); } .enc-objets .case { width: 44px; height: 44px; }
+  .enc-voulu-tete { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; }
+  .enc-voulu { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; } .enc-voulu.autres { margin-top: -6px; }
+  .enc-voulu li { display: flex; align-items: center; gap: 8px; border-top: 2px solid var(--filet); } .enc-voulu.autres li:first-child { border-top-width: 4px; }
+  .ev { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 4px 0; border: 0; background: none; color: var(--texte-2); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+  .ev > span { display: flex; flex-direction: column; } .ev small { color: var(--texte-3); font-size: 12px; line-height: 16px; font-weight: 500; }
+  .ev-case { flex: none; width: 20px; height: 20px; color: var(--texte-3); transition: color .12s; } .ev:hover .ev-case { color: var(--texte); }
+  .enc-voulu li.on .ev { color: var(--texte); } .enc-voulu li.on .ev-case { color: var(--cle); }
+  .pw-qte button:disabled { opacity: .3; cursor: default; background: none; }
+  .enc-defaut { height: 30px; padding: 0 12px; border: 2px solid var(--filet); border-radius: 15px; background: none; color: var(--texte-2); font: 600 13px/1 var(--police); cursor: pointer; transition: background-color .12s, color .12s; }
+  .enc-defaut:hover { background: var(--survol); color: var(--texte); }
+  .ecran.haut { height: calc(82px * var(--s)); background-color: #c6c6c6; } .ecran.haut::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; top: auto; height: calc(var(--s) * 3px); background: linear-gradient(#c6c6c6 33.3%, #555 33.3% 66.6%, #000 66.6%); }
+  .enc-manque { --s: 2; margin: 4px 0 20px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+  .enc-manque li { display: flex; align-items: center; gap: 12px; } .enc-manque li > span:last-child { display: flex; flex-direction: column; min-width: 0; }
+  .enc-manque .ec { position: relative; flex: none; padding: 2px; box-sizing: content-box; background: #8b8b8b; box-shadow: inset 2px 2px 0 #373737, inset -2px -2px 0 #fff; }
+  .enc-manque b { font-weight: 700; } .enc-manque small { color: var(--texte-3); font-size: 13px; line-height: 18px; font-weight: 500; }
+  /* Une pièce à trouver (pas dans l'inventaire) : cadre en pointillés. */
+  .ec.trouver { outline: calc(var(--s) * 1px) dashed #ffff55; outline-offset: calc(var(--s) * -1px); }
+  .enc-verdict { display: flex; flex-direction: column; gap: 4px; margin-bottom: 20px; } .enc-verdict b { font: 800 22px/28px var(--dymo); font-stretch: 110%; color: var(--texte); }
+  .enc-verdict span { color: var(--texte-2); font-weight: 500; } .enc-verdict.non b { color: #ff6060; } .enc-verdict + .enc-conseils { margin: -8px 0 20px; }
+  .enc-cote-droit { min-width: 0; flex-basis: 300px; } .enc-cote-droit > .enc-titre { margin-bottom: 8px; }
+  .enc-cote-droit .rg { flex-wrap: wrap; } .enc-cote-droit .rg-texte { flex-basis: 100%; padding-left: 36px; }
+  @media (max-width: 1100px) { .enc-gauche { flex-basis: 100%; } .enc-voulu { max-width: 560px; } .enc-objets .cases { grid-template-columns: repeat(9, 44px); } }
+  @media (max-width: 600px) { .enc-centre { --s: var(--s-ecran, 2); order: 3; } .enc-cote-droit { --s: var(--s-rangee, 2); order: 2; } .enc-objets .cases { grid-template-columns: repeat(6, 44px); } }
   /* Tous les enchantements et leur niveau maximal. */
   .tous { margin-top: 32px; } .tous h2 { font: 800 17px/22px var(--dymo); font-stretch: 110%; margin-bottom: 8px; }
   .tous ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 0 28px; }
@@ -816,78 +824,147 @@
     </div>`;
   }
 
-  // ---------- Enclume (règles de Java, celles du serveur : Bedrock passe aussi par lui) ----------
-  // Une fusion coûte : pour chaque enchantement du sacrifice, son niveau final × son coût (moitié pour un
-  // livre) ; plus la pénalité des deux côtés (2^passages − 1) ; plus 1 pour renommer. Au-delà de 39
-  // niveaux : « Trop cher ! ». Le résultat garde le plus grand nombre de passages + 1. Recherche exacte du
-  // meilleur ordre sur tous les arbres de fusion (l'objet toujours à gauche).
-  const LIMITE = 39, PASSAGES_MAX = 6;
-  const coutLivre = (id) => Math.max(1, Math.floor(E[id][2] / 2));
+  // ---------- Enclume par objectif (règles de Java, celles du serveur : Bedrock passe aussi par lui) ----------
+  // On choisit l'objet et ce qu'on veut dessus (les meilleurs enchantements d'office, modifiables). Le calcul
+  // part de l'inventaire du joueur : l'objet de départ, ses livres et ses objets pareils à sacrifier ; il
+  // ajoute les livres qui manquent, puis cherche l'ordre de fusion le moins cher sur tous les arbres.
+  // Une fusion gauche + droite coûte : pour chaque enchantement de droite qui va à gauche, son niveau obtenu
+  // × son coût (anvil_cost ; moitié, au moins 1, quand la droite est un livre) ; 1 par enchantement de gauche
+  // qui ne va pas avec lui ; 2^passages − 1 de chaque côté. Deux mêmes niveaux donnent le niveau du dessus
+  // (IV + IV = V, jamais plus que le maximum). Au-delà de 39 : « Trop cher ! ». Un objet ne va jamais sur un livre.
+  const LIMITE = 39, PIECES_MAX = 10, PASSAGES_MAX = 6;
   const penalite = (w) => (1 << w) - 1;
-  // Ce que l'on pose : un objet (cible) et des livres, chacun avec ses enchantements et ses passages.
-  //   cible  : { type (id de OBJETS), t (texture), nom, sur: { id: niveau }, w: passages }
-  //   livre  : { ench: [[id, niveau]…], w: passages, nom }
   const encPossibles = (o) => SUR[o].split(" ").filter((id) => existe(id) && !MALEDICTIONS.includes(id));
-  // Niveau obtenu sur l'objet quand le livre (id, n) y est posé.
-  const niveauFinal = (id, n, sur) => !sur[id] ? n : sur[id] === n && n < E[id][1] ? n + 1 : Math.max(n, sur[id]);
-  // Ce que coûte un livre posé sur l'objet : enchantements qui ne vont pas sur cet objet ignorés,
-  // incompatibles avec ce qu'il porte déjà : 1 niveau (le jeu les jette).
-  const surObjet = (l, cible) => l.ench.reduce((s, [id, n]) => !encPossibles(cible.type).includes(id) ? s
-    : Object.keys(cible.sur).some((x) => !vontEnsemble(id, x)) ? s + 1 : s + niveauFinal(id, n, cible.sur) * coutLivre(id), 0);
-  const surLivre = (l) => l.ench.reduce((s, [id, n]) => s + n * coutLivre(id), 0);
-  function planEnclume(cible, livres, limite) {
-    const n = livres.length + 1, plein = (1 << n) - 1;
-    if (n === 1) return { total: 0, etapes: [], travail: cible.w, maxi: 0 };
-    // Ce que coûtent les livres d'un groupe posés sur un autre livre (v0) ou sur l'objet (v1).
-    const v0 = new Array(plein + 1).fill(0), v1 = new Array(plein + 1).fill(0);
-    for (let m = 2; m <= plein; m += 2) for (let i = 1; i < n; i++) if (m & (1 << i)) { v0[m] += surLivre(livres[i - 1]); v1[m] += surObjet(livres[i - 1], cible); }
-    const meilleur = new Array(plein + 1);
-    for (let i = 0; i < n; i++) meilleur[1 << i] = new Map([[i ? livres[i - 1].w : cible.w, { cout: 0, maxi: 0 }]]);
-    const bits = (m) => { let c = 0; for (; m; m &= m - 1) c++; return c; };
-    const masques = [...Array(plein).keys()].map((x) => x + 1).filter((m) => bits(m) > 1).sort((a, b) => bits(a) - bits(b));
+  // Tout ce qui peut aller sur l'objet, malédictions comprises (elles passent à l'enclume et se paient).
+  const surObjet = (o) => SUR[o].split(" ").filter(existe);
+  // g et d : { objet (vrai pour un objet, faux pour un livre), ench: { id: niveau }, w: passages } ;
+  // ok : ce qui va sur l'objet (Set), quand la gauche est un objet ; abime : la gauche est un objet usé
+  // que la droite (le même objet) répare, 2 de plus.
+  function fusion(g, d, ok, abime) {
+    const ench = { ...g.ench };
+    let prix = 0, pris = false;
+    for (const [id, nd] of Object.entries(d.ench)) {
+      let va = !g.objet || ok.has(id);
+      for (const x of Object.keys(ench)) if (x !== id && !vontEnsemble(id, x)) { va = false; prix++; }
+      if (!va) continue;
+      const ng = ench[id] || 0, n = Math.min(E[id][1], ng === nd ? nd + 1 : Math.max(nd, ng));
+      ench[id] = n; pris = true;
+      prix += n * (d.objet ? E[id][2] : Math.max(1, Math.floor(E[id][2] / 2)));
+    }
+    return pris ? { ench, pas: prix + penalite(g.w) + penalite(d.w) + (abime ? 2 : 0), w: Math.max(g.w, d.w) + 1 } : null;
+  }
+  const cleEtat = (ench, w) => w + "|" + Object.keys(ench).sort().map((id) => id + ench[id]).join(",");
+  const atteint = (ench, voulu) => Object.keys(voulu).every((id) => (ench[id] || 0) >= voulu[id]);
+  // Le meilleur arbre de fusion qui donne « voulu » ; pieces[0] est l'objet de départ, toujours à gauche.
+  // Chaque groupe de pièces garde ses résultats possibles (enchantements, passages) au plus bas coût.
+  function meilleurOrdre(type, pieces, voulu, limite) {
+    const ok = new Set(surObjet(type)), n = pieces.length, plein = (1 << n) - 1, objetDans = new Uint8Array(plein + 1), abimeDans = new Uint8Array(plein + 1), nb = new Uint8Array(plein + 1);
+    for (let m = 1; m <= plein; m++) { const reste = m & (m - 1), p = pieces[31 - Math.clz32(m & -m)]; objetDans[m] = objetDans[reste] | (p.objet ? 1 : 0); abimeDans[m] = abimeDans[reste] | (p.abime ? 1 : 0); nb[m] = nb[reste] + 1; }
+    const etats = new Array(plein + 1);
+    pieces.forEach((p, i) => { etats[1 << i] = new Map([["", { m: 1 << i, ench: p.ench, w: p.w, cout: 0, maxi: 0 }]]); });
+    let mieux = null;
+    const garder = (s) => { if (atteint(s.ench, voulu) && (!mieux || s.cout < mieux.cout || s.cout === mieux.cout && (s.maxi < mieux.maxi || s.maxi === mieux.maxi && nb[s.m] < nb[mieux.m]))) mieux = s; };
+    garder(etats[1].get(""));
+    const masques = [];
+    for (let m = 1; m <= plein; m++) if (nb[m] > 1) masques.push(m);
+    masques.sort((a, b) => nb[a] - nb[b]);
     for (const m of masques) {
       const res = new Map();
       for (let t = (m - 1) & m; t; t = (t - 1) & m) {
         const u = m ^ t;
-        if (u & 1) continue;   // l'objet n'est jamais sacrifié
-        const bt = meilleur[t], bu = meilleur[u];
-        if (!bt || !bu) continue;
-        for (const [wt, ct] of bt) for (const [wu, cu] of bu) {
-          const pas = (t & 1 ? v1[u] : v0[u]) + penalite(wt) + penalite(wu);
-          if (pas > limite) continue;
-          const w = Math.max(wt, wu) + 1, cout = ct.cout + cu.cout + pas, maxi = Math.max(ct.maxi, cu.maxi, pas);
-          const deja = res.get(w);
-          if (!deja || cout < deja.cout || (cout === deja.cout && maxi < deja.maxi)) res.set(w, { cout, maxi, t, u, wt, wu, pas });
+        if (u & 1 || objetDans[u] && !objetDans[t] || !etats[t] || !etats[u]) continue;
+        for (const a of etats[t].values()) for (const b of etats[u].values()) {
+          const f = fusion({ objet: objetDans[t], ench: a.ench, w: a.w }, { objet: objetDans[u], ench: b.ench, w: b.w }, ok, objetDans[u] && abimeDans[t]);
+          if (!f || f.pas > limite) continue;
+          const cout = a.cout + b.cout + f.pas, maxi = Math.max(a.maxi, b.maxi, f.pas), cle = cleEtat(f.ench, f.w), deja = res.get(cle);
+          if (!deja || cout < deja.cout || cout === deja.cout && maxi < deja.maxi) res.set(cle, { m, ench: f.ench, w: f.w, cout, maxi, g: a, d: b, pas: f.pas, objet: !!objetDans[t] });
         }
       }
-      if (res.size) meilleur[m] = res;
+      if (res.size) { etats[m] = res; if (m & 1) for (const s of res.values()) garder(s); }
     }
-    if (!meilleur[plein]) return null;
-    const [w0, f] = [...meilleur[plein]].sort((a, b) => a[1].cout - b[1].cout || a[0] - b[0])[0];
-    const etapes = [];
-    (function suivre(m, w) {
-      const r = meilleur[m].get(w);
-      if (!r || r.t === undefined) return;
-      suivre(r.t, r.wt); suivre(r.u, r.wu);
-      const groupe = (x) => livres.filter((_, i) => x & (1 << (i + 1)));
-      etapes.push({ objet: !!(r.t & 1), gauche: groupe(r.t), droite: groupe(r.u), cout: r.pas });
-    })(plein, w0);
-    return { total: f.cout, maxi: f.maxi, etapes, travail: w0 };
+    return mieux;
   }
-  // Les livres posés un par un sur l'objet : ce que font la plupart des gens.
-  function unParUn(cible, livres) {
-    let w = cible.w, total = 0, maxi = 0;
-    for (const l of livres) { const pas = surObjet(l, cible) + penalite(w) + penalite(l.w); total += pas; maxi = Math.max(maxi, pas); w = Math.max(w, l.w) + 1; }
-    return { total, maxi };
+  const etapesDe = (s) => { const r = []; (function suivre(x) { if (!x.g) return; suivre(x.g); suivre(x.d); r.push(x); })(s); return r; };
+  // Une pile de l'inventaire en pièce pour le calcul.
+  // Les objets portés (armure, main secondaire) en font partie : « (sur toi) » après leur nom.
+  const pieceDe = (p) => ({ k: (p.porte ? "equipement:" : "inventaire:") + p.slot, objet: p.id === "enchanted_book" ? null : p.id, t: TEXTURE_MC[p.id] || p.id,
+    nom: nomPile(p) + (p.porte ? " (sur toi)" : ""), ench: Object.fromEntries(enchDe(p)), w: passagesDe(p.repare), abime: p.id !== "enchanted_book" && p.degats > 0 });
+  const pilesEnc = (inv) => inv ? inv.inventaire.concat(Object.entries(inv.equipement || {}).filter(([, p]) => p && p.id).map(([slot, p]) => ({ ...p, slot, porte: true }))) : null;
+  // Le plan pour avoir « voulu » sur un objet de ce type. base : la case de l'objet de départ choisi (ou
+  // « neuf »), sinon le meilleur parmi ceux de l'inventaire et un neuf. Renvoie le meilleur essai :
+  // { depart, pieces, manque, fin (arbre, null si impossible sous la limite) }.
+  function planObjectif(type, voulu, inventaire, base, limite) {
+    const ids = Object.keys(voulu), ok = surObjet(type);
+    const vaAvec = (ench) => Object.keys(ench).every((id) => ids.every((v) => vontEnsemble(id, v)));
+    // Rien sur l'objet qui ne soit pas voulu : sinon le calcul ajouterait un enchantement non demandé.
+    const rienDeTrop = (ench) => Object.keys(ench).every((id) => voulu[id] || !ok.includes(id));
+    const apporte = (ench) => ids.some((id) => ench[id]);
+    const objets = (inventaire || []).filter((p) => typeDe(p.id) === type).map(pieceDe);
+    const livres = (inventaire || []).filter((p) => p.id === "enchanted_book").map(pieceDe).filter((l) => apporte(l.ench) && rienDeTrop(l.ench));
+    const o = OBJETS.find((x) => x.id === type);
+    const neuf = { k: null, objet: o.t, t: o.t, nom: o.nom, ench: {}, w: 0, neuf: true };
+    const score = (x) => ids.reduce((s, id) => s + Math.min(x.ench[id] || 0, voulu[id]), 0) - x.w / 8;
+    const departs = base === "neuf" ? [neuf] : base ? objets.filter((x) => x.k === base)
+      : objets.filter((x) => vaAvec(x.ench)).sort((a, b) => score(b) - score(a)).slice(0, 3).concat(neuf);
+    const essais = departs.map((d) => {
+      const sacrifices = d.neuf ? [] : objets.filter((x) => x.k !== d.k && x.objet === d.objet && apporte(x.ench) && rienDeTrop(x.ench));
+      // Par enchantement voulu, les pièces qui servent : celle qui l’a déjà au niveau voulu (la moins
+      // passée à l’enclume), sinon les plus hauts niveaux en dessous (4 au plus, pour les fusionner).
+      const toutes = livres.concat(sacrifices), garde = new Set();
+      const reste = ids.filter((id) => (d.ench[id] || 0) < voulu[id]);
+      for (const id of reste) {
+        const avec = toutes.filter((x) => x.ench[id]).sort((a, b) => Math.min(b.ench[id], voulu[id]) - Math.min(a.ench[id], voulu[id]) || a.w - b.w);
+        const pleins = avec.filter((x) => x.ench[id] >= voulu[id]);
+        // Avec celle qui en porte le plus d'autres voulus au niveau (un livre « Solidité III + Raccommodage »).
+        const plusieurs = (x) => reste.filter((v) => x.ench[v] >= voulu[v]).length;
+        if (pleins.length) { garde.add(pleins[0]); const p2 = pleins.filter((x) => plusieurs(x) > 1).sort((a, b) => plusieurs(b) - plusieurs(a) || a.w - b.w)[0]; if (p2) garde.add(p2); continue; }
+        // En dessous : les plus hauts niveaux, jusqu'à pouvoir atteindre le voulu (avec l'objet de départ).
+        const pris = [];
+        for (const x of avec.slice(0, 4)) { pris.push(x); if (niveauMax(id, [d, ...pris]) >= voulu[id]) break; }
+        pris.forEach((x) => garde.add(x));
+      }
+      // Les pièces les plus utiles d'abord : niveau le plus proche du voulu, le moins passées à l'enclume.
+      const utilite = (x) => Math.max(0, ...reste.map((id) => x.ench[id] ? 4 - Math.min(3, voulu[id] - Math.min(x.ench[id], voulu[id])) : 0)) - x.w / 8;
+      let pool = toutes.filter((x) => garde.has(x)).sort((a, b) => utilite(b) - utilite(a)), manque;
+      for (;;) {
+        manque = ids.filter((id) => niveauMax(id, [d, ...pool]) < voulu[id]).map((id) => ({ k: null, objet: null, t: "enchanted_book", nom: nomNiv(id, voulu[id]), ench: { [id]: voulu[id] }, w: 0, manque: true }));
+        if (1 + pool.length + manque.length <= PIECES_MAX) break;
+        pool = pool.slice(0, PIECES_MAX - 1 - manque.length);
+      }
+      return { depart: d, pieces: [d, ...pool, ...manque], manque, nbManque: manque.length + (d.neuf ? 1 : 0) };
+    });
+    // Le moins de choses à trouver d'abord, puis le moins cher : on ne calcule l'ordre que des départs qui peuvent gagner.
+    essais.sort((a, b) => a.nbManque - b.nbManque);
+    let mieux = null;
+    for (const e of essais) {
+      if (mieux && mieux.fin && e.nbManque > mieux.nbManque) break;
+      e.fin = meilleurOrdre(type, e.pieces, voulu, limite);
+      if (!mieux || e.fin && (!mieux.fin || e.nbManque < mieux.nbManque || e.fin.cout < mieux.fin.cout)) mieux = e;
+    }
+    return mieux;
   }
+  // Le plus haut niveau d'un enchantement qu'on peut obtenir avec ces pièces : deux mêmes niveaux donnent le niveau du dessus.
+  function niveauMax(id, pieces) {
+    const c = new Array(E[id][1] + 2).fill(0);
+    for (const x of pieces) if (x.ench[id]) c[Math.min(x.ench[id], E[id][1])]++;
+    for (let l = 1; l < E[id][1]; l++) c[l + 1] += Math.floor(c[l] / 2);
+    for (let l = E[id][1]; l > 0; l--) if (c[l]) return l;
+    return 0;
+  }
+  const memoPlan = new Map();
+  function planMemo(type, voulu, inventaire, base, limite) {
+    const cle = JSON.stringify([type, voulu, base, limite, version, (inventaire || []).filter((p) => p.ench || typeDe(p.id))]);
+    if (!memoPlan.has(cle)) { if (memoPlan.size > 60) memoPlan.clear(); memoPlan.set(cle, planObjectif(type, voulu, inventaire, base, limite)); }
+    return memoPlan.get(cle);
+  }
+  const OU_TROUVER = { mending: "Bibliothécaire, coffres ou pêche", frost_walker: "Bibliothécaire, coffres ou pêche", soul_speed: "Troc avec les piglins, vestiges de bastion",
+    swift_sneak: "Coffres des anciennes cités", wind_burst: "Coffres-forts funestes des chambres des épreuves" };
+  const ouTrouver = (id) => OU_TROUVER[id] || "Bibliothécaire ou table d’enchantement";
 
-  // Écran de l'enclume dessiné avec la texture du jeu (gui/container/anvil.png, 176 × 166 pixels du
-  // jeu) : cases et textes posés aux coordonnées du jeu. Avec l'inventaire du joueur (envoyé en direct
-  // par le plugin Cloudex, window.inventaireEnclume en attendant), l'écran montre SES objets, comme en
-  // jeu : un clic sur l'objet à enchanter, puis sur les livres à poser. Sans inventaire (ou « À la
-  // main ») : on choisit l'objet et on dit ses enchantements et les livres.
-  // Les fusions sont listées à droite de l'enclume (variante B, choix de nouss) ; l'enclume montre celle qu'on clique.
-  const varEnc = () => "B";
+  // Écran de l'enclume dessiné avec la texture du jeu (gui/container/anvil.png, 176 × 166 pixels du jeu) :
+  // cases et textes aux coordonnées du jeu. En haut, la fusion choisie ; en bas, l'inventaire du joueur
+  // (envoyé en direct par le plugin Cloudex) avec l'objet de départ en vert et les pièces du plan en jaune.
+  // Sans inventaire (visiteur), l'écran s'arrête sous la rangée de la fusion.
   const GUI = TEX + "gui/";
   const TEXTURE_MC = { crossbow: "crossbow_standby" };
   const TYPE_OBJET = [[/_helmet$|^turtle_helmet$/, "casque"], [/_chestplate$/, "plastron"], [/_leggings$/, "jambieres"], [/_boots$/, "bottes"], [/^elytra$/, "elytres"],
@@ -899,7 +976,7 @@
   const invJoueur = () => window.inventaireEnclume || null;
   // L'inventaire d'un joueur (?id=<serveur>&joueur=<pseudo ou UUID>, passés par l'appli) : celui que le
   // plugin Cloudex envoie quand il change, sinon celui de la dernière sauvegarde du monde. Relu toutes
-  // les 20 s tant que l'onglet Enclume est affiché. Joueur inconnu : rien, l'enclume reste « à la main ».
+  // les 20 s tant que l'onglet Enclume est affiché. Joueur inconnu : rien, tout est « à trouver ».
   const idServeur = /^[a-z0-9-]{1,40}$/.test(params.get("id") || "") ? params.get("id") : null;
   // Les pseudos Bedrock (Floodgate) commencent par « . » côté serveur, pas dans l'appli.
   const sansPointEnc = (n) => String(n || "").trim().replace(/^\./, "").toLowerCase();
@@ -920,55 +997,33 @@
     const f = await lireApi("joueur?id=" + idServeur + "&uuid=" + joueurEnc.uuid);
     if (!f) return;
     const d = f.direct && f.direct.quand > joueurEnc.majMonde ? f.direct : null;
-    const inv = { inventaire: (d || f).inventaire || [], quand: d ? d.quand : joueurEnc.majMonde, direct: !!d && Date.now() - d.quand < 5 * 60000, joueur: joueurEnc.nom, serveur: joueurEnc.serveur };
+    const inv = { inventaire: (d || f).inventaire || [], equipement: (d || f).equipement || {}, quand: d ? d.quand : joueurEnc.majMonde, direct: !!d && Date.now() - d.quand < 5 * 60000, joueur: joueurEnc.nom, serveur: joueurEnc.serveur };
     const avant = window.inventaireEnclume;
     if (avant && JSON.stringify(avant.inventaire) === JSON.stringify(inv.inventaire) && avant.direct === inv.direct) return;
     window.inventaireEnclume = inv;
-    // Une case qui ne porte plus le même objet n'est plus choisie.
-    const memeObjet = (k) => { const [z, sl] = k.split(":"); const a = avant && (avant[z] || []).find((p) => p.slot === +sl), b = (inv[z] || []).find((p) => p.slot === +sl); return a && b && JSON.stringify(a) === JSON.stringify(b); };
-    if (enc.cible && !memeObjet(enc.cible)) { enc.cible = null; enc.choisis.clear(); }
-    for (const k of [...enc.choisis]) if (!memeObjet(k)) enc.choisis.delete(k);
-    if (vue.dataset.vue === "enclume") { if (!avant) vue.innerHTML = enclume(); enclumeMaj(); }
+    // L'objet de départ choisi qui n'est plus dans sa case n'est plus choisi.
+    if (enc.base && enc.base !== "neuf") { const [, sl] = enc.base.split(":"), a = avant && avant.inventaire.find((p) => p.slot === +sl), b = inv.inventaire.find((p) => p.slot === +sl); if (!a || !b || JSON.stringify(a) !== JSON.stringify(b)) enc.base = null; }
+    if (vue.dataset.vue === "enclume") enclumeMaj();
   }
-  const enc = { cible: null, choisis: new Set(), etape: 0,
-    objet: "epee", livres: {}, sur: {}, passages: 0, mode: "livres" };   // à la main
-  // Avec l'inventaire du joueur, on part de ses objets ; « à la main » seulement sans inventaire (à distance…).
-  const vueEnc = () => (invJoueur() ? "inventaire" : "main");
-  const pile = (cle) => { const [zone, slot] = cle.split(":"), inv = invJoueur(); return inv && (inv[zone] || []).find((p) => p.slot === +slot) || null; };
-  const enchDe = (p) => (p.ench || []).filter(([id]) => E[id] && !MALEDICTIONS.includes(id));
+  // type : l'objet choisi (sinon celui de la barre d'objets du joueur) ; base : la case de l'objet de départ
+  // choisi, « neuf », ou null (le calcul choisit) ; voulus : ce que le joueur a changé, par type (gardé).
+  const enc = { type: null, base: null, etape: 0, voulus: (() => { try { return JSON.parse(memoire.lire("cloudex-enclume-voulus")) || {}; } catch (e) { return {}; } })() };
+  const typeEnc = () => {
+    if (enc.type) return enc.type;
+    const inv = invJoueur(), p = inv && pilesEnc(inv).filter((x) => typeDe(x.id) && x.ench && x.ench.length).sort((a, b) => !!a.porte - !!b.porte || a.slot - b.slot)[0];
+    return p ? typeDe(p.id) : OBJETS.find((x) => x.id === "epee" && existe(x.id)) ? "epee" : OBJETS.find((x) => existe(x.id)).id;
+  };
+  // Les meilleurs enchantements de l'onglet Enchantements, au niveau maximal (le premier d'un choix, pas les facultatifs).
+  const conseilles = (type) => lignesDe(OBJETS.find((x) => x.id === type)).map((x) => (Array.isArray(x) ? x : [x])).flat().map((x) => x.replace("?", ""));
+  const voulusDefaut = (type) => Object.fromEntries(lignesDe(OBJETS.find((x) => x.id === type)).filter((x) => Array.isArray(x) || !x.startsWith("?")).map((x) => (Array.isArray(x) ? x[0] : x)).map((id) => [id, E[id][1]]));
+  const voulusDe = (type) => { const v = enc.voulus[type]; return v ? Object.fromEntries(Object.entries(v).filter(([id]) => encPossibles(type).includes(id))) : voulusDefaut(type); };
+  const trie = (v) => JSON.stringify(Object.keys(v).sort().map((id) => [id, v[id]]));
+  const changerVoulus = (type, v) => { enc.voulus[type] = v; if (trie(v) === trie(voulusDefaut(type))) delete enc.voulus[type]; memoire.ecrire("cloudex-enclume-voulus", JSON.stringify(enc.voulus)); };
+  const enchDe = (p) => (p.ench || []).filter(([id]) => E[id]);
   const nomNiv = (id, n) => E[id][0] + (E[id][1] > 1 ? " " + ROMAINS[n] : "");
   const niveaux = (n) => n + (n > 1 ? " niveaux" : " niveau");
-  const nomPile = (p) => p.nom || p.nomFr || OBJETS.find((o) => o.id === typeDe(p.id))?.nom || (p.id === "enchanted_book" ? "Livre enchanté" : p.id.replace(/_/g, " "));
-  // L'objet et les livres de la situation actuelle (inventaire ou à la main).
-  function situation() {
-    if (vueEnc() !== "main") {
-      const p = enc.cible && pile(enc.cible);
-      if (!p) return { cible: null, livres: [] };
-      const cible = { type: typeDe(p.id), t: TEXTURE_MC[p.id] || p.id, nom: nomPile(p), sur: Object.fromEntries(enchDe(p).filter(([id]) => encPossibles(typeDe(p.id)).includes(id))), w: passagesDe(p.repare) };
-      const livres = [...enc.choisis].map((k) => ({ k, p: pile(k) })).filter((x) => x.p).map(({ k, p: b }) => ({ ench: enchDe(b), w: passagesDe(b.repare), nom: enchDe(b).map(([id, n]) => nomNiv(id, n)).join(", "), k }));
-      return { cible, livres };
-    }
-    const o = OBJETS.find((x) => x.id === enc.objet);
-    const sur = Object.fromEntries(encPossibles(enc.objet).filter((id) => enc.sur[id]).map((id) => [id, enc.sur[id]]));
-    const cible = { type: enc.objet, t: o.t, nom: o.nom, sur, w: enc.passages };
-    const livres = encPossibles(enc.objet).filter((id) => enc.livres[id] && !Object.keys(sur).some((x) => !vontEnsemble(id, x)))
-      .map((id) => ({ ench: [[id, enc.livres[id]]], w: 0, nom: nomNiv(id, enc.livres[id]) }));
-    return { cible, livres };
-  }
-  // Un livre de l'inventaire peut-il aller sur la cible ? (au moins un de ses enchantements)
-  const LIVRES_MAX = 8;
-  // L'enchantement d'un autre livre coché qui gêne celui-ci (le même, ou incompatible), sinon null.
-  function geneCoche(k, b, cible) {
-    const ok = encPossibles(cible.type);
-    for (const c of enc.choisis) {
-      if (c === k) continue;
-      const autre = pile(c);
-      if (!autre) continue;
-      for (const [id] of enchDe(b)) for (const [x] of enchDe(autre)) if (ok.includes(id) && ok.includes(x) && (id === x || !vontEnsemble(id, x))) return x;
-    }
-    return null;
-  }
-  const utile = (b, cible) => enchDe(b).some(([id]) => encPossibles(cible.type).includes(id));
+  const nomPile = (p) => p.nom || p.nomFr || (OBJETS.find((o) => o.id === typeDe(p.id)) || {}).nom || (p.id === "enchanted_book" ? "Livre enchanté" : p.id.replace(/_/g, " "));
+  const enchTexte = (ench) => Object.entries(ench).map(([id, n]) => nomNiv(id, n));
 
   const pos = (x, y) => `style="--x:${x};--y:${y}"`;
   // Texte en police du jeu (canvas), avec son ombre ; data-mc garde le texte pour le redessiner.
@@ -996,189 +1051,200 @@
   }
   const iconeEcran = (t, ench) => `<span class="obj${ench ? " ench" : ""}" style="--m:url('${tex(t)}')"><img src="${tex(t)}" alt=""></span>`;
   const bulleDe = (lignes) => `data-bulle="${h(JSON.stringify(lignes))}"`;
-  function caseEcran(x, y, t, lignes, ench) {
-    if (!t) return `<span class="ec vide" ${pos(x, y)}></span>`;
-    return `<span class="ec" ${pos(x, y)} ${bulleDe(lignes)}>${iconeEcran(t, ench !== false)}</span>`;
-  }
-  const lignesLivres = (groupe) => ["Livre enchanté", ...groupe.flatMap((l) => l.ench.map(([id, n]) => nomNiv(id, n)))];
-  function lignesObjet(cible, groupe) {
-    const t = { ...cible.sur };
-    for (const l of groupe) for (const [id, n] of l.ench) if (encPossibles(cible.type).includes(id) && !Object.keys(t).some((x) => !vontEnsemble(id, x))) t[id] = niveauFinal(id, n, t);
-    return [cible.nom, ...Object.entries(t).map(([id, n]) => nomNiv(id, n))];
-  }
-  // Ce que porte chaque côté d'une fusion, en mots.
-  const noms = (g) => g.map((l) => l.nom).join(", ");
-  const legende = (e, cible) => (e.objet ? cible.nom : noms(e.gauche)) + " + " + noms(e.droite);
-  // Cases du haut (gauche + droite → résultat), nom et coût, pour une fusion.
-  function hautEcran(e, plan, cible) {
-    if (!e) return caseEcran(27, 47, cible && cible.t, cible && lignesObjet(cible, []), cible && Object.keys(cible.sur).length > 0) + caseEcran(76, 47) + caseEcran(134, 47);
-    const avant = e.objet ? plan.etapes.slice(0, plan.etapes.indexOf(e)).filter((x) => x.objet).flatMap((x) => x.droite) : [];
-    const g = e.objet ? cible.t : "enchanted_book";
-    return caseEcran(27, 47, g, e.objet ? lignesObjet(cible, avant) : lignesLivres(e.gauche))
-      + caseEcran(76, 47, "enchanted_book", lignesLivres(e.droite))
-      + caseEcran(134, 47, g, e.objet ? lignesObjet(cible, avant.concat(e.droite)) : lignesLivres(e.gauche.concat(e.droite)))
-      + `<span class="ec-nom" ${pos(62, 24)}>${mc(e.objet ? cible.nom : "Livre enchanté", "#e0e0e0", true)}</span>`
-      + `<span class="ec-cout${e.cout > LIMITE ? " cher" : ""}">${mc(e.cout > LIMITE ? "Trop cher !" : "Coût d'enchantement : " + e.cout, e.cout > LIMITE ? "#ff6060" : "#80ff20", true)}</span>`;
-  }
-  // Les cases du bas : l'inventaire du joueur (ou son coffre de l'Ender), ou les livres « à la main ».
-  function casesBas(cible) {
-    const v = vueEnc(), inv = invJoueur();
-    if (v === "main") {
-      const livres = encPossibles(enc.objet), surO = enc.mode === "sur";
-      return Array.from({ length: 27 }, (_, i) => {
-        const id = livres[i], x = 8 + (i % 9) * 18, y = 84 + Math.floor(i / 9) * 18;
-        if (!id) return "";
-        const n = (surO ? enc.sur : enc.livres)[id] || 0, gene = !surO && Object.keys(cible.sur).find((x) => !vontEnsemble(id, x));
-        const lignes = gene ? ["Livre enchanté", E[id][0], "Ne va pas avec " + E[gene][0]] : ["Livre enchanté", n ? nomNiv(id, n) : E[id][0] + (surO ? " (pas dessus)" : " (pas choisi)")];
-        return `<button type="button" class="ec livre${gene ? " eteint" : n ? surO ? " deja" : " choisi" : ""}" ${pos(x, y)} data-livre="${id}" aria-label="${h(lignes.slice(1).join(", "))}" ${bulleDe(lignes)}>${iconeEcran("enchanted_book", !gene)}${n && !gene && E[id][1] > 1 ? `<b class="ec-niv">${mc(ROMAINS[n], "#ffffff", true)}</b>` : ""}${n && !gene && !surO ? COCHE : ""}</button>`;
-      }).join("");
-    }
-    return [["inventaire", (i) => i + 9, 27, 84], ["inventaire", (i) => i, 9, 142]].map(([zone, slotDe, nb, y0]) =>
-      Array.from({ length: nb }, (_, i) => casePile(inv, zone, slotDe(i), 8 + (i % 9) * 18, y0 + Math.floor(i / 9) * 18, cible)).join("")).join("");
-  }
-  // Une case de l'inventaire du joueur : l'objet à enchanter (cadre vert) ou un livre choisi (cadre jaune et coche).
   const COCHE = `<svg class="ec-coche" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 5.2 4.2 7.4 8.2 2.8" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linecap="square"/></svg>`;
-  function casePile(inv, zone, slot, x, y, cible) {
-    const k = zone + ":" + slot, p = (inv[zone] || []).find((q) => q.slot === slot);
-    if (!p) return "";
-    const livre = p.id === "enchanted_book", objet = !!typeDe(p.id);
-    const gene = livre && cible && !enc.choisis.has(k) ? geneCoche(k, p, cible) : null;
-    const actif = livre ? !cible || utile(p, cible) && !gene : objet;
-    const lignes = [nomPile(p), ...enchDe(p).map(([id, n]) => nomNiv(id, n)), ...(p.repare ? ["Passé " + passagesDe(p.repare) + " fois à l’enclume"] : []),
-      ...(livre && cible && !utile(p, cible) ? ["Ne va pas sur " + cible.nom.toLowerCase()] : gene ? [E[gene][0] + " est déjà coché"] : [])];
-    const etat = k === enc.cible ? " cible" : enc.choisis.has(k) ? " choisi" : "";
-    return `<button type="button" class="ec pile${actif ? "" : " eteint"}${etat}" ${pos(x, y)} data-pile="${k}" aria-pressed="${!!etat}" aria-label="${h(lignes.join(", "))}" ${bulleDe(lignes)}>${iconeEcran(TEXTURE_MC[p.id] || p.id, !!(p.ench && p.ench.length))}${p.n > 1 ? `<b class="ec-niv">${mc(String(p.n), "#ffffff", true)}</b>` : ""}${etat === " choisi" ? COCHE : ""}</button>`;
+  function caseEcran(x, y, t, lignes, ench, trouver) {
+    if (!t) return `<span class="ec vide" ${pos(x, y)}></span>`;
+    return `<span class="ec${trouver ? " trouver" : ""}" ${pos(x, y)} ${bulleDe(lignes)}>${iconeEcran(t, ench !== false)}</span>`;
   }
-  function ecranEnclume(plan, cible) {
-    const e = vueEnc() === "main" && enc.mode === "sur" ? null : plan && plan.etapes.length ? plan.etapes[Math.min(enc.etape, plan.etapes.length - 1)] : null;
-    return `<div class="ecran" role="group" aria-label="Enclume">
-      ${vueEnc() === "main" || e ? "" : `<span ${pos(8, 73)}>${mc("Inventaire", "#404040")}</span>`}
+  // Ce que montre un côté d'une fusion (un groupe de pièces déjà fusionnées) : texture, infobulle, nom.
+  function cote(s, plan) {
+    const ps = plan.pieces.filter((_, i) => s.m & (1 << i)), base = s.m & 1, obj = ps.find((p) => p.objet);
+    const t = base ? plan.depart.t : obj ? obj.t : "enchanted_book";
+    const nom = base ? plan.depart.nom : obj ? obj.nom : "Livre enchanté";
+    const trouver = ps.length === 1 && (ps[0].manque || ps[0].neuf) ? ["À trouver"] : [];
+    // Un groupe déjà fusionné plus haut se nomme par son étape : « livre de l'étape 1 ».
+    const avant = s.g && !base ? (plan.etapes || []).indexOf(s) : -1;
+    const legende = base ? plan.depart.nom : avant >= 0 ? (obj ? obj.nom : "livre") + " de l’étape " + (avant + 1) : ps.map((p) => (p.objet ? p.nom : enchTexte(p.ench).join(", "))).join(" + ");
+    return { t, nom, trouver: trouver.length > 0, lignes: [nom, ...enchTexte(s.ench), ...trouver], legende, ench: Object.keys(s.ench).length > 0 };
+  }
+  const coutMc = (c) => mc(c > LIMITE ? "Trop cher !" : "Coût d'enchantement : " + c, c > LIMITE ? "#ff6060" : "#80ff20", true);
+  function hautEcran(e, plan) {
+    if (!e) { const d = plan && plan.depart; return caseEcran(27, 47, d && d.t, d && [d.nom, ...enchTexte(d.ench)], d && Object.keys(d.ench).length > 0) + caseEcran(76, 47) + caseEcran(134, 47); }
+    const g = cote(e.g, plan), d = cote(e.d, plan);
+    return caseEcran(27, 47, g.t, g.lignes, g.ench, g.trouver) + caseEcran(76, 47, d.t, d.lignes, d.ench, d.trouver)
+      + caseEcran(134, 47, g.t, [g.nom, ...enchTexte(e.ench)])
+      + `<span class="ec-nom" ${pos(62, 24)}>${mc(g.nom, "#e0e0e0", true)}</span>`
+      + `<span class="ec-cout${e.pas > LIMITE ? " cher" : ""}">${coutMc(e.pas)}</span>`;
+  }
+  // Une case de l'inventaire du joueur : l'objet de départ (cadre vert), une pièce du plan (cadre jaune et coche).
+  function casePile(p, x, y, plan) {
+    const k = "inventaire:" + p.slot, livre = p.id === "enchanted_book", objet = !!typeDe(p.id);
+    const dans = plan && plan.pieces.some((q, i) => q.k === k && plan.fin.m & (1 << i)), depart = plan && plan.depart.k === k;
+    const lignes = [nomPile(p), ...enchDe(p).map(([id, n]) => nomNiv(id, n)), ...(p.repare ? ["Passé " + passagesDe(p.repare) + " fois à l’enclume"] : [])];
+    const etat = depart ? " cible" : dans ? " choisi" : "";
+    const icone = iconeEcran(TEXTURE_MC[p.id] || p.id, !!(p.ench && p.ench.length)) + (p.n > 1 ? `<b class="ec-niv">${mc(String(p.n), "#ffffff", true)}</b>` : "") + (etat === " choisi" ? COCHE : "");
+    if (!objet) return `<span class="ec pile${livre || etat ? "" : " eteint"}${etat}" ${pos(x, y)} ${bulleDe(lignes)}>${icone}</span>`;
+    return `<button type="button" class="ec pile${etat}" ${pos(x, y)} data-pile="${k}" aria-pressed="${!!depart}" aria-label="${h(lignes.join(", "))}" ${bulleDe(lignes)}>${icone}</button>`;
+  }
+  function ecranEnclume(plan, e) {
+    const inv = invJoueur(), cases = inv ? [[(i) => i + 9, 27, 84], [(i) => i, 9, 142]].map(([slotDe, nb, y0]) => Array.from({ length: nb }, (_, i) => {
+      const p = inv.inventaire.find((q) => q.slot === slotDe(i));
+      return p ? casePile(p, 8 + (i % 9) * 18, y0 + Math.floor(i / 9) * 18, plan) : "";
+    }).join("")).join("") : "";
+    return `<div class="ecran${inv ? "" : " haut"}" role="group" aria-label="Enclume">
+      ${inv && !e ? `<span ${pos(8, 73)}>${mc("Inventaire", "#404040")}</span>` : ""}
       <span class="ec-titre" ${pos(60, 6)}>${mc("Réparer et nommer", "#404040")}</span>
       <img class="ec-champ" ${pos(59, 20)} src="${GUI}sprites/container/anvil/text_field${e ? "" : "_disabled"}.png" alt="">
-      ${hautEcran(e, plan, cible)}${casesBas(cible)}
+      ${hautEcran(e, plan)}${cases}
     </div>`;
   }
   // Une fusion en petit : son numéro, la rangée de cases de l'écran (texture recadrée), son coût et ce qu'on pose.
-  // Un clic la montre dans l'enclume.
-  function rangee(e, plan, i, cible) {
-    const g = e.objet ? cible.t : "enchanted_book";
-    const avant = e.objet ? plan.etapes.slice(0, i).filter((x) => x.objet).flatMap((x) => x.droite) : [];
-    const ic = (x, t, lignes) => `<span class="ec" ${pos(x, 1)} ${bulleDe(lignes)}>${iconeEcran(t, true)}</span>`;
-    return `<li><button type="button" class="rg" data-voir="${i}"${i === enc.etape ? ` aria-current="step"` : ""}><span class="rg-num">${i + 1}</span><span class="rangee">${ic(1, g, e.objet ? lignesObjet(cible, avant) : lignesLivres(e.gauche))}${ic(50, "enchanted_book", lignesLivres(e.droite))}${ic(108, g, e.objet ? lignesObjet(cible, avant.concat(e.droite)) : lignesLivres(e.gauche.concat(e.droite)))}</span>
-      <span class="rg-texte">${mc(e.cout > LIMITE ? "Trop cher !" : niveaux(e.cout), e.cout > LIMITE ? "#ff6060" : "#80ff20", true, "rg-cout")}<small>${h(legende(e, cible))}</small></span></button></li>`;
+  function rangee(e, i, plan) {
+    const g = cote(e.g, plan), d = cote(e.d, plan);
+    const ic = (x, c, lignes, ench, trouver) => `<span class="ec${trouver ? " trouver" : ""}" ${pos(x, 1)} ${bulleDe(lignes)}>${iconeEcran(c, ench)}</span>`;
+    return `<li><button type="button" class="rg" data-voir="${i}"${i === enc.etape ? ` aria-current="step"` : ""}><span class="rg-num">${i + 1}</span><span class="rangee">${ic(1, g.t, g.lignes, g.ench, g.trouver)}${ic(50, d.t, d.lignes, d.ench, d.trouver)}${ic(108, g.t, [g.nom, ...enchTexte(e.ench)], true)}</span>
+      <span class="rg-texte">${mc(e.pas > LIMITE ? "Trop cher !" : niveaux(e.pas), e.pas > LIMITE ? "#ff6060" : "#80ff20", true, "rg-cout")}<small>${h(g.legende + " + " + d.legende)}</small></span></button></li>`;
   }
   const ilYa = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "à l’instant" : m < 60 ? "il y a " + m + " min" : "il y a " + Math.round(m / 60) + " h"; };
-  function enclume() {
-    const v = vueEnc();
-    return `<div class="enc-vue enc-${varEnc()}">
-      ${v === "main" ? `<div class="inv enc-objets"><div class="cases">${OBJETS.filter((x) => existe(x.id)).map((x) =>
-        `<button type="button" class="case" data-enc-objet="${x.id}" aria-pressed="${x.id === enc.objet}" aria-label="${h(x.nom)}">${icone(x.t, true)}</button>`).join("")}</div></div>` : ""}
-      <div class="enc-centre" id="encCentre"></div>
-      ${varEnc() === "B" ? `<div class="enc-cote-droit" id="encEtapes"></div>` : ""}
-    </div>`;
-  }
+  const CASE_VIDE = `<svg class="ev-case" viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="2" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/></svg>`;
+  const CASE_COCHEE = `<svg class="ev-case" viewBox="0 0 20 20" aria-hidden="true"><rect x="1" y="1" width="18" height="18" rx="4" fill="currentColor"/><path d="M5.5 10.2 8.6 13.2 14.5 6.8" fill="none" stroke="var(--fond)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const enclume = () => `<div class="enc-vue"><div class="enc-gauche" id="encGauche"></div><div class="enc-centre" id="encCentre"></div><div class="enc-cote-droit" id="encPlan"></div></div>`;
   function enclumeMaj() {
     const centre = document.getElementById("encCentre");
+    if (!centre) return;
     // Moins de 352 px de large (téléphone étroit) : l'écran et les rangées rétrécissent avec la page.
     const larg = centre.parentElement.clientWidth;   // .enc-vue : la largeur utile, sans les marges de la page
     if (larg && larg < 352) { vue.style.setProperty("--s-ecran", String(Math.floor(larg / 176 * 8) / 8)); vue.style.setProperty("--s-rangee", String(Math.floor((larg - 60) / 126 * 8) / 8)); }
     else { vue.style.removeProperty("--s-ecran"); vue.style.removeProperty("--s-rangee"); }
-    if (!centre) return;
-    for (const b of vue.querySelectorAll("[data-enc-objet]")) b.setAttribute("aria-pressed", String(b.dataset.encObjet === enc.objet));
-    const v = vueEnc(), inv = invJoueur(), { cible, livres } = situation();
-    const plan = cible && livres.length ? planEnclume(cible, livres, LIMITE) || planEnclume(cible, livres, Infinity) : null;
-    const possible = plan && plan.etapes.every((e) => e.cout <= LIMITE);
-    if (plan) enc.etape = Math.min(enc.etape, plan.etapes.length - 1);
-    // Trop cher : ce qui permet quand même de le faire, avec le coût obtenu.
-    const conseils = [];
-    if (plan && !possible) {
-      if (cible.w) { const neuf = planEnclume({ ...cible, w: 0 }, livres, LIMITE); conseils.push({ t: "Repars d’un objet neuf", d: `Déjà passé ${cible.w} fois à l’enclume : chaque passage double le prix.`, c: neuf && neuf.total }); }
-      // Le plus de livres possible sous la limite (en retirant 1, puis 2, puis 3 livres au plus).
-      let mieux = null;
-      for (let r = 1; r <= Math.min(3, livres.length - 1) && !mieux; r++) {
-        const tester = (debut, retires) => {
-          if (retires.length === r) { const p = planEnclume(cible, livres.filter((_, k) => !retires.includes(k)), LIMITE); if (p && (!mieux || p.total < mieux.p.total)) mieux = { p, retires }; return; }
-          for (let k = debut; k < livres.length; k++) tester(k + 1, retires.concat(k));
-        };
-        tester(0, []);
+    const inv = invJoueur(), type = typeEnc(), voulu = voulusDe(type), o = OBJETS.find((x) => x.id === type);
+    if (enc.base && enc.base !== "neuf" && !(inv && inv.inventaire.some((p) => "inventaire:" + p.slot === enc.base && typeDe(p.id) === type))) enc.base = null;
+    const vide = !Object.keys(voulu).length;
+    const plan = vide ? null : planMemo(type, voulu, pilesEnc(inv), enc.base, LIMITE);
+    const cher = plan && !plan.fin ? planMemo(type, voulu, pilesEnc(inv), enc.base, Infinity) : null;
+    const montre = plan && plan.fin ? plan : cher && cher.fin ? cher : null;
+    const etapes = montre ? etapesDe(montre.fin) : [];
+    if (montre) montre.etapes = etapes;
+    enc.etape = Math.min(enc.etape, Math.max(0, etapes.length - 1));
+
+    // À gauche : l'objet, puis ce qu'on veut dessus (les conseillés d'abord, cochés d'office).
+    const possibles = encPossibles(type), conseil = conseilles(type).filter((id) => possibles.includes(id));
+    const ligne = (id) => {
+      const n = voulu[id], gene = !n && Object.keys(voulu).find((x) => !vontEnsemble(id, x));
+      return `<li class="${n ? "on" : ""}"><button type="button" class="ev" data-voulu="${id}" aria-pressed="${!!n}">${n ? CASE_COCHEE : CASE_VIDE}<span>${h(E[id][0])}${gene ? `<small>à la place de ${h(E[gene][0])}</small>` : ""}</span></button>${n && E[id][1] > 1
+        ? `<span class="pw-qte ev-niv"><button type="button" data-niv="-1" data-id="${id}" aria-label="Niveau en dessous"${n <= 1 ? " disabled" : ""}>${ICO.moins}</button><output>${ROMAINS[n]}</output><button type="button" data-niv="1" data-id="${id}" aria-label="Niveau au-dessus"${n >= E[id][1] ? " disabled" : ""}>${ICO.plus}</button></span>` : ""}</li>`;
+    };
+    const autres = possibles.filter((id) => !conseil.includes(id));
+    document.getElementById("encGauche").innerHTML = (inv ? `<p class="enc-direct${inv.direct ? " oui" : ""}"><i></i>${inv.direct ? "En direct" : "Inventaire " + ilYa(inv.quand)} · ${h(inv.joueur || "")}${inv.serveur ? " sur " + h(inv.serveur) : ""}</p>` : "")
+      + `<div class="inv enc-objets"><div class="cases">${OBJETS.filter((x) => existe(x.id)).map((x) =>
+        `<button type="button" class="case" data-enc-objet="${x.id}" aria-pressed="${x.id === type}" aria-label="${h(x.nom)}">${icone(x.t, true)}</button>`).join("")}</div></div>
+      <div class="enc-voulu-tete"><h2 class="enc-titre">Ce que tu veux</h2>${enc.voulus[type] ? `<button type="button" class="enc-defaut" data-defaut>Les meilleurs</button>` : ""}</div>
+      <ul class="enc-voulu">${conseil.map(ligne).join("")}</ul>
+      ${autres.length ? `<ul class="enc-voulu autres">${autres.map(ligne).join("")}</ul>` : ""}`;
+
+    // Au centre : l'enclume, sur la fusion choisie.
+    centre.innerHTML = ecranEnclume(montre, etapes[enc.etape] || null);
+
+    // À droite : le verdict (son objet peut-il y arriver, combien, ce qui manque), ce qu'il faut trouver,
+    // puis les fusions dans l'ordre et l'objet fini.
+    let html = "";
+    if (vide) html = `<div class="enc-verdict"><b>Coche au moins un enchantement</b></div>`;
+    else {
+      const v = verdictEnclume(type, voulu, inv, plan, cher);
+      html += `<div class="enc-verdict${v.ok ? "" : " non"}"><b>${h(v.titre)}</b>${v.sous ? `<span>${h(v.sous)}</span>` : ""}</div>${plan && plan.fin ? "" : `<ul class="enc-conseils" id="encConseils"></ul>`}`;
+    }
+    if (montre) {
+      const p = montre, a = p.pieces.filter((x, i) => (x.neuf || x.manque) && p.fin.m & (1 << i));
+      if (a.length) html += `<h2 class="enc-titre">À trouver</h2><ul class="enc-manque">${a.map((x) => `<li><span class="ec" ${bulleDe(x.neuf ? [x.nom] : ["Livre enchanté", ...enchTexte(x.ench)])}>${iconeEcran(x.t, !x.neuf)}</span><span><b>${h(x.neuf ? x.nom : enchTexte(x.ench).join(", "))}</b><small>${h(x.neuf ? "À fabriquer" : ouTrouver(Object.keys(x.ench)[0]))}</small></span></li>`).join("")}</ul>`;
+      if (etapes.length) {
+        html += `<h2 class="enc-titre">${etapes.length > 1 ? "Les " + etapes.length + " fusions, dans l’ordre" : "La fusion"}</h2><ol class="rangees">${etapes.map((e, i) => rangee(e, i, p)).join("")}</ol>`;
+        if (plan.fin) html += `<div class="enc-fin"><div class="enc-obtenu"><span class="ec">${iconeEcran(p.depart.t, true)}</span><span class="bulle-fixe" data-lignes="${h(JSON.stringify([p.depart.nom, ...enchTexte(p.fin.ench)]))}"></span></div></div>`;
       }
-      if (mieux) { const ls = mieux.retires.map((k) => livres[k]); conseils.push({ t: ls.length > 1 ? "Laisse de côté les livres " + ls.map((l) => l.nom).join(" et ") : "Laisse le livre " + ls[0].nom + " de côté", d: ls.every((l) => l.k) ? "Un clic les retire." : "Le reste passe.", c: mieux.p.total, k: ls.every((l) => l.k) ? ls.map((l) => l.k).join(" ") : null }); }
-      if (!conseils.length) conseils.push(livres.length > 1 ? { t: "Moins de livres à la fois", d: "Même sans trois d’entre eux, c’est trop cher." } : { t: "Ce livre est trop chargé pour cet objet", d: "Pose-le sur un objet neuf, ou prends un livre moins chargé." });
     }
-    const unPar = plan && possible ? unParUn(cible, livres) : null;
-    const direct = inv && v !== "main" ? `<p class="enc-direct${inv.direct ? " oui" : ""}"><i></i>${inv.direct ? "En direct" : "Inventaire " + ilYa(inv.quand)} · ${h(inv.joueur || "")}${inv.serveur ? " sur " + h(inv.serveur) : ""}</p>` : "";
-    // Les deux temps, avec la couleur de leur cadre dans l'inventaire.
-    const nb = livres.length;
-    const etapeGuide = (cls, pastille, titre, texte, mode) => `<li class="${cls}">${mode ? `<button type="button" data-mode="${mode}" aria-pressed="${enc.mode === mode}">` : "<div>"}<span class="pastille ${pastille}">${pastille === "choisi" ? COCHE : ""}</span><span><b>${titre}</b>${texte}</span>${mode ? "</button>" : "</div>"}</li>`;
-    const deja = Object.keys(enc.sur).filter((id) => enc.sur[id]).map((id) => nomNiv(id, enc.sur[id]));
-    const guide = `<ol class="enc-guide">${v === "main"
-      ? etapeGuide("fait", "cible", "Objet à enchanter", h(cible.nom))
-        + etapeGuide(enc.mode === "sur" ? "encours" : "fait", "deja", "Ce qu’il a déjà", enc.mode === "sur" ? "Clique ses enchantements en bas" : deja.length ? h(deja.join(", ")) : "Rien, il est neuf", "sur")
-        + etapeGuide(enc.mode === "livres" ? "encours" : nb ? "fait" : "", "choisi", "Livres à poser", enc.mode === "livres" && !nb ? "Un ou plusieurs, clique pour cocher" : nb ? nb + (nb > 1 ? " livres cochés" : " livre coché") : "Ensuite", "livres")
-      : etapeGuide(cible ? "fait" : "encours", "cible", "Objet à enchanter", cible ? h(cible.nom) : "Clique dessus dans l’inventaire")
-        + etapeGuide(nb ? "fait" : cible ? "encours" : "", "choisi", "Livres à poser", nb ? nb + (nb > 1 ? " livres cochés" : " livre coché") + ", tu peux en cocher d’autres" : cible ? "Un ou plusieurs, clique pour cocher" : "Ensuite")}</ol>`;
-    const passages = v === "main" && enc.mode === "sur" ? `<div class="enc-passages"><span>Fois où l’objet est déjà passé sur une enclume</span><span class="pw-qte"><button type="button" data-passages="-1" aria-label="Une fois de moins">${ICO.moins}</button><output>${enc.passages}</output><button type="button" data-passages="1" aria-label="Une fois de plus">${ICO.plus}</button></span><small>Chaque passage rend le suivant plus cher. 0 pour un objet sorti de la table d’enchantement.</small></div>` : "";
-    centre.innerHTML = direct + guide + ecranEnclume(plan, cible) + passages;
-    // À droite : le meilleur ordre, de l'objet tel qu'il est à l'objet fini.
-    const droite = document.getElementById("encEtapes");
-    if (droite) {
-      const fin = plan ? lignesObjet(cible, livres) : null;
-      droite.innerHTML = `<h2 class="enc-titre">Le meilleur ordre</h2>` + (!plan
-        ? `<p class="enc-sous">L’ordre de fusion le moins cher s’affiche ici.</p>`
-        : `<p class="enc-sous">Clique une fusion pour la voir dans l’enclume.</p>
-        <ol class="rangees">${plan.etapes.map((e, i) => rangee(e, plan, i, cible)).join("")}</ol>
-        <div class="enc-fin${possible ? "" : " cher"}">${possible
-          ? `<p class="enc-total"><b>${niveaux(plan.total)}</b><span>${unPar && unPar.total > plan.total ? `au lieu de ${unPar.maxi > LIMITE ? "Trop cher !" : niveaux(unPar.total)} un par un` : ""}</span></p>
-            <div class="enc-obtenu"><span class="ec">${iconeEcran(cible.t, true)}</span><span class="bulle-fixe" data-lignes="${h(JSON.stringify(fin))}"></span></div>`
-          : `<p class="enc-total"><b class="rouge">Trop cher !</b><span>Plus de 39 niveaux pour une fusion</span></p>
-            <ul class="enc-conseils">${conseils.map((c) => `<li>${c.k ? `<button type="button" class="conseil" data-retirer="${h(c.k)}">` : `<div class="conseil">`}<b>${h(c.t)}</b><span>${h(c.d)}${c.c ? ` ${niveaux(c.c)} en tout.` : ""}</span>${c.k ? "</button>" : "</div>"}</li>`).join("")}</ul>`}</div>`);
-    }
+    document.getElementById("encPlan").innerHTML = html;
+    // Les conseils refont le calcul plusieurs fois : ils viennent juste après, la page est déjà dessinée.
+    const ul = document.getElementById("encConseils");
+    if (ul) setTimeout(() => { if (ul.isConnected) ul.innerHTML = conseilsEnclume(type, voulu, inv, plan).join(""); }, 30);
     dessinerTextesMc(vue);
-    // L'objet fini : son infobulle du jeu, dessinée.
     const bf = vue.querySelector(".bulle-fixe");
     if (bf) chargerPoliceMcBulle().then(() => { if (!bf.isConnected || !glyphesMc) return; const lignes = JSON.parse(bf.dataset.lignes); const cv = dessinerBulleMc(glyphesMc, lignes.map((t, i) => [[t, i ? GRIS : "#55ffff"]])); cv.style.width = cv.width * 2 + "px"; bf.replaceChildren(cv); });
   }
+  // « Ta pioche », « Ton casque », « Tes bottes » : pour dire au joueur si SON objet peut y arriver.
+  const TES = ["jambieres", "bottes", "elytres", "cisailles"], TA = ["epee", "lance", "masse", "arbalete", "pioche", "hache", "pelle", "houe", "canne"];
+  const tonObjet = (type) => (TES.includes(type) ? "Tes " : TA.includes(type) ? "Ta " : "Ton ") + OBJETS.find((x) => x.id === type).nom.toLowerCase();
+  const peut = (type) => (TES.includes(type) ? "peuvent" : "peut");
+  // Le verdict en une ligne et sa raison : { titre, sous, ok }.
+  function verdictEnclume(type, voulu, inv, plan, cher) {
+    const piles = pilesEnc(inv), miens = (piles || []).filter((x) => typeDe(x.id) === type).map(pieceDe);
+    const manque = (p) => { const n = p.pieces.filter((x, i) => x.manque && p.fin.m & (1 << i)).length; return n ? "il te manque " + n + (n > 1 ? " livres" : " livre") : "avec ce que tu as"; };
+    // Pourquoi son objet n'y arrive pas : un enchantement qui gêne, ou une fusion au-delà de 39.
+    const raison = (x) => {
+      const gene = Object.keys(x.ench).find((id) => Object.keys(voulu).some((v) => !vontEnsemble(id, v)));
+      if (gene) return E[gene][0] + ", déjà dessus, ne va pas avec " + E[Object.keys(voulu).find((v) => !vontEnsemble(gene, v))][0] + ".";
+      const p = planMemo(type, voulu, piles, x.k, Infinity);
+      const pire = p && p.fin ? p.fin.maxi : 0;
+      return (x.w ? "Déjà " + x.w + " passage" + (x.w > 1 ? "s" : "") + " à l’enclume : " : "") + (pire > LIMITE ? "une fusion coûterait " + pire + " niveaux (39 au plus)." : "trop cher.");
+    };
+    const lui = enc.base && enc.base !== "neuf" ? miens.find((x) => x.k === enc.base) : null;
+    if (plan && plan.fin && !plan.depart.neuf) {
+      const zero = !etapesDe(plan.fin).length;
+      return { ok: true, titre: tonObjet(type) + (zero ? (TES.includes(type) ? " ont" : " a") + " déjà tout" : " " + peut(type) + " y arriver"), sous: zero ? "" : niveaux(plan.fin.cout) + " en tout, " + manque(plan) + "." };
+    }
+    if (plan && plan.fin) {
+      if (!miens.length) return { ok: true, titre: "Faisable : " + niveaux(plan.fin.cout) + " en tout", sous: inv ? "Tu n’en as pas : pars d’un objet neuf." : "Sans ton inventaire, tout part d’un objet neuf." };
+      const x = miens.slice().sort((a, b) => b.w - a.w)[0];
+      return { ok: true, titre: tonObjet(type) + " ne " + peut(type) + (x.w ? " plus" : " pas") + " y arriver", sous: raison(x) + " Avec un objet neuf : " + niveaux(plan.fin.cout) + ", " + manque(plan) + "." };
+    }
+    if (lui) return { ok: false, titre: tonObjet(type) + " ne " + peut(type) + (lui.w ? " plus" : " pas") + " y arriver", sous: raison(lui) };
+    return { ok: false, titre: "Trop cher, même avec un objet neuf", sous: cher && cher.fin ? "Une fusion coûterait " + cher.fin.maxi + " niveaux (39 au plus)." : "" };
+  }
+  // Trop cher (ou impossible) : ce qui passe quand même, en un clic, avec le coût obtenu.
+  function conseilsEnclume(type, voulu, inv, plan) {
+    const c = [], invL = pilesEnc(inv);
+    if (enc.base && enc.base !== "neuf") {
+      const p = planMemo(type, voulu, invL, null, LIMITE);
+      if (p && p.fin) c.push({ t: p.depart.neuf ? "Pars d’un objet neuf" : "Pars d’un autre objet de ton inventaire",
+        d: niveaux(p.fin.cout) + " en tout.", a: `data-base-auto` });
+    }
+    const sans = Object.keys(voulu).map((id) => { const v = { ...voulu }; delete v[id]; const p = Object.keys(v).length ? planMemo(type, v, invL, enc.base, LIMITE) : null; return p && p.fin ? { id, cout: p.fin.cout } : null; })
+      .filter(Boolean).sort((a, b) => a.cout - b.cout).slice(0, 3);
+    for (const s of sans) c.push({ t: "Sans " + E[s.id][0], d: niveaux(s.cout) + " en tout.", a: `data-sans="${s.id}"` });
+    if (!c.length) c.push(Object.keys(voulu).length > 1 ? { t: "Moins d’enchantements à la fois", d: "Même sans l’un d’eux, une fusion dépasse 39 niveaux." } : { t: "Trop cher même seul", d: "Sur cet objet, cette fusion dépasse 39 niveaux." });
+    return c.map((x) => `<li>${x.a ? `<button type="button" class="conseil" ${x.a}>` : `<div class="conseil">`}<b>${h(x.t)}</b><span>${h(x.d)}</span>${x.a ? "</button>" : "</div>"}</li>`);
+  }
   function clicEnclume(e) {
     const garderFocus = (sel) => { const b = vue.querySelector(sel); if (b) b.focus(); };
+    const type = typeEnc(), voulu = voulusDe(type);
     const o = e.target.closest("[data-enc-objet]");
-    if (o) { if (o.dataset.encObjet !== enc.objet) { enc.objet = o.dataset.encObjet; enc.livres = {}; enc.sur = {}; enc.passages = 0; enc.mode = "sur"; enc.etape = 0; } enclumeMaj(); return true; }
+    if (o) { if (o.dataset.encObjet !== type) { enc.type = o.dataset.encObjet; enc.base = null; enc.etape = 0; } enclumeMaj(); garderFocus(`[data-enc-objet="${enc.type}"]`); return true; }
     const pl = e.target.closest("[data-pile]");
     if (pl) {
-      const k = pl.dataset.pile, p = pile(k);
-      if (!p) return true;
-      if (p.id === "enchanted_book") {
-        const { cible } = situation();
-        if (enc.choisis.has(k)) enc.choisis.delete(k);
-        else if (cible && (!utile(p, cible) || geneCoche(k, p, cible))) return true;
-        else if (enc.choisis.size >= LIVRES_MAX) { const g = vue.querySelector(".enc-guide li:last-child"); if (g) g.classList.add("plein"); return true; }
-        else enc.choisis.add(k);
-      } else if (typeDe(p.id)) {
-        enc.cible = enc.cible === k ? null : k;
-        const { cible } = situation();
-        if (cible) for (const c of [...enc.choisis]) { const b = pile(c); if (!b || !utile(b, cible) || geneCoche(c, b, cible)) enc.choisis.delete(c); }
-      } else return true;
-      enc.etape = 0; enclumeMaj(); cacherBulleEnc(); garderFocus(`[data-pile="${k}"]`);
+      const k = pl.dataset.pile, p = invJoueur() && invJoueur().inventaire.find((q) => "inventaire:" + q.slot === k);
+      if (!p || !typeDe(p.id)) return true;
+      enc.type = typeDe(p.id); enc.base = enc.base === k ? null : k; enc.etape = 0;
+      enclumeMaj(); cacherBulleEnc(); garderFocus(`[data-pile="${k}"]`);
       return true;
     }
-    const m = e.target.closest("[data-mode]");
-    if (m) { enc.mode = m.dataset.mode; enc.etape = 0; enclumeMaj(); garderFocus(`[data-mode="${enc.mode}"]`); return true; }
-    const l = e.target.closest("[data-livre]");
-    if (l) {
-      const id = l.dataset.livre, t = enc.mode === "sur" ? enc.sur : enc.livres, n = t[id] || 0;
-      if (enc.mode !== "sur" && Object.keys(enc.sur).some((x) => enc.sur[x] && !vontEnsemble(id, x))) return true;
-      // Niveau max d'abord, puis en dessous, puis plus rien. Un enchantement incompatible chasse l'autre.
-      t[id] = n === 0 ? E[id][1] : n - 1;
-      if (t[id]) for (const autre of Object.keys(t)) if (autre !== id && !vontEnsemble(id, autre)) t[autre] = 0;
-      enc.etape = 0; enclumeMaj(); cacherBulleEnc();
-      const b = vue.querySelector(`[data-livre="${id}"]`); if (b) { b.focus(); montrerBulleEnc(b); if (!matchMedia("(hover: hover)").matches) setTimeout(cacherBulleEnc, 1800); }
+    const v = e.target.closest("[data-voulu]");
+    if (v) {
+      const id = v.dataset.voulu, n = { ...voulu };
+      if (n[id]) delete n[id];
+      else { for (const x of Object.keys(n)) if (!vontEnsemble(id, x)) delete n[x]; n[id] = E[id][1]; }
+      changerVoulus(type, n); enc.etape = 0; enclumeMaj(); garderFocus(`[data-voulu="${id}"]`);
       return true;
     }
-    const p = e.target.closest("[data-passages]");
-    if (p) { enc.passages = Math.min(PASSAGES_MAX, Math.max(0, enc.passages + +p.dataset.passages)); enclumeMaj(); garderFocus(`[data-passages="${p.dataset.passages}"]`); return true; }
+    const nv = e.target.closest("[data-niv]");
+    if (nv) {
+      const id = nv.dataset.id, n = { ...voulu };
+      n[id] = Math.min(E[id][1], Math.max(1, n[id] + +nv.dataset.niv));
+      changerVoulus(type, n); enc.etape = 0; enclumeMaj(); garderFocus(`[data-niv="${nv.dataset.niv}"][data-id="${id}"]`);
+      return true;
+    }
+    if (e.target.closest("[data-defaut]")) { changerVoulus(type, voulusDefaut(type)); enc.etape = 0; enclumeMaj(); garderFocus(`[data-enc-objet="${type}"]`); return true; }
+    const s = e.target.closest("[data-sans]");
+    if (s) { const n = { ...voulu }; delete n[s.dataset.sans]; changerVoulus(type, n); enc.etape = 0; enclumeMaj(); garderFocus(`[data-voir="0"]`); return true; }
+    if (e.target.closest("[data-base-auto]")) { enc.base = null; enc.etape = 0; enclumeMaj(); garderFocus(`[data-voir="0"]`); return true; }
     const voir = e.target.closest("[data-voir]");
     if (voir) { enc.etape = +voir.dataset.voir; enclumeMaj(); garderFocus(`[data-voir="${enc.etape}"]`); return true; }
-    const r = e.target.closest("[data-retirer]");
-    if (r) { for (const k of r.dataset.retirer.split(" ")) enc.choisis.delete(k); enc.etape = 0; enclumeMaj(); garderFocus(`[data-voir="0"]`); return true; }
     return false;
   }
   // Infobulle du jeu au survol d'une case de l'écran.
@@ -1187,7 +1253,7 @@
     if (!glyphesMc || !c.dataset.bulle) return;
     const lignes = JSON.parse(c.dataset.bulle);
     if (!bulleEnc) { bulleEnc = document.createElement("div"); bulleEnc.className = "bulle-enc"; document.body.append(bulleEnc); }
-    const cv = dessinerBulleMc(glyphesMc, lignes.map((t, i) => [[t, i ? (/^(Ne va pas|Passé )/.test(t) ? GRIS_FONCE : GRIS) : vue.dataset.vue === "recherche" ? "#ffffff" : t === "Livre enchanté" ? "#ffff55" : "#55ffff"]]));
+    const cv = dessinerBulleMc(glyphesMc, lignes.map((t, i) => [[t, i ? (/^(Passé |À trouver)/.test(t) ? GRIS_FONCE : GRIS) : vue.dataset.vue === "recherche" ? "#ffffff" : t === "Livre enchanté" ? "#ffff55" : "#55ffff"]]));
     cv.style.width = cv.width * 2 + "px";
     bulleEnc.replaceChildren(cv); bulleEnc.hidden = false;
     const r = c.getBoundingClientRect();
@@ -1942,8 +2008,8 @@
   document.getElementById("version").addEventListener("change", (e) => {
     version = e.target.value; memoire.ecrire("cloudex-utilitaire-version", version);
     if (!OBJETS.some((x) => x.id === choix.enchantements && existe(x.id))) choix.enchantements = "epee";
-    if (!existe(enc.objet)) { enc.objet = "epee"; enc.livres = {}; enc.sur = {}; }
-    enc.cible = null; enc.choisis.clear();
+    if (enc.type && !existe(enc.type)) enc.type = null;
+    enc.base = null; enc.etape = 0;
     afficher();
   });
   const lireAdresse = () => location.hash.slice(1).split("/").map((x) => { try { return decodeURIComponent(x); } catch (e) { return ""; } });
