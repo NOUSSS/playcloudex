@@ -42,8 +42,12 @@ code qui le porte ; l'usage par l'admin dans `LISEZ-MOI-admin.txt`.
 
 ## Palworld
 
-- Toujours le serveur dédié, jamais une partie en coop : l'hôte y changerait d'UID et perdrait son
-  personnage. L'import refuse un monde de coop.
+- Toujours le serveur dédié. Une partie en coop s'importe convertie (`coop/coop.js`, lancé par
+  `ConversionCoop` dans la vue) : l'hôte y est le joueur 000…001 et prend l'UID que le serveur dédié
+  calcule de son compte Steam (`uidSteam`), lu dans le chemin de la partie, jamais deviné. Forme
+  inconnue : erreur, pas de monde à moitié converti. Après une grosse mise à jour du jeu, refaire
+  `banc-coop.mjs` avec une vraie partie (`PARTIE_COOP`).
+- `WorldOption.sav` passe devant `PalWorldSettings.ini` : ne jamais le laisser dans un monde hébergé.
 - Pas de `-useperfthreads -NoAsyncLoadingThread -UseMultithreadForDS` : la doc officielle 1.0 dit
   qu'elles peuvent faire perdre.
 - Sauvegarder par l'API REST du serveur et vérifier que les `.sav` sont entiers avant chaque envoi.

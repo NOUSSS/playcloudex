@@ -14,6 +14,8 @@ on:
       - "app/src/compiler.ps1"
       - "app/src/icone.ico"
       - "app/src/plugin/Cloudex.jar"
+      - "app/src/coop/**"
+      - "app/src/worker/ooz.wasm"
       - "app/ui/**"
       - "LISEZ-MOI.txt"
   pull_request:
@@ -22,6 +24,8 @@ on:
       - "app/src/*.ps1"
       - "app/src/icone.ico"
       - "app/src/plugin/Cloudex.jar"
+      - "app/src/coop/**"
+      - "app/src/worker/ooz.wasm"
       - "app/ui/**"
       - "LISEZ-MOI.txt"
       - ".github/workflows/publier-appli.yml"

@@ -1441,6 +1441,7 @@ namespace SurvieGifi
         // Création d'un serveur (admin seulement, voir Creation.cs)
         bool creationEnCours;
         CancellationTokenSource annulCreation;
+        volatile ConversionCoop conversionCoop;   // partie en coop en cours de conversion par la vue
         bool adresseEnCours;                  // l'admin donne une adresse au serveur affiché
         CancellationTokenSource annulAdresse;
 
@@ -1832,6 +1833,9 @@ namespace SurvieGifi
                     break;
                 case "choisirMondePalworld":
                     ChoisirMondePalworld();
+                    break;
+                case "conversionCoop":
+                    if (conversionCoop != null) conversionCoop.Recevoir(message);
                     break;
                 case "annulerCreation":
                     if (annulCreation != null) annulCreation.Cancel();
@@ -2356,7 +2360,7 @@ namespace SurvieGifi
                 new Dictionary<string, object> { { "chemin", @"C:\Cloudex\app\palserver\Pal\Saved\SaveGames\0\3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5F" },
                     { "monde", "3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5F" }, { "date", maintenant - 3600000L }, { "taille", 2741310L }, { "joueurs", 2 }, { "coop", false } },
                 new Dictionary<string, object> { { "chemin", @"C:\Users\Moi\AppData\Local\Pal\Saved\SaveGames\76561190000000000\3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5E" },
-                    { "monde", "3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5E" }, { "date", maintenant - 9000000000L }, { "taille", 1650000L }, { "joueurs", 2 }, { "coop", true } }
+                    { "monde", "3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5E" }, { "date", maintenant - 9000000000L }, { "taille", 1650000L }, { "joueurs", 2 }, { "coop", true }, { "steam", "76561190000000001" } }
             };
         }
 
@@ -2414,6 +2418,7 @@ namespace SurvieGifi
                 OuvrirLien(url);
                 PosterCreation(new Dictionary<string, object> { { "lien", url } });
             });
+            c.Conversion = (conversion, demande) => Ui(() => { conversionCoop = conversion; Poster(demande); });
             creationEnCours = true;
             EnvoyerEtat();
             if (c.Sotf) Journal("[Appli] Création du serveur « " + c.Nom + " » (Sons of the Forest, " + c.Id + ")…");
@@ -2433,6 +2438,7 @@ namespace SurvieGifi
             catch (Exception ex) { erreur = ex.Message; }
             creationEnCours = false;
             annulCreation = null;
+            conversionCoop = null;
             if (annule || erreur != null)
             {
                 Journal("[Appli] Création du serveur « " + c.Nom + " » " + (annule ? "annulée." : "ratée : " + erreur));
