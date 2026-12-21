@@ -16,7 +16,7 @@
 // POIVRE (clé des empreintes : ne jamais le changer, tous les comptes en dépendent).
 import { MOTS } from "./mcp-mots.js";
 import { LOGOS, agentDe } from "./mcp-agents.js";
-import { IMAGES } from "./mcp-images.js";
+import { IMAGES, ICONES } from "./mcp-images.js";
 import { lireRegistre, normaliserCode, NOMS_JEU, listeOutils, appelerOutil, INSTRUCTIONS } from "./mcp-outils.js";
 
 const VERSIONS_ANCIENNES = ["2025-11-25", "2025-06-18", "2025-03-26"];   // avec initialize
@@ -25,6 +25,8 @@ const VERSIONS = [VERSION_SANS_ETAT, ...VERSIONS_ANCIENNES];
 const CLE_VERSION = "io.modelcontextprotocol/protocolVersion";
 const CLE_SERVEUR = "io.modelcontextprotocol/serverInfo";
 const SERVEUR = { name: "cloudex", title: "Cloudex", version: "1.0.0" };
+// Nom, site et icône que l'agent peut afficher pour le connecteur (MCP 2025-11-25 et suivants).
+const infoServeur = (o) => ({ ...SERVEUR, websiteUrl: o + "/", icons: [{ src: o + "/icone.png", mimeType: "image/png", sizes: ["256x256"] }] });
 const DUREE_LISTES = 3600000;   // ms : les agents peuvent garder la liste des outils une heure
 
 const DUREE_ACCES = 3600;                    // s, jeton d'accès
@@ -357,6 +359,9 @@ function page(titre, corps, { statut = 200, tete = "" } = {}) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>${h(titre)}</title>
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" type="image/png" href="/icone.png" sizes="256x256">
+<link rel="apple-touch-icon" href="/icone.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
@@ -601,7 +606,7 @@ async function traiterSansEtat(m, params, version, requete, env, session) {
   const entete = requete.headers.get("MCP-Protocol-Version"), methode = requete.headers.get("Mcp-Method");
   if ((entete && version !== undefined && entete !== version) || (methode && methode !== m.method))
     return { statut: 400, corps: rpcErreur(m.id, -32020, "Les en-têtes MCP ne correspondent pas au corps de la requête.") };
-  const fini = (r) => ({ corps: rpcResultat(m.id, { resultType: "complete", ...r, _meta: { [CLE_SERVEUR]: SERVEUR } }) });
+  const fini = (r) => ({ corps: rpcResultat(m.id, { resultType: "complete", ...r, _meta: { [CLE_SERVEUR]: infoServeur(new URL(requete.url).origin) } }) });
   const liste = (cle, valeurs) => fini({ [cle]: valeurs, ttlMs: DUREE_LISTES, cacheScope: "public" });
   switch (m.method) {
     case "server/discover":
@@ -622,12 +627,12 @@ async function traiterSansEtat(m, params, version, requete, env, session) {
 }
 
 // Protocoles 2025 : initialize puis requêtes ; aucune session à garder (tout est en lecture).
-async function traiterAvecInit(m, params, env, session) {
+async function traiterAvecInit(m, params, requete, env, session) {
   const ok = (r) => ({ corps: rpcResultat(m.id, r) });
   switch (m.method) {
     case "initialize": {
       const version = VERSIONS_ANCIENNES.includes(params.protocolVersion) ? params.protocolVersion : VERSIONS_ANCIENNES[0];
-      return ok({ protocolVersion: version, capabilities: { tools: { listChanged: false } }, serverInfo: SERVEUR, instructions: INSTRUCTIONS });
+      return ok({ protocolVersion: version, capabilities: { tools: { listChanged: false } }, serverInfo: infoServeur(new URL(requete.url).origin), instructions: INSTRUCTIONS });
     }
     case "ping": case "logging/setLevel": return ok({});
     case "tools/list": return ok({ tools: listeOutils() });
@@ -650,7 +655,7 @@ async function traiterMessage(m, requete, env, session) {
   const meta = params._meta && typeof params._meta === "object" ? params._meta : null;
   const version = meta ? meta[CLE_VERSION] : undefined;
   if (version !== undefined || m.method === "server/discover") return traiterSansEtat(m, params, version, requete, env, session);
-  return traiterAvecInit(m, params, env, session);
+  return traiterAvecInit(m, params, requete, env, session);
 }
 
 async function routeMcp(requete, env, o) {
@@ -732,6 +737,7 @@ async function routeCompte(action, requete, env, o) {
 // ------------------------------------------------------------------ entrée du Worker
 
 const imagesOctets = {};
+const deBase64 = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 
 export default {
   async fetch(requete, env) {
@@ -748,8 +754,16 @@ export default {
       if (compte && post) return await routeCompte(compte[1], requete, env, o);
       const image = /^\/jeux\/([a-z]+)\.png$/.exec(chemin);
       if (image && Object.hasOwn(IMAGES, image[1])) {
-        const octets = imagesOctets[image[1]] || (imagesOctets[image[1]] = Uint8Array.from(atob(IMAGES[image[1]]), (c) => c.charCodeAt(0)));
+        const octets = imagesOctets[image[1]] || (imagesOctets[image[1]] = deBase64(IMAGES[image[1]]));
         return new Response(octets, { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=86400" } });
+      }
+      // Icône de Cloudex : lue aussi par les agents et les services d'icônes, depuis d'autres sites.
+      if (Object.hasOwn(ICONES, chemin) && (requete.method === "GET" || requete.method === "HEAD")) {
+        const octets = imagesOctets[chemin] || (imagesOctets[chemin] = deBase64(ICONES[chemin].base64));
+        return new Response(requete.method === "HEAD" ? null : octets, { headers: {
+          "Content-Type": ICONES[chemin].type, "Content-Length": String(octets.length), "Cache-Control": "public, max-age=86400",
+          "Access-Control-Allow-Origin": "*", "Cross-Origin-Resource-Policy": "cross-origin", "X-Content-Type-Options": "nosniff",
+        } });
       }
       if (chemin === "/" && requete.method === "GET") return pageAccueil(o);
       return json({ erreur: "Introuvable." }, 404);
