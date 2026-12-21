@@ -3,9 +3,9 @@
 // connecte un compte Microsoft propre au serveur et publie une partie Xbox Live : ses amis la
 // voient dans l'onglet « Amis » de Minecraft dès que le serveur tourne, quel que soit le PC qui
 // héberge. Quand un joueur la rejoint, l'extension relaie sa demande (signalisation NetherNet)
-// à la signalisation locale de Geyser (mode « hybrid », 127.0.0.1, port de Java + 1), qui lui
-// répond avec l'adresse du tunnel UDP playit : le jeu passe ensuite par le tunnel, comme pour
-// les joueurs Bedrock qui entrent par Warden.
+// à la signalisation locale de Geyser (mode « hybrid », 127.0.0.1, port de Java + 1, ou le port
+// Bedrock du relais quand le serveur en a un), qui lui répond avec l'adresse où jouer en UDP :
+// le jeu passe ensuite par là, comme pour les autres joueurs Bedrock.
 //
 // L'extension se met en place par l'admin (« Ouvrir aux consoles », même chemin que « Mettre à
 // jour les plugins ») ; elle voyage ensuite avec le monde, compte compris (son dossier
@@ -50,9 +50,11 @@ namespace SurvieGifi
 
         // Arguments de Java quand l'extension est là : le port de la signalisation locale de Geyser
         // (il ne peut pas partager celui de Java), et le même pour l'extension, qui y relaie les joueurs.
-        public static string ArgumentsJava(string dossier, int portJava)
+        // Serveur sur le relais (portBedrock) : la signalisation de Geyser est déjà sur ce port à lui.
+        public static string ArgumentsJava(string dossier, int portJava, int portBedrock = 0)
         {
             if (!Installee(dossier)) return "";
+            if (portBedrock > 0) return "-Dmcxboxbroadcast.remote.port=" + portBedrock + " ";
             int p = PortSignalisation(portJava);
             return "-DgeyserSignalingPort=" + p + " -Dmcxboxbroadcast.remote.port=" + p + " ";
         }

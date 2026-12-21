@@ -243,7 +243,10 @@ verifie("/public/tuile dim=constructor : 400", r.statut === 400, r);
     let recu = null;
     return { opened, close: async () => {},
       writable: new WritableStream({ write(c) { recu = c; } }),
-      readable: new ReadableStream({ async pull(c) { await new Promise((r) => setTimeout(r, 10)); c.enqueue(recu && recu[recu.length - 2] === 1 ? new TextEncoder().encode("\x40\x00\x3e{\"version\":{}}") : new Uint8Array()); } }) };
+      // Statut Minecraft, ou réponse HTTP de la signalisation de Geyser (port Bedrock).
+      readable: new ReadableStream({ async pull(c) { await new Promise((r) => setTimeout(r, 10));
+        const http = recu && new TextDecoder().decode(recu.slice(0, 13)) === "GET /v1/join ";
+        c.enqueue(http ? new TextEncoder().encode("HTTP/1.1 200 OK\r\n\r\n{}") : recu && recu[recu.length - 2] === 1 ? new TextEncoder().encode("\x40\x00\x3e{\"version\":{}}") : new Uint8Array()); } }) };
   };
   const srvDe = () => entrees.find((e) => e.type === "SRV");
   const aDirect = () => entrees.find((e) => e.name === "j-petit-bois.exemple.fr");
@@ -332,6 +335,24 @@ verifie("/public/tuile dim=constructor : 400", r.statut === 400, r);
     r = await appel("/direct", { jeton: p.j.jeton, port: 25602, ip: "82.66.1.2", port25565: true });
     await appel("/liberer", { jeton: p.j.jeton });
     verifie("arrêt : nom et SRV revenus au relais", duNom().length === 1 && duNom()[0].type === "CNAME" && srvDe().data.target === "relais.exemple.fr" && !aDirect(), entrees);
+    // Geyser au port Bedrock de l'emplacement (21/12/2026) : même nom que Java, plus de Warden ; le nom
+    // ne vise la box que si sa signalisation y répond aussi (sinon les joueurs Bedrock seraient perdus).
+    const adresses = () => JSON.parse(objets.get("registre/serveurs.json")).serveurs["petit-bois"].adresses;
+    p = await appel("/prendre", { machine: "pc-hote", pseudo: "Ami" });
+    r = await appel("/dns", { bedrockIntegre: true });
+    verifie("Bedrock à son port : même nom que Java, port de l'emplacement, plus de Warden",
+      r.j.ok && adresses().bedrock === "petit-bois.exemple.fr" && adresses().portBedrock === "19202" && !adresses().nethernet, [r.j, adresses()]);
+    r = await appel("/direct", { jeton: p.j.jeton, port: 25602, ip: "82.66.1.2", port25565: true, portBedrock: 19202 });
+    verifie("port Bedrock fermé sur la box : nom au relais (Bedrock y passe)", r.j.direct === true && r.j.p25565 === true && r.j.bedrock === false && duNom()[0].type === "CNAME", [r.j, duNom()]);
+    ouverts.add("82.66.1.2:19202");
+    r = await appel("/direct", { jeton: p.j.jeton, port: 25602, ip: "82.66.1.2", port25565: true, portBedrock: 19202 });
+    verifie("port Bedrock ouvert : le nom vise la box", r.j.bedrock === true && duNom().length === 1 && duNom()[0].type === "A" && duNom()[0].content === "82.66.1.2", [r.j, duNom()]);
+    ouverts.delete("82.66.1.2:19202");
+    await coord.alarm(); await coord.alarm();
+    verifie("port Bedrock muet deux minutes : le nom revient au relais, Java reste direct", duNom()[0].type === "CNAME" && srvDe().data.target === "j-petit-bois.exemple.fr" && coord.s.direct && !coord.s.direct.bedrock && coord.s.direct.p25565, [duNom(), coord.s.direct]);
+    await appel("/liberer", { jeton: p.j.jeton });
+    await appel("/dns", { bedrock: "autre.wdn.gg" });
+    verifie("une appli d'avant renote Warden : son adresse revient", adresses().bedrock === "autre.wdn.gg" && adresses().nethernet === true, adresses());
     ouverts.delete("82.66.1.2:25565");
   }
   // Palworld (UDP) : pas de SRV, le nom lui-même vise la box ; l'appli a fait la sonde du relais.

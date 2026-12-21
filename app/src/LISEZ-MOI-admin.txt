@@ -166,6 +166,17 @@ l'appli (Creation.ReglerGeyser, remis à chaque lancement) :
 - Réclamer l'instance (facultatif, pour la gérer ou lui donner un nom à
   soi) : le lien "panel.warden.cloud/claim/…" du journal de Geyser. L'appli
   ne l'affiche qu'à l'admin (clé d'admin sur le PC).
+- Serveur sur le relais (21/12/2026) : depuis la 26.60, la signalisation de
+  Geyser (en TCP) ne peut plus partager le port de Java ; avec
+  clone-remote-port, Geyser se rabattait sur Warden. Geyser écoute donc le
+  port Bedrock de l'emplacement (1920N, clone-remote-port: false), en TCP
+  (signalisation) et en UDP (jeu), mode "hybrid" (Warden en plus, pour qui a
+  gardé l'adresse .wdn.gg). Les joueurs Bedrock tapent la même adresse que
+  Java, avec ce port. Relais : service rathole "eN-signal" (TCP 1920N) en
+  plus de "eN-bedrock" (UDP). Connexion directe : l'appli ouvre aussi ce
+  port en TCP et UDP sur la box, le Worker vérifie la signalisation de
+  l'extérieur, et Geyser annonce la box avant le relais. Sur 0.0.0.0
+  seulement si le pare-feu de Windows laisse entrer Java.
 - Le tunnel playit "nethernet" (Premium, pas iOS, l'agent 1.0.12 et Geyser
   sur 0.0.0.0) n'est pas utilisé. Revenir à RakNet : Creation.Transport =
   "raknet", recompiler (ne sert plus à rien après le 27/10).
@@ -196,8 +207,8 @@ voient le serveur dans l'onglet Amis de Minecraft dès qu'il tourne.
   ligne" sur "Tout le monde" (l'appli prévient sinon), âge vérifié.
 - Fonctionnement : quand un ami rejoint, l'extension relaie sa demande à la
   signalisation locale de Geyser, qui passe en mode "hybrid" (Warden +
-  signalisation sur 127.0.0.1, port de Java + 1, -DgeyserSignalingPort) ;
-  Geyser répond avec l'adresse du tunnel UDP playit, comme pour Warden.
+  signalisation sur 127.0.0.1, port de Java + 1, -DgeyserSignalingPort, ou
+  le port Bedrock du relais) ; Geyser répond avec l'adresse où jouer en UDP.
   L'extension accepte les demandes d'ami toute seule ; l'appli coupe le
   retrait des amis inactifs (friend-sync > expiry, 15 jours sinon).
 - Retirer : effacer le jar de l'extension du dossier du serveur pendant un
