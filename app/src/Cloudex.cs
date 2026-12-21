@@ -1350,7 +1350,6 @@ namespace SurvieGifi
         // Durées des étapes du lancement en cours, dites au journal une fois le serveur prêt.
         readonly List<string> dureesLancement = new List<string>();
         readonly System.Diagnostics.Stopwatch chronoLancement = new System.Diagnostics.Stopwatch();
-        DateTime palworldAJour;                 // dernière mise à jour réussie du serveur dédié (SteamCMD)
         bool cacheJavaEnCours;                  // cache du démarrage rapide de Paper en fabrication
         DateTime prochainCacheJava = DateTime.Now.AddMinutes(1);
         Dictionary<string, object> distant;     // dernière réponse du Worker : qui héberge, passage de main…
@@ -5418,14 +5417,11 @@ namespace SurvieGifi
         async Task<bool> InstallerPalworld()
         {
             bool deja = Palworld.Installe();
-            // Vérifié il y a moins d'une heure (relance) : SteamCMD n'a rien de neuf à dire.
-            if (deja && (DateTime.Now - palworldAJour).TotalHours < 1) return true;
             ChangerEtat(Etat.Synchro, deja ? "Mise à jour du serveur dédié Palworld…" : "Installation du serveur dédié Palworld (plusieurs Go, une seule fois)…");
             string erreur;
             try
             {
                 await Task.Run(() => Palworld.Installer(JournalUi, (t, f, n) => Ui(() => Progression(t, f, n))));
-                palworldAJour = DateTime.Now;
                 return true;
             }
             catch (Exception ex)
@@ -7018,7 +7014,9 @@ namespace SurvieGifi
                 Box.Ouverture o;
                 try { o = await Task.Run(() => ConnexionDirecte.Ouvrir("TCP", externe, interne, ipLocale, etapes.Add)); }
                 finally { foreach (var e in etapes) Journal("[Appli] Connexion directe, " + e); }
-                if (serveur != p) { var perime = o; var t = Task.Run(() => ConnexionDirecte.Fermer(perime)); throw new InvalidOperationException("coupee"); }
+                // Lancement coupé entre-temps : port refermé, sauf si un autre lancement a pris la suite (même
+                // port de la box, c'est maintenant le sien).
+                if (serveur != p) { var perime = o; if (serveur == null) { var t = Task.Run(() => ConnexionDirecte.Fermer(perime)); } throw new InvalidOperationException("coupee"); }
                 directOuverture = o;
                 // Port 25565 de la box vers Paper aussi (20/12/2026) : TLauncher ne lit pas le SRV et frappe
                 // <nom>:25565 ; le Worker fait alors viser la box par le nom lui-même. Sans lui, le relais.
@@ -7028,7 +7026,7 @@ namespace SurvieGifi
                 var notes25565 = new List<string>();
                 Box.Ouverture o25565 = await Task.Run(() => ConnexionDirecte.Ouvrir25565(interne, o, ipLocale, notes25565.Add));
                 foreach (var n in notes25565) Journal(n);
-                if (serveur != p) { if (o25565 != null) { var t = Task.Run(() => ConnexionDirecte.Fermer(o25565)); } throw new InvalidOperationException("coupee"); }
+                if (serveur != p) { if (o25565 != null && serveur == null) { var t = Task.Run(() => ConnexionDirecte.Fermer(o25565)); } throw new InvalidOperationException("coupee"); }
                 direct25565 = o25565;
                 // Port ouvert pendant la fin du démarrage : le Worker vérifie par une demande de statut, à
                 // laquelle Paper ne répond (il raccroche) qu'une fois prêt.
@@ -7053,7 +7051,7 @@ namespace SurvieGifi
             if (serveur != p || jeton != j || !ConnexionDirecte.Voulue)
             {
                 if (actif) Task.Run(() => { try { Nuage.Appeler("POST", "/direct", new Dictionary<string, object> { { "jeton", j }, { "fin", true } }); } catch { } });
-                FermerDirect();
+                if (serveur == null || serveur == p) FermerDirect();   // sinon le port est celui du lancement suivant
                 if (serveur == p && jeton == j) { directEtat = "relais"; directRaison = "coupee"; EnvoyerEtat(); }
                 return;
             }
