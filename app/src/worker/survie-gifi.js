@@ -60,6 +60,7 @@ const HOTE_MUET = 60 * 1000;       // hébergeur sans signal depuis 1 min (il en
 const SERVEUR_LANCE = ["demarrage", "enligne", "arret", "envoi"];   // états où le monde de l'hébergeur a pu changer
 const CANDIDAT_MUET = 60 * 1000;  // repreneur dont l'appli donne des nouvelles (battement) : sans elles pendant 1 min, il a disparu
 const DUREE_ENVIE = 15 * 60 * 1000; // « Machin veut jouer » reste affiché 15 min (ou jusqu'à ce que quelqu'un héberge)
+const DUREE_ESSAI = 60 * 60 * 1000; // essai de la box avant d'héberger (/direct/essai) : compte une heure
 const CONNUS_MAX = 200;            // pseudos vus en jeu gardés par serveur
 // Qui peut entrer (voir en tête).
 const ACCES_APPLI = 7 * 24 * 3600 * 1000;    // une appli vue sur une connexion lui ouvre la porte 7 jours
@@ -71,6 +72,7 @@ const ACCES_DEMANDES_MAX = 20;
 const ACCES_JOUEURS_MAX = 300;
 const ACCES_NOUVEAUX_PAR_IP = 3;             // nouveaux pseudos qui entrent seuls depuis une même IP, par jour
 // Java : lettres, chiffres, « _ » ; Bedrock (Floodgate) : le même, précédé d'un point.
+const PSEUDO_ENVIE = /^[A-Za-z0-9_]{1,16}$/;
 const PSEUDO_ACCES = /^\.?[A-Za-z0-9_]{1,16}$/;
 // Le VPS du relais, seul à pouvoir appeler /relais/entree et /relais/ici (en plus de registre.relais.hote).
 const IPS_RELAIS = ["203.0.113.10", "2001:db8:10::10"];
@@ -491,9 +493,19 @@ function vueServeur(id, s, registre) {
 // se branchent, cle : sa clé publique Noise. Chaque emplacement (« e1 »…) a son jeton et ses
 // deux ports publics, Java (TCP) et Bedrock (UDP) : un serveur en prend un (s.relais = "e1"),
 // et le jeton ne sert qu'à cet emplacement. Pas de limite comme avec playit gratuit.
+//
+// Sans VPS (registre.relais sans hote, 21/12/2026) : l'hôte reçoit lui-même les joueurs. L'emplacement
+// ne donne plus que les deux ports du serveur, les mêmes sur la box de chaque hôte (hote: null).
+const SANS_RELAIS_MAX = 99;
+const sansRelais = (registre) => !(registre && registre.relais && registre.relais.hote);
 function relaisDe(registre, s) {
   const r = registre && registre.relais;
-  const e = s && s.relais && r && r.emplacements ? r.emplacements[s.relais] : null;
+  const e = s && s.relais && r && r.emplacements ? propre(r.emplacements, s.relais) : null;
+  if (sansRelais(registre)) {
+    const n = s && s.relais ? Number(String(s.relais).slice(1)) : 0;
+    if (!e && !(n >= 1 && n <= SANS_RELAIS_MAX)) return null;
+    return { hote: null, dns: null, port: 0, cle: null, service: s.relais, jeton: null, java: e ? e.java : 25600 + n, bedrock: e ? e.bedrock : 19200 + n };
+  }
   return e ? { hote: r.hote, dns: r.dns, port: r.port, cle: r.cle, service: s.relais, jeton: e.jeton, java: e.java, bedrock: e.bedrock } : null;
 }
 
@@ -501,8 +513,9 @@ function relaisDe(registre, s) {
 function emplacementsLibres(registre) {
   const tous = { ...(registre.supprimes || {}), ...registre.serveurs };
   const pris = new Set(Object.values(tous).map((s) => s && s.relais).filter(Boolean));
-  return Object.keys((registre.relais && registre.relais.emplacements) || {})
-    .filter((e) => !pris.has(e)).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+  const noms = new Set(Object.keys((registre.relais && registre.relais.emplacements) || {}));
+  if (sansRelais(registre)) for (let n = 1; n <= SANS_RELAIS_MAX; n++) noms.add("e" + n);
+  return [...noms].filter((e) => !pris.has(e)).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
 }
 
 const portValide = (p) => Number.isInteger(p) && p >= 1 && p <= 65535;
@@ -543,7 +556,9 @@ function idValide(id) {
 // leur commentaire : on ne touche jamais à une entrée qui ne l'a pas.
 const marque = (id) => "[appli:" + id + "]";
 
-function sousDomaineValide(s) {
+// « minecraft » : l'adresse historique de Survie Lagon, à lui seul.
+function sousDomaineValide(s, id) {
+  if (s === "minecraft" && id === "principal") return true;
   return typeof s === "string" && /^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/.test(s) && !SOUS_DOMAINES_GARDES.includes(s);
 }
 
@@ -644,6 +659,7 @@ async function cibleSrv(env, java) {
   return { hote: cible.replace(/\.$/, ""), port: parseInt(port) };
 }
 
+const memeIpv6 = (a, b) => a === b || prefixeIp(a) === prefixeIp(b) && finIpv6(a) === finIpv6(b);
 const memeHote = (a, b) => String(a || "").toLowerCase().replace(/\.$/, "") === String(b || "").toLowerCase().replace(/\.$/, "");
 
 // Connexion directe (15/12/2026) : quand le PC de l'hôte reçoit lui-même les joueurs (port ouvert sur
@@ -651,7 +667,14 @@ const memeHote = (a, b) => String(a || "").toLowerCase().replace(/\.$/, "") === 
 // un TTL d'une minute ; le relais reste branché en secours. Palworld : <nom> lui-même devient une A
 // vers la box. Le SRV et le CNAME du relais ont aussi un TTL d'une minute (18/12/2026) : sinon les PC
 // gardaient l'ancien chemin jusqu'à 5 minutes après le passage au direct.
+//
+// Sans VPS, plus rien derrière la connexion directe : <nom> est toujours une A, vers la box de l'hôte ou
+// garée sur ADRESSE_GAREE quand personne n'héberge, et le SRV vise <nom>. Les entrées ne sont jamais
+// effacées à l'arrêt : un nom absent reste noté « absent » une demi-heure chez les fournisseurs d'accès
+// (SOA de la zone), et le serveur suivant serait introuvable. Hôte joignable en IPv6 seulement (4G, IPv4
+// partagée) : le SRV vise j-<nom>, qui ne porte qu'une AAAA (Java seulement).
 const nomDirect = (nom) => "j-" + nom;
+const ADRESSE_GAREE = "192.0.2.1";   // réservée à la documentation : ne mène nulle part
 const TTL_DIRECT = 60;
 
 // IPv4 publique d'une box (pas une adresse privée, partagée ou réservée).
@@ -662,6 +685,33 @@ function ipv4Publique(ip) {
   if ([m[1], m[2], m[3], m[4]].some((x) => Number(x) > 255)) return false;
   return !(a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254)
     || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 198 && (b === 18 || b === 19)));
+}
+
+// IPv6 publique (2000::/3), sans les adresses de documentation ni de tunnel.
+function ipv6Publique(ip) {
+  return ipValide(ip) && /^[23][0-9a-f]{3}:/i.test(ip) && !/^(2001:0?db8|2001:0{0,4}|2002):/i.test(ip);
+}
+const hotePrise = (ip) => (ip.includes(":") ? "[" + ip + "]" : ip);
+
+// Avant d'héberger (/direct/essai) : l'appli écoute au port du serveur et envoie « mot » à qui se
+// connecte. Le lire d'ici prouve que la box laisse passer ce port jusqu'à ce PC.
+async function motRecu(ip, port, mot) {
+  const minuteries = [];
+  const delai = (ms) => new Promise((_, non) => minuteries.push(setTimeout(() => non(new Error("délai")), ms)));
+  let prise;
+  try {
+    prise = connect({ hostname: hotePrise(ip), port });
+    await Promise.race([prise.opened, delai(5000)]);
+    const lire = prise.readable.getReader();
+    const { value } = await Promise.race([lire.read(), delai(5000)]);
+    lire.releaseLock();
+    return !!value && new TextDecoder().decode(value.slice(0, 64)).trim() === mot;
+  } catch (e) {
+    return false;
+  } finally {
+    minuteries.forEach(clearTimeout);
+    if (prise) prise.close().catch(() => {});
+  }
 }
 
 // Le Minecraft de l'hôte répond-il à cette adresse ? Demande de statut comme la liste des serveurs
@@ -675,7 +725,7 @@ async function joignable(ip, port) {
   const delai = (ms) => new Promise((_, non) => minuteries.push(setTimeout(() => non(new Error("délai")), ms)));
   let prise;
   try {
-    prise = connect({ hostname: ip, port });
+    prise = connect({ hostname: hotePrise(ip), port });
     await Promise.race([prise.opened, delai(5000)]);
     const ecrire = prise.writable.getWriter();
     await ecrire.write(paquet);
@@ -699,7 +749,7 @@ async function signalisationJoignable(ip, port) {
   const delai = (ms) => new Promise((_, non) => minuteries.push(setTimeout(() => non(new Error("délai")), ms)));
   let prise;
   try {
-    prise = connect({ hostname: ip, port });
+    prise = connect({ hostname: hotePrise(ip), port });
     await Promise.race([prise.opened, delai(5000)]);
     const ecrire = prise.writable.getWriter();
     await ecrire.write(new TextEncoder().encode("GET /v1/join HTTP/1.1\r\nHost: " + ip + ":" + port + "\r\nConnection: close\r\n\r\n"));
@@ -734,8 +784,9 @@ async function synchroDns(env, id, direct) {
   // Palworld se joint à <nom>:<port UDP de l'emplacement>, qui doit mener au même port de la box.
   if (direct && (s.jeu === "palworld" ? !direct.udp || direct.port !== relais.bedrock : direct.udp || direct.port !== relais.java))
     return { ok: false, erreur: "port" };
+  const seul = !!relais && !relais.hote;
   // Avec un relais, les adresses sont fixes : son nom et les ports de l'emplacement.
-  const t = relais ? { java: { hote: relais.dns, port: relais.java }, bedrock: { hote: relais.dns, port: relais.bedrock } }
+  const t = seul ? { java: { hote: s.dns, port: relais.java }, bedrock: { hote: s.dns, port: relais.bedrock } } : relais ? { java: { hote: relais.dns, port: relais.java }, bedrock: { hote: relais.dns, port: relais.bedrock } }
     : await tunnelsPlayit(env, s.playit);
   if (!t.java && !t.bedrock) return { ok: false, erreur: "pas-de-tunnel" };
 
@@ -745,7 +796,19 @@ async function synchroDns(env, id, direct) {
   if (palworld && !relais) return { ok: false, erreur: "pas-de-relais" };
   const commentaire = ("Serveur " + (palworld ? "Palworld " : "Minecraft ") + s.nom).slice(0, 55) + " " + marque(id);   // 100 caractères au plus
   const voulues = [];
-  if (direct && palworld) {
+  const enIpv6 = seul && !!direct && direct.ip.includes(":");
+  if (seul) {
+    const ip = direct && !enIpv6 ? direct.ip : ADRESSE_GAREE;
+    voulues.push({ type: "A", name: nom, content: ip, proxied: false, ttl: TTL_DIRECT,
+      pareil: (e) => e.content === ip && e.ttl === TTL_DIRECT && !e.proxied });
+    if (enIpv6 && !palworld)
+      voulues.push({ type: "AAAA", name: nomDirect(nom), content: direct.ip, proxied: false, ttl: TTL_DIRECT,
+        pareil: (e) => memeIpv6(e.content, direct.ip) && e.ttl === TTL_DIRECT && !e.proxied });
+    const cible = enIpv6 ? nomDirect(nom) : nom;
+    if (!palworld)
+      voulues.push({ type: "SRV", name: "_minecraft._tcp." + nom, data: { priority: 0, weight: 5, port: relais.java, target: cible },
+        ttl: TTL_DIRECT, pareil: (e) => e.data && e.data.port === relais.java && memeHote(e.data.target, cible) && e.ttl === TTL_DIRECT });
+  } else if (direct && palworld) {
     // Palworld n'a pas de SRV : le nom lui-même vise la box (la page du serveur est sur
     // <site>/<id>, plus à cette adresse).
     voulues.push({ type: "A", name: nom, content: direct.ip, proxied: false, ttl: TTL_DIRECT,
@@ -769,7 +832,7 @@ async function synchroDns(env, id, direct) {
       ttl: TTL_DIRECT, pareil: (e) => e.data && e.data.port === c.port && memeHote(e.data.target, c.hote) && e.ttl === TTL_DIRECT });
   }
   const cname = t.bedrock || t.java;
-  if (!(direct && (palworld || voulues.some((v) => v.type === "A" && v.name === nom))))
+  if (!seul && !(direct && (palworld || voulues.some((v) => v.type === "A" && v.name === nom))))
     voulues.push({ type: "CNAME", name: nom, content: cname.hote, proxied: false, ttl: TTL_DIRECT,
       pareil: (e) => memeHote(e.content, cname.hote) && !e.proxied && e.ttl === TTL_DIRECT });
 
@@ -793,13 +856,15 @@ async function synchroDns(env, id, direct) {
     ecrites++;
   }
   // Retour au relais : l'adresse directe part une fois le SRV revenu (seulement celle à sa marque).
-  if (!direct)
+  // Sans VPS, j-<nom> ne sert qu'en IPv6 : le reste (A du temps du relais) part aussi.
+  if (!direct || seul)
     for (const e of await entreesDns(env, nomDirect(nom)))
-      if ((e.comment || "").includes(marque(id))) { await cloudflare(env, "DELETE", "/dns_records/" + e.id); ecrites++; }
+      if (!(enIpv6 && e.type === "AAAA") && (e.comment || "").includes(marque(id))) { await cloudflare(env, "DELETE", "/dns_records/" + e.id); ecrites++; }
 
   // Mêmes formes que ce que l'appli lit chez playit (pour voir si le DNS a pris du retard).
-  const adresses = palworld ? { palworld: nom + ":" + relais.bedrock, relaisPalworld: relais.dns + ":" + relais.bedrock } : { java: nom };
+  const adresses = palworld && seul ? { palworld: nom + ":" + relais.bedrock } : palworld ? { palworld: nom + ":" + relais.bedrock, relaisPalworld: relais.dns + ":" + relais.bedrock } : { java: nom };
   if (palworld) { /* ni Java ni Bedrock */ }
+  else if (seul) Object.assign(adresses, { bedrock: nom, portBedrock: String(relais.bedrock) });
   else if (relais) Object.assign(adresses, { relaisJava: relais.dns + ":" + relais.java, bedrock: nom, portBedrock: String(relais.bedrock) });
   else {
     if (t.java) adresses.playitJava = t.java.hote.endsWith(".joinmc.link") ? t.java.hote : t.java.hote + ":" + t.java.port;
@@ -987,10 +1052,18 @@ async function routesSite(req, env, url) {
   if (url.pathname === "/site/mes-serveurs" && req.method === "GET") return mesServeurs(env, registre, ip);
   let id, corps = null;
   if (url.pathname === "/site/reconnu" && req.method === "GET") id = url.searchParams.get("id");
-  else if (url.pathname === "/site/reperes" && req.method === "POST") { corps = await req.json().catch(() => ({})); id = corps.id; }
+  else if ((url.pathname === "/site/reperes" || url.pathname === "/site/envie") && req.method === "POST") { corps = await req.json().catch(() => ({})); id = corps.id; }
   else return json({ erreur: "route" }, 404);
   if (!serveurPublic(registre, id) || !ipValide(ip)) return json({ reconnu: false, erreur: "code" }, url.pathname === "/site/reconnu" ? 200 : 403);
   const stub = env.COORD.get(env.COORD.idFromName(id));
+  // « Je veux jouer » : pour tout visiteur, mais seulement avec un pseudo déjà vu en jeu ici.
+  if (url.pathname === "/site/envie") {
+    if (typeof corps.pseudo !== "string" || !PSEUDO_ENVIE.test(corps.pseudo) || !cleSure(corps.pseudo)) return json({ ok: false, erreur: "pseudo" }, 400);
+    const e = await stub.fetch(new Request("https://coordinateur/relais/envie", {
+      method: "POST", headers: { "x-salon": id, "content-type": "application/json" }, body: JSON.stringify({ pseudo: corps.pseudo }),
+    }));
+    return json(await e.json(), e.status);
+  }
   const r = await stub.fetch(new Request("https://coordinateur/acces/reconnu", {
     method: "POST", headers: { "x-salon": id, "content-type": "application/json" }, body: JSON.stringify({ ip }),
   }));
@@ -1038,13 +1111,21 @@ function connexionReconnue(a, ipVisiteur) {
 }
 
 // Même connexion : même IPv4, ou même /64 en IPv6 (adresses temporaires d'un même PC).
-function prefixeIp(ip) {
-  if (!ip.includes(":")) return ip;
+function groupesIpv6(ip) {
   const [g, d] = ip.toLowerCase().split("::");
   const gauche = g ? g.split(":") : [], droite = d !== undefined && d ? d.split(":") : [];
-  const groupes = d === undefined ? gauche : [...gauche, ...Array(8 - gauche.length - droite.length).fill("0"), ...droite];
-  return groupes.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, "")).join(":") + "::/64";
+  const groupes = d === undefined ? gauche : [...gauche, ...Array(Math.max(0, 8 - gauche.length - droite.length)).fill("0"), ...droite];
+  return groupes.map((x) => x.replace(/^0+(?=.)/, ""));
 }
+const prefixeIp = (ip) => (ip.includes(":") ? groupesIpv6(ip).slice(0, 4).join(":") + "::/64" : ip);
+const finIpv6 = (ip) => groupesIpv6(ip).slice(4).join(":");
+// Une table rangée par connexion (IP complètes d'avant, ou préfixes) : la clé de cette connexion, ou undefined.
+const cleConnexion = (table, ip) => {
+  if (!table || !ip) return undefined;
+  if (Object.hasOwn(table, ip)) return ip;
+  const p = prefixeIp(ip);
+  return Object.keys(table).find((x) => prefixeIp(x) === p);
+};
 
 // Lecture d'une table par une clé venue du client (pseudo, identifiant) : seulement ce que la table
 // contient vraiment. Sans cela « constructor » ou « __proto__ » rendent ce que tout objet hérite.
@@ -1125,7 +1206,7 @@ async function routesAdmin(req, env, url) {
     // dns : sous-domaine de <domaine> que l'appli tient à jour (null : plus aucun).
     if (corps.dns === null) delete s.dns;
     else if (corps.dns !== undefined) {
-      if (!sousDomaineValide(corps.dns)) return json({ erreur: "sous-domaine" }, 400);
+      if (!sousDomaineValide(corps.dns, corps.id)) return json({ erreur: "sous-domaine" }, 400);
       if (!dnsPret(env)) return json({ erreur: "jeton-dns" }, 409);
       const nom = corps.dns + "." + DOMAINE;
       const autre = Object.entries(registre.serveurs).find(([i, x]) => i !== corps.id && x.dns === nom);
@@ -1361,7 +1442,25 @@ async function routesAdmin(req, env, url) {
       registre.relais = r;
       await ecrireRegistre(env, registre);
     }
-    return json({ ok: true, playitMax: registre.playitMax || PLAYIT_MAX, relais: Object.keys((registre.relais || {}).emplacements || {}).length });
+    // sansVps : couper le relais (chaque hôte reçoit les joueurs chez lui) ou le remettre. Le relais retiré
+    // reste dans relaisAvant avec ses clés. Ensuite /admin/dns sur chaque serveur.
+    if (corps.sansVps === true && !sansRelais(registre)) {
+      const ports = {};
+      for (const [nom, e] of Object.entries(registre.relais.emplacements || {})) ports[nom] = { java: e.java, bedrock: e.bedrock };
+      registre.relaisAvant = registre.relais;
+      registre.relais = { emplacements: ports };
+      await ecrireRegistre(env, registre);
+    } else if (corps.sansVps === false && sansRelais(registre)) {
+      const avant = registre.relaisAvant;
+      if (!avant) return json({ erreur: "relais" }, 400);
+      const tous = { ...(registre.supprimes || {}), ...registre.serveurs };
+      const perdu = Object.keys(tous).find((i) => tous[i].relais && !avant.emplacements[tous[i].relais]);
+      if (perdu) return json({ erreur: "relais-pris", par: perdu }, 409);
+      registre.relais = avant;
+      delete registre.relaisAvant;
+      await ecrireRegistre(env, registre);
+    }
+    return json({ ok: true, playitMax: registre.playitMax || PLAYIT_MAX, sansVps: sansRelais(registre), relais: Object.keys((registre.relais || {}).emplacements || {}).length });
   }
   if (url.pathname === "/admin/dns" && req.method === "POST") {
     const corps = await req.json().catch(() => ({}));
@@ -2973,7 +3072,8 @@ export class Coordinateur {
       } : null,
       reserve: s.reserve,
       // Connexion directe chez l'hôte (jamais son IP ici) : depuis quand, et à quel port.
-      direct: s.direct ? { depuis: s.direct.depuis } : null,
+      // injoignable : sans relais, la box de l'hôte ne répond pas depuis Internet.
+      direct: s.direct ? { depuis: s.direct.depuis, ...(s.direct.seul && s.direct.rates >= 2 ? { injoignable: true } : {}), ...(s.direct.ip.includes(":") ? { ipv6: true } : {}) } : null,
       // Dernier hébergeur coupé sans avoir envoyé son monde (voir charger) : quand, et son dernier envoi.
       coupure: s.coupure || null,
       majPersonnages: s.majPersonnages || 0,
@@ -2987,7 +3087,6 @@ export class Coordinateur {
   vueAcces(s) {
     const a = s.acces;
     if (!a) return null;
-    const ipsApplis = new Set(Object.keys(a.applis));
     return {
       actif: a.actif,
       demandes: Object.values(a.demandes).sort((x, y) => y.quand - x.quand)
@@ -2995,7 +3094,7 @@ export class Coordinateur {
       joueurs: Object.values(a.joueurs).sort((x, y) => x.pseudo.localeCompare(y.pseudo, "fr", { sensitivity: "base" }))
         .map((j) => ({
           pseudo: j.pseudo, bedrock: j.pseudo.startsWith("."), endroits: Object.keys(j.ips || {}).length,
-          appli: Object.keys(j.ips || {}).some((ip) => ipsApplis.has(ip)), par: j.par || null, quand: j.quand || null,
+          appli: Object.keys(j.ips || {}).some((ip) => cleConnexion(a.applis, ip) !== undefined), par: j.par || null, quand: j.quand || null,
         })),
       refuses: Object.values(a.refuses).sort((x, y) => y.quand - x.quand).map((r) => ({ pseudo: r.pseudo, par: r.par || null, quand: r.quand })),
     };
@@ -3038,7 +3137,8 @@ export class Coordinateur {
   // prendrait le perso d'un pote en tapant son pseudo). « sansDemande » (aiguilleur ou plugin) :
   // connexion par l'IP nue ou depuis une IP qui essaie plusieurs serveurs à la suite (robot) : un
   // pseudo jamais vu est refusé.
-  entree(s, pseudo, ip, sansDemande) {
+  entree(s, pseudo, ipJoueur, sansDemande) {
+    const ip = prefixeIp(ipJoueur);   // IPv6 : l'adresse d'un PC change, son /64 reste
     const a = s.acces, t = Date.now(), cle = pseudo.toLowerCase();
     if (!a.actif) return { entre: true };
     const j = propre(a.joueurs, cle);
@@ -3054,10 +3154,11 @@ export class Coordinateur {
     // Un pseudo refusé (ou banni) reste dehors, même depuis une IP où une appli s'est signalée (même
     // Wi-Fi, IP partagée d'un opérateur mobile) : seul « Accepter » dans l'appli le fait entrer.
     if (propre(a.refuses, cle)) return { entre: false, raison: "refuse" };
-    if (a.applis[ip]) return accepter("appli");
-    if (j && j.ips && j.ips[ip]) { j.ips[ip] = t; return { entre: true }; }
+    if (cleConnexion(a.applis, ip) !== undefined) return accepter("appli");
+    const vue = j && cleConnexion(j.ips, ip);
+    if (vue !== undefined && vue !== null) { j.ips[vue] = t; return { entre: true }; }
     if (j) return { entre: false, raison: "pris" };
-    if (a.ipsRefusees[ip]) return { entre: false, raison: "refuse" };
+    if (cleConnexion(a.ipsRefusees, ip) !== undefined) return { entre: false, raison: "refuse" };
     if (sansDemande) return { entre: false, raison: "adresse" };
     // Un robot qui tape la bonne adresse ne remplit pas la liste : 3 nouveaux pseudos par IP et par jour.
     a.nouveaux = a.nouveaux || {};
@@ -3098,6 +3199,13 @@ export class Coordinateur {
       // minutes et ne garde le direct que tant qu'elle l'obtient.
       const repond = d.udp || await joignable(d.ip, d.port).catch(() => false);
       if (this.s.direct !== d) return;   // fini pendant la vérification
+      // Sans relais, rien vers quoi revenir : le DNS garde la box, et /etat dit « injoignable ».
+      if (d.seul) {
+        if (!d.udp) d.rates = repond ? 0 : (d.rates || 0) + 1;
+        await this.sauver();
+        await this.ctx.storage.setAlarm(Date.now() + 60 * 1000);
+        return;
+      }
       d.rates = repond ? 0 : (d.rates || 0) + 1;
       // Port 25565 de la box : deux minutes sans réponse, le nom revient au relais (le SRV reste direct).
       if (repond && d.p25565) {
@@ -3127,6 +3235,44 @@ export class Coordinateur {
       }
     }
     await this.finDirect();
+  }
+
+  // /direct sans relais : le DNS vise l'hôte même si l'essai échoue (il n'y a pas d'autre chemin, et une
+  // règle posée à la main sur la box peut mettre du temps à prendre) ; « joignable » dit ce qu'il en est.
+  // IPv6 (« ip6 ») seulement si l'IPv4 ne laisse pas entrer. UDP (Palworld) : l'essai fait en TCP au même
+  // port avant de lancer (/direct/essai) fait foi.
+  async directSeul(s, salon, corps, vue, t) {
+    const { port, jeton } = corps, udp = corps.udp === true;
+    const ip4 = ipv4Publique(corps.ip) ? corps.ip : ipv4Publique(vue) ? vue : null;
+    const ip6 = !udp && (ipv6Publique(corps.ip6) ? corps.ip6 : !ip4 && ipv6Publique(vue) ? vue : null);
+    const essaye = (ip) => (udp ? !!s.sonde && s.sonde.ip === ip && s.sonde.port === port && t - s.sonde.quand < DUREE_ESSAI : joignable(ip, port));
+    let ip = ip4 || ip6, repond = false;
+    if (!ip) {
+      if (s.direct) await this.finDirect();
+      return json({ ok: true, direct: false, raison: "ip" });
+    }
+    if (ip4) repond = await essaye(ip4);
+    if (!repond && ip6 && await essaye(ip6)) { ip = ip6; repond = true; }
+    const v4 = !ip.includes(":");
+    const p25565 = v4 && !udp && port !== 25565 && corps.port25565 === true && await joignable(ip, 25565);
+    const pb = corps.portBedrock;
+    const bedrock = v4 && !udp && portValide(pb) && pb >= 1024 && pb !== port && await signalisationJoignable(ip, pb) ? pb : 0;
+    // Le verrou peut être parti pendant les essais : rien n'est écrit pour un hôte d'avant.
+    if (!s.verrou || s.verrou.jeton !== jeton) return json({ ok: false, perdu: true, ...this.vue(s) }, 409);
+    let r;
+    try { r = await synchroDns(this.env, salon, { ip, port, udp, p25565, bedrock }); }
+    catch (e) { r = { ok: false, erreur: "dns" }; }
+    const parti = !s.verrou || s.verrou.jeton !== jeton;
+    if (r.ok || r.erreur === "dns") {
+      const avant = s.direct && s.direct.jeton === jeton ? s.direct : null;
+      s.direct = { salon, ip, port, udp, p25565, bedrock, jeton, seul: true, rates: repond ? 0 : 2, depuis: avant ? avant.depuis : t };
+    }
+    if (parti || !r.ok) await this.finDirect();
+    if (parti) return json({ ok: false, perdu: true, ...this.vue(s) }, 409);
+    if (!r.ok) return json({ ok: true, direct: false, raison: r.erreur });
+    await this.sauver();
+    await this.ctx.storage.setAlarm(Date.now() + 60 * 1000);
+    return json({ ok: true, direct: true, joignable: repond, ipv6: !v4, p25565, bedrock: bedrock > 0 });
   }
 
   async fetch(req) {
@@ -3178,6 +3324,9 @@ export class Coordinateur {
         const port = corps.port;
         if (!Number.isInteger(port) || port < 1024 || port > 65535) return json({ erreur: "port" }, 400);
         const vue = req.headers.get("cf-connecting-ip") || "";
+        const registre = await lireRegistre(this.env);
+        const place = relaisDe(registre, registre.serveurs[salon]);
+        if (place && !place.hote) return this.directSeul(s, salon, corps, vue, t);
         const ip = ipv4Publique(corps.ip) ? corps.ip : ipv4Publique(vue) ? vue : null;
         // Pas de direct cette fois : celui d'avant (même hébergement, Paper relancé) ne tient plus non plus.
         const refus = async (raison) => {
@@ -3213,6 +3362,20 @@ export class Coordinateur {
         return json({ ok: true, direct: true, p25565, bedrock: bedrock > 0 });
       }
 
+      // Avant d'héberger, sans rien réserver : le port du serveur est-il ouvert chez celui qui appelle ?
+      // Seulement vers l'IP d'où vient l'appel, aux ports de ce serveur (voir motRecu).
+      case "/direct/essai": {
+        const ip = req.headers.get("cf-connecting-ip") || "";
+        const registre = await lireRegistre(this.env);
+        const place = relaisDe(registre, registre.serveurs[salon]);
+        if (!place || ![place.java, place.bedrock].includes(corps.port)) return json({ ok: false, erreur: "port" }, 400);
+        if (typeof corps.mot !== "string" || !/^[0-9a-f]{32}$/.test(corps.mot)) return json({ ok: false, erreur: "mot" }, 400);
+        if (!ipv4Publique(ip) && !ipv6Publique(ip)) return json({ ok: false, erreur: "ip" }, 400);
+        const repond = await motRecu(ip, corps.port, corps.mot);
+        if (repond) { s.sonde = { ip, port: corps.port, quand: t }; await this.sauver(); }
+        return json({ ok: true, joignable: repond, ip });
+      }
+
       // Pour synchroDns (route /dns) : la cible de la connexion directe en cours.
       case "/direct/cible":
         return json({ direct: s.direct && !s.direct.aDefaire ? { ip: s.direct.ip, port: s.direct.port, udp: !!s.direct.udp, p25565: !!s.direct.p25565, bedrock: s.direct.bedrock || 0 } : null });
@@ -3236,7 +3399,7 @@ export class Coordinateur {
         const j = s.acces.jetons[texte(corps.jeton, 80)];
         if (!j) return json({ ok: false }, 404);
         delete s.acces.jetons[corps.jeton];
-        s.acces.applis[texte(corps.ip, 45)] = { quand: t, pseudo: j.pseudo };
+        s.acces.applis[prefixeIp(texte(corps.ip, 45))] = { quand: t, pseudo: j.pseudo };
         await this.sauver();
         return json({ ok: true });
       }
@@ -3255,7 +3418,7 @@ export class Coordinateur {
       // jusqu'ici (souvent IPv6) compte aussi comme celle d'une appli : le site la reconnaît.
       case "/acces/jeton": {
         const ipAppli = req.headers.get("cf-connecting-ip") || "";
-        if (ipValide(ipAppli)) s.acces.applis[ipAppli] = { quand: t, pseudo: texte(corps.pseudo, 40) || null };
+        if (ipValide(ipAppli)) s.acces.applis[prefixeIp(ipAppli)] = { quand: t, pseudo: texte(corps.pseudo, 40) || null };
         const jeton = salon + "." + [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
         const jetons = Object.keys(s.acces.jetons);
         if (jetons.length >= 50) delete s.acces.jetons[jetons[0]];
