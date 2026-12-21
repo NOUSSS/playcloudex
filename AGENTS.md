@@ -64,8 +64,10 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
   `BANC_INTERFACE=1` ajoute l'interface dans Chromium.
 - Interface hors Windows : `node app/src/navigateur/servir.mjs 8137` (faux hôte
   `hote-factice.js`, `?vide` = accueil, prototypes à `/refonte/`).
-- Compiler : `app\src\compiler.ps1` (`-Sortie` pour une copie de test) ; publier chez tous les
-  joueurs : `app\src\compiler.ps1 -Publier`.
+- Compiler : `app\src\compiler.ps1` (`-Sortie` pour une copie de test). Publier chez tous les
+  joueurs : fait tout seul à chaque fusion sur main qui touche l'appli (GitHub Actions,
+  `.github/workflows/publier-appli.yml`, aussi lançable à la main : Actions > Publier l'appli) ;
+  sur le PC de l'admin : `app\src\compiler.ps1 -Publier`.
 - Worker : `$env:CLOUDFLARE_API_TOKEN = '<jeton>'; app\src\worker\deployer.ps1`.
 - Site : `$env:CLOUDFLARE_API_TOKEN = '<jeton>'; site\deployer.ps1` (`-SansZip` : page et code seuls).
 - Serveurs et codes : `app\src\serveurs.ps1` (options dans son en-tête).
@@ -80,10 +82,11 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 
 ## Prudence
 
-- `compiler.ps1 -Publier` met à jour l'appli chez tous les joueurs : seulement quand c'est demandé
-  et testé. Redéployer le Worker touche le serveur en service : demander avant. Avant l'un ou
+- Fusionner sur main un changement de l'appli la publie chez tous les joueurs : seulement ce qui
+  est testé. Redéployer le Worker touche le serveur en service : demander avant. Avant l'un ou
   l'autre : sauvegarder, vérifier que personne n'héberge, ne jamais perdre de données.
-- Ordre quand plusieurs morceaux changent : Worker, puis appli (`-Publier`), puis relais.
+- Ordre quand plusieurs morceaux changent : Worker, puis appli, puis relais. Le Worker se déploie
+  donc avant de fusionner une PR qui change aussi l'appli.
 - Essayer sans toucher au vrai monde : serveur `test`, dans une copie de l'appli. La création se
   teste contre un banc, sans tunnel (un tunnel crée un vrai agent playit sur le compte de l'admin).
 
