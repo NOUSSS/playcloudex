@@ -86,7 +86,7 @@ namespace SurvieGifi
                 if (r != null) { c.IpVue = Json.Texte(r, "ip"); c.Joint4 = Json.Vrai(r, "joignable"); c.Fai = Json.Texte(r, "fai"); }
                 if (!c.Joint4 && ipv6)
                 {
-                    r = Essayer(AddressFamily.InterNetworkV6, code, externe, mot, journal);
+                    r = Essayer(AddressFamily.InterNetworkV6, code, interne, mot, journal);   // sans traduction de port en IPv6
                     if (r != null)
                     {
                         repondu = true;
@@ -161,7 +161,8 @@ namespace SurvieGifi
         Dictionary<string, object> box;          // fenêtre « ta box » : essai, bloque, regle ; null : rien
         Action boxSuite;                         // ce qui attend la box (héberger, prendre la main)
         int boxEssai;                            // change à chaque essai, annulation ou passage outre : l'ancien s'arrête
-        bool boxPassee, boxIpv6Accepte;
+        bool boxPassee, boxIpv6Accepte, boxPrise;
+        string boxOutre;                         // « Jouer seul » choisi en prenant la main : pas redemandé au lancement
         string boxIp, boxIp6, boxPour, boxPage;  // adresses vues par le Worker, serveur essayé, page à ouvrir
         DateTime boxQuand;
 
@@ -183,7 +184,9 @@ namespace SurvieGifi
 
         // Essaie la box, puis fait la suite. Fermée : la fenêtre dit quoi régler et l'essai se refait tout
         // seul, 20 minutes au plus.
-        async void VerifierBox(Action suite)
+        // prise : prise de main ; un autre PC de la maison peut héberger et tenir le port, qu'il rend en
+        // s'arrêtant. L'essai se refait alors au lancement.
+        async void VerifierBox(Action suite, bool prise = false)
         {
             if (box != null) return;
             int n = ++boxEssai;
@@ -192,6 +195,8 @@ namespace SurvieGifi
             int externe = PortEmplacement(pal ? "bedrock" : "java"), interne = pal ? Palworld.PortJeu : port;
             if (externe <= 0) { PasserBox(suite); return; }
             boxSuite = suite;
+            boxPrise = prise;
+            boxOutre = null;
             box = new Dictionary<string, object> { { "etat", "essai" } };
             if (directEtape != null) directEtape = "port";
             EnvoyerEtat();
@@ -208,6 +213,7 @@ namespace SurvieGifi
                 {
                     c = await Task.Run(() => EssaiBox.Faire(code, externe, interne, !pal, etapes.Add));
                     cas = EssaiBox.Conclure(c);
+                    if (prise && cas == "port" && n == boxEssai) { PasserBox(suite); return; }
                 }
                 // Le port ne reste ouvert que si on lance ; Palworld joue en UDP, demandé à la box plus tard.
                 Box.Ouverture o = c == null ? null : c.Ouverture;
@@ -291,7 +297,24 @@ namespace SurvieGifi
         {
             if (box == null || boxSuite == null || Json.Texte(box, "etat") != "bloque") return;
             if (Json.Texte(box, "cas") == "ipv6") { boxIpv6Accepte = true; boxPour = actuel.Id; boxQuand = DateTime.Now; }
+            if (boxPrise) boxOutre = actuel.Id;
             PasserBox(boxSuite);
+        }
+
+        // La place est à nous (prise de main) : lancer, sans redemander ce que l'hôte a déjà tranché.
+        void DemarrerApresPassage()
+        {
+            boxPassee = boxOutre == actuel.Id;
+            boxOutre = null;
+            try { Demarrer(); }
+            finally { boxPassee = false; }
+        }
+
+        // Prise de main qui n'aboutit pas : le port ouvert par l'essai se referme.
+        void OublierBox()
+        {
+            boxOutre = null;
+            if (serveur == null && jeton == null && SansVps) FermerDirect();
         }
 
         void OuvrirPageBox()

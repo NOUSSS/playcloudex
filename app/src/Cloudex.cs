@@ -3637,13 +3637,14 @@ namespace SurvieGifi
                     {
                         relais = false;
                         Journal("[Appli] Le monde est envoyé : démarrage du serveur sur ce PC.");
-                        Demarrer();
+                        DemarrerApresPassage();
                     }
                 }
                 else if (h == null || p == null || !EstMoi(Json.Dico(p, "candidat")))
                 {
                     relais = false;
                     alerte = "Le passage de main a été annulé.";
+                    OublierBox();
                 }
                 else Precharger();
             }
@@ -6222,14 +6223,15 @@ namespace SurvieGifi
             if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); return; }
             if (!MajAppli.Installee()) { alerte = "Attends la fin de la mise à jour de l'appli avant de prendre la main."; EnvoyerEtat(); return; }
             // Sans VPS : ne pas couper la partie des potes pour une box où ils ne pourraient pas entrer.
-            if (BoxAVerifier()) { VerifierBox(PrendreRelais); return; }
+            if (BoxAVerifier()) { VerifierBox(PrendreRelais, true); return; }
             ReponseNuage r;
             // precharge : ce PC récupère le monde pendant que l'autre héberge encore (Precharger).
             var corps = new Dictionary<string, object> { { "machine", moi.Machine }, { "pseudo", moi.Pseudo }, { "precharge", true }, { "battement", true } };
             try { r = await Task.Run(() => Nuage.Appeler("POST", "/candidater", corps)); }
-            catch (Exception ex) { NuageKo(ex); return; }
+            catch (Exception ex) { OublierBox(); NuageKo(ex); return; }
             if (!r.Ok)
             {
+                OublierBox();
                 string raison = Json.Texte(r.Donnees, "raison");
                 alerte = raison == "deja-pris" ? "Quelqu'un d'autre a déjà pris la main." : "Le passage de main n'est plus d'actualité.";
                 MajDistant(r.Donnees);
@@ -6358,6 +6360,7 @@ namespace SurvieGifi
         {
             if (!relais) return;
             relais = false;
+            OublierBox();
             try
             {
                 var r = await Task.Run(() => Nuage.Appeler("POST", "/renoncer", new Dictionary<string, object> { { "machine", moi.Machine } }));
@@ -6862,6 +6865,10 @@ namespace SurvieGifi
                 try { Nuage.Appeler("POST", "/renoncer", new Dictionary<string, object> { { "machine", moi.Machine } }, null, null, 5000); }
                 catch { }
             }
+            // Port ouvert par l'essai de la box, serveur jamais lancé : refermé avant de partir.
+            Box.Ouverture ouvert = directOuverture;
+            directOuverture = null;
+            if (ouvert != null) try { Task.Run(() => ConnexionDirecte.Fermer(ouvert)).Wait(3000); } catch (AggregateException) { }
             base.OnFormClosing(e);
         }
 
