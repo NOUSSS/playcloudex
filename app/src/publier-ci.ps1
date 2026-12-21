@@ -24,6 +24,7 @@ function Client {
     $c = New-Object System.Net.WebClient
     $c.Headers['X-Admin'] = $admin.Trim()
     $c.Headers['X-Salon'] = 'appli'
+    $c.Encoding = [Text.Encoding]::UTF8
     return $c
 }
 

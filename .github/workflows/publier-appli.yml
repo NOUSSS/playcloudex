@@ -26,6 +26,8 @@ permissions:
 
 jobs:
   publier:
+    # Lancé à la main sur une autre branche : rien n'est publié.
+    if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
