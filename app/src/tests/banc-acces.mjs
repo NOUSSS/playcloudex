@@ -289,6 +289,28 @@ verifie("/public/tuile dim=constructor : 400", r.statut === 400, r);
   verifie("port refermé, 2e minute : retour au relais", srvDe().data.target === "relais.exemple.com" && !aDirect() && coord.s.direct === null, entrees);
   ouverts.add("82.66.1.2:25602");
   await appel("/liberer", { jeton: p.j.jeton });
+  // Port 25565 de la box ouvert aussi (jeux qui ne lisent pas le SRV, TLauncher) : le nom vise la box,
+  // seulement avec Bedrock en NetherNet ; 25565 muet deux minutes : le nom revient au relais.
+  {
+    const duNom = () => entrees.filter((e) => e.name === "petit-bois.exemple.com");
+    p = await appel("/prendre", { machine: "pc-hote", pseudo: "Ami" });
+    r = await appel("/direct", { jeton: p.j.jeton, port: 25602, ip: "82.66.1.2", port25565: true });
+    verifie("25565 fermé sur la box : direct par le SRV seulement, nom au relais", r.j.direct === true && !r.j.p25565 && duNom()[0].type === "CNAME", [r.j, duNom()]);
+    ouverts.add("82.66.1.2:25565");
+    r = await appel("/direct", { jeton: p.j.jeton, port: 25602, ip: "82.66.1.2", port25565: true });
+    verifie("25565 ouvert mais Bedrock par le relais : le nom reste au relais", r.j.p25565 === true && duNom().length === 1 && duNom()[0].type === "CNAME", duNom());
+    await appel("/dns", { bedrock: "exemple.wdn.gg" });
+    r = await appel("/direct", { jeton: p.j.jeton, port: 25602, ip: "82.66.1.2", port25565: true });
+    verifie("25565 ouvert, Bedrock en NetherNet : le nom vise la box (A, TTL 60), SRV direct", duNom().length === 1 && duNom()[0].type === "A" && duNom()[0].content === "82.66.1.2" && duNom()[0].ttl === 60 && srvDe().data.target === "j-petit-bois.exemple.com", [duNom(), srvDe()]);
+    ouverts.delete("82.66.1.2:25565");
+    await coord.alarm(); await coord.alarm();
+    verifie("25565 muet deux minutes : le nom revient au relais, le SRV reste direct", duNom()[0].type === "CNAME" && srvDe().data.target === "j-petit-bois.exemple.com" && coord.s.direct && !coord.s.direct.p25565, [duNom(), srvDe()]);
+    ouverts.add("82.66.1.2:25565");
+    r = await appel("/direct", { jeton: p.j.jeton, port: 25602, ip: "82.66.1.2", port25565: true });
+    await appel("/liberer", { jeton: p.j.jeton });
+    verifie("arrêt : nom et SRV revenus au relais", duNom().length === 1 && duNom()[0].type === "CNAME" && srvDe().data.target === "relais.exemple.com" && !aDirect(), entrees);
+    ouverts.delete("82.66.1.2:25565");
+  }
   // Palworld (UDP) : pas de SRV, le nom lui-même vise la box ; l'appli a fait la sonde du relais.
   {
     const appelPal = async (chemin, corps) => { const x = await W.fetch(new Request("https://banc" + chemin, { method: "POST", headers: { "x-code": "CODEPALW77", "content-type": "application/json" }, body: JSON.stringify(corps) }), env, {}); return { statut: x.status, j: await x.json() }; };
