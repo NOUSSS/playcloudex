@@ -21,7 +21,7 @@ const SEAU = {
   async list({ prefix = "" } = {}) { return { objects: [...objets.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }; },
 };
 const instances = new Map();
-const env = { SEAU, ADMIN: "admin-test" };
+const env = { SEAU, ADMIN: "admin-test", DOMAINE: "exemple.fr", ZONE_DNS: "zone-essai", SITE: "https://cloudex.exemple.fr" };
 env.COORD = {
   idFromName: (n) => n,
   get: (id) => { if (!instances.has(id)) { const st = new Map();

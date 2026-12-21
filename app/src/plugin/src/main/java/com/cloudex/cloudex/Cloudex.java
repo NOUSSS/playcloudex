@@ -388,7 +388,8 @@ public final class Cloudex extends JavaPlugin implements Listener {
         e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_WHITELIST, messageGarde(raison));
     }
 
-    // Les messages de l'aiguilleur du relais (relais/aiguilleur.mjs, messageGarde), mot pour mot.
+    // Les messages de l'aiguilleur du relais (relais/aiguilleur.mjs, messageGarde), mot pour mot (sans
+    // le domaine, que le plugin ne connaît pas).
     Component messageGarde(String raison) {
         String n = nom == null ? serveur : nom;
         return switch (raison) {
@@ -399,8 +400,7 @@ public final class Cloudex extends JavaPlugin implements Listener {
             case "plein" -> Component.text().append(Component.text(n, NamedTextColor.YELLOW))
                 .append(Component.text("\n\nTrop de nouveaux joueurs depuis ta connexion aujourd'hui.\nRéessaie demain.")).build();
             case "adresse" -> Component.text().append(Component.text(n, NamedTextColor.YELLOW))
-                .append(Component.text("\n\nConnecte-toi avec l'adresse du serveur\n(celle que tes potes t'ont donnée, en "))
-                .append(Component.text("….exemple.com", NamedTextColor.GREEN)).append(Component.text(").")).build();
+                .append(Component.text("\n\nConnecte-toi avec l'adresse du serveur\n(celle que tes potes t'ont donnée).")).build();
             default -> Component.text().append(Component.text("Ce pseudo est déjà pris sur " + n, NamedTextColor.YELLOW))
                 .append(Component.text("\n\nUn joueur de ce serveur joue déjà avec ce pseudo, depuis une autre connexion."))
                 .append(gris("\n\nC'est toi ? Ouvre l'appli Cloudex sur cette connexion,\navec le code du serveur, puis reconnecte-toi.")).build();

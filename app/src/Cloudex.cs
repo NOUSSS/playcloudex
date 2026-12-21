@@ -1,4 +1,4 @@
-// Appli « Cloudex » (« Serveur Minecraft » jusqu'à la version 16, « Serveurs de jeu » jusqu'à
+﻿// Appli « Cloudex » (« Serveur Minecraft » jusqu'à la version 16, « Serveurs de jeu » jusqu'à
 // la 29) : Survie Lagon et les autres serveurs du groupe, Minecraft ou Sons of the Forest.
 // Chaque serveur est partagé : chacun peut l'héberger sur son PC, un seul à la fois. On y
 // accède avec son code d'accès ; l'appli garde la liste des serveurs dont on a le code
@@ -124,6 +124,7 @@ namespace SurvieGifi
             // le second attendait l'accusé de réception du premier (≈ 50 ms de plus par appel, mesuré).
             ServicePointManager.UseNagleAlgorithm = false;
             Connexion.Charger();
+            Instance.Charger();
 
             if (args.Contains("--publier-appli"))
             {
@@ -413,6 +414,7 @@ namespace SurvieGifi
         public static readonly string JournalAppli = Path.Combine(App, "journal-appli.txt");
         public static readonly string Sauvegardes = Path.Combine(Racine, "sauvegardes");
         public static readonly string Connexion = Path.Combine(App, "connexion.txt");
+        public static readonly string Instance = Path.Combine(App, "instance.txt");   // domaine et site de l'installation (Nuage.cs, Instance)
         public static readonly string Moi = Path.Combine(App, "moi.json");
         public static readonly string ListeServeurs = Path.Combine(App, "serveurs.json");
         public static readonly string EtatsServeurs = Path.Combine(App, "serveurs");   // état de chaque serveur sur ce PC
@@ -1820,16 +1822,18 @@ namespace SurvieGifi
 
         static bool PageDuSite(string url)
         {
-            return url != null && (url == "about:blank" || url.StartsWith("https://cloudex.exemple.com/"));
+            return url != null && (url == "about:blank" || (Instance.Site != null && url.StartsWith("https://" + Instance.Site + "/")));
         }
 
         void OuvrirLien(string url)
         {
             // Seules les pages playit.gg (et le CLUF de Minecraft, la connexion du compte console, la
-            // page d'un serveur sur exemple.com, avec la fiche d'un joueur `#joueur/<nom encodé>`)
+            // page d'un serveur sur le domaine de l'installation, avec la fiche d'un joueur `#joueur/<nom encodé>`)
             // s'ouvrent, dans le navigateur habituel.
+            bool duDomaine = Instance.Domaine != null && Regex.IsMatch(url ?? "", @"^https://([a-z0-9-]+\.)?" + Regex.Escape(Instance.Domaine)
+                + @"(/[a-z0-9-]*)?(#joueur/[A-Za-z0-9_.~%-]{1,120})?$");
             if (url == null || !(url.StartsWith("https://playit.gg/") || url == "https://aka.ms/MinecraftEULA"
-                || url == "https://www.microsoft.com/link" || Regex.IsMatch(url, @"^https://([a-z0-9-]+\.)?cloudex\.com(/[a-z0-9-]*)?(#joueur/[A-Za-z0-9_.~%-]{1,120})?$"))) return;
+                || url == "https://www.microsoft.com/link" || duDomaine)) return;
             try { Process.Start(url); }
             catch { }
         }
@@ -1930,6 +1934,8 @@ namespace SurvieGifi
                 { "fermeture", (fermetureDemandee || fermerApresPassage || options.FermerApres)
                                && (etat == Etat.Arret || etat == Etat.Envoi) },
                 { "pseudo", moi.Pseudo },
+                // Réglages de l'installation (Instance, Nuage.cs) : nom du site et domaine des adresses de jeu.
+                { "site", Instance.Site }, { "domaine", Instance.Domaine },
                 { "nuage", new Dictionary<string, object>
                     {
                         { "pret", Connexion.Prete }, { "erreur", erreurNuage },
@@ -2076,6 +2082,7 @@ namespace SurvieGifi
         void RetenirEtat(string id, Dictionary<string, object> d)
         {
             if (d == null || !d.ContainsKey("generation")) return;
+            Instance.Retenir(d);
             derniersEtats[id] = Tuple.Create(DateTime.Now, d);
             try { etatsAutres[id] = Resume(d); }
             catch { }
@@ -2242,10 +2249,10 @@ namespace SurvieGifi
             creationEnCours = true;
             EnvoyerEtat();
             if (c.Sotf) Journal("[Appli] Création du serveur « " + c.Nom + " » (Sons of the Forest, " + c.Id + ")…");
-            else if (c.Palworld) Journal("[Appli] Création du serveur « " + c.Nom + " » (Palworld, " + c.Id + ".exemple.com, "
+            else if (c.Palworld) Journal("[Appli] Création du serveur « " + c.Nom + " » (Palworld, " + Instance.Adresse(c.Id) + ", "
                 + (c.SourcePalworld != null ? "monde importé de " + c.SourcePalworld : "nouveau monde") + ")…");
             else Journal("[Appli] Création du serveur « " + c.Nom + " » (Minecraft " + c.Version +
-                (c.Tunnel ? ", " + c.Id + ".exemple.com" : ", sans tunnel") +
+                (c.Tunnel ? ", " + Instance.Adresse(c.Id) : ", sans tunnel") +
                 (c.PrendreAdresseDe != null ? ", adresse reprise à « " + c.PrendreAdresseDe + " »" : "") +
                 (c.AdresseLibre ? ", adresse retirée reprise" : "") + (c.Relais ? ", par le relais" : "") + ")…");
 
@@ -2276,12 +2283,12 @@ namespace SurvieGifi
             foreach (var remarque in c.Remarques) Journal("[Appli] À noter : " + remarque + ".");
             PosterCreation(new Dictionary<string, object>
             {
-                { "fini", true }, { "code", c.Code }, { "nom", c.Nom }, { "adresse", c.Tunnel ? c.Id + ".exemple.com" : null },
+                { "fini", true }, { "code", c.Code }, { "nom", c.Nom }, { "adresse", c.Tunnel ? Instance.Adresse(c.Id) : null },
                 // Sa page (joueurs, stuff, qui héberge) : à son adresse quand elle vise le relais (Caddy sur
                 // le VPS), sinon sur le site (une adresse playit vise les serveurs de playit, pas le VPS).
-                // Page du serveur : toujours sur le site (choix de nouss, 16/12/2026) ; <id>.exemple.com est
+                // Page du serveur : toujours sur le site (choix de nouss, 16/12/2026) ; <id>.<domaine> est
                 // l'adresse de jeu, qui peut viser le PC de l'hôte (connexion directe).
-                { "site", "https://cloudex.exemple.com/" + c.Id },
+                { "site", Instance.PageSite(c.Id) },
                 { "de", c.PrendreAdresseDe }, { "remarques", c.Remarques.ToArray() }
             });
             if (apercu) { EnvoyerEtat(); return; }
@@ -2384,7 +2391,7 @@ namespace SurvieGifi
                 { { "de", Json.Texte(a, "de") }, { "nom", Json.Texte(a, "nom") ?? Json.Texte(a, "de") } }).ToArray();
             // Adresse qu'aurait le serveur affiché : son sous-domaine gardé, sinon son identifiant.
             var actuelCloud = actuel != null ? Json.Dico(Json.Dico(registre, "serveurs"), actuel.Id) : null;
-            if (actuel != null) reponse["pour"] = Json.Texte(actuelCloud, "dns") ?? actuel.Id + ".exemple.com";
+            if (actuel != null) reponse["pour"] = Json.Texte(actuelCloud, "dns") ?? Instance.Adresse(actuel.Id);
         }
 
         // Aperçu : Survie Lagon (adresse à la main) et Créatif ont les deux adresses de playit gratuit.
@@ -2399,7 +2406,7 @@ namespace SurvieGifi
             {
                 var d = new Dictionary<string, object> { { "nom", s.Nom } };
                 if (s.Tunnel && !s.SurRelais) d["playit"] = "x";
-                if (s.Id != "principal") d["dns"] = s.Id + ".exemple.com";
+                if (s.Id != "principal") d["dns"] = Instance.Adresse(s.Id);
                 serveurs[s.Id] = d;
             }
             return new Dictionary<string, object> { { "playitMax", 2 }, { "serveurs", serveurs }, { "adressesLibres", apercuLibres.ToArray() }, { "relaisLibres", apercuRelais } };
@@ -2486,7 +2493,7 @@ namespace SurvieGifi
             string dns = Json.Texte(enregistre, "dns");
             var corps = new Dictionary<string, object>
             {
-                { "id", s.Id }, { "dns", dns != null && dns.EndsWith(".exemple.com") ? dns.Substring(0, dns.Length - ".exemple.com".Length) : s.Id }
+                { "id", s.Id }, { "dns", dns != null && Instance.Domaine != null && dns.EndsWith("." + Instance.Domaine) ? dns.Substring(0, dns.Length - Instance.Domaine.Length - 1) : s.Id }
             };
             string fichier = null;
             if (relais) corps["relais"] = "libre";
@@ -3175,8 +3182,8 @@ namespace SurvieGifi
                 Id = "principal", Nom = "Survie Lagon", Tunnel = true,
                 Adresses = new Dictionary<string, object>
                 {
-                    { "java", "minecraft.exemple.com" }, { "bedrock", "exemple.wdn.gg" }, { "portBedrock", "443" }, { "nethernet", true },
-                    { "playitJava", "exemple-tunnel.tun.ply.gg:65397" }, { "playitBedrock", "exemple-tunnel.tun.ply.gg" }
+                    { "java", "minecraft.exemple.fr" }, { "bedrock", "exemple.wdn.gg" }, { "portBedrock", "443" }, { "nethernet", true },
+                    { "playitJava", "exemple-java.tun.ply.gg:65397" }, { "playitBedrock", "exemple-bedrock.tun.ply.gg" }
                 }
             };
             MesServeurs.Liste.Add(lagon);
@@ -3185,7 +3192,7 @@ namespace SurvieGifi
                 Id = "creatif", Nom = "Créatif", Tunnel = true,
                 Adresses = new Dictionary<string, object>
                 {
-                    { "java", "creatif.exemple.com" }, { "playitJava", "exemple-chose.joinmc.link" },
+                    { "java", "creatif.exemple.fr" }, { "playitJava", "exemple-chose.joinmc.link" },
                     { "bedrock", "creatif.wdn.gg" }, { "portBedrock", "443" }, { "nethernet", true }
                 }
             });
@@ -3260,7 +3267,7 @@ namespace SurvieGifi
                     { "refuses", new object[] { new Dictionary<string, object> { { "pseudo", "xX_Raider_Xx" }, { "par", "Kenzo92" }, { "quand", t - 86400000 } } } },
                 };
             }
-            adresseJava = "exemple-tunnel.tun.ply.gg:65397";
+            adresseJava = "exemple-java.tun.ply.gg:65397";
             bedrockHote = "exemple.wdn.gg";
             bedrockPort = "443";
             consolesInstallees = true;
@@ -5184,7 +5191,7 @@ namespace SurvieGifi
 
         // ---------------------------------------------------------------- Palworld
 
-        // Adresse à taper en jeu : <sous-domaine>.exemple.com:<port UDP du relais>, notée par le
+        // Adresse à taper en jeu : <sous-domaine>.<domaine>:<port UDP du relais>, notée par le
         // Worker (/dns) ; null tant qu'il ne l'a pas encore écrite.
         string AdressePalworld()
         {
@@ -6880,7 +6887,7 @@ namespace SurvieGifi
             if (directEtape != null) { directEtape = "demarrage"; EnvoyerEtat(); }
         }
 
-        // Palworld prêt, port vérifié : le Worker fait viser la box par <nom>.exemple.com.
+        // Palworld prêt, port vérifié : le Worker fait viser la box par <nom>.<domaine>.
         async void EnvoyerDirectPalworld()
         {
             Box.Ouverture o = directOuverture;
@@ -7229,7 +7236,7 @@ namespace SurvieGifi
 
         // À la place de playit : rathole relie ce PC à l'emplacement du serveur sur le VPS (fichier
         // relais.json, donné par le Worker avec le code). Les joueurs Java passent par
-        // <dns du VPS>:<port Java> (ou <id>.exemple.com, SRV écrit par /dns), Geyser annonce
+        // <dns du VPS>:<port Java> (ou <id>.<domaine>, SRV écrit par /dns), Geyser annonce
         // <ip du VPS>:<port Bedrock> à Warden. Le jeton n'ouvre que cet emplacement.
         static readonly Regex Base64Cle = new Regex("^[A-Za-z0-9+/]{43}=$");
 
@@ -7456,7 +7463,7 @@ namespace SurvieGifi
             return false;
         }
 
-        // Serveur créé par l'appli : le Worker met son adresse <nom>.exemple.com d'accord avec
+        // Serveur créé par l'appli : le Worker met son adresse <nom>.<domaine> d'accord avec
         // ses tunnels (au premier hébergement, ou si playit a changé une adresse). Pour les
         // autres serveurs, il répond juste « pas-de-dns ». bedrock : adresse Warden « hôte:port »
         // vue dans le journal de Geyser, que le registre retient pour tous (NetherNet).

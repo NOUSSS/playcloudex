@@ -6,12 +6,10 @@ l'héberger sur le sien, un seul à la fois. Le monde est rangé dans le cloud
 et suit celui qui héberge. Les adresses ne changent jamais : l'appli les
 affiche en haut de la fenêtre de chaque serveur.
 
-Survie Lagon :
-  - PC (Java) : lagon.exemple.com (sans port)
+Pour rejoindre un serveur Minecraft :
+  - PC (Java) : l'adresse affichée dans l'appli (sans port)
   - Téléphone (Bedrock) : l'adresse en .wdn.gg affichée dans l'appli,
     port 443 (Minecraft Bedrock 26.40 ou plus récent).
-    L'ancienne adresse (bedrock.exemple.com, port 65398) ne marche plus :
-    Bedrock passe à NetherNet, sa nouvelle façon de se connecter.
   - PS5, Xbox, Switch : ces consoles ne savent pas taper d'adresse. Dans
     Minecraft, ajoute en ami le compte affiché dans l'appli (adresse
     "Consoles"), une seule fois. Le serveur apparaît ensuite dans
@@ -31,7 +29,7 @@ INSTALLER
    Contrôle des applications et du navigateur → Paramètres de Smart App
    Control → Désactivé), puis relancer l'appli.
 3. Tape le code d'accès du serveur (de la forme XXXX-XXXX-XXXX), donné par
-   Kenzo92. Un code = un serveur.
+   l'admin. Un code = un serveur.
 4. Donne ton pseudo Minecraft quand l'appli le demande. Garde toujours le
    même : c'est aussi lui qui retrouve ton personnage dans Sons of the
    Forest.

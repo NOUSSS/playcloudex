@@ -27,7 +27,7 @@ const SEAU = {
   async delete(k) { for (const c of [].concat(k)) objets.delete(c); },
   async list({ prefix = "" } = {}) { return { objects: [...objets.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key, uploaded: new Date() })), truncated: false }; },
 };
-const env = { SEAU, ADMIN: "admin-essai" };
+const env = { SEAU, ADMIN: "admin-essai", DOMAINE: "exemple.fr", ZONE_DNS: "zone-essai", SITE: "https://cloudex.exemple.fr" };
 const instances = new Map();
 env.COORD = {
   idFromName: (n) => n,

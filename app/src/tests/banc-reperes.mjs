@@ -16,17 +16,17 @@ const SEAU = {
   head: async (k) => objets.has(k) ? {} : null, delete: async (k) => { objets.delete(k); }, list: async ({ prefix = "" } = {}) => ({ objects: [...objets.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key })), truncated: false }),
 };
 const instances = new Map();
-const env = { SEAU, ADMIN: "admin-test", CLE_SITE: "secret-site" };
+const env = { SEAU, ADMIN: "admin-test", DOMAINE: "exemple.fr", ZONE_DNS: "zone-essai", SITE: "https://cloudex.exemple.fr", CLE_SITE: "secret-site" };
 env.COORD = { idFromName: (n) => n, get: (id) => { if (!instances.has(id)) { const st = new Map();
   instances.set(id, new Coordinateur({ storage: { get: async k => st.get(k), put: async (k, v) => { st.set(k, structuredClone(v)); } } }, env)); }
   const o = instances.get(id); return { fetch: (r) => o.fetch(r) }; } };
 objets.set("registre/serveurs.json", JSON.stringify({ serveurs: { "petit-bois": { nom: "Petit Bois", code: "CODEPAL99", relais: "e2" },
   "pal": { nom: "Palpagos", jeu: "palworld", code: "CODEPALWO1" }, "cache": { nom: "Caché", code: "CODECACHE1", prive: true }, "autre": { nom: "Autre", code: "CODEAUTRE1" } },
-  relais: { hote: "203.0.113.10", dns: "relais.exemple.com", port: 2333, cle: "x", emplacements: { e2: { jeton: "0".repeat(32), java: 25602, bedrock: 19202 } } } }));
+  relais: { hote: "203.0.113.10", dns: "relais.exemple.fr", port: 2333, cle: "x", emplacements: { e2: { jeton: "0".repeat(32), java: 25602, bedrock: 19202 } } } }));
 const envSite = { CLE_SITE: "secret-site", JEU: { fetch: (r) => W.fetch(r, env, {}) } };
 let ok = 0, ko = 0;
 const verifie = (n, c, d) => { if (c) { ok++; console.log("OK   ", n); } else { ko++; console.log("ECHEC", n, String(JSON.stringify(d)).slice(0, 300)); } };
-const viaSite = async (ip, chemin, corps, e = envSite) => { const r = await site.fetch(new Request("https://cloudex.exemple.com" + chemin, { method: corps ? "POST" : "GET", headers: { "CF-Connecting-IP": ip, "content-type": "application/json", ...(corps ? { "Origin": "https://cloudex.exemple.com" } : {}) }, body: corps ? JSON.stringify(corps) : undefined }), e, {}); return { statut: r.status, j: await r.json() }; };
+const viaSite = async (ip, chemin, corps, e = envSite) => { const r = await site.fetch(new Request("https://cloudex.exemple.fr" + chemin, { method: corps ? "POST" : "GET", headers: { "CF-Connecting-IP": ip, "content-type": "application/json", ...(corps ? { "Origin": "https://cloudex.exemple.fr" } : {}) }, body: corps ? JSON.stringify(corps) : undefined }), e, {}); return { statut: r.status, j: await r.json() }; };
 const repere = { nom: "Maison", type: "maison", dim: "overworld", x: 10, y: 64, z: -20 };
 
 // L'appli se signale (jeton) depuis une IPv6
@@ -62,7 +62,7 @@ verifie("site sans CLE_SITE : ajout sans code refusé", r.statut === 403, r);
 r = await viaSite("2a01:e0a:1f2:3450::9", "/api/reperes/droit?id=inexistant");
 verifie("serveur inconnu : pas reconnu", r.j.reconnu === false, r.j);
 // Faux X-Forwarded-For d'un visiteur ordinaire : ignoré
-r = await site.fetch(new Request("https://cloudex.exemple.com/api/reperes/droit?id=petit-bois", { headers: { "CF-Connecting-IP": "9.9.9.9", "X-Forwarded-For": "2a01:e0a:1f2:3450::9" } }), envSite, {});
+r = await site.fetch(new Request("https://cloudex.exemple.fr/api/reperes/droit?id=petit-bois", { headers: { "CF-Connecting-IP": "9.9.9.9", "X-Forwarded-For": "2a01:e0a:1f2:3450::9" } }), envSite, {});
 verifie("X-Forwarded-For forgé ignoré", (await r.json()).reconnu === false, "");
 // Un pseudo refusé n'entre pas, même depuis une IP où une appli s'est signalée
 const entree = async (pseudo, ip) => (await (await W.fetch(new Request("https://banc/relais/entree", { method: "POST", headers: { "cf-connecting-ip": "203.0.113.10", "content-type": "application/json" }, body: JSON.stringify({ port: 25602, pseudo, ip }) }), env, {})).json());
@@ -75,9 +75,9 @@ await W.fetch(new Request("https://banc/acces/decider", { method: "POST", header
 e = await entree("Geneur", "5.5.5.5");
 verifie("refusé reste dehors malgré l'appli sur son IP", e.entre === false && e.raison === "refuse", e);
 // Une écriture de repères ne vient que de la page elle-même : corps en JSON et origine égale à
-// l'adresse servie (cloudex.exemple.com, ou l'adresse du serveur relayée par Caddy depuis le VPS).
+// l'adresse servie (cloudex.exemple.fr, ou l'adresse du serveur relayée par Caddy depuis le VPS).
 const poster = async (entetes) => {
-  const r = await site.fetch(new Request("https://cloudex.exemple.com/api/reperes", { method: "POST", headers: { "CF-Connecting-IP": "2a01:e0a:1f2:3450::9", ...entetes },
+  const r = await site.fetch(new Request("https://cloudex.exemple.fr/api/reperes", { method: "POST", headers: { "CF-Connecting-IP": "2a01:e0a:1f2:3450::9", ...entetes },
     body: JSON.stringify({ id: "petit-bois", action: "ajouter", repere: { ...repere, nom: "Origine" } }) }), envSite, {});
   return { statut: r.status, j: await r.json().catch(() => ({})) };
 };
@@ -86,7 +86,7 @@ r = await poster({ "content-type": "text/plain", "Origin": "https://exemple.com"
 verifie("autre site, formulaire simple : refusé", refuse(r), r);
 r = await poster({ "content-type": "application/json", "Origin": "https://exemple.com" });
 verifie("autre site, JSON : refusé", refuse(r), r);
-r = await poster({ "content-type": "text/plain", "Origin": "https://cloudex.exemple.com" });
+r = await poster({ "content-type": "text/plain", "Origin": "https://cloudex.exemple.fr" });
 verifie("bonne origine, corps pas en JSON : refusé", refuse(r), r);
 r = await poster({ "content-type": "application/json" });
 verifie("sans origine : refusé", refuse(r), r);
@@ -94,14 +94,14 @@ r = await poster({ "content-type": "application/json", "Origin": "null" });
 verifie("origine « null » : refusé", refuse(r), r);
 r = await poster({ "content-type": "application/json", "Origin": "https://pirate.exemple.com", "X-Cloudex-Hote": "pirate.exemple.com" });
 verifie("X-Cloudex-Hote forgé par un visiteur : refusé", refuse(r), r);
-const parCaddy = { "CF-Connecting-IP": "203.0.113.10", "X-Forwarded-For": "2a01:e0a:1f2:3450::9", "X-Cloudex-Hote": "petit-bois.exemple.com", "content-type": "application/json" };
-r = await poster({ ...parCaddy, "Origin": "https://cloudex.exemple.com" });
+const parCaddy = { "CF-Connecting-IP": "203.0.113.10", "X-Forwarded-For": "2a01:e0a:1f2:3450::9", "X-Cloudex-Hote": "petit-bois.exemple.fr", "content-type": "application/json" };
+r = await poster({ ...parCaddy, "Origin": "https://cloudex.exemple.fr" });
 verifie("à l'adresse du serveur, origine d'une autre adresse : refusé", refuse(r), r);
 verifie("aucun refus n'a écrit de repère", !String(objets.get("petit-bois/reperes.json")).includes("Origine"), "");
-r = await poster({ ...parCaddy, "Origin": "https://petit-bois.exemple.com" });
+r = await poster({ ...parCaddy, "Origin": "https://petit-bois.exemple.fr" });
 verifie("à l'adresse du serveur (par Caddy), même origine : accepté", r.statut === 200 && r.j.ok === true, r);
-r = await poster({ "content-type": "application/json; charset=utf-8", "Origin": "https://cloudex.exemple.com" });
-verifie("cloudex.exemple.com, même origine : accepté", r.statut === 200 && r.j.ok === true, r);
+r = await poster({ "content-type": "application/json; charset=utf-8", "Origin": "https://cloudex.exemple.fr" });
+verifie("cloudex.exemple.fr, même origine : accepté", r.statut === 200 && r.j.ok === true, r);
 // « Mes serveurs » : les serveurs publics où la connexion est reconnue, rien d'autre.
 const signaler = (code, ip) => W.fetch(new Request("https://banc/acces/jeton", { method: "POST", headers: { "x-code": code, "cf-connecting-ip": ip, "content-type": "application/json" }, body: "{}" }), env, {});
 await signaler("CODEPALWO1", "2a01:e0a:1f2:3450:1111:2222:3333:4444");

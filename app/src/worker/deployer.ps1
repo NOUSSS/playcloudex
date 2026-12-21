@@ -6,17 +6,20 @@
 # il ne doit jamais être écrit dans un fichier de ce dossier.
 #   -Secrets : renvoie aussi au Worker la clé partagée (app\connexion.txt)
 #              et la clé d'admin (app\src\cle-admin.txt).
-#   -JetonDns : crée un jeton Cloudflare qui ne peut que modifier le DNS de exemple.com
+# Compte, domaine et site : reglages.json à la racine du dépôt (voir app\src\reglages.ps1).
+#   -JetonDns : crée un jeton Cloudflare qui ne peut que modifier le DNS du domaine
 #              et le donne au Worker (secret CF_DNS) : il y écrit l'adresse des serveurs
 #              créés depuis l'appli. Le jeton ne passe par aucun fichier gardé.
 param([switch]$Secrets, [switch]$JetonDns)
 $ErrorActionPreference = 'Stop'
 $jeton = $env:CLOUDFLARE_API_TOKEN
 if (-not $jeton) { throw 'Définis CLOUDFLARE_API_TOKEN avant de lancer ce script.' }
-$compte = '00000000000000000000000000000000'
 $nom = 'survie-gifi'
 $ici = Split-Path -Parent $MyInvocation.MyCommand.Path
 $racine = (Resolve-Path (Join-Path $ici '..\..\..')).Path
+. (Join-Path $ici '..\reglages.ps1')
+$reglages = LireReglages $racine
+$compte = $reglages.compte
 $api = "https://api.cloudflare.com/client/v4/accounts/$compte"
 $entete = @{ Authorization = "Bearer $jeton" }
 
@@ -44,6 +47,10 @@ $meta = [ordered]@{
     bindings           = @(
         @{ type = 'r2_bucket'; name = 'SEAU'; bucket_name = 'survie-gifi' },
         @{ type = 'durable_object_namespace'; name = 'COORD'; class_name = 'Coordinateur' },
+        # Réglages de cette installation (reglages.json) : domaine des adresses de jeu, sa zone, le site.
+        @{ type = 'plain_text'; name = 'DOMAINE'; text = $reglages.domaine },
+        @{ type = 'plain_text'; name = 'ZONE_DNS'; text = $reglages.zone },
+        @{ type = 'plain_text'; name = 'SITE'; text = ('https://' + $reglages.site) },
         # Routes sans clé appelées en direct (/public/, /relais/) : limite d'appels par IP. Sans cette
         # ligne, l'envoi retire la liaison et survie-gifi.js ne limite plus rien, sans erreur.
         @{ type = 'ratelimit'; name = 'LIMITE_PUBLIC'; namespace_id = '1094'; simple = @{ limit = 120; period = 60 } }
@@ -76,11 +83,11 @@ if ($Secrets) {
 }
 
 if ($JetonDns) {
-    $zone = '00000000000000000000000000000001'   # exemple.com
+    $zone = $reglages.zone
     $groupe = (Invoke-RestMethod -Headers $entete "$api/tokens/permission_groups?name=DNS%20Write").result | Select-Object -First 1
     if (-not $groupe) { throw 'Permission « DNS Write » introuvable chez Cloudflare.' }
     $corps = @{
-        name     = 'survie-gifi : DNS de exemple.com'
+        name     = ('survie-gifi : DNS de ' + $reglages.domaine)
         policies = @(@{
             effect            = 'allow'
             resources         = @{ "com.cloudflare.api.account.zone.$zone" = '*' }
@@ -97,7 +104,7 @@ if ($JetonDns) {
 # ne fait pas d'erreur (le Worker s'en passe en silence) : on le dit ici.
 try {
     $liaisons = (Invoke-RestMethod -Headers $entete "$api/workers/scripts/$nom/settings").result.bindings | ForEach-Object { $_.name }
-    foreach ($attendue in @('SEAU', 'COORD', 'LIMITE_PUBLIC', 'ADMIN', 'CLE_SITE')) {
+    foreach ($attendue in @('SEAU', 'COORD', 'LIMITE_PUBLIC', 'ADMIN', 'CLE_SITE', 'DOMAINE', 'ZONE_DNS', 'SITE')) {
         if ($liaisons -notcontains $attendue) { Write-Warning "Liaison $attendue absente du Worker $nom." }
     }
 } catch { Write-Warning "Liaisons du Worker $nom non relues : $_" }

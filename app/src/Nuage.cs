@@ -1,4 +1,4 @@
-// Partage des serveurs entre potes, côté cloud :
+﻿// Partage des serveurs entre potes, côté cloud :
 // - Connexion : adresse du Worker « survie-gifi » (app\connexion.txt) et code d'accès
 //   du serveur affiché ;
 // - Nuage : appels au Worker (verrou, passage de main, manifestes) et transfert des fichiers ;
@@ -121,6 +121,65 @@ namespace SurvieGifi
                 }
             }
             catch { }
+        }
+    }
+
+    // Réglages de cette installation de Cloudex, donnés par le Worker dans /etat (reglages.json de
+    // l'admin) : Domaine, celui des adresses de jeu (« exemple.fr » : <serveur>.exemple.fr), et Site,
+    // le nom du site (« cloudex.exemple.fr »). Gardés dans app\instance.txt pour le lancement suivant ;
+    // null tant que le Worker ne les a jamais donnés (l'appli se passe alors de la page du site).
+    static class Instance
+    {
+        public static string Domaine, Site;
+        static readonly System.Text.RegularExpressions.Regex Nom =
+            new System.Text.RegularExpressions.Regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$");
+
+        static string Propre(string v)
+        {
+            if (string.IsNullOrEmpty(v)) return null;
+            v = v.Trim().ToLowerInvariant();
+            if (v.StartsWith("https://")) v = v.Substring(8);
+            v = v.TrimEnd('/').Trim('.');
+            return v.Length <= 120 && Nom.IsMatch(v) ? v : null;
+        }
+
+        public static void Charger()
+        {
+            try
+            {
+                foreach (var ligne in File.ReadAllLines(Chemins.Instance))
+                {
+                    int i = ligne.IndexOf('=');
+                    if (i <= 0) continue;
+                    string nom = ligne.Substring(0, i).Trim(), valeur = Propre(ligne.Substring(i + 1));
+                    if (nom == "domaine") Domaine = valeur;
+                    else if (nom == "site") Site = valeur;
+                }
+            }
+            catch { }
+        }
+
+        // Réponse de /etat : retient ce qu'elle donne (un ancien Worker ne donne rien : on garde ce qu'on a).
+        public static void Retenir(Dictionary<string, object> etat)
+        {
+            string d = Propre(Json.Texte(etat, "domaine")), s = Propre(Json.Texte(etat, "site"));
+            if ((d == null || d == Domaine) && (s == null || s == Site)) return;
+            if (d != null) Domaine = d;
+            if (s != null) Site = s;
+            try { File.WriteAllText(Chemins.Instance, "domaine=" + (Domaine ?? "") + "\r\nsite=" + (Site ?? "") + "\r\n"); }
+            catch { }
+        }
+
+        // Adresse de jeu d'un serveur (son sous-domaine) ; sans domaine connu, le sous-domaine seul.
+        public static string Adresse(string sousDomaine)
+        {
+            return Domaine == null ? sousDomaine : sousDomaine + "." + Domaine;
+        }
+
+        // Page du site (« petit-bois », « utilitaire »…), ou null sans site connu.
+        public static string PageSite(string chemin)
+        {
+            return Site == null ? null : "https://" + Site + "/" + chemin;
         }
     }
 

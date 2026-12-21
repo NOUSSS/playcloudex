@@ -22,7 +22,7 @@ const verifier = (nom, bon, detail) => {
 // sauf la page du serveur dans l'iframe, jouée ici par un faux site : « absent » (le serveur n'est pas
 // sur le site, l'écran de l'appli revient), « pret » (la page prend la place) ou « muet » (requête
 // coupée, la page ne s'annonce jamais). `horloge` : celle de Playwright, installée avant le chargement.
-const ORIGINE_SITE = "https://cloudex.exemple.com";
+const ORIGINE_SITE = "https://cloudex.exemple.fr";
 async function ouvrir(requete, largeur = 1000, hauteur = 820, site = "absent", horloge = false) {
   const page = await navigateur.newPage({ viewport: { width: largeur, height: hauteur } });
   page.pagesDuSite = [];   // les pages que le faux site a servies

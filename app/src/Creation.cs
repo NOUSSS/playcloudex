@@ -1,4 +1,4 @@
-// Création d'un serveur depuis l'appli, réservée à l'admin (sa clé n'est que sur son PC,
+﻿// Création d'un serveur depuis l'appli, réservée à l'admin (sa clé n'est que sur son PC,
 // dans app\src\cle-admin.txt, jamais distribuée) :
 // 1. le Worker vérifie l'identifiant et le sous-domaine (rien n'est encore enregistré) ;
 // 2. s'il reste un emplacement libre sur le relais (VPS), le Worker le donne à l'étape 5,
@@ -1744,7 +1744,8 @@ namespace SurvieGifi
             infos.EnvironmentVariables["CLOUDEX_CODE"] = s.Code;
             infos.EnvironmentVariables["CLOUDEX_SERVEUR"] = s.Id;
             infos.EnvironmentVariables["CLOUDEX_NOM"] = s.Nom ?? s.Id;
-            infos.EnvironmentVariables["CLOUDEX_SITE"] = "https://cloudex.exemple.com/" + s.Id;
+            string site = Instance.PageSite(s.Id);
+            if (site != null) infos.EnvironmentVariables["CLOUDEX_SITE"] = site;
         }
     }
 

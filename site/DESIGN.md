@@ -3,7 +3,7 @@ name: "Cloudex, le site"
 description: "La landing va droit au but : ce qu'est Cloudex, le téléchargement, ce qu'il fait. Direction de l'appli (le tableau à clés)."
 ---
 
-# Le site de Cloudex (https://cloudex.exemple.com)
+# Le site de Cloudex (https://<site>)
 
 Refait le 12/12/2026 à la demande de nouss : l'ancienne landing (« la piste de relais »,
 virage d'athlétisme, témoin, dossards) n'allait pas droit au but et la métaphore du relais

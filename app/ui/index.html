@@ -176,7 +176,7 @@
   .srv .sous { font-size: var(--t1); line-height: 16px; font-weight: 500; color: var(--texte-2); }
   .srv .sous[data-teinte="ambre"] { color: var(--attente); }
   /* Utilitaire (18/12/2026, choix A de nouss) : le livre enchanté au pied du rail ouvre la page
-     cloudex.exemple.com/utilitaire (enchantements, minerais, potions, Nether) à la place du serveur. */
+     <site>/utilitaire (enchantements, minerais, potions, Nether) à la place du serveur. */
   .livre { width: 52px; height: 52px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r); background: none; transition: background-color .12s; }
   .livre:hover, .livre:focus-visible { background: var(--survol); }
   .livre[aria-current] { background: var(--choisi); }
@@ -1045,7 +1045,7 @@
           <label class="champ-form">Nom<input class="champ" id="creaNom" maxlength="40" spellcheck="false" placeholder="Survie 2"></label>
           <label class="champ-form crea-mc">Version de Minecraft<select class="champ" id="creaVersion" disabled><option>Chargement…</option></select></label>
           <label class="champ-form plein" id="champId"><span class="crea-net">Adresse</span><span class="crea-sotf">Identifiant</span>
-            <span class="suffixe"><input class="champ" id="creaId" maxlength="32" spellcheck="false" placeholder="survie2"><span id="creaDomaine" class="crea-net">.exemple.com</span></span>
+            <span class="suffixe"><input class="champ" id="creaId" maxlength="32" spellcheck="false" placeholder="survie2"><span id="creaDomaine" class="crea-net"></span></span>
           </label>
           <label class="coche plein crea-mc"><input type="checkbox" id="creaTunnel" checked> Joignable par internet</label>
           <div class="plein reprise crea-mc" id="blocReprise" hidden>
@@ -1783,7 +1783,7 @@
   // Connexion directe par défaut (nouss, 16/12/2026) : au premier « Héberger » sur ce PC, Windows
   // demande son accord et cette fenêtre montre les étapes ; ensuite plus rien quand ça marche.
   const ETAPES_DIRECT = [["windows", "Accord de Windows (une seule fois sur ce PC)"], ["demarrage", "Démarrage du serveur"],
-    ["port", "Ouverture du port sur ta box"], ["verif", "Vérification depuis Internet"], ["adresse", "Adresse .exemple.com dirigée vers ton PC"]];
+    ["port", "Ouverture du port sur ta box"], ["verif", "Vérification depuis Internet"], ["adresse", "Adresse de jeu dirigée vers ton PC"]];
   let fenDirectOuverte = 0;
   function afficherFenDirect(e) {
     const d = e.direct;
@@ -1963,26 +1963,33 @@
   const nomDansLien = (nom) => encodeURIComponent(nom).replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
 
   // Adresses du serveur (données par le Worker) : entrées DNS Cloudflare, par exemple
-  // minecraft.exemple.com, qui renvoient vers son tunnel playit. Le tunnel suit
+  // minecraft.<domaine>, qui renvoient vers son tunnel playit. Le tunnel suit
   // l'hébergeur : on les affiche même serveur arrêté. Si playit annonce d'autres
   // adresses que celles vers lesquelles pointe le DNS, on montre celles de playit
   // (qui marchent) et on prévient qu'il faut mettre à jour le DNS.
-  // Page publique du serveur (site cloudex-site) : toujours cloudex.exemple.com/<id> (choix de nouss,
-  // 16/12/2026) ; <id>.exemple.com est l'adresse de jeu, qui peut viser le PC de l'hôte. Les parties de
-  // Sons of the Forest n'ont pas de page.
+  // Page publique du serveur (site cloudex-site) : toujours <site>/<id> (choix de nouss, 16/12/2026) ;
+  // <id>.<domaine> est l'adresse de jeu, qui peut viser le PC de l'hôte. Les parties de Sons of the
+  // Forest n'ont pas de page, ni aucun serveur tant que l'appli ne connaît pas le site.
   function pageServeur(e) {
     const s = e.serveur;
-    if (!s || s.jeu === "sotf") return null;
-    return "https://cloudex.exemple.com/" + s.id;
+    if (!s || s.jeu === "sotf" || !ORIGINE_SITE) return null;
+    return ORIGINE_SITE + "/" + s.id;
   }
 
-  // Tout en un : la page du serveur dans l'appli, toujours à cloudex.exemple.com/<id> (sans dépendre
+  // Tout en un : la page du serveur dans l'appli, toujours à <site>/<id> (sans dépendre
   // du relais), avec ?appli. Protocole (postMessage, origines vérifiées des deux côtés) :
   //  page → appli : { cloudex: "pret" } ; { cloudex: "absent" } (serveur introuvable sur le site) ; { cloudex: "clic", cible } (un bouton de l'écran de
   //    l'appli, `cible` donnée par miroirPage) ; { cloudex: "commande", texte } (console).
   //  appli → page : { cloudex: "etat", … } (ce que montre l'écran de l'appli, voir etatPourPage) ;
   //    { cloudex: "console", lignes } (lignes pas encore envoyées) ; { cloudex: "veille", oui } (page cachée ou remontrée).
-  const ORIGINE_SITE = window.cloudexOrigineSite || "https://cloudex.exemple.com";   // autre origine : essais hors de l'appli (hote-factice.js)
+  // Site et domaine de cette installation (reglages.json de l'admin), donnés par l'appli avec l'état
+  // (« site », « domaine ») ; window.cloudexOrigineSite : autre origine, essais hors de l'appli (hote-factice.js).
+  let ORIGINE_SITE = window.cloudexOrigineSite || null, DOMAINE = null;
+  function reglerInstance(m) {
+    if (m.site && !window.cloudexOrigineSite) ORIGINE_SITE = "https://" + m.site;
+    if (m.domaine && m.domaine !== DOMAINE) { DOMAINE = m.domaine; $("creaDomaine").textContent = "." + DOMAINE; }
+    $("btnUtilitaire").hidden = !ORIGINE_SITE;
+  }
   const pageDe = (id) => ORIGINE_SITE + "/" + encodeURIComponent(id) + "?appli";
   const adressePage = (e) => pageServeur(e) && pageDe(e.serveur.id);
   // Une page par serveur, gardée ouverte (adresse → entrée) : revenir à un serveur ne recharge rien,
@@ -2058,7 +2065,7 @@
   // Clic dans la barre : la page du serveur choisi se montre tout de suite, sans attendre l'appli
   // (elle reçoit l'état de son serveur dès que l'appli l'a affiché).
   function allerVers(s) {
-    if (s.jeu === "sotf") return;
+    if (s.jeu === "sotf" || !ORIGINE_SITE) return;
     integre.attendu = { id: s.id, fin: performance.now() + 2000 };
     aller(pageDe(s.id));
   }
@@ -2126,7 +2133,7 @@
   const prevoirMiroir = () => { if (!integre.prevu) integre.prevu = requestAnimationFrame(miroirPage); };
   new MutationObserver(prevoirMiroir).observe($("app"), { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden", "disabled", "class", "style", "placeholder"] });
   new MutationObserver(prevoirMiroir).observe($("cadre"), { attributes: true, attributeFilter: ["data-vue"] });
-  // Utilitaire : la page cloudex.exemple.com/utilitaire?appli, chargée au premier clic sur le livre
+  // Utilitaire : la page <site>/utilitaire?appli, chargée au premier clic sur le livre
   // et gardée. Elle se montre quand elle s'annonce ({ cloudex: "utilitaire" }) ; muette 6 s, une phrase
   // le dit. Un clic sur une clé du rail ramène au serveur (celle du serveur affiché aussi, rendue
   // cliquable le temps que l'utilitaire est ouvert).
@@ -2374,11 +2381,11 @@
     if (estPal(etat)) {
       const sphere = () => { av.className = "av sphere"; av.innerHTML = '<svg aria-hidden="true"><use href="#i-sphere"/></svg>'; };
       const espece = palsJoueurs && palsJoueurs.serveur === etat.serveur.id ? (palsJoueurs.pals || {})[nom.toLowerCase()] : null;
-      if (!espece) { sphere(); return av; }
+      if (!espece || !ORIGINE_SITE) { sphere(); return av; }
       av.classList.add("pal");
       const img = document.createElement("img");
       img.alt = "";
-      img.src = "https://cloudex.exemple.com/api/pal?id=" + encodeURIComponent(espece);
+      img.src = ORIGINE_SITE + "/api/pal?id=" + encodeURIComponent(espece);
       img.onerror = sphere;
       av.append(img);
       return av;
@@ -4323,7 +4330,7 @@
   if (hote) {
     hote.addEventListener("message", (ev) => {
       const m = ev.data;
-      if (m.type === "etat") { libererAttente(); appliquer(m); }
+      if (m.type === "etat") { reglerInstance(m); libererAttente(); appliquer(m); }
       else if (m.type === "console") ajouterLignes(m.lignes);
       else if (m.type === "fermeture") modalFermeture(m);
       else if (m.type === "hoteParti") modalHoteParti(m);

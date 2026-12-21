@@ -17,7 +17,7 @@ export function fauxSite(depot) {
   // Ce que les essais changent : etat.echecs["/api/carte"] = 2 fait échouer les 2 prochains appels (502).
   const etat = {
     generation: 5, echecs: {}, appels: {}, enJeu: ["Tom", "Kenzo"], palIllisible: false,
-    adresses: { java: "survie.exemple.com", bedrock: "survie.wdn.gg" },
+    adresses: { java: "survie.exemple.fr", bedrock: "survie.wdn.gg" },
     reperes: [{ id: "r1", nom: "Maison de Tom au bord du grand lac gelé", type: "maison", dim: "overworld", x: 120, y: 64, z: -340 }],
   };
   const vu = (i) => T0 - (i + 1) * 3600e3 - 600e3;
@@ -54,7 +54,7 @@ export function fauxSite(depot) {
     if (u.pathname === "/api/serveur") {
       if (id === "absent") return json(res, { erreur: "absent" }, 404);
       return json(res, { id, nom: pal ? "Palpagos des potes" : "Survie des potes du lycée", jeu: pal ? "palworld" : "minecraft",
-        adresses: pal ? { palworld: "pal.exemple.com:19201" } : etat.adresses,
+        adresses: pal ? { palworld: "pal.exemple.fr:19201" } : etat.adresses,
         maintenant: T0, generation: etat.generation, majMonde: T0 - 6e5, parQui: "Tom", majPersonnages: 0,
         hebergeur: { pseudo: "Tom", depuis: T0 - 4e6, etat: "enligne", joueurs: pal ? ["Tom"] : etat.enJeu, passage: null }, reserve: null,
         envies: [{ pseudo: "Lina", quand: T0 - 6e4 }],

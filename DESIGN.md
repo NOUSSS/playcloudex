@@ -314,7 +314,7 @@ Un seul gabarit, net et posé.
 - **Focus:** le contour passe à la couleur de clé, sans anneau ni lueur.
 - **Error / Disabled:** aide de 12 px sous le champ, rouge en erreur, ambre en attention ; désactivé : texte éteint, contour filet.
 - **Code d’accès:** 40 px, mono 16 px en capitales espacées.
-- **Suffixe:** un champ et son suffixe (« .exemple.com ») dans un seul cadre, focus sur le cadre.
+- **Suffixe:** un champ et son suffixe (« .<domaine> ») dans un seul cadre, focus sur le cadre.
 - **Coche:** 16 px, coins de 3 px ; cochée, fond couleur de clé et coche en encre.
 
 ### Rail des serveurs

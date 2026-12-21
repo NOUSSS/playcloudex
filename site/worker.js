@@ -1,4 +1,4 @@
-// Worker « cloudex-site » : sert la landing page de Cloudex (https://cloudex.exemple.com),
+// Worker « cloudex-site » : sert la landing page de Cloudex (https://<site>, voir reglages.json),
 // donne Cloudex.zip à qui entre le code d'invitation, et montre chaque serveur sur sa page
 // (/<id> : tableau de bord public, routes /api/…).
 //   SEAU            : bucket R2 « cloudex-site », qui ne contient que Cloudex.zip.
@@ -11,6 +11,10 @@
 //                     des pals, des objets, carte de Palpagos : 1200 par minute). Une page Palworld en
 //                     demande des centaines d'un coup (Paldex, carte) : comptées avec les données, elles
 //                     faisaient refuser la fiche du joueur et remplaçaient des icônes (12/12/2026).
+//   SITE, DOMAINE   : réglages de cette installation (reglages.json) : le nom du site (cloudex.exemple.fr)
+//                     et le domaine des adresses de jeu (exemple.fr). Les pages les reçoivent à la place
+//                     de {{SITE}} et {{DOMAINE}}. EXEMPLE (facultatif) : le serveur du bouton « Voir une
+//                     vraie page » de la landing.
 // Déploiement : site\deployer.ps1.
 import page from "./index.html";
 import pageServeur from "./serveur.html";
@@ -98,14 +102,14 @@ async function telecharger(req, env) {
 
 // ------------------------------------------------------------------ page d'un serveur
 //
-// https://cloudex.exemple.com/<id> : tableau de bord public d'un serveur (serveur.html), sans code.
+// https://<site>/<id> : tableau de bord public d'un serveur (serveur.html), sans code.
 // La page lit /api/serveur?id= et /api/joueurs?id=, que ce Worker passe tels quels aux routes
 // publiques du Worker des serveurs (/public/…, lecture seule, rien de secret : voir survie-gifi.js).
-// Les adresses <id>.exemple.com ne peuvent pas porter la page : ce sont des CNAME non proxifiés
+// Les adresses <id>.<domaine> ne peuvent pas porter la page : ce sont des CNAME non proxifiés
 // vers le relais ou playit, qui servent au jeu.
 
-// L'adresse de jeu du serveur (petit-bois.exemple.com…) ouverte dans un navigateur renvoie à sa page
-// (cloudex.exemple.com/<id>) : ces noms visent le VPS du relais (sauf Palworld en connexion directe), où
+// L'adresse de jeu du serveur (petit-bois.<domaine>…) ouverte dans un navigateur renvoie à sa page
+// (<site>/<id>) : ces noms visent le VPS du relais (sauf Palworld en connexion directe), où
 // Caddy (/etc/caddy/Caddyfile) passe chaque requête au site avec l'en-tête X-Cloudex-Hote. Il n'est cru que venant du VPS ; le site demande au Worker des serveurs à quel
 // serveur ce nom appartient (/public/domaine), et Caddy aussi, avant de faire un certificat.
 // IPv4 et IPv6 : Caddy joint Cloudflare en IPv6 quand il le peut.
@@ -148,9 +152,10 @@ function description(s) {
   if (s.jeu === "sotf") return "Partie de Sons of the Forest sur Cloudex : joueurs, inventaires et carte de l’île.";
   return "Serveur Minecraft sur Cloudex : joueurs, classements et stuff." + (s.adresses && s.adresses.java ? " Adresse : " + s.adresses.java : "");
 }
-function pageDe(id, s, origine, chemin) {
+function pageDe(id, s, env, url, chemin) {
+  const origine = url.origin;
   // Sans theme-color : Discord en ferait la couleur du liseré de l'aperçu.
-  let html = pageServeur.replace('<meta name="cloudex-serveur" content="">', '<meta name="cloudex-serveur" content="' + id + '">')
+  let html = reglee("serveur", pageServeur, env, url).replace('<meta name="cloudex-serveur" content="">', '<meta name="cloudex-serveur" content="' + id + '">')
     .replace(/<meta name="theme-color"[^>]*>\n?/, "");
   if (!s) return html;
   const nom = s.nom || id, desc = description(s);
@@ -170,8 +175,8 @@ function pageDe(id, s, origine, chemin) {
   const etat = '<script type="application/json" id="etatServeur">' + JSON.stringify(s).replace(/</g, "\\u003c") + "</script>";
   return html.replace("<title>Serveur · Cloudex</title>", "<title>" + echapper(nom) + " · Cloudex</title>\n" + balises + "\n" + etat);
 }
-async function reponsePage(req, env, id, origine, chemin) {
-  const html = pageDe(id, await vueServeur(env, id), origine, chemin);
+async function reponsePage(req, env, id, url, chemin) {
+  const html = pageDe(id, await vueServeur(env, id), env, url, chemin);
   return new Response(req.method === "HEAD" ? null : html, { headers: { ...ENTETES_PAGE, "Content-Security-Policy": CSP_SERVEUR, "X-Robots-Tag": "noindex" } });
 }
 const PAGES_RESERVEES = new Set(["telecharger", "api", "apercu.jpg", "index.html", "utilitaire"]);
@@ -193,7 +198,7 @@ const NOM_ICONE = /^[A-Za-z0-9_'().,!-]{1,80}$/;
 async function icone(req, env, url) {
   const nom = url.searchParams.get("nom") || "";
   if (!NOM_ICONE.test(nom)) return new Response(null, { status: 400 });
-  const cle = new Request("https://cloudex.exemple.com/api/icone?nom=" + encodeURIComponent(nom));
+  const cle = new Request(url.origin + "/api/icone?nom=" + encodeURIComponent(nom));
   const cache = caches.default;
   const garde = await cache.match(cle);
   if (garde) return garde;
@@ -241,7 +246,7 @@ function iconePal(req, env, url) {
   if (!ID_PAL.test(id)) return new Response(null, { status: 400 });
   // Les pals de l'île de Yakushima ont leurs icônes dans un sous-dossier.
   const dossier = /^Yakushima/.test(id) ? "Yakushima/" : "";
-  return imagePaldb(req, env, new Request("https://cloudex.exemple.com/api/pal?id=" + id), "Pal/Texture/PalIcon/Normal/" + dossier + "T_" + id + "_icon_normal.webp");
+  return imagePaldb(req, env, new Request(url.origin + "/api/pal?id=" + id), "Pal/Texture/PalIcon/Normal/" + dossier + "T_" + id + "_icon_normal.webp");
 }
 // Icônes des objets (InventoryItemIcon, « Armor_AncientHelmet ») et quelques images de l'interface
 // du jeu : éléments (pastille, et symbole seul pour les attaques), aptitudes au travail, rang des
@@ -250,7 +255,7 @@ function iconePal(req, env, url) {
 function objetPalworld(req, env, url) {
   const id = url.searchParams.get("id") || "", p2 = url.searchParams.get("p") === "2";
   if (!ID_PAL.test(id)) return new Response(null, { status: 400 });
-  return imagePaldb(req, env, new Request("https://cloudex.exemple.com/api/objet-palworld?id=" + id + (p2 ? "&p=2" : "")),
+  return imagePaldb(req, env, new Request(url.origin + "/api/objet-palworld?id=" + id + (p2 ? "&p=2" : "")),
     "Others/InventoryItemIcon/Texture/" + (p2 ? "T_icon_item_" : "T_itemicon_") + id + ".webp");
 }
 const UI_PALWORLD = { element: [/^0[0-8]$/, "Pal/Texture/UI/InGame/T_Icon_element_s_"], travail: [/^(0\d|1[0-2])$/, "Pal/Texture/UI/InGame/T_icon_palwork_"],
@@ -264,19 +269,19 @@ function uiPalworld(req, env, url) {
   const sorte = url.searchParams.get("sorte") || "", n = url.searchParams.get("n") || "";
   const u = Object.prototype.hasOwnProperty.call(UI_PALWORLD, sorte) ? UI_PALWORLD[sorte] : null;
   if (!u || !u[0].test(n)) return new Response(null, { status: 400 });
-  return imagePaldb(req, env, new Request("https://cloudex.exemple.com/api/ui-palworld?sorte=" + sorte + "&n=" + n), u[1] + n + ".webp");
+  return imagePaldb(req, env, new Request(url.origin + "/api/ui-palworld?sorte=" + sorte + "&n=" + n), u[1] + n + ".webp");
 }
 function tuilePalworld(req, env, url) {
   const [z, x, y] = ["z", "x", "y"].map((k) => Number(url.searchParams.get(k)));
   if (![z, x, y].every(Number.isInteger) || z < 0 || z > 4 || x < 0 || y < 0 || x >= 2 ** z || y >= 2 ** z) return new Response(null, { status: 400 });
   // carte=arbre : la carte de l'Arbre-Monde (treemap8 chez paldb, mêmes niveaux et tuiles).
   const arbre = url.searchParams.get("carte") === "arbre";
-  return imagePaldb(req, env, new Request("https://cloudex.exemple.com/api/carte-palworld?z=" + z + "&x=" + x + "&y=" + y + (arbre ? "&carte=arbre" : "")),
+  return imagePaldb(req, env, new Request(url.origin + "/api/carte-palworld?z=" + z + "&x=" + x + "&y=" + y + (arbre ? "&carte=arbre" : "")),
     (arbre ? "treemap8" : "map8") + "/z" + z + "x" + x + "y" + y + ".webp");
 }
 
 // Une écriture ne vient que de la page elle-même : corps en JSON (une page d'un autre site ne peut pas
-// l'envoyer sans l'accord du navigateur) et origine égale à l'adresse servie, cloudex.exemple.com ou
+// l'envoyer sans l'accord du navigateur) et origine égale à l'adresse servie, <site> ou
 // l'adresse du serveur relayée par Caddy. Sans ça, une page piégée ouverte sur une connexion
 // reconnue changerait les repères sans code.
 function ecritureDeLaPage(req, url) {
@@ -418,6 +423,23 @@ async function api(req, env, url) {
   }
 }
 
+// Les pages avec les réglages de cette installation à la place de {{SITE}} et {{DOMAINE}} (une fois par
+// isolat : les réglages ne changent qu'avec un nouveau déploiement).
+const pagesReglees = new Map();
+function reglee(nom, html, env, url) {
+  let r = pagesReglees.get(nom);
+  if (r === undefined) {
+    const site = String(env.SITE || url.host).replace(/^https?:\/\//, "").replace(/\/+$/, "");
+    const domaine = String(env.DOMAINE || site.split(".").slice(-2).join("."));
+    // EXEMPLE : un serveur montré en exemple sur la landing (« Voir une vraie page ») ; sans lui, pas de bouton.
+    const exemple = /^[a-z0-9-]{1,40}$/.test(env.EXEMPLE || "") ? env.EXEMPLE : "";
+    r = html.replaceAll("{{SITE}}", site).replaceAll("{{DOMAINE}}", domaine);
+    r = exemple ? r.replaceAll("{{EXEMPLE}}", exemple) : r.replace(/<div class="exemple">[^\n]*\{\{EXEMPLE\}\}[^\n]*<\/div>\n?/, "");
+    pagesReglees.set(nom, r);
+  }
+  return r;
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -430,7 +452,7 @@ export default {
     if (url.pathname.startsWith("/api/")) return api(req, env, url);
     if (req.method !== "GET" && req.method !== "HEAD") return new Response(null, { status: 405 });
     // Adresse de jeu d'un serveur ouverte dans un navigateur (par Caddy, sur le VPS du relais) : renvoi
-    // vers sa page, cloudex.exemple.com/<id>. Depuis le 16/12/2026 (connexion directe), ce nom peut
+    // vers sa page, <site>/<id>. Depuis le 16/12/2026 (connexion directe), ce nom peut
     // viser le PC de l'hôte : la page n'y est plus servie.
     const hote = hoteRelaye(req);
     if (hote && url.pathname === "/") {
@@ -439,9 +461,9 @@ export default {
         const r = await env.JEU.fetch(new Request("https://survie-gifi/public/domaine?domain=" + encodeURIComponent(hote)));
         if (r.ok) id = (await r.json()).id;
       } catch (e) {}
-      return Response.redirect("https://cloudex.exemple.com/" + (id ? encodeURIComponent(id) + url.search : ""), 302);
+      return Response.redirect("https://" + reglee("site", "{{SITE}}", env, url) + "/" + (id ? encodeURIComponent(id) + url.search : ""), 302);
     }
-    if (url.pathname === "/") return new Response(req.method === "HEAD" ? null : page, { headers: ENTETES_PAGE });
+    if (url.pathname === "/") return new Response(req.method === "HEAD" ? null : reglee("page", page, env, url), { headers: ENTETES_PAGE });
     if (url.pathname === "/apercu.jpg") {
       return new Response(req.method === "HEAD" ? null : apercu, {
         headers: { "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff" },
@@ -456,10 +478,10 @@ export default {
       return new Response(req.method === "HEAD" ? null : texte, { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff" } });
     }
     if (url.pathname === "/utilitaire" || url.pathname === "/utilitaire/") {
-      return new Response(req.method === "HEAD" ? null : pageUtilitaire, { headers: { ...ENTETES_PAGE, "Content-Security-Policy": CSP_UTILITAIRE } });
+      return new Response(req.method === "HEAD" ? null : reglee("utilitaire", pageUtilitaire, env, url), { headers: { ...ENTETES_PAGE, "Content-Security-Policy": CSP_UTILITAIRE } });
     }
     const id = url.pathname.slice(1).replace(/\/$/, "");
-    if (ID.test(id) && !PAGES_RESERVEES.has(id)) return reponsePage(req, env, id, url.origin, "/" + id);
+    if (ID.test(id) && !PAGES_RESERVEES.has(id)) return reponsePage(req, env, id, url, "/" + id);
     return new Response("Page introuvable.", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
   },
 };

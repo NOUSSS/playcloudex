@@ -1,4 +1,4 @@
-CLOUDEX : NOTES D'ADMIN (pour Kenzo92, ne pas partager)
+CLOUDEX : NOTES D'ADMIN (ne pas partager)
 =======================================================
 
 Le dossier app\src n'est jamais envoyé aux potes : ni dans
@@ -7,7 +7,7 @@ Le dossier app\src n'est jamais envoyé aux potes : ni dans
 
 COMMENT ÇA MARCHE
 -----------------
-- Worker Cloudflare "survie-gifi" : https://survie-gifi.exemple.workers.dev
+- Worker Cloudflare "survie-gifi" : son adresse est dans app\connexion.txt
   (code : app\src\worker\survie-gifi.js). Un Durable Object par serveur sait
   qui héberge (verrou avec bail de 3 min, signal de vie toutes les 20 s),
   gère le passage de main, et numérote les versions du monde
@@ -65,16 +65,16 @@ COMMENT ÇA MARCHE
   tunnel) ; au-delà, playit Premium (puis serveurs.ps1 -MaxAdresses N), ou
   reprendre l'adresse d'un autre serveur (voir « Plus d'adresse libre »). Un
   serveur sans tunnel ne se joint que depuis le PC qui l'héberge.
-- Survie Lagon : lagon.exemple.com (CNAME + SRV port 25603, depuis le
-  12/12/2026, à la main) vise le relais, comme l'ancien minecraft.exemple.com
-  (gardé). bedrock.exemple.com vise aussi le relais.
-  bedrock.exemple.com ne sert plus depuis NetherNet (voir plus bas).
-- Serveurs créés depuis l'appli : une seule adresse, <adresse>.exemple.com,
+- Survie Lagon : lagon.<domaine> (CNAME + SRV port 25603, depuis le
+  12/12/2026, à la main) vise le relais, comme l'ancien minecraft.<domaine>
+  (gardé). bedrock.<domaine> vise aussi le relais.
+  bedrock.<domaine> ne sert plus depuis NetherNet (voir plus bas).
+- Serveurs créés depuis l'appli : une seule adresse, <adresse>.<domaine>,
   pour Java (SRV, sans port) et Bedrock (CNAME, avec le port affiché). Le
   Worker l'écrit lui-même d'après les tunnels playit du serveur, à chaque
   hébergement (si playit change une adresse, le DNS suit). Il lui faut le
   secret CF_DNS : un jeton Cloudflare qui ne peut que modifier le DNS de
-  exemple.com (deployer.ps1 -JetonDns). Ses entrées portent la marque
+  <domaine> (deployer.ps1 -JetonDns). Ses entrées portent la marque
   [appli:<serveur>] dans leur commentaire ; il ne touche à rien d'autre.
 - Performances (Creation.Performances, avant chaque lancement d'un serveur
   Minecraft) : réglages de G1 recommandés par Paper pour Java ; dans
@@ -304,7 +304,7 @@ Créer un serveur : dans l'appli de ce PC (il faut la clé d'admin), bouton
 "Créer un serveur" sous la liste des serveurs. En haut, le jeu : Minecraft,
 ou Sons of the Forest (nom et identifiant seulement, voir SONS OF THE
 FOREST plus haut). Pour Minecraft : nom, adresse
-(<adresse>.exemple.com), version de Minecraft, tunnel ou non, puis les
+(<adresse>.<domaine>), version de Minecraft, tunnel ou non, puis les
 réglages : type de monde (normal, plat, amplifié, grands biomes), graine,
 structures, mode de jeu, difficulté, hardcore, PvP, garder l'inventaire,
 joueurs qui doivent dormir, joueurs max., opérateurs (pseudos Java, aucun
@@ -383,8 +383,8 @@ fait déjà à chaque hébergement) :
     app\src\serveurs.ps1 -Id survie2 -Dns
 
 Créer ou modifier un serveur à la main (ce qui n'est pas donné ne change pas) :
-    app\src\serveurs.ps1 -Id lagon2 -Nom "Survie 2" -Java minecraft2.exemple.com `
-        -Bedrock bedrock2.exemple.com -PortBedrock 12345 -Playit chemin\playit.toml
+    app\src\serveurs.ps1 -Id lagon2 -Nom "Survie 2" -Java minecraft2.<domaine> `
+        -Bedrock bedrock2.<domaine> -PortBedrock 12345 -Playit chemin\playit.toml
   (-SansPlayit : pas de tunnel. L'id : minuscules, chiffres, tirets.)
   Le DNS et l'agent playit se préparent alors à la main.
 
@@ -418,7 +418,7 @@ dépôt, « Publier l'appli », qui se lance aussi à la main). Depuis ce PC :
 Redéployer le Worker après une modification :
     $env:CLOUDFLARE_API_TOKEN = '<jeton>'; app\src\worker\deployer.ps1
   (-Secrets renvoie aussi la clé partagée et la clé d'admin ; -JetonDns crée
-  le jeton limité au DNS de exemple.com et le donne au Worker, une fois
+  le jeton limité au DNS de <domaine> et le donne au Worker, une fois
   suffit.)
 
 Fin de la transition vers les codes : quand toutes les installations ont

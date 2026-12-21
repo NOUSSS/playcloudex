@@ -1,4 +1,4 @@
-# Site (cloudex.exemple.com)
+# Site (<site>)
 
 Règles visuelles : `site/DESIGN.md`. Mise en ligne : `site/deployer.ps1` ; redéployer le site ne
 touche pas aux serveurs.
