@@ -1345,7 +1345,8 @@ namespace SurvieGifi
         bool parefeuRefuse;
         Box.Ouverture directOuverture;   // port ouvert sur la box pour la connexion directe
         Box.Ouverture direct25565;       // port 25565 de la box aussi (jeux qui ne lisent pas le SRV)
-        Box.Ouverture[] directBedrock;   // port Bedrock de l'emplacement sur la box, TCP et UDP, vérifié par le Worker
+        Box.Ouverture[] directBedrock;   // port Bedrock de l'emplacement sur la box, TCP et UDP
+        bool directBedrockVerifie;       // ... joint par le Worker : la box passe avant le relais dans l'annonce
         StreamWriter entreeServeur;
         bool aEteEnLigne, fermetureDemandee, fermetureForcee;
         int port = 25005;
@@ -4969,7 +4970,7 @@ namespace SurvieGifi
             annonceRelais = null;
             portBedrock = 0;
             bedrockReseau = false;
-            if (!options.SansPlayit && actuel != null && actuel.SurRelais && File.Exists(Ici.Relais))
+            if (Creation.NetherNet && !options.SansPlayit && actuel != null && actuel.SurRelais && File.Exists(Ici.Relais))
             {
                 string hoteRelais = null;
                 try
@@ -4982,7 +4983,7 @@ namespace SurvieGifi
                 IPAddress ipRelais;
                 if (portBedrock < 1024 || portBedrock > 65535 || !IPAddress.TryParse(hoteRelais ?? "", out ipRelais)) portBedrock = 0;
                 // Le relais dès le lancement : Geyser n'est rechargé que si la box passe devant.
-                else if (Creation.NetherNet && options.TestAnnonce == null) annonceBedrock = annonceRelais = hoteRelais + ":" + portBedrock;
+                else if (options.TestAnnonce == null) annonceBedrock = annonceRelais = hoteRelais + ":" + portBedrock;
                 // Geyser n'écoute le réseau de la box que si Windows laisse entrer Java (sinon sa fenêtre à
                 // chaque lancement) : TCP pour la signalisation, UDP pour le jeu.
                 bedrockReseau = portBedrock > 0 && ConnexionDirecte.Voulue
@@ -5287,7 +5288,7 @@ namespace SurvieGifi
             if (portBedrock == 0) return;
             var l = new List<string>();
             var d = directBedrock;
-            if (d != null) l.Add(d[1].IpExterne + ":" + d[1].Externe);
+            if (d != null && directBedrockVerifie) l.Add(d[1].IpExterne + ":" + d[1].Externe);
             if (annonceRelais != null) l.Add(annonceRelais);
             string a = l.Count > 0 ? string.Join(",", l) : null;
             if (a == null || a == annonceBedrock) return;
@@ -6983,7 +6984,13 @@ namespace SurvieGifi
                 direct25565 = o25565;
                 // Bedrock à son port (21/12/2026) : TCP et UDP de l'emplacement vers Geyser, vérifiés par le
                 // Worker (signalisation en TCP) ; la box passe alors avant le relais dans l'annonce de Geyser.
-                bool avaitBedrock = FermerBedrockDirect();
+                // L'ancienne redirection est refermée (attendue) avant d'en redemander une au même port.
+                Box.Ouverture[] ancienBedrock = directBedrock;
+                bool avaitBedrock = directBedrockVerifie;
+                directBedrock = null;
+                directBedrockVerifie = false;
+                if (avaitBedrock) MajAnnonceBedrock();
+                if (ancienBedrock != null) foreach (var x in ancienBedrock) { var y = x; await Task.Run(() => ConnexionDirecte.Fermer(y)); }
                 Box.Ouverture[] ob = null;
                 if (portBedrock > 0 && bedrockReseau)
                 {
@@ -6991,28 +6998,30 @@ namespace SurvieGifi
                     var notesBedrock = new List<string>();
                     ob = await Task.Run(() => ConnexionDirecte.OuvrirBedrock(pb, o, ipLocale, notesBedrock.Add));
                     foreach (var n in notesBedrock) Journal(n);
-                    if (serveur != p) { if (ob != null) foreach (var x in ob) { var y = x; var t = Task.Run(() => ConnexionDirecte.Fermer(y)); } throw new InvalidOperationException("coupee"); }
+                    // Rangé tout de suite : FermerDirect le referme si la suite échoue.
+                    directBedrock = ob;
+                    if (serveur != p) { FermerBedrockDirect(); throw new InvalidOperationException("coupee"); }
                 }
                 if (directEtape != null) { directEtape = "verif"; EnvoyerEtat(); }
                 var corpsDirect = new Dictionary<string, object> { { "jeton", j }, { "port", externe }, { "ip", o.IpExterne }, { "port25565", o25565 != null } };
                 if (ob != null) corpsDirect["portBedrock"] = portBedrock;
-                var r = await Task.Run(() => Nuage.Appeler("POST", "/direct", corpsDirect));
+                // Le Worker sonde Java, le 25565 et le port Bedrock (5 s chacun au plus) : plus que 20 s.
+                var r = await Task.Run(() => Nuage.Appeler("POST", "/direct", corpsDirect, null, null, 45000));
                 actif = Json.Vrai(r.Donnees, "direct");
-                if (ob != null)
+                if (ob != null && directBedrock == ob)
                 {
                     if (actif && Json.Vrai(r.Donnees, "bedrock"))
                     {
-                        directBedrock = ob;
+                        directBedrockVerifie = true;
                         Journal("[Appli] Connexion directe : les joueurs Bedrock arrivent aussi sur ce PC (port " + portBedrock + ").");
+                        MajAnnonceBedrock();
                     }
                     else
                     {
                         if (actif) Journal("[Appli] Connexion directe : le port Bedrock " + portBedrock + " ne répond pas depuis Internet, les joueurs Bedrock prennent le chemin habituel.");
-                        foreach (var x in ob) { var y = x; var t = Task.Run(() => ConnexionDirecte.Fermer(y)); }
+                        FermerBedrockDirect();
                     }
-                    MajAnnonceBedrock();
                 }
-                else if (avaitBedrock) MajAnnonceBedrock();
                 if (actif && o25565 != null)
                     Journal(Json.Vrai(r.Donnees, "p25565") ? "[Appli] Connexion directe : l'adresse mène aussi ici sur le port 25565 (TLauncher et autres jeux sans SRV)."
                         : "[Appli] Connexion directe : le port 25565 ne répond pas depuis Internet, ces joueurs prennent le chemin habituel.");
@@ -7183,8 +7192,12 @@ namespace SurvieGifi
                         catch (Exception ex) { Journal("[Appli] Connexion directe : la box n'a pas redonné le port 25565 (" + ex.Message + ")."); }
                     Box.Ouverture[] ob = directBedrock;
                     if (ob != null)
+                    {
                         try { foreach (var x in ob) { var y = x; await Task.Run(() => ConnexionDirecte.Renouveler(y)); } }
                         catch (Exception ex) { Journal("[Appli] Connexion directe : la box n'a pas redonné le port Bedrock (" + ex.Message + ")."); }
+                        // Refermé pendant le renouvellement : la redirection redonnée ne doit pas rester.
+                        if (directBedrock != ob) foreach (var x in ob) { var y = x; var t = Task.Run(() => ConnexionDirecte.Fermer(y)); }
+                    }
                     try
                     {
                         Box.Ouverture n = await Task.Run(() => ConnexionDirecte.Renouveler(o));
@@ -7238,14 +7251,15 @@ namespace SurvieGifi
             Task.Run(() => ConnexionDirecte.Fermer(o));
         }
 
-        // Referme le port Bedrock de la box ; vrai s'il était ouvert (l'annonce de Geyser est à refaire).
+        // Referme le port Bedrock de la box ; vrai s'il était annoncé (l'annonce de Geyser est à refaire).
         bool FermerBedrockDirect()
         {
             Box.Ouverture[] ob = directBedrock;
+            bool annoncee = directBedrockVerifie;
             directBedrock = null;
-            if (ob == null) return false;
-            foreach (var x in ob) { var y = x; Task.Run(() => ConnexionDirecte.Fermer(y)); }
-            return true;
+            directBedrockVerifie = false;
+            if (ob != null) foreach (var x in ob) { var y = x; Task.Run(() => ConnexionDirecte.Fermer(y)); }
+            return annoncee;
         }
 
         // « Relais seulement » ou retour à la connexion directe. Coupée en plein hébergement : les joueurs
@@ -7512,7 +7526,7 @@ namespace SurvieGifi
                 string fichierToml = Path.Combine(Path.GetDirectoryName(fichier), "relais.toml");
                 File.WriteAllText(fichierToml, toml, new UTF8Encoding(false));
 
-                int canaux = 0;
+                int canaux = 0, signalPret = 0;
                 bool pret = false;
                 var lignes = new List<string>();   // dernières lignes de rathole, pour le diagnostic
                 var infos = new ProcessStartInfo(Chemins.Rathole, "--client \"" + fichierToml + "\"")
@@ -7536,7 +7550,13 @@ namespace SurvieGifi
                     }
                     // Le service de signalisation Bedrock manque sur un relais pas encore à jour : rathole
                     // réessaie sans fin, rien à dire ni à attendre de lui (Java et le jeu Bedrock passent).
-                    if (ligne.Contains(service + "-signal")) return;
+                    // Établi : le registre peut donner aux joueurs Bedrock la même adresse que Java.
+                    if (ligne.Contains(service + "-signal"))
+                    {
+                        if (ligne.Contains("Control channel established") && Interlocked.Exchange(ref signalPret, 1) == 0)
+                            Task.Run(() => SynchroDns(code, null, null, true));
+                        return;
+                    }
                     // Le canal de chaque service (Java, Bedrock) établi : les joueurs peuvent passer.
                     if (ligne.Contains("Control channel established") && Interlocked.Increment(ref canaux) == (udpSeul ? 1 : 2) && !pret)
                     {
@@ -7562,7 +7582,7 @@ namespace SurvieGifi
                             EnvoyerEtat();
                         });
                         InfoPlayit("ok", "Adresse prête : tes potes peuvent se connecter.");
-                        Task.Run(() => SynchroDns(code, null, null, signal));
+                        Task.Run(() => SynchroDns(code));
                     }
                     else if (ligne.Contains(" ERROR ") || ligne.Contains(" WARN "))
                     {
