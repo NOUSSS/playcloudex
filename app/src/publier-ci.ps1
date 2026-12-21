@@ -4,6 +4,8 @@
 # puis compiler.ps1 -Publier compile l'exe et publie comme sur le PC de l'admin.
 #   CLOUDEX_CLE_ADMIN : clé d'admin (secret GitHub), écrite le temps du job dans app\src\cle-admin.txt.
 #   CLOUDEX_WORKER    : adresse du Worker survie-gifi (variable GitHub, https://survie-gifi.<compte>.workers.dev).
+#   -Essai : compile seulement (PR), rien n'est publié.
+param([switch]$Essai)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $ici = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -47,7 +49,7 @@ foreach ($f in $fichiers) {
     $hash = $f.Value.h
     $destination = Join-Path $racine ($relatif -replace '/', '\')
     [IO.Directory]::CreateDirectory((Split-Path -Parent $destination)) | Out-Null
-    $essai = 0
+    $tentative = 0
     while ($true) {
         try {
             $gz = (Client).DownloadData("$url/objet/$hash")
@@ -63,13 +65,20 @@ foreach ($f in $fichiers) {
             break
         }
         catch {
-            $essai++
-            if ($essai -ge 4) { throw }
-            Start-Sleep -Seconds (2 * $essai)
+            $tentative++
+            if ($tentative -ge 4) { throw }
+            Start-Sleep -Seconds (2 * $tentative)
         }
     }
 }
 Write-Host "Fichiers repris de la version en ligne."
 
+if ($Essai) {
+    & (Join-Path $ici 'compiler.ps1')
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    if (-not (Test-Path (Join-Path $racine 'Cloudex.exe'))) { throw "pas d'exe après la compilation" }
+    Write-Host "Essai : l'appli se compile, rien n'est publié."
+    exit 0
+}
 & (Join-Path $ici 'compiler.ps1') -Publier
 exit $LASTEXITCODE
