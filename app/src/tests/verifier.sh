@@ -13,6 +13,8 @@ banc() { node --import "$ICI/wasm-loader.mjs" "$@"; }
 
 echo "== Syntaxe des scripts"
 for f in app/src/worker/survie-gifi.js app/src/worker/palworld.js app/src/worker/palworld-donnees.js \
+         app/src/worker/mcp.js app/src/worker/mcp-outils.js app/src/worker/mcp-monde.js app/src/worker/mcp-mots.js \
+         app/src/worker/mcp-agents.js app/src/worker/mcp-images.js \
          site/worker.js app/src/relais/aiguilleur.mjs app/src/navigateur/hote-factice.js app/src/navigateur/servir.mjs; do
   node --check "$D/$f"
 done
@@ -45,6 +47,8 @@ echo "== Banc de la page d'un serveur (navigateur)"
 node "$ICI/banc-page-site.mjs" "$D"
 echo "== Banc « qui peut entrer »"
 banc "$ICI/banc-acces.mjs" "$D/app/src/worker/survie-gifi.js" "$D/app/src/relais/aiguilleur.mjs"
+echo "== Banc du MCP (cloudex-mcp)"
+node "$ICI/banc-mcp.mjs" "$D"
 echo "== Banc du registre et du ménage"
 banc "$ICI/banc-registre.mjs" "$D/app/src/worker/survie-gifi.js"
 if [ -n "$MONDE_PALWORLD" ]; then

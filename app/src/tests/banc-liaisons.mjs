@@ -9,6 +9,7 @@ const workers = [
   // « essais » : noms que seuls les bancs donnent (faux Cloudflare, faux playit), jamais en ligne.
   { nom: "survie-gifi", sources: ["app/src/worker/survie-gifi.js", "app/src/worker/palworld.js"], script: "app/src/worker/deployer.ps1", essais: ["API_CF", "API_DOH", "API_PLAYIT"] },
   { nom: "cloudex-site", sources: ["site/worker.js"], script: "site/deployer.ps1", essais: [] },
+  { nom: "cloudex-mcp", sources: ["app/src/worker/mcp.js", "app/src/worker/mcp-outils.js", "app/src/worker/mcp-monde.js"], script: "app/src/worker/deployer-mcp.ps1", essais: [] },
 ];
 let ok = 0, ko = 0;
 const verifie = (nom, cond) => { console.log((cond ? "OK    " : "ECHEC ") + nom); cond ? ok++ : ko++; };
@@ -28,6 +29,14 @@ for (const w of workers) {
     if (w.essais.includes(n)) continue;
     verifie(w.nom + " : " + n + (declarees.has(n) ? " déclarée" : " gardée"), declarees.has(n) || (garde && gardes.has(n)));
   }
+}
+// Limiteurs (ratelimit) : un namespace_id ne sert qu'à un seul, sur tout le compte Cloudflare. Deux
+// déclarations du même id avec des limites différentes : l'une écrase l'autre (vu le 21/12/2026).
+const ids = new Map();
+for (const w of workers) for (const m of lire(w.script).matchAll(/name\s*=\s*'([A-Z][A-Z0-9_]*)'\s*;\s*namespace_id\s*=\s*'(\d+)'/g)) {
+  const deja = ids.get(m[2]);
+  verifie("limiteur " + w.nom + "/" + m[1] + " : namespace " + m[2] + (deja ? " déjà pris par " + deja : " à lui seul"), !deja);
+  ids.set(m[2], w.nom + "/" + m[1]);
 }
 console.log("\n" + ok + " réussis, " + ko + " en échec");
 process.exit(ko ? 1 : 0);

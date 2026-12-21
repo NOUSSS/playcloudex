@@ -183,10 +183,11 @@ namespace SurvieGifi
         }
     }
 
-    // Ce PC : un identifiant tiré au hasard au premier lancement, et le pseudo Minecraft du joueur.
+    // Ce PC : un identifiant tiré au hasard au premier lancement, le pseudo Minecraft du joueur et la
+    // phrase de son compte Cloudex (Compte.cs), secrète comme les codes.
     class Moi
     {
-        public string Machine, Pseudo, Pc;
+        public string Machine, Pseudo, Pc, Phrase;
 
         public static Moi Charger()
         {
@@ -197,15 +198,18 @@ namespace SurvieGifi
                 moi.Machine = Json.Texte(d, "machine");
                 moi.Pseudo = Json.Texte(d, "pseudo");
                 moi.Pc = Json.Texte(d, "pc");
+                moi.Phrase = Json.Texte(d, "phrase");
             }
             catch { }
             // L'identifiant ne vaut que pour ce PC et ce dossier : une copie du dossier (donnée à
-            // un pote, ou déplacée) en tire un nouveau, sinon elle passerait pour ce PC-ci.
+            // un pote, ou déplacée) en tire un nouveau, sinon elle passerait pour ce PC-ci. La phrase
+            // du compte ne la suit pas non plus : elle ouvre les serveurs de toutes les applis du compte.
             string ici = Empreinte();
             if (string.IsNullOrEmpty(moi.Machine) || moi.Pc != ici)
             {
                 moi.Machine = Guid.NewGuid().ToString("N");
                 moi.Pc = ici;
+                moi.Phrase = null;
                 moi.Enregistrer();
             }
             return moi;
@@ -222,7 +226,7 @@ namespace SurvieGifi
 
         public void Enregistrer()
         {
-            try { Json.Ecrire(Chemins.Moi, new Dictionary<string, object> { { "machine", Machine }, { "pseudo", Pseudo }, { "pc", Pc } }); }
+            try { Json.Ecrire(Chemins.Moi, new Dictionary<string, object> { { "machine", Machine }, { "pseudo", Pseudo }, { "pc", Pc }, { "phrase", Phrase } }); }
             catch { }
         }
     }

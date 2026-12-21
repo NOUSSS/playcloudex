@@ -24,3 +24,15 @@
   (`/mnt/project-files/palworld/outils/gen-donnees.py`), à relancer après une mise à jour du jeu.
 - `ooz.wasm` est sous GPL-3.0 (ooz-wasm 2.0.0).
 - Se teste dans Node (`app/src/tests/banc-worker.mjs` et les autres bancs), pas avec `wrangler dev`.
+
+# Worker `cloudex-mcp` (MCP de Cloudex)
+
+- À part de `survie-gifi` (`mcp.js` et ses modules `mcp-*.js`, `deployer-mcp.ps1`) : il lit le R2 et le
+  Coordinateur de `survie-gifi` sans jamais y écrire. Lecture seule, outils dans `mcp-outils.js`.
+- Comptes : phrase de 4 mots (`mcp-mots.js`), rangée en empreinte HMAC avec le secret `POIVRE`, comme
+  les codes des serveurs. Ne jamais changer `POIVRE` ni retirer un mot de `mcp-mots.js` : toutes les
+  phrases données en dépendent (ajouter des mots en fin de liste ne casse rien).
+- Jamais servis aux agents : coffre de l'Ender, codes, IP, clés (Geyser, playit), `player_history.db`,
+  valeurs secrètes de `server.properties` (liste dans `mcp-outils.js`). Un code changé par l'admin
+  coupe l'accès des comptes à ce serveur.
+- Se déploie après `survie-gifi` (il en lit les liaisons) ; banc : `app/src/tests/banc-mcp.mjs`.
