@@ -62,9 +62,9 @@ namespace SurvieGifi
             return req;
         }
 
-        public static string Texte(string url)
+        public static string Texte(string url, int delai = 20000)
         {
-            using (var rep = Requete(url, 20000).GetResponse())
+            using (var rep = Requete(url, delai).GetResponse())
             using (var lecteur = new StreamReader(rep.GetResponseStream(), Encoding.UTF8))
                 return lecteur.ReadToEnd();
         }
@@ -167,10 +167,11 @@ namespace SurvieGifi
         // ramer un serveur (26.3 build 277, 12/12/2026 : cartes qui saturaient le réseau d'un
         // joueur) ; petit-bois tournait encore sur le build 273 du 01/12. Seul un server.jar
         // reconnu comme un build plus ancien de cette version est remplacé : ni un build plus
-        // récent (alpha mis à la main), ni un autre serveur que Paper.
+        // récent (alpha mis à la main), ni un autre serveur que Paper. Comme les plugins : pas sur un
+        // serveur sans les plugins de Cloudex (« test ») ni marqué Plugins.Garder.
         public class DernierBuild
         {
-            public Plugins.AFaire Jar;
+            public Plugins.AFaire Jar;        // null : pas de build stable, ou Fill injoignable
             public HashSet<string> Anciens;   // sha256 des builds plus anciens de la version
             public DateTime Lu;
         }
@@ -178,9 +179,25 @@ namespace SurvieGifi
         static readonly Dictionary<string, DernierBuild> derniers = new Dictionary<string, DernierBuild>();
         static readonly object verrou = new object();
 
+        // Au plus 5 s d'attente au démarrage. Un échec est retenu aussi (Jar null) : pas de nouvel
+        // essai avant la vérification de l'heure suivante (Relire).
         public static DernierBuild Lire(string version)
         {
-            var builds = Json.Serialiseur.DeserializeObject(Web.Texte(Api + "/versions/" + version + "/builds"));
+            DernierBuild d;
+            try { d = LireBuilds(version); }
+            catch (Exception ex)
+            {
+                Program.JournalFichier("[Appli] Dernier build de Paper " + version + " pas lu : " + ex.Message);
+                d = null;
+            }
+            if (d == null) d = new DernierBuild { Lu = DateTime.Now };
+            lock (verrou) derniers[version] = d;
+            return d;
+        }
+
+        static DernierBuild LireBuilds(string version)
+        {
+            var builds = Json.Serialiseur.DeserializeObject(Web.Texte(Api + "/versions/" + version + "/builds", 5000));
             Dictionary<string, object> stable = null;
             var tous = new List<Dictionary<string, object>>();
             foreach (var x in Val.Liste(builds))
@@ -205,14 +222,12 @@ namespace SurvieGifi
                 Anciens = new HashSet<string>(tous.Where(b => Val.Entier(b, "id") < Val.Entier(stable, "id")).Select(sha).Where(h => h.Length == 64)),
                 Lu = DateTime.Now
             };
-            if (string.IsNullOrEmpty(d.Jar.Url) || d.Jar.Sha256.Length != 64) return null;
-            lock (verrou) derniers[version] = d;
-            return d;
+            return string.IsNullOrEmpty(d.Jar.Url) || d.Jar.Sha256.Length != 64 ? null : d;
         }
 
         // Le build à mettre dans ce serveur, ou null (déjà au dernier, version inconnue, jar pas
-        // reconnu). Ce qui a été lu pendant l'heure (Relire) suffit : le démarrage n'attend Paper
-        // que la première fois que ce PC lance cette version.
+        // reconnu). Ce qui a été lu pendant l'heure (Relire) suffit : le démarrage n'attend Fill
+        // qu'au premier lancement de cette version depuis l'ouverture de l'appli.
         public static Plugins.AFaire MiseAJour(string dossier)
         {
             string version = PreGeneration.VersionPaper(dossier);
@@ -220,7 +235,7 @@ namespace SurvieGifi
             DernierBuild d;
             lock (verrou) derniers.TryGetValue(version, out d);
             if (d == null) d = Lire(version);
-            if (d == null) return null;
+            if (d.Jar == null) return null;
             string h = (Nuage.HacherFichier(Path.Combine(dossier, "server.jar")) ?? "").ToLowerInvariant();
             return h != d.Jar.Sha256 && d.Anciens.Contains(h) ? d.Jar : null;
         }
@@ -230,15 +245,24 @@ namespace SurvieGifi
         {
             List<string> versions;
             lock (verrou) versions = derniers.Where(p => DateTime.Now - p.Value.Lu > TimeSpan.FromMinutes(50)).Select(p => p.Key).ToList();
-            foreach (var v in versions)
-                try { Lire(v); }
-                catch (Exception ex) { Program.JournalFichier("[Appli] Dernier build de Paper " + v + " pas lu : " + ex.Message); }
+            foreach (var v in versions) Lire(v);
+            try { Menage(); }
+            catch (Exception ex) { Program.JournalFichier("[Appli] Réserve de Paper pas rangée : " + ex.Message); }
         }
 
-        // Jars de Paper à garder dans la réserve des plugins (Plugins.Precharger).
-        public static IEnumerable<string> EnReserve()
+        // Réserve des jars de Paper (app\cache\paper), à part de celle des plugins : son ménage
+        // (Plugins.Precharger) ne sait pas quels builds de Paper servent encore, l'appli rouverte
+        // n'ayant rien relu. Ici, un jar qui n'est plus le dernier part au bout de 7 jours.
+        public static string Reserve { get { return Path.Combine(Chemins.Cache, "paper"); } }
+
+        public static void Menage()
         {
-            lock (verrou) return derniers.Values.Select(d => d.Jar.Sha256).ToList();
+            if (!Directory.Exists(Reserve)) return;
+            HashSet<string> gardes;
+            lock (verrou) gardes = new HashSet<string>(derniers.Values.Where(d => d.Jar != null).Select(d => d.Jar.Sha256 + ".jar"));
+            foreach (var f in Directory.GetFiles(Reserve))
+                if (!gardes.Contains(Path.GetFileName(f).ToLowerInvariant()) && DateTime.Now - File.GetLastWriteTime(f) > TimeSpan.FromDays(7))
+                    try { File.Delete(f); } catch { }
         }
     }
 
@@ -1574,7 +1598,7 @@ namespace SurvieGifi
 
         static string EnReserve(AFaire p)
         {
-            return Path.Combine(Chemins.Cache, "plugins", p.Sha256.ToLowerInvariant() + ".jar");
+            return Path.Combine(p.Fichier == "server.jar" ? Paper.Reserve : Path.Combine(Chemins.Cache, "plugins"), p.Sha256.ToLowerInvariant() + ".jar");
         }
 
         // Télécharge dans la réserve les versions données qui n'y sont pas encore, et retire celles
@@ -1593,7 +1617,6 @@ namespace SurvieGifi
                 if (!Directory.Exists(dossier)) return;
                 var gardes = new HashSet<string>(derniers.Where(p => !string.IsNullOrEmpty(p.Sha256))
                     .Select(p => Path.GetFileName(EnReserve(p))), StringComparer.OrdinalIgnoreCase);
-                foreach (var h in Paper.EnReserve()) gardes.Add(h.ToLowerInvariant() + ".jar");
                 foreach (var f in Directory.GetFiles(dossier))
                     if (!gardes.Contains(Path.GetFileName(f)))
                         try { File.Delete(f); } catch { }

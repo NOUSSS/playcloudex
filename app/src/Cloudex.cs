@@ -3765,7 +3765,7 @@ namespace SurvieGifi
         async Task MettreAJourPlugins()
         {
             string dossier = Ici.Dossier;
-            ChangerEtat(Etat.Synchro, "Mise à jour des plugins (Geyser, ViaVersion)…");
+            ChangerEtat(Etat.Synchro, "Mise à jour de Paper et des plugins…");
             var plusTard = new List<Plugins.AFaire>();
             try
             {
