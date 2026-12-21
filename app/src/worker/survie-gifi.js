@@ -498,12 +498,13 @@ function vueServeur(id, s, registre) {
 //
 // Sans VPS (registre.relais sans hote, 21/12/2026) : l'hôte reçoit lui-même les joueurs. L'emplacement
 // ne donne plus que les deux ports du serveur, les mêmes sur la box de chaque hôte (hote: null).
+// s.sansVps : ce serveur seulement, pour essayer pendant que les autres gardent le relais.
 const SANS_RELAIS_MAX = 99;
 const sansRelais = (registre) => !(registre && registre.relais && registre.relais.hote);
 function relaisDe(registre, s) {
   const r = registre && registre.relais;
   const e = s && s.relais && r && r.emplacements ? propre(r.emplacements, s.relais) : null;
-  if (sansRelais(registre)) {
+  if (sansRelais(registre) || (s && s.sansVps)) {
     const n = s && s.relais ? Number(String(s.relais).slice(1)) : 0;
     if (!e && !(n >= 1 && n <= SANS_RELAIS_MAX)) return null;
     return { hote: null, dns: null, port: 0, cle: null, service: s.relais, jeton: null, java: e ? e.java : 25600 + n, bedrock: e ? e.bedrock : 19200 + n };
@@ -1230,6 +1231,8 @@ async function routesAdmin(req, env, url) {
       if (autre) return json({ erreur: "relais-pris", par: autre }, 409);
       s.relais = corps.relais;
     }
+    if (corps.sansVps === true) s.sansVps = true;
+    else if (corps.sansVps === false) delete s.sansVps;
     // prendreAdresseDe : l'adresse (agent playit) d'un autre serveur passe à celui-ci, quand
     // playit n'en permet pas plus. L'autre garde son monde et son sous-domaine, mais plus de DNS.
     const de = corps.prendreAdresseDe;

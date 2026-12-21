@@ -35,6 +35,7 @@
 #   serveurs.ps1 -CouperRelais              plus de VPS : chaque hôte reçoit les joueurs chez lui.
 #       Refait le DNS de tous les serveurs ; personne ne doit héberger, et tous les PC doivent avoir
 #       une appli qui essaie la box (Direct.cs). -RemettreRelais revient au relais, gardé dans le registre.
+#       Avec -Id test : ce serveur seulement (il lui faut un emplacement), les autres gardent le relais.
 # Ce qui n'est pas donné ne change pas. -Url et -Admin : un autre Worker (tests) ; par
 # défaut, l'adresse de app\connexion.txt et la clé d'admin de app\src\cle-admin.txt.
 param([string]$Id, [string]$Nom, [string]$Java, [string]$Bedrock, [string]$PortBedrock,
@@ -88,11 +89,15 @@ if ($ConfigRelais) {
     return
 }
 if ($CouperRelais -or $RemettreRelais) {
-    $json = ConvertTo-Json -InputObject @{ sansVps = [bool]$CouperRelais }
-    $r = Invoke-RestMethod -Method Post -Uri "$Url/admin/reglages" -Headers $entetes `
+    if ($Id -and -not ($registre.serveurs.$Id -and $registre.serveurs.$Id.relais)) { throw "$Id n'a pas d'emplacement : lui en donner un d'abord (-SousDomaine et -Relais)." }
+    $corps = if ($Id) { @{ id = $Id; sansVps = [bool]$CouperRelais } } else { @{ sansVps = [bool]$CouperRelais } }
+    $route = if ($Id) { 'serveur' } else { 'reglages' }
+    $json = ConvertTo-Json -InputObject $corps
+    $r = Invoke-RestMethod -Method Post -Uri "$Url/admin/$route" -Headers $entetes `
         -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($json))
-    if ($r.sansVps -ne [bool]$CouperRelais) { throw 'Le Worker en ligne ne connaît pas ce réglage : le redéployer d''abord.' }
-    foreach ($p in @($registre.serveurs.PSObject.Properties | Where-Object { $_.Value.relais })) {
+    if ($Id) { $coupe = [bool](Invoke-RestMethod -Uri "$Url/admin/serveurs" -Headers $entetes).serveurs.$Id.sansVps } else { $coupe = [bool]$r.sansVps }
+    if ($coupe -ne [bool]$CouperRelais) { throw 'Le Worker en ligne ne connaît pas ce réglage : le redéployer d''abord.' }
+    foreach ($p in @($registre.serveurs.PSObject.Properties | Where-Object { $_.Value.relais -and (-not $Id -or $_.Name -eq $Id) })) {
         $json = ConvertTo-Json -InputObject @{ id = $p.Name }
         try {
             $d = Invoke-RestMethod -Method Post -Uri "$Url/admin/dns" -Headers $entetes `
@@ -101,7 +106,7 @@ if ($CouperRelais -or $RemettreRelais) {
             Write-Host ("{0} : adresse refaite." -f $p.Name)
         } catch { Write-Warning ("{0} : adresse pas refaite ({1}). À relancer : serveurs.ps1 -Id {0} -Dns" -f $p.Name, $_) }
     }
-    Write-Host $(if ($r.sansVps) { 'Relais coupé : chaque hôte reçoit les joueurs chez lui.' } else { 'Relais remis.' })
+    Write-Host $(if ($coupe) { 'Relais coupé : chaque hôte reçoit les joueurs chez lui.' } else { 'Relais remis.' })
     return
 }
 if ($MaxAdresses) {

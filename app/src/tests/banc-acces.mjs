@@ -394,6 +394,14 @@ verifie("/public/tuile dim=constructor : 400", r.statut === 400, r);
     const admin = async (chemin, corps) => { const x = await W.fetch(new Request("https://banc" + chemin, { method: "POST", headers: { "x-admin": "admin-test", "content-type": "application/json" }, body: JSON.stringify(corps) }), env, {}); return { statut: x.status, j: await x.json() }; };
     const depuis = async (ip, chemin, corps, cle = "CODEPAL99") => { const x = await W.fetch(new Request("https://banc" + chemin, { method: "POST", headers: { "x-code": cle, "cf-connecting-ip": ip, "content-type": "application/json" }, body: JSON.stringify(corps) }), env, {}); return { statut: x.status, j: await x.json() }; };
     const garee = () => de(nom).length === 1 && de(nom)[0].type === "A" && de(nom)[0].content === "192.0.2.1" && srvDe().data.target === nom && srvDe().data.port === 25602;
+    // Un seul serveur d'abord, pour essayer : les autres gardent le relais.
+    await admin("/admin/serveur", { id: "monde-pal", sansVps: true });
+    await admin("/admin/dns", { id: "monde-pal" }); await admin("/admin/dns", { id: "petit-bois" });
+    const pl = (await appel("/serveur")).j.relais, mp = (await depuis("82.66.1.9", "/serveur", {}, "CODEPALW77")).j.relais;
+    verifie("un seul serveur sans VPS : le sien garé, le relais reste aux autres", mp.hote === null && de("monde-pal.exemple.fr")[0].content === "192.0.2.1" && pl.hote && de(nom)[0].type === "CNAME", [mp, pl, entrees]);
+    await admin("/admin/serveur", { id: "monde-pal", sansVps: false });
+    await admin("/admin/dns", { id: "monde-pal" });
+    verifie("essai fini : il revient au relais", de("monde-pal.exemple.fr").length === 1 && de("monde-pal.exemple.fr")[0].type === "CNAME", entrees);
     r = await admin("/admin/reglages", { sansVps: true });
     verifie("sans VPS : réglé", r.j.sansVps === true, r.j);
     await appel("/dns", { bedrockIntegre: true });
