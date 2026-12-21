@@ -260,15 +260,17 @@ public final class Cloudex extends JavaPlugin implements Listener {
     // déjà en jeu quand le direct s'active, en jeu. Arrivés par le relais = adresse 127.0.0.1 (rathole)
     // et nom tapé qui n'est pas localhost (l'hôte sur son PC). Bedrock (Geyser) : pas de transfert.
     // Prudence : il faut que ce PC joigne lui-même l'adresse de la box (sinon l'hôte, arrivé par le
-    // relais, serait coupé). Un seul transfert par joueur et par connexion directe (choix de nouss,
-    // 20/12/2026 : l'écran « Transfert » à chaque connexion agaçait) : revenu par le relais, il y reste.
+    // relais, serait coupé) ; un joueur transféré qui revient par le relais sans être arrivé en direct
+    // entre-temps (sa route vers la box ne passe pas) n'est plus transféré pendant 10 minutes. Arrivé en
+    // direct, il le sera de nouveau à sa prochaine connexion par le relais.
 
     volatile String directIp;
     volatile int directPort;
     // Une commande plus récente (ou « fin ») l'emporte sur un test de route encore en cours.
     final java.util.concurrent.atomic.AtomicInteger generationDirect = new java.util.concurrent.atomic.AtomicInteger();
-    // Pseudos déjà transférés depuis que la connexion directe est active.
-    final java.util.Set<String> transferes = ConcurrentHashMap.newKeySet();
+    // Pseudo -> heure du dernier transfert pas encore suivi d'une arrivée en direct.
+    final Map<String, Long> transferes = new ConcurrentHashMap<>();
+    static final long ATTENTE_RETRANSFERT = 10L * 60 * 1000;
 
     void commandeDirect(CommandSender qui, String[] args) {
         if (!(qui instanceof ConsoleCommandSender)) return;
@@ -290,7 +292,6 @@ public final class Cloudex extends JavaPlugin implements Listener {
                 // Le port d'abord : la configuration (autre fil) lit l'IP puis le port.
                 directPort = port;
                 directIp = ip;
-                transferes.clear();
                 int n = 0;
                 for (Player j : getServer().getOnlinePlayers()) {
                     if (!parLeRelais(j.getAddress(), j.getVirtualHost()) || sansIcones(j) || !aTransferer(j.getName())) continue;
@@ -310,7 +311,13 @@ public final class Cloudex extends JavaPlugin implements Listener {
         var profil = c.getProfile();
         String pseudo = profil.getName();
         if (pseudo == null) return;
-        if (!parLeRelais(c.getClientAddress(), c.getVirtualHost())) return;
+        InetSocketAddress adresse = c.getClientAddress();
+        if (!parLeRelais(adresse, c.getVirtualHost())) {
+            // Arrivé en direct (ou de chez l'hôte) : sa route vers la box passe, le prochain passage par
+            // le relais sera de nouveau transféré.
+            if (adresse != null && adresse.getAddress() != null && !adresse.getAddress().isLoopbackAddress()) transferes.remove(pseudo.toLowerCase());
+            return;
+        }
         String ip = directIp;
         int port = directPort;
         // Joueurs Bedrock (Floodgate : pseudo en « . », UUID sans partie haute) : pas de transfert.
@@ -320,9 +327,14 @@ public final class Cloudex extends JavaPlugin implements Listener {
         c.transfer(ip, port);
     }
 
-    // Note le transfert ; faux si ce joueur a déjà été transféré.
+    // Note le transfert ; faux si le dernier n'a pas abouti il y a moins de 10 minutes.
     boolean aTransferer(String pseudo) {
-        return transferes.add(pseudo.toLowerCase());
+        String cle = pseudo.toLowerCase();
+        long maintenant = System.currentTimeMillis();
+        Long avant = transferes.get(cle);
+        if (avant != null && maintenant - avant < ATTENTE_RETRANSFERT) return false;
+        transferes.put(cle, maintenant);
+        return true;
     }
 
     static boolean parLeRelais(InetSocketAddress a, InetSocketAddress h) {
