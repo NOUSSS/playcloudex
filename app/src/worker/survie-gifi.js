@@ -693,6 +693,29 @@ async function joignable(ip, port) {
   }
 }
 
+// Signalisation de Geyser (NetherNet, HTTP sur TCP) à ip:port : une réponse HTTP, quelle qu'elle soit.
+async function signalisationJoignable(ip, port) {
+  const minuteries = [];
+  const delai = (ms) => new Promise((_, non) => minuteries.push(setTimeout(() => non(new Error("délai")), ms)));
+  let prise;
+  try {
+    prise = connect({ hostname: ip, port });
+    await Promise.race([prise.opened, delai(5000)]);
+    const ecrire = prise.writable.getWriter();
+    await ecrire.write(new TextEncoder().encode("GET /v1/join HTTP/1.1\r\nHost: " + ip + ":" + port + "\r\nConnection: close\r\n\r\n"));
+    ecrire.releaseLock();
+    const lire = prise.readable.getReader();
+    const { value } = await Promise.race([lire.read(), delai(5000)]);
+    lire.releaseLock();
+    return !!value && new TextDecoder().decode(value.slice(0, 5)) === "HTTP/";
+  } catch (e) {
+    return false;
+  } finally {
+    minuteries.forEach(clearTimeout);
+    if (prise) prise.close().catch(() => {});
+  }
+}
+
 // Met le DNS d'un serveur d'accord avec ses tunnels playit, puis ses adresses dans le
 // registre. N'écrit que ce qui a changé. « direct » : { ip, port } de la connexion directe, null
 // pour revenir au relais ; absent, l'état gardé par le Coordinateur du serveur.
@@ -733,8 +756,9 @@ async function synchroDns(env, id, direct) {
       pareil: (e) => e.content === direct.ip && e.ttl === TTL_DIRECT });
     // Port 25565 de la box ouvert aussi (20/12/2026) : les jeux qui ne lisent pas le SRV (TLauncher)
     // frappent <nom>:25565 ; le nom lui-même vise alors la box, et ils arrivent en direct sans transfert.
-    // Seulement si Bedrock passe par NetherNet : sinon ses joueurs entrent par ce nom, au port UDP du relais.
-    if (direct.p25565 && (s.adresses || {}).nethernet)
+    // Seulement si les joueurs Bedrock n'ont pas besoin du relais à ce nom : adresse Warden, ou port
+    // Bedrock de l'emplacement ouvert sur la box (direct.bedrock, vérifié par /direct).
+    if (direct.p25565 && (bedrockWarden(s) || direct.bedrock === relais.bedrock))
       voulues.push({ type: "A", name: nom, content: direct.ip, proxied: false, ttl: TTL_DIRECT,
         pareil: (e) => e.content === direct.ip && e.ttl === TTL_DIRECT && !e.proxied });
     voulues.push({ type: "SRV", name: "_minecraft._tcp." + nom, data: { priority: 0, weight: 5, port: direct.port, target: nomDirect(nom) },
@@ -782,8 +806,9 @@ async function synchroDns(env, id, direct) {
     if (t.bedrock) Object.assign(adresses, { bedrock: nom, portBedrock: String(t.bedrock.port), playitBedrock: t.bedrock.hote });
   }
   // NetherNet : les joueurs Bedrock passent par l'adresse Warden notée par noterBedrock, pas par le tunnel.
+  // Geyser à son port (s.bedrockIntegre) : même nom que Java, au port Bedrock de l'emplacement.
   const vieilles = s.adresses || {};
-  if (vieilles.nethernet && !palworld) Object.assign(adresses, { bedrock: vieilles.bedrock, portBedrock: vieilles.portBedrock, nethernet: true });
+  if (bedrockWarden(s) && !palworld) Object.assign(adresses, { bedrock: vieilles.bedrock, portBedrock: vieilles.portBedrock, nethernet: true });
   // Consoles : le compte Xbox noté par noterConsole, que ses amis voient dans l'onglet Amis.
   if (vieilles.console) adresses.console = vieilles.console;
   if (JSON.stringify(adresses) !== JSON.stringify(s.adresses || {})) {
@@ -808,14 +833,34 @@ function adresseWarden(v) {
   return port >= 1 && port <= 65535 ? { hote: m[1], port: String(port) } : null;
 }
 
+// Les joueurs Bedrock passent-ils par l'adresse Warden ? Plus depuis que Geyser répond lui-même au
+// port Bedrock de l'emplacement (21/12/2026, Bedrock 26.60 : sa signalisation ne partage pas le port
+// de Java) : l'appli qui héberge le dit à /dns (bedrockIntegre), une appli d'avant renote Warden.
+function bedrockWarden(s) {
+  return !!(s.adresses || {}).nethernet && !s.bedrockIntegre;
+}
+
 // Vrai si le registre a changé.
 async function noterBedrock(env, id, adr) {
   const registre = await lireRegistre(env, true);
   const s = registre.serveurs[id];
   if (!s) return false;
   const a = s.adresses || {};
-  if (a.nethernet && a.bedrock === adr.hote && String(a.portBedrock) === adr.port) return false;
+  if (bedrockWarden(s) && a.bedrock === adr.hote && String(a.portBedrock) === adr.port) return false;
   s.adresses = { ...a, bedrock: adr.hote, portBedrock: adr.port, nethernet: true };
+  delete s.bedrockIntegre;
+  s.maj = Date.now();
+  await ecrireRegistre(env, registre);
+  return true;
+}
+
+// Geyser répond au port Bedrock de l'emplacement : vrai si le registre a changé (synchroDns refait
+// ensuite les adresses, même nom que Java).
+async function noterBedrockIntegre(env, id) {
+  const registre = await lireRegistre(env, true);
+  const s = registre.serveurs[id];
+  if (!s || s.bedrockIntegre || !relaisDe(registre, s)) return false;
+  s.bedrockIntegre = true;
   s.maj = Date.now();
   await ecrireRegistre(env, registre);
   return true;
@@ -2655,6 +2700,8 @@ export default {
         if (!adr) return json({ ok: false, erreur: "bedrock" }, 400);
         bedrockNote = await sansConflit(noterBedrock(env, salon, adr), false);
       }
+      // Nouvelle adresse Bedrock : la synchro qui suit doit la mettre au registre tout de suite.
+      if (corps && corps.bedrockIntegre === true && await sansConflit(noterBedrockIntegre(env, salon), false)) derniereSynchroDns.delete(salon);
       let consoleNote = false;
       if (corps && corps.console !== undefined) {
         const pseudo = pseudoXbox(corps.console);
@@ -3059,8 +3106,18 @@ export class Coordinateur {
         d.rates25565 = ok ? 0 : (d.rates25565 || 0) + 1;
         // Cloudflare en panne : réessayé à la minute suivante (p25565 gardé tant que le nom vise la box).
         if (d.rates25565 >= 2) {
-          const r = await synchroDns(this.env, d.salon, { ip: d.ip, port: d.port, udp: !!d.udp, p25565: false }).catch(() => null);
+          const r = await synchroDns(this.env, d.salon, { ip: d.ip, port: d.port, udp: !!d.udp, p25565: false, bedrock: d.bedrock || 0 }).catch(() => null);
           if (r && r.ok && this.s.direct === d) d.p25565 = false;
+        }
+      }
+      // Port Bedrock de la box : deux minutes sans réponse, le nom revient au relais (s'il visait la box).
+      if (repond && d.bedrock) {
+        const ok = await signalisationJoignable(d.ip, d.bedrock).catch(() => false);
+        if (this.s.direct !== d) return;
+        d.ratesBedrock = ok ? 0 : (d.ratesBedrock || 0) + 1;
+        if (d.ratesBedrock >= 2) {
+          const r = await synchroDns(this.env, d.salon, { ip: d.ip, port: d.port, udp: !!d.udp, p25565: !!d.p25565, bedrock: 0 }).catch(() => null);
+          if (r && r.ok && this.s.direct === d) d.bedrock = 0;
         }
       }
       if (d.rates < 2) {
@@ -3134,28 +3191,31 @@ export class Coordinateur {
         if (!udp && !(await joignable(ip, port))) return refus("injoignable");
         // Port 25565 de la box (en plus) : seulement s'il mène bien à ce Minecraft.
         const p25565 = !udp && port !== 25565 && corps.port25565 === true && await joignable(ip, 25565);
+        // Port Bedrock de l'emplacement (en plus, TCP et UDP vers Geyser) : sa signalisation répond-elle ?
+        const pb = corps.portBedrock;
+        const bedrock = !udp && Number.isInteger(pb) && pb >= 1024 && pb <= 65535 && pb !== port && await signalisationJoignable(ip, pb) ? pb : 0;
         let r;
-        try { r = await synchroDns(this.env, salon, { ip, port, udp, p25565 }); }
+        try { r = await synchroDns(this.env, salon, { ip, port, udp, p25565, bedrock }); }
         catch (e) { r = { ok: false, erreur: "dns" }; }
         if (!r.ok) {
           // Écriture à moitié faite (Cloudflare en panne) : retour au relais, adresse de la box effacée.
-          if (r.erreur === "dns") { s.direct = s.direct || { salon, ip, port, udp, p25565, jeton: corps.jeton, depuis: t }; await this.finDirect(); }
+          if (r.erreur === "dns") { s.direct = s.direct || { salon, ip, port, udp, p25565, bedrock, jeton: corps.jeton, depuis: t }; await this.finDirect(); }
           return refus(r.erreur);
         }
         if (!s.verrou || s.verrou.jeton !== corps.jeton) {   // parti pendant la vérification
-          s.direct = { salon, ip, port, udp, p25565, jeton: corps.jeton, depuis: t };
+          s.direct = { salon, ip, port, udp, p25565, bedrock, jeton: corps.jeton, depuis: t };
           await this.finDirect();
           return perdu();
         }
-        s.direct = { salon, ip, port, udp, p25565, jeton: s.verrou.jeton, depuis: s.direct && s.direct.jeton === s.verrou.jeton ? s.direct.depuis : t };
+        s.direct = { salon, ip, port, udp, p25565, bedrock, jeton: s.verrou.jeton, depuis: s.direct && s.direct.jeton === s.verrou.jeton ? s.direct.depuis : t };
         await this.sauver();
         await this.ctx.storage.setAlarm(Date.now() + 60 * 1000);
-        return json({ ok: true, direct: true, p25565 });
+        return json({ ok: true, direct: true, p25565, bedrock: bedrock > 0 });
       }
 
       // Pour synchroDns (route /dns) : la cible de la connexion directe en cours.
       case "/direct/cible":
-        return json({ direct: s.direct && !s.direct.aDefaire ? { ip: s.direct.ip, port: s.direct.port, udp: !!s.direct.udp, p25565: !!s.direct.p25565 } : null });
+        return json({ direct: s.direct && !s.direct.aDefaire ? { ip: s.direct.ip, port: s.direct.port, udp: !!s.direct.udp, p25565: !!s.direct.p25565, bedrock: s.direct.bedrock || 0 } : null });
 
       // Par le relais (routesGarde) : un joueur Java se connecte.
       case "/relais/entree": {

@@ -908,34 +908,45 @@ namespace SurvieGifi
         // (signalisation externe gratuite, en HTTPS : Geyser s'y inscrit lui-même, rien à ouvrir
         // en TCP, et l'inscription voyage avec le monde, dans plugins\Geyser-Spigot\nethernet),
         // puis jouent en UDP par le tunnel playit, dont Geyser annonce l'adresse publique :
-        // annonce (« ip:port »), ou null pour garder celle déjà écrite. Appelé à la création, à
-        // chaque lancement et quand le tunnel est connu. Vrai si le fichier a changé.
-        public static bool ReglerGeyser(string dossier, string annonce)
+        // annonce (« ip:port », plusieurs séparées par des virgules), ou null pour garder celles déjà
+        // écrites. Appelé à la création, à chaque lancement et quand le tunnel est connu. Vrai si le
+        // fichier a changé.
+        // Serveur sur le relais (portBedrock, 21/12/2026) : depuis Bedrock 26.60, la signalisation de
+        // Geyser lui-même (en TCP) ne peut pas partager le port de Java et Geyser se rabattait sur une
+        // adresse Warden (xxx.wdn.gg). Geyser écoute donc le port Bedrock de l'emplacement, en TCP
+        // (signalisation) et en UDP (jeu) : les joueurs Bedrock tapent la même adresse que Java, avec
+        // ce port. Warden reste en plus (mode hybrid) pour qui a gardé l'ancienne adresse. reseau :
+        // Windows laisse entrer Java, Geyser écoute aussi le réseau de la box (connexion directe).
+        public static bool ReglerGeyser(string dossier, string annonce, int portBedrock = 0, bool reseau = false)
         {
             string f = Path.Combine(dossier, @"plugins\Geyser-Spigot\config.yml");
             if (!File.Exists(f)) return false;
             string avant = File.ReadAllText(f, Encoding.UTF8);
             var y = new ConfigYaml(avant);
-            y.Regler("bedrock/address", "127.0.0.1");
-            y.Regler("bedrock/clone-remote-port", "true");
+            bool propre = portBedrock > 0 && NetherNet;
+            y.Regler("bedrock/address", propre && reseau ? "0.0.0.0" : "127.0.0.1");
+            y.Regler("bedrock/clone-remote-port", propre ? "false" : "true");
+            if (propre) y.Regler("bedrock/port", portBedrock.ToString());
             y.Regler("bedrock/transport", Transport);
             if (NetherNet)
             {
                 y.Regler("bedrock/webrtc-port", "0");   // NetherNet sur le port du tunnel UDP
                 // Consoles (Consoles.cs) : en plus de Warden, une signalisation locale sur
                 // 127.0.0.1, port de Java + 1 (-DgeyserSignalingPort), vers laquelle MCXboxBroadcast
-                // relaie les joueurs venus de l'onglet Amis.
-                y.Regler("bedrock/signaling/mode", Consoles.Installee(dossier) ? "hybrid" : "nxs");
+                // relaie les joueurs venus de l'onglet Amis. Avec le port de l'emplacement, la
+                // signalisation de Geyser y est déjà, et MCXboxBroadcast y relaie.
+                y.Regler("bedrock/signaling/mode", propre || Consoles.Installee(dossier) ? "hybrid" : "nxs");
                 // Sans adresse annoncée, Geyser trouverait par STUN celle de la box et la donnerait
                 // aux joueurs : ainsi, il attend plutôt celle du tunnel pour démarrer NetherNet.
                 y.Regler("bedrock/signaling/stun-discovery", "false");
                 y.Regler("advanced/nxs/stun-discovery", "false");
                 if (annonce != null)
                 {
+                    var liste = annonce.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
                     // Une seule liste depuis Geyser 2.12.1 (b1302, 20/10/2026), sous signaling ;
                     // l'ancienne, sous signaling > nxs, n'est plus lue mais reste pour un Geyser plus ancien.
-                    y.ReglerListe("bedrock/signaling/advertise-addresses", new[] { annonce });
-                    y.ReglerListe("bedrock/signaling/nxs/advertise-addresses", new[] { annonce });
+                    y.ReglerListe("bedrock/signaling/advertise-addresses", liste);
+                    y.ReglerListe("bedrock/signaling/nxs/advertise-addresses", liste);
                 }
             }
             string apres = y.Texte();
