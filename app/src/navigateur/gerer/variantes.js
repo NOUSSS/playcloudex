@@ -15,6 +15,8 @@
   };
   const tete = (nom) => '<img class="pg-tete" alt="" src="https://mc-heads.net/avatar/' + encodeURIComponent(nom) + '/16">';
   const MC = window.MC;
+  let brute = "", redessiner = () => {};   // écouté dès maintenant : les réglages arrivent avant la fin du chargement
+  window.chrome.webview.addEventListener("message", (ev) => { if (ev.data.type === "reglages") { brute = ev.data.description || ""; redessiner(); } });
   const css = `
     #ongletAcces { display: none !important; }
     .vue-sauv > .jr-haut, #reglagesNote { display: none !important; }
@@ -70,12 +72,12 @@
     /* Réglages repartis de zéro */
     .rg { display: flex; flex-direction: column; gap: 16px; }
     .rg-mc { display: flex; flex-direction: column; gap: 12px; }
-    /* L'écran Multijoueur du jeu : terre assombrie, 2 pixels d'écran par pixel du jeu. */
-    .rg-mc-liste { padding: 16px; background: linear-gradient(rgba(0, 0, 0, .72), rgba(0, 0, 0, .72)), url("${MC.terre}") 0 0 / 64px 64px; box-shadow: inset 0 8px 8px -4px #000, inset 0 -8px 8px -4px #000; image-rendering: pixelated; }
+    /* L'écran Multijoueur du jeu : panorama flouté et assombri, filets de la liste, 2 pixels d'écran par pixel du jeu. */
+    .rg-mc-liste { padding: 16px; background: url("${MC.haut}") 0 0 / 64px 4px repeat-x, url("${MC.bas}") 0 100% / 64px 4px repeat-x, url("${MC.fond}") 50% 50% / cover; }
     .rg-mc-entree { position: relative; height: 64px; }
     .rg-logo { position: absolute; left: 0; top: 0; width: 64px; height: 64px; }
     .rg-logo img { width: 64px; height: 64px; display: block; image-rendering: auto; }
-    .rg-mc-toile { position: absolute; left: 0; top: 0; image-rendering: pixelated; }
+    .rg-mc-toile { position: absolute; left: 0; top: -8px; image-rendering: pixelated; }
     .rg-mc-bas { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
     .rg-mc-boutons { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
     .rg-mc-boutons .bouton, .rg .bouton { gap: 8px; }
@@ -178,7 +180,9 @@
     // Texte et barres dessinés comme dans le jeu : nom en blanc, joueurs et description en gris.
     const image = (src) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = src; });
     const glyphes = new Map([[" ", { avance: 4 }]]);
-    let barres = null;
+    let barres = null, eteint = null;
+    // Description telle qu'écrite dans server.properties : couleurs du jeu (§6…), gras (§l), deux lignes.
+    const COULEURS = { 0: "#000000", 1: "#0000aa", 2: "#00aa00", 3: "#00aaaa", 4: "#aa0000", 5: "#aa00aa", 6: "#ffaa00", 7: "#aaaaaa", 8: "#555555", 9: "#5555ff", a: "#55ff55", b: "#55ffff", c: "#ff5555", d: "#ff55ff", e: "#ffff55", f: "#ffffff" };
     const pret = Promise.all(MC.police.map(async (p) => {
       const img = await image(p.img), lignes = p.chars.map((l) => [...l]), cw = img.width / lignes[0].length, ch = img.height / lignes.length;
       const c = document.createElement("canvas"); c.width = img.width; c.height = img.height;
@@ -190,34 +194,52 @@
         for (let x = cw - 1; x >= 0 && !w; x--) for (let y = 0; y < ch; y++) if (px[((ly * ch + y) * c.width + lx * cw + x) * 4 + 3]) { w = x + 1; break; }
         glyphes.set(car, { img, sx: lx * cw, sy: ly * ch, w, h: ch, haut: p.ascent, avance: w + 1 });
       }));
-    })).then(async () => { barres = await image(MC.ping); });
+    })).then(async () => { barres = await image(MC.ping); eteint = await image(MC.eteint); });
     const signe = (car) => glyphes.get(car) || glyphes.get(car === "’" ? "'" : "?");
     const largeurMc = (t) => [...t].reduce((n, car) => n + signe(car).avance, 0);
+    // Mêmes positions que le jeu : logo 32, texte à 35, description à 12 et 21, barres au bord droit.
     function dessinerListe() {
-      const nom = document.getElementById("nomServeur").textContent, desc = $("descriptionTexte").textContent.replace(/^—$/, "");
-      const toile = q(".rg-mc-toile"), L = Math.floor(q(".rg-mc-entree").clientWidth / 2);
-      if (!barres || !L) return;
-      toile.setAttribute("aria-label", nom + ", " + desc);
-      toile.width = L; toile.height = 32; toile.style.width = L * 2 + "px"; toile.style.height = "64px";
-      const g = toile.getContext("2d");
-      const ecrire = (t, x, y, couleur) => {
-        const c = document.createElement("canvas"); c.width = L; c.height = 32;
-        const k = c.getContext("2d");
-        for (const car of t) { const s = signe(car); if (s.img) k.drawImage(s.img, s.sx, s.sy, s.w, s.h, x, y + 7 - s.haut, s.w, s.h); x += s.avance; }
-        k.globalCompositeOperation = "source-in"; k.fillStyle = couleur; k.fillRect(0, 0, L, 32);
-        g.drawImage(c, 0, 0);
+      const nom = document.getElementById("nomServeur").textContent, toile = q(".rg-mc-toile"), L = Math.floor(q(".rg-mc-entree").clientWidth / 2);
+      if (!eteint || !L) return;
+      toile.setAttribute("aria-label", nom + ", " + brute.replace(/§./g, ""));
+      toile.width = L; toile.height = 36; toile.style.width = L * 2 + "px"; toile.style.height = "72px";
+      const g = toile.getContext("2d"); g.translate(0, 4);   // l'accent des majuscules dépasse en haut
+      const passe = (car, x, y, couleur) => {
+        const s = signe(car); if (!s.img) return;
+        const c = document.createElement("canvas"); c.width = s.w; c.height = s.h;
+        const k = c.getContext("2d"); k.drawImage(s.img, s.sx, s.sy, s.w, s.h, 0, 0, s.w, s.h);
+        k.globalCompositeOperation = "source-in"; k.fillStyle = couleur; k.fillRect(0, 0, s.w, s.h);
+        g.drawImage(c, x, y + 7 - s.haut);
       };
-      const joueurs = (document.getElementById("statJoueurs").textContent.match(/(\d+) \/ (\d+)/) || [0, "0", "20"]).slice(1, 3).join("/");
-      g.drawImage(barres, L - 10, 0);
-      ecrire(joueurs, L - 12 - largeurMc(joueurs), 1, "#aaaaaa");
-      let n = nom;
-      while (n && largeurMc(n) > L - 35 - 16 - largeurMc(joueurs)) n = n.slice(0, -1);
-      ecrire(n, 35, 1, "#ffffff");
-      // Deux lignes de description au plus, coupées entre les mots, comme le jeu.
-      const lignes = [""];
-      for (const mot of desc.split(" ")) { const essai = lignes[lignes.length - 1] ? lignes[lignes.length - 1] + " " + mot : mot; if (largeurMc(essai) <= L - 34) lignes[lignes.length - 1] = essai; else lignes.push(mot); }
-      lignes.slice(0, 2).forEach((t, i) => ecrire(t, 35, 12 + i * 9, "#aaaaaa"));
+      const ombre = (c) => "#" + [1, 3, 5].map((i) => (parseInt(c.slice(i, i + 2), 16) >> 2).toString(16).padStart(2, "0")).join("");
+      // Une suite de [caractère, couleur, gras], ombre d'abord, un pixel plus bas à droite.
+      const ecrire = (suite, x, y) => {
+        for (const d of [1, 0]) { let cx = x; for (const [car, c, gras] of suite) { passe(car, cx + d, y + d, d ? ombre(c) : c); if (gras) passe(car, cx + d + 1, y + d, d ? ombre(c) : c); cx += signe(car).avance + (gras ? 1 : 0); } }
+      };
+      const uni = (t, c) => [...t].map((car) => [car, c, false]), large = (suite) => suite.reduce((n, [car, , gras]) => n + signe(car).avance + (gras ? 1 : 0), 0);
+      const allume = etatAppli() !== "libre", n = document.getElementById("statJoueurs").textContent.match(/(\d+) \/ (\d+)/) || [0, "0", "20"];
+      const droite = allume ? [...uni(n[1], "#aaaaaa"), ...uni("/", "#555555"), ...uni(n[2], "#aaaaaa")] : uni("Éteint", "#ff5555");
+      g.drawImage(allume ? barres : eteint, L - 10, 0);
+      ecrire(droite, L - 15 - large(droite), 1);
+      let titre = nom;
+      while (titre && largeurMc(titre) > L - 35 - 20 - large(droite)) titre = titre.slice(0, -1);
+      ecrire(uni(titre, "#ffffff"), 35, 1);
+      const lignes = [];
+      let c = "#aaaaaa", gras = false;
+      for (const para of brute.split(/\n|\\n/)) {
+        let ligne = [], mot = [];
+        const poser = () => { if (ligne.length && large(ligne) + large(mot) > L - 37) { lignes.push(ligne); ligne = []; } ligne.push(...mot); mot = []; };
+        for (let i = 0; i < para.length; i++) {
+          if (para[i] === "§") { const k = (para[++i] || "").toLowerCase(); if (COULEURS[k]) { c = COULEURS[k]; gras = false; } else if (k === "l") gras = true; else if (k === "r") { c = "#aaaaaa"; gras = false; } continue; }
+          mot.push([para[i], c, gras]);
+          if (para[i] === " ") poser();
+        }
+        poser(); lignes.push(ligne);
+      }
+      lignes.slice(0, 2).forEach((l, i) => ecrire(l, 35, 12 + i * 9));
     }
+    const etatAppli = () => (/\bhéberge\b/.test($("reglagesNote").textContent) || document.getElementById("cadre").dataset.vue === "poste" ? "allume" : "libre");
+    redessiner = dessinerListe;
     pret.then(dessinerListe);
     new ResizeObserver(dessinerListe).observe(q(".rg-mc-entree"));
     const suivre = () => {
