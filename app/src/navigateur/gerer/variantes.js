@@ -14,6 +14,7 @@
     dossier: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5Z"/></svg>',
   };
   const tete = (nom) => '<img class="pg-tete" alt="" src="https://mc-heads.net/avatar/' + encodeURIComponent(nom) + '/16">';
+  const MC = window.MC;
   const css = `
     #ongletAcces { display: none !important; }
     .vue-sauv > .jr-haut, #reglagesNote { display: none !important; }
@@ -69,14 +70,12 @@
     /* Réglages repartis de zéro */
     .rg { display: flex; flex-direction: column; gap: 16px; }
     .rg-mc { display: flex; flex-direction: column; gap: 12px; }
-    .rg-mc-liste { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 14px; align-items: start; padding: 12px; background: #000; border: 2px solid #6f6f6f; border-radius: 2px; }
-    .rg-logo { width: 64px; height: 64px; display: block; background: #1d1d1d; }
-    .rg-logo img { width: 64px; height: 64px; display: block; image-rendering: pixelated; }
-    .rg-mc-texte { display: flex; flex-direction: column; gap: 6px; padding-top: 2px; font-family: ui-monospace, Consolas, monospace; }
-    .rg-nom { color: #fff; font-weight: 400; font-size: 15px; }
-    .rg-desc { color: #aaa; font-size: 14px; overflow-wrap: anywhere; }
-    .rg-barres { display: inline-flex; gap: 2px; align-items: flex-end; height: 16px; }
-    .rg-barres i { width: 3px; background: #3c3; } .rg-barres i:nth-child(1) { height: 5px; } .rg-barres i:nth-child(2) { height: 8px; } .rg-barres i:nth-child(3) { height: 11px; } .rg-barres i:nth-child(4) { height: 14px; } .rg-barres i:nth-child(5) { height: 16px; }
+    /* L'écran Multijoueur du jeu : terre assombrie, 2 pixels d'écran par pixel du jeu. */
+    .rg-mc-liste { padding: 16px; background: linear-gradient(rgba(0, 0, 0, .72), rgba(0, 0, 0, .72)), url("${MC.terre}") 0 0 / 64px 64px; box-shadow: inset 0 8px 8px -4px #000, inset 0 -8px 8px -4px #000; image-rendering: pixelated; }
+    .rg-mc-entree { position: relative; height: 64px; }
+    .rg-logo { position: absolute; left: 0; top: 0; width: 64px; height: 64px; }
+    .rg-logo img { width: 64px; height: 64px; display: block; image-rendering: auto; }
+    .rg-mc-toile { position: absolute; left: 0; top: 0; image-rendering: pixelated; }
     .rg-mc-bas { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
     .rg-mc-boutons { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
     .rg-mc-boutons .bouton, .rg .bouton { gap: 8px; }
@@ -131,20 +130,16 @@
     fiche.className = "rg";
     fiche.innerHTML = `
       <div class="rg-mc">
-        <div class="rg-mc-liste">
-          <span class="rg-logo"></span>
-          <div class="rg-mc-texte"><b class="rg-nom"></b><span class="rg-desc"></span></div>
-          <span class="rg-barres"><i></i><i></i><i></i><i></i><i></i></span>
-        </div>
+        <div class="rg-mc-liste"><div class="rg-mc-entree"><span class="rg-logo"></span><canvas class="rg-mc-toile" role="img"></canvas></div></div>
         <div class="rg-mc-bas">
           <span class="rg-verrou pg-verrou"></span>
           <span class="rg-mc-boutons"></span>
         </div>
       </div>
       <div class="rg-tuiles">
-        <section class="rg-tuile"><h4>Code d’accès</h4><div class="rg-code"></div><p>À donner à un pote pour qu’il ait le serveur dans son appli</p></section>
-        <section class="rg-tuile"><h4>Comptes</h4><div class="rg-comptes"></div><p class="rg-comptes-aide"></p></section>
-        <section class="rg-tuile rg-large"><h4>Plugins</h4><div class="rg-plugins"></div><p class="rg-plugins-aide"></p></section>
+        <section class="rg-tuile"><h4>Code d’accès</h4><div class="rg-code"></div></section>
+        <section class="rg-tuile"><h4>Comptes Minecraft</h4><div class="rg-comptes"></div></section>
+        <section class="rg-tuile rg-large"><h4>Plugins</h4><div class="rg-plugins"></div></section>
         <section class="rg-tuile rg-large"><h4>Monde sur ce PC</h4><div class="rg-monde"></div></section>
       </div>
       <div class="rg-fin"></div>`;
@@ -160,13 +155,13 @@
     const coche = $("verifComptes");
     const inter = document.createElement("label");
     inter.className = "rg-inter";
-    inter.append(coche, Object.assign(document.createElement("span"), { className: "rg-glissiere" }), Object.assign(document.createElement("span"), { textContent: "Comptes Minecraft vérifiés" }));
+    inter.append(coche, Object.assign(document.createElement("span"), { className: "rg-glissiere" }), Object.assign(document.createElement("span"), { textContent: "Vérifier les comptes" }));
     q(".rg-comptes").append(inter);
     const copier = rCode.querySelector("[data-copie]");
     copier.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></g></svg><span>Copier</span>';
     q(".rg-code").append($("codeAcces"), copier);
     // Plugins : tous ceux du serveur, avec leur logo ; « à jour au prochain démarrage » sur ceux en retard.
-    const PLUGINS = [["Geyser", "Joueurs Bedrock (téléphone, console)"], ["Floodgate", "Bedrock sans compte Java"], ["ViaVersion", "Autres versions de Java"], ["ViaBackwards", "Versions plus anciennes"], ["Chunky", "Prépare la carte d’avance"], ["SkinsRestorer", "Skins sans compte Minecraft"]];
+    const PLUGINS = [["Geyser", "Joueurs Bedrock (téléphone, console)"], ["Floodgate", "Bedrock sans compte Java"], ["ViaVersion", "Autres versions de Java"], ["ViaBackwards", "Versions plus anciennes"], ["Chunky", "Prépare la carte d’avance"], ["SkinsRestorer", "Skins sans compte Minecraft"], ["MCXboxBroadcast", "Rejoindre depuis une console"]];
     const L = window.LOGOS_PLUGINS || {};
     q(".rg-plugins").innerHTML = PLUGINS.map(([n, d]) => '<div class="rg-plugin" data-nom="' + n + '" title="' + d + '"><img alt="" src="' + (L[n] || "") + '"><span><b>' + n + '<i class="rg-maj" hidden>nouvelle version</i></b><small>' + d + '</small></span></div>').join("")
       + '<div class="rg-plugin" title="Repères, inventaires et fermes de Cloudex"><span class="rg-cloudex">' + svg.cle + '</span><span><b>Cloudex</b><small>Repères, inventaires, fermes</small></span></div>';
@@ -180,17 +175,60 @@
     // Supprimer, en bas, discret.
     const suppr = $("btnSupprimer");
     if (suppr) { suppr.classList.add("rg-suppr"); q(".rg-fin").append(suppr); }
+    // Texte et barres dessinés comme dans le jeu : nom en blanc, joueurs et description en gris.
+    const image = (src) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = src; });
+    const glyphes = new Map([[" ", { avance: 4 }]]);
+    let barres = null;
+    const pret = Promise.all(MC.police.map(async (p) => {
+      const img = await image(p.img), lignes = p.chars.map((l) => [...l]), cw = img.width / lignes[0].length, ch = img.height / lignes.length;
+      const c = document.createElement("canvas"); c.width = img.width; c.height = img.height;
+      const g = c.getContext("2d"); g.drawImage(img, 0, 0);
+      const px = g.getImageData(0, 0, c.width, c.height).data;
+      lignes.forEach((l, ly) => l.forEach((car, lx) => {
+        if (car === "\u0000" || car === " " || glyphes.has(car)) return;
+        let w = 0;
+        for (let x = cw - 1; x >= 0 && !w; x--) for (let y = 0; y < ch; y++) if (px[((ly * ch + y) * c.width + lx * cw + x) * 4 + 3]) { w = x + 1; break; }
+        glyphes.set(car, { img, sx: lx * cw, sy: ly * ch, w, h: ch, haut: p.ascent, avance: w + 1 });
+      }));
+    })).then(async () => { barres = await image(MC.ping); });
+    const signe = (car) => glyphes.get(car) || glyphes.get(car === "’" ? "'" : "?");
+    const largeurMc = (t) => [...t].reduce((n, car) => n + signe(car).avance, 0);
+    function dessinerListe() {
+      const nom = document.getElementById("nomServeur").textContent, desc = $("descriptionTexte").textContent.replace(/^—$/, "");
+      const toile = q(".rg-mc-toile"), L = Math.floor(q(".rg-mc-entree").clientWidth / 2);
+      if (!barres || !L) return;
+      toile.setAttribute("aria-label", nom + ", " + desc);
+      toile.width = L; toile.height = 32; toile.style.width = L * 2 + "px"; toile.style.height = "64px";
+      const g = toile.getContext("2d");
+      const ecrire = (t, x, y, couleur) => {
+        const c = document.createElement("canvas"); c.width = L; c.height = 32;
+        const k = c.getContext("2d");
+        for (const car of t) { const s = signe(car); if (s.img) k.drawImage(s.img, s.sx, s.sy, s.w, s.h, x, y + 7 - s.haut, s.w, s.h); x += s.avance; }
+        k.globalCompositeOperation = "source-in"; k.fillStyle = couleur; k.fillRect(0, 0, L, 32);
+        g.drawImage(c, 0, 0);
+      };
+      const joueurs = (document.getElementById("statJoueurs").textContent.match(/(\d+) \/ (\d+)/) || [0, "0", "20"]).slice(1, 3).join("/");
+      g.drawImage(barres, L - 10, 0);
+      ecrire(joueurs, L - 12 - largeurMc(joueurs), 1, "#aaaaaa");
+      let n = nom;
+      while (n && largeurMc(n) > L - 35 - 16 - largeurMc(joueurs)) n = n.slice(0, -1);
+      ecrire(n, 35, 1, "#ffffff");
+      // Deux lignes de description au plus, coupées entre les mots, comme le jeu.
+      const lignes = [""];
+      for (const mot of desc.split(" ")) { const essai = lignes[lignes.length - 1] ? lignes[lignes.length - 1] + " " + mot : mot; if (largeurMc(essai) <= L - 34) lignes[lignes.length - 1] = essai; else lignes.push(mot); }
+      lignes.slice(0, 2).forEach((t, i) => ecrire(t, 35, 12 + i * 9, "#aaaaaa"));
+    }
+    pret.then(dessinerListe);
+    new ResizeObserver(dessinerListe).observe(q(".rg-mc-entree"));
     const suivre = () => {
-      q(".rg-nom").textContent = document.getElementById("nomServeur").textContent;
-      q(".rg-desc").textContent = $("descriptionTexte").textContent;
+      dessinerListe();
       q(".rg-logo").classList.toggle("vide", $("logoImage").hidden);
-      q(".rg-comptes-aide").textContent = $("verifAide").textContent;
+      inter.title = $("verifAide").textContent;
       const enRetard = $("pluginsTexte").textContent;
       fiche.querySelectorAll(".rg-plugin").forEach((p) => { const n = p.dataset.nom || ""; const i = p.querySelector(".rg-maj"); if (i) i.hidden = rPlugins.hidden || !n || !enRetard.toLowerCase().includes(n.toLowerCase()); });
       $("btnMajPlugins").hidden = rPlugins.hidden || $("btnMajPlugins").disabled;
-      q(".rg-plugins-aide").textContent = rPlugins.hidden ? "" : "Les nouvelles versions s’installent toutes seules au prochain démarrage.";
       const date = ($("sauvegarde").textContent.match(/: (.+)$/) || [])[1];
-      q(".rg-monde-date").textContent = date ? "Copie du " + date + ", la dernière fois que ce PC a hébergé. Le monde à jour est dans le cloud." : "Ce PC n’a jamais hébergé ce serveur : pas de copie ici.";
+      q(".rg-monde-date").textContent = date ? "Copie du " + date : "Aucune copie : ce PC n’a jamais hébergé";
       ouvrir.hidden = !date;
       const m = $("reglagesNote").textContent.match(/^(.+?) héberge le serveur/);
       const v = q(".rg-verrou");
