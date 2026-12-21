@@ -66,7 +66,7 @@ Sa dernière ligne doit être « == Tout est bon ».
 
 ## Contenus d'autres projets
 
-- `app/src/worker/ooz.wasm` : décompresseur Oodle tiré de [ooz-wasm](https://github.com/SnosMe/ooz-wasm) (GPL-3.0).
+- `app/src/worker/ooz.wasm` : décompresseur Oodle tiré de [ooz-wasm](https://github.com/SnosMe/ooz-wasm) (GPL-3.0), aussi embarqué dans l'appli.
 - Données de Palworld (`palworld-donnees.js`, `site/utilitaire-palworld*.json`) relevées sur paldb.cc, données de
   Minecraft relevées dans les fichiers du jeu. Minecraft, Palworld et Sons of the Forest sont des marques de leurs
   éditeurs (Mojang, Pocketpair, Endnight) ; Cloudex n'est lié à aucun d'eux.
