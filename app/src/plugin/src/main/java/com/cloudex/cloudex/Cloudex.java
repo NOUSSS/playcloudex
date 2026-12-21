@@ -59,8 +59,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 //
 // Qui peut entrer, en connexion directe (15/12/2026) : un joueur Java qui arrive chez l'hôte sans
 // passer par le relais (SRV vers la box de l'hôte) n'a pas croisé l'aiguilleur. Le plugin pose donc
-// au Worker la même question (/direct/entree : ce pseudo, depuis cette IP ?) et refuse avec les
-// mêmes messages. Les connexions de ce PC, de la maison ou par le relais (rathole : 127.0.0.1) ont
+// au Worker la même question (/direct/entree : ce pseudo, depuis cette IP, avec quelle adresse
+// tapée ?) et refuse avec les mêmes messages. Les connexions de ce PC, de la maison ou par le relais (rathole : 127.0.0.1) ont
 // déjà été vérifiées ou viennent de chez l'hôte : elles passent.
 public final class Cloudex extends JavaPlugin implements Listener {
     // Ordre et icônes des types du Worker (TYPES_REPERE), comme les groupes du site.
@@ -362,6 +362,8 @@ public final class Cloudex extends JavaPlugin implements Listener {
             JsonObject c = new JsonObject();
             c.addProperty("pseudo", pseudo);
             c.addProperty("ip", ip);
+            // L'adresse tapée par le joueur : un robot vise l'IP nue de la box, le Worker le refuse.
+            c.addProperty("nom", e.getHostname() == null ? "" : e.getHostname());
             HttpRequest req = HttpRequest.newBuilder(URI.create(worker.replaceAll("/+$", "") + "/direct/entree"))
                 .timeout(Duration.ofSeconds(8)).header("User-Agent", "cloudex-plugin/1").header("X-Code", code).header("X-Salon", serveur)
                 .header("content-type", "application/json").POST(HttpRequest.BodyPublishers.ofString(new Gson().toJson(c))).build();
@@ -385,19 +387,17 @@ public final class Cloudex extends JavaPlugin implements Listener {
     // Les messages de l'aiguilleur du relais (relais/aiguilleur.mjs, messageGarde), mot pour mot.
     Component messageGarde(String raison) {
         String n = nom == null ? serveur : nom;
-        Component appli = gris("\n\nTu as l'appli ? Ouvre-la avec le code du serveur, puis reconnecte-toi.");
-        Component accepter = Component.text("Accepter", NamedTextColor.GREEN);
         return switch (raison) {
-            case "attente" -> Component.text().append(Component.text("Ta demande attend toujours (" + n + ")", NamedTextColor.YELLOW))
-                .append(Component.text("\n\nPersonne ne l'a encore acceptée.\nDemande à un pote qui a l'appli Cloudex d'appuyer sur "))
-                .append(accepter).append(Component.text(",\npuis reconnecte-toi.")).append(appli).build();
             case "refuse" -> Component.text().append(Component.text(n, NamedTextColor.YELLOW))
-                .append(Component.text("\n\nTa demande pour rejoindre ce serveur a été refusée.")).build();
+                .append(Component.text("\n\nTu ne peux pas rejoindre ce serveur.")).build();
             case "erreur" -> Component.text().append(Component.text(n, NamedTextColor.YELLOW))
                 .append(Component.text("\n\nImpossible de vérifier ta connexion pour le moment.\nRéessaie dans une minute.")).build();
-            default -> Component.text().append(Component.text("Demande envoyée à " + n, NamedTextColor.YELLOW))
-                .append(Component.text("\n\nTu n'es pas encore sur la liste de ce serveur.\nDemande à un pote qui a l'appli Cloudex d'appuyer sur "))
-                .append(accepter).append(Component.text(",\npuis reconnecte-toi.")).append(appli).build();
+            case "adresse" -> Component.text().append(Component.text(n, NamedTextColor.YELLOW))
+                .append(Component.text("\n\nConnecte-toi avec l'adresse du serveur\n(celle que tes potes t'ont donnée, en "))
+                .append(Component.text("….exemple.com", NamedTextColor.GREEN)).append(Component.text(").")).build();
+            default -> Component.text().append(Component.text("Ce pseudo est déjà pris sur " + n, NamedTextColor.YELLOW))
+                .append(Component.text("\n\nUn joueur de ce serveur joue déjà avec ce pseudo, depuis une autre connexion."))
+                .append(gris("\n\nC'est toi ? Ouvre l'appli Cloudex sur cette connexion,\navec le code du serveur, puis reconnecte-toi.")).build();
         };
     }
 
