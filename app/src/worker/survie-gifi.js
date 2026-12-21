@@ -30,13 +30,13 @@
 //   chacun l'affiche (« Machin veut jouer »). Routes sans clé : elles ne disent rien de plus
 //   que le relais lui-même, que tout le monde peut joindre (nom du serveur, éteint ou non), et
 //   une envie n'est gardée que pour un pseudo déjà vu en jeu sur ce serveur.
-// - Qui peut entrer (12/12/2026) : l'aiguilleur demande, pour chaque connexion Java, si ce pseudo
-//   peut entrer depuis cette IP (/relais/entree). Oui si une appli Cloudex avec le code du serveur
-//   a été vue sur cette connexion (elle s'y signale par le relais : /acces/jeton puis /relais/ici),
-//   ou si le pseudo a déjà été accepté depuis cette IP. Sinon une demande attend dans l'appli de
-//   chacun (Accepter / Refuser). Ces deux routes ne répondent qu'au VPS du relais. Les joueurs
-//   Bedrock (compte Xbox vérifié) ne passent pas par le relais : l'appli qui héberge les compare
-//   à la liste et expulse les autres (/acces/demande).
+// - Qui peut entrer (12/12/2026, sans demande depuis le 21/12) : l'aiguilleur (ou le plugin en
+//   connexion directe) demande, pour chaque connexion Java, si ce pseudo peut entrer depuis cette IP
+//   (/relais/entree, /direct/entree). Un pseudo jamais vu entre et se lie à cette IP ; un pseudo
+//   connu n'entre que depuis une IP où il a déjà joué ou où une appli Cloudex avec le code a été vue
+//   (elle s'y signale par le relais : /acces/jeton puis /relais/ici). Robots (IP nue, balayage des
+//   ports) : refusés. Les joueurs Bedrock (compte Xbox vérifié) ne passent pas par le relais :
+//   l'appli qui héberge les note (/acces/demande).
 // - Site (https://<site>/<id>) : la page publique d'un serveur lit /public/serveur et
 //   /public/joueurs, sans clé, en lecture seule (voir « vue publique »).
 //
@@ -69,6 +69,7 @@ const ACCES_JETON = 2 * 60 * 1000;           // jeton de l'appli pour se signale
 const ACCES_IPS = 8;                         // connexions gardées par joueur
 const ACCES_DEMANDES_MAX = 20;
 const ACCES_JOUEURS_MAX = 300;
+const ACCES_NOUVEAUX_PAR_IP = 3;             // nouveaux pseudos qui entrent seuls depuis une même IP, par jour
 // Java : lettres, chiffres, « _ » ; Bedrock (Floodgate) : le même, précédé d'un point.
 const PSEUDO_ACCES = /^\.?[A-Za-z0-9_]{1,16}$/;
 // Le VPS du relais, seul à pouvoir appeler /relais/entree et /relais/ici (en plus de registre.relais.hote).
@@ -986,7 +987,8 @@ async function mesServeurs(env, registre, ip) {
 // Une appli avec le code vue sur cette connexion, ou un joueur accepté depuis là.
 function connexionReconnue(a, ipVisiteur) {
   const ip = prefixeIp(ipVisiteur);
-  const connues = [...Object.keys(a.applis), ...Object.values(a.joueurs).flatMap((j) => Object.keys(j.ips || {}))];
+  // Un joueur entré tout seul (par : null) n'ouvre rien sur le site : n'importe qui peut taper l'adresse.
+  const connues = [...Object.keys(a.applis), ...Object.values(a.joueurs).filter((j) => j.par != null).flatMap((j) => Object.keys(j.ips || {}))];
   return !!ip && connues.some((x) => prefixeIp(x) === ip);
 }
 
@@ -1004,6 +1006,12 @@ function prefixeIp(ip) {
 const propre = (table, cle) => (table != null && Object.hasOwn(table, cle) ? table[cle] : undefined);
 // Un pseudo qui peut servir de clé : « __proto__ » changerait le prototype de la table au lieu d'y entrer.
 const cleSure = (pseudo) => typeof pseudo === "string" && pseudo.toLowerCase() !== "__proto__";
+// Adresse tapée par le joueur (poignée de main de Minecraft, « nom:port » possible) : un de nos noms ?
+const nomDuServeur = (nom) => {
+  if (typeof nom !== "string" || nom.length > 255) return false;
+  const n = nom.split("\0")[0].replace(/:\d+$/, "").replace(/\.$/, "").toLowerCase();
+  return n.endsWith("." + DOMAINE) && /^([a-z0-9-]+\.)+[a-z0-9-]+$/.test(n);
+};
 const ipValide = (ip) => typeof ip === "string" && ip.length <= 45 && (/^\d{1,3}(\.\d{1,3}){3}$/.test(ip) || /^[0-9a-f:]+$/i.test(ip));
 
 // Pseudos vus en jeu sur un serveur (Java : lettres, chiffres, « _ ») : seuls ceux-là peuvent
@@ -2976,10 +2984,13 @@ export class Coordinateur {
     return true;
   }
 
-  // Une connexion Java par le relais : entre-t-elle ? Sinon, la demande attend dans les applis.
-  // « sansDemande » (dit par l'aiguilleur) : connexion par l'IP nue du relais ou depuis une IP qui
-  // essaie plusieurs serveurs à la suite (robot qui balaie les ports) : elle entre si elle est
-  // connue, sinon refusée sans créer de demande dans les applis.
+  // Une connexion Java (relais ou connexion directe) : entre-t-elle ? Plus de demande à accepter dans
+  // les applis (choix de nouss, 21/12/2026) : un pseudo jamais vu entre tout seul et se lie à cette
+  // connexion ; un pseudo déjà vu n'entre que depuis une connexion où il a déjà joué, ou où une appli
+  // Cloudex avec le code s'est signalée (serveurs sans vérification des comptes : sinon n'importe qui
+  // prendrait le perso d'un pote en tapant son pseudo). « sansDemande » (aiguilleur ou plugin) :
+  // connexion par l'IP nue ou depuis une IP qui essaie plusieurs serveurs à la suite (robot) : un
+  // pseudo jamais vu est refusé.
   entree(s, pseudo, ip, sansDemande) {
     const a = s.acces, t = Date.now(), cle = pseudo.toLowerCase();
     if (!a.actif) return { entre: true };
@@ -2993,20 +3004,22 @@ export class Coordinateur {
       delete a.refuses[cle];
       return { entre: true };
     };
-    // Un pseudo refusé reste dehors, même depuis une IP où une appli s'est signalée (même Wi-Fi,
-    // IP partagée d'un opérateur mobile) : seul « Accepter » dans l'appli le fait entrer.
+    // Un pseudo refusé (ou banni) reste dehors, même depuis une IP où une appli s'est signalée (même
+    // Wi-Fi, IP partagée d'un opérateur mobile) : seul « Accepter » dans l'appli le fait entrer.
     if (propre(a.refuses, cle)) return { entre: false, raison: "refuse" };
     if (a.applis[ip]) return accepter("appli");
     if (j && j.ips && j.ips[ip]) { j.ips[ip] = t; return { entre: true }; }
+    if (j) return { entre: false, raison: "pris" };
     if (a.ipsRefusees[ip]) return { entre: false, raison: "refuse" };
-    const avant = propre(a.demandes, cle);
-    if (sansDemande && !avant) return { entre: false, raison: "adresse" };
-    // Une seule demande par connexion : un autre pseudo depuis la même IP remplace la précédente.
-    for (const [k, d] of Object.entries(a.demandes)) if (k !== cle && d.ip === ip) delete a.demandes[k];
-    a.demandes[cle] = { pseudo, sorte: j ? "endroit" : "nouveau", ip, quand: avant ? avant.quand : t, essai: t };
-    const cles = Object.keys(a.demandes).sort((x, y) => a.demandes[y].quand - a.demandes[x].quand);
-    for (const k of cles.slice(ACCES_DEMANDES_MAX)) delete a.demandes[k];
-    return { entre: false, raison: avant ? "attente" : j ? "endroit" : "demande" };
+    if (sansDemande) return { entre: false, raison: "adresse" };
+    // Un robot qui tape la bonne adresse ne remplit pas la liste : 3 nouveaux pseudos par IP et par jour.
+    a.nouveaux = a.nouveaux || {};
+    for (const [x, q] of Object.entries(a.nouveaux)) if (t - q.depuis > ACCES_DEMANDE) delete a.nouveaux[x];
+    const n = propre(a.nouveaux, ip) || { depuis: t, nb: 0 };
+    if (n.nb >= ACCES_NOUVEAUX_PAR_IP || Object.keys(a.joueurs).length >= ACCES_JOUEURS_MAX) return { entre: false, raison: "plein" };
+    n.nb++;
+    a.nouveaux[ip] = n;
+    return accepter(null);
   }
 
   // Fin de la connexion directe : le SRV revient au relais. Échec (Cloudflare injoignable) : l'alarme
@@ -3089,7 +3102,9 @@ export class Coordinateur {
         const pseudo = corps.pseudo, ip = corps.ip;
         if (typeof pseudo !== "string" || !/^[A-Za-z0-9_]{1,16}$/.test(pseudo) || !cleSure(pseudo)) return json({ erreur: "pseudo" }, 400);
         if (!ipValide(ip)) return json({ erreur: "ip" }, 400);
-        const r = this.entree(s, pseudo, ip, false);
+        // L'adresse tapée par le joueur (plugin récent) : un robot vise l'IP nue de la box. Plugin d'avant
+        // (sans « nom ») : on ne sait pas, un pseudo jamais vu reste dehors.
+        const r = this.entree(s, pseudo, ip, !nomDuServeur(corps.nom));
         await this.sauver();
         return json(r);
       }
@@ -3191,19 +3206,20 @@ export class Coordinateur {
         return json({ ok: true, jeton, hote: r ? r.hote : null, port: r ? r.java : null });
       }
 
-      // L'appli qui héberge a expulsé un joueur qui n'est pas sur la liste (Bedrock, ou serveur sans
-      // relais) : sa demande attend comme les autres. Rien sans pseudo valable.
+      // L'appli qui héberge voit arriver un joueur qui n'est pas sur la liste (Bedrock, compte Xbox
+      // vérifié, ou serveur sans relais) : il y entre tout seul, sauf s'il a été refusé ou banni.
       case "/acces/demande": {
         const pseudo = texte(corps.pseudo, 17);
         if (!PSEUDO_ACCES.test(pseudo) || !cleSure(pseudo)) return json({ ok: false, erreur: "pseudo" }, 400);
         const a = s.acces, cle = pseudo.toLowerCase();
-        if (propre(a.joueurs, cle)) return json({ ok: true, accepte: true, ...this.vue(s) });
         if (propre(a.refuses, cle)) return json({ ok: true, refuse: true, ...this.vue(s) });
-        const attente = propre(a.demandes, cle);
-        if (!attente) a.demandes[cle] = { pseudo, sorte: "nouveau", ip: null, quand: t, essai: t };
-        else attente.essai = t;
-        await this.sauver();
-        return json({ ok: true, ...this.vue(s) });
+        if (!propre(a.joueurs, cle)) {
+          if (Object.keys(a.joueurs).length >= ACCES_JOUEURS_MAX) return json({ ok: false, erreur: "plein" }, 409);
+          a.joueurs[cle] = { pseudo, ips: {}, par: null, quand: t };
+          delete a.demandes[cle];
+          await this.sauver();
+        }
+        return json({ ok: true, accepte: true, ...this.vue(s) });
       }
 
       // Accepter, refuser ou retirer un joueur (n'importe quelle appli qui a le code).
@@ -3218,6 +3234,8 @@ export class Coordinateur {
           if (d && d.ip) { j.ips[d.ip] = t; delete a.ipsRefusees[d.ip]; }
           const r = refuse;
           if (r && r.ip) delete a.ipsRefusees[r.ip];
+          // Joueur retiré puis repris : ses connexions lui reviennent.
+          if (r && r.ips) for (const ip of Object.keys(r.ips)) { j.ips[ip] = r.ips[ip]; delete a.ipsRefusees[ip]; }
           delete a.demandes[cle];
           delete a.refuses[cle];
         } else if (corps.decision === "refuser") {
@@ -3227,8 +3245,14 @@ export class Coordinateur {
           // Un joueur connu qui se connecte d'ailleurs : « Non » ne le retire pas de la liste.
           if (d && d.sorte === "endroit") delete a.refuses[cle];
         } else if (corps.decision === "retirer") {
+          // Sans demande à accepter, un joueur retiré rentrerait tout seul : il passe dans les refusés
+          // (« Accepter » l'y reprend), et ses connexions aussi, sauf celles d'un autre joueur.
+          if (connu) {
+            a.refuses[cle] = { pseudo: connu.pseudo, par, quand: t, ip: null, ips: { ...(connu.ips || {}) } };
+            for (const ip of Object.keys(connu.ips || {}))
+              if (!Object.entries(a.joueurs).some(([k, j]) => k !== cle && j.ips && j.ips[ip])) a.ipsRefusees[ip] = t;
+          } else delete a.refuses[cle];
           delete a.joueurs[cle];
-          delete a.refuses[cle];
         } else return json({ ok: false, erreur: "decision" }, 400);
         await this.sauver();
         return json({ ok: true, ...this.vue(s) });

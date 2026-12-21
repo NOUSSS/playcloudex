@@ -2965,7 +2965,8 @@ namespace SurvieGifi
 
         // Un joueur Bedrock (Floodgate : pseudo précédé d'un point) ne passe pas par l'aiguilleur du
         // relais, ni un joueur Java d'un serveur sans relais : l'appli qui héberge le compare à la
-        // liste et l'expulse s'il n'y est pas. Sa demande attend dans les applis, comme les autres.
+        // liste. Absent, il y est noté tout seul (plus de demande à accepter depuis le 21/12/2026) ;
+        // refusé ou banni, il est expulsé.
         async void VerifierEntree(string nom)
         {
             var s = actuel;
@@ -2979,18 +2980,19 @@ namespace SurvieGifi
             Func<string, bool> dans = cle => Json.Dicos(acces, cle).Any(j => string.Equals(Json.Texte(j, "pseudo"), nom, StringComparison.OrdinalIgnoreCase));
             if (dans("joueurs")) return;
             bool refuse = dans("refuses");
-            string message = refuse ? "Ta demande pour rejoindre ce serveur a été refusée."
-                : "Demande envoyée à " + s.Nom + " : tu n'es pas encore sur la liste. Demande à un pote qui a l'appli Cloudex d'appuyer sur Accepter, puis reconnecte-toi.";
-            if (jeton != null && serveur != null && !serveur.HasExited && entreeServeur != null)
-                try { entreeServeur.WriteLine("kick " + nom + " " + message); } catch { }
-            Journal("[Appli] " + nom + " n'est pas sur la liste de " + s.Nom + " : expulsé" + (refuse ? " (refusé)." : ", sa demande attend dans Cloudex."));
-            if (refuse) return;
-            try
+            if (!refuse)
             {
-                var r = await Task.Run(() => Nuage.Appeler("POST", "/acces/demande", new Dictionary<string, object> { { "pseudo", nom } }, null, null, 15000, s.Code));
-                if (s == actuel && jeton != null && Json.Dico(r.Donnees, "acces") != null && distant != null) { distant["acces"] = Json.Dico(r.Donnees, "acces"); EnvoyerEtat(); }
+                Dictionary<string, object> r;
+                try { r = (await Task.Run(() => Nuage.Appeler("POST", "/acces/demande", new Dictionary<string, object> { { "pseudo", nom } }, null, null, 15000, s.Code))).Donnees; }
+                catch { return; }   // cloud injoignable : on laisse jouer
+                if (s == actuel && jeton != null && Json.Dico(r, "acces") != null && distant != null) { distant["acces"] = Json.Dico(r, "acces"); EnvoyerEtat(); }
+                if (Json.Vrai(r, "accepte")) { Journal("[Appli] " + nom + " arrive pour la première fois sur " + s.Nom + "."); return; }
+                refuse = Json.Vrai(r, "refuse");
+                if (!refuse) return;   // réponse inattendue : on laisse jouer
             }
-            catch { }
+            if (jeton != null && serveur != null && !serveur.HasExited && entreeServeur != null)
+                try { entreeServeur.WriteLine("kick " + nom + " Tu ne peux pas rejoindre ce serveur."); } catch { }
+            Journal("[Appli] " + nom + " est refusé sur " + s.Nom + " : expulsé.");
         }
 
         void EnvoyerConsole()
@@ -3772,7 +3774,7 @@ namespace SurvieGifi
         async Task MettreAJourPlugins()
         {
             string dossier = Ici.Dossier;
-            ChangerEtat(Etat.Synchro, "Mise à jour des plugins (Geyser, ViaVersion)…");
+            ChangerEtat(Etat.Synchro, "Mise à jour de Paper et des plugins…");
             var plusTard = new List<Plugins.AFaire>();
             try
             {
