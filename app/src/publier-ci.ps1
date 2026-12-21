@@ -3,7 +3,8 @@
 # playit : on les reprend tels quels de la version en ligne (mêmes octets, donc rien à renvoyer),
 # puis compiler.ps1 -Publier compile l'exe et publie comme sur le PC de l'admin.
 #   CLOUDEX_CLE_ADMIN : clé d'admin (secret GitHub), écrite le temps du job dans app\src\cle-admin.txt.
-#   CLOUDEX_WORKER    : adresse du Worker survie-gifi (variable GitHub, https://survie-gifi.<compte>.workers.dev).
+#   CLOUDEX_WORKER    : adresse du Worker survie-gifi (secret GitHub : https://survie-gifi.<compte>.workers.dev,
+#                       ou tout app\connexion.txt). Un secret, pas une variable : le journal affiche les variables.
 #   -Essai : compile seulement (PR), rien n'est publié.
 param([switch]$Essai)
 $ErrorActionPreference = 'Stop'
@@ -12,8 +13,14 @@ $ici = Split-Path -Parent $MyInvocation.MyCommand.Path
 $racine = (Resolve-Path (Join-Path $ici '..\..')).Path
 $admin = $env:CLOUDEX_CLE_ADMIN
 if (-not $admin) { throw "secret CLOUDEX_CLE_ADMIN absent (Settings > Secrets and variables > Actions) : rien n'est publié" }
-$url = $env:CLOUDEX_WORKER
-if (-not $url) { throw "variable CLOUDEX_WORKER absente (Settings > Secrets and variables > Actions > Variables) : rien n'est publié" }
+# Le secret peut contenir tout app\connexion.txt (« url=… » et d'autres lignes) : seule l'adresse sert.
+$url = $null
+foreach ($ligne in ([string]$env:CLOUDEX_WORKER -split "`r?`n")) {
+    $l = $ligne.Trim()
+    if ($l -match '^url=(.+)$') { $l = $Matches[1].Trim() }
+    if ($l -match '^https://[^\s]+$') { $url = $l; break }
+}
+if (-not $url) { throw "secret CLOUDEX_WORKER absent ou sans adresse https:// (Settings > Secrets and variables > Actions) : rien n'est publié" }
 $url = $url.TrimEnd('/')
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
