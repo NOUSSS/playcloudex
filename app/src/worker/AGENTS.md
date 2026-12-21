@@ -12,6 +12,9 @@
   Palworld (`udp`) : pas de test possible d'ici, l'appli a fait la sonde UDP du relais ; le nom
   lui-même devient une A vers la box (pas de SRV en Palworld). L'alarme remet le relais quand l'hôte se
   tait. Jamais l'IP de l'hôte dans `/etat` ni `/public/`.
+- Sans VPS (`sansRelais`) : à l'arrêt, le nom est garé sur `ADRESSE_GAREE`, jamais effacé (la zone fait
+  garder une absence 30 min aux box). `/direct/essai` ne se connecte qu'à l'IP qui appelle : sinon le
+  Worker servirait à sonder n'importe qui.
 - `/dns` ne touche qu'aux entrées marquées `[appli:<id>]` dans leur commentaire ; les entrées de
   Survie Lagon sont faites à la main.
 - `morts.json` se met à jour avant chaque ménage, sinon les générations effacées sont perdues. Les

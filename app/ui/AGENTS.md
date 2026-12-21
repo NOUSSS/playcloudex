@@ -6,6 +6,8 @@ Règles visuelles : `DESIGN.md` à la racine (« le tableau à clés »). Essai 
 - Vocabulaire : « Passer la main » / « Prendre la main », jamais « relais » dans les textes
   (`banc-vocabulaire.mjs`).
 - Jeux : leur logo (`app/ui/jeux/`), jamais leur nom écrit à côté (choix de nouss).
+- `app/ui/box/` : logos officiels des opérateurs et de Windows. Un chemin de menus de `BOX` ne
+  s'ajoute que lu dans l'aide de l'opérateur, sinon le seul nom du réglage.
 - Pas d'onglet Joueurs pour Minecraft ni de stats dans l'appli : la page du site les montre dans
   l'iframe `#vueSite` dès qu'elle s'annonce. Page injoignable ou serveur absent du site : l'écran de
   l'appli comme avant.

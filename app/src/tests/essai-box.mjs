@@ -37,6 +37,19 @@ http.createServer((q, r) => {
   q.on("end", () => {
     if (q.url === "/reglage") { remettre(JSON.parse(corps)); return r.end("ok"); }
     if (q.url === "/etat") { r.setHeader("content-type", "application/json"); return r.end(JSON.stringify({ redirections, journal })); }
+    // Le Worker (/direct/essai) : se connecte au port d'ici et vérifie le mot ; réponse en deux morceaux.
+    if (q.url === "/direct/essai") {
+      const d = JSON.parse(corps);
+      const c = net.connect(d.port, "127.0.0.1");
+      let recu = "";
+      c.on("data", (x) => (recu += x));
+      c.on("error", () => {});
+      c.on("close", () => {
+        const texte = JSON.stringify({ ok: true, joignable: !reglage.boxFermee && recu.trim() === d.mot, ip: "82.66.1.2", fai: "orange", note: "é" });
+        r.writeHead(200, { "content-type": "application/json" }); r.write(texte.slice(0, 30)); setTimeout(() => r.end(texte.slice(30)), 30);
+      });
+      return;
+    }
     if (q.url === "/desc.xml") return r.end(desc);
     if (q.url !== "/ctl/IPConn") { r.statusCode = 404; return r.end(); }
     const action = (q.headers.soapaction || "").replace(/"/g, "").split("#")[1];
