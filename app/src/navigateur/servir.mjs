@@ -26,6 +26,11 @@ createServer(async (req, res) => {
       res.writeHead(200, { "content-type": types[".js"] });
       return res.end(await readFile(join(ici, "jeux", "variantes.js")));
     }
+    // Prototype « feuille Gérer » : /?gerer=A|B|C&e=autre (gerer/variantes.js habille la vraie interface).
+    if (chemin === "/gerer/variantes.js" || chemin === "/gerer/logos-plugins.js") {
+      res.writeHead(200, { "content-type": types[".js"] });
+      return res.end(await readFile(join(ici, chemin)));
+    }
     // Pistes de refonte (prototype cliquable, aucun hôte) : /refonte/
     if (chemin === "/refonte" || chemin === "/refonte/") {
       res.writeHead(200, { "content-type": types[".html"] });
@@ -36,7 +41,8 @@ createServer(async (req, res) => {
     let corps = await readFile(fichier);
     if (extname(fichier) === ".html")
       corps = corps.toString("utf8").replace("<head>", '<head>\n<script src="/hote-factice.js"></script>'
-        + (new URL(req.url, "http://x").searchParams.get("jeux") ? '\n<script src="/jeux/variantes.js"></script>' : ""));
+        + (new URL(req.url, "http://x").searchParams.get("jeux") ? '\n<script src="/jeux/variantes.js"></script>' : "")
+        + (new URL(req.url, "http://x").searchParams.get("gerer") ? '\n<script src="/gerer/logos-plugins.js"></script>\n<script src="/gerer/variantes.js"></script>' : ""));
     res.writeHead(200, { "content-type": types[extname(fichier)] || "application/octet-stream" });
     res.end(corps);
   } catch {

@@ -298,6 +298,8 @@
     lienServeur(m) { journal("[Appli] Aperçu : serveur proposé par un lien " + (m.ok ? "accepté." : "refusé.")); },
     code(m) { poster({ type: "codeResultat", ok: false, erreur: "pas dans l'aperçu du navigateur (code « " + m.texte + " »)" }); },
     joueurs(m) { poster({ type: "joueurs", serveur: actuel && actuel.id, erreur: "pas dans l'aperçu du navigateur" }); },
+    // Réglages du serveur (logo, description, vérification des comptes), comme lus dans le monde du cloud.
+    reglages() { poster({ type: "reglages", serveur: actuel && actuel.id, logo: "jeux/minecraft.png", description: "Le serveur des potes", verifComptes: false }); },
     // Onglet Sauvegardes : comme --apercu (générations du cloud, une sauvegarde de ce PC).
     sauvegardes() {
       const t = maintenant(), qui = ["Kenzo92", "Lea481", "Kenzo92", "Lea481"];
