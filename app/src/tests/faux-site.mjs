@@ -69,6 +69,7 @@ export function fauxSite(depot) {
     if (u.pathname === "/api/reperes/droit") return json(res, { reconnu: false });
     if (u.pathname.startsWith("/api/")) { res.writeHead(200, { "content-type": "image/png" }); return res.end(PNG); }
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    if (u.pathname === "/utilitaire") return res.end(fs.readFileSync(depot + "/site/utilitaire.html", "utf8"));
     res.end(page(u.pathname.slice(1)));
   });
   return { serveur, etat, uuid };
