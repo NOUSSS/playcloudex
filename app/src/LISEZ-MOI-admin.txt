@@ -421,6 +421,15 @@ Redéployer le Worker après une modification :
   le jeton limité au DNS de <domaine> et le donne au Worker, une fois
   suffit.)
 
+MCP de Cloudex (agents IA : Claude, ChatGPT, Cursor…), Worker à part
+cloudex-mcp, en lecture seule. Le déployer après survie-gifi :
+    $env:CLOUDFLARE_API_TOKEN = '<jeton>'; app\src\worker\deployer-mcp.ps1
+  (crée une fois le secret POIVRE, à ne jamais changer : toutes les phrases
+  de compte en dépendent.) Chacun trouve sa phrase et l'adresse du
+  connecteur dans l'appli, Mon compte ; l'agent la demande une seule fois.
+  Il lit les serveurs dont l'une des applis du compte a le code ; changer
+  le code d'un serveur coupe l'accès des agents à ce serveur.
+
 Fin de la transition vers les codes : quand toutes les installations ont
 migré (leur serveur est dans leur liste), supprimer le secret CLE du Worker
 (tableau de bord Cloudflare, ou API). L'ancienne clé ne marche alors plus.

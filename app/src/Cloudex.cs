@@ -1667,6 +1667,15 @@ namespace SurvieGifi
                 case "code":
                     AjouterCode(texte);
                     break;
+                case "compte":
+                    OuvrirCompte();
+                    break;
+                case "compteUtiliser":
+                    UtiliserPhrase(texte);
+                    break;
+                case "compteCouper":
+                    CouperAgent(Json.Texte(message, "agent"));
+                    break;
                 case "lienServeur":
                     // Réponse à la question posée après un lien cloudex:// avec un code.
                     var propose = lienEnAttente;
@@ -1936,6 +1945,8 @@ namespace SurvieGifi
                 { "pseudo", moi.Pseudo },
                 // Réglages de l'installation (Instance, Nuage.cs) : nom du site et domaine des adresses de jeu.
                 { "site", Instance.Site }, { "domaine", Instance.Domaine },
+                // Mon compte (phrase de compte du MCP, Compte.cs) : seulement à côté de cloudex-mcp.
+                { "compte", !apercu && Compte.Base != null },
                 { "nuage", new Dictionary<string, object>
                     {
                         { "pret", Connexion.Prete }, { "erreur", erreurNuage },
@@ -2137,6 +2148,115 @@ namespace SurvieGifi
         void ResultatCode(string erreur)
         {
             Poster(new Dictionary<string, object> { { "type", "codeResultat" }, { "ok", erreur == null }, { "erreur", erreur } });
+        }
+
+        // ---------------------------------------------------------------- Mon compte (Compte.cs)
+
+        Task<ReponseNuage> compteTache;   // création ou synchro du compte en cours
+        DateTime prochainCompte;     // prochaine synchro d'office (chaque jour : une appli muette 180 jours ne compte plus)
+        string codesCompte;          // codes rangés dans le compte à la dernière synchro
+
+        static string SignatureCodes()
+        {
+            return string.Join(",", Compte.Codes().Select(c => (string)c).OrderBy(c => c, StringComparer.Ordinal));
+        }
+
+        Dictionary<string, object> CorpsCompte(string phrase)
+        {
+            return new Dictionary<string, object>
+            {
+                { "phrase", phrase }, { "appli", Compte.Appli(moi) }, { "pseudo", moi.Pseudo }, { "codes", Compte.Codes() }
+            };
+        }
+
+        void PosterCompte(Dictionary<string, object> d)
+        {
+            d["type"] = "compte";
+            Poster(d);
+        }
+
+        bool CompteEnCours { get { return compteTache != null && !compteTache.IsCompleted; } }
+
+        // Création (première ouverture) ou synchro du compte avec les serveurs de cette appli ; celle
+        // déjà en cours s'il y en a une. La réponse du Worker : phrase, adresse du MCP, serveurs,
+        // agents, ou erreur.
+        Task<ReponseNuage> RangerCompte()
+        {
+            if (!CompteEnCours) compteTache = RangerCompte(moi.Phrase);
+            return compteTache;
+        }
+
+        async Task<ReponseNuage> RangerCompte(string phrase)
+        {
+            string codes = SignatureCodes();
+            var corps = CorpsCompte(phrase);
+            var r = await Task.Run(() => Compte.Appeler(phrase == null ? "creer" : "synchro", corps));
+            if (r.Ok && phrase == null && moi.Phrase == null)
+            {
+                moi.Phrase = Json.Texte(r.Donnees, "phrase");
+                moi.Enregistrer();
+                Journal("[Appli] Compte Cloudex créé (Mon compte).");
+            }
+            codesCompte = codes;
+            prochainCompte = DateTime.Now + (r.Ok ? TimeSpan.FromDays(1) : TimeSpan.FromMinutes(10));
+            return r;
+        }
+
+        async void SynchroCompte()
+        {
+            if (Compte.Base == null) { prochainCompte = DateTime.Now.AddDays(1); codesCompte = SignatureCodes(); return; }
+            await RangerCompte();
+        }
+
+        // Mon compte s'ouvre : la phrase est créée la première fois (il faut un serveur), puis relue.
+        async void OuvrirCompte()
+        {
+            if (apercu) return;
+            if (Compte.Base == null)
+            {
+                PosterCompte(new Dictionary<string, object> { { "erreur", "Mon compte n’est pas prêt pour cette installation de Cloudex." } });
+                return;
+            }
+            if (moi.Phrase == null && MesServeurs.Liste.Count == 0)
+            {
+                PosterCompte(new Dictionary<string, object> { { "erreur", "Rejoins d’abord un serveur : ton compte se crée avec lui." } });
+                return;
+            }
+            PosterCompte((await RangerCompte()).Donnees);
+        }
+
+        // « J'ai déjà une phrase » : cette appli passe dans ce compte et quitte l'ancien.
+        async void UtiliserPhrase(string texte)
+        {
+            if (apercu || Compte.Base == null || string.IsNullOrWhiteSpace(texte)) return;
+            string ancienne = moi.Phrase;
+            var corps = CorpsCompte(texte.Trim());
+            var r = await Task.Run(() => Compte.Appeler("synchro", corps));
+            if (!r.Ok)
+            {
+                Poster(new Dictionary<string, object> { { "type", "compte" }, { "erreurPhrase", Json.Texte(r.Donnees, "erreur") } });
+                return;
+            }
+            moi.Phrase = Json.Texte(r.Donnees, "phrase");
+            moi.Enregistrer();
+            codesCompte = SignatureCodes();
+            prochainCompte = DateTime.Now.AddDays(1);
+            Journal("[Appli] Cette appli passe dans un autre compte Cloudex (Mon compte).");
+            if (ancienne != null && ancienne != moi.Phrase)
+            {
+                var quitter = new Dictionary<string, object> { { "phrase", ancienne }, { "appli", Compte.Appli(moi) } };
+                ThreadPool.QueueUserWorkItem(_ => Compte.Appeler("quitter", quitter));
+            }
+            r.Donnees["phraseChangee"] = true;
+            PosterCompte(r.Donnees);
+        }
+
+        async void CouperAgent(string agent)
+        {
+            if (apercu || Compte.Base == null || moi.Phrase == null || string.IsNullOrEmpty(agent)) return;
+            var corps = new Dictionary<string, object> { { "phrase", moi.Phrase }, { "agent", agent } };
+            var r = await Task.Run(() => Compte.Appeler("couper", corps));
+            PosterCompte(r.Donnees);
         }
 
         // ---------------------------------------------------------------- création d'un serveur (admin)
@@ -3291,6 +3411,7 @@ namespace SurvieGifi
             if (migration && t >= prochaineMigration) MigrerConnexion();
             if (MesServeurs.Liste.Count > (actuel == null ? 0 : 1) && t >= prochainsAutres) SonderAutres();
             if (t >= prochainSignalAcces) SignalerAuRelais();
+            if (moi.Phrase != null && !CompteEnCours && (t >= prochainCompte || SignatureCodes() != codesCompte)) SynchroCompte();
             if (actuel == null)
             {
                 // Pas encore de serveur : l'appli peut quand même se mettre à jour avec l'ancienne clé.

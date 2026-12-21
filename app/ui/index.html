@@ -189,6 +189,42 @@
   .vue-utilitaire p { position: absolute; inset: 0; display: grid; place-items: center; color: var(--texte-2); }
   #cadre[data-utilitaire] > .vue-utilitaire { display: block; animation: fondu .15s both; }
   #cadre[data-utilitaire] > .app, #cadre[data-utilitaire] > .vue-site { grid-column: 2; grid-row: 1; visibility: hidden; }
+  /* Mon compte (21/12/2026, maquette validée par nouss) : la tête au-dessus du livre ouvre la phrase de
+     compte, les agents IA reliés (MCP de Cloudex, Worker cloudex-mcp) et les serveurs du compte, à la
+     place du serveur, comme l'Utilitaire. */
+  .livre .tete { width: 30px; height: 30px; }
+  #cadre[data-compte] .srv[aria-current] { background: none; }
+  #cadre[data-compte] .srv[aria-current] .logo-jeu { box-shadow: 0 0 0 2px var(--tableau); }
+  .vue-compte { display: none; position: relative; z-index: 1; min-width: 0; min-height: 0; grid-column: 2; grid-row: 1; overflow-y: auto; background: var(--mur); }
+  #cadre[data-compte] > .vue-compte { display: block; animation: fondu .15s both; }
+  #cadre[data-compte] > .app, #cadre[data-compte] > .vue-site { grid-column: 2; grid-row: 1; visibility: hidden; }
+  .compte-tete { display: flex; align-items: center; gap: 12px; padding: 28px 40px; border-bottom: 2px solid var(--filet); }
+  .compte-corps { max-width: 680px; padding: 0 40px 28px; }
+  .compte-bloc { display: flex; flex-direction: column; gap: 12px; padding: 20px 0; border-top: 2px solid var(--filet); }
+  .compte-bloc:first-child { border-top: 0; }
+  .compte-attente { padding: 20px 0; color: var(--texte-2); }
+  .compte-attente.err { color: var(--erreur); }
+  .mots { display: flex; gap: 8px; }
+  .mot { flex: 1; min-width: 0; height: 48px; display: flex; align-items: center; justify-content: center; padding: 0 6px; overflow: hidden;
+    background: var(--puits); border: 2px solid var(--filet); border-radius: var(--r); font-size: var(--t3); white-space: nowrap; user-select: text; }
+  .compte-rang { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .compte-note { font-size: var(--t1); line-height: 16px; font-weight: 400; color: var(--texte-3); }
+  .compte-aide { display: flex; align-items: center; gap: 12px; color: var(--texte-2); }
+  .compte-aide .logos { display: flex; gap: 6px; }
+  .agents { display: flex; flex-direction: column; gap: 8px; }
+  .agent { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--tableau); border: 2px solid var(--filet); border-radius: var(--r); }
+  .agent .qui { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .agent .qui b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .agent .qui small { font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .logo-agent { width: 24px; height: 24px; flex: none; }
+  .logo-agent.petit { width: 20px; height: 20px; }
+  img.logo-agent { border-radius: var(--r); object-fit: contain; }
+  .initiale-agent { width: 24px; height: 24px; flex: none; display: grid; place-items: center; border-radius: var(--r); background: var(--filet); font-weight: 600; }
+  .compte-srv { display: flex; align-items: center; gap: 10px; min-height: 40px; border-bottom: 2px solid var(--filet); }
+  .compte-srv img { width: 20px; height: 20px; image-rendering: pixelated; }
+  #formPhrase { display: flex; flex-direction: column; gap: 12px; }
+  #formPhrase .champ { height: 48px; font-size: var(--t3); }
+  @media (max-width: 1000px) { .compte-tete { padding: 24px; } .compte-corps { padding: 0 24px 24px; } }
   .plus { width: 40px; height: 40px; flex: none; display: grid; place-items: center; padding: 0; border: 2px dashed var(--bord); border-radius: var(--r); background: none; color: var(--texte-2); transition: color .12s, border-color .12s; }
   .plus:hover { color: var(--texte); border-color: var(--texte-2); }
   .point { display: inline-block; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--attente); }
@@ -766,6 +802,7 @@
 <div class="cadre" id="cadre" data-vue="scene">
 <nav class="cote" aria-label="Serveurs">
   <div class="liste" id="listeServeurs"></div>
+  <button class="livre" id="btnCompte" title="Mon compte" aria-label="Mon compte" hidden><svg class="tete" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true"><rect width="8" height="8" fill="#2f1e0e"/><rect y="2" width="8" height="6" fill="#b4846d"/><rect y="2" width="1" height="1" fill="#2f1e0e"/><rect x="7" y="2" width="1" height="1" fill="#2f1e0e"/><rect x="1" y="4" width="2" height="1" fill="#fff"/><rect x="2" y="4" width="1" height="1" fill="#523d89"/><rect x="5" y="4" width="2" height="1" fill="#fff"/><rect x="5" y="4" width="1" height="1" fill="#523d89"/><rect x="3" y="5" width="2" height="1" fill="#945a3f"/><rect x="2" y="6" width="4" height="1" fill="#6a4030"/></svg></button>
   <button class="livre" id="btnUtilitaire" title="Utilitaire" aria-label="Utilitaire"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAAPFBMVEUAAADW1ta3t7fTohbUlhqZmZlbW1ukLCtlSxfFEzmdGzeJISBUPhNSLhBEMxBsFxdEJQphFBQxIQQWEAV8/BcXAAAAAXRSTlMAQObYZgAAAG1JREFUeNp1z0EWgyAMBNA0NA0WwTG5/101Ik9dOLv5ZBbQa8zsWWvOlyxLzREbr6pTbi3kPJ7/0yUx7hIAOy5aiO4Vv5jwIZoShIXI64djhfRlFsMpgGgRgzt1EeZSeh2CskYdAvhKt7j76683mGkGwVjE2/sAAAAASUVORK5CYII=" alt=""></button>
   <button class="plus" id="btnAjouter" title="Ajouter un serveur" aria-label="Ajouter un serveur"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg></button>
   <button class="bouton" id="btnCreer" hidden>Créer un serveur</button>
@@ -885,6 +922,37 @@
 </main>
 
 <section class="vue-site" id="vueSite"></section>
+<section class="vue-compte" id="vueCompte" aria-label="Mon compte">
+  <header class="compte-tete"><svg class="tete" width="30" height="30" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true"><rect width="8" height="8" fill="#2f1e0e"/><rect y="2" width="8" height="6" fill="#b4846d"/><rect y="2" width="1" height="1" fill="#2f1e0e"/><rect x="7" y="2" width="1" height="1" fill="#2f1e0e"/><rect x="1" y="4" width="2" height="1" fill="#fff"/><rect x="2" y="4" width="1" height="1" fill="#523d89"/><rect x="5" y="4" width="2" height="1" fill="#fff"/><rect x="5" y="4" width="1" height="1" fill="#523d89"/><rect x="3" y="5" width="2" height="1" fill="#945a3f"/><rect x="2" y="6" width="4" height="1" fill="#6a4030"/></svg><h1 class="dymo">Mon compte</h1></header>
+  <div class="compte-corps">
+    <p class="compte-attente" id="compteAttente">Chargement du compte…</p>
+    <div id="compteContenu" hidden>
+      <section class="compte-bloc">
+        <h2>Ta phrase de compte</h2>
+        <div class="mots" id="compteMots"></div>
+        <div class="compte-rang" id="phraseActions"><button class="bouton petit" data-copie="comptePhrase" title="Copier la phrase">Copier</button><button class="lien" id="btnAutrePhrase">J’ai déjà une phrase</button><code id="comptePhrase" hidden>—</code></div>
+        <p class="compte-note" id="phraseNote">Garde-la pour toi : elle ouvre tes serveurs depuis n’importe où.</p>
+        <form id="formPhrase" hidden autocomplete="off">
+          <input class="champ" id="champPhrase" maxlength="200" spellcheck="false" placeholder="Les 4 mots de ta phrase" aria-label="Ta phrase de compte">
+          <div class="compte-rang"><button class="bouton principal petit" id="btnUtiliserPhrase">Utiliser cette phrase</button><button type="button" class="bouton petit" id="btnAnnulerPhrase">Annuler</button></div>
+          <p class="aide" id="aidePhrase"></p>
+        </form>
+      </section>
+      <section class="compte-bloc">
+        <h2>Agents</h2>
+        <div class="agents" id="compteAgents"></div>
+        <p class="compte-aide"><span class="logos" id="compteExemples"></span><span>Dans Claude, ChatGPT ou un autre agent : ajoute un connecteur personnalisé avec cette adresse.</span></p>
+        <button class="a-copier" data-copie="compteMcp" title="Copier l’adresse du connecteur"><code id="compteMcp">—</code><span class="indic">Copier</span></button>
+        <p class="compte-note">L’agent te demandera ta phrase, une seule fois. Il lit tes serveurs sans rien y changer.</p>
+      </section>
+      <section class="compte-bloc">
+        <h2>Dans ton compte</h2>
+        <div id="compteServeurs"></div>
+        <p class="compte-note">Tous les serveurs de cette appli, ajoutés tout seuls.</p>
+      </section>
+    </div>
+  </div>
+</section>
 <section class="vue-utilitaire" id="vueUtilitaire"><p id="utilitaireAttente" hidden>Le site ne répond pas. Réessaie dans un moment.</p></section>
 </div>
 
@@ -1989,6 +2057,7 @@
     if (m.site && !window.cloudexOrigineSite) ORIGINE_SITE = "https://" + m.site;
     if (m.domaine && m.domaine !== DOMAINE) { DOMAINE = m.domaine; $("creaDomaine").textContent = "." + DOMAINE; }
     $("btnUtilitaire").hidden = !ORIGINE_SITE;
+    $("btnCompte").hidden = !m.compte;
   }
   const pageDe = (id) => ORIGINE_SITE + "/" + encodeURIComponent(id) + "?appli";
   const adressePage = (e) => pageServeur(e) && pageDe(e.serveur.id);
@@ -2141,6 +2210,7 @@
   function ouvrirUtilitaire(oui) {
     const cadre = $("cadre"), vue = $("vueUtilitaire");
     if (oui === ("utilitaire" in cadre.dataset)) return;
+    if (oui) ouvrirCompte(false);
     $("btnUtilitaire").toggleAttribute("aria-current", oui);
     // Fermé : la clé du serveur affiché redevient inactive comme avant, sans refaire la liste (un clic
     // sur une autre clé est en cours : son bouton doit rester celui de la liste).
@@ -2171,18 +2241,100 @@
     }
   }
   function clesCliquables() {
-    if (!("utilitaire" in $("cadre").dataset)) return;
+    if (!("utilitaire" in $("cadre").dataset) && !("compte" in $("cadre").dataset)) return;
     const b = $("listeServeurs").querySelector(".srv[aria-current]");
     if (b) { b.disabled = false; b.removeAttribute("title"); }
   }
   $("btnUtilitaire").addEventListener("click", () => ouvrirUtilitaire(true));
   $("listeServeurs").addEventListener("click", (ev) => {
     const b = ev.target.closest(".srv");
-    if (!b || !("utilitaire" in $("cadre").dataset)) return;
+    if (!b || (!("utilitaire" in $("cadre").dataset) && !("compte" in $("cadre").dataset))) return;
     // La clé du serveur déjà affiché : retour à lui, sans le rechoisir.
     if (b.hasAttribute("aria-current")) ev.stopPropagation();
     ouvrirUtilitaire(false);
+    ouvrirCompte(false);
   }, true);
+
+  // Mon compte : la phrase de compte (4 mots), les agents IA reliés au MCP de Cloudex et les serveurs
+  // du compte. L'appli (Compte.cs) parle au Worker cloudex-mcp et répond { type: "compte", … } :
+  // phrase, mcp (adresse du connecteur), serveurs, agents, exemples (logos), ou erreur.
+  let compte = null;
+  function ouvrirCompte(oui) {
+    const cadre = $("cadre");
+    if (oui === ("compte" in cadre.dataset)) return;
+    $("btnCompte").toggleAttribute("aria-current", oui);
+    if (!oui) {
+      delete cadre.dataset.compte;
+      const b = $("listeServeurs").querySelector(".srv[aria-current]");
+      if (b) b.disabled = true;
+      return;
+    }
+    ouvrirUtilitaire(false);
+    if (onglet !== "serveur") choisirOnglet("serveur");
+    cadre.dataset.compte = "";
+    clesCliquables();
+    // Relu à chaque ouverture : serveurs ajoutés, agents reliés depuis.
+    envoyer({ action: "compte" });
+  }
+  $("btnCompte").addEventListener("click", () => ouvrirCompte(true));
+  function logoAgent(a, petit) {
+    const c = "logo-agent" + (petit ? " petit" : "");
+    if (a.logo && a.logo.d) return '<svg class="' + c + '" viewBox="0 0 24 24" role="img" aria-label="' + esc(a.nom) + '"><path fill="' + esc(a.logo.couleur) + '" d="' + esc(a.logo.d) + '"/></svg>';
+    if (a.image && /^https:\/\//.test(a.image)) return '<img class="' + c + '" src="' + esc(a.image) + '" alt="" referrerpolicy="no-referrer">';
+    return '<span class="initiale-agent" aria-hidden="true">' + esc((a.nom || "?").slice(0, 1).toUpperCase()) + "</span>";
+  }
+  function recevoirCompte(m) {
+    $("btnUtiliserPhrase").classList.remove("charge");
+    $("btnUtiliserPhrase").disabled = false;
+    if (m.erreurPhrase) { $("aidePhrase").textContent = m.erreurPhrase; $("aidePhrase").className = "aide err"; return; }
+    document.querySelectorAll("#compteAgents .bouton.charge").forEach((b) => { b.classList.remove("charge"); b.disabled = false; });
+    if (m.erreur) {
+      // Le compte déjà affiché reste ; sinon, la raison à la place.
+      $("compteAttente").textContent = m.erreur;
+      $("compteAttente").className = "compte-attente err";
+      $("compteAttente").hidden = !!compte;
+      return;
+    }
+    compte = m;
+    $("compteAttente").hidden = true;
+    $("compteContenu").hidden = false;
+    if (m.phraseChangee) montrerFormPhrase(false);
+    $("compteMots").innerHTML = String(m.phrase || "").split(" ").map((w) => '<span class="mot">' + esc(w) + "</span>").join("");
+    $("comptePhrase").textContent = m.phrase || "—";
+    $("compteMcp").textContent = m.mcp || "—";
+    document.querySelectorAll("#vueCompte [data-copie]").forEach((b) => { b.disabled = $(b.dataset.copie).textContent === "—"; });
+    $("compteExemples").innerHTML = (m.exemples || []).map((a) => logoAgent(a, true)).join("");
+    const nbSrv = (n) => n === 1 ? "1 serveur" : n + " serveurs";
+    $("compteAgents").innerHTML = (m.agents || []).map((a) => '<div class="agent">' + logoAgent(a) + '<div class="qui"><b>' + esc(a.nom) + "</b><small>"
+      + esc((a.domaine && a.domaine !== a.nom ? a.domaine + " · " : "") + "relié " + quand(a.relie) + " · lit " + nbSrv(a.serveurs || 0)) + "</small></div>"
+      + '<button class="bouton petit" data-agent="' + esc(a.id) + '" title="Couper ' + esc(a.nom) + ' : il ne lira plus rien">Couper</button></div>').join("");
+    $("compteServeurs").innerHTML = (m.serveurs || []).length
+      ? m.serveurs.map((s) => '<div class="compte-srv"><img src="jeux/' + jeuConnu(s.jeu) + '.png" alt="' + esc(JEUX[jeuConnu(s.jeu)]) + '"><span>' + esc(s.nom) + "</span></div>").join("")
+      : '<p class="compte-note">Aucun serveur pour l’instant.</p>';
+  }
+  $("compteAgents").addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-agent]");
+    if (!b || b.disabled) return;
+    b.classList.add("charge"); b.disabled = true;
+    envoyer({ action: "compteCouper", agent: b.dataset.agent });
+  });
+  function montrerFormPhrase(oui) {
+    $("formPhrase").hidden = !oui;
+    $("compteMots").hidden = $("phraseActions").hidden = $("phraseNote").hidden = oui;
+    $("champPhrase").value = "";
+    $("aidePhrase").textContent = "";
+    if (oui) $("champPhrase").focus();
+  }
+  $("btnAutrePhrase").addEventListener("click", () => montrerFormPhrase(true));
+  $("btnAnnulerPhrase").addEventListener("click", () => montrerFormPhrase(false));
+  $("formPhrase").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const p = $("champPhrase").value.trim();
+    if (p.split(/[^\p{L}]+/u).filter(Boolean).length !== 4) { $("aidePhrase").textContent = "Il faut les 4 mots de ta phrase."; $("aidePhrase").className = "aide err"; return; }
+    $("aidePhrase").textContent = "";
+    $("btnUtiliserPhrase").classList.add("charge"); $("btnUtiliserPhrase").disabled = true;
+    envoyer({ action: "compteUtiliser", texte: p });
+  });
   window.addEventListener("message", (ev) => {
     if (ev.origin !== ORIGINE_SITE || !utilitaire.f || ev.source !== utilitaire.f.contentWindow) return;
     if (ev.data && ev.data.cloudex === "utilitaire") { $("vueUtilitaire").classList.add("prete"); $("utilitaireAttente").hidden = true; }
@@ -4339,6 +4491,7 @@
       else if (m.type === "codeResultat") resultatCode(m);
       else if (m.type === "lienServeur") modalLienServeur(m);
       else if (m.type === "joueurs") recevoirJoueurs(m);
+      else if (m.type === "compte") recevoirCompte(m);
       else if (m.type === "palsJoueurs") { palsJoueurs = m; appliquer(etat); }
       else if (m.type === "sauvegardes") recevoirSauvegardes(m);
       else if (m.type === "retour") retourFait(m);
