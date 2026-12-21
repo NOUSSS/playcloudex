@@ -117,6 +117,7 @@ const chunk = (avecCoffre) => ({
   block_entities: avecCoffre ? [
     { id: "minecraft:chest", x: 1, y: 65, z: 1, Items: [{ Slot: B(0), id: "minecraft:string", count: 12 }, { Slot: B(1), id: "minecraft:diamond_pickaxe", count: 1, components: { "minecraft:enchantments": { "minecraft:efficiency": 5 } } }] },
     { id: "minecraft:hopper", x: 2, y: 64, z: 2, Items: [], TransferCooldown: 0 },
+    { id: "minecraft:mob_spawner", x: 6, y: 20, z: 6, SpawnData: { entity: { id: "minecraft:spider" } }, Delay: 20 },
   ] : [],
 });
 const entites = { DataVersion: 4440, Position: [0, 0], Entities: [
@@ -133,10 +134,14 @@ const joueurNbt = (x) => ({
 });
 const stats = (n) => ({ stats: { "minecraft:custom": { "minecraft:play_time": 72000 * n, "minecraft:deaths": 2 }, "minecraft:mined": { "minecraft:stone": 100 * n } }, DataVersion: 4440 });
 const avecRegions = (gen) => ({
-  "server.properties": fichier("principal", "motd=Survie\nrcon.password=hunter2-tres-secret\nserver-ip=82.66.1.23\nmax-players=10\n"),
+  "server.properties": fichier("principal", "motd=Survie\nrcon.password=hunter2-tres-secret\nserver-ip=82.66.1.23\nmanagement-server-secret=\nmax-players=10\n"),
   "usercache.json": fichier("principal", [{ uuid: NOUSS, name: "Kenzo92" }, { uuid: MASQUE, name: "DoubleCache" }]),
   "banned-players.json": fichier("principal", []),
   "world/level.dat": fichier("principal", gzipSync(nbt({ Data: { LevelName: "world", DataVersion: 4440, Version: { Name: "26.1", Id: 4440 }, DayTime: L(30000 + gen), Time: L(123456) } }))),
+  // Rangement 26.3 : règles de jeu par dimension, cartes à part.
+  "world/dimensions/minecraft/overworld/data/minecraft/game_rules.dat": fichier("principal", gzipSync(nbt({ DataVersion: 4440, data: { "minecraft:spawn_mobs": B(0), "minecraft:advance_time": B(1) } }))),
+  "world/dimensions/minecraft/the_nether/data/minecraft/game_rules.dat": fichier("principal", gzipSync(nbt({ DataVersion: 4440, data: { "minecraft:nether_seule": B(1) } }))),
+  "world/data/minecraft/maps/0.dat": fichier("principal", gzipSync(nbt({ DataVersion: 4440, data: { xCenter: 0, zCenter: 0 } }))),
   "world/dimensions/minecraft/overworld/region/r.0.0.mca": fichier("principal", region({ "0,0": chunk(gen === 2) }, Math.floor((gen === 2 ? date2 : date1) / 1000))),
   "world/dimensions/minecraft/overworld/entities/r.0.0.mca": fichier("principal", region({ "0,0": entites }, Math.floor(date1 / 1000))),
   "world/dimensions/minecraft/overworld/poi/r.0.0.mca": fichier("principal", region({ "0,0": poi }, Math.floor(date1 / 1000))),
@@ -352,7 +357,8 @@ verifie("serveur décoché à la connexion : refusé", t.erreur && /inconnu de c
 t = await outil("etat_serveur", { serveur: "autre" });
 verifie("serveur d'un code que le compte n'a pas : refusé", t.erreur, t.texte);
 t = await outil("monde", { serveur: "survie lagon" });
-verifie("monde : version, jour, server.properties sans secret ni IP", !t.erreur && /Minecraft 26\.1/.test(t.texte) && /max-players=10/.test(t.texte) && !/hunter2/.test(t.texte) && !/82\.66\.1\.23/.test(t.texte), t.texte);
+verifie("monde : règles de jeu de l'overworld (rangement 26.3), cartes comptées sans être lues", /game_rules\.dat : [^\n]*spawn_mobs/.test(t.texte) && !/nether_seule/.test(t.texte) && /Cartes \(objets carte\) : 1/.test(t.texte) && !/maps\/0\.dat :/.test(t.texte), t.texte);
+verifie("monde : version, jour, server.properties sans secret ni IP (secret vide : ligne suivante gardée)", !t.erreur && /Minecraft 26\.1/.test(t.texte) && /management-server-secret=\nmax-players=10/.test(t.texte) && !/hunter2/.test(t.texte) && !/82\.66\.1\.23/.test(t.texte), t.texte);
 t = await outil("joueurs");
 verifie("joueurs : Kenzo92 en ligne, compte masqué absent", !t.erreur && /Kenzo92 · EN LIGNE/.test(t.texte) && !/DoubleCache/.test(t.texte) && !t.texte.includes(MASQUE), t.texte);
 t = await outil("joueur", { joueur: "kenzo92" });
@@ -379,6 +385,8 @@ t = await outil("entites", { x: 0, z: 0, rayon: 16 });
 verifie("entites : villageois (métier, lit), araignée de générateur", !t.erreur && /farmer niveau 2/.test(t.texte) && /lit 1 65 4/.test(t.texte) && /apparu : spawner/.test(t.texte), t.texte);
 t = await outil("chercher", { quoi: "bloc", id: "hopper", x: 0, z: 0, rayon: 32 });
 verifie("chercher bloc", !t.erreur && /2 64 2 hopper/.test(t.texte), t.texte);
+t = await outil("chercher", { quoi: "entite_bloc", id: "spawner", x: 0, z: 0, rayon: 32 });
+verifie("chercher entite_bloc « spawner » : trouve les mob_spawner", !t.erreur && /mob_spawner \(6 20 6\)/.test(t.texte) && /spider/.test(t.texte), t.texte);
 t = await outil("chercher", { quoi: "bloc", id: "*", x: 0, z: 0, rayon: 32, max: 3 });
 verifie("chercher bloc * : le compte de tout, seuls les 3 plus proches écrits", !t.erreur && /résultats pour « \* » \(bloc\), les 3 plus proches/.test(t.texte) && t.texte.split("\n").filter((x) => x.startsWith("- ")).length === 3, t.texte);
 t = await outil("chercher", { quoi: "objet", id: "string", x: 0, z: 0, rayon: 32 });

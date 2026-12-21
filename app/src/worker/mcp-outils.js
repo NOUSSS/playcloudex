@@ -478,7 +478,7 @@ export function nettoyer(texte) {
     return m[1] + m[2] + m[3] + "(caché)";
   }).join("\n");
   t = t.replace(/("[\w.-]*(?:pass|secret|token|apikey|api_key|private_key|webhook)[\w.-]*"\s*:\s*)"(?:[^"\\]|\\.)*"/gi, '$1"(caché)"');
-  t = t.replace(/\b(\w*(?:Password|Token|Secret)\w*)\s*=\s*(?!"?\(caché\))("[^"]+"|[^,)\s"]+)/gi, '$1="(caché)"');
+  t = t.replace(/\b(\w*(?:Password|Token|Secret)\w*)[ \t]*=[ \t]*(?!"?\(caché\))("[^"\n]+"|[^,)\s"]+)/gi, '$1="(caché)"');
   // Une IP en fin de phrase (suivie d'un point) aussi ; pas un morceau d'une suite plus longue.
   t = t.replace(/(?<![\d.])((?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?!\d|\.\d)/g, (ip) => (/^(0\.0\.0\.0|127\.)/.test(ip) ? ip : "(IP cachée)"));
   t = t.replace(/(?<![\w:])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?![\w:])/gi, (ip) => ((ip.includes("::") && ip.length > 3) || (ip.match(/:/g) || []).length >= 5 ? (ip === "::1" ? ip : "(IP cachée)") : ip));
@@ -620,10 +620,19 @@ outil({
     }
     l.push("level.dat (Data) : " + jsonCompact(nbtEnJson(Object.fromEntries(Object.entries(d).filter(([k]) => k !== "Player" && k !== "DragonFight" && k !== "CustomBossEvents"))), 15000));
     if (d.DragonFight) l.push("Dragon : " + jsonCompact(nbtEnJson(d.DragonFight), 1500));
-    // 26.x : règles, météo, bordure, horloges et génération sont rangées à part.
-    for (const c of Object.keys(w.fichiers).filter((x) => x.startsWith(monde + "/data/minecraft/") && /\.dat$/.test(x) && !/(map_|raids|scoreboard|random_sequences|chunks|command_storage)/.test(x)).sort()) {
-      try { l.push(c.slice(monde.length + 1) + " : " + jsonCompact(nbtEnJson(await nbtFichier(await octetsObjet(ctx.env, srv.id, w.fichiers[c].h))), 6000)); } catch (e) {}
-    }
+    // 26.x : règles de jeu, météo, bordure, génération (graine) dans les données de chaque dimension
+    // (celles de l'overworld valent pour le monde ; de l'End, seulement le combat du dragon) ; avant,
+    // dans data/ ou level.dat. Les cartes (objets) sont seulement comptées.
+    const dossiers = ["/data/minecraft/", "/dimensions/minecraft/overworld/data/minecraft/", "/dimensions/minecraft/the_end/data/minecraft/"].map((d) => monde + d);
+    const lus = Object.keys(w.fichiers).filter((x) => {
+      const d = dossiers.find((p) => x.startsWith(p));
+      if (!d || x.slice(d.length).includes("/") || !/\.dat$/.test(x) || /(map_|raids|scoreboard|random_sequences|chunks|chunk_tickets|command_storage|scheduled_events)/.test(x)) return false;
+      return !x.includes("/the_end/") || /ender_dragon_fight/.test(x);
+    }).sort();
+    const donnees = await parallele(lus, 6, async (c) => { try { return c.slice(monde.length + 1) + " : " + jsonCompact(nbtEnJson(await nbtFichier(await octetsObjet(ctx.env, srv.id, w.fichiers[c].h))), 6000); } catch (e) { return null; } });
+    l.push(...donnees.filter(Boolean));
+    const cartes = Object.keys(w.fichiers).filter((x) => x.startsWith(monde + "/data/minecraft/maps/") && /\/\d+\.dat$/.test(x)).length;
+    if (cartes) l.push("Cartes (objets carte) : " + cartes + " (outil fichier pour l'une d'elles)");
     const props = await texteDe("server.properties");
     if (props) l.push("", "server.properties :", props.split("\n").filter((x) => x && !x.startsWith("#")).join("\n"));
     const jars = Object.entries(w.fichiers).filter(([c]) => /^plugins\/[^/]+\.jar$/i.test(c)).map(([c, f]) => c.slice(8) + (Number.isFinite(f.t) ? " (" + taille(f.t) + ")" : ""));
@@ -911,7 +920,8 @@ outil({
       });
     } else if (a.quoi === "entite_bloc") {
       lus = await parChunk(ctx, srv, w, dim, "region", b, (cx, cz, nbt) => {
-        for (const be of Array.isArray(nbt.block_entities) ? nbt.block_entities : []) if (be && motif.test(court(be.id)) && dans(b, be.x, be.y, be.z)) garder({ d: dist(be.x, be.z), t: entiteBlocTexte(be) });
+        // Le générateur est « spawner » comme bloc mais « mob_spawner » comme entité de bloc : les deux valent.
+        for (const be of Array.isArray(nbt.block_entities) ? nbt.block_entities : []) if (be && (motif.test(court(be.id)) || (court(be.id) === "mob_spawner" && motif.test("spawner"))) && dans(b, be.x, be.y, be.z)) garder({ d: dist(be.x, be.z), t: entiteBlocTexte(be) });
       });
     } else if (a.quoi === "entite") {
       lus = await parChunk(ctx, srv, w, dim, "entities", b, (cx, cz, nbt) => {
@@ -1016,7 +1026,7 @@ outil({
       if (!periodes.size) l.push("- personne");
       for (const [u, p] of periodes) l.push("- " + (noms.get(u) || u) + " : " + p.map(([d, f]) => heure(d).slice(5, 16) + " à " + heure(f).slice(11, 16)).join(", "));
     }
-    l.push("", "Générations de la période (numéro, heure, hôte, taille du manifeste) :");
+    l.push("", "Générations de la période (numéro, heure, hôte) :");
     const montrer = gens.length > 120 ? gens.filter((g, i) => i % Math.ceil(gens.length / 120) === 0 || i === gens.length - 1) : gens;
     l.push(montrer.map((g) => g.n + " " + heure(g.date).slice(5, 16) + " " + (g.par || "?")).join(" | "));
     if (montrer.length < gens.length) l.push("(une sur " + Math.ceil(gens.length / 120) + " montrée)");
