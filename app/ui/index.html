@@ -240,7 +240,6 @@
   .outils { position: absolute; z-index: 2; top: 16px; right: 16px; display: flex; align-items: center; gap: 16px; }
   .gerer { position: relative; }
   .gerer .ico { width: 16px; height: 16px; }
-  .gerer .point { position: absolute; top: -5px; right: -5px; width: 12px; height: 12px; border: 2px solid var(--mur); }
   /* Tout en un (13/12/2026, choix de nouss) : la page publique du serveur (site cloudex-site, ?appli)
      prend la place de l'écran du serveur, rail compris à gauche, et porte elle-même l'état, les
      boutons, les bandeaux et la console, qu'elle reçoit de l'appli (miroirPage). L'écran de l'appli
@@ -813,7 +812,7 @@
 <main class="app" id="app">
   <div class="outils">
     <button id="btnPageServeur" class="lien mc-seul" hidden>Page du serveur<svg class="fleche" aria-hidden="true"><use href="#i-sortie"/></svg></button>
-    <button id="btnGerer" class="bouton petit gerer"><svg class="ico" aria-hidden="true"><use href="#i-reglages"/></svg><span id="titreGerer">Gérer</span><span class="point" id="pointGerer" hidden></span></button>
+    <button id="btnGerer" class="bouton petit gerer"><svg class="ico" aria-hidden="true"><use href="#i-reglages"/></svg><span id="titreGerer">Gérer</span></button>
   </div>
 
   <header class="top">
@@ -967,7 +966,7 @@
       <button class="onglet mc-seul" id="ongletSauvegardes" role="tab" aria-selected="false">Sauvegardes</button>
       <button class="onglet mc-seul pas-pal" id="ongletAcces" role="tab" aria-selected="false">Qui peut entrer</button>
       <button class="onglet sotf-seul" id="ongletJoueurs" role="tab" aria-selected="false" title="Inventaire et état du personnage de chaque joueur">Joueurs</button>
-      <button class="onglet" id="ongletReglages" role="tab" aria-selected="false">Réglages<span class="point" id="pointReglages" hidden></span></button>
+      <button class="onglet" id="ongletReglages" role="tab" aria-selected="false">Réglages</button>
     </nav>
     <button class="bouton petit" id="btnFermerFeuille">Fermer</button>
   </header>
@@ -1308,8 +1307,8 @@
   // Un autre héberge et veut arrêter : « Prendre la main » devient l'action de la scène.
   const passageOffert = (e) => !!(e.passage && !e.passage.moi && !e.passage.candidat && !e.relais && e.mode === "autre" && e.hebergeur && !estSotf(e));
 
-  // Plugins en retard (Geyser suit chaque version de Bedrock) : une rangée des réglages et un point
-  // sur « Gérer ». On peut les mettre à jour tout de suite quand personne n'héberge ; sinon ils le
+  // Plugins en retard (Geyser suit chaque version de Bedrock) : une rangée des réglages, sans point
+  // sur « Gérer » (il faisait croire à une chose à faire, alors qu'ils se mettent à jour tout seuls). On peut les mettre à jour tout de suite quand personne n'héberge ; sinon ils le
   // seront au prochain démarrage.
   function afficherPlugins(e, enRetard) {
     $("rangPlugins").hidden = !enRetard;
@@ -1560,7 +1559,6 @@
     $("titreConsole").textContent = sotf ? "Journal" : "Console";
     $("titreJoueurs").textContent = "En ligne · " + joueurs.length;
     const plugins = !sotf && !!(e.plugins && e.plugins.length && n.pret && !e.codeRefuse);
-    $("pointGerer").hidden = $("pointReglages").hidden = !plugins;
     afficherPlugins(e, plugins);
     document.querySelector('[data-ouvrir="serveur"]').lastChild.textContent = sotf ? "Dossier de la partie" : "Dossier du serveur";
     afficherEtapesSotf(e);
@@ -2176,7 +2174,7 @@
       etat: $("etatTexte").textContent + ($("blocDuree").hidden ? "" : $("blocDuree").textContent),
       detail: $("detail").textContent, teinte: e.mode === "moi" ? "moi" : e.mode === "autre" ? "autre" : "libre",
       boutons: ["btnLancerJeu", "btnPasser", "btnPrincipal"].filter((id) => visible($(id))).map(bouton),
-      gerer: { cible: "btnGerer", texte: $("titreGerer").textContent, point: !$("pointGerer").hidden },
+      gerer: { cible: "btnGerer", texte: $("titreGerer").textContent },
       bandeaux: [...$("bandeaux").querySelectorAll(".alerte")].map((a, i) => ({
         texte: a.querySelector("p").textContent, gras: (a.querySelector("p b") || {}).textContent || "",
         sorte: a.classList.contains("demande") ? "demande" : a.classList.contains("ok") ? "ok" : a.classList.contains("info") ? "info" : a.classList.contains("bloque") ? "bloque" : "",
@@ -3612,7 +3610,7 @@
       envoyer({ action: "joueurs" });
     }
   }
-  $("btnGerer").addEventListener("click", () => choisirOnglet(estSotf(etat) || !$("pointGerer").hidden ? "reglages" : "sauvegardes"));
+  $("btnGerer").addEventListener("click", () => choisirOnglet(estSotf(etat) ? "reglages" : "sauvegardes"));
   $("btnFermerFeuille").addEventListener("click", () => choisirOnglet("serveur"));
   $("ongletJoueurs").addEventListener("click", () => choisirOnglet("joueurs"));
   $("ongletSauvegardes").addEventListener("click", () => choisirOnglet("sauvegardes"));
