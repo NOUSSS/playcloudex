@@ -1,0 +1,46 @@
+# Publie l'appli chez tous les joueurs (comme « compiler.ps1 -Publier ») sans le PC de l'admin :
+# à chaque fusion sur main qui touche l'appli, ou à la main (Actions > Publier l'appli > Run workflow).
+# Secret à poser une fois : CLOUDEX_CLE_ADMIN (contenu de app\src\cle-admin.txt).
+name: Publier l'appli
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/src/*.cs"
+      - "app/src/compiler.ps1"
+      - "app/src/publier-ci.ps1"
+      - "app/src/icone.ico"
+      - "app/src/plugin/Cloudex.jar"
+      - "app/ui/**"
+      - "LISEZ-MOI.txt"
+  workflow_dispatch:
+
+# Une publication à la fois, jamais coupée en route par la suivante.
+concurrency:
+  group: publier-appli
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publier:
+    # Lancé à la main sur une autre branche : rien n'est publié.
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      # Les fichiers publiés gardent leurs fins de ligne du dépôt, comme sur le PC de l'admin
+      # (sinon git les passe en CRLF et toute l'interface repartirait chez chaque joueur).
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - name: Compiler et publier
+        shell: powershell
+        env:
+          CLOUDEX_CLE_ADMIN: ${{ secrets.CLOUDEX_CLE_ADMIN }}
+        run: .\app\src\publier-ci.ps1
+      - name: Journal de l'appli
+        if: always()
+        shell: powershell
+        run: if (Test-Path app\journal-appli.txt) { Get-Content app\journal-appli.txt -Encoding UTF8 }

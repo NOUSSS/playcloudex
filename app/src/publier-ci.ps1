@@ -1,0 +1,75 @@
+﻿# Publication de l'appli sans le PC de l'admin : lancé par .github/workflows/publier-appli.yml sur
+# un runner Windows (dépôt tout juste cloné, rien d'autre). Le dépôt n'a ni app\bin, ni Java, ni
+# playit : on les reprend tels quels de la version en ligne (mêmes octets, donc rien à renvoyer),
+# puis compiler.ps1 -Publier compile l'exe et publie comme sur le PC de l'admin.
+#   CLOUDEX_CLE_ADMIN : clé d'admin (secret GitHub), écrite le temps du job dans app\src\cle-admin.txt.
+#   CLOUDEX_WORKER    : adresse du Worker (survie-gifi par défaut).
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$ici = Split-Path -Parent $MyInvocation.MyCommand.Path
+$racine = (Resolve-Path (Join-Path $ici '..\..')).Path
+$admin = $env:CLOUDEX_CLE_ADMIN
+if (-not $admin) { throw "secret CLOUDEX_CLE_ADMIN absent (Settings > Secrets and variables > Actions) : rien n'est publié" }
+$url = $env:CLOUDEX_WORKER
+if (-not $url) { $url = 'https://survie-gifi.exemple.workers.dev' }
+$url = $url.TrimEnd('/')
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+$app = Join-Path $racine 'app'
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+[IO.File]::WriteAllText((Join-Path $app 'connexion.txt'), "url=$url`r`n", $utf8)
+[IO.File]::WriteAllText((Join-Path $ici 'cle-admin.txt'), $admin.Trim(), $utf8)
+
+function Client {
+    $c = New-Object System.Net.WebClient
+    $c.Headers['X-Admin'] = $admin.Trim()
+    $c.Headers['X-Salon'] = 'appli'
+    $c.Encoding = [Text.Encoding]::UTF8
+    return $c
+}
+
+# Ce que le dépôt n'a pas (même filtre que MajAppli.FichierInclus, côté app\bin, app\java, app\playit).
+function Repris([string]$chemin) {
+    $c = $chemin.ToLowerInvariant()
+    return $c.StartsWith('app/bin/') -or $c.StartsWith('app/java/') -or $c -eq 'app/playit/playitd.exe' -or $c -eq 'app/playit/rathole.exe'
+}
+
+$enLigne = (Client).DownloadString("$url/appli") | ConvertFrom-Json
+if (-not $enLigne.version) { throw "le cloud ne donne pas la version en ligne : rien n'est publié" }
+$fichiers = @($enLigne.fichiers.PSObject.Properties | Where-Object { Repris $_.Name })
+Write-Host ("Version en ligne : " + $enLigne.version + ", " + $fichiers.Count + " fichiers repris (bin, Java, playit).")
+if ($fichiers.Count -eq 0) { throw "la version en ligne n'a ni app/bin ni Java : rien n'est publié" }
+
+$sha = [Security.Cryptography.SHA256]::Create()
+foreach ($f in $fichiers) {
+    $relatif = $f.Name
+    if ($relatif -match '(^|/)\.\.(/|$)|[:\\]') { throw "chemin refusé dans le manifeste : $relatif" }
+    $hash = $f.Value.h
+    $destination = Join-Path $racine ($relatif -replace '/', '\')
+    [IO.Directory]::CreateDirectory((Split-Path -Parent $destination)) | Out-Null
+    $essai = 0
+    while ($true) {
+        try {
+            $gz = (Client).DownloadData("$url/objet/$hash")
+            $entree = New-Object IO.MemoryStream(, $gz)
+            $flux = New-Object IO.Compression.GZipStream($entree, [IO.Compression.CompressionMode]::Decompress)
+            $sortie = New-Object IO.MemoryStream
+            $flux.CopyTo($sortie)
+            $flux.Dispose()
+            $octets = $sortie.ToArray()
+            $obtenu = -join ($sha.ComputeHash($octets) | ForEach-Object { $_.ToString('x2') })
+            if ($obtenu -ne $hash) { throw "fichier abîmé : $relatif" }
+            [IO.File]::WriteAllBytes($destination, $octets)
+            break
+        }
+        catch {
+            $essai++
+            if ($essai -ge 4) { throw }
+            Start-Sleep -Seconds (2 * $essai)
+        }
+    }
+}
+Write-Host "Fichiers repris de la version en ligne."
+
+& (Join-Path $ici 'compiler.ps1') -Publier
+exit $LASTEXITCODE

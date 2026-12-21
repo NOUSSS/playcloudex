@@ -2,6 +2,7 @@
 # Java, playit, exe compilé, zip, état propre à ce PC) est ignoré.
 /*
 !/.gitignore
+!/.github/
 !/CLAUDE.md
 !/AGENTS.md
 !/.claude/
