@@ -26,18 +26,20 @@ COMMENT ÇA MARCHE
   a déjà été vu en jeu sur ce serveur (et que personne n'héberge), elle
   s'affiche dans l'appli de chacun (« Machin veut jouer »). Ces deux routes
   sont sans clé : elles n'en disent pas plus que le relais lui-même.
-- Qui peut entrer : avant de passer une connexion Java au serveur,
-  l'aiguilleur demande au Worker (/relais/entree) si ce pseudo entre depuis
-  cette IP. Oui si une appli Cloudex avec le code s'y est signalée ces
-  7 jours (elle le fait toute seule toutes les 5 min), ou si ce pseudo est
-  déjà entré depuis là. Sinon le joueur lit « Demande envoyée » et chacun
-  voit Accepter / Refuser en haut de la page du serveur. La liste est dans
-  « Gérer le serveur » (Retirer, ou Accepter un refusé). Les joueurs
-  Bedrock passent par Warden : l'appli qui héberge expulse ceux qui ne
-  sont pas sur la liste et leur demande arrive de la même façon. Au
-  premier appel, la liste part de ceux qui ont déjà joué (usercache.json),
-  sans les bannis (banned-players.json). Worker injoignable : seul un
-  pseudo déjà entré depuis la même IP ces 7 jours passe.
+- Qui peut entrer (sans demande depuis le 21/12/2026) : avant de passer
+  une connexion Java au serveur, l'aiguilleur (ou le plugin Cloudex en
+  connexion directe) demande au Worker si ce pseudo entre depuis cette IP.
+  Un pseudo jamais vu entre tout seul (3 nouveaux par IP et par jour) et
+  se lie à cette IP. Un pseudo déjà connu n'entre que depuis une IP où il
+  a déjà joué, ou où une appli Cloudex avec le code s'est signalée ces
+  7 jours : sinon « Ce pseudo est déjà pris » (serveurs crack : personne
+  ne prend le perso d'un pote). Robots (IP nue, balayage des ports) :
+  refusés. La liste est dans « Gérer le serveur » : Retirer met le joueur
+  et ses IP dehors, Accepter l'y reprend. Les joueurs Bedrock (Warden)
+  sont notés par l'appli qui héberge ; un refusé est expulsé. Au premier
+  appel, la liste part de ceux qui ont déjà joué (usercache.json), sans
+  les bannis (banned-players.json). Worker injoignable : seul un pseudo
+  déjà entré depuis la même IP ces 7 jours passe.
 - Codes d'accès : chaque serveur a un code (XXXX-XXXX-XXXX), tiré au hasard
   par le Worker. Le code ouvre ce serveur-là et rien d'autre (plus la
   lecture des mises à jour de l'appli). Le joueur le tape une fois ; l'appli

@@ -69,6 +69,7 @@ const ACCES_JETON = 2 * 60 * 1000;           // jeton de l'appli pour se signale
 const ACCES_IPS = 8;                         // connexions gardées par joueur
 const ACCES_DEMANDES_MAX = 20;
 const ACCES_JOUEURS_MAX = 300;
+const ACCES_NOUVEAUX_PAR_IP = 3;             // nouveaux pseudos qui entrent seuls depuis une même IP, par jour
 // Java : lettres, chiffres, « _ » ; Bedrock (Floodgate) : le même, précédé d'un point.
 const PSEUDO_ACCES = /^\.?[A-Za-z0-9_]{1,16}$/;
 // Le VPS du relais, seul à pouvoir appeler /relais/entree et /relais/ici (en plus de registre.relais.hote).
@@ -977,7 +978,8 @@ async function mesServeurs(env, registre, ip) {
 // Une appli avec le code vue sur cette connexion, ou un joueur accepté depuis là.
 function connexionReconnue(a, ipVisiteur) {
   const ip = prefixeIp(ipVisiteur);
-  const connues = [...Object.keys(a.applis), ...Object.values(a.joueurs).flatMap((j) => Object.keys(j.ips || {}))];
+  // Un joueur entré tout seul (par : null) n'ouvre rien sur le site : n'importe qui peut taper l'adresse.
+  const connues = [...Object.keys(a.applis), ...Object.values(a.joueurs).filter((j) => j.par != null).flatMap((j) => Object.keys(j.ips || {}))];
   return !!ip && connues.some((x) => prefixeIp(x) === ip);
 }
 
@@ -2997,7 +2999,14 @@ export class Coordinateur {
     if (j && j.ips && j.ips[ip]) { j.ips[ip] = t; return { entre: true }; }
     if (j) return { entre: false, raison: "pris" };
     if (a.ipsRefusees[ip]) return { entre: false, raison: "refuse" };
-    if (sansDemande || Object.keys(a.joueurs).length >= ACCES_JOUEURS_MAX) return { entre: false, raison: "adresse" };
+    if (sansDemande) return { entre: false, raison: "adresse" };
+    // Un robot qui tape la bonne adresse ne remplit pas la liste : 3 nouveaux pseudos par IP et par jour.
+    a.nouveaux = a.nouveaux || {};
+    for (const [x, q] of Object.entries(a.nouveaux)) if (t - q.depuis > ACCES_DEMANDE) delete a.nouveaux[x];
+    const n = propre(a.nouveaux, ip) || { depuis: t, nb: 0 };
+    if (n.nb >= ACCES_NOUVEAUX_PAR_IP || Object.keys(a.joueurs).length >= ACCES_JOUEURS_MAX) return { entre: false, raison: "plein" };
+    n.nb++;
+    a.nouveaux[ip] = n;
     return accepter(null);
   }
 
@@ -3212,6 +3221,8 @@ export class Coordinateur {
           if (d && d.ip) { j.ips[d.ip] = t; delete a.ipsRefusees[d.ip]; }
           const r = refuse;
           if (r && r.ip) delete a.ipsRefusees[r.ip];
+          // Joueur retiré puis repris : ses connexions lui reviennent.
+          if (r && r.ips) for (const ip of Object.keys(r.ips)) { j.ips[ip] = r.ips[ip]; delete a.ipsRefusees[ip]; }
           delete a.demandes[cle];
           delete a.refuses[cle];
         } else if (corps.decision === "refuser") {
@@ -3221,8 +3232,14 @@ export class Coordinateur {
           // Un joueur connu qui se connecte d'ailleurs : « Non » ne le retire pas de la liste.
           if (d && d.sorte === "endroit") delete a.refuses[cle];
         } else if (corps.decision === "retirer") {
+          // Sans demande à accepter, un joueur retiré rentrerait tout seul : il passe dans les refusés
+          // (« Accepter » l'y reprend), et ses connexions aussi, sauf celles d'un autre joueur.
+          if (connu) {
+            a.refuses[cle] = { pseudo: connu.pseudo, par, quand: t, ip: null, ips: { ...(connu.ips || {}) } };
+            for (const ip of Object.keys(connu.ips || {}))
+              if (!Object.entries(a.joueurs).some(([k, j]) => k !== cle && j.ips && j.ips[ip])) a.ipsRefusees[ip] = t;
+          } else delete a.refuses[cle];
           delete a.joueurs[cle];
-          delete a.refuses[cle];
         } else return json({ ok: false, erreur: "decision" }, 400);
         await this.sauver();
         return json({ ok: true, ...this.vue(s) });

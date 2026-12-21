@@ -132,7 +132,19 @@ r = await appel("/etat");
 verifie("et il est ajouté à la liste (par appli)", r.j.acces.joueurs.some(j => j.pseudo === "NouveauPote" && j.appli), r.j.acces.joueurs);
 // Refus
 r = await appel("/acces/decider", { pseudo: "NouveauPote", decision: "retirer" });
-verifie("retirer", !r.j.acces.joueurs.some(j => j.pseudo === "NouveauPote"), r.j.acces);
+verifie("retirer : il passe dans les refusés", !r.j.acces.joueurs.some(j => j.pseudo === "NouveauPote") && r.j.acces.refuses.some(j => j.pseudo === "NouveauPote"), r.j.acces);
+t = await connecter("Geneur", { depuis: "127.0.0.6" });
+r = await appel("/acces/decider", { pseudo: "Geneur", decision: "retirer", par: "Kenzo92" });
+t = await connecter("Geneur", { depuis: "127.0.0.6" });
+verifie("joueur retiré : ne rentre plus tout seul", t.includes("Tu ne peux pas rejoindre"), t);
+t = await connecter("AutrePseudo", { depuis: "127.0.0.6" });
+verifie("ni sous un autre pseudo depuis sa connexion", t.includes("Tu ne peux pas rejoindre"), t);
+r = await appel("/acces/decider", { pseudo: "Geneur", decision: "accepter", par: "Kenzo92" });
+t = await connecter("Geneur", { depuis: "127.0.0.6" });
+verifie("repris : rentre depuis sa connexion", t === "BIENVENUE", t);
+for (const p of ["Flot1", "Flot2", "Flot3"]) await connecter(p, { depuis: "127.0.0.7" });
+t = await connecter("Flot4", { depuis: "127.0.0.7" });
+verifie("4e nouveau pseudo de la même IP dans la journée : refusé", t.includes("Trop de nouveaux joueurs"), t);
 // Bedrock par l'appli qui héberge
 r = await appel("/acces/demande", { pseudo: ".Inconnu360" });
 verifie("Bedrock jamais vu : noté tout seul", r.j.accepte === true && r.j.acces.joueurs.some(j => j.pseudo === ".Inconnu360") && r.j.acces.demandes.length === 0, r.j);

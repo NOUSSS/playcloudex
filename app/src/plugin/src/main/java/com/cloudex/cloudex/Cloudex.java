@@ -392,6 +392,8 @@ public final class Cloudex extends JavaPlugin implements Listener {
                 .append(Component.text("\n\nTu ne peux pas rejoindre ce serveur.")).build();
             case "erreur" -> Component.text().append(Component.text(n, NamedTextColor.YELLOW))
                 .append(Component.text("\n\nImpossible de vérifier ta connexion pour le moment.\nRéessaie dans une minute.")).build();
+            case "plein" -> Component.text().append(Component.text(n, NamedTextColor.YELLOW))
+                .append(Component.text("\n\nTrop de nouveaux joueurs depuis ta connexion aujourd'hui.\nRéessaie demain.")).build();
             case "adresse" -> Component.text().append(Component.text(n, NamedTextColor.YELLOW))
                 .append(Component.text("\n\nConnecte-toi avec l'adresse du serveur\n(celle que tes potes t'ont donnée, en "))
                 .append(Component.text("….exemple.com", NamedTextColor.GREEN)).append(Component.text(").")).build();
