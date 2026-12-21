@@ -400,7 +400,7 @@ for (const largeur of [390, 360]) {
 }
 
 // Enclume de l'Utilitaire (calcul par objectif) : deux mêmes niveaux se fusionnent (IV + IV = V), deux
-// objets pareils aussi ; rien n'est « à trouver » quand l'inventaire suffit.
+// objets pareils aussi ; rien n'est « à trouver » quand l'inventaire suffit, et le verdict le dit.
 for (const [nom, voulus, inventaire, attendu] of [
   ["pioche Efficacité IV + livre Efficacité IV", { pioche: { efficiency: 5, unbreaking: 3 } },
     [{ slot: 0, id: "diamond_pickaxe", ench: [["efficiency", 4]], repare: 1 }, { slot: 9, id: "enchanted_book", ench: [["efficiency", 4]] }, { slot: 10, id: "enchanted_book", ench: [["unbreaking", 3]] }],
@@ -417,8 +417,8 @@ for (const [nom, voulus, inventaire, attendu] of [
   p.on("pageerror", (e) => erreurs.push(e.message));
   await p.goto(B + "/utilitaire#enclume");
   await p.waitForTimeout(800);
-  const r = await p.evaluate(() => ({ trouver: !!document.querySelector(".enc-manque"), fin: JSON.parse(document.querySelector(".bulle-fixe")?.dataset.lignes || "[]").sort() }));
-  verifie("Enclume, " + nom + " : tout vient de l'inventaire, objet fini attendu", !erreurs.length && !r.trouver && JSON.stringify(r.fin) === JSON.stringify(attendu.sort()), { erreurs, ...r });
+  const r = await p.evaluate(() => ({ verdict: document.querySelector(".enc-verdict b")?.textContent, trouver: !!document.querySelector(".enc-manque"), fin: JSON.parse(document.querySelector(".bulle-fixe")?.dataset.lignes || "[]").sort() }));
+  verifie("Enclume, " + nom + " : tout vient de l'inventaire, objet fini attendu", !erreurs.length && / peut y arriver$/.test(r.verdict) && !r.trouver && JSON.stringify(r.fin) === JSON.stringify(attendu.sort()), { erreurs, ...r });
   await c.close();
 }
 

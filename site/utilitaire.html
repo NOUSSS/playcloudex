@@ -392,6 +392,8 @@
   .enc-manque b { font-weight: 700; } .enc-manque small { color: var(--texte-3); font-size: 13px; line-height: 18px; font-weight: 500; }
   /* Une pièce à trouver (pas dans l'inventaire) : cadre en pointillés. */
   .ec.trouver { outline: calc(var(--s) * 1px) dashed #ffff55; outline-offset: calc(var(--s) * -1px); }
+  .enc-verdict { display: flex; flex-direction: column; gap: 4px; margin-bottom: 20px; } .enc-verdict b { font: 800 22px/28px var(--dymo); font-stretch: 110%; color: var(--texte); }
+  .enc-verdict span { color: var(--texte-2); font-weight: 500; } .enc-verdict.non b { color: #ff6060; } .enc-verdict + .enc-conseils { margin: -8px 0 20px; }
   .enc-cote-droit { min-width: 0; flex-basis: 300px; } .enc-cote-droit > .enc-titre { margin-bottom: 8px; }
   .enc-cote-droit .rg { flex-wrap: wrap; } .enc-cote-droit .rg-texte { flex-basis: 100%; padding-left: 36px; }
   @media (max-width: 1100px) { .enc-gauche { flex-basis: 100%; } .enc-voulu { max-width: 560px; } .enc-objets .cases { grid-template-columns: repeat(9, 44px); } }
@@ -1060,7 +1062,10 @@
     const t = base ? plan.depart.t : obj ? obj.t : "enchanted_book";
     const nom = base ? plan.depart.nom : obj ? obj.nom : "Livre enchanté";
     const trouver = ps.length === 1 && (ps[0].manque || ps[0].neuf) ? ["À trouver"] : [];
-    return { t, nom, trouver: trouver.length > 0, lignes: [nom, ...enchTexte(s.ench), ...trouver], legende: base ? plan.depart.nom : ps.map((p) => (p.objet ? p.nom : enchTexte(p.ench).join(", "))).join(" + "), ench: Object.keys(s.ench).length > 0 };
+    // Un groupe déjà fusionné plus haut se nomme par son étape : « livre de l'étape 1 ».
+    const avant = s.g && !base ? (plan.etapes || []).indexOf(s) : -1;
+    const legende = base ? plan.depart.nom : avant >= 0 ? (obj ? obj.nom : "livre") + " de l’étape " + (avant + 1) : ps.map((p) => (p.objet ? p.nom : enchTexte(p.ench).join(", "))).join(" + ");
+    return { t, nom, trouver: trouver.length > 0, lignes: [nom, ...enchTexte(s.ench), ...trouver], legende, ench: Object.keys(s.ench).length > 0 };
   }
   const coutMc = (c) => mc(c > LIMITE ? "Trop cher !" : "Coût d'enchantement : " + c, c > LIMITE ? "#ff6060" : "#80ff20", true);
   function hautEcran(e, plan) {
@@ -1118,6 +1123,7 @@
     const cher = plan && !plan.fin ? planMemo(type, voulu, pilesEnc(inv), enc.base, Infinity) : null;
     const montre = plan && plan.fin ? plan : cher && cher.fin ? cher : null;
     const etapes = montre ? etapesDe(montre.fin) : [];
+    if (montre) montre.etapes = etapes;
     enc.etape = Math.min(enc.etape, Math.max(0, etapes.length - 1));
 
     // À gauche : l'objet, puis ce qu'on veut dessus (les conseillés d'abord, cochés d'office).
@@ -1138,22 +1144,22 @@
     // Au centre : l'enclume, sur la fusion choisie.
     centre.innerHTML = ecranEnclume(montre, etapes[enc.etape] || null);
 
-    // À droite : ce qu'il faut trouver, puis les fusions dans l'ordre et l'objet fini.
+    // À droite : le verdict (son objet peut-il y arriver, combien, ce qui manque), ce qu'il faut trouver,
+    // puis les fusions dans l'ordre et l'objet fini.
     let html = "";
-    if (vide) html = `<p class="enc-sous">Coche au moins un enchantement.</p>`;
-    else if (montre) {
+    if (vide) html = `<div class="enc-verdict"><b>Coche au moins un enchantement</b></div>`;
+    else {
+      const v = verdictEnclume(type, voulu, inv, plan, cher);
+      html += `<div class="enc-verdict${v.ok ? "" : " non"}"><b>${h(v.titre)}</b>${v.sous ? `<span>${h(v.sous)}</span>` : ""}</div>${plan && plan.fin ? "" : `<ul class="enc-conseils" id="encConseils"></ul>`}`;
+    }
+    if (montre) {
       const p = montre, a = p.pieces.filter((x, i) => (x.neuf || x.manque) && p.fin.m & (1 << i));
-      const aLui = inv && pilesEnc(inv).some((x) => typeDe(x.id) === type);
-      if (a.length) html += `<h2 class="enc-titre">À trouver</h2><ul class="enc-manque">${a.map((x) => `<li><span class="ec" ${bulleDe(x.neuf ? [x.nom] : ["Livre enchanté", ...enchTexte(x.ench)])}>${iconeEcran(x.t, !x.neuf)}</span><span><b>${h(x.neuf ? x.nom : enchTexte(x.ench).join(", "))}</b><small>${h(x.neuf ? (aLui ? "À fabriquer : plus simple qu’avec ce que tu as" : "À fabriquer") : ouTrouver(Object.keys(x.ench)[0]))}</small></span></li>`).join("")}</ul>`;
-      if (!etapes.length) html += `<p class="enc-total"><b>Rien à faire</b><span>${h(p.depart.nom)} a déjà tout</span></p>`;
-      else {
-        html += `<h2 class="enc-titre">${etapes.length > 1 ? "Les " + etapes.length + " fusions" : "La fusion"}</h2><ol class="rangees">${etapes.map((e, i) => rangee(e, i, p)).join("")}</ol>`;
-        const fin = [p.depart.nom, ...enchTexte(p.fin.ench)];
-        html += `<div class="enc-fin${plan.fin ? "" : " cher"}">${plan.fin
-          ? `<p class="enc-total"><b>${niveaux(p.fin.cout)}</b><span>en tout</span></p><div class="enc-obtenu"><span class="ec">${iconeEcran(p.depart.t, true)}</span><span class="bulle-fixe" data-lignes="${h(JSON.stringify(fin))}"></span></div>`
-          : `<p class="enc-total"><b class="rouge">Trop cher !</b><span>Plus de 39 niveaux pour une fusion</span></p><ul class="enc-conseils" id="encConseils"></ul>`}</div>`;
+      if (a.length) html += `<h2 class="enc-titre">À trouver</h2><ul class="enc-manque">${a.map((x) => `<li><span class="ec" ${bulleDe(x.neuf ? [x.nom] : ["Livre enchanté", ...enchTexte(x.ench)])}>${iconeEcran(x.t, !x.neuf)}</span><span><b>${h(x.neuf ? x.nom : enchTexte(x.ench).join(", "))}</b><small>${h(x.neuf ? "À fabriquer" : ouTrouver(Object.keys(x.ench)[0]))}</small></span></li>`).join("")}</ul>`;
+      if (etapes.length) {
+        html += `<h2 class="enc-titre">${etapes.length > 1 ? "Les " + etapes.length + " fusions, dans l’ordre" : "La fusion"}</h2><ol class="rangees">${etapes.map((e, i) => rangee(e, i, p)).join("")}</ol>`;
+        if (plan.fin) html += `<div class="enc-fin"><div class="enc-obtenu"><span class="ec">${iconeEcran(p.depart.t, true)}</span><span class="bulle-fixe" data-lignes="${h(JSON.stringify([p.depart.nom, ...enchTexte(p.fin.ench)]))}"></span></div></div>`;
       }
-    } else html = `<p class="enc-total"><b class="rouge">Impossible</b></p><ul class="enc-conseils" id="encConseils"></ul>`;
+    }
     document.getElementById("encPlan").innerHTML = html;
     // Les conseils refont le calcul plusieurs fois : ils viennent juste après, la page est déjà dessinée.
     const ul = document.getElementById("encConseils");
@@ -1162,14 +1168,42 @@
     const bf = vue.querySelector(".bulle-fixe");
     if (bf) chargerPoliceMcBulle().then(() => { if (!bf.isConnected || !glyphesMc) return; const lignes = JSON.parse(bf.dataset.lignes); const cv = dessinerBulleMc(glyphesMc, lignes.map((t, i) => [[t, i ? GRIS : "#55ffff"]])); cv.style.width = cv.width * 2 + "px"; bf.replaceChildren(cv); });
   }
+  // « Ta pioche », « Ton casque », « Tes bottes » : pour dire au joueur si SON objet peut y arriver.
+  const TES = ["jambieres", "bottes", "elytres", "cisailles"], TA = ["epee", "lance", "masse", "arbalete", "pioche", "hache", "pelle", "houe", "canne"];
+  const tonObjet = (type) => (TES.includes(type) ? "Tes " : TA.includes(type) ? "Ta " : "Ton ") + OBJETS.find((x) => x.id === type).nom.toLowerCase();
+  const peut = (type) => (TES.includes(type) ? "peuvent" : "peut");
+  // Le verdict en une ligne et sa raison : { titre, sous, ok }.
+  function verdictEnclume(type, voulu, inv, plan, cher) {
+    const piles = pilesEnc(inv), miens = (piles || []).filter((x) => typeDe(x.id) === type).map(pieceDe);
+    const manque = (p) => { const n = p.pieces.filter((x, i) => x.manque && p.fin.m & (1 << i)).length; return n ? "il te manque " + n + (n > 1 ? " livres" : " livre") : "avec ce que tu as"; };
+    // Pourquoi son objet n'y arrive pas : un enchantement qui gêne, ou une fusion au-delà de 39.
+    const raison = (x) => {
+      const gene = Object.keys(x.ench).find((id) => Object.keys(voulu).some((v) => !vontEnsemble(id, v)));
+      if (gene) return E[gene][0] + ", déjà dessus, ne va pas avec " + E[Object.keys(voulu).find((v) => !vontEnsemble(gene, v))][0] + ".";
+      const p = planMemo(type, voulu, piles, x.k, Infinity);
+      const pire = p && p.fin ? p.fin.maxi : 0;
+      return (x.w ? "Déjà " + x.w + " passage" + (x.w > 1 ? "s" : "") + " à l’enclume : " : "") + (pire > LIMITE ? "une fusion coûterait " + pire + " niveaux (39 au plus)." : "trop cher.");
+    };
+    const lui = enc.base && enc.base !== "neuf" ? miens.find((x) => x.k === enc.base) : null;
+    if (plan && plan.fin && !plan.depart.neuf) {
+      const zero = !etapesDe(plan.fin).length;
+      return { ok: true, titre: tonObjet(type) + (zero ? (TES.includes(type) ? " ont" : " a") + " déjà tout" : " " + peut(type) + " y arriver"), sous: zero ? "" : niveaux(plan.fin.cout) + " en tout, " + manque(plan) + "." };
+    }
+    if (plan && plan.fin) {
+      if (!miens.length) return { ok: true, titre: "Faisable : " + niveaux(plan.fin.cout) + " en tout", sous: inv ? "Tu n’en as pas : pars d’un objet neuf." : "Sans ton inventaire, tout part d’un objet neuf." };
+      const x = miens.slice().sort((a, b) => b.w - a.w)[0];
+      return { ok: true, titre: tonObjet(type) + " ne " + peut(type) + (x.w ? " plus" : " pas") + " y arriver", sous: raison(x) + " Avec un objet neuf : " + niveaux(plan.fin.cout) + ", " + manque(plan) + "." };
+    }
+    if (lui) return { ok: false, titre: tonObjet(type) + " ne " + peut(type) + (lui.w ? " plus" : " pas") + " y arriver", sous: raison(lui) };
+    return { ok: false, titre: "Trop cher, même avec un objet neuf", sous: cher && cher.fin ? "Une fusion coûterait " + cher.fin.maxi + " niveaux (39 au plus)." : "" };
+  }
   // Trop cher (ou impossible) : ce qui passe quand même, en un clic, avec le coût obtenu.
   function conseilsEnclume(type, voulu, inv, plan) {
     const c = [], invL = pilesEnc(inv);
     if (enc.base && enc.base !== "neuf") {
-      const d = plan && plan.depart, gene = d && Object.keys(d.ench).find((x) => Object.keys(voulu).some((v) => !vontEnsemble(x, v)));
       const p = planMemo(type, voulu, invL, null, LIMITE);
       if (p && p.fin) c.push({ t: p.depart.neuf ? "Pars d’un objet neuf" : "Pars d’un autre objet de ton inventaire",
-        d: (gene ? "Le tien a " + E[gene][0] + ". " : d && d.w ? "Le tien est passé " + d.w + " fois à l’enclume. " : "") + niveaux(p.fin.cout) + " en tout.", a: `data-base-auto` });
+        d: niveaux(p.fin.cout) + " en tout.", a: `data-base-auto` });
     }
     const sans = Object.keys(voulu).map((id) => { const v = { ...voulu }; delete v[id]; const p = Object.keys(v).length ? planMemo(type, v, invL, enc.base, LIMITE) : null; return p && p.fin ? { id, cout: p.fin.cout } : null; })
       .filter(Boolean).sort((a, b) => a.cout - b.cout).slice(0, 3);
