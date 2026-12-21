@@ -399,6 +399,29 @@ for (const largeur of [390, 360]) {
   await fermer(p);
 }
 
+// Enclume de l'Utilitaire (calcul par objectif) : deux mêmes niveaux se fusionnent (IV + IV = V), deux
+// objets pareils aussi ; rien n'est « à trouver » quand l'inventaire suffit, et le verdict le dit.
+for (const [nom, voulus, inventaire, attendu] of [
+  ["pioche Efficacité IV + livre Efficacité IV", { pioche: { efficiency: 5, unbreaking: 3 } },
+    [{ slot: 0, id: "diamond_pickaxe", ench: [["efficiency", 4]], repare: 1 }, { slot: 9, id: "enchanted_book", ench: [["efficiency", 4]] }, { slot: 10, id: "enchanted_book", ench: [["unbreaking", 3]] }],
+    ["Pioche", "Efficacité V", "Solidité III"]],
+  ["deux épées Tranchant IV", { epee: { sharpness: 5, looting: 3, fire_aspect: 2 } },
+    [{ slot: 0, id: "netherite_sword", ench: [["sharpness", 4], ["looting", 3]] }, { slot: 1, id: "netherite_sword", ench: [["sharpness", 4], ["fire_aspect", 2]], repare: 1 }],
+    ["Épée", "Tranchant V", "Butin III", "Aura de feu II"]],
+]) {
+  const c = await nav.newContext({ viewport: { width: 1280, height: 900 } });
+  await c.route("**/*", (r) => (r.request().url().startsWith(B + "/") ? r.continue() : r.abort()));
+  await c.addInitScript(([v, inv]) => { localStorage.setItem("cloudex-enclume-voulus", JSON.stringify(v)); window.inventaireEnclume = { direct: true, joueur: "Tom", serveur: "Survie", inventaire: inv }; }, [voulus, inventaire]);
+  const p = await c.newPage();
+  const erreurs = [];
+  p.on("pageerror", (e) => erreurs.push(e.message));
+  await p.goto(B + "/utilitaire#enclume");
+  await p.waitForTimeout(800);
+  const r = await p.evaluate(() => ({ verdict: document.querySelector(".enc-verdict b")?.textContent, trouver: !!document.querySelector(".enc-manque"), fin: JSON.parse(document.querySelector(".bulle-fixe")?.dataset.lignes || "[]").sort() }));
+  verifie("Enclume, " + nom + " : tout vient de l'inventaire, objet fini attendu", !erreurs.length && / peut y arriver$/.test(r.verdict) && !r.trouver && JSON.stringify(r.fin) === JSON.stringify(attendu.sort()), { erreurs, ...r });
+  await c.close();
+}
+
 // ---------- fin des cas (chaque plan ajoute les siens au-dessus de cette ligne) ----------
 await nav.close();
 serveur.close();
