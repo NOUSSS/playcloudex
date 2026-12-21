@@ -2065,7 +2065,7 @@
   // Clic dans la barre : la page du serveur choisi se montre tout de suite, sans attendre l'appli
   // (elle reçoit l'état de son serveur dès que l'appli l'a affiché).
   function allerVers(s) {
-    if (s.jeu === "sotf") return;
+    if (s.jeu === "sotf" || !ORIGINE_SITE) return;
     integre.attendu = { id: s.id, fin: performance.now() + 2000 };
     aller(pageDe(s.id));
   }
