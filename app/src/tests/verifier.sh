@@ -3,6 +3,7 @@
 # en mémoire (Worker survie-gifi, site, repères, « qui peut entrer » avec le vrai aiguilleur).
 # Usage : sh app/src/tests/verifier.sh
 #   MONDE_PALWORLD=<dossier d'un monde Palworld> : ajoute le banc Palworld (il lui faut un vrai monde).
+#   PARTIE_COOP=<dossier d'une partie Palworld en coop> : la convertit aussi en mémoire (rien n'est écrit).
 #   DLL_WEBVIEW2=<dossier des DLL WebView2>      : compile aussi le C# avec mcs (voir compiler-linux.sh).
 #   BANC_INTERFACE=1                             : ajoute le banc de l'interface (il lui faut Playwright et son Chromium).
 # Prérequis : Node 22 ou plus récent, python3.
@@ -15,7 +16,7 @@ echo "== Syntaxe des scripts"
 for f in app/src/worker/survie-gifi.js app/src/worker/palworld.js app/src/worker/palworld-donnees.js \
          app/src/worker/mcp.js app/src/worker/mcp-outils.js app/src/worker/mcp-monde.js app/src/worker/mcp-mots.js \
          app/src/worker/mcp-agents.js app/src/worker/mcp-images.js \
-         site/worker.js app/src/relais/aiguilleur.mjs app/src/navigateur/hote-factice.js app/src/navigateur/servir.mjs; do
+         app/src/coop/coop.js site/worker.js app/src/relais/aiguilleur.mjs app/src/navigateur/hote-factice.js app/src/navigateur/servir.mjs; do
   node --check "$D/$f"
 done
 node "$ICI/scripts-des-pages.mjs" "$D/app/ui/index.html" "$D/site/index.html" "$D/site/serveur.html" "$D/site/utilitaire.html"
@@ -39,6 +40,8 @@ echo "== Banc du Worker"
 banc "$ICI/banc-worker.mjs" "$D/app/src/worker/survie-gifi.js"
 echo "== Banc des sauvegardes Palworld abîmées"
 banc "$ICI/banc-sav.mjs" "$D" $MONDE_PALWORLD
+echo "== Banc des parties Palworld en coop"
+node "$ICI/banc-coop.mjs" "$D" $PARTIE_COOP
 echo "== Banc des repères"
 banc "$ICI/banc-reperes.mjs" "$D"
 echo "== Banc du site"

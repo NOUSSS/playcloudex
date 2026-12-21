@@ -412,6 +412,7 @@ namespace SurvieGifi
         public Action<string, string, long, long> Etape;       // étape, texte, fait, total
         public Action<string> LienPlayit;                      // page playit.gg à ouvrir
         public CancellationToken Annulation;
+        public Action<ConversionCoop, Dictionary<string, object>> Conversion;   // partie en coop : la vue la convertit
 
         public const int PortLocal = 25005;   // comme Survie Lagon ; un PC n'héberge qu'un serveur à la fois
         public static readonly Regex IdValide = new Regex("^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$");
@@ -540,13 +541,18 @@ namespace SurvieGifi
         Dictionary<string, object> CreerPalworld()
         {
             Tunnel = Relais = true;
+            string compteSteam = null;   // partie en coop : celui de l'hôte
             Etape("verif", "Vérification du nom et de l'adresse…", 0, 0);
             if (SourcePalworld != null)
             {
                 var monde = global::SurvieGifi.Palworld.DecrireMonde(SourcePalworld);
                 if (monde == null) throw new Exception("pas de monde Palworld (Level.sav) dans " + SourcePalworld);
                 if (Json.Vrai(monde, "coop"))
-                    throw new Exception("ce monde vient d'une partie en coop : l'hôte y perdrait son personnage sur un serveur. Choisis le monde d'un serveur dédié");
+                {
+                    compteSteam = Json.Texte(monde, "steam");
+                    if (compteSteam == null)
+                        throw new Exception("le compte Steam de l'hôte est inconnu : choisis la partie dans son dossier d'origine, SaveGames\\<compte Steam>");
+                }
                 MondePalworld = Json.Texte(monde, "monde");
             }
             // Un monde sans identifiant valable (dossier renommé) en reçoit un neuf : seule la carte
@@ -570,6 +576,12 @@ namespace SurvieGifi
                     Etape("lancement", "Copie du monde (l'original n'est pas touché)…", 0, 0);
                     Directory.Delete(temp);
                     global::SurvieGifi.Palworld.Importer(SourcePalworld, temp, t => { });
+                    if (compteSteam != null)
+                    {
+                        Etape("lancement", "Reprise du personnage de l'hôte, de ses pals et de sa guilde…", 0, 0);
+                        var conversion = new ConversionCoop(temp, compteSteam);
+                        conversion.Lancer(m => Conversion(conversion, m), Annulation);
+                    }
                 }
                 else
                 {
@@ -908,34 +920,45 @@ namespace SurvieGifi
         // (signalisation externe gratuite, en HTTPS : Geyser s'y inscrit lui-même, rien à ouvrir
         // en TCP, et l'inscription voyage avec le monde, dans plugins\Geyser-Spigot\nethernet),
         // puis jouent en UDP par le tunnel playit, dont Geyser annonce l'adresse publique :
-        // annonce (« ip:port »), ou null pour garder celle déjà écrite. Appelé à la création, à
-        // chaque lancement et quand le tunnel est connu. Vrai si le fichier a changé.
-        public static bool ReglerGeyser(string dossier, string annonce)
+        // annonce (« ip:port », plusieurs séparées par des virgules), ou null pour garder celles déjà
+        // écrites. Appelé à la création, à chaque lancement et quand le tunnel est connu. Vrai si le
+        // fichier a changé.
+        // Serveur sur le relais (portBedrock, 21/12/2026) : depuis Bedrock 26.60, la signalisation de
+        // Geyser lui-même (en TCP) ne peut pas partager le port de Java et Geyser se rabattait sur une
+        // adresse Warden (xxx.wdn.gg). Geyser écoute donc le port Bedrock de l'emplacement, en TCP
+        // (signalisation) et en UDP (jeu) : les joueurs Bedrock tapent la même adresse que Java, avec
+        // ce port. Warden reste en plus (mode hybrid) pour qui a gardé l'ancienne adresse. reseau :
+        // Windows laisse entrer Java, Geyser écoute aussi le réseau de la box (connexion directe).
+        public static bool ReglerGeyser(string dossier, string annonce, int portBedrock = 0, bool reseau = false)
         {
             string f = Path.Combine(dossier, @"plugins\Geyser-Spigot\config.yml");
             if (!File.Exists(f)) return false;
             string avant = File.ReadAllText(f, Encoding.UTF8);
             var y = new ConfigYaml(avant);
-            y.Regler("bedrock/address", "127.0.0.1");
-            y.Regler("bedrock/clone-remote-port", "true");
+            bool propre = portBedrock > 0 && NetherNet;
+            y.Regler("bedrock/address", propre && reseau ? "0.0.0.0" : "127.0.0.1");
+            y.Regler("bedrock/clone-remote-port", propre ? "false" : "true");
+            if (propre) y.Regler("bedrock/port", portBedrock.ToString());
             y.Regler("bedrock/transport", Transport);
             if (NetherNet)
             {
                 y.Regler("bedrock/webrtc-port", "0");   // NetherNet sur le port du tunnel UDP
                 // Consoles (Consoles.cs) : en plus de Warden, une signalisation locale sur
                 // 127.0.0.1, port de Java + 1 (-DgeyserSignalingPort), vers laquelle MCXboxBroadcast
-                // relaie les joueurs venus de l'onglet Amis.
-                y.Regler("bedrock/signaling/mode", Consoles.Installee(dossier) ? "hybrid" : "nxs");
+                // relaie les joueurs venus de l'onglet Amis. Avec le port de l'emplacement, la
+                // signalisation de Geyser y est déjà, et MCXboxBroadcast y relaie.
+                y.Regler("bedrock/signaling/mode", propre || Consoles.Installee(dossier) ? "hybrid" : "nxs");
                 // Sans adresse annoncée, Geyser trouverait par STUN celle de la box et la donnerait
                 // aux joueurs : ainsi, il attend plutôt celle du tunnel pour démarrer NetherNet.
                 y.Regler("bedrock/signaling/stun-discovery", "false");
                 y.Regler("advanced/nxs/stun-discovery", "false");
                 if (annonce != null)
                 {
+                    var liste = annonce.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
                     // Une seule liste depuis Geyser 2.12.1 (b1302, 20/10/2026), sous signaling ;
                     // l'ancienne, sous signaling > nxs, n'est plus lue mais reste pour un Geyser plus ancien.
-                    y.ReglerListe("bedrock/signaling/advertise-addresses", new[] { annonce });
-                    y.ReglerListe("bedrock/signaling/nxs/advertise-addresses", new[] { annonce });
+                    y.ReglerListe("bedrock/signaling/advertise-addresses", liste);
+                    y.ReglerListe("bedrock/signaling/nxs/advertise-addresses", liste);
                 }
             }
             string apres = y.Texte();

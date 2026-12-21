@@ -2853,15 +2853,16 @@
   }
 
   // Palworld : mondes trouvés sur ce PC (serveur dédié de l'appli, parties du jeu) et « Autre
-  // dossier… ». Une partie en coop se voit mais ne s'importe pas (l'hôte y perdrait son personnage).
+  // dossier… ». Une partie en coop est convertie (coop.js) : il lui faut le compte Steam de son hôte.
   let mondeChoisi = "", mondesAutres = [];
+  const importable = (m) => !m.coop || !!m.steam;
   const octets = (n) => n >= 1048576 ? (n / 1048576).toFixed(1).replace(".", ",") + " Mo" : Math.max(1, Math.round(n / 1024)) + " Ko";
   function majMondes() {
     const zone = $("creaMondes");
     if (!zone) return;
     const trouves = mondesAutres.concat((infosCrea && infosCrea.mondesPalworld) || []);
     const vus = new Set(), mondes = trouves.filter((m) => !vus.has(m.chemin) && vus.add(m.chemin));
-    if (mondeChoisi && !mondes.some((m) => m.chemin === mondeChoisi && !m.coop)) mondeChoisi = "";
+    if (mondeChoisi && !mondes.some((m) => m.chemin === mondeChoisi && importable(m))) mondeChoisi = "";
     const cle = JSON.stringify([mondes, mondeChoisi, !!infosCrea]);
     if (zone.dataset.cle === cle) return;
     zone.dataset.cle = cle;
@@ -2880,7 +2881,9 @@
       const id = m.monde ? m.monde.slice(0, 8) + "…" : "sans identifiant";
       const qui = m.joueurs ? m.joueurs + " joueur" + (m.joueurs > 1 ? "s" : "") : "aucun joueur";
       ligne(m.chemin, "Monde " + id + " · " + qui, majuscule(quand(m.date)),
-        m.coop ? "Partie en coop : l’hôte y perdrait son personnage, elle ne s’importe pas" : m.chemin + " · " + octets(m.taille), m.coop);
+        !m.coop ? m.chemin + " · " + octets(m.taille)
+          : m.steam ? "Partie en coop · " + octets(m.taille) + " · chacun garde son personnage, l’hôte aussi"
+          : "Partie en coop : choisis-la dans son dossier d’origine, SaveGames\\<compte Steam>", !importable(m));
     }
     if (!infosCrea) zone.append(elt("p", "note", "Recherche des mondes de ce PC…"));
   }
@@ -3068,6 +3071,33 @@
     $("creaSuivi").hidden = false;
     afficherSuivi();
     envoyer(message);
+  }
+
+  // Partie Palworld en coop à importer : coop.js (dans l'exe, prêté par l'appli sous app\\cache\\coop) la
+  // convertit hors de la page, et chaque morceau converti repart vers l'appli. Une seule à la fois.
+  let travailCoop = null;
+  async function convertirCoop({ jeton, steamId, fichiers }) {
+    if (travailCoop) travailCoop.terminate();
+    const base = CACHE + "coop/";
+    const repondre = (m) => envoyer({ action: "conversionCoop", jeton, ...m });
+    try {
+      const r = await fetch(base + "coop.js", { cache: "no-store" });
+      if (!r.ok) throw new Error("coop.js introuvable");
+      const url = URL.createObjectURL(new Blob([await r.text(), "\nservir();\n"], { type: "text/javascript" }));
+      const travail = travailCoop = new Worker(url, { type: "module" });
+      travail.onmessage = async ({ data }) => {
+        if (data.demande) {
+          const octets = await fetch(base + data.demande, { cache: "no-store" })
+            .then((f) => (f.ok ? f.arrayBuffer() : null)).catch(() => null);
+          travail.postMessage({ octets }, octets ? [octets] : []);
+          return;
+        }
+        repondre(data);
+        if (data.fini || data.erreur) { travail.terminate(); URL.revokeObjectURL(url); }
+      };
+      travail.onerror = (e) => { repondre({ erreur: e.message || "conversion arrêtée" }); travail.terminate(); };
+      travail.postMessage({ fichiers, steamId });
+    } catch (e) { repondre({ erreur: String((e && e.message) || e) }); }
   }
 
   function majCreation(m) {
@@ -4519,12 +4549,13 @@
         if (m.erreur) { $("creaAide").textContent = "Ce dossier ne convient pas : " + m.erreur + "."; $("creaAide").className = "aide err"; }
         else if (m.monde) {
           mondesAutres = [m.monde].concat(mondesAutres.filter((x) => x.chemin !== m.monde.chemin));
-          if (!m.monde.coop) mondeChoisi = m.monde.chemin;
+          if (importable(m.monde)) mondeChoisi = m.monde.chemin;
           majMondes();
           verifierCrea();
         }
       }
       else if (m.type === "creation") majCreation(m);
+      else if (m.type === "convertirCoop") convertirCoop(m);
       else if (m.type === "infosAdresses") { infosAdresse(m); infosRetrait(m); }
       else if (m.type === "adresse") { if (m.retrait) majRetrait(m); else majAdresse(m); }
       else if (m.type === "suppression") majSuppression(m);
