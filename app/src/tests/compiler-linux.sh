@@ -10,6 +10,7 @@ python3 "$(dirname "$0")/verif-csharp5.py" .
 mcs -nostdlib -noconfig -lib:$A -lib:$A/Facades -r:mscorlib.dll -r:System.dll -r:System.Core.dll -r:System.Xml.dll -r:System.Net.Http.dll \
   -langversion:5 -codepage:utf8 -target:winexe -platform:x64 -optimize+ -out:"$O" \
   -win32icon:icone.ico -resource:icone.ico,icone.ico -resource:plugin/Cloudex.jar,Cloudex.jar \
+  -resource:coop/coop.js,coop.js -resource:worker/ooz.wasm,ooz.wasm \
   -r:System.Web.Extensions.dll -r:System.IO.Compression.dll -r:System.IO.Compression.FileSystem.dll -r:System.Windows.Forms.dll -r:System.Drawing.dll \
   -r:"$B/Microsoft.Web.WebView2.Core.dll" -r:"$B/Microsoft.Web.WebView2.WinForms.dll" \
   Cloudex.cs Nuage.cs Serveurs.cs Creation.cs Joueurs.cs JoueursSotf.cs Sotf.cs Palworld.cs Consoles.cs Sauvegardes.cs Box.cs Compte.cs

@@ -18,6 +18,7 @@ $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 & $csc /nologo /codepage:65001 /target:winexe /optimize+ /platform:x64 `
     "/out:$Sortie" `
     "/win32icon:$ici\icone.ico" "/resource:$ici\icone.ico,icone.ico" "/resource:$ici\plugin\Cloudex.jar,Cloudex.jar" `
+    "/resource:$ici\coop\coop.js,coop.js" "/resource:$ici\worker\ooz.wasm,ooz.wasm" `
     /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll `
     /r:System.Windows.Forms.dll /r:System.Drawing.dll `
     "/r:$bin\Microsoft.Web.WebView2.Core.dll" "/r:$bin\Microsoft.Web.WebView2.WinForms.dll" `

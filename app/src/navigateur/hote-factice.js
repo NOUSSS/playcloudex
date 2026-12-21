@@ -292,7 +292,7 @@
           { chemin: "C:\\dev\\Cloudex\\app\\palserver\\Pal\\Saved\\SaveGames\\0\\3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5F", monde: "3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5F",
             date: maintenant() - 4 * 3600000, taille: 2741310, joueurs: 2, coop: false },
           { chemin: "C:\\Users\\Moi\\AppData\\Local\\Pal\\Saved\\SaveGames\\76561190000000001\\3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5D", monde: "3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5D",
-            date: maintenant() - 108 * 86400000, taille: 412000, joueurs: 1, coop: true },
+            date: maintenant() - 108 * 86400000, taille: 412000, joueurs: 2, coop: true, steam: "76561190000000001" },
         ] });
     },
     lienServeur(m) { journal("[Appli] Aperçu : serveur proposé par un lien " + (m.ok ? "accepté." : "refusé.")); },

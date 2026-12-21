@@ -229,6 +229,19 @@ namespace SurvieGifi
                 "[/Script/Pal.PalGameWorldSettings]\r\nOptionSettings=" + options + "\r\n", new UTF8Encoding(false));
         }
 
+        // PalWorldSettings.ini d'un monde importé : les réglages par défaut du serveur dédié, avec ceux
+        // de la partie. Un réglage que cette version du serveur ne connaît pas est laissé de côté.
+        public static void EcrireReglages(string dossierMonde, Dictionary<string, object> reglages)
+        {
+            if (reglages == null || reglages.Count == 0) return;
+            string options = LireOptions(Path.Combine(Dossier, "DefaultPalWorldSettings.ini"));
+            if (Elements(options).Count == 0) return;
+            foreach (var r in reglages)
+                if (Valeur(options, r.Key) != null) options = Remplacer(options, r.Key, Convert.ToString(r.Value, CultureInfo.InvariantCulture));
+            File.WriteAllText(Path.Combine(dossierMonde, "PalWorldSettings.ini"),
+                "[/Script/Pal.PalGameWorldSettings]\r\nOptionSettings=" + options + "\r\n", new UTF8Encoding(false));
+        }
+
         static string Guillemets(string s)
         {
             return "\"" + (s ?? "").Replace("\"", "").Replace("\r", "").Replace("\n", "") + "\"";
@@ -399,8 +412,7 @@ namespace SurvieGifi
 
         // Mondes Palworld trouvés sur ce PC, pour en importer un à la création : ceux du serveur
         // dédié de l'appli (un vrai dossier, pas le lien vers un serveur déjà créé) et ceux du jeu
-        // (parties en coop, que l'on peut voir mais pas importer telles quelles : le personnage
-        // de l'hôte n'y a pas d'identifiant à lui).
+        // (parties en coop, converties à l'import : ConversionCoop).
         public static List<Dictionary<string, object>> MondesTrouves()
         {
             var liste = new List<Dictionary<string, object>>();
@@ -428,7 +440,8 @@ namespace SurvieGifi
         }
 
         // Un dossier de monde : son identifiant (nom du dossier), date et taille de Level.sav,
-        // nombre de joueurs, et s'il vient d'une partie en coop. null si ce n'est pas un monde.
+        // nombre de joueurs, s'il vient d'une partie en coop et de quel compte Steam. null si ce n'est
+        // pas un monde.
         public static Dictionary<string, object> DecrireMonde(string dossier)
         {
             string level = Path.Combine(dossier, "Level.sav");
@@ -441,8 +454,17 @@ namespace SurvieGifi
                 { "chemin", dossier }, { "monde", MondeValide.IsMatch(nom) ? nom : null },
                 { "date", (long)(File.GetLastWriteTimeUtc(level) - new DateTime(1970, 1, 1)).TotalMilliseconds },
                 { "taille", new FileInfo(level).Length }, { "joueurs", fichiers.Count(f => !Path.GetFileName(f).Contains("_dps")) },
-                { "coop", EstCoop(dossier) }
+                { "coop", EstCoop(dossier) }, { "steam", CompteSteam(dossier) }
             };
+        }
+
+        // Compte Steam (SteamID64) de l'hôte d'une partie en coop : le jeu la range sous
+        // SaveGames\<compte>\<monde>. Seulement d'après ce dossier : deviner un autre compte donnerait le
+        // personnage de l'hôte à quelqu'un d'autre. null ailleurs.
+        public static string CompteSteam(string dossier)
+        {
+            string compte = Path.GetFileName(Path.GetDirectoryName(dossier.TrimEnd('\\', '/')) ?? "");
+            return Regex.IsMatch(compte, "^7656119[0-9]{10}$") ? compte : null;
         }
 
         // Partie en coop : l'hôte y est le joueur 00000000000000000000000000000001.
@@ -577,6 +599,8 @@ namespace SurvieGifi
                 string cible = Path.Combine(dossierMonde, relatif);
                 Directory.CreateDirectory(Path.GetDirectoryName(cible));
                 File.Copy(f, cible, false);
+                // Un original en lecture seule donnerait une copie que le serveur ne pourrait pas réécrire.
+                File.SetAttributes(cible, FileAttributes.Normal);
                 if (!MemesOctets(f, cible)) throw new Exception("copie différente de l'original : " + relatif);
                 n++;
             }
@@ -592,6 +616,128 @@ namespace SurvieGifi
                 using (var f = File.OpenRead(b)) hb = sha.ComputeHash(f);
                 return ha.SequenceEqual(hb);
             }
+        }
+    }
+
+    // Une partie en coop importée : son hôte (joueur 000…001) prend l'identifiant que le serveur dédié
+    // donne à son compte Steam, et garde ainsi personnage, pals, guilde et constructions. La conversion
+    // est faite par coop\coop.js, dans la vue (elle a de quoi ouvrir le format du jeu, ooz.wasm, que
+    // .NET n'a pas) : ici, on lui prête une copie du monde sous app\cache\coop, on reçoit les fichiers
+    // convertis, et on ne remplace ceux du futur serveur qu'une fois tous arrivés entiers.
+    class ConversionCoop
+    {
+        const string Hote = "00000000000000000000000000000001";
+        static readonly Regex CheminValide = new Regex(@"^(Level|Players/[0-9A-F]{32}(_dps)?)\.sav$");
+        static readonly TimeSpan Silence = TimeSpan.FromMinutes(3);
+        static readonly string Prete = Path.Combine(Chemins.Cache, "coop");
+
+        public readonly string Jeton = Guid.NewGuid().ToString("N");
+        readonly string dossier, compteSteam;
+        readonly object verrou = new object();
+        readonly Dictionary<string, MemoryStream> recus = new Dictionary<string, MemoryStream>();
+        readonly ManualResetEventSlim fini = new ManualResetEventSlim();
+        Dictionary<string, object> fin;
+        string erreur;
+        DateTime nouvelles = DateTime.UtcNow;
+
+        public ConversionCoop(string dossier, string compteSteam) { this.dossier = dossier; this.compteSteam = compteSteam; }
+
+        // Tout se passe ici, hors de la fenêtre. demander : envoie le message à la vue.
+        public void Lancer(Action<Dictionary<string, object>> demander, CancellationToken annulation)
+        {
+            if (!Palworld.SavesEntiers(dossier)) throw new Exception("la partie est en cours d'enregistrement : ferme Palworld, puis réessaie");
+            try
+            {
+                var fichiers = Preparer();
+                demander(new Dictionary<string, object> { { "type", "convertirCoop" }, { "jeton", Jeton }, { "steamId", compteSteam }, { "fichiers", fichiers } });
+                while (!fini.Wait(500))
+                {
+                    annulation.ThrowIfCancellationRequested();
+                    lock (verrou) if (DateTime.UtcNow - nouvelles > Silence) throw new Exception("la conversion de la partie en coop ne répond pas");
+                }
+                annulation.ThrowIfCancellationRequested();
+                if (erreur != null) throw new Exception("la partie en coop n'a pas pu être convertie : " + erreur);
+                Appliquer();
+            }
+            finally { Nettoyer(); }
+        }
+
+        static void Nettoyer()
+        {
+            try { if (Directory.Exists(Prete)) Directory.Delete(Prete, true); }
+            catch { }
+        }
+
+        string[] Preparer()
+        {
+            Nettoyer();
+            string monde = Path.Combine(Prete, "monde");
+            Directory.CreateDirectory(Path.Combine(monde, "Players"));
+            Ressource("coop.js");
+            Ressource("ooz.wasm");
+            var noms = new List<string> { "Level.sav" };
+            if (File.Exists(Path.Combine(dossier, "WorldOption.sav"))) noms.Add("WorldOption.sav");
+            noms.AddRange(Directory.GetFiles(Path.Combine(dossier, "Players"), "*.sav").Select(f => "Players/" + Path.GetFileName(f)));
+            foreach (var n in noms) File.Copy(Reel(dossier, n), Reel(monde, n));
+            return noms.ToArray();
+        }
+
+        static string Reel(string racine, string chemin) { return Path.Combine(racine, chemin.Replace('/', Path.DirectorySeparatorChar)); }
+
+        static void Ressource(string nom)
+        {
+            using (var flux = typeof(ConversionCoop).Assembly.GetManifestResourceStream(nom))
+            {
+                if (flux == null) throw new Exception(nom + " manque dans l'appli");
+                using (var f = File.Create(Path.Combine(Prete, nom))) flux.CopyTo(f);
+            }
+        }
+
+        // Messages de la vue : un morceau de fichier, la fin, ou une erreur.
+        public void Recevoir(Dictionary<string, object> m)
+        {
+            lock (verrou)
+            {
+                if (fini.IsSet || Json.Texte(m, "jeton") != Jeton) return;
+                nouvelles = DateTime.UtcNow;
+                try
+                {
+                    if (Json.Texte(m, "erreur") != null) erreur = Json.Texte(m, "erreur");
+                    else if (Json.Vrai(m, "fini")) fin = m;
+                    else
+                    {
+                        string chemin = Json.Texte(m, "chemin") ?? "";
+                        if (!CheminValide.IsMatch(chemin)) throw new Exception("fichier inattendu");
+                        MemoryStream flux;
+                        if (!recus.TryGetValue(chemin, out flux)) recus[chemin] = flux = new MemoryStream();
+                        if (Convert.ToInt64(m["debut"]) != flux.Length) throw new Exception("morceau manquant de " + chemin);
+                        var octets = Convert.FromBase64String(Json.Texte(m, "donnees"));
+                        flux.Write(octets, 0, octets.Length);
+                        return;
+                    }
+                }
+                catch (Exception ex) { erreur = ex.Message; }
+                fini.Set();
+            }
+        }
+
+        // Les fichiers convertis prennent leur place dans le dossier du futur serveur. Une erreur en route
+        // fait rater la création, qui efface ce dossier : jamais de monde à moitié converti.
+        void Appliquer()
+        {
+            string uid = Json.Texte(fin, "uid") ?? "";
+            if (!Palworld.MondeValide.IsMatch(uid) || !recus.ContainsKey("Level.sav") || !recus.ContainsKey("Players/" + uid + ".sav"))
+                throw new Exception("la conversion de la partie en coop est incomplète");
+            foreach (var r in recus) File.WriteAllBytes(Reel(dossier, r.Key), r.Value.ToArray());
+            File.Delete(Reel(dossier, "Players/" + Hote + ".sav"));
+            File.Delete(Reel(dossier, "Players/" + Hote + "_dps.sav"));
+            if (!Palworld.SavesEntiers(dossier) || Palworld.EstCoop(dossier)) throw new Exception("la conversion de la partie en coop est incomplète");
+            // Réglages de la partie : le serveur dédié les lit dans PalWorldSettings.ini. WorldOption.sav
+            // resterait prioritaire sur ceux que l'appli fixe (mot de passe, API) ; LocalData.sav est la
+            // carte de l'hôte, que son jeu garde de son côté.
+            Palworld.EcrireReglages(dossier, Json.Dico(fin, "reglages"));
+            File.Delete(Path.Combine(dossier, "WorldOption.sav"));
+            File.Delete(Path.Combine(dossier, "LocalData.sav"));
         }
     }
 

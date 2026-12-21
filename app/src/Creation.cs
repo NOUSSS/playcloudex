@@ -412,6 +412,7 @@ namespace SurvieGifi
         public Action<string, string, long, long> Etape;       // étape, texte, fait, total
         public Action<string> LienPlayit;                      // page playit.gg à ouvrir
         public CancellationToken Annulation;
+        public Action<ConversionCoop, Dictionary<string, object>> Conversion;   // partie en coop : la vue la convertit
 
         public const int PortLocal = 25005;   // comme Survie Lagon ; un PC n'héberge qu'un serveur à la fois
         public static readonly Regex IdValide = new Regex("^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$");
@@ -540,13 +541,18 @@ namespace SurvieGifi
         Dictionary<string, object> CreerPalworld()
         {
             Tunnel = Relais = true;
+            string compteSteam = null;   // partie en coop : celui de l'hôte
             Etape("verif", "Vérification du nom et de l'adresse…", 0, 0);
             if (SourcePalworld != null)
             {
                 var monde = global::SurvieGifi.Palworld.DecrireMonde(SourcePalworld);
                 if (monde == null) throw new Exception("pas de monde Palworld (Level.sav) dans " + SourcePalworld);
                 if (Json.Vrai(monde, "coop"))
-                    throw new Exception("ce monde vient d'une partie en coop : l'hôte y perdrait son personnage sur un serveur. Choisis le monde d'un serveur dédié");
+                {
+                    compteSteam = Json.Texte(monde, "steam");
+                    if (compteSteam == null)
+                        throw new Exception("le compte Steam de l'hôte est inconnu : choisis la partie dans son dossier d'origine, SaveGames\\<compte Steam>");
+                }
                 MondePalworld = Json.Texte(monde, "monde");
             }
             // Un monde sans identifiant valable (dossier renommé) en reçoit un neuf : seule la carte
@@ -570,6 +576,12 @@ namespace SurvieGifi
                     Etape("lancement", "Copie du monde (l'original n'est pas touché)…", 0, 0);
                     Directory.Delete(temp);
                     global::SurvieGifi.Palworld.Importer(SourcePalworld, temp, t => { });
+                    if (compteSteam != null)
+                    {
+                        Etape("lancement", "Reprise du personnage de l'hôte, de ses pals et de sa guilde…", 0, 0);
+                        var conversion = new ConversionCoop(temp, compteSteam);
+                        conversion.Lancer(m => Conversion(conversion, m), Annulation);
+                    }
                 }
                 else
                 {
