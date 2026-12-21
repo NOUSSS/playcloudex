@@ -31,7 +31,7 @@ const SEAU = {
   async list({ prefix = "" } = {}) { return { objects: [...objets.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key, size: objets.get(key).v.length, uploaded: objets.get(key).quand, customMetadata: objets.get(key).meta })), truncated: false }; },
 };
 const instances = new Map();
-const envJeu = { SEAU, ADMIN: "admin-test" };
+const envJeu = { SEAU, ADMIN: "admin-test", DOMAINE: "exemple.fr", ZONE_DNS: "zone-essai", SITE: "https://cloudex.exemple.fr" };
 envJeu.COORD = { idFromName: (n) => n, get: (id) => { if (!instances.has(id)) { const st = new Map();
   instances.set(id, new jeu.Coordinateur({ storage: { get: async (k) => st.get(k), put: async (k, v) => { st.set(k, structuredClone(v)); } }, blockConcurrencyWhile: (f) => f() }, envJeu)); }
   const o = instances.get(id); return { fetch: (r) => o.fetch(r) }; } };
@@ -45,7 +45,7 @@ async function jeuAppel(chemin, { methode = "GET", entetes = {}, corps } = {}) {
   return { statut: r.status, j: await r.json().catch(() => null) };
 }
 async function site(chemin, { methode = "GET", entetes = {} } = {}) {
-  const r = await Site.fetch(new Request("https://cloudex.exemple.com" + chemin, { method: methode, headers: entetes }), envSite, { waitUntil() {} });
+  const r = await Site.fetch(new Request("https://cloudex.exemple.fr" + chemin, { method: methode, headers: entetes }), envSite, { waitUntil() {} });
   const t = await r.text();
   let j = null; try { j = JSON.parse(t); } catch (e) {}
   return { statut: r.status, j, t, r };
@@ -59,7 +59,7 @@ async function deposer(salon, contenu) {
 
 // Deux serveurs : Minecraft et Sons of the Forest, avec un faux relais et une clé playit à ne pas laisser passer.
 await SEAU.put("registre/serveurs.json", JSON.stringify({ serveurs: {
-  survie: { nom: "Survie Lagon", dns: "survie.exemple.com", code: "ABCD-EFGH-JKMN", playit: "secret-playit = 1", relais: "e3", adresses: { java: "minecraft.exemple.com", bedrock: "survie.wdn.gg", portBedrock: "443", nethernet: true, relaisJava: "relais:25603" } },
+  survie: { nom: "Survie Lagon", dns: "survie.exemple.fr", code: "ABCD-EFGH-JKMN", playit: "secret-playit = 1", relais: "e3", adresses: { java: "minecraft.exemple.com", bedrock: "survie.wdn.gg", portBedrock: "443", nethernet: true, relaisJava: "relais:25603" } },
   foret: { nom: "La forêt", code: "PQRS-TUVW-XYZ2", jeu: "sotf" },
   cache: { nom: "Caché", code: "CACH-ECAC-HECA", prive: true },
   pal: { nom: "Palpagos", code: "PALW-ORLD-PALW", jeu: "palworld" },
@@ -181,18 +181,18 @@ r = await site("/petit-bois");
 verifie("CSP : icônes et noms chez assets.mcasset.cloud", /img-src[^;]*assets\.mcasset\.cloud/.test(r.r.headers.get("content-security-policy")) && /connect-src 'self' https:\/\/assets\.mcasset\.cloud/.test(r.r.headers.get("content-security-policy")), r.r.headers.get("content-security-policy"));
 
 // À l'adresse du serveur, par Caddy sur le VPS du relais.
-r = await site("/api/domaine?domain=survie.exemple.com");
+r = await site("/api/domaine?domain=survie.exemple.fr");
 verifie("Caddy : certificat permis pour l'adresse d'un serveur", r.statut === 200 && r.j.id === "survie", r.j);
-r = await site("/api/domaine?domain=n-importe-quoi.exemple.com");
+r = await site("/api/domaine?domain=n-importe-quoi.exemple.fr");
 verifie("Caddy : refusé pour un autre nom", r.statut === 404, r.j);
-r = await site("/api/domaine?domain=cache.exemple.com");
+r = await site("/api/domaine?domain=cache.exemple.fr");
 verifie("Caddy : refusé pour un nom d'ailleurs", r.statut === 404, r.j);
-const vps = { "cf-connecting-ip": "203.0.113.10", "x-cloudex-hote": "survie.exemple.com", "x-forwarded-for": "1.2.3.4" };
+const vps = { "cf-connecting-ip": "203.0.113.10", "x-cloudex-hote": "survie.exemple.fr", "x-forwarded-for": "1.2.3.4" };
 r = await site("/", { entetes: vps });
-verifie("adresse de jeu ouverte dans un navigateur : renvoi vers cloudex.exemple.com/<id>", r.statut === 302 && r.r.headers.get("location") === "https://cloudex.exemple.com/survie", [r.statut, r.r.headers.get("location")]);
+verifie("adresse de jeu ouverte dans un navigateur : renvoi vers cloudex.exemple.fr/<id>", r.statut === 302 && r.r.headers.get("location") === "https://cloudex.exemple.fr/survie", [r.statut, r.r.headers.get("location")]);
 r = await site("/", { entetes: { ...vps, "cf-connecting-ip": "9.9.9.9" } });
 verifie("en-tête X-Cloudex-Hote ignoré hors du VPS : landing", r.t === "<page page>", r.t);
-r = await site("/", { entetes: { ...vps, "x-cloudex-hote": "inconnu.exemple.com" } });
+r = await site("/", { entetes: { ...vps, "x-cloudex-hote": "inconnu.exemple.fr" } });
 verifie("adresse inconnue : renvoyé vers le site", r.statut === 302, r.statut);
 r = await site("/api/serveur?id=survie", { entetes: vps });
 verifie("API à travers Caddy", r.statut === 200 && r.j.id === "survie", r.statut);

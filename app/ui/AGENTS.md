@@ -10,7 +10,7 @@ Règles visuelles : `DESIGN.md` à la racine (« le tableau à clés »). Essai 
   l'iframe `#vueSite` dès qu'elle s'annonce. Page injoignable ou serveur absent du site : l'écran de
   l'appli comme avant.
 - Pont avec la page du site : origines vérifiées des deux côtés (`https://appli.survie` et
-  `https://cloudex.exemple.com`) ; un clic de la page déclenche le vrai bouton de l'appli
+  `https://<site>`) ; un clic de la page déclenche le vrai bouton de l'appli
   (`ciblesPage`), jamais une copie de sa logique. Essai :
   `app/src/navigateur/relais-site.mjs` + `servir.mjs`, `?origineSite=http://localhost:8138`.
 - `#cadre[data-jeu]` masque `.mc-seul` et `.sotf-seul` ; une nouvelle fonction n'a pas à prévoir

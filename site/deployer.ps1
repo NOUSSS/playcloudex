@@ -1,9 +1,9 @@
-﻿# Met en ligne la landing page de Cloudex sur https://cloudex.exemple.com :
+﻿# Met en ligne la landing page de Cloudex à l'adresse « site » de reglages.json (racine du dépôt) :
 #   - bucket R2 « cloudex-site » (créé s'il manque), qui reçoit Cloudex.zip (fait par app\src\paquet.ps1) ;
 #   - Worker « cloudex-site » (worker.js, index.html, serveur.html, la page d'un serveur, utilitaire.html, et
 #     apercu.jpg, l'image des liens partagés), avec le secret CODE_INVITATION et la liaison JEU vers le
 #     Worker « survie-gifi » (lectures de la page d'un serveur) ;
-#   - domaine cloudex.exemple.com rattaché au Worker (Cloudflare écrit l'entrée DNS).
+#   - l'adresse du site rattachée au Worker (Cloudflare écrit l'entrée DNS).
 # Le code d'invitation est lu dans site\code-invitation.txt (jamais commité) ; s'il manque,
 # un code est tiré au sort et écrit dans ce fichier. Pour le changer : modifier le fichier,
 # puis relancer ce script.
@@ -13,13 +13,15 @@
 param([switch]$SansZip)
 $ErrorActionPreference = 'Stop'
 if (-not $env:CLOUDFLARE_API_TOKEN) { throw 'Définis CLOUDFLARE_API_TOKEN avant de lancer ce script.' }
-$compte = '00000000000000000000000000000000'
-$zone = '00000000000000000000000000000001'   # exemple.com
 $nom = 'cloudex-site'
 $seau = 'cloudex-site'
-$domaine = 'cloudex.exemple.com'
 $ici = Split-Path -Parent $MyInvocation.MyCommand.Path
 $racine = (Resolve-Path (Join-Path $ici '..')).Path
+. (Join-Path $racine 'app\src\reglages.ps1')
+$reglages = LireReglages $racine
+$compte = $reglages.compte
+$zone = $reglages.zone
+$domaine = $reglages.site
 $api = "https://api.cloudflare.com/client/v4/accounts/$compte"
 
 # curl lit le jeton dans l'environnement (--variable, curl 8.3 au moins) : il ne passe ni
@@ -71,6 +73,11 @@ $meta = [ordered]@{
     bindings           = @(
         @{ type = 'r2_bucket'; name = 'SEAU'; bucket_name = $seau },
         @{ type = 'secret_text'; name = 'CODE_INVITATION'; text = $code },
+        # Réglages de cette installation : pages servies avec ces noms à la place de {{SITE}} et {{DOMAINE}}.
+        @{ type = 'plain_text'; name = 'SITE'; text = $reglages.site },
+        @{ type = 'plain_text'; name = 'DOMAINE'; text = $reglages.domaine },
+        # Facultatif : serveur montré en exemple sur la landing (« Voir une vraie page »).
+        @{ type = 'plain_text'; name = 'EXEMPLE'; text = [string]$reglages.exemple },
         @{ type = 'ratelimit'; name = 'LIMITE'; namespace_id = '1092'; simple = @{ limit = 10; period = 60 } },
         # Page de chaque serveur (/<id>) : routes publiques du Worker des serveurs, en lecture seule.
         @{ type = 'service'; name = 'JEU'; service = 'survie-gifi'; environment = 'production' },
@@ -106,7 +113,7 @@ Verifier (Json PUT "$api/workers/domains" @{ environment = 'production'; hostnam
 # fait pas d'erreur (le Worker s'en passe en silence) : on le dit ici.
 try {
     $liaisons = (Verifier (Cf "$api/workers/scripts/$nom/settings") 'Liaisons').result.bindings | ForEach-Object { $_.name }
-    foreach ($attendue in @('SEAU', 'CODE_INVITATION', 'LIMITE', 'JEU', 'LIMITE_TABLEAU', 'LIMITE_IMAGES', 'CLE_SITE')) {
+    foreach ($attendue in @('SEAU', 'CODE_INVITATION', 'LIMITE', 'JEU', 'LIMITE_TABLEAU', 'LIMITE_IMAGES', 'CLE_SITE', 'SITE', 'DOMAINE')) {
         if ($liaisons -notcontains $attendue) { Write-Warning "Liaison $attendue absente du Worker $nom." }
     }
 } catch { Write-Warning "Liaisons du Worker $nom non relues : $_" }

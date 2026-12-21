@@ -6,14 +6,14 @@
 <title>Cloudex : vos serveurs de jeu entre potes</title>
 <meta name="description" content="Cloudex est une appli Windows pour héberger à tour de rôle vos serveurs Minecraft et vos parties de Sons of the Forest entre potes : le monde est gardé dans le cloud, l’adresse ne change jamais, sans payer d’hébergeur.">
 <meta name="theme-color" content="#1d1b19">
-<link rel="canonical" href="https://cloudex.exemple.com/">
+<link rel="canonical" href="https://{{SITE}}/">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://cloudex.exemple.com/">
+<meta property="og:url" content="https://{{SITE}}/">
 <meta property="og:site_name" content="Cloudex">
 <meta property="og:locale" content="fr_FR">
 <meta property="og:title" content="Cloudex : vos serveurs de jeu entre potes">
 <meta property="og:description" content="Minecraft et Sons of the Forest hébergés à tour de rôle sur vos PC : le monde est gardé dans le cloud et l’adresse ne change jamais.">
-<meta property="og:image" content="https://cloudex.exemple.com/apercu.jpg">
+<meta property="og:image" content="https://{{SITE}}/apercu.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="L’appli Cloudex : la liste des serveurs de la bande, chacun avec son porte-clés, et le serveur Survie en ligne chez Tom.">
@@ -471,7 +471,7 @@
         </ol>
       </div>
 
-      <div class="fenetre" role="img" aria-label="L’appli Cloudex : la liste des serveurs à gauche, et Survie, en ligne chez Tom avec trois joueurs, à l’adresse survie.exemple.com.">
+      <div class="fenetre" role="img" aria-label="L’appli Cloudex : la liste des serveurs à gauche, et Survie, en ligne chez Tom avec trois joueurs, à l’adresse survie.{{DOMAINE}}.">
         <div class="fenetre-barre"><svg aria-hidden="true"><use href="#logo"/></svg>Cloudex<span class="ctrl"><i></i><i></i><i></i></span></div>
         <div class="appli">
           <div class="liste">
@@ -490,7 +490,7 @@
             </div>
             <div class="onglets-vue"><span class="actif">Serveur</span><span>Joueurs</span><span>Sauvegardes</span></div>
             <dl class="adresses">
-              <div><dt>PC (Java)</dt><dd>survie.exemple.com</dd></div>
+              <div><dt>PC (Java)</dt><dd>survie.{{DOMAINE}}</dd></div>
               <div><dt>Téléphone (Bedrock)</dt><dd>survie.wdn.gg</dd></div>
               <div><dt>PS5, Xbox, Switch</dt><dd>Survie</dd></div>
             </dl>
@@ -526,7 +526,7 @@
       <h2 class="gros" id="titre-atouts">Ce que fait Cloudex</h2>
       <ul class="atouts">
         <li><h3>Monde sauvegardé</h3><p>Envoyé au cloud toutes les 15&nbsp;minutes. 30&nbsp;jours d’historique.</p></li>
-        <li><h3>Adresse fixe</h3><p><code>nom.exemple.com</code>, quel que soit le PC. Rien à ouvrir sur la box.</p></li>
+        <li><h3>Adresse fixe</h3><p><code>nom.{{DOMAINE}}</code>, quel que soit le PC. Rien à ouvrir sur la box.</p></li>
         <li><h3>PC, téléphone, consoles</h3><p>Java, Bedrock, PS5, Xbox et Switch dans le même monde.</p></li>
         <li><h3>Passer la main</h3><p>Tu pars, un pote reprend le serveur sur son PC.</p></li>
         <li><h3>Sons of the Forest</h3><p>La partie et les personnages voyagent aussi.</p></li>
@@ -540,11 +540,11 @@
       <div>
         <h2 class="gros" id="titre-pages">Chaque serveur a sa page</h2>
         <p class="intro">Le lien pour jouer ouvre aussi sa page&#8239;: joueurs, stuff, classements. Sans appli ni code.</p>
-        <div class="exemple"><a class="bouton" href="https://cloudex.exemple.com/petit-bois" target="_blank" rel="noopener">Voir une vraie page</a></div>
+        <div class="exemple"><a class="bouton" href="/{{EXEMPLE}}" target="_blank" rel="noopener">Voir une vraie page</a></div>
       </div>
 
-      <div class="navigateur" role="img" aria-label="La page du serveur Survie à survie.exemple.com : Tom a la clé, 3 joueurs en ligne, jour 64, et la fiche de Kenzo avec sa vie, sa faim, son niveau et sa barre d’objets.">
-        <div class="nav-barre"><span class="points-f"><i></i><i></i><i></i></span><span class="url"><svg aria-hidden="true"><use href="#cadenas"/></svg><span><b>survie</b>.exemple.com</span></span></div>
+      <div class="navigateur" role="img" aria-label="La page du serveur Survie à survie.{{DOMAINE}} : Tom a la clé, 3 joueurs en ligne, jour 64, et la fiche de Kenzo avec sa vie, sa faim, son niveau et sa barre d’objets.">
+        <div class="nav-barre"><span class="points-f"><i></i><i></i><i></i></span><span class="url"><svg aria-hidden="true"><use href="#cadenas"/></svg><span><b>survie</b>.{{DOMAINE}}</span></span></div>
         <div class="tdb">
           <div class="tdb-tete"><span class="dymo">Survie</span><span class="onglets-vue"><span class="actif">Joueurs</span><span>Classements</span><span>Activité</span></span><span class="h">Héberger</span></div>
           <div class="tuiles">
@@ -862,7 +862,7 @@
   const COULEURS = ["#f0682a", "#4a8af0", "#2d9b5a", "#f2c12e", "#e8659b", "#9b7cf0", "#2fb3b3"];
   const couleur = (id) => COULEURS[id === "principal" ? 0 : [...id].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 7) % COULEURS.length];
   // À l'adresse d'un serveur (par le VPS), les liens mènent au site.
-  const h = location.hostname, base = /\.cloudex\.com$/.test(h) && h !== "cloudex.exemple.com" ? "https://cloudex.exemple.com" : "";
+  const h = location.hostname, base = h.endsWith(".{{DOMAINE}}") && h !== "{{SITE}}" ? "https://{{SITE}}" : "";
   const ici = (document.querySelector("meta[name=cloudex-serveur]") || {}).content || null;
   const cle = (s) => {
     const svg = document.createElementNS(NS, "svg");

@@ -16,13 +16,13 @@
 
   const serveurs = [
     { id: "principal", nom: "Survie Lagon", jeu: "minecraft", tunnel: true,
-      adresses: { java: "minecraft.exemple.com", bedrock: "exemple.wdn.gg", portBedrock: "443", nethernet: true } },
+      adresses: { java: "minecraft.exemple.fr", bedrock: "exemple.wdn.gg", portBedrock: "443", nethernet: true } },
     { id: "creatif", nom: "Créatif", jeu: "minecraft", tunnel: true,
-      adresses: { java: "creatif.exemple.com", bedrock: "creatif.wdn.gg", portBedrock: "443", nethernet: true } },
+      adresses: { java: "creatif.exemple.fr", bedrock: "creatif.wdn.gg", portBedrock: "443", nethernet: true } },
     { id: "test", nom: "Test", jeu: "minecraft", tunnel: false, adresses: {} },
     { id: "foret", nom: "La forêt", jeu: "sotf", tunnel: false, adresses: {} },
     { id: "palworld", nom: "Palworld", jeu: "palworld", tunnel: true, relais: true,
-      adresses: { palworld: "palworld.exemple.com:19204", relaisPalworld: "relais.exemple.com:19204" } },
+      adresses: { palworld: "palworld.exemple.fr:19204", relaisPalworld: "relais.exemple.fr:19204" } },
   ];
   // Prototype « reconnaître les jeux » (/jeux/) : un serveur Palworld en plus.
   if (params.has("jeux")) serveurs.splice(3, 0, { id: "pal", nom: "Palworld", jeu: "palworld", tunnel: false, adresses: {} });
@@ -118,7 +118,7 @@
     const sotf = actuel && actuel.jeu === "sotf";
     poster({
       type: "etat", etat: etatLocal, mode: m, detail,
-      java: m === "moi" && etatLocal === "enligne" ? "exemple-tunnel.tun.ply.gg:65397" : null,
+      java: m === "moi" && etatLocal === "enligne" ? "exemple-java.tun.ply.gg:65397" : null,
       bedrockHote: m === "moi" && actuel.tunnel ? "exemple.wdn.gg" : null, bedrockPort: m === "moi" && actuel.tunnel ? "443" : null,
       joueurs: m === "autre" ? a.joueurs : m === "moi" ? joueurs : [],
       maxJoueurs: pal() ? 32 : 20, debut: m === "autre" ? a.depuis : m === "moi" && etatLocal === "enligne" ? debut : 0,
@@ -131,6 +131,8 @@
       arretAuto: mode() === "moi" && etatLocal === "enligne" ? arretAuto : null,
       annulable: annulable && !annule && etatLocal === "synchro" && maintenant() - debutDemarrage >= 1900,   // 2 s : un double clic n'annule pas
       envies: [], acces: sotf || pal() ? null : acces, fermeture: false, pseudo: "Kenzo92",
+      // Réglages de l'installation (Instance, Nuage.cs) : ?site=… pour en essayer un autre.
+      site: params.get("site") || "cloudex.exemple.fr", domaine: "exemple.fr",
       nuage: { pret: true, erreur: null, majMonde, parQui: "Tom", majPersonnages: 0 },
       progression, envoiRate: false, maj: false,
       // ?souci : l'adresse ne se connecte pas (diagnostic du PC chez l'hôte, sa cause chez les autres).
@@ -296,7 +298,7 @@
     joueurs(m) { poster({ type: "joueurs", serveur: actuel && actuel.id, erreur: "pas dans l'aperçu du navigateur" }); },
     // Onglet Sauvegardes : comme --apercu (générations du cloud, une sauvegarde de ce PC).
     sauvegardes() {
-      const t = maintenant(), qui = ["Kenzo92", "Malo481", "Kenzo92", "Malo481"];
+      const t = maintenant(), qui = ["Kenzo92", "Lea481", "Kenzo92", "Lea481"];
       const liste = [0, 1, 2, 3, 4].map((i) => ({ id: "g:" + (131 - i), date: t - i * 900000, par: qui[i % 4], cloud: true, pc: i === 0, actuelle: i === 0 }));
       liste.push({ id: "p:conflit-1", date: t - 30 * 3600000, par: "Kenzo92", cloud: false, pc: true, actuelle: false, sorte: "conflit" });
       poster({ type: "sauvegardes", serveur: actuel && actuel.id, erreur: null, taillePc: 812e6, liste });
@@ -304,7 +306,7 @@
     revenir(m) { journal("[Appli] Aperçu : retour à la sauvegarde " + m.id + " (rien n'est envoyé)."); poster({ type: "retour", erreur: null }); },
     // Même filtre que OuvrirLien (Cloudex.cs) : un lien refusé là-bas se voit ici dans la console.
     lien(m) {
-      const permis = /^https:\/\/([a-z0-9-]+\.)?cloudex\.com(\/[a-z0-9-]*)?(#joueur\/[A-Za-z0-9_.~%-]{1,120})?$/;
+      const permis = /^https:\/\/([a-z0-9-]+\.)?exemple\.fr(\/[a-z0-9-]*)?(#joueur\/[A-Za-z0-9_.~%-]{1,120})?$/;
       if (permis.test(m.url || "")) window.open(m.url, "_blank");
       else console.warn("[hôte factice] lien refusé par le filtre de l'appli : " + m.url);
     },

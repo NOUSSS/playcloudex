@@ -18,7 +18,7 @@
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" onload="this.onload=null;this.rel='stylesheet'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" rel="stylesheet"></noscript>
 <style>
-  /* Tableau de bord public d'un serveur (https://cloudex.exemple.com/<id>). Couleurs et direction
+  /* Tableau de bord public d'un serveur (https://{{SITE}}/<id>). Couleurs et direction
      de l'appli (« le tableau à clés », DESIGN.md à la racine) : mur gris chaud sombre, une couleur
      de clé par serveur (--cle), nom du serveur et « qui a la clé » sur ruban Dymo. La mise en page
      est celle d'un tableau de bord : tuiles de chiffres, cartes des joueurs, fil d'activité. */
@@ -921,7 +921,7 @@
 
 <header class="haut">
   <div class="haut-dedans">
-    <a class="marque" href="https://cloudex.exemple.com/" aria-label="Cloudex, le site"><svg aria-hidden="true"><use href="#logo"/></svg><span>Cloudex</span></a>
+    <a class="marque" href="https://{{SITE}}/" aria-label="Cloudex, le site"><svg aria-hidden="true"><use href="#logo"/></svg><span>Cloudex</span></a>
     <span class="dymo" id="nom">…</span>
     <nav class="onglets" aria-label="Sections">
       <a href="#joueurs">Joueurs</a>
@@ -955,7 +955,7 @@
     </div>
   </section>
   <div class="ap-haut" id="apHaut" hidden></div>
-  <p class="aide" id="aideAppli" hidden>Rien ne s’ouvre ? Il faut Cloudex sur ce PC, lancé au moins une fois depuis sa dernière mise à jour. <a href="https://cloudex.exemple.com/#acces">Télécharger Cloudex</a></p>
+  <p class="aide" id="aideAppli" hidden>Rien ne s’ouvre ? Il faut Cloudex sur ce PC, lancé au moins une fois depuis sa dernière mise à jour. <a href="https://{{SITE}}/#acces">Télécharger Cloudex</a></p>
   <div class="tuiles" aria-live="polite">
     <div class="tuile etat" id="tuileEtat" data-mode="off">
       <h2>Serveur</h2><p class="chiffre" id="etat">…</p><p class="sous" id="etatSous">&nbsp;</p>
@@ -1078,7 +1078,7 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  // Identifiant du serveur : mis par le site (page servie à cloudex.exemple.com/<id> ou à l'adresse du serveur).
+  // Identifiant du serveur : mis par le site (page servie à {{SITE}}/<id> ou à l'adresse du serveur).
   const ID = document.querySelector('meta[name="cloudex-serveur"]').content || location.pathname.replace(/^\/|\/$/g, "");
   const SONDAGE = 15000;
   const nb = " ";
@@ -3543,7 +3543,7 @@
   const COULEURS = ["#f0682a", "#4a8af0", "#2d9b5a", "#f2c12e", "#e8659b", "#9b7cf0", "#2fb3b3"];
   const couleur = (id) => COULEURS[id === "principal" ? 0 : [...id].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 7) % COULEURS.length];
   // À l'adresse d'un serveur (par le VPS), les liens mènent au site.
-  const h = location.hostname, base = /\.cloudex\.com$/.test(h) && h !== "cloudex.exemple.com" ? "https://cloudex.exemple.com" : "";
+  const h = location.hostname, base = h.endsWith(".{{DOMAINE}}") && h !== "{{SITE}}" ? "https://{{SITE}}" : "";
   const ici = (document.querySelector("meta[name=cloudex-serveur]") || {}).content || null;
   const cle = (s) => {
     const svg = document.createElementNS(NS, "svg");

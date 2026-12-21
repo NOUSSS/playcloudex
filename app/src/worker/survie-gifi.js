@@ -9,9 +9,9 @@
 //   ceux de l'appli (appli/<version>.json, appli/actuelle.json) et le registre des
 //   serveurs (registre/serveurs.json : nom, code d'accès, adresses, clé playit).
 //
-// - Les serveurs créés depuis l'appli (admin) ont une adresse <sous-domaine>.exemple.com :
+// - Les serveurs créés depuis l'appli (admin) ont une adresse <sous-domaine>.<domaine> :
 //   le Worker en tient le DNS à jour d'après leurs tunnels playit (secret CF_DNS : jeton
-//   Cloudflare limité à l'édition DNS de exemple.com). Quand le compte playit n'a plus
+//   Cloudflare limité à l'édition DNS de <domaine>). Quand le compte playit n'a plus
 //   d'agent libre, l'admin peut faire passer l'adresse (l'agent) d'un serveur à un autre :
 //   le premier garde son monde, mais n'est plus joignable que depuis le PC qui l'héberge.
 //   Il peut aussi la retirer d'avance (/admin/liberer) : l'agent attend dans
@@ -37,7 +37,7 @@
 //   chacun (Accepter / Refuser). Ces deux routes ne répondent qu'au VPS du relais. Les joueurs
 //   Bedrock (compte Xbox vérifié) ne passent pas par le relais : l'appli qui héberge les compare
 //   à la liste et expulse les autres (/acces/demande).
-// - Site (https://cloudex.exemple.com/<id>) : la page publique d'un serveur lit /public/serveur et
+// - Site (https://<site>/<id>) : la page publique d'un serveur lit /public/serveur et
 //   /public/joueurs, sans clé, en lecture seule (voir « vue publique »).
 //
 // Accès : l'en-tête X-Code (code d'accès d'un serveur) n'ouvre que ce serveur, plus
@@ -82,8 +82,17 @@ const GARDER_APPLI = 5;            // versions de l'appli gardées
 const REGISTRE = "registre/serveurs.json";
 const RESERVES = ["appli", "registre"];   // préfixes R2 qui ne sont pas des serveurs
 const ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";   // ni 0/O ni 1/I/L : rien à confondre
-const DOMAINE = "exemple.com";
-const ZONE_DNS = "00000000000000000000000000000001";   // zone Cloudflare de exemple.com
+// Réglages de cette installation : variables du Worker posées par deployer.ps1 d'après reglages.json
+// (racine du dépôt, hors git). DOMAINE : le domaine des adresses de jeu (<sous-domaine>.<DOMAINE>) ;
+// ZONE_DNS : sa zone Cloudflare ; SITE : l'adresse du site (https://…). Sans DOMAINE ni ZONE_DNS,
+// les serveurs n'ont pas d'adresse à eux (erreur « jeton-dns », comme sans jeton DNS).
+let DOMAINE = "", ZONE_DNS = "", SITE = "";
+function lireReglages(env) {
+  DOMAINE = String(env.DOMAINE || "").toLowerCase().replace(/^\.+|\.+$/g, "");
+  ZONE_DNS = String(env.ZONE_DNS || "");
+  SITE = String(env.SITE || "").replace(/\/+$/, "");
+}
+const dnsPret = (env) => !!(env.CF_DNS && DOMAINE && ZONE_DNS);
 const SOUS_DOMAINES_GARDES = ["www", "mail", "smtp", "ftp", "api", "admin", "minecraft", "bedrock", "send", "relais"];
 // playit gratuit : 2 agents, donc 2 serveurs avec adresse (registre.playitMax sinon). Les ports
 // (4 TCP et 4 UDP, lus par /tunnels/list le 19/10/2026) ne bloquent pas avant : un serveur en
@@ -525,9 +534,9 @@ function idValide(id) {
   return typeof id === "string" && /^[a-z0-9][a-z0-9-]{1,31}$/.test(id) && !RESERVES.includes(id);
 }
 
-// ------------------------------------------------------------------ DNS (exemple.com)
+// ------------------------------------------------------------------ DNS (<domaine>)
 
-// Un serveur créé par l'appli a une seule adresse, <sous-domaine>.exemple.com : un SRV
+// Un serveur créé par l'appli a une seule adresse, <sous-domaine>.<domaine> : un SRV
 // pour Java (vers le tunnel TCP, sans port à taper) et un CNAME pour Bedrock (vers le
 // tunnel UDP, avec son port). Les entrées écrites ici portent la marque [appli:<id>] dans
 // leur commentaire : on ne touche jamais à une entrée qui ne l'a pas.
@@ -565,7 +574,7 @@ async function effacerDns(env, id, nom) {
 }
 
 // L'adresse d'un serveur (son agent playit) peut passer à un autre s'il en a une, si le Worker
-// en tient le DNS (pas une adresse faite à la main, comme minecraft.exemple.com) et si personne
+// en tient le DNS (pas une adresse faite à la main, comme minecraft.<domaine>) et si personne
 // ne l'héberge ni ne s'apprête à le reprendre. Renvoie null, ou le refus à transmettre à l'appli.
 async function refusCession(env, registre, id) {
   const s = registre.serveurs[id];
@@ -691,7 +700,7 @@ async function synchroDns(env, id, direct) {
   const s = registre.serveurs[id];
   const relais = relaisDe(registre, s);
   if (!s || !s.dns || (!s.playit && !relais)) return { ok: false, erreur: "pas-de-dns" };
-  if (!env.CF_DNS) return { ok: false, erreur: "jeton-dns" };
+  if (!dnsPret(env)) return { ok: false, erreur: "jeton-dns" };
   if (direct === undefined) {
     const stub = env.COORD.get(env.COORD.idFromName(id));
     direct = (await (await stub.fetch(new Request("https://coordinateur/direct/cible", { headers: { "x-salon": id } }))).json()).direct || null;
@@ -714,7 +723,7 @@ async function synchroDns(env, id, direct) {
   const voulues = [];
   if (direct && palworld) {
     // Palworld n'a pas de SRV : le nom lui-même vise la box (la page du serveur est sur
-    // cloudex.exemple.com/<id>, plus à cette adresse).
+    // <site>/<id>, plus à cette adresse).
     voulues.push({ type: "A", name: nom, content: direct.ip, proxied: false, ttl: TTL_DIRECT,
       pareil: (e) => e.content === direct.ip && e.ttl === TTL_DIRECT && !e.proxied });
   } else if (direct) {
@@ -1054,11 +1063,11 @@ async function routesAdmin(req, env, url) {
         registre.adressesPerimees = (registre.adressesPerimees || []).concat({ playit: s.playit, de: corps.id, nom: s.nom, perimee: Date.now() });
       s.playit = cle;
     }
-    // dns : sous-domaine de exemple.com que l'appli tient à jour (null : plus aucun).
+    // dns : sous-domaine de <domaine> que l'appli tient à jour (null : plus aucun).
     if (corps.dns === null) delete s.dns;
     else if (corps.dns !== undefined) {
       if (!sousDomaineValide(corps.dns)) return json({ erreur: "sous-domaine" }, 400);
-      if (!env.CF_DNS) return json({ erreur: "jeton-dns" }, 409);
+      if (!dnsPret(env)) return json({ erreur: "jeton-dns" }, 409);
       const nom = corps.dns + "." + DOMAINE;
       const autre = Object.entries(registre.serveurs).find(([i, x]) => i !== corps.id && x.dns === nom);
       if (autre || !(await dnsLibre(env, corps.id, nom))) return json({ erreur: "dns-pris", nom }, 409);
@@ -1071,7 +1080,7 @@ async function routesAdmin(req, env, url) {
     else if (corps.relais === "libre") {
       if (corps.playit !== undefined || corps.prendreAdresseDe !== undefined || corps.adresseLibre) return json({ erreur: "donneur" }, 400);
       if (!s.dns) return json({ erreur: "sous-domaine" }, 400);
-      if (!env.CF_DNS) return json({ erreur: "jeton-dns" }, 409);
+      if (!dnsPret(env)) return json({ erreur: "jeton-dns" }, 409);
       if (s.playit || s.relais) return json({ erreur: "deja-adresse" }, 409);
       const libre = emplacementsLibres(registre)[0];
       if (!libre) return json({ erreur: "relais-plein" }, 409);
@@ -1091,7 +1100,7 @@ async function routesAdmin(req, env, url) {
     if (de !== undefined) {
       if (!idValide(de) || de === corps.id || corps.playit !== undefined || corps.adresseLibre) return json({ erreur: "donneur" }, 400);
       if (!s.dns) return json({ erreur: "sous-domaine" }, 400);
-      if (!env.CF_DNS) return json({ erreur: "jeton-dns" }, 409);
+      if (!dnsPret(env)) return json({ erreur: "jeton-dns" }, 409);
       // Son propre agent ne doit pas se perdre en route.
       if (s.playit || s.relais) return json({ erreur: "deja-adresse" }, 409);
       const refus = await refusCession(env, registre, de);
@@ -1103,7 +1112,7 @@ async function routesAdmin(req, env, url) {
     if (corps.adresseLibre) {
       if (corps.playit !== undefined) return json({ erreur: "donneur" }, 400);
       if (!s.dns) return json({ erreur: "sous-domaine" }, 400);
-      if (!env.CF_DNS) return json({ erreur: "jeton-dns" }, 409);
+      if (!dnsPret(env)) return json({ erreur: "jeton-dns" }, 409);
       if (s.playit || s.relais) return json({ erreur: "deja-adresse" }, 409);
       const liste = adressesLibres(registre);
       libre = liste.find((a) => a.de === corps.id) || liste[0];
@@ -1149,7 +1158,7 @@ async function routesAdmin(req, env, url) {
     if (!idValide(corps.id)) return json({ erreur: "id" }, 400);
     const refus = await refusCession(env, registre, corps.id);
     if (refus) return json({ ...refus, donneur: corps.id }, 409);
-    if (!env.CF_DNS) return json({ erreur: "jeton-dns" }, 409);
+    if (!dnsPret(env)) return json({ erreur: "jeton-dns" }, 409);
     const s = registre.serveurs[corps.id];
     // La clé quitte le registre d'abord : un PC qui prend la place ensuite relit le serveur
     // (après /prendre) et n'a plus d'adresse. Puis on revérifie : celui qui a pris la place
@@ -1202,7 +1211,7 @@ async function routesAdmin(req, env, url) {
     // Un serveur sur le relais rend son emplacement (noté dans relaisAvant : /admin/restaurer le
     // lui redonne s'il est encore libre) et ses entrées DNS partent.
     const dnsRelais = !s.playit && !!s.relais && !!s.dns;
-    if ((s.playit || dnsRelais) && !env.CF_DNS) return json({ erreur: "jeton-dns" }, 409);
+    if ((s.playit || dnsRelais) && !dnsPret(env)) return json({ erreur: "jeton-dns" }, 409);
     const avant = await quiHeberge(env, corps.id).catch(() => ({ pseudo: "?" }));   // dans le doute, on n'y touche pas
     if (avant) return json({ erreur: "heberge", pseudo: avant.pseudo }, 409);
     // Comme /admin/liberer : le code cesse de marcher d'abord, puis on revérifie. Celui qui a pris
@@ -1314,7 +1323,7 @@ async function routesAdmin(req, env, url) {
 
 // ------------------------------------------------------------------ vue publique (site)
 //
-// La page d'un serveur sur le site (https://cloudex.exemple.com/<id>, Worker « cloudex-site », par
+// La page d'un serveur sur le site (https://<site>/<id>, Worker « cloudex-site », par
 // sa liaison de service) : routes sans clé, en lecture seule, comme /relais/etat. Elles ne disent
 // que ce que voit déjà quiconque rejoint le serveur ou lit son DNS : nom, adresses, qui héberge,
 // qui joue, les statistiques et le stuff des joueurs tirés du monde (coffre de l'Ender exclu). Jamais le code d'accès, la clé
@@ -2456,12 +2465,12 @@ async function fichePublique(env, id, s, uuid) {
   return fiche;
 }
 
-// Le serveur dont c'est l'adresse (<sous-domaine>.exemple.com, ou l'adresse Java faite à la main de
+// Le serveur dont c'est l'adresse (<sous-domaine>.<domaine>, ou l'adresse Java faite à la main de
 // Survie Lagon) : la page du serveur y est aussi servie, par Caddy sur le VPS du relais, qui demande
 // ici s'il peut faire un certificat pour ce nom (on_demand_tls) puis passe la page au site.
 function serveurDuDomaine(registre, domaine) {
   const d = String(domaine || "").toLowerCase().replace(/\.$/, "");
-  if (!d.endsWith("." + DOMAINE) || d.length > 120) return null;
+  if (!DOMAINE || !d.endsWith("." + DOMAINE) || d.length > 120) return null;
   const id = Object.keys(registre.serveurs).find((i) => {
     const s = registre.serveurs[i];
     const a = s && s.adresses || {};
@@ -2548,6 +2557,7 @@ async function routesPubliques(req, env, url) {
 
 export default {
   async fetch(req, env) {
+    lireReglages(env);
     const url = new URL(req.url);
     // Sans clé (voir en tête) : jamais transmis tel quel au Coordinateur.
     const sansCle = url.pathname.startsWith("/relais/") || url.pathname.startsWith("/public/");
@@ -2726,6 +2736,7 @@ export default {
 
   // Ménage quotidien : vieilles générations et objets plus référencés.
   async scheduled(evenement, env, ctx) {
+    lireReglages(env);
     ctx.waitUntil(menage(env));
   },
 };
@@ -2842,6 +2853,7 @@ function generationsAGarder(gens, maintenant) {
 
 export class Coordinateur {
   constructor(ctx, env) {
+    lireReglages(env);
     this.ctx = ctx;
     this.env = env;
     this.s = null;
@@ -3051,7 +3063,8 @@ export class Coordinateur {
 
     switch (url.pathname) {
       case "/etat":
-        return json(this.vue(s));
+        // domaine et site : réglages de cette installation, que l'appli garde pour ses liens.
+        return json({ ...this.vue(s), domaine: DOMAINE || null, site: SITE || null });
 
       // Connexion directe : le plugin Cloudex de l'hôte (avec le code du serveur) pose la même question
       // que l'aiguilleur pour un joueur Java arrivé chez lui sans passer par le relais.

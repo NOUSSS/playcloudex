@@ -4,7 +4,7 @@ Appli Windows `Cloudex.exe` : un groupe de potes héberge à tour de rôle un se
 PC, un seul à la fois. Le monde voyage par Cloudflare R2, le Worker `survie-gifi` sait qui héberge,
 et l'adresse reste la même quel que soit le PC (relais du VPS, ou playit.gg au-delà). Jeux :
 Minecraft (Paper), Palworld (serveur dédié) et Sons of the Forest. Le site
-https://cloudex.exemple.com donne l'appli à qui a le code d'invitation et montre la page publique
+https://<site> donne l'appli à qui a le code d'invitation et montre la page publique
 de chaque serveur (stats, carte, fiches des joueurs).
 
 Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
@@ -33,7 +33,7 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
   fonctions.
 - L'appli est centrée sur l'hébergement ; les stats vivent sur le site, que l'appli affiche dans une
   iframe plutôt que de les recoder.
-- Seul l'admin (Kenzo92) crée les serveurs et leurs codes. Supprimer un serveur ne l'efface pas
+- Seul l'admin crée les serveurs et leurs codes. Supprimer un serveur ne l'efface pas
   (`registre.supprimes`, `-Restaurer`) ; `principal` ne se supprime pas.
 - Jamais de caractère façon emoji dans l'interface (site et appli : ←, →, ▼, ★, ♂, ♥…) : des icônes
   SVG. Pas de `<datalist>` ni de flèches de champ numérique du navigateur : composants maison.
@@ -58,6 +58,10 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 - Une appli qui héberge ne se met pas à jour : publier pendant qu'un pote héberge ne le coupe pas.
 
 ## Commandes
+
+- Installation neuve : `README.md`. Compte Cloudflare, zone, domaine et site de l'installation :
+  `reglages.json` à la racine (hors git, modèle `reglages.exemple.json`), lu par les deux
+  `deployer.ps1` (`app/src/reglages.ps1`) ; l'appli les reçoit du Worker (`/etat`, `Instance`).
 
 - Tout vérifier hors Windows : `sh app/src/tests/verifier.sh` (dernière ligne « == Tout est bon »).
   `DLL_WEBVIEW2=<dossier>` compile aussi le C# avec mcs et lance les essais sous mono ;

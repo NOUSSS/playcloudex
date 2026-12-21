@@ -1,7 +1,7 @@
 // Mesure ce que l'interface de Cloudex charge et consomme, dans Chromium (le moteur de WebView2),
 // hors Windows : l'interface (app/ui, hôte factice) avec les vraies pages du site dans ses iframes
-// (relais-site.mjs, donc site/serveur.html du dépôt et les vraies données de cloudex.exemple.com).
-// Prérequis : Node 22, Playwright et son Chromium, accès à cloudex.exemple.com.
+// (relais-site.mjs, donc site/serveur.html du dépôt et les vraies données de <site>).
+// Prérequis : Node 22, Playwright et son Chromium, accès à <site> (SITE=https://<site>, passé à relais-site.mjs).
 //
 //   node app/src/mesures/mesurer-interface.mjs [--duree=60] [--scenarios=libre,enligne] [--sans-site]
 //
@@ -29,7 +29,7 @@ const DUREE = Number(arg("duree", 60));
 const SCENARIOS = String(arg("scenarios", "libre,enligne")).split(",");
 const SANS_SITE = !!arg("sans-site", false);
 // Le site sur 127.0.0.1 : un autre « site » que l'appli (localhost), donc ses pages dans un autre
-// processus, comme cloudex.exemple.com à côté de https://appli.survie dans WebView2.
+// processus, comme <site> à côté de https://appli.survie dans WebView2.
 const APPLI = "http://localhost:8137", SITE = "http://127.0.0.1:8138";
 const Ko = (o) => (o / 1024).toFixed(o < 10240 ? 1 : 0) + " Ko";
 const Mo = (o) => (o / 1048576).toFixed(1) + " Mo";
@@ -116,7 +116,7 @@ const ecartProcesseur = (a, b, duree) => Object.fromEntries(Object.entries(ecart
 function provenance(url) {
   const u = new URL(url);
   if (u.origin === APPLI) return "appli (disque)";
-  if (u.origin === SITE || u.hostname === "cloudex.exemple.com") return u.pathname.startsWith("/api/") ? "site : données" : "site : pages";
+  if (u.origin === SITE || (process.env.SITE && u.hostname === new URL(process.env.SITE).hostname)) return u.pathname.startsWith("/api/") ? "site : données" : "site : pages";
   if (u.protocol === "data:") return "data:";
   return "ailleurs : " + u.hostname;
 }

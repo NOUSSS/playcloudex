@@ -63,5 +63,5 @@ code qui le porte ; l'usage par l'admin dans `LISEZ-MOI-admin.txt`.
 ## Interface
 
 - L'interface parle au C# par messages WebView2 (`MessageRecu`) ; consignes dans `app/ui/AGENTS.md`.
-- La fenêtre du site dans l'appli ne quitte pas cloudex.exemple.com (`FrameNavigationStarting`,
+- La fenêtre du site dans l'appli ne quitte pas <site> (`FrameNavigationStarting`,
   `PageDuSite`).

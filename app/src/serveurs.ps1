@@ -2,7 +2,7 @@
 # Le code d'accès est ce qu'on donne aux joueurs d'un serveur ; le Worker le tire au hasard.
 #   serveurs.ps1                            liste les serveurs et leurs codes
 #   serveurs.ps1 -Id lagon2 -Nom "Survie 2"  crée le serveur (ou le renomme), avec en option :
-#       -Java minecraft2.exemple.com -Bedrock bedrock2.exemple.com -PortBedrock 12345
+#       -Java minecraft2.<domaine> -Bedrock bedrock2.<domaine> -PortBedrock 12345
 #       -PlayitJava xxx.tun.ply.gg:1234 -PlayitBedrock yyy.tun.ply.gg   (là où pointe le DNS)
 #       -Playit chemin\playit.toml (clé de l'agent playit du serveur) ou -SansPlayit (l'ancienne
 #       clé va dans adressesPerimees du registre ; pour libérer une adresse, -RetirerAdresse)
@@ -14,7 +14,7 @@
 #       main) : revient à la dernière version qui existe encore, ou à un cloud vide (le
 #       prochain hébergeur y envoie alors son dossier). N'efface rien ; personne ne doit héberger.
 #   serveurs.ps1 -Id survie2 -Dns           serveur créé depuis l'appli : remet son adresse
-#       <id>.exemple.com d'accord avec ses tunnels playit (l'appli le fait à chaque hébergement).
+#       <id>.<domaine> d'accord avec ses tunnels playit (l'appli le fait à chaque hébergement).
 #   serveurs.ps1 -MaxAdresses 8             nombre d'adresses (agents) que permet le compte playit :
 #       2 en gratuit (par défaut), plus avec Premium. Au-delà, l'appli propose de reprendre
 #       l'adresse d'un autre serveur (création, « Lui donner une adresse »).
@@ -31,7 +31,7 @@
 #       emplacements : { hote, dns, port, cle, emplacements: { e1: { jeton, java, bedrock }… } }
 #   serveurs.ps1 -Id survie2 -Relais e1     le serveur passe par l'emplacement e1 du relais au lieu
 #       de playit (-SansRelais : plus de relais) ; -SousDomaine survie2 lui donne
-#       survie2.exemple.com, que l'appli tient à jour à chaque hébergement (comme -Dns).
+#       survie2.<domaine>, que l'appli tient à jour à chaque hébergement (comme -Dns).
 # Ce qui n'est pas donné ne change pas. -Url et -Admin : un autre Worker (tests) ; par
 # défaut, l'adresse de app\connexion.txt et la clé d'admin de app\src\cle-admin.txt.
 param([string]$Id, [string]$Nom, [string]$Java, [string]$Bedrock, [string]$PortBedrock,

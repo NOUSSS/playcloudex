@@ -1,6 +1,7 @@
 # Publie l'appli chez tous les joueurs (comme « compiler.ps1 -Publier ») sans le PC de l'admin :
 # à chaque fusion sur main qui touche l'appli, ou à la main (Actions > Publier l'appli > Run workflow).
-# Secret à poser une fois : CLOUDEX_CLE_ADMIN (contenu de app\src\cle-admin.txt).
+# À poser une fois (Settings > Secrets and variables > Actions) : le secret CLOUDEX_CLE_ADMIN (contenu
+# de app\src\cle-admin.txt) et la variable CLOUDEX_WORKER (adresse du Worker, dans app\connexion.txt).
 name: Publier l'appli
 
 on:
@@ -39,6 +40,7 @@ jobs:
         shell: powershell
         env:
           CLOUDEX_CLE_ADMIN: ${{ secrets.CLOUDEX_CLE_ADMIN }}
+          CLOUDEX_WORKER: ${{ vars.CLOUDEX_WORKER }}
         run: .\app\src\publier-ci.ps1
       - name: Journal de l'appli
         if: always()

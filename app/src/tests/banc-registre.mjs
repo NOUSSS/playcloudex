@@ -40,7 +40,7 @@ const SEAU = {
   },
 };
 const instances = new Map();
-const env = { SEAU, ADMIN: "admin-test" };
+const env = { SEAU, ADMIN: "admin-test", DOMAINE: "exemple.fr", ZONE_DNS: "zone-essai", SITE: "https://cloudex.exemple.fr" };
 env.COORD = { idFromName: (n) => n, get: (id) => {
   if (!instances.has(id)) { const st = new Map();
     instances.set(id, new Coordinateur({ storage: { get: async (k) => st.get(k), put: async (k, v) => { st.set(k, structuredClone(v)); } }, blockConcurrencyWhile: (f) => f() }, env)); }

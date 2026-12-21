@@ -83,16 +83,16 @@ for (const chemin of ["/test", "/pal"]) {
   verifie("un joueur quitte la partie : seule sa carte est refaite", r.gardees === r.total - 1, r);
   verifie("un joueur quitte la partie : le foyer du clavier passe à sa nouvelle carte", r.foyer === "Fiche de Kenzo", r);
   // Une adresse change : sa ligne est refaite, et le choix du jeu agit bien sur les lignes en place.
-  etat.adresses = { java: "nouvelle.exemple.com", bedrock: "survie.wdn.gg" };
+  etat.adresses = { java: "nouvelle.exemple.fr", bedrock: "survie.wdn.gg" };
   await sonder(p);
   const choisies = () => p.evaluate(() => [...document.querySelectorAll("#adresses .adresse.choisie dd")].map((x) => x.textContent));
   await p.locator("#jeux button", { hasText: "Bedrock" }).click();
   const bedrock = await choisies();
   await p.locator("#jeux button", { hasText: "Java" }).click();
   const java = await choisies();
-  verifie("une adresse change : le choix du jeu montre une seule adresse, la bonne", bedrock.join() === "survie.wdn.gg" && java.join() === "nouvelle.exemple.com", { bedrock, java });
+  verifie("une adresse change : le choix du jeu montre une seule adresse, la bonne", bedrock.join() === "survie.wdn.gg" && java.join() === "nouvelle.exemple.fr", { bedrock, java });
   etat.enJeu = ["Tom", "Kenzo"];
-  etat.adresses = { java: "survie.exemple.com", bedrock: "survie.wdn.gg" };
+  etat.adresses = { java: "survie.exemple.fr", bedrock: "survie.wdn.gg" };
   await fermer(p);
 }
 

@@ -3,7 +3,7 @@
 # playit : on les reprend tels quels de la version en ligne (mêmes octets, donc rien à renvoyer),
 # puis compiler.ps1 -Publier compile l'exe et publie comme sur le PC de l'admin.
 #   CLOUDEX_CLE_ADMIN : clé d'admin (secret GitHub), écrite le temps du job dans app\src\cle-admin.txt.
-#   CLOUDEX_WORKER    : adresse du Worker (survie-gifi par défaut).
+#   CLOUDEX_WORKER    : adresse du Worker survie-gifi (variable GitHub, https://survie-gifi.<compte>.workers.dev).
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $ici = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -11,7 +11,7 @@ $racine = (Resolve-Path (Join-Path $ici '..\..')).Path
 $admin = $env:CLOUDEX_CLE_ADMIN
 if (-not $admin) { throw "secret CLOUDEX_CLE_ADMIN absent (Settings > Secrets and variables > Actions) : rien n'est publié" }
 $url = $env:CLOUDEX_WORKER
-if (-not $url) { $url = 'https://survie-gifi.exemple.workers.dev' }
+if (-not $url) { throw "variable CLOUDEX_WORKER absente (Settings > Secrets and variables > Actions > Variables) : rien n'est publié" }
 $url = $url.TrimEnd('/')
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 

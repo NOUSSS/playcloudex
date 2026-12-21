@@ -11,6 +11,9 @@ import { fileURLToPath } from "node:url";
 
 const page = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "site", "serveur.html");
 const ALIAS = { palworld: "lagon-palworld", creatif: "petit-bois" };
+// Le vrai site à relayer : SITE=https://cloudex.exemple.fr node relais-site.mjs
+const SITE = (process.env.SITE || "").replace(/\/+$/, "");
+if (!/^https:\/\/[a-z0-9.-]+$/.test(SITE)) { console.error("Donne l'adresse du site : SITE=https://cloudex.exemple.fr node relais-site.mjs"); process.exit(1); }
 createServer(async (req, res) => {
   try {
     const donnees = { "/utilitaire/palworld.json": "utilitaire-palworld.json", "/utilitaire/palworld-carte.json": "utilitaire-palworld-carte.json", "/utilitaire/minecraft.json": "utilitaire-minecraft.json" }[req.url];
@@ -32,7 +35,7 @@ createServer(async (req, res) => {
     }
     const url = req.url.replace(/^\/(palworld|creatif)(?=[/?]|$)/, (x, id) => "/" + ALIAS[id])
       .replace(/([?&]id=)(palworld|creatif)\b/, (x, a, id) => a + ALIAS[id]);
-    const r = await fetch("https://cloudex.exemple.com" + url, { headers: { "user-agent": "essai-local" } });
+    const r = await fetch(SITE + url, { headers: { "user-agent": "essai-local" } });
     const h = {};
     r.headers.forEach((v, k) => { if (!["content-encoding", "content-length", "transfer-encoding", "strict-transport-security"].includes(k)) h[k] = v; });
     if (h["content-security-policy"]) h["content-security-policy"] = h["content-security-policy"].replace(/frame-ancestors [^;]+/, "frame-ancestors http://localhost:8137");

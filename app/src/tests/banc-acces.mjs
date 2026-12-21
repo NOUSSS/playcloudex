@@ -19,15 +19,15 @@ const SEAU = {
   async list({ prefix = "" } = {}) { return { objects: [...objets.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key })), truncated: false }; },
 };
 const instances = new Map();
-const env = { SEAU, ADMIN: "admin-test" };
+const env = { SEAU, ADMIN: "admin-test", DOMAINE: "exemple.fr", ZONE_DNS: "zone-essai", SITE: "https://cloudex.exemple.fr" };
 env.COORD = { idFromName: (n) => n, get: (id) => { if (!instances.has(id)) { const st = new Map();
   instances.set(id, new Coordinateur({ storage: { get: async k => st.get(k), put: async (k, v) => { st.set(k, structuredClone(v)); }, setAlarm: async () => {} } }, env)); }
   const o = instances.get(id); return { fetch: (r) => o.fetch(r) }; } };
 // Registre : petit-bois sur e2 (25602), monde avec usercache (Ami, Copain, .Xboxeur, Intrus banni).
 objets.set("registre/serveurs.json", JSON.stringify({
-  serveurs: { "petit-bois": { nom: "Petit Bois", code: "CODEPAL99", relais: "e2", dns: "petit-bois.exemple.com" },
-    "monde-pal": { nom: "Monde Pal", code: "CODEPALW77", jeu: "palworld", relais: "e5", dns: "monde-pal.exemple.com" } },
-  relais: { hote: "203.0.113.10", dns: "relais.exemple.com", port: 2333, cle: "x", emplacements: {
+  serveurs: { "petit-bois": { nom: "Petit Bois", code: "CODEPAL99", relais: "e2", dns: "petit-bois.exemple.fr" },
+    "monde-pal": { nom: "Monde Pal", code: "CODEPALW77", jeu: "palworld", relais: "e5", dns: "monde-pal.exemple.fr" } },
+  relais: { hote: "203.0.113.10", dns: "relais.exemple.fr", port: 2333, cle: "x", emplacements: {
     e2: { jeton: "0".repeat(32), java: 25602, bedrock: 19202 }, e5: { jeton: "1".repeat(32), java: 25605, bedrock: 19205 } } },
 }));
 const h1 = "a".repeat(64), h2 = "b".repeat(64);
@@ -50,14 +50,14 @@ const srv = http.createServer(async (req, res) => {
 // rathole sans PC relié)
 let paperMuet = false;
 net.createServer(c => c.once("data", () => paperMuet ? c.destroy() : c.end("BIENVENUE"))).listen(35602, "127.0.0.1");
-const aig = spawn("node", [cheminAiguilleur], { env: { ...process.env, CLOUDEX_WORKER: "http://127.0.0.1:8787" }, stdio: ["ignore", "pipe", "pipe"] });
+const aig = spawn("node", [cheminAiguilleur], { env: { ...process.env, CLOUDEX_WORKER: "http://127.0.0.1:8787", CLOUDEX_DOMAINE: "exemple.fr" }, stdio: ["ignore", "pipe", "pipe"] });
 let journalAig = ""; aig.stdout.on("data", d => journalAig += d); aig.stderr.on("data", d => journalAig += d);
 await new Promise(r => setTimeout(r, 800));
 
 const varInt = (n) => { const o = []; do { let b = n & 0x7f; n >>>= 7; if (n) b |= 0x80; o.push(b); } while (n); return Buffer.from(o); };
 const ch = (t) => { const b = Buffer.from(t); return Buffer.concat([varInt(b.length), b]); };
 const pq = (id, ...m) => { const c = Buffer.concat([varInt(id), ...m]); return Buffer.concat([varInt(c.length), c]); };
-function connecter(pseudo, { nom = "petit-bois.exemple.com", port = 25602, suivant = 2, ip = "127.0.0.1", depuis, statut } = {}) {
+function connecter(pseudo, { nom = "petit-bois.exemple.fr", port = 25602, suivant = 2, ip = "127.0.0.1", depuis, statut } = {}) {
   return new Promise((ok) => {
     const s = net.connect({ host: ip, port, ...(depuis ? { localAddress: depuis } : {}) });
     let tout = Buffer.alloc(0);
@@ -94,7 +94,7 @@ r = await appel("/acces/decider", { pseudo: "Ami", decision: "accepter", par: "K
 verifie("accepter", r.statut === 200 && r.j.acces.demandes.length === 0, r.j);
 t = await connecter("Ami");
 verifie("ami accepté : passe au serveur", t === "BIENVENUE", t);
-t = await connecter("Ami", { nom: "petit-bois.exemple.com", port: 25565 });
+t = await connecter("Ami", { nom: "petit-bois.exemple.fr", port: 25565 });
 verifie("par le port 25565 aussi (SRV réel)", t === "BIENVENUE" || t === "", t);
 t = await connecter("Intrus");
 verifie("banni : refusé", t.includes("refusée"), t);
@@ -150,8 +150,8 @@ await connecter("Scan", { port: 25603, depuis: "127.0.0.3" });
 t = await connecter("Scan", { depuis: "127.0.0.3" });
 r = await appel("/etat");
 verifie("balayage de 3 ports : pas de demande", !r.j.acces.demandes.some(d => d.pseudo === "Scan") && !t.includes("Demande envoyée"), [t, r.j.acces.demandes]);
-t = await connecter("Humain", { nom: "relais.exemple.com", depuis: "127.0.0.4" });
-verifie("par relais.exemple.com:port : demande envoyée", t.includes("Demande envoyée"), t);
+t = await connecter("Humain", { nom: "relais.exemple.fr", depuis: "127.0.0.4" });
+verifie("par relais.exemple.fr:port : demande envoyée", t.includes("Demande envoyée"), t);
 // Pseudos et identifiants qui sont aussi des propriétés de tout objet JavaScript (constructor,
 // __proto__) : ils ne doivent ni passer pour connus, ni casser l'état, ni désigner un serveur.
 const sansCode = async (chemin, corps) => { try { const x = await W.fetch(new Request("https://banc" + chemin, { method: corps ? "POST" : "GET", headers: { "content-type": "application/json" }, body: corps ? JSON.stringify(corps) : undefined }), env, {}); return { statut: x.status, j: await x.json().catch(() => null) }; } catch (e) { return { statut: 500, j: { exception: String(e && e.name) } }; } };
@@ -185,7 +185,7 @@ verifie("/public/tuile dim=constructor : 400", r.statut === 400, r);
     s.on("connect", () => pret({ s, ferme: () => ferme }));
   });
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-  const long = "a".repeat(64) + ".exemple.com";
+  const long = "a".repeat(64) + ".exemple.fr";
   await connecter("Ami", { nom: long, port: 25565 });
   await pause(200);
   verifie("25565 : nom de plus de 63 caractères refusé sans lecture DNS", /a{40}\S* : hors zone/.test(journalAig), journalAig.slice(-300));
@@ -199,7 +199,7 @@ verifie("/public/tuile dim=constructor : 400", r.statut === 400, r);
   for (const c of tenues) c.s.destroy();
   await pause(200);
   const goutte = await ouvrir("127.0.0.9");
-  const hs = pq(0, varInt(774), ch("petit-bois.exemple.com"), Buffer.from([25602 >> 8, 25602 & 255]), varInt(2));
+  const hs = pq(0, varInt(774), ch("petit-bois.exemple.fr"), Buffer.from([25602 >> 8, 25602 & 255]), varInt(2));
   const debut = Date.now();
   for (let i = 0; i < hs.length - 1 && !goutte.ferme() && Date.now() - debut < 14000; i++) { goutte.s.write(hs.subarray(i, i + 1)); await pause(2000); }
   verifie("poignée de main au compte-gouttes : coupée avant 14 s", goutte.ferme() && Date.now() - debut < 14000, Date.now() - debut);
@@ -229,15 +229,15 @@ verifie("/public/tuile dim=constructor : 400", r.statut === 400, r);
       readable: new ReadableStream({ async pull(c) { await new Promise((r) => setTimeout(r, 10)); c.enqueue(recu && recu[recu.length - 2] === 1 ? new TextEncoder().encode("\x40\x00\x3e{\"version\":{}}") : new Uint8Array()); } }) };
   };
   const srvDe = () => entrees.find((e) => e.type === "SRV");
-  const aDirect = () => entrees.find((e) => e.name === "j-petit-bois.exemple.com");
+  const aDirect = () => entrees.find((e) => e.name === "j-petit-bois.exemple.fr");
   let p = await appel("/prendre", { machine: "pc-hote", pseudo: "Ami" });
   const jeton = p.j.jeton;
   r = await appel("/dns", {});
-  verifie("avant : SRV vers le relais", r.j.ok && srvDe() && srvDe().data.target === "relais.exemple.com" && srvDe().data.port === 25602, [r.j, entrees]);
+  verifie("avant : SRV vers le relais", r.j.ok && srvDe() && srvDe().data.target === "relais.exemple.fr" && srvDe().data.port === 25602, [r.j, entrees]);
   r = await appel("/direct", { jeton, port: 25602, ip: "192.168.1.20" });
   verifie("IP privée : pas de direct", r.j.direct === false && r.j.raison === "ip", r.j);
   r = await appel("/direct", { jeton, port: 25699, ip: "82.66.1.2" });
-  verifie("port fermé chez l'hôte : pas de direct, DNS intact", r.j.direct === false && r.j.raison === "injoignable" && srvDe().data.target === "relais.exemple.com", r.j);
+  verifie("port fermé chez l'hôte : pas de direct, DNS intact", r.j.direct === false && r.j.raison === "injoignable" && srvDe().data.target === "relais.exemple.fr", r.j);
   r = await appel("/direct", { jeton: "faux", port: 25602, ip: "82.66.1.2" });
   verifie("sans le verrou : refusé", r.statut === 409, r);
   r = await appel("/direct", { jeton, port: 25610, ip: "82.66.1.2" });
@@ -247,14 +247,14 @@ verifie("/public/tuile dim=constructor : 400", r.statut === 400, r);
   r = await appel("/direct/cible");
   verifie("/direct/cible fermée de l'extérieur", r.statut === 404 && !JSON.stringify(r.j).includes("82.66.1.2"), r);
   verifie("A j-<nom> = IP de l'hôte, TTL 60", aDirect() && aDirect().type === "A" && aDirect().content === "82.66.1.2" && aDirect().ttl === 60 && aDirect().comment.includes("[appli:petit-bois]"), entrees);
-  verifie("SRV vers j-<nom>, TTL 60", srvDe().data.target === "j-petit-bois.exemple.com" && srvDe().data.port === 25602 && srvDe().ttl === 60, srvDe());
+  verifie("SRV vers j-<nom>, TTL 60", srvDe().data.target === "j-petit-bois.exemple.fr" && srvDe().data.port === 25602 && srvDe().ttl === 60, srvDe());
   r = await appel("/etat");
   verifie("/etat dit direct, sans l'IP", r.j.direct && !JSON.stringify(r.j).includes("82.66.1.2"), r.j.direct);
   r = await sansCode("/public/serveur?id=petit-bois");
   verifie("/public/serveur sans l'IP de l'hôte", !JSON.stringify(r.j).includes("82.66.1.2"), r.statut);
   // /dns (appelé par l'appli à chaque hébergement) ne remet pas le relais pendant le direct
   const dns = await synchroDnsParRoute();
-  verifie("/dns garde le direct", dns.ok && srvDe().data.target === "j-petit-bois.exemple.com", [dns, srvDe()]);
+  verifie("/dns garde le direct", dns.ok && srvDe().data.target === "j-petit-bois.exemple.fr", [dns, srvDe()]);
   r = await appel("/direct/entree", { pseudo: "Ami", ip: "127.0.0.1" });
   verifie("garde du plugin : ami connu à cet endroit entre", r.j.entre === true, r.j);
   r = await appel("/direct/entree", { pseudo: "Etranger", ip: "5.6.7.8" });
@@ -262,11 +262,11 @@ verifie("/public/tuile dim=constructor : 400", r.statut === 400, r);
   r = await appel("/direct/entree", { pseudo: "__proto__", ip: "5.6.7.8" });
   verifie("garde du plugin : pseudo piégé refusé", r.statut === 400, r);
   r = await appel("/direct", { jeton, port: 25602, ip: "82.66.1.3" });
-  verifie("nouvel essai raté (Paper relancé) : le direct d'avant est défait", r.j.direct === false && srvDe().data.target === "relais.exemple.com" && !aDirect(), [r.j, entrees]);
+  verifie("nouvel essai raté (Paper relancé) : le direct d'avant est défait", r.j.direct === false && srvDe().data.target === "relais.exemple.fr" && !aDirect(), [r.j, entrees]);
   r = await appel("/direct", { jeton, port: 25602, ip: "82.66.1.2" });
   verifie("et peut revenir", r.j.direct === true && aDirect(), r.j);
   r = await appel("/liberer", { jeton });
-  verifie("arrêt : SRV revenu au relais, A directe effacée", srvDe().data.target === "relais.exemple.com" && srvDe().data.port === 25602 && !aDirect(), entrees);
+  verifie("arrêt : SRV revenu au relais, A directe effacée", srvDe().data.target === "relais.exemple.fr" && srvDe().data.port === 25602 && !aDirect(), entrees);
   r = await appel("/etat");
   verifie("arrêt : plus de direct dans /etat", r.j.direct === null, r.j.direct);
   // Hôte coupé net (courant) : l'alarme remet le relais quand il se tait.
@@ -274,25 +274,25 @@ verifie("/public/tuile dim=constructor : 400", r.statut === 400, r);
   r = await appel("/direct", { jeton: p.j.jeton, port: 25602, ip: "82.66.1.2" });
   const coord = instances.get("petit-bois");
   await coord.alarm();
-  verifie("hôte vivant : l'alarme garde le direct", srvDe().data.target === "j-petit-bois.exemple.com", srvDe());
+  verifie("hôte vivant : l'alarme garde le direct", srvDe().data.target === "j-petit-bois.exemple.fr", srvDe());
   coord.s.verrou.signal = Date.now() - 2 * 60 * 1000;
   await coord.alarm();
-  verifie("hôte muet : l'alarme remet le relais", srvDe().data.target === "relais.exemple.com" && !aDirect() && coord.s.direct === null, entrees);
+  verifie("hôte muet : l'alarme remet le relais", srvDe().data.target === "relais.exemple.fr" && !aDirect() && coord.s.direct === null, entrees);
   await appel("/liberer", { jeton: p.j.jeton });
   // Port refermé sur la box en plein hébergement : une minute ratée ne suffit pas, deux oui.
   p = await appel("/prendre", { machine: "pc-hote", pseudo: "Ami" });
   r = await appel("/direct", { jeton: p.j.jeton, port: 25602, ip: "82.66.1.2" });
   ouverts.delete("82.66.1.2:25602");
   await coord.alarm();
-  verifie("port refermé, 1re minute : le direct reste", srvDe().data.target === "j-petit-bois.exemple.com" && coord.s.direct.rates === 1, coord.s.direct);
+  verifie("port refermé, 1re minute : le direct reste", srvDe().data.target === "j-petit-bois.exemple.fr" && coord.s.direct.rates === 1, coord.s.direct);
   await coord.alarm();
-  verifie("port refermé, 2e minute : retour au relais", srvDe().data.target === "relais.exemple.com" && !aDirect() && coord.s.direct === null, entrees);
+  verifie("port refermé, 2e minute : retour au relais", srvDe().data.target === "relais.exemple.fr" && !aDirect() && coord.s.direct === null, entrees);
   ouverts.add("82.66.1.2:25602");
   await appel("/liberer", { jeton: p.j.jeton });
   // Palworld (UDP) : pas de SRV, le nom lui-même vise la box ; l'appli a fait la sonde du relais.
   {
     const appelPal = async (chemin, corps) => { const x = await W.fetch(new Request("https://banc" + chemin, { method: "POST", headers: { "x-code": "CODEPALW77", "content-type": "application/json" }, body: JSON.stringify(corps) }), env, {}); return { statut: x.status, j: await x.json() }; };
-    const duNom = () => entrees.filter((e) => e.name === "monde-pal.exemple.com");
+    const duNom = () => entrees.filter((e) => e.name === "monde-pal.exemple.fr");
     let q = await appelPal("/prendre", { machine: "pc-pal", pseudo: "Ami" });
     const jp = q.j.jeton;
     q = await appelPal("/dns", {});
@@ -319,7 +319,7 @@ verifie("/public/tuile dim=constructor : 400", r.statut === 400, r);
     await cp.alarm();
     verifie("Palworld : hôte vivant, l'alarme garde le direct sans test TCP", cp.s.direct && duNom()[0].type === "A", cp.s.direct);
     q = await appelPal("/liberer", { jeton: jp });
-    verifie("Palworld arrêté : CNAME du relais revenu, A partie", duNom().length === 1 && duNom()[0].type === "CNAME" && duNom()[0].content === "relais.exemple.com", duNom());
+    verifie("Palworld arrêté : CNAME du relais revenu, A partie", duNom().length === 1 && duNom()[0].type === "CNAME" && duNom()[0].content === "relais.exemple.fr", duNom());
   }
   async function synchroDnsParRoute() { await new Promise((ok) => setTimeout(ok, 0)); const x = await W.fetch(new Request("https://banc/admin/dns", { method: "POST", headers: { "x-admin": "admin-test", "content-type": "application/json" }, body: JSON.stringify({ id: "petit-bois" }) }), env, {}); return x.json(); }
   api.close();

@@ -17,7 +17,7 @@ Palworld, Sons of the Forest). Chacun a l'appli sur son PC, souvent ouverte à
 côté du jeu. Ils viennent y voir si quelqu'un héberge, copier l'adresse, lancer
 le serveur chez eux, passer la main en partant, regarder la page du serveur.
 
-Un admin (Kenzo92) crée les serveurs, distribue les codes d'accès, règle les
+Un admin crée les serveurs, distribue les codes d'accès, règle les
 adresses ; ses écrans (création, suppression, adresses) n'existent que pour lui.
 
 ## Product Purpose
