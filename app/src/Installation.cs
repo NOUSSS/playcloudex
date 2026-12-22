@@ -61,9 +61,10 @@ namespace SurvieGifi
             try
             {
                 var d = Json.Lire(Fichier);
-                renouvellement = Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(Json.Texte(d, "jeton")), null, DataProtectionScope.CurrentUser));
                 Compte = Json.Texte(d, "compte");
                 Mail = Json.Texte(d, "mail");
+                if (Json.Texte(d, "jeton") == null) { renouvellement = null; return; }   // expiré (Echanger)
+                renouvellement = Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(Json.Texte(d, "jeton")), null, DataProtectionScope.CurrentUser));
             }
             catch { renouvellement = null; }
         }
@@ -95,6 +96,27 @@ namespace SurvieGifi
 
         // Ouvre la page de Cloudflare et attend la réponse. ouvrir : reçoit l'adresse de la page.
         public static void Connecter(Action<string> ouvrir, CancellationToken jeton)
+        {
+            var d = Autoriser(Droits, ouvrir, jeton);
+            lock (verrou) Garder(d);
+        }
+
+        // Le DNS, demandé à part quand la personne choisit un domaine : jeton de renouvellement confié au
+        // Worker (il tient le DNS même quand ce PC est éteint), jamais gardé ici.
+        public static string AutoriserDns(Action<string> ouvrir, CancellationToken jeton)
+        {
+            string r = Json.Texte(Autoriser("dns.write zone.read offline_access", ouvrir, jeton), "refresh_token");
+            if (r == null) throw new Exception("Cloudflare n'a pas donné d'accès durable à tes domaines : recommence.");
+            return r;
+        }
+
+        // Domaines du compte relié, prêts à servir : nom et identifiant de zone.
+        public static List<Dictionary<string, object>> Domaines()
+        {
+            return Json.Dicos(Appeler("GET", "/zones?per_page=50&status=active" + (Compte == null ? "" : "&account.id=" + Compte)), "result");
+        }
+
+        static Dictionary<string, object> Autoriser(string droits, Action<string> ouvrir, CancellationToken jeton)
         {
             string verificateur = Hasard(48), etat = Hasard(24), defi;
             using (var sha = SHA256.Create())
@@ -136,11 +158,11 @@ namespace SurvieGifi
                 }) { IsBackground = true, Name = "Retour de Cloudflare" };
                 fil.Start();
                 ouvrir(Autorisation + "?response_type=code&client_id=" + Uri.EscapeDataString(Client) + "&redirect_uri=" + Uri.EscapeDataString(retour)
-                    + "&scope=" + Uri.EscapeDataString(Droits) + "&state=" + etat + "&code_challenge=" + defi + "&code_challenge_method=S256");
+                    + "&scope=" + Uri.EscapeDataString(droits) + "&state=" + etat + "&code_challenge=" + defi + "&code_challenge_method=S256");
                 WaitHandle.WaitAny(new[] { recu, jeton.WaitHandle });
                 jeton.ThrowIfCancellationRequested();
                 if (code == null) throw new Exception(refus == "access_denied" ? "Tu as refusé l'accès sur la page de Cloudflare." : "Cloudflare a refusé la connexion (" + refus + ").");
-                Echanger(new Dictionary<string, string>
+                return Echanger(new Dictionary<string, string>
                 {
                     { "grant_type", "authorization_code" }, { "code", code }, { "redirect_uri", retour }, { "client_id", Client }, { "code_verifier", verificateur }
                 });
@@ -192,19 +214,28 @@ namespace SurvieGifi
             flux.Flush();
         }
 
-        static void Echanger(Dictionary<string, string> champs)
+        static Dictionary<string, object> Echanger(Dictionary<string, string> champs)
         {
             byte[] corps = Encoding.ASCII.GetBytes(string.Join("&", champs.Select(c => c.Key + "=" + Uri.EscapeDataString(c.Value))));
             int statut;
             var d = Appel("POST", Jetons, corps, "application/x-www-form-urlencoded", null, out statut);
-            string a = Json.Texte(d, "access_token");
-            if (a == null)
+            if (Json.Texte(d, "access_token") == null)
             {
                 // Accès retiré par la personne (ou jeton trop vieux) : il faudra se reconnecter.
-                if (Json.Texte(d, "error") == "invalid_grant") { acces = renouvellement = null; try { File.Delete(Fichier); } catch { } }
+                // Le compte choisi reste noté : c'est là que sont ses mondes et ses domaines.
+                if (champs["grant_type"] == "refresh_token" && Json.Texte(d, "error") == "invalid_grant")
+                {
+                    acces = renouvellement = null;
+                    try { Json.Ecrire(Fichier, new Dictionary<string, object> { { "compte", Compte }, { "mail", Mail } }); } catch { }
+                }
                 throw new CloudflareException(statut, new long[0], "Cloudflare n'a pas confirmé la connexion (" + (Json.Texte(d, "error") ?? "erreur " + statut) + ") : recommence.");
             }
-            acces = a;
+            return d;
+        }
+
+        static void Garder(Dictionary<string, object> d)
+        {
+            acces = Json.Texte(d, "access_token");
             finAcces = DateTime.UtcNow.AddSeconds(Math.Max(60, Json.Nombre(d, "expires_in")) - 60);
             renouvellement = Json.Texte(d, "refresh_token") ?? renouvellement;
             // Tout de suite : l'ancien jeton de renouvellement ne sert plus.
@@ -217,7 +248,7 @@ namespace SurvieGifi
             {
                 if (acces != null && !neuf && DateTime.UtcNow < finAcces) return acces;
                 if (renouvellement == null) throw new CloudflareException(401, new long[0], "La connexion à Cloudflare a expiré : reconnecte-toi.");
-                Echanger(new Dictionary<string, string> { { "grant_type", "refresh_token" }, { "refresh_token", renouvellement }, { "client_id", Client } });
+                Garder(Echanger(new Dictionary<string, string> { { "grant_type", "refresh_token" }, { "refresh_token", renouvellement }, { "client_id", Client } }));
                 return acces;
             }
         }

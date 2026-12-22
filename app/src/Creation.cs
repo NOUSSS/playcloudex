@@ -406,7 +406,9 @@ namespace SurvieGifi
         public string MondePalworld;                           // … son identifiant, une fois choisi
         public string SourceMinecraft;                         // Minecraft : dossier d'une survie à importer (null : monde neuf), voir Mondes.cs
         string origine;                                        // … son empreinte, gardée au registre : le même monde n'est pas importé deux fois
-        public bool Tunnel;
+        public bool Tunnel;                                    // joignable d'Internet, à une adresse
+        public string Domaine;                                 // … le domaine choisi (installation guidée), null : celui des réglages
+        public string Adresse { get { return Domaine != null ? Id + "." + Domaine : Instance.Adresse(Id); } }
         public string PrendreAdresseDe;                        // serveur dont l'adresse passe à celui-ci (null : nouvel agent)
         public bool AdresseLibre;                              // reprend une adresse retirée par l'admin (registre.adressesLibres)
         public bool Relais;                                    // prend un emplacement libre du relais (VPS), sans playit
@@ -648,6 +650,7 @@ namespace SurvieGifi
             }
             if (origine != null) corps["origine"] = origine;
             if (Tunnel) corps["dns"] = Id;
+            if (Tunnel && Domaine != null) corps["domaine"] = Domaine;
             if (Tunnel && Relais) corps["relais"] = "libre";
             else if (Tunnel && PrendreAdresseDe != null) corps["prendreAdresseDe"] = PrendreAdresseDe;
             else if (Tunnel && AdresseLibre) corps["adresseLibre"] = true;
@@ -677,7 +680,10 @@ namespace SurvieGifi
                 case "existe": throw new Exception("un serveur porte déjà cette adresse");
                 case "dns-pris": throw new Exception(Json.Texte(r.Donnees, "nom") + " est déjà utilisé : choisis une autre adresse");
                 case "sous-domaine": throw new Exception("cette adresse est réservée ou invalide");
-                case "jeton-dns": throw new Exception("le Worker n'a pas de jeton DNS Cloudflare (secret CF_DNS)");
+                case "dns": throw new Exception("l'adresse n'a pas pu être vérifiée : " + Json.Texte(r.Donnees, "detail"));
+                case "domaine": throw new Exception("ce domaine ne peut pas servir d'adresse");
+                case "jeton-dns": if (Connexion.Installation != null) throw new Exception("choisis d'abord un domaine pour l'adresse du serveur");
+                    throw new Exception("le Worker n'a pas de jeton DNS Cloudflare (secret CF_DNS)");
                 case "id": throw new Exception("cette adresse est réservée ou invalide");
                 case "nom": throw new Exception("il faut un nom au serveur");
                 case "jeu": throw new Exception("le Worker du cloud ne connaît pas ce jeu : redéploie-le (worker\\deployer.ps1)");

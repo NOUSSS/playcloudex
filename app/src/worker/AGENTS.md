@@ -17,6 +17,9 @@
   Worker servirait à sonder n'importe qui.
 - `/dns` ne touche qu'aux entrées marquées `[appli:<id>]` dans leur commentaire ; les entrées de
   Survie Lagon sont faites à la main.
+- Domaines d'une installation guidée : `registre.domaines` dit chez qui ils sont, sans secret. Les jetons
+  ne sont que dans le Coordinateur `#dns` : celui de Cloudflare change à chaque usage, deux
+  renouvellements en même temps le perdraient.
 - `morts.json` se met à jour avant chaque ménage, sinon les générations effacées sont perdues. Les
   morts d'une partie abandonnée par un retour à une sauvegarde restent (choix de nouss).
 - Carte : un chunk pré-généré que personne n'a vu n'est pas dessiné (`filtrePregen`) ; ni villages

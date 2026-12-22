@@ -374,6 +374,15 @@ try {
     verifier("installation : « Créer mon premier serveur » ouvre la création", await page.locator("#creation").isVisible());
     // Même liste d'étapes aux deux endroits : le style de l'une ne doit pas défaire l'autre.
     await page.fill("#creaNom", "Survie");
+    await page.locator("#creaAide", { hasText: "Choisis un domaine" }).waitFor({ timeout: 5000 }).catch(() => {});
+    verifier("adresse : aucun domaine relié, on ne crée pas encore", await page.locator("#creaValider").isDisabled());
+    await page.click("#btnDomaine");
+    await page.locator("#menuDomaine button", { hasText: "exemple.fr" }).click();
+    await page.locator("#suiteDomaine", { hasText: "page de Cloudflare" }).waitFor({ timeout: 5000 }).catch(() => {});
+    await capture(page, "accord-domaine");
+    verifier("adresse : l'accord de Cloudflare est attendu sous l'adresse", await page.locator("#suiteDomaine").isVisible() && await page.locator("#creaValider").isDisabled());
+    await page.locator("#creaValider:enabled").waitFor({ timeout: 5000 }).catch(() => {});
+    verifier("adresse : le domaine relié est pris", (await page.innerText("#btnDomaine")) === ".exemple.fr" && await page.locator("#suiteDomaine").isHidden());
     await page.click("#creaValider");
     await page.locator("#creaEtapes li.encours .barre").waitFor({ timeout: 5000 }).catch(() => {});
     await capture(page, "creation");
@@ -398,6 +407,50 @@ try {
     await page.click("#btnRejoindre");
     await page.waitForFunction(() => document.getElementById("accueil").hidden, null, { timeout: 5000 }).catch(() => {});
     verifier("rejoindre : le code entier d'un pote ouvre son serveur", await page.locator("#accueil").isHidden());
+    await page.close();
+  }
+
+  // ---- Adresse gratuite deSEC, sans quitter la création ----
+  {
+    const page = await navigateur.newPage({ viewport: { width: 560, height: 700 } });
+    await page.goto("http://localhost:" + port + "/?s=test&domaines=pret,refus");
+    await page.waitForFunction(() => document.title.startsWith("Cloudex – "));
+    await page.click("#btnAjouter");
+    await page.click("#btnNeuf");
+    await page.fill("#creaNom", "Survie");
+    await page.locator("#btnDomaine", { hasText: "exemple.fr" }).waitFor({ timeout: 5000 });
+    await page.click("#btnDomaine");
+    const [champ, menu] = await page.evaluate(() => [document.getElementById("btnDomaine").parentElement, document.getElementById("menuDomaine")].map((e) => { const r = e.getBoundingClientRect(); return { haut: r.top, bas: r.bottom }; }));
+    verifier("menu du domaine : entier dans une fenêtre basse, sans couvrir l'adresse", menu.haut >= 0 && menu.bas <= 700 && (menu.haut >= champ.bas || menu.bas <= champ.haut), JSON.stringify([champ, menu]));
+    await page.keyboard.press("Escape");
+    verifier("menu du domaine : Échap ferme le menu, pas la création", await page.locator("#menuDomaine").isHidden() && await page.locator("#creation").isVisible());
+    await page.click("#btnDomaine");
+    await page.locator("#menuDomaine button", { hasText: "deSEC" }).click();
+    await page.fill("#desecNom", "kenzo");
+    await page.fill("#desecMail", "kenzo@exemple.fr");
+    await page.locator("#desecImage img").waitFor();
+    await page.fill("#desecLettres", "faux");
+    const image = await page.getAttribute("#desecImage", "data-id");
+    await page.press("#desecLettres", "Enter");
+    await page.waitForFunction((avant) => !["null", avant].includes(document.getElementById("desecImage").dataset.id), image, { timeout: 5000 }).catch(() => {});
+    verifier("deSEC : image mal recopiée, une nouvelle arrive et le mail reste tapé (Entrée ne crée pas le serveur)", await page.locator("#desecErreur").isVisible()
+      && await page.inputValue("#desecMail") === "kenzo@exemple.fr" && await page.inputValue("#desecLettres") === "" && await page.locator("#creaForm").isVisible());
+    await page.fill("#desecLettres", "K7F2Q");
+    await page.click("#desecGo");
+    await page.locator("#suiteDomaine", { hasText: "kenzo@exemple.fr" }).waitFor({ timeout: 5000 }).catch(() => {});
+    verifier("deSEC : le mail à ouvrir est annoncé", (await page.innerText("#suiteDomaine")).includes("reçu par mail"));
+    await page.click("#btnDomaine");
+    await page.locator("#menuDomaine button", { hasText: "exemple.fr" }).click();
+    verifier("deSEC : pendant l'attente, un domaine prêt se prend", (await page.innerText("#btnDomaine")) === ".exemple.fr" && await page.locator("#suiteDomaine").isHidden());
+    await page.click("#btnDomaine");
+    await page.locator("#menuDomaine button", { hasText: "deSEC" }).click();
+    await page.locator("#suiteDomaine", { hasText: "kenzo@exemple.fr" }).waitFor({ timeout: 5000 }).catch(() => {});
+    verifier("deSEC : revenir au menu reprend l'attente du mail, sans tout refaire", (await page.innerText("#suiteDomaine")).includes("reçu par mail"));
+    await page.locator("#creaValider:enabled").waitFor({ timeout: 5000 }).catch(() => {});
+    verifier("deSEC : le lien cliqué, l'adresse est prise", (await page.innerText("#btnDomaine")) === ".kenzo.dedyn.io");
+    await page.click("#creaValider");
+    await page.locator("#creaSuivi", { hasText: "survie.kenzo.dedyn.io" }).waitFor({ timeout: 8000 }).catch(() => {});
+    verifier("deSEC : le serveur est créé sur cette adresse", (await page.innerText("#creaSuivi")).includes("survie.kenzo.dedyn.io"));
     await page.close();
   }
 

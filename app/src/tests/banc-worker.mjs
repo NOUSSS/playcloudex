@@ -379,5 +379,148 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
   const appli = await W.fetch(new Request("https://banc/objet/" + hNouveau + "/difference", { method: "POST", headers: { "x-admin": "admin-test", "x-salon": "appli", "x-base": hAncien, "x-taille": "1" }, body: "" }), env, {});
   verifie("différence : jamais pour les fichiers de l'appli", appli.status === 400, appli.status);
 }
+// Domaines reliés depuis l'appli (installation guidée, sans DOMAINE ni CF_DNS) : faux Cloudflare (OAuth à
+// jeton de renouvellement à usage unique, deux zones) et faux deSEC. Un autre exemplaire du Worker : il
+// garde son registre en mémoire.
+{
+  const W2 = await import(chemin + "?domaines"), rangement = new Map(), objets2 = new Map(), coords = new Map();
+  const seau = { async get(k) { return objets2.has(k) ? { text: async () => objets2.get(k), json: async () => JSON.parse(objets2.get(k)) } : null; }, async put(k, v) { objets2.set(k, v); return { key: k }; },
+    async head() { return null; }, async delete(k) { objets2.delete(k); }, async list() { return { objects: [], truncated: false }; } };
+  const e2 = { SEAU: seau, ADMIN: "admin-test" };
+  e2.COORD = { idFromName: (n) => n, get: (id) => { if (!coords.has(id)) { const st = new Map(); rangement.set(id, st);
+    coords.set(id, new W2.Coordinateur({ storage: { get: async (k) => structuredClone(st.get(k)), put: async (k, v) => { st.set(k, structuredClone(v)); }, delete: async (k) => st.delete(k),
+      list: async ({ prefix }) => new Map([...st].filter(([k]) => k.startsWith(prefix))), setAlarm: async () => {} } }, e2)); }
+    return { fetch: (r) => coords.get(id).fetch(r) }; } };
+  const Z1 = "a".repeat(32), Z2 = "b".repeat(32), Z3 = "c".repeat(32), zones = { [Z1]: "exemple.fr", [Z2]: "kenzo-jeux.com", [Z3]: "ailleurs.fr" };
+  const cf = { vivants: new Set(["r0"]), acces: new Set(), entrees: [], echanges: 0, n: 0 };
+  const ds = { rrsets: [], ecritures: 0, jetons: new Set(["ds-bon"]) };
+  const vraiFetch = globalThis.fetch;
+  globalThis.fetch = async (url, o = {}) => {
+    const u = new URL(url), rendre = (d, statut = 200) => new Response(JSON.stringify(d), { status: statut }), corps = o.body;
+    if (u.pathname === "/oauth2/token") {
+      const p = new URLSearchParams(corps), j = p.get("refresh_token");
+      await new Promise((r) => setTimeout(r, 5));
+      if (p.get("client_id") !== "client-essai" || !cf.vivants.delete(j)) { cf.vivants.clear(); cf.acces.clear(); return rendre({ error: "invalid_grant" }, 400); }
+      const n = ++cf.echanges; cf.vivants.add("r" + n); cf.acces.add("a" + n);
+      return rendre({ access_token: "a" + n, refresh_token: "r" + n, expires_in: 3600 });
+    }
+    if (u.host === "api.cloudflare.com") {
+      if (cf.panne) return rendre({ success: false }, 502);
+      const [, , , , zone, , id] = u.pathname.split("/"), jeton = o.headers.authorization.slice(7);
+      if (!cf.acces.has(jeton)) return rendre({ success: false, errors: [{ code: 10000 }] }, 401);
+      if (![Z1, Z2].includes(zone)) return rendre({ success: false, errors: [{ code: 9109 }] }, 403);
+      if (!u.pathname.includes("dns_records")) return rendre({ success: true, result: { name: zones[zone] } });
+      let result = null;
+      if (o.method === "GET") result = cf.entrees.filter((e) => e.zone === zone && (!u.searchParams.has("name") || e.name === u.searchParams.get("name")));
+      else if (o.method === "POST") cf.entrees.push(result = { id: "e" + ++cf.n, zone, ...JSON.parse(corps) });
+      else if (o.method === "PATCH") result = Object.assign(cf.entrees.find((x) => x.id === id), JSON.parse(corps));
+      else cf.entrees.splice(cf.entrees.findIndex((x) => x.id === id), 1);
+      return rendre({ success: true, result });
+    }
+    if (u.host === "desec.io") {
+      if (!ds.jetons.has(o.headers.authorization.replace("Token ", ""))) return rendre({ detail: "Invalid token." }, 401);
+      if (!u.pathname.startsWith("/api/v1/domains/kenzo.dedyn.io/")) return rendre({ detail: "Not found." }, 404);
+      if (u.pathname.endsWith("kenzo.dedyn.io/")) return rendre({ name: "kenzo.dedyn.io", minimum_ttl: 900 });
+      if (o.method === "GET") return rendre(ds.rrsets.filter((e) => e.subname === u.searchParams.get("subname")));
+      ds.ecritures++;
+      const lot = JSON.parse(corps);
+      if (lot.some((e) => e.records.length && e.ttl < 900)) return rendre([{ ttl: ["Ensure this value is greater than or equal to 900."] }], 400);
+      for (const e of lot) { ds.rrsets = ds.rrsets.filter((x) => x.subname !== e.subname || x.type !== e.type); if (e.records.length) ds.rrsets.push(e); }
+      return rendre(lot);
+    }
+    throw new Error("appel imprévu : " + url);
+  };
+  const demande = async (chemin, corps, entetes = { "x-admin": "admin-test" }) => {
+    const r = await W2.default.fetch(new Request("https://banc" + chemin, { method: corps ? "POST" : "GET", headers: { "content-type": "application/json", "cf-connecting-ip": "82.66.1.2", ...entetes },
+      body: corps ? JSON.stringify(corps) : undefined }), e2, {});
+    return { statut: r.status, j: await r.json() };
+  };
+  const creer = (id, plus) => demande("/admin/serveur", { id, nom: id, nouveau: true, dns: id, relais: "libre", ...plus });
+  const relier = (domaine, zone, jeton) => demande("/admin/domaine", { domaine, chez: zone ? "cloudflare" : "desec", zone, jeton, client: "client-essai" });
+  try {
+    let q = await creer("survie", {});
+    verifie("domaines : aucun relié, pas d'adresse", q.j.erreur === "jeton-dns", q);
+    q = await relier("exemple.fr", Z1);
+    verifie("domaines : sans jeton, l'appli doit faire autoriser", q.statut === 409 && q.j.erreur === "connexion", q);
+    q = await relier("ailleurs.fr", Z3, "r0");
+    verifie("domaines : jeton qui n'ouvre pas ce domaine, refusé et pas gardé", q.j.erreur === "domaine-refus" && ![...rangement.get("#dns").keys()].length, q);
+    q = await relier("exemple.fr", Z1, [...cf.vivants][0]);
+    const q2 = await relier("kenzo-jeux.com", Z2);
+    verifie("domaines : un domaine relié, puis un second du même compte sans rien redemander", q.j.ok && q2.j.ok, [q, q2]);
+    q = await demande("/admin/domaines");
+    verifie("domaines : la liste, dans l'ordre", JSON.stringify(q.j.domaines) === JSON.stringify([{ nom: "exemple.fr", chez: "cloudflare", perdu: false }, { nom: "kenzo-jeux.com", chez: "cloudflare", perdu: false }]), q);
+    const registre = objets2.get("registre/serveurs.json");
+    verifie("domaines : aucun jeton dans le registre", ![...cf.vivants, ...cf.acces].some((j) => registre.includes('"' + j + '"')) && registre.includes(Z2), registre);
+    q = await creer("survie", { domaine: "kenzo-jeux.com" });
+    const codeSurvie = { "x-code": q.j.code };
+    q = await demande("/dns", {}, codeSurvie);
+    const de = (n) => cf.entrees.find((e) => e.name === n);
+    verifie("domaines : adresse écrite dans la zone choisie", q.j.ok && q.j.adresses.java === "survie.kenzo-jeux.com" && de("survie.kenzo-jeux.com").zone === Z2 && de("_minecraft._tcp.survie.kenzo-jeux.com").data.port === 25601, [q, cf.entrees]);
+    q = await creer("creatif", {});
+    verifie("domaines : sans choix, le premier", q.j.dns === "creatif.exemple.fr", q);
+    q = await demande("/admin/serveur", { id: "survie", dns: "survie" });
+    verifie("domaines : une adresse redemandée garde son domaine", q.j.dns === "survie.kenzo-jeux.com", q);
+    q = await creer("pirate", { domaine: "autre.fr" });
+    verifie("domaines : jamais un domaine pas relié", q.j.erreur === "jeton-dns", q);
+    // Accès d'une heure expiré : deux demandes à la fois, un seul renouvellement.
+    const st = rangement.get("#dns"), [cle] = [...st.keys()], avant = cf.echanges;
+    st.set(cle, { ...st.get(cle), fin: 0 }); cf.acces.clear();
+    const deux = await Promise.all(["survie", "creatif"].map((id) => demande("/admin/dns", { id })));
+    verifie("domaines : accès expiré, renouvelé une seule fois", deux.every((x) => x.j.ok) && cf.echanges === avant + 1, [deux, cf.echanges - avant]);
+    // Accès retiré par la personne : dit clairement, et un nouveau jeton remet tous ses domaines.
+    st.set(cle, { ...st.get(cle), quand: 0 }); cf.acces.clear(); cf.vivants.clear();
+    q = await demande("/admin/dns", { id: "survie" });
+    verifie("domaines : accès retiré, dit avec le nom du domaine", !q.j.ok && /plus accès au domaine kenzo-jeux.com/.test(q.j.detail), q);
+    q = await demande("/admin/domaines");
+    verifie("domaines : marqués à relier de nouveau", q.j.domaines.every((d) => d.perdu), q);
+    cf.vivants.add("r-neuf");
+    q = await relier("exemple.fr", Z1, "r-neuf");
+    const apres = await demande("/admin/domaines"), dns = await demande("/admin/dns", { id: "survie" });
+    verifie("domaines : un seul nouvel accord remet les deux", q.j.ok && apres.j.domaines.every((d) => !d.perdu) && dns.j.ok, [q, apres, dns]);
+
+    // Accès refusé avant son heure : renouvelé, la connexion n'est pas jetée.
+    st.set([...st.keys()].at(-1), { ...st.get([...st.keys()].at(-1)), quand: 0 }); cf.acces.clear();
+    q = await relier("kenzo-jeux.com", Z2);
+    verifie("domaines : accès refusé avant l'heure, renouvelé sans rien perdre", q.j.ok && (await demande("/admin/domaines")).j.domaines.every((d) => !d.perdu), q);
+    cf.vivants.add("r-panne"); cf.panne = true;
+    q = await relier("exemple.fr", Z1, "r-panne");
+    cf.panne = false;
+    verifie("domaines : une panne de Cloudflare n'est pas un refus", q.j.erreur === "dns" && /502/.test(q.j.detail), q);
+
+    // deSEC : adresse gratuite, TTL minimal du domaine, tout en un envoi.
+    q = await relier("kenzo.dedyn.io", undefined, "ds-faux");
+    verifie("deSEC : mauvais jeton refusé", q.j.erreur === "domaine-refus", q);
+    q = await relier("kenzo.dedyn.io", undefined, "ds-bon");
+    verifie("deSEC : relié", q.j.ok, q);
+    ds.rrsets.push({ subname: "blog", type: "A", ttl: 3600, records: ["1.2.3.4"] });
+    q = await creer("blog", { domaine: "kenzo.dedyn.io" });
+    verifie("deSEC : un nom déjà pris à la main est refusé", q.j.erreur === "dns-pris", q);
+    q = await creer("potes", { domaine: "kenzo.dedyn.io" });
+    const codePotes = { "x-code": q.j.code }, n = Number(q.j.relais.slice(1));
+    q = await demande("/dns", {}, codePotes);
+    const rr = (s, t) => ds.rrsets.find((e) => e.subname === s && e.type === t);
+    verifie("deSEC : A garée et SRV, en un envoi", q.j.ok && ds.ecritures === 1 && rr("potes", "A").records[0] === "192.0.2.1" && rr("potes", "A").ttl === 900
+      && rr("_minecraft._tcp.potes", "SRV").records[0] === `0 5 ${25600 + n} potes.kenzo.dedyn.io.`, [q, ds]);
+    q = await creer("j-potes", { domaine: "kenzo.dedyn.io" });
+    verifie("deSEC : « j-potes » est pris par l'IPv6 de « potes »", q.j.erreur === "dns-pris", q);
+    q = await demande("/admin/dns", { id: "potes" });
+    verifie("deSEC : rien à changer, rien d'écrit", q.j.ok && q.j.ecrites === 0 && ds.ecritures === 1, [q, ds.ecritures]);
+    q = await creer("pal", { jeu: "palworld", domaine: "kenzo.dedyn.io" });
+    const codePal = { "x-code": q.j.code }, port = 19200 + Number(q.j.relais.slice(1));
+    const { jeton } = (await demande("/prendre", { machine: "pc", pseudo: "Kenzo" }, codePal)).j;
+    q = await demande("/direct", { jeton, port, ip: "82.66.1.2", udp: true }, codePal);
+    verifie("deSEC : l'adresse vise la box de l'hôte", q.j.direct === true && rr("pal", "A").records[0] === "82.66.1.2", [q, ds.rrsets]);
+    await demande("/liberer", { jeton }, codePal);
+    verifie("deSEC : à l'arrêt, garée", rr("pal", "A").records[0] === "192.0.2.1", ds.rrsets);
+    q = await demande("/admin/supprimer", { id: "potes" });
+    verifie("deSEC : serveur supprimé, ses entrées partent et pas les autres", q.j.ok && !rr("potes", "A") && !rr("_minecraft._tcp.potes", "SRV") && !!rr("blog", "A") && !!rr("pal", "A"), [q, ds.rrsets]);
+    ds.jetons.clear();
+    q = await demande("/admin/dns", { id: "pal" });
+    const perdus = (await demande("/admin/domaines")).j.domaines.filter((d) => d.perdu).map((d) => d.nom);
+    verifie("deSEC : jeton supprimé sur desec.io, à relier de nouveau", /plus accès/.test(q.j.detail) && perdus.join() === "kenzo.dedyn.io", [q, perdus]);
+    q = await demande("/admin/supprimer", { id: "pal" });
+    verifie("deSEC : domaine perdu, son serveur se supprime quand même", q.j.ok, q);
+  } finally { globalThis.fetch = vraiFetch; }
+}
 console.log(`\n${ok} réussis, ${ko} en échec`);
 process.exit(ko ? 1 : 0);

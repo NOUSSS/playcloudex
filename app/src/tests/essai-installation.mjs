@@ -1,9 +1,12 @@
 // Faux Cloudflare pour essai-installation.cs : la connexion (code + PKCE, jeton de renouvellement à usage
 // unique), l'API que l'installation guidée appelle, et le vrai Worker survie-gifi, monté avec les
 // liaisons et secrets que l'appli a envoyés. Aucun réseau extérieur.
-//   POST /essai/regler   { r2, mail, panne, comptes, etranger } : refus à venir (nombre de fois), Worker
-//                        dont l'envoi échoue une fois, comptes, Worker d'un autre déjà là
-//   GET  /essai/etat     scripts (secrets, sha256 des modules), seaux, appels qui écrivent, adresse, crons
+// Puis les domaines (Adresses.cs) : l'accord DNS à part, les zones, et un faux deSEC (/desec).
+//   POST /essai/regler   { r2, mail, panne, comptes, etranger, clic } : refus à venir (nombre de fois), Worker
+//                        dont l'envoi échoue une fois, comptes, Worker d'un autre déjà là, clic : le
+//                        lien du mail de deSEC est cliqué
+//   GET  /essai/etat     scripts (secrets, sha256 des modules), seaux, appels qui écrivent, adresse, crons,
+//                        registre, desec (comptes, jetons)
 // Usage : node --import wasm-loader.mjs essai-installation.mjs <port> <survie-gifi.js>
 import http from "node:http";
 import { createHash } from "node:crypto";
@@ -14,6 +17,9 @@ const sha = (o, forme = "hex") => createHash("sha256").update(o).digest(forme);
 const regle = { r2: 0, mail: 0, panne: null, comptes: [{ id: "c1", name: "Kenzo" }] };
 const scripts = new Map(), seaux = new Set(), ecritures = [], crons = {}, codes = new Map();
 let sousDomaine = null, acces = null, renouvellement = null, serie = 0;
+// L'accord DNS du Worker : ses jetons vivent à part de ceux de l'appli.
+const dns = { acces: null, renouvellement: null }, zones = [{ id: "a".repeat(32), name: "kenzo-jeux.com" }, { id: "b".repeat(32), name: "exemple.fr" }];
+const desec = { captcha: 0, comptes: {}, sessions: {}, jetons: {} };
 
 const objets = new Map(), instances = new Map();
 const SEAU = {
@@ -26,9 +32,11 @@ const SEAU = {
 function envDe(nom) {
   const s = scripts.get(nom), env = {};
   for (const l of s.liaisons) if (l.type === "plain_text") env[l.name] = l.text;
-  Object.assign(env, s.secrets, { SEAU });
+  const ici = "http://127.0.0.1:" + port;
+  Object.assign(env, s.secrets, { SEAU, API_CF: ici + "/api", API_OAUTH: ici + "/oauth2/token", API_DESEC: ici + "/desec" });
   env.COORD = { idFromName: (n) => n, get(id) {
-    if (!instances.has(id)) { const st = new Map(); instances.set(id, new mod.Coordinateur({ storage: { get: async (k) => st.get(k), put: async (k, v) => { st.set(k, structuredClone(v)); } }, blockConcurrencyWhile: (f) => f() }, env)); }
+    if (!instances.has(id)) { const st = new Map(); instances.set(id, new mod.Coordinateur({ storage: { get: async (k) => st.get(k), put: async (k, v) => { st.set(k, structuredClone(v)); },
+      delete: async (k) => st.delete(k), list: async ({ prefix }) => new Map([...st].filter(([k]) => k.startsWith(prefix))) }, blockConcurrencyWhile: (f) => f() }, env)); }
     return { fetch: (r) => instances.get(id).fetch(r) };
   } };
   return env;
@@ -42,7 +50,51 @@ function jetons() {
   return { statut: 200, corps: { access_token: acces, refresh_token: renouvellement, expires_in: 60, token_type: "bearer" } };
 }
 
+function jetonsDns() {
+  dns.acces = "dns-acces-" + ++serie; dns.renouvellement = "dns-renouvellement-" + serie;
+  return { statut: 200, corps: { access_token: dns.acces, refresh_token: dns.renouvellement, expires_in: 3600, token_type: "bearer" } };
+}
+
+// deSEC : comptes activés par le lien du mail, jetons d'API sans droit d'écriture hors de leurs règles.
+function deSEC(req, url, texte) {
+  const p = url.pathname.replace(/^\/desec/, ""), m = req.method, d = texte ? JSON.parse(texte) : {}, jeton = (req.headers.authorization || "").replace("Token ", "");
+  const rendre = (corps, statut = 200) => ({ statut, corps });
+  if (p === "/captcha/") return rendre({ id: "captcha-" + ++desec.captcha, challenge: "iVBORw0KGgo=" }, 201);
+  if (p === "/auth/") {
+    if (d.captcha.id !== "captcha-" + desec.captcha || d.captcha.solution !== "K7F2Q") return rendre({ captcha: { solution: ["Verification failed."] } }, 400);
+    if (d.domain === "pris.dedyn.io") return rendre({ domain: ["This domain name is unavailable."] }, 400);
+    desec.comptes[d.email] = desec.comptes[d.email] || { motDePasse: d.password, actif: false, domaines: [d.domain] };
+    return rendre({ detail: "Welcome! Please check your mailbox." }, 202);
+  }
+  if (p === "/auth/login/") {
+    const c = desec.comptes[d.email];
+    if (!c || !c.actif || c.motDePasse !== d.password) return rendre({ detail: "Invalid username/password." }, 403);
+    desec.sessions["session-" + ++serie] = d.email;
+    return rendre({ token: "session-" + serie });
+  }
+  const mail = desec.sessions[jeton], c = desec.comptes[mail], regles = desec.jetons[jeton];
+  if (!c && !regles) return rendre({ detail: "Invalid token." }, 401);
+  if (p === "/auth/logout/") { delete desec.sessions[jeton]; return rendre({}, 204); }
+  if (c && p === "/domains/") {
+    if (m === "POST") { c.domaines.push(d.name); return rendre({ name: d.name }, 201); }
+    return rendre(c.domaines.map((name) => ({ name, minimum_ttl: 60 })));
+  }
+  if (c && p === "/auth/tokens/") { desec.jetons["jeton-" + ++serie] = { mail, regles: [] }; return rendre({ id: "id-" + serie, token: "jeton-" + serie }, 201); }
+  const [, id] = /^\/auth\/tokens\/id-(\d+)\/policies\/rrsets\/$/.exec(p) || [];
+  if (c && id) { desec.jetons["jeton-" + id].regles.push(d); return rendre(d, 201); }
+  const [, domaine] = /^\/domains\/([a-z0-9.-]+)\/$/.exec(p) || [];
+  if (regles && domaine) return desec.comptes[regles.mail].domaines.includes(domaine) ? rendre({ name: domaine, minimum_ttl: 60 }) : rendre({ detail: "Not found." }, 404);
+  return rendre({ detail: "route " + m + " " + p }, 404);
+}
+
 async function api(req, url, corps) {
+  if (url.pathname.startsWith("/api/zones")) {
+    const [, , , id, suite] = url.pathname.split("/"), porteur = (req.headers.authorization || "").slice(7);
+    if (porteur !== acces && porteur !== dns.acces) return refus(401, 10000, "Authentication error");
+    if (!id) return url.searchParams.get("account.id") === "c2" ? bon(zones) : bon([]);
+    if (suite === "dns_records" && porteur !== dns.acces) return refus(403, 10000, "Authentication error");
+    return bon(suite ? [] : zones.find((z) => z.id === id));
+  }
   if (req.headers.authorization !== "Bearer " + acces) return refus(401, 10000, "Authentication error");
   const p = url.pathname.replace(/^\/api/, ""), m = req.method;
   if (p === "/user") return bon({ email: "kenzo@exemple.fr" });
@@ -93,9 +145,10 @@ http.createServer(async (req, res) => {
   let r;
   if (url.pathname === "/essai/regler") {
     const d = JSON.parse(corps); Object.assign(regle, d);
+    if (d.clic) for (const c of Object.values(desec.comptes)) c.actif = true;
     if (d.etranger) { scripts.clear(); scripts.set(d.etranger, { modules: {}, liaisons: [], secrets: {} }); ecritures.length = 0; }
     r = { statut: 200, corps: {} };
-  } else if (url.pathname === "/essai/etat") r = { statut: 200, corps: { scripts: Object.fromEntries(scripts), seaux: [...seaux], ecritures, sousDomaine, crons, renouvellement } };
+  } else if (url.pathname === "/essai/etat") r = { statut: 200, corps: { scripts: Object.fromEntries(scripts), seaux: [...seaux], ecritures, sousDomaine, crons, renouvellement, dns, desec, registre: objets.get("registre/serveurs.json") } };
   else if (url.pathname === "/oauth2/auth") {
     // La page de Cloudflare, acceptée d'office : rend le code que le navigateur porterait à l'appli.
     const code = "code-" + ++serie; codes.set(code, Object.fromEntries(url.searchParams));
@@ -104,10 +157,12 @@ http.createServer(async (req, res) => {
     const d = Object.fromEntries(new URLSearchParams(corps.toString()));
     const demande = codes.get(d.code);
     if (d.grant_type === "authorization_code" && demande && demande.client_id === d.client_id && demande.redirect_uri === d.redirect_uri && demande.code_challenge_method === "S256"
-      && demande.code_challenge === sha(d.code_verifier, "base64url")) { codes.delete(d.code); r = jetons(); }
+      && demande.code_challenge === sha(d.code_verifier, "base64url")) { codes.delete(d.code); r = demande.scope.includes("dns.write") ? jetonsDns() : jetons(); }
+    else if (d.grant_type === "refresh_token" && d.refresh_token === dns.renouvellement) r = jetonsDns();
     else if (d.grant_type === "refresh_token" && d.refresh_token === renouvellement) r = jetons();
     else r = { statut: 400, corps: { error: "invalid_grant" } };
-  } else if (url.pathname.startsWith("/api/")) r = await api(req, url, corps);
+  } else if (url.pathname.startsWith("/desec/")) r = deSEC(req, url, corps.toString());
+  else if (url.pathname.startsWith("/api/")) r = await api(req, url, corps);
   else {
     const [, nom, sous, reste] = /^\/w\/([a-z-]+)\/([a-z0-9-]+)(\/.*)$/.exec(url.pathname) || [];
     if (nom !== "cloudex" || sous !== sousDomaine || !scripts.get(nom)?.public) { res.writeHead(404); return res.end("There is nothing here yet"); }

@@ -609,6 +609,45 @@
   .suffixe:focus-within { border-color: var(--cle); }
   .suffixe .champ { border: 0; background: transparent; font-family: var(--mono); }
   .suffixe span { padding-right: 12px; color: var(--texte-2); font: var(--t2) var(--mono); white-space: nowrap; }
+  /* Installation guidée : le domaine se choisit dans un menu, au bout de l'adresse. */
+  #creaForm.domaines #champId { grid-column: 1 / -1; }
+  .suffixe .champ { min-width: 0; }
+  #btnDomaine { flex: none; max-width: 65%; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border: 0; border-radius: var(--r); background: none;
+    color: var(--texte-2); font: var(--t2) var(--mono); }
+  #btnDomaine[hidden] { display: none; }
+  #btnDomaine.vide { font-family: var(--ui); color: var(--texte); }
+  #btnDomaine:hover:not(:disabled) { color: var(--texte); }
+  #btnDomaine span { min-width: 0; padding: 0; overflow: hidden; text-overflow: ellipsis; font: inherit; color: inherit; }
+  #btnDomaine svg { flex: none; width: 12px; height: 12px; }
+  #btnDomaine .chevron { transform: rotate(90deg); }
+  #btnDomaine .spin, .attente-domaine .spin { animation: tourne .8s linear infinite; }
+  #menuDomaine { position: fixed; inset: auto; margin: 0; padding: 8px; overflow-y: auto; background: var(--tableau); color: var(--texte); border: 1px solid var(--bord); border-radius: var(--r); box-shadow: var(--ombre); }
+  #menuDomaine h5 { margin: 0; padding: 8px 8px 4px; font-size: var(--t1); line-height: 16px; font-weight: 500; color: var(--texte-2); }
+  #menuDomaine h5:not(:first-child), #menuDomaine .a-part { margin-top: 8px; }
+  #menuDomaine button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 36px; padding: 8px; border: 0; border-radius: var(--r); background: none; text-align: left; }
+  #menuDomaine button:hover, #menuDomaine button:focus-visible { background: var(--survol); }
+  #menuDomaine button > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  #menuDomaine code { font: var(--t2)/20px var(--mono); }
+  #menuDomaine small { display: block; font-size: var(--t1); line-height: 16px; color: var(--texte-2); }
+  #menuDomaine svg { flex: none; width: 16px; height: 16px; }
+  .attente-domaine { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 4px 12px; color: var(--texte); }
+  .attente-domaine > svg { width: 14px; height: 14px; margin: 3px 1px; color: var(--cle); }
+  .attente-domaine > :not(svg) { grid-column: 2; }
+  .attente-domaine p { overflow-wrap: anywhere; }
+  .liens { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: var(--t1); line-height: 16px; }
+  .attente-domaine .liens { margin-top: 4px; }
+  #suiteDomaine { padding: 4px 0 12px; }
+  #suiteDomaine .aide:empty { display: none; }
+  .form-desec { display: flex; flex-direction: column; gap: 12px; }
+  .form-desec h5 { margin: 0; display: flex; align-items: center; gap: 8px; font-size: var(--t2); line-height: 20px; font-weight: 600; }
+  .form-desec h5 svg { width: 16px; height: 16px; }
+  .captcha { display: flex; align-items: center; gap: 8px; height: 60px; }
+  .captcha .champ { width: auto; flex: 1; min-width: 0; font-family: var(--mono); }
+  .captcha .image { flex: none; width: 150px; height: 60px; display: grid; place-items: center; overflow: hidden; background: var(--puits); border-radius: var(--r); }
+  .captcha .image img { max-width: 100%; max-height: 100%; }
+  .captcha .image svg { width: 16px; height: 16px; }
+  .form-desec .row { align-items: center; margin: 0; }
+  .form-desec .row .liens { margin-right: auto; }
   .coche { display: flex; align-items: center; gap: 8px; color: var(--texte); cursor: pointer; }
   .coche input { appearance: none; width: 16px; height: 16px; flex: none; margin: 0; display: grid; place-items: center; background: var(--puits);
     border: 1px solid var(--bord); border-radius: 3px; cursor: pointer; transition: background-color .12s, border-color .12s; }
@@ -822,6 +861,7 @@
     <symbol id="i-spin" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" d="M12 3a9 9 0 1 0 9 9"/></symbol>
     <symbol id="i-chevron" viewBox="0 0 12 12"><path fill="none" stroke="currentColor" stroke-width="1.5" d="M4.5 2.5 8 6l-3.5 3.5"/></symbol>
     <symbol id="i-retour" viewBox="0 0 12 12"><path fill="none" stroke="currentColor" stroke-width="2" d="M7.5 2.5 4 6l3.5 3.5"/></symbol>
+    <symbol id="l-desec" viewBox="0 0 7.4053913 7.5173831"><g fill="currentColor" transform="translate(-254.94057 -266.78298) translate(228.89366 215.69135) scale(.26519825) translate(26.296508 84.906304) scale(.22901929) translate(-194.13584 150.8067)"><path d="m 509.13584,366.2239 c 8.87906,-33.13708 42.93987,-52.8021 76.07695,-43.92304 21.43594,5.74374 38.17931,22.48711 43.92305,43.92304 0,0 -6.09923,-6.07815 -10,-6.07815 -3.90077,0 -10,6.07815 -10,6.07815 0,0 -6.09923,-6.07815 -10,-6.07815 -3.90077,0 -10,6.07815 -10,6.07815 0,0 -6.09923,-6.07815 -10,-6.07815 -3.90077,0 -10,6.07815 -10,6.07815 0,0 -6.09923,-6.07815 -10,-6.07815 -3.90077,0 -10,6.07815 -10,6.07815 0,0 -6.09923,-6.07815 -10,-6.07815 -3.90077,0 -10,6.07815 -10,6.07815 0,0 -6.09923,-6.07815 -10,-6.07815 -3.90077,0 -10,6.07815 -10,6.07815 z"/><path d="m 567.42674,364.89583 v 61.87321 c 0,9.34738 5.48085,16.17306 12.23879,16.17306 6.75795,0 12.23635,-6.83606 12.23635,-16.18344 0,0 -1.07806,-1.02674 -1.75904,-1.03964 -0.64261,-0.0122 -1.69589,0.91753 -1.69589,0.91753 0,6.70817 -3.93157,13.01592 -8.78142,13.01592 -4.84984,0 -8.78142,-6.30775 -8.78142,-13.01592 l -7.6e-4,-61.74072 z"/></g></symbol>
     <symbol id="l-cloudflare" viewBox="0 0 24 24"><path fill="#f38020" d="M16.5088 16.8447c.1475-.5068.0908-.9707-.1553-1.3154-.2246-.3164-.6045-.499-1.0615-.5205l-8.6592-.1123a.1559.1559 0 0 1-.1333-.0713c-.0283-.042-.0351-.0986-.021-.1553.0278-.084.1123-.1484.2036-.1562l8.7359-.1123c1.0351-.0489 2.1601-.8868 2.5537-1.9136l.499-1.3013c.0215-.0561.0293-.1128.0147-.168-.5625-2.5463-2.835-4.4453-5.5499-4.4453-2.5039 0-4.6284 1.6177-5.3876 3.8614-.4927-.3658-1.1187-.5625-1.794-.499-1.2026.119-2.1665 1.083-2.2861 2.2856-.0283.31-.0069.6128.0635.894C1.5683 13.171 0 14.7754 0 16.752c0 .1748.0142.3515.0352.5273.0141.083.0844.1475.1689.1475h15.9814c.0909 0 .1758-.0645.2032-.1553l.12-.4268zm2.7568-5.5634c-.0771 0-.1611 0-.2383.0112-.0566 0-.1054.0415-.127.0976l-.3378 1.1744c-.1475.5068-.0918.9707.1543 1.3164.2256.3164.6055.498 1.0625.5195l1.8437.1133c.0557 0 .1055.0263.1329.0703.0283.043.0351.1074.0214.1562-.0283.084-.1132.1485-.204.1553l-1.921.1123c-1.041.0488-2.1582.8867-2.5527 1.914l-.1406.3585c-.0283.0713.0215.1416.0986.1416h6.5977c.0771 0 .1474-.0489.169-.126.1122-.4082.1757-.837.1757-1.2803 0-2.6025-2.125-4.727-4.7344-4.727"/></symbol>
     <symbol id="i-sortie" viewBox="0 0 12 12"><path fill="none" stroke="currentColor" stroke-width="2" d="M4.5 2.5h5v5M9.5 2.5 3 9"/></symbol>
     <symbol id="i-reglages" viewBox="0 0 20 20"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h9M16 6h1M3 14h1M8 14h9"/><circle cx="14" cy="6" r="2"/><circle cx="6" cy="14" r="2"/></g></symbol>
@@ -1228,6 +1268,7 @@
   </div>
 </div>
 
+<div id="menuDomaine" popover aria-label="Domaine de l’adresse"></div>
 <div class="modal" id="creation" hidden>
   <div class="dialog large" role="dialog" aria-modal="true" aria-labelledby="creaTitre">
     <h3 id="creaTitre">Créer un serveur</h3>
@@ -1247,8 +1288,9 @@
           <label class="champ-form">Nom<input class="champ" id="creaNom" maxlength="40" spellcheck="false" placeholder="Survie 2"></label>
           <label class="champ-form crea-mc">Version de Minecraft<select class="champ" id="creaVersion" disabled><option>Chargement…</option></select></label>
           <label class="champ-form plein" id="champId"><span class="crea-net">Adresse</span><span class="crea-sotf">Identifiant</span>
-            <span class="suffixe"><input class="champ" id="creaId" maxlength="32" spellcheck="false" placeholder="survie2"><span id="creaDomaine" class="crea-net"></span></span>
+            <span class="suffixe"><input class="champ" id="creaId" maxlength="32" spellcheck="false" placeholder="survie2"><span id="creaDomaine" class="crea-net"></span><button type="button" id="btnDomaine" class="crea-net" popovertarget="menuDomaine" hidden></button></span>
           </label>
+          <div class="plein crea-net" id="suiteDomaine" hidden></div>
           <label class="coche plein crea-mc"><input type="checkbox" id="creaTunnel" checked> Joignable par internet</label>
           <div class="plein reprise crea-mc" id="blocReprise" hidden>
             <p class="note" id="repriseTexte"></p>
@@ -3302,12 +3344,14 @@
     $("creaSuivi").hidden = true;
     infosCrea = null;
     majVersions();
+    afficherDomaine();
     envoyer({ action: "infosCreation" });
     if (message) { $("creaAide").textContent = message; $("creaAide").className = "aide"; }
   }
 
   function fermerCreation() {
     if (crea && !crea.fin && !crea.erreur) return;   // pendant la création : bouton Annuler
+    lacherDomaine(false);
     couche("creation", false);
     if (crea && crea.erreur) crea = null;
   }
@@ -3393,12 +3437,16 @@
     if (erreur === null && reprise.plein && !reprise.choix)
       erreur = reprise.cessibles ? "Choisis le serveur dont l’adresse passe à celui-ci, ou décoche « Joignable par internet »."
         : "Aucune adresse ne peut changer de serveur : décoche « Joignable par internet », ou passe à playit Premium (serveurs.ps1 -MaxAdresses).";
+    // Domaine pas encore choisi, ou en route : la suite se passe sous l'adresse, sans message en double.
+    if (erreur === null && tunnel && choixDomaine() && !domainePret()) erreur = domaine.infos && !domaine.voulu && !domaine.form ? "Choisis un domaine au bout de l’adresse." : "";
     if (!tunnel && !sotf && !pal)
       attention = "Sans tunnel, on ne le rejoint que depuis le PC qui l’héberge (localhost). L’adresse sert juste d’identifiant.";
     const aide = $("creaAide");
     aide.textContent = erreur || attention || "";
     aide.className = "aide" + (erreur ? " err" : attention && tunnel ? " attention" : "");
-    $("creaDomaine").hidden = !tunnel;
+    $("creaDomaine").hidden = !tunnel || choixDomaine();
+    $("btnDomaine").hidden = !tunnel || !choixDomaine();
+    $("suiteDomaine").hidden = $("btnDomaine").hidden || !$("suiteDomaine").children.length;
     $("creaValider").disabled = erreur !== null || !infosCrea || (!sotf && !pal && !$("creaVersion").value);
     return erreur;
   }
@@ -3426,10 +3474,266 @@
       message = Object.assign({ action: "creer", reglages: reglagesCrea(), source: mondeImporte ? mondeImporte.chemin : null }, c);
     }
     $("creaTitre").textContent = "Création de « " + crea.nom + " »";
+    if (choixDomaine() && crea.tunnel) message.domaine = domainePret();
     $("creaForm").hidden = true;
     $("creaSuivi").hidden = false;
     afficherSuivi();
     envoyer(message);
+  }
+
+  // ---------- domaine de l'adresse (installation guidée, Adresses.cs) ----------
+  // infos : { domaines: [{ nom, chez, zone, pret }], reconnecter, attenteDesec } ; prefere : le dernier choisi ;
+  // voulu : demande en route ({ message, chez, nom }) ; attend : « travail », « navigateur » ou « mail » ;
+  // form : compte deSEC à créer (« neuf ») ou déjà là (« compte »).
+  const domaine = { infos: null, prefere: null, voulu: null, attend: null, erreur: null, form: null, captcha: null, achat: false };
+  const choixDomaine = () => !!(etat.nuage && etat.nuage.guidee);
+  // Le domaine que prendra le serveur, ou null : celui qu'on vient de choisir, sinon le premier prêt.
+  function domainePret() {
+    if (domaine.voulu || domaine.form || !domaine.infos) return null;
+    const prets = domaine.infos.domaines.filter((d) => d.pret).map((d) => d.nom);
+    return prets.includes(domaine.prefere) ? domaine.prefere : prets[0] || null;
+  }
+  const nouveauBouton = (classe, texte, action) => {
+    const b = elt("button", classe, texte);
+    b.type = "button";
+    b.addEventListener("click", action);
+    return b;
+  };
+
+  // Demande à l'appli ; elle répond par « attend », puis « pret » ou « erreur ».
+  function demanderDomaine(chez, nom, message) {
+    Object.assign(domaine, { voulu: { message, chez, nom }, attend: "travail", erreur: null });
+    envoyer(Object.assign({ action: "domaine" }, message));
+    afficherDomaine();
+  }
+  // Abandonne ce qui est en route. oublier : le mail de deSEC n'est plus attendu non plus.
+  function lacherDomaine(oublier) {
+    if (domaine.voulu || domaine.attend) envoyer({ action: "domaine", faire: "arreter", oublier });
+    if (oublier && domaine.infos) domaine.infos.attenteDesec = null;
+    Object.assign(domaine, { voulu: null, attend: null, erreur: null, form: null, captcha: null });
+    afficherDomaine();
+  }
+  function choisirDomaine(d) {
+    if (d.pret) { lacherDomaine(false); domaine.prefere = d.nom; afficherDomaine(); }
+    else if (d.chez === "desec") ouvrirDesec("compte");
+    else if (!d.zone) reconnecterCloudflare();
+    else { lacherDomaine(false); demanderDomaine("cloudflare", d.nom, { faire: "cloudflare", nom: d.nom, zone: d.zone }); }
+  }
+  function reconnecterCloudflare() {
+    lacherDomaine(false);
+    demanderDomaine("cloudflare", null, { faire: "reconnecter" });
+  }
+
+  function recevoirDomaine(m) {
+    if (m.infos) {
+      domaine.infos = m.infos;
+      if (!domaine.voulu) domaine.erreur = null;
+    } else if ("captcha" in m) domaine.captcha = m.captcha;
+    else if ("attend" in m) {
+      if (!domaine.voulu && m.attend !== "mail") return;   // annulé entre-temps
+      domaine.attend = m.attend;
+      if (m.attend === "mail") {
+        domaine.form = null;
+        const v = domaine.voulu && domaine.voulu.message;
+        if (domaine.infos && v && v.mail) domaine.infos.attenteDesec = { nom: v.nom, mail: v.mail };
+      }
+    } else if ("pret" in m) {
+      // Mail cliqué longtemps après : le domaine s'ajoute sans remplacer celui qui était affiché.
+      if (m.pret && (domaine.voulu || !domainePret())) domaine.prefere = m.pret;
+      if (m.pret && domaine.infos) {
+        const d = domaine.infos.domaines.find((x) => x.nom === m.pret);
+        if (d) d.pret = true;
+        else domaine.infos.domaines.push({ nom: m.pret, chez: "desec", zone: null, pret: true });
+        if (domaine.infos.attenteDesec) domaine.infos.attenteDesec = null;
+      }
+      Object.assign(domaine, { voulu: null, attend: null, erreur: null, form: null, captcha: null });
+    } else if ("erreur" in m) {
+      const mail = domaine.attend === "mail", captcha = domaine.form === "neuf" && !domaine.voulu;
+      if (!mail && !domaine.form && !domaine.voulu && domaine.infos) return;   // menu pas rafraîchi : l'ancien reste bon
+      domaine.attend = null;
+      domaine.erreur = majuscule(m.erreur).replace(/\.?$/, ".");
+      if (mail) {
+        if (domaine.infos) domaine.infos.attenteDesec = null;
+        ouvrirDesec("neuf", domaine.erreur);
+      }
+      else if (domaine.form) {
+        domaine.voulu = null;
+        if (captcha) domaine.captcha = false;                 // pas d'image : un lien pour la redemander
+        else if (domaine.form === "neuf") demanderCaptcha();   // l'image ne sert qu'une fois
+      }
+    }
+    afficherDomaine();
+  }
+
+  function demanderCaptcha() {
+    domaine.captcha = null;
+    envoyer({ action: "domaine", faire: "captcha" });
+  }
+  // Un mail attendu, lâché pour un autre domaine : on reprend l'attente au lieu de refaire la demande.
+  function reprendreDesec() {
+    const a = domaine.infos.attenteDesec;
+    if (domaine.attend === "mail") return;
+    if (!a) { ouvrirDesec("neuf"); return; }
+    lacherDomaine(false);
+    demanderDomaine("desec", a.nom + ".dedyn.io", { faire: "attendre", mail: a.mail, nom: a.nom });
+  }
+  function ouvrirDesec(form, erreur) {
+    lacherDomaine(false);
+    domaine.form = form;
+    domaine.erreur = erreur || null;
+    if (form === "neuf") demanderCaptcha();
+    afficherDomaine();
+    const vide = [...$("suiteDomaine").querySelectorAll("input")].find((c) => !c.value);
+    if (vide) vide.focus();
+  }
+
+  function afficherDomaine() {
+    if (!choixDomaine()) return;
+    $("creaForm").classList.add("domaines");
+    const b = $("btnDomaine"), nom = domainePret() || (domaine.voulu && domaine.voulu.nom);
+    b.disabled = !domaine.infos;
+    b.classList.toggle("vide", !!domaine.infos && !nom);
+    b.innerHTML = domaine.infos ? "<span>" + (nom ? "." + esc(nom) : "Choisir un domaine") + "</span>" + icone("i-chevron", "chevron")
+      : domaine.erreur ? "" : icone("i-spin", "spin");
+    b.setAttribute("aria-label", nom ? "Domaine : " + nom : "Choisir un domaine");
+    afficherSuiteDomaine();
+    verifierCrea();
+  }
+
+  // Sous l'adresse : le compte deSEC, ce qu'on attend, ou ce qui a raté.
+  function afficherSuiteDomaine() {
+    const zone = $("suiteDomaine");
+    const cle = domaine.form ? "form " + domaine.form : domaine.attend ? "attend " + domaine.attend : domaine.erreur ? "erreur " + domaine.erreur : "";
+    if (!domaine.form || zone.dataset.cle !== cle) {
+      zone.replaceChildren(...(domaine.form ? [formDesec()] : domaine.attend ? [attenteDomaine()] : domaine.erreur ? [erreurDomaine()] : []));
+      zone.dataset.cle = cle;
+      if (cle) requestAnimationFrame(() => zone.scrollIntoView({ block: "nearest" }));   // fenêtre basse
+    }
+    if (domaine.form) majFormDesec();
+  }
+  function attenteDomaine() {
+    const d = elt("div", "attente-domaine"), liens = elt("div", "liens"), a = domaine.infos && domaine.infos.attenteDesec;
+    const v = domaine.voulu || {}, mail = v.message && v.message.mail || a && a.mail;
+    d.setAttribute("role", "status");
+    d.innerHTML = icone("i-spin", "spin");
+    if (domaine.attend === "mail") {
+      d.append(elt("p", "", "Clique sur le lien reçu par mail"),
+        elt("p", "note", "deSEC vient d’écrire" + (mail ? " à " + mail : "") + ". Regarde aussi dans les indésirables. Cloudex continue tout seul dès que c’est fait."));
+      // deSEC ne dit rien, et n'écrit pas, quand ce mail a déjà un compte.
+      liens.append(nouveauBouton("lien", "J’ai déjà un compte", () => { lacherDomaine(true); ouvrirDesec("compte"); }), nouveauBouton("lien", "Annuler", () => lacherDomaine(true)));
+    } else if (domaine.attend === "navigateur") {
+      d.append(elt("p", "", "Donne ton accord sur la page de Cloudflare"),
+        elt("p", "note", v.nom ? "Cloudex pourra écrire les adresses de tes serveurs sur " + v.nom + "." : "Elle vient de s’ouvrir dans ton navigateur."));
+      liens.append(nouveauBouton("lien", "Rouvrir la page", () => envoyer({ action: "domaine", faire: "page" })), nouveauBouton("lien", "Annuler", () => lacherDomaine(false)));
+    } else {
+      d.append(elt("p", "", v.nom ? "Cloudex relie " + v.nom + "…" : "Connexion à Cloudflare…"));
+      liens.append(nouveauBouton("lien", "Annuler", () => lacherDomaine(false)));
+    }
+    d.append(liens);
+    return d;
+  }
+  function erreurDomaine() {
+    const d = elt("div", "form-desec"), liens = elt("div", "liens"), v = domaine.voulu;
+    liens.append(nouveauBouton("lien", "Réessayer", () => {
+      if (v) demanderDomaine(v.chez, v.nom, v.message);
+      else { domaine.erreur = null; envoyer({ action: "domaine", faire: "infos" }); afficherDomaine(); }
+    }));
+    if (v) liens.append(nouveauBouton("lien", "Annuler", () => lacherDomaine(false)));
+    d.append(elt("p", "aide err", domaine.erreur), liens);
+    return d;
+  }
+
+  function formDesec() {
+    const d = elt("div", "form-desec"), neuf = domaine.form === "neuf";
+    const champ = (id, libelle, type, valeur, max) => {
+      const l = elt("label", "champ-form", libelle), c = elt("input", "champ");
+      Object.assign(c, { id, type, value: valeur || "", maxLength: max, spellcheck: false });
+      l.append(c);
+      return l;
+    };
+    const titre = elt("h5", "", "Adresse gratuite deSEC");
+    titre.insertAdjacentHTML("afterbegin", icone("l-desec"));
+    const avant = domaine.infos && domaine.infos.domaines.find((x) => x.chez === "desec");
+    const nom = champ("desecNom", "Ton adresse", "text", avant ? avant.nom.replace(/\.dedyn\.io$/, "") : slug(etat.pseudo), 63);
+    const suffixe = elt("span", "suffixe");
+    suffixe.append(nom.querySelector("input"), elt("span", "", ".dedyn.io"));
+    nom.append(suffixe);
+    // « text » et pas « email » : le navigateur ne doit pas bloquer « Créer le serveur » à cause de lui.
+    const mail = champ("desecMail", "Ton adresse mail", "text", "", 254), grille = elt("div", "grille");
+    mail.querySelector("input").inputMode = "email";
+    grille.append(nom, mail);
+    d.append(titre, grille);
+    if (neuf) {
+      const c = elt("div", "captcha"), lettres = elt("input", "champ");
+      Object.assign(lettres, { id: "desecLettres", maxLength: 12, spellcheck: false, placeholder: "Recopie les caractères" });
+      lettres.setAttribute("aria-label", "Caractères de l’image");
+      c.append(Object.assign(elt("span", "image"), { id: "desecImage" }), lettres);
+      d.append(c);
+    } else grille.append(champ("desecPasse", "Mot de passe deSEC", "password", "", 200));
+    d.append(Object.assign(elt("p", "aide err"), { id: "desecErreur" }));
+    const liens = elt("div", "liens"), row = elt("div", "row"), ouvrir = (faire) => () => envoyer({ action: "domaine", faire });
+    liens.append(neuf ? nouveauBouton("lien", "J’ai déjà un compte", () => ouvrirDesec("compte")) : nouveauBouton("lien", "Créer un compte", () => ouvrirDesec("neuf")),
+      neuf ? nouveauBouton("lien", "Conditions de deSEC", ouvrir("conditions")) : nouveauBouton("lien", "Mot de passe oublié", ouvrir("motdepasse")));
+    const go = nouveauBouton("bouton petit principal", neuf ? "Créer l’adresse" : "Se connecter", envoyerDesec);
+    go.id = "desecGo";
+    go.insertAdjacentHTML("beforeend", icone("i-spin", "spin"));
+    row.append(liens, nouveauBouton("bouton petit", "Annuler", () => lacherDomaine(false)), go);
+    d.append(row);
+    // Entrée valide cette partie, pas la création du serveur.
+    d.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && ev.target.tagName === "INPUT") { ev.preventDefault(); envoyerDesec(); } });
+    return d;
+  }
+  function majFormDesec() {
+    charger($("desecGo"), !!domaine.voulu);
+    $("desecErreur").textContent = domaine.erreur || "";
+    const image = $("desecImage"), c = domaine.captcha;
+    if (!image || image.dataset.id === String(c && c.id)) return;
+    image.dataset.id = String(c && c.id);
+    $("desecLettres").value = "";
+    if (c) image.replaceChildren(Object.assign(new Image(), { src: "data:image/png;base64," + c.image, alt: "Caractères à recopier" }));
+    else if (c === false) image.replaceChildren(nouveauBouton("lien", "Réessayer", () => { domaine.erreur = null; demanderCaptcha(); afficherDomaine(); }));
+    else image.innerHTML = icone("i-spin", "spin");
+  }
+  function envoyerDesec() {
+    if (domaine.voulu) return;
+    const nom = $("desecNom").value.trim().toLowerCase(), mail = $("desecMail").value.trim(), neuf = domaine.form === "neuf";
+    const cle = $(neuf ? "desecLettres" : "desecPasse").value;
+    domaine.erreur = !/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(nom) ? "Ton adresse : lettres sans accent, chiffres ou tirets."
+      : !/^\S+@\S+\.\S+$/.test(mail) ? "Il manque ton adresse mail." : !cle.trim() ? (neuf ? "Recopie les caractères de l’image." : "Il manque ton mot de passe.") : null;
+    if (domaine.erreur || neuf && !domaine.captcha) { afficherDomaine(); return; }
+    demanderDomaine("desec", nom + ".dedyn.io", neuf ? { faire: "inscrire", nom, mail, captcha: domaine.captcha.id, lettres: cle.trim() } : { faire: "compte", nom, mail, motDePasse: cle });
+  }
+
+  // Le menu, au-dessus de tout (popover) : collé sous le champ, au-dessus s'il manque de place.
+  $("menuDomaine").addEventListener("beforetoggle", (ev) => {
+    if (ev.newState !== "open") return;
+    if (domaine.achat) { domaine.achat = false; envoyer({ action: "domaine", faire: "infos" }); }   // acheté entre-temps ?
+    remplirMenuDomaine();
+    const menu = $("menuDomaine"), r = $("btnDomaine").parentElement.getBoundingClientRect(), dessous = innerHeight - r.bottom - 16, dessus = r.top - 16;
+    const haut = dessous < 280 && dessus > dessous;
+    Object.assign(menu.style, { left: r.left + "px", width: r.width + "px", maxHeight: (haut ? dessus : dessous) + "px",
+      top: haut ? "auto" : r.bottom + 4 + "px", bottom: haut ? innerHeight - r.top + 4 + "px" : "auto" });
+  });
+  function fermerMenuDomaine() { if ($("menuDomaine").matches(":popover-open")) $("menuDomaine").hidePopover(); }
+  document.querySelector("#creation .dialog").addEventListener("scroll", fermerMenuDomaine);
+  window.addEventListener("resize", fermerMenuDomaine);
+  function remplirMenuDomaine() {
+    const menu = $("menuDomaine"), i = domaine.infos || { domaines: [] }, choisi = domainePret();
+    const ligne = (logo, texte, petit, action, coche) => {
+      const b = nouveauBouton("", "", () => { fermerMenuDomaine(); action(); }), t = elt("span");
+      t.append(texte);
+      if (petit) t.append(elt("small", "", petit));
+      b.innerHTML = icone(logo);
+      b.append(t);
+      if (coche) { b.setAttribute("aria-current", "true"); b.insertAdjacentHTML("beforeend", icone("i-check")); }
+      return b;
+    };
+    const domaines = (chez, logo) => i.domaines.filter((d) => d.chez === chez).map((d) => ligne(logo, elt("code", "", "." + d.nom), null, () => choisirDomaine(d), d.nom === choisi));
+    const cloudflare = domaines("cloudflare", "l-cloudflare"), desec = domaines("desec", "l-desec"), acheter = ligne("i-sortie", "Acheter un domaine", "environ 10 $ par an chez Cloudflare", () => { domaine.achat = true; envoyer({ action: "domaine", faire: "acheter" }); });
+    if (i.reconnecter) cloudflare.push(ligne("l-cloudflare", "Se reconnecter à Cloudflare", "pour voir tes domaines", reconnecterCloudflare));
+    acheter.classList.add("a-part");
+    menu.replaceChildren(...(cloudflare.length ? [elt("h5", "", "Tes domaines Cloudflare"), ...cloudflare] : []), elt("h5", "", "Adresse gratuite"),
+      ...(desec.length ? desec : [ligne("l-desec", "Une adresse gratuite deSEC", "sans acheter de domaine", reprendreDesec)]), acheter);
   }
 
   // Partie Palworld en coop à importer : coop.js (dans l'exe, prêté par l'appli sous app\\cache\\coop) la
@@ -3529,7 +3833,7 @@
         ? "Donne ce code à tes potes (avec « Cloudex.zip » s’ils n’ont pas encore l’appli). La partie est vide pour l’instant : le premier qui l’héberge y met la plus récente des parties multijoueur de son jeu (créée en hôte et sauvegardée au moins une fois). Ensuite, chacun l’héberge à son tour avec son personnage."
         : crea.fin
         ? "Donne ce code à tes potes (avec « Cloudex.zip » s’ils n’ont pas encore l’appli). Le serveur démarre maintenant chez toi pour envoyer son monde dans le cloud"
-          + (crea.adresse ? " ; son adresse " + crea.adresse + " sera prête dès que le tunnel sera en ligne." : ".")
+          + (crea.adresse ? " ; son adresse " + crea.adresse + " sera prête dès qu’il sera en ligne." : ".")
           + " Arrête-le quand tu veux."
           + (crea.de ? " « " + crea.de + " » n’a plus d’adresse : son monde reste dans le cloud, et tu pourras lui en redonner une." : "")
         : "";
@@ -4898,7 +5202,7 @@
   });
 
   document.addEventListener("keydown", (ev) => {
-    if (ev.key !== "Escape") return;
+    if (ev.key !== "Escape" || $("menuDomaine").matches(":popover-open")) return;   // le menu se ferme seul
     if (!$("modal").hidden) { if (modalEchap) fermerModal(); }
     else if (!$("fenAdresse").hidden) couche("fenAdresse", false);
     else if (!$("fenBox").hidden) { if (etat.box && etat.box.etat === "bloque") envoyer({ action: "boxAnnuler" }); }
@@ -4928,6 +5232,7 @@
       else if (m.type === "reglagesChanges") reglagesChanges(m);
       else if (m.type === "onglet") choisirOnglet(m.nom);   // --apercu-joueurs
       else if (m.type === "infosCreation") { infosCrea = m; majVersions(); if (m.mondes) recevoirMondes(m.mondes); }
+      else if (m.type === "domaine") recevoirDomaine(m);
       else if (m.type === "mondesTrouves") recevoirMondes(m.mondes);
       else if (m.type === "mondeChoisi") {
         // « Autre dossier… » : le monde choisi passe en tête de la liste.

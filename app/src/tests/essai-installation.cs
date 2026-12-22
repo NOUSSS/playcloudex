@@ -2,7 +2,8 @@
 // (essai-installation.mjs) où tourne le vrai Worker survie-gifi. Rien du vrai cloud n'est touché.
 // Vérifie : connexion par le navigateur (PKCE, réponse d'une autre page ignorée, refus, annulation),
 // R2 et mail à activer en route, coupure puis reprise sans rien refaire, second PC du même compte sans
-// rien écraser, Worker d'un autre au même nom laissé tranquille.
+// rien écraser, Worker d'un autre au même nom laissé tranquille ; puis l'adresse des serveurs (Adresses.cs) :
+// accord DNS confié au Worker, compte deSEC créé d'ici ou déjà là.
 // Usage (verifier.sh) : mono essai-installation.exe <port du faux Cloudflare> <dépôt>, dans un dossier à
 // lui avec Cloudex.exe : l'appli écrit dans « app » à côté.
 using System;
@@ -161,6 +162,69 @@ static class EssaiInstallation
         Cas("second PC : retrouve l'installation et ses serveurs", p.Erreur == null && (int)p.Fin["serveurs"] == 1);
         Cas("second PC : aucun Worker renvoyé, aucun secret partagé changé", !neuves.Any(x => System.Text.RegularExpressions.Regex.IsMatch(x, "^PUT /workers/scripts/[a-z-]+$")) && cleSite == (string)De(e, "scripts", "cloudex", "secrets", "CLE_SITE"));
         Cas("les deux PC administrent", cle1 != cle2 && Demander("GET", cloud + "/admin/serveurs", null, cle1).Contains("survie") && Demander("GET", cloud + "/admin/serveurs", null, cle2).Contains("survie"));
+
+        // ---- domaines du compte Cloudflare : l'accord DNS, demandé une fois, part au Worker
+        var adresses = exe.GetType("SurvieGifi.Adresses"); var desec = exe.GetType("SurvieGifi.Desec");
+        Statique(exe.GetType("SurvieGifi.Admin"), "Cle", cle2); Statique(desec, "Api", faux + "/desec"); Statique(desec, "Pause", 50);
+        Func<Type, string, object[], object> appeler = (t, m, a) =>
+        {
+            try { return t.GetMethod(m, Tout).Invoke(null, a); }
+            catch (TargetInvocationException ex) { return "ERREUR " + ex.InnerException.Message; }
+        };
+        Func<string> menu = () => string.Join(" ", ((object[])((Dictionary<string, object>)appeler(adresses, "Liste", new object[0]))["domaines"]).Cast<Dictionary<string, object>>().Select(d => d["nom"] + ((bool)d["pret"] ? "+" : "-")));
+        Cas("menu : les domaines du compte, pas encore reliés", menu() == "kenzo-jeux.com- exemple.fr-");
+        var pages = new List<string>(); var attentes = new List<string>();
+        Action<string> ouvrir = url => { pages.Add(url); ThreadPool.QueueUserWorkItem(_ => Accepter(url)); };
+        Func<string, string, object> relier = (nom, zone) => appeler(adresses, "RelierCloudflare", new object[] { nom, zone, ouvrir, (Action<string>)attentes.Add, CancellationToken.None });
+        object rendu = relier("exemple.fr", new string('b', 32));
+        Cas("premier domaine : accord demandé, au DNS seulement (" + rendu + ")", (string)rendu == "exemple.fr" && pages.Count == 1 && Parametres(pages[0])["scope"] == "dns.write zone.read offline_access"
+            && string.Join(" ", attentes) == "travail navigateur travail");
+        rendu = relier("kenzo-jeux.com", new string('a', 32));
+        Cas("second domaine : rien à redemander", (string)rendu == "kenzo-jeux.com" && pages.Count == 1 && menu() == "exemple.fr+ kenzo-jeux.com+");
+        e = Etat();
+        string jetonDns = (string)De(e, "dns", "renouvellement");
+        Cas("le jeton DNS n'est ni sur ce PC ni dans le registre", !((string)e["registre"]).Contains(jetonDns) && !Directory.GetFiles(app).Any(f => File.ReadAllText(f).Contains(jetonDns)));
+
+        // ---- connexion à Cloudflare expirée, appli relancée : se reconnecter ramène les domaines du même compte
+        Statique(compte, "renouvellement", "trop-vieux"); Statique(compte, "acces", null);
+        bool expire = (bool)((Dictionary<string, object>)appeler(adresses, "Liste", new object[0]))["reconnecter"];
+        Statique(compte, "Compte", null);
+        appeler(compte, "Charger", new object[0]);
+        appeler(compte, "Connecter", new object[] { (Action<string>)(url => ThreadPool.QueueUserWorkItem(_ => Accepter(url))), CancellationToken.None });
+        var reconnu = (Dictionary<string, object>)appeler(adresses, "Liste", new object[0]);
+        Cas("connexion expirée puis refaite : les domaines du même compte", expire && !(bool)reconnu["reconnecter"] && ((object[])reconnu["domaines"]).All(d => De(d, "zone") != null));
+
+        // ---- deSEC : compte créé d'ici, activé par le mail
+        string attente = Path.Combine(app, "desec.json");
+        Func<string> captcha = () => (string)((Dictionary<string, object>)appeler(desec, "Captcha", new object[0]))["id"];
+        captcha();
+        rendu = appeler(desec, "Inscrire", new object[] { "kenzo", "kenzo@exemple.fr", captcha(), "FAUX" });
+        Cas("deSEC : mauvaises lettres dites, rien de gardé", ("" + rendu).Contains("lettres") && !File.Exists(attente));
+        rendu = appeler(desec, "Inscrire", new object[] { "pris", "kenzo@exemple.fr", captcha(), "K7F2Q" });
+        Cas("deSEC : nom déjà pris, dit", ("" + rendu).Contains("pris.dedyn.io est déjà pris"));
+        rendu = appeler(desec, "Inscrire", new object[] { "kenzo", "kenzo@exemple.fr", captcha(), " K7F2Q " });
+        string secret = (string)De(Etat(), "desec", "comptes", "kenzo@exemple.fr", "motDePasse");
+        Cas("deSEC : demande gardée, mot de passe illisible", rendu == null && File.Exists(attente) && !File.ReadAllText(attente).Contains(secret)
+            && (string)De(appeler(adresses, "Liste", new object[0]), "attenteDesec", "mail") == "kenzo@exemple.fr");
+        // Annuler, se tromper de lettres, changer de mail : le premier compte garde son mot de passe, il doit resservir.
+        appeler(desec, "Annuler", new object[0]);
+        bool lache = ((Dictionary<string, object>)appeler(adresses, "Liste", new object[0]))["attenteDesec"] == null;
+        appeler(desec, "Inscrire", new object[] { "kenzo", "kenzo@exemple.fr", captcha(), "FAUX" });
+        appeler(desec, "Inscrire", new object[] { "kenzo", "autre@exemple.fr", captcha(), "FAUX" });
+        rendu = appeler(desec, "Inscrire", new object[] { "kenzo", "kenzo@exemple.fr", captcha(), "K7F2Q" });
+        Cas("deSEC : annulé puis redemandé, attendu de nouveau", lache && rendu == null && ((Dictionary<string, object>)appeler(adresses, "Liste", new object[0]))["attenteDesec"] != null);
+        ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(400); Regler("{\"clic\":true}"); });
+        using (var limite = new CancellationTokenSource(10000)) rendu = appeler(desec, "AttendreMail", new object[] { limite.Token });
+        e = Etat();
+        var jetons = (Dictionary<string, object>)De(e, "desec", "jetons");
+        var regles = jetons.Count == 1 ? (object[])De(jetons.Values.First(), "regles") : new object[0];
+        Cas("deSEC : lien cliqué, domaine relié (" + rendu + ")", (string)rendu == "kenzo.dedyn.io" && menu() == "exemple.fr+ kenzo-jeux.com+ kenzo.dedyn.io+");
+        Cas("deSEC : jeton limité à ce domaine, session fermée, mot de passe oublié", regles.Length == 2 && De(regles[0], "domain") == null && !(bool)De(regles[0], "perm_write")
+            && (string)De(regles[1], "domain") == "kenzo.dedyn.io" && (bool)De(regles[1], "perm_write") && ((Dictionary<string, object>)De(e, "desec", "sessions")).Count == 0 && !File.Exists(attente));
+        rendu = appeler(desec, "Connecter", new object[] { "autre", "kenzo@exemple.fr", "faux" });
+        Cas("deSEC : compte déjà là, mauvais mot de passe dit", ("" + rendu).Contains("refuse"));
+        rendu = appeler(desec, "Connecter", new object[] { "autre", "kenzo@exemple.fr", secret });
+        Cas("deSEC : compte déjà là, son adresse est reprise", (string)rendu == "kenzo.dedyn.io");
 
         // ---- un Worker de quelqu'un d'autre porte un de nos noms
         File.Delete(connexion);

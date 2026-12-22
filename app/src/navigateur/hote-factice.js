@@ -34,8 +34,16 @@
   // ?installer : Cloudex tout neuf (installation guidée), sans cloud ni serveur. Embûches, dans l'ordre
   // de la liste : ?installer=comptes,carte,mail,erreur ; « retrouvee » : une installation qui a déjà ses serveurs.
   const embuches = (params.get("installer") || "").split(",");
-  let neuf = params.has("installer"), guidee = false, suiteInstall = 0, pageInstall = null;
+  let neuf = params.has("installer"), guidee = params.has("domaines"), suiteInstall = 0, pageInstall = null;
   let vide = params.has("vide") || neuf;
+  // ?domaines=pret,desec,reconnecter,refus : création d'un serveur sur une installation guidée, avec un domaine déjà
+  // relié, une adresse deSEC, la connexion à Cloudflare expirée, ou une première image deSEC mal recopiée.
+  const casDomaines = (params.get("domaines") || "").split(",");
+  const domaines = casDomaines.includes("reconnecter") ? [] : [{ nom: "exemple.fr", chez: "cloudflare", zone: "z1", pret: casDomaines.includes("pret") }, { nom: "kenzo-jeux.com", chez: "cloudflare", zone: "z2", pret: false }];
+  if (casDomaines.includes("desec")) domaines.push({ nom: "kenzo.dedyn.io", chez: "desec", zone: null, pret: true });
+  let suiteDomaine = 0, reconnecter = casDomaines.includes("reconnecter"), attenteDesec = null, refusCaptcha = casDomaines.includes("refus");
+  const posterDomaine = (m) => poster(Object.assign({ type: "domaine" }, m));
+  const infosDomaines = () => plusTard(300, () => posterDomaine({ infos: { domaines: JSON.parse(JSON.stringify(domaines)), reconnecter, attenteDesec } }));
   // ?direct=actif|parefeu|upnp|coupee : connexion directe chez l'hôte (parefeu : « Héberger » ouvre
   // la fenêtre d'étapes).
   let etapeDirect = null;
@@ -316,6 +324,7 @@
     commande(m) { journal("> " + m.texte); },
     // Dialogue « Créer un serveur » : comme --apercu (versions, emplacements du relais, mondes de ce PC). ?sans-monde : aucun.
     infosCreation() {
+      if (guidee) infosDomaines();
       poster({ type: "infosCreation", versions: ["26.3", "26.2", "26.1.2", "1.21.11"], ids: serveurs.map((x) => x.id).filter((x) => x !== "palworld"),
         relais: 6, libres: [], adresses: [], tunnels: 2, max: 2,
         mondes: params.has("sans-monde") ? [] : [
@@ -328,6 +337,38 @@
           { jeu: "minecraft", chemin: "C:\\Users\\Moi\\AppData\\Roaming\\.minecraft\\saves\\Usine", nom: "Usine", version: "1.21.1", taille: 540e6, date: maintenant() - 90 * 86400000, refus: "Mods Forge : il perdrait ses blocs" },
         ] });
     },
+    domaine(m) {
+      const moi = m.faire === "page" ? suiteDomaine : ++suiteDomaine, etape = (ms, f) => plusTard(ms, () => { if (moi === suiteDomaine) f(); });
+      const pret = (nom, chez) => {
+        const d = domaines.find((x) => x.nom === nom);
+        if (d) d.pret = true; else if (nom) domaines.push({ nom, chez, zone: null, pret: true });
+        posterDomaine({ pret: nom });
+        infosDomaines();
+      };
+      const attente = params.has("lent") ? 60000 : 1500;
+      if (m.faire === "cloudflare") {
+        posterDomaine({ attend: "travail" });
+        etape(400, () => posterDomaine({ attend: "navigateur" }));
+        etape(attente, () => pret(m.nom, "cloudflare"));
+      } else if (m.faire === "reconnecter") {
+        posterDomaine({ attend: "navigateur" });
+        etape(attente, () => { reconnecter = false; domaines.push({ nom: "exemple.fr", chez: "cloudflare", zone: "z1", pret: false }); pret(null); });
+      } else if (m.faire === "captcha") {
+        const c = document.createElement("canvas"), g = c.getContext("2d");
+        c.width = 150; c.height = 60;
+        g.fillStyle = "#fff"; g.fillRect(0, 0, 150, 60); g.fillStyle = "#333"; g.font = "32px serif"; g.fillText("K7F2Q", 18, 42);
+        etape(300, () => posterDomaine({ captcha: { id: "c" + moi, image: c.toDataURL().split(",")[1] } }));
+      } else if (m.faire === "inscrire") etape(500, () => {
+        if (refusCaptcha) { refusCaptcha = false; posterDomaine({ erreur: "Les lettres ne correspondent pas à l'image : essaie avec celle-ci." }); return; }
+        attenteDesec = { nom: m.nom, mail: m.mail };
+        posterDomaine({ attend: "mail" });
+        etape(attente, () => { attenteDesec = null; pret(m.nom + ".dedyn.io", "desec"); });
+      });
+      else if (m.faire === "attendre") { posterDomaine({ attend: "mail" }); etape(attente, () => { attenteDesec = null; pret(m.nom + ".dedyn.io", "desec"); }); }
+      else if (m.faire === "compte") etape(500, () => m.motDePasse === "faux" ? posterDomaine({ erreur: "deSEC refuse ce mail ou ce mot de passe." }) : pret(m.nom + ".dedyn.io", "desec"));
+      else if (m.faire === "infos") infosDomaines();
+      else if (m.faire === "arreter" && m.oublier) attenteDesec = null;
+    },
     lienServeur(m) { journal("[Appli] Aperçu : serveur proposé par un lien " + (m.ok ? "accepté." : "refusé.")); },
     ouvrirServeur(m) { actions.choisir(m); },
     choisirMonde() { poster({ type: "mondeChoisi", erreur: "pas de monde Minecraft ni Palworld dans ce dossier" }); },
@@ -337,7 +378,7 @@
         ["lancement", m.source ? "Copie du monde (l'original n'est pas touché)…" : "Premier lancement…"], ["enregistrement", "Enregistrement du serveur…"]]
         .forEach((x, i) => plusTard(700 * i, () => e(...x)));
       plusTard(2800, () => { serveurs.push({ id: m.id, nom: m.nom, jeu: pal ? "palworld" : "minecraft", tunnel: true, relais: true, adresses: {} });
-        poster({ type: "creation", fini: true, code: "ABCD-EFGH-JKMN", adresse: m.id + ".exemple.fr" }); envoyerEtat(); });
+        poster({ type: "creation", fini: true, code: "ABCD-EFGH-JKMN", adresse: m.id + "." + (m.domaine || "exemple.fr") }); envoyerEtat(); });
     },
     code(m) {
       // La phrase de compte (4 mots) ramène tous les serveurs ; « faux » dedans : refusée.

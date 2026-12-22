@@ -1858,6 +1858,9 @@ namespace SurvieGifi
                 case "infosCreation":
                     InfosCreation();
                     break;
+                case "domaine":
+                    ActionDomaine(message);
+                    break;
                 case "creer":
                     Creer(message);
                     break;
@@ -2634,11 +2637,113 @@ namespace SurvieGifi
             try { reponse["versions"] = (await versions).ToArray(); }
             catch (Exception ex) { reponse["erreurVersions"] = ex.Message; }
             Poster(reponse);
+            if (Connexion.Installation != null) InfosDomaines();
             // À part : la recherche peut être longue (mondes moddés), le formulaire ne l'attend pas.
             reponse = new Dictionary<string, object> { { "type", "mondesTrouves" } };
             try { reponse["mondes"] = (await mondes).Select(AvecDeja).ToArray(); }
             catch { reponse["mondes"] = new object[0]; }
             Poster(reponse);
+        }
+
+        // ---------------------------------------------------------------- domaine de l'adresse (Adresses.cs)
+
+        CancellationTokenSource arretDomaine;   // accord Cloudflare ou mail de deSEC attendu
+        string pageDomaine;
+
+        void PosterDomaine(string cle, object valeur)
+        {
+            Poster(new Dictionary<string, object> { { "type", "domaine" }, { cle, valeur } });
+        }
+
+        // Domaines du menu, et mail de deSEC qu'on attendait à la fermeture de la fenêtre.
+        async void InfosDomaines()
+        {
+            try
+            {
+                var infos = await Task.Run(() => Adresses.Liste());
+                PosterDomaine("infos", infos);
+                if (infos["attenteDesec"] != null && arretDomaine == null) RelierDomaine(AttendreDesec);
+            }
+            catch (AccesRefuseException) { PosterDomaine("erreur", "la clé d'admin de ce PC est refusée par le cloud"); }
+            catch (Exception ex) { PosterDomaine("erreur", ex.Message); }
+        }
+
+        // travail : rend le domaine prêt. Un seul à la fois, le dernier demandé gagne.
+        async void RelierDomaine(Func<CancellationToken, string> travail)
+        {
+            if (apercu || !EstAdmin || Connexion.Installation == null) return;
+            if (arretDomaine != null) arretDomaine.Cancel();
+            var arret = arretDomaine = new CancellationTokenSource();
+            string pret = null, erreur = null;
+            try { pret = await Task.Run(() => travail(arret.Token)); }
+            catch (OperationCanceledException) { }
+            catch (AccesRefuseException) { erreur = "la clé d'admin de ce PC est refusée par le cloud"; }
+            catch (Exception ex) { erreur = ex.Message; }
+            if (arret != arretDomaine) return;
+            arretDomaine = null;
+            if (arret.IsCancellationRequested) return;
+            if (erreur != null) Journal("[Appli] Domaine pas relié : " + erreur);
+            else Journal("[Appli] Domaine relié : " + pret + ".");
+            PosterDomaine(erreur != null ? "erreur" : "pret", erreur ?? pret);
+            if (erreur == null) InfosDomaines();
+        }
+
+        string AttendreDesec(CancellationToken arret)
+        {
+            Ui(() => { if (!arret.IsCancellationRequested) PosterDomaine("attend", "mail"); });
+            return Desec.AttendreMail(arret);
+        }
+
+        void RelierCloudflare(string nom, string zone)
+        {
+            RelierDomaine(arret => Adresses.RelierCloudflare(nom, zone, OuvrirPageDomaine, a => Ui(() => { if (!arret.IsCancellationRequested) PosterDomaine("attend", a); }), arret));
+        }
+
+        void OuvrirPageDomaine(string url)
+        {
+            pageDomaine = url;
+            OuvrirCloudflare(url);
+        }
+
+        async void Captcha()
+        {
+            try { PosterDomaine("captcha", await Task.Run(() => Desec.Captcha())); }
+            catch (Exception ex) { PosterDomaine("erreur", ex.Message); }
+        }
+
+        void ActionDomaine(Dictionary<string, object> m)
+        {
+            if (apercu || !EstAdmin || Connexion.Installation == null) return;
+            string nom = Json.Texte(m, "nom"), mail = (Json.Texte(m, "mail") ?? "").Trim();
+            switch (Json.Texte(m, "faire"))
+            {
+                case "cloudflare": RelierCloudflare(nom, Json.Texte(m, "zone")); break;
+                case "reconnecter":
+                    RelierDomaine(arret =>
+                    {
+                        Ui(() => PosterDomaine("attend", "navigateur"));
+                        CompteCloudflare.Connecter(OuvrirPageDomaine, arret);
+                        return null;
+                    });
+                    break;
+                case "page": if (pageDomaine != null) OuvrirCloudflare(pageDomaine); break;
+                case "acheter": OuvrirCloudflare("https://dash.cloudflare.com/?to=/:account/domains/register"); break;
+                case "conditions": try { Process.Start("https://desec.io/terms"); } catch { } break;
+                case "motdepasse": try { Process.Start("https://desec.io/reset-password"); } catch { } break;
+                case "infos": InfosDomaines(); break;
+                case "captcha": Captcha(); break;
+                case "inscrire":
+                    RelierDomaine(arret => { Desec.Inscrire(nom, mail, Json.Texte(m, "captcha"), Json.Texte(m, "lettres")); return AttendreDesec(arret); });
+                    break;
+                case "attendre": RelierDomaine(AttendreDesec); break;
+                case "compte": RelierDomaine(arret => Desec.Connecter(nom, mail, Json.Texte(m, "motDePasse"))); break;
+                // Fenêtre fermée : le mail de deSEC reste attendu à la prochaine ouverture, sauf « Annuler ».
+                case "arreter":
+                    if (arretDomaine != null) arretDomaine.Cancel();
+                    arretDomaine = null;
+                    if (Json.Vrai(m, "oublier")) Desec.Annuler();
+                    break;
+            }
         }
 
         static object[] MondesApercu()
@@ -2691,7 +2796,7 @@ namespace SurvieGifi
             var c = new Creation
             {
                 Id = Json.Texte(m, "id"), Nom = (Json.Texte(m, "nom") ?? "").Trim(), Jeu = sotf ? "sotf" : pal ? "palworld" : null,
-                Version = Json.Texte(m, "version"), Tunnel = pal || !sotf && Json.Vrai(m, "tunnel"),
+                Version = Json.Texte(m, "version"), Tunnel = pal || !sotf && Json.Vrai(m, "tunnel"), Domaine = Json.Texte(m, "domaine"),
                 SourcePalworld = pal ? Json.Texte(m, "source") : null, SourceMinecraft = pal || sotf ? null : Json.Texte(m, "source"),
                 Reglages = ReglagesServeur.Depuis(Json.Dico(m, "reglages"))
             };
@@ -2717,11 +2822,11 @@ namespace SurvieGifi
             creationEnCours = true;
             EnvoyerEtat();
             if (c.Sotf) Journal("[Appli] Création du serveur « " + c.Nom + " » (Sons of the Forest, " + c.Id + ")…");
-            else if (c.Palworld) Journal("[Appli] Création du serveur « " + c.Nom + " » (Palworld, " + Instance.Adresse(c.Id) + ", "
+            else if (c.Palworld) Journal("[Appli] Création du serveur « " + c.Nom + " » (Palworld, " + c.Adresse + ", "
                 + (c.SourcePalworld != null ? "monde importé de " + c.SourcePalworld : "nouveau monde") + ")…");
             else Journal("[Appli] Création du serveur « " + c.Nom + " » (Minecraft " + c.Version +
                 (c.SourceMinecraft != null ? ", monde importé de " + c.SourceMinecraft : "") +
-                (c.Tunnel ? ", " + Instance.Adresse(c.Id) : ", sans tunnel") +
+                (c.Tunnel ? ", " + c.Adresse : ", sans tunnel") +
                 (c.PrendreAdresseDe != null ? ", adresse reprise à « " + c.PrendreAdresseDe + " »" : "") +
                 (c.AdresseLibre ? ", adresse retirée reprise" : "") + ")…");
 
@@ -2753,7 +2858,7 @@ namespace SurvieGifi
             foreach (var remarque in c.Remarques) Journal("[Appli] À noter : " + remarque + ".");
             PosterCreation(new Dictionary<string, object>
             {
-                { "fini", true }, { "code", Connexion.Complet(c.Code) }, { "nom", c.Nom }, { "adresse", c.Tunnel ? Instance.Adresse(c.Id) : null },
+                { "fini", true }, { "code", Connexion.Complet(c.Code) }, { "nom", c.Nom }, { "adresse", c.Tunnel ? c.Adresse : null },
                 // Sa page (joueurs, stuff, qui héberge) : à son adresse quand elle vise le relais (Caddy sur
                 // le VPS), sinon sur le site (une adresse playit vise les serveurs de playit, pas le VPS).
                 // Page du serveur : toujours sur le site (choix de nouss, 16/12/2026) ; <id>.<domaine> est
@@ -2861,7 +2966,10 @@ namespace SurvieGifi
                 { { "de", Json.Texte(a, "de") }, { "nom", Json.Texte(a, "nom") ?? Json.Texte(a, "de") } }).ToArray();
             // Adresse qu'aurait le serveur affiché : son sous-domaine gardé, sinon son identifiant.
             var actuelCloud = actuel != null ? Json.Dico(Json.Dico(registre, "serveurs"), actuel.Id) : null;
-            if (actuel != null) reponse["pour"] = Json.Texte(actuelCloud, "dns") ?? Instance.Adresse(actuel.Id);
+            // Installation guidée : le premier domaine relié, comme le Worker.
+            var relies = Json.Dico(registre, "domaines");
+            if (actuel != null) reponse["pour"] = Json.Texte(actuelCloud, "dns")
+                ?? (Instance.Domaine == null && relies != null && relies.Count > 0 ? actuel.Id + "." + relies.Keys.First() : Instance.Adresse(actuel.Id));
         }
 
         // Aperçu : Survie Lagon (adresse à la main) et Créatif ont les deux adresses de playit gratuit.
