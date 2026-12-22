@@ -128,7 +128,7 @@ Un seul gabarit, net et posé.
 - **Copié:** après une copie, contour et texte en vert le temps du retour.
 - **Occupé:** une roue de 14 px tourne devant le texte pendant l’action.
 - **Lien:** pour une action dans du texte (pseudo, port à copier) : texte 600, soulignement couleur bord, qui prend la couleur du texte au survol.
-- **Rouge:** « Supprimer le serveur », dans « Gérer le serveur » : bouton à contour, texte rouge erreur ; le fond rouge reste à la confirmation.
+- **Rouge:** « Supprimer le serveur », en bas de « Gérer » : texte rouge erreur, sans contour ; le fond rouge reste à la confirmation.
 - **Valeur à copier:** l’adresse elle-même est le bouton : fond survol au passage, « Copier » posé sur sa fin, « Copié » en vert après le clic.
 
 ### Champs
@@ -152,7 +152,10 @@ Le porte-clés orange de l’appli, penché de 12°, dont le trou est devenu la 
 Ruban noir, lettres blanc cassé en Archivo large 800, 4 × 12 px de marge (2 × 8 px en petit), coins vifs, coupée par des points de suspension si elle déborde. Quand son texte change, elle est réimprimée : elle sort de la pince de gauche à droite (`clip-path`, 0,32 s).
 
 ### Rangs
-Les informations se lisent en rangs séparés par des filets de 2 px, sans fond : ceux de « Gérer le serveur » (libellé, valeur, boutons à droite) ; les joueurs connectés, à la suite sur une ligne (tête de 24 px, nom souligné au survol, plateforme en petit) ; les étapes de Sons of the Forest, numérotées dans un rond, cochées en vert quand c’est fait.
+Les informations se lisent en rangs séparés par des filets de 2 px, sans fond : les sauvegardes (heure, auteur, bouton à droite) ; les joueurs connectés, à la suite sur une ligne (tête de 24 px, nom souligné au survol, plateforme en petit) ; les étapes de Sons of the Forest, numérotées dans un rond, cochées en vert quand c’est fait.
+
+### Réglages du serveur
+En haut, la ligne du serveur telle que Minecraft la dessine (police, positions et images relevées sur le vrai client, jamais de mémoire). Dessous, des tuiles fond tableau, filet de 2 px, coins de 8 px. Chaque réglage de la partie a l’image d’un objet du jeu (`app/ui/minecraft/`), chaque plugin son logo officiel (`app/ui/plugins/`). Rien ne part avant « Enregistrer » : une barre en bas liste les changements (avant → après, une croix chacun), ceux qui demandent un redémarrage d’abord ; quitter sans choisir la fait rougir et trembler.
 
 ### Alertes et bandeaux
 Fond tableau, filet, coins de 4 px, un point de 8 px qui dit l’état (ambre par défaut, vert en succès, gris en info) et ses boutons à droite. Pas de fond teinté de l’état. Le toast flotte en bas au centre, fond choisi, sans couleur d’état.

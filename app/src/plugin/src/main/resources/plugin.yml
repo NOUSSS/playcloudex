@@ -15,6 +15,12 @@ commands:
     description: "Réservé à l'appli Cloudex (console) : bascule des joueurs vers la connexion directe."
     usage: "/cloudex-direct <ip> <port> | fin"
     permission: cloudex.direct
+  cloudex-reglages:
+    description: "Réservé à l'appli Cloudex (console) : réglages changés pendant que le serveur tourne."
+    usage: "/cloudex-reglages <numéro> <réglages>"
+    permission: cloudex.reglages
 permissions:
   cloudex.direct:
+    default: op
+  cloudex.reglages:
     default: op

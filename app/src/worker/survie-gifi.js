@@ -53,6 +53,8 @@ const CANDIDAT_MUET = 60 * 1000;  // repreneur dont l'appli donne des nouvelles 
 const FAI = { 12322: "free", 3215: "orange", 15557: "sfr", 21502: "sfr", 5410: "bouygues", 51207: "free-mobile" };
 const PORT_PC = 25005;               // Paper sur le PC de l'hôte (Creation.PortLocal), joint tel quel en IPv6
 const DUREE_ESSAI = 60 * 60 * 1000; // essai de la box avant d'héberger (/direct/essai) : compte une heure
+const REGLAGES_OUVERTS = 5 * 60 * 1000; // réglages ouverts quelque part : l'hôte signale toutes les 2 s pendant 5 min
+const DEMANDE_REGLAGES = 60 * 1000;  // un changement de réglages sans réponse de l'hôte ne bloque plus les suivants
 const CONNUS_MAX = 200;            // pseudos vus en jeu gardés par serveur
 // Qui peut entrer (voir en tête).
 const ACCES_APPLI = 7 * 24 * 3600 * 1000;    // une appli vue sur une connexion lui ouvre la porte 7 jours
@@ -2819,6 +2821,10 @@ export class Coordinateur {
     this.ctx = ctx;
     this.env = env;
     this.s = null;
+    // Réglages changés chez un autre hôte (/reglages) : en mémoire seulement. Une demande perdue (objet
+    // relancé) n'est pas appliquée, et l'appli qui l'a faite le dit.
+    this.demande = null;          // { n, jeton, quand, pseudo, valeurs, logo, fait }
+    this.reglagesOuverts = 0;     // quelqu'un a les réglages ouverts jusqu'à cette heure : l'hôte signale plus souvent
   }
 
   async charger() {
@@ -2868,6 +2874,8 @@ export class Coordinateur {
       hebergeur: v ? {
         machine: v.machine, pseudo: v.pseudo, depuis: v.depuis, signal: v.signal,
         etat: v.etat, joueurs: v.joueurs, avancement: v.avancement || null, souci: v.souci || null,
+        // Réglages du serveur qui tourne ({ valeurs, attente }) ; null : appli d'avant, ou pas en ligne.
+        reglages: v.reglages || null,
         passage: v.passage ? { depuis: v.passage.depuis, candidat: v.passage.candidat } : null,
       } : null,
       reserve: s.reserve,
@@ -3329,8 +3337,40 @@ export class Coordinateur {
           s.verrou.joueurs = corps.joueurs.slice(0, 100).map((j) => texte(j, 40));
           noterConnus(s, s.verrou.joueurs);
         }
+        const rg = corps.reglages;
+        s.verrou.reglages = rg && typeof rg === "object" && JSON.stringify(rg).length < 4000 ? rg : null;
         await this.sauver();
-        return json({ ok: true, ...this.vue(s) });
+        // Un réglage changé par un autre PC : donné à l'hôte jusqu'à ce qu'il réponde (reglagesFaits).
+        const d = this.demande && this.demande.jeton === s.verrou.jeton ? this.demande : null, faits = corps.reglagesFaits;
+        if (d && faits && faits.n === d.n) d.fait = { erreur: faits.erreur ? texte(faits.erreur, 200) : null,
+          redemarrage: Array.isArray(faits.redemarrage) ? faits.redemarrage.slice(0, 20).map((k) => texte(k, 40)) : [] };
+        if (d) d.prise = true;
+        return json({ ok: true, ...this.vue(s), ...(t < this.reglagesOuverts ? { reglagesOuverts: true } : {}),
+          ...(d && !d.fait ? { demandeReglages: { n: d.n, pseudo: d.pseudo, valeurs: d.valeurs, ...(d.logo === undefined ? {} : { logo: d.logo }) } } : {}) });
+      }
+
+      // Changer les réglages du serveur pendant qu'un autre l'héberge (Reglages.cs) : c'est l'appli de
+      // l'hôte qui les vérifie et les applique, à son prochain signal. POST { valeurs, logo, pseudo } rend
+      // le numéro de la demande ; GET ?n= dit si elle est faite ; POST { annule: n } la retire si l'hôte ne
+      // l'a pas encore prise ; POST { regarde: true } : quelqu'un a les réglages ouverts.
+      case "/reglages": {
+        const d = this.demande;
+        if (req.method !== "POST" || corps.annule) {
+          const n = Number(corps.annule || url.searchParams.get("n"));
+          if (!d || d.n !== n) return json({ ok: false, erreur: "demande" }, 404);
+          if (corps.annule && !d.fait && !d.prise) this.demande = null;
+          return json({ ok: true, fait: d.fait, prise: !!d.prise });
+        }
+        if (corps.regarde) { this.reglagesOuverts = t + REGLAGES_OUVERTS; return json({ ok: true }); }
+        if (!s.verrou || s.verrou.etat !== "enligne") return json({ ok: false, raison: "eteint" }, 409);
+        if (!s.verrou.reglages) return json({ ok: false, raison: "ancien" }, 409);
+        if (d && !d.fait && d.jeton === s.verrou.jeton && t - d.quand < DEMANDE_REGLAGES) return json({ ok: false, raison: "occupe" }, 409);
+        const valeurs = corps.valeurs && typeof corps.valeurs === "object" ? corps.valeurs : {};
+        const logo = typeof corps.logo === "string" ? corps.logo : undefined;
+        if (JSON.stringify(valeurs).length > 2000 || (logo || "").length > 70000) return json({ ok: false, raison: "taille" }, 413);
+        this.demande = { n: Math.max(t, d ? d.n + 1 : 0), jeton: s.verrou.jeton, quand: t, pseudo: texte(corps.pseudo, 40) || null, valeurs, logo, fait: null };
+        this.reglagesOuverts = t + REGLAGES_OUVERTS;
+        return json({ ok: true, n: this.demande.n });
       }
 
       case "/passer": {

@@ -201,6 +201,11 @@
     plusTard(premiere.ms || 1500, () => { if (n === serie) etapes(reste, fin, n); });
   }
 
+  // Réglages du serveur, comme lus dans le monde ou chez l'hôte. En marche, les comptes attendent un redémarrage.
+  const reglages = { logo: "jeux/minecraft.png", redemarrage: [], enDirect: true, plugins: ["Chunky-Bukkit-1.4.40.jar", "Cloudex.jar", "floodgate-spigot.jar", "Geyser-Spigot.jar", "MCXboxBroadcastExtension.jar", "SkinsRestorer.jar", "ViaBackwards-5.5.1.jar", "ViaVersion-5.5.1.jar"],
+    valeurs: { description: "Le serveur des potes", verifComptes: false, joueursMax: 20, distanceVue: 10, distanceSimulation: 10, difficulte: "normal", mode: "survival", hardcore: false, sommeil: 100,
+      pvp: true, garderInventaire: false, monstres: true, phantoms: true, nether: true, blocsCommande: false } };
+
   const actions = {
     directParefeu() { if (box) { box.reglage = true; envoyerEtat(); reglerBox(); } },
     diagnostic() { souci = false; envoyerEtat(); },
@@ -386,6 +391,19 @@
       poster({ type: "codeResultat", ok: false, erreur: "pas dans l'aperçu du navigateur (code « " + m.texte + " »)" });
     },
     joueurs(m) { poster({ type: "joueurs", serveur: actuel && actuel.id, erreur: "pas dans l'aperçu du navigateur" }); },
+    reglages() { poster(Object.assign({ type: "reglages", serveur: actuel && actuel.id, generation: 1 }, structuredClone(reglages))); },
+    reglagesOuverts() {},
+    changerReglages(m) {
+      plusTard(700, () => {
+        if (params.has("reglagesRates")) return poster({ type: "reglagesChanges", erreur: "le cloud ne répond pas", enMarche: false, redemarrage: [] });
+        const enMarche = mode() !== "libre", redemarrage = enMarche && "verifComptes" in m && !reglages.redemarrage.includes("verifComptes") ? ["verifComptes"] : [];
+        for (const c of Object.keys(m)) if (c in reglages.valeurs) reglages.valeurs[c] = m[c];
+        if ("logo" in m) reglages.logo = m.logo ? "data:image/png;base64," + m.logo : null;
+        reglages.redemarrage = enMarche ? ("verifComptes" in m ? redemarrage : reglages.redemarrage) : [];
+        actions.reglages();
+        poster({ type: "reglagesChanges", erreur: null, enMarche, redemarrage });
+      });
+    },
     // Onglet Sauvegardes : comme --apercu (générations du cloud, une sauvegarde de ce PC).
     sauvegardes() {
       const t = maintenant(), qui = ["Kenzo92", "Lea481", "Kenzo92", "Lea481"];

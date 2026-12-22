@@ -1467,6 +1467,9 @@ namespace SurvieGifi
                 case "reglages":
                     LireReglages();
                     break;
+                case "reglagesOuverts":
+                    if (Mode() == "autre") PrevenirHote();
+                    break;
                 case "changerReglages":
                     ChangerReglages(message);
                     break;
@@ -1620,6 +1623,7 @@ namespace SurvieGifi
                 // muet : plus de signal depuis 1 min (coupure, plantage) ; le cloud libère au bout de 3 min.
                 long signal = Json.Nombre(h, "signal");
                 hebergeur = new Dictionary<string, object> { { "pseudo", Json.Texte(h, "pseudo") }, { "etat", Json.Texte(h, "etat") }, { "avancement", Json.Dico(h, "avancement") }, { "souci", Json.Dico(h, "souci") },
+                    { "reglages", Json.Dico(h, "reglages") },   // changés chez lui : la page les relit
                     { "muet", signal > 0 && Json.Nombre(distant, "maintenant") - signal > SecondesHoteMuet * 1000 } };
                 listeJoueurs = Json.Textes(h, "joueurs").ToArray();
                 debut = Json.Texte(h, "etat") == "enligne" ? Json.Nombre(h, "depuis") : 0;
@@ -1813,7 +1817,7 @@ namespace SurvieGifi
             Text = Chemins.NomAppli + " – " + s.Nom;
             prochainSondage = prochainesInfos = DateTime.Now;
             Journal("[Appli] Serveur affiché : " + s.Nom + ".");
-            if (string.IsNullOrEmpty(moi.Pseudo)) DemanderPseudo();
+            AvoirPseudo();
             // Retour instantané : ce qu'on savait de ce serveur il y a moins de 2 minutes, en attendant le sondage.
             Tuple<DateTime, Dictionary<string, object>> connu;
             if (!apercu && derniersEtats.TryGetValue(s.Id, out connu) && DateTime.Now - connu.Item1 < TimeSpan.FromMinutes(2))
@@ -3074,6 +3078,17 @@ namespace SurvieGifi
             return Math.Max(2, Math.Min(6, go / 4));
         }
 
+        // Le pseudo de ce PC : celui du launcher Minecraft, demandé seulement s'il est introuvable. Il se
+        // change dans « Mon compte ».
+        bool AvoirPseudo()
+        {
+            if (!string.IsNullOrEmpty(moi.Pseudo)) return true;
+            string trouve = apercu ? null : PseudoMinecraft.Trouver();
+            if (trouve == null) { DemanderPseudo(); return false; }
+            ChangerPseudo(trouve);
+            return true;
+        }
+
         void DemanderPseudo()
         {
             Poster(new Dictionary<string, object> { { "type", "pseudo" }, { "actuel", moi.Pseudo } });
@@ -3469,6 +3484,7 @@ namespace SurvieGifi
             signalEnCours = true;
             prochainSignal = DateTime.Now.AddSeconds(passage || transfert || progTexte != null ? 3 : 20);
             string j = jeton;
+            var faits = reglagesFaits;
             // « plugins », « reglages », « retour » : les autres PC ne doivent pas croire que le serveur démarre.
             var corps = new Dictionary<string, object>
             {
@@ -3484,11 +3500,19 @@ namespace SurvieGifi
             // Diagnostic de l'adresse : les autres PC et la page du serveur disent pourquoi c'est injoignable.
             if (souciAdresse != null)
                 corps["souci"] = new Dictionary<string, object> { { "code", souciAdresse.Code }, { "texte", DiagnosticAdresse.PourLesAutres[souciAdresse.Code] } };
+            // Réglages du serveur qui tourne, et réponse à qui en a changé un depuis son PC (Reglages.cs).
+            corps["reglages"] = ReglagesVifs();
+            if (faits != null) corps["reglagesFaits"] = faits;
             try
             {
                 var r = await Task.Run(() => Nuage.Appeler("POST", "/signal", corps, null, null, 15000));
                 NuageOk();
                 if (jeton != j) return;
+                if (reglagesFaits == faits) reglagesFaits = null;
+                // Quelqu'un a les réglages ouverts : on écoute de plus près.
+                var bientot = DateTime.Now.AddSeconds(2);
+                if (Json.Vrai(r.Donnees, "reglagesOuverts") && prochainSignal > bientot) prochainSignal = bientot;
+                RecevoirReglages(r.Donnees);
                 MajDistant(r.Donnees);
                 if (Json.Vrai(r.Donnees, "perdu")) VerrouPerdu();
                 else VerifierPassage();
@@ -3635,7 +3659,7 @@ namespace SurvieGifi
             if (etat != Etat.Arrete || jeton != null || majEnCours || creationEnCours || apercu) return;
             if (!Connexion.Prete || actuel == null) return;
             if ((DateTime.Now - finAnnulation).TotalSeconds < SecondesAvantAnnuler) return;
-            if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); return; }
+            if (!AvoirPseudo()) return;
             if (!MajAppli.Installee())
             {
                 ChangerEtat(Etat.Arrete, "L'appli n'a pas fini de s'installer (Java) : attends la fin de la mise à jour.");
@@ -3849,7 +3873,7 @@ namespace SurvieGifi
             ouvrirConsoles = false;
             if (etat != Etat.Arrete || jeton != null || majEnCours || majPluginsEnCours || retourEnCours || creationEnCours || relais || envoiRate || apercu) return;
             if (!Connexion.Prete || actuel == null) return;
-            if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); return; }
+            if (!AvoirPseudo()) return;
             if (synchro.EnvoiEnAttente)
             {
                 // Une génération publiée maintenant passerait devant la partie que ce PC n'a pas encore envoyée.
@@ -3974,275 +3998,6 @@ namespace SurvieGifi
             if (fermetureDemandee || (options.MajPlugins && options.FermerApres)) { fermetureForcee = true; Close(); }
         }
 
-        // ---------- Réglages du serveur (section « Réglages ») ----------
-        // Vérification des comptes Minecraft (online-mode de server.properties) et logo affiché dans
-        // la liste des serveurs du jeu (server-icon.png, 64 × 64). Lus dans le dossier de ce PC
-        // quand il héberge, sinon dans la dernière génération du cloud. Changés dans le dossier
-        // quand ce PC héberge (pris en compte au prochain démarrage du serveur), ou dans le cloud
-        // quand personne n'héberge, comme « Mettre à jour les plugins » (réserve, remplace, rend).
-        const string FichierLogo = "server-icon.png";
-
-        async void LireReglages()
-        {
-            if (actuel == null || EstSotf || EstPalworld) return;
-            var s = actuel;
-            bool dossierLocal = apercu || Mode() == "moi";
-            long generation = apercu ? 0 : Json.Nombre(distant, "generation");
-            var ici = Ici;
-            var sync = synchro;
-            var connu = pluginsManifeste;
-            var reponse = new Dictionary<string, object> { { "type", "reglages" }, { "serveur", s.Id }, { "generation", generation } };
-            try
-            {
-                var lus = await Task.Run(() =>
-                {
-                    if (dossierLocal)
-                        return new[] { LirePartage(Path.Combine(ici.Dossier, "server.properties")), LirePartage(Path.Combine(ici.Dossier, FichierLogo)) };
-                    if (generation <= 0) return null;   // pas encore de monde dans le cloud
-                    var local = sync.Local;
-                    var m = local != null && local.Generation == generation ? local
-                        : connu != null && connu.Generation == generation ? connu : sync.Telecharger(generation);
-                    string cache = Path.Combine(Chemins.Cache, "reglages", s.Id);
-                    var utilises = new HashSet<string>();
-                    var lire = FichesJoueurs.LecteurCloud(m, sync.Arbre, cache, utilises);
-                    var lus_ = new[] { lire("server.properties"), lire(FichierLogo) };
-                    FichesJoueurs.Menage(cache, utilises);
-                    return lus_;
-                });
-                if (s != actuel) return;
-                if (lus == null || lus[0] == null) reponse["vide"] = true;
-                else
-                {
-                    reponse["verifComptes"] = Propriete(lus[0], "online-mode") != "false";   // vrai par défaut dans Minecraft
-                    reponse["logo"] = lus[1] == null ? null : "data:image/png;base64," + Convert.ToBase64String(lus[1]);
-                    reponse["description"] = Desechapper(Propriete(lus[0], "motd") ?? "");
-                }
-            }
-            catch (Exception ex) { reponse["erreur"] = ex.Message; }
-            if (s == actuel) Poster(reponse);
-        }
-
-        // Fichier lu même pendant que le serveur l'a ouvert ; null s'il n'existe pas.
-        static byte[] LirePartage(string chemin)
-        {
-            try
-            {
-                using (var flux = new FileStream(chemin, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-                using (var mem = new MemoryStream())
-                {
-                    flux.CopyTo(mem);
-                    return mem.ToArray();
-                }
-            }
-            catch (FileNotFoundException) { return null; }
-            catch (DirectoryNotFoundException) { return null; }
-        }
-
-        // Paper garde server.properties ouvert pendant qu'il tourne : on l'écrit sans exiger d'y être seul.
-        static void EcrirePartage(string chemin, byte[] contenu)
-        {
-            using (var flux = new FileStream(chemin, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete))
-                flux.Write(contenu, 0, contenu.Length);
-        }
-
-        static readonly Encoding Iso = Encoding.GetEncoding("ISO-8859-1");   // server.properties
-
-        static string Propriete(byte[] proprietes, string cle)
-        {
-            var m = Regex.Match(Iso.GetString(proprietes), "(?m)^\\s*" + Regex.Escape(cle) + "\\s*=\\s*(.*?)\\s*$");
-            return m.Success ? m.Groups[1].Value : null;
-        }
-
-        // Valeur de server.properties telle qu'écrite (\uXXXX, \:, \\…) remise en texte.
-        static string Desechapper(string valeur)
-        {
-            return Regex.Replace(valeur, @"\\(u[0-9a-fA-F]{4}|.)", m =>
-            {
-                string e = m.Groups[1].Value;
-                if (e.Length == 5) return ((char)Convert.ToInt32(e.Substring(1), 16)).ToString();
-                return e == "n" ? "\n" : e == "t" ? "\t" : e == "r" ? "" : e == "f" ? "" : e;
-            });
-        }
-
-        // Ce que la page demande de changer dans server.properties.
-        static byte[] ProprietesChangees(byte[] proprietes, bool? verif, string description)
-        {
-            if (verif != null) proprietes = AvecPropriete(proprietes, "online-mode", verif.Value ? "true" : "false");
-            if (description != null) proprietes = AvecPropriete(proprietes, "motd", Creation.Propriete(description));
-            return proprietes;
-        }
-
-        // server.properties avec « cle=valeur » à la place de la ligne existante (ou à la fin).
-        static byte[] AvecPropriete(byte[] proprietes, string cle, string valeur)
-        {
-            string texte = Iso.GetString(proprietes);
-            var re = new Regex("(?m)^\\s*" + Regex.Escape(cle) + "\\s*=.*?(?=\\r?$)");
-            if (re.IsMatch(texte)) texte = re.Replace(texte, m => cle + "=" + valeur, 1);   // évaluateur : un « $ » de la valeur reste tel quel
-            else texte += (texte.Length == 0 || texte.EndsWith("\n") ? "" : "\n") + cle + "=" + valeur + "\n";
-            return Iso.GetBytes(texte);
-        }
-
-        // message : « verifComptes » (booléen), « logo » (PNG en base64, "" pour le retirer) et/ou
-        // « description » (motd ; vide : le nom du serveur, comme à la création).
-        // La page attend toujours une réponse « reglagesChanges ».
-        async void ChangerReglages(Dictionary<string, object> message)
-        {
-            if (actuel == null || EstSotf || EstPalworld || apercu)
-            {
-                Poster(new Dictionary<string, object> { { "type", "reglagesChanges" }, { "erreur", apercu ? "pas dans l'aperçu" : "pas pour ce serveur" } });
-                return;
-            }
-            bool? verif = message.ContainsKey("verifComptes") ? (bool?)Json.Vrai(message, "verifComptes") : null;
-            byte[] logo = null;
-            bool changeLogo = message.ContainsKey("logo");
-            string description = null;
-            if (message.ContainsKey("description"))
-            {
-                description = Regex.Replace(Json.Texte(message, "description") ?? "", @"\s+", " ").Trim();
-                if (description.Length > 100) description = description.Substring(0, 100);
-                if (description.Length == 0) description = actuel.Nom;
-            }
-            var changements = new Changements { Verif = verif, ChangeLogo = changeLogo, Description = description };
-            string erreur = null;
-            if (changeLogo && Json.Texte(message, "logo") != "")
-            {
-                try
-                {
-                    logo = Convert.FromBase64String(Json.Texte(message, "logo") ?? "");
-                    using (var image = Image.FromStream(new MemoryStream(logo)))
-                        if (logo.Length > 256 * 1024 || !image.RawFormat.Equals(System.Drawing.Imaging.ImageFormat.Png) || image.Width != 64 || image.Height != 64)
-                            erreur = "le logo doit être une image PNG de 64 × 64";
-                changements.Logo = logo;
-                }
-                catch { erreur = "image illisible"; }
-            }
-            if (erreur == null && verif == null && !changeLogo && description == null) erreur = "rien à changer";
-            string mode = Mode();
-            if (erreur == null)
-            {
-                if (mode == "moi") erreur = ReglagesLocaux(changements);
-                else if (mode == "autre") erreur = "quelqu'un héberge le serveur : seul lui peut changer les réglages en ce moment";
-                else if (synchro.EnvoiEnAttente) erreur = "ce PC a encore une partie à envoyer au cloud : héberge le serveur une fois d'abord";
-                else if (reglagesEnCours || retourEnCours || majPluginsEnCours || majEnCours || creationEnCours || relais || envoiRate || !PeutChanger())
-                    erreur = "l'appli est occupée, réessaie dans un instant";
-                else if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); erreur = "choisis d'abord ton pseudo"; }
-                else
-                {
-                    reglagesEnCours = true;
-                    try { erreur = await ReglagesCloud(changements); }
-                    finally { reglagesEnCours = false; }
-                    EnvoyerEtat();
-                    FinMajPlugins();
-                }
-            }
-            if (erreur == null) LireReglages();
-            Poster(new Dictionary<string, object> { { "type", "reglagesChanges" }, { "erreur", erreur }, { "local", mode == "moi" } });
-        }
-
-        class Changements
-        {
-            public bool? Verif;          // vérification des comptes (online-mode)
-            public bool ChangeLogo;      // Logo null : retiré
-            public byte[] Logo;
-            public string Description;   // motd, null : inchangée
-            public bool Proprietes { get { return Verif != null || Description != null; } }
-        }
-
-        // Ce PC héberge : le serveur ne lit ces fichiers qu'au démarrage.
-        string ReglagesLocaux(Changements c)
-        {
-            if (etat != Etat.EnLigne || jeton == null || passage) return "attends que le serveur soit en ligne";
-            try
-            {
-                string dossier = Ici.Dossier;
-                if (c.Proprietes)
-                {
-                    string chemin = Path.Combine(dossier, "server.properties");
-                    var proprietes = LirePartage(chemin);
-                    if (proprietes == null) return "server.properties introuvable dans le dossier du serveur";
-                    EcrirePartage(chemin, ProprietesChangees(proprietes, c.Verif, c.Description));
-                }
-                if (c.ChangeLogo)
-                {
-                    string chemin = Path.Combine(dossier, FichierLogo);
-                    if (c.Logo != null) EcrirePartage(chemin, c.Logo);
-                    else if (File.Exists(chemin)) File.Delete(chemin);
-                }
-            }
-            catch (Exception ex) { return ex.Message; }
-            Journal("[Appli] " + TexteReglages(c) + " : pris en compte au prochain démarrage du serveur.");
-            return null;
-        }
-
-        async Task<string> ReglagesCloud(Changements c)
-        {
-            long generation = await Reserver();
-            if (generation < 0) return "le serveur n'a pas pu être réservé";
-            prochainSignal = DateTime.Now;   // les autres PC voient tout de suite que ce n'est pas un démarrage
-            var sync = synchro;
-            string j = jeton, pseudo = moi.Pseudo;
-            string dossier = Ici.Envoi + "-reglages";
-            string cache = Path.Combine(Chemins.Cache, "reglages", actuel.Id);
-            string erreur = null;
-            Manifeste publie = null;
-            ChangerEtat(Etat.Synchro, "Changement des réglages…");
-            try
-            {
-                Manifeste base_ = null;
-                var nouveaux = await Task.Run(() =>
-                {
-                    if (generation <= 0) throw new Exception("le serveur n'a pas encore de monde dans le cloud");
-                    base_ = sync.Telecharger(generation);
-                    if (Directory.Exists(dossier)) Directory.Delete(dossier, true);
-                    Directory.CreateDirectory(dossier);
-                    var n = new Dictionary<string, string>();
-                    if (c.Proprietes)
-                    {
-                        var proprietes = FichesJoueurs.LecteurCloud(base_, sync.Arbre, cache, new HashSet<string>())("server.properties");
-                        if (proprietes == null) throw new Exception("server.properties introuvable dans le monde du cloud");
-                        string chemin = Path.Combine(dossier, "server.properties");
-                        File.WriteAllBytes(chemin, ProprietesChangees(proprietes, c.Verif, c.Description));
-                        n["server.properties"] = chemin;
-                    }
-                    if (c.ChangeLogo)
-                    {
-                        string chemin = null;
-                        if (c.Logo != null) File.WriteAllBytes(chemin = Path.Combine(dossier, FichierLogo), c.Logo);
-                        n[FichierLogo] = chemin;   // null : retiré
-                    }
-                    return n;
-                });
-                if (!perdu && jeton != null)
-                {
-                    ChangerEtat(Etat.Envoi, "Envoi des réglages vers le cloud…");
-                    await verrouEnvoi.WaitAsync();
-                    try { publie = await Task.Run(() => sync.PublierRemplacements(base_, nouveaux, j, pseudo)); }
-                    finally { verrouEnvoi.Release(); }
-                }
-            }
-            catch (VerrouPerduException) { VerrouPerdu(); }
-            catch (Exception ex) { erreur = ex.Message; }
-            finally
-            {
-                Progression(null, 0, 0);
-                try { if (Directory.Exists(dossier)) Directory.Delete(dossier, true); }
-                catch { }
-            }
-            if (VerrouLache()) return "quelqu'un a repris le serveur entre-temps";
-            await Liberer(false);
-            if (erreur == null && publie == null) erreur = "le serveur a été repris entre-temps";
-            if (erreur != null)
-            {
-                Journal("[Appli] Réglages pas changés : " + erreur);
-                ChangerEtat(Etat.Arrete, "Les réglages n'ont pas pu être changés (" + erreur + ").");
-                return erreur;
-            }
-            pluginsManifeste = publie;
-            Journal("[Appli] " + TexteReglages(c) + " pour tout le monde (génération " + publie.Generation + ").");
-            ChangerEtat(Etat.Arrete, DetailRepos);
-            return null;
-        }
-
         // ---------------------------------------------------------------- sauvegardes du monde
 
         // Les zips des versions d'avant (une copie entière du monde chacun) deviennent des
@@ -4365,7 +4120,7 @@ namespace SurvieGifi
             else if (synchro.EnvoiEnAttente) erreur = "ce PC a encore une partie à envoyer au cloud : héberge le serveur une fois d'abord";
             else if (reglagesEnCours || retourEnCours || majPluginsEnCours || majEnCours || creationEnCours || relais || envoiRate || !PeutChanger())
                 erreur = "l'appli est occupée, réessaie dans un instant";
-            else if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); erreur = "choisis d'abord ton pseudo"; }
+            else if (!AvoirPseudo()) erreur = "choisis d'abord ton pseudo";
             if (erreur == null)
             {
                 retourEnCours = true;
@@ -4450,16 +4205,6 @@ namespace SurvieGifi
             Journal("[Appli] Monde revenu à la sauvegarde " + quand + " pour tout le monde (génération " + publie.Generation + ").");
             ChangerEtat(Etat.Arrete, "Monde revenu à la sauvegarde " + quand + " pour tout le monde.");
             return null;
-        }
-
-        static string TexteReglages(Changements c)
-        {
-            var faits = new List<string>();
-            if (c.Verif != null) faits.Add(c.Verif.Value ? "vérification des comptes activée" : "vérification des comptes désactivée");
-            if (c.ChangeLogo) faits.Add(c.Logo != null ? "nouveau logo" : "logo retiré");
-            if (c.Description != null) faits.Add("description changée (« " + c.Description + " »)");
-            string texte = string.Join(", ", faits);
-            return char.ToUpper(texte[0]) + texte.Substring(1);
         }
 
         // Les plugins du serveur sont-ils à leur dernière version ? Revu à chaque nouvelle
@@ -4850,6 +4595,7 @@ namespace SurvieGifi
 
         void LancerServeur()
         {
+            ReglagesAuLancement();
             port = LirePropriete("server-port", 25005);
             maxJoueurs = LirePropriete("max-players", 20);
             joueurs.Clear();
@@ -5033,6 +4779,7 @@ namespace SurvieGifi
                 prochaineSynchro = DateTime.Now.Add(IntervalleEnvois());
                 ChangerEtat(Etat.EnLigne, options.SansAdresse ? "Serveur prêt (sans adresse : test)." : AvecAdresse ? "Serveur prêt. Ouverture de l'adresse…" : detail);
                 AppliquerAnnonce();
+                ReglagesAuPret();
                 // Sans la garde du plugin (ancien plugin gardé, pas de code), le serveur ne s'ouvre pas à Internet.
                 if (AvecAdresse) OuvrirAuxJoueurs(directPrevu && gardeDirect);
                 if (options.AutoArret > 0) PlusTard(options.AutoArret, () => { if (etat == Etat.EnLigne) { var t = Arreter(null); } });
@@ -6016,7 +5763,7 @@ namespace SurvieGifi
         async void PrendreRelais()
         {
             if (relais || etat != Etat.Arrete || jeton != null || majEnCours || actuel == null || EstSotf) return;
-            if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); return; }
+            if (!AvoirPseudo()) return;
             if (!MajAppli.Installee()) { alerte = "Attends la fin de la mise à jour de l'appli avant de prendre la main."; EnvoyerEtat(); return; }
             // Ne pas couper la partie des potes pour une box où ils ne pourraient pas entrer.
             if (BoxAVerifier()) { VerifierBox(PrendreRelais, true); return; }

@@ -111,6 +111,9 @@ if [ -n "$DLL_WEBVIEW2" ]; then
     echo "== Essai des options de test (mono)"
     mcs -codepage:utf8 -out:/tmp/build/essai-options.exe "$ICI/essai-options.cs"
     mono /tmp/build/essai-options.exe /tmp/build/Cloudex.exe
+    echo "== Essai des réglages d'un serveur (mono)"
+    mcs -langversion:5 -codepage:utf8 -out:/tmp/build/essai-reglages.exe "$ICI/essai-reglages.cs"
+    mono /tmp/build/essai-reglages.exe /tmp/build/Cloudex.exe
   fi
   if command -v mono >/dev/null 2>&1; then
     echo "== Essai des liens cloudex:// (mono)"
