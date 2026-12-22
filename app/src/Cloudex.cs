@@ -1725,8 +1725,8 @@ namespace SurvieGifi
             });
         }
 
-        // La page attend une réponse à certaines actions (fenêtre « Suppression… », « Retrait de
-        // l'adresse… ») : chaque refus en donne une, par les messages d'erreur qu'elle connaît déjà.
+        // La page attend une réponse à certaines actions (fenêtre « Suppression… », « Réservation
+        // de l'adresse… ») : chaque refus en donne une, par les messages d'erreur qu'elle connaît déjà.
         void RefuserAutreServeur(string action)
         {
             const string raison = "ce n'est plus le serveur affiché, recommence";
@@ -1735,9 +1735,6 @@ namespace SurvieGifi
             {
                 case "supprimerServeur":
                     Poster(new Dictionary<string, object> { { "type", "suppression" }, { "erreur", raison } });
-                    break;
-                case "retirerAdresse":
-                    PosterAdresse(new Dictionary<string, object> { { "retrait", true }, { "erreur", raison } });
                     break;
                 case "donnerAdresse":
                     PosterAdresse(new Dictionary<string, object> { { "erreur", raison } });
@@ -2552,7 +2549,9 @@ namespace SurvieGifi
         async void DonnerAdresse()
         {
             var s = actuel;
-            if (!EstAdmin || s == null || s.Joignable || adresseEnCours) return;
+            if (!EstAdmin || s == null || adresseEnCours) return;
+            // Donnée entre-temps depuis un autre PC : la fenêtre de la page attend quand même une réponse.
+            if (s.Joignable) { PosterAdresse(new Dictionary<string, object> { { "fini", true } }); return; }
             adresseEnCours = true;
             Journal("[Appli] « " + s.Nom + " » reçoit son adresse…");
             string erreur = null;

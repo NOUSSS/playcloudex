@@ -1376,7 +1376,7 @@
   // qui a été préparée pour un autre. Le serveur affiché peut changer sans la page : lien du site,
   // serveur supprimé par l'admin.
   const ACTIONS_DU_SERVEUR = ["demarrer", "relais", "acces", "majPlugins", "changerReglages", "ouvrirConsoles",
-    "donnerAdresse", "retirerAdresse", "supprimerServeur", "revenir"];
+    "donnerAdresse", "supprimerServeur", "revenir"];
   const envoyer = (message) => {
     if (!hote) return;
     if (etat.serveur && ACTIONS_DU_SERVEUR.includes(message.action)) message = Object.assign({ pour: etat.serveur.id }, message);

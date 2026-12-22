@@ -1069,7 +1069,10 @@ function noterConnus(s, noms) {
 
 async function routesAdmin(req, env, url) {
   const registre = await lireRegistre(env, true);
-  if (url.pathname === "/admin/serveurs" && req.method === "GET") return json(registre);
+  if (url.pathname === "/admin/serveurs" && req.method === "GET") {
+    // relaisLibres : l'appli de l'admin d'avant le retrait de playit s'en sert pour demander « relais: libre ».
+    return json({ ...registre, relaisLibres: placeLibre(registre) ? 1 : 0 });
+  }
   if (url.pathname === "/admin/serveur" && req.method === "POST") {
     const corps = await req.json().catch(() => ({}));
     if (!idValide(corps.id)) return json({ erreur: "id" }, 400);
@@ -1161,7 +1164,7 @@ async function routesAdmin(req, env, url) {
     const s = registre.serveurs[corps.id];
     // Il rend son emplacement (noté dans relaisAvant : /admin/restaurer le lui redonne s'il est encore
     // libre) et ses entrées DNS partent.
-    const avecDns = !!s.relais && !!s.dns, z = zoneDe(env, registre, s.dns);
+    const avecDns = !!s.dns && !!(s.relais || s.playit), z = zoneDe(env, registre, s.dns);
     if (avecDns && !z) return json({ erreur: "jeton-dns" }, 409);
     const avant = await quiHeberge(env, corps.id).catch(() => ({ pseudo: "?" }));   // dans le doute, on n'y touche pas
     if (avant) return json({ erreur: "heberge", pseudo: avant.pseudo }, 409);
