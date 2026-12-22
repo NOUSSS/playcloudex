@@ -165,10 +165,12 @@ final class Combat {
         j.updateInventory();
     }
 
-    // Immobile pendant le décompte, sans à-coups : vitesse nulle et saut impossible, côté joueur.
+    // Immobile pendant le décompte, sans à-coups, côté joueur : il plane au ras du sol, à vitesse nulle. Courir en
+    // sautant pousserait même sans vitesse, et le jeu ne saute que d'un sol : en vol, rien ne bouge. (Vider sa
+    // nourriture l'empêchait aussi de courir, mais la barre se voyait.)
     static void figer(Player j, boolean oui) {
-        if (oui) { j.setWalkSpeed(0); j.setFoodLevel(6); j.addPotionEffect(new PotionEffect(PotionEffectType.JUMP, 400, 200, true, false), true); }
-        else { j.setWalkSpeed(.2f); j.setFoodLevel(20); j.setSaturation(10); j.removePotionEffect(PotionEffectType.JUMP); }
+        j.setWalkSpeed(oui ? 0 : .2f); j.setFlySpeed(oui ? 0 : .1f);
+        j.setAllowFlight(oui); j.setFlying(oui);
     }
 
     void tic() {

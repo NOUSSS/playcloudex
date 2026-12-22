@@ -227,7 +227,8 @@ final class Decors {
 
     static void pont(Chantier c, String id) {
         boolean albatre = id.equals("albatre");
-        for (int z = -21; z <= 21; z++) c.bloc(0, SOL, z, argile(z == 0 ? 0 : z < 0 ? 14 : 11));
+        // Trois de large et deux d'épaisseur : de quoi se croiser, poser un mur ou partir construire sur le côté.
+        for (int z = -21; z <= 21; z++) for (int x = -1; x <= 1; x++) for (int y = 0; y < 2; y++) c.bloc(x, SOL - y, z, argile(z == 0 ? 0 : z < 0 ? 14 : 11));
         for (int s = -1; s <= 1; s += 2) {
             int camp = s < 0 ? 14 : 11;
             for (int x = -8; x <= 8; x++) for (int z = 22; z <= 38; z++) {

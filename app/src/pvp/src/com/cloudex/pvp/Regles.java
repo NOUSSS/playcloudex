@@ -57,6 +57,7 @@ import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerPickupItemEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.event.player.PlayerToggleFlightEvent;
 import org.bukkit.event.weather.WeatherChangeEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.metadata.FixedMetadataValue;
@@ -313,13 +314,30 @@ final class Regles implements Listener {
         Texte.barre(j, "§cHors de l'arène : perle rendue");
     }
 
+    // Celui qui est figé par le décompte (Combat.figer), ou null.
+    Combat.Combattant fige(Player j) {
+        Combat c = pvp.combat(j);
+        if (c == null || c.etat != Combat.Etat.DECOMPTE || !c.mode.figer || c.libre) return null;
+        Combat.Combattant m = c.actif(j);
+        return m == null || m.place == null ? null : m;
+    }
+
+    // Deux appuis sur saut arrêtent le vol : on le remet, d'une place arrêtée (sinon il retombe et recommence).
+    @EventHandler
+    public void voler(PlayerToggleFlightEvent e) {
+        Combat.Combattant m = fige(e.getPlayer());
+        if (m == null || e.isFlying()) return;
+        e.setCancelled(true);
+        Location l = m.place.clone(), ici = e.getPlayer().getLocation();
+        l.setYaw(ici.getYaw()); l.setPitch(ici.getPitch());
+        e.getPlayer().teleport(l);
+    }
+
     // Figé pendant le décompte. La vitesse nulle suffit ; ceci ne rattrape que ce qui passe quand même.
     @EventHandler(ignoreCancelled = true)
     public void bouger(PlayerMoveEvent e) {
-        Combat c = pvp.combat(e.getPlayer());
-        if (c == null || c.etat != Combat.Etat.DECOMPTE || !c.mode.figer || c.libre) return;
-        Combat.Combattant m = c.actif(e.getPlayer());
-        if (m == null || m.place == null) return;
+        Combat.Combattant m = fige(e.getPlayer());
+        if (m == null) return;
         double dx = e.getTo().getX() - m.place.getX(), dz = e.getTo().getZ() - m.place.getZ();
         if (dx * dx + dz * dz < .25) return;
         Location l = m.place.clone();
