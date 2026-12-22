@@ -15,44 +15,44 @@ final class Cartes {
     static final List<Carte> TOUTES = new ArrayList<>();
 
     static {
-        for (String[] c : new String[][] { { "alubarna", "Alubarna" }, { "drum", "Île de Drum" }, { "skypiea", "Skypiea" }, { "marineford", "Marineford" }, { "onigashima", "Onigashima" } })
+        for (String[] c : new String[][] { { "ocre", "Dunes d’Ocre" }, { "givre", "Cap Givre" }, { "nuage", "Haut-Nuage" }, { "bastion", "Bastion Cobalt" }, { "cendre", "Île Cendre" } })
             arene(c[0], c[1], Type.ARENE, ch -> Decors.arene(ch, c[0]));
-        for (String[] c : new String[][] { { "elbaf", "Elbaf" }, { "littlegarden", "Little Garden" } })
+        for (String[] c : new String[][] { { "futaie", "Grande Futaie" }, { "moussu", "Val Moussu" } })
             arene(c[0], c[1], Type.BUILD, ch -> Decors.arene(ch, c[0]));
-        for (String[] c : new String[][] { { "corrida", "Colisée Corrida" }, { "wano", "Wano" } }) {
+        for (String[] c : new String[][] { { "colisee", "Colisée du Corail" }, { "dojo", "Dojo des Cerisiers" } }) {
             Carte k = carte(c[0], c[1], Type.BOXE, ch -> Decors.boxe(ch, c[0]));
-            k.departZ = 7; k.cercleX = k.cercleZ = 10; k.zoneX = k.zoneZ = 16; k.borneX = k.borneZ = 40; k.dedans = (x, z) -> Math.abs(x) <= 15.5 && Math.abs(z) <= 15.5;
+            k.departZ = 7; k.cercleX = k.cercleZ = 10; k.zoneX = k.zoneZ = 16; k.borneX = k.borneZ = 62; k.dedans = (x, z) -> Math.abs(x) <= 15.5 && Math.abs(z) <= 15.5;
         }
-        for (String[] c : new String[][] { { "baratie", "Baratie", "7" }, { "impeldown", "Impel Down", "7" }, { "sabaody", "Sabaody", "7" }, { "reverse", "Reverse Mountain", "12" } }) {
+        for (String[] c : new String[][] { { "ponton", "Le Ponton", "7" }, { "fosse", "Fosse Ardente", "7" }, { "mangrove", "La Mangrove", "7" }, { "aiguilles", "Les Aiguilles", "12" } }) {
             int r = Integer.parseInt(c[2]);
             Carte k = carte(c[0], c[1], Type.SUMO, ch -> Decors.sumo(ch, c[0], r));
-            k.departZ = r - 3; k.ecart = 1.6; k.cercleX = k.cercleZ = r - 2.5; k.zoneX = k.zoneZ = r + 1; k.borneX = k.borneZ = 34; k.yMort = SOL - 3; k.grande = r > 8;
+            k.departZ = r - 3; k.ecart = 1.6; k.cercleX = k.cercleZ = r - 2.5; k.zoneX = k.zoneZ = r + 1; k.borneX = 46; k.borneZ = 40; k.yMort = SOL - 3; k.grande = r > 8;
         }
-        for (String[] c : new String[][] { { "enieslobby", "Enies Lobby" }, { "waterseven", "Water Seven" } }) {
+        for (String[] c : new String[][] { { "albatre", "Pont d’Albâtre" }, { "canaux", "Les Canaux" } }) {
             Carte k = carte(c[0], c[1], Type.PONT, ch -> Decors.pont(ch, c[0]));
-            k.departZ = 35; k.zoneX = 20; k.zoneZ = 42; k.borneX = 34; k.borneZ = 60; k.yMort = SOL - 14; k.yMin = SOL - 8; k.yMax = SOL + 8;
+            k.departZ = 35; k.zoneX = 20; k.zoneZ = 42; k.borneX = 50; k.borneZ = 60; k.yMort = SOL - 14; k.yMin = SOL - 8; k.yMax = SOL + 8;
             k.but = new Zone(-2, SOL - 12, -31, 3, SOL - .2, -26);
             k.dedans = (x, z) -> Math.abs(x) <= 19 && Math.abs(z) <= 40;
         }
-        for (String[] c : new String[][] { { "fuschia", "Village de Fuschia" }, { "dressrosa", "Dressrosa" } }) {
+        for (String[] c : new String[][] { { "hameau", "Le Hameau" }, { "safran", "Port Safran" } }) {
             Carte k = carte(c[0], c[1], Type.LITS, ch -> Decors.lits(ch, c[0]));
-            k.departZ = 26; k.zoneX = 26; k.zoneZ = 46; k.borneX = 36; k.borneZ = 62; k.yMort = SOL - 14; k.yMin = SOL - 8; k.yMax = SOL + 14; k.litZ = 34;
+            k.departZ = 26; k.zoneX = 26; k.zoneZ = 46; k.borneX = 60; k.borneZ = 62; k.yMort = SOL - 14; k.yMin = SOL - 8; k.yMax = SOL + 14; k.litZ = 34;
             k.dedans = (x, z) -> Math.abs(x) <= 25 && Math.abs(z) <= 45;
         }
-        Carte s = carte("punkhazard", "Punk Hazard", Type.SPLEEF, Decors::spleef);
-        s.departZ = 14; s.cercleX = s.cercleZ = 14; s.zoneX = s.zoneZ = 20; s.borneX = s.borneZ = 34; s.yMort = SOL - 5;
-        Carte b = carte("thriller", "Thriller Bark", Type.BATON, Decors::baton);
-        b.departZ = 12; b.ecart = 1; b.cercleX = b.cercleZ = 3; b.zoneX = 14; b.zoneZ = 20; b.borneX = b.borneZ = 34; b.yMort = SOL - 10; b.yMin = SOL - 5; b.yMax = SOL + 6;
+        Carte s = carte("lacgele", "Lac Gelé", Type.SPLEEF, Decors::spleef);
+        s.departZ = 14; s.cercleX = s.cercleZ = 14; s.zoneX = s.zoneZ = 20; s.borneX = 56; s.borneZ = 40; s.yMort = SOL - 5;
+        Carte b = carte("boismort", "Bois Mort", Type.BATON, Decors::baton);
+        b.departZ = 12; b.ecart = 1; b.cercleX = b.cercleZ = 3; b.zoneX = 14; b.zoneZ = 20; b.borneX = 48; b.borneZ = 40; b.yMort = SOL - 10; b.yMin = SOL - 5; b.yMax = SOL + 6;
         b.dedans = (x, z) -> Math.abs(x) <= 13 && Math.abs(z) <= 19;
-        Carte e = carte("redline", "Red Line", Type.PERLES, Decors::perles);
-        e.departZ = 10; e.cercleX = e.cercleZ = 9; e.zoneX = e.zoneZ = 22; e.borneX = e.borneZ = 38; e.yMort = SOL - 12; e.yMax = SOL + 8;
+        Carte e = carte("falaise", "Falaise Rouge", Type.PERLES, Decors::perles);
+        e.departZ = 10; e.cercleX = e.cercleZ = 9; e.zoneX = e.zoneZ = 22; e.borneX = 58; e.borneZ = 40; e.yMort = SOL - 12; e.yMax = SOL + 8;
         e.dedans = (x, z) -> Math.abs(x) <= 21 && Math.abs(z) <= 21;
-        Carte r = carte("jaya", "Jaya", Type.RUEE, Decors::ruee);
-        r.departZ = 16; r.ecart = 1.5; r.zoneX = 14; r.zoneZ = 27; r.borneX = 34; r.borneZ = 50; r.yMort = SOL - 12; r.yMin = SOL - 5; r.yMax = SOL + 7;
+        Carte r = carte("atoll", "L’Atoll", Type.RUEE, Decors::ruee);
+        r.departZ = 16; r.ecart = 1.5; r.zoneX = 14; r.zoneZ = 27; r.borneX = 50; r.borneZ = 50; r.yMort = SOL - 12; r.yMin = SOL - 5; r.yMax = SOL + 7;
         r.but = new Zone(-1, SOL - 10, -22, 2, SOL - .2, -19);
         r.dedans = (x, z) -> Math.abs(x) <= 13 && Math.abs(z) <= 26;
-        Carte m = carte("loguetown", "Loguetown", Type.MLG, Decors::mlg);
-        m.departZ = 15; m.ecart = 1.2; m.zoneX = 12; m.zoneZ = 24; m.borneX = 34; m.borneZ = 50; m.yMort = SOL - 10; m.yMin = SOL - 5; m.yMax = SOL + 7; m.litZ = 20;
+        Carte m = carte("vieuxport", "Le Vieux Port", Type.MLG, Decors::mlg);
+        m.departZ = 15; m.ecart = 1.2; m.zoneX = 12; m.zoneZ = 24; m.borneX = 50; m.borneZ = 50; m.yMort = SOL - 10; m.yMin = SOL - 5; m.yMax = SOL + 7; m.litZ = 20;
         m.dedans = (x, z) -> Math.abs(x) <= 11 && Math.abs(z) <= 23;
     }
 

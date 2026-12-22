@@ -6,7 +6,7 @@ import static com.cloudex.pvp.Chantier.SOL;
 import com.cloudex.pvp.Chantier.B;
 import org.bukkit.Material;
 
-// Le décor des cartes, sur le thème de One Piece. Aucune règle de jeu ici : l'espace de jeu et les
+// Le décor des cartes : un archipel de pirates inventé pour ce serveur. Aucune règle de jeu ici : l'espace de jeu et les
 // apparitions sont dans Cartes.java.
 final class Decors {
     static final B HERBE = de(Material.GRASS), TERRE = de(Material.DIRT), PIERRE = de(Material.STONE), SABLE = de(Material.SAND),
@@ -32,7 +32,7 @@ final class Decors {
     }
 
     static void arene(Chantier c, String id) {
-        boolean build = id.equals("elbaf") || id.equals("littlegarden");
+        boolean build = id.equals("futaie") || id.equals("moussu");
         int fond = build ? 6 : 3;
         for (int x = -58; x <= 58; x++) for (int z = -72; z <= 72; z++) {
             double f = forme(x, z), dehors = (f - 1) * Cartes.AX;
@@ -52,41 +52,41 @@ final class Decors {
     }
 
     static B dessous(String id) {
-        return switch (id) { case "alubarna" -> GRES; case "drum" -> TERRE; case "skypiea" -> laine(0); case "onigashima" -> NETHER; case "marineford" -> BRIQUE; default -> TERRE; };
+        return switch (id) { case "ocre" -> GRES; case "givre" -> TERRE; case "nuage" -> laine(0); case "cendre" -> NETHER; case "bastion" -> BRIQUE; default -> TERRE; };
     }
 
     static B sol(Chantier c, String id, int x, int z) {
         double d = Math.sqrt(x * x + z * z);
         return switch (id) {
-            case "alubarna" -> d < 9.4 ? (d > 8.4 ? GRES_TAILLE : d < 2.5 ? argile(1) : (Math.floorMod((int) Math.round(Math.atan2(z, x) * 8 / Math.PI), 2) == 0 ? GRES_LISSE : argile(4)))
+            case "ocre" -> d < 9.4 ? (d > 8.4 ? GRES_TAILLE : d < 2.5 ? argile(1) : (Math.floorMod((int) Math.round(Math.atan2(z, x) * 8 / Math.PI), 2) == 0 ? GRES_LISSE : argile(4)))
                 : c.palette(x, z, .09, SABLE, SABLE, GRES_LISSE, SABLE, de(Material.SAND, 1));
-            case "drum" -> d < 8.4 ? (d > 7.4 ? de(Material.STONE, 4) : (Math.abs(x) < 2 || Math.abs(z) < 2 ? argile(6) : NEIGE)) : c.palette(x, z, .1, NEIGE, NEIGE, laine(0), NEIGE, argile(0));
-            case "skypiea" -> d < 9.4 ? (d > 8.4 ? OR : Math.abs(Math.abs(x) - Math.abs(z)) < 1 ? OR : QUARTZ) : c.palette(x, z, .08, laine(0), NEIGE, laine(0), QUARTZ, laine(0));
-            case "onigashima" -> d < 8.4 ? (d > 7.4 ? de(Material.REDSTONE_BLOCK) : d > 3 && Math.abs(x) == Math.abs(z) ? OR : CHARBON) : c.palette(x, z, .1, argile(15), BRIQUE_NETHER, argile(7), NETHER, argile(15));
-            case "marineford" -> d < 9.4 && ((d > 8.2) || marine(x, z)) ? argile(11) : (Math.floorMod(x, 8) == 0 || Math.floorMod(z, 8) == 0 ? de(Material.STONE, 6) : c.palette(x, z, .15, de(Material.STONE, 4), QUARTZ, de(Material.STONE, 4)));
-            case "littlegarden" -> c.palette(x, z, .1, HERBE, HERBE, PODZOL, HERBE, TERRE_SECHE);
+            case "givre" -> d < 8.4 ? (d > 7.4 ? de(Material.STONE, 4) : (Math.abs(x) < 2 || Math.abs(z) < 2 ? argile(6) : NEIGE)) : c.palette(x, z, .1, NEIGE, NEIGE, laine(0), NEIGE, argile(0));
+            case "nuage" -> d < 9.4 ? (d > 8.4 ? OR : Math.abs(Math.abs(x) - Math.abs(z)) < 1 ? OR : QUARTZ) : c.palette(x, z, .08, laine(0), NEIGE, laine(0), QUARTZ, laine(0));
+            case "cendre" -> d < 8.4 ? (d > 7.4 ? de(Material.REDSTONE_BLOCK) : d > 3 && Math.abs(x) == Math.abs(z) ? OR : CHARBON) : c.palette(x, z, .1, argile(15), BRIQUE_NETHER, argile(7), NETHER, argile(15));
+            case "bastion" -> d < 9.4 && ((d > 8.2) || rose(x, z)) ? argile(11) : (Math.floorMod(x, 8) == 0 || Math.floorMod(z, 8) == 0 ? de(Material.STONE, 6) : c.palette(x, z, .15, de(Material.STONE, 4), QUARTZ, de(Material.STONE, 4)));
+            case "moussu" -> c.palette(x, z, .1, HERBE, HERBE, PODZOL, HERBE, TERRE_SECHE);
             default -> c.palette(x, z, .08, HERBE, HERBE, HERBE, TERRE_SECHE, HERBE);
         };
     }
 
-    // La mouette de la Marine, vue du ciel : deux ailes en arc.
-    static boolean marine(int x, int z) {
-        int a = Math.abs(x);
-        return a <= 6 && (z == -2 + (a < 1 ? 2 : a < 3 ? 0 : a < 5 ? -1 : 0) || z == -1 + (a < 1 ? 2 : a < 3 ? 0 : a < 5 ? -1 : 0));
+    // Une rose des vents : quatre longues pointes, quatre courtes.
+    static boolean rose(int x, int z) {
+        int a = Math.abs(x), b = Math.abs(z), g = Math.max(a, b), p = Math.min(a, b);
+        return p <= (7 - g) / 3 && g <= 7 || a == b && a <= 4;
     }
 
     static B mur(Chantier c, String id, int x, int y, int z, int sousLeHaut) {
         double b = c.bruit(x * .3 + y * .2, z * .3 - y * .15);
         switch (id) {
-            case "alubarna": {
+            case "ocre": {
                 int[] strates = { 1, 4, 0, 1, 14, 4, 8, 12 };
                 return sousLeHaut == 0 ? de(Material.SAND, 1) : (y + (int) (b * 2)) % 9 == 0 ? GRES_LISSE : argile(strates[Math.floorMod((y + (int) (b * 2)) / 2, strates.length)]);
             }
-            case "drum": return sousLeHaut < 2 ? NEIGE : b < .3 ? GLACE : b < .55 ? de(Material.STONE, 5) : PIERRE;
-            case "skypiea": return sousLeHaut < 1 ? (b < .5 ? NEIGE : laine(0)) : b < .25 ? QUARTZ : laine(0);
-            case "onigashima": return b < .12 && sousLeHaut > 1 ? de(Material.QUARTZ_ORE) : b < .4 ? NETHER : b < .7 ? argile(15) : OBSIDIENNE;
-            case "marineford": return sousLeHaut == 0 ? de(Material.STONE, 6) : y % 5 == 0 ? argile(11) : b < .5 ? de(Material.STONE, 4) : QUARTZ;
-            case "littlegarden": return sousLeHaut == 0 ? HERBE : sousLeHaut < 3 ? TERRE : b < .4 ? de(Material.MOSSY_COBBLESTONE) : b < .6 ? PAVE : PIERRE;
+            case "givre": return sousLeHaut < 2 ? NEIGE : b < .3 ? GLACE : b < .55 ? de(Material.STONE, 5) : PIERRE;
+            case "nuage": return sousLeHaut < 1 ? (b < .5 ? NEIGE : laine(0)) : b < .25 ? QUARTZ : laine(0);
+            case "cendre": return b < .12 && sousLeHaut > 1 ? de(Material.QUARTZ_ORE) : b < .4 ? NETHER : b < .7 ? argile(15) : OBSIDIENNE;
+            case "bastion": return sousLeHaut == 0 ? de(Material.STONE, 6) : y % 5 == 0 ? argile(11) : b < .5 ? de(Material.STONE, 4) : QUARTZ;
+            case "moussu": return sousLeHaut == 0 ? HERBE : sousLeHaut < 3 ? TERRE : b < .4 ? de(Material.MOSSY_COBBLESTONE) : b < .6 ? PAVE : PIERRE;
             default: return sousLeHaut == 0 ? HERBE : sousLeHaut < 3 ? TERRE : b < .4 ? de(Material.STONE, 5) : PIERRE;
         }
     }
@@ -102,12 +102,12 @@ final class Decors {
             int y = dessus(c, x, z);
             if (y < SOL + 5) continue;
             switch (id) {
-                case "alubarna" -> { if (k % 3 == 0) c.palmier(x, y, z, 6 + c.hasard.nextInt(3), a); else if (k % 3 == 1) { c.bloc(x, y - 1, z, SABLE); for (int i = 0; i < 2 + k % 2; i++) c.bloc(x, y + i, z, Material.CACTUS); } }
-                case "drum" -> c.sapin(x, y, z, 7 + c.hasard.nextInt(5), true);
-                case "skypiea" -> { if (k % 2 == 0) ruine(c, x, y, z, 4 + c.hasard.nextInt(5)); else c.boule(x, y, z, 3.5, 2, 3.5, laine(0), .2); }
-                case "onigashima" -> pointe(c, x, y - 2, z, 7 + c.hasard.nextInt(7), OBSIDIENNE, argile(15));
-                case "marineford" -> { if (k % 2 == 0) mat(c, x, y, z, 9); }
-                case "littlegarden" -> c.chene(x, y, z, 7 + c.hasard.nextInt(5), Material.LOG, 3, Material.LEAVES, 3);
+                case "ocre" -> { if (k % 3 == 0) c.palmier(x, y, z, 6 + c.hasard.nextInt(3), a); else if (k % 3 == 1) { c.bloc(x, y - 1, z, SABLE); for (int i = 0; i < 2 + k % 2; i++) c.bloc(x, y + i, z, Material.CACTUS); } }
+                case "givre" -> c.sapin(x, y, z, 7 + c.hasard.nextInt(5), true);
+                case "nuage" -> { if (k % 2 == 0) ruine(c, x, y, z, 4 + c.hasard.nextInt(5)); else c.boule(x, y, z, 3.5, 2, 3.5, laine(0), .2); }
+                case "cendre" -> pointe(c, x, y - 2, z, 7 + c.hasard.nextInt(7), OBSIDIENNE, argile(15));
+                case "bastion" -> { if (k % 2 == 0) mat(c, x, y, z, 9); }
+                case "moussu" -> c.chene(x, y, z, 7 + c.hasard.nextInt(5), Material.LOG, 3, Material.LEAVES, 3);
                 default -> { if (k % 3 == 2) c.sapin(x, y, z, 8 + c.hasard.nextInt(4), false); else c.chene(x, y, z, 6 + c.hasard.nextInt(4), Material.LOG, 0, Material.LEAVES, 0); }
             }
         }
@@ -116,7 +116,7 @@ final class Decors {
             double a = k * 2 * Math.PI / 28;
             for (double r = .9; r < 1.2; r += .01) {
                 int x = (int) Math.round(Math.cos(a) * Cartes.AX * r), z = (int) Math.round(Math.sin(a) * Cartes.AZ * r);
-                if (forme(x, z) >= 1) { c.bloc(x, SOL + 3, z, id.equals("skypiea") || id.equals("marineford") || id.equals("drum") ? MER : LUEUR); break; }
+                if (forme(x, z) >= 1) { c.bloc(x, SOL + 3, z, id.equals("nuage") || id.equals("bastion") || id.equals("givre") ? MER : LUEUR); break; }
             }
         }
         Statues.arene(c, id);
@@ -131,16 +131,16 @@ final class Decors {
         for (int i = 0; i < h; i++) { int yi = y + i; double r = 2.2 * (1 - i / (double) h); c.disque(x, yi, z, r, (px, pz, d) -> (px + pz + yi) % 3 == 0 ? a : b); }
     }
 
-    // Mât et drapeau de la Marine : blanc, mouette bleue.
+    // Mât et pavillon à damier cobalt et or.
     static void mat(Chantier c, int x, int y, int z, int h) {
         for (int i = 0; i < h; i++) c.bloc(x, y + i, z, Material.FENCE);
-        for (int i = 1; i <= 5; i++) for (int k = 0; k < 3; k++) c.bloc(x, y + h - 1 - k, z + i, laine(k == 1 && (i == 2 || i == 4) || k == 2 && i == 3 ? 11 : 0));
+        for (int i = 1; i <= 6; i++) for (int k = 0; k < 4 - i / 4; k++) c.bloc(x, y + h - 1 - k - i / 5, z + i, laine((i / 2 + k / 2) % 2 == 0 ? 11 : 4));
     }
 
     // ---------- boxe ----------
 
     static void boxe(Chantier c, String id) {
-        boolean wano = id.equals("wano");
+        boolean wano = id.equals("dojo");
         for (int x = -16; x <= 16; x++) for (int z = -16; z <= 16; z++) {
             int m = Math.max(Math.abs(x), Math.abs(z));
             for (int y = SOL - 3; y < SOL; y++) c.bloc(x, y, z, wano ? CHENE_NOIR : GRES);
@@ -188,25 +188,27 @@ final class Decors {
     static void sumo(Chantier c, String id, int r) {
         double rr = r + .4;
         c.disque(0, SOL, 0, rr, (x, z, d) -> switch (id) {
-            case "baratie" -> d > rr - 1.2 ? CHENE_NOIR : Math.floorMod(x, 3) == 0 ? SAPIN : PLANCHE;
-            case "impeldown" -> d > rr - 1.2 ? OBSIDIENNE : d < 2 ? de(Material.REDSTONE_BLOCK) : (int) d % 2 == 0 ? BRIQUE_NETHER : argile(14);
-            case "sabaody" -> d > rr - 1.2 ? argile(13) : d < 2 ? argile(3) : (int) d % 2 == 0 ? argile(5) : argile(4);
+            case "ponton" -> d > rr - 1.2 ? CHENE_NOIR : Math.floorMod(x, 3) == 0 ? SAPIN : PLANCHE;
+            case "fosse" -> d > rr - 1.2 ? OBSIDIENNE : d < 2 ? de(Material.REDSTONE_BLOCK) : (int) d % 2 == 0 ? BRIQUE_NETHER : argile(14);
+            case "mangrove" -> d > rr - 1.2 ? argile(13) : d < 2 ? argile(3) : (int) d % 2 == 0 ? argile(5) : argile(4);
             default -> d > rr - 1.2 ? de(Material.PRISMARINE, 2) : d < 3 ? MER : (int) d % 3 == 0 ? QUARTZ : de(Material.PRISMARINE, 1);
         });
-        B haut = switch (id) { case "baratie" -> SAPIN; case "impeldown" -> BRIQUE_NETHER; case "sabaody" -> de(Material.LOG, 3); default -> de(Material.PRISMARINE, 2); };
-        B bas = switch (id) { case "baratie" -> CHENE_NOIR; case "impeldown" -> OBSIDIENNE; case "sabaody" -> de(Material.LOG, 3); default -> de(Material.PRISMARINE, 0); };
+        B haut = switch (id) { case "ponton" -> SAPIN; case "fosse" -> BRIQUE_NETHER; case "mangrove" -> de(Material.LOG, 3); default -> de(Material.PRISMARINE, 2); };
+        B bas = switch (id) { case "ponton" -> CHENE_NOIR; case "fosse" -> OBSIDIENNE; case "mangrove" -> de(Material.LOG, 3); default -> de(Material.PRISMARINE, 0); };
         c.racine(0, SOL - 1, 0, r - .6, 14, haut, bas);
-        // La mer (ou la lave d'Impel Down) dessous, et ce qui en sort autour.
-        B mer = id.equals("impeldown") ? LAVE : EAU;
-        c.disque(0, SOL - 15, 0, 33, id.equals("impeldown") ? NETHER : SABLE);
-        c.disque(0, SOL - 14, 0, 33, (x, z, d) -> c.vide(x, SOL - 14, z) ? (d > 32 ? (id.equals("impeldown") ? OBSIDIENNE : de(Material.PRISMARINE, 2)) : mer) : null);
+        // La mer (ou la lave de la fosse) dessous, et ce qui en sort autour.
+        B mer = id.equals("fosse") ? LAVE : EAU;
+        c.disque(0, SOL - 15, 0, 33, id.equals("fosse") ? NETHER : SABLE);
+        c.disque(0, SOL - 14, 0, 33, (x, z, d) -> c.vide(x, SOL - 14, z) ? (d > 32 ? (id.equals("fosse") ? OBSIDIENNE : de(Material.PRISMARINE, 2)) : mer) : null);
         for (int k = 0; k < 9; k++) {
             double a = k * 2 * Math.PI / 9 + .2; int x = (int) Math.round(Math.cos(a) * 26), z = (int) Math.round(Math.sin(a) * 26);
             switch (id) {
-                case "impeldown" -> { pointe(c, x, SOL - 14, z, 20 + k % 4 * 4, OBSIDIENNE, BRIQUE_NETHER); }
-                case "sabaody" -> { for (int h = 0; h < 22 + k % 3 * 5; h++) { int y = SOL - 14 + h; c.disque(x, y, z, 1.6, (px, pz, d) -> (py(px, pz) + y) % 6 < 3 ? argile(5) : argile(13)); } c.boule(x, SOL + 10 + k % 3 * 5, z, 6, 3, 6, de(Material.LEAVES, 3 | 4), .3);
-                    c.boule((int) (Math.cos(a + .35) * 21), SOL + 2 + k * 2, (int) (Math.sin(a + .35) * 21), 1.6, 1.6, 1.6, verre(3), 0); }
-                case "baratie" -> { if (k % 3 == 0) barque(c, (int) (Math.cos(a) * 20), SOL - 13, (int) (Math.sin(a) * 20)); }
+                case "fosse" -> { pointe(c, x, SOL - 14, z, 20 + k % 4 * 4, OBSIDIENNE, BRIQUE_NETHER); }
+                case "mangrove" -> { int cime = SOL + 8 + k % 3 * 5; for (int y = SOL - 8; y < cime; y++) c.disque(x, y, z, 1.4, de(Material.LOG, 3));
+                    for (int q = 0; q < 6; q++) for (int i = 0; i < 8; i++) { double e = q * Math.PI / 3; c.bloc(x + (int) Math.round(Math.cos(e) * (1 + i * .7)), SOL - 7 - i, z + (int) Math.round(Math.sin(e) * (1 + i * .7)), Material.LOG, 3); }
+                    c.boule(x, cime + 1, z, 7, 3, 7, de(Material.LEAVES, 3 | 4), .3);
+                    for (int q = 0; q < 3; q++) { int lx = x + q * 3 - 3, lz = z + (q % 2 == 0 ? 3 : -3); for (int i = 0; i < 3 + q; i++) c.bloc(lx, cime - 2 - i, lz, Material.FENCE); c.bloc(lx, cime - 5 - q, lz, LUEUR); } }
+                case "ponton" -> { if (k % 3 == 0) barque(c, (int) (Math.cos(a) * 20), SOL - 13, (int) (Math.sin(a) * 20)); }
                 default -> pointe(c, x, SOL - 14, z, 26 + k % 3 * 5, PIERRE, de(Material.STONE, 5));
             }
         }
@@ -224,7 +226,7 @@ final class Decors {
     // ---------- pont ----------
 
     static void pont(Chantier c, String id) {
-        boolean enies = id.equals("enieslobby");
+        boolean albatre = id.equals("albatre");
         for (int z = -21; z <= 21; z++) c.bloc(0, SOL, z, argile(z == 0 ? 0 : z < 0 ? 14 : 11));
         for (int s = -1; s <= 1; s += 2) {
             int camp = s < 0 ? 14 : 11;
@@ -232,23 +234,24 @@ final class Decors {
                 boolean trou = x >= -2 && x <= 2 && z >= 26 && z <= 30, bordTrou = !trou && x >= -3 && x <= 3 && z >= 25 && z <= 31, bord = Math.abs(x) == 8 || z == 22 || z == 38;
                 if (Math.abs(x) == 8 && (z == 22 || z == 38)) continue;
                 if (trou) continue;
-                c.bloc(x, SOL, s * z, bordTrou ? argile(camp) : bord ? (enies ? QUARTZ_TAILLE : de(Material.STONE, 6)) : enies ? (Math.floorMod(x + z, 4) == 0 ? de(Material.STONE, 4) : QUARTZ) : (Math.floorMod(x + z, 2) == 0 ? de(Material.PRISMARINE, 1) : BRIQUE));
+                c.bloc(x, SOL, s * z, bordTrou ? argile(camp) : bord ? (albatre ? QUARTZ_TAILLE : de(Material.STONE, 6)) : albatre ? (Math.floorMod(x + z, 4) == 0 ? de(Material.STONE, 4) : QUARTZ) : (Math.floorMod(x + z, 2) == 0 ? de(Material.PRISMARINE, 1) : BRIQUE));
                 int prof = 3 + (int) (c.bruit(x * .4, z * .4 + s) * 6) - (bord ? 2 : 0);
-                for (int y = 1; y <= prof; y++) c.bloc(x, SOL - y, s * z, enies ? (y < 3 ? de(Material.STONE, 4) : PIERRE) : y < 3 ? BRIQUE : PAVE);
+                for (int y = 1; y <= prof; y++) c.bloc(x, SOL - y, s * z, albatre ? (y < 3 ? de(Material.STONE, 4) : PIERRE) : y < 3 ? BRIQUE : PAVE);
                 if (bordTrou && Math.abs(x) == 3 && (z == 25 || z == 31)) c.bloc(x, SOL, s * z, MER);
             }
             // Le fond du but : la couleur du camp, qu'on voit de loin.
             for (int x = -3; x <= 3; x++) for (int z = 25; z <= 31; z++) if (x == -3 || x == 3 || z == 25 || z == 31) for (int y = 1; y <= 3; y++) c.bloc(x, SOL - y, s * z, laine(camp));
-            for (int x = -8; x <= 8; x += 16) for (int z = 24; z <= 36; z += 12) { for (int h = 1; h < 5; h++) c.bloc(x, SOL + h, s * z, enies ? COLONNE : de(Material.COBBLE_WALL)); c.bloc(x, SOL + 5, s * z, enies ? MER : LUEUR); }
-            if (enies) {
-                // Les portes de la Justice, derrière chaque base.
-                for (int x = -14; x <= 14; x++) for (int h = -8; h <= 26; h++) for (int e = 0; e < 3; e++) {
-                    boolean montant = Math.abs(x) >= 12, linteau = h > 22, joint = Math.abs(x) <= 0;
-                    c.bloc(x, SOL + h, s * (50 + e), montant || linteau ? (h % 4 == 0 ? QUARTZ_TAILLE : QUARTZ) : joint ? de(Material.STONE, 6) : e == 0 && (h - 8) * (h - 8) + x * x < 26 && (h - 8) * (h - 8) + x * x > 16 ? argile(camp) : de(Material.STONE, h % 6 == 0 ? 6 : 5));
+            for (int x = -8; x <= 8; x += 16) for (int z = 24; z <= 36; z += 12) { for (int h = 1; h < 5; h++) c.bloc(x, SOL + h, s * z, albatre ? COLONNE : de(Material.COBBLE_WALL)); c.bloc(x, SOL + 5, s * z, albatre ? MER : LUEUR); }
+            if (albatre) {
+                // Une grande arche blanche derrière chaque base, un soleil à sa clé.
+                for (int e = 0; e < 4; e++) for (int x = -17; x <= 17; x++) for (int h = -8; h <= 30; h++) {
+                    double d = h < 10 ? Math.abs(x) : Math.hypot(x, h - 10);
+                    if (d >= 12 && d <= 17) c.bloc(x, SOL + h, s * (50 + e), h < 10 && h % 5 == 0 ? QUARTZ_TAILLE : d > 16 || d < 13 ? COLONNE : QUARTZ);
                 }
+                for (int x = -4; x <= 4; x++) for (int h = -4; h <= 4; h++) { double d = Math.hypot(x, h); if (d < 2.6 || d < 4.6 && (x == 0 || h == 0 || Math.abs(x) == Math.abs(h))) c.bloc(x, SOL + 24 + h, s * 49, d < 2.6 ? OR : argile(camp)); }
             } else for (int k = 0; k < 4; k++) maison(c, (k < 2 ? -1 : 1) * (k % 2 == 0 ? 20 : 27), SOL - 8, s * (k % 2 == 0 ? 47 : 38), 4, 6 + k * 2, new int[] { 0, 4, 1, 3 }[k], 14);
         }
-        if (!enies) c.disque(0, SOL - 9, 0, 58, (x, z, d) -> Math.abs(x) < 34 && Math.abs(z) < 58 && Math.abs(x) > 15 && c.vide(x, SOL - 9, z) ? (Math.floorMod(z, 14) < 3 ? BRIQUE : null) : null);
+        if (!albatre) c.disque(0, SOL - 9, 0, 58, (x, z, d) -> Math.abs(x) < 34 && Math.abs(z) < 58 && Math.abs(x) > 15 && c.vide(x, SOL - 9, z) ? (Math.floorMod(z, 14) < 3 ? BRIQUE : null) : null);
         Statues.pont(c, id);
     }
 
@@ -266,22 +269,22 @@ final class Decors {
     // ---------- lits ----------
 
     static void lits(Chantier c, String id) {
-        boolean fuschia = id.equals("fuschia");
+        boolean hameau = id.equals("hameau");
         for (int s = -1; s <= 1; s += 2) {
             int zc = s * 29, camp = s;
             for (int i = 0; i < 12; i++) { int y = SOL - i, k = i; double ri = 13.5 * Math.pow(1 - i / 12.0, .6);
-                c.disque(0, y, zc, ri + 1, (x, z, d) -> d > ri + c.bruit(x * .4, z * .4) * 2 - 1 ? null : k == 0 ? (fuschia ? c.palette(x, z, .15, HERBE, HERBE, PODZOL) : c.palette(x, z, .2, argile(4), GRES_LISSE, argile(0))) : k < 3 ? (fuschia ? TERRE : GRES) : PIERRE); }
+                c.disque(0, y, zc, ri + 1, (x, z, d) -> d > ri + c.bruit(x * .4, z * .4) * 2 - 1 ? null : k == 0 ? (hameau ? c.palette(x, z, .15, HERBE, HERBE, PODZOL) : c.palette(x, z, .2, argile(4), GRES_LISSE, argile(0))) : k < 3 ? (hameau ? TERRE : GRES) : PIERRE); }
             for (int k = 0; k < 5; k++) { double a = (k - 2) * .62 + s * Math.PI / 2; int x = (int) Math.round(Math.cos(a) * 11.5), z = zc + (int) Math.round(Math.sin(a) * 11.5);
                 if (Math.abs(x) < 5) continue;
-                if (fuschia) c.chene(x, SOL + 1, z, 5, Material.LOG, 2, Material.LEAVES, 2); else { for (int h = 1; h < 4; h++) c.bloc(x, SOL + h, z, COLONNE); c.boule(x, SOL + 5, z, 1.5, 1.2, 1.5, de(Material.LEAVES, 4), .2); } }
+                if (hameau) c.chene(x, SOL + 1, z, 5, Material.LOG, 2, Material.LEAVES, 2); else { for (int h = 1; h < 4; h++) c.bloc(x, SOL + h, z, COLONNE); c.boule(x, SOL + 5, z, 1.5, 1.2, 1.5, de(Material.LEAVES, 4), .2); } }
             for (int x = -4; x <= 4; x += 8) { c.bloc(x, SOL + 1, camp * 22, Material.FENCE); c.bloc(x, SOL + 2, camp * 22, LUEUR); }
             // Une allée du camp vers le milieu.
             for (int z = 7; z <= 18; z++) for (int x = -2; x <= 2; x++) { c.bloc(x, SOL, s * z, Math.abs(x) == 2 ? SAPIN : z % 3 == 0 ? laine(s < 0 ? 14 : 11) : PLANCHE); if (Math.abs(x) == 2 && z % 4 == 0) c.bloc(x, SOL - 1, s * z, Material.LOG, 1); }
             Cartes.lit(c, s < 0 ? 0 : 1, 34, true);
         }
-        c.disque(0, SOL, 0, 7.3, (x, z, d) -> d > 6.4 ? (fuschia ? PAVE : argile(14)) : d < 2.5 ? OR : fuschia ? HERBE : argile(4));
-        c.racine(0, SOL - 1, 0, 6.5, 8, fuschia ? TERRE : GRES, PIERRE);
-        for (int s = -1; s <= 1; s += 2) for (int k = 0; k < 2; k++) maison(c, (k == 0 ? -1 : 1) * 28, SOL - 4, s * (22 + k * 14), 4, 6 + k * 3, fuschia ? 0 : new int[] { 4, 6 }[k], fuschia ? 14 : 1);
+        c.disque(0, SOL, 0, 7.3, (x, z, d) -> d > 6.4 ? (hameau ? PAVE : argile(14)) : d < 2.5 ? OR : hameau ? HERBE : argile(4));
+        c.racine(0, SOL - 1, 0, 6.5, 8, hameau ? TERRE : GRES, PIERRE);
+        for (int s = -1; s <= 1; s += 2) for (int k = 0; k < 2; k++) maison(c, (k == 0 ? -1 : 1) * 28, SOL - 4, s * (22 + k * 14), 4, 6 + k * 3, hameau ? 0 : new int[] { 4, 6 }[k], hameau ? 14 : 1);
         Statues.lits(c, id);
     }
 
@@ -289,11 +292,11 @@ final class Decors {
 
     static void spleef(Chantier c) {
         c.disque(0, SOL, 0, 19.4, NEIGE);
-        // Punk Hazard : moitié glace, moitié feu.
-        for (int i = 0; i < 6; i++) { int k = i; c.anneau(0, SOL - 12 + i, 0, 25 - i * .4, 33, de(Material.STONE)); c.disque(0, SOL - 12 + i, 0, 33, (x, z, d) -> d < 25 - k * .4 ? null : x + c.bruit(x * .2, z * .2) * 6 < 3 ? (k == 5 ? NEIGE : GLACE) : k == 5 ? argile(15) : NETHER); }
+        // Un lac pris dans la glace, au fond d'un cirque de neige.
+        for (int i = 0; i < 6; i++) { int k = i; c.disque(0, SOL - 12 + i, 0, 33, (x, z, d) -> d < 25 - k * .4 ? null : k == 5 ? NEIGE : c.bruit(x * .3, z * .3 + k) < .5 ? PIERRE : GLACE); }
         c.disque(0, SOL - 13, 0, 27, PIERRE);
-        c.disque(0, SOL - 12, 0, 25, (x, z, d) -> x + c.bruit(x * .2, z * .2) * 6 < 3 ? GLACE : LAVE);
-        for (int k = 0; k < 16; k++) { double a = k * Math.PI / 8 + .2; int x = (int) Math.round(Math.cos(a) * 29), z = (int) Math.round(Math.sin(a) * 29); if (x < 0) pointe(c, x, SOL - 7, z, 12 + k % 4 * 4, GLACE, verre(3)); else pointe(c, x, SOL - 7, z, 12 + k % 4 * 4, argile(15), OBSIDIENNE); }
+        c.disque(0, SOL - 12, 0, 25, (x, z, d) -> Math.abs(c.relief(x * .12, z * .12) - .5) < .025 ? laine(3) : GLACE);
+        for (int k = 0; k < 22; k++) { double a = k * Math.PI / 11 + .2; int x = (int) Math.round(Math.cos(a) * 29), z = (int) Math.round(Math.sin(a) * 29); if (k % 3 == 0) pointe(c, x, SOL - 7, z, 11 + k % 4 * 3, GLACE, verre(3)); else c.sapin(x, SOL - 6, z, 7 + k % 5, true); }
         Statues.spleef(c);
     }
 
@@ -344,9 +347,9 @@ final class Decors {
             Cartes.lit(c, s < 0 ? 0 : 1, 20, false);
         }
         for (int k = 0; k < 6; k++) maison(c, (k < 3 ? -1 : 1) * 22, SOL - 8, -26 + k % 3 * 26, 4, 8 + k % 2 * 4, new int[] { 0, 4, 8 }[k % 3], 14);
-        // L'échafaud de Loguetown.
-        for (int h = -8; h < 10; h++) for (int x = -2; x <= 2; x += 4) for (int z = -2; z <= 2; z += 4) c.bloc(26 + x, SOL + h, z + 13, Material.LOG, 1);
-        for (int x = -3; x <= 3; x++) for (int z = -3; z <= 3; z++) c.bloc(26 + x, SOL + 10, z + 13, SAPIN);
+        // Le phare.
+        for (int h = -9; h < 24; h++) { int y = h; c.disque(26, SOL + h, 14, 3.6 - h * .05, (x, z, d) -> Math.floorMod(y, 8) < 4 ? argile(14) : QUARTZ); }
+        c.disque(26, SOL + 24, 14, 3.6, SAPIN); for (int h = 25; h < 28; h++) c.disque(26, SOL + h, 14, 1.6, MER); c.disque(26, SOL + 28, 14, 2.6, argile(14)); c.disque(26, SOL + 29, 14, 1.4, argile(14));
         Statues.mlg(c);
     }
 }
