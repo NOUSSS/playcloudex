@@ -338,8 +338,8 @@ final class Regles implements Listener {
     public void bouger(PlayerMoveEvent e) {
         Combat.Combattant m = fige(e.getPlayer());
         if (m == null) return;
-        double dx = e.getTo().getX() - m.place.getX(), dz = e.getTo().getZ() - m.place.getZ();
-        if (dx * dx + dz * dz < .25) return;
+        double dx = e.getTo().getX() - m.place.getX(), dy = e.getTo().getY() - m.place.getY(), dz = e.getTo().getZ() - m.place.getZ();
+        if (dx * dx + dy * dy + dz * dz < .25) return;
         Location l = m.place.clone();
         l.setYaw(e.getTo().getYaw()); l.setPitch(e.getTo().getPitch());
         e.setTo(l);
