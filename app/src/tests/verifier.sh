@@ -117,10 +117,10 @@ if [ -n "$DLL_WEBVIEW2" ]; then
     mcs -codepage:utf8 -out:/tmp/build/essai-lien-cloudex.exe "$ICI/essai-lien-cloudex.cs"
     mono /tmp/build/essai-lien-cloudex.exe /tmp/build/Cloudex.exe
     echo "== Essai de l'ouverture d'un port de la box : UPnP, PCP, NAT-PMP (mono)"
-    node "$ICI/essai-box.mjs" 19000 15351 18790 18791 & BOX=$!
+    node "$ICI/essai-box.mjs" 19000 15351 18790 & BOX=$!
     sleep 1
     mcs -codepage:utf8 -out:/tmp/build/essai-box.exe "$ICI/essai-box.cs"
-    mono /tmp/build/essai-box.exe /tmp/build/Cloudex.exe 19000 15351 18790 18791 || { kill $BOX; exit 1; }
+    mono /tmp/build/essai-box.exe /tmp/build/Cloudex.exe 19000 15351 18790 || { kill $BOX; exit 1; }
     kill $BOX
     echo "== Essai des optimisations d'office (mono)"
     mcs -codepage:utf8 -r:System.IO.Compression.dll -r:System.IO.Compression.FileSystem.dll -r:System.Web.Extensions.dll \

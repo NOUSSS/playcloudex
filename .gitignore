@@ -1,5 +1,5 @@
 # Le dépôt ne garde que le code et la doc. Tout le reste (monde, sauvegardes,
-# Java, playit, exe compilé, zip, état propre à ce PC) est ignoré.
+# Java, exe compilé, zip, état propre à ce PC) est ignoré.
 /*
 !/.gitignore
 !/.github/

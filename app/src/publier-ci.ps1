@@ -1,6 +1,6 @@
 ﻿# Publication de l'appli sans le PC de l'admin : lancé par .github/workflows/publier-appli.yml sur
-# un runner Windows (dépôt tout juste cloné, rien d'autre). Le dépôt n'a ni app\bin, ni Java, ni
-# playit : on les reprend tels quels de la version en ligne (mêmes octets, donc rien à renvoyer),
+# un runner Windows (dépôt tout juste cloné, rien d'autre). Le dépôt n'a ni app\bin, ni Java :
+# on les reprend tels quels de la version en ligne (mêmes octets, donc rien à renvoyer),
 # puis compiler.ps1 -Publier compile l'exe et publie comme sur le PC de l'admin.
 #   CLOUDEX_CLE_ADMIN : clé d'admin (secret GitHub), écrite le temps du job dans app\src\cle-admin.txt.
 #   CLOUDEX_WORKER    : adresse du Worker survie-gifi (secret GitHub : https://survie-gifi.<compte>.workers.dev,
@@ -43,16 +43,16 @@ function Client {
     return $c
 }
 
-# Ce que le dépôt n'a pas (même filtre que MajAppli.FichierInclus, côté app\bin, app\java, app\playit).
+# Ce que le dépôt n'a pas (même filtre que MajAppli.FichierInclus, côté app\bin, app\java).
 function Repris([string]$chemin) {
     $c = $chemin.ToLowerInvariant()
-    return $c.StartsWith('app/bin/') -or $c.StartsWith('app/java/') -or $c -eq 'app/playit/playitd.exe' -or $c -eq 'app/playit/rathole.exe'
+    return $c.StartsWith('app/bin/') -or $c.StartsWith('app/java/')
 }
 
 $enLigne = (Client).DownloadString("$url/appli") | ConvertFrom-Json
 if (-not $enLigne.version) { throw "le cloud ne donne pas la version en ligne : rien n'est publié" }
 $fichiers = @($enLigne.fichiers.PSObject.Properties | Where-Object { Repris $_.Name })
-Write-Host ("Version en ligne : " + $enLigne.version + ", " + $fichiers.Count + " fichiers repris (bin, Java, playit).")
+Write-Host ("Version en ligne : " + $enLigne.version + ", " + $fichiers.Count + " fichiers repris (bin, Java).")
 if ($fichiers.Count -eq 0) { throw "la version en ligne n'a ni app/bin ni Java : rien n'est publié" }
 
 $sha = [Security.Cryptography.SHA256]::Create()

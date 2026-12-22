@@ -661,7 +661,7 @@ try {
     verifier("page du site : Sons of the Forest n'en a pas, l'écran de l'appli reste", e.integre === null && e.appli === "visible" && e.adresse === null, JSON.stringify(e));
     await page.close();
   }
-  // ---- Sans VPS : la box fermée se voit avant d'héberger ----
+  // ---- La box fermée se voit avant d'héberger ----
   {
     const cas = [["upnp", "free", /Freebox/], ["upnp", "orange", /Livebox/], ["port", "bouygues", /25602/], ["ferme", "sfr", /box SFR/], ["ip", "free", /full-stack/],
       ["ip", "orange", /IPv4 dédiée/], ["mobile", "free-mobile", /4G/], ["vpn", "", /VPN/], ["parefeu", "", /Windows/], ["ipv6", "free", /IPv6/], ["upnp", "", /ta box/]];

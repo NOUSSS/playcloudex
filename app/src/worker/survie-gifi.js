@@ -518,9 +518,8 @@ function idValide(id) {
 
 // ------------------------------------------------------------------ DNS (<domaine>)
 
-// Un serveur créé par l'appli a une seule adresse, <sous-domaine>.<domaine> : un SRV
-// pour Java (vers le tunnel TCP, sans port à taper) et un CNAME pour Bedrock (vers le
-// tunnel UDP, avec son port). Les entrées écrites ici portent la marque [appli:<id>] dans
+// Un serveur créé par l'appli a une seule adresse, <sous-domaine>.<domaine> : l'IP de la
+// box de celui qui héberge, et un SRV pour Java (sans port à taper ; Bedrock tape le sien). Les entrées écrites ici portent la marque [appli:<id>] dans
 // leur commentaire : on ne touche jamais à une entrée qui ne l'a pas.
 const marque = (id) => "[appli:" + id + "]";
 

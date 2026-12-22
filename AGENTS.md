@@ -2,20 +2,20 @@
 
 Appli Windows `Cloudex.exe` : un groupe de potes héberge à tour de rôle un serveur de jeu sur son
 PC, un seul à la fois. Le monde voyage par Cloudflare R2, le Worker `survie-gifi` sait qui héberge,
-et l'adresse reste la même quel que soit le PC (connexion directe à la box de l'hôte, relais du VPS
-en secours, playit.gg au-delà). Jeux : Minecraft (Paper), Palworld (serveur dédié) et Sons of the
+et l'adresse reste la même quel que soit le PC (elle vise la box de l'hôte, sans
+rien entre lui et les joueurs). Jeux : Minecraft (Paper), Palworld (serveur dédié) et Sons of the
 Forest. Le site donne l'appli à qui a le code d'invitation et montre la page publique de chaque
 serveur (stats, carte, fiches des joueurs).
 
 Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 `app/src/LISEZ-MOI-admin.txt`. Notice des joueurs : `LISEZ-MOI.txt`. Identité visuelle : `DESIGN.md`
 (appli) et `site/DESIGN.md`. Les dossiers ont leurs propres consignes (`AGENTS.md`) : `app/src`,
-`app/src/worker`, `app/src/relais`, `app/ui`, `site`.
+`app/src/worker`, `app/ui`, `site`.
 
 ## Où sont les choses
 
 - `app/src/` : sources de l'appli (C#), jamais envoyées aux joueurs ; dedans, `worker/` (Worker
-  `survie-gifi`, son Durable Object `Coordinateur`, un par serveur, et le MCP), `relais/` (le VPS)
+  `survie-gifi`, son Durable Object `Coordinateur`, un par serveur, et le MCP)
   et `tests/` (les bancs).
 - `app/ui/index.html` : toute l'interface de l'appli (WebView2, messages vers `MessageRecu`).
 - `site/` : landing, page d'un serveur (`serveur.html`), Utilitaire et Worker `cloudex-site`.
@@ -24,7 +24,7 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 
 ## Serveurs et décisions de nouss
 
-- `principal` = Survie Lagon, le vrai monde ; `test` = essais (Paper sans plugins, sans tunnel).
+- `principal` = Survie Lagon, le vrai monde ; `test` = essais (Paper sans plugins).
   Sons of the Forest : `foret-essai` est la vraie partie (noms échangés), `foret` est l'essai.
 - Sons of the Forest n'est plus joué : ne rien supprimer, mais ne plus l'adapter aux nouvelles
   fonctions.
@@ -85,10 +85,10 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 - Fusionner sur main un changement de l'appli la publie chez tous les joueurs : seulement ce qui
   est testé. Redéployer le Worker touche le serveur en service : demander avant. Avant l'un ou
   l'autre : sauvegarder, vérifier que personne n'héberge, ne jamais perdre de données.
-- Ordre quand plusieurs morceaux changent : Worker, puis appli, puis relais. Le Worker se déploie
+- Ordre quand plusieurs morceaux changent : Worker, puis appli. Le Worker se déploie
   donc avant de fusionner une PR qui change aussi l'appli.
 - Essayer sans toucher au vrai monde : serveur `test`, dans une copie de l'appli. La création se
-  teste contre un banc, sans tunnel (un tunnel crée un vrai agent playit sur le compte de l'admin).
+  teste contre un banc (sinon elle prend un vrai emplacement et écrit le DNS).
 
 ## Interdits
 
@@ -97,8 +97,7 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
   `app/serveurs.json`, `app/serveurs/*/playit.toml`, `app/playit/playit.toml`, `app/moi.json`,
   `site/code-invitation.txt`. Le jeton Cloudflare n'est jamais écrit dans le dossier.
 - Ne jamais supprimer `original-cloudnord-2026-10-17.zip` (dans `sauvegardes/principal/`).
-- Ne jamais effacer une clé playit : une clé remplacée ou d'un agent supprimé va dans
-  `registre.adressesPerimees`.
+- Ne jamais effacer les clés playit ni celles du relais qui restent dans le registre, même inutiles.
 - Ne jamais éditer `Cloudex.exe` : il est compilé depuis `app/src`.
 
 ## Travail
