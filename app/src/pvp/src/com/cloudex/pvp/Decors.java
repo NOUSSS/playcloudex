@@ -198,8 +198,8 @@ final class Decors {
         c.racine(0, SOL - 1, 0, r - .6, 14, haut, bas);
         // La mer (ou la lave de la fosse) dessous, et ce qui en sort autour.
         B mer = id.equals("fosse") ? LAVE : EAU;
-        c.disque(0, SOL - 15, 0, 33, id.equals("fosse") ? NETHER : SABLE);
-        c.disque(0, SOL - 14, 0, 33, (x, z, d) -> c.vide(x, SOL - 14, z) ? (d > 32 ? (id.equals("fosse") ? OBSIDIENNE : de(Material.PRISMARINE, 2)) : mer) : null);
+        c.disque(0, SOL - 15, 0, 50, id.equals("fosse") ? NETHER : SABLE);
+        c.disque(0, SOL - 14, 0, 50, (x, z, d) -> c.vide(x, SOL - 14, z) ? (d > 49 ? (id.equals("fosse") ? OBSIDIENNE : de(Material.PRISMARINE, 2)) : mer) : null);
         for (int k = 0; k < 9; k++) {
             double a = k * 2 * Math.PI / 9 + .2; int x = (int) Math.round(Math.cos(a) * 26), z = (int) Math.round(Math.sin(a) * 26);
             switch (id) {

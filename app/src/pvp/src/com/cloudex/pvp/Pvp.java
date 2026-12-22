@@ -94,6 +94,7 @@ public final class Pvp extends JavaPlugin implements Listener {
             }
         }
         affichage.tic();
+        if (tic % 10 == 0) for (Player j : Bukkit.getOnlinePlayers()) if (j.getGameMode() == org.bukkit.GameMode.ADVENTURE && libre(j) && Lobby.dehors(j.getLocation())) j.teleport(accueil.lieu());
     }
 
     // ---------- monde ----------
@@ -125,7 +126,9 @@ public final class Pvp extends JavaPlugin implements Listener {
         for (Terrain t : terrains) {
             p = new Monde.Pinceau(monde);
             garder(t.ox, t.oz, t.carte.borneX, t.carte.borneZ);
-            t.carte.construire.accept(new Chantier(p, t.ox, t.oz, t.carte.id.hashCode()));
+            Chantier ch = new Chantier(p, t.ox, t.oz, t.carte.id.hashCode());
+            ch.jeuX = t.carte.zoneX; ch.jeuZ = t.carte.zoneZ; ch.jeuY = t.carte.yMax + 8;
+            t.carte.construire.accept(ch);
             p.finir();
             t.copier();
         }
@@ -241,13 +244,16 @@ public final class Pvp extends JavaPlugin implements Listener {
 
     // L'appli Cloudex suit les joueurs dans la console, à ces mots exacts.
     @EventHandler
+    public void lieuArrivee(org.spigotmc.event.player.PlayerSpawnLocationEvent e) { e.setSpawnLocation(accueil.lieu()); }
+
+    @EventHandler
     public void arrivee(PlayerJoinEvent e) {
         Player j = e.getPlayer();
         e.setJoinMessage(null);
         Bukkit.getLogger().info(j.getName() + " joined the game");
         for (Player x : Bukkit.getOnlinePlayers()) x.sendMessage("§a+ §f" + j.getName());
         fiche(j);
-        accueil.accueillir(j, true);
+        accueil.accueillir(j, false);
         affichage.arrivee(j);
         Texte.titre(j, Texte.TITRE, "§7Clique avec l'épée pour jouer", 10, 50, 20);
         garde.prevenir(j);

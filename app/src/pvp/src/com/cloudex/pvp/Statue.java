@@ -34,7 +34,9 @@ final class Statue {
             u = pu * k + u2; h = ph * k + h2; v = pv * k + v1;
         }
         int ui = (int) Math.floor(u), hi = (int) Math.floor(h), vi = (int) Math.floor(v);
-        c.bloc(x + (fz != 0 ? (fz > 0 ? ui : -1 - ui) : (fx > 0 ? vi : -1 - vi)), y + hi, z + (fz != 0 ? (fz > 0 ? vi : -1 - vi) : (fx > 0 ? -1 - ui : ui)), b);
+        int bx = x + (fz != 0 ? (fz > 0 ? ui : -1 - ui) : (fx > 0 ? vi : -1 - vi)), bz = z + (fz != 0 ? (fz > 0 ? vi : -1 - vi) : (fx > 0 ? -1 - ui : ui));
+        if (Math.abs(bx) <= c.jeuX && Math.abs(bz) <= c.jeuZ && y + hi <= c.jeuY) return;
+        c.bloc(bx, y + hi, bz, b);
     }
 
     // Pavé [u0, u1) × [h0, h1) × [v0, v1).

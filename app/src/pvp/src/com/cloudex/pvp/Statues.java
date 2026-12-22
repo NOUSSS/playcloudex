@@ -15,10 +15,14 @@ final class Statues {
     static void deux(Chantier c, int z, int y, Dessin a, Dessin b) { dresser(c, a, 0, y, -z, 0, 1); dresser(c, b, 0, y, z, 0, -1); }
 
     // De chaque côté.
-    static void cotes(Chantier c, int x, int y, Dessin a, Dessin b) { dresser(c, a, -x, y, 0, 1, 0); dresser(c, b, x, y, 0, -1, 0); }
+    static void cotes(Chantier c, int x, int y, Dessin a, Dessin b) {
+        for (int s = -1; s <= 1; s += 2) c.racine(s * x, y - 1, 0, 15, 16, Decors.PIERRE, B.de(Material.STONE, 5));
+        dresser(c, a, -x, y, 0, 1, 0); dresser(c, b, x, y, 0, -1, 0);
+    }
 
     static void arene(Chantier c, String id) {
-        int z = 62, y = SOL + 2;
+        int z = 80, y = SOL + 2;
+        for (int s = -1; s <= 1; s += 2) c.racine(0, y - 1, s * z, 17, 22, Decors.mur(c, id, 0, y - 1, s * z, 0), Decors.mur(c, id, 9, y - 9, s * z, 9));
         switch (id) {
             case "ocre" -> deux(c, z, y, Personnages::corsaire, Personnages::automate);
             case "givre" -> deux(c, z, y, Personnages::ours, Personnages::fanal);
@@ -38,28 +42,28 @@ final class Statues {
     static void sumo(Chantier c, String id) {
         int y = SOL - 28;
         switch (id) {
-            case "ponton" -> cotes(c, 32, y, Personnages::scaphandrier, Personnages::vigie);
-            case "fosse" -> cotes(c, 32, y, Personnages::braise, Personnages::automate);
-            case "mangrove" -> cotes(c, 32, y, Personnages::sylve, Personnages::fanal);
+            case "ponton" -> cotes(c, 42, y, Personnages::scaphandrier, Personnages::vigie);
+            case "fosse" -> cotes(c, 42, y, Personnages::braise, Personnages::automate);
+            case "mangrove" -> cotes(c, 42, y, Personnages::sylve, Personnages::fanal);
             default -> tentacules(c);
         }
     }
 
     static void pont(Chantier c, String id) {
-        if (id.equals("albatre")) cotes(c, 34, SOL - 26, Personnages::corail, Personnages::automate);
-        else cotes(c, 34, SOL - 26, Personnages::boulet, Personnages::fanal);
+        if (id.equals("albatre")) cotes(c, 56, SOL - 26, Personnages::corail, Personnages::automate);
+        else cotes(c, 58, SOL - 26, Personnages::boulet, Personnages::fanal);
     }
 
     static void lits(Chantier c, String id) {
-        if (id.equals("hameau")) cotes(c, 46, SOL - 24, Personnages::sylve, Personnages::boulet);
-        else cotes(c, 46, SOL - 24, Personnages::corsaire, Personnages::ara);
+        if (id.equals("hameau")) cotes(c, 66, SOL - 24, Personnages::sylve, Personnages::boulet);
+        else cotes(c, 66, SOL - 24, Personnages::corsaire, Personnages::ara);
     }
 
-    static void spleef(Chantier c) { cotes(c, 42, SOL - 12, Personnages::ours, Personnages::fanal); }
-    static void baton(Chantier c) { cotes(c, 34, SOL - 24, Personnages::fanal, Personnages::heron); }
-    static void perles(Chantier c) { cotes(c, 44, SOL - 24, Personnages::corsaire, Personnages::braise); }
-    static void ruee(Chantier c) { cotes(c, 36, SOL - 26, Personnages::crabe, Personnages::scaphandrier); }
-    static void mlg(Chantier c) { cotes(c, 36, SOL - 26, Personnages::vigie, Personnages::boulet); }
+    static void spleef(Chantier c) { cotes(c, 54, SOL - 12, Personnages::ours, Personnages::fanal); }
+    static void baton(Chantier c) { cotes(c, 48, SOL - 24, Personnages::fanal, Personnages::heron); }
+    static void perles(Chantier c) { cotes(c, 60, SOL - 24, Personnages::corsaire, Personnages::braise); }
+    static void ruee(Chantier c) { cotes(c, 54, SOL - 26, Personnages::crabe, Personnages::scaphandrier); }
+    static void mlg(Chantier c) { cotes(c, 54, SOL - 26, Personnages::vigie, Personnages::boulet); }
 
     // Les bras d'une bête qu'on ne voit pas : ils sortent de l'eau autour du ring et se recourbent.
     static void tentacules(Chantier c) {
