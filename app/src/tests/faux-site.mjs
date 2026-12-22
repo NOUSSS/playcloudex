@@ -51,7 +51,7 @@ export function fauxSite(depot) {
     inventaire: Array.from({ length: 36 }, (_, i) => ({ slot: i, id: "diamond_sword", n: 1 + (i % 3), nom: i % 2 ? "L’épée légendaire de la bande des potes" : null,
       ench: [["sharpness", 5], ["unbreaking", 3]], degats: 100 })) });
   const joueursPvp = (neuf) => {
-    const c = (i, plus) => ({ q: T0 - (i + 1) * 36e5, m: i % 3 ? "sumo" : "nodebuff", c: i ? "baratie" : "carteinconnue", t: 65, g: i % 2, ...(i % 3 ? { s: i % 2 ? [1, 3] : [3, 1], elo: 12 } : {}),
+    const c = (i, plus) => ({ q: T0 - (i + 1) * 36e5, m: i % 3 ? "sumo" : "nodebuff", c: i ? "ponton" : "carteinconnue", t: 65, g: i % 2, ...(i % 3 ? { s: i % 2 ? [1, 3] : [3, 1], elo: 12 } : {}),
       e: [0, 1].map((k) => [{ u: uuid(k + 1), n: NOMS[k], coups: 40, combo: 5, crit: 3, pv: k ? 0 : 7, soins: 10, reussis: 8 }]), ...plus });
     const autre = (k) => ({ u: uuid(k + 1), n: NOMS[k], coups: 9, combo: 2, crit: 1, pv: 0 });
     const combats = neuf ? [] : Array.from({ length: 12 }, (_, i) => c(i, i === 3 ? { g: 0, chacun: true, e: [[autre(4)], [autre(0), autre(1), autre(2), autre(3)]] } : i === 6 ? { g: null }

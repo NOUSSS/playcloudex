@@ -1777,9 +1777,9 @@
     ["pearlfight", "Pearl Fight", "Trois vies, perles et bâton de recul", "ender_pearl"],
     ["spleef", "Spleef", "Creuse sous ses pieds", "diamond_shovel"],
   ].map(([id, nom, regle, image]) => ({ id, nom, regle, image }));
-  const CARTES_PVP = { alubarna: "Alubarna", drum: "Île de Drum", skypiea: "Skypiea", marineford: "Marineford", onigashima: "Onigashima", elbaf: "Elbaf", littlegarden: "Little Garden",
-    corrida: "Colisée Corrida", wano: "Wano", baratie: "Baratie", impeldown: "Impel Down", sabaody: "Sabaody", reverse: "Reverse Mountain", enieslobby: "Enies Lobby", waterseven: "Water Seven",
-    fuschia: "Village de Fuschia", dressrosa: "Dressrosa", punkhazard: "Punk Hazard", thriller: "Thriller Bark", redline: "Red Line", jaya: "Jaya", loguetown: "Loguetown" };
+  const CARTES_PVP = { ocre: "Dunes d’Ocre", givre: "Cap Givre", nuage: "Haut-Nuage", bastion: "Bastion Cobalt", cendre: "Île Cendre", futaie: "Grande Futaie", moussu: "Val Moussu", colisee: "Colisée du Corail",
+    dojo: "Dojo des Cerisiers", ponton: "Le Ponton", fosse: "Fosse Ardente", mangrove: "La Mangrove", aiguilles: "Les Aiguilles", albatre: "Pont d’Albâtre", canaux: "Les Canaux", hameau: "Le Hameau",
+    safran: "Port Safran", lacgele: "Lac Gelé", boismort: "Bois Mort", falaise: "Falaise Rouge", atoll: "L’Atoll", vieuxport: "Le Vieux Port" };
   const TOUS_MODES = { id: "", nom: "Tous les modes", regle: "", image: "nether_star" };
   // Un monde envoyé avant que le cloud ne note le genre : les joueurs le disent.
   const estPvp = () => (d ? d.genre || (joueurs && joueurs.genre) : forme.genre) === "pvp";
