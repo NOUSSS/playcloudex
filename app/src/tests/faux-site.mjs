@@ -1,5 +1,5 @@
 // Faux site pour le banc de la page d'un serveur (banc-page-site.mjs) : sert site/serveur.html à
-// /<id> (site/utilitaire.html à /utilitaire) et de fausses routes /api/ tenues en mémoire. Aucun appel extérieur, aucun secret.
+// /<id> (site/liste.html à /, site/utilitaire.html à /utilitaire) et de fausses routes /api/ tenues en mémoire. Aucun appel extérieur, aucun secret.
 // Un id qui commence par « pal » est un monde Palworld, « absent » un serveur qui n'existe pas.
 // Usage : const { serveur, etat } = fauxSite("<dépôt>"); serveur.listen(port, "127.0.0.1");
 import http from "node:http";
@@ -18,6 +18,14 @@ export function fauxSite(depot) {
   const etat = {
     generation: 5, echecs: {}, appels: {}, enJeu: ["Tom", "Kenzo"], palIllisible: false,
     adresses: { java: "survie.exemple.fr", bedrock: "survie.wdn.gg" },
+    serveurs: [
+      { id: "creatif", nom: "Créatif", jeu: "minecraft", adresse: "creatif.exemple.fr", hebergeur: null, majMonde: T0 - 50 * 3600e3 },
+      { id: "survie", nom: "Survie des potes du lycée", jeu: "minecraft", adresse: "survie.exemple.fr", majMonde: T0 - 6e4,
+        hebergeur: { pseudo: "Tom", etat: "enligne", muet: false, joueurs: NOMS.slice(0, 10) } },
+      { id: "pal", nom: "Palpagos", jeu: "palworld", adresse: "palpagos-des-potes.exemple.fr:19201", majMonde: T0 - 6 * 60e3,
+        hebergeur: { pseudo: "Kenzo", etat: "demarrage", muet: false, joueurs: [] } },
+      { id: "neuf", nom: "Tout neuf", jeu: "minecraft", adresse: null, hebergeur: null, majMonde: null },
+    ],
     reperes: [{ id: "r1", nom: "Maison de Tom au bord du grand lac gelé", type: "maison", dim: "overworld", x: 120, y: 64, z: -340 }],
   };
   const vu = (i) => T0 - (i + 1) * 3600e3 - 600e3;
@@ -60,6 +68,7 @@ export function fauxSite(depot) {
         envies: [{ pseudo: "Lina", quand: T0 - 6e4 }],
         generations: Array.from({ length: 12 }, (_, i) => ({ generation: etat.generation - i, date: T0 - 6e5 - i * 5e6, par: i % 2 ? "Tom" : "Kenzo" })) });
     }
+    if (u.pathname === "/api/serveurs") return json(res, { maintenant: T0, serveurs: etat.serveurs });
     if (u.pathname === "/api/joueurs") return json(res, pal ? joueursPal() : joueursMc());
     if (u.pathname === "/api/joueur") return json(res, pal ? fichePal() : ficheMc());
     if (u.pathname === "/api/progres") return json(res, { joueurs: NOMS.map((_, i) => ({ uuid: uuid(i + 1),
@@ -69,6 +78,7 @@ export function fauxSite(depot) {
     if (u.pathname === "/api/reperes/droit") return json(res, { reconnu: false });
     if (u.pathname.startsWith("/api/")) { res.writeHead(200, { "content-type": "image/png" }); return res.end(PNG); }
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    if (u.pathname === "/") return res.end(fs.readFileSync(depot + "/site/liste.html", "utf8"));
     if (u.pathname === "/utilitaire") return res.end(fs.readFileSync(depot + "/site/utilitaire.html", "utf8"));
     res.end(page(u.pathname.slice(1)));
   });

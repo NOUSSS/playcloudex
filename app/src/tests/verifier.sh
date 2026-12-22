@@ -19,7 +19,7 @@ for f in app/src/worker/survie-gifi.js app/src/worker/palworld.js app/src/worker
          app/src/coop/coop.js site/worker.js app/src/relais/aiguilleur.mjs app/src/navigateur/hote-factice.js app/src/navigateur/servir.mjs; do
   node --check "$D/$f"
 done
-node "$ICI/scripts-des-pages.mjs" "$D/app/ui/index.html" "$D/site/index.html" "$D/site/serveur.html" "$D/site/utilitaire.html"
+node "$ICI/scripts-des-pages.mjs" "$D/app/ui/index.html" "$D/site/index.html" "$D/site/liste.html" "$D/site/serveur.html" "$D/site/utilitaire.html"
 
 echo "== Règles du C# 5"
 python3 "$ICI/verif-csharp5.py" "$D/app/src"

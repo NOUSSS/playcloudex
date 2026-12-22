@@ -17,6 +17,10 @@ writeFileSync(join(dossier, "jeu.mjs"), readFileSync(join(depot, "app/src/worker
 // Palworld (depuis le 12/12/2026) : le Worker importe palworld.js et ooz.wasm (lancer avec le chargeur .wasm).
 for (const f of ["palworld.js", "palworld-donnees.js", "ooz.wasm"]) { try { writeFileSync(join(dossier, f), readFileSync(join(depot, "app/src/worker", f))); } catch (e) {} }
 const Site = (await import(join(dossier, "site.mjs"))).default;
+// Le même Worker avec ses vraies pages : l'accueil et le lien vers l'appli d'une installation guidée.
+writeFileSync(join(dossier, "site-pages.mjs"), readFileSync(join(depot, "site/worker.js"), "utf8")
+  .replace(/import (\w+) from "\.\/([^"]+)";/g, (_, n, fichier) => `const ${n} = ${/\.html$/.test(fichier) ? JSON.stringify(readFileSync(join(depot, "site", fichier), "utf8")) : '""'};`));
+const SitePages = (await import(join(dossier, "site-pages.mjs"))).default;
 const jeu = await import(join(dossier, "jeu.mjs"));
 
 const objets = new Map();
@@ -359,6 +363,33 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
     s1 = await site("/api/serveur?id=survie");
     verifie("générations : une nouvelle génération se voit tout de suite", g.j.generation === etat + 2 && s1.j.generations.length === etat + 2 && s1.j.generations[0].generation === etat + 2, [g.j, s1.j.generations.length]);
   } finally { SEAU.get = vraiGet; SEAU.list = vraiList; delete envSite.LIMITE_IMAGES; delete globalThis.caches; }
+}
+
+// ---------- installation guidée : l'accueil liste ses serveurs ----------
+{
+  envJeu.CLE_SITE = "cle-du-site";
+  const guide = { ...envSite, SITE: "cloudex-web.cloudex-7f3k2p.workers.dev", DOMAINE: "", CLE_SITE: "cle-du-site" };
+  const lire = async (chemin, env) => { const x = await SitePages.fetch(new Request("https://" + (env.SITE || "cloudex.exemple.fr") + chemin), env, { waitUntil() {} }); return { statut: x.status, t: await x.text(), r: x }; };
+  let x = await lire("/", guide);
+  const j = JSON.parse(/id="etatServeurs">(.*?)<\/script>/.exec(x.t)[1]);
+  const survie = j.serveurs.find((s) => s.id === "survie");
+  verifie("installation guidée : l'accueil porte ses serveurs, sans le privé ni le supprimé", x.statut === 200 && j.serveurs.map((s) => s.id).sort().join() === "foret,pal,survie", j.serveurs);
+  verifie("installation guidée : nom, adresse, hôte et joueurs", survie.nom === "Survie Lagon" && survie.adresse === "minecraft.exemple.com" && survie.hebergeur.pseudo === "Kenzo" && Array.isArray(survie.hebergeur.joueurs), survie);
+  verifie("installation guidée : ni code, ni clé, ni identifiant de PC dans la liste", !/ABCD|secret|jeton|pc-hote/.test(JSON.stringify(j)), j);
+  verifie("installation guidée : /api/serveurs rend la même liste", JSON.parse((await lire("/api/serveurs", guide)).t).serveurs.length === 3);
+  verifie("installation guidée : le lien vers l'appli dit chez qui aller", (await lire("/survie", guide)).t.includes('encodeURIComponent(ID) + "@cloudex-7f3k2p"'));
+  const vraiCoord = envJeu.COORD;
+  envJeu.COORD = { ...vraiCoord, get: (id) => { if (id === "pal") throw new Error("panne"); return vraiCoord.get(id); } };
+  const pal = JSON.parse((await lire("/api/serveurs", guide)).t).serveurs.find((s) => s.id === "pal");
+  envJeu.COORD = vraiCoord;
+  verifie("installation guidée : un serveur illisible garde sa carte, sans état inventé", pal && pal.panne === true && !("hebergeur" in pal), pal);
+  const faite = { ...envSite, SITE: "cloudex.exemple.fr", DOMAINE: "exemple.fr", CLE_SITE: "cle-du-site" };
+  // Pages réglées une fois par isolat : une autre copie du module pour une autre installation.
+  const { default: Autre } = await import(join(dossier, "site-pages.mjs") + "?autre");
+  const chez = async (chemin) => { const y = await Autre.fetch(new Request("https://cloudex.exemple.fr" + chemin), faite, { waitUntil() {} }); return { statut: y.status, t: await y.text() }; };
+  verifie("installation faite avec les scripts : la landing, et pas de liste", !(await chez("/")).t.includes("etatServeurs") && (await chez("/api/serveurs")).statut === 404);
+  verifie("installation faite avec les scripts : le lien vers l'appli ne change pas", (await chez("/survie")).t.includes('encodeURIComponent(ID) + ""'));
+  delete envJeu.CLE_SITE;
 }
 console.log(`\n${ok} réussis, ${ko} en échec`);
 process.exit(ko ? 1 : 0);

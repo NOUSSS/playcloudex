@@ -422,6 +422,9 @@ try {
     await page.click("#btnDomaine");
     const [champ, menu] = await page.evaluate(() => [document.getElementById("btnDomaine").parentElement, document.getElementById("menuDomaine")].map((e) => { const r = e.getBoundingClientRect(); return { haut: r.top, bas: r.bottom }; }));
     verifier("menu du domaine : entier dans une fenêtre basse, sans couvrir l'adresse", menu.haut >= 0 && menu.bas <= 700 && (menu.haut >= champ.bas || menu.bas <= champ.haut), JSON.stringify([champ, menu]));
+    // L'événement d'un défilement d'avant le clic, arrivé après l'ouverture (PC lent).
+    await page.evaluate(() => document.querySelector("#creation .dialog").dispatchEvent(new Event("scroll")));
+    verifier("menu du domaine : un défilement déjà fini ne le ferme pas", await page.locator("#menuDomaine").isVisible());
     await page.keyboard.press("Escape");
     verifier("menu du domaine : Échap ferme le menu, pas la création", await page.locator("#menuDomaine").isHidden() && await page.locator("#creation").isVisible());
     await page.click("#btnDomaine");

@@ -1202,6 +1202,7 @@ async function routesSite(req, env, url) {
   const ip = req.headers.get("x-ip-visiteur") || "";
   const registre = await lireRegistre(env);
   if (url.pathname === "/site/mes-serveurs" && req.method === "GET") return mesServeurs(env, registre, ip);
+  if (url.pathname === "/site/serveurs" && req.method === "GET") return tousLesServeurs(env, registre);
   let id, corps = null;
   if (url.pathname === "/site/reconnu" && req.method === "GET") id = url.searchParams.get("id");
   else if (url.pathname === "/site/reperes" && req.method === "POST") { corps = await req.json().catch(() => ({})); id = corps.id; }
@@ -1231,19 +1232,39 @@ async function mesServeurs(env, registre, ip) {
       }));
       const v = await r.json().catch(() => ({}));
       if (!v.reconnu || !v.vue) return null;
-      const h = v.vue.hebergeur;
-      return {
-        id, nom: s.nom, jeu: s.jeu || "minecraft",
-        hebergeur: h ? {
-          pseudo: texteCourt(h.pseudo, 40), etat: texteCourt(h.etat, 20), depuis: nombreOuNull(h.depuis),
-          muet: Number.isFinite(h.signal) && v.vue.maintenant - h.signal > HOTE_MUET,
-          joueurs: Array.isArray(h.joueurs) ? h.joueurs.slice(0, 20).map((j) => texteCourt(j, 40)) : [],
-        } : null,
-        majMonde: nombreOuNull(v.vue.majMonde), parQui: texteCourt(v.vue.parQui, 40),
-      };
+      return resumeServeur(id, s, v.vue);
     } catch (e) { return null; }
   }));
   return json({ maintenant: Date.now(), serveurs: liste.filter(Boolean) });
+}
+
+// Un serveur en une ligne ou une carte (menu « Mes serveurs », accueil d'une installation guidée).
+function resumeServeur(id, s, vue) {
+  const h = vue.hebergeur;
+  return {
+    id, nom: s.nom, jeu: s.jeu || "minecraft",
+    hebergeur: h ? {
+      pseudo: texteCourt(h.pseudo, 40), etat: texteCourt(h.etat, 20), depuis: nombreOuNull(h.depuis),
+      muet: Number.isFinite(h.signal) && vue.maintenant - h.signal > HOTE_MUET,
+      joueurs: Array.isArray(h.joueurs) ? h.joueurs.slice(0, 20).map((j) => texteCourt(j, 40)) : [],
+    } : null,
+    majMonde: nombreOuNull(vue.majMonde), parQui: texteCourt(vue.parQui, 40),
+  };
+}
+
+// L'accueil du site d'une installation guidée : tous ses serveurs publics, avec leur adresse. Derrière
+// CLE_SITE : le site d'une installation faite avec les scripts, lui, ne montre pas cette liste. Un
+// serveur qui ne répond pas garde sa carte (panne), sans état inventé.
+async function tousLesServeurs(env, registre) {
+  const ids = Object.keys(registre.serveurs || {}).filter((id) => serveurPublic(registre, id)).slice(0, 60);
+  const serveurs = await Promise.all(ids.map(async (id) => {
+    const s = registre.serveurs[id], a = s.adresses || {}, adresse = texteCourt(s.jeu === "palworld" ? a.palworld : a.java, 120) || null;
+    try {
+      const r = await env.COORD.get(env.COORD.idFromName(id)).fetch(new Request("https://coordinateur/etat", { headers: { "x-salon": id } }));
+      return { ...resumeServeur(id, s, await r.json()), adresse };
+    } catch (e) { return { id, nom: s.nom, jeu: s.jeu || "minecraft", adresse, panne: true }; }
+  }));
+  return json({ maintenant: Date.now(), serveurs });
 }
 
 // Une appli avec le code vue sur cette connexion, ou un joueur accepté depuis là.

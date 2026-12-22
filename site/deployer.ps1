@@ -1,6 +1,6 @@
 ﻿# Met en ligne la landing page de Cloudex à l'adresse « site » de reglages.json (racine du dépôt) :
 #   - bucket R2 « cloudex-site » (créé s'il manque), qui reçoit Cloudex.zip (fait par app\src\paquet.ps1) ;
-#   - Worker « cloudex-site » (worker.js, index.html, serveur.html, la page d'un serveur, utilitaire.html, et
+#   - Worker « cloudex-site » (worker.js, index.html, liste.html, serveur.html, la page d'un serveur, utilitaire.html, et
 #     apercu.jpg, l'image des liens partagés), avec le secret CODE_INVITATION et la liaison JEU vers le
 #     Worker « survie-gifi » (lectures de la page d'un serveur) ;
 #   - l'adresse du site rattachée au Worker (Cloudflare écrit l'entrée DNS).
@@ -66,7 +66,7 @@ if (-not $SansZip) {
     Verifier (Cf -X PUT "$api/r2/buckets/$seau/objects/Cloudex.zip" -H 'Content-Type: application/zip' --data-binary "@$zip") 'Cloudex.zip' | Out-Null
 }
 
-# Script : worker.js (module), index.html, serveur.html, utilitaire.html, utilitaire-palworld.json, utilitaire-palworld-carte.json et utilitaire-minecraft.json (modules texte), secret et liaisons dans les métadonnées.
+# Script : worker.js (module), index.html, liste.html, serveur.html, utilitaire.html, utilitaire-palworld.json, utilitaire-palworld-carte.json et utilitaire-minecraft.json (modules texte), secret et liaisons dans les métadonnées.
 $meta = [ordered]@{
     main_module        = 'worker.js'
     compatibility_date = '2026-06-01'
@@ -97,6 +97,7 @@ try {
         -F "metadata=@$fichierMeta;type=application/json" `
         -F "worker.js=@$ici\worker.js;type=application/javascript+module" `
         -F "index.html=@$ici\index.html;type=text/plain" `
+        -F "liste.html=@$ici\liste.html;type=text/plain" `
         -F "serveur.html=@$ici\serveur.html;type=text/plain" `
         -F "utilitaire.html=@$ici\utilitaire.html;type=text/plain" `
         -F "utilitaire-palworld.json=@$ici\utilitaire-palworld.json;type=text/plain" `

@@ -14,10 +14,12 @@
 //   SITE, DOMAINE   : réglages de cette installation (reglages.json) : le nom du site (cloudex.exemple.fr)
 //                     et le domaine des adresses de jeu (exemple.fr). Les pages les reçoivent à la place
 //                     de {{SITE}} et {{DOMAINE}}. EXEMPLE (facultatif) : le serveur du bouton « Voir une
-//                     vraie page » de la landing.
+//                     vraie page » de la landing. {{CHEZ}} : « @<installation> » dans les liens qui
+//                     ouvrent l'appli, vide hors d'une installation guidée.
 // Déploiement : site\deployer.ps1.
 import page from "./index.html";
 import pageServeur from "./serveur.html";
+import pageListe from "./liste.html"; // accueil d'une installation guidée : ses serveurs et l'Utilitaire
 import pageUtilitaire from "./utilitaire.html"; // /utilitaire : enchantements, minerais, potions, Nether (même page pour tous)
 import donneesPalworld from "./utilitaire-palworld.json"; // module texte : pals, élevage, recettes (site/outils/releve-paldb.py)
 import cartePalworld from "./utilitaire-palworld-carte.json"; // module texte : zones des pals et repères (site/outils/releve-carte-palworld.py)
@@ -49,6 +51,9 @@ const CSP_SERVEUR = CSP.replace("img-src 'self' data:", "img-src 'self' data: ht
 const CSP_UTILITAIRE = CSP.replace("img-src 'self' data:", "img-src 'self' data: " + MCASSET)
   .replace("connect-src 'self'", "connect-src 'self' " + MCASSET)   // police du jeu (font/include/default.json)
   .replace("frame-ancestors 'none'", "frame-ancestors https://appli.survie");
+
+// Accueil d'une installation guidée : têtes des joueurs et images du jeu.
+const CSP_LISTE = CSP.replace("img-src 'self' data:", "img-src 'self' data: https://mc-heads.net " + MCASSET);
 
 const ENTETES_PAGE = {
   "Content-Type": "text/html; charset=utf-8",
@@ -368,6 +373,31 @@ async function mesServeurs(req, env) {
   }
 }
 
+// Installation guidée (Installation.cs) : le site s'appelle cloudex-web.<installation>.workers.dev. Son
+// accueil est la liste de ses serveurs, pas la landing. null : installation faite avec les scripts.
+function installation(env) {
+  const m = /^cloudex-web\.([a-z0-9-]{1,63})\.workers\.dev$/.exec(env.SITE || "");
+  return m ? m[1] : null;
+}
+
+// Tous les serveurs de l'installation guidée, null si le Worker des serveurs ne répond pas.
+async function tousLesServeurs(env) {
+  try {
+    const r = await env.JEU.fetch(new Request("https://survie-gifi/site/serveurs", { headers: { "x-site-cle": env.CLE_SITE } }));
+    const j = await r.json();
+    return r.ok && Array.isArray(j.serveurs) ? j : null;
+  } catch (e) {
+    return null;
+  }
+}
+// La liste est dans la page : le premier affichage n'attend pas /api/serveurs.
+async function accueilListe(req, env, url) {
+  const liste = req.method === "HEAD" ? null : await tousLesServeurs(env);
+  let html = reglee("liste", pageListe, env, url);
+  if (liste) html = html.replace('<script type="application/json" id="etatServeurs"></script>', () => '<script type="application/json" id="etatServeurs">' + JSON.stringify(liste).replace(/</g, "\\u003c") + "</script>");
+  return new Response(req.method === "HEAD" ? null : html, { headers: { ...ENTETES_PAGE, "Cache-Control": "no-cache", "Content-Security-Policy": CSP_LISTE, "X-Robots-Tag": "noindex" } });
+}
+
 async function api(req, env, url) {
   if (url.pathname === "/api/reperes" && req.method === "POST") return reperes(req, env, url);
   if (url.pathname === "/api/reperes/droit" && req.method === "GET") return droitReperes(req, env, url);
@@ -384,6 +414,10 @@ async function api(req, env, url) {
     if (!success) return json({ erreur: "trop" }, 429);
   }
   if (url.pathname === "/api/mes-serveurs") return mesServeurs(req, env);
+  if (url.pathname === "/api/serveurs" && installation(env)) {
+    const liste = await tousLesServeurs(env);
+    return liste ? json(liste) : json({ erreur: "serveurs" }, 502);
+  }
   // Caddy demande s'il peut faire un certificat pour ce nom : oui si c'est l'adresse d'un serveur.
   if (url.pathname === "/api/domaine") {
     try {
@@ -433,7 +467,8 @@ function reglee(nom, html, env, url) {
     const domaine = String(env.DOMAINE || site.split(".").slice(-2).join("."));
     // EXEMPLE : un serveur montré en exemple sur la landing (« Voir une vraie page ») ; sans lui, pas de bouton.
     const exemple = /^[a-z0-9-]{1,40}$/.test(env.EXEMPLE || "") ? env.EXEMPLE : "";
-    r = html.replaceAll("{{SITE}}", site).replaceAll("{{DOMAINE}}", domaine);
+    const chez = installation(env);
+    r = html.replaceAll("{{SITE}}", site).replaceAll("{{DOMAINE}}", domaine).replaceAll("{{CHEZ}}", chez ? "@" + chez : "");
     r = exemple ? r.replaceAll("{{EXEMPLE}}", exemple) : r.replace(/<div class="exemple">[^\n]*\{\{EXEMPLE\}\}[^\n]*<\/div>\n?/, "");
     pagesReglees.set(nom, r);
   }
@@ -463,6 +498,7 @@ export default {
       } catch (e) {}
       return Response.redirect("https://" + reglee("site", "{{SITE}}", env, url) + "/" + (id ? encodeURIComponent(id) + url.search : ""), 302);
     }
+    if (url.pathname === "/" && installation(env)) return accueilListe(req, env, url);
     if (url.pathname === "/") return new Response(req.method === "HEAD" ? null : reglee("page", page, env, url), { headers: ENTETES_PAGE });
     if (url.pathname === "/apercu.jpg") {
       return new Response(req.method === "HEAD" ? null : apercu, {

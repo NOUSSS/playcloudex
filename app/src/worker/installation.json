@@ -47,7 +47,7 @@
       "nom": "cloudex-web",
       "dossier": "site",
       "principal": "worker.js",
-      "modules": { "worker.js": "js", "index.html": "texte", "serveur.html": "texte", "utilitaire.html": "texte", "utilitaire-palworld.json": "texte", "utilitaire-palworld-carte.json": "texte", "utilitaire-minecraft.json": "texte", "apercu.jpg": "octets" },
+      "modules": { "worker.js": "js", "index.html": "texte", "liste.html": "texte", "serveur.html": "texte", "utilitaire.html": "texte", "utilitaire-palworld.json": "texte", "utilitaire-palworld-carte.json": "texte", "utilitaire-minecraft.json": "texte", "apercu.jpg": "octets" },
       "marque": "JEU",
       "secrets": ["CLE_SITE"],
       "liaisons": [

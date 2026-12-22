@@ -23,7 +23,7 @@
 //               --synchro-seule ou --maj-plugins, rien n'est fait si ce serveur n'est pas celui
 //               affiché : inconnu de ce PC, l'appli le dit dans son journal et, avec
 //               --fermer-apres, se ferme)
-//           cloudex://serveur/<id>[?code=<code>] (lien du bouton « Héberger » de la page d'un serveur
+//           cloudex://serveur/<id>[@<installation>][?code=<code>] (lien du bouton « Héberger » de la page d'un serveur
 //               sur le site : comme --serveur=<id>, et le code s'ajoute si ce PC ne connaît pas
 //               encore ce serveur ; appli déjà ouverte : le lien lui est passé, voir LienCloudex)
 //           --ajouter-code=<code> (comme si le joueur tapait ce code d'accès : test)
@@ -298,8 +298,9 @@ namespace SurvieGifi
         }
     }
 
-    // Liens cloudex://serveur/<id>[?code=<code>] : le bouton « Héberger » de la page d'un serveur
-    // sur le site (site/serveur.html). Le protocole est enregistré à chaque lancement
+    // Liens cloudex://serveur/<id>[@<installation>][?code=<code>] : le bouton « Héberger » de la page
+    // d'un serveur sur le site (site/serveur.html). <installation> : celle d'une installation guidée
+    // (Connexion.Installation), car deux groupes peuvent avoir un serveur du même nom. Le protocole est enregistré à chaque lancement
     // pour l'utilisateur (HKCU, sans droits d'admin), vers l'exe de ce dossier : le dernier Cloudex
     // lancé reçoit les liens. Appli déjà ouverte : la copie lancée par le lien écrit le lien dans
     // app\lien-a-ouvrir.txt, réveille l'appli ouverte (événement nommé d'après le mutex du dossier)
@@ -307,20 +308,25 @@ namespace SurvieGifi
     static class LienCloudex
     {
         const string Schema = "cloudex";
-        static readonly Regex Forme = new Regex(@"^cloudex:/*serveur/([a-z0-9-]{1,40})/?(?:\?code=([0-9A-Za-z-]{4,40}))?$", RegexOptions.IgnoreCase);
+        static readonly Regex Forme = new Regex(@"^cloudex:/*serveur/([a-z0-9-]{1,40})(?:@([a-z0-9-]{1,63}))?/?(?:\?code=([0-9A-Za-z-]{4,40}))?$", RegexOptions.IgnoreCase);
         static string Boite { get { return Path.Combine(Chemins.App, "lien-a-ouvrir.txt"); } }
 
         [DllImport("user32.dll")]
         static extern bool AllowSetForegroundWindow(int processus);
 
-        // { serveur, code } d'un lien cloudex:// (serveur null s'il n'a pas la bonne forme), ou null si
-        // ce n'est pas un lien cloudex://.
+        // { serveur, code, installation } d'un lien cloudex:// (serveur null s'il n'a pas la bonne forme),
+        // ou null si ce n'est pas un lien cloudex://.
         public static string[] Lire(string lien)
         {
             if (lien == null || !lien.StartsWith(Schema + ":", StringComparison.OrdinalIgnoreCase)) return null;
             var m = Forme.Match(lien.Trim());
-            if (!m.Success) return new string[] { null, null };
-            return new[] { m.Groups[1].Value.ToLowerInvariant(), m.Groups[2].Success ? m.Groups[2].Value.ToUpperInvariant() : null };
+            if (!m.Success) return new string[] { null, null, null };
+            return new[]
+            {
+                m.Groups[1].Value.ToLowerInvariant(),
+                m.Groups[3].Success ? m.Groups[3].Value.ToUpperInvariant() : null,
+                m.Groups[2].Success ? m.Groups[2].Value.ToLowerInvariant() : null
+            };
         }
 
         // La ligne de commande quand un de ses arguments est un lien cloudex:// : l'exe, ce lien, et
@@ -1683,6 +1689,7 @@ namespace SurvieGifi
                         if (CompteCloudflare.Client == "") Journal("[Appli] Fichier app\\connexion.txt manquant ou incomplet : impossible de joindre le cloud.");
                         break;
                     }
+                    if (options.Lien != null && LienDAilleurs(LienCloudex.Lire(options.Lien))) options.Serveur = options.CodeLien = null;
                     var depart = (options.Serveur != null ? MesServeurs.Trouver(options.Serveur) : null)
                         ?? MesServeurs.Trouver(MesServeurs.Dernier) ?? MesServeurs.Liste.FirstOrDefault();
                     if (depart != null) ChoisirServeur(depart);
@@ -3728,7 +3735,7 @@ namespace SurvieGifi
         {
             AttirerAttention();
             var l = LienCloudex.Lire(lien);
-            if (l == null || l[0] == null || !initialise || !Connexion.Prete) return;
+            if (l == null || l[0] == null || !initialise || !Connexion.Prete || LienDAilleurs(l)) return;
             var s = MesServeurs.Trouver(l[0]);
             if (s == null)
             {
@@ -3738,6 +3745,15 @@ namespace SurvieGifi
             if (actuel != null && actuel.Id == s.Id) return;
             if (PeutChanger()) ChoisirServeur(s);
             else Journal("[Appli] « " + s.Nom + " » (lien du site) s'affichera quand ce PC aura fini avec « " + actuel.Nom + " ».");
+        }
+
+        // Le lien vient du site d'une autre installation : son serveur n'est pas celui d'ici, même s'il a
+        // le même nom. Dit au joueur, sauf sur un Cloudex sans serveur, dont l'accueil demande déjà un code.
+        bool LienDAilleurs(string[] lien)
+        {
+            if (lien == null || lien[0] == null || lien[2] == Connexion.Installation) return false;
+            if (!SansAttache) Poster(new Dictionary<string, object> { { "type", "lienServeur" }, { "refus", AutreInstallation } });
+            return true;
         }
 
         void AttirerAttention()

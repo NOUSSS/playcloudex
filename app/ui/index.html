@@ -3103,6 +3103,7 @@
 
   // Un lien cloudex:// propose un serveur avec son code : rien ne s'ajoute sans un oui.
   function modalLienServeur(m) {
+    if (m.refus) { ouvrirModal({ titre: "Impossible d’ouvrir ce serveur", texte: m.refus, boutons: [{ texte: "D’accord", action: () => {} }] }); return; }
     ouvrirModal({ titre: "Ajouter « " + m.nom + " » ?",
       texte: "Un lien te propose ce serveur. Ajoute-le seulement s’il vient de quelqu’un que tu connais.",
       boutons: [
@@ -3705,17 +3706,23 @@
   }
 
   // Le menu, au-dessus de tout (popover) : collé sous le champ, au-dessus s'il manque de place.
+  let hautMenuDomaine = 0;   // où était le champ à l'ouverture
   $("menuDomaine").addEventListener("beforetoggle", (ev) => {
     if (ev.newState !== "open") return;
     if (domaine.achat) { domaine.achat = false; envoyer({ action: "domaine", faire: "infos" }); }   // acheté entre-temps ?
     remplirMenuDomaine();
     const menu = $("menuDomaine"), r = $("btnDomaine").parentElement.getBoundingClientRect(), dessous = innerHeight - r.bottom - 16, dessus = r.top - 16;
     const haut = dessous < 280 && dessus > dessous;
+    hautMenuDomaine = r.top;
     Object.assign(menu.style, { left: r.left + "px", width: r.width + "px", maxHeight: (haut ? dessus : dessous) + "px",
       top: haut ? "auto" : r.bottom + 4 + "px", bottom: haut ? innerHeight - r.top + 4 + "px" : "auto" });
   });
   function fermerMenuDomaine() { if ($("menuDomaine").matches(":popover-open")) $("menuDomaine").hidePopover(); }
-  document.querySelector("#creation .dialog").addEventListener("scroll", fermerMenuDomaine);
+  // Seulement si le champ a bougé : l'événement d'un défilement fini juste avant le clic arrive parfois
+  // après l'ouverture, et refermait le menu aussitôt.
+  document.querySelector("#creation .dialog").addEventListener("scroll", () => {
+    if (Math.abs($("btnDomaine").parentElement.getBoundingClientRect().top - hautMenuDomaine) > 1) fermerMenuDomaine();
+  });
   window.addEventListener("resize", fermerMenuDomaine);
   function remplirMenuDomaine() {
     const menu = $("menuDomaine"), i = domaine.infos || { domaines: [] }, choisi = domainePret();

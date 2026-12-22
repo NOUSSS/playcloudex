@@ -422,6 +422,28 @@ for (const [nom, voulus, inventaire, attendu] of [
   await c.close();
 }
 
+// ---------- accueil d'une installation guidée : la liste de ses serveurs ----------
+for (const largeur of [1100, 390]) {
+  const p = await ouvrir("/", largeur);
+  const r = await p.evaluate(() => ({ cartes: [...document.querySelectorAll(".carte")].map((c) => [c.querySelector(".nom").textContent, c.querySelector(".etat").textContent, c.querySelector(".adresse span").textContent]),
+    tetes: document.querySelectorAll(".joueurs img").length, plus: document.querySelector(".joueurs span").textContent, deborde: document.documentElement.scrollWidth - innerWidth }));
+  verifie("liste, " + largeur + " px : en ligne d'abord, état en clair, rien ne dépasse", !p.erreurs.length && r.deborde <= 0 && r.tetes === 8 && r.plus === "+2"
+    && r.cartes.map((c) => c[0]).join() === "Survie des potes du lycée,Palpagos,Créatif,Tout neuf"
+    && r.cartes.map((c) => c[1].replace(/\u00a0/g, " ")).join("|") === "En ligne, chez Tom|Démarre, chez Kenzo|Éteint depuis 2 jours|Éteint" && r.cartes[3][2] === "Pas encore d’adresse", { ...r, erreurs: p.erreurs });
+  await capture(p, "liste-" + largeur);
+  // Une lecture ratée ne vide pas la liste ; une carte inchangée n'est pas refaite.
+  await p.evaluate(() => { document.querySelector(".carte").id = "temoin"; });
+  etat.echecs["/api/serveurs"] = 1; await sonder(p);
+  const apresPanne = await p.locator(".carte").count(); await sonder(p);
+  verifie("liste, " + largeur + " px : une lecture ratée garde les cartes, une carte inchangée reste la même", apresPanne === 4 && (await p.locator("#temoin").count()) === 1, apresPanne);
+  // « Copier » est au-dessus du lien qui couvre la carte.
+  await p.locator(".adresse button").first().click();
+  verifie("liste, " + largeur + " px : « Copier » n'ouvre pas la page du serveur", new URL(p.url()).pathname === "/", p.url());
+  await p.locator(".carte .etat").first().click({ force: true }); await p.waitForTimeout(300);
+  verifie("liste, " + largeur + " px : toute la carte mène au serveur", new URL(p.url()).pathname === "/survie", p.url());
+  await fermer(p);
+}
+
 // ---------- fin des cas (chaque plan ajoute les siens au-dessus de cette ligne) ----------
 await nav.close();
 serveur.close();
