@@ -373,7 +373,16 @@
       }
     };
     bAnnuler.addEventListener("click", () => { for (const r of changes()) r.mettre(base[suivis.indexOf(r)]); compter(); });
+    // Les comptes gardent leur mise en garde (inventaires, pseudos) : la fenêtre d'aujourd'hui, à l'enregistrement.
+    let confirmation = false;
     bEnregistrer.addEventListener("click", () => {
+      if (!changes().some((r) => r.relance)) return enregistrer();
+      const coche = $("verifComptes");
+      confirmation = true; coche.dispatchEvent(new Event("change", { bubbles: true })); confirmation = false;
+      coche.checked = !!recus.verifComptes;
+      $("modalBoutons").lastElementChild.addEventListener("click", enregistrer);
+    });
+    const enregistrer = () => {
       const liste = changes(), allume = etatAppli() !== "libre", tard = allume ? liste.filter((r) => r.relance) : [];
       envoi = true; bEnregistrer.classList.add("charge"); bAnnuler.disabled = bEnregistrer.disabled = true;
       setTimeout(() => {
@@ -383,7 +392,7 @@
         dire(!allume ? "Enregistré" : tard.length === liste.length ? "Enregistré, au prochain démarrage du serveur" : tard.length ? "Changé en jeu, les comptes au prochain démarrage" : "Changé en jeu");
         etiqueter();
       }, 900);
-    });
+    };
     // Après l'enregistrement, l'étiquette dit ce qui attend encore le redémarrage.
     const etiqueter = () => { const a = attente.has("comptes"); plusTard.innerHTML = RELANCE + (a ? "Au prochain démarrage" : "Redémarrage nécessaire"); if (a) plusTard.classList.add("oui"); };
     // Quitter les réglages avec des changements : la barre rougit et tremble, comme sur Discord.
@@ -396,7 +405,7 @@
     document.addEventListener("click", (ev) => { if (ev.target.closest("#btnFermerFeuille, .feuille-tete .onglets button")) retenir(ev); }, true);
     document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && $("modal").hidden) retenir(ev); }, true);
     // Ni fenêtre pour confirmer la case des comptes, ni pour retirer le logo : la barre suffit.
-    document.addEventListener("change", (ev) => { if (barreVoulue && ev.target.id === "verifComptes") { ev.stopImmediatePropagation(); demander({ verifComptes: ev.target.checked }); } }, true);
+    document.addEventListener("change", (ev) => { if (barreVoulue && !confirmation && ev.target.id === "verifComptes") { ev.stopImmediatePropagation(); demander({ verifComptes: ev.target.checked }); } }, true);
     document.addEventListener("click", (ev) => { if (barreVoulue && ev.target.closest("#btnRetirerLogo")) { ev.stopImmediatePropagation(); demander({ logo: "" }); } }, true);
     $("btnDescription").addEventListener("click", () => { $("modalBoutons").lastElementChild.textContent = barreVoulue ? "Valider" : "Enregistrer"; });
     window.chrome.webview.addEventListener("message", (ev) => {
