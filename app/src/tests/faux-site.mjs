@@ -65,7 +65,6 @@ export function fauxSite(depot) {
         adresses: pal ? { palworld: "pal.exemple.fr:19201" } : etat.adresses,
         maintenant: T0, generation: etat.generation, majMonde: T0 - 6e5, parQui: "Tom", majPersonnages: 0,
         hebergeur: { pseudo: "Tom", depuis: T0 - 4e6, etat: "enligne", joueurs: pal ? ["Tom"] : etat.enJeu, passage: null }, reserve: null,
-        envies: [{ pseudo: "Lina", quand: T0 - 6e4 }],
         generations: Array.from({ length: 12 }, (_, i) => ({ generation: etat.generation - i, date: T0 - 6e5 - i * 5e6, par: i % 2 ? "Tom" : "Kenzo" })) });
     }
     if (u.pathname === "/api/serveurs") return json(res, { maintenant: T0, serveurs: etat.serveurs });

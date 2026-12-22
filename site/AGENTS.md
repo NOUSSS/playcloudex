@@ -12,7 +12,6 @@ touche pas aux serveurs.
 - `apercu.jpg` (image des liens de la landing) est la première vue en 1200 × 630 : la refaire après
   un changement visible de cette vue.
 - `code-invitation.txt` est un secret hors dépôt ; `deployer.ps1` le tire au sort s'il manque.
-- `X-Cloudex-Hote` et `X-Forwarded-For` ne sont crus que venant des IP du VPS (`VPS_RELAIS`).
 - La page d'un serveur ne se laisse afficher que dans l'appli (`frame-ancestors
   https://appli.survie`) ; `?appli` adapte sa barre du haut.
 - Images relayées (mcasset, mc-heads, paldb, tuiles) : gardées en cache, avec leur propre limite

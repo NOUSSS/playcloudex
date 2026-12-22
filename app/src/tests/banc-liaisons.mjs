@@ -7,8 +7,8 @@ const depot = process.argv[2];
 const lire = (f) => readFileSync(depot + "/" + f, "utf8");
 const workers = [
   // « guidee » : posés par Installation.cs seulement.
-  // « essais » : noms que seuls les bancs donnent (faux Cloudflare, faux playit), jamais en ligne.
-  { nom: "survie-gifi", sources: ["app/src/worker/survie-gifi.js", "app/src/worker/palworld.js"], script: "app/src/worker/deployer.ps1", essais: ["API_CF", "API_DESEC", "API_DOH", "API_OAUTH", "API_PLAYIT"], guidee: ["VERSION"] },
+  // « essais » : noms que seuls les bancs donnent (faux Cloudflare, faux deSEC), jamais en ligne.
+  { nom: "survie-gifi", sources: ["app/src/worker/survie-gifi.js", "app/src/worker/palworld.js"], script: "app/src/worker/deployer.ps1", essais: ["API_CF", "API_DESEC", "API_DOH", "API_OAUTH"], guidee: ["VERSION"] },
   { nom: "cloudex-site", sources: ["site/worker.js"], script: "site/deployer.ps1", essais: [] },
   { nom: "cloudex-mcp", sources: ["app/src/worker/mcp.js", "app/src/worker/mcp-outils.js", "app/src/worker/mcp-monde.js"], script: "app/src/worker/deployer-mcp.ps1", essais: [] },
 ];

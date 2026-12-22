@@ -98,17 +98,18 @@ verifie("après un conflit, l'écriture suivante passe", r.statut === 200 && reg
 r = await appel("/serveur", { entetes: { "x-code": code } });
 verifie("le code du premier serveur marche toujours", r.statut === 200 && r.j.nom === "Banc", r);
 
-// Deux serveurs différents qui prennent ensemble le même emplacement du relais : chaque
-// changement est bon seul, leur fusion ne l'est pas. Un seul passe.
-r = await appel("/admin/reglages", { methode: "POST", entetes: admin, corps: { relais: { hote: "203.0.113.9", dns: "relais.exemple.fr", port: 2333,
-  cle: "A".repeat(43) + "=", emplacements: { e1: { jeton: "0".repeat(32), java: 25601, bedrock: 19201 } } } } });
-verifie("(banc) relais réglé", r.statut === 200 && r.j.relais === 1, r);
+// Deux serveurs différents qui prennent ensemble le premier emplacement libre : chaque changement est
+// bon seul, leur fusion ne l'est pas. Un seul passe.
+env.CF_DNS = "jeton";
+reg = registre();
+reg.serveurs.aa1.dns = "aa1.exemple.fr"; reg.serveurs.bb2.dns = "bb2.exemple.fr";
+await SEAU.put("registre/serveurs.json", JSON.stringify(reg));
 const [e, f] = await ensemble(
-  { id: "aa1", relais: "e1" },
-  { id: "bb2", relais: "e1" });
+  { id: "aa1", relais: "libre" },
+  { id: "bb2", relais: "libre" });
 reg = registre();
 const sur = Object.keys(reg.serveurs).filter((i) => reg.serveurs[i].relais === "e1");
-verifie("même emplacement du relais pris des deux côtés : un seul l'a, l'autre répond 409 conflit",
+verifie("même emplacement pris des deux côtés : un seul l'a, l'autre répond 409 conflit",
   [e.statut, f.statut].sort().join(",") === "200,409" && [e, f].some((x) => x.j && x.j.erreur === "conflit") && sur.length === 1, [e, f, sur]);
 
 // Un monde déjà enregistré ne devient pas un second serveur : Minecraft par son empreinte, Palworld par son dossier.
