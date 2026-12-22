@@ -122,14 +122,37 @@
     .rg-image { width: 24px; height: 24px; image-rendering: pixelated; object-fit: contain; }
     .rg-bascules .rg-inter { min-height: 32px; gap: 10px; }
     .rg-bascules .rg-glissiere { margin-left: auto; }
-    .rg-attend { opacity: .6; pointer-events: none; }
-    .rg-attend .rg-glissiere::after { animation: rg-pouls .7s infinite alternate; }
-    @keyframes rg-pouls { to { opacity: .3; } }
-    .rg-comptes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
-    .rg-plus-tard { font-size: var(--t1); color: var(--cle); }
-    .rg { padding-bottom: 64px; }
-    .rg-etats { position: fixed; right: 16px; bottom: 16px; z-index: 99; display: flex; gap: 6px; padding: 6px; background: #111; border: 2px solid var(--filet); border-radius: 8px; }
-    .rg-etats button[aria-pressed="true"] { background: var(--cle); color: #111; border-color: var(--cle); }
+    .rg-tete { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .rg-tete .rg-plus-tard { font-weight: 400; }
+    .rg-plus-tard { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t1); color: var(--texte-2); }
+    .rg-plus-tard svg { width: 14px; height: 14px; }
+    .rg-plus-tard.oui { color: var(--cle); }
+    .rg-etats { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 16px; padding: 8px 10px; border: 2px dashed var(--filet); border-radius: 8px; color: var(--texte-2); font-size: var(--t1); }
+    .rg-etats { gap: 6px 6px; } .rg-facons { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: 10px; }
+    .rg-etats button[aria-pressed="true"] { background: var(--texte); color: var(--mur); border-color: var(--texte); }
+    /* Barre des changements pas encore enregistrés, comme sur Discord : rien ne part avant « Enregistrer ». */
+    .rg-barre { position: absolute; left: 50%; bottom: 20px; z-index: 5; width: min(760px, calc(100% - 32px)); box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 16px; align-items: center;
+      padding: 12px 12px 12px 16px; background: var(--choisi); border: 2px solid var(--bord); border-radius: 8px; box-shadow: 0 12px 32px rgba(0, 0, 0, .5); transform: translate(-50%, 0); transition: transform .18s ease-out, opacity .18s, background .15s; }
+    .rg-barre.cachee { transform: translate(-50%, calc(100% + 32px)); opacity: 0; visibility: hidden; transition: transform .18s ease-in, opacity .18s, visibility 0s .18s; }
+    .rg-barre-titre { font-size: var(--t2); }
+    .rg-barre-boutons { display: flex; gap: 8px; }
+    .rg-puces { grid-column: 1 / -1; order: -1; display: flex; flex-wrap: wrap; gap: 8px; max-height: 116px; overflow-y: auto; }
+    .rg-puce { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 4px 0 8px; background: var(--mur); border-radius: 6px; font-size: var(--t1); max-width: 100%; box-sizing: border-box; }
+    .rg-puce > img { width: 18px; height: 18px; image-rendering: pixelated; object-fit: contain; flex: none; }
+    .rg-puce > svg { width: 16px; height: 16px; flex: none; }
+    .rg-puce s { color: var(--texte-2); text-decoration: none; }
+    .rg-puce .rg-va { width: 12px; height: 12px; color: var(--texte-2); }
+    .rg-puce .rg-val { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .rg-puce button { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; background: none; border: 0; border-radius: 4px; color: var(--texte-2); cursor: pointer; }
+    .rg-puce button:hover { color: var(--texte); background: var(--choisi); }
+    .rg-puce button svg { width: 12px; height: 12px; }
+    .rg-relance { display: inline-flex; align-items: center; gap: 5px; color: var(--cle); }
+    .rg-relance svg { width: 14px; height: 14px; }
+    .rg-alerte { background: #5b2320; border-color: #f2716b; animation: rg-secoue .35s; }
+    @keyframes rg-secoue { 20%, 60% { transform: translate(calc(-50% - 7px), 0); } 40%, 80% { transform: translate(calc(-50% + 7px), 0); } }
+    .feuille:has(.rg-barre:not(.cachee)) .feuille-corps { padding-bottom: 170px; }
+    @media (max-width: 760px) { .rg-barre { grid-template-columns: minmax(0, 1fr); bottom: 12px; } .rg-barre-boutons > * { flex: 1; justify-content: center; } }
+    @media (prefers-reduced-motion: reduce) { .rg-barre, .rg-alerte { transition: none; animation: none; } }
     .rg-plugins > .bouton { grid-column: 1 / -1; justify-self: start; }
     .rg-monde { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
     .rg-monde-date { flex: 1 1 260px; margin: 0; color: var(--texte-2); }
@@ -158,7 +181,7 @@
       </div>
       <div class="rg-tuiles">
         <section class="rg-tuile"><h4>Code d’accès</h4><div class="rg-code"></div></section>
-        <section class="rg-tuile"><h4>Comptes Minecraft</h4><div class="rg-comptes"></div></section>
+        <section class="rg-tuile"><h4 class="rg-tete">Comptes Minecraft</h4><div class="rg-comptes"></div></section>
         <section class="rg-tuile rg-large"><h4>Partie</h4><div class="rg-choix"></div><div class="rg-bascules"></div></section>
         <section class="rg-tuile rg-large"><h4>Plugins</h4><div class="rg-plugins"></div></section>
         <section class="rg-tuile rg-large"><h4>Monde sur ce PC</h4><div class="rg-monde"></div></section>
@@ -179,12 +202,14 @@
     inter.className = "rg-inter";
     inter.append(coche, Object.assign(document.createElement("span"), { className: "rg-glissiere" }), Object.assign(document.createElement("span"), { textContent: "Vérifier les comptes" }));
     q(".rg-comptes").append(inter);
-    const plusTard = Object.assign(document.createElement("span"), { className: "rg-plus-tard", textContent: "Au prochain démarrage", hidden: true });
-    q(".rg-comptes").append(plusTard);
+    const RELANCE = svg.actualiser;
+    const plusTard = Object.assign(document.createElement("span"), { className: "rg-plus-tard", innerHTML: RELANCE + "Redémarrage nécessaire", hidden: true });
+    q(".rg-tete").append(plusTard);
     // Partie : ce que la création règle, changé ensuite en marche (essayé sur un vrai Paper 26.3).
-    const attendre = (n, fait) => { n.classList.add("rg-attend"); setTimeout(() => { n.classList.remove("rg-attend"); dire(fait); }, etatAppli() === "libre" ? 900 : 600); };
-    const dire = (t) => { const n = $("toast"); n.textContent = t; n.classList.add("show"); clearTimeout(dire.m); dire.m = setTimeout(() => n.classList.remove("show"), 1800); };
-    const fait = (quoi) => quoi + (etatAppli() === "libre" ? " : enregistré" : " : changé en jeu");
+    const dire = (t) => { const n = $("toast"); n.textContent = t; n.classList.add("show"); clearTimeout(dire.m); dire.m = setTimeout(() => n.classList.remove("show"), 2600); };
+    // Chaque réglage : son nom, son image, sa ligne, comment le lire, le remettre et l'écrire en clair.
+    const suivis = [];
+    let compter = () => {};
     const CHOIX = [["difficulte", "Difficulté", ["Paisible", "Facile", "Normale", "Difficile"], 2], ["mode", "Mode de jeu", ["Survie", "Créatif", "Aventure", "Spectateur"], 0],
       ["nuit", "Pour passer la nuit", ["Tous dorment", "La moitié dort", "Un seul dort"], 0], ["joueurs", "Joueurs maximum", ["5", "10", "20", "30", "50"], 2],
       ["vue", "Distance de vue", ["6 chunks", "8 chunks", "10 chunks", "12 chunks", "16 chunks"], 2], ["simulation", "Distance de simulation", ["4 chunks", "6 chunks", "8 chunks", "10 chunks"], 2]];
@@ -192,13 +217,17 @@
     for (const [cle, nom, valeurs, defaut] of CHOIX) {
       const l = document.createElement("label");
       l.innerHTML = '<img class="rg-image" alt="" src="' + MC.partie[cle] + '"><span>' + nom + '</span><span><select class="champ">' + valeurs.map((v, i) => "<option" + (i === defaut ? " selected" : "") + ">" + v + "</option>").join("") + "</select></span>";
-      l.querySelector("select").addEventListener("change", () => { if (cle === "joueurs") { maxi = l.querySelector("select").value; redessiner(); } attendre(l, fait(nom)); });
+      l.querySelector("select").addEventListener("change", () => compter());
+      const champ = l.querySelector("select");
+      suivis.push({ nom, image: '<img alt="" src="' + MC.partie[cle] + '">', ligne: l, lire: () => champ.value, mettre: (v) => { champ.value = v; }, dire: (v) => v });
       q(".rg-choix").append(l);
     }
     for (const [cle, nom, actif] of BASCULES) {
       const l = document.createElement("label"); l.className = "rg-inter";
       l.innerHTML = '<img class="rg-image" alt="" src="' + MC.partie[cle] + '"><input type="checkbox"' + (actif ? " checked" : "") + '><span>' + nom + '</span><span class="rg-glissiere"></span>';
-      l.querySelector("input").addEventListener("change", () => attendre(l, fait(nom)));
+      const champ = l.querySelector("input");
+      champ.addEventListener("change", () => compter());
+      suivis.push({ nom, image: '<img alt="" src="' + MC.partie[cle] + '">', ligne: l, lire: () => champ.checked, mettre: (v) => { champ.checked = v; }, dire: (v) => v ? "Oui" : "Non" });
       q(".rg-bascules").append(l);
     }
     const copier = rCode.querySelector("[data-copie]");
@@ -210,7 +239,7 @@
     q(".rg-plugins").innerHTML = PLUGINS.map(([n, d]) => '<div class="rg-plugin" data-nom="' + n + '" title="' + d + '"><img alt="" src="' + (L[n] || "") + '"><span><b>' + n + '<i class="rg-maj" hidden>nouvelle version</i></b><small>' + d + '</small></span></div>').join("")
       + '<div class="rg-plugin" title="Repères, inventaires et fermes de Cloudex"><span class="rg-cloudex">' + svg.cle + '</span><span><b>Cloudex</b><small>Repères, inventaires, fermes</small></span></div>';
     q(".rg-plugins").append($("btnMajPlugins"));
-    const plusTardPlugins = Object.assign(document.createElement("span"), { className: "rg-plus-tard", textContent: "Mise à jour au prochain démarrage", hidden: true });
+    const plusTardPlugins = Object.assign(document.createElement("span"), { className: "rg-plus-tard oui", innerHTML: svg.actualiser + "Mise à jour au prochain démarrage", hidden: true });
     plusTardPlugins.style.gridColumn = "1 / -1";
     q(".rg-plugins").append(plusTardPlugins);
     $("btnMajPlugins").textContent = "Mettre à jour maintenant";
@@ -294,12 +323,88 @@
     const ouvrirReglages = () => { if (etatAppli() !== "libre") for (const id of ["verifComptes", "btnLogo", "btnRetirerLogo", "btnDescription"]) if ($(id).disabled && !$(id).classList.contains("charge")) $(id).disabled = false; };
     for (const id of ["verifComptes", "btnLogo", "btnRetirerLogo", "btnDescription"]) new MutationObserver(ouvrirReglages).observe($(id), { attributes: true, attributeFilter: ["disabled"] });
     ouvrirReglages();
-    window.chrome.webview.addEventListener("message", (ev) => {
-      if (ev.data.type !== "reglagesChanges") return;
-      const comptes = "verifComptes" in (ev.data.change || {}), allume = etatAppli() !== "libre";
-      if (comptes) plusTard.hidden = !allume || !plusTard.hidden;
-      setTimeout(() => dire(!allume ? "Enregistré" : comptes ? "Ce sera fait au prochain démarrage" : "Changé en jeu"));
+    // ---------- Annuler / Enregistrer ----------
+    // Logo, description et comptes passent par l'hôte factice, qui les prend aussitôt : ici ils ne sont
+    // que montrés, « base » garde ce que le serveur a vraiment.
+    let recus = null, base = null, envoi = false;
+    const attente = new Set();
+    const demander = (m) => window.chrome.webview.postMessage(Object.assign({ action: "changerReglages" }, m));
+    const vignette = (src) => '<img alt="" src="' + (src || MC.inconnu) + '" style="image-rendering:auto">';
+    suivis.push(
+      { nom: "Logo", image: "", ligne: $("btnLogo"), lire: () => recus.logo || "", mettre: (v) => demander({ logo: v.split(",")[1] || "" }), dire: vignette },
+      { nom: "Description", image: crayon, ligne: $("btnDescription"), lire: () => recus.description, mettre: (v) => demander({ description: v }), dire: (v) => v.replace(/§./g, "").replace(/[&<>]/g, (c) => "&#" + c.charCodeAt(0) + ";") },
+      { nom: "Vérifier les comptes", image: "", ligne: q(".rg-comptes .rg-inter"), relance: true, lire: () => !!recus.verifComptes, mettre: (v) => demander({ verifComptes: v }), dire: (v) => v ? "Oui" : "Non" });
+    const barre = document.createElement("div"); barre.className = "rg-barre cachee"; barre.setAttribute("role", "region"); barre.setAttribute("aria-label", "Changements pas enregistrés");
+    barre.innerHTML = '<div class="rg-puces"></div><span class="rg-barre-titre" role="status"></span><span class="rg-barre-boutons"><button type="button" class="bouton">Annuler</button><button type="button" class="bouton principal">Enregistrer</button></span>';
+    $("feuille").append(barre);
+    const [bAnnuler, bEnregistrer] = barre.querySelectorAll(".rg-barre-boutons button");
+    const croix = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" d="M5 5l14 14M19 5 5 19"/></svg>';
+    const va = '<svg class="rg-va" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M4 12h16M14 6l6 6-6 6"/></svg>';
+    const changes = () => base ? suivis.filter((r, i) => r.lire() !== base[i]) : [];
+    // Façon d'avant, gardée pour comparer : chaque réglage part dès qu'on le touche, un mot en bas le dit.
+    let barreVoulue = true;
+    const toutDeSuite = () => {
+      const liste = changes(), allume = etatAppli() !== "libre";
+      if (!liste.length) return;
+      base = suivis.map((r) => r.lire());
+      if (allume && liste.some((r) => r.relance)) { if (attente.has("comptes")) attente.delete("comptes"); else attente.add("comptes"); }
+      setTimeout(() => dire(liste[0].nom + (!allume ? " : enregistré" : liste[0].relance ? " : au prochain démarrage" : " : changé en jeu")), 30);
+    };
+    compter = () => {
+      if (!recus) return;
+      if (!base) base = suivis.map((r) => r.lire());
+      if (!barreVoulue) toutDeSuite();
+      maxi = suivis.find((r) => r.nom === "Joueurs maximum").lire(); redessiner();
+      const liste = changes(), allume = etatAppli() !== "libre", tard = allume ? liste.filter((r) => r.relance).length : 0;
+      plusTard.hidden = !allume || (!barreVoulue && !attente.has("comptes")); plusTard.classList.toggle("oui", tard > 0); etiqueter();
+      if (!envoi) barre.classList.toggle("cachee", !liste.length || $("vueReglages").hidden);
+      if (!liste.length) return;
+      const n = liste.length, s = n > 1 ? "s" : "";
+      barre.querySelector(".rg-barre-titre").innerHTML = n + " changement" + s + " pas enregistré" + s;
+      const puces = barre.querySelector(".rg-puces"); puces.textContent = "";
+      for (const r of allume ? [...liste].sort((a, b) => !!b.relance - !!a.relance) : liste) {   // ce qui attend un redémarrage d'abord
+        const p = document.createElement("span"); p.className = "rg-puce";
+        const avant = base[suivis.indexOf(r)];
+        p.innerHTML = r.image + "<span>" + r.nom + "</span>" + (r.nom === "Description" ? "" : "<s>" + r.dire(avant) + "</s>") + va + '<span class="rg-val">' + r.dire(r.lire()) + "</span>"
+          + (r.relance && allume ? '<span class="rg-relance">' + RELANCE + "redémarrage</span>" : "") + '<button type="button" title="Annuler ce changement" aria-label="Annuler : ' + r.nom + '">' + croix + "</button>";
+        p.querySelectorAll("s img, .rg-val img").forEach((i) => { i.style.cssText += ";width:20px;height:20px;display:block"; });
+        p.querySelector("button").addEventListener("click", () => { r.mettre(avant); compter(); });
+        puces.append(p);
+      }
+    };
+    bAnnuler.addEventListener("click", () => { for (const r of changes()) r.mettre(base[suivis.indexOf(r)]); compter(); });
+    bEnregistrer.addEventListener("click", () => {
+      const liste = changes(), allume = etatAppli() !== "libre", tard = allume ? liste.filter((r) => r.relance) : [];
+      envoi = true; bEnregistrer.classList.add("charge"); bAnnuler.disabled = bEnregistrer.disabled = true;
+      setTimeout(() => {
+        envoi = false; bEnregistrer.classList.remove("charge"); bAnnuler.disabled = bEnregistrer.disabled = false;
+        base = suivis.map((r) => r.lire()); compter();
+        if (tard.length) attente.add("comptes");
+        dire(!allume ? "Enregistré" : tard.length === liste.length ? "Enregistré, au prochain démarrage du serveur" : tard.length ? "Changé en jeu, les comptes au prochain démarrage" : "Changé en jeu");
+        etiqueter();
+      }, 900);
     });
+    // Après l'enregistrement, l'étiquette dit ce qui attend encore le redémarrage.
+    const etiqueter = () => { const a = attente.has("comptes"); plusTard.innerHTML = RELANCE + (a ? "Au prochain démarrage" : "Redémarrage nécessaire"); if (a) plusTard.classList.add("oui"); };
+    // Quitter les réglages avec des changements : la barre rougit et tremble, comme sur Discord.
+    const retenir = (ev) => {
+      if (!changes().length || $("vueReglages").hidden || $("feuille").hidden) return;
+      ev.preventDefault(); ev.stopImmediatePropagation();
+      barre.classList.remove("rg-alerte"); void barre.offsetWidth; barre.classList.add("rg-alerte");
+      clearTimeout(retenir.m); retenir.m = setTimeout(() => barre.classList.remove("rg-alerte"), 1600);
+    };
+    document.addEventListener("click", (ev) => { if (ev.target.closest("#btnFermerFeuille, .feuille-tete .onglets button")) retenir(ev); }, true);
+    document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && $("modal").hidden) retenir(ev); }, true);
+    // Ni fenêtre pour confirmer la case des comptes, ni pour retirer le logo : la barre suffit.
+    document.addEventListener("change", (ev) => { if (barreVoulue && ev.target.id === "verifComptes") { ev.stopImmediatePropagation(); demander({ verifComptes: ev.target.checked }); } }, true);
+    document.addEventListener("click", (ev) => { if (barreVoulue && ev.target.closest("#btnRetirerLogo")) { ev.stopImmediatePropagation(); demander({ logo: "" }); } }, true);
+    $("btnDescription").addEventListener("click", () => { $("modalBoutons").lastElementChild.textContent = barreVoulue ? "Valider" : "Enregistrer"; });
+    window.chrome.webview.addEventListener("message", (ev) => {
+      if (ev.data.type === "etat") setTimeout(() => { compter(); etiqueter(); });
+      if (ev.data.type === "reglages") { recus = ev.data; setTimeout(compter); }
+      if (ev.data.type === "reglagesChanges") setTimeout(() => $("toast").classList.remove("show"));
+    });
+    window.chrome.webview.postMessage({ action: "reglages" });
     redessiner = dessinerListe;
     pret.then(dessinerListe);
     new ResizeObserver(dessinerListe).observe(q(".rg-mc-ligne"));
@@ -338,11 +443,20 @@
     const etats = document.createElement("div"); etats.className = "rg-etats";
     for (const [m, t] of [["libre", "Éteint"], ["autre", "Allumé chez Tom"], ["moi", "Allumé chez moi"]]) {
       const b = Object.assign(document.createElement("button"), { type: "button", className: "bouton petit", textContent: t });
-      b.addEventListener("click", () => { window.prototypeEtat(m); plusTard.hidden = true; }); b.dataset.m = m; etats.append(b);
+      b.addEventListener("click", () => { attente.clear(); window.prototypeEtat(m); }); b.dataset.m = m; etats.append(b);
     }
-    $("feuille").append(etats);
-    window.chrome.webview.addEventListener("message", (ev) => { if (ev.data.type === "etat") for (const b of etats.children) b.setAttribute("aria-pressed", b.dataset.m === ev.data.mode); });
-    if (vu) for (const b of etats.children) b.setAttribute("aria-pressed", b.dataset.m === vu.mode);
+    etats.prepend("Serveur :");
+    const facons = document.createElement("span"); facons.className = "rg-facons"; facons.append("Façon :");
+    for (const [v, t] of [[true, "Annuler / Enregistrer"], [false, "Tout de suite (avant)"]]) {
+      const b = Object.assign(document.createElement("button"), { type: "button", className: "bouton petit", textContent: t }); b.dataset.facon = v ? "barre" : "direct";
+      b.setAttribute("aria-pressed", v);
+      b.addEventListener("click", () => { bAnnuler.click(); setTimeout(() => { barreVoulue = v; for (const x of facons.children) x.setAttribute("aria-pressed", x === b); compter(); }, 50); });
+      facons.append(b);
+    }
+    etats.append(facons);
+    $("vueReglages").prepend(etats);
+    window.chrome.webview.addEventListener("message", (ev) => { if (ev.data.type === "etat") for (const b of etats.querySelectorAll("[data-m]")) b.setAttribute("aria-pressed", b.dataset.m === ev.data.mode); });
+    if (vu) for (const b of etats.querySelectorAll("[data-m]")) b.setAttribute("aria-pressed", b.dataset.m === vu.mode);
 
     // ---------- Sauvegardes ----------
     const SV = "A";

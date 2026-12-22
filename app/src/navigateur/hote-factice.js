@@ -416,7 +416,7 @@
     reglages() { poster(Object.assign({ type: "reglages", serveur: actuel && actuel.id }, reglagesFactices())); },
     // Changement d'un réglage : pris tout de suite (« verifComptes » compte au prochain démarrage).
     changerReglages(m) {
-      plusTard(700, () => {
+      plusTard(params.get("gerer") ? 0 : 700, () => {
         const change = {}; for (const c of ["verifComptes", "logo", "description"]) if (c in m) change[c] = m[c];
         if ("logo" in change && change.logo) change.logo = "data:image/png;base64," + change.logo;
         if (change.description === "") change.description = actuel.nom;
