@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.bukkit.Bukkit;
+import org.bukkit.Effect;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -181,13 +182,27 @@ final class Regles implements Listener {
                 if (ici - boules.getOrDefault(j.getUniqueId(), 0L) < 500) return;
                 boules.put(j.getUniqueId(), ici);
                 retirer(j);
-                Fireball f = j.launchProjectile(Fireball.class);
-                f.setIsIncendiary(false); f.setYield(2);
-                f.setDirection(j.getLocation().getDirection().multiply(.1));
-                f.setVelocity(j.getLocation().getDirection().multiply(1.1));
+                bouleDeFeu(j);
             }
             default -> { }
         }
+    }
+
+    // Faite à la main : setDirection de Bukkit la pousse dix fois trop fort (25 blocs en 7 tics), et le jeu du
+    // joueur, qui la fait voler tout seul à 0,1 par tic, la montrerait loin de là où elle est. Il ne reçoit pas
+    // sa vitesse de départ avec elle : elle part juste après.
+    static void bouleDeFeu(Player j) {
+        Vector v = j.getLocation().getDirection();
+        Location l = j.getEyeLocation();
+        var w = ((org.bukkit.craftbukkit.v1_8_R3.CraftWorld) j.getWorld()).getHandle();
+        var f = new net.minecraft.server.v1_8_R3.EntityLargeFireball(w);
+        f.shooter = ((org.bukkit.craftbukkit.v1_8_R3.entity.CraftPlayer) j).getHandle();
+        f.projectileSource = j;
+        f.isIncendiary = false;
+        f.setPositionRotation(l.getX(), l.getY(), l.getZ(), l.getYaw(), l.getPitch());
+        f.dirX = v.getX() * .1; f.dirY = v.getY() * .1; f.dirZ = v.getZ() * .1;
+        f.motX = v.getX() * 1.1; f.motY = v.getY() * 1.1; f.motZ = v.getZ() * 1.1;
+        if (w.addEntity(f)) w.getTracker().a(f, new net.minecraft.server.v1_8_R3.PacketPlayOutEntityVelocity(f));
     }
 
     static boolean splash(ItemStack i) { return (i.getDurability() & 16384) != 0; }
@@ -245,7 +260,7 @@ final class Regles implements Listener {
             if (m == null || !c.mode.cassables.contains(Material.SNOW_BLOCK)) return;
             Vector v = n.getVelocity().normalize().multiply(.4);
             Location l = n.getLocation();
-            for (int i = 0; i < 4; i++) { Block b = l.getBlock(); if (b.getType() == Material.SNOW_BLOCK && c.terrain.dedans(l)) { b.setTypeIdAndData(0, (byte) 0, false); return; } l.add(v); }
+            for (int i = 0; i < 4; i++) { Block b = l.getBlock(); if (b.getType() == Material.SNOW_BLOCK && c.terrain.remis(b.getLocation())) { b.setTypeIdAndData(0, (byte) 0, false); return; } l.add(v); }
         }
     }
 
@@ -322,7 +337,7 @@ final class Regles implements Listener {
         double x = b.getX() - c.terrain.ox + .5, z = b.getZ() - c.terrain.oz + .5;
         int y = b.getY();
         if (y > k.yMax) { Texte.barre(j, "§cHauteur maximale"); return false; }
-        if (y < k.yMin || Math.abs(x) > k.borneX || Math.abs(z) > k.borneZ || !k.dedans.test(x, z)) { Texte.barre(j, "§cHors de l'arène"); return false; }
+        if (y < k.yMin || !c.terrain.remis(b.getLocation()) || !k.dedans.test(x, z)) { Texte.barre(j, "§cHors de l'arène"); return false; }
         if (!c.chacun && Math.abs(x - .5) <= 2.1 && Math.abs(Math.abs(z - .5) - k.departZ) <= 1.1 && y < k.departY + 3 && c.mode.but != Mode.But.ELIMINATION) return false;
         if (k.but != null) for (int n = 0; n < 2; n++) { Carte.Zone g = k.but(n); if (x > g.x0() - 1 && x < g.x1() + 1 && z > g.z0() - 1 && z < g.z1() + 1 && y < Chantier.SOL + 4) return false; }
         return true;
@@ -357,7 +372,7 @@ final class Regles implements Listener {
         Combat c = pvp.combat(j);
         Block b = e.getBlock();
         e.setCancelled(true);
-        if (m == null || !c.mode.construire || !c.terrain.dedans(b.getLocation())) return;
+        if (m == null || !c.mode.construire || !c.terrain.remis(b.getLocation())) return;
         Material t = b.getType();
         if (t == Material.BED_BLOCK) { if (c.mode.cassables.contains(t)) c.casserLit(m, b); return; }
         boolean pose = c.poses.contains(cle(b)), roche = c.mode.but == Mode.But.ELIMINATION && c.mode.voirSante && b.getY() > Chantier.SOL && (t == Material.COBBLESTONE || t == Material.STONE || t == Material.OBSIDIAN);
@@ -413,12 +428,14 @@ final class Regles implements Listener {
 
     // Souffle maison : casse les blocs posés, blesse peu et projette fort, comme il faut pour sauter avec.
     void souffle(Combat c, Location l, UUID auteur, boolean tnt) {
-        l.getWorld().createExplosion(l.getX(), l.getY(), l.getZ(), 0, false, false);
+        // Une explosion de puissance 0 ne montre rien chez les joueurs : le bruit et la fumée partent à part.
+        l.getWorld().playSound(l, Sound.EXPLODE, 3, .8f + pvp.hasard.nextFloat() * .3f);
+        l.getWorld().spigot().playEffect(l, Effect.EXPLOSION_LARGE, 0, 0, .8f, .8f, .8f, 0, tnt ? 10 : 6, 64);
         if (c.etat != Combat.Etat.COURS) return;
         double r = tnt ? 3.2 : 2.6;
         for (int x = (int) -r - 1; x <= r + 1; x++) for (int y = (int) -r - 1; y <= r + 1; y++) for (int z = (int) -r - 1; z <= r + 1; z++) {
             Block b = l.getBlock().getRelative(x, y, z);
-            if (b.getType() == Material.AIR || b.getLocation().add(.5, .5, .5).distance(l) > r - (b.getType() == Material.WOOD ? 1 : 0) + pvp.hasard.nextDouble() * .4 - .2) continue;
+            if (b.getType() == Material.AIR || !c.terrain.remis(b.getLocation()) || b.getLocation().add(.5, .5, .5).distance(l) > r - (b.getType() == Material.WOOD ? 1 : 0) + pvp.hasard.nextDouble() * .4 - .2) continue;
             boolean mou = b.getType() == Material.WOOL || b.getType() == Material.LADDER || b.getType() == Material.WOOD;
             if (mou && (c.poses.remove(cle(b)) || c.mode.cassables.contains(b.getType()))) b.setTypeIdAndData(0, (byte) 0, false);
         }

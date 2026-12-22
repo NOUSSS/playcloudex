@@ -77,7 +77,8 @@ public final class Pvp extends JavaPlugin implements Listener {
         Commandes c = new Commandes(this);
         for (String n : getDescription().getCommands().keySet()) { getCommand(n).setExecutor(c); getCommand(n).setTabCompleter(c); }
         getServer().getScheduler().runTaskTimer(this, this::chaqueTic, 1, 1);
-        getServer().getScheduler().runTask(this, garde::annoncer);
+        // Tout de suite, donc avant « Done » : l'appli ne regarde qu'à ce moment-là si la garde est en place.
+        garde.annoncer();
     }
 
     @Override

@@ -49,6 +49,8 @@ final class Duels {
         Defi d = recu(j, auteur);
         if (d == null) { Texte.dire(j, "§cCe défi n'est plus valable."); return; }
         recus.get(j.getUniqueId()).remove(auteur.getUniqueId());
+        // Rejoint depuis le défi : les mêmes joueurs seraient dans les deux camps.
+        if (d.groupes && pvp.groupes.de(j) != null && pvp.groupes.de(j) == pvp.groupes.de(auteur)) { Texte.dire(j, "§cVous êtes dans le même groupe : lance le combat depuis le groupe."); return; }
         List<Player> a = d.groupes ? pvp.groupes.equipe(auteur) : List.of(auteur), b = d.groupes ? pvp.groupes.equipe(j) : List.of(j);
         for (List<Player> l : List.of(a, b)) for (Player p : l) if (!pvp.libre(p)) { Texte.dire(j, "§c" + p.getName() + " n'est pas au lobby."); Texte.dire(auteur, "§c" + p.getName() + " n'est pas au lobby."); return; }
         if (pvp.lancer(d.mode, List.of(a, b), false, d.points) == null) { Texte.dire(j, "§cToutes les arènes sont prises."); Texte.dire(auteur, "§cToutes les arènes sont prises."); }

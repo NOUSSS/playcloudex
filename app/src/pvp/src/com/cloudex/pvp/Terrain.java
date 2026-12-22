@@ -21,6 +21,9 @@ final class Terrain {
 
     boolean dedans(Location l) { return Math.abs(x(l)) <= carte.borneX && Math.abs(z(l)) <= carte.borneZ && carte.dedans.test(x(l), z(l)); }
 
+    // Ce qui est remis à neuf après un combat : rien d'autre ne doit pouvoir se casser.
+    boolean remis(Location l) { return Math.abs(l.getBlockX() - ox) <= carte.zoneX && Math.abs(l.getBlockZ() - oz) <= carte.zoneZ; }
+
     boolean proche(Location l) { return Math.abs(x(l)) <= carte.borneX + 40 && Math.abs(z(l)) <= carte.borneZ + 40; }
 
     Location centre(double dy) { return new Location(monde, ox + .5, Chantier.SOL + dy, oz + .5); }

@@ -351,6 +351,8 @@ final class Combat {
         spectateurs.clear();
         pvp.enCours.remove(this);
         terrain.rendre();
+        // Une arène vient de se libérer : peut-être celle qu'attendaient des joueurs de la file.
+        Bukkit.getScheduler().runTask(pvp, pvp.attente::apparier);
     }
 
     // Un joueur s'en va (déconnexion ou /spawn).
