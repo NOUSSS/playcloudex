@@ -17,12 +17,12 @@ final class Rejouer {
     static final long DUREE = 30_000;
 
     static final class Offre {
-        final Mode mode; final int points; final boolean classe, chacun;
+        final Mode mode; final int points; final boolean classe, file, chacun;
         final List<List<UUID>> camps = new ArrayList<>();
         final Set<UUID> prets = new LinkedHashSet<>();
         long jusqua = Long.MAX_VALUE;    // compté depuis le retour au lobby
         boolean prevenus;                // plus d'arène : dit une seule fois
-        Offre(Combat c) { mode = c.mode; points = c.points; classe = c.classe; chacun = c.chacun; }
+        Offre(Combat c) { mode = c.mode; points = c.points; classe = c.classe; file = c.file; chacun = c.chacun; }
         List<UUID> tous() { return camps.stream().flatMap(List::stream).toList(); }
         String compte() { return prets.size() + "/" + tous().size(); }
     }
@@ -112,8 +112,10 @@ final class Rejouer {
 
     boolean lancer(Offre o) {
         List<List<Player>> camps = new ArrayList<>();
-        for (List<UUID> c : o.camps) { List<Player> l = joueurs(c.stream().filter(o.prets::contains).toList()); if (!l.isEmpty()) camps.add(l); }
-        if (pvp.lancer(o.mode, camps, o.classe, o.points) == null) return false;
+        for (List<UUID> e : o.camps) { List<Player> l = joueurs(e.stream().filter(o.prets::contains).toList()); if (!l.isEmpty()) camps.add(l); }
+        Combat c = pvp.lancer(o.mode, camps, o.classe, o.points);
+        if (c == null) return false;
+        c.file = o.file;
         // Le papier était en main : on repart avec la première case, comme depuis la file.
         for (List<Player> l : camps) for (Player j : l) j.getInventory().setHeldItemSlot(0);
         return true;
