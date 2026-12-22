@@ -881,7 +881,7 @@ namespace SurvieGifi
         }
 
         static readonly Regex ReponseConsole = new Regex(
-            "Gamerule |Incorrect argument for command|Unknown or incomplete command|a server operator|Nothing changed|" +
+            "Game ?rule |Unknown dimension|Incorrect argument for command|Unknown or incomplete command|a server operator|Nothing changed|" +
             "That player does not exist|to the whitelist|already whitelisted");
 
         // Règles de jeu, opérateurs et liste blanche passent par la console, Paper lancé. Ce qui
@@ -893,7 +893,7 @@ namespace SurvieGifi
                 ? Reglages.Operateurs.Concat(Reglages.Autorises).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
                 : new List<string>();
             var commandes = new List<string>();
-            foreach (var r in regles) commandes.Add("gamerule " + r[0] + " " + r[1]);
+            foreach (var r in regles) commandes.AddRange(ReglagesJeu.Regle(r[0], r[1]));
             foreach (var o in Reglages.Operateurs) commandes.Add("op " + o);
             foreach (var j in joueurs) commandes.Add("whitelist add " + j);
             if (commandes.Count == 0) return;
@@ -921,7 +921,7 @@ namespace SurvieGifi
             string tout;
             lock (verrou) tout = string.Join("\n", reponses);
             foreach (var r in regles)
-                if (!Regex.IsMatch(tout, "Gamerule " + r[0] + " is now set to"))
+                if (!Regex.IsMatch(tout, "Game ?rule " + r[0] + " is now set to"))
                     Remarques.Add("la règle « " + r[0] + " » n'a pas pris : règle-la en jeu avec /gamerule");
             foreach (var o in Reglages.Operateurs)
                 if (!Regex.IsMatch(tout, "Made " + o + " a server operator", RegexOptions.IgnoreCase))

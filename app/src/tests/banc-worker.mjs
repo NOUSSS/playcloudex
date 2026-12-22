@@ -81,6 +81,33 @@ verifie("souci de l'adresse gardé, borné (texte 120)", r.statut === 200 && r.j
   verifie("page publique : souci de l'adresse", p.statut === 200 && p.j.hebergeur && p.j.hebergeur.souci && p.j.hebergeur.souci.code === "port", p); }
 r = await appel("/signal", { methode: "POST", entetes: qui, corps: { jeton, etat: "enligne", joueurs: [] } });
 verifie("souci effacé au signal suivant", r.statut === 200 && !r.j.hebergeur.souci, r);
+
+// Réglages changés pendant qu'un autre PC héberge : la demande passe à l'hôte par son signal, une fois.
+const regler = (corps) => appel("/reglages", { methode: "POST", entetes: qui, corps });
+const signaler = (plus) => appel("/signal", { methode: "POST", entetes: qui, corps: { jeton, etat: "enligne", joueurs: [], ...plus } });
+r = await regler({ valeurs: { pvp: false } });
+verifie("réglages : hôte avec une appli d'avant, refusé", r.statut === 409 && r.j.raison === "ancien", r);
+const vifs = { valeurs: { pvp: true }, attente: {} };
+r = await signaler({ reglages: vifs });
+verifie("réglages du serveur en marche dans /etat", r.j.hebergeur.reglages.valeurs.pvp === true && !r.j.demandeReglages && !r.j.reglagesOuverts, r);
+await regler({ regarde: true });
+r = await regler({ pseudo: "B", valeurs: { pvp: false }, logo: "" });
+const demande = r.j.n;
+verifie("demande de réglages notée", r.statut === 200 && demande > 0, r);
+r = await regler({ valeurs: { pvp: true } });
+verifie("une seconde demande attend la réponse", r.statut === 409 && r.j.raison === "occupe", r);
+r = await signaler({ reglages: vifs });
+verifie("l'hôte reçoit la demande, et signale plus vite", r.j.reglagesOuverts === true && r.j.demandeReglages.n === demande && r.j.demandeReglages.valeurs.pvp === false && r.j.demandeReglages.logo === "", r);
+r = await appel("/reglages?n=" + demande, { entetes: qui });
+verifie("demande pas encore faite", r.statut === 200 && r.j.fait === null, r);
+r = await signaler({ reglages: vifs, reglagesFaits: { n: demande, erreur: null, redemarrage: ["verifComptes"] } });
+verifie("demande faite : plus redonnée à l'hôte", !r.j.demandeReglages, r);
+r = await appel("/reglages?n=" + demande, { entetes: qui });
+verifie("celui qui l'a faite sait ce qui attend un redémarrage", r.j.fait.erreur === null && r.j.fait.redemarrage[0] === "verifComptes", r);
+r = await regler({ valeurs: { pvp: true } });
+await regler({ annule: r.j.n });
+r = await signaler({ reglages: vifs });
+verifie("demande retirée : jamais donnée à l'hôte", !r.j.demandeReglages, r);
 r = await appel("/signal", { methode: "POST", entetes: qui, corps: { jeton: "faux" } });
 verifie("signal avec un faux jeton : perdu", r.statut === 409 && r.j.perdu, r);
 r = await appel("/liberer", { methode: "POST", entetes: qui, corps: { jeton } });
