@@ -1842,8 +1842,11 @@ namespace SurvieGifi
                 case "creer":
                     Creer(message);
                     break;
-                case "choisirMondePalworld":
-                    ChoisirMondePalworld();
+                case "choisirMonde":
+                    ChoisirMonde();
+                    break;
+                case "ouvrirServeur":
+                    OuvrirServeur(Json.Texte(message, "id"));
                     break;
                 case "conversionCoop":
                     if (conversionCoop != null) conversionCoop.Recevoir(message);
@@ -2170,10 +2173,12 @@ namespace SurvieGifi
         // Code d'accès tapé par le joueur : le Worker dit à quel serveur il correspond.
         // duLien : le code vient d'un lien cloudex://, que n'importe quelle page peut fabriquer ; le
         // serveur ne s'ajoute alors qu'après un oui du joueur (message « lienServeur »).
+        // Le même champ prend la phrase de compte : elle ramène tous les serveurs du compte.
         async void AjouterCode(string texte, bool duLien = false)
         {
             string code = (texte ?? "").Trim().ToUpperInvariant();
             if (code.Length == 0 || apercu) return;
+            if (!duLien && Compte.EstPhrase(texte)) { RetrouverServeurs(texte); return; }
             ReponseNuage r;
             try { r = await Task.Run(() => Nuage.Appeler("GET", "/serveur", null, null, null, 15000, code)); }
             catch (ServeurSupprimeException ex) { ResultatCode("« " + (ex.Nom ?? "Ce serveur") + " » a été supprimé par l'admin."); return; }
@@ -2211,9 +2216,52 @@ namespace SurvieGifi
             else EnvoyerEtat();
         }
 
-        void ResultatCode(string erreur)
+        // serveurs : combien une phrase de compte en a ramené (0 : ils étaient déjà tous là).
+        void ResultatCode(string erreur, int? serveurs = null)
         {
-            Poster(new Dictionary<string, object> { { "type", "codeResultat" }, { "ok", erreur == null }, { "erreur", erreur } });
+            Poster(new Dictionary<string, object> { { "type", "codeResultat" }, { "ok", erreur == null }, { "erreur", erreur }, { "serveurs", serveurs } });
+        }
+
+        async void RetrouverServeurs(string phrase)
+        {
+            if (Compte.Base == null) { ResultatCode("La phrase de compte ne marche pas avec cette installation de Cloudex : entre le code d'un serveur."); return; }
+            var r = await EntrerDansCompte(phrase);
+            if (!r.Ok) { ResultatCode(Json.Texte(r.Donnees, "erreur")); return; }
+            var bilan = await RamenerServeurs(r.Donnees);
+            ResultatCode(bilan.Item2, bilan.Item1);
+        }
+
+        // Serveurs du compte que ce PC n'a pas encore, par leurs codes. Rend combien sont revenus, et
+        // l'erreur s'il en manque.
+        async Task<Tuple<int, string>> RamenerServeurs(Dictionary<string, object> donnees)
+        {
+            var codes = Val.Liste(donnees, "codes").Select(c => c as string).Where(c => !string.IsNullOrEmpty(c)).ToList();
+            if (codes.Count == 0) return Tuple.Create(0, "Ce compte n'a encore aucun serveur.");
+            int revenus = 0, manques = 0;
+            foreach (var code in codes)
+            {
+                if (MesServeurs.Liste.Any(x => x.Code == code)) continue;
+                ReponseNuage r;
+                try { r = await Task.Run(() => Nuage.Appeler("GET", "/serveur", null, null, null, 15000, code)); }
+                catch (ServeurSupprimeException) { continue; }
+                catch (Exception) { manques++; continue; }
+                string id = Json.Texte(r.Donnees, "id");
+                if (!r.Ok || id == null) { manques++; continue; }
+                var s = new InfosServeur { Id = id, Code = code };
+                s.MajDepuis(r.Donnees);
+                bool affiche = actuel != null && actuel.Id == id;
+                MesServeurs.Ajouter(s);
+                revenus++;
+                if (affiche) { actuel = s; Connexion.Code = code; codeRefuse = false; NuageOk(); }
+            }
+            if (revenus > 0)
+            {
+                migration = false;
+                Journal("[Appli] Serveurs retrouvés avec la phrase de compte : " + revenus + ".");
+                if (actuel == null && PeutChanger()) ChoisirServeur(MesServeurs.Liste[0]);
+                else EnvoyerEtat();
+            }
+            return Tuple.Create(revenus, manques == 0 ? null : manques + (manques > 1 ? " serveurs n'ont pas pu revenir" : " serveur n'a pas pu revenir") + " : réessaie dans un moment.");
         }
 
         // ---------------------------------------------------------------- Mon compte (Compte.cs)
@@ -2256,7 +2304,11 @@ namespace SurvieGifi
         {
             string codes = SignatureCodes();
             var corps = CorpsCompte(phrase);
-            var r = await Task.Run(() => Compte.Appeler(phrase == null ? "creer" : "synchro", corps));
+            // Phrase connue mais plus aucun serveur au lancement (serveurs.json perdu) : « retrouver » garde ce
+            // que le compte avait, « synchro » l'effacerait avant que la phrase soit retapée.
+            string action = phrase == null ? "creer" : codes == "" && codesCompte == null ? "retrouver" : "synchro";
+            var r = await Task.Run(() => Compte.Appeler(action, corps));
+            if (r.Donnees != null) r.Donnees.Remove("codes");   // la page n'en a pas besoin
             if (r.Ok && phrase == null && moi.Phrase == null)
             {
                 moi.Phrase = Json.Texte(r.Donnees, "phrase");
@@ -2291,18 +2343,30 @@ namespace SurvieGifi
             PosterCompte((await RangerCompte()).Donnees);
         }
 
-        // « J'ai déjà une phrase » : cette appli passe dans ce compte et quitte l'ancien.
+        // « J'ai déjà une phrase » : cette appli passe dans ce compte, et ses serveurs arrivent ici.
         async void UtiliserPhrase(string texte)
         {
             if (apercu || Compte.Base == null || string.IsNullOrWhiteSpace(texte)) return;
-            string ancienne = moi.Phrase;
-            var corps = CorpsCompte(texte.Trim());
-            var r = await Task.Run(() => Compte.Appeler("synchro", corps));
+            var r = await EntrerDansCompte(texte);
             if (!r.Ok)
             {
                 Poster(new Dictionary<string, object> { { "type", "compte" }, { "erreurPhrase", Json.Texte(r.Donnees, "erreur") } });
                 return;
             }
+            await RamenerServeurs(r.Donnees);
+            r.Donnees.Remove("codes");   // la page n'en a pas besoin
+            r.Donnees["phraseChangee"] = true;
+            PosterCompte(r.Donnees);
+        }
+
+        // Cette appli passe dans le compte de cette phrase et quitte l'ancien. La réponse porte les
+        // codes de tous les serveurs du compte (« codes »).
+        async Task<ReponseNuage> EntrerDansCompte(string texte)
+        {
+            string ancienne = moi.Phrase;
+            var corps = CorpsCompte(texte.Trim());
+            var r = await Task.Run(() => Compte.Appeler("retrouver", corps));
+            if (!r.Ok) return r;
             moi.Phrase = Json.Texte(r.Donnees, "phrase");
             moi.Enregistrer();
             codesCompte = SignatureCodes();
@@ -2313,8 +2377,7 @@ namespace SurvieGifi
                 var quitter = new Dictionary<string, object> { { "phrase", ancienne }, { "appli", Compte.Appli(moi) } };
                 ThreadPool.QueueUserWorkItem(_ => Compte.Appeler("quitter", quitter));
             }
-            r.Donnees["phraseChangee"] = true;
-            PosterCompte(r.Donnees);
+            return r;
         }
 
         async void CouperAgent(string agent)
@@ -2329,6 +2392,34 @@ namespace SurvieGifi
 
         bool EstAdmin { get { return apercu || Admin.Cle != null; } }
 
+        // Serveurs du registre à la dernière ouverture du dialogue : ceux dont un monde de ce PC est déjà
+        // l'un, et leur code pour les ouvrir. Jamais donné tel quel à la page.
+        Dictionary<string, object> serveursRegistre = new Dictionary<string, object>();
+
+        // Un monde de ce PC qui est déjà un serveur : « deja » dit lequel.
+        Dictionary<string, object> AvecDeja(Dictionary<string, object> m)
+        {
+            string monde = Json.Texte(m, "monde"), origine = Json.Texte(m, "origine");
+            // Choisi à la main dans serveurs\<id> : c'est le monde de ce serveur, même sans empreinte.
+            string chemin = Json.Texte(m, "chemin") ?? "", racine = Chemins.Serveurs + Path.DirectorySeparatorChar;
+            string ici = chemin.StartsWith(racine, StringComparison.OrdinalIgnoreCase) ? chemin.Substring(racine.Length).Split(Path.DirectorySeparatorChar)[0] : null;
+            foreach (var x in serveursRegistre)
+            {
+                var s = x.Value as Dictionary<string, object>;
+                if (x.Key == ici || monde != null && Json.Texte(Json.Dico(s, "palworld"), "monde") == monde || origine != null && Json.Texte(s, "origine") == origine)
+                    m["deja"] = new Dictionary<string, object> { { "id", x.Key }, { "nom", Json.Texte(s, "nom") ?? x.Key } };
+            }
+            return m;
+        }
+
+        // « Ouvrir » : le serveur qu'est déjà ce monde, ajouté à la liste s'il n'y est pas.
+        void OuvrirServeur(string id)
+        {
+            var s = MesServeurs.Trouver(id ?? "");
+            if (s != null) { if ((actuel == null || actuel.Id != s.Id) && PeutChanger()) ChoisirServeur(s); return; }
+            if (EstAdmin) AjouterCode(Json.Texte(Json.Dico(serveursRegistre, id ?? ""), "code"));
+        }
+
         // Ce que propose le dialogue de création : les versions de Minecraft, les identifiants
         // déjà pris, et les adresses déjà données (playit gratuit n'en permet que deux). Les
         // versions à part (erreurVersions) : une partie de Sons of the Forest s'en passe.
@@ -2341,12 +2432,12 @@ namespace SurvieGifi
                 reponse["versions"] = new[] { "26.3", "26.2", "26.1.2", "1.21.11", "1.21.10" };
                 reponse["ids"] = MesServeurs.Liste.Select(s => s.Id).ToArray();
                 AjouterAdresses(reponse, RegistreApercu());
-                reponse["mondesPalworld"] = MondesPalworldApercu();
+                reponse["mondes"] = MondesApercu();
                 Poster(reponse);
                 return;
             }
             var versions = Task.Run(() => Paper.Versions());
-            var mondes = Task.Run(() => Palworld.MondesTrouves());
+            var mondes = Task.Run(() => Palworld.MondesTrouves().Concat(MondesSolo.Trouves()).OrderByDescending(m => (long)m["date"]).ToList());
             var registre = Task.Run(() => Nuage.Appeler("GET", "/admin/serveurs", null, null, Admin.Cle, 15000, ""));
             try
             {
@@ -2355,40 +2446,50 @@ namespace SurvieGifi
                 // Ceux d'un serveur supprimé restent pris (le Worker les refuse, -Restaurer peut le remettre).
                 var supprimes = Json.Dico(r.Donnees, "supprimes") ?? new Dictionary<string, object>();
                 reponse["ids"] = serveurs.Keys.Concat(supprimes.Keys).ToArray();
+                serveursRegistre = serveurs;
                 AjouterAdresses(reponse, r.Donnees);
             }
             catch (AccesRefuseException) { reponse["erreur"] = "la clé d'admin de ce PC est refusée par le cloud"; }
             catch (Exception ex) { reponse["erreur"] = ex.Message; }
             try { reponse["versions"] = (await versions).ToArray(); }
             catch (Exception ex) { reponse["erreurVersions"] = ex.Message; }
-            try { reponse["mondesPalworld"] = (await mondes).ToArray(); }
-            catch { reponse["mondesPalworld"] = new object[0]; }
+            Poster(reponse);
+            // À part : la recherche peut être longue (mondes moddés), le formulaire ne l'attend pas.
+            reponse = new Dictionary<string, object> { { "type", "mondesTrouves" } };
+            try { reponse["mondes"] = (await mondes).Select(AvecDeja).ToArray(); }
+            catch { reponse["mondes"] = new object[0]; }
             Poster(reponse);
         }
 
-        static object[] MondesPalworldApercu()
+        static object[] MondesApercu()
         {
             long maintenant = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds;
             return new object[]
             {
-                new Dictionary<string, object> { { "chemin", @"C:\Cloudex\app\palserver\Pal\Saved\SaveGames\0\3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5F" },
+                new Dictionary<string, object> { { "jeu", "minecraft" }, { "chemin", @"C:\Users\Moi\AppData\Roaming\.minecraft\saves\Survie solo" }, { "nom", "Survie solo" },
+                    { "version", "26.2" }, { "date", maintenant - 80000000L }, { "taille", 312000000L }, { "refus", null } },
+                new Dictionary<string, object> { { "jeu", "palworld" }, { "chemin", @"C:\Cloudex\app\palserver\Pal\Saved\SaveGames\0\3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5F" },
                     { "monde", "3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5F" }, { "date", maintenant - 3600000L }, { "taille", 2741310L }, { "joueurs", 2 }, { "coop", false } },
-                new Dictionary<string, object> { { "chemin", @"C:\Users\Moi\AppData\Local\Pal\Saved\SaveGames\76561190000000000\3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5E" },
+                new Dictionary<string, object> { { "jeu", "palworld" }, { "chemin", @"C:\Users\Moi\AppData\Local\Pal\Saved\SaveGames\76561190000000000\3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5E" },
                     { "monde", "3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5E" }, { "date", maintenant - 9000000000L }, { "taille", 1650000L }, { "joueurs", 2 }, { "coop", true }, { "steam", "76561190000000001" } }
             };
         }
 
-        // « Autre dossier… » à la création d'un monde Palworld : un dossier où il y a un Level.sav.
-        void ChoisirMondePalworld()
+        // « Autre dossier… » : un dossier de monde Minecraft (level.dat) ou Palworld (Level.sav).
+        void ChoisirMonde()
         {
             if (!EstAdmin) return;
-            var reponse = new Dictionary<string, object> { { "type", "mondePalworld" } };
-            using (var d = new FolderBrowserDialog { Description = "Dossier du monde Palworld (celui qui contient Level.sav)", ShowNewFolderButton = false })
+            var reponse = new Dictionary<string, object> { { "type", "mondeChoisi" } };
+            using (var d = new FolderBrowserDialog { Description = "Dossier du monde (celui qui contient level.dat, ou Level.sav pour Palworld)", ShowNewFolderButton = false })
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
-                var monde = Palworld.DecrireMonde(d.SelectedPath);
-                if (monde == null) reponse["erreur"] = "pas de Level.sav dans ce dossier";
-                else reponse["monde"] = monde;
+                try
+                {
+                    var monde = Palworld.DecrireMonde(d.SelectedPath) ?? MondesSolo.Decrire(d.SelectedPath);
+                    if (monde == null) reponse["erreur"] = "pas de monde Minecraft ni Palworld dans ce dossier";
+                    else reponse["monde"] = AvecDeja(monde);
+                }
+                catch (Exception ex) { reponse["erreur"] = ex.Message; }
             }
             Poster(reponse);
         }
@@ -2411,7 +2512,7 @@ namespace SurvieGifi
             {
                 Id = Json.Texte(m, "id"), Nom = (Json.Texte(m, "nom") ?? "").Trim(), Jeu = sotf ? "sotf" : pal ? "palworld" : null,
                 Version = Json.Texte(m, "version"), Tunnel = pal || !sotf && Json.Vrai(m, "tunnel"),
-                SourcePalworld = pal ? Json.Texte(m, "source") : null,
+                SourcePalworld = pal ? Json.Texte(m, "source") : null, SourceMinecraft = pal || sotf ? null : Json.Texte(m, "source"),
                 Reglages = ReglagesServeur.Depuis(Json.Dico(m, "reglages"))
             };
             if (pal || c.Tunnel && Json.Vrai(m, "relais")) c.Relais = true;
@@ -2439,9 +2540,10 @@ namespace SurvieGifi
             else if (c.Palworld) Journal("[Appli] Création du serveur « " + c.Nom + " » (Palworld, " + Instance.Adresse(c.Id) + ", "
                 + (c.SourcePalworld != null ? "monde importé de " + c.SourcePalworld : "nouveau monde") + ")…");
             else Journal("[Appli] Création du serveur « " + c.Nom + " » (Minecraft " + c.Version +
+                (c.SourceMinecraft != null ? ", monde importé de " + c.SourceMinecraft : "") +
                 (c.Tunnel ? ", " + Instance.Adresse(c.Id) : ", sans tunnel") +
                 (c.PrendreAdresseDe != null ? ", adresse reprise à « " + c.PrendreAdresseDe + " »" : "") +
-                (c.AdresseLibre ? ", adresse retirée reprise" : "") + (c.Relais ? ", par le relais" : "") + ")…");
+                (c.AdresseLibre ? ", adresse retirée reprise" : "") + ")…");
 
             Dictionary<string, object> d = null;
             string erreur = null;
@@ -2525,7 +2627,7 @@ namespace SurvieGifi
                 }
                 c.Etape("lancement", c.SourcePalworld != null ? "Copie du monde (l'original n'est pas touché)…" : "Premier lancement du serveur dédié (création du monde)…", 0, 0);
                 await Task.Delay(1500, c.Annulation);
-                c.Etape("enregistrement", "Enregistrement du serveur (il prend un emplacement du relais)…", 0, 0);
+                c.Etape("enregistrement", "Enregistrement du serveur…", 0, 0);
                 await Task.Delay(1500, c.Annulation);
                 c.Code = "ABCD-EFGH-JKMN";
                 c.SurRelais = true;
@@ -2644,7 +2746,7 @@ namespace SurvieGifi
             adresseEnCours = true;
             annulAdresse = new CancellationTokenSource();
             var jetonAdresse = annulAdresse.Token;
-            Journal("[Appli] " + (relais ? "« " + s.Nom + " » prend un emplacement du relais…" : de != null ? "L'adresse de « " + de + " » passe à « " + s.Nom + " »…"
+            Journal("[Appli] " + (relais ? "« " + s.Nom + " » reçoit son adresse…" : de != null ? "L'adresse de « " + de + " » passe à « " + s.Nom + " »…"
                 : libre ? "« " + s.Nom + " » reprend une adresse retirée…" : "Nouvelle adresse pour « " + s.Nom + " »…"));
             string erreur = null;
             bool annule = false;

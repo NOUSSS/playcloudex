@@ -451,7 +451,7 @@ namespace SurvieGifi
             string nom = Path.GetFileName(dossier.TrimEnd('\\', '/'));
             return new Dictionary<string, object>
             {
-                { "chemin", dossier }, { "monde", MondeValide.IsMatch(nom) ? nom : null },
+                { "jeu", "palworld" }, { "chemin", dossier }, { "monde", MondeValide.IsMatch(nom) ? nom : null },
                 { "date", (long)(File.GetLastWriteTimeUtc(level) - new DateTime(1970, 1, 1)).TotalMilliseconds },
                 { "taille", new FileInfo(level).Length }, { "joueurs", fichiers.Count(f => !Path.GetFileName(f).Contains("_dps")) },
                 { "coop", EstCoop(dossier) }, { "steam", CompteSteam(dossier) }

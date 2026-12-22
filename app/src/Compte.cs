@@ -2,7 +2,8 @@
 // Un agent IA (Claude, ChatGPT, Cursor…) relié par cette phrase lit, sans rien y changer, les
 // serveurs de toutes les applis du compte. L'appli crée la phrase à la première ouverture de
 // Mon compte, la garde dans app\moi.json (jamais affichée ailleurs que dans Mon compte) et y range
-// d'elle-même les codes de ses serveurs (synchro au lancement et à chaque serveur ajouté).
+// d'elle-même les codes de ses serveurs (synchro au lancement et à chaque serveur ajouté). Sur un PC
+// réinstallé, la phrase tapée à la place d'un code ramène tous les serveurs du compte.
 
 using System;
 using System.Collections.Generic;
@@ -11,6 +12,7 @@ using System.Linq;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace SurvieGifi
 {
@@ -41,6 +43,12 @@ namespace SurvieGifi
         public static object[] Codes()
         {
             return MesServeurs.Liste.Where(s => !string.IsNullOrEmpty(s.Code)).Select(s => (object)s.Code).Distinct().ToArray();
+        }
+
+        // Une phrase de compte (4 mots, jamais de chiffre) plutôt qu'un code d'accès (3 groupes de 4).
+        public static bool EstPhrase(string texte)
+        {
+            return !(texte ?? "").Any(char.IsDigit) && Regex.Matches(texte ?? "", @"\p{L}+").Count == 4;
         }
 
         // POST /compte/<action> : la réponse JSON, quel que soit son code (Code 0 : cloud injoignable,

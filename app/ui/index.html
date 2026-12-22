@@ -151,6 +151,7 @@
   .accueil-corps .logo { width: 41px; height: 56px; }
   .accueil-corps p { color: var(--texte-2); }
   .accueil-corps form { width: 100%; display: flex; gap: 8px; }
+  .accueil-corps form .champ { height: 40px; min-width: 0; }
   .accueil-corps .bouton { height: 40px; }
   .accueil-corps .aide { margin-top: -8px; }
 
@@ -522,17 +523,29 @@
   #creaForm { display: flex; flex-direction: column; gap: 16px; }
   #creaForm.jeu-sotf .crea-mc, #creaForm:not(.jeu-sotf) .crea-sotf,
   #creaForm.jeu-palworld .crea-mc, #creaForm:not(.jeu-palworld) .crea-pal, #creaForm.jeu-sotf .crea-net { display: none !important; }
-  .mondes { display: flex; flex-direction: column; gap: 6px; }
-  .mondes label { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 12px;
-    border: 2px solid var(--filet); border-radius: var(--r); cursor: pointer; }
-  .mondes label:hover { background: var(--survol); }
-  .mondes label.actif { border-color: var(--cle); }
-  .mondes label.bloque { cursor: default; opacity: .6; }
-  .mondes label.bloque:hover { background: none; }
-  .mondes input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
-  .mondes b { font-weight: 600; }
-  .mondes .quand { font-size: var(--t1); font-weight: 500; color: var(--texte-2); text-align: right; }
-  .mondes small { grid-column: 1 / -1; font-size: var(--t1); line-height: 16px; font-weight: 500; color: var(--texte-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Monde importé : nom, version et adresse suffisent, le reste vient du monde. */
+  #creaForm.importe .neuf, #creaForm.importe .choix-jeu, #creaForm.importe .intro { display: none !important; }
+  .monde-importe { display: flex; align-items: center; gap: 12px; padding: 12px; border: 2px solid var(--filet); border-radius: var(--r); }
+  .logo-monde { width: 28px; height: 28px; flex: none; }
+  .monde-importe div, .mondes-pc li > div { flex: 1; min-width: 0; }
+  .monde-importe span, .mondes-pc span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .monde-importe small, .mondes-pc small { display: block; font-size: var(--t1); line-height: 16px; color: var(--texte-2); }
+
+  /* ---------- le bouton + : rejoindre, importer un monde de ce PC, créer ---------- */
+  #ajout .dialog { width: min(560px, 100%); display: flex; flex-direction: column; gap: 20px; }
+  #ajout h3 { margin: 0; }
+  #ajout h4 { margin: 0 0 8px; font-size: 14px; line-height: 20px; font-weight: 600; }
+  #formAjout { display: flex; gap: 8px; }
+  #formAjout .champ { flex: 1; min-width: 0; }
+  #formAjout .bouton { height: auto; }
+  #aideAjout:empty { display: none; }
+  #aideAjout { margin-top: 8px; }
+  .mondes-pc { max-height: 304px; overflow-y: auto; margin-bottom: 8px; border-top: 2px solid var(--filet); list-style: none; }
+  .mondes-pc li { display: flex; align-items: center; gap: 12px; height: 60px; border-bottom: 2px solid var(--filet); }
+  .autre-monde { display: flex; align-items: center; gap: 12px; }
+  .mondes-pc li.vide { color: var(--texte-2); }
+  .mondes-pc .attente { height: 12px; width: 60%; border-radius: 3px; background: var(--survol); }
+
   .choix-jeu { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .choix-jeu label { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 0 12px; align-items: center; padding: 12px;
     border: 1px solid var(--filet); border-radius: var(--r); cursor: pointer; transition: background-color .12s, border-color .12s; }
@@ -823,10 +836,10 @@
       </g>
     </svg>
     <h1 class="dymo">Cloudex</h1>
-    <p>Entre le code d’accès que t’a donné l’admin du serveur. Tu pourras en ajouter d’autres ensuite.</p>
+    <p>Entre ta phrase de compte pour retrouver tous tes serveurs, ou le code d’un serveur pour le rejoindre.</p>
     <form id="formCode" autocomplete="off">
-      <input class="champ code" id="champCode" maxlength="20" spellcheck="false" placeholder="XXXX-XXXX-XXXX" aria-label="Code d’accès">
-      <button class="bouton principal" id="btnRejoindre">Rejoindre</button>
+      <input class="champ" id="champCode" maxlength="200" spellcheck="false" placeholder="Tes 4 mots ou un code" aria-label="Phrase de compte ou code d’accès">
+      <button class="bouton principal" id="btnRejoindre">Continuer</button>
     </form>
     <p class="aide" id="aideCode"></p>
   </div>
@@ -1138,10 +1151,31 @@
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="boxTitre" tabindex="-1"></div>
 </div>
 
+<div class="modal" id="ajout" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="ajoutTitre">
+    <h3 id="ajoutTitre">Ajouter un serveur</h3>
+    <div>
+      <h4>Rejoindre</h4>
+      <form id="formAjout" autocomplete="off">
+        <input class="champ" id="champAjout" maxlength="200" spellcheck="false" placeholder="Code du serveur, ou ta phrase de 4 mots" aria-label="Code du serveur ou phrase de compte">
+        <button class="bouton" id="btnAjout">Rejoindre</button>
+      </form>
+      <p class="aide" id="aideAjout"></p>
+    </div>
+    <div id="ajoutMondes">
+      <h4>Importer un monde de ce PC</h4>
+      <ul class="mondes-pc" id="listeMondes"></ul>
+      <div class="autre-monde"><button type="button" class="bouton petit" id="btnAutreMonde">Autre dossier…</button><span class="aide err" id="aideMondes"></span></div>
+    </div>
+    <div class="row"><button type="button" class="bouton" id="btnFermerAjout">Fermer</button><button type="button" class="bouton principal" id="btnNeuf">Créer un serveur neuf</button></div>
+  </div>
+</div>
+
 <div class="modal" id="creation" hidden>
   <div class="dialog large" role="dialog" aria-modal="true" aria-labelledby="creaTitre">
     <h3 id="creaTitre">Créer un serveur</h3>
     <form id="creaForm" autocomplete="off">
+      <div class="monde-importe" id="mondeImporte" hidden></div>
       <div class="choix-jeu" role="radiogroup" aria-label="Jeu">
         <label data-jeu="minecraft"><input type="radio" name="creaJeu" value="minecraft" checked><img class="vignette" src="jeux/minecraft.png" alt=""><b>Minecraft</b><span>Serveur Paper, lancé par l’appli</span></label>
         <label data-jeu="sotf"><input type="radio" name="creaJeu" value="sotf"><img class="vignette" src="jeux/sotf.png" alt=""><b>Sons of the Forest</b><span>Partie hébergée depuis le jeu</span></label>
@@ -1165,17 +1199,11 @@
           </div>
         </div>
       </section>
-      <section class="groupe crea-pal">
-        <h4>Monde</h4>
-        <div class="mondes" id="creaMondes" role="radiogroup" aria-label="Monde"></div>
-        <div class="row gauche"><button type="button" class="bouton petit" id="creaAutreMonde">Autre dossier…</button></div>
-        <p class="note">Un monde existant est copié : l’original n’est jamais touché, et chacun garde sa carte découverte.</p>
-      </section>
       <section class="groupe crea-sotf">
         <h4>La partie</h4>
         <p class="note intro">Elle est vide pour l’instant : le premier qui l’héberge (« Héberger chez moi ») y met la plus récente des parties multijoueur de son jeu. Il doit donc l’avoir créée en hôte dans Sons of the Forest (Multijoueur, puis Héberger) et sauvegardée au moins une fois. Ensuite, elle voyage comme un monde : chacun l’héberge à son tour, avec son personnage.</p>
       </section>
-      <section class="groupe crea-mc">
+      <section class="groupe crea-mc neuf">
         <h4>Monde</h4>
         <div class="grille">
           <label class="champ-form">Type de monde<select class="champ" id="creaTypeMonde">
@@ -1186,7 +1214,7 @@
           <label class="coche plein"><input type="checkbox" id="creaStructures" checked> Villages, temples et autres structures</label>
         </div>
       </section>
-      <section class="groupe crea-mc">
+      <section class="groupe crea-mc neuf">
         <h4>Partie</h4>
         <div class="grille">
           <label class="champ-form">Mode de jeu<select class="champ" id="creaMode">
@@ -1207,7 +1235,7 @@
           <label class="coche"><input type="checkbox" id="creaInventaire"> Garder son inventaire à la mort</label>
         </div>
       </section>
-      <section class="groupe crea-mc">
+      <section class="groupe crea-mc neuf">
         <h4>Joueurs</h4>
         <div class="grille">
           <label class="champ-form">Joueurs en même temps (max.)<input class="champ" id="creaJoueursMax" type="number" min="1" max="200" value="20"></label>
@@ -1219,7 +1247,7 @@
           </label>
         </div>
       </section>
-      <details class="groupe crea-mc">
+      <details class="groupe crea-mc neuf">
         <summary>Réglages avancés</summary>
         <div class="corps">
           <div class="grille">
@@ -1238,8 +1266,8 @@
         </div>
       </details>
       <p class="aide" id="creaAide"></p>
-      <p class="note crea-pal">Le serveur dédié officiel (gratuit, 5 Go) s’installe tout seul sur le PC de chaque hôte.</p>
-      <p class="note crea-mc">Plugins installés : Geyser et Floodgate (joueurs Bedrock), ViaVersion et ViaBackwards (autres versions de Java). Créer le serveur vaut acceptation du <button type="button" class="lien" id="creaCluf">CLUF de Minecraft</button>.</p>
+      <p class="note crea-net"><span id="noteImporte" hidden>Le monde est copié, l’original reste intact. </span><span class="crea-pal">Le serveur dédié officiel (gratuit, 5 Go) s’installe tout seul chez chaque hôte.</span>
+        <span class="crea-mc">Plugins installés : Geyser et Floodgate (joueurs Bedrock), ViaVersion et ViaBackwards (autres versions de Java). Créer le serveur vaut acceptation du <button type="button" class="lien" id="creaCluf">CLUF de Minecraft</button>.</span></p>
       <div class="row"><button type="button" class="bouton" id="creaAnnuler">Annuler</button><button class="bouton principal" id="creaValider" disabled>Créer le serveur</button></div>
     </form>
     <div id="creaSuivi" hidden>
@@ -1751,8 +1779,7 @@
     };
     ouvrirModal({ titre: titre || "Ajouter un serveur", texte: texte || "Entre le code d’accès que t’a donné l’admin du serveur.",
       champ: { placeholder: "XXXX-XXXX-XXXX", aide: "", max: 20, code: true },
-      boutons: (etat.admin && !titre ? [{ texte: "Créer un serveur", action: () => { attenteCode = null; ouvrirCreation(); } }] : [])
-        .concat([{ texte: "Annuler", action: () => { attenteCode = null; } }, { texte: "Ajouter", style: "vert", action: valider }]), garde: true });
+      boutons: [{ texte: "Annuler", action: () => { attenteCode = null; } }, { texte: "Ajouter", style: "vert", action: valider }], garde: true });
     $("modalChamp").onkeydown = (ev) => { if (ev.key === "Enter") valider(); };
   }
 
@@ -1762,7 +1789,14 @@
     if (ou === "modal") {
       if (m.ok) { fermerModal(); toast("Serveur ajouté"); }
       else { charger($("modalBoutons").lastElementChild, false); $("modalAide").textContent = m.erreur; $("modalAide").className = "aide err"; }
+    } else if (ou === "ajout") {
+      charger($("btnAjout"), false);
+      if (m.ok) {
+        couche("ajout", false);
+        toast(m.serveurs == null ? "Serveur ajouté" : m.serveurs === 0 ? "Tes serveurs sont déjà tous là" : m.serveurs + (m.serveurs > 1 ? " serveurs sont revenus" : " serveur est revenu"));
+      } else aideAjout(m.erreur, true);
     } else if (ou === "accueil") {
+      if (m.ok && m.serveurs > 0) toast(m.serveurs > 1 ? "Tes " + m.serveurs + " serveurs sont revenus" : "Ton serveur est revenu");
       charger($("btnRejoindre"), false);
       erreurCode = m.ok ? null : m.erreur;
       aideAccueil(erreurCode || "", !m.ok);
@@ -2746,17 +2780,17 @@
   // inerte (ni Tab ni Entrée n'y arrivent), et le focus revient d'où il était parti à la fermeture.
   const retours = {};   // couche → ce qui avait le focus à son ouverture
   function majCouches() {
-    const fenetre = !$("modal").hidden || !$("creation").hidden || !$("fenAdresse").hidden || !$("fenBox").hidden;
+    const fenetre = !$("modal").hidden || !$("creation").hidden || !$("fenAdresse").hidden || !$("fenBox").hidden || !$("ajout").hidden;
     $("feuille").inert = fenetre;
     $("cadre").inert = $("accueil").inert = fenetre || !$("feuille").hidden;
   }
   function couche(id, ouverte) {
     const el = $(id), etait = !el.hidden;
     if (ouverte && !etait) {
-      // « Créer un serveur » s'ouvre depuis la fenêtre « Ajouter un serveur », qui se ferme
+      // La création s'ouvre depuis la fenêtre « Ajouter un serveur », qui se ferme
       // aussitôt : on reviendra là d'où celle-ci était partie.
       const actif = document.activeElement;
-      retours[id] = id === "creation" && actif && actif.closest("#modal") ? retours.modal : actif;
+      retours[id] = id === "creation" && actif && actif.closest("#ajout") ? retours.ajout : actif;
     }
     el.hidden = !ouverte;
     majCouches();
@@ -2913,6 +2947,7 @@
     ["lancement", "Premier lancement (création du monde)"],
     ["enregistrement", "Enregistrement dans le cloud"]
   ];
+  let infosMondes = null;  // mondes de ce PC (dernière recherche)
   let infosCrea = null;    // versions, adresses déjà prises, serveurs avec tunnel (envoyés par l'appli)
   let idModifie = false;   // adresse tapée à la main : elle ne suit plus le nom
   let crea = null;         // création lancée : étape, texte, progression, lien playit, fin ou erreur
@@ -2923,10 +2958,19 @@
   const slug = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
     .replace(/[^a-z0-9]+/g, "-").replace(/^-+/, "").slice(0, 32).replace(/-+$/, "");
 
-  function ouvrirCreation() {
+  // m : monde de ce PC à importer (rien : serveur neuf).
+  function ouvrirCreation(m) {
     if (crea && !crea.fin && !crea.erreur) { couche("creation", true); return; }
     // Après un échec ou une annulation, le formulaire garde ce qui avait été choisi.
-    if (formulaireNeuf || (crea && crea.fin)) reinitialiserCrea();
+    if (formulaireNeuf || m || mondeImporte || (crea && crea.fin)) reinitialiserCrea();
+    if (m) {
+      mondeImporte = m;
+      document.querySelector('input[name="creaJeu"][value="' + m.jeu + '"]').checked = true;
+      $("creaNom").value = (m.nom || "").slice(0, 40);
+      $("creaId").value = slug(m.nom);
+      $("mondeImporte").replaceChildren(...carteMonde(m, detailMonde(m)));
+      majJeu();
+    }
     montrerFormulaire("");
     couche("creation", true);
     $("creaNom").focus();
@@ -2943,6 +2987,7 @@
     creaMonstres: true, creaNether: true, creaPhantoms: true, creaCommandes: false, creaVol: false
   };
   function reinitialiserCrea() {
+    mondeImporte = null;
     for (const [id, v] of Object.entries(DEFAUTS)) {
       if (typeof v === "boolean") $(id).checked = v;
       else $(id).value = v;
@@ -2967,44 +3012,88 @@
     for (const l of document.querySelectorAll(".choix-jeu label")) l.classList.toggle("actif", l.querySelector("input").checked);
     $("creaNom").placeholder = sotf ? "La forêt" : pal ? "Palworld" : "Survie 2";
     $("creaId").placeholder = sotf ? "foret" : pal ? "palworld" : "survie2";
-    $("creaValider").textContent = pal ? "Créer le monde" : "Créer le serveur";
-    majMondes();
+    $("creaValider").textContent = mondeImporte ? "Importer" : pal ? "Créer le monde" : "Créer le serveur";
+    $("creaForm").classList.toggle("importe", !!mondeImporte);
+    $("mondeImporte").hidden = $("noteImporte").hidden = !mondeImporte;
   }
 
-  // Palworld : mondes trouvés sur ce PC (serveur dédié de l'appli, parties du jeu) et « Autre
-  // dossier… ». Une partie en coop est convertie (coop.js) : il lui faut le compte Steam de son hôte.
-  let mondeChoisi = "", mondesAutres = [];
-  const importable = (m) => !m.coop || !!m.steam;
-  const octets = (n) => n >= 1048576 ? (n / 1048576).toFixed(1).replace(".", ",") + " Mo" : Math.max(1, Math.round(n / 1024)) + " Ko";
-  function majMondes() {
-    const zone = $("creaMondes");
-    if (!zone) return;
-    const trouves = mondesAutres.concat((infosCrea && infosCrea.mondesPalworld) || []);
-    const vus = new Set(), mondes = trouves.filter((m) => !vus.has(m.chemin) && vus.add(m.chemin));
-    if (mondeChoisi && !mondes.some((m) => m.chemin === mondeChoisi && importable(m))) mondeChoisi = "";
-    const cle = JSON.stringify([mondes, mondeChoisi, !!infosCrea]);
-    if (zone.dataset.cle === cle) return;
+  // Monde de ce PC à importer (fenêtre du +), ou null : serveur neuf. Il apporte son jeu, son nom, sa
+  // version, son mode et ses règles ; le formulaire ne demande que le nom, l'adresse et la version.
+  let mondeImporte = null;
+  const octets = (n) => n >= 1073741824 ? (n / 1073741824).toFixed(1).replace(".", ",") + " Go" : n >= 1048576 ? (n / 1048576).toFixed(1).replace(".", ",") + " Mo" : Math.max(1, Math.round(n / 1024)) + " Ko";
+  const nomMonde = (m) => m.nom || (m.coop ? "Partie en coop" : "Monde Palworld");
+  // Pourquoi un monde ne s'importe pas (null : il s'importe). Une partie Palworld en coop est convertie
+  // (coop.js) : il lui faut le compte Steam de son hôte.
+  const refusMonde = (m) => m.refus || (m.coop && !m.steam ? "Choisis-la dans son dossier d’origine, SaveGames\\<compte Steam>" : null);
+  const detailMonde = (m) => (m.jeu === "palworld" ? (m.coop && m.nom ? "Partie en coop · " : "") + (m.joueurs ? m.joueurs + " joueur" + (m.joueurs > 1 ? "s" : "") : "aucun joueur") : "Minecraft " + m.version)
+    + " · " + octets(m.taille) + " · " + quand(m.date).replace(/ à .*/, "");
+  function carteMonde(m, texte) {
+    const d = document.createElement("div");
+    d.append(elt("span", "", nomMonde(m)), elt("small", "", texte));
+    d.firstChild.title = m.chemin;
+    const img = logoJeu(m.jeu);
+    img.className = "logo-monde";
+    return [img, d];
+  }
+  function comparerVersions(a, b) {
+    const x = a.split(".").map(Number), y = b.split(".").map(Number);
+    for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+    return 0;
+  }
+
+  // Le bouton + : un code ou la phrase de compte, les mondes de ce PC (admin) et un serveur neuf.
+  let mondesAutres = [];
+  function ouvrirAjout() {
+    if (crea && !crea.fin && !crea.erreur) { couche("creation", true); return; }
+    $("champAjout").value = "";
+    aideAjout("", false);
+    aideMondes("");
+    $("ajoutMondes").hidden = $("btnNeuf").hidden = !etat.admin;
+    if (etat.admin) { afficherMondes(); envoyer({ action: "infosCreation" }); }
+    couche("ajout", true);
+    $("champAjout").focus();
+  }
+  function aideAjout(texte, erreur) {
+    $("aideAjout").textContent = texte;
+    $("aideAjout").className = erreur ? "aide err" : "aide";
+  }
+  const aideMondes = (texte) => { $("aideMondes").textContent = texte ? majuscule(texte) + "." : ""; };
+  // Un monde choisi à la main que la recherche trouve aussi : sa version la plus fraîche (« deja »).
+  function recevoirMondes(mondes) {
+    infosMondes = mondes;
+    mondesAutres = mondesAutres.filter((x) => !mondes.some((m) => m.chemin === x.chemin));
+    afficherMondes();
+  }
+  function afficherMondes() {
+    const zone = $("listeMondes"), vus = new Set();
+    // Pas encore cherchés : trois lignes d'attente, à la taille des vraies.
+    if (!infosMondes) {
+      zone.innerHTML = '<li><span class="attente"></span></li>'.repeat(3);
+      return;
+    }
+    const mondes = mondesAutres.concat(infosMondes).filter((m) => !vus.has(m.chemin) && vus.add(m.chemin));
+    const cle = JSON.stringify([mondes, etat.peutChanger]);
+    if (zone.dataset.cle === cle && zone.children.length) return;
     zone.dataset.cle = cle;
     zone.textContent = "";
-    const ligne = (valeur, titre, quand, detail, bloque) => {
-      const l = document.createElement("label");
-      l.className = (valeur === mondeChoisi ? "actif" : "") + (bloque ? " bloque" : "");
-      const r = document.createElement("input");
-      r.type = "radio"; r.name = "creaMonde"; r.value = valeur; r.checked = valeur === mondeChoisi; r.disabled = !!bloque;
-      r.addEventListener("change", () => { mondeChoisi = valeur; majMondes(); verifierCrea(); });
-      l.append(r, elt("b", "", titre), elt("span", "quand", quand || ""), elt("small", "", detail));
-      zone.append(l);
-    };
-    ligne("", "Nouveau monde", "", "Créé au premier lancement du serveur dédié");
+    if (!mondes.length) zone.append(elt("li", "vide", "Aucun monde Minecraft ni Palworld trouvé."));
     for (const m of mondes) {
-      const id = m.monde ? m.monde.slice(0, 8) + "…" : "sans identifiant";
-      const qui = m.joueurs ? m.joueurs + " joueur" + (m.joueurs > 1 ? "s" : "") : "aucun joueur";
-      ligne(m.chemin, "Monde " + id + " · " + qui, majuscule(quand(m.date)),
-        !m.coop ? m.chemin + " · " + octets(m.taille)
-          : m.steam ? "Partie en coop · " + octets(m.taille) + " · chacun garde son personnage, l’hôte aussi"
-          : "Partie en coop : choisis-la dans son dossier d’origine, SaveGames\\<compte Steam>", !importable(m));
+      const li = document.createElement("li"), refus = refusMonde(m);
+      li.append(...carteMonde(m, m.deja ? "Déjà ton serveur « " + m.deja.nom + " »" : refus || detailMonde(m)));
+      if (m.deja || !refus) {
+        const b = elt("button", "bouton petit", m.deja ? "Ouvrir" : "Importer");
+        b.type = "button";
+        b.setAttribute("aria-label", (m.deja ? "Ouvrir " + m.deja.nom : "Importer " + nomMonde(m)));
+        b.disabled = !!m.deja && !etat.peutChanger;
+        b.addEventListener("click", () => {
+          if (m.deja) envoyer({ action: "ouvrirServeur", id: m.deja.id });
+          else ouvrirCreation(m);
+          couche("ajout", false);
+        });
+        li.append(b);
+      }
+      zone.append(li);
     }
-    if (!infosCrea) zone.append(elt("p", "note", "Recherche des mondes de ce PC…"));
   }
 
   // Hardcore impose la difficulté « difficile » ; la liste des joueurs autorisés ne sert qu'avec la liste blanche.
@@ -3058,7 +3147,7 @@
   function montrerFormulaire(message) {
     crea = null;
     suiviAffiche = null;
-    $("creaTitre").textContent = "Créer un serveur";
+    $("creaTitre").textContent = mondeImporte ? "Importer un monde" : "Créer un serveur";
     $("creaForm").hidden = false;
     $("creaSuivi").hidden = true;
     infosCrea = null;
@@ -3075,12 +3164,15 @@
 
   function majVersions() {
     const sel = $("creaVersion");
-    const versions = (infosCrea && infosCrea.versions) || [];
+    // Un monde ne revient pas à une version plus ancienne : la sienne d'abord, puis les suivantes.
+    const importe = mondeImporte && mondeImporte.jeu === "minecraft" ? mondeImporte.version : null;
+    const versions = ((infosCrea && infosCrea.versions) || []).filter((v) => !importe || comparerVersions(v, importe) >= 0);
     const avant = sel.value;
     sel.textContent = "";
     if (!versions.length) sel.append(new Option(infosCrea ? "Aucune version trouvée" : "Chargement…", ""));
     for (const v of versions) sel.append(new Option(v === versions[0] ? v + " (la plus récente)" : v, v));
     if (versions.includes(avant)) sel.value = avant;
+    else if (importe && versions.length) sel.value = versions[versions.length - 1];
     sel.disabled = !versions.length;
     verifierCrea();
   }
@@ -3091,12 +3183,9 @@
   // tient le DNS peuvent bouger (pas Survie Lagon).
   function majReprise(tunnel) {
     const i = infosCrea;
-    // Un emplacement libre du relais (VPS) passe avant tout : ni playit.gg ni adresse à reprendre.
+    // Un port libre passe avant tout, ni playit.gg ni adresse à reprendre : rien à choisir, donc rien à dire.
     if (tunnel && i && !i.erreur && i.relais > 0) {
-      $("blocReprise").hidden = false;
-      $("blocReprise").classList.add("libre");
-      $("champDe").hidden = true;
-      $("repriseTexte").textContent = "Il prend un emplacement du relais : rien à valider sur playit.gg (" + i.relais + " libre" + (i.relais > 1 ? "s" : "") + ").";
+      $("blocReprise").hidden = true;
       return { plein: false, relais: true };
     }
     const libres = (tunnel && i && !i.erreur && i.libres) || [];
@@ -3148,7 +3237,8 @@
     else if (id.length < 2 || !ID_VALIDE.test(id)) erreur = (sotf ? "Identifiant" : "Adresse") + " : 2 à 32 lettres minuscules, chiffres ou tirets (pas de tiret au début ni à la fin).";
     else if (RESERVES.includes(id)) erreur = "« " + id + " » est réservé : choisis " + (sotf ? "un autre identifiant." : "une autre adresse.");
     else if (infosCrea && (infosCrea.ids || []).includes(id)) erreur = "Un serveur a déjà " + champ + " « " + id + " ».";
-    else if (pal && infosCrea && infosCrea.relais === 0) erreur = "Plus aucun emplacement libre sur le relais : un monde Palworld en a besoin.";
+    else if (pal && infosCrea && infosCrea.relais === 0) erreur = "Plus aucune adresse libre : un monde Palworld en a besoin.";
+    else if (mondeImporte && !pal && infosCrea && !$("creaVersion").value) erreur = "Paper n’existe pas encore pour Minecraft " + mondeImporte.version + " : réessaie plus tard.";
     else if (!sotf && !pal) erreur = erreurReglages();
     if (erreur === null && reprise.plein && !reprise.choix)
       erreur = reprise.cessibles ? "Choisis le serveur dont l’adresse passe à celui-ci, ou décoche « Joignable par internet »."
@@ -3169,8 +3259,8 @@
     let message;
     if (jeuCrea() === "palworld") {
       // Toujours sur le relais : le serveur dédié s'installe, le monde est copié (ou créé), puis enregistré.
-      message = { action: "creer", jeu: "palworld", nom: $("creaNom").value.trim(), id: $("creaId").value.trim(), source: mondeChoisi || null };
-      crea = { jeu: "palworld", nom: message.nom, importe: !!mondeChoisi, relais: true, tunnel: true, etape: "verif", texte: "", fait: 0, total: 0 };
+      message = { action: "creer", jeu: "palworld", nom: $("creaNom").value.trim(), id: $("creaId").value.trim(), source: mondeImporte ? mondeImporte.chemin : null };
+      crea = { jeu: "palworld", nom: message.nom, importe: !!mondeImporte, relais: true, tunnel: true, etape: "verif", texte: "", fait: 0, total: 0 };
     } else if (jeuCrea() === "sotf") {
       // Rien qu'un enregistrement auprès du cloud : la partie arrive au premier hébergement.
       message = { action: "creer", jeu: "sotf", nom: $("creaNom").value.trim(), id: $("creaId").value.trim() };
@@ -3182,8 +3272,8 @@
       c.libre = !!reprise.libre;
       c.de = reprise.plein ? $("creaDe").value || null : null;
       const donneur = c.de && (infosCrea.adresses || []).find((a) => a.id === c.de);
-      crea = { tunnel: c.tunnel, de: donneur ? donneur.nom : null, libre: c.libre, relais: c.relais, nom: c.nom, etape: "verif", texte: "", fait: 0, total: 0 };
-      message = Object.assign({ action: "creer", reglages: reglagesCrea() }, c);
+      crea = { tunnel: c.tunnel, de: donneur ? donneur.nom : null, libre: c.libre, relais: c.relais, nom: c.nom, importe: !!mondeImporte, etape: "verif", texte: "", fait: 0, total: 0 };
+      message = Object.assign({ action: "creer", reglages: reglagesCrea(), source: mondeImporte ? mondeImporte.chemin : null }, c);
     }
     $("creaTitre").textContent = "Création de « " + crea.nom + " »";
     $("creaForm").hidden = true;
@@ -3225,6 +3315,7 @@
     if (m.etape) Object.assign(crea, { etape: m.etape, texte: m.texte, fait: m.fait || 0, total: m.total || 0 });
     if (m.lien) crea.lien = m.lien;
     if (m.erreur) crea.erreur = m.erreur;
+    if (m.fini && mondeImporte) mondesAutres = mondesAutres.filter((x) => x.chemin !== mondeImporte.chemin);
     if (m.fini) Object.assign(crea, { fin: true, code: m.code, adresse: m.adresse, site: m.site, remarques: m.remarques || [] });
     afficherSuivi();
   }
@@ -3234,7 +3325,8 @@
     const etapes = sotf ? ETAPES.filter(([cle]) => cle === "enregistrement")
       : pal ? [["verif", "Vérification du nom et de l’adresse"], ["telechargement", "Installation du serveur dédié Palworld"],
         ["lancement", crea.importe ? "Copie du monde" : "Premier lancement (création du monde)"], ["enregistrement", "Enregistrement dans le cloud"]]
-      : ETAPES.filter(([cle]) => cle !== "playit" || (crea.tunnel && !crea.de && !crea.libre && !crea.relais));
+      : ETAPES.filter(([cle]) => cle !== "playit" || (crea.tunnel && !crea.de && !crea.libre && !crea.relais))
+        .map((x) => (x[0] === "lancement" && crea.importe ? ["lancement", "Copie du monde"] : x));
     const i = etapes.findIndex(([cle]) => cle === crea.etape);
     // La liste n'est refaite qu'au changement d'étape : la progression se met à jour en place.
     const cle = [crea.etape, !!crea.lien, crea.erreur, crea.fin].join("|");
@@ -3330,7 +3422,7 @@
     prog.querySelector(".barre i").style.width = indet ? "" : Math.min(100, 100 * crea.fait / crea.total) + "%";
   }
 
-  $("btnCreer").addEventListener("click", ouvrirCreation);
+  $("btnCreer").addEventListener("click", () => ouvrirCreation());
   $("creaForm").addEventListener("submit", lancerCreation);
   $("creaAnnuler").addEventListener("click", fermerCreation);
   $("btnPageServeur").addEventListener("click", (ev) => { if (ev.currentTarget.dataset.url) envoyer({ action: "lien", url: ev.currentTarget.dataset.url }); });
@@ -3344,7 +3436,6 @@
     verifierCrea();
   });
   $("creaTunnel").addEventListener("change", verifierCrea);
-  $("creaAutreMonde").addEventListener("click", () => envoyer({ action: "choisirMondePalworld" }));
   for (const r of document.querySelectorAll('input[name="creaJeu"]')) {
     r.addEventListener("change", () => { majJeu(); verifierCrea(); });
     // Le bouton radio est invisible : sa case montre où est le clavier.
@@ -3383,7 +3474,7 @@
     if (m.erreur) { ouvrirModal({ titre, texte: "Impossible de lire les adresses : " + m.erreur, boutons: [{ texte: "Fermer", action: () => { adresse = null; } }] }); return; }
     const sienne = "Son adresse sera " + m.pour + ".";
     if (m.relais > 0) {
-      ouvrirModal({ titre, texte: sienne + " Il prend un emplacement du relais : rien à valider sur playit.gg.",
+      ouvrirModal({ titre, texte: sienne,
         boutons: [annuler, { texte: "Lui donner l’adresse", style: "vert", action: () => donnerAdresse(null, false, true) }] });
       return;
     }
@@ -3417,7 +3508,7 @@
   function donnerAdresse(a, libre, relais) {
     adresse = "encours";
     adresseDe = a;
-    ouvrirModal({ titre: titreAdresse(), texte: relais ? "Réservation d’un emplacement du relais…" : a ? "L’adresse de « " + a.nom + " » passe à ce serveur…" : libre ? "Reprise de l’adresse retirée…" : "Connexion à playit.gg…",
+    ouvrirModal({ titre: titreAdresse(), texte: relais ? "Réservation de l’adresse…" : a ? "L’adresse de « " + a.nom + " » passe à ce serveur…" : libre ? "Reprise de l’adresse retirée…" : "Connexion à playit.gg…",
       boutons: [{ texte: "Annuler", action: () => { envoyer({ action: "annulerAdresse" }); return false; } }], echap: false });
     envoyer({ action: "donnerAdresse", de: a ? a.id : null, libre: !!libre, relais: !!relais });
     return false;   // la fenêtre reste ouverte : elle suit l'appli
@@ -3522,7 +3613,7 @@
     const sotf = estSotf(etat);
     ouvrirModal({ titre: titreSuppression(), texte: "Il disparaîtra de la liste de tous ceux qui ont son code, et ce code ne marchera plus. "
       + (sotf ? "Sa partie reste gardée" : "Son monde reste gardé") + " dans le cloud : on peut le remettre plus tard (serveurs.ps1 -Restaurer)"
-      + (etat.serveur.relais ? ", et son emplacement du relais se libère pour un autre serveur."
+      + (etat.serveur.relais ? ", et son adresse se libère pour un autre serveur."
         : etat.serveur.tunnel ? ", et son adresse playit est mise de côté pour un autre serveur." : "."),
       boutons: [{ texte: "Annuler", action: () => {} }, { texte: "Supprimer", style: "danger", action: supprimerServeur }] });
   }
@@ -4585,12 +4676,32 @@
   });
   $("btnLancerJeu").addEventListener("click", () => { envoyer({ action: "lancerJeu" }); toast("Lancement de Sons of the Forest…"); });
   $("btnPseudo").addEventListener("click", () => envoyer({ action: "changerPseudo" }));
-  $("btnAjouter").addEventListener("click", () => modalCode());
+  // 4 mots sans chiffre : la phrase de compte ; sinon, le code d'un serveur (comme Compte.EstPhrase).
+  const estPhrase = (v) => !/\d/.test(v) && (v.match(/\p{L}+/gu) || []).length === 4;
+  const AIDE_CODE = "Il faut les 4 mots de ta phrase, ou un code comme ABCD-EFGH-JKMN.";
+  // Plusieurs mots sans chiffre, pas tous de 4 lettres comme les groupes d'un code : phrase mal recopiée.
+  const phraseIncomplete = (v) => { const m = v.match(/\p{L}+/gu) || []; return !/\d/.test(v) && m.length > 1 && m.some((x) => x.length !== 4); };
+  const codeOuPhrase = (v) => estPhrase(v) || (!phraseIncomplete(v) && normaliserCode(v).length >= 8 && normaliserCode(v).length <= 20);
+  $("btnAjouter").addEventListener("click", ouvrirAjout);
+  function fermerAjout() { if (attenteCode === "ajout") attenteCode = null; charger($("btnAjout"), false); couche("ajout", false); }
+  $("btnFermerAjout").addEventListener("click", fermerAjout);
+  $("btnNeuf").addEventListener("click", () => { ouvrirCreation(); couche("ajout", false); });
+  $("btnAutreMonde").addEventListener("click", () => envoyer({ action: "choisirMonde" }));
+  $("formAjout").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const v = $("champAjout").value.trim();
+    if (attenteCode) return;
+    if (!codeOuPhrase(v)) { aideAjout(AIDE_CODE, true); return; }
+    attenteCode = "ajout";
+    aideAjout("", false);
+    charger($("btnAjout"), true);
+    envoyer({ action: "code", texte: v });
+  });
   $("formCode").addEventListener("submit", (ev) => {
     ev.preventDefault();
     const v = $("champCode").value.trim();
-    if (normaliserCode(v).length < 8) {
-      erreurCode = "Un code d’accès a 12 caractères, comme ABCD-EFGH-JKMN.";
+    if (!codeOuPhrase(v)) {
+      erreurCode = AIDE_CODE;
       aideAccueil(erreurCode, true);
       return;
     }
@@ -4641,6 +4752,7 @@
     else if (!$("fenAdresse").hidden) couche("fenAdresse", false);
     else if (!$("fenBox").hidden) { if (etat.box && etat.box.etat === "bloque") envoyer({ action: "boxAnnuler" }); }
     else if (!$("creation").hidden) fermerCreation();
+    else if (!$("ajout").hidden) fermerAjout();
     else if (!$("feuille").hidden) choisirOnglet("serveur");
   });
 
@@ -4663,16 +4775,15 @@
       else if (m.type === "reglages") { reglages = m; majReglages(etat); }
       else if (m.type === "reglagesChanges") reglagesChanges(m);
       else if (m.type === "onglet") choisirOnglet(m.nom);   // --apercu-joueurs
-      else if (m.type === "infosCreation") { infosCrea = m; majVersions(); majMondes(); }
-      else if (m.type === "mondePalworld") {
-        // « Autre dossier… » : le monde choisi rejoint la liste, et il est coché s'il s'importe.
-        if (m.erreur) { $("creaAide").textContent = "Ce dossier ne convient pas : " + m.erreur + "."; $("creaAide").className = "aide err"; }
-        else if (m.monde) {
-          mondesAutres = [m.monde].concat(mondesAutres.filter((x) => x.chemin !== m.monde.chemin));
-          if (importable(m.monde)) mondeChoisi = m.monde.chemin;
-          majMondes();
-          verifierCrea();
-        }
+      else if (m.type === "infosCreation") { infosCrea = m; majVersions(); if (m.mondes) recevoirMondes(m.mondes); }
+      else if (m.type === "mondesTrouves") recevoirMondes(m.mondes);
+      else if (m.type === "mondeChoisi") {
+        // « Autre dossier… » : le monde choisi passe en tête de la liste.
+        if (m.erreur) { aideMondes(m.erreur); return; }
+        mondesAutres = [m.monde].concat(mondesAutres.filter((x) => x.chemin !== m.monde.chemin));
+        aideMondes("");
+        afficherMondes();
+        $("listeMondes").scrollTop = 0;
       }
       else if (m.type === "creation") majCreation(m);
       else if (m.type === "convertirCoop") convertirCoop(m);

@@ -1191,6 +1191,17 @@ async function routesAdmin(req, env, url) {
       // Pas de playit pour Palworld : seulement le relais.
       if (corps.playit || corps.prendreAdresseDe !== undefined || corps.adresseLibre) return json({ erreur: "palworld-relais" }, 400);
     }
+    // Monde Minecraft importé : l'empreinte que l'appli en a tirée, pour le reconnaître.
+    if (corps.origine !== undefined) {
+      if (typeof corps.origine !== "string" || !/^[0-9a-f]{32}$/.test(corps.origine)) return json({ erreur: "origine" }, 400);
+      s.origine = corps.origine;
+    }
+    // Le même monde ne s'enregistre pas deux fois : il est déjà ce serveur-là.
+    if (corps.nouveau) {
+      const deja = Object.entries(registre.serveurs).find(([, x]) => (s.origine && x.origine === s.origine)
+        || (s.palworld && x.palworld && x.palworld.monde === s.palworld.monde));
+      if (deja) return json({ erreur: "monde-pris", id: deja[0], nom: deja[1].nom }, 409);
+    }
     if (corps.adresses && typeof corps.adresses === "object") s.adresses = corps.adresses;
     if (corps.playit !== undefined) {
       const cle = corps.playit ? String(corps.playit) : null;

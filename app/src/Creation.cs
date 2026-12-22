@@ -401,6 +401,8 @@ namespace SurvieGifi
         public string Jeu;                                     // « sotf » : partie de Sons of the Forest ; « palworld » ; sinon Minecraft
         public string SourcePalworld;                          // Palworld : dossier d'un monde à importer (null : monde neuf)
         public string MondePalworld;                           // … son identifiant, une fois choisi
+        public string SourceMinecraft;                         // Minecraft : dossier d'une survie à importer (null : monde neuf), voir Mondes.cs
+        string origine;                                        // … son empreinte, gardée au registre : le même monde n'est pas importé deux fois
         public bool Tunnel;
         public string PrendreAdresseDe;                        // serveur dont l'adresse passe à celui-ci (null : nouvel agent)
         public bool AdresseLibre;                              // reprend une adresse retirée par l'admin (registre.adressesLibres)
@@ -435,7 +437,14 @@ namespace SurvieGifi
             if (Sotf) return EnregistrerSotf();
             if (Palworld) return CreerPalworld();
 
-            Etape("verif", "Vérification du nom et de l'adresse…", 0, 0);
+            Etape("verif", SourceMinecraft != null ? "Vérification du monde et de l'adresse…" : "Vérification du nom et de l'adresse…", 0, 0);
+            if (SourceMinecraft != null)
+            {
+                var monde = MondesSolo.Verifier(SourceMinecraft, Version, Annulation);
+                SourceMinecraft = Json.Texte(monde, "chemin");
+                origine = Json.Texte(monde, "origine");
+                MondesSolo.Regler(SourceMinecraft, Reglages);
+            }
             var corps = Corps();
             corps["essai"] = true;
             Verifier(Nuage.Appeler("POST", "/admin/serveur", corps, null, Admin.Cle, 30000, ""));
@@ -450,6 +459,8 @@ namespace SurvieGifi
             {
                 Telecharger(temp);
                 Preparer(temp);
+                if (SourceMinecraft != null)
+                    MondesSolo.Copier(SourceMinecraft, temp, (fait, total) => Etape("lancement", "Copie du monde (l'original n'est pas touché)…", fait, total), Annulation);
                 PremierLancement(temp);
                 ReglerGeyser(temp, null);
             }
@@ -460,10 +471,9 @@ namespace SurvieGifi
                 throw;
             }
 
-            Etape("enregistrement", Relais && Tunnel ? "Enregistrement du serveur (il prend un emplacement du relais)…"
-                : PrendreAdresseDe != null && Tunnel
+            Etape("enregistrement", PrendreAdresseDe != null && Tunnel && !Relais
                 ? "Enregistrement du serveur (l'adresse de « " + PrendreAdresseDe + " » passe à celui-ci)…"
-                : AdresseLibre && Tunnel ? "Enregistrement du serveur (il reprend une adresse retirée)…" : "Enregistrement du serveur…", 0, 0);
+                : AdresseLibre && Tunnel && !Relais ? "Enregistrement du serveur (il reprend une adresse retirée)…" : "Enregistrement du serveur…", 0, 0);
             corps = Corps();
             if (clePlayit != null) corps["playit"] = clePlayit;
             foreach (var vieux in new[] { "logs", "crash-reports" })
@@ -481,7 +491,7 @@ namespace SurvieGifi
             // Un Worker d'avant les adresses retirées ignore adresseLibre : le serveur est alors sans adresse.
             SurRelais = Tunnel && Relais && !string.IsNullOrEmpty(Json.Texte(r.Donnees, "relais"));
             if (Tunnel && Relais && string.IsNullOrEmpty(Json.Texte(r.Donnees, "relais")))
-                Remarques.Add("le cloud ne lui a pas donné d'emplacement du relais (Worker pas à jour ?) : il est créé sans adresse, « Lui donner une adresse » le rattrapera");
+                Remarques.Add("le cloud ne lui a pas donné d'adresse (Worker pas à jour ?) : « Lui donner une adresse » le rattrapera");
             if (Tunnel && AdresseLibre && string.IsNullOrEmpty(Json.Texte(r.Donnees, "playit")))
                 Remarques.Add("le cloud ne lui a pas donné l'adresse retirée (Worker pas à jour ?) : il est créé sans adresse, « Lui donner une adresse » le rattrapera");
             return r.Donnees;
@@ -597,7 +607,7 @@ namespace SurvieGifi
                 throw;
             }
 
-            Etape("enregistrement", "Enregistrement du serveur (il prend un emplacement du relais)…", 0, 0);
+            Etape("enregistrement", "Enregistrement du serveur…", 0, 0);
             try { Directory.Delete(Path.Combine(temp, "backup"), true); }
             catch { }
             ReponseNuage r = null;
@@ -608,7 +618,7 @@ namespace SurvieGifi
             });
             Code = Json.Texte(r.Donnees, "code");
             SurRelais = !string.IsNullOrEmpty(Json.Texte(r.Donnees, "relais"));
-            if (!SurRelais) Remarques.Add("le cloud ne lui a pas donné d'emplacement du relais : on ne pourra pas le rejoindre tant qu'il n'en a pas");
+            if (!SurRelais) Remarques.Add("le cloud ne lui a pas donné d'adresse : on ne pourra pas le rejoindre tant qu'il n'en a pas");
             return r.Donnees;
         }
 
@@ -633,6 +643,7 @@ namespace SurvieGifi
                 corps["jeu"] = "palworld";
                 corps["palworld"] = new Dictionary<string, object> { { "monde", MondePalworld } };
             }
+            if (origine != null) corps["origine"] = origine;
             if (Tunnel) corps["dns"] = Id;
             if (Tunnel && Relais) corps["relais"] = "libre";
             else if (Tunnel && PrendreAdresseDe != null) corps["prendreAdresseDe"] = PrendreAdresseDe;
@@ -652,13 +663,14 @@ namespace SurvieGifi
                 case "dns-manuel": throw new Exception("l'adresse de " + donneur + " est réglée à la main : elle ne peut ni être retirée ni passer à un autre serveur");
                 case "sans-adresse": throw new Exception(donneur + " n'a plus d'adresse");
                 case "deja-adresse": throw new Exception("ce serveur a déjà une adresse");
-                case "relais-plein": throw new Exception("plus aucun emplacement libre sur le relais : rouvre la fenêtre pour voir ce qui reste");
+                case "relais-plein": throw new Exception("plus aucune adresse libre : rouvre la fenêtre pour voir ce qui reste");
                 case "pas-de-libre": throw new Exception("plus aucune adresse retirée à reprendre : rouvre la fenêtre pour voir ce qui reste");
                 case "libre-perimee": throw new Exception("l'adresse retirée de « " + Json.Texte(r.Donnees, "nom") + " » n'existe plus chez playit (agent supprimé sur playit.gg ?) : elle n'est plus proposée, rouvre la fenêtre");
                 case "route": throw new Exception("le Worker du cloud n'est pas à jour : redéploie-le (worker\\deployer.ps1)");
                 case "absent": throw new Exception("le serveur " + donneur + " n'existe plus");
                 case "donneur": throw new Exception("serveur à couper invalide");
                 case "synchro": throw new Exception("l'adresse de " + donneur + " n'a pas pu être retirée du DNS : " + Json.Texte(r.Donnees, "detail"));
+                case "monde-pris": throw new Exception("ce monde est déjà ton serveur « " + Json.Texte(r.Donnees, "nom") + " »");
                 case "existe": throw new Exception("un serveur porte déjà cette adresse");
                 case "dns-pris": throw new Exception(Json.Texte(r.Donnees, "nom") + " est déjà utilisé : choisis une autre adresse");
                 case "sous-domaine": throw new Exception("cette adresse est réservée ou invalide");
@@ -667,7 +679,7 @@ namespace SurvieGifi
                 case "nom": throw new Exception("il faut un nom au serveur");
                 case "jeu": throw new Exception("le Worker du cloud ne connaît pas ce jeu : redéploie-le (worker\\deployer.ps1)");
                 case "monde": throw new Exception("identifiant du monde Palworld invalide");
-                case "palworld-relais": throw new Exception("un monde Palworld passe seulement par le relais, sans playit");
+                case "palworld-relais": throw new Exception("un monde Palworld ne prend pas d'adresse playit");
                 case "admin": throw new Exception("la clé d'admin de ce PC est refusée");
                 default: throw new Exception("le cloud refuse : " + (erreur ?? r.Code.ToString()));
             }
@@ -793,7 +805,8 @@ namespace SurvieGifi
         // démarre pas échoue ici, avant d'être enregistré, plutôt que chez un joueur.
         void PremierLancement(string temp)
         {
-            Etape("lancement", "Premier lancement de Paper (création du monde)…", 0, 0);
+            bool importe = SourceMinecraft != null;
+            Etape("lancement", importe ? "Paper ouvre le monde…" : "Premier lancement de Paper (création du monde)…", 0, 0);
             var infos = new ProcessStartInfo(Chemins.Java,
                 "-Xms1G -Xmx2G -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -Dterminal.jline=false -Dterminal.ansi=false -jar server.jar --nogui")
             {
@@ -832,10 +845,12 @@ namespace SurvieGifi
                 // Ligne vide : absorbe un éventuel BOM, sinon « stop » ne serait pas reconnu.
                 try { entree.WriteLine(); }
                 catch { }
-                var limite = DateTime.Now.AddMinutes(5);
+                // Un monde importé peut être à convertir : Paper attend déjà 30 s avant de s'y mettre.
+                var limite = DateTime.Now.AddMinutes(importe ? 30 : 5);
                 while (!pret.IsSet && !p.HasExited && DateTime.Now < limite && !Annulation.IsCancellationRequested) pret.Wait(500);
                 bool ok = pret.IsSet;
-                if (ok && !p.HasExited && !Annulation.IsCancellationRequested) AppliquerReglages(entree, reponses, dernieres);
+                // Les règles de jeu d'un monde importé sont les siennes.
+                if (ok && !importe && !p.HasExited && !Annulation.IsCancellationRequested) AppliquerReglages(entree, reponses, dernieres);
                 if (!p.HasExited)
                 {
                     try { entree.WriteLine("stop"); }

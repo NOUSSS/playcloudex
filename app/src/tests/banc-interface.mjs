@@ -206,7 +206,7 @@ try {
     const focus = (page) => page.evaluate(() => {
       const a = document.activeElement;
       if (!a || a === document.body) return "page";
-      const c = a.closest("#modal, #creation, #feuille, #cadre, #accueil");
+      const c = a.closest("#modal, #creation, #ajout, #feuille, #cadre, #accueil");
       return (c ? c.id : "?") + ":" + (a.id || a.textContent.trim().slice(0, 20) || a.className);
     });
     // Tab plusieurs fois : la liste des couches traversées.
@@ -252,13 +252,89 @@ try {
     page = await ouvrir("?s=test");
     await page.focus("#btnAjouter");
     await page.keyboard.press("Enter");
-    await page.locator("#modalBoutons button", { hasText: "Créer un serveur" }).click();
+    verifier("clavier : « Ajouter un serveur » ouverte, l'écran dessous est inerte", await inerte(page, "cadre"));
+    couches = await tabuler(page, 20);
+    verifier("clavier : Tab ne sort pas de « Ajouter un serveur »", couches.join() === "ajout", couches.join(", "));
+    await page.click("#btnNeuf");
     await page.waitForSelector("#creation:not([hidden])");
     verifier("clavier : « Créer un serveur » ouverte, l'écran dessous est inerte", await inerte(page, "cadre"));
     couches = await tabuler(page, 40);
     verifier("clavier : Tab ne sort pas de « Créer un serveur »", couches.join() === "creation", couches.join(", "));
     await page.keyboard.press("Escape");
     verifier("clavier : « Créer un serveur » fermée, le focus revient sur le bouton « + »", (await focus(page)) === "cadre:btnAjouter", await focus(page));
+    await page.close();
+  }
+
+  // ---- « + » : importer un monde de ce PC, ouvrir celui qui est déjà un serveur, phrase de compte ----
+  {
+    const envois = (page) => page.evaluate(() => {
+      window.envoisBanc = []; const pont = window.chrome.webview, avant = pont.postMessage.bind(pont);
+      pont.postMessage = (m) => { window.envoisBanc.push(m); avant(m); };
+    });
+    const dernier = (page, action) => page.evaluate((a) => window.envoisBanc.filter((m) => m.action === a).pop() || null, action);
+    let page = await ouvrir("?s=test");
+    await envois(page);
+    await page.click("#btnAjouter");
+    const importer = (nom) => page.getByRole("button", { name: "Importer " + nom }).click();
+    await page.getByRole("button", { name: "Importer Château" }).waitFor();
+    // Choisi à la main, puis devenu un serveur : la recherche suivante le dit.
+    const choisi = { jeu: "minecraft", chemin: "D:\\Mondes\\Ferme", nom: "Ferme", version: "1.21.10", taille: 1e6, date: 1.7e12, refus: null };
+    const poster = (m) => page.evaluate((x) => window.hoteFactice.poster(x), m);
+    await poster({ type: "mondeChoisi", monde: choisi });
+    const avant = await page.getByRole("button", { name: "Importer Ferme" }).count();
+    await poster({ type: "mondesTrouves", mondes: [{ jeu: "minecraft", chemin: "C:\\saves\\Chateau", nom: "Château", version: "1.21.10", taille: 96e6, date: 1.7e12, refus: null }, { ...choisi, deja: { id: "ferme", nom: "Ma ferme" } }] });
+    verifier("import : un monde choisi à la main puis importé devient « Ouvrir »", avant === 1 && (await page.getByRole("button", { name: "Importer Ferme" }).count()) === 0
+      && (await page.getByRole("button", { name: "Ouvrir Ma ferme" }).count()) === 1);
+    verifier("import : un monde moddé ne propose pas de bouton", (await page.getByRole("button", { name: /Usine/ }).count()) === 0);
+    await importer("Château");
+    const versions = await page.locator("#creaVersion option").evaluateAll((o) => o.map((x) => x.value));
+    verifier("import Minecraft : jamais une version plus vieille que le monde (1.21.10)", versions.length > 0 && !versions.some((v) => /^1\.21(\.\d)?$|^1\.(1\d|20)/.test(v)), versions.join(", "));
+    await page.click("#creaValider");
+    let m = await dernier(page, "creer");
+    verifier("import Minecraft : la création part avec le dossier du monde", m && m.jeu !== "palworld" && /Chateau$/.test(m.source || "") && m.nom === "Château", JSON.stringify(m));
+    await page.close();
+
+    page = await ouvrir("?s=test");
+    await envois(page);
+    await page.click("#btnAjouter");
+    await page.getByRole("button", { name: "Importer Partie en coop" }).click();
+    await page.fill("#creaNom", "Ile");
+    await page.click("#creaValider");
+    m = await dernier(page, "creer");
+    verifier("import Palworld : la création part avec la partie en coop", m && m.jeu === "palworld" && /3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5D$/.test(m.source || ""), JSON.stringify(m));
+    await page.close();
+
+    // Un monde importé ne reste pas accroché à une création neuve ouverte ensuite.
+    page = await ouvrir("?s=test");
+    await envois(page);
+    await page.click("#btnAjouter");
+    await page.getByRole("button", { name: "Importer Château" }).click();
+    await page.keyboard.press("Escape");
+    await page.click("#btnAjouter");
+    await page.click("#btnNeuf");
+    await page.fill("#creaNom", "Neuf");
+    await page.click("#creaValider");
+    m = await dernier(page, "creer");
+    verifier("création neuve après un import abandonné : aucun monde repris", m && !m.source, JSON.stringify(m));
+    await page.close();
+
+    page = await ouvrir("?s=test");
+    await page.click("#btnAjouter");
+    await page.getByRole("button", { name: "Ouvrir Palworld" }).click();
+    await page.waitForFunction(() => document.title.includes("Palworld"));
+    verifier("monde déjà enregistré : « Ouvrir » mène à son serveur", await page.locator("#ajout").isHidden());
+    await page.close();
+
+    page = await navigateur.newPage({ viewport: { width: 1000, height: 820 } });
+    await page.goto("http://localhost:" + port + "/?vide");
+    await page.waitForSelector("#accueil:not([hidden])");
+    await page.fill("#champCode", "lampe tigre");
+    await page.click("#btnRejoindre");
+    verifier("accueil : une phrase incomplète est refusée sur place", (await page.innerText("#aideCode")).length > 0);
+    await page.fill("#champCode", "Lampe tigre océan, biscuit");
+    await page.click("#btnRejoindre");
+    await page.waitForFunction(() => document.getElementById("accueil").hidden, null, { timeout: 5000 }).catch(() => {});
+    verifier("accueil : la phrase de compte ramène les serveurs", await page.locator("#accueil").isHidden());
     await page.close();
   }
 

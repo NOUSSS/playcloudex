@@ -34,6 +34,10 @@ code qui le porte ; l'usage par l'admin dans `LISEZ-MOI-admin.txt`.
 - Plugin maison `plugin/` (repères en jeu) : après un changement de ses sources, `construire.sh`
   (JDK 25, Maven) refait `plugin/Cloudex.jar`, gardé dans le dépôt et mis dans l'exe. Le code du
   serveur lui arrive par l'environnement de Java, jamais écrit dans le monde.
+- Importer une survie (`Mondes.cs`) la copie en `world/`, l'original n'est jamais touché ; Paper la
+  convertit seul au 1er lancement (30 s d'attente en 26.x, d'où 30 min au plus). Version du serveur
+  jamais sous celle du monde. La marque « fabric » ne dit pas si le monde a des blocs de mods : on lit
+  les tronçons. `origine` au registre reconnaît un monde déjà importé.
 - La pré-génération (Chunky) ne tourne que serveur vide et s'arrête dès qu'un joueur arrive, qu'un
   envoi commence ou qu'une main passe.
 

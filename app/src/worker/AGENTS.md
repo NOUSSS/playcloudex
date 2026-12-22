@@ -38,4 +38,5 @@
 - Jamais servis aux agents : coffre de l'Ender, codes, IP, clés (Geyser, playit), `player_history.db`,
   valeurs secrètes de `server.properties` (liste dans `mcp-outils.js`). Un code changé par l'admin
   coupe l'accès des comptes à ce serveur.
+- `/compte/retrouver` est la seule réponse qui rend des codes : à l'appli, contre la phrase.
 - Se déploie après `survie-gifi` (il en lit les liaisons) ; banc : `app/src/tests/banc-mcp.mjs`.

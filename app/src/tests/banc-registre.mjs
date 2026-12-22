@@ -111,6 +111,19 @@ const sur = Object.keys(reg.serveurs).filter((i) => reg.serveurs[i].relais === "
 verifie("même emplacement du relais pris des deux côtés : un seul l'a, l'autre répond 409 conflit",
   [e.statut, f.statut].sort().join(",") === "200,409" && [e, f].some((x) => x.j && x.j.erreur === "conflit") && sur.length === 1, [e, f, sur]);
 
+// Un monde déjà enregistré ne devient pas un second serveur : Minecraft par son empreinte, Palworld par son dossier.
+const creer = (corps) => appel("/admin/serveur", { methode: "POST", entetes: admin, corps: { nouveau: true, ...corps } });
+const origine = "ab".repeat(16), mondePal = "3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5D";
+r = await creer({ id: "imp1", nom: "Survie", origine });
+verifie("monde Minecraft importé : créé", r.statut === 200 && registre().serveurs.imp1.origine === origine, r);
+r = await creer({ id: "imp2", nom: "Survie 2", origine });
+verifie("le même monde Minecraft une 2e fois : 409 avec le serveur qui l'a", r.statut === 409 && r.j.erreur === "monde-pris" && r.j.id === "imp1" && !registre().serveurs.imp2, r);
+r = await creer({ id: "pal1", nom: "Ile", jeu: "palworld", palworld: { monde: mondePal } });
+const palBis = await creer({ id: "pal2", nom: "Ile 2", jeu: "palworld", palworld: { monde: mondePal } });
+verifie("le même monde Palworld une 2e fois : 409 aussi", r.statut === 200 && palBis.statut === 409 && palBis.j.id === "pal1", [r, palBis]);
+r = await appel("/admin/serveur", { methode: "POST", entetes: admin, corps: { id: "imp1", nom: "Survie bis" } });
+verifie("le serveur importé se renomme et garde son empreinte", r.statut === 200 && registre().serveurs.imp1.origine === origine, r);
+
 // ---------------------------------------------------------------- ménage
 const sha = (c) => c.repeat(64);
 const h1 = sha("1"), h2 = sha("2"), h3 = sha("3");

@@ -31,7 +31,7 @@
     creatif: { hebergeur: { pseudo: "lucas889", etat: "enligne" }, joueurs: ["lucas889", "Tom"], depuis: maintenant() - 25 * 60000 },
   };
   if (params.has("jeux")) autres.pal = { hebergeur: { pseudo: "Tom", etat: "enligne" }, joueurs: ["Tom", "Léa"], depuis: maintenant() - 40 * 60000 };
-  const vide = params.has("vide");
+  let vide = params.has("vide");
   // ?direct=actif|parefeu|upnp|coupee : connexion directe chez l'hôte (parefeu : « Héberger » ouvre
   // la fenêtre d'étapes).
   let etapeDirect = null;
@@ -310,19 +310,45 @@
       ], () => { joueurs = []; envoyerEtat(); });
     },
     commande(m) { journal("> " + m.texte); },
-    // Dialogue « Créer un serveur » : comme --apercu (versions, emplacements du relais, mondes Palworld de ce PC).
+    // Dialogue « Créer un serveur » : comme --apercu (versions, emplacements du relais, mondes de ce PC). ?sans-monde : aucun.
     infosCreation() {
       poster({ type: "infosCreation", versions: ["26.3", "26.2", "26.1.2", "1.21.11"], ids: serveurs.map((x) => x.id).filter((x) => x !== "palworld"),
         relais: 6, libres: [], adresses: [], tunnels: 2, max: 2,
-        mondesPalworld: [
-          { chemin: "C:\\dev\\Cloudex\\app\\palserver\\Pal\\Saved\\SaveGames\\0\\3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5F", monde: "3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5F",
-            date: maintenant() - 4 * 3600000, taille: 2741310, joueurs: 2, coop: false },
-          { chemin: "C:\\Users\\Moi\\AppData\\Local\\Pal\\Saved\\SaveGames\\76561190000000001\\3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5D", monde: "3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5D",
-            date: maintenant() - 108 * 86400000, taille: 412000, joueurs: 2, coop: true, steam: "76561190000000001" },
+        mondes: params.has("sans-monde") ? [] : [
+          { jeu: "minecraft", chemin: "C:\\Users\\Moi\\AppData\\Roaming\\.minecraft\\saves\\Survie solo", nom: "Survie solo", version: "26.2", taille: 312e6, date: maintenant() - 20 * 3600000, refus: null },
+          { jeu: "palworld", chemin: "C:\\Users\\Moi\\AppData\\Local\\Pal\\Saved\\SaveGames\\76561190000000001\\3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5D", monde: "3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5D",
+            date: maintenant() - 2 * 86400000, taille: 3112000, joueurs: 2, coop: true, steam: "76561190000000001" },
+          { jeu: "palworld", chemin: "C:\\dev\\Cloudex\\app\\palserver\\Pal\\Saved\\SaveGames\\0\\3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5F", monde: "3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5F",
+            date: maintenant() - 4 * 86400000, taille: 2741310, joueurs: 2, coop: false, deja: { id: "palworld", nom: "Palworld" } },
+          { jeu: "minecraft", chemin: "C:\\Users\\Moi\\AppData\\Roaming\\.minecraft\\saves\\Chateau", nom: "Château", version: "1.21.10", taille: 96e6, date: maintenant() - 40 * 86400000, refus: null },
+          { jeu: "minecraft", chemin: "C:\\Users\\Moi\\AppData\\Roaming\\.minecraft\\saves\\Usine", nom: "Usine", version: "1.21.1", taille: 540e6, date: maintenant() - 90 * 86400000, refus: "Mods Forge : il perdrait ses blocs" },
         ] });
     },
     lienServeur(m) { journal("[Appli] Aperçu : serveur proposé par un lien " + (m.ok ? "accepté." : "refusé.")); },
-    code(m) { poster({ type: "codeResultat", ok: false, erreur: "pas dans l'aperçu du navigateur (code « " + m.texte + " »)" }); },
+    ouvrirServeur(m) { actions.choisir(m); },
+    choisirMonde() { poster({ type: "mondeChoisi", erreur: "pas de monde Minecraft ni Palworld dans ce dossier" }); },
+    creer(m) {
+      const pal = m.jeu === "palworld", e = (etape, texte, fait, total) => poster({ type: "creation", etape, texte, fait, total });
+      [["verif", "Vérification du nom et de l'adresse…"], ["telechargement", pal ? "Installation du serveur dédié Palworld…" : "1/5 : Paper " + m.version + "…", 40, 100],
+        ["lancement", m.source ? "Copie du monde (l'original n'est pas touché)…" : "Premier lancement…"], ["enregistrement", "Enregistrement du serveur…"]]
+        .forEach((x, i) => plusTard(700 * i, () => e(...x)));
+      plusTard(2800, () => { serveurs.push({ id: m.id, nom: m.nom, jeu: pal ? "palworld" : "minecraft", tunnel: true, relais: true, adresses: {} });
+        poster({ type: "creation", fini: true, code: "ABCD-EFGH-JKMN", adresse: m.id + ".exemple.fr" }); envoyerEtat(); });
+    },
+    code(m) {
+      // La phrase de compte (4 mots) ramène tous les serveurs ; « faux » dedans : refusée.
+      if ((String(m.texte).match(/\p{L}+/gu) || []).length === 4) {
+        plusTard(700, () => {
+          if (/faux/i.test(m.texte)) { poster({ type: "codeResultat", ok: false, erreur: "Cette phrase n'ouvre aucun compte." }); return; }
+          const revenus = vide ? serveurs.length : 0;
+          if (vide) { vide = false; actuel = serveurs[0]; }
+          envoyerEtat();
+          poster({ type: "codeResultat", ok: true, serveurs: revenus });
+        });
+        return;
+      }
+      poster({ type: "codeResultat", ok: false, erreur: "pas dans l'aperçu du navigateur (code « " + m.texte + " »)" });
+    },
     joueurs(m) { poster({ type: "joueurs", serveur: actuel && actuel.id, erreur: "pas dans l'aperçu du navigateur" }); },
     // Onglet Sauvegardes : comme --apercu (générations du cloud, une sauvegarde de ce PC).
     sauvegardes() {
