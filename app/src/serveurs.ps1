@@ -19,12 +19,22 @@
 #       retire de sa liste. Rien n'est effacé (mondes gardés dans le cloud, son adresse se
 #       libère) ; personne ne doit l'héberger. Survie Lagon (principal) ne se supprime pas.
 #   serveurs.ps1 -Id foret -Restaurer       remet un serveur supprimé, avec son code et ses mondes.
+#   serveurs.ps1 -Id pvp -PublierFichiers plugins\PVP.jar,spigot.yml
+#       version publiée d'un serveur Minecraft : ces fichiers (ou dossiers), pris dans -Dossier (par
+#       défaut serveurs\<id>), sont posés chez l'hôte avant chaque lancement, même si quelqu'un héberge
+#       en ce moment. Donner chaque fois la liste entière : elle remplace la précédente. Un jar de
+#       plugins\ qui n'y est plus est retiré chez l'hôte, s'il n'a pas changé depuis. server.jar et les plugins que l'appli met à jour
+#       demandent aussi plugins\NE-PAS-METTRE-A-JOUR.txt. Ce que le jeu écrit est refusé (monde, fiches
+#       des joueurs, server.properties), et un réglage changé en jeu dans un fichier publié est perdu.
+#   serveurs.ps1 -Id pvp -Publiee           montre la version publiée ;
+#   serveurs.ps1 -Id pvp -SansPublication   n'en laisse plus : chacun garde les fichiers qu'il a.
 # Ce qui n'est pas donné ne change pas. -Url et -Admin : un autre Worker (tests) ; par
 # défaut, l'adresse de app\connexion.txt et la clé d'admin de app\src\cle-admin.txt.
 param([string]$Id, [string]$Nom, [string]$Java, [string]$Bedrock, [string]$PortBedrock,
       [string]$SousDomaine,
       [switch]$NouveauCode, [switch]$Reparer, [switch]$Dns, [switch]$Supprimer, [switch]$Restaurer,
-      [ValidateSet('minecraft', 'sotf')][string]$Jeu, [string]$Url, [string]$Admin)
+      [ValidateSet('minecraft', 'sotf')][string]$Jeu, [string]$Url, [string]$Admin,
+      [string[]]$PublierFichiers, [string]$Dossier, [switch]$Publiee, [switch]$SansPublication)
 $ErrorActionPreference = 'Stop'
 $ici = Split-Path -Parent $MyInvocation.MyCommand.Path
 $racine = (Resolve-Path (Join-Path $ici '..\..')).Path
@@ -102,6 +112,77 @@ if ($Dns) {
         -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($json))
     if ($r.ok) { Write-Host ("{0} : DNS à jour ({1} entrée(s) écrite(s)), Java {2}, Bedrock {3} port {4}." -f $Id, $r.ecrites, $r.adresses.java, $r.adresses.bedrock, $r.adresses.portBedrock) }
     else { throw ("DNS de {0} pas mis à jour : {1} {2} {3}" -f $Id, $r.erreur, $r.nom, $r.detail) }
+    return
+}
+
+if ($PublierFichiers -or $Publiee -or $SansPublication) {
+    if (-not $registre.serveurs.$Id) { throw "Aucun serveur d'identifiant $Id." }
+    $entetes['X-Salon'] = $Id
+    if ($Publiee) {
+        $v = Invoke-RestMethod -Uri "$Url/publiee" -Headers $entetes
+        $noms = @($v.fichiers.PSObject.Properties | ForEach-Object { $_.Name })
+        if (-not $noms.Count) { Write-Host ("{0} : pas de version publiée." -f $Id); return }
+        Write-Host ("{0} : version publiée {1}, {2} fichier(s)." -f $Id, $v.version, $noms.Count)
+        $noms | Sort-Object | ForEach-Object { Write-Host "  $_" }
+        return
+    }
+    $corps = @{ fin = $true }
+    if (-not $SansPublication) {
+        if (-not $Dossier) { $Dossier = Join-Path (Join-Path $racine 'serveurs') $Id }
+        $base = (Resolve-Path -LiteralPath $Dossier).Path.TrimEnd('\', '/')
+        $fichiers = [ordered]@{}; $chemins = @{}
+        foreach ($p in $PublierFichiers) {
+            # -File lancé depuis un autre programme : la liste arrive en un seul texte, virgules comprises.
+            foreach ($rel in ($p -split ',')) {
+                $chemin = Join-Path $base $rel.Trim()
+                # -Recurse sur un fichier chercherait son nom dans tous les sous-dossiers (PowerShell 5.1).
+                $trouves = @(if (Test-Path -LiteralPath $chemin -PathType Container) { Get-ChildItem -LiteralPath $chemin -File -Recurse -Force } else { Get-Item -LiteralPath $chemin -Force })
+                if (-not $trouves.Count) { throw "Dossier vide : $rel" }
+                foreach ($f in $trouves) {
+                    if (-not $f.FullName.StartsWith($base + [IO.Path]::DirectorySeparatorChar)) { throw "$rel n'est pas dans $base" }
+                    $nom = $f.FullName.Substring($base.Length + 1).Replace('\', '/')
+                    $h = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+                    $fichiers[$nom] = @{ h = $h; t = $f.Length }
+                    $chemins[$h] = $f.FullName
+                }
+            }
+        }
+        # Sans la marque, l'appli remettrait ces fichiers à leur dernière version juste après.
+        $tenus = @($fichiers.Keys | Where-Object { $_ -match '^(server|plugins/(Geyser-Spigot|floodgate-spigot|ViaVersion|ViaBackwards|Chunky))\.jar$' })
+        if ($tenus.Count -and -not $fichiers.Contains('plugins/NE-PAS-METTRE-A-JOUR.txt')) {
+            throw ("L'appli met à jour toute seule {0} : publie aussi plugins\NE-PAS-METTRE-A-JOUR.txt (même vide), ou retire-les de la liste." -f ($tenus -join ', '))
+        }
+        $corps = @{ fichiers = $fichiers }
+    }
+    # Le Worker répond d'abord ce qui lui manque : seuls ces fichiers-là partent.
+    $json = ConvertTo-Json -InputObject $corps -Depth 5
+    for ($essai = 1; ; $essai++) {
+        try {
+            $r = Invoke-RestMethod -Method Post -Uri "$Url/publiee" -Headers $entetes `
+                -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($json))
+            break
+        } catch {
+            $detail = if ($_.ErrorDetails) { $_.ErrorDetails.Message } else { $_.Exception.Message }
+            $d = try { $detail | ConvertFrom-Json } catch { $null }
+            if ($d -and $d.erreur -eq 'donnees') { throw ("Le jeu écrit lui-même ces fichiers, les publier ferait revenir en arrière à chaque lancement : {0}" -f ($d.refuses -join ', ')) }
+            if ($essai -gt 1 -or -not ($d -and $d.manquants)) { throw "Publication refusée : $detail" }
+        }
+        $tmp = [IO.Path]::GetTempFileName()
+        try {
+            foreach ($h in $d.manquants) {
+                $source = [IO.File]::OpenRead($chemins[$h]); $sortie = [IO.File]::Create($tmp)
+                try {
+                    $gz = New-Object IO.Compression.GZipStream($sortie, [IO.Compression.CompressionMode]::Compress)
+                    $source.CopyTo($gz); $gz.Dispose()
+                } finally { $source.Dispose(); $sortie.Dispose() }
+                $envoi = $entetes + @{ 'X-Sha256-Gz' = (Get-FileHash -LiteralPath $tmp -Algorithm SHA256).Hash.ToLowerInvariant() }
+                $null = Invoke-RestMethod -Method Put -Uri "$Url/objet/$h" -Headers $envoi -ContentType 'application/gzip' -InFile $tmp -TimeoutSec 600
+            }
+        } finally { Remove-Item -LiteralPath $tmp }
+    }
+    if ($SansPublication) { Write-Host ("{0} : plus de version publiée. Chacun garde les fichiers qu'il a." -f $Id); return }
+    Write-Host ("{0} : version {1} publiée, {2} fichier(s), posés au prochain lancement." -f $Id, $r.version, $fichiers.Count)
+    if (@($r.retires).Count) { Write-Host ("  Retirés chez l'hôte : {0}" -f (@($r.retires | ForEach-Object { $_.chemin }) -join ', ')) }
     return
 }
 

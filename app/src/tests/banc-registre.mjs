@@ -163,6 +163,39 @@ r = await appel("/admin/menage", { methode: "POST", entetes: admin, corps: dehor
 const r2 = await appel("/admin/menage", { methode: "POST", entetes: { "x-code": code }, corps: dehors });
 verifie("garde : /admin/menage n'est pas joignable du dehors (404 pour l'admin, 403 avec un code)", r.statut === 404 && r2.statut === 403 && objets.has("banc/objets/" + h1), [r, r2]);
 
+// Version publiée d'un serveur : l'admin seul la change, jamais avec ce que le jeu écrit, et le ménage
+// garde ses fichiers, même publiés pendant son passage.
+{
+  const joueur = { "x-code": code }, chez = { ...admin, "x-salon": "banc" };
+  const [p1, p2, p3] = ["d", "e", "f"].map(sha);
+  const vieux = async (h) => { await SEAU.put("banc/objets/" + h, "x"); objets.get("banc/objets/" + h).quand = new Date(Date.now() - 3 * 86400000); };
+  await vieux(p1); await vieux(p2); await vieux(p3);
+  const publier = (corps, entetes = chez) => appel("/publiee", { methode: "POST", entetes, corps });
+  r = await publier({ fichiers: { "server.jar": { h: p1 } } }, joueur);
+  verifie("publiée : refusée à un joueur", r.statut === 403 && !objets.has("banc/publiee.json"), r);
+  const donnees = ["world/level.dat", "world_nether/x", "ops.json", "server.properties", "plugins/PVP/joueurs/a.json", "plugins/PVP/combats/2026-12.jsonl", "plugins/X/base.db"];
+  r = await publier({ fichiers: Object.fromEntries(["server.jar", ...donnees].map((c) => [c, { h: p1 }])) });
+  verifie("publiée : ce que le jeu écrit est refusé, fichier par fichier", r.statut === 400 && r.j.refuses.join() === donnees.join(), r);
+  r = await publier({ fichiers: { "server.jar": { h: p1 }, "plugins/PVP-1.0.jar": { h: p2 }, "spigot.yml": { h: p1 } } });
+  verifie("publiée : version 1", r.statut === 200 && r.j.version === 1 && !r.j.retires.length, r);
+  await menage();
+  verifie("ménage : les fichiers de la version publiée restent, celui que rien ne cite part", objets.has("banc/objets/" + p1) && objets.has("banc/objets/" + p2) && !objets.has("banc/objets/" + p3));
+  await vieux(p3);
+  SEAU.avantListe = async (prefixe) => {
+    if (prefixe !== "banc/objets/") return;
+    SEAU.avantListe = null;
+    r = await publier({ fichiers: { "server.jar": { h: p1 }, "plugins/PVP-1.1.jar": { h: p3 } } });
+  };
+  await menage();
+  verifie("ménage : un fichier publié pendant son passage reste", r.statut === 200 && r.j.version === 2 && objets.has("banc/objets/" + p3), r);
+  verifie("publiée : l'ancien jar de plugins/ est à retirer, tel que publié, pas le réglage", r.j.retires.length === 1 && r.j.retires[0].chemin === "plugins/PVP-1.0.jar" && r.j.retires[0].h === p2, r);
+  r = await publier({ fin: true });
+  const lue = await appel("/publiee", { entetes: joueur });
+  verifie("publiée : retirée, plus rien à poser ni à effacer", r.statut === 200 && lue.j.version === 3 && !Object.keys(lue.j.fichiers).length && !lue.j.retires.length, lue);
+  r = await publier({ fichiers: { "plugins/PVP-1.2.jar": { h: p3 } } });
+  verifie("publiée de nouveau : les jars d'avant sont quand même à retirer", r.j.retires.map((x) => x.chemin).join() === "plugins/PVP-1.0.jar,plugins/PVP-1.1.jar", r);
+}
+
 // Même chose pour l'appli : une version publiée pendant le ménage cite un objet ancien.
 const hA = sha("a"), hB = sha("b"), hC = sha("c");
 for (const h of [hA, hB, hC]) await SEAU.put("appli/objets/" + h, "x");

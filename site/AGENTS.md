@@ -18,6 +18,9 @@ touche pas aux serveurs.
   d'appels (`LIMITE_IMAGES`) ; la page réessaie une image refusée.
 - Fiche d'un joueur : tout à la suite, sans onglets, avec la date de la sauvegarde du monde : elle
   n'est pas en direct (choix de nouss).
+- Serveur PvP (`genre` « pvp », reconnu à `plugins/PVP/`) : classement et combats à la place des joueurs, de
+  la carte et des progrès. Noms des modes et des cartes recopiés du plugin (`MODES_PVP`, `CARTES_PVP`) :
+  les compléter quand il en gagne.
 - Repères : saisis sur la page avec le code du serveur (gardé dans le navigateur) ; rien dans
   l'appli.
 - `/utilitaire` : la même page pour tous, sans donnée de serveur ; l'appli l'affiche au clic sur le
