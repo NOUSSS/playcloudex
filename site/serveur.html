@@ -896,6 +896,118 @@
   /* Page d'un serveur, téléphone : les clés seules, la barre est déjà pleine (nom, Héberger). */
   @media (max-width: 1100px) { .ms .ms-texte { display: none; } .ms > button { gap: 6px; } .ms-oui .onglets a { padding: 6px 8px; } }
   @media (max-width: 820px) { .ms-oui .onglets { display: none; } .ms-oui .onglets + .bouton { margin-left: auto; } }
+
+  /* ---------- PvP ---------- */
+  .pvp-seul { display: none; }
+  #pvp, #fichePvp { display: none; }
+  body[data-genre="pvp"] .onglets .pvp-seul { display: inline; }
+  body[data-genre="pvp"] .onglets a:not(.pvp-seul), body[data-genre="pvp"] #page > :is(.colonnes, #carte, #progres) { display: none; }
+  body[data-genre="pvp"] #fiche > .partie-fiche, body[data-genre="pvp"] #ficheDate { display: none; }
+  .tuile img.fond { position: absolute; right: 10px; bottom: 8px; width: 64px; height: 64px; image-rendering: pixelated; opacity: .3; }
+  body[data-genre="pvp"] #pvp { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; margin-top: 28px; align-items: start; }
+  #pvp > section + section { margin-top: 0; }
+  #classementPvp, #combatsPvp { scroll-margin-top: 84px; border-radius: 8px; }
+  .objet { width: 32px; height: 32px; flex: none; image-rendering: pixelated; }
+  .objet.petit { width: 20px; height: 20px; }
+
+  .enchante { position: relative; display: block; } .enchante img { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+  .enchante i { position: absolute; inset: 0; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; background: repeating-linear-gradient(-45deg, rgba(160, 90, 255, 0) 0 10px, rgba(185, 120, 255, .6) 16px, rgba(160, 90, 255, 0) 22px 32px); background-size: 64px 64px; animation: reflet 6s linear infinite; }
+
+  /* Les modes, en cases d'inventaire comme le menu du serveur. */
+  .modes { display: grid; grid-template-columns: repeat(10, 44px); padding: 10px; width: max-content; max-width: 100%; background: #c6c6c6; border-radius: 3px; box-shadow: inset 2px 2px 0 #fff, inset -2px -2px 0 #555, 0 0 0 2px #000; margin: 2px; }
+  .modes button { appearance: none; border: 0; padding: 0; width: 44px; height: 44px; display: grid; place-items: center; background: #8b8b8b; box-shadow: inset 2px 2px 0 #373737, inset -2px -2px 0 #fff; cursor: pointer; }
+  .modes button:hover { background: #a9a9a9; }
+  .modes button[aria-pressed="true"] { position: relative; z-index: 1; outline: 3px solid #fff; background: #a0a0a0; }
+  .modes button:focus-visible { position: relative; z-index: 2; outline: 3px solid var(--cle); border-radius: 0; }
+  .mode-choisi { display: flex; align-items: center; gap: 12px; margin: 18px 0 12px; min-height: 40px; }
+  .mode-choisi b { font-size: 18px; line-height: 24px; font-weight: 700; display: block; }
+  .mode-choisi span { color: var(--texte-3); font-size: 13px; font-weight: 500; }
+
+  .podium { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: end; padding: 20px 20px 0; border-bottom: 2px solid var(--filet); }
+  .podium a { display: grid; justify-items: center; gap: 2px; text-decoration: none; color: inherit; min-width: 0; }
+  .podium a > img { height: 118px; image-rendering: pixelated; }
+  .podium .nom { font-weight: 700; font-size: 15px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .podium .marche { width: 100%; margin-top: 8px; display: grid; place-items: center; align-content: start; padding-top: 10px; background: var(--survol); border-radius: 6px 6px 0 0; font-family: var(--dymo); font-weight: 800; font-size: 24px; line-height: 26px; }
+  .podium .marche small { font: 500 13px/18px var(--police); color: var(--texte-2); }
+  .podium .p1 .marche { height: 104px; color: var(--cle); } .podium .p2 .marche { height: 80px; } .podium .p3 .marche { height: 64px; }
+  .podium .corps-vide { height: 118px; } #pvp .panneau, .match .panneau { overflow: hidden; } #pvp .vide, #fichePvp .vide { padding: 16px 20px; display: block; }
+  .podium a:hover .nom { text-decoration: underline; text-underline-offset: 2px; }
+
+  .rangs { list-style: none; margin: 0; padding: 2px 18px 6px; }
+  .rangs li { display: grid; grid-template-columns: 24px minmax(0, 1fr) 84px 64px 64px 76px; gap: 12px; align-items: center; min-height: 48px; border-top: 2px solid var(--filet); }
+  .rangs li:first-child { border-top: 0; }
+  .rangs .entetes { min-height: 36px; color: var(--texte-3); font-size: 12px; font-weight: 600; }
+  .rangs li > :nth-child(n+3) { text-align: right; }
+  .rangs .rang { font-family: var(--dymo); font-weight: 800; color: var(--texte-3); }
+  .rangs .premier .rang { color: var(--cle); }
+  .rangs .qui { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .rangs .qui .mini-tete { width: 28px; height: 28px; }
+  .rangs .qui > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .rangs .fort { font-family: var(--dymo); font-weight: 800; font-size: 18px; }
+  .rangs.chacun li { grid-template-columns: minmax(0, 1fr) 64px 64px 76px; } .rangs.chacun li > :nth-child(2) { text-align: right; }
+  .rangs.chacun .qui small { display: block; color: var(--ok); font-size: 12px; line-height: 16px; font-weight: 500; }
+  .rangs .doux { color: var(--texte-2); }
+  .rangs .mode { display: flex; align-items: center; gap: 10px; min-width: 0; font-weight: 600; }
+
+  /* Combats : une ligne, un camp de chaque côté, le score au milieu. */
+  .duels { list-style: none; margin: 0; padding: 0; }
+  .duel { appearance: none; width: 100%; font: inherit; color: inherit; text-align: left; background: none; border: 0; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 4px 12px; padding: 12px 16px; }
+  .duels li + li { border-top: 2px solid var(--filet); }
+  .duel:hover { background: var(--survol); }
+  .duel .camp { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .duel .camp.b { flex-direction: row-reverse; text-align: right; }
+  .duel .tetes-camp { display: flex; flex: none; } .duel .tetes-camp .mini-tete { width: 32px; height: 32px; } .duel .tetes-camp .mini-tete + .mini-tete { margin-left: -10px; box-shadow: 0 0 0 2px var(--tableau); }
+  .duel .noms-camp { min-width: 0; } .duel .noms { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .duel .perdu .noms { color: var(--texte-3); font-weight: 500; } .duel .perdu .mini-tete { filter: grayscale(.8) brightness(.75); }
+  .duel .score { font-family: var(--dymo); font-weight: 800; font-size: 20px; line-height: 24px; white-space: nowrap; text-align: center; min-width: 52px; }
+  .duel .score img { display: block; margin: 0 auto; }
+  .duel .infos { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; color: var(--texte-3); font-size: 12px; line-height: 16px; font-weight: 500; }
+  .duel .infos time { margin-left: auto; white-space: nowrap; }
+  .duel .infos span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .duel .elo { font-size: 12px; font-weight: 600; color: var(--ok); } .duel .perdu .elo { color: var(--texte-3); }
+  /* Fiche : modes, face à face, combats. */
+  body[data-genre="pvp"] #fichePvp { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 24px; margin-top: 32px; align-items: start; }
+  #fichePvp section + section { margin-top: 28px; }
+  .faces { list-style: none; margin: 0; padding: 4px 16px; }
+  .faces li { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 6px 12px; align-items: center; padding: 12px 0; }
+  .faces li + li { border-top: 2px solid var(--filet); }
+  .faces .mini-tete { width: 32px; height: 32px; }
+  .faces .bilan { font-family: var(--dymo); font-weight: 800; font-size: 18px; } .faces .bilan i { font-style: normal; color: var(--texte-3); }
+  .faces .jauge { grid-column: 1 / -1; margin: 0; background: var(--survol); }
+  #fichePvp .rangs li { grid-template-columns: minmax(0, 1fr) 64px 72px 56px 64px; }
+  #fichePvp .rangs li > :nth-child(2) { text-align: right; }
+
+  /* Un combat, en grand (fenêtre). */
+  .match { display: grid; gap: 18px; max-width: 640px; margin: 0 auto; }
+  .match-tete { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; text-align: center; }
+  .match-tete .corps-camp { display: flex; justify-content: center; gap: 6px; } .match-tete .corps-camp img { height: 148px; image-rendering: pixelated; }
+  .match-tete .perdu img { filter: grayscale(.8) brightness(.7); }
+  .match-tete b { display: block; margin-top: 10px; font-size: 16px; } .match-tete small { color: var(--texte-3); font-size: 13px; font-weight: 500; } .match-tete .gagne small { color: var(--ok); }
+  .match-tete .milieu { font-family: var(--dymo); font-weight: 800; font-size: 40px; line-height: 44px; }
+  .match-lignes { padding: 4px 18px; }
+  .match-lignes div { display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: center; min-height: 44px; }
+  .match-lignes div + div { border-top: 2px solid var(--filet); }
+  .match-lignes dt { order: 1; color: var(--texte-2); font-size: 13px; font-weight: 500; text-align: center; }
+  .match-lignes dd { margin: 0; font-family: var(--dymo); font-weight: 800; font-size: 20px; } .match-lignes dd:last-child { order: 2; text-align: right; }
+  .match-lignes dd.moins { color: var(--texte-3); }
+  .match-bas { text-align: center; color: var(--texte-3); font-size: 13px; font-weight: 500; }
+  .coeurs { display: inline-flex; vertical-align: middle; } .coeurs span { position: relative; width: 18px; height: 18px; margin-right: -2px; } .coeurs img { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+  dd:last-child .coeurs { flex-direction: row-reverse; } dd:last-child .coeurs img { transform: scaleX(-1); }
+
+  @media (max-width: 1080px) { body[data-genre="pvp"] #pvp, body[data-genre="pvp"] #fichePvp { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 640px) {
+    .modes { grid-template-columns: repeat(auto-fill, 40px); justify-content: center; width: auto; padding: 8px; } .modes button { width: 40px; height: 40px; }
+    .podium { padding: 16px 12px 0; gap: 8px; } .podium a > img, .podium .corps-vide { height: 92px; }
+    .rangs { padding: 2px 14px 6px; }
+    .rangs li { grid-template-columns: 22px minmax(0, 1fr) auto auto; }
+    .tuile img.fond { width: 44px; height: 44px; }
+    .rangs .entetes { display: none; } .rangs .entetes + li { border-top: 0; } .rangs li > :nth-child(5), .rangs li > :nth-child(6) { display: none; }
+    #fichePvp .rangs li { grid-template-columns: minmax(0, 1fr) auto auto; } #fichePvp .rangs li > :nth-child(4), #fichePvp .rangs li > :nth-child(5) { display: none; }
+    .match-tete .corps-camp img { height: 110px; } .match-tete .milieu { font-size: 30px; }
+    .coeurs span { width: 12px; height: 12px; }
+    .rangs.chacun li { grid-template-columns: minmax(0, 1fr) 42px 48px 58px; gap: 8px; } .rangs.chacun .entetes { display: grid; }
+    #ficheTuiles .dragon { display: block; margin: 0; }
+  }
 </style>
 </head>
 <body>
@@ -926,6 +1038,8 @@
     <a class="marque" href="https://{{SITE}}/" aria-label="Cloudex, le site"><svg aria-hidden="true"><use href="#logo"/></svg><span>Cloudex</span></a>
     <span class="dymo" id="nom">…</span>
     <nav class="onglets" aria-label="Sections">
+      <a class="pvp-seul" href="#classementPvp">Classement</a>
+      <a class="pvp-seul" href="#combatsPvp">Combats</a>
       <a href="#joueurs">Joueurs</a>
       <a href="#carte">Carte</a>
       <a href="#progres"><span class="mc-seul">Progrès</span><span class="pal-seul">Paldex</span></a>
@@ -976,6 +1090,20 @@
       <h2 id="tuile4Titre">Temps de jeu</h2><p class="chiffre" id="tuile4">–</p><p class="sous" id="tuile4Sous">&nbsp;</p>
       <svg class="fond" aria-hidden="true"><use id="tuile4Icone" href="#i-sablier"/></svg>
     </div>
+  </div>
+
+  <div id="pvp">
+    <section id="classementPvp" aria-labelledby="titreClassementPvp">
+      <div class="titre"><h2 id="titreClassementPvp">Classement</h2></div>
+      <div class="modes" id="modesPvp" role="group" aria-label="Mode"></div>
+      <div class="mode-choisi" id="modePvp"></div>
+      <div class="panneau" id="rangsPvp"></div>
+    </section>
+    <section id="combatsPvp" aria-labelledby="titreCombatsPvp">
+      <div class="titre"><h2 id="titreCombatsPvp">Derniers combats</h2></div>
+      <div class="panneau"><ul class="duels" id="listeCombats"></ul></div>
+      <button class="bouton voir-plus" id="tousCombats" type="button" hidden></button>
+    </section>
   </div>
 
   <div class="colonnes">
@@ -1064,6 +1192,7 @@
   <p class="fiche-date" id="ficheDate" title="Vie, inventaire, position et stats viennent de la dernière sauvegarde du monde envoyée au cloud : toutes les 2 minutes quand le serveur tourne, et à l’arrêt."></p>
   <div class="tuiles six" id="ficheTuiles"></div>
   <!-- Tout à la suite, comme la page du serveur (plus d'onglets : on ne voyait pas qu'il fallait cliquer, 13/12/2026). -->
+  <div id="fichePvp"></div>
   <section class="partie-fiche" id="partieStuff"><div class="titre"><h2><span class="mc-seul">Stuff</span><span class="pal-seul">Équipe</span></h2></div><div id="vueStuff"></div></section>
   <section class="partie-fiche pal-seul" id="partieInventaire"><div class="titre"><h2>Inventaire</h2></div><div id="vueInventaire"></div></section>
   <section class="partie-fiche" id="partieProgres"><div class="titre"><h2><span class="mc-seul">Progrès</span><span class="pal-seul">Succès</span><span class="nombre" id="nombreProgres"></span></h2></div><ol class="progres progres-fiche" id="vueProgres"></ol></section>
@@ -1205,6 +1334,7 @@
 
   // Avant les joueurs : leurs cartes et les classements, en squelette.
   function squelettesJoueurs() {
+    if (estPvp()) { squelettesPvp(); return; }
     const sotf = jeuAttendu() === "sotf", n = combien("joueurs", 4), vide = $("joueursVide");
     $("cartes").replaceChildren(...fois(n, () => carteSquelette(sotf)));
     vide.textContent = "Lecture du monde…";
@@ -1221,6 +1351,8 @@
   function squelettesMonde() {
     const mc = jeuAttendu() === "minecraft";
     document.body.dataset.jeu = jeuAttendu();
+    document.body.dataset.genre = estPvp() ? "pvp" : "";
+    if (estPvp()) return;
     if (estPal()) {
       // Palworld : la carte (hauteur fixe) et le Paldex, en cases vides tant que le monde n'est pas lu.
       $("carte").hidden = $("progres").hidden = false;
@@ -1384,6 +1516,8 @@
     libelle($("hebergerHaut"), h ? "Ouvrir l’appli" : "Héberger");
 
     document.body.dataset.jeu = d.jeu || "minecraft";
+    document.body.dataset.genre = d.genre || "";
+    retenir("genre", d.genre || null);
     const pal = d.jeu === "palworld";
     const enLigne = h && h.etat === "enligne" ? (sotf ? 1 : h.joueurs.length) : 0;
     $("enLigne").textContent = h && h.etat === "enligne" ? String(enLigne) : "0";
@@ -1480,6 +1614,7 @@
   }
 
   function dessinerTuilesMonde() {
+    if (estPvp()) { tuilesPvp(); return; }
     const sotf = d.jeu === "sotf", j = joueurs;
     if (d.jeu === "palworld") {
       const lu = j && !j.erreur && j.pals;
@@ -1570,6 +1705,7 @@
   }
 
   function dessinerJoueurs() {
+    if (estPvp()) { dessinerPvp(); return; }
     const j = joueurs, cartes = $("cartes"), vide = $("joueursVide");
     if (!j) { squelettesJoueurs(); return; }
     const cartesSquelette = !!cartes.querySelector(".squelette"), classementsSquelette = !!$("listeClassements").querySelector(".squelette");
@@ -1613,6 +1749,232 @@
     $("voirPlus").hidden = $("listeClassements").children.length <= 3;
     if (classementsSquelette) arriver($("listeClassements"));
     retenir("classements", tailles);
+  }
+
+  // ---------- PvP ----------
+  // Serveur de combats (genre « pvp ») : le classement par mode et le journal des combats du plugin maison
+  // (mondePvp dans survie-gifi), à la place des joueurs, de la carte et des progrès d'une survie.
+  // Modes et cartes : mêmes identifiants que le plugin (Mode.java, Cartes.java) ; un inconnu garde son
+  // identifiant pour nom. Image : texture d'objet, « e: » le même objet enchanté, « w: » rendu du jeu (wiki).
+  const MODES_PVP = [
+    ["nodebuff", "NoDebuff", "Potions de soin et perles", "w:Splash_Potion_of_Healing"],
+    ["debuff", "Debuff", "NoDebuff avec poison et lenteur", "w:Splash_Potion_of_Poison"],
+    ["boxing", "Boxing", "Premier à 100 coups", "diamond_chestplate"],
+    ["sumo", "Sumo", "Pousse l’autre hors du ring", "lead"],
+    ["gapple", "Gapple", "Pommes de Notch, armure lourde", "e:golden_apple"],
+    ["combo", "Combo", "Aucun délai entre les coups", "pufferfish"],
+    ["builduhc", "BuildUHC", "Lave, eau, canne et arc", "lava_bucket"],
+    ["classic", "Classic", "Épée, canne et arc", "diamond_sword"],
+    ["soup", "Soup", "Une soupe rend 3,5 cœurs", "mushroom_stew"],
+    ["axe", "Axe", "Hache en fer et potions", "iron_axe"],
+    ["archer", "Archer", "Arc seulement", "bow"],
+    ["bridge", "Bridge", "Saute dans le but adverse", "w:Blue_Terracotta"],
+    ["bedfight", "BedFight", "Casse le lit, puis élimine", "w:Red_Bed"],
+    ["fireball", "Fireball Fight", "BedFight avec boules de feu et TNT", "fire_charge"],
+    ["battlerush", "Battle Rush", "Laine à volonté", "w:Red_Wool"],
+    ["mlgrush", "MLG Rush", "Traverse et casse le lit", "stick"],
+    ["stickfight", "Stick Fight", "Bâton de recul", "e:stick"],
+    ["pearlfight", "Pearl Fight", "Trois vies, perles et bâton de recul", "ender_pearl"],
+    ["spleef", "Spleef", "Creuse sous ses pieds", "diamond_shovel"],
+  ].map(([id, nom, regle, image]) => ({ id, nom, regle, image }));
+  const CARTES_PVP = { alubarna: "Alubarna", drum: "Île de Drum", skypiea: "Skypiea", marineford: "Marineford", onigashima: "Onigashima", elbaf: "Elbaf", littlegarden: "Little Garden",
+    corrida: "Colisée Corrida", wano: "Wano", baratie: "Baratie", impeldown: "Impel Down", sabaody: "Sabaody", reverse: "Reverse Mountain", enieslobby: "Enies Lobby", waterseven: "Water Seven",
+    fuschia: "Village de Fuschia", dressrosa: "Dressrosa", punkhazard: "Punk Hazard", thriller: "Thriller Bark", redline: "Red Line", jaya: "Jaya", loguetown: "Loguetown" };
+  const TOUS_MODES = { id: "", nom: "Tous les modes", regle: "", image: "nether_star" };
+  const estPvp = () => (d ? d.genre : forme.genre) === "pvp";
+  const pvpLu = () => !!(joueurs && !joueurs.erreur && joueurs.pvp);
+  const modePvp = (id) => MODES_PVP.find((m) => m.id === id) || { id, nom: humain(id), regle: "", image: "iron_sword" };
+  const nombreCombats = (id) => (id ? joueurs.pvp.parMode[id] || 0 : joueurs.pvp.total);
+  const modesPvp = () => MODES_PVP.concat(pvpLu() ? Object.keys(joueurs.pvp.parMode).filter((id) => !MODES_PVP.some((m) => m.id === id)).map(modePvp) : []);
+  // Le mode le plus joué ; aucun combat : null.
+  const modePrefere = () => modesPvp().filter((m) => nombreCombats(m.id)).sort((x, y) => nombreCombats(y.id) - nombreCombats(x.id))[0] || null;
+  const adresseMode = (m) => (m.image.startsWith("w:") ? "/api/icone?nom=" + m.image.slice(2) : MCASSET + "26.2/assets/minecraft/textures/item/" + m.image.replace(/^e:/, "") + ".png");
+  function imageMode(m, classe) {
+    const src = adresseMode(m), noms = "objet" + (classe ? " " + classe : "");
+    if (!m.image.startsWith("e:")) return el("img", { classe: noms, alt: "", src });
+    const reflet = el("i");
+    reflet.style.maskImage = reflet.style.webkitMaskImage = "url(" + src + ")";
+    return el("span", { classe: noms + " enchante" }, el("img", { alt: "", src }), reflet);
+  }
+  const dureeCombat = (s) => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  const lieuCombat = (c) => (c.c ? CARTES_PVP[c.c] || humain(c.c) : null);
+
+  // Bilan d'un joueur dans un mode, ou dans tous (sans ELO : il est propre à chaque mode).
+  const BILAN_VIDE = { v: 0, d: 0, tues: 0, meilleure: 0, elo: 0, classes: 0 };
+  function bilanPvp(j, id) {
+    if (id) return { ...BILAN_VIDE, ...j.modes[id] };
+    const t = Object.values(j.modes), somme = (k) => t.reduce((s, b) => s + b[k], 0);
+    return { ...BILAN_VIDE, v: somme("v"), d: somme("d"), tues: somme("tues"), meilleure: Math.max(0, ...t.map((b) => b.meilleure)) };
+  }
+  const partGagnee = (b) => (b.v + b.d ? Math.round(100 * b.v / (b.v + b.d)) + nb + "%" : "–");
+  // L'ELO ne bouge que dans les combats classés : qui n'en a aucun passe après, sans chiffre.
+  const eloDe = (b) => (b.classes ? entier(b.elo) : "–");
+  function classementPvp(id) {
+    const l = joueurs.joueurs.map((j) => ({ j, b: bilanPvp(j, id) })).filter((x) => x.b.v + x.b.d > 0);
+    return l.sort((x, y) => (y.b.classes > 0) - (x.b.classes > 0) || (x.b.classes ? y.b.elo - x.b.elo : 0) || y.b.v - x.b.v || x.b.d - y.b.d);
+  }
+  const rangPvp = (j, id) => { const n = classementPvp(id).findIndex((x) => x.j === j) + 1; return !n ? "–" : n === 1 ? "1er" : n + "e"; };
+
+  // parElo : la colonne forte est l'ELO, sinon les victoires.
+  function podiumPvp(liste, parElo) {
+    const place = (n) => {
+      if (!liste[n - 1]) return el("span");
+      const { j, b } = liste[n - 1];
+      return el("a", { classe: "p" + n, href: "#joueur/" + j.uuid }, imageSkin("body", j, 118), el("span", { classe: "nom", texte: j.nom }),
+        el("span", { classe: "marche" }, parElo ? eloDe(b) : entier(b.v), el("small", { texte: parElo ? b.v + " – " + b.d : b.v > 1 ? "victoires" : "victoire" })));
+    };
+    return el("div", { classe: "podium" }, place(2), place(1), place(3));
+  }
+  function rangsPvp(liste, parElo) {
+    const titres = parElo ? ["ELO", "V – D", "Gagnés"] : ["Victoires", "Gagnés", "Défaites"];
+    return el("ol", { classe: "rangs", start: "4" }, el("li", { classe: "entetes", "aria-hidden": "true" }, ["", "Joueur", ...titres, "Série max"].map((t) => el("span", { texte: t }))),
+      liste.map(({ j, b }, i) => el("li", null, el("span", { classe: "rang", texte: String(i + 4) }),
+        el("a", { classe: "qui", href: "#joueur/" + j.uuid }, teteDe(j.nom, "mini-tete"), el("span", { texte: j.nom })),
+        el("span", { classe: "fort", texte: parElo ? eloDe(b) : entier(b.v) }), el("span", { classe: "doux", texte: parElo ? b.v + " – " + b.d : partGagnee(b) }),
+        el("span", { classe: "doux", texte: parElo ? partGagnee(b) : entier(b.d) }), el("span", { classe: "doux", texte: entier(b.meilleure) }))));
+  }
+
+  // ---- combats
+  const cleCombat = (c) => c.q + "/" + c.e[0][0].u;
+  const NOMS_CAMP = 2;   // au-delà : « + 3 »
+  function lignePvp(c) {
+    const m = modePvp(c.m), lieu = lieuCombat(c);
+    const camp = (e, i) => el("span", { classe: "camp " + (i ? "b" : "a") + (c.g != null && c.g !== i ? " perdu" : "") },
+      el("span", { classe: "tetes-camp" }, e.slice(0, NOMS_CAMP).map((x) => teteDe(x.n, "mini-tete"))),
+      el("span", { classe: "noms-camp" }, e.slice(0, NOMS_CAMP).map((x) => el("span", { classe: "noms", texte: x.n })),
+        e.length > NOMS_CAMP ? el("span", { classe: "noms", texte: "+" + nb + (e.length - NOMS_CAMP) }) : null,
+        c.elo ? el("span", { classe: "elo", texte: (c.g === i ? "+" : "−") + c.elo + " ELO" }) : null));
+    const b = el("button", { type: "button", classe: "duel", "data-combat": cleCombat(c), "aria-label": c.e.map((e) => e.map((x) => x.n).join(", ")).join(" contre ") + ", " + m.nom }, camp(c.e[0], 0),
+      el("span", { classe: "score" }, c.s ? c.s.join(" – ") : imageMode(m)), camp(c.e[1], 1),
+      el("span", { classe: "infos" }, c.s ? imageMode(m, "petit") : null, el("span", { texte: [m.nom, lieu, dureeCombat(c.t)].filter(Boolean).join(" · ") }), el("time", { texte: ilYa(c.q, d.maintenant) })));
+    return el("li", null, b);
+  }
+  // Un seul écouteur : les lignes sont gardées ou refaites à chaque lecture (majEnfants).
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-combat]"), c = b && pvpLu() && joueurs.pvp.combats.find((x) => cleCombat(x) === b.dataset.combat);
+    if (c) ouvrirCombat(c);
+  });
+  function coeurs(pv) {
+    const base = MCASSET + "26.2/assets/minecraft/textures/gui/sprites/hud/heart/", n = Math.ceil(pv);
+    return el("span", { classe: "coeurs", role: "img", "aria-label": n / 2 + " cœurs" }, fois(10, (i) => el("span", null, el("img", { alt: "", src: base + "container.png" }),
+      n > 2 * i ? el("img", { alt: "", src: base + (n >= 2 * i + 2 ? "full" : "half") + ".png" }) : null)));
+  }
+  function ouvrirCombat(c) {
+    const m = modePvp(c.m), lieu = lieuCombat(c), [a, b] = c.e, tous = c.chacun ? c.e.flat() : null;
+    const bas = el("p", { classe: "match-bas", texte: [jour(c.q) + " à " + heure(c.q), dureeCombat(c.t), c.elo ? "classé" : null, c.g == null ? "égalité" : null].filter(Boolean).join(" · ") });
+    const titre = [m.nom, lieu].filter(Boolean).join(" · ");
+    // Chacun pour soi : pas deux camps, tout le monde dans un tableau, le gagnant en tête.
+    if (tous) {
+      ouvrirFenetre(titre, el("div", { classe: "match" }, el("div", { classe: "panneau" }, el("ol", { classe: "rangs chacun" },
+        el("li", { classe: "entetes", "aria-hidden": "true" }, ["Joueur", "Coups", "Combo", "Critiques"].map((t) => el("span", { texte: t }))),
+        tous.map((x, i) => el("li", { classe: c.g != null && !i ? "gagne" : null }, el("span", { classe: "qui" }, teteDe(x.n, "mini-tete"), el("span", null, x.n, c.g != null && !i ? el("small", { texte: "Gagne" }) : null)),
+          el("span", { classe: "fort", texte: entier(x.coups) }), el("span", { classe: "doux", texte: entier(x.combo) }), el("span", { classe: "doux", texte: entier(x.crit) }))))), bas));
+      return;
+    }
+    const somme = (e, k) => e.reduce((s, x) => s + (x[k] || 0), 0), haut = (e, k) => Math.max(...e.map((x) => x[k]));
+    const ligne = (nom, x, y, f = entier) => el("div", null, el("dt", { texte: nom }), el("dd", { classe: x < y ? "moins" : null }, f(x)), el("dd", { classe: y < x ? "moins" : null }, f(y)));
+    const lignes = [ligne("Coups donnés", somme(a, "coups"), somme(b, "coups")), ligne("Meilleur combo", haut(a, "combo"), haut(b, "combo")), ligne("Coups critiques", somme(a, "crit"), somme(b, "crit"))];
+    const reussies = (e) => (somme(e, "soins") ? Math.round(100 * somme(e, "reussis") / somme(e, "soins")) : -1);
+    if (reussies(a) >= 0 || reussies(b) >= 0) lignes.push(ligne("Potions réussies", reussies(a), reussies(b), (x) => (x < 0 ? "–" : x + nb + "%")));
+    if (a.length === 1 && b.length === 1 && !c.s) lignes.push(ligne("Vie à la fin", a[0].pv, b[0].pv, coeurs));
+    const camp = (e, i) => el("div", { classe: c.g == null ? null : c.g === i ? "gagne" : "perdu" }, el("div", { classe: "corps-camp" }, e.map((x) => imageSkin("body", joueurNomme(x.n) || { nom: x.n }, 148))),
+      el("b", null, e.flatMap((x, k) => [k ? ", " : "", versFiche(x.n, x.n)])), el("small", { texte: c.elo ? (c.g === i ? "+" : "−") + c.elo + " ELO" : c.g === i ? "Gagne" : nb }));
+    ouvrirFenetre(titre, el("div", { classe: "match" },
+      el("div", { classe: "match-tete" }, camp(a, 0), el("div", { classe: "milieu" }, c.s ? c.s.join(" – ") : imageMode(m)), camp(b, 1)),
+      el("dl", { classe: "panneau match-lignes" }, lignes), bas));
+  }
+  const COMBATS_VUS = 8;
+  // Les premiers combats d'une liste et, au-delà, le bouton qui les ouvre tous.
+  function poserCombats(ul, bouton, liste, vide) {
+    majEnfants(ul, liste.length ? liste.slice(0, COMBATS_VUS).map(lignePvp) : [el("li", { classe: "vide", texte: vide })]);
+    bouton.hidden = liste.length <= COMBATS_VUS;
+    bouton.textContent = "Voir plus de combats";
+    bouton.onclick = () => ouvrirFenetre("Combats", el("div", { classe: "panneau" }, el("ul", { classe: "duels" }, liste.map(lignePvp))));
+  }
+
+  // ---- la page : classement du mode choisi à gauche, derniers combats de ce mode à droite
+  let modeChoisi = null;   // null : le plus joué ; "" : tous
+  function squelettesPvp() {
+    choixModes("");
+    $("modePvp").replaceChildren(el("span", { classe: "objet" }), el("div", null, el("b", null, barre("120px")), el("span", null, barre("180px"))));
+    $("rangsPvp").replaceChildren(el("div", { classe: "podium squelette", "aria-hidden": "true" }, [2, 1, 3].map((n) => el("a", { classe: "p" + n }, el("span", { classe: "corps-vide" }), el("span", { classe: "nom" }, barre("60px")), el("span", { classe: "marche" })))));
+    $("listeCombats").replaceChildren(...fois(combien("combats", 4), () => el("li", { classe: "squelette", "aria-hidden": "true" }, el("div", { classe: "duel" },
+      el("span", { classe: "camp a" }, el("span", { classe: "mini-tete" }), barre("70px")), el("span", { classe: "score" }), el("span", { classe: "camp b" }, el("span", { classe: "mini-tete" }), barre("70px")), el("span", { classe: "infos" }, barre("60%"))))));
+    $("tousCombats").hidden = true;
+  }
+  function choixModes(id) {
+    const cases = $("modesPvp"), modes = [TOUS_MODES, ...modesPvp()];
+    if (cases.children.length !== modes.length) cases.replaceChildren(...modes.map((m) => {
+      const b = el("button", { type: "button", title: m.nom, "aria-label": m.nom, "data-mode": m.id }, imageMode(m));
+      b.addEventListener("click", () => { if (pvpLu()) { modeChoisi = m.id; dessinerPvp(); } });
+      return b;
+    }));
+    for (const b of cases.children) b.setAttribute("aria-pressed", String(b.dataset.mode === id));
+  }
+  function dessinerPvp() {
+    // Pas encore lu, ou panne passagère (relue au sondage suivant) : squelettes.
+    if (!joueurs || (joueurs.erreur === true && essaisJoueurs < ESSAIS_PATIENTS)) { if (!$("pvp").querySelector(".squelette")) squelettesPvp(); return; }
+    if (!pvpLu()) {
+      choixModes(""); $("modePvp").replaceChildren(); $("tousCombats").hidden = true;
+      $("rangsPvp").replaceChildren(el("p", { classe: "vide", texte: joueurs.erreur ? "Les combats n’ont pas pu être lus. Nouvel essai dans un moment." : "Aucun combat." }));
+      $("listeCombats").replaceChildren(el("li", { classe: "vide", texte: "–" }));
+      return;
+    }
+    const prefere = modePrefere(), id = modeChoisi != null ? modeChoisi : prefere ? prefere.id : "";
+    const m = id ? modePvp(id) : TOUS_MODES, rang = classementPvp(id), parElo = !!id && rang.some((x) => x.b.classes), combats = joueurs.pvp.combats.filter((c) => !id || c.m === id);
+    choixModes(id);
+    majEnfants($("modePvp"), [imageMode(m), el("div", null, el("b", { texte: m.nom }), el("span", { texte: [m.regle, pluriel(nombreCombats(id), "combat")].filter(Boolean).join(" · ") }))]);
+    majEnfants($("rangsPvp"), rang.length ? [podiumPvp(rang, parElo), rang.length > 3 ? rangsPvp(rang.slice(3), parElo) : null].filter(Boolean)
+      : [el("p", { classe: "vide", texte: id ? "Personne n’a encore joué à ce mode." : d.generation ? "Personne n’a encore combattu ici." : "Ce serveur n’a encore jamais été hébergé." })]);
+    poserCombats($("listeCombats"), $("tousCombats"), combats, "Aucun combat.");
+    retenir("combats", Math.min(COMBATS_VUS, combats.length));
+  }
+  function tuilesPvp() {
+    const lu = pvpLu(), prefere = lu ? modePrefere() : null, auj = lu ? joueurs.pvp.combats.filter((c) => new Date(c.q).toDateString() === new Date(d.maintenant).toDateString()).length : 0;
+    const tuile = (n, titre, valeur, sous, m) => {
+      $(n + "Titre").textContent = titre; $(n).textContent = valeur; $(n + "Sous").textContent = sous || nb;
+      const fond = $(n).parentElement.querySelector(".fond"), src = adresseMode(m);
+      if (fond.tagName !== "IMG") fond.replaceWith(el("img", { classe: "fond", alt: "", src })); else if (fond.getAttribute("src") !== src) fond.src = src;
+    };
+    tuile("tuile3", "Combats", lu ? entier(joueurs.pvp.total) : "–", auj ? auj + " aujourd’hui" : "", modePvp("classic"));
+    tuile("tuile4", "Mode préféré", prefere ? prefere.nom : "–", prefere ? Math.round(100 * nombreCombats(prefere.id) / joueurs.pvp.total) + nb + "% des combats" : "", prefere || TOUS_MODES);
+  }
+
+  // ---- fiche d'un joueur (j null : joueurs pas encore lus)
+  function ouvrirFichePvp(j) {
+    if ($("fiche").hidden) animer($("fiche"));
+    passerALaFiche();
+    const t = j ? bilanPvp(j, "") : null, modes = j ? Object.keys(j.modes).sort((x, y) => (j.modes[y].classes > 0) - (j.modes[x].classes > 0) || (j.modes[x].classes ? j.modes[y].elo - j.modes[x].elo : 0) || j.modes[y].v - j.modes[x].v) : [];
+    const haut = modes.length && j.modes[modes[0]].classes ? modes[0] : null, petit = (texte) => el("small", { classe: "dragon", texte });
+    $("ficheTuiles").replaceChildren(...[
+      ["Meilleur ELO", "--cle", () => (haut ? [entier(j.modes[haut].elo), petit(modePvp(haut).nom)] : "–")], ["Victoires", "--cle-vert", () => [entier(t.v), petit(partGagnee(t))]], ["Défaites", "--cle-rose", () => entier(t.d)],
+      ["Meilleure série", "--cle-jaune", () => entier(t.meilleure)], ["Joueurs tués", "--cle-sarcelle", () => entier(t.tues)], ["Meilleur combo", "--cle-bleu", () => entier(j.combo)],
+    ].map(([titre, couleur, f]) => tuileFiche(titre, "var(" + couleur + ")", j ? f() : barre("55%"))));
+    if (!j) {
+      $("ficheNom").replaceChildren(barre("180px")); $("ficheCorps").replaceChildren(); $("ficheLigne").textContent = "";
+      $("fichePuces").replaceChildren(...pucesSquelette()); $("fichePvp").replaceChildren();
+      return;
+    }
+    const vert = enJeu(j.nom), rang = rangPvp(j, "");
+    document.title = j.nom + " · " + d.nom + " · Cloudex";
+    $("ficheNom").textContent = j.nom;
+    $("ficheCorps").replaceChildren(imageSkin("body", j, 156));
+    $("ficheLigne").replaceChildren(vert ? el("span", { classe: "en-jeu", texte: "En jeu" }) : j.derniere ? "vu " + ilYa(j.derniere, d.maintenant) : "");
+    $("fichePuces").replaceChildren(...[vert && el("span", { classe: "puce vert", texte: "En jeu" }), rang !== "–" && el("span", { classe: "puce", texte: rang + " du serveur" })].filter(Boolean));
+    const section = (titre, ...contenu) => el("section", null, el("div", { classe: "titre" }, el("h2", { texte: titre })), contenu);
+    const vide = (texte) => el("li", { classe: "vide", texte });
+    const parUuid = new Map(joueurs.joueurs.map((x) => [x.uuid, x]));
+    const faces = Object.entries(j.faces || {}).filter(([u]) => parUuid.has(u)).sort((x, y) => y[1][0] + y[1][1] - x[1][0] - x[1][1]);
+    const liste = el("ul", { classe: "duels" }), plus = el("button", { type: "button", classe: "bouton voir-plus" });
+    poserCombats(liste, plus, joueurs.pvp.combats.filter((c) => c.e.flat().some((x) => x.u === j.uuid)), "Aucun combat.");
+    $("fichePvp").replaceChildren(
+      section("Modes", el("div", { classe: "panneau" }, el("ol", { classe: "rangs" }, modes.length ? el("li", { classe: "entetes", "aria-hidden": "true" }, ["Mode", "ELO", "V – D", "Rang", "Série max"].map((x) => el("span", { texte: x }))) : vide("Aucun combat."),
+        modes.map((id) => { const b = j.modes[id], m = modePvp(id); return el("li", null, el("span", { classe: "mode" }, imageMode(m), el("span", { texte: m.nom })), el("span", { classe: "fort", texte: eloDe(b) }),
+          el("span", { classe: "doux", texte: b.v + " – " + b.d }), el("span", { classe: "doux", texte: rangPvp(j, id) }), el("span", { classe: "doux", texte: entier(b.meilleure) })); })))),
+      el("div", null,
+        faces.length ? section("Face à face", el("ul", { classe: "panneau faces" }, faces.map(([u, [v, p]]) => el("li", null, teteDe(parUuid.get(u).nom, "mini-tete"), nomFort(parUuid.get(u).nom),
+          el("span", { classe: "bilan" }, String(v), el("i", { texte: " – " + p })), el("div", { classe: "jauge" }, el("i", { style: "width:" + 100 * v / (v + p) + "%" })))))) : null,
+        section("Derniers combats", el("div", { classe: "panneau" }, liste), plus)));
   }
 
   // ---------- fil d'activité ----------
@@ -1810,7 +2172,7 @@
     if ($("fiche").hidden) animer($("fiche"));
     passerALaFiche();
     document.title = d.nom + " · Cloudex";
-    for (const id of ["ficheNom", "ficheLigne", "ficheCorps", "fichePuces", "ficheTuiles", "vueStuff", "vueInventaire", "vueStats", "vueProgres", "vueMorts"]) $(id).replaceChildren();
+    for (const id of ["ficheNom", "ficheLigne", "ficheCorps", "fichePuces", "ficheTuiles", "vueStuff", "vueInventaire", "vueStats", "vueProgres", "vueMorts", "fichePvp"]) $(id).replaceChildren();
     $("fiche").dataset.absent = "1";
     const liste = trierJoueurs((joueurs && joueurs.joueurs || []).filter((j) => j.uuid)).slice(0, ABSENTS_MAX);
     $("ficheAbsente").hidden = false;
@@ -1831,7 +2193,9 @@
     const sans = (t) => String(t).replace(/^\./, "").toLowerCase();
     const j = joueurs && !joueurs.erreur && (joueurs.joueurs.find((x) => x.uuid === uuid) || joueurs.joueurs.find((x) => sans(x.nom) === sans(uuid)));
     // Joueurs pas encore lus, ou en panne (ils seront relus) : la fiche attend en squelette.
-    if (!j) { if (joueurs && !joueurs.erreur) ficheIntrouvable(); else montrerFiche(null); return; }
+    if (!j && joueurs && !joueurs.erreur) { ficheIntrouvable(); return; }
+    if (estPvp()) { ouvrirFichePvp(j); return; }
+    if (!j) { montrerFiche(null); return; }
     montrerFiche(j);
     const nom = j.nom.replace(/^\./, "");
     document.title = nom + " · " + d.nom + " · Cloudex";
@@ -2620,6 +2984,7 @@
   // Après une lecture ratée du monde : à relire aux sondages suivants, de plus en plus espacés.
   let mondeARelire = false, mondeApres = 0, essaisMonde = 0;
   async function chargerMonde() {
+    if (estPvp()) return;   // ni carte ni progrès
     if (d.jeu === "palworld") {
       // Palworld : tout est dans /api/joueurs (carte, guilde, Paldex). Joueurs pas lus : la carte et
       // le Paldex s'en vont, au lieu de garder leurs squelettes.
@@ -3321,7 +3686,7 @@
       return;
     }
     // Premier état d'un serveur d'un autre jeu que prévu : les squelettes prennent sa forme.
-    if (premier && !joueurs && (forme.jeu || "minecraft") !== (d.jeu || "minecraft")) { squelettesJoueurs(); squelettesMonde(); }
+    if (premier && !joueurs && ((forme.jeu || "minecraft") !== (d.jeu || "minecraft") || (forme.genre || null) !== (d.genre || null))) { squelettesJoueurs(); squelettesMonde(); }
     dessinerEtat();
     dateFiche();
     if (joueurs) dessinerJoueurs();
@@ -3334,13 +3699,13 @@
   // (mobile), pas quand elle est à côté, dans la colonne de droite.
   {
     const liens = [...document.querySelectorAll(".onglets a")], haut = document.querySelector(".haut");
-    const SECTIONS = ["joueurs", "carte", "progres", "classements", "activite"];
+    const SECTIONS = ["classementPvp", "combatsPvp", "joueurs", "carte", "progres", "classements", "activite"];
     let cible = null, attente = 0;
     const marquer = (id) => { for (const a of liens) a.toggleAttribute("aria-current", a.getAttribute("href") === "#" + id); };
     const suivre = () => {
       if (cible || !$("fiche").hidden) return;
-      const gauche = $("joueurs").getBoundingClientRect().left;
-      const dansLeFil = SECTIONS.filter((id) => Math.abs($(id).getBoundingClientRect().left - gauche) < 4);
+      const gauche = $(estPvp() ? "classementPvp" : "joueurs").getBoundingClientRect().left;
+      const dansLeFil = SECTIONS.filter((id) => $(id).offsetParent && Math.abs($(id).getBoundingClientRect().left - gauche) < 4);
       const ligne = haut.getBoundingClientRect().bottom + window.innerHeight * 0.25;
       let choisi = null;
       for (const id of dansLeFil) if ($(id).getBoundingClientRect().top <= ligne) choisi = id;
@@ -3386,7 +3751,7 @@
   setInterval(() => { if (!document.hidden && !enVeille && enTransition()) rafraichir(); }, 3000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) rafraichir(); });
   squelettesEtat(); squelettesJoueurs(); squelettesMonde();
-  if (/^#joueur\/[0-9a-f-]{36}$/.test(location.hash)) montrerFiche(null);
+  if (/^#joueur\/[0-9a-f-]{36}$/.test(location.hash)) (estPvp() ? ouvrirFichePvp : montrerFiche)(null);
   // ---------- dans l'appli (tout en un) ----------
   // Seulement dans l'iframe de l'appli Cloudex (https://appli.survie, hôte virtuel de WebView2) :
   // ailleurs la page ne change pas. Les messages ne sont acceptés que de cette origine-là.

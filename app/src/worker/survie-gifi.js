@@ -1725,7 +1725,7 @@ async function vuePublique(env, id, s) {
   const h = v.hebergeur;
   const c = h && h.passage && h.passage.candidat;
   return {
-    id, nom: s.nom, jeu: s.jeu || "minecraft", adresses,
+    id, nom: s.nom, jeu: s.jeu || "minecraft", genre: v.genre, adresses,
     maintenant: v.maintenant, generation: v.generation, majMonde: v.majMonde, parQui: texteCourt(v.parQui, 40),
     majPersonnages: v.majPersonnages || 0,
     hebergeur: h ? {
@@ -1872,6 +1872,97 @@ async function mondeMinecraft(env, id, fichiers) {
   return resultat;
 }
 
+// Serveur PvP : reconnu au dossier du plugin maison « PVP ». Sa page montre un classement et des combats au
+// lieu d'une survie (statistiques, carte et progrès n'y existent pas).
+const genreDe = (fichiers) => (Object.keys(fichiers || {}).some((c) => /^plugins\/PVP\//i.test(c)) ? "pvp" : null);
+const COMBATS_MAX = 500;   // les plus récents, donnés à la page ; les comptes portent sur tous
+const entierOu0 = (v) => (Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0);
+const idCourt = (v) => (typeof v === "string" && /^[a-z0-9_-]{1,30}$/i.test(v) ? v.toLowerCase() : null);
+
+// Une ligne du journal des combats (Journal.java du plugin) → ce que montre la page : sans les inventaires.
+// { q fin en ms, m mode, c carte, t durée en s, g camp gagnant ou null, elo points gagnés, s score, e camps }.
+// Deux camps toujours : à chacun pour soi (chacun: true), le gagnant contre les autres. null : rien à montrer (passage dans
+// le combat libre, combat coupé par l'arrêt du serveur, ligne illisible).
+function combatPublic(ligne) {
+  let l; try { l = JSON.parse(ligne); } catch (e) { return null; }
+  const q = Date.parse(l && l.fin), m = idCourt(l && l.mode);
+  if (!Number.isFinite(q) || !m || l.issue === "arret" || !Array.isArray(l.equipes) || l.equipes.length < 2) return null;
+  const joueur = (j) => {
+    const x = { u: String(j.uuid || "").toLowerCase(), n: texteCourt(j.nom, 40) || "?", coups: entierOu0(j.coups), combo: entierOu0(j.serie), crit: entierOu0(j.critiques), pv: Number.isFinite(j.vie) ? Math.min(20, Math.max(0, j.vie)) : 0 };
+    if (j.soins > 0) { x.soins = entierOu0(j.soins); x.reussis = Math.max(0, x.soins - entierOu0(j.soinsRates)); }
+    return x;
+  };
+  const camps = l.equipes.map((e) => ((e && e.joueurs) || []).filter((j) => j && UUID_MC.test(String(j.uuid || "").toLowerCase())));
+  if (camps.some((c) => !c.length)) return null;
+  const gagnant = l.equipes.findIndex((e) => e.gagne === true), c = { q, m, c: idCourt(l.carte), t: entierOu0(l.duree), g: gagnant < 0 ? null : gagnant };
+  if (l.equipes.length === 2) {
+    c.e = camps.map((x) => x.map(joueur));
+    if (l.points > 1) c.s = l.equipes.map((e) => entierOu0(e.points));
+    const v = gagnant < 0 ? null : camps[gagnant][0];
+    if (v && Number.isFinite(v.elo) && Number.isFinite(v.eloAvant)) c.elo = v.elo - v.eloAvant;
+  } else {
+    const haut = Math.max(0, gagnant);
+    c.e = [camps[haut].map(joueur), camps.flatMap((x, i) => (i === haut ? [] : x.map(joueur)))];
+    if (gagnant >= 0) c.g = 0;
+    c.chacun = true;
+  }
+  return c;
+}
+
+// Les combats d'un mois. Un mois passé ne change plus : gardé en cache sous son sha256.
+async function combatsDuMois(env, id, h) {
+  const cache = typeof caches !== "undefined" ? caches.default : null, cle = "https://cache.survie-gifi/combats/v1/" + id + "/" + h;
+  const deja = cache && await cache.match(cle);
+  if (deja) return deja.json();
+  const o = await octetsDuMonde(env, id, h);
+  if (!o) return null;
+  const liste = new TextDecoder().decode(o).split("\n").filter(Boolean).map(combatPublic).filter(Boolean);
+  if (cache) await cache.put(cle, new Response(JSON.stringify(liste), { headers: { "cache-control": "max-age=604800" } }));
+  return liste;
+}
+
+// Bilans par mode (Fiche.java du plugin), face à face et combats.
+async function mondePvp(env, id, fichiers) {
+  const resultat = { genre: "pvp", monde: { jour: null, version: "1.8.8" }, joueurs: [], pvp: { total: 0, parMode: {}, combats: [] } };
+  const chemins = Object.keys(fichiers), trouves = (motif) => chemins.map((c) => [motif.exec(c), fichiers[c].h]).filter(([m]) => m);
+  const mois = trouves(/^plugins\/PVP\/combats\/(\d{4}-\d\d)\.jsonl$/i).sort((a, b) => (a[0][1] < b[0][1] ? 1 : -1));
+  const parMois = [];
+  for (const [, h] of mois) parMois.push(await combatsDuMois(env, id, h));   // un à la fois : la mémoire d'un Worker
+  if (parMois.some((x) => !x)) resultat.partiel = true;
+  const combats = parMois.flatMap((x) => x || []).sort((a, b) => b.q - a.q);
+  const fiches = trouves(/^plugins\/PVP\/joueurs\/([0-9a-f-]{36})\.json$/i).slice(0, JOUEURS_PUBLICS_MAX);
+  const lues = await Promise.all(fiches.map(([, h]) => jsonDuMonde(env, id, h)));
+  if (lues.some((x) => !x)) resultat.partiel = true;
+  const parUuid = new Map();
+  lues.forEach((f, i) => {
+    if (!f || typeof f.nom !== "string" || !f.nom) return;
+    const modes = {};
+    for (const [m, b] of Object.entries(f.modes || {})) {
+      if (!idCourt(m) || !b) continue;
+      const x = { v: entierOu0(b.victoires), d: entierOu0(b.defaites), tues: entierOu0(b.tues), meilleure: entierOu0(b.meilleureSerie), elo: entierOu0(b.elo), classes: entierOu0(b.classes) };
+      if (x.v + x.d + x.tues) modes[idCourt(m)] = x;
+    }
+    const uuid = fiches[i][0][1].toLowerCase();
+    parUuid.set(uuid, { nom: f.nom.slice(0, 40), uuid, derniere: null, modes, combo: 0, faces: {} });
+  });
+  for (const c of combats) {
+    resultat.pvp.total++;
+    resultat.pvp.parMode[c.m] = (resultat.pvp.parMode[c.m] || 0) + 1;
+    const duel = c.g != null && c.e[0].length === 1 && c.e[1].length === 1;
+    c.e.forEach((camp, i) => camp.forEach((x) => {
+      const j = parUuid.get(x.u);
+      if (!j) return;
+      x.n = j.nom;   // un pseudo changé depuis : le nom d'aujourd'hui
+      j.derniere = Math.max(j.derniere || 0, c.q);
+      j.combo = Math.max(j.combo, x.combo);
+      if (duel) { const f = j.faces[c.e[1 - i][0].u] || (j.faces[c.e[1 - i][0].u] = [0, 0]); f[c.g === i ? 0 : 1]++; }
+    }));
+  }
+  resultat.pvp.combats = combats.slice(0, COMBATS_MAX);
+  resultat.joueurs = [...parUuid.values()].sort((x, y) => (y.derniere || 0) - (x.derniere || 0));
+  return resultat;
+}
+
 // Partie de Sons of the Forest : ceux dont le personnage est dans le dossier du serveur (ils l'ont
 // hébergée), ceux qui l'ont rejointe sans l'héberger (/personnages), l'hôte de la dernière sauvegarde.
 async function partieSotf(env, id, fichiers) {
@@ -2014,7 +2105,7 @@ async function joueursPublics(env, id, s) {
     let resultat = { generation: v.generation, jeu, joueurs: [] };
     const m = v.generation ? await lireJson(env.SEAU, id + "/mondes/" + v.generation + ".json") : null;
     if (m) Object.assign(resultat, jeu === "sotf" ? await partieSotf(env, id, m.fichiers || {})
-      : jeu === "palworld" ? await mondePalworld(env, id, m.fichiers || {}) : await mondeMinecraft(env, id, m.fichiers || {}));
+      : jeu === "palworld" ? await mondePalworld(env, id, m.fichiers || {}) : genreDe(m.fichiers) === "pvp" ? await mondePvp(env, id, m.fichiers) : await mondeMinecraft(env, id, m.fichiers || {}));
     const doute = (v.generation && !m) || resultat.erreur || resultat.partiel;
     if (cache) await cache.put(cle, new Response(JSON.stringify(resultat), { headers: { "cache-control": "max-age=" + (doute ? GARDE_DOUTE : GARDE_LECTURE) } }));
     return resultat;
@@ -2880,6 +2971,10 @@ async function routesPubliques(req, env, url) {
   }
   if (url.pathname === "/public/joueurs") {
     const { fiches, palsDe, ...r } = await joueursPublics(env, id, s);
+    if (masques.size && r.pvp) {
+      r.pvp = { ...r.pvp, combats: r.pvp.combats.filter((c) => !c.e.flat().some((x) => masques.has(x.u))) };
+      r.joueurs = r.joueurs.map((j) => ({ ...j, faces: Object.fromEntries(Object.entries(j.faces).filter(([u]) => !masques.has(u))) }));
+    }
     return json(masques.size && Array.isArray(r.joueurs) ? { ...r, joueurs: r.joueurs.filter((j) => !masques.has(String(j.uuid || j.uid || "").toLowerCase())) } : r);
   }
   // Palworld : la fiche d'un joueur (UID du jeu, 32 chiffres hexadécimaux), lue avec les autres.
@@ -3300,6 +3395,7 @@ export class Coordinateur {
       // Dernier hébergeur coupé sans avoir envoyé son monde (voir charger) : quand, et son dernier envoi.
       coupure: s.coupure || null,
       majPersonnages: s.majPersonnages || 0,
+      genre: s.genre || undefined,   // « pvp » : la page du site n'est pas celle d'une survie (genreDe)
       // Ceux qui ont essayé de se connecter au serveur éteint (par le relais), le plus récent d'abord.
       envies: Object.values(s.envies || {}).sort((a, b) => b.quand - a.quand),
       acces: this.vueAcces(s),
@@ -4057,6 +4153,7 @@ export class Coordinateur {
       await this.env.SEAU.put(salon + "/mondes/" + gen + ".json", JSON.stringify(manifeste),
         { customMetadata: { par: String(s.verrou.pseudo || "").slice(0, 64) } });
       s.generation = gen;
+      s.genre = genreDe(fichiers);
       s.majMonde = t;
       s.parQui = s.verrou.pseudo;
       s.parJeton = s.verrou.jeton;
