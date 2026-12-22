@@ -4311,6 +4311,7 @@ namespace SurvieGifi
                     LancerPalworld();
                     return;
                 }
+                if (!await PoserVersionPubliee(annulation.Token) || VerrouLache()) return;
                 await MettreAJourPlugins();
                 if (VerrouLache() || await DemarrageAbandonne()) return;
                 NoterDuree("plugins");
@@ -4435,6 +4436,24 @@ namespace SurvieGifi
             if (!perdu && jeton != null) return false;
             ChangerEtat(Etat.Arrete, alerte ?? "Le serveur a été repris par quelqu'un d'autre.");
             return true;
+        }
+
+        // Fichiers publiés par l'admin pour ce serveur (Publiee.cs), avant les plugins : la version publiée
+        // peut contenir la marque Plugins.Garder. Cloud injoignable : le serveur part avec ceux du monde.
+        async Task<bool> PoserVersionPubliee(CancellationToken annulation)
+        {
+            var sync = synchro;
+            try
+            {
+                var faits = await Task.Run(() => VersionPubliee.Poser(sync, annulation));
+                if (faits.Count > 0) Journal("[Appli] Version publiée du serveur mise en place : " + string.Join(", ", faits.Take(8))
+                    + (faits.Count > 8 ? " et " + (faits.Count - 8) + " autres" : "") + ".");
+            }
+            catch (Exception ex)
+            {
+                if (!annulation.IsCancellationRequested) Journal("[Appli] Version publiée du serveur pas mise en place (lancement avec les fichiers du monde) : " + ex.Message);
+            }
+            return !await DemarrageAbandonne();
         }
 
         // Plugins du serveur remis à leur dernière version avant de le lancer (voir

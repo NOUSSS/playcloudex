@@ -1,5 +1,5 @@
 // Faux Worker pour essai-reception.cs : sert /objet/<sha256> (gzip) d'après un dossier
-// d'objets. Les objets dont le nom commence par « lent » sont envoyés par petits bouts, lentement,
+// d'objets, et /publiee d'après publiee.json s'il y est. Les objets dont le nom commence par « lent » sont envoyés par petits bouts, lentement,
 // pour qu'une annulation tombe en plein téléchargement.
 // Usage : node essai-reception.mjs <port> <dossier des objets>
 import http from "node:http";
@@ -11,6 +11,8 @@ const [port, dossier] = process.argv.slice(2);
 // Relu à chaque requête : l'essai change la liste entre deux étapes.
 const lents = () => new Set(fs.existsSync(path.join(dossier, "lents.txt")) ? fs.readFileSync(path.join(dossier, "lents.txt"), "utf8").split(/\s+/).filter(Boolean) : []);
 http.createServer((req, res) => {
+  const publiee = path.join(dossier, "publiee.json");
+  if (req.url === "/publiee" && fs.existsSync(publiee)) { res.writeHead(200, { "content-type": "application/json" }); res.end(fs.readFileSync(publiee)); return; }
   const m = /^\/objet\/([0-9a-f]{64})$/.exec(req.url);
   const f = m && path.join(dossier, m[1]);
   if (!f || !fs.existsSync(f)) { res.writeHead(404); res.end(); return; }

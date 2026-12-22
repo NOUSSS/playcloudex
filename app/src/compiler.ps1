@@ -1,5 +1,5 @@
 ﻿# Recompile « Cloudex.exe » (« Serveur Minecraft.exe » jusqu'à la version 16, « Serveurs de jeu.exe »
-# jusqu'à la 29) à partir de Cloudex.cs, Nuage.cs, Serveurs.cs, Creation.cs, Joueurs.cs, JoueursSotf.cs, Sotf.cs, Palworld.cs, Consoles.cs, Sauvegardes.cs, Box.cs, Direct.cs, Compte.cs, Mondes.cs, Installation.cs, Adresses.cs et Versions.cs.
+# jusqu'à la 29) à partir de Cloudex.cs, Nuage.cs, Serveurs.cs, Creation.cs, Joueurs.cs, JoueursSotf.cs, Sotf.cs, Palworld.cs, Consoles.cs, Sauvegardes.cs, Box.cs, Direct.cs, Compte.cs, Mondes.cs, Installation.cs, Adresses.cs, Versions.cs et Publiee.cs.
 #   -Publier : envoie ensuite cette version de l'appli dans le cloud ; chaque PC
 #              la récupère tout seul au prochain lancement de l'appli.
 #   -Version : numéro mis dans l'exe (aaaaMMjjHHmm), pour une version publiée sur GitHub (Versions.cs).
@@ -35,7 +35,7 @@ $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
     /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll `
     /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Security.dll `
     "/r:$bin\Microsoft.Web.WebView2.Core.dll" "/r:$bin\Microsoft.Web.WebView2.WinForms.dll" `
-    "$ici\Cloudex.cs" "$ici\Nuage.cs" "$ici\Serveurs.cs" "$ici\Creation.cs" "$ici\Joueurs.cs" "$ici\JoueursSotf.cs" "$ici\Sotf.cs" "$ici\Palworld.cs" "$ici\Consoles.cs" "$ici\Sauvegardes.cs" "$ici\Box.cs" "$ici\Direct.cs" "$ici\Compte.cs" "$ici\Mondes.cs" "$ici\Installation.cs" "$ici\Adresses.cs" "$ici\Versions.cs"
+    "$ici\Cloudex.cs" "$ici\Nuage.cs" "$ici\Serveurs.cs" "$ici\Creation.cs" "$ici\Joueurs.cs" "$ici\JoueursSotf.cs" "$ici\Sotf.cs" "$ici\Palworld.cs" "$ici\Consoles.cs" "$ici\Sauvegardes.cs" "$ici\Box.cs" "$ici\Direct.cs" "$ici\Compte.cs" "$ici\Mondes.cs" "$ici\Installation.cs" "$ici\Adresses.cs" "$ici\Versions.cs" "$ici\Publiee.cs"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 # Windows refuse d'écraser ou d'effacer un exe qui tourne, mais accepte de le renommer : l'ancien
 # part en « .ancien », effacé au prochain lancement (MajAppli.Nettoyer), comme pour une mise à jour.

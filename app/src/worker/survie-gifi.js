@@ -176,6 +176,13 @@ async function gzipConforme(gz, attendu) {
   }
 }
 
+// Version publiée d'un serveur Minecraft (/publiee, « serveurs.ps1 -PublierFichiers ») : des fichiers
+// choisis par l'admin, posés par l'appli avant chaque lancement (Publiee.cs). Jamais ce que le jeu écrit
+// (monde, fiches des joueurs, listes, réglages de « Gérer ») : ça reviendrait en arrière à chaque lancement.
+const clePubliee = (id) => id + "/publiee.json";
+const PUBLIEE_MAX = 500;
+const nonPubliable = (chemin) => /^world[^/]*\/|^[^/]*\.json$|^server\.properties$|\/(joueurs|players|playerdata|userdata)\/|\.(jsonl|db|sqlite|dat|mca)$/i.test(chemin);
+
 // Vérifie qu'un objet envoyé, une fois décompressé, a bien le sha256 qui lui sert de nom.
 async function contenuConforme(seau, cle, attendu) {
   const o = await seau.get(cle);
@@ -2979,6 +2986,16 @@ export default {
     // Inventaire d'un joueur envoyé par le plugin Cloudex (voir routeInventaire).
     if (url.pathname === "/inventaire") return salon === "appli" ? json({ erreur: "salon" }, 400) : routeInventaire(req, env, salon, registre);
 
+    // Version publiée : lue avec le code du serveur, changée par l'admin (voir clePubliee).
+    if (url.pathname === "/publiee") {
+      if (req.method === "GET") return json((await lireJson(env.SEAU, clePubliee(salon))) || { version: 0, fichiers: {}, retires: [] });
+      if (req.method !== "POST") return json({ erreur: "methode" }, 405);
+      if (!admin) return json({ erreur: "admin" }, 403);
+      const s = (await lireRegistre(env, true)).serveurs[salon];
+      if (!s) return json({ erreur: "absent" }, 404);
+      if ((s.jeu || "minecraft") !== "minecraft") return json({ erreur: "jeu" }, 400);
+    }
+
     // Tuiles de la carte des régions qu'une appli vient de publier (voir preparerTuiles).
     if (url.pathname === "/tuiles/preparer" && req.method === "POST") {
       const s = registre.serveurs[salon];
@@ -3160,7 +3177,7 @@ async function menage(env) {
       // Par lots : une génération toutes les 2 min de jeu, des centaines par jour.
       const parties = gens.filter((g) => !garder.has(g.n)).map((g) => g.cle);
       for (let i = 0; i < parties.length; i += 1000) await seau.delete(parties.slice(i, i + 1000));
-      gardes = gens.filter((g) => garder.has(g.n)).map((g) => g.cle);
+      gardes = gens.filter((g) => garder.has(g.n)).map((g) => g.cle).concat(clePubliee(salon));
     }
 
     const references = new Set();
@@ -3955,9 +3972,36 @@ export class Coordinateur {
         let reponse;
         await this.ctx.blockConcurrencyWhile(async () => {
           if (s.generation !== corps.generation || (s.majPersonnages || 0) !== corps.majPersonnages) { reponse = json({ ok: false, change: true }); return; }
-          const cles = (Array.isArray(corps.cles) ? corps.cles : []).filter((c) => typeof c === "string" && c.startsWith(salon + "/objets/")).slice(0, 1000);
+          // Une version publiée depuis le repère cite peut-être un de ces objets.
+          const publies = hashesDe(await lireJson(this.env.SEAU, clePubliee(salon)));
+          const cles = (Array.isArray(corps.cles) ? corps.cles : []).filter((c) => typeof c === "string" && c.startsWith(salon + "/objets/")
+            && !publies.has(c.split("/").pop())).slice(0, 1000);
           if (cles.length) await this.env.SEAU.delete(cles);
           reponse = json({ ok: true, effaces: cles.length });
+        });
+        return reponse;
+      }
+
+      // Admin seulement (vérifié par le Worker). { fichiers } remplace la version publiée, { fin: true } n'en
+      // laisse plus (rien n'est retiré des PC). « retires » : les jars de plugins/ publiés avant et plus
+      // maintenant (PVP-1.0.jar devenu PVP-1.1.jar), que l'appli efface ; tout autre fichier reste.
+      case "/publiee": {
+        let reponse;
+        await this.ctx.blockConcurrencyWhile(async () => {
+          const avant = (await lireJson(this.env.SEAU, clePubliee(salon))) || { version: 0, fichiers: {}, retires: [] };
+          const fichiers = corps.fin === true ? {} : corps.fichiers;
+          if (!fichiers || typeof fichiers !== "object" || !manifesteValide(fichiers)) { reponse = json({ ok: false, erreur: "chemins" }, 400); return; }
+          const chemins = Object.keys(fichiers), refuses = chemins.filter(nonPubliable);
+          if (refuses.length) { reponse = json({ ok: false, erreur: "donnees", refuses: refuses.slice(0, 20) }, 400); return; }
+          if (corps.fin !== true && !chemins.length || chemins.length > PUBLIEE_MAX) { reponse = json({ ok: false, erreur: "nombre" }, 400); return; }
+          const absents = await manquants(this.env.SEAU, salon + "/objets/", [...hashesDe({ fichiers })]);
+          if (absents.length) { reponse = json({ ok: false, manquants: absents }, 409); return; }
+          const ici = new Set(chemins.map((c) => c.toLowerCase()));
+          const retires = corps.fin === true ? [] : [...new Set([...avant.retires, ...Object.keys(avant.fichiers)])]
+            .filter((c) => /^plugins\/[^/]+\.jar$/i.test(c) && !ici.has(c.toLowerCase()));
+          const publiee = { version: avant.version + 1, date: t, fichiers, retires };
+          await this.env.SEAU.put(clePubliee(salon), JSON.stringify(publiee));
+          reponse = json({ ok: true, ...publiee });
         });
         return reponse;
       }

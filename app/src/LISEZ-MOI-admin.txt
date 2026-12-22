@@ -422,6 +422,18 @@ le journal de l'appli, par exemple après un ménage à la main dans R2) :
   dossier "world", même presque vide). N'efface rien. Personne ne doit
   héberger à ce moment-là.
 
+Publier une version d'un serveur (un plugin maison, par exemple), sans attendre
+que personne n'héberge :
+    app\src\serveurs.ps1 -Id pvp -PublierFichiers server.jar,plugins\PVP.jar
+  Ces fichiers sont pris dans serveurs\pvp (-Dossier pour un autre) et posés
+  chez celui qui héberge avant chaque lancement, puis partent au cloud avec le
+  monde. Redonner la liste entière à chaque version. Ce que le jeu écrit est
+  refusé (monde, fiches des joueurs, server.properties) ; un fichier de réglages
+  que le serveur change en jeu (/recul dans plugins\PVP\config.yml) ne se publie
+  pas non plus, il reviendrait en arrière. -Publiee la montre, -SansPublication
+  l'enlève (chacun garde les fichiers qu'il a). Revenir à une sauvegarde du monde
+  garde la version publiée.
+
 Partager l'appli : envoyer "Cloudex.zip" (refait par
 app\src\paquet.ps1, sans aucun secret) et, à part, le code du serveur.
 
