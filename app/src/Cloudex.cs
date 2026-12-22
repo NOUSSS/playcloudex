@@ -7603,8 +7603,9 @@ namespace SurvieGifi
                     }
                     else directEtat = "";
                     Demarrer();
-                    // Le lancement n'a pas eu lieu (pas de pseudo, mise à jour…) : rien à suivre.
-                    if (!demarrageEnCours && etat == Etat.Arrete) directEtape = null;
+                    // Le lancement n'a pas eu lieu (pas de pseudo, mise à jour…) : rien à suivre. Sans VPS, l'essai de
+                    // la box (box) tourne encore : il lance après.
+                    if (!demarrageEnCours && etat == Etat.Arrete && box == null) directEtape = null;
                     EnvoyerEtat();
                 });
             });
