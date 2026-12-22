@@ -53,7 +53,8 @@ final class Duels {
         if (d.groupes && pvp.groupes.de(j) != null && pvp.groupes.de(j) == pvp.groupes.de(auteur)) { Texte.dire(j, "§cVous êtes dans le même groupe : lance le combat depuis le groupe."); return; }
         List<Player> a = d.groupes ? pvp.groupes.equipe(auteur) : List.of(auteur), b = d.groupes ? pvp.groupes.equipe(j) : List.of(j);
         for (List<Player> l : List.of(a, b)) for (Player p : l) if (!pvp.libre(p)) { Texte.dire(j, "§c" + p.getName() + " n'est pas au lobby."); Texte.dire(auteur, "§c" + p.getName() + " n'est pas au lobby."); return; }
-        if (pvp.lancer(d.mode, List.of(a, b), false, d.points) == null) { Texte.dire(j, "§cToutes les arènes sont prises."); Texte.dire(auteur, "§cToutes les arènes sont prises."); }
+        List<List<Player>> camps = d.mode.partie() && d.mode.parEquipe == 1 ? Groupes.separer(List.of(a, b)) : List.of(a, b);
+        if (pvp.lancer(d.mode, camps, false, d.points) == null) { String r = pvp.refus(d.mode, camps); Texte.dire(j, r); Texte.dire(auteur, r); }
     }
 
     void refuser(Player j, Player auteur) {

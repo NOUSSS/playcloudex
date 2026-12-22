@@ -16,12 +16,17 @@ final class Carte {
 
     interface Dedans { boolean test(double x, double z); }
 
+    // Apparition choisie par la carte : équipe n parmi « equipes », rang parmi « combien » coéquipiers.
+    interface Departs { Location en(World w, int ox, int oz, int equipe, int equipes, int rang, int combien); }
+
     final String id, nom;
     final Type type;
     final Consumer<Chantier> construire;
     double departZ = 10, departY = Chantier.SOL + 1;   // apparition de A en (0, departY, -departZ)
     double ecart = 2;                                  // entre coéquipiers
     double cercleX = 6, cercleZ = 6;                   // chacun pour soi : apparition sur cette ellipse
+    Departs departs;                                   // null : face à face à deux camps, sinon en cercle
+    double vue = 12;                                   // hauteur des spectateurs au-dessus du sol
     int yMort = Chantier.SOL - 6, yMax = Chantier.SOL + 12, yMin = Chantier.SOL - 6;
     int zoneX = 40, zoneZ = 60;                        // demi-taille de ce qui peut changer (remis à neuf)
     int borneX = 60, borneZ = 75;                      // demi-taille de tout ce qui est construit
@@ -43,7 +48,13 @@ final class Carte {
         return new Location(w, ox + x + .5, departY, oz + z + .5, camp == 1 ? 180 : 0, 0);
     }
 
-    // Chacun pour soi : en cercle, tournés vers le centre.
+    // Plus de deux camps : en cercle, tournés vers le centre, les coéquipiers côte à côte.
+    Location cercle(World w, int ox, int oz, int equipe, int equipes, int rang, int combien) {
+        Location l = cercle(w, ox, oz, equipe, equipes);
+        double a = Math.toRadians(l.getYaw()), e = (rang - (combien - 1) / 2.0) * ecart;
+        return l.add(Math.cos(a) * e, 0, Math.sin(a) * e);
+    }
+
     Location cercle(World w, int ox, int oz, int rang, int combien) {
         double a = -Math.PI / 2 + rang * 2 * Math.PI / combien;
         double x = Math.cos(a) * cercleX, z = Math.sin(a) * cercleZ;
