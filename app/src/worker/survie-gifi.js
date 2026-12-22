@@ -1875,7 +1875,7 @@ async function mondeMinecraft(env, id, fichiers) {
 // Serveur PvP : reconnu au dossier du plugin maison « PVP ». Sa page montre un classement et des combats au
 // lieu d'une survie (statistiques, carte et progrès n'y existent pas).
 const genreDe = (fichiers) => (Object.keys(fichiers || {}).some((c) => /^plugins\/PVP\//i.test(c)) ? "pvp" : null);
-const COMBATS_MAX = 500;   // les plus récents, donnés à la page ; les comptes portent sur tous
+const COMBATS_MAX = 500, COMBATS_CHACUN = 10;   // les plus récents, donnés à la page ; les comptes portent sur tous
 const entierOu0 = (v) => (Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0);
 const idCourt = (v) => (typeof v === "string" && /^[a-z0-9_-]{1,30}$/i.test(v) ? v.toLowerCase() : null);
 
@@ -1930,7 +1930,11 @@ async function mondePvp(env, id, fichiers) {
   for (const [, h] of mois) parMois.push(await combatsDuMois(env, id, h));   // un à la fois : la mémoire d'un Worker
   if (parMois.some((x) => !x)) resultat.partiel = true;
   const combats = parMois.flatMap((x) => x || []).sort((a, b) => b.q - a.q);
-  const fiches = trouves(/^plugins\/PVP\/joueurs\/([0-9a-f-]{36})\.json$/i).slice(0, JOUEURS_PUBLICS_MAX);
+  // Trop de joueurs pour une lecture : ceux qui ont combattu le plus récemment.
+  const recence = new Map();
+  for (const c of combats) for (const x of c.e.flat()) if (!recence.has(x.u)) recence.set(x.u, c.q);
+  const fiches = trouves(/^plugins\/PVP\/joueurs\/([0-9a-f-]{36})\.json$/i)
+    .sort((a, b) => (recence.get(b[0][1].toLowerCase()) || 0) - (recence.get(a[0][1].toLowerCase()) || 0)).slice(0, JOUEURS_PUBLICS_MAX);
   const lues = await Promise.all(fiches.map(([, h]) => jsonDuMonde(env, id, h)));
   if (lues.some((x) => !x)) resultat.partiel = true;
   const parUuid = new Map();
@@ -1958,7 +1962,9 @@ async function mondePvp(env, id, fichiers) {
       if (duel) { const f = j.faces[c.e[1 - i][0].u] || (j.faces[c.e[1 - i][0].u] = [0, 0]); f[c.g === i ? 0 : 1]++; }
     }));
   }
-  resultat.pvp.combats = combats.slice(0, COMBATS_MAX);
+  // Plus loin que COMBATS_MAX, encore les derniers de chaque mode et de chaque joueur : la page filtre dessus.
+  const gardes = new Map(), garder = (cle) => { const n = (gardes.get(cle) || 0) + 1; gardes.set(cle, n); return n <= COMBATS_CHACUN; };
+  resultat.pvp.combats = combats.filter((c, i) => [c.m, ...c.e.flat().map((x) => x.u)].map(garder).some(Boolean) || i < COMBATS_MAX);
   resultat.joueurs = [...parUuid.values()].sort((x, y) => (y.derniere || 0) - (x.derniere || 0));
   return resultat;
 }
@@ -4079,8 +4085,9 @@ export class Coordinateur {
       }
 
       // Admin seulement (vérifié par le Worker). { fichiers } remplace la version publiée, { fin: true } n'en
-      // laisse plus (rien n'est retiré des PC). « retires » : les jars de plugins/ publiés avant et plus
-      // maintenant (PVP-1.0.jar devenu PVP-1.1.jar), que l'appli efface ; tout autre fichier reste.
+      // laisse plus (rien n'est retiré des PC). « retires » : { chemin, h } des jars de plugins/ publiés avant
+      // et plus maintenant (PVP-1.0.jar devenu PVP-1.1.jar), et de la marque des mises à jour. L'appli ne les
+      // efface que s'ils sont restés tels que publiés ; tout autre fichier reste.
       case "/publiee": {
         let reponse;
         await this.ctx.blockConcurrencyWhile(async () => {
@@ -4093,8 +4100,10 @@ export class Coordinateur {
           const absents = await manquants(this.env.SEAU, salon + "/objets/", [...hashesDe({ fichiers })]);
           if (absents.length) { reponse = json({ ok: false, manquants: absents }, 409); return; }
           const ici = new Set(chemins.map((c) => c.toLowerCase()));
-          const jars = [...new Set([...avant.retires, ...(avant.anciens || []), ...Object.keys(avant.fichiers)])]
-            .filter((c) => /^plugins\/[^/]+\.jar$/i.test(c) && !ici.has(c.toLowerCase()));
+          const publies = new Map([...avant.retires, ...(avant.anciens || [])].map((x) => [x.chemin, x.h]));
+          for (const [c, f] of Object.entries(avant.fichiers)) publies.set(c, f.h);
+          const jars = [...publies].filter(([c]) => /^plugins\/([^/]+\.jar|NE-PAS-METTRE-A-JOUR\.txt)$/i.test(c) && !ici.has(c.toLowerCase()))
+            .map(([chemin, h]) => ({ chemin, h }));
           // Après « fin », ils ne servent qu'à la prochaine version publiée.
           const publiee = { version: avant.version + 1, date: t, fichiers, ...(corps.fin === true ? { retires: [], anciens: jars } : { retires: jars }) };
           await this.env.SEAU.put(clePubliee(salon), JSON.stringify(publiee));

@@ -979,13 +979,13 @@
 
   /* Un combat, en grand (fenêtre). */
   .match { display: grid; gap: 18px; max-width: 640px; margin: 0 auto; }
-  .match-tete { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; text-align: center; }
-  .match-tete .corps-camp { display: flex; justify-content: center; gap: 6px; } .match-tete .corps-camp img { height: 148px; image-rendering: pixelated; }
+  .match-tete { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px; text-align: center; }
+  .match-tete .corps-camp { display: flex; justify-content: center; gap: 6px; } .match-tete .corps-camp img { height: 148px; min-width: 0; object-fit: contain; image-rendering: pixelated; }
   .match-tete .perdu img { filter: grayscale(.8) brightness(.7); }
-  .match-tete b { display: block; margin-top: 10px; font-size: 16px; } .match-tete small { color: var(--texte-3); font-size: 13px; font-weight: 500; } .match-tete .gagne small { color: var(--ok); }
-  .match-tete .milieu { font-family: var(--dymo); font-weight: 800; font-size: 40px; line-height: 44px; }
+  .match-tete b { display: block; overflow-wrap: anywhere; margin-top: 10px; font-size: 16px; } .match-tete small { color: var(--texte-3); font-size: 13px; font-weight: 500; } .match-tete .gagne small { color: var(--ok); }
+  .match-tete .milieu { font-family: var(--dymo); font-weight: 800; font-size: 40px; line-height: 44px; white-space: nowrap; }
   .match-lignes { padding: 4px 18px; }
-  .match-lignes div { display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: center; min-height: 44px; }
+  .match-lignes div { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 12px; align-items: center; min-height: 44px; }
   .match-lignes div + div { border-top: 2px solid var(--filet); }
   .match-lignes dt { order: 1; color: var(--texte-2); font-size: 13px; font-weight: 500; text-align: center; }
   .match-lignes dd { margin: 0; font-family: var(--dymo); font-weight: 800; font-size: 20px; } .match-lignes dd:last-child { order: 2; text-align: right; }
@@ -1516,8 +1516,8 @@
     libelle($("hebergerHaut"), h ? "Ouvrir l’appli" : "Héberger");
 
     document.body.dataset.jeu = d.jeu || "minecraft";
-    document.body.dataset.genre = d.genre || "";
-    retenir("genre", d.genre || null);
+    document.body.dataset.genre = estPvp() ? "pvp" : "";
+    if (joueurs) retenir("genre", estPvp() ? "pvp" : null);
     const pal = d.jeu === "palworld";
     const enLigne = h && h.etat === "enligne" ? (sotf ? 1 : h.joueurs.length) : 0;
     $("enLigne").textContent = h && h.etat === "enligne" ? String(enLigne) : "0";
@@ -1781,7 +1781,8 @@
     corrida: "Colisée Corrida", wano: "Wano", baratie: "Baratie", impeldown: "Impel Down", sabaody: "Sabaody", reverse: "Reverse Mountain", enieslobby: "Enies Lobby", waterseven: "Water Seven",
     fuschia: "Village de Fuschia", dressrosa: "Dressrosa", punkhazard: "Punk Hazard", thriller: "Thriller Bark", redline: "Red Line", jaya: "Jaya", loguetown: "Loguetown" };
   const TOUS_MODES = { id: "", nom: "Tous les modes", regle: "", image: "nether_star" };
-  const estPvp = () => (d ? d.genre : forme.genre) === "pvp";
+  // Un monde envoyé avant que le cloud ne note le genre : les joueurs le disent.
+  const estPvp = () => (d ? d.genre || (joueurs && joueurs.genre) : forme.genre) === "pvp";
   const pvpLu = () => !!(joueurs && !joueurs.erreur && joueurs.pvp);
   const modePvp = (id) => MODES_PVP.find((m) => m.id === id) || { id, nom: humain(id), regle: "", image: "iron_sword" };
   const nombreCombats = (id) => (id ? joueurs.pvp.parMode[id] || 0 : joueurs.pvp.total);
@@ -3652,8 +3653,10 @@
     try { joueurs = await lire("joueurs"); essaisJoueurs = 0; } catch (e) { joueurs = { erreur: true }; cleJoueurs = null; essaisJoueurs++; }
     // Palworld : l'identifiant du joueur (UID du jeu) sert de lien vers sa fiche, comme l'UUID de Minecraft.
     if (d.jeu === "palworld" && joueurs && Array.isArray(joueurs.joueurs)) for (const x of joueurs.joueurs) x.uuid = String(x.uid || "").toLowerCase();
+    if (estPvp() && !document.body.dataset.genre) squelettesPvp();
+    if (d) dessinerEtat();
     dessinerJoueurs();
-    if (d) { dessinerFil(); dessinerEtat(); }
+    if (d) dessinerFil();
     majBanniereLigne();
     dessinerTuilesMonde();
     if (location.hash.startsWith("#joueur/")) route();

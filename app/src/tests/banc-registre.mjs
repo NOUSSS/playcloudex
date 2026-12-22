@@ -187,12 +187,12 @@ verifie("garde : /admin/menage n'est pas joignable du dehors (404 pour l'admin, 
   };
   await menage();
   verifie("ménage : un fichier publié pendant son passage reste", r.statut === 200 && r.j.version === 2 && objets.has("banc/objets/" + p3), r);
-  verifie("publiée : l'ancien jar de plugins/ est à retirer, pas le réglage", r.j.retires.join() === "plugins/PVP-1.0.jar", r);
+  verifie("publiée : l'ancien jar de plugins/ est à retirer, tel que publié, pas le réglage", r.j.retires.length === 1 && r.j.retires[0].chemin === "plugins/PVP-1.0.jar" && r.j.retires[0].h === p2, r);
   r = await publier({ fin: true });
   const lue = await appel("/publiee", { entetes: joueur });
   verifie("publiée : retirée, plus rien à poser ni à effacer", r.statut === 200 && lue.j.version === 3 && !Object.keys(lue.j.fichiers).length && !lue.j.retires.length, lue);
   r = await publier({ fichiers: { "plugins/PVP-1.2.jar": { h: p3 } } });
-  verifie("publiée de nouveau : les jars d'avant sont quand même à retirer", r.j.retires.join() === "plugins/PVP-1.0.jar,plugins/PVP-1.1.jar", r);
+  verifie("publiée de nouveau : les jars d'avant sont quand même à retirer", r.j.retires.map((x) => x.chemin).join() === "plugins/PVP-1.0.jar,plugins/PVP-1.1.jar", r);
 }
 
 // Même chose pour l'appli : une version publiée pendant le ménage cite un objet ancien.

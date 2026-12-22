@@ -1,6 +1,6 @@
 // Faux site pour le banc de la page d'un serveur (banc-page-site.mjs) : sert site/serveur.html à
 // /<id> (site/liste.html à /, site/utilitaire.html à /utilitaire) et de fausses routes /api/ tenues en mémoire. Aucun appel extérieur, aucun secret.
-// Un id qui commence par « pal » est un monde Palworld, par « pvp » un serveur PvP (« pvp-neuf » : aucun combat), « absent » un serveur qui n'existe pas.
+// Un id qui commence par « pal » est un monde Palworld, par « pvp » un serveur PvP (« pvp-neuf » : aucun combat, « pvp-ancien » : genre pas encore noté), « absent » un serveur qui n'existe pas.
 // Usage : const { serveur, etat } = fauxSite("<dépôt>"); serveur.listen(port, "127.0.0.1");
 import http from "node:http";
 import fs from "node:fs";
@@ -54,7 +54,8 @@ export function fauxSite(depot) {
     const c = (i, plus) => ({ q: T0 - (i + 1) * 36e5, m: i % 3 ? "sumo" : "nodebuff", c: i ? "baratie" : "carteinconnue", t: 65, g: i % 2, ...(i % 3 ? { s: i % 2 ? [1, 3] : [3, 1], elo: 12 } : {}),
       e: [0, 1].map((k) => [{ u: uuid(k + 1), n: NOMS[k], coups: 40, combo: 5, crit: 3, pv: k ? 0 : 7, soins: 10, reussis: 8 }]), ...plus });
     const autre = (k) => ({ u: uuid(k + 1), n: NOMS[k], coups: 9, combo: 2, crit: 1, pv: 0 });
-    const combats = neuf ? [] : Array.from({ length: 12 }, (_, i) => c(i, i === 3 ? { g: 0, chacun: true, e: [[autre(4)], [autre(0), autre(1), autre(2), autre(3)]] } : i === 6 ? { g: null } : {}));
+    const combats = neuf ? [] : Array.from({ length: 12 }, (_, i) => c(i, i === 3 ? { g: 0, chacun: true, e: [[autre(4)], [autre(0), autre(1), autre(2), autre(3)]] } : i === 6 ? { g: null }
+      : i === 1 ? { e: [0, 4].map((k) => [0, 1, 2, 3].map((n) => autre(k + n))) } : {}));
     return { generation: etat.generation, jeu: "minecraft", genre: "pvp", monde: { jour: null, version: "1.8.8" },
       pvp: { total: combats.length, parMode: neuf ? {} : { sumo: 8, nodebuff: 4 }, combats },
       joueurs: neuf ? [] : NOMS.slice(0, 6).map((nom, i) => ({ uuid: uuid(i + 1), nom, derniere: vu(i), combo: 5, faces: i < 2 ? { [uuid(2 - i)]: [3, 2] } : {},
@@ -71,7 +72,7 @@ export function fauxSite(depot) {
     if (etat.echecs[u.pathname] > 0) { etat.echecs[u.pathname]--; return json(res, { erreur: "serveurs" }, 502); }
     if (u.pathname === "/api/serveur") {
       if (id === "absent") return json(res, { erreur: "absent" }, 404);
-      return json(res, { id, nom: pal ? "Palpagos des potes" : "Survie des potes du lycée", jeu: pal ? "palworld" : "minecraft", genre: pvp ? "pvp" : undefined,
+      return json(res, { id, nom: pal ? "Palpagos des potes" : "Survie des potes du lycée", jeu: pal ? "palworld" : "minecraft", genre: pvp && id !== "pvp-ancien" ? "pvp" : undefined,
         adresses: pal ? { palworld: "pal.exemple.fr:19201" } : etat.adresses,
         maintenant: T0, generation: etat.generation, majMonde: T0 - 6e5, parQui: "Tom", majPersonnages: 0,
         hebergeur: { pseudo: "Tom", depuis: T0 - 4e6, etat: "enligne", joueurs: pal ? ["Tom"] : etat.enJeu, passage: null }, reserve: null,

@@ -25,9 +25,14 @@ namespace SurvieGifi
             if (!r.Ok) throw new Exception("réponse " + r.Code + " du cloud");
             var m = Manifeste.Depuis(r.Donnees);
             sync.Arbre.Filtrer(m);
-            var retires = Json.Textes(r.Donnees, "retires").Where(rel => !m.Fichiers.ContainsKey(rel)).ToList();
-            foreach (var rel in retires) sync.Arbre.Verifier(rel);
-            retires = retires.Where(rel => File.Exists(sync.Arbre.Chemin(rel))).ToList();
+            // Un ancien fichier publié ne part que s'il est resté tel quel : mis à jour ou remis depuis, il reste.
+            var retires = new List<string>();
+            foreach (var f in Json.Dicos(r.Donnees, "retires"))
+            {
+                string rel = Json.Texte(f, "chemin");
+                sync.Arbre.Verifier(rel);
+                if (!m.Fichiers.ContainsKey(rel) && string.Equals(sync.Arbre.Empreinte(rel), Json.Texte(f, "h"), StringComparison.OrdinalIgnoreCase)) retires.Add(rel);
+            }
             var aPoser = m.Fichiers.Where(e => !string.Equals(sync.Arbre.Empreinte(e.Key), e.Value.H, StringComparison.OrdinalIgnoreCase)).ToList();
             if (aPoser.Count == 0 && retires.Count == 0) return faits;
 

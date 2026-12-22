@@ -40,7 +40,7 @@
 #       version publiée d'un serveur Minecraft : ces fichiers (ou dossiers), pris dans -Dossier (par
 #       défaut serveurs\<id>), sont posés chez l'hôte avant chaque lancement, même si quelqu'un héberge
 #       en ce moment. Donner chaque fois la liste entière : elle remplace la précédente. Un jar de
-#       plugins\ qui n'y est plus est retiré chez l'hôte. server.jar et les plugins que l'appli met à jour
+#       plugins\ qui n'y est plus est retiré chez l'hôte, s'il n'a pas changé depuis. server.jar et les plugins que l'appli met à jour
 #       demandent aussi plugins\NE-PAS-METTRE-A-JOUR.txt. Ce que le jeu écrit est refusé (monde, fiches
 #       des joueurs, server.properties), et un réglage changé en jeu dans un fichier publié est perdu.
 #   serveurs.ps1 -Id pvp -Publiee           montre la version publiée ;
@@ -272,7 +272,7 @@ if ($PublierFichiers -or $Publiee -or $SansPublication) {
     }
     if ($SansPublication) { Write-Host ("{0} : plus de version publiée. Chacun garde les fichiers qu'il a." -f $Id); return }
     Write-Host ("{0} : version {1} publiée, {2} fichier(s), posés au prochain lancement." -f $Id, $r.version, $fichiers.Count)
-    if (@($r.retires).Count) { Write-Host ("  Retirés chez l'hôte : {0}" -f (@($r.retires) -join ', ')) }
+    if (@($r.retires).Count) { Write-Host ("  Retirés chez l'hôte : {0}" -f (@($r.retires | ForEach-Object { $_.chemin }) -join ', ')) }
     return
 }
 
