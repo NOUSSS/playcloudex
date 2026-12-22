@@ -14,7 +14,7 @@ $dossier = Join-Path $tmp 'Cloudex'
 New-Item -ItemType Directory -Force (Join-Path $dossier 'app\bin'), (Join-Path $dossier 'app\ui') | Out-Null
 Copy-Item (Join-Path $racine 'Cloudex.exe'), (Join-Path $racine 'LISEZ-MOI.txt') $dossier
 Copy-Item (Join-Path $racine 'app\bin\*') (Join-Path $dossier 'app\bin')
-Copy-Item (Join-Path $racine 'app\ui\*') (Join-Path $dossier 'app\ui')
+Copy-Item (Join-Path $racine 'app\ui\*') (Join-Path $dossier 'app\ui') -Recurse
 $url = Get-Content (Join-Path $racine 'app\connexion.txt') | Where-Object { $_ -like 'url=*' } | Select-Object -First 1
 [IO.File]::WriteAllText((Join-Path $dossier 'app\connexion.txt'), $url + "`n")
 
