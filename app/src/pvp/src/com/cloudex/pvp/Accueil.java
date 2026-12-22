@@ -1,0 +1,115 @@
+package com.cloudex.pvp;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Consumer;
+import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+
+// Le lobby : où l'on arrive, ce qu'on a en main, les classements.
+final class Accueil {
+    final Pvp pvp;
+    final Map<UUID, Map<Integer, Consumer<Player>>> actions = new HashMap<>();
+    final List<ArmorStand> textes = new ArrayList<>();
+    final Map<UUID, Long> clics = new HashMap<>();
+
+    Accueil(Pvp pvp) { this.pvp = pvp; }
+
+    Location lieu() { return new Location(pvp.monde, Lobby.X + .5, Lobby.Y, Lobby.Z + .5, Lobby.YAW, 0); }
+
+    void accueillir(Player j, boolean teleporter) {
+        pvp.neuf(j);
+        j.setGameMode(GameMode.ADVENTURE);
+        j.setAllowFlight(false);
+        if (teleporter) j.teleport(lieu());
+        barre(j);
+        pvp.suivi(j);
+        // Même oubli de la 1.8 qu'au début d'un combat (Combat.montrer).
+        Bukkit.getScheduler().runTaskLater(pvp, () -> { if (pvp.libre(j)) for (Player x : Bukkit.getOnlinePlayers()) if (x != j && pvp.libre(x)) { j.hidePlayer(x); j.showPlayer(x); x.hidePlayer(j); x.showPlayer(j); } }, 6);
+    }
+
+    void barre(Player j) {
+        if (!pvp.libre(j)) return;
+        Map<Integer, Consumer<Player>> a = new HashMap<>();
+        j.getInventory().clear();
+        boolean attente = pvp.attente.de(j) != null;
+        Groupes.Groupe g = pvp.groupes.de(j);
+        if (g == null) {
+            objet(j, a, 0, Material.DIAMOND_SWORD, 0, "§b§lCombat 1v1", x -> pvp.menus.file(x, 1));
+            objet(j, a, 1, Material.IRON_SWORD, 0, "§b§lCombat 2v2", x -> pvp.menus.file(x, 2));
+            objet(j, a, 2, Material.GOLD_AXE, 0, "§6§lCombat libre", x -> pvp.menus.libre(x));
+        } else if (pvp.groupes.chef(j)) {
+            objet(j, a, 0, Material.GOLD_SWORD, 0, "§6§lCombat en équipes", x -> pvp.menus.combatGroupe(x, false));
+            objet(j, a, 1, Material.GOLD_AXE, 0, "§6§lChacun pour soi", x -> pvp.menus.combatGroupe(x, true));
+            if (g.membres.size() <= 2) objet(j, a, 2, Material.IRON_SWORD, 0, "§b§lCombat 2v2", x -> pvp.menus.file(x, 2));
+        }
+        objet(j, a, 3, Material.BLAZE_POWDER, 0, "§c§lDéfier", x -> pvp.menus.joueurs(x, "§8Défier", y -> pvp.libre(y) && (pvp.groupes.de(y) == null || pvp.groupes.de(y) != pvp.groupes.de(x)), "§aClic : choisir le mode", (p, y) -> pvp.menus.defi(p, y)));
+        objet(j, a, 4, Material.CAKE, 0, g == null ? "§d§lJouer en équipe" : "§d§lGroupe", x -> pvp.menus.groupe(x));
+        objet(j, a, 6, Material.EYE_OF_ENDER, 0, "§a§lRegarder un combat", x -> pvp.menus.regarder(x));
+        objet(j, a, 7, Material.BOOK, 0, "§e§lDisposer mes kits", x -> pvp.menus.kits(x));
+        if (attente) objet(j, a, 8, Material.INK_SACK, 1, "§c§lArrêter la recherche", x -> pvp.attente.quitter(x, true));
+        else { j.getInventory().setItem(8, Texte.nomme(Menus.tete(j), "§f§lProfil")); a.put(8, x -> pvp.menus.profil(x, pvp.fiche(x), x.getName())); }
+        actions.put(j.getUniqueId(), a);
+        j.updateInventory();
+    }
+
+    static void objet(Player j, Map<Integer, Consumer<Player>> a, int s, Material m, int data, String nom, Consumer<Player> f) {
+        j.getInventory().setItem(s, Texte.nomme(new ItemStack(m, 1, (short) data), nom));
+        a.put(s, f);
+    }
+
+    void clic(Player j) {
+        // Un même clic arrive parfois deux fois (sur un bloc, puis dans l'air).
+        long ici = System.currentTimeMillis();
+        if (ici - clics.getOrDefault(j.getUniqueId(), 0L) < 150) return;
+        clics.put(j.getUniqueId(), ici);
+        Map<Integer, Consumer<Player>> a = actions.get(j.getUniqueId());
+        Consumer<Player> f = a == null ? null : a.get(j.getInventory().getHeldItemSlot());
+        if (f != null) f.accept(j);
+    }
+
+    void oublier(UUID u) { actions.remove(u); clics.remove(u); }
+
+    // ---------- classements ----------
+
+    void classements() {
+        if (pvp.monde == null) return;
+        for (ArmorStand s : textes) s.remove();
+        textes.clear();
+        List<Fiche> l = new ArrayList<>(pvp.fiches.values());
+        l.removeIf(f -> f.nom == null || f.nom.isEmpty());
+        List<Fiche> v = new ArrayList<>(l);
+        v.sort((a, b) -> b.total(x -> x.victoires) - a.total(x -> x.victoires));
+        List<String> t = new ArrayList<>(List.of("§b§lVICTOIRES"));
+        for (int i = 0; i < 5; i++) t.add(ligne(i, i < v.size() && v.get(i).total(x -> x.victoires) > 0 ? v.get(i).nom : null, i < v.size() ? v.get(i).total(x -> x.victoires) + "" : ""));
+        texte(Lobby.classement(0), t);
+        record Elo(String nom, Mode mode, int elo) { }
+        List<Elo> e = new ArrayList<>();
+        for (Fiche f : l) for (Mode m : Mode.TOUS) { Fiche.Bilan b = f.modes.get(m.id); if (b != null && b.classes > 0) e.add(new Elo(f.nom, m, b.elo)); }
+        e.sort((a, b) -> b.elo - a.elo);
+        t = new ArrayList<>(List.of("§b§lELO"));
+        for (int i = 0; i < 5; i++) t.add(ligne(i, i < e.size() ? e.get(i).nom : null, i < e.size() ? e.get(i).elo + " §7" + e.get(i).mode.nom : ""));
+        texte(Lobby.classement(1), t);
+    }
+
+    static String ligne(int i, String nom, String valeur) { return (i == 0 ? "§6" : i == 1 ? "§f" : i == 2 ? "§c" : "§7") + (i + 1) + ". " + (nom == null ? "§8-" : "§f" + nom + " §8· §e" + valeur); }
+
+    void texte(Location l, List<String> lignes) {
+        l = l.clone();
+        for (String t : lignes) {
+            ArmorStand s = pvp.monde.spawn(l, ArmorStand.class);
+            s.setVisible(false); s.setGravity(false); s.setSmall(true); s.setMarker(true);
+            s.setCustomName(t); s.setCustomNameVisible(true);
+            textes.add(s);
+            l.subtract(0, .3, 0);
+        }
+    }
+}

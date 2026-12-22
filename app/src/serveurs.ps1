@@ -23,8 +23,8 @@
 #       version publiée d'un serveur Minecraft : ces fichiers (ou dossiers), pris dans -Dossier (par
 #       défaut serveurs\<id>), sont posés chez l'hôte avant chaque lancement, même si quelqu'un héberge
 #       en ce moment. Donner chaque fois la liste entière : elle remplace la précédente. Un jar de
-#       plugins\ qui n'y est plus est retiré chez l'hôte, s'il n'a pas changé depuis. server.jar et les plugins que l'appli met à jour
-#       demandent aussi plugins\NE-PAS-METTRE-A-JOUR.txt. Ce que le jeu écrit est refusé (monde, fiches
+#       plugins\ qui n'y est plus est retiré chez l'hôte, s'il n'a pas changé depuis.
+#       server.jar et les plugins que l'appli met à jour demandent aussi plugins\NE-PAS-METTRE-A-JOUR.txt. Ce que le jeu écrit est refusé (monde, fiches
 #       des joueurs, server.properties), et un réglage changé en jeu dans un fichier publié est perdu.
 #   serveurs.ps1 -Id pvp -Publiee           montre la version publiée ;
 #   serveurs.ps1 -Id pvp -SansPublication   n'en laisse plus : chacun garde les fichiers qu'il a.

@@ -2860,7 +2860,7 @@ async function menage(env, joursVersions) {
       for (let i = 0; i < parties.length; i += 1000) await seau.delete(parties.slice(i, i + 1000));
       gardes = gens.filter((g) => garder.has(g.n)).map((g) => g.cle).concat(clePubliee(salon));
       const parPalier = paliers.map((j) => generationsAGarder(gens, maintenant, j));
-      palierDe = (cle) => cle === gens[0].cle ? -1 : parPalier.findIndex((g) => g.has(parseInt(cle.split("/").pop())));
+      palierDe = (cle) => gens.length && cle === gens[0].cle ? -1 : parPalier.findIndex((g) => g.has(parseInt(cle.split("/").pop())));
     }
 
     const references = new Map();   // objet cité → le plus petit palier qui le garde

@@ -1,0 +1,83 @@
+package com.cloudex.pvp;
+
+import com.cloudex.pvp.Chantier.B;
+import com.cloudex.pvp.Personnages.Dessin;
+import org.bukkit.Material;
+
+// Où se dressent les géants : derrière chaque camp dans les grandes arènes, de chaque côté dans les petites.
+// Toujours hors de l'espace de jeu.
+final class Statues {
+    static final int SOL = Chantier.SOL;
+
+    static void dresser(Chantier c, Dessin d, int x, int y, int z, int fx, int fz) { d.faire(new Statue(c, x, y, z, fx, fz, 2)); }
+
+    // Derrière les deux camps, face à face.
+    static void deux(Chantier c, int z, int y, Dessin a, Dessin b) { dresser(c, a, 0, y, -z, 0, 1); dresser(c, b, 0, y, z, 0, -1); }
+
+    // De chaque côté.
+    static void cotes(Chantier c, int x, int y, Dessin a, Dessin b) {
+        for (int s = -1; s <= 1; s += 2) c.racine(s * x, y - 1, 0, 15, 16, Decors.PIERRE, B.de(Material.STONE, 5));
+        dresser(c, a, -x, y, 0, 1, 0); dresser(c, b, x, y, 0, -1, 0);
+    }
+
+    static void arene(Chantier c, String id) {
+        int z = 80, y = SOL + 2;
+        for (int s = -1; s <= 1; s += 2) c.racine(0, y - 1, s * z, 17, 22, Decors.mur(c, id, 0, y - 1, s * z, 0), Decors.mur(c, id, 9, y - 9, s * z, 9));
+        switch (id) {
+            case "ocre" -> deux(c, z, y, Personnages::corsaire, Personnages::automate);
+            case "givre" -> deux(c, z, y, Personnages::ours, Personnages::fanal);
+            case "nuage" -> deux(c, z, y, Personnages::ara, Personnages::heron);
+            case "bastion" -> deux(c, z, y, Personnages::vigie, Personnages::boulet);
+            case "cendre" -> deux(c, z, y, Personnages::braise, Personnages::scaphandrier);
+            case "futaie" -> deux(c, z, y, Personnages::sylve, Personnages::vigie);
+            default -> deux(c, z, y, Personnages::ara, Personnages::sylve);
+        }
+    }
+
+    static void boxe(Chantier c, String id) {
+        if (id.equals("dojo")) deux(c, 48, SOL - 12, Personnages::heron, Personnages::ours);
+        else deux(c, 50, SOL - 2, Personnages::corail, Personnages::crabe);
+    }
+
+    static void sumo(Chantier c, String id) {
+        int y = SOL - 28;
+        switch (id) {
+            case "ponton" -> cotes(c, 42, y, Personnages::scaphandrier, Personnages::vigie);
+            case "fosse" -> cotes(c, 42, y, Personnages::braise, Personnages::automate);
+            case "mangrove" -> cotes(c, 42, y, Personnages::sylve, Personnages::fanal);
+            default -> tentacules(c);
+        }
+    }
+
+    static void pont(Chantier c, String id) {
+        if (id.equals("albatre")) cotes(c, 56, SOL - 26, Personnages::corail, Personnages::automate);
+        else cotes(c, 58, SOL - 26, Personnages::boulet, Personnages::fanal);
+    }
+
+    static void lits(Chantier c, String id) {
+        if (id.equals("hameau")) cotes(c, 66, SOL - 24, Personnages::sylve, Personnages::boulet);
+        else cotes(c, 66, SOL - 24, Personnages::corsaire, Personnages::ara);
+    }
+
+    static void spleef(Chantier c) { cotes(c, 54, SOL - 12, Personnages::ours, Personnages::fanal); }
+    static void baton(Chantier c) { cotes(c, 48, SOL - 24, Personnages::fanal, Personnages::heron); }
+    static void perles(Chantier c) { cotes(c, 60, SOL - 24, Personnages::corsaire, Personnages::braise); }
+    static void ruee(Chantier c) { cotes(c, 54, SOL - 26, Personnages::crabe, Personnages::scaphandrier); }
+    static void mlg(Chantier c) { cotes(c, 54, SOL - 26, Personnages::vigie, Personnages::boulet); }
+
+    // Les bras d'une bête qu'on ne voit pas : ils sortent de l'eau autour du ring et se recourbent.
+    static void tentacules(Chantier c) {
+        B peau = B.de(Material.STAINED_CLAY, 10), dessous = B.de(Material.STAINED_CLAY, 2), ventouse = B.de(Material.QUARTZ_BLOCK);
+        for (int k = 0; k < 8; k++) {
+            double a = k * Math.PI / 4 + .4, h = 34 + k % 3 * 7, tour = k % 2 == 0 ? 1 : -1;
+            for (int i = 0; i <= 90; i++) {
+                double t = i / 90.0, r = 27 + Math.sin(t * 3) * 6 - Math.max(0, t - .6) * 14, e = a + tour * t * t * .5, l = 3.6 * (1 - t) + .8;
+                int x = (int) Math.round(Math.cos(e) * r), y = (int) Math.round(SOL - 15 + Math.sin(Math.min(1, t * 1.15) * Math.PI / 2) * h - Math.max(0, t - .85) * 40), z = (int) Math.round(Math.sin(e) * r);
+                c.boule(x, y, z, l, l, l, peau, 0);
+                // Le côté tourné vers le ring : plus clair, avec ses ventouses.
+                int q = i;
+                c.boule((int) Math.round(Math.cos(e) * (r - l * .6)), y, (int) Math.round(Math.sin(e) * (r - l * .6)), l * .6, l * .6, l * .6, q % 6 < 2 ? ventouse : dessous, 0);
+            }
+        }
+    }
+}
