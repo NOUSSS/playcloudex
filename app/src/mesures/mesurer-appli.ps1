@@ -1,5 +1,5 @@
 ﻿# Mesure ce que Cloudex consomme sur ce PC : l'appli (C#), ses processus WebView2 (pages, GPU…),
-# et à part le serveur de jeu et le tunnel quand ce PC héberge. Ne change rien, ne lance aucun
+# et à part le serveur de jeu quand ce PC héberge. Ne change rien, ne lance aucun
 # serveur. Fenêtre PowerShell ordinaire (Windows PowerShell 5.1 suffit).
 #
 #   app\src\mesures\mesurer-appli.ps1                 mesure l'appli ouverte pendant 60 s
@@ -75,7 +75,6 @@ function Sorte($x, $appli) {
         return 'WebView2 : navigateur'
     }
     if ($n -match '^(java|javaw|palserver|sonsoftheforestds)') { return 'serveur de jeu' }
-    if ($n -match '^(playit|rathole)') { return 'tunnel' }
     if ($n -match '^(conhost|cmd)\.exe$') { return 'console' }
     return 'autre : ' + $x.Name
 }
@@ -186,7 +185,7 @@ function Taille($chemin) {
     Mo ((Get-ChildItem -LiteralPath $chemin -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum)
 }
 $disque = [ordered]@{}
-foreach ($c in @('Cloudex.exe', 'app\bin', 'app\ui', 'app\webview2', 'app\cache', 'app\java', 'app\playit', 'serveurs', 'sauvegardes')) {
+foreach ($c in @('Cloudex.exe', 'app\bin', 'app\ui', 'app\webview2', 'app\cache', 'app\java', 'serveurs', 'sauvegardes')) {
     $disque[$c] = Taille (Join-Path $Racine $c)
 }
 $connexions = $null

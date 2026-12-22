@@ -32,7 +32,7 @@ où, et héberge ou rejoint sans poser de question.
 ## Positioning
 
 L'hébergement à tour de rôle : un monde partagé qui passe de PC en PC (verrou,
-passage de main, « Prendre la main »), une adresse fixe par tunnel, plusieurs
+passage de main, « Prendre la main »), une adresse fixe par serveur, plusieurs
 jeux sous le même principe. Des outils voisins existent (Zerocraft Sync,
 embersave, SharedWorld) ; celui-ci reste privé, fait pour ce groupe.
 
@@ -42,7 +42,7 @@ embersave, SharedWorld) ; celui-ci reste privé, fait pour ce groupe.
 - Un serveur = un code d'accès ; la liste à gauche montre les serveurs connus et
   qui les héberge.
 - États d'un serveur Minecraft : arrêté, synchro, démarrage, en ligne chez moi
-  ou chez un autre, passage de main, arrêt et envoi au cloud, erreurs (tunnel,
+  ou chez un autre, passage de main, arrêt et envoi au cloud, erreurs (box,
   cloud, plugins en retard). Console du serveur quand on héberge.
 - Sons of the Forest : pas d'adresse ; l'hôte lance la partie dans le jeu,
   l'appli fait voyager la partie et les personnages ; la fermeture du jeu
@@ -55,8 +55,8 @@ embersave, SharedWorld) ; celui-ci reste privé, fait pour ce groupe.
   pour Sons of the Forest seulement (personnage, inventaire, état de la partie,
   carte de l'île).
 - Admin : création d'un serveur (Minecraft avec tous les réglages du monde, ou
-  partie de Sons of the Forest), adresses playit à passer d'un serveur à
-  l'autre, suppression.
+  partie de Sons of the Forest), adresse donnée à un
+  serveur qui n'en a pas, suppression.
 
 ## Capabilities and Constraints
 

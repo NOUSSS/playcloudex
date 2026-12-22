@@ -1,6 +1,6 @@
 #!/bin/sh
 # Vérifie Cloudex hors Windows, sans réseau ni secret : syntaxe des scripts, règles du C# 5, bancs
-# en mémoire (Worker survie-gifi, site, repères, « qui peut entrer » avec le vrai aiguilleur).
+# en mémoire (Worker survie-gifi, site, repères, « qui peut entrer »).
 # Usage : sh app/src/tests/verifier.sh
 #   MONDE_PALWORLD=<dossier d'un monde Palworld> : ajoute le banc Palworld (il lui faut un vrai monde).
 #   PARTIE_COOP=<dossier d'une partie Palworld en coop> : la convertit aussi en mémoire (rien n'est écrit).
@@ -16,7 +16,7 @@ echo "== Syntaxe des scripts"
 for f in app/src/worker/survie-gifi.js app/src/worker/palworld.js app/src/worker/palworld-donnees.js \
          app/src/worker/mcp.js app/src/worker/mcp-outils.js app/src/worker/mcp-monde.js app/src/worker/mcp-mots.js \
          app/src/worker/mcp-agents.js app/src/worker/mcp-images.js \
-         app/src/coop/coop.js site/worker.js app/src/relais/aiguilleur.mjs app/src/navigateur/hote-factice.js app/src/navigateur/servir.mjs; do
+         app/src/coop/coop.js site/worker.js app/src/navigateur/hote-factice.js app/src/navigateur/servir.mjs; do
   node --check "$D/$f"
 done
 node "$ICI/scripts-des-pages.mjs" "$D/app/ui/index.html" "$D/site/index.html" "$D/site/liste.html" "$D/site/serveur.html" "$D/site/utilitaire.html"
@@ -51,7 +51,7 @@ banc "$ICI/banc-site.mjs" "$D"
 echo "== Banc de la page d'un serveur (navigateur)"
 node "$ICI/banc-page-site.mjs" "$D"
 echo "== Banc « qui peut entrer »"
-banc "$ICI/banc-acces.mjs" "$D/app/src/worker/survie-gifi.js" "$D/app/src/relais/aiguilleur.mjs"
+banc "$ICI/banc-acces.mjs" "$D/app/src/worker/survie-gifi.js"
 echo "== Banc du MCP (cloudex-mcp)"
 node "$ICI/banc-mcp.mjs" "$D"
 echo "== Banc du registre et du ménage"
@@ -117,10 +117,10 @@ if [ -n "$DLL_WEBVIEW2" ]; then
     mcs -codepage:utf8 -out:/tmp/build/essai-lien-cloudex.exe "$ICI/essai-lien-cloudex.cs"
     mono /tmp/build/essai-lien-cloudex.exe /tmp/build/Cloudex.exe
     echo "== Essai de l'ouverture d'un port de la box : UPnP, PCP, NAT-PMP (mono)"
-    node "$ICI/essai-box.mjs" 19000 15351 18790 18791 & BOX=$!
+    node "$ICI/essai-box.mjs" 19000 15351 18790 & BOX=$!
     sleep 1
     mcs -codepage:utf8 -out:/tmp/build/essai-box.exe "$ICI/essai-box.cs"
-    mono /tmp/build/essai-box.exe /tmp/build/Cloudex.exe 19000 15351 18790 18791 || { kill $BOX; exit 1; }
+    mono /tmp/build/essai-box.exe /tmp/build/Cloudex.exe 19000 15351 18790 || { kill $BOX; exit 1; }
     kill $BOX
     echo "== Essai des optimisations d'office (mono)"
     mcs -codepage:utf8 -r:System.IO.Compression.dll -r:System.IO.Compression.FileSystem.dll -r:System.Web.Extensions.dll \

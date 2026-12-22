@@ -861,8 +861,6 @@
   // Couleur de clé d'un serveur, comme dans l'appli (couleurCle) : orange pour Survie Lagon.
   const COULEURS = ["#f0682a", "#4a8af0", "#2d9b5a", "#f2c12e", "#e8659b", "#9b7cf0", "#2fb3b3"];
   const couleur = (id) => COULEURS[id === "principal" ? 0 : [...id].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 7) % COULEURS.length];
-  // À l'adresse d'un serveur (par le VPS), les liens mènent au site.
-  const h = location.hostname, base = h.endsWith(".{{DOMAINE}}") && h !== "{{SITE}}" ? "https://{{SITE}}" : "";
   const ici = (document.querySelector("meta[name=cloudex-serveur]") || {}).content || null;
   const cle = (s) => {
     const svg = document.createElementNS(NS, "svg");
@@ -915,7 +913,7 @@
     const pile = menu.querySelector(".ms-pile");
     pile.replaceChildren(...liste.slice(0, 4).map(cle));
     lignes.replaceChildren(...liste.map((s) => {
-      const a = el("a", "ms-ligne"); a.href = base + "/" + s.id;
+      const a = el("a", "ms-ligne"); a.href = "/" + s.id;
       if (s.id === ici) a.setAttribute("aria-current", "page");
       const nom = el("b"); nom.append(cle(s), el("span", null, s.nom || s.id));
       const texte = el("div"); texte.append(nom, etat(s, m));

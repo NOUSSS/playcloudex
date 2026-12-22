@@ -195,7 +195,7 @@ try {
     const appli = readFileSync(depot + "/app/src/Cloudex.cs", "utf8");
     const absentes = liste.filter((a) => !appli.includes("case " + a + ":"));
     verifier("appli : les actions du serveur affiché sont connues de Cloudex.cs, qui refuse celles d'un autre",
-      liste.length >= 10 && absentes.length === 0 && appli.includes('Json.Texte(message, "pour")') && appli.includes("void RefuserAutreServeur("),
+      liste.length >= 9 && absentes.length === 0 && appli.includes('Json.Texte(message, "pour")') && appli.includes("void RefuserAutreServeur("),
       liste.length + " action(s) dans la page" + (absentes.length ? ", inconnues : " + absentes.join(", ") : ""));
     await page.close();
   }
@@ -681,7 +681,7 @@ try {
     verifier("stockage : pas d'onglet hors d'une installation guidée", await page.evaluate(() => document.getElementById("compteOnglets").hidden && !document.getElementById("creaQuota").textContent));
     await page.close();
   }
-  // ---- Sans VPS : la box fermée se voit avant d'héberger ----
+  // ---- La box fermée se voit avant d'héberger ----
   {
     const cas = [["upnp", "free", /Freebox/], ["upnp", "orange", /Livebox/], ["port", "bouygues", /25602/], ["ferme", "sfr", /box SFR/], ["ip", "free", /full-stack/],
       ["ip", "orange", /IPv4 dédiée/], ["mobile", "free-mobile", /4G/], ["vpn", "", /VPN/], ["parefeu", "", /Windows/], ["ipv6", "free", /IPv6/], ["upnp", "", /ta box/]];

@@ -17,7 +17,6 @@ on:
       - "!app/src/tests/**"
       - "!app/src/navigateur/**"
       - "!app/src/mesures/**"
-      - "!app/src/relais/**"
       - "!**/*.md"
   pull_request:
     paths: *chemins

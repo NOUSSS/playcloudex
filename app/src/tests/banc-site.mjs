@@ -61,14 +61,13 @@ async function deposer(salon, contenu) {
   await SEAU.put(salon + "/objets/" + h, new Uint8Array(gzipSync(b))); return { h, t: b.length };
 }
 
-// Deux serveurs : Minecraft et Sons of the Forest, avec un faux relais et une clé playit à ne pas laisser passer.
+// Deux serveurs : Minecraft et Sons of the Forest, et une clé playit d'avant à ne pas laisser passer.
 await SEAU.put("registre/serveurs.json", JSON.stringify({ serveurs: {
-  survie: { nom: "Survie Lagon", dns: "survie.exemple.fr", code: "ABCD-EFGH-JKMN", playit: "secret-playit = 1", relais: "e3", adresses: { java: "minecraft.exemple.com", bedrock: "survie.wdn.gg", portBedrock: "443", nethernet: true, relaisJava: "relais:25603" } },
+  survie: { nom: "Survie Lagon", dns: "survie.exemple.fr", code: "ABCD-EFGH-JKMN", playit: "secret-playit = 1", relais: "e3", adresses: { java: "minecraft.exemple.com", bedrock: "survie.wdn.gg", portBedrock: "443", nethernet: true } },
   foret: { nom: "La forêt", code: "PQRS-TUVW-XYZ2", jeu: "sotf" },
   cache: { nom: "Caché", code: "CACH-ECAC-HECA", prive: true },
   pal: { nom: "Palpagos", code: "PALW-ORLD-PALW", jeu: "palworld" },
-}, supprimes: { vieux: { nom: "Ancien", code: "VIEU-XVIE-UXVI" } },
-  relais: { hote: "1.2.3.4", dns: "relais.exemple.com", port: 2333, cle: "x", emplacements: { e3: { jeton: "jeton-secret", java: 25603, bedrock: 19203 } } } }));
+}, supprimes: { vieux: { nom: "Ancien", code: "VIEU-XVIE-UXVI" } } }));
 const mc = { "x-code": "ABCD-EFGH-JKMN" }, sf = { "x-code": "PQRS-TUVW-XYZ2" };
 
 // level.dat : NBT gzippé, Data.DayTime = 3283 jours et demi, Data.Version.Name = 26.2
@@ -125,7 +124,7 @@ verifie("POST refusé", r.statut === 405, r.statut);
 
 r = await site("/api/serveur?id=survie");
 verifie("serveur libre, sans code", r.statut === 200 && r.j.nom === "Survie Lagon" && r.j.hebergeur === null && r.j.generation === 0, r.j);
-verifie("ni code, ni clé playit, ni jeton du relais", !/ABCD|secret|jeton|relais/.test(r.t), r.t);
+verifie("ni code, ni clé playit, ni emplacement", !/ABCD|secret|jeton|relais/.test(r.t), r.t);
 verifie("adresses Java et Bedrock", r.j.adresses.java === "minecraft.exemple.com" && r.j.adresses.bedrock === "survie.wdn.gg", r.j.adresses);
 r = await site("/api/joueurs?id=survie");
 verifie("monde jamais hébergé : aucun joueur", r.statut === 200 && r.j.joueurs.length === 0, r.j);
@@ -183,23 +182,6 @@ r = await site("/api/joueur?id=survie&uuid=" + u2);
 verifie("fiche : joueur sans fichier : 404", r.statut === 404, r.j);
 r = await site("/petit-bois");
 verifie("CSP : icônes et noms chez assets.mcasset.cloud", /img-src[^;]*assets\.mcasset\.cloud/.test(r.r.headers.get("content-security-policy")) && /connect-src 'self' https:\/\/assets\.mcasset\.cloud/.test(r.r.headers.get("content-security-policy")), r.r.headers.get("content-security-policy"));
-
-// À l'adresse du serveur, par Caddy sur le VPS du relais.
-r = await site("/api/domaine?domain=survie.exemple.fr");
-verifie("Caddy : certificat permis pour l'adresse d'un serveur", r.statut === 200 && r.j.id === "survie", r.j);
-r = await site("/api/domaine?domain=n-importe-quoi.exemple.fr");
-verifie("Caddy : refusé pour un autre nom", r.statut === 404, r.j);
-r = await site("/api/domaine?domain=cache.exemple.fr");
-verifie("Caddy : refusé pour un nom d'ailleurs", r.statut === 404, r.j);
-const vps = { "cf-connecting-ip": "203.0.113.10", "x-cloudex-hote": "survie.exemple.fr", "x-forwarded-for": "1.2.3.4" };
-r = await site("/", { entetes: vps });
-verifie("adresse de jeu ouverte dans un navigateur : renvoi vers cloudex.exemple.fr/<id>", r.statut === 302 && r.r.headers.get("location") === "https://cloudex.exemple.fr/survie", [r.statut, r.r.headers.get("location")]);
-r = await site("/", { entetes: { ...vps, "cf-connecting-ip": "9.9.9.9" } });
-verifie("en-tête X-Cloudex-Hote ignoré hors du VPS : landing", r.t === "<page page>", r.t);
-r = await site("/", { entetes: { ...vps, "x-cloudex-hote": "inconnu.exemple.fr" } });
-verifie("adresse inconnue : renvoyé vers le site", r.statut === 302, r.statut);
-r = await site("/api/serveur?id=survie", { entetes: vps });
-verifie("API à travers Caddy", r.statut === 200 && r.j.id === "survie", r.statut);
 
 p = await jeuAppel("/prendre", { methode: "POST", entetes: sf, corps: { machine: "pc-max", pseudo: "Max" } });
 const fs2 = {

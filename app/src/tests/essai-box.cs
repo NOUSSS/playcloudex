@@ -1,8 +1,7 @@
 // Essai de Box (Box.cs) : ouverture d'un port de la box par UPnP, PCP puis NAT-PMP, contre la fausse
 // box d'essai-box.mjs sur 127.0.0.1. Vérifie l'ordre des méthodes, le port exact, les refus (port
 // pris, IP partagée) et que Fermer laisse la box comme avant.
-// Et la sonde UDP de ConnexionDirecte.Sonder contre un faux aiguilleur.
-// Usage : node essai-box.mjs 19000 15351 18790 18791 & mono essai-box.exe <Cloudex.exe> 19000 15351 18790 18791
+// Usage : node essai-box.mjs 19000 15351 18790 & mono essai-box.exe <Cloudex.exe> 19000 15351 18790
 using System;
 using System.IO;
 using System.Net;
@@ -121,17 +120,7 @@ static class EssaiBox
         e = Etat();
         Cas("Box derrière une autre box (PCP) : raison ip, port refermé", o.ToString() == "InvalidOperationException:ip" && e.Contains("\"redirections\":{}"), o + " " + e);
 
-        var cd = box.Assembly.GetType("SurvieGifi.ConnexionDirecte");
-        var sonder = cd.GetMethod("Sonder");
-        Regler("{}");
-        bool recue = (bool)sonder.Invoke(null, new object[] { "127.0.0.1", int.Parse(args[4]), 19212, 19212 });
-        Cas("Sonde : paquet du relais reçu sur le port du jeu", recue && Etat().Contains("sonde 19212"), Etat());
-        Regler("{\"sondeMuette\":true}");
-        DateTime debut = DateTime.Now;
-        recue = (bool)sonder.Invoke(null, new object[] { "127.0.0.1", int.Parse(args[4]), 19212, 19212 });
-        Cas("Sonde : rien reçu → faux, en 5 s au plus", !recue && (DateTime.Now - debut).TotalSeconds < 5.5, (DateTime.Now - debut).ToString());
-
-        // Sans VPS : l'appli écoute au port du serveur et le Worker (joué par essai-box.mjs) s'y connecte.
+        // L'appli écoute au port du serveur et le Worker (joué par essai-box.mjs) s'y connecte.
         var essai = box.Assembly.GetType("SurvieGifi.EssaiBox");
         box.Assembly.GetType("SurvieGifi.Connexion").GetField("Url").SetValue(null, http);
         var journal = new System.Collections.Generic.List<string>();

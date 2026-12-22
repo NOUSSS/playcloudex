@@ -34,7 +34,7 @@ code qui le porte ; l'usage par l'admin dans `LISEZ-MOI-admin.txt`.
 
 ## Minecraft
 
-- Paper n'écoute que sur 127.0.0.1 (tunnel ou relais), sauf en connexion directe (`ConnexionDirecte`) :
+- Paper n'écoute que sur 127.0.0.1, sauf quand les joueurs peuvent entrer (`ConnexionDirecte`) :
   `--host 0.0.0.0`, port de l'emplacement ouvert sur la box (`Box.cs` : UPnP, PCP, NAT-PMP, puis
   l'objet de Windows, qui ne trouve pas la box en réseau « Public »), et la garde à l'entrée est alors
   faite par le plugin Cloudex (`/direct/entree`). Seulement si Windows a une règle entrante pour Java
@@ -63,17 +63,12 @@ code qui le porte ; l'usage par l'admin dans `LISEZ-MOI-admin.txt`.
   `banc-coop.mjs` avec une vraie partie (`PARTIE_COOP`).
 - Sauvegarder par l'API REST du serveur et vérifier que les `.sav` sont entiers avant chaque envoi.
 - Importer un monde existant le copie ; l'original n'est jamais touché.
-- Relais seulement (pas de playit), et connexion directe quand la box le permet : vérifiée avant le
-  lancement par la sonde UDP du relais (`ConnexionDirecte.Sonder`), le port du jeu devant être libre.
-  Pas de « Qui peut entrer » : le mot de passe du jeu suffit.
+- Le port UDP du jeu se redirige vers 8211. Pas de « Qui peut entrer » : le mot de passe du jeu suffit.
 
-## Adresses (relais, playit, DNS)
+## Adresses (`Direct.cs`)
 
-- Un nouveau serveur prend un emplacement libre du relais ; playit ne sert qu'au-delà. playit
-  gratuit : 2 agents au plus, et retirer seulement Java ou Bedrock ne libère aucune place.
-- L'admin fait passer l'agent playit d'un serveur à un autre (« Lui donner une adresse », « Retirer
-  l'adresse ») ; la clé libérée attend dans `registre.adressesLibres`, aucune n'est effacée.
-- Le relais lui-même : `relais/AGENTS.md`.
-- Sans VPS (`InfosServeur.SansVps`, `Direct.cs`) : aucun relais ni tunnel en secours (choix de nouss),
+- Un emplacement (`relais: "eN"` au registre, `relais.json` sur ce PC : noms d'avant, gardés pour les
+  applis déjà installées) donne ses deux ports au serveur : 25600+N (Java), 19200+N (Bedrock, Palworld).
+- Aucun relais ni tunnel en secours (choix de nouss),
   la box est donc essayée avant de lancer. Paper garde son port 25005 : des hôtes ont enregistré
   `localhost:25005` dans leur jeu.

@@ -50,7 +50,7 @@ Un mur gris chaud à cinq tons, du texte blanc cassé à trois niveaux, sept cou
 - **Erreur** (erreur) : texte d’erreur, étape ratée, rang et bouton « Supprimer le serveur ».
 - **Danger** (danger, danger-presse) : fond du seul bouton destructif (confirmer une suppression), texte blanc.
 - **Bord d’attente** (attente-bord) : cadre ambre éteint d’un choix qui a des conséquences (reprendre l’adresse d’un autre serveur).
-- **Console** (console) et **Info** (info) : texte du serveur dans la console ; lignes de playit, et le bleu des bulles de Minecraft.
+- **Console** (console) et **Info** (info) : texte du serveur dans la console ; le bleu des bulles de Minecraft.
 
 ### Couleurs du jeu
 - **Panneau et case de Minecraft** (#c6c6c6, #8b8b8b, dans `site/serveur.html`) : l’inventaire dessiné comme en jeu, avec ses biseaux blancs et gris foncé. Les couleurs de rareté et de texte de l’infobulle `.bulle.mc` (#ffff55, #55ffff, #ff55ff, #aaaaaa…) sont celles du jeu et ne servent nulle part ailleurs. Les teintes des jauges, de la silhouette et de la carte de Sons of the Forest restent dans ses vues.
@@ -161,7 +161,7 @@ Fond tableau, filet, coins de 4 px, un point de 8 px qui dit l’état (ambre pa
 Texte 600, 28 px de haut, 10 px de marge, séparés de 4 px. Jamais de soulignement ni de barre colorée sous l’onglet actif : il est imprimé sur un ruban Dymo (ruban noir, Archivo large 800 de 12 px).
 
 ### Console
-Fond puits, filet, coins de 4 px, mono 12/20, défilement libre, texte sélectionnable. Horodatage éteint, messages de l’appli en texte principal, playit en bleu pâle, commande tapée dans la couleur de clé, avertissements ambre, erreurs rouges. La ligne de commande dessous : un champ mono et « Envoyer ».
+Fond puits, filet, coins de 4 px, mono 12/20, défilement libre, texte sélectionnable. Horodatage éteint, messages de l’appli en texte principal, commande tapée dans la couleur de clé, avertissements ambre, erreurs rouges. La ligne de commande dessous : un champ mono et « Envoyer ».
 
 ### Fenêtres
 Fond tableau, filet, coins de 8 px, ombre de flottement, 24 px de marge, 460 px de large (640 px pour la création), titre de 18 px, boutons calés à droite. Elles entrent en montant de 6 px (0,2 s). La création d’un serveur range ses réglages en groupes séparés par des filets (repliables), choisit le jeu par trois tuiles à image (Minecraft, Palworld, Sons of the Forest) dont la retenue prend un contour couleur de clé, puis suit ses étapes (point, roue, coche verte, échec en rouge) et finit sur le code à copier.

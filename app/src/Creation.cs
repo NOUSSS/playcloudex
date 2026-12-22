@@ -1,24 +1,18 @@
 ﻿// Création d'un serveur depuis l'appli, réservée à l'admin (sa clé n'est que sur son PC,
 // dans app\src\cle-admin.txt, jamais distribuée) :
 // 1. le Worker vérifie l'identifiant et le sous-domaine (rien n'est encore enregistré) ;
-// 2. s'il reste un emplacement libre sur le relais (VPS), le Worker le donne à l'étape 5,
-//    sans rien à valider. Sinon, l'admin valide un nouvel agent playit sur playit.gg : on en récupère la clé. S'il a
-//    retiré d'avance l'adresse d'un serveur, le nouveau la reprend à l'étape 5, sans rien à
-//    valider. Quand le compte playit n'en permet pas plus, il choisit plutôt un serveur dont
-//    l'adresse (l'agent) passera au nouveau à l'étape 5 : celui-là garde son monde, mais plus
-//    d'adresse ;
-// 3. Paper et les plugins de tous les serveurs (Geyser, Floodgate, ViaVersion,
+// 2. Paper et les plugins de tous les serveurs (Geyser, Floodgate, ViaVersion,
 //    ViaBackwards) sont téléchargés dans serveurs\<id>.creation, sha256 vérifiés ;
-// 4. un premier lancement de Paper crée le monde et les réglages : s'il échoue, rien
+// 3. un premier lancement de Paper crée le monde et les réglages : s'il échoue, rien
 //    n'est enregistré ;
-// 5. le dossier prend sa place dans serveurs\<id>, puis le Worker enregistre le serveur
-//    (code d'accès, clé playit, sous-domaine) ; si l'enregistrement échoue, le dossier
+// 4. le dossier prend sa place dans serveurs\<id>, puis le Worker enregistre le serveur
+//    (code d'accès, ports, sous-domaine) ; si l'enregistrement échoue, le dossier
 //    retourne dans serveurs\<id>.creation et rien n'est enregistré. L'appli l'héberge ensuite
-//    pour l'envoyer au cloud ; le Worker crée le DNS dès que les tunnels playit existent.
+//    pour l'envoyer au cloud.
 // Une partie de Sons of the Forest (Jeu = « sotf ») n'est qu'enregistrée : rien à télécharger
-// ni à lancer, ni tunnel. Le premier qui l'héberge y met la partie multijoueur la plus récente
+// ni à lancer, ni adresse. Le premier qui l'héberge y met la partie multijoueur la plus récente
 // de son jeu (PartieSotf.Importer, voir Sotf.cs).
-// Un monde Palworld (Jeu = « palworld ») passe toujours par le relais : le serveur dédié est
+// Un monde Palworld (Jeu = « palworld ») a toujours une adresse : le serveur dédié est
 // installé (SteamCMD), puis le monde est soit importé (copie d'un dossier de monde de ce PC,
 // jamais déplacé), soit créé par un premier lancement ; le Worker l'enregistre avec son
 // identifiant de monde et un mot de passe du jeu tiré au sort.
@@ -406,18 +400,13 @@ namespace SurvieGifi
         public string MondePalworld;                           // … son identifiant, une fois choisi
         public string SourceMinecraft;                         // Minecraft : dossier d'une survie à importer (null : monde neuf), voir Mondes.cs
         string origine;                                        // … son empreinte, gardée au registre : le même monde n'est pas importé deux fois
-        public bool Tunnel;                                    // joignable d'Internet, à une adresse
+        public bool Joignable;                                 // joignable d'Internet, à une adresse
         public string Domaine;                                 // … le domaine choisi (installation guidée), null : celui des réglages
         public string Adresse { get { return Domaine != null ? Id + "." + Domaine : Instance.Adresse(Id); } }
-        public string PrendreAdresseDe;                        // serveur dont l'adresse passe à celui-ci (null : nouvel agent)
-        public bool AdresseLibre;                              // reprend une adresse retirée par l'admin (registre.adressesLibres)
-        public bool Relais;                                    // prend un emplacement libre du relais (VPS), sans playit
-        public bool SurRelais;                                 // le Worker lui a donné un emplacement du relais (sa page est alors à son adresse)
         public ReglagesServeur Reglages = new ReglagesServeur();
         public readonly List<string> Remarques = new List<string>();   // réglages qui n'ont pas pris
         public string Code;                                    // code d'accès, une fois enregistré
         public Action<string, string, long, long> Etape;       // étape, texte, fait, total
-        public Action<string> LienPlayit;                      // page playit.gg à ouvrir
         public CancellationToken Annulation;
         public Action<ConversionCoop, Dictionary<string, object>> Conversion;   // partie en coop : la vue la convertit
 
@@ -454,9 +443,6 @@ namespace SurvieGifi
             corps["essai"] = true;
             Verifier(Nuage.Appeler("POST", "/admin/serveur", corps, null, Admin.Cle, 30000, ""));
 
-            string clePlayit = null;
-            if (Tunnel && !Relais && PrendreAdresseDe == null && !AdresseLibre) clePlayit = ClePlayit(FichierPlayit);
-
             string temp = Dossier + ".creation";
             if (Directory.Exists(temp)) Directory.Delete(temp, true);
             Directory.CreateDirectory(temp);
@@ -476,11 +462,8 @@ namespace SurvieGifi
                 throw;
             }
 
-            Etape("enregistrement", PrendreAdresseDe != null && Tunnel && !Relais
-                ? "Enregistrement du serveur (l'adresse de « " + PrendreAdresseDe + " » passe à celui-ci)…"
-                : AdresseLibre && Tunnel && !Relais ? "Enregistrement du serveur (il reprend une adresse retirée)…" : "Enregistrement du serveur…", 0, 0);
+            Etape("enregistrement", "Enregistrement du serveur…", 0, 0);
             corps = Corps();
-            if (clePlayit != null) corps["playit"] = clePlayit;
             foreach (var vieux in new[] { "logs", "crash-reports" })
             {
                 try { Directory.Delete(Path.Combine(temp, vieux), true); }
@@ -493,12 +476,8 @@ namespace SurvieGifi
                 Verifier(r);
             });
             Code = Json.Texte(r.Donnees, "code");
-            // Un Worker d'avant les adresses retirées ignore adresseLibre : le serveur est alors sans adresse.
-            SurRelais = Tunnel && Relais && !string.IsNullOrEmpty(Json.Texte(r.Donnees, "relais"));
-            if (Tunnel && Relais && string.IsNullOrEmpty(Json.Texte(r.Donnees, "relais")))
+            if (Joignable && string.IsNullOrEmpty(Json.Texte(r.Donnees, "relais")))
                 Remarques.Add("le cloud ne lui a pas donné d'adresse (Worker pas à jour ?) : « Lui donner une adresse » le rattrapera");
-            if (Tunnel && AdresseLibre && string.IsNullOrEmpty(Json.Texte(r.Donnees, "playit")))
-                Remarques.Add("le cloud ne lui a pas donné l'adresse retirée (Worker pas à jour ?) : il est créé sans adresse, « Lui donner une adresse » le rattrapera");
             return r.Donnees;
         }
 
@@ -540,8 +519,8 @@ namespace SurvieGifi
             }
         }
 
-        // Partie de Sons of the Forest : seulement l'enregistrement (code d'accès), sans adresse ni
-        // clé playit. Le cloud reste vide jusqu'au premier hébergement.
+        // Partie de Sons of the Forest : seulement l'enregistrement (code d'accès), sans adresse.
+        // Le cloud reste vide jusqu'au premier hébergement.
         Dictionary<string, object> EnregistrerSotf()
         {
             Etape("enregistrement", "Enregistrement de la partie…", 0, 0);
@@ -552,10 +531,10 @@ namespace SurvieGifi
             return r.Donnees;
         }
 
-        // Monde Palworld : toujours sur le relais (le jeu se joint en UDP, à une adresse fixe).
+        // Monde Palworld : toujours avec une adresse (le jeu se joint en UDP).
         Dictionary<string, object> CreerPalworld()
         {
-            Tunnel = Relais = true;
+            Joignable = true;
             string compteSteam = null;   // partie en coop : celui de l'hôte
             Etape("verif", "Vérification du nom et de l'adresse…", 0, 0);
             if (SourcePalworld != null)
@@ -622,8 +601,8 @@ namespace SurvieGifi
                 Verifier(r);
             });
             Code = Json.Texte(r.Donnees, "code");
-            SurRelais = !string.IsNullOrEmpty(Json.Texte(r.Donnees, "relais"));
-            if (!SurRelais) Remarques.Add("le cloud ne lui a pas donné d'adresse : on ne pourra pas le rejoindre tant qu'il n'en a pas");
+            if (string.IsNullOrEmpty(Json.Texte(r.Donnees, "relais")))
+                Remarques.Add("le cloud ne lui a pas donné d'adresse : on ne pourra pas le rejoindre tant qu'il n'en a pas");
             return r.Donnees;
         }
 
@@ -633,11 +612,6 @@ namespace SurvieGifi
             using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(octets);
             return BitConverter.ToString(octets).Replace("-", "").ToUpperInvariant();
         }
-
-        // Clé playit gardée dès qu'elle est obtenue, là où l'appli la range pour héberger : si la
-        // création échoue plus loin, un nouvel essai la reprend au lieu de créer un autre agent
-        // (playit gratuit n'en permet que deux).
-        string FichierPlayit { get { return ServeurLocal.Pour(Id).Playit; } }
 
         Dictionary<string, object> Corps()
         {
@@ -649,33 +623,23 @@ namespace SurvieGifi
                 corps["palworld"] = new Dictionary<string, object> { { "monde", MondePalworld } };
             }
             if (origine != null) corps["origine"] = origine;
-            if (Tunnel) corps["dns"] = Id;
-            if (Tunnel && Domaine != null) corps["domaine"] = Domaine;
-            if (Tunnel && Relais) corps["relais"] = "libre";
-            else if (Tunnel && PrendreAdresseDe != null) corps["prendreAdresseDe"] = PrendreAdresseDe;
-            else if (Tunnel && AdresseLibre) corps["adresseLibre"] = true;
+            if (Joignable) corps["dns"] = Id;
+            if (Joignable && Domaine != null) corps["domaine"] = Domaine;
+            if (Joignable) corps["relais"] = "libre";   // le premier emplacement libre (ses deux ports)
             return corps;
         }
 
-        // Refus du Worker (création, adresse donnée, reprise ou retirée) : le message à afficher.
+        // Refus du Worker (création, adresse donnée) : le message à afficher.
         public static void Verifier(ReponseNuage r)
         {
             if (r.Ok) return;
             string erreur = Json.Texte(r.Donnees, "erreur");
-            string donneur = "« " + Json.Texte(r.Donnees, "donneur") + " »";
             switch (erreur)
             {
-                case "heberge": throw new Exception(donneur + " est hébergé par " + Json.Texte(r.Donnees, "pseudo") + " en ce moment : son adresse ne peut pas bouger tant qu'il tourne");
-                case "dns-manuel": throw new Exception("l'adresse de " + donneur + " est réglée à la main : elle ne peut ni être retirée ni passer à un autre serveur");
-                case "sans-adresse": throw new Exception(donneur + " n'a plus d'adresse");
                 case "deja-adresse": throw new Exception("ce serveur a déjà une adresse");
                 case "relais-plein": throw new Exception("plus aucune adresse libre : rouvre la fenêtre pour voir ce qui reste");
-                case "pas-de-libre": throw new Exception("plus aucune adresse retirée à reprendre : rouvre la fenêtre pour voir ce qui reste");
-                case "libre-perimee": throw new Exception("l'adresse retirée de « " + Json.Texte(r.Donnees, "nom") + " » n'existe plus chez playit (agent supprimé sur playit.gg ?) : elle n'est plus proposée, rouvre la fenêtre");
                 case "route": throw new Exception("le Worker du cloud n'est pas à jour : redéploie-le (worker\\deployer.ps1)");
-                case "absent": throw new Exception("le serveur " + donneur + " n'existe plus");
-                case "donneur": throw new Exception("serveur à couper invalide");
-                case "synchro": throw new Exception("l'adresse de " + donneur + " n'a pas pu être retirée du DNS : " + Json.Texte(r.Donnees, "detail"));
+                case "absent": throw new Exception("ce serveur n'existe plus");
                 case "monde-pris": throw new Exception("ce monde est déjà ton serveur « " + Json.Texte(r.Donnees, "nom") + " »");
                 case "existe": throw new Exception("un serveur porte déjà cette adresse");
                 case "dns-pris": throw new Exception(Json.Texte(r.Donnees, "nom") + " est déjà utilisé : choisis une autre adresse");
@@ -688,79 +652,9 @@ namespace SurvieGifi
                 case "nom": throw new Exception("il faut un nom au serveur");
                 case "jeu": throw new Exception("le Worker du cloud ne connaît pas ce jeu : redéploie-le (worker\\deployer.ps1)");
                 case "monde": throw new Exception("identifiant du monde Palworld invalide");
-                case "palworld-relais": throw new Exception("un monde Palworld ne prend pas d'adresse playit");
                 case "admin": throw new Exception("la clé d'admin de ce PC est refusée");
                 default: throw new Exception("le cloud refuse : " + (erreur ?? r.Code.ToString()));
             }
-        }
-
-        // Clé d'un agent playit tout neuf, rangée dans fichier dès qu'elle est obtenue. Aussi pour
-        // donner une adresse à un serveur qui n'en a pas (FenetrePrincipale.DonnerAdresse, dans Cloudex.cs).
-        public string ClePlayit(string fichier)
-        {
-            string gardee = null;
-            try
-            {
-                var m = File.Exists(fichier) ? Regex.Match(File.ReadAllText(fichier), "secret_key\\s*=\\s*\"([0-9a-fA-F]+)\"") : null;
-                if (m != null && m.Success) gardee = m.Groups[1].Value;
-            }
-            catch { }
-            if (gardee != null)
-            {
-                Etape("playit", "Vérification du tunnel obtenu lors d'un essai précédent…", 0, 0);
-                if (Playit.Appeler("/agents/rundata", new Dictionary<string, object>(), gardee).Statut == "success") return gardee;
-            }
-            string cle = NouvelAgent();
-            Directory.CreateDirectory(Path.GetDirectoryName(fichier));
-            File.WriteAllText(fichier, "secret_key = \"" + cle + "\"\n");
-            return cle;
-        }
-
-        // Nouvel agent playit, validé par l'admin sur playit.gg (connecté à son compte) :
-        // mêmes appels que « playit claim » de l'agent officiel.
-        string NouvelAgent()
-        {
-            var octets = new byte[5];
-            using (var hasard = RandomNumberGenerator.Create()) hasard.GetBytes(octets);
-            string code = Nuage.Hex(octets);
-            string url = "https://playit.gg/claim/" + code;
-            Etape("playit", "Valide l'ajout du tunnel sur playit.gg (une page vient de s'ouvrir dans ton navigateur).", 0, 0);
-            bool ouvert = false;
-            var limite = DateTime.Now.AddMinutes(15);
-            while (true)
-            {
-                if (DateTime.Now > limite) throw new Exception("le tunnel n'a pas été validé sur playit.gg dans les 15 minutes");
-                Playit.Reponse r = null;
-                try
-                {
-                    r = Playit.Appeler("/claim/setup", new Dictionary<string, object>
-                        { { "code", code }, { "agent_type", "self-managed" }, { "version", Playit.Version } }, null);
-                }
-                catch (WebException) { }
-                if (r != null)
-                {
-                    if (r.Statut != "success") throw new Exception("playit.gg refuse l'ajout du tunnel : " + r.Brut);
-                    string etat = r.Donnees as string;
-                    if (etat == "UserAccepted") break;
-                    if (etat == "UserRejected") throw new Exception("l'ajout du tunnel a été refusé sur playit.gg");
-                    if (!ouvert) { LienPlayit(url); ouvert = true; }
-                }
-                if (Annulation.WaitHandle.WaitOne(1500)) Annulation.ThrowIfCancellationRequested();
-            }
-            Etape("playit", "Validé sur playit.gg : récupération de la clé du tunnel…", 0, 0);
-            for (int essai = 0; essai < 30; essai++)
-            {
-                Annulation.ThrowIfCancellationRequested();
-                try
-                {
-                    var r = Playit.Appeler("/claim/exchange", new Dictionary<string, object> { { "code", code } }, null);
-                    string cle = Json.Texte(r.Donnees as Dictionary<string, object>, "secret_key");
-                    if (r.Statut == "success" && cle != null && Regex.IsMatch(cle, "^[0-9a-fA-F]+$")) return cle;
-                }
-                catch (WebException) { }
-                if (Annulation.WaitHandle.WaitOne(2000)) Annulation.ThrowIfCancellationRequested();
-            }
-            throw new Exception("playit.gg n'a pas donné la clé du tunnel");
         }
 
         void Telecharger(string temp)
@@ -783,7 +677,7 @@ namespace SurvieGifi
         {
             File.WriteAllText(Path.Combine(temp, "eula.txt"),
                 "# EULA de Minecraft (https://aka.ms/MinecraftEULA) acceptée par l'admin en créant le serveur.\neula=true\n");
-            // Comme Survie Lagon : n'écoute que sur ce PC, seul le tunnel playit y accède.
+            // N'écoute que sur ce PC ; l'appli ouvre le réseau au lancement si les joueurs peuvent entrer (Direct.cs).
             File.WriteAllText(Path.Combine(temp, "server.properties"),
                 "server-ip=127.0.0.1\nserver-port=" + PortLocal + "\nenable-query=false\nenable-rcon=false\n" +
                 Reglages.Proprietes(Nom, Version), new UTF8Encoding(false));
@@ -938,21 +832,15 @@ namespace SurvieGifi
 
         public static bool NetherNet { get { return Transport != "raknet"; } }
 
-        // Geyser comme sur Survie Lagon : Bedrock sur 127.0.0.1 (seul le tunnel playit y accède,
-        // pas de fenêtre du pare-feu Windows), au port de Java (le tunnel UDP vise ce port),
-        // comptes via Floodgate. En NetherNet, les joueurs trouvent le serveur par Warden
-        // (signalisation externe gratuite, en HTTPS : Geyser s'y inscrit lui-même, rien à ouvrir
-        // en TCP, et l'inscription voyage avec le monde, dans plugins\Geyser-Spigot\nethernet),
-        // puis jouent en UDP par le tunnel playit, dont Geyser annonce l'adresse publique :
-        // annonce (« ip:port », plusieurs séparées par des virgules), ou null pour garder celles déjà
-        // écrites. Appelé à la création, à chaque lancement et quand le tunnel est connu. Vrai si le
-        // fichier a changé.
-        // Serveur sur le relais (portBedrock, 21/12/2026) : depuis Bedrock 26.60, la signalisation de
-        // Geyser lui-même (en TCP) ne peut pas partager le port de Java et Geyser se rabattait sur une
-        // adresse Warden (xxx.wdn.gg). Geyser écoute donc le port Bedrock de l'emplacement, en TCP
-        // (signalisation) et en UDP (jeu) : les joueurs Bedrock tapent la même adresse que Java, avec
-        // ce port. Warden reste en plus (mode hybrid) pour qui a gardé l'ancienne adresse. reseau :
-        // Windows laisse entrer Java, Geyser écoute aussi le réseau de la box (connexion directe).
+        // Geyser : comptes via Floodgate, NetherNet pour tous. annonce : « ip:port » de la box où les joueurs
+        // Bedrock jouent en UDP (plusieurs : virgules), ou null pour garder celle déjà écrite. Appelé à la
+        // création, à chaque lancement et quand l'adresse est connue. Vrai si le fichier a changé.
+        // portBedrock : depuis Bedrock 26.60, la signalisation de Geyser lui-même (en TCP) ne peut pas
+        // partager le port de Java et Geyser se rabattait sur une adresse Warden (xxx.wdn.gg, signalisation
+        // externe gratuite, inscription gardée dans plugins\Geyser-Spigot\nethernet). Geyser écoute donc le
+        // port Bedrock du serveur, en TCP (signalisation) et en UDP (jeu) : même adresse que Java, avec ce
+        // port. Warden reste en plus (mode hybrid) pour qui a gardé l'ancienne adresse. reseau : Windows
+        // laisse entrer Java, Geyser écoute aussi le réseau de la box ; sinon seulement ce PC.
         public static bool ReglerGeyser(string dossier, string annonce, int portBedrock = 0, bool reseau = false)
         {
             string f = Path.Combine(dossier, @"plugins\Geyser-Spigot\config.yml");
@@ -966,14 +854,14 @@ namespace SurvieGifi
             y.Regler("bedrock/transport", Transport);
             if (NetherNet)
             {
-                y.Regler("bedrock/webrtc-port", "0");   // NetherNet sur le port du tunnel UDP
+                y.Regler("bedrock/webrtc-port", "0");   // NetherNet sur le port du jeu
                 // Consoles (Consoles.cs) : en plus de Warden, une signalisation locale sur
                 // 127.0.0.1, port de Java + 1 (-DgeyserSignalingPort), vers laquelle MCXboxBroadcast
                 // relaie les joueurs venus de l'onglet Amis. Avec le port de l'emplacement, la
                 // signalisation de Geyser y est déjà, et MCXboxBroadcast y relaie.
                 y.Regler("bedrock/signaling/mode", propre || Consoles.Installee(dossier) ? "hybrid" : "nxs");
-                // Sans adresse annoncée, Geyser trouverait par STUN celle de la box et la donnerait
-                // aux joueurs : ainsi, il attend plutôt celle du tunnel pour démarrer NetherNet.
+                // Sans adresse annoncée, Geyser trouverait par STUN celle de la box, sans savoir si le port
+                // y est ouvert : ainsi, il attend celle que le Worker a jointe pour démarrer NetherNet.
                 y.Regler("bedrock/signaling/stun-discovery", "false");
                 y.Regler("advanced/nxs/stun-discovery", "false");
                 if (annonce != null)

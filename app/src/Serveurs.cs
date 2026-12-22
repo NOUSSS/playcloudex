@@ -2,7 +2,7 @@
 // - InfosServeur / MesServeurs : les serveurs que ce PC connaît, un par code d'accès entré
 //   (app\serveurs.json), avec leur nom et leurs adresses ;
 // - ServeurLocal : où vivent sur ce PC les fichiers d'un serveur (dossier Paper, index,
-//   manifeste, sauvegardes, clé playit) ;
+//   manifeste, sauvegardes, ports) ;
 // - Migration : passage d'une installation d'avant les codes d'accès (un seul serveur
 //   dans « serveur », clé partagée dans app\connexion.txt) au rangement par serveur.
 
@@ -17,9 +17,9 @@ namespace SurvieGifi
     {
         public string Id, Nom, Code;
         public Dictionary<string, object> Adresses = new Dictionary<string, object>();
-        public bool Tunnel;   // le serveur a un tunnel playit ou le relais (sinon : joignable seulement depuis le PC qui héberge)
-        public bool SurRelais;   // son adresse est un emplacement du relais (VPS) : rien à retirer
-        public bool SansVps;     // plus de relais derrière l'emplacement : celui qui héberge reçoit les joueurs chez lui (Direct.cs)
+        // Il a une adresse : celui qui héberge y reçoit les joueurs chez lui (Direct.cs). Sinon, il n'est
+        // joignable que depuis le PC qui héberge. Clé « relais » de serveurs.json, son nom d'origine.
+        public bool Joignable;
         public string Jeu;    // « sotf » : une partie de Sons of the Forest (voir Sotf.cs), « palworld » (Palworld.cs) ; sinon Minecraft
         // Palworld : identifiant du monde (nom de son dossier pour le serveur dédié, le même sur tous
         // les PC) et mot de passe du jeu, que les joueurs tapent en entrant.
@@ -37,9 +37,7 @@ namespace SurvieGifi
                 Nom = Json.Texte(d, "nom"),
                 Code = Json.Texte(d, "code"),
                 Adresses = Json.Dico(d, "adresses") ?? new Dictionary<string, object>(),
-                Tunnel = Json.Vrai(d, "tunnel"),
-                SurRelais = Json.Vrai(d, "relais"),
-                SansVps = Json.Vrai(d, "sansVps"),
+                Joignable = Json.Vrai(d, "relais"),
                 Jeu = Json.Texte(d, "jeu"),
                 Monde = Json.Texte(pw, "monde"),
                 MotDePasse = Json.Texte(pw, "motDePasse")
@@ -50,13 +48,12 @@ namespace SurvieGifi
         {
             return new Dictionary<string, object>
             {
-                { "id", Id }, { "nom", Nom }, { "code", Code }, { "adresses", Adresses }, { "tunnel", Tunnel }, { "relais", SurRelais }, { "sansVps", SansVps }, { "jeu", Jeu },
+                { "id", Id }, { "nom", Nom }, { "code", Code }, { "adresses", Adresses }, { "relais", Joignable }, { "jeu", Jeu },
                 { "palworld", Monde == null ? null : new Dictionary<string, object> { { "monde", Monde }, { "motDePasse", MotDePasse } } }
             };
         }
 
-        // Réponse du Worker (/serveur ou /migration) : nom, jeu, adresses et clé playit à jour.
-        // La clé playit n'est pas gardée dans la liste : elle va dans le fichier lu par playitd.
+        // Réponse du Worker (/serveur ou /migration) : nom, jeu, adresses et ports à jour.
         public void MajDepuis(Dictionary<string, object> d)
         {
             Nom = Json.Texte(d, "nom") ?? Nom ?? Id;
@@ -68,33 +65,18 @@ namespace SurvieGifi
                 Monde = Json.Texte(pw, "monde") ?? Monde;
                 MotDePasse = Json.Texte(pw, "motDePasse") ?? MotDePasse;
             }
-            string playit = Json.Texte(d, "playit");
-            var relais = Json.Dico(d, "relais");
-            Tunnel = !string.IsNullOrEmpty(playit) || relais != null;
-            SurRelais = relais != null;
-            SansVps = relais != null && string.IsNullOrEmpty(Json.Texte(relais, "hote"));
+            var ports = Json.Dico(d, "relais");
+            Joignable = ports != null;
             var local = ServeurLocal.Pour(Id);
             try
             {
-                // Le relais (VPS) passe avant playit : son emplacement va dans relais.json.
-                if (relais != null)
+                if (ports != null)
                 {
-                    Directory.CreateDirectory(Path.GetDirectoryName(local.Relais));
-                    string contenu = Json.Serialiseur.Serialize(relais);
-                    if (!File.Exists(local.Relais) || File.ReadAllText(local.Relais) != contenu) File.WriteAllText(local.Relais, contenu);
+                    Directory.CreateDirectory(Path.GetDirectoryName(local.Ports));
+                    string contenu = Json.Serialiseur.Serialize(ports);
+                    if (!File.Exists(local.Ports) || File.ReadAllText(local.Ports) != contenu) File.WriteAllText(local.Ports, contenu);
                 }
-                else if (File.Exists(local.Relais)) File.Delete(local.Relais);
-            }
-            catch { }
-            try
-            {
-                if (!string.IsNullOrEmpty(playit))
-                {
-                    Directory.CreateDirectory(Path.GetDirectoryName(local.Playit));
-                    string contenu = "secret_key = \"" + playit + "\"\n";
-                    if (!File.Exists(local.Playit) || File.ReadAllText(local.Playit) != contenu) File.WriteAllText(local.Playit, contenu);
-                }
-                else if (File.Exists(local.Playit)) File.Delete(local.Playit);
+                else if (File.Exists(local.Ports)) File.Delete(local.Ports);
             }
             catch { }
         }
@@ -156,7 +138,7 @@ namespace SurvieGifi
     // cloud), app\serveurs\<id> (état propre à ce PC) et sauvegardes\<id>.
     class ServeurLocal
     {
-        public string Id, Dossier, Sauvegardes, Index, Manifeste, EtatLocal, Envoi, Playit, Relais, SotfInstallee, PersonnageEnvoye;
+        public string Id, Dossier, Sauvegardes, Index, Manifeste, EtatLocal, Envoi, Ports, SotfInstallee, PersonnageEnvoye;
 
         public static ServeurLocal Pour(string id)
         {
@@ -170,8 +152,7 @@ namespace SurvieGifi
                 Manifeste = Path.Combine(etat, "manifeste.json"),
                 EtatLocal = Path.Combine(etat, "etat.json"),
                 Envoi = Path.Combine(etat, "envoi"),
-                Playit = Path.Combine(etat, "playit.toml"),
-                Relais = Path.Combine(etat, "relais.json"),   // emplacement du relais (VPS), voir Relais.cs
+                Ports = Path.Combine(etat, "relais.json"),   // ses deux ports (java, bedrock), donnés par le Worker
                 SotfInstallee = Path.Combine(etat, "sotf-installee.json"),   // Sons of the Forest, voir PartieSotf
                 PersonnageEnvoye = Path.Combine(etat, "personnage-envoye.json")   // Sons of the Forest, voir EnvoiPersonnages
             };

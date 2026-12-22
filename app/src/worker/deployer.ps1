@@ -51,7 +51,7 @@ $meta = [ordered]@{
         @{ type = 'plain_text'; name = 'DOMAINE'; text = $reglages.domaine },
         @{ type = 'plain_text'; name = 'ZONE_DNS'; text = $reglages.zone },
         @{ type = 'plain_text'; name = 'SITE'; text = ('https://' + $reglages.site) },
-        # Routes sans clé appelées en direct (/public/, /relais/) : limite d'appels par IP. Sans cette
+        # Routes sans clé appelées en direct (/public/) : limite d'appels par IP. Sans cette
         # ligne, l'envoi retire la liaison et survie-gifi.js ne limite plus rien, sans erreur.
         @{ type = 'ratelimit'; name = 'LIMITE_PUBLIC'; namespace_id = '1094'; simple = @{ limit = 120; period = 60 } }
     )

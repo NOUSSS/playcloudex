@@ -41,9 +41,6 @@ const MONDE = "3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5F";
 let r = await appel("/admin/serveur", { methode: "POST", entetes: { "x-admin": "admin-test" },
   corps: { id: "palworld", nom: "Palworld", nouveau: true, jeu: "palworld", palworld: { monde: MONDE } } });
 verifie("admin crée le serveur Palworld", r.statut === 200, r);
-r = await appel("/admin/serveur", { methode: "POST", entetes: { "x-admin": "admin-test" },
-  corps: { id: "palworld2", nom: "P2", nouveau: true, jeu: "palworld", playit: "cle" } });
-verifie("Palworld sans playit", r.statut === 400 && r.j.erreur === "palworld-relais", r);
 r = await appel("/admin/serveurs", { entetes: { "x-admin": "admin-test" } });
 const s = r.j.serveurs.palworld;
 verifie("registre : jeu, monde, mot de passe", s && s.jeu === "palworld" && s.palworld.monde === MONDE && !!s.palworld.motDePasse, s);

@@ -33,8 +33,8 @@ INSTALLER
 4. Donne ton pseudo Minecraft quand l'appli le demande. Garde toujours le
    même : c'est aussi lui qui retrouve ton personnage dans Sons of the
    Forest.
-5. La première fois, l'appli peut télécharger ce qui lui manque (Java, le
-   tunnel), environ 200 Mo. Ensuite, elle se met à jour toute seule : à
+5. La première fois, l'appli peut télécharger ce qui lui manque (Java),
+   environ 200 Mo. Ensuite, elle se met à jour toute seule : à
    chaque ouverture, puis toutes les 30 minutes tant que tu n'héberges rien
    (jamais pendant que tu héberges). Rien à retélécharger.
 
@@ -227,6 +227,6 @@ serveurs\<serveur>\     Chaque serveur (monde dans serveurs\<serveur>\world),
                         récupéré du cloud quand tu l'héberges.
 sauvegardes\<serveur>\  Les sauvegardes de ce serveur sur ce PC (ne pas
                         y toucher : l'onglet Sauvegardes s'en sert).
-app\                    Java, le tunnel playit.gg, l'interface et l'état
+app\                    Java, l'interface et l'état
                         de l'appli. app\serveurs.json contient tes codes
                         d'accès : ne le partage pas.
