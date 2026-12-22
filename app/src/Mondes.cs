@@ -1,0 +1,397 @@
+// Survies Minecraft de ce PC, à importer comme serveur (fenêtre du bouton « + », Creation.cs) :
+// les trouver, dire ce qu'elles sont (nom, version, taille, mods), les reconnaître si elles sont
+// déjà un serveur, et les copier. L'original n'est jamais ouvert en écriture.
+//
+// Paper prend lui-même un monde du jeu : au premier lancement il range le Nether et l'End à sa façon
+// (world_nether, world_the_end avant 26.1, world/dimensions depuis) et garde les personnages
+// (playerdata/<uuid>.dat, players/data/ depuis 26.1) : le joueur solo retrouve le sien, son compte
+// Minecraft a le même UUID en solo et sur un serveur. Essayé le 21/12/2026 : mondes 1.21.11 et 26.3 du
+// jeu, ouverts par Paper 1.21.11 et 26.3. Un monde ne revient jamais à une version plus ancienne.
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+
+namespace SurvieGifi
+{
+    // Lecture d'un petit fichier NBT (level.dat) : dictionnaires, listes, nombres, textes. Les
+    // tableaux de nombres sont sautés (null).
+    class Nbt
+    {
+        readonly byte[] b;
+        int p;
+
+        Nbt(byte[] octets) { b = octets; }
+
+        public static Dictionary<string, object> Lire(string fichier)
+        {
+            byte[] octets;
+            using (var f = new FileStream(fichier, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var m = new MemoryStream())
+            {
+                bool gzip = f.ReadByte() == 0x1f && f.ReadByte() == 0x8b;
+                f.Position = 0;
+                if (gzip) using (var z = new GZipStream(f, CompressionMode.Decompress)) z.CopyTo(m);
+                else f.CopyTo(m);
+                octets = m.ToArray();
+            }
+            var n = new Nbt(octets);
+            if (n.b.Length < 3 || n.b[n.p++] != 10) throw new InvalidDataException("NBT illisible : " + Path.GetFileName(fichier));
+            n.Texte();
+            return (Dictionary<string, object>)n.Valeur(10, 0);
+        }
+
+        long Entier(int taille)
+        {
+            long v = (sbyte)b[p++];
+            for (int i = 1; i < taille; i++) v = v << 8 | b[p++];
+            return v;
+        }
+
+        string Texte()
+        {
+            int n = (int)Entier(2) & 0xffff;
+            string s = Encoding.UTF8.GetString(b, p, n);
+            p += n;
+            return s;
+        }
+
+        object Sauter(int taille)
+        {
+            long n = Entier(4) * taille;
+            if (n < 0 || p + n > b.Length) throw new InvalidDataException("NBT coupé");
+            p += (int)n;
+            return null;
+        }
+
+        object Valeur(int type, int profondeur)
+        {
+            if (profondeur > 64) throw new InvalidDataException("NBT trop profond");
+            switch (type)
+            {
+                case 1: return Entier(1);
+                case 2: return Entier(2);
+                case 3: return Entier(4);
+                case 4: return Entier(8);
+                case 5: return (double)BitConverter.ToSingle(BitConverter.GetBytes((int)Entier(4)), 0);
+                case 6: return BitConverter.Int64BitsToDouble(Entier(8));
+                case 7: return Sauter(1);
+                case 8: return Texte();
+                case 9:
+                    int t = b[p++];
+                    long nombre = Entier(4);
+                    var liste = new List<object>();
+                    if (t != 0) for (long i = 0; i < nombre; i++) liste.Add(Valeur(t, profondeur + 1));
+                    return liste;
+                case 10:
+                    var d = new Dictionary<string, object>();
+                    int x;
+                    while ((x = b[p++]) != 0)
+                    {
+                        string nom = Texte();
+                        d[nom] = Valeur(x, profondeur + 1);
+                    }
+                    return d;
+                case 11: return Sauter(4);
+                case 12: return Sauter(8);
+                default: throw new InvalidDataException("NBT inconnu : " + type);
+            }
+        }
+    }
+
+    static class MondesSolo
+    {
+        // Dossiers « saves » du jeu et des lanceurs connus.
+        static IEnumerable<string> DossiersSaves()
+        {
+            string donnees = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            string profil = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            string jeu = Path.Combine(donnees, ".minecraft");
+            yield return Path.Combine(jeu, "saves");
+            // Profils du lanceur officiel rangés ailleurs.
+            var profils = new List<string>();
+            try
+            {
+                var p = Json.Dico(Json.Lire(Path.Combine(jeu, "launcher_profiles.json")), "profiles");
+                if (p != null)
+                    foreach (var x in p.Values)
+                    {
+                        string d = Json.Texte(x as Dictionary<string, object>, "gameDir");
+                        if (!string.IsNullOrEmpty(d)) profils.Add(Path.Combine(d, "saves"));
+                    }
+            }
+            catch { }
+            foreach (var d in profils) yield return d;
+            var instances = new[]
+            {
+                Path.Combine(donnees, @"PrismLauncher\instances"), Path.Combine(donnees, @"ModrinthApp\profiles"),
+                Path.Combine(profil, @"curseforge\minecraft\Instances")
+            };
+            foreach (var racine in instances)
+            {
+                string[] sous;
+                try { sous = Directory.Exists(racine) ? Directory.GetDirectories(racine) : new string[0]; }
+                catch { continue; }
+                foreach (var i in sous)
+                    foreach (var milieu in new[] { "", ".minecraft", "minecraft" }) yield return Path.Combine(i, milieu, "saves");
+            }
+        }
+
+        // Survies de ce PC, la plus récente d'abord.
+        public static List<Dictionary<string, object>> Trouves()
+        {
+            var liste = new List<Dictionary<string, object>>();
+            var vus = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var saves in DossiersSaves())
+            {
+                string[] mondes;
+                try { mondes = Directory.Exists(saves) ? Directory.GetDirectories(saves) : new string[0]; }
+                catch { continue; }
+                foreach (var d in mondes)
+                {
+                    try
+                    {
+                        if (!vus.Add(Path.GetFullPath(d))) continue;
+                        var m = Decrire(d);
+                        if (m != null) liste.Add(m);
+                    }
+                    catch { }   // level.dat illisible : pas proposé
+                }
+            }
+            return liste.OrderByDescending(m => (long)m["date"]).ToList();
+        }
+
+        // Un dossier de monde (ou celui d'un serveur, qui contient world\) ; null si ce n'en est pas un.
+        // « refus » : pourquoi il ne s'importe pas.
+        public static Dictionary<string, object> Decrire(string dossier)
+        {
+            dossier = dossier.TrimEnd('\\', '/');
+            if (!File.Exists(Path.Combine(dossier, "level.dat")))
+            {
+                dossier = Path.Combine(dossier, "world");
+                if (!File.Exists(Path.Combine(dossier, "level.dat"))) return null;
+            }
+            var d = Json.Dico(Nbt.Lire(Path.Combine(dossier, "level.dat")), "Data");
+            if (d == null) return null;
+            var v = Json.Dico(d, "Version");
+            string version = Json.Texte(v, "Name"), nom = Json.Texte(d, "LevelName");
+            string mods = Mods(d), refus = null;
+            if (string.IsNullOrEmpty(version)) refus = "Monde d'avant Minecraft 1.9";
+            else if (!Paper.VersionFinale.IsMatch(version)) refus = "Version d'essai de Minecraft (" + version + ")";
+            else if (mods != null && BlocDeMod(dossier, 400, CancellationToken.None) != null) refus = "Mods " + mods + " : il perdrait ses blocs";
+            long date = Val.Entier(d, "LastPlayed");
+            if (date <= 0) date = (long)(File.GetLastWriteTimeUtc(Path.Combine(dossier, "level.dat")) - new DateTime(1970, 1, 1)).TotalMilliseconds;
+            return new Dictionary<string, object>
+            {
+                { "jeu", "minecraft" }, { "chemin", dossier }, { "nom", string.IsNullOrWhiteSpace(nom) ? Path.GetFileName(dossier) : SansCouleurs(nom) },
+                { "version", version }, { "date", date }, { "taille", Taille(dossier) }, { "refus", refus }, { "origine", Origine(dossier, d) }
+            };
+        }
+
+        static string SansCouleurs(string nom) { return Regex.Replace(nom, "\u00a7.", "").Trim(); }
+
+        static long Taille(string dossier)
+        {
+            return Fichiers(dossier).Sum(f => new FileInfo(f).Length);
+        }
+
+        static IEnumerable<string> Fichiers(string dossier)
+        {
+            return Directory.GetFiles(dossier, "*", SearchOption.AllDirectories)
+                .Where(f => !string.Equals(Path.GetFileName(f), "session.lock", StringComparison.OrdinalIgnoreCase));
+        }
+
+        // Le monde a-t-il déjà tourné avec des mods ? « Fabric » ne veut pas dire que le monde en dépend
+        // (Sodium et les autres mods d'affichage n'y laissent rien) : ses blocs tranchent (BlocDeMod).
+        static string Mods(Dictionary<string, object> d)
+        {
+            var marques = Val.Liste(d, "ServerBrands").Select(x => (x as string ?? "").ToLowerInvariant()).ToList();
+            foreach (var m in new[] { "NeoForge", "Forge", "Fabric", "Quilt" })
+                if (marques.Any(x => x.Contains(m.ToLowerInvariant()))) return m;
+            return d.ContainsKey("fml") || d.ContainsKey("FML") ? "Forge" : null;
+        }
+
+        // Empreinte du monde, la même après une réinstallation : sa graine et le nom de son dossier.
+        // null si la graine n'est pas lisible.
+        static string Origine(string dossier, Dictionary<string, object> level)
+        {
+            var g = Json.Dico(level, "WorldGenSettings");
+            if (g == null)
+                foreach (var chemin in new[] { @"data\minecraft", @"dimensions\minecraft\overworld\data\minecraft" })
+                {
+                    string f = Path.Combine(dossier, chemin.Replace('\\', Path.DirectorySeparatorChar), "world_gen_settings.dat");
+                    if (!File.Exists(f)) continue;
+                    try { g = Json.Dico(Nbt.Lire(f), "data"); }
+                    catch { }
+                    break;
+                }
+            object graine;
+            if ((g == null || !g.TryGetValue("seed", out graine)) && !level.TryGetValue("RandomSeed", out graine)) return null;
+            using (var sha = SHA256.Create())
+                return Nuage.Hex(sha.ComputeHash(Encoding.UTF8.GetBytes("minecraft:" + graine + ":" + Path.GetFileName(dossier).ToLowerInvariant()))).Substring(0, 32);
+        }
+
+        // ---------------------------------------------------------------- blocs de mods
+
+        static readonly byte[] MarqueNom = { 8, 0, 4, (byte)'N', (byte)'a', (byte)'m', (byte)'e' };
+        static readonly Regex NomDeBloc = new Regex("^[a-z0-9_.-]+:[a-z0-9_./-]+$");
+
+        // Premier bloc qui n'est pas de Minecraft dans les tronçons du monde (« create:cogwheel »), ou
+        // null. maxi : tronçons lus au plus (0 : tous) ; un monde moddé en montre un dès les premiers.
+        public static string BlocDeMod(string dossier, int maxi, CancellationToken annulation)
+        {
+            var regions = Directory.GetFiles(dossier, "*.mca", SearchOption.AllDirectories)
+                .Where(f => string.Equals(Path.GetFileName(Path.GetDirectoryName(f)), "region", StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(f => new FileInfo(f).Length);
+            int lus = 0;
+            var tete = new byte[4096];
+            foreach (var r in regions)
+                using (var f = new FileStream(r, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                {
+                    if (!Remplir(f, tete, 4096)) continue;
+                    for (int i = 0; i < 1024; i++)
+                    {
+                        long debut = (tete[i * 4] << 16 | tete[i * 4 + 1] << 8 | tete[i * 4 + 2]) * 4096L;
+                        if (debut == 0) continue;
+                        annulation.ThrowIfCancellationRequested();
+                        if (maxi > 0 && ++lus > maxi) return null;
+                        string bloc = null;
+                        try { bloc = BlocDeMod(f, debut); }
+                        catch (InvalidDataException) { }   // tronçon abîmé : le jeu le refera
+                        if (bloc != null) return bloc;
+                    }
+                }
+            return null;
+        }
+
+        static bool Remplir(Stream f, byte[] t, int n)
+        {
+            int lu = 0, k;
+            while (lu < n && (k = f.Read(t, lu, n - lu)) > 0) lu += k;
+            return lu == n;
+        }
+
+        static string BlocDeMod(FileStream f, long debut)
+        {
+            var e = new byte[5];
+            f.Position = debut;
+            if (!Remplir(f, e, 5)) return null;
+            int longueur = (e[0] << 24 | e[1] << 16 | e[2] << 8 | e[3]) - 1;
+            if (longueur <= 2 || longueur > f.Length - debut) return null;
+            var brut = new byte[longueur];
+            if (!Remplir(f, brut, longueur)) return null;
+            if (e[4] == 1 || e[4] == 2)
+                using (var entree = e[4] == 1 ? new MemoryStream(brut) : new MemoryStream(brut, 2, longueur - 2))
+                using (var z = e[4] == 1 ? (Stream)new GZipStream(entree, CompressionMode.Decompress) : new DeflateStream(entree, CompressionMode.Decompress))
+                using (var m = new MemoryStream())
+                {
+                    z.CopyTo(m);
+                    brut = m.ToArray();
+                }
+            else if (e[4] != 3) return null;   // LZ4 (réglage de serveur) ou tronçon rangé à part
+            for (int i = 0; i + 9 < brut.Length; i++)
+            {
+                if (brut[i] != 8) continue;
+                int j = 1;
+                while (j < 7 && brut[i + j] == MarqueNom[j]) j++;
+                if (j < 7) continue;
+                int n = brut[i + 7] << 8 | brut[i + 8];
+                if (n < 3 || n > 200 || i + 9 + n > brut.Length) continue;
+                string nom = Encoding.UTF8.GetString(brut, i + 9, n);
+                if (!nom.StartsWith("minecraft:", StringComparison.Ordinal) && NomDeBloc.IsMatch(nom)) return nom;
+                i += 8 + n;
+            }
+            return null;
+        }
+
+        // ---------------------------------------------------------------- import
+
+        // Ouvert dans Minecraft : le jeu tient un verrou sur session.lock, et une copie serait à moitié écrite.
+        const string OuvertAilleurs = "ce monde est ouvert dans Minecraft : quitte-le d'abord";
+
+        static bool Ouvert(string source)
+        {
+            string verrou = Path.Combine(source, "session.lock");
+            if (!File.Exists(verrou)) return false;
+            try
+            {
+                using (var f = new FileStream(verrou, FileMode.Open, FileAccess.Read, FileShare.None)) f.ReadByte();
+                return false;
+            }
+            catch (IOException) { return true; }
+            catch { return false; }   // droits : la copie le dira
+        }
+
+        // Refus avant de télécharger quoi que ce soit. Rend la description du monde.
+        public static Dictionary<string, object> Verifier(string source, string version, CancellationToken annulation)
+        {
+            var m = Decrire(source);
+            if (m == null) throw new Exception("pas de monde Minecraft (level.dat) dans " + source);
+            string sienne = Json.Texte(m, "version");
+            if (Json.Texte(m, "refus") != null) throw new Exception("ce monde ne s'importe pas : " + Json.Texte(m, "refus"));
+            if (Paper.Comparer(version, sienne) < 0)
+                throw new Exception("ce monde a été joué en " + sienne + " : il ne revient pas à une version plus ancienne (" + version + ")");
+            if (Ouvert(Json.Texte(m, "chemin"))) throw new Exception(OuvertAilleurs);
+            if (Mods(Json.Dico(Nbt.Lire(Path.Combine(Json.Texte(m, "chemin"), "level.dat")), "Data")) != null)
+            {
+                string bloc = BlocDeMod(Json.Texte(m, "chemin"), 0, annulation);
+                if (bloc != null) throw new Exception("ce monde a des blocs de mods (" + bloc + ") : il les perdrait");
+            }
+            return m;
+        }
+
+        // Mode, difficulté et hardcore du monde, dans les réglages du serveur ; ses règles de jeu sont
+        // dans le monde et le suivent toutes seules.
+        public static void Regler(string source, ReglagesServeur r)
+        {
+            var d = Json.Dico(Nbt.Lire(Path.Combine(source, "level.dat")), "Data");
+            var modes = new[] { "survival", "creative", "adventure", "spectator" };
+            var difficultes = new[] { "peaceful", "easy", "normal", "hard" };
+            r.Mode = modes[(int)Math.Max(0, Math.Min(3, Val.Entier(d, "GameType")))];
+            var depuis261 = Json.Dico(d, "difficulty_settings");
+            string dif = Json.Texte(depuis261, "difficulty");
+            r.Difficulte = difficultes.Contains(dif) ? dif : difficultes[(int)Math.Max(0, Math.Min(3, Val.Entier(d, "Difficulty", 2)))];
+            r.Hardcore = Val.Entier(depuis261 ?? d, "hardcore") != 0;
+            if (r.Hardcore) r.Difficulte = "hard";
+        }
+
+        // Copie le monde dans <serveur>\world. Un monde de serveur d'avant 26.1 a son Nether et son End à
+        // côté de lui (<monde>_nether, <monde>_the_end) : ils suivent. Rouvert dans Minecraft depuis la
+        // vérification (elle peut dater de plusieurs minutes) ou pendant la copie : refusé.
+        public static void Copier(string source, string serveur, Action<long, long> progression, CancellationToken annulation)
+        {
+            if (Ouvert(source)) throw new Exception(OuvertAilleurs);
+            var dossiers = new List<string[]> { new[] { source, "world" } };
+            foreach (var suite in new[] { "_nether", "_the_end" })
+                if (Directory.Exists(source + suite) && File.Exists(Path.Combine(source + suite, "level.dat"))) dossiers.Add(new[] { source + suite, "world" + suite });
+            var copies = new List<string[]>();
+            foreach (var d in dossiers)
+                foreach (var f in Fichiers(d[0])) copies.Add(new[] { f, Path.Combine(serveur, d[1], f.Substring(d[0].Length + 1)) });
+            var dates = copies.Select(c => File.GetLastWriteTimeUtc(c[0])).ToArray();
+            long total = copies.Sum(c => new FileInfo(c[0]).Length), fait = 0;
+            var disque = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(serveur)));
+            if (disque.AvailableFreeSpace < total + 1073741824L)
+                throw new Exception("pas assez de place sur le disque : il faut " + Math.Ceiling(total / 1073741824.0 + 1) + " Go libres");
+            foreach (var c in copies)
+            {
+                annulation.ThrowIfCancellationRequested();
+                Directory.CreateDirectory(Path.GetDirectoryName(c[1]));
+                File.Copy(c[0], c[1], false);
+                File.SetAttributes(c[1], FileAttributes.Normal);
+                long taille = new FileInfo(c[1]).Length;
+                fait += taille;
+                progression(fait, total);
+            }
+            for (int i = 0; i < copies.Count; i++)
+                if (File.GetLastWriteTimeUtc(copies[i][0]) != dates[i] || new FileInfo(copies[i][0]).Length != new FileInfo(copies[i][1]).Length)
+                    throw new Exception("le monde a changé pendant la copie : ferme Minecraft et recommence");
+            if (Ouvert(source)) throw new Exception(OuvertAilleurs);
+        }
+    }
+}

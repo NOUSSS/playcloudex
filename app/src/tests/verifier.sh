@@ -19,7 +19,7 @@ for f in app/src/worker/survie-gifi.js app/src/worker/palworld.js app/src/worker
          app/src/coop/coop.js site/worker.js app/src/relais/aiguilleur.mjs app/src/navigateur/hote-factice.js app/src/navigateur/servir.mjs; do
   node --check "$D/$f"
 done
-node "$ICI/scripts-des-pages.mjs" "$D/app/ui/index.html" "$D/site/index.html" "$D/site/serveur.html" "$D/site/utilitaire.html"
+node "$ICI/scripts-des-pages.mjs" "$D/app/ui/index.html" "$D/site/index.html" "$D/site/liste.html" "$D/site/serveur.html" "$D/site/utilitaire.html"
 
 echo "== Règles du C# 5"
 python3 "$ICI/verif-csharp5.py" "$D/app/src"
@@ -27,6 +27,8 @@ node "$ICI/verif-attentes.mjs" "$D/app/src"
 node "$ICI/verif-gardes.mjs" "$D"
 echo "== Consignes des agents"
 node "$ICI/verif-consignes.mjs" "$D"
+echo "== Icônes et composants de l'interface"
+node "$ICI/verif-interface.mjs" "$D"
 echo "== Banc des liens"
 node "$ICI/banc-liens.mjs" "$D"
 echo "== Banc du vocabulaire"
@@ -77,6 +79,9 @@ if [ -n "$DLL_WEBVIEW2" ]; then
     echo "== Essai des dossiers du monde Minecraft (mono)"
     mcs -codepage:utf8 -out:/tmp/build/essai-monde-minecraft.exe "$ICI/essai-monde-minecraft.cs"
     mono /tmp/build/essai-monde-minecraft.exe /tmp/build/Cloudex.exe
+    echo "== Essai des mondes de ce PC à importer (mono)"
+    mcs -langversion:5 -codepage:utf8 -out:/tmp/build/essai-mondes.exe "$ICI/essai-mondes.cs"
+    mono /tmp/build/essai-mondes.exe /tmp/build/Cloudex.exe
     echo "== Essai d'un remplacement ou d'une création interrompus (mono)"
     mcs -langversion:5 -codepage:utf8 -out:/tmp/build/essai-remplacer.exe "$ICI/essai-remplacer.cs"
     mono /tmp/build/essai-remplacer.exe /tmp/build/Cloudex.exe
@@ -95,6 +100,14 @@ if [ -n "$DLL_WEBVIEW2" ]; then
     mcs -codepage:utf8 -r:System.Web.Extensions.dll -out:/tmp/build/essai-envoi-difference.exe "$ICI/essai-envoi-difference.cs"
     mono /tmp/build/essai-envoi-difference.exe /tmp/build/Cloudex.exe 8472 "$TRAVAIL" || { kill $LOCAL; exit 1; }
     kill $LOCAL; rm -rf "$TRAVAIL"
+    echo "== Essai de l'installation guidée, contre un faux Cloudflare (mono)"
+    TRAVAIL=$(mktemp -d)
+    cp /tmp/build/Cloudex.exe "$TRAVAIL/"
+    node --import "$ICI/wasm-loader.mjs" "$ICI/essai-installation.mjs" 8473 "$D/app/src/worker/survie-gifi.js" & FAUX=$!
+    sleep 1
+    mcs -langversion:5 -codepage:utf8 -r:System.Web.Extensions.dll -r:System.IO.Compression.dll -out:"$TRAVAIL/essai-installation.exe" "$ICI/essai-installation.cs"
+    mono "$TRAVAIL/essai-installation.exe" 8473 "$D" || { kill $FAUX; exit 1; }
+    kill $FAUX; rm -rf "$TRAVAIL"
     echo "== Essai des options de test (mono)"
     mcs -codepage:utf8 -out:/tmp/build/essai-options.exe "$ICI/essai-options.cs"
     mono /tmp/build/essai-options.exe /tmp/build/Cloudex.exe

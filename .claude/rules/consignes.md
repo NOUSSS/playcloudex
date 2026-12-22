@@ -24,9 +24,13 @@ Ne pas écrire :
   commentaire du code qu'il justifie, l'historique dans git ;
 - un « depuis le … » ajouté à la suite d'un passage : réécrire le passage quand la décision change ;
 - la même règle dans deux fichiers : un seul l'écrit, l'autre y renvoie ;
+- une règle qu'un banc ou un script vérifie déjà : au plus son nom en renvoi. Exception : un interdit
+  grave (secrets, monde, publication) garde une phrase simple ;
+- une suite d'étapes que l'agent trouverait seul, ou une consigne de ton générale ;
 - de l'insistance (majuscules, gras, IMPORTANT).
 
 Où la mettre : `AGENTS.md` racine pour ce qui vaut partout (moins de 200 lignes) ; `AGENTS.md`
 d'un dossier, avec un `CLAUDE.md` voisin qui ne contient que `@AGENTS.md`, pour ce qui ne vaut que
-là ; une vérification de `app/src/tests/` pour une règle sans exception. `verif-consignes.mjs`
-vérifie la taille de ces fichiers et que les chemins cités existent.
+là. Avant tout ça, si la règle peut se vérifier : un script de `app/src/tests/`, lancé par
+`verifier.sh`, donc par la CI. `verif-consignes.mjs` vérifie la taille de ces fichiers, leur
+`CLAUDE.md` voisin et que les chemins cités existent.

@@ -31,7 +31,19 @@
     creatif: { hebergeur: { pseudo: "lucas889", etat: "enligne" }, joueurs: ["lucas889", "Tom"], depuis: maintenant() - 25 * 60000 },
   };
   if (params.has("jeux")) autres.pal = { hebergeur: { pseudo: "Tom", etat: "enligne" }, joueurs: ["Tom", "Léa"], depuis: maintenant() - 40 * 60000 };
-  const vide = params.has("vide");
+  // ?installer : Cloudex tout neuf (installation guidée), sans cloud ni serveur. Embûches, dans l'ordre
+  // de la liste : ?installer=comptes,carte,mail,erreur ; « retrouvee » : une installation qui a déjà ses serveurs.
+  const embuches = (params.get("installer") || "").split(",");
+  let neuf = params.has("installer"), guidee = params.has("domaines"), suiteInstall = 0, pageInstall = null;
+  let vide = params.has("vide") || neuf;
+  // ?domaines=pret,desec,reconnecter,refus : création d'un serveur sur une installation guidée, avec un domaine déjà
+  // relié, une adresse deSEC, la connexion à Cloudflare expirée, ou une première image deSEC mal recopiée.
+  const casDomaines = (params.get("domaines") || "").split(",");
+  const domaines = casDomaines.includes("reconnecter") ? [] : [{ nom: "exemple.fr", chez: "cloudflare", zone: "z1", pret: casDomaines.includes("pret") }, { nom: "kenzo-jeux.com", chez: "cloudflare", zone: "z2", pret: false }];
+  if (casDomaines.includes("desec")) domaines.push({ nom: "kenzo.dedyn.io", chez: "desec", zone: null, pret: true });
+  let suiteDomaine = 0, reconnecter = casDomaines.includes("reconnecter"), attenteDesec = null, refusCaptcha = casDomaines.includes("refus");
+  const posterDomaine = (m) => poster(Object.assign({ type: "domaine" }, m));
+  const infosDomaines = () => plusTard(300, () => posterDomaine({ infos: { domaines: JSON.parse(JSON.stringify(domaines)), reconnecter, attenteDesec } }));
   // ?direct=actif|parefeu|upnp|coupee : connexion directe chez l'hôte (parefeu : « Héberger » ouvre
   // la fenêtre d'étapes).
   let etapeDirect = null;
@@ -46,6 +58,16 @@
   };
   let direct = params.get("direct");
   let reglageDirect = false;
+  // ?box=upnp|port|ferme|ip|mobile|vpn|parefeu|ipv6 (et ?fai=free|orange|bouygues|sfr|free-mobile) : sans VPS,
+  // « Héberger » trouve la box fermée. « Ouvrir » ou « Autoriser » la règle 2,5 s plus tard ; ?box=ok : ouverte.
+  const casBox = params.get("box");
+  let box = null, boxPassee = false;
+  const reglerBox = () => plusTard(2500, () => {
+    if (!box || box.etat !== "bloque") return;
+    box = { etat: "regle" }; envoyerEtat();
+    plusTard(1800, passerBox);
+  });
+  const passerBox = () => { if (!box) return; box = null; boxPassee = true; actions.demarrer(); };
   const textesDirect = { upnp: "ta box n’ouvre pas de port toute seule", coupee: "tu l’as coupée" };
   let souci = params.has("souci");   // ?souci=antivirus : souci que « Corriger » règle
   let correction = false;
@@ -135,7 +157,7 @@
       site: params.get("site") || "cloudex.exemple.fr", domaine: "exemple.fr",
       // Mon compte (Compte.cs) : l'appli sait joindre cloudex-mcp.
       compte: true,
-      nuage: { pret: true, erreur: null, majMonde, parQui: "Tom", majPersonnages: 0 },
+      nuage: { pret: !neuf, installable: params.has("installer"), guidee, erreur: null, majMonde, parQui: "Tom", majPersonnages: 0 },
       progression, envoiRate: false, maj: false,
       // ?souci : l'adresse ne se connecte pas (diagnostic du PC chez l'hôte, sa cause chez les autres).
       // ?souci=exe : l'antivirus a retiré ou refusé rathole.exe (erreur de l'adresse, sans diagnostic).
@@ -147,6 +169,7 @@
             raison: "Avast Antivirus, un pare-feu ou ta box bloque ce port.",
             solution: "Autorise rathole.exe dans Avast Antivirus, ou teste en partage de connexion du téléphone." },
       correction, erreurAntivirus: souciExe(m),
+      box,
       directPropose: m === "libre" && direct === "parefeu",
       direct: direct && m === "moi" && (etatLocal === "enligne" || etapeDirect) && !pal() ? { etape: etapeDirect, etat: ["actif", "parefeu", "essai"].includes(direct) ? direct : "relais",
         raison: ["actif", "parefeu", "essai"].includes(direct) ? null : direct, texte: textesDirect[direct] || null, voulue: direct !== "coupee", reglage: reglageDirect } : null,
@@ -155,7 +178,7 @@
       majPlugins: false, reglages: false, retour: false,
       consoles: { installees: !!(actuel && actuel.id === "principal"), compte: "Survie Lagon", alerte: null, connexion: null, ajout: false },
       serveur: actuel && { id: actuel.id, nom: actuel.nom, adresses: actuel.adresses, tunnel: actuel.tunnel,
-                           relais: !!actuel.relais, jeu: actuel.jeu, code: "EXEMPLE-CODE" },
+                           relais: !!actuel.relais, sansVps: !!casBox, jeu: actuel.jeu, code: "EXEMPLE-CODE" },
       palworld: pal() ? { motDePasse: "ABCD-EFGH-JKMN", adresse: actuel.adresses.palworld, installe: true } : null,
       sotf: sotf ? { installee: null, jeuLance: false, lancer: false, partie: null, vide: false } : null,
       serveurs: (vide ? [] : serveurs).map((s) => ({ id: s.id, nom: s.nom, jeu: s.jeu, resume: resume(s) })),
@@ -191,11 +214,15 @@
     },
     // Connexion directe : règle du pare-feu (accord de Windows), puis active au prochain lancement.
     directParefeu() {
+      if (box) { box.reglage = true; envoyerEtat(); reglerBox(); return; }
       reglageDirect = true;
       envoyerEtat();
       plusTard(2000, () => { reglageDirect = false; direct = "relance"; textesDirect.relance = "réglé : elle se fera au prochain lancement du serveur";
         journal("[Appli] Windows laisse entrer les joueurs : connexion directe au prochain lancement du serveur."); envoyerEtat(); });
     },
+    boxOuvrir() { reglerBox(); },
+    boxAnnuler() { box = null; envoyerEtat(); },
+    boxPasser() { passerBox(); },
     directVoulue: ({ actif }) => { direct = actif ? "actif" : "coupee"; envoyerEtat(); },
     acces: ({ pseudo, decision }) => {
       const cle = pseudo.toLowerCase(), d = acces.demandes.find((x) => x.pseudo.toLowerCase() === cle);
@@ -246,6 +273,17 @@
     },
     demarrer(m) {
       if (mode() !== "libre" || maintenant() - finAnnulation < 1900) return;   // double clic sur « Annuler »
+      if (casBox && !boxPassee) {
+        if (box) return;
+        box = { etat: "essai" }; envoyerEtat();
+        plusTard(1200, () => {
+          if (casBox === "ok") { passerBox(); return; }
+          box = { etat: "bloque", cas: casBox, fai: params.get("fai"), page: ["upnp", "port", "ferme", "ip"].includes(casBox), externe: 25602, interne: 25005, proto: pal() ? "TCP et UDP" : "TCP", ip: "192.168.1.42" };
+          envoyerEtat();
+        });
+        return;
+      }
+      boxPassee = false;
       const avecDirect = m && m.direct;
       if (avecDirect) { direct = "essai"; etapeDirect = "windows"; plusTard(1200, () => { etapeDirect = "demarrage"; envoyerEtat(); }); }
       joueurs = [];
@@ -284,19 +322,86 @@
       ], () => { joueurs = []; envoyerEtat(); });
     },
     commande(m) { journal("> " + m.texte); },
-    // Dialogue « Créer un serveur » : comme --apercu (versions, emplacements du relais, mondes Palworld de ce PC).
+    // Dialogue « Créer un serveur » : comme --apercu (versions, emplacements du relais, mondes de ce PC). ?sans-monde : aucun.
     infosCreation() {
+      if (guidee) infosDomaines();
       poster({ type: "infosCreation", versions: ["26.3", "26.2", "26.1.2", "1.21.11"], ids: serveurs.map((x) => x.id).filter((x) => x !== "palworld"),
         relais: 6, libres: [], adresses: [], tunnels: 2, max: 2,
-        mondesPalworld: [
-          { chemin: "C:\\dev\\Cloudex\\app\\palserver\\Pal\\Saved\\SaveGames\\0\\3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5F", monde: "3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5F",
-            date: maintenant() - 4 * 3600000, taille: 2741310, joueurs: 2, coop: false },
-          { chemin: "C:\\Users\\Moi\\AppData\\Local\\Pal\\Saved\\SaveGames\\76561190000000001\\3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5D", monde: "3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5D",
-            date: maintenant() - 108 * 86400000, taille: 412000, joueurs: 2, coop: true, steam: "76561190000000001" },
+        mondes: params.has("sans-monde") ? [] : [
+          { jeu: "minecraft", chemin: "C:\\Users\\Moi\\AppData\\Roaming\\.minecraft\\saves\\Survie solo", nom: "Survie solo", version: "26.2", taille: 312e6, date: maintenant() - 20 * 3600000, refus: null },
+          { jeu: "palworld", chemin: "C:\\Users\\Moi\\AppData\\Local\\Pal\\Saved\\SaveGames\\76561190000000001\\3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5D", monde: "3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5D",
+            date: maintenant() - 2 * 86400000, taille: 3112000, joueurs: 2, coop: true, steam: "76561190000000001" },
+          { jeu: "palworld", chemin: "C:\\dev\\Cloudex\\app\\palserver\\Pal\\Saved\\SaveGames\\0\\3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5F", monde: "3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5F",
+            date: maintenant() - 4 * 86400000, taille: 2741310, joueurs: 2, coop: false, deja: { id: "palworld", nom: "Palworld" } },
+          { jeu: "minecraft", chemin: "C:\\Users\\Moi\\AppData\\Roaming\\.minecraft\\saves\\Chateau", nom: "Château", version: "1.21.10", taille: 96e6, date: maintenant() - 40 * 86400000, refus: null },
+          { jeu: "minecraft", chemin: "C:\\Users\\Moi\\AppData\\Roaming\\.minecraft\\saves\\Usine", nom: "Usine", version: "1.21.1", taille: 540e6, date: maintenant() - 90 * 86400000, refus: "Mods Forge : il perdrait ses blocs" },
         ] });
     },
+    domaine(m) {
+      const moi = m.faire === "page" ? suiteDomaine : ++suiteDomaine, etape = (ms, f) => plusTard(ms, () => { if (moi === suiteDomaine) f(); });
+      const pret = (nom, chez) => {
+        const d = domaines.find((x) => x.nom === nom);
+        if (d) d.pret = true; else if (nom) domaines.push({ nom, chez, zone: null, pret: true });
+        posterDomaine({ pret: nom });
+        infosDomaines();
+      };
+      const attente = params.has("lent") ? 60000 : 1500;
+      if (m.faire === "cloudflare") {
+        posterDomaine({ attend: "travail" });
+        etape(400, () => posterDomaine({ attend: "navigateur" }));
+        etape(attente, () => pret(m.nom, "cloudflare"));
+      } else if (m.faire === "reconnecter") {
+        posterDomaine({ attend: "navigateur" });
+        etape(attente, () => { reconnecter = false; domaines.push({ nom: "exemple.fr", chez: "cloudflare", zone: "z1", pret: false }); pret(null); });
+      } else if (m.faire === "captcha") {
+        const c = document.createElement("canvas"), g = c.getContext("2d");
+        c.width = 150; c.height = 60;
+        g.fillStyle = "#fff"; g.fillRect(0, 0, 150, 60); g.fillStyle = "#333"; g.font = "32px serif"; g.fillText("K7F2Q", 18, 42);
+        etape(300, () => posterDomaine({ captcha: { id: "c" + moi, image: c.toDataURL().split(",")[1] } }));
+      } else if (m.faire === "inscrire") etape(500, () => {
+        if (refusCaptcha) { refusCaptcha = false; posterDomaine({ erreur: "Les lettres ne correspondent pas à l'image : essaie avec celle-ci." }); return; }
+        attenteDesec = { nom: m.nom, mail: m.mail };
+        posterDomaine({ attend: "mail" });
+        etape(attente, () => { attenteDesec = null; pret(m.nom + ".dedyn.io", "desec"); });
+      });
+      else if (m.faire === "attendre") { posterDomaine({ attend: "mail" }); etape(attente, () => { attenteDesec = null; pret(m.nom + ".dedyn.io", "desec"); }); }
+      else if (m.faire === "compte") etape(500, () => m.motDePasse === "faux" ? posterDomaine({ erreur: "deSEC refuse ce mail ou ce mot de passe." }) : pret(m.nom + ".dedyn.io", "desec"));
+      else if (m.faire === "infos") infosDomaines();
+      else if (m.faire === "arreter" && m.oublier) attenteDesec = null;
+    },
     lienServeur(m) { journal("[Appli] Aperçu : serveur proposé par un lien " + (m.ok ? "accepté." : "refusé.")); },
-    code(m) { poster({ type: "codeResultat", ok: false, erreur: "pas dans l'aperçu du navigateur (code « " + m.texte + " »)" }); },
+    ouvrirServeur(m) { actions.choisir(m); },
+    choisirMonde() { poster({ type: "mondeChoisi", erreur: "pas de monde Minecraft ni Palworld dans ce dossier" }); },
+    creer(m) {
+      const pal = m.jeu === "palworld", e = (etape, texte, fait, total) => poster({ type: "creation", etape, texte, fait, total });
+      [["verif", "Vérification du nom et de l'adresse…"], ["telechargement", pal ? "Installation du serveur dédié Palworld…" : "1/5 : Paper " + m.version + "…", 40, 100],
+        ["lancement", m.source ? "Copie du monde (l'original n'est pas touché)…" : "Premier lancement…"], ["enregistrement", "Enregistrement du serveur…"]]
+        .forEach((x, i) => plusTard(700 * i, () => e(...x)));
+      plusTard(2800, () => { serveurs.push({ id: m.id, nom: m.nom, jeu: pal ? "palworld" : "minecraft", tunnel: true, relais: true, adresses: {} });
+        poster({ type: "creation", fini: true, code: "ABCD-EFGH-JKMN", adresse: m.id + "." + (m.domaine || "exemple.fr") }); envoyerEtat(); });
+    },
+    code(m) {
+      // La phrase de compte (4 mots) ramène tous les serveurs ; « faux » dedans : refusée.
+      if ((String(m.texte).match(/\p{L}+/gu) || []).length === 4) {
+        plusTard(700, () => {
+          if (/faux/i.test(m.texte)) { poster({ type: "codeResultat", ok: false, erreur: "Cette phrase n'ouvre aucun compte." }); return; }
+          const revenus = vide ? serveurs.length : 0;
+          if (vide) { vide = false; actuel = serveurs[0]; }
+          envoyerEtat();
+          poster({ type: "codeResultat", ok: true, serveurs: revenus });
+        });
+        return;
+      }
+      if (neuf) {
+        const bon = /^ABCD-EFGH-JKMN@cloudex-7f3k2p$/i.test(String(m.texte).trim());
+        plusTard(700, () => {
+          if (bon) { neuf = false; guidee = true; vide = false; actuel = serveurs[0]; envoyerEtat(); }
+          poster({ type: "codeResultat", ok: bon, erreur: String(m.texte).includes("@") ? "Ce code ne correspond à aucun serveur. Redemande-le à ton pote." : "Il manque la fin du code, à partir de @. Redemande-le à ton pote." });
+        });
+        return;
+      }
+      poster({ type: "codeResultat", ok: false, erreur: "pas dans l'aperçu du navigateur (code « " + m.texte + " »)" });
+    },
     joueurs(m) { poster({ type: "joueurs", serveur: actuel && actuel.id, erreur: "pas dans l'aperçu du navigateur" }); },
     // Réglages du serveur (logo, description, vérification des comptes), comme lus dans le monde du cloud.
     reglages() { poster({ type: "reglages", serveur: actuel && actuel.id, logo: window.MC ? window.MC.logo : "jeux/minecraft.png", description: window.MC ? "salut bonsoir c'est polo" : "Le serveur des potes", verifComptes: false }); },
@@ -330,6 +435,35 @@
         else { phraseCompte = mots.join(" "); phraseTapee = true; poster(Object.assign(vueCompte(), { phraseChangee: true })); }
       });
     },
+    // Installation guidée (Installation.cs) : chaque attente se lève 1,5 s après « ouvrir la page ».
+    installer() {
+      const moi = ++suiteInstall, vue = (m) => poster(Object.assign({ type: "installation", attend: null, erreur: null, fini: false, mail: "kenzo@exemple.fr", site: null, serveurs: 0, comptes: null }, m));
+      const etape = (ms, f) => plusTard(ms, () => { if (moi === suiteInstall) f(); });
+      const attendre = (m, suite) => { vue(m); pageInstall = () => { pageInstall = null; etape(1500, suite); }; };
+      const embuche = (nom) => { const i = embuches.indexOf(nom); if (i >= 0) embuches.splice(i, 1); return i >= 0; };
+      const fin = () => {
+        neuf = false; guidee = true;
+        const revenus = embuches.includes("retrouvee") ? serveurs.length : 0;
+        vue({ etape: "site", fini: true, site: "cloudex-web.cloudex-7f3k2p.workers.dev", serveurs: revenus });
+        envoyerEtat();
+        if (revenus) plusTard(1500, () => { vide = false; actuel = serveurs[0]; envoyerEtat(); });
+      };
+      const site = () => { vue({ etape: "site" }); etape(700, fin); };
+      const cloud = () => {
+        vue({ etape: "cloud" });
+        etape(700, () => embuche("erreur") ? vue({ etape: "cloud", erreur: "Cloudflare ne répond pas : vérifie ta connexion à Internet." })
+          : embuche("mail") ? attendre({ etape: "cloud", attend: "mail" }, site) : site());
+      };
+      const stockage = () => { vue({ etape: "stockage" }); etape(700, () => embuche("carte") ? attendre({ etape: "stockage", attend: "carte" }, cloud) : cloud()); };
+      const comptes = () => embuche("comptes") ? attendre({ etape: "compte", attend: "compte", comptes: [{ id: "c1", nom: "Mon compte" }, { id: "c2", nom: "Le club de jeux" }] }, stockage) : stockage();
+      vue({ etape: "compte", attend: "navigateur", mail: null });
+      pageInstall = () => {};
+      etape(params.has("lent") ? 60000 : 1500, comptes);
+    },
+    installerAnnuler() { suiteInstall++; pageInstall = null; },
+    installerPage() { if (pageInstall) pageInstall(); },
+    installerCompte() { if (pageInstall) pageInstall(); },
+    installerInscription() { console.log("[hôte factice] page d'inscription de Cloudflare"); },
     copier(m) { if (navigator.clipboard && m.texte) navigator.clipboard.writeText(m.texte).catch(() => {}); },
   };
 
@@ -344,7 +478,7 @@
     serveurs: serveurs.filter((s) => s.id !== "foret").map((s) => ({ id: s.id, nom: s.nom, jeu: s.jeu })) });
 
   // Pour les bancs (app/src/tests/banc-interface.mjs) : renvoyer l'état, ou poster un message à la page.
-  window.hoteFactice = { poster, envoyerEtat };
+  window.hoteFactice = { poster, envoyerEtat, mode };
 
   window.chrome = window.chrome || {};
   window.chrome.webview = {

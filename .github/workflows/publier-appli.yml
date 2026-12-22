@@ -16,7 +16,9 @@ on:
       - "app/src/plugin/Cloudex.jar"
       - "app/src/coop/**"
       - "app/src/worker/ooz.wasm"
+      - "app/src/worker/installation.json"
       - "app/ui/**"
+      - "!app/ui/**/*.md"   # consignes des agents : ne republient pas l'appli
       - "LISEZ-MOI.txt"
   pull_request:
     paths:
@@ -26,6 +28,7 @@ on:
       - "app/src/plugin/Cloudex.jar"
       - "app/src/coop/**"
       - "app/src/worker/ooz.wasm"
+      - "app/src/worker/installation.json"
       - "app/ui/**"
       - "LISEZ-MOI.txt"
       - ".github/workflows/publier-appli.yml"

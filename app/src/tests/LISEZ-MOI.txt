@@ -5,7 +5,8 @@ Tout vérifier, depuis n'importe quel dossier :
     sh app/src/tests/verifier.sh
 Il vérifie la syntaxe des scripts (Workers, aiguilleur, <script> des pages), les règles du
 C# 5 (verif-csharp5.py), les consignes des agents (verif-consignes.mjs : taille des
-AGENTS.md et CLAUDE.md, chemins cités qui existent), puis lance les bancs en mémoire : Worker survie-gifi, repères, site,
+AGENTS.md et CLAUDE.md, chemins cités qui existent), les icônes et composants de l'interface
+(verif-interface.mjs : ni caractère façon emoji, ni <datalist>, ni champ numérique du navigateur), puis lance les bancs en mémoire : Worker survie-gifi, repères, site,
 « qui peut entrer », MCP de Cloudex (banc-mcp.mjs : comptes, OAuth, outils sur un monde fabriqué). Tout va bien quand la dernière ligne est « == Tout est bon » (code 0).
 Prérequis : Node 22 ou plus récent, python3.
 

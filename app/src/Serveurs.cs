@@ -19,6 +19,7 @@ namespace SurvieGifi
         public Dictionary<string, object> Adresses = new Dictionary<string, object>();
         public bool Tunnel;   // le serveur a un tunnel playit ou le relais (sinon : joignable seulement depuis le PC qui héberge)
         public bool SurRelais;   // son adresse est un emplacement du relais (VPS) : rien à retirer
+        public bool SansVps;     // plus de relais derrière l'emplacement : celui qui héberge reçoit les joueurs chez lui (Direct.cs)
         public string Jeu;    // « sotf » : une partie de Sons of the Forest (voir Sotf.cs), « palworld » (Palworld.cs) ; sinon Minecraft
         // Palworld : identifiant du monde (nom de son dossier pour le serveur dédié, le même sur tous
         // les PC) et mot de passe du jeu, que les joueurs tapent en entrant.
@@ -38,6 +39,7 @@ namespace SurvieGifi
                 Adresses = Json.Dico(d, "adresses") ?? new Dictionary<string, object>(),
                 Tunnel = Json.Vrai(d, "tunnel"),
                 SurRelais = Json.Vrai(d, "relais"),
+                SansVps = Json.Vrai(d, "sansVps"),
                 Jeu = Json.Texte(d, "jeu"),
                 Monde = Json.Texte(pw, "monde"),
                 MotDePasse = Json.Texte(pw, "motDePasse")
@@ -48,7 +50,7 @@ namespace SurvieGifi
         {
             return new Dictionary<string, object>
             {
-                { "id", Id }, { "nom", Nom }, { "code", Code }, { "adresses", Adresses }, { "tunnel", Tunnel }, { "relais", SurRelais }, { "jeu", Jeu },
+                { "id", Id }, { "nom", Nom }, { "code", Code }, { "adresses", Adresses }, { "tunnel", Tunnel }, { "relais", SurRelais }, { "sansVps", SansVps }, { "jeu", Jeu },
                 { "palworld", Monde == null ? null : new Dictionary<string, object> { { "monde", Monde }, { "motDePasse", MotDePasse } } }
             };
         }
@@ -70,6 +72,7 @@ namespace SurvieGifi
             var relais = Json.Dico(d, "relais");
             Tunnel = !string.IsNullOrEmpty(playit) || relais != null;
             SurRelais = relais != null;
+            SansVps = relais != null && string.IsNullOrEmpty(Json.Texte(relais, "hote"));
             var local = ServeurLocal.Pour(Id);
             try
             {

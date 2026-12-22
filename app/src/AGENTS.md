@@ -3,6 +3,19 @@
 Ce qui vaut pour les sources de l'appli. Le détail de chaque mécanisme est dans le commentaire du
 code qui le porte ; l'usage par l'admin dans `LISEZ-MOI-admin.txt`.
 
+## Installation guidée
+
+- `Installation.cs` monte les Workers sur le compte Cloudflare de celui qui installe, d'après
+  `worker/installation.json`, embarqué dans l'exe avec les modules cités. Leurs noms ne sont jamais ceux
+  des `deployer*.ps1` (en service chez nouss, même compte), et l'appli de l'admin les met à jour
+  ensuite (`MettreCloudAJour`). Celle d'un pote peut l'être avant eux : appli et Worker doivent marcher
+  avec l'autre de la version d'avant.
+- Adresse d'un serveur (`Adresses.cs`) : un domaine du compte Cloudflare, ou deSEC. L'appli n'obtient que
+  l'accord ; le jeton part au Worker, qui seul écrit le DNS. deSEC accepte sans rien dire un mail déjà
+  inscrit : garder le mot de passe tiré au hasard (`app/desec.json`, chiffré) jusqu'au lien cliqué.
+- Le code tapé (`…@cloudex-7f3k2p`) y choisit le cloud : l'appli ne vient donc jamais de lui, mais
+  des versions publiées sur GitHub (`Versions.cs`, fabriquées par `publier-github.ps1`).
+
 ## Synchro et sauvegardes
 
 - Le monde voyage par contenu (sha256 + gzip) en générations ; le Worker tient le verrou : un seul
@@ -28,15 +41,16 @@ code qui le porte ; l'usage par l'admin dans `LISEZ-MOI-admin.txt`.
   (un seul accord de Windows, au premier « Héberger », pose les règles de tous les jeux).
 - Plugins remis à leur dernière version avant chaque hébergement, sauf si
   `plugins/NE-PAS-METTRE-A-JOUR.txt` existe.
-- Java 25 refuse `G1RSetUpdatingPauseIntervalMillis` ; `item-despawn-rate` ne dépasse pas 32767
-  (âge d'un objet sur 16 bits).
-- Règles de jeu : depuis 1.21.9, pvp, monstres, Nether et blocs de commande sont des règles de jeu,
-  en snake_case sur les versions récentes.
-- Bedrock passe par NetherNet (signalisation Warden, `<nom>.wdn.gg` port 443) ; l'inscription de
-  Geyser voyage avec le monde. Détails dans `LISEZ-MOI-admin.txt`.
+- Bedrock (NetherNet) : Geyser écoute le port Bedrock de l'emplacement, en TCP (signalisation) et en
+  UDP (jeu) ; Warden (`<nom>.wdn.gg`) reste en plus pour qui a gardé l'ancienne adresse, et son
+  inscription voyage avec le monde. Détails dans `LISEZ-MOI-admin.txt`.
 - Plugin maison `plugin/` (repères en jeu) : après un changement de ses sources, `construire.sh`
   (JDK 25, Maven) refait `plugin/Cloudex.jar`, gardé dans le dépôt et mis dans l'exe. Le code du
   serveur lui arrive par l'environnement de Java, jamais écrit dans le monde.
+- Importer une survie (`Mondes.cs`) la copie en `world/`, l'original n'est jamais touché ; Paper la
+  convertit seul au 1er lancement (30 s d'attente en 26.x, d'où 30 min au plus). Version du serveur
+  jamais sous celle du monde. La marque « fabric » ne dit pas si le monde a des blocs de mods : on lit
+  les tronçons. `origine` au registre reconnaît un monde déjà importé.
 - La pré-génération (Chunky) ne tourne que serveur vide et s'arrête dès qu'un joueur arrive, qu'un
   envoi commence ou qu'une main passe.
 
@@ -47,9 +61,6 @@ code qui le porte ; l'usage par l'admin dans `LISEZ-MOI-admin.txt`.
   calcule de son compte Steam (`uidSteam`), lu dans le chemin de la partie, jamais deviné. Forme
   inconnue : erreur, pas de monde à moitié converti. Après une grosse mise à jour du jeu, refaire
   `banc-coop.mjs` avec une vraie partie (`PARTIE_COOP`).
-- `WorldOption.sav` passe devant `PalWorldSettings.ini` : ne jamais le laisser dans un monde hébergé.
-- Pas de `-useperfthreads -NoAsyncLoadingThread -UseMultithreadForDS` : la doc officielle 1.0 dit
-  qu'elles peuvent faire perdre.
 - Sauvegarder par l'API REST du serveur et vérifier que les `.sav` sont entiers avant chaque envoi.
 - Importer un monde existant le copie ; l'original n'est jamais touché.
 - Relais seulement (pas de playit), et connexion directe quand la box le permet : vérifiée avant le
@@ -63,9 +74,6 @@ code qui le porte ; l'usage par l'admin dans `LISEZ-MOI-admin.txt`.
 - L'admin fait passer l'agent playit d'un serveur à un autre (« Lui donner une adresse », « Retirer
   l'adresse ») ; la clé libérée attend dans `registre.adressesLibres`, aucune n'est effacée.
 - Le relais lui-même : `relais/AGENTS.md`.
-
-## Interface
-
-- L'interface parle au C# par messages WebView2 (`MessageRecu`) ; consignes dans `app/ui/AGENTS.md`.
-- La fenêtre du site dans l'appli ne quitte pas <site> (`FrameNavigationStarting`,
-  `PageDuSite`).
+- Sans VPS (`InfosServeur.SansVps`, `Direct.cs`) : aucun relais ni tunnel en secours (choix de nouss),
+  la box est donc essayée avant de lancer. Paper garde son port 25005 : des hôtes ont enregistré
+  `localhost:25005` dans leur jeu.

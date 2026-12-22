@@ -69,6 +69,15 @@ COMMENT ÇA MARCHE
   12/12/2026, à la main) vise le relais, comme l'ancien minecraft.<domaine>
   (gardé). bedrock.<domaine> vise aussi le relais.
   bedrock.<domaine> ne sert plus depuis NetherNet (voir plus bas).
+- Sans VPS : app\src\serveurs.ps1 -CouperRelais (-RemettreRelais pour revenir) ;
+  avec -Id test, ce serveur seulement, pour essayer.
+  L'adresse d'un serveur vise la box de celui qui héberge ; à l'arrêt, une
+  IP qui ne mène nulle part. Avant d'héberger, l'appli ouvre le port sur la
+  box et le Worker s'y connecte ; fermé, elle montre quoi régler. Ports de
+  la box : 25600+N (Java, vers 25005), 19200+N (Bedrock TCP et UDP, ou
+  Palworld), N = numéro de l'emplacement du serveur. Avant de couper pour
+  Survie Lagon, dont le DNS est fait à la main : lui donner dns "minecraft"
+  dans le registre et marquer ses entrées [appli:principal].
 - Serveurs créés depuis l'appli : une seule adresse, <adresse>.<domaine>,
   pour Java (SRV, sans port) et Bedrock (CNAME, avec le port affiché). Le
   Worker l'écrit lui-même d'après les tunnels playit du serveur, à chaque

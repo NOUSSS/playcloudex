@@ -1,0 +1,63 @@
+{
+  "_": "Ce que l'installation guidée (Installation.cs) met en place sur le compte Cloudflare de celui qui crée ses serveurs. Embarqué dans l'exe avec les modules cités (compiler.ps1 et compiler-linux.sh les lisent ici). Les noms diffèrent de ceux des deployer*.ps1 : une installation guidée ne touche jamais à une installation faite à la main sur le même compte. {{SOUS}} : le nom workers.dev du compte. « marque » : la liaison à laquelle on reconnaît un Worker de Cloudex avant d'y toucher.",
+  "seau": "cloudex-mondes",
+  "workers": [
+    {
+      "etape": "cloud",
+      "nom": "cloudex",
+      "dossier": "app/src/worker",
+      "principal": "survie-gifi.js",
+      "modules": { "survie-gifi.js": "js", "palworld.js": "js", "palworld-donnees.js": "js", "ooz.wasm": "wasm" },
+      "node": true,
+      "marque": "COORD",
+      "classes": ["Coordinateur"],
+      "cron": "17 4 * * *",
+      "secrets": ["ADMIN", "CLE_SITE"],
+      "liaisons": [
+        { "type": "r2_bucket", "name": "SEAU", "bucket_name": "cloudex-mondes" },
+        { "type": "durable_object_namespace", "name": "COORD", "class_name": "Coordinateur" },
+        { "type": "plain_text", "name": "DOMAINE", "text": "" },
+        { "type": "plain_text", "name": "ZONE_DNS", "text": "" },
+        { "type": "plain_text", "name": "SITE", "text": "https://cloudex-web.{{SOUS}}.workers.dev" },
+        { "type": "ratelimit", "name": "LIMITE_PUBLIC", "namespace_id": "47601", "simple": { "limit": 120, "period": 60 } }
+      ]
+    },
+    {
+      "etape": "cloud",
+      "nom": "cloudex-agents",
+      "dossier": "app/src/worker",
+      "principal": "mcp.js",
+      "modules": { "mcp.js": "js", "mcp-outils.js": "js", "mcp-monde.js": "js", "mcp-mots.js": "js", "mcp-agents.js": "js", "mcp-images.js": "js" },
+      "node": true,
+      "cpu": 120000,
+      "marque": "GARDIEN",
+      "classes": ["Gardien"],
+      "secrets": ["POIVRE"],
+      "liaisons": [
+        { "type": "r2_bucket", "name": "SEAU", "bucket_name": "cloudex-mondes" },
+        { "type": "durable_object_namespace", "name": "COORD", "class_name": "Coordinateur", "script_name": "cloudex" },
+        { "type": "service", "name": "JEU", "service": "cloudex" },
+        { "type": "durable_object_namespace", "name": "GARDIEN", "class_name": "Gardien" },
+        { "type": "ratelimit", "name": "LIMITE", "namespace_id": "47602", "simple": { "limit": 30, "period": 60 } },
+        { "type": "ratelimit", "name": "LIMITE_OUTILS", "namespace_id": "47603", "simple": { "limit": 120, "period": 60 } }
+      ]
+    },
+    {
+      "etape": "site",
+      "nom": "cloudex-web",
+      "dossier": "site",
+      "principal": "worker.js",
+      "modules": { "worker.js": "js", "index.html": "texte", "liste.html": "texte", "serveur.html": "texte", "utilitaire.html": "texte", "utilitaire-palworld.json": "texte", "utilitaire-palworld-carte.json": "texte", "utilitaire-minecraft.json": "texte", "apercu.jpg": "octets" },
+      "marque": "JEU",
+      "secrets": ["CLE_SITE"],
+      "liaisons": [
+        { "type": "plain_text", "name": "SITE", "text": "cloudex-web.{{SOUS}}.workers.dev" },
+        { "type": "plain_text", "name": "DOMAINE", "text": "" },
+        { "type": "service", "name": "JEU", "service": "cloudex", "environment": "production" },
+        { "type": "ratelimit", "name": "LIMITE", "namespace_id": "47604", "simple": { "limit": 10, "period": 60 } },
+        { "type": "ratelimit", "name": "LIMITE_TABLEAU", "namespace_id": "47605", "simple": { "limit": 120, "period": 60 } },
+        { "type": "ratelimit", "name": "LIMITE_IMAGES", "namespace_id": "47606", "simple": { "limit": 1200, "period": 60 } }
+      ]
+    }
+  ]
+}

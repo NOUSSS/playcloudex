@@ -106,6 +106,40 @@ namespace SurvieGifi
 
         public static bool Prete { get { return !string.IsNullOrEmpty(Url); } }
 
+        // Installation guidée (Installation.cs) : le nom workers.dev du compte qui l'héberge, tiré de
+        // https://cloudex.<nom>.workers.dev. null : installation faite avec les scripts.
+        static readonly System.Text.RegularExpressions.Regex Guidee =
+            new System.Text.RegularExpressions.Regex(@"^https://cloudex\.([a-z0-9-]{1,63})\.workers\.dev$");
+        public static string Installation
+        {
+            get
+            {
+                var m = Guidee.Match(Url ?? "");
+                return m.Success ? m.Groups[1].Value : null;
+            }
+        }
+
+        public static string AdresseDe(string installation) { return "https://cloudex." + installation + ".workers.dev"; }
+
+        // Ce qu'on donne à un pote : son Cloudex, tout neuf, ne sait pas encore chez qui aller. Le code
+        // (ou la phrase de compte) y est donc suivi de l'installation : ABCD-EFGH-JKMN@cloudex-7f3k2p.
+        public static string Complet(string code)
+        {
+            return string.IsNullOrEmpty(code) || Installation == null ? code : code + "@" + Installation;
+        }
+
+        // Le code et l'installation (null s'il n'y en a pas) de ce qui a été tapé.
+        public static string[] Separer(string texte)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match((texte ?? "").Trim(), @"^(.*?)\s*@\s*([A-Za-z0-9-]{1,63})$");
+            return m.Success ? new[] { m.Groups[1].Value.Trim(), m.Groups[2].Value.ToLowerInvariant() } : new[] { (texte ?? "").Trim(), null };
+        }
+
+        public static void Enregistrer()
+        {
+            File.WriteAllText(Chemins.Connexion, "url=" + Url + "\r\n");
+        }
+
         public static void Charger()
         {
             try
@@ -131,6 +165,7 @@ namespace SurvieGifi
     static class Instance
     {
         public static string Domaine, Site;
+        public static string Cloud;   // installation guidée : la version de ses Workers (Installation.Marque), une fois lue
         static readonly System.Text.RegularExpressions.Regex Nom =
             new System.Text.RegularExpressions.Regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$");
 
@@ -159,9 +194,17 @@ namespace SurvieGifi
             catch { }
         }
 
+        // On passe à une autre installation : son domaine et son site ne sont pas ceux d'avant.
+        public static void Oublier()
+        {
+            Domaine = Site = Cloud = null;
+            try { File.Delete(Chemins.Instance); } catch { }
+        }
+
         // Réponse de /etat : retient ce qu'elle donne (un ancien Worker ne donne rien : on garde ce qu'on a).
         public static void Retenir(Dictionary<string, object> etat)
         {
+            Cloud = Json.Texte(etat, "version") ?? Cloud;
             string d = Propre(Json.Texte(etat, "domaine")), s = Propre(Json.Texte(etat, "site"));
             if ((d == null || d == Domaine) && (s == null || s == Site)) return;
             if (d != null) Domaine = d;
@@ -266,6 +309,8 @@ namespace SurvieGifi
         // qui fait la durée d'un envoi, pas le débit de la ligne. Mesuré le 07/12/2026 : 16 objets
         // de 6 Mo en 3,4 s à 4, en 1,8 s à 8. Program.Main règle le nombre de connexions en conséquence.
         public const int Transferts = 8;
+        // Monde reçu d'avance (RecevoirDAvance) : personne n'attend, le reste du réseau passe avant.
+        public const int TransfertsDAvance = 3;
 
         // Fichiers lus et compressés de front avant l'envoi (gzip : 48 Mo/s par cœur). La moitié
         // des cœurs au plus : l'envoi périodique se fait pendant que le serveur et le jeu tournent.
@@ -315,16 +360,88 @@ namespace SurvieGifi
             using (rep)
             using (var lecteur = new StreamReader(rep.GetResponseStream(), Encoding.UTF8))
             {
-                var reponse = new ReponseNuage { Code = (int)rep.StatusCode, Brut = lecteur.ReadToEnd() };
-                try { reponse.Donnees = Json.Serialiseur.DeserializeObject(reponse.Brut) as Dictionary<string, object>; }
-                catch { }
-                if (reponse.Donnees == null) reponse.Donnees = new Dictionary<string, object>();
-                if (reponse.Code == 401 && Json.Texte(reponse.Donnees, "erreur") == "supprime")
-                    throw new ServeurSupprimeException(Json.Texte(reponse.Donnees, "nom"));
-                if (reponse.Code == 401) throw new AccesRefuseException();
-                if (reponse.Code >= 500) throw new Exception("le cloud répond une erreur " + reponse.Code);
-                return reponse;
+                return Comprendre((int)rep.StatusCode, lecteur.ReadToEnd());
             }
+        }
+
+        static ReponseNuage Comprendre(int statut, string brut)
+        {
+            var reponse = new ReponseNuage { Code = statut, Brut = brut };
+            try { reponse.Donnees = Json.Serialiseur.DeserializeObject(reponse.Brut) as Dictionary<string, object>; }
+            catch { }
+            if (reponse.Donnees == null) reponse.Donnees = new Dictionary<string, object>();
+            if (reponse.Code == 401 && Json.Texte(reponse.Donnees, "erreur") == "supprime")
+                throw new ServeurSupprimeException(Json.Texte(reponse.Donnees, "nom"));
+            if (reponse.Code == 401) throw new AccesRefuseException();
+            if (reponse.Code >= 500) throw new Exception("le cloud répond une erreur " + reponse.Code);
+            return reponse;
+        }
+
+        // Même appel, en IPv4 ou en IPv6 au choix : le Worker voit alors l'adresse de ce PC par où les
+        // joueurs arriveraient (HttpWebRequest prend celle qu'il veut). null : ce PC n'a pas cette famille.
+        public static ReponseNuage AppelerPar(AddressFamily famille, string methode, string chemin, object corps, int delai, string code = null)
+        {
+            var u = new Uri(Connexion.Url + chemin);
+            IPAddress ip = Dns.GetHostAddresses(u.DnsSafeHost).FirstOrDefault(a => a.AddressFamily == famille);
+            if (ip == null) return null;
+            using (var client = new TcpClient(famille))
+            {
+                try
+                {
+                    var connexion = client.BeginConnect(ip, u.Port, null, null);
+                    if (!connexion.AsyncWaitHandle.WaitOne(5000)) return null;
+                    client.EndConnect(connexion);
+                }
+                catch (SocketException) { return null; }   // pas de route dans cette famille
+                client.ReceiveTimeout = client.SendTimeout = delai;
+                Stream flux = client.GetStream();
+                if (u.Scheme == "https")
+                {
+                    var tls = new System.Net.Security.SslStream(flux);
+                    tls.AuthenticateAsClient(u.DnsSafeHost, null, System.Security.Authentication.SslProtocols.Tls12, false);
+                    flux = tls;
+                }
+                byte[] donnees = corps == null ? new byte[0] : Encoding.UTF8.GetBytes(Json.Serialiseur.Serialize(corps));
+                code = code ?? Connexion.Code;
+                string tete = methode + " " + u.PathAndQuery + " HTTP/1.1\r\nHost: " + u.Authority + "\r\nUser-Agent: survie-gifi-appli/4\r\nConnection: close\r\n" +
+                    (string.IsNullOrEmpty(code) ? "" : "X-Code: " + code + "\r\n") + "X-Salon: " + Connexion.Salon + "\r\n" +
+                    "Content-Type: application/json\r\nContent-Length: " + donnees.Length + "\r\n\r\n";
+                byte[] envoi = Encoding.ASCII.GetBytes(tete).Concat(donnees).ToArray();
+                flux.Write(envoi, 0, envoi.Length);
+                flux.Flush();
+                var recu = new MemoryStream();
+                var tampon = new byte[8192];
+                int lu;
+                while (recu.Length < 1 << 20 && (lu = flux.Read(tampon, 0, tampon.Length)) > 0) recu.Write(tampon, 0, lu);
+                return LireHttp(recu.ToArray());
+            }
+        }
+
+        // Réponse HTTP/1.1 entière (corps en morceaux ou non).
+        static ReponseNuage LireHttp(byte[] octets)
+        {
+            string latin = Encoding.GetEncoding(28591).GetString(octets);   // un caractère par octet
+            int fin = latin.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+            var statut = System.Text.RegularExpressions.Regex.Match(latin, "^HTTP/1\\.[01] ([0-9]{3})");
+            if (fin < 0 || !statut.Success) throw new IOException("réponse du cloud illisible");
+            string corps = latin.Substring(fin + 4);
+            if (latin.Substring(0, fin).IndexOf("\r\ntransfer-encoding: chunked", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                var entier = new StringBuilder();
+                int i = 0;
+                while (true)
+                {
+                    int ligne = corps.IndexOf("\r\n", i, StringComparison.Ordinal);
+                    if (ligne < 0) throw new IOException("réponse du cloud coupée");
+                    int taille = Convert.ToInt32(corps.Substring(i, ligne - i).Split(';')[0].Trim(), 16);
+                    if (taille == 0) break;
+                    if (ligne + 2 + taille > corps.Length) throw new IOException("réponse du cloud coupée");
+                    entier.Append(corps, ligne + 2, taille);
+                    i = ligne + 2 + taille + 2;
+                }
+                corps = entier.ToString();
+            }
+            return Comprendre(int.Parse(statut.Groups[1].Value), Encoding.UTF8.GetString(Encoding.GetEncoding(28591).GetBytes(corps)));
         }
 
         // Qui peut entrer : l'appli se signale à l'aiguilleur du relais par une poignée de main de
@@ -1272,6 +1389,60 @@ namespace SurvieGifi
             return Publier(envoi, jeton, generationBase, pseudo);
         }
 
+        string Reception { get { return Ici.Envoi + "-reception"; } }
+
+        // Fichiers d'une génération que ce PC n'a pas, et leurs contenus sans doublon.
+        static List<KeyValuePair<string, Fichier>> ARecevoir(Dictionary<string, Fichier> fichiers, Manifeste m)
+        {
+            return m.Fichiers.Where(e =>
+            {
+                Fichier f;
+                return !(fichiers.TryGetValue(e.Key, out f) && f.H == e.Value.H);
+            }).ToList();
+        }
+
+        static List<Fichier> Objets(List<KeyValuePair<string, Fichier>> aTelecharger)
+        {
+            return aTelecharger.GroupBy(e => e.Value.H, StringComparer.OrdinalIgnoreCase).Select(g => g.First().Value).ToList();
+        }
+
+        // Le premier temps de Recuperer seul, en silence, pendant que personne n'héberge : ce qui manque à
+        // ce PC est reçu dans le dossier de réception, le monde n'est pas touché. Au « Héberger » suivant,
+        // Recuperer n'a plus qu'à le mettre en place. Renvoie le nombre d'octets reçus.
+        public long RecevoirDAvance(long generation, CancellationToken annulation)
+        {
+            var m = Telecharger(generation);
+            annulation.ThrowIfCancellationRequested();
+            var fichiers = Arbre.Analyser(null);
+            annulation.ThrowIfCancellationRequested();
+            return RecevoirDAvance(fichiers, m, annulation);
+        }
+
+        public long RecevoirDAvance(Dictionary<string, Fichier> fichiers, Manifeste m, CancellationToken annulation)
+        {
+            Arbre.Filtrer(m);
+            var objets = Objets(ARecevoir(fichiers, m));
+            Directory.CreateDirectory(Reception);
+            // Restes d'une génération remplacée depuis : ils ne serviraient plus.
+            var utiles = new HashSet<string>(objets.Select(f => f.H), StringComparer.OrdinalIgnoreCase);
+            foreach (var chemin in Directory.GetFiles(Reception))
+                if (!utiles.Contains(Path.GetFileName(chemin)))
+                {
+                    try { File.Delete(chemin); }
+                    catch { }
+                }
+            long recus = 0;
+            Nuage.EnParallele(objets, Nuage.TransfertsDAvance, f =>
+            {
+                annulation.ThrowIfCancellationRequested();
+                string recu = Path.Combine(Reception, f.H);
+                if (File.Exists(recu)) return;
+                Nuage.RecupererObjet(f.H, recu, null, null, annulation);
+                Interlocked.Add(ref recus, f.T);
+            });
+            return recus;
+        }
+
         // Met ce PC à jour avec une génération du cloud, en deux temps. D'abord tout est téléchargé
         // à part (app\serveurs\<id>\envoi-reception, un fichier par sha256) sans toucher au monde
         // de ce PC : « annulation » (« Annuler » pendant un démarrage) peut couper là n'importe
@@ -1289,14 +1460,10 @@ namespace SurvieGifi
             if (!AUnMonde(m.Fichiers) && AUnMonde(fichiers))
                 throw new Exception("la dernière version du cloud n'a pas de monde : rien n'est changé sur ce PC (reviens à une sauvegarde dans « Gérer », ou préviens l'admin)");
             Arbre.Filtrer(m);
-            var aTelecharger = m.Fichiers.Where(e =>
-            {
-                Fichier f;
-                return !(fichiers.TryGetValue(e.Key, out f) && f.H == e.Value.H);
-            }).ToList();
-            string reception = Ici.Envoi + "-reception";
+            var aTelecharger = ARecevoir(fichiers, m);
+            string reception = Reception;
             Directory.CreateDirectory(reception);
-            var objets = aTelecharger.GroupBy(e => e.Value.H, StringComparer.OrdinalIgnoreCase).Select(g => g.First().Value).ToList();
+            var objets = Objets(aTelecharger);
             long total = objets.Sum(f => f.T), fait = 0;
             Progression("Récupération du monde…", 0, total);
             Nuage.EnParallele(objets, Nuage.Transferts, f =>
@@ -1548,6 +1715,8 @@ namespace SurvieGifi
         // lancement. Lève une exception si le cloud ne l'a pas ou si le téléchargement échoue.
         public static void Reprendre(string relatif, string chemin)
         {
+            // Voir Versions.cs : l'appli ne vient jamais du cloud d'une installation guidée.
+            if (Connexion.Installation != null) throw new Exception("retélécharge Cloudex");
             var r = Nuage.Appeler("GET", "/appli", null, "appli");
             if (!r.Ok) throw new Exception("le cloud ne répond pas");
             Fichier f;
@@ -1556,7 +1725,11 @@ namespace SurvieGifi
             Nuage.RecupererObjet(f.H, chemin, "appli");
         }
 
-        // Applique la version du cloud. Renvoie vrai s'il faut relancer l'appli (exe ou DLL changés).
+        // L'exe ou une DLL a été remplacé depuis le lancement, même par une mise à jour coupée ensuite.
+        static bool programmeChange;
+
+        // Applique la version du cloud, ou celle de GitHub si elle a une étiquette (Versions.cs). Renvoie
+        // vrai s'il faut relancer l'appli (exe ou DLL changés).
         public static bool Appliquer(Dictionary<string, object> donnees, Action<string, long, long> progression)
         {
             var m = Manifeste.Depuis(donnees);
@@ -1574,15 +1747,22 @@ namespace SurvieGifi
                 Fichier f;
                 return !(locaux.TryGetValue(e.Key, out f) && f.H == e.Value.H);
             }).ToList();
-            // Version 0 tant que tout n'est pas là : on n'héberge pas avec une appli à moitié installée.
-            if (aTelecharger.Count > 0) NoterVersion(0);
-            long total = aTelecharger.Sum(e => e.Value.T), fait = 0;
-            Nuage.EnParallele(aTelecharger, Nuage.Transferts, e =>
+            string etiquette = Json.Texte(donnees, "etiquette");
+            using (var paquet = etiquette == null || aTelecharger.Count == 0 ? null
+                : new Versions.Paquet(etiquette, aTelecharger.Any(e => e.Key.StartsWith("app/java/", StringComparison.OrdinalIgnoreCase)), progression))
             {
-                Nuage.RecupererObjet(e.Value.H, arbre.Chemin(e.Key), "appli");
-                arbre.Noter(e.Key, e.Value.H);
-                progression("Mise à jour de l'appli…", Interlocked.Add(ref fait, e.Value.T), total);
-            });
+                // Version 0 tant que tout n'est pas là : on n'héberge pas avec une appli à moitié installée.
+                if (aTelecharger.Count > 0) NoterVersion(0);
+                long total = aTelecharger.Sum(e => e.Value.T), fait = 0;
+                Nuage.EnParallele(aTelecharger, Nuage.Transferts, e =>
+                {
+                    if (paquet != null) paquet.Extraire(e.Key, e.Value.H, arbre.Chemin(e.Key));
+                    else Nuage.RecupererObjet(e.Value.H, arbre.Chemin(e.Key), "appli");
+                    arbre.Noter(e.Key, e.Value.H);
+                    if (e.Key.Equals(NomExe, StringComparison.OrdinalIgnoreCase) || e.Key.StartsWith("app/bin/", StringComparison.OrdinalIgnoreCase)) programmeChange = true;
+                    progression("Mise à jour de l'appli…", Interlocked.Add(ref fait, e.Value.T), total);
+                });
+            }
             // Jamais l'exe du nom actuel : une version publiée avant un changement de nom ne l'a pas.
             foreach (var relatif in locaux.Keys.Where(k => !m.Fichiers.ContainsKey(k) && !k.Equals(NomExe, StringComparison.OrdinalIgnoreCase)))
             {
@@ -1593,9 +1773,7 @@ namespace SurvieGifi
             arbre.SauverIndex();
             // Des fichiers que cette version ne connaît pas : la nouvelle (relancée) les récupérera.
             if (exclus == 0) NoterVersion(version);
-            return aTelecharger.Any(e =>
-                e.Key.Equals(NomExe, StringComparison.OrdinalIgnoreCase) ||
-                e.Key.StartsWith("app/bin/", StringComparison.OrdinalIgnoreCase));
+            return programmeChange;
         }
 
         // « Cloudex.exe --publier-appli » : envoie cette version de l'appli dans le cloud.

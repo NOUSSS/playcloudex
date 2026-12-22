@@ -33,7 +33,7 @@ INSTALLER
 4. Donne ton pseudo Minecraft quand l'appli le demande. Garde toujours le
    même : c'est aussi lui qui retrouve ton personnage dans Sons of the
    Forest.
-5. La première fois, l'appli télécharge ce qui lui manque (Java, le
+5. La première fois, l'appli peut télécharger ce qui lui manque (Java, le
    tunnel), environ 200 Mo. Ensuite, elle se met à jour toute seule : à
    chaque ouverture, puis toutes les 30 minutes tant que tu n'héberges rien
    (jamais pendant que tu héberges). Rien à retélécharger.

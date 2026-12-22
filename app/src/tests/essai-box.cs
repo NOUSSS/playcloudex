@@ -131,6 +131,40 @@ static class EssaiBox
         recue = (bool)sonder.Invoke(null, new object[] { "127.0.0.1", int.Parse(args[4]), 19212, 19212 });
         Cas("Sonde : rien reçu → faux, en 5 s au plus", !recue && (DateTime.Now - debut).TotalSeconds < 5.5, (DateTime.Now - debut).ToString());
 
+        // Sans VPS : l'appli écoute au port du serveur et le Worker (joué par essai-box.mjs) s'y connecte.
+        var essai = box.Assembly.GetType("SurvieGifi.EssaiBox");
+        box.Assembly.GetType("SurvieGifi.Connexion").GetField("Url").SetValue(null, http);
+        var journal = new System.Collections.Generic.List<string>();
+        Func<object> faire = () => essai.GetMethod("Faire").Invoke(null, new object[] { "CODE", 25631, 25631, false, new Action<string>(journal.Add) });
+        Func<object, string> conclure = c => (string)essai.GetMethod("Conclure").Invoke(null, new[] { c });
+        Regler("{}");
+        object constat = faire();
+        Cas("Essai de la box : le Worker lit le mot de l'appli, on peut héberger", Champ(constat, "Joint4") == "True" && conclure(constat) == null && Champ(constat, "Fai") == "orange", string.Join(" | ", journal.ToArray()));
+        Regler("{\"boxFermee\":true}");
+        constat = faire();
+        Cas("Essai de la box : fermée, et le port est rendu à chaque fois", Champ(constat, "Joint4") == "False" && conclure(constat) == "upnp", conclure(constat) + " " + string.Join(" | ", journal.ToArray()));
+        var occupe = new System.Net.Sockets.TcpListener(IPAddress.Any, 25631);
+        occupe.Start();
+        Cas("Essai de la box : port déjà pris sur ce PC, on n'empêche pas d'héberger", conclure(faire()) == null);
+        occupe.Stop();
+
+        // Cas montré à l'hôte selon ce que disent la box et le Worker.
+        Func<string, string, string, bool, bool, string> cas = (raisonBox, ipBox, fai, joint6, vpn) =>
+        {
+            object c = Activator.CreateInstance(essai.GetNestedType("Constat"));
+            Action<string, object> mettre = (n, v) => c.GetType().GetField(n).SetValue(c, v);
+            mettre("RaisonBox", raisonBox); mettre("IpBox", ipBox); mettre("IpVue", "82.66.1.2"); mettre("Fai", fai); mettre("Joint6", joint6); mettre("Vpn", vpn);
+            return conclure(c);
+        };
+        Cas("Box muette → upnp", cas("upnp", null, "free", false, false) == "upnp");
+        Cas("Box ouverte mais l'adresse d'Internet n'est pas la sienne → ip", cas(null, "82.66.9.9", "orange", false, false) == "ip");
+        Cas("Freebox ouverte, rien n'arrive (IPv4 partagée, un quart des ports) → ip", cas(null, "82.66.1.2", "free", false, false) == "ip");
+        Cas("Box ouverte, rien n'arrive → ferme", cas(null, "82.66.1.2", "sfr", false, false) == "ferme");
+        Cas("Port vers un autre appareil → port", cas("port-pris", null, "sfr", false, false) == "port");
+        Cas("4G → mobile", cas("upnp", null, "free-mobile", false, false) == "mobile");
+        Cas("IPv6 seulement → ipv6", cas("ip", null, "free", true, false) == "ipv6");
+        Cas("VPN → vpn ; VPN qui ne touche pas la connexion → la vraie cause", cas("upnp", null, "free", false, true) == "vpn" && cas(null, "82.66.1.2", "sfr", false, true) == "ferme");
+
         Console.WriteLine(ok + " réussis, " + ko + " échec(s)");
         return ko == 0 ? 0 : 1;
     }

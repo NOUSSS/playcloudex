@@ -388,6 +388,109 @@ verifie("/public/tuile dim=constructor : 400", r.statut === 400, r);
     verifie("Palworld arrêté : CNAME du relais revenu, A partie", duNom().length === 1 && duNom()[0].type === "CNAME" && duNom()[0].content === "relais.exemple.fr", duNom());
   }
   async function synchroDnsParRoute() { await new Promise((ok) => setTimeout(ok, 0)); const x = await W.fetch(new Request("https://banc/admin/dns", { method: "POST", headers: { "x-admin": "admin-test", "content-type": "application/json" }, body: JSON.stringify({ id: "petit-bois" }) }), env, {}); return x.json(); }
+  // Sans VPS (/admin/reglages sansVps) : chaque hôte reçoit les joueurs chez lui, aucun relais derrière.
+  {
+    const nom = "petit-bois.exemple.fr", de = (n) => entrees.filter((e) => e.name === n);
+    const admin = async (chemin, corps) => { const x = await W.fetch(new Request("https://banc" + chemin, { method: "POST", headers: { "x-admin": "admin-test", "content-type": "application/json" }, body: JSON.stringify(corps) }), env, {}); return { statut: x.status, j: await x.json() }; };
+    const depuis = async (ip, chemin, corps, cle = "CODEPAL99") => { const x = await W.fetch(new Request("https://banc" + chemin, { method: "POST", headers: { "x-code": cle, "cf-connecting-ip": ip, "content-type": "application/json" }, body: JSON.stringify(corps) }), env, {}); return { statut: x.status, j: await x.json() }; };
+    const garee = () => de(nom).length === 1 && de(nom)[0].type === "A" && de(nom)[0].content === "192.0.2.1" && srvDe().data.target === nom && srvDe().data.port === 25602;
+    // Un seul serveur d'abord, pour essayer : les autres gardent le relais.
+    await admin("/admin/serveur", { id: "monde-pal", sansVps: true });
+    await admin("/admin/dns", { id: "monde-pal" }); await admin("/admin/dns", { id: "petit-bois" });
+    const pl = (await appel("/serveur")).j.relais, mp = (await depuis("82.66.1.9", "/serveur", {}, "CODEPALW77")).j.relais;
+    verifie("un seul serveur sans VPS : le sien garé, le relais reste aux autres", mp.hote === null && de("monde-pal.exemple.fr")[0].content === "192.0.2.1" && pl.hote && de(nom)[0].type === "CNAME", [mp, pl, entrees]);
+    await admin("/admin/serveur", { id: "monde-pal", sansVps: false });
+    await admin("/admin/dns", { id: "monde-pal" });
+    verifie("essai fini : il revient au relais", de("monde-pal.exemple.fr").length === 1 && de("monde-pal.exemple.fr")[0].type === "CNAME", entrees);
+    r = await admin("/admin/reglages", { sansVps: true });
+    verifie("sans VPS : réglé", r.j.sansVps === true, r.j);
+    await appel("/dns", { bedrockIntegre: true });
+    await admin("/admin/dns", { id: "petit-bois" });
+    await admin("/admin/dns", { id: "monde-pal" });
+    verifie("sans VPS, personne n'héberge : A garée, SRV vers le nom, plus de CNAME ni de j-", garee() && !aDirect() && !entrees.some((e) => e.type === "CNAME"), entrees);
+    const adr = JSON.parse(objets.get("registre/serveurs.json")).serveurs["petit-bois"].adresses;
+    verifie("sans VPS : même adresse et mêmes ports, rien du relais", adr.java === nom && adr.portBedrock === "19202" && adr.bedrock === nom && !JSON.stringify(adr).includes("relais"), adr);
+    r = await appel("/serveur");
+    verifie("sans VPS : l'appli reçoit ses ports, sans relais", r.j.relais && r.j.relais.hote === null && r.j.relais.java === 25602 && r.j.relais.bedrock === 19202, r.j.relais);
+    r = await admin("/admin/serveur", { id: "neuf", nom: "Neuf", nouveau: true, dns: "neuf", relais: "libre" });
+    verifie("sans VPS : un nouveau serveur prend le premier numéro libre", r.j.ok && r.j.relais === "e1", r.j);
+    r = await admin("/admin/serveur", { id: "neuf", dns: "minecraft" });
+    verifie("« minecraft » reste réservé à Survie Lagon", r.statut === 400 && r.j.erreur === "sous-domaine", r.j);
+    // Essai de la box avant d'héberger : l'appli écoute et donne son mot, vers l'IP qui appelle seulement.
+    const mot = "0123456789abcdef0123456789abcdef", ecoutes = new Map(), prise = globalThis.connecterFactice, visees = [];
+    globalThis.connecterFactice = (a) => { visees.push(a.hostname + ":" + a.port); const m = ecoutes.get(a.hostname + ":" + a.port); if (m === undefined) return prise(a);
+      return { opened: Promise.resolve(), close: async () => {}, writable: new WritableStream(), readable: new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode(m)); } }) }; };
+    ecoutes.set("82.66.1.7:25602", mot);
+    r = await depuis("82.66.1.7", "/direct/essai", { port: 25602, mot, ip: "9.9.9.9" });
+    verifie("essai de la box : port ouvert", r.j.joignable === true && r.j.ip === "82.66.1.7" && !visees.some((v) => v.startsWith("9.9.9.9")), [r.j, visees]);
+    r = await depuis("82.66.1.7", "/direct/essai", { port: 25602, mot: "f".repeat(32) });
+    verifie("essai : un autre programme répond à ce port, pas compté", r.j.joignable === false, r.j);
+    r = await depuis("82.66.1.8", "/direct/essai", { port: 25602, mot });
+    verifie("essai : box fermée", r.j.ok && r.j.joignable === false, r.j);
+    r = await depuis("82.66.1.7", "/direct/essai", { port: 22, mot });
+    verifie("essai : port qui n'est pas à ce serveur, refusé", r.statut === 400, r.j);
+    ecoutes.set("[2a01:cb00::5]:25005", mot);
+    r = await depuis("2a01:cb00::5", "/direct/essai", { port: 25005, mot });
+    verifie("essai en IPv6 : au port de Paper sur le PC, aucune box ne le traduit", r.j.joignable === true, r.j);
+    r = await depuis("82.66.1.7", "/direct/essai", { port: 25005, mot });
+    verifie("essai en IPv4 au port du PC : refusé", r.statut === 400, r.j);
+    // Héberger.
+    ouverts.add("82.66.1.2:25602"); ouverts.add("82.66.1.2:25565"); ouverts.add("82.66.1.2:19202");
+    p = await appel("/prendre", { machine: "pc-hote", pseudo: "Ami" });
+    r = await appel("/direct", { jeton: p.j.jeton, port: 25602, ip: "82.66.1.2", port25565: true, portBedrock: 19202 });
+    verifie("sans VPS, joignable : A vers la box, SRV inchangé", r.j.direct && r.j.joignable && r.j.p25565 && r.j.bedrock && de(nom)[0].content === "82.66.1.2" && de(nom)[0].ttl === 60 && srvDe().data.target === nom, [r.j, entrees]);
+    ouverts.delete("82.66.1.2:25602");
+    await coord.alarm(); await coord.alarm();
+    r = await appel("/etat");
+    verifie("sans VPS, port refermé : l'adresse garde la box, /etat le dit sans l'IP", de(nom)[0].content === "82.66.1.2" && r.j.direct.injoignable === true && !JSON.stringify(r.j).includes("82.66"), [r.j.direct, de(nom)]);
+    ouverts.add("82.66.1.2:25602");
+    await coord.alarm();
+    r = await appel("/etat");
+    verifie("port rouvert : plus d'avertissement", r.j.direct && !r.j.direct.injoignable, r.j.direct);
+    r = await appel("/direct", { jeton: p.j.jeton, port: 25602, ip: "82.66.1.4" });
+    verifie("nouvelle IP pas encore joignable : le DNS la vise quand même, et le dit", r.j.direct && r.j.joignable === false && de(nom)[0].content === "82.66.1.4", [r.j, de(nom)]);
+    // IPv6 seulement (4G, IPv4 partagée).
+    ecoutes.clear();
+    ouverts.add("[2a01:cb00::5]:25005");
+    r = await appel("/direct", { jeton: p.j.jeton, port: 25602, ip: "82.66.1.4", ip6: "2a01:cb00::5" });
+    verifie("IPv6 seulement : SRV vers j-, AAAA seule, A du nom garée", r.j.ipv6 && r.j.joignable && aDirect().type === "AAAA" && de("j-" + nom).length === 1 && de(nom)[0].content === "192.0.2.1" && srvDe().data.target === "j-" + nom && srvDe().data.port === 25005, [r.j, entrees]);
+    r = await appel("/direct", { jeton: p.j.jeton, port: 25602, ip: "82.66.1.2", ip6: "2a01:cb00::5" });
+    verifie("IPv4 revenue : préférée, AAAA partie", r.j.joignable && !r.j.ipv6 && !aDirect() && de(nom)[0].content === "82.66.1.2" && srvDe().data.target === nom && srvDe().data.port === 25602, [r.j, entrees]);
+    await appel("/liberer", { jeton: p.j.jeton });
+    verifie("arrêt : adresse garée, jamais effacée", garee() && !aDirect(), entrees);
+    p = await appel("/prendre", { machine: "pc-hote", pseudo: "Ami" });
+    await appel("/direct", { jeton: p.j.jeton, port: 25602, ip: "82.66.1.2" });
+    coord.s.verrou.signal = Date.now() - 2 * 60 * 1000;
+    await coord.alarm();
+    verifie("hôte muet : adresse garée", garee() && coord.s.direct === null, [de(nom), coord.s.direct]);
+    await appel("/liberer", { jeton: p.j.jeton });
+    // Palworld : l'essai TCP fait foi pour le port UDP ; pas de SRV.
+    ecoutes.set("82.66.1.9:19205", mot);
+    let q = await depuis("82.66.1.9", "/prendre", { machine: "pc-pal", pseudo: "Ami" }, "CODEPALW77");
+    const jp = q.j.jeton;
+    await depuis("82.66.1.6", "/direct/essai", { port: 19205, mot }, "CODEPALW77");
+    q = await depuis("82.66.1.6", "/direct", { jeton: jp, port: 19205, udp: true }, "CODEPALW77");
+    verifie("Palworld, essai raté : visé, mais dit injoignable", q.j.direct && q.j.joignable === false && de("monde-pal.exemple.fr")[0].content === "82.66.1.6", q.j);
+    await depuis("82.66.1.9", "/direct/essai", { port: 19205, mot }, "CODEPALW77");
+    q = await depuis("82.66.1.9", "/direct", { jeton: jp, port: 19205, udp: true }, "CODEPALW77");
+    verifie("Palworld après l'essai : joignable", q.j.joignable === true && de("monde-pal.exemple.fr")[0].content === "82.66.1.9" && !de("_minecraft._tcp.monde-pal.exemple.fr").length, [q.j, entrees]);
+    instances.get("monde-pal").s.essai.quand -= 62 * 60 * 1000;
+    q = await depuis("82.66.1.10", "/direct", { jeton: jp, port: 19205, udp: true }, "CODEPALW77");
+    verifie("Palworld, une heure plus tard et nouvelle IP de la box : toujours joignable", q.j.joignable === true && de("monde-pal.exemple.fr")[0].content === "82.66.1.10", q.j);
+    await depuis("82.66.1.10", "/liberer", { jeton: jp }, "CODEPALW77");
+    // Garde d'entrée : l'IPv6 d'un PC change, son /64 reste.
+    await depuis("2a01:cb00:1:2::aaaa", "/acces/jeton", { pseudo: "Ami" });
+    r = await appel("/direct/entree", { pseudo: "Ami", ip: "2a01:cb00:1:2:1111:2222:3333:4444", nom });
+    verifie("garde d'entrée : même connexion IPv6, autre adresse : entre", r.j.entre === true, r.j);
+    r = await appel("/direct/entree", { pseudo: "Ami", ip: "2a01:cb00:1:3::1", nom });
+    verifie("garde d'entrée : autre connexion IPv6 : pseudo pris", r.j.entre === false && r.j.raison === "pris", r.j);
+    // Retour en arrière.
+    await admin("/admin/supprimer", { id: "neuf" });
+    r = await admin("/admin/reglages", { sansVps: false });
+    await admin("/admin/dns", { id: "petit-bois" });
+    verifie("relais remis : CNAME et SRV du relais revenus", r.j.sansVps === false && de(nom).length === 1 && de(nom)[0].type === "CNAME" && srvDe().data.target === "relais.exemple.fr", [r.j, entrees]);
+    globalThis.connecterFactice = prise;
+  }
   api.close();
   delete globalThis.connecterFactice;
 }

@@ -3,6 +3,9 @@
 Règles visuelles : `site/DESIGN.md`. Mise en ligne : `site/deployer.ps1` ; redéployer le site ne
 touche pas aux serveurs.
 
+- Deux accueils : la landing (`index.html`) pour une installation faite avec les scripts, la liste de
+  ses serveurs (`liste.html`) pour une installation guidée, reconnue à son nom
+  `cloudex-web.<installation>.workers.dev`. Là, le lien vers l'appli porte `@<installation>`.
 - Aperçu des liens d'un serveur (Discord…) : titre et description fixes (jeu, adresse), toujours en
   `noindex`. Ni image, ni couleur, ni état en direct : un aperçu n'est jamais remis à jour dans un
   message (choix de nouss).
@@ -20,13 +23,11 @@ touche pas aux serveurs.
   l'appli.
 - `/utilitaire` : la même page pour tous, sans donnée de serveur ; l'appli l'affiche au clic sur le
   livre du rail (`?jeu=palworld` pour un serveur Palworld). Essai : `relais-site.mjs` la sert du dépôt.
-  Enchantements et enclume : table `E`, `INCOMPATIBLES` et `SUR` relevées dans les fichiers du jeu
-  (`data/minecraft/enchantment` et ses tags chez mcasset) ; règles de l'enclume de Java, celles du
-  serveur, Bedrock compris. Les relever à nouveau après une mise à jour du jeu.
-  Recherche (Minecraft) : `site/utilitaire-minecraft.json` relevé dans les fichiers du jeu chez Mojang
-  (`site/outils/releve-minecraft.py`, version en tête) ; ce que les tables de butin ne disent pas est
-  dans sa liste `MAIN` ; ce que fait un objet pas évident, dans `outils/descriptions-minecraft.json`
-  (écrit à la main). À relancer après une mise à jour du jeu.
-  Données Palworld = relevé de paldb.cc (`site/outils/releve-paldb.py`, `releve-carte-palworld.py`),
-  pas les fichiers du jeu : relancer les deux après une mise à jour du jeu, puis redéployer le site.
-- Vérifier sur téléphone et PC : pas de défilement horizontal sur téléphone.
+- Données de l'Utilitaire, à relever de nouveau après une mise à jour du jeu, puis redéployer le site :
+  - enchantements et enclume (`E`, `INCOMPATIBLES`, `SUR`) : à la main, d'après
+    `data/minecraft/enchantment` et ses tags chez mcasset ; règles de Java, Bedrock compris ;
+  - Recherche (`site/utilitaire-minecraft.json`) : `site/outils/releve-minecraft.py`, qui lit les
+    fichiers du jeu chez Mojang ; ce qu'ils ne disent pas est écrit à la main dans sa liste `MAIN` et
+    dans `site/outils/descriptions-minecraft.json` ;
+  - Palworld : `site/outils/releve-paldb.py` et `releve-carte-palworld.py` (paldb.cc, pas les
+    fichiers du jeu).

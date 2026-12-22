@@ -957,7 +957,7 @@
     </div>
   </section>
   <div class="ap-haut" id="apHaut" hidden></div>
-  <p class="aide" id="aideAppli" hidden>Rien ne s’ouvre ? Il faut Cloudex sur ce PC, lancé au moins une fois depuis sa dernière mise à jour. <a href="https://{{SITE}}/#acces">Télécharger Cloudex</a></p>
+  <p class="aide" id="aideAppli" hidden>Rien ne s’ouvre ? Il faut Cloudex sur ce PC, lancé au moins une fois depuis sa dernière mise à jour. <a id="lienTelecharger" href="https://{{SITE}}/#acces">Télécharger Cloudex</a></p>
   <div class="tuiles" aria-live="polite">
     <div class="tuile etat" id="tuileEtat" data-mode="off">
       <h2>Serveur</h2><p class="chiffre" id="etat">…</p><p class="sous" id="etatSous">&nbsp;</p>
@@ -1268,7 +1268,9 @@
   document.documentElement.style.setProperty("--cle", couleurCle(ID));
 
   // Lien qui ouvre l'appli sur ce serveur (LienCloudex dans Cloudex.cs).
-  const lienAppli = "cloudex://serveur/" + encodeURIComponent(ID);
+  const lienAppli = "cloudex://serveur/" + encodeURIComponent(ID) + "{{CHEZ}}";
+  // Le site d'une installation guidée ne garde pas l'appli : elle se prend dans les versions de Cloudex.
+  if ("{{CHEZ}}".startsWith("@")) $("lienTelecharger").href = "https://github.com/NOUSSS/playcloudex/releases/latest/download/Cloudex.zip";
   // Fenêtre « tous les classements » / « tous les joueurs » : une copie de la liste, la page ne bouge pas.
   // <dialog> en modal : Échap ferme, le reste de la page est inerte ; un clic sur un joueur ouvre sa fiche.
   function ouvrirFenetre(titre, contenu) {

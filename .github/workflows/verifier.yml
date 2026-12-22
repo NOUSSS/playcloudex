@@ -1,0 +1,30 @@
+# Lance les bancs hors Windows (sh app/src/tests/verifier.sh) sur chaque PR et sur main. Ne publie
+# rien, ne lit aucun secret. Le C# est compilé pour de vrai par publier-appli.yml.
+name: Vérifier
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: verifier-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  bancs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Sans Playwright, le banc de la page d'un serveur se saute sans échouer.
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
+      - run: sh app/src/tests/verifier.sh
+        env:
+          BANC_INTERFACE: "1"

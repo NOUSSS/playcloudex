@@ -214,6 +214,12 @@ const sansAccent = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const tapee = sansAccent(phrase).toUpperCase().split(" ").join(" - ");
 r = await appel("/compte/synchro", { methode: "POST", corps: { phrase: tapee, appli: "appli-essai-0002", pseudo: "Malo", codes: [CODES.pal] } });
 verifie("synchro d'une 2e appli (phrase en majuscules sans accents) : 2 serveurs", r.statut === 200 && r.j.phrase === phrase && r.j.serveurs.map((s) => s.id).join() === "principal,pal", r.j);
+verifie("synchro : aucun code dans la réponse", !JSON.stringify(r.j).includes(CODES.pal) && r.j.codes === undefined, r.j);
+// PC réinstallé : la phrase rend les codes ; une appli déjà connue, sans plus aucun code, garde ce qu'elle avait rangé.
+r = await appel("/compte/retrouver", { methode: "POST", corps: { phrase, appli: "appli-essai-0002", codes: [] } });
+verifie("retrouver : les codes des 2 serveurs reviennent", r.statut === 200 && r.j.codes.length === 2 && r.j.codes.includes(CODES.pal) && r.j.serveurs.map((s) => s.id).join() === "principal,pal", r.j);
+r = await appel("/compte/retrouver", { methode: "POST", corps: { phrase: MOTS.slice(8, 12).join(" "), appli: "appli-essai-0002", codes: [] } });
+verifie("retrouver avec une phrase d'aucun compte : 404, aucun code", r.statut === 404 && !r.j.codes, r.j);
 r = await appel("/compte/synchro", { methode: "POST", corps: { phrase: "lampe tigre oceann biscuit", appli: "appli-essai-0002", codes: [] } });
 verifie("faute de frappe : le mot est nommé", r.statut === 400 && /oceann/.test(r.j.erreur), r.j);
 const autre = MOTS.slice(0, 4).join(" ") === phrase ? MOTS.slice(4, 8).join(" ") : MOTS.slice(0, 4).join(" ");

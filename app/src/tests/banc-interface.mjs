@@ -1,13 +1,13 @@
 // Banc de l'interface de l'appli (app/ui/index.html) dans Chromium, avec l'hôte factice
 // (app/src/navigateur) : aucun réseau hors de cette machine, rien n'est lancé. La page du site
 // que l'appli affiche à la place de son écran est une fausse page d'une ligne, fabriquée ici.
-// Prérequis : Playwright et son Chromium (pas dans le dépôt). Usage : node banc-interface.mjs <dépôt>
+// Prérequis : Playwright et son Chromium (pas dans le dépôt). Usage : node banc-interface.mjs <dépôt> [captures]
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 const { chromium } = createRequire(import.meta.url)("playwright");
 
-const depot = process.argv[2];
+const depot = process.argv[2], captures = process.argv[3] || null;   // dossier de captures, facultatif
 const port = 8100 + Math.floor(Math.random() * 800);
 const serveur = spawn(process.execPath, [depot + "/app/src/navigateur/servir.mjs", String(port)], { stdio: ["ignore", "pipe", "inherit"] });
 await new Promise((ok) => serveur.stdout.once("data", ok));
@@ -206,7 +206,7 @@ try {
     const focus = (page) => page.evaluate(() => {
       const a = document.activeElement;
       if (!a || a === document.body) return "page";
-      const c = a.closest("#modal, #creation, #feuille, #cadre, #accueil");
+      const c = a.closest("#modal, #creation, #ajout, #feuille, #cadre, #accueil");
       return (c ? c.id : "?") + ":" + (a.id || a.textContent.trim().slice(0, 20) || a.className);
     });
     // Tab plusieurs fois : la liste des couches traversées.
@@ -252,13 +252,208 @@ try {
     page = await ouvrir("?s=test");
     await page.focus("#btnAjouter");
     await page.keyboard.press("Enter");
-    await page.locator("#modalBoutons button", { hasText: "Créer un serveur" }).click();
+    verifier("clavier : « Ajouter un serveur » ouverte, l'écran dessous est inerte", await inerte(page, "cadre"));
+    couches = await tabuler(page, 20);
+    verifier("clavier : Tab ne sort pas de « Ajouter un serveur »", couches.join() === "ajout", couches.join(", "));
+    await page.click("#btnNeuf");
     await page.waitForSelector("#creation:not([hidden])");
     verifier("clavier : « Créer un serveur » ouverte, l'écran dessous est inerte", await inerte(page, "cadre"));
     couches = await tabuler(page, 40);
     verifier("clavier : Tab ne sort pas de « Créer un serveur »", couches.join() === "creation", couches.join(", "));
     await page.keyboard.press("Escape");
     verifier("clavier : « Créer un serveur » fermée, le focus revient sur le bouton « + »", (await focus(page)) === "cadre:btnAjouter", await focus(page));
+    await page.close();
+  }
+
+  // ---- « + » : importer un monde de ce PC, ouvrir celui qui est déjà un serveur, phrase de compte ----
+  {
+    const envois = (page) => page.evaluate(() => {
+      window.envoisBanc = []; const pont = window.chrome.webview, avant = pont.postMessage.bind(pont);
+      pont.postMessage = (m) => { window.envoisBanc.push(m); avant(m); };
+    });
+    const dernier = (page, action) => page.evaluate((a) => window.envoisBanc.filter((m) => m.action === a).pop() || null, action);
+    let page = await ouvrir("?s=test");
+    await envois(page);
+    await page.click("#btnAjouter");
+    const importer = (nom) => page.getByRole("button", { name: "Importer " + nom }).click();
+    await page.getByRole("button", { name: "Importer Château" }).waitFor();
+    // Choisi à la main, puis devenu un serveur : la recherche suivante le dit.
+    const choisi = { jeu: "minecraft", chemin: "D:\\Mondes\\Ferme", nom: "Ferme", version: "1.21.10", taille: 1e6, date: 1.7e12, refus: null };
+    const poster = (m) => page.evaluate((x) => window.hoteFactice.poster(x), m);
+    await poster({ type: "mondeChoisi", monde: choisi });
+    const avant = await page.getByRole("button", { name: "Importer Ferme" }).count();
+    await poster({ type: "mondesTrouves", mondes: [{ jeu: "minecraft", chemin: "C:\\saves\\Chateau", nom: "Château", version: "1.21.10", taille: 96e6, date: 1.7e12, refus: null }, { ...choisi, deja: { id: "ferme", nom: "Ma ferme" } }] });
+    verifier("import : un monde choisi à la main puis importé devient « Ouvrir »", avant === 1 && (await page.getByRole("button", { name: "Importer Ferme" }).count()) === 0
+      && (await page.getByRole("button", { name: "Ouvrir Ma ferme" }).count()) === 1);
+    verifier("import : un monde moddé ne propose pas de bouton", (await page.getByRole("button", { name: /Usine/ }).count()) === 0);
+    await importer("Château");
+    const versions = await page.locator("#creaVersion option").evaluateAll((o) => o.map((x) => x.value));
+    verifier("import Minecraft : jamais une version plus vieille que le monde (1.21.10)", versions.length > 0 && !versions.some((v) => /^1\.21(\.\d)?$|^1\.(1\d|20)/.test(v)), versions.join(", "));
+    await page.click("#creaValider");
+    let m = await dernier(page, "creer");
+    verifier("import Minecraft : la création part avec le dossier du monde", m && m.jeu !== "palworld" && /Chateau$/.test(m.source || "") && m.nom === "Château", JSON.stringify(m));
+    await page.close();
+
+    page = await ouvrir("?s=test");
+    await envois(page);
+    await page.click("#btnAjouter");
+    await page.getByRole("button", { name: "Importer Partie en coop" }).click();
+    await page.fill("#creaNom", "Ile");
+    await page.click("#creaValider");
+    m = await dernier(page, "creer");
+    verifier("import Palworld : la création part avec la partie en coop", m && m.jeu === "palworld" && /3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5D$/.test(m.source || ""), JSON.stringify(m));
+    await page.close();
+
+    // Un monde importé ne reste pas accroché à une création neuve ouverte ensuite.
+    page = await ouvrir("?s=test");
+    await envois(page);
+    await page.click("#btnAjouter");
+    await page.getByRole("button", { name: "Importer Château" }).click();
+    await page.keyboard.press("Escape");
+    await page.click("#btnAjouter");
+    await page.click("#btnNeuf");
+    await page.fill("#creaNom", "Neuf");
+    await page.click("#creaValider");
+    m = await dernier(page, "creer");
+    verifier("création neuve après un import abandonné : aucun monde repris", m && !m.source, JSON.stringify(m));
+    await page.close();
+
+    page = await ouvrir("?s=test");
+    await page.click("#btnAjouter");
+    await page.getByRole("button", { name: "Ouvrir Palworld" }).click();
+    await page.waitForFunction(() => document.title.includes("Palworld"));
+    verifier("monde déjà enregistré : « Ouvrir » mène à son serveur", await page.locator("#ajout").isHidden());
+    await page.close();
+
+    page = await navigateur.newPage({ viewport: { width: 1000, height: 820 } });
+    await page.goto("http://localhost:" + port + "/?vide");
+    await page.waitForSelector("#accueil:not([hidden])");
+    await page.fill("#champCode", "lampe tigre");
+    await page.click("#btnRejoindre");
+    verifier("accueil : une phrase incomplète est refusée sur place", (await page.innerText("#aideCode")).length > 0);
+    await page.fill("#champCode", "Lampe tigre océan, biscuit");
+    await page.click("#btnRejoindre");
+    await page.waitForFunction(() => document.getElementById("accueil").hidden, null, { timeout: 5000 }).catch(() => {});
+    verifier("accueil : la phrase de compte ramène les serveurs", await page.locator("#accueil").isHidden());
+    await page.close();
+  }
+
+  // ---- Installation guidée : Cloudex tout neuf ----
+  {
+    const neuf = async (suite, largeur = 1000) => {
+      const page = await navigateur.newPage({ viewport: { width: largeur, height: 720 } });
+      await page.goto("http://localhost:" + port + "/?installer=" + suite);
+      await page.waitForSelector("#btnCreerMes:visible");
+      return page;
+    };
+    const attendre = (page, texte) => page.locator("#encartInstall", { hasText: texte }).waitFor({ timeout: 8000 });
+    const capture = (page, nom) => captures && page.screenshot({ path: captures + "/installation-" + nom + ".png" });
+    let page = await neuf("comptes,carte,erreur,mail");
+    await capture(page, "accueil");
+    await page.click("#btnCreerMes");
+    await page.click("#btnConnecter");
+    await page.locator("#btnRouvrir").waitFor();
+    await page.click("#btnRetourAccueil");
+    await page.waitForTimeout(1800);   // l'hôte allait continuer : après « Retour », rien ne revient
+    verifier("installation : « Retour » pendant la connexion ramène au bouton, et y reste", await page.locator("#btnConnecter").isVisible() && await page.locator("#btnConnecter").isEnabled());
+    await page.click("#btnConnecter");
+    await attendre(page, "Choisis celui");
+    await page.locator("#comptesCloudflare button", { hasText: "Le club de jeux" }).click();
+    await attendre(page, "carte bancaire");
+    await capture(page, "carte");
+    await page.click("#btnEncart");
+    await attendre(page, "Internet");
+    await page.click("#btnEncart");
+    await attendre(page, "Confirme ton adresse mail");
+    await page.click("#btnEncart");
+    await page.locator("#btnPret").waitFor({ timeout: 8000 });
+    await capture(page, "prete");
+    verifier("installation : toutes les étapes sont faites, avec l'adresse du site",
+      await page.locator("#etapesInstall li.fait").count() === 4 && (await page.innerText("#etapesInstall")).includes("cloudex-web."));
+    await page.click("#btnPret");
+    verifier("installation : « Créer mon premier serveur » ouvre la création", await page.locator("#creation").isVisible());
+    // Même liste d'étapes aux deux endroits : le style de l'une ne doit pas défaire l'autre.
+    await page.fill("#creaNom", "Survie");
+    await page.locator("#creaAide", { hasText: "Choisis un domaine" }).waitFor({ timeout: 5000 }).catch(() => {});
+    verifier("adresse : aucun domaine relié, on ne crée pas encore", await page.locator("#creaValider").isDisabled());
+    await page.click("#btnDomaine");
+    await page.locator("#menuDomaine button", { hasText: "exemple.fr" }).click();
+    await page.locator("#suiteDomaine", { hasText: "page de Cloudflare" }).waitFor({ timeout: 5000 }).catch(() => {});
+    await capture(page, "accord-domaine");
+    verifier("adresse : l'accord de Cloudflare est attendu sous l'adresse", await page.locator("#suiteDomaine").isVisible() && await page.locator("#creaValider").isDisabled());
+    await page.locator("#creaValider:enabled").waitFor({ timeout: 5000 }).catch(() => {});
+    verifier("adresse : le domaine relié est pris", (await page.innerText("#btnDomaine")) === ".exemple.fr" && await page.locator("#suiteDomaine").isHidden());
+    await page.click("#creaValider");
+    await page.locator("#creaEtapes li.encours .barre").waitFor({ timeout: 5000 }).catch(() => {});
+    await capture(page, "creation");
+    verifier("création : la roue de l'étape en cours et sa barre se voient",
+      await page.locator("#creaEtapes li.encours .spin").isVisible() && await page.locator("#creaEtapes li.encours .barre").isVisible());
+    await page.close();
+
+    page = await neuf("retrouvee", 520);
+    verifier("installation : rien ne dépasse dans une fenêtre étroite", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.getElementById("accueil").scrollWidth <= innerWidth));
+    await page.click("#btnCreerMes");
+    await page.click("#btnConnecter");
+    await page.waitForFunction(() => document.getElementById("accueil").hidden, null, { timeout: 9000 }).catch(() => {});
+    verifier("installation retrouvée : ses serveurs reviennent tout seuls", await page.locator("#accueil").isHidden());
+    await page.close();
+
+    page = await neuf("");
+    await page.click("#btnRejoindreDes");
+    await page.fill("#champCode", "ABCD-EFGH-JKMN");
+    await page.click("#btnRejoindre");
+    await page.waitForFunction(() => document.getElementById("aideCode").textContent.includes("@"));
+    await page.fill("#champCode", "abcd-efgh-jkmn@cloudex-7f3k2p");
+    await page.click("#btnRejoindre");
+    await page.waitForFunction(() => document.getElementById("accueil").hidden, null, { timeout: 5000 }).catch(() => {});
+    verifier("rejoindre : le code entier d'un pote ouvre son serveur", await page.locator("#accueil").isHidden());
+    await page.close();
+  }
+
+  // ---- Adresse gratuite deSEC, sans quitter la création ----
+  {
+    const page = await navigateur.newPage({ viewport: { width: 560, height: 700 } });
+    await page.goto("http://localhost:" + port + "/?s=test&domaines=pret,refus");
+    await page.waitForFunction(() => document.title.startsWith("Cloudex – "));
+    await page.click("#btnAjouter");
+    await page.click("#btnNeuf");
+    await page.fill("#creaNom", "Survie");
+    await page.locator("#btnDomaine", { hasText: "exemple.fr" }).waitFor({ timeout: 5000 });
+    await page.click("#btnDomaine");
+    const [champ, menu] = await page.evaluate(() => [document.getElementById("btnDomaine").parentElement, document.getElementById("menuDomaine")].map((e) => { const r = e.getBoundingClientRect(); return { haut: r.top, bas: r.bottom }; }));
+    verifier("menu du domaine : entier dans une fenêtre basse, sans couvrir l'adresse", menu.haut >= 0 && menu.bas <= 700 && (menu.haut >= champ.bas || menu.bas <= champ.haut), JSON.stringify([champ, menu]));
+    // L'événement d'un défilement d'avant le clic, arrivé après l'ouverture (PC lent).
+    await page.evaluate(() => document.querySelector("#creation .dialog").dispatchEvent(new Event("scroll")));
+    verifier("menu du domaine : un défilement déjà fini ne le ferme pas", await page.locator("#menuDomaine").isVisible());
+    await page.keyboard.press("Escape");
+    verifier("menu du domaine : Échap ferme le menu, pas la création", await page.locator("#menuDomaine").isHidden() && await page.locator("#creation").isVisible());
+    await page.click("#btnDomaine");
+    await page.locator("#menuDomaine button", { hasText: "deSEC" }).click();
+    await page.fill("#desecNom", "kenzo");
+    await page.fill("#desecMail", "kenzo@exemple.fr");
+    await page.locator("#desecImage img").waitFor();
+    await page.fill("#desecLettres", "faux");
+    const image = await page.getAttribute("#desecImage", "data-id");
+    await page.press("#desecLettres", "Enter");
+    await page.waitForFunction((avant) => !["null", avant].includes(document.getElementById("desecImage").dataset.id), image, { timeout: 5000 }).catch(() => {});
+    verifier("deSEC : image mal recopiée, une nouvelle arrive et le mail reste tapé (Entrée ne crée pas le serveur)", await page.locator("#desecErreur").isVisible()
+      && await page.inputValue("#desecMail") === "kenzo@exemple.fr" && await page.inputValue("#desecLettres") === "" && await page.locator("#creaForm").isVisible());
+    await page.fill("#desecLettres", "K7F2Q");
+    await page.click("#desecGo");
+    await page.locator("#suiteDomaine", { hasText: "kenzo@exemple.fr" }).waitFor({ timeout: 5000 }).catch(() => {});
+    verifier("deSEC : le mail à ouvrir est annoncé", (await page.innerText("#suiteDomaine")).includes("reçu par mail"));
+    await page.click("#btnDomaine");
+    await page.locator("#menuDomaine button", { hasText: "exemple.fr" }).click();
+    verifier("deSEC : pendant l'attente, un domaine prêt se prend", (await page.innerText("#btnDomaine")) === ".exemple.fr" && await page.locator("#suiteDomaine").isHidden());
+    await page.click("#btnDomaine");
+    await page.locator("#menuDomaine button", { hasText: "deSEC" }).click();
+    await page.locator("#suiteDomaine", { hasText: "kenzo@exemple.fr" }).waitFor({ timeout: 5000 }).catch(() => {});
+    verifier("deSEC : revenir au menu reprend l'attente du mail, sans tout refaire", (await page.innerText("#suiteDomaine")).includes("reçu par mail"));
+    await page.locator("#creaValider:enabled").waitFor({ timeout: 5000 }).catch(() => {});
+    verifier("deSEC : le lien cliqué, l'adresse est prise", (await page.innerText("#btnDomaine")) === ".kenzo.dedyn.io");
+    await page.click("#creaValider");
+    await page.locator("#creaSuivi", { hasText: "survie.kenzo.dedyn.io" }).waitFor({ timeout: 8000 }).catch(() => {});
+    verifier("deSEC : le serveur est créé sur cette adresse", (await page.innerText("#creaSuivi")).includes("survie.kenzo.dedyn.io"));
     await page.close();
   }
 
@@ -464,6 +659,43 @@ try {
     await attendre(page, '#cadre[data-jeu="sotf"]');
     e = await ecran(page);
     verifier("page du site : Sons of the Forest n'en a pas, l'écran de l'appli reste", e.integre === null && e.appli === "visible" && e.adresse === null, JSON.stringify(e));
+    await page.close();
+  }
+  // ---- Sans VPS : la box fermée se voit avant d'héberger ----
+  {
+    const cas = [["upnp", "free", /Freebox/], ["upnp", "orange", /Livebox/], ["port", "bouygues", /25602/], ["ferme", "sfr", /box SFR/], ["ip", "free", /full-stack/],
+      ["ip", "orange", /IPv4 dédiée/], ["mobile", "free-mobile", /4G/], ["vpn", "", /VPN/], ["parefeu", "", /Windows/], ["ipv6", "free", /IPv6/], ["upnp", "", /ta box/]];
+    for (const [c, fai, texte] of cas) {
+      const page = await ouvrir("?s=test&e=libre&box=" + c + (fai ? "&fai=" + fai : ""), 760, 700);
+      await page.click("#btnPrincipal");
+      await page.waitForSelector("#fenBox:not([hidden])");
+      await page.waitForTimeout(250);
+      if (captures) await page.screenshot({ path: captures + "/box-" + c + "-" + (fai || "inconnu") + ".png" });
+      const v = await page.evaluate(() => ({ texte: document.querySelector("#fenBox").innerText, casse: [...document.querySelectorAll("#fenBox img")].filter((i) => !i.naturalWidth).length,
+        inerte: document.getElementById("cadre").inert, deborde: document.querySelector("#fenBox .dialog").scrollWidth > document.querySelector("#fenBox .dialog").clientWidth }));
+      verifier("box " + c + " " + (fai || "inconnue") + " : le réglage est dit, logos présents", texte.test(v.texte) && !v.casse && v.inerte && !v.deborde && !/undefined|null/.test(v.texte), JSON.stringify(v));
+      await page.close();
+    }
+    let page = await ouvrir("?s=test&e=libre&box=upnp&fai=free", 420, 760);
+    await page.click("#btnPrincipal");
+    await page.waitForFunction(() => /Vérification/.test(document.getElementById("btnTexte").textContent) && document.getElementById("btnPrincipal").disabled);
+    await page.waitForSelector("#fenBox:not([hidden])");
+    await page.click("#fenBox summary");
+    await memeEtat(page);
+    verifier("box : un état identique ne replie pas « à la main »", await page.evaluate(() => document.querySelector("#fenBox details").open));
+    if (captures) await page.screenshot({ path: captures + "/box-etroit.png" });
+    await page.click('[data-box="ouvrir"]');
+    await page.waitForFunction(() => /C’est réglé/.test(document.querySelector("#fenBox").textContent), null, { timeout: 6000 });
+    if (captures) await page.screenshot({ path: captures + "/box-regle.png" });
+    await page.waitForFunction(() => document.getElementById("fenBox").hidden && window.hoteFactice.mode() === "moi", null, { timeout: 6000 }).catch(() => {});
+    verifier("box réglée : la fenêtre le dit, puis le serveur part", await page.evaluate(() => document.getElementById("fenBox").hidden && window.hoteFactice.mode() === "moi"));
+    await page.close();
+    page = await ouvrir("?s=test&e=libre&box=ipv6&fai=free");
+    await page.click("#btnPrincipal");
+    await page.waitForSelector("#fenBox:not([hidden])");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector("#fenBox", { state: "hidden" });
+    verifier("box : Échap annule, rien n'est lancé", (await actions(page, "boxAnnuler")).length === 1 && await page.evaluate(() => window.hoteFactice.mode() === "libre" && !document.getElementById("btnPrincipal").disabled));
     await page.close();
   }
 } finally {

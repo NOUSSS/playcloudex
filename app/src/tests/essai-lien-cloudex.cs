@@ -42,6 +42,14 @@ static class EssaiLienCloudex
         Cas("un lien mal formé reste un lien : pas d'option non plus", lu(new[] { exe, "cloudex:n'importe quoi", "--auto" }) == exe + " | cloudex:n'importe quoi");
         Cas("deux liens : seul le premier est gardé", lu(new[] { exe, lien, "cloudex://serveur/autre?code=ABCD" }) == exe + " | " + lien);
 
+        // Site d'une installation guidée : le lien dit chez qui est le serveur.
+        var lire = type.GetMethod("Lire");
+        Func<string, string> parts = a => string.Join(" | ", ((string[])lire.Invoke(null, new object[] { a })).Select(x => x ?? "-"));
+        Cas("lien d'avant, sans installation", parts(lien) == "lagon | - | -");
+        Cas("lien d'une installation guidée", parts("cloudex://serveur/lagon@Cloudex-7f3k2p") == "lagon | - | cloudex-7f3k2p");
+        Cas("installation, barre finale et code", parts("cloudex://serveur/lagon@cloudex-7f3k2p/?code=abcd-efgh") == "lagon | ABCD-EFGH | cloudex-7f3k2p");
+        Cas("installation mal formée : aucun serveur", parts("cloudex://serveur/lagon@a.b/c") == "- | - | -");
+
         Console.WriteLine();
         Console.WriteLine(ok + " réussis, " + ko + " en échec");
         return ko == 0 ? 0 : 1;

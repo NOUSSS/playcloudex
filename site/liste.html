@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Serveurs · Cloudex</title>
+<meta name="theme-color" content="#2b2926">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='58.5 33.5 149 202'%3E%3Cg transform='translate(128 128) rotate(-12) translate(-65.8 -103.4) scale(9.4)'%3E%3Cpath fill='%23f0682a' d='M7 .75 13.25 5v14A2.25 2.25 0 0 1 11 21.25H3A2.25 2.25 0 0 1 .75 19V5Z'/%3E%3Ccircle cx='7' cy='6.7' r='3.45' fill='%23141210'/%3E%3Ccircle cx='7' cy='6.7' r='2.9' fill='%23f4f1ea'/%3E%3Ccircle cx='7' cy='6.7' r='2.25' fill='%234a8af0'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" rel="stylesheet"></noscript>
+<style>
+  /* Accueil du site d'une installation guidée (https://{{SITE}}/) : ses serveurs et l'Utilitaire.
+     Couleurs et direction de l'appli (DESIGN.md), règles dans site/DESIGN.md. */
+  :root {
+    --puits: #1d1b19; --mur: #2b2926; --tableau: #242220; --survol: #322f2b;
+    --filet: #3d3934; --bord: #5e5850;
+    --texte: #f4f1ea; --texte-2: #c4bdb1; --texte-3: #a59e93;
+    --ruban: #121110; --ok: #6cc28a; --cle: #f0682a;
+    --dymo: "Archivo", "Segoe UI", sans-serif;
+    --police: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --mono: "Cascadia Mono", "Cascadia Code", ui-monospace, Consolas, monospace;
+    --marge: clamp(16px, 4vw, 40px);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; scrollbar-color: var(--bord) var(--mur); scrollbar-gutter: stable; }
+  body { margin: 0; background: var(--mur); color: var(--texte); font: 14px/20px var(--police); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; overflow-x: clip; }
+  h2, p, ul { margin: 0; padding: 0; }
+  li { list-style: none; }
+  a { color: inherit; text-decoration: none; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--cle); outline-offset: 2px; border-radius: 4px; }
+  .haut, main { max-width: 1120px; margin: 0 auto; padding: 0 var(--marge); }
+  .haut { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 24px; padding-top: 20px; padding-bottom: 20px; }
+  .marque { display: inline-flex; align-items: center; gap: 12px; }
+  .marque svg { width: 24px; height: 33px; }
+  .marque span { background: var(--ruban); font: 800 15px/20px var(--dymo); font-stretch: 125%; padding: 2px 9px; box-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
+  nav { display: flex; gap: 20px; margin-left: auto; }
+  nav a { padding: 6px 0; color: var(--texte-2); font-weight: 600; font-size: 15px; }
+  nav a:hover, nav a[aria-current] { color: var(--texte); }
+  main { display: flex; flex-direction: column; gap: 32px; padding-top: 4px; padding-bottom: 56px; }
+  h2 { margin-bottom: 12px; font-size: 18px; line-height: 24px; font-weight: 600; }
+
+  .cartes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 12px; }
+  .carte { position: relative; display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 16px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 4px; transition: border-color .12s; }
+  .carte:hover { border-color: var(--bord); }
+  .tete { display: flex; align-items: center; gap: 12px; min-height: 40px; }
+  .tete img { flex: none; width: 36px; height: 36px; image-rendering: pixelated; }
+  .tete div { flex: 1; min-width: 0; }
+  .tete svg { flex: none; width: 16px; height: 16px; }
+  .nom { display: block; font: 800 15px/20px var(--dymo); font-stretch: 125%; overflow-wrap: anywhere; }
+  /* Toute la carte mène à la page du serveur ; « Copier » reste au-dessus du lien. */
+  .nom::after { content: ""; position: absolute; inset: 0; }
+  .etat { display: flex; align-items: baseline; gap: 6px; color: var(--texte-2); font-size: 13px; line-height: 18px; }
+  .etat i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--texte-3); }
+  .etat.en-ligne { color: var(--ok); } .etat.en-ligne i { background: var(--ok); }
+  .joueurs { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; color: var(--texte-2); font-size: 13px; }
+  .joueurs img { width: 24px; height: 24px; border-radius: 2px; image-rendering: pixelated; background: var(--survol); }
+  .joueurs span { margin-left: 4px; }
+  .adresse { display: flex; align-items: center; gap: 8px; min-height: 36px; margin-top: auto; padding: 0 4px 0 12px; border-radius: 4px; background: var(--puits); font: 13px/20px var(--mono); }
+  .adresse span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .adresse span.sans { color: var(--texte-3); font-family: var(--police); }
+  .adresse button { position: relative; z-index: 1; height: 28px; min-width: 60px; padding: 0 8px; border: 0; border-radius: 4px; background: none; color: var(--texte-2); font: 600 13px/20px var(--police); cursor: pointer; }
+  .adresse button:hover { background: var(--survol); color: var(--texte); }
+  .vide { padding: 16px; border: 2px solid var(--filet); border-radius: 4px; color: var(--texte-2); }
+
+  .outils { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+  .outils a { display: flex; align-items: center; gap: 12px; height: 64px; padding: 0 16px; border: 2px solid var(--filet); border-radius: 4px; font-weight: 600; font-size: 15px; transition: border-color .12s; }
+  .outils a:hover { border-color: var(--bord); }
+  .outils img { flex: none; width: 32px; height: 32px; image-rendering: pixelated; object-fit: cover; object-position: top; }
+
+  @media (max-width: 600px) {
+    .haut { padding-top: 16px; padding-bottom: 12px; }
+    nav { width: 100%; margin-left: 0; }
+    .outils { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .outils a { padding: 0 12px; gap: 10px; font-size: 14px; }
+    .adresse { min-height: 44px; }
+    .adresse button { height: 36px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="logo" viewBox="58.5 33.5 149 202">
+    <g transform="translate(128 128) rotate(-12) translate(-65.8 -103.4) scale(9.4)">
+      <path fill="#b8471a" transform="translate(.5 .6)" d="M7 .75 13.25 5v14A2.25 2.25 0 0 1 11 21.25H3A2.25 2.25 0 0 1 .75 19V5Z"/>
+      <path fill="#f0682a" d="M7 .75 13.25 5v14A2.25 2.25 0 0 1 11 21.25H3A2.25 2.25 0 0 1 .75 19V5Z"/>
+      <circle cx="7" cy="6.7" r="3.45" fill="#141210"/>
+      <circle cx="7" cy="6.7" r="2.9" fill="#f4f1ea"/>
+      <circle cx="7" cy="6.7" r="2.25" fill="#4a8af0"/>
+      <g fill="#f4f1ea"><circle cx="5" cy="15.7" r="1.75"/><circle cx="7.1" cy="14.6" r="2.3"/><circle cx="9.2" cy="15.7" r="1.75"/><rect x="3.25" y="15.6" width="7.7" height="1.9" rx=".95"/></g>
+    </g>
+  </symbol>
+</svg>
+<header class="haut">
+  <a class="marque" href="/" aria-label="Cloudex, accueil"><svg aria-hidden="true"><use href="#logo"/></svg><span>Cloudex</span></a>
+  <nav aria-label="Pages"><a href="/" aria-current="page">Serveurs</a><a href="/utilitaire">Utilitaire</a><a href="https://github.com/NOUSSS/playcloudex/releases/latest/download/Cloudex.zip">Télécharger</a></nav>
+</header>
+<main>
+  <section aria-labelledby="titreServeurs">
+    <h2 id="titreServeurs">Serveurs</h2>
+    <ul class="cartes" id="serveurs"></ul>
+    <p class="vide" id="vide" hidden></p>
+  </section>
+  <section aria-labelledby="titreUtilitaire">
+    <h2 id="titreUtilitaire">Utilitaire</h2>
+    <div class="outils">
+      <a href="/utilitaire#enchantements"><img src="https://assets.mcasset.cloud/26.2/assets/minecraft/textures/item/enchanted_book.png" alt="">Enchantements</a>
+      <a href="/utilitaire#minerais"><img src="/api/icone?nom=Diamond_Ore" alt="">Minerais</a>
+      <a href="/utilitaire#potions"><img src="/api/icone?nom=Potion_of_Healing" alt="">Potions</a>
+      <a href="/utilitaire#nether"><img src="https://assets.mcasset.cloud/26.2/assets/minecraft/textures/block/nether_portal.png" alt="">Nether</a>
+      <a href="/utilitaire#recherche"><img src="https://assets.mcasset.cloud/26.2/assets/minecraft/textures/item/spyglass.png" alt="">Recherche</a>
+    </div>
+  </section>
+</main>
+<script type="application/json" id="etatServeurs"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id), nb = "\u00a0";
+  const el = (tag, classe, texte) => { const n = document.createElement(tag); if (classe) n.className = classe; if (texte != null) n.textContent = texte; return n; };
+  // Icône officielle de Palworld (Steam), la même que dans index.html, serveur.html et utilitaire.html.
+  const ICONE_PALWORLD = "data:image/webp;base64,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";
+  const enLigne = (s) => !!s.hebergeur && s.hebergeur.etat === "enligne" && !s.hebergeur.muet;
+
+  function duree(ms) {
+    const min = Math.floor(ms / 60000), h = Math.floor(min / 60), j = Math.floor(h / 24);
+    const n = (x, mot) => x + nb + mot + (x > 1 && !mot.endsWith("s") ? "s" : "");
+    return min < 60 ? n(Math.max(1, min), "minute") : h < 24 ? n(h, "heure") : j < 14 ? n(j, "jour") : j < 60 ? n(Math.floor(j / 7), "semaine") : j < 730 ? n(Math.floor(j / 30.44), "mois") : n(Math.floor(j / 365.25), "an");
+  }
+  // Mêmes mots que le menu « Mes serveurs » et la page d'un serveur.
+  function motEtat(s, maintenant) {
+    const h = s.hebergeur;
+    if (s.panne) return "État inconnu pour l’instant";
+    if (h && h.muet) return "Chez " + h.pseudo + ", ne répond plus";
+    if (enLigne(s)) return "En ligne, chez " + h.pseudo;
+    if (h) return ({ arret: "S’arrête", arrete: "S’arrête", envoi: "S’arrête", plugins: "Mise à jour", reglages: "Réglages", retour: "Restauration" }[h.etat] || "Démarre") + ", chez " + h.pseudo;
+    return s.majMonde ? "Éteint depuis " + duree(maintenant - s.majMonde) : "Éteint";
+  }
+  function image(s) {
+    const img = el("img"), repli = "/api/icone?nom=Grass_Block";
+    img.alt = ""; img.width = img.height = 36;
+    img.addEventListener("error", () => { if (!img.src.endsWith(repli)) img.src = repli; });
+    img.src = s.jeu === "palworld" ? ICONE_PALWORLD : s.jeu === "minecraft" ? "/api/icone-serveur?id=" + encodeURIComponent(s.id) : repli;
+    return img;
+  }
+  const TETES = 8;
+  function joueurs(s) {
+    const liste = enLigne(s) ? s.hebergeur.joueurs : [];
+    if (!liste.length) return null;
+    const p = el("p", "joueurs");
+    // Palworld n'a pas de tête à montrer d'après un nom.
+    if (s.jeu !== "minecraft") { p.textContent = liste.length + nb + "joueur" + (liste.length > 1 ? "s" : ""); return p; }
+    for (const nom of liste.slice(0, TETES)) {
+      const img = el("img"); img.alt = img.title = nom; img.width = img.height = 24;
+      img.src = "https://mc-heads.net/avatar/" + encodeURIComponent(/^\./.test(nom) ? "MHF_Steve" : nom) + "/24";
+      p.append(img);
+    }
+    if (liste.length > TETES) p.append(el("span", "", "+" + (liste.length - TETES)));
+    return p;
+  }
+  function adresse(s) {
+    const p = el("p", "adresse");
+    if (!s.adresse) { p.append(el("span", "sans", "Pas encore d’adresse")); return p; }
+    const texte = el("span", "", s.adresse), b = el("button", "", "Copier");
+    texte.title = s.adresse;
+    b.type = "button"; b.setAttribute("aria-label", "Copier l’adresse de " + s.nom);
+    b.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(s.adresse); b.textContent = "Copié"; setTimeout(() => { b.textContent = "Copier"; }, 1400); } catch (e) {}
+    });
+    p.append(texte, b);
+    return p;
+  }
+  function carte(s, maintenant) {
+    const li = el("li", "carte"), tete = el("div", "tete"), textes = el("div"), nom = el("a", "nom", s.nom || s.id);
+    nom.href = "/" + encodeURIComponent(s.id);
+    const etat = el("p", "etat" + (enLigne(s) ? " en-ligne" : ""));
+    etat.append(el("i"), el("span", "", motEtat(s, maintenant)));
+    textes.append(nom, etat);
+    tete.append(image(s), textes);
+    tete.insertAdjacentHTML("beforeend", '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>');
+    li.append(tete, ...[joueurs(s), adresse(s)].filter(Boolean));
+    return li;
+  }
+
+  // Une carte n'est refaite que si ce qu'elle montre a changé : ni clignotement, ni « Copié » perdu,
+  // ni bouton qui perd le focus.
+  const cartes = new Map();
+  function afficher(d) {
+    const maintenant = d.maintenant || Date.now();
+    const liste = d.serveurs.slice().sort((a, b) => (enLigne(b) - enLigne(a)) || ((b.majMonde || 0) - (a.majMonde || 0)));
+    const ordre = liste.map((s) => {
+      const cle = JSON.stringify([s.nom, s.jeu, s.adresse, motEtat(s, maintenant), enLigne(s) && s.hebergeur.joueurs]);
+      const deja = cartes.get(s.id);
+      if (deja && deja.cle === cle) return deja.li;
+      const li = carte(s, maintenant);
+      cartes.set(s.id, { cle, li });
+      return li;
+    });
+    const ul = $("serveurs");
+    if (ordre.length !== ul.children.length || ordre.some((li, i) => ul.children[i] !== li)) ul.replaceChildren(...ordre);
+    $("vide").textContent = "Aucun serveur pour l’instant. Le premier se crée dans l’appli Cloudex.";
+    ul.hidden = !ordre.length; $("vide").hidden = !!ordre.length;
+  }
+
+  let lu = false;
+  async function lire() {
+    try {
+      const r = await fetch("/api/serveurs", { cache: "no-store" });
+      if (!r.ok) throw new Error(r.status);
+      afficher(await r.json()); lu = true;
+    } catch (e) {
+      // Une lecture ratée garde ce qui est affiché.
+      if (!lu) { $("vide").textContent = "Impossible de lire les serveurs. Nouvel essai dans un instant."; $("vide").hidden = false; }
+    }
+  }
+  try { afficher(JSON.parse($("etatServeurs").textContent)); lu = true; } catch (e) { lire(); }
+  setInterval(() => { if (!document.hidden) lire(); }, 30000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) lire(); });
+})();
+</script>
+</body>
+</html>

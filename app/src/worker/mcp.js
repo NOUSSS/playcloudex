@@ -104,9 +104,10 @@ function nouvellePhrase() {
   return mots;
 }
 
-// Phrase tapée (accents, majuscules, séparateurs libres) : { mots (forme de la liste), cle } ou { erreur }.
+// Phrase tapée (accents, majuscules, séparateurs libres ; « @cloudex-7f3k2p » à la fin : le cloud où
+// elle vit, que l'appli ajoute à la copie) : { mots (forme de la liste), cle } ou { erreur }.
 function lirePhrase(texte) {
-  const bouts = sansAccent(String(texte || "").slice(0, 300)).split(/[^a-z]+/).filter(Boolean);
+  const bouts = sansAccent(String(texte || "").slice(0, 300).replace(/@.*$/s, "")).split(/[^a-z]+/).filter(Boolean);
   if (bouts.length !== 4) return { erreur: "Il faut les 4 mots de ta phrase." };
   const inconnu = bouts.find((b) => !INDEX_MOTS.has(b));
   if (inconnu) return { erreur: "« " + inconnu.slice(0, 30) + " » n'est pas un mot des phrases de Cloudex : vérifie l'orthographe." };
@@ -678,13 +679,16 @@ async function routeMcp(requete, env, o) {
 // ------------------------------------------------------------------ API de l'appli (Mon compte)
 
 // POST /compte/creer { appli, pseudo, codes } ; /compte/synchro { phrase, appli, pseudo, codes } ;
+// /compte/retrouver { phrase, appli, pseudo, codes } : comme synchro, et rend en plus les codes des
+// serveurs du compte (« codes », PC réinstallé). Jamais dans une réponse aux agents ;
 // /compte/couper { phrase, agent } ; /compte/quitter { phrase, appli }. Réponse : phrase, adresse
 // MCP, serveurs du compte et agents reliés (avec leur logo pour l'appli).
-async function reponseCompte(env, o, mots, r) {
+async function reponseCompte(env, o, mots, r, avecCodes) {
   const { registre, empreintes } = await empreintesCodes(env);
   const ids = permisDe(r.compte, [], registre, empreintes);
   return json({
     phrase: mots.join(" "), mcp: o + "/mcp",
+    ...(avecCodes ? { codes: ids.map((id) => registre.serveurs[id].code) } : {}),
     serveurs: ids.map((id) => decrireServeur(registre, id)),
     // Logos montrés à côté de « ajoute un connecteur » dans l'appli.
     exemples: ["claude", "chatgpt", "cursor"].map((k) => ({ nom: LOGOS[k].nom, logo: { couleur: LOGOS[k].couleur, d: LOGOS[k].d } })),
@@ -707,7 +711,7 @@ async function routeCompte(action, requete, env, o) {
   if (!d || typeof d !== "object") return json({ erreur: "JSON attendu." }, 400);
   const appli = typeof d.appli === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(d.appli) ? d.appli : null;
   const pseudo = nomPropre(d.pseudo).slice(0, 40);
-  if ((action === "creer" || action === "synchro" || action === "quitter") && !appli) return json({ erreur: "Identifiant d'appli manquant." }, 400);
+  if (["creer", "synchro", "retrouver", "quitter"].includes(action) && !appli) return json({ erreur: "Identifiant d'appli manquant." }, 400);
 
   if (action === "creer") {
     const serveurs = await serveursDesCodes(env, d.codes);
@@ -724,14 +728,14 @@ async function routeCompte(action, requete, env, o) {
   const phrase = await empreintePhrase(env, p);
   let r;
   const reseau = reseauDe(requete);
-  if (action === "synchro") r = await gardien(env, "synchro", { phrase, reseau, appli, pseudo, serveurs: await serveursDesCodes(env, d.codes) });
+  if (action === "synchro" || action === "retrouver") r = await gardien(env, action, { phrase, reseau, appli, pseudo, serveurs: await serveursDesCodes(env, d.codes) });
   else if (action === "couper") r = await gardien(env, "couper", { phrase, reseau, agent: String(d.agent || "") });
   else if (action === "quitter") r = await gardien(env, "quitter", { phrase, reseau, appli });
   else return json({ erreur: "Action inconnue." }, 404);
   if (r.erreur === "trop") return json({ erreur: "Trop d'essais en ce moment : réessaie dans quelques minutes." }, 429);
   if (r.erreur) return json({ erreur: "Cette phrase n'ouvre aucun compte." }, 404);
   if (action === "quitter") return json({ ok: true }, 200, SANS_CACHE);
-  return reponseCompte(env, o, p.mots, r);
+  return reponseCompte(env, o, p.mots, r, action === "retrouver");
 }
 
 // ------------------------------------------------------------------ entrée du Worker
@@ -863,11 +867,14 @@ export class Gardien {
         await this.st.put({ ["p:" + d.phrase]: compte.id, ["c:" + compte.id]: compte });
         return this.vue(compte);
       }
-      case "synchro": {
+      case "synchro":
+      case "retrouver": {
         const { compte, erreur } = await this.compteDe(d.phrase, d.reseau);
         if (erreur) return { erreur };
         compte.applis = compte.applis || {};
-        compte.applis[d.appli] = { quand: maintenant, pseudo: d.pseudo, serveurs: d.serveurs || {} };
+        // Retrouver : ce que cette appli avait rangé reste (même PC, liste de serveurs perdue).
+        const avant = action === "retrouver" && compte.applis[d.appli] ? compte.applis[d.appli].serveurs : {};
+        compte.applis[d.appli] = { quand: maintenant, pseudo: d.pseudo, serveurs: { ...avant, ...d.serveurs } };
         await this.st.put("c:" + compte.id, compte);
         return this.vue(compte);
       }

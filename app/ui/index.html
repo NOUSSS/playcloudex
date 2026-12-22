@@ -151,8 +151,43 @@
   .accueil-corps .logo { width: 41px; height: 56px; }
   .accueil-corps p { color: var(--texte-2); }
   .accueil-corps form { width: 100%; display: flex; gap: 8px; }
+  .accueil-corps form .champ { height: 40px; min-width: 0; }
   .accueil-corps .bouton { height: 40px; }
   .accueil-corps .aide { margin-top: -8px; }
+  /* Installation guidée (maquettes validées par nouss, 21/12/2026) : #accueil[data-ecran] choisit ce qui
+     se montre, chaque élément disant dans data-sur les écrans où il paraît (montrerEcran). */
+  .accueil { overflow-y: auto; }
+  .accueil[data-ecran="choix"] .accueil-corps { width: min(520px, 100%); }
+  .accueil-corps .retour { display: inline-flex; align-items: center; gap: 8px; height: 32px; margin-left: -8px; padding: 0 12px 0 8px; border: 0; border-radius: var(--r);
+    background: none; color: var(--texte-2); font-weight: 600; }
+  .accueil-corps .retour:hover { background: var(--survol); color: var(--texte); }
+  .retour svg, .accueil-corps .bouton svg { width: 12px; height: 12px; }
+  .tuiles { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+  .tuile { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 16px; border: 2px solid var(--filet); border-radius: var(--r);
+    background: var(--tableau); text-align: left; transition: border-color .12s, background-color .12s; }
+  .tuile:hover { border-color: var(--bord); background: var(--survol); }
+  .tuile svg { width: 44px; height: 44px; }
+  .tuile b, .tuile small { display: block; }
+  .accueil-corps .bouton.clair { background: var(--texte); border-color: var(--texte); color: var(--encre); }
+  .accueil-corps .bouton.clair:hover:not(:disabled) { background: #fff; }
+  .accueil-corps .bouton.clair svg { width: 20px; height: 20px; }
+  .accueil-corps .bouton.clair.charge::after { border-color: var(--encre); border-right-color: transparent; }
+  .attente-navigateur { display: flex; align-items: center; gap: 12px; }
+  .roue { width: 16px; height: 16px; flex: none; border: 2px solid var(--texte-2); border-right-color: transparent; border-radius: 50%; animation: tourne .7s linear infinite; }
+  /* Les étapes sont celles de la création d'un serveur (.etapes, plus bas). */
+  #etapesInstall { width: 100%; }
+  #etapesInstall .prog { margin: 4px 0; }
+  #etapesInstall li.attend { color: var(--texte); }
+  #etapesInstall li.attend .marque i { background: var(--attente); }
+  /* Ce que l'étape attend de la personne : sous l'étape même, sans cadre (choix de nouss, 22/12/2026). */
+  .encart { grid-column: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 4px 0 8px; color: var(--texte); }
+  .encart .bouton { margin-top: 4px; }
+  .encart p { overflow-wrap: anywhere; user-select: text; }
+  .comptes { width: 100%; display: flex; flex-direction: column; gap: 4px; }
+  .comptes button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 40px; padding: 8px 12px; border: 0;
+    border-radius: var(--r); background: var(--survol); text-align: left; overflow-wrap: anywhere; }
+  .comptes button:hover { background: var(--choisi); }
+  .comptes svg { width: 12px; height: 12px; }
 
   /* ---------- cadre : rail des clés | serveur affiché ---------- */
   .cadre { height: 100%; display: grid; grid-template-columns: 72px minmax(0, 1fr); }
@@ -483,22 +518,68 @@
   #modalLogo { margin-bottom: 16px; }
   .row { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 
+  /* ---------- « ta box » : le trajet jusqu'aux potes, coupé là où ça bloque ---------- */
+  #fenBox .dialog { width: min(500px, 100%); }
+  #fenBox h3 { margin-bottom: 2px; }
+  #fenBox .sous-titre { margin-bottom: 16px; color: var(--texte-2); }
+  .trajet { display: grid; grid-template-columns: 1fr 40px 1fr 40px 1fr; align-items: start; margin: 4px 0 20px; text-align: center; }
+  .trajet > div { display: grid; justify-items: center; gap: 8px; color: var(--texte-2); font-size: var(--t1); line-height: 18px; }
+  .trajet .rond { position: relative; width: 60px; height: 60px; display: grid; place-items: center; border: 2px solid var(--bord); border-radius: 12px; background: var(--puits); }
+  .trajet .rond img { max-width: 38px; max-height: 38px; }
+  .trajet .rond > svg { width: 32px; height: 32px; color: var(--texte-2); }
+  .trajet .rond.blanc { background: #fff; }
+  .trajet .rond.plein img { max-width: 56px; max-height: 56px; border-radius: 9px; }
+  .trajet .bon { border-color: var(--ok); }
+  .trajet .mal { border-color: var(--erreur); }
+  .trajet .marque { position: absolute; right: -9px; bottom: -9px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--ok); color: #141210; }
+  .trajet .marque svg { width: 13px; height: 13px; }
+  .trajet .mal .marque { background: var(--erreur); }
+  .trajet .trait { height: 2px; margin-top: 29px; background: var(--ok); }
+  .trajet .trait.coupe { background: repeating-linear-gradient(90deg, var(--bord) 0 5px, transparent 5px 10px); }
+  .a-regler { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; min-height: 48px; margin-bottom: 16px; padding: 8px 0; border: solid var(--filet); border-width: 2px 0; }
+  .a-regler svg { width: 12px; height: 12px; margin: 0 5px; vertical-align: -1px; color: var(--texte-3); }
+  #fenBox .note { margin-bottom: 16px; color: var(--texte-2); }
+  #fenBox details { margin-bottom: 16px; color: var(--texte-2); }
+  #fenBox summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; }
+  #fenBox summary::-webkit-details-marker { display: none; }
+  #fenBox summary svg { width: 12px; height: 12px; transition: transform .16s var(--sortie); }
+  #fenBox details[open] summary svg { transform: rotate(90deg); }
+  #fenBox details dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin-top: 8px; }
+  #fenBox details dd { color: var(--texte); user-select: text; }
+  .attente-box { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; color: var(--texte-2); }
+  .attente-box svg { flex: none; width: 16px; height: 16px; }
+  .attente-box .spin { animation: tourne .8s linear infinite; }
+  .attente-box.ok { color: var(--ok); }
+  @media (max-width: 520px) { .trajet { grid-template-columns: 1fr 20px 1fr 20px 1fr; } .a-regler { flex-wrap: wrap; } }
+
   /* ---------- création d'un serveur (admin) ---------- */
   .dialog.large { width: min(640px, 100%); }
   #creaForm { display: flex; flex-direction: column; gap: 16px; }
   #creaForm.jeu-sotf .crea-mc, #creaForm:not(.jeu-sotf) .crea-sotf,
   #creaForm.jeu-palworld .crea-mc, #creaForm:not(.jeu-palworld) .crea-pal, #creaForm.jeu-sotf .crea-net { display: none !important; }
-  .mondes { display: flex; flex-direction: column; gap: 6px; }
-  .mondes label { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 12px;
-    border: 2px solid var(--filet); border-radius: var(--r); cursor: pointer; }
-  .mondes label:hover { background: var(--survol); }
-  .mondes label.actif { border-color: var(--cle); }
-  .mondes label.bloque { cursor: default; opacity: .6; }
-  .mondes label.bloque:hover { background: none; }
-  .mondes input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
-  .mondes b { font-weight: 600; }
-  .mondes .quand { font-size: var(--t1); font-weight: 500; color: var(--texte-2); text-align: right; }
-  .mondes small { grid-column: 1 / -1; font-size: var(--t1); line-height: 16px; font-weight: 500; color: var(--texte-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Monde importé : nom, version et adresse suffisent, le reste vient du monde. */
+  #creaForm.importe .neuf, #creaForm.importe .choix-jeu, #creaForm.importe .intro { display: none !important; }
+  .monde-importe { display: flex; align-items: center; gap: 12px; padding: 12px; border: 2px solid var(--filet); border-radius: var(--r); }
+  .logo-monde { width: 28px; height: 28px; flex: none; }
+  .monde-importe div, .mondes-pc li > div { flex: 1; min-width: 0; }
+  .monde-importe span, .mondes-pc span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .monde-importe small, .mondes-pc small { display: block; font-size: var(--t1); line-height: 16px; color: var(--texte-2); }
+
+  /* ---------- le bouton + : rejoindre, importer un monde de ce PC, créer ---------- */
+  #ajout .dialog { width: min(560px, 100%); display: flex; flex-direction: column; gap: 20px; }
+  #ajout h3 { margin: 0; }
+  #ajout h4 { margin: 0 0 8px; font-size: 14px; line-height: 20px; font-weight: 600; }
+  #formAjout { display: flex; gap: 8px; }
+  #formAjout .champ { flex: 1; min-width: 0; }
+  #formAjout .bouton { height: auto; }
+  #aideAjout:empty { display: none; }
+  #aideAjout { margin-top: 8px; }
+  .mondes-pc { max-height: 304px; overflow-y: auto; margin-bottom: 8px; border-top: 2px solid var(--filet); list-style: none; }
+  .mondes-pc li { display: flex; align-items: center; gap: 12px; height: 60px; border-bottom: 2px solid var(--filet); }
+  .autre-monde { display: flex; align-items: center; gap: 12px; }
+  .mondes-pc li.vide { color: var(--texte-2); }
+  .mondes-pc .attente { height: 12px; width: 60%; border-radius: 3px; background: var(--survol); }
+
   .choix-jeu { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .choix-jeu label { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 0 12px; align-items: center; padding: 12px;
     border: 1px solid var(--filet); border-radius: var(--r); cursor: pointer; transition: background-color .12s, border-color .12s; }
@@ -528,6 +609,45 @@
   .suffixe:focus-within { border-color: var(--cle); }
   .suffixe .champ { border: 0; background: transparent; font-family: var(--mono); }
   .suffixe span { padding-right: 12px; color: var(--texte-2); font: var(--t2) var(--mono); white-space: nowrap; }
+  /* Installation guidée : le domaine se choisit dans un menu, au bout de l'adresse. */
+  #creaForm.domaines #champId { grid-column: 1 / -1; }
+  .suffixe .champ { min-width: 0; }
+  #btnDomaine { flex: none; max-width: 65%; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border: 0; border-radius: var(--r); background: none;
+    color: var(--texte-2); font: var(--t2) var(--mono); }
+  #btnDomaine[hidden] { display: none; }
+  #btnDomaine.vide { font-family: var(--ui); color: var(--texte); }
+  #btnDomaine:hover:not(:disabled) { color: var(--texte); }
+  #btnDomaine span { min-width: 0; padding: 0; overflow: hidden; text-overflow: ellipsis; font: inherit; color: inherit; }
+  #btnDomaine svg { flex: none; width: 12px; height: 12px; }
+  #btnDomaine .chevron { transform: rotate(90deg); }
+  #btnDomaine .spin, .attente-domaine .spin { animation: tourne .8s linear infinite; }
+  #menuDomaine { position: fixed; inset: auto; margin: 0; padding: 8px; overflow-y: auto; background: var(--tableau); color: var(--texte); border: 1px solid var(--bord); border-radius: var(--r); box-shadow: var(--ombre); }
+  #menuDomaine h5 { margin: 0; padding: 8px 8px 4px; font-size: var(--t1); line-height: 16px; font-weight: 500; color: var(--texte-2); }
+  #menuDomaine h5:not(:first-child), #menuDomaine .a-part { margin-top: 8px; }
+  #menuDomaine button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 36px; padding: 8px; border: 0; border-radius: var(--r); background: none; text-align: left; }
+  #menuDomaine button:hover, #menuDomaine button:focus-visible { background: var(--survol); }
+  #menuDomaine button > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  #menuDomaine code { font: var(--t2)/20px var(--mono); }
+  #menuDomaine small { display: block; font-size: var(--t1); line-height: 16px; color: var(--texte-2); }
+  #menuDomaine svg { flex: none; width: 16px; height: 16px; }
+  .attente-domaine { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 4px 12px; color: var(--texte); }
+  .attente-domaine > svg { width: 14px; height: 14px; margin: 3px 1px; color: var(--cle); }
+  .attente-domaine > :not(svg) { grid-column: 2; }
+  .attente-domaine p { overflow-wrap: anywhere; }
+  .liens { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: var(--t1); line-height: 16px; }
+  .attente-domaine .liens { margin-top: 4px; }
+  #suiteDomaine { padding: 4px 0 12px; }
+  #suiteDomaine .aide:empty { display: none; }
+  .form-desec { display: flex; flex-direction: column; gap: 12px; }
+  .form-desec h5 { margin: 0; display: flex; align-items: center; gap: 8px; font-size: var(--t2); line-height: 20px; font-weight: 600; }
+  .form-desec h5 svg { width: 16px; height: 16px; }
+  .captcha { display: flex; align-items: center; gap: 8px; height: 60px; }
+  .captcha .champ { width: auto; flex: 1; min-width: 0; font-family: var(--mono); }
+  .captcha .image { flex: none; width: 150px; height: 60px; display: grid; place-items: center; overflow: hidden; background: var(--puits); border-radius: var(--r); }
+  .captcha .image img { max-width: 100%; max-height: 100%; }
+  .captcha .image svg { width: 16px; height: 16px; }
+  .form-desec .row { align-items: center; margin: 0; }
+  .form-desec .row .liens { margin-right: auto; }
   .coche { display: flex; align-items: center; gap: 8px; color: var(--texte); cursor: pointer; }
   .coche input { appearance: none; width: 16px; height: 16px; flex: none; margin: 0; display: grid; place-items: center; background: var(--puits);
     border: 1px solid var(--bord); border-radius: 3px; cursor: pointer; transition: background-color .12s, border-color .12s; }
@@ -740,9 +860,14 @@
     <symbol id="porte-cle" viewBox="0 0 14 22"><path fill-rule="evenodd" d="M7 .75 13.25 5v14A2.25 2.25 0 0 1 11 21.25H3A2.25 2.25 0 0 1 .75 19V5ZM9.25 6.5a2.25 2.25 0 1 0-4.5 0 2.25 2.25 0 1 0 4.5 0Z"/></symbol>
     <symbol id="i-spin" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" d="M12 3a9 9 0 1 0 9 9"/></symbol>
     <symbol id="i-chevron" viewBox="0 0 12 12"><path fill="none" stroke="currentColor" stroke-width="1.5" d="M4.5 2.5 8 6l-3.5 3.5"/></symbol>
+    <symbol id="i-retour" viewBox="0 0 12 12"><path fill="none" stroke="currentColor" stroke-width="2" d="M7.5 2.5 4 6l3.5 3.5"/></symbol>
+    <symbol id="l-desec" viewBox="0 0 7.4053913 7.5173831"><g fill="currentColor" transform="translate(-254.94057 -266.78298) translate(228.89366 215.69135) scale(.26519825) translate(26.296508 84.906304) scale(.22901929) translate(-194.13584 150.8067)"><path d="m 509.13584,366.2239 c 8.87906,-33.13708 42.93987,-52.8021 76.07695,-43.92304 21.43594,5.74374 38.17931,22.48711 43.92305,43.92304 0,0 -6.09923,-6.07815 -10,-6.07815 -3.90077,0 -10,6.07815 -10,6.07815 0,0 -6.09923,-6.07815 -10,-6.07815 -3.90077,0 -10,6.07815 -10,6.07815 0,0 -6.09923,-6.07815 -10,-6.07815 -3.90077,0 -10,6.07815 -10,6.07815 0,0 -6.09923,-6.07815 -10,-6.07815 -3.90077,0 -10,6.07815 -10,6.07815 0,0 -6.09923,-6.07815 -10,-6.07815 -3.90077,0 -10,6.07815 -10,6.07815 0,0 -6.09923,-6.07815 -10,-6.07815 -3.90077,0 -10,6.07815 -10,6.07815 z"/><path d="m 567.42674,364.89583 v 61.87321 c 0,9.34738 5.48085,16.17306 12.23879,16.17306 6.75795,0 12.23635,-6.83606 12.23635,-16.18344 0,0 -1.07806,-1.02674 -1.75904,-1.03964 -0.64261,-0.0122 -1.69589,0.91753 -1.69589,0.91753 0,6.70817 -3.93157,13.01592 -8.78142,13.01592 -4.84984,0 -8.78142,-6.30775 -8.78142,-13.01592 l -7.6e-4,-61.74072 z"/></g></symbol>
+    <symbol id="l-cloudflare" viewBox="0 0 24 24"><path fill="#f38020" d="M16.5088 16.8447c.1475-.5068.0908-.9707-.1553-1.3154-.2246-.3164-.6045-.499-1.0615-.5205l-8.6592-.1123a.1559.1559 0 0 1-.1333-.0713c-.0283-.042-.0351-.0986-.021-.1553.0278-.084.1123-.1484.2036-.1562l8.7359-.1123c1.0351-.0489 2.1601-.8868 2.5537-1.9136l.499-1.3013c.0215-.0561.0293-.1128.0147-.168-.5625-2.5463-2.835-4.4453-5.5499-4.4453-2.5039 0-4.6284 1.6177-5.3876 3.8614-.4927-.3658-1.1187-.5625-1.794-.499-1.2026.119-2.1665 1.083-2.2861 2.2856-.0283.31-.0069.6128.0635.894C1.5683 13.171 0 14.7754 0 16.752c0 .1748.0142.3515.0352.5273.0141.083.0844.1475.1689.1475h15.9814c.0909 0 .1758-.0645.2032-.1553l.12-.4268zm2.7568-5.5634c-.0771 0-.1611 0-.2383.0112-.0566 0-.1054.0415-.127.0976l-.3378 1.1744c-.1475.5068-.0918.9707.1543 1.3164.2256.3164.6055.498 1.0625.5195l1.8437.1133c.0557 0 .1055.0263.1329.0703.0283.043.0351.1074.0214.1562-.0283.084-.1132.1485-.204.1553l-1.921.1123c-1.041.0488-2.1582.8867-2.5527 1.914l-.1406.3585c-.0283.0713.0215.1416.0986.1416h6.5977c.0771 0 .1474-.0489.169-.126.1122-.4082.1757-.837.1757-1.2803 0-2.6025-2.125-4.727-4.7344-4.727"/></symbol>
     <symbol id="i-sortie" viewBox="0 0 12 12"><path fill="none" stroke="currentColor" stroke-width="2" d="M4.5 2.5h5v5M9.5 2.5 3 9"/></symbol>
     <symbol id="i-reglages" viewBox="0 0 20 20"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h9M16 6h1M3 14h1M8 14h9"/><circle cx="14" cy="6" r="2"/><circle cx="6" cy="14" r="2"/></g></symbol>
     <symbol id="i-bloque" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="m5.8 5.8 12.4 12.4"/></g></symbol>
+    <symbol id="i-croix" viewBox="0 0 12 12"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="m2.5 2.5 7 7m0-7-7 7"/></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 16.5h.01M11 16.5h.01M17 13V9M8.5 6.5a5 5 0 0 1 7 0M6 3.8a8.6 8.6 0 0 1 12 0"/></g></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
     <!-- Sons of the Forest : sapins dans la brume (vignette du jeu). -->
     <linearGradient id="ciel-foret" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5d6d72"/><stop offset=".8" stop-color="#1a2124"/></linearGradient>
@@ -764,13 +889,14 @@
   </defs>
 </svg>
 
-<section class="accueil" id="accueil" hidden>
+<section class="accueil" id="accueil" data-ecran="code" hidden>
   <div class="accueil-corps">
+    <button class="retour" id="btnRetourAccueil" data-sur="rejoindre connexion navigateur installation" hidden><svg aria-hidden="true"><use href="#i-retour"/></svg>Retour</button>
     <!-- Le logo de Cloudex : le porte-clés de l'appli, penché ; son trou est la lentille d'un
          Pokédex, un nuage est imprimé dessus. Même dessin que l'icône de l'exe (src/icone.ps1),
          cadré au plus près pour que son bord gauche tombe sur celui de l'étiquette. -->
     <svg class="logo" viewBox="58.5 33.5 149 202" aria-hidden="true">
-      <g transform="translate(128 128) rotate(-12) translate(-65.8 -103.4) scale(9.4)">
+      <g id="logo-cloudex" transform="translate(128 128) rotate(-12) translate(-65.8 -103.4) scale(9.4)">
         <path fill="#b8471a" transform="translate(.5 .6)" d="M7 .75 13.25 5v14A2.25 2.25 0 0 1 11 21.25H3A2.25 2.25 0 0 1 .75 19V5Z"/>
         <path fill="#f0682a" d="M7 .75 13.25 5v14A2.25 2.25 0 0 1 11 21.25H3A2.25 2.25 0 0 1 .75 19V5Z"/>
         <circle cx="7" cy="6.7" r="3.45" fill="#141210"/>
@@ -786,13 +912,33 @@
         </g>
       </g>
     </svg>
-    <h1 class="dymo">Cloudex</h1>
-    <p>Entre le code d’accès que t’a donné l’admin du serveur. Tu pourras en ajouter d’autres ensuite.</p>
-    <form id="formCode" autocomplete="off">
-      <input class="champ code" id="champCode" maxlength="20" spellcheck="false" placeholder="XXXX-XXXX-XXXX" aria-label="Code d’accès">
-      <button class="bouton principal" id="btnRejoindre">Rejoindre</button>
+    <h1 class="dymo" id="titreAccueil">Cloudex</h1>
+    <div class="tuiles" data-sur="choix" hidden>
+      <button class="tuile" id="btnCreerMes"><svg aria-hidden="true"><use href="#l-cloudflare"/></svg><span><b>Créer mes serveurs</b><small>Avec ton compte Cloudflare</small></span></button>
+      <button class="tuile" id="btnRejoindreDes"><svg viewBox="58.5 33.5 149 202" aria-hidden="true"><use href="#logo-cloudex"/></svg><span><b>Rejoindre des potes</b><small>Avec le code qu’ils t’ont donné</small></span></button>
+    </div>
+    <button class="bouton principal" id="btnPremier" hidden>Créer mon premier serveur</button>
+    <p data-sur="code">Entre ta phrase de compte pour retrouver tous tes serveurs, ou le code d’un serveur pour le rejoindre.</p>
+    <p data-sur="rejoindre" hidden>Entre le code que t’a donné un pote, ou ta phrase de compte.</p>
+    <p data-sur="connexion" hidden>Tes mondes seront gardés sur ton compte Cloudflare. C’est gratuit pour un groupe de potes.</p>
+    <button class="bouton clair" id="btnConnecter" data-sur="connexion" hidden><svg aria-hidden="true"><use href="#l-cloudflare"/></svg>Se connecter avec Cloudflare</button>
+    <small data-sur="connexion" hidden>Pas de compte ? <button class="lien" id="btnInscription">En créer un</button>, puis reviens ici.</small>
+    <div class="attente-navigateur" data-sur="navigateur" hidden><span class="roue"></span><b>Termine dans ton navigateur</b></div>
+    <p data-sur="navigateur" hidden>Accepte l’accès de Cloudex sur la page de Cloudflare qui vient de s’ouvrir. Rien à copier.</p>
+    <button class="bouton" id="btnRouvrir" data-sur="navigateur" hidden>Rouvrir la page</button>
+    <ol class="etapes" id="etapesInstall" data-sur="installation prete" hidden></ol>
+    <div class="encart" id="encartInstall" role="status" hidden>
+      <span id="encartTitre"></span>
+      <p id="encartTexte"></p>
+      <button class="bouton principal" id="btnEncart"></button>
+      <div class="comptes" id="comptesCloudflare"></div>
+    </div>
+    <button class="bouton principal" id="btnPret" data-sur="prete" hidden>Créer mon premier serveur</button>
+    <form id="formCode" data-sur="code rejoindre" autocomplete="off">
+      <input class="champ" id="champCode" maxlength="200" spellcheck="false" placeholder="Tes 4 mots ou un code" aria-label="Phrase de compte ou code d’accès">
+      <button class="bouton principal" id="btnRejoindre">Continuer</button>
     </form>
-    <p class="aide" id="aideCode"></p>
+    <p class="aide" id="aideCode" data-sur="code rejoindre"></p>
   </div>
 </section>
 
@@ -1097,10 +1243,37 @@
   </div>
 </div>
 
+<!-- Sans VPS, box fermée : ce qu'il faut régler avant d'héberger (e.box, voir Direct.cs). -->
+<div class="modal" id="fenBox" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="boxTitre" tabindex="-1"></div>
+</div>
+
+<div class="modal" id="ajout" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="ajoutTitre">
+    <h3 id="ajoutTitre">Ajouter un serveur</h3>
+    <div>
+      <h4>Rejoindre</h4>
+      <form id="formAjout" autocomplete="off">
+        <input class="champ" id="champAjout" maxlength="200" spellcheck="false" placeholder="Code du serveur, ou ta phrase de 4 mots" aria-label="Code du serveur ou phrase de compte">
+        <button class="bouton" id="btnAjout">Rejoindre</button>
+      </form>
+      <p class="aide" id="aideAjout"></p>
+    </div>
+    <div id="ajoutMondes">
+      <h4>Importer un monde de ce PC</h4>
+      <ul class="mondes-pc" id="listeMondes"></ul>
+      <div class="autre-monde"><button type="button" class="bouton petit" id="btnAutreMonde">Autre dossier…</button><span class="aide err" id="aideMondes"></span></div>
+    </div>
+    <div class="row"><button type="button" class="bouton" id="btnFermerAjout">Fermer</button><button type="button" class="bouton principal" id="btnNeuf">Créer un serveur neuf</button></div>
+  </div>
+</div>
+
+<div id="menuDomaine" popover aria-label="Domaine de l’adresse"></div>
 <div class="modal" id="creation" hidden>
   <div class="dialog large" role="dialog" aria-modal="true" aria-labelledby="creaTitre">
     <h3 id="creaTitre">Créer un serveur</h3>
     <form id="creaForm" autocomplete="off">
+      <div class="monde-importe" id="mondeImporte" hidden></div>
       <div class="choix-jeu" role="radiogroup" aria-label="Jeu">
         <label data-jeu="minecraft"><input type="radio" name="creaJeu" value="minecraft" checked><img class="vignette" src="jeux/minecraft.png" alt=""><b>Minecraft</b><span>Serveur Paper, lancé par l’appli</span></label>
         <label data-jeu="sotf"><input type="radio" name="creaJeu" value="sotf"><img class="vignette" src="jeux/sotf.png" alt=""><b>Sons of the Forest</b><span>Partie hébergée depuis le jeu</span></label>
@@ -1115,8 +1288,9 @@
           <label class="champ-form">Nom<input class="champ" id="creaNom" maxlength="40" spellcheck="false" placeholder="Survie 2"></label>
           <label class="champ-form crea-mc">Version de Minecraft<select class="champ" id="creaVersion" disabled><option>Chargement…</option></select></label>
           <label class="champ-form plein" id="champId"><span class="crea-net">Adresse</span><span class="crea-sotf">Identifiant</span>
-            <span class="suffixe"><input class="champ" id="creaId" maxlength="32" spellcheck="false" placeholder="survie2"><span id="creaDomaine" class="crea-net"></span></span>
+            <span class="suffixe"><input class="champ" id="creaId" maxlength="32" spellcheck="false" placeholder="survie2"><span id="creaDomaine" class="crea-net"></span><button type="button" id="btnDomaine" class="crea-net" popovertarget="menuDomaine" hidden></button></span>
           </label>
+          <div class="plein crea-net" id="suiteDomaine" hidden></div>
           <label class="coche plein crea-mc"><input type="checkbox" id="creaTunnel" checked> Joignable par internet</label>
           <div class="plein reprise crea-mc" id="blocReprise" hidden>
             <p class="note" id="repriseTexte"></p>
@@ -1124,17 +1298,11 @@
           </div>
         </div>
       </section>
-      <section class="groupe crea-pal">
-        <h4>Monde</h4>
-        <div class="mondes" id="creaMondes" role="radiogroup" aria-label="Monde"></div>
-        <div class="row gauche"><button type="button" class="bouton petit" id="creaAutreMonde">Autre dossier…</button></div>
-        <p class="note">Un monde existant est copié : l’original n’est jamais touché, et chacun garde sa carte découverte.</p>
-      </section>
       <section class="groupe crea-sotf">
         <h4>La partie</h4>
         <p class="note intro">Elle est vide pour l’instant : le premier qui l’héberge (« Héberger chez moi ») y met la plus récente des parties multijoueur de son jeu. Il doit donc l’avoir créée en hôte dans Sons of the Forest (Multijoueur, puis Héberger) et sauvegardée au moins une fois. Ensuite, elle voyage comme un monde : chacun l’héberge à son tour, avec son personnage.</p>
       </section>
-      <section class="groupe crea-mc">
+      <section class="groupe crea-mc neuf">
         <h4>Monde</h4>
         <div class="grille">
           <label class="champ-form">Type de monde<select class="champ" id="creaTypeMonde">
@@ -1145,7 +1313,7 @@
           <label class="coche plein"><input type="checkbox" id="creaStructures" checked> Villages, temples et autres structures</label>
         </div>
       </section>
-      <section class="groupe crea-mc">
+      <section class="groupe crea-mc neuf">
         <h4>Partie</h4>
         <div class="grille">
           <label class="champ-form">Mode de jeu<select class="champ" id="creaMode">
@@ -1166,7 +1334,7 @@
           <label class="coche"><input type="checkbox" id="creaInventaire"> Garder son inventaire à la mort</label>
         </div>
       </section>
-      <section class="groupe crea-mc">
+      <section class="groupe crea-mc neuf">
         <h4>Joueurs</h4>
         <div class="grille">
           <label class="champ-form">Joueurs en même temps (max.)<input class="champ" id="creaJoueursMax" type="number" min="1" max="200" value="20"></label>
@@ -1178,7 +1346,7 @@
           </label>
         </div>
       </section>
-      <details class="groupe crea-mc">
+      <details class="groupe crea-mc neuf">
         <summary>Réglages avancés</summary>
         <div class="corps">
           <div class="grille">
@@ -1197,8 +1365,8 @@
         </div>
       </details>
       <p class="aide" id="creaAide"></p>
-      <p class="note crea-pal">Le serveur dédié officiel (gratuit, 5 Go) s’installe tout seul sur le PC de chaque hôte.</p>
-      <p class="note crea-mc">Plugins installés : Geyser et Floodgate (joueurs Bedrock), ViaVersion et ViaBackwards (autres versions de Java). Créer le serveur vaut acceptation du <button type="button" class="lien" id="creaCluf">CLUF de Minecraft</button>.</p>
+      <p class="note crea-net"><span id="noteImporte" hidden>Le monde est copié, l’original reste intact. </span><span class="crea-pal">Le serveur dédié officiel (gratuit, 5 Go) s’installe tout seul chez chaque hôte.</span>
+        <span class="crea-mc">Plugins installés : Geyser et Floodgate (joueurs Bedrock), ViaVersion et ViaBackwards (autres versions de Java). Créer le serveur vaut acceptation du <button type="button" class="lien" id="creaCluf">CLUF de Minecraft</button>.</span></p>
       <div class="row"><button type="button" class="bouton" id="creaAnnuler">Annuler</button><button class="bouton principal" id="creaValider" disabled>Créer le serveur</button></div>
     </form>
     <div id="creaSuivi" hidden>
@@ -1523,6 +1691,7 @@
     afficherProgression(e.progression);
     afficherBandeaux(e);
     afficherFenDirect(e);
+    afficherFenBox(e);
     afficherAdresses(e);
     majBoutonRetrait(e);
     majBoutonSuppression(e);
@@ -1573,6 +1742,8 @@
   }
 
   // ---------- serveurs ----------
+  // Installation guidée : le code (ou la phrase) porte à la fin le cloud où aller, ABCD-EFGH-JKMN@cloudex-7f3k2p.
+  const sansInstallation = (t) => String(t || "").replace(/\s*@.*$/, "");
   const normaliserCode = (t) => String(t || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 
   // Aucun serveur encore : on demande un code d'accès avant tout le reste.
@@ -1582,10 +1753,101 @@
     $("cadre").hidden = sans;
     if (!sans || e.initial || attenteCode === "accueil") return;
     const n = e.nuage || {};
-    if (!n.pret) aideAccueil("Le fichier app\\connexion.txt manque : l’appli ne peut pas joindre le cloud.", true);
+    // Cloudex tout neuf : créer ses serveurs ou en rejoindre. Installation prête : l'écran qui le dit
+    // reste jusqu'au premier serveur ; ensuite (appli relancée), l'accueil habituel.
+    const ecran = $("accueil").dataset.ecran;
+    if (n.pret ? !["code", "prete"].includes(ecran) && !(installation && installation.fini) : n.installable && ecran === "code") montrerEcran(n.pret ? "code" : "choix");
+    $("btnPremier").hidden = !(n.pret && n.guidee && e.admin && $("accueil").dataset.ecran === "code");
+    if (!n.pret && (n.installable || n.guidee)) aideAccueil(erreurCode || "", !!erreurCode);
+    else if (!n.pret) aideAccueil("Le fichier app\\connexion.txt manque : l’appli ne peut pas joindre le cloud.", true);
     else if (erreurCode) aideAccueil(erreurCode, true);
     else aideAccueil(e.migration ? "Récupération de ton serveur…" : "", false);
   }
+
+  // ---------- installation guidée (Installation.cs) ----------
+  const TITRES_ACCUEIL = { code: "Cloudex", choix: "Cloudex", rejoindre: "Rejoindre", prete: "C’est prêt" };
+  let installation = null;       // dernier message « installation »
+  let installationVoulue = false;   // faux après « Retour » : les messages encore en route ne comptent plus
+  function montrerEcran(nom) {
+    $("accueil").dataset.ecran = nom;
+    $("titreAccueil").textContent = TITRES_ACCUEIL[nom] || "Créer mes serveurs";
+    for (const x of $("accueil").querySelectorAll("[data-sur]")) x.hidden = !x.dataset.sur.split(" ").includes(nom);
+    if (nom !== "code") $("btnPremier").hidden = true;
+    if (nom === "rejoindre") $("champCode").focus();
+  }
+
+  const encartInstall = $("encartInstall");   // voyage d'une étape à l'autre
+  const ETAPES_INSTALL = [["compte", "Compte Cloudflare"], ["stockage", "Stockage des mondes"], ["cloud", "Le cloud qui sait qui héberge"], ["site", "Le site de tes serveurs"]];
+  const ENCARTS = {
+    carte: () => ["Cloudflare demande une carte bancaire", "Pour activer le stockage, même gratuit. Rien n’est prélevé sous 10 Go. Cloudex continue tout seul dès que c’est fait.", "Ajouter une carte"],
+    mail: (m) => ["Confirme ton adresse mail", "Cloudflare t’a envoyé un lien" + (m.mail ? " à " + m.mail : "") + ". Cloudex continue tout seul dès que c’est fait.", "Ouvrir Cloudflare"],
+    compte: () => [null, "Choisis celui où garder tes mondes.", null],
+  };
+  function recevoirInstallation(m) {
+    // Page rechargée en route (WebView2 relancé) : l'accueil vient de s'ouvrir, on reprend le fil.
+    if (!installationVoulue && !["code", "choix"].includes($("accueil").dataset.ecran)) return;
+    installationVoulue = true;
+    installation = m;
+    charger($("btnConnecter"), false);
+    if (m.attend === "navigateur" && !m.erreur) { montrerEcran("navigateur"); return; }
+    montrerEcran(m.fini ? "prete" : "installation");
+    const i = m.fini ? ETAPES_INSTALL.length : ETAPES_INSTALL.findIndex(([cle]) => cle === m.etape);
+    // Mêmes étapes, même allure que la création d'un serveur : coche, roue, barre qui va et vient.
+    $("etapesInstall").after(encartInstall);   // pas effacé avec les étapes d'avant
+    $("etapesInstall").replaceChildren(...ETAPES_INSTALL.map(([cle, libelle], n) => {
+      const li = document.createElement("li"), detail = cle === "compte" ? m.mail : cle === "site" ? m.site : "";
+      li.className = n < i ? "fait" : n > i ? "" : m.erreur ? "rate" : m.attend ? "attend" : "encours";
+      li.innerHTML = '<span class="marque">' + (n < i ? '<svg width="14" height="14"><use href="#i-check"/></svg>'
+        : li.className === "encours" ? '<svg class="spin" width="14" height="14"><use href="#i-spin"/></svg>' : "<i></i>") + "</span><span>" + libelle + "</span>"
+        + (n <= i && detail ? '<div class="info">' + esc(detail) + "</div>" : "")
+        + (li.className === "encours" ? '<div class="info"><div class="prog indet"><div class="barre"><i></i></div></div></div>' : "");
+      return li;
+    }));
+    const encart = m.erreur ? [null, m.erreur, "Réessayer"] : ENCARTS[m.attend] ? ENCARTS[m.attend](m) : null;
+    encartInstall.hidden = !encart;
+    if (encart) {
+      $("etapesInstall").children[Math.min(i, ETAPES_INSTALL.length - 1)].append(encartInstall);
+      $("encartTitre").textContent = encart[0] || "";
+      $("encartTitre").hidden = !encart[0];
+      $("encartTexte").textContent = encart[1];
+      charger($("btnEncart"), false);
+      $("btnEncart").hidden = !encart[2];
+      $("btnEncart").textContent = encart[2] || "";
+      if (encart[2] && !m.erreur) $("btnEncart").insertAdjacentHTML("beforeend", '<svg aria-hidden="true"><use href="#i-sortie"/></svg>');
+      $("comptesCloudflare").replaceChildren(...(m.comptes || []).map((c) => {
+        const b = document.createElement("button");
+        b.append(c.nom || c.id);
+        b.insertAdjacentHTML("beforeend", '<svg aria-hidden="true"><use href="#i-chevron"/></svg>');
+        b.addEventListener("click", () => envoyer({ action: "installerCompte", id: c.id }));
+        return b;
+      }));
+      $("comptesCloudflare").hidden = !(m.comptes || []).length;
+    }
+    // Un compte qui avait déjà ses serveurs : ils reviennent, pas de « premier serveur » à créer.
+    if (m.fini) {
+      $("btnPret").hidden = !!m.erreur;
+      charger($("btnPret"), m.serveurs > 0);
+    }
+  }
+  function installer(bouton) {
+    installationVoulue = true;
+    charger(bouton, true);
+    envoyer({ action: "installer" });
+  }
+  $("btnCreerMes").addEventListener("click", () => montrerEcran("connexion"));
+  $("btnRejoindreDes").addEventListener("click", () => montrerEcran("rejoindre"));
+  $("btnConnecter").addEventListener("click", () => installer($("btnConnecter")));
+  $("btnInscription").addEventListener("click", () => envoyer({ action: "installerInscription" }));
+  $("btnRouvrir").addEventListener("click", () => envoyer({ action: "installerPage" }));
+  $("btnEncart").addEventListener("click", () => { if (installation.erreur) installer($("btnEncart")); else envoyer({ action: "installerPage" }); });
+  $("btnRetourAccueil").addEventListener("click", () => {
+    const ecran = $("accueil").dataset.ecran, enCours = ecran === "navigateur" || ecran === "installation";
+    if (enCours) { installationVoulue = false; installation = null; envoyer({ action: "installerAnnuler" }); }
+    erreurCode = null;
+    aideAccueil("", false);
+    montrerEcran(enCours ? "connexion" : "choix");
+  });
+  for (const b of [$("btnPremier"), $("btnPret")]) b.addEventListener("click", () => ouvrirCreation());
 
   let erreurCode = null;   // dernier code refusé, affiché sous le champ de l'accueil
   function aideAccueil(texte, erreur) {
@@ -1631,7 +1893,7 @@
     const actuel = e.serveur.id;
     const dem = e.acces && e.acces.demandes && e.acces.demandes[0];
     const envie = dem ? [sansPoint(dem.pseudo) + " demande à entrer", "ambre"]
-      : e.mode === "libre" && !e.maj && e.envies && e.envies.length ? [e.envies[0].pseudo + " veut jouer", "ambre"] : null;
+      : e.mode === "libre" && !e.maj && e.envies && e.envies.length ? [sansPoint(e.envies[0].pseudo) + " veut jouer", "ambre"] : null;
     const lignes = (e.serveurs || []).map((s) => {
       const [texte, teinte] = s.id === actuel ? envie || texteEtat(e) : resumeServeur(s.resume, s.jeu === "sotf");
       // Clé prise : quelqu'un héberge (ou ce PC s'en occupe) ; sinon elle est au tableau.
@@ -1694,7 +1956,7 @@
   function modalCode(titre, texte) {
     const valider = () => {
       const v = $("modalChamp").value.trim();
-      if (normaliserCode(v).length < 8) {
+      if (normaliserCode(sansInstallation(v)).length < 8) {
         $("modalAide").textContent = "Un code d’accès a 12 caractères, comme ABCD-EFGH-JKMN.";
         $("modalAide").className = "aide err";
         return false;
@@ -1708,9 +1970,8 @@
       return false;   // la fenêtre se ferme quand le code est accepté
     };
     ouvrirModal({ titre: titre || "Ajouter un serveur", texte: texte || "Entre le code d’accès que t’a donné l’admin du serveur.",
-      champ: { placeholder: "XXXX-XXXX-XXXX", aide: "", max: 20, code: true },
-      boutons: (etat.admin && !titre ? [{ texte: "Créer un serveur", action: () => { attenteCode = null; ouvrirCreation(); } }] : [])
-        .concat([{ texte: "Annuler", action: () => { attenteCode = null; } }, { texte: "Ajouter", style: "vert", action: valider }]), garde: true });
+      champ: { placeholder: "XXXX-XXXX-XXXX", aide: "", max: 90, code: true },
+      boutons: [{ texte: "Annuler", action: () => { attenteCode = null; } }, { texte: "Ajouter", style: "vert", action: valider }], garde: true });
     $("modalChamp").onkeydown = (ev) => { if (ev.key === "Enter") valider(); };
   }
 
@@ -1720,7 +1981,14 @@
     if (ou === "modal") {
       if (m.ok) { fermerModal(); toast("Serveur ajouté"); }
       else { charger($("modalBoutons").lastElementChild, false); $("modalAide").textContent = m.erreur; $("modalAide").className = "aide err"; }
+    } else if (ou === "ajout") {
+      charger($("btnAjout"), false);
+      if (m.ok) {
+        couche("ajout", false);
+        toast(m.serveurs == null ? "Serveur ajouté" : m.serveurs === 0 ? "Tes serveurs sont déjà tous là" : m.serveurs + (m.serveurs > 1 ? " serveurs sont revenus" : " serveur est revenu"));
+      } else aideAjout(m.erreur, true);
     } else if (ou === "accueil") {
+      if (m.ok && m.serveurs > 0) toast(m.serveurs > 1 ? "Tes " + m.serveurs + " serveurs sont revenus" : "Ton serveur est revenu");
       charger($("btnRejoindre"), false);
       erreurCode = m.ok ? null : m.erreur;
       aideAccueil(erreurCode || "", !m.ok);
@@ -1745,6 +2013,9 @@
       texte = "Héberger chez moi";
       desactive = e.maj || e.relais || reserveAutre || !(e.nuage && e.nuage.pret);
       if (e.relais) { texte = "Démarrage…"; occupe = true; }
+    }
+    if (e.box) {   // la box est essayée avant d'héberger ou de prendre la main
+      texte = "Vérification…"; occupe = desactive = true;
     }
     btn.hidden = cache;
     if (!cache) {
@@ -1853,6 +2124,8 @@
   // demande son accord et cette fenêtre montre les étapes ; ensuite plus rien quand ça marche.
   const ETAPES_DIRECT = [["windows", "Accord de Windows (une seule fois sur ce PC)"], ["demarrage", "Démarrage du serveur"],
     ["port", "Ouverture du port sur ta box"], ["verif", "Vérification depuis Internet"], ["adresse", "Adresse de jeu dirigée vers ton PC"]];
+  // Sans VPS : la box est essayée avant le lancement, et c'est le seul chemin des potes.
+  const ETAPES_SANS_VPS = [ETAPES_DIRECT[0], ["port", "Essai de ta box depuis Internet"], ETAPES_DIRECT[1], ["verif", "Adresse de jeu dirigée vers ton PC"]];
   let fenDirectOuverte = 0;
   function afficherFenDirect(e) {
     const d = e.direct;
@@ -1860,16 +2133,19 @@
     // Lancement qui n'a pas eu lieu (place prise, annulé, mise à jour en cours) : plus rien à suivre.
     if (!d || !d.etape) { if (Date.now() - fenDirectOuverte > 1500) couche("fenDirect", false); return; }
     // Palworld : le port de la box est vérifié avant le lancement du serveur.
-    const etapes = e.serveur && e.serveur.jeu === "palworld"
+    const seul = !!(e.serveur && e.serveur.sansVps);
+    $("directTitre").textContent = seul ? "Ouverture à tes potes" : "Connexion sans détour";
+    const etapes = seul ? ETAPES_SANS_VPS : e.serveur && e.serveur.jeu === "palworld"
       ? ["windows", "port", "verif", "demarrage", "adresse"].map((k) => ETAPES_DIRECT.find((x) => x[0] === k)) : ETAPES_DIRECT;
     const i = d.etape === "fini" ? etapes.length : etapes.findIndex(([k]) => k === d.etape);
+    const passe = ["relais", "parefeu", "bloque"].includes(d.etat);
     const liste = $("directEtapes");
     liste.textContent = "";
     etapes.forEach(([, libelle], n) => {
       const li = document.createElement("li");
       // Raté seulement quand l'appli le dit (chemin habituel gardé, ou Windows qui refuse) ; sinon
       // l'étape en cours tourne, comme à la création d'un serveur.
-      const rate = n === i && (d.etat === "relais" || d.etat === "parefeu");
+      const rate = n === i && passe;
       li.className = n < i ? "fait" : n === i ? (rate ? "passe" : "encours") : "";
       li.innerHTML = '<span class="marque">' + (n < i ? '<svg width="14" height="14"><use href="#i-check"/></svg>'
         : n === i && !rate ? '<svg class="spin" width="14" height="14"><use href="#i-spin"/></svg>' : "<i></i>") + "</span><span></span>";
@@ -1877,13 +2153,84 @@
       if (rate && d.texte) { const info = document.createElement("div"); info.className = "info"; info.innerHTML = '<span class="bof"></span>'; info.firstChild.textContent = "Pas cette fois : " + d.texte + "."; li.append(info); }
       liste.append(li);
     });
-    const passe = d.etat === "relais" || d.etat === "parefeu";
-    $("directNote").textContent = d.etape === "fini" ? "C’est fait : tes potes arrivent sur ton PC sans détour, à la même adresse."
+    $("directNote").textContent = seul ? (d.etape === "fini" ? "C’est fait : tes potes peuvent entrer." : "")
+      : d.etape === "fini" ? "C’est fait : tes potes arrivent sur ton PC sans détour, à la même adresse."
       : passe ? "Ton serveur marche quand même : tes potes jouent à la même adresse, avec juste un peu plus de délai. Cloudex réessaiera tout seul."
       : "Tes potes peuvent déjà jouer pendant ce temps.";
-    $("directFermer").textContent = d.etape === "fini" || d.etat === "relais" || d.etat === "parefeu" ? "OK" : "Fermer";
+    $("directFermer").textContent = d.etape === "fini" || passe ? "OK" : "Fermer";
   }
   $("directFermer").addEventListener("click", () => couche("fenDirect", false));
+
+  // ---------- « ta box » (sans VPS) ----------
+  // Choix B : ton PC, ta box, tes potes, et une croix là où ça bloque. Cloudex refait l'essai tout seul ;
+  // réglé, la fenêtre le dit et le serveur part. Chemins des menus : Bouygues, SFR et l'adresse complète
+  // de Free lus dans leur aide ; Orange ne publie pas le sien, d'où le seul nom du réglage.
+  const BOX = {
+    free: { nom: "Freebox", ta: "ta Freebox", upnp: ["Paramètres de la Freebox", "Mode avancé", "UPnP IGD"] },
+    orange: { nom: "Livebox", ta: "ta Livebox", upnp: ["Réglage UPnP"], plein: true },
+    bouygues: { nom: "Bbox", ta: "ta Bbox", upnp: ["Réseau avancé", "UPnP"] },
+    sfr: { nom: "Box SFR", ta: "ta box SFR", upnp: ["Réseau V4", "Nat", "Activation de l’UPnP"], plein: true },
+    "free-mobile": { nom: "Free Mobile", ta: "ta connexion", logo: "free" },
+  };
+  const BOX_INCONNUE = { nom: "Ta box", ta: "ta box", upnp: ["Réglage UPnP"], logo: null };
+  const icone = (id, classe) => "<svg" + (classe ? ' class="' + classe + '"' : "") + ' aria-hidden="true"><use href="#' + id + '"/></svg>';
+  // Pour chaque cas de EssaiBox.Conclure : [titre, sous-titre, contenu, l'essai se refait]. « pc » : c'est le PC qui bloque.
+  function vueBox(x, b) {
+    const aRegler = (menus, bouton, action) => '<div class="a-regler"><span>' + menus.map(esc).join(icone("i-chevron")) + "</span>"
+      + (bouton ? '<button class="bouton petit" data-box="' + action + '">' + bouton + "</button>" : "") + "</div>";
+    const page = x.page ? "Ouvrir" : null, note = (t) => '<p class="note">' + t + "</p>";
+    const laisse = "Ou laisse un pote héberger : le monde l’attend déjà dans le cloud.";
+    switch (x.cas) {
+      case "upnp": return { titre: "Ouvre " + b.ta + " à tes potes", sous: "Un réglage à activer, une seule fois.", essai: true,
+        corps: aRegler(b.upnp || BOX_INCONNUE.upnp, page, "ouvrir") + "<details><summary>" + icone("i-chevron") + "Ouvrir le port à la main</summary><dl><dt>Protocole</dt><dd>" + esc(x.proto)
+          + "</dd><dt>Port externe</dt><dd>" + esc(x.externe) + "</dd><dt>Port interne</dt><dd>" + esc(x.interne) + "</dd>" + (x.ip ? "<dt>Ce PC</dt><dd>" + esc(x.ip) + "</dd>" : "") + "</dl></details>" };
+      case "port": return { titre: "Libère le port " + x.externe, sous: "Ta box l’envoie déjà vers un autre appareil.", essai: true,
+        corps: aRegler(["Redirections de ports", "Retire celle du port " + x.externe], page, "ouvrir") };
+      case "ferme": return { titre: "Tes potes ne passent pas " + b.ta, sous: "Le port est ouvert, mais rien n’arrive jusqu’ici.", essai: true,
+        corps: aRegler(["Baisse le pare-feu de la box, ou coupe celui de ton antivirus"], page, "ouvrir") };
+      case "ip": return x.fai === "free"
+        ? { titre: "Demande ton adresse complète", sous: "Free partage ton adresse entre plusieurs abonnés. L’adresse complète est gratuite.", essai: true,
+            corps: aRegler(["Ma Freebox", "Demander une adresse IP fixe V4 full-stack"], x.page ? "Espace abonné" : null, "ouvrir") + note("Redémarre ensuite la Freebox.") }
+        : { titre: "Tes potes ne peuvent pas entrer", sous: "Ta box n’a pas d’adresse Internet à elle : ton opérateur la partage, ou une autre box est devant.", essai: true,
+            corps: note("Demande une adresse IPv4 dédiée à ton opérateur. " + laisse) };
+      case "vpn": return { titre: "Coupe ton VPN", sous: "Tes potes ne peuvent pas entrer à travers lui.", essai: true, pc: true, corps: "" };
+      case "parefeu": return { titre: "Windows bloque tes potes", sous: "Laisse-le ouvrir le passage, une seule fois sur ce PC.", essai: true, pc: true,
+        corps: aRegler(["Accord de Windows"], "Autoriser", "autoriser") };
+      case "ipv6": return { titre: "Certains potes ne pourront pas entrer", sous: "Ta connexion ne reçoit qu’en IPv6. La plupart des box l’ont, pas tous les téléphones ni le Wi-Fi de l’école.", ouvert: true, corps: "" };
+      default: return { titre: "Tes potes ne peuvent pas entrer", sous: "Cette connexion (4G, 5G ou réseau partagé) ne laisse entrer personne.", corps: note("Laisse un pote héberger : le monde l’attend déjà dans le cloud.") };
+    }
+  }
+  let boxAffichee = null, boxVue = null;   // boxVue : le dernier blocage, montré réglé avec le même logo
+  function afficherFenBox(e) {
+    const x = e.box && e.box.etat === "bloque" ? e.box : null, regle = !!(e.box && e.box.etat === "regle" && boxVue);
+    if (!x && !regle) { boxAffichee = boxVue = null; if (!$("fenBox").hidden) couche("fenBox", false); return; }
+    if (x) boxVue = x;
+    // Refait seulement s'il change : un clic ne tombe pas sur un bouton remplacé, et « à la main » reste déplié.
+    const jeu = (e.serveur && e.serveur.jeu) || "minecraft", cle = JSON.stringify([boxVue, regle, jeu]);
+    if (cle === boxAffichee) return;
+    boxAffichee = cle;
+    const b = BOX[boxVue.fai] || BOX_INCONNUE, v = vueBox(boxVue, b), logo = b.logo === undefined ? boxVue.fai : b.logo;
+    const passe = regle || v.ouvert, rond = (classe, contenu, marque) => '<span class="rond' + classe + '">' + contenu + (marque ? '<span class="marque">' + icone(marque) + "</span>" : "") + "</span>";
+    const pcBloque = v.pc && !passe;
+    const zone = $("fenBox").firstElementChild;
+    zone.innerHTML = '<div class="trajet"><div>' + rond(pcBloque ? " mal" : " bon", '<img src="box/windows.svg" alt="">', pcBloque ? "i-croix" : "i-check") + 'Ton PC</div><span class="trait' + (pcBloque ? " coupe" : "") + '"></span><div>'
+      + rond((logo ? " blanc" : "") + (b.plein ? " plein" : "") + (passe ? " bon" : pcBloque ? "" : " mal"), logo ? '<img src="box/' + logo + '.svg" alt="">' : icone("i-box"), passe ? "i-check" : pcBloque ? null : "i-croix") + esc(b.nom)
+      + '</div><span class="trait' + (passe ? "" : " coupe") + '"></span><div>' + rond(passe ? " bon" : "", '<img src="jeux/' + jeu + '.png" alt="">', passe ? "i-check" : null) + "Tes potes</div></div>"
+      + '<h3 id="boxTitre">' + esc(regle ? "C’est réglé" : v.titre) + '</h3><p class="sous-titre">' + esc(regle ? "Tes potes peuvent entrer." : v.sous) + "</p>"
+      + (regle ? "" : v.corps)
+      + (regle ? '<p class="attente-box ok">' + icone("i-check") + "<span>Le serveur démarre…</span></p>"
+        : v.essai && !x.fini ? '<p class="attente-box">' + icone("i-spin", "spin") + "<span>Cloudex le voit dès que c’est réglé, puis lance le serveur.</span></p>" : "")
+      + (regle ? "" : '<div class="row"><button class="bouton" data-box="annuler">Annuler</button><button class="bouton' + (v.ouvert ? " principal" : "") + '" data-box="passer">' + (v.ouvert ? "Héberger" : "Jouer seul") + "</button></div>");
+    if (boxVue.reglage) charger(zone.querySelector('[data-box="autoriser"]'), true);
+    if ($("fenBox").hidden) { couche("fenDirect", false); couche("fenBox", true); }
+    zone.focus();
+  }
+  $("fenBox").addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-box]");
+    if (!b) return;
+    if (b.dataset.box === "autoriser") { charger(b, true); envoyer({ action: "directParefeu" }); }
+    else envoyer({ action: { ouvrir: "boxOuvrir", annuler: "boxAnnuler", passer: "boxPasser" }[b.dataset.box] });
+  });
 
   // Adresse bloquée pendant que ce PC héberge : le serveur tourne mais personne d'autre n'entre
   // (nouss, 20/12/2026 : « En ligne » faisait croire que tout allait bien). Fenêtre au milieu de
@@ -1943,7 +2290,7 @@
     // le permet. Il faut que Windows laisse entrer Minecraft : « Autoriser » (fenêtre d'accord de Windows).
     // Choix A de nouss (16/12/2026) : un bandeau seulement quand il faut agir, rien quand ça marche.
     const d = e.direct;
-    if (d && d.etat === "parefeu")
+    if (d && d.etat === "parefeu" && !(e.serveur && e.serveur.sansVps))
       liste.push(bandeau("info", "<b>Moins de délai pour tes potes :</b> ils peuvent arriver sur ton PC sans détour. Windows doit d’abord laisser entrer " + (e.serveur && e.serveur.jeu === "palworld" ? "Palworld" : "Minecraft") + ".",
         [{ texte: "Autoriser", style: "vert", enCours: !!d.reglage, action: (b) => { charger(b, true); envoyer({ action: "directParefeu" }); } }]));
     // Qui peut entrer : chaque demande, avec la tête du joueur (les trois plus récentes, le reste dans le texte).
@@ -1979,7 +2326,7 @@
     }
     // Ceux qui ont essayé de rejoindre le serveur éteint (le relais l'a dit au cloud).
     if (e.envies && e.envies.length && e.mode === "libre" && !e.relais && !e.reserve) {
-      const noms = e.envies.map((x) => "<b>" + esc(x.pseudo) + "</b>");
+      const noms = e.envies.map((x) => "<b>" + esc(sansPoint(x.pseudo)) + "</b>");
       const qui = noms.length > 1 ? noms.slice(0, -1).join(", ") + " et " + noms[noms.length - 1] : noms[0];
       const min = e.envies[0].minutes;
       const quand = min < 1 ? "à l’instant" : "il y a " + min + " min";
@@ -2343,7 +2690,7 @@
   $("formPhrase").addEventListener("submit", (ev) => {
     ev.preventDefault();
     const p = $("champPhrase").value.trim();
-    if (p.split(/[^\p{L}]+/u).filter(Boolean).length !== 4) { $("aidePhrase").textContent = "Il faut les 4 mots de ta phrase."; $("aidePhrase").className = "aide err"; return; }
+    if (sansInstallation(p).split(/[^\p{L}]+/u).filter(Boolean).length !== 4) { $("aidePhrase").textContent = "Il faut les 4 mots de ta phrase."; $("aidePhrase").className = "aide err"; return; }
     $("aidePhrase").textContent = "";
     $("btnUtiliserPhrase").classList.add("charge"); $("btnUtiliserPhrase").disabled = true;
     envoyer({ action: "compteUtiliser", texte: p });
@@ -2625,17 +2972,17 @@
   // inerte (ni Tab ni Entrée n'y arrivent), et le focus revient d'où il était parti à la fermeture.
   const retours = {};   // couche → ce qui avait le focus à son ouverture
   function majCouches() {
-    const fenetre = !$("modal").hidden || !$("creation").hidden || !$("fenAdresse").hidden;
+    const fenetre = !$("modal").hidden || !$("creation").hidden || !$("fenAdresse").hidden || !$("fenBox").hidden || !$("ajout").hidden;
     $("feuille").inert = fenetre;
     $("cadre").inert = $("accueil").inert = fenetre || !$("feuille").hidden;
   }
   function couche(id, ouverte) {
     const el = $(id), etait = !el.hidden;
     if (ouverte && !etait) {
-      // « Créer un serveur » s'ouvre depuis la fenêtre « Ajouter un serveur », qui se ferme
+      // La création s'ouvre depuis la fenêtre « Ajouter un serveur », qui se ferme
       // aussitôt : on reviendra là d'où celle-ci était partie.
       const actif = document.activeElement;
-      retours[id] = id === "creation" && actif && actif.closest("#modal") ? retours.modal : actif;
+      retours[id] = id === "creation" && actif && actif.closest("#ajout") ? retours.ajout : actif;
     }
     el.hidden = !ouverte;
     majCouches();
@@ -2756,12 +3103,19 @@
 
   // Un lien cloudex:// propose un serveur avec son code : rien ne s'ajoute sans un oui.
   function modalLienServeur(m) {
+    if (m.refus) { ouvrirModal({ titre: "Impossible d’ouvrir ce serveur", texte: m.refus, boutons: [{ texte: "D’accord", action: () => {} }] }); return; }
     ouvrirModal({ titre: "Ajouter « " + m.nom + " » ?",
       texte: "Un lien te propose ce serveur. Ajoute-le seulement s’il vient de quelqu’un que tu connais.",
       boutons: [
         { texte: "Non merci", action: () => envoyer({ action: "lienServeur", ok: false }) },
         { texte: "Ajouter", style: "vert", action: () => envoyer({ action: "lienServeur", ok: true }) }
       ], garde: true });
+  }
+
+  // Le cloud d'une installation est en retard sur l'appli, et la connexion à Cloudflare a expiré.
+  function modalCloudEnRetard(m) {
+    ouvrirModal({ titre: "Mettre ton cloud à jour ?", texte: m.refus || "Une nouvelle version est prête. Reconnecte-toi à Cloudflare pour l’installer.",
+      boutons: [{ texte: "Plus tard", action: () => {} }, { texte: "Se reconnecter", style: "vert", action: () => envoyer({ action: "majCloud" }) }] });
   }
 
   function modalPseudo(m) {
@@ -2792,6 +3146,7 @@
     ["lancement", "Premier lancement (création du monde)"],
     ["enregistrement", "Enregistrement dans le cloud"]
   ];
+  let infosMondes = null;  // mondes de ce PC (dernière recherche)
   let infosCrea = null;    // versions, adresses déjà prises, serveurs avec tunnel (envoyés par l'appli)
   let idModifie = false;   // adresse tapée à la main : elle ne suit plus le nom
   let crea = null;         // création lancée : étape, texte, progression, lien playit, fin ou erreur
@@ -2802,10 +3157,19 @@
   const slug = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
     .replace(/[^a-z0-9]+/g, "-").replace(/^-+/, "").slice(0, 32).replace(/-+$/, "");
 
-  function ouvrirCreation() {
+  // m : monde de ce PC à importer (rien : serveur neuf).
+  function ouvrirCreation(m) {
     if (crea && !crea.fin && !crea.erreur) { couche("creation", true); return; }
     // Après un échec ou une annulation, le formulaire garde ce qui avait été choisi.
-    if (formulaireNeuf || (crea && crea.fin)) reinitialiserCrea();
+    if (formulaireNeuf || m || mondeImporte || (crea && crea.fin)) reinitialiserCrea();
+    if (m) {
+      mondeImporte = m;
+      document.querySelector('input[name="creaJeu"][value="' + m.jeu + '"]').checked = true;
+      $("creaNom").value = (m.nom || "").slice(0, 40);
+      $("creaId").value = slug(m.nom);
+      $("mondeImporte").replaceChildren(...carteMonde(m, detailMonde(m)));
+      majJeu();
+    }
     montrerFormulaire("");
     couche("creation", true);
     $("creaNom").focus();
@@ -2822,6 +3186,7 @@
     creaMonstres: true, creaNether: true, creaPhantoms: true, creaCommandes: false, creaVol: false
   };
   function reinitialiserCrea() {
+    mondeImporte = null;
     for (const [id, v] of Object.entries(DEFAUTS)) {
       if (typeof v === "boolean") $(id).checked = v;
       else $(id).value = v;
@@ -2846,44 +3211,88 @@
     for (const l of document.querySelectorAll(".choix-jeu label")) l.classList.toggle("actif", l.querySelector("input").checked);
     $("creaNom").placeholder = sotf ? "La forêt" : pal ? "Palworld" : "Survie 2";
     $("creaId").placeholder = sotf ? "foret" : pal ? "palworld" : "survie2";
-    $("creaValider").textContent = pal ? "Créer le monde" : "Créer le serveur";
-    majMondes();
+    $("creaValider").textContent = mondeImporte ? "Importer" : pal ? "Créer le monde" : "Créer le serveur";
+    $("creaForm").classList.toggle("importe", !!mondeImporte);
+    $("mondeImporte").hidden = $("noteImporte").hidden = !mondeImporte;
   }
 
-  // Palworld : mondes trouvés sur ce PC (serveur dédié de l'appli, parties du jeu) et « Autre
-  // dossier… ». Une partie en coop est convertie (coop.js) : il lui faut le compte Steam de son hôte.
-  let mondeChoisi = "", mondesAutres = [];
-  const importable = (m) => !m.coop || !!m.steam;
-  const octets = (n) => n >= 1048576 ? (n / 1048576).toFixed(1).replace(".", ",") + " Mo" : Math.max(1, Math.round(n / 1024)) + " Ko";
-  function majMondes() {
-    const zone = $("creaMondes");
-    if (!zone) return;
-    const trouves = mondesAutres.concat((infosCrea && infosCrea.mondesPalworld) || []);
-    const vus = new Set(), mondes = trouves.filter((m) => !vus.has(m.chemin) && vus.add(m.chemin));
-    if (mondeChoisi && !mondes.some((m) => m.chemin === mondeChoisi && importable(m))) mondeChoisi = "";
-    const cle = JSON.stringify([mondes, mondeChoisi, !!infosCrea]);
-    if (zone.dataset.cle === cle) return;
+  // Monde de ce PC à importer (fenêtre du +), ou null : serveur neuf. Il apporte son jeu, son nom, sa
+  // version, son mode et ses règles ; le formulaire ne demande que le nom, l'adresse et la version.
+  let mondeImporte = null;
+  const octets = (n) => n >= 1073741824 ? (n / 1073741824).toFixed(1).replace(".", ",") + " Go" : n >= 1048576 ? (n / 1048576).toFixed(1).replace(".", ",") + " Mo" : Math.max(1, Math.round(n / 1024)) + " Ko";
+  const nomMonde = (m) => m.nom || (m.coop ? "Partie en coop" : "Monde Palworld");
+  // Pourquoi un monde ne s'importe pas (null : il s'importe). Une partie Palworld en coop est convertie
+  // (coop.js) : il lui faut le compte Steam de son hôte.
+  const refusMonde = (m) => m.refus || (m.coop && !m.steam ? "Choisis-la dans son dossier d’origine, SaveGames\\<compte Steam>" : null);
+  const detailMonde = (m) => (m.jeu === "palworld" ? (m.coop && m.nom ? "Partie en coop · " : "") + (m.joueurs ? m.joueurs + " joueur" + (m.joueurs > 1 ? "s" : "") : "aucun joueur") : "Minecraft " + m.version)
+    + " · " + octets(m.taille) + " · " + quand(m.date).replace(/ à .*/, "");
+  function carteMonde(m, texte) {
+    const d = document.createElement("div");
+    d.append(elt("span", "", nomMonde(m)), elt("small", "", texte));
+    d.firstChild.title = m.chemin;
+    const img = logoJeu(m.jeu);
+    img.className = "logo-monde";
+    return [img, d];
+  }
+  function comparerVersions(a, b) {
+    const x = a.split(".").map(Number), y = b.split(".").map(Number);
+    for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+    return 0;
+  }
+
+  // Le bouton + : un code ou la phrase de compte, les mondes de ce PC (admin) et un serveur neuf.
+  let mondesAutres = [];
+  function ouvrirAjout() {
+    if (crea && !crea.fin && !crea.erreur) { couche("creation", true); return; }
+    $("champAjout").value = "";
+    aideAjout("", false);
+    aideMondes("");
+    $("ajoutMondes").hidden = $("btnNeuf").hidden = !etat.admin;
+    if (etat.admin) { afficherMondes(); envoyer({ action: "infosCreation" }); }
+    couche("ajout", true);
+    $("champAjout").focus();
+  }
+  function aideAjout(texte, erreur) {
+    $("aideAjout").textContent = texte;
+    $("aideAjout").className = erreur ? "aide err" : "aide";
+  }
+  const aideMondes = (texte) => { $("aideMondes").textContent = texte ? majuscule(texte) + "." : ""; };
+  // Un monde choisi à la main que la recherche trouve aussi : sa version la plus fraîche (« deja »).
+  function recevoirMondes(mondes) {
+    infosMondes = mondes;
+    mondesAutres = mondesAutres.filter((x) => !mondes.some((m) => m.chemin === x.chemin));
+    afficherMondes();
+  }
+  function afficherMondes() {
+    const zone = $("listeMondes"), vus = new Set();
+    // Pas encore cherchés : trois lignes d'attente, à la taille des vraies.
+    if (!infosMondes) {
+      zone.innerHTML = '<li><span class="attente"></span></li>'.repeat(3);
+      return;
+    }
+    const mondes = mondesAutres.concat(infosMondes).filter((m) => !vus.has(m.chemin) && vus.add(m.chemin));
+    const cle = JSON.stringify([mondes, etat.peutChanger]);
+    if (zone.dataset.cle === cle && zone.children.length) return;
     zone.dataset.cle = cle;
     zone.textContent = "";
-    const ligne = (valeur, titre, quand, detail, bloque) => {
-      const l = document.createElement("label");
-      l.className = (valeur === mondeChoisi ? "actif" : "") + (bloque ? " bloque" : "");
-      const r = document.createElement("input");
-      r.type = "radio"; r.name = "creaMonde"; r.value = valeur; r.checked = valeur === mondeChoisi; r.disabled = !!bloque;
-      r.addEventListener("change", () => { mondeChoisi = valeur; majMondes(); verifierCrea(); });
-      l.append(r, elt("b", "", titre), elt("span", "quand", quand || ""), elt("small", "", detail));
-      zone.append(l);
-    };
-    ligne("", "Nouveau monde", "", "Créé au premier lancement du serveur dédié");
+    if (!mondes.length) zone.append(elt("li", "vide", "Aucun monde Minecraft ni Palworld trouvé."));
     for (const m of mondes) {
-      const id = m.monde ? m.monde.slice(0, 8) + "…" : "sans identifiant";
-      const qui = m.joueurs ? m.joueurs + " joueur" + (m.joueurs > 1 ? "s" : "") : "aucun joueur";
-      ligne(m.chemin, "Monde " + id + " · " + qui, majuscule(quand(m.date)),
-        !m.coop ? m.chemin + " · " + octets(m.taille)
-          : m.steam ? "Partie en coop · " + octets(m.taille) + " · chacun garde son personnage, l’hôte aussi"
-          : "Partie en coop : choisis-la dans son dossier d’origine, SaveGames\\<compte Steam>", !importable(m));
+      const li = document.createElement("li"), refus = refusMonde(m);
+      li.append(...carteMonde(m, m.deja ? "Déjà ton serveur « " + m.deja.nom + " »" : refus || detailMonde(m)));
+      if (m.deja || !refus) {
+        const b = elt("button", "bouton petit", m.deja ? "Ouvrir" : "Importer");
+        b.type = "button";
+        b.setAttribute("aria-label", (m.deja ? "Ouvrir " + m.deja.nom : "Importer " + nomMonde(m)));
+        b.disabled = !!m.deja && !etat.peutChanger;
+        b.addEventListener("click", () => {
+          if (m.deja) envoyer({ action: "ouvrirServeur", id: m.deja.id });
+          else ouvrirCreation(m);
+          couche("ajout", false);
+        });
+        li.append(b);
+      }
+      zone.append(li);
     }
-    if (!infosCrea) zone.append(elt("p", "note", "Recherche des mondes de ce PC…"));
   }
 
   // Hardcore impose la difficulté « difficile » ; la liste des joueurs autorisés ne sert qu'avec la liste blanche.
@@ -2937,29 +3346,34 @@
   function montrerFormulaire(message) {
     crea = null;
     suiviAffiche = null;
-    $("creaTitre").textContent = "Créer un serveur";
+    $("creaTitre").textContent = mondeImporte ? "Importer un monde" : "Créer un serveur";
     $("creaForm").hidden = false;
     $("creaSuivi").hidden = true;
     infosCrea = null;
     majVersions();
+    afficherDomaine();
     envoyer({ action: "infosCreation" });
     if (message) { $("creaAide").textContent = message; $("creaAide").className = "aide"; }
   }
 
   function fermerCreation() {
     if (crea && !crea.fin && !crea.erreur) return;   // pendant la création : bouton Annuler
+    lacherDomaine(false);
     couche("creation", false);
     if (crea && crea.erreur) crea = null;
   }
 
   function majVersions() {
     const sel = $("creaVersion");
-    const versions = (infosCrea && infosCrea.versions) || [];
+    // Un monde ne revient pas à une version plus ancienne : la sienne d'abord, puis les suivantes.
+    const importe = mondeImporte && mondeImporte.jeu === "minecraft" ? mondeImporte.version : null;
+    const versions = ((infosCrea && infosCrea.versions) || []).filter((v) => !importe || comparerVersions(v, importe) >= 0);
     const avant = sel.value;
     sel.textContent = "";
     if (!versions.length) sel.append(new Option(infosCrea ? "Aucune version trouvée" : "Chargement…", ""));
     for (const v of versions) sel.append(new Option(v === versions[0] ? v + " (la plus récente)" : v, v));
     if (versions.includes(avant)) sel.value = avant;
+    else if (importe && versions.length) sel.value = versions[versions.length - 1];
     sel.disabled = !versions.length;
     verifierCrea();
   }
@@ -2970,12 +3384,9 @@
   // tient le DNS peuvent bouger (pas Survie Lagon).
   function majReprise(tunnel) {
     const i = infosCrea;
-    // Un emplacement libre du relais (VPS) passe avant tout : ni playit.gg ni adresse à reprendre.
+    // Un port libre passe avant tout, ni playit.gg ni adresse à reprendre : rien à choisir, donc rien à dire.
     if (tunnel && i && !i.erreur && i.relais > 0) {
-      $("blocReprise").hidden = false;
-      $("blocReprise").classList.add("libre");
-      $("champDe").hidden = true;
-      $("repriseTexte").textContent = "Il prend un emplacement du relais : rien à valider sur playit.gg (" + i.relais + " libre" + (i.relais > 1 ? "s" : "") + ").";
+      $("blocReprise").hidden = true;
       return { plein: false, relais: true };
     }
     const libres = (tunnel && i && !i.erreur && i.libres) || [];
@@ -3027,17 +3438,22 @@
     else if (id.length < 2 || !ID_VALIDE.test(id)) erreur = (sotf ? "Identifiant" : "Adresse") + " : 2 à 32 lettres minuscules, chiffres ou tirets (pas de tiret au début ni à la fin).";
     else if (RESERVES.includes(id)) erreur = "« " + id + " » est réservé : choisis " + (sotf ? "un autre identifiant." : "une autre adresse.");
     else if (infosCrea && (infosCrea.ids || []).includes(id)) erreur = "Un serveur a déjà " + champ + " « " + id + " ».";
-    else if (pal && infosCrea && infosCrea.relais === 0) erreur = "Plus aucun emplacement libre sur le relais : un monde Palworld en a besoin.";
+    else if (pal && infosCrea && infosCrea.relais === 0) erreur = "Plus aucune adresse libre : un monde Palworld en a besoin.";
+    else if (mondeImporte && !pal && infosCrea && !$("creaVersion").value) erreur = "Paper n’existe pas encore pour Minecraft " + mondeImporte.version + " : réessaie plus tard.";
     else if (!sotf && !pal) erreur = erreurReglages();
     if (erreur === null && reprise.plein && !reprise.choix)
       erreur = reprise.cessibles ? "Choisis le serveur dont l’adresse passe à celui-ci, ou décoche « Joignable par internet »."
         : "Aucune adresse ne peut changer de serveur : décoche « Joignable par internet », ou passe à playit Premium (serveurs.ps1 -MaxAdresses).";
+    // Domaine pas encore choisi, ou en route : la suite se passe sous l'adresse, sans message en double.
+    if (erreur === null && tunnel && choixDomaine() && !domainePret()) erreur = domaine.infos && !domaine.voulu && !domaine.form ? "Choisis un domaine au bout de l’adresse." : "";
     if (!tunnel && !sotf && !pal)
       attention = "Sans tunnel, on ne le rejoint que depuis le PC qui l’héberge (localhost). L’adresse sert juste d’identifiant.";
     const aide = $("creaAide");
     aide.textContent = erreur || attention || "";
     aide.className = "aide" + (erreur ? " err" : attention && tunnel ? " attention" : "");
-    $("creaDomaine").hidden = !tunnel;
+    $("creaDomaine").hidden = !tunnel || choixDomaine();
+    $("btnDomaine").hidden = !tunnel || !choixDomaine();
+    $("suiteDomaine").hidden = $("btnDomaine").hidden || !$("suiteDomaine").children.length;
     $("creaValider").disabled = erreur !== null || !infosCrea || (!sotf && !pal && !$("creaVersion").value);
     return erreur;
   }
@@ -3048,8 +3464,8 @@
     let message;
     if (jeuCrea() === "palworld") {
       // Toujours sur le relais : le serveur dédié s'installe, le monde est copié (ou créé), puis enregistré.
-      message = { action: "creer", jeu: "palworld", nom: $("creaNom").value.trim(), id: $("creaId").value.trim(), source: mondeChoisi || null };
-      crea = { jeu: "palworld", nom: message.nom, importe: !!mondeChoisi, relais: true, tunnel: true, etape: "verif", texte: "", fait: 0, total: 0 };
+      message = { action: "creer", jeu: "palworld", nom: $("creaNom").value.trim(), id: $("creaId").value.trim(), source: mondeImporte ? mondeImporte.chemin : null };
+      crea = { jeu: "palworld", nom: message.nom, importe: !!mondeImporte, relais: true, tunnel: true, etape: "verif", texte: "", fait: 0, total: 0 };
     } else if (jeuCrea() === "sotf") {
       // Rien qu'un enregistrement auprès du cloud : la partie arrive au premier hébergement.
       message = { action: "creer", jeu: "sotf", nom: $("creaNom").value.trim(), id: $("creaId").value.trim() };
@@ -3061,14 +3477,276 @@
       c.libre = !!reprise.libre;
       c.de = reprise.plein ? $("creaDe").value || null : null;
       const donneur = c.de && (infosCrea.adresses || []).find((a) => a.id === c.de);
-      crea = { tunnel: c.tunnel, de: donneur ? donneur.nom : null, libre: c.libre, relais: c.relais, nom: c.nom, etape: "verif", texte: "", fait: 0, total: 0 };
-      message = Object.assign({ action: "creer", reglages: reglagesCrea() }, c);
+      crea = { tunnel: c.tunnel, de: donneur ? donneur.nom : null, libre: c.libre, relais: c.relais, nom: c.nom, importe: !!mondeImporte, etape: "verif", texte: "", fait: 0, total: 0 };
+      message = Object.assign({ action: "creer", reglages: reglagesCrea(), source: mondeImporte ? mondeImporte.chemin : null }, c);
     }
     $("creaTitre").textContent = "Création de « " + crea.nom + " »";
+    if (choixDomaine() && crea.tunnel) message.domaine = domainePret();
     $("creaForm").hidden = true;
     $("creaSuivi").hidden = false;
     afficherSuivi();
     envoyer(message);
+  }
+
+  // ---------- domaine de l'adresse (installation guidée, Adresses.cs) ----------
+  // infos : { domaines: [{ nom, chez, zone, pret }], reconnecter, attenteDesec } ; prefere : le dernier choisi ;
+  // voulu : demande en route ({ message, chez, nom }) ; attend : « travail », « navigateur » ou « mail » ;
+  // form : compte deSEC à créer (« neuf ») ou déjà là (« compte »).
+  const domaine = { infos: null, prefere: null, voulu: null, attend: null, erreur: null, form: null, captcha: null, achat: false };
+  const choixDomaine = () => !!(etat.nuage && etat.nuage.guidee);
+  // Le domaine que prendra le serveur, ou null : celui qu'on vient de choisir, sinon le premier prêt.
+  function domainePret() {
+    if (domaine.voulu || domaine.form || !domaine.infos) return null;
+    const prets = domaine.infos.domaines.filter((d) => d.pret).map((d) => d.nom);
+    return prets.includes(domaine.prefere) ? domaine.prefere : prets[0] || null;
+  }
+  const nouveauBouton = (classe, texte, action) => {
+    const b = elt("button", classe, texte);
+    b.type = "button";
+    b.addEventListener("click", action);
+    return b;
+  };
+
+  // Demande à l'appli ; elle répond par « attend », puis « pret » ou « erreur ».
+  function demanderDomaine(chez, nom, message) {
+    Object.assign(domaine, { voulu: { message, chez, nom }, attend: "travail", erreur: null });
+    envoyer(Object.assign({ action: "domaine" }, message));
+    afficherDomaine();
+  }
+  // Abandonne ce qui est en route. oublier : le mail de deSEC n'est plus attendu non plus.
+  function lacherDomaine(oublier) {
+    if (domaine.voulu || domaine.attend) envoyer({ action: "domaine", faire: "arreter", oublier });
+    if (oublier && domaine.infos) domaine.infos.attenteDesec = null;
+    Object.assign(domaine, { voulu: null, attend: null, erreur: null, form: null, captcha: null });
+    afficherDomaine();
+  }
+  function choisirDomaine(d) {
+    if (d.pret) { lacherDomaine(false); domaine.prefere = d.nom; afficherDomaine(); }
+    else if (d.chez === "desec") ouvrirDesec("compte");
+    else if (!d.zone) reconnecterCloudflare();
+    else { lacherDomaine(false); demanderDomaine("cloudflare", d.nom, { faire: "cloudflare", nom: d.nom, zone: d.zone }); }
+  }
+  function reconnecterCloudflare() {
+    lacherDomaine(false);
+    demanderDomaine("cloudflare", null, { faire: "reconnecter" });
+  }
+
+  function recevoirDomaine(m) {
+    if (m.infos) {
+      domaine.infos = m.infos;
+      if (!domaine.voulu) domaine.erreur = null;
+    } else if ("captcha" in m) domaine.captcha = m.captcha;
+    else if ("attend" in m) {
+      if (!domaine.voulu && m.attend !== "mail") return;   // annulé entre-temps
+      domaine.attend = m.attend;
+      if (m.attend === "mail") {
+        domaine.form = null;
+        const v = domaine.voulu && domaine.voulu.message;
+        if (domaine.infos && v && v.mail) domaine.infos.attenteDesec = { nom: v.nom, mail: v.mail };
+      }
+    } else if ("pret" in m) {
+      // Mail cliqué longtemps après : le domaine s'ajoute sans remplacer celui qui était affiché.
+      if (m.pret && (domaine.voulu || !domainePret())) domaine.prefere = m.pret;
+      if (m.pret && domaine.infos) {
+        const d = domaine.infos.domaines.find((x) => x.nom === m.pret);
+        if (d) d.pret = true;
+        else domaine.infos.domaines.push({ nom: m.pret, chez: "desec", zone: null, pret: true });
+        if (domaine.infos.attenteDesec) domaine.infos.attenteDesec = null;
+      }
+      Object.assign(domaine, { voulu: null, attend: null, erreur: null, form: null, captcha: null });
+    } else if ("erreur" in m) {
+      const mail = domaine.attend === "mail", captcha = domaine.form === "neuf" && !domaine.voulu;
+      if (!mail && !domaine.form && !domaine.voulu && domaine.infos) return;   // menu pas rafraîchi : l'ancien reste bon
+      domaine.attend = null;
+      domaine.erreur = majuscule(m.erreur).replace(/\.?$/, ".");
+      if (mail) {
+        if (domaine.infos) domaine.infos.attenteDesec = null;
+        ouvrirDesec("neuf", domaine.erreur);
+      }
+      else if (domaine.form) {
+        domaine.voulu = null;
+        if (captcha) domaine.captcha = false;                 // pas d'image : un lien pour la redemander
+        else if (domaine.form === "neuf") demanderCaptcha();   // l'image ne sert qu'une fois
+      }
+    }
+    afficherDomaine();
+  }
+
+  function demanderCaptcha() {
+    domaine.captcha = null;
+    envoyer({ action: "domaine", faire: "captcha" });
+  }
+  // Un mail attendu, lâché pour un autre domaine : on reprend l'attente au lieu de refaire la demande.
+  function reprendreDesec() {
+    const a = domaine.infos.attenteDesec;
+    if (domaine.attend === "mail") return;
+    if (!a) { ouvrirDesec("neuf"); return; }
+    lacherDomaine(false);
+    demanderDomaine("desec", a.nom + ".dedyn.io", { faire: "attendre", mail: a.mail, nom: a.nom });
+  }
+  function ouvrirDesec(form, erreur) {
+    lacherDomaine(false);
+    domaine.form = form;
+    domaine.erreur = erreur || null;
+    if (form === "neuf") demanderCaptcha();
+    afficherDomaine();
+    const vide = [...$("suiteDomaine").querySelectorAll("input")].find((c) => !c.value);
+    if (vide) vide.focus();
+  }
+
+  function afficherDomaine() {
+    if (!choixDomaine()) return;
+    $("creaForm").classList.add("domaines");
+    const b = $("btnDomaine"), nom = domainePret() || (domaine.voulu && domaine.voulu.nom);
+    b.disabled = !domaine.infos;
+    b.classList.toggle("vide", !!domaine.infos && !nom);
+    b.innerHTML = domaine.infos ? "<span>" + (nom ? "." + esc(nom) : "Choisir un domaine") + "</span>" + icone("i-chevron", "chevron")
+      : domaine.erreur ? "" : icone("i-spin", "spin");
+    b.setAttribute("aria-label", nom ? "Domaine : " + nom : "Choisir un domaine");
+    afficherSuiteDomaine();
+    verifierCrea();
+  }
+
+  // Sous l'adresse : le compte deSEC, ce qu'on attend, ou ce qui a raté.
+  function afficherSuiteDomaine() {
+    const zone = $("suiteDomaine");
+    const cle = domaine.form ? "form " + domaine.form : domaine.attend ? "attend " + domaine.attend : domaine.erreur ? "erreur " + domaine.erreur : "";
+    if (!domaine.form || zone.dataset.cle !== cle) {
+      zone.replaceChildren(...(domaine.form ? [formDesec()] : domaine.attend ? [attenteDomaine()] : domaine.erreur ? [erreurDomaine()] : []));
+      zone.dataset.cle = cle;
+      if (cle) requestAnimationFrame(() => zone.scrollIntoView({ block: "nearest" }));   // fenêtre basse
+    }
+    if (domaine.form) majFormDesec();
+  }
+  function attenteDomaine() {
+    const d = elt("div", "attente-domaine"), liens = elt("div", "liens"), a = domaine.infos && domaine.infos.attenteDesec;
+    const v = domaine.voulu || {}, mail = v.message && v.message.mail || a && a.mail;
+    d.setAttribute("role", "status");
+    d.innerHTML = icone("i-spin", "spin");
+    if (domaine.attend === "mail") {
+      d.append(elt("p", "", "Clique sur le lien reçu par mail"),
+        elt("p", "note", "deSEC vient d’écrire" + (mail ? " à " + mail : "") + ". Regarde aussi dans les indésirables. Cloudex continue tout seul dès que c’est fait."));
+      // deSEC ne dit rien, et n'écrit pas, quand ce mail a déjà un compte.
+      liens.append(nouveauBouton("lien", "J’ai déjà un compte", () => { lacherDomaine(true); ouvrirDesec("compte"); }), nouveauBouton("lien", "Annuler", () => lacherDomaine(true)));
+    } else if (domaine.attend === "navigateur") {
+      d.append(elt("p", "", "Donne ton accord sur la page de Cloudflare"),
+        elt("p", "note", v.nom ? "Cloudex pourra écrire les adresses de tes serveurs sur " + v.nom + "." : "Elle vient de s’ouvrir dans ton navigateur."));
+      liens.append(nouveauBouton("lien", "Rouvrir la page", () => envoyer({ action: "domaine", faire: "page" })), nouveauBouton("lien", "Annuler", () => lacherDomaine(false)));
+    } else {
+      d.append(elt("p", "", v.nom ? "Cloudex relie " + v.nom + "…" : "Connexion à Cloudflare…"));
+      liens.append(nouveauBouton("lien", "Annuler", () => lacherDomaine(false)));
+    }
+    d.append(liens);
+    return d;
+  }
+  function erreurDomaine() {
+    const d = elt("div", "form-desec"), liens = elt("div", "liens"), v = domaine.voulu;
+    liens.append(nouveauBouton("lien", "Réessayer", () => {
+      if (v) demanderDomaine(v.chez, v.nom, v.message);
+      else { domaine.erreur = null; envoyer({ action: "domaine", faire: "infos" }); afficherDomaine(); }
+    }));
+    if (v) liens.append(nouveauBouton("lien", "Annuler", () => lacherDomaine(false)));
+    d.append(elt("p", "aide err", domaine.erreur), liens);
+    return d;
+  }
+
+  function formDesec() {
+    const d = elt("div", "form-desec"), neuf = domaine.form === "neuf";
+    const champ = (id, libelle, type, valeur, max) => {
+      const l = elt("label", "champ-form", libelle), c = elt("input", "champ");
+      Object.assign(c, { id, type, value: valeur || "", maxLength: max, spellcheck: false });
+      l.append(c);
+      return l;
+    };
+    const titre = elt("h5", "", "Adresse gratuite deSEC");
+    titre.insertAdjacentHTML("afterbegin", icone("l-desec"));
+    const avant = domaine.infos && domaine.infos.domaines.find((x) => x.chez === "desec");
+    const nom = champ("desecNom", "Ton adresse", "text", avant ? avant.nom.replace(/\.dedyn\.io$/, "") : slug(etat.pseudo), 63);
+    const suffixe = elt("span", "suffixe");
+    suffixe.append(nom.querySelector("input"), elt("span", "", ".dedyn.io"));
+    nom.append(suffixe);
+    // « text » et pas « email » : le navigateur ne doit pas bloquer « Créer le serveur » à cause de lui.
+    const mail = champ("desecMail", "Ton adresse mail", "text", "", 254), grille = elt("div", "grille");
+    mail.querySelector("input").inputMode = "email";
+    grille.append(nom, mail);
+    d.append(titre, grille);
+    if (neuf) {
+      const c = elt("div", "captcha"), lettres = elt("input", "champ");
+      Object.assign(lettres, { id: "desecLettres", maxLength: 12, spellcheck: false, placeholder: "Recopie les caractères" });
+      lettres.setAttribute("aria-label", "Caractères de l’image");
+      c.append(Object.assign(elt("span", "image"), { id: "desecImage" }), lettres);
+      d.append(c);
+    } else grille.append(champ("desecPasse", "Mot de passe deSEC", "password", "", 200));
+    d.append(Object.assign(elt("p", "aide err"), { id: "desecErreur" }));
+    const liens = elt("div", "liens"), row = elt("div", "row"), ouvrir = (faire) => () => envoyer({ action: "domaine", faire });
+    liens.append(neuf ? nouveauBouton("lien", "J’ai déjà un compte", () => ouvrirDesec("compte")) : nouveauBouton("lien", "Créer un compte", () => ouvrirDesec("neuf")),
+      neuf ? nouveauBouton("lien", "Conditions de deSEC", ouvrir("conditions")) : nouveauBouton("lien", "Mot de passe oublié", ouvrir("motdepasse")));
+    const go = nouveauBouton("bouton petit principal", neuf ? "Créer l’adresse" : "Se connecter", envoyerDesec);
+    go.id = "desecGo";
+    go.insertAdjacentHTML("beforeend", icone("i-spin", "spin"));
+    row.append(liens, nouveauBouton("bouton petit", "Annuler", () => lacherDomaine(false)), go);
+    d.append(row);
+    // Entrée valide cette partie, pas la création du serveur.
+    d.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && ev.target.tagName === "INPUT") { ev.preventDefault(); envoyerDesec(); } });
+    return d;
+  }
+  function majFormDesec() {
+    charger($("desecGo"), !!domaine.voulu);
+    $("desecErreur").textContent = domaine.erreur || "";
+    const image = $("desecImage"), c = domaine.captcha;
+    if (!image || image.dataset.id === String(c && c.id)) return;
+    image.dataset.id = String(c && c.id);
+    $("desecLettres").value = "";
+    if (c) image.replaceChildren(Object.assign(new Image(), { src: "data:image/png;base64," + c.image, alt: "Caractères à recopier" }));
+    else if (c === false) image.replaceChildren(nouveauBouton("lien", "Réessayer", () => { domaine.erreur = null; demanderCaptcha(); afficherDomaine(); }));
+    else image.innerHTML = icone("i-spin", "spin");
+  }
+  function envoyerDesec() {
+    if (domaine.voulu) return;
+    const nom = $("desecNom").value.trim().toLowerCase(), mail = $("desecMail").value.trim(), neuf = domaine.form === "neuf";
+    const cle = $(neuf ? "desecLettres" : "desecPasse").value;
+    domaine.erreur = !/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(nom) ? "Ton adresse : lettres sans accent, chiffres ou tirets."
+      : !/^\S+@\S+\.\S+$/.test(mail) ? "Il manque ton adresse mail." : !cle.trim() ? (neuf ? "Recopie les caractères de l’image." : "Il manque ton mot de passe.") : null;
+    if (domaine.erreur || neuf && !domaine.captcha) { afficherDomaine(); return; }
+    demanderDomaine("desec", nom + ".dedyn.io", neuf ? { faire: "inscrire", nom, mail, captcha: domaine.captcha.id, lettres: cle.trim() } : { faire: "compte", nom, mail, motDePasse: cle });
+  }
+
+  // Le menu, au-dessus de tout (popover) : collé sous le champ, au-dessus s'il manque de place.
+  let hautMenuDomaine = 0;   // où était le champ à l'ouverture
+  $("menuDomaine").addEventListener("beforetoggle", (ev) => {
+    if (ev.newState !== "open") return;
+    if (domaine.achat) { domaine.achat = false; envoyer({ action: "domaine", faire: "infos" }); }   // acheté entre-temps ?
+    remplirMenuDomaine();
+    const menu = $("menuDomaine"), r = $("btnDomaine").parentElement.getBoundingClientRect(), dessous = innerHeight - r.bottom - 16, dessus = r.top - 16;
+    const haut = dessous < 280 && dessus > dessous;
+    hautMenuDomaine = r.top;
+    Object.assign(menu.style, { left: r.left + "px", width: r.width + "px", maxHeight: (haut ? dessus : dessous) + "px",
+      top: haut ? "auto" : r.bottom + 4 + "px", bottom: haut ? innerHeight - r.top + 4 + "px" : "auto" });
+  });
+  function fermerMenuDomaine() { if ($("menuDomaine").matches(":popover-open")) $("menuDomaine").hidePopover(); }
+  // Seulement si le champ a bougé : l'événement d'un défilement fini juste avant le clic arrive parfois
+  // après l'ouverture, et refermait le menu aussitôt.
+  document.querySelector("#creation .dialog").addEventListener("scroll", () => {
+    if (Math.abs($("btnDomaine").parentElement.getBoundingClientRect().top - hautMenuDomaine) > 1) fermerMenuDomaine();
+  });
+  window.addEventListener("resize", fermerMenuDomaine);
+  function remplirMenuDomaine() {
+    const menu = $("menuDomaine"), i = domaine.infos || { domaines: [] }, choisi = domainePret();
+    const ligne = (logo, texte, petit, action, coche) => {
+      const b = nouveauBouton("", "", () => { fermerMenuDomaine(); action(); }), t = elt("span");
+      t.append(texte);
+      if (petit) t.append(elt("small", "", petit));
+      b.innerHTML = icone(logo);
+      b.append(t);
+      if (coche) { b.setAttribute("aria-current", "true"); b.insertAdjacentHTML("beforeend", icone("i-check")); }
+      return b;
+    };
+    const domaines = (chez, logo) => i.domaines.filter((d) => d.chez === chez).map((d) => ligne(logo, elt("code", "", "." + d.nom), null, () => choisirDomaine(d), d.nom === choisi));
+    const cloudflare = domaines("cloudflare", "l-cloudflare"), desec = domaines("desec", "l-desec"), acheter = ligne("i-sortie", "Acheter un domaine", "environ 10 $ par an chez Cloudflare", () => { domaine.achat = true; envoyer({ action: "domaine", faire: "acheter" }); });
+    if (i.reconnecter) cloudflare.push(ligne("l-cloudflare", "Se reconnecter à Cloudflare", "pour voir tes domaines", reconnecterCloudflare));
+    acheter.classList.add("a-part");
+    menu.replaceChildren(...(cloudflare.length ? [elt("h5", "", "Tes domaines Cloudflare"), ...cloudflare] : []), elt("h5", "", "Adresse gratuite"),
+      ...(desec.length ? desec : [ligne("l-desec", "Une adresse gratuite deSEC", "sans acheter de domaine", reprendreDesec)]), acheter);
   }
 
   // Partie Palworld en coop à importer : coop.js (dans l'exe, prêté par l'appli sous app\\cache\\coop) la
@@ -3104,6 +3782,7 @@
     if (m.etape) Object.assign(crea, { etape: m.etape, texte: m.texte, fait: m.fait || 0, total: m.total || 0 });
     if (m.lien) crea.lien = m.lien;
     if (m.erreur) crea.erreur = m.erreur;
+    if (m.fini && mondeImporte) mondesAutres = mondesAutres.filter((x) => x.chemin !== mondeImporte.chemin);
     if (m.fini) Object.assign(crea, { fin: true, code: m.code, adresse: m.adresse, site: m.site, remarques: m.remarques || [] });
     afficherSuivi();
   }
@@ -3113,7 +3792,8 @@
     const etapes = sotf ? ETAPES.filter(([cle]) => cle === "enregistrement")
       : pal ? [["verif", "Vérification du nom et de l’adresse"], ["telechargement", "Installation du serveur dédié Palworld"],
         ["lancement", crea.importe ? "Copie du monde" : "Premier lancement (création du monde)"], ["enregistrement", "Enregistrement dans le cloud"]]
-      : ETAPES.filter(([cle]) => cle !== "playit" || (crea.tunnel && !crea.de && !crea.libre && !crea.relais));
+      : ETAPES.filter(([cle]) => cle !== "playit" || (crea.tunnel && !crea.de && !crea.libre && !crea.relais))
+        .map((x) => (x[0] === "lancement" && crea.importe ? ["lancement", "Copie du monde"] : x));
     const i = etapes.findIndex(([cle]) => cle === crea.etape);
     // La liste n'est refaite qu'au changement d'étape : la progression se met à jour en place.
     const cle = [crea.etape, !!crea.lien, crea.erreur, crea.fin].join("|");
@@ -3166,7 +3846,7 @@
         ? "Donne ce code à tes potes (avec « Cloudex.zip » s’ils n’ont pas encore l’appli). La partie est vide pour l’instant : le premier qui l’héberge y met la plus récente des parties multijoueur de son jeu (créée en hôte et sauvegardée au moins une fois). Ensuite, chacun l’héberge à son tour avec son personnage."
         : crea.fin
         ? "Donne ce code à tes potes (avec « Cloudex.zip » s’ils n’ont pas encore l’appli). Le serveur démarre maintenant chez toi pour envoyer son monde dans le cloud"
-          + (crea.adresse ? " ; son adresse " + crea.adresse + " sera prête dès que le tunnel sera en ligne." : ".")
+          + (crea.adresse ? " ; son adresse " + crea.adresse + " sera prête dès qu’il sera en ligne." : ".")
           + " Arrête-le quand tu veux."
           + (crea.de ? " « " + crea.de + " » n’a plus d’adresse : son monde reste dans le cloud, et tu pourras lui en redonner une." : "")
         : "";
@@ -3209,7 +3889,7 @@
     prog.querySelector(".barre i").style.width = indet ? "" : Math.min(100, 100 * crea.fait / crea.total) + "%";
   }
 
-  $("btnCreer").addEventListener("click", ouvrirCreation);
+  $("btnCreer").addEventListener("click", () => ouvrirCreation());
   $("creaForm").addEventListener("submit", lancerCreation);
   $("creaAnnuler").addEventListener("click", fermerCreation);
   $("btnPageServeur").addEventListener("click", (ev) => { if (ev.currentTarget.dataset.url) envoyer({ action: "lien", url: ev.currentTarget.dataset.url }); });
@@ -3223,7 +3903,6 @@
     verifierCrea();
   });
   $("creaTunnel").addEventListener("change", verifierCrea);
-  $("creaAutreMonde").addEventListener("click", () => envoyer({ action: "choisirMondePalworld" }));
   for (const r of document.querySelectorAll('input[name="creaJeu"]')) {
     r.addEventListener("change", () => { majJeu(); verifierCrea(); });
     // Le bouton radio est invisible : sa case montre où est le clavier.
@@ -3262,7 +3941,7 @@
     if (m.erreur) { ouvrirModal({ titre, texte: "Impossible de lire les adresses : " + m.erreur, boutons: [{ texte: "Fermer", action: () => { adresse = null; } }] }); return; }
     const sienne = "Son adresse sera " + m.pour + ".";
     if (m.relais > 0) {
-      ouvrirModal({ titre, texte: sienne + " Il prend un emplacement du relais : rien à valider sur playit.gg.",
+      ouvrirModal({ titre, texte: sienne,
         boutons: [annuler, { texte: "Lui donner l’adresse", style: "vert", action: () => donnerAdresse(null, false, true) }] });
       return;
     }
@@ -3296,7 +3975,7 @@
   function donnerAdresse(a, libre, relais) {
     adresse = "encours";
     adresseDe = a;
-    ouvrirModal({ titre: titreAdresse(), texte: relais ? "Réservation d’un emplacement du relais…" : a ? "L’adresse de « " + a.nom + " » passe à ce serveur…" : libre ? "Reprise de l’adresse retirée…" : "Connexion à playit.gg…",
+    ouvrirModal({ titre: titreAdresse(), texte: relais ? "Réservation de l’adresse…" : a ? "L’adresse de « " + a.nom + " » passe à ce serveur…" : libre ? "Reprise de l’adresse retirée…" : "Connexion à playit.gg…",
       boutons: [{ texte: "Annuler", action: () => { envoyer({ action: "annulerAdresse" }); return false; } }], echap: false });
     envoyer({ action: "donnerAdresse", de: a ? a.id : null, libre: !!libre, relais: !!relais });
     return false;   // la fenêtre reste ouverte : elle suit l'appli
@@ -3401,7 +4080,7 @@
     const sotf = estSotf(etat);
     ouvrirModal({ titre: titreSuppression(), texte: "Il disparaîtra de la liste de tous ceux qui ont son code, et ce code ne marchera plus. "
       + (sotf ? "Sa partie reste gardée" : "Son monde reste gardé") + " dans le cloud : on peut le remettre plus tard (serveurs.ps1 -Restaurer)"
-      + (etat.serveur.relais ? ", et son emplacement du relais se libère pour un autre serveur."
+      + (etat.serveur.relais ? ", et son adresse se libère pour un autre serveur."
         : etat.serveur.tunnel ? ", et son adresse playit est mise de côté pour un autre serveur." : "."),
       boutons: [{ texte: "Annuler", action: () => {} }, { texte: "Supprimer", style: "danger", action: supprimerServeur }] });
   }
@@ -4464,12 +5143,33 @@
   });
   $("btnLancerJeu").addEventListener("click", () => { envoyer({ action: "lancerJeu" }); toast("Lancement de Sons of the Forest…"); });
   $("btnPseudo").addEventListener("click", () => envoyer({ action: "changerPseudo" }));
-  $("btnAjouter").addEventListener("click", () => modalCode());
+  // 4 mots sans chiffre : la phrase de compte ; sinon, le code d'un serveur (comme Compte.EstPhrase).
+  const estPhrase = (v) => !/\d/.test(v) && (v.match(/\p{L}+/gu) || []).length === 4;
+  const AIDE_CODE = "Il faut les 4 mots de ta phrase, ou un code comme ABCD-EFGH-JKMN.";
+  // Plusieurs mots sans chiffre, pas tous de 4 lettres comme les groupes d'un code : phrase mal recopiée.
+  const phraseIncomplete = (v) => { const m = v.match(/\p{L}+/gu) || []; return !/\d/.test(v) && m.length > 1 && m.some((x) => x.length !== 4); };
+  const codeOuPhrase = (t) => codeOuPhraseSeul(sansInstallation(t));
+  const codeOuPhraseSeul = (v) => estPhrase(v) || (!phraseIncomplete(v) && normaliserCode(v).length >= 8 && normaliserCode(v).length <= 20);
+  $("btnAjouter").addEventListener("click", ouvrirAjout);
+  function fermerAjout() { if (attenteCode === "ajout") attenteCode = null; charger($("btnAjout"), false); couche("ajout", false); }
+  $("btnFermerAjout").addEventListener("click", fermerAjout);
+  $("btnNeuf").addEventListener("click", () => { ouvrirCreation(); couche("ajout", false); });
+  $("btnAutreMonde").addEventListener("click", () => envoyer({ action: "choisirMonde" }));
+  $("formAjout").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const v = $("champAjout").value.trim();
+    if (attenteCode) return;
+    if (!codeOuPhrase(v)) { aideAjout(AIDE_CODE, true); return; }
+    attenteCode = "ajout";
+    aideAjout("", false);
+    charger($("btnAjout"), true);
+    envoyer({ action: "code", texte: v });
+  });
   $("formCode").addEventListener("submit", (ev) => {
     ev.preventDefault();
     const v = $("champCode").value.trim();
-    if (normaliserCode(v).length < 8) {
-      erreurCode = "Un code d’accès a 12 caractères, comme ABCD-EFGH-JKMN.";
+    if (!codeOuPhrase(v)) {
+      erreurCode = AIDE_CODE;
       aideAccueil(erreurCode, true);
       return;
     }
@@ -4515,10 +5215,12 @@
   });
 
   document.addEventListener("keydown", (ev) => {
-    if (ev.key !== "Escape") return;
+    if (ev.key !== "Escape" || $("menuDomaine").matches(":popover-open")) return;   // le menu se ferme seul
     if (!$("modal").hidden) { if (modalEchap) fermerModal(); }
     else if (!$("fenAdresse").hidden) couche("fenAdresse", false);
+    else if (!$("fenBox").hidden) { if (etat.box && etat.box.etat === "bloque") envoyer({ action: "boxAnnuler" }); }
     else if (!$("creation").hidden) fermerCreation();
+    else if (!$("ajout").hidden) fermerAjout();
     else if (!$("feuille").hidden) choisirOnglet("serveur");
   });
 
@@ -4532,7 +5234,9 @@
       else if (m.type === "confirmerCoupure") modalCoupure();
       else if (m.type === "pseudo") modalPseudo(m);
       else if (m.type === "codeResultat") resultatCode(m);
+      else if (m.type === "installation") recevoirInstallation(m);
       else if (m.type === "lienServeur") modalLienServeur(m);
+      else if (m.type === "cloudEnRetard") modalCloudEnRetard(m);
       else if (m.type === "joueurs") recevoirJoueurs(m);
       else if (m.type === "compte") recevoirCompte(m);
       else if (m.type === "palsJoueurs") { palsJoueurs = m; appliquer(etat); }
@@ -4541,16 +5245,16 @@
       else if (m.type === "reglages") { reglages = m; majReglages(etat); }
       else if (m.type === "reglagesChanges") reglagesChanges(m);
       else if (m.type === "onglet") choisirOnglet(m.nom);   // --apercu-joueurs
-      else if (m.type === "infosCreation") { infosCrea = m; majVersions(); majMondes(); }
-      else if (m.type === "mondePalworld") {
-        // « Autre dossier… » : le monde choisi rejoint la liste, et il est coché s'il s'importe.
-        if (m.erreur) { $("creaAide").textContent = "Ce dossier ne convient pas : " + m.erreur + "."; $("creaAide").className = "aide err"; }
-        else if (m.monde) {
-          mondesAutres = [m.monde].concat(mondesAutres.filter((x) => x.chemin !== m.monde.chemin));
-          if (importable(m.monde)) mondeChoisi = m.monde.chemin;
-          majMondes();
-          verifierCrea();
-        }
+      else if (m.type === "infosCreation") { infosCrea = m; majVersions(); if (m.mondes) recevoirMondes(m.mondes); }
+      else if (m.type === "domaine") recevoirDomaine(m);
+      else if (m.type === "mondesTrouves") recevoirMondes(m.mondes);
+      else if (m.type === "mondeChoisi") {
+        // « Autre dossier… » : le monde choisi passe en tête de la liste.
+        if (m.erreur) { aideMondes(m.erreur); return; }
+        mondesAutres = [m.monde].concat(mondesAutres.filter((x) => x.chemin !== m.monde.chemin));
+        aideMondes("");
+        afficherMondes();
+        $("listeMondes").scrollTop = 0;
       }
       else if (m.type === "creation") majCreation(m);
       else if (m.type === "convertirCoop") convertirCoop(m);
