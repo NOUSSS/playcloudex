@@ -321,19 +321,108 @@ final class Decors {
         Statues.perles(c);
     }
 
-    static void ruee(Chantier c) {
+    // ---------- hikabrain ----------
+
+    // Le couloir de Funcraft : un mur de grès d'un bloc de large au-dessus du vide, entre des murs d'obsidienne.
+    // Détroit : d'un seul tenant, entre deux falaises. Fort : deux forts ouverts l'un vers l'autre, la mer au milieu.
+    static void hika(Chantier c, String id, int lit) {
+        boolean fort = id.equals("fort");
+        int fond = lit + 7, ouvert = fort ? 12 : 0, bas = SOL - 15, haut = SOL + 13;
+        c.disque(0, bas - 1, 0, 58, fort ? de(Material.PRISMARINE) : argile(15));
+        c.disque(0, bas, 0, 58, EAU);
         for (int s = -1; s <= 1; s += 2) {
             int camp = s < 0 ? 14 : 11;
-            for (int x = -4; x <= 4; x++) for (int z = 13; z <= 24; z++) {
-                boolean trou = Math.abs(x) <= 1 && z >= 19 && z <= 21, bord = !trou && Math.abs(x) <= 2 && z >= 18 && z <= 22;
-                if (trou || Math.abs(x) == 4 && (z == 13 || z == 24)) continue;
-                c.bloc(x, SOL, s * z, bord ? argile(camp) : Math.abs(x) == 4 || z == 13 || z == 24 ? JUNGLE : c.palette(x, z, .3, SABLE, HERBE, HERBE));
-                for (int y = 1; y < 3 + c.bruit(x * .5, z * .5) * 4; y++) c.bloc(x, SOL - y, s * z, y < 2 ? GRES : PIERRE);
+            for (int z = s < 0 ? 1 : ouvert; z <= fond; z++) {
+                if (z < ouvert) continue;
+                for (int y = bas; y <= haut; y++) for (int x = -6; x <= 6; x += 12) c.bloc(x, y, s * z, murHika(z, y, camp, fort));
             }
-            for (int x = -2; x <= 2; x++) for (int z = 18; z <= 22; z++) if (Math.abs(x) == 2 || z == 18 || z == 22) { c.bloc(x, SOL - 1, s * z, laine(camp)); c.bloc(x, SOL - 2, s * z, laine(camp)); }
+            for (int x = -6; x <= 6; x++) for (int y = bas; y <= haut; y++) c.bloc(x, y, s * fond, Math.abs(x) == 6 ? OBSIDIENNE : fondHika(x, y, camp));
+            if (fort) fortin(c, s, ouvert, fond, haut, camp); else falaise(c, s, fond, haut);
+            // Le lit, posé dans le pont, sur son pilier ; au-dessus, la plateforme de verre où l'on revient.
+            for (int z = lit - 1; z <= lit; z++) for (int y = 1; y <= 7; y++) c.bloc(0, SOL - y, s * z, y == 7 ? MER : argile(camp));
+            int sens = s < 0 ? 2 : 0;
+            c.bloc(0, SOL, s * lit, de(Material.BED_BLOCK, sens | 8));
+            c.bloc(0, SOL, s * (lit - 1), de(Material.BED_BLOCK, sens));
+            for (int x = -2; x <= 2; x++) for (int z = lit - 1; z <= lit + 3; z++) c.bloc(x, SOL + 3, s * z, verre(camp));
         }
-        for (int k = 0; k < 8; k++) { int x = (k < 4 ? -1 : 1) * (22 + k % 2 * 4), z = -30 + k % 4 * 20; c.disque(x, SOL - 5, z, 4.5, (a, b, d) -> d > 3.6 ? SABLE : HERBE); c.racine(x, SOL - 6, z, 4, 7, GRES, PIERRE); c.palmier(x, SOL - 4, z, 8 + k % 3, k); }
-        Statues.ruee(c);
+        for (int z = -lit + 2; z <= lit - 2; z++) for (int y = 0; y < 7; y++) c.bloc(0, SOL - y, z, z == 0 && y == 0 ? OBSIDIENNE : GRES_LISSE);
+        Statues.hika(c, id);
+    }
+
+    // Un mur du couloir, vu de l'intérieur : obsidienne, pilastres, et par travée un losange à la couleur du camp autour d'une lampe.
+    static B murHika(int z, int y, int camp, boolean fort) {
+        int h = y - SOL, p = Math.floorMod(z, 8);
+        if (h == 13) return fort ? (p % 2 == 0 ? BRIQUE_NETHER : Chantier.AIR) : OBSIDIENNE;
+        if (h == 12 || h == -3) return BRIQUE_NETHER;
+        B lampe = camp == 11 ? MER : LUEUR;
+        if (p == 4) return h == -8 ? lampe : BRIQUE_NETHER;
+        int d = Math.abs(p < 4 ? p : p - 8) + Math.abs(h - 8);
+        return d == 0 ? lampe : d == 2 ? laine(camp) : OBSIDIENNE;
+    }
+
+    // Le mur derrière le lit : une ancre à la couleur du camp.
+    static final String[] ANCRE = {
+        "....###....",
+        "....#.#....",
+        "....###....",
+        "..#######..",
+        ".....#.....",
+        ".....#.....",
+        "#....#....#",
+        "##...#...##",
+        ".##..#..##.",
+        "..#######..",
+        "....###....",
+    };
+
+    static B fondHika(int x, int y, int camp) {
+        int l = SOL + 11 - y;
+        if (y >= SOL + 12) return BRIQUE_NETHER;
+        if (l < ANCRE.length && ANCRE[l].charAt(x + 5) == '#') return laine(camp);
+        return y == SOL - 3 ? BRIQUE_NETHER : OBSIDIENNE;
+    }
+
+    // Dehors, d'un côté du détroit : une falaise noire qui descend dans la mer, ses pins et ses coulées de lave.
+    static void falaise(Chantier c, int s, int fond, int haut) {
+        for (int x = -34; x <= 34; x++) for (int z = s < 0 ? 1 : 0; z <= fond + 16; z++) {
+            int a = Math.abs(x);
+            if (a <= 6 && z <= fond) continue;
+            double loin = Math.hypot(Math.max(0, a - 7), Math.max(0, z - fond)), r = c.relief(x * .1, s * z * .1), large = 13 + r * 12;
+            if (loin > large) continue;
+            double t = loin / large;
+            int h = (int) Math.round(haut - SOL + 1 + r * 7 * Math.min(1, loin / 5) - t * t * 26);
+            for (int y = SOL - 16; y <= SOL + h; y++) {
+                double b = c.bruit(x * .3 + y * .2, s * z * .3 - y * .15);
+                c.bloc(x, y, s * z, y == SOL + h && t < .55 ? (b < .45 ? HERBE : PODZOL) : b < .35 ? OBSIDIENNE : b < .6 ? argile(15) : b < .8 ? CHARBON : argile(7));
+            }
+        }
+        for (int k = 0; k < 9; k++) {
+            int x = (k % 2 == 0 ? -1 : 1) * (11 + c.hasard.nextInt(7)), z = s * (3 + k * 4 + c.hasard.nextInt(3)), y = dessus(c, x, z);
+            if (y > SOL + 8) c.sapin(x, y, z, 8 + c.hasard.nextInt(6), false);
+        }
+    }
+
+    // Un fort en U : murs épais, tours rondes aux angles, canons vers la mer et pavillons.
+    static void fortin(Chantier c, int s, int ouvert, int fond, int haut, int camp) {
+        for (int z = ouvert; z <= fond + 5; z++) for (int x = -12; x <= 12; x++) {
+            int a = Math.abs(x);
+            if (a <= 6 && z <= fond) continue;
+            boolean face = a == 12 || z == ouvert || z == fond + 5;
+            for (int y = SOL - 16; y <= haut - 1; y++) if (face || y == haut - 1) c.bloc(x, y, s * z, y == haut - 1 && !face ? CHENE_NOIR : y % 6 == 0 ? BRIQUE_NETHER : c.bruit(x * .4 + y * .3, z * .4) < .4 ? argile(15) : OBSIDIENNE);
+            if (face && (x + z & 1) == 0) c.bloc(x, haut, s * z, BRIQUE_NETHER);
+            // Sabords : une gueule de canon qui sort du flanc.
+            if (a == 12 && z % 5 == 0 && z > ouvert + 3) for (int e = 0; e < 3; e++) c.bloc(x > 0 ? 12 + e : -12 - e, SOL + 3, s * z, e == 0 ? argile(camp) : CHARBON);
+        }
+        for (int x = -12; x <= 12; x += 24) for (int z = ouvert + 2; z <= fond + 5; z += fond + 3 - ouvert) {
+            int cx = x, cz = s * z, y0 = haut + 6;
+            for (int y = SOL - 16; y <= y0; y++) { int yy = y; c.disque(cx, y, cz, y > y0 - 2 ? 4.4 : 3.6, (px, pz, d) -> Math.abs(px) <= 6 ? null : yy == y0 ? (d > 3.4 && (px + pz & 1) == 0 ? BRIQUE_NETHER : null) : yy == y0 - 1 ? BRIQUE_NETHER : yy % 6 == 0 ? argile(camp) : c.bruit(px * .4 + yy * .3, pz * .4) < .4 ? argile(15) : OBSIDIENNE); }
+            c.bloc(cx, y0, cz, LUEUR);
+            for (int h = 1; h <= 9; h++) c.bloc(cx, y0 + h, cz, Material.FENCE);
+            for (int i = 1; i <= 5; i++) for (int k = 0; k < 4 - i / 3; k++) c.bloc(cx + (x > 0 ? i : -i), y0 + 9 - k - i / 3, cz, laine(k == 1 && i < 4 ? 0 : camp));
+        }
+        // Le rocher sous le fort.
+        for (int k = 0; k < 14; k++) { double a = k * Math.PI / 7; int x = (int) Math.round(Math.cos(a) * 17), z = (int) Math.round(Math.sin(a) * 15) + (ouvert + fond) / 2 + 3; if (z > ouvert) c.boule(x, SOL - 14, s * z, 4 + k % 3, 2 + k % 4, 4, k % 2 == 0 ? PIERRE : de(Material.MOSSY_COBBLESTONE), .2); }
+        barque(c, s * 26, SOL - 15, s * 5);
     }
 
     static void mlg(Chantier c) {

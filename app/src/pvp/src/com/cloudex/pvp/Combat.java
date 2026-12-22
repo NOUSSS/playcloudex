@@ -193,6 +193,7 @@ final class Combat {
             Location l = j.getLocation();
             if (l.getY() < terrain.carte.yMort) { tomber(m, j); if (etat != Etat.COURS) return; continue; }
             if (mode.but == Mode.But.PONT) { buts(m, j, l); if (etat != Etat.COURS) return; }
+            if (mode.but == Mode.But.LIT_SAUT && !chacun && terrain.carte.surLit(1 - m.equipe.n, terrain.x(l), l.getY(), terrain.z(l))) { marquer(m, "§7a sauté dans le lit"); return; }
             if (m.perle > 0) {
                 long d = m.perle - System.currentTimeMillis();
                 if (d <= 0) { m.perle = 0; j.setExp(0); j.setLevel(0); Texte.barre(j, "§aPerle prête"); }

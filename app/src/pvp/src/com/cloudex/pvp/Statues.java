@@ -62,7 +62,10 @@ final class Statues {
     static void spleef(Chantier c) { cotes(c, 54, SOL - 12, Personnages::ours, Personnages::fanal); }
     static void baton(Chantier c) { cotes(c, 48, SOL - 24, Personnages::fanal, Personnages::heron); }
     static void perles(Chantier c) { cotes(c, 60, SOL - 24, Personnages::corsaire, Personnages::braise); }
-    static void ruee(Chantier c) { cotes(c, 54, SOL - 26, Personnages::crabe, Personnages::scaphandrier); }
+    static void hika(Chantier c, String id) {
+        if (id.equals("detroit")) cotes(c, 56, SOL - 22, Personnages::crabe, Personnages::scaphandrier);
+        else cotes(c, 56, SOL - 26, Personnages::corsaire, Personnages::automate);
+    }
     static void mlg(Chantier c) { cotes(c, 54, SOL - 26, Personnages::vigie, Personnages::boulet); }
 
     // Les bras d'une bête qu'on ne voit pas : ils sortent de l'eau autour du ring et se recourbent.
