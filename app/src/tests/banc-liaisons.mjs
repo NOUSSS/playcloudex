@@ -38,5 +38,22 @@ for (const w of workers) for (const m of lire(w.script).matchAll(/name\s*=\s*'([
   verifie("limiteur " + w.nom + "/" + m[1] + " : namespace " + m[2] + (deja ? " déjà pris par " + deja : " à lui seul"), !deja);
   ids.set(m[2], w.nom + "/" + m[1]);
 }
+// L'installation guidée (Installation.cs) monte les mêmes Workers d'après installation.json. Ce qui y
+// manque exprès : l'ancienne clé partagée, le jeton DNS, et sur le site le téléchargement de l'appli.
+const plan = JSON.parse(lire("app/src/worker/installation.json"));
+const absentes = ["CLE", "CF_DNS", "SEAU", "CODE_INVITATION", "EXEMPLE"];
+for (const [i, nom] of [[0, "survie-gifi"], [1, "cloudex-mcp"], [2, "cloudex-site"]]) {
+  const p = plan.workers[i], w = workers.find((x) => x.nom === nom), declarees = new Set([...p.liaisons.map((l) => l.name), ...p.secrets]);
+  verifie("installation guidée, " + p.nom + " : un nom qui n'est à aucune installation faite avec les scripts", !workers.some((x) => x.nom === p.nom));
+  const lus = new Set();
+  for (const f of w.sources) for (const m of lire(f).matchAll(/\benv\.([A-Z][A-Z0-9_]*)\b/g)) lus.add(m[1]);
+  const manque = [...lus].filter((n) => !declarees.has(n) && !w.essais.includes(n) && !(absentes.includes(n) && !(n === "SEAU" && i < 2)));
+  verifie("installation guidée, " + p.nom + " : tout ce que le Worker lit est déclaré" + (manque.length ? " (manque " + manque.join(", ") + ")" : ""), !manque.length);
+  // Un import oublié : l'installation échouerait chez Cloudflare, pas ici.
+  const importes = Object.keys(p.modules).filter((m) => m.endsWith(".js")).flatMap((m) => [...lire(p.dossier + "/" + m).matchAll(/^import\b[^"']*["']\.\/([^"']+)["']/gm)].map((x) => x[1]));
+  const oublies = importes.filter((m) => !p.modules[m]);
+  verifie("installation guidée, " + p.nom + " : modules importés tous envoyés" + (oublies.length ? " (manque " + oublies.join(", ") + ")" : ""), importes.length > 0 && !oublies.length);
+  for (const l of p.liaisons.filter((l) => l.namespace_id)) { verifie("limiteur " + p.nom + "/" + l.name + " : namespace à lui seul", !ids.has(l.namespace_id)); ids.set(l.namespace_id, p.nom); }
+}
 console.log("\n" + ok + " réussis, " + ko + " en échec");
 process.exit(ko ? 1 : 0);

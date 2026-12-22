@@ -121,6 +121,14 @@ async function cleEgale(recue, secret) {
   return crypto.subtle.timingSafeEqual(a, b);
 }
 
+// La clé d'admin : ADMIN (deployer.ps1), ou une par PC, ADMIN_<…> (installation guidée, Installation.cs).
+async function estAdmin(req, env) {
+  const recue = req.headers.get("x-admin");
+  if (!recue) return false;
+  for (const nom of Object.keys(env)) if (/^ADMIN(_[0-9A-F]{12})?$/.test(nom) && await cleEgale(recue, env[nom])) return true;
+  return false;
+}
+
 function nomSalon(req) {
   const s = (req.headers.get("x-salon") || "principal").toLowerCase().replace(/[^a-z0-9-]/g, "");
   return s || "principal";
@@ -451,9 +459,10 @@ async function ecrireRegistre(env, registre) {
   }
 }
 
-// Les codes se tapent à la main : casse, espaces et tirets ne comptent pas.
+// Les codes se tapent à la main : casse, espaces et tirets ne comptent pas. Ceux d'une installation
+// guidée finissent par « @cloudex-7f3k2p », le cloud où aller : on y est déjà.
 function normaliserCode(code) {
-  return String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return String(code || "").replace(/@.*$/s, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
 
 function serveurDuCode(registre, code, supprimes) {
@@ -2742,7 +2751,7 @@ export default {
     if (url.pathname.startsWith("/relais/")) return routesRelais(req, env, url);
     if (url.pathname.startsWith("/public/")) return routesPubliques(req, env, url);
     if (url.pathname.startsWith("/site/")) return routesSite(req, env, url);
-    const admin = await cleEgale(req.headers.get("x-admin"), env.ADMIN);
+    const admin = await estAdmin(req, env);
     const code = req.headers.get("x-code");
     const demande = nomSalon(req);
     // Ancienne clé partagée (avant les codes) : seulement les salons qui existaient alors, et la

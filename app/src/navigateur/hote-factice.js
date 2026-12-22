@@ -31,7 +31,11 @@
     creatif: { hebergeur: { pseudo: "lucas889", etat: "enligne" }, joueurs: ["lucas889", "Tom"], depuis: maintenant() - 25 * 60000 },
   };
   if (params.has("jeux")) autres.pal = { hebergeur: { pseudo: "Tom", etat: "enligne" }, joueurs: ["Tom", "Léa"], depuis: maintenant() - 40 * 60000 };
-  let vide = params.has("vide");
+  // ?installer : Cloudex tout neuf (installation guidée), sans cloud ni serveur. Embûches, dans l'ordre
+  // de la liste : ?installer=comptes,carte,mail,erreur ; « retrouvee » : une installation qui a déjà ses serveurs.
+  const embuches = (params.get("installer") || "").split(",");
+  let neuf = params.has("installer"), guidee = false, suiteInstall = 0, pageInstall = null;
+  let vide = params.has("vide") || neuf;
   // ?direct=actif|parefeu|upnp|coupee : connexion directe chez l'hôte (parefeu : « Héberger » ouvre
   // la fenêtre d'étapes).
   let etapeDirect = null;
@@ -145,7 +149,7 @@
       site: params.get("site") || "cloudex.exemple.fr", domaine: "exemple.fr",
       // Mon compte (Compte.cs) : l'appli sait joindre cloudex-mcp.
       compte: true,
-      nuage: { pret: true, erreur: null, majMonde, parQui: "Tom", majPersonnages: 0 },
+      nuage: { pret: !neuf, installable: params.has("installer"), guidee, erreur: null, majMonde, parQui: "Tom", majPersonnages: 0 },
       progression, envoiRate: false, maj: false,
       // ?souci : l'adresse ne se connecte pas (diagnostic du PC chez l'hôte, sa cause chez les autres).
       // ?souci=exe : l'antivirus a retiré ou refusé rathole.exe (erreur de l'adresse, sans diagnostic).
@@ -347,6 +351,14 @@
         });
         return;
       }
+      if (neuf) {
+        const bon = /^ABCD-EFGH-JKMN@cloudex-7f3k2p$/i.test(String(m.texte).trim());
+        plusTard(700, () => {
+          if (bon) { neuf = false; guidee = true; vide = false; actuel = serveurs[0]; envoyerEtat(); }
+          poster({ type: "codeResultat", ok: bon, erreur: String(m.texte).includes("@") ? "Ce code ne correspond à aucun serveur. Redemande-le à ton pote." : "Il manque la fin du code, à partir de @. Redemande-le à ton pote." });
+        });
+        return;
+      }
       poster({ type: "codeResultat", ok: false, erreur: "pas dans l'aperçu du navigateur (code « " + m.texte + " »)" });
     },
     joueurs(m) { poster({ type: "joueurs", serveur: actuel && actuel.id, erreur: "pas dans l'aperçu du navigateur" }); },
@@ -380,6 +392,35 @@
         else { phraseCompte = mots.join(" "); phraseTapee = true; poster(Object.assign(vueCompte(), { phraseChangee: true })); }
       });
     },
+    // Installation guidée (Installation.cs) : chaque attente se lève 1,5 s après « ouvrir la page ».
+    installer() {
+      const moi = ++suiteInstall, vue = (m) => poster(Object.assign({ type: "installation", attend: null, erreur: null, fini: false, mail: "kenzo@exemple.fr", site: null, serveurs: 0, comptes: null }, m));
+      const etape = (ms, f) => plusTard(ms, () => { if (moi === suiteInstall) f(); });
+      const attendre = (m, suite) => { vue(m); pageInstall = () => { pageInstall = null; etape(1500, suite); }; };
+      const embuche = (nom) => { const i = embuches.indexOf(nom); if (i >= 0) embuches.splice(i, 1); return i >= 0; };
+      const fin = () => {
+        neuf = false; guidee = true;
+        const revenus = embuches.includes("retrouvee") ? serveurs.length : 0;
+        vue({ etape: "site", fini: true, site: "cloudex-web.cloudex-7f3k2p.workers.dev", serveurs: revenus });
+        envoyerEtat();
+        if (revenus) plusTard(1500, () => { vide = false; actuel = serveurs[0]; envoyerEtat(); });
+      };
+      const site = () => { vue({ etape: "site" }); etape(700, fin); };
+      const cloud = () => {
+        vue({ etape: "cloud" });
+        etape(700, () => embuche("erreur") ? vue({ etape: "cloud", erreur: "Cloudflare ne répond pas : vérifie ta connexion à Internet." })
+          : embuche("mail") ? attendre({ etape: "cloud", attend: "mail" }, site) : site());
+      };
+      const stockage = () => { vue({ etape: "stockage" }); etape(700, () => embuche("carte") ? attendre({ etape: "stockage", attend: "carte" }, cloud) : cloud()); };
+      const comptes = () => embuche("comptes") ? attendre({ etape: "compte", attend: "compte", comptes: [{ id: "c1", nom: "Mon compte" }, { id: "c2", nom: "Le club de jeux" }] }, stockage) : stockage();
+      vue({ etape: "compte", attend: "navigateur", mail: null });
+      pageInstall = () => {};
+      etape(params.has("lent") ? 60000 : 1500, comptes);
+    },
+    installerAnnuler() { suiteInstall++; pageInstall = null; },
+    installerPage() { if (pageInstall) pageInstall(); },
+    installerCompte() { if (pageInstall) pageInstall(); },
+    installerInscription() { console.log("[hôte factice] page d'inscription de Cloudflare"); },
     copier(m) { if (navigator.clipboard && m.texte) navigator.clipboard.writeText(m.texte).catch(() => {}); },
   };
 

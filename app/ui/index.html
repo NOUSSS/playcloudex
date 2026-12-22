@@ -154,6 +154,40 @@
   .accueil-corps form .champ { height: 40px; min-width: 0; }
   .accueil-corps .bouton { height: 40px; }
   .accueil-corps .aide { margin-top: -8px; }
+  /* Installation guidée (maquettes validées par nouss, 21/12/2026) : #accueil[data-ecran] choisit ce qui
+     se montre, chaque élément disant dans data-sur les écrans où il paraît (montrerEcran). */
+  .accueil { overflow-y: auto; }
+  .accueil[data-ecran="choix"] .accueil-corps { width: min(520px, 100%); }
+  .accueil-corps .retour { display: inline-flex; align-items: center; gap: 8px; height: 32px; margin-left: -8px; padding: 0 12px 0 8px; border: 0; border-radius: var(--r);
+    background: none; color: var(--texte-2); font-weight: 600; }
+  .accueil-corps .retour:hover { background: var(--survol); color: var(--texte); }
+  .retour svg, .accueil-corps .bouton svg { width: 12px; height: 12px; }
+  .tuiles { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+  .tuile { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 16px; border: 2px solid var(--filet); border-radius: var(--r);
+    background: var(--tableau); text-align: left; transition: border-color .12s, background-color .12s; }
+  .tuile:hover { border-color: var(--bord); background: var(--survol); }
+  .tuile svg { width: 44px; height: 44px; }
+  .tuile b, .tuile small { display: block; }
+  .accueil-corps .bouton.clair { background: var(--texte); border-color: var(--texte); color: var(--encre); }
+  .accueil-corps .bouton.clair:hover:not(:disabled) { background: #fff; }
+  .accueil-corps .bouton.clair svg { width: 20px; height: 20px; }
+  .accueil-corps .bouton.clair.charge::after { border-color: var(--encre); border-right-color: transparent; }
+  .attente-navigateur { display: flex; align-items: center; gap: 12px; }
+  .roue { width: 16px; height: 16px; flex: none; border: 2px solid var(--texte-2); border-right-color: transparent; border-radius: 50%; animation: tourne .7s linear infinite; }
+  /* Les étapes sont celles de la création d'un serveur (.etapes, plus bas). */
+  #etapesInstall { width: 100%; }
+  #etapesInstall .prog { margin: 4px 0; }
+  #etapesInstall li.attend { color: var(--texte); }
+  #etapesInstall li.attend .marque i { background: var(--attente); }
+  /* Ce que l'étape attend de la personne : sous l'étape même, sans cadre (choix de nouss, 22/12/2026). */
+  .encart { grid-column: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 4px 0 8px; color: var(--texte); }
+  .encart .bouton { margin-top: 4px; }
+  .encart p { overflow-wrap: anywhere; user-select: text; }
+  .comptes { width: 100%; display: flex; flex-direction: column; gap: 4px; }
+  .comptes button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 40px; padding: 8px 12px; border: 0;
+    border-radius: var(--r); background: var(--survol); text-align: left; overflow-wrap: anywhere; }
+  .comptes button:hover { background: var(--choisi); }
+  .comptes svg { width: 12px; height: 12px; }
 
   /* ---------- cadre : rail des clés | serveur affiché ---------- */
   .cadre { height: 100%; display: grid; grid-template-columns: 72px minmax(0, 1fr); }
@@ -787,6 +821,8 @@
     <symbol id="porte-cle" viewBox="0 0 14 22"><path fill-rule="evenodd" d="M7 .75 13.25 5v14A2.25 2.25 0 0 1 11 21.25H3A2.25 2.25 0 0 1 .75 19V5ZM9.25 6.5a2.25 2.25 0 1 0-4.5 0 2.25 2.25 0 1 0 4.5 0Z"/></symbol>
     <symbol id="i-spin" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" d="M12 3a9 9 0 1 0 9 9"/></symbol>
     <symbol id="i-chevron" viewBox="0 0 12 12"><path fill="none" stroke="currentColor" stroke-width="1.5" d="M4.5 2.5 8 6l-3.5 3.5"/></symbol>
+    <symbol id="i-retour" viewBox="0 0 12 12"><path fill="none" stroke="currentColor" stroke-width="2" d="M7.5 2.5 4 6l3.5 3.5"/></symbol>
+    <symbol id="l-cloudflare" viewBox="0 0 24 24"><path fill="#f38020" d="M16.5088 16.8447c.1475-.5068.0908-.9707-.1553-1.3154-.2246-.3164-.6045-.499-1.0615-.5205l-8.6592-.1123a.1559.1559 0 0 1-.1333-.0713c-.0283-.042-.0351-.0986-.021-.1553.0278-.084.1123-.1484.2036-.1562l8.7359-.1123c1.0351-.0489 2.1601-.8868 2.5537-1.9136l.499-1.3013c.0215-.0561.0293-.1128.0147-.168-.5625-2.5463-2.835-4.4453-5.5499-4.4453-2.5039 0-4.6284 1.6177-5.3876 3.8614-.4927-.3658-1.1187-.5625-1.794-.499-1.2026.119-2.1665 1.083-2.2861 2.2856-.0283.31-.0069.6128.0635.894C1.5683 13.171 0 14.7754 0 16.752c0 .1748.0142.3515.0352.5273.0141.083.0844.1475.1689.1475h15.9814c.0909 0 .1758-.0645.2032-.1553l.12-.4268zm2.7568-5.5634c-.0771 0-.1611 0-.2383.0112-.0566 0-.1054.0415-.127.0976l-.3378 1.1744c-.1475.5068-.0918.9707.1543 1.3164.2256.3164.6055.498 1.0625.5195l1.8437.1133c.0557 0 .1055.0263.1329.0703.0283.043.0351.1074.0214.1562-.0283.084-.1132.1485-.204.1553l-1.921.1123c-1.041.0488-2.1582.8867-2.5527 1.914l-.1406.3585c-.0283.0713.0215.1416.0986.1416h6.5977c.0771 0 .1474-.0489.169-.126.1122-.4082.1757-.837.1757-1.2803 0-2.6025-2.125-4.727-4.7344-4.727"/></symbol>
     <symbol id="i-sortie" viewBox="0 0 12 12"><path fill="none" stroke="currentColor" stroke-width="2" d="M4.5 2.5h5v5M9.5 2.5 3 9"/></symbol>
     <symbol id="i-reglages" viewBox="0 0 20 20"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h9M16 6h1M3 14h1M8 14h9"/><circle cx="14" cy="6" r="2"/><circle cx="6" cy="14" r="2"/></g></symbol>
     <symbol id="i-bloque" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="m5.8 5.8 12.4 12.4"/></g></symbol>
@@ -813,13 +849,14 @@
   </defs>
 </svg>
 
-<section class="accueil" id="accueil" hidden>
+<section class="accueil" id="accueil" data-ecran="code" hidden>
   <div class="accueil-corps">
+    <button class="retour" id="btnRetourAccueil" data-sur="rejoindre connexion navigateur installation" hidden><svg aria-hidden="true"><use href="#i-retour"/></svg>Retour</button>
     <!-- Le logo de Cloudex : le porte-clés de l'appli, penché ; son trou est la lentille d'un
          Pokédex, un nuage est imprimé dessus. Même dessin que l'icône de l'exe (src/icone.ps1),
          cadré au plus près pour que son bord gauche tombe sur celui de l'étiquette. -->
     <svg class="logo" viewBox="58.5 33.5 149 202" aria-hidden="true">
-      <g transform="translate(128 128) rotate(-12) translate(-65.8 -103.4) scale(9.4)">
+      <g id="logo-cloudex" transform="translate(128 128) rotate(-12) translate(-65.8 -103.4) scale(9.4)">
         <path fill="#b8471a" transform="translate(.5 .6)" d="M7 .75 13.25 5v14A2.25 2.25 0 0 1 11 21.25H3A2.25 2.25 0 0 1 .75 19V5Z"/>
         <path fill="#f0682a" d="M7 .75 13.25 5v14A2.25 2.25 0 0 1 11 21.25H3A2.25 2.25 0 0 1 .75 19V5Z"/>
         <circle cx="7" cy="6.7" r="3.45" fill="#141210"/>
@@ -835,13 +872,33 @@
         </g>
       </g>
     </svg>
-    <h1 class="dymo">Cloudex</h1>
-    <p>Entre ta phrase de compte pour retrouver tous tes serveurs, ou le code d’un serveur pour le rejoindre.</p>
-    <form id="formCode" autocomplete="off">
+    <h1 class="dymo" id="titreAccueil">Cloudex</h1>
+    <div class="tuiles" data-sur="choix" hidden>
+      <button class="tuile" id="btnCreerMes"><svg aria-hidden="true"><use href="#l-cloudflare"/></svg><span><b>Créer mes serveurs</b><small>Avec ton compte Cloudflare</small></span></button>
+      <button class="tuile" id="btnRejoindreDes"><svg viewBox="58.5 33.5 149 202" aria-hidden="true"><use href="#logo-cloudex"/></svg><span><b>Rejoindre des potes</b><small>Avec le code qu’ils t’ont donné</small></span></button>
+    </div>
+    <button class="bouton principal" id="btnPremier" hidden>Créer mon premier serveur</button>
+    <p data-sur="code">Entre ta phrase de compte pour retrouver tous tes serveurs, ou le code d’un serveur pour le rejoindre.</p>
+    <p data-sur="rejoindre" hidden>Entre le code que t’a donné un pote, ou ta phrase de compte.</p>
+    <p data-sur="connexion" hidden>Tes mondes seront gardés sur ton compte Cloudflare. C’est gratuit pour un groupe de potes.</p>
+    <button class="bouton clair" id="btnConnecter" data-sur="connexion" hidden><svg aria-hidden="true"><use href="#l-cloudflare"/></svg>Se connecter avec Cloudflare</button>
+    <small data-sur="connexion" hidden>Pas de compte ? <button class="lien" id="btnInscription">En créer un</button>, puis reviens ici.</small>
+    <div class="attente-navigateur" data-sur="navigateur" hidden><span class="roue"></span><b>Termine dans ton navigateur</b></div>
+    <p data-sur="navigateur" hidden>Accepte l’accès de Cloudex sur la page de Cloudflare qui vient de s’ouvrir. Rien à copier.</p>
+    <button class="bouton" id="btnRouvrir" data-sur="navigateur" hidden>Rouvrir la page</button>
+    <ol class="etapes" id="etapesInstall" data-sur="installation prete" hidden></ol>
+    <div class="encart" id="encartInstall" role="status" hidden>
+      <span id="encartTitre"></span>
+      <p id="encartTexte"></p>
+      <button class="bouton principal" id="btnEncart"></button>
+      <div class="comptes" id="comptesCloudflare"></div>
+    </div>
+    <button class="bouton principal" id="btnPret" data-sur="prete" hidden>Créer mon premier serveur</button>
+    <form id="formCode" data-sur="code rejoindre" autocomplete="off">
       <input class="champ" id="champCode" maxlength="200" spellcheck="false" placeholder="Tes 4 mots ou un code" aria-label="Phrase de compte ou code d’accès">
       <button class="bouton principal" id="btnRejoindre">Continuer</button>
     </form>
-    <p class="aide" id="aideCode"></p>
+    <p class="aide" id="aideCode" data-sur="code rejoindre"></p>
   </div>
 </section>
 
@@ -1643,6 +1700,8 @@
   }
 
   // ---------- serveurs ----------
+  // Installation guidée : le code (ou la phrase) porte à la fin le cloud où aller, ABCD-EFGH-JKMN@cloudex-7f3k2p.
+  const sansInstallation = (t) => String(t || "").replace(/\s*@.*$/, "");
   const normaliserCode = (t) => String(t || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 
   // Aucun serveur encore : on demande un code d'accès avant tout le reste.
@@ -1652,10 +1711,101 @@
     $("cadre").hidden = sans;
     if (!sans || e.initial || attenteCode === "accueil") return;
     const n = e.nuage || {};
-    if (!n.pret) aideAccueil("Le fichier app\\connexion.txt manque : l’appli ne peut pas joindre le cloud.", true);
+    // Cloudex tout neuf : créer ses serveurs ou en rejoindre. Installation prête : l'écran qui le dit
+    // reste jusqu'au premier serveur ; ensuite (appli relancée), l'accueil habituel.
+    const ecran = $("accueil").dataset.ecran;
+    if (n.pret ? !["code", "prete"].includes(ecran) && !(installation && installation.fini) : n.installable && ecran === "code") montrerEcran(n.pret ? "code" : "choix");
+    $("btnPremier").hidden = !(n.pret && n.guidee && e.admin && $("accueil").dataset.ecran === "code");
+    if (!n.pret && (n.installable || n.guidee)) aideAccueil(erreurCode || "", !!erreurCode);
+    else if (!n.pret) aideAccueil("Le fichier app\\connexion.txt manque : l’appli ne peut pas joindre le cloud.", true);
     else if (erreurCode) aideAccueil(erreurCode, true);
     else aideAccueil(e.migration ? "Récupération de ton serveur…" : "", false);
   }
+
+  // ---------- installation guidée (Installation.cs) ----------
+  const TITRES_ACCUEIL = { code: "Cloudex", choix: "Cloudex", rejoindre: "Rejoindre", prete: "C’est prêt" };
+  let installation = null;       // dernier message « installation »
+  let installationVoulue = false;   // faux après « Retour » : les messages encore en route ne comptent plus
+  function montrerEcran(nom) {
+    $("accueil").dataset.ecran = nom;
+    $("titreAccueil").textContent = TITRES_ACCUEIL[nom] || "Créer mes serveurs";
+    for (const x of $("accueil").querySelectorAll("[data-sur]")) x.hidden = !x.dataset.sur.split(" ").includes(nom);
+    if (nom !== "code") $("btnPremier").hidden = true;
+    if (nom === "rejoindre") $("champCode").focus();
+  }
+
+  const encartInstall = $("encartInstall");   // voyage d'une étape à l'autre
+  const ETAPES_INSTALL = [["compte", "Compte Cloudflare"], ["stockage", "Stockage des mondes"], ["cloud", "Le cloud qui sait qui héberge"], ["site", "Le site de tes serveurs"]];
+  const ENCARTS = {
+    carte: () => ["Cloudflare demande une carte bancaire", "Pour activer le stockage, même gratuit. Rien n’est prélevé sous 10 Go. Cloudex continue tout seul dès que c’est fait.", "Ajouter une carte"],
+    mail: (m) => ["Confirme ton adresse mail", "Cloudflare t’a envoyé un lien" + (m.mail ? " à " + m.mail : "") + ". Cloudex continue tout seul dès que c’est fait.", "Ouvrir Cloudflare"],
+    compte: () => [null, "Choisis celui où garder tes mondes.", null],
+  };
+  function recevoirInstallation(m) {
+    // Page rechargée en route (WebView2 relancé) : l'accueil vient de s'ouvrir, on reprend le fil.
+    if (!installationVoulue && !["code", "choix"].includes($("accueil").dataset.ecran)) return;
+    installationVoulue = true;
+    installation = m;
+    charger($("btnConnecter"), false);
+    if (m.attend === "navigateur" && !m.erreur) { montrerEcran("navigateur"); return; }
+    montrerEcran(m.fini ? "prete" : "installation");
+    const i = m.fini ? ETAPES_INSTALL.length : ETAPES_INSTALL.findIndex(([cle]) => cle === m.etape);
+    // Mêmes étapes, même allure que la création d'un serveur : coche, roue, barre qui va et vient.
+    $("etapesInstall").after(encartInstall);   // pas effacé avec les étapes d'avant
+    $("etapesInstall").replaceChildren(...ETAPES_INSTALL.map(([cle, libelle], n) => {
+      const li = document.createElement("li"), detail = cle === "compte" ? m.mail : cle === "site" ? m.site : "";
+      li.className = n < i ? "fait" : n > i ? "" : m.erreur ? "rate" : m.attend ? "attend" : "encours";
+      li.innerHTML = '<span class="marque">' + (n < i ? '<svg width="14" height="14"><use href="#i-check"/></svg>'
+        : li.className === "encours" ? '<svg class="spin" width="14" height="14"><use href="#i-spin"/></svg>' : "<i></i>") + "</span><span>" + libelle + "</span>"
+        + (n <= i && detail ? '<div class="info">' + esc(detail) + "</div>" : "")
+        + (li.className === "encours" ? '<div class="info"><div class="prog indet"><div class="barre"><i></i></div></div></div>' : "");
+      return li;
+    }));
+    const encart = m.erreur ? [null, m.erreur, "Réessayer"] : ENCARTS[m.attend] ? ENCARTS[m.attend](m) : null;
+    encartInstall.hidden = !encart;
+    if (encart) {
+      $("etapesInstall").children[Math.min(i, ETAPES_INSTALL.length - 1)].append(encartInstall);
+      $("encartTitre").textContent = encart[0] || "";
+      $("encartTitre").hidden = !encart[0];
+      $("encartTexte").textContent = encart[1];
+      charger($("btnEncart"), false);
+      $("btnEncart").hidden = !encart[2];
+      $("btnEncart").textContent = encart[2] || "";
+      if (encart[2] && !m.erreur) $("btnEncart").insertAdjacentHTML("beforeend", '<svg aria-hidden="true"><use href="#i-sortie"/></svg>');
+      $("comptesCloudflare").replaceChildren(...(m.comptes || []).map((c) => {
+        const b = document.createElement("button");
+        b.append(c.nom || c.id);
+        b.insertAdjacentHTML("beforeend", '<svg aria-hidden="true"><use href="#i-chevron"/></svg>');
+        b.addEventListener("click", () => envoyer({ action: "installerCompte", id: c.id }));
+        return b;
+      }));
+      $("comptesCloudflare").hidden = !(m.comptes || []).length;
+    }
+    // Un compte qui avait déjà ses serveurs : ils reviennent, pas de « premier serveur » à créer.
+    if (m.fini) {
+      $("btnPret").hidden = !!m.erreur;
+      charger($("btnPret"), m.serveurs > 0);
+    }
+  }
+  function installer(bouton) {
+    installationVoulue = true;
+    charger(bouton, true);
+    envoyer({ action: "installer" });
+  }
+  $("btnCreerMes").addEventListener("click", () => montrerEcran("connexion"));
+  $("btnRejoindreDes").addEventListener("click", () => montrerEcran("rejoindre"));
+  $("btnConnecter").addEventListener("click", () => installer($("btnConnecter")));
+  $("btnInscription").addEventListener("click", () => envoyer({ action: "installerInscription" }));
+  $("btnRouvrir").addEventListener("click", () => envoyer({ action: "installerPage" }));
+  $("btnEncart").addEventListener("click", () => { if (installation.erreur) installer($("btnEncart")); else envoyer({ action: "installerPage" }); });
+  $("btnRetourAccueil").addEventListener("click", () => {
+    const ecran = $("accueil").dataset.ecran, enCours = ecran === "navigateur" || ecran === "installation";
+    if (enCours) { installationVoulue = false; installation = null; envoyer({ action: "installerAnnuler" }); }
+    erreurCode = null;
+    aideAccueil("", false);
+    montrerEcran(enCours ? "connexion" : "choix");
+  });
+  for (const b of [$("btnPremier"), $("btnPret")]) b.addEventListener("click", () => ouvrirCreation());
 
   let erreurCode = null;   // dernier code refusé, affiché sous le champ de l'accueil
   function aideAccueil(texte, erreur) {
@@ -1764,7 +1914,7 @@
   function modalCode(titre, texte) {
     const valider = () => {
       const v = $("modalChamp").value.trim();
-      if (normaliserCode(v).length < 8) {
+      if (normaliserCode(sansInstallation(v)).length < 8) {
         $("modalAide").textContent = "Un code d’accès a 12 caractères, comme ABCD-EFGH-JKMN.";
         $("modalAide").className = "aide err";
         return false;
@@ -1778,7 +1928,7 @@
       return false;   // la fenêtre se ferme quand le code est accepté
     };
     ouvrirModal({ titre: titre || "Ajouter un serveur", texte: texte || "Entre le code d’accès que t’a donné l’admin du serveur.",
-      champ: { placeholder: "XXXX-XXXX-XXXX", aide: "", max: 20, code: true },
+      champ: { placeholder: "XXXX-XXXX-XXXX", aide: "", max: 90, code: true },
       boutons: [{ texte: "Annuler", action: () => { attenteCode = null; } }, { texte: "Ajouter", style: "vert", action: valider }], garde: true });
     $("modalChamp").onkeydown = (ev) => { if (ev.key === "Enter") valider(); };
   }
@@ -2498,7 +2648,7 @@
   $("formPhrase").addEventListener("submit", (ev) => {
     ev.preventDefault();
     const p = $("champPhrase").value.trim();
-    if (p.split(/[^\p{L}]+/u).filter(Boolean).length !== 4) { $("aidePhrase").textContent = "Il faut les 4 mots de ta phrase."; $("aidePhrase").className = "aide err"; return; }
+    if (sansInstallation(p).split(/[^\p{L}]+/u).filter(Boolean).length !== 4) { $("aidePhrase").textContent = "Il faut les 4 mots de ta phrase."; $("aidePhrase").className = "aide err"; return; }
     $("aidePhrase").textContent = "";
     $("btnUtiliserPhrase").classList.add("charge"); $("btnUtiliserPhrase").disabled = true;
     envoyer({ action: "compteUtiliser", texte: p });
@@ -4681,7 +4831,8 @@
   const AIDE_CODE = "Il faut les 4 mots de ta phrase, ou un code comme ABCD-EFGH-JKMN.";
   // Plusieurs mots sans chiffre, pas tous de 4 lettres comme les groupes d'un code : phrase mal recopiée.
   const phraseIncomplete = (v) => { const m = v.match(/\p{L}+/gu) || []; return !/\d/.test(v) && m.length > 1 && m.some((x) => x.length !== 4); };
-  const codeOuPhrase = (v) => estPhrase(v) || (!phraseIncomplete(v) && normaliserCode(v).length >= 8 && normaliserCode(v).length <= 20);
+  const codeOuPhrase = (t) => codeOuPhraseSeul(sansInstallation(t));
+  const codeOuPhraseSeul = (v) => estPhrase(v) || (!phraseIncomplete(v) && normaliserCode(v).length >= 8 && normaliserCode(v).length <= 20);
   $("btnAjouter").addEventListener("click", ouvrirAjout);
   function fermerAjout() { if (attenteCode === "ajout") attenteCode = null; charger($("btnAjout"), false); couche("ajout", false); }
   $("btnFermerAjout").addEventListener("click", fermerAjout);
@@ -4766,6 +4917,7 @@
       else if (m.type === "confirmerCoupure") modalCoupure();
       else if (m.type === "pseudo") modalPseudo(m);
       else if (m.type === "codeResultat") resultatCode(m);
+      else if (m.type === "installation") recevoirInstallation(m);
       else if (m.type === "lienServeur") modalLienServeur(m);
       else if (m.type === "joueurs") recevoirJoueurs(m);
       else if (m.type === "compte") recevoirCompte(m);

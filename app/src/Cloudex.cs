@@ -125,6 +125,7 @@ namespace SurvieGifi
             ServicePointManager.UseNagleAlgorithm = false;
             Connexion.Charger();
             Instance.Charger();
+            CompteCloudflare.Charger();
 
             if (args.Contains("--publier-appli"))
             {
@@ -421,6 +422,7 @@ namespace SurvieGifi
         public static readonly string IndexAppli = Path.Combine(App, "index-appli.json");
         public static readonly string VersionAppli = Path.Combine(App, "version-appli.txt");
         public static readonly string CleAdmin = Path.Combine(App, @"src\cle-admin.txt");
+        public static readonly string CleAdminInstallee = Path.Combine(App, "cle-admin.json");   // installation guidée : clé d'admin de ce PC
         public static readonly string Cache = Path.Combine(App, "cache");   // onglet Joueurs de Sons of the Forest, réglages lus dans le cloud
         public static readonly string JeuSotf = Path.Combine(App, "sotf-jeu.txt");   // exe de Sons of the Forest vu sur ce PC (bouton « Lancer le jeu »)
         public const string TubePlayitd = @"\\.\pipe\playitd-survie-gifi";
@@ -1674,10 +1676,11 @@ namespace SurvieGifi
                     Poster(new Dictionary<string, object> { { "type", "console" }, { "lignes", historique.ToArray() } });
                     aEnvoyer.Clear();
                     if (apercu) { RemplirApercu(); break; }
-                    if (!premiere) break;
+                    if (!premiere) { if (installation != null) Poster(installation.Vue()); break; }
                     if (!Connexion.Prete)
                     {
-                        Journal("[Appli] Fichier app\\connexion.txt manquant ou incomplet : impossible de joindre le cloud.");
+                        // Cloudex tout neuf : l'accueil propose de créer ses serveurs ou d'en rejoindre un.
+                        if (CompteCloudflare.Client == "") Journal("[Appli] Fichier app\\connexion.txt manquant ou incomplet : impossible de joindre le cloud.");
                         break;
                     }
                     var depart = (options.Serveur != null ? MesServeurs.Trouver(options.Serveur) : null)
@@ -1685,10 +1688,7 @@ namespace SurvieGifi
                     if (depart != null) ChoisirServeur(depart);
                     // Lien du site pour un serveur que ce PC ne connaît pas encore : son code l'ajoute.
                     if (options.CodeLien != null && options.Serveur != null && MesServeurs.Trouver(options.Serveur) == null) AjouterCode(options.CodeLien, true);
-                    prochainSondage = prochaineMaj = prochaineMigration = prochainsAutres = DateTime.Now;
-                    minuteurNuage.Start();
-                    TicNuage();
-                    PlusTard(60, ConvertirAnciennesSauvegardes);
+                    DemarrerNuage();
                     if (options.CodeTest != null) AjouterCode(options.CodeTest);
                     if (options.AdresseTest != null || options.AdresseLibreTest) PlusTard(5, () => DonnerAdresse(options.AdresseTest, options.AdresseLibreTest, false));
                     if (options.RetraitTest) PlusTard(5, RetirerAdresse);
@@ -1715,6 +1715,25 @@ namespace SurvieGifi
                     break;
                 case "code":
                     AjouterCode(texte);
+                    break;
+                case "installer":
+                    Installer();
+                    break;
+                case "installerAnnuler":
+                    demandeInstallation++;
+                    // Revenir en arrière sert aussi à changer de compte : la prochaine fois, on se reconnecte.
+                    if (arretInstallation != null) arretInstallation.Cancel();
+                    else if (installation != null && !installation.Finie) CompteCloudflare.Oublier();
+                    installation = null;
+                    break;
+                case "installerInscription":
+                    OuvrirCloudflare("https://dash.cloudflare.com/sign-up");
+                    break;
+                case "installerPage":
+                    if (installation != null) installation.OuvrirPage();
+                    break;
+                case "installerCompte":
+                    if (installation != null) installation.Choisir(Json.Texte(message, "id"));
                     break;
                 case "compte":
                     OuvrirCompte();
@@ -1905,6 +1924,9 @@ namespace SurvieGifi
             // s'ouvrent, dans le navigateur habituel.
             bool duDomaine = Instance.Domaine != null && Regex.IsMatch(url ?? "", @"^https://([a-z0-9-]+\.)?" + Regex.Escape(Instance.Domaine)
                 + @"(/[a-z0-9-]*)?(#joueur/[A-Za-z0-9_.~%-]{1,120})?$");
+            // Installation guidée : le site est sur workers.dev, sous le même nom que le cloud.
+            if (!duDomaine && Connexion.Installation != null && Instance.Site != null && Instance.Site.EndsWith("." + Connexion.Installation + ".workers.dev"))
+                duDomaine = Regex.IsMatch(url ?? "", "^https://" + Regex.Escape(Instance.Site) + @"(/[a-z0-9-]*)?(#joueur/[A-Za-z0-9_.~%-]{1,120})?$");
             if (url == null || !(url.StartsWith("https://playit.gg/") || url == "https://aka.ms/MinecraftEULA"
                 || url == "https://www.microsoft.com/link" || duDomaine)) return;
             try { Process.Start(url); }
@@ -2013,7 +2035,7 @@ namespace SurvieGifi
                 { "compte", !apercu && Compte.Base != null },
                 { "nuage", new Dictionary<string, object>
                     {
-                        { "pret", Connexion.Prete }, { "erreur", erreurNuage },
+                        { "pret", !SansAttache }, { "installable", CompteCloudflare.Client != "" }, { "guidee", Connexion.Installation != null }, { "erreur", erreurNuage },
                         { "majMonde", Json.Nombre(distant, "majMonde") }, { "parQui", Json.Texte(distant, "parQui") },
                         { "majPersonnages", Json.Nombre(distant, "majPersonnages") }
                     } },
@@ -2046,7 +2068,7 @@ namespace SurvieGifi
                     {
                         { "id", actuel.Id }, { "nom", actuel.Nom }, { "adresses", actuel.Adresses }, { "tunnel", actuel.Tunnel },
                         { "relais", actuel.SurRelais }, { "sansVps", actuel.SansVps }, { "jeu", actuel.Jeu ?? "minecraft" },
-                        { "code", EstAdmin ? actuel.Code : null }   // l'admin le copie pour le donner aux potes
+                        { "code", EstAdmin ? Connexion.Complet(actuel.Code) : null }   // l'admin le copie pour le donner aux potes
                     } },
                 { "sotf", !EstSotf ? null : new Dictionary<string, object>
                     {
@@ -2171,13 +2193,138 @@ namespace SurvieGifi
         InfosServeur lienEnAttente;   // serveur proposé par un lien cloudex://, tant que le joueur n'a pas répondu
 
         // Code d'accès tapé par le joueur : le Worker dit à quel serveur il correspond.
+        // Le cloud commence à être sondé : au lancement, ou dès qu'une installation est trouvée.
+        void DemarrerNuage()
+        {
+            prochainSondage = prochaineMaj = prochaineMigration = prochainsAutres = DateTime.Now;
+            bool deja = minuteurNuage.Enabled;
+            minuteurNuage.Start();
+            TicNuage();
+            if (!deja) PlusTard(60, ConvertirAnciennesSauvegardes);
+        }
+
+        // Aucun serveur ici, et rien à administrer : ce Cloudex peut passer dans un autre cloud.
+        bool PeutChangerDeCloud { get { return !Connexion.Prete || (MesServeurs.Liste.Count == 0 && Admin.Cle == null); } }
+        // L'accueil d'un Cloudex tout neuf : pas de cloud, ou celui d'un pote dont il n'a plus aucun serveur.
+        bool SansAttache { get { return !Connexion.Prete || (Connexion.Installation != null && PeutChangerDeCloud); } }
+
+        // Ce que ce PC sait du cloud d'avant ne vaut pas dans le nouveau, et la phrase de compte de l'un
+        // n'a pas à être envoyée à l'autre.
+        void QuitterCloud(string avant)
+        {
+            if (string.IsNullOrEmpty(avant) || avant == Connexion.Url) return;
+            moi.Phrase = null;
+            moi.Enregistrer();
+            Instance.Oublier();
+        }
+
+        // ---------------------------------------------------------------- installation guidée (Installation.cs)
+
+        Installation installation;
+        CancellationTokenSource arretInstallation;
+        int demandeInstallation;   // une de plus à chaque « Se connecter » et à chaque « Retour »
+        bool entreeEnCours;        // un premier code est essayé : Connexion.Url n'est pas encore sûre
+
+        async void Installer()
+        {
+            if (apercu || CompteCloudflare.Client == "") return;
+            int demande = ++demandeInstallation;
+            // Une installation annulée peut encore finir son dernier appel à Cloudflare.
+            while (entreeEnCours || (arretInstallation != null && arretInstallation.IsCancellationRequested)) await Task.Delay(100);
+            if (demande != demandeInstallation) return;
+            if (!SansAttache)
+            {
+                if (installation != null && installation.Finie) RamenerInstallation(installation);
+                else EnvoyerEtat();
+                return;
+            }
+            if (arretInstallation != null) { Poster(installation.Vue()); return; }
+            var arret = arretInstallation = new CancellationTokenSource();
+            string avant = Connexion.Url;
+            Installation i = null;
+            i = installation = new Installation(moi.Machine, () => Ui(() => { if (installation == i) Poster(i.Vue()); }), OuvrirCloudflare, arret.Token);
+            string erreur = null;
+            Poster(i.Vue());
+            try { await Task.Run(() => i.Lancer()); }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { erreur = ex.Message; }
+            arretInstallation = null;
+            if (arret.IsCancellationRequested && !i.Finie)
+            {
+                CompteCloudflare.Oublier();
+                return;
+            }
+            if (erreur != null)
+            {
+                Journal("[Appli] Installation arrêtée (" + i.Etape + ") : " + erreur);
+                i.Erreur = erreur;
+                Poster(i.Vue());
+                return;
+            }
+            QuitterCloud(avant);
+            Admin.Charger();
+            Journal("[Appli] Installation prête : " + i.Site + ".");
+            EnvoyerEtat();
+            DemarrerNuage();
+            AttirerAttention();
+            if (i.Codes.Length > 0) RamenerInstallation(i);
+        }
+
+        // Installation retrouvée (autre PC, Windows réinstallé) : ses serveurs reviennent ici.
+        async void RamenerInstallation(Installation i)
+        {
+            i.Erreur = null;
+            Poster(i.Vue());
+            i.Erreur = (await RamenerServeurs(new Dictionary<string, object> { { "codes", i.Codes } })).Item2;
+            if (i.Erreur != null) Poster(i.Vue());
+            // Tous déjà connus de ce PC (seule l'adresse du cloud manquait) : rien n'est revenu, on en montre un.
+            if (actuel == null && MesServeurs.Liste.Count > 0 && PeutChanger()) ChoisirServeur(MesServeurs.Liste[0]);
+        }
+
+        // Les pages de Cloudflare que l'installation demande, dans le navigateur habituel (là où la
+        // personne est sans doute déjà connectée).
+        static void OuvrirCloudflare(string url)
+        {
+            if (!url.StartsWith("https://dash.cloudflare.com/", StringComparison.Ordinal)) return;
+            try { Process.Start(url); }
+            catch { }
+        }
+
         // duLien : le code vient d'un lien cloudex://, que n'importe quelle page peut fabriquer ; le
-        // serveur ne s'ajoute alors qu'après un oui du joueur (message « lienServeur »).
+        // serveur ne s'ajoute alors qu'après un oui du joueur (message « lienServeur »), et jamais sur un
+        // Cloudex tout neuf : le lien choisirait son cloud.
         // Le même champ prend la phrase de compte : elle ramène tous les serveurs du compte.
         async void AjouterCode(string texte, bool duLien = false)
         {
-            string code = (texte ?? "").Trim().ToUpperInvariant();
-            if (code.Length == 0 || apercu) return;
+            if (apercu || (duLien && !Connexion.Prete)) return;
+            var parties = Connexion.Separer(texte);
+            texte = parties[0];
+            string code = texte.ToUpperInvariant();
+            if (code.Length == 0) return;
+            if (parties[1] == null && !Connexion.Prete) { ResultatCode("Il manque la fin du code, à partir de @. Redemande-le à ton pote."); return; }
+            if (parties[1] != null && parties[1] != Connexion.Installation)
+            {
+                if (entreeEnCours) return;
+                if (duLien || !PeutChangerDeCloud) { ResultatCode(AutreInstallation); return; }
+                // Le cloud de ce pote : gardé seulement si le code y ouvre bien quelque chose.
+                string avant = Connexion.Url, phrase = moi.Phrase;
+                Connexion.Url = Connexion.AdresseDe(parties[1]);
+                entreeEnCours = true;
+                moi.Phrase = null;
+                bool ouvert = false;
+                try { ouvert = await EntrerChez(code, texte); }
+                finally
+                {
+                    if (!ouvert) { Connexion.Url = avant; moi.Phrase = phrase; }
+                    entreeEnCours = false;
+                }
+                if (!ouvert) return;
+                if (avant != null) Instance.Oublier();
+                Connexion.Enregistrer();
+                moi.Enregistrer();
+                Admin.Charger();
+                DemarrerNuage();
+            }
             if (!duLien && Compte.EstPhrase(texte)) { RetrouverServeurs(texte); return; }
             ReponseNuage r;
             try { r = await Task.Run(() => Nuage.Appeler("GET", "/serveur", null, null, null, 15000, code)); }
@@ -2195,6 +2342,30 @@ namespace SurvieGifi
                 return;
             }
             AjouterServeur(s);
+        }
+
+        const string AutreInstallation = "Ce serveur est chez quelqu'un d'autre que tes serveurs actuels : ce Cloudex ne peut pas encore suivre les deux.";
+
+        // Un premier code sur un Cloudex tout neuf : son installation existe et le reconnaît. Sinon, le dit.
+        async Task<bool> EntrerChez(string code, string texte)
+        {
+            if (Compte.EstPhrase(texte))
+            {
+                var r = await EntrerDansCompte(texte);
+                if (!r.Ok) ResultatCode(Json.Texte(r.Donnees, "erreur"));
+                return r.Ok;
+            }
+            string erreur;
+            try
+            {
+                var r = await Task.Run(() => Nuage.Appeler("GET", "/serveur", null, null, null, 15000, code));
+                if (r.Ok && Json.Texte(r.Donnees, "id") != null) return true;
+                erreur = "Ce code ne correspond à aucun serveur. Redemande-le à ton pote.";
+            }
+            catch (AccesRefuseException) { erreur = "Ce code ne correspond à aucun serveur. Redemande-le à ton pote."; }
+            catch (Exception ex) { erreur = "Impossible de joindre le cloud de ton pote : " + ex.Message; }
+            ResultatCode(erreur);
+            return false;
         }
 
         void AjouterServeur(InfosServeur s)
@@ -2286,6 +2457,9 @@ namespace SurvieGifi
         void PosterCompte(Dictionary<string, object> d)
         {
             d["type"] = "compte";
+            // Tapée sur un Cloudex tout neuf, la phrase doit aussi dire dans quel cloud est le compte.
+            string phrase = Json.Texte(d, "phrase");
+            if (phrase != null && phrase.IndexOf('@') < 0) d["phrase"] = Connexion.Complet(phrase);
             Poster(d);
         }
 
@@ -2347,7 +2521,13 @@ namespace SurvieGifi
         async void UtiliserPhrase(string texte)
         {
             if (apercu || Compte.Base == null || string.IsNullOrWhiteSpace(texte)) return;
-            var r = await EntrerDansCompte(texte);
+            var parties = Connexion.Separer(texte);
+            if (parties[1] != null && parties[1] != Connexion.Installation)
+            {
+                Poster(new Dictionary<string, object> { { "type", "compte" }, { "erreurPhrase", AutreInstallation } });
+                return;
+            }
+            var r = await EntrerDansCompte(parties[0]);
             if (!r.Ok)
             {
                 Poster(new Dictionary<string, object> { { "type", "compte" }, { "erreurPhrase", Json.Texte(r.Donnees, "erreur") } });
@@ -2573,7 +2753,7 @@ namespace SurvieGifi
             foreach (var remarque in c.Remarques) Journal("[Appli] À noter : " + remarque + ".");
             PosterCreation(new Dictionary<string, object>
             {
-                { "fini", true }, { "code", c.Code }, { "nom", c.Nom }, { "adresse", c.Tunnel ? Instance.Adresse(c.Id) : null },
+                { "fini", true }, { "code", Connexion.Complet(c.Code) }, { "nom", c.Nom }, { "adresse", c.Tunnel ? Instance.Adresse(c.Id) : null },
                 // Sa page (joueurs, stuff, qui héberge) : à son adresse quand elle vise le relais (Caddy sur
                 // le VPS), sinon sur le site (une adresse playit vise les serveurs de playit, pas le VPS).
                 // Page du serveur : toujours sur le site (choix de nouss, 16/12/2026) ; <id>.<domaine> est
@@ -7124,6 +7304,9 @@ namespace SurvieGifi
         {
             prochaineMaj = DateTime.Now.AddMinutes(30);
             if (majEnCours || creationEnCours || etat != Etat.Arrete || jeton != null || relais || apercu || !Connexion.Prete) return;
+            // Le code tapé choisit le cloud : l'appli elle-même ne doit pas en venir, sinon un code
+            // envoyé par un inconnu suffirait à lancer son programme sur ce PC.
+            if (Connexion.Installation != null) return;
             majEnCours = true;
             bool relancee = false;
             try

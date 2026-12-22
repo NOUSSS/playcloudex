@@ -106,6 +106,40 @@ namespace SurvieGifi
 
         public static bool Prete { get { return !string.IsNullOrEmpty(Url); } }
 
+        // Installation guidée (Installation.cs) : le nom workers.dev du compte qui l'héberge, tiré de
+        // https://cloudex.<nom>.workers.dev. null : installation faite avec les scripts.
+        static readonly System.Text.RegularExpressions.Regex Guidee =
+            new System.Text.RegularExpressions.Regex(@"^https://cloudex\.([a-z0-9-]{1,63})\.workers\.dev$");
+        public static string Installation
+        {
+            get
+            {
+                var m = Guidee.Match(Url ?? "");
+                return m.Success ? m.Groups[1].Value : null;
+            }
+        }
+
+        public static string AdresseDe(string installation) { return "https://cloudex." + installation + ".workers.dev"; }
+
+        // Ce qu'on donne à un pote : son Cloudex, tout neuf, ne sait pas encore chez qui aller. Le code
+        // (ou la phrase de compte) y est donc suivi de l'installation : ABCD-EFGH-JKMN@cloudex-7f3k2p.
+        public static string Complet(string code)
+        {
+            return string.IsNullOrEmpty(code) || Installation == null ? code : code + "@" + Installation;
+        }
+
+        // Le code et l'installation (null s'il n'y en a pas) de ce qui a été tapé.
+        public static string[] Separer(string texte)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match((texte ?? "").Trim(), @"^(.*?)\s*@\s*([A-Za-z0-9-]{1,63})$");
+            return m.Success ? new[] { m.Groups[1].Value.Trim(), m.Groups[2].Value.ToLowerInvariant() } : new[] { (texte ?? "").Trim(), null };
+        }
+
+        public static void Enregistrer()
+        {
+            File.WriteAllText(Chemins.Connexion, "url=" + Url + "\r\n");
+        }
+
         public static void Charger()
         {
             try
@@ -157,6 +191,13 @@ namespace SurvieGifi
                 }
             }
             catch { }
+        }
+
+        // On passe à une autre installation : son domaine et son site ne sont pas ceux d'avant.
+        public static void Oublier()
+        {
+            Domaine = Site = null;
+            try { File.Delete(Chemins.Instance); } catch { }
         }
 
         // Réponse de /etat : retient ce qu'elle donne (un ancien Worker ne donne rien : on garde ce qu'on a).
@@ -1626,7 +1667,7 @@ namespace SurvieGifi
         // La dernière mise à jour est allée jusqu'au bout (Java, playit…).
         public static bool Installee()
         {
-            return VersionLocale() > 0 && File.Exists(Chemins.Java);
+            return (VersionLocale() > 0 || Connexion.Installation != null) && File.Exists(Chemins.Java);
         }
 
         // Supprime les vieux fichiers renommés lors d'une mise à jour précédente, et l'exe sous ses
@@ -1672,6 +1713,8 @@ namespace SurvieGifi
         // lancement. Lève une exception si le cloud ne l'a pas ou si le téléchargement échoue.
         public static void Reprendre(string relatif, string chemin)
         {
+            // Voir VerifierMaj : l'appli ne vient jamais du cloud d'une installation guidée.
+            if (Connexion.Installation != null) throw new Exception("retélécharge Cloudex");
             var r = Nuage.Appeler("GET", "/appli", null, "appli");
             if (!r.Ok) throw new Exception("le cloud ne répond pas");
             Fichier f;

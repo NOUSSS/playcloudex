@@ -338,6 +338,69 @@ try {
     await page.close();
   }
 
+  // ---- Installation guidée : Cloudex tout neuf ----
+  {
+    const neuf = async (suite, largeur = 1000) => {
+      const page = await navigateur.newPage({ viewport: { width: largeur, height: 720 } });
+      await page.goto("http://localhost:" + port + "/?installer=" + suite);
+      await page.waitForSelector("#btnCreerMes:visible");
+      return page;
+    };
+    const attendre = (page, texte) => page.locator("#encartInstall", { hasText: texte }).waitFor({ timeout: 8000 });
+    const capture = (page, nom) => captures && page.screenshot({ path: captures + "/installation-" + nom + ".png" });
+    let page = await neuf("comptes,carte,erreur,mail");
+    await capture(page, "accueil");
+    await page.click("#btnCreerMes");
+    await page.click("#btnConnecter");
+    await page.locator("#btnRouvrir").waitFor();
+    await page.click("#btnRetourAccueil");
+    await page.waitForTimeout(1800);   // l'hôte allait continuer : après « Retour », rien ne revient
+    verifier("installation : « Retour » pendant la connexion ramène au bouton, et y reste", await page.locator("#btnConnecter").isVisible() && await page.locator("#btnConnecter").isEnabled());
+    await page.click("#btnConnecter");
+    await attendre(page, "Choisis celui");
+    await page.locator("#comptesCloudflare button", { hasText: "Le club de jeux" }).click();
+    await attendre(page, "carte bancaire");
+    await capture(page, "carte");
+    await page.click("#btnEncart");
+    await attendre(page, "Internet");
+    await page.click("#btnEncart");
+    await attendre(page, "Confirme ton adresse mail");
+    await page.click("#btnEncart");
+    await page.locator("#btnPret").waitFor({ timeout: 8000 });
+    await capture(page, "prete");
+    verifier("installation : toutes les étapes sont faites, avec l'adresse du site",
+      await page.locator("#etapesInstall li.fait").count() === 4 && (await page.innerText("#etapesInstall")).includes("cloudex-web."));
+    await page.click("#btnPret");
+    verifier("installation : « Créer mon premier serveur » ouvre la création", await page.locator("#creation").isVisible());
+    // Même liste d'étapes aux deux endroits : le style de l'une ne doit pas défaire l'autre.
+    await page.fill("#creaNom", "Survie");
+    await page.click("#creaValider");
+    await page.locator("#creaEtapes li.encours .barre").waitFor({ timeout: 5000 }).catch(() => {});
+    await capture(page, "creation");
+    verifier("création : la roue de l'étape en cours et sa barre se voient",
+      await page.locator("#creaEtapes li.encours .spin").isVisible() && await page.locator("#creaEtapes li.encours .barre").isVisible());
+    await page.close();
+
+    page = await neuf("retrouvee", 520);
+    verifier("installation : rien ne dépasse dans une fenêtre étroite", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.getElementById("accueil").scrollWidth <= innerWidth));
+    await page.click("#btnCreerMes");
+    await page.click("#btnConnecter");
+    await page.waitForFunction(() => document.getElementById("accueil").hidden, null, { timeout: 9000 }).catch(() => {});
+    verifier("installation retrouvée : ses serveurs reviennent tout seuls", await page.locator("#accueil").isHidden());
+    await page.close();
+
+    page = await neuf("");
+    await page.click("#btnRejoindreDes");
+    await page.fill("#champCode", "ABCD-EFGH-JKMN");
+    await page.click("#btnRejoindre");
+    await page.waitForFunction(() => document.getElementById("aideCode").textContent.includes("@"));
+    await page.fill("#champCode", "abcd-efgh-jkmn@cloudex-7f3k2p");
+    await page.click("#btnRejoindre");
+    await page.waitForFunction(() => document.getElementById("accueil").hidden, null, { timeout: 5000 }).catch(() => {});
+    verifier("rejoindre : le code entier d'un pote ouvre son serveur", await page.locator("#accueil").isHidden());
+    await page.close();
+  }
+
   // ---- Démarrage : la page n'attend pas la feuille de polices de Google ----
   {
     const page = await navigateur.newPage({ viewport: { width: 1000, height: 820 } });

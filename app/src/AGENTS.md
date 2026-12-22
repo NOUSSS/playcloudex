@@ -3,6 +3,15 @@
 Ce qui vaut pour les sources de l'appli. Le détail de chaque mécanisme est dans le commentaire du
 code qui le porte ; l'usage par l'admin dans `LISEZ-MOI-admin.txt`.
 
+## Installation guidée
+
+- `Installation.cs` monte les Workers sur le compte Cloudflare de celui qui installe, d'après
+  `worker/installation.json`, embarqué dans l'exe avec les modules cités. Leurs noms ne sont jamais ceux
+  des `deployer*.ps1` (en service chez nouss, même compte), et un Worker déjà là n'est pas renvoyé.
+- `CompteCloudflare.Client` vide : rien n'en paraît dans l'appli. À remplir quand un serveur créé
+  sans domaine aura une adresse, et que l'appli téléchargée contiendra Java (rien d'autre ne l'amène).
+- Le code tapé (`…@cloudex-7f3k2p`) y choisit le cloud : l'appli ne s'y met donc jamais à jour toute seule.
+
 ## Synchro et sauvegardes
 
 - Le monde voyage par contenu (sha256 + gzip) en générations ; le Worker tient le verrou : un seul

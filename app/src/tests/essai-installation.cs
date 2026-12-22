@@ -1,0 +1,174 @@
+// Essai de l'installation guidée (Installation.cs) sur l'exe compilé par mcs, contre un faux Cloudflare
+// (essai-installation.mjs) où tourne le vrai Worker survie-gifi. Rien du vrai cloud n'est touché.
+// Vérifie : connexion par le navigateur (PKCE, réponse d'une autre page ignorée, refus, annulation),
+// R2 et mail à activer en route, coupure puis reprise sans rien refaire, second PC du même compte sans
+// rien écraser, Worker d'un autre au même nom laissé tranquille.
+// Usage (verifier.sh) : mono essai-installation.exe <port du faux Cloudflare> <dépôt>, dans un dossier à
+// lui avec Cloudex.exe : l'appli écrit dans « app » à côté.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using System.Web.Script.Serialization;
+
+static class EssaiInstallation
+{
+    const BindingFlags Tout = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+    static readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+    static int ok, ko;
+    static string faux, app;
+    static Type installation, compte, cleInstallee;
+
+    static void Cas(string nom, bool bon) { Console.WriteLine((bon ? "OK    " : "ECHEC ") + nom); if (bon) ok++; else ko++; }
+
+    static string Demander(string methode, string url, string corps = null, string admin = null)
+    {
+        var req = (HttpWebRequest)WebRequest.Create(url);
+        req.Method = methode;
+        if (admin != null) { req.Headers["X-Admin"] = admin; req.Headers["X-Salon"] = "appli"; }
+        if (corps != null)
+        {
+            var o = Encoding.UTF8.GetBytes(corps);
+            req.ContentType = "application/json"; req.ContentLength = o.Length;
+            using (var f = req.GetRequestStream()) f.Write(o, 0, o.Length);
+        }
+        try { using (var rep = req.GetResponse()) using (var l = new StreamReader(rep.GetResponseStream())) return l.ReadToEnd(); }
+        catch (WebException ex) { return "REFUS " + (ex.Response == null ? ex.Message : ((int)((HttpWebResponse)ex.Response).StatusCode).ToString()); }
+    }
+    static Dictionary<string, object> Lire(string texte) { return (Dictionary<string, object>)json.DeserializeObject(texte); }
+    static Dictionary<string, object> Etat() { return Lire(Demander("GET", faux + "/essai/etat")); }
+    static void Regler(string j) { Demander("POST", faux + "/essai/regler", j); }
+    static object De(object d, params string[] cles) { foreach (var c in cles) { object v; d = d is Dictionary<string, object> && ((Dictionary<string, object>)d).TryGetValue(c, out v) ? v : null; } return d; }
+
+    class Passage { public string Erreur; public Dictionary<string, object> Fin; public List<string> Vues = new List<string>(), Pages = new List<string>(); }
+
+    // Une installation comme la mène Cloudex.cs. navigateur : ce que fait la personne sur la page de
+    // Cloudflare ; annulerA : revient en arrière quand cette attente s'affiche.
+    static Passage Lancer(string machine, Action<string> navigateur, string annulerA = null)
+    {
+        var p = new Passage();
+        var arret = new CancellationTokenSource();
+        object i = null;
+        Action change = () =>
+        {
+            var v = (Dictionary<string, object>)installation.GetMethod("Vue", Tout).Invoke(i, null);
+            p.Vues.Add(v["etape"] + (v["attend"] == null ? "" : "/" + v["attend"]));
+            if ((string)v["attend"] == "compte") ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(50); installation.GetMethod("Choisir", Tout).Invoke(i, new object[] { "c2" }); });
+            if (annulerA != null && (string)v["attend"] == annulerA) arret.CancelAfter(200);
+        };
+        Action<string> ouvrir = url => { p.Pages.Add(url); ThreadPool.QueueUserWorkItem(_ => navigateur(url)); };
+        i = Activator.CreateInstance(installation, machine, change, ouvrir, arret.Token);
+        try { installation.GetMethod("Lancer", Tout).Invoke(i, null); }
+        catch (TargetInvocationException ex) { p.Erreur = ex.InnerException is OperationCanceledException ? "annulée" : ex.InnerException.Message; }
+        p.Fin = (Dictionary<string, object>)installation.GetMethod("Vue", Tout).Invoke(i, null);
+        return p;
+    }
+
+    static Dictionary<string, string> Parametres(string url)
+    {
+        return url.Substring(url.IndexOf('?') + 1).Split('&').Select(x => x.Split('=')).ToDictionary(x => x[0], x => Uri.UnescapeDataString(x[1]));
+    }
+
+    static string reponseFausse, reponseBonne;
+    static void Accepter(string url)
+    {
+        var q = Parametres(url);
+        // Une page quelconque du navigateur tente sa chance d'abord : son code ne doit pas être pris.
+        reponseFausse = Demander("GET", q["redirect_uri"] + "?code=code-du-pirate&state=devine");
+        string code = (string)Lire(Demander("GET", url))["code"];
+        reponseBonne = Demander("GET", q["redirect_uri"] + "?code=" + code + "&state=" + q["state"]);
+    }
+
+    static string Cle(string cloud) { return (string)cleInstallee.GetMethod("Lire", Tout).Invoke(null, new object[] { cloud }); }
+
+    static void Statique(Type t, string champ, object valeur) { t.GetField(champ, Tout).SetValue(null, valeur); }
+
+    static int Main(string[] args)
+    {
+        faux = "http://127.0.0.1:" + args[0];
+        string depot = args[1], ici = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+        app = Path.Combine(ici, "app");
+        Directory.CreateDirectory(app);
+        var exe = Assembly.LoadFrom(Path.Combine(ici, "Cloudex.exe"));
+        installation = exe.GetType("SurvieGifi.Installation"); compte = exe.GetType("SurvieGifi.CompteCloudflare"); cleInstallee = exe.GetType("SurvieGifi.CleInstallee");
+        Statique(compte, "Client", "client-essai");
+        Statique(compte, "Autorisation", faux + "/oauth2/auth"); Statique(compte, "Jetons", faux + "/oauth2/token"); Statique(compte, "Api", faux + "/api");
+        Statique(installation, "Pause", 50); Statique(installation, "FormeCloud", faux + "/w/{0}/{1}");
+        string connexion = Path.Combine(app, "connexion.txt"), cleAdmin = Path.Combine(app, "cle-admin.json"), jeton = Path.Combine(app, "cloudflare.json");
+
+        // ---- refus et retour en arrière sur la page de Cloudflare
+        var p = Lancer("pc-1", url => { var q = Parametres(url); Demander("GET", q["redirect_uri"] + "?error=access_denied&state=" + q["state"]); });
+        Cas("accès refusé : dit en clair", p.Erreur != null && p.Erreur.Contains("refusé l'accès"));
+        p = Lancer("pc-1", url => { }, "navigateur");
+        Cas("retour en arrière pendant la connexion : arrêt net", p.Erreur == "annulée");
+
+        Regler("{\"comptes\":[]}");
+        p = Lancer("pc-1", Accepter);
+        Cas("aucun compte accordé : la relance repasse par la page de Cloudflare", p.Erreur != null && Lancer("pc-1", Accepter).Pages.Count == 1);
+
+        // ---- compte neuf, avec toutes les embûches, coupé à l'envoi du site
+        Regler("{\"r2\":2,\"mail\":2,\"panne\":\"cloudex-web\",\"comptes\":[{\"id\":\"c1\",\"name\":\"Kenzo\"},{\"id\":\"c2\",\"name\":\"Le club\"}]}");
+        p = Lancer("pc-1", Accepter);
+        Cas("compte neuf : navigateur, choix du compte, carte, mail, dans l'ordre (" + string.Join(" ", p.Vues) + ")",
+            string.Join(" ", p.Vues) == "compte/navigateur compte compte/compte stockage stockage/carte cloud cloud/mail cloud site");
+        Cas("réponse d'une autre page ignorée, la vraie acceptée", reponseFausse.Contains("plus valable") && reponseBonne.Contains("bon"));
+        Cas("coupure à l'envoi du site : erreur montrée, pas de connexion.txt", p.Erreur != null && p.Erreur.Contains("unknown error") && !File.Exists(connexion));
+        var avant = Etat();
+        Cas("jeton gardé, illisible dans son fichier", File.Exists(jeton) && !File.ReadAllText(jeton).Contains((string)avant["renouvellement"]));
+
+        // ---- reprise, comme après un redémarrage de l'appli : le jeton est relu, sans navigateur
+        compte.GetField("renouvellement", Tout).SetValue(null, null); compte.GetField("acces", Tout).SetValue(null, null);
+        compte.GetMethod("Charger", Tout).Invoke(null, null);
+        p = Lancer("pc-1", Accepter);
+        var e = Etat();
+        Cas("reprise : va au bout sans rouvrir le navigateur" + (p.Erreur == null ? "" : " (" + p.Erreur + ")"), p.Erreur == null && p.Pages.Count == 0 && (bool)p.Fin["fini"]);
+        string sous = (string)e["sousDomaine"], cloud = faux + "/w/cloudex/" + sous;
+        Cas("adresse du cloud écrite à la fin", File.Exists(connexion) && File.ReadAllText(connexion).Trim() == "url=" + cloud);
+        Cas("nom workers.dev sans rien de la personne", System.Text.RegularExpressions.Regex.IsMatch(sous, "^cloudex-[a-z0-9]{6}$"));
+        Cas("le secret des comptes n'est pas refait à la reprise", (string)De(avant, "scripts", "cloudex-agents", "secrets", "POIVRE") == (string)De(e, "scripts", "cloudex-agents", "secrets", "POIVRE"));
+        string cleSite = (string)De(e, "scripts", "cloudex", "secrets", "CLE_SITE");
+        Cas("le cloud et le site partagent la même clé", !string.IsNullOrEmpty(cleSite) && cleSite == (string)De(e, "scripts", "cloudex-web", "secrets", "CLE_SITE"));
+        Cas("ménage programmé, seau créé", ((object[])De(e, "crons", "cloudex")).Length == 1 && ((object[])e["seaux"]).Cast<string>().SequenceEqual(new[] { "cloudex-mondes" }));
+        var changes = new List<string>();
+        int modules = 0;
+        foreach (var w in new[] { new[] { "cloudex", "app/src/worker" }, new[] { "cloudex-agents", "app/src/worker" }, new[] { "cloudex-web", "site" } })
+            foreach (var m in (Dictionary<string, object>)De(e, "scripts", w[0], "modules"))
+            {
+                modules++;
+                using (var s = SHA256.Create())
+                    if (string.Concat(s.ComputeHash(File.ReadAllBytes(Path.Combine(depot, w[1], m.Key))).Select(b => b.ToString("x2"))) != (string)De(m.Value, "sha")) changes.Add(m.Key);
+            }
+        Cas(modules + " fichiers arrivés tels quels " + string.Join(" ", changes), modules > 10 && changes.Count == 0);
+        string cle1 = Cle(sous);
+        Cas("clé d'admin : illisible dans son fichier, et rien pour le cloud d'un autre", !File.ReadAllText(cleAdmin).Contains(cle1) && Cle("cloudex-autre1") == null);
+        Demander("POST", cloud + "/admin/serveur", "{\"id\":\"survie\",\"nom\":\"Survie\",\"nouveau\":true}", cle1);
+        Cas("la clé de ce PC administre le cloud, une autre non", Demander("GET", cloud + "/admin/serveurs", null, cle1).Contains("survie") && Demander("GET", cloud + "/admin/serveurs", null, "fausse") == "REFUS 401");
+
+        // ---- second PC du même compte
+        compte.GetMethod("Oublier", Tout).Invoke(null, null);
+        Cas("compte oublié : plus de jeton sur le PC", !File.Exists(jeton));
+        File.Delete(connexion); File.Delete(cleAdmin);
+        int ecritures = ((object[])e["ecritures"]).Length;
+        p = Lancer("pc-2", Accepter);
+        e = Etat();
+        string cle2 = Cle(sous);
+        var neuves = ((object[])e["ecritures"]).Cast<string>().Skip(ecritures).ToList();
+        Cas("second PC : retrouve l'installation et ses serveurs", p.Erreur == null && (int)p.Fin["serveurs"] == 1);
+        Cas("second PC : aucun Worker renvoyé, aucun secret partagé changé", !neuves.Any(x => System.Text.RegularExpressions.Regex.IsMatch(x, "^PUT /workers/scripts/[a-z-]+$")) && cleSite == (string)De(e, "scripts", "cloudex", "secrets", "CLE_SITE"));
+        Cas("les deux PC administrent", cle1 != cle2 && Demander("GET", cloud + "/admin/serveurs", null, cle1).Contains("survie") && Demander("GET", cloud + "/admin/serveurs", null, cle2).Contains("survie"));
+
+        // ---- un Worker de quelqu'un d'autre porte un de nos noms
+        File.Delete(connexion);
+        Regler("{\"etranger\":\"cloudex-web\"}");
+        p = Lancer("pc-1", Accepter);
+        Cas("Worker étranger du même nom : refus sans rien écrire", p.Erreur != null && p.Erreur.Contains("cloudex-web") && ((object[])Etat()["ecritures"]).Length == 0 && !File.Exists(connexion));
+
+        Console.WriteLine("\n" + ok + " réussis, " + ko + " en échec");
+        return ko == 0 ? 0 : 1;
+    }
+}

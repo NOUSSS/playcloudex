@@ -100,6 +100,14 @@ if [ -n "$DLL_WEBVIEW2" ]; then
     mcs -codepage:utf8 -r:System.Web.Extensions.dll -out:/tmp/build/essai-envoi-difference.exe "$ICI/essai-envoi-difference.cs"
     mono /tmp/build/essai-envoi-difference.exe /tmp/build/Cloudex.exe 8472 "$TRAVAIL" || { kill $LOCAL; exit 1; }
     kill $LOCAL; rm -rf "$TRAVAIL"
+    echo "== Essai de l'installation guidée, contre un faux Cloudflare (mono)"
+    TRAVAIL=$(mktemp -d)
+    cp /tmp/build/Cloudex.exe "$TRAVAIL/"
+    node --import "$ICI/wasm-loader.mjs" "$ICI/essai-installation.mjs" 8473 "$D/app/src/worker/survie-gifi.js" & FAUX=$!
+    sleep 1
+    mcs -langversion:5 -codepage:utf8 -r:System.Web.Extensions.dll -out:"$TRAVAIL/essai-installation.exe" "$ICI/essai-installation.cs"
+    mono "$TRAVAIL/essai-installation.exe" 8473 "$D" || { kill $FAUX; exit 1; }
+    kill $FAUX; rm -rf "$TRAVAIL"
     echo "== Essai des options de test (mono)"
     mcs -codepage:utf8 -out:/tmp/build/essai-options.exe "$ICI/essai-options.cs"
     mono /tmp/build/essai-options.exe /tmp/build/Cloudex.exe

@@ -104,9 +104,10 @@ function nouvellePhrase() {
   return mots;
 }
 
-// Phrase tapée (accents, majuscules, séparateurs libres) : { mots (forme de la liste), cle } ou { erreur }.
+// Phrase tapée (accents, majuscules, séparateurs libres ; « @cloudex-7f3k2p » à la fin : le cloud où
+// elle vit, que l'appli ajoute à la copie) : { mots (forme de la liste), cle } ou { erreur }.
 function lirePhrase(texte) {
-  const bouts = sansAccent(String(texte || "").slice(0, 300)).split(/[^a-z]+/).filter(Boolean);
+  const bouts = sansAccent(String(texte || "").slice(0, 300).replace(/@.*$/s, "")).split(/[^a-z]+/).filter(Boolean);
   if (bouts.length !== 4) return { erreur: "Il faut les 4 mots de ta phrase." };
   const inconnu = bouts.find((b) => !INDEX_MOTS.has(b));
   if (inconnu) return { erreur: "« " + inconnu.slice(0, 30) + " » n'est pas un mot des phrases de Cloudex : vérifie l'orthographe." };

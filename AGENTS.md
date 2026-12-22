@@ -91,6 +91,7 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 ## Interdits
 
 - Ne jamais afficher, commiter ni copier ailleurs : `app/connexion.txt`, `app/src/cle-admin.txt`,
+  `app/cle-admin.json`, `app/cloudflare.json`,
   `app/serveurs.json`, `app/serveurs/*/playit.toml`, `app/playit/playit.toml`, `app/moi.json`,
   `site/code-invitation.txt`. Le jeton Cloudflare n'est jamais écrit dans le dossier.
 - Ne jamais supprimer `original-cloudnord-2026-10-17.zip` (dans `sauvegardes/principal/`).

@@ -42,8 +42,11 @@ namespace SurvieGifi
     {
         public static string Cle;   // null : ce PC n'est pas celui de l'admin
 
+        // Installation guidée : la clé de ce PC (Installation.cs) ; sinon celle du dossier des sources.
         public static void Charger()
         {
+            Cle = null;
+            if (Connexion.Installation != null) { Cle = CleInstallee.Lire(Connexion.Installation); return; }
             try { if (File.Exists(Chemins.CleAdmin)) Cle = File.ReadAllText(Chemins.CleAdmin).Trim(); }
             catch { }
             if (Cle == "") Cle = null;
