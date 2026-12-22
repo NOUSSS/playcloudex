@@ -29,7 +29,7 @@ import org.bukkit.event.player.PlayerLoginEvent;
 // Qui peut entrer en connexion directe : la même question au Worker (/direct/entree) et les mêmes
 // messages que le plugin Cloudex des autres serveurs (app/src/plugin), écrits pour l'API de la 1.8.
 // Garder les deux d'accord. L'appli n'ouvre la box qu'après la ligne « Garde de la connexion directe
-// active. » : sans elle, tout le monde passerait par le relais, donc avec le détour.
+// active. », lue une seule fois, à « Done » : sans elle, personne n'entre (ou tout le monde par le relais).
 final class Garde implements Listener {
     final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
     final Map<String, Long> entres = new ConcurrentHashMap<>();

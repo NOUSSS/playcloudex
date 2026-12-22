@@ -24,7 +24,8 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 
 ## Serveurs et décisions de nouss
 
-- `principal` = Survie Lagon, le vrai monde ; `test` = essais (Paper sans plugins, sans tunnel).
+- `principal` = Survie Lagon, le vrai monde ; `test` = essais (Paper sans plugins, sans tunnel) ;
+  `pvp` = serveur PVP 1.8 (`app/src/pvp`).
   Sons of the Forest : `foret-essai` est la vraie partie (noms échangés), `foret` est l'essai.
 - Sons of the Forest n'est plus joué : ne rien supprimer, mais ne plus l'adapter aux nouvelles
   fonctions.

@@ -13,3 +13,5 @@
 - Décor : personnages, îles et emblèmes inventés pour ce serveur, à garder ainsi. Rien ne doit gêner un
   combat : `Statue.bloc` refuse l'espace de jeu de la carte, et le décor posé autrement est à vérifier.
 - Construire : `construire.sh` (variables dans son en-tête). Les `.jar` ne sont pas dans le dépôt.
+- Mettre en service : serveur éteint, remplacer `plugins/PVP.jar` (et `server.jar` si `Lanceur` change)
+  dans `serveurs/pvp/`, puis `Cloudex.exe --serveur=pvp --synchro-seule`.
