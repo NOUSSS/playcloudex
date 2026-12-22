@@ -242,7 +242,7 @@ public final class Pvp extends JavaPlugin implements Listener {
 
     void auLobby(Player j) {
         Combat c = combats.remove(j.getUniqueId());
-        if (c != null) c.partir(j);
+        if (c != null) c.partir(j, false);
         accueil.accueillir(j, true);
     }
 
@@ -273,7 +273,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         Bukkit.getLogger().info(j.getName() + " left the game");
         for (Player x : Bukkit.getOnlinePlayers()) if (x != j) x.sendMessage("§c- §f" + j.getName());
         Combat c = combats.remove(j.getUniqueId());
-        if (c != null) c.partir(j);
+        if (c != null) c.partir(j, true);
         attente.quitter(j, false);
         groupes.quitter(j);
         duels.oublier(j.getUniqueId());

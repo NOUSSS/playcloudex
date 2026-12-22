@@ -30,6 +30,7 @@ final class Accueil {
         j.setGameMode(GameMode.ADVENTURE);
         j.setAllowFlight(false);
         if (teleporter) j.teleport(lieu());
+        clics.put(j.getUniqueId(), System.currentTimeMillis() + 300);
         barre(j);
         if (pvp.rejouer.de(j) != null) j.getInventory().setHeldItemSlot(Rejouer.CASE);
         pvp.suivi(j);
@@ -74,10 +75,11 @@ final class Accueil {
     }
 
     void clic(Player j) {
-        // Un même clic arrive parfois deux fois (sur un bloc, puis dans l'air).
+        // Un même clic arrive parfois deux fois (sur un bloc, puis dans l'air), et un bouton tenu, tous les
+        // 4 tics : une fois suffit. Tenu depuis le combat (épée levée), il ne déclenche rien.
         long ici = System.currentTimeMillis();
-        if (ici - clics.getOrDefault(j.getUniqueId(), 0L) < 150) return;
-        clics.put(j.getUniqueId(), ici);
+        Long avant = clics.put(j.getUniqueId(), ici);
+        if (avant != null && ici - avant < 300) return;
         Map<Integer, Consumer<Player>> a = actions.get(j.getUniqueId());
         Consumer<Player> f = a == null ? null : a.get(j.getInventory().getHeldItemSlot());
         if (f != null) f.accept(j);

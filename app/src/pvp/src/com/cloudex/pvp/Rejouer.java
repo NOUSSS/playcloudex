@@ -38,33 +38,32 @@ final class Rejouer {
 
     static net.md_5.bungee.api.chat.BaseComponent bouton(Mode m) { return Texte.bouton("§a§l[Rejouer]", "/rejouer", "§7Refaire un §f" + m.nom + " §7avec les mêmes joueurs"); }
 
-    // À la fin d'un combat. Un éliminé déjà rentré au lobby peut rejouer aussi. En équipes, il faut tout le
-    // monde ; à chacun pour soi, deux suffisent. Faux : personne avec qui rejouer.
-    boolean proposer(Combat c) {
+    // À la fin d'un combat. Qui est rentré au lobby avant la fin, ou est revenu regarder, peut rejouer aussi.
+    // En équipes, il faut tout le monde ; à chacun pour soi, deux suffisent.
+    void proposer(Combat c) {
         Offre o = new Offre(c);
         List<Player> rentres = new ArrayList<>();
         for (Combat.Equipe e : c.equipes) {
             List<UUID> l = new ArrayList<>();
             for (Combat.Combattant m : e.membres) {
                 Player j = m.joueur();
-                boolean rentre = m.elimine && pvp.libre(j) && pvp.attente.de(j) == null && de(j) == null;
-                if (j != null && (m.present || rentre)) { l.add(m.id); if (rentre) rentres.add(j); }
-                else if (!c.chacun) return false;
+                boolean rentre = m.rentre && pvp.libre(j) && pvp.attente.de(j) == null && de(j) == null, regarde = m.rentre && j != null && pvp.combat(j) == c;
+                if (j != null && (m.present || rentre || regarde)) { l.add(m.id); if (rentre) rentres.add(j); }
+                else if (!c.chacun) return;
             }
             if (!l.isEmpty()) o.camps.add(l);
         }
-        if (o.camps.size() < 2) return false;
+        if (o.camps.size() < 2) return;
         offres.add(o);
         for (Player j : rentres) { pvp.accueil.barre(j); Texte.ligne(j, Texte.PREFIXE + "§b" + c.mode.nom + " §7est fini ", bouton(c.mode)); }
-        return true;
     }
 
     void pret(Player j) {
         Offre o = de(j);
         if (o == null) { Texte.dire(j, "§cPas de partie à rejouer."); return; }
-        if (!o.prets.add(j.getUniqueId())) { Texte.barre(j, "§7En attente des autres §f" + o.compte()); return; }
+        if (!o.prets.add(j.getUniqueId())) { Texte.barre(j, o.prevenus ? "§7En attente d'une arène" : "§7En attente des autres §f" + o.compte()); return; }
         Texte.son(j, Sound.CLICK, 1, 1.2f);
-        if (o.prets.size() == o.tous().size()) { for (Player x : joueurs(o.prets)) Texte.barre(x, "§aTout le monde est prêt"); return; }
+        if (o.prets.size() == o.tous().size()) { for (Player x : joueurs(o.prets)) { pvp.accueil.barre(x); Texte.barre(x, "§aTout le monde est prêt"); } return; }
         Texte.dire(j, "§aPrêt à rejouer §7" + o.compte());
         for (Player x : joueurs(o.tous())) {
             pvp.accueil.barre(x);
@@ -97,13 +96,16 @@ final class Rejouer {
             if (!joueurs(o.tous()).stream().allMatch(pvp::libre)) continue;
             if (o.jusqua == Long.MAX_VALUE) o.jusqua = System.currentTimeMillis() + DUREE;
             boolean fin = System.currentTimeMillis() > o.jusqua;
-            if (o.prets.size() == o.tous().size() || fin && o.chacun && o.prets.size() > 1) {
+            if (o.prets.size() == o.tous().size() || (fin || o.prevenus) && o.chacun && o.prets.size() > 1) {
                 if (lancer(o)) { fermer(o); continue; }
-                if (!o.prevenus) for (Player j : joueurs(o.prets)) Texte.dire(j, "§cToutes les arènes sont prises§7, la partie part dès qu'une se libère.");
-                o.prevenus = true;
+                if (!o.prevenus) {
+                    for (Player j : joueurs(o.prets)) Texte.dire(j, "§cToutes les arènes sont prises§7, la partie part dès qu'une se libère.");
+                    o.prevenus = true; o.jusqua = System.currentTimeMillis() + 4 * DUREE; fin = false;
+                }
             }
             if (!fin) continue;
-            for (Player j : joueurs(o.prets)) Texte.dire(j, o.prevenus ? "§cToujours pas d'arène libre." : "§cPersonne d'autre n'a voulu rejouer.");
+            String absents = String.join("§7, §f", joueurs(o.tous()).stream().filter(x -> !o.prets.contains(x.getUniqueId())).map(Player::getName).toList());
+            for (Player j : joueurs(o.prets)) Texte.dire(j, absents.isEmpty() ? "§cToujours pas d'arène libre." : "§7Pas de réponse de §f" + absents + "§7.");
             fermer(o);
         }
     }

@@ -36,7 +36,7 @@ final class Resultats {
             }
             pvp.accueil.classements();
         }
-        boolean rejouer = pvp.rejouer.proposer(c);
+        pvp.rejouer.proposer(c);
         String trait = "§8§m                                                    ";
         for (Player j : c.presents()) {
             j.sendMessage(trait);
@@ -59,7 +59,7 @@ final class Resultats {
                 for (UUID u : c.spectateurs) if (Bukkit.getPlayer(u) != null) s.append(s.length() == 0 ? "" : ", ").append(Bukkit.getPlayer(u).getName());
                 j.sendMessage("  §7Spectateurs §8» §f" + s);
             }
-            boolean seul = c.equipes.size() == 2 && c.combattants.size() == 2;
+            boolean rejouer = pvp.rejouer.de(j) != null, seul = c.equipes.size() == 2 && c.combattants.size() == 2;
             if (m != null && (rejouer || seul)) {
                 List<Object> l = new ArrayList<>(List.of("  "));
                 if (rejouer) l.addAll(List.of(Rejouer.bouton(c.mode), "  "));
