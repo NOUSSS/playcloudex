@@ -116,8 +116,20 @@ final class Garde implements Listener {
     }
 
     // L'adresse tapée par le joueur : la 1.8 ne la donne pas à cet évènement, elle est dans la connexion en
-    // cours. Un robot vise l'IP nue de la box, le Worker le refuse.
+    // cours. Un robot vise l'IP nue de la box, le Worker le refuse. La connexion n'entre dans la liste du
+    // serveur qu'au tic suivant : on l'attend (1 s au plus), sur le fil User Authenticator qui porte cet
+    // évènement, jamais sur celui du serveur, et sans garder la liste, dont le serveur a besoin.
     static String nomTape(String pseudo) {
+        for (int i = 0; i < 50; i++) {
+            String n = nomEnCours(pseudo);
+            if (n != null) return n;
+            try { Thread.sleep(20); } catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
+        }
+        return "";
+    }
+
+    // null : connexion pas (encore) dans la liste.
+    static String nomEnCours(String pseudo) {
         try {
             Field liste = ServerConnection.class.getDeclaredField("h"), profil = LoginListener.class.getDeclaredField("i");
             liste.setAccessible(true);
@@ -131,7 +143,7 @@ final class Garde implements Listener {
                     if (p != null && pseudo.equals(p.getName()) && x.hostname != null) return x.hostname.replaceAll("[\\u0000].*$", "");
                 }
             }
-        } catch (ReflectiveOperationException e) { /* nom vide : le Worker décide */ }
-        return "";
+        } catch (ReflectiveOperationException e) { return ""; /* nom vide : le Worker décide */ }
+        return null;
     }
 }
