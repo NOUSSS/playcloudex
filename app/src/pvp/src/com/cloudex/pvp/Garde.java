@@ -1,0 +1,137 @@
+package com.cloudex.pvp;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.lang.reflect.Field;
+import java.net.Inet6Address;
+import java.net.InetAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.server.v1_8_R3.LoginListener;
+import net.minecraft.server.v1_8_R3.MinecraftServer;
+import net.minecraft.server.v1_8_R3.NetworkManager;
+import net.minecraft.server.v1_8_R3.ServerConnection;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
+import org.bukkit.event.player.PlayerLoginEvent;
+
+// Qui peut entrer en connexion directe : la même question au Worker (/direct/entree) et les mêmes
+// messages que le plugin Cloudex des autres serveurs (app/src/plugin), écrits pour l'API de la 1.8.
+// Garder les deux d'accord. L'appli n'ouvre la box qu'après la ligne « Garde de la connexion directe
+// active. » : sans elle, tout le monde passerait par le relais, donc avec le détour.
+final class Garde implements Listener {
+    final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
+    final Map<String, Long> entres = new ConcurrentHashMap<>();
+    static final long MEMOIRE_ENTREES = 7L * 24 * 3600 * 1000;
+    final Pvp pvp;
+    final String worker = System.getenv("CLOUDEX_WORKER"), code = System.getenv("CLOUDEX_CODE"),
+        serveur = System.getenv("CLOUDEX_SERVEUR"), nom = System.getenv("CLOUDEX_NOM");
+    // Joueurs arrivés par le relais (rathole : 127.0.0.1, avec un vrai nom tapé) : prévenus quand le direct s'ouvre.
+    final Map<String, Boolean> relais = new ConcurrentHashMap<>();
+    volatile boolean direct;
+
+    Garde(Pvp pvp) { this.pvp = pvp; }
+
+    boolean pret() { return plein(worker) && plein(code) && plein(serveur); }
+
+    static boolean plein(String s) { return s != null && !s.isBlank(); }
+
+    void annoncer() {
+        if (pret()) pvp.getLogger().info("Garde de la connexion directe active.");
+        else pvp.getLogger().info("Lancé sans l'appli Cloudex : pas de garde à l'entrée.");
+    }
+
+    // « cloudex-direct <ip> <port> » ou « cloudex-direct fin », tapé par l'appli dans la console. Pas de
+    // transfert avant la 1.20.5 : on dit au joueur de se reconnecter, son jeu prendra le chemin direct.
+    void commande(String[] args) {
+        direct = args.length == 2;
+        if (direct) for (Player j : pvp.getServer().getOnlinePlayers()) prevenir(j);
+    }
+
+    void prevenir(Player j) {
+        if (direct && Boolean.TRUE.equals(relais.get(j.getName().toLowerCase())))
+            j.sendMessage(Texte.PREFIXE + "§eTu passes par le relais. §fReconnecte-toi pour un meilleur ping.");
+    }
+
+    @EventHandler
+    public void connexion(PlayerLoginEvent e) {
+        String h = e.getHostname() == null ? "" : e.getHostname().replaceAll("[\\u0000].*$", "").replaceAll(":\\d+$", "").replaceAll("\\.$", "").toLowerCase();
+        boolean local = h.isEmpty() || h.equals("localhost") || h.equals("::1") || h.matches("[0-9.]+");
+        relais.put(e.getPlayer().getName().toLowerCase(), e.getAddress() != null && e.getAddress().isLoopbackAddress() && !local);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void avantConnexion(AsyncPlayerPreLoginEvent e) {
+        if (!pret() || e.getLoginResult() != AsyncPlayerPreLoginEvent.Result.ALLOWED) return;
+        InetAddress a = e.getAddress();
+        if (a == null || a.isLoopbackAddress() || a.isSiteLocalAddress() || a.isLinkLocalAddress() || a.isAnyLocalAddress()) return;
+        if (a instanceof Inet6Address && (a.getAddress()[0] & 0xfe) == 0xfc) return;
+        String ip = a.getHostAddress().replaceAll("%.*$", ""), pseudo = e.getName(), cle = pseudo.toLowerCase() + "|" + ip, raison;
+        try {
+            JsonObject c = new JsonObject();
+            c.addProperty("pseudo", pseudo);
+            c.addProperty("ip", ip);
+            c.addProperty("nom", nomTape(pseudo));
+            HttpRequest req = HttpRequest.newBuilder(URI.create(worker.replaceAll("/+$", "") + "/direct/entree"))
+                .timeout(Duration.ofSeconds(8)).header("User-Agent", "cloudex-plugin/1").header("X-Code", code).header("X-Salon", serveur)
+                .header("content-type", "application/json").POST(HttpRequest.BodyPublishers.ofString(new Gson().toJson(c))).build();
+            HttpResponse<String> r = http.send(req, HttpResponse.BodyHandlers.ofString());
+            JsonElement j = new JsonParser().parse(r.body());
+            if (r.statusCode() >= 500 || !j.isJsonObject()) throw new IllegalStateException("réponse " + r.statusCode());
+            JsonObject o = j.getAsJsonObject();
+            if (o.has("entre") && o.get("entre").getAsBoolean()) { entres.put(cle, System.currentTimeMillis()); return; }
+            raison = o.has("raison") && !o.get("raison").isJsonNull() ? o.get("raison").getAsString() : "";
+            if (raison.isEmpty()) throw new IllegalStateException("réponse " + o);
+        } catch (Exception ex) {
+            Long avant = entres.get(cle);
+            if (avant != null && System.currentTimeMillis() - avant < MEMOIRE_ENTREES) return;
+            pvp.getLogger().warning("Connexion de " + pseudo + " pas vérifiée : " + ex.getMessage());
+            raison = "erreur";
+        }
+        pvp.getLogger().info(pseudo + " refusé en connexion directe (" + raison + ").");
+        e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_WHITELIST, message(raison));
+    }
+
+    String message(String raison) {
+        String n = "§e" + (nom == null ? serveur : nom);
+        return switch (raison) {
+            case "refuse" -> n + "\n\n§fTu ne peux pas rejoindre ce serveur.";
+            case "erreur" -> n + "\n\n§fImpossible de vérifier ta connexion pour le moment.\nRéessaie dans une minute.";
+            case "plein" -> n + "\n\n§fTrop de nouveaux joueurs depuis ta connexion aujourd'hui.\nRéessaie demain.";
+            case "adresse" -> n + "\n\n§fConnecte-toi avec l'adresse du serveur\n(celle que tes potes t'ont donnée).";
+            default -> "§eCe pseudo est déjà pris sur " + (nom == null ? serveur : nom)
+                + "\n\n§fUn joueur de ce serveur joue déjà avec ce pseudo, depuis une autre connexion.\n\n§7C'est toi ? Ouvre l'appli Cloudex sur cette connexion,\navec le code du serveur, puis reconnecte-toi.";
+        };
+    }
+
+    // L'adresse tapée par le joueur : la 1.8 ne la donne pas à cet évènement, elle est dans la connexion en
+    // cours. Un robot vise l'IP nue de la box, le Worker le refuse.
+    static String nomTape(String pseudo) {
+        try {
+            Field liste = ServerConnection.class.getDeclaredField("h"), profil = LoginListener.class.getDeclaredField("i");
+            liste.setAccessible(true);
+            profil.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            List<NetworkManager> l = (List<NetworkManager>) liste.get(MinecraftServer.getServer().getServerConnection());
+            synchronized (l) {
+                for (int i = l.size() - 1; i >= 0; i--) {
+                    if (!(l.get(i).getPacketListener() instanceof LoginListener x)) continue;
+                    var p = (com.mojang.authlib.GameProfile) profil.get(x);
+                    if (p != null && pseudo.equals(p.getName()) && x.hostname != null) return x.hostname.replaceAll("[\\u0000].*$", "");
+                }
+            }
+        } catch (ReflectiveOperationException e) { /* nom vide : le Worker décide */ }
+        return "";
+    }
+}

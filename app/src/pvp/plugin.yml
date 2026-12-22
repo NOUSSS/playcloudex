@@ -1,0 +1,24 @@
+name: PVP
+main: com.cloudex.pvp.Pvp
+version: "1.0"
+author: nouss
+description: Le serveur PVP de Cloudex
+load: STARTUP
+commands:
+  spawn: { description: Revenir au lobby, aliases: [l, lobby, hub, quitter] }
+  duel: { description: Défier un joueur, aliases: [defier, 1v1] }
+  accepter: { description: Accepter un défi }
+  refuser: { description: Refuser un défi }
+  revanche: { description: Rejouer contre le même adversaire, aliases: [rematch] }
+  file: { description: Chercher un combat, aliases: [queue, jouer] }
+  ffa: { description: Combat libre, aliases: [libre] }
+  regarder: { description: Regarder un combat, aliases: [spec, spectate] }
+  groupe: { description: Jouer en équipe, aliases: [g, party, p] }
+  stats: { description: Ses résultats, aliases: [profil] }
+  kit: { description: Disposer un kit, aliases: [kits] }
+  ping: { description: Son ping }
+  inv: { description: Inventaire de fin de combat }
+  recul: { description: Régler le recul, permission: pvp.admin, aliases: [kb] }
+  cloudex-direct: { description: Tapé par l'appli Cloudex, permission: pvp.admin }
+permissions:
+  pvp.admin: { default: op }

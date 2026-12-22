@@ -1,0 +1,197 @@
+package com.cloudex.pvp;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import net.md_5.bungee.api.chat.TextComponent;
+import org.bukkit.Bukkit;
+import org.bukkit.ChatColor;
+import org.bukkit.craftbukkit.v1_8_R3.entity.CraftPlayer;
+import org.bukkit.entity.Player;
+import org.bukkit.scoreboard.DisplaySlot;
+import org.bukkit.scoreboard.Objective;
+import org.bukkit.scoreboard.Scoreboard;
+import org.bukkit.scoreboard.Team;
+
+// Le tableau de droite, la couleur des pseudos, la vie sous les pseudos et la liste des joueurs. Un
+// tableau par joueur ; seules les lignes qui changent partent, donc rien ne clignote.
+final class Affichage {
+    static final class Tableau {
+        final Scoreboard s = Bukkit.getScoreboardManager().getNewScoreboard();
+        final Objective cote = s.registerNewObjective("cote", "dummy");
+        Objective vie;
+        List<String> avant = new ArrayList<>();
+        final Map<String, String> noms = new HashMap<>();   // pseudo -> couleur
+        String pied = "";
+
+        Tableau() { cote.setDisplayName(Texte.TITRE); cote.setDisplaySlot(DisplaySlot.SIDEBAR); }
+
+        static String cle(int i) { return ChatColor.values()[i] + "§r"; }
+
+        void ecrire(List<String> l) {
+            if (l.equals(avant)) return;
+            for (int i = 0; i < l.size(); i++) {
+                if (i < avant.size() && l.size() == avant.size() && l.get(i).equals(avant.get(i))) continue;
+                Team t = s.getTeam("l" + i);
+                if (t == null) { t = s.registerNewTeam("l" + i); t.addEntry(cle(i)); }
+                String[] m = couper(l.get(i));
+                if (!t.getPrefix().equals(m[0])) t.setPrefix(m[0]);
+                if (!t.getSuffix().equals(m[1])) t.setSuffix(m[1]);
+                if (l.size() != avant.size()) cote.getScore(cle(i)).setScore(l.size() - i);
+            }
+            for (int i = l.size(); i < avant.size(); i++) s.resetScores(cle(i));
+            avant = l;
+        }
+
+        // 16 caractères devant, 16 derrière : la limite de la 1.8.
+        static String[] couper(String t) {
+            if (t.length() <= 16) return new String[] { t, "" };
+            int k = t.charAt(15) == ChatColor.COLOR_CHAR ? 15 : 16;
+            String a = t.substring(0, k), b = ChatColor.getLastColors(a) + t.substring(k);
+            return new String[] { a, b.length() > 16 ? b.substring(0, 16) : b };
+        }
+
+        void nom(String pseudo, String couleur) {
+            if (couleur.equals(noms.put(pseudo, couleur))) return;
+            String n = "c" + couleur.replace("§", "");
+            Team t = s.getTeam(n);
+            if (t == null) { t = s.registerNewTeam(n); t.setPrefix(couleur); }
+            t.addEntry(pseudo);
+        }
+    }
+
+    final Pvp pvp;
+    final Map<UUID, Tableau> tableaux = new HashMap<>();
+
+    Affichage(Pvp pvp) { this.pvp = pvp; }
+
+    void arrivee(Player j) { Tableau t = new Tableau(); tableaux.put(j.getUniqueId(), t); j.setScoreboard(t.s); rafraichir(j); }
+
+    void depart(Player j) { tableaux.remove(j.getUniqueId()); for (Tableau t : tableaux.values()) t.noms.remove(j.getName()); }
+
+    static int ping(Player j) { return ((CraftPlayer) j).getHandle().ping; }
+
+    static String couleurPing(int p) { return (p < 50 ? "§a" : p < 100 ? "§e" : "§c") + p + " ms"; }
+
+    void tic() { if (pvp.tic % 3 == 0) for (Player j : Bukkit.getOnlinePlayers()) rafraichir(j); }
+
+    void rafraichir(Player j) {
+        Tableau t = tableaux.get(j.getUniqueId());
+        if (t == null) return;
+        Combat c = pvp.combat(j);
+        boolean montre = pvp.fiche(j).tableau;
+        t.ecrire(!montre ? List.of() : c == null ? lobby(j) : c.membre(j) != null ? combat(j, c, c.membre(j)) : spectateur(c));
+        for (Player x : Bukkit.getOnlinePlayers()) t.nom(x.getName(), couleur(j, c, x));
+        boolean vie = c != null && c.mode.voirSante;
+        if (vie && t.vie == null) { t.vie = t.s.registerNewObjective("vie", "dummy"); t.vie.setDisplayName("§c❤"); t.vie.setDisplaySlot(DisplaySlot.BELOW_NAME); }
+        if (!vie && t.vie != null) { t.vie.unregister(); t.vie = null; }
+        if (vie) for (Player x : c.presents()) { int v = (int) Math.ceil(x.getHealth() + ((CraftPlayer) x).getHandle().getAbsorptionHearts()); if (t.vie.getScore(x.getName()).getScore() != v) t.vie.getScore(x.getName()).setScore(v); }
+        String pied = "\n§7" + Bukkit.getOnlinePlayers().size() + " en ligne §8· §7ping " + couleurPing(ping(j)) + "\n§b" + pvp.adresse;
+        if (pvp.tic % 60 == 0 && !pied.equals(t.pied) || t.pied.isEmpty()) { t.pied = pied; j.setPlayerListHeaderFooter(TextComponent.fromLegacyText("\n" + Texte.TITRE + "\n"), TextComponent.fromLegacyText(pied)); }
+    }
+
+    String couleur(Player j, Combat c, Player x) {
+        Combat d = pvp.combat(x);
+        if (c == null) return d == null ? (pvp.groupes.de(j) != null && pvp.groupes.de(j) == pvp.groupes.de(x) ? "§d" : "§f") : "§7";
+        Combat.Combattant m = c.membre(j), y = d == c ? c.membre(x) : null;
+        if (y == null) return "§7";
+        if (m == null || c.mode.respawn()) return y.equipe.couleur.toString();
+        return y.equipe == m.equipe ? "§a" : "§c";
+    }
+
+    List<String> lobby(Player j) {
+        List<String> l = new ArrayList<>();
+        l.add("§8" + "§m                    ");
+        l.add("§7En ligne §f" + Bukkit.getOnlinePlayers().size());
+        l.add("§7En combat §f" + pvp.combats.size());
+        Attente.Place p = pvp.attente.de(j);
+        if (p != null) {
+            l.add("");
+            l.add("§bRecherche §7" + Texte.temps((System.currentTimeMillis() - p.depuis) / 1000));
+            l.add(" §f" + (p.modes == null ? "Tous les modes" : p.modes.size() == 1 ? p.modes.get(0).nom : p.modes.size() + " modes") + " §7" + p.taille + "v" + p.taille);
+        }
+        Groupes.Groupe g = pvp.groupes.de(j);
+        if (g != null) {
+            l.add(" ");
+            l.add("§dGroupe §7(" + g.membres.size() + ")");
+            int n = 0;
+            for (Player x : g.joueurs()) if (n++ < 5) l.add(" §f" + x.getName() + (g.chef.equals(x.getUniqueId()) ? " §6★" : ""));
+            if (g.membres.size() > 5) l.add(" §7+" + (g.membres.size() - 5));
+        }
+        fin(l);
+        return l;
+    }
+
+    void fin(List<String> l) { l.add("  "); l.add("§b" + pvp.adresse); l.add("§8§r" + "§8§m                    "); }
+
+    static String pastilles(Combat c, Combat.Equipe e) {
+        int n = Math.min(c.points, 7);
+        return e.couleur + "⬤".repeat(Math.min(n, e.points)) + "§7" + "⬤".repeat(Math.max(0, n - e.points));
+    }
+
+    List<String> combat(Player j, Combat c, Combat.Combattant m) {
+        List<String> l = new ArrayList<>();
+        l.add("§8" + "§m                    ");
+        if (c.libre) {
+            l.add("§b" + c.mode.nom); l.add("§7Joueurs §f" + c.combattants.size()); l.add(""); l.add("§7Tués §f" + m.tues); l.add("§7Morts §f" + m.morts); l.add("§7Ping " + couleurPing(ping(j)));
+            fin(l);
+            return l;
+        }
+        if (c.chacun) {
+            l.add("§b" + c.mode.nom + " §7" + Texte.temps(c.duree()));
+            l.add("§7Restants §f" + c.equipes.stream().filter(Combat.Equipe::enVie).count() + "§7/" + c.equipes.size());
+            l.add("§7Tués §f" + m.tues);
+            if (c.points > 1) l.add("§7Manches §f" + m.equipe.points + "§7/" + c.points);
+            if (c.mode.but == Mode.But.COUPS) l.add("§7Coups §f" + m.coups + "§7/" + c.mode.coups);
+            if (c.mode.vies > 0) l.add("§7Vies §f" + m.vies);
+            fin(l);
+            return l;
+        }
+        Combat.Equipe moi = m.equipe, lui = c.equipes.get(1 - moi.n);
+        boolean seul = lui.membres.size() == 1;
+        l.add("§7Contre §f" + (seul ? lui.membres.get(0).nom : lui.membres.size() + " joueurs"));
+        l.add("§b" + c.mode.nom + " §7" + Texte.temps(c.duree()));
+        l.add("");
+        switch (c.mode.but) {
+            case COUPS -> {
+                int a = moi.membres.stream().mapToInt(x -> x.coups).sum(), b = lui.membres.stream().mapToInt(x -> x.coups).sum(), but = c.mode.coups * moi.membres.size();
+                l.add("§7Coups " + (a >= b ? "§a(+" : "§c(-") + Math.abs(a - b) + ")");
+                l.add(" §aToi §f" + a + "§7/" + but);
+                l.add(" §cLui §f" + b + "§7/" + but);
+                l.add(m.serie > 1 ? " §e" + m.serie + " à la suite" : " ");
+            }
+            case PONT, LIT_POINT -> { l.add(moi.couleur + "[" + moi.nom.charAt(0) + "] " + pastilles(c, moi)); l.add(lui.couleur + "[" + lui.nom.charAt(0) + "] " + pastilles(c, lui)); l.add("§7Tués §f" + m.tues); }
+            case LITS -> { for (Combat.Equipe e : List.of(moi, lui)) l.add(e.couleur + e.nom + " §8» " + (e.lit ? "§a✔" : "§f" + e.membres.stream().filter(x -> x.present && (x.vivant || x.retour >= 0)).count()) + (e == moi ? " §7(toi)" : "")); l.add("§7Tués §f" + m.tues); }
+            case VIES -> { for (Combat.Equipe e : List.of(moi, lui)) l.add(e.couleur + e.nom + " §c" + "❤".repeat(Math.max(0, Math.min(8, e.membres.stream().mapToInt(x -> x.present ? x.vies : 0).sum()))) + (e == moi ? " §7(toi)" : "")); }
+            default -> {
+                if (c.points > 1) l.add("§7Manches §a" + moi.points + " §7- §c" + lui.points);
+                if (moi.membres.size() > 1 || !seul) l.add("§7En vie §a" + moi.membres.stream().filter(x -> x.vivant).count() + " §7- §c" + lui.membres.stream().filter(x -> x.vivant).count());
+            }
+        }
+        if (!l.get(l.size() - 1).isEmpty()) l.add("   ");
+        l.add("§7Ton ping " + couleurPing(ping(j)));
+        Player a = seul ? lui.membres.get(0).joueur() : null;
+        if (a != null) l.add("§7Son ping " + couleurPing(ping(a)));
+        fin(l);
+        return l;
+    }
+
+    List<String> spectateur(Combat c) {
+        List<String> l = new ArrayList<>();
+        l.add("§8" + "§m                    ");
+        l.add("§b" + c.mode.nom + " §7" + Texte.temps(c.duree()));
+        l.add("§7" + c.terrain.carte.nom);
+        l.add("");
+        if (!c.libre && c.equipes.size() == 2) for (Combat.Equipe e : c.equipes) {
+            l.add(e.couleur + (e.membres.size() == 1 ? e.noms() : e.nom));
+            int coups = e.membres.stream().mapToInt(x -> x.coups).sum();
+            Player p = e.membres.size() == 1 ? e.membres.get(0).joueur() : null;
+            l.add(" §f" + (c.mode.but == Mode.But.COUPS ? coups + " coups" : c.points > 1 ? e.points + " / " + c.points : p == null ? coups + " coups" : Texte.dixieme(p.getHealth() / 2) + " §c❤") + (p == null ? "" : " §7" + ping(p) + " ms") + (e.n == 0 ? "" : " "));
+        }
+        else l.add("§7Joueurs §f" + c.combattants.size());
+        fin(l);
+        return l;
+    }
+}

@@ -1,0 +1,10 @@
+config-version: 9
+warnWhenSettingExcessiveVelocity: false
+world-settings:
+  default:
+    verbose: false
+    disable-mood-sounds: true
+    disable-thunder: true
+    disable-ice-and-snow: true
+    keep-spawn-loaded: false
+    optimize-explosions: true
