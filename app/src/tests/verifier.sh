@@ -105,7 +105,7 @@ if [ -n "$DLL_WEBVIEW2" ]; then
     cp /tmp/build/Cloudex.exe "$TRAVAIL/"
     node --import "$ICI/wasm-loader.mjs" "$ICI/essai-installation.mjs" 8473 "$D/app/src/worker/survie-gifi.js" & FAUX=$!
     sleep 1
-    mcs -langversion:5 -codepage:utf8 -r:System.Web.Extensions.dll -out:"$TRAVAIL/essai-installation.exe" "$ICI/essai-installation.cs"
+    mcs -langversion:5 -codepage:utf8 -r:System.Web.Extensions.dll -r:System.IO.Compression.dll -out:"$TRAVAIL/essai-installation.exe" "$ICI/essai-installation.cs"
     mono "$TRAVAIL/essai-installation.exe" 8473 "$D" || { kill $FAUX; exit 1; }
     kill $FAUX; rm -rf "$TRAVAIL"
     echo "== Essai des options de test (mono)"

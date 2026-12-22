@@ -1,10 +1,13 @@
 // Faux Cloudflare pour essai-installation.cs : la connexion (code + PKCE, jeton de renouvellement à usage
 // unique), l'API que l'installation guidée appelle, et le vrai Worker survie-gifi, monté avec les
 // liaisons et secrets que l'appli a envoyés. Aucun réseau extérieur.
+// Une mise à jour y est tenue comme chez Cloudflare : sans keep_bindings les secrets sont perdus, et une
+// migration déjà faite est refusée. /releases : fausses versions GitHub (Versions.cs).
 // Puis les domaines (Adresses.cs) : l'accord DNS à part, les zones, et un faux deSEC (/desec).
 //   POST /essai/regler   { r2, mail, panne, comptes, etranger, clic } : refus à venir (nombre de fois), Worker
 //                        dont l'envoi échoue une fois, comptes, Worker d'un autre déjà là, clic : le
 //                        lien du mail de deSEC est cliqué
+//   POST /essai/publier?nom=…   fichier de la dernière version publiée
 //   GET  /essai/etat     scripts (secrets, sha256 des modules), seaux, appels qui écrivent, adresse, crons,
 //                        registre, desec (comptes, jetons)
 // Usage : node --import wasm-loader.mjs essai-installation.mjs <port> <survie-gifi.js>
@@ -21,7 +24,7 @@ let sousDomaine = null, acces = null, renouvellement = null, serie = 0;
 const dns = { acces: null, renouvellement: null }, zones = [{ id: "a".repeat(32), name: "kenzo-jeux.com" }, { id: "b".repeat(32), name: "exemple.fr" }];
 const desec = { captcha: 0, comptes: {}, sessions: {}, jetons: {} };
 
-const objets = new Map(), instances = new Map();
+const publies = new Map(), objets = new Map(), instances = new Map();
 const SEAU = {
   async get(k) { if (!objets.has(k)) return null; const v = objets.get(k); return { body: new Response(v).body, size: v.length, async text() { return String(v); }, async json() { return JSON.parse(v); } }; },
   async head(k) { return objets.has(k) ? { key: k, size: objets.get(k).length } : null; },
@@ -123,10 +126,13 @@ async function api(req, url, corps) {
     const meta = JSON.parse(f.get("metadata"));
     if (meta.limits) return refus(400, 100328, "CPU limits are not supported for the Free plan.");
     for (const l of meta.bindings) if ((l.service || l.script_name || nom) !== nom && !scripts.has(l.service || l.script_name)) return refus(400, 10143, "liaison vers un Worker absent : " + l.name);
+    if (meta.migrations && scripts.has(nom)) return refus(412, 10079, "Migration tag precondition failed");
+    const gardes = (meta.keep_bindings || []).includes("secret_text") ? scripts.get(nom)?.secrets : {};
     const modules = {};
     for (const [k, v] of f) if (k !== "metadata") modules[k] = { sha: sha(Buffer.from(await v.arrayBuffer())), type: v.type };
     if (!modules[meta.main_module]) return refus(400, 10021, "module principal absent");
-    scripts.set(nom, { modules, liaisons: meta.bindings.filter((l) => l.type !== "secret_text"), secrets: Object.fromEntries(meta.bindings.filter((l) => l.type === "secret_text").map((l) => [l.name, l.text])), classes: meta.migrations?.new_sqlite_classes || [] });
+    scripts.set(nom, { modules, liaisons: meta.bindings.filter((l) => l.type !== "secret_text"), secrets: { ...gardes, ...Object.fromEntries(meta.bindings.filter((l) => l.type === "secret_text").map((l) => [l.name, l.text])) }, classes: meta.migrations?.new_sqlite_classes || scripts.get(nom)?.classes || [] });
+    if (instances.size) instances.clear();   // un Worker renvoyé repart
     return bon({});
   }
   if (!scripts.has(nom)) return refus(404, 10007, "This Worker does not exist on your account.");
@@ -148,6 +154,11 @@ http.createServer(async (req, res) => {
     if (d.clic) for (const c of Object.values(desec.comptes)) c.actif = true;
     if (d.etranger) { scripts.clear(); scripts.set(d.etranger, { modules: {}, liaisons: [], secrets: {} }); ecritures.length = 0; }
     r = { statut: 200, corps: {} };
+  } else if (url.pathname === "/essai/publier") {
+    publies.set(url.searchParams.get("nom"), corps); r = { statut: 200, corps: {} };
+  } else if (url.pathname.startsWith("/releases/")) {
+    const f = publies.get(url.pathname.replace(/^\/releases\/(latest\/download|download\/v2027\.01\.01-0000)\//, ""));
+    res.writeHead(f ? 200 : 404); return res.end(f);
   } else if (url.pathname === "/essai/etat") r = { statut: 200, corps: { scripts: Object.fromEntries(scripts), seaux: [...seaux], ecritures, sousDomaine, crons, renouvellement, dns, desec, registre: objets.get("registre/serveurs.json") } };
   else if (url.pathname === "/oauth2/auth") {
     // La page de Cloudflare, acceptée d'office : rend le code que le navigateur porterait à l'appli.

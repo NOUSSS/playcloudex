@@ -1686,7 +1686,7 @@ namespace SurvieGifi
                     if (!Connexion.Prete)
                     {
                         // Cloudex tout neuf : l'accueil propose de créer ses serveurs ou d'en rejoindre un.
-                        if (CompteCloudflare.Client == "") Journal("[Appli] Fichier app\\connexion.txt manquant ou incomplet : impossible de joindre le cloud.");
+                        VerifierMaj();
                         break;
                     }
                     if (options.Lien != null && LienDAilleurs(LienCloudex.Lire(options.Lien))) options.Serveur = options.CodeLien = null;
@@ -1741,6 +1741,9 @@ namespace SurvieGifi
                     break;
                 case "installerCompte":
                     if (installation != null) installation.Choisir(Json.Texte(message, "id"));
+                    break;
+                case "majCloud":
+                    MettreCloudAJour(true);
                     break;
                 case "compte":
                     OuvrirCompte();
@@ -2240,7 +2243,7 @@ namespace SurvieGifi
             if (apercu || CompteCloudflare.Client == "") return;
             int demande = ++demandeInstallation;
             // Une installation annulée peut encore finir son dernier appel à Cloudflare.
-            while (entreeEnCours || (arretInstallation != null && arretInstallation.IsCancellationRequested)) await Task.Delay(100);
+            while (majEnCours || entreeEnCours || (arretInstallation != null && arretInstallation.IsCancellationRequested)) await Task.Delay(100);
             if (demande != demandeInstallation) return;
             if (!SansAttache)
             {
@@ -2315,6 +2318,7 @@ namespace SurvieGifi
             if (parties[1] != null && parties[1] != Connexion.Installation)
             {
                 if (entreeEnCours) return;
+                if (majEnCours) { ResultatCode("Cloudex se met à jour : réessaie dans un instant."); return; }
                 if (duLien || !PeutChangerDeCloud) { ResultatCode(AutreInstallation); return; }
                 // Le cloud de ce pote : gardé seulement si le code y ouvre bien quelque chose.
                 string avant = Connexion.Url, phrase = moi.Phrase;
@@ -3891,7 +3895,7 @@ namespace SurvieGifi
             if (actuel == null)
             {
                 // Pas encore de serveur : l'appli peut quand même se mettre à jour avec l'ancienne clé.
-                if (!string.IsNullOrEmpty(Connexion.Cle) && etat == Etat.Arrete && t >= prochaineMaj) VerifierMaj();
+                if ((!string.IsNullOrEmpty(Connexion.Cle) || Versions.Suivies) && etat == Etat.Arrete && t >= prochaineMaj) VerifierMaj();
                 return;
             }
             if (t >= prochainesInfos && jeton == null) { var i = RafraichirInfos(); }
@@ -3915,6 +3919,7 @@ namespace SurvieGifi
             }
             if (envoiRate && etat == Etat.Arrete && jeton != null && t >= prochainEssaiEnvoi) ReessayerEnvoi();
             if (etat == Etat.Arrete && jeton == null && !relais && !prechargeEnCours && t >= prochaineMaj) VerifierMaj();
+            if (etat == Etat.Arrete && jeton == null && t >= prochaineMajCloud && Connexion.Installation != null && EstAdmin) MettreCloudAJour();
             if (autoEnAttente && etat == Etat.Arrete && jeton == null && !majEnCours)
             {
                 autoEnAttente = false;
@@ -7427,20 +7432,31 @@ namespace SurvieGifi
         async void VerifierMaj()
         {
             prochaineMaj = DateTime.Now.AddMinutes(30);
-            if (majEnCours || creationEnCours || etat != Etat.Arrete || jeton != null || relais || apercu || !Connexion.Prete) return;
+            if (majEnCours || creationEnCours || etat != Etat.Arrete || jeton != null || relais || apercu) return;
             // Le code tapé choisit le cloud : l'appli elle-même ne doit pas en venir, sinon un code
-            // envoyé par un inconnu suffirait à lancer son programme sur ce PC.
-            if (Connexion.Installation != null) return;
+            // envoyé par un inconnu suffirait à lancer son programme sur ce PC (voir Versions.cs).
+            bool github = Versions.Suivies;
+            if (!github && (!Connexion.Prete || Connexion.Installation != null)) return;
+            // Une installation ou un premier code en cours : l'appli ne se relance pas sous les doigts.
+            if (arretInstallation != null || entreeEnCours || arretDomaine != null || majCloudEnCours) return;
             majEnCours = true;
             bool relancee = false;
             try
             {
-                var r = await Task.Run(() => Nuage.Appeler("GET", "/appli", null, "appli"));
-                long version = Json.Nombre(r.Donnees, "version");
-                if (!r.Ok || version <= MajAppli.VersionLocale()) return;
+                var donnees = await Task.Run(() =>
+                {
+                    if (github) return Versions.Derniere();
+                    var r = Nuage.Appeler("GET", "/appli", null, "appli");
+                    return r.Ok ? r.Donnees : null;
+                });
+                long version = donnees == null ? 0 : Json.Nombre(donnees, "version"), ici = MajAppli.VersionLocale();
+                // Cloudex.zip de GitHub dézippé par-dessus une appli que le Worker sert : son numéro est une
+                // date, bien au-dessus de ceux du Worker (1, 2, 3…), qui ne passeraient plus jamais.
+                if (!github && ici > 100000000000) ici = 0;
+                if (version <= ici) return;
                 Journal("[Appli] Mise à jour de l'appli (version " + version + ")…");
                 EnvoyerEtat();
-                bool redemarrer = await Task.Run(() => MajAppli.Appliquer(r.Donnees, (t, f, n) => Ui(() => Progression(t, f, n))));
+                bool redemarrer = await Task.Run(() => MajAppli.Appliquer(donnees, (t, f, n) => Ui(() => Progression(t, f, n))));
                 if (redemarrer)
                 {
                     Journal("[Appli] Mise à jour installée : redémarrage de l'appli.");
@@ -7463,6 +7479,54 @@ namespace SurvieGifi
                 Progression(null, 0, 0);
                 if (!relancee) EnvoyerEtat();
             }
+        }
+
+        // ---------------------------------------------------------------- mise à jour du cloud (Installation.cs)
+
+        DateTime prochaineMajCloud = DateTime.MinValue;
+        bool majCloudEnCours, reconnexionProposee;
+
+        // Installation guidée, sur un PC de l'admin : les Workers suivent l'appli, si personne n'héberge au
+        // moment de les envoyer. connecter : la personne vient d'accepter de se reconnecter à Cloudflare.
+        async void MettreCloudAJour(bool connecter = false)
+        {
+            if (majCloudEnCours || majEnCours || creationEnCours || etat != Etat.Arrete || jeton != null || relais || apercu || arretDomaine != null || arretInstallation != null
+                || !EstAdmin || !Installation.CloudEnRetard(Instance.Cloud))
+            {
+                // Pas un essai : l'échéance ne bouge pas (l'appli se met à jour dans le même tic, ou /etat n'est pas lu).
+                if (connecter) reconnexionProposee = false;
+                return;
+            }
+            prochaineMajCloud = DateTime.Now.AddMinutes(30);
+            majCloudEnCours = true;
+            string refus = null;
+            string cloud = Connexion.Url, sous = Connexion.Installation;
+            bool expiree = false;
+            try
+            {
+                if (connecter)
+                    using (var arret = new CancellationTokenSource(TimeSpan.FromMinutes(10)))
+                        await Task.Run(() => CompteCloudflare.Connecter(OuvrirCloudflare, arret.Token));
+                expiree = !CompteCloudflare.Relie;
+                if (!expiree && !await Task.Run(() => Installation.QuelquunHeberge()))
+                {
+                    Journal("[Appli] Mise à jour de ton cloud…");
+                    await Task.Run(() => Installation.MettreAJour(sous));
+                    if (Connexion.Url == cloud) Instance.Cloud = Installation.Marque;
+                    Journal("[Appli] Ton cloud est à jour.");
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                expiree = !CompteCloudflare.Relie;
+                if (connecter) refus = ex.Message;
+                if (!expiree || connecter) Journal("[Appli] Ton cloud n'a pas pu être mis à jour : " + ex.Message);
+            }
+            finally { majCloudEnCours = false; }
+            if (!expiree || (reconnexionProposee && refus == null)) return;
+            reconnexionProposee = true;
+            Poster(new Dictionary<string, object> { { "type", "cloudEnRetard" }, { "refus", refus } });
         }
 
         // ---------------------------------------------------------------- playit.gg

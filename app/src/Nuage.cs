@@ -165,6 +165,7 @@ namespace SurvieGifi
     static class Instance
     {
         public static string Domaine, Site;
+        public static string Cloud;   // installation guidée : la version de ses Workers (Installation.Marque), une fois lue
         static readonly System.Text.RegularExpressions.Regex Nom =
             new System.Text.RegularExpressions.Regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$");
 
@@ -196,13 +197,14 @@ namespace SurvieGifi
         // On passe à une autre installation : son domaine et son site ne sont pas ceux d'avant.
         public static void Oublier()
         {
-            Domaine = Site = null;
+            Domaine = Site = Cloud = null;
             try { File.Delete(Chemins.Instance); } catch { }
         }
 
         // Réponse de /etat : retient ce qu'elle donne (un ancien Worker ne donne rien : on garde ce qu'on a).
         public static void Retenir(Dictionary<string, object> etat)
         {
+            Cloud = Json.Texte(etat, "version") ?? Cloud;
             string d = Propre(Json.Texte(etat, "domaine")), s = Propre(Json.Texte(etat, "site"));
             if ((d == null || d == Domaine) && (s == null || s == Site)) return;
             if (d != null) Domaine = d;
@@ -1667,7 +1669,7 @@ namespace SurvieGifi
         // La dernière mise à jour est allée jusqu'au bout (Java, playit…).
         public static bool Installee()
         {
-            return (VersionLocale() > 0 || Connexion.Installation != null) && File.Exists(Chemins.Java);
+            return VersionLocale() > 0 && File.Exists(Chemins.Java);
         }
 
         // Supprime les vieux fichiers renommés lors d'une mise à jour précédente, et l'exe sous ses
@@ -1713,7 +1715,7 @@ namespace SurvieGifi
         // lancement. Lève une exception si le cloud ne l'a pas ou si le téléchargement échoue.
         public static void Reprendre(string relatif, string chemin)
         {
-            // Voir VerifierMaj : l'appli ne vient jamais du cloud d'une installation guidée.
+            // Voir Versions.cs : l'appli ne vient jamais du cloud d'une installation guidée.
             if (Connexion.Installation != null) throw new Exception("retélécharge Cloudex");
             var r = Nuage.Appeler("GET", "/appli", null, "appli");
             if (!r.Ok) throw new Exception("le cloud ne répond pas");
@@ -1723,7 +1725,11 @@ namespace SurvieGifi
             Nuage.RecupererObjet(f.H, chemin, "appli");
         }
 
-        // Applique la version du cloud. Renvoie vrai s'il faut relancer l'appli (exe ou DLL changés).
+        // L'exe ou une DLL a été remplacé depuis le lancement, même par une mise à jour coupée ensuite.
+        static bool programmeChange;
+
+        // Applique la version du cloud, ou celle de GitHub si elle a une étiquette (Versions.cs). Renvoie
+        // vrai s'il faut relancer l'appli (exe ou DLL changés).
         public static bool Appliquer(Dictionary<string, object> donnees, Action<string, long, long> progression)
         {
             var m = Manifeste.Depuis(donnees);
@@ -1741,15 +1747,22 @@ namespace SurvieGifi
                 Fichier f;
                 return !(locaux.TryGetValue(e.Key, out f) && f.H == e.Value.H);
             }).ToList();
-            // Version 0 tant que tout n'est pas là : on n'héberge pas avec une appli à moitié installée.
-            if (aTelecharger.Count > 0) NoterVersion(0);
-            long total = aTelecharger.Sum(e => e.Value.T), fait = 0;
-            Nuage.EnParallele(aTelecharger, Nuage.Transferts, e =>
+            string etiquette = Json.Texte(donnees, "etiquette");
+            using (var paquet = etiquette == null || aTelecharger.Count == 0 ? null
+                : new Versions.Paquet(etiquette, aTelecharger.Any(e => e.Key.StartsWith("app/java/", StringComparison.OrdinalIgnoreCase)), progression))
             {
-                Nuage.RecupererObjet(e.Value.H, arbre.Chemin(e.Key), "appli");
-                arbre.Noter(e.Key, e.Value.H);
-                progression("Mise à jour de l'appli…", Interlocked.Add(ref fait, e.Value.T), total);
-            });
+                // Version 0 tant que tout n'est pas là : on n'héberge pas avec une appli à moitié installée.
+                if (aTelecharger.Count > 0) NoterVersion(0);
+                long total = aTelecharger.Sum(e => e.Value.T), fait = 0;
+                Nuage.EnParallele(aTelecharger, Nuage.Transferts, e =>
+                {
+                    if (paquet != null) paquet.Extraire(e.Key, e.Value.H, arbre.Chemin(e.Key));
+                    else Nuage.RecupererObjet(e.Value.H, arbre.Chemin(e.Key), "appli");
+                    arbre.Noter(e.Key, e.Value.H);
+                    if (e.Key.Equals(NomExe, StringComparison.OrdinalIgnoreCase) || e.Key.StartsWith("app/bin/", StringComparison.OrdinalIgnoreCase)) programmeChange = true;
+                    progression("Mise à jour de l'appli…", Interlocked.Add(ref fait, e.Value.T), total);
+                });
+            }
             // Jamais l'exe du nom actuel : une version publiée avant un changement de nom ne l'a pas.
             foreach (var relatif in locaux.Keys.Where(k => !m.Fichiers.ContainsKey(k) && !k.Equals(NomExe, StringComparison.OrdinalIgnoreCase)))
             {
@@ -1760,9 +1773,7 @@ namespace SurvieGifi
             arbre.SauverIndex();
             // Des fichiers que cette version ne connaît pas : la nouvelle (relancée) les récupérera.
             if (exclus == 0) NoterVersion(version);
-            return aTelecharger.Any(e =>
-                e.Key.Equals(NomExe, StringComparison.OrdinalIgnoreCase) ||
-                e.Key.StartsWith("app/bin/", StringComparison.OrdinalIgnoreCase));
+            return programmeChange;
         }
 
         // « Cloudex.exe --publier-appli » : envoie cette version de l'appli dans le cloud.

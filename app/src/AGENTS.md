@@ -7,13 +7,14 @@ code qui le porte ; l'usage par l'admin dans `LISEZ-MOI-admin.txt`.
 
 - `Installation.cs` monte les Workers sur le compte Cloudflare de celui qui installe, d'après
   `worker/installation.json`, embarqué dans l'exe avec les modules cités. Leurs noms ne sont jamais ceux
-  des `deployer*.ps1` (en service chez nouss, même compte), et un Worker déjà là n'est pas renvoyé.
-- `CompteCloudflare.Client` vide : rien n'en paraît dans l'appli. À remplir quand l'appli téléchargée
-  contiendra Java (rien d'autre ne l'amène).
+  des `deployer*.ps1` (en service chez nouss, même compte), et l'appli de l'admin les met à jour
+  ensuite (`MettreCloudAJour`). Celle d'un pote peut l'être avant eux : appli et Worker doivent marcher
+  avec l'autre de la version d'avant.
 - Adresse d'un serveur (`Adresses.cs`) : un domaine du compte Cloudflare, ou deSEC. L'appli n'obtient que
   l'accord ; le jeton part au Worker, qui seul écrit le DNS. deSEC accepte sans rien dire un mail déjà
   inscrit : garder le mot de passe tiré au hasard (`app/desec.json`, chiffré) jusqu'au lien cliqué.
-- Le code tapé (`…@cloudex-7f3k2p`) y choisit le cloud : l'appli ne s'y met donc jamais à jour toute seule.
+- Le code tapé (`…@cloudex-7f3k2p`) y choisit le cloud : l'appli ne vient donc jamais de lui, mais
+  des versions publiées sur GitHub (`Versions.cs`, fabriquées par `publier-github.ps1`).
 
 ## Synchro et sauvegardes
 

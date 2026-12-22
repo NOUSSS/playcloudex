@@ -3112,6 +3112,12 @@
       ], garde: true });
   }
 
+  // Le cloud d'une installation est en retard sur l'appli, et la connexion à Cloudflare a expiré.
+  function modalCloudEnRetard(m) {
+    ouvrirModal({ titre: "Mettre ton cloud à jour ?", texte: m.refus || "Une nouvelle version est prête. Reconnecte-toi à Cloudflare pour l’installer.",
+      boutons: [{ texte: "Plus tard", action: () => {} }, { texte: "Se reconnecter", style: "vert", action: () => envoyer({ action: "majCloud" }) }] });
+  }
+
   function modalPseudo(m) {
     const valider = () => {
       const v = $("modalChamp").value.trim();
@@ -5230,6 +5236,7 @@
       else if (m.type === "codeResultat") resultatCode(m);
       else if (m.type === "installation") recevoirInstallation(m);
       else if (m.type === "lienServeur") modalLienServeur(m);
+      else if (m.type === "cloudEnRetard") modalCloudEnRetard(m);
       else if (m.type === "joueurs") recevoirJoueurs(m);
       else if (m.type === "compte") recevoirCompte(m);
       else if (m.type === "palsJoueurs") { palsJoueurs = m; appliquer(etat); }

@@ -9,6 +9,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Reflection;
@@ -27,11 +28,12 @@ static class EssaiInstallation
 
     static void Cas(string nom, bool bon) { Console.WriteLine((bon ? "OK    " : "ECHEC ") + nom); if (bon) ok++; else ko++; }
 
-    static string Demander(string methode, string url, string corps = null, string admin = null)
+    static string Demander(string methode, string url, string corps = null, string admin = null, string code = null)
     {
         var req = (HttpWebRequest)WebRequest.Create(url);
         req.Method = methode;
         if (admin != null) { req.Headers["X-Admin"] = admin; req.Headers["X-Salon"] = "appli"; }
+        if (code != null) req.Headers["X-Code"] = code;
         if (corps != null)
         {
             var o = Encoding.UTF8.GetBytes(corps);
@@ -225,6 +227,66 @@ static class EssaiInstallation
         Cas("deSEC : compte déjà là, mauvais mot de passe dit", ("" + rendu).Contains("refuse"));
         rendu = appeler(desec, "Connecter", new object[] { "autre", "kenzo@exemple.fr", secret });
         Cas("deSEC : compte déjà là, son adresse est reprise", (string)rendu == "kenzo.dedyn.io");
+
+        // ---- l'appli se met à jour : ses Workers suivent, sans perdre un secret ni refaire une classe
+        var instance = exe.GetType("SurvieGifi.Instance"); var versions = exe.GetType("SurvieGifi.Versions");
+        string code = (string)De(Lire(Demander("GET", cloud + "/admin/serveurs", null, cle2)), "serveurs", "survie", "code");
+        Func<bool> retard = () => { Statique(instance, "Cloud", (string)Lire(Demander("GET", cloud + "/etat", null, null, code))["version"]); return (bool)appeler(installation, "CloudEnRetard", new[] { instance.GetField("Cloud", Tout).GetValue(null) }); };
+        bool pareil = retard();
+        Statique(versions, "DeLExe", 202701010000L);
+        Cas("appli plus récente mais mêmes Workers : rien à faire", !pareil && !retard());
+        Statique(installation, "empreinte", "abcdefabcdef");
+        var secrets = json.Serialize(((Dictionary<string, object>)De(Etat(), "scripts")).Select(s => De(s.Value, "secrets")).ToArray());
+        ecritures = ((object[])Etat()["ecritures"]).Length;
+        Cas("Workers changés : vu par la réponse du cloud", retard());
+        Func<object> heberge = () => appeler(installation, "QuelquunHeberge", new object[0]);
+        object libre = heberge();
+        string prise = Demander("POST", cloud + "/prendre", "{\"pseudo\":\"Kenzo\",\"machine\":\"pc-3\"}", null, code);
+        Cas("un pote héberge : vu, la mise à jour attend (" + libre + ")", false.Equals(libre) && true.Equals(heberge()));
+        Demander("POST", cloud + "/liberer", "{\"jeton\":\"" + Lire(prise)["jeton"] + "\"}", null, code);
+        rendu = appeler(installation, "MettreAJour", new object[] { sous });
+        e = Etat();
+        neuves = ((object[])e["ecritures"]).Cast<string>().Skip(ecritures).Where(x => x.StartsWith("PUT /workers/scripts/") && x.Count(c => c == '/') == 3).Distinct().ToList();
+        Cas("mise à jour : les trois Workers, le cloud en dernier (" + (rendu ?? string.Join(" ", neuves)) + ")", rendu == null && string.Join(" ", neuves.Select(x => x.Substring(21))) == "cloudex-agents cloudex-web cloudex");
+        Cas("mise à jour : secrets gardés, l'admin entre toujours", secrets == json.Serialize(((Dictionary<string, object>)De(e, "scripts")).Select(s => De(s.Value, "secrets")).ToArray()) && Demander("GET", cloud + "/admin/serveurs", null, cle2).Contains("survie"));
+        Cas("mise à jour : faite une seule fois", !retard());
+        rendu = appeler(installation, "MettreAJour", new object[] { "cloudex-autre1" });
+        Cas("mauvais compte Cloudflare : dit, rien d'écrit, reconnexion possible", ("" + rendu).Contains("n'est pas celui") && ((object[])Etat()["ecritures"]).Length == ((object[])e["ecritures"]).Length
+            && !(bool)compte.GetProperty("Relie", Tout).GetValue(null, null));
+        Statique(versions, "DeLExe", 202601010000L); Statique(installation, "empreinte", "bbbbbbbbbbbb");
+        Cas("autre PC de l'admin, appli plus vieille : pas de retour en arrière", !retard());
+
+        // ---- l'appli elle-même, par les versions de GitHub
+        Statique(versions, "Depot", faux);
+        Cas("rien de publié : pas une panne", appeler(versions, "Derniere", new object[0]) == null);
+        var publies = new Dictionary<string, byte[]> { { "Cloudex.exe", Encoding.ASCII.GetBytes("nouvel exe") }, { "app/ui/index.html", Encoding.ASCII.GetBytes("nouvelle interface") } };
+        Action<string> publier = abime =>
+        {
+            var fichiers = new Dictionary<string, object>();
+            using (var m = new MemoryStream())
+            {
+                using (var zip = new ZipArchive(m, ZipArchiveMode.Create, true))
+                    foreach (var f in publies)
+                    {
+                        using (var s = SHA256.Create()) fichiers[f.Key] = new { h = string.Concat(s.ComputeHash(f.Value).Select(b => b.ToString("x2"))), t = f.Value.Length };
+                        using (var sortie = zip.CreateEntry("Cloudex/" + f.Key).Open()) sortie.Write(f.Value, 0, f.Key == abime ? f.Value.Length - 1 : f.Value.Length);
+                    }
+                using (var client = new WebClient()) client.UploadData(faux + "/essai/publier?nom=maj.zip", m.ToArray());
+            }
+            Demander("POST", faux + "/essai/publier?nom=version.json", json.Serialize(new { version = 202701010000L, etiquette = "v2027.01.01-0000", fichiers = fichiers }));
+        };
+        // Sous mono, « \\ » n'est qu'une lettre : les fichiers de l'appli se retrouvent à plat sous ce dossier.
+        string racine = ici + "\\", interfaceAppli = Path.Combine(racine, "app\\ui\\index.html"), numero = Path.Combine(app, "version-appli.txt");
+        Directory.CreateDirectory(racine); Statique(exe.GetType("SurvieGifi.Chemins"), "Racine", racine); File.WriteAllText(interfaceAppli, "ancienne"); File.WriteAllText(numero, "202612220000");
+        var maj = exe.GetType("SurvieGifi.MajAppli");
+        Func<object> installer = () => appeler(maj, "Appliquer", new[] { appeler(versions, "Derniere", new object[0]), (Action<string, long, long>)((t, f, n) => { }) });
+        publier("app/ui/index.html");
+        rendu = installer();
+        Cas("fichier abîmé en route : l'ancien reste, version pas notée (" + rendu + ")", ("" + rendu).StartsWith("ERREUR") && File.ReadAllText(interfaceAppli) == "ancienne" && File.ReadAllText(numero).Trim() == "0");
+        publier(null);
+        rendu = installer();
+        Cas("mise à jour par GitHub : fichiers en place, appli à relancer (" + rendu + ")", rendu is bool && (bool)rendu && File.ReadAllText(interfaceAppli) == "nouvelle interface"
+            && File.ReadAllText(Path.Combine(racine, "Cloudex.exe")) == "nouvel exe" && File.ReadAllText(numero).Trim() == "202701010000" && Directory.GetFiles(Path.Combine(app, "cache"), "maj-*").Length == 0);
 
         // ---- un Worker de quelqu'un d'autre porte un de nos noms
         File.Delete(connexion);

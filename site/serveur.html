@@ -1269,8 +1269,8 @@
 
   // Lien qui ouvre l'appli sur ce serveur (LienCloudex dans Cloudex.cs).
   const lienAppli = "cloudex://serveur/" + encodeURIComponent(ID) + "{{CHEZ}}";
-  // Le site d'une installation guidée ne donne pas encore l'appli : pas de lien vers un téléchargement absent.
-  $("lienTelecharger").hidden = "{{CHEZ}}".startsWith("@");
+  // Le site d'une installation guidée ne garde pas l'appli : elle se prend dans les versions de Cloudex.
+  if ("{{CHEZ}}".startsWith("@")) $("lienTelecharger").href = "https://github.com/NOUSSS/playcloudex/releases/latest/download/Cloudex.zip";
   // Fenêtre « tous les classements » / « tous les joueurs » : une copie de la liste, la page ne bouge pas.
   // <dialog> en modal : Échap ferme, le reste de la page est inerte ; un clic sur un joueur ouvre sa fiche.
   function ouvrirFenetre(titre, contenu) {

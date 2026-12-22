@@ -66,6 +66,8 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
   joueurs : fait tout seul à chaque fusion sur main qui touche l'appli (GitHub Actions,
   `.github/workflows/publier-appli.yml`, aussi lançable à la main : Actions > Publier l'appli) ;
   sur le PC de l'admin : `app\src\compiler.ps1 -Publier`.
+- Version à télécharger, pour les installations guidées (Releases du dépôt, Java compris) :
+  `.github/workflows/version.yml` ; seulement un essai sur une PR, et rien de publié tant que le dépôt est privé.
 - Worker : `$env:CLOUDFLARE_API_TOKEN = '<jeton>'; app\src\worker\deployer.ps1`.
 - Site : `$env:CLOUDFLARE_API_TOKEN = '<jeton>'; site\deployer.ps1` (`-SansZip` : page et code seuls).
 - Serveurs et codes : `app\src\serveurs.ps1` (options dans son en-tête).

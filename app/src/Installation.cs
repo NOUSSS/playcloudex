@@ -37,7 +37,7 @@ namespace SurvieGifi
     {
         // Client OAuth « Cloudex » déclaré chez Cloudflare (pas un secret : PKCE). Vide : « Créer mes
         // serveurs » n'est pas proposé. Ces adresses ne changent que dans les essais.
-        public static string Client = "";
+        public static string Client = "a53cea7069cdc534cddab6759a954e6e";
         public static string Autorisation = "https://dash.cloudflare.com/oauth2/auth";
         public static string Jetons = "https://dash.cloudflare.com/oauth2/token";
         public static string Api = "https://api.cloudflare.com/client/v4";
@@ -411,7 +411,7 @@ namespace SurvieGifi
             Dire("compte");
             ChoisirCompte();
             string api = "/accounts/" + compte;
-            var plan = Json.Serialiseur.DeserializeObject(Encoding.UTF8.GetString(Ressource("installation.json"))) as Dictionary<string, object>;
+            var plan = LirePlan(Ressource("installation.json"));
 
             Dire("stockage");
             Stockage(api, Json.Texte(plan, "seau"));
@@ -439,13 +439,11 @@ namespace SurvieGifi
                     else if (!presents.Contains(nom)) secrets[s] = CompteCloudflare.Hasard(32);
                 }
                 string script = api + "/workers/scripts/" + nom;
-                if (!presents.Contains(nom)) Deployer(script, w, sous, secrets);
+                if (!presents.Contains(nom)) Deployer(script, w, sous, secrets, true);
                 else foreach (var s in secrets)
                     CompteCloudflare.Appeler("PUT", script + "/secrets", new Dictionary<string, object> { { "name", s.Key }, { "text", s.Value }, { "type", "secret_text" } });
                 jeton.ThrowIfCancellationRequested();
-                CompteCloudflare.Appeler("POST", script + "/subdomain", new Dictionary<string, object> { { "enabled", true }, { "previews_enabled", false } });
-                string cron = Json.Texte(w, "cron");
-                if (cron != null) CompteCloudflare.Appeler("PUT", script + "/schedules", new object[] { new Dictionary<string, object> { { "cron", cron } } });
+                Ouvrir(script, w);
                 if (cloud == null) cloud = string.Format(FormeCloud, nom, sous);
                 if (Json.Texte(w, "etape") == "site") Site = nom + "." + sous + ".workers.dev";
             }
@@ -528,7 +526,7 @@ namespace SurvieGifi
             return new string(o.Select(b => lettres[b % lettres.Length]).ToArray());
         }
 
-        void Reconnaitre(string api, Dictionary<string, object> w)
+        static void Reconnaitre(string api, Dictionary<string, object> w)
         {
             string nom = Json.Texte(w, "nom"), marque = Json.Texte(w, "marque");
             var liaisons = Json.Dicos(Json.Dico(CompteCloudflare.Appeler("GET", api + "/workers/scripts/" + nom + "/settings"), "result"), "bindings");
@@ -544,18 +542,113 @@ namespace SurvieGifi
                 return "ADMIN_" + Nuage.Hex(sha.ComputeHash(Encoding.UTF8.GetBytes("admin:" + machine))).Substring(0, 12).ToUpperInvariant();
         }
 
-        static void Deployer(string script, Dictionary<string, object> w, string sous, Dictionary<string, string> secrets)
+        // ---------------------------------------------------------------- mise à jour des Workers
+
+        // Ce que porte la liaison VERSION de chaque Worker : « <version de l'exe>-<empreinte de ses modules> ».
+        static string empreinte;
+        public static string Marque
+        {
+            get
+            {
+                if (empreinte == null)
+                    using (var sha = SHA256.Create())
+                    {
+                        byte[] plan = Ressource("installation.json");
+                        var tout = new StringBuilder(Nuage.Hex(sha.ComputeHash(plan)));
+                        foreach (var w in Json.Dicos(LirePlan(plan), "workers"))
+                            foreach (var m in Json.Dico(w, "modules").Keys) tout.Append(Nuage.Hex(sha.ComputeHash(Ressource(Json.Texte(w, "dossier") + "/" + m))));
+                        empreinte = Nuage.Hex(sha.ComputeHash(Encoding.ASCII.GetBytes(tout.ToString()))).Substring(0, 12);
+                    }
+                return Versions.DeLExe + "-" + empreinte;
+            }
+        }
+
+        static Dictionary<string, object> LirePlan(byte[] octets)
+        {
+            return Json.Serialiseur.DeserializeObject(Encoding.UTF8.GetString(octets)) as Dictionary<string, object>;
+        }
+
+        // Les Workers en place (marque lue dans /etat) sont d'une version plus vieille que celle-ci, et pas
+        // pareils. Un autre PC de l'admin a pu en mettre de plus récents : jamais de retour en arrière.
+        public static bool CloudEnRetard(string marque)
+        {
+            var m = Regex.Match(marque ?? "", "^([0-9]{1,18})-([0-9a-f]{12})$");
+            return m.Success && Versions.DeLExe > long.Parse(m.Groups[1].Value) && !Marque.EndsWith("-" + m.Groups[2].Value);
+        }
+
+        // Un des serveurs de l'installation, y compris ceux que ce PC n'affiche pas.
+        public static bool QuelquunHeberge()
+        {
+            var r = Nuage.Appeler("GET", "/admin/serveurs", null, null, Admin.Cle, 15000, "");
+            Creation.Verifier(r);
+            foreach (var s in Json.Dico(r.Donnees, "serveurs").Values)
+            {
+                var e = Nuage.Appeler("GET", "/etat", null, null, null, 15000, Json.Texte(s as Dictionary<string, object>, "code"));
+                if (!e.Ok || Json.Dico(e.Donnees, "hebergeur") != null) return true;   // illisible : dans le doute, plus tard
+            }
+            return false;
+        }
+
+        // Renvoie les Workers de cette version sur le compte, sans toucher aux mondes, aux secrets ni aux
+        // réglages. sous : le nom workers.dev de l'installation. Le cloud en dernier : sa marque dit que
+        // tout est passé, une coupure se reprend donc au prochain essai. Ne crée ni secret, ni classe, ni
+        // Worker : le jour où installation.json en gagne un, l'ajouter ici.
+        public static void MettreAJour(string sous)
+        {
+            string compte = new[] { CompteCloudflare.Compte }.Where(c => c != null)
+                .Concat(Json.Dicos(CompteCloudflare.Appeler("GET", "/accounts?per_page=50"), "result").Select(c => Json.Texte(c, "id")))
+                .FirstOrDefault(c => NomDe(c) == sous);
+            if (compte == null)
+            {
+                CompteCloudflare.Oublier();   // sinon rien ne proposerait plus de se reconnecter
+                throw new Exception("Ce compte Cloudflare n'est pas celui de tes serveurs : reconnecte-toi avec le bon.");
+            }
+            if (compte != CompteCloudflare.Compte) { CompteCloudflare.Compte = compte; CompteCloudflare.Enregistrer(); }
+            string api = "/accounts/" + compte;
+            var workers = Json.Dicos(LirePlan(Ressource("installation.json")), "workers");
+            foreach (var w in workers) Reconnaitre(api, w);
+            foreach (var w in workers.Skip(1).Concat(workers.Take(1)))
+            {
+                string script = api + "/workers/scripts/" + Json.Texte(w, "nom");
+                Deployer(script, w, sous, new Dictionary<string, string>(), false);
+                Ouvrir(script, w);
+            }
+        }
+
+        // Son adresse workers.dev et son ménage de nuit.
+        static void Ouvrir(string script, Dictionary<string, object> w)
+        {
+            CompteCloudflare.Appeler("POST", script + "/subdomain", new Dictionary<string, object> { { "enabled", true }, { "previews_enabled", false } });
+            string cron = Json.Texte(w, "cron");
+            if (cron != null) CompteCloudflare.Appeler("PUT", script + "/schedules", new object[] { new Dictionary<string, object> { { "cron", cron } } });
+        }
+
+        // Le nom workers.dev d'un compte, null s'il n'en a pas ou n'est pas ouvert à cette connexion.
+        static string NomDe(string compte)
+        {
+            try { return Json.Texte(Json.Dico(CompteCloudflare.Appeler("GET", "/accounts/" + compte + "/workers/subdomain"), "result"), "subdomain"); }
+            catch (CloudflareException ex)
+            {
+                if (ex.Statut == 401 || ex.Statut == 429 || ex.Statut >= 500) throw;   // panne : on n'en sait rien
+                return null;
+            }
+        }
+
+        // neuf : pas encore là. Sinon les secrets en place sont gardés, et les classes existent déjà.
+        static void Deployer(string script, Dictionary<string, object> w, string sous, Dictionary<string, string> secrets, bool neuf)
         {
             var liaisons = Json.Dicos(w, "liaisons");
             foreach (var l in liaisons.Where(l => Json.Texte(l, "text") != null)) l["text"] = Json.Texte(l, "text").Replace("{{SOUS}}", sous);
             liaisons.AddRange(secrets.Select(s => new Dictionary<string, object> { { "type", "secret_text" }, { "name", s.Key }, { "text", s.Value } }));
+            liaisons.Add(new Dictionary<string, object> { { "type", "plain_text" }, { "name", "VERSION" }, { "text", Marque } });
             var meta = new Dictionary<string, object>
             {
                 { "main_module", Json.Texte(w, "principal") }, { "compatibility_date", "2026-06-01" }, { "bindings", liaisons }
             };
             if (Json.Vrai(w, "node")) meta["compatibility_flags"] = new[] { "nodejs_compat" };
             var classes = Json.Textes(w, "classes");
-            if (classes.Count > 0) meta["migrations"] = new Dictionary<string, object> { { "new_tag", "v1" }, { "new_sqlite_classes", classes } };
+            if (!neuf) meta["keep_bindings"] = new[] { "secret_text" };
+            else if (classes.Count > 0) meta["migrations"] = new Dictionary<string, object> { { "new_tag", "v1" }, { "new_sqlite_classes", classes } };
             long cpu = Json.Nombre(w, "cpu");
             if (cpu > 0) meta["limits"] = new Dictionary<string, object> { { "cpu_ms", cpu } };
             try { EnvoyerScript(script, w, meta); }

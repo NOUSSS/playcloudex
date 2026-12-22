@@ -1,0 +1,63 @@
+# Fabrique une version de Cloudex et la publie dans les Releases du dépôt : l'appli que tout le monde
+# télécharge, et d'où elle se met à jour (app/src/Versions.cs). À chaque fusion sur main qui change
+# l'appli, le site ou les Workers qu'elle embarque. Sur une PR : fabrique seulement (essai), le zip se
+# prend dans les fichiers du lancement. Dépôt privé : rien n'est publié, personne ne pourrait le lire.
+# Aucun secret à poser.
+name: Version de Cloudex
+
+on:
+  push:
+    branches: [main]
+    paths: &chemins
+      - "app/src/**"
+      - "app/ui/**"
+      - "site/**"
+      - "LISEZ-MOI.txt"
+      - ".github/workflows/version.yml"
+      - "!app/src/tests/**"
+      - "!app/src/navigateur/**"
+      - "!app/src/mesures/**"
+      - "!app/src/relais/**"
+      - "!**/*.md"
+  pull_request:
+    paths: *chemins
+  workflow_dispatch:
+
+concurrency:
+  group: version-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  fabriquer:
+    if: github.event_name == 'pull_request' || (github.ref == 'refs/heads/main' && !github.event.repository.private)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: .\app\src\publier-github.ps1 -Sortie "$env:RUNNER_TEMP\version"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: version
+          path: ${{ runner.temp }}\version\*
+          compression-level: 0
+          retention-days: 7
+
+  publier:
+    needs: fabriquer
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: version
+      - run: gh release create "$(jq -r .etiquette version.json)" Cloudex.zip maj.zip version.json --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Cloudex $(jq -r '.etiquette[1:]' version.json)" --notes "Télécharge Cloudex.zip, dézippe-le et lance Cloudex.exe. Une appli déjà installée se met à jour toute seule."
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -91,11 +91,12 @@ const ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";   // ni 0/O ni 1/I/L : rien 
 // (racine du dépôt, hors git). DOMAINE : le domaine des adresses de jeu (<sous-domaine>.<DOMAINE>) ;
 // ZONE_DNS : sa zone Cloudflare ; SITE : l'adresse du site (https://…). Sans DOMAINE ni ZONE_DNS,
 // les serveurs n'ont pas d'adresse à eux (erreur « jeton-dns », comme sans jeton DNS).
-let DOMAINE = "", ZONE_DNS = "", SITE = "";
+let DOMAINE = "", ZONE_DNS = "", SITE = "", VERSION = "";
 function lireReglages(env) {
   DOMAINE = String(env.DOMAINE || "").toLowerCase().replace(/^\.+|\.+$/g, "");
   ZONE_DNS = String(env.ZONE_DNS || "");
   SITE = String(env.SITE || "").replace(/\/+$/, "");
+  VERSION = String(env.VERSION || "");
 }
 const dnsPret = (env) => !!(env.CF_DNS && DOMAINE && ZONE_DNS);
 const SOUS_DOMAINES_GARDES = ["www", "mail", "smtp", "ftp", "api", "admin", "minecraft", "bedrock", "send", "relais"];
@@ -3596,8 +3597,9 @@ export class Coordinateur {
 
     switch (url.pathname) {
       case "/etat":
-        // domaine et site : réglages de cette installation, que l'appli garde pour ses liens.
-        return json({ ...this.vue(s), domaine: DOMAINE || null, site: SITE || null });
+        // domaine et site : réglages de cette installation, que l'appli garde pour ses liens. version : celle
+        // des Workers d'une installation guidée, que l'appli de l'admin remet à jour (Installation.cs).
+        return json({ ...this.vue(s), domaine: DOMAINE || null, site: SITE || null, version: VERSION || undefined });
 
       // Connexion directe : le plugin Cloudex de l'hôte (avec le code du serveur) pose la même question
       // que l'aiguilleur pour un joueur Java arrivé chez lui sans passer par le relais.
