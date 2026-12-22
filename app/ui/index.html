@@ -4117,7 +4117,7 @@
   // « Enregistrer » : « voulus » garde ce qui est changé ici, « reglages » ce que le serveur a vraiment.
   // Ils se changent aussi pendant que le serveur tourne : tout de suite dans le jeu, sauf ce que Paper ne
   // sait pas changer en marche (les comptes), qui attend son prochain démarrage.
-  let reglages = null, reglagesCle = null, reglagesErreur = null, reglagesEnvoi = 0, voulus = {};   // reglagesEnvoi : combien partent en ce moment
+  let reglages = null, reglagesCle = null, reglagesErreur = null, reglagesEnvoi = 0, reglagesPour = null, voulus = {};   // reglagesEnvoi : combien partent en ce moment, pour quel serveur
   const IMAGES_MC = "minecraft/";
   const CHOIX_PARTIE = [
     ["difficulte", "Difficulté", [["peaceful", "Paisible"], ["easy", "Facile"], ["normal", "Normale"], ["hard", "Difficile"]]],
@@ -4174,7 +4174,8 @@
   const reglagesLus = () => reglages && etat.serveur && reglages.serveur === etat.serveur.id && !reglages.vide && !reglages.erreur ? reglages : null;
   const actuelle = (cle) => { const r = reglagesLus(); return !r ? undefined : cle === "logo" ? r.logo || "" : r.valeurs[cle]; };
   const voulue = (cle) => cle in voulus ? voulus[cle] : actuelle(cle);
-  const enMarche = (e) => e.mode === "moi" || e.mode === "autre";
+  const enMarche = (e) => e.mode === "moi" ? !e.reglages && !e.majPlugins && !e.retour
+    : e.mode === "autre" && !!e.hebergeur && !["reglages", "plugins", "retour"].includes(e.hebergeur.etat);   // place prise sans lancer le serveur
   const changes = () => SUIVIS.filter((s) => s.cle in voulus);
   // Attend le prochain démarrage du serveur qui tourne. Un oui/non déjà en attente qu'on remet revient à ce
   // que le serveur a maintenant : lui n'attend rien.
@@ -4214,7 +4215,8 @@
     $("titreDossier").textContent = sotf ? "Partie sur ce PC" : "Monde sur ce PC";
     $("dossierTexte").textContent = e.mode === "moi" ? "Tu héberges en ce moment" : e.sauvegarde ? "Copie du " + e.sauvegarde : "Aucune copie : ce PC n’a jamais hébergé";
     $("btnDossier").hidden = !e.sauvegarde && e.mode !== "moi";
-    if (sotf || estPal(e)) return;
+    if (reglagesEnvoi && reglagesPour !== e.serveur.id) { reglagesEnvoi = 0; voulus = {}; }   // un autre serveur s'affiche entre-temps
+    if (sotf || estPal(e)) { $("reglagesNote").hidden = true; return; }
     const n = e.nuage || {}, h = e.hebergeur;
     const enLigne = e.mode === "moi" ? e.etat === "enligne" && !e.majPlugins && !e.reglages : e.mode === "autre" && !!h && h.etat === "enligne";
     // Relus quand le monde change, ou les réglages de l'hôte ; pas pendant que ce PC prépare ou arrête le serveur.
@@ -4284,6 +4286,7 @@
   }
 
   // ---- la barre : ce qui a changé, à annuler ou à enregistrer
+  let pucesAffichees = null;
   function barreReglages() {
     const liste = changes(), b = $("barreReglages");
     b.classList.toggle("cachee", !liste.length || $("vueReglages").hidden);
@@ -4295,6 +4298,10 @@
     $("barreTitre").classList.toggle("rouge", !!reglagesErreur);
     $("barreTitre").textContent = reglagesErreur ? "Pas enregistré : " + reglagesErreur : liste.length > 1 ? liste.length + " changements pas enregistrés" : "1 changement pas enregistré";
     const tri = [...liste].sort((x, y) => relance(y.cle) - relance(x.cle));   // ce qui attend un redémarrage d'abord
+    // Refaite seulement si elle change : un état reçu pendant un clic ne mange pas la croix.
+    const cle = JSON.stringify([!!reglagesEnvoi, tri.map((s) => [s.cle, actuelle(s.cle), voulus[s.cle], relance(s.cle)])]);
+    if (cle === pucesAffichees) return;
+    pucesAffichees = cle;
     $("pucesReglages").replaceChildren(...tri.map((s) => {
       const p = elt("span", "rg-puce"), avant = elt("span", "avant"), apres = elt("span", "apres"), croix = elt("button");
       avant.append(s.dire(actuelle(s.cle)));
@@ -4338,6 +4345,7 @@
   function enregistrerReglages() {
     if (reglagesEnvoi || !changes().length) return;
     reglagesEnvoi = changes().length;
+    reglagesPour = etat.serveur.id;
     reglagesErreur = null;
     const m = Object.assign({ action: "changerReglages" }, voulus);
     if ("logo" in m) m.logo = m.logo.split(",")[1] || "";
@@ -4346,6 +4354,7 @@
   }
 
   function reglagesChanges(m) {
+    if (!reglagesEnvoi || (m.serveur && m.serveur !== reglagesPour)) return;   // réponse d'un serveur quitté
     const r = reglagesLus(), attend = m.redemarrage || [], n = reglagesEnvoi;
     reglagesEnvoi = 0;
     reglagesErreur = m.erreur || null;   // dite dans la barre, où les changements restent

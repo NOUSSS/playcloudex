@@ -276,7 +276,7 @@ namespace SurvieGifi
             var c = new List<string>();
             foreach (var v in valeurs)
             {
-                if (v.Key == "difficulte") c.Add("difficulty " + v.Value);
+                if (v.Key == "difficulte") c.AddRange(ParDimension("difficulty " + v.Value));
                 else if (v.Key == "mode") c.Add("defaultgamemode " + v.Value);
                 else if (DansLeMonde(v.Key, version))
                     c.AddRange(Regle(Regles[v.Key][Depuis(version, "1.21.11") ? 0 : 1], Ecrit(v.Value)));
@@ -284,10 +284,12 @@ namespace SurvieGifi
             return c;
         }
 
-        // /gamerule ne change que la dimension d'où elle est tapée (la console : l'Overworld).
-        public static IEnumerable<string> Regle(string nom, string valeur)
+        public static IEnumerable<string> Regle(string nom, string valeur) { return ParDimension("gamerule " + nom + " " + valeur); }
+
+        // /gamerule et /difficulty ne changent que la dimension d'où ils sont tapés (la console : l'Overworld).
+        static IEnumerable<string> ParDimension(string commande)
         {
-            return new[] { "overworld", "the_nether", "the_end" }.Select(d => "execute in minecraft:" + d + " run gamerule " + nom + " " + valeur);
+            return new[] { "overworld", "the_nether", "the_end" }.Select(d => "execute in minecraft:" + d + " run " + commande);
         }
     }
 
@@ -438,7 +440,7 @@ namespace SurvieGifi
                     var vif = mode == "moi" ? ReglagesVifs() : mode == "autre" ? Json.Dico(Hebergeur(), "reglages") : null;
                     var valeurs = lus.Valeurs;
                     var redemarrage = new List<string>();
-                    reponse["enDirect"] = vif != null && (Json.Dico(vif, "valeurs") ?? new Dictionary<string, object>()).Count > 0;
+                    reponse["enDirect"] = Json.Vrai(vif, "direct");
                     if (vif != null)
                     {
                         var prises = Json.Dico(vif, "valeurs") ?? new Dictionary<string, object>();
@@ -464,15 +466,18 @@ namespace SurvieGifi
             if (s == actuel) Poster(reponse);
         }
 
-        // Le serveur tourne ici : { valeurs } données par le plugin (vide sans lui), { attente } pour le
-        // prochain démarrage. Envoyé aussi au Worker à chaque signal, pour l'appli des autres.
+        // Le serveur tourne ici : { valeurs } données par le plugin et vérification des comptes avec laquelle il
+        // a été lancé, { direct } si le plugin répond, { attente } pour le prochain démarrage. Envoyé aussi au Worker à chaque signal, pour l'appli des autres.
         Dictionary<string, object> ReglagesVifs()
         {
             if (etat != Etat.EnLigne || EstSotf || EstPalworld || actuel == null) return null;
             var attente = new Dictionary<string, object>();
             try { attente = ReglagesJeu.LireAttente(LirePartage(Path.Combine(Ici.Dossier, ReglagesJeu.FichierAttente))); }
-            catch (IOException) { }
-            return new Dictionary<string, object> { { "valeurs", Json.Dico(LireVif(), "valeurs") ?? new Dictionary<string, object>() }, { "attente", attente } };
+            catch (Exception) { }   // rien ne doit empêcher le signal de partir
+            var vif = Json.Dico(LireVif(), "valeurs");
+            var valeurs = vif == null ? new Dictionary<string, object>() : new Dictionary<string, object>(vif);
+            valeurs["verifComptes"] = verifEnMarche;
+            return new Dictionary<string, object> { { "valeurs", valeurs }, { "direct", vif != null }, { "attente", attente } };
         }
 
         Dictionary<string, object> LireVif()
@@ -493,7 +498,7 @@ namespace SurvieGifi
         // (ce que le serveur qui tourne ne prendra qu'au prochain démarrage).
         async void ChangerReglages(Dictionary<string, object> message)
         {
-            string erreur, mode = Mode();
+            string erreur, mode = Mode(), serveur_ = actuel == null ? null : actuel.Id;
             var redemarrage = new List<string>();
             Changements c = null;
             if (actuel == null || EstSotf || EstPalworld || apercu) erreur = apercu ? "pas dans l'aperçu" : "pas pour ce serveur";
@@ -515,8 +520,8 @@ namespace SurvieGifi
                     FinMajPlugins();
                 }
             }
-            if (erreur == null) LireReglages();
-            Poster(new Dictionary<string, object> { { "type", "reglagesChanges" }, { "erreur", erreur }, { "enMarche", mode != "libre" }, { "redemarrage", redemarrage.ToArray() } });
+            if (erreur == null && actuel != null && actuel.Id == serveur_) LireReglages();
+            Poster(new Dictionary<string, object> { { "type", "reglagesChanges" }, { "serveur", serveur_ }, { "erreur", erreur }, { "enMarche", mode != "libre" }, { "redemarrage", redemarrage.ToArray() } });
         }
 
         // Le serveur tourne ici : le plugin applique tout de suite ce qu'il peut, le reste attend le
@@ -646,7 +651,7 @@ namespace SurvieGifi
             long n;
             try
             {
-                var r = await Task.Run(() => Nuage.Appeler("POST", "/reglages", corps, null, null, 15000));
+                var r = await Task.Run(() => Nuage.Appeler("POST", "/reglages", corps, null, null, 15000, s.Code));
                 string raison = Json.Texte(r.Donnees, "raison");
                 if (!r.Ok)
                     return raison == "ancien" ? "le Cloudex de " + hote + " est trop ancien, il se mettra à jour quand il aura fini d'héberger"
@@ -657,7 +662,9 @@ namespace SurvieGifi
             catch (Exception ex) { return ex.Message; }
             // L'hôte signale toutes les 2 s une fois prévenu, toutes les 20 s sinon. Sans réponse, la demande est
             // retirée : elle ne sera pas appliquée plus tard, par surprise.
+            // Déjà prise par l'hôte, elle ne se retire plus : sa réponse arrive.
             Dictionary<string, object> fait = null;
+            bool prise = false;
             for (var fin = DateTime.Now.AddSeconds(40); fait == null; )
             {
                 bool trop = DateTime.Now > fin;
@@ -665,12 +672,13 @@ namespace SurvieGifi
                 try
                 {
                     var r = await Task.Run(() => trop
-                        ? Nuage.Appeler("POST", "/reglages", new Dictionary<string, object> { { "annule", n } }, null, null, 15000)
-                        : Nuage.Appeler("GET", "/reglages?n=" + n, null, null, null, 15000));
+                        ? Nuage.Appeler("POST", "/reglages", new Dictionary<string, object> { { "annule", n } }, null, null, 15000, s.Code)
+                        : Nuage.Appeler("GET", "/reglages?n=" + n, null, null, null, 15000, s.Code));
                     fait = Json.Dico(r.Donnees, "fait");
+                    if (trop && !prise && Json.Vrai(r.Donnees, "prise")) { prise = true; trop = false; fin = DateTime.Now.AddSeconds(15); }
                 }
                 catch (Exception ex) { if (trop) return ex.Message; }
-                if (trop && fait == null) return hote + " ne répond pas, réessaie dans un instant";
+                if (trop && fait == null) return prise ? hote + " n'a pas confirmé, regarde dans un instant si c'est changé" : hote + " ne répond pas, réessaie dans un instant";
             }
             string erreur = Json.Texte(fait, "erreur");
             if (erreur != null) return erreur;
@@ -679,7 +687,7 @@ namespace SurvieGifi
             // Ses nouveaux réglages arrivent avec son état (MajDistant) : relu avant de les montrer.
             try
             {
-                var r = await Task.Run(() => Nuage.Appeler("GET", "/etat", null, null, null, 15000));
+                var r = await Task.Run(() => Nuage.Appeler("GET", "/etat", null, null, null, 15000, s.Code));
                 if (s == actuel && r.Ok) MajDistant(r.Donnees);
             }
             catch { }

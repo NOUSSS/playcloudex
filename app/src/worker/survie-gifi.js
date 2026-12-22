@@ -3846,6 +3846,7 @@ export class Coordinateur {
         const d = this.demande && this.demande.jeton === s.verrou.jeton ? this.demande : null, faits = corps.reglagesFaits;
         if (d && faits && faits.n === d.n) d.fait = { erreur: faits.erreur ? texte(faits.erreur, 200) : null,
           redemarrage: Array.isArray(faits.redemarrage) ? faits.redemarrage.slice(0, 20).map((k) => texte(k, 40)) : [] };
+        if (d) d.prise = true;
         return json({ ok: true, ...this.vue(s), ...(t < this.reglagesOuverts ? { reglagesOuverts: true } : {}),
           ...(d && !d.fait ? { demandeReglages: { n: d.n, pseudo: d.pseudo, valeurs: d.valeurs, ...(d.logo === undefined ? {} : { logo: d.logo }) } } : {}) });
       }
@@ -3859,8 +3860,8 @@ export class Coordinateur {
         if (req.method !== "POST" || corps.annule) {
           const n = Number(corps.annule || url.searchParams.get("n"));
           if (!d || d.n !== n) return json({ ok: false, erreur: "demande" }, 404);
-          if (corps.annule && !d.fait) this.demande = null;
-          return json({ ok: true, fait: d.fait });
+          if (corps.annule && !d.fait && !d.prise) this.demande = null;
+          return json({ ok: true, fait: d.fait, prise: !!d.prise });
         }
         if (corps.regarde) { this.reglagesOuverts = t + REGLAGES_OUVERTS; return json({ ok: true }); }
         if (!s.verrou || s.verrou.etat !== "enligne") return json({ ok: false, raison: "eteint" }, 409);

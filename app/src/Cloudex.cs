@@ -1988,6 +1988,7 @@ namespace SurvieGifi
                 // muet : plus de signal depuis 1 min (coupure, plantage) ; le cloud libère au bout de 3 min.
                 long signal = Json.Nombre(h, "signal");
                 hebergeur = new Dictionary<string, object> { { "pseudo", Json.Texte(h, "pseudo") }, { "etat", Json.Texte(h, "etat") }, { "avancement", Json.Dico(h, "avancement") }, { "souci", Json.Dico(h, "souci") },
+                    { "reglages", Json.Dico(h, "reglages") },   // changés chez lui : la page les relit
                     { "muet", signal > 0 && Json.Nombre(distant, "maintenant") - signal > SecondesHoteMuet * 1000 } };
                 listeJoueurs = Json.Textes(h, "joueurs").ToArray();
                 debut = Json.Texte(h, "etat") == "enligne" ? Json.Nombre(h, "depuis") : 0;
