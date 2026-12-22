@@ -37,11 +37,10 @@
     /* états */
     --ok: #6cc28a;
     --attente: #f0b43c;
-    --attente-bord: #6b5626;   /* cadre d'un choix qui a des conséquences (reprise d'une adresse) */
     --erreur: #ff7b6b;
     --danger: #c9372c;
     --danger-presse: #b02f25;
-    /* console : texte du serveur, lignes de playit (aussi le bleu des bulles de Minecraft) */
+    /* console : texte du serveur ; le bleu des bulles de Minecraft */
     --console: #ddd8ce;
     --info: #9ec3f0;
     /* typographie */
@@ -298,7 +297,7 @@
   #cadre[data-vue="scene"] .app { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 64px 24px 48px; text-align: center; }
   #cadre[data-vue="scene"] .top, #cadre[data-vue="scene"] .corps-vue, #cadre[data-vue="scene"] .poste-cote { display: contents; }
   #cadre[data-vue="scene"] .poste-console, #cadre[data-vue="scene"] #cleEntete, #cadre[data-vue="scene"] #cleServeur,
-  #cadre[data-vue="scene"] #titreJoueurs, #cadre[data-vue="scene"] #blocPlayit, #cadre[data-vue="scene"] #blocJoueurs { display: none; }
+  #cadre[data-vue="scene"] #titreJoueurs, #cadre[data-vue="scene"] #blocAdresse, #cadre[data-vue="scene"] #blocJoueurs { display: none; }
   #cadre[data-vue="scene"] .titre { order: 2; flex: none; align-items: center; gap: 12px; max-width: 480px; }
   #cadre[data-vue="scene"] .etiquettes { order: 1; justify-content: center; }
   #cadre[data-vue="scene"] .detail { order: 3; }
@@ -493,7 +492,6 @@
     font: var(--t1)/20px var(--mono); color: var(--console); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
   .log .t { color: var(--texte-3); }
   .log .appli { color: var(--texte); }
-  .log .pit { color: var(--info); }
   .log .cmd-l { color: var(--cle); }
   .log .warn { color: var(--attente); }
   .log .err { color: var(--erreur); }
@@ -659,9 +657,7 @@
   .note.suite:empty { display: none; }
   .note.suite.attention { color: var(--attente); }
   #creaForm .aide:empty { display: none; }
-  .reprise { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px; background: var(--puits); border: 1px solid var(--attente-bord); border-radius: var(--r); }
-  .reprise.libre { border-color: var(--filet); }
-  .reprise .note { color: var(--texte); }
+
   .etapes { display: flex; flex-direction: column; gap: 12px; margin: 8px 0 16px; }
   .etapes li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 4px 12px; color: var(--texte-3); }
   .etapes .marque { width: 16px; height: 20px; display: grid; place-items: center; }
@@ -972,7 +968,7 @@
         <p class="dymo petit" id="cleServeur"></p>
       </div>
       <p class="etat">
-        <span id="etatTexte">Arrêté</span><span id="blocDuree" hidden> depuis <span id="statDuree"></span></span><span id="blocJoueurs" class="mc-seul"> · <span id="statJoueurs">0 / 20 joueurs</span></span><span id="blocPlayit" class="mc-seul" hidden> · tunnel <span id="statPlayit">—</span></span>
+        <span id="etatTexte">Arrêté</span><span id="blocDuree" hidden> depuis <span id="statDuree"></span></span><span id="blocJoueurs" class="mc-seul"> · <span id="statJoueurs">0 / 20 joueurs</span></span><span id="blocAdresse" class="mc-seul" hidden> · adresse <span id="statAdresse">—</span></span>
       </p>
       <p class="detail" id="detail"></p>
     </div>
@@ -1194,11 +1190,6 @@
           <span class="valeur"><small>Sur ce PC</small></span>
           <span class="boutons"><button class="bouton" data-ouvrir="serveur">Dossier du serveur</button></span>
         </div>
-        <div class="acces" id="rangAdresse" hidden>
-          <span>Adresse</span>
-          <span class="valeur"><small>Libère l’adresse playit pour un autre serveur. Le monde, le code et le sous-domaine restent.</small></span>
-          <span class="boutons"><button class="bouton" id="btnRetirer">Retirer l’adresse</button></span>
-        </div>
         <div class="acces" id="rangSupprimer" hidden>
           <span class="rouge">Supprimer</span>
           <span class="valeur"><small>Le retire de la liste de tous ceux qui ont son code. Rien n’est effacé.</small></span>
@@ -1223,7 +1214,7 @@
   </div>
 </div>
 
-<!-- Adresse bloquée pendant l'hébergement (antivirus, pare-feu, box) : au milieu de l'écran, une fois
+<!-- Adresse bloquée pendant l'hébergement (pare-feu, box) : au milieu de l'écran, une fois
      par souci ; le bandeau rouge reste ensuite tant que ce n'est pas réglé. -->
 <div class="modal" id="fenAdresse" hidden>
   <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="adresseTitre" aria-describedby="adresseTexte" tabindex="-1">
@@ -1236,14 +1227,14 @@
 
 <div class="modal" id="fenDirect" hidden>
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="directTitre" tabindex="-1">
-    <h3 id="directTitre">Connexion sans détour</h3>
+    <h3 id="directTitre">Ouverture à tes potes</h3>
     <ol class="etapes" id="directEtapes"></ol>
     <p class="note" id="directNote"></p>
     <div class="row" id="directBoutons"><button class="bouton" id="directFermer">Fermer</button></div>
   </div>
 </div>
 
-<!-- Sans VPS, box fermée : ce qu'il faut régler avant d'héberger (e.box, voir Direct.cs). -->
+<!-- Box fermée : ce qu'il faut régler avant d'héberger (e.box, voir Direct.cs). -->
 <div class="modal" id="fenBox" hidden>
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="boxTitre" tabindex="-1"></div>
 </div>
@@ -1281,7 +1272,7 @@
       </div>
       <p class="note intro crea-mc">Un serveur Paper neuf, partagé comme les autres : chacun pourra l’héberger avec son code d’accès. Tout se change ensuite dans server.properties ou en jeu (/gamerule).</p>
       <p class="note intro crea-pal">Un monde Palworld partagé : chacun l’héberge à son tour avec son code d’accès. On y entre avec un mot de passe, sur PC comme sur PS5.</p>
-      <p class="note intro crea-sotf">Une partie de Sons of the Forest, partagée comme les serveurs : chacun pourra l’héberger avec son code d’accès. Ni serveur ni tunnel : l’hôte la lance dans le jeu, les autres la rejoignent par le multijoueur du jeu.</p>
+      <p class="note intro crea-sotf">Une partie de Sons of the Forest, partagée comme les serveurs : chacun pourra l’héberger avec son code d’accès. Ni serveur ni adresse : l’hôte la lance dans le jeu, les autres la rejoignent par le multijoueur du jeu.</p>
       <section class="groupe">
         <h4>Serveur</h4>
         <div class="grille">
@@ -1291,11 +1282,7 @@
             <span class="suffixe"><input class="champ" id="creaId" maxlength="32" spellcheck="false" placeholder="survie2"><span id="creaDomaine" class="crea-net"></span><button type="button" id="btnDomaine" class="crea-net" popovertarget="menuDomaine" hidden></button></span>
           </label>
           <div class="plein crea-net" id="suiteDomaine" hidden></div>
-          <label class="coche plein crea-mc"><input type="checkbox" id="creaTunnel" checked> Joignable par internet</label>
-          <div class="plein reprise crea-mc" id="blocReprise" hidden>
-            <p class="note" id="repriseTexte"></p>
-            <label class="champ-form" id="champDe">Prendre l’adresse de<select class="champ" id="creaDe"></select></label>
-          </div>
+          <label class="coche plein crea-mc"><input type="checkbox" id="creaJoignable" checked> Joignable par internet</label>
         </div>
       </section>
       <section class="groupe crea-sotf">
@@ -1613,11 +1600,7 @@
     serveurAffiche = id;
     if (avant === null) return;   // premier serveur affiché : rien d'ouvert ne parlait d'un autre
     if (!$("feuille").hidden) choisirOnglet("serveur");
-    if (!$("modal").hidden && !modalGardee) {
-      if (adresse === "infos") adresse = null;   // comme « Annuler » : le bouton redevient cliquable
-      if (retrait === "infos") retrait = null;
-      fermerModal();
-    }
+    if (!$("modal").hidden && !modalGardee) fermerModal();
   }
 
   function afficher(e) {
@@ -1680,8 +1663,8 @@
     if (e.mode === "libre" && !detail && nu.majMonde)
       detail = (sotf ? "La partie est dans le cloud, envoyée par " : "Le monde est dans le cloud, envoyé par ") + (nu.parQui || "quelqu’un") + " " + quand(nu.majMonde) + ".";
     // Partie de Sons of the Forest hébergée ici : les étapes de « Pour jouer » disent déjà quoi faire.
-    // Poste : « tunnel connecté » est déjà sur la ligne d'état.
-    if (poste && (e.playit || {}).etat === "ok") detail = "";
+    // Poste : « adresse prête » est déjà sur la ligne d'état.
+    if (poste && e.adresseEtat === "ok") detail = "";
     // Préparation ou envoi ici : la barre de progression le dit déjà.
     if (!sotf && !poste && e.mode === "moi") detail = "";
     if (sotf && e.mode === "moi" && /^(Partie en cours\s*:|Lance Sons of the Forest et charge)/.test(detail)) detail = "";
@@ -1693,7 +1676,6 @@
     afficherFenDirect(e);
     afficherFenBox(e);
     afficherAdresses(e);
-    majBoutonRetrait(e);
     majBoutonSuppression(e);
     majReglages(e);
 
@@ -1708,9 +1690,8 @@
     debut = e.debut || 0;
     majDuree();
 
-    const p = e.playit || {};
-    $("blocPlayit").hidden = e.mode !== "moi" || !["demarrage", "enligne"].includes(e.etat);
-    $("statPlayit").textContent = { ok: "connecté", connexion: "en connexion…", config: "à valider", erreur: "en erreur", desactive: "désactivé" }[p.etat] || "—";
+    $("blocAdresse").hidden = e.mode !== "moi" || !["demarrage", "enligne"].includes(e.etat);
+    $("statAdresse").textContent = { ok: "prête", connexion: "en ouverture…", erreur: "bloquée", desactive: "désactivée" }[e.adresseEtat] || "—";
 
     const console = e.mode === "moi" && ["demarrage", "enligne"].includes(e.etat);
     $("cmd").disabled = $("btnEnvoyer").disabled = !console;
@@ -1867,7 +1848,7 @@
       return [h.pseudo + " prépare la partie…", "ambre"];
     }
     if (r.demande) return [sansPoint(r.demande) + " demande à entrer", "ambre"];
-    if (!h) return r.envie ? [r.envie + " veut jouer", "ambre"] : ["Arrêté", ""];
+    if (!h) return ["Arrêté", ""];
     if (r.relais) return [h.pseudo + " veut arrêter", "ambre"];
     if (h.etat === "enligne") return [chez(h.pseudo, r.joueurs), "vert"];
     if (h.etat === "arret" || h.etat === "envoi") return [h.pseudo + " arrête le serveur…", "ambre"];
@@ -1892,10 +1873,9 @@
   function afficherServeurs(e) {
     const actuel = e.serveur.id;
     const dem = e.acces && e.acces.demandes && e.acces.demandes[0];
-    const envie = dem ? [sansPoint(dem.pseudo) + " demande à entrer", "ambre"]
-      : e.mode === "libre" && !e.maj && e.envies && e.envies.length ? [sansPoint(e.envies[0].pseudo) + " veut jouer", "ambre"] : null;
+    const demande = dem ? [sansPoint(dem.pseudo) + " demande à entrer", "ambre"] : null;
     const lignes = (e.serveurs || []).map((s) => {
-      const [texte, teinte] = s.id === actuel ? envie || texteEtat(e) : resumeServeur(s.resume, s.jeu === "sotf");
+      const [texte, teinte] = s.id === actuel ? demande || texteEtat(e) : resumeServeur(s.resume, s.jeu === "sotf");
       // Clé prise : quelqu'un héberge (ou ce PC s'en occupe) ; sinon elle est au tableau.
       const prise = s.id === actuel ? e.mode !== "libre" : !!(s.resume && s.resume.hebergeur);
       const inconnue = s.id !== actuel && (!s.resume || !!s.resume.erreur);   // on ne sait pas qui l'a
@@ -2120,30 +2100,23 @@
 
   const esc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-  // Connexion directe par défaut (nouss, 16/12/2026) : au premier « Héberger » sur ce PC, Windows
-  // demande son accord et cette fenêtre montre les étapes ; ensuite plus rien quand ça marche.
-  const ETAPES_DIRECT = [["windows", "Accord de Windows (une seule fois sur ce PC)"], ["demarrage", "Démarrage du serveur"],
-    ["port", "Ouverture du port sur ta box"], ["verif", "Vérification depuis Internet"], ["adresse", "Adresse de jeu dirigée vers ton PC"]];
-  // Sans VPS : la box est essayée avant le lancement, et c'est le seul chemin des potes.
-  const ETAPES_SANS_VPS = [ETAPES_DIRECT[0], ["port", "Essai de ta box depuis Internet"], ETAPES_DIRECT[1], ["verif", "Adresse de jeu dirigée vers ton PC"]];
+  // Au premier « Héberger » sur ce PC, Windows demande son accord et cette fenêtre montre les étapes ;
+  // ensuite plus rien quand ça marche. La box est essayée avant le lancement.
+  const ETAPES_DIRECT = [["windows", "Accord de Windows (une seule fois sur ce PC)"], ["port", "Essai de ta box depuis Internet"],
+    ["demarrage", "Démarrage du serveur"], ["verif", "Adresse de jeu dirigée vers ton PC"]];
   let fenDirectOuverte = 0;
   function afficherFenDirect(e) {
     const d = e.direct;
     if ($("fenDirect").hidden) return;
     // Lancement qui n'a pas eu lieu (place prise, annulé, mise à jour en cours) : plus rien à suivre.
     if (!d || !d.etape) { if (Date.now() - fenDirectOuverte > 1500) couche("fenDirect", false); return; }
-    // Palworld : le port de la box est vérifié avant le lancement du serveur.
-    const seul = !!(e.serveur && e.serveur.sansVps);
-    $("directTitre").textContent = seul ? "Ouverture à tes potes" : "Connexion sans détour";
-    const etapes = seul ? ETAPES_SANS_VPS : e.serveur && e.serveur.jeu === "palworld"
-      ? ["windows", "port", "verif", "demarrage", "adresse"].map((k) => ETAPES_DIRECT.find((x) => x[0] === k)) : ETAPES_DIRECT;
-    const i = d.etape === "fini" ? etapes.length : etapes.findIndex(([k]) => k === d.etape);
-    const passe = ["relais", "parefeu", "bloque"].includes(d.etat);
+    const i = d.etape === "fini" ? ETAPES_DIRECT.length : ETAPES_DIRECT.findIndex(([k]) => k === d.etape);
+    const passe = ["parefeu", "bloque"].includes(d.etat);
     const liste = $("directEtapes");
     liste.textContent = "";
-    etapes.forEach(([, libelle], n) => {
+    ETAPES_DIRECT.forEach(([, libelle], n) => {
       const li = document.createElement("li");
-      // Raté seulement quand l'appli le dit (chemin habituel gardé, ou Windows qui refuse) ; sinon
+      // Raté seulement quand l'appli le dit (box fermée, ou Windows qui refuse) ; sinon
       // l'étape en cours tourne, comme à la création d'un serveur.
       const rate = n === i && passe;
       li.className = n < i ? "fait" : n === i ? (rate ? "passe" : "encours") : "";
@@ -2153,15 +2126,12 @@
       if (rate && d.texte) { const info = document.createElement("div"); info.className = "info"; info.innerHTML = '<span class="bof"></span>'; info.firstChild.textContent = "Pas cette fois : " + d.texte + "."; li.append(info); }
       liste.append(li);
     });
-    $("directNote").textContent = seul ? (d.etape === "fini" ? "C’est fait : tes potes peuvent entrer." : "")
-      : d.etape === "fini" ? "C’est fait : tes potes arrivent sur ton PC sans détour, à la même adresse."
-      : passe ? "Ton serveur marche quand même : tes potes jouent à la même adresse, avec juste un peu plus de délai. Cloudex réessaiera tout seul."
-      : "Tes potes peuvent déjà jouer pendant ce temps.";
+    $("directNote").textContent = d.etape === "fini" ? "C’est fait : tes potes peuvent entrer." : "";
     $("directFermer").textContent = d.etape === "fini" || passe ? "OK" : "Fermer";
   }
   $("directFermer").addEventListener("click", () => couche("fenDirect", false));
 
-  // ---------- « ta box » (sans VPS) ----------
+  // ---------- « ta box » ----------
   // Choix B : ton PC, ta box, tes potes, et une croix là où ça bloque. Cloudex refait l'essai tout seul ;
   // réglé, la fenêtre le dit et le serveur part. Chemins des menus : Bouygues, SFR et l'adresse complète
   // de Free lus dans leur aide ; Orange ne publie pas le sien, d'où le seul nom du réglage.
@@ -2235,32 +2205,20 @@
   // Adresse bloquée pendant que ce PC héberge : le serveur tourne mais personne d'autre n'entre
   // (nouss, 20/12/2026 : « En ligne » faisait croire que tout allait bien). Fenêtre au milieu de
   // l'écran une fois par souci, bandeau rouge et tuile « Bloqué » tant que ce n'est pas réglé.
-  // Connexion directe active : le relais n'est qu'un secours, les potes entrent par la box.
-  const adresseBloquee = (e) => e.mode === "moi" && e.etat === "enligne" && !!(e.souciAdresse || e.erreurAdresse)
-    && !(e.direct && e.direct.etat === "actif");
-  let souciVu = false, boutonsAdresse = null;
-  function afficherFenAdresse(e, corriger) {
-    const sa = e.souciAdresse;
-    // Une fois par blocage (l'erreur brute puis le diagnostic qui la suit ne la rouvrent pas).
+  const adresseBloquee = (e) => e.mode === "moi" && e.etat === "enligne" && !!e.souciAdresse;
+  let souciVu = false;
+  function afficherFenAdresse(e) {
+    // Une fois par blocage.
     if (!adresseBloquee(e)) { souciVu = false; if (!$("fenAdresse").hidden) couche("fenAdresse", false); return; }
-    if (!souciVu && $("modal").hidden && $("creation").hidden) { souciVu = true; boutonsAdresse = null; couche("fenAdresse", true); $("fenAdresse").querySelector(".dialog").focus(); }
+    if (!souciVu && $("modal").hidden && $("creation").hidden) { souciVu = true; couche("fenAdresse", true); $("fenAdresse").querySelector(".dialog").focus(); }
     if ($("fenAdresse").hidden) return;
-    const antivirus = sa ? sa.corrigible : e.erreurAntivirus;
-    $("adresseTexte").textContent = sa ? sa.probleme + " " + sa.raison
-      : antivirus ? "L’antivirus de Windows bloque ce qui relie ton PC à l’adresse du serveur. Le serveur tourne, mais personne d’autre ne peut le rejoindre."
-      : e.erreurAdresse;
-    $("adresseNote").textContent = antivirus ? "Cloudex règle ça tout seul : Windows te demandera juste ton accord." : sa ? "À faire : " + sa.solution : "";
-    // Boutons refaits seulement s'ils changent : un clic ne tombe pas sur un bouton remplacé.
-    const cleBoutons = antivirus ? "corriger" + !!e.correction : sa ? "reverifier" : "";
-    if (cleBoutons === boutonsAdresse) return;
-    boutonsAdresse = cleBoutons;
-    const boutons = [{ texte: "Plus tard", action: () => couche("fenAdresse", false) }];
-    if (antivirus) boutons.push(corriger);
-    else if (sa) boutons.push({ texte: "Revérifier", style: "vert", attente: true, action: () => envoyer({ action: "diagnostic" }) });
-    const zone = bandeau("", "", boutons).querySelector(".boutons");
-    const focus = $("adresseBoutons").contains(document.activeElement);
-    $("adresseBoutons").replaceChildren(...zone.children);
-    if (focus) $("adresseBoutons").lastElementChild.focus();
+    const sa = e.souciAdresse;
+    $("adresseTexte").textContent = sa.probleme + " " + sa.raison;
+    $("adresseNote").textContent = "À faire : " + sa.solution;
+    // Boutons posés une fois : un clic ne tombe pas sur un bouton remplacé.
+    if ($("adresseBoutons").children.length) return;
+    $("adresseBoutons").replaceChildren(...bandeau("", "", [{ texte: "Plus tard", action: () => couche("fenAdresse", false) },
+      { texte: "Revérifier", style: "vert", attente: true, action: () => envoyer({ action: "diagnostic" }) }]).querySelector(".boutons").children);
   }
 
   let bandeauxAffiches = null;
@@ -2272,27 +2230,11 @@
       [{ texte: "Entrer le nouveau code", action: () => modalCode("Nouveau code d’accès", "Entre le nouveau code de " + e.serveur.nom + ".") }]));
     else if (n.erreur) liste.push(bandeau("", "Le cloud ne répond pas (" + esc(n.erreur) + "). Sans lui, impossible de savoir qui héberge : vérifie ta connexion internet."));
     if (e.alerte) liste.push(bandeau("", esc(e.alerte), [{ texte: "OK", action: () => envoyer({ action: "alerteOk" }) }]));
-    // L'adresse ne se connecte pas : diagnostic du PC (ce qui cloche, pourquoi, quoi faire), ou
-    // l'erreur de l'adresse telle quelle (antivirus, exe manquant…).
-    // « Corriger » : l'appli règle elle-même ce qu'elle sait régler (exception de l'antivirus de Windows).
+    // Tes potes ne peuvent pas entrer : ce qui cloche, pourquoi, quoi faire.
     const sa = e.souciAdresse;
-    const corriger = { texte: "Corriger", style: "vert", enCours: !!e.correction, action: (b) => { charger(b, true); envoyer({ action: "corriger" }); } };
     if (sa) liste.push(bandeau("bloque", "<b>" + esc(sa.probleme) + "</b> " + esc(sa.raison) + " À faire : " + esc(sa.solution),
-      [{ texte: "Revérifier", attente: true, action: () => envoyer({ action: "diagnostic" }) }].concat(sa.corrigible ? [corriger] : [])));
-    else if (e.erreurAdresse) {
-      // Antivirus : en clair, le chemin dans Sécurité Windows reste dans la console.
-      const exe = e.erreurAntivirus && /bloque (\S+\.exe)/.exec(e.erreurAdresse);
-      liste.push(bandeau(adresseBloquee(e) ? "bloque" : "", exe ? "<b>Tes potes ne peuvent pas entrer :</b> l’antivirus de Windows bloque " + esc(exe[1]) + "." : esc(e.erreurAdresse),
-        e.erreurAntivirus ? [corriger] : null));
-    }
-    afficherFenAdresse(e, corriger);
-    // Connexion directe (Minecraft, chez l'hôte) : tes potes arrivent sur ce PC sans détour quand la box
-    // le permet. Il faut que Windows laisse entrer Minecraft : « Autoriser » (fenêtre d'accord de Windows).
-    // Choix A de nouss (16/12/2026) : un bandeau seulement quand il faut agir, rien quand ça marche.
-    const d = e.direct;
-    if (d && d.etat === "parefeu" && !(e.serveur && e.serveur.sansVps))
-      liste.push(bandeau("info", "<b>Moins de délai pour tes potes :</b> ils peuvent arriver sur ton PC sans détour. Windows doit d’abord laisser entrer " + (e.serveur && e.serveur.jeu === "palworld" ? "Palworld" : "Minecraft") + ".",
-        [{ texte: "Autoriser", style: "vert", enCours: !!d.reglage, action: (b) => { charger(b, true); envoyer({ action: "directParefeu" }); } }]));
+      [{ texte: "Revérifier", attente: true, action: () => envoyer({ action: "diagnostic" }) }]));
+    afficherFenAdresse(e);
     // Qui peut entrer : chaque demande, avec la tête du joueur (les trois plus récentes, le reste dans le texte).
     const demandes = (e.acces && e.acces.demandes) || [];
     demandes.slice(0, 3).forEach((d, i) => {
@@ -2324,14 +2266,6 @@
       else if (p.candidat) liste.push(bandeau("info", "<b>" + esc(p.candidat) + "</b> prend la main de " + esc(h.pseudo) + "."));
       // Sinon (il veut arrêter) : « Prendre la main » est le bouton de la scène.
     }
-    // Ceux qui ont essayé de rejoindre le serveur éteint (le relais l'a dit au cloud).
-    if (e.envies && e.envies.length && e.mode === "libre" && !e.relais && !e.reserve) {
-      const noms = e.envies.map((x) => "<b>" + esc(sansPoint(x.pseudo)) + "</b>");
-      const qui = noms.length > 1 ? noms.slice(0, -1).join(", ") + " et " + noms[noms.length - 1] : noms[0];
-      const min = e.envies[0].minutes;
-      const quand = min < 1 ? "à l’instant" : "il y a " + min + " min";
-      liste.push(bandeau("info", qui + (noms.length > 1 ? " ont" : " a") + " essayé de jouer " + quand + "."));
-    }
     // L'hébergeur d'avant a été coupé (courant, plantage) sans envoyer son monde : héberger ici
     // partirait d'un monde plus ancien (voir modalCoupure).
     if (e.coupure && e.mode === "libre" && !e.reserve)
@@ -2346,7 +2280,7 @@
     }
     if (e.envoiRate) liste.push(bandeau("", (estSotf(e) ? "La partie" : "Le monde") + " n’est pas encore dans le cloud. L’appli réessaie toutes les 2 minutes : laisse-la ouverte.",
       [{ texte: "Réessayer maintenant", attente: true, action: () => envoyer({ action: "reessayerEnvoi" }) }]));
-    if (!e.serveur.tunnel && n.pret && !e.codeRefuse && !estSotf(e))
+    if (!e.serveur.joignable && n.pret && !e.codeRefuse && !estSotf(e))
       liste.push(bandeau("info", "<b>" + esc(e.serveur.nom) + "</b> n’a pas d’adresse internet : on ne peut le rejoindre que depuis le PC qui l’héberge.",
         e.admin ? [{ texte: "Lui donner une adresse", action: ouvrirAdresse }] : []));
     // Consoles : MCXboxBroadcast attend qu'on relie le compte Microsoft du serveur (admin seulement).
@@ -2379,12 +2313,9 @@
   const nomDansLien = (nom) => encodeURIComponent(nom).replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
 
   // Adresses du serveur (données par le Worker) : entrées DNS Cloudflare, par exemple
-  // minecraft.<domaine>, qui renvoient vers son tunnel playit. Le tunnel suit
-  // l'hébergeur : on les affiche même serveur arrêté. Si playit annonce d'autres
-  // adresses que celles vers lesquelles pointe le DNS, on montre celles de playit
-  // (qui marchent) et on prévient qu'il faut mettre à jour le DNS.
+  // minecraft.<domaine>, dirigées vers la box de celui qui héberge : on les affiche même serveur arrêté.
   // Page publique du serveur (site cloudex-site) : toujours <site>/<id> (choix de nouss, 16/12/2026) ;
-  // <id>.<domaine> est l'adresse de jeu, qui peut viser le PC de l'hôte. Les parties de Sons of the
+  // <id>.<domaine> est l'adresse de jeu, qui vise la box de l'hôte. Les parties de Sons of the
   // Forest n'ont pas de page, ni aucun serveur tant que l'appli ne connaît pas le site.
   function pageServeur(e) {
     const s = e.serveur;
@@ -2392,8 +2323,7 @@
     return ORIGINE_SITE + "/" + s.id;
   }
 
-  // Tout en un : la page du serveur dans l'appli, toujours à <site>/<id> (sans dépendre
-  // du relais), avec ?appli. Protocole (postMessage, origines vérifiées des deux côtés) :
+  // Tout en un : la page du serveur dans l'appli, toujours à <site>/<id>, avec ?appli. Protocole (postMessage, origines vérifiées des deux côtés) :
   //  page → appli : { cloudex: "pret" } ; { cloudex: "absent" } (serveur introuvable sur le site) ; { cloudex: "clic", cible } (un bouton de l'écran de
   //    l'appli, `cible` donnée par miroirPage) ; { cloudex: "commande", texte } (console).
   //  appli → page : { cloudex: "etat", … } (ce que montre l'écran de l'appli, voir etatPourPage) ;
@@ -2739,12 +2669,10 @@
     $("btnPageServeur").title = page ? "Ouvrir " + page.replace(/^https:\/\//, "") + " : joueurs, classements et stuff, sans code" : "";
     suivrePage(e);
     const a = e.serveur.adresses || {};
-    const javaChange = e.java && a.playitJava && e.java !== a.playitJava;
     // NetherNet : l'hébergeur voit l'adresse Warden dans le journal de Geyser, elle passe avant tout.
     const warden = /\.wdn\.gg$/.test(e.bedrockHote || "");
-    const bedrockChange = !warden && e.bedrockHote && a.playitBedrock && e.bedrockHote !== a.playitBedrock;
-    $("adrJava").textContent = javaChange || !a.java ? e.java || "—" : a.java;
-    $("adrBedrock").textContent = warden || bedrockChange || !a.bedrock ? e.bedrockHote || a.bedrock || "—" : a.bedrock;
+    $("adrJava").textContent = a.java || "—";
+    $("adrBedrock").textContent = warden || !a.bedrock ? e.bedrockHote || a.bedrock || "—" : a.bedrock;
     $("portBedrock").textContent = e.bedrockPort || a.portBedrock || "—";
     // Consoles : pseudo Xbox du compte du serveur (journal de l'hébergeur, sinon le registre).
     // L'admin voit la rangée même fermée, pour l'ouvrir ; les autres seulement quand il y a un compte.
@@ -2752,7 +2680,7 @@
     const c = e.consoles || {};
     const ouvert = !!c.installees;
     const compte = ouvert ? c.compte || a.console || "" : "";
-    $("accesConsole").hidden = !compte && !(e.admin && e.serveur.tunnel);
+    $("accesConsole").hidden = !compte && !(e.admin && e.serveur.joignable);
     $("adrConsole").textContent = compte || "—";
     $("aideConsole").textContent = compte ? "Ajouter ce compte en ami, puis onglet Amis"
       : ouvert ? "Compte pas encore connecté : l’admin doit héberger une fois" : "Pas encore ouvert aux consoles";
@@ -2760,7 +2688,7 @@
     $("btnConsoles").disabled = e.mode !== "libre" || e.maj || e.majPlugins || e.relais || !!e.reserve || !e.peutChanger;
     $("btnConsoles").title = e.mode === "libre" ? "Ajoute MCXboxBroadcast au serveur pour tout le monde"
       : "Possible seulement quand personne n’héberge le serveur";
-    // Palworld : l'adresse notée par le Worker (nom et port du relais), le nom du serveur, le mot de passe.
+    // Palworld : l'adresse notée par le Worker (nom et port), le nom du serveur, le mot de passe.
     const pw = e.palworld || {};
     $("adrPalworld").textContent = pw.adresse || a.palworld || "—";
     $("nomPalworld").textContent = e.serveur.nom || "—";
@@ -2768,17 +2696,11 @@
     $("secPalworld").classList.toggle("absent", !(e.mode === "autre" || (e.mode === "moi" && ["demarrage", "enligne"].includes(e.etat))));
     // Rien à copier tant qu'il n'y a pas d'adresse.
     document.querySelectorAll("[data-copie]").forEach((b) => { b.disabled = $(b.dataset.copie).textContent === "—"; });
-    // Aucune adresse du tout (serveur sans tunnel) : le bandeau le dit, la section ne montrerait que des tirets.
+    // Aucune adresse du tout (serveur sans adresse) : le bandeau le dit, la section ne montrerait que des tirets.
     const tourne = e.mode === "autre" || (e.mode === "moi" && ["demarrage", "enligne"].includes(e.etat));
-    $("secAcces").classList.toggle("absent", !tourne || (!e.serveur.tunnel && $("adrJava").textContent === "—" && $("adrBedrock").textContent === "—"));
+    $("secAcces").classList.toggle("absent", !tourne || (!e.serveur.joignable && $("adrJava").textContent === "—" && $("adrBedrock").textContent === "—"));
     $("choixConsoles").hidden = $("accesConsole").hidden;
     if ($("accesConsole").hidden && choixAdresse === "consoles") choisirAdresse("java");
-
-    const changes = [];
-    if (javaChange) changes.push("Java (" + e.java + ")");
-    if (bedrockChange) changes.push("Bedrock (" + e.bedrockHote + ")");
-    if (changes.length)
-      $("bandeaux").append(bandeau("", "playit a donné une nouvelle adresse " + esc(changes.join(" et ")) + " : l’adresse habituelle ne marche plus tant que le DNS Cloudflare n’est pas mis à jour. En attendant, c’est l’adresse playit qui est affichée."));
   }
 
   // Java, Bedrock ou consoles : une adresse à la fois ; ce PC se souvient du dernier choix.
@@ -2955,7 +2877,6 @@
       } else {
         div.textContent = brute;
         if (brute.startsWith("[Appli]")) div.className = "appli";
-        else if (brute.startsWith("[playit]")) div.className = "pit";
         else if (brute.startsWith("> ")) div.className = "cmd-l";
         else if (/\b(WARN|WARNING)\b/.test(brute)) div.className = "warn";
         else if (/\b(ERROR|Exception)\b/.test(brute)) div.className = "err";
@@ -3141,15 +3062,14 @@
   const RESERVES = ["appli", "registre", "www", "mail", "smtp", "ftp", "api", "admin", "minecraft", "bedrock", "send"];
   const ETAPES = [
     ["verif", "Vérification du nom et de l’adresse"],
-    ["playit", "Tunnel playit.gg"],
     ["telechargement", "Téléchargement de Paper et des plugins"],
     ["lancement", "Premier lancement (création du monde)"],
     ["enregistrement", "Enregistrement dans le cloud"]
   ];
   let infosMondes = null;  // mondes de ce PC (dernière recherche)
-  let infosCrea = null;    // versions, adresses déjà prises, serveurs avec tunnel (envoyés par l'appli)
+  let infosCrea = null;    // versions, adresses déjà prises (envoyées par l'appli)
   let idModifie = false;   // adresse tapée à la main : elle ne suit plus le nom
-  let crea = null;         // création lancée : étape, texte, progression, lien playit, fin ou erreur
+  let crea = null;         // création lancée : étape, texte, progression, fin ou erreur
   let suiviAffiche = null;
   let formulaireNeuf = true;   // valeurs de départ à remettre : première ouverture, ou création réussie
 
@@ -3179,7 +3099,7 @@
   // point d'apparition (gênante entre potes). Pas d'opérateur d'office : le pseudo de l'appli
   // n'est pas forcément le compte Java de l'admin.
   const DEFAUTS = {
-    creaNom: "", creaId: "", creaTunnel: true, creaTypeMonde: "normal", creaGraine: "", creaStructures: true,
+    creaNom: "", creaId: "", creaJoignable: true, creaTypeMonde: "normal", creaGraine: "", creaStructures: true,
     creaMode: "survival", creaDifficulte: "normal", creaSommeil: "100", creaHardcore: false, creaPvp: true, creaInventaire: false,
     creaJoueursMax: "20", creaOps: "", creaListeBlanche: false, creaAutorises: "",
     creaDescription: "", creaVue: "10", creaSimulation: "8", creaSpawn: "0",
@@ -3202,7 +3122,7 @@
   }
 
   // Jeu du serveur créé : « minecraft » ou « sotf ». Sons of the Forest n'a que le nom et
-  // l'identifiant : ni version, ni tunnel, ni réglages (l'hôte héberge depuis le jeu).
+  // l'identifiant : ni version, ni adresse, ni réglages (l'hôte héberge depuis le jeu).
   const jeuCrea = () => document.querySelector('input[name="creaJeu"]:checked').value;
   function majJeu() {
     const sotf = jeuCrea() === "sotf", pal = jeuCrea() === "palworld";
@@ -3378,56 +3298,11 @@
     verifierCrea();
   }
 
-  // Une adresse retirée (bouton « Retirer l'adresse ») attend dans le cloud : le nouveau serveur la
-  // reprend, sans rien valider sur playit.gg. Sinon, plus d'adresse libre sur le compte playit :
-  // celle d'un autre serveur passe au nouveau (il garde son monde). Seules celles dont le Worker
-  // tient le DNS peuvent bouger (pas Survie Lagon).
-  function majReprise(tunnel) {
-    const i = infosCrea;
-    // Un port libre passe avant tout, ni playit.gg ni adresse à reprendre : rien à choisir, donc rien à dire.
-    if (tunnel && i && !i.erreur && i.relais > 0) {
-      $("blocReprise").hidden = true;
-      return { plein: false, relais: true };
-    }
-    const libres = (tunnel && i && !i.erreur && i.libres) || [];
-    const libre = libres.find((a) => a.de === $("creaId").value.trim()) || libres[0];   // celle que prendra le Worker
-    const plein = !!(tunnel && i && !i.erreur && i.max && !libre && i.tunnels >= i.max);
-    $("blocReprise").hidden = !plein && !libre;
-    $("blocReprise").classList.toggle("libre", !!libre);
-    $("champDe").hidden = !plein;
-    if (libre) {
-      $("repriseTexte").textContent = "Il reprend l’adresse retirée de « " + libre.nom + " » : pas besoin de valider quoi que ce soit sur playit.gg."
-        + (libres.length > 1 ? " (" + libres.length + " adresses retirées attendent.)" : "");
-      return { plein: false, libre: true };
-    }
-    if (!plein) return { plein: false };
-    const adresses = i.adresses || [], cessibles = adresses.filter((a) => a.cessible);
-    const sel = $("creaDe"), cle = JSON.stringify(adresses);
-    if (sel.dataset.cle !== cle) {
-      const avant = sel.value;
-      sel.dataset.cle = cle;
-      sel.textContent = "";
-      sel.append(new Option(cessibles.length ? "Choisis un serveur…" : "Aucune adresse ne peut changer de serveur", ""));
-      for (const a of adresses) {
-        const o = new Option(a.nom + (a.cessible ? " (" + a.adresse + ")" : " (adresse réglée à la main)"), a.id);
-        o.disabled = !a.cessible;
-        sel.append(o);
-      }
-      if (cessibles.some((a) => a.id === avant)) sel.value = avant;
-    }
-    sel.disabled = !cessibles.length;
-    $("repriseTexte").textContent = (i.max > 1 ? "Les " + i.max + " adresses de ton compte playit sont prises." : "L’adresse de ton compte playit est prise.")
-      + " Pour que ce serveur en ait une, reprends celle d’un autre : il garde son monde dans le cloud, mais on ne pourra plus le rejoindre que depuis le PC qui l’héberge, jusqu’à ce que tu lui en redonnes une.";
-    return { plein: true, cessibles: cessibles.length, choix: sel.value };
-  }
-
   // Erreur qui empêche de créer (null : tout va bien). L'aide sous les champs l'affiche, ou une mise en garde.
   function verifierCrea() {
     const sotf = jeuCrea() === "sotf", pal = jeuCrea() === "palworld";
-    const nom = $("creaNom").value.trim(), id = $("creaId").value.trim(), tunnel = pal || !sotf && $("creaTunnel").checked;
+    const nom = $("creaNom").value.trim(), id = $("creaId").value.trim(), joignable = pal || !sotf && $("creaJoignable").checked;
     const tape = !!(nom || id);
-    const reprise = pal ? { plein: false, relais: true } : majReprise(tunnel);
-    if (pal) $("blocReprise").hidden = true;
     // Sons of the Forest : rien ne se lance sur ce PC, et les versions de Paper ne servent pas.
     const erreurInfos = infosCrea && (infosCrea.erreur || (!sotf && !pal && infosCrea.erreurVersions));
     const champ = sotf ? "l’identifiant" : "l’adresse";
@@ -3438,21 +3313,17 @@
     else if (id.length < 2 || !ID_VALIDE.test(id)) erreur = (sotf ? "Identifiant" : "Adresse") + " : 2 à 32 lettres minuscules, chiffres ou tirets (pas de tiret au début ni à la fin).";
     else if (RESERVES.includes(id)) erreur = "« " + id + " » est réservé : choisis " + (sotf ? "un autre identifiant." : "une autre adresse.");
     else if (infosCrea && (infosCrea.ids || []).includes(id)) erreur = "Un serveur a déjà " + champ + " « " + id + " ».";
-    else if (pal && infosCrea && infosCrea.relais === 0) erreur = "Plus aucune adresse libre : un monde Palworld en a besoin.";
     else if (mondeImporte && !pal && infosCrea && !$("creaVersion").value) erreur = "Paper n’existe pas encore pour Minecraft " + mondeImporte.version + " : réessaie plus tard.";
     else if (!sotf && !pal) erreur = erreurReglages();
-    if (erreur === null && reprise.plein && !reprise.choix)
-      erreur = reprise.cessibles ? "Choisis le serveur dont l’adresse passe à celui-ci, ou décoche « Joignable par internet »."
-        : "Aucune adresse ne peut changer de serveur : décoche « Joignable par internet », ou passe à playit Premium (serveurs.ps1 -MaxAdresses).";
     // Domaine pas encore choisi, ou en route : la suite se passe sous l'adresse, sans message en double.
-    if (erreur === null && tunnel && choixDomaine() && !domainePret()) erreur = domaine.infos && !domaine.voulu && !domaine.form ? "Choisis un domaine au bout de l’adresse." : "";
-    if (!tunnel && !sotf && !pal)
-      attention = "Sans tunnel, on ne le rejoint que depuis le PC qui l’héberge (localhost). L’adresse sert juste d’identifiant.";
+    if (erreur === null && joignable && choixDomaine() && !domainePret()) erreur = domaine.infos && !domaine.voulu && !domaine.form ? "Choisis un domaine au bout de l’adresse." : "";
+    if (!joignable && !sotf && !pal)
+      attention = "Sans adresse internet, on ne le rejoint que depuis le PC qui l’héberge (localhost). Elle sert juste d’identifiant.";
     const aide = $("creaAide");
     aide.textContent = erreur || attention || "";
-    aide.className = "aide" + (erreur ? " err" : attention && tunnel ? " attention" : "");
-    $("creaDomaine").hidden = !tunnel || choixDomaine();
-    $("btnDomaine").hidden = !tunnel || !choixDomaine();
+    aide.className = "aide" + (erreur ? " err" : attention && joignable ? " attention" : "");
+    $("creaDomaine").hidden = !joignable || choixDomaine();
+    $("btnDomaine").hidden = !joignable || !choixDomaine();
     $("suiteDomaine").hidden = $("btnDomaine").hidden || !$("suiteDomaine").children.length;
     $("creaValider").disabled = erreur !== null || !infosCrea || (!sotf && !pal && !$("creaVersion").value);
     return erreur;
@@ -3463,25 +3334,20 @@
     if (verifierCrea() !== null || $("creaValider").disabled) return;
     let message;
     if (jeuCrea() === "palworld") {
-      // Toujours sur le relais : le serveur dédié s'installe, le monde est copié (ou créé), puis enregistré.
+      // Toujours avec une adresse : le serveur dédié s'installe, le monde est copié (ou créé), puis enregistré.
       message = { action: "creer", jeu: "palworld", nom: $("creaNom").value.trim(), id: $("creaId").value.trim(), source: mondeImporte ? mondeImporte.chemin : null };
-      crea = { jeu: "palworld", nom: message.nom, importe: !!mondeImporte, relais: true, tunnel: true, etape: "verif", texte: "", fait: 0, total: 0 };
+      crea = { jeu: "palworld", nom: message.nom, importe: !!mondeImporte, joignable: true, etape: "verif", texte: "", fait: 0, total: 0 };
     } else if (jeuCrea() === "sotf") {
       // Rien qu'un enregistrement auprès du cloud : la partie arrive au premier hébergement.
       message = { action: "creer", jeu: "sotf", nom: $("creaNom").value.trim(), id: $("creaId").value.trim() };
       crea = { jeu: "sotf", nom: message.nom, etape: "enregistrement", texte: "", fait: 0, total: 0 };
     } else {
-      const c = { nom: $("creaNom").value.trim(), id: $("creaId").value.trim(), version: $("creaVersion").value, tunnel: $("creaTunnel").checked };
-      const reprise = majReprise(c.tunnel);
-      c.relais = !!reprise.relais;
-      c.libre = !!reprise.libre;
-      c.de = reprise.plein ? $("creaDe").value || null : null;
-      const donneur = c.de && (infosCrea.adresses || []).find((a) => a.id === c.de);
-      crea = { tunnel: c.tunnel, de: donneur ? donneur.nom : null, libre: c.libre, relais: c.relais, nom: c.nom, importe: !!mondeImporte, etape: "verif", texte: "", fait: 0, total: 0 };
+      const c = { nom: $("creaNom").value.trim(), id: $("creaId").value.trim(), version: $("creaVersion").value, avecAdresse: $("creaJoignable").checked };
+      crea = { joignable: c.avecAdresse, nom: c.nom, importe: !!mondeImporte, etape: "verif", texte: "", fait: 0, total: 0 };
       message = Object.assign({ action: "creer", reglages: reglagesCrea(), source: mondeImporte ? mondeImporte.chemin : null }, c);
     }
     $("creaTitre").textContent = "Création de « " + crea.nom + " »";
-    if (choixDomaine() && crea.tunnel) message.domaine = domainePret();
+    if (choixDomaine() && crea.joignable) message.domaine = domainePret();
     $("creaForm").hidden = true;
     $("creaSuivi").hidden = false;
     afficherSuivi();
@@ -3780,7 +3646,6 @@
     if (!crea) return;
     if (m.annule) { montrerFormulaire("Création annulée : rien n’a été enregistré."); return; }
     if (m.etape) Object.assign(crea, { etape: m.etape, texte: m.texte, fait: m.fait || 0, total: m.total || 0 });
-    if (m.lien) crea.lien = m.lien;
     if (m.erreur) crea.erreur = m.erreur;
     if (m.fini && mondeImporte) mondesAutres = mondesAutres.filter((x) => x.chemin !== mondeImporte.chemin);
     if (m.fini) Object.assign(crea, { fin: true, code: m.code, adresse: m.adresse, site: m.site, remarques: m.remarques || [] });
@@ -3792,11 +3657,10 @@
     const etapes = sotf ? ETAPES.filter(([cle]) => cle === "enregistrement")
       : pal ? [["verif", "Vérification du nom et de l’adresse"], ["telechargement", "Installation du serveur dédié Palworld"],
         ["lancement", crea.importe ? "Copie du monde" : "Premier lancement (création du monde)"], ["enregistrement", "Enregistrement dans le cloud"]]
-      : ETAPES.filter(([cle]) => cle !== "playit" || (crea.tunnel && !crea.de && !crea.libre && !crea.relais))
-        .map((x) => (x[0] === "lancement" && crea.importe ? ["lancement", "Copie du monde"] : x));
+      : ETAPES.map((x) => (x[0] === "lancement" && crea.importe ? ["lancement", "Copie du monde"] : x));
     const i = etapes.findIndex(([cle]) => cle === crea.etape);
     // La liste n'est refaite qu'au changement d'étape : la progression se met à jour en place.
-    const cle = [crea.etape, !!crea.lien, crea.erreur, crea.fin].join("|");
+    const cle = [crea.etape, crea.erreur, crea.fin].join("|");
     if (cle !== suiviAffiche) {
       suiviAffiche = cle;
       const liste = $("creaEtapes");
@@ -3826,13 +3690,6 @@
             prog.innerHTML = '<div class="lib"><span></span><span></span></div><div class="barre"><i></i></div>';
             info.append(prog);
           }
-          if (!crea.erreur && id === "playit" && crea.lien) {
-            const b = document.createElement("button");
-            b.className = "bouton petit";
-            b.textContent = "Ouvrir playit.gg";
-            b.addEventListener("click", () => envoyer({ action: "lien", url: crea.lien }));
-            info.append(b);
-          }
           li.append(info);
         }
         liste.append(li);
@@ -3848,7 +3705,6 @@
         ? "Donne ce code à tes potes (avec « Cloudex.zip » s’ils n’ont pas encore l’appli). Le serveur démarre maintenant chez toi pour envoyer son monde dans le cloud"
           + (crea.adresse ? " ; son adresse " + crea.adresse + " sera prête dès qu’il sera en ligne." : ".")
           + " Arrête-le quand tu veux."
-          + (crea.de ? " « " + crea.de + " » n’a plus d’adresse : son monde reste dans le cloud, et tu pourras lui en redonner une." : "")
         : "";
       // La page du serveur (qui héberge, joueurs, stuff), faite en même temps que lui.
       if (crea.fin && crea.site) $("creaTexteFin").textContent += " Il a aussi sa page, " + crea.site.replace(/^https:\/\//, "") + "\u00a0: qui héberge, les joueurs" + (sotf ? "" : " et leur stuff") + ".";
@@ -3902,7 +3758,7 @@
     idModifie = $("creaId").value.trim() !== "";
     verifierCrea();
   });
-  $("creaTunnel").addEventListener("change", verifierCrea);
+  $("creaJoignable").addEventListener("change", verifierCrea);
   for (const r of document.querySelectorAll('input[name="creaJeu"]')) {
     r.addEventListener("change", () => { majJeu(); verifierCrea(); });
     // Le bouton radio est invisible : sa case montre où est le clavier.
@@ -3910,7 +3766,6 @@
     r.addEventListener("focus", contour);
     r.addEventListener("blur", contour);
   }
-  $("creaDe").addEventListener("change", verifierCrea);
   $("creaVersion").addEventListener("change", verifierCrea);
   for (const id of ["creaHardcore", "creaListeBlanche"])
     $(id).addEventListener("change", () => { majDependances(); verifierCrea(); });
@@ -3923,133 +3778,27 @@
   });
 
   // ---------- adresse d'un serveur (admin) ----------
-  // Serveur sans adresse : une adresse retirée s'il y en a (la sienne d'abord), une neuve s'il en
-  // reste sur le compte playit, sinon celle d'un autre serveur.
-  let adresse = null;      // fenêtre ouverte : « infos » (chargement), « encours » (l'appli s'en occupe)
-  let adresseDe = null;    // serveur dont l'adresse est reprise
-  const titreAdresse = () => "Donner une adresse à « " + etat.serveur.nom + " »";
+  let adresseDemandee = false;   // l'appli s'en occupe
+  const titreAdresse = () => "Donner une adresse à « " + etat.serveur.nom + " »";
 
   function ouvrirAdresse() {
-    adresse = "infos";
-    ouvrirModal({ titre: titreAdresse(), texte: "Lecture des adresses…", boutons: [{ texte: "Annuler", action: () => { adresse = null; } }] });
-    envoyer({ action: "infosAdresses" });
+    ouvrirModal({ titre: titreAdresse(), texte: "Tes potes pourront le rejoindre par internet, à une adresse à son nom.",
+      boutons: [{ texte: "Annuler", action: () => {} }, { texte: "Lui donner l’adresse", style: "vert", action: donnerAdresse }] });
   }
 
-  function infosAdresse(m) {
-    if (adresse !== "infos" || $("modal").hidden) return;
-    const titre = titreAdresse(), annuler = { texte: "Annuler", action: () => { adresse = null; } };
-    if (m.erreur) { ouvrirModal({ titre, texte: "Impossible de lire les adresses : " + m.erreur, boutons: [{ texte: "Fermer", action: () => { adresse = null; } }] }); return; }
-    const sienne = "Son adresse sera " + m.pour + ".";
-    if (m.relais > 0) {
-      ouvrirModal({ titre, texte: sienne,
-        boutons: [annuler, { texte: "Lui donner l’adresse", style: "vert", action: () => donnerAdresse(null, false, true) }] });
-      return;
-    }
-    const libres = m.libres || [];
-    const libre = libres.find((a) => a.de === etat.serveur.id) || libres[0];   // celle que prendra le Worker
-    if (libre) {
-      ouvrirModal({ titre, texte: sienne + (libre.de === etat.serveur.id ? " Il reprend l’adresse qu’on lui avait retirée"
-        : " Il reprend l’adresse retirée de « " + libre.nom + " »") + " : rien à valider sur playit.gg.",
-        boutons: [annuler, { texte: "Reprendre l’adresse retirée", style: "vert", action: () => donnerAdresse(null, true) }] });
-      return;
-    }
-    if (m.tunnels < m.max) {
-      const reste = m.max - m.tunnels;
-      ouvrirModal({ titre, texte: sienne + " Il reste " + reste + " adresse" + (reste > 1 ? "s" : "") + " libre" + (reste > 1 ? "s" : "") + " sur " + m.max
-        + " : valide le nouvel agent sur playit.gg (une page s’ouvrira dans ton navigateur).",
-        boutons: [annuler, { texte: "Nouvelle adresse", style: "vert", action: () => donnerAdresse(null) }] });
-      return;
-    }
-    const adresses = m.adresses || [], cessibles = adresses.filter((a) => a.cessible);
-    const manuelles = adresses.filter((a) => !a.cessible).map((a) => a.nom).join(", ");
-    if (!cessibles.length) {
-      ouvrirModal({ titre, texte: "Les " + m.max + " adresses de ton compte playit sont prises, et aucune ne peut changer de serveur"
-        + (manuelles ? " (réglée à la main : " + manuelles + ")" : "") + ". Passe à playit Premium pour en avoir plus (serveurs.ps1 -MaxAdresses).",
-        boutons: [{ texte: "Fermer", action: () => { adresse = null; } }] });
-      return;
-    }
-    ouvrirModal({ titre, texte: sienne + " Les " + m.max + " adresses de ton compte playit sont prises : reprends celle d’un autre serveur (ou retire-la d’abord depuis sa page, bouton « Retirer l’adresse »). Il garde son monde dans le cloud, mais on ne pourra plus le rejoindre que depuis le PC qui l’héberge, jusqu’à ce que tu lui en redonnes une.",
-      boutons: [annuler].concat(cessibles.map((a) => ({ texte: "Prendre celle de « " + a.nom + " »", style: "vert", action: () => donnerAdresse(a) }))) });
-  }
-
-  function donnerAdresse(a, libre, relais) {
-    adresse = "encours";
-    adresseDe = a;
-    ouvrirModal({ titre: titreAdresse(), texte: relais ? "Réservation de l’adresse…" : a ? "L’adresse de « " + a.nom + " » passe à ce serveur…" : libre ? "Reprise de l’adresse retirée…" : "Connexion à playit.gg…",
-      boutons: [{ texte: "Annuler", action: () => { envoyer({ action: "annulerAdresse" }); return false; } }], echap: false });
-    envoyer({ action: "donnerAdresse", de: a ? a.id : null, libre: !!libre, relais: !!relais });
+  function donnerAdresse() {
+    adresseDemandee = true;
+    ouvrirModal({ titre: titreAdresse(), texte: "Réservation de l’adresse…", boutons: [], echap: false });
+    envoyer({ action: "donnerAdresse" });
     return false;   // la fenêtre reste ouverte : elle suit l'appli
   }
 
   function majAdresse(m) {
-    if (adresse !== "encours") return;
-    const titre = titreAdresse(), ok = { texte: "OK", style: "vert", action: () => {} };
-    if (m.lien) ouvrirModal({ titre, texte: "Valide l’ajout du tunnel sur playit.gg (une page vient de s’ouvrir dans ton navigateur).", echap: false,
-      boutons: [{ texte: "Annuler", action: () => { envoyer({ action: "annulerAdresse" }); return false; } },
-                { texte: "Ouvrir playit.gg", action: () => { envoyer({ action: "lien", url: m.lien }); return false; } }] });
-    else if (m.texte) $("modalTexte").textContent = m.texte;
-    if (m.annule) { adresse = null; fermerModal(); toast("Adresse pas changée"); }
-    else if (m.erreur) { adresse = null; ouvrirModal({ titre, texte: "Adresse pas donnée : " + m.erreur + ".", boutons: [ok] }); }
-    else if (m.fini) {
-      adresse = null;
-      ouvrirModal({ titre, texte: "« " + etat.serveur.nom + " » a maintenant une adresse : elle marchera dès son prochain démarrage."
-        + (adresseDe ? " « " + adresseDe.nom + " » n’en a plus : son monde reste dans le cloud." : ""), boutons: [ok] });
-    }
+    if (!adresseDemandee) return;
+    adresseDemandee = false;
+    ouvrirModal({ titre: titreAdresse(), boutons: [{ texte: "OK", style: "vert", action: () => {} }],
+      texte: m.erreur ? "Adresse pas donnée : " + m.erreur + "." : "« " + etat.serveur.nom + " » a maintenant une adresse : elle marchera dès son prochain démarrage." });
   }
-
-  // ---------- retirer l'adresse d'un serveur (admin) ----------
-  // Pour faire de la place sur le compte playit sans attendre de créer un serveur : son agent
-  // playit garde ses tunnels et attend dans le cloud que le prochain serveur qui a besoin d'une
-  // adresse le reprenne (celui-ci compris). Le serveur garde son monde, son code et son sous-domaine.
-  let retrait = null;   // fenêtre ouverte : « infos » (chargement), « encours » (l'appli s'en occupe)
-  const titreRetrait = () => "Retirer l’adresse de « " + etat.serveur.nom + " »";
-
-  function majBoutonRetrait(e) {
-    const b = $("btnRetirer");
-    // Survie Lagon (principal) : adresse réglée à la main, le Worker refuse de la retirer. Le relais
-    // n'a pas de limite : rien à libérer (la suppression rend l'emplacement).
-    $("rangAdresse").hidden = !(e.admin && e.serveur.tunnel && !e.serveur.relais && e.serveur.id !== "principal" && !e.codeRefuse && e.nuage && e.nuage.pret);
-    b.disabled = e.mode !== "libre" || !!e.reserve || retrait !== null;
-    b.title = e.mode !== "libre" ? "Arrête d’abord le serveur : personne ne doit l’héberger."
-      : "Libère son adresse playit pour un autre serveur. Son monde, son code et son sous-domaine restent.";
-  }
-
-  function ouvrirRetrait() {
-    retrait = "infos";
-    ouvrirModal({ titre: titreRetrait(), texte: "Lecture des adresses…", boutons: [{ texte: "Annuler", action: () => { retrait = null; } }] });
-    envoyer({ action: "infosAdresses" });
-  }
-
-  function infosRetrait(m) {
-    if (retrait !== "infos" || $("modal").hidden) return;
-    const titre = titreRetrait(), fermer = [{ texte: "Fermer", action: () => { retrait = null; } }];
-    if (m.erreur) { ouvrirModal({ titre, texte: "Impossible de lire les adresses : " + m.erreur, boutons: fermer }); return; }
-    const a = (m.adresses || []).find((x) => x.id === etat.serveur.id);
-    if (!a) { ouvrirModal({ titre, texte: "« " + etat.serveur.nom + " » n’a déjà plus d’adresse dans le cloud.", boutons: fermer }); return; }
-    if (!a.cessible) { ouvrirModal({ titre, texte: "L’adresse de « " + a.nom + " » est réglée à la main : elle ne peut pas être retirée.", boutons: fermer }); return; }
-    ouvrirModal({ titre, texte: "On ne pourra plus rejoindre « " + a.nom + " » que depuis le PC qui l’héberge. Son monde, son code d’accès et son sous-domaine "
-      + a.adresse + " restent. L’adresse playit attend dans le cloud : le prochain serveur créé la reprend sans passer par playit.gg, ou « Lui donner une adresse » la rend à celui-ci.",
-      boutons: [{ texte: "Annuler", action: () => { retrait = null; } }, { texte: "Retirer l’adresse", style: "danger", action: retirerAdresse }] });
-  }
-
-  function retirerAdresse() {
-    retrait = "encours";
-    ouvrirModal({ titre: titreRetrait(), texte: "Retrait de l’adresse…", boutons: [], echap: false });
-    envoyer({ action: "retirerAdresse" });
-    majBoutonRetrait(etat);
-    return false;   // la fenêtre reste ouverte : elle suit l'appli
-  }
-
-  function majRetrait(m) {
-    if (retrait !== "encours" || !(m.fini || m.erreur)) return;
-    retrait = null;
-    majBoutonRetrait(etat);
-    const titre = titreRetrait(), ok = [{ texte: "OK", style: "vert", action: () => {} }];
-    if (m.erreur) ouvrirModal({ titre, texte: "Adresse pas retirée : " + m.erreur + ".", boutons: ok });
-    else ouvrirModal({ titre, texte: "L’adresse est libre : le prochain serveur créé la reprendra. « " + etat.serveur.nom
-      + " » garde son monde, et « Lui donner une adresse » lui en redonne une.", boutons: ok });
-  }
-  $("btnRetirer").addEventListener("click", ouvrirRetrait);
 
   // ---------- ouvrir aux consoles (admin) ----------
   // Ajoute MCXboxBroadcast au monde du cloud (comme une mise à jour des plugins) : le serveur
@@ -4080,8 +3829,7 @@
     const sotf = estSotf(etat);
     ouvrirModal({ titre: titreSuppression(), texte: "Il disparaîtra de la liste de tous ceux qui ont son code, et ce code ne marchera plus. "
       + (sotf ? "Sa partie reste gardée" : "Son monde reste gardé") + " dans le cloud : on peut le remettre plus tard (serveurs.ps1 -Restaurer)"
-      + (etat.serveur.relais ? ", et son adresse se libère pour un autre serveur."
-        : etat.serveur.tunnel ? ", et son adresse playit est mise de côté pour un autre serveur." : "."),
+      + (etat.serveur.joignable ? ", et son adresse se libère pour un autre serveur." : "."),
       boutons: [{ texte: "Annuler", action: () => {} }, { texte: "Supprimer", style: "danger", action: supprimerServeur }] });
   }
 
@@ -5258,8 +5006,7 @@
       }
       else if (m.type === "creation") majCreation(m);
       else if (m.type === "convertirCoop") convertirCoop(m);
-      else if (m.type === "infosAdresses") { infosAdresse(m); infosRetrait(m); }
-      else if (m.type === "adresse") { if (m.retrait) majRetrait(m); else majAdresse(m); }
+      else if (m.type === "adresse") majAdresse(m);
       else if (m.type === "suppression") majSuppression(m);
       else if (m.type === "serveurSupprime") serveurSupprime(m);
       else if (m.type === "passageExpire")

@@ -1,8 +1,7 @@
-// Sans VPS (21/12/2026) : celui qui héberge reçoit les joueurs chez lui, aucun relais derrière.
+// Celui qui héberge reçoit les joueurs chez lui : il n'y a aucun relais derrière.
 // Avant de réserver le serveur, Cloudex ouvre le port sur la box, y écoute lui-même et demande au Worker
 // de s'y connecter (/direct/essai). Fermé : l'hôte voit quoi régler, et le serveur part dès que ça passe.
 // Une fois le serveur prêt, le Worker fait viser la box par l'adresse (/direct) ; ensuite, surveillance.
-// Tant que le registre a encore un relais (InfosServeur.SansVps faux), rien d'ici ne sert.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -166,19 +165,18 @@ namespace SurvieGifi
         string boxIp, boxIp6, boxPour, boxPage;  // adresses vues par le Worker, serveur essayé, page à ouvrir
         DateTime boxQuand;
 
-        bool SansVps { get { return actuel != null && actuel.SansVps && !actuel.Sotf && !options.SansPlayit; } }
-        // « Relais seulement » n'a de sens qu'avec un relais.
-        bool DirectVoulu { get { return ConnexionDirecte.Voulue || SansVps; } }
+        // Ce serveur a une adresse : ses ports s'ouvrent sur la box de celui qui héberge.
+        bool AvecAdresse { get { return actuel != null && actuel.Joignable && !actuel.Sotf && !options.SansAdresse; } }
 
         int PortEmplacement(string sorte)
         {
-            try { return (int)Json.Nombre(Json.Lire(Ici.Relais), sorte); }
+            try { return (int)Json.Nombre(Json.Lire(Ici.Ports), sorte); }
             catch { return 0; }
         }
 
         bool BoxAVerifier()
         {
-            return SansVps && !boxPassee && !options.Auto && !options.AutoRelais
+            return AvecAdresse && !boxPassee && !options.Auto && !options.AutoRelais
                 && !(boxPour == actuel.Id && (DateTime.Now - boxQuand).TotalMinutes < MinutesBoxVerifiee);
         }
 
@@ -206,7 +204,7 @@ namespace SurvieGifi
             while (true)
             {
                 var etapes = new List<string>();
-                bool parefeu = await Task.Run(() => ConnexionDirecte.ParefeuPret(pal, true));
+                bool parefeu = await Task.Run(() => ConnexionDirecte.ParefeuPret(pal));
                 EssaiBox.Constat c = null;
                 string cas = "parefeu";
                 if (parefeu)
@@ -314,7 +312,7 @@ namespace SurvieGifi
         void OublierBox()
         {
             boxOutre = null;
-            if (serveur == null && jeton == null && SansVps) FermerDirect();
+            if (serveur == null && jeton == null) FermerDirect();
         }
 
         void OuvrirPageBox()
@@ -327,12 +325,11 @@ namespace SurvieGifi
         // ---------------------------------------------------------------- une fois le serveur prêt
 
         // Serveur lancé, pas encore prêt : rien à connecter, l'adresse suivra (OuvrirAuxJoueurs).
-        void PreparerAdresseSeule()
+        void PreparerAdresse()
         {
             directAvertiPour = null;
-            relancerAdresse = null;
-            diagnostiquerAdresse = () => Ui(EssayerDirectSeul);
-            InfoPlayit("connexion", "Ton adresse s'ouvre dès que le serveur est prêt…");
+            diagnostiquerAdresse = () => Ui(EssayerDirect);
+            InfoAdresse("connexion", "Ton adresse s'ouvre dès que le serveur est prêt…");
             string code = actuel.Code;
             if (!EstPalworld && portBedrock > 0) Task.Run(() => SynchroDns(code, null, null, true));
         }
@@ -341,26 +338,26 @@ namespace SurvieGifi
         // le serveur reste fermé à Internet.
         void OuvrirAuxJoueurs(bool garde)
         {
-            if (garde) { EssayerDirectSeul(); SurveillerDirectSeul(serveur); return; }
+            if (garde) { EssayerDirect(); SurveillerDirect(serveur); return; }
             directEtat = "bloque";
             directRaison = directRaison == "garde" || directPrevu ? "garde" : "parefeu";
             directEtape = null;
             souciAdresse = SouciBox(directRaison);
             Journal("[Appli] Tes potes ne peuvent pas entrer : " + ConnexionDirecte.Texte(directRaison) + ".");
-            InfoPlayit("erreur", souciAdresse.Probleme);
+            InfoAdresse("erreur", souciAdresse.Probleme);
             Signal();
         }
 
-        bool directSeulEnCours;
+        bool directEnCours;
         string directAvertiPour;   // l'avertissement déjà écrit au journal (une fois par raison)
 
         // Ports ouverts sur la box, puis le Worker fait viser la box par l'adresse et dit si on y entre.
-        async void EssayerDirectSeul()
+        async void EssayerDirect()
         {
             string j = jeton;
             Process p = serveur;
-            if (j == null || p == null || directSeulEnCours || !SansVps) return;
-            directSeulEnCours = true;
+            if (j == null || p == null || directEnCours || !AvecAdresse) return;
+            directEnCours = true;
             bool pal = EstPalworld;
             string proto = pal ? "UDP" : "TCP", raison = null;
             int externe = PortEmplacement(pal ? "bedrock" : "java"), interne = pal ? Palworld.PortJeu : port;
@@ -410,7 +407,7 @@ namespace SurvieGifi
                 raison = "erreur";
                 Journal("[Appli] Connexion directe : " + ex.Message);
             }
-            finally { directSeulEnCours = false; }
+            finally { directEnCours = false; }
             if (fini()) return;   // FinServeur a refermé la box, /liberer a rangé l'adresse
             directEtat = joint ? "actif" : "bloque";
             directRaison = raison;
@@ -423,13 +420,13 @@ namespace SurvieGifi
             {
                 if (directAvertiPour != "") Journal("[Appli] Tes potes entrent directement chez toi : personne entre vous.");
                 directAvertiPour = "";
-                InfoPlayit("ok", "Adresse prête : tes potes peuvent se connecter.");
+                InfoAdresse("ok", "Adresse prête : tes potes peuvent se connecter.");
             }
             else
             {
                 if (directAvertiPour != raison) Journal("[Appli] Tes potes ne peuvent pas entrer (" + ConnexionDirecte.Texte(raison) + "). Cloudex réessaie tout seul.");
                 directAvertiPour = raison;
-                InfoPlayit("erreur", souciAdresse.Probleme);
+                InfoAdresse("erreur", souciAdresse.Probleme);
             }
             if (avant != (souciAdresse == null ? null : souciAdresse.Code)) Signal();
             EnvoyerEtat();
@@ -441,7 +438,7 @@ namespace SurvieGifi
             var notes = new List<string>();
             if (direct25565 == null)
             {
-                var x = await Task.Run(() => ConnexionDirecte.Ouvrir25565(interne, o, ipLocale, notes.Add, true));
+                var x = await Task.Run(() => ConnexionDirecte.Ouvrir25565(interne, o, ipLocale, notes.Add));
                 if (fini()) { if (x != null && !portRepris()) { var t = Task.Run(() => ConnexionDirecte.Fermer(x)); } return; }
                 direct25565 = x;
             }
@@ -468,19 +465,19 @@ namespace SurvieGifi
 
         // Toutes les minutes : ports redemandés à la box avant la fin de leur durée, adresse redonnée quand
         // la box change d'IP ou que le Worker l'a rangée (coupure d'internet), nouvel essai quand on n'entre pas.
-        async void SurveillerDirectSeul(Process p)
+        async void SurveillerDirect(Process p)
         {
             DateTime renouvele = DateTime.Now;
             while (true)
             {
                 await Task.Delay(TimeSpan.FromMinutes(1));
                 if (serveur != p || etat != Etat.EnLigne) return;
-                if (directSeulEnCours) continue;
+                if (directEnCours) continue;
                 double depuis = (DateTime.Now - dernierEssaiDirect).TotalMinutes;
                 var chezWorker = Json.Dico(distant, "direct");
                 bool ferme = directEtat != "actif" || chezWorker == null || Json.Vrai(chezWorker, "injoignable");
                 Box.Ouverture o = directOuverture;
-                if (ferme && depuis >= (chezWorker == null ? 1 : 3)) { renouvele = DateTime.Now; EssayerDirectSeul(); continue; }
+                if (ferme && depuis >= (chezWorker == null ? 1 : 3)) { renouvele = DateTime.Now; EssayerDirect(); continue; }
                 if (o == null || (DateTime.Now - renouvele).TotalSeconds < Math.Min(EstPalworld ? 5 * 60 : 20 * 60, o.Duree / 2)) continue;
                 renouvele = DateTime.Now;
                 var toutes = new List<Box.Ouverture> { o };
@@ -499,7 +496,7 @@ namespace SurvieGifi
                 }
                 // Arrêté ou refermé pendant le renouvellement : rien ne doit rester ouvert.
                 if (directOuverture != o) { foreach (var x in toutes) { var y = x; var t = Task.Run(() => ConnexionDirecte.Fermer(y)); } continue; }
-                if (refaire) EssayerDirectSeul();
+                if (refaire) EssayerDirect();
             }
         }
     }

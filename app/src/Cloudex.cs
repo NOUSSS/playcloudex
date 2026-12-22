@@ -4,15 +4,15 @@
 // accède avec son code d'accès ; l'appli garde la liste des serveurs dont on a le code
 // (voir Serveurs.cs). Le Worker « survie-gifi » (Cloudflare) sait qui héberge ; le monde
 // voyage par R2 (voir Nuage.cs).
-// L'appli lance le serveur Paper du dossier « serveurs\<id> », ouvre le tunnel playit.gg du
-// serveur (même adresse quel que soit le PC), envoie le monde au cloud toutes les 2 min et à
-// l'arrêt, et permet de passer la main à quelqu'un d'autre sans éteindre le serveur trop longtemps.
+// L'appli lance le serveur Paper du dossier « serveurs\<id> », dirige l'adresse du serveur vers la
+// box de celui qui héberge (même adresse quel que soit le PC, voir Direct.cs), envoie le monde au cloud
+// toutes les 2 min et à l'arrêt, et permet de passer la main à quelqu'un d'autre sans éteindre le serveur trop longtemps.
 // L'interface est une page web (app\ui\index.html) affichée par WebView2.
 //
 // Compilation : app\src\compiler.ps1 (csc de .NET Framework 4.8, déjà présent sur Windows).
 // Options : --apercu (interface remplie d'exemples, sans rien lancer ; --apercu-sans-adresse : le
 //               serveur Test, sans adresse, avec « Lui donner une adresse » pour l'admin ;
-//               --serveur=creatif : Créatif arrêté, avec « Retirer l'adresse » ; --apercu-joueurs : ouvert sur
+//               --serveur=creatif : Créatif arrêté ; --apercu-joueurs : ouvert sur
 //               l'onglet Joueurs d'une partie de Sons of the Forest, lue dans serveurs\foret de ce dossier
 //               (avec --serveur=foret ou --apercu-sotf) ; --serveur=foret : une partie
 //               de Sons of the Forest libre ; --apercu-sotf : la même, hébergée par ce PC, jeu lancé)
@@ -27,24 +27,18 @@
 //               sur le site : comme --serveur=<id>, et le code s'ajoute si ce PC ne connaît pas
 //               encore ce serveur ; appli déjà ouverte : le lien lui est passé, voir LienCloudex)
 //           --ajouter-code=<code> (comme si le joueur tapait ce code d'accès : test)
-//           --creer=<id>:<version>[:tunnel][:cle=valeur…] (crée le serveur « Essai <id> » comme le
+//           --creer=<id>:<version>[:adresse][:cle=valeur…] (crée le serveur « Essai <id> » comme le
 //               dialogue de l'admin, réglages compris, ex. :mode=creative:operateurs=Kenzo92 ;
-//               :de=<id> avec :tunnel reprend l'adresse de ce serveur au lieu d'un nouvel agent,
-//               :libre avec :tunnel une adresse retirée ; --creer=<id>:sotf : une partie de Sons of the
-//               Forest : test)
-//           --prendre-adresse=<id> (l'adresse de ce serveur passe au serveur affiché, s'il n'en a pas :
-//               comme « Lui donner une adresse » de l'admin, test ; --adresse-libre : il reprend une
-//               adresse retirée)
-//           --retirer-adresse (retire l'adresse du serveur affiché, comme « Retirer l'adresse » : test)
+//               --creer=<id>:sotf : une partie de Sons of the Forest : test)
+//           --donner-adresse (« Lui donner une adresse » de l'admin, pour le serveur affiché : test)
 //           --synchro-seule (réserve le serveur, met ce PC et le cloud d'accord sur le monde, rend la place, ferme)
 //           --maj-plugins (avec --serveur=<id>, seul serveur visé ; comme « Mettre à jour les plugins » :
 //               réserve le serveur, remplace ses plugins en retard dans le monde du cloud, rend la
 //               place ; avec --fermer-apres, ferme ensuite, réussite ou non)
-//           --sans-playit, --auto, --auto-arret=N, --auto-passer=N, --auto-relais, --fermer-apres,
+//           --sans-adresse (injoignable d'Internet), --auto, --auto-arret=N, --auto-passer=N, --auto-relais, --fermer-apres,
 //           --test-perte=N (rend le verrou en douce N s après la mise en ligne, pour tester la reprise),
-//           --test-envoi=N (envoi périodique toutes les N s au lieu de 2 min),
-//           --test-annonce=<ip:port> (adresse donnée à Geyser pour NetherNet comme si c'était le tunnel UDP) : tests
-//           --test-auto (= --sans-playit --auto --auto-arret=8 --fermer-apres)
+//           --test-envoi=N (envoi périodique toutes les N s au lieu de 2 min) : tests
+//           --test-auto (= --sans-adresse --auto --auto-arret=8 --fermer-apres)
 //           --sotf-saves=<dossier> (Sons of the Forest : ce dossier à la place du « Saves » du jeu, pour les
 //               essais ; avec --auto et --auto-arret=N, la partie se termine N s après son installation)
 
@@ -230,15 +224,13 @@ namespace SurvieGifi
 
     class Options
     {
-        public bool Apercu, SansPlayit, Auto, AutoRelais, FermerApres, SynchroSeule, MajPlugins;
+        public bool Apercu, SansAdresse, Auto, AutoRelais, FermerApres, SynchroSeule, MajPlugins;
         public int AutoArret, AutoPasser, TestPerte;   // secondes après la mise en ligne (0 : jamais)
         public int TestEnvoi;                           // envoi périodique toutes les N s, même sans joueur (test)
         public string Serveur;                          // serveur à afficher au lancement
         public string CodeTest;                         // code d'accès tapé tout seul au lancement (test)
-        public string CreationTest;                     // « id:version[:tunnel] » : création lancée toute seule (test, admin)
-        public string TestAnnonce;                      // « ip:port » donné à Geyser comme si c'était le tunnel UDP (test)
-        public string AdresseTest;                      // serveur dont l'adresse passe au serveur affiché (test, admin)
-        public bool AdresseLibreTest, RetraitTest;      // le serveur affiché reprend une adresse retirée, ou retire la sienne (test, admin)
+        public string CreationTest;                     // « id:version[:adresse] » : création lancée toute seule (test, admin)
+        public bool AdresseTest;                        // le serveur affiché reçoit une adresse (test, admin)
         public string Lien, CodeLien;                   // lien cloudex:// reçu (site), et le code d'accès qu'il donne
         public bool Test;                               // lancement de test : ne prend pas les liens cloudex:// à l'appli installée
 
@@ -246,7 +238,7 @@ namespace SurvieGifi
         {
             Apercu = args.Any(a => a.StartsWith("--apercu"));
             bool test = args.Contains("--test-auto");
-            SansPlayit = test || args.Contains("--sans-playit");
+            SansAdresse = test || args.Contains("--sans-adresse");
             Auto = test || args.Contains("--auto");
             AutoRelais = args.Contains("--auto-relais");
             FermerApres = test || args.Contains("--fermer-apres");
@@ -262,15 +254,10 @@ namespace SurvieGifi
             if (c != null) CodeTest = c.Substring("--ajouter-code=".Length);
             var cr = args.FirstOrDefault(x => x.StartsWith("--creer="));
             if (cr != null) CreationTest = cr.Substring("--creer=".Length);
-            var an = args.FirstOrDefault(x => x.StartsWith("--test-annonce="));
-            if (an != null) TestAnnonce = an.Substring("--test-annonce=".Length);
-            var ad = args.FirstOrDefault(x => x.StartsWith("--prendre-adresse="));
-            if (ad != null) AdresseTest = ad.Substring("--prendre-adresse=".Length);
-            AdresseLibreTest = args.Contains("--adresse-libre");
-            RetraitTest = args.Contains("--retirer-adresse");
+            AdresseTest = args.Contains("--donner-adresse");
             var sv = args.FirstOrDefault(x => x.StartsWith("--sotf-saves="));
             if (sv != null) Sotf.Saves = Path.GetFullPath(sv.Substring("--sotf-saves=".Length));
-            Test = Auto || SynchroSeule || MajPlugins || CodeTest != null || CreationTest != null || AdresseTest != null || Sotf.Saves != null;
+            Test = Auto || SynchroSeule || MajPlugins || CodeTest != null || CreationTest != null || AdresseTest || Sotf.Saves != null;
             Lien = args.Skip(1).FirstOrDefault(a => LienCloudex.Lire(a) != null);
             if (Lien != null)
             {
@@ -414,10 +401,6 @@ namespace SurvieGifi
         public static readonly string Bin = Path.Combine(App, "bin");
         public static readonly string Ui = Path.Combine(App, "ui");
         public static readonly string DonneesWebView = Path.Combine(App, "webview2");
-        public static readonly string PlayitDir = Path.Combine(App, "playit");
-        public static readonly string Playitd = Path.Combine(PlayitDir, "playitd.exe");
-        public static readonly string JournalPlayitd = Path.Combine(PlayitDir, "playitd.log");
-        public static readonly string Rathole = Path.Combine(PlayitDir, "rathole.exe");   // client du relais (VPS), à la place de playitd
         public static readonly string JournalAppli = Path.Combine(App, "journal-appli.txt");
         public static readonly string Sauvegardes = Path.Combine(Racine, "sauvegardes");
         public static readonly string Connexion = Path.Combine(App, "connexion.txt");
@@ -431,7 +414,6 @@ namespace SurvieGifi
         public static readonly string CleAdminInstallee = Path.Combine(App, "cle-admin.json");   // installation guidée : clé d'admin de ce PC
         public static readonly string Cache = Path.Combine(App, "cache");   // onglet Joueurs de Sons of the Forest, réglages lus dans le cloud
         public static readonly string JeuSotf = Path.Combine(App, "sotf-jeu.txt");   // exe de Sons of the Forest vu sur ce PC (bouton « Lancer le jeu »)
-        public const string TubePlayitd = @"\\.\pipe\playitd-survie-gifi";
     }
 
     // Les dossiers du monde d'un serveur Minecraft, dans le dossier du serveur. Avant Minecraft 26.1,
@@ -457,7 +439,7 @@ namespace SurvieGifi
         }
     }
 
-    // Rattache les processus lancés (Java, playitd) à l'appli : si elle plante,
+    // Rattache les processus lancés (Java, serveur Palworld) à l'appli : si elle plante,
     // Windows les ferme aussi au lieu de les laisser tourner sans contrôle.
     static class GroupeProcessus
     {
@@ -566,193 +548,23 @@ namespace SurvieGifi
         }
     }
 
-    // Diagnostic du PC quand l'adresse (relais) ne se connecte pas : l'hôte lit ce qui cloche, pourquoi
-    // et quoi faire, sans qu'on fouille son PC. Constat (essais réseau) d'abord, conclusion ensuite :
-    // Conclure ne touche pas au réseau (essai mono sans réseau).
+    // Pourquoi les joueurs ne peuvent pas entrer chez l'hôte (SouciBox, Direct.cs) : ce qui cloche et quoi faire.
     static class DiagnosticAdresse
     {
-        public class Constat
-        {
-            public bool ExePresent = true, ExeVivant = true;
-            public int CodeSortie;                          // si l'exe s'est arrêté
-            public bool Internet = true;                    // le cloud (HTTPS) répond
-            public bool PortControle = true, PortJava = true;   // TCP vers le relais, depuis Cloudex
-            public string Vpn;                              // nom d'une carte de VPN active, ou null
-            public string Antivirus;                        // antivirus ou pare-feu autre que celui de Windows, ou null
-            public bool DejaCorrige;                        // « Corriger » déjà fait sur ce PC : la cause est ailleurs
-            public List<string> Lignes = new List<string>();    // dernières lignes de rathole
-        }
-
         public class Resultat
         {
             public string Code, Probleme, Raison, Solution;
-            public bool Corrigible;   // l'appli sait le régler seule (bouton « Corriger » : Corrections.Antivirus)
             public Dictionary<string, object> Vue()
             {
-                return new Dictionary<string, object> { { "code", Code }, { "probleme", Probleme }, { "raison", Raison }, { "solution", Solution }, { "corrigible", Corrigible } };
+                return new Dictionary<string, object> { { "code", Code }, { "probleme", Probleme }, { "raison", Raison }, { "solution", Solution } };
             }
-        }
-
-        // Où autoriser rathole.exe : l'antivirus installé s'il y en a un autre que celui de Windows.
-        // Celui de Windows seul : le bouton « Corriger » le fait (exception pour le dossier de Cloudex).
-        static string Autoriser(Constat c)
-        {
-            return Corrigible(c) ? "Clique sur « Corriger » (Windows demande ton accord)"
-                : "Autorise rathole.exe dans " + (c.Antivirus ?? "Sécurité Windows > Historique de protection");
-        }
-
-        static bool Corrigible(Constat c)
-        {
-            return c.Antivirus == null && !c.DejaCorrige;
-        }
-
-        // Antivirus en cause et Cloudex sait le régler : celui de Windows, sans autre antivirus.
-        static Resultat Av(Constat c, Resultat r)
-        {
-            r.Corrigible = Corrigible(c);
-            return r;
         }
 
         // Ce que lisent les autres joueurs (appli, tuile de la page du serveur) : la cause, en court.
         public static readonly Dictionary<string, string> PourLesAutres = new Dictionary<string, string>
         {
-            { "exe", "antivirus" }, { "internet", "plus d'internet" }, { "vpn", "VPN actif" },
-            { "port", "pare-feu ou box" }, { "relais", "connexion filtrée" }, { "refus", "adresse à refaire" },
-            { "arret", "rathole.exe arrêté" }, { "filtre", "antivirus ou pare-feu" },
             { "box", "box fermée" }, { "parefeu", "pare-feu de Windows" },
         };
-
-        static Resultat R(string code, string probleme, string raison, string solution)
-        {
-            return new Resultat { Code = code, Probleme = probleme, Raison = raison, Solution = solution };
-        }
-
-        // Du plus sûr au plus probable. Peu de texte : le problème, sa cause, quoi faire.
-        public static Resultat Conclure(Constat c, int portControle)
-        {
-            string av = c.Antivirus ?? "L'antivirus";
-            if (!c.ExePresent)
-                return Av(c, R("exe", "rathole.exe a disparu.", av + " l'a sans doute mis en quarantaine.",
-                    Autoriser(c) + (Corrigible(c) ? "." : ", puis relance le serveur.")));
-            if (!c.Internet && !c.PortJava && !c.PortControle)
-                return R("internet", "Ce PC n'a plus internet.", "Ni le cloud ni l'adresse ne répondent.",
-                    "Vérifie le Wi-Fi ou le câble, puis relance le serveur.");
-            if (!c.PortControle)
-            {
-                if (c.Vpn != null)
-                    return R("vpn", "Le VPN bloque l'adresse.", "« " + c.Vpn + " » est actif sur ce PC.",
-                        "Coupe le VPN, puis relance le serveur.");
-                if (c.PortJava)
-                    return R("port", "L'adresse est bloquée sur ce PC (port " + portControle + ").",
-                        (c.Antivirus != null ? c.Antivirus + ", un pare-feu" : "Un pare-feu, un antivirus") + " ou ta box bloque ce port.",
-                        Autoriser(c) + ", ou teste en partage de connexion du téléphone.");
-                return R("relais", "L'adresse ne répond pas depuis ce PC.",
-                    c.Internet ? "Internet marche : ta box, ton fournisseur ou un pare-feu la bloque."
-                               : "La connexion de ce PC est filtrée.",
-                    "Teste en partage de connexion du téléphone : si ça marche, c'est ta box. Sinon, préviens l'admin.");
-            }
-            string erreur = c.Lignes.LastOrDefault(l => l.Contains(" ERROR ") || l.Contains(" WARN "));
-            // Sans l'en-tête de la ligne (date, niveau, module) : « …: Failed to run the control channel… ».
-            if (erreur != null)
-            {
-                int i = erreur.IndexOf("rathole::client: ", StringComparison.Ordinal);
-                if (i >= 0) erreur = erreur.Substring(i + 17);
-            }
-            string detail = erreur != null ? " (« " + Court(erreur, 100) + " »)" : "";
-            // Seulement ce que rathole dit d'un jeton ou d'une clé refusés (pas un flux coupé en route).
-            bool refus = erreur != null && Regex.IsMatch(erreur, "(?i)decrypt|invalid token|token .*(invalid|mismatch)|service .* (not exist|not found)|unknown service");
-            if (refus)
-                return R("refus", "L'adresse refuse ce PC.", "Son réglage n'est plus le bon" + detail + ".",
-                    "Préviens l'admin : il doit refaire l'adresse de ce serveur.");
-            if (!c.ExeVivant)
-                return Av(c, R("arret", "rathole.exe s'est arrêté (code " + c.CodeSortie + ").",
-                    "L'adresse est joignable : " + av.Substring(0, 1).ToLowerInvariant() + av.Substring(1) + " l'a peut-être fermé" + detail + ".",
-                    Corrigible(c) ? Autoriser(c) + "." : "Relance le serveur. Si ça recommence : " + Autoriser(c).Substring(0, 1).ToLowerInvariant() + Autoriser(c).Substring(1) + "."));
-            return Av(c, R("filtre", "rathole.exe est bloqué sur ce PC.",
-                "L'adresse répond à Cloudex mais pas à rathole.exe : " + (c.Antivirus ?? "un antivirus ou un pare-feu") + " le filtre" + detail + ".",
-                Autoriser(c) + (Corrigible(c) ? "." : ", puis relance le serveur, ou teste en partage de connexion du téléphone.")));
-        }
-
-        static string Court(string s, int n)
-        {
-            s = s.Trim();
-            return s.Length <= n ? s : s.Substring(0, n) + "…";
-        }
-
-        // Essais réseau (quelques secondes au plus) : hors du fil de l'interface.
-        public static Constat Mesurer(string hote, int portControle, int portJava, string exe, Process p, IEnumerable<string> lignes)
-        {
-            var c = new Constat();
-            c.ExePresent = File.Exists(exe);
-            try { c.ExeVivant = p != null && !p.HasExited; if (!c.ExeVivant && p != null) c.CodeSortie = p.ExitCode; }
-            catch { c.ExeVivant = false; }
-            if (lignes != null) lock (lignes) c.Lignes = lignes.ToList();
-            var controle = Task.Run(() => Joindre(hote, portControle));
-            var java = Task.Run(() => Joindre(hote, portJava));
-            var internet = Task.Run(() => Internet());
-            c.PortControle = controle.Result;
-            c.PortJava = java.Result;
-            c.Internet = internet.Result;
-            c.Vpn = VpnActif();
-            c.Antivirus = AutresProtections();
-            c.DejaCorrige = File.Exists(Corrections.Fait);
-            return c;
-        }
-
-        public static bool Joindre(string hote, int port)
-        {
-            try
-            {
-                using (var t = new System.Net.Sockets.TcpClient())
-                {
-                    var a = t.BeginConnect(hote, port, null, null);
-                    if (!a.AsyncWaitHandle.WaitOne(6000)) return false;
-                    t.EndConnect(a);
-                    return t.Connected;
-                }
-            }
-            catch { return false; }
-        }
-
-        static bool Internet()
-        {
-            try
-            {
-                var u = new Uri(Connexion.Url);
-                return Joindre(u.Host, u.Port);
-            }
-            catch { return false; }
-        }
-
-        // Antivirus et pare-feu déclarés au Centre de sécurité de Windows, sauf ceux de Microsoft
-        // (PowerShell : pas de référence à System.Management). null : aucun, ou lecture impossible.
-        public static string AutresProtections()
-        {
-            try
-            {
-                var infos = new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -Command \"" +
-                    "[Console]::OutputEncoding=[Text.Encoding]::UTF8;foreach($c in 'AntiVirusProduct','FirewallProduct'){Get-CimInstance -Namespace root/SecurityCenter2 -ClassName $c -ErrorAction SilentlyContinue | ForEach-Object displayName}\"")
-                {
-                    UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
-                    StandardOutputEncoding = Encoding.UTF8
-                };
-                using (var p = Process.Start(infos))
-                {
-                    var lecture = p.StandardOutput.ReadToEndAsync();
-                    if (!p.WaitForExit(8000)) { try { p.Kill(); } catch { } return null; }
-                    return AutresQueWindows(lecture.Result);
-                }
-            }
-            catch { return null; }
-        }
-
-        public static string AutresQueWindows(string sortie)
-        {
-            var noms = (sortie ?? "").Split('\r', '\n').Select(l => l.Trim())
-                .Where(l => l.Length > 0 && !Regex.IsMatch(l, "(?i)windows|microsoft"))
-                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            return noms.Count == 0 ? null : string.Join(", ", noms);
-        }
 
         static readonly Regex NomVpn = new Regex("(?i)vpn|wireguard|nordlynx|openvpn|tap-windows|wintun|warp|mullvad|surfshark|cyberghost|windscribe|hide\\.me|proton");
 
@@ -772,11 +584,9 @@ namespace SurvieGifi
         }
     }
 
-    // Ce que l'appli règle seule quand le diagnostic trouve l'antivirus de Windows en cause : une
-    // exception de Microsoft Defender pour tout le dossier de Cloudex (rathole.exe, playitd.exe, Java,
-    // les mondes), et une règle sortante du pare-feu pour les deux exe d'adresse. Il faut les droits
-    // d'administrateur : Windows montre sa fenêtre d'accord (UAC), le joueur n'a qu'à dire oui.
-    // Une fois faite, le diagnostic ne la repropose plus (fichier Fait) : la cause est alors ailleurs.
+    // Exception de Microsoft Defender pour le dossier de Cloudex (Cloudex.exe, Java, les mondes), posée avec
+    // l'accord de Windows du premier « Héberger » (OuvrirParefeu) : un seul « Oui ». Une fois faite ou
+    // refusée par Windows, plus redemandée (fichier Fait).
     static class Corrections
     {
         public static readonly string Fait = Path.Combine(Chemins.App, "antivirus-corrige.txt");
@@ -800,73 +610,30 @@ namespace SurvieGifi
             return "'" + Regex.Replace(t, "['\u2018\u2019\u201A\u201B]", m => m.Value + m.Value) + "'";
         }
 
-        // Morceau de script PowerShell (droits d'admin) : exception de l'antivirus de Windows pour le
-        // dossier de Cloudex ($av = 4 si Windows la refuse) et règle sortante du pare-feu pour rathole et
-        // playitd. Joué par « Corriger », et d'office avec l'accord de Windows du premier « Héberger »
-        // (nouss, 20/12/2026 : que ça se règle tout seul, avant que l'antivirus ne bloque l'adresse).
+        // Morceau de script PowerShell (droits d'admin) ; $av = 4 si Windows refuse l'exception.
         public static string Script()
         {
-            Func<string, string> q = Guillemets;
-            return
-                "$av = 0\n" +
-                "try { Add-MpPreference -ExclusionPath " + q(Dossier()) + " } catch { $av = 4 }\n" +
-                "foreach ($e in @(" + q(Chemins.Rathole) + "," + q(Chemins.Playitd) + ")) {\n" +
-                "  $n = 'Cloudex ' + [IO.Path]::GetFileName($e)\n" +
-                "  try { Get-NetFirewallRule -DisplayName $n -ErrorAction SilentlyContinue | Remove-NetFirewallRule;" +
-                " New-NetFirewallRule -DisplayName $n -Direction Outbound -Program $e -Action Allow | Out-Null } catch { }\n" +
-                "}\n";
+            return "$av = 0\ntry { Add-MpPreference -ExclusionPath " + Guillemets(Dossier()) + " } catch { $av = 4 }\n";
         }
 
-        // Marque : plus reproposé ensuite (ni « Corriger », ni l'accord d'office au premier « Héberger »).
+        // Marque : plus redemandé ensuite.
         public static void Noter(string quoi)
         {
             try { File.WriteAllText(Fait, DateTime.Now.ToString("yyyy-MM-dd HH:mm") + " : " + quoi + "\r\n"); }
             catch { }
         }
 
-        // null : fait. Sinon ce qu'il faut dire au joueur.
-        public static string Antivirus()
-        {
-            string script = "$ErrorActionPreference='Stop'\n" + Script() + "exit $av\n";
-            var infos = new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand " +
-                Convert.ToBase64String(Encoding.Unicode.GetBytes(script)))
-            {
-                UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden
-            };
-            try
-            {
-                using (var p = Process.Start(infos))
-                {
-                    if (p == null) return "Windows n'a pas lancé la correction.";
-                    if (!p.WaitForExit(60000)) return "La correction n'a pas répondu à temps.";
-                    if (p.ExitCode == 4) return "Windows a refusé l'exception (antivirus de Windows coupé ou géré par une autre protection).";
-                    if (p.ExitCode != 0) return "La correction a échoué (code " + p.ExitCode + ").";
-                }
-            }
-            catch (System.ComponentModel.Win32Exception ex)
-            {
-                return ex.NativeErrorCode == 1223 ? "Tu as refusé l'accord de Windows : rien n'a changé." : "La correction n'a pas pu se lancer : " + ex.Message;
-            }
-            catch (Exception ex) { return "La correction n'a pas pu se lancer : " + ex.Message; }
-            Noter("exception ajoutée pour " + Dossier());
-            return null;
-        }
     }
 
-    // Connexion directe (15/12/2026, par défaut depuis le 16/12) : les joueurs arrivent sur ce PC sans passer
-    // par le relais (Java : SRV vers j-<nom> ; Palworld : <nom> lui-même), le relais restant en secours.
-    // L'appli ouvre le port de l'emplacement sur la box (UPnP, intégré à Windows) vers Paper, puis le
-    // Worker vérifie de l'extérieur que Minecraft y répond et fait viser la box par le SRV de l'adresse
-    // (route /direct). Le relais reste branché : au moindre souci, rien ne change pour les joueurs.
-    // Il faut que Windows laisse entrer Java (règle du pare-feu, faite une fois avec l'accord de
-    // Windows) : sans elle, Paper reste sur 127.0.0.1, sinon Windows ouvrirait sa fenêtre à chaque
-    // lancement. « Relais seulement » (fichier Coupee) : l'IP de la box n'est jamais donnée.
+    // Connexion directe : les joueurs arrivent sur ce PC, il n'y a rien entre eux et l'hôte. L'appli ouvre
+    // les ports du serveur sur la box, et le Worker y dirige l'adresse (route /direct, voir Direct.cs).
+    // Il faut que Windows laisse entrer Java (règle du pare-feu, faite une fois avec l'accord de Windows) :
+    // sans elle, Paper reste sur 127.0.0.1, sinon Windows ouvrirait sa fenêtre à chaque lancement.
     static class ConnexionDirecte
     {
-        public static readonly string Coupee = Path.Combine(Chemins.App, "connexion-directe-coupee.txt");
         // Règles entrantes posées en une seule fois (un seul accord de Windows pour tous les jeux) :
-        // Java (Minecraft, Geyser), le serveur dédié Palworld (UDP) et Cloudex lui-même (il reçoit la
-        // sonde UDP du relais avant de lancer Palworld).
+        // Java (Minecraft, Geyser), le serveur dédié Palworld (UDP) et Cloudex lui-même (il essaie la
+        // box avant de lancer, voir EssaiBox).
         static string[][] Regles()
         {
             return new[] {
@@ -875,16 +642,12 @@ namespace SurvieGifi
                 new[] { "Cloudex (sonde de la connexion directe)", Application.ExecutablePath } };
         }
 
-        // Windows laisse-t-il entrer ce qu'il faut pour ce jeu ?
-        // sansVps : Cloudex aussi, en TCP (il essaie la box avant de lancer, voir EssaiBox).
-        public static bool ParefeuPret(bool palworld, bool sansVps = false)
+        // Windows laisse-t-il entrer ce qu'il faut pour ce jeu, et Cloudex, qui essaie la box ?
+        public static bool ParefeuPret(bool palworld)
         {
-            if (sansVps) return ParefeuOuvert(palworld ? Palworld.Exe : Chemins.Java, palworld ? 17 : 6) && ParefeuOuvert(Application.ExecutablePath, 6);
-            return palworld ? ParefeuOuvert(Palworld.Exe, 17) && ParefeuOuvert(Application.ExecutablePath, 17) : ParefeuOuvert(Chemins.Java, 6);
+            return ParefeuOuvert(palworld ? Palworld.Exe : Chemins.Java, palworld ? 17 : 6) && ParefeuOuvert(Application.ExecutablePath, 6);
         }
         const string Description = "Cloudex (connexion directe)";
-
-        public static bool Voulue { get { return !File.Exists(Coupee); } }
 
         static object Lire(object o, string nom) { return o.GetType().InvokeMember(nom, BindingFlags.GetProperty, null, o, null); }
         static object Appeler(object o, string nom, params object[] args) { return o.GetType().InvokeMember(nom, BindingFlags.InvokeMethod, null, o, args); }
@@ -1034,10 +797,8 @@ namespace SurvieGifi
         }
 
         // Port 25565 de la box vers Paper, en plus du port de l'emplacement. Null si la box refuse (port déjà
-        // pris…), si l'IP n'est pas la même, ou si ce PC ne rejoint pas Paper par la box (l'hôte qui tape
-        // l'adresse serait coupé) : ces joueurs restent alors sur le relais.
-        // sansVps : gardé même si ce PC ne se rejoint pas par sa box (le nom la vise de toute façon).
-        public static Box.Ouverture Ouvrir25565(int interne, Box.Ouverture principale, string ipLocale, Action<string> journal, bool sansVps = false)
+        // pris…) ou si l'IP n'est pas la même : les jeux qui ne lisent pas le SRV n'entrent alors pas.
+        public static Box.Ouverture Ouvrir25565(int interne, Box.Ouverture principale, string ipLocale, Action<string> journal)
         {
             if (principale.Externe == 25565) return null;
             // PCP et NAT-PMP rangent une redirection par port interne : une seconde vers Paper remplacerait
@@ -1046,24 +807,14 @@ namespace SurvieGifi
             Box.Ouverture o;
             try { o = Ouvrir("TCP", 25565, interne, ipLocale, null); }
             catch (Exception ex) { journal("[Appli] Connexion directe : port 25565 pas ouvert sur la box (" + ex.Message + ")."); return null; }
-            bool joint = o.IpExterne == principale.IpExterne;
-            if (joint && sansVps) return o;
-            if (joint)
-                try
-                {
-                    using (var c = new System.Net.Sockets.TcpClient())
-                        joint = c.ConnectAsync(o.IpExterne, 25565).Wait(3000) && c.Connected;
-                }
-                catch { joint = false; }
-            if (joint) return o;
-            journal("[Appli] Connexion directe : ce PC ne rejoint pas son serveur par le port 25565 de la box, pas utilisé.");
+            if (o.IpExterne == principale.IpExterne) return o;
             try { Fermer(o); } catch { }
             return null;
         }
 
         // Port Bedrock de l'emplacement sur la box vers Geyser (même port), en TCP (signalisation) et en
         // UDP (jeu). Null si la box refuse l'un des deux ou donne une autre IP : les joueurs Bedrock
-        // restent alors sur le relais. [0] : TCP, [1] : UDP.
+        // n'entrent alors pas. [0] : TCP, [1] : UDP.
         public static Box.Ouverture[] OuvrirBedrock(int port, Box.Ouverture principale, string ipLocale, Action<string> journal)
         {
             var faites = new List<Box.Ouverture>();
@@ -1079,7 +830,7 @@ namespace SurvieGifi
             }
             catch (Exception ex)
             {
-                journal("[Appli] Connexion directe : port Bedrock " + port + " pas ouvert sur la box (" + ex.Message + "), les joueurs Bedrock prennent le chemin habituel.");
+                journal("[Appli] Connexion directe : port Bedrock " + port + " pas ouvert sur la box (" + ex.Message + "), les joueurs Bedrock ne peuvent pas entrer.");
                 foreach (var o in faites) try { Fermer(o); } catch { }
                 return null;
             }
@@ -1091,34 +842,6 @@ namespace SurvieGifi
             if (o.Methode != "windows") return Box.Renouveler(o);
             string ip = OuvrirWindows(o.Proto, o.Externe, o.Interne, o.IpLocale);
             return new Box.Ouverture { Methode = o.Methode, Proto = o.Proto, Externe = o.Externe, Interne = o.Interne, IpLocale = o.IpLocale, IpExterne = ip };
-        }
-
-        // Sonde UDP : on écoute le port local du jeu, on demande à l'aiguilleur du relais (poignée de
-        // main Minecraft au nom « cloudex-sonde.<port externe>.<nonce> ») d'envoyer quelques paquets à
-        // notre IP sur ce port externe. Vrai s'il en arrive un avec notre nonce : la box mène bien ici et
-        // Windows laisse entrer. Le port du jeu doit être libre (avant son lancement).
-        public static bool Sonder(string hoteRelais, int portRelais, int externe, int interne)
-        {
-            var octets = new byte[16];
-            using (var g = System.Security.Cryptography.RandomNumberGenerator.Create()) g.GetBytes(octets);
-            string nonce = BitConverter.ToString(octets).Replace("-", "").ToLowerInvariant();
-            using (var ecoute = new System.Net.Sockets.UdpClient(new IPEndPoint(IPAddress.Any, interne)))
-            {
-                if (!Nuage.DemanderParRelais(hoteRelais, portRelais, "cloudex-sonde." + externe + "." + nonce)) return false;
-                byte[] attendu = Encoding.ASCII.GetBytes("cloudex-sonde " + nonce);
-                DateTime fin = DateTime.UtcNow.AddSeconds(4);
-                while (DateTime.UtcNow < fin)
-                {
-                    int reste = (int)(fin - DateTime.UtcNow).TotalMilliseconds;
-                    if (reste <= 0 || !ecoute.Client.Poll(reste * 1000, System.Net.Sockets.SelectMode.SelectRead)) break;
-                    var de = new IPEndPoint(IPAddress.Any, 0);
-                    byte[] recu;
-                    try { recu = ecoute.Receive(ref de); }
-                    catch (System.Net.Sockets.SocketException) { continue; }
-                    if (recu.SequenceEqual(attendu)) return true;
-                }
-            }
-            return false;
         }
 
         public static void Fermer(Box.Ouverture o)
@@ -1177,80 +900,10 @@ namespace SurvieGifi
                 case "ip": return "ta box n'a pas d'adresse IPv4 à elle (adresse partagée ou deuxième box)";
                 case "injoignable": return "ton PC ne répond pas depuis Internet";
                 case "parefeu": return "Windows ne laisse pas entrer les joueurs";
-                case "coupee": return "tu l'as coupée";
-                case "relance": return "réglé : elle se fera au prochain lancement du serveur";
                 case "pas-de-dns": return "l'adresse de ce serveur est faite à la main";
                 case "garde": return "le serveur n'était pas encore prêt pour ça, Cloudex le prépare pour la prochaine fois";
                 default: return "un petit souci passager (" + raison + "), Cloudex réessaiera";
             }
-        }
-    }
-
-    // Appels à l'API de playit.gg (mêmes routes que l'agent officiel 1.0.10).
-    static class Playit
-    {
-        const string Api = "https://api.playit.gg";
-        public const string Version = "playit 1.0.10";
-        static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
-
-        public class Reponse
-        {
-            public string Statut;
-            public object Donnees;
-            public string Brut;
-        }
-
-        public static Reponse Appeler(string route, Dictionary<string, object> corps, string secret)
-        {
-            var req = (HttpWebRequest)WebRequest.Create(Api + route);
-            req.Method = "POST";
-            req.ContentType = "application/json";
-            req.Accept = "application/json";
-            req.UserAgent = "survie-gifi-launcher/2.0";
-            req.Timeout = 20000;
-            if (secret != null) req.Headers[HttpRequestHeader.Authorization] = "Agent-Key " + secret;
-            byte[] donnees = Encoding.UTF8.GetBytes(Json.Serialize(corps));
-            using (var flux = req.GetRequestStream()) flux.Write(donnees, 0, donnees.Length);
-
-            string texte;
-            try
-            {
-                using (var rep = req.GetResponse())
-                using (var lecteur = new StreamReader(rep.GetResponseStream(), Encoding.UTF8))
-                    texte = lecteur.ReadToEnd();
-            }
-            catch (WebException ex)
-            {
-                if (ex.Response == null) throw;
-                using (var rep = ex.Response)
-                using (var lecteur = new StreamReader(rep.GetResponseStream(), Encoding.UTF8))
-                    texte = lecteur.ReadToEnd();
-            }
-
-            var reponse = new Reponse { Brut = texte };
-            Dictionary<string, object> dict = null;
-            try { dict = Json.DeserializeObject(texte) as Dictionary<string, object>; }
-            catch { }
-            if (dict != null)
-            {
-                object valeur;
-                if (dict.TryGetValue("status", out valeur)) reponse.Statut = valeur as string;
-                if (dict.TryGetValue("data", out valeur)) reponse.Donnees = valeur;
-            }
-            return reponse;
-        }
-
-        public static List<Dictionary<string, object>> Liste(Dictionary<string, object> d, string cle)
-        {
-            var resultat = new List<Dictionary<string, object>>();
-            object valeur;
-            if (d != null && d.TryGetValue(cle, out valeur) && valeur is IEnumerable)
-                foreach (var element in (IEnumerable)valeur)
-                {
-                    var e = element as Dictionary<string, object>;
-                    if (e != null) resultat.Add(e);
-                }
-            return resultat;
         }
     }
 
@@ -1315,21 +968,19 @@ namespace SurvieGifi
         // État affiché par la page
         Etat etat = Etat.Arrete;
         string detail = "Clique sur « Démarrer chez moi » pour lancer le serveur sur ce PC.";
-        string adresseJava, bedrockHote, bedrockPort;
-        string annonceBedrock;   // « ip:port » du tunnel UDP, à donner à Geyser une fois lancé (plusieurs : virgules)
-        // Bedrock sur le port de l'emplacement du relais (21/12/2026), en TCP et en UDP : même adresse
-        // que Java. 0 : comme avant (port de Java, Warden). bedrockReseau : Geyser écoute aussi le
-        // réseau de la box. annonceRelais : « ip:port » Bedrock du relais.
+        string bedrockHote, bedrockPort;
+        string annonceBedrock;   // « ip:port » de la box où les joueurs Bedrock jouent en UDP, à donner à Geyser une fois lancé
+        // Port Bedrock du serveur, en TCP et en UDP : même adresse que Java. 0 : serveur sans adresse
+        // (port de Java, Warden). bedrockReseau : Geyser écoute aussi le réseau de la box.
         int portBedrock;
         bool bedrockReseau;
-        string annonceRelais;
         int lancement;           // numéro du lancement du serveur : les minuteurs d'un lancement passé ne font rien
         bool nxsOccupe;          // Geyser est en train de s'inscrire chez Warden (lancement ou rechargement)
         DateTime nxsDepuis;
         bool nxsEchec;           // sa dernière inscription a raté
-        bool annonceDonnee;      // la config de Geyser a l'adresse du tunnel de ce lancement
+        bool annonceDonnee;      // la config de Geyser a l'adresse Bedrock de ce lancement
         bool annonceEnAttente, nxsRessaye;
-        string playitEtat = "";
+        string adresseEtat = "";   // connexion, ok, erreur ou desactive
         string derniereSauvegarde;
         long debutEnLigne;
         int maxJoueurs = 20;
@@ -1337,17 +988,12 @@ namespace SurvieGifi
         readonly List<string> historique = new List<string>();
         readonly List<string> aEnvoyer = new List<string>();
 
-        Process serveur, playitd, rathole;
-        string erreurAdresse;                      // dernière erreur de l'adresse (playit ou relais), pour l'hôte
-        DiagnosticAdresse.Resultat souciAdresse;   // l'adresse (relais) ne se connecte pas : ce qui cloche chez l'hôte
-        Action diagnostiquerAdresse;               // refait le diagnostic du lancement en cours (« Revérifier »)
-        Action relancerAdresse;                    // reconnecte l'adresse du lancement en cours (après « Corriger »)
-        bool correctionEnCours;                    // « Corriger » : la fenêtre d'accord de Windows est ouverte
-        bool erreurAntivirus;                      // erreurAdresse vient de l'antivirus (exe disparu ou refusé)
+        Process serveur;
+        DiagnosticAdresse.Resultat souciAdresse;   // tes potes ne peuvent pas entrer : ce qui cloche chez l'hôte
+        Action diagnostiquerAdresse;               // refait l'essai du lancement en cours (« Revérifier »)
         // Connexion directe (voir ConnexionDirecte) : Paper écoute sur toutes les adresses (directPrevu),
-        // état pour l'hôte (« essai », « actif », « relais », « parefeu ») et sa raison, port ouvert sur la box.
+        // état pour l'hôte (« essai », « actif », « bloque », « parefeu ») et sa raison, port ouvert sur la box.
         bool directPrevu, reglageDirectEnCours, gardeDirect;
-        bool directLance;                // port de la box demandé pendant la fin du démarrage, sans attendre « prêt »
         string directEtat = "", directRaison;
         // Étape montrée dans la fenêtre d'étapes (windows, demarrage, port, verif, fini), seulement quand
         // l'hôte a lancé le serveur avec l'accord de Windows à donner (premier « Héberger » sur ce PC).
@@ -1360,11 +1006,10 @@ namespace SurvieGifi
         Box.Ouverture directOuverture;   // port ouvert sur la box pour la connexion directe
         Box.Ouverture direct25565;       // port 25565 de la box aussi (jeux qui ne lisent pas le SRV)
         Box.Ouverture[] directBedrock;   // port Bedrock de l'emplacement sur la box, TCP et UDP
-        bool directBedrockVerifie;       // ... joint par le Worker : la box passe avant le relais dans l'annonce
+        bool directBedrockVerifie;       // ... joint par le Worker : la box est annoncée aux joueurs Bedrock
         StreamWriter entreeServeur;
         bool aEteEnLigne, fermetureDemandee, fermetureForcee;
         int port = 25005;
-        CancellationTokenSource annulPlayit;
 
         // Serveur affiché (null : aucun code d'accès encore) et ses fichiers sur ce PC
         InfosServeur actuel;
@@ -1374,7 +1019,7 @@ namespace SurvieGifi
         bool migration;                         // installation d'avant les codes : on récupère le code de son serveur
         bool migrationEnCours, autresEnCours, autoLance;
         DateTime prochaineMigration, prochainesInfos, prochainsAutres, prochainSignalAcces;
-        bool accesEnCours;                                              // l'appli se signale au relais (qui peut entrer)
+        bool accesEnCours;                                              // l'appli se signale au cloud (qui peut entrer)
         readonly HashSet<string> demandesVues = new HashSet<string>();  // demandes d'entrée déjà signalées
         readonly Dictionary<string, object> etatsAutres = new Dictionary<string, object>();   // id → résumé (liste des serveurs)
         // id → dernier /etat lu et son heure : un serveur qu'on vient de quitter garde son résumé dans la
@@ -1412,7 +1057,6 @@ namespace SurvieGifi
         bool prechargeImpossible;               // … ce que ce PC ne peut pas faire (monde local pas envoyé)
         bool renoncementDit, renoncementEnCours;   // … et l'hébergeur le sait (sinon redit au prochain sondage)
         long pretAnnonce = -1;                  // dernière génération dont on a dit à l'hébergeur qu'on l'avait
-        readonly HashSet<string> enviesVues = new HashSet<string>();   // « Machin veut jouer » déjà signalés (clignotement)
         bool envoiRate;                         // l'envoi final du monde a échoué : on réessaie
         bool passerApresEnvoi;                  // … et la place revient au repreneur une fois envoyé
         // « Héberger chez moi » cliqué, serveur pas encore lancé (réservation, récupération du monde,
@@ -1462,7 +1106,6 @@ namespace SurvieGifi
         CancellationTokenSource annulCreation;
         volatile ConversionCoop conversionCoop;   // partie en coop en cours de conversion par la vue
         bool adresseEnCours;                  // l'admin donne une adresse au serveur affiché
-        CancellationTokenSource annulAdresse;
 
         // Onglet Joueurs (Sons of the Forest, voir JoueursSotf.cs) : dernières fiches lues, et de quelle partie
         bool joueursEnCours;
@@ -1697,25 +1340,21 @@ namespace SurvieGifi
                     if (options.CodeLien != null && options.Serveur != null && MesServeurs.Trouver(options.Serveur) == null) AjouterCode(options.CodeLien, true);
                     DemarrerNuage();
                     if (options.CodeTest != null) AjouterCode(options.CodeTest);
-                    if (options.AdresseTest != null || options.AdresseLibreTest) PlusTard(5, () => DonnerAdresse(options.AdresseTest, options.AdresseLibreTest, false));
-                    if (options.RetraitTest) PlusTard(5, RetirerAdresse);
+                    if (options.AdresseTest) PlusTard(5, DonnerAdresse);
                     if (options.CreationTest != null)
                     {
                         // Un peu plus tard : le premier tour du cloud (sondage, mise à jour) est passé.
-                        // Après la version : « tunnel » et des réglages « cle=valeur » (ex. mode=creative).
+                        // Après la version : « adresse » et des réglages « cle=valeur » (ex. mode=creative).
                         // Version « sotf » : une partie de Sons of the Forest.
                         var p = options.CreationTest.Split(':');
                         var reglages = new Dictionary<string, object>();
                         foreach (var kv in p.Skip(2).Where(x => x.IndexOf('=') > 0))
                             reglages[kv.Substring(0, kv.IndexOf('='))] = kv.Substring(kv.IndexOf('=') + 1);
-                        object de;
-                        if (reglages.TryGetValue("de", out de)) reglages.Remove("de");
                         PlusTard(5, () => Creer(new Dictionary<string, object>
                         {
                             { "id", p[0] }, { "nom", "Essai " + p[0] }, { "version", p.Length > 1 ? p[1] : null },
                             { "jeu", p.Length > 1 && p[1] == "sotf" ? "sotf" : null },
-                            { "tunnel", p.Skip(2).Contains("tunnel") }, { "de", de }, { "libre", p.Skip(2).Contains("libre") },
-                            { "relais", p.Skip(2).Contains("relais") },
+                            { "avecAdresse", p.Skip(2).Contains("adresse") },
                             { "reglages", reglages }
                         }));
                     }
@@ -1820,7 +1459,7 @@ namespace SurvieGifi
                     ChangerReglages(message);
                     break;
                 case "ouvrirConsoles":
-                    if (!EstAdmin || actuel == null || !actuel.Tunnel || EstSotf || consolesInstallees) break;
+                    if (!EstAdmin || actuel == null || !actuel.Joignable || EstSotf || consolesInstallees) break;
                     ouvrirConsoles = true;
                     MajPluginsSeule();
                     break;
@@ -1837,14 +1476,8 @@ namespace SurvieGifi
                 case "diagnostic":
                     if (diagnostiquerAdresse != null) diagnostiquerAdresse();
                     break;
-                case "corriger":
-                    Corriger();
-                    break;
                 case "directParefeu":
                     ReglerParefeuDirect();
-                    break;
-                case "directVoulue":
-                    ChoisirDirect(Json.Vrai(message, "actif"));
                     break;
                 case "commande":
                     EnvoyerCommande(texte);
@@ -1886,17 +1519,8 @@ namespace SurvieGifi
                 case "annulerCreation":
                     if (annulCreation != null) annulCreation.Cancel();
                     break;
-                case "infosAdresses":
-                    InfosAdresses();
-                    break;
                 case "donnerAdresse":
-                    DonnerAdresse(Json.Texte(message, "de"), Json.Vrai(message, "libre"), Json.Vrai(message, "relais"));
-                    break;
-                case "retirerAdresse":
-                    RetirerAdresse();
-                    break;
-                case "annulerAdresse":
-                    if (annulAdresse != null) annulAdresse.Cancel();
+                    DonnerAdresse();
                     break;
                 case "joueurs":
                     ChargerJoueurs(Json.Vrai(message, "forcer"));
@@ -1932,15 +1556,14 @@ namespace SurvieGifi
 
         void OuvrirLien(string url)
         {
-            // Seules les pages playit.gg (et le CLUF de Minecraft, la connexion du compte console, la
-            // page d'un serveur sur le domaine de l'installation, avec la fiche d'un joueur `#joueur/<nom encodé>`)
-            // s'ouvrent, dans le navigateur habituel.
+            // Seuls le CLUF de Minecraft, la connexion du compte console et la page d'un serveur sur le
+            // domaine de l'installation (avec la fiche d'un joueur `#joueur/<nom encodé>`) s'ouvrent, dans le navigateur habituel.
             bool duDomaine = Instance.Domaine != null && Regex.IsMatch(url ?? "", @"^https://([a-z0-9-]+\.)?" + Regex.Escape(Instance.Domaine)
                 + @"(/[a-z0-9-]*)?(#joueur/[A-Za-z0-9_.~%-]{1,120})?$");
             // Installation guidée : le site est sur workers.dev, sous le même nom que le cloud.
             if (!duDomaine && Connexion.Installation != null && Instance.Site != null && Instance.Site.EndsWith("." + Connexion.Installation + ".workers.dev"))
                 duDomaine = Regex.IsMatch(url ?? "", "^https://" + Regex.Escape(Instance.Site) + @"(/[a-z0-9-]*)?(#joueur/[A-Za-z0-9_.~%-]{1,120})?$");
-            if (url == null || !(url.StartsWith("https://playit.gg/") || url == "https://aka.ms/MinecraftEULA"
+            if (url == null || !(url == "https://aka.ms/MinecraftEULA"
                 || url == "https://www.microsoft.com/link" || duDomaine)) return;
             try { Process.Start(url); }
             catch { }
@@ -2015,13 +1638,12 @@ namespace SurvieGifi
                 { "etat", NomsEtats[(int)etat] },
                 { "mode", mode },
                 { "detail", detail },
-                { "java", adresseJava },
                 { "bedrockHote", bedrockHote },
                 { "bedrockPort", bedrockPort },
                 { "joueurs", listeJoueurs },
                 { "maxJoueurs", maxJoueurs },
                 { "debut", debut },
-                { "playit", new Dictionary<string, object> { { "etat", options.SansPlayit ? "desactive" : playitEtat } } },
+                { "adresseEtat", options.SansAdresse ? "desactive" : adresseEtat },
                 { "sauvegarde", derniereSauvegarde },
                 { "hebergeur", hebergeur },
                 { "passage", passageVue },
@@ -2033,8 +1655,6 @@ namespace SurvieGifi
                 { "annulable", Annulable() },
                 // Serveur vide : heure (ms) à laquelle il s'arrêtera tout seul, pendant le compte à rebours.
                 { "arretAuto", arretAutoA > 0 ? (object)arretAutoA : null },
-                // Ceux qui ont essayé de rejoindre le serveur éteint (par le relais), quand personne ne l'héberge.
-                { "envies", mode == "libre" && !EstSotf && !EstPalworld ? Envies(distant).ToArray() : new object[0] },
                 // Qui peut entrer : liste des joueurs acceptés, demandes en attente (jamais d'IP).
                 { "acces", EstSotf || EstPalworld ? null : Json.Dico(distant, "acces") },
                 // L'appli se fermera d'elle-même à la fin de l'arrêt ou de l'envoi : la page
@@ -2055,16 +1675,13 @@ namespace SurvieGifi
                 { "progression", progTexte == null ? null : new Dictionary<string, object> { { "texte", progTexte }, { "fait", progFait }, { "total", progTotal } } },
                 { "alerte", alerte },
                 { "souciAdresse", mode == "moi" && souciAdresse != null ? souciAdresse.Vue() : null },
-                { "erreurAdresse", mode == "moi" && (etat == Etat.Demarrage || etat == Etat.EnLigne) ? erreurAdresse : null },
-                { "erreurAntivirus", erreurAntivirus && relancerAdresse != null && !File.Exists(Corrections.Fait) },
-                { "correction", correctionEnCours },
                 { "direct", (mode == "moi" && directEtat != "") || directEtape != null ? new Dictionary<string, object> {
                     { "etat", directEtat }, { "raison", directRaison }, { "texte", directRaison == null ? null : ConnexionDirecte.Texte(directRaison) },
-                    { "voulue", DirectVoulu }, { "reglage", reglageDirectEnCours }, { "etape", directEtape } } : null },
+                    { "etape", directEtape } } : null },
                 // « Héberger » demandera d'abord l'accord de Windows (fenêtre d'étapes) : connexion directe
                 // possible ici, mais pas encore de règle du pare-feu pour Java.
                 { "directPropose", DirectPropose() },
-                // Sans VPS : essai de la box avant d'héberger, et ce qu'il faut y régler (voir VerifierBox).
+                // Essai de la box avant d'héberger, et ce qu'il faut y régler (voir VerifierBox).
                 { "box", BoxPourPage() },
                 { "envoiRate", envoiRate },
                 { "maj", majEnCours },
@@ -2079,8 +1696,8 @@ namespace SurvieGifi
                     } },
                 { "serveur", actuel == null ? null : new Dictionary<string, object>
                     {
-                        { "id", actuel.Id }, { "nom", actuel.Nom }, { "adresses", actuel.Adresses }, { "tunnel", actuel.Tunnel },
-                        { "relais", actuel.SurRelais }, { "sansVps", actuel.SansVps }, { "jeu", actuel.Jeu ?? "minecraft" },
+                        { "id", actuel.Id }, { "nom", actuel.Nom }, { "adresses", actuel.Adresses }, { "joignable", actuel.Joignable },
+                        { "jeu", actuel.Jeu ?? "minecraft" },
                         { "code", EstAdmin ? Connexion.Complet(actuel.Code) : null }   // l'admin le copie pour le donner aux potes
                     } },
                 { "sotf", !EstSotf ? null : new Dictionary<string, object>
@@ -2165,9 +1782,9 @@ namespace SurvieGifi
             essaisRattrapage = 0;
             prochainRattrapage = DateTime.MinValue;
             joueurs.Clear();
-            adresseJava = bedrockHote = bedrockPort = null;
-            playitEtat = "";
-            erreurAdresse = null;
+            bedrockHote = bedrockPort = null;
+            adresseEtat = "";
+            souciAdresse = null;
             pluginsEnRetard = null;
             consolesInstallees = false;
             consoleCompte = consoleAlerte = null;
@@ -2614,9 +2231,8 @@ namespace SurvieGifi
             if (EstAdmin) AjouterCode(Json.Texte(Json.Dico(serveursRegistre, id ?? ""), "code"));
         }
 
-        // Ce que propose le dialogue de création : les versions de Minecraft, les identifiants
-        // déjà pris, et les adresses déjà données (playit gratuit n'en permet que deux). Les
-        // versions à part (erreurVersions) : une partie de Sons of the Forest s'en passe.
+        // Ce que propose le dialogue de création : les versions de Minecraft et les identifiants déjà
+        // pris. Les versions à part (erreurVersions) : une partie de Sons of the Forest s'en passe.
         async void InfosCreation()
         {
             if (!EstAdmin) return;
@@ -2625,7 +2241,6 @@ namespace SurvieGifi
             {
                 reponse["versions"] = new[] { "26.3", "26.2", "26.1.2", "1.21.11", "1.21.10" };
                 reponse["ids"] = MesServeurs.Liste.Select(s => s.Id).ToArray();
-                AjouterAdresses(reponse, RegistreApercu());
                 reponse["mondes"] = MondesApercu();
                 Poster(reponse);
                 return;
@@ -2641,7 +2256,6 @@ namespace SurvieGifi
                 var supprimes = Json.Dico(r.Donnees, "supprimes") ?? new Dictionary<string, object>();
                 reponse["ids"] = serveurs.Keys.Concat(supprimes.Keys).ToArray();
                 serveursRegistre = serveurs;
-                AjouterAdresses(reponse, r.Donnees);
             }
             catch (AccesRefuseException) { reponse["erreur"] = "la clé d'admin de ce PC est refusée par le cloud"; }
             catch (Exception ex) { reponse["erreur"] = ex.Message; }
@@ -2791,7 +2405,7 @@ namespace SurvieGifi
         }
 
         // jeu « sotf » : une partie de Sons of the Forest, seulement enregistrée (ni version, ni
-        // tunnel, ni réglages, rien à lancer ici).
+        // adresse, ni réglages, rien à lancer ici).
         async void Creer(Dictionary<string, object> m)
         {
             if (!EstAdmin || creationEnCours) return;
@@ -2807,13 +2421,10 @@ namespace SurvieGifi
             var c = new Creation
             {
                 Id = Json.Texte(m, "id"), Nom = (Json.Texte(m, "nom") ?? "").Trim(), Jeu = sotf ? "sotf" : pal ? "palworld" : null,
-                Version = Json.Texte(m, "version"), Tunnel = pal || !sotf && Json.Vrai(m, "tunnel"), Domaine = Json.Texte(m, "domaine"),
+                Version = Json.Texte(m, "version"), Joignable = pal || !sotf && Json.Vrai(m, "avecAdresse"), Domaine = Json.Texte(m, "domaine"),
                 SourcePalworld = pal ? Json.Texte(m, "source") : null, SourceMinecraft = pal || sotf ? null : Json.Texte(m, "source"),
                 Reglages = ReglagesServeur.Depuis(Json.Dico(m, "reglages"))
             };
-            if (pal || c.Tunnel && Json.Vrai(m, "relais")) c.Relais = true;
-            else if (c.Tunnel && !string.IsNullOrEmpty(Json.Texte(m, "de"))) c.PrendreAdresseDe = Json.Texte(m, "de");
-            else if (c.Tunnel && Json.Vrai(m, "libre")) c.AdresseLibre = true;
             annulCreation = new CancellationTokenSource();
             c.Annulation = annulCreation.Token;
             var derniere = DateTime.MinValue;
@@ -2824,11 +2435,6 @@ namespace SurvieGifi
                 derniere = DateTime.Now;
                 Ui(() => PosterCreation(new Dictionary<string, object> { { "etape", etape }, { "texte", texte }, { "fait", fait }, { "total", total } }));
             };
-            c.LienPlayit = url => Ui(() =>
-            {
-                OuvrirLien(url);
-                PosterCreation(new Dictionary<string, object> { { "lien", url } });
-            });
             c.Conversion = (conversion, demande) => Ui(() => { conversionCoop = conversion; Poster(demande); });
             creationEnCours = true;
             EnvoyerEtat();
@@ -2837,9 +2443,7 @@ namespace SurvieGifi
                 + (c.SourcePalworld != null ? "monde importé de " + c.SourcePalworld : "nouveau monde") + ")…");
             else Journal("[Appli] Création du serveur « " + c.Nom + " » (Minecraft " + c.Version +
                 (c.SourceMinecraft != null ? ", monde importé de " + c.SourceMinecraft : "") +
-                (c.Tunnel ? ", " + c.Adresse : ", sans tunnel") +
-                (c.PrendreAdresseDe != null ? ", adresse reprise à « " + c.PrendreAdresseDe + " »" : "") +
-                (c.AdresseLibre ? ", adresse retirée reprise" : "") + ")…");
+                (c.Joignable ? ", " + c.Adresse : ", sans adresse") + ")…");
 
             Dictionary<string, object> d = null;
             string erreur = null;
@@ -2863,30 +2467,24 @@ namespace SurvieGifi
             Journal("[Appli] Serveur « " + c.Nom + " » créé.");
             if (c.Sotf)
                 Journal("[Appli] La partie est vide : le premier qui l'héberge y mettra la plus récente des parties multijoueur de son jeu.");
-            if (c.PrendreAdresseDe != null)
-                Journal("[Appli] « " + c.PrendreAdresseDe + " » n'a plus d'adresse : son monde reste dans le cloud, et on ne le rejoint plus que depuis le PC qui l'héberge.");
-            if (apercu && c.Tunnel) ApercuAdresseDonnee(c.Id, c.PrendreAdresseDe, c.AdresseLibre, c.Relais);
+            if (apercu && c.Joignable && MesServeurs.Trouver(c.Id) != null) MesServeurs.Trouver(c.Id).Joignable = true;
             foreach (var remarque in c.Remarques) Journal("[Appli] À noter : " + remarque + ".");
             PosterCreation(new Dictionary<string, object>
             {
-                { "fini", true }, { "code", Connexion.Complet(c.Code) }, { "nom", c.Nom }, { "adresse", c.Tunnel ? c.Adresse : null },
-                // Sa page (joueurs, stuff, qui héberge) : à son adresse quand elle vise le relais (Caddy sur
-                // le VPS), sinon sur le site (une adresse playit vise les serveurs de playit, pas le VPS).
+                { "fini", true }, { "code", Connexion.Complet(c.Code) }, { "nom", c.Nom }, { "adresse", c.Joignable ? c.Adresse : null },
                 // Page du serveur : toujours sur le site (choix de nouss, 16/12/2026) ; <id>.<domaine> est
-                // l'adresse de jeu, qui peut viser le PC de l'hôte (connexion directe).
+                // l'adresse de jeu, qui vise la box de l'hôte.
                 { "site", Instance.PageSite(c.Id) },
-                { "de", c.PrendreAdresseDe }, { "remarques", c.Remarques.ToArray() }
+                { "remarques", c.Remarques.ToArray() }
             });
             if (apercu) { EnvoyerEtat(); return; }
             var s = new InfosServeur { Id = c.Id, Code = c.Code };
             s.MajDepuis(d);
             // La réponse de l'admin ne donne que le nom de l'emplacement : le détail vient de /serveur, relu avant d'héberger.
-            if (c.Relais && !string.IsNullOrEmpty(Json.Texte(d, "relais"))) { s.Tunnel = true; s.SurRelais = true; }
+            if (c.Joignable && !string.IsNullOrEmpty(Json.Texte(d, "relais"))) s.Joignable = true;
             MesServeurs.Ajouter(s);
-            var donneur = c.PrendreAdresseDe != null ? MesServeurs.Trouver(c.PrendreAdresseDe) : null;
-            if (donneur != null) RafraichirServeur(donneur);
             // Premier hébergement tout de suite : le monde part dans le cloud (les potes en ont
-            // besoin pour héberger à leur tour), et le tunnel puis l'adresse se créent. Sons of the
+            // besoin pour héberger à leur tour), et l'adresse se crée. Sons of the
             // Forest : affichée seulement, la partie vient du jeu de celui qui l'hébergera.
             if (PeutChanger())
             {
@@ -2926,155 +2524,59 @@ namespace SurvieGifi
                 c.Etape("enregistrement", "Enregistrement du serveur…", 0, 0);
                 await Task.Delay(1500, c.Annulation);
                 c.Code = "ABCD-EFGH-JKMN";
-                c.SurRelais = true;
                 return new Dictionary<string, object>();
             }
             var etapes = new List<string[]> { new[] { "verif", "Vérification du nom et de l'adresse…" } };
-            if (c.Tunnel && !c.Relais && c.PrendreAdresseDe == null && !c.AdresseLibre) etapes.Add(new[] { "playit", "Valide l'ajout du tunnel sur playit.gg (une page vient de s'ouvrir dans ton navigateur)." });
             etapes.Add(new[] { "telechargement", "1/5 : Paper " + c.Version + " build 12…" });
             etapes.Add(new[] { "lancement", "Premier lancement de Paper (création du monde)…" });
             etapes.Add(new[] { "enregistrement", "Enregistrement du serveur…" });
             foreach (var e in etapes)
             {
                 c.Etape(e[0], e[1], 0, 0);
-                if (e[0] == "playit") PosterCreation(new Dictionary<string, object> { { "lien", "https://playit.gg/claim/0123456789" } });
                 if (e[0] == "telechargement")
                     for (int i = 1; i <= 20; i++)
                     {
                         await Task.Delay(100, c.Annulation);
                         c.Etape(e[0], e[1], i * 3200000L, 64000000L);
                     }
-                await Task.Delay(e[0] == "playit" ? 4000 : 1500, c.Annulation);
+                await Task.Delay(1500, c.Annulation);
             }
             c.Code = "ABCD-EFGH-JKMN";
             return new Dictionary<string, object>();
         }
 
-        // ---------------------------------------------------------------- adresses playit (admin)
+        // ---------------------------------------------------------------- adresse d'un serveur (admin)
 
-        // Une adresse = un agent playit (gratuit : 2 au plus, playitMax du registre avec Premium).
-        // Celles qui peuvent passer à un autre serveur ou être retirées : le Worker en tient le DNS
-        // (pas Survie Lagon, dont l'adresse est réglée à la main). Les adresses retirées (libres)
-        // comptent aussi : leur agent est toujours sur le compte playit, prêt à être repris.
-        void AjouterAdresses(Dictionary<string, object> reponse, Dictionary<string, object> registre)
-        {
-            var avec = new List<object>();
-            foreach (var kv in Json.Dico(registre, "serveurs") ?? new Dictionary<string, object>())
-            {
-                var s = kv.Value as Dictionary<string, object>;
-                if (s == null || string.IsNullOrEmpty(Json.Texte(s, "playit"))) continue;
-                string dns = Json.Texte(s, "dns");
-                avec.Add(new Dictionary<string, object> { { "id", kv.Key }, { "nom", Json.Texte(s, "nom") ?? kv.Key }, { "adresse", dns }, { "cessible", dns != null } });
-            }
-            long max = Json.Nombre(registre, "playitMax");
-            reponse["tunnels"] = avec.Count;
-            reponse["max"] = max > 0 ? max : 2;
-            reponse["adresses"] = avec.ToArray();
-            // Emplacements libres du relais (VPS) : passent avant tout le reste, sans limite de playit.
-            reponse["relais"] = Json.Nombre(registre, "relaisLibres");
-            // Les clés des adresses retirées ne quittent pas ce PC : seulement d'où elles viennent.
-            reponse["libres"] = Playit.Liste(registre, "adressesLibres").Select(a => (object)new Dictionary<string, object>
-                { { "de", Json.Texte(a, "de") }, { "nom", Json.Texte(a, "nom") ?? Json.Texte(a, "de") } }).ToArray();
-            // Adresse qu'aurait le serveur affiché : son sous-domaine gardé, sinon son identifiant.
-            var actuelCloud = actuel != null ? Json.Dico(Json.Dico(registre, "serveurs"), actuel.Id) : null;
-            // Installation guidée : le premier domaine relié, comme le Worker.
-            var relies = Json.Dico(registre, "domaines");
-            if (actuel != null) reponse["pour"] = Json.Texte(actuelCloud, "dns")
-                ?? (Instance.Domaine == null && relies != null && relies.Count > 0 ? actuel.Id + "." + relies.Keys.First() : Instance.Adresse(actuel.Id));
-        }
-
-        // Aperçu : Survie Lagon (adresse à la main) et Créatif ont les deux adresses de playit gratuit.
-        // Ce qu'on retire ou donne dans l'aperçu y reste jusqu'à sa fermeture.
-        readonly List<Dictionary<string, object>> apercuLibres = new List<Dictionary<string, object>>();
-        int apercuRelais = 7;   // emplacements libres du relais dans l'aperçu
-
-        Dictionary<string, object> RegistreApercu()
-        {
-            var serveurs = new Dictionary<string, object>();
-            foreach (var s in MesServeurs.Liste)
-            {
-                var d = new Dictionary<string, object> { { "nom", s.Nom } };
-                if (s.Tunnel && !s.SurRelais) d["playit"] = "x";
-                if (s.Id != "principal") d["dns"] = Instance.Adresse(s.Id);
-                serveurs[s.Id] = d;
-            }
-            return new Dictionary<string, object> { { "playitMax", 2 }, { "serveurs", serveurs }, { "adressesLibres", apercuLibres.ToArray() }, { "relaisLibres", apercuRelais } };
-        }
-
-        // Aperçu : « id » vient d'avoir une adresse, retirée (la sienne d'abord) ou prise à « de ».
-        void ApercuAdresseDonnee(string id, string de, bool libre, bool relais)
-        {
-            var s = MesServeurs.Trouver(id);
-            if (s != null) { s.Tunnel = true; s.SurRelais = relais; }
-            if (relais) { apercuRelais = Math.Max(0, apercuRelais - 1); EnvoyerEtat(); return; }
-            var donneur = de != null ? MesServeurs.Trouver(de) : null;
-            if (donneur != null) donneur.Tunnel = false;
-            if (libre && de == null && apercuLibres.Count > 0)
-                apercuLibres.Remove(apercuLibres.FirstOrDefault(a => Json.Texte(a, "de") == id) ?? apercuLibres[0]);
-            EnvoyerEtat();
-        }
-
-        // Ce que propose la fenêtre « Lui donner une adresse » : les adresses déjà données.
-        async void InfosAdresses()
-        {
-            if (!EstAdmin) return;
-            var reponse = new Dictionary<string, object> { { "type", "infosAdresses" } };
-            if (apercu) { AjouterAdresses(reponse, RegistreApercu()); Poster(reponse); return; }
-            try
-            {
-                var r = await Task.Run(() => Nuage.Appeler("GET", "/admin/serveurs", null, null, Admin.Cle, 15000, ""));
-                AjouterAdresses(reponse, r.Donnees);
-            }
-            catch (AccesRefuseException) { reponse["erreur"] = "la clé d'admin de ce PC est refusée par le cloud"; }
-            catch (Exception ex) { reponse["erreur"] = ex.Message; }
-            Poster(reponse);
-        }
-
-        // Serveur affiché sans adresse (créé sans tunnel, ou dont l'adresse a été retirée ou est
-        // passée à un autre) : l'admin lui en donne une. Une adresse retirée (libre) d'abord, rien
-        // à valider ; sinon une toute neuve (nouvel agent validé sur playit.gg) s'il en reste ;
-        // sinon celle du serveur « de », qui garde son monde mais n'est plus joignable que depuis
-        // le PC qui l'héberge.
-        async void DonnerAdresse(string de, bool libre, bool relais)
+        // Serveur affiché sans adresse : l'admin lui en donne une. Le Worker prend le premier emplacement
+        // libre (ses deux ports) ; il garde son sous-domaine s'il en avait un, sinon c'est son identifiant.
+        async void DonnerAdresse()
         {
             var s = actuel;
-            if (!EstAdmin || s == null || s.Tunnel || adresseEnCours) return;
-            if (de == "") de = null;
-            if (relais) { de = null; libre = false; }
-            if (de != null) libre = false;
+            if (!EstAdmin || s == null || s.Joignable || adresseEnCours) return;
             adresseEnCours = true;
-            annulAdresse = new CancellationTokenSource();
-            var jetonAdresse = annulAdresse.Token;
-            Journal("[Appli] " + (relais ? "« " + s.Nom + " » reçoit son adresse…" : de != null ? "L'adresse de « " + de + " » passe à « " + s.Nom + " »…"
-                : libre ? "« " + s.Nom + " » reprend une adresse retirée…" : "Nouvelle adresse pour « " + s.Nom + " »…"));
+            Journal("[Appli] « " + s.Nom + " » reçoit son adresse…");
             string erreur = null;
-            bool annule = false;
             try
             {
-                if (apercu) await Task.Delay(de != null || libre || relais ? 1500 : 4000, jetonAdresse);
-                else await Task.Run(() => DonnerAdresseCloud(s, de, libre, relais, jetonAdresse));
+                if (apercu) await Task.Delay(1500);
+                else await Task.Run(() => DonnerAdresseCloud(s));
             }
-            catch (OperationCanceledException) { annule = true; }
             catch (AccesRefuseException) { erreur = "la clé d'admin de ce PC est refusée par le cloud"; }
             catch (Exception ex) { erreur = ex.Message; }
             adresseEnCours = false;
-            annulAdresse = null;
-            if (annule || erreur != null)
+            if (erreur != null)
             {
-                Journal("[Appli] Adresse de « " + s.Nom + " » " + (annule ? "pas changée (annulé)." : "pas changée : " + erreur));
-                PosterAdresse(new Dictionary<string, object> { { annule ? "annule" : "erreur", annule ? (object)true : erreur } });
+                Journal("[Appli] Adresse de « " + s.Nom + " » pas changée : " + erreur);
+                PosterAdresse(new Dictionary<string, object> { { "erreur", erreur } });
                 return;
             }
             Journal("[Appli] « " + s.Nom + " » a maintenant une adresse : elle marchera dès son prochain démarrage.");
-            if (de != null) Journal("[Appli] « " + de + " » n'a plus d'adresse : son monde reste dans le cloud, et on ne le rejoint plus que depuis le PC qui l'héberge.");
-            PosterAdresse(new Dictionary<string, object> { { "fini", true }, { "de", de } });
-            if (apercu) { ApercuAdresseDonnee(s.Id, de, libre, relais); return; }
+            PosterAdresse(new Dictionary<string, object> { { "fini", true } });
+            if (apercu) { s.Joignable = true; EnvoyerEtat(); return; }
             RafraichirServeur(s);
-            var donneur = de != null ? MesServeurs.Trouver(de) : null;
-            if (donneur != null) RafraichirServeur(donneur);
         }
 
-        void DonnerAdresseCloud(InfosServeur s, string de, bool libre, bool relais, CancellationToken jeton)
+        void DonnerAdresseCloud(InfosServeur s)
         {
             var r = Nuage.Appeler("GET", "/admin/serveurs", null, null, Admin.Cle, 15000, "");
             var enregistre = Json.Dico(Json.Dico(r.Donnees, "serveurs"), s.Id);
@@ -3082,89 +2584,10 @@ namespace SurvieGifi
             string dns = Json.Texte(enregistre, "dns");
             var corps = new Dictionary<string, object>
             {
-                { "id", s.Id }, { "dns", dns != null && Instance.Domaine != null && dns.EndsWith("." + Instance.Domaine) ? dns.Substring(0, dns.Length - Instance.Domaine.Length - 1) : s.Id }
+                { "id", s.Id }, { "relais", "libre" },
+                { "dns", dns != null && Instance.Domaine != null && dns.EndsWith("." + Instance.Domaine) ? dns.Substring(0, dns.Length - Instance.Domaine.Length - 1) : s.Id }
             };
-            string fichier = null;
-            if (relais) corps["relais"] = "libre";
-            else if (de != null) corps["prendreAdresseDe"] = de;
-            else if (libre) corps["adresseLibre"] = true;
-            else
-            {
-                // Nouvel agent : sa clé attend à part tant qu'elle n'est pas enregistrée (un nouvel
-                // essai la reprend au lieu d'en créer un autre sur le compte playit).
-                fichier = Path.Combine(Path.GetDirectoryName(ServeurLocal.Pour(s.Id).Playit), "playit-nouveau.toml");
-                var c = new Creation
-                {
-                    Id = s.Id, Annulation = jeton,
-                    Etape = (etape, texte, fait, total) => Ui(() => PosterAdresse(new Dictionary<string, object> { { "texte", texte } })),
-                    LienPlayit = url => Ui(() =>
-                    {
-                        OuvrirLien(url);
-                        PosterAdresse(new Dictionary<string, object> { { "lien", url } });
-                    })
-                };
-                corps["playit"] = c.ClePlayit(fichier);
-            }
-            jeton.ThrowIfCancellationRequested();
-            var reponse = Nuage.Appeler("POST", "/admin/serveur", corps, null, Admin.Cle, 30000, "");
-            Creation.Verifier(reponse);
-            if (fichier != null)
-            {
-                try { File.Delete(fichier); }
-                catch { }
-            }
-            // Un Worker d'avant les adresses retirées ignore adresseLibre et répond « ok » sans clé.
-            if (string.IsNullOrEmpty(Json.Texte(reponse.Donnees, relais ? "relais" : "playit")))
-                throw new Exception("le cloud n'a pas donné d'adresse (Worker pas à jour ? redéploie-le)");
-        }
-
-        // L'admin retire l'adresse du serveur affiché sans la donner à un autre, pour faire de la
-        // place : l'agent playit garde ses tunnels et attend dans le registre (adressesLibres) que
-        // la création d'un serveur ou « Lui donner une adresse » le reprenne. Le serveur garde son
-        // monde, son code et son sous-domaine ; sans adresse, on ne le rejoint que depuis le PC qui
-        // l'héberge. Personne ne doit l'héberger (le Worker le vérifie aussi).
-        async void RetirerAdresse()
-        {
-            var s = actuel;
-            if (!EstAdmin || s == null) return;
-            // La fenêtre attend une réponse : chaque refus en donne une.
-            string refus = !s.Tunnel ? "ce serveur n'a déjà plus d'adresse"
-                : adresseEnCours ? "une autre adresse est en train de changer, réessaie dans un instant"
-                : !apercu && Mode() != "libre" ? "le serveur doit être arrêté (personne ne doit l'héberger)" : null;
-            if (refus != null)
-            {
-                PosterAdresse(new Dictionary<string, object> { { "retrait", true }, { "erreur", refus } });
-                return;
-            }
-            adresseEnCours = true;
-            Journal("[Appli] Retrait de l'adresse de « " + s.Nom + " »…");
-            string erreur = null;
-            try
-            {
-                if (apercu) await Task.Delay(1200);
-                else await Task.Run(() => Creation.Verifier(Nuage.Appeler("POST", "/admin/liberer",
-                    new Dictionary<string, object> { { "id", s.Id } }, null, Admin.Cle, 30000, "")));
-            }
-            catch (AccesRefuseException) { erreur = "la clé d'admin de ce PC est refusée par le cloud"; }
-            catch (Exception ex) { erreur = ex.Message; }
-            adresseEnCours = false;
-            if (erreur != null)
-            {
-                Journal("[Appli] Adresse de « " + s.Nom + " » pas retirée : " + erreur);
-                PosterAdresse(new Dictionary<string, object> { { "retrait", true }, { "erreur", erreur } });
-                return;
-            }
-            Journal("[Appli] « " + s.Nom + " » n'a plus d'adresse : son monde, son code et son sous-domaine restent. " +
-                "L'adresse attend un autre serveur (création, ou « Lui donner une adresse »).");
-            PosterAdresse(new Dictionary<string, object> { { "retrait", true }, { "fini", true } });
-            if (apercu)
-            {
-                s.Tunnel = false;
-                apercuLibres.Add(new Dictionary<string, object> { { "de", s.Id }, { "nom", s.Nom } });
-                EnvoyerEtat();
-                return;
-            }
-            RafraichirServeur(s);
+            Creation.Verifier(Nuage.Appeler("POST", "/admin/serveur", corps, null, Admin.Cle, 30000, ""));
         }
 
         void PosterAdresse(Dictionary<string, object> m)
@@ -3173,8 +2596,7 @@ namespace SurvieGifi
             Poster(m);
         }
 
-        // Infos à jour d'un serveur de la liste (son adresse a changé) : la clé playit qu'il n'a
-        // plus est effacée de ce PC, celle qu'il vient d'avoir y est écrite.
+        // Infos à jour d'un serveur de la liste (son adresse a changé).
         async void RafraichirServeur(InfosServeur s)
         {
             if (s == actuel) { await RafraichirInfos(); return; }
@@ -3220,7 +2642,7 @@ namespace SurvieGifi
             }
         }
 
-        // Nom, adresses et clé playit à jour du serveur affiché.
+        // Nom et adresses à jour du serveur affiché.
         async Task<bool> RafraichirInfos()
         {
             var s = actuel;
@@ -3264,7 +2686,7 @@ namespace SurvieGifi
                         var r = await Task.Run(() => Nuage.Appeler("GET", "/etat", null, null, null, 15000, s.Code));
                         resume = Resume(r.Donnees);
                         RetenirEtat(s.Id, r.Donnees);
-                        if (!s.Sotf && !s.Palworld) { SignalerEnvies(s.Id, r.Donnees); SignalerDemandes(s.Id, r.Donnees); }
+                        if (!s.Sotf && !s.Palworld) SignalerDemandes(s.Id, r.Donnees);
                     }
                     catch (ServeurSupprimeException ex) { ServeurSupprime(s, ex.Nom); continue; }
                     catch (AccesRefuseException) { resume = new Dictionary<string, object> { { "erreur", "code" } }; }
@@ -3295,8 +2717,8 @@ namespace SurvieGifi
             finally { personnagesEnCours = false; }
         }
 
-        // Serveur supprimé par l'admin (son code répond « supprime ») : il sort de la liste de ce PC,
-        // avec sa clé playit. Ses fichiers restent (dossier, sauvegardes). Celui qui est affiché
+        // Serveur supprimé par l'admin (son code répond « supprime ») : il sort de la liste de ce PC.
+        // Ses fichiers restent (dossier, sauvegardes). Celui qui est affiché
         // seulement quand on peut en changer (sinon au prochain contact avec le cloud). Vrai si retiré.
         bool ServeurSupprime(InfosServeur s, string nom)
         {
@@ -3306,15 +2728,6 @@ namespace SurvieGifi
             MesServeurs.Liste.RemoveAll(x => x.Id == s.Id);
             etatsAutres.Remove(s.Id);
             derniersEtats.Remove(s.Id);
-            if (!apercu)
-            {
-                try
-                {
-                    string playit = ServeurLocal.Pour(s.Id).Playit;
-                    if (File.Exists(playit)) File.Delete(playit);
-                }
-                catch { }
-            }
             Journal("[Appli] « " + (nom ?? s.Nom) + " » a été supprimé par l'admin : il n'est plus dans la liste.");
             if (affiche)
             {
@@ -3331,7 +2744,7 @@ namespace SurvieGifi
                     erreurNuage = alerte = null;
                     codeRefuse = false;
                     joueurs.Clear();
-                    adresseJava = bedrockHote = bedrockPort = null;
+                    bedrockHote = bedrockPort = null;
                     pluginsEnRetard = null;
                     pluginsManifeste = null;
                     fiches = null;
@@ -3397,41 +2810,9 @@ namespace SurvieGifi
                 case "heberge": return Json.Texte(d, "pseudo") + " l'héberge : attends qu'il soit libre";
                 case "principal": return "Survie Lagon ne se supprime pas";
                 case "absent": return "il n'est déjà plus dans le cloud";
-                case "dns-manuel": return "son adresse est réglée à la main : retire-la d'abord (serveurs.ps1)";
                 case "synchro": return "son adresse n'a pas pu être retirée (" + Json.Texte(d, "detail") + ")";
                 default: return "refusé par le cloud (" + (Json.Texte(d, "erreur") ?? "?") + ")";
             }
-        }
-
-        // « Machin veut jouer » (route /relais/envie du Worker) : { pseudo, minutes } du plus récent au
-        // plus ancien, seulement quand personne n'héberge.
-        static List<object> Envies(Dictionary<string, object> d)
-        {
-            var liste = new List<object>();
-            if (d == null || Json.Dico(d, "hebergeur") != null) return liste;
-            long maintenant = Json.Nombre(d, "maintenant");
-            foreach (var e in Json.Dicos(d, "envies"))
-            {
-                string pseudo = Json.Texte(e, "pseudo");
-                if (string.IsNullOrEmpty(pseudo)) continue;
-                long minutes = Math.Max(0, (maintenant - Json.Nombre(e, "quand")) / 60000);
-                liste.Add(new Dictionary<string, object> { { "pseudo", pseudo }, { "minutes", minutes } });
-            }
-            return liste;
-        }
-
-        // Une envie de jouer qu'on n'avait pas encore vue : la fenêtre clignote dans la barre des tâches.
-        void SignalerEnvies(string id, Dictionary<string, object> d)
-        {
-            if (d == null || Json.Dico(d, "hebergeur") != null) return;
-            bool nouvelle = false;
-            foreach (var e in Json.Dicos(d, "envies"))
-                if (enviesVues.Add(id + "|" + (Json.Texte(e, "pseudo") ?? "").ToLowerInvariant() + "|" + Json.Nombre(e, "quand")))
-                {
-                    nouvelle = true;
-                    Journal("[Appli] " + Json.Texte(e, "pseudo") + " veut jouer sur " + NomServeur(id) + " : personne ne l'héberge.");
-                }
-            if (nouvelle) Clignoter();
         }
 
         string NomServeur(string id)
@@ -3445,11 +2826,7 @@ namespace SurvieGifi
             var h = Json.Dico(d, "hebergeur");
             var demande = Json.Dicos(Json.Dico(d, "acces"), "demandes").FirstOrDefault();
             string qui = demande != null ? Json.Texte(demande, "pseudo") : null;
-            if (h == null)
-            {
-                var envie = Envies(d).FirstOrDefault() as Dictionary<string, object>;
-                return new Dictionary<string, object> { { "hebergeur", null }, { "envie", envie != null ? envie["pseudo"] : null }, { "demande", qui } };
-            }
+            if (h == null) return new Dictionary<string, object> { { "hebergeur", null }, { "demande", qui } };
             var p = Json.Dico(h, "passage");
             return new Dictionary<string, object>
             {
@@ -3524,10 +2901,9 @@ namespace SurvieGifi
         }
 
         // Toutes les 5 minutes, l'appli se signale pour chaque serveur de la liste (sauf Sons of the
-        // Forest). Minecraft : par le relais aussi, et un pseudo qui se connecte depuis la même connexion
-        // internet entre sans demande. Le site reconnaît cette connexion (repères sans code, menu
-        // « Mes serveurs ») ; Palworld s'arrête au jeton, qui suffit pour ça.
-        async void SignalerAuRelais()
+        // Forest) : un pseudo qui se connecte depuis la même connexion internet entre toujours, et le site
+        // la reconnaît (repères sans code, menu « Mes serveurs »).
+        async void SignalerConnexion()
         {
             if (accesEnCours || apercu) return;
             accesEnCours = true;
@@ -3539,30 +2915,24 @@ namespace SurvieGifi
                     try
                     {
                         string pseudo = moi.Pseudo;
-                        var r = await Task.Run(() => Nuage.Appeler("POST", "/acces/jeton", new Dictionary<string, object> { { "pseudo", pseudo } }, null, null, 15000, s.Code));
-                        // Sans VPS : une fois de plus en IPv4, l'adresse d'où ce joueur arrivera chez l'hôte.
-                        if (s.SansVps) await Task.Run(() => Nuage.AppelerPar(System.Net.Sockets.AddressFamily.InterNetwork, "POST", "/acces/jeton", new Dictionary<string, object> { { "pseudo", pseudo } }, 15000, s.Code));
-                        if (s.Palworld || s.SansVps) continue;
-                        string jetonIci = Json.Texte(r.Donnees, "jeton"), hote = Json.Texte(r.Donnees, "hote");
-                        int port = (int)Json.Nombre(r.Donnees, "port");
-                        if (r.Code != 200 || string.IsNullOrEmpty(jetonIci) || string.IsNullOrEmpty(hote) || port <= 0) continue;
-                        await Task.Run(() => Nuage.SignalerParRelais(hote, port, jetonIci));
+                        await Task.Run(() => Nuage.Appeler("POST", "/acces/jeton", new Dictionary<string, object> { { "pseudo", pseudo } }, null, null, 15000, s.Code));
+                        // Une fois de plus en IPv4, l'adresse d'où ce joueur arrivera chez l'hôte.
+                        await Task.Run(() => Nuage.AppelerPar(System.Net.Sockets.AddressFamily.InterNetwork, "POST", "/acces/jeton", new Dictionary<string, object> { { "pseudo", pseudo } }, 15000, s.Code));
                     }
-                    catch { }   // ancien Worker, relais injoignable : on réessaiera
+                    catch { }   // cloud injoignable : on réessaiera
                 }
             }
             finally { accesEnCours = false; }
         }
 
-        // Un joueur Bedrock (Floodgate : pseudo précédé d'un point) ne passe pas par l'aiguilleur du
-        // relais, ni un joueur Java d'un serveur sans relais : l'appli qui héberge le compare à la
-        // liste. Absent, il y est noté tout seul (plus de demande à accepter depuis le 21/12/2026) ;
-        // refusé ou banni, il est expulsé.
+        // Un joueur Bedrock (Floodgate : pseudo précédé d'un point) ne passe pas par la garde du plugin, ni un
+        // joueur Java d'un serveur sans adresse : l'appli qui héberge le compare à la liste. Absent, il y est
+        // noté tout seul (plus de demande à accepter depuis le 21/12/2026) ; refusé ou banni, il est expulsé.
         async void VerifierEntree(string nom)
         {
             var s = actuel;
             if (s == null || s.Sotf || s.Palworld || string.IsNullOrEmpty(nom) || apercu) return;
-            if (!nom.StartsWith(".") && s.SurRelais) return;   // Java par le relais : déjà vérifié
+            if (!nom.StartsWith(".") && s.Joignable) return;   // Java : déjà vérifié par le plugin
             if (string.Equals(nom, moi.Pseudo, StringComparison.OrdinalIgnoreCase)) return;
             Dictionary<string, object> acces;
             try { acces = Json.Dico((await Task.Run(() => Nuage.Appeler("GET", "/etat", null, null, null, 15000, s.Code))).Donnees, "acces"); }
@@ -3604,7 +2974,7 @@ namespace SurvieGifi
             historique.Add(ligne);
             if (historique.Count > MaxHistorique) historique.RemoveRange(0, historique.Count - MaxHistorique);
             aEnvoyer.Add(ligne);
-            if (!apercu && (ligne.StartsWith("[Appli]") || ligne.StartsWith("[playit]") || ligne.StartsWith("> ")))
+            if (!apercu && (ligne.StartsWith("[Appli]") || ligne.StartsWith("> ")))
                 Program.JournalFichier(ligne);
         }
 
@@ -3637,16 +3007,13 @@ namespace SurvieGifi
             }
         }
 
-        void InfoPlayit(string etatTunnel, string message)
+        // etat : connexion, ok, erreur ou desactive (adresse du serveur, vue de l'hôte).
+        void InfoAdresse(string nouvelEtat, string message)
         {
             Ui(() =>
             {
-                if (etatTunnel != null) playitEtat = etatTunnel;
-                // Une erreur de l'adresse (antivirus, exe manquant…) reste affichée à l'hôte jusqu'au
-                // prochain état de l'adresse : la ligne de détail ne se voit plus pendant l'hébergement.
-                if (etatTunnel != null) erreurAdresse = etatTunnel == "erreur" ? message : null;
-                if (etatTunnel != null) erreurAntivirus = etatTunnel == "erreur" && message.Contains(ConseilAntivirus);
-                Journal("[playit] " + message);
+                adresseEtat = nouvelEtat;
+                Journal("[Appli] " + message);
                 if (etat == Etat.Demarrage || etat == Etat.EnLigne) detail = message;
                 EnvoyerEtat();
             });
@@ -3771,29 +3138,26 @@ namespace SurvieGifi
         }
 
         // Données d'exemple pour vérifier l'interface sans lancer le serveur.
-        // --apercu-vide : écran du premier lancement (aucun code) ; --apercu-arrete : serveur arrêté,
-        // avec des joueurs qui ont essayé de le rejoindre (« Machin veut jouer »).
+        // --apercu-vide : écran du premier lancement (aucun code) ; --apercu-arrete : serveur arrêté.
         void RemplirApercu()
         {
             var args = Environment.GetCommandLineArgs();
             if (args.Contains("--apercu-vide")) { EnvoyerEtat(); return; }
             var lagon = new InfosServeur
             {
-                Id = "principal", Nom = "Survie Lagon", Tunnel = true,
+                Id = "principal", Nom = "Survie Lagon", Joignable = true,
                 Adresses = new Dictionary<string, object>
                 {
-                    { "java", "minecraft.exemple.fr" }, { "bedrock", "exemple.wdn.gg" }, { "portBedrock", "443" }, { "nethernet", true },
-                    { "playitJava", "exemple-java.tun.ply.gg:65397" }, { "playitBedrock", "exemple-bedrock.tun.ply.gg" }
+                    { "java", "minecraft.exemple.fr" }, { "bedrock", "minecraft.exemple.fr" }, { "portBedrock", "19201" }
                 }
             };
             MesServeurs.Liste.Add(lagon);
             MesServeurs.Liste.Add(new InfosServeur
             {
-                Id = "creatif", Nom = "Créatif", Tunnel = true,
+                Id = "creatif", Nom = "Créatif", Joignable = true,
                 Adresses = new Dictionary<string, object>
                 {
-                    { "java", "creatif.exemple.fr" }, { "playitJava", "exemple-chose.joinmc.link" },
-                    { "bedrock", "creatif.wdn.gg" }, { "portBedrock", "443" }, { "nethernet", true }
+                    { "java", "creatif.exemple.fr" }, { "bedrock", "creatif.wdn.gg" }, { "portBedrock", "443" }, { "nethernet", true }
                 }
             });
             MesServeurs.Liste.Add(new InfosServeur { Id = "test", Nom = "Test" });
@@ -3827,7 +3191,7 @@ namespace SurvieGifi
             if (args.Contains("--apercu-sans-adresse") || options.Serveur != null)
             {
                 // Un serveur arrêté : Test, sans adresse (« Lui donner une adresse » de l'admin), ou
-                // celui de --serveur= (creatif : « Retirer l'adresse »).
+                // celui de --serveur=.
                 actuel = (options.Serveur != null ? MesServeurs.Trouver(options.Serveur) : null) ?? MesServeurs.Trouver("test");
                 Text = Chemins.NomAppli + " – " + actuel.Nom;
                 detail = DetailRepos;
@@ -3841,12 +3205,7 @@ namespace SurvieGifi
             pluginsEnRetard = new List<string> { "Geyser 2.12.0 (build 1265)", "ViaVersion 5.12.1", "ViaBackwards 5.12.1" };
             if (args.Contains("--apercu-arrete"))
             {
-                // Deux joueurs ont essayé de rejoindre Survie Lagon éteint, un autre le serveur Test.
-                long t = Epoque();
-                Func<string, long, Dictionary<string, object>> envie = (pseudo, minutes) =>
-                    new Dictionary<string, object> { { "pseudo", pseudo }, { "quand", t - minutes * 60000 } };
-                distant = new Dictionary<string, object> { { "generation", 1L }, { "maintenant", t }, { "envies", new object[] { envie("Tom", 3), envie("lucas889", 7) } } };
-                etatsAutres["test"] = Resume(new Dictionary<string, object> { { "maintenant", t }, { "envies", new object[] { envie("Alex", 1) } } });
+                distant = new Dictionary<string, object> { { "generation", 1L }, { "maintenant", Epoque() } };
                 Journal("[Appli] Prêt. Clique sur Démarrer pour lancer le serveur.");
                 EnvoyerEtat();
                 return;
@@ -3867,18 +3226,15 @@ namespace SurvieGifi
                     { "refuses", new object[] { new Dictionary<string, object> { { "pseudo", "xX_Raider_Xx" }, { "par", "Kenzo92" }, { "quand", t - 86400000 } } } },
                 };
             }
-            adresseJava = "exemple-java.tun.ply.gg:65397";
-            bedrockHote = "exemple.wdn.gg";
-            bedrockPort = "443";
             consolesInstallees = true;
             consoleCompte = "Survie Lagon";
             joueurs.Add("Kenzo92");
             joueurs.Add(".lucas889");
-            playitEtat = "ok";
+            adresseEtat = "ok";
             debutEnLigne = Epoque() - (72 * 60 + 14) * 1000L;
-            Journal("[playit] Tunnel playit.gg prêt.");
+            Journal("[Appli] Adresse prête : tes potes peuvent se connecter.");
             Journal("> say salut tout le monde");
-            ChangerEtat(Etat.EnLigne, "Tunnel playit.gg prêt : tes potes peuvent se connecter.");
+            ChangerEtat(Etat.EnLigne, "Adresse prête : tes potes peuvent se connecter.");
             ongletJoueurs();
         }
 
@@ -3890,7 +3246,7 @@ namespace SurvieGifi
             var t = DateTime.Now;
             if (migration && t >= prochaineMigration) MigrerConnexion();
             if (MesServeurs.Liste.Count > (actuel == null ? 0 : 1) && t >= prochainsAutres) SonderAutres();
-            if (t >= prochainSignalAcces) SignalerAuRelais();
+            if (t >= prochainSignalAcces) SignalerConnexion();
             if (moi.Phrase != null && !CompteEnCours && (t >= prochainCompte || SignatureCodes() != codesCompte)) SynchroCompte();
             if (actuel == null)
             {
@@ -3984,7 +3340,6 @@ namespace SurvieGifi
                 if (s != actuel) return;   // on a changé de serveur pendant l'appel
                 NuageOk();
                 if (jeton == null) MajDistant(r.Donnees);
-                if (!s.Sotf) SignalerEnvies(s.Id, r.Donnees);
                 if (premierSondage)
                 {
                     premierSondage = false;
@@ -4115,9 +3470,6 @@ namespace SurvieGifi
             // Diagnostic de l'adresse : les autres PC et la page du serveur disent pourquoi c'est injoignable.
             if (souciAdresse != null)
                 corps["souci"] = new Dictionary<string, object> { { "code", souciAdresse.Code }, { "texte", DiagnosticAdresse.PourLesAutres[souciAdresse.Code] } };
-            // Exe de l'adresse retiré ou refusé par l'antivirus : personne n'entre non plus (tuile « Bloqué »).
-            else if (erreurAntivirus && etat == Etat.EnLigne && directEtat != "actif")
-                corps["souci"] = new Dictionary<string, object> { { "code", "exe" }, { "texte", DiagnosticAdresse.PourLesAutres["exe"] } };
             try
             {
                 var r = await Task.Run(() => Nuage.Appeler("POST", "/signal", corps, null, null, 15000));
@@ -4272,11 +3624,11 @@ namespace SurvieGifi
             if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); return; }
             if (!MajAppli.Installee())
             {
-                ChangerEtat(Etat.Arrete, "L'appli n'a pas fini de s'installer (Java, tunnel) : attends la fin de la mise à jour.");
+                ChangerEtat(Etat.Arrete, "L'appli n'a pas fini de s'installer (Java) : attends la fin de la mise à jour.");
                 prochaineMaj = DateTime.Now;
                 return;
             }
-            // Sans VPS : la box d'abord, avant de réserver le serveur et de récupérer le monde.
+            // La box d'abord, avant de réserver le serveur et de récupérer le monde.
             if (BoxAVerifier()) { VerifierBox(() => { malgreCoupure = malgre; Demarrer(); }); return; }
             relais = false;
             passage = transfert = passageExpire = false;
@@ -4302,11 +3654,11 @@ namespace SurvieGifi
                 if (EstPalworld)
                 {
                     if (!await InstallerPalworld() || VerrouLache() || await DemarrageAbandonne()) return;
-                    // Connexion directe : port de la box vérifié avant le lancement (le port du jeu doit
-                    // être libre pour recevoir la sonde du relais).
-                    await PreparerDirectPalworld();
-                    if (VerrouLache() || await DemarrageAbandonne()) { FermerDirect(); return; }
-                    NoterDuree("mise à jour et port");
+                    directEtat = "";
+                    directRaison = null;
+                    directPrevu = AvecAdresse && await Task.Run(() => ConnexionDirecte.ParefeuOuvert(Palworld.Exe, 17));
+                    if (VerrouLache() || await DemarrageAbandonne()) return;
+                    NoterDuree("mise à jour");
                     demarrageEnCours = false;
                     LancerPalworld();
                     return;
@@ -4322,7 +3674,7 @@ namespace SurvieGifi
                 demarrageEnCours = demarrageAnnule = false;
                 if (annulDemarrage == annulation) annulDemarrage = null;
                 annulation.Dispose();
-                if (serveur == null && SansVps) FermerDirect();   // pas lancé : le port essayé se referme
+                if (serveur == null) FermerDirect();   // pas lancé : le port essayé se referme
             }
         }
 
@@ -4408,7 +3760,7 @@ namespace SurvieGifi
             return true;
         }
 
-        // Réserve le serveur pour ce PC, clé playit et adresses relues avant (l'admin a pu les
+        // Réserve le serveur pour ce PC, adresses relues avant (l'admin a pu les
         // changer). Renvoie la génération du monde dans le cloud, ou -1.
         // « heberger » : réservation pour héberger (pas les plugins, réglages ou retour à une sauvegarde) :
         // si l'hébergeur d'avant a été coupé, la page fait confirmer ; « malgre » : c'est confirmé.
@@ -4423,9 +3775,6 @@ namespace SurvieGifi
                 return -1;
             }
             long generation = await Prendre("Réservation du serveur…", heberger, malgre);
-            // Relue une fois la place prise : l'admin a pu retirer l'adresse juste avant
-            // (/admin/liberer revérifie après coup que personne n'a pris la place).
-            if (generation >= 0) await RafraichirInfos();
             return generation;
         }
 
@@ -5490,37 +4839,26 @@ namespace SurvieGifi
             port = LirePropriete("server-port", 25005);
             maxJoueurs = LirePropriete("max-players", 20);
             joueurs.Clear();
-            adresseJava = bedrockHote = bedrockPort = null;
-            annonceBedrock = options.TestAnnonce;
-            annonceRelais = null;
+            bedrockHote = bedrockPort = null;
+            annonceBedrock = null;
             portBedrock = 0;
             bedrockReseau = false;
-            if (Creation.NetherNet && !options.SansPlayit && actuel != null && actuel.SurRelais && File.Exists(Ici.Relais))
+            if (Creation.NetherNet && AvecAdresse)
             {
-                string hoteRelais = null;
-                try
-                {
-                    var rel = Json.Lire(Ici.Relais);
-                    portBedrock = (int)Json.Nombre(rel, "bedrock");
-                    hoteRelais = Json.Texte(rel, "hote");
-                }
-                catch { }
-                IPAddress ipRelais;
-                if (portBedrock < 1024 || portBedrock > 65535 || !SansVps && !IPAddress.TryParse(hoteRelais ?? "", out ipRelais)) portBedrock = 0;
-                else if (SansVps) { if (options.TestAnnonce == null && boxIp != null) annonceBedrock = boxIp + ":" + portBedrock; }
-                // Le relais dès le lancement : Geyser n'est rechargé que si la box passe devant.
-                else if (options.TestAnnonce == null) annonceBedrock = annonceRelais = hoteRelais + ":" + portBedrock;
+                portBedrock = PortEmplacement("bedrock");
+                if (portBedrock < 1024 || portBedrock > 65535) portBedrock = 0;
+                else if (boxIp != null) annonceBedrock = boxIp + ":" + portBedrock;
                 // Geyser n'écoute le réseau de la box que si Windows laisse entrer Java (sinon sa fenêtre à
                 // chaque lancement) : TCP pour la signalisation, UDP pour le jeu.
-                bedrockReseau = portBedrock > 0 && DirectVoulu
+                bedrockReseau = portBedrock > 0
                     && ConnexionDirecte.ParefeuOuvert(Chemins.Java, 6) && ConnexionDirecte.ParefeuOuvert(Chemins.Java, 17);
             }
             lancement++;
             nxsOccupe = Creation.NetherNet;
             nxsDepuis = DateTime.Now;
             annonceEnAttente = nxsRessaye = nxsEchec = annonceDonnee = false;
-            playitEtat = "";
-            erreurAdresse = null;
+            adresseEtat = "";
+            souciAdresse = null;
             aEteEnLigne = false;
             debutEnLigne = 0;
             activite = false;
@@ -5550,50 +4888,36 @@ namespace SurvieGifi
             jvmLance = jvm;
             directEtat = "";
             directRaison = null;
-            if (!SansVps) directOuverture = null;   // sinon, le port ouvert par l'essai de la box
-            directPrevu = false;
-            if (!options.SansPlayit && actuel != null && actuel.SurRelais && File.Exists(Ici.Relais))
+            directPrevu = gardeDirect = false;
+            if (AvecAdresse)
             {
-                if (!DirectVoulu) { directEtat = "relais"; directRaison = "coupee"; }
-                else if (!(bool)(parefeuJava = ConnexionDirecte.ParefeuPret(false))) { directEtat = "parefeu"; directRaison = "parefeu"; }
+                if (!ConnexionDirecte.ParefeuOuvert(Chemins.Java, 6)) { parefeuJava = false; directEtat = directRaison = "parefeu"; }
                 else
                 {
                     // La garde à l'entrée vient du plugin Cloudex : posé même sur un serveur sans autres
                     // plugins (serveur d'essai). Sans lui, Paper reste sur 127.0.0.1.
-                    try { if (PluginCloudex.Installer(Ici.Dossier, true)) Journal("[Appli] Plugin Cloudex mis dans le serveur (garde de la connexion directe)."); }
+                    try { if (PluginCloudex.Installer(Ici.Dossier, true)) Journal("[Appli] Plugin Cloudex mis dans le serveur (garde à l'entrée)."); }
                     catch (Exception ex) { Journal("[Appli] Plugin Cloudex pas installé : " + ex.Message); }
                     if (File.Exists(Path.Combine(Ici.Dossier, PluginCloudex.Fichier))) directPrevu = true;
-                    else { directEtat = "relais"; directRaison = "garde"; }
-                    // Le plugin bascule vers le direct les joueurs arrivés par le relais (transfert de
-                    // Minecraft) : Paper doit accepter les connexions transférées.
-                    if (directPrevu)
-                        try
-                        {
-                            string chemin = Path.Combine(Ici.Dossier, "server.properties");
-                            byte[] proprietes = File.Exists(chemin) ? File.ReadAllBytes(chemin) : new byte[0];
-                            if (Propriete(proprietes, "accepts-transfers") != "true") EcrirePartage(chemin, AvecPropriete(proprietes, "accepts-transfers", "true"));
-                        }
-                        catch (Exception ex) { Journal("[Appli] Transferts de joueurs pas autorisés dans Paper : " + ex.Message); }
+                    else { directEtat = "bloque"; directRaison = "garde"; }
+                }
+                // Pas d'entrée cette fois : l'adresse d'un lancement d'avant sous le même verrou est rangée.
+                if (!directPrevu && jeton != null)
+                {
+                    string jd = jeton;
+                    Task.Run(() => { try { Nuage.Appeler("POST", "/direct", new Dictionary<string, object> { { "jeton", jd }, { "fin", true } }); } catch { } });
                 }
             }
             if (directEtape != null)
             {
                 if (directPrevu) { directEtape = "demarrage"; directEtat = "essai"; }
-                else if (directEtat == "") { directEtat = "relais"; directRaison = "erreur"; }
-            }
-            gardeDirect = directLance = false;
-            // Pas de direct cette fois : celui d'un lancement d'avant sous le même verrou est défait.
-            if (!directPrevu && jeton != null && actuel != null && actuel.SurRelais)
-            {
-                string jd = jeton;
-                Task.Run(() => { try { Nuage.Appeler("POST", "/direct", new Dictionary<string, object> { { "jeton", jd }, { "fin", true } }); } catch { } });
+                else directEtape = null;
             }
             var infos = new ProcessStartInfo(Chemins.Java,
                 jvm + " -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 " +
                 Consoles.ArgumentsJava(Ici.Dossier, port, portBedrock) +
                 "-Dterminal.jline=false -Dterminal.ansi=false " + (demarrageRapide != null ? demarrageRapide.Arguments : "-jar server.jar") + " --nogui" +
-                // Connexion directe : Paper écoute aussi sur le réseau de la box (le plugin Cloudex y fait
-                // la garde à l'entrée du relais) ; sinon seulement sur 127.0.0.1 (server.properties).
+                // Paper écoute aussi sur le réseau de la box (le plugin Cloudex garde l'entrée) ; sinon seulement sur 127.0.0.1 (server.properties).
                 (directPrevu ? " --host 0.0.0.0" : ""))
             {
                 WorkingDirectory = Ici.Dossier,
@@ -5634,23 +4958,9 @@ namespace SurvieGifi
             p.BeginErrorReadLine();
             EmpecherVeille(true);
 
-            if (options.SansPlayit) return;
-            if (!actuel.Tunnel)
-            {
-                InfoPlayit("desactive", "Ce serveur n'a pas de tunnel playit : on ne peut s'y connecter que depuis ce PC (localhost:" + port + ").");
-                return;
-            }
-            if (SansVps) { PreparerAdresseSeule(); return; }
-            annulPlayit = new CancellationTokenSource();
-            var jetonPlayit = annulPlayit.Token;
-            string secret = Ici.Playit, relais = Ici.Relais, nom = actuel.Nom, code = actuel.Code;
-            // Un serveur sur le relais (VPS) n'utilise pas playit, même s'il a encore sa clé.
-            relancerAdresse = () =>
-            {
-                if (File.Exists(relais)) Task.Run(() => DemarrerRelais(relais, code, jetonPlayit));
-                else Task.Run(() => DemarrerPlayit(secret, nom, code, jetonPlayit));
-            };
-            relancerAdresse();
+            if (options.SansAdresse) return;
+            if (AvecAdresse) PreparerAdresse();
+            else InfoAdresse("desactive", "Ce serveur n'a pas d'adresse : on ne peut s'y connecter que depuis ce PC (localhost:" + port + ").");
         }
 
         void LigneServeur(string ligne)
@@ -5682,9 +4992,6 @@ namespace SurvieGifi
             }
             Journal(ligne);
             TraiterLigneConsoles(corps);
-            bool tunnel = actuel != null && actuel.Tunnel && !options.SansPlayit || options.TestAnnonce != null;
-            if (ligne.Contains("is a loopback address which only accepts connections") && tunnel)
-                Journal("[Appli] Avertissement sans objet ici : le tunnel playit relaie les joueurs Bedrock jusqu'à 127.0.0.1.");
             // Fin d'une inscription chez Warden, réussie ou non (au lancement ou après un rechargement).
             var w = AdresseWarden.Match(corps);
             bool nxsFini = Creation.NetherNet && (w.Success
@@ -5693,20 +5000,14 @@ namespace SurvieGifi
             {
                 nxsOccupe = false;
                 nxsEchec = !w.Success;
-                if (nxsEchec && !tunnel)
-                    Journal("[Appli] Sans tunnel playit, pas de NetherNet : les joueurs Bedrock ne peuvent pas entrer sur ce serveur.");
+                if (nxsEchec && !AvecAdresse)
+                    Journal("[Appli] Sans adresse, pas de NetherNet : les joueurs Bedrock ne peuvent pas entrer sur ce serveur.");
                 else if (nxsEchec && !annonceDonnee)
-                    Journal("[Appli] NetherNet pas démarré pour l'instant : au premier lancement, Geyser attend l'adresse du tunnel playit, puis l'appli le recharge.");
+                    Journal("[Appli] NetherNet pas démarré pour l'instant : Geyser attend l'adresse de la box, puis l'appli le recharge.");
                 else if (nxsEchec)
                     Journal("[Appli] Geyser n'a pas pu s'inscrire chez Warden : les joueurs Bedrock ne peuvent pas entrer pour l'instant (les joueurs Java, si).");
             }
-            if (corps.Contains("Garde de la connexion directe active."))
-            {
-                gardeDirect = true;
-                // La garde est en place : le port de la box s'ouvre pendant la fin du démarrage. Pas avec la
-                // fenêtre d'étapes (premier lancement), qui suit l'ordre, ni sans VPS (port déjà ouvert avant d'héberger).
-                if (directPrevu && !SansVps && etat == Etat.Demarrage && !directLance && directEtape == null) { directLance = true; EssayerDirect(); }
-            }
+            if (corps.Contains("Garde de la connexion directe active.")) gardeDirect = true;
             // Port Bedrock à lui : l'adresse Warden ne sert plus qu'à qui l'a gardée, on ne la montre plus.
             if (w.Success && portBedrock == 0) NoterAdresseWarden(w.Groups[1].Value.ToLowerInvariant(), w.Groups[2].Success ? w.Groups[2].Value : "443");
             if (nxsFini) AppliquerAnnonce();
@@ -5716,13 +5017,10 @@ namespace SurvieGifi
                 aEteEnLigne = true;
                 DireDurees("Paper");
                 prochaineSynchro = DateTime.Now.Add(IntervalleEnvois());
-                ChangerEtat(Etat.EnLigne, options.SansPlayit ? "Serveur prêt (sans tunnel playit : test)."
-                    : playitEtat == "ok" ? detail : "Serveur prêt. Connexion du tunnel playit.gg…");
+                ChangerEtat(Etat.EnLigne, options.SansAdresse ? "Serveur prêt (sans adresse : test)." : AvecAdresse ? "Serveur prêt. Ouverture de l'adresse…" : detail);
                 AppliquerAnnonce();
                 // Sans la garde du plugin (ancien plugin gardé, pas de code), le serveur ne s'ouvre pas à Internet.
-                if (SansVps) OuvrirAuxJoueurs(directPrevu && gardeDirect);
-                else if (directPrevu && gardeDirect) { if (!directLance) EssayerDirect(); SurveillerDirect(serveur); }
-                else if (directPrevu) { directEtat = "relais"; directRaison = "garde"; Journal("[Appli] Pas de connexion directe : le plugin Cloudex n'a pas mis sa garde à l'entrée."); }
+                if (AvecAdresse) OuvrirAuxJoueurs(directPrevu && gardeDirect);
                 if (options.AutoArret > 0) PlusTard(options.AutoArret, () => { if (etat == Etat.EnLigne) { var t = Arreter(null); } });
                 if (options.AutoPasser > 0) PlusTard(options.AutoPasser, LancerPassage);
                 if (options.TestPerte > 0) PlusTard(options.TestPerte, () =>
@@ -5756,8 +5054,8 @@ namespace SurvieGifi
                 string nom = m.Groups[1].Value;
                 change = joueurs.Remove(nom) || change;
                 // L'hébergeur a quitté la partie : s'il n'est pas revenu au bout de quelques minutes,
-                // on lui demande ce qu'il veut faire du serveur. Se déconnecter puis revenir (ou un
-                // transfert vers la connexion directe) ne lui change pas sa fenêtre.
+                // on lui demande ce qu'il veut faire du serveur. Se déconnecter puis revenir ne
+                // lui change pas sa fenêtre.
                 if (etat == Etat.EnLigne && !passage && !string.IsNullOrEmpty(moi.Pseudo)
                     && string.Equals(nom, moi.Pseudo, StringComparison.OrdinalIgnoreCase))
                 {
@@ -5777,10 +5075,9 @@ namespace SurvieGifi
                 Journal("[Appli] Le port " + port + " est déjà utilisé : un autre serveur tourne peut-être déjà sur ce PC.");
         }
 
-        // Geyser annonce à Warden l'« ip:port » du tunnel UDP. Il réécrit sa config en se chargeant :
-        // on la règle donc une fois le serveur prêt (et le tunnel connu), puis on recharge Geyser,
-        // qui se réinscrit avec la bonne adresse. Rien à faire si elle n'a pas changé depuis la
-        // dernière fois (même tunnel quel que soit le PC).
+        // Geyser annonce l'« ip:port » de la box où jouer en UDP. Il réécrit sa config en se chargeant : on la
+        // règle donc une fois le serveur prêt (et l'adresse connue), puis on recharge Geyser. Rien à faire si
+        // elle n'a pas changé depuis la dernière fois.
         void AppliquerAnnonce()
         {
             if (!Creation.NetherNet || annonceBedrock == null || etat != Etat.EnLigne || serveur == null || serveur.HasExited) return;
@@ -5797,11 +5094,11 @@ namespace SurvieGifi
             }
             bool modifie;
             try { modifie = Creation.ReglerGeyser(Ici.Dossier, annonceBedrock, portBedrock, bedrockReseau); }
-            catch (Exception ex) { Journal("[Appli] Adresse du tunnel Bedrock pas donnée à Geyser : " + ex.Message); return; }
+            catch (Exception ex) { Journal("[Appli] Adresse Bedrock pas donnée à Geyser : " + ex.Message); return; }
             annonceDonnee = true;
             if (modifie)
             {
-                Journal("[Appli] Adresse du tunnel Bedrock (" + annonceBedrock + ") donnée à Geyser : rechargement de Geyser.");
+                Journal("[Appli] Adresse Bedrock (" + annonceBedrock + ") donnée à Geyser : rechargement de Geyser.");
                 RechargerGeyser();
             }
             else if (nxsEchec && !nxsRessaye)
@@ -5815,17 +5112,13 @@ namespace SurvieGifi
             }
         }
 
-        // Adresses où les joueurs Bedrock jouent en UDP (port à lui) : la box d'abord quand le Worker
-        // l'a jointe (connexion directe), puis le relais, en secours. Geyser rechargé si elles changent.
+        // Adresse où les joueurs Bedrock jouent en UDP, une fois jointe par le Worker. Geyser rechargé si elle change.
         void MajAnnonceBedrock()
         {
-            if (portBedrock == 0) return;
-            var l = new List<string>();
             var d = directBedrock;
-            if (d != null && directBedrockVerifie) l.Add(d[1].IpExterne + ":" + d[1].Externe);
-            if (annonceRelais != null) l.Add(annonceRelais);
-            string a = l.Count > 0 ? string.Join(",", l) : null;
-            if (a == null || a == annonceBedrock) return;
+            if (portBedrock == 0 || d == null || !directBedrockVerifie) return;
+            string a = d[1].IpExterne + ":" + d[1].Externe;
+            if (a == annonceBedrock) return;
             annonceBedrock = a;
             AppliquerAnnonce();
         }
@@ -5916,7 +5209,7 @@ namespace SurvieGifi
 
         // ---------------------------------------------------------------- Palworld
 
-        // Adresse à taper en jeu : <sous-domaine>.<domaine>:<port UDP du relais>, notée par le
+        // Adresse à taper en jeu : <sous-domaine>.<domaine>:<port UDP du serveur>, notée par le
         // Worker (/dns) ; null tant qu'il ne l'a pas encore écrite.
         string AdressePalworld()
         {
@@ -5959,10 +5252,10 @@ namespace SurvieGifi
             maxJoueurs = 32;
             joueurs.Clear();
             joueursPalworld = new List<Dictionary<string, object>>();
-            adresseJava = bedrockHote = bedrockPort = null;
+            bedrockHote = bedrockPort = null;
             lancement++;
-            playitEtat = "";
-            erreurAdresse = null;
+            adresseEtat = "";
+            souciAdresse = null;
             aEteEnLigne = false;
             debutEnLigne = 0;
             activite = false;
@@ -5972,20 +5265,10 @@ namespace SurvieGifi
             Journal("[Appli] Démarrage du serveur dédié Palworld…");
             ChangerEtat(Etat.Demarrage, "Lancement du serveur…");
 
-            // Le relais : son IP et son port UDP sont l'adresse que le serveur annonce à la liste des
-            // serveurs communautaires (la PS5 n'entre que par là).
-            string relais = Ici.Relais, ipPublique = "";
-            int portPublic = Palworld.PortJeu;
-            try
-            {
-                if (File.Exists(relais))
-                {
-                    var r = Json.Lire(relais);
-                    ipPublique = (SansVps ? boxIp : Json.Texte(r, "hote")) ?? "";
-                    if (Json.Nombre(r, "bedrock") > 0) portPublic = (int)Json.Nombre(r, "bedrock");
-                }
-            }
-            catch { }
+            // L'IP de la box et le port UDP du serveur sont l'adresse qu'il annonce à la liste des serveurs
+            // communautaires (la PS5 n'entre que par là).
+            string ipPublique = AvecAdresse ? boxIp ?? "" : "";
+            int portPublic = AvecAdresse && PortEmplacement("bedrock") > 0 ? PortEmplacement("bedrock") : Palworld.PortJeu;
             string motAdmin = Palworld.NouveauMotDePasse();
             int portApi;
             Process p;
@@ -6024,18 +5307,9 @@ namespace SurvieGifi
             palworldDepuis = DateTime.Now;
             prochainPalworld = DateTime.Now.AddSeconds(2);
 
-            if (options.SansPlayit) return;
-            if (!File.Exists(relais))
-            {
-                InfoPlayit("desactive", "Ce monde n'a pas encore d'adresse : on ne peut le rejoindre que depuis ce PC (127.0.0.1:" + Palworld.PortJeu + ").");
-                return;
-            }
-            annulPlayit = new CancellationTokenSource();
-            var jetonPlayit = annulPlayit.Token;
-            string code = actuel.Code;
-            if (SansVps) { PreparerAdresseSeule(); return; }
-            relancerAdresse = () => Task.Run(() => DemarrerRelais(relais, code, jetonPlayit, true));
-            relancerAdresse();
+            if (options.SansAdresse) return;
+            if (AvecAdresse) PreparerAdresse();
+            else InfoAdresse("desactive", "Ce monde n'a pas encore d'adresse : on ne peut le rejoindre que depuis ce PC (127.0.0.1:" + Palworld.PortJeu + ").");
         }
 
         // Toutes les 2 s au démarrage (prêt quand /info répond), puis toutes les 10 s : les joueurs
@@ -6068,10 +5342,8 @@ namespace SurvieGifi
                     aEteEnLigne = true;
                     prochaineSynchro = DateTime.Now.Add(IntervalleEnvois());
                     prochainPalworld = DateTime.Now.AddSeconds(5);
-                    ChangerEtat(Etat.EnLigne, options.SansPlayit ? "Serveur prêt (sans adresse : test)."
-                        : playitEtat == "ok" ? detail : "Serveur prêt. Connexion du tunnel…");
-                    if (SansVps) OuvrirAuxJoueurs(directPrevu);
-                    else if (directPrevu && directOuverture != null) { EnvoyerDirectPalworld(); SurveillerDirect(serveur); }
+                    ChangerEtat(Etat.EnLigne, options.SansAdresse ? "Serveur prêt (sans adresse : test)." : AvecAdresse ? "Serveur prêt. Ouverture de l'adresse…" : detail);
+                    if (AvecAdresse) OuvrirAuxJoueurs(directPrevu);
                     if (options.AutoArret > 0) PlusTard(options.AutoArret, () => { if (etat == Etat.EnLigne) { var t = Arreter(null); } });
                     if (options.AutoPasser > 0) PlusTard(options.AutoPasser, LancerPassage);
                     return;
@@ -6732,7 +6004,7 @@ namespace SurvieGifi
             if (relais || etat != Etat.Arrete || jeton != null || majEnCours || actuel == null || EstSotf) return;
             if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); return; }
             if (!MajAppli.Installee()) { alerte = "Attends la fin de la mise à jour de l'appli avant de prendre la main."; EnvoyerEtat(); return; }
-            // Sans VPS : ne pas couper la partie des potes pour une box où ils ne pourraient pas entrer.
+            // Ne pas couper la partie des potes pour une box où ils ne pourraient pas entrer.
             if (BoxAVerifier()) { VerifierBox(PrendreRelais, true); return; }
             ReponseNuage r;
             // precharge : ce PC récupère le monde pendant que l'autre héberge encore (Precharger).
@@ -7111,19 +6383,16 @@ namespace SurvieGifi
             catch { }
             serveur = null;
             entreeServeur = null;
-            if (annulPlayit != null) annulPlayit.Cancel();
             FermerDirect();
             directEtat = "";
             directPrevu = false;
             directEtape = null;
-            ArreterPlayitd();
-            relancerAdresse = null;
-            erreurAntivirus = false;
+            diagnostiquerAdresse = null;
             EmpecherVeille(false);
             joueurs.Clear();
-            adresseJava = bedrockHote = bedrockPort = null;
-            playitEtat = "";
-            erreurAdresse = null;
+            bedrockHote = bedrockPort = null;
+            adresseEtat = "";
+            souciAdresse = null;
             Journal(prevu ? "[Appli] Serveur arrêté." : "[Appli] Le serveur s'est arrêté tout seul (code " + code + ").");
             // Paper lancé sans paperclip (démarrage rapide) et arrêté avant d'être prêt : après deux
             // fois, retour au lancement habituel pour cette version de Paper.
@@ -7424,7 +6693,6 @@ namespace SurvieGifi
                 }
             }
             catch { }
-            ArreterPlayitd();
         }
 
         // ---------------------------------------------------------------- mise à jour de l'appli
@@ -7529,423 +6797,49 @@ namespace SurvieGifi
             Poster(new Dictionary<string, object> { { "type", "cloudEnRetard" }, { "refus", refus } });
         }
 
-        // ---------------------------------------------------------------- playit.gg
+        // ---------------------------------------------------------------- ports de la box et pare-feu (suite dans Direct.cs)
 
-        // fichierSecret : la clé du tunnel de ce serveur (la même pour tous ceux qui ont son code,
-        // donnée par le Worker) ; on ne la supprime ni ne la refait jamais ici, sinon l'adresse changerait.
-        void DemarrerPlayit(string fichierSecret, string nomServeur, string code, CancellationToken jeton)
-        {
-            try
-            {
-                string secret = LireSecret(fichierSecret);
-                if (secret == null)
-                {
-                    InfoPlayit("erreur", "La clé du tunnel playit de ce serveur manque : préviens l'admin du serveur.");
-                    return;
-                }
-
-                var donnees = Playit.Appeler("/agents/rundata", new Dictionary<string, object>(), secret);
-                if (donnees.Statut != "success")
-                {
-                    InfoPlayit("erreur", "playit.gg refuse le tunnel (préviens l'admin du serveur si ça dure) : " + donnees.Brut);
-                    return;
-                }
-                if (jeton.IsCancellationRequested) return;
-
-                string manque = ExeEnPlace("app/playit/playitd.exe", Chemins.Playitd);
-                if (manque != null)
-                {
-                    InfoPlayit("erreur", manque);
-                    return;
-                }
-                // Le téléchargement a pu durer : le serveur s'est peut-être arrêté entre-temps.
-                if (jeton.IsCancellationRequested) return;
-                LancerPlayitd(fichierSecret);
-                if (PreparerTunnels(secret, nomServeur, jeton)) SynchroDns(code);
-            }
-            catch (Exception ex)
-            {
-                if (!jeton.IsCancellationRequested)
-                    InfoPlayit("erreur", LancementRefuse(ex) ? AvisAntivirus("playitd.exe")
-                        : "playit.gg n'a pas pu démarrer : " + ex.Message);
-            }
-        }
-
-        // Connexion directe, une fois Paper prêt : port de l'emplacement ouvert sur la box vers Paper,
-        // puis le Worker vérifie de l'extérieur et fait viser la box par le SRV. Sinon, le relais.
-        async void EssayerDirect()
-        {
-            string j = jeton;
-            Process p = serveur;
-            int interne = port, externe = 0;
-            try { externe = (int)Json.Nombre(Json.Lire(Ici.Relais), "java"); }
-            catch { }
-            if (externe <= 0 || j == null || p == null)
-            {
-                if (directEtape != null) { directEtat = "relais"; directRaison = "erreur"; EnvoyerEtat(); }
-                return;
-            }
-            directEtat = "essai";
-            directRaison = null;
-            if (directEtape != null) directEtape = "port";
-            EnvoyerEtat();
-            string raison = null;
-            bool actif = false;
-            try
-            {
-                string ipLocale = await Task.Run(() => ConnexionDirecte.IpLocale());
-                var etapes = new List<string>();
-                Box.Ouverture o;
-                try { o = await Task.Run(() => ConnexionDirecte.Ouvrir("TCP", externe, interne, ipLocale, etapes.Add)); }
-                finally { foreach (var e in etapes) Journal("[Appli] Connexion directe, " + e); }
-                // Lancement coupé entre-temps : port refermé, sauf si un autre lancement a pris la suite (même
-                // port de la box, c'est maintenant le sien).
-                if (serveur != p) { var perime = o; if (serveur == null) { var t = Task.Run(() => ConnexionDirecte.Fermer(perime)); } throw new InvalidOperationException("coupee"); }
-                directOuverture = o;
-                // Port 25565 de la box vers Paper aussi (20/12/2026) : TLauncher ne lit pas le SRV et frappe
-                // <nom>:25565 ; le Worker fait alors viser la box par le nom lui-même. Sans lui, le relais.
-                Box.Ouverture ancien25565 = direct25565;
-                direct25565 = null;
-                if (ancien25565 != null) await Task.Run(() => ConnexionDirecte.Fermer(ancien25565));
-                var notes25565 = new List<string>();
-                Box.Ouverture o25565 = await Task.Run(() => ConnexionDirecte.Ouvrir25565(interne, o, ipLocale, notes25565.Add));
-                foreach (var n in notes25565) Journal(n);
-                if (serveur != p) { if (o25565 != null && serveur == null) { var t = Task.Run(() => ConnexionDirecte.Fermer(o25565)); } throw new InvalidOperationException("coupee"); }
-                direct25565 = o25565;
-                // Port ouvert pendant la fin du démarrage : le Worker vérifie par une demande de statut, à
-                // laquelle Paper ne répond (il raccroche) qu'une fois prêt.
-                while (serveur == p && etat == Etat.Demarrage) await Task.Delay(100);
-                if (serveur != p) throw new InvalidOperationException("coupee");
-                // Bedrock à son port (21/12/2026) : TCP et UDP de l'emplacement vers Geyser, vérifiés par le
-                // Worker (signalisation en TCP) ; la box passe alors avant le relais dans l'annonce de Geyser.
-                // L'ancienne redirection est refermée (attendue) avant d'en redemander une au même port.
-                Box.Ouverture[] ancienBedrock = directBedrock;
-                bool avaitBedrock = directBedrockVerifie;
-                directBedrock = null;
-                directBedrockVerifie = false;
-                if (avaitBedrock) MajAnnonceBedrock();
-                if (ancienBedrock != null) foreach (var x in ancienBedrock) { var y = x; await Task.Run(() => ConnexionDirecte.Fermer(y)); }
-                Box.Ouverture[] ob = null;
-                if (portBedrock > 0 && bedrockReseau)
-                {
-                    int pb = portBedrock;
-                    var notesBedrock = new List<string>();
-                    ob = await Task.Run(() => ConnexionDirecte.OuvrirBedrock(pb, o, ipLocale, notesBedrock.Add));
-                    foreach (var n in notesBedrock) Journal(n);
-                    // Rangé tout de suite : FermerDirect le referme si la suite échoue.
-                    directBedrock = ob;
-                    if (serveur != p) { FermerBedrockDirect(); throw new InvalidOperationException("coupee"); }
-                }
-                if (directEtape != null) { directEtape = "verif"; EnvoyerEtat(); }
-                var corpsDirect = new Dictionary<string, object> { { "jeton", j }, { "port", externe }, { "ip", o.IpExterne }, { "port25565", o25565 != null } };
-                if (ob != null) corpsDirect["portBedrock"] = portBedrock;
-                // Le Worker sonde Java, le 25565 et le port Bedrock (5 s chacun au plus) : plus que 20 s.
-                var r = await Task.Run(() => Nuage.Appeler("POST", "/direct", corpsDirect, null, null, 45000));
-                actif = Json.Vrai(r.Donnees, "direct");
-                if (ob != null && directBedrock == ob)
-                {
-                    if (actif && Json.Vrai(r.Donnees, "bedrock"))
-                    {
-                        directBedrockVerifie = true;
-                        Journal("[Appli] Connexion directe : les joueurs Bedrock arrivent aussi sur ce PC (port " + portBedrock + ").");
-                        MajAnnonceBedrock();
-                    }
-                    else
-                    {
-                        if (actif) Journal("[Appli] Connexion directe : le port Bedrock " + portBedrock + " ne répond pas depuis Internet, les joueurs Bedrock prennent le chemin habituel.");
-                        FermerBedrockDirect();
-                    }
-                }
-                if (actif && o25565 != null)
-                    Journal(Json.Vrai(r.Donnees, "p25565") ? "[Appli] Connexion directe : l'adresse mène aussi ici sur le port 25565 (TLauncher et autres jeux sans SRV)."
-                        : "[Appli] Connexion directe : le port 25565 ne répond pas depuis Internet, ces joueurs prennent le chemin habituel.");
-                if (!actif) raison = Json.Texte(r.Donnees, "raison") ?? (Json.Vrai(r.Donnees, "perdu") ? "perdu" : "erreur");
-            }
-            catch (InvalidOperationException ex) { raison = ex.Message; }
-            catch (Exception ex)
-            {
-                raison = "erreur";
-                Journal("[Appli] Connexion directe : " + ex.Message);
-            }
-            // Arrêté, repris ou connexion directe coupée entre-temps : rien ne doit rester ouvert.
-            if (serveur != p || jeton != j || !ConnexionDirecte.Voulue)
-            {
-                if (actif) Task.Run(() => { try { Nuage.Appeler("POST", "/direct", new Dictionary<string, object> { { "jeton", j }, { "fin", true } }); } catch { } });
-                if (serveur == null || serveur == p) FermerDirect();   // sinon le port est celui du lancement suivant
-                if (serveur == p && jeton == j) { directEtat = "relais"; directRaison = "coupee"; EnvoyerEtat(); }
-                return;
-            }
-            directEtat = actif ? "actif" : "relais";
-            directRaison = raison;
-            dernierEssaiDirect = DateTime.Now;
-            if (actif && directEtape != null) directEtape = "fini";
-            // Les joueurs déjà là par le relais (ou qui y arrivent encore, adresse gardée en mémoire par
-            // leur PC) passent sur le direct sans rien faire : le plugin les transfère.
-            if (actif && directOuverture != null && entreeServeur != null)
-                try { entreeServeur.WriteLine("cloudex-direct " + directOuverture.IpExterne + " " + directOuverture.Externe); } catch { }
-            Journal(actif ? "[Appli] Connexion directe : les joueurs Java arrivent sur ce PC sans détour."
-                : "[Appli] Pas de connexion directe (" + ConnexionDirecte.Texte(raison) + ") : les joueurs passent par le chemin habituel.");
-            if (!actif) FermerDirect();
-            EnvoyerEtat();
-        }
-
-        // Palworld (UDP, avant le lancement) : port de l'emplacement ouvert sur la box vers le port du jeu,
-        // puis le relais envoie quelques paquets à notre IP sur ce port (sonde) : reçus, la box mène bien à
-        // ce PC, et Windows laisse entrer. Le Worker ne sait pas tester l'UDP lui-même.
-        async Task PreparerDirectPalworld()
-        {
-            directEtat = "";
-            directRaison = null;
-            directOuverture = null;
-            directPrevu = false;
-            if (options.SansPlayit || actuel == null || !actuel.SurRelais || !File.Exists(Ici.Relais)) return;
-            // Sans VPS, le port est essayé avant de réserver (VerifierBox) et ouvert une fois le serveur prêt.
-            if (SansVps) { directPrevu = (bool)(parefeuPal = await Task.Run(() => ConnexionDirecte.ParefeuPret(true, true))); return; }
-            if (!ConnexionDirecte.Voulue) { directEtat = "relais"; directRaison = "coupee"; return; }
-            if (!(bool)(parefeuPal = await Task.Run(() => ConnexionDirecte.ParefeuPret(true)))) { directEtat = "parefeu"; directRaison = "parefeu"; return; }
-            int externe = 0, portJava = 0;
-            string hoteRelais = null;
-            try
-            {
-                var r = Json.Lire(Ici.Relais);
-                externe = (int)Json.Nombre(r, "bedrock");
-                portJava = (int)Json.Nombre(r, "java");
-                hoteRelais = Json.Texte(r, "hote");
-            }
-            catch { }
-            if (externe <= 0 || portJava <= 0 || string.IsNullOrEmpty(hoteRelais))
-            {
-                if (directEtape != null) { directEtat = "relais"; directRaison = "erreur"; }
-                return;
-            }
-            directEtat = "essai";
-            if (directEtape != null) directEtape = "port";
-            EnvoyerEtat();
-            Box.Ouverture o = null;
-            string raison = null;
-            try
-            {
-                string ipLocale = await Task.Run(() => ConnexionDirecte.IpLocale());
-                var etapes = new List<string>();
-                try { o = await Task.Run(() => ConnexionDirecte.Ouvrir("UDP", externe, Palworld.PortJeu, ipLocale, etapes.Add)); }
-                finally { foreach (var e in etapes) Journal("[Appli] Connexion directe, " + e); }
-                if (directEtape != null) { directEtape = "verif"; EnvoyerEtat(); }
-                var ouverture = o;
-                if (!await Task.Run(() => ConnexionDirecte.Sonder(hoteRelais, portJava, ouverture.Externe, Palworld.PortJeu))) raison = "injoignable";
-            }
-            catch (InvalidOperationException ex) { raison = ex.Message; }
-            catch (Exception ex) { raison = "erreur"; Journal("[Appli] Connexion directe : " + ex.Message); }
-            if (raison != null)
-            {
-                if (o != null) { var f = o; var t = Task.Run(() => ConnexionDirecte.Fermer(f)); }
-                directEtat = "relais";
-                directRaison = raison;
-                dernierEssaiDirect = DateTime.Now;
-                Journal("[Appli] Pas de connexion directe (" + ConnexionDirecte.Texte(raison) + ") : les joueurs passent par le chemin habituel.");
-                EnvoyerEtat();
-                return;
-            }
-            directOuverture = o;
-            directPrevu = true;
-            if (directEtape != null) { directEtape = "demarrage"; EnvoyerEtat(); }
-        }
-
-        // Palworld prêt, port vérifié : le Worker fait viser la box par <nom>.<domaine>.
-        async void EnvoyerDirectPalworld()
-        {
-            Box.Ouverture o = directOuverture;
-            string j = jeton;
-            Process p = serveur;
-            if (o == null || j == null) return;
-            directEtat = "essai";
-            if (directEtape != null) directEtape = "adresse";
-            EnvoyerEtat();
-            string raison = null;
-            bool actif = false;
-            try
-            {
-                var r = await Task.Run(() => Nuage.Appeler("POST", "/direct",
-                    new Dictionary<string, object> { { "jeton", j }, { "port", o.Externe }, { "ip", o.IpExterne }, { "udp", true } }));
-                actif = Json.Vrai(r.Donnees, "direct");
-                if (!actif) raison = Json.Texte(r.Donnees, "raison") ?? (Json.Vrai(r.Donnees, "perdu") ? "perdu" : "erreur");
-            }
-            catch (Exception ex) { raison = "erreur"; Journal("[Appli] Connexion directe : " + ex.Message); }
-            if (serveur != p || jeton != j || !ConnexionDirecte.Voulue)
-            {
-                if (actif) { var t = Task.Run(() => { try { Nuage.Appeler("POST", "/direct", new Dictionary<string, object> { { "jeton", j }, { "fin", true } }); } catch { } }); }
-                FermerDirect();
-                return;
-            }
-            directEtat = actif ? "actif" : "relais";
-            directRaison = raison;
-            dernierEssaiDirect = DateTime.Now;
-            if (actif && directEtape != null) directEtape = "fini";
-            Journal(actif ? "[Appli] Connexion directe : les joueurs Palworld arrivent sur ce PC sans détour."
-                : "[Appli] Pas de connexion directe (" + ConnexionDirecte.Texte(raison) + ") : les joueurs passent par le chemin habituel.");
-            if (!actif) FermerDirect();
-            EnvoyerEtat();
-        }
-
-        // Surveillance pendant tout l'hébergement (le direct d'abord, le chemin habituel en secours) :
-        // - port redemandé à la box à mi-durée (20 minutes au plus) : durée limitée en PCP / NAT-PMP,
-        //   box redémarrée entre-temps ;
-        // - le Worker a remis le chemin habituel (deux minutes sans réponse depuis Internet) : on rouvre
-        //   le port et on redemande le direct ;
-        // - pas de direct pour une raison qui peut passer (box muette, port fermé…) : nouvel essai toutes
-        //   les 10 minutes.
-        async void SurveillerDirect(Process p)
-        {
-            DateTime renouvele = DateTime.Now;
-            while (true)
-            {
-                await Task.Delay(TimeSpan.FromMinutes(1));
-                if (serveur != p || etat != Etat.EnLigne || !directPrevu) return;
-                if (directEtat == "essai" || !ConnexionDirecte.Voulue) continue;
-                double depuisEssai = (DateTime.Now - dernierEssaiDirect).TotalMinutes;
-                if (directEtat == "actif")
-                {
-                    bool chezWorker = distant != null && Json.Dico(distant, "direct") != null;
-                    // Le Worker a remis le chemin habituel : plus de transferts vers la box tout de suite
-                    // (le nouvel essai attend 3 minutes ; redonnés s'il passe).
-                    if (!chezWorker && depuisEssai >= 1 && !EstPalworld && entreeServeur != null)
-                        try { entreeServeur.WriteLine("cloudex-direct fin"); } catch { }
-                    if (!chezWorker && depuisEssai >= 3)
-                    {
-                        Journal("[Appli] Connexion directe : tes potes repassaient par le chemin habituel, nouvel essai.");
-                        if (EstPalworld) EnvoyerDirectPalworld(); else EssayerDirect();
-                        continue;
-                    }
-                    Box.Ouverture o = directOuverture;
-                    // Palworld : pas de test depuis Internet pendant la partie ; le port redemandé souvent
-                    // tient lieu de vérification (box redémarrée, IP changée : vu en 5 minutes au plus).
-                    int periode = EstPalworld ? 5 * 60 : 20 * 60;
-                    if (o == null || (DateTime.Now - renouvele).TotalSeconds < Math.Min(periode, o.Duree / 2)) continue;
-                    renouvele = DateTime.Now;
-                    string avant = o.IpExterne;
-                    Box.Ouverture o25565 = direct25565;
-                    if (o25565 != null)
-                        try { await Task.Run(() => ConnexionDirecte.Renouveler(o25565)); }
-                        catch (Exception ex) { Journal("[Appli] Connexion directe : la box n'a pas redonné le port 25565 (" + ex.Message + ")."); }
-                    Box.Ouverture[] ob = directBedrock;
-                    if (ob != null)
-                    {
-                        try { foreach (var x in ob) { var y = x; await Task.Run(() => ConnexionDirecte.Renouveler(y)); } }
-                        catch (Exception ex) { Journal("[Appli] Connexion directe : la box n'a pas redonné le port Bedrock (" + ex.Message + ")."); }
-                        // Refermé pendant le renouvellement : la redirection redonnée ne doit pas rester.
-                        if (directBedrock != ob) foreach (var x in ob) { var y = x; var t = Task.Run(() => ConnexionDirecte.Fermer(y)); }
-                    }
-                    try
-                    {
-                        Box.Ouverture n = await Task.Run(() => ConnexionDirecte.Renouveler(o));
-                        // La box a changé d'IP (redémarrage, nouvelle IP de l'opérateur) : on la redonne.
-                        if (n != null && n.IpExterne != avant && directOuverture == o)
-                        {
-                            o.IpExterne = n.IpExterne;
-                            // Plus de transferts vers l'ancienne IP (la nouvelle est redonnée si le Worker la joint).
-                            if (!EstPalworld && entreeServeur != null) try { entreeServeur.WriteLine("cloudex-direct fin"); } catch { }
-                            if (EstPalworld) EnvoyerDirectPalworld(); else EssayerDirect();
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        Journal("[Appli] Connexion directe : la box n'a pas redonné le port (" + ex.Message + ").");
-                        if (EstPalworld && directOuverture == o)
-                        {
-                            // Rien ne prouve plus que la box mène ici : retour au chemin habituel.
-                            string j = jeton;
-                            if (j != null) { var t = Task.Run(() => { try { Nuage.Appeler("POST", "/direct", new Dictionary<string, object> { { "jeton", j }, { "fin", true } }); } catch { } }); }
-                            FermerDirect();
-                            directEtat = "relais";
-                            directRaison = "upnp";
-                            EnvoyerEtat();
-                        }
-                    }
-                    // Arrêté ou refermé pendant le renouvellement : le port redonné ne doit pas rester.
-                    if (directOuverture != o) { var t = Task.Run(() => ConnexionDirecte.Fermer(o)); }
-                }
-                else if (directEtat == "relais" && depuisEssai >= 10 && !EstPalworld
-                    && (directRaison == "upnp" || directRaison == "injoignable" || directRaison == "erreur" || directRaison == "perdu"))
-                {
-                    renouvele = DateTime.Now;
-                    EssayerDirect();
-                }
-            }
-        }
-
-        // Referme le port de la box (le Worker remet le relais de lui-même à /liberer).
+        // Referme les ports de la box (le Worker range l'adresse de lui-même à /liberer).
         void FermerDirect()
         {
             Box.Ouverture o25565 = direct25565;
             direct25565 = null;
             if (o25565 != null) Task.Run(() => ConnexionDirecte.Fermer(o25565));
-            if (FermerBedrockDirect()) MajAnnonceBedrock();
+            FermerBedrockDirect();
             Box.Ouverture o = directOuverture;
             if (o == null) return;
             directOuverture = null;
-            // Plus de transferts vers le direct (Minecraft seulement : la console de Palworld n'en sait rien).
-            if (!EstPalworld && entreeServeur != null) try { entreeServeur.WriteLine("cloudex-direct fin"); } catch { }
             Task.Run(() => ConnexionDirecte.Fermer(o));
         }
 
-        // Referme le port Bedrock de la box ; vrai s'il était annoncé (l'annonce de Geyser est à refaire).
-        bool FermerBedrockDirect()
+        void FermerBedrockDirect()
         {
             Box.Ouverture[] ob = directBedrock;
-            bool annoncee = directBedrockVerifie;
             directBedrock = null;
             directBedrockVerifie = false;
             if (ob != null) foreach (var x in ob) { var y = x; Task.Run(() => ConnexionDirecte.Fermer(y)); }
-            return annoncee;
         }
 
-        // « Relais seulement » ou retour à la connexion directe. Coupée en plein hébergement : les joueurs
-        // reviennent tout de suite au relais. Rallumée : au prochain lancement (Paper doit écouter ailleurs).
-        void ChoisirDirect(bool actif)
-        {
-            try
-            {
-                if (actif) { if (File.Exists(ConnexionDirecte.Coupee)) File.Delete(ConnexionDirecte.Coupee); }
-                else File.WriteAllText(ConnexionDirecte.Coupee, DateTime.Now.ToString("yyyy-MM-dd HH:mm") + " : connexion directe coupée\r\n");
-            }
-            catch (Exception ex) { Journal("[Appli] Réglage de la connexion directe pas changé : " + ex.Message); }
-            if (!actif && directEtat == "actif" && jeton != null)
-            {
-                string j = jeton;
-                Task.Run(() => { try { Nuage.Appeler("POST", "/direct", new Dictionary<string, object> { { "jeton", j }, { "fin", true } }); } catch { } });
-                FermerDirect();
-                directEtat = "relais";
-                directRaison = "coupee";
-                Journal("[Appli] Connexion directe coupée : les joueurs repassent par le chemin habituel.");
-            }
-            else if (!actif && directEtat != "") { directEtat = "relais"; directRaison = "coupee"; }
-            else if (actif && directEtat == "relais" && directRaison == "coupee") directRaison = "relance";
-            EnvoyerEtat();
-        }
-
-        // Règle du pare-feu pour Java (fenêtre d'accord de Windows) ; la connexion directe se fait au
-        // prochain lancement du serveur.
-        // Connexion directe possible pour ce serveur, mais Windows n'a pas encore de règle pour Java :
-        // « Héberger » demandera d'abord l'accord (une seule fois sur ce PC).
+        // Windows n'a pas encore de règle pour ce jeu : « Héberger » demandera d'abord l'accord (une seule
+        // fois sur ce PC).
         bool DirectPropose()
         {
-            if (Mode() != "libre" || EstSotf || actuel == null || !actuel.SurRelais || options.SansPlayit) return false;
-            if (parefeuRefuse || !DirectVoulu || !File.Exists(Ici.Relais)) return false;
+            if (Mode() != "libre" || !AvecAdresse || parefeuRefuse) return false;
             bool pal = EstPalworld;
             bool? connu = pal ? parefeuPal : parefeuJava;
             if (connu == null)
             {
                 // Lu une fois en arrière-plan (objet COM du pare-feu) : l'état suivant en tiendra compte.
                 if (pal) parefeuPal = true; else parefeuJava = true;
-                bool seul = SansVps;
-                Task.Run(() => { bool o = ConnexionDirecte.ParefeuPret(pal, seul); Ui(() => { if (pal) parefeuPal = o; else parefeuJava = o; if (!o) EnvoyerEtat(); }); });
+                Task.Run(() => { bool o = ConnexionDirecte.ParefeuPret(pal); Ui(() => { if (pal) parefeuPal = o; else parefeuJava = o; if (!o) EnvoyerEtat(); }); });
                 return false;
             }
             // Exception de l'antivirus pas encore posée : le même accord de Windows la pose.
             return connu == false || !File.Exists(Corrections.Fait);
         }
 
-        // Premier « Héberger » avec la connexion directe possible : fenêtre d'accord de Windows, puis
-        // lancement. Refusée ou ratée : l'hébergement se fait quand même, par le chemin habituel.
+        // Premier « Héberger » : fenêtre d'accord de Windows, puis lancement. Refusée ou ratée : l'essai de la
+        // box (VerifierBox) dit quoi régler.
         void DemarrerAvecAccord()
         {
             if (reglageDirectEnCours) return;
@@ -7954,11 +6848,11 @@ namespace SurvieGifi
             directEtat = "essai";
             directRaison = null;
             EnvoyerEtat();
-            bool pal = EstPalworld, seul = SansVps;
+            bool pal = EstPalworld;
             Task.Run(() =>
             {
                 string erreur = ConnexionDirecte.OuvrirParefeu();
-                bool ouvert = erreur == null && ConnexionDirecte.ParefeuPret(pal, seul);
+                bool ouvert = erreur == null && ConnexionDirecte.ParefeuPret(pal);
                 Ui(() =>
                 {
                     reglageDirectEnCours = false;
@@ -7968,13 +6862,13 @@ namespace SurvieGifi
                     if (!ouvert)
                     {
                         parefeuRefuse = true;
-                        directEtat = "relais";
+                        directEtat = "bloque";
                         directRaison = "parefeu";
                         Journal("[Appli] Connexion directe : " + (erreur ?? "Windows n'a pas ajouté la règle."));
                     }
                     else directEtat = "";
                     Demarrer();
-                    // Le lancement n'a pas eu lieu (pas de pseudo, mise à jour…) : rien à suivre. Sans VPS, l'essai de
+                    // Le lancement n'a pas eu lieu (pas de pseudo, mise à jour…) : rien à suivre. L'essai de
                     // la box (box) tourne encore : il lance après.
                     if (!demarrageEnCours && etat == Etat.Arrete && box == null) directEtape = null;
                     EnvoyerEtat();
@@ -7996,379 +6890,18 @@ namespace SurvieGifi
                     if (erreur != null) { alerte = erreur; Journal("[Appli] Connexion directe : " + erreur); }
                     else
                     {
-                        Journal("[Appli] Windows laisse entrer les joueurs : connexion directe au prochain lancement du serveur.");
+                        Journal("[Appli] Windows laisse entrer les joueurs.");
                         parefeuJava = parefeuPal = null;   // relus au prochain état
-                        if (directEtat == "parefeu") { directEtat = "relais"; directRaison = "relance"; }
                     }
                     EnvoyerEtat();
                 });
             });
         }
 
-        // « Corriger » : exception de l'antivirus de Windows pour le dossier de Cloudex (fenêtre d'accord
-        // de Windows), puis l'adresse se reconnecte d'elle-même (l'exe mis en quarantaine est repris).
-        void Corriger()
-        {
-            if (correctionEnCours || relancerAdresse == null) return;
-            var relancer = relancerAdresse;
-            correctionEnCours = true;
-            EnvoyerEtat();
-            Task.Run(() =>
-            {
-                // Un autre antivirus remplace celui de Windows : l'exception ne servirait à rien.
-                string autre = DiagnosticAdresse.AutresProtections();
-                string erreur = autre != null ? "Cloudex ne peut pas régler " + autre + " : autorise rathole.exe dedans, puis relance le serveur."
-                    : Corrections.Antivirus();
-                Ui(() =>
-                {
-                    correctionEnCours = false;
-                    if (erreur != null)
-                    {
-                        Journal("[playit] Correction de l'antivirus : " + erreur);
-                        alerte = erreur;
-                        EnvoyerEtat();
-                        return;
-                    }
-                    Journal("[playit] Correction : dossier de Cloudex ajouté aux exceptions de l'antivirus de Windows.");
-                    if (relancerAdresse != relancer) { EnvoyerEtat(); return; }   // serveur arrêté ou relancé entre-temps
-                    souciAdresse = null;
-                    erreurAdresse = null;
-                    erreurAntivirus = false;
-                    InfoPlayit("connexion", "Exception ajoutée : reconnexion de l'adresse…");
-                    relancer();
-                });
-            });
-        }
-
-        // rathole.exe et playitd.exe disparaissent surtout par l'antivirus (outils de tunnel, souvent
-        // mis en quarantaine après un premier lancement). La mise à jour ne les remet que quand la
-        // version change : on les reprend ici, avant de lancer. Rend null si l'exe est en place,
-        // sinon le message à montrer. Hors du fil de l'interface (téléchargement).
-        string ExeEnPlace(string relatif, string chemin)
-        {
-            if (File.Exists(chemin)) return null;
-            string nom = Path.GetFileName(chemin);
-            InfoPlayit("connexion", nom + " manque : récupération…");
-            try
-            {
-                MajAppli.Reprendre(relatif, chemin);
-            }
-            catch (Exception ex)
-            {
-                JournalUi("[playit] " + nom + " manquait et n'a pas pu être récupéré : " + ex.Message);
-                return nom + " manque dans app\\playit et n'a pas pu être récupéré (" + ex.Message + "). " +
-                    "S'il disparaît encore, c'est l'antivirus : " + ConseilAntivirus;
-            }
-            // L'antivirus peut le retirer aussitôt écrit.
-            Thread.Sleep(1500);
-            if (!File.Exists(chemin)) return AvisAntivirus(nom);
-            JournalUi("[playit] " + nom + " manquait (antivirus ?) : récupéré dans le cloud.");
-            return null;
-        }
-
-        const string ConseilAntivirus = "dans Sécurité Windows > Protection contre les virus et menaces > " +
-            "Historique de protection, autorise-le, puis relance le serveur.";
-
-        static string AvisAntivirus(string nom)
-        {
-            return "L'antivirus bloque " + nom + " (app\\playit) : " + ConseilAntivirus;
-        }
-
-        // Lancement refusé parce que l'exe a disparu ou est bloqué comme virus (codes Windows 2, 225, 226).
-        static bool LancementRefuse(Exception ex)
-        {
-            var w = ex as System.ComponentModel.Win32Exception;
-            return w != null && (w.NativeErrorCode == 2 || w.NativeErrorCode == 225 || w.NativeErrorCode == 226);
-        }
-
-        static string LireSecret(string fichier)
-        {
-            if (!File.Exists(fichier)) return null;
-            var m = Regex.Match(File.ReadAllText(fichier), "secret_key\\s*=\\s*\"([0-9a-fA-F]+)\"");
-            return m.Success ? m.Groups[1].Value : null;
-        }
-
-        void LancerPlayitd(string fichierSecret)
-        {
-            ArreterPlayitd();
-            var infos = new ProcessStartInfo(Chemins.Playitd,
-                "--secret-path \"" + fichierSecret + "\" --log-path \"" + Chemins.JournalPlayitd +
-                "\" --socket-path " + Chemins.TubePlayitd)
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                WorkingDirectory = Chemins.PlayitDir
-            };
-            playitd = Process.Start(infos);
-            GroupeProcessus.Rattacher(playitd);
-        }
-
-        // Arrête aussi rathole (relais) : un seul des deux tourne.
-        void ArreterPlayitd()
-        {
-            foreach (var p in new[] { playitd, rathole })
-            {
-                if (p == null) continue;
-                try { if (!p.HasExited) p.Kill(); }
-                catch { }
-            }
-            playitd = rathole = null;
-            souciAdresse = null;
-            diagnostiquerAdresse = null;
-        }
-
-        // ---------------------------------------------------------------- relais (VPS + rathole)
-
-        // À la place de playit : rathole relie ce PC à l'emplacement du serveur sur le VPS (fichier
-        // relais.json, donné par le Worker avec le code). Les joueurs Java passent par
-        // <dns du VPS>:<port Java> (ou <id>.<domaine>, SRV écrit par /dns), Geyser annonce
-        // <ip du VPS>:<port Bedrock> à Warden. Le jeton n'ouvre que cet emplacement.
-        static readonly Regex Base64Cle = new Regex("^[A-Za-z0-9+/]{43}=$");
-
-        void DemarrerRelais(string fichier, string code, CancellationToken jeton, bool udpSeul = false)
-        {
-            try
-            {
-                var r = Json.Lire(fichier);
-                string hote = Json.Texte(r, "hote"), dns = Json.Texte(r, "dns"), service = Json.Texte(r, "service"),
-                    secret = Json.Texte(r, "jeton"), cle = Json.Texte(r, "cle");
-                long portRelais = Json.Nombre(r, "port"), java = Json.Nombre(r, "java"), bedrock = Json.Nombre(r, "bedrock");
-                IPAddress ip;
-                if (!IPAddress.TryParse(hote ?? "", out ip) || service == null || !Regex.IsMatch(service, "^e[0-9]{1,3}$")
-                    || secret == null || !Regex.IsMatch(secret, "^[0-9a-f]{32,64}$") || cle == null || !Base64Cle.IsMatch(cle)
-                    || portRelais <= 0 || java <= 0 || bedrock <= 0)
-                {
-                    InfoPlayit("erreur", "Le réglage de l'adresse de ce serveur est incomplet : préviens l'admin du serveur.");
-                    return;
-                }
-                string manque = ExeEnPlace("app/playit/rathole.exe", Chemins.Rathole);
-                if (manque != null)
-                {
-                    InfoPlayit("erreur", manque);
-                    return;
-                }
-                if (jeton.IsCancellationRequested) return;
-                InfoPlayit("connexion", "Connexion de l'adresse…");
-
-                // Palworld (udpSeul) : le jeu n'utilise que l'UDP, par le port « Bedrock » de l'emplacement.
-                // Bedrock à son port (portBedrock) : UDP (jeu) et TCP (signalisation de Geyser, service
-                // « -signal ») vers ce même port de ce PC.
-                string local = "127.0.0.1:" + port;
-                bool signal = !udpSeul && portBedrock > 0 && portBedrock == bedrock;
-                string localBedrock = signal ? "127.0.0.1:" + portBedrock : local;
-                string toml = "[client]\nremote_addr = \"" + hote + ":" + portRelais + "\"\n" +
-                    "[client.transport]\ntype = \"noise\"\n[client.transport.noise]\nremote_public_key = \"" + cle + "\"\n" +
-                    (udpSeul ? "" : "[client.services." + service + "-java]\ntype = \"tcp\"\ntoken = \"" + secret + "\"\nlocal_addr = \"" + local + "\"\n") +
-                    "[client.services." + service + "-bedrock]\ntype = \"udp\"\ntoken = \"" + secret + "\"\nlocal_addr = \"" + localBedrock + "\"\n" +
-                    (signal ? "[client.services." + service + "-signal]\ntype = \"tcp\"\ntoken = \"" + secret + "\"\nlocal_addr = \"" + localBedrock + "\"\n" : "");
-                string fichierToml = Path.Combine(Path.GetDirectoryName(fichier), "relais.toml");
-                File.WriteAllText(fichierToml, toml, new UTF8Encoding(false));
-
-                int canaux = 0, signalPret = 0;
-                bool pret = false;
-                var lignes = new List<string>();   // dernières lignes de rathole, pour le diagnostic
-                var infos = new ProcessStartInfo(Chemins.Rathole, "--client \"" + fichierToml + "\"")
-                {
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    WorkingDirectory = Chemins.PlayitDir
-                };
-                var p = new Process { StartInfo = infos, EnableRaisingEvents = true };
-                Action diagnostiquer = null;
-                DataReceivedEventHandler lire = (o, e) =>
-                {
-                    if (e.Data == null) return;
-                    string ligne = Ansi.Replace(e.Data, "");
-                    lock (lignes)
-                    {
-                        lignes.Add(ligne);
-                        if (lignes.Count > 20) lignes.RemoveAt(0);
-                    }
-                    // Le service de signalisation Bedrock manque sur un relais pas encore à jour : rathole
-                    // réessaie sans fin, rien à dire ni à attendre de lui (Java et le jeu Bedrock passent).
-                    // Établi : le registre peut donner aux joueurs Bedrock la même adresse que Java.
-                    if (ligne.Contains(service + "-signal"))
-                    {
-                        if (ligne.Contains("Control channel established") && Interlocked.Exchange(ref signalPret, 1) == 0)
-                            Task.Run(() => SynchroDns(code, null, null, true));
-                        return;
-                    }
-                    // Le canal de chaque service (Java, Bedrock) établi : les joueurs peuvent passer.
-                    if (ligne.Contains("Control channel established") && Interlocked.Increment(ref canaux) == (udpSeul ? 1 : 2) && !pret)
-                    {
-                        pret = true;
-                        string adresse = (dns ?? hote) + ":" + java, annonce = hote + ":" + bedrock;
-                        Ui(() =>
-                        {
-                            if (rathole != p) return;
-                            if (souciAdresse != null)
-                            {
-                                Journal("[playit] Adresse : le souci est réglé.");
-                                souciAdresse = null;
-                                Signal();
-                            }
-                            if (udpSeul) { EnvoyerEtat(); return; }
-                            adresseJava = adresse;
-                            if (portBedrock > 0) { annonceRelais = annonce; MajAnnonceBedrock(); }
-                            else if (Creation.NetherNet && annonce != annonceBedrock)
-                            {
-                                annonceBedrock = annonce;
-                                AppliquerAnnonce();
-                            }
-                            EnvoyerEtat();
-                        });
-                        InfoPlayit("ok", "Adresse prête : tes potes peuvent se connecter.");
-                        Task.Run(() => SynchroDns(code));
-                    }
-                    else if (ligne.Contains(" ERROR ") || ligne.Contains(" WARN "))
-                    {
-                        JournalUi("[playit] Adresse : " + ligne.Substring(Math.Max(0, ligne.IndexOf(": ", StringComparison.Ordinal) + 2)));
-                        // rathole se plaint : diagnostic tout de suite, sans attendre les 30 s (3 s de grâce
-                        // pour un raté passager suivi d'un canal établi).
-                        if (!pret && diagnostiquer != null) Task.Delay(3000).ContinueWith(_ => diagnostiquer());
-                    }
-                };
-                p.OutputDataReceived += lire;
-                p.ErrorDataReceived += lire;
-                // Pas de canal au bout de 30 s, erreur de rathole, ou rathole fermé : diagnostic du PC (ce qui cloche, pourquoi,
-                // quoi faire), montré à l'hôte et envoyé au cloud pour les autres.
-                string exe = Chemins.Rathole;
-                // Un canal établi (Java sans Bedrock) : les joueurs Java passent, rien à diagnostiquer.
-                // Un diagnostic à la fois (fermeture avant les 30 s, « Revérifier »).
-                int diagEnCours = 0;
-                diagnostiquer = () => Task.Run(() =>
-                {
-                    if (pret || canaux > 0 || jeton.IsCancellationRequested) return;
-                    if (Interlocked.Exchange(ref diagEnCours, 1) == 1) return;
-                    try
-                    {
-                        var constat = DiagnosticAdresse.Mesurer(hote, (int)portRelais, (int)java, exe, p, lignes);
-                        var res = DiagnosticAdresse.Conclure(constat, (int)portRelais);
-                        Ui(() =>
-                        {
-                            if (rathole != p || pret || jeton.IsCancellationRequested) return;
-                            souciAdresse = res;
-                            Journal("[playit] Diagnostic de l'adresse (" + res.Code + ") : " + res.Probleme + " " + res.Raison + " À faire : " + res.Solution);
-                            foreach (var l in constat.Lignes.Skip(Math.Max(0, constat.Lignes.Count - 5))) Journal("[playit] rathole : " + l);
-                            InfoPlayit("erreur", res.Probleme);
-                            Signal();
-                        });
-                    }
-                    finally { Interlocked.Exchange(ref diagEnCours, 0); }
-                });
-                p.Exited += (o, e) =>
-                {
-                    Ui(() =>
-                    {
-                        if (rathole == p && !jeton.IsCancellationRequested)
-                        {
-                            // Fermé, même après s'être connecté (antivirus en route) : plus aucun canal.
-                            pret = false;
-                            canaux = 0;
-                            InfoPlayit("erreur", "L'adresse s'est coupée : relance le serveur, ou préviens l'admin si ça dure.");
-                            diagnostiquer();
-                        }
-                    });
-                };
-                Ui(() =>
-                {
-                    if (jeton.IsCancellationRequested) return;
-                    ArreterPlayitd();
-                    // Sur le fil de l'interface, hors du try de DemarrerRelais : un lancement refusé
-                    // (antivirus…) ne doit pas finir en exception non gérée en plein hébergement.
-                    try
-                    {
-                        p.Start();
-                        GroupeProcessus.Rattacher(p);
-                        rathole = p;
-                        diagnostiquerAdresse = diagnostiquer;
-                        p.BeginOutputReadLine();
-                        p.BeginErrorReadLine();
-                        Task.Delay(30000).ContinueWith(_ => diagnostiquer());
-                    }
-                    catch (Exception ex)
-                    {
-                        InfoPlayit("erreur", LancementRefuse(ex) ? AvisAntivirus("rathole.exe")
-                            : "L'adresse n'a pas pu se connecter : " + ex.Message);
-                    }
-                });
-            }
-            catch (Exception ex)
-            {
-                if (!jeton.IsCancellationRequested) InfoPlayit("erreur", "L'adresse n'a pas pu se connecter : " + ex.Message);
-            }
-        }
-
-        // Vrai quand les deux tunnels (Java et Bedrock) sont prêts.
-        bool PreparerTunnels(string secret, string nomServeur, CancellationToken jeton)
-        {
-            InfoPlayit("connexion", "Connexion à playit.gg…");
-            // Tant que playitd ne s'est pas annoncé à playit, la création d'adresse répond
-            // « AgentVersionTooOld » : on attend quelques secondes, puis on réessaie en cas d'échec.
-            int prochainJava = 2, prochainBedrock = 2;
-            for (int essai = 0; essai < 100 && !jeton.IsCancellationRequested; essai++)
-            {
-                if (essai > 0) Thread.Sleep(3000);
-                Playit.Reponse r;
-                try { r = Playit.Appeler("/agents/rundata", new Dictionary<string, object>(), secret); }
-                catch { continue; }
-                var d = r.Donnees as Dictionary<string, object>;
-                if (r.Statut != "success" || d == null) continue;
-
-                string agent = Json.Texte(d, "agent_id");
-                var tunnels = Playit.Liste(d, "tunnels");
-                var enAttente = Playit.Liste(d, "pending");
-                var java = Trouver(tunnels, "minecraft-java");
-                var bedrock = Trouver(tunnels, "minecraft-bedrock");
-
-                if (java == null && Trouver(enAttente, "minecraft-java") == null && essai >= prochainJava)
-                    prochainJava = CreerTunnel(secret, agent, "minecraft-java", "tcp", nomServeur + " (Java)")
-                        ? int.MaxValue : essai + 4;
-                if (bedrock == null && Trouver(enAttente, "minecraft-bedrock") == null && essai >= prochainBedrock)
-                    prochainBedrock = CreerTunnel(secret, agent, "minecraft-bedrock", "udp", nomServeur + " (Bedrock)")
-                        ? int.MaxValue : essai + 4;
-
-                // NetherNet : les joueurs Bedrock passent par l'adresse Warden (lue dans le journal de
-                // Geyser), le tunnel UDP n'est que l'adresse « ip:port » que Geyser annonce à Warden.
-                string annonce = bedrock != null && Creation.NetherNet ? AnnonceBedrock(bedrock) : null;
-                if (java != null || bedrock != null)
-                {
-                    Ui(() =>
-                    {
-                        if (java != null) adresseJava = AdresseJava(java);
-                        if (bedrock != null && !Creation.NetherNet)
-                        {
-                            bedrockHote = Domaine(bedrock);
-                            bedrockPort = PortPublic(bedrock).ToString();
-                        }
-                        if (annonce != null && annonce != annonceBedrock)
-                        {
-                            annonceBedrock = annonce;
-                            AppliquerAnnonce();
-                        }
-                        EnvoyerEtat();
-                    });
-                }
-                if (java != null && bedrock != null)
-                {
-                    AjusterTunnel(secret, java, nomServeur + " (Java)");
-                    AjusterTunnel(secret, bedrock, nomServeur + " (Bedrock)");
-                    InfoPlayit("ok", "Tunnel playit.gg prêt : tes potes peuvent se connecter.");
-                    return true;
-                }
-                if (essai == 5) InfoPlayit(null, "Création des adresses playit.gg en cours…");
-            }
-            return false;
-        }
-
-        // Serveur créé par l'appli : le Worker met son adresse <nom>.<domaine> d'accord avec
-        // ses tunnels (au premier hébergement, ou si playit a changé une adresse). Pour les
-        // autres serveurs, il répond juste « pas-de-dns ». bedrock : adresse Warden « hôte:port »
-        // vue dans le journal de Geyser, que le registre retient pour tous (NetherNet).
-        // bedrockIntegre : Geyser répond lui-même sur le port Bedrock de l'emplacement : le registre
-        // donne aux joueurs Bedrock la même adresse que Java (avec ce port), plus celle de Warden.
+        // Le Worker met les adresses du serveur d'accord avec celui qui héberge. bedrock : adresse Warden
+        // « hôte:port » vue dans le journal de Geyser, que le registre retient pour tous (serveur sans port
+        // Bedrock à lui). bedrockIntegre : Geyser répond sur le port Bedrock du serveur, les joueurs Bedrock ont
+        // la même adresse que Java (avec ce port), plus celle de Warden.
         void SynchroDns(string code, string bedrock = null, string console = null, bool bedrockIntegre = false)
         {
             try
@@ -8390,102 +6923,10 @@ namespace SurvieGifi
                 }
                 else if (erreur == "dns-pris")
                     JournalUi("[Appli] L'adresse " + Json.Texte(r.Donnees, "nom") + " est prise par une autre entrée DNS : préviens l'admin.");
-                else if (erreur == "synchro" || erreur == "jeton-dns" || erreur == "pas-de-tunnel")
+                else if (erreur == "synchro" || erreur == "jeton-dns")
                     JournalUi("[Appli] Adresse du serveur pas mise à jour pour l'instant (" + (Json.Texte(r.Donnees, "detail") ?? erreur) + ").");
             }
             catch { }
-        }
-
-        // Tunnel venu d'un autre serveur (l'admin lui a pris son adresse) : il porte encore le nom de
-        // l'autre, et vise peut-être un autre port local. Les tunnels faits à la main (Survie Lagon)
-        // gardent leur nom.
-        void AjusterTunnel(string secret, Dictionary<string, object> tunnel, string nom)
-        {
-            string id = Json.Texte(tunnel, "id"), avant = Json.Texte(tunnel, "name") ?? "";
-            if (id == null) return;
-            try
-            {
-                long local = Json.Nombre(tunnel, "local_port");
-                if (local > 0 && local != port)
-                {
-                    var r = Playit.Appeler("/tunnels/update", new Dictionary<string, object>
-                        { { "tunnel_id", id }, { "local_ip", "127.0.0.1" }, { "local_port", port }, { "agent_id", null }, { "enabled", true } }, secret);
-                    JournalUi("[playit] Tunnel « " + avant + " » dirigé vers le port " + port + (r.Statut == "success" ? "." : " : refusé (" + r.Brut + ")."));
-                }
-                string suffixe = nom.Substring(nom.LastIndexOf(" ("));
-                if (avant != nom && avant.EndsWith(suffixe))
-                    Playit.Appeler("/tunnels/rename", new Dictionary<string, object> { { "tunnel_id", id }, { "name", nom } }, secret);
-            }
-            catch { }
-        }
-
-        Dictionary<string, object> Trouver(List<Dictionary<string, object>> tunnels, string type)
-        {
-            return tunnels.FirstOrDefault(t => Json.Texte(t, "tunnel_type") == type);
-        }
-
-        bool CreerTunnel(string secret, string agent, string type, string protocole, string nom)
-        {
-            var origine = new Dictionary<string, object>
-            {
-                { "type", "agent" },
-                { "data", new Dictionary<string, object> { { "agent_id", agent }, { "local_ip", "127.0.0.1" }, { "local_port", port } } }
-            };
-            var corps = new Dictionary<string, object>
-            {
-                { "name", nom }, { "tunnel_type", type }, { "port_type", protocole }, { "port_count", 1 },
-                { "origin", origine }, { "enabled", true }, { "alloc", null }, { "firewall_id", null }, { "proxy_protocol", null }
-            };
-            string libelle = protocole == "tcp" ? "Java" : "Bedrock";
-            try
-            {
-                var r = Playit.Appeler("/tunnels/create", corps, secret);
-                if (r.Statut == "success")
-                {
-                    InfoPlayit(null, "Adresse " + libelle + " créée sur playit.gg.");
-                    return true;
-                }
-                if (r.Brut.Contains("AgentVersionTooOld"))
-                    InfoPlayit(null, "playit.gg n'est pas encore prêt pour l'adresse " + libelle + ", nouvel essai dans quelques secondes…");
-                else
-                    InfoPlayit(null, "Impossible de créer l'adresse " + libelle + " (nouvel essai bientôt) : " + r.Brut);
-            }
-            catch (Exception ex) { InfoPlayit(null, "Impossible de créer l'adresse " + libelle + " (nouvel essai bientôt) : " + ex.Message); }
-            return false;
-        }
-
-        static string Domaine(Dictionary<string, object> tunnel)
-        {
-            return Json.Texte(tunnel, "custom_domain") ?? Json.Texte(tunnel, "assigned_domain") ?? "?";
-        }
-
-        static int PortPublic(Dictionary<string, object> tunnel)
-        {
-            object valeur;
-            var plage = tunnel.TryGetValue("port", out valeur) ? valeur as Dictionary<string, object> : null;
-            return plage != null ? Convert.ToInt32(plage["from"]) : 0;
-        }
-
-        static string AdresseJava(Dictionary<string, object> tunnel)
-        {
-            // Les domaines joinmc.link ont un enregistrement SRV : pas besoin de port côté Java.
-            string domaine = Domaine(tunnel);
-            return domaine.EndsWith("joinmc.link") ? domaine : domaine + ":" + PortPublic(tunnel);
-        }
-
-        // « ip:port » public du tunnel UDP : Geyser veut une IP (pas un nom) pour l'annoncer à Warden.
-        // Le domaine donné par playit (pas l'éventuel domaine perso, qui n'est qu'un alias).
-        static string AnnonceBedrock(Dictionary<string, object> tunnel)
-        {
-            string domaine = Json.Texte(tunnel, "assigned_domain") ?? Domaine(tunnel);
-            int portPublic = PortPublic(tunnel);
-            if (portPublic <= 0 || domaine == "?") return null;
-            try
-            {
-                var ip = Dns.GetHostAddresses(domaine).FirstOrDefault(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork);
-                return ip != null ? ip + ":" + portPublic : null;
-            }
-            catch { return null; }
         }
     }
 }
