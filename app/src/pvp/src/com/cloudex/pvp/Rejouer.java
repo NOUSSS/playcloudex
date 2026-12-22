@@ -1,0 +1,119 @@
+package com.cloudex.pvp;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import org.bukkit.Bukkit;
+import org.bukkit.Sound;
+import org.bukkit.entity.Player;
+
+// Rejouer la partie qui vient de finir : mêmes joueurs, mêmes camps, même mode. Un bouton dans le résumé et
+// un papier en main au lobby ; elle repart dès que tous l'ont dit.
+final class Rejouer {
+    static final int CASE = 5;
+    static final long DUREE = 30_000;
+
+    static final class Offre {
+        final Mode mode; final int points; final boolean classe, chacun;
+        final List<List<UUID>> camps = new ArrayList<>();
+        final Set<UUID> prets = new LinkedHashSet<>();
+        long jusqua = Long.MAX_VALUE;    // compté depuis le retour au lobby
+        boolean prevenus;                // plus d'arène : dit une seule fois
+        Offre(Combat c) { mode = c.mode; points = c.points; classe = c.classe; chacun = c.chacun; }
+        List<UUID> tous() { return camps.stream().flatMap(List::stream).toList(); }
+        String compte() { return prets.size() + "/" + tous().size(); }
+    }
+
+    final Pvp pvp;
+    final List<Offre> offres = new ArrayList<>();
+
+    Rejouer(Pvp pvp) { this.pvp = pvp; }
+
+    Offre de(Player j) { for (Offre o : offres) if (o.tous().contains(j.getUniqueId())) return o; return null; }
+
+    static List<Player> joueurs(Collection<UUID> l) { return l.stream().map(Bukkit::getPlayer).filter(j -> j != null).toList(); }
+
+    static net.md_5.bungee.api.chat.BaseComponent bouton(Mode m) { return Texte.bouton("§a§l[Rejouer]", "/rejouer", "§7Refaire un §f" + m.nom + " §7avec les mêmes joueurs"); }
+
+    // À la fin d'un combat. Un éliminé déjà rentré au lobby peut rejouer aussi. En équipes, il faut tout le
+    // monde ; à chacun pour soi, deux suffisent. Faux : personne avec qui rejouer.
+    boolean proposer(Combat c) {
+        Offre o = new Offre(c);
+        List<Player> rentres = new ArrayList<>();
+        for (Combat.Equipe e : c.equipes) {
+            List<UUID> l = new ArrayList<>();
+            for (Combat.Combattant m : e.membres) {
+                Player j = m.joueur();
+                boolean rentre = m.elimine && pvp.libre(j) && pvp.attente.de(j) == null && de(j) == null;
+                if (j != null && (m.present || rentre)) { l.add(m.id); if (rentre) rentres.add(j); }
+                else if (!c.chacun) return false;
+            }
+            if (!l.isEmpty()) o.camps.add(l);
+        }
+        if (o.camps.size() < 2) return false;
+        offres.add(o);
+        for (Player j : rentres) { pvp.accueil.barre(j); Texte.ligne(j, Texte.PREFIXE + "§b" + c.mode.nom + " §7est fini ", bouton(c.mode)); }
+        return true;
+    }
+
+    void pret(Player j) {
+        Offre o = de(j);
+        if (o == null) { Texte.dire(j, "§cPas de partie à rejouer."); return; }
+        if (!o.prets.add(j.getUniqueId())) { Texte.barre(j, "§7En attente des autres §f" + o.compte()); return; }
+        Texte.son(j, Sound.CLICK, 1, 1.2f);
+        if (o.prets.size() == o.tous().size()) { for (Player x : joueurs(o.prets)) Texte.barre(x, "§aTout le monde est prêt"); return; }
+        Texte.dire(j, "§aPrêt à rejouer §7" + o.compte());
+        for (Player x : joueurs(o.tous())) {
+            pvp.accueil.barre(x);
+            if (o.prets.contains(x.getUniqueId())) continue;
+            Texte.ligne(x, Texte.PREFIXE + "§b" + j.getName() + " §7veut rejouer §f" + o.compte() + " ", bouton(o.mode));
+            Texte.son(x, Sound.NOTE_PLING, 1, 1.5f);
+        }
+    }
+
+    // Ces joueurs font autre chose (file, autre combat, déconnexion). Ne lance rien d'ici : on peut être au
+    // milieu d'un autre lancement, qui a déjà choisi son arène.
+    void quitter(Collection<Player> partis) {
+        for (Offre o : List.copyOf(offres)) {
+            List<Player> l = partis.stream().filter(j -> o.tous().contains(j.getUniqueId())).toList();
+            if (l.isEmpty()) continue;
+            for (Player j : l) { o.prets.remove(j.getUniqueId()); for (List<UUID> c : o.camps) c.remove(j.getUniqueId()); }
+            boolean fini = !o.chacun || o.camps.stream().filter(c -> !c.isEmpty()).count() < 2;
+            if (fini) for (Player x : joueurs(o.prets)) Texte.dire(x, "§c" + l.get(0).getName() + " ne rejoue pas.");
+            if (fini) fermer(o); else for (Player x : joueurs(o.tous())) pvp.accueil.barre(x);
+            for (Player j : l) pvp.accueil.barre(j);
+        }
+    }
+
+    void fermer(Offre o) { offres.remove(o); for (Player x : joueurs(o.tous())) pvp.accueil.barre(x); }
+
+    void tic() {
+        for (Offre o : List.copyOf(offres)) {
+            if (!offres.contains(o)) continue;
+            // Pas encore tous rentrés du combat.
+            if (!joueurs(o.tous()).stream().allMatch(pvp::libre)) continue;
+            if (o.jusqua == Long.MAX_VALUE) o.jusqua = System.currentTimeMillis() + DUREE;
+            boolean fin = System.currentTimeMillis() > o.jusqua;
+            if (o.prets.size() == o.tous().size() || fin && o.chacun && o.prets.size() > 1) {
+                if (lancer(o)) { fermer(o); continue; }
+                if (!o.prevenus) for (Player j : joueurs(o.prets)) Texte.dire(j, "§cToutes les arènes sont prises§7, la partie part dès qu'une se libère.");
+                o.prevenus = true;
+            }
+            if (!fin) continue;
+            for (Player j : joueurs(o.prets)) Texte.dire(j, o.prevenus ? "§cToujours pas d'arène libre." : "§cPersonne d'autre n'a voulu rejouer.");
+            fermer(o);
+        }
+    }
+
+    boolean lancer(Offre o) {
+        List<List<Player>> camps = new ArrayList<>();
+        for (List<UUID> c : o.camps) { List<Player> l = joueurs(c.stream().filter(o.prets::contains).toList()); if (!l.isEmpty()) camps.add(l); }
+        if (pvp.lancer(o.mode, camps, o.classe, o.points) == null) return false;
+        // Le papier était en main : on repart avec la première case, comme depuis la file.
+        for (List<Player> l : camps) for (Player j : l) j.getInventory().setHeldItemSlot(0);
+        return true;
+    }
+}

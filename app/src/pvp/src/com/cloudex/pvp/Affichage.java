@@ -112,6 +112,12 @@ final class Affichage {
             l.add("§bRecherche §7" + Texte.temps((System.currentTimeMillis() - p.depuis) / 1000));
             l.add(" §f" + (p.modes == null ? "Tous les modes" : p.modes.size() == 1 ? p.modes.get(0).nom : p.modes.size() + " modes") + " §7" + p.taille + "v" + p.taille);
         }
+        Rejouer.Offre o = pvp.rejouer.de(j);
+        if (o != null && !o.prets.isEmpty()) {
+            l.add("    ");
+            l.add("§aRejouer §7" + Texte.temps(Math.max(0, Math.min(Rejouer.DUREE, o.jusqua - System.currentTimeMillis())) / 1000));
+            l.add(" §f" + o.mode.nom + " §7" + o.compte());
+        }
         Groupes.Groupe g = pvp.groupes.de(j);
         if (g != null) {
             l.add(" ");

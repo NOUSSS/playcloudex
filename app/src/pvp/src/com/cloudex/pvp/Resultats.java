@@ -1,7 +1,6 @@
 package com.cloudex.pvp;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,15 +12,12 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
 
-// La fin d'un combat : bilans, ELO, résumé dans le chat, inventaires à regarder et revanche.
+// La fin d'un combat : bilans, ELO, résumé dans le chat, inventaires à regarder et de quoi rejouer.
 final class Resultats {
-    record Revanche(UUID adversaire, String nom, Mode mode, int points, long jusqua) { }
-
     final Pvp pvp;
     final Map<Integer, Combat> gardes = new LinkedHashMap<>() {
         @Override protected boolean removeEldestEntry(Map.Entry<Integer, Combat> e) { return size() > 30; }
     };
-    final Map<UUID, Revanche> revanches = new HashMap<>();
 
     Resultats(Pvp pvp) { this.pvp = pvp; }
 
@@ -40,6 +36,7 @@ final class Resultats {
             }
             pvp.accueil.classements();
         }
+        boolean rejouer = pvp.rejouer.proposer(c);
         String trait = "§8§m                                                    ";
         for (Player j : c.presents()) {
             j.sendMessage(trait);
@@ -62,13 +59,12 @@ final class Resultats {
                 for (UUID u : c.spectateurs) if (Bukkit.getPlayer(u) != null) s.append(s.length() == 0 ? "" : ", ").append(Bukkit.getPlayer(u).getName());
                 j.sendMessage("  §7Spectateurs §8» §f" + s);
             }
-            if (m != null && c.equipes.size() == 2 && m.equipe.membres.size() == 1) {
-                Combat.Equipe autre = c.equipes.get(1 - m.equipe.n);
-                if (autre.membres.size() == 1) {
-                    Combat.Combattant a = autre.membres.get(0);
-                    revanches.put(j.getUniqueId(), new Revanche(a.id, a.nom, c.mode, c.points, System.currentTimeMillis() + 60_000));
-                    Texte.ligne(j, "  ", Texte.bouton("§b§l[Revanche]", "/revanche", "§7Rejouer contre §f" + a.nom), "  ", Texte.bouton("§e[Rejouer]", "/file " + c.mode.id, "§7Rechercher un autre " + c.mode.nom));
-                }
+            boolean seul = c.equipes.size() == 2 && c.combattants.size() == 2;
+            if (m != null && (rejouer || seul)) {
+                List<Object> l = new ArrayList<>(List.of("  "));
+                if (rejouer) l.addAll(List.of(Rejouer.bouton(c.mode), "  "));
+                if (seul) l.add(Texte.bouton("§e[Autre adversaire]", "/file " + c.mode.id, "§7Chercher un autre " + c.mode.nom));
+                Texte.ligne(j, l.toArray());
             }
             j.sendMessage(trait);
         }
@@ -133,13 +129,5 @@ final class Resultats {
             case "INCREASE_DAMAGE" -> "Force"; case "DAMAGE_RESISTANCE" -> "Résistance"; case "POISON" -> "Poison"; case "SLOW" -> "Lenteur"; case "JUMP" -> "Saut"; default -> e.getType().getName().toLowerCase();
         };
         return n + " " + switch (e.getAmplifier()) { case 0 -> "I"; case 1 -> "II"; case 2 -> "III"; case 3 -> "IV"; default -> "V"; };
-    }
-
-    void revanche(Player j) {
-        Revanche r = revanches.get(j.getUniqueId());
-        if (r == null || System.currentTimeMillis() > r.jusqua) { Texte.dire(j, "§cPas de revanche possible."); return; }
-        Player a = Bukkit.getPlayer(r.adversaire);
-        if (a == null) { Texte.dire(j, "§c" + r.nom + " n'est plus là."); return; }
-        pvp.duels.proposer(j, a, r.mode, r.points);
     }
 }

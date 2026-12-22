@@ -31,6 +31,7 @@ final class Accueil {
         j.setAllowFlight(false);
         if (teleporter) j.teleport(lieu());
         barre(j);
+        if (pvp.rejouer.de(j) != null) j.getInventory().setHeldItemSlot(Rejouer.CASE);
         pvp.suivi(j);
         // Même oubli de la 1.8 qu'au début d'un combat (Combat.montrer).
         Bukkit.getScheduler().runTaskLater(pvp, () -> { if (pvp.libre(j)) for (Player x : Bukkit.getOnlinePlayers()) if (x != j && pvp.libre(x)) { j.hidePlayer(x); j.showPlayer(x); x.hidePlayer(j); x.showPlayer(j); } }, 6);
@@ -53,6 +54,12 @@ final class Accueil {
         }
         objet(j, a, 3, Material.BLAZE_POWDER, 0, "§c§lDéfier", x -> pvp.menus.joueurs(x, "§8Défier", y -> pvp.libre(y) && (pvp.groupes.de(y) == null || pvp.groupes.de(y) != pvp.groupes.de(x)), "§aClic : choisir le mode", (p, y) -> pvp.menus.defi(p, y)));
         objet(j, a, 4, Material.CAKE, 0, g == null ? "§d§lJouer en équipe" : "§d§lGroupe", x -> pvp.menus.groupe(x));
+        Rejouer.Offre o = pvp.rejouer.de(j);
+        if (o != null) {
+            boolean pret = o.prets.contains(j.getUniqueId());
+            objet(j, a, Rejouer.CASE, Material.PAPER, 0, pret ? "§a§lPrêt à rejouer §7" + o.compte() : "§e§lRejouer §7· §f" + o.mode.nom, x -> pvp.rejouer.pret(x));
+            if (pret) j.getInventory().setItem(Rejouer.CASE, Texte.brillant(j.getInventory().getItem(Rejouer.CASE)));
+        }
         objet(j, a, 6, Material.EYE_OF_ENDER, 0, "§a§lRegarder un combat", x -> pvp.menus.regarder(x));
         objet(j, a, 7, Material.BOOK, 0, "§e§lDisposer mes kits", x -> pvp.menus.kits(x));
         if (attente) objet(j, a, 8, Material.INK_SACK, 1, "§c§lArrêter la recherche", x -> pvp.attente.quitter(x, true));

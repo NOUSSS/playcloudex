@@ -57,6 +57,7 @@ public final class Pvp extends JavaPlugin implements Listener {
     final Attente attente = new Attente(this);
     final Groupes groupes = new Groupes(this);
     final Duels duels = new Duels(this);
+    final Rejouer rejouer = new Rejouer(this);
     final Menus menus = new Menus(this);
     final Affichage affichage = new Affichage(this);
     final Resultats resultats = new Resultats(this);
@@ -94,6 +95,7 @@ public final class Pvp extends JavaPlugin implements Listener {
                 c.fermer();
             }
         }
+        rejouer.tic();
         affichage.tic();
         if (tic % 10 == 0) for (Player j : Bukkit.getOnlinePlayers()) if (j.getGameMode() == org.bukkit.GameMode.ADVENTURE && libre(j) && Lobby.dehors(j.getLocation())) j.teleport(accueil.lieu());
     }
@@ -205,6 +207,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         Terrain t = chercher(m, camps.stream().mapToInt(List::size).sum());
         if (t == null) return null;
         for (List<Player> c : camps) for (Player j : c) { attente.quitter(j, false); j.closeInventory(); }
+        rejouer.quitter(camps.stream().flatMap(List::stream).toList());
         Combat c = new Combat(this, m, t, camps, classe, points, false);
         enCours.add(c);
         c.commencer();
@@ -224,6 +227,7 @@ public final class Pvp extends JavaPlugin implements Listener {
             enCours.add(c);
             c.commencer();
         }
+        rejouer.quitter(List.of(j));
         c.entrerLibre(j);
         Texte.ligne(j, Texte.PREFIXE + "Combat libre : §b" + m.nom + " ", Texte.bouton("§c[Quitter]", "/spawn", "§7Revenir au lobby"));
         for (Player x : Bukkit.getOnlinePlayers()) if (x != j && libre(x)) Texte.ligne(x, Texte.PREFIXE + "§b" + j.getName() + " §7est en combat libre §f" + m.nom + " ", Texte.bouton("§a[Rejoindre]", "/ffa " + m.id, "§7Entrer dans l'arène"));
@@ -232,6 +236,7 @@ public final class Pvp extends JavaPlugin implements Listener {
     void regarder(Player j, Combat c) {
         if (!libre(j) || c.etat == Combat.Etat.FINI) { Texte.dire(j, "§cCe combat est fini."); return; }
         attente.quitter(j, false);
+        rejouer.quitter(List.of(j));
         c.regarder(j);
     }
 
@@ -272,6 +277,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         attente.quitter(j, false);
         groupes.quitter(j);
         duels.oublier(j.getUniqueId());
+        rejouer.quitter(List.of(j));
         accueil.oublier(j.getUniqueId());
         affichage.depart(j);
         neuf(j);

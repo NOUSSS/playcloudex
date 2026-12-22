@@ -40,6 +40,7 @@ final class Combat {
     static final class Combattant {
         final UUID id; final String nom; Equipe equipe;
         boolean vivant = true, present = true;
+        boolean elimine;                 // rentré au lobby une fois éliminé, sans attendre la fin
         final long entree = System.currentTimeMillis();
         int eloAvant, eloApres;
         int coups, serie, meilleureSerie, critiques, soins, soinsRates, tues, morts, vies, buts;
@@ -361,6 +362,7 @@ final class Combat {
         Combattant m = membre(j);
         if (m == null || !m.present) return;
         if (etat != Etat.FINI && m.vivant) garder(m, j);
+        m.elimine = etat == Etat.COURS && !m.vivant && m.retour < 0;
         m.present = false; m.vivant = false;
         if (libre) { pvp.resultats.quitterLibre(this, m, "depart"); combattants.remove(m.id); equipes.remove(m.equipe); if (combattants.isEmpty()) { etat = Etat.FINI; reste = 0; } return; }
         if (etat == Etat.FINI) return;
