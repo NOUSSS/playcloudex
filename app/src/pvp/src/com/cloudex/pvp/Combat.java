@@ -67,6 +67,7 @@ final class Combat {
     final Set<UUID> spectateurs = new HashSet<>();
     final Set<Long> poses = new HashSet<>();
     final boolean classe, libre, chacun;       // chacun : chacun pour soi
+    boolean file;                              // trouvé par la file (un 2v2 en vient sans être classé)
     int points;
     Etat etat = Etat.DECOMPTE;
     int reste;                                 // tics avant la suite (décompte, entre deux manches, fin)

@@ -67,7 +67,7 @@ final class Journal {
         l.put("id", Long.toString(c.cree, 36) + "-" + c.id);
         l.put("fin", Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString());
         l.put("issue", fin); l.put("mode", c.mode.id); l.put("carte", c.terrain.carte.id); l.put("duree", c.duree());
-        l.put("genre", c.libre ? "libre" : c.chacun ? "chacun" : c.classe ? "file" : "duel");
+        l.put("genre", c.libre ? "libre" : c.chacun ? "chacun" : c.file ? "file" : "duel");
         if (!c.libre) { l.put("points", c.points); l.put("manches", c.manche); }
         return l;
     }

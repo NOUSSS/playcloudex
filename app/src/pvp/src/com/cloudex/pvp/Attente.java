@@ -82,7 +82,9 @@ final class Attente {
                 if (camps == null) continue;
                 List<List<Player>> joueurs = new ArrayList<>();
                 for (List<UUID> c : camps) { List<Player> x = new ArrayList<>(); for (UUID u : c) x.add(Bukkit.getPlayer(u)); joueurs.add(x); }
-                if (pvp.lancer(m, joueurs, taille == 1, 0) == null) continue;
+                Combat c = pvp.lancer(m, joueurs, taille == 1, 0);
+                if (c == null) continue;
+                c.file = true;
                 return;
             }
         }
