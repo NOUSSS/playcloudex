@@ -15,8 +15,8 @@
   };
   const tete = (nom) => '<img class="pg-tete" alt="" src="https://mc-heads.net/avatar/' + encodeURIComponent(nom) + '/16">';
   const MC = window.MC;
-  let brute = "", redessiner = () => {};   // écouté dès maintenant : les réglages arrivent avant la fin du chargement
-  window.chrome.webview.addEventListener("message", (ev) => { if (ev.data.type === "reglages") { brute = ev.data.description || ""; redessiner(); } });
+  let maxi = "20", vu = null, brute = "", redessiner = () => {}, resuivre = () => {};   // écouté dès maintenant : les réglages arrivent avant la fin du chargement
+  window.chrome.webview.addEventListener("message", (ev) => { if (ev.data.type === "etat") { vu = ev.data; setTimeout(() => { redessiner(); resuivre(); }); } if (ev.data.type === "reglages") { brute = ev.data.description || ""; redessiner(); } });
   const css = `
     #ongletAcces { display: none !important; }
     .vue-sauv > .jr-haut, #reglagesNote { display: none !important; }
@@ -82,11 +82,9 @@
     .rg-mc-boutons2 .bouton { min-height: 32px; height: 32px; padding-block: 0; justify-content: center; }
     .rg-mc-modal { margin: 0 0 12px; }
     .dialog:has(.rg-mc-modal) { width: min(660px, calc(100vw - 32px)); max-width: none; }   /* 610 px : la description coupe au même mot que dans le jeu */
-    .rg-mc-bas { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
     .rg-mc-duo { display: flex; gap: 8px; }
     .rg-mc-duo #btnLogo { flex: 1; }
     .rg-mc-duo #btnRetirerLogo { width: 32px; padding: 0; flex: none; }
-    .rg-mc-bas:has(.rg-verrou[hidden]) { display: none; }
     .rg .bouton { gap: 8px; }
     .rg .bouton svg { width: 16px; height: 16px; flex: none; }
     .rg-tuiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
@@ -102,10 +100,10 @@
     .rg-inter input { position: absolute; opacity: 0; width: 1px; height: 1px; }
     .rg-glissiere { position: relative; width: 40px; height: 22px; flex: none; border-radius: 11px; background: var(--bord); transition: background .15s; }
     .rg-glissiere::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--texte); transition: transform .15s; }
-    .rg-inter input:checked + .rg-glissiere { background: var(--cle); }
-    .rg-inter input:checked + .rg-glissiere::after { transform: translateX(18px); }
+    .rg-inter input:checked ~ .rg-glissiere { background: var(--cle); }
+    .rg-inter input:checked ~ .rg-glissiere::after { transform: translateX(18px); }
     .rg-inter input:disabled ~ * { opacity: .55; cursor: default; }
-    .rg-inter input:focus-visible + .rg-glissiere { outline: 2px solid var(--cle); outline-offset: 2px; }
+    .rg-inter input:focus-visible ~ .rg-glissiere { outline: 2px solid var(--cle); outline-offset: 2px; }
     .rg-plugins { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px 16px; }
     .rg-plugin { display: flex; align-items: center; gap: 10px; min-width: 0; }
     .rg-plugin img, .rg-cloudex { width: 32px; height: 32px; flex: none; border-radius: 6px; }
@@ -115,13 +113,30 @@
     .rg-plugin b { font-weight: 500; }
     .rg-plugin small { font-size: var(--t1); color: var(--texte-2); }
     .rg-maj { margin-left: 8px; padding: 1px 6px; border-radius: 4px; background: color-mix(in srgb, var(--cle) 18%, transparent); color: var(--cle); font-style: normal; font-size: 12px; font-weight: 400; }
+    /* Partie : les réglages du jeu, changés en marche */
+    .rg-choix, .rg-bascules { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px 16px; }
+    .rg-bascules { margin-top: 6px; }
+    .rg-choix label { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 6px 10px; align-items: center; }
+    .rg-choix label > span:last-child { grid-column: 1 / -1; position: relative; }
+    .rg-choix select { width: 100%; }
+    .rg-image { width: 24px; height: 24px; image-rendering: pixelated; object-fit: contain; }
+    .rg-bascules .rg-inter { min-height: 32px; gap: 10px; }
+    .rg-bascules .rg-glissiere { margin-left: auto; }
+    .rg-attend { opacity: .6; pointer-events: none; }
+    .rg-attend .rg-glissiere::after { animation: rg-pouls .7s infinite alternate; }
+    @keyframes rg-pouls { to { opacity: .3; } }
+    .rg-comptes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+    .rg-plus-tard { font-size: var(--t1); color: var(--cle); }
+    .rg { padding-bottom: 64px; }
+    .rg-etats { position: fixed; right: 16px; bottom: 16px; z-index: 99; display: flex; gap: 6px; padding: 6px; background: #111; border: 2px solid var(--filet); border-radius: 8px; }
+    .rg-etats button[aria-pressed="true"] { background: var(--cle); color: #111; border-color: var(--cle); }
     .rg-plugins > .bouton { grid-column: 1 / -1; justify-self: start; }
     .rg-monde { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
     .rg-monde-date { flex: 1 1 260px; margin: 0; color: var(--texte-2); }
     .rg-fin { display: flex; justify-content: flex-end; }
     .rg-suppr { background: none !important; border-color: transparent !important; color: var(--erreur, #f2716b) !important; }
     .rg-suppr:hover { text-decoration: underline; }
-    @media (max-width: 760px) { .rg-tuiles { grid-template-columns: minmax(0, 1fr); } .rg-mc-ligne { flex-basis: 100%; } .rg-mc-boutons2 { flex-direction: row; flex-basis: 100%; } .rg-mc-boutons2 > * { flex: 1; } .rg-code code { font-size: 16px; } }
+    @media (max-width: 760px) { .rg-choix label { grid-template-columns: 24px minmax(0, 1fr) 150px; } .rg-choix label > span:last-child { grid-column: auto; } .rg-tuiles { grid-template-columns: minmax(0, 1fr); } .rg-mc-ligne { flex-basis: 100%; } .rg-mc-boutons2 { flex-direction: row; flex-basis: 100%; } .rg-mc-boutons2 > * { flex: 1; } .rg-code code { font-size: 16px; } }
   `;
   addEventListener("DOMContentLoaded", () => {
     document.head.append(Object.assign(document.createElement("style"), { textContent: css }));
@@ -140,13 +155,11 @@
     fiche.innerHTML = `
       <div class="rg-mc">
         <div class="rg-mc-rang"><div class="rg-mc-ligne"><img alt=""><canvas class="rg-mc-toile" role="img"></canvas></div><span class="rg-mc-boutons2"></span></div>
-        <div class="rg-mc-bas">
-          <span class="rg-verrou pg-verrou"></span>
-        </div>
       </div>
       <div class="rg-tuiles">
         <section class="rg-tuile"><h4>Code d’accès</h4><div class="rg-code"></div></section>
         <section class="rg-tuile"><h4>Comptes Minecraft</h4><div class="rg-comptes"></div></section>
+        <section class="rg-tuile rg-large"><h4>Partie</h4><div class="rg-choix"></div><div class="rg-bascules"></div></section>
         <section class="rg-tuile rg-large"><h4>Plugins</h4><div class="rg-plugins"></div></section>
         <section class="rg-tuile rg-large"><h4>Monde sur ce PC</h4><div class="rg-monde"></div></section>
       </div>
@@ -166,6 +179,28 @@
     inter.className = "rg-inter";
     inter.append(coche, Object.assign(document.createElement("span"), { className: "rg-glissiere" }), Object.assign(document.createElement("span"), { textContent: "Vérifier les comptes" }));
     q(".rg-comptes").append(inter);
+    const plusTard = Object.assign(document.createElement("span"), { className: "rg-plus-tard", textContent: "Au prochain démarrage", hidden: true });
+    q(".rg-comptes").append(plusTard);
+    // Partie : ce que la création règle, changé ensuite en marche (essayé sur un vrai Paper 26.3).
+    const attendre = (n, fait) => { n.classList.add("rg-attend"); setTimeout(() => { n.classList.remove("rg-attend"); dire(fait); }, etatAppli() === "libre" ? 900 : 600); };
+    const dire = (t) => { const n = $("toast"); n.textContent = t; n.classList.add("show"); clearTimeout(dire.m); dire.m = setTimeout(() => n.classList.remove("show"), 1800); };
+    const fait = (quoi) => quoi + (etatAppli() === "libre" ? " : enregistré" : " : changé en jeu");
+    const CHOIX = [["difficulte", "Difficulté", ["Paisible", "Facile", "Normale", "Difficile"], 2], ["mode", "Mode de jeu", ["Survie", "Créatif", "Aventure", "Spectateur"], 0],
+      ["nuit", "Pour passer la nuit", ["Tous dorment", "La moitié dort", "Un seul dort"], 0], ["joueurs", "Joueurs maximum", ["5", "10", "20", "30", "50"], 2],
+      ["vue", "Distance de vue", ["6 chunks", "8 chunks", "10 chunks", "12 chunks", "16 chunks"], 2], ["simulation", "Distance de simulation", ["4 chunks", "6 chunks", "8 chunks", "10 chunks"], 2]];
+    const BASCULES = [["pvp", "PvP", 1], ["inventaire", "Garder l’inventaire", 0], ["monstres", "Monstres", 1], ["phantoms", "Phantoms", 1], ["nether", "Portails du Nether", 1], ["commandes", "Blocs de commande", 0]];
+    for (const [cle, nom, valeurs, defaut] of CHOIX) {
+      const l = document.createElement("label");
+      l.innerHTML = '<img class="rg-image" alt="" src="' + MC.partie[cle] + '"><span>' + nom + '</span><span><select class="champ">' + valeurs.map((v, i) => "<option" + (i === defaut ? " selected" : "") + ">" + v + "</option>").join("") + "</select></span>";
+      l.querySelector("select").addEventListener("change", () => { if (cle === "joueurs") { maxi = l.querySelector("select").value; redessiner(); } attendre(l, fait(nom)); });
+      q(".rg-choix").append(l);
+    }
+    for (const [cle, nom, actif] of BASCULES) {
+      const l = document.createElement("label"); l.className = "rg-inter";
+      l.innerHTML = '<img class="rg-image" alt="" src="' + MC.partie[cle] + '"><input type="checkbox"' + (actif ? " checked" : "") + '><span>' + nom + '</span><span class="rg-glissiere"></span>';
+      l.querySelector("input").addEventListener("change", () => attendre(l, fait(nom)));
+      q(".rg-bascules").append(l);
+    }
     const copier = rCode.querySelector("[data-copie]");
     copier.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></g></svg><span>Copier</span>';
     q(".rg-code").append($("codeAcces"), copier);
@@ -175,6 +210,9 @@
     q(".rg-plugins").innerHTML = PLUGINS.map(([n, d]) => '<div class="rg-plugin" data-nom="' + n + '" title="' + d + '"><img alt="" src="' + (L[n] || "") + '"><span><b>' + n + '<i class="rg-maj" hidden>nouvelle version</i></b><small>' + d + '</small></span></div>').join("")
       + '<div class="rg-plugin" title="Repères, inventaires et fermes de Cloudex"><span class="rg-cloudex">' + svg.cle + '</span><span><b>Cloudex</b><small>Repères, inventaires, fermes</small></span></div>';
     q(".rg-plugins").append($("btnMajPlugins"));
+    const plusTardPlugins = Object.assign(document.createElement("span"), { className: "rg-plus-tard", textContent: "Mise à jour au prochain démarrage", hidden: true });
+    plusTardPlugins.style.gridColumn = "1 / -1";
+    q(".rg-plugins").append(plusTardPlugins);
     $("btnMajPlugins").textContent = "Mettre à jour maintenant";
     // Monde : la copie de ce PC, ou rien si ce PC n'a jamais hébergé.
     const ouvrir = rFichiers.querySelector(".boutons .bouton");
@@ -201,18 +239,18 @@
         for (let x = cw - 1; x >= 0 && !w; x--) for (let y = 0; y < ch; y++) if (px[((ly * ch + y) * c.width + lx * cw + x) * 4 + 3]) { w = x + 1; break; }
         glyphes.set(car, { img, sx: lx * cw, sy: ly * ch, w, h: ch, haut: p.ascent, avance: w + 1 });
       }));
-    })).then(async () => { barres = await image(MC.ping); eteint = await image(MC.eteint); });
+    })).then(async () => { barres = await image(MC.ping); eteint = await image(MC.injoignable); });
     const signe = (car) => glyphes.get(car) || glyphes.get(car === "’" ? "'" : "?");
     const largeurMc = (t) => [...t].reduce((n, car) => n + signe(car).avance, 0);
     // Mêmes positions que le jeu, relevées sur le client officiel : logo 32, texte à 35, description à
-    // 12 et 21, barres à 15 du bord. Éteint, le jeu montre la réponse de Cloudex, pas la description.
-    const ETEINT = (nom) => "§6" + nom + "\n§7Personne n'héberge le serveur. Ouvre Cloudex pour l'héberger.";
+    // 12 et 21, barres à 15 du bord. Éteint (sans relais depuis le 22/12), le jeu ne joint personne.
+    const ETEINT = "\u0001Impossible de se connecter au serveur";
     function dessinerLigne(ligneMc, texte, allume) {
       const nom = document.getElementById("nomServeur").textContent, toile = ligneMc.querySelector("canvas"), L = Math.floor((ligneMc.clientWidth - 4) / 2);
       if (!eteint || L < 40) return;
       const logo = $("logoImage"), src = !logo.hidden && logo.src ? logo.src : MC.inconnu, vignette = ligneMc.querySelector("img");
       if (vignette.src !== src) vignette.src = src;
-      toile.setAttribute("aria-label", nom + ", " + texte.replace(/§./g, ""));
+      toile.setAttribute("aria-label", nom + ", " + texte.replace(/§.|\u0001/g, ""));
       toile.width = L; toile.height = 40; toile.style.width = L * 2 + "px"; toile.style.height = "80px";
       const g = toile.getContext("2d"); g.translate(0, 4);   // l'accent des majuscules dépasse en haut
       const passe = (car, x, y, couleur) => {
@@ -228,8 +266,8 @@
         for (const d of [1, 0]) { let cx = x; for (const [car, c, gras] of suite) { passe(car, cx + d, y + d, d ? ombre(c) : c); if (gras) passe(car, cx + d + 1, y + d, d ? ombre(c) : c); cx += signe(car).avance + (gras ? 1 : 0); } }
       };
       const uni = (t, c) => [...t].map((car) => [car, c, false]), large = (suite) => suite.reduce((n, [car, , gras]) => n + signe(car).avance + (gras ? 1 : 0), 0);
-      const n = document.getElementById("statJoueurs").textContent.match(/(\d+) \/ (\d+)/) || [0, "0", "20"];
-      const droite = allume ? [...uni(n[1], "#aaaaaa"), ...uni("/", "#555555"), ...uni(n[2], "#aaaaaa")] : uni("Éteint", "#ff5555");
+      const n = document.getElementById("statJoueurs").textContent.match(/(\d+) \/ (\d+)/) || [0, "0"];
+      const droite = allume ? [...uni(n[1], "#aaaaaa"), ...uni("/", "#555555"), ...uni(maxi, "#aaaaaa")] : [];
       g.drawImage(allume ? barres : eteint, L - 15, 0);
       ecrire(droite, L - 20 - large(droite), 1);
       let titre = nom;
@@ -241,6 +279,7 @@
         let ligne = [], mot = [];
         const poser = () => { if (ligne.length && large(ligne) + large(mot) > L - 37) { lignes.push(ligne); ligne = []; } ligne.push(...mot); mot = []; };
         for (let i = 0; i < para.length; i++) {
+          if (para[i] === "\u0001") { c = "#ff0000"; continue; }   // rouge vif, hors des couleurs §
           if (para[i] === "§") { const k = (para[++i] || "").toLowerCase(); if (COULEURS[k]) { c = COULEURS[k]; gras = false; } else if (k === "l") gras = true; else if (k === "r") { c = "#808080"; gras = false; } continue; }
           mot.push([para[i], c, gras]);
           if (para[i] === " ") poser();
@@ -249,8 +288,18 @@
       }
       lignes.slice(0, 2).forEach((l, i) => ecrire(l, 35, 12 + i * 9));
     }
-    const dessinerListe = () => { const allume = etatAppli() !== "libre"; dessinerLigne(q(".rg-mc-ligne"), allume ? brute : ETEINT($("nomServeur").textContent), allume); };
-    const etatAppli = () => (/\bhéberge\b/.test($("reglagesNote").textContent) || document.getElementById("cadre").dataset.vue === "poste" ? "allume" : "libre");
+    const dessinerListe = () => { const allume = etatAppli() !== "libre"; dessinerLigne(q(".rg-mc-ligne"), allume ? brute : ETEINT, allume); };
+    const etatAppli = () => (vu && vu.mode !== "libre" ? "allume" : "libre");
+    // Serveur allumé, ici ou chez un pote : les réglages restent ouverts (la vraie page les grise encore).
+    const ouvrirReglages = () => { if (etatAppli() !== "libre") for (const id of ["verifComptes", "btnLogo", "btnRetirerLogo", "btnDescription"]) if ($(id).disabled && !$(id).classList.contains("charge")) $(id).disabled = false; };
+    for (const id of ["verifComptes", "btnLogo", "btnRetirerLogo", "btnDescription"]) new MutationObserver(ouvrirReglages).observe($(id), { attributes: true, attributeFilter: ["disabled"] });
+    ouvrirReglages();
+    window.chrome.webview.addEventListener("message", (ev) => {
+      if (ev.data.type !== "reglagesChanges") return;
+      const comptes = "verifComptes" in (ev.data.change || {}), allume = etatAppli() !== "libre";
+      if (comptes) plusTard.hidden = !allume || !plusTard.hidden;
+      setTimeout(() => dire(!allume ? "Enregistré" : comptes ? "Ce sera fait au prochain démarrage" : "Changé en jeu"));
+    });
     redessiner = dessinerListe;
     pret.then(dessinerListe);
     new ResizeObserver(dessinerListe).observe(q(".rg-mc-ligne"));
@@ -258,11 +307,12 @@
     $("btnDescription").addEventListener("click", () => {
       const champ = $("modalChamp"), apercu = document.createElement("div");
       document.querySelectorAll(".rg-mc-modal").forEach((n) => n.remove());
+      $("modalTexte").hidden = true;
       apercu.className = "rg-mc-ligne rg-mc-modal"; apercu.innerHTML = '<img alt=""><canvas class="rg-mc-toile" role="img"></canvas>';
       champ.before(apercu);
       const maj = () => dessinerLigne(apercu, champ.value || $("nomServeur").textContent, true);
       champ.addEventListener("input", maj); requestAnimationFrame(maj);
-      const fin = new MutationObserver(() => { if ($("modal").hidden) { apercu.remove(); champ.removeEventListener("input", maj); fin.disconnect(); } });
+      const fin = new MutationObserver(() => { if ($("modal").hidden) { $("modalTexte").hidden = false; apercu.remove(); champ.removeEventListener("input", maj); fin.disconnect(); } });
       fin.observe($("modal"), { attributes: true, attributeFilter: ["hidden"] });
     });
     const suivre = () => {
@@ -270,19 +320,29 @@
       inter.title = $("verifAide").textContent;
       const enRetard = $("pluginsTexte").textContent;
       fiche.querySelectorAll(".rg-plugin").forEach((p) => { const n = p.dataset.nom || ""; const i = p.querySelector(".rg-maj"); if (i) i.hidden = rPlugins.hidden || !n || !enRetard.toLowerCase().includes(n.toLowerCase()); });
-      $("btnMajPlugins").hidden = rPlugins.hidden || $("btnMajPlugins").disabled;
+      // Un plugin ne se change pas en marche : en retard, il attend le prochain démarrage.
+      const allume = etatAppli() !== "libre";
+      plusTardPlugins.hidden = rPlugins.hidden || !allume;
+      const cache = rPlugins.hidden || allume; if ($("btnMajPlugins").hidden !== cache) $("btnMajPlugins").hidden = cache;
       const date = ($("sauvegarde").textContent.match(/: (.+)$/) || [])[1];
       q(".rg-monde-date").textContent = date ? "Copie du " + date : "Aucune copie : ce PC n’a jamais hébergé";
       ouvrir.hidden = !date;
-      const m = $("reglagesNote").textContent.match(/^(.+?) héberge le serveur/);
-      const v = q(".rg-verrou");
-      v.hidden = !m;
-      if (m) v.innerHTML = svg.cadenas + tete(m[1]) + "<span>" + m[1] + " héberge : lui seul peut changer la fiche</span>";
       suppr && (q(".rg-fin").hidden = $("rangSupprimer").hidden);
     };
     for (const n of [$("descriptionTexte"), $("reglagesNote"), $("verifAide"), $("pluginsTexte"), $("sauvegarde"), $("logoImage"), $("rangPlugins"), $("rangSupprimer")])
       new MutationObserver(suivre).observe(n, { childList: true, characterData: true, subtree: true, attributes: true });
+    resuivre = suivre;
     suivre();
+
+    // Boutons du prototype : les trois états du serveur.
+    const etats = document.createElement("div"); etats.className = "rg-etats";
+    for (const [m, t] of [["libre", "Éteint"], ["autre", "Allumé chez Tom"], ["moi", "Allumé chez moi"]]) {
+      const b = Object.assign(document.createElement("button"), { type: "button", className: "bouton petit", textContent: t });
+      b.addEventListener("click", () => { window.prototypeEtat(m); plusTard.hidden = true; }); b.dataset.m = m; etats.append(b);
+    }
+    $("feuille").append(etats);
+    window.chrome.webview.addEventListener("message", (ev) => { if (ev.data.type === "etat") for (const b of etats.children) b.setAttribute("aria-pressed", b.dataset.m === ev.data.mode); });
+    if (vu) for (const b of etats.children) b.setAttribute("aria-pressed", b.dataset.m === vu.mode);
 
     // ---------- Sauvegardes ----------
     const SV = "A";

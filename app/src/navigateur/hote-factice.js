@@ -205,6 +205,15 @@
     plusTard(premiere.ms || 1500, () => { if (n === serie) etapes(reste, fin, n); });
   }
 
+  let faits = null;
+  const reglagesFactices = () => faits || (faits = { logo: window.MC ? window.MC.logo : "jeux/minecraft.png", description: window.MC ? "salut bonsoir c'est polo" : "Le serveur des potes", verifComptes: false });
+  // Prototype « feuille Gérer » : passer d'un état du serveur à l'autre sans recharger.
+  window.prototypeEtat = (m) => {
+    etatLocal = m === "moi" ? "enligne" : "arrete";
+    if (m === "autre") autres[actuel.id] = { hebergeur: { pseudo: "Tom", etat: "enligne" }, joueurs: ["Tom"], depuis: maintenant() - 40 * 60000 }; else delete autres[actuel.id];
+    envoyerEtat();
+  };
+
   const actions = {
     // « Corriger » : la fenêtre d'accord de Windows, puis l'adresse se reconnecte.
     corriger() {
@@ -404,7 +413,17 @@
     },
     joueurs(m) { poster({ type: "joueurs", serveur: actuel && actuel.id, erreur: "pas dans l'aperçu du navigateur" }); },
     // Réglages du serveur (logo, description, vérification des comptes), comme lus dans le monde du cloud.
-    reglages() { poster({ type: "reglages", serveur: actuel && actuel.id, logo: window.MC ? window.MC.logo : "jeux/minecraft.png", description: window.MC ? "salut bonsoir c'est polo" : "Le serveur des potes", verifComptes: false }); },
+    reglages() { poster(Object.assign({ type: "reglages", serveur: actuel && actuel.id }, reglagesFactices())); },
+    // Changement d'un réglage : pris tout de suite (« verifComptes » compte au prochain démarrage).
+    changerReglages(m) {
+      plusTard(700, () => {
+        const change = {}; for (const c of ["verifComptes", "logo", "description"]) if (c in m) change[c] = m[c];
+        if ("logo" in change && change.logo) change.logo = "data:image/png;base64," + change.logo;
+        if (change.description === "") change.description = actuel.nom;
+        Object.assign(reglagesFactices(), change);
+        actions.reglages(); poster({ type: "reglagesChanges", local: mode() === "moi", change });
+      });
+    },
     // Onglet Sauvegardes : comme --apercu (générations du cloud, une sauvegarde de ce PC).
     sauvegardes() {
       const t = maintenant(), qui = ["Kenzo92", "Lea481", "Kenzo92", "Lea481"];
