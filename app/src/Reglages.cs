@@ -373,6 +373,8 @@ namespace SurvieGifi
             else if (File.Exists(chemin)) File.Delete(chemin);
         }
 
+        const string ExtensionsGeyser = "plugins/Geyser-Spigot/extensions";   // celle des consoles (Consoles.cs)
+
         static string CheminServeur(string dossier, string relatif)
         {
             return Path.Combine(dossier, relatif.Replace('/', Path.DirectorySeparatorChar));
@@ -398,7 +400,6 @@ namespace SurvieGifi
             var sync = synchro;
             var connu = pluginsManifeste;
             var reponse = new Dictionary<string, object> { { "type", "reglages" }, { "serveur", s.Id }, { "generation", generation } };
-            if (mode == "autre") PrevenirHote();
             try
             {
                 byte[] logo = null;
@@ -411,8 +412,8 @@ namespace SurvieGifi
                     if (dossierLocal)
                     {
                         lire = LecteurDossier(dossier);
-                        string jars = Path.Combine(dossier, "plugins");
-                        plugins = Directory.Exists(jars) ? Directory.GetFiles(jars, "*.jar").Select(Path.GetFileName).ToList() : new List<string>();
+                        plugins = new[] { "plugins", ExtensionsGeyser }.Select(d => CheminServeur(dossier, d)).Where(Directory.Exists)
+                            .SelectMany(d => Directory.GetFiles(d, "*.jar")).Select(Path.GetFileName).ToList();
                     }
                     else
                     {
@@ -422,7 +423,8 @@ namespace SurvieGifi
                             : connu != null && connu.Generation == generation ? connu : sync.Telecharger(generation);
                         cache = Path.Combine(Chemins.Cache, "reglages", s.Id);
                         lire = FichesJoueurs.LecteurCloud(m, sync.Arbre, cache, utilises);
-                        plugins = m.Fichiers.Keys.Where(f => Regex.IsMatch(f, @"^plugins/[^/]+\.jar$", RegexOptions.IgnoreCase)).Select(f => f.Substring(8)).ToList();
+                        plugins = m.Fichiers.Keys.Where(f => Regex.IsMatch(f, "^(plugins|" + ExtensionsGeyser + @")/[^/]+\.jar$", RegexOptions.IgnoreCase))
+                            .Select(f => f.Substring(f.LastIndexOf('/') + 1)).ToList();
                     }
                     var l = ReglagesJeu.Lire(lire);
                     logo = lire(ReglagesJeu.FichierLogo);
@@ -436,6 +438,7 @@ namespace SurvieGifi
                     var vif = mode == "moi" ? ReglagesVifs() : mode == "autre" ? Json.Dico(Hebergeur(), "reglages") : null;
                     var valeurs = lus.Valeurs;
                     var redemarrage = new List<string>();
+                    reponse["enDirect"] = vif != null && (Json.Dico(vif, "valeurs") ?? new Dictionary<string, object>()).Count > 0;
                     if (vif != null)
                     {
                         var prises = Json.Dico(vif, "valeurs") ?? new Dictionary<string, object>();
@@ -502,7 +505,7 @@ namespace SurvieGifi
                 else if (synchro.EnvoiEnAttente) erreur = "ce PC a encore une partie à envoyer au cloud : héberge le serveur une fois d'abord";
                 else if (reglagesEnCours || retourEnCours || majPluginsEnCours || majEnCours || creationEnCours || relais || envoiRate || !PeutChanger())
                     erreur = "l'appli est occupée, réessaie dans un instant";
-                else if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); erreur = "choisis d'abord ton pseudo"; }
+                else if (!AvoirPseudo()) erreur = "choisis d'abord ton pseudo";
                 else
                 {
                     reglagesEnCours = true;

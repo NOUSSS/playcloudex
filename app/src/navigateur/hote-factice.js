@@ -15,7 +15,7 @@
   if (params.get("origineSite")) window.cloudexOrigineSite = params.get("origineSite");
 
   const serveurs = [
-    { id: "principal", nom: params.get("gerer") ? "Petit Bois" : "Survie Lagon", jeu: "minecraft", tunnel: true,
+    { id: "principal", nom: "Survie Lagon", jeu: "minecraft", tunnel: true,
       adresses: { java: "minecraft.exemple.fr", bedrock: "exemple.wdn.gg", portBedrock: "443", nethernet: true } },
     { id: "creatif", nom: "Créatif", jeu: "minecraft", tunnel: true,
       adresses: { java: "creatif.exemple.fr", bedrock: "creatif.wdn.gg", portBedrock: "443", nethernet: true } },
@@ -205,14 +205,10 @@
     plusTard(premiere.ms || 1500, () => { if (n === serie) etapes(reste, fin, n); });
   }
 
-  let faits = null;
-  const reglagesFactices = () => faits || (faits = { logo: window.MC ? window.MC.logo : "jeux/minecraft.png", description: window.MC ? "salut bonsoir c'est polo" : "Le serveur des potes", verifComptes: false });
-  // Prototype « feuille Gérer » : passer d'un état du serveur à l'autre sans recharger.
-  window.prototypeEtat = (m) => {
-    etatLocal = m === "moi" ? "enligne" : "arrete";
-    if (m === "autre") autres[actuel.id] = { hebergeur: { pseudo: "Tom", etat: "enligne" }, joueurs: ["Tom"], depuis: maintenant() - 40 * 60000 }; else delete autres[actuel.id];
-    envoyerEtat();
-  };
+  // Réglages du serveur, comme lus dans le monde ou chez l'hôte. En marche, les comptes attendent un redémarrage.
+  const reglages = { logo: "jeux/minecraft.png", redemarrage: [], enDirect: true, plugins: ["Chunky-Bukkit-1.4.40.jar", "Cloudex.jar", "floodgate-spigot.jar", "Geyser-Spigot.jar", "MCXboxBroadcastExtension.jar", "SkinsRestorer.jar", "ViaBackwards-5.5.1.jar", "ViaVersion-5.5.1.jar"],
+    valeurs: { description: "Le serveur des potes", verifComptes: false, joueursMax: 20, distanceVue: 10, distanceSimulation: 10, difficulte: "normal", mode: "survival", hardcore: false, sommeil: 100,
+      pvp: true, garderInventaire: false, monstres: true, phantoms: true, nether: true, blocsCommande: false } };
 
   const actions = {
     // « Corriger » : la fenêtre d'accord de Windows, puis l'adresse se reconnecte.
@@ -412,16 +408,17 @@
       poster({ type: "codeResultat", ok: false, erreur: "pas dans l'aperçu du navigateur (code « " + m.texte + " »)" });
     },
     joueurs(m) { poster({ type: "joueurs", serveur: actuel && actuel.id, erreur: "pas dans l'aperçu du navigateur" }); },
-    // Réglages du serveur (logo, description, vérification des comptes), comme lus dans le monde du cloud.
-    reglages() { poster(Object.assign({ type: "reglages", serveur: actuel && actuel.id }, reglagesFactices())); },
-    // Changement d'un réglage : pris tout de suite (« verifComptes » compte au prochain démarrage).
+    reglages() { poster(Object.assign({ type: "reglages", serveur: actuel && actuel.id, generation: 1 }, structuredClone(reglages))); },
+    reglagesOuverts() {},
     changerReglages(m) {
-      plusTard(params.get("gerer") ? 0 : 700, () => {
-        const change = {}; for (const c of ["verifComptes", "logo", "description"]) if (c in m) change[c] = m[c];
-        if ("logo" in change && change.logo) change.logo = "data:image/png;base64," + change.logo;
-        if (change.description === "") change.description = actuel.nom;
-        Object.assign(reglagesFactices(), change);
-        actions.reglages(); poster({ type: "reglagesChanges", local: mode() === "moi", change });
+      plusTard(700, () => {
+        if (params.has("reglagesRates")) return poster({ type: "reglagesChanges", erreur: "le cloud ne répond pas", enMarche: false, redemarrage: [] });
+        const enMarche = mode() !== "libre", redemarrage = enMarche && "verifComptes" in m && !reglages.redemarrage.includes("verifComptes") ? ["verifComptes"] : [];
+        for (const c of Object.keys(m)) if (c in reglages.valeurs) reglages.valeurs[c] = m[c];
+        if ("logo" in m) reglages.logo = m.logo ? "data:image/png;base64," + m.logo : null;
+        reglages.redemarrage = enMarche ? ("verifComptes" in m ? redemarrage : reglages.redemarrage) : [];
+        actions.reglages();
+        poster({ type: "reglagesChanges", erreur: null, enMarche, redemarrage });
       });
     },
     // Onglet Sauvegardes : comme --apercu (générations du cloud, une sauvegarde de ce PC).

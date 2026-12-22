@@ -34,8 +34,8 @@ COMMENT ÇA MARCHE
   a déjà joué, ou où une appli Cloudex avec le code s'est signalée ces
   7 jours : sinon « Ce pseudo est déjà pris » (serveurs crack : personne
   ne prend le perso d'un pote). Robots (IP nue, balayage des ports) :
-  refusés. La liste est dans « Gérer le serveur » : Retirer met le joueur
-  et ses IP dehors, Accepter l'y reprend. Les joueurs Bedrock (Warden)
+  refusés. La liste n'a plus d'écran depuis le 22/12/2026 (choix de nouss) ;
+  la route /acces du Worker retire ou accepte toujours un joueur. Les joueurs Bedrock (Warden)
   sont notés par l'appli qui héberge ; un refusé est expulsé. Au premier
   appel, la liste part de ceux qui ont déjà joué (usercache.json), sans
   les bannis (banned-players.json). Worker injoignable : seul un pseudo
@@ -114,15 +114,16 @@ COMMENT ÇA MARCHE
   cloud, place rendue (les autres PC voient « X met à jour les plugins »).
   En ligne de commande : --serveur=<id> --maj-plugins (--fermer-apres pour
   fermer ensuite, réussite ou non).
-- Réglages, dans « Gérer le serveur » (Cloudex.cs, LireReglages / ChangerReglages) :
-  online-mode de server.properties et logo server-icon.png (64 × 64, la
-  page recadre l'image). Lus dans le dossier du PC qui héberge, sinon dans
-  la dernière génération du cloud. Personne n'héberge : même chemin que
-  « Mettre à jour les plugins » (réservation, fichiers remplacés dans une
-  nouvelle génération, place rendue ; les autres voient « X change les
-  réglages »). Ce PC héberge : écrits dans son dossier (Paper garde
-  server.properties ouvert, écriture partagée), lus au prochain démarrage.
-  Tout joueur qui a le code peut les changer.
+- Réglages, dans « Gérer » (Reglages.cs, dont l'en-tête dit où vit chaque
+  réglage). Personne n'héberge : même chemin que « Mettre à jour les
+  plugins » (réservation, fichiers remplacés dans une nouvelle génération,
+  place rendue). Le serveur tourne ici : le plugin Cloudex les applique tout
+  de suite (commande cloudex-reglages, console seulement) et écrit les vrais
+  réglages dans plugins/Cloudex/reglages.json. Il tourne chez un autre : la
+  demande passe par le Worker (/reglages) et l'appli de l'hôte l'applique.
+  Ce qui attend un démarrage est dans cloudex-reglages.json, à la racine du
+  serveur (il voyage avec le monde). Tout joueur qui a le code peut les
+  changer.
 - Joueurs de Minecraft : leur inventaire, leurs statistiques et leurs progrès
   se regardent sur le site (page du serveur, fiche d'un joueur), lus par le
   Worker dans le dernier monde envoyé au cloud. L'appli ne les lit plus : un

@@ -30,8 +30,9 @@ INSTALLER
    Control → Désactivé), puis relancer l'appli.
 3. Tape le code d'accès du serveur (de la forme XXXX-XXXX-XXXX), donné par
    l'admin. Un code = un serveur.
-4. Donne ton pseudo Minecraft quand l'appli le demande. Garde toujours le
-   même : c'est aussi lui qui retrouve ton personnage dans Sons of the
+4. L'appli prend ton pseudo dans ton launcher Minecraft, et te le demande
+   si elle ne le trouve pas. Il se change dans "Mon compte". Garde toujours
+   le même : c'est aussi lui qui retrouve ton personnage dans Sons of the
    Forest.
 5. La première fois, l'appli peut télécharger ce qui lui manque (Java, le
    tunnel), environ 200 Mo. Ensuite, elle se met à jour toute seule : à
@@ -93,17 +94,20 @@ Dans le jeu (Minecraft) :
 
 RÉGLAGES
 --------
-"Gérer" ouvre les réglages du serveur. L'onglet "Réglages" change deux
-choses :
-  - Le logo : celui que Minecraft montre dans la liste des serveurs.
-    "Changer" prend une image (recadrée au carré, mise en 64 × 64).
-  - "Vérifier les comptes Minecraft" : décoché, on entre sans compte
+"Gérer" ouvre les sauvegardes et les réglages du serveur. Dans "Réglages",
+rien ne part avant "Enregistrer" : la barre du bas montre ce qui a changé,
+et "Annuler" remet tout.
+  - Le logo et la description : ce que Minecraft montre dans la liste des
+    serveurs. Le logo prend une image (recadrée au carré, mise en 64 × 64).
+  - La partie : difficulté, mode de jeu, nuit, joueurs maximum, distances,
+    PvP, inventaire gardé, monstres, phantoms, Nether, blocs de commande.
+  - "Vérifier les comptes" : décoché, on entre sans compte
     acheté (launchers non officiels), mais sous n'importe quel pseudo,
     le tien compris. Chaque joueur retrouve alors l'inventaire qu'il avait
     la dernière fois que la case était dans le même état, ou repart de zéro.
-Quand personne n'héberge, le changement vaut tout de suite pour tout le
-monde. Quand tu héberges, il compte au prochain démarrage du serveur.
-Quand quelqu'un d'autre héberge, lui seul peut les changer.
+Tout se change aussi pendant que le serveur tourne, chez toi ou chez un
+autre : l'effet est immédiat dans le jeu. Seule la vérification des comptes
+attend son prochain démarrage.
 
 
 LES JOUEURS

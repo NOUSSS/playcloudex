@@ -1816,6 +1816,9 @@ namespace SurvieGifi
                 case "reglages":
                     LireReglages();
                     break;
+                case "reglagesOuverts":
+                    if (Mode() == "autre") PrevenirHote();
+                    break;
                 case "changerReglages":
                     ChangerReglages(message);
                     break;
@@ -2185,7 +2188,7 @@ namespace SurvieGifi
             Text = Chemins.NomAppli + " – " + s.Nom;
             prochainSondage = prochainesInfos = DateTime.Now;
             Journal("[Appli] Serveur affiché : " + s.Nom + ".");
-            if (string.IsNullOrEmpty(moi.Pseudo)) DemanderPseudo();
+            AvoirPseudo();
             // Retour instantané : ce qu'on savait de ce serveur il y a moins de 2 minutes, en attendant le sondage.
             Tuple<DateTime, Dictionary<string, object>> connu;
             if (!apercu && derniersEtats.TryGetValue(s.Id, out connu) && DateTime.Now - connu.Item1 < TimeSpan.FromMinutes(2))
@@ -3694,6 +3697,17 @@ namespace SurvieGifi
             return Math.Max(2, Math.Min(6, go / 4));
         }
 
+        // Le pseudo de ce PC : celui du launcher Minecraft, demandé seulement s'il est introuvable. Il se
+        // change dans « Mon compte ».
+        bool AvoirPseudo()
+        {
+            if (!string.IsNullOrEmpty(moi.Pseudo)) return true;
+            string trouve = apercu ? null : PseudoMinecraft.Trouver();
+            if (trouve == null) { DemanderPseudo(); return false; }
+            ChangerPseudo(trouve);
+            return true;
+        }
+
         void DemanderPseudo()
         {
             Poster(new Dictionary<string, object> { { "type", "pseudo" }, { "actuel", moi.Pseudo } });
@@ -4278,7 +4292,7 @@ namespace SurvieGifi
             if (etat != Etat.Arrete || jeton != null || majEnCours || creationEnCours || apercu) return;
             if (!Connexion.Prete || actuel == null) return;
             if ((DateTime.Now - finAnnulation).TotalSeconds < SecondesAvantAnnuler) return;
-            if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); return; }
+            if (!AvoirPseudo()) return;
             if (!MajAppli.Installee())
             {
                 ChangerEtat(Etat.Arrete, "L'appli n'a pas fini de s'installer (Java, tunnel) : attends la fin de la mise à jour.");
@@ -4495,7 +4509,7 @@ namespace SurvieGifi
             ouvrirConsoles = false;
             if (etat != Etat.Arrete || jeton != null || majEnCours || majPluginsEnCours || retourEnCours || creationEnCours || relais || envoiRate || apercu) return;
             if (!Connexion.Prete || actuel == null) return;
-            if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); return; }
+            if (!AvoirPseudo()) return;
             if (synchro.EnvoiEnAttente)
             {
                 // Une génération publiée maintenant passerait devant la partie que ce PC n'a pas encore envoyée.
@@ -4742,7 +4756,7 @@ namespace SurvieGifi
             else if (synchro.EnvoiEnAttente) erreur = "ce PC a encore une partie à envoyer au cloud : héberge le serveur une fois d'abord";
             else if (reglagesEnCours || retourEnCours || majPluginsEnCours || majEnCours || creationEnCours || relais || envoiRate || !PeutChanger())
                 erreur = "l'appli est occupée, réessaie dans un instant";
-            else if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); erreur = "choisis d'abord ton pseudo"; }
+            else if (!AvoirPseudo()) erreur = "choisis d'abord ton pseudo";
             if (erreur == null)
             {
                 retourEnCours = true;
@@ -6462,7 +6476,7 @@ namespace SurvieGifi
         async void PrendreRelais()
         {
             if (relais || etat != Etat.Arrete || jeton != null || majEnCours || actuel == null || EstSotf) return;
-            if (string.IsNullOrEmpty(moi.Pseudo)) { DemanderPseudo(); return; }
+            if (!AvoirPseudo()) return;
             if (!MajAppli.Installee()) { alerte = "Attends la fin de la mise à jour de l'appli avant de prendre la main."; EnvoyerEtat(); return; }
             // Sans VPS : ne pas couper la partie des potes pour une box où ils ne pourraient pas entrer.
             if (BoxAVerifier()) { VerifierBox(PrendreRelais, true); return; }
