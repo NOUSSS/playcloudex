@@ -1748,6 +1748,18 @@ namespace SurvieGifi
                 case "compte":
                     OuvrirCompte();
                     break;
+                case "stockage":
+                    OuvrirStockage(null);
+                    break;
+                case "stockageJours":
+                    OuvrirStockage((int)Json.Nombre(message, "jours"));
+                    break;
+                case "stockageReconnecter":
+                    ReconnecterStockage();
+                    break;
+                case "viderCache":
+                    ViderCache();
+                    break;
                 case "compteUtiliser":
                     UtiliserPhrase(texte);
                     break;
@@ -2046,6 +2058,8 @@ namespace SurvieGifi
                 { "site", Instance.Site }, { "domaine", Instance.Domaine },
                 // Mon compte (phrase de compte du MCP, Compte.cs) : seulement à côté de cloudex-mcp.
                 { "compte", !apercu && Compte.Base != null },
+                // Mon compte > Stockage (Stockage.cs) : octets gardés chez Cloudflare, 0 tant que pas lus.
+                { "stockage", StockageVisible ? (object)(Stockage.Octets ?? 0) : null },
                 { "nuage", new Dictionary<string, object>
                     {
                         { "pret", !SansAttache }, { "installable", CompteCloudflare.Client != "" }, { "guidee", Connexion.Installation != null }, { "erreur", erreurNuage },
@@ -3919,6 +3933,7 @@ namespace SurvieGifi
             }
             if (envoiRate && etat == Etat.Arrete && jeton != null && t >= prochainEssaiEnvoi) ReessayerEnvoi();
             if (etat == Etat.Arrete && jeton == null && !relais && !prechargeEnCours && t >= prochaineMaj) VerifierMaj();
+            if (t >= prochainStockage && StockageVisible && CompteCloudflare.Relie) SurveillerStockage();
             if (etat == Etat.Arrete && jeton == null && t >= prochaineMajCloud && Connexion.Installation != null && EstAdmin) MettreCloudAJour();
             if (autoEnAttente && etat == Etat.Arrete && jeton == null && !majEnCours)
             {
@@ -7527,6 +7542,101 @@ namespace SurvieGifi
             if (!expiree || (reconnexionProposee && refus == null)) return;
             reconnexionProposee = true;
             Poster(new Dictionary<string, object> { { "type", "cloudEnRetard" }, { "refus", refus } });
+        }
+
+        // ---------------------------------------------------------------- stockage et quotas (Stockage.cs)
+
+        DateTime prochainStockage = DateTime.MinValue;
+        bool joursEnCours, reconnexionEnCours;
+
+        bool StockageVisible { get { return !apercu && Connexion.Installation != null && EstAdmin; } }
+
+        void PosterStockage(string cle, object valeur)
+        {
+            Poster(new Dictionary<string, object> { { "type", "stockage" }, { cle, valeur } });
+        }
+
+        // De quoi prévenir sans qu'on ouvre la page.
+        async void SurveillerStockage()
+        {
+            prochainStockage = DateTime.Now.AddHours(6);
+            try { await Task.Run(() => Stockage.LireOctets()); }
+            catch (Exception) { return; }   // la page dira pourquoi
+            EnvoyerEtat();
+        }
+
+        // Trois lectures à part : la plus lente (compter les mondes) ne retient pas les autres. jours : change
+        // d'abord le nombre de jours de versions gardés, les compteurs de Cloudflare se lisent ensuite.
+        async void OuvrirStockage(int? jours)
+        {
+            if (!StockageVisible || (jours != null && joursEnCours)) return;
+            string cloud = Connexion.Url;
+            if (jours == null) LireDisque();
+            else joursEnCours = true;
+            var serveurs = LireServeurs(jours);
+            if (jours != null) await serveurs;
+            try
+            {
+                var compteurs = await Task.Run(() => Stockage.Compteurs());
+                if (Connexion.Url != cloud) return;
+                PosterStockage("cloudflare", compteurs);
+                EnvoyerEtat();
+            }
+            catch (Exception ex)
+            {
+                PosterStockage("cloudflare", new Dictionary<string, object> { { "erreur", CompteCloudflare.Relie ? ex.Message : null } });
+            }
+        }
+
+        async Task LireServeurs(int? jours)
+        {
+            string rate = null;
+            try
+            {
+                var place = await Task.Run(() => Stockage.Serveurs(jours));
+                if (jours != null) Journal("[Appli] Versions des mondes gardées " + jours + " jours.");
+                PosterStockage("serveurs", place);
+            }
+            catch (AccesRefuseException) { rate = "la clé d'admin de ce PC est refusée par le cloud"; }
+            catch (Exception ex) { rate = ex.Message; }
+            if (jours != null)
+            {
+                // Le cloud a pu enregistrer le réglage avant que la réponse se perde : montrer celui qui vaut.
+                if (rate != null) try { PosterStockage("serveurs", await Task.Run(() => Stockage.Serveurs(null))); } catch (Exception) { }
+                joursEnCours = false;
+            }
+            if (rate != null) PosterStockage("erreurServeurs", rate);
+        }
+
+        async void LireDisque()
+        {
+            try { PosterStockage("pc", await Task.Run(() => Stockage.Disque())); }
+            catch (Exception ex) { Journal("[Appli] Place sur ce PC illisible : " + ex.Message); }
+        }
+
+        async void ReconnecterStockage()
+        {
+            if (!StockageVisible || reconnexionEnCours) return;
+            reconnexionEnCours = true;
+            string sous = Connexion.Installation, erreur = null;
+            try
+            {
+                using (var arret = new CancellationTokenSource(TimeSpan.FromMinutes(10)))
+                    await Task.Run(() => { CompteCloudflare.Connecter(OuvrirCloudflare, arret.Token); Installation.RetrouverCompte(sous); });
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { erreur = ex.Message; }
+            reconnexionEnCours = false;
+            if (erreur == null) OuvrirStockage(null);
+            else PosterStockage("cloudflare", new Dictionary<string, object> { { "erreur", erreur }, { "reconnecter", !CompteCloudflare.Relie } });
+        }
+
+        async void ViderCache()
+        {
+            if (!StockageVisible) return;
+            if (etat == Etat.Arrete && jeton == null && !majEnCours && !creationEnCours && !synchroEnCours && !prechargeEnCours) await Task.Run(() => Stockage.ViderCache());
+            else Journal("[Appli] Cache pas vidé : l'appli s'en sert, réessaie dans un moment.");
+            LireDisque();
         }
 
         // ---------------------------------------------------------------- playit.gg

@@ -228,6 +228,19 @@ static class EssaiInstallation
         rendu = appeler(desec, "Connecter", new object[] { "autre", "kenzo@exemple.fr", secret });
         Cas("deSEC : compte déjà là, son adresse est reprise", (string)rendu == "kenzo.dedyn.io");
 
+        // ---- écran Stockage : les compteurs du compte, la place comptée par le Worker
+        var stockage = exe.GetType("SurvieGifi.Stockage");
+        Func<string> compteurs = () => { var d = appeler(stockage, "Compteurs", new object[0]) as Dictionary<string, object>; return d == null ? null : string.Join(" ", d.Select(x => x.Key + "=" + x.Value)); };
+        string complet = compteurs();
+        Cas("stockage : place, envois, lectures et appels du compte (" + complet + ")", complet == "mondes=9501000000 envois=7 lectures=43 appels=77");
+        Regler("{\"muet\":true}");
+        Cas("stockage : sans les statistiques, la place seule", compteurs() == "mondes=9501000000");
+        Statique(exe.GetType("SurvieGifi.Connexion"), "Url", cloud);
+        rendu = appeler(stockage, "Serveurs", new object[] { null });
+        bool jamais = De(rendu, "date") != null && Convert.ToInt32(De(rendu, "jours")) == 30;
+        rendu = appeler(stockage, "Serveurs", new object[] { 7 });
+        Cas("stockage : jamais compté, compté tout de suite ; puis 7 jours gardés", jamais && Convert.ToInt32(De(rendu, "jours")) == 7 && ((string)Etat()["registre"]).Contains("\"garderJours\":7"));
+
         // ---- l'appli se met à jour : ses Workers suivent, sans perdre un secret ni refaire une classe
         var instance = exe.GetType("SurvieGifi.Instance"); var versions = exe.GetType("SurvieGifi.Versions");
         string code = (string)De(Lire(Demander("GET", cloud + "/admin/serveurs", null, cle2)), "serveurs", "survie", "code");

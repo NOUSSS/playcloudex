@@ -36,7 +36,7 @@ const SEAU = {
     if (this.avantListe) await this.avantListe(prefix);
     const cles = [...objets.keys()].filter((k) => k.startsWith(prefix));
     if (delimiter) return { objects: [], delimitedPrefixes: [...new Set(cles.map((k) => k.slice(0, k.indexOf(delimiter, prefix.length) + 1)).filter(Boolean))], truncated: false };
-    return { objects: cles.map((key) => ({ key, size: 1, uploaded: objets.get(key).quand, customMetadata: objets.get(key).meta })), truncated: false };
+    return { objects: cles.map((key) => ({ key, size: objets.get(key).taille || 1, uploaded: objets.get(key).quand, customMetadata: objets.get(key).meta })), truncated: false };
   },
 };
 const instances = new Map();
@@ -207,6 +207,44 @@ verifie("ménage suivant : l'objet de l'appli que rien ne cite est effacé, les 
   verifie("ménage : il y a 3 jours, seule la dernière de la journée reste", restes.filter((n) => n >= 900 && n < 1000).join() === "939", restes.filter((n) => n < 1000));
   verifie("ménage : plus rien d'il y a 40 jours", !restes.some((n) => n < 900), restes.filter((n) => n < 900));
   verifie("/mondes montre exactement ce que le ménage garde", vues.join() === restes.join(), { vues: vues.length, restes: restes.length });
+}
+
+// Place des serveurs et jours de versions gardés (/admin/stockage). Une génération par jour depuis 60 jours,
+// chacune avec un objet à elle, un objet commun à toutes, et une partie de 30 générations aujourd'hui.
+{
+  const jour = 86400000, midi = Math.floor(Date.now() / jour) * jour - jour / 2, h = (n) => String(n).padStart(64, "0");
+  await appel("/admin/serveur", { methode: "POST", entetes: admin, corps: { id: "place", nom: "Place", nouveau: true } });
+  const generation = (n, quand, objet) => {
+    objets.set("place/mondes/" + n + ".json", { v: JSON.stringify({ fichiers: { a: { h: h(0) }, b: { h: h(objet) } } }), etag: "p" + n, quand: new Date(quand) });
+    objets.set("place/objets/" + h(objet), { v: "x", etag: "o" + n, quand: new Date(quand), taille: 10 });
+  };
+  objets.set("place/objets/" + h(0), { v: "x", etag: "o", quand: new Date(midi - 60 * jour), taille: 1000 });
+  const poser = () => { for (let j = 1; j <= 60; j++) generation(100 - j, midi - (j - 1) * jour, 100 - j); };
+  poser();
+  for (let i = 0; i < 30; i++) generation(200 + i, Date.now() - (30 - i) * 1000, 200);
+  await menage();
+  const place = async (corps) => (await appel("/admin/stockage", { methode: corps ? "POST" : "GET", entetes: admin, corps })).j;
+  let p = await place(), s = p.serveurs.find((x) => x.id === "place");
+  const ages = (max) => [...Array(60).keys()].filter((j) => Date.now() - (midi - j * jour) <= max * jour).length;
+  verifie("place : le monde actuel à part, les versions selon les jours gardés", p.jours === 30 && s.nom === "Place" && s.monde === 1010 && JSON.stringify(s.versions) === JSON.stringify({ 3: ages(3) * 10, 7: ages(7) * 10, 14: ages(14) * 10, 30: ages(30) * 10 }), s);
+  p = await place({ jours: 7 }); s = p.serveurs.find((x) => x.id === "place");
+  const restes = () => [...objets.keys()].filter((k) => k.startsWith("place/objets/")).length;
+  verifie("place : 7 jours choisis, les versions plus vieilles partent tout de suite, le reste annoncé reste", p.jours === 7 && s.monde === 1010 && s.versions[7] === ages(7) * 10 && restes() === 2 + ages(7), [s, restes()]);
+  const coord = env.COORD.get("place"), vues = async () => (await (await coord.fetch(new Request("https://coordinateur/mondes", { headers: { "x-salon": "place" } }))).json()).generations.length;
+  verifie("place : l'appli ne propose que les versions gardées", await vues() === 30 + ages(7), await vues());
+  await place({ jours: 90 }); poser(); await menage();
+  verifie("place : 90 jours gardés, le ménage de la nuit n'efface plus rien de 60 jours", restes() === 62, restes());
+  objets.set("place/objets/" + h(999), { v: "x", etag: "n", quand: new Date(), taille: 500 });
+  s = (await place({})).serveurs.find((x) => x.id === "place");
+  verifie("place : un objet que rien ne cite, trop récent pour partir, est compté en attente", s.attente === 500 && s.monde === 1010, s);
+  SEAU.avantListe = async (prefixe) => { if (prefixe === "place/objets/") throw new Error("R2 en panne"); };
+  p = await place({ jours: 14 });
+  SEAU.avantListe = null;
+  verifie("place : ménage en panne, le réglage vaut quand même et la réponse le dit", p.fini === false && p.jours === 14 && registre().garderJours === 14, p);
+  await place({ jours: 90 });
+  r = await appel("/admin/stockage", { methode: "POST", entetes: admin, corps: { jours: 0 } });
+  const r3 = await appel("/admin/stockage", { entetes: { "x-code": registre().serveurs.place.code } });
+  verifie("place : 0 jour refusé, et rien sans la clé d'admin", r.statut === 400 && registre().garderJours === 90 && r3.statut === 403, [r, r3]);
 }
 
 console.log("\n" + ok + " réussis, " + ko + " en échec");

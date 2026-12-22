@@ -4,9 +4,9 @@
 // Une mise à jour y est tenue comme chez Cloudflare : sans keep_bindings les secrets sont perdus, et une
 // migration déjà faite est refusée. /releases : fausses versions GitHub (Versions.cs).
 // Puis les domaines (Adresses.cs) : l'accord DNS à part, les zones, et un faux deSEC (/desec).
-//   POST /essai/regler   { r2, mail, panne, comptes, etranger, clic } : refus à venir (nombre de fois), Worker
+//   POST /essai/regler   { r2, mail, panne, comptes, etranger, clic, muet } : refus à venir (nombre de fois), Worker
 //                        dont l'envoi échoue une fois, comptes, Worker d'un autre déjà là, clic : le
-//                        lien du mail de deSEC est cliqué
+//                        lien du mail de deSEC est cliqué, muet : pas de statistiques du compte
 //   POST /essai/publier?nom=…   fichier de la dernière version publiée
 //   GET  /essai/etat     scripts (secrets, sha256 des modules), seaux, appels qui écrivent, adresse, crons,
 //                        registre, desec (comptes, jetons)
@@ -30,7 +30,7 @@ const SEAU = {
   async head(k) { return objets.has(k) ? { key: k, size: objets.get(k).length } : null; },
   async put(k, v) { objets.set(k, await new Response(v).text()); return { key: k }; },
   async delete(k) { for (const c of [].concat(k)) objets.delete(c); },
-  async list({ prefix = "" } = {}) { return { objects: [...objets.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key, uploaded: new Date() })), truncated: false }; },
+  async list({ prefix = "" } = {}) { return { objects: [...objets.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key, size: objets.get(key).length, uploaded: new Date() })), truncated: false }; },
 };
 function envDe(nom) {
   const s = scripts.get(nom), env = {};
@@ -102,9 +102,15 @@ async function api(req, url, corps) {
   const p = url.pathname.replace(/^\/api/, ""), m = req.method;
   if (p === "/user") return bon({ email: "kenzo@exemple.fr" });
   if (p === "/accounts") return bon(regle.comptes);
+  if (p === "/graphql") {
+    if (regle.muet) return { statut: 200, corps: { data: null, errors: [{ message: "not authorized for that account" }] } };
+    const v = JSON.parse(corps).variables, n = (requests, actionType) => ({ sum: { requests }, dimensions: { actionType } });
+    return { statut: 200, corps: { errors: null, data: { viewer: { accounts: v.c === "c2" && v.mois < v.fin && v.jour.endsWith("T00:00:00Z") ? [{ r2: [n(5, "PutObject"), n(2, "ListObjects"), n(40, "GetObject"), n(3, "HeadObject"), n(9, "DeleteObjects")], appels: [{ sum: { requests: 70 } }, { sum: { requests: 7 } }] }] : [] } } } };
+  }
   const suite = p.replace(/^\/accounts\/c2/, "");
   if (suite === p) return refus(403, 9109, "mauvais compte : " + p);
   if (m !== "GET") ecritures.push(m + " " + suite);
+  if (suite === "/r2/metrics") return bon({ standard: { published: { payloadSize: 9e9, metadataSize: 1e6, objects: 3 }, uploaded: { payloadSize: 5e8, metadataSize: 0, objects: 1 } }, infrequentAccess: { published: { payloadSize: 0, metadataSize: 0, objects: 0 } } });
   if (suite === "/r2/buckets") {
     if (regle.r2 > 0) { regle.r2--; return refus(403, 10042, "Please enable R2 through the Cloudflare Dashboard."); }
     if (m === "POST") seaux.add(JSON.parse(corps).name);

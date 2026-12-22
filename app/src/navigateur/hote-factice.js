@@ -44,6 +44,16 @@
   let suiteDomaine = 0, reconnecter = casDomaines.includes("reconnecter"), attenteDesec = null, refusCaptcha = casDomaines.includes("refus");
   const posterDomaine = (m) => poster(Object.assign({ type: "domaine" }, m));
   const infosDomaines = () => plusTard(300, () => posterDomaine({ infos: { domaines: JSON.parse(JSON.stringify(domaines)), reconnecter, attenteDesec } }));
+  // ?stockage=plein|presque|ok : Mon compte > Stockage (installation guidée) ; expire : connexion à Cloudflare
+  // expirée ; ancien : Worker d'avant cette page ; refus : le changement de jours échoue.
+  const sto = params.get("stockage");
+  let joursSto = 30, cacheSto = 1.2e9, stoExpire = sto === "expire";
+  const PART_STO = { 3: .13, 7: .3, 14: .55, 30: 1, 90: 1 }, ECHELLE_STO = sto === "presque" ? .36 : sto === "ok" ? .1 : 1;
+  const placeSto = () => serveurs.concat({ id: "vieux", nom: "Ancien monde", supprime: true }).map((s, i) => ({ id: s.id, nom: s.nom, supprime: !!s.supprime, monde: [3.1e9, 1.9e9, 6e8, 2e8][i % 4] * ECHELLE_STO,
+    versions: Object.fromEntries([3, 7, 14, 30, 90].filter((j) => j <= joursSto).map((j) => [j, [11.1e9, 4.9e9, 2.3e9, 6e8][i % 4] * PART_STO[j] * ECHELLE_STO])) }));
+  const totalSto = () => placeSto().reduce((n, s) => n + s.monde + s.versions[joursSto], 0);
+  const posterSto = (m) => poster(Object.assign({ type: "stockage" }, m));
+  const cloudflareSto = () => { posterSto({ cloudflare: stoExpire ? { erreur: null } : { mondes: totalSto(), envois: 312000, lectures: 1400000, appels: 18400 } }); envoyerEtat(); };
   // ?direct=actif|parefeu|upnp|coupee : connexion directe chez l'hôte (parefeu : « Héberger » ouvre
   // la fenêtre d'étapes).
   let etapeDirect = null;
@@ -156,7 +166,7 @@
       // Réglages de l'installation (Instance, Nuage.cs) : ?site=… pour en essayer un autre.
       site: params.get("site") || "cloudex.exemple.fr", domaine: "exemple.fr",
       // Mon compte (Compte.cs) : l'appli sait joindre cloudex-mcp.
-      compte: true,
+      compte: true, stockage: sto ? (stoExpire ? 0 : totalSto()) : null,
       nuage: { pret: !neuf, installable: params.has("installer"), guidee, erreur: null, majMonde, parQui: "Tom", majPersonnages: 0 },
       progression, envoiRate: false, maj: false,
       // ?souci : l'adresse ne se connecte pas (diagnostic du PC chez l'hôte, sa cause chez les autres).
@@ -417,6 +427,21 @@
       if (permis.test(m.url || "")) window.open(m.url, "_blank");
       else console.warn("[hôte factice] lien refusé par le filtre de l'appli : " + m.url);
     },
+    stockage() {
+      plusTard(500, cloudflareSto);
+      plusTard(900, () => posterSto({ serveurs: sto === "ancien" ? null : { jours: joursSto, choix: [3, 7, 14, 30, 90], serveurs: placeSto() } }));
+      plusTard(700, () => posterSto({ pc: { disque: "C:", total: 953e9, libre: 442e9, mondes: 21e9, sauvegardes: 18.3e9, cache: cacheSto } }));
+    },
+    stockageJours(m) {
+      plusTard(900, () => {
+        if (sto === "refus") { posterSto({ erreurServeurs: "le cloud ne répond pas" }); return; }
+        joursSto = m.jours;
+        posterSto({ serveurs: { jours: joursSto, choix: [3, 7, 14, 30, 90], serveurs: placeSto() } });
+        cloudflareSto();
+      });
+    },
+    stockageReconnecter() { plusTard(700, () => { stoExpire = false; actions.stockage(); }); },
+    viderCache() { plusTard(500, () => { cacheSto = 0; posterSto({ pc: { disque: "C:", total: 953e9, libre: 443.2e9, mondes: 21e9, sauvegardes: 18.3e9, cache: 0 } }); }); },
     // Mon compte : comme cloudex-mcp (/compte/synchro, /compte/couper). ?compte=neuf : aucun agent relié.
     // ?compte=erreur : le compte ne s'ouvre pas tant qu'aucune phrase n'a été tapée. Couper « Mon agent » échoue.
     compte() { plusTard(300, () => poster(params.get("compte") === "erreur" && !phraseTapee ? { type: "compte", erreur: "Impossible de joindre Cloudex : délai dépassé." } : vueCompte())); },

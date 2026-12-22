@@ -1,0 +1,128 @@
+// Ce que les serveurs prennent chez Cloudflare et sur ce PC (Mon compte > Stockage), pour l'admin d'une
+// installation guidée : les compteurs de son compte Cloudflare, lus avec sa connexion (Installation.cs), la
+// place de chaque serveur, comptée par le Worker (/admin/stockage), et les dossiers de Cloudex ici.
+// La part gratuite et les prix sont dans la page (app/ui/index.html).
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+
+namespace SurvieGifi
+{
+    static class Stockage
+    {
+        // Octets gardés chez Cloudflare, tous seaux du compte confondus : c'est là-dessus que porte la part
+        // gratuite. Null tant que pas lu.
+        public static long? Octets;
+
+        // Opérations que R2 compte comme des écritures (classe A) ; celles-ci ne coûtent rien. Le reste : des lectures.
+        static readonly HashSet<string> Envois = new HashSet<string> { "ListBuckets", "PutBucket", "ListObjects", "PutObject", "CopyObject",
+            "CompleteMultipartUpload", "CreateMultipartUpload", "LifecycleStorageTierTransition", "ListMultipartUploads", "UploadPart",
+            "UploadPartCopy", "ListParts", "PutBucketEncryption", "PutBucketCors", "PutBucketLifecycleConfiguration" };
+        static readonly HashSet<string> Gratuites = new HashSet<string> { "DeleteObject", "DeleteObjects", "DeleteBucket", "AbortMultipartUpload" };
+
+        const string Requete = "query($c:String!,$mois:Time!,$jour:Time!,$fin:Time!){viewer{accounts(filter:{accountTag:$c}){"
+            + "r2:r2OperationsAdaptiveGroups(limit:1000,filter:{datetime_geq:$mois,datetime_leq:$fin}){sum{requests} dimensions{actionType}}"
+            + " appels:workersInvocationsAdaptive(limit:1000,filter:{datetime_geq:$jour,datetime_leq:$fin}){sum{requests}}}}}";
+
+        public static long LireOctets()
+        {
+            var d = Json.Dico(CompteCloudflare.Appeler("GET", "/accounts/" + CompteCloudflare.Compte + "/r2/metrics"), "result");
+            long total = 0;
+            foreach (var classe in new[] { "standard", "infrequentAccess" })
+                foreach (var etat in new[] { "published", "uploaded" })
+                {
+                    var t = Json.Dico(Json.Dico(d, classe), etat);
+                    if (t != null) total += Json.Nombre(t, "payloadSize") + Json.Nombre(t, "metadataSize");
+                }
+            Octets = total;
+            return total;
+        }
+
+        // Compteurs du compte : mondes (octets), envois et lectures depuis le début du mois, appels des Workers
+        // depuis minuit UTC (l'heure où Cloudflare les remet à zéro). Sans les statistiques, les mondes seuls.
+        public static Dictionary<string, object> Compteurs()
+        {
+            var r = new Dictionary<string, object> { { "mondes", LireOctets() } };
+            try
+            {
+                var t = DateTime.UtcNow;
+                Func<DateTime, string> iso = x => x.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'");
+                var d = CompteCloudflare.Interroger(Requete, new Dictionary<string, object>
+                {
+                    { "c", CompteCloudflare.Compte }, { "mois", iso(new DateTime(t.Year, t.Month, 1)) }, { "jour", iso(t.Date) }, { "fin", iso(t) }
+                });
+                var compte = Json.Dicos(Json.Dico(d, "viewer"), "accounts").First();
+                Func<Dictionary<string, object>, long> nombre = g => Json.Nombre(Json.Dico(g, "sum"), "requests");
+                long envois = 0, lectures = 0;
+                foreach (var g in Json.Dicos(compte, "r2"))
+                {
+                    string action = Json.Texte(Json.Dico(g, "dimensions"), "actionType");
+                    if (Envois.Contains(action)) envois += nombre(g);
+                    else if (!Gratuites.Contains(action)) lectures += nombre(g);
+                }
+                r["envois"] = envois;
+                r["lectures"] = lectures;
+                r["appels"] = Json.Dicos(compte, "appels").Sum(nombre);
+            }
+            catch (CloudflareException) { }
+            catch (InvalidOperationException) { }
+            return r;
+        }
+
+        // Place de chaque serveur dans le cloud. jours : garder autant de jours de versions (le Worker efface
+        // le reste avant de répondre). Null si le Worker de l'installation est d'avant cette page.
+        public static Dictionary<string, object> Serveurs(int? jours)
+        {
+            var r = Demander(jours == null ? "GET" : "POST", jours == null ? null : new Dictionary<string, object> { { "jours", jours } });
+            // Jamais compté : le ménage de la nuit n'est pas encore passé.
+            if (r != null && jours == null && Json.Nombre(r, "date") == 0) r = Demander("POST", new Dictionary<string, object>());
+            return r;
+        }
+
+        static Dictionary<string, object> Demander(string methode, object corps)
+        {
+            var r = Nuage.Appeler(methode, "/admin/stockage", corps, null, Admin.Cle, 180000, "");
+            if (r.Code == 404) return null;
+            Creation.Verifier(r);
+            return r.Donnees;
+        }
+
+        // Octets sur le disque de ce PC.
+        public static Dictionary<string, object> Disque()
+        {
+            var disque = new DriveInfo(Path.GetPathRoot(Chemins.Racine));
+            return new Dictionary<string, object>
+            {
+                { "disque", disque.Name.TrimEnd('\\') }, { "total", disque.TotalSize }, { "libre", disque.AvailableFreeSpace },
+                { "mondes", Taille(Chemins.Serveurs) }, { "sauvegardes", Taille(Chemins.Sauvegardes) }, { "cache", Taille(Chemins.Cache) }
+            };
+        }
+
+        // Fichier par fichier : un dossier illisible ou effacé entre-temps ne fait pas tout perdre.
+        static long Taille(string dossier)
+        {
+            long total = 0;
+            try
+            {
+                var d = new DirectoryInfo(dossier);
+                if (!d.Exists || (d.Attributes & FileAttributes.ReparsePoint) != 0) return 0;
+                foreach (var f in d.EnumerateFiles()) try { total += f.Length; } catch (IOException) { }
+                foreach (var s in d.EnumerateDirectories()) total += Taille(s.FullName);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return total;
+        }
+
+        // Tout s'y retélécharge. Un fichier dont l'appli se sert reste.
+        public static void ViderCache()
+        {
+            var d = new DirectoryInfo(Chemins.Cache);
+            if (!d.Exists) return;
+            foreach (var f in d.EnumerateFiles().ToList()) try { f.Delete(); } catch (Exception) { }
+            foreach (var s in d.EnumerateDirectories().ToList()) try { s.Delete(true); } catch (Exception) { }
+        }
+    }
+}

@@ -661,6 +661,26 @@ try {
     verifier("page du site : Sons of the Forest n'en a pas, l'écran de l'appli reste", e.integre === null && e.appli === "visible" && e.adresse === null, JSON.stringify(e));
     await page.close();
   }
+  // ---- Mon compte > Stockage : des versions ne partent qu'après confirmation ----
+  {
+    let page = await ouvrir("?s=test&stockage=plein", 820, 760);
+    await page.click("#btnCompte");
+    await page.click('#compteOnglets [data-onglet="stockage"]');
+    await page.waitForSelector("#btnJours");
+    await page.click("#btnJours");
+    await page.click("#menuJours button:nth-child(2)");
+    const avant = (await actions(page, "stockageJours")).length;
+    await page.click("#modalBoutons .danger");
+    await page.waitForFunction(() => /7 jours/.test((document.getElementById("btnJours") || {}).textContent));
+    const envois = await actions(page, "stockageJours");
+    const v = await page.evaluate(() => ({ lignes: document.querySelectorAll("#stoServeurs td:first-child").length, texte: document.querySelector(".stockage").innerText, deborde: document.documentElement.scrollWidth > innerWidth }));
+    verifier("stockage : moins de jours, confirmé d'abord, puis tout suit", avant === 0 && envois.length === 1 && envois[0].jours === 7 && v.lignes === 6 && !v.deborde && !/undefined|null|NaN/.test(v.texte), JSON.stringify([avant, envois, v]));
+    await page.close();
+    page = await ouvrir("?s=test");
+    await page.click("#btnCompte");
+    verifier("stockage : pas d'onglet hors d'une installation guidée", await page.evaluate(() => document.getElementById("compteOnglets").hidden && !document.getElementById("creaQuota").textContent));
+    await page.close();
+  }
   // ---- Sans VPS : la box fermée se voit avant d'héberger ----
   {
     const cas = [["upnp", "free", /Freebox/], ["upnp", "orange", /Livebox/], ["port", "bouygues", /25602/], ["ferme", "sfr", /box SFR/], ["ip", "free", /full-stack/],

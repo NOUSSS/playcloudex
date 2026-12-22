@@ -82,9 +82,11 @@ const IPS_RELAIS = ["203.0.113.10", "2001:db8:10::10"];
 const ANCIENS_SALONS = ["principal", "test", "appli"];
 const GARDER_DERNIERES = 30;       // générations du monde gardées quoi qu'il arrive (une heure de jeu)
 const GARDER_QUARTS_JOURS = 2;     // + la dernière de chaque quart d'heure sur ces jours
-const GARDER_JOURS = 30;           // + la dernière génération de chacun de ces jours
+const GARDER_JOURS = 30;           // + la dernière génération de chacun de ces jours (registre.garderJours, sinon ceci)
+const CHOIX_JOURS = [3, 7, 14, 30, 90];
 const GARDER_APPLI = 5;            // versions de l'appli gardées
 const REGISTRE = "registre/serveurs.json";
+const PLACE = "registre/stockage.json";   // la place de chaque serveur, comptée par le ménage
 const RESERVES = ["appli", "registre"];   // préfixes R2 qui ne sont pas des serveurs
 const ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";   // ni 0/O ni 1/I/L : rien à confondre
 // Réglages de cette installation : variables du Worker posées par deployer.ps1 d'après reglages.json
@@ -1652,6 +1654,27 @@ async function routesAdmin(req, env, url) {
     }
     return json({ ok: true, playitMax: registre.playitMax || PLAYIT_MAX, sansVps: sansRelais(registre), relais: Object.keys((registre.relais || {}).emplacements || {}).length });
   }
+  // Place que prennent les serveurs dans R2 (comptée par le ménage), et nombre de jours de versions gardés.
+  // POST { jours } : en garder plus ou moins ; le ménage passe tout de suite. Sans jours : recompter.
+  // Un ménage qui échoue n'annule pas le réglage (celui de la nuit l'appliquera) : fini vaut alors false.
+  if (url.pathname === "/admin/stockage" && (req.method === "GET" || req.method === "POST")) {
+    let fini = true;
+    if (req.method === "POST") {
+      const { jours } = await req.json().catch(() => ({}));
+      if (jours !== undefined) {
+        if (!CHOIX_JOURS.includes(jours)) return json({ erreur: "jours" }, 400);
+        registre.garderJours = jours;
+        await ecrireRegistre(env, registre);
+      }
+      try { await menage(env, joursGardes(registre)); } catch (e) { fini = false; }
+    }
+    const place = (await lireJson(env.SEAU, PLACE)) || {}, supprimes = registre.supprimes || {};
+    const serveurs = Object.entries(place.serveurs || {}).map(([id, p]) => {
+      const s = registre.serveurs[id] || supprimes[id];
+      return s && { id, nom: s.nom, jeu: s.jeu || "minecraft", supprime: !registre.serveurs[id], ...p };
+    }).filter(Boolean);
+    return json({ fini, date: place.date || null, jours: joursGardes(registre), choix: CHOIX_JOURS, serveurs });
+  }
   // Domaines où un serveur peut prendre son adresse, reliés depuis l'appli (voir domainesDe). perdu : le
   // jeton ne marche plus, à relier de nouveau.
   if (url.pathname === "/admin/domaines" && req.method === "GET") {
@@ -3096,7 +3119,7 @@ export default {
   // Ménage quotidien : vieilles générations et objets plus référencés.
   async scheduled(evenement, env, ctx) {
     lireReglages(env);
-    ctx.waitUntil(Promise.all([menage(env), entretenirDns(env)]));
+    ctx.waitUntil(Promise.all([lireRegistre(env, true).then((r) => menage(env, joursGardes(r))), entretenirDns(env)]));
   },
 };
 
@@ -3110,14 +3133,19 @@ async function entretenirDns(env) {
 // Une liste d'objets de R2 en une ligne (clés et dates de dépôt) : pour voir si elle a changé.
 const signature = (objets) => objets.map((o) => o.key + "@" + o.uploaded.getTime()).sort().join(" ");
 
-async function menage(env) {
-  const seau = env.SEAU;
+const joursGardes = (registre) => CHOIX_JOURS.includes(registre.garderJours) ? registre.garderJours : GARDER_JOURS;
+
+// Compte aussi la place de chaque serveur (PLACE) : « monde », ce qui reste quoi qu'il arrive, et « versions »,
+// { jours: ce que prennent les anciennes versions en en gardant autant }, pour chaque choix jusqu'à l'actuel, et
+// « attente », ce qui n'est plus cité mais pas encore effacé (trop récent, ou un hôte publiait).
+async function menage(env, joursVersions) {
+  const seau = env.SEAU, place = {}, paliers = CHOIX_JOURS.filter((j) => j <= joursVersions);
   const racines = await seau.list({ delimiter: "/" });
   const maintenant = Date.now();
   for (const prefixe of racines.delimitedPrefixes || []) {
     const salon = prefixe.replace(/\/$/, "");
     if (salon === "registre") continue;
-    let gardes = [];
+    let gardes = [], palierDe = () => -1;   // -1 : dans le monde actuel
     // Repère pris avant de lire les générations : la génération courante et la date des
     // personnages (Sons of the Forest, gardés par le Coordinateur, hors des générations). Si l'un
     // des deux a bougé quand vient l'effacement, le Coordinateur le refuse. Illisible : on ne
@@ -3156,17 +3184,30 @@ async function menage(env) {
       const gens = (await listerTout(seau, salon + "/mondes/"))
         .map((o) => ({ cle: o.key, n: parseInt(o.key.split("/").pop()), date: o.uploaded.getTime() }))
         .filter((g) => g.n > 0).sort((a, b) => b.n - a.n);
-      const garder = generationsAGarder(gens, maintenant);
+      const garder = generationsAGarder(gens, maintenant, joursVersions);
       // Par lots : une génération toutes les 2 min de jeu, des centaines par jour.
       const parties = gens.filter((g) => !garder.has(g.n)).map((g) => g.cle);
       for (let i = 0; i < parties.length; i += 1000) await seau.delete(parties.slice(i, i + 1000));
       gardes = gens.filter((g) => garder.has(g.n)).map((g) => g.cle);
+      const parPalier = paliers.map((j) => generationsAGarder(gens, maintenant, j));
+      palierDe = (cle) => cle === gens[0].cle ? -1 : parPalier.findIndex((g) => g.has(parseInt(cle.split("/").pop())));
     }
 
-    const references = new Set();
-    for (const cle of gardes) for (const h of hashesDe(await lireJson(seau, cle))) references.add(h);
-    for (const p of personnages) references.add(p.h);
-    const aSupprimer = (await listerTout(seau, salon + "/objets/"))
+    const references = new Map();   // objet cité → le plus petit palier qui le garde
+    for (const cle of gardes) {
+      const palier = palierDe(cle);
+      for (const h of hashesDe(await lireJson(seau, cle))) if (!(references.get(h) <= palier)) references.set(h, palier);
+    }
+    for (const p of personnages) references.set(p.h, -1);
+    const objets = await listerTout(seau, salon + "/objets/");
+    const compte = place[salon] = { monde: 0, versions: Object.fromEntries(paliers.map((j) => [j, 0])), attente: 0 }, tailles = new Map();
+    for (const o of objets) {
+      const palier = references.get(o.key.split("/").pop());
+      if (palier === undefined) { compte.attente += o.size; tailles.set(o.key, o.size); }
+      else if (palier === -1) compte.monde += o.size;
+      else paliers.forEach((j, i) => { if (i >= palier) compte.versions[j] += o.size; });
+    }
+    const aSupprimer = objets
       .filter((o) => !references.has(o.key.split("/").pop()) && maintenant - o.uploaded.getTime() > 86400000)
       .map((o) => o.key);
     for (let i = 0; i < aSupprimer.length; i += 1000) {
@@ -3186,6 +3227,7 @@ async function menage(env) {
       } catch (e) {
         break;
       }
+      for (const cle of lot) compte.attente -= tailles.get(cle);
     }
     // Tuiles de la carte (un cache, dessinées d'avance à chaque génération) : celles des régions
     // qu'aucune génération gardée ne cite partent aussi, un jour au moins après leur dessin. Une
@@ -3197,11 +3239,15 @@ async function menage(env) {
       for (let i = 0; i < tuiles.length; i += 1000) await seau.delete(tuiles.slice(i, i + 1000));
     }
   }
+  delete place.appli;
+  // Un serveur sauté (illisible aujourd'hui) garde son dernier compte.
+  const avant = (await lireJson(seau, PLACE)) || {};
+  await seau.put(PLACE, JSON.stringify({ date: maintenant, serveurs: { ...(avant.serveurs || {}), ...place } }));
 }
 
 // Générations du monde gardées (ménage) et montrées (/mondes) : l'appli en publie une toutes les
 // 2 min de jeu. « gens » : { n, date }, la plus récente d'abord. Rend l'ensemble des n gardés.
-function generationsAGarder(gens, maintenant) {
+function generationsAGarder(gens, maintenant, joursVersions) {
   const garder = new Set(gens.slice(0, GARDER_DERNIERES).map((g) => g.n));
   const quarts = new Set(), jours = new Set();
   for (const g of gens) {
@@ -3210,7 +3256,7 @@ function generationsAGarder(gens, maintenant) {
       const quart = Math.floor(g.date / 900000);
       if (!quarts.has(quart)) { quarts.add(quart); garder.add(g.n); }
     }
-    if (age > GARDER_JOURS * 86400000) continue;
+    if (age > joursVersions * 86400000) continue;
     const jour = new Date(g.date).toISOString().slice(0, 10);
     if (!jours.has(jour)) { jours.add(jour); garder.add(g.n); }
   }
@@ -3943,7 +3989,7 @@ export class Coordinateur {
           .filter((g) => g.generation > 0).sort((a, b) => b.generation - a.generation);
         // Celles que le ménage gardera seulement : entre deux ménages, la liste ne se remplit pas
         // d'un point toutes les 2 min.
-        const gardees = generationsAGarder(gens.map((g) => ({ n: g.generation, date: g.date })), Date.now());
+        const gardees = generationsAGarder(gens.map((g) => ({ n: g.generation, date: g.date })), Date.now(), joursGardes(await lireRegistre(this.env)));
         return json({ generations: gens.filter((g) => gardees.has(g.generation)) });
       }
 

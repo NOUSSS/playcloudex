@@ -201,7 +201,8 @@ SAUVEGARDES
 -----------
 Le cloud garde les 30 derniers envois du monde (un toutes les 2 minutes
 de jeu, et à chaque arrêt : la dernière heure), un par quart d'heure sur
-2 jours, et un par jour sur 30 jours. Ton PC garde
+2 jours, et un par jour sur 30 jours (l'admin peut en garder plus ou
+moins). Ton PC garde
 en plus le monde à chaque fois que TU arrêtes le serveur (les 10 plus
 récentes), ton monde local avant qu'une version plus récente du cloud le
 remplace, et ta partie si quelqu'un a repris le serveur pendant que ton

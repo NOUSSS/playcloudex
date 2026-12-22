@@ -236,7 +236,7 @@
   .compte-tete { display: flex; align-items: center; gap: 12px; padding: 28px 40px; border-bottom: 2px solid var(--filet); }
   .compte-corps { max-width: 680px; padding: 0 40px 28px; }
   .compte-bloc { display: flex; flex-direction: column; gap: 12px; padding: 20px 0; border-top: 2px solid var(--filet); }
-  .compte-bloc:first-of-type { border-top: 0; }
+  .compte-bloc:first-of-type, .compte-bloc[hidden] + .compte-bloc { border-top: 0; }
   #compteErreur { margin-top: 16px; }
   #btnPhraseAttente { margin-bottom: 20px; }
   .compte-attente { padding: 20px 0; color: var(--texte-2); }
@@ -262,6 +262,50 @@
   #formPhrase { display: flex; flex-direction: column; gap: 12px; }
   #formPhrase .champ { height: 48px; font-size: var(--t3); }
   @media (max-width: 1000px) { .compte-tete { padding: 24px; } .compte-corps { padding: 0 24px 24px; } }
+  /* Mon compte > Stockage : ce que les serveurs prennent chez Cloudflare et sur ce PC. */
+  .compte-tete .onglets { margin-left: 12px; }
+  .livre { position: relative; }
+  .livre > .point { position: absolute; top: 2px; right: 2px; width: 10px; height: 10px; border: 2px solid var(--tableau); }
+  #vueCompte[data-onglet="stockage"] .compte-corps:not(.stockage), #vueCompte:not([data-onglet="stockage"]) .stockage { display: none; }
+  .stockage { max-width: 960px; }
+  .stockage h2 { display: flex; align-items: baseline; gap: 12px; }
+  .stockage h2 svg { width: 20px; height: 20px; align-self: center; margin-right: -4px; }
+  #stoAlerte .bouton svg { width: 18px; height: 18px; flex: none; }
+  .stockage h2 small { margin-left: auto; font: 400 var(--t1)/16px var(--ui); color: var(--texte-3); }
+  .stockage .boutons { display: flex; flex-wrap: wrap; gap: 8px; }
+  .jauges { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .jauge { display: flex; flex-direction: column; min-height: 124px; padding: 12px 14px; background: var(--tableau); border: 2px solid var(--filet); border-radius: var(--r); }
+  .jauge b { margin-top: 4px; font-size: var(--t3); line-height: 24px; font-weight: 500; }
+  .jauge small { font-size: var(--t1); line-height: 16px; color: var(--texte-2); }
+  .jauge .barre { position: relative; height: 8px; margin: 8px 0 4px; overflow: hidden; background: var(--puits); border-radius: 2px; }
+  .jauge .barre i { position: absolute; inset: 0 auto 0 0; background: var(--ok); }
+  .jauge .barre s { position: absolute; inset: 0 auto 0 0; width: 2px; background: var(--texte); }
+  .jauge.pleine .barre i { background: var(--attente); }
+  .place { width: 100%; border-collapse: collapse; }
+  .place th { height: 32px; font-size: var(--t1); font-weight: 400; color: var(--texte-3); }
+  .place td { height: 40px; }
+  .place th, .place td { padding: 0 0 0 12px; border-bottom: 2px solid var(--filet); text-align: right; white-space: nowrap; }
+  .place th:first-child, .place td:first-child { width: 100%; max-width: 0; padding: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+  .place .cle { width: 12px; height: 19px; margin-right: 12px; vertical-align: middle; }
+  .place small { margin-left: 8px; font-size: var(--t1); color: var(--texte-3); }
+  .garder { display: flex; align-items: center; gap: 16px; }
+  .garder .compte-note { flex: 1; }
+  .garder .bouton svg { width: 12px; height: 12px; transform: rotate(90deg); }
+  #menuJours { position: fixed; inset: auto; margin: 0; padding: 8px; width: 220px; background: var(--tableau); color: var(--texte); border: 1px solid var(--bord); border-radius: var(--r); box-shadow: var(--ombre); }
+  #menuJours button { display: flex; align-items: center; gap: 12px; width: 100%; height: 36px; padding: 0 8px; border: 0; border-radius: var(--r); background: none; text-align: left; }
+  #menuJours button:hover, #menuJours button:focus-visible { background: var(--survol); }
+  #menuJours small { margin-left: auto; font-size: var(--t1); color: var(--texte-2); }
+  #menuJours svg { width: 14px; height: 14px; flex: none; }
+  .disque { display: flex; height: 12px; overflow: hidden; background: var(--puits); border-radius: 2px; }
+  .legende { display: flex; flex-wrap: wrap; gap: 8px 20px; min-height: 20px; }
+  .legende span { display: inline-flex; align-items: center; gap: 8px; }
+  .legende span > i { width: 10px; height: 10px; border-radius: 2px; }
+  .disque .d-mondes, .legende .d-mondes { background: #f0682a; } .disque .d-sauvegardes, .legende .d-sauvegardes { background: #4a8af0; }
+  .disque .d-cache, .legende .d-cache { background: #f2c12e; } .disque .d-autres, .legende .d-autres { background: var(--bord); }
+  .legende .d-libre { background: var(--puits); box-shadow: 0 0 0 1px var(--bord); }
+  #creaQuota:not([hidden]) { display: block; }
+  .place-attente { display: flex; align-items: start; padding-top: 10px; box-sizing: border-box; gap: 12px; min-height: 40px; color: var(--texte-2); }
+  @media (max-width: 1000px) { .jauges { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .plus { width: 40px; height: 40px; flex: none; display: grid; place-items: center; padding: 0; border: 2px dashed var(--bord); border-radius: var(--r); background: none; color: var(--texte-2); transition: color .12s, border-color .12s; }
   .plus:hover { color: var(--texte); border-color: var(--texte-2); }
   .point { display: inline-block; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--attente); }
@@ -1070,7 +1114,21 @@
 
 <section class="vue-site" id="vueSite"></section>
 <section class="vue-compte" id="vueCompte" aria-label="Mon compte">
-  <header class="compte-tete"><svg class="tete" width="30" height="30" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true"><rect width="8" height="8" fill="#2f1e0e"/><rect y="2" width="8" height="6" fill="#b4846d"/><rect y="2" width="1" height="1" fill="#2f1e0e"/><rect x="7" y="2" width="1" height="1" fill="#2f1e0e"/><rect x="1" y="4" width="2" height="1" fill="#fff"/><rect x="2" y="4" width="1" height="1" fill="#523d89"/><rect x="5" y="4" width="2" height="1" fill="#fff"/><rect x="5" y="4" width="1" height="1" fill="#523d89"/><rect x="3" y="5" width="2" height="1" fill="#945a3f"/><rect x="2" y="6" width="4" height="1" fill="#6a4030"/></svg><h1 class="dymo">Mon compte</h1></header>
+  <header class="compte-tete"><svg class="tete" width="30" height="30" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true"><rect width="8" height="8" fill="#2f1e0e"/><rect y="2" width="8" height="6" fill="#b4846d"/><rect y="2" width="1" height="1" fill="#2f1e0e"/><rect x="7" y="2" width="1" height="1" fill="#2f1e0e"/><rect x="1" y="4" width="2" height="1" fill="#fff"/><rect x="2" y="4" width="1" height="1" fill="#523d89"/><rect x="5" y="4" width="2" height="1" fill="#fff"/><rect x="5" y="4" width="1" height="1" fill="#523d89"/><rect x="3" y="5" width="2" height="1" fill="#945a3f"/><rect x="2" y="6" width="4" height="1" fill="#6a4030"/></svg><h1 class="dymo">Mon compte</h1>
+    <nav class="onglets" id="compteOnglets" role="tablist" aria-label="Mon compte" hidden><button class="onglet" role="tab" data-onglet="compte" aria-selected="true">Compte</button><button class="onglet" role="tab" data-onglet="stockage" aria-selected="false">Stockage</button></nav></header>
+  <div class="compte-corps stockage">
+    <section class="compte-bloc" id="stoAlerte" hidden></section>
+    <section class="compte-bloc">
+      <h2><svg aria-hidden="true"><use href="#l-cloudflare"/></svg>Cloudflare<small id="stoTrait" hidden>gratuit jusqu’au trait blanc</small></h2>
+      <div class="jauges" id="stoJauges"></div>
+      <div id="stoServeurs"></div>
+    </section>
+    <section class="compte-bloc">
+      <h2>Ce PC<small id="stoDisque"></small></h2>
+      <div class="disque" id="stoBarre"></div>
+      <div class="legende" id="stoLegende"></div>
+    </section>
+  </div>
   <div class="compte-corps">
     <p class="compte-attente" id="compteAttente">Chargement du compte…</p>
     <button class="lien" id="btnPhraseAttente" hidden>J’ai déjà une phrase</button>
@@ -1269,6 +1327,7 @@
 </div>
 
 <div id="menuDomaine" popover aria-label="Domaine de l’adresse"></div>
+<div id="menuJours" popover aria-label="Jours de versions gardés"></div>
 <div class="modal" id="creation" hidden>
   <div class="dialog large" role="dialog" aria-modal="true" aria-labelledby="creaTitre">
     <h3 id="creaTitre">Créer un serveur</h3>
@@ -1365,7 +1424,7 @@
         </div>
       </details>
       <p class="aide" id="creaAide"></p>
-      <p class="note crea-net"><span id="noteImporte" hidden>Le monde est copié, l’original reste intact. </span><span class="crea-pal">Le serveur dédié officiel (gratuit, 5 Go) s’installe tout seul chez chaque hôte.</span>
+      <p class="note crea-net"><span id="creaQuota" hidden></span><span id="noteImporte" hidden>Le monde est copié, l’original reste intact. </span><span class="crea-pal">Le serveur dédié officiel (gratuit, 5 Go) s’installe tout seul chez chaque hôte.</span>
         <span class="crea-mc">Plugins installés : Geyser et Floodgate (joueurs Bedrock), ViaVersion et ViaBackwards (autres versions de Java). Créer le serveur vaut acceptation du <button type="button" class="lien" id="creaCluf">CLUF de Minecraft</button>.</span></p>
       <div class="row"><button type="button" class="bouton" id="creaAnnuler">Annuler</button><button class="bouton principal" id="creaValider" disabled>Créer le serveur</button></div>
     </form>
@@ -2405,7 +2464,8 @@
     if (m.site && !window.cloudexOrigineSite) ORIGINE_SITE = "https://" + m.site;
     if (m.domaine && m.domaine !== DOMAINE) { DOMAINE = m.domaine; $("creaDomaine").textContent = "." + DOMAINE; }
     $("btnUtilitaire").hidden = !ORIGINE_SITE;
-    $("btnCompte").hidden = !m.compte;
+    $("btnCompte").hidden = !m.compte && m.stockage == null;
+    suivreStockage(m.stockage);
   }
   const pageDe = (id) => ORIGINE_SITE + "/" + encodeURIComponent(id) + "?appli";
   const adressePage = (e) => pageServeur(e) && pageDe(e.serveur.id);
@@ -2623,8 +2683,167 @@
     clesCliquables();
     // Relu à chaque ouverture : serveurs ajoutés, agents reliés depuis.
     envoyer({ action: "compte" });
+    if ($("vueCompte").dataset.onglet === "stockage") lireStockage();
   }
   $("btnCompte").addEventListener("click", () => ouvrirCompte(true));
+
+  // Mon compte > Stockage, pour l'admin d'une installation guidée. L'appli (Stockage.cs) répond en trois
+  // fois : { type: "stockage", cloudflare: { mondes, envois, lectures, appels } | { erreur } },
+  // { serveurs: { jours, choix, serveurs: [{ id, nom, supprime, monde, versions: { jours: octets } }] } } et { pc }.
+  // R2 : 10 Go gratuits, puis 0,0185 $ par Go commencé et par mois (tarif du 1er janvier 2027).
+  const GRATUIT = 10e9, PRIX_GO = 0.0185;
+  let sto = {};
+  const go = (n) => n > 0 && n < 1e8 ? Math.max(1, Math.round(n / 1e6)) + " Mo" : (n / 1e9).toFixed(1).replace(".", ",") + " Go";
+  const dollars = (n) => (Math.max(0, Math.ceil((n - GRATUIT) / 1e9)) * PRIX_GO).toFixed(2).replace(".", ",") + " $";
+  const compter = (n) => n >= 999500 ? (n / 1e6).toFixed(1).replace(".", ",").replace(",0", "") + (n >= 1.95e6 ? " millions" : " million") : n.toLocaleString("fr-FR");
+  function choisirOngletCompte(nom) {
+    $("vueCompte").dataset.onglet = nom;
+    for (const b of $("compteOnglets").children) b.setAttribute("aria-selected", b.dataset.onglet === nom);
+    if (nom === "stockage") lireStockage();
+  }
+  $("compteOnglets").addEventListener("click", (ev) => { const b = ev.target.closest("[data-onglet]"); if (b) choisirOngletCompte(b.dataset.onglet); });
+  function ouvrirStockage() {
+    if (!$("creation").hidden) fermerCreation();
+    ouvrirCompte(true);
+    choisirOngletCompte("stockage");
+  }
+  function lireStockage() { afficherStockage(); envoyer({ action: "stockage" }); }
+  // Ce que l'état dit en permanence : l'onglet, le point sur « Mon compte », le mot dans la création.
+  function suivreStockage(octets) {
+    const visible = octets != null, plein = visible && octets > GRATUIT * .8;
+    $("compteOnglets").hidden = !visible;
+    if (!visible && $("vueCompte").dataset.onglet === "stockage") choisirOngletCompte("compte");
+    let point = $("btnCompte").querySelector(".point");
+    if (plein && !point) $("btnCompte").append(elt("span", "point"));
+    else if (!plein && point) point.remove();
+    $("btnCompte").title = plein ? "Mon compte : le stockage gratuit est presque plein" : "Mon compte";
+    const note = $("creaQuota"), texte = !plein ? "" : octets > GRATUIT ? "Tu dépasses les 10 Go gratuits de Cloudflare : " : "Il te reste " + go(GRATUIT - octets) + " gratuits chez Cloudflare : ";
+    if (note.dataset.texte === texte) return;
+    note.dataset.texte = texte;
+    note.hidden = !texte;
+    note.replaceChildren(texte, ...(texte ? [nouveauBouton("lien", "libérer de la place", ouvrirStockage), "."] : []));
+  }
+  // Un cran pas encore compté (on vient d'en garder plus) vaut le cran d'avant.
+  const versionsDe = (s, j) => { const crans = Object.keys(s.versions || {}).map(Number).filter((c) => c <= j); return crans.length ? s.versions[Math.max(...crans)] : 0; };
+  const libere = (j) => sto.serveurs.serveurs.reduce((n, s) => n + versionsDe(s, sto.serveurs.jours) - versionsDe(s, j), 0);
+  function recevoirStockage(m) {
+    if ("cloudflare" in m) { sto.cloudflare = m.cloudflare; sto.reconnexion = false; }
+    if ("serveurs" in m) { sto.serveurs = m.serveurs; sto.erreur = null; sto.change = null; sto.lus = true; }
+    if (m.erreurServeurs) { if (!sto.serveurs || (sto.avant && sto.avant.jours !== sto.serveurs.jours)) sto.avant = null; sto.erreur = m.erreurServeurs; sto.change = null; sto.lus = true; }
+    if (m.pc) { sto.pc = m.pc; sto.vide = false; }
+    afficherStockage();
+  }
+  function changerJours(j) {
+    const envoi = () => { sto.avant = { jours: j, total: (sto.cloudflare || {}).mondes || 0, libere: Math.max(0, libere(j)) }; sto.change = j; sto.erreur = null; afficherStockage(); envoyer({ action: "stockageJours", jours: j }); };
+    if (j >= sto.serveurs.jours) { envoi(); return; }
+    ouvrirModal({ titre: "Garder " + j + " jours de versions ?", texte: "Celles de plus de " + j + " jours sont effacées pour de bon, sur tous tes serveurs. Les mondes actuels ne changent pas.",
+      boutons: [{ texte: "Annuler", action: () => {} }, { texte: "Effacer " + go(libere(j)), style: "danger", action: envoi }] });
+  }
+  function afficherStockage() {
+    // Avant la réponse de Cloudflare, le total que l’appli suit déjà : l’alerte n’arrive pas après coup.
+    const c = sto.cloudflare || { mondes: etat.stockage || null }, p = sto.serveurs, t = c.mondes, alerte = $("stoAlerte");
+    // En tête : ce qui ne va pas, et de quoi le régler.
+    alerte.textContent = "";
+    alerte.hidden = false;
+    if (sto.cloudflare && t == null) {
+      alerte.append(elt("p", "", c.erreur || "La connexion à Cloudflare a expiré."));
+      if (!c.erreur || c.reconnecter) {
+        const b = nouveauBouton("bouton", "Se reconnecter", () => { sto.reconnexion = true; afficherStockage(); envoyer({ action: "stockageReconnecter" }); }), r = elt("div", "boutons");
+        b.classList.toggle("charge", !!sto.reconnexion);
+        b.disabled = !!sto.reconnexion;
+        b.insertAdjacentHTML("afterbegin", '<svg aria-hidden="true"><use href="#l-cloudflare"/></svg>');
+        r.append(b);
+        alerte.append(r);
+      }
+    } else if (t > GRATUIT * .8) {
+      alerte.append(elt("h2", "", t > GRATUIT ? "Tes mondes dépassent les 10 Go gratuits" : "Tes mondes approchent des 10 Go gratuits"));
+      const gros = p && p.serveurs.slice().sort((a, b) => versionsDe(b, p.jours) - versionsDe(a, p.jours))[0];
+      // Plus gardé, mais pas encore effacé (un hôte envoyait son monde, ménage à refaire) ou pas encore compté par Cloudflare.
+      const attente = !p || sto.change != null ? 0 : Math.max(p.serveurs.reduce((n, s) => n + (s.attente || 0) + versionsDe(s, Infinity) - versionsDe(s, p.jours), 0), sto.avant ? sto.avant.libere - Math.max(0, sto.avant.total - t) : 0), reste = t - attente;
+      const phrase = (t > GRATUIT ? "Cloudflare te prend environ " + dollars(t) + " par mois. " : "") + (attente >= 1e8 ? go(attente) + " se libèrent encore, d’ici demain." : gros && versionsDe(gros, p.jours) > gros.monde ? "Ce sont surtout les anciennes versions de " + gros.nom + "." : "");
+      if (phrase) alerte.append(elt("p", "", phrase));
+      // D'abord le plus de jours qui rentre dans le gratuit (sinon le moins de jours), puis le cran au-dessus.
+      const choix = p && (reste > GRATUIT * .8 || attente < 1e8) ? p.choix.filter((j) => j < p.jours && libere(j) >= 1e8) : [], tient = choix.filter((j) => reste - libere(j) <= GRATUIT), premier = tient.length ? Math.max(...tient) : choix[0];
+      const r = elt("div", "boutons");
+      choix.filter((j) => j >= premier).slice(0, 2).forEach((j, i) => {
+        const b = nouveauBouton("bouton" + (i ? "" : " principal"), "Garder " + j + " jours (" + go(libere(j)) + " libérés)", () => changerJours(j));
+        b.disabled = sto.change != null;
+        r.append(b);
+      });
+      if (!sto.lus) r.style.minHeight = "32px";
+      if (r.children.length || !sto.lus) alerte.append(r);
+    } else alerte.hidden = true;
+
+    const jauge = (nom, n, sur, max, note) => {
+      const d = elt("div", "jauge" + (n > max * .8 ? " pleine" : "")), barre = elt("div", "barre"), i = elt("i");
+      i.style.width = (n ? Math.max(1, Math.min(100, n / Math.max(n, max) * 100)) : 0) + "%";
+      barre.append(i);
+      if (n > max) { const s = elt("s"); s.style.left = max / n * 100 + "%"; barre.append(s); }
+      d.append(elt("span", "", nom), elt("b", "", n == null ? "—" : max === GRATUIT ? go(n) : compter(n)), elt("small", "", sur), barre);
+      if (note) d.append(elt("small", "", note));
+      return d;
+    };
+    $("stoTrait").hidden = !(t > GRATUIT || c.envois > 1e6 || c.lectures > 1e7 || c.appels > 1e5);
+    $("stoJauges").replaceChildren(jauge("Mondes gardés", t, "sur 10 Go gratuits", GRATUIT, t > GRATUIT ? "environ " + dollars(t) + " par mois" : ""),
+      jauge("Envois", c.envois, "sur 1 million ce mois", 1e6), jauge("Lectures", c.lectures, "sur 10 millions ce mois", 1e7), jauge("Appels du cloud", c.appels, "sur 100 000 aujourd’hui", 1e5));
+
+    const zone = $("stoServeurs");
+    zone.textContent = "";
+    if (!sto.lus) { const a = elt("p", "place-attente"); a.append(elt("span", "roue"), "Calcul de la place de chaque serveur…"); a.style.minHeight = etat.serveurs.length * 40 + 76 + "px"; zone.append(a); }
+    else if (p) {
+      const table = elt("table", "place"), ligne = (cellules, tag) => { const tr = elt("tr"); for (const x of cellules) { const d = elt(tag || "td"); d.append(x); tr.append(d); } table.append(tr); return tr; };
+      ligne(["Serveur", "Monde", "Versions", "Total"], "th");
+      for (const s of p.serveurs.slice().sort((a, b) => b.monde + versionsDe(b, p.jours) - a.monde - versionsDe(a, p.jours))) {
+        const v = versionsDe(s, p.jours), tr = ligne([s.nom, go(s.monde), go(v), go(s.monde + v)]);
+        tr.firstChild.insertAdjacentHTML("afterbegin", '<svg class="cle' + (s.supprime ? " inconnue" : "") + '" aria-hidden="true" style="--c:' + (s.supprime ? "var(--texte-3)" : couleurCle(s.id, etat.serveurs)) + '"><use href="#porte-cle"/></svg>');
+        if (s.supprime) tr.firstChild.append(elt("small", "", "supprimé"));
+      }
+      const g = elt("div", "garder"), b = nouveauBouton("bouton petit" + (sto.change != null ? " charge" : ""), "Garder " + p.jours + " jours", () => {});
+      b.id = "btnJours";
+      b.disabled = sto.change != null;
+      b.setAttribute("popovertarget", "menuJours");
+      b.insertAdjacentHTML("beforeend", icone("i-chevron"));
+      g.append(elt("p", "compte-note", "Les versions servent à revenir en arrière. En garder moins de jours libère de la place."), b);
+      g.style.marginTop = "12px";
+      zone.append(table, g);
+    } else if (!sto.erreur) zone.append(elt("p", "compte-note", "Le détail par serveur arrive avec la prochaine mise à jour de ton cloud."));
+    if (sto.erreur) zone.append(elt("p", "aide err", "Place des serveurs : " + sto.erreur + "."));
+
+    const pc = sto.pc, legende = $("stoLegende"), barre = $("stoBarre");
+    legende.textContent = barre.textContent = "";
+    if (!pc) { legende.append(elt("span", "roue")); return; }
+    $("stoDisque").textContent = "Disque " + pc.disque;
+    const autres = Math.max(0, pc.total - pc.libre - pc.mondes - pc.sauvegardes - pc.cache);
+    for (const [cle, nom, n] of [["mondes", "Mondes", pc.mondes], ["sauvegardes", "Sauvegardes", pc.sauvegardes], ["cache", "Cache", pc.cache], ["autres", "Autres", autres], ["libre", "Libre", pc.libre]]) {
+      if (cle !== "libre") { const i = elt("i", "d-" + cle); i.style.width = n / pc.total * 100 + "%"; barre.append(i); }
+      const s = elt("span");
+      s.append(elt("i", "d-" + cle), nom + " " + octets(n));
+      if (cle === "cache" && n > 1e6) {
+        const v = nouveauBouton("lien", "Vider", () => { sto.vide = true; v.disabled = true; v.prepend(elt("span", "roue")); envoyer({ action: "viderCache" }); });
+        v.disabled = !!sto.vide;
+        s.append(v);
+      }
+      legende.append(s);
+    }
+  }
+  // Sous le bouton, ou au-dessus s'il manque de place ; il le suit quand la page bouge.
+  function placerMenuJours() {
+    const r = $("btnJours").getBoundingClientRect(), haut = innerHeight - r.bottom < 220;
+    Object.assign($("menuJours").style, { left: r.right - 220 + "px", top: haut ? "auto" : r.bottom + 4 + "px", bottom: haut ? innerHeight - r.top + 4 + "px" : "auto" });
+  }
+  $("menuJours").addEventListener("beforetoggle", (ev) => {
+    if (ev.newState !== "open") return;
+    const menu = $("menuJours"), p = sto.serveurs;
+    menu.replaceChildren(...p.choix.map((j) => {
+      const b = nouveauBouton("", j + " jours", () => { menu.hidePopover(); if (j !== p.jours) changerJours(j); });
+      if (j < p.jours) b.append(elt("small", "", "libère " + go(libere(j))));
+      if (j === p.jours) { b.setAttribute("aria-current", "true"); b.insertAdjacentHTML("beforeend", '<small></small>' + icone("i-check")); }
+      return b;
+    }));
+    placerMenuJours();
+  });
+  for (const [cible, geste] of [[$("vueCompte"), "scroll"], [window, "resize"]])
+    cible.addEventListener(geste, () => { if ($("btnJours") && $("menuJours").matches(":popover-open")) placerMenuJours(); });
   function logoAgent(a, petit) {
     const c = "logo-agent" + (petit ? " petit" : "");
     if (a.logo && a.logo.d) return '<svg class="' + c + '" viewBox="0 0 24 24" role="img" aria-label="' + esc(a.nom) + '"><path fill="' + esc(a.logo.couleur) + '" d="' + esc(a.logo.d) + '"/></svg>';
@@ -5239,6 +5458,7 @@
       else if (m.type === "cloudEnRetard") modalCloudEnRetard(m);
       else if (m.type === "joueurs") recevoirJoueurs(m);
       else if (m.type === "compte") recevoirCompte(m);
+      else if (m.type === "stockage") recevoirStockage(m);
       else if (m.type === "palsJoueurs") { palsJoueurs = m; appliquer(etat); }
       else if (m.type === "sauvegardes") recevoirSauvegardes(m);
       else if (m.type === "retour") retourFait(m);
