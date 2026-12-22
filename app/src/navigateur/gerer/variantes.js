@@ -72,15 +72,22 @@
     /* Réglages repartis de zéro */
     .rg { display: flex; flex-direction: column; gap: 16px; }
     .rg-mc { display: flex; flex-direction: column; gap: 12px; }
-    /* L'écran Multijoueur du jeu : panorama flouté et assombri, filets de la liste, 2 pixels d'écran par pixel du jeu. */
-    .rg-mc-liste { padding: 16px; background: url("${MC.haut}") 0 0 / 64px 4px repeat-x, url("${MC.bas}") 0 100% / 64px 4px repeat-x, url("${MC.fond}") 50% 50% / cover; }
-    .rg-mc-entree { position: relative; height: 64px; }
-    .rg-logo { position: absolute; left: 0; top: 0; width: 64px; height: 64px; }
-    .rg-logo img { width: 64px; height: 64px; display: block; image-rendering: auto; }
-    .rg-mc-toile { position: absolute; left: 0; top: -8px; image-rendering: pixelated; }
+    /* La ligne sélectionnée de l'écran Multijoueur (client officiel 26.3) : fond noir, cadre blanc
+       égal des quatre côtés, 305 × 36 pixels du jeu, 2 pixels d'écran par pixel du jeu. */
+    .rg-mc-rang { display: flex; flex-wrap: wrap; gap: 12px; }
+    .rg-mc-ligne { position: relative; box-sizing: border-box; flex: 0 1 610px; min-width: 0; height: 72px; background: #000; border: 2px solid #fff; }
+    .rg-mc-ligne img { position: absolute; left: 2px; top: 2px; width: 64px; height: 64px; display: block; }
+    .rg-mc-toile { position: absolute; left: 2px; top: -6px; image-rendering: pixelated; }
+    .rg-mc-boutons2 { flex: 1 1 120px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
+    .rg-mc-boutons2 .bouton { min-height: 32px; height: 32px; padding-block: 0; justify-content: center; }
+    .rg-mc-modal { margin: 0 0 12px; }
+    .dialog:has(.rg-mc-modal) { width: min(660px, calc(100vw - 32px)); max-width: none; }   /* 610 px : la description coupe au même mot que dans le jeu */
     .rg-mc-bas { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
-    .rg-mc-boutons { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
-    .rg-mc-boutons .bouton, .rg .bouton { gap: 8px; }
+    .rg-mc-duo { display: flex; gap: 8px; }
+    .rg-mc-duo #btnLogo { flex: 1; }
+    .rg-mc-duo #btnRetirerLogo { width: 32px; padding: 0; flex: none; }
+    .rg-mc-bas:has(.rg-verrou[hidden]) { display: none; }
+    .rg .bouton { gap: 8px; }
     .rg .bouton svg { width: 16px; height: 16px; flex: none; }
     .rg-tuiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
     .rg-tuile { display: flex; flex-direction: column; gap: 10px; padding: 16px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; }
@@ -114,7 +121,7 @@
     .rg-fin { display: flex; justify-content: flex-end; }
     .rg-suppr { background: none !important; border-color: transparent !important; color: var(--erreur, #f2716b) !important; }
     .rg-suppr:hover { text-decoration: underline; }
-    @media (max-width: 760px) { .rg-tuiles { grid-template-columns: minmax(0, 1fr); } .rg-mc-boutons { margin-left: 0; } .rg-code code { font-size: 16px; } }
+    @media (max-width: 760px) { .rg-tuiles { grid-template-columns: minmax(0, 1fr); } .rg-mc-ligne { flex-basis: 100%; } .rg-mc-boutons2 { flex-direction: row; flex-basis: 100%; } .rg-mc-boutons2 > * { flex: 1; } .rg-code code { font-size: 16px; } }
   `;
   addEventListener("DOMContentLoaded", () => {
     document.head.append(Object.assign(document.createElement("style"), { textContent: css }));
@@ -132,10 +139,9 @@
     fiche.className = "rg";
     fiche.innerHTML = `
       <div class="rg-mc">
-        <div class="rg-mc-liste"><div class="rg-mc-entree"><span class="rg-logo"></span><canvas class="rg-mc-toile" role="img"></canvas></div></div>
+        <div class="rg-mc-rang"><div class="rg-mc-ligne"><img alt=""><canvas class="rg-mc-toile" role="img"></canvas></div><span class="rg-mc-boutons2"></span></div>
         <div class="rg-mc-bas">
           <span class="rg-verrou pg-verrou"></span>
-          <span class="rg-mc-boutons"></span>
         </div>
       </div>
       <div class="rg-tuiles">
@@ -147,12 +153,13 @@
       <div class="rg-fin"></div>`;
     vueR.append(fiche);
     const q = (s) => fiche.querySelector(s);
-    q(".rg-logo").append($("logoImage"));
     const crayon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" d="M4 20h4L19 9l-4-4L4 16Z"/></svg>';
     $("btnLogo").innerHTML = crayon + "<span>Logo</span>";
     $("btnDescription").innerHTML = crayon + "<span>Description</span>";
-    $("btnRetirerLogo").textContent = "Retirer le logo";
-    q(".rg-mc-boutons").append($("btnLogo"), $("btnRetirerLogo"), $("btnDescription"));
+    $("btnRetirerLogo").innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>';
+    $("btnRetirerLogo").title = "Retirer le logo"; $("btnRetirerLogo").setAttribute("aria-label", "Retirer le logo");
+    const duo = document.createElement("span"); duo.className = "rg-mc-duo"; duo.append($("btnLogo"), $("btnRetirerLogo"));
+    q(".rg-mc-boutons2").append(duo, $("btnDescription"));
     // Comptes : un interrupteur à la place de la case.
     const coche = $("verifComptes");
     const inter = document.createElement("label");
@@ -197,12 +204,16 @@
     })).then(async () => { barres = await image(MC.ping); eteint = await image(MC.eteint); });
     const signe = (car) => glyphes.get(car) || glyphes.get(car === "’" ? "'" : "?");
     const largeurMc = (t) => [...t].reduce((n, car) => n + signe(car).avance, 0);
-    // Mêmes positions que le jeu : logo 32, texte à 35, description à 12 et 21, barres au bord droit.
-    function dessinerListe() {
-      const nom = document.getElementById("nomServeur").textContent, toile = q(".rg-mc-toile"), L = Math.floor(q(".rg-mc-entree").clientWidth / 2);
-      if (!eteint || !L) return;
-      toile.setAttribute("aria-label", nom + ", " + brute.replace(/§./g, ""));
-      toile.width = L; toile.height = 36; toile.style.width = L * 2 + "px"; toile.style.height = "72px";
+    // Mêmes positions que le jeu, relevées sur le client officiel : logo 32, texte à 35, description à
+    // 12 et 21, barres à 15 du bord. Éteint, le jeu montre la réponse de Cloudex, pas la description.
+    const ETEINT = (nom) => "§6" + nom + "\n§7Personne n'héberge le serveur. Ouvre Cloudex pour l'héberger.";
+    function dessinerLigne(ligneMc, texte, allume) {
+      const nom = document.getElementById("nomServeur").textContent, toile = ligneMc.querySelector("canvas"), L = Math.floor((ligneMc.clientWidth - 4) / 2);
+      if (!eteint || L < 40) return;
+      const logo = $("logoImage"), src = !logo.hidden && logo.src ? logo.src : MC.inconnu, vignette = ligneMc.querySelector("img");
+      if (vignette.src !== src) vignette.src = src;
+      toile.setAttribute("aria-label", nom + ", " + texte.replace(/§./g, ""));
+      toile.width = L; toile.height = 40; toile.style.width = L * 2 + "px"; toile.style.height = "80px";
       const g = toile.getContext("2d"); g.translate(0, 4);   // l'accent des majuscules dépasse en haut
       const passe = (car, x, y, couleur) => {
         const s = signe(car); if (!s.img) return;
@@ -217,20 +228,20 @@
         for (const d of [1, 0]) { let cx = x; for (const [car, c, gras] of suite) { passe(car, cx + d, y + d, d ? ombre(c) : c); if (gras) passe(car, cx + d + 1, y + d, d ? ombre(c) : c); cx += signe(car).avance + (gras ? 1 : 0); } }
       };
       const uni = (t, c) => [...t].map((car) => [car, c, false]), large = (suite) => suite.reduce((n, [car, , gras]) => n + signe(car).avance + (gras ? 1 : 0), 0);
-      const allume = etatAppli() !== "libre", n = document.getElementById("statJoueurs").textContent.match(/(\d+) \/ (\d+)/) || [0, "0", "20"];
+      const n = document.getElementById("statJoueurs").textContent.match(/(\d+) \/ (\d+)/) || [0, "0", "20"];
       const droite = allume ? [...uni(n[1], "#aaaaaa"), ...uni("/", "#555555"), ...uni(n[2], "#aaaaaa")] : uni("Éteint", "#ff5555");
-      g.drawImage(allume ? barres : eteint, L - 10, 0);
-      ecrire(droite, L - 15 - large(droite), 1);
+      g.drawImage(allume ? barres : eteint, L - 15, 0);
+      ecrire(droite, L - 20 - large(droite), 1);
       let titre = nom;
-      while (titre && largeurMc(titre) > L - 35 - 20 - large(droite)) titre = titre.slice(0, -1);
+      while (titre && largeurMc(titre) > L - 35 - 25 - large(droite)) titre = titre.slice(0, -1);
       ecrire(uni(titre, "#ffffff"), 35, 1);
       const lignes = [];
-      let c = "#aaaaaa", gras = false;
-      for (const para of brute.split(/\n|\\n/)) {
+      let c = "#808080", gras = false;
+      for (const para of texte.split(/\n|\\n/)) {
         let ligne = [], mot = [];
         const poser = () => { if (ligne.length && large(ligne) + large(mot) > L - 37) { lignes.push(ligne); ligne = []; } ligne.push(...mot); mot = []; };
         for (let i = 0; i < para.length; i++) {
-          if (para[i] === "§") { const k = (para[++i] || "").toLowerCase(); if (COULEURS[k]) { c = COULEURS[k]; gras = false; } else if (k === "l") gras = true; else if (k === "r") { c = "#aaaaaa"; gras = false; } continue; }
+          if (para[i] === "§") { const k = (para[++i] || "").toLowerCase(); if (COULEURS[k]) { c = COULEURS[k]; gras = false; } else if (k === "l") gras = true; else if (k === "r") { c = "#808080"; gras = false; } continue; }
           mot.push([para[i], c, gras]);
           if (para[i] === " ") poser();
         }
@@ -238,13 +249,24 @@
       }
       lignes.slice(0, 2).forEach((l, i) => ecrire(l, 35, 12 + i * 9));
     }
+    const dessinerListe = () => { const allume = etatAppli() !== "libre"; dessinerLigne(q(".rg-mc-ligne"), allume ? brute : ETEINT($("nomServeur").textContent), allume); };
     const etatAppli = () => (/\bhéberge\b/.test($("reglagesNote").textContent) || document.getElementById("cadre").dataset.vue === "poste" ? "allume" : "libre");
     redessiner = dessinerListe;
     pret.then(dessinerListe);
-    new ResizeObserver(dessinerListe).observe(q(".rg-mc-entree"));
+    new ResizeObserver(dessinerListe).observe(q(".rg-mc-ligne"));
+    // Description : la ligne allumée dans la fenêtre, redessinée pendant la frappe.
+    $("btnDescription").addEventListener("click", () => {
+      const champ = $("modalChamp"), apercu = document.createElement("div");
+      document.querySelectorAll(".rg-mc-modal").forEach((n) => n.remove());
+      apercu.className = "rg-mc-ligne rg-mc-modal"; apercu.innerHTML = '<img alt=""><canvas class="rg-mc-toile" role="img"></canvas>';
+      champ.before(apercu);
+      const maj = () => dessinerLigne(apercu, champ.value || $("nomServeur").textContent, true);
+      champ.addEventListener("input", maj); requestAnimationFrame(maj);
+      const fin = new MutationObserver(() => { if ($("modal").hidden) { apercu.remove(); champ.removeEventListener("input", maj); fin.disconnect(); } });
+      fin.observe($("modal"), { attributes: true, attributeFilter: ["hidden"] });
+    });
     const suivre = () => {
       dessinerListe();
-      q(".rg-logo").classList.toggle("vide", $("logoImage").hidden);
       inter.title = $("verifAide").textContent;
       const enRetard = $("pluginsTexte").textContent;
       fiche.querySelectorAll(".rg-plugin").forEach((p) => { const n = p.dataset.nom || ""; const i = p.querySelector(".rg-maj"); if (i) i.hidden = rPlugins.hidden || !n || !enRetard.toLowerCase().includes(n.toLowerCase()); });

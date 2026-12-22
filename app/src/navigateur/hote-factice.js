@@ -15,7 +15,7 @@
   if (params.get("origineSite")) window.cloudexOrigineSite = params.get("origineSite");
 
   const serveurs = [
-    { id: "principal", nom: "Survie Lagon", jeu: "minecraft", tunnel: true,
+    { id: "principal", nom: params.get("gerer") ? "Petit Bois" : "Survie Lagon", jeu: "minecraft", tunnel: true,
       adresses: { java: "minecraft.exemple.fr", bedrock: "exemple.wdn.gg", portBedrock: "443", nethernet: true } },
     { id: "creatif", nom: "Créatif", jeu: "minecraft", tunnel: true,
       adresses: { java: "creatif.exemple.fr", bedrock: "creatif.wdn.gg", portBedrock: "443", nethernet: true } },
@@ -299,7 +299,7 @@
     code(m) { poster({ type: "codeResultat", ok: false, erreur: "pas dans l'aperçu du navigateur (code « " + m.texte + " »)" }); },
     joueurs(m) { poster({ type: "joueurs", serveur: actuel && actuel.id, erreur: "pas dans l'aperçu du navigateur" }); },
     // Réglages du serveur (logo, description, vérification des comptes), comme lus dans le monde du cloud.
-    reglages() { poster({ type: "reglages", serveur: actuel && actuel.id, logo: "jeux/minecraft.png", description: "§6Le serveur des potes\n§7Viens poser ta base", verifComptes: false }); },
+    reglages() { poster({ type: "reglages", serveur: actuel && actuel.id, logo: window.MC ? window.MC.logo : "jeux/minecraft.png", description: window.MC ? "salut bonsoir c'est polo" : "Le serveur des potes", verifComptes: false }); },
     // Onglet Sauvegardes : comme --apercu (générations du cloud, une sauvegarde de ce PC).
     sauvegardes() {
       const t = maintenant(), qui = ["Kenzo92", "Lea481", "Kenzo92", "Lea481"];
