@@ -191,6 +191,8 @@ verifie("garde : /admin/menage n'est pas joignable du dehors (404 pour l'admin, 
   r = await publier({ fin: true });
   const lue = await appel("/publiee", { entetes: joueur });
   verifie("publiée : retirée, plus rien à poser ni à effacer", r.statut === 200 && lue.j.version === 3 && !Object.keys(lue.j.fichiers).length && !lue.j.retires.length, lue);
+  r = await publier({ fichiers: { "plugins/PVP-1.2.jar": { h: p3 } } });
+  verifie("publiée de nouveau : les jars d'avant sont quand même à retirer", r.j.retires.join() === "plugins/PVP-1.0.jar,plugins/PVP-1.1.jar", r);
 }
 
 // Même chose pour l'appli : une version publiée pendant le ménage cite un objet ancien.

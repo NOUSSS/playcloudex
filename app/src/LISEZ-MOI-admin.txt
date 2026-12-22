@@ -424,10 +424,11 @@ le journal de l'appli, par exemple après un ménage à la main dans R2) :
 
 Publier une version d'un serveur (un plugin maison, par exemple), sans attendre
 que personne n'héberge :
-    app\src\serveurs.ps1 -Id pvp -PublierFichiers server.jar,plugins\PVP.jar
+    app\src\serveurs.ps1 -Id pvp -PublierFichiers plugins\PVP.jar,spigot.yml
   Ces fichiers sont pris dans serveurs\pvp (-Dossier pour un autre) et posés
   chez celui qui héberge avant chaque lancement, puis partent au cloud avec le
-  monde. Redonner la liste entière à chaque version. Ce que le jeu écrit est
+  monde. Redonner la liste entière à chaque version. Avec server.jar ou un plugin
+  que l'appli met à jour, ajouter plugins\NE-PAS-METTRE-A-JOUR.txt. Ce que le jeu écrit est
   refusé (monde, fiches des joueurs, server.properties) ; un fichier de réglages
   que le serveur change en jeu (/recul dans plugins\PVP\config.yml) ne se publie
   pas non plus, il reviendrait en arrière. -Publiee la montre, -SansPublication

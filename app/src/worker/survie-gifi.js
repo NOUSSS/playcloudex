@@ -3997,9 +3997,10 @@ export class Coordinateur {
           const absents = await manquants(this.env.SEAU, salon + "/objets/", [...hashesDe({ fichiers })]);
           if (absents.length) { reponse = json({ ok: false, manquants: absents }, 409); return; }
           const ici = new Set(chemins.map((c) => c.toLowerCase()));
-          const retires = corps.fin === true ? [] : [...new Set([...avant.retires, ...Object.keys(avant.fichiers)])]
+          const jars = [...new Set([...avant.retires, ...(avant.anciens || []), ...Object.keys(avant.fichiers)])]
             .filter((c) => /^plugins\/[^/]+\.jar$/i.test(c) && !ici.has(c.toLowerCase()));
-          const publiee = { version: avant.version + 1, date: t, fichiers, retires };
+          // Après « fin », ils ne servent qu'à la prochaine version publiée.
+          const publiee = { version: avant.version + 1, date: t, fichiers, ...(corps.fin === true ? { retires: [], anciens: jars } : { retires: jars }) };
           await this.env.SEAU.put(clePubliee(salon), JSON.stringify(publiee));
           reponse = json({ ok: true, ...publiee });
         });

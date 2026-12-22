@@ -4451,7 +4451,7 @@ namespace SurvieGifi
             }
             catch (Exception ex)
             {
-                if (!annulation.IsCancellationRequested) Journal("[Appli] Version publiée du serveur pas mise en place (lancement avec les fichiers du monde) : " + ex.Message);
+                if (!annulation.IsCancellationRequested) Journal("[Appli] Version publiée du serveur pas mise en place en entier (nouvel essai au prochain lancement) : " + ex.Message);
             }
             return !await DemarrageAbandonne();
         }
