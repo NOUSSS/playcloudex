@@ -21,13 +21,13 @@ final class Cartes {
             arene(c[0], c[1], Type.BUILD, ch -> Decors.arene(ch, c[0]));
         for (String[] c : new String[][] { { "colisee", "Colisée du Corail" }, { "dojo", "Dojo des Cerisiers" } }) {
             Carte k = carte(c[0], c[1], Type.BOXE, ch -> Decors.boxe(ch, c[0]));
-            k.departZ = 7; k.cercleX = k.cercleZ = 10; k.zoneX = k.zoneZ = 16; k.borneX = k.borneZ = 62; k.dedans = (x, z) -> Math.abs(x) <= 15.5 && Math.abs(z) <= 15.5;
+            k.departZ = 7; k.cercleX = k.cercleZ = 10; k.zoneX = k.zoneZ = 16; k.borneX = 62; k.borneZ = 80; k.dedans = (x, z) -> Math.abs(x) <= 15.5 && Math.abs(z) <= 15.5;
         }
-        // Deux tailles de ring (choix de nouss) : 15 blocs de large, et 11 pour les un contre un (Pvp.chercher).
+        // Deux tailles de ring (choix de nouss) : 15 blocs de large, et 11, qui ne sort qu'à un contre un (Pvp.chercher).
         for (String[] c : new String[][] { { "ponton", "Le Ponton", "7" }, { "fosse", "Fosse Ardente", "7" }, { "mangrove", "La Mangrove", "5" }, { "aiguilles", "Les Aiguilles", "5" } }) {
             int r = Integer.parseInt(c[2]);
             Carte k = carte(c[0], c[1], Type.SUMO, ch -> Decors.sumo(ch, c[0], r));
-            k.departZ = r > 5 ? 4 : 3; k.ecart = 1.6; k.cercleX = k.cercleZ = r - 2.5; k.zoneX = k.zoneZ = r + 1; k.borneX = 80; k.borneZ = 80; k.yMort = SOL - 3; k.grande = r > 5;
+            k.departZ = r > 5 ? 4 : 3; k.ecart = 1.6; k.cercleX = k.cercleZ = r - 2.5; k.zoneX = k.zoneZ = r + 1; k.borneX = 84; k.borneZ = 80; k.yMort = SOL - 3; k.grande = r > 5;
         }
         for (String[] c : new String[][] { { "albatre", "Pont d’Albâtre" }, { "canaux", "Les Canaux" }, { "marches", "Les Cent Marches" } }) {
             Carte k = carte(c[0], c[1], Type.PONT, ch -> Decors.pont(ch, c[0]));

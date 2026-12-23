@@ -87,12 +87,12 @@ final class DecorsArenes {
         // La salle, son faîte le long de la terrasse ; des rostres de dragon aux deux bouts.
         b.boite(-14, 1, 9, 14, 2, 20, PAVE).boite(-14, 3, 9, 14, 6, 20, SAPIN);
         for (int u = -14; u <= 14; u += 4) { b.boite(u, 1, 8, u, 6, 8, POUTRE); if (u < 14 && Math.abs(u + 2) > 2) b.boite(u + 1, 4, 9, u + 3, 5, 9, verre(4)).boite(u + 1, 4, 10, u + 3, 5, 10, LUEUR); }
-        b.boite(-1, 1, 9, 1, 5, 9, CHENE_NOIR).boite(-2, 1, 8, -2, 6, 8, CISELE).boite(2, 1, 8, 2, 6, 8, CISELE).boite(0, 1, 7, 0, 1, 7, AIR);
+        b.boite(-1, 1, 9, 1, 5, 9, CHENE_NOIR).boite(-2, 1, 8, -2, 6, 8, CISELE).boite(2, 1, 8, 2, 6, 8, CISELE);
         for (int i = 0; i <= 8; i++) { int v0 = 7 + i * 9 / 10, v1 = 22 - i * 9 / 10; b.boite(-16, 6 + i, v0, 16, 6 + i, v0, CHENE_NOIR).boite(-16, 6 + i, v1, 16, 6 + i, v1, CHENE_NOIR).boite(-15, 7 + i, v0, 15, 7 + i, v0, NEIGE).boite(-15, 7 + i, v1, 15, 7 + i, v1, NEIGE).boite(-14, 6 + i, v0 + 1, -14, 6 + i, v1 - 1, SAPIN).boite(14, 6 + i, v0 + 1, 14, 6 + i, v1 - 1, SAPIN); }
         b.boite(-16, 15, 14, 16, 15, 15, CHENE_NOIR);
         for (int q = -1; q <= 1; q += 2) for (int i = 0; i <= 6; i++) { int u = q * (16 + (i < 4 ? i : 6 - i)); b.boite(u, 14 + i, 14, u, 15 + i, 15, i == 6 ? OR : CHENE_NOIR); if (i == 6) b.boite(u + q, 14 + i, 14, u + q * 3, 14 + i, 15, CHENE_NOIR).bloc(u + q, 15 + i, 14, BRAISE).bloc(u + q, 15 + i, 15, BRAISE); }
         // Des boucliers sur la façade.
-        for (int u = -12; u <= 12; u += 4) if (Math.abs(u) > 2) b.bloc(u + 2 * Integer.signum(u) - Integer.signum(u) * 2, 5, 8, laine(u % 8 == 0 ? k : 14));
+        for (int u = -12; u <= 12; u += 4) if (Math.abs(u) > 2) b.bloc(u, 5, 8, laine(u % 8 == 0 ? k : 14));
         b.boite(8, 15, 13, 9, 18, 14, PAVE);
     }
 
@@ -132,7 +132,7 @@ final class DecorsArenes {
         b.boite(-1, 9, 3, 1, 11, 3, laine(k)).bloc(0, 10, 3, OR);
         // Le donjon.
         for (int h = 1; h <= 22; h++) for (int u = -9; u <= 9; u++) for (int v = 12; v <= 24; v++) if (Math.abs(u) == 9 || v == 12 || v == 24 || h == 22) b.bloc(u, h, v, h % 7 == 0 ? BRIQUE : pierre(b, u, h, v));
-        for (int h = 12; h <= 19; h += 7) for (int u = -6; u <= 6; u += 4) b.boite(u, h, 12, u + (u == -6 || u == 6 ? 0 : 0), h + 2, 12, verre(k)).boite(u, h, 13, u, h + 2, 13, LUEUR).marche(u, h + 3, 11, Material.SMOOTH_STAIRS, FOND, true);
+        for (int h = 12; h <= 19; h += 7) for (int u = -6; u <= 6; u += 4) b.boite(u, h, 12, u, h + 2, 12, verre(k)).boite(u, h, 13, u, h + 2, 13, LUEUR).marche(u, h + 3, 11, Material.SMOOTH_STAIRS, FOND, true);
         b.corniche(-9, 12, 9, 24, 22, Material.SMOOTH_STAIRS, true);
         for (int u = -10; u <= 10; u++) for (int v = 11; v <= 25; v++) if (Math.abs(u) == 10 || v == 11 || v == 25) b.boite(u, 23, v, u, (u + v) % 2 == 0 ? 24 : 23, v, BRIQUE);
         for (int q = -1; q <= 1; q += 2) { tourRonde(b, q * 9, 12, 2.8, 27, k); tourRonde(b, q * 9, 24, 2.8, 27, k); }
