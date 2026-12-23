@@ -19,7 +19,7 @@ final class Volcan extends Acte {
     static final int[][] FISSURES = { { -3, -2, 0 }, { 0, 0, 40 }, { 2, 3, 0 } }, FISSURES2 = { { -3, -3, 0 }, { -1, -1, 40 }, { 1, 1, 40 }, { 3, 3, 0 } };
     static final int[][] RADEAUX = { { 0, 8, 0 }, { 2, 11, 0 }, { 0, 14, 1 }, { -2, 17, 1 }, { 1, 19, 2 }, { 3, 22, 2 }, { 1, 26, 3 }, { -1, 29, 3 }, { -3, 32, 4 }, { 0, 34, 4 }, { 2, 37, 5 }, { 0, 40, 6 } };
     static final int[] TROUS = { -3, 1, -1, 2 };
-    static final int CHEMINEE = 24;
+    static final int CHEMINEE = 24, LAVE_HAUT = 5;
     static int[] pierre(int k) { double a = Math.toRadians(180 + k * 28.0 + 30); return new int[] { (int) Math.round(Math.cos(a) * 7), 1 + k * 21 / CHEMINEE, (int) Math.round(Math.sin(a) * 7) }; }
     static final int[][] BOMBES = { { 0, 5 }, { 0, 9 }, { 0, 13 }, { 4, 15 }, { 8, 15 }, { 12, 15 }, { 17, 15 }, { 21, 15 }, { 25, 15 }, { 30, 12 }, { 30, 8 }, { 30, 4 } };
     // Les stèles derrière lesquelles on s'abrite du dragon : u (deux de large), v.
@@ -166,13 +166,24 @@ final class Volcan extends Acte {
                 for (int k = 0; k <= CHEMINEE; k++) if (k % 3 == f) { int[] q = pierre(k); int z = tour(t, f * 50, 100); if (z < 72) i.boite(-q[0], q[1], q[2], 1 - q[0], q[1], q[2] + 1, z >= 54 && z / 4 % 2 == 0 ? argile(0) : f == 0 ? MAGMA : ROUGE); }
             });
         }
-        // La lave monte et redescend.
-        p.piege("Rattrapé par la lave", r(0, 72, 0, 1), 220, 4, (i, t) -> {
-            int h = t < 90 ? 0 : t < 130 ? (t - 90) / 5 : t < 146 ? 8 : Math.max(0, 8 - (t - 146) / 5);
-            if (t == 76) i.son(0, 0, 0, Sound.LAVA_POP, 2, .5f);
-            if (h < 1) return;
-            for (int u = -9; u <= 9; u++) for (int v = -9; v <= 9; v++) if (Math.hypot(u, v) <= 9.3) for (int e = Math.max(1, h - 1); e <= h; e++) if (!appui(-u, e, v)) i.bloc(u, e, v, LAVE);
-            i.mort(-9, -9, 9, 9, -3, h + .85, 0);
+        // La lave monte et redescend, à chaque fois sur le même tour des pierres (400 = 4 fois 100) : quand elle finit de
+        // descendre, la première pierre va revenir. Elle s'arrête sous la deuxième pierre fixe, où l'on peut souffler.
+        // Elle est pleine : là où l'on ne voit pas de lave, on ne meurt pas.
+        p.piege("Rattrapé par la lave", r(0, 72, 0, 1), 400, 5, (i, t) -> {
+            int q = tour(t, 90, 400), h = Math.min(LAVE_HAUT, q < 150 ? -1 - q / 10 : q < 350 ? (q - 290) / 10 + (q < 290 ? 0 : 1) : LAVE_HAUT - (q - 350) / 10);
+            if (q == 235 || q == 265) i.son(0, 0, 0, Sound.LAVA_POP, 3, .5f);
+            if (q >= 235 && q < 290) i.particules(0, Math.max(h, -5) + 1, 0, org.bukkit.Effect.LAVA_POP, 12, 4, 0);
+            if (h < -4) return;
+            for (int v = -10; v <= 10; v++) {
+                int g = 99, d = -99;
+                for (int u = -10; u <= 10; u++) {
+                    if (Math.hypot(u, v) > 10.4) continue;
+                    boolean seuil = u >= 8 && Math.abs(v) <= 2;
+                    if (!seuil) { g = Math.min(g, u); d = Math.max(d, u); }
+                    for (int e = -5; e <= (seuil ? Math.min(h, -2) : h); e++) if (!appui(-u, e, v, h, t)) i.bloc(u, e, v, LAVE);
+                }
+                i.mort(g, v, d, v, -5, h + .85, .3);
+            }
         });
         decor(c -> {
             for (int y = 66; y <= CRATERE + 12; y++) { int h = y; c.disque(dx, y, 0, 10.4, (x, z, d) -> h < 67 ? LAVE : AIR); if (y < CRATERE) c.disque(dx, y, 0, 11.6, (x, z, d) -> d <= 10.4 ? null : c.alea(x * 5 + h, z) < .2 ? NETHER : h % 7 == 0 ? OBSIDIENNE : CENDRE); }
@@ -185,8 +196,11 @@ final class Volcan extends Acte {
         });
     }
 
-    // Les pierres fixes et le seuil dépassent de la lave.
-    private static boolean appui(int x, int h, int z) { for (int k = 2; k <= CHEMINEE; k += 3) { int[] q = pierre(k); if (h <= q[1] && x >= q[0] - 1 && x <= q[0] && z >= q[2] && z <= q[2] + 1) return true; } return false; }
+    // Ce que la lave ne recouvre pas : les pierres fixes, et la pierre qui affleure, sur laquelle quelqu'un peut se tenir.
+    private static boolean appui(int x, int e, int z, int h, int t) {
+        for (int k = 0; k <= CHEMINEE; k++) { int[] q = pierre(k); if ((k % 3 == 2 || e == h && tour(t, k % 3 * 50, 100) < 72) && e == q[1] && x >= q[0] - 1 && x <= q[0] && z >= q[2] && z <= q[2] + 1) return true; }
+        return false;
+    }
 
     private void bord() {
         Bati r = r(-15, CRATERE, 0, 3);
