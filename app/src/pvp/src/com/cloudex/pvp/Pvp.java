@@ -54,10 +54,13 @@ public final class Pvp extends JavaPlugin implements Listener {
     final Recul recul = new Recul(this);
     final Regles regles = new Regles(this);
     final Accueil accueil = new Accueil(this);
+    final Parkour parkour = new Parkour(this);
     final Attente attente = new Attente(this);
     final Groupes groupes = new Groupes(this);
     final Duels duels = new Duels(this);
+    final Rejouer rejouer = new Rejouer(this);
     final Menus menus = new Menus(this);
+    final Boutique boutique = new Boutique();
     final Affichage affichage = new Affichage(this);
     final Resultats resultats = new Resultats(this);
     final Garde garde = new Garde(this);
@@ -73,6 +76,8 @@ public final class Pvp extends JavaPlugin implements Listener {
         adresse = getConfig().getString("adresse", adresse);
         recul.lire(getConfig());
         for (Fiche f : Fiche.toutes(dossierJoueurs())) fiches.put(f.id, f);
+        try { for (Fiche f : Elo.refaire(journal.dossier(), fiches)) garder(f); }
+        catch (java.io.IOException e) { getLogger().warning("ELO pas refait : " + e.getMessage()); }
         for (Listener l : List.of(this, garde, recul, regles, menus, new Skins(getDataFolder().toPath()))) getServer().getPluginManager().registerEvents(l, this);
         Commandes c = new Commandes(this);
         for (String n : getDescription().getCommands().keySet()) { getCommand(n).setExecutor(c); getCommand(n).setTabCompleter(c); }
@@ -95,7 +100,9 @@ public final class Pvp extends JavaPlugin implements Listener {
             }
         }
         attente.tic();
+        rejouer.tic();
         affichage.tic();
+        parkour.tic();
         if (tic % 10 == 0) for (Player j : Bukkit.getOnlinePlayers()) if (j.getGameMode() == org.bukkit.GameMode.ADVENTURE && libre(j) && Lobby.dehors(j.getLocation())) j.teleport(accueil.lieu());
     }
 
@@ -136,6 +143,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         }
         // La lumière, le plus long, se calcule sur tous les cœurs : les terrains ne se touchent pas.
         pinceaux.parallelStream().forEach(Monde.Pinceau::finir);
+        Lobby.finir(monde);
         getLogger().info(terrains.size() + " terrains construits en " + (System.currentTimeMillis() - t0) / 1000.0 + " s.");
     }
 
@@ -197,8 +205,10 @@ public final class Pvp extends JavaPlugin implements Listener {
     Terrain chercher(Mode m, int joueurs) {
         List<Terrain> l = new ArrayList<>();
         for (Terrain t : terrains) if (!t.occupe && t.carte.type == m.carte) l.add(t);
-        // À plus de quatre, une grande carte s'il en reste. En sumo, le petit ring n'est que pour deux.
-        if (m.carte == Carte.Type.SUMO ? joueurs > 2 : joueurs > 4 && l.stream().anyMatch(t -> t.carte.grande)) l.removeIf(t -> !t.carte.grande);
+        // À plusieurs, une grande carte : obligée en sumo (le petit ring n'est que pour deux), sinon s'il en reste.
+        boolean sumo = m.carte == Carte.Type.SUMO, hika = m.carte == Carte.Type.HIKA;
+        if (joueurs > (sumo || hika ? 2 : 4) && (sumo || l.stream().anyMatch(t -> t.carte.grande))) l.removeIf(t -> !t.carte.grande);
+        else if (joueurs <= 2 && hika && l.stream().anyMatch(t -> !t.carte.grande)) l.removeIf(t -> t.carte.grande);
         Collections.shuffle(l, hasard);
         return l.isEmpty() ? null : l.get(0);
     }
@@ -207,7 +217,8 @@ public final class Pvp extends JavaPlugin implements Listener {
         if (!m.accepte(camps)) return null;
         Terrain t = chercher(m, camps.stream().mapToInt(List::size).sum());
         if (t == null) return null;
-        for (List<Player> c : camps) for (Player j : c) { attente.quitter(j, false); j.closeInventory(); }
+        for (List<Player> c : camps) for (Player j : c) { attente.quitter(j, false); premiereCase(j); }
+        rejouer.quitter(camps.stream().flatMap(List::stream).toList());
         Combat c = new Combat(this, m, t, camps, classe, points, false);
         enCours.add(c);
         c.commencer();
@@ -231,20 +242,26 @@ public final class Pvp extends JavaPlugin implements Listener {
             enCours.add(c);
             c.commencer();
         }
+        rejouer.quitter(List.of(j));
+        premiereCase(j);
         c.entrerLibre(j);
         Texte.ligne(j, Texte.PREFIXE + "Combat libre : §b" + m.nom + " ", Texte.bouton("§c[Quitter]", "/spawn", "§7Revenir au lobby"));
         for (Player x : Bukkit.getOnlinePlayers()) if (x != j && libre(x)) Texte.ligne(x, Texte.PREFIXE + "§b" + j.getName() + " §7est en combat libre §f" + m.nom + " ", Texte.bouton("§a[Rejoindre]", "/ffa " + m.id, "§7Entrer dans l'arène"));
     }
 
+    // Au lobby, le papier « Rejouer » a pu être mis en main : un combat commence l'épée en main.
+    static void premiereCase(Player j) { j.closeInventory(); j.getInventory().setHeldItemSlot(0); }
+
     void regarder(Player j, Combat c) {
         if (!libre(j) || c.etat == Combat.Etat.FINI) { Texte.dire(j, "§cCe combat est fini."); return; }
         attente.quitter(j, false);
+        rejouer.quitter(List.of(j));
         c.regarder(j);
     }
 
     void auLobby(Player j) {
         Combat c = combats.remove(j.getUniqueId());
-        if (c != null) c.partir(j);
+        if (c != null) c.partir(j, false);
         accueil.accueillir(j, true);
     }
 
@@ -275,11 +292,13 @@ public final class Pvp extends JavaPlugin implements Listener {
         Bukkit.getLogger().info(j.getName() + " left the game");
         for (Player x : Bukkit.getOnlinePlayers()) if (x != j) x.sendMessage("§c- §f" + j.getName());
         Combat c = combats.remove(j.getUniqueId());
-        if (c != null) c.partir(j);
+        if (c != null) c.partir(j, true);
         attente.quitter(j, false);
         groupes.quitter(j);
         duels.oublier(j.getUniqueId());
+        rejouer.quitter(List.of(j));
         accueil.oublier(j.getUniqueId());
+        parkour.oublier(j.getUniqueId());
         affichage.depart(j);
         neuf(j);
     }

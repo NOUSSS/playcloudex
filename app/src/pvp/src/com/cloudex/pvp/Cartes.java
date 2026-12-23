@@ -59,16 +59,27 @@ final class Cartes {
         Carte e = carte("falaise", "Falaise Rouge", Type.PERLES, Decors::perles);
         e.departZ = 10; e.cercleX = e.cercleZ = 9; e.zoneX = e.zoneZ = 22; e.borneX = 80; e.borneZ = 80; e.yMort = SOL - 12; e.yMax = SOL + 8;
         e.dedans = (x, z) -> Math.abs(x) <= 21 && Math.abs(z) <= 21;
-        Carte r = carte("atoll", "L’Atoll", Type.RUEE, Decors::ruee);
-        r.departZ = 16; r.ecart = 1.5; r.zoneX = 14; r.zoneZ = 27; r.borneX = 80; r.borneZ = 50; r.yMort = SOL - 12; r.yMin = SOL - 5; r.yMax = SOL + 7;
-        r.but = new Zone(-1, SOL - 10, -22, 2, SOL - .2, -19);
-        r.dedans = (x, z) -> Math.abs(x) <= 13 && Math.abs(z) <= 26;
+        // Hikabrain, aux mesures de Funcraft : 39 blocs entre les lits à deux, 47 à quatre ; pont à 64, rien au-delà
+        // de 69, mort à 52. À quatre, rien ne se pose contre les murs.
+        for (String[] c : new String[][] { { "detroit", "Le Détroit Noir", "21", "5" }, { "fort", "Fort Obsidienne", "25", "4" } }) {
+            int lit = Integer.parseInt(c[2]), large = Integer.parseInt(c[3]);
+            Carte k = carte(c[0], c[1], Type.HIKA, ch -> Decors.hika(ch, c[0], lit));
+            k.litZ = lit; k.departZ = lit; k.departY = SOL + 6; k.ecart = 1.2; k.grande = lit > 21;
+            k.zoneX = 8; k.zoneZ = lit + 8; k.borneX = 80; k.borneZ = 62; k.yMort = SOL - 12; k.yMin = SOL - 11; k.yMax = SOL + 5;
+            k.dedans = (x, z) -> Math.abs(x - .5) <= large + .5 && Math.abs(z - .5) <= lit + 6.5;
+        }
         Carte m = carte("vieuxport", "Le Vieux Port", Type.MLG, Decors::mlg);
         m.departZ = 15; m.ecart = 1.2; m.zoneX = 12; m.zoneZ = 24; m.borneX = 80; m.borneZ = 80; m.yMort = SOL - 6; m.yMin = SOL - 5; m.yMax = SOL + 7; m.litZ = 20;
         m.dedans = (x, z) -> Math.abs(x) <= 11 && Math.abs(z) <= 23;
+        Carte w = carte("kraken", "Baie du Kraken", Type.BEDWARS, BaieKraken::construire);
+        w.departZ = BaieKraken.DEPART; w.cercleX = w.cercleZ = BaieKraken.DEPART; w.zoneX = w.zoneZ = 64; w.borneX = w.borneZ = 112; w.yMort = SOL - 18; w.yMin = SOL - 12; w.yMax = SOL + 18; w.grande = true; w.vue = 30; w.departs = Bedwars::apparition;
+        w.dedans = (x, z) -> Math.abs(x) <= 62 && Math.abs(z) <= 62;
         Carte t = carte("maelstrom", "Le Maelström", Type.ETAGES, Decors::maelstrom);
         t.departY = Etages.sol(Etages.ETAGES - 1) + 1; t.departZ = 12; t.cercleX = t.cercleZ = Etages.RAYON * .7; t.zoneX = t.zoneZ = Etages.RAYON + 2; t.borneX = 86; t.borneZ = 78;
         t.yMort = SOL - 6; t.yMax = Etages.sol(Etages.ETAGES); t.vue = t.yMax - SOL + 4;
+        Carte n = carte("naufrage", "Le Naufrage", Type.SKYWARS, Naufrage::construire);
+        n.zoneX = n.zoneZ = 47; n.borneX = 104; n.borneZ = 94; n.yMort = SOL - 24; n.yMin = SOL - 16; n.yMax = SOL + 30; n.vue = 26;
+        n.dedans = (x, z) -> Math.abs(x) <= 46.5 && Math.abs(z) <= 46.5;
     }
 
     static Carte carte(String id, String nom, Type t, Consumer<Chantier> c) { Carte k = new Carte(id, nom, t, c); TOUTES.add(k); return k; }

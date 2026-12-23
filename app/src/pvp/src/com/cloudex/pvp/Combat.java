@@ -42,8 +42,9 @@ final class Combat {
         final UUID id; final String nom; Equipe equipe;
         boolean vivant = true, present = true, abandon;   // abandon : parti avant d'être éliminé
         long tenu = -1;                  // secondes de la manche avant d'être éliminé, -1 : pas éliminé
+        boolean rentre;                  // au lobby avant la fin, sans se déconnecter
         final long entree = System.currentTimeMillis();
-        int eloAvant, eloApres;
+        int eloAvant, eloApres, globalAvant, globalApres;
         int coups, serie, meilleureSerie, critiques, soins, soinsRates, tues, morts, vies, buts;
         int retour = -1;                 // tic où il réapparaît
         long perle;                      // fin de l'attente de la perle (ms)
@@ -71,7 +72,7 @@ final class Combat {
     final Set<UUID> spectateurs = new HashSet<>();
     final Set<Long> poses = new HashSet<>();
     final boolean classe, libre, chacun;       // chacun : chacun pour soi
-    boolean file;                              // trouvé par la file (un 2v2 en vient sans être classé)
+    boolean file;                              // trouvé par la file
     int points;
     Etat etat = Etat.DECOMPTE;
     int reste;                                 // tics avant la suite (décompte, entre deux manches, fin)
@@ -83,7 +84,7 @@ final class Combat {
     // equipes : les joueurs de chaque camp. Chacun pour soi : le mode le dit pour une partie à plusieurs,
     // sinon c'est quand il y a plus de deux camps.
     Combat(Pvp pvp, Mode mode, Terrain terrain, List<List<Player>> camps, boolean classe, int points, boolean libre) {
-        this.pvp = pvp; this.mode = mode; this.terrain = terrain; this.classe = classe; this.libre = libre; this.points = points > 0 ? points : mode.points;
+        this.pvp = pvp; this.mode = mode; this.terrain = terrain; this.classe = classe && !mode.partie(); this.libre = libre; this.points = points > 0 ? points : mode.points;
         chacun = libre || (mode.partie() ? mode.parEquipe == 1 : camps.size() > 2);
         terrain.prendre();
         int n = 0;
@@ -211,6 +212,7 @@ final class Combat {
             Location l = j.getLocation();
             if (l.getY() < terrain.carte.yMort) { tomber(m, j); if (etat != Etat.COURS) return; continue; }
             if (mode.but == Mode.But.PONT) { buts(m, j, l); if (etat != Etat.COURS) return; }
+            if (mode.but == Mode.But.LIT_SAUT && !chacun && terrain.carte.surLit(1 - m.equipe.n, terrain.x(l), l.getY(), terrain.z(l))) { marquer(m, "§7a sauté dans le lit"); return; }
             if (m.perle > 0) {
                 long d = m.perle - System.currentTimeMillis();
                 if (d <= 0) { m.perle = 0; j.setExp(0); j.setLevel(0); Texte.barre(j, "§aPerle prête"); }
@@ -262,6 +264,10 @@ final class Combat {
         int restent = (int) equipes.stream().filter(Equipe::enVie).count();
         for (Equipe e : equipes) if (e.rang == 0 && !e.enVie()) e.rang = restent + 1;
     }
+
+    // Blesse sans coup d'épée ni flèche (explosion, tempête). La 1.8 n'annonce pas ces dégâts-là : le joueur
+    // mourrait pour de bon, et serait compté comme parti.
+    void blesser(Combattant m, Player j, double d) { if (d >= j.getHealth() + ((org.bukkit.craftbukkit.v1_8_R3.entity.CraftPlayer) j).getHandle().getAbsorptionHearts()) mourir(m, j, false); else j.damage(d); }
 
     void mourir(Combattant m, Player j, boolean chute) {
         if (!m.vivant || etat != Etat.COURS) return;
@@ -392,14 +398,14 @@ final class Combat {
     }
 
     // Un joueur s'en va (déconnexion ou /spawn).
-    void partir(Player j) {
+    void partir(Player j, boolean deconnecte) {
         if (spectateurs.remove(j.getUniqueId())) return;
         Combattant m = membre(j);
         if (m == null || !m.present) return;
         if (etat != Etat.FINI && m.vivant) garder(m, j);
         // Éliminé d'une partie à plusieurs, il peut s'en aller sans rien interrompre.
         boolean elimine = mode.partie() && points == 1 && m.tenu >= 0;
-        m.present = false; m.vivant = false; m.retour = -1; m.abandon = !elimine;
+        m.present = false; m.vivant = false; m.retour = -1; m.abandon = !elimine; m.rentre = !deconnecte;
         if (libre) { pvp.resultats.quitterLibre(this, m, "depart"); combattants.remove(m.id); equipes.remove(m.equipe); if (combattants.isEmpty()) { etat = Etat.FINI; reste = 0; } return; }
         if (etat == Etat.FINI) return;
         if (!elimine) annoncer(m.equipe.couleur + m.nom + " §7a quitté " + (mode.partie() ? "la partie" : "le combat"));

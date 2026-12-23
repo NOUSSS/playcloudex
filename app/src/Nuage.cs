@@ -5,7 +5,7 @@
 // - Arbre : un dossier synchronisé avec son index local (taille, date, sha256),
 //   pour ne pas relire tous les fichiers à chaque fois ;
 // - SynchroServeur : le dossier d'un serveur (monde, plugins, config) ;
-// - MajAppli : l'appli elle-même (exe, interface, Java, playit), mise à jour toute seule.
+// - MajAppli : l'appli elle-même (exe, interface, Java), mise à jour toute seule.
 //
 // Dans le cloud, chaque fichier est rangé par le sha256 de son contenu et compressé
 // en gzip. Un manifeste liste pour chaque chemin son sha256 et sa taille ; le Worker
@@ -442,61 +442,6 @@ namespace SurvieGifi
                 corps = entier.ToString();
             }
             return Comprendre(int.Parse(statut.Groups[1].Value), Encoding.UTF8.GetString(Encoding.GetEncoding(28591).GetBytes(corps)));
-        }
-
-        // Qui peut entrer : l'appli se signale à l'aiguilleur du relais par une poignée de main de
-        // Minecraft dont le nom est « cloudex-ici.<jeton> » (jeton donné par le Worker, /acces/jeton).
-        // En IPv4, comme le jeu : le relais retient l'adresse internet de ce PC. Vrai si c'est noté.
-        public static bool SignalerParRelais(string hote, int port, string jeton)
-        {
-            return DemanderParRelais(hote, port, "cloudex-ici." + jeton);
-        }
-
-        // Poignée de main de Minecraft au nom donné, réponse {"ok":true} de l'aiguilleur attendue
-        // (cloudex-ici.<jeton>, cloudex-sonde.<port>.<nonce>).
-        public static bool DemanderParRelais(string hote, int port, string nomDemande)
-        {
-            IPAddress ip;
-            if (!IPAddress.TryParse(hote, out ip))
-                ip = Dns.GetHostAddresses(hote).First(a => a.AddressFamily == AddressFamily.InterNetwork);
-            using (var client = new TcpClient(AddressFamily.InterNetwork))
-            {
-                var connexion = client.BeginConnect(ip, port, null, null);
-                if (!connexion.AsyncWaitHandle.WaitOne(5000)) return false;
-                client.EndConnect(connexion);
-                client.ReceiveTimeout = client.SendTimeout = 5000;
-                var corps = new List<byte>();
-                corps.AddRange(VarInt(0));        // paquet 0 : poignée de main
-                corps.AddRange(VarInt(774));      // version du protocole (sans importance ici)
-                byte[] nom = Encoding.UTF8.GetBytes(nomDemande);
-                corps.AddRange(VarInt(nom.Length));
-                corps.AddRange(nom);
-                corps.Add((byte)(port >> 8));
-                corps.Add((byte)(port & 0xff));
-                corps.AddRange(VarInt(1));        // état suivant : liste des serveurs
-                byte[] paquet = VarInt(corps.Count).Concat(corps).ToArray();
-                var flux = client.GetStream();
-                flux.Write(paquet, 0, paquet.Length);
-                var recu = new MemoryStream();
-                var tampon = new byte[256];
-                int lu;
-                while (recu.Length < 1024 && (lu = flux.Read(tampon, 0, tampon.Length)) > 0) recu.Write(tampon, 0, lu);
-                return Encoding.UTF8.GetString(recu.ToArray()).Contains("\"ok\":true");
-            }
-        }
-
-        static byte[] VarInt(int n)
-        {
-            var octets = new List<byte>();
-            uint v = (uint)n;
-            do
-            {
-                byte b = (byte)(v & 0x7f);
-                v >>= 7;
-                if (v != 0) b |= 0x80;
-                octets.Add(b);
-            } while (v != 0);
-            return octets.ToArray();
         }
 
         // Réessaie une opération réseau qui a échoué (coupure, délai dépassé…).
@@ -1584,9 +1529,8 @@ namespace SurvieGifi
         }
     }
 
-    // L'appli elle-même : l'exe, l'interface, Java et playitd sont publiés dans le cloud
-    // (« appli/<version>.json ») ; chaque PC se met à jour au lancement. La clé playit,
-    // propre à chaque serveur, n'en fait plus partie : elle vient du Worker avec le code d'accès.
+    // L'appli elle-même : l'exe, l'interface et Java sont publiés dans le cloud
+    // (« appli/<version>.json ») ; chaque PC se met à jour au lancement.
     // L'exe s'est appelé « Serveur Minecraft.exe » jusqu'à la version 16, puis « Serveurs de
     // jeu.exe » jusqu'à la 29 : ces versions-là ne mettent à jour que l'exe de leur nom, alors
     // l'exe est aussi publié sous ces noms (voir Publier). Relancées avec, elles récupèrent
@@ -1600,7 +1544,7 @@ namespace SurvieGifi
         // quarantaine par l'antivirus) le retirerait donc à tout le monde. Publier la refuse.
         public static readonly string[] Indispensables =
         {
-            NomExe, InterfaceAppli, "app/java/bin/java.exe", "app/playit/playitd.exe", "app/playit/rathole.exe",
+            NomExe, InterfaceAppli, "app/java/bin/java.exe",
             "app/bin/Microsoft.Web.WebView2.Core.dll", "app/bin/Microsoft.Web.WebView2.WinForms.dll", "app/bin/WebView2Loader.dll"
         };
         const string InterfaceAppli = "app/ui/index.html";
@@ -1643,7 +1587,7 @@ namespace SurvieGifi
         static bool DossierInclus(string relatif)
         {
             string r = relatif.ToLowerInvariant();
-            return r == "app/" || r == "app/playit/" || r.StartsWith("app/bin/") || r.StartsWith("app/ui/") || r.StartsWith("app/java/");
+            return r == "app/" || r.StartsWith("app/bin/") || r.StartsWith("app/ui/") || r.StartsWith("app/java/");
         }
 
         static bool FichierInclus(string relatif)
@@ -1651,7 +1595,6 @@ namespace SurvieGifi
             string r = relatif.ToLowerInvariant();
             if (r.EndsWith(".ancien") || r.EndsWith(".telechargement") || r.EndsWith(".tmp")) return false;
             if (!r.Contains("/")) return r == NomExe.ToLowerInvariant() || r == "lisez-moi.txt";
-            if (r.StartsWith("app/playit/")) return r == "app/playit/playitd.exe" || r == "app/playit/rathole.exe";
             return r.StartsWith("app/bin/") || r.StartsWith("app/ui/") || r.StartsWith("app/java/");
         }
 
@@ -1666,7 +1609,7 @@ namespace SurvieGifi
             File.WriteAllText(Chemins.VersionAppli, version.ToString());
         }
 
-        // La dernière mise à jour est allée jusqu'au bout (Java, playit…).
+        // La dernière mise à jour est allée jusqu'au bout (Java…).
         public static bool Installee()
         {
             return VersionLocale() > 0 && File.Exists(Chemins.Java);
@@ -1688,7 +1631,7 @@ namespace SurvieGifi
                     catch { }
                 }
             }
-            foreach (var dossier in new[] { Chemins.Racine, Chemins.Bin, Chemins.Ui, Chemins.PlayitDir })
+            foreach (var dossier in new[] { Chemins.Racine, Chemins.Bin, Chemins.Ui })
             {
                 try
                 {
@@ -1707,22 +1650,6 @@ namespace SurvieGifi
                 try { Directory.Delete(Path.Combine(Chemins.Cache, reste), true); }
                 catch { }
             }
-        }
-
-        // Remet un fichier de l'appli disparu de ce PC (rathole.exe ou playitd.exe, le plus souvent
-        // mis en quarantaine par l'antivirus) : la mise à jour ne le reprend que quand la version
-        // change. Le prend dans la version publiée ; l'index de l'appli le revérifiera au prochain
-        // lancement. Lève une exception si le cloud ne l'a pas ou si le téléchargement échoue.
-        public static void Reprendre(string relatif, string chemin)
-        {
-            // Voir Versions.cs : l'appli ne vient jamais du cloud d'une installation guidée.
-            if (Connexion.Installation != null) throw new Exception("retélécharge Cloudex");
-            var r = Nuage.Appeler("GET", "/appli", null, "appli");
-            if (!r.Ok) throw new Exception("le cloud ne répond pas");
-            Fichier f;
-            if (!Manifeste.Depuis(r.Donnees).Fichiers.TryGetValue(relatif, out f))
-                throw new Exception("absent de la version publiée");
-            Nuage.RecupererObjet(f.H, chemin, "appli");
         }
 
         // L'exe ou une DLL a été remplacé depuis le lancement, même par une mise à jour coupée ensuite.

@@ -8,6 +8,9 @@ timings:
   enabled: false
 stats:
   disable-saving: true
+  # Sinon « Appuyez sur E pour ouvrir l'inventaire » reste affiché chez les joueurs.
+  forced-stats:
+    achievement.openInventory: 1
 messages:
   whitelist: Tu n'es pas sur la liste de ce serveur.
   unknown-command: Commande inconnue. Tout se fait avec les objets du lobby.

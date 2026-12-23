@@ -13,7 +13,7 @@ import org.bukkit.potion.PotionEffectType;
 // Un mode de jeu : ses règles et son équipement.
 final class Mode {
     // Comment on gagne une manche (ou un point).
-    enum But { ELIMINATION, COUPS, PONT, LITS, LIT_POINT, VIES }
+    enum But { ELIMINATION, COUPS, PONT, LITS, LIT_POINT, LIT_SAUT, VIES }
 
     // Équipement pour une couleur d'équipe : 0-8 la barre, 9-35 le sac, 36-39 bottes, jambes, plastron, casque.
     interface Kit { ItemStack[] pour(DyeColor d); }
@@ -28,7 +28,7 @@ final class Mode {
     int coups;                      // COUPS : coups à donner, par joueur de l'équipe
     int vies;
     int invulnerable = 20;          // la moitié, en tics, entre deux coups
-    boolean degats = true, chute = true, faim, regen = true, construire, figer, voirSante, remettre, recharge, infini;   // recharge : la flèche revient ; infini : blocs à volonté
+    boolean degats = true, chute = true, faim, regen = true, construire, figer, voirSante, remettre, recharge, infini, jeter;   // recharge : la flèche revient ; infini : blocs à volonté ; jeter : même ses armes
     int reapparition;               // tics avant de revenir
     double perle = 16;              // secondes entre deux perles
     int vieMax = 20;
@@ -59,7 +59,7 @@ final class Mode {
         return !partie() || camps.size() <= equipes && camps.stream().allMatch(c -> c.size() <= parEquipe) && camps.stream().mapToInt(List::size).sum() <= max;
     }
 
-    boolean respawn() { return but == But.PONT || but == But.LITS || but == But.LIT_POINT || but == But.VIES; }
+    boolean respawn() { return but == But.PONT || but == But.LITS || but == But.LIT_POINT || but == But.LIT_SAUT || but == But.VIES; }
 
     static final List<Mode> TOUS = new ArrayList<>();
 
@@ -164,10 +164,13 @@ final class Mode {
             ItemStack[] k = litsBase(d); k[5] = o(Material.FIREBALL, 6); k[6] = o(Material.TNT, 4); k[7] = o(Material.LADDER, 8); k[8] = o(Material.ENDER_STONE, 16); return k;
         }));
         boules.construire = true; boules.figer = true; boules.recul = "pont"; boules.reapparition = 60; boules.voirSante = true; boules.cassables.addAll(lits.cassables); boules.chute = false;
-        Mode ruee = ajouter(new Mode("battlerush", "Battle Rush", Carte.Type.RUEE, But.PONT, o(Material.WOOL, 1, 14), "Laine à volonté, 3 points", d -> {
-            ItemStack[] k = vide(); cuir(k, d); k[39] = null; k[0] = inc(o(Material.STONE_SWORD)); k[1] = o(Material.WOOL, 64, donnee(d)); k[2] = inc(o(Material.SHEARS)); k[3] = o(Material.WOOL, 64, donnee(d)); return k;
+        // Le Hikabrain de Funcraft : barre, pommes et blocs vus dans des parties de 2017 ; les niveaux d'enchantement,
+        // jamais publiés, sont ceux d'un autre serveur français.
+        Mode hika = ajouter(new Mode("hikabrain", "Hikabrain", Carte.Type.HIKA, But.LIT_SAUT, o(Material.SANDSTONE, 1, 2), "Saute dans le lit adverse, 5 points", d -> {
+            ItemStack[] k = vide(); cuir(k, d); for (int i : new int[] { 36, 37, 39 }) e(k[i], PROT, 2); armureSolide(k);
+            k[0] = inc(e(o(Material.IRON_SWORD), TRANCHANT, 1)); k[1] = inc(e(o(Material.IRON_PICKAXE), EFFICACE, 1)); k[2] = o(Material.GOLDEN_APPLE, 64); for (int i = 3; i < 10; i++) k[i] = o(Material.SANDSTONE, 64, 2); return k;
         }));
-        ruee.points = 3; ruee.construire = true; ruee.figer = true; ruee.chute = false; ruee.recul = "pont"; ruee.remettre = true; ruee.reapparition = 20; ruee.voirSante = true; ruee.infini = true;
+        hika.points = 5; hika.construire = true; hika.figer = true; hika.chute = false; hika.recul = "pont"; hika.remettre = true; hika.voirSante = true; hika.cassables.add(Material.SANDSTONE);
         Mode mlg = ajouter(new Mode("mlgrush", "MLG Rush", Carte.Type.MLG, But.LIT_POINT, o(Material.STICK), "Traverse et casse le lit, 5 points", d -> {
             ItemStack[] k = vide(); k[0] = e(o(Material.STICK), RECUL, 1); k[1] = o(Material.SANDSTONE, 64); k[2] = inc(e(o(Material.DIAMOND_PICKAXE), EFFICACE, 1)); return k;
         }));
@@ -182,8 +185,15 @@ final class Mode {
         perles.vies = 3; perles.construire = true; perles.figer = true; perles.degats = false; perles.recul = "baton"; perles.perle = 6; perles.reapparition = 20;
         Mode spleef = ajouter(new Mode("spleef", "Spleef", Carte.Type.SPLEEF, But.ELIMINATION, o(Material.DIAMOND_SPADE), "Creuse sous ses pieds", d -> { ItemStack[] k = vide(); k[0] = inc(e(o(Material.DIAMOND_SPADE), EFFICACE, 5)); return k; }));
         spleef.degats = false; spleef.figer = true; spleef.construire = true; spleef.points = 2; spleef.remettre = true; spleef.cassables.add(Material.SNOW_BLOCK);
+        for (int n = 1; n <= 2; n++) {
+            Mode bw = ajouter(new Mode(n == 1 ? "bedwars" : "bedwarsduo", n == 1 ? "Bedwars" : "Bedwars duo", Carte.Type.BEDWARS, But.LITS, o(Material.BED, n), "Protège ton lit, casse celui des autres", d -> { ItemStack[] k = vide(); cuir(k, d); k[0] = inc(o(Material.WOOD_SWORD)); return k; }));
+            bw.min = n * 2; bw.max = n * 4; bw.parEquipe = n; bw.equipes = 4; bw.limite = 20; bw.jeu = Bedwars::new;
+            bw.construire = true; bw.figer = true; bw.recul = "pont"; bw.reapparition = 100; bw.voirSante = true; bw.perle = 1;
+        }
         Mode fragile = ajouter(new Mode("fragile", "Sol Fragile", Carte.Type.ETAGES, But.ELIMINATION, o(Material.WOOL, 1, 14), "Un bloc rouge cède sous tes pas", d -> vide()));
         fragile.max = 12; fragile.jeu = Etages::new; fragile.frapper = false; fragile.degats = false; fragile.chute = false; fragile.figer = true; fragile.remettre = true; fragile.clair = true;
+        Mode ciel = ajouter(new Mode("skywars", "Skywars", Carte.Type.SKYWARS, But.ELIMINATION, o(Material.CHEST), "Pille les coffres, reste le dernier", d -> vide()));
+        ciel.max = 8; ciel.limite = 40; ciel.jeter = true; ciel.jeu = Skywars::new; ciel.construire = true; ciel.faim = true; ciel.voirSante = true; ciel.perle = 1;
     }
 
     static ItemStack[] litsBase(DyeColor d) {

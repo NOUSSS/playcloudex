@@ -157,7 +157,9 @@ final class Regles implements Listener {
         Material t = i == null ? Material.AIR : i.getType();
         Combat.Combattant m = enJeu(j);
         if (m == null) {
-            // Pendant le décompte : on peut boire et manger, rien lancer ni poser.
+            // Pendant le décompte : on peut boire et manger, rien lancer ni poser, ni ouvrir (un vrai coffre de
+            // l'Ender garderait son contenu d'un combat à l'autre).
+            if (e.getAction() == Action.RIGHT_CLICK_BLOCK) { e.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY); e.setUseItemInHand(org.bukkit.event.Event.Result.ALLOW); }
             if (t != Material.AIR && !(t == Material.POTION && !splash(i) || t.isEdible())) { e.setCancelled(true); j.updateInventory(); }
             return;
         }
@@ -294,7 +296,7 @@ final class Regles implements Listener {
     public void jeter(PlayerDropItemEvent e) {
         if (batit(e.getPlayer())) return;
         Material t = e.getItemDrop().getItemStack().getType();
-        if (enJeu(e.getPlayer()) == null || t.name().endsWith("_SWORD") || t == Material.STICK || t.name().endsWith("_AXE") && !t.name().contains("PICK") || t == Material.SHEARS) { e.setCancelled(true); return; }
+        if (enJeu(e.getPlayer()) == null || !pvp.combat(e.getPlayer()).mode.jeter && (t.name().endsWith("_SWORD") || t == Material.STICK || t.name().endsWith("_AXE") && !t.name().contains("PICK") || t == Material.SHEARS)) { e.setCancelled(true); return; }
         if (t == Material.BOWL || t == Material.GLASS_BOTTLE) e.getItemDrop().remove();
     }
 
@@ -361,7 +363,7 @@ final class Regles implements Listener {
         int y = b.getY();
         if (y > k.yMax) { Texte.barre(j, "§cHauteur maximale"); return false; }
         if (y < k.yMin || !c.terrain.remis(b.getLocation()) || !k.dedans.test(x, z)) { Texte.barre(j, "§cHors de l'arène"); return false; }
-        if (!c.chacun && Math.abs(x - .5) <= 2.1 && Math.abs(Math.abs(z - .5) - k.departZ) <= 1.1 && y < k.departY + 3 && c.mode.but != Mode.But.ELIMINATION) return false;
+        if (!c.chacun && Math.abs(x - .5) <= 2.1 && Math.abs(Math.abs(z - .5) - k.departZ) <= 1.1 && y >= k.departY - 1 && y < k.departY + 3 && c.mode.but != Mode.But.ELIMINATION) return false;
         if (k.but != null) for (int n = 0; n < 2; n++) { Carte.Zone g = k.but(n); if (x > g.x0() - 1 && x < g.x1() + 1 && z > g.z0() - 1 && z < g.z1() + 1 && y < g.y1() + 4) return false; }
         return true;
     }
@@ -461,8 +463,7 @@ final class Regles implements Listener {
         for (int x = (int) -r - 1; x <= r + 1; x++) for (int y = (int) -r - 1; y <= r + 1; y++) for (int z = (int) -r - 1; z <= r + 1; z++) {
             Block b = l.getBlock().getRelative(x, y, z);
             if (b.getType() == Material.AIR || !c.terrain.remis(b.getLocation()) || b.getLocation().add(.5, .5, .5).distance(l) > r - (b.getType() == Material.WOOD ? 1 : 0) + pvp.hasard.nextDouble() * .4 - .2) continue;
-            boolean mou = b.getType() == Material.WOOL || b.getType() == Material.LADDER || b.getType() == Material.WOOD;
-            if (mou && (c.poses.remove(cle(b)) || c.mode.cassables.contains(b.getType()) && c.terrain.fragile(b))) b.setTypeIdAndData(0, (byte) 0, false);
+            if (c.jeu.fragile(b, tnt) && (c.poses.remove(cle(b)) || c.mode.cassables.contains(b.getType()) && c.terrain.fragile(b))) b.setTypeIdAndData(0, (byte) 0, false);
         }
         for (Combat.Combattant m : List.copyOf(c.combattants.values())) {
             Player j = m.joueur();
@@ -478,7 +479,7 @@ final class Regles implements Listener {
             v.normalize().multiply((tnt ? 1.5 : 1.25) * f).setY((tnt ? 1.0 : .85) * f);
             if (a != null && a != m) { m.dernier = a.id; m.dernierCoup = System.currentTimeMillis(); }
             j.setNoDamageTicks(0);
-            j.damage(a == m ? 1 : (tnt ? 5 : 3) * f);
+            c.blesser(m, j, a == m ? 1 : (tnt ? 5 : 3) * f);
             if (c.etat != Combat.Etat.COURS) return;
             if (c.actif(j) == null) continue;
             j.setNoDamageTicks(0);

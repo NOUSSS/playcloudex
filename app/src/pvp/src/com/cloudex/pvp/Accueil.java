@@ -26,11 +26,14 @@ final class Accueil {
     Location lieu() { return new Location(pvp.monde, Lobby.X + .5, Lobby.Y, Lobby.Z + .5, Lobby.YAW, 0); }
 
     void accueillir(Player j, boolean teleporter) {
+        pvp.parkour.oublier(j.getUniqueId());
         pvp.neuf(j);
         j.setGameMode(GameMode.ADVENTURE);
         j.setAllowFlight(false);
         if (teleporter) j.teleport(lieu());
+        clics.put(j.getUniqueId(), System.currentTimeMillis() + 300);
         barre(j);
+        if (pvp.rejouer.de(j) != null) j.getInventory().setHeldItemSlot(Rejouer.CASE);
         pvp.suivi(j);
         // Même oubli de la 1.8 qu'au début d'un combat (Combat.montrer).
         Bukkit.getScheduler().runTaskLater(pvp, () -> { if (pvp.libre(j)) for (Player x : Bukkit.getOnlinePlayers()) if (x != j && pvp.libre(x)) { j.hidePlayer(x); j.showPlayer(x); x.hidePlayer(j); x.showPlayer(j); } }, 6);
@@ -41,6 +44,12 @@ final class Accueil {
         Map<Integer, Consumer<Player>> a = new HashMap<>();
         j.getInventory().clear();
         boolean attente = pvp.attente.de(j) != null;
+        if (pvp.parkour.de(j) != null) {
+            pvp.parkour.barre(j, a, attente);
+            actions.put(j.getUniqueId(), a);
+            j.updateInventory();
+            return;
+        }
         Groupes.Groupe g = pvp.groupes.de(j);
         if (g == null) {
             objet(j, a, 0, Material.DIAMOND_SWORD, 0, "§b§lCombat 1v1", x -> pvp.menus.file(x, 1));
@@ -54,6 +63,12 @@ final class Accueil {
         objet(j, a, 3, Material.BLAZE_POWDER, 0, "§c§lDéfier", x -> pvp.menus.joueurs(x, "§8Défier", y -> pvp.libre(y) && (pvp.groupes.de(y) == null || pvp.groupes.de(y) != pvp.groupes.de(x)), "§aClic : choisir le mode", (p, y) -> pvp.menus.defi(p, y)));
         objet(j, a, 4, Material.CAKE, 0, g == null ? "§d§lJouer en équipe" : "§d§lGroupe", x -> pvp.menus.groupe(x));
         if ((g == null || pvp.groupes.chef(j)) && Mode.TOUS.stream().anyMatch(Mode::partie)) objet(j, a, 5, Material.NETHER_STAR, 0, "§e§lJouer à plusieurs", x -> pvp.menus.parties(x));
+        Rejouer.Offre o = pvp.rejouer.de(j);
+        if (o != null) {
+            boolean pret = o.prets.contains(j.getUniqueId());
+            objet(j, a, Rejouer.CASE, Material.PAPER, 0, pret ? "§a§lPrêt à rejouer §7" + o.compte() : "§e§lRejouer §7· §f" + o.mode.nom, x -> pvp.rejouer.pret(x));
+            if (pret) j.getInventory().setItem(Rejouer.CASE, Texte.brillant(j.getInventory().getItem(Rejouer.CASE)));
+        }
         objet(j, a, 6, Material.EYE_OF_ENDER, 0, "§a§lRegarder un combat", x -> pvp.menus.regarder(x));
         objet(j, a, 7, Material.BOOK, 0, "§e§lDisposer mes kits", x -> pvp.menus.kits(x));
         if (attente) objet(j, a, 8, Material.INK_SACK, 1, "§c§lArrêter la recherche", x -> pvp.attente.quitter(x, true));
@@ -68,10 +83,11 @@ final class Accueil {
     }
 
     void clic(Player j) {
-        // Un même clic arrive parfois deux fois (sur un bloc, puis dans l'air).
+        // Un même clic arrive parfois deux fois (sur un bloc, puis dans l'air), et un bouton tenu, tous les
+        // 4 tics : une fois suffit. Tenu depuis le combat (épée levée), il ne déclenche rien.
         long ici = System.currentTimeMillis();
-        if (ici - clics.getOrDefault(j.getUniqueId(), 0L) < 150) return;
-        clics.put(j.getUniqueId(), ici);
+        Long avant = clics.put(j.getUniqueId(), ici);
+        if (avant != null && ici - avant < 300) return;
         Map<Integer, Consumer<Player>> a = actions.get(j.getUniqueId());
         Consumer<Player> f = a == null ? null : a.get(j.getInventory().getHeldItemSlot());
         if (f != null) f.accept(j);
@@ -99,6 +115,12 @@ final class Accueil {
         t = new ArrayList<>(List.of("§b§lELO"));
         for (int i = 0; i < 5; i++) t.add(ligne(i, i < e.size() ? e.get(i).nom : null, i < e.size() ? e.get(i).elo + " §7" + e.get(i).mode.nom : ""));
         texte(Lobby.classement(1), t);
+        l.removeIf(f -> f.parkour <= 0);
+        l.sort((a, b) -> Long.compare(a.parkour, b.parkour));
+        t = new ArrayList<>(List.of("§b§lPARKOUR"));
+        for (int i = 0; i < 5; i++) t.add(ligne(i, i < l.size() ? l.get(i).nom : null, i < l.size() ? Parkour.temps(l.get(i).parkour) : ""));
+        texte(Lobby.classement(2), t);
+        texte(Lobby.enseigne(), List.of("§e§lPARKOUR", "§fDu port au sommet du phare"));
     }
 
     static String ligne(int i, String nom, String valeur) { return (i == 0 ? "§6" : i == 1 ? "§f" : i == 2 ? "§c" : "§7") + (i + 1) + ". " + (nom == null ? "§8-" : "§f" + nom + " §8· §e" + valeur); }

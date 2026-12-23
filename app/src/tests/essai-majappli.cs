@@ -46,8 +46,8 @@ static class EssaiMajAppli
         Cas("version du cloud complète : installée", appel(pourInstaller, complet).Count == 0);
         Cas("version du cloud vide : refusée", appel(pourInstaller, new List<string>()).Count == 2);
         Cas("version du cloud sans l'interface : refusée", appel(pourInstaller, complet.FindAll(c => c != "app/ui/index.html")).Count == 1);
-        Cas("version du cloud sans rathole.exe : installée (seuls l'exe et l'interface sont exigés)",
-            appel(pourInstaller, complet.FindAll(c => c != "app/playit/rathole.exe")).Count == 0);
+        Cas("version du cloud sans Java : installée (seuls l'exe et l'interface sont exigés)",
+            appel(pourInstaller, complet.FindAll(c => c != "app/java/bin/java.exe")).Count == 0);
 
         Cas("première publication (rien en ligne) : pas de chute", !chuteNette(5, 0));
         Cas("autant de fichiers : pas de chute", !chuteNette(600, 600));

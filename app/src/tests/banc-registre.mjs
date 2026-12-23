@@ -36,7 +36,7 @@ const SEAU = {
     if (this.avantListe) await this.avantListe(prefix);
     const cles = [...objets.keys()].filter((k) => k.startsWith(prefix));
     if (delimiter) return { objects: [], delimitedPrefixes: [...new Set(cles.map((k) => k.slice(0, k.indexOf(delimiter, prefix.length) + 1)).filter(Boolean))], truncated: false };
-    return { objects: cles.map((key) => ({ key, size: 1, uploaded: objets.get(key).quand, customMetadata: objets.get(key).meta })), truncated: false };
+    return { objects: cles.map((key) => ({ key, size: objets.get(key).taille || 1, uploaded: objets.get(key).quand, customMetadata: objets.get(key).meta })), truncated: false };
   },
 };
 const instances = new Map();
@@ -98,17 +98,18 @@ verifie("après un conflit, l'écriture suivante passe", r.statut === 200 && reg
 r = await appel("/serveur", { entetes: { "x-code": code } });
 verifie("le code du premier serveur marche toujours", r.statut === 200 && r.j.nom === "Banc", r);
 
-// Deux serveurs différents qui prennent ensemble le même emplacement du relais : chaque
-// changement est bon seul, leur fusion ne l'est pas. Un seul passe.
-r = await appel("/admin/reglages", { methode: "POST", entetes: admin, corps: { relais: { hote: "203.0.113.9", dns: "relais.exemple.fr", port: 2333,
-  cle: "A".repeat(43) + "=", emplacements: { e1: { jeton: "0".repeat(32), java: 25601, bedrock: 19201 } } } } });
-verifie("(banc) relais réglé", r.statut === 200 && r.j.relais === 1, r);
+// Deux serveurs différents qui prennent ensemble le premier emplacement libre : chaque changement est
+// bon seul, leur fusion ne l'est pas. Un seul passe.
+env.CF_DNS = "jeton";
+reg = registre();
+reg.serveurs.aa1.dns = "aa1.exemple.fr"; reg.serveurs.bb2.dns = "bb2.exemple.fr";
+await SEAU.put("registre/serveurs.json", JSON.stringify(reg));
 const [e, f] = await ensemble(
-  { id: "aa1", relais: "e1" },
-  { id: "bb2", relais: "e1" });
+  { id: "aa1", relais: "libre" },
+  { id: "bb2", relais: "libre" });
 reg = registre();
 const sur = Object.keys(reg.serveurs).filter((i) => reg.serveurs[i].relais === "e1");
-verifie("même emplacement du relais pris des deux côtés : un seul l'a, l'autre répond 409 conflit",
+verifie("même emplacement pris des deux côtés : un seul l'a, l'autre répond 409 conflit",
   [e.statut, f.statut].sort().join(",") === "200,409" && [e, f].some((x) => x.j && x.j.erreur === "conflit") && sur.length === 1, [e, f, sur]);
 
 // Un monde déjà enregistré ne devient pas un second serveur : Minecraft par son empreinte, Palworld par son dossier.
@@ -162,6 +163,39 @@ r = await appel("/admin/menage", { methode: "POST", entetes: admin, corps: dehor
 const r2 = await appel("/admin/menage", { methode: "POST", entetes: { "x-code": code }, corps: dehors });
 verifie("garde : /admin/menage n'est pas joignable du dehors (404 pour l'admin, 403 avec un code)", r.statut === 404 && r2.statut === 403 && objets.has("banc/objets/" + h1), [r, r2]);
 
+// Version publiée d'un serveur : l'admin seul la change, jamais avec ce que le jeu écrit, et le ménage
+// garde ses fichiers, même publiés pendant son passage.
+{
+  const joueur = { "x-code": code }, chez = { ...admin, "x-salon": "banc" };
+  const [p1, p2, p3] = ["d", "e", "f"].map(sha);
+  const vieux = async (h) => { await SEAU.put("banc/objets/" + h, "x"); objets.get("banc/objets/" + h).quand = new Date(Date.now() - 3 * 86400000); };
+  await vieux(p1); await vieux(p2); await vieux(p3);
+  const publier = (corps, entetes = chez) => appel("/publiee", { methode: "POST", entetes, corps });
+  r = await publier({ fichiers: { "server.jar": { h: p1 } } }, joueur);
+  verifie("publiée : refusée à un joueur", r.statut === 403 && !objets.has("banc/publiee.json"), r);
+  const donnees = ["world/level.dat", "world_nether/x", "ops.json", "server.properties", "plugins/PVP/joueurs/a.json", "plugins/PVP/combats/2026-12.jsonl", "plugins/X/base.db"];
+  r = await publier({ fichiers: Object.fromEntries(["server.jar", ...donnees].map((c) => [c, { h: p1 }])) });
+  verifie("publiée : ce que le jeu écrit est refusé, fichier par fichier", r.statut === 400 && r.j.refuses.join() === donnees.join(), r);
+  r = await publier({ fichiers: { "server.jar": { h: p1 }, "plugins/PVP-1.0.jar": { h: p2 }, "spigot.yml": { h: p1 } } });
+  verifie("publiée : version 1", r.statut === 200 && r.j.version === 1 && !r.j.retires.length, r);
+  await menage();
+  verifie("ménage : les fichiers de la version publiée restent, celui que rien ne cite part", objets.has("banc/objets/" + p1) && objets.has("banc/objets/" + p2) && !objets.has("banc/objets/" + p3));
+  await vieux(p3);
+  SEAU.avantListe = async (prefixe) => {
+    if (prefixe !== "banc/objets/") return;
+    SEAU.avantListe = null;
+    r = await publier({ fichiers: { "server.jar": { h: p1 }, "plugins/PVP-1.1.jar": { h: p3 } } });
+  };
+  await menage();
+  verifie("ménage : un fichier publié pendant son passage reste", r.statut === 200 && r.j.version === 2 && objets.has("banc/objets/" + p3), r);
+  verifie("publiée : l'ancien jar de plugins/ est à retirer, tel que publié, pas le réglage", r.j.retires.length === 1 && r.j.retires[0].chemin === "plugins/PVP-1.0.jar" && r.j.retires[0].h === p2, r);
+  r = await publier({ fin: true });
+  const lue = await appel("/publiee", { entetes: joueur });
+  verifie("publiée : retirée, plus rien à poser ni à effacer", r.statut === 200 && lue.j.version === 3 && !Object.keys(lue.j.fichiers).length && !lue.j.retires.length, lue);
+  r = await publier({ fichiers: { "plugins/PVP-1.2.jar": { h: p3 } } });
+  verifie("publiée de nouveau : les jars d'avant sont quand même à retirer", r.j.retires.map((x) => x.chemin).join() === "plugins/PVP-1.0.jar,plugins/PVP-1.1.jar", r);
+}
+
 // Même chose pour l'appli : une version publiée pendant le ménage cite un objet ancien.
 const hA = sha("a"), hB = sha("b"), hC = sha("c");
 for (const h of [hA, hB, hC]) await SEAU.put("appli/objets/" + h, "x");
@@ -207,6 +241,44 @@ verifie("ménage suivant : l'objet de l'appli que rien ne cite est effacé, les 
   verifie("ménage : il y a 3 jours, seule la dernière de la journée reste", restes.filter((n) => n >= 900 && n < 1000).join() === "939", restes.filter((n) => n < 1000));
   verifie("ménage : plus rien d'il y a 40 jours", !restes.some((n) => n < 900), restes.filter((n) => n < 900));
   verifie("/mondes montre exactement ce que le ménage garde", vues.join() === restes.join(), { vues: vues.length, restes: restes.length });
+}
+
+// Place des serveurs et jours de versions gardés (/admin/stockage). Une génération par jour depuis 60 jours,
+// chacune avec un objet à elle, un objet commun à toutes, et une partie de 30 générations aujourd'hui.
+{
+  const jour = 86400000, midi = Math.floor(Date.now() / jour) * jour - jour / 2, h = (n) => String(n).padStart(64, "0");
+  await appel("/admin/serveur", { methode: "POST", entetes: admin, corps: { id: "place", nom: "Place", nouveau: true } });
+  const generation = (n, quand, objet) => {
+    objets.set("place/mondes/" + n + ".json", { v: JSON.stringify({ fichiers: { a: { h: h(0) }, b: { h: h(objet) } } }), etag: "p" + n, quand: new Date(quand) });
+    objets.set("place/objets/" + h(objet), { v: "x", etag: "o" + n, quand: new Date(quand), taille: 10 });
+  };
+  objets.set("place/objets/" + h(0), { v: "x", etag: "o", quand: new Date(midi - 60 * jour), taille: 1000 });
+  const poser = () => { for (let j = 1; j <= 60; j++) generation(100 - j, midi - (j - 1) * jour, 100 - j); };
+  poser();
+  for (let i = 0; i < 30; i++) generation(200 + i, Date.now() - (30 - i) * 1000, 200);
+  await menage();
+  const place = async (corps) => (await appel("/admin/stockage", { methode: corps ? "POST" : "GET", entetes: admin, corps })).j;
+  let p = await place(), s = p.serveurs.find((x) => x.id === "place");
+  const ages = (max) => [...Array(60).keys()].filter((j) => Date.now() - (midi - j * jour) <= max * jour).length;
+  verifie("place : le monde actuel à part, les versions selon les jours gardés", p.jours === 30 && s.nom === "Place" && s.monde === 1010 && JSON.stringify(s.versions) === JSON.stringify({ 3: ages(3) * 10, 7: ages(7) * 10, 14: ages(14) * 10, 30: ages(30) * 10 }), s);
+  p = await place({ jours: 7 }); s = p.serveurs.find((x) => x.id === "place");
+  const restes = () => [...objets.keys()].filter((k) => k.startsWith("place/objets/")).length;
+  verifie("place : 7 jours choisis, les versions plus vieilles partent tout de suite, le reste annoncé reste", p.jours === 7 && s.monde === 1010 && s.versions[7] === ages(7) * 10 && restes() === 2 + ages(7), [s, restes()]);
+  const coord = env.COORD.get("place"), vues = async () => (await (await coord.fetch(new Request("https://coordinateur/mondes", { headers: { "x-salon": "place" } }))).json()).generations.length;
+  verifie("place : l'appli ne propose que les versions gardées", await vues() === 30 + ages(7), await vues());
+  await place({ jours: 90 }); poser(); await menage();
+  verifie("place : 90 jours gardés, le ménage de la nuit n'efface plus rien de 60 jours", restes() === 62, restes());
+  objets.set("place/objets/" + h(999), { v: "x", etag: "n", quand: new Date(), taille: 500 });
+  s = (await place({})).serveurs.find((x) => x.id === "place");
+  verifie("place : un objet que rien ne cite, trop récent pour partir, est compté en attente", s.attente === 500 && s.monde === 1010, s);
+  SEAU.avantListe = async (prefixe) => { if (prefixe === "place/objets/") throw new Error("R2 en panne"); };
+  p = await place({ jours: 14 });
+  SEAU.avantListe = null;
+  verifie("place : ménage en panne, le réglage vaut quand même et la réponse le dit", p.fini === false && p.jours === 14 && registre().garderJours === 14, p);
+  await place({ jours: 90 });
+  r = await appel("/admin/stockage", { methode: "POST", entetes: admin, corps: { jours: 0 } });
+  const r3 = await appel("/admin/stockage", { entetes: { "x-code": registre().serveurs.place.code } });
+  verifie("place : 0 jour refusé, et rien sans la clé d'admin", r.statut === 400 && registre().garderJours === 90 && r3.statut === 403, [r, r3]);
 }
 
 console.log("\n" + ok + " réussis, " + ko + " en échec");

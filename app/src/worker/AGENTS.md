@@ -3,18 +3,18 @@
 - Liaisons et secrets à garder à chaque mise en ligne : `deployer.ps1` les liste et les vérifie.
   Le retirer du Worker, c'est couper ce qui s'en sert (retirer `CLE` coupe les installations d'avant
   les codes, encore acceptées par `X-Cle` + `X-Salon`).
-- Routes `/public/` (lues par le site) : jamais le code, la clé playit, le jeton du relais, une IP
-  ni l'identifiant d'un PC. Un serveur supprimé ou `prive: true` n'y est pas, ni les UUID de
+- Routes `/public/` (lues par le site) : jamais le code, une IP ni l'identifiant d'un
+  PC. Un serveur supprimé ou `prive: true` n'y est pas, ni les UUID de
   `joueursMasques`.
-- Connexion directe (`/direct`, Coordinateur) : chemin par défaut, le relais reste branché en secours.
-  Java : le Worker vérifie lui-même le port de l'hôte (`cloudflare:sockets`, simulé dans les bancs par
-  `wasm-hooks.mjs`) avant de faire viser sa box par le SRV, puis régulièrement.
-  Palworld (`udp`) : pas de test possible d'ici, l'appli a fait la sonde UDP du relais ; le nom
-  lui-même devient une A vers la box (pas de SRV en Palworld). L'alarme remet le relais quand l'hôte se
-  tait. Jamais l'IP de l'hôte dans `/etat` ni `/public/`.
-- Sans VPS (`sansRelais`) : à l'arrêt, le nom est garé sur `ADRESSE_GAREE`, jamais effacé (la zone fait
-  garder une absence 30 min aux box). `/direct/essai` ne se connecte qu'à l'IP qui appelle : sinon le
-  Worker servirait à sonder n'importe qui.
+- Connexion directe (`/direct`, Coordinateur) : le seul chemin. Le nom du serveur vise la box de l'hôte ;
+  à l'arrêt, il est garé sur `ADRESSE_GAREE`, jamais effacé (la zone fait garder une absence 30 min aux
+  box). Port fermé chez l'hôte : le DNS le vise quand même et `/etat` dit `injoignable`. Jamais l'IP de
+  l'hôte dans `/etat` ni `/public/`.
+- `/direct/essai` ne se connecte qu'à l'IP qui appelle : sinon le Worker servirait à sonder n'importe
+  qui (`cloudflare:sockets`, simulé dans les bancs par `wasm-hooks.mjs`).
+- `s.relais` (« e1 »…) n'est plus un relais : c'est l'emplacement du serveur, d'où viennent ses ports.
+  Le nom reste pour le registre et les applis d'avant. Les clés playit et du relais restent dans le
+  registre, sans servir.
 - `/dns` ne touche qu'aux entrées marquées `[appli:<id>]` dans leur commentaire ; les entrées de
   Survie Lagon sont faites à la main.
 - Domaines d'une installation guidée : `registre.domaines` dit chez qui ils sont, sans secret. Les jetons

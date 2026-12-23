@@ -1,5 +1,5 @@
 // Sons of the Forest : un serveur de l'appli peut être une partie de Sons of the Forest au lieu
-// d'un serveur Minecraft. Rien à lancer ni de tunnel : celui qui héberge charge la partie dans le
+// d'un serveur Minecraft. Rien à lancer ni d'adresse : celui qui héberge charge la partie dans le
 // jeu (Multijoueur → Héberger → Continuer, liste « Charger le jeu »), les autres le rejoignent
 // par Steam. L'appli ne fait voyager que la sauvegarde, avec le même verrou et les mêmes
 // générations que pour Minecraft.

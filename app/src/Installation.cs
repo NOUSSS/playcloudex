@@ -299,6 +299,18 @@ namespace SurvieGifi
             throw new CloudflareException(statut, erreurs.Select(e => Json.Nombre(e, "code")).ToArray(),
                 "Cloudflare répond : " + (message == "" ? "erreur " + statut : message));
         }
+
+        // Statistiques du compte (GraphQL) : « data » de la réponse, ou une CloudflareException.
+        public static Dictionary<string, object> Interroger(string requete, Dictionary<string, object> variables)
+        {
+            byte[] corps = Encoding.UTF8.GetBytes(Json.Serialiseur.Serialize(new Dictionary<string, object> { { "query", requete }, { "variables", variables } }));
+            int statut;
+            var d = Appel("POST", Api + "/graphql", corps, "application/json", Acces(false), out statut);
+            if (statut == 401) d = Appel("POST", Api + "/graphql", corps, "application/json", Acces(true), out statut);
+            var data = Json.Dico(d, "data");
+            if (data == null) throw new CloudflareException(statut, new long[0], "Cloudflare n'a pas donné ses statistiques (erreur " + statut + ").");
+            return data;
+        }
     }
 
     // La clé d'admin de ce PC sur une installation guidée : chiffrée par Windows (une copie du dossier
@@ -595,6 +607,21 @@ namespace SurvieGifi
         // Worker : le jour où installation.json en gagne un, l'ajouter ici.
         public static void MettreAJour(string sous)
         {
+            RetrouverCompte(sous);
+            string api = "/accounts/" + CompteCloudflare.Compte;
+            var workers = Json.Dicos(LirePlan(Ressource("installation.json")), "workers");
+            foreach (var w in workers) Reconnaitre(api, w);
+            foreach (var w in workers.Skip(1).Concat(workers.Take(1)))
+            {
+                string script = api + "/workers/scripts/" + Json.Texte(w, "nom");
+                Deployer(script, w, sous, new Dictionary<string, string>(), false);
+                Ouvrir(script, w);
+            }
+        }
+
+        // Après une reconnexion : le compte de l'installation, parmi ceux ouverts à cette connexion.
+        public static void RetrouverCompte(string sous)
+        {
             string compte = new[] { CompteCloudflare.Compte }.Where(c => c != null)
                 .Concat(Json.Dicos(CompteCloudflare.Appeler("GET", "/accounts?per_page=50"), "result").Select(c => Json.Texte(c, "id")))
                 .FirstOrDefault(c => NomDe(c) == sous);
@@ -604,15 +631,6 @@ namespace SurvieGifi
                 throw new Exception("Ce compte Cloudflare n'est pas celui de tes serveurs : reconnecte-toi avec le bon.");
             }
             if (compte != CompteCloudflare.Compte) { CompteCloudflare.Compte = compte; CompteCloudflare.Enregistrer(); }
-            string api = "/accounts/" + compte;
-            var workers = Json.Dicos(LirePlan(Ressource("installation.json")), "workers");
-            foreach (var w in workers) Reconnaitre(api, w);
-            foreach (var w in workers.Skip(1).Concat(workers.Take(1)))
-            {
-                string script = api + "/workers/scripts/" + Json.Texte(w, "nom");
-                Deployer(script, w, sous, new Dictionary<string, string>(), false);
-                Ouvrir(script, w);
-            }
         }
 
         // Son adresse workers.dev et son ménage de nuit.

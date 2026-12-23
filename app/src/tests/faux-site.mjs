@@ -1,6 +1,6 @@
 // Faux site pour le banc de la page d'un serveur (banc-page-site.mjs) : sert site/serveur.html à
 // /<id> (site/liste.html à /, site/utilitaire.html à /utilitaire) et de fausses routes /api/ tenues en mémoire. Aucun appel extérieur, aucun secret.
-// Un id qui commence par « pal » est un monde Palworld, « absent » un serveur qui n'existe pas.
+// Un id qui commence par « pal » est un monde Palworld, par « pvp » un serveur PvP (« pvp-neuf » : aucun combat, « pvp-ancien » : genre pas encore noté), « absent » un serveur qui n'existe pas.
 // Usage : const { serveur, etat } = fauxSite("<dépôt>"); serveur.listen(port, "127.0.0.1");
 import http from "node:http";
 import fs from "node:fs";
@@ -50,26 +50,36 @@ export function fauxSite(depot) {
     equipement: { head: { id: "diamond_helmet", n: 1, ench: [["protection", 4]] } },
     inventaire: Array.from({ length: 36 }, (_, i) => ({ slot: i, id: "diamond_sword", n: 1 + (i % 3), nom: i % 2 ? "L’épée légendaire de la bande des potes" : null,
       ench: [["sharpness", 5], ["unbreaking", 3]], degats: 100 })) });
+  const joueursPvp = (neuf) => {
+    const c = (i, plus) => ({ q: T0 - (i + 1) * 36e5, m: i % 3 ? "sumo" : "nodebuff", c: i ? "ponton" : "carteinconnue", t: 65, g: i % 2, ...(i % 3 ? { s: i % 2 ? [1, 3] : [3, 1], elo: 12 } : {}),
+      e: [0, 1].map((k) => [{ u: uuid(k + 1), n: NOMS[k], coups: 40, combo: 5, crit: 3, pv: k ? 0 : 7, soins: 10, reussis: 8 }]), ...plus });
+    const autre = (k) => ({ u: uuid(k + 1), n: NOMS[k], coups: 9, combo: 2, crit: 1, pv: 0 });
+    const combats = neuf ? [] : Array.from({ length: 12 }, (_, i) => c(i, i === 3 ? { g: 0, chacun: true, e: [[autre(4)], [autre(0), autre(1), autre(2), autre(3)]] } : i === 6 ? { g: null }
+      : i === 1 ? { e: [0, 4].map((k) => [0, 1, 2, 3].map((n) => autre(k + n))) } : {}));
+    return { generation: etat.generation, jeu: "minecraft", genre: "pvp", monde: { jour: null, version: "1.8.8" },
+      pvp: { total: combats.length, parMode: neuf ? {} : { sumo: 8, nodebuff: 4 }, combats },
+      joueurs: neuf ? [] : NOMS.slice(0, 6).map((nom, i) => ({ uuid: uuid(i + 1), nom, derniere: vu(i), combo: 5, elo: [1010, 1064, 1031, 990, 1000, 1000][i], classes: i > 3 ? 0 : 5, faces: i < 2 ? { [uuid(2 - i)]: [3, 2] } : {},
+        modes: i === 5 ? {} : { sumo: { v: 9 - i, d: i, tues: 9, meilleure: 4, elo: 1100 - i * 30, classes: i === 4 ? 0 : 3 } } })) };
+  };
   const json = (res, o, statut = 200) => { res.writeHead(statut, { "content-type": "application/json" }); res.end(JSON.stringify(o)); };
   const page = (id) => fs.readFileSync(depot + "/site/serveur.html", "utf8").replace('<meta name="cloudex-serveur" content="">', '<meta name="cloudex-serveur" content="' + id + '">');
 
   const serveur = http.createServer(async (req, res) => {
     const u = new URL(req.url, "http://localhost");
     const id = u.searchParams.get("id") || "";
-    const pal = id.startsWith("pal");
+    const pal = id.startsWith("pal"), pvp = id.startsWith("pvp");
     etat.appels[u.pathname] = (etat.appels[u.pathname] || 0) + 1;
     if (etat.echecs[u.pathname] > 0) { etat.echecs[u.pathname]--; return json(res, { erreur: "serveurs" }, 502); }
     if (u.pathname === "/api/serveur") {
       if (id === "absent") return json(res, { erreur: "absent" }, 404);
-      return json(res, { id, nom: pal ? "Palpagos des potes" : "Survie des potes du lycée", jeu: pal ? "palworld" : "minecraft",
+      return json(res, { id, nom: pal ? "Palpagos des potes" : "Survie des potes du lycée", jeu: pal ? "palworld" : "minecraft", genre: pvp && id !== "pvp-ancien" ? "pvp" : undefined,
         adresses: pal ? { palworld: "pal.exemple.fr:19201" } : etat.adresses,
         maintenant: T0, generation: etat.generation, majMonde: T0 - 6e5, parQui: "Tom", majPersonnages: 0,
         hebergeur: { pseudo: "Tom", depuis: T0 - 4e6, etat: "enligne", joueurs: pal ? ["Tom"] : etat.enJeu, passage: null }, reserve: null,
-        envies: [{ pseudo: "Lina", quand: T0 - 6e4 }],
         generations: Array.from({ length: 12 }, (_, i) => ({ generation: etat.generation - i, date: T0 - 6e5 - i * 5e6, par: i % 2 ? "Tom" : "Kenzo" })) });
     }
     if (u.pathname === "/api/serveurs") return json(res, { maintenant: T0, serveurs: etat.serveurs });
-    if (u.pathname === "/api/joueurs") return json(res, pal ? joueursPal() : joueursMc());
+    if (u.pathname === "/api/joueurs") return json(res, pal ? joueursPal() : pvp ? joueursPvp(id === "pvp-neuf") : joueursMc());
     if (u.pathname === "/api/joueur") return json(res, pal ? fichePal() : ficheMc());
     if (u.pathname === "/api/progres") return json(res, { joueurs: NOMS.map((_, i) => ({ uuid: uuid(i + 1),
       faits: [["story/root", 1], ["story/mine_stone", 1700000000000 + i], ["nether/root", 5], ["husbandry/plant_seed", 1700000000000]] })) });
