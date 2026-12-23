@@ -36,6 +36,7 @@ if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
 Copy-Item (Join-Path $racine 'LISEZ-MOI.txt') $dossier
 Copy-Item (Join-Path $racine 'app\bin'), (Join-Path $racine 'app\ui') (Join-Path $dossier 'app') -Recurse
+Get-ChildItem (Join-Path $dossier 'app\ui') -Recurse -Filter *.md | Remove-Item   # nos consignes, pas pour les joueurs
 Prendre $java $javaSha "$tmp/java.zip"
 [IO.Compression.ZipFile]::ExtractToDirectory("$tmp/java.zip", "$tmp/java")
 Move-Item (Get-ChildItem "$tmp/java" -Directory | Select-Object -First 1).FullName (Join-Path $dossier 'app\java')

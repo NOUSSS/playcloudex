@@ -748,7 +748,9 @@ export default {
     const url = new URL(requete.url), o = url.origin, chemin = url.pathname, post = requete.method === "POST";
     try {
       if (requete.method === "OPTIONS") return cors(new Response(null, { status: 204 }));
-      if (chemin === "/mcp" || chemin === "/mcp/") return cors(await routeMcp(requete, env, o));
+      if (chemin === "/mcp" || chemin === "/mcp/") return cors(env.CALCUL_A_PART
+        ? await env.GARDIEN.get(env.GARDIEN.idFromName("calcul")).fetch(requete)   // offre gratuite : voir CALCUL_A_PART dans survie-gifi.js
+        : await routeMcp(requete, env, o));
       if (chemin.startsWith("/.well-known/")) return cors(metadonnees(chemin, o));
       if (chemin === "/oauth/inscription" && post) return cors(await inscription(requete, env));
       if (chemin === "/oauth/jeton" && post) return cors(await routeJeton(requete, env, o));
@@ -848,11 +850,13 @@ export class Gardien {
   }
 
   async fetch(requete) {
+    const url = new URL(requete.url);
+    if (/^\/mcp\/?$/.test(url.pathname)) return routeMcp(requete, this.env, url.origin);
     if (!this.alarmeVue) {
       this.alarmeVue = true;
       if ((await this.st.getAlarm()) == null) await this.st.setAlarm(Date.now() + 86400000);
     }
-    const action = new URL(requete.url).pathname.slice(1);
+    const action = url.pathname.slice(1);
     let d;
     try { d = await requete.json(); } catch (e) { d = {}; }
     return Response.json(await this.agir(action, d || {}));

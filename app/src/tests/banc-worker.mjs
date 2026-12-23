@@ -20,6 +20,8 @@ const SEAU = {
 };
 const instances = new Map();
 const env = { SEAU, ADMIN: "admin-test", DOMAINE: "exemple.fr", ZONE_DNS: "zone-essai", SITE: "https://cloudex.exemple.fr" };
+// CALCUL_A_PART=1 : comme une installation guidée, les calculs passent par un Coordinateur à part.
+if (process.env.CALCUL_A_PART) env.CALCUL_A_PART = "1";
 env.COORD = {
   idFromName: (n) => n,
   get: (id) => { if (!instances.has(id)) { const st = new Map();
@@ -653,5 +655,6 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
   r = await essayer();
   verifie("envoi sans PC : relancé, rien ne repart", r.inchange && (await publiee()).version === 2, r);
 }
+if (env.CALCUL_A_PART) verifie("installation guidée : envois et page calculés à part", instances.has("calcul:envoi:banc") && instances.has("calcul:page:banc"), [...instances.keys()]);
 console.log(`\n${ok} réussis, ${ko} en échec`);
 process.exit(ko ? 1 : 0);

@@ -816,7 +816,7 @@ namespace SurvieGifi
             string tout;
             lock (verrou) tout = string.Join("\n", reponses);
             foreach (var r in regles)
-                if (!Regex.IsMatch(tout, "Game ?rule " + r[0] + " is now set to"))
+                if (!Regex.IsMatch(tout, "Game ?rule " + r[0] + " is (now|already) set to:? ?" + r[1]))
                     Remarques.Add("la règle « " + r[0] + " » n'a pas pris : règle-la en jeu avec /gamerule");
             foreach (var o in Reglages.Operateurs)
                 if (!Regex.IsMatch(tout, "Made " + o + " a server operator", RegexOptions.IgnoreCase))

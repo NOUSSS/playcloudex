@@ -1,5 +1,6 @@
 // Essai de LienCloudex.SeulLeLien (Cloudex.cs) : quand l'appli est lancée par un lien cloudex://,
-// aucune option glissée à côté du lien n'est gardée. Sur l'exe compilé par mcs : ni fenêtre, ni
+// aucune option glissée à côté du lien n'est gardée ; et des lancements où l'appli se déclare à Windows
+// pour ces liens. Sur l'exe compilé par mcs : ni fenêtre, ni
 // réseau, ni fichier, ni registre.
 // Usage : mcs -codepage:utf8 -out:/tmp/build/essai-lien-cloudex.exe essai-lien-cloudex.cs && mono /tmp/build/essai-lien-cloudex.exe <Cloudex.exe>
 using System;
@@ -49,6 +50,12 @@ static class EssaiLienCloudex
         Cas("lien d'une installation guidée", parts("cloudex://serveur/lagon@Cloudex-7f3k2p") == "lagon | - | cloudex-7f3k2p");
         Cas("installation, barre finale et code", parts("cloudex://serveur/lagon@cloudex-7f3k2p/?code=abcd-efgh") == "lagon | ABCD-EFGH | cloudex-7f3k2p");
         Cas("installation mal formée : aucun serveur", parts("cloudex://serveur/lagon@a.b/c") == "- | - | -");
+
+        // Seule une appli lancée normalement se déclare à Windows pour les liens (Program.Main).
+        var options = type.Assembly.GetType("SurvieGifi.Options");
+        Func<string[], bool> essai = a => (bool)options.GetField("Test").GetValue(Activator.CreateInstance(options, new object[] { a }));
+        Cas("lancement normal : l'appli prend les liens du site", !essai(new[] { exe }) && !essai(new[] { exe, lien }));
+        Cas("lancement d'essai : elle les laisse à l'appli installée", essai(new[] { exe, "--auto" }) && essai(new[] { exe, "--sotf-saves=/tmp/saves" }));
 
         Console.WriteLine();
         Console.WriteLine(ok + " réussis, " + ko + " en échec");

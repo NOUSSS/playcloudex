@@ -5,6 +5,9 @@
 // Le faux bucket imite ce dont ces deux chemins ont besoin : empreinte (etag) de chaque objet,
 // écriture sous condition (onlyIf.etagMatches), date de dépôt, liste par dossier (delimiter).
 // Usage : node --import ./app/src/tests/wasm-loader.mjs app/src/tests/banc-registre.mjs app/src/worker/survie-gifi.js
+import { AsyncLocalStorage } from "node:async_hooks";
+import { gzipSync } from "node:zlib";
+import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 if (!crypto.subtle.timingSafeEqual) crypto.subtle.timingSafeEqual = (a, b) => { const x = new Uint8Array(a), y = new Uint8Array(b); if (x.length !== y.length) throw new TypeError("longueurs"); let d = 0; for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i]; return d === 0; };
@@ -21,7 +24,7 @@ const SEAU = {
     const o = objets.get(k);
     if (!o) return null;
     const texte = typeof o.v === "string" ? o.v : new TextDecoder().decode(o.v);
-    return { key: k, etag: o.etag, body: o.v, async text() { return texte; }, async json() { return JSON.parse(texte); }, async arrayBuffer() { return o.v; } };
+    return { key: k, etag: o.etag, body: o.v instanceof Uint8Array ? new Response(o.v).body : o.v, async text() { return texte; }, async json() { return JSON.parse(texte); }, async arrayBuffer() { return o.v; } };
   },
   async head(k) { const o = objets.get(k); return o ? { key: k, etag: o.etag, size: 1 } : null; },
   async put(k, v, options = {}) {
@@ -41,10 +44,16 @@ const SEAU = {
 };
 const instances = new Map();
 const env = { SEAU, ADMIN: "admin-test", DOMAINE: "exemple.fr", ZONE_DNS: "zone-essai", SITE: "https://cloudex.exemple.fr" };
+// CALCUL_A_PART=1 : comme une installation guidée, les calculs passent par un Coordinateur à part.
+if (process.env.CALCUL_A_PART) env.CALCUL_A_PART = "1";
 env.COORD = { idFromName: (n) => n, get: (id) => {
   if (!instances.has(id)) { const st = new Map();
     instances.set(id, new Coordinateur({ storage: { get: async (k) => st.get(k), put: async (k, v) => { st.set(k, structuredClone(v)); } }, blockConcurrencyWhile: (f) => f() }, env)); }
-  const o = instances.get(id); return { fetch: (r) => o.fetch(r) }; } };
+  const o = instances.get(id); return { fetch: (r) => appels.run({ n: 0 }, async () => { const rep = await o.fetch(r); plusLongue = Math.max(plusLongue, appels.getStore().n); return rep; }) }; } };
+// Appels à R2 de la requête la plus gourmande (1 000 au plus en offre gratuite), comptés requête par requête.
+const appels = new AsyncLocalStorage();
+let plusLongue = 0;
+for (const f of ["get", "head", "put", "delete", "list"]) { const vrai = SEAU[f]; SEAU[f] = function (...x) { const a = appels.getStore(); if (a) a.n++; return vrai.apply(this, x); }; }
 
 let ok = 0, ko = 0;
 const verifie = (nom, cond, detail) => { if (cond) { ok++; console.log("OK   ", nom); } else { ko++; console.log("ECHEC", nom, String(JSON.stringify(detail)).slice(0, 400)); } };
@@ -279,6 +288,35 @@ verifie("ménage suivant : l'objet de l'appli que rien ne cite est effacé, les 
   r = await appel("/admin/stockage", { methode: "POST", entetes: admin, corps: { jours: 0 } });
   const r3 = await appel("/admin/stockage", { entetes: { "x-code": registre().serveurs.place.code } });
   verifie("place : 0 jour refusé, et rien sans la clé d'admin", r.statut === 400 && registre().garderJours === 90 && r3.statut === 403, [r, r3]);
+}
+
+// Offre gratuite : dix heures de jeu à trois dans la journée, une génération toutes les 2 min. Le ménage tient
+// dans les limites d'une requête, et aucune mort ne se perd.
+if (env.CALCUL_A_PART) {
+  await appel("/admin/serveur", { methode: "POST", entetes: admin, corps: { id: "gros", nom: "Gros", nouveau: true } });
+  const hier = Date.now() - 40 * 86400000, N = 300;
+  for (let n = 1; n <= N; n++) {
+    const fichiers = { "world/level.dat": { h: "0".repeat(64), t: 1 } };
+    for (const j of [1, 2, 3]) {
+      const texte = JSON.stringify({ stats: { "minecraft:custom": { "minecraft:deaths": n, "minecraft:play_time": n * j } } }), h = createHash("sha256").update(texte).digest("hex");
+      await SEAU.put("gros/objets/" + h, new Uint8Array(gzipSync(texte)));
+      objets.get("gros/objets/" + h).quand = new Date(hier + n * 120000);
+      fichiers["world/stats/00000000-0000-0000-0000-00000000000" + j + ".json"] = { h, t: texte.length };
+    }
+    await SEAU.put("gros/mondes/" + n + ".json", JSON.stringify({ generation: n, fichiers }));
+    objets.get("gros/mondes/" + n + ".json").quand = new Date(hier + n * 120000);
+  }
+  // Une panne pendant la lecture des morts : rien ne s'efface cette nuit-là.
+  SEAU.avantLecture = async (k) => { if (k === "gros/mondes/100.json") throw new Error("R2 en panne"); };
+  await menage().catch(() => {});
+  SEAU.avantLecture = null;
+  verifie("grosse journée : morts pas toutes lues, rien n'est effacé", [...objets.keys()].filter((k) => k.startsWith("gros/mondes/")).length === N);
+  plusLongue = 0;
+  await menage();
+  const h1 = JSON.parse(objets.get("gros/morts.json").v), restes = (d) => [...objets.keys()].filter((k) => k.startsWith("gros/" + d + "/")).length;
+  verifie("grosse journée : 1 000 appels à R2 au plus par requête", plusLongue <= 1000, plusLongue);
+  verifie("grosse journée : toutes les morts sont lues avant d'effacer", h1.derniere === N && h1.morts.length === 3 * N, [h1.derniere, h1.morts.length]);
+  verifie("grosse journée : les vieilles générations et leurs fichiers partent", restes("mondes") < 40 && restes("objets") < 120, [restes("mondes"), restes("objets")]);
 }
 
 console.log("\n" + ok + " réussis, " + ko + " en échec");

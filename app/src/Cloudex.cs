@@ -276,7 +276,7 @@ namespace SurvieGifi
             AdresseTest = args.Contains("--donner-adresse");
             var sv = args.FirstOrDefault(x => x.StartsWith("--sotf-saves="));
             if (sv != null) Sotf.Saves = Path.GetFullPath(sv.Substring("--sotf-saves=".Length));
-            Test = Auto || SynchroSeule || MajPlugins || CodeTest != null || CreationTest != null || AdresseTest || Sotf.Saves != null;
+            Test = Auto || SynchroSeule || MajPlugins || CodeTest != null || CreationTest != null || AdresseTest || sv != null;
             Lien = args.Skip(1).FirstOrDefault(a => LienCloudex.Lire(a) != null);
             if (Lien != null)
             {
@@ -728,10 +728,14 @@ namespace SurvieGifi
             var script = new StringBuilder("$ErrorActionPreference='Stop'\n" + Corrections.Script() + "try {");
             // Les règles « Bloquer » que Windows pose quand on ferme sa propre fenêtre d'accès sans
             // autoriser l'emportent sur toute règle « Autoriser » : on les retire pour ces programmes-là.
+            // Même nom de règle pour toutes les copies de Cloudex : on ne remplace que celle de cette copie (et
+            // celles d'une copie qui n'existe plus), sinon une deuxième copie fermait la porte de la première.
             foreach (var r in Regles())
                 script.Append(" Get-NetFirewallApplicationFilter -Program " + Corrections.Guillemets(r[1]) + " -ErrorAction SilentlyContinue | Get-NetFirewallRule |" +
                               " Where-Object { $_.Direction -eq 'Inbound' -and $_.Action -eq 'Block' } | Remove-NetFirewallRule;")
-                      .Append(" Get-NetFirewallRule -DisplayName " + Corrections.Guillemets(r[0]) + " -ErrorAction SilentlyContinue | Remove-NetFirewallRule;")
+                      .Append(" Get-NetFirewallRule -DisplayName " + Corrections.Guillemets(r[0]) + " -ErrorAction SilentlyContinue | Where-Object {" +
+                              " $p = [Environment]::ExpandEnvironmentVariables(($_ | Get-NetFirewallApplicationFilter).Program);" +
+                              " $p -eq " + Corrections.Guillemets(r[1]) + " -or -not (Test-Path -LiteralPath $p) } | Remove-NetFirewallRule;")
                       .Append(" New-NetFirewallRule -DisplayName " + Corrections.Guillemets(r[0]) + " -Direction Inbound -Program " + Corrections.Guillemets(r[1]) +
                               " -Action Allow -Profile Any | Out-Null;");
             script.Append(" } catch { exit 3 }\nexit $av\n");
@@ -4890,6 +4894,14 @@ namespace SurvieGifi
             if (corps.StartsWith("[Chunky] "))
             {
                 pregenReponse = DateTime.MinValue;
+                // Réponse en retard (serveur figé un moment) : il tourne, à surveiller comme les autres.
+                if (pregen == "absente" && (corps.StartsWith("[Chunky] Task started ") || corps.StartsWith("[Chunky] Task continuing ")))
+                {
+                    pregen = "en-cours";
+                    try { serveur.PriorityClass = ProcessPriorityClass.BelowNormal; }
+                    catch { }
+                    Journal("[Appli] Chunky a fini par répondre : la pré-génération du monde tourne.");
+                }
                 if (corps.StartsWith("[Chunky] Task finished for ")) FinirPreGeneration();
                 // Tâche perdue (dossier de Chunky effacé) : une nouvelle, les chunks déjà faits passent vite.
                 else if (corps.StartsWith("[Chunky] No tasks to continue") && pregen == "en-cours") pregen = "a-lancer";
@@ -6630,7 +6642,8 @@ namespace SurvieGifi
                     using (var arret = new CancellationTokenSource(TimeSpan.FromMinutes(10)))
                         await Task.Run(() => CompteCloudflare.Connecter(OuvrirCloudflare, arret.Token));
                 expiree = !CompteCloudflare.Relie;
-                if (!expiree && !await Task.Run(() => Installation.QuelquunHeberge()))
+                if (!expiree && await Task.Run(() => Installation.QuelquunHeberge())) prochaineMajCloud = DateTime.Now.AddMinutes(5);
+                else if (!expiree)
                 {
                     Journal("[Appli] Mise à jour de ton cloud…");
                     await Task.Run(() => Installation.MettreAJour(sous));

@@ -1394,7 +1394,7 @@
         <div class="grille">
           <label class="champ-form">Nom<input class="champ" id="creaNom" maxlength="40" spellcheck="false" placeholder="Survie 2"></label>
           <label class="champ-form crea-mc">Version de Minecraft<select class="champ" id="creaVersion" disabled><option>Chargement…</option></select></label>
-          <label class="champ-form plein" id="champId"><span class="crea-net">Adresse</span><span class="crea-sotf">Identifiant</span>
+          <label class="champ-form plein" id="champId"><span class="crea-net" id="nomChampId">Adresse</span><span class="crea-sotf">Identifiant</span>
             <span class="suffixe"><input class="champ" id="creaId" maxlength="32" spellcheck="false" placeholder="survie2"><span id="creaDomaine" class="crea-net"></span><button type="button" id="btnDomaine" class="crea-net" popovertarget="menuDomaine" hidden></button></span>
           </label>
           <div class="plein crea-net" id="suiteDomaine" hidden></div>
@@ -2717,7 +2717,7 @@
         alerte.append(r);
       }
     } else if (t > GRATUIT * .8) {
-      alerte.append(elt("h2", "", t > GRATUIT ? "Tes mondes dépassent les 10 Go gratuits" : "Tes mondes approchent des 10 Go gratuits"));
+      alerte.append(elt("h2", "", t > GRATUIT ? "Ton stockage Cloudflare dépasse les 10 Go gratuits" : "Ton stockage Cloudflare approche des 10 Go gratuits"));
       const gros = p && p.serveurs.slice().sort((a, b) => versionsDe(b, p.jours) - versionsDe(a, p.jours))[0];
       // Plus gardé, mais pas encore effacé (un hôte envoyait son monde, ménage à refaire) ou pas encore compté par Cloudflare.
       const attente = !p || sto.change != null ? 0 : Math.max(p.serveurs.reduce((n, s) => n + (s.attente || 0) + versionsDe(s, Infinity) - versionsDe(s, p.jours), 0), sto.avant ? sto.avant.libere - Math.max(0, sto.avant.total - t) : 0), reste = t - attente;
@@ -2745,7 +2745,7 @@
       return d;
     };
     $("stoTrait").hidden = !(t > GRATUIT || c.envois > 1e6 || c.lectures > 1e7 || c.appels > 1e5);
-    $("stoJauges").replaceChildren(jauge("Mondes gardés", t, "sur 10 Go gratuits", GRATUIT, t > GRATUIT ? "environ " + dollars(t) + " par mois" : ""),
+    $("stoJauges").replaceChildren(jauge("Stockage", t, "sur 10 Go gratuits", GRATUIT, t > GRATUIT ? "environ " + dollars(t) + " par mois" : ""),
       jauge("Envois", c.envois, "sur 1 million ce mois", 1e6), jauge("Lectures", c.lectures, "sur 10 millions ce mois", 1e7), jauge("Appels du cloud", c.appels, "sur 100 000 aujourd’hui", 1e5));
 
     const zone = $("stoServeurs");
@@ -3521,13 +3521,13 @@
     const tape = !!(nom || id);
     // Sons of the Forest : rien ne se lance sur ce PC, et les versions de Paper ne servent pas.
     const erreurInfos = infosCrea && (infosCrea.erreur || (!sotf && !pal && infosCrea.erreurVersions));
-    const champ = sotf ? "l’identifiant" : "l’adresse";
+    const champ = joignable ? "l’adresse" : "l’identifiant";
     let erreur = null, attention = null;
     if (!sotf && !etat.peutChanger) erreur = "Le serveur affiché doit être arrêté, et l’appli au repos (ni synchro ni mise à jour) : la création lance " + (pal ? "le serveur dédié" : "Paper") + " sur ce PC.";
     else if (erreurInfos) erreur = "Impossible de préparer la création : " + erreurInfos;
     else if (!nom) erreur = tape ? "Donne un nom au serveur." : "";
-    else if (id.length < 2 || !ID_VALIDE.test(id)) erreur = (sotf ? "Identifiant" : "Adresse") + " : 2 à 32 lettres minuscules, chiffres ou tirets (pas de tiret au début ni à la fin).";
-    else if (RESERVES.includes(id)) erreur = "« " + id + " » est réservé : choisis " + (sotf ? "un autre identifiant." : "une autre adresse.");
+    else if (id.length < 2 || !ID_VALIDE.test(id)) erreur = (joignable ? "Adresse" : "Identifiant") + " : 2 à 32 lettres minuscules, chiffres ou tirets (pas de tiret au début ni à la fin).";
+    else if (RESERVES.includes(id)) erreur = "« " + id + " » est réservé : choisis " + (joignable ? "une autre adresse." : "un autre identifiant.");
     else if (infosCrea && (infosCrea.ids || []).includes(id)) erreur = "Un serveur a déjà " + champ + " « " + id + " ».";
     else if (mondeImporte && !pal && infosCrea && !$("creaVersion").value) erreur = "Paper n’existe pas encore pour Minecraft " + mondeImporte.version + " : réessaie plus tard.";
     else if (!sotf && !pal) erreur = erreurReglages();
@@ -3539,6 +3539,7 @@
     aide.textContent = erreur || attention || "";
     aide.className = "aide" + (erreur ? " err" : attention && joignable ? " attention" : "");
     $("creaDomaine").hidden = !joignable || choixDomaine();
+    $("nomChampId").textContent = joignable ? "Adresse" : "Identifiant";
     $("btnDomaine").hidden = !joignable || !choixDomaine();
     $("suiteDomaine").hidden = $("btnDomaine").hidden || !$("suiteDomaine").children.length;
     $("creaValider").disabled = erreur !== null || !infosCrea || (!sotf && !pal && !$("creaVersion").value);

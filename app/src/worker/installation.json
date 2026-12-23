@@ -16,6 +16,7 @@
       "liaisons": [
         { "type": "r2_bucket", "name": "SEAU", "bucket_name": "cloudex-mondes" },
         { "type": "durable_object_namespace", "name": "COORD", "class_name": "Coordinateur" },
+        { "type": "plain_text", "name": "CALCUL_A_PART", "text": "1" },
         { "type": "plain_text", "name": "DOMAINE", "text": "" },
         { "type": "plain_text", "name": "ZONE_DNS", "text": "" },
         { "type": "plain_text", "name": "SITE", "text": "https://cloudex-web.{{SOUS}}.workers.dev" },
@@ -36,6 +37,7 @@
       "liaisons": [
         { "type": "r2_bucket", "name": "SEAU", "bucket_name": "cloudex-mondes" },
         { "type": "durable_object_namespace", "name": "COORD", "class_name": "Coordinateur", "script_name": "cloudex" },
+        { "type": "plain_text", "name": "CALCUL_A_PART", "text": "1" },
         { "type": "service", "name": "JEU", "service": "cloudex" },
         { "type": "durable_object_namespace", "name": "GARDIEN", "class_name": "Gardien" },
         { "type": "ratelimit", "name": "LIMITE", "namespace_id": "47602", "simple": { "limit": 30, "period": 60 } },

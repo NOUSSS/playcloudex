@@ -262,7 +262,9 @@ static class EssaiInstallation
         neuves = ((object[])e["ecritures"]).Cast<string>().Skip(ecritures).Where(x => x.StartsWith("PUT /workers/scripts/") && x.Count(c => c == '/') == 3).Distinct().ToList();
         Cas("mise à jour : les trois Workers, le cloud en dernier (" + (rendu ?? string.Join(" ", neuves)) + ")", rendu == null && string.Join(" ", neuves.Select(x => x.Substring(21))) == "cloudex-agents cloudex-web cloudex");
         Cas("mise à jour : secrets gardés, l'admin entre toujours", secrets == json.Serialize(((Dictionary<string, object>)De(e, "scripts")).Select(s => De(s.Value, "secrets")).ToArray()) && Demander("GET", cloud + "/admin/serveurs", null, cle2).Contains("survie"));
-        Cas("mise à jour : faite une seule fois", !retard());
+        ecritures = ((object[])e["ecritures"]).Length;
+        rendu = appeler(installation, "MettreAJour", new object[] { sous });
+        Cas("mise à jour : faite une seule fois, même si le cloud répond encore l'ancienne version", !retard() && rendu == null && ((object[])Etat()["ecritures"]).Length == ecritures);
         rendu = appeler(installation, "MettreAJour", new object[] { "cloudex-autre1" });
         Cas("mauvais compte Cloudflare : dit, rien d'écrit, reconnexion possible", ("" + rendu).Contains("n'est pas celui") && ((object[])Etat()["ecritures"]).Length == ((object[])e["ecritures"]).Length
             && !(bool)compte.GetProperty("Relie", Tout).GetValue(null, null));

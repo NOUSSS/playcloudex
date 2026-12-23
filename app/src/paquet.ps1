@@ -15,6 +15,7 @@ New-Item -ItemType Directory -Force (Join-Path $dossier 'app\bin'), (Join-Path $
 Copy-Item (Join-Path $racine 'Cloudex.exe'), (Join-Path $racine 'LISEZ-MOI.txt') $dossier
 Copy-Item (Join-Path $racine 'app\bin\*') (Join-Path $dossier 'app\bin')
 Copy-Item (Join-Path $racine 'app\ui\*') (Join-Path $dossier 'app\ui') -Recurse
+Get-ChildItem (Join-Path $dossier 'app\ui') -Recurse -Filter *.md | Remove-Item   # nos consignes, pas pour les joueurs
 $url = Get-Content (Join-Path $racine 'app\connexion.txt') | Where-Object { $_ -like 'url=*' } | Select-Object -First 1
 [IO.File]::WriteAllText((Join-Path $dossier 'app\connexion.txt'), $url + "`n")
 

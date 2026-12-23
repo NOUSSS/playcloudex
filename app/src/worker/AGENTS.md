@@ -30,8 +30,11 @@
 - `palworld.js`, `palworld-donnees.js`, `ooz.wasm` et `survie-gifi.js` se déploient ensemble.
   `palworld-donnees.js` est généré depuis paldb.cc par un script hors dépôt
   (`/mnt/project-files/palworld/outils/gen-donnees.py`), à relancer après une mise à jour du jeu.
+- Offre gratuite de Cloudflare : 10 ms de calcul par requête dans un Worker. Une route qui décompresse,
+  vérifie ou dessine passe par `calculer` (liaison `CALCUL_A_PART`, installations guidées seulement).
 - `wrangler dev` ne marche pas (R2 local en erreur) : se teste dans Node, R2 et Durable Objects en
-  mémoire (`app/src/tests/banc-worker.mjs` et les autres bancs).
+  mémoire (`app/src/tests/banc-worker.mjs` et les autres bancs). `miniflare@4`, dans un dossier hors
+  dépôt, fait tourner le vrai Worker, R2 compris (vu le 23/12/2026).
 
 # Worker `cloudex-mcp` (MCP de Cloudex)
 

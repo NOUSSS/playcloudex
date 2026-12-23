@@ -538,12 +538,14 @@ namespace SurvieGifi
             return new string(o.Select(b => lettres[b % lettres.Length]).ToArray());
         }
 
-        static void Reconnaitre(string api, Dictionary<string, object> w)
+        // Rend ses liaisons.
+        static List<Dictionary<string, object>> Reconnaitre(string api, Dictionary<string, object> w)
         {
             string nom = Json.Texte(w, "nom"), marque = Json.Texte(w, "marque");
             var liaisons = Json.Dicos(Json.Dico(CompteCloudflare.Appeler("GET", api + "/workers/scripts/" + nom + "/settings"), "result"), "bindings");
             if (!liaisons.Any(l => Json.Texte(l, "name") == marque))
                 throw new Exception("Ton compte Cloudflare a déjà un Worker « " + nom + " » qui n'est pas celui de Cloudex. Renomme-le ou supprime-le, puis recommence.");
+            return liaisons;
         }
 
         // Chaque PC a sa clé d'admin, rangée dans le Worker sous un nom à lui : en relier un autre ne
@@ -610,7 +612,9 @@ namespace SurvieGifi
             RetrouverCompte(sous);
             string api = "/accounts/" + CompteCloudflare.Compte;
             var workers = Json.Dicos(LirePlan(Ressource("installation.json")), "workers");
-            foreach (var w in workers) Reconnaitre(api, w);
+            // La version vraiment en place : juste après une mise à jour, /etat peut encore donner celle d'avant.
+            var enPlace = workers.Select(w => Reconnaitre(api, w)).ToList()[0].FirstOrDefault(l => Json.Texte(l, "name") == "VERSION");
+            if (enPlace != null && !CloudEnRetard(Json.Texte(enPlace, "text"))) return;
             foreach (var w in workers.Skip(1).Concat(workers.Take(1)))
             {
                 string script = api + "/workers/scripts/" + Json.Texte(w, "nom");
