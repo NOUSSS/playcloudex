@@ -61,7 +61,6 @@ final class Accueil {
             if (g.membres.size() <= 2) objet(j, a, 2, Material.IRON_SWORD, 0, "§b§lCombat 2v2", x -> pvp.menus.file(x, 2));
         }
         objet(j, a, 3, Material.BLAZE_POWDER, 0, "§c§lDéfier", x -> pvp.menus.joueurs(x, "§8Défier", y -> pvp.libre(y) && (pvp.groupes.de(y) == null || pvp.groupes.de(y) != pvp.groupes.de(x)), "§aClic : choisir le mode", (p, y) -> pvp.menus.defi(p, y)));
-        objet(j, a, 5, Material.LEATHER_BOOTS, 0, "§e§lParkour", x -> pvp.parkour.aller(x));
         objet(j, a, 4, Material.CAKE, 0, g == null ? "§d§lJouer en équipe" : "§d§lGroupe", x -> pvp.menus.groupe(x));
         if ((g == null || pvp.groupes.chef(j)) && Mode.TOUS.stream().anyMatch(Mode::partie)) objet(j, a, 5, Material.NETHER_STAR, 0, "§e§lJouer à plusieurs", x -> pvp.menus.parties(x));
         Rejouer.Offre o = pvp.rejouer.de(j);
@@ -71,7 +70,7 @@ final class Accueil {
             if (pret) j.getInventory().setItem(Rejouer.CASE, Texte.brillant(j.getInventory().getItem(Rejouer.CASE)));
         }
         objet(j, a, 6, Material.EYE_OF_ENDER, 0, "§a§lRegarder un combat", x -> pvp.menus.regarder(x));
-        objet(j, a, 7, Material.BOOK, 0, "§e§lDisposer mes kits", x -> pvp.menus.kits(x));
+        objet(j, a, 7, Material.LEATHER_BOOTS, 0, "§e§lParkour", x -> pvp.parkour.aller(x));
         if (attente) objet(j, a, 8, Material.INK_SACK, 1, "§c§lArrêter la recherche", x -> pvp.attente.quitter(x, true));
         else { j.getInventory().setItem(8, Texte.nomme(Menus.tete(j), "§f§lProfil")); a.put(8, x -> pvp.menus.profil(x, pvp.fiche(x), x.getName())); }
         actions.put(j.getUniqueId(), a);

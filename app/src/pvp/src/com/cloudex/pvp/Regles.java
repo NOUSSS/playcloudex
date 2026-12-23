@@ -294,7 +294,7 @@ final class Regles implements Listener {
     public void jeter(PlayerDropItemEvent e) {
         if (batit(e.getPlayer())) return;
         Material t = e.getItemDrop().getItemStack().getType();
-        if (enJeu(e.getPlayer()) == null || t.name().endsWith("_SWORD") || t == Material.STICK || t.name().endsWith("_AXE") && !t.name().contains("PICK") || t == Material.SHEARS) { e.setCancelled(true); return; }
+        if (enJeu(e.getPlayer()) == null || !pvp.combat(e.getPlayer()).mode.jeter && (t.name().endsWith("_SWORD") || t == Material.STICK || t.name().endsWith("_AXE") && !t.name().contains("PICK") || t == Material.SHEARS)) { e.setCancelled(true); return; }
         if (t == Material.BOWL || t == Material.GLASS_BOTTLE) e.getItemDrop().remove();
     }
 
@@ -478,7 +478,7 @@ final class Regles implements Listener {
             v.normalize().multiply((tnt ? 1.5 : 1.25) * f).setY((tnt ? 1.0 : .85) * f);
             if (a != null && a != m) { m.dernier = a.id; m.dernierCoup = System.currentTimeMillis(); }
             j.setNoDamageTicks(0);
-            j.damage(a == m ? 1 : (tnt ? 5 : 3) * f);
+            c.blesser(m, j, a == m ? 1 : (tnt ? 5 : 3) * f);
             if (c.etat != Combat.Etat.COURS) return;
             if (c.actif(j) == null) continue;
             j.setNoDamageTicks(0);

@@ -73,6 +73,9 @@ final class Cartes {
         Carte t = carte("maelstrom", "Le Maelström", Type.ETAGES, Decors::maelstrom);
         t.departY = Etages.sol(Etages.ETAGES - 1) + 1; t.departZ = 12; t.cercleX = t.cercleZ = Etages.RAYON * .7; t.zoneX = t.zoneZ = Etages.RAYON + 2; t.borneX = 86; t.borneZ = 78;
         t.yMort = SOL - 6; t.yMax = Etages.sol(Etages.ETAGES); t.vue = t.yMax - SOL + 4;
+        Carte n = carte("naufrage", "Le Naufrage", Type.SKYWARS, Naufrage::construire);
+        n.zoneX = n.zoneZ = 47; n.borneX = 104; n.borneZ = 94; n.yMort = SOL - 24; n.yMin = SOL - 16; n.yMax = SOL + 30; n.vue = 26;
+        n.dedans = (x, z) -> Math.abs(x) <= 46.5 && Math.abs(z) <= 46.5;
     }
 
     static Carte carte(String id, String nom, Type t, Consumer<Chantier> c) { Carte k = new Carte(id, nom, t, c); TOUTES.add(k); return k; }
