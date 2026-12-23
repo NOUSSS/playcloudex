@@ -59,6 +59,7 @@ final class Accueil {
             if (g.membres.size() <= 2) objet(j, a, 2, Material.IRON_SWORD, 0, "§b§lCombat 2v2", x -> pvp.menus.file(x, 2));
         }
         objet(j, a, 3, Material.BLAZE_POWDER, 0, "§c§lDéfier", x -> pvp.menus.joueurs(x, "§8Défier", y -> pvp.libre(y) && (pvp.groupes.de(y) == null || pvp.groupes.de(y) != pvp.groupes.de(x)), "§aClic : choisir le mode", (p, y) -> pvp.menus.defi(p, y)));
+        objet(j, a, 5, Material.LEATHER_BOOTS, 0, "§e§lParkour", x -> pvp.parkour.aller(x));
         objet(j, a, 4, Material.CAKE, 0, g == null ? "§d§lJouer en équipe" : "§d§lGroupe", x -> pvp.menus.groupe(x));
         objet(j, a, 6, Material.EYE_OF_ENDER, 0, "§a§lRegarder un combat", x -> pvp.menus.regarder(x));
         objet(j, a, 7, Material.BOOK, 0, "§e§lDisposer mes kits", x -> pvp.menus.kits(x));

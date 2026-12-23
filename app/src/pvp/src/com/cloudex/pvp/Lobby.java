@@ -27,7 +27,7 @@ final class Lobby {
     static Location classement(int n) { return new Location(org.bukkit.plugin.java.JavaPlugin.getPlugin(Pvp.class).monde, PANNEAUX[n][0] + .5, Y + 3.1, PANNEAUX[n][1] - .4); }
 
     // Au-dessus de l'arche du parkour.
-    static Location enseigne() { return new Location(org.bukkit.plugin.java.JavaPlugin.getPlugin(Pvp.class).monde, -10, Y + 8, 19.5); }
+    static Location enseigne() { return new Location(org.bukkit.plugin.java.JavaPlugin.getPlugin(Pvp.class).monde, -10, Y + 10.2, 19.5); }
 
     static final int MER_Y = SOL - 3;
 
@@ -209,12 +209,14 @@ final class Lobby {
         }
     }
 
-    // L'arche au départ du parkour, et le panneau des temps.
+    // Le départ du parkour, fait pour se voir depuis la place : un chemin jaune, une grande arche jaune, et le
+    // panneau des temps.
     private static void entreeParkour(Chantier c) {
-        for (int x : new int[] { -13, -8 }) { c.bloc(x, SOL + 1, 19, BRIQUE); for (int h = 2; h < 6; h++) c.bloc(x, SOL + h, 19, Port.NOIR_BOIS); c.bloc(x, SOL + 7, 19, LUEUR); }
-        for (int x = -14; x <= -7; x++) { c.bloc(x, SOL + 6, 19, Port.couche(Port.NOIR_BOIS, true)); if (x > -13 && x < -8) c.bloc(x, SOL + 5, 19, Port.marche(Material.DARK_OAK_STAIRS, x < -10 ? -1 : 1, 0, true)); }
-        for (int x = -12; x <= -9; x++) c.bloc(x, SOL + 7, 19, laine(x % 2 == 0 ? 11 : 4));
-        banniere(c, -13, SOL + 4, 18, 0, -1, false); banniere(c, -8, SOL + 4, 18, 0, -1, false);
+        for (int x = -11; x <= -3; x++) for (int z = 16; z <= 17; z++) { c.bloc(x, SOL, z, laine(4)); c.boite(x, SOL + 1, z, x, SOL + 3, z, Chantier.AIR); }
+        for (int x = -11; x <= -10; x++) for (int z = 18; z <= 19; z++) { c.bloc(x, SOL, z, laine(4)); c.boite(x, SOL + 1, z, x, SOL + 3, z, Chantier.AIR); }
+        for (int x : new int[] { -13, -8 }) { c.bloc(x, SOL + 1, 19, BRIQUE); for (int h = 2; h < 7; h++) c.bloc(x, SOL + h, 19, laine(h % 2 == 0 ? 4 : 11)); c.bloc(x, SOL + 9, 19, LUEUR); }
+        for (int x = -14; x <= -7; x++) { c.bloc(x, SOL + 7, 19, laine(4)); c.bloc(x, SOL + 8, 19, laine(x % 2 == 0 ? 11 : 4)); if (x > -13 && x < -8) c.bloc(x, SOL + 6, 19, Port.marche(Material.DARK_OAK_STAIRS, x < -10 ? -1 : 1, 0, true)); }
+        banniere(c, -13, SOL + 5, 18, 0, -1, false); banniere(c, -8, SOL + 5, 18, 0, -1, false);
         panneau(c, PANNEAUX[2][0], PANNEAUX[2][1]);
     }
 

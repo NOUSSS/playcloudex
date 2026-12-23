@@ -22,14 +22,16 @@ import org.bukkit.entity.Player;
 // passage dans l'ordre, record gardé dans la fiche. On peut chercher un combat en même temps.
 //
 // Les marches sont la seule source : la construction, les chutes et les plaques en sortent. Après en avoir
-// bougé une, vérifier que tous les sauts passent encore.
+// bougé une, vérifier que tous les sauts passent encore. Le dessus est jaune, vert aux points de passage :
+// c'est ce qui dessine le parcours de loin, au milieu d'un décor brun.
 final class Parkour {
-    enum Sorte { PONT, CAISSE, TONNEAU, ROC, PIEU, POUTRE, POTEAU, BALCON, ECHELLE, ARRIVEE }
+    enum Sorte { PONT, CAISSE, TONNEAU, ROC, PIEU, POUTRE, POTEAU, BALCON, ECHELLE, NENUPHAR, RAMBARDE, BAS, GELEE, ARRIVEE }
 
     // Coin des x et z les plus petits, taille l × p ; y : le bloc du dessus, on marche à y + 1. (dx, dz) :
-    // pour une échelle, le côté par où l'on arrive.
+    // pour une échelle, le côté par où l'on arrive. BAS : sous un plafond de deux blocs. GELEE : on rebondit
+    // dessus, sans s'y poser.
     record Marche(Sorte s, int x, int y, int z, int l, int p, int dx, int dz) {
-        double haut() { return y + (s == Sorte.POTEAU ? 1.5 : 1); }
+        double haut() { return y + (s == Sorte.POTEAU || s == Sorte.RAMBARDE ? 1.5 : s == Sorte.NENUPHAR ? 1 / 64.0 : 1); }
         double cx() { return x + l / 2.0; }
         double cz() { return z + p / 2.0; }
         // La case de la plaque.
@@ -38,6 +40,7 @@ final class Parkour {
     }
 
     static final int PHARE_X = -24, PHARE_Z = -26, BALCON = SOL + 34;
+    private static final B JAUNE = laine(4), VERT = laine(5);
     static final List<Marche> MARCHES = new ArrayList<>();
     static final List<Integer> POINTS = new ArrayList<>();   // rang des marches à plaque : départ, points, arrivée
 
@@ -55,9 +58,10 @@ final class Parkour {
         m(Sorte.CAISSE, -22, 66, 25, 2, 2);
         m(Sorte.CAISSE, -26, 66, 26, 2, 2);
         m(Sorte.ROC, -30, 66, 27, 3, 3);
-        m(Sorte.CAISSE, -33, 67, 23, 2, 2);
-        m(Sorte.TONNEAU, -36, 66, 20, 2, 2);
-        m(Sorte.PIEU, -38, 67, 17, 1, 1);
+        m(Sorte.NENUPHAR, -33, 62, 25, 1, 1);
+        m(Sorte.NENUPHAR, -35, 62, 22, 1, 1);
+        m(Sorte.NENUPHAR, -38, 62, 20, 1, 1);
+        echelle(-38, 67, 17, 0, 1);
         m(Sorte.PIEU, -38, 68, 14, 1, 1);
         point(Sorte.ROC, -39, 68, 9, 3, 3);
         // L'épave.
@@ -65,29 +69,28 @@ final class Parkour {
         m(Sorte.TONNEAU, -38, 69, 2, 1, 1);
         m(Sorte.PIEU, -40, 70, -1, 1, 1);
         m(Sorte.POUTRE, -41, 70, -5, 2, 2);
-        m(Sorte.PIEU, -43, 71, -8, 1, 1);
-        m(Sorte.PIEU, -46, 71, -7, 1, 1);
-        m(Sorte.PIEU, -49, 72, -8, 1, 1);
+        m(Sorte.RAMBARDE, -47, 70, -7, 5, 1);
+        m(Sorte.PIEU, -50, 71, -8, 1, 1);
         point(Sorte.CAISSE, -52, 71, -13, 3, 3);
-        m(Sorte.POUTRE, -48, 72, -15, 2, 1);
-        m(Sorte.POUTRE, -44, 73, -16, 1, 1);
-        m(Sorte.POTEAU, -41, 73, -17, 1, 1);
-        m(Sorte.PIEU, -38, 73, -19, 1, 1);
-        m(Sorte.PIEU, -36, 73, -22, 1, 1);
+        m(Sorte.BAS, -48, 71, -13, 1, 1);
+        m(Sorte.BAS, -46, 71, -14, 1, 1);
+        m(Sorte.PIEU, -44, 71, -14, 1, 1);
+        m(Sorte.POUTRE, -43, 72, -17, 1, 1);
+        m(Sorte.GELEE, -41, 69, -21, 3, 3);
+        m(Sorte.CAISSE, -37, 72, -23, 2, 2);
         point(Sorte.BALCON, -34, 73, -27, 3, 3);
-        // Le phare, en spirale : un tour et demi, deux échelles.
+        // Le phare, en spirale : un tour et demi, trois échelles.
         m(Sorte.BALCON, -30, 74, -30, 1, 1);
         m(Sorte.BALCON, -27, 75, -32, 1, 1);
         m(Sorte.PIEU, -24, 76, -32, 1, 1);
         echelle(-21, 81, -32, -1, 0);
-        m(Sorte.BALCON, -18, 82, -30, 1, 1);
-        m(Sorte.BALCON, -17, 83, -27, 1, 1);
-        m(Sorte.POTEAU, -17, 83, -24, 1, 1);
-        m(Sorte.BALCON, -18, 84, -21, 1, 1);
-        m(Sorte.BALCON, -21, 85, -20, 1, 1);
-        point(Sorte.BALCON, -25, 86, -20, 2, 2);
-        m(Sorte.BALCON, -28, 87, -21, 1, 1);
-        m(Sorte.PIEU, -30, 88, -24, 1, 1);
+        echelle(-17, 86, -29, -1, 0);
+        m(Sorte.POTEAU, -17, 86, -26, 1, 1);
+        m(Sorte.POTEAU, -17, 86, -23, 1, 1);
+        m(Sorte.BALCON, -19, 87, -20, 1, 1);
+        point(Sorte.BALCON, -24, 86, -20, 2, 2);
+        m(Sorte.BALCON, -27, 87, -21, 1, 1);
+        m(Sorte.PIEU, -29, 88, -24, 1, 1);
         echelle(-30, 93, -28, 0, 1);
         m(Sorte.BALCON, -28, 94, -31, 1, 1);
         m(Sorte.POTEAU, -25, 94, -32, 1, 1);
@@ -112,36 +115,49 @@ final class Parkour {
                 for (double u = -.4; u <= .4; u += .4) for (double v = -.4; v <= .4; v += .4) c.boite((int) Math.floor(x + u), (int) Math.floor(bas), (int) Math.floor(z + v), (int) Math.floor(x + u), (int) Math.floor(Math.max(m.haut(), s.haut()) + 3), (int) Math.floor(z + v), Chantier.AIR);
             }
         }
-        for (Marche m : MARCHES) poser(c, m);
+        for (int i = 0; i < MARCHES.size(); i++) poser(c, MARCHES.get(i), POINTS.contains(i) ? VERT : JAUNE);
+        plafond(c);
         for (int i = 0; i < POINTS.size(); i++) {
             Marche m = MARCHES.get(POINTS.get(i));
             c.bloc(m.px(), m.y + 1, m.pz(), i == 0 ? Material.GOLD_PLATE : Material.IRON_PLATE);
         }
     }
 
-    private static void poser(Chantier c, Marche m) {
+    // Le plafond des marches BAS, sur quatre poteaux.
+    private static void plafond(Chantier c) {
+        int x0 = 999, x1 = -999, z0 = 999, z1 = -999, y = 0;
+        for (Marche m : MARCHES) if (m.s == Sorte.BAS) { x0 = Math.min(x0, m.x - 1); x1 = Math.max(x1, m.x); z0 = Math.min(z0, m.z - 2); z1 = Math.max(z1, m.z + 2); y = m.y + 3; }
+        c.boite(x0, y, z0, x1, y, z1, SAPIN);
+        for (int x : new int[] { x0, x1 }) for (int z : new int[] { z0, z1 }) c.boite(x, Lobby.MER_Y - 3, z, x, y, z, Port.NOIR_BOIS);
+    }
+
+    private static void poser(Chantier c, Marche m, B dessus) {
         for (int x = m.x; x < m.x + m.l; x++) for (int z = m.z; z < m.z + m.p; z++) {
             boolean bord = x == m.x || x == m.x + m.l - 1 || z == m.z || z == m.z + m.p - 1;
             int fond = Port.sol(c, x, z);
             switch (m.s) {
-                case PONT -> { c.bloc(x, m.y, z, bord ? CHENE_NOIR : SAPIN); }
-                case CAISSE -> { for (int y = m.y; y > m.y - 2; y--) c.bloc(x, y, z, m.l > 2 && !bord ? PLANCHE : SAPIN); for (int y = m.y - 2; y >= Math.max(fond, Lobby.MER_Y - 3); y--) if (c.vide(x, y, z) || y < Lobby.MER_Y + 1) c.bloc(x, y, z, Port.TONNEAU); }
-                case TONNEAU -> { for (int y = m.y; y >= Lobby.MER_Y - 1; y--) c.bloc(x, y, z, (m.y - y) % 3 == 2 ? PAILLE : Port.TONNEAU); }
-                case POUTRE -> c.bloc(x, m.y, z, m.p > 1 ? PLANCHE : Port.couche(Port.NOIR_BOIS, true));
-                case POTEAU -> { c.bloc(x, m.y, z, Port.BARRIERE); }
-                case BALCON -> c.bloc(x, m.y, z, bord && m.l > 2 ? CHENE_NOIR : SAPIN);
+                case PONT -> c.bloc(x, m.y, z, bord ? CHENE_NOIR : dessus);
+                case CAISSE -> { for (int y = m.y; y > m.y - 2; y--) c.bloc(x, y, z, y == m.y ? dessus : SAPIN); for (int y = m.y - 2; y >= Math.max(fond, Lobby.MER_Y - 3); y--) if (c.vide(x, y, z) || y < Lobby.MER_Y + 1) c.bloc(x, y, z, Port.TONNEAU); }
+                case TONNEAU -> { for (int y = m.y; y >= Lobby.MER_Y - 1; y--) c.bloc(x, y, z, y == m.y ? dessus : (m.y - y) % 3 == 2 ? PAILLE : Port.TONNEAU); }
+                case POUTRE -> { c.bloc(x, m.y, z, dessus); c.bloc(x, m.y - 1, z, Port.couche(Port.NOIR_BOIS, true)); }
+                case POTEAU -> c.bloc(x, m.y, z, Port.BARRIERE);
+                case RAMBARDE -> { c.bloc(x, m.y, z, Port.BARRIERE); c.bloc(x, m.y - 1, z, dessus); if (bord && (x == m.x || x == m.x + m.l - 1)) c.boite(x, Lobby.MER_Y - 3, z, x, m.y - 2, z, Port.NOIR_BOIS); }
+                case NENUPHAR -> { c.bloc(x, m.y - 1, z, EAU); c.bloc(x, m.y, z, Material.WATER_LILY); }
+                case GELEE -> { c.bloc(x, m.y, z, Material.SLIME_BLOCK); if (x != m.x + 1 && z != m.z + 1) c.boite(x, Lobby.MER_Y - 3, z, x, m.y - 1, z, Port.TONNEAU); }
+                case BALCON -> c.bloc(x, m.y, z, dessus);
                 // La rambarde du balcon s'ouvre là où l'on arrive.
-                case ARRIVEE -> { c.boite(x, m.y + 1, z - 2, x + 2, m.y + 2, z + 2, Chantier.AIR); c.boite(x, m.y, z - 1, x + 1, m.y, z + 1, SAPIN); }
+                case ARRIVEE -> { c.boite(x, m.y + 1, z - 2, x + 2, m.y + 2, z + 2, Chantier.AIR); c.boite(x, m.y, z - 1, x + 1, m.y, z + 1, dessus); }
                 default -> { }
             }
         }
         switch (m.s) {
-            case ROC -> Port.rocher(c, m.x, m.y, m.z, m.l, m.p, Lobby.MER_Y - 3);
-            case PIEU, POTEAU -> { if (m.x > PHARE_X - 8 && m.z < -15) potence(c, m); else for (int y = m.y - (m.s == Sorte.POTEAU ? 1 : 0); y >= Lobby.MER_Y - 3; y--) if (y == m.y || y < Lobby.MER_Y + 1 || c.vide(m.x, y, m.z)) c.bloc(m.x, y, m.z, y == m.y ? Port.TONNEAU : Port.NOIR_BOIS); }
+            case ROC -> { Port.rocher(c, m.x, m.y, m.z, m.l, m.p, Lobby.MER_Y - 3); c.boite(m.x, m.y, m.z, m.x + m.l - 1, m.y, m.z + m.p - 1, dessus); }
+            case PIEU, POTEAU, BAS -> { if (m.x > PHARE_X - 8 && m.z < -15) potence(c, m); else for (int y = m.y - (m.s == Sorte.POTEAU ? 1 : 0); y >= Lobby.MER_Y - 3; y--) if (y == m.y || y < Lobby.MER_Y + 1 || c.vide(m.x, y, m.z)) c.bloc(m.x, y, m.z, Port.NOIR_BOIS); if (m.s != Sorte.POTEAU) c.bloc(m.x, m.y, m.z, dessus); else if (c.vide(m.x, m.y - 1, m.z) || m.x <= PHARE_X - 8 || m.z >= -15) c.bloc(m.x, m.y - 1, m.z, dessus); }
             case BALCON -> potence(c, m);
             case ECHELLE -> {
                 for (int y = m.y; y > m.y - 5; y--) { c.bloc(m.x, y, m.z, Port.NOIR_BOIS); c.bloc(m.x + m.dx, y, m.z + m.dz, Port.echelle(m.dx, m.dz)); }
-                potence(c, new Marche(m.s, m.x, m.y - 4, m.z, 1, 1, 0, 0));
+                c.bloc(m.x, m.y, m.z, dessus);
+                if (m.x > PHARE_X - 8 && m.z < -15) potence(c, new Marche(m.s, m.x, m.y - 4, m.z, 1, 1, 0, 0)); else c.boite(m.x, Lobby.MER_Y - 3, m.z, m.x, m.y - 5, m.z, Port.NOIR_BOIS);
             }
             default -> { }
         }
@@ -150,7 +166,6 @@ final class Parkour {
     // Ce qui tient une marche contre la tour : une poutre dessous, jusqu'au mur.
     private static void potence(Chantier c, Marche m) {
         double cx = m.cx() - .5, cz = m.cz() - .5, d = Math.hypot(PHARE_X - cx, PHARE_Z - cz);
-        if (m.s == Sorte.PIEU) { c.bloc(m.x, m.y, m.z, Port.NOIR_BOIS); }
         for (double t = 0; t < d - 2; t += .4) {
             int x = (int) Math.round(cx + (PHARE_X - cx) / d * t), z = (int) Math.round(cz + (PHARE_Z - cz) / d * t);
             if (c.vide(x, m.y - 1, z)) c.bloc(x, m.y - 1, z, CHENE_NOIR);
@@ -182,8 +197,10 @@ final class Parkour {
         return new Location(pvp.monde, x, m.haut(), z, (float) Math.toDegrees(Math.atan2(x - s.cx(), s.cz() - z)), 10);
     }
 
-    static boolean dessus(Marche m, Location l) {
-        return l.getX() > m.x - .3 && l.getX() < m.x + m.l + .3 && l.getZ() > m.z - .3 && l.getZ() < m.z + m.p + .3 && Math.abs(l.getY() - m.haut()) < .1;
+    static boolean dessus(Marche m, Location l) { return dessus(m, l, .3); }
+
+    static boolean dessus(Marche m, Location l, double marge) {
+        return l.getX() > m.x - marge && l.getX() < m.x + m.l + marge && l.getZ() > m.z - marge && l.getZ() < m.z + m.p + marge && Math.abs(l.getY() - m.haut()) < .1;
     }
 
     // Plus bas que ça, on est tombé : sous la plus basse marche entre ce point et le suivant.
@@ -213,7 +230,8 @@ final class Parkour {
             if (j.isOnGround()) avancer(j, c, l);
             if (de(j) != c) continue;
             Material ici = l.getBlock().getType();
-            boolean eau = ici == Material.STATIONARY_WATER || ici == Material.WATER, sol = c.point == 0 && j.isOnGround() && l.getY() < depart.haut() + .9 && !dessus(depart, l);
+            // Au bord, en pleine course, le client se dit encore au sol jusqu'à 0,3 bloc plus loin.
+            boolean eau = ici == Material.STATIONARY_WATER || ici == Material.WATER, sol = c.point == 0 && j.isOnGround() && l.getY() < depart.haut() + .9 && MARCHES.stream().noneMatch(m -> dessus(m, l, .65));
             // Descendu du ponton sans avoir sauté : il s'en va, on lui rend ses objets.
             if (sol && c.rang == 0) { oublier(j.getUniqueId()); pvp.accueil.barre(j); continue; }
             if (eau || sol || l.getY() < chute(c.point)) { revenir(j); continue; }
