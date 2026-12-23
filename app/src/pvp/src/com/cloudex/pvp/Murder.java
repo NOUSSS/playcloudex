@@ -17,7 +17,6 @@ import org.bukkit.event.Event;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
-import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerPickupItemEvent;
 import org.bukkit.inventory.ItemStack;
@@ -261,8 +260,6 @@ final class Murder extends Jeu {
         return true;
     }
 
-    @Override boolean jeter(PlayerDropItemEvent e, Combat.Combattant m) { e.setCancelled(true); return true; }
-
     void tomberArc(Location l) {
         arc = c.terrain.monde.dropItem(l.clone().add(0, .5, 0), new ItemStack(Material.BOW));
         arc.setVelocity(new Vector());
@@ -412,9 +409,9 @@ final class Murder extends Jeu {
 
     @Override String fin() { return tueur == null ? null : "§7Le meurtrier était §c" + tueur.nom; }
 
-    @Override String bilan(Combat.Combattant m) {
+    @Override String place(Combat.Combattant m) {
         Role r = role(m);
-        return r == null ? "" : "  §7Tu étais " + (r.meurtrier ? "§cle meurtrier §8· §7tués §f" + m.tues : r.origine ? "§ble détective" : "§ainnocent") + (m.tenu >= 0 ? " §8· §7tenu §f" + Texte.temps(m.tenu) : "");
+        return r == null ? null : "Tu étais " + (r.meurtrier ? "§cle meurtrier §8· §7tués §f" + m.tues : r.origine ? "§ble détective" : "§ainnocent") + (m.tenu >= 0 ? " §8· §7tenu §f" + Texte.temps(m.tenu) : "");
     }
 
     @Override void tempsEcoule() { gagner(true); }

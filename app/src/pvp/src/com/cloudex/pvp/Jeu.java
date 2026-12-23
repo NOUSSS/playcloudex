@@ -1,6 +1,7 @@
 package com.cloudex.pvp;
 
 import java.util.List;
+import org.bukkit.ChatColor;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
@@ -8,7 +9,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
-import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerPickupItemEvent;
@@ -28,10 +28,15 @@ class Jeu {
     // Il ne reviendra pas : vrai si le mode s'occupe de la suite (l'annonce, le corps, la fin de la partie).
     boolean eliminer(Combat.Combattant m, Player j) { return false; }
     boolean partir(Combat.Combattant m, Player j) { return false; }   // un joueur s'en va ; vrai de même
+    // Un coup franc de a sur v, les deux en vie. Compté avant ; le recul suit.
+    void coup(Combat.Combattant a, Combat.Combattant v, Player ja, Player jv) { }
+    String recit(Combat.Combattant m, Combat.Combattant tueur) { return null; }   // la mort de m, après son nom ; null : la phrase commune
+    void eclat(Location l) { c.eclair(l); }                         // là où un joueur vient de mourir, sauf d'une chute
     void finir() { }                                                // le combat est joué, gagnante et rangs connus
     void fermer() { }                                               // terrain rendu, aussi après une erreur
     void tempsEcoule() { c.finir(null); }                           // Mode.limite atteinte
     boolean revient(Combat.Combattant m) { return c.revient(m); }   // après cette mort (une vie en moins si le mode en compte)
+    String chute(Combat.Combattant m) { return " §7est tombé"; }     // annoncé après son nom, quand personne ne l'a poussé
     Location depart(Combat.Combattant m) { return c.depart(m); }
 
     // Vrai : le mode s'en est occupé (à lui de refuser l'événement ou non), les règles communes ne
@@ -39,7 +44,6 @@ class Jeu {
     boolean clic(PlayerInteractEvent e, Combat.Combattant m) { return false; }
     boolean degats(EntityDamageEvent e, Combat.Combattant m, Combat.Combattant auteur) { return false; }   // auteur : null si ce n'est pas un joueur en vie
     boolean ramasser(PlayerPickupItemEvent e, Combat.Combattant m) { return false; }
-    boolean jeter(PlayerDropItemEvent e, Combat.Combattant m) { return false; }
     boolean clic(PlayerInteractEntityEvent e, Combat.Combattant m) { return false; }
     boolean casser(BlockBreakEvent e, Combat.Combattant m) { return false; }
     boolean poser(BlockPlaceEvent e, Combat.Combattant m) { return false; }
@@ -48,7 +52,10 @@ class Jeu {
     boolean fragile(Block b, boolean tnt) { return b.getType() == Material.WOOL || b.getType() == Material.LADDER || b.getType() == Material.WOOD; }
 
     String fin() { return null; }                                   // sous « Victoire » ; null : qui l'emporte
-    String bilan(Combat.Combattant m) { return null; }              // sa ligne du résumé ; null : sa place
+    ChatColor couleur(Combat.Combattant m) { return null; }         // de son pseudo, pour tous ; null : selon l'équipe
+    String bilan(Combat.Combattant m) { return !c.mode.frapper ? null : "Tes coups §f" + m.coups + " §8· §7meilleure série §f" + m.meilleureSerie + (m.soins > 0 ? " §8· §7potions réussies §f" + Math.round(100.0 * (m.soins - m.soinsRates) / m.soins) + " %" : ""); }   // dans le résumé, sous sa place
+    // Sa place dans le résumé.
+    String place(Combat.Combattant m) { return !c.mode.partie() || m.equipe.rang == 0 ? null : "Ta place §f" + m.equipe.rang + (m.equipe.rang == 1 ? "re" : "e") + " §7sur " + c.equipes.size() + (m.tenu >= 0 ? " §8· §7tenu §f" + Texte.temps(m.tenu) : ""); }
 
     // Le milieu du tableau de droite ; m : null pour un spectateur. null : le tableau commun.
     List<String> lignes(Combat.Combattant m) { return null; }
