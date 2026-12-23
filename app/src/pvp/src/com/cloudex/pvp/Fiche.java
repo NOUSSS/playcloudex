@@ -23,6 +23,7 @@ final class Fiche {
     String nom = "";
     Map<String, Bilan> modes = new HashMap<>();
     Map<String, int[]> kits = new HashMap<>();   // case du sac -> case du kit d'origine
+    long parkour;   // meilleur temps du parkour du lobby, en ms ; 0 : jamais fini
     boolean demandes = true, tableau = true;
     transient UUID id;
 

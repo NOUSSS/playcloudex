@@ -54,6 +54,7 @@ public final class Pvp extends JavaPlugin implements Listener {
     final Recul recul = new Recul(this);
     final Regles regles = new Regles(this);
     final Accueil accueil = new Accueil(this);
+    final Parkour parkour = new Parkour(this);
     final Attente attente = new Attente(this);
     final Groupes groupes = new Groupes(this);
     final Duels duels = new Duels(this);
@@ -95,6 +96,7 @@ public final class Pvp extends JavaPlugin implements Listener {
             }
         }
         affichage.tic();
+        parkour.tic();
         if (tic % 10 == 0) for (Player j : Bukkit.getOnlinePlayers()) if (j.getGameMode() == org.bukkit.GameMode.ADVENTURE && libre(j) && Lobby.dehors(j.getLocation())) j.teleport(accueil.lieu());
     }
 
@@ -135,6 +137,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         }
         // La lumière, le plus long, se calcule sur tous les cœurs : les terrains ne se touchent pas.
         pinceaux.parallelStream().forEach(Monde.Pinceau::finir);
+        Lobby.finir(monde);
         getLogger().info(terrains.size() + " terrains construits en " + (System.currentTimeMillis() - t0) / 1000.0 + " s.");
     }
 
@@ -275,6 +278,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         groupes.quitter(j);
         duels.oublier(j.getUniqueId());
         accueil.oublier(j.getUniqueId());
+        parkour.oublier(j.getUniqueId());
         affichage.depart(j);
         neuf(j);
     }
