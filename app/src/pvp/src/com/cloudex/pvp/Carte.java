@@ -45,10 +45,10 @@ final class Carte {
 
     Zone but(int equipe) { return but == null ? null : equipe == 0 ? but : but.miroir(); }
 
-    // Hikabrain : debout sur le lit de ce camp, posé dans le pont (tête en litZ, pied devant). Un pied au bord suffit.
+    // Hikabrain : debout sur le lit de ce camp, posé sur le bout du pont (tête en litZ, pied devant). Un pied au bord suffit.
     boolean surLit(int camp, double x, double y, double z) {
         double z0 = camp == 0 ? -litZ : litZ - 1;
-        return y > Chantier.SOL + .5 && y < Chantier.SOL + .7 && x > -.3 && x < 1.3 && z > z0 - .3 && z < z0 + 2.3;
+        return y > Chantier.SOL + 1.5 && y < Chantier.SOL + 1.7 && x > -.3 && x < 1.3 && z > z0 - .3 && z < z0 + 2.3;
     }
 
     // Apparition : camp 0 ou 1 (équipes), rang parmi « combien » coéquipiers.
