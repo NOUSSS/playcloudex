@@ -35,7 +35,11 @@ final class Accueil {
         barre(j);
         if (pvp.rejouer.de(j) != null) j.getInventory().setHeldItemSlot(Rejouer.CASE);
         pvp.suivi(j);
-        // Même oubli de la 1.8 qu'au début d'un combat (Combat.montrer).
+        montrer(j);
+    }
+
+    // Même oubli de la 1.8 qu'au début d'un combat (Combat.montrer).
+    void montrer(Player j) {
         Bukkit.getScheduler().runTaskLater(pvp, () -> { if (pvp.libre(j)) for (Player x : Bukkit.getOnlinePlayers()) if (x != j && pvp.libre(x)) { j.hidePlayer(x); j.showPlayer(x); x.hidePlayer(j); x.showPlayer(j); } }, 6);
     }
 
@@ -53,6 +57,7 @@ final class Accueil {
         Groupes.Groupe g = pvp.groupes.de(j);
         if (attente && pvp.attente.de(j).taille == 0) {
             objetPret(j, a, 0);
+            objet(j, a, 2, Material.LEATHER_BOOTS, 0, "§e§lParkour", x -> pvp.parkour.aller(x));
             if (g == null || pvp.groupes.chef(j)) objet(j, a, 5, Material.NETHER_STAR, 0, "§e§lJouer à plusieurs", x -> pvp.menus.parties(x));
             objet(j, a, 7, Material.BOOK, 0, "§e§lDisposer mes kits", x -> pvp.menus.kits(x));
             objet(j, a, 8, Material.INK_SACK, 1, "§c§lQuitter la salle", x -> pvp.attente.quitter(x, true));
@@ -92,11 +97,17 @@ final class Accueil {
         objet(j, a, s, Material.INK_SACK, pret ? 10 : 8, pret ? "§a§lPrêt §7· clic pour annuler" : "§e§lMettre prêt", pvp.attente::basculerPret);
     }
 
-    // On entre dans une salle d'attente : « Prêt » en main. Un clic déjà parti vers l'objet d'avant ne le met pas.
-    void salle(Player j) {
+    // Emmène dans une salle d'attente, « Prêt » en main, ou ramène au lobby (null). Un clic déjà parti vers
+    // l'objet d'avant n'agit pas sur le nouveau.
+    void placer(Player j, Salle s) {
+        pvp.parkour.oublier(j.getUniqueId());
+        j.setFallDistance(0);
+        j.setVelocity(new org.bukkit.util.Vector());
+        j.teleport(s == null ? lieu() : s.lieu(pvp.monde));
         clics.put(j.getUniqueId(), System.currentTimeMillis() + 300);
         barre(j);
-        if (pvp.parkour.de(j) == null) j.getInventory().setHeldItemSlot(0);
+        if (s != null) j.getInventory().setHeldItemSlot(0);
+        montrer(j);
     }
 
     static void objet(Player j, Map<Integer, Consumer<Player>> a, int s, Material m, int data, String nom, Consumer<Player> f) {
@@ -137,12 +148,22 @@ final class Accueil {
         t = new ArrayList<>(List.of("§b§lELO"));
         for (int i = 0; i < 5; i++) t.add(ligne(i, i < e.size() ? e.get(i).nom : null, i < e.size() ? e.get(i).elo + " §7" + e.get(i).mode.nom : ""));
         texte(Lobby.classement(1), t);
-        l.removeIf(f -> f.parkour <= 0);
-        l.sort((a, b) -> Long.compare(a.parkour, b.parkour));
-        t = new ArrayList<>(List.of("§b§lPARKOUR"));
-        for (int i = 0; i < 5; i++) t.add(ligne(i, i < l.size() ? l.get(i).nom : null, i < l.size() ? Parkour.temps(l.get(i).parkour) : ""));
-        texte(Lobby.classement(2), t);
+        texte(Lobby.classement(2), temps(l, Parcours.PORT, 5));
         texte(Lobby.enseigne(), List.of("§e§lPARKOUR", "§fDu port au sommet du phare"));
+        for (Salle a : pvp.salles.values()) {
+            texte(a.nom(pvp.monde), List.of("§f§l" + a.mode.nom.toUpperCase(), "§7" + a.mode.resume));
+            List<String> r = temps(l, a.parcours, 3);
+            r.removeIf(x -> x.endsWith("§8-"));
+            texte(a.enseigne(pvp.monde).add(0, r.size() * .3, 0), r);
+        }
+    }
+
+    // Les meilleurs temps d'un parkour.
+    static List<String> temps(List<Fiche> tous, Parcours p, int n) {
+        List<Fiche> l = tous.stream().filter(f -> f.record(p) > 0).sorted(java.util.Comparator.comparingLong(f -> f.record(p))).toList();
+        List<String> t = new ArrayList<>(List.of("§b§lPARKOUR"));
+        for (int i = 0; i < n; i++) t.add(ligne(i, i < l.size() ? l.get(i).nom : null, i < l.size() ? Parkour.temps(l.get(i).record(p)) : ""));
+        return t;
     }
 
     static String ligne(int i, String nom, String valeur) { return (i == 0 ? "§6" : i == 1 ? "§f" : i == 2 ? "§c" : "§7") + (i + 1) + ". " + (nom == null ? "§8-" : "§f" + nom + " §8· §e" + valeur); }

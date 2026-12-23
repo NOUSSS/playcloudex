@@ -145,6 +145,9 @@ final class Regles implements Listener {
 
     // ---------- objets ----------
 
+    // L'objet qui tourne dans une salle d'attente reste au-delà de cinq minutes.
+    @EventHandler public void effacer(org.bukkit.event.entity.ItemDespawnEvent e) { if (e.getEntity().getPickupDelay() == Salle.JAMAIS) e.setCancelled(true); }
+
     @EventHandler(priority = EventPriority.HIGH)
     public void clic(PlayerInteractEvent e) {
         Player j = e.getPlayer();

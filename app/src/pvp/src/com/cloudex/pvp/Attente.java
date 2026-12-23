@@ -32,6 +32,9 @@ final class Attente {
 
     Place de(Player j) { return places.get(j.getUniqueId()); }
 
+    // Où ce joueur doit être : la salle du jeu qu'il attend. null : le lobby.
+    Salle lieu(Player j) { Place p = de(j); return p != null && p.taille == 0 ? pvp.salles.get(p.modes.get(0)) : null; }
+
     long enAttente(Mode m, int taille) { return places.values().stream().filter(p -> p.taille == taille && p.modes != null && p.veut(m)).count(); }
 
     // Clic sur un mode : on l'ajoute à sa recherche, ou on l'en retire.
@@ -62,7 +65,7 @@ final class Attente {
         pvp.rejouer.quitter(l);
         Place p = new Place(ids, taille, mode == null ? null : new ArrayList<>(List.of(mode)));
         for (UUID u : ids) places.put(u, p);
-        for (Player x : l) { Texte.son(x, Sound.CLICK, 1, 1.2f); if (taille == 0) pvp.accueil.salle(x); else pvp.accueil.barre(x); }
+        for (Player x : l) { Texte.son(x, Sound.CLICK, 1, 1.2f); if (taille == 0) pvp.accueil.placer(x, lieu(x)); else pvp.accueil.barre(x); }
         annoncer(j, p, mode);
         apparier();
     }

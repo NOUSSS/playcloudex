@@ -50,6 +50,7 @@ public final class Pvp extends JavaPlugin implements Listener {
     final List<Combat> enCours = new ArrayList<>();
     final Map<UUID, Fiche> fiches = new HashMap<>();   // de tous ceux qui sont déjà venus
     final List<Terrain> terrains = new ArrayList<>();
+    final Map<Mode, Salle> salles = new java.util.LinkedHashMap<>();   // d'attente, une par jeu à plusieurs
     final Set<Long> gardes = new HashSet<>();            // tronçons construits, qui restent en mémoire
     final Recul recul = new Recul(this);
     final Regles regles = new Regles(this);
@@ -103,7 +104,15 @@ public final class Pvp extends JavaPlugin implements Listener {
         rejouer.tic();
         affichage.tic();
         parkour.tic();
-        if (tic % 10 == 0) for (Player j : Bukkit.getOnlinePlayers()) if (j.getGameMode() == org.bukkit.GameMode.ADVENTURE && libre(j) && Lobby.dehors(j.getLocation())) j.teleport(accueil.lieu());
+        for (Player j : Bukkit.getOnlinePlayers()) if (j.getGameMode() == org.bukkit.GameMode.ADVENTURE && libre(j)) placer(j);
+    }
+
+    // Chacun où il doit être : dans la salle du jeu qu'il attend, sinon au lobby. C'est ici qu'on ramène qui
+    // quitte sa salle, quelle que soit la façon, et qui est tombé ou parti trop loin.
+    void placer(Player j) {
+        Salle s = attente.lieu(j);
+        Location l = j.getLocation();
+        if (s == null ? Lobby.dehors(l) : !s.dedans(l)) accueil.placer(j, s);
     }
 
     // ---------- monde ----------
@@ -122,9 +131,9 @@ public final class Pvp extends JavaPlugin implements Listener {
         accueil.classements();
     }
 
-    // Lobby à l'origine, puis une ligne par carte et une colonne par exemplaire. Tout est refait à chaque
-    // démarrage (une à deux secondes) et rien n'est écrit : pas d'arène abîmée par un arrêt en plein
-    // combat, et presque rien à envoyer au cloud.
+    // Lobby à l'origine, les salles d'attente d'un côté ; de l'autre une ligne par carte et une colonne par
+    // exemplaire. Tout est refait à chaque démarrage (une à deux secondes) et rien n'est écrit : pas d'arène
+    // abîmée par un arrêt en plein combat, et presque rien à envoyer au cloud.
     void terrains() {
         long t0 = System.currentTimeMillis();
         for (int i = 0; i < Cartes.TOUTES.size(); i++) for (int k = 0; k < COPIES; k++) terrains.add(new Terrain(Cartes.TOUTES.get(i), monde, DEBUT + k * ECART, i * ECART));
@@ -132,6 +141,13 @@ public final class Pvp extends JavaPlugin implements Listener {
         garder(0, 0, Lobby.RAYON, Lobby.RAYON);
         Lobby.construire(new Chantier(p, 0, 0, 7));
         List<Monde.Pinceau> pinceaux = new ArrayList<>(List.of(p));
+        for (Salle s : Salle.toutes(-DEBUT, ECART)) {
+            salles.put(s.mode, s);
+            p = new Monde.Pinceau(monde);
+            garder(s.ox, s.oz, Salle.RAYON, Salle.RAYON);
+            s.construire(new Chantier(p, s.ox, s.oz, 11 + s.oz));
+            pinceaux.add(p);
+        }
         for (Terrain t : terrains) {
             p = new Monde.Pinceau(monde);
             garder(t.ox, t.oz, t.carte.borneX, t.carte.borneZ);
@@ -144,6 +160,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         // La lumière, le plus long, se calcule sur tous les cœurs : les terrains ne se touchent pas.
         pinceaux.parallelStream().forEach(Monde.Pinceau::finir);
         Lobby.finir(monde);
+        for (Salle s : salles.values()) s.finir(monde);
         getLogger().info(terrains.size() + " terrains construits en " + (System.currentTimeMillis() - t0) / 1000.0 + " s.");
     }
 
