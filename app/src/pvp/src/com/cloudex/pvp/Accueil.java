@@ -70,7 +70,7 @@ final class Accueil {
             objet(j, a, 1, Material.IRON_SWORD, 0, "§b§lCombat 2v2", x -> pvp.menus.file(x, 2));
             objet(j, a, 2, Material.GOLD_AXE, 0, "§6§lCombat libre", x -> pvp.menus.libre(x));
         } else if (pvp.groupes.chef(j)) {
-            objet(j, a, 0, Material.GOLD_SWORD, 0, "§6§lCombat en équipes", x -> pvp.menus.combatGroupe(x, false));
+            objet(j, a, 0, Material.GOLD_SWORD, 0, "§6§lCombat en équipes" + (g.membres.size() == 3 ? " §7· §f2v1" : ""), x -> pvp.menus.combatGroupe(x, false));
             objet(j, a, 1, Material.GOLD_AXE, 0, "§6§lChacun pour soi", x -> pvp.menus.combatGroupe(x, true));
             if (g.membres.size() <= 2) objet(j, a, 2, Material.IRON_SWORD, 0, "§b§lCombat 2v2", x -> pvp.menus.file(x, 2));
         }
@@ -82,8 +82,7 @@ final class Accueil {
             boolean pret = o.prets.contains(j.getUniqueId());
             objet(j, a, Rejouer.CASE, Material.PAPER, 0, pret ? "§a§lPrêt à rejouer §7" + o.compte() : "§e§lRejouer §7· §f" + o.mode.nom, x -> pvp.rejouer.pret(x));
             if (pret) j.getInventory().setItem(Rejouer.CASE, Texte.brillant(j.getInventory().getItem(Rejouer.CASE)));
-        }
-        objet(j, a, 6, Material.EYE_OF_ENDER, 0, "§a§lRegarder un combat", x -> pvp.menus.regarder(x));
+        } else objet(j, a, Rejouer.CASE, Material.EYE_OF_ENDER, 0, "§a§lRegarder un combat", x -> pvp.menus.regarder(x));
         objet(j, a, 7, Material.BOOK, 0, "§e§lDisposer mes kits", x -> pvp.menus.kits(x));
         if (attente) objet(j, a, 8, Material.INK_SACK, 1, "§c§lArrêter la recherche", x -> pvp.attente.quitter(x, true));
         else { j.getInventory().setItem(8, Texte.nomme(Menus.tete(j), "§f§lProfil")); a.put(8, x -> pvp.menus.profil(x, pvp.fiche(x), x.getName())); }
