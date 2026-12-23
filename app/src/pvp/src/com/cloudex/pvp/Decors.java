@@ -6,7 +6,7 @@ import static com.cloudex.pvp.Chantier.SOL;
 import com.cloudex.pvp.Chantier.B;
 import org.bukkit.Material;
 
-// Le décor des cartes : un archipel de pirates inventé pour ce serveur. Aucune règle de jeu ici : l'espace de jeu et les
+// Le décor des cartes : un archipel de pirates. Aucune règle de jeu ici : l'espace de jeu et les
 // apparitions sont dans Cartes.java.
 final class Decors {
     static final B HERBE = de(Material.GRASS), TERRE = de(Material.DIRT), PIERRE = de(Material.STONE), SABLE = de(Material.SAND),

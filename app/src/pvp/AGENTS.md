@@ -13,8 +13,8 @@
   console, le temps de régler `/recul`.
 - Le recul est calculé par le plugin (`Recul.java`), pas par le serveur : ne pas toucher à celui de
   `pandaspigot.yml` ou `spigot.yml`, il ne sert pas.
-- Décor : personnages, îles et emblèmes inventés pour ce serveur, à garder ainsi. Rien ne doit gêner un
-  combat : `Statue.bloc` refuse l'espace de jeu de la carte, et le décor posé autrement est à vérifier.
+- Décor : la DA est pirate. Rien ne doit gêner un combat : `Statue.bloc` refuse l'espace de jeu de la
+  carte, et le décor posé autrement est à vérifier.
 - Construire : `construire.sh` (variables dans son en-tête). Seul `PVP.jar` est dans le dépôt.
 - Mettre en service, sans PC : copier le jar essayé dans `app/src/pvp/PVP.jar`. Sa fusion sur main le pose sur
   le serveur (`publier-pvp.yml`, `envoyer.mjs`), scores intacts : ne l'y mettre que quand nouss a validé le jeu,

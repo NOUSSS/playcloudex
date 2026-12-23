@@ -5,7 +5,7 @@ import static com.cloudex.pvp.Statue.*;
 import com.cloudex.pvp.Chantier.B;
 import org.bukkit.Material;
 
-// Les géants des îles, inventés pour ce serveur (Statue.java les bâtit). Un dessin par personnage : rien
+// Les géants des îles (Statue.java les bâtit). Un dessin par personnage : rien
 // d'autre ne dépend de ce fichier.
 final class Personnages {
     interface Dessin { void faire(Statue s); }
