@@ -225,36 +225,7 @@ final class Decors {
 
     // ---------- pont ----------
 
-    static void pont(Chantier c, String id) {
-        boolean albatre = id.equals("albatre");
-        // Trois de large et deux d'épaisseur : de quoi se croiser, poser un mur ou partir construire sur le côté.
-        for (int z = -21; z <= 21; z++) for (int x = -1; x <= 1; x++) for (int y = 0; y < 2; y++) c.bloc(x, SOL - y, z, argile(z == 0 ? 0 : z < 0 ? 14 : 11));
-        for (int s = -1; s <= 1; s += 2) {
-            int camp = s < 0 ? 14 : 11;
-            for (int x = -8; x <= 8; x++) for (int z = 22; z <= 38; z++) {
-                boolean trou = x >= -2 && x <= 2 && z >= 26 && z <= 30, bordTrou = !trou && x >= -3 && x <= 3 && z >= 25 && z <= 31, bord = Math.abs(x) == 8 || z == 22 || z == 38;
-                if (Math.abs(x) == 8 && (z == 22 || z == 38)) continue;
-                if (trou) continue;
-                c.bloc(x, SOL, s * z, bordTrou ? argile(camp) : bord ? (albatre ? QUARTZ_TAILLE : de(Material.STONE, 6)) : albatre ? (Math.floorMod(x + z, 4) == 0 ? de(Material.STONE, 4) : QUARTZ) : (Math.floorMod(x + z, 2) == 0 ? de(Material.PRISMARINE, 1) : BRIQUE));
-                int prof = 3 + (int) (c.bruit(x * .4, z * .4 + s) * 6) - (bord ? 2 : 0);
-                for (int y = 1; y <= prof; y++) c.bloc(x, SOL - y, s * z, albatre ? (y < 3 ? de(Material.STONE, 4) : PIERRE) : y < 3 ? BRIQUE : PAVE);
-                if (bordTrou && Math.abs(x) == 3 && (z == 25 || z == 31)) c.bloc(x, SOL, s * z, MER);
-            }
-            // Le fond du but : la couleur du camp, qu'on voit de loin.
-            for (int x = -3; x <= 3; x++) for (int z = 25; z <= 31; z++) if (x == -3 || x == 3 || z == 25 || z == 31) for (int y = 1; y <= 3; y++) c.bloc(x, SOL - y, s * z, laine(camp));
-            for (int x = -8; x <= 8; x += 16) for (int z = 24; z <= 36; z += 12) { for (int h = 1; h < 5; h++) c.bloc(x, SOL + h, s * z, albatre ? COLONNE : de(Material.COBBLE_WALL)); c.bloc(x, SOL + 5, s * z, albatre ? MER : LUEUR); }
-            if (albatre) {
-                // Une grande arche blanche derrière chaque base, un soleil à sa clé.
-                for (int e = 0; e < 4; e++) for (int x = -17; x <= 17; x++) for (int h = -8; h <= 30; h++) {
-                    double d = h < 10 ? Math.abs(x) : Math.hypot(x, h - 10);
-                    if (d >= 12 && d <= 17) c.bloc(x, SOL + h, s * (50 + e), h < 10 && h % 5 == 0 ? QUARTZ_TAILLE : d > 16 || d < 13 ? COLONNE : QUARTZ);
-                }
-                for (int x = -4; x <= 4; x++) for (int h = -4; h <= 4; h++) { double d = Math.hypot(x, h); if (d < 2.6 || d < 4.6 && (x == 0 || h == 0 || Math.abs(x) == Math.abs(h))) c.bloc(x, SOL + 24 + h, s * 49, d < 2.6 ? OR : argile(camp)); }
-            } else for (int k = 0; k < 4; k++) maison(c, (k < 2 ? -1 : 1) * (k % 2 == 0 ? 20 : 27), SOL - 8, s * (k % 2 == 0 ? 47 : 38), 4, 6 + k * 2, new int[] { 0, 4, 1, 3 }[k], 14);
-        }
-        if (!albatre) c.disque(0, SOL - 9, 0, 58, (x, z, d) -> Math.abs(x) < 34 && Math.abs(z) < 58 && Math.abs(x) > 15 && c.vide(x, SOL - 9, z) ? (Math.floorMod(z, 14) < 3 ? BRIQUE : null) : null);
-        Statues.pont(c, id);
-    }
+    static void pont(Chantier c, String id) { DecorsPont.construire(c, id); }
 
     // Petite maison à colombages : murs clairs, toit en pente.
     static void maison(Chantier c, int x, int y, int z, int r, int h, int mur, int toit) {
@@ -269,25 +240,7 @@ final class Decors {
 
     // ---------- lits ----------
 
-    static void lits(Chantier c, String id) {
-        boolean hameau = id.equals("hameau");
-        for (int s = -1; s <= 1; s += 2) {
-            int zc = s * 29, camp = s;
-            for (int i = 0; i < 12; i++) { int y = SOL - i, k = i; double ri = 13.5 * Math.pow(1 - i / 12.0, .6);
-                c.disque(0, y, zc, ri + 1, (x, z, d) -> d > ri + c.bruit(x * .4, z * .4) * 2 - 1 ? null : k == 0 ? (hameau ? c.palette(x, z, .15, HERBE, HERBE, PODZOL) : c.palette(x, z, .2, argile(4), GRES_LISSE, argile(0))) : k < 3 ? (hameau ? TERRE : GRES) : PIERRE); }
-            for (int k = 0; k < 5; k++) { double a = (k - 2) * .62 + s * Math.PI / 2; int x = (int) Math.round(Math.cos(a) * 11.5), z = zc + (int) Math.round(Math.sin(a) * 11.5);
-                if (Math.abs(x) < 5) continue;
-                if (hameau) c.chene(x, SOL + 1, z, 5, Material.LOG, 2, Material.LEAVES, 2); else { for (int h = 1; h < 4; h++) c.bloc(x, SOL + h, z, COLONNE); c.boule(x, SOL + 5, z, 1.5, 1.2, 1.5, de(Material.LEAVES, 4), .2); } }
-            for (int x = -4; x <= 4; x += 8) { c.bloc(x, SOL + 1, camp * 22, Material.FENCE); c.bloc(x, SOL + 2, camp * 22, LUEUR); }
-            // Une allée du camp vers le milieu.
-            for (int z = 7; z <= 18; z++) for (int x = -2; x <= 2; x++) { c.bloc(x, SOL, s * z, Math.abs(x) == 2 ? SAPIN : z % 3 == 0 ? laine(s < 0 ? 14 : 11) : PLANCHE); if (Math.abs(x) == 2 && z % 4 == 0) c.bloc(x, SOL - 1, s * z, Material.LOG, 1); }
-            Cartes.lit(c, s < 0 ? 0 : 1, 34, true);
-        }
-        c.disque(0, SOL, 0, 7.3, (x, z, d) -> d > 6.4 ? (hameau ? PAVE : argile(14)) : d < 2.5 ? OR : hameau ? HERBE : argile(4));
-        c.racine(0, SOL - 1, 0, 6.5, 8, hameau ? TERRE : GRES, PIERRE);
-        for (int s = -1; s <= 1; s += 2) for (int k = 0; k < 2; k++) maison(c, (k == 0 ? -1 : 1) * 28, SOL - 4, s * (22 + k * 14), 4, 6 + k * 3, hameau ? 0 : new int[] { 4, 6 }[k], hameau ? 14 : 1);
-        Statues.lits(c, id);
-    }
+    static void lits(Chantier c, String id) { DecorsLits.construire(c, id); }
 
     // ---------- petites cartes ----------
 
@@ -352,5 +305,35 @@ final class Decors {
         for (int h = -9; h < 24; h++) { int y = h; c.disque(26, SOL + h, 14, 3.6 - h * .05, (x, z, d) -> Math.floorMod(y, 8) < 4 ? argile(14) : QUARTZ); }
         c.disque(26, SOL + 24, 14, 3.6, SAPIN); for (int h = 25; h < 28; h++) c.disque(26, SOL + h, 14, 1.6, MER); c.disque(26, SOL + 28, 14, 2.6, argile(14)); c.disque(26, SOL + 29, 14, 1.4, argile(14));
         Statues.mlg(c);
+    }
+
+    // ---------- étages ----------
+
+    // Des plateformes au-dessus d'un tourbillon. Neuves, elles sont de couleurs froides : le jaune, l'orange et le
+    // rouge ne veulent dire que l'usure (Etages). Rien où se poser à portée d'un saut depuis leur bord.
+    static void maelstrom(Chantier c) {
+        int[][] froids = { { 10, 2 }, { 11, 9 }, { 9, 3 }, { 3, 0 } };
+        for (int e = 0; e < Etages.ETAGES; e++) {
+            int[] f = froids[e % froids.length];
+            c.disque(0, Etages.sol(e), 0, Etages.RAYON + .4, (x, z, d) -> laine(d > Etages.RAYON - .6 || (int) Math.round(d) % 5 == 0 ? f[1] : f[0]));
+        }
+        // La mer, puis l'entonnoir : trois bras d'écume qui s'enroulent jusqu'à l'œil.
+        c.disque(0, SOL - 15, 0, 74, SABLE);
+        c.disque(0, SOL - 14, 0, 74, EAU); c.disque(0, SOL - 13, 0, 74, EAU);
+        c.disque(0, SOL - 13, 0, 40, (x, z, d) -> {
+            int creux = (int) Math.round(18 * Math.pow(1 - d / 40.5, 1.6));
+            double bras = Math.sin(3 * Math.atan2(z, x) + 9 * Math.log(d + 3));
+            B b = d < 3 ? OBSIDIENNE : bras > .82 ? NEIGE : bras > .5 ? laine(3) : bras > -.2 ? argile(11) : bras > -.7 ? de(Material.LAPIS_BLOCK) : laine(11);
+            for (int y = SOL - 13; y > SOL - 13 - creux; y--) c.bloc(x, y, z, Chantier.AIR);
+            for (int k = 0; k < 3; k++) c.bloc(x, SOL - 13 - creux - k, z, b);
+            return null;
+        });
+        for (int k = 0; k < 9; k++) {
+            double a = Math.PI * (1.1 + k * .1), r = 56 + k % 3 * 5;
+            pointe(c, (int) Math.round(Math.cos(a) * r), SOL - 15, (int) Math.round(Math.sin(a) * r), 16 + k % 4 * 6, PIERRE, de(Material.STONE, 5));
+        }
+        for (int k = 0; k < 3; k++) barque(c, -26 + k * 26, SOL - 12, -50 - k % 2 * 6);
+        Lobby.galion(c, -4, SOL - 13, 64);
+        Statues.maelstrom(c);
     }
 }
