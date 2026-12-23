@@ -1783,13 +1783,14 @@
     ["murder", "Murder", "Un meurtrier se cache parmi vous", "iron_sword"],
     ["deacoudre", "Dé à coudre", "Saute dans l’eau, évite les blocs", "water_bucket"],
     ["tnttag", "TNT Tag", "Refile la TNT avant qu’elle explose", "w:TNT"],
+    ["deathrun", "Deathrun", "Le premier au bout, malgré les pièges", "feather"],
     ["battlerush", "Battle Rush", "Laine à volonté", "w:Red_Wool", true],
     ["mlgrush", "MLG Rush", "Traverse et casse le lit", "stick", true],
   ].map(([id, nom, regle, image, retire]) => ({ id, nom, regle, image, retire }));   // retire : sorti du plugin, montré seulement s'il a des combats
   const CARTES_PVP = { ocre: "Dunes d’Ocre", givre: "Cap Givre", nuage: "Haut-Nuage", bastion: "Bastion Cobalt", cendre: "Île Cendre", futaie: "Grande Futaie", moussu: "Val Moussu", colisee: "Colisée du Corail",
     dojo: "Dojo des Cerisiers", ponton: "Le Ponton", fosse: "Fosse Ardente", mangrove: "La Mangrove", aiguilles: "Les Aiguilles", albatre: "Pont d’Albâtre", canaux: "Les Canaux", hameau: "Le Hameau",
     safran: "Port Safran", lacgele: "Lac Gelé", boismort: "Bois Mort", falaise: "Falaise Rouge", atoll: "L’Atoll", vieuxport: "Le Vieux Port", marches: "Les Cent Marches", detroit: "Le Détroit Noir",
-    fort: "Fort Obsidienne", kraken: "Baie du Kraken", maelstrom: "Le Maelström", naufrage: "Le Naufrage", manoir: "Le Manoir", thermes: "Les Thermes du Large", poudriere: "La Poudrière" };
+    fort: "Fort Obsidienne", kraken: "Baie du Kraken", maelstrom: "Le Maelström", naufrage: "Le Naufrage", manoir: "Le Manoir", thermes: "Les Thermes du Large", poudriere: "La Poudrière", idole: "Temple de l’Idole", cimes: "Les Cimes Gelées", horloge: "La Tour de l’Horloge" };
   const TOUS_MODES = { id: "", nom: "Tous les modes", regle: "", image: "nether_star" };
   // Un monde envoyé avant que le cloud ne note le genre : les joueurs le disent.
   const estPvp = () => (d ? d.genre || (joueurs && joueurs.genre) : forme.genre) === "pvp";
@@ -1878,7 +1879,7 @@
     const bas = el("p", { classe: "match-bas", texte: [jour(c.q) + " à " + heure(c.q), dureeCombat(c.t), c.elo ? "classé" : null, c.g == null ? "égalité" : null].filter(Boolean).join(" · ") });
     const titre = [m.nom, lieu].filter(Boolean).join(" · ");
     if (tous) {
-      const colonnes = [["Tenu", (x) => (x.tenu == null ? "–" : dureeCombat(x.tenu)), parTemps],
+      const colonnes = [[c.m === "deathrun" ? "Temps" : "Tenu", (x) => (x.tenu == null ? "–" : dureeCombat(x.tenu)), parTemps],
         ...[["Coups", "coups"], ["Combo", "combo"], ["Critiques", "crit"]].map(([t, k]) => [t, (x) => entier(x[k]), (!parTemps || k === "coups") && tous.some((x) => x.coups)])].filter((x) => x[2]);
       const liste = el("ol", { classe: "rangs chacun" }, el("li", { classe: "entetes", "aria-hidden": "true" }, ["Joueur", ...colonnes.map((x) => x[0])].map((t) => el("span", { texte: t }))),
         tous.map((x, i) => el("li", { classe: i < gagnants ? "gagne" : null }, el("span", { classe: "qui" }, teteDe(x.n, "mini-tete"), el("span", null, x.n, i < gagnants ? el("small", { texte: "Gagne" }) : null)),

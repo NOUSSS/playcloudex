@@ -200,7 +200,7 @@ final class Combat {
             return;
         }
         if (etat == Etat.ENTRE) { if (--reste <= 0) { remettre(); manche++; manche(3); } return; }
-        if (etat == Etat.FINI) { if (--reste <= 0) fermer(); return; }
+        if (etat == Etat.FINI) { if (--reste <= 0) fermer(); else jeu.fete(); return; }
         jeu.tic();
         if (etat != Etat.COURS) return;
         for (Combattant m : combattants.values()) {
@@ -370,6 +370,7 @@ final class Combat {
 
     void finir(Equipe e) {
         if (etat == Etat.FINI) return;
+        e = jeu.gagnante(e);
         etat = Etat.FINI; reste = 70; gagnante = e;
         ranger();
         if (e != null) e.rang = 1;
@@ -389,6 +390,7 @@ final class Combat {
         for (UUID u : spectateurs) { Player j = Bukkit.getPlayer(u); if (j != null && e != null) Texte.titre(j, e.couleur + (chacun ? e.nom : e.noms()), jeu.fin() != null ? jeu.fin() : "§7remporte le combat", 0, 50, 10); }
         pvp.resultats.terminer(this);
         pvp.journal.combat(this, combattants.values().stream().anyMatch(m -> m.abandon) ? "abandon" : e == null ? "egalite" : "victoire");
+        jeu.fini();
     }
 
     // Tout le monde au lobby, terrain rendu.
@@ -419,7 +421,7 @@ final class Combat {
         ranger();
         List<Equipe> restent = equipes.stream().filter(Equipe::presente).toList();
         if (restent.size() <= 1) { finir(restent.isEmpty() ? null : restent.get(0)); return; }
-        if (etat == Etat.COURS) { List<Equipe> v = equipes.stream().filter(Equipe::enVie).toList(); if (v.size() <= 1) manche(v.isEmpty() ? null : v.get(0), null); }
+        if (etat == Etat.COURS) jeu.parti(m);
     }
 
     void entrerLibre(Player j) {

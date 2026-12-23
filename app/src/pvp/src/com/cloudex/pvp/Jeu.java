@@ -33,11 +33,16 @@ class Jeu {
     String recit(Combat.Combattant m, Combat.Combattant tueur) { return null; }   // la mort de m, après son nom ; null : la phrase commune
     void eclat(Location l) { c.eclair(l); }                         // là où un joueur vient de mourir, sauf d'une chute
     void finir() { }                                                // le combat est joué, gagnante et rangs connus
+    void fini() { }                                                 // tout est annoncé, juste avant le retour au lobby (Combat.reste)
+    void fete() { }                                                 // à chaque tic d'ici là
     void fermer() { }                                               // terrain rendu, aussi après une erreur
     void tempsEcoule() { c.finir(null); }                           // Mode.limite atteinte
     boolean frappe(Combat.Combattant a, Combat.Combattant v) { return true; }       // peut-il toucher cet adversaire ?
     void bras(Combat.Combattant m, Player j) { }                    // il donne un coup, dans le vide ou non
     boolean revient(Combat.Combattant m) { return c.revient(m); }   // après cette mort (une vie en moins si le mode en compte)
+    Combat.Equipe gagnante(Combat.Equipe e) { return e; }           // celle qui gagne vraiment, à la fin
+    // Quelqu'un vient de partir en cours de manche, et ils restent au moins deux.
+    void parti(Combat.Combattant m) { List<Combat.Equipe> v = c.equipes.stream().filter(Combat.Equipe::enVie).toList(); if (v.size() <= 1) c.manche(v.isEmpty() ? null : v.get(0), null); }
     String chute(Combat.Combattant m) { return " §7est tombé"; }     // annoncé après son nom, quand personne ne l'a poussé
     Location depart(Combat.Combattant m) { return c.depart(m); }
 
@@ -55,10 +60,15 @@ class Jeu {
 
     String fin() { return null; }                                   // sous « Victoire » ; null : qui l'emporte
     ChatColor couleur(Combat.Combattant m) { return null; }         // de son pseudo, pour tous ; null : selon l'équipe
+    boolean fantomes() { return false; }                            // il y en a en jeu (Fantomes) : chacun se met de leur équipe, grise, pour les voir
     String bilan(Combat.Combattant m) { return !c.mode.frapper ? null : "Tes coups §f" + m.coups + " §8· §7meilleure série §f" + m.meilleureSerie + (m.soins > 0 ? " §8· §7potions réussies §f" + Math.round(100.0 * (m.soins - m.soinsRates) / m.soins) + " %" : ""); }   // dans le résumé, sous sa place
     // Sa place dans le résumé.
     String place(Combat.Combattant m) { return !c.mode.partie() || m.equipe.rang == 0 ? null : "Ta place §f" + m.equipe.rang + (m.equipe.rang == 1 ? "re" : "e") + " §7sur " + c.equipes.size() + (m.tenu >= 0 ? " §8· §7tenu §f" + Texte.temps(m.tenu) : ""); }
 
     // Le milieu du tableau de droite ; m : null pour un spectateur. null : le tableau commun.
     List<String> lignes(Combat.Combattant m) { return null; }
+
+    // Sous les pseudos, un nombre par joueur suivi de ce texte. null : rien.
+    String sousNom() { return null; }
+    int sousNom(Combat.Combattant m) { return 0; }
 }

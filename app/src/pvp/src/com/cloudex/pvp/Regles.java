@@ -309,6 +309,7 @@ final class Regles implements Listener {
 
     @EventHandler public void ramasser(PlayerPickupItemEvent e) { Combat.Combattant m = enJeu(e.getPlayer()); if (m == null) e.setCancelled(true); else pvp.combat(e.getPlayer()).jeu.ramasser(e, m); }
     @EventHandler public void fabriquer(CraftItemEvent e) { if (!batit((Player) e.getWhoClicked())) e.setCancelled(true); }
+    @EventHandler public void portail(org.bukkit.event.player.PlayerPortalEvent e) { e.setCancelled(true); }
     @EventHandler public void dormir(PlayerBedEnterEvent e) { e.setCancelled(true); }
 
     // ---------- déplacements ----------

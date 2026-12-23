@@ -59,6 +59,8 @@ final class Mode {
     boolean seul() { return partie() ? parEquipe == 1 : but == But.ELIMINATION || but == But.COUPS || but == But.VIES; }
 
     boolean partie() { return max > 0; }
+    // On peut en jouer plusieurs manches (Menus.manches) : pas une course.
+    boolean manches() { return !respawn() && but != But.COUPS && carte != Carte.Type.DEATHRUN; }
 
     // Ces camps peuvent-ils y jouer ? Un défi ou un groupe ne passe pas par la salle d'attente.
     boolean accepte(List<? extends List<?>> camps) {
@@ -197,6 +199,8 @@ final class Mode {
         }
         Mode fragile = ajouter(new Mode("fragile", "Sol Fragile", Carte.Type.ETAGES, But.ELIMINATION, o(Material.WOOL, 1, 14), "Un bloc rouge cède sous tes pas", d -> vide()));
         fragile.max = 12; fragile.jeu = Etages::new; fragile.frapper = false; fragile.degats = false; fragile.chute = false; fragile.figer = true; fragile.remettre = true; fragile.clair = true;
+        Mode course = ajouter(new Mode("deathrun", "Deathrun", Carte.Type.DEATHRUN, But.ELIMINATION, o(Material.FEATHER), "Le premier au bout, malgré les pièges", d -> vide()));
+        course.max = 12; course.limite = 30; course.jeu = Deathrun::new; course.frapper = false; course.clair = true; course.fixe = true; course.degats = false; course.chute = false;
         Mode ciel = ajouter(new Mode("skywars", "Skywars", Carte.Type.SKYWARS, But.ELIMINATION, o(Material.CHEST), "Pille les coffres, reste le dernier", d -> vide()));
         ciel.max = 8; ciel.limite = 40; ciel.jeter = true; ciel.jeu = Skywars::new; ciel.construire = true; ciel.faim = true; ciel.voirSante = true; ciel.perle = 1;
         Mode props = ajouter(new Mode("prophunt", "Prop Hunt", Carte.Type.MANOIR, But.ELIMINATION, o(Material.BOOKSHELF), "Déguisé en meuble, ne te fais pas trouver", d -> vide()));

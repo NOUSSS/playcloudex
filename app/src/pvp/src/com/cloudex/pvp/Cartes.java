@@ -90,6 +90,17 @@ final class Cartes {
         d.zoneX = d.zoneZ = 6; d.borneX = 88; d.borneZ = 80; d.yMort = SOL - 8; d.yMax = DeACoudre.PLANCHE + 4; d.vue = 14;
         Carte p = carte("poudriere", "La Poudrière", Type.TAG, Poudriere::construire);
         p.cercleX = p.cercleZ = 5.5; p.departZ = 5.5; p.zoneX = p.zoneZ = 34; p.borneX = p.borneZ = 78; p.yMort = SOL - 3; p.yMax = SOL + 14; p.vue = 26;
+        // Deathrun : la carte garde son parcours, que lisent la construction et la partie.
+        deathrun("idole", "Temple de l’Idole", Idole.piste(), Idole::construire);
+        deathrun("cimes", "Les Cimes Gelées", Cimes.piste(), Cimes::construire);
+        par("cimes").zoneZ = 72;   // les boules de neige partent de haut
+        deathrun("horloge", "La Tour de l’Horloge", Horloge.piste(), Horloge::construire);
+        par("horloge").yMax = 175;
+    }
+
+    static void deathrun(String id, String nom, Piste p, java.util.function.BiConsumer<Chantier, Piste> construire) {
+        Carte k = carte(id, nom, Type.DEATHRUN, c -> construire.accept(c, p));
+        k.piste = p; k.exemplaires = 1; k.zoneX = k.zoneZ = 90; k.borneZ = 94; k.borneX = Acte.ECART + 94; k.yMort = 40; k.yMax = 130; k.vue = 50; k.grande = true;
     }
 
     // À plus de deux camps sur un pont : répartis d'un bout à l'autre, tournés vers le milieu.

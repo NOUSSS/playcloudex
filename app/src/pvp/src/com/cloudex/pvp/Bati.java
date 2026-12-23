@@ -23,6 +23,12 @@ final class Bati {
     // Une façade en (x, y, z) qui regarde vers (fx, fz) : v s'enfonce derrière elle.
     static Bati face(Chantier c, int x, int y, int z, int fx, int fz) { return new Bati(c, x, y, z, fz, fx, -fx, -fz); }
 
+    // Un chemin qui part de (x, y, z) vers dir : 0 est, 1 sud, 2 ouest, 3 nord. v avance, u va à droite.
+    static Bati route(int x, int y, int z, int dir) { int fx = dir == 0 ? 1 : dir == 2 ? -1 : 0, fz = dir == 1 ? 1 : dir == 3 ? -1 : 0; return new Bati(null, x, y, z, -fz, fx, fx, fz); }
+
+    // Le même repère, pour construire avec ce chantier.
+    Bati sur(Chantier c) { return new Bati(c, x, y, z, ux, uz, vx, vz); }
+
     // Le même repère, déplacé.
     Bati a(int u, int h, int v) { return new Bati(c, x + u * ux + v * vx, y + h, z + u * uz + v * vz, ux, uz, vx, vz); }
 

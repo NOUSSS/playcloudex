@@ -7,7 +7,7 @@ import org.bukkit.World;
 // Une carte : où l'on apparaît, où l'on meurt, où l'on marque, et comment la construire. Coordonnées
 // autour de (0, 0), équipe A (rouge) côté z négatif, équipe B (bleue) en miroir.
 final class Carte {
-    enum Type { ARENE, BUILD, BOXE, SUMO, PONT, LITS, SPLEEF, BATON, PERLES, HIKA, BEDWARS, ETAGES, SKYWARS, BASSIN, TAG, MANOIR }
+    enum Type { ARENE, BUILD, BOXE, SUMO, PONT, LITS, SPLEEF, BATON, PERLES, HIKA, BEDWARS, ETAGES, SKYWARS, BASSIN, TAG, MANOIR, DEATHRUN }
 
     record Zone(double x0, double y0, double z0, double x1, double y1, double z1) {
         boolean contient(double x, double y, double z) { return x >= x0 && x <= x1 && y >= y0 && y <= y1 && z >= z0 && z <= z1; }
@@ -32,12 +32,14 @@ final class Carte {
     double vue = 12;                                   // hauteur des spectateurs au-dessus du sol
     int yMort = Chantier.SOL - 6, yMax = Chantier.SOL + 12, yMin = Chantier.SOL - 6;
     int zoneX = 40, zoneZ = 60;                        // demi-taille de ce qui peut changer (remis à neuf)
+    int exemplaires = 2;                               // autant de parties à la fois
     int borneX = 60, borneZ = 75;                      // demi-taille de tout ce qui est construit
     Dedans dedans = (x, z) -> true;                    // où l'on peut poser, et où une perle peut mener
     // Ce que les joueurs peuvent casser de la carte, parmi les matières du mode (Mode.cassables) : le reste est du décor.
     Fragile fragile = (x, y, z) -> true;
     Zone but;                                          // but de A (B y marque), en miroir pour B
     int litZ;                                          // tête du lit de A en (0, SOL + 1, -litZ), pied devant
+    Piste piste;                                       // Deathrun : le parcours et ses pièges
     boolean grande;                                    // pour les combats à plus de quatre (à plus de deux en sumo)
 
     Carte(String id, String nom, Type type, Consumer<Chantier> construire) {
