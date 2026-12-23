@@ -50,13 +50,16 @@ final class Resultats {
                 Texte.ligne(j, l.toArray());
                 l = new ArrayList<>(List.of("  §cPerdant §8» "));
                 boolean premier = true;
-                for (Combat.Equipe e : c.equipes) if (e != g) { if (!premier) l.add("§7, "); lister(l, c, e); premier = false; }
+                List<Combat.Equipe> perdants = new ArrayList<>(c.equipes);
+                perdants.sort(java.util.Comparator.comparingInt(e -> e.rang));
+                for (Combat.Equipe e : perdants) if (e != g) { if (!premier) l.add("§7, "); lister(l, c, e); premier = false; }
                 Texte.ligne(j, l.toArray());
             }
             if (elo != null) j.sendMessage("  " + elo);
             j.sendMessage("  §7" + c.mode.nom + " §8· §7" + c.terrain.carte.nom + " §8· §7" + Texte.temps(c.duree()) + (c.equipes.size() == 2 && c.points > 1 ? " §8· " + c.score() : ""));
             Combat.Combattant m = c.membre(j);
-            if (m != null) j.sendMessage("  §7Tes coups §f" + m.coups + " §8· §7meilleure série §f" + m.meilleureSerie + (m.soins > 0 ? " §8· §7potions réussies §f" + Math.round(100.0 * (m.soins - m.soinsRates) / m.soins) + " %" : ""));
+            if (m != null && c.mode.partie() && m.equipe.rang > 0) j.sendMessage("  §7Ta place §f" + m.equipe.rang + (m.equipe.rang == 1 ? "re" : "e") + " §7sur " + c.equipes.size() + (m.tenu >= 0 ? " §8· §7tenu §f" + Texte.temps(m.tenu) : ""));
+            if (m != null && c.mode.frapper) j.sendMessage("  §7Tes coups §f" + m.coups + " §8· §7meilleure série §f" + m.meilleureSerie + (m.soins > 0 ? " §8· §7potions réussies §f" + Math.round(100.0 * (m.soins - m.soinsRates) / m.soins) + " %" : ""));
             if (!c.spectateurs.isEmpty() && m != null) {
                 StringBuilder s = new StringBuilder();
                 for (UUID u : c.spectateurs) if (Bukkit.getPlayer(u) != null) s.append(s.length() == 0 ? "" : ", ").append(Bukkit.getPlayer(u).getName());

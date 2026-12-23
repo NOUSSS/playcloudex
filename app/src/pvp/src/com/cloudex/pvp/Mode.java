@@ -32,6 +32,14 @@ final class Mode {
     int reapparition;               // tics avant de revenir
     double perle = 16;              // secondes entre deux perles
     int vieMax = 20;
+    // Partie à plusieurs, par une salle d'attente au lieu de la file 1v1 (Attente) et sans ELO : de min à max
+    // joueurs (max à 0 : pas une partie), en « equipes » équipes au plus
+    // de parEquipe au plus (1 : chacun pour soi).
+    int min = 2, max, parEquipe = 1, equipes = Integer.MAX_VALUE;
+    boolean clair;                  // vision nocturne pour tous, spectateurs compris : la lumière de la 1.8 n'entre pas sous un toit
+    boolean frapper = true;         // faux : on ne peut pas se toucher
+    int limite = 15;                // minutes avant l'égalité
+    java.util.function.Function<Combat, Jeu> jeu = Jeu::new;
     final List<PotionEffect> effets = new ArrayList<>();
     final java.util.EnumSet<Material> cassables = java.util.EnumSet.noneOf(Material.class);
 
@@ -42,7 +50,14 @@ final class Mode {
     Mode effet(PotionEffectType t, int niveau) { effets.add(new PotionEffect(t, Integer.MAX_VALUE, niveau - 1, true, false)); return this; }
 
     // Se joue à chacun pour soi : pas les modes à deux camps (buts, lits).
-    boolean seul() { return but == But.ELIMINATION || but == But.COUPS || but == But.VIES; }
+    boolean seul() { return partie() ? parEquipe == 1 : but == But.ELIMINATION || but == But.COUPS || but == But.VIES; }
+
+    boolean partie() { return max > 0; }
+
+    // Ces camps peuvent-ils y jouer ? Un défi ou un groupe ne passe pas par la salle d'attente.
+    boolean accepte(List<? extends List<?>> camps) {
+        return !partie() || camps.size() <= equipes && camps.stream().allMatch(c -> c.size() <= parEquipe) && camps.stream().mapToInt(List::size).sum() <= max;
+    }
 
     boolean respawn() { return but == But.PONT || but == But.LITS || but == But.LIT_POINT || but == But.LIT_SAUT || but == But.VIES; }
 
@@ -170,6 +185,8 @@ final class Mode {
         perles.vies = 3; perles.construire = true; perles.figer = true; perles.degats = false; perles.recul = "baton"; perles.perle = 6; perles.reapparition = 20;
         Mode spleef = ajouter(new Mode("spleef", "Spleef", Carte.Type.SPLEEF, But.ELIMINATION, o(Material.DIAMOND_SPADE), "Creuse sous ses pieds", d -> { ItemStack[] k = vide(); k[0] = inc(e(o(Material.DIAMOND_SPADE), EFFICACE, 5)); return k; }));
         spleef.degats = false; spleef.figer = true; spleef.construire = true; spleef.points = 2; spleef.remettre = true; spleef.cassables.add(Material.SNOW_BLOCK);
+        Mode fragile = ajouter(new Mode("fragile", "Sol Fragile", Carte.Type.ETAGES, But.ELIMINATION, o(Material.WOOL, 1, 14), "Un bloc rouge cède sous tes pas", d -> vide()));
+        fragile.max = 12; fragile.jeu = Etages::new; fragile.frapper = false; fragile.degats = false; fragile.chute = false; fragile.figer = true; fragile.remettre = true; fragile.clair = true;
     }
 
     static ItemStack[] litsBase(DyeColor d) {

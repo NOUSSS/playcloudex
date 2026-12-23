@@ -22,7 +22,7 @@ import org.bukkit.inventory.ItemStack;
 
 // Tous les combats, gardés pour toujours : une ligne JSON par combat, dès qu'il finit, dans un fichier par
 // mois (plugins/PVP/combats/2026-12.jsonl). Ils voyagent avec le monde, d'un hébergeur à l'autre. Champs :
-// voir ligne() ; en ajouter ne gêne pas les lignes d'avant.
+// voir ligne() (« rang » d'une équipe et « tenu », en secondes, depuis les parties à plusieurs) ; en ajouter ne gêne pas les lignes d'avant.
 //
 // Les écritures du plugin passent toutes par ici, hors du fil du jeu : un disque lent ou un antivirus ne
 // fait pas saccader les combats des autres.
@@ -44,6 +44,7 @@ final class Journal {
         for (Combat.Equipe e : c.equipes) {
             Map<String, Object> x = new java.util.LinkedHashMap<>();
             x.put("nom", e.nom); x.put("points", e.points); x.put("gagne", e == c.gagnante);
+            if (e.rang > 0) x.put("rang", e.rang);
             if (c.mode.but == Mode.But.LITS) x.put("lit", e.lit);
             List<Object> j = new ArrayList<>();
             for (Combat.Combattant m : e.membres) j.add(joueur(c, m));
@@ -67,7 +68,7 @@ final class Journal {
         l.put("id", Long.toString(c.cree, 36) + "-" + c.id);
         l.put("fin", Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString());
         l.put("issue", fin); l.put("mode", c.mode.id); l.put("carte", c.terrain.carte.id); l.put("duree", c.duree());
-        l.put("genre", c.libre ? "libre" : c.chacun ? "chacun" : c.classe ? "file" : "duel");
+        l.put("genre", c.libre ? "libre" : c.mode.partie() ? "partie" : c.chacun ? "chacun" : c.file ? "file" : "duel");
         if (!c.libre) { l.put("points", c.points); l.put("manches", c.manche); }
         return l;
     }
@@ -79,6 +80,7 @@ final class Journal {
         if (m.soins > 0) { x.put("soins", m.soins); x.put("soinsRates", m.soinsRates); }
         if (m.buts > 0) x.put("buts", m.buts);
         if (c.classe && m.eloApres > 0) { x.put("eloAvant", m.eloAvant); x.put("elo", m.eloApres); }
+        if (m.tenu >= 0) x.put("tenu", m.tenu);
         if (!m.present) x.put("parti", true);
         if (!c.libre && m.sac != null) { x.put("vie", Math.round(m.sante * 10) / 10.0); x.put("sac", objets(m.sac)); x.put("armure", objets(m.armure)); }
         return x;

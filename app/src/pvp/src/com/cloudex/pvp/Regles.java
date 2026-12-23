@@ -101,7 +101,7 @@ final class Regles implements Listener {
         }
         Player a = auteur(e);
         Combat.Combattant x = a == null ? null : c.actif(a);
-        if (a != null && (x == null || x != m && x.equipe == m.equipe)) { e.setCancelled(true); return; }
+        if (a != null && (x == null || x != m && (x.equipe == m.equipe || !c.mode.frapper))) { e.setCancelled(true); return; }
         if (e instanceof EntityDamageByEntityEvent d && d.getDamager() instanceof Fireball) { e.setCancelled(true); return; }
         if (!c.mode.degats) e.setDamage(0);
         if (e.getFinalDamage() < v.getHealth()) return;
@@ -160,6 +160,7 @@ final class Regles implements Listener {
             if (t != Material.AIR && !(t == Material.POTION && !splash(i) || t.isEdible())) { e.setCancelled(true); j.updateInventory(); }
             return;
         }
+        if (c.jeu.clic(e, m)) return;
         // Pas d'ouverture de porte, coffre ou trappe du décor. Refuser le bloc refuse aussi l'objet en main,
         // sauf à le permettre exprès.
         if (e.getAction() == Action.RIGHT_CLICK_BLOCK) { e.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY); e.setUseItemInHand(org.bukkit.event.Event.Result.ALLOW); }
@@ -209,7 +210,11 @@ final class Regles implements Listener {
 
     static void retirer(Player j) { ItemStack i = j.getItemInHand(); if (i.getAmount() > 1) { i.setAmount(i.getAmount() - 1); j.setItemInHand(i); } else j.setItemInHand(null); }
 
-    @EventHandler public void clicEntite(PlayerInteractEntityEvent e) { if (!batit(e.getPlayer()) && !(e.getRightClicked() instanceof Player)) e.setCancelled(true); }
+    @EventHandler public void clicEntite(PlayerInteractEntityEvent e) {
+        Combat.Combattant m = enJeu(e.getPlayer());
+        if (m != null && pvp.combat(e.getPlayer()).jeu.clic(e, m)) return;
+        if (!batit(e.getPlayer()) && !(e.getRightClicked() instanceof Player)) e.setCancelled(true);
+    }
     @EventHandler public void support(PlayerArmorStandManipulateEvent e) { e.setCancelled(true); }
 
     @EventHandler
@@ -350,6 +355,7 @@ final class Regles implements Listener {
         Combat.Combattant m = enJeu(j);
         Combat c = pvp.combat(j);
         Block b = e.getBlock();
+        if (m != null && c.jeu.poser(e, m)) return;
         if (m == null || !c.mode.construire || !posable(c, b, j)) { e.setCancelled(true); return; }
         if (b.getType() == Material.TNT) {
             e.setCancelled(true);
@@ -371,6 +377,7 @@ final class Regles implements Listener {
         Combat.Combattant m = enJeu(j);
         Combat c = pvp.combat(j);
         Block b = e.getBlock();
+        if (m != null && c.jeu.casser(e, m)) return;
         e.setCancelled(true);
         if (m == null || !c.mode.construire || !c.terrain.remis(b.getLocation())) return;
         Material t = b.getType();
