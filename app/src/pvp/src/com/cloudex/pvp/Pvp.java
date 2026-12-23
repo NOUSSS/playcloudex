@@ -151,6 +151,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         for (Terrain t : terrains) {
             p = new Monde.Pinceau(monde);
             garder(t.ox, t.oz, t.carte.borneX, t.carte.borneZ);
+            if (t.carte.piste != null) garder(t.ox + t.carte.piste.podium.x, t.oz + t.carte.piste.podium.z, Podium.RAYON, Podium.RAYON);
             Chantier ch = new Chantier(p, t.ox, t.oz, t.carte.id.hashCode());
             ch.jeuX = t.carte.zoneX; ch.jeuZ = t.carte.zoneZ; ch.jeuY = t.carte.yMax + 8;
             t.carte.construire.accept(ch);
