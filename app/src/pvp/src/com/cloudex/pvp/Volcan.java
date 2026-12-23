@@ -204,7 +204,7 @@ final class Volcan extends Acte {
     private void dragon(Bati r) {
         s = DORE;
         droite(r, BOUT, PLAT, 4);
-        p.piege("Le souffle du dragon", r, 110, 2, (i, t) -> {
+        p.piege("Le souffle du dragon", r, 126, 2, (i, t) -> {
             if (t == 10) i.son(0, 5, 44, Sound.ENDERDRAGON_GROWL, 2, .8f);
             if (t >= 10 && t < 40 && t % 6 == 0) i.particules(0, 6, 45, org.bukkit.Effect.LAVA_POP, 6, 1, 0);
             if (t < 40 || t >= 78) return;

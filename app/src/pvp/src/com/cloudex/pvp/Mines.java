@@ -202,7 +202,7 @@ final class Mines extends Acte {
     private void effondrement(Bati r0) {
         Bati r = r0.a(0, 0, 9);
         droite(r, 27, PLAT, 3);
-        for (int n = 0; n < 6; n++) for (int l = 0; l < 2; l++) { int v = 5 + n * 3, k = n * 31 + l * 30, u0 = l == 0 ? -3 : 0, u1 = l == 0 ? 0 : 3; p.piege("Le plafond s'effondre", r, 60, 1, (i, t) -> presse(i, u0, u1, v, v + 2, 0, 6, 2, tour(t, k, 60), PIERRE, ANDESITE)); }
+        for (int n = 0; n < 6; n++) for (int l = 0; l < 2; l++) { int v = 5 + n * 3, k = n * 37 + l * 36, u0 = l == 0 ? -3 : 0, u1 = l == 0 ? 0 : 3; p.piege("Le plafond s'effondre", r, 72, 1, (i, t) -> presse(i, u0, u1, v, v + 2, 0, 6, 2, tour(t, k, 72), PIERRE, ANDESITE)); }
         decor(c -> {
             Bati b = r.sur(c);
             for (int v = -2; v <= 26; v++) for (int u = -5; u <= 5; u++) { int a = Math.abs(u); if (a > 3) for (int e = -3; e <= 9 - (a - 4) * 2; e++) b.bloc(u, e, v, choix(c, MINE.mur(), v, e, u)); else { b.bloc(u, 0, v, v > 4 && v < 23 ? argile(v / 3 % 2 == 0 ? 7 : 8) : choix(c, MINE.sol(), u, 0, v)).bloc(u, -1, v, PIERRE).boite(u, 8, v, u, 9, v, choix(c, MINE.mur(), v, 8, u)); } }

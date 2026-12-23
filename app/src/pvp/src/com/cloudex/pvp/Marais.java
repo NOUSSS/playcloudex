@@ -182,7 +182,7 @@ final class Marais extends Acte {
     private void cimes(Bati r) {
         droite(r, BOUT, PLAT, 0);
         p.piege("Dans le vide", r, 90, 2, (i, t) -> {
-            pierres(i, CIMES_A, 0, 90, 66, t, laine(5), laine(0)); pierres(i, CIMES_B, 0, 90, 66, t, laine(4), laine(0));
+            pierres(i, CIMES_A, 0, 90, 70, t, laine(5), laine(0)); pierres(i, CIMES_B, 0, 90, 70, t, laine(4), laine(0));
             if (t % 45 == 0) i.son(0, 1, 22, Sound.NOTE_PIANO, 1.5f, t == 0 ? 1 : 1.4f);
         });
         // Un toucan coupe la route au milieu.
