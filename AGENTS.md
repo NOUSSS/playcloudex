@@ -45,8 +45,10 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 ## Pièges
 
 - C# 5 (csc du .NET Framework 4.8), ni NuGet ni projet : csc et les DLL de `app/bin`. mcs, sous
-  Linux, accepte plus que csc (`verif-csharp5.py`). JSON par `JavaScriptSerializer` : les tableaux
-  arrivent en `object[]`, jamais en `ArrayList` (`Val.Liste`).
+  Linux, accepte plus que csc (`verif-csharp5.py`).
+- Ne rien ajouter au lancement d'un serveur qui attende un téléchargement : un service muet empêche de
+  jouer. La version déjà là sert, la nouvelle attend la prochaine fois. Restent deux attentes :
+  SteamCMD pour Palworld (jusqu'à 15 min s'il se tait) et la première vérification des plugins.
 - `core.autocrlf=false` : git ne réécrit pas les fichiers, certains sont publiés chez les joueurs.
 - Le `.gitignore` est une liste blanche : un nouveau fichier hors des dossiers suivis n'est pas
   commité ; un nouveau fichier de secret dans un dossier suivi doit y être ajouté avant tout commit.
@@ -89,6 +91,8 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
   l'autre : sauvegarder, vérifier que personne n'héberge, ne jamais perdre de données.
 - Ordre quand plusieurs morceaux changent : Worker, puis appli. Le Worker se déploie
   donc avant de fusionner une PR qui change aussi l'appli.
+- Aucun essai ni mesure sur le PC de quelqu'un qui joue ou héberge : ça fait saccader sa partie.
+- Après une publication, relire la version vraiment en ligne avant de dire que c'est publié.
 - Essayer sans toucher au vrai monde : serveur `test`, dans une copie de l'appli. La création se
   teste contre un banc (sinon elle prend un vrai emplacement et écrit le DNS).
 
@@ -111,6 +115,9 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
   régression plausible que les bancs existants ne verraient pas ; « Tests gardés : aucun » est une
   réponse normale. Étendre un banc existant plutôt que créer un fichier. Pas de test qui recopie
   une constante.
+- Une fonction s'essaie avec une vraie réponse du service ou un vrai client du jeu, jamais seulement
+  avec des données écrites à la main ou des bots en local ; si elle échoue ou ne fait rien, elle le dit
+  dans le journal. Ce qui n'a pas pu être essayé en vrai se dit dans la PR.
 - Avant de dire fini, repasser les surfaces que le changement peut toucher et dire lesquelles
   s'appliquaient : ordinateur et téléphone (site), fenêtre large et étroite (appli) ; la page seule
   et dans l'appli (`?appli`) ; Minecraft et Palworld ; admin ou joueur ; serveur libre, qui démarre,
@@ -120,9 +127,11 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
   seulement la branche de base, l'objectif en une phrase et la profondeur, jamais son propre
   raisonnement. « Aucun bug » est une réponse normale ; vérifier chaque bug rapporté avant de le
   corriger.
-- Une même correction demandée deux fois devient une vérification (banc, script de
-  `app/src/tests/`) plutôt qu'une ligne de consigne ; une ligne seulement si rien ne peut la vérifier.
-  Une règle que l'ancien code viole garde une liste d'exceptions qui rétrécit, elle n'est pas coupée.
+- Un problème vu chez les joueurs, ou une même correction demandée deux fois, ne se corrige pas
+  seulement : d'abord une vérification rapide qui échoue sur l'ancien code (banc, script de
+  `app/src/tests/`), sinon une conception qui rend l'erreur impossible, sinon une ligne de consigne.
+  Chercher aussi le même défaut ailleurs. Une règle que l'ancien code viole garde une liste
+  d'exceptions qui rétrécit, elle n'est pas coupée.
 - Commits et PR sans mention de Claude (choix de nouss) : ni « Co-Authored-By », ni lien de session,
   ni « Generated with », ni « Requested by ».
 - Consignes : n'écrire que ce que le code ne dit pas (pièges, décisions, commandes, interdits) ;

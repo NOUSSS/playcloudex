@@ -1,10 +1,12 @@
 // Banc de l'interface de l'appli (app/ui/index.html) dans Chromium, avec l'hôte factice
 // (app/src/navigateur) : aucun réseau hors de cette machine, rien n'est lancé. La page du site
-// que l'appli affiche à la place de son écran est une fausse page d'une ligne, fabriquée ici.
+// que l'appli affiche à la place de son écran est une fausse page d'une ligne, fabriquée ici (sauf
+// un cas, qui charge la vraie, servie par faux-site.mjs).
 // Prérequis : Playwright et son Chromium (pas dans le dépôt). Usage : node banc-interface.mjs <dépôt> [captures]
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
+import { fauxSite } from "./faux-site.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright");
 
 const depot = process.argv[2], captures = process.argv[3] || null;   // dossier de captures, facultatif
@@ -21,7 +23,7 @@ const verifier = (nom, bon, detail) => {
 // Une page sur l'interface : tout ce qui n'est pas cette machine est coupé (polices, images du site),
 // sauf la page du serveur dans l'iframe, jouée ici par un faux site : « absent » (le serveur n'est pas
 // sur le site, l'écran de l'appli revient), « pret » (la page prend la place) ou « muet » (requête
-// coupée, la page ne s'annonce jamais). `horloge` : celle de Playwright, installée avant le chargement.
+// coupée, la page ne s'annonce jamais), ou une fonction qui répond elle-même. `horloge` : celle de Playwright, installée avant le chargement.
 const ORIGINE_SITE = "https://cloudex.exemple.fr";
 async function ouvrir(requete, largeur = 1000, hauteur = 820, site = "absent", horloge = false) {
   const page = await navigateur.newPage({ viewport: { width: largeur, height: hauteur } });
@@ -29,6 +31,7 @@ async function ouvrir(requete, largeur = 1000, hauteur = 820, site = "absent", h
   await page.route("**/*", (r) => {
     const demande = r.request(), adresse = new URL(demande.url());
     if (adresse.hostname === "localhost") return r.continue();
+    if (typeof site === "function" && adresse.origin === ORIGINE_SITE) return site(r, adresse);
     if (site === "muet" || adresse.origin !== ORIGINE_SITE || demande.resourceType() !== "document") return r.abort();
     page.pagesDuSite.push(demande.url());
     return r.fulfill({ status: 200, contentType: "text/html; charset=utf-8",
@@ -699,6 +702,42 @@ try {
     e = await ecran(page);
     verifier("page du site : Sons of the Forest n'en a pas, l'écran de l'appli reste", e.integre === null && e.appli === "visible" && e.adresse === null, JSON.stringify(e));
     await page.close();
+  }
+  // ---- La vraie page du site dans l'appli : « Gérer » reste à sa place, la tuile dit l'état de ce PC ----
+  {
+    const site = fauxSite(depot).serveur;
+    await new Promise((pret) => site.listen(0, "127.0.0.1", pret));
+    const page = await ouvrir("?s=test&e=enligne", 1280, 820, async (r, adresse) => {
+      const rep = await fetch("http://127.0.0.1:" + site.address().port + adresse.pathname + adresse.search);
+      const html = /html/.test(rep.headers.get("content-type"));
+      // Dans l'appli, l'interface vient de https://appli.survie ; ici, de cette machine.
+      const corps = html ? (await rep.text()).replace('"https://appli.survie"', '"http://localhost:' + port + '"') : Buffer.from(await rep.arrayBuffer());
+      return r.fulfill({ status: rep.status, contentType: rep.headers.get("content-type"), body: corps });
+    });
+    await page.evaluate(() => { window.chrome.webview.addEventListener("message", (e) => { if (e.data.type === "etat" && !window.modele) window.modele = e.data; }); window.hoteFactice.envoyerEtat(); });
+    const cadre = page.frameLocator("#cadreSite"), envoi = { texte: "Envoi du monde", fait: 70e6, total: 120e6 };
+    await cadre.locator(".ap-gerer").waitFor({ timeout: 10000 });
+    // Posé après celui de la page : quand il note le pseudo (le nom du cas), l'état est déjà dessiné.
+    const dansSite = page.frames().find((f) => f.url().startsWith(ORIGINE_SITE + "/test"));
+    await dansSite.evaluate(() => window.addEventListener("message", (e) => { if (e.data && e.data.cloudex === "etat") window.casDessine = e.data.pseudo; }));
+    const cas = [["libre", { mode: "libre", etat: "arrete" }, null], ["prépare", { etat: "synchro", progression: { ...envoi, texte: "Récupération du monde" } }, "Démarre"], ["démarre", { etat: "demarrage" }, "Démarre"],
+      ["en ligne", {}, "En ligne"], ["envoi en jeu", { progression: envoi }, "En ligne"], ["adresse bloquée", { souciAdresse: { code: "box", probleme: "p", raison: "r", solution: "s" } }, "Bloqué"],
+      ["s'arrête", { etat: "arret" }, "S’arrête"], ["envoie", { etat: "envoi", progression: envoi }, "S’arrête"], ["autre hôte", { mode: "autre", etat: "arrete", hebergeur: { pseudo: "Tom", etat: "enligne" } }, null]];
+    for (const largeur of [1280, 760]) {
+      await page.setViewportSize({ width: largeur, height: 820 });
+      const places = {}, mots = [];
+      for (const [nom, plus, mot] of cas) {
+        await page.evaluate((m) => window.hoteFactice.poster({ ...window.modele, ...m }), { ...plus, pseudo: nom + largeur });
+        await dansSite.waitForFunction((x) => window.casDessine === x, nom + largeur, { timeout: 10000 });
+        const v = await dansSite.evaluate(() => { const b = document.querySelector(".ap-gerer").getBoundingClientRect(); return { place: [b.x, b.y, b.width].map(Math.round).join(), dedans: b.right <= innerWidth, mot: document.getElementById("etat").textContent }; });
+        (places[v.place + (v.dedans ? "" : " hors de la fenêtre")] ||= []).push(nom);
+        if (mot && v.mot !== mot) mots.push(nom + " : " + v.mot);
+      }
+      verifier("page du site dans l'appli, " + largeur + " px : « Gérer » ne bouge dans aucun état", Object.keys(places).length === 1 && !/hors/.test(Object.keys(places)[0]), JSON.stringify(places));
+      verifier("page du site dans l'appli, " + largeur + " px : la tuile dit le bon état", !mots.length, mots.join(", "));
+    }
+    await page.close();
+    site.close();
   }
   // ---- Mon compte > Stockage : des versions ne partent qu'après confirmation ----
   {
