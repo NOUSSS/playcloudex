@@ -214,7 +214,7 @@ final class Volcan extends Acte {
         });
         decor(c -> {
             Bati b = r.sur(c);
-            sol(c, r, PLAT, 4, 3, 50, 0, true);
+            sol(c, r, PLAT, 4, 3, 50, 0, true); sol(c, r, PLAT, 2, -2, 2, 0, false);
             for (int v = 3; v <= 50; v++) { int l = 3 - Math.abs(Math.floorMod(v, 16) - 8) / 3; for (int e = -2; e > -2 - Math.max(1, l); e--) b.boite(-3, e, v, 3, e, v, SOMBRE); }
             for (int[] q : STELES) b.boite(q[0], 1, q[1], q[0] + 1, 3, q[1], OBSIDIENNE).boite(q[0], 4, q[1], q[0] + 1, 4, q[1], OR).boite(q[0], 0, q[1] - 2, q[0] + 1, 0, q[1] - 1, OR);
             for (int v = 8; v < 44; v += 12) for (int q = -1; q <= 1; q += 2) for (int e = 0; e < 9; e++) b.bloc(q * (6 + e / 3), e, v, e > 6 ? QUARTZ : OBSIDIENNE);
