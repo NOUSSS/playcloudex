@@ -100,7 +100,7 @@ final class Cartes {
 
     static void deathrun(String id, String nom, Piste p, java.util.function.BiConsumer<Chantier, Piste> construire) {
         Carte k = carte(id, nom, Type.DEATHRUN, c -> construire.accept(c, p));
-        k.piste = p; k.zoneX = k.zoneZ = 62; k.borneX = k.borneZ = 90; k.yMort = 40; k.yMax = 130; k.vue = 50; k.grande = true;
+        k.piste = p; k.exemplaires = 1; k.zoneX = k.zoneZ = 90; k.borneZ = 94; k.borneX = Acte.ECART + 94; k.yMort = 40; k.yMax = 130; k.vue = 50; k.grande = true;
     }
 
     // À plus de deux camps sur un pont : répartis d'un bout à l'autre, tournés vers le milieu.

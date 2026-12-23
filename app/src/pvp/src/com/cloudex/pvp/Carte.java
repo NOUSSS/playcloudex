@@ -32,6 +32,7 @@ final class Carte {
     double vue = 12;                                   // hauteur des spectateurs au-dessus du sol
     int yMort = Chantier.SOL - 6, yMax = Chantier.SOL + 12, yMin = Chantier.SOL - 6;
     int zoneX = 40, zoneZ = 60;                        // demi-taille de ce qui peut changer (remis à neuf)
+    int exemplaires = 2;                               // autant de parties à la fois
     int borneX = 60, borneZ = 75;                      // demi-taille de tout ce qui est construit
     Dedans dedans = (x, z) -> true;                    // où l'on peut poser, et où une perle peut mener
     // Ce que les joueurs peuvent casser de la carte, parmi les matières du mode (Mode.cassables) : le reste est du décor.

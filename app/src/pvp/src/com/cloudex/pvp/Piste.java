@@ -66,8 +66,10 @@ final class Piste {
     final List<Piege> pieges = new ArrayList<>();
     final List<long[]> dalles = new ArrayList<>();        // qui cèdent sous les pas
     final Map<Long, Integer> dalle = new HashMap<>();     // la dalle de chaque bloc
+    final Map<Integer, B> teinte = new HashMap<>();       // les dalles qui ne sont pas du bloc commun
     final java.util.Set<Long> mines = new java.util.HashSet<>();   // les plaques à ne pas toucher
     final List<Long> porte = new ArrayList<>();           // la vitre du départ
+    final List<java.util.function.Consumer<Chantier>> decors = new ArrayList<>();   // des actes (Acte.java)
 
     // chemin : points { u, h, v } dans le repère de l'étape. large : écart permis autour ; bas, haut : au-dessous et au-dessus.
     Piste etape(Bati r, int large, int bas, int haut, int[]... chemin) {
@@ -94,6 +96,11 @@ final class Piste {
         return this;
     }
 
+    Piste dalle(Bati r, int u0, int h, int v0, int u1, int v1, B b) { teinte.put(dalles.size(), b); return dalle(r, u0, h, v0, u1, v1); }
+
+    // Le portail mène-t-il ailleurs ? Alors il y transporte.
+    boolean loin(int etape) { Bati a = arches.get(etape).r, b = etapes.get(etape + 1).r; return Math.abs(a.x - b.x) + Math.abs(a.z - b.z) > 30; }
+
     Piste mine(Bati r, int u, int h, int v) { mines.add(Piege.cle(r.wx(u, v), r.y + h, r.wz(u, v))); return this; }
 
     Piste porte(Bati r, int demi, int haut, int v) { for (int u = -demi; u <= demi; u++) for (int h = 1; h <= haut; h++) porte.add(Piege.cle(r.wx(u, v), r.y + h, r.wz(u, v))); return this; }
@@ -107,13 +114,14 @@ final class Piste {
 
     // Les voiles des portails, la vitre du départ, les dalles qui cèdent et les mines : à poser après le décor.
     void construire(Chantier c, B dalle, Material plaque) {
+        for (java.util.function.Consumer<Chantier> d : decors) d.accept(c);
         for (int i = 0; i < arches.size(); i++) {
             Arche a = arches.get(i);
             boolean fin = i == arches.size() - 1;
             for (int u = -a.demi; u <= a.demi; u++) for (int h = 1; h <= a.haut; h++) a.r.sur(c).bloc(u, h, 0, fin ? Chantier.AIR : de(Material.PORTAL, a.r.ux != 0 ? 1 : 2));
         }
         for (long k : porte) c.bloc(Piege.x(k), Piege.y(k), Piege.z(k), Material.STAINED_GLASS, 3);
-        for (int n = 0; n < dalles.size(); n++) for (long k : dalles.get(n)) c.bloc(Piege.x(k), Piege.y(k), Piege.z(k), dalle);
+        for (int n = 0; n < dalles.size(); n++) for (long k : dalles.get(n)) c.bloc(Piege.x(k), Piege.y(k), Piege.z(k), teinte.getOrDefault(n, dalle));
         for (long k : mines) c.bloc(Piege.x(k), Piege.y(k), Piege.z(k), plaque);
     }
 }

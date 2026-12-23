@@ -40,7 +40,7 @@ import org.bukkit.util.Vector;
 // Le serveur PVP de Cloudex : combats à la façon de Minemen (1v1, équipes, chacun pour soi, combat libre)
 // sur un vrai combat 1.8. Chaque partie du jeu a son fichier ; ici, le démarrage et ce qu'elles partagent.
 public final class Pvp extends JavaPlugin implements Listener {
-    static final int COPIES = 2, ECART = 320, DEBUT = 640;
+    static final int ECART = 320, DEBUT = 640;
 
     int tic;
     final Random hasard = new Random();
@@ -136,7 +136,7 @@ public final class Pvp extends JavaPlugin implements Listener {
     // abîmée par un arrêt en plein combat, et presque rien à envoyer au cloud.
     void terrains() {
         long t0 = System.currentTimeMillis();
-        for (int i = 0; i < Cartes.TOUTES.size(); i++) for (int k = 0; k < COPIES; k++) terrains.add(new Terrain(Cartes.TOUTES.get(i), monde, DEBUT + k * ECART, i * ECART));
+        for (int i = 0; i < Cartes.TOUTES.size(); i++) for (int k = 0; k < Cartes.TOUTES.get(i).exemplaires; k++) terrains.add(new Terrain(Cartes.TOUTES.get(i), monde, DEBUT + k * ECART, i * ECART));
         Monde.Pinceau p = new Monde.Pinceau(monde);
         garder(0, 0, Lobby.RAYON, Lobby.RAYON);
         Lobby.construire(new Chantier(p, 0, 0, 7));
@@ -175,7 +175,7 @@ public final class Pvp extends JavaPlugin implements Listener {
 
     @EventHandler public void decharger(ChunkUnloadEvent e) { Chunk c = e.getChunk(); if (gardes.contains(((long) c.getX() << 32) ^ (c.getZ() & 0xffffffffL))) e.setCancelled(true); }
 
-    Terrain terrain(Location l) { for (Terrain t : terrains) if (Math.abs(t.x(l)) <= ECART / 2 && Math.abs(t.z(l)) <= ECART / 2) return t; return null; }
+    Terrain terrain(Location l) { for (Terrain t : terrains) if (Math.abs(t.x(l)) <= Math.max(ECART / 2, t.carte.borneX) && Math.abs(t.z(l)) <= ECART / 2) return t; return null; }
 
     Combat surTerrain(Terrain t) { for (Combat c : enCours) if (c.terrain == t) return c; return null; }
 

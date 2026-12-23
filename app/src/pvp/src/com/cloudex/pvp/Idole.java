@@ -133,6 +133,8 @@ final class Idole {
                 if (k % 3 == 0) i.son(u + 1, grand(v) + 1, v, Sound.DIG_STONE, .8f, .5f);
             });
         }
+        new Marais(p, -Acte.ECART);
+        new Volcan(p, Acte.ECART);
         return p;
     }
 

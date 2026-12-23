@@ -92,6 +92,9 @@ final class Deathrun extends Jeu {
         for (Player j : c.presents()) Texte.son(j, Sound.GLASS, 1, .8f);
     }
 
+    // Le terrain ne remet à neuf que l'île du départ (Carte.zoneX) : les autres se rangent ici.
+    @Override void fermer() { for (Map.Entry<Long, B> e : dessous.entrySet()) poser(e.getKey(), e.getValue()); }
+
     @Override Location depart(Combat.Combattant m) {
         int e = de(m).etape;
         if (e > 0) return p.lieu(c.terrain.monde, c.terrain.ox, c.terrain.oz, e, 0, 0);
@@ -207,8 +210,10 @@ final class Deathrun extends Jeu {
     }
 
     private void etape(Combat.Combattant m, Coureur k, Player j) {
+        boolean loin = p.loin(k.etape);
         k.etape++;
         k.avance = 0;
+        if (loin) { Location l = depart(m); j.teleport(l); Texte.son(j, Sound.PORTAL_TRAVEL, .3f, 1.6f); }
         j.setLevel(k.etape);
         Texte.son(j, Sound.ORB_PICKUP, 1, 1.2f);
         Texte.titre(j, "", "§aÉtape " + (k.etape + 1) + " §7sur " + p.etapes.size() + " §8· §f" + Parkour.temps(temps()), 0, 25, 10);

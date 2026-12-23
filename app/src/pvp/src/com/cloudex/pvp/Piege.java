@@ -349,4 +349,102 @@ final class Piege {
         if (t >= 26) i.mort(u - 1, v - 1, u + 1, v + 1, sol + 1, sol + 9, .1);
         if (t == 26) { double x = i.r.wx(u, v) + .5, y = i.r.y + sol + 1, z = i.r.wz(u, v) + .5; i.effets.add((w, ox, oz) -> w.strikeLightningEffect(new Location(w, ox + x, y, oz + z))); }
     }
+
+    // Une bête sort de l'eau à gauche, en u0 : deux yeux, puis la gueule claque jusqu'en u1, sur trois de large.
+    static void gueule(Image i, int u0, int u1, int sol, int v, int t, B peau, B oeil) {
+        if (t < 16) { if (t % 8 < 6) i.bloc(u0, sol, v - 1, oeil).bloc(u0, sol, v + 1, oeil).bloc(u0, sol, v, peau); if (t % 4 == 0) i.particules(u0, sol + 1, v, org.bukkit.Effect.SPLASH, 8, .8, 0); if (t == 0) i.son(u0, sol, v, Sound.WATER, .8f, .7f); return; }
+        if (t >= 44) return;
+        int sens = u1 > u0 ? 1 : -1, l = Math.abs(u1 - u0), n = t < 20 ? l * (t - 15) / 4 : t < 30 ? l : Math.max(0, l - l * (t - 30) / 14);
+        boolean ouverte = t < 20;
+        for (int k = 0; k <= n; k++) for (int o = -1; o <= 1; o++) {
+            int u = u0 + sens * k;
+            i.masse(u, sol + 1, v + o, u, sol + 1, v + o, k > n - 4 && o != 0 && k % 2 == 0 ? B.de(Material.QUARTZ_BLOCK) : peau);
+            if (k > n - 5) i.masse(u, sol + (ouverte ? 3 : 2), v + o, u, sol + (ouverte ? 3 : 2), v + o, k == n - 4 && o != 0 ? oeil : peau);
+        }
+        if (t == 16) i.son(u0, sol + 1, v, Sound.HORSE_ZOMBIE_DEATH, 1, .6f);
+        if (t == 20) i.son(u1, sol + 1, v, Sound.IRONGOLEM_HIT, 1, .8f);
+    }
+
+    // Des pierres qui vont et viennent : pleines, pâles juste avant de disparaître. q : u0, v0, u1, v1, retard.
+    static void pierres(Image i, int[][] q, int h, int periode, int tient, int t, B b, B pale) {
+        for (int[] x : q) { int k = tour(t, x[4], periode); if (k < tient) i.boite(x[0], h, x[1], x[2], h, x[3], k >= tient - 18 && k / 4 % 2 == 0 ? pale : b); }
+    }
+
+    // Une trappe dans le sol : elle clignote, s'ouvre, se referme.
+    static void trappe(Image i, int u0, int v0, int u1, int v1, int h, int t, int ouvre, int dure, B alerte) {
+        if (t < ouvre - 18 || t >= ouvre + dure) return;
+        if (t >= ouvre) i.boite(u0, h, v0, u1, h, v1, VIDE); else if (t / 3 % 2 == 0) i.boite(u0, h, v0, u1, h, v1, alerte);
+        if (t == ouvre - 18) i.son((u0 + u1) / 2, h, (v0 + v1) / 2, Sound.CLICK, .7f, .8f);
+        if (t == ouvre) i.son((u0 + u1) / 2, h, (v0 + v1) / 2, Sound.DOOR_OPEN, .9f, .6f);
+    }
+
+    // Un boulet en cloche : le point de chute rougit, il tombe là, le sol brûle un instant.
+    static void tir(Image i, double u0, double h0, double v0, int u1, int v1, int sol, double haut, int t, int vol, B b) {
+        if (t >= vol + 14) return;
+        if (t < vol) {
+            for (int a = -1; a <= 1; a++) for (int o = -1; o <= 1; o++) if (Math.abs(a) + Math.abs(o) < 2 || t > vol / 2) if (t < vol / 2 || t / 3 % 2 == 0) i.bloc(u1 + a, sol, v1 + o, B.de(Material.STAINED_CLAY, 14));
+            double k = t / (double) vol;
+            int u = (int) Math.floor(u0 + (u1 - u0) * k), v = (int) Math.floor(v0 + (v1 - v0) * k), h = (int) Math.floor(h0 + (sol + 1 - h0) * k + haut * 4 * k * (1 - k));
+            if (h > sol) i.masse(u, h, v, u + 1, h + 1, v + 1, b);
+            if (t == 0) i.son((int) u0, (int) h0, (int) v0, Sound.EXPLODE, .6f, 1.5f);
+            return;
+        }
+        i.boite(u1 - 1, sol + 1, v1 - 1, u1 + 1, sol + 1, v1 + 1, B.de(Material.FIRE)).mort(u1 - 1, v1 - 1, u1 + 1, v1 + 1, sol + 1, sol + (t < vol + 4 ? 3 : 1.6), .15);
+        if (t == vol) i.son(u1, sol + 1, v1, Sound.EXPLODE, 1, 1).particules(u1, sol + 1.5, v1, org.bukkit.Effect.EXPLOSION_LARGE, 2, .5, 0);
+    }
+
+    // Deux murs qui se referment sur le couloir.
+    static void etau(Image i, int demi, int v0, int v1, int sol, int haut, int t, B b, B bout) {
+        int n = t < 16 ? t > 8 && t / 2 % 2 == 0 ? 1 : 0 : t < 28 ? 1 + (demi * (t - 15) + 11) / 12 : t < 40 ? demi + 1 : Math.max(0, demi + 1 - (t - 40) * (demi + 1) / 20);
+        for (int k = 0; k < n; k++) for (int s = -1; s <= 1; s += 2) { int u = s * (demi - k); if (k == demi && s > 0) continue; i.masse(u, sol + 1, v0, u, sol + haut, v1, k == n - 1 ? bout : b); }
+        if (t == 8) i.son(0, sol + 1, (v0 + v1) / 2, Sound.PISTON_RETRACT, 1, .5f);
+        if (t == 27) i.son(0, sol + 1, (v0 + v1) / 2, Sound.ANVIL_LAND, .7f, .5f);
+    }
+
+    // Des pales qui tournent en travers du chemin autour d'un moyeu en (u, pivot).
+    static void helice(Image i, int u, int v, int pivot, double r, double angle, int pales, B b, B bout) {
+        java.util.Set<Long> cases = new java.util.HashSet<>();
+        for (int k = 0; k < pales; k++) for (double d = 0; d <= r; d += .4) for (double q = -.4; q <= .4; q += .8) {
+            double a = angle + k * 2 * Math.PI / pales;
+            int h = pivot - (int) Math.round(Math.cos(a) * d - Math.sin(a) * q);
+            if (h > 0) cases.add(cle(u + (int) Math.round(Math.sin(a) * d + Math.cos(a) * q), h, 0));
+        }
+        for (long k : cases) i.masse(x(k), y(k), v, x(k), y(k), v, Math.hypot(x(k) - u, y(k) - pivot) > r - 1.3 ? bout : b);
+    }
+
+    // Une porte pleine, qu'elle soit fermée ou non : on s'y appuie sans mal, on meurt pris dedans.
+    static void battant(Image i, int u0, int u1, int v, int sol, int haut, B b) { i.boite(u0, sol + 1, v, u1, sol + haut, v, b).mort(u0, v, u1, v, sol + 1.1, sol + haut, .2); }
+
+    // Une flambée qui balaie le couloir ; « ep » : son épaisseur, en avant de v.
+    static void flambee(Image i, int demi, int v, int ep, int sol, int haut) {
+        i.boite(-demi, sol + 1, v, demi, sol + haut, v + ep - 1, B.de(Material.FIRE)).mort(-demi, v, demi, v + ep - 1, sol + 1, sol + haut + .8, .15);
+        i.particules(0, sol + 1.6, v, org.bukkit.Effect.FLAME, 8, demi / 2.0, .03);
+    }
+
+    // Un rideau tombe du plafond, coule, puis se tarit.
+    static void rideau(Image i, int u0, int u1, int v0, int v1, int sol, int haut, int t, int dure, B b) {
+        if (t < 14) { i.boite(u0, haut, v0, u1, haut, v1, b); if (t % 4 == 0) i.particules((u0 + u1) / 2.0, haut - .5, (v0 + v1) / 2.0, org.bukkit.Effect.LAVADRIP, 6, (u1 - u0) / 3.0, 0); if (t == 0) i.son((u0 + u1) / 2, haut, v0, Sound.LAVA_POP, 1, .7f); return; }
+        if (t >= 18 + dure) return;
+        int bas = Math.max(sol + 1, haut - (haut - sol) * (t - 13) / 4), h = t < 14 + dure ? haut : haut - (haut - sol) * (t - 13 - dure) / 4;
+        if (h < bas) return;
+        i.boite(u0, bas, v0, u1, h, v1, b).mort(u0, v0, u1, v1, bas, h + .9, .12);
+        if (t == 18) i.son((u0 + u1) / 2, sol + 1, v0, Sound.FIZZ, .8f, .6f);
+    }
+
+    // Un mur plein qui avance, percé d'un seul trou de deux de large, trois de haut, à partir de (u, h).
+    static void pan(Image i, int demi, int v, int sol, int haut, int u, int h, B b, B cadre) {
+        for (int a = -demi; a <= demi; a++) for (int e = 1; e <= haut; e++) {
+            if (a >= u && a <= u + 1 && e >= h && e < h + 3) continue;
+            i.masse(a, sol + e, v, a, sol + e, v, a >= u - 1 && a <= u + 2 && e >= h - 1 && e <= h + 3 ? cadre : b);
+        }
+    }
+
+    // Un convoi qui traverse : de la tête à « tete - longueur », ce qui dépasse de u0 à u1 est caché dans les tunnels.
+    static void convoi(Image i, int u0, int u1, int sol, int v0, int v1, int tete, int longueur, int sens, B caisse, B toit, B nez) {
+        for (int k = 0; k < longueur; k++) {
+            int u = sens > 0 ? tete - k : -(tete - k);
+            if (u < u0 || u > u1 || k % 7 == 6) continue;
+            i.masse(u, sol + 1, v0, u, sol + 2, v1, k == 0 ? nez : caisse).masse(u, sol + 3, v0, u, sol + 3, v1, toit);
+        }
+    }
 }

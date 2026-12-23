@@ -153,6 +153,7 @@ final class Cimes {
                 }
             });
         }
+        new Mines(p, -Acte.ECART);
         return p;
     }
 
