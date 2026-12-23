@@ -85,13 +85,13 @@ final class Combat {
     // equipes : les joueurs de chaque camp. Chacun pour soi : le mode le dit pour une partie à plusieurs,
     // sinon c'est quand il y a plus de deux camps.
     Combat(Pvp pvp, Mode mode, Terrain terrain, List<List<Player>> camps, boolean classe, int points, boolean libre) {
-        this.pvp = pvp; this.mode = mode; this.terrain = terrain; this.classe = classe && !mode.partie(); this.libre = libre; this.points = points > 0 ? points : mode.points;
+        this.pvp = pvp; this.mode = mode; this.terrain = terrain; this.classe = classe && !mode.partie(); this.libre = libre; this.points = points > 0 && mode.roles == null ? points : mode.points;
         chacun = libre || (mode.partie() ? mode.parEquipe == 1 : camps.size() > 2);
         terrain.prendre();
         int n = 0;
         for (List<Player> c : camps) {
             int k = mode.teinte(n) % COULEURS.length;
-            Equipe e = new Equipe(n, chacun ? c.get(0).getName() : NOMS[k], COULEURS[k], TEINTURES[k]);
+            Equipe e = new Equipe(n, chacun ? c.get(0).getName() : mode.camps != null ? mode.camps[n] : NOMS[k], COULEURS[k], TEINTURES[k]);
             for (Player j : c) { Combattant m = new Combattant(j.getUniqueId(), j.getName(), e); e.membres.add(m); combattants.put(j.getUniqueId(), m); }
             equipes.add(e);
             n++;

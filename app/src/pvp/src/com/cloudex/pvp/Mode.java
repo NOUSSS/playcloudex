@@ -42,6 +42,9 @@ final class Mode {
     boolean secret;                 // rôles cachés : pas de pseudo sur les têtes, les morts ne parlent qu'entre eux
     boolean sansBleu;               // pas de joueur bleu : ses blocs se confondraient avec l'eau
     int limite = 15;                // minutes avant l'égalité
+    // Deux camps qui n'ont pas le même rôle : leurs noms, et comment les tirer au sort avec tous les joueurs.
+    String[] camps;
+    java.util.function.BiFunction<List<List<org.bukkit.entity.Player>>, java.util.Random, List<List<org.bukkit.entity.Player>>> roles;
     java.util.function.Function<Combat, Jeu> jeu = Jeu::new;
     final List<PotionEffect> effets = new ArrayList<>();
     final java.util.EnumSet<Material> cassables = java.util.EnumSet.noneOf(Material.class);
@@ -196,6 +199,9 @@ final class Mode {
         fragile.max = 12; fragile.jeu = Etages::new; fragile.frapper = false; fragile.degats = false; fragile.chute = false; fragile.figer = true; fragile.remettre = true; fragile.clair = true;
         Mode ciel = ajouter(new Mode("skywars", "Skywars", Carte.Type.SKYWARS, But.ELIMINATION, o(Material.CHEST), "Pille les coffres, reste le dernier", d -> vide()));
         ciel.max = 8; ciel.limite = 40; ciel.jeter = true; ciel.jeu = Skywars::new; ciel.construire = true; ciel.faim = true; ciel.voirSante = true; ciel.perle = 1;
+        Mode props = ajouter(new Mode("prophunt", "Prop Hunt", Carte.Type.MANOIR, But.ELIMINATION, o(Material.BOOKSHELF), "Déguisé en meuble, ne te fais pas trouver", d -> vide()));
+        props.min = 3; props.max = 12; props.parEquipe = 11; props.equipes = 2; props.camps = new String[] { "Chercheurs", "Cachés" }; props.roles = PropHunt::roles; props.jeu = PropHunt::new;
+        props.chute = false; props.figer = true; props.fixe = true; props.reapparition = 60; props.heure = 18000;
         Mode murder = ajouter(new Mode("murder", "Murder", Carte.Type.MANOIR, But.ELIMINATION, o(Material.IRON_SWORD), "Un meurtrier se cache parmi vous", d -> vide()));
         murder.min = 4; murder.max = 16; murder.jeu = Murder::new; murder.secret = true; murder.fixe = true; murder.heure = 18000; murder.frapper = false; murder.chute = false; murder.figer = true;
         Mode de = ajouter(new Mode("deacoudre", "Dé à coudre", Carte.Type.BASSIN, But.VIES, o(Material.WATER_BUCKET), "Saute dans l'eau, évite les blocs", d -> { ItemStack[] k = vide(); cuir(k, d); return k; }));
