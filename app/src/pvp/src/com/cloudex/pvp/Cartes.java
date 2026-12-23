@@ -30,7 +30,7 @@ final class Cartes {
         }
         for (String[] c : new String[][] { { "albatre", "Pont d’Albâtre" }, { "canaux", "Les Canaux" }, { "marches", "Les Cent Marches" } }) {
             Carte k = carte(c[0], c[1], Type.PONT, ch -> Decors.pont(ch, c[0]));
-            k.departZ = 37; k.departY = SOL + 1 + DecorsPont.TERRASSE; k.zoneX = 20; k.zoneZ = 42; k.borneX = 80; k.borneZ = 80; k.yMort = SOL - 14; k.yMin = SOL - 8; k.yMax = SOL + 8;
+            k.departZ = 37; k.departY = SOL + 1 + DecorsPont.TERRASSE; k.zoneX = 20; k.zoneZ = 42; k.borneX = 96; k.borneZ = 80; k.yMort = SOL - 8; k.yMin = SOL - 8; k.yMax = SOL + 8;
             // Un bloc de plus que le trou, d'un côté comme de l'autre : le miroir se fait autour de 0, les blocs autour de 0,5.
             k.but = new Zone(-3, SOL - 12, -31, 3, SOL - .2, -25);
             k.dedans = (x, z) -> Math.abs(x) <= 19 && Math.abs(z) <= 40;
@@ -45,7 +45,7 @@ final class Cartes {
         }
         for (String[] c : new String[][] { { "hameau", "Le Hameau" }, { "safran", "Port Safran" } }) {
             Carte k = carte(c[0], c[1], Type.LITS, ch -> Decors.lits(ch, c[0]));
-            k.departZ = 26; k.zoneX = 26; k.zoneZ = 46; k.borneX = 88; k.borneZ = 80; k.yMort = SOL - 14; k.yMin = SOL - 8; k.yMax = SOL + 14; k.litZ = 34;
+            k.departZ = 26; k.zoneX = 26; k.zoneZ = 46; k.borneX = 96; k.borneZ = 80; k.yMort = SOL - 8; k.yMin = SOL - 8; k.yMax = SOL + 14; k.litZ = 34;
             k.dedans = (x, z) -> Math.abs(x) <= 25 && Math.abs(z) <= 45;
             // Le lit et sa protection, et l'allée de bois.
             k.fragile = (x, y, z) -> Math.abs(x) <= 2 && (y > SOL ? Math.abs(z) >= 31 && Math.abs(z) <= 36 : Math.abs(z) <= 18);
