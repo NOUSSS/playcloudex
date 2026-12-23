@@ -76,7 +76,7 @@ final class Parkour {
         m(Sorte.BAS, -46, 71, -14, 1, 1);
         m(Sorte.PIEU, -44, 71, -14, 1, 1);
         m(Sorte.POUTRE, -43, 72, -17, 1, 1);
-        m(Sorte.GELEE, -41, 69, -21, 3, 3);
+        m(Sorte.GELEE, -41, 71, -21, 3, 3);
         m(Sorte.CAISSE, -37, 72, -23, 2, 2);
         point(Sorte.BALCON, -34, 73, -27, 3, 3);
         // Le phare, en spirale : un tour et demi, trois échelles.
@@ -152,7 +152,7 @@ final class Parkour {
         }
         switch (m.s) {
             case ROC -> { Port.rocher(c, m.x, m.y, m.z, m.l, m.p, Lobby.MER_Y - 3); c.boite(m.x, m.y, m.z, m.x + m.l - 1, m.y, m.z + m.p - 1, dessus); }
-            case PIEU, POTEAU, BAS -> { if (m.x > PHARE_X - 8 && m.z < -15) potence(c, m); else for (int y = m.y - (m.s == Sorte.POTEAU ? 1 : 0); y >= Lobby.MER_Y - 3; y--) if (y == m.y || y < Lobby.MER_Y + 1 || c.vide(m.x, y, m.z)) c.bloc(m.x, y, m.z, Port.NOIR_BOIS); if (m.s != Sorte.POTEAU) c.bloc(m.x, m.y, m.z, dessus); else if (c.vide(m.x, m.y - 1, m.z) || m.x <= PHARE_X - 8 || m.z >= -15) c.bloc(m.x, m.y - 1, m.z, dessus); }
+            case PIEU, POTEAU, BAS -> { if (m.x > PHARE_X - 8 && m.z < -15) potence(c, m); else for (int y = m.y - (m.s == Sorte.POTEAU ? 1 : 0); y >= Lobby.MER_Y - 3; y--) if (y == m.y || y < Lobby.MER_Y + 1 || c.vide(m.x, y, m.z)) c.bloc(m.x, y, m.z, Port.NOIR_BOIS); if (m.s != Sorte.POTEAU) c.bloc(m.x, m.y, m.z, dessus); else c.bloc(m.x, m.y - 1, m.z, dessus); }
             case BALCON -> potence(c, m);
             case ECHELLE -> {
                 for (int y = m.y; y > m.y - 5; y--) { c.bloc(m.x, y, m.z, Port.NOIR_BOIS); c.bloc(m.x + m.dx, y, m.z + m.dz, Port.echelle(m.dx, m.dz)); }
@@ -177,6 +177,7 @@ final class Parkour {
     static final class Course {
         int point, rang;       // dernier point de passage, marche la plus loin où l'on s'est posé
         long debut;
+        int gelee;             // tics passés posé sur la gelée
     }
 
     final Pvp pvp;
@@ -234,7 +235,9 @@ final class Parkour {
             boolean eau = ici == Material.STATIONARY_WATER || ici == Material.WATER, sol = c.point == 0 && j.isOnGround() && l.getY() < depart.haut() + .9 && MARCHES.stream().noneMatch(m -> dessus(m, l, .65));
             // Descendu du ponton sans avoir sauté : il s'en va, on lui rend ses objets.
             if (sol && c.rang == 0) { oublier(j.getUniqueId()); pvp.accueil.barre(j); continue; }
-            if (eau || sol || l.getY() < chute(c.point)) { revenir(j); continue; }
+            // Le rebond manqué, on ne peut plus repartir de la gelée : retour au point.
+            c.gelee = j.isOnGround() && MARCHES.stream().anyMatch(m -> m.s == Sorte.GELEE && dessus(m, l)) ? c.gelee + 1 : 0;
+            if (eau || sol || c.gelee > 15 || l.getY() < chute(c.point)) { revenir(j); continue; }
             if (pvp.tic % 2 == 0) {
                 long r = pvp.fiche(j).parkour;
                 Texte.barre(j, "§f" + temps(maintenant() - c.debut) + " §8· §7point §f" + c.point + "§7/" + (POINTS.size() - 2) + (r > 0 ? " §8· §7record §f" + temps(r) : ""));
@@ -272,6 +275,7 @@ final class Parkour {
     void revenir(Player j) {
         Course c = de(j);
         if (c == null) return;
+        c.gelee = 0;
         j.setFallDistance(0);
         j.setVelocity(new org.bukkit.util.Vector());
         j.teleport(lieu(c.point));
