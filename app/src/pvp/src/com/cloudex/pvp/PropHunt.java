@@ -144,7 +144,6 @@ final class PropHunt extends Jeu {
     }
 
     @Override void equiper(Combat.Combattant m, Player j) {
-        j.setPlayerTime(18000, false);
         if (!cache(m)) {
             if (!chasse()) { j.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, Integer.MAX_VALUE, 0, true, false), true); return; }
             armer(m, j);
@@ -374,10 +373,18 @@ final class PropHunt extends Jeu {
     private static void passer(Combat.Combattant m, Combat.Equipe e) { m.equipe.membres.remove(m); m.equipe = e; e.membres.add(m); }
 
     // Parti en se cachant : il n'a pas tenu jusqu'au bout.
-    @Override void partir(Combat.Combattant m, Player j) {
+    @Override boolean partir(Combat.Combattant m, Player j) {
         Deguisement d = deguisements.remove(m.id);
         if (d != null) d.retirer(c.presents());
         if (cache(m) && c.etat == Combat.Etat.COURS) trouves.add(m);
+        return false;
+    }
+
+    @Override String fin() { return c.gagnante == null ? null : c.gagnante == chercheurs ? "§cTout le monde a été trouvé" : "§f" + restants() + " §9joueur" + (restants() > 1 ? "s n'ont" : " n'a") + " pas été trouvé" + Texte.s(restants()); }
+
+    @Override String bilan(Combat.Combattant m) {
+        if (trouves.contains(m)) return "  §7Trouvé au bout de §f" + Texte.temps(Math.max(0, m.tenu));
+        return cache(m) ? "  §7Personne ne t'a trouvé" : "  §7Joueurs trouvés §f" + m.tues;
     }
 
     // Ceux qu'on a trouvés n'ont pas gagné, même si les chercheurs l'emportent : ils ont leur propre camp au bilan.

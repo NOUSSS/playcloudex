@@ -177,7 +177,7 @@ final class Combat {
         j.updateInventory();
     }
 
-    void eclairer(Player j) { if (mode.clair) j.addPotionEffect(new PotionEffect(PotionEffectType.NIGHT_VISION, Integer.MAX_VALUE, 0, true, false), true); }
+    void eclairer(Player j) { if (mode.heure >= 0) j.setPlayerTime(mode.heure, false); if (mode.clair) j.addPotionEffect(new PotionEffect(PotionEffectType.NIGHT_VISION, Integer.MAX_VALUE, 0, true, false), true); }
 
     // Immobile pendant le décompte, sans à-coups, côté joueur : il plane au ras du sol, à vitesse nulle. Courir en
     // sautant pousserait même sans vitesse, et le jeu ne saute que d'un sol : en vol, rien ne bouge. (Vider sa
@@ -278,7 +278,7 @@ final class Combat {
         boolean definitif = !jeu.revient(m);
         String propre = jeu.annonce(m, t);
         jeu.mort(m, j, t, definitif);
-        annoncer(propre != null ? propre : m.equipe.couleur + m.nom + (t == null ? (chute ? " §7est tombé" : " §7est mort") : " §7a été " + (chute ? "poussé dans le vide" : "tué") + " par " + t.equipe.couleur + t.nom + (libre ? " §7(§c" + Texte.dixieme(t.joueur() == null ? 0 : t.joueur().getHealth() / 2) + "❤§7)" : ""))
+        if (!mode.secret) annoncer(propre != null ? propre : m.equipe.couleur + m.nom + (t == null ? (chute ? " §7est tombé" : " §7est mort") : " §7a été " + (chute ? "poussé dans le vide" : "tué") + " par " + t.equipe.couleur + t.nom + (libre ? " §7(§c" + Texte.dixieme(t.joueur() == null ? 0 : t.joueur().getHealth() / 2) + "❤§7)" : ""))
             + (mode.respawn() && definitif ? " §c§lÉLIMINÉ" : mode.but == Mode.But.VIES ? " §7(" + m.vies + " vie" + Texte.s(m.vies) + ")" : ""));
         m.dernier = null; m.serie = 0;
         if (libre) { j.setHealth(j.getMaxHealth()); placer(m, j, false); return; }
@@ -290,6 +290,7 @@ final class Combat {
         }
         garder(m, j); m.sante = 0;
         m.vivant = false; m.tenu = dureeManche();
+        if (jeu.eliminer(m, j)) return;
         ranger();
         List<Equipe> restent = equipes.stream().filter(Equipe::enVie).toList();
         // Une mort se voit : le corps tombe là où il était, avec un éclair, et le joueur devient spectateur.
@@ -376,13 +377,13 @@ final class Combat {
             if (m.vivant || m.sac == null) garder(m, j);
             figer(j, false);
             boolean gagne = m.equipe == e;
-            Texte.titre(j, e == null ? "§eÉgalité" : gagne ? "§6§lVICTOIRE" : "§c§lDÉFAITE", e == null ? "" : e.couleur + (chacun ? e.nom : e.noms()) + " §7l'emporte", 0, 50, 10);
+            Texte.titre(j, e == null ? "§eÉgalité" : gagne ? "§6§lVICTOIRE" : "§c§lDÉFAITE", jeu.fin() != null ? jeu.fin() : e == null ? "" : e.couleur + (chacun ? e.nom : e.noms()) + " §7l'emporte", 0, 50, 10);
             Texte.son(j, gagne ? Sound.LEVEL_UP : Sound.NOTE_BASS, 1, gagne ? 1 : .6f);
             if (m.vivant && e != null && !gagne) fantome(j, false);
             else if (gagne) { j.setHealth(j.getMaxHealth()); j.setFireTicks(0); j.setAllowFlight(true); }
             else if (!m.vivant) fantome(j, false);
         }
-        for (UUID u : spectateurs) { Player j = Bukkit.getPlayer(u); if (j != null && e != null) Texte.titre(j, e.couleur + (chacun ? e.nom : e.noms()), "§7remporte le combat", 0, 50, 10); }
+        for (UUID u : spectateurs) { Player j = Bukkit.getPlayer(u); if (j != null && e != null) Texte.titre(j, e.couleur + (chacun ? e.nom : e.noms()), jeu.fin() != null ? jeu.fin() : "§7remporte le combat", 0, 50, 10); }
         pvp.resultats.terminer(this);
         pvp.journal.combat(this, combattants.values().stream().anyMatch(m -> m.abandon) ? "abandon" : e == null ? "egalite" : "victoire");
     }
@@ -404,7 +405,6 @@ final class Combat {
         Combattant m = membre(j);
         if (m == null || !m.present) return;
         if (etat != Etat.FINI && m.vivant) garder(m, j);
-        jeu.partir(m, j);
         // Éliminé d'une partie à plusieurs, il peut s'en aller sans rien interrompre.
         boolean elimine = mode.partie() && points == 1 && m.tenu >= 0;
         m.present = false; m.vivant = false; m.retour = -1; m.abandon = !elimine; m.rentre = !deconnecte;
@@ -412,6 +412,7 @@ final class Combat {
         if (etat == Etat.FINI) return;
         if (!elimine) annoncer(m.equipe.couleur + m.nom + " §7a quitté " + (mode.partie() ? "la partie" : "le combat"));
         if (m.tenu < 0) m.tenu = etat == Etat.COURS ? dureeManche() : 0;
+        if (jeu.partir(m, j)) return;
         ranger();
         List<Equipe> restent = equipes.stream().filter(Equipe::presente).toList();
         if (restent.size() <= 1) { finir(restent.isEmpty() ? null : restent.get(0)); return; }

@@ -38,6 +38,8 @@ final class Mode {
     int min = 2, max, parEquipe = 1, equipes = Integer.MAX_VALUE;
     boolean clair;                  // vision nocturne pour tous, spectateurs compris : la lumière de la 1.8 n'entre pas sous un toit
     boolean frapper = true;         // faux : on ne peut pas se toucher
+    long heure = -1;                // l'heure du ciel pendant la partie (18000 : minuit) ; -1 : celle du serveur
+    boolean secret;                 // rôles cachés : pas de pseudo sur les têtes, rien à ranger dans son sac, les morts ne parlent qu'entre eux
     int limite = 15;                // minutes avant l'égalité
     // Deux camps qui n'ont pas le même rôle : leurs noms, et comment les tirer au sort avec tous les joueurs.
     String[] camps;
@@ -59,7 +61,7 @@ final class Mode {
 
     // Ces camps peuvent-ils y jouer ? Un défi ou un groupe ne passe pas par la salle d'attente.
     boolean accepte(List<? extends List<?>> camps) {
-        return !partie() || camps.size() <= equipes && camps.stream().allMatch(c -> c.size() <= parEquipe) && camps.stream().mapToInt(List::size).sum() <= max;
+        return !partie() || (!secret || camps.stream().mapToInt(List::size).sum() >= min) && camps.size() <= equipes && camps.stream().allMatch(c -> c.size() <= parEquipe) && camps.stream().mapToInt(List::size).sum() <= max;
     }
 
     boolean respawn() { return but == But.PONT || but == But.LITS || but == But.LIT_POINT || but == But.LIT_SAUT || but == But.VIES; }
@@ -199,7 +201,9 @@ final class Mode {
         ciel.max = 8; ciel.limite = 40; ciel.jeter = true; ciel.jeu = Skywars::new; ciel.construire = true; ciel.faim = true; ciel.voirSante = true; ciel.perle = 1;
         Mode props = ajouter(new Mode("prophunt", "Prop Hunt", Carte.Type.MANOIR, But.ELIMINATION, o(Material.BOOKSHELF), "Déguisé en meuble, ne te fais pas trouver", d -> vide()));
         props.min = 3; props.max = 12; props.parEquipe = 11; props.equipes = 2; props.camps = new String[] { "Chercheurs", "Cachés" }; props.roles = PropHunt::roles; props.jeu = PropHunt::new;
-        props.chute = false; props.figer = true; props.reapparition = 60;
+        props.chute = false; props.figer = true; props.reapparition = 60; props.heure = 18000;
+        Mode murder = ajouter(new Mode("murder", "Murder", Carte.Type.MANOIR, But.ELIMINATION, o(Material.IRON_SWORD), "Un meurtrier se cache parmi vous", d -> vide()));
+        murder.min = 4; murder.max = 16; murder.jeu = Murder::new; murder.secret = true; murder.heure = 18000; murder.frapper = false; murder.chute = false; murder.figer = true;
     }
 
     static ItemStack[] litsBase(DyeColor d) {
