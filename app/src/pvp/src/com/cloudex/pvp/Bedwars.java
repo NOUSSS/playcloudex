@@ -28,10 +28,12 @@ import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockFromToEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.event.player.PlayerBucketEmptyEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerPickupItemEvent;
@@ -207,7 +209,7 @@ final class Bedwars extends Jeu implements Listener {
         for (Camp k : camps) if (k.e.enVie()) { produire(k); garder(k); }
         if (pvp.tic % 20 == 0) for (Source s : sources) tomber(s);
         pondre();
-        for (var f : fourbis.entrySet()) if (f.getValue().invisible > 0) cacher(f.getKey(), f.getValue());
+        if (pvp.tic % 5 == 0) for (var f : fourbis.entrySet()) cacher(f.getKey(), f.getValue());
     }
 
     void etapes() {
@@ -337,14 +339,13 @@ final class Bedwars extends Jeu implements Listener {
 
     // ---------- invisibilité ----------
 
-    void disparaitre(Combat.Combattant m, Player j) { fourbi(m).invisible = System.currentTimeMillis(); }
-
     // La potion ne cache pas l'armure : aux adversaires, on dit qu'il n'en porte pas. Un coup reçu et c'est fini.
     void cacher(Combat.Combattant m, Fourbi f) {
         Player j = m.joueur();
         if (j == null || !m.vivant) { f.invisible = 0; return; }
-        if (m.dernierCoup > f.invisible || !j.hasPotionEffect(PotionEffectType.INVISIBILITY)) { montrer(m, j); return; }
-        if (pvp.tic % 5 == 0) equipement(m, j, false);
+        boolean bu = j.hasPotionEffect(PotionEffectType.INVISIBILITY);
+        if (f.invisible == 0) { if (!bu) return; f.invisible = System.currentTimeMillis(); }
+        if (!bu || m.dernierCoup > f.invisible) montrer(m, j); else equipement(m, j, false);
     }
 
     void montrer(Combat.Combattant m, Player j) {
@@ -452,13 +453,24 @@ final class Bedwars extends Jeu implements Listener {
         }
         if (e.getAction() != Action.RIGHT_CLICK_BLOCK && e.getAction() != Action.RIGHT_CLICK_AIR || e.getItem() == null) return false;
         Material t = e.getItem().getType();
-        if (t == Material.WATER_BUCKET && b != null && reserve(b.getRelative(e.getBlockFace()))) { e.setCancelled(true); j.updateInventory(); Texte.barre(j, "§cPas d'eau ici"); return true; }
         if (t != Material.EGG) return false;
         e.setCancelled(true);
         Regles.retirer(j);
         oeufs.add(new Oeuf(j.launchProjectile(Egg.class), j.getLocation(), m.equipe.teinture.getWoolData()));
         return true;
     }
+
+    // Ni seau vidé ni eau qui coule sur la forge et les marchands : elle emporterait le fer.
+    @EventHandler(ignoreCancelled = true)
+    public void vider(PlayerBucketEmptyEvent e) {
+        if (pvp.combat(e.getPlayer()) != c || !reserve(e.getBlockClicked().getRelative(e.getBlockFace()))) return;
+        e.setCancelled(true);
+        e.getPlayer().updateInventory();
+        Texte.barre(e.getPlayer(), "§cPas d'eau ici");
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void couler(BlockFromToEvent e) { if (c.terrain.remis(e.getToBlock().getLocation()) && e.getBlock().getWorld() == w && reserve(e.getToBlock())) e.setCancelled(true); }
 
     // Le coffre d'une équipe encore en jeu n'est qu'à elle.
     void coffre(Player j, Combat.Combattant m, Block b) {

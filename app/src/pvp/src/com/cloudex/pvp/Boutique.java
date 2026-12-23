@@ -56,7 +56,7 @@ final class Boutique {
         // Elle prend la place de la moins bonne qu'on avait.
         a.donner = (c, i) -> {
             for (Material x : EPEES) { int s = c.j.getInventory().first(x); if (s >= 0) { c.j.getInventory().setItem(s, i); return; } }
-            c.j.getInventory().addItem(i).values().forEach(r -> c.j.getWorld().dropItem(c.j.getLocation(), r));
+            donner(c.j, i);
         };
         return c -> a;
     }
@@ -77,7 +77,7 @@ final class Boutique {
             a.refus = x -> n >= crans.size() ? "Tu as la meilleure" : null;
             a.donner = (x, i) -> {
                 int s = n == 0 ? -1 : x.j.getInventory().first(crans.get(n - 1).m);
-                if (s >= 0) x.j.getInventory().setItem(s, i); else x.j.getInventory().addItem(i);
+                if (s >= 0) x.j.getInventory().setItem(s, i); else donner(x.j, i);
                 if (pioche) x.fourbi().pioche++; else x.fourbi().hache++;
             };
             return a;
@@ -112,7 +112,7 @@ final class Boutique {
         var lourde = armure("Armure en diamant", Monnaie.EMERAUDE, 6, 3);
         Article ciseaux = new Article("Cisailles", "Gardées après la mort", Monnaie.FER, 20, c -> Mode.inc(new ItemStack(Material.SHEARS)));
         ciseaux.refus = c -> c.fourbi().cisailles ? "Tu les as déjà" : null;
-        ciseaux.donner = (c, i) -> { c.fourbi().cisailles = true; c.j.getInventory().addItem(i); };
+        ciseaux.donner = (c, i) -> { c.fourbi().cisailles = true; donner(c.j, i); };
         Function<Client, Article> cisailles = c -> ciseaux;
         var pioche = outil(PIOCHES, true);
         var hache = outil(HACHES, false);
@@ -177,17 +177,20 @@ final class Boutique {
         int n = Bedwars.compte(c.j, a.monnaie);
         if (refus != null || n < a.prix) return non(c.j, refus != null ? refus : "Il te manque " + a.monnaie.compte(a.prix - n));
         ItemStack i = a.objet.apply(c);
-        if (a.donner == null && !tient(c.j, i, a)) return non(c.j, "Ton inventaire est plein");
+        if (a.donner == null && !tient(c.j, i)) return non(c.j, "Ton inventaire est plein");
         Bedwars.payer(c.j, a.monnaie, a.prix);
-        if (a.donner != null) a.donner.accept(c, i); else c.j.getInventory().addItem(i);
+        if (a.donner != null) a.donner.accept(c, i); else donner(c.j, i);
         c.j.updateInventory();
         Texte.barre(c.j, "§a" + a.nom);
         Texte.son(c.j, Sound.NOTE_PLING, .6f, 1.8f);
         return true;
     }
 
-    // Une case libre, un tas à finir, ou la monnaie qui libère la sienne.
-    static boolean tient(Player j, ItemStack i, Article a) {
+    // Ce qui ne tient pas tombe aux pieds.
+    static void donner(Player j, ItemStack i) { j.getInventory().addItem(i).values().forEach(r -> j.getWorld().dropItem(j.getLocation(), r)); }
+
+    // Une case libre ou un tas à finir.
+    static boolean tient(Player j, ItemStack i) {
         if (j.getInventory().firstEmpty() >= 0) return true;
         int place = 0;
         for (ItemStack x : j.getInventory().getContents()) if (x != null && x.isSimilar(i)) place += x.getMaxStackSize() - x.getAmount();
