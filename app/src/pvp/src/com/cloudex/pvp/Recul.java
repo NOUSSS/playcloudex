@@ -14,6 +14,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.player.PlayerVelocityEvent;
 import org.bukkit.util.Vector;
 
@@ -51,7 +52,7 @@ final class Recul implements Listener {
 
     Recul(Pvp pvp) {
         this.pvp = pvp;
-        profils.put("normal", new Profil(2, .527, .361, .327, 0, .4, .361));
+        profils.put("normal", new Profil(2, .6, .361, .327, 0, .4, .361));
         profils.put("sumo", new Profil(2, .527, .361, .327, 0, .4, .361));
         profils.put("boxe", new Profil(2, .527, .361, .327, 0, .4, .361));
         profils.put("combo", new Profil(2, .34, .3, .10, 0, .2, .32));
@@ -87,6 +88,20 @@ final class Recul implements Listener {
         else if ((e.getDamager() instanceof org.bukkit.entity.Snowball || e.getDamager() instanceof org.bukkit.entity.Egg) && ((org.bukkit.entity.Projectile) e.getDamager()).getShooter() instanceof Player p) a = p;
         else return;   // flèches, explosions : recul de la 1.8 ou celui du mode
         prevus.put(v.getUniqueId(), new Prevu(calculer(profils.get(c.mode.recul), a, v, corps), pvp.tic));
+    }
+
+    // En 1.8, chaque dégât de brûlure ou de poison protège une demi-seconde : le coup d'épée qui suit ne donne
+    // plus aucun recul. On rend au joueur la protection qu'il avait avant, sauf si un coup est passé entre-temps.
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void brulure(EntityDamageEvent e) {
+        if (e.getCause() != EntityDamageEvent.DamageCause.FIRE_TICK && e.getCause() != EntityDamageEvent.DamageCause.POISON) return;
+        if (!(e.getEntity() instanceof Player v) || !Regles.franc(v)) return;
+        int reste = Math.max(0, v.getNoDamageTicks() - 1);
+        double dernier = v.getLastDamage(), degats = e.getDamage();
+        pvp.getServer().getScheduler().runTask(pvp, () -> {
+            if (v.getLastDamage() > degats) return;
+            v.setNoDamageTicks(reste); v.setLastDamage(dernier);
+        });
     }
 
     static Vector calculer(Profil p, Entity a, Player v, boolean corps) {
