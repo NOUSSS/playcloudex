@@ -125,6 +125,7 @@ final class Horloge {
                 if (k % 4 == 0) i.son(u, faite(v) + 1, v, Sound.STEP_LADDER, 1, .5f);
             });
         }
+        new Faubourg(p, -Acte.ECART);
         return p;
     }
 
