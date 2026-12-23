@@ -143,6 +143,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         }
         // La lumière, le plus long, se calcule sur tous les cœurs : les terrains ne se touchent pas.
         pinceaux.parallelStream().forEach(Monde.Pinceau::finir);
+        pinceaux.forEach(Monde.Pinceau::fleurir);
         Lobby.finir(monde);
         getLogger().info(terrains.size() + " terrains construits en " + (System.currentTimeMillis() - t0) / 1000.0 + " s.");
     }
@@ -182,7 +183,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         j.setMaxHealth(20); j.setHealth(20); j.setFoodLevel(20); j.setSaturation(10); j.setExhaustion(0);
         j.setExp(0); j.setLevel(0); j.setFireTicks(0); j.setFallDistance(0); j.setWalkSpeed(.2f); j.setFlySpeed(.1f);
         j.setAllowFlight(false); j.setMaximumNoDamageTicks(20); j.setNoDamageTicks(0);
-        j.setVelocity(new Vector());
+        j.setVelocity(new Vector()); j.resetPlayerTime();
         EntityPlayer e = ((CraftPlayer) j).getHandle();
         e.setAbsorptionHearts(0);
         e.getDataWatcher().watch(9, (byte) 0);   // flèches plantées
@@ -191,10 +192,10 @@ public final class Pvp extends JavaPlugin implements Listener {
 
     // La 1.8 n'envoie la position d'un joueur aux autres qu'un tic sur deux. À chaque tic, l'adversaire est
     // vu là où il est : on touche ce qu'on vise.
-    void suivi(Player j) {
+    void suivi(org.bukkit.entity.Entity j) {
         for (int d : new int[] { 0, 2 }) getServer().getScheduler().runTaskLater(this, () -> {
-            if (!j.isOnline()) return;
-            EntityPlayer e = ((CraftPlayer) j).getHandle();
+            if (!j.isValid()) return;
+            var e = ((org.bukkit.craftbukkit.v1_8_R3.entity.CraftEntity) j).getHandle();
             EntityTrackerEntry t = ((WorldServer) e.world).tracker.trackedEntities.get(e.getId());
             if (t != null) t.c = 1;
         }, d);
@@ -226,7 +227,7 @@ public final class Pvp extends JavaPlugin implements Listener {
     }
 
     // Pourquoi lancer() n'a rien lancé.
-    String refus(Mode m, List<List<Player>> camps) { return m.accepte(camps) ? "§cToutes les arènes sont prises." : "§c" + m.nom + " : " + m.max + " joueurs au plus" + (m.parEquipe > 1 ? ", par équipes de " + m.parEquipe : "") + "."; }
+    String refus(Mode m, List<List<Player>> camps) { return m.accepte(camps) ? "§cToutes les arènes sont prises." : "§c" + m.nom + " : " + (m.secret ? "de " + m.min + " à " + m.max + " joueurs" : m.max + " joueurs au plus") + (m.parEquipe > 1 ? ", par équipes de " + m.parEquipe : "") + "."; }
 
     Combat combatLibre(Mode m) { for (Combat c : enCours) if (c.libre && c.mode == m && c.etat != Combat.Etat.FINI) return c; return null; }
 
@@ -313,10 +314,24 @@ public final class Pvp extends JavaPlugin implements Listener {
         if (g != null && t.startsWith("@") && t.length() > 1) {
             e.setCancelled(true);
             String m = "§d" + e.getPlayer().getName() + " §8» §f" + t.substring(1).trim();
-            Bukkit.getScheduler().runTask(this, () -> g.dire(m));
+            Bukkit.getScheduler().runTask(this, () -> { for (Player x : g.joueurs()) if (!tait(e.getPlayer(), x)) x.sendMessage("§d§lGROUPE §8» §f" + m); });
             return;
         }
         e.setFormat("§b%1$s §8» §f%2$s");
+        e.getRecipients().removeIf(x -> tait(e.getPlayer(), x));
+    }
+
+    // Rôles cachés : un mort (même revenu au lobby) ou un spectateur ne souffle rien à ceux qui jouent encore.
+    boolean tait(Player de, Player a) {
+        Combat c = combat(a);
+        return c != null && c.mode.secret && c.etat == Combat.Etat.COURS && c.actif(a) != null && c.actif(de) == null && (c.membre(de) != null || combat(de) == c);
+    }
+
+    @EventHandler
+    public void commande(org.bukkit.event.player.PlayerCommandPreprocessEvent e) {
+        if (!e.getMessage().toLowerCase().matches("/(minecraft:|bukkit:)?(tell|msg|w|me)( .*)?") || Bukkit.getOnlinePlayers().stream().noneMatch(x -> tait(e.getPlayer(), x))) return;
+        e.setCancelled(true);
+        Texte.dire(e.getPlayer(), "§cPas de message privé tant que la partie n'est pas finie.");
     }
 
     // « save-all » de la 1.8 répond autrement que ce que l'appli attend pour envoyer le monde. Rien

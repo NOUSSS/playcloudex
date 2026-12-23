@@ -143,7 +143,7 @@ final class Menus implements Listener {
     void defi(Player j, Player a) {
         if (a == null) return;
         String nom = a.getName();
-        modes(j, "§8Défier " + nom, x -> true, x -> icone(x, x.respawn() || x.but == Mode.But.COUPS ? null : "§7Clic droit : choisir les manches", "§aClic : défier"), (p, x, c) -> {
+        modes(j, "§8Défier " + nom, x -> !x.secret, x -> icone(x, x.respawn() || x.but == Mode.But.COUPS ? null : "§7Clic droit : choisir les manches", "§aClic : défier"), (p, x, c) -> {
             Player b = Bukkit.getPlayerExact(nom);
             if (b == null) { p.closeInventory(); Texte.dire(p, "§c" + nom + " n'est plus là."); return; }
             if (c.isRightClick() && !(x.respawn() || x.but == Mode.But.COUPS)) manches(p, b, x); else { p.closeInventory(); pvp.duels.proposer(p, b, x, 0); }
@@ -215,7 +215,7 @@ final class Menus implements Listener {
     void combatGroupe(Player j, boolean chacun) {
         if (!pvp.groupes.pret(j)) return;
         int n = pvp.groupes.de(j).joueurs().size();
-        modes(j, chacun ? "§8Chacun pour soi" : "§8Combat en équipes", x -> chacun ? x.seul() && (!x.partie() || n <= x.max) : !x.partie() || x.parEquipe > 1 && n <= 2 * x.parEquipe, x -> icone(x, "§aClic : lancer à " + n), (p, x, c) -> { p.closeInventory(); if (chacun) pvp.groupes.chacunPourSoi(p, x); else pvp.groupes.equipes(p, x); });
+        modes(j, chacun ? "§8Chacun pour soi" : "§8Combat en équipes", x -> chacun ? x.seul() && (!x.partie() || n <= x.max && (!x.secret || n >= x.min)) : !x.partie() || x.parEquipe > 1 && n <= 2 * x.parEquipe, x -> icone(x, "§aClic : lancer à " + n), (p, x, c) -> { p.closeInventory(); if (chacun) pvp.groupes.chacunPourSoi(p, x); else pvp.groupes.equipes(p, x); });
     }
 
     // ---------- profil ----------

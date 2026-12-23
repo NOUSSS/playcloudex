@@ -84,6 +84,8 @@ final class Cartes {
         Carte n = carte("naufrage", "Le Naufrage", Type.SKYWARS, Naufrage::construire);
         n.zoneX = n.zoneZ = 47; n.borneX = 104; n.borneZ = 94; n.yMort = SOL - 24; n.yMin = SOL - 16; n.yMax = SOL + 30; n.vue = 26;
         n.dedans = (x, z) -> Math.abs(x) <= 46.5 && Math.abs(z) <= 46.5;
+        Carte h = carte("manoir", "Le Manoir", Type.MANOIR, Manoir::construire);
+        h.zoneX = Manoir.JX + 1; h.zoneZ = Manoir.JZ + 1; h.borneX = h.borneZ = 66; h.yMort = Manoir.CAVE - 6; h.yMax = Manoir.TOIT + 12; h.vue = 9; h.grande = true;
         Carte d = carte("thermes", "Les Thermes du Large", Type.BASSIN, DecorsBassin::construire);
         d.zoneX = d.zoneZ = 6; d.borneX = 88; d.borneZ = 80; d.yMort = SOL - 8; d.yMax = DeACoudre.PLANCHE + 4; d.vue = 14;
         Carte p = carte("poudriere", "La Poudrière", Type.TAG, Poudriere::construire);

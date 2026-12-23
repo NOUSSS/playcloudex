@@ -59,9 +59,7 @@ final class Resultats {
                 if (m != null) j.sendMessage("  §7Ton ELO global §8» " + (m.equipe == g ? "§a" : "§c") + ecart(m.globalAvant, m.globalApres));
             }
             j.sendMessage("  §7" + c.mode.nom + " §8· §7" + c.terrain.carte.nom + " §8· §7" + Texte.temps(c.duree()) + (c.equipes.size() == 2 && c.points > 1 ? " §8· " + c.score() : ""));
-            if (m != null && c.mode.partie() && m.equipe.rang > 0) j.sendMessage("  §7Ta place §f" + m.equipe.rang + (m.equipe.rang == 1 ? "re" : "e") + " §7sur " + c.equipes.size() + (m.tenu >= 0 ? " §8· §7tenu §f" + Texte.temps(m.tenu) : ""));
-            String bilan = m == null ? null : c.jeu.bilan(m);
-            if (bilan != null) j.sendMessage("  §7" + bilan);
+            for (String t : m == null ? new String[0] : new String[] { c.jeu.place(m), c.jeu.bilan(m) }) if (t != null) j.sendMessage("  §7" + t);
             if (!c.spectateurs.isEmpty() && m != null) {
                 StringBuilder s = new StringBuilder();
                 for (UUID u : c.spectateurs) if (Bukkit.getPlayer(u) != null) s.append(s.length() == 0 ? "" : ", ").append(Bukkit.getPlayer(u).getName());
