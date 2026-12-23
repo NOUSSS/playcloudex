@@ -224,7 +224,6 @@ final class Menus implements Listener {
             m.inv.setItem(place(i++), b == null ? Texte.nomme(k.icone.clone(), "§7" + k.nom, "§8Jamais joué") : Texte.nomme(k.icone.clone(), "§b§l" + k.nom, k.partie() ? "§7Parties §f" + (b.victoires + b.defaites) : "§7ELO §f" + b.elo, "§7Victoires §f" + b.victoires + " §8· §7Défaites §f" + b.defaites, "§7Série §f" + b.serie + " §8· §7Meilleure §f" + b.meilleureSerie));
         }
         if (f.id.equals(j.getUniqueId())) {
-            m.bouton(49, Texte.nomme(new ItemStack(Material.BOOK), "§e§lDisposer mes kits"), (p, c) -> kits(p));
             m.bouton(47, Texte.nomme(new ItemStack(Material.INK_SACK, 1, (short) (f.demandes ? 10 : 8)), f.demandes ? "§aDéfis acceptés" : "§7Défis refusés", "§7Clic : changer"), (p, c) -> { f.demandes = !f.demandes; pvp.garder(f); profil(p, f, nom); });
             m.bouton(51, Texte.nomme(new ItemStack(Material.INK_SACK, 1, (short) (f.tableau ? 10 : 8)), f.tableau ? "§aTableau affiché" : "§7Tableau masqué", "§7Clic : changer"), (p, c) -> { f.tableau = !f.tableau; pvp.garder(f); profil(p, f, nom); });
         }
