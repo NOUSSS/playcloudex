@@ -121,6 +121,13 @@ final class Decors {
         }
         DecorsArenes.arene(c, id);
         Statues.arene(c, id);
+        // Un mur invisible au bord, plus haut que ce qu'on peut bâtir : personne ne va se cacher dans les monuments.
+        for (int x = -Cartes.AX - 4; x <= Cartes.AX + 4; x++) for (int z = -Cartes.AZ - 4; z <= Cartes.AZ + 4; z++) {
+            if (forme(x, z) < 1) continue;
+            boolean bord = false;
+            for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) bord |= forme(x + i, z + j) < 1;
+            for (int y = SOL + 1; bord && y <= SOL + 21; y++) if (c.vide(x, y, z)) c.bloc(x, y, z, Material.BARRIER);
+        }
     }
 
     static void ruine(Chantier c, int x, int y, int z, int h) {
@@ -202,8 +209,6 @@ final class Decors {
         }
         switch (id) { case "ponton" -> DecorsPetites.ponton(c); case "fosse" -> DecorsPetites.fosse(c); case "mangrove" -> DecorsPetites.mangrove(c); default -> DecorsPetites.aiguilles(c); }
     }
-
-    static int py(int x, int z) { return x + z & 1; }
 
     static void barque(Chantier c, int x, int y, int z) {
         for (int i = -4; i <= 4; i++) { int l = Math.abs(i) == 4 ? 0 : Math.abs(i) == 3 ? 1 : 2; for (int j = -l; j <= l; j++) { c.bloc(x + i, y, z + j, SAPIN); if (Math.abs(j) == l || Math.abs(i) == 4) c.bloc(x + i, y + 1, z + j, CHENE_NOIR); } }

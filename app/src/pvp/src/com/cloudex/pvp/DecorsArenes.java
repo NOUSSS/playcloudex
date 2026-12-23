@@ -255,10 +255,12 @@ final class DecorsArenes {
             }
         }
         c.anneau(0, SOL + 25, 0, 40.6, 42.2, GRES_TAILLE);
-        // Le vélum : des bandes de toile entre l'attique et des mâts, ciel ouvert au-dessus du ring.
-        for (int k = 0; k < 22; k++) {
-            double a = (k + .5) * Math.PI / 11;
-            for (int i = 0; i <= 12; i++) for (double w = -.13; w <= .13; w += .02) if (k % 2 == 0) { double r = 38 - i; c.bloc((int) Math.round(Math.cos(a + w) * r), SOL + 25 - (int) Math.round(Math.sin(i / 12.0 * Math.PI) * 2.2), (int) Math.round(Math.sin(a + w) * r), laine(k % 4 == 0 ? 14 : 4)); }
+        // Le vélum : une toile rayée tendue sous l'attique, au-dessus des gradins des côtés (les géants regardent des bouts).
+        for (int x = -39; x <= 39; x++) for (int z = -39; z <= 39; z++) {
+            double d = Math.hypot(x, z);
+            if (d < 30 || d > 38.4 || Math.abs(z) > d * .62) continue;
+            int bande = Math.floorMod((int) Math.floor(Math.atan2(z, x) / Math.PI * 22), 2);
+            c.bloc(x, SOL + 24 - (int) Math.round((38.4 - d) * .45), z, laine(d < 31 ? 4 : bande == 0 ? 14 : 0));
         }
         for (int q = -1; q <= 1; q += 2) {
             Bati b = Bati.face(c, q * 25, SOL + 3, 0, -q, 0); int k = q < 0 ? 14 : 11;
