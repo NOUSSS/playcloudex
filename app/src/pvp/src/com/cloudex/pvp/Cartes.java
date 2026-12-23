@@ -63,9 +63,9 @@ final class Cartes {
         for (String[] c : new String[][] { { "detroit", "Le Détroit Noir", "21", "5" }, { "fort", "Fort Obsidienne", "25", "4" } }) {
             int lit = Integer.parseInt(c[2]), large = Integer.parseInt(c[3]);
             Carte k = carte(c[0], c[1], Type.HIKA, ch -> Decors.hika(ch, c[0], lit));
-            k.litZ = lit; k.departZ = lit; k.departY = SOL + 6; k.ecart = 1.2; k.grande = lit > 21;
-            k.zoneX = 8; k.zoneZ = lit + 8; k.borneX = 80; k.borneZ = 62; k.yMort = SOL - 12; k.yMin = SOL - 11; k.yMax = SOL + 5;
-            k.dedans = (x, z) -> Math.abs(x - .5) <= large + .5 && Math.abs(z - .5) <= lit + 6.5;
+            k.litZ = lit; k.departZ = lit - 1; k.departY = SOL + 6; k.ecart = 1; k.parRang = 3; k.grande = lit > 21;
+            k.zoneX = 8; k.zoneZ = lit + 2; k.borneX = 80; k.borneZ = 62; k.yMort = SOL - 12; k.yMin = SOL - 11; k.yMax = SOL + 5;
+            k.dedans = (x, z) -> Math.abs(x - .5) <= large + .5 && Math.abs(z - .5) <= lit + .5;
         }
         Carte m = carte("vieuxport", "Le Vieux Port", Type.MLG, Decors::mlg);
         m.departZ = 15; m.ecart = 1.2; m.zoneX = 12; m.zoneZ = 24; m.borneX = 80; m.borneZ = 80; m.yMort = SOL - 6; m.yMin = SOL - 5; m.yMax = SOL + 7; m.litZ = 20;
