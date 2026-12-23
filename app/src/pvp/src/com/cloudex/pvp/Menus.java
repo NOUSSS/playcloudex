@@ -112,7 +112,7 @@ final class Menus implements Listener {
             return pris ? Texte.brillant(i) : i;
         }, (q, x, c) -> { q.closeInventory(); if (p != null && pvp.attente.de(q) == p && p.taille == 0 && p.modes.contains(x)) pvp.attente.quitter(q, true); else pvp.attente.entrer(q, x, 0); });
         // En bas : la barre du lobby n'a plus de case libre pour lui.
-        m.bouton(m.inv.getSize() - 5, Texte.nomme(new ItemStack(Material.LEATHER_BOOTS), "§e§lParkour", "§7Du port au sommet du phare", "", "§aClic : aller au départ"), (q, c) -> { q.closeInventory(); pvp.parkour.aller(q); });
+        m.bouton(m.inv.getSize() - 5, Texte.nomme(new ItemStack(Material.LEATHER_BOOTS), "§e§lParkour", "§7" + Character.toUpperCase(pvp.parkour.ici(j).but.charAt(0)) + pvp.parkour.ici(j).but.substring(1), "", "§aClic : aller au départ"), (q, c) -> { q.closeInventory(); pvp.parkour.aller(q); });
         j.openInventory(m.inv);
     }
 
