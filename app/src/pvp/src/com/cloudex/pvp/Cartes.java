@@ -28,17 +28,27 @@ final class Cartes {
             Carte k = carte(c[0], c[1], Type.SUMO, ch -> Decors.sumo(ch, c[0], r));
             k.departZ = r - 3; k.ecart = 1.6; k.cercleX = k.cercleZ = r - 2.5; k.zoneX = k.zoneZ = r + 1; k.borneX = 64; k.borneZ = 52; k.yMort = SOL - 3; k.grande = r > 8;
         }
-        for (String[] c : new String[][] { { "albatre", "Pont d’Albâtre" }, { "canaux", "Les Canaux" } }) {
+        for (String[] c : new String[][] { { "albatre", "Pont d’Albâtre" }, { "canaux", "Les Canaux" }, { "marches", "Les Cent Marches" } }) {
             Carte k = carte(c[0], c[1], Type.PONT, ch -> Decors.pont(ch, c[0]));
             k.departZ = 37; k.departY = SOL + 1 + DecorsPont.TERRASSE; k.zoneX = 20; k.zoneZ = 42; k.borneX = 80; k.borneZ = 80; k.yMort = SOL - 14; k.yMin = SOL - 8; k.yMax = SOL + 8;
-            k.but = new Zone(-2, SOL - 12, -31, 3, SOL - .2, -26);
+            // Un bloc de plus que le trou, d'un côté comme de l'autre : le miroir se fait autour de 0, les blocs autour de 0,5.
+            k.but = new Zone(-3, SOL - 12, -31, 3, SOL - .2, -25);
             k.dedans = (x, z) -> Math.abs(x) <= 19 && Math.abs(z) <= 40;
-            k.fragile = (x, y, z) -> Math.abs(x) <= 1 && Math.abs(z) <= 21;
+            k.fragile = (x, y, z) -> x == 0 && Math.abs(z) <= DecorsPont.PONT_DEMI;
+            if (c[0].equals("marches")) {
+                // Le but en haut de la pyramide, loin derrière ; on part devant lui, face à l'escalier.
+                int h = DecorsPont.SOMMET, r = DecorsPont.RECUL_BUT;
+                k.but = new Zone(-3, SOL + h - 12, -31 - r, 3, SOL + h - .2, -25 - r);
+                k.departZ = 40; k.departY = SOL + 1 + h; k.zoneZ = 56; k.yMax = SOL + h + 6;
+                k.dedans = (x, z) -> Math.abs(x) <= 19 && Math.abs(z) <= 53;
+            }
         }
         for (String[] c : new String[][] { { "hameau", "Le Hameau" }, { "safran", "Port Safran" } }) {
             Carte k = carte(c[0], c[1], Type.LITS, ch -> Decors.lits(ch, c[0]));
-            k.departZ = 26; k.zoneX = 26; k.zoneZ = 46; k.borneX = 88; k.borneZ = 62; k.yMort = SOL - 14; k.yMin = SOL - 8; k.yMax = SOL + 14; k.litZ = 34;
+            k.departZ = 26; k.zoneX = 26; k.zoneZ = 46; k.borneX = 88; k.borneZ = 80; k.yMort = SOL - 14; k.yMin = SOL - 8; k.yMax = SOL + 14; k.litZ = 34;
             k.dedans = (x, z) -> Math.abs(x) <= 25 && Math.abs(z) <= 45;
+            // Le lit et sa protection, et l'allée de bois.
+            k.fragile = (x, y, z) -> Math.abs(x) <= 2 && (y > SOL ? Math.abs(z) >= 31 && Math.abs(z) <= 36 : Math.abs(z) <= 18);
         }
         Carte s = carte("lacgele", "Lac Gelé", Type.SPLEEF, Decors::spleef);
         s.departZ = 14; s.cercleX = s.cercleZ = 14; s.zoneX = s.zoneZ = 20; s.borneX = 76; s.borneZ = 40; s.yMort = SOL - 5;

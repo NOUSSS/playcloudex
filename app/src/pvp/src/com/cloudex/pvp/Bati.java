@@ -121,6 +121,20 @@ final class Bati {
         return this;
     }
 
+    // Bulbe : dôme en oignon, d'un rayon r et d'une hauteur 2 r, sa flèche au bout.
+    Bati bulbe(int u, int v, int h, double r, B b, B nervure, B fleche) {
+        double[] profil = { .8, .98, 1.08, 1.1, 1.02, .88, .68, .48, .3, .18, .1 };
+        int n = (int) Math.round(r * 2.1);
+        for (int i = 0; i <= n; i++) {
+            double t = i / (double) n * (profil.length - 1); int k = (int) Math.min(profil.length - 2, t);
+            double ri = r * (profil[k] + (profil[k + 1] - profil[k]) * (t - k));
+            int m = (int) Math.ceil(ri);
+            for (int a = -m; a <= m; a++) for (int o = -m; o <= m; o++) { double d = Math.sqrt(a * a + o * o); if (d <= ri && d >= ri - 2) bloc(u + a, h + i, v + o, a == 0 || o == 0 || Math.abs(a) == Math.abs(o) ? nervure : b); }
+        }
+        for (int i = 1; i < 4; i++) bloc(u, h + n + i, v, fleche);
+        return this;
+    }
+
     // Toit à deux pans, faîte dans le sens de v : débord d'un bloc, pignons bouchés.
     Bati toit(int u0, int u1, int v0, int v1, int h, Material marche, B faite, B pignon) {
         int a = u0 - 1, b = u1 + 1, k = 0;

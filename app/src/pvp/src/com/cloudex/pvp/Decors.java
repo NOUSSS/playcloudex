@@ -240,25 +240,7 @@ final class Decors {
 
     // ---------- lits ----------
 
-    static void lits(Chantier c, String id) {
-        boolean hameau = id.equals("hameau");
-        for (int s = -1; s <= 1; s += 2) {
-            int zc = s * 29, camp = s;
-            for (int i = 0; i < 12; i++) { int y = SOL - i, k = i; double ri = 13.5 * Math.pow(1 - i / 12.0, .6);
-                c.disque(0, y, zc, ri + 1, (x, z, d) -> d > ri + c.bruit(x * .4, z * .4) * 2 - 1 ? null : k == 0 ? (hameau ? c.palette(x, z, .15, HERBE, HERBE, PODZOL) : c.palette(x, z, .2, argile(4), GRES_LISSE, argile(0))) : k < 3 ? (hameau ? TERRE : GRES) : PIERRE); }
-            for (int k = 0; k < 5; k++) { double a = (k - 2) * .62 + s * Math.PI / 2; int x = (int) Math.round(Math.cos(a) * 11.5), z = zc + (int) Math.round(Math.sin(a) * 11.5);
-                if (Math.abs(x) < 5) continue;
-                if (hameau) c.chene(x, SOL + 1, z, 5, Material.LOG, 2, Material.LEAVES, 2); else { for (int h = 1; h < 4; h++) c.bloc(x, SOL + h, z, COLONNE); c.boule(x, SOL + 5, z, 1.5, 1.2, 1.5, de(Material.LEAVES, 4), .2); } }
-            for (int x = -4; x <= 4; x += 8) { c.bloc(x, SOL + 1, camp * 22, Material.FENCE); c.bloc(x, SOL + 2, camp * 22, LUEUR); }
-            // Une allée du camp vers le milieu.
-            for (int z = 7; z <= 18; z++) for (int x = -2; x <= 2; x++) { c.bloc(x, SOL, s * z, Math.abs(x) == 2 ? SAPIN : z % 3 == 0 ? laine(s < 0 ? 14 : 11) : PLANCHE); if (Math.abs(x) == 2 && z % 4 == 0) c.bloc(x, SOL - 1, s * z, Material.LOG, 1); }
-            Cartes.lit(c, s < 0 ? 0 : 1, 34, true);
-        }
-        c.disque(0, SOL, 0, 7.3, (x, z, d) -> d > 6.4 ? (hameau ? PAVE : argile(14)) : d < 2.5 ? OR : hameau ? HERBE : argile(4));
-        c.racine(0, SOL - 1, 0, 6.5, 8, hameau ? TERRE : GRES, PIERRE);
-        for (int s = -1; s <= 1; s += 2) for (int k = 0; k < 2; k++) maison(c, (k == 0 ? -1 : 1) * 28, SOL - 4, s * (22 + k * 14), 4, 6 + k * 3, hameau ? 0 : new int[] { 4, 6 }[k], hameau ? 14 : 1);
-        Statues.lits(c, id);
-    }
+    static void lits(Chantier c, String id) { DecorsLits.construire(c, id); }
 
     // ---------- petites cartes ----------
 

@@ -51,12 +51,13 @@ final class Statues {
 
     static void pont(Chantier c, String id) {
         if (id.equals("albatre")) cotes(c, 63, SOL - 26, Personnages::corail, Personnages::automate);
+        else if (id.equals("marches")) cotes(c, 66, SOL - 26, Personnages::ara, Personnages::sylve);
         else cotes(c, 63, SOL - 26, Personnages::boulet, Personnages::fanal);
     }
 
     static void lits(Chantier c, String id) {
-        if (id.equals("hameau")) cotes(c, 66, SOL - 24, Personnages::sylve, Personnages::boulet);
-        else cotes(c, 66, SOL - 24, Personnages::corsaire, Personnages::ara);
+        if (id.equals("hameau")) cotes(c, 70, SOL - 24, Personnages::sylve, Personnages::boulet);
+        else cotes(c, 70, SOL - 24, Personnages::corsaire, Personnages::ara);
     }
 
     static void spleef(Chantier c) { cotes(c, 54, SOL - 12, Personnages::ours, Personnages::fanal); }
