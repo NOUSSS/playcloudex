@@ -101,7 +101,12 @@ final class Deguisement {
 
     private void apparaitre(Player v) {
         Location l = ici();
-        support.setPosition(l.getX(), l.getY(), l.getZ()); corps.setPosition(l.getX(), l.getY(), l.getZ());
+        support.setPosition(l.getX(), l.getY(), l.getZ());
+        // En apparaissant, un bloc qui tombe efface chez le joueur la case où il est si elle contient le même bloc
+        // (déguisé en chaise, debout sur une chaise) : on le montre au-dessus, son support le ramène au tic suivant.
+        double y = l.getY();
+        while (y < 255 && w.getType(new BlockPosition(l.getX(), y, l.getZ())).getBlock() == bloc.getBlock()) y++;
+        corps.setPosition(l.getX(), y, l.getZ());
         envoyer(v, new PacketPlayOutSpawnEntity(support, 78));
         envoyer(v, new PacketPlayOutEntityMetadata(support.getId(), support.getDataWatcher(), true));
         envoyer(v, new PacketPlayOutSpawnEntity(corps, 70, Block.getCombinedId(bloc)));

@@ -25,6 +25,7 @@ import org.bukkit.block.Block;
 import org.bukkit.entity.Firework;
 import org.bukkit.entity.Player;
 import org.bukkit.event.block.Action;
+import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.FireworkMeta;
@@ -69,6 +70,7 @@ final class PropHunt extends Jeu {
     private final Map<UUID, Double> energies = new HashMap<>();
     private final Map<String, Integer> attentes = new HashMap<>();      // « uuid quoi » -> tic où c'est à nouveau possible
     private final List<Combat.Combattant> trouves = new ArrayList<>();
+    private final Map<UUID, Integer> trouvailles = new HashMap<>();     // chercheur -> combien il en a trouvé
     private final Passages passages = new Passages(c);
     private int tics;
 
@@ -106,7 +108,7 @@ final class PropHunt extends Jeu {
 
     static ItemStack objet(IBlockData b) {
         Material m = matiere(b);
-        int d = m == Material.LOG || m == Material.LOG_2 || m == Material.LEAVES || m == Material.LEAVES_2 ? b.getBlock().toLegacyData(b) & 3 : m == Material.SPONGE ? b.getBlock().toLegacyData(b) : 0;
+        int d = m == Material.LOG || m == Material.LOG_2 || m == Material.LEAVES || m == Material.LEAVES_2 ? b.getBlock().toLegacyData(b) & 3 : m == Material.SPONGE || m == Material.WOOL ? b.getBlock().toLegacyData(b) : 0;
         return Texte.objet(OBJETS.getOrDefault(m, m), 1, d);
     }
 
@@ -341,6 +343,9 @@ final class PropHunt extends Jeu {
         return true;
     }
 
+    // Son bloc ou son poisson par terre le trahirait.
+    @Override boolean jeter(PlayerDropItemEvent e, Combat.Combattant m) { e.setCancelled(true); return true; }
+
     private void fusee(Location l) {
         Firework f = l.getWorld().spawn(l.add(0, 1, 0), Firework.class);
         FireworkMeta m = f.getFireworkMeta();
@@ -366,6 +371,7 @@ final class PropHunt extends Jeu {
         j.getWorld().playSound(j.getLocation(), Sound.HURT_FLESH, 1, 1);
         m.tenu = c.dureeManche();
         trouves.add(m);
+        if (tueur != null) trouvailles.merge(tueur.id, 1, Integer::sum);
         passer(m, chercheurs);
         Texte.titre(j, "§cTrouvé", "§fTu cherches avec les autres", 0, 50, 10);
     }
@@ -384,7 +390,7 @@ final class PropHunt extends Jeu {
 
     @Override String bilan(Combat.Combattant m) {
         if (trouves.contains(m)) return "  §7Trouvé au bout de §f" + Texte.temps(Math.max(0, m.tenu));
-        return cache(m) ? "  §7Personne ne t'a trouvé" : "  §7Joueurs trouvés §f" + m.tues;
+        return cache(m) ? "  §7Personne ne t'a trouvé" : "  §7Joueurs trouvés §f" + trouvailles.getOrDefault(m.id, 0);
     }
 
     // Ceux qu'on a trouvés n'ont pas gagné, même si les chercheurs l'emportent : ils ont leur propre camp au bilan.
@@ -416,7 +422,7 @@ final class PropHunt extends Jeu {
         Deguisement d = deguisements.get(m.id);
         if (d != null) { l.add("§9Tu te caches"); l.add("§f" + nom(d.bloc)); return l; }
         l.add("§cTu cherches");
-        l.add("§7Trouvés §f" + m.tues);
+        l.add("§7Trouvés §f" + trouvailles.getOrDefault(m.id, 0));
         if (!chasse() || reste() > INDICE) return l;
         Map<String, Integer> n = new java.util.TreeMap<>();
         for (Deguisement x : deguisements.values()) n.merge(nom(x.bloc), 1, Integer::sum);
