@@ -6,8 +6,9 @@
   lignes de console de `Pvp.java`).
 - Le monde est reconstruit à chaque démarrage et jamais écrit. Ce qui voyage : `plugins/PVP/`
   (`joueurs/`, et `combats/`, une ligne par combat, à ne jamais effacer : demandé par nouss).
-  Une fiche sans `global` (écrite par un plugin d'avant) fait refaire tous les ELO depuis ce journal au
-  démarrage (`Elo.java`) : ne rien recalculer à la main.
+  Une fiche écrite par un plugin d'avant, ou `Elo.REGLE` montée, fait refaire tous les ELO depuis ce journal
+  au démarrage : ne rien recalculer à la main.
+- ELO : seulement les combats de la file et leur revanche (choix de nouss), ni défis ni combats de groupe.
 - Serveur cracké : n'importe qui peut prendre un pseudo. Pas d'`ops.json` livré ; on se met op par la
   console, le temps de régler `/recul`.
 - Le recul est calculé par le plugin (`Recul.java`), pas par le serveur : ne pas toucher à celui de

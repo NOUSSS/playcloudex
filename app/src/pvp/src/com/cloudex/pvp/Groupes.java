@@ -133,7 +133,7 @@ final class Groupes {
         if (!pret(j)) return;
         List<List<Player>> c = camps(de(j));
         if (c.get(0).isEmpty() || c.get(1).isEmpty()) { Texte.dire(j, "§cIl faut quelqu'un dans chaque équipe."); return; }
-        if (pvp.lancer(m, c, true, 0) == null) Texte.dire(j, "§cToutes les arènes sont prises.");
+        if (pvp.lancer(m, c, false, 0) == null) Texte.dire(j, "§cToutes les arènes sont prises.");
     }
 
     void chacunPourSoi(Player j, Mode m) {
@@ -142,6 +142,6 @@ final class Groupes {
         List<Player> l = new ArrayList<>(de(j).joueurs());
         Collections.shuffle(l, pvp.hasard);
         for (Player x : l) c.add(List.of(x));
-        if (pvp.lancer(m, c, true, 0) == null) Texte.dire(j, "§cToutes les arènes sont prises.");
+        if (pvp.lancer(m, c, false, 0) == null) Texte.dire(j, "§cToutes les arènes sont prises.");
     }
 }

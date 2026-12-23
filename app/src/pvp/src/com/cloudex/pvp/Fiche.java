@@ -23,7 +23,8 @@ final class Fiche {
     String nom = "";
     Map<String, Bilan> modes = new HashMap<>();
     Map<String, int[]> kits = new HashMap<>();   // case du sac -> case du kit d'origine
-    Integer global;   // ELO de tous les modes ; absent d'une fiche écrite par un plugin d'avant (Elo.refaire)
+    int global = Elo.DEPART;   // ELO de tous les modes
+    int regle;        // règle qui a donné ses ELO ; 0 : fiche écrite par un plugin d'avant (Elo.refaire)
     int classes;      // combats classés, tous modes
     boolean demandes = true, tableau = true;
     transient UUID id;
@@ -32,9 +33,7 @@ final class Fiche {
 
     Bilan bilan(String m) { return modes.computeIfAbsent(m, k -> new Bilan()); }
 
-    void classer(String m, int elo, int tous) { Bilan b = bilan(m); b.elo = elo; b.classes++; if (global != null) { global = tous; classes++; } }
-
-    int global() { return global == null ? Elo.DEPART : global; }
+    void classer(String m, int elo, int tous) { Bilan b = bilan(m); b.elo = elo; b.classes++; global = tous; classes++; }
 
     int total(java.util.function.ToIntFunction<Bilan> f) { return modes.values().stream().mapToInt(f).sum(); }
 
@@ -55,7 +54,7 @@ final class Fiche {
 
     static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
-    static Fiche neuve(UUID id) { Fiche f = new Fiche(); f.id = id; f.global = Elo.DEPART; return f; }
+    static Fiche neuve(UUID id) { Fiche f = new Fiche(); f.id = id; f.regle = Elo.REGLE; return f; }
 
     static List<Fiche> toutes(Path dossier) {
         List<Fiche> l = new ArrayList<>();

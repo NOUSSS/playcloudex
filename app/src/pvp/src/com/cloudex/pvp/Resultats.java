@@ -95,7 +95,7 @@ final class Resultats {
 
     void classer(Combat c, Combat.Equipe g) {
         List<List<Combat.Combattant>> camps = c.equipes.stream().map(e -> e.membres).toList();
-        for (Combat.Combattant m : c.combattants.values()) { m.eloAvant = fiche(m).bilan(c.mode).elo; m.globalAvant = fiche(m).global(); }
+        for (Combat.Combattant m : c.combattants.values()) { m.eloAvant = fiche(m).bilan(c.mode).elo; m.globalAvant = fiche(m).global; }
         int[][] mode = Elo.apres(Elo.scores(camps, m -> m.eloAvant), g.n), global = Elo.apres(Elo.scores(camps, m -> m.globalAvant), g.n);
         for (int e = 0; e < camps.size(); e++) for (int i = 0; i < camps.get(e).size(); i++) {
             Combat.Combattant m = camps.get(e).get(i);
