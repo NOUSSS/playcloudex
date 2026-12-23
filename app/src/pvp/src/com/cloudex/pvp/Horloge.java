@@ -126,6 +126,7 @@ final class Horloge {
             });
         }
         new Faubourg(p, -Acte.ECART);
+        new Dirigeable(p, Acte.ECART);
         return p;
     }
 
