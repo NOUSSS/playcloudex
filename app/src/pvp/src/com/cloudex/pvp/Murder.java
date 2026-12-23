@@ -87,7 +87,19 @@ final class Murder extends Jeu {
             if (d > 15 * 15) break;
         }
         departs.add(mieux);
-        mieux.setYaw(c.pvp.hasard.nextInt(360));
+        mieux.setYaw(degage(mieux));
+        return mieux;
+    }
+
+    // Vers là où la vue porte le plus loin, pas le nez contre un mur.
+    float degage(Location l) {
+        int mieux = 0, loin = -1;
+        for (int k = 0, d0 = c.pvp.hasard.nextInt(8); k < 8; k++) {
+            int yaw = (d0 + k) % 8 * 45, d = 0;
+            double a = Math.toRadians(yaw);
+            while (d < 12 && !Manoir.plein(c.terrain.monde.getBlockAt((int) Math.floor(l.getX() - Math.sin(a) * (d + 1)), l.getBlockY() + 1, (int) Math.floor(l.getZ() + Math.cos(a) * (d + 1))).getTypeId())) d++;
+            if (d > loin) { loin = d; mieux = yaw; }
+        }
         return mieux;
     }
 
