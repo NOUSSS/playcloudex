@@ -50,8 +50,23 @@ namespace SurvieGifi
 
         public static bool Installe() { return File.Exists(Exe); }
 
+        // WebClient attend 100 s une réponse, puis 5 min chaque morceau.
+        class WebClientPresse : WebClient
+        {
+            protected override WebRequest GetWebRequest(Uri adresse)
+            {
+                var r = base.GetWebRequest(adresse);
+                r.Timeout = 20000;
+                var h = r as HttpWebRequest;
+                if (h != null) h.ReadWriteTimeout = 20000;
+                return r;
+            }
+        }
+
         // Installe ou met à jour le serveur dédié : plusieurs Go la première fois, quelques
         // secondes ensuite quand il est déjà à jour. Lève une exception si ça n'a pas marché.
+        // Déjà installé, il ne se met à jour que si Steam répond et a une version plus récente :
+        // Steam muet ne doit pas empêcher de jouer.
         public static void Installer(Action<string> journal, Action<string, long, long> progression)
         {
             if (!File.Exists(SteamCmd))
@@ -59,7 +74,7 @@ namespace SurvieGifi
                 journal("[Palworld] Téléchargement de SteamCMD (l'outil de Valve qui installe le serveur dédié)…");
                 Directory.CreateDirectory(DossierSteamCmd);
                 string zip = Path.Combine(DossierSteamCmd, "steamcmd.zip.telechargement");
-                using (var wc = new WebClient()) wc.DownloadFile(UrlSteamCmd, zip);
+                using (var wc = new WebClientPresse()) wc.DownloadFile(UrlSteamCmd, zip);
                 using (var z = ZipFile.OpenRead(zip))
                     foreach (var e in z.Entries)
                     {
@@ -71,16 +86,83 @@ namespace SurvieGifi
                 if (!File.Exists(SteamCmd)) throw new Exception("SteamCMD introuvable après le téléchargement");
             }
             bool premiere = !File.Exists(Exe);
+            if (!premiere)
+            {
+                bool repondu;
+                string derniere = DerniereVersion(journal, out repondu);
+                if (!repondu)
+                {
+                    journal("[Palworld] Steam ne répond pas : le serveur dédié se lance dans sa version actuelle.");
+                    return;
+                }
+                if (derniere != null && derniere == VersionInstallee())
+                {
+                    journal("[Palworld] Serveur dédié déjà à jour (version " + derniere + ").");
+                    return;
+                }
+            }
             journal(premiere ? "[Palworld] Installation du serveur dédié Palworld (plusieurs Go, une seule fois)…" : "[Palworld] Mise à jour du serveur dédié…");
             string erreur = null;
+            bool muet = false;
             for (int essai = 1; essai <= 3; essai++)
             {
+                var sortie = new StringBuilder();
                 // Au tout premier lancement, SteamCMD se met d'abord à jour lui-même puis s'arrête : on recommence.
                 bool ok = LancerSteamCmd("+force_install_dir \"" + Dossier + "\" +login anonymous +app_update " + AppSteam
-                    + (premiere ? " validate" : "") + " +quit", journal, progression, out erreur);
+                    + (premiere ? " validate" : "") + " +quit", journal, progression, 0, sortie, out muet, out erreur);
                 if (ok && File.Exists(Exe)) return;
+                // Pas trois attentes de suite pour un serveur qui peut se lancer tel quel.
+                if (!premiere && (muet || ConnexionRefusee(sortie))) break;
             }
             throw new Exception("SteamCMD n'a pas pu installer le serveur dédié" + (erreur != null ? " (" + erreur + ")" : ""));
+        }
+
+        // Demander sa version à Steam ne touche à aucun fichier du serveur : on peut l'arrêter sans risque.
+        // Vrai SteamCMD, le 23/12/2026 : 5 s, 33 s au tout premier lancement (il se met à jour) ; sans
+        // réseau, il écrit « Retrying… » pendant des minutes, d'où une durée totale et pas un silence.
+        static int SecondesVersion = 45;   // pas const : l'essai la raccourcit
+        const int SecondesSaMiseAJour = 240;
+        static readonly Regex VersionPublique = new Regex("\"branches\"\\s*\\{.*?\"public\"\\s*\\{[^}]*?\"buildid\"\\s*\"(\\d+)\"", RegexOptions.Singleline);
+
+        // Le numéro de la dernière version chez Steam ; null si SteamCMD a répondu sans le donner (il vient
+        // de se mettre à jour, forme inconnue) : la mise à jour habituelle tranche alors.
+        static string DerniereVersion(Action<string> journal, out bool repondu)
+        {
+            var sortie = new StringBuilder();
+            bool muet;
+            string erreur;
+            LancerSteamCmd("+login anonymous +app_info_update 1 +app_info_print " + AppSteam + " +quit", journal, null, SecondesVersion, sortie, out muet, out erreur);
+            string texte;
+            lock (sortie) texte = sortie.ToString();
+            var m = VersionPublique.Match(texte);
+            repondu = m.Success || (!muet && !ConnexionRefusee(sortie));
+            return m.Success ? m.Groups[1].Value : null;
+        }
+
+        // Ce que SteamCMD a téléchargé pour lui-même ; ne change pas d'un lancement ordinaire à l'autre.
+        static long TaillePaquets()
+        {
+            try { return new DirectoryInfo(Path.Combine(DossierSteamCmd, "package")).GetFiles().Sum(f => f.Length); }
+            catch (IOException) { return 0; }   // pas encore de dossier, ou un fichier qui bouge
+        }
+
+        // « FAILED (No Connection) », « FAILED (Service Unavailable) »… : SteamCMD s'arrête seul sans avoir rien pu demander.
+        static bool ConnexionRefusee(StringBuilder sortie)
+        {
+            lock (sortie) return sortie.ToString().Contains("FAILED (");
+        }
+
+        // Le numéro de la version installée, dans le fichier que tient SteamCMD ; null si elle est incomplète
+        // (StateFlags différent de 4 : mise à jour commencée et pas finie) ou inconnue.
+        static string VersionInstallee()
+        {
+            try
+            {
+                string t = File.ReadAllText(Path.Combine(Path.Combine(Dossier, "steamapps"), "appmanifest_" + AppSteam + ".acf"));
+                var m = Regex.Match(t, "\"buildid\"\\s*\"(\\d+)\"");
+                return m.Success && Regex.IsMatch(t, "\"StateFlags\"\\s*\"4\"") ? m.Groups[1].Value : null;
+            }
+            catch (IOException) { return null; }
         }
 
         static readonly Regex ProgresSteam = new Regex(@"progress: ([0-9.]+) \((\d+) / (\d+)\)");
@@ -88,11 +170,15 @@ namespace SurvieGifi
         // (connexion à Steam figée, disque plein…) : on l'arrête au lieu d'attendre pour toujours.
         const int MinutesSilenceSteamCmd = 15;
 
-        static bool LancerSteamCmd(string arguments, Action<string> journal, Action<string, long, long> progression, out string erreur)
+        // secondesMax : durée totale au plus (0 : seul un long silence l'arrête). sortie : reçoit tout ce
+        // qu'il écrit, ou null. muet : il a fallu l'arrêter.
+        static bool LancerSteamCmd(string arguments, Action<string> journal, Action<string, long, long> progression, int secondesMax, StringBuilder sortie, out bool muet, out string erreur)
         {
             erreur = null;
+            muet = false;
             bool succes = false;
             string derniere = null;
+            long paquets = secondesMax > 0 ? TaillePaquets() : 0;
             long activite = DateTime.UtcNow.Ticks;   // dernière ligne reçue de SteamCMD
             var infos = new ProcessStartInfo(SteamCmd, arguments)
             {
@@ -109,6 +195,7 @@ namespace SurvieGifi
                 {
                     if (e.Data != null) Interlocked.Exchange(ref activite, DateTime.UtcNow.Ticks);
                     if (string.IsNullOrWhiteSpace(e.Data)) return;
+                    if (sortie != null) lock (sortie) sortie.AppendLine(e.Data);
                     string ligne = e.Data.Trim();
                     var m = ProgresSteam.Match(ligne);
                     if (m.Success && progression != null)
@@ -129,12 +216,19 @@ namespace SurvieGifi
                 GroupeProcessus.Rattacher(p);
                 p.BeginOutputReadLine();
                 p.BeginErrorReadLine();
-                bool muet = false;
-                while (!p.WaitForExit(5000))
+                var depuis = Stopwatch.StartNew();
+                while (!p.WaitForExit(secondesMax > 0 ? 1000 : 5000))
                 {
-                    if (DateTime.UtcNow.Ticks - Interlocked.Read(ref activite) < TimeSpan.FromMinutes(MinutesSilenceSteamCmd).Ticks) continue;
+                    if (secondesMax > 0)
+                    {
+                        if (depuis.Elapsed.TotalSeconds < secondesMax) continue;
+                        // Il télécharge sa propre mise à jour (40 Mo), donc Steam répond : l'arrêter la ferait recommencer
+                        // à chaque lancement sur une connexion lente. Il n'en écrit rien avant la fin, seul ce dossier change.
+                        if (depuis.Elapsed.TotalSeconds < SecondesSaMiseAJour && TaillePaquets() != paquets) continue;
+                    }
+                    else if (DateTime.UtcNow.Ticks - Interlocked.Read(ref activite) < TimeSpan.FromMinutes(MinutesSilenceSteamCmd).Ticks) continue;
                     muet = true;
-                    journal("[Palworld] SteamCMD ne dit plus rien depuis " + MinutesSilenceSteamCmd + " minutes : arrêté.");
+                    if (secondesMax == 0) journal("[Palworld] SteamCMD ne dit plus rien depuis " + MinutesSilenceSteamCmd + " minutes : arrêté.");
                     try { p.Kill(); }
                     catch { }
                     break;

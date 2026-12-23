@@ -48,7 +48,8 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
   Linux, accepte plus que csc (`verif-csharp5.py`).
 - Ne rien ajouter au lancement d'un serveur qui attende un téléchargement : un service muet empêche de
   jouer. La version déjà là sert, la nouvelle attend la prochaine fois. Restent deux attentes :
-  SteamCMD pour Palworld (jusqu'à 15 min s'il se tait) et la première vérification des plugins.
+  Palworld (Steam a 45 s pour dire sa version, et une nouvelle version s'installe avant de lancer) et
+  la première vérification des plugins.
 - `core.autocrlf=false` : git ne réécrit pas les fichiers, certains sont publiés chez les joueurs.
 - Le `.gitignore` est une liste blanche : un nouveau fichier hors des dossiers suivis n'est pas
   commité ; un nouveau fichier de secret dans un dossier suivi doit y être ajouté avant tout commit.

@@ -29,6 +29,10 @@ echo "== Essai des gardes de la mise à jour (mono)"
 essai majappli
 echo "== Essai des sauvegardes Palworld entières (mono)"
 essai sav
+echo "== Essai de Steam muet au lancement de Palworld (mono)"
+mkdir "$T/palworld"; cp "$T/Cloudex.exe" "$T/palworld/"
+compiler palworld; mv "$T/essai-palworld.exe" "$T/palworld/"
+mono "$T/palworld/essai-palworld.exe"
 echo "== Essai des dossiers du monde Minecraft (mono)"
 essai monde-minecraft
 echo "== Essai des mondes de ce PC à importer (mono)"
