@@ -28,7 +28,7 @@ final class Mode {
     int coups;                      // COUPS : coups à donner, par joueur de l'équipe
     int vies;
     int invulnerable = 20;          // la moitié, en tics, entre deux coups
-    boolean degats = true, chute = true, faim, regen = true, construire, figer, voirSante, remettre, recharge, jeter;   // recharge : la flèche revient ; jeter : même ses armes
+    boolean degats = true, chute = true, faim, regen = true, construire, figer, voirSante, remettre, recharge, jeter, fixe;   // recharge : la flèche revient ; jeter : même ses armes ; fixe : l'inventaire ne se range pas et ne se jette pas
     int reapparition;               // tics avant de revenir
     double perle = 16;              // secondes entre deux perles
     int vieMax = 20;
@@ -38,6 +38,7 @@ final class Mode {
     int min = 2, max, parEquipe = 1, equipes = Integer.MAX_VALUE;
     boolean clair;                  // vision nocturne pour tous, spectateurs compris : la lumière de la 1.8 n'entre pas sous un toit
     boolean frapper = true;         // faux : on ne peut pas se toucher
+    boolean sansBleu;               // pas de joueur bleu : ses blocs se confondraient avec l'eau
     int limite = 15;                // minutes avant l'égalité
     java.util.function.Function<Combat, Jeu> jeu = Jeu::new;
     final List<PotionEffect> effets = new ArrayList<>();
@@ -58,6 +59,9 @@ final class Mode {
     boolean accepte(List<? extends List<?>> camps) {
         return !partie() || camps.size() <= equipes && camps.stream().allMatch(c -> c.size() <= parEquipe) && camps.stream().mapToInt(List::size).sum() <= max;
     }
+
+    // Le rang de la couleur de l'équipe n, dans Combat.TEINTURES.
+    int teinte(int n) { return sansBleu && n > 0 ? n + 1 : n; }
 
     boolean respawn() { return but == But.PONT || but == But.LITS || but == But.LIT_SAUT || but == But.VIES; }
 
@@ -190,6 +194,10 @@ final class Mode {
         fragile.max = 12; fragile.jeu = Etages::new; fragile.frapper = false; fragile.degats = false; fragile.chute = false; fragile.figer = true; fragile.remettre = true; fragile.clair = true;
         Mode ciel = ajouter(new Mode("skywars", "Skywars", Carte.Type.SKYWARS, But.ELIMINATION, o(Material.CHEST), "Pille les coffres, reste le dernier", d -> vide()));
         ciel.max = 8; ciel.limite = 40; ciel.jeter = true; ciel.jeu = Skywars::new; ciel.construire = true; ciel.faim = true; ciel.voirSante = true; ciel.perle = 1;
+        Mode de = ajouter(new Mode("deacoudre", "Dé à coudre", Carte.Type.BASSIN, But.VIES, o(Material.WATER_BUCKET), "Saute dans l'eau, évite les blocs", d -> { ItemStack[] k = vide(); cuir(k, d); return k; }));
+        de.max = 10; de.sansBleu = true; de.vies = DeACoudre.VIES; de.limite = 30; de.jeu = DeACoudre::new; de.frapper = false; de.degats = false; de.chute = false;
+        Mode tag = ajouter(new Mode("tnttag", "TNT Tag", Carte.Type.TAG, But.ELIMINATION, o(Material.TNT), "Refile la TNT avant qu'elle explose", d -> vide()));
+        tag.min = 3; tag.max = 12; tag.limite = 40; tag.jeu = TntTag::new; tag.degats = false; tag.chute = false; tag.figer = true; tag.fixe = true;
     }
 
     static ItemStack[] litsBase(DyeColor d) {

@@ -84,6 +84,10 @@ final class Cartes {
         Carte n = carte("naufrage", "Le Naufrage", Type.SKYWARS, Naufrage::construire);
         n.zoneX = n.zoneZ = 47; n.borneX = 104; n.borneZ = 94; n.yMort = SOL - 24; n.yMin = SOL - 16; n.yMax = SOL + 30; n.vue = 26;
         n.dedans = (x, z) -> Math.abs(x) <= 46.5 && Math.abs(z) <= 46.5;
+        Carte d = carte("thermes", "Les Thermes du Large", Type.BASSIN, DecorsBassin::construire);
+        d.zoneX = d.zoneZ = 6; d.borneX = 88; d.borneZ = 80; d.yMort = SOL - 8; d.yMax = DeACoudre.PLANCHE + 4; d.vue = 14;
+        Carte p = carte("poudriere", "La Poudrière", Type.TAG, Poudriere::construire);
+        p.cercleX = p.cercleZ = 5.5; p.departZ = 5.5; p.zoneX = p.zoneZ = 34; p.borneX = p.borneZ = 78; p.yMort = SOL - 3; p.yMax = SOL + 14; p.vue = 26;
     }
 
     // À plus de deux camps sur un pont : répartis d'un bout à l'autre, tournés vers le milieu.
