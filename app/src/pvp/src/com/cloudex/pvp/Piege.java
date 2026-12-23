@@ -40,8 +40,8 @@ final class Piege {
             return this;
         }
 
-        // Des blocs qui tuent ceux qu'ils touchent.
-        Image masse(int u0, int h0, int v0, int u1, int h1, int v1, B b) { return boite(u0, h0, v0, u1, h1, v1, b).mort(u0, v0, u1, v1, h0 + .05, h1 + .95, .08); }
+        // Des blocs qui tuent dès qu'on les touche, même en s'appuyant dessus : ils arrêteraient sinon celui qui fonce, sans mal.
+        Image masse(int u0, int h0, int v0, int u1, int h1, int v1, B b) { return boite(u0, h0, v0, u1, h1, v1, b).mort(u0, v0, u1, v1, h0 + .05, h1 + .95, -.03); }
 
         Image son(int u, int h, int v, Sound s, float volume, float hauteur) {
             double x = r.wx(u, v) + .5, y = r.y + h + .5, z = r.wz(u, v) + .5;
@@ -274,13 +274,13 @@ final class Piege {
         if (f - 1 > u0) i.bloc(f - 1, sol + 2, v, oeil).bloc(f - 1, sol + 2, v + 1, oeil);
     }
 
-    // Une roue dentée debout, d'un bloc d'épaisseur, qui roule sur le chemin ; rayon 2.
+    // Une roue dentée debout, de deux blocs d'épaisseur (u et u + 1), qui roule sur le chemin ; rayon 2.
     static void roue(Image i, Profil sol, int u, int v, int tourne, B b, B dent) {
         int s = sol.en(v);
         for (int a = -2; a <= 2; a++) for (int e = 0; e < 5; e++) {
             int d = Math.abs(a) + Math.abs(e - 2);
             if (d > 3 || a == 0 && e == 2) continue;
-            i.masse(u, s + 1 + e, v + a, u, s + 1 + e, v + a, d == 3 && Math.floorMod(a + e + tourne, 2) == 0 ? dent : b);
+            i.masse(u, s + 1 + e, v + a, u + 1, s + 1 + e, v + a, d == 3 && Math.floorMod(a + e + tourne, 2) == 0 ? dent : b);
         }
     }
 

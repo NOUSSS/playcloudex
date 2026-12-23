@@ -35,6 +35,8 @@ final class Horloge {
     static final int[] CREMAILLERES = { 8, 13, 18, 23 }, JETS = { 10, 16, 23 }, COUCOUS = { 7, 11, 15, 19, 23 }, MARTEAUX = { 7, 14, 21 }, FEUX = { 5, 10, 15, 20 }, CLOCHES = { 12, 21, 30, 39 };
     // Les engrenages où l'on saute : u, v du coin (deux sur deux), hauteur, retard de la vapeur (-1 : jamais).
     static final int[][] PIGNONS = { { 0, 7, 0, 0 }, { 2, 11, 0, 30 }, { -1, 14, 1, 0 }, { -3, 18, 1, 30 }, { 0, 21, 2, 0 }, { 1, 25, 2, 30 } };
+    // Où roulent les roues dentées, de deux de large : toute la rampe y passe.
+    static final int[] VOIES = { -3, 1, -1, 2 };
     // Où tombe la foudre : v, u, retard.
     static final int[][] ECLAIRS = { { 6, 0, 0 }, { 10, -1, 34 }, { 13, 1, 60 }, { 17, 0, 16 }, { 21, 1, 44 }, { 24, -1, 6 }, { 28, 0, 66 }, { 32, 1, 26 }, { 36, -1, 52 }, { 39, 1, 10 }, { 43, 0, 38 }, { 47, -1, 70 } };
 
@@ -47,14 +49,14 @@ final class Horloge {
         Piste p = new Piste();
         p.porte(R[0], 3, 4, 4);
         // 1. Les crémaillères, puis la vapeur dans l'escalier.
-        p.etape(R[0], pt(0, 0, 0), pt(0, 0, 32), pt(5, 0, 32), pt(26, 6, 32), pt(32, 6, 32)).arche(E1.a(0, 6, 27), 2, 4);
+        p.etape(R[0], pt(0, 0, 0), pt(0, 0, 32), pt(5, 0, 32), pt(26, 6, 32), pt(32, 6, 32)).arche(E1.a(0, 6, 27), 2, 4).bord(R[0], 3, 7, 26).bord(E1, 2, 7, 26);
         for (int n = 0; n < CREMAILLERES.length; n++) { int v = CREMAILLERES[n], s = n % 2 == 0 ? 1 : -1; p.piege("Pris dans l'engrenage", R[0], 28, 4, (i, t) -> Piege.cremaillere(i, 3, 0, v, s, t, ACIER, CUIVRE)); }
         for (int n = 0; n < JETS.length; n++) { int v = JETS[n], r = n * 20; p.piege("Ébouillanté", E1, 60, 1, (i, t) -> Piege.vapeur(i, 2, paliers(v), v, 3, tour(t, r, 60), 20, VAPEUR)); }
         // 2. Les coucous, puis les roues qui dévalent la rampe.
-        p.etape(R[1], pt(0, 0, 0), pt(0, 0, 32), pt(5, 0, 32), pt(26, 6, 32), pt(32, 6, 32)).arche(E2.a(0, 6, 27), 2, 4);
+        p.etape(R[1], pt(0, 0, 0), pt(0, 0, 32), pt(5, 0, 32), pt(26, 6, 32), pt(32, 6, 32)).arche(E2.a(0, 6, 27), 2, 4).bord(R[1], 2, 6, 26).bord(E2, 3, 6, 26);
         for (int n = 0; n < COUCOUS.length; n++) { int v = COUCOUS[n], r = n * 22, c = n % 3 == 0 ? 11 : n % 3 == 1 ? 4 : 14; p.piege("Coucou !", R[1], 60, 1, (i, t) -> Piege.coucou(i, -4, 2, 0, v, tour(t, r, 60), laine(c), laine(1), CHARBON)); }
-        for (int n = 0; n < 3; n++) {
-            int u = n == 0 ? -2 : n, r = n * 29;
+        for (int n = 0; n < 4; n++) {
+            int u = VOIES[n], r = n * 20;
             p.piege("Une roue dentée", E2, 80, 2, (i, t) -> {
                 int k = tour(t, r, 80) / 2, v = 25 - k;
                 if (v < 6) return;
@@ -70,10 +72,10 @@ final class Horloge {
             if (t == 4 || t == 56) i.son(0, 86, 0, Sound.NOTE_BASS_DRUM, 2.5f, .5f);
         });
         // 4. Les jacquemarts, puis encore le balancier.
-        p.etape(R[3], pt(0, 0, 0), pt(0, 0, 32), pt(18, 0, 32), pt(25, 6, 32), pt(32, 6, 32)).arche(E4.a(0, 6, 27), 2, 4);
+        p.etape(R[3], pt(0, 0, 0), pt(0, 0, 32), pt(18, 0, 32), pt(25, 6, 32), pt(32, 6, 32)).arche(E4.a(0, 6, 27), 2, 4).bord(R[3], 2, 6, 26);
         for (int n = 0; n < MARTEAUX.length; n++) { int v = MARTEAUX[n], r = n * 24; p.piege("Un coup de marteau", R[3], 70, 1, (i, t) -> Piege.marteau(i, -5, 0, v, 6, tour(t, r, 70), de(Material.FENCE), ACIER)); }
         // 5. L'escalier à vapeur, puis la grande roue.
-        p.etape(R[4], pt(0, 0, 0), pt(0, 0, 3), pt(0, 10, 13), pt(0, 10, 16), pt(32, 10, 16)).arche(E5.a(0, 0, 27), 2, 4);
+        p.etape(R[4], pt(0, 0, 0), pt(0, 0, 3), pt(0, 10, 13), pt(0, 10, 16), pt(32, 10, 16)).arche(E5.a(0, 0, 27), 2, 4).bord(R[4], 2, 6, 12);
         for (int n = 0; n < 2; n++) { int v = 6 + n * 4, r = n * 28; p.piege("Ébouillanté", R[4], 56, 1, (i, t) -> Piege.vapeur(i, 2, vis(v), v, 3, tour(t, r, 56), 20, VAPEUR)); }
         p.piege("Dans les rouages", E5, 160, 4, (i, t) -> {
             for (int u = -9; u <= 9; u++) for (int v = -9; v <= 9; v++) {
@@ -87,16 +89,15 @@ final class Horloge {
             if (t % 20 == 0) i.son(0, 0, 16, Sound.STEP_LADDER, 1, .5f);
         });
         // 6. Les contrepoids.
-        p.etape(R[5], pt(0, 0, 0), pt(0, 0, 16), pt(20, 0, 16), pt(27, 6, 16), pt(32, 6, 16)).arche(E6.a(0, 6, 27), 2, 4);
+        p.etape(R[5], pt(0, 0, 0), pt(0, 0, 16), pt(20, 0, 16), pt(27, 6, 16), pt(32, 6, 16)).arche(E6.a(0, 6, 27), 2, 4).bord(R[5], 3, 5, 11).bord(E6, 3, 5, 26);
         for (int n = 0; n < 2; n++) { int v = 6 + n * 4, r = n * 30; p.piege("Pris dans l'engrenage", R[5], 28, 4, (i, t) -> Piege.cremaillere(i, 3, 0, v, r == 0 ? 1 : -1, t, ACIER, CUIVRE)); }
         p.piege("Sous un contrepoids", E6, 72, 2, (i, t) -> {
-            for (int n = 0; n < 4; n++) for (int l = -1; l <= 1; l++) Piege.poids(i, l * 2 - (l < 0 ? 1 : 0), l * 2 + (l > 0 ? 1 : 0), 4 + n * 4, 5 + n * 4, 0, 6, t / 72.0 + ((n + l + 4) % 3) / 3.0, n % 2 == 0 ? OR : ACIER, CHAINE);
+            for (int n = 0; n < 4; n++) for (int l = -1; l <= 1; l++) Piege.poids(i, l < 0 ? -3 : l == 0 ? -1 : 2, l < 0 ? -2 : l == 0 ? 1 : 3, 4 + n * 4, 5 + n * 4, 0, 6, t / 72.0 + ((n + l + 4) % 3) / 3.0, n % 2 == 0 ? OR : ACIER, CHAINE);
             if (t % 24 == 0) i.son(0, 1, 10, Sound.PISTON_EXTEND, .5f, .5f);
         });
         // 7. Le grand cadran, puis les gargouilles.
-        p.etape(R[6], 9, 5, 12, pt(0, 0, 0), pt(0, 0, 12), pt(28, 0, 12), pt(34, 6, 12), pt(44, 6, 12), pt(44, 6, -16)).arche(E7B.a(0, 0, 24), 1, 4);
-        p.piege("L'aiguille des minutes", E7, 120, 2, (i, t) -> { Piege.aiguille(i, 1, 10, 16, 0, 9.4, t / 120.0 * 2 * Math.PI, CHARBON); Piege.aiguille(i, 1, 10, 16, 0, 4, (t / 120.0 + .5) * 2 * Math.PI, CHARBON); if (t % 20 == 0) i.son(0, 6, 16, Sound.NOTE_STICKS, 1.4f, t % 40 == 0 ? .7f : 1); });
-        p.piege("L'aiguille des secondes", E7, 60, 2, (i, t) -> Piege.aiguille(i, 1, 10, 16, 0, 9.4, (.25 - t / 60.0) * 2 * Math.PI, argile(14)));
+        p.etape(R[6], 9, 5, 12, pt(0, 0, 0), pt(0, 0, 12), pt(28, 0, 12), pt(34, 6, 12), pt(44, 6, 12), pt(44, 6, -16)).arche(E7B.a(0, 0, 24), 1, 4).bord(E7, 1, 4, 40).bord(E7B, 1, 4, 23);
+        p.piege("Une aiguille", E7, 120, 2, (i, t) -> { Piege.aiguille(i, 1, 10, 16, 0, 9.4, t / 120.0 * 2 * Math.PI, CHARBON); Piege.aiguille(i, 1, 10, 16, 0, 4, (t / 120.0 + .5) * 2 * Math.PI, CHARBON); Piege.aiguille(i, 1, 10, 16, 0, 9.4, (.25 - t / 60.0) * 2 * Math.PI, argile(14)); if (t % 20 == 0) i.son(0, 6, 16, Sound.NOTE_STICKS, 1.4f, t % 40 == 0 ? .7f : 1); });
         for (int n = 0; n < FEUX.length; n++) { int v = FEUX[n], r = n * 18; p.piege("Le souffle d'une gargouille", E7B.miroir(), 64, 2, (i, t) -> Piege.souffle(i, -1, 1, 0, v, tour(t, r, 64), 24)); }
         // 8. Le beffroi : quatre cloches.
         p.etape(R[7], pt(0, 0, 0), pt(0, 0, 51)).arche(R[7].a(0, 0, 50), 2, 4);
@@ -109,16 +110,16 @@ final class Horloge {
             });
         }
         // 9. Le long du toit, par l'escalier aux dalles fendues, sous l'orage.
-        p.etape(R[8], 9, 5, 12, pt(0, 0, 0), pt(0, 0, 4), pt(0, 12, 28), pt(56, 12, 28)).arche(E9.a(0, 0, 51), 1, 4);
+        p.etape(R[8], 9, 5, 12, pt(0, 0, 0), pt(0, 0, 4), pt(0, 12, 28), pt(56, 12, 28)).arche(E9.a(0, 0, 51), 1, 4).bord(R[8], 1, 6, 26).bord(E9, 1, 3, 50);
         for (int n = 0; n < 3; n++) for (int k = 0; k < 2; k++) p.dalle(R[8], k == 0 ? -1 : 0, beffroi(9 + n * 6), 8 + n * 6, k == 0 ? -1 : 1, 10 + n * 6);
         for (int[] q : ECLAIRS) p.piege("La foudre", E9, 84, 2, (i, t) -> Piege.foudre(i, q[1], 0, q[0], tour(t, q[2], 84), de(Material.DIAMOND_BLOCK)));
         // 10. La grande montée, jusqu'au bout du toit.
-        p.etape(R[9], 9, 5, 14, pt(0, 0, 0), pt(0, 0, 28), pt(2, 0, 28), pt(27, 26, 28), pt(28, 26, 28)).arche(E10.a(0, 26, 28), 1, 3);
+        p.etape(R[9], 9, 5, 14, pt(0, 0, 0), pt(0, 0, 28), pt(2, 0, 28), pt(27, 26, 28), pt(28, 26, 28)).arche(E10.a(0, 26, 28), 1, 3).bord(R[9], 1, 4, 23).bord(E10, 2, 3, 26);
         for (int n = 0; n < FEUX.length; n++) { int v = FEUX[n] + 1, r = n * 38; p.piege("Le souffle d'une gargouille", R[9].miroir(), 76, 2, (i, t) -> Piege.souffle(i, -1, 1, 0, v, tour(t, r, 76), 26)); }
-        for (int n = 0; n < 2; n++) {
-            int u = n * 2 - 1, r = n * 52;
-            p.piege("Une roue dentée", E10, 104, 2, (i, t) -> {
-                int k = tour(t, r, 104) / 2, v = 23 - k * 2 / 3;
+        for (int n = 0; n < 3; n++) {
+            int u = n * 2 - 3, r = n * 44;
+            p.piege("Une roue dentée", E10, 132, 2, (i, t) -> {
+                int k = tour(t, r, 132) / 2, v = 23 - k * 2 / 3;
                 if (v < 4) return;
                 Piege.roue(i, Horloge::faite, u, v, k, CUIVRE, OR);
                 if (k % 4 == 0) i.son(u, faite(v) + 1, v, Sound.STEP_LADDER, 1, .5f);
@@ -284,7 +285,7 @@ final class Horloge {
         // 2
         palier(r[1]); voie(r[1], v -> 0, 2, 4, 32, Horloge::parquet, 1);
         for (int n = 0; n < COUCOUS.length; n++) chalet(r[1], COUCOUS[n], n);
-        e = E2.sur(c); palier(e); voie(e, Horloge::rampe, 3, 4, 32, (u, v) -> u == -2 || u == 1 || u == 2 ? argile(15) : parquet(u, v), 2);
+        e = E2.sur(c); palier(e); voie(e, Horloge::rampe, 3, 4, 32, (u, v) -> u % 2 == 0 ? argile(15) : parquet(u, v), 2);
         for (int v = 5; v < 27; v++) for (int s : new int[] { -4, 4 }) e.boite(s, rampe(v) + 1, v, s, rampe(v) + 2, v, v % 4 == 0 ? CUIVRE : CHAINE);
         // 3
         palier(r[2]); voie(r[2], v -> 0, 2, 4, 5, Horloge::parquet, 0); voie(r[2], v -> 3, 2, 28, 32, Horloge::parquet, 0);
@@ -303,7 +304,7 @@ final class Horloge {
         palier(r[5]); voie(r[5], v -> 0, 3, 3, 16, Horloge::parquet, 0);
         for (int n = 0; n < 2; n++) for (int u = -4; u <= 4; u++) { int v = 6 + n * 4; r[5].bloc(u, 0, v, CHARBON); if (Math.abs(u) == 4) r[5].boite(u, 1, v, u, 2, v, CUIVRE); }
         e = E6.sur(c); palier(e); voie(e, Horloge::fin2, 3, 4, 32, Horloge::parquet, 0);
-        for (int n = 0; n < 4; n++) for (int v = 4 + n * 4; v <= 5 + n * 4; v++) for (int u = -3; u <= 3; u++) e.bloc(u, 0, v, u == -1 || u == 1 ? CHENE_NOIR : argile(14));
+        for (int n = 0; n < 4; n++) for (int v = 4 + n * 4; v <= 5 + n * 4; v++) for (int u = -3; u <= 3; u++) e.bloc(u, 0, v, u == -2 || u == 2 ? CHENE_NOIR : argile(14));
         for (int v = 4; v <= 19; v++) for (int s : new int[] { -4, 4 }) e.bloc(s, 0, v, NOIR).bloc(s, 1, v, CHAINE);
         e.boite(-4, 9, 3, 4, 9, 18, NOIR);
         // De la lumière à chaque étage.
@@ -355,7 +356,7 @@ final class Horloge {
         for (int s : new int[] { -4, 4 }) for (int v : new int[] { 7, 17, 26, 35, 45 }) b.boite(s, -2, v, s, 3, v, CUIVRE).bloc(s, 4, v, LUEUR).boite(s > 0 ? 3 : -3, 0, v, s, 0, v, CUIVRE);
         // 9. L'escalier contre le mur, puis le rebord du toit.
         Bati e = R[8].sur(c);
-        rebord(e, Horloge::beffroi, -1, 28, false);
+        rebord(e, Horloge::beffroi, -1, 28, true);
         for (int n = 0; n < 3; n++) e.boite(-1, beffroi(9 + n * 6) - 1, 8 + n * 6, 1, beffroi(9 + n * 6), 10 + n * 6, VIDE);
         rebord(E9.sur(c), v -> 0, -2, 56, false); rebord(R[9].sur(c), v -> 0, -2, 30, false);
         // Un garde-corps au pied du toit : on n'y grimpe pas.
@@ -375,12 +376,14 @@ final class Horloge {
     }
 
     // Le rebord extérieur : trois de large, une corniche dessous, et le vide.
-    static void rebord(Bati b, Piege.Profil sol, int v0, int v1, boolean mur) {
+    static void rebord(Bati b, Piege.Profil sol, int v0, int v1, boolean grille) {
         for (int v = v0; v <= v1; v++) {
             int h = sol.en(v), avant = v > v0 ? sol.en(v - 1) : h;
             for (int u = -1; u <= 1; u++) { b.bloc(u, h, v, zinc(u, v)).bloc(u, h - 1, v, QUARTZ); for (int k = 1; k < 6; k++) b.bloc(u, h + k, v, VIDE); if (h > avant) b.marche(u, h, v, Material.SMOOTH_STAIRS, Bati.FOND, false); }
             if (v % 6 == 0) b.boite(1, h - 4, v, 1, h - 2, v, PIERRETL).bloc(0, h - 2, v, PIERRETL).boite(2, h - 5, v, 3, h - 2, v, PIERRETL);
             for (int u = 2; u <= 3; u++) if (b.vide(u, h, v)) b.bloc(u, h, v, QUARTZ).bloc(u, h - 1, v, QUARTZ);
+            // Une grille du côté du mur : le rebord, c'est tout ce qu'on a.
+            if (grille && v > 3 && v < v1 - 5) for (int k = 1; k < 3; k++) if (b.vide(2, h + k, v)) b.bloc(2, h + k, v, CHAINE);
         }
     }
 }

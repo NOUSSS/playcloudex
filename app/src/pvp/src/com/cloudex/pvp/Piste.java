@@ -16,7 +16,17 @@ import org.bukkit.World;
 final class Piste {
     // r : où l'on revient (h = 0 : le sol), tourné vers la suite. chemin : par où l'on passe jusqu'au portail
     // suivant, pour classer les coureurs et savoir qui a quitté le parcours.
-    record Etape(Bati r, int[][] chemin, int large, int bas, int haut) {
+    // bords : les tronçons où l'on ne marche que sur le chemin, pas sur le muret d'à côté.
+    record Etape(Bati r, int[][] chemin, int large, int bas, int haut, List<Bord> bords) {
+        boolean ecarte(double x, double z) {
+            for (Bord b : bords) {
+                double dx = x - .5 - b.r.x, dz = z - .5 - b.r.z, v = dx * b.r.vx + dz * b.r.vz, u = Math.abs(dx * b.r.ux + dz * b.r.uz);
+                // Plus loin, c'est un autre côté de la même étape.
+                if (v >= b.v0 && v <= b.v1 && u > b.demi + .7 && u < b.demi + 9) return true;
+            }
+            return false;
+        }
+
         // Distance parcourue le long du chemin, de 0 à longueur().
         double avance(double x, double y, double z) {
             double fait = 0, mieux = 0, pres = Double.MAX_VALUE;
@@ -37,9 +47,11 @@ final class Piste {
         boolean dehors(double x, double y, double z) {
             int x0 = 9999, y0 = 9999, z0 = 9999, x1 = -9999, y1 = -9999, z1 = -9999;
             for (int[] p : chemin) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); z0 = Math.min(z0, p[2]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); z1 = Math.max(z1, p[2]); }
-            return x < x0 - large || x > x1 + 1 + large || z < z0 - large || z > z1 + 1 + large || y < y0 + 1 - bas || y > y1 + 1 + haut;
+            return ecarte(x, z) || x < x0 - large || x > x1 + 1 + large || z < z0 - large || z > z1 + 1 + large || y < y0 + 1 - bas || y > y1 + 1 + haut;
         }
     }
+
+    record Bord(Bati r, int demi, int v0, int v1) { }
 
     // Un portail de u = -demi à demi, haut de « haut » blocs, en travers du chemin.
     record Arche(Bati r, int demi, int haut) {
@@ -61,11 +73,14 @@ final class Piste {
     Piste etape(Bati r, int large, int bas, int haut, int[]... chemin) {
         int[][] c = new int[chemin.length][];
         for (int i = 0; i < c.length; i++) c[i] = new int[] { r.wx(chemin[i][0], chemin[i][2]), r.y + chemin[i][1], r.wz(chemin[i][0], chemin[i][2]) };
-        etapes.add(new Etape(r, c, large, bas, haut));
+        etapes.add(new Etape(r, c, large, bas, haut, new ArrayList<>()));
         return this;
     }
 
     Piste etape(Bati r, int[]... chemin) { return etape(r, 14, 5, 12, chemin); }
+
+    // Sur l'étape en cours : de v0 à v1, on ne s'écarte pas de plus de « demi » blocs.
+    Piste bord(Bati r, int demi, int v0, int v1) { etapes.get(etapes.size() - 1).bords.add(new Bord(r, demi, v0, v1)); return this; }
 
     Piste arche(Bati r, int demi, int haut) { arches.add(new Arche(r, demi, haut)); return this; }
 

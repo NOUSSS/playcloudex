@@ -133,7 +133,7 @@ final class Deathrun extends Jeu {
         Location l = j.getLocation();
         double x = c.terrain.x(l), y = l.getY(), z = c.terrain.z(l);
         Piste.Etape e = p.etapes.get(k.etape);
-        if (e.dehors(x, y, z)) { mourir(m, k, j, "Dans le vide"); return; }
+        if (e.dehors(x, y, z)) { mourir(m, k, j, e.ecarte(x, z) ? "Hors du chemin" : "Dans le vide"); return; }
         Material pieds = l.getBlock().getType();
         boolean piege = dessous.containsKey(Piege.cle((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z)));   // l'eau et la lave d'un piège : jugées plus bas, avec le retard
         if (!piege && (pieds == Material.STATIONARY_WATER || pieds == Material.WATER)) { mourir(m, k, j, "L'eau est empoisonnée"); return; }
@@ -254,8 +254,8 @@ final class Deathrun extends Jeu {
     // Quelqu'un s'en va : les autres courent encore.
     @Override void parti(Combat.Combattant m) { if (arrives.isEmpty()) super.parti(m); }
 
-    // Personne n'est arrivé à temps : pas de gagnant.
-    @Override void tempsEcoule() { c.finir(null); }
+    // Personne n'est arrivé à temps : pas de gagnant. Sinon, les autres finissent leur minute.
+    @Override void tempsEcoule() { if (fin < 0) c.finir(null); }
 
     @Override void finir() { int n = 0; for (Combat.Combattant m : tries()) { n++; if (de(m).arrive < 0) m.equipe.rang = n; } }
 

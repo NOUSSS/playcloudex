@@ -88,6 +88,7 @@ final class Cartes {
         // Deathrun : la carte garde son parcours, que lisent la construction et la partie.
         deathrun("idole", "Temple de l’Idole", Idole.piste(), Idole::construire);
         deathrun("cimes", "Les Cimes Gelées", Cimes.piste(), Cimes::construire);
+        par("cimes").zoneZ = 72;   // les boules de neige partent de haut
         deathrun("horloge", "La Tour de l’Horloge", Horloge.piste(), Horloge::construire);
         par("horloge").yMax = 175;
     }

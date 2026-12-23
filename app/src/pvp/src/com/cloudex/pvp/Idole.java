@@ -46,17 +46,17 @@ final class Idole {
         Piste p = new Piste();
         p.porte(R[0], 5, 4, 6);
         // 1. Le pont qui s'effondre.
-        p.etape(R[0], new int[] { 0, 0, 0 }, new int[] { 0, 0, 43 }).arche(R[0].a(0, 0, 43), 2, 4);
+        p.etape(R[0], new int[] { 0, 0, 0 }, new int[] { 0, 0, 43 }).arche(R[0].a(0, 0, 43), 2, 4).bord(R[0], 2, 11, 37);
         for (int v = 12; v <= 20; v += 2) { int m = v % 4 == 0 ? 0 : -1; p.dalle(R[0], -2, 0, v, m, v + 1).dalle(R[0], m + 1, 0, v, 2, v + 1); }
         for (int v = 27; v <= 35; v += 2) { int m = v % 4 == 3 ? 0 : -1; p.dalle(R[0], m == 0 ? -2 : 0, 0, v, m == 0 ? 0 : 2, v + 1); }
         // 2. Les lance-flèches.
-        p.etape(R[1], new int[] { 0, 0, 0 }, new int[] { 0, 0, 38 }, new int[] { 0, 3, 43 }).arche(R[1].a(0, 3, 43), 2, 4);
+        p.etape(R[1], new int[] { 0, 0, 0 }, new int[] { 0, 0, 38 }, new int[] { 0, 3, 43 }).arche(R[1].a(0, 3, 43), 2, 4).bord(R[1], 3, 7, 38);
         for (int n = 0; n < LANCES.length; n++) {
             int v = LANCES[n], sens = n % 2 == 0 ? 1 : -1, retard = n % 3 * 14 + n / 3 * 8;
             p.piege("Une flèche enflammée", R[1], n < 6 ? 48 : 40, 1, (i, t) -> volee(i, 3, 1.6, v, sens, tour(t, retard, v < 30 ? 48 : 40)));
         }
         // 3. Les gradins à piques.
-        p.etape(R[2], new int[] { 0, 0, 0 }, new int[] { 0, 0, 7 }, new int[] { 0, 8, 40 }, new int[] { 0, 8, 43 }).arche(R[2].a(0, 8, 43), 2, 4);
+        p.etape(R[2], new int[] { 0, 0, 0 }, new int[] { 0, 0, 7 }, new int[] { 0, 8, 40 }, new int[] { 0, 8, 43 }).arche(R[2].a(0, 8, 43), 2, 4).bord(R[2], 3, 8, 40);
         p.piege("Des piques", R[2], 60, 2, (i, t) -> {
             for (int n = 0; n < 4; n++) {
                 int v = 13 + n * 8, r = n * 16;
@@ -79,7 +79,7 @@ final class Idole {
             if (t % 44 == 0) i.son(0, 1, 20, Sound.NOTE_STICKS, 1.5f, t == 0 ? 1 : 1.4f);
         });
         // 5. Les haches.
-        p.etape(R[4], new int[] { 0, 0, 0 }, new int[] { 0, 0, 37 }, new int[] { 0, -3, 43 }).arche(R[4].a(0, -3, 43), 2, 4);
+        p.etape(R[4], new int[] { 0, 0, 0 }, new int[] { 0, 0, 37 }, new int[] { 0, -3, 43 }).arche(R[4].a(0, -3, 43), 2, 4).bord(R[4], 2, 8, 38);
         for (int n = 0; n < 5; n++) {
             int v = 10 + n * 6; double phase = new double[] { 0, .3, .1, .45, .2 }[n];
             p.piege("Une hache", R[4], 64, 2, (i, t) -> {
@@ -92,8 +92,8 @@ final class Idole {
         p.etape(R[5], new int[] { 0, 0, 0 }, new int[] { 0, 0, 43 }).arche(R[5].a(0, 0, 43), 2, 4);
         for (int n = 0; n < 2; n++) { int r = n * 55; int v0 = n == 0 ? 9 : 25, v1 = n == 0 ? 23 : 39; p.piege("Le four", R[5], 110, 1, (i, t) -> Piege.four(i, -5, 5, v0, v1, tour(t, r, 110), 70, 100, Idole::sur)); }
         // 7. Les pierres qui tombent.
-        p.etape(R[6], new int[] { 0, 0, 0 }, new int[] { 0, 0, 43 }).arche(R[6].a(0, 0, 43), 2, 4);
-        for (int n = 0; n < 5; n++) { int v = 9 + n * 6, r = n * 26 % 78; p.piege("Écrasé", R[6], 78, 1, (i, t) -> presse(i, -2, 2, v, v + 3, 0, 5, 3, tour(t, r, 78), de(Material.SMOOTH_BRICK, 3), BRIQUE_NETHER)); }
+        p.etape(R[6], new int[] { 0, 0, 0 }, new int[] { 0, 0, 43 }).arche(R[6].a(0, 0, 43), 2, 4).bord(R[6], 2, 8, 40);
+        for (int n = 0; n < 5; n++) { int v = 9 + n * 6, r = n * 20; p.piege("Écrasé", R[6], 54, 1, (i, t) -> presse(i, -2, 2, v, v + 3, 0, 5, 3, tour(t, r, 54), de(Material.SMOOTH_BRICK, 3), BRIQUE_NETHER)); }
         // 8. La gueule de l'idole, puis les mines.
         p.etape(R[7], new int[] { 0, 0, 0 }, new int[] { 0, 0, 21 }, new int[] { -4, 0, 23 }, new int[] { -4, 0, 27 }, new int[] { 3, 0, 27 }, new int[] { 3, 0, 31 }, new int[] { -1, 0, 31 }, new int[] { -1, 0, 34 }, new int[] { 0, 0, 38 }).arche(R[7].a(0, 0, 37), 1, 3);
         p.piege("Croqué par l'idole", R[7], 64, 1, (i, t) -> {
@@ -123,7 +123,7 @@ final class Idole {
             if (k == 28) i.son(-(puits(q[0])[0] + 7), puits(q[0])[2] + 1, puits(q[0])[1], Sound.PISTON_EXTEND, .8f, .7f);
         });
         // 10. Le grand escalier et ses rochers.
-        p.etape(R[9], new int[] { 0, 0, 0 }, new int[] { 0, 0, 4 }, new int[] { 0, 16, 31 }, new int[] { 0, 16, 40 }).arche(R[9].a(0, 16, 39), 2, 4);
+        p.etape(R[9], new int[] { 0, 0, 0 }, new int[] { 0, 0, 4 }, new int[] { 0, 16, 31 }, new int[] { 0, 16, 40 }).arche(R[9].a(0, 16, 39), 2, 4).bord(R[9], 4, 6, 33);
         for (int n = 0; n < 3; n++) {
             int u = -4 + n * 3, r = n * 32;
             p.piege("Un rocher", R[9], 96, 3, (i, t) -> {
