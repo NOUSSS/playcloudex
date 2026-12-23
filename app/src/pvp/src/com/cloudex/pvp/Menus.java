@@ -204,7 +204,7 @@ final class Menus implements Listener {
         Menu m = new Menu("§8" + nom, 6);
         int v = f.total(b -> b.victoires), d = f.total(b -> b.defaites), t = f.total(b -> b.tues), x = f.total(b -> b.morts);
         Player q = Bukkit.getPlayerExact(nom);
-        m.inv.setItem(4, Texte.nomme(q == null ? new ItemStack(Material.SKULL_ITEM, 1, (short) 3) : tete(q), "§b§l" + nom, "§7Victoires §f" + v + " §8· §7Défaites §f" + d, "§7Tués §f" + t + " §8· §7Morts §f" + x));
+        m.inv.setItem(4, Texte.nomme(q == null ? new ItemStack(Material.SKULL_ITEM, 1, (short) 3) : tete(q), "§b§l" + nom, "§7Victoires §f" + v + " §8· §7Défaites §f" + d, "§7Tués §f" + t + " §8· §7Morts §f" + x, "§7ELO global §f" + f.global()));
         int i = 0;
         for (Mode k : Mode.TOUS) {
             Fiche.Bilan b = f.modes.get(k.id);

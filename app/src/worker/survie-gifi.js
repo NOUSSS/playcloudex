@@ -1517,7 +1517,7 @@ async function combatsDuMois(env, id, h) {
   return liste;
 }
 
-// Bilans par mode (Fiche.java du plugin), face à face et combats.
+// Bilans par mode et ELO global (Fiche.java du plugin ; classes 0 : fiche d'avant, sans global), face à face et combats.
 async function mondePvp(env, id, fichiers) {
   const resultat = { genre: "pvp", monde: { jour: null, version: "1.8.8" }, joueurs: [], pvp: { total: 0, parMode: {}, combats: [] } };
   const chemins = Object.keys(fichiers), trouves = (motif) => chemins.map((c) => [motif.exec(c), fichiers[c].h]).filter(([m]) => m);
@@ -1543,7 +1543,7 @@ async function mondePvp(env, id, fichiers) {
       if (x.v + x.d + x.tues) modes[idCourt(m)] = x;
     }
     const uuid = fiches[i][0][1].toLowerCase();
-    parUuid.set(uuid, { nom: f.nom.slice(0, 40), uuid, derniere: null, modes, combo: 0, faces: {} });
+    parUuid.set(uuid, { nom: f.nom.slice(0, 40), uuid, derniere: null, modes, elo: entierOu0(f.global), classes: entierOu0(f.classes), combo: 0, faces: {} });
   });
   for (const c of combats) {
     resultat.pvp.total++;
@@ -1697,7 +1697,7 @@ async function joueursPublics(env, id, s) {
   const stub = env.COORD.get(env.COORD.idFromName(id));
   const v = await stub.fetch(new Request("https://coordinateur/etat", { headers: { "x-salon": id } })).then((r) => r.json());
   const jeu = s.jeu || "minecraft";
-  const cle = "https://cache.survie-gifi/public/joueurs/v4/" + id + "/" + v.generation + "-" + (v.majPersonnages || 0);
+  const cle = "https://cache.survie-gifi/public/joueurs/v5/" + id + "/" + v.generation + "-" + (v.majPersonnages || 0);
   const cache = typeof caches !== "undefined" ? caches.default : null;
   if (cache) {
     const deja = await cache.match(cle);

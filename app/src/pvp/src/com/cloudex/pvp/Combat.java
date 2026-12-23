@@ -42,7 +42,7 @@ final class Combat {
         boolean vivant = true, present = true;
         boolean rentre;                  // au lobby avant la fin, sans se déconnecter
         final long entree = System.currentTimeMillis();
-        int eloAvant, eloApres;
+        int eloAvant, eloApres, globalAvant, globalApres;
         int coups, serie, meilleureSerie, critiques, soins, soinsRates, tues, morts, vies, buts;
         int retour = -1;                 // tic où il réapparaît
         long perle;                      // fin de l'attente de la perle (ms)

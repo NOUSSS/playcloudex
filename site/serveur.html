@@ -1800,12 +1800,12 @@
   const dureeCombat = (s) => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
   const lieuCombat = (c) => (c.c ? CARTES_PVP[c.c] || humain(c.c) : null);
 
-  // Bilan d'un joueur dans un mode, ou dans tous (sans ELO : il est propre à chaque mode).
+  // Bilan d'un joueur dans un mode, ou dans tous (avec son ELO global).
   const BILAN_VIDE = { v: 0, d: 0, tues: 0, meilleure: 0, elo: 0, classes: 0 };
   function bilanPvp(j, id) {
     if (id) return { ...BILAN_VIDE, ...j.modes[id] };
     const t = Object.values(j.modes), somme = (k) => t.reduce((s, b) => s + b[k], 0);
-    return { ...BILAN_VIDE, v: somme("v"), d: somme("d"), tues: somme("tues"), meilleure: Math.max(0, ...t.map((b) => b.meilleure)) };
+    return { ...BILAN_VIDE, v: somme("v"), d: somme("d"), tues: somme("tues"), meilleure: Math.max(0, ...t.map((b) => b.meilleure)), elo: j.elo || 0, classes: j.classes || 0 };
   }
   const partGagnee = (b) => (b.v + b.d ? Math.round(100 * b.v / (b.v + b.d)) + nb + "%" : "–");
   // L'ELO ne bouge que dans les combats classés : qui n'en a aucun passe après, sans chiffre.
@@ -1922,7 +1922,7 @@
       return;
     }
     const prefere = modePrefere(), id = modeChoisi != null ? modeChoisi : prefere ? prefere.id : "";
-    const m = id ? modePvp(id) : TOUS_MODES, rang = classementPvp(id), parElo = !!id && rang.some((x) => x.b.classes), combats = joueurs.pvp.combats.filter((c) => !id || c.m === id);
+    const m = id ? modePvp(id) : TOUS_MODES, rang = classementPvp(id), parElo = rang.some((x) => x.b.classes), combats = joueurs.pvp.combats.filter((c) => !id || c.m === id);
     choixModes(id);
     majEnfants($("modePvp"), [imageMode(m), el("div", null, el("b", { texte: m.nom }), el("span", { texte: [m.regle, pluriel(nombreCombats(id), "combat")].filter(Boolean).join(" · ") }))]);
     majEnfants($("rangsPvp"), rang.length ? [podiumPvp(rang, parElo), rang.length > 3 ? rangsPvp(rang.slice(3), parElo) : null].filter(Boolean)
@@ -1948,7 +1948,7 @@
     const t = j ? bilanPvp(j, "") : null, modes = j ? Object.keys(j.modes).sort((x, y) => (j.modes[y].classes > 0) - (j.modes[x].classes > 0) || (j.modes[x].classes ? j.modes[y].elo - j.modes[x].elo : 0) || j.modes[y].v - j.modes[x].v) : [];
     const haut = modes.length && j.modes[modes[0]].classes ? modes[0] : null, petit = (texte) => el("small", { classe: "dragon", texte });
     $("ficheTuiles").replaceChildren(...[
-      ["Meilleur ELO", "--cle", () => (haut ? [entier(j.modes[haut].elo), petit(modePvp(haut).nom)] : "–")], ["Victoires", "--cle-vert", () => [entier(t.v), petit(partGagnee(t))]], ["Défaites", "--cle-rose", () => entier(t.d)],
+      t && !t.classes && haut ? ["Meilleur ELO", "--cle", () => [entier(j.modes[haut].elo), petit(modePvp(haut).nom)]] : ["ELO global", "--cle", () => eloDe(t)], ["Victoires", "--cle-vert", () => [entier(t.v), petit(partGagnee(t))]], ["Défaites", "--cle-rose", () => entier(t.d)],
       ["Meilleure série", "--cle-jaune", () => entier(t.meilleure)], ["Joueurs tués", "--cle-sarcelle", () => entier(t.tues)], ["Meilleur combo", "--cle-bleu", () => entier(j.combo)],
     ].map(([titre, couleur, f]) => tuileFiche(titre, "var(" + couleur + ")", j ? f() : barre("55%"))));
     if (!j) {

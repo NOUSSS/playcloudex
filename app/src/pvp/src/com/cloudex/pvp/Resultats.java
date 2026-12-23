@@ -54,6 +54,7 @@ final class Resultats {
                 // À deux, les deux ELO ; à plus, le sien.
                 if (c.combattants.size() == 2) { Combat.Combattant x = g.membres.get(0), y = c.equipes.get(1 - g.n).membres.get(0); j.sendMessage("  §7ELO §8» §a" + x.nom + " " + elo(x) + " §8· §c" + y.nom + " " + elo(y)); }
                 else if (m != null) j.sendMessage("  §7Ton ELO §8» " + (m.equipe == g ? "§a" : "§c") + elo(m));
+                if (m != null) j.sendMessage("  §7Ton ELO global §8» " + (m.equipe == g ? "§a" : "§c") + ecart(m.globalAvant, m.globalApres));
             }
             j.sendMessage("  §7" + c.mode.nom + " §8· §7" + c.terrain.carte.nom + " §8· §7" + Texte.temps(c.duree()) + (c.equipes.size() == 2 && c.points > 1 ? " §8· " + c.score() : ""));
             if (m != null) j.sendMessage("  §7Tes coups §f" + m.coups + " §8· §7meilleure série §f" + m.meilleureSerie + (m.soins > 0 ? " §8· §7potions réussies §f" + Math.round(100.0 * (m.soins - m.soinsRates) / m.soins) + " %" : ""));
@@ -92,27 +93,22 @@ final class Resultats {
         }
     }
 
-    // ELO : l'équipe gagnante contre chacune des autres, à la moyenne de ses joueurs. À plusieurs équipes, la
-    // mise se partage : gagner à 5 rapporte autant qu'un 1v1, y perdre coûte moins.
     void classer(Combat c, Combat.Equipe g) {
-        for (Combat.Combattant m : c.combattants.values()) m.eloAvant = m.eloApres = bilan(c, m).elo;
-        double mise = 32.0 / (c.equipes.size() - 1);
-        int gagne = 0;
-        for (Combat.Equipe e : c.equipes) if (e != g) {
-            double attendu = 1 / (1 + Math.pow(10, (moyenne(e) - moyenne(g)) / 400));
-            int d = Math.max(1, (int) Math.round(mise * (1 - attendu)));
-            gagne += d;
-            for (Combat.Combattant m : e.membres) m.eloApres = Math.max(0, m.eloAvant - d);
+        List<List<Combat.Combattant>> camps = c.equipes.stream().map(e -> e.membres).toList();
+        for (Combat.Combattant m : c.combattants.values()) { m.eloAvant = fiche(m).bilan(c.mode).elo; m.globalAvant = fiche(m).global(); }
+        int[][] mode = Elo.apres(Elo.scores(camps, m -> m.eloAvant), g.n), global = Elo.apres(Elo.scores(camps, m -> m.globalAvant), g.n);
+        for (int e = 0; e < camps.size(); e++) for (int i = 0; i < camps.get(e).size(); i++) {
+            Combat.Combattant m = camps.get(e).get(i);
+            m.eloApres = mode[e][i]; m.globalApres = global[e][i];
+            fiche(m).classer(c.mode.id, m.eloApres, m.globalApres);
         }
-        for (Combat.Combattant m : g.membres) m.eloApres = m.eloAvant + gagne;
-        for (Combat.Combattant m : c.combattants.values()) { Fiche.Bilan b = bilan(c, m); b.elo = m.eloApres; b.classes++; }
     }
 
-    Fiche.Bilan bilan(Combat c, Combat.Combattant m) { return pvp.fiche(m.id, m.nom).bilan(c.mode); }
+    Fiche fiche(Combat.Combattant m) { return pvp.fiche(m.id, m.nom); }
 
-    static double moyenne(Combat.Equipe e) { return e.membres.stream().mapToInt(m -> m.eloAvant).average().orElse(1000); }
+    static String elo(Combat.Combattant m) { return ecart(m.eloAvant, m.eloApres); }
 
-    static String elo(Combat.Combattant m) { int d = m.eloApres - m.eloAvant; return m.eloApres + " (" + (d < 0 ? "" : "+") + d + ")"; }
+    static String ecart(int avant, int apres) { return apres + " (" + (apres < avant ? "" : "+") + (apres - avant) + ")"; }
 
     // L'inventaire d'un combattant à la fin du combat, dans un coffre.
     void montrer(Player j, int id, String nom) {
