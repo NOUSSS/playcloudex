@@ -43,7 +43,7 @@ final class Statues {
         int y = SOL - 28;
         switch (id) {
             case "ponton" -> cotes(c, 54, y, Personnages::scaphandrier, Personnages::vigie);
-            case "fosse" -> cotes(c, 55, y, Personnages::braise, Personnages::automate);
+            case "fosse" -> cotes(c, 60, y, Personnages::braise, Personnages::automate);
             case "mangrove" -> cotes(c, 56, y, Personnages::sylve, Personnages::fanal);
             default -> tentacules(c, 27);
         }

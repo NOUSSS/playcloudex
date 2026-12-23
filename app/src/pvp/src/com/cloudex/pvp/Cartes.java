@@ -23,10 +23,11 @@ final class Cartes {
             Carte k = carte(c[0], c[1], Type.BOXE, ch -> Decors.boxe(ch, c[0]));
             k.departZ = 7; k.cercleX = k.cercleZ = 10; k.zoneX = k.zoneZ = 16; k.borneX = k.borneZ = 62; k.dedans = (x, z) -> Math.abs(x) <= 15.5 && Math.abs(z) <= 15.5;
         }
-        for (String[] c : new String[][] { { "ponton", "Le Ponton", "7" }, { "fosse", "Fosse Ardente", "7" }, { "mangrove", "La Mangrove", "7" }, { "aiguilles", "Les Aiguilles", "12" } }) {
+        // Deux tailles de ring (choix de nouss) : 15 blocs de large, et 11 pour les un contre un (Pvp.chercher).
+        for (String[] c : new String[][] { { "ponton", "Le Ponton", "7" }, { "fosse", "Fosse Ardente", "7" }, { "mangrove", "La Mangrove", "5" }, { "aiguilles", "Les Aiguilles", "5" } }) {
             int r = Integer.parseInt(c[2]);
             Carte k = carte(c[0], c[1], Type.SUMO, ch -> Decors.sumo(ch, c[0], r));
-            k.departZ = r - 3; k.ecart = 1.6; k.cercleX = k.cercleZ = r - 2.5; k.zoneX = k.zoneZ = r + 1; k.borneX = 80; k.borneZ = 80; k.yMort = SOL - 3; k.grande = r > 8;
+            k.departZ = r > 5 ? 4 : 3; k.ecart = 1.6; k.cercleX = k.cercleZ = r - 2.5; k.zoneX = k.zoneZ = r + 1; k.borneX = 80; k.borneZ = 80; k.yMort = SOL - 3; k.grande = r > 5;
         }
         for (String[] c : new String[][] { { "albatre", "Pont d’Albâtre" }, { "canaux", "Les Canaux" }, { "marches", "Les Cent Marches" } }) {
             Carte k = carte(c[0], c[1], Type.PONT, ch -> Decors.pont(ch, c[0]));
@@ -76,7 +77,7 @@ final class Cartes {
 
     static void arene(String id, String nom, Type t, Consumer<Chantier> c) {
         Carte k = carte(id, nom, t, c);
-        k.departZ = 30; k.ecart = 2.5; k.cercleX = 22; k.cercleZ = 33; k.zoneX = AX + 4; k.zoneZ = AZ + 4; k.borneX = 64; k.borneZ = 104;
+        k.departZ = 30; k.ecart = 2.5; k.cercleX = 22; k.cercleZ = 33; k.zoneX = AX + 4; k.zoneZ = AZ + 4; k.borneX = 80; k.borneZ = 104;
         k.yMort = SOL - 12; k.yMin = SOL - 5; k.yMax = SOL + 16; k.grande = true;
         k.dedans = (x, z) -> Decors.forme(x, z) < 1.0;
     }
