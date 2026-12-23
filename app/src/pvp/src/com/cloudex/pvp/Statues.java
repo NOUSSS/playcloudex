@@ -45,7 +45,7 @@ final class Statues {
             case "ponton" -> cotes(c, 42, y, Personnages::scaphandrier, Personnages::vigie);
             case "fosse" -> cotes(c, 42, y, Personnages::braise, Personnages::automate);
             case "mangrove" -> cotes(c, 42, y, Personnages::sylve, Personnages::fanal);
-            default -> tentacules(c);
+            default -> tentacules(c, 27);
         }
     }
 
@@ -66,13 +66,15 @@ final class Statues {
     static void ruee(Chantier c) { cotes(c, 54, SOL - 26, Personnages::crabe, Personnages::scaphandrier); }
     static void mlg(Chantier c) { cotes(c, 54, SOL - 26, Personnages::vigie, Personnages::boulet); }
 
+    static void maelstrom(Chantier c) { cotes(c, 66, SOL - 24, Personnages::scaphandrier, Personnages::corail); tentacules(c, 45); }
+
     // Les bras d'une bête qu'on ne voit pas : ils sortent de l'eau autour du ring et se recourbent.
-    static void tentacules(Chantier c) {
+    static void tentacules(Chantier c, int rayon) {
         B peau = B.de(Material.STAINED_CLAY, 10), dessous = B.de(Material.STAINED_CLAY, 2), ventouse = B.de(Material.QUARTZ_BLOCK);
         for (int k = 0; k < 8; k++) {
             double a = k * Math.PI / 4 + .4, h = 34 + k % 3 * 7, tour = k % 2 == 0 ? 1 : -1;
             for (int i = 0; i <= 90; i++) {
-                double t = i / 90.0, r = 27 + Math.sin(t * 3) * 6 - Math.max(0, t - .6) * 14, e = a + tour * t * t * .5, l = 3.6 * (1 - t) + .8;
+                double t = i / 90.0, r = rayon + Math.sin(t * 3) * 6 - Math.max(0, t - .6) * 14, e = a + tour * t * t * .5, l = 3.6 * (1 - t) + .8;
                 int x = (int) Math.round(Math.cos(e) * r), y = (int) Math.round(SOL - 15 + Math.sin(Math.min(1, t * 1.15) * Math.PI / 2) * h - Math.max(0, t - .85) * 40), z = (int) Math.round(Math.sin(e) * r);
                 c.boule(x, y, z, l, l, l, peau, 0);
                 // Le côté tourné vers le ring : plus clair, avec ses ventouses.
