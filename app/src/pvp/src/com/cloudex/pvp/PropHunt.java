@@ -55,7 +55,7 @@ final class PropHunt extends Jeu {
         Object[] l = { Material.BOOKSHELF, "Bibliothèque", Material.WORKBENCH, "Établi", Material.FURNACE, "Four", Material.HAY_BLOCK, "Botte de paille", Material.PUMPKIN, "Citrouille", Material.JACK_O_LANTERN, "Citrouille-lanterne",
             Material.MELON_BLOCK, "Pastèque", Material.CAULDRON, "Chaudron", Material.ANVIL, "Enclume", Material.CAKE_BLOCK, "Gâteau", Material.TNT, "TNT", Material.NOTE_BLOCK, "Bloc musical", Material.JUKEBOX, "Juke-box",
             Material.LOG, "Bûche", Material.LOG_2, "Bûche", Material.DISPENSER, "Distributeur", Material.DROPPER, "Dropper", Material.BREWING_STAND, "Alambic", Material.HOPPER, "Entonnoir", Material.SPONGE, "Éponge",
-            Material.GOLD_BLOCK, "Bloc d'or", Material.IRON_BLOCK, "Bloc de fer", Material.EMERALD_BLOCK, "Bloc d'émeraude", Material.LAPIS_BLOCK, "Bloc de lapis", Material.COAL_BLOCK, "Bloc de charbon", Material.LEAVES, "Buisson", Material.LEAVES_2, "Buisson" };
+            Material.GOLD_BLOCK, "Bloc d'or", Material.IRON_BLOCK, "Bloc de fer", Material.EMERALD_BLOCK, "Bloc d'émeraude", Material.LAPIS_BLOCK, "Bloc de lapis", Material.COAL_BLOCK, "Bloc de charbon", Material.WOOL, "Laine", Material.LEAVES, "Buisson", Material.LEAVES_2, "Buisson" };
         for (int i = 0; i < l.length; i += 2) NOMS.put((Material) l[i], (String) l[i + 1]);
     }
 
@@ -69,6 +69,7 @@ final class PropHunt extends Jeu {
     private final Map<UUID, Double> energies = new HashMap<>();
     private final Map<String, Integer> attentes = new HashMap<>();      // « uuid quoi » -> tic où c'est à nouveau possible
     private final List<Combat.Combattant> trouves = new ArrayList<>();
+    private final Passages passages = new Passages(c);
     private int tics;
 
     PropHunt(Combat c) { super(c); }
@@ -98,7 +99,10 @@ final class PropHunt extends Jeu {
 
     static Material matiere(IBlockData b) { return Material.getMaterial(net.minecraft.server.v1_8_R3.Block.getId(b.getBlock())); }
 
-    static String nom(IBlockData b) { return NOMS.getOrDefault(matiere(b), "Bloc"); }
+    static String nom(IBlockData b) { return NOMS.getOrDefault(matiere(b), "Chaise"); }
+
+    // Une chaise ne se choisit pas dans le menu, les marches des escaliers y passeraient aussi ; à l'envers, c'est du plafond.
+    static boolean meuble(Block b) { return NOMS.containsKey(b.getType()) || b.getType().name().endsWith("_STAIRS") && b.getData() < 4; }
 
     static ItemStack objet(IBlockData b) {
         Material m = matiere(b);
@@ -106,14 +110,15 @@ final class PropHunt extends Jeu {
         return Texte.objet(OBJETS.getOrDefault(m, m), 1, d);
     }
 
-    // Ce qui est posé au sol dans cette carte, au moins trois fois : le reste se verrait tout de suite. Le plus
-    // courant de chaque sorte (orientation, essence).
+    // Ce qui est posé au sol, à côté d'une case où l'on marche, au moins trois fois dans la carte : le reste se
+    // verrait tout de suite. Le plus courant de chaque sorte (orientation, essence).
     static List<IBlockData> meubles(Terrain t) {
         return MEUBLES.computeIfAbsent(t.carte, k -> {
             Map<Material, Map<Integer, Integer>> n = new LinkedHashMap<>();
-            for (int x = -k.zoneX; x <= k.zoneX; x++) for (int z = -k.zoneZ; z <= k.zoneZ; z++) for (int y = Math.max(1, k.yMin); y <= k.yMax; y++) {
-                Block b = t.monde.getBlockAt(t.ox + x, y, t.oz + z);
-                if (!NOMS.containsKey(b.getType()) || !b.getRelative(0, -1, 0).getType().isOccluding() || b.getRelative(0, 1, 0).getType().isOccluding()) continue;
+            java.util.Set<Block> vus = new java.util.HashSet<>();
+            for (int[] p : Manoir.places) for (int d = 0; d < 4; d++) {
+                Block b = t.monde.getBlockAt(t.ox + p[0] + Manoir.DX[d], p[1], t.oz + p[2] + Manoir.DZ[d]);
+                if (!vus.add(b) || !NOMS.containsKey(b.getType()) || !b.getRelative(0, -1, 0).getType().isOccluding() || b.getRelative(0, 1, 0).getType().isOccluding()) continue;
                 n.computeIfAbsent(b.getType(), q -> new HashMap<>()).merge(combine(b), 1, Integer::sum);
             }
             List<IBlockData> l = new ArrayList<>();
@@ -126,15 +131,20 @@ final class PropHunt extends Jeu {
 
     // Le chercheur attend très haut, aveuglé, sur un sol invisible ; il rejoint le manoir quand la chasse commence.
     @Override Location depart(Combat.Combattant m) {
-        if (cache(m) || chasse()) return c.terrain.carte.departs != null ? c.depart(m) : entree(m);
+        if (cache(m) || chasse()) return hall(m);
         for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) for (int y = 0; y <= 4; y++) if (y == 0 || y == 4 || Math.abs(x) == 2 || Math.abs(z) == 2)
             c.terrain.monde.getBlockAt(c.terrain.ox + x, Chantier.SOL + CAGE + y, c.terrain.oz + z).setTypeIdAndData(Material.BARRIER.getId(), (byte) 0, false);
         return new Location(c.terrain.monde, c.terrain.ox + .5, Chantier.SOL + CAGE + 1, c.terrain.oz + .5 + m.equipe.membres.indexOf(m), 0, 0);
     }
 
-    private Location entree(Combat.Combattant m) { return c.terrain.carte.cercle(c.terrain.monde, c.terrain.ox, c.terrain.oz, m.equipe.membres.indexOf(m), Math.max(1, m.equipe.membres.size())); }
+    // En rond au milieu du hall, tournés vers les portes.
+    private Location hall(Combat.Combattant m) {
+        double a = 2 * Math.PI * m.equipe.membres.indexOf(m) / Math.max(1, m.equipe.membres.size()), r = m.equipe.membres.size() > 1 ? 1.8 : 0;
+        return new Location(c.terrain.monde, c.terrain.ox + Manoir.HALL[0] + .5 + Math.cos(a) * r, Manoir.HALL[1], c.terrain.oz + Manoir.HALL[2] + .5 + Math.sin(a) * r, (float) Math.toDegrees(a) - 90, 0);
+    }
 
     @Override void equiper(Combat.Combattant m, Player j) {
+        j.setPlayerTime(18000, false);
         if (!cache(m)) {
             if (!chasse()) { j.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, Integer.MAX_VALUE, 0, true, false), true); return; }
             armer(m, j);
@@ -200,6 +210,7 @@ final class PropHunt extends Jeu {
 
     @Override void tic() {
         tics++;
+        passages.tic();
         for (Combat.Combattant m : c.combattants.values()) { Deguisement d = deguisements.get(m.id); if (d != null) { d.tic(c.presents()); if (tics % 10 == 0) etatDuBloc(d); } }
         if (caches.membres.stream().noneMatch(m -> m.present && m.vivant)) { c.finir(chercheurs); return; }
         for (Combat.Combattant m : chercheurs.membres) if (m.present && m.vivant && m.joueur() != null && chasse()) chercher(m, m.joueur());
@@ -308,6 +319,7 @@ final class PropHunt extends Jeu {
         e.setCancelled(true);
         // Un clic droit sur un établi ou une enclume donne aussi un coup de bras : ce n'est pas une attaque.
         if (e.getAction() == Action.RIGHT_CLICK_BLOCK) attentes.put(m.id + "bras", tics + 2);
+        if (e.getAction() == Action.RIGHT_CLICK_BLOCK && passages.clic(e.getClickedBlock())) return true;
         if (!cache(m) || e.getAction() != Action.RIGHT_CLICK_BLOCK && e.getAction() != Action.RIGHT_CLICK_AIR) return true;
         Player j = e.getPlayer();
         Deguisement d = deguisements.get(m.id);
@@ -318,7 +330,7 @@ final class PropHunt extends Jeu {
             if (libre(m, "miaou", MIAOU * 20)) j.getWorld().playSound(j.getLocation(), Sound.CAT_MEOW, 1, 1); else attendre(m, j, "miaou");
         } else if (t == Material.FIREWORK) {
             if (libre(m, "fusee", FUSEE * 20)) fusee(j.getLocation()); else attendre(m, j, "fusee");
-        } else if (e.getAction() == Action.RIGHT_CLICK_BLOCK && NOMS.containsKey(e.getClickedBlock().getType())) {
+        } else if (e.getAction() == Action.RIGHT_CLICK_BLOCK && meuble(e.getClickedBlock())) {
             IBlockData b = etat(combine(e.getClickedBlock()));
             if (b == d.bloc) return true;
             if (libre(m, "echange", ECHANGE * 20)) devenir(m, j, b); else attendre(m, j, "echange");
