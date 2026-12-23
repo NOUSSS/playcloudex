@@ -56,8 +56,8 @@ COMMENT ÇA MARCHE
   (Java, vers 25005), 19200+N (Bedrock TCP et UDP, ou Palworld), N = numéro
   de l'emplacement du serveur ("relais": "eN" dans le registre, 99 au plus).
   Un serveur sans emplacement ne se joint que depuis le PC qui l'héberge.
-- Survie Lagon : lagon.<domaine> ; minecraft.<domaine> et bedrock.<domaine>
-  (gardés) y renvoient.
+- Survie Lagon : lagon.<domaine> (minecraft.<domaine> et bedrock.<domaine>,
+  anciennes adresses, supprimées le 23/12/2026).
 - Le registre garde les clés playit et du relais d'avant le 22/12/2026 :
   elles ne servent plus, on ne les efface pas.
 - Serveurs créés depuis l'appli : une seule adresse, <adresse>.<domaine>,
