@@ -310,7 +310,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         for (Player x : Bukkit.getOnlinePlayers()) if (x != j) x.sendMessage("§c- §f" + j.getName());
         Combat c = combats.remove(j.getUniqueId());
         if (c != null) c.partir(j, true);
-        attente.quitter(j, false);
+        attente.quitter(j, true);    // son groupe perd sa place : le lui dire
         groupes.quitter(j);
         duels.oublier(j.getUniqueId());
         rejouer.quitter(List.of(j));

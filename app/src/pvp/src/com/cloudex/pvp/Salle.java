@@ -135,7 +135,7 @@ final class Salle {
         // Le chemin jaune, jusqu'au départ du parkour.
         for (int x = -8; x <= -3; x++) for (int z = 5; z <= 6; z++) c.bloc(x, SOL, z, laine(4));
         for (int x = -8; x <= -5; x++) for (int z : new int[] { 4, 7 }) c.bloc(x, SOL, z, CHENE_NOIR);
-        Port.lampadaire(c, -2, SOL + 1, -6); Port.lampadaire(c, 5, SOL + 1, -4); Port.lampadaire(c, 5, SOL + 1, 4);
+        Port.lampadaire(c, -5, SOL + 1, -4); Port.lampadaire(c, 5, SOL + 1, -4); Port.lampadaire(c, 5, SOL + 1, 4);
         // Des échelles pour remonter de l'eau.
         for (int s = -1; s <= 1; s += 2) for (int y = MER_Y - 1; y <= SOL; y++) c.bloc(s * 2, y, s < 0 ? -7 : 7, Port.echelle(0, s));
         for (int y = MER_Y - 1; y < SOL; y++) { c.bloc(-2, y, -6, CHENE_NOIR); c.bloc(2, y, 6, CHENE_NOIR); }

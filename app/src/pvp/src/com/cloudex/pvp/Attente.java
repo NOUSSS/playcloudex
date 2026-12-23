@@ -54,12 +54,13 @@ final class Attente {
         if (!pvp.libre(j)) { Texte.dire(j, "§cRetourne d'abord au lobby."); return; }
         // Déjà dans cette salle (bouton [Rejoindre] d'un autre) : garder sa place et son « Prêt ».
         if (taille == 0 && de(j) != null && de(j).salle(mode)) return;
-        quitter(j, false);
         List<Player> l = pvp.groupes.equipe(j);
         if (l.size() > 1 && taille == 1) { Texte.dire(j, "§cTu es dans un groupe : 2v2, ou combat de groupe."); return; }
         if (taille == 0 && l.size() > mode.max) { Texte.dire(j, "§cTon groupe est trop grand : " + mode.max + " joueurs au plus."); return; }
         if (taille > 0 && l.size() > taille) { Texte.dire(j, "§cTon groupe est trop grand pour du " + taille + "v" + taille + "."); return; }
         for (Player x : l) if (!pvp.libre(x)) { Texte.dire(j, "§c" + x.getName() + " n'est pas au lobby."); return; }
+        // Après les refus : un clic refusé ne fait pas perdre sa place à tout le groupe.
+        quitter(j, false);
         List<UUID> ids = new ArrayList<>();
         for (Player x : l) { ids.add(x.getUniqueId()); places.remove(x.getUniqueId()); }
         pvp.rejouer.quitter(l);
