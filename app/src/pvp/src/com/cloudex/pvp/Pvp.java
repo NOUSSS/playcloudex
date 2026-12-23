@@ -124,16 +124,18 @@ public final class Pvp extends JavaPlugin implements Listener {
         Monde.Pinceau p = new Monde.Pinceau(monde);
         garder(0, 0, Lobby.RAYON, Lobby.RAYON);
         Lobby.construire(new Chantier(p, 0, 0, 7));
-        p.finir();
+        List<Monde.Pinceau> pinceaux = new ArrayList<>(List.of(p));
         for (Terrain t : terrains) {
             p = new Monde.Pinceau(monde);
             garder(t.ox, t.oz, t.carte.borneX, t.carte.borneZ);
             Chantier ch = new Chantier(p, t.ox, t.oz, t.carte.id.hashCode());
             ch.jeuX = t.carte.zoneX; ch.jeuZ = t.carte.zoneZ; ch.jeuY = t.carte.yMax + 8;
             t.carte.construire.accept(ch);
-            p.finir();
+            pinceaux.add(p);
             t.copier();
         }
+        // La lumière, le plus long, se calcule sur tous les cœurs : les terrains ne se touchent pas.
+        pinceaux.parallelStream().forEach(Monde.Pinceau::finir);
         getLogger().info(terrains.size() + " terrains construits en " + (System.currentTimeMillis() - t0) / 1000.0 + " s.");
     }
 
@@ -170,7 +172,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         for (PotionEffect e : j.getActivePotionEffects()) j.removePotionEffect(e.getType());
         j.getInventory().clear(); j.getInventory().setArmorContents(new ItemStack[4]); j.setItemOnCursor(null);
         j.setMaxHealth(20); j.setHealth(20); j.setFoodLevel(20); j.setSaturation(10); j.setExhaustion(0);
-        j.setExp(0); j.setLevel(0); j.setFireTicks(0); j.setFallDistance(0); j.setWalkSpeed(.2f);
+        j.setExp(0); j.setLevel(0); j.setFireTicks(0); j.setFallDistance(0); j.setWalkSpeed(.2f); j.setFlySpeed(.1f);
         j.setAllowFlight(false); j.setMaximumNoDamageTicks(20); j.setNoDamageTicks(0);
         j.setVelocity(new Vector());
         EntityPlayer e = ((CraftPlayer) j).getHandle();

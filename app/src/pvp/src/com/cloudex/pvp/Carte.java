@@ -16,6 +16,8 @@ final class Carte {
 
     interface Dedans { boolean test(double x, double z); }
 
+    interface Fragile { boolean test(int x, int y, int z); }
+
     // Apparition choisie par la carte : équipe n parmi « equipes », rang parmi « combien » coéquipiers.
     interface Departs { Location en(World w, int ox, int oz, int equipe, int equipes, int rang, int combien); }
 
@@ -31,6 +33,8 @@ final class Carte {
     int zoneX = 40, zoneZ = 60;                        // demi-taille de ce qui peut changer (remis à neuf)
     int borneX = 60, borneZ = 75;                      // demi-taille de tout ce qui est construit
     Dedans dedans = (x, z) -> true;                    // où l'on peut poser, et où une perle peut mener
+    // Ce que les joueurs peuvent casser de la carte, parmi les matières du mode (Mode.cassables) : le reste est du décor.
+    Fragile fragile = (x, y, z) -> true;
     Zone but;                                          // but de A (B y marque), en miroir pour B
     int litZ;                                          // tête du lit de A en (0, SOL + 1, -litZ), pied devant
     boolean grande;                                    // pour les combats à plus de quatre
