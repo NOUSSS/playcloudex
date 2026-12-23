@@ -24,9 +24,8 @@ final class Resultats {
     void terminer(Combat c) {
         gardes.put(c.id, c);
         Combat.Equipe g = c.gagnante;
-        String elo = null;
         if (g != null) {
-            if (c.classe && c.equipes.size() == 2) elo = classer(c, g);
+            if (c.classe) classer(c, g);
             for (Combat.Combattant m : c.combattants.values()) {
                 Fiche f = pvp.fiche(m.id, m.nom);
                 Fiche.Bilan b = f.bilan(c.mode);
@@ -50,9 +49,13 @@ final class Resultats {
                 for (Combat.Equipe e : c.equipes) if (e != g) { if (!premier) l.add("§7, "); lister(l, c, e); premier = false; }
                 Texte.ligne(j, l.toArray());
             }
-            if (elo != null) j.sendMessage("  " + elo);
-            j.sendMessage("  §7" + c.mode.nom + " §8· §7" + c.terrain.carte.nom + " §8· §7" + Texte.temps(c.duree()) + (c.equipes.size() == 2 && c.points > 1 ? " §8· " + c.score() : ""));
             Combat.Combattant m = c.membre(j);
+            if (c.classe && g != null) {
+                // À deux, les deux ELO ; à plus, le sien.
+                if (c.combattants.size() == 2) { Combat.Combattant x = g.membres.get(0), y = c.equipes.get(1 - g.n).membres.get(0); j.sendMessage("  §7ELO §8» §a" + x.nom + " " + elo(x) + " §8· §c" + y.nom + " " + elo(y)); }
+                else if (m != null) j.sendMessage("  §7Ton ELO §8» " + (m.equipe == g ? "§a" : "§c") + elo(m));
+            }
+            j.sendMessage("  §7" + c.mode.nom + " §8· §7" + c.terrain.carte.nom + " §8· §7" + Texte.temps(c.duree()) + (c.equipes.size() == 2 && c.points > 1 ? " §8· " + c.score() : ""));
             if (m != null) j.sendMessage("  §7Tes coups §f" + m.coups + " §8· §7meilleure série §f" + m.meilleureSerie + (m.soins > 0 ? " §8· §7potions réussies §f" + Math.round(100.0 * (m.soins - m.soinsRates) / m.soins) + " %" : ""));
             if (!c.spectateurs.isEmpty() && m != null) {
                 StringBuilder s = new StringBuilder();
@@ -89,16 +92,27 @@ final class Resultats {
         }
     }
 
-    String classer(Combat c, Combat.Equipe g) {
-        Combat.Combattant a = g.membres.get(0), b = c.equipes.get(1 - g.n).membres.get(0);
-        Fiche.Bilan x = pvp.fiche(a.id, a.nom).bilan(c.mode), y = pvp.fiche(b.id, b.nom).bilan(c.mode);
-        double attendu = 1 / (1 + Math.pow(10, (y.elo - x.elo) / 400.0));
-        int d = Math.max(1, (int) Math.round(32 * (1 - attendu)));
-        a.eloAvant = x.elo; b.eloAvant = y.elo;
-        x.elo += d; y.elo = Math.max(0, y.elo - d);
-        a.eloApres = x.elo; b.eloApres = y.elo; x.classes++; y.classes++;
-        return "§7ELO §8» §a" + a.nom + " " + x.elo + " (+" + d + ") §8· §c" + b.nom + " " + y.elo + " (-" + d + ")";
+    // ELO : l'équipe gagnante contre chacune des autres, à la moyenne de ses joueurs. À plusieurs équipes, la
+    // mise se partage : gagner à 5 rapporte autant qu'un 1v1, y perdre coûte moins.
+    void classer(Combat c, Combat.Equipe g) {
+        for (Combat.Combattant m : c.combattants.values()) m.eloAvant = m.eloApres = bilan(c, m).elo;
+        double mise = 32.0 / (c.equipes.size() - 1);
+        int gagne = 0;
+        for (Combat.Equipe e : c.equipes) if (e != g) {
+            double attendu = 1 / (1 + Math.pow(10, (moyenne(e) - moyenne(g)) / 400));
+            int d = Math.max(1, (int) Math.round(mise * (1 - attendu)));
+            gagne += d;
+            for (Combat.Combattant m : e.membres) m.eloApres = Math.max(0, m.eloAvant - d);
+        }
+        for (Combat.Combattant m : g.membres) m.eloApres = m.eloAvant + gagne;
+        for (Combat.Combattant m : c.combattants.values()) { Fiche.Bilan b = bilan(c, m); b.elo = m.eloApres; b.classes++; }
     }
+
+    Fiche.Bilan bilan(Combat c, Combat.Combattant m) { return pvp.fiche(m.id, m.nom).bilan(c.mode); }
+
+    static double moyenne(Combat.Equipe e) { return e.membres.stream().mapToInt(m -> m.eloAvant).average().orElse(1000); }
+
+    static String elo(Combat.Combattant m) { int d = m.eloApres - m.eloAvant; return m.eloApres + " (" + (d < 0 ? "" : "+") + d + ")"; }
 
     // L'inventaire d'un combattant à la fin du combat, dans un coffre.
     void montrer(Player j, int id, String nom) {
