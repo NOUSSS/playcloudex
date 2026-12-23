@@ -154,6 +154,7 @@ final class Cimes {
             });
         }
         new Mines(p, -Acte.ECART);
+        new Forteresse(p, Acte.ECART);
         return p;
     }
 
