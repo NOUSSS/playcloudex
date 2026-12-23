@@ -190,7 +190,7 @@ final class Affichage {
                 l.add(" §cLui §f" + b + "§7/" + but);
                 l.add(m.serie > 1 ? " §e" + m.serie + " à la suite" : " ");
             }
-            case PONT, LIT_POINT, LIT_SAUT -> { l.add(moi.couleur + "[" + moi.nom.charAt(0) + "] " + pastilles(c, moi)); l.add(lui.couleur + "[" + lui.nom.charAt(0) + "] " + pastilles(c, lui)); l.add("§7Tués §f" + m.tues); }
+            case PONT, LIT_SAUT -> { l.add(moi.couleur + "[" + moi.nom.charAt(0) + "] " + pastilles(c, moi)); l.add(lui.couleur + "[" + lui.nom.charAt(0) + "] " + pastilles(c, lui)); l.add("§7Tués §f" + m.tues); }
             case LITS -> { for (Combat.Equipe e : List.of(moi, lui)) l.add(e.couleur + e.nom + " §8» " + (e.lit ? "§a✔" : "§f" + e.membres.stream().filter(x -> x.present && (x.vivant || x.retour >= 0)).count()) + (e == moi ? " §7(toi)" : "")); l.add("§7Tués §f" + m.tues); }
             case VIES -> { for (Combat.Equipe e : List.of(moi, lui)) l.add(e.couleur + e.nom + " §c" + "❤".repeat(Math.max(0, Math.min(8, e.membres.stream().mapToInt(x -> x.present ? x.vies : 0).sum()))) + (e == moi ? " §7(toi)" : "")); }
             default -> {
