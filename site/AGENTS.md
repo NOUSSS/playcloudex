@@ -12,13 +12,15 @@ touche pas aux serveurs.
 - `apercu.jpg` (image des liens de la landing) est la première vue en 1200 × 630 : la refaire après
   un changement visible de cette vue.
 - `code-invitation.txt` est un secret hors dépôt ; `deployer.ps1` le tire au sort s'il manque.
-- `X-Cloudex-Hote` et `X-Forwarded-For` ne sont crus que venant des IP du VPS (`VPS_RELAIS`).
 - La page d'un serveur ne se laisse afficher que dans l'appli (`frame-ancestors
   https://appli.survie`) ; `?appli` adapte sa barre du haut.
 - Images relayées (mcasset, mc-heads, paldb, tuiles) : gardées en cache, avec leur propre limite
   d'appels (`LIMITE_IMAGES`) ; la page réessaie une image refusée.
 - Fiche d'un joueur : tout à la suite, sans onglets, avec la date de la sauvegarde du monde : elle
   n'est pas en direct (choix de nouss).
+- Serveur PvP (`genre` « pvp », reconnu à `plugins/PVP/`) : classement et combats à la place des joueurs, de
+  la carte et des progrès. Noms des modes et des cartes recopiés du plugin (`MODES_PVP`, `CARTES_PVP`) :
+  les compléter quand il en gagne.
 - Repères : saisis sur la page avec le code du serveur (gardé dans le navigateur) ; rien dans
   l'appli.
 - `/utilitaire` : la même page pour tous, sans donnée de serveur ; l'appli l'affiche au clic sur le

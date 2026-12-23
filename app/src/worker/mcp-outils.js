@@ -556,7 +556,6 @@ outil({
       l.push("", (s.nom || id) + " (serveur « " + id + " ») · " + NOMS_JEU[s.jeu || "minecraft"]);
       l.push("  " + (e ? ligneHebergeur(e, maintenant) : "État indisponible."));
       if (e && e.generation) l.push("  Monde : génération " + e.generation + (e.majMonde ? ", envoyée le " + heure(e.majMonde) + " (" + ilYa(e.majMonde, maintenant) + ")" : "") + (e.parQui ? " par " + e.parQui : ""));
-      if (e && Array.isArray(e.envies) && e.envies.length) l.push("  Veulent jouer : " + e.envies.slice(0, 8).map((v) => (v.pseudo || "?") + " (" + ilYa(v.quand, maintenant) + ")").join(", "));
       const adr = Object.values(s.adresses || {}).filter((v) => typeof v === "string" && !/^[\d.:]+$/.test(v));
       if (adr.length) l.push("  Adresse : " + adr.join(", "));
     });
@@ -566,7 +565,7 @@ outil({
 
 outil({
   name: "etat_serveur", title: "État détaillé d'un serveur",
-  description: "État en direct d'un serveur : hébergeur, joueurs en ligne, demandes d'entrée, liste de qui peut entrer, refusés, envies de jouer, coupures, envois du monde.",
+  description: "État en direct d'un serveur : hébergeur, joueurs en ligne, demandes d'entrée, liste de qui peut entrer, refusés, coupures, envois du monde.",
   inputSchema: { type: "object", properties: { serveur: P_SERVEUR }, additionalProperties: false },
   async executer(ctx, a) {
     const srv = await serveurDe(ctx, a.serveur);
@@ -579,7 +578,6 @@ outil({
     if (e.reserve) l.push("Réservé pour " + (e.reserve.pseudo || "?") + (e.reserve.jusqua ? " jusqu'à " + heure(e.reserve.jusqua) : ""));
     if (e.direct) l.push("Connexion directe chez l'hôte depuis " + heure(e.direct.depuis));
     if (e.coupure) l.push("Dernière coupure (hôte parti sans envoyer son monde) : " + (e.coupure.pseudo || "?") + (e.coupure.quand ? " le " + heure(e.coupure.quand) : "") + (e.coupure.envoi ? ", dernier envoi le " + heure(e.coupure.envoi) : ""));
-    if (Array.isArray(e.envies) && e.envies.length) l.push("Ont essayé de se connecter au serveur éteint : " + e.envies.slice(0, 20).map((v) => (v.pseudo || "?") + " le " + heure(v.quand)).join(", "));
     const ac = e.acces;
     if (ac) {
       l.push("Qui peut entrer : protection " + (ac.actif ? "active" : "coupée"));

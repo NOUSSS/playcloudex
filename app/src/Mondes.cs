@@ -31,18 +31,25 @@ namespace SurvieGifi
 
         public static Dictionary<string, object> Lire(string fichier)
         {
-            byte[] octets;
             using (var f = new FileStream(fichier, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
             using (var m = new MemoryStream())
             {
-                bool gzip = f.ReadByte() == 0x1f && f.ReadByte() == 0x8b;
-                f.Position = 0;
-                if (gzip) using (var z = new GZipStream(f, CompressionMode.Decompress)) z.CopyTo(m);
-                else f.CopyTo(m);
-                octets = m.ToArray();
+                f.CopyTo(m);
+                try { return Lire(m.ToArray()); }
+                catch (InvalidDataException ex) { throw new InvalidDataException(ex.Message + " (" + Path.GetFileName(fichier) + ")"); }
             }
+        }
+
+        public static Dictionary<string, object> Lire(byte[] octets)
+        {
+            if (octets.Length > 2 && octets[0] == 0x1f && octets[1] == 0x8b)
+                using (var m = new MemoryStream())
+                {
+                    using (var z = new GZipStream(new MemoryStream(octets), CompressionMode.Decompress)) z.CopyTo(m);
+                    octets = m.ToArray();
+                }
             var n = new Nbt(octets);
-            if (n.b.Length < 3 || n.b[n.p++] != 10) throw new InvalidDataException("NBT illisible : " + Path.GetFileName(fichier));
+            if (n.b.Length < 3 || n.b[n.p++] != 10) throw new InvalidDataException("NBT illisible");
             n.Texte();
             return (Dictionary<string, object>)n.Valeur(10, 0);
         }

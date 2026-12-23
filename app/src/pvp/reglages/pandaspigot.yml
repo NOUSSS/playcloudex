@@ -1,0 +1,14 @@
+logPlayerIpAddresses: false
+packetLimiter:
+  kickMessage: '&cTrop de paquets envoyés.'
+  limits:
+    all:
+      interval: 7.0
+      maxPacketRate: 2000.0
+worlds:
+  default:
+    smoothTeleportation: false
+    # Le plugin garde lui-même ce qui compte (fiches) ; les arènes ne sont écrites qu'à leur construction.
+    disablePlayerData: true
+    disableChunkSaving: true
+    disableEntityAi: true

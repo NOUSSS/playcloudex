@@ -195,7 +195,7 @@ try {
     const appli = readFileSync(depot + "/app/src/Cloudex.cs", "utf8");
     const absentes = liste.filter((a) => !appli.includes("case " + a + ":"));
     verifier("appli : les actions du serveur affiché sont connues de Cloudex.cs, qui refuse celles d'un autre",
-      liste.length >= 10 && absentes.length === 0 && appli.includes('Json.Texte(message, "pour")') && appli.includes("void RefuserAutreServeur("),
+      liste.length >= 9 && absentes.length === 0 && appli.includes('Json.Texte(message, "pour")') && appli.includes("void RefuserAutreServeur("),
       liste.length + " action(s) dans la page" + (absentes.length ? ", inconnues : " + absentes.join(", ") : ""));
     await page.close();
   }
@@ -525,9 +525,45 @@ try {
     verifier("page : plus de reste de l'ancien onglet Joueurs de Minecraft", restes.length === 0, restes.join(", "));
     await page.close();
   }
+  // ---- Réglages : rien ne part avant « Enregistrer », et rien ne se perd en quittant ----
+  {
+    const page = await ouvrir("?e=enligne");
+    const barre = () => page.evaluate(() => !document.getElementById("barreReglages").classList.contains("cachee"));
+    await page.click("#btnGerer");
+    await page.click("#ongletReglages");
+    await page.click("#partieBascules label:has-text('PvP')");
+    await page.selectOption("#partieChoix label:has-text('Difficulté') select", "hard");
+    verifier("réglages : la barre dit les deux changements, rien n'est parti", (await barre()) && (await page.locator("#pucesReglages .rg-puce").count()) === 2 && (await actions(page, "changerReglages")).length === 0);
+    await page.keyboard.press("Escape");
+    await page.click("#ongletSauvegardes");
+    await page.click("#btnFermerFeuille");
+    verifier("réglages : on ne quitte pas avec des changements en attente", await page.evaluate(() => !document.getElementById("vueReglages").hidden && !document.getElementById("feuille").hidden));
+    await page.click("#pucesReglages .rg-puce:has-text('PvP') button");
+    verifier("réglages : la croix remet la valeur d'avant", await page.isChecked("#partieBascules label:has-text('PvP') input"));
+    // Un état qui arrive (toutes les deux secondes) ne remet pas la valeur d'avant.
+    await page.evaluate(() => window.chrome.webview.postMessage({ action: "reglages" }));
+    await page.waitForTimeout(100);
+    await page.click("#btnEnregistrer");
+    const partis = await actions(page, "changerReglages");
+    verifier("réglages : « Enregistrer » n'envoie que ce qui a changé, pour ce serveur", partis.length === 1 && partis[0].difficulte === "hard" && !("pvp" in partis[0]) && partis[0].pour === "principal", JSON.stringify(partis));
+    await page.waitForFunction(() => document.getElementById("barreReglages").classList.contains("cachee"));
+    verifier("réglages : enregistrés, on peut quitter", await page.evaluate(() => { document.getElementById("btnFermerFeuille").click(); return document.getElementById("feuille").hidden; }));
+    await page.close();
+  }
+  {
+    const page = await ouvrir("?e=enligne&reglagesRates");
+    await page.click("#btnGerer");
+    await page.click("#ongletReglages");
+    await page.click("#partieBascules label:has-text('PvP')");
+    await page.click("#btnEnregistrer");
+    await page.waitForFunction(() => /Pas enregistré/.test(document.getElementById("barreTitre").textContent));
+    verifier("réglages : refusés, ils restent dans la barre et se renvoient", (await page.locator("#pucesReglages .rg-puce").count()) === 1 && (await page.isEnabled("#btnEnregistrer")));
+    await page.close();
+  }
+
   // ---- Goûts du propriétaire : pas de petit texte maigre, filets de 2 px dans « Gérer » ----
-  for (const [nom, requete, clics] of [["le poste", "", []], ["Gérer, Qui peut entrer", "", ["#btnGerer", "#ongletAcces"]],
-    ["Gérer, Réglages", "", ["#btnGerer", "#ongletReglages"]], ["Gérer, Sauvegardes", "?s=test", ["#btnGerer"]]]) {
+  for (const [nom, requete, clics] of [["le poste", "", []], ["Gérer, Réglages", "?e=enligne", ["#btnGerer", "#ongletReglages", "#verifComptes + span"]],
+    ["Gérer, Sauvegardes", "?s=test", ["#btnGerer"]]]) {
     const page = await ouvrir(requete);
     for (const s of clics) await page.click(s);
     if (requete === "?s=test") {
@@ -549,7 +585,7 @@ try {
         if (parseFloat(style.fontSize) <= 12 && Number(style.fontWeight) < 500) maigres.add((e.id ? "#" + e.id : e.tagName.toLowerCase() + "." + e.className) + " « " + n.textContent.trim().slice(0, 30) + " »");
       }
       // Filets des listes de « Gérer ».
-      for (const e of document.querySelectorAll("#feuille .feuille-tete, #feuille .rangs, #feuille .acces, #feuille .note-reglages, #feuille .sv-ligne, #feuille .qui-entre li")) {
+      for (const e of document.querySelectorAll("#feuille .feuille-tete, #feuille .rg-tuile, #feuille .rg-barre, #feuille .sv-ligne")) {
         if (!e.getClientRects().length) continue;
         const style = getComputedStyle(e);
         for (const cote of ["Top", "Bottom"])
@@ -661,7 +697,27 @@ try {
     verifier("page du site : Sons of the Forest n'en a pas, l'écran de l'appli reste", e.integre === null && e.appli === "visible" && e.adresse === null, JSON.stringify(e));
     await page.close();
   }
-  // ---- Sans VPS : la box fermée se voit avant d'héberger ----
+  // ---- Mon compte > Stockage : des versions ne partent qu'après confirmation ----
+  {
+    let page = await ouvrir("?s=test&stockage=plein", 820, 760);
+    await page.click("#btnCompte");
+    await page.click('#compteOnglets [data-onglet="stockage"]');
+    await page.waitForSelector("#btnJours");
+    await page.click("#btnJours");
+    await page.click("#menuJours button:nth-child(2)");
+    const avant = (await actions(page, "stockageJours")).length;
+    await page.click("#modalBoutons .danger");
+    await page.waitForFunction(() => /7 jours/.test((document.getElementById("btnJours") || {}).textContent));
+    const envois = await actions(page, "stockageJours");
+    const v = await page.evaluate(() => ({ lignes: document.querySelectorAll("#stoServeurs td:first-child").length, texte: document.querySelector(".stockage").innerText, deborde: document.documentElement.scrollWidth > innerWidth }));
+    verifier("stockage : moins de jours, confirmé d'abord, puis tout suit", avant === 0 && envois.length === 1 && envois[0].jours === 7 && v.lignes === 6 && !v.deborde && !/undefined|null|NaN/.test(v.texte), JSON.stringify([avant, envois, v]));
+    await page.close();
+    page = await ouvrir("?s=test");
+    await page.click("#btnCompte");
+    verifier("stockage : pas d'onglet hors d'une installation guidée", await page.evaluate(() => document.getElementById("compteOnglets").hidden && !document.getElementById("creaQuota").textContent));
+    await page.close();
+  }
+  // ---- La box fermée se voit avant d'héberger ----
   {
     const cas = [["upnp", "free", /Freebox/], ["upnp", "orange", /Livebox/], ["port", "bouygues", /25602/], ["ferme", "sfr", /box SFR/], ["ip", "free", /full-stack/],
       ["ip", "orange", /IPv4 dédiée/], ["mobile", "free-mobile", /4G/], ["vpn", "", /VPN/], ["parefeu", "", /Windows/], ["ipv6", "free", /IPv6/], ["upnp", "", /ta box/]];

@@ -10,22 +10,22 @@
   const historique = [];
   const journal = (l) => { historique.push(l); poster({ type: "console", lignes: [l] }); };
   const params = new URLSearchParams(location.search);
-  // Page du serveur dans l'appli : ?origineSite=http://localhost:8138 (relais du site qui la laisse
+  // Page du serveur dans l'appli : ?origineSite=http://localhost:8138 (copie du site qui la laisse
   // entrer dans un iframe, comme le fait le vrai site pour https://appli.survie).
   if (params.get("origineSite")) window.cloudexOrigineSite = params.get("origineSite");
 
   const serveurs = [
-    { id: "principal", nom: "Survie Lagon", jeu: "minecraft", tunnel: true,
+    { id: "principal", nom: "Survie Lagon", jeu: "minecraft", joignable: true,
       adresses: { java: "minecraft.exemple.fr", bedrock: "exemple.wdn.gg", portBedrock: "443", nethernet: true } },
-    { id: "creatif", nom: "Créatif", jeu: "minecraft", tunnel: true,
+    { id: "creatif", nom: "Créatif", jeu: "minecraft", joignable: true,
       adresses: { java: "creatif.exemple.fr", bedrock: "creatif.wdn.gg", portBedrock: "443", nethernet: true } },
-    { id: "test", nom: "Test", jeu: "minecraft", tunnel: false, adresses: {} },
-    { id: "foret", nom: "La forêt", jeu: "sotf", tunnel: false, adresses: {} },
-    { id: "palworld", nom: "Palworld", jeu: "palworld", tunnel: true, relais: true,
-      adresses: { palworld: "palworld.exemple.fr:19204", relaisPalworld: "relais.exemple.fr:19204" } },
+    { id: "test", nom: "Test", jeu: "minecraft", joignable: false, adresses: {} },
+    { id: "foret", nom: "La forêt", jeu: "sotf", joignable: false, adresses: {} },
+    { id: "palworld", nom: "Palworld", jeu: "palworld", joignable: true,
+      adresses: { palworld: "palworld.exemple.fr:19204" } },
   ];
   // Prototype « reconnaître les jeux » (/jeux/) : un serveur Palworld en plus.
-  if (params.has("jeux")) serveurs.splice(3, 0, { id: "pal", nom: "Palworld", jeu: "palworld", tunnel: false, adresses: {} });
+  if (params.has("jeux")) serveurs.splice(3, 0, { id: "pal", nom: "Palworld", jeu: "palworld", joignable: false, adresses: {} });
   // Ce que le cloud dirait de chaque serveur : hébergé par un autre, ou libre.
   const autres = {
     creatif: { hebergeur: { pseudo: "lucas889", etat: "enligne" }, joueurs: ["lucas889", "Tom"], depuis: maintenant() - 25 * 60000 },
@@ -44,21 +44,29 @@
   let suiteDomaine = 0, reconnecter = casDomaines.includes("reconnecter"), attenteDesec = null, refusCaptcha = casDomaines.includes("refus");
   const posterDomaine = (m) => poster(Object.assign({ type: "domaine" }, m));
   const infosDomaines = () => plusTard(300, () => posterDomaine({ infos: { domaines: JSON.parse(JSON.stringify(domaines)), reconnecter, attenteDesec } }));
-  // ?direct=actif|parefeu|upnp|coupee : connexion directe chez l'hôte (parefeu : « Héberger » ouvre
-  // la fenêtre d'étapes).
+  // ?stockage=plein|presque|ok : Mon compte > Stockage (installation guidée) ; expire : connexion à Cloudflare
+  // expirée ; ancien : Worker d'avant cette page ; refus : le changement de jours échoue.
+  const sto = params.get("stockage");
+  let joursSto = 30, cacheSto = 1.2e9, stoExpire = sto === "expire";
+  const PART_STO = { 3: .13, 7: .3, 14: .55, 30: 1, 90: 1 }, ECHELLE_STO = sto === "presque" ? .36 : sto === "ok" ? .1 : 1;
+  const placeSto = () => serveurs.concat({ id: "vieux", nom: "Ancien monde", supprime: true }).map((s, i) => ({ id: s.id, nom: s.nom, supprime: !!s.supprime, monde: [3.1e9, 1.9e9, 6e8, 2e8][i % 4] * ECHELLE_STO,
+    versions: Object.fromEntries([3, 7, 14, 30, 90].filter((j) => j <= joursSto).map((j) => [j, [11.1e9, 4.9e9, 2.3e9, 6e8][i % 4] * PART_STO[j] * ECHELLE_STO])) }));
+  const totalSto = () => placeSto().reduce((n, s) => n + s.monde + s.versions[joursSto], 0);
+  const posterSto = (m) => poster(Object.assign({ type: "stockage" }, m));
+  const cloudflareSto = () => { posterSto({ cloudflare: stoExpire ? { erreur: null } : { mondes: totalSto(), envois: 312000, lectures: 1400000, appels: 18400 } }); envoyerEtat(); };
+  // ?direct=actif|parefeu : connexion directe chez l'hôte (parefeu : « Héberger » ouvre la fenêtre d'étapes).
   let etapeDirect = null;
-  // Étapes simulées de la fenêtre « Connexion sans détour » (?echec : la box refuse à l'étape du port).
+  // Étapes simulées de la fenêtre « Ouverture à tes potes » (?echec : la box refuse à la dernière étape).
   const suiteDirect = (etapes) => {
     if (!etapes.length) return;
     const [e, ms] = etapes[0];
     plusTard(ms, () => { etapeDirect = e;
-      if (e === "port" && params.has("echec")) { direct = "upnp"; envoyerEtat(); return; }
+      if (e === "verif" && params.has("echec")) { direct = "upnp"; envoyerEtat(); return; }
       if (e === "fini") direct = "actif";
       envoyerEtat(); suiteDirect(etapes.slice(1)); });
   };
   let direct = params.get("direct");
-  let reglageDirect = false;
-  // ?box=upnp|port|ferme|ip|mobile|vpn|parefeu|ipv6 (et ?fai=free|orange|bouygues|sfr|free-mobile) : sans VPS,
+  // ?box=upnp|port|ferme|ip|mobile|vpn|parefeu|ipv6 (et ?fai=free|orange|bouygues|sfr|free-mobile) :
   // « Héberger » trouve la box fermée. « Ouvrir » ou « Autoriser » la règle 2,5 s plus tard ; ?box=ok : ouverte.
   const casBox = params.get("box");
   let box = null, boxPassee = false;
@@ -68,10 +76,8 @@
     plusTard(1800, passerBox);
   });
   const passerBox = () => { if (!box) return; box = null; boxPassee = true; actions.demarrer(); };
-  const textesDirect = { upnp: "ta box n’ouvre pas de port toute seule", coupee: "tu l’as coupée" };
-  let souci = params.has("souci");   // ?souci=antivirus : souci que « Corriger » règle
-  let correction = false;
-  const souciExe = (m) => souci && m === "moi" && etatLocal === "enligne" && params.get("souci") === "exe";
+  const textesDirect = { upnp: "ta box n’ouvre pas de port toute seule" };
+  let souci = params.has("souci");
   // ?s=<id> : ce serveur affiché, ce PC n'héberge pas (sauf ?e=enligne) ; ?e=libre|autre|enligne :
   // chez personne, chez un autre, chez moi.
   let actuel = vide ? null : serveurs.find((x) => x.id === params.get("s")) || serveurs[0];
@@ -82,7 +88,7 @@
   let joueurs = pal() ? ["nouss", "KenzoPD"] : ["Kenzo92", ".lucas889"];
   let debut = maintenant() - (72 * 60 + 14) * 1000;
   const majMonde = maintenant() - 2 * 3600000;   // fixe, comme dans l'appli tant que personne ne publie
-  let detail = pal() ? "Adresse prête : tes potes peuvent se connecter." : "Tunnel playit.gg prêt : tes potes peuvent se connecter.";
+  let detail = "Adresse prête : tes potes peuvent se connecter.";
   let progression = null;
   // ?vide-auto : ce PC héberge un serveur vide, qui s'arrêtera tout seul dans 1:45 (compte à rebours).
   let arretAuto = params.has("vide-auto") ? maintenant() + 105000 : null;
@@ -118,7 +124,7 @@
     if (actuel && s.id === actuel.id && etatLocal !== "arrete")
       return { hebergeur: { pseudo: "Kenzo92", etat: etatLocal }, joueurs: joueurs.length, relais: false };
     const a = autres[s.id];
-    return a ? { hebergeur: a.hebergeur, joueurs: a.joueurs.length, relais: false } : { hebergeur: null, envie: null };
+    return a ? { hebergeur: a.hebergeur, joueurs: a.joueurs.length, relais: false } : { hebergeur: null };
   };
 
   // Qui peut entrer : une demande, un pote d'un nouvel endroit, la liste (comme --apercu).
@@ -140,45 +146,35 @@
     const sotf = actuel && actuel.jeu === "sotf";
     poster({
       type: "etat", etat: etatLocal, mode: m, detail,
-      java: m === "moi" && etatLocal === "enligne" ? "exemple-java.tun.ply.gg:65397" : null,
-      bedrockHote: m === "moi" && actuel.tunnel ? "exemple.wdn.gg" : null, bedrockPort: m === "moi" && actuel.tunnel ? "443" : null,
+      bedrockHote: m === "moi" && actuel.joignable ? "exemple.wdn.gg" : null, bedrockPort: m === "moi" && actuel.joignable ? "443" : null,
       joueurs: m === "autre" ? a.joueurs : m === "moi" ? joueurs : [],
       maxJoueurs: pal() ? 32 : 20, debut: m === "autre" ? a.depuis : m === "moi" && etatLocal === "enligne" ? debut : 0,
-      playit: { etat: m === "moi" ? "ok" : "" }, sauvegarde: "12/12/2026 à 09:48",
-      hebergeur: m === "autre" ? Object.assign({}, a.hebergeur, souci ? { souci: { code: "port", texte: "pare-feu ou box" } } : {}, { muet: params.has("muet") }) : null, passage: null, reserve: null, relais: false, precharge: false,
+      adresseEtat: m === "moi" ? "ok" : "", sauvegarde: "12/12/2026 à 09:48",
+      hebergeur: m === "autre" ? Object.assign({}, a.hebergeur, souci ? { souci: { code: "box", texte: "box fermée" } } : {}, { muet: params.has("muet") }) : null, passage: null, reserve: null, relais: false, precharge: false,
       // ?coupure : l'hôte d'avant a été coupé sans envoyer son monde (fenêtre de confirmation au clic sur Héberger).
       coupure: m === "libre" && params.has("coupure") ? { pseudo: "Tom", quand: maintenant() - 12 * 60000, envoi: maintenant() - 26 * 60000 } : null,
       // ?alerte=… : bandeau d'alerte de l'appli (texte libre).
       alerte: params.get("alerte"),
       arretAuto: mode() === "moi" && etatLocal === "enligne" ? arretAuto : null,
       annulable: annulable && !annule && etatLocal === "synchro" && maintenant() - debutDemarrage >= 1900,   // 2 s : un double clic n'annule pas
-      envies: [], acces: sotf || pal() ? null : acces, fermeture: false, pseudo: "Kenzo92",
+      acces: sotf || pal() ? null : acces, fermeture: false, pseudo: "Kenzo92",
       // Réglages de l'installation (Instance, Nuage.cs) : ?site=… pour en essayer un autre.
       site: params.get("site") || "cloudex.exemple.fr", domaine: "exemple.fr",
       // Mon compte (Compte.cs) : l'appli sait joindre cloudex-mcp.
-      compte: true,
+      compte: true, stockage: sto ? (stoExpire ? 0 : totalSto()) : null,
       nuage: { pret: !neuf, installable: params.has("installer"), guidee, erreur: null, majMonde, parQui: "Tom", majPersonnages: 0 },
       progression, envoiRate: false, maj: false,
-      // ?souci : l'adresse ne se connecte pas (diagnostic du PC chez l'hôte, sa cause chez les autres).
-      // ?souci=exe : l'antivirus a retiré ou refusé rathole.exe (erreur de l'adresse, sans diagnostic).
-      souciAdresse: !(souci && m === "moi" && etatLocal === "enligne") || params.get("souci") === "exe" ? null : params.get("souci") === "antivirus"
-        ? { code: "filtre", probleme: "rathole.exe est bloqué sur ce PC.", corrigible: true,
-            raison: "L'adresse répond à Cloudex mais pas à rathole.exe : un antivirus ou un pare-feu le filtre.",
-            solution: "Clique sur « Corriger » (Windows demande ton accord)." }
-        : { code: "port", probleme: "L'adresse est bloquée sur ce PC (port 2333).",
-            raison: "Avast Antivirus, un pare-feu ou ta box bloque ce port.",
-            solution: "Autorise rathole.exe dans Avast Antivirus, ou teste en partage de connexion du téléphone." },
-      correction, erreurAntivirus: souciExe(m),
+      // ?souci : personne n'entre (ce qui cloche chez l'hôte, sa cause chez les autres).
+      souciAdresse: souci && m === "moi" && etatLocal === "enligne" ? { code: "box", probleme: "Tes potes ne peuvent pas entrer.",
+        raison: "Ta box n’ouvre pas de port toute seule.", solution: "Relance le serveur : Cloudex te montre quoi régler sur ta box." } : null,
       box,
       directPropose: m === "libre" && direct === "parefeu",
-      direct: direct && m === "moi" && (etatLocal === "enligne" || etapeDirect) && !pal() ? { etape: etapeDirect, etat: ["actif", "parefeu", "essai"].includes(direct) ? direct : "relais",
-        raison: ["actif", "parefeu", "essai"].includes(direct) ? null : direct, texte: textesDirect[direct] || null, voulue: direct !== "coupee", reglage: reglageDirect } : null,
-      erreurAdresse: souciExe(m) ? "L'antivirus bloque rathole.exe (app\\playit) : dans Sécurité Windows > Protection contre les virus et menaces > Historique de protection, autorise-le, puis relance le serveur." : null,
+      direct: direct && m === "moi" && (etatLocal === "enligne" || etapeDirect) && !pal() ? { etape: etapeDirect, etat: ["actif", "parefeu", "essai"].includes(direct) ? direct : "bloque",
+        raison: ["actif", "parefeu", "essai"].includes(direct) ? null : direct, texte: textesDirect[direct] || null } : null,
       plugins: actuel && actuel.id === "principal" ? ["Geyser 2.12.0 (build 1265)", "ViaVersion 5.12.1"] : null,
       majPlugins: false, reglages: false, retour: false,
       consoles: { installees: !!(actuel && actuel.id === "principal"), compte: "Survie Lagon", alerte: null, connexion: null, ajout: false },
-      serveur: actuel && { id: actuel.id, nom: actuel.nom, adresses: actuel.adresses, tunnel: actuel.tunnel,
-                           relais: !!actuel.relais, sansVps: !!casBox, jeu: actuel.jeu, code: "EXEMPLE-CODE" },
+      serveur: actuel && { id: actuel.id, nom: actuel.nom, adresses: actuel.adresses, joignable: actuel.joignable, jeu: actuel.jeu, code: "EXEMPLE-CODE" },
       palworld: pal() ? { motDePasse: "ABCD-EFGH-JKMN", adresse: actuel.adresses.palworld, installe: true } : null,
       sotf: sotf ? { installee: null, jeuLance: false, lancer: false, partie: null, vide: false } : null,
       serveurs: (vide ? [] : serveurs).map((s) => ({ id: s.id, nom: s.nom, jeu: s.jeu, resume: resume(s) })),
@@ -205,25 +201,18 @@
     plusTard(premiere.ms || 1500, () => { if (n === serie) etapes(reste, fin, n); });
   }
 
+  // Réglages du serveur, comme lus dans le monde ou chez l'hôte. En marche, les comptes attendent un redémarrage.
+  const reglages = { logo: "jeux/minecraft.png", redemarrage: [], enDirect: true, plugins: ["Chunky-Bukkit-1.4.40.jar", "Cloudex.jar", "floodgate-spigot.jar", "Geyser-Spigot.jar", "MCXboxBroadcastExtension.jar", "SkinsRestorer.jar", "ViaBackwards-5.5.1.jar", "ViaVersion-5.5.1.jar"],
+    valeurs: { description: "Le serveur des potes", verifComptes: false, joueursMax: 20, distanceVue: 10, distanceSimulation: 10, difficulte: "normal", mode: "survival", hardcore: false, sommeil: 100,
+      pvp: true, garderInventaire: false, monstres: true, phantoms: true, nether: true, blocsCommande: false } };
+
   const actions = {
-    // « Corriger » : la fenêtre d'accord de Windows, puis l'adresse se reconnecte.
-    corriger() {
-      correction = true;
-      envoyerEtat();
-      plusTard(2500, () => { correction = false; souci = false; journal("[playit] Correction : dossier de Cloudex ajouté aux exceptions de l'antivirus de Windows."); envoyerEtat(); });
-    },
-    // Connexion directe : règle du pare-feu (accord de Windows), puis active au prochain lancement.
-    directParefeu() {
-      if (box) { box.reglage = true; envoyerEtat(); reglerBox(); return; }
-      reglageDirect = true;
-      envoyerEtat();
-      plusTard(2000, () => { reglageDirect = false; direct = "relance"; textesDirect.relance = "réglé : elle se fera au prochain lancement du serveur";
-        journal("[Appli] Windows laisse entrer les joueurs : connexion directe au prochain lancement du serveur."); envoyerEtat(); });
-    },
+    directParefeu() { if (box) { box.reglage = true; envoyerEtat(); reglerBox(); } },
+    diagnostic() { souci = false; envoyerEtat(); },
+    donnerAdresse() { plusTard(900, () => { actuel.joignable = true; poster({ type: "adresse", fini: true }); envoyerEtat(); }); },
     boxOuvrir() { reglerBox(); },
     boxAnnuler() { box = null; envoyerEtat(); },
     boxPasser() { passerBox(); },
-    directVoulue: ({ actif }) => { direct = actif ? "actif" : "coupee"; envoyerEtat(); },
     acces: ({ pseudo, decision }) => {
       const cle = pseudo.toLowerCase(), d = acces.demandes.find((x) => x.pseudo.toLowerCase() === cle);
       acces.demandes = acces.demandes.filter((x) => x !== d);
@@ -253,14 +242,14 @@
         journal("[Appli] Démarrage du serveur dédié Palworld…");
         journal("[Palworld] Setting breakpad minidump AppID = 2394010");
         journal("[Appli] Serveur Palworld prêt (version v1.0.5.102999).");
-        journal("[playit] Tunnel prêt.");
+        journal("[Appli] Adresse prête : tes potes peuvent se connecter.");
         journal("[Palworld] nouss a rejoint la partie.");
         journal("[Palworld] KenzoPD a rejoint la partie.");
         journal("[Appli] Monde envoyé au cloud (3 fichier(s) modifié(s)).");
         journal("> say Bienvenue sur le serveur");
       } else if (!vide && historique.length === 0) {
         journal("[Appli] Aperçu dans un navigateur : rien n'est lancé, rien ne part au cloud.");
-        journal("[playit] Tunnel playit.gg prêt.");
+        journal("[Appli] Adresse prête : tes potes peuvent se connecter.");
         journal("> say salut tout le monde");
       }
     },
@@ -285,7 +274,7 @@
       }
       boxPassee = false;
       const avecDirect = m && m.direct;
-      if (avecDirect) { direct = "essai"; etapeDirect = "windows"; plusTard(1200, () => { etapeDirect = "demarrage"; envoyerEtat(); }); }
+      if (avecDirect) { direct = "essai"; etapeDirect = "windows"; plusTard(1200, () => { etapeDirect = "port"; envoyerEtat(); }); plusTard(4000, () => { if (etapeDirect === "port") { etapeDirect = "demarrage"; envoyerEtat(); } }); }
       joueurs = [];
       annulable = true; annule = false; debutDemarrage = maintenant();
       plusTard(2000, envoyerEtat);
@@ -294,9 +283,9 @@
           progression: { texte: "Récupération du monde", fait: 48e6, total: 120e6 }, ms: 2500 },
         { etat: "synchro", detail: "Récupération du monde…", progression: { texte: "Récupération du monde", fait: 120e6, total: 120e6 } },
         { etat: "demarrage", detail: "Démarrage du serveur…", journal: "[Server thread/INFO]: Starting minecraft server version 26.2", ms: 2000 },
-        { etat: "enligne", detail: "Tunnel playit.gg prêt : tes potes peuvent se connecter.", journal: "[playit] Tunnel playit.gg prêt.", ms: 0 },
+        { etat: "enligne", detail: "Adresse prête : tes potes peuvent se connecter.", journal: "[Appli] Adresse prête : tes potes peuvent se connecter.", ms: 0 },
       ], () => { debut = maintenant(); envoyerEtat();
-        if (avecDirect) suiteDirect([["port", 800], ["verif", 1500], ["adresse", 1500], ["fini", 1200]]); });
+        if (avecDirect) suiteDirect([["verif", 800], ["fini", 1500]]); });
     },
     laisserTourner() {
       if (!arretAuto) return;
@@ -322,11 +311,10 @@
       ], () => { joueurs = []; envoyerEtat(); });
     },
     commande(m) { journal("> " + m.texte); },
-    // Dialogue « Créer un serveur » : comme --apercu (versions, emplacements du relais, mondes de ce PC). ?sans-monde : aucun.
+    // Dialogue « Créer un serveur » : comme --apercu (versions, mondes de ce PC). ?sans-monde : aucun.
     infosCreation() {
       if (guidee) infosDomaines();
       poster({ type: "infosCreation", versions: ["26.3", "26.2", "26.1.2", "1.21.11"], ids: serveurs.map((x) => x.id).filter((x) => x !== "palworld"),
-        relais: 6, libres: [], adresses: [], tunnels: 2, max: 2,
         mondes: params.has("sans-monde") ? [] : [
           { jeu: "minecraft", chemin: "C:\\Users\\Moi\\AppData\\Roaming\\.minecraft\\saves\\Survie solo", nom: "Survie solo", version: "26.2", taille: 312e6, date: maintenant() - 20 * 3600000, refus: null },
           { jeu: "palworld", chemin: "C:\\Users\\Moi\\AppData\\Local\\Pal\\Saved\\SaveGames\\76561190000000001\\3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5D", monde: "3A1F0C9B7E2D4A6B8C5D1E0F2A3B4C5D",
@@ -377,7 +365,7 @@
       [["verif", "Vérification du nom et de l'adresse…"], ["telechargement", pal ? "Installation du serveur dédié Palworld…" : "1/5 : Paper " + m.version + "…", 40, 100],
         ["lancement", m.source ? "Copie du monde (l'original n'est pas touché)…" : "Premier lancement…"], ["enregistrement", "Enregistrement du serveur…"]]
         .forEach((x, i) => plusTard(700 * i, () => e(...x)));
-      plusTard(2800, () => { serveurs.push({ id: m.id, nom: m.nom, jeu: pal ? "palworld" : "minecraft", tunnel: true, relais: true, adresses: {} });
+      plusTard(2800, () => { serveurs.push({ id: m.id, nom: m.nom, jeu: pal ? "palworld" : "minecraft", joignable: true, adresses: {} });
         poster({ type: "creation", fini: true, code: "ABCD-EFGH-JKMN", adresse: m.id + "." + (m.domaine || "exemple.fr") }); envoyerEtat(); });
     },
     code(m) {
@@ -403,6 +391,19 @@
       poster({ type: "codeResultat", ok: false, erreur: "pas dans l'aperçu du navigateur (code « " + m.texte + " »)" });
     },
     joueurs(m) { poster({ type: "joueurs", serveur: actuel && actuel.id, erreur: "pas dans l'aperçu du navigateur" }); },
+    reglages() { poster(Object.assign({ type: "reglages", serveur: actuel && actuel.id, generation: 1 }, structuredClone(reglages))); },
+    reglagesOuverts() {},
+    changerReglages(m) {
+      plusTard(700, () => {
+        if (params.has("reglagesRates")) return poster({ type: "reglagesChanges", erreur: "le cloud ne répond pas", enMarche: false, redemarrage: [] });
+        const enMarche = mode() !== "libre", redemarrage = enMarche && "verifComptes" in m && !reglages.redemarrage.includes("verifComptes") ? ["verifComptes"] : [];
+        for (const c of Object.keys(m)) if (c in reglages.valeurs) reglages.valeurs[c] = m[c];
+        if ("logo" in m) reglages.logo = m.logo ? "data:image/png;base64," + m.logo : null;
+        reglages.redemarrage = enMarche ? ("verifComptes" in m ? redemarrage : reglages.redemarrage) : [];
+        actions.reglages();
+        poster({ type: "reglagesChanges", erreur: null, enMarche, redemarrage });
+      });
+    },
     // Onglet Sauvegardes : comme --apercu (générations du cloud, une sauvegarde de ce PC).
     sauvegardes() {
       const t = maintenant(), qui = ["Kenzo92", "Lea481", "Kenzo92", "Lea481"];
@@ -417,6 +418,21 @@
       if (permis.test(m.url || "")) window.open(m.url, "_blank");
       else console.warn("[hôte factice] lien refusé par le filtre de l'appli : " + m.url);
     },
+    stockage() {
+      plusTard(500, cloudflareSto);
+      plusTard(900, () => posterSto({ serveurs: sto === "ancien" ? null : { jours: joursSto, choix: [3, 7, 14, 30, 90], serveurs: placeSto() } }));
+      plusTard(700, () => posterSto({ pc: { disque: "C:", total: 953e9, libre: 442e9, mondes: 21e9, sauvegardes: 18.3e9, cache: cacheSto } }));
+    },
+    stockageJours(m) {
+      plusTard(900, () => {
+        if (sto === "refus") { posterSto({ erreurServeurs: "le cloud ne répond pas" }); return; }
+        joursSto = m.jours;
+        posterSto({ serveurs: { jours: joursSto, choix: [3, 7, 14, 30, 90], serveurs: placeSto() } });
+        cloudflareSto();
+      });
+    },
+    stockageReconnecter() { plusTard(700, () => { stoExpire = false; actions.stockage(); }); },
+    viderCache() { plusTard(500, () => { cacheSto = 0; posterSto({ pc: { disque: "C:", total: 953e9, libre: 443.2e9, mondes: 21e9, sauvegardes: 18.3e9, cache: 0 } }); }); },
     // Mon compte : comme cloudex-mcp (/compte/synchro, /compte/couper). ?compte=neuf : aucun agent relié.
     // ?compte=erreur : le compte ne s'ouvre pas tant qu'aucune phrase n'a été tapée. Couper « Mon agent » échoue.
     compte() { plusTard(300, () => poster(params.get("compte") === "erreur" && !phraseTapee ? { type: "compte", erreur: "Impossible de joindre Cloudex : délai dépassé." } : vueCompte())); },

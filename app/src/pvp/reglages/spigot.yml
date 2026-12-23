@@ -1,0 +1,31 @@
+config-version: 8
+settings:
+  # Entre potes : jamais ramené en arrière par le serveur pour un écart de position.
+  moved-too-quickly-threshold: 10000.0
+  moved-wrongly-threshold: 100.0
+  restart-on-crash: false
+timings:
+  enabled: false
+stats:
+  disable-saving: true
+messages:
+  whitelist: Tu n'es pas sur la liste de ce serveur.
+  unknown-command: Commande inconnue. Tout se fait avec les objets du lobby.
+  server-full: Le serveur est plein.
+  outdated-client: Version trop ancienne. Utilise {0}.
+  outdated-server: Version trop récente. Le serveur est en {0}.
+  restart: Le serveur redémarre.
+world-settings:
+  default:
+    verbose: false
+    anti-xray:
+      enabled: false
+    entity-tracking-range:
+      players: 96
+      animals: 64
+      monsters: 64
+      misc: 64
+      other: 96
+    max-entity-collisions: 2
+    arrow-despawn-rate: 100
+    view-distance: 8

@@ -3,7 +3,7 @@ Ce dossier reste dans les sources (app/src) : il n'est jamais envoyé aux joueur
 
 Tout vérifier, depuis n'importe quel dossier :
     sh app/src/tests/verifier.sh
-Il vérifie la syntaxe des scripts (Workers, aiguilleur, <script> des pages), les règles du
+Il vérifie la syntaxe des scripts (Workers, <script> des pages), les règles du
 C# 5 (verif-csharp5.py), les consignes des agents (verif-consignes.mjs : taille des
 AGENTS.md et CLAUDE.md, chemins cités qui existent), les icônes et composants de l'interface
 (verif-interface.mjs : ni caractère façon emoji, ni <datalist>, ni champ numérique du navigateur), puis lance les bancs en mémoire : Worker survie-gifi, repères, site,
@@ -24,6 +24,4 @@ Un banc seul (le chargeur wasm-loader.mjs est nécessaire : le Worker importe oo
     node --import app/src/tests/wasm-loader.mjs app/src/tests/banc-worker.mjs app/src/worker/survie-gifi.js
 Les arguments de chaque banc sont ceux que lui donne verifier.sh.
 
-banc-acces.mjs ouvre des ports sur cette machine et ne parle qu'à 127.0.0.1 : un petit serveur
-HTTP (8787), un faux Paper (127.0.0.1:35602) et le vrai aiguilleur (25565, 25601 à 25610). Ces
-ports doivent être libres. banc-site.mjs attend 30 secondes (le Worker garde le registre 30 s).
+banc-site.mjs attend 30 secondes (le Worker garde le registre 30 s).

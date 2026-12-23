@@ -444,6 +444,37 @@ for (const largeur of [1100, 390]) {
   await fermer(p);
 }
 
+// ---------- serveur PvP ----------
+for (const largeur of [1280, 390]) {
+  const p = await ouvrir("/pvp", largeur), nom = "PvP, " + largeur + " px : ";
+  const vus = () => p.evaluate(() => ({ survie: ["joueurs", "carte", "progres", "activite", "classements"].filter((x) => document.getElementById(x).offsetParent), mode: document.querySelector("#modesPvp [aria-pressed=true]").dataset.mode,
+    combats: document.querySelectorAll("#listeCombats .duel").length, rangs: document.querySelectorAll("#rangsPvp .rangs li:not(.entetes)").length, squelettes: [...document.querySelectorAll("#page .squelette")].filter((x) => x.offsetParent).length, large: document.documentElement.scrollWidth }));
+  let r = await vus();
+  verifie(nom + "le mode le plus joué, ses combats, rien d'une survie", !r.survie.length && r.mode === "sumo" && r.combats === 8 && r.rangs === 2 && !r.squelettes && r.large <= largeur && !p.erreurs.length, { ...r, erreurs: p.erreurs });
+  await capture(p, "pvp-" + largeur);
+  await p.click('#modesPvp [data-mode=""]');
+  await p.evaluate(() => { window.__avant = [...document.querySelectorAll("#modesPvp > *, #modePvp > *, #rangsPvp > *, #listeCombats > *")]; });
+  await sonder(p); await sonder(p);
+  r = await p.evaluate(() => ({ refaits: window.__avant.filter((x) => !x.isConnected).length, n: window.__avant.length, mode: document.querySelector("#modesPvp [aria-pressed=true]").dataset.mode }));
+  verifie(nom + "un sondage garde le mode choisi et ne refait rien", !r.refaits && r.n > 20 && r.mode === "", r);
+  // Chaque sorte de combat s'ouvre : égalité, chacun pour soi, avec et sans score.
+  for (let i = 0; i < 8; i++) { await p.locator("#listeCombats .duel").nth(i).click(); await p.waitForTimeout(60); const m = await p.evaluate(() => { const x = document.querySelector(".match"); return x && x.offsetParent && [...x.querySelectorAll("*")].every((e) => e.getBoundingClientRect().right <= x.getBoundingClientRect().right + 1); }); if (!m) p.erreurs.push("combat " + i); await p.keyboard.press("Escape"); await p.waitForTimeout(250); }
+  for (const i of [1, 6]) { await p.evaluate((h) => { location.hash = h; }, "#joueur/" + uuid(i)); await p.waitForTimeout(200); }
+  r = await vus();
+  verifie(nom + "les combats et les fiches s'ouvrent, joueur sans combat compris", !p.erreurs.length && r.large <= largeur && (await p.locator("#fichePvp section").count()) === 2, { ...r, erreurs: p.erreurs });
+  await fermer(p);
+}
+{
+  const p = await ouvrir("/pvp-ancien");
+  verifie("PvP dont le genre n'est pas encore noté : la bonne page quand même", !p.erreurs.length && (await p.locator("#listeCombats .duel").count()) === 8 && !(await p.locator("#joueurs").isVisible()) && await p.locator("#pvp").isVisible(), p.erreurs);
+  await fermer(p);
+}
+{
+  const p = await ouvrir("/pvp-neuf");
+  verifie("PvP sans combat : la page s'affiche", !p.erreurs.length && /encore combattu/.test(await p.locator("#rangsPvp").innerText()), p.erreurs);
+  await fermer(p);
+}
+
 // ---------- fin des cas (chaque plan ajoute les siens au-dessus de cette ligne) ----------
 await nav.close();
 serveur.close();

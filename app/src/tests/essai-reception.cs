@@ -6,6 +6,8 @@
 // tout en place (contenu en double compris), efface ce qui n'est plus dans le cloud et vide le
 // dossier de réception. Et la réception d'avance (RecevoirDAvance), quand personne n'héberge : tout
 // arrive dans le dossier de réception, sans toucher au monde, et la récupération s'en sert.
+// Puis la version publiée par l'admin (VersionPubliee.Poser) : posée par-dessus le monde, l'ancien jar
+// retiré, rien touché s'il manque un fichier dans le cloud, ni sur un serveur qui n'en a pas.
 // Usage (verifier.sh) : mono essai-reception.exe <Cloudex.exe> <port du faux Worker> <dossier de travail>
 using System;
 using System.Collections.Generic;
@@ -170,6 +172,40 @@ static class EssaiReception
         catch (TargetInvocationException ex) { erreur = ex.InnerException; }
         Cas("d'avance : la récupération ne redemande rien au cloud" + (erreur == null ? "" : " (" + erreur.Message + ")"), erreur == null
             && nouveau.All(e => Sha(File.ReadAllBytes(chemin(e.Key))) == Sha(e.Value)));
+
+        // 4. Version publiée.
+        var poser = T("VersionPubliee").GetMethod("Poser");
+        Func<List<string>> publie = () =>
+        {
+            erreur = null;
+            try { return (List<string>)poser.Invoke(null, new object[] { synchro, CancellationToken.None }); }
+            catch (TargetInvocationException ex) { erreur = ex.InnerException; return null; }
+        };
+        Func<string> index = () => File.ReadAllText(Path.Combine(etat, "index.json"));
+        var ignorer = synchroType.GetField("IgnorerChangements");
+        var rien = publie();
+        Cas("publiée : serveur ou Worker sans version publiée, rien ne change", erreur == null && rien.Count == 0 && !(bool)ignorer.GetValue(synchro));
+        byte[] jar = Hasard(50000, 31), reglage = Encoding.ASCII.GetBytes("a: 1\n"), vieuxJar = Hasard(2000, 32);
+        File.WriteAllBytes(chemin("plugins/PVP-1.0.jar"), vieuxJar);
+        File.WriteAllBytes(chemin("plugins/Geyser.jar"), reglage);   // publié avant, mis à jour depuis par l'appli
+        File.WriteAllBytes(chemin("spigot.yml"), Encoding.ASCII.GetBytes("a: 0\n"));
+        File.WriteAllText(Path.Combine(objets, "publiee.json"), "{\"version\":2,\"fichiers\":{\"plugins/PVP-1.1.jar\":{\"h\":\"" + Sha(jar) + "\",\"t\":50000},\"spigot.yml\":{\"h\":\"" + Sha(reglage)
+            + "\",\"t\":5}},\"retires\":[{\"chemin\":\"plugins/PVP-1.0.jar\",\"h\":\"" + Sha(vieuxJar) + "\"},{\"chemin\":\"plugins/jamais-eu.jar\",\"h\":\"" + Sha(vieuxJar)
+            + "\"},{\"chemin\":\"plugins/Geyser.jar\",\"h\":\"" + Sha(vieuxJar) + "\"}]}");
+        File.WriteAllBytes(Path.Combine(objets, Sha(reglage)), reglage);
+        publie();
+        Cas("publiée : un fichier manque dans le cloud, le serveur n'est pas touché", erreur != null && File.ReadAllText(chemin("spigot.yml")) == "a: 0\n"
+            && File.Exists(chemin("plugins/PVP-1.0.jar")) && !(bool)ignorer.GetValue(synchro));
+        File.WriteAllBytes(Path.Combine(objets, Sha(jar)), jar);
+        var poses = publie();
+        Cas("publiée : fichiers posés, l'ancien jar retiré, un jar mis à jour depuis gardé" + (erreur == null ? "" : " (" + erreur.Message + ")"), erreur == null && poses.Count == 3
+            && Sha(File.ReadAllBytes(chemin("plugins/PVP-1.1.jar"))) == Sha(jar) && File.ReadAllText(chemin("spigot.yml")) == "a: 1\n" && !File.Exists(chemin("plugins/PVP-1.0.jar")) && File.Exists(chemin("plugins/Geyser.jar")));
+        Cas("publiée : le monde n'a pas bougé", nouveau.All(e => Sha(File.ReadAllBytes(chemin(e.Key))) == Sha(e.Value)));
+        Cas("publiée : lancement abandonné ensuite, rien n'est « mis de côté »", (bool)ignorer.GetValue(synchro) && File.ReadAllText(Path.Combine(etat, "etat.json")).Contains("\"ignorerChangements\":true"));
+        Cas("publiée : au lancement suivant, plus rien à faire", publie().Count == 0 && erreur == null && index().Contains(Sha(jar)));
+        File.WriteAllText(Path.Combine(objets, "publiee.json"), "{\"version\":3,\"fichiers\":{},\"retires\":[{\"chemin\":\"../dehors.jar\",\"h\":\"\"}]}");
+        publie();
+        Cas("publiée : un chemin qui sort du dossier est refusé", erreur != null);
 
         Console.WriteLine();
         Console.WriteLine(ok + " réussis, " + ko + " en échec");

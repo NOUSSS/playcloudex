@@ -1,6 +1,6 @@
 ﻿# Fabrique « Cloudex.zip », le petit paquet (moins de 2 Mo) à envoyer aux potes.
 # Il ne contient que l'appli et l'adresse du cloud, aucun secret : au premier lancement,
-# l'appli demande le code d'accès d'un serveur, télécharge le reste (Java, playit) puis
+# l'appli demande le code d'accès d'un serveur, télécharge le reste (Java) puis
 # récupère le monde quand on héberge. Le code se donne à part (serveurs.ps1 le montre).
 #   -Sortie : chemin du zip (par défaut à la racine du dossier)
 param([string]$Sortie)
@@ -14,7 +14,7 @@ $dossier = Join-Path $tmp 'Cloudex'
 New-Item -ItemType Directory -Force (Join-Path $dossier 'app\bin'), (Join-Path $dossier 'app\ui') | Out-Null
 Copy-Item (Join-Path $racine 'Cloudex.exe'), (Join-Path $racine 'LISEZ-MOI.txt') $dossier
 Copy-Item (Join-Path $racine 'app\bin\*') (Join-Path $dossier 'app\bin')
-Copy-Item (Join-Path $racine 'app\ui\*') (Join-Path $dossier 'app\ui')
+Copy-Item (Join-Path $racine 'app\ui\*') (Join-Path $dossier 'app\ui') -Recurse
 $url = Get-Content (Join-Path $racine 'app\connexion.txt') | Where-Object { $_ -like 'url=*' } | Select-Object -First 1
 [IO.File]::WriteAllText((Join-Path $dossier 'app\connexion.txt'), $url + "`n")
 

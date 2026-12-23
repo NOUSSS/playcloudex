@@ -1,0 +1,306 @@
+package com.cloudex.pvp;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+import java.util.UUID;
+import net.minecraft.server.v1_8_R3.EntityPlayer;
+import net.minecraft.server.v1_8_R3.EntityTrackerEntry;
+import net.minecraft.server.v1_8_R3.WorldServer;
+import org.bukkit.Bukkit;
+import org.bukkit.Chunk;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.World;
+import org.bukkit.craftbukkit.v1_8_R3.entity.CraftPlayer;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.AsyncPlayerChatEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.event.server.ServerCommandEvent;
+import org.bukkit.event.world.ChunkUnloadEvent;
+import org.bukkit.event.world.WorldInitEvent;
+import org.bukkit.event.world.WorldLoadEvent;
+import org.bukkit.generator.ChunkGenerator;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.util.Vector;
+
+// Le serveur PVP de Cloudex : combats à la façon de Minemen (1v1, équipes, chacun pour soi, combat libre)
+// sur un vrai combat 1.8. Chaque partie du jeu a son fichier ; ici, le démarrage et ce qu'elles partagent.
+public final class Pvp extends JavaPlugin implements Listener {
+    static final int COPIES = 2, ECART = 320, DEBUT = 640;
+
+    int tic;
+    final Random hasard = new Random();
+    World monde;
+    String adresse = "pvp.exemple.com";
+    final Map<UUID, Combat> combats = new HashMap<>();   // combattants et spectateurs
+    final List<Combat> enCours = new ArrayList<>();
+    final Map<UUID, Fiche> fiches = new HashMap<>();   // de tous ceux qui sont déjà venus
+    final List<Terrain> terrains = new ArrayList<>();
+    final Set<Long> gardes = new HashSet<>();            // tronçons construits, qui restent en mémoire
+    final Recul recul = new Recul(this);
+    final Regles regles = new Regles(this);
+    final Accueil accueil = new Accueil(this);
+    final Attente attente = new Attente(this);
+    final Groupes groupes = new Groupes(this);
+    final Duels duels = new Duels(this);
+    final Menus menus = new Menus(this);
+    final Affichage affichage = new Affichage(this);
+    final Resultats resultats = new Resultats(this);
+    final Garde garde = new Garde(this);
+    final Journal journal = new Journal(this);
+
+    @Override public ChunkGenerator getDefaultWorldGenerator(String nom, String id) { return new Monde.Vide(); }
+
+    Path dossierJoueurs() { return getDataFolder().toPath().resolve("joueurs"); }
+
+    @Override
+    public void onEnable() {
+        saveDefaultConfig();
+        adresse = getConfig().getString("adresse", adresse);
+        recul.lire(getConfig());
+        for (Fiche f : Fiche.toutes(dossierJoueurs())) fiches.put(f.id, f);
+        for (Listener l : List.of(this, garde, recul, regles, menus, new Skins(getDataFolder().toPath()))) getServer().getPluginManager().registerEvents(l, this);
+        Commandes c = new Commandes(this);
+        for (String n : getDescription().getCommands().keySet()) { getCommand(n).setExecutor(c); getCommand(n).setTabCompleter(c); }
+        getServer().getScheduler().runTaskTimer(this, this::chaqueTic, 1, 1);
+        // Tout de suite, donc avant « Done » : l'appli ne regarde qu'à ce moment-là si la garde est en place.
+        garde.annoncer();
+    }
+
+    @Override
+    public void onDisable() {
+        journal.fermer();
+    }
+
+    void chaqueTic() {
+        tic++;
+        for (Combat c : List.copyOf(enCours)) {
+            try { c.tic(); } catch (RuntimeException e) {
+                getLogger().log(java.util.logging.Level.SEVERE, "Combat " + c.id + " (" + c.mode.id + ") arrêté", e);
+                c.fermer();
+            }
+        }
+        affichage.tic();
+        if (tic % 10 == 0) for (Player j : Bukkit.getOnlinePlayers()) if (j.getGameMode() == org.bukkit.GameMode.ADVENTURE && libre(j) && Lobby.dehors(j.getLocation())) j.teleport(accueil.lieu());
+    }
+
+    // ---------- monde ----------
+
+    @EventHandler public void creation(WorldInitEvent e) { e.getWorld().setKeepSpawnInMemory(false); }
+
+    @EventHandler
+    public void charge(WorldLoadEvent e) {
+        if (monde != null) return;
+        monde = e.getWorld();
+        for (String[] r : new String[][] { { "doFireTick", "false" }, { "doMobSpawning", "false" }, { "doDaylightCycle", "false" }, { "keepInventory", "true" }, { "randomTickSpeed", "0" }, { "showDeathMessages", "false" }, { "doMobLoot", "false" } }) monde.setGameRuleValue(r[0], r[1]);
+        monde.setTime(6000); monde.setStorm(false); monde.setThundering(false); monde.setWeatherDuration(Integer.MAX_VALUE);
+        monde.setDifficulty(org.bukkit.Difficulty.NORMAL); monde.setPVP(true);
+        monde.setSpawnLocation(Lobby.X, (int) Lobby.Y, Lobby.Z);
+        terrains();
+        accueil.classements();
+    }
+
+    // Lobby à l'origine, puis une ligne par carte et une colonne par exemplaire. Tout est refait à chaque
+    // démarrage (une à deux secondes) et rien n'est écrit : pas d'arène abîmée par un arrêt en plein
+    // combat, et presque rien à envoyer au cloud.
+    void terrains() {
+        long t0 = System.currentTimeMillis();
+        for (int i = 0; i < Cartes.TOUTES.size(); i++) for (int k = 0; k < COPIES; k++) terrains.add(new Terrain(Cartes.TOUTES.get(i), monde, DEBUT + k * ECART, i * ECART));
+        Monde.Pinceau p = new Monde.Pinceau(monde);
+        garder(0, 0, Lobby.RAYON, Lobby.RAYON);
+        Lobby.construire(new Chantier(p, 0, 0, 7));
+        p.finir();
+        for (Terrain t : terrains) {
+            p = new Monde.Pinceau(monde);
+            garder(t.ox, t.oz, t.carte.borneX, t.carte.borneZ);
+            Chantier ch = new Chantier(p, t.ox, t.oz, t.carte.id.hashCode());
+            ch.jeuX = t.carte.zoneX; ch.jeuZ = t.carte.zoneZ; ch.jeuY = t.carte.yMax + 8;
+            t.carte.construire.accept(ch);
+            p.finir();
+            t.copier();
+        }
+        getLogger().info(terrains.size() + " terrains construits en " + (System.currentTimeMillis() - t0) / 1000.0 + " s.");
+    }
+
+    // Vidés d'abord : un démarrage sans le plugin a pu écrire un monde ordinaire au même endroit.
+    void garder(int ox, int oz, int bx, int bz) {
+        for (int cx = ox - bx >> 4; cx <= ox + bx >> 4; cx++) for (int cz = oz - bz >> 4; cz <= oz + bz >> 4; cz++) {
+            gardes.add(((long) cx << 32) ^ (cz & 0xffffffffL));
+            java.util.Arrays.fill(Monde.nms(monde).chunkProviderServer.getChunkAt(cx, cz).getSections(), null);
+        }
+    }
+
+    @EventHandler public void decharger(ChunkUnloadEvent e) { Chunk c = e.getChunk(); if (gardes.contains(((long) c.getX() << 32) ^ (c.getZ() & 0xffffffffL))) e.setCancelled(true); }
+
+    Terrain terrain(Location l) { for (Terrain t : terrains) if (Math.abs(t.x(l)) <= ECART / 2 && Math.abs(t.z(l)) <= ECART / 2) return t; return null; }
+
+    Combat surTerrain(Terrain t) { for (Combat c : enCours) if (c.terrain == t) return c; return null; }
+
+    // ---------- joueurs ----------
+
+    Combat combat(Player j) { return combats.get(j.getUniqueId()); }
+
+    boolean libre(Player j) { return j != null && j.isOnline() && !combats.containsKey(j.getUniqueId()); }
+
+    Fiche fiche(Player j) { return fiche(j.getUniqueId(), j.getName()); }
+
+    Fiche fiche(UUID id, String nom) { Fiche f = fiches.computeIfAbsent(id, Fiche::neuve); if (!nom.equals(f.nom)) f.nom = nom; return f; }
+
+    void garder(Fiche f) { journal.ecrire(dossierJoueurs().resolve(f.id + ".json"), Fiche.GSON.toJson(f)); }
+
+    // Remet un joueur à neuf : rien en main, aucun effet, toute sa vie, immobile.
+    void neuf(Player j) {
+        j.closeInventory();
+        if (j.getGameMode() == GameMode.SPECTATOR) j.setGameMode(GameMode.ADVENTURE);
+        for (PotionEffect e : j.getActivePotionEffects()) j.removePotionEffect(e.getType());
+        j.getInventory().clear(); j.getInventory().setArmorContents(new ItemStack[4]); j.setItemOnCursor(null);
+        j.setMaxHealth(20); j.setHealth(20); j.setFoodLevel(20); j.setSaturation(10); j.setExhaustion(0);
+        j.setExp(0); j.setLevel(0); j.setFireTicks(0); j.setFallDistance(0); j.setWalkSpeed(.2f);
+        j.setAllowFlight(false); j.setMaximumNoDamageTicks(20); j.setNoDamageTicks(0);
+        j.setVelocity(new Vector());
+        EntityPlayer e = ((CraftPlayer) j).getHandle();
+        e.setAbsorptionHearts(0);
+        e.getDataWatcher().watch(9, (byte) 0);   // flèches plantées
+        if (j.getVehicle() != null) j.leaveVehicle();
+    }
+
+    // La 1.8 n'envoie la position d'un joueur aux autres qu'un tic sur deux. À chaque tic, l'adversaire est
+    // vu là où il est : on touche ce qu'on vise.
+    void suivi(Player j) {
+        for (int d : new int[] { 0, 2 }) getServer().getScheduler().runTaskLater(this, () -> {
+            if (!j.isOnline()) return;
+            EntityPlayer e = ((CraftPlayer) j).getHandle();
+            EntityTrackerEntry t = ((WorldServer) e.world).tracker.trackedEntities.get(e.getId());
+            if (t != null) t.c = 1;
+        }, d);
+    }
+
+    // ---------- combats ----------
+
+    Terrain chercher(Mode m, int joueurs) {
+        List<Terrain> l = new ArrayList<>();
+        for (Terrain t : terrains) if (!t.occupe && t.carte.type == m.carte) l.add(t);
+        // À plusieurs dans un ring : le grand d'abord.
+        if (joueurs > 4 && l.stream().anyMatch(t -> t.carte.grande)) l.removeIf(t -> !t.carte.grande);
+        else if (joueurs <= 2 && m.carte == Carte.Type.SUMO && l.stream().anyMatch(t -> !t.carte.grande)) l.removeIf(t -> t.carte.grande);
+        Collections.shuffle(l, hasard);
+        return l.isEmpty() ? null : l.get(0);
+    }
+
+    Combat lancer(Mode m, List<List<Player>> camps, boolean classe, int points) {
+        Terrain t = chercher(m, camps.stream().mapToInt(List::size).sum());
+        if (t == null) return null;
+        for (List<Player> c : camps) for (Player j : c) { attente.quitter(j, false); j.closeInventory(); }
+        Combat c = new Combat(this, m, t, camps, classe, points, false);
+        enCours.add(c);
+        c.commencer();
+        return c;
+    }
+
+    Combat combatLibre(Mode m) { for (Combat c : enCours) if (c.libre && c.mode == m && c.etat != Combat.Etat.FINI) return c; return null; }
+
+    void entrerLibre(Player j, Mode m) {
+        if (!libre(j)) return;
+        attente.quitter(j, false);
+        Combat c = combatLibre(m);
+        if (c == null) {
+            Terrain t = chercher(m, 8);
+            if (t == null) { Texte.dire(j, "§cToutes les arènes sont prises."); return; }
+            c = new Combat(this, m, t, List.of(), false, 0, true);
+            enCours.add(c);
+            c.commencer();
+        }
+        c.entrerLibre(j);
+        Texte.ligne(j, Texte.PREFIXE + "Combat libre : §b" + m.nom + " ", Texte.bouton("§c[Quitter]", "/spawn", "§7Revenir au lobby"));
+        for (Player x : Bukkit.getOnlinePlayers()) if (x != j && libre(x)) Texte.ligne(x, Texte.PREFIXE + "§b" + j.getName() + " §7est en combat libre §f" + m.nom + " ", Texte.bouton("§a[Rejoindre]", "/ffa " + m.id, "§7Entrer dans l'arène"));
+    }
+
+    void regarder(Player j, Combat c) {
+        if (!libre(j) || c.etat == Combat.Etat.FINI) { Texte.dire(j, "§cCe combat est fini."); return; }
+        attente.quitter(j, false);
+        c.regarder(j);
+    }
+
+    void auLobby(Player j) {
+        Combat c = combats.remove(j.getUniqueId());
+        if (c != null) c.partir(j);
+        accueil.accueillir(j, true);
+    }
+
+    // ---------- entrées et sorties ----------
+
+    // L'appli Cloudex suit les joueurs dans la console, à ces mots exacts.
+    @EventHandler
+    public void lieuArrivee(org.spigotmc.event.player.PlayerSpawnLocationEvent e) { e.setSpawnLocation(accueil.lieu()); }
+
+    @EventHandler
+    public void arrivee(PlayerJoinEvent e) {
+        Player j = e.getPlayer();
+        e.setJoinMessage(null);
+        Bukkit.getLogger().info(j.getName() + " joined the game");
+        for (Player x : Bukkit.getOnlinePlayers()) x.sendMessage("§a+ §f" + j.getName());
+        fiche(j);
+        accueil.accueillir(j, false);
+        affichage.arrivee(j);
+        Texte.titre(j, Texte.TITRE, "§7Clique avec l'épée pour jouer", 10, 50, 20);
+        garde.prevenir(j);
+        garder(fiche(j));
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void sortie(PlayerQuitEvent e) {
+        Player j = e.getPlayer();
+        e.setQuitMessage(null);
+        Bukkit.getLogger().info(j.getName() + " left the game");
+        for (Player x : Bukkit.getOnlinePlayers()) if (x != j) x.sendMessage("§c- §f" + j.getName());
+        Combat c = combats.remove(j.getUniqueId());
+        if (c != null) c.partir(j);
+        attente.quitter(j, false);
+        groupes.quitter(j);
+        duels.oublier(j.getUniqueId());
+        accueil.oublier(j.getUniqueId());
+        affichage.depart(j);
+        neuf(j);
+    }
+
+    // Ne devrait jamais servir (la mort est jouée sans mourir), sauf /kill.
+    @EventHandler public void retour(PlayerRespawnEvent e) { e.setRespawnLocation(accueil.lieu()); Bukkit.getScheduler().runTask(this, () -> { if (e.getPlayer().isOnline()) auLobby(e.getPlayer()); }); }
+
+    @EventHandler
+    public void chat(AsyncPlayerChatEvent e) {
+        String t = e.getMessage();
+        Groupes.Groupe g = groupes.de(e.getPlayer());
+        if (g != null && t.startsWith("@") && t.length() > 1) {
+            e.setCancelled(true);
+            String m = "§d" + e.getPlayer().getName() + " §8» §f" + t.substring(1).trim();
+            Bukkit.getScheduler().runTask(this, () -> g.dire(m));
+            return;
+        }
+        e.setFormat("§b%1$s §8» §f%2$s");
+    }
+
+    // « save-all » de la 1.8 répond autrement que ce que l'appli attend pour envoyer le monde. Rien
+    // d'autre à écrire : les arènes le sont à leur construction, les fiches au fil des combats.
+    @EventHandler
+    public void console(ServerCommandEvent e) {
+        String c = e.getCommand().trim().toLowerCase();
+        if (!c.startsWith("save-all")) return;
+        e.setCancelled(true);
+        journal.attendre();
+        Bukkit.getLogger().info("Saved the game");
+    }
+}

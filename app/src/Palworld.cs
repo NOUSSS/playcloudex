@@ -11,9 +11,9 @@
 // joueur garde sa carte découverte, qui ne se perd donc plus d'un hôte à l'autre. Les sauvegardes
 // que le serveur fait lui-même (backup\) restent sur le PC qui héberge.
 //
-// Le jeu se joint en UDP, par le relais du VPS (<serveur>.<domaine>:<port>), et la PS5 seulement
+// Le jeu se joint en UDP, chez celui qui héberge (<serveur>.<domaine>:<port>), et la PS5 seulement
 // par la liste « Serveurs communautaires » : le serveur s'y inscrit (-publiclobby) avec l'adresse
-// du relais (PublicIP, PublicPort). Le mot de passe du jeu (ServerPassword) vient du registre.
+// de sa box (PublicIP, PublicPort). Le mot de passe du jeu (ServerPassword) vient du registre.
 // L'appli pilote le serveur par son API REST, sur 127.0.0.1, avec un mot de passe d'admin tiré à
 // chaque lancement : prêt (/info), joueurs (/players), sauvegarde (/save), arrêt (/shutdown).
 //
@@ -38,7 +38,7 @@ namespace SurvieGifi
     static class Palworld
     {
         public const string AppSteam = "2394010";
-        public const int PortJeu = 8211;   // UDP, sur ce PC : le relais y amène les joueurs
+        public const int PortJeu = 8211;   // UDP, sur ce PC : la box y amène les joueurs
         public static readonly string Dossier = Path.Combine(Chemins.App, "palserver");
         public static readonly string DossierSteamCmd = Path.Combine(Chemins.App, "steamcmd");
         public static readonly string SteamCmd = Path.Combine(DossierSteamCmd, "steamcmd.exe");
