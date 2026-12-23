@@ -60,6 +60,7 @@ public final class Pvp extends JavaPlugin implements Listener {
     final Duels duels = new Duels(this);
     final Rejouer rejouer = new Rejouer(this);
     final Menus menus = new Menus(this);
+    final Boutique boutique = new Boutique();
     final Affichage affichage = new Affichage(this);
     final Resultats resultats = new Resultats(this);
     final Garde garde = new Garde(this);

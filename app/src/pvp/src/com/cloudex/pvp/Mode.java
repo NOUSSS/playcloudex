@@ -185,6 +185,11 @@ final class Mode {
         perles.vies = 3; perles.construire = true; perles.figer = true; perles.degats = false; perles.recul = "baton"; perles.perle = 6; perles.reapparition = 20;
         Mode spleef = ajouter(new Mode("spleef", "Spleef", Carte.Type.SPLEEF, But.ELIMINATION, o(Material.DIAMOND_SPADE), "Creuse sous ses pieds", d -> { ItemStack[] k = vide(); k[0] = inc(e(o(Material.DIAMOND_SPADE), EFFICACE, 5)); return k; }));
         spleef.degats = false; spleef.figer = true; spleef.construire = true; spleef.points = 2; spleef.remettre = true; spleef.cassables.add(Material.SNOW_BLOCK);
+        for (int n = 1; n <= 2; n++) {
+            Mode bw = ajouter(new Mode(n == 1 ? "bedwars" : "bedwarsduo", n == 1 ? "Bedwars" : "Bedwars duo", Carte.Type.BEDWARS, But.LITS, o(Material.BED, n), "Protège ton lit, casse celui des autres", d -> { ItemStack[] k = vide(); cuir(k, d); k[0] = inc(o(Material.WOOD_SWORD)); return k; }));
+            bw.min = n * 2; bw.max = n * 4; bw.parEquipe = n; bw.equipes = 4; bw.limite = 20; bw.jeu = Bedwars::new;
+            bw.construire = true; bw.figer = true; bw.recul = "pont"; bw.reapparition = 100; bw.voirSante = true; bw.perle = 1;
+        }
         Mode fragile = ajouter(new Mode("fragile", "Sol Fragile", Carte.Type.ETAGES, But.ELIMINATION, o(Material.WOOL, 1, 14), "Un bloc rouge cède sous tes pas", d -> vide()));
         fragile.max = 12; fragile.jeu = Etages::new; fragile.frapper = false; fragile.degats = false; fragile.chute = false; fragile.figer = true; fragile.remettre = true; fragile.clair = true;
         Mode ciel = ajouter(new Mode("skywars", "Skywars", Carte.Type.SKYWARS, But.ELIMINATION, o(Material.CHEST), "Pille les coffres, reste le dernier", d -> vide()));

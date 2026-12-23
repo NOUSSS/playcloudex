@@ -44,7 +44,8 @@ final class Menus implements Listener {
             e.setCancelled(true);
             if (m.edition != null) { m.edition.clic(j, e); return; }
             var a = e.getRawSlot() >= 0 && e.getRawSlot() < m.inv.getSize() ? m.actions.get(e.getRawSlot()) : null;
-            if (a != null) { Texte.son(j, Sound.CLICK, .5f, 1.4f); a.accept(j, e.getClick()); }
+            // Deux clics rapides en envoient trois : le « double clic » en plus ne compte pas.
+            if (a != null && e.getClick() != ClickType.DOUBLE_CLICK) { Texte.son(j, Sound.CLICK, .5f, 1.4f); a.accept(j, e.getClick()); }
             return;
         }
         if (pvp.combat(j) == null && j.getGameMode() != GameMode.CREATIVE) e.setCancelled(true);
