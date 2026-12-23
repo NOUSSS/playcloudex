@@ -14,6 +14,9 @@ import org.bukkit.World;
 // il ne doit rien poser dans l'espace de jeu au-dessus du sol.
 final class Cartes {
     static final int SOL = Chantier.SOL;
+    // Demi-taille des grandes arènes : 100 blocs sur 140, celle des arènes vendues aux vrais serveurs (nouss les voulait
+    // bien plus grandes que 64 sur 92) ; RING, celle des rings de boxe.
+    static final int AX = 50, AZ = 70, RING = 24;
     static final List<Carte> TOUTES = new ArrayList<>();
 
     static {
@@ -23,7 +26,7 @@ final class Cartes {
             arene(c[0], c[1], Type.BUILD, ch -> Decors.arene(ch, c[0]));
         for (String[] c : new String[][] { { "colisee", "Colisée du Corail" }, { "dojo", "Dojo des Cerisiers" } }) {
             Carte k = carte(c[0], c[1], Type.BOXE, ch -> Decors.boxe(ch, c[0]));
-            k.departZ = 7; k.cercleX = k.cercleZ = 10; k.zoneX = k.zoneZ = 16; k.borneX = 62; k.borneZ = 80; k.dedans = (x, z) -> Math.abs(x) <= 15.5 && Math.abs(z) <= 15.5;
+            k.departZ = 10; k.cercleX = k.cercleZ = RING - 7; k.zoneX = k.zoneZ = RING; k.borneX = RING + 46; k.borneZ = RING + 67; k.dedans = (x, z) -> Math.abs(x) < RING && Math.abs(z) < RING;
         }
         // Deux tailles de ring (choix de nouss) : 15 blocs de large, et 11, qui ne sort qu'à un contre un (Pvp.chercher).
         for (String[] c : new String[][] { { "ponton", "Le Ponton", "7" }, { "fosse", "Fosse Ardente", "7" }, { "mangrove", "La Mangrove", "5" }, { "aiguilles", "Les Aiguilles", "5" } }) {
@@ -54,15 +57,15 @@ final class Cartes {
             k.fragile = (x, y, z) -> Math.abs(x) <= 2 && (y > SOL ? Math.abs(z) >= 31 && Math.abs(z) <= 36 : Math.abs(z) <= 18);
         }
         Carte s = carte("lacgele", "Lac Gelé", Type.SPLEEF, Decors::spleef);
-        s.departZ = 14; s.cercleX = s.cercleZ = 14; s.zoneX = s.zoneZ = 20; s.borneX = 80; s.borneZ = 80; s.yMort = SOL - 5;
+        s.departZ = 18; s.cercleX = s.cercleZ = 21; s.zoneX = s.zoneZ = 28; s.borneX = 88; s.borneZ = 88; s.yMort = SOL - 5;
         Carte b = carte("boismort", "Bois Mort", Type.BATON, Decors::baton);
         // Un pont d'un bloc de large, profond de sept : on tombe à côté, on pose contre le flanc et on remonte.
-        b.departZ = 12; b.ecart = 1.2; b.parRang = 3; b.zoneX = 14; b.zoneZ = 20; b.borneX = 80; b.borneZ = 80; b.yMort = SOL - 12; b.yMin = SOL - 11; b.yMax = SOL + 6;
+        b.departZ = 12; b.ecart = 1.2; b.parRang = 3; b.cercleX = .1; b.cercleZ = 9; b.zoneX = 14; b.zoneZ = 20; b.borneX = 80; b.borneZ = 80; b.yMort = SOL - 12; b.yMin = SOL - 11; b.yMax = SOL + 6;
         b.dedans = (x, z) -> Math.abs(x) <= 13 && Math.abs(z) <= 19;
         b.departs = (w, ox, oz, equipe, equipes, rang, combien) -> equipes == 2 ? b.depart(w, ox, oz, equipe, rang, combien) : enLigne(w, ox, oz, equipe * combien + rang, equipes * combien, 12);
         Carte e = carte("falaise", "Falaise Rouge", Type.PERLES, Decors::perles);
-        e.departZ = 10; e.cercleX = e.cercleZ = 9; e.zoneX = e.zoneZ = 22; e.borneX = 80; e.borneZ = 80; e.yMort = SOL - 12; e.yMax = SOL + 8;
-        e.dedans = (x, z) -> Math.abs(x) <= 21 && Math.abs(z) <= 21;
+        e.departZ = 14; e.cercleX = e.cercleZ = 14; e.zoneX = e.zoneZ = 28; e.borneX = 88; e.borneZ = 88; e.yMort = SOL - 12; e.yMax = SOL + 8;
+        e.dedans = (x, z) -> Math.abs(x) <= 27 && Math.abs(z) <= 27;
         // Hikabrain, aux mesures de Funcraft : 39 blocs entre les lits à deux, 47 à quatre ; pont à 64, rien au-delà
         // de 69, mort à 52. À quatre, rien ne se pose contre les murs.
         for (String[] c : new String[][] { { "detroit", "Le Détroit Noir", "21", "5" }, { "fort", "Fort Obsidienne", "25", "4" } }) {
@@ -95,11 +98,9 @@ final class Cartes {
 
     static Carte carte(String id, String nom, Type t, Consumer<Chantier> c) { Carte k = new Carte(id, nom, t, c); TOUTES.add(k); return k; }
 
-    static final int AX = 32, AZ = 46;
-
     static void arene(String id, String nom, Type t, Consumer<Chantier> c) {
         Carte k = carte(id, nom, t, c);
-        k.departZ = 30; k.ecart = 2.5; k.cercleX = 22; k.cercleZ = 33; k.zoneX = AX + 4; k.zoneZ = AZ + 4; k.borneX = 80; k.borneZ = 104;
+        k.departZ = 38; k.ecart = 2.5; k.cercleX = 34; k.cercleZ = 46; k.zoneX = AX + 4; k.zoneZ = AZ + 4; k.borneX = AX + 48; k.borneZ = AZ + 62;
         k.yMort = SOL - 12; k.yMin = SOL - 5; k.yMax = SOL + 16; k.grande = true;
         k.dedans = (x, z) -> Decors.forme(x, z) < 1.0;
     }
