@@ -7,8 +7,11 @@ import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerPickupItemEvent;
 
 // Ce qu'un mode a de particulier, dans son propre fichier : une classe qui hérite de celle-ci, donnée par
 // Mode.jeu, une par combat. Tout est vide par défaut : les règles communes sont dans Combat et Regles.
@@ -22,6 +25,9 @@ class Jeu {
     void equiper(Combat.Combattant m, Player j) { }                 // après le kit du mode, à chaque apparition
     // Avant que l'inventaire soit gardé puis vidé. tueur : null si personne ; definitif : il ne reviendra pas.
     void mort(Combat.Combattant m, Player j, Combat.Combattant tueur, boolean definitif) { }
+    // Il ne reviendra pas : vrai si le mode s'occupe de la suite (l'annonce, le corps, la fin de la partie).
+    boolean eliminer(Combat.Combattant m, Player j) { return false; }
+    boolean partir(Combat.Combattant m, Player j) { return false; }   // un joueur s'en va ; vrai de même
     void finir() { }                                                // le combat est joué, gagnante et rangs connus
     void fermer() { }                                               // terrain rendu, aussi après une erreur
     void tempsEcoule() { c.finir(null); }                           // Mode.limite atteinte
@@ -31,12 +37,18 @@ class Jeu {
     // Vrai : le mode s'en est occupé (à lui de refuser l'événement ou non), les règles communes ne
     // s'appliquent pas. Seulement pour un joueur en vie dans un combat lancé.
     boolean clic(PlayerInteractEvent e, Combat.Combattant m) { return false; }
+    boolean degats(EntityDamageEvent e, Combat.Combattant m, Combat.Combattant auteur) { return false; }   // auteur : null si ce n'est pas un joueur en vie
+    boolean ramasser(PlayerPickupItemEvent e, Combat.Combattant m) { return false; }
+    boolean jeter(PlayerDropItemEvent e, Combat.Combattant m) { return false; }
     boolean clic(PlayerInteractEntityEvent e, Combat.Combattant m) { return false; }
     boolean casser(BlockBreakEvent e, Combat.Combattant m) { return false; }
     boolean poser(BlockPlaceEvent e, Combat.Combattant m) { return false; }
 
     // Un bloc posé (ou de Mode.cassables) que cette explosion casse.
     boolean fragile(Block b, boolean tnt) { return b.getType() == Material.WOOL || b.getType() == Material.LADDER || b.getType() == Material.WOOD; }
+
+    String fin() { return null; }                                   // sous « Victoire » ; null : qui l'emporte
+    String bilan(Combat.Combattant m) { return null; }              // sa ligne du résumé ; null : sa place
 
     // Le milieu du tableau de droite ; m : null pour un spectateur. null : le tableau commun.
     List<String> lignes(Combat.Combattant m) { return null; }

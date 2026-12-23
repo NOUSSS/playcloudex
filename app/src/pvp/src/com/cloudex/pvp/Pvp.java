@@ -183,7 +183,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         j.setMaxHealth(20); j.setHealth(20); j.setFoodLevel(20); j.setSaturation(10); j.setExhaustion(0);
         j.setExp(0); j.setLevel(0); j.setFireTicks(0); j.setFallDistance(0); j.setWalkSpeed(.2f); j.setFlySpeed(.1f);
         j.setAllowFlight(false); j.setMaximumNoDamageTicks(20); j.setNoDamageTicks(0);
-        j.setVelocity(new Vector());
+        j.setVelocity(new Vector()); j.resetPlayerTime();
         EntityPlayer e = ((CraftPlayer) j).getHandle();
         e.setAbsorptionHearts(0);
         e.getDataWatcher().watch(9, (byte) 0);   // flèches plantées
@@ -192,10 +192,10 @@ public final class Pvp extends JavaPlugin implements Listener {
 
     // La 1.8 n'envoie la position d'un joueur aux autres qu'un tic sur deux. À chaque tic, l'adversaire est
     // vu là où il est : on touche ce qu'on vise.
-    void suivi(Player j) {
+    void suivi(org.bukkit.entity.Entity j) {
         for (int d : new int[] { 0, 2 }) getServer().getScheduler().runTaskLater(this, () -> {
-            if (!j.isOnline()) return;
-            EntityPlayer e = ((CraftPlayer) j).getHandle();
+            if (!j.isValid()) return;
+            var e = ((org.bukkit.craftbukkit.v1_8_R3.entity.CraftEntity) j).getHandle();
             EntityTrackerEntry t = ((WorldServer) e.world).tracker.trackedEntities.get(e.getId());
             if (t != null) t.c = 1;
         }, d);
@@ -226,7 +226,7 @@ public final class Pvp extends JavaPlugin implements Listener {
     }
 
     // Pourquoi lancer() n'a rien lancé.
-    String refus(Mode m, List<List<Player>> camps) { return m.accepte(camps) ? "§cToutes les arènes sont prises." : "§c" + m.nom + " : " + m.max + " joueurs au plus" + (m.parEquipe > 1 ? ", par équipes de " + m.parEquipe : "") + "."; }
+    String refus(Mode m, List<List<Player>> camps) { return m.accepte(camps) ? "§cToutes les arènes sont prises." : "§c" + m.nom + " : " + (m.secret ? "de " + m.min + " à " + m.max + " joueurs" : m.max + " joueurs au plus") + (m.parEquipe > 1 ? ", par équipes de " + m.parEquipe : "") + "."; }
 
     Combat combatLibre(Mode m) { for (Combat c : enCours) if (c.libre && c.mode == m && c.etat != Combat.Etat.FINI) return c; return null; }
 
@@ -317,6 +317,8 @@ public final class Pvp extends JavaPlugin implements Listener {
             return;
         }
         e.setFormat("§b%1$s §8» §f%2$s");
+        Combat c = combat(e.getPlayer());
+        if (c != null && c.mode.secret && c.etat == Combat.Etat.COURS && c.actif(e.getPlayer()) == null) e.getRecipients().removeIf(x -> combat(x) == c && c.actif(x) != null);
     }
 
     // « save-all » de la 1.8 répond autrement que ce que l'appli attend pour envoyer le monde. Rien
