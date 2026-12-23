@@ -51,8 +51,8 @@ final class Salle {
         return l;
     }
 
-    // Au milieu du ponton, face à la voile et au nom du jeu.
-    Location lieu(World w) { return new Location(w, ox + .5, Y, oz - 2.5, 0, -8); }
+    // Sur le ponton, face à la voile et au nom du jeu ; pas tous au même endroit, on se verrait de l'intérieur.
+    Location lieu(World w) { return new Location(w, ox + .5 + (Math.random() - .5) * 5, Y, oz - 2.5 - Math.random() * 2, 0, -8); }
 
     Location nom(World w) { return new Location(w, ox + .5, Y + 3.3, oz + 3.5); }
 
