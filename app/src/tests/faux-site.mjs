@@ -58,7 +58,7 @@ export function fauxSite(depot) {
       : i === 1 ? { e: [0, 4].map((k) => [0, 1, 2, 3].map((n) => autre(k + n))) } : {}));
     return { generation: etat.generation, jeu: "minecraft", genre: "pvp", monde: { jour: null, version: "1.8.8" },
       pvp: { total: combats.length, parMode: neuf ? {} : { sumo: 8, nodebuff: 4 }, combats },
-      joueurs: neuf ? [] : NOMS.slice(0, 6).map((nom, i) => ({ uuid: uuid(i + 1), nom, derniere: vu(i), combo: 5, faces: i < 2 ? { [uuid(2 - i)]: [3, 2] } : {},
+      joueurs: neuf ? [] : NOMS.slice(0, 6).map((nom, i) => ({ uuid: uuid(i + 1), nom, derniere: vu(i), combo: 5, elo: [1010, 1064, 1031, 990, 1000, 1000][i], classes: i > 3 ? 0 : 5, faces: i < 2 ? { [uuid(2 - i)]: [3, 2] } : {},
         modes: i === 5 ? {} : { sumo: { v: 9 - i, d: i, tues: 9, meilleure: 4, elo: 1100 - i * 30, classes: i === 4 ? 0 : 3 } } })) };
   };
   const json = (res, o, statut = 200) => { res.writeHead(statut, { "content-type": "application/json" }); res.end(JSON.stringify(o)); };

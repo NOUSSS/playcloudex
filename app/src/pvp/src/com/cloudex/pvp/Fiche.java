@@ -17,18 +17,31 @@ import org.bukkit.inventory.ItemStack;
 // joueur dans le dossier du plugin : il voyage avec le monde, d'un hébergeur à l'autre.
 final class Fiche {
     static final class Bilan {
-        int victoires, defaites, tues, morts, serie, meilleureSerie, elo = 1000, classes;
+        int victoires, defaites, tues, morts, serie, meilleureSerie, elo = Elo.DEPART, classes;
     }
 
     String nom = "";
     Map<String, Bilan> modes = new HashMap<>();
     Map<String, int[]> kits = new HashMap<>();   // case du sac -> case du kit d'origine
+    int global = Elo.DEPART;   // ELO de tous les modes
+    int regle;        // règle qui a donné ses ELO ; 0 : fiche écrite par un plugin d'avant (Elo.refaire)
+    int classes;      // combats classés, tous modes
+    long parkour;   // meilleur temps du parkour du lobby, en ms ; 0 : jamais fini
+    Map<String, Long> parcours = new HashMap<>();   // de même pour ceux des salles d'attente
     boolean demandes = true, tableau = true;
     transient UUID id;
 
-    Bilan bilan(Mode m) { return modes.computeIfAbsent(m.id, k -> new Bilan()); }
+    Bilan bilan(Mode m) { return bilan(m.id); }
+
+    Bilan bilan(String m) { return modes.computeIfAbsent(m, k -> new Bilan()); }
+
+    void classer(String m, int elo, int tous) { Bilan b = bilan(m); b.elo = elo; b.classes++; global = tous; classes++; }
 
     int total(java.util.function.ToIntFunction<Bilan> f) { return modes.values().stream().mapToInt(f).sum(); }
+
+    long record(Parcours p) { return p.salle() ? parcours.getOrDefault(p.id, 0L) : parkour; }
+
+    void record(Parcours p, long t) { if (p.salle()) parcours.put(p.id, t); else parkour = t; }
 
     // Le kit rangé comme le joueur le veut. Une disposition d'un ancien kit ne perd rien : ce qui manque
     // est remis dans les cases libres.
@@ -47,7 +60,7 @@ final class Fiche {
 
     static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
-    static Fiche neuve(UUID id) { Fiche f = new Fiche(); f.id = id; return f; }
+    static Fiche neuve(UUID id) { Fiche f = new Fiche(); f.id = id; f.regle = Elo.REGLE; return f; }
 
     static List<Fiche> toutes(Path dossier) {
         List<Fiche> l = new ArrayList<>();

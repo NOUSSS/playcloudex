@@ -6,10 +6,12 @@ description: Le serveur PVP de Cloudex
 load: STARTUP
 commands:
   spawn: { description: Revenir au lobby, aliases: [l, lobby, hub, quitter] }
+  parkour: { description: Aller au départ du parkour (lobby ou salle d'attente), aliases: [pk, jump] }
   duel: { description: Défier un joueur, aliases: [defier, 1v1] }
   accepter: { description: Accepter un défi }
   refuser: { description: Refuser un défi }
-  revanche: { description: Rejouer contre le même adversaire, aliases: [rematch] }
+  pret: { description: Être prêt dans une salle d'attente, aliases: [ready] }
+  rejouer: { description: Rejouer la partie qui vient de finir, aliases: [revanche, rematch] }
   file: { description: Chercher un combat, aliases: [queue, jouer] }
   ffa: { description: Combat libre, aliases: [libre] }
   regarder: { description: Regarder un combat, aliases: [spec, spectate] }

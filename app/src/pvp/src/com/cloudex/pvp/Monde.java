@@ -1,15 +1,12 @@
 package com.cloudex.pvp;
 
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
 import java.util.Random;
-import java.util.Set;
 import net.minecraft.server.v1_8_R3.Block;
 import net.minecraft.server.v1_8_R3.BlockPosition;
 import net.minecraft.server.v1_8_R3.Chunk;
 import net.minecraft.server.v1_8_R3.ChunkSection;
-import net.minecraft.server.v1_8_R3.EnumSkyBlock;
 import net.minecraft.server.v1_8_R3.IBlockData;
 import net.minecraft.server.v1_8_R3.WorldServer;
 import org.bukkit.World;
@@ -35,10 +32,10 @@ final class Monde {
     static final class Pinceau {
         final WorldServer w;
         final Map<Long, Chunk> touches = new HashMap<>();
-        final Set<BlockPosition> lampes = new HashSet<>();
         Chunk dernier;
         int dx = Integer.MIN_VALUE, dz;
         long poses;
+        final Map<BlockPosition, Integer> pots = new HashMap<>();
 
         Pinceau(World w) { this.w = nms(w); }
 
@@ -56,8 +53,8 @@ final class Monde {
             if (t == null) { if (id == 0) return; t = s[y >> 4] = new ChunkSection(y >> 4 << 4, true); }
             Block b = Block.getById(id);
             t.setType(x & 15, y & 15, z & 15, b.fromLegacyData(data));
-            if (b.r() > 0) lampes.add(new BlockPosition(x, y, z)); else if (!lampes.isEmpty()) lampes.remove(new BlockPosition(x, y, z));
             poses++;
+            if (id == 140) pots.put(new BlockPosition(x, y, z), data);
         }
 
         int id(int x, int y, int z) {
@@ -66,10 +63,10 @@ final class Monde {
             return t == null ? 0 : Block.getId(t.b(x & 15, y & 15, z & 15));
         }
 
-        void finir() {
-            for (Chunk c : touches.values()) { c.initLighting(); }
-            for (BlockPosition p : lampes) w.updateLight(EnumSkyBlock.BLOCK, p);
-        }
+        // La fleur d'un pot (sa variante, d'avant la 1.8) n'est pas dans le bloc : elle se pose à part. Dans le fil du jeu.
+        void fleurir() { pots.forEach((p, d) -> { if (Block.getId(w.getType(p).getBlock()) == 140) w.setTileEntity(p, ((net.minecraft.server.v1_8_R3.BlockFlowerPot) net.minecraft.server.v1_8_R3.Blocks.FLOWER_POT).a(w, d)); }); }
+
+        void finir() { Lumiere.eclairer(touches.values()); }
     }
 
     // Copie d'une zone neuve, pour la remettre à l'identique après un combat, quoi qu'il s'y soit passé
