@@ -460,19 +460,22 @@ try {
   // ---- Démarrage : la page n'attend pas la feuille de polices de Google ----
   {
     const page = await navigateur.newPage({ viewport: { width: 1000, height: 820 } });
-    // Une feuille de polices lente, jouée ici même (rien ne part sur internet) : 3 secondes, puis une feuille vide.
-    await page.route("**/*", (r) => {
+    // Une feuille de polices jouée ici même (rien ne part sur internet), retenue tant que la page n'est pas
+    // prête : une page qui l'attendrait ne le serait jamais, quelle que soit la vitesse de la machine.
+    let livrer;
+    const liberee = new Promise((ok) => { livrer = ok; });
+    await page.route("**/*", async (r) => {
       const hote = new URL(r.request().url()).hostname;
       if (hote === "localhost") return r.continue();
       if (hote !== "fonts.googleapis.com") return r.abort();
-      setTimeout(() => r.fulfill({ status: 200, contentType: "text/css", body: "/* polices */" }).catch(() => {}), 3000);
+      await liberee;
+      return r.fulfill({ status: 200, contentType: "text/css", body: "/* polices */" }).catch(() => {});
     });
-    const depart = Date.now();
     await page.goto("http://localhost:" + port + "/?s=test", { waitUntil: "commit" });
     // Le titre porte le nom du serveur une fois le premier état reçu, donc après « pret ».
-    await page.waitForFunction(() => document.title.startsWith("Cloudex – "), null, { timeout: 10000 });
-    const attente = Date.now() - depart;
-    verifier("démarrage : la page est prête sans attendre la feuille de polices (retardée de 3 s)", attente < 1500, attente + " ms");
+    const prete = await page.waitForFunction(() => document.title.startsWith("Cloudex – "), null, { timeout: 10000 }).then(() => true, () => false);
+    verifier("démarrage : la page est prête sans attendre la feuille de polices", prete);
+    livrer();
     await page.waitForFunction(() => [...document.styleSheets].some((f) => (f.href || "").includes("fonts.googleapis.com") && f.media.mediaText !== "print"), null, { timeout: 10000 })
       .then(() => verifier("démarrage : la feuille de polices arrivée en retard est appliquée", true),
             () => verifier("démarrage : la feuille de polices arrivée en retard est appliquée", false));

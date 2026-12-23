@@ -18,21 +18,35 @@ const nav = await chromium.launch();
 
 let ok = 0, ko = 0;
 const verifie = (nom, cond, detail) => { console.log((cond ? "OK   " : "ECHEC") + " " + nom + (cond ? "" : " : " + JSON.stringify(detail))); cond ? ok++ : ko++; };
+// Un délai fixe ne suffit pas sur une machine chargée (le runner porte d'autres jobs) : après lui, la page
+// finit encore ses requêtes en cours, puis dessine ce qu'elle a reçu. Dix secondes au plus.
+const enVol = new WeakMap();
+const suivre = (p) => {
+  const v = new Set(); enVol.set(p, v);
+  p.on("request", (r) => v.add(r));
+  for (const fin of ["requestfinished", "requestfailed"]) p.on(fin, (r) => v.delete(r));
+  return p;
+};
+const attendre = async (p, ms) => {
+  await p.waitForTimeout(ms);
+  for (let i = 0; i < 200 && enVol.get(p).size; i++) await p.waitForTimeout(50);
+  await p.evaluate(() => new Promise((vu) => requestAnimationFrame(() => requestAnimationFrame(vu))));
+};
 // Une page neuve (stockage du navigateur vide) à la largeur voulue, une seconde et demie après son
 // ouverture. Sous 500 px, le navigateur se comporte en téléphone (écran tactile, page qui s'élargit
 // dès qu'un élément dépasse).
 async function ouvrir(chemin, largeur = 1280) {
   const c = await nav.newContext({ viewport: { width: largeur, height: 900 }, deviceScaleFactor: captures ? 2 : 1, isMobile: largeur < 500, hasTouch: largeur < 500 });
   await c.route("**/*", (r) => (r.request().url().startsWith(B + "/") ? r.continue() : r.abort()));
-  const p = await c.newPage();
+  const p = suivre(await c.newPage());
   p.erreurs = [];
   p.on("pageerror", (e) => p.erreurs.push(e.message));
   await p.goto(B + chemin);
-  await p.waitForTimeout(1500);
+  await attendre(p, 1500);
   return p;
 }
 // La page relit le serveur toutes les 15 s ; revenir sur l'onglet déclenche la même lecture tout de suite.
-const sonder = async (p) => { await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await p.waitForTimeout(700); };
+const sonder = async (p) => { await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await attendre(p, 700); };
 // Capture d'une zone (ou de la fenêtre), seulement si un dossier de captures est donné.
 const capture = async (p, nom, zone) => {
   if (!captures) return;
@@ -52,6 +66,9 @@ for (const [chemin, jeu] of [["/test", "minecraft"], ["/pal", "palworld"]]) {
 // ---------- un sondage sans changement ne refait rien (plan 014) ----------
 for (const chemin of ["/test", "/pal"]) {
   const p = await ouvrir(chemin);
+  // Le bandeau de Palpagos part au premier temps mort de la page, parfois après ouvrir() : ce départ-là
+  // n'est pas une animation relancée par le sondage.
+  if (chemin === "/pal") await p.waitForSelector("#bande.prete", { state: "attached", timeout: 10000 }).catch(() => {});
   await p.evaluate(() => {
     const zones = { cartes: "#cartes > li", fil: "#fil > li", adresses: "#adresses > *", jeux: "#jeux > *", classements: "#listeClassements > *" };
     window.__avant = Object.fromEntries(Object.entries(zones).map(([k, s]) => [k, [...document.querySelectorAll(s)]]));
@@ -212,7 +229,7 @@ for (const chemin of ["/test", "/pal"]) {
     return c;
   }
   async function page(c, chemin, pause = 1500) {
-    const p = await c.newPage();
+    const p = suivre(await c.newPage());
     p.erreurs = [];
     p.on("pageerror", (e) => p.erreurs.push(e.message));
     await p.goto(B + chemin);
@@ -412,7 +429,7 @@ for (const [nom, voulus, inventaire, attendu] of [
   const c = await nav.newContext({ viewport: { width: 1280, height: 900 } });
   await c.route("**/*", (r) => (r.request().url().startsWith(B + "/") ? r.continue() : r.abort()));
   await c.addInitScript(([v, inv]) => { localStorage.setItem("cloudex-enclume-voulus", JSON.stringify(v)); window.inventaireEnclume = { direct: true, joueur: "Tom", serveur: "Survie", inventaire: inv }; }, [voulus, inventaire]);
-  const p = await c.newPage();
+  const p = suivre(await c.newPage());
   const erreurs = [];
   p.on("pageerror", (e) => erreurs.push(e.message));
   await p.goto(B + "/utilitaire#enclume");

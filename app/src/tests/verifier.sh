@@ -12,6 +12,18 @@ ICI="$(cd "$(dirname "$0")" && pwd)"
 D="$(cd "$ICI/../../.." && pwd)"
 banc() { node --import "$ICI/wasm-loader.mjs" "$@"; }
 
+# Trois bancs passent leur temps à attendre (minuteries, navigateur) : à la suite, ils prenaient trois
+# minutes sur quatre. Lancés ensemble dès le début, leur sortie s'affiche à leur place plus bas.
+LENTS="$(mktemp -d)"
+trap 'kill $SITE $PAGE $INTERFACE 2>/dev/null || true; rm -rf "$LENTS"' EXIT
+attendre() { code=0; wait "$1" || code=$?; cat "$LENTS/$2"; return $code; }
+node --import "$ICI/wasm-loader.mjs" "$ICI/banc-site.mjs" "$D" > "$LENTS/site" 2>&1 & SITE=$!
+node "$ICI/banc-page-site.mjs" "$D" > "$LENTS/page" 2>&1 & PAGE=$!
+INTERFACE=
+if [ -n "$BANC_INTERFACE" ]; then
+  node "$ICI/banc-interface.mjs" "$D" > "$LENTS/interface" 2>&1 & INTERFACE=$!
+fi
+
 echo "== Syntaxe des scripts"
 for f in app/src/worker/survie-gifi.js app/src/worker/palworld.js app/src/worker/palworld-donnees.js \
          app/src/worker/mcp.js app/src/worker/mcp-outils.js app/src/worker/mcp-monde.js app/src/worker/mcp-mots.js \
@@ -47,9 +59,9 @@ node "$ICI/banc-coop.mjs" "$D" $PARTIE_COOP
 echo "== Banc des repères"
 banc "$ICI/banc-reperes.mjs" "$D"
 echo "== Banc du site"
-banc "$ICI/banc-site.mjs" "$D"
+attendre $SITE site
 echo "== Banc de la page d'un serveur (navigateur)"
-node "$ICI/banc-page-site.mjs" "$D"
+attendre $PAGE page
 echo "== Banc « qui peut entrer »"
 banc "$ICI/banc-acces.mjs" "$D/app/src/worker/survie-gifi.js"
 echo "== Banc du MCP (cloudex-mcp)"
@@ -62,7 +74,7 @@ if [ -n "$MONDE_PALWORLD" ]; then
 fi
 if [ -n "$BANC_INTERFACE" ]; then
   echo "== Banc de l'interface (Chromium)"
-  node "$ICI/banc-interface.mjs" "$D"
+  attendre $INTERFACE interface
 fi
 if [ -n "$DLL_WEBVIEW2" ]; then
   echo "== Compilation du C# (mcs)"

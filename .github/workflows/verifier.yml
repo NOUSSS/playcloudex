@@ -16,15 +16,21 @@ permissions:
 
 jobs:
   bancs:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Runner du VPS des agents quand la variable RUNNER_LEGER du dépôt vaut « vps-agents », sinon GitHub :
+    # ses minutes ne comptent pas dans les 2 000 du mois, épuisées le 23 décembre 2026. Supprimer la
+    # variable rend le job à GitHub sans commit (un job destiné à un runner éteint attend sans échouer).
+    runs-on: ${{ vars.RUNNER_LEGER || 'ubuntu-latest' }}
+    # Le VPS porte d'autres projets : un job peut y attendre sa place, et cette attente compte.
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: runner.environment == 'github-hosted'
         with:
           node-version: 22
-      # Sans Playwright, le banc de la page d'un serveur se saute sans échouer.
-      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
+      # Sans Playwright, le banc de la page d'un serveur se saute sans échouer. Notre runner a déjà Node et
+      # les bibliothèques de Chromium (--with-deps demande sudo), et garde le Chromium téléchargé.
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install ${{ runner.environment == 'github-hosted' && '--with-deps' || '' }} chromium
       - run: sh app/src/tests/verifier.sh
         env:
           BANC_INTERFACE: "1"
