@@ -460,7 +460,7 @@ final class Regles implements Listener {
             v.normalize().multiply((tnt ? 1.5 : 1.25) * f).setY((tnt ? 1.0 : .85) * f);
             if (a != null && a != m) { m.dernier = a.id; m.dernierCoup = System.currentTimeMillis(); }
             j.setNoDamageTicks(0);
-            j.damage(a == m ? 1 : (tnt ? 5 : 3) * f);
+            c.blesser(m, j, a == m ? 1 : (tnt ? 5 : 3) * f);
             if (c.etat != Combat.Etat.COURS) return;
             if (c.actif(j) == null) continue;
             j.setNoDamageTicks(0);

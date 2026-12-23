@@ -257,6 +257,10 @@ final class Combat {
         for (Equipe e : equipes) if (e.rang == 0 && !e.enVie()) e.rang = restent + 1;
     }
 
+    // Blesse sans coup d'épée ni flèche (explosion, tempête). La 1.8 n'annonce pas ces dégâts-là : le joueur
+    // mourrait pour de bon, et serait compté comme parti.
+    void blesser(Combattant m, Player j, double d) { if (d >= j.getHealth()) mourir(m, j, false); else j.damage(d); }
+
     void mourir(Combattant m, Player j, boolean chute) {
         if (!m.vivant || etat != Etat.COURS) return;
         Combattant t = m.dernier != null && System.currentTimeMillis() - m.dernierCoup < 10_000 ? combattants.get(m.dernier) : null;
