@@ -105,7 +105,7 @@ final class Menus implements Listener {
         Menu m = menuModes("§8Jouer à plusieurs", Mode::partie, x -> {
             int n = pvp.attente.joueurs(x);
             boolean pris = p != null && p.taille == 0 && p.modes.contains(x);
-            ItemStack i = icone(x, "§7En attente §f" + n + " §8· §7En jeu §f" + pvp.enCours.stream().filter(c -> c.mode == x).mapToInt(c -> c.combattants.size()).sum(), "§7De " + x.min + " à " + x.max + " joueurs" + (x.parEquipe > 1 ? ", par équipes" : ""), "", pris ? "§cClic : ne plus attendre" : "§aClic : jouer");
+            ItemStack i = icone(x, "§7En attente §f" + n + (n > 0 ? " §7dont prêts §f" + Attente.joueurs(pvp.attente.salle(x)).stream().filter(pvp.attente::pret).count() : "") + " §8· §7En jeu §f" + pvp.enCours.stream().filter(c -> c.mode == x).mapToInt(c -> c.combattants.size()).sum(), "§7De " + x.min + " à " + x.max + " joueurs" + (x.parEquipe > 1 ? ", par équipes" : ""), "", pris ? "§cClic : ne plus attendre" : "§aClic : jouer");
             i.setAmount(Math.max(1, n));
             return pris ? Texte.brillant(i) : i;
         }, (q, x, c) -> { q.closeInventory(); if (p != null && pvp.attente.de(q) == p && p.taille == 0 && p.modes.contains(x)) pvp.attente.quitter(q, true); else pvp.attente.entrer(q, x, 0); });
