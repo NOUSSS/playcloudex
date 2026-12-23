@@ -69,11 +69,13 @@ final class Menus implements Listener {
 
     interface Choix { void fait(Player j, Mode m, ClickType c); }
 
-    void modes(Player j, String titre, java.util.function.Predicate<Mode> filtre, java.util.function.Function<Mode, ItemStack> icone, Choix choix) {
+    void modes(Player j, String titre, java.util.function.Predicate<Mode> filtre, java.util.function.Function<Mode, ItemStack> icone, Choix choix) { j.openInventory(menuModes(titre, filtre, icone, choix).inv); }
+
+    Menu menuModes(String titre, java.util.function.Predicate<Mode> filtre, java.util.function.Function<Mode, ItemStack> icone, Choix choix) {
         List<Mode> l = Mode.TOUS.stream().filter(filtre).toList();
         Menu m = new Menu(titre, lignes(l.size()));
         for (int i = 0; i < l.size(); i++) { Mode x = l.get(i); m.bouton(place(i), icone.apply(x), (p, c) -> choix.fait(p, x, c)); }
-        j.openInventory(m.inv);
+        return m;
     }
 
     // ---------- file ----------
@@ -99,13 +101,16 @@ final class Menus implements Listener {
     // Les parties à plusieurs : un clic entre dans la salle d'attente, un second en sort.
     void parties(Player j) {
         Attente.Place p = pvp.attente.de(j);
-        modes(j, "§8Jouer à plusieurs", Mode::partie, x -> {
+        Menu m = menuModes("§8Jouer à plusieurs", Mode::partie, x -> {
             int n = pvp.attente.joueurs(x);
             boolean pris = p != null && p.taille == 0 && p.modes.contains(x);
             ItemStack i = icone(x, "§7En attente §f" + n + " §8· §7En jeu §f" + pvp.enCours.stream().filter(c -> c.mode == x).mapToInt(c -> c.combattants.size()).sum(), "§7De " + x.min + " à " + x.max + " joueurs" + (x.parEquipe > 1 ? ", par équipes" : ""), "", pris ? "§cClic : ne plus attendre" : "§aClic : jouer");
             i.setAmount(Math.max(1, n));
             return pris ? Texte.brillant(i) : i;
         }, (q, x, c) -> { q.closeInventory(); if (p != null && pvp.attente.de(q) == p && p.taille == 0 && p.modes.contains(x)) pvp.attente.quitter(q, true); else pvp.attente.entrer(q, x, 0); });
+        // En bas : la barre du lobby n'a plus de case libre pour lui.
+        m.bouton(m.inv.getSize() - 5, Texte.nomme(new ItemStack(Material.LEATHER_BOOTS), "§e§lParkour", "§7Du port au sommet du phare", "", "§aClic : aller au départ"), (q, c) -> { q.closeInventory(); pvp.parkour.aller(q); });
+        j.openInventory(m.inv);
     }
 
     void libre(Player j) {
