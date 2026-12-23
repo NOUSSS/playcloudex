@@ -18,8 +18,8 @@ final class DecorsArenes {
 
     static void arene(Chantier c, String id) {
         for (int q = -1; q <= 1; q += 2) {
-            Bati b = Bati.face(c, q * 34, SOL + TERRASSE, 0, -q, 0); int k = q < 0 ? 14 : 11;
-            c.racine(q * 50, SOL - 3, 0, 22, 20, mur(c, id, q * 50, SOL - 3, 0, 0), mur(c, id, q * 50, SOL - 12, 9, 9));
+            Bati b = Bati.face(c, q * (Cartes.AX + 2), SOL + TERRASSE, 0, -q, 0); int k = q < 0 ? 14 : 11;
+            c.racine(q * (Cartes.AX + 18), SOL - 3, 0, 22, 20, mur(c, id, q * (Cartes.AX + 18), SOL - 3, 0, 0), mur(c, id, q * (Cartes.AX + 18), SOL - 12, 9, 9));
             switch (id) {
                 case "ocre" -> { parvis(b, 23, 30, GRES_LISSE, id); if (q < 0) DecorsLits.palais(b.a(0, 0, 7), 14); else pyramide(b, 11); }
                 case "givre" -> { parvis(b, 24, 27, NEIGE, id); if (q < 0) village(b); else grandeSalle(b, 11); }
@@ -241,29 +241,30 @@ final class DecorsArenes {
 
     // Le Colisée : deux étages d'arcades au-dessus des gradins, une loge de chaque côté, le vélum tendu.
     static void colisee(Chantier c) {
-        for (int x = -46; x <= 46; x++) for (int z = -46; z <= 46; z++) {
+        int f0 = Cartes.RING + 25;
+        for (int x = -f0 - 8; x <= f0 + 8; x++) for (int z = -f0 - 8; z <= f0 + 8; z++) {
             double d = Math.hypot(x, z);
-            if (d < 37.5 || d > 41.5) continue;
-            double t = Math.atan2(z, x) / Math.PI * 22, e = Math.abs(t - Math.floor(t) - .5) * 2;   // 0 : milieu d'une arche, 1 : pilier
+            if (d < f0 - .5 || d > f0 + 3.5) continue;
+            double t = Math.atan2(z, x) / Math.PI * 28, e = Math.abs(t - Math.floor(t) - .5) * 2;   // 0 : milieu d'une arche, 1 : pilier
             for (int h = -4; h <= 26; h++) {
                 int f = Math.floorMod(h - 11, 7); boolean corps = h <= 10;
                 if (corps) { c.bloc(x, SOL + h, z, h % 5 == 0 ? GRES_TAILLE : GRES_LISSE); continue; }
                 if (h > 24 && Math.floorMod((int) Math.floor(t * 2), 2) == 0) continue;
                 if (f == 6 || h > 24) c.bloc(x, SOL + h, z, f == 6 ? GRES_TAILLE : GRES_LISSE);
-                else if (e > .55 || f > 3 && e > .75 - (f - 3) * .25) c.bloc(x, SOL + h, z, d > 40.6 && e > .8 ? COLONNE : GRES_LISSE);
-                else if (f == 0 && d < 38.6) c.bloc(x, SOL + h, z, de(Material.STEP, 1));
+                else if (e > .55 || f > 3 && e > .75 - (f - 3) * .25) c.bloc(x, SOL + h, z, d > f0 + 2.6 && e > .8 ? COLONNE : GRES_LISSE);
+                else if (f == 0 && d < f0 + .6) c.bloc(x, SOL + h, z, de(Material.STEP, 1));
             }
         }
-        c.anneau(0, SOL + 25, 0, 40.6, 42.2, GRES_TAILLE);
+        c.anneau(0, SOL + 25, 0, f0 + 2.6, f0 + 4.2, GRES_TAILLE);
         // Le vélum : une toile rayée tendue sous l'attique, au-dessus des gradins des côtés (les géants regardent des bouts).
-        for (int x = -39; x <= 39; x++) for (int z = -39; z <= 39; z++) {
+        for (int x = -f0 - 1; x <= f0 + 1; x++) for (int z = -f0 - 1; z <= f0 + 1; z++) {
             double d = Math.hypot(x, z);
-            if (d < 30 || d > 38.4 || Math.abs(z) > d * .62) continue;
-            int bande = Math.floorMod((int) Math.floor(Math.atan2(z, x) / Math.PI * 22), 2);
-            c.bloc(x, SOL + 24 - (int) Math.round((38.4 - d) * .45), z, laine(d < 31 ? 4 : bande == 0 ? 14 : 0));
+            if (d < f0 - 8 || d > f0 + .4 || Math.abs(z) > d * .62) continue;
+            int bande = Math.floorMod((int) Math.floor(Math.atan2(z, x) / Math.PI * 28), 2);
+            c.bloc(x, SOL + 24 - (int) Math.round((f0 + .4 - d) * .45), z, laine(d < f0 - 7 ? 4 : bande == 0 ? 14 : 0));
         }
         for (int q = -1; q <= 1; q += 2) {
-            Bati b = Bati.face(c, q * 25, SOL + 3, 0, -q, 0); int k = q < 0 ? 14 : 11;
+            Bati b = Bati.face(c, q * (Cartes.RING + 12), SOL + 3, 0, -q, 0); int k = q < 0 ? 14 : 11;
             b.boite(-5, 0, 0, 5, 2, 7, GRES_LISSE).boite(-5, 3, 0, 5, 12, 8, AIR).boite(-5, 2, 0, 5, 2, 7, argile(k)).corniche(-5, 0, 5, 7, 2, Material.SANDSTONE_STAIRS, true);
             for (int u = -5; u <= 5; u += 5) if (u != 0) { b.boite(u, 3, 0, u, 8, 0, COLONNE).boite(u, 3, 6, u, 8, 6, COLONNE); }
             b.boite(-6, 9, -1, 6, 9, 7, GRES_TAILLE).boite(-5, 10, 0, 5, 10, 6, laine(k)).boite(-3, 11, 1, 3, 11, 5, laine(k)).boite(-1, 12, 2, 1, 12, 4, OR);
@@ -275,7 +276,7 @@ final class DecorsArenes {
     // Le dojo : une pagode de chaque côté, un portique et son jardin.
     static void dojo(Chantier c) {
         for (int q = -1; q <= 1; q += 2) {
-            Bati b = Bati.face(c, q * 26, SOL, 0, -q, 0); int k = q < 0 ? 14 : 11;
+            Bati b = Bati.face(c, q * (Cartes.RING + 10), SOL, 0, -q, 0); int k = q < 0 ? 14 : 11;
             pagode(b.a(0, 0, 14), k);
             // Le portique, puis l'allée de pierres et ses lanternes.
             for (int u = -4; u <= 4; u += 8) b.boite(u, 1, 0, u, 8, 0, argile(14)).bloc(u, 1, 0, CHARBON);

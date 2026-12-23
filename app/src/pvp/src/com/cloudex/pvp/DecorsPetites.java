@@ -245,17 +245,17 @@ final class DecorsPetites {
     static final B GIVRE = de(Material.STAINED_GLASS, 3), NEIGE_BLOC = de(Material.SNOW_BLOCK), BLEU = de(Material.STAINED_CLAY, 3), TOIT_NEIGE = de(Material.SNOW_BLOCK);
 
     static void lacGele(Chantier c) {
-        c.disque(0, SOL, 0, 19.4, NEIGE_BLOC);
+        c.disque(0, SOL, 0, 27.4, NEIGE_BLOC);
         // Le cirque : un lac pris, des berges de neige qui montent en montagnes vers le large.
-        for (int x = -74; x <= 74; x++) for (int z = -74; z <= 74; z++) {
+        for (int x = -82; x <= 82; x++) for (int z = -82; z <= 82; z++) {
             double d = Math.hypot(x, z), r = c.relief(x * .07, z * .07);
-            if (d > 73) continue;
-            double berge = 24 + c.bruit(x * .15, z * .15) * 4;
+            if (d > 81) continue;
+            double berge = 32 + c.bruit(x * .15, z * .15) * 4;
             if (d < berge) { c.bloc(x, SOL - 13, z, PIERRE); c.bloc(x, SOL - 12, z, Math.abs(c.relief(x * .12, z * .12) - .5) < .025 ? GIVRE : GLACE); continue; }
-            double haut = Math.min(4, (d - berge) * .7) + Math.max(0, d - 56) * (r * 2.6 - .35);
+            double haut = Math.min(4, (d - berge) * .7) + Math.max(0, d - 64) * (r * 2.6 - .35);
             for (int h = -13; h <= haut - 11; h++) c.bloc(x, SOL + h, z, h + 1 > haut - 11 ? NEIGE_BLOC : c.bruit(x * .3, z * .3 + h * .4) < .6 ? PIERRE : GLACE);
         }
-        Bati p = Bati.camp(c, 1).a(0, -7, 34), v = Bati.camp(c, -1).a(0, -7, 30);
+        Bati p = Bati.camp(c, 1).a(0, -7, 42), v = Bati.camp(c, -1).a(0, -7, 38);
         palaisDeGlace(p);
         for (int q = -1; q <= 1; q += 2) {
             Bati a = q < 0 ? v.miroir() : v;
@@ -265,7 +265,7 @@ final class DecorsPetites {
             for (int k = 0; k < 6; k++) { int u = 24 + k % 3 * 5, w = 8 + k * 5; Bati e = q < 0 ? p.miroir() : p; if (k % 2 == 0) pointe(c, e.wx(u, w), e.y - 2, e.wz(u, w), 9 + k * 3, GLACE, GIVRE); else c.sapin(e.wx(u, w), dessus(c, e.wx(u, w), e.wz(u, w)), e.wz(u, w), 8 + k % 4, true); }
         }
         beffroi(v.a(0, 0, 20));
-        for (int k = 0; k < 14; k++) { double a = (k < 7 ? -.42 : Math.PI - .42) + k % 7 * .14; int r = 29 + k % 3 * 3, x = (int) Math.round(Math.cos(a) * r), z = (int) Math.round(Math.sin(a) * r); c.sapin(x, dessus(c, x, z), z, 6 + k % 4, true); }
+        for (int k = 0; k < 14; k++) { double a = (k < 7 ? -.42 : Math.PI - .42) + k % 7 * .14; int r = 37 + k % 3 * 3, x = (int) Math.round(Math.cos(a) * r), z = (int) Math.round(Math.sin(a) * r); c.sapin(x, dessus(c, x, z), z, 6 + k % 4, true); }
         Statues.spleef(c);
     }
 
@@ -422,10 +422,10 @@ final class DecorsPetites {
 
     static void falaise(Chantier c) {
         // Le fond du canyon : une rivière qui serpente entre deux berges de sable rouge.
-        for (int x = -76; x <= 76; x++) for (int z = -76; z <= 76; z++) {
+        for (int x = -84; x <= 84; x++) for (int z = -84; z <= 84; z++) {
             double d = Math.hypot(x, z);
-            if (d > 75) continue;
-            double lit = Math.abs(z - Math.sin(x * .07) * 9), mur = Math.abs(z) + c.relief(x * .06, z * .06) * 14 - 7;
+            if (d > 83) continue;
+            double lit = Math.abs(z - Math.sin(x * .07) * 9), mur = Math.abs(z) + c.relief(x * .06, z * .06) * 14 - 15;
             c.bloc(x, SOL - 22, z, ROUGE); c.bloc(x, SOL - 21, z, lit < 5 ? EAU : lit < 7 ? SABLE : de(Material.SAND, 1));
             if (mur < 30) { if (lit > 9 && mur < 27 && c.alea(x, z) < .004) c.boite(x, SOL - 20, z, x, SOL - 19 + (int) (c.alea(z, x) * 3), z, de(Material.CACTUS)); continue; }
             // Trois gradins, chacun d'à-pic.
@@ -433,9 +433,9 @@ final class DecorsPetites {
             haut += (int) (c.bruit(x * .2, z * .2) * 3);
             for (int h = -20; h <= haut; h++) c.bloc(x, SOL + h, z, h == haut ? c.palette(x, z, .2, de(Material.SAND, 1), ROUGE, argile(1)) : argile(STRATES[Math.floorMod(h + (int) (c.bruit(x * .05, z * .05) * 5), 16)]));
         }
-        for (int s = -1; s <= 1; s += 2) pueblo(Bati.camp(c, s), s < 0 ? 14 : 11);
+        for (int s = -1; s <= 1; s += 2) pueblo(Bati.camp(c, s).a(0, 0, 8), s < 0 ? 14 : 11);
         // Deux arches de pierre, au bout du canyon.
-        for (int q = -1; q <= 1; q += 2) for (int i = 0; i <= 80; i++) { double a = i * Math.PI / 80; int z = (int) Math.round(Math.cos(a) * 30), y = SOL - 14 + (int) Math.round(Math.sin(a) * 40); if (Math.abs(z) < 28) c.boule(q * 36, y, z + 0, 3.4, 3, 3.2, i % 9 < 4 ? argile(1) : argile(14), .1); }
+        for (int q = -1; q <= 1; q += 2) for (int i = 0; i <= 80; i++) { double a = i * Math.PI / 80; int z = (int) Math.round(Math.cos(a) * 38), y = SOL - 14 + (int) Math.round(Math.sin(a) * 40); if (Math.abs(z) < 36) c.boule(q * 44, y, z + 0, 3.4, 3, 3.2, i % 9 < 4 ? argile(1) : argile(14), .1); }
         Statues.perles(c);
     }
 
