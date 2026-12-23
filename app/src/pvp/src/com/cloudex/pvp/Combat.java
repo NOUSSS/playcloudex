@@ -40,6 +40,7 @@ final class Combat {
     static final class Combattant {
         final UUID id; final String nom; Equipe equipe;
         boolean vivant = true, present = true;
+        boolean rentre;                  // au lobby avant la fin, sans se déconnecter
         final long entree = System.currentTimeMillis();
         int eloAvant, eloApres;
         int coups, serie, meilleureSerie, critiques, soins, soinsRates, tues, morts, vies, buts;
@@ -66,6 +67,7 @@ final class Combat {
     final Set<UUID> spectateurs = new HashSet<>();
     final Set<Long> poses = new HashSet<>();
     final boolean classe, libre, chacun;       // chacun : chacun pour soi
+    boolean file;                              // trouvé par la file
     int points;
     Etat etat = Etat.DECOMPTE;
     int reste;                                 // tics avant la suite (décompte, entre deux manches, fin)
@@ -356,12 +358,12 @@ final class Combat {
     }
 
     // Un joueur s'en va (déconnexion ou /spawn).
-    void partir(Player j) {
+    void partir(Player j, boolean deconnecte) {
         if (spectateurs.remove(j.getUniqueId())) return;
         Combattant m = membre(j);
         if (m == null || !m.present) return;
         if (etat != Etat.FINI && m.vivant) garder(m, j);
-        m.present = false; m.vivant = false;
+        m.rentre = !deconnecte; m.present = false; m.vivant = false;
         if (libre) { pvp.resultats.quitterLibre(this, m, "depart"); combattants.remove(m.id); equipes.remove(m.equipe); if (combattants.isEmpty()) { etat = Etat.FINI; reste = 0; } return; }
         if (etat == Etat.FINI) return;
         annoncer(m.equipe.couleur + m.nom + " §7a quitté le combat");

@@ -48,6 +48,7 @@ final class Attente {
         for (Player x : l) if (!pvp.libre(x)) { Texte.dire(j, "§c" + x.getName() + " n'est pas au lobby."); return; }
         List<UUID> ids = new ArrayList<>();
         for (Player x : l) { ids.add(x.getUniqueId()); places.remove(x.getUniqueId()); }
+        pvp.rejouer.quitter(l);
         Place p = new Place(ids, taille, mode == null ? null : new ArrayList<>(List.of(mode)));
         for (UUID u : ids) places.put(u, p);
         for (Player x : l) { Texte.son(x, Sound.CLICK, 1, 1.2f); pvp.accueil.barre(x); }
@@ -81,7 +82,9 @@ final class Attente {
                 if (camps == null) continue;
                 List<List<Player>> joueurs = new ArrayList<>();
                 for (List<UUID> c : camps) { List<Player> x = new ArrayList<>(); for (UUID u : c) x.add(Bukkit.getPlayer(u)); joueurs.add(x); }
-                if (pvp.lancer(m, joueurs, taille == 1, 0) == null) continue;
+                Combat c = pvp.lancer(m, joueurs, true, 0);
+                if (c == null) continue;
+                c.file = true;
                 return;
             }
         }

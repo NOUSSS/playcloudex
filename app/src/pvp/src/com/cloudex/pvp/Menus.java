@@ -87,7 +87,7 @@ final class Menus implements Listener {
             long attente = pvp.attente.enAttente(x, taille), combats = pvp.enCours.stream().filter(c -> c.mode == x && !c.libre).count();
             boolean pris = p != null && p.taille == taille && p.modes != null && p.modes.contains(x);
             Fiche.Bilan b = pvp.fiche(j).modes.get(x.id);
-            ItemStack k = icone(x, "§7En file §f" + attente + " §8· §7En combat §f" + combats * 2 * taille, taille == 1 ? "§7Ton ELO §f" + (b == null ? 1000 : b.elo) : null, "", pris ? "§cClic : ne plus chercher" : "§aClic : chercher un combat");
+            ItemStack k = icone(x, "§7En file §f" + attente + " §8· §7En combat §f" + combats * 2 * taille, "§7Ton ELO §f" + (b == null ? 1000 : b.elo), "", pris ? "§cClic : ne plus chercher" : "§aClic : chercher un combat");
             if (attente > 0) k.setAmount((int) Math.min(64, attente));
             if (pris) Texte.brillant(k);
             m.bouton(place(i), k, (q, c) -> { pvp.attente.basculer(q, x, taille); if (pvp.libre(q)) file(q, taille); });

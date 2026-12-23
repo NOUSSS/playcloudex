@@ -1,7 +1,6 @@
 package com.cloudex.pvp;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,24 +12,20 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
 
-// La fin d'un combat : bilans, ELO, résumé dans le chat, inventaires à regarder et revanche.
+// La fin d'un combat : bilans, ELO, résumé dans le chat, inventaires à regarder et de quoi rejouer.
 final class Resultats {
-    record Revanche(UUID adversaire, String nom, Mode mode, int points, long jusqua) { }
-
     final Pvp pvp;
     final Map<Integer, Combat> gardes = new LinkedHashMap<>() {
         @Override protected boolean removeEldestEntry(Map.Entry<Integer, Combat> e) { return size() > 30; }
     };
-    final Map<UUID, Revanche> revanches = new HashMap<>();
 
     Resultats(Pvp pvp) { this.pvp = pvp; }
 
     void terminer(Combat c) {
         gardes.put(c.id, c);
         Combat.Equipe g = c.gagnante;
-        String elo = null;
         if (g != null) {
-            if (c.classe && c.equipes.size() == 2) elo = classer(c, g);
+            if (c.classe) classer(c, g);
             for (Combat.Combattant m : c.combattants.values()) {
                 Fiche f = pvp.fiche(m.id, m.nom);
                 Fiche.Bilan b = f.bilan(c.mode);
@@ -40,6 +35,7 @@ final class Resultats {
             }
             pvp.accueil.classements();
         }
+        pvp.rejouer.proposer(c);
         String trait = "§8§m                                                    ";
         for (Player j : c.presents()) {
             j.sendMessage(trait);
@@ -53,22 +49,25 @@ final class Resultats {
                 for (Combat.Equipe e : c.equipes) if (e != g) { if (!premier) l.add("§7, "); lister(l, c, e); premier = false; }
                 Texte.ligne(j, l.toArray());
             }
-            if (elo != null) j.sendMessage("  " + elo);
-            j.sendMessage("  §7" + c.mode.nom + " §8· §7" + c.terrain.carte.nom + " §8· §7" + Texte.temps(c.duree()) + (c.equipes.size() == 2 && c.points > 1 ? " §8· " + c.score() : ""));
             Combat.Combattant m = c.membre(j);
+            if (c.classe && g != null) {
+                // À deux, les deux ELO ; à plus, le sien.
+                if (c.combattants.size() == 2) { Combat.Combattant x = g.membres.get(0), y = c.equipes.get(1 - g.n).membres.get(0); j.sendMessage("  §7ELO §8» §a" + x.nom + " " + elo(x) + " §8· §c" + y.nom + " " + elo(y)); }
+                else if (m != null) j.sendMessage("  §7Ton ELO §8» " + (m.equipe == g ? "§a" : "§c") + elo(m));
+            }
+            j.sendMessage("  §7" + c.mode.nom + " §8· §7" + c.terrain.carte.nom + " §8· §7" + Texte.temps(c.duree()) + (c.equipes.size() == 2 && c.points > 1 ? " §8· " + c.score() : ""));
             if (m != null) j.sendMessage("  §7Tes coups §f" + m.coups + " §8· §7meilleure série §f" + m.meilleureSerie + (m.soins > 0 ? " §8· §7potions réussies §f" + Math.round(100.0 * (m.soins - m.soinsRates) / m.soins) + " %" : ""));
             if (!c.spectateurs.isEmpty() && m != null) {
                 StringBuilder s = new StringBuilder();
                 for (UUID u : c.spectateurs) if (Bukkit.getPlayer(u) != null) s.append(s.length() == 0 ? "" : ", ").append(Bukkit.getPlayer(u).getName());
                 j.sendMessage("  §7Spectateurs §8» §f" + s);
             }
-            if (m != null && c.equipes.size() == 2 && m.equipe.membres.size() == 1) {
-                Combat.Equipe autre = c.equipes.get(1 - m.equipe.n);
-                if (autre.membres.size() == 1) {
-                    Combat.Combattant a = autre.membres.get(0);
-                    revanches.put(j.getUniqueId(), new Revanche(a.id, a.nom, c.mode, c.points, System.currentTimeMillis() + 60_000));
-                    Texte.ligne(j, "  ", Texte.bouton("§b§l[Revanche]", "/revanche", "§7Rejouer contre §f" + a.nom), "  ", Texte.bouton("§e[Rejouer]", "/file " + c.mode.id, "§7Rechercher un autre " + c.mode.nom));
-                }
+            boolean rejouer = pvp.rejouer.de(j) != null, seul = c.equipes.size() == 2 && c.combattants.size() == 2;
+            if (m != null && (rejouer || seul)) {
+                List<Object> l = new ArrayList<>(List.of("  "));
+                if (rejouer) l.addAll(List.of(Rejouer.bouton(c.mode), "  "));
+                if (seul) l.add(Texte.bouton("§e[Autre adversaire]", "/file " + c.mode.id, "§7Chercher un autre " + c.mode.nom));
+                Texte.ligne(j, l.toArray());
             }
             j.sendMessage(trait);
         }
@@ -93,16 +92,27 @@ final class Resultats {
         }
     }
 
-    String classer(Combat c, Combat.Equipe g) {
-        Combat.Combattant a = g.membres.get(0), b = c.equipes.get(1 - g.n).membres.get(0);
-        Fiche.Bilan x = pvp.fiche(a.id, a.nom).bilan(c.mode), y = pvp.fiche(b.id, b.nom).bilan(c.mode);
-        double attendu = 1 / (1 + Math.pow(10, (y.elo - x.elo) / 400.0));
-        int d = Math.max(1, (int) Math.round(32 * (1 - attendu)));
-        a.eloAvant = x.elo; b.eloAvant = y.elo;
-        x.elo += d; y.elo = Math.max(0, y.elo - d);
-        a.eloApres = x.elo; b.eloApres = y.elo; x.classes++; y.classes++;
-        return "§7ELO §8» §a" + a.nom + " " + x.elo + " (+" + d + ") §8· §c" + b.nom + " " + y.elo + " (-" + d + ")";
+    // ELO : l'équipe gagnante contre chacune des autres, à la moyenne de ses joueurs. À plusieurs équipes, la
+    // mise se partage : gagner à 5 rapporte autant qu'un 1v1, y perdre coûte moins.
+    void classer(Combat c, Combat.Equipe g) {
+        for (Combat.Combattant m : c.combattants.values()) m.eloAvant = m.eloApres = bilan(c, m).elo;
+        double mise = 32.0 / (c.equipes.size() - 1);
+        int gagne = 0;
+        for (Combat.Equipe e : c.equipes) if (e != g) {
+            double attendu = 1 / (1 + Math.pow(10, (moyenne(e) - moyenne(g)) / 400));
+            int d = Math.max(1, (int) Math.round(mise * (1 - attendu)));
+            gagne += d;
+            for (Combat.Combattant m : e.membres) m.eloApres = Math.max(0, m.eloAvant - d);
+        }
+        for (Combat.Combattant m : g.membres) m.eloApres = m.eloAvant + gagne;
+        for (Combat.Combattant m : c.combattants.values()) { Fiche.Bilan b = bilan(c, m); b.elo = m.eloApres; b.classes++; }
     }
+
+    Fiche.Bilan bilan(Combat c, Combat.Combattant m) { return pvp.fiche(m.id, m.nom).bilan(c.mode); }
+
+    static double moyenne(Combat.Equipe e) { return e.membres.stream().mapToInt(m -> m.eloAvant).average().orElse(1000); }
+
+    static String elo(Combat.Combattant m) { int d = m.eloApres - m.eloAvant; return m.eloApres + " (" + (d < 0 ? "" : "+") + d + ")"; }
 
     // L'inventaire d'un combattant à la fin du combat, dans un coffre.
     void montrer(Player j, int id, String nom) {
@@ -133,13 +143,5 @@ final class Resultats {
             case "INCREASE_DAMAGE" -> "Force"; case "DAMAGE_RESISTANCE" -> "Résistance"; case "POISON" -> "Poison"; case "SLOW" -> "Lenteur"; case "JUMP" -> "Saut"; default -> e.getType().getName().toLowerCase();
         };
         return n + " " + switch (e.getAmplifier()) { case 0 -> "I"; case 1 -> "II"; case 2 -> "III"; case 3 -> "IV"; default -> "V"; };
-    }
-
-    void revanche(Player j) {
-        Revanche r = revanches.get(j.getUniqueId());
-        if (r == null || System.currentTimeMillis() > r.jusqua) { Texte.dire(j, "§cPas de revanche possible."); return; }
-        Player a = Bukkit.getPlayer(r.adversaire);
-        if (a == null) { Texte.dire(j, "§c" + r.nom + " n'est plus là."); return; }
-        pvp.duels.proposer(j, a, r.mode, r.points);
     }
 }

@@ -112,13 +112,20 @@ final class Affichage {
             l.add("§bRecherche §7" + Texte.temps((System.currentTimeMillis() - p.depuis) / 1000));
             l.add(" §f" + (p.modes == null ? "Tous les modes" : p.modes.size() == 1 ? p.modes.get(0).nom : p.modes.size() + " modes") + " §7" + p.taille + "v" + p.taille);
         }
+        Rejouer.Offre o = pvp.rejouer.de(j);
+        if (o != null && !o.prets.isEmpty()) {
+            l.add("    ");
+            l.add("§aRejouer §7" + Texte.temps(Math.max(0, Math.min(o.prevenus ? Long.MAX_VALUE : Rejouer.DUREE, o.jusqua - System.currentTimeMillis())) / 1000));
+            l.add(" §f" + o.mode.nom + " §7" + o.compte());
+        }
         Groupes.Groupe g = pvp.groupes.de(j);
         if (g != null) {
             l.add(" ");
             l.add("§dGroupe §7(" + g.membres.size() + ")");
-            int n = 0;
-            for (Player x : g.joueurs()) if (n++ < 5) l.add(" §f" + x.getName() + (g.chef.equals(x.getUniqueId()) ? " §6★" : ""));
-            if (g.membres.size() > 5) l.add(" §7+" + (g.membres.size() - 5));
+            // 15 lignes au plus en 1.8.
+            int n = 0, max = o != null && !o.prets.isEmpty() ? 3 : 5;
+            for (Player x : g.joueurs()) if (n++ < max) l.add(" §f" + x.getName() + (g.chef.equals(x.getUniqueId()) ? " §6★" : ""));
+            if (g.membres.size() > max) l.add(" §7+" + (g.membres.size() - max));
         }
         fin(l);
         return l;

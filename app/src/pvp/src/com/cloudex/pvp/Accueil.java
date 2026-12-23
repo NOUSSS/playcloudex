@@ -30,7 +30,9 @@ final class Accueil {
         j.setGameMode(GameMode.ADVENTURE);
         j.setAllowFlight(false);
         if (teleporter) j.teleport(lieu());
+        clics.put(j.getUniqueId(), System.currentTimeMillis() + 300);
         barre(j);
+        if (pvp.rejouer.de(j) != null) j.getInventory().setHeldItemSlot(Rejouer.CASE);
         pvp.suivi(j);
         // Même oubli de la 1.8 qu'au début d'un combat (Combat.montrer).
         Bukkit.getScheduler().runTaskLater(pvp, () -> { if (pvp.libre(j)) for (Player x : Bukkit.getOnlinePlayers()) if (x != j && pvp.libre(x)) { j.hidePlayer(x); j.showPlayer(x); x.hidePlayer(j); x.showPlayer(j); } }, 6);
@@ -53,6 +55,12 @@ final class Accueil {
         }
         objet(j, a, 3, Material.BLAZE_POWDER, 0, "§c§lDéfier", x -> pvp.menus.joueurs(x, "§8Défier", y -> pvp.libre(y) && (pvp.groupes.de(y) == null || pvp.groupes.de(y) != pvp.groupes.de(x)), "§aClic : choisir le mode", (p, y) -> pvp.menus.defi(p, y)));
         objet(j, a, 4, Material.CAKE, 0, g == null ? "§d§lJouer en équipe" : "§d§lGroupe", x -> pvp.menus.groupe(x));
+        Rejouer.Offre o = pvp.rejouer.de(j);
+        if (o != null) {
+            boolean pret = o.prets.contains(j.getUniqueId());
+            objet(j, a, Rejouer.CASE, Material.PAPER, 0, pret ? "§a§lPrêt à rejouer §7" + o.compte() : "§e§lRejouer §7· §f" + o.mode.nom, x -> pvp.rejouer.pret(x));
+            if (pret) j.getInventory().setItem(Rejouer.CASE, Texte.brillant(j.getInventory().getItem(Rejouer.CASE)));
+        }
         objet(j, a, 6, Material.EYE_OF_ENDER, 0, "§a§lRegarder un combat", x -> pvp.menus.regarder(x));
         objet(j, a, 7, Material.BOOK, 0, "§e§lDisposer mes kits", x -> pvp.menus.kits(x));
         if (attente) objet(j, a, 8, Material.INK_SACK, 1, "§c§lArrêter la recherche", x -> pvp.attente.quitter(x, true));
@@ -67,10 +75,11 @@ final class Accueil {
     }
 
     void clic(Player j) {
-        // Un même clic arrive parfois deux fois (sur un bloc, puis dans l'air).
+        // Un même clic arrive parfois deux fois (sur un bloc, puis dans l'air), et un bouton tenu, tous les
+        // 4 tics : une fois suffit. Tenu depuis le combat (épée levée), il ne déclenche rien.
         long ici = System.currentTimeMillis();
-        if (ici - clics.getOrDefault(j.getUniqueId(), 0L) < 150) return;
-        clics.put(j.getUniqueId(), ici);
+        Long avant = clics.put(j.getUniqueId(), ici);
+        if (avant != null && ici - avant < 300) return;
         Map<Integer, Consumer<Player>> a = actions.get(j.getUniqueId());
         Consumer<Player> f = a == null ? null : a.get(j.getInventory().getHeldItemSlot());
         if (f != null) f.accept(j);

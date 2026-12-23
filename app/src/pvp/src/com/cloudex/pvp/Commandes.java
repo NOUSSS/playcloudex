@@ -33,10 +33,13 @@ final class Commandes implements TabExecutor {
             }
             case "accepter" -> { if (autre == null) absent(j, a.length > 0 ? a[0] : "Ce joueur"); else pvp.duels.accepter(j, autre); }
             case "refuser" -> { if (autre != null) pvp.duels.refuser(j, autre); }
-            case "revanche" -> pvp.resultats.revanche(j);
+            case "rejouer" -> pvp.rejouer.pret(j);
             case "inv" -> { if (a.length == 2) pvp.resultats.montrer(j, entier(a[0], 0, Integer.MAX_VALUE), a[1]); }
             case "file" -> {
                 int taille = a.length > 1 ? entier(a[1], 1, 2) : 1;
+                // Bouton du résumé, cliqué avant le retour au lobby.
+                Combat c = pvp.combat(j);
+                if (c != null && c.etat == Combat.Etat.FINI) pvp.auLobby(j);
                 if (a.length == 0) pvp.menus.file(j, 1);
                 else if (a[0].equals("quitter")) pvp.attente.quitter(j, true);
                 else if (a[0].equals("tous")) pvp.attente.entrer(j, null, taille);
