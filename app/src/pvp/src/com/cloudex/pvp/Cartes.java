@@ -55,7 +55,7 @@ final class Cartes {
         m.departZ = 15; m.ecart = 1.2; m.zoneX = 12; m.zoneZ = 24; m.borneX = 76; m.borneZ = 50; m.yMort = SOL - 10; m.yMin = SOL - 5; m.yMax = SOL + 7; m.litZ = 20;
         m.dedans = (x, z) -> Math.abs(x) <= 11 && Math.abs(z) <= 23;
         Carte n = carte("naufrage", "Le Naufrage", Type.SKYWARS, Naufrage::construire);
-        n.zoneX = n.zoneZ = 47; n.borneX = 104; n.borneZ = 90; n.yMort = SOL - 24; n.yMin = SOL - 16; n.yMax = SOL + 30; n.vue = 26; n.ciel = true;
+        n.zoneX = n.zoneZ = 47; n.borneX = 104; n.borneZ = 94; n.yMort = SOL - 24; n.yMin = SOL - 16; n.yMax = SOL + 30; n.vue = 26; n.ciel = true;
         n.dedans = (x, z) -> Math.abs(x) <= 46.5 && Math.abs(z) <= 46.5;
     }
 

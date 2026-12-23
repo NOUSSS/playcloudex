@@ -28,7 +28,7 @@ final class Mode {
     int coups;                      // COUPS : coups à donner, par joueur de l'équipe
     int vies;
     int invulnerable = 20;          // la moitié, en tics, entre deux coups
-    boolean degats = true, chute = true, faim, regen = true, construire, figer, voirSante, remettre, recharge, infini;   // recharge : la flèche revient ; infini : blocs à volonté
+    boolean degats = true, chute = true, faim, regen = true, construire, figer, voirSante, remettre, recharge, infini, jeter;   // recharge : la flèche revient ; infini : blocs à volonté ; jeter : même ses armes
     int reapparition;               // tics avant de revenir
     double perle = 16;              // secondes entre deux perles
     int vieMax = 20;
@@ -182,7 +182,7 @@ final class Mode {
         Mode spleef = ajouter(new Mode("spleef", "Spleef", Carte.Type.SPLEEF, But.ELIMINATION, o(Material.DIAMOND_SPADE), "Creuse sous ses pieds", d -> { ItemStack[] k = vide(); k[0] = inc(e(o(Material.DIAMOND_SPADE), EFFICACE, 5)); return k; }));
         spleef.degats = false; spleef.figer = true; spleef.construire = true; spleef.points = 2; spleef.remettre = true; spleef.cassables.add(Material.SNOW_BLOCK);
         Mode ciel = ajouter(new Mode("skywars", "Skywars", Carte.Type.SKYWARS, But.ELIMINATION, o(Material.CHEST), "Pille les coffres, reste le dernier", d -> vide()));
-        ciel.max = 8; ciel.limite = 12; ciel.jeu = Skywars::new; ciel.construire = true; ciel.faim = true; ciel.voirSante = true; ciel.perle = 1;
+        ciel.max = 8; ciel.limite = 40; ciel.jeter = true; ciel.jeu = Skywars::new; ciel.construire = true; ciel.faim = true; ciel.voirSante = true; ciel.perle = 1;
     }
 
     static ItemStack[] litsBase(DyeColor d) {

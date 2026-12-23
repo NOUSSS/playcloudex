@@ -176,9 +176,10 @@ final class Naufrage {
         }
     }
 
+    // À plus de dix blocs de la zone où l'on bâtit : on n'y saute pas.
     static void loin(Chantier c) {
         for (int k = 0; k < 10; k++) {
-            double a = k * Math.PI / 5 + .31; int x = (int) Math.round(Math.cos(a) * 66), z = (int) Math.round(Math.sin(a) * 74), y = SOL - 12 + k * 7 % 5 * 6;
+            double a = k * Math.PI / 5 + .31; int x = (int) Math.round(Math.cos(a) * 88), z = (int) Math.round(Math.sin(a) * 80), y = SOL - 12 + k * 7 % 5 * 6;
             if (Math.abs(z) < 26) continue;
             double r = 5 + k % 3 * 1.5;
             c.disque(x, y, z, r, (p, q, d) -> d > r - 1.2 ? SABLE : HERBE); c.racine(x, y - 1, z, r - .8, 10 + k % 3 * 3, TERRE, PIERRE);

@@ -259,7 +259,7 @@ final class Combat {
 
     // Blesse sans coup d'épée ni flèche (explosion, tempête). La 1.8 n'annonce pas ces dégâts-là : le joueur
     // mourrait pour de bon, et serait compté comme parti.
-    void blesser(Combattant m, Player j, double d) { if (d >= j.getHealth()) mourir(m, j, false); else j.damage(d); }
+    void blesser(Combattant m, Player j, double d) { if (d >= j.getHealth() + ((org.bukkit.craftbukkit.v1_8_R3.entity.CraftPlayer) j).getHandle().getAbsorptionHearts()) mourir(m, j, false); else j.damage(d); }
 
     void mourir(Combattant m, Player j, boolean chute) {
         if (!m.vivant || etat != Etat.COURS) return;

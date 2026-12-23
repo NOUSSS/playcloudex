@@ -33,7 +33,7 @@ import org.bukkit.inventory.ItemStack;
 final class Skywars extends Jeu {
     static final int[] COFFRES = { 150, 300 };                      // secondes de jeu où les coffres se remplissent
     static final int TEMPETE = 390, FERMETURE = 150;                // début de la tempête, et ce qu'elle met à se refermer
-    static final double LARGE = 100, SERRE = 10;                    // côté du carré épargné, au début et à la fin
+    static final double LARGE = 100, SERRE = 2;                     // côté du carré épargné, au début et à la fin
 
     static final class Ouvert { final Inventory inv = Bukkit.createInventory(null, 27, "Coffre"); int vus; }
 
@@ -71,10 +71,12 @@ final class Skywars extends Jeu {
     @Override void commencer() {
         for (Block b : cages) b.setTypeIdAndData(0, (byte) 0, false);
         cages.clear();
-        // La chute depuis la cage ne blesse pas.
-        for (Combat.Combattant m : c.combattants.values()) { Player j = m.joueur(); if (m.present && j != null) j.setFallDistance(-60); }
         for (int n = 0; n < Naufrage.ILES; n++) butin.repartir(butin.ilot(!habites.contains(n)), de(n));
         butin.repartir(butin.galion(), de(-1));
+        // Un défi peut avoir plusieurs manches : tout repart de zéro.
+        tics = 0;
+        habites.clear();
+        fermer();
     }
 
     List<Inventory> de(int ilot) { return coffres.entrySet().stream().filter(e -> e.getKey().ile() == ilot).map(e -> e.getValue().inv).toList(); }
@@ -83,6 +85,8 @@ final class Skywars extends Jeu {
 
     @Override void tic() {
         tics++;
+        // La chute depuis la cage ne blesse pas. Pas d'avance négative : elle resterait, et priverait de critiques.
+        if (tics < 60) for (Combat.Combattant m : c.combattants.values()) if (m.vivant && m.joueur() != null) m.joueur().setFallDistance(0);
         if (tics % 4 == 0) couvercles();
         if (tics % 10 == 0) boussoles();
         if (tics % 20 != 0) return;
@@ -178,6 +182,8 @@ final class Skywars extends Jeu {
             j.setNoDamageTicks(0);
             c.blesser(m, j, seconde() > TEMPETE + FERMETURE ? 5 : 3);
             if (c.etat != Combat.Etat.COURS) return;
+            // Sinon le prochain coup d'un adversaire ne compterait pas.
+            j.setNoDamageTicks(0);
         }
     }
 
