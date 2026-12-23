@@ -107,12 +107,12 @@ final class Menus implements Listener {
         Menu m = menuModes("§8Jouer à plusieurs", Mode::partie, x -> {
             int n = pvp.attente.joueurs(x);
             boolean pris = p != null && p.taille == 0 && p.modes.contains(x);
-            ItemStack i = icone(x, "§7En attente §f" + n + (n > 0 ? " §7dont prêts §f" + Attente.joueurs(pvp.attente.salle(x)).stream().filter(pvp.attente::pret).count() : "") + " §8· §7En jeu §f" + pvp.enCours.stream().filter(c -> c.mode == x).mapToInt(c -> c.combattants.size()).sum(), "§7De " + x.min + " à " + x.max + " joueurs" + (x.parEquipe > 1 ? ", par équipes" : ""), "", pris ? "§cClic : ne plus attendre" : "§aClic : jouer");
+            ItemStack i = icone(x, "§7En attente §f" + n + (n > 0 ? " §7dont prêts §f" + Attente.joueurs(pvp.attente.salle(x)).stream().filter(pvp.attente::pret).count() : "") + " §8· §7En jeu §f" + pvp.enCours.stream().filter(c -> c.mode == x).mapToInt(c -> c.combattants.size()).sum(), "§7De " + x.min + " à " + x.max + " joueurs" + (x.parEquipe > 1 && x.roles == null ? ", par équipes" : ""), "", pris ? "§cClic : ne plus attendre" : "§aClic : jouer");
             i.setAmount(Math.max(1, n));
             return pris ? Texte.brillant(i) : i;
         }, (q, x, c) -> { q.closeInventory(); if (p != null && pvp.attente.de(q) == p && p.taille == 0 && p.modes.contains(x)) pvp.attente.quitter(q, true); else pvp.attente.entrer(q, x, 0); });
         // En bas : la barre du lobby n'a plus de case libre pour lui.
-        m.bouton(m.inv.getSize() - 5, Texte.nomme(new ItemStack(Material.LEATHER_BOOTS), "§e§lParkour", "§7Du port au sommet du phare", "", "§aClic : aller au départ"), (q, c) -> { q.closeInventory(); pvp.parkour.aller(q); });
+        m.bouton(m.inv.getSize() - 5, Texte.nomme(new ItemStack(Material.LEATHER_BOOTS), "§e§lParkour", "§7" + Character.toUpperCase(pvp.parkour.ici(j).but.charAt(0)) + pvp.parkour.ici(j).but.substring(1), "", "§aClic : aller au départ"), (q, c) -> { q.closeInventory(); pvp.parkour.aller(q); });
         j.openInventory(m.inv);
     }
 
@@ -143,7 +143,7 @@ final class Menus implements Listener {
     void defi(Player j, Player a) {
         if (a == null) return;
         String nom = a.getName();
-        modes(j, "§8Défier " + nom, x -> true, x -> icone(x, x.respawn() || x.but == Mode.But.COUPS ? null : "§7Clic droit : choisir les manches", "§aClic : défier"), (p, x, c) -> {
+        modes(j, "§8Défier " + nom, x -> !x.secret, x -> icone(x, x.respawn() || x.but == Mode.But.COUPS ? null : "§7Clic droit : choisir les manches", "§aClic : défier"), (p, x, c) -> {
             Player b = Bukkit.getPlayerExact(nom);
             if (b == null) { p.closeInventory(); Texte.dire(p, "§c" + nom + " n'est plus là."); return; }
             if (c.isRightClick() && !(x.respawn() || x.but == Mode.But.COUPS)) manches(p, b, x); else { p.closeInventory(); pvp.duels.proposer(p, b, x, 0); }
@@ -215,7 +215,7 @@ final class Menus implements Listener {
     void combatGroupe(Player j, boolean chacun) {
         if (!pvp.groupes.pret(j)) return;
         int n = pvp.groupes.de(j).joueurs().size();
-        modes(j, chacun ? "§8Chacun pour soi" : "§8Combat en équipes", x -> chacun ? x.seul() && (!x.partie() || n <= x.max) : !x.partie() || x.parEquipe > 1 && n <= 2 * x.parEquipe, x -> icone(x, "§aClic : lancer à " + n), (p, x, c) -> { p.closeInventory(); if (chacun) pvp.groupes.chacunPourSoi(p, x); else pvp.groupes.equipes(p, x); });
+        modes(j, chacun ? "§8Chacun pour soi" : "§8Combat en équipes", x -> chacun ? x.seul() && (!x.partie() || n <= x.max && (!x.secret || n >= x.min)) : !x.partie() || x.parEquipe > 1 && n <= 2 * x.parEquipe, x -> icone(x, "§aClic : lancer à " + n), (p, x, c) -> { p.closeInventory(); if (chacun) pvp.groupes.chacunPourSoi(p, x); else pvp.groupes.equipes(p, x); });
     }
 
     // ---------- profil ----------

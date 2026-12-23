@@ -259,7 +259,7 @@ final class Deathrun extends Jeu {
 
     @Override void finir() { int n = 0; for (Combat.Combattant m : tries()) { n++; if (de(m).arrive < 0) m.equipe.rang = n; } }
 
-    @Override String tenu(Combat.Combattant m) { Coureur k = de(m); return " §8· " + (k.arrive >= 0 ? "§f" + Parkour.temps(k.arrive) : "§7étape §f" + (k.etape + 1) + "§7/" + p.etapes.size()) + " §8· §f" + m.morts + " §7mort" + Texte.s(m.morts); }
+    @Override String place(Combat.Combattant m) { Coureur k = de(m); return m.equipe.rang == 0 ? null : "Ta place §f" + m.equipe.rang + (m.equipe.rang == 1 ? "re" : "e") + " §7sur " + c.equipes.size() + " §8· " + (k.arrive >= 0 ? "§f" + Parkour.temps(k.arrive) : "§7étape §f" + (k.etape + 1) + "§7/" + p.etapes.size()) + " §8· §f" + m.morts + " §7mort" + Texte.s(m.morts); }
 
     // ---------- objets, tableau ----------
 

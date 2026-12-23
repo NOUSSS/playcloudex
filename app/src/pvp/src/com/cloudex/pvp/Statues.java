@@ -21,7 +21,7 @@ final class Statues {
     }
 
     static void arene(Chantier c, String id) {
-        int z = 80, y = SOL + 2;
+        int z = Cartes.AZ + 34, y = SOL + 2;
         for (int s = -1; s <= 1; s += 2) c.racine(0, y - 1, s * z, 17, 22, Decors.mur(c, id, 0, y - 1, s * z, 0), Decors.mur(c, id, 9, y - 9, s * z, 9));
         switch (id) {
             case "ocre" -> deux(c, z, y, Personnages::corsaire, Personnages::automate);
@@ -35,8 +35,8 @@ final class Statues {
     }
 
     static void boxe(Chantier c, String id) {
-        if (id.equals("dojo")) deux(c, 48, SOL - 12, Personnages::heron, Personnages::ours);
-        else deux(c, 50, SOL - 2, Personnages::corail, Personnages::crabe);
+        if (id.equals("dojo")) deux(c, Cartes.RING + 32, SOL - 12, Personnages::heron, Personnages::ours);
+        else deux(c, Cartes.RING + 37, SOL - 2, Personnages::corail, Personnages::crabe);
     }
 
     static void sumo(Chantier c, String id) {
@@ -60,9 +60,9 @@ final class Statues {
         else cotes(c, 70, SOL - 24, Personnages::corsaire, Personnages::ara);
     }
 
-    static void spleef(Chantier c) { cotes(c, 54, SOL - 12, Personnages::ours, Personnages::fanal); }
+    static void spleef(Chantier c) { cotes(c, 62, SOL - 12, Personnages::ours, Personnages::fanal); }
     static void baton(Chantier c) { cotes(c, 48, SOL - 30, Personnages::fanal, Personnages::heron); }
-    static void perles(Chantier c) { cotes(c, 60, SOL - 24, Personnages::corsaire, Personnages::braise); }
+    static void perles(Chantier c) { cotes(c, 68, SOL - 24, Personnages::corsaire, Personnages::braise); }
     static void hika(Chantier c, String id) {
         if (id.equals("detroit")) cotes(c, 56, SOL - 22, Personnages::crabe, Personnages::scaphandrier);
         else cotes(c, 56, SOL - 26, Personnages::corsaire, Personnages::automate);

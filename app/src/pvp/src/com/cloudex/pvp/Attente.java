@@ -32,6 +32,9 @@ final class Attente {
 
     Place de(Player j) { return places.get(j.getUniqueId()); }
 
+    // Où ce joueur doit être : la salle du jeu qu'il attend. null : le lobby.
+    Salle lieu(Player j) { Place p = de(j); return p != null && p.taille == 0 ? pvp.salles.get(p.modes.get(0)) : null; }
+
     long enAttente(Mode m, int taille) { return places.values().stream().filter(p -> p.taille == taille && p.modes != null && p.veut(m)).count(); }
 
     // Clic sur un mode : on l'ajoute à sa recherche, ou on l'en retire.
@@ -51,18 +54,19 @@ final class Attente {
         if (!pvp.libre(j)) { Texte.dire(j, "§cRetourne d'abord au lobby."); return; }
         // Déjà dans cette salle (bouton [Rejoindre] d'un autre) : garder sa place et son « Prêt ».
         if (taille == 0 && de(j) != null && de(j).salle(mode)) return;
-        quitter(j, false);
         List<Player> l = pvp.groupes.equipe(j);
         if (l.size() > 1 && taille == 1) { Texte.dire(j, "§cTu es dans un groupe : 2v2, ou combat de groupe."); return; }
         if (taille == 0 && l.size() > mode.max) { Texte.dire(j, "§cTon groupe est trop grand : " + mode.max + " joueurs au plus."); return; }
         if (taille > 0 && l.size() > taille) { Texte.dire(j, "§cTon groupe est trop grand pour du " + taille + "v" + taille + "."); return; }
         for (Player x : l) if (!pvp.libre(x)) { Texte.dire(j, "§c" + x.getName() + " n'est pas au lobby."); return; }
+        // Après les refus : un clic refusé ne fait pas perdre sa place à tout le groupe.
+        quitter(j, false);
         List<UUID> ids = new ArrayList<>();
         for (Player x : l) { ids.add(x.getUniqueId()); places.remove(x.getUniqueId()); }
         pvp.rejouer.quitter(l);
         Place p = new Place(ids, taille, mode == null ? null : new ArrayList<>(List.of(mode)));
         for (UUID u : ids) places.put(u, p);
-        for (Player x : l) { Texte.son(x, Sound.CLICK, 1, 1.2f); if (taille == 0) pvp.accueil.salle(x); else pvp.accueil.barre(x); }
+        for (Player x : l) { Texte.son(x, Sound.CLICK, 1, 1.2f); if (taille == 0) pvp.accueil.placer(x, lieu(x)); else pvp.accueil.barre(x); }
         annoncer(j, p, mode);
         apparier();
     }

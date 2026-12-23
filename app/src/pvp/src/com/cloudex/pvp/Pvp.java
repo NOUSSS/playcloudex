@@ -50,6 +50,7 @@ public final class Pvp extends JavaPlugin implements Listener {
     final List<Combat> enCours = new ArrayList<>();
     final Map<UUID, Fiche> fiches = new HashMap<>();   // de tous ceux qui sont déjà venus
     final List<Terrain> terrains = new ArrayList<>();
+    final Map<Mode, Salle> salles = new java.util.LinkedHashMap<>();   // d'attente, une par jeu à plusieurs
     final Set<Long> gardes = new HashSet<>();            // tronçons construits, qui restent en mémoire
     final Recul recul = new Recul(this);
     final Regles regles = new Regles(this);
@@ -103,7 +104,15 @@ public final class Pvp extends JavaPlugin implements Listener {
         rejouer.tic();
         affichage.tic();
         parkour.tic();
-        if (tic % 10 == 0) for (Player j : Bukkit.getOnlinePlayers()) if (j.getGameMode() == org.bukkit.GameMode.ADVENTURE && libre(j) && Lobby.dehors(j.getLocation())) j.teleport(accueil.lieu());
+        for (Player j : Bukkit.getOnlinePlayers()) if (j.getGameMode() == org.bukkit.GameMode.ADVENTURE && libre(j)) placer(j);
+    }
+
+    // Chacun où il doit être : dans la salle du jeu qu'il attend, sinon au lobby. C'est ici qu'on ramène qui
+    // quitte sa salle, quelle que soit la façon, et qui est tombé ou parti trop loin.
+    void placer(Player j) {
+        Salle s = attente.lieu(j);
+        Location l = j.getLocation();
+        if (s == null ? Lobby.dehors(l) : !s.dedans(l)) accueil.placer(j, s);
     }
 
     // ---------- monde ----------
@@ -122,9 +131,9 @@ public final class Pvp extends JavaPlugin implements Listener {
         accueil.classements();
     }
 
-    // Lobby à l'origine, puis une ligne par carte et une colonne par exemplaire. Tout est refait à chaque
-    // démarrage (une à deux secondes) et rien n'est écrit : pas d'arène abîmée par un arrêt en plein
-    // combat, et presque rien à envoyer au cloud.
+    // Lobby à l'origine, les salles d'attente d'un côté ; de l'autre une ligne par carte et une colonne par
+    // exemplaire. Tout est refait à chaque démarrage (une à deux secondes) et rien n'est écrit : pas d'arène
+    // abîmée par un arrêt en plein combat, et presque rien à envoyer au cloud.
     void terrains() {
         long t0 = System.currentTimeMillis();
         for (int i = 0; i < Cartes.TOUTES.size(); i++) for (int k = 0; k < COPIES; k++) terrains.add(new Terrain(Cartes.TOUTES.get(i), monde, DEBUT + k * ECART, i * ECART));
@@ -132,6 +141,13 @@ public final class Pvp extends JavaPlugin implements Listener {
         garder(0, 0, Lobby.RAYON, Lobby.RAYON);
         Lobby.construire(new Chantier(p, 0, 0, 7));
         List<Monde.Pinceau> pinceaux = new ArrayList<>(List.of(p));
+        for (Salle s : Salle.toutes(-DEBUT, ECART)) {
+            salles.put(s.mode, s);
+            p = new Monde.Pinceau(monde);
+            garder(s.ox, s.oz, Salle.RAYON, Salle.RAYON);
+            s.construire(new Chantier(p, s.ox, s.oz, 11 + s.oz));
+            pinceaux.add(p);
+        }
         for (Terrain t : terrains) {
             p = new Monde.Pinceau(monde);
             garder(t.ox, t.oz, t.carte.borneX, t.carte.borneZ);
@@ -143,7 +159,9 @@ public final class Pvp extends JavaPlugin implements Listener {
         }
         // La lumière, le plus long, se calcule sur tous les cœurs : les terrains ne se touchent pas.
         pinceaux.parallelStream().forEach(Monde.Pinceau::finir);
+        pinceaux.forEach(Monde.Pinceau::fleurir);
         Lobby.finir(monde);
+        for (Salle s : salles.values()) s.finir(monde);
         getLogger().info(terrains.size() + " terrains construits en " + (System.currentTimeMillis() - t0) / 1000.0 + " s.");
     }
 
@@ -182,7 +200,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         j.setMaxHealth(20); j.setHealth(20); j.setFoodLevel(20); j.setSaturation(10); j.setExhaustion(0);
         j.setExp(0); j.setLevel(0); j.setFireTicks(0); j.setFallDistance(0); j.setWalkSpeed(.2f); j.setFlySpeed(.1f);
         j.setAllowFlight(false); j.setMaximumNoDamageTicks(20); j.setNoDamageTicks(0);
-        j.setVelocity(new Vector());
+        j.setVelocity(new Vector()); j.resetPlayerTime();
         EntityPlayer e = ((CraftPlayer) j).getHandle();
         e.setAbsorptionHearts(0);
         e.getDataWatcher().watch(9, (byte) 0);   // flèches plantées
@@ -191,10 +209,10 @@ public final class Pvp extends JavaPlugin implements Listener {
 
     // La 1.8 n'envoie la position d'un joueur aux autres qu'un tic sur deux. À chaque tic, l'adversaire est
     // vu là où il est : on touche ce qu'on vise.
-    void suivi(Player j) {
+    void suivi(org.bukkit.entity.Entity j) {
         for (int d : new int[] { 0, 2 }) getServer().getScheduler().runTaskLater(this, () -> {
-            if (!j.isOnline()) return;
-            EntityPlayer e = ((CraftPlayer) j).getHandle();
+            if (!j.isValid()) return;
+            var e = ((org.bukkit.craftbukkit.v1_8_R3.entity.CraftEntity) j).getHandle();
             EntityTrackerEntry t = ((WorldServer) e.world).tracker.trackedEntities.get(e.getId());
             if (t != null) t.c = 1;
         }, d);
@@ -217,6 +235,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         if (!m.accepte(camps)) return null;
         Terrain t = chercher(m, camps.stream().mapToInt(List::size).sum());
         if (t == null) return null;
+        if (m.roles != null) camps = m.roles.apply(camps, hasard);
         for (List<Player> c : camps) for (Player j : c) { attente.quitter(j, false); premiereCase(j); }
         rejouer.quitter(camps.stream().flatMap(List::stream).toList());
         Combat c = new Combat(this, m, t, camps, classe, points, false);
@@ -226,7 +245,7 @@ public final class Pvp extends JavaPlugin implements Listener {
     }
 
     // Pourquoi lancer() n'a rien lancé.
-    String refus(Mode m, List<List<Player>> camps) { return m.accepte(camps) ? "§cToutes les arènes sont prises." : "§c" + m.nom + " : " + m.max + " joueurs au plus" + (m.parEquipe > 1 ? ", par équipes de " + m.parEquipe : "") + "."; }
+    String refus(Mode m, List<List<Player>> camps) { return m.accepte(camps) ? "§cToutes les arènes sont prises." : "§c" + m.nom + " : " + (m.secret ? "de " + m.min + " à " + m.max + " joueurs" : m.max + " joueurs au plus") + (m.parEquipe > 1 ? ", par équipes de " + m.parEquipe : "") + "."; }
 
     Combat combatLibre(Mode m) { for (Combat c : enCours) if (c.libre && c.mode == m && c.etat != Combat.Etat.FINI) return c; return null; }
 
@@ -293,7 +312,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         for (Player x : Bukkit.getOnlinePlayers()) if (x != j) x.sendMessage("§c- §f" + j.getName());
         Combat c = combats.remove(j.getUniqueId());
         if (c != null) c.partir(j, true);
-        attente.quitter(j, false);
+        attente.quitter(j, true);    // son groupe perd sa place : le lui dire
         groupes.quitter(j);
         duels.oublier(j.getUniqueId());
         rejouer.quitter(List.of(j));
@@ -313,10 +332,24 @@ public final class Pvp extends JavaPlugin implements Listener {
         if (g != null && t.startsWith("@") && t.length() > 1) {
             e.setCancelled(true);
             String m = "§d" + e.getPlayer().getName() + " §8» §f" + t.substring(1).trim();
-            Bukkit.getScheduler().runTask(this, () -> g.dire(m));
+            Bukkit.getScheduler().runTask(this, () -> { for (Player x : g.joueurs()) if (!tait(e.getPlayer(), x)) x.sendMessage("§d§lGROUPE §8» §f" + m); });
             return;
         }
         e.setFormat("§b%1$s §8» §f%2$s");
+        e.getRecipients().removeIf(x -> tait(e.getPlayer(), x));
+    }
+
+    // Rôles cachés : un mort (même revenu au lobby) ou un spectateur ne souffle rien à ceux qui jouent encore.
+    boolean tait(Player de, Player a) {
+        Combat c = combat(a);
+        return c != null && c.mode.secret && c.etat == Combat.Etat.COURS && c.actif(a) != null && c.actif(de) == null && (c.membre(de) != null || combat(de) == c);
+    }
+
+    @EventHandler
+    public void commande(org.bukkit.event.player.PlayerCommandPreprocessEvent e) {
+        if (!e.getMessage().toLowerCase().matches("/(minecraft:|bukkit:)?(tell|msg|w|me)( .*)?") || Bukkit.getOnlinePlayers().stream().noneMatch(x -> tait(e.getPlayer(), x))) return;
+        e.setCancelled(true);
+        Texte.dire(e.getPlayer(), "§cPas de message privé tant que la partie n'est pas finie.");
     }
 
     // « save-all » de la 1.8 répond autrement que ce que l'appli attend pour envoyer le monde. Rien

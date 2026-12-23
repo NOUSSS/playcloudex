@@ -95,14 +95,15 @@ final class Regles implements Listener {
         Combat c = pvp.combat(v);
         Combat.Combattant m = enJeu(v);
         if (m == null) { e.setCancelled(true); return; }
+        Player a = auteur(e);
+        Combat.Combattant x = a == null ? null : c.actif(a);
+        if (c.jeu.degats(e, m, x)) return;
         switch (e.getCause()) {
             case VOID, ENTITY_EXPLOSION, BLOCK_EXPLOSION, LIGHTNING -> { e.setCancelled(true); return; }
             case FALL -> { if (!c.mode.chute) { e.setCancelled(true); return; } }
             default -> { }
         }
-        Player a = auteur(e);
-        Combat.Combattant x = a == null ? null : c.actif(a);
-        if (a != null && (x == null || x != m && (x.equipe == m.equipe || !c.mode.frapper))) { e.setCancelled(true); return; }
+        if (a != null && (x == null || x != m && (x.equipe == m.equipe || !c.mode.frapper || !c.jeu.frappe(x, m)))) { e.setCancelled(true); return; }
         if (e instanceof EntityDamageByEntityEvent d && d.getDamager() instanceof Fireball) { e.setCancelled(true); return; }
         if (!c.mode.degats) e.setDamage(0);
         if (e.getFinalDamage() < v.getHealth()) return;
@@ -127,6 +128,9 @@ final class Regles implements Listener {
         if (franc(v)) c.coup(c.actif(a), m, a, v);
     }
 
+    @EventHandler
+    public void bras(org.bukkit.event.player.PlayerAnimationEvent e) { Combat.Combattant m = enJeu(e.getPlayer()); if (m != null) pvp.combat(e.getPlayer()).jeu.bras(m, e.getPlayer()); }
+
     static boolean franc(Player v) { return v.getNoDamageTicks() <= v.getMaximumNoDamageTicks() / 2f; }
 
     @EventHandler(ignoreCancelled = true)
@@ -144,6 +148,9 @@ final class Regles implements Listener {
     }
 
     // ---------- objets ----------
+
+    // L'objet qui tourne dans une salle d'attente reste au-delà de cinq minutes.
+    @EventHandler public void effacer(org.bukkit.event.entity.ItemDespawnEvent e) { if (e.getEntity().getPickupDelay() == Salle.JAMAIS) e.setCancelled(true); }
 
     @EventHandler(priority = EventPriority.HIGH)
     public void clic(PlayerInteractEvent e) {
@@ -300,7 +307,7 @@ final class Regles implements Listener {
         if (t == Material.BOWL || t == Material.GLASS_BOTTLE) e.getItemDrop().remove();
     }
 
-    @EventHandler public void ramasser(PlayerPickupItemEvent e) { if (enJeu(e.getPlayer()) == null) e.setCancelled(true); }
+    @EventHandler public void ramasser(PlayerPickupItemEvent e) { Combat.Combattant m = enJeu(e.getPlayer()); if (m == null) e.setCancelled(true); else pvp.combat(e.getPlayer()).jeu.ramasser(e, m); }
     @EventHandler public void fabriquer(CraftItemEvent e) { if (!batit((Player) e.getWhoClicked())) e.setCancelled(true); }
     @EventHandler public void portail(org.bukkit.event.player.PlayerPortalEvent e) { e.setCancelled(true); }
     @EventHandler public void dormir(PlayerBedEnterEvent e) { e.setCancelled(true); }

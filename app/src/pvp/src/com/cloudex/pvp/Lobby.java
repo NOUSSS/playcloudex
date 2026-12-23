@@ -41,7 +41,7 @@ final class Lobby {
         quai(c);
         galion(c, 0, MER_Y, 55);
         pont(c, 0, MER_Y, 55);
-        phare(c, Parkour.PHARE_X, Parkour.PHARE_Z);
+        phare(c, Parcours.PHARE_X, Parcours.PHARE_Z);
         village(c);
         marche(c);
         barque(c, 15, MER_Y + 1, 42); barque(c, -15, MER_Y + 1, 43); barque(c, 41, MER_Y + 1, 20);
@@ -52,7 +52,7 @@ final class Lobby {
         for (int[] t : new int[][] { { -55, -7, 13 }, { -47, -21, 15 }, { -36, -14, 10 } }) Port.tentacule(c, t[0], t[1], -45, -12, t[2], 1.7);
         entreeParkour(c);
         plantes(c);
-        Parkour.construire(c);
+        Parcours.PORT.construire(c);
     }
 
     // Une fois la lumière posée : ce qui demande l'API (motifs des bannières).

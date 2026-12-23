@@ -23,7 +23,7 @@ final class Affichage {
         final Objective cote = s.registerNewObjective("cote", "dummy");
         Objective vie;
         List<String> avant = new ArrayList<>();
-        final Map<String, String> noms = new HashMap<>();   // pseudo -> couleur
+        final Map<String, String> noms = new HashMap<>();   // pseudo -> son équipe
         String pied = "";
 
         Tableau() { cote.setDisplayName(Texte.TITRE); cote.setDisplaySlot(DisplaySlot.SIDEBAR); }
@@ -53,11 +53,11 @@ final class Affichage {
             return new String[] { a, b.length() > 16 ? b.substring(0, 16) : b };
         }
 
-        void nom(String pseudo, String couleur) {
-            if (couleur.equals(noms.put(pseudo, couleur))) return;
-            String n = "c" + couleur.replace("§", "");
+        void nom(String pseudo, String couleur, boolean cache) {
+            String n = "c" + couleur.replace("§", "") + (cache ? "x" : "");
+            if (n.equals(noms.put(pseudo, n))) return;
             Team t = s.getTeam(n);
-            if (t == null) { t = s.registerNewTeam(n); t.setPrefix(couleur); }
+            if (t == null) { t = s.registerNewTeam(n); t.setPrefix(couleur); if (cache) { t.setNameTagVisibility(org.bukkit.scoreboard.NameTagVisibility.NEVER); t.setCanSeeFriendlyInvisibles(false); } }
             t.addEntry(pseudo);
         }
     }
@@ -83,7 +83,7 @@ final class Affichage {
         Combat c = pvp.combat(j);
         boolean montre = pvp.fiche(j).tableau;
         t.ecrire(!montre ? List.of() : c == null ? lobby(j) : c.membre(j) != null ? combat(j, c, c.membre(j)) : spectateur(c));
-        for (Player x : Bukkit.getOnlinePlayers()) t.nom(x.getName(), couleur(j, c, x));
+        for (Player x : Bukkit.getOnlinePlayers()) t.nom(x.getName(), couleur(j, c, x), c != null && c.mode.secret && c.etat != Combat.Etat.FINI && (pvp.combat(x) == c || c.membre(x) != null));
         boolean vie = c != null && c.mode.voirSante;
         if (vie && t.vie == null) { t.vie = t.s.registerNewObjective("vie", "dummy"); t.vie.setDisplayName("§c❤"); t.vie.setDisplaySlot(DisplaySlot.BELOW_NAME); }
         if (!vie && t.vie != null) { t.vie.unregister(); t.vie = null; }
@@ -96,7 +96,7 @@ final class Affichage {
         Combat d = pvp.combat(x);
         if (c == null) return d == null ? (pvp.groupes.de(j) != null && pvp.groupes.de(j) == pvp.groupes.de(x) ? "§d" : "§f") : "§7";
         Combat.Combattant m = c.membre(j), y = d == c ? c.membre(x) : null;
-        if (y == null) return "§7";
+        if (y == null || c.mode.secret && c.etat != Combat.Etat.FINI) return "§7";
         ChatColor propre = c.jeu.couleur(y);
         if (propre != null) return propre.toString();
         if (m == null || c.mode.respawn()) return y.equipe.couleur.toString();
