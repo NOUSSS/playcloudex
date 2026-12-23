@@ -186,7 +186,7 @@ final class Mines extends Acte {
         }
         Style t = s;
         decor(c -> {
-            for (int y = FOND; y <= 86; y++) { int h = y; c.disque(dx, y, 0, 7.4, (x, z, d) -> d > 5.9 ? h > 79 && h < 85 && x < -3 && Math.abs(z) < 3 ? AIR : h > 80 && h < 86 && h % 2 == 1 ? CLAIE : h % 6 == 1 ? SAPIN : choix(c, MINE.mur(), x, h, z) : h < 55 ? PAILLE : AIR); }
+            for (int y = FOND; y <= 86; y++) { int h = y; c.disque(dx, y, 0, 7.4, (x, z, d) -> d > 5.9 ? h > 79 && h < 85 && x - dx < -3 && Math.abs(z) < 3 ? AIR : h > 80 && h < 86 && h % 2 == 1 ? CLAIE : h % 6 == 1 ? SAPIN : choix(c, MINE.mur(), x, h, z) : h < 55 ? PAILLE : AIR); }
             Bati b = r.sur(c);
             b.boite(-4, 0, -4, 3, 0, 3, AIR).boite(-3, 0, -5, 3, 0, 3, SAPIN).boite(-3, 1, -5, 3, 5, 2, AIR).boite(-3, -1, -5, 3, -1, 1, BOIS);
             for (int v = -5; v <= 2; v++) for (int q = -1; q <= 1; q += 2) b.bloc(q * 3, 1, v, CLAIE);

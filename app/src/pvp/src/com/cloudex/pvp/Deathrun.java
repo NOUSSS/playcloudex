@@ -262,7 +262,8 @@ final class Deathrun extends Jeu {
     // Personne n'est arrivé à temps : pas de gagnant. Sinon, les autres ont encore APRES secondes.
     @Override void tempsEcoule() { if (fin < 0) c.finir(null); }
 
-    @Override void finir() { int n = 0; for (Combat.Combattant m : tries()) { n++; if (de(m).arrive < 0) m.equipe.rang = n; } }
+    // « tenu » est ici le temps d'arrivée : parti ou encore en course, on n'en a pas.
+    @Override void finir() { int n = 0; for (Combat.Combattant m : tries()) { n++; if (de(m).arrive < 0) { m.equipe.rang = n; m.tenu = -1; } } }
 
     @Override String place(Combat.Combattant m) { Coureur k = de(m); return m.equipe.rang == 0 ? null : "Ta place §f" + m.equipe.rang + (m.equipe.rang == 1 ? "re" : "e") + " §7sur " + c.equipes.size() + " §8· " + (k.arrive >= 0 ? "§f" + Parkour.temps(k.arrive) : "§7étape §f" + (k.etape + 1) + "§7/" + p.etapes.size()) + " §8· §f" + m.morts + " §7mort" + Texte.s(m.morts); }
 

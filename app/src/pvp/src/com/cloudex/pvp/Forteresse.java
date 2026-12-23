@@ -215,7 +215,7 @@ final class Forteresse extends Acte {
             if (t == 23) i.son(0, 2, 0, Sound.ANVIL_LAND, 2, .5f).son(0, 2, 0, Sound.EXPLODE, 1, .6f);
             if (t < 24) return;
             double q = 3.5 + (t - 24) * .6;
-            for (int u = -17; u <= 17; u++) for (int v = -17; v <= 17; v++) { double d = Math.hypot(u, v); if (d >= q - .5 && d < q + .5 && d < 16.5 && (v > -9 || u < 0 || u > 5)) i.bloc(u, 1, v, VIVE).mort(u, v, u, v, 1.1, 1.9, .1); }
+            for (int u = -17; u <= 17; u++) for (int v = -17; v <= 17; v++) { double d = Math.hypot(u, v); if (d >= q - .5 && d < q + .5 && d < 16.5 && (v > -9 || u > 5)) i.bloc(u, 1, v, VIVE).mort(u, v, u, v, 1.1, 1.9, .1); }
         });
         for (int l = 0; l < 2; l++) { int k = l * 45; p.piege("Un lustre", r(0, 98, 0, 0), 90, 1, (i, t) -> { int[][] q = k == 0 ? new int[][] { { -6, 8 }, { 7, 8 } } : new int[][] { { 1, 11 }, { 12, 2 } }; for (int[] w : q) presse(i, w[1] - 1, w[1] + 1, w[0] - 1, w[0] + 1, 0, 8, 2, tour(t, k, 90), OR, LUEUR); }); }
     }
@@ -256,9 +256,9 @@ final class Forteresse extends Acte {
         Profil h0 = pente(1, 9, 3);
         marches(c, d, h0, -2, 12, 0); for (Bati q : cotes) marches(c, q.sur(c), VOLEE_MARCHES, -1, 23, 5); marches(c, f, h0, -1, 9, 0);
         // La salle du trône.
-        c.disque(dx, 98, 0, 18.4, (x, z, q) -> x <= -10 && x >= -12 && z < 1 && z > -13 ? null : q > 17.4 ? ANDESITE : q < 3 ? CHAUDRON : (int) q % 4 == 0 ? laine(11) : choix(c, FORT.sol(), x, 0, z));
-        for (int e = 1; e < 9; e++) { double q = 18.4 - e; int k = e; c.disque(dx, 98 - e, 0, q, (x, z, w) -> w > q - 1.6 && !(x < -9 && z < 6 && k < 6) && !(x < -9 && x > -14 && Math.abs(z) < 13) && Math.max(Math.abs(x), Math.abs(z)) > 9 && (Math.abs(x) < 6 || Math.abs(z) < 6 || k < 3) && !(Math.abs(z) > 9 && Math.abs(z) < 13 && (k > 2 || z < 0 && x < 4)) && !(x > 9 && x < 13 && k > 2) ? choix(c, FORT.mur(), x, k, z) : null); }
-        for (int e = 1; e <= 9; e++) { int k = e; c.disque(dx, 98 + e, 0, 18.4, (x, z, q) -> q < 17.4 || x > 14 && Math.abs(z) < 3 && k < 6 ? null : e(x, z) ? NOIR : k == 9 ? ANDESITE : k > 2 && k < 7 && Math.floorMod(x + 2 * z, 5) < 2 ? verre(3) : choix(c, FORT.mur(), x, k, z)); }
+        c.disque(dx, 98, 0, 18.4, (a, z, q) -> { int x = a - dx; return x <= -10 && x >= -12 && z < 1 && z > -13 ? null : q > 17.4 ? ANDESITE : q < 3 ? CHAUDRON : (int) q % 4 == 0 ? laine(11) : choix(c, FORT.sol(), x, 0, z); });
+        for (int e = 1; e < 9; e++) { double q = 18.4 - e; int k = e; c.disque(dx, 98 - e, 0, q, (a, z, w) -> { int x = a - dx; return w > q - 1.6 && !(x < -9 && z < 6 && k < 6) && !(x < -9 && x > -14 && Math.abs(z) < 13) && Math.max(Math.abs(x), Math.abs(z)) > 9 && (Math.abs(x) < 6 || Math.abs(z) < 6 || k < 3) && !(Math.abs(z) > 9 && Math.abs(z) < 13 && (k > 2 || z < 0 && x < 4)) && !(x > 9 && x < 13 && k > 2) ? choix(c, FORT.mur(), x, k, z) : null; }); }
+        for (int e = 1; e <= 9; e++) { int k = e; c.disque(dx, 98 + e, 0, 18.4, (a, z, q) -> { int x = a - dx; return q < 17.4 || x > 14 && Math.abs(z) < 3 && k < 6 ? null : e(x, z) ? NOIR : k == 9 ? ANDESITE : k > 2 && k < 7 && Math.floorMod(x + 2 * z, 5) < 2 ? verre(3) : choix(c, FORT.mur(), x, k, z); }); }
         for (int e = 0; e < 24; e++) { double q = 19.6 - e * .82; c.disque(dx, 108 + e, 0, q, (x, z, w) -> w > q - 1.7 ? (x + z & 3) == 0 ? CHENE_NOIR : NEIGE : null); }
         c.boite(dx, 131, 0, dx, 138, 0, ACIER); c.bloc(dx, 139, 0, OR);
         for (int z = -12; z <= 1; z++) c.boite(dx - 9, 99, z, dx - 9, 100, z, z % 4 == 0 ? NOIR : CLAIE);
