@@ -45,6 +45,7 @@ final class Combat {
         boolean rentre;                  // au lobby avant la fin, sans se déconnecter
         final long entree = System.currentTimeMillis();
         int eloAvant, eloApres, globalAvant, globalApres;
+        long pings; int releves;         // ping relevé chaque seconde de combat, pour le journal
         int coups, serie, meilleureSerie, critiques, soins, soinsRates, tues, morts, vies, buts;
         int retour = -1;                 // tic où il réapparaît
         long perle;                      // fin de l'attente de la perle (ms)
@@ -205,6 +206,7 @@ final class Combat {
             if (!m.present) continue;
             Player j = m.joueur();
             if (j == null) continue;
+            if (pvp.tic % 20 == 0) { m.pings += Affichage.ping(j); m.releves++; }
             if (!m.vivant) {
                 if (m.retour >= 0) { int d = m.retour - pvp.tic; if (d <= 0) revenir(m, j); else if (d % 20 == 0) Texte.titre(j, "§c" + d / 20, "", 0, 18, 2); }
                 continue;

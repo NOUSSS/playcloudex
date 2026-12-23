@@ -22,7 +22,7 @@ import org.bukkit.inventory.ItemStack;
 
 // Tous les combats, gardés pour toujours : une ligne JSON par combat, dès qu'il finit, dans un fichier par
 // mois (plugins/PVP/combats/2026-12.jsonl). Ils voyagent avec le monde, d'un hébergeur à l'autre. Champs :
-// voir ligne() (« rang » d'une équipe et « tenu », en secondes, depuis les parties à plusieurs) ; en ajouter ne gêne pas les lignes d'avant.
+// voir ligne() (« rang » d'une équipe et « tenu », en secondes, depuis les parties à plusieurs ; « ping » d'un joueur : sa moyenne pendant le combat, en ms) ; en ajouter ne gêne pas les lignes d'avant.
 //
 // Les écritures du plugin passent toutes par ici, hors du fil du jeu : un disque lent ou un antivirus ne
 // fait pas saccader les combats des autres.
@@ -80,6 +80,7 @@ final class Journal {
         if (m.soins > 0) { x.put("soins", m.soins); x.put("soinsRates", m.soinsRates); }
         if (m.buts > 0) x.put("buts", m.buts);
         if (c.classe && m.eloApres > 0) { x.put("eloAvant", m.eloAvant); x.put("elo", m.eloApres); }
+        if (m.releves > 0) x.put("ping", Math.round((double) m.pings / m.releves));
         if (m.tenu >= 0) x.put("tenu", m.tenu);
         if (!m.present) x.put("parti", true);
         if (!c.libre && m.sac != null) { x.put("vie", Math.round(m.sante * 10) / 10.0); x.put("sac", objets(m.sac)); x.put("armure", objets(m.armure)); }
