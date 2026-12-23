@@ -97,6 +97,7 @@ public final class Pvp extends JavaPlugin implements Listener {
                 c.fermer();
             }
         }
+        attente.tic();
         rejouer.tic();
         affichage.tic();
         if (tic % 10 == 0) for (Player j : Bukkit.getOnlinePlayers()) if (j.getGameMode() == org.bukkit.GameMode.ADVENTURE && libre(j) && Lobby.dehors(j.getLocation())) j.teleport(accueil.lieu());
@@ -206,6 +207,7 @@ public final class Pvp extends JavaPlugin implements Listener {
     }
 
     Combat lancer(Mode m, List<List<Player>> camps, boolean classe, int points) {
+        if (!m.accepte(camps)) return null;
         Terrain t = chercher(m, camps.stream().mapToInt(List::size).sum());
         if (t == null) return null;
         for (List<Player> c : camps) for (Player j : c) { attente.quitter(j, false); j.closeInventory(); }
@@ -216,10 +218,14 @@ public final class Pvp extends JavaPlugin implements Listener {
         return c;
     }
 
+    // Pourquoi lancer() n'a rien lancé.
+    String refus(Mode m, List<List<Player>> camps) { return m.accepte(camps) ? "§cToutes les arènes sont prises." : "§c" + m.nom + " : " + m.max + " joueurs au plus" + (m.parEquipe > 1 ? ", par équipes de " + m.parEquipe : "") + "."; }
+
     Combat combatLibre(Mode m) { for (Combat c : enCours) if (c.libre && c.mode == m && c.etat != Combat.Etat.FINI) return c; return null; }
 
     void entrerLibre(Player j, Mode m) {
         if (!libre(j)) return;
+        if (m.partie()) { attente.entrer(j, m, 0); return; }
         attente.quitter(j, false);
         Combat c = combatLibre(m);
         if (c == null) {

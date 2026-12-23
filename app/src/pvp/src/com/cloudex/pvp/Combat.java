@@ -30,6 +30,7 @@ final class Combat {
         final int n; final String nom; final ChatColor couleur; final DyeColor teinture;
         final List<Combattant> membres = new ArrayList<>();
         int points; boolean lit = true;
+        int rang;                        // place dans la manche, 1 : gagnante ; 0 : encore en jeu
         Equipe(int n, String nom, ChatColor c, DyeColor t) { this.n = n; this.nom = nom; couleur = c; teinture = t; }
         // En vie, ou en train de revenir.
         boolean enVie() { return membres.stream().anyMatch(m -> m.present && (m.vivant || m.retour >= 0)); }
@@ -39,7 +40,8 @@ final class Combat {
 
     static final class Combattant {
         final UUID id; final String nom; Equipe equipe;
-        boolean vivant = true, present = true;
+        boolean vivant = true, present = true, abandon;   // abandon : parti avant d'être éliminé
+        long tenu = -1;                  // secondes de la manche avant d'être éliminé, -1 : pas éliminé
         boolean rentre;                  // au lobby avant la fin, sans se déconnecter
         final long entree = System.currentTimeMillis();
         int eloAvant, eloApres, globalAvant, globalApres;
@@ -57,11 +59,14 @@ final class Combat {
     static final ChatColor[] COULEURS = { ChatColor.RED, ChatColor.BLUE, ChatColor.GREEN, ChatColor.YELLOW, ChatColor.AQUA, ChatColor.LIGHT_PURPLE, ChatColor.GOLD, ChatColor.WHITE, ChatColor.DARK_GREEN, ChatColor.DARK_AQUA };
     static final DyeColor[] TEINTURES = { DyeColor.RED, DyeColor.BLUE, DyeColor.LIME, DyeColor.YELLOW, DyeColor.LIGHT_BLUE, DyeColor.MAGENTA, DyeColor.ORANGE, DyeColor.WHITE, DyeColor.GREEN, DyeColor.CYAN };
 
+    static final String[] NOMS = { "Rouge", "Bleu", "Vert", "Jaune", "Cyan", "Rose", "Orange", "Blanc", "Sapin", "Turquoise" };
+
     static int numero;
     final int id = ++numero;
     final Pvp pvp;
     final Mode mode;
     final Terrain terrain;
+    final Jeu jeu;
     final List<Equipe> equipes = new ArrayList<>();
     final Map<UUID, Combattant> combattants = new LinkedHashMap<>();
     final Set<UUID> spectateurs = new HashSet<>();
@@ -72,22 +77,24 @@ final class Combat {
     Etat etat = Etat.DECOMPTE;
     int reste;                                 // tics avant la suite (décompte, entre deux manches, fin)
     final long cree = System.currentTimeMillis();
-    long debut;
+    long debut, debutManche;
     int manche = 1;
     Equipe gagnante;
 
-    // equipes : les joueurs de chaque camp. Chacun pour soi quand il y a plus de deux camps.
+    // equipes : les joueurs de chaque camp. Chacun pour soi : le mode le dit pour une partie à plusieurs,
+    // sinon c'est quand il y a plus de deux camps.
     Combat(Pvp pvp, Mode mode, Terrain terrain, List<List<Player>> camps, boolean classe, int points, boolean libre) {
-        this.pvp = pvp; this.mode = mode; this.terrain = terrain; this.classe = classe; this.libre = libre; this.points = points > 0 ? points : mode.points;
-        chacun = libre || camps.size() > 2;
+        this.pvp = pvp; this.mode = mode; this.terrain = terrain; this.classe = classe && !mode.partie(); this.libre = libre; this.points = points > 0 ? points : mode.points;
+        chacun = libre || (mode.partie() ? mode.parEquipe == 1 : camps.size() > 2);
         terrain.prendre();
         int n = 0;
         for (List<Player> c : camps) {
-            Equipe e = new Equipe(n, camps.size() == 2 ? (n == 0 ? "Rouge" : "Bleu") : c.get(0).getName(), COULEURS[n % COULEURS.length], TEINTURES[n % TEINTURES.length]);
+            Equipe e = new Equipe(n, chacun ? c.get(0).getName() : NOMS[n % NOMS.length], COULEURS[n % COULEURS.length], TEINTURES[n % TEINTURES.length]);
             for (Player j : c) { Combattant m = new Combattant(j.getUniqueId(), j.getName(), e); e.membres.add(m); combattants.put(j.getUniqueId(), m); }
             equipes.add(e);
             n++;
         }
+        jeu = mode.jeu.apply(this);
     }
 
     Combattant membre(Player j) { return combattants.get(j.getUniqueId()); }
@@ -114,7 +121,7 @@ final class Combat {
             if (j == null) continue;
             StringBuilder b = new StringBuilder();
             for (Equipe e : equipes) if (e != m.equipe) b.append(b.length() == 0 ? "" : "§7, ").append(e.couleur).append(e.noms());
-            j.sendMessage(Texte.PREFIXE + "§b" + mode.nom + " §7contre " + (chacun ? "§f" + (equipes.size() - 1) + " joueurs" : b) + " §7sur §f" + terrain.carte.nom);
+            j.sendMessage(Texte.PREFIXE + "§b" + mode.nom + " §7contre " + (chacun && equipes.size() > 2 ? "§f" + (equipes.size() - 1) + " joueurs" : equipes.size() > 2 ? "§f" + (equipes.size() - 1) + " équipes" : b) + " §7sur §f" + terrain.carte.nom);
         }
         manche(5);
     }
@@ -122,7 +129,7 @@ final class Combat {
     void manche(int secondes) {
         for (Combattant m : combattants.values()) {
             if (!m.present) continue;
-            m.vivant = true; m.retour = -1; m.dernier = null; m.serie = 0; m.perle = 0; m.fleche = -1;
+            m.vivant = true; m.retour = -1; m.tenu = -1; m.equipe.rang = 0; m.dernier = null; m.serie = 0; m.perle = 0; m.fleche = -1;
             Player j = m.joueur();
             if (j != null) placer(m, j, true);
         }
@@ -141,8 +148,10 @@ final class Combat {
 
     Location depart(Combattant m) {
         if (libre) return terrain.carte.cercle(terrain.monde, terrain.ox, terrain.oz, pvp.hasard.nextInt(12), 12);
-        if (chacun) return terrain.carte.cercle(terrain.monde, terrain.ox, terrain.oz, m.equipe.n, equipes.size());
-        return terrain.carte.depart(terrain.monde, terrain.ox, terrain.oz, m.equipe.n, m.equipe.membres.indexOf(m), m.equipe.membres.size());
+        int rang = m.equipe.membres.indexOf(m), combien = m.equipe.membres.size();
+        if (terrain.carte.departs != null) return terrain.carte.departs.en(terrain.monde, terrain.ox, terrain.oz, m.equipe.n, equipes.size(), rang, combien);
+        if (chacun || equipes.size() > 2) return terrain.carte.cercle(terrain.monde, terrain.ox, terrain.oz, m.equipe.n, equipes.size(), rang, combien);
+        return terrain.carte.depart(terrain.monde, terrain.ox, terrain.oz, m.equipe.n, rang, combien);
     }
 
     void placer(Combattant m, Player j, boolean fige) {
@@ -150,7 +159,7 @@ final class Combat {
         j.setGameMode(mode.construire ? GameMode.SURVIVAL : GameMode.ADVENTURE);
         j.setMaximumNoDamageTicks(mode.invulnerable);
         j.setMaxHealth(mode.vieMax); j.setHealth(mode.vieMax);
-        j.teleport(m.place = depart(m));
+        j.teleport(m.place = jeu.depart(m));
         equiper(m, j);
         if (fige && mode.figer && !libre) figer(j, true);
         pvp.suivi(j);
@@ -163,8 +172,12 @@ final class Combat {
         j.getInventory().setContents(sac);
         j.getInventory().setArmorContents(armure);
         for (PotionEffect e : mode.effets) j.addPotionEffect(e, true);
+        eclairer(j);
+        jeu.equiper(m, j);
         j.updateInventory();
     }
+
+    void eclairer(Player j) { if (mode.clair) j.addPotionEffect(new PotionEffect(PotionEffectType.NIGHT_VISION, Integer.MAX_VALUE, 0, true, false), true); }
 
     // Immobile pendant le décompte, sans à-coups : vitesse nulle et saut impossible, côté joueur.
     static void figer(Player j, boolean oui) {
@@ -184,6 +197,8 @@ final class Combat {
         }
         if (etat == Etat.ENTRE) { if (--reste <= 0) { remettre(); manche++; manche(3); } return; }
         if (etat == Etat.FINI) { if (--reste <= 0) fermer(); return; }
+        jeu.tic();
+        if (etat != Etat.COURS) return;
         for (Combattant m : combattants.values()) {
             if (!m.present) continue;
             Player j = m.joueur();
@@ -202,15 +217,17 @@ final class Combat {
             }
             if (m.fleche >= 0 && pvp.tic >= m.fleche) { m.fleche = -1; if (!j.getInventory().contains(Material.ARROW)) { ItemStack f = new ItemStack(Material.ARROW); if (j.getInventory().getItem(8) == null) j.getInventory().setItem(8, f); else j.getInventory().addItem(f); } }
         }
-        // Au bout de 15 minutes, personne ne gagnera plus.
-        if (!libre && System.currentTimeMillis() - debut > 15 * 60_000L) finir(null);
+        // Au bout d'un moment (15 minutes d'ordinaire), personne ne gagnera plus.
+        if (!libre && System.currentTimeMillis() - debut > mode.limite * 60_000L) jeu.tempsEcoule();
     }
 
     void lancer() {
         etat = Etat.COURS;
-        if (debut == 0) debut = System.currentTimeMillis();
+        debutManche = System.currentTimeMillis();
+        if (debut == 0) debut = debutManche;
         for (Combattant m : combattants.values()) { Player j = m.joueur(); if (m.present && j != null && mode.figer && !libre) figer(j, false); }
-        if (!libre) for (Player j : presents()) { Texte.titre(j, "§aCombat !", "", 0, 12, 6); Texte.son(j, Sound.NOTE_PLING, .8f, 2); }
+        if (!libre) for (Player j : presents()) { Texte.titre(j, mode.frapper ? "§aCombat !" : "§aC'est parti !", "", 0, 12, 6); Texte.son(j, Sound.NOTE_PLING, .8f, 2); }
+        jeu.commencer();
     }
 
     String score() { return equipes.get(0).couleur + "" + equipes.get(0).points + " §7- " + equipes.get(1).couleur + equipes.get(1).points; }
@@ -236,13 +253,23 @@ final class Combat {
 
     void tomber(Combattant m, Player j) { mourir(m, j, true); }
 
+    // Reviendra-t-il après cette mort ? Compte la vie perdue des modes à vies.
+    boolean revient(Combattant m) { return mode.respawn() && !(mode.but == Mode.But.LITS && !m.equipe.lit) && !(mode.but == Mode.But.VIES && --m.vies <= 0); }
+
+    // Le rang des équipes qui viennent d'être éliminées, d'après ce qu'il en reste.
+    void ranger() {
+        int restent = (int) equipes.stream().filter(Equipe::enVie).count();
+        for (Equipe e : equipes) if (e.rang == 0 && !e.enVie()) e.rang = restent + 1;
+    }
+
     void mourir(Combattant m, Player j, boolean chute) {
         if (!m.vivant || etat != Etat.COURS) return;
         Combattant t = m.dernier != null && System.currentTimeMillis() - m.dernierCoup < 10_000 ? combattants.get(m.dernier) : null;
         if (t == m) t = null;
         m.morts++;
         if (t != null) { t.tues++; Player jt = t.joueur(); if (jt != null) { Texte.son(jt, Sound.SUCCESSFUL_HIT, 1, 1); if (libre) recompenser(t, jt); } }
-        boolean definitif = !mode.respawn() || mode.but == Mode.But.LITS && !m.equipe.lit || mode.but == Mode.But.VIES && --m.vies <= 0;
+        boolean definitif = !jeu.revient(m);
+        jeu.mort(m, j, t, definitif);
         annoncer(m.equipe.couleur + m.nom + (t == null ? (chute ? " §7est tombé" : " §7est mort") : " §7a été " + (chute ? "poussé dans le vide" : "tué") + " par " + t.equipe.couleur + t.nom + (libre ? " §7(§c" + Texte.dixieme(t.joueur() == null ? 0 : t.joueur().getHealth() / 2) + "❤§7)" : ""))
             + (mode.respawn() && definitif ? " §c§lÉLIMINÉ" : mode.but == Mode.But.VIES ? " §7(" + m.vies + " vie" + Texte.s(m.vies) + ")" : ""));
         m.dernier = null; m.serie = 0;
@@ -254,7 +281,8 @@ final class Combat {
             return;
         }
         garder(m, j); m.sante = 0;
-        m.vivant = false;
+        m.vivant = false; m.tenu = dureeManche();
+        ranger();
         List<Equipe> restent = equipes.stream().filter(Equipe::enVie).toList();
         // Une mort se voit : le corps tombe là où il était, avec un éclair, et le joueur devient spectateur.
         if (!chute) { Cadavre.poser(j, presents()); eclair(j.getLocation()); }
@@ -272,16 +300,17 @@ final class Combat {
         e.points++;
         if (e.points >= points) { finir(e); return; }
         etat = Etat.ENTRE; reste = 30;
-        for (Player p : presents()) Texte.titre(p, e.couleur + (chacun ? e.nom : e.noms()), chacun ? "§7remporte la manche" : score(), 0, 25, 5);
+        for (Player p : presents()) Texte.titre(p, e.couleur + (chacun ? e.nom : e.noms()), chacun || equipes.size() > 2 ? "§7remporte la manche" : score(), 0, 25, 5);
         son(Sound.LEVEL_UP, 1.4f);
         if (tombe != null) fantome(tombe, true);
     }
 
     void fantome(Player j, boolean aCouvert) {
         pvp.neuf(j);
+        eclairer(j);
         j.setGameMode(GameMode.SPECTATOR);
         Location l = j.getLocation();
-        if (aCouvert || !terrain.proche(l) || l.getY() < Chantier.SOL) j.teleport(terrain.centre(12));
+        if (aCouvert || !terrain.proche(l) || l.getY() < Chantier.SOL) j.teleport(terrain.centre(terrain.carte.vue));
         else j.teleport(l.add(0, 2, 0));
     }
 
@@ -330,6 +359,9 @@ final class Combat {
     void finir(Equipe e) {
         if (etat == Etat.FINI) return;
         etat = Etat.FINI; reste = 70; gagnante = e;
+        ranger();
+        if (e != null) e.rang = 1;
+        jeu.finir();
         for (Combattant m : combattants.values()) {
             Player j = m.joueur();
             if (!m.present || j == null) continue;
@@ -344,7 +376,7 @@ final class Combat {
         }
         for (UUID u : spectateurs) { Player j = Bukkit.getPlayer(u); if (j != null && e != null) Texte.titre(j, e.couleur + (chacun ? e.nom : e.noms()), "§7remporte le combat", 0, 50, 10); }
         pvp.resultats.terminer(this);
-        pvp.journal.combat(this, combattants.values().stream().anyMatch(m -> !m.present) ? "abandon" : e == null ? "egalite" : "victoire");
+        pvp.journal.combat(this, combattants.values().stream().anyMatch(m -> m.abandon) ? "abandon" : e == null ? "egalite" : "victoire");
     }
 
     // Tout le monde au lobby, terrain rendu.
@@ -352,6 +384,7 @@ final class Combat {
         for (Player j : presents()) { pvp.combats.remove(j.getUniqueId()); pvp.accueil.accueillir(j, true); }
         spectateurs.clear();
         pvp.enCours.remove(this);
+        jeu.fermer();
         terrain.rendre();
         // Une arène vient de se libérer : peut-être celle qu'attendaient des joueurs de la file.
         Bukkit.getScheduler().runTask(pvp, pvp.attente::apparier);
@@ -363,10 +396,14 @@ final class Combat {
         Combattant m = membre(j);
         if (m == null || !m.present) return;
         if (etat != Etat.FINI && m.vivant) garder(m, j);
-        m.rentre = !deconnecte; m.present = false; m.vivant = false;
+        // Éliminé d'une partie à plusieurs, il peut s'en aller sans rien interrompre.
+        boolean elimine = mode.partie() && points == 1 && m.tenu >= 0;
+        m.present = false; m.vivant = false; m.retour = -1; m.abandon = !elimine; m.rentre = !deconnecte;
         if (libre) { pvp.resultats.quitterLibre(this, m, "depart"); combattants.remove(m.id); equipes.remove(m.equipe); if (combattants.isEmpty()) { etat = Etat.FINI; reste = 0; } return; }
         if (etat == Etat.FINI) return;
-        annoncer(m.equipe.couleur + m.nom + " §7a quitté le combat");
+        if (!elimine) annoncer(m.equipe.couleur + m.nom + " §7a quitté " + (mode.partie() ? "la partie" : "le combat"));
+        if (m.tenu < 0) m.tenu = etat == Etat.COURS ? dureeManche() : 0;
+        ranger();
         List<Equipe> restent = equipes.stream().filter(Equipe::presente).toList();
         if (restent.size() <= 1) { finir(restent.isEmpty() ? null : restent.get(0)); return; }
         if (etat == Etat.COURS) { List<Equipe> v = equipes.stream().filter(Equipe::enVie).toList(); if (v.size() <= 1) manche(v.isEmpty() ? null : v.get(0), null); }
@@ -386,10 +423,13 @@ final class Combat {
         spectateurs.add(j.getUniqueId());
         pvp.combats.put(j.getUniqueId(), this);
         pvp.neuf(j);
+        eclairer(j);
         j.setGameMode(GameMode.SPECTATOR);
-        j.teleport(terrain.centre(12));
+        j.teleport(terrain.centre(terrain.carte.vue));
         Texte.ligne(j, Texte.PREFIXE + "Tu regardes §b" + mode.nom + "§f. ", Texte.bouton("§c[Quitter]", "/spawn", "§7Revenir au lobby"));
     }
+
+    long dureeManche() { return debutManche == 0 ? 0 : (System.currentTimeMillis() - debutManche) / 1000; }
 
     long duree() { return debut == 0 ? 0 : (System.currentTimeMillis() - debut) / 1000; }
 }

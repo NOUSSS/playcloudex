@@ -81,7 +81,7 @@ final class Menus implements Listener {
     void file(Player j, int taille) {
         Attente.Place p = pvp.attente.de(j);
         Menu m = new Menu("§8Combat " + taille + "v" + taille, 6);
-        List<Mode> l = Mode.TOUS;
+        List<Mode> l = Mode.TOUS.stream().filter(x -> !x.partie()).toList();
         for (int i = 0; i < l.size(); i++) {
             Mode x = l.get(i);
             long attente = pvp.attente.enAttente(x, taille), combats = pvp.enCours.stream().filter(c -> c.mode == x && !c.libre).count();
@@ -94,6 +94,18 @@ final class Menus implements Listener {
         }
         m.bouton(49, Texte.nomme(new ItemStack(Material.NETHER_STAR), "§e§lN'importe quel mode", "§7Le premier adversaire venu"), (q, c) -> { q.closeInventory(); pvp.attente.entrer(q, null, taille); });
         j.openInventory(m.inv);
+    }
+
+    // Les parties à plusieurs : un clic entre dans la salle d'attente, un second en sort.
+    void parties(Player j) {
+        Attente.Place p = pvp.attente.de(j);
+        modes(j, "§8Jouer à plusieurs", Mode::partie, x -> {
+            int n = pvp.attente.joueurs(x);
+            boolean pris = p != null && p.taille == 0 && p.modes.contains(x);
+            ItemStack i = icone(x, "§7En attente §f" + n + " §8· §7En jeu §f" + pvp.enCours.stream().filter(c -> c.mode == x).mapToInt(c -> c.combattants.size()).sum(), "§7De " + x.min + " à " + x.max + " joueurs" + (x.parEquipe > 1 ? ", par équipes" : ""), "", pris ? "§cClic : ne plus attendre" : "§aClic : jouer");
+            i.setAmount(Math.max(1, n));
+            return pris ? Texte.brillant(i) : i;
+        }, (q, x, c) -> { q.closeInventory(); if (p != null && pvp.attente.de(q) == p && p.taille == 0 && p.modes.contains(x)) pvp.attente.quitter(q, true); else pvp.attente.entrer(q, x, 0); });
     }
 
     void libre(Player j) {
@@ -112,7 +124,7 @@ final class Menus implements Listener {
         if (l.isEmpty()) m.inv.setItem(13, Texte.nomme(new ItemStack(Material.STAINED_GLASS_PANE, 1, (short) 7), "§7Aucun combat en cours"));
         for (int i = 0; i < l.size() && i < 28; i++) {
             Combat c = l.get(i);
-            String qui = c.libre ? "§7Combat libre §8· §f" + c.combattants.size() : c.chacun ? "§f" + c.equipes.size() + " §7joueurs" : c.equipes.get(0).couleur + c.equipes.get(0).noms() + " §7contre " + c.equipes.get(1).couleur + c.equipes.get(1).noms();
+            String qui = c.libre ? "§7Combat libre §8· §f" + c.combattants.size() : c.chacun ? "§f" + c.equipes.size() + " §7joueurs" : c.equipes.size() > 2 ? "§f" + c.equipes.size() + " §7équipes" : c.equipes.get(0).couleur + c.equipes.get(0).noms() + " §7contre " + c.equipes.get(1).couleur + c.equipes.get(1).noms();
             m.bouton(place(i), icone(c.mode, qui, "§7" + c.terrain.carte.nom + " §8· §7" + Texte.temps(c.duree()), "", "§aClic : regarder"), (p, k) -> { p.closeInventory(); pvp.regarder(p, c); });
         }
         j.openInventory(m.inv);
@@ -195,7 +207,7 @@ final class Menus implements Listener {
     void combatGroupe(Player j, boolean chacun) {
         if (!pvp.groupes.pret(j)) return;
         int n = pvp.groupes.de(j).joueurs().size();
-        modes(j, chacun ? "§8Chacun pour soi" : "§8Combat en équipes", x -> !chacun || x.seul(), x -> icone(x, "§aClic : lancer à " + n), (p, x, c) -> { p.closeInventory(); if (chacun) pvp.groupes.chacunPourSoi(p, x); else pvp.groupes.equipes(p, x); });
+        modes(j, chacun ? "§8Chacun pour soi" : "§8Combat en équipes", x -> chacun ? x.seul() && (!x.partie() || n <= x.max) : !x.partie() || x.parEquipe > 1 && n <= 2 * x.parEquipe, x -> icone(x, "§aClic : lancer à " + n), (p, x, c) -> { p.closeInventory(); if (chacun) pvp.groupes.chacunPourSoi(p, x); else pvp.groupes.equipes(p, x); });
     }
 
     // ---------- profil ----------
@@ -208,7 +220,7 @@ final class Menus implements Listener {
         int i = 0;
         for (Mode k : Mode.TOUS) {
             Fiche.Bilan b = f.modes.get(k.id);
-            m.inv.setItem(place(i++), b == null ? Texte.nomme(k.icone.clone(), "§7" + k.nom, "§8Jamais joué") : Texte.nomme(k.icone.clone(), "§b§l" + k.nom, "§7ELO §f" + b.elo, "§7Victoires §f" + b.victoires + " §8· §7Défaites §f" + b.defaites, "§7Série §f" + b.serie + " §8· §7Meilleure §f" + b.meilleureSerie));
+            m.inv.setItem(place(i++), b == null ? Texte.nomme(k.icone.clone(), "§7" + k.nom, "§8Jamais joué") : Texte.nomme(k.icone.clone(), "§b§l" + k.nom, k.partie() ? "§7Parties §f" + (b.victoires + b.defaites) : "§7ELO §f" + b.elo, "§7Victoires §f" + b.victoires + " §8· §7Défaites §f" + b.defaites, "§7Série §f" + b.serie + " §8· §7Meilleure §f" + b.meilleureSerie));
         }
         if (f.id.equals(j.getUniqueId())) {
             m.bouton(47, Texte.nomme(new ItemStack(Material.INK_SACK, 1, (short) (f.demandes ? 10 : 8)), f.demandes ? "§aDéfis acceptés" : "§7Défis refusés", "§7Clic : changer"), (p, c) -> { f.demandes = !f.demandes; pvp.garder(f); profil(p, f, nom); });
