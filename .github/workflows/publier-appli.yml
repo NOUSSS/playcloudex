@@ -5,6 +5,8 @@
 # À poser une fois (Settings > Secrets and variables > Actions) : le secret CLOUDEX_CLE_ADMIN (contenu
 # de app\src\cle-admin.txt) et le secret CLOUDEX_WORKER (adresse du Worker, ou tout app\connexion.txt).
 # Un secret et pas une variable : GitHub écrit les variables en clair dans le journal.
+# Machine : le runner de verifier.yml (variable RUNNER_LEGER) : il lui faut pwsh, le runtime .NET 8 et mono.
+# Variable supprimée : une machine Windows de GitHub.
 name: Publier l'appli
 
 on:
@@ -13,6 +15,8 @@ on:
     paths:
       - "app/src/*.cs"
       - "app/src/compiler.ps1"
+      - "app/src/compilateur.ps1"
+      - "app/src/prendre.ps1"
       - "app/src/icone.ico"
       - "app/src/plugin/Cloudex.jar"
       - "app/src/coop/**"
@@ -53,21 +57,26 @@ jobs:
     needs: bancs
     # Bancs en échec, ou lancé à la main sur une autre branche (bancs sautés) : rien n'est publié.
     if: ${{ !cancelled() && (github.event_name == 'pull_request' || needs.bancs.result == 'success') }}
-    runs-on: windows-latest
+    runs-on: ${{ vars.RUNNER_LEGER || 'windows-latest' }}
     timeout-minutes: 30
     steps:
       # Les fichiers publiés gardent leurs fins de ligne du dépôt, comme sur le PC de l'admin
       # (sinon git les passe en CRLF et toute l'interface repartirait chez chaque joueur).
       - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Compiler et publier
-        shell: powershell
+        shell: pwsh
         env:
           CLOUDEX_CLE_ADMIN: ${{ secrets.CLOUDEX_CLE_ADMIN }}
           CLOUDEX_WORKER: ${{ secrets.CLOUDEX_WORKER }}
           ESSAI: ${{ github.event_name == 'pull_request' }}
-        run: if ($env:ESSAI -eq 'true') { .\app\src\publier-ci.ps1 -Essai } else { .\app\src\publier-ci.ps1 }
+        run: if ($env:ESSAI -eq 'true') { ./app/src/publier-ci.ps1 -Essai } else { ./app/src/publier-ci.ps1 }
       - name: Journal de l'appli
         if: always()
-        shell: powershell
-        run: if (Test-Path app\journal-appli.txt) { Get-Content app\journal-appli.txt -Encoding UTF8 }
+        shell: pwsh
+        run: if (Test-Path app/journal-appli.txt) { Get-Content app/journal-appli.txt -Encoding UTF8 }
+      # Un runner à soi garde son dossier après le travail : la clé n'y reste pas.
+      - name: Effacer la clé d'admin
+        if: always()
+        shell: pwsh
+        run: Remove-Item app/src/cle-admin.txt, app/connexion.txt -Force -ErrorAction SilentlyContinue; exit 0

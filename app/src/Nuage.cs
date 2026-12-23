@@ -840,6 +840,7 @@ namespace SurvieGifi
     class Arbre
     {
         public readonly string Racine;
+        public char Separateur = '\\';   // celui du système pour l'appli elle-même, publiée aussi depuis Linux (MajAppli.Arbre)
         readonly string fichierIndex;
         readonly Func<string, bool> dossierInclus, fichierInclus;   // chemins relatifs, séparés par « / »
         Dictionary<string, Entree> index;
@@ -861,7 +862,7 @@ namespace SurvieGifi
 
         public string Chemin(string relatif)
         {
-            return Path.Combine(Racine, relatif.Replace('/', '\\'));
+            return Path.Combine(Racine, relatif.Replace('/', Separateur));
         }
 
         public bool Inclus(string relatif)
@@ -878,7 +879,7 @@ namespace SurvieGifi
         {
             bool sur = relatif.Length > 0 && relatif.IndexOfAny(new[] { ':', '\\' }) < 0
                 && relatif.Split('/').All(s => s.Length > 0 && s != "." && s != "..");
-            if (!sur || !Path.GetFullPath(Chemin(relatif)).StartsWith(Path.GetFullPath(Racine).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
+            if (!sur || !Path.GetFullPath(Chemin(relatif)).StartsWith(Path.GetFullPath(Racine).TrimEnd(Separateur) + Separateur, StringComparison.OrdinalIgnoreCase))
                 throw new Exception("chemin refusé dans le manifeste : " + relatif);
         }
 
@@ -1613,7 +1614,7 @@ namespace SurvieGifi
 
         public static Arbre Arbre()
         {
-            return new Arbre(Chemins.Racine, Chemins.IndexAppli, DossierInclus, FichierInclus);
+            return new Arbre(Chemins.Racine, Chemins.IndexAppli, DossierInclus, FichierInclus) { Separateur = Path.DirectorySeparatorChar };
         }
 
         static bool DossierInclus(string relatif)
@@ -1761,7 +1762,7 @@ namespace SurvieGifi
             var connus = enLigne.Hashes();
             var aEnvoyer = fichiers.Where(e => !connus.Contains(e.Value.H)).GroupBy(e => e.Value.H).Select(g => g.First()).ToList();
             journal("Publication de l'appli : " + fichiers.Count + " fichiers, " + aEnvoyer.Count + " à envoyer.");
-            string dossier = Path.Combine(Path.GetTempPath(), "survie-gifi-publication");
+            string dossier = Path.Combine(Path.GetTempPath(), "cloudex-publication-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(dossier);
             Nuage.EnParallele(aEnvoyer, Nuage.Transferts, e =>
             {
@@ -1773,6 +1774,7 @@ namespace SurvieGifi
                 Nuage.EnvoyerObjet(e.Value.H, gz, "appli", admin);
                 File.Delete(gz);
             });
+            Directory.Delete(dossier, true);
             var r = Nuage.Appeler("POST", "/appli", new Dictionary<string, object> { { "fichiers", Manifeste.FichiersJson(fichiers) } },
                 "appli", admin, 60000);
             if (!r.Ok) throw new Exception("publication refusée : " + r.Brut);

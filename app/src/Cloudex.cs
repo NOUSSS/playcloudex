@@ -429,7 +429,7 @@ namespace SurvieGifi
         public static readonly string EtatsServeurs = Path.Combine(App, "serveurs");   // état de chaque serveur sur ce PC
         public static readonly string IndexAppli = Path.Combine(App, "index-appli.json");
         public static readonly string VersionAppli = Path.Combine(App, "version-appli.txt");
-        public static readonly string CleAdmin = Path.Combine(App, @"src\cle-admin.txt");
+        public static readonly string CleAdmin = Path.Combine(App, "src", "cle-admin.txt");
         public static readonly string CleAdminInstallee = Path.Combine(App, "cle-admin.json");   // installation guidée : clé d'admin de ce PC
         public static readonly string Cache = Path.Combine(App, "cache");   // onglet Joueurs de Sons of the Forest, réglages lus dans le cloud
         public static readonly string JeuSotf = Path.Combine(App, "sotf-jeu.txt");   // exe de Sons of the Forest vu sur ce PC (bouton « Lancer le jeu »)

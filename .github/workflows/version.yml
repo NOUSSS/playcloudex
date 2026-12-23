@@ -2,7 +2,7 @@
 # télécharge, et d'où elle se met à jour (app/src/Versions.cs). À chaque fusion sur main qui change
 # l'appli, le site ou les Workers qu'elle embarque. Sur une PR : fabrique seulement (essai), le zip se
 # prend dans les fichiers du lancement. Dépôt privé : rien n'est publié, personne ne pourrait le lire.
-# Aucun secret à poser.
+# Aucun secret à poser. Machine : comme publier-appli.yml.
 name: Version de Cloudex
 
 on:
@@ -32,17 +32,17 @@ permissions:
 jobs:
   fabriquer:
     if: github.event_name == 'pull_request' || (github.ref == 'refs/heads/main' && !github.event.repository.private)
-    runs-on: windows-latest
+    runs-on: ${{ vars.RUNNER_LEGER || 'windows-latest' }}
     timeout-minutes: 20
     steps:
       - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
-      - shell: powershell
-        run: .\app\src\publier-github.ps1 -Sortie "$env:RUNNER_TEMP\version"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - shell: pwsh
+        run: ./app/src/publier-github.ps1 -Sortie "$env:RUNNER_TEMP/version"
       - uses: actions/upload-artifact@v4
         with:
           name: version
-          path: ${{ runner.temp }}\version\*
+          path: ${{ runner.temp }}/version/*
           compression-level: 0
           retention-days: 7
 

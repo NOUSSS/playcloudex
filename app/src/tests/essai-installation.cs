@@ -288,9 +288,8 @@ static class EssaiInstallation
             }
             Demander("POST", faux + "/essai/publier?nom=version.json", json.Serialize(new { version = 202701010000L, etiquette = "v2027.01.01-0000", fichiers = fichiers }));
         };
-        // Sous mono, « \\ » n'est qu'une lettre : les fichiers de l'appli se retrouvent à plat sous ce dossier.
-        string racine = ici + "\\", interfaceAppli = Path.Combine(racine, "app\\ui\\index.html"), numero = Path.Combine(app, "version-appli.txt");
-        Directory.CreateDirectory(racine); Statique(exe.GetType("SurvieGifi.Chemins"), "Racine", racine); File.WriteAllText(interfaceAppli, "ancienne"); File.WriteAllText(numero, "202612220000");
+        string racine = Path.Combine(ici, "installee"), interfaceAppli = Path.Combine(racine, "app", "ui", "index.html"), numero = Path.Combine(app, "version-appli.txt");
+        Directory.CreateDirectory(Path.GetDirectoryName(interfaceAppli)); Statique(exe.GetType("SurvieGifi.Chemins"), "Racine", racine); File.WriteAllText(interfaceAppli, "ancienne"); File.WriteAllText(numero, "202612220000");
         var maj = exe.GetType("SurvieGifi.MajAppli");
         Func<object> installer = () => appeler(maj, "Appliquer", new[] { appeler(versions, "Derniere", new object[0]), (Action<string, long, long>)((t, f, n) => { }) });
         publier("app/ui/index.html");

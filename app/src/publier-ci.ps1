@@ -1,5 +1,5 @@
 ﻿# Publication de l'appli sans le PC de l'admin : lancé par .github/workflows/publier-appli.yml sur
-# un runner Windows (dépôt tout juste cloné, rien d'autre). Le dépôt n'a ni app\bin, ni Java :
+# un runner Windows ou Linux (dépôt tout juste cloné, rien d'autre). Le dépôt n'a ni app\bin, ni Java :
 # on les reprend tels quels de la version en ligne (mêmes octets, donc rien à renvoyer),
 # puis compiler.ps1 -Publier compile l'exe et publie comme sur le PC de l'admin.
 #   CLOUDEX_CLE_ADMIN : clé d'admin (secret GitHub), écrite le temps du job dans app\src\cle-admin.txt.
@@ -60,7 +60,7 @@ foreach ($f in $fichiers) {
     $relatif = $f.Name
     if ($relatif -match '(^|/)\.\.(/|$)|[:\\]') { throw "chemin refusé dans le manifeste : $relatif" }
     $hash = $f.Value.h
-    $destination = Join-Path $racine ($relatif -replace '/', '\')
+    $destination = Join-Path $racine $relatif
     [IO.Directory]::CreateDirectory((Split-Path -Parent $destination)) | Out-Null
     $tentative = 0
     while ($true) {

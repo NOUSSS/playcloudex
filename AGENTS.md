@@ -69,6 +69,9 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
   joueurs : fait tout seul à chaque fusion sur main qui touche l'appli (GitHub Actions,
   `.github/workflows/publier-appli.yml`, aussi lançable à la main : Actions > Publier l'appli) ;
   sur le PC de l'admin : `app\src\compiler.ps1 -Publier`.
+- Compiler et publier marchent aussi sous Linux avec les mêmes scripts (`pwsh`, .NET 8, mono pour publier),
+  même exe Windows. Machine des workflows : le runner que nomme la variable GitHub `RUNNER_LEGER` (vide : celles
+  de GitHub). Dépôt public : la vider, une PR d'inconnu s'exécuterait sur le runner de nouss.
 - Plugin PvP : la fusion d'un nouveau `app/src/pvp/PVP.jar` le met en service (`app/src/pvp/AGENTS.md`).
 - Version à télécharger, pour les installations guidées (Releases du dépôt, Java compris) :
   `.github/workflows/version.yml` ; seulement un essai sur une PR, et rien de publié tant que le dépôt est privé.
