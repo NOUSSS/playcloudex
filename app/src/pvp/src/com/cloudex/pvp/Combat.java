@@ -171,9 +171,12 @@ final class Combat {
         j.getInventory().setContents(sac);
         j.getInventory().setArmorContents(armure);
         for (PotionEffect e : mode.effets) j.addPotionEffect(e, true);
+        eclairer(j);
         jeu.equiper(m, j);
         j.updateInventory();
     }
+
+    void eclairer(Player j) { if (mode.clair) j.addPotionEffect(new PotionEffect(PotionEffectType.NIGHT_VISION, Integer.MAX_VALUE, 0, true, false), true); }
 
     // Immobile pendant le décompte, sans à-coups : vitesse nulle et saut impossible, côté joueur.
     static void figer(Player j, boolean oui) {
@@ -302,6 +305,7 @@ final class Combat {
 
     void fantome(Player j, boolean aCouvert) {
         pvp.neuf(j);
+        eclairer(j);
         j.setGameMode(GameMode.SPECTATOR);
         Location l = j.getLocation();
         if (aCouvert || !terrain.proche(l) || l.getY() < Chantier.SOL) j.teleport(terrain.centre(terrain.carte.vue));
@@ -417,6 +421,7 @@ final class Combat {
         spectateurs.add(j.getUniqueId());
         pvp.combats.put(j.getUniqueId(), this);
         pvp.neuf(j);
+        eclairer(j);
         j.setGameMode(GameMode.SPECTATOR);
         j.teleport(terrain.centre(terrain.carte.vue));
         Texte.ligne(j, Texte.PREFIXE + "Tu regardes §b" + mode.nom + "§f. ", Texte.bouton("§c[Quitter]", "/spawn", "§7Revenir au lobby"));

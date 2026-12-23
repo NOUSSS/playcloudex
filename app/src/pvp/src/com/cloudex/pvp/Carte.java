@@ -7,7 +7,7 @@ import org.bukkit.World;
 // Une carte : où l'on apparaît, où l'on meurt, où l'on marque, et comment la construire. Coordonnées
 // autour de (0, 0), équipe A (rouge) côté z négatif, équipe B (bleue) en miroir.
 final class Carte {
-    enum Type { ARENE, BUILD, BOXE, SUMO, PONT, LITS, SPLEEF, BATON, PERLES, RUEE, MLG }
+    enum Type { ARENE, BUILD, BOXE, SUMO, PONT, LITS, SPLEEF, BATON, PERLES, RUEE, MLG, ETAGES }
 
     record Zone(double x0, double y0, double z0, double x1, double y1, double z1) {
         boolean contient(double x, double y, double z) { return x >= x0 && x <= x1 && y >= y0 && y <= y1 && z >= z0 && z <= z1; }

@@ -36,6 +36,7 @@ final class Mode {
     // joueurs (max à 0 : pas une partie), en « equipes » équipes au plus
     // de parEquipe au plus (1 : chacun pour soi).
     int min = 2, max, parEquipe = 1, equipes = Integer.MAX_VALUE;
+    boolean clair;                  // vision nocturne pour tous, spectateurs compris : la lumière de la 1.8 n'entre pas sous un toit
     boolean frapper = true;         // faux : on ne peut pas se toucher
     int limite = 15;                // minutes avant l'égalité
     java.util.function.Function<Combat, Jeu> jeu = Jeu::new;
@@ -181,6 +182,8 @@ final class Mode {
         perles.vies = 3; perles.construire = true; perles.figer = true; perles.degats = false; perles.recul = "baton"; perles.perle = 6; perles.reapparition = 20;
         Mode spleef = ajouter(new Mode("spleef", "Spleef", Carte.Type.SPLEEF, But.ELIMINATION, o(Material.DIAMOND_SPADE), "Creuse sous ses pieds", d -> { ItemStack[] k = vide(); k[0] = inc(e(o(Material.DIAMOND_SPADE), EFFICACE, 5)); return k; }));
         spleef.degats = false; spleef.figer = true; spleef.construire = true; spleef.points = 2; spleef.remettre = true; spleef.cassables.add(Material.SNOW_BLOCK);
+        Mode fragile = ajouter(new Mode("fragile", "Sol Fragile", Carte.Type.ETAGES, But.ELIMINATION, o(Material.WOOL, 1, 14), "Un bloc rouge cède sous tes pas", d -> vide()));
+        fragile.max = 12; fragile.jeu = Etages::new; fragile.frapper = false; fragile.degats = false; fragile.chute = false; fragile.figer = true; fragile.remettre = true; fragile.clair = true;
     }
 
     static ItemStack[] litsBase(DyeColor d) {
