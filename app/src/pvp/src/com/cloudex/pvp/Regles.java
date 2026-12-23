@@ -296,7 +296,7 @@ final class Regles implements Listener {
     public void jeter(PlayerDropItemEvent e) {
         if (batit(e.getPlayer())) return;
         Material t = e.getItemDrop().getItemStack().getType();
-        if (enJeu(e.getPlayer()) == null || !pvp.combat(e.getPlayer()).mode.jeter && (t.name().endsWith("_SWORD") || t == Material.STICK || t.name().endsWith("_AXE") && !t.name().contains("PICK") || t == Material.SHEARS)) { e.setCancelled(true); return; }
+        if (enJeu(e.getPlayer()) == null || pvp.combat(e.getPlayer()).mode.fixe || !pvp.combat(e.getPlayer()).mode.jeter && (t.name().endsWith("_SWORD") || t == Material.STICK || t.name().endsWith("_AXE") && !t.name().contains("PICK") || t == Material.SHEARS)) { e.setCancelled(true); return; }
         if (t == Material.BOWL || t == Material.GLASS_BOTTLE) e.getItemDrop().remove();
     }
 
@@ -387,7 +387,6 @@ final class Regles implements Listener {
             return;
         }
         c.poses.add(cle(b));
-        if (c.mode.infini) { ItemStack i = e.getItemInHand().clone(); i.setAmount(64); Bukkit.getScheduler().runTask(pvp, () -> { if (enJeu(j) != null && j.getItemInHand() != null && (j.getItemInHand().getType() == i.getType() || j.getItemInHand().getType() == Material.AIR)) j.setItemInHand(i); }); }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -410,7 +409,7 @@ final class Regles implements Listener {
         ItemStack rendu = t == Material.SNOW_BLOCK ? new ItemStack(Material.SNOW_BALL, 2) : t == Material.STONE ? new ItemStack(Material.COBBLESTONE) : new ItemStack(t, 1, b.getData());
         e.setCancelled(false);
         b.setTypeIdAndData(0, (byte) 0, true);
-        if (!c.mode.infini && t != Material.OBSIDIAN) j.getInventory().addItem(rendu);
+        if (t != Material.OBSIDIAN) j.getInventory().addItem(rendu);
     }
 
     @EventHandler(ignoreCancelled = true)

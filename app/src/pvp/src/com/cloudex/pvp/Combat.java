@@ -56,10 +56,10 @@ final class Combat {
         Player joueur() { return Bukkit.getPlayer(id); }
     }
 
-    static final ChatColor[] COULEURS = { ChatColor.RED, ChatColor.BLUE, ChatColor.GREEN, ChatColor.YELLOW, ChatColor.AQUA, ChatColor.LIGHT_PURPLE, ChatColor.GOLD, ChatColor.WHITE, ChatColor.DARK_GREEN, ChatColor.DARK_AQUA };
-    static final DyeColor[] TEINTURES = { DyeColor.RED, DyeColor.BLUE, DyeColor.LIME, DyeColor.YELLOW, DyeColor.LIGHT_BLUE, DyeColor.MAGENTA, DyeColor.ORANGE, DyeColor.WHITE, DyeColor.GREEN, DyeColor.CYAN };
+    static final ChatColor[] COULEURS = { ChatColor.RED, ChatColor.BLUE, ChatColor.GREEN, ChatColor.YELLOW, ChatColor.AQUA, ChatColor.LIGHT_PURPLE, ChatColor.GOLD, ChatColor.WHITE, ChatColor.DARK_GREEN, ChatColor.DARK_AQUA, ChatColor.DARK_GRAY };
+    static final DyeColor[] TEINTURES = { DyeColor.RED, DyeColor.BLUE, DyeColor.LIME, DyeColor.YELLOW, DyeColor.LIGHT_BLUE, DyeColor.MAGENTA, DyeColor.ORANGE, DyeColor.WHITE, DyeColor.GREEN, DyeColor.CYAN, DyeColor.GRAY };
 
-    static final String[] NOMS = { "Rouge", "Bleu", "Vert", "Jaune", "Cyan", "Rose", "Orange", "Blanc", "Sapin", "Turquoise" };
+    static final String[] NOMS = { "Rouge", "Bleu", "Vert", "Jaune", "Cyan", "Rose", "Orange", "Blanc", "Sapin", "Turquoise", "Gris" };
 
     static int numero;
     final int id = ++numero;
@@ -89,7 +89,8 @@ final class Combat {
         terrain.prendre();
         int n = 0;
         for (List<Player> c : camps) {
-            Equipe e = new Equipe(n, chacun ? c.get(0).getName() : NOMS[n % NOMS.length], COULEURS[n % COULEURS.length], TEINTURES[n % TEINTURES.length]);
+            int k = mode.teinte(n) % COULEURS.length;
+            Equipe e = new Equipe(n, chacun ? c.get(0).getName() : NOMS[k], COULEURS[k], TEINTURES[k]);
             for (Player j : c) { Combattant m = new Combattant(j.getUniqueId(), j.getName(), e); e.membres.add(m); combattants.put(j.getUniqueId(), m); }
             equipes.add(e);
             n++;
@@ -246,6 +247,7 @@ final class Combat {
             int total = a.equipe.membres.stream().mapToInt(m -> m.coups).sum();
             if (total >= mode.coups * a.equipe.membres.size()) { v.vivant = false; garder(v, jv); finir(a.equipe); }
         }
+        if (etat == Etat.COURS) jeu.coup(a, v, ja, jv);
     }
 
     void garder(Combattant m, Player j) {
@@ -277,7 +279,8 @@ final class Combat {
         if (t != null) { t.tues++; Player jt = t.joueur(); if (jt != null) { Texte.son(jt, Sound.SUCCESSFUL_HIT, 1, 1); if (libre) recompenser(t, jt); } }
         boolean definitif = !jeu.revient(m);
         jeu.mort(m, j, t, definitif);
-        annoncer(m.equipe.couleur + m.nom + (t == null ? (chute ? " §7est tombé" : " §7est mort") : " §7a été " + (chute ? "poussé dans le vide" : "tué") + " par " + t.equipe.couleur + t.nom + (libre ? " §7(§c" + Texte.dixieme(t.joueur() == null ? 0 : t.joueur().getHealth() / 2) + "❤§7)" : ""))
+        String recit = jeu.recit(m, t);
+        annoncer(m.equipe.couleur + m.nom + (recit != null ? recit : t == null ? (chute ? jeu.chute(m) : " §7est mort") : " §7a été " + (chute ? "poussé dans le vide" : "tué") + " par " + t.equipe.couleur + t.nom + (libre ? " §7(§c" + Texte.dixieme(t.joueur() == null ? 0 : t.joueur().getHealth() / 2) + "❤§7)" : ""))
             + (mode.respawn() && definitif ? " §c§lÉLIMINÉ" : mode.but == Mode.But.VIES ? " §7(" + m.vies + " vie" + Texte.s(m.vies) + ")" : ""));
         m.dernier = null; m.serie = 0;
         if (libre) { j.setHealth(j.getMaxHealth()); placer(m, j, false); return; }
@@ -292,7 +295,7 @@ final class Combat {
         ranger();
         List<Equipe> restent = equipes.stream().filter(Equipe::enVie).toList();
         // Une mort se voit : le corps tombe là où il était, avec un éclair, et le joueur devient spectateur.
-        if (!chute) { Cadavre.poser(j, presents()); eclair(j.getLocation()); }
+        if (!chute) { Cadavre.poser(j, presents()); jeu.eclat(j.getLocation()); }
         if (restent.size() <= 1) { manche(restent.isEmpty() ? null : restent.get(0), j); }
         else fantome(j, chute);
     }
@@ -348,7 +351,6 @@ final class Combat {
         int camp = b.getZ() < terrain.oz ? 0 : 1;
         Equipe e = equipes.get(camp);
         if (e == m.equipe) { Player j = m.joueur(); if (j != null) Texte.barre(j, "§cC'est ton lit"); return false; }
-        if (mode.but == Mode.But.LIT_POINT) { marquer(m, "§7a cassé le lit"); return true; }
         if (!e.lit) return false;
         e.lit = false;
         for (int dz = -1; dz <= 1; dz++) { Block x = b.getRelative(0, 0, dz); if (x.getType() == Material.BED_BLOCK && x != b) x.setTypeIdAndData(0, (byte) 0, false); }
