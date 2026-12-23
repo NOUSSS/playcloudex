@@ -57,6 +57,7 @@ import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerPickupItemEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.event.player.PlayerToggleFlightEvent;
 import org.bukkit.event.weather.WeatherChangeEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.metadata.FixedMetadataValue;
@@ -318,15 +319,32 @@ final class Regles implements Listener {
         Texte.barre(j, "§cHors de l'arène : perle rendue");
     }
 
+    // Celui qui est figé par le décompte (Combat.figer), ou null.
+    Combat.Combattant fige(Player j) {
+        Combat c = pvp.combat(j);
+        if (c == null || c.etat != Combat.Etat.DECOMPTE || !c.mode.figer || c.libre) return null;
+        Combat.Combattant m = c.actif(j);
+        return m == null || m.place == null ? null : m;
+    }
+
+    // Deux appuis sur saut arrêtent le vol : on le remet, d'une place arrêtée (sinon il retombe et recommence).
+    @EventHandler
+    public void voler(PlayerToggleFlightEvent e) {
+        Combat.Combattant m = fige(e.getPlayer());
+        if (m == null || e.isFlying()) return;
+        e.setCancelled(true);
+        Location l = m.place.clone(), ici = e.getPlayer().getLocation();
+        l.setYaw(ici.getYaw()); l.setPitch(ici.getPitch());
+        e.getPlayer().teleport(l);
+    }
+
     // Figé pendant le décompte. La vitesse nulle suffit ; ceci ne rattrape que ce qui passe quand même.
     @EventHandler(ignoreCancelled = true)
     public void bouger(PlayerMoveEvent e) {
-        Combat c = pvp.combat(e.getPlayer());
-        if (c == null || c.etat != Combat.Etat.DECOMPTE || !c.mode.figer || c.libre) return;
-        Combat.Combattant m = c.actif(e.getPlayer());
-        if (m == null || m.place == null) return;
-        double dx = e.getTo().getX() - m.place.getX(), dz = e.getTo().getZ() - m.place.getZ();
-        if (dx * dx + dz * dz < .25) return;
+        Combat.Combattant m = fige(e.getPlayer());
+        if (m == null) return;
+        double dx = e.getTo().getX() - m.place.getX(), dy = e.getTo().getY() - m.place.getY(), dz = e.getTo().getZ() - m.place.getZ();
+        if (dx * dx + dy * dy + dz * dz < .25) return;
         Location l = m.place.clone();
         l.setYaw(e.getTo().getYaw()); l.setPitch(e.getTo().getPitch());
         e.setTo(l);
@@ -344,7 +362,7 @@ final class Regles implements Listener {
         if (y > k.yMax) { Texte.barre(j, "§cHauteur maximale"); return false; }
         if (y < k.yMin || !c.terrain.remis(b.getLocation()) || !k.dedans.test(x, z)) { Texte.barre(j, "§cHors de l'arène"); return false; }
         if (!c.chacun && Math.abs(x - .5) <= 2.1 && Math.abs(Math.abs(z - .5) - k.departZ) <= 1.1 && y < k.departY + 3 && c.mode.but != Mode.But.ELIMINATION) return false;
-        if (k.but != null) for (int n = 0; n < 2; n++) { Carte.Zone g = k.but(n); if (x > g.x0() - 1 && x < g.x1() + 1 && z > g.z0() - 1 && z < g.z1() + 1 && y < Chantier.SOL + 4) return false; }
+        if (k.but != null) for (int n = 0; n < 2; n++) { Carte.Zone g = k.but(n); if (x > g.x0() - 1 && x < g.x1() + 1 && z > g.z0() - 1 && z < g.z1() + 1 && y < g.y1() + 4) return false; }
         return true;
     }
 
@@ -383,7 +401,7 @@ final class Regles implements Listener {
         Material t = b.getType();
         if (t == Material.BED_BLOCK) { if (c.mode.cassables.contains(t)) c.casserLit(m, b); return; }
         boolean pose = c.poses.contains(cle(b)), roche = c.mode.but == Mode.But.ELIMINATION && c.mode.voirSante && b.getY() > Chantier.SOL && (t == Material.COBBLESTONE || t == Material.STONE || t == Material.OBSIDIAN);
-        if (!pose && !roche && !c.mode.cassables.contains(t)) return;
+        if (!pose && !roche && !(c.mode.cassables.contains(t) && c.terrain.fragile(b))) return;
         // Le bloc revient droit dans l'inventaire : rien ne traîne, rien à ramasser.
         c.poses.remove(cle(b));
         ItemStack rendu = t == Material.SNOW_BLOCK ? new ItemStack(Material.SNOW_BALL, 2) : t == Material.STONE ? new ItemStack(Material.COBBLESTONE) : new ItemStack(t, 1, b.getData());
@@ -444,7 +462,7 @@ final class Regles implements Listener {
             Block b = l.getBlock().getRelative(x, y, z);
             if (b.getType() == Material.AIR || !c.terrain.remis(b.getLocation()) || b.getLocation().add(.5, .5, .5).distance(l) > r - (b.getType() == Material.WOOD ? 1 : 0) + pvp.hasard.nextDouble() * .4 - .2) continue;
             boolean mou = b.getType() == Material.WOOL || b.getType() == Material.LADDER || b.getType() == Material.WOOD;
-            if (mou && (c.poses.remove(cle(b)) || c.mode.cassables.contains(b.getType()))) b.setTypeIdAndData(0, (byte) 0, false);
+            if (mou && (c.poses.remove(cle(b)) || c.mode.cassables.contains(b.getType()) && c.terrain.fragile(b))) b.setTypeIdAndData(0, (byte) 0, false);
         }
         for (Combat.Combattant m : List.copyOf(c.combattants.values())) {
             Player j = m.joueur();

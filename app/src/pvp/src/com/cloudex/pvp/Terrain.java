@@ -2,6 +2,7 @@ package com.cloudex.pvp;
 
 import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 
@@ -23,6 +24,9 @@ final class Terrain {
 
     // Ce qui est remis à neuf après un combat : rien d'autre ne doit pouvoir se casser.
     boolean remis(Location l) { return Math.abs(l.getBlockX() - ox) <= carte.zoneX && Math.abs(l.getBlockZ() - oz) <= carte.zoneZ; }
+
+    // Un bloc de la carte que le jeu laisse casser.
+    boolean fragile(Block b) { return carte.fragile.test(b.getX() - ox, b.getY(), b.getZ() - oz); }
 
     boolean proche(Location l) { return Math.abs(x(l)) <= carte.borneX + 40 && Math.abs(z(l)) <= carte.borneZ + 40; }
 
