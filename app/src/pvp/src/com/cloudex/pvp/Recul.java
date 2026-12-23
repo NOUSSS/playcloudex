@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.bukkit.Location;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.enchantments.Enchantment;
+import org.bukkit.entity.Arrow;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.FishHook;
 import org.bukkit.entity.Player;
@@ -81,6 +82,7 @@ final class Recul implements Listener {
         if (!(e.getEntity() instanceof Player v)) return;
         Combat c = pvp.combat(v);
         if (c == null) return;
+        if (e.getDamager() instanceof Arrow f && f.getShooter() == v) { prevus.put(v.getUniqueId(), new Prevu(propulser(f, v), pvp.tic)); return; }
         Player a;
         boolean corps = e.getDamager() instanceof Player;
         if (corps) a = (Player) e.getDamager();
@@ -88,6 +90,15 @@ final class Recul implements Listener {
         else if ((e.getDamager() instanceof org.bukkit.entity.Snowball || e.getDamager() instanceof org.bukkit.entity.Egg) && ((org.bukkit.entity.Projectile) e.getDamager()).getShooter() instanceof Player p) a = p;
         else return;   // flèches, explosions : recul de la 1.8 ou celui du mode
         prevus.put(v.getUniqueId(), new Prevu(calculer(profils.get(c.mode.recul), a, v, corps), pvp.tic));
+    }
+
+    // Touché par sa propre flèche : la 1.8 pousse de la place du tireur vers celle du touché, donc ici au hasard.
+    // Même force, mais dans le sens de la flèche (ou du regard, si elle retombe à la verticale).
+    static Vector propulser(Arrow f, Player v) {
+        Vector sens = f.getVelocity().setY(0);
+        if (sens.length() < .01) { double yaw = Math.toRadians(v.getLocation().getYaw()); sens = new Vector(-Math.sin(yaw), 0, Math.cos(yaw)); }
+        int frappe = f.getKnockbackStrength();
+        return sens.normalize().multiply(.4 + .6 * frappe).setY(frappe > 0 ? .461 : .361);
     }
 
     // En 1.8, chaque dégât de brûlure ou de poison protège une demi-seconde : le coup d'épée qui suit ne donne

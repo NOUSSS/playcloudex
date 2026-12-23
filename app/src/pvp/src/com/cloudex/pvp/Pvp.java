@@ -315,12 +315,24 @@ public final class Pvp extends JavaPlugin implements Listener {
         if (g != null && t.startsWith("@") && t.length() > 1) {
             e.setCancelled(true);
             String m = "§d" + e.getPlayer().getName() + " §8» §f" + t.substring(1).trim();
-            Bukkit.getScheduler().runTask(this, () -> g.dire(m));
+            Bukkit.getScheduler().runTask(this, () -> { for (Player x : g.joueurs()) if (!tait(e.getPlayer(), x)) x.sendMessage("§d§lGROUPE §8» §f" + m); });
             return;
         }
         e.setFormat("§b%1$s §8» §f%2$s");
-        Combat c = combat(e.getPlayer());
-        if (c != null && c.mode.secret && c.etat == Combat.Etat.COURS && c.actif(e.getPlayer()) == null) e.getRecipients().removeIf(x -> combat(x) == c && c.actif(x) != null);
+        e.getRecipients().removeIf(x -> tait(e.getPlayer(), x));
+    }
+
+    // Rôles cachés : un mort (même revenu au lobby) ou un spectateur ne souffle rien à ceux qui jouent encore.
+    boolean tait(Player de, Player a) {
+        Combat c = combat(a);
+        return c != null && c.mode.secret && c.etat == Combat.Etat.COURS && c.actif(a) != null && c.actif(de) == null && (c.membre(de) != null || combat(de) == c);
+    }
+
+    @EventHandler
+    public void commande(org.bukkit.event.player.PlayerCommandPreprocessEvent e) {
+        if (!e.getMessage().toLowerCase().matches("/(minecraft:|bukkit:)?(tell|msg|w|me)( .*)?") || Bukkit.getOnlinePlayers().stream().noneMatch(x -> tait(e.getPlayer(), x))) return;
+        e.setCancelled(true);
+        Texte.dire(e.getPlayer(), "§cPas de message privé tant que la partie n'est pas finie.");
     }
 
     // « save-all » de la 1.8 répond autrement que ce que l'appli attend pour envoyer le monde. Rien

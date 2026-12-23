@@ -57,7 +57,7 @@ final class Affichage {
             String n = "c" + couleur.replace("§", "") + (cache ? "x" : "");
             if (n.equals(noms.put(pseudo, n))) return;
             Team t = s.getTeam(n);
-            if (t == null) { t = s.registerNewTeam(n); t.setPrefix(couleur); if (cache) t.setNameTagVisibility(org.bukkit.scoreboard.NameTagVisibility.NEVER); }
+            if (t == null) { t = s.registerNewTeam(n); t.setPrefix(couleur); if (cache) { t.setNameTagVisibility(org.bukkit.scoreboard.NameTagVisibility.NEVER); t.setCanSeeFriendlyInvisibles(false); } }
             t.addEntry(pseudo);
         }
     }
@@ -83,7 +83,7 @@ final class Affichage {
         Combat c = pvp.combat(j);
         boolean montre = pvp.fiche(j).tableau;
         t.ecrire(!montre ? List.of() : c == null ? lobby(j) : c.membre(j) != null ? combat(j, c, c.membre(j)) : spectateur(c));
-        for (Player x : Bukkit.getOnlinePlayers()) t.nom(x.getName(), couleur(j, c, x), c != null && c.mode.secret && c.etat != Combat.Etat.FINI && pvp.combat(x) == c);
+        for (Player x : Bukkit.getOnlinePlayers()) t.nom(x.getName(), couleur(j, c, x), c != null && c.mode.secret && c.etat != Combat.Etat.FINI && (pvp.combat(x) == c || c.membre(x) != null));
         boolean vie = c != null && c.mode.voirSante;
         if (vie && t.vie == null) { t.vie = t.s.registerNewObjective("vie", "dummy"); t.vie.setDisplayName("§c❤"); t.vie.setDisplaySlot(DisplaySlot.BELOW_NAME); }
         if (!vie && t.vie != null) { t.vie.unregister(); t.vie = null; }

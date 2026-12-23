@@ -1,8 +1,10 @@
 package com.cloudex.pvp;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.server.v1_8_R3.BlockPosition;
@@ -28,6 +30,9 @@ import org.bukkit.entity.Player;
 // un jeu 1.8 qui dessine un dormeur sans trouver son lit plante (tronçon renvoyé, spectateur qui arrive).
 final class Corps {
     private static final class Mort { int id; Location ou; BlockPosition lit; boolean pose; List<Packet<?>> paquets = new ArrayList<>(); final Set<UUID> vus = new HashSet<>(); }
+
+    private static final int ATTENTE = 40;                // tics avant de montrer les corps à qui arrive
+    private final Map<UUID, Integer> depuis = new HashMap<>();   // ceux qui regardent, et depuis combien de tics
 
     final List<Mort> morts = new ArrayList<>();
 
@@ -56,13 +61,24 @@ final class Corps {
             Cadavre.champ(dort, "b").set(dort, m.lit);
             m.paquets = List.of(p, lit, dort, new PacketPlayOutEntityTeleport(m.id, (int) Math.floor(l.getX() * 32), (int) Math.floor(y * 32), (int) Math.floor(l.getZ() * 32), (byte) 0, (byte) 0, true));
         } catch (ReflectiveOperationException x) { return; }
-        tic(temoins);
+        montrer(temoins);
     }
 
-    // Ceux qui arrivent après (spectateurs) les voient aussi, une fois le lit reçu.
+    // Ceux qui arrivent après (spectateurs) les voient aussi, une fois le lit reçu : sans lui, le corps reste debout.
+    // Ce qui part vers eux n'est mis en file qu'après leur premier mouvement, d'où l'attente.
     void tic(List<Player> presents) {
+        depuis.keySet().removeIf(u -> {
+            if (presents.stream().anyMatch(t -> t.getUniqueId().equals(u))) return false;
+            for (Mort m : morts) if (m.vus.remove(u) && Bukkit.getPlayer(u) != null) envoyer(Bukkit.getPlayer(u), new PacketPlayOutEntityDestroy(m.id));
+            return true;
+        });
+        for (Player t : presents) depuis.merge(t.getUniqueId(), 1, Integer::sum);
+        montrer(presents);
+    }
+
+    private void montrer(List<Player> presents) {
         for (Mort m : morts) for (Player t : presents) {
-            if (((CraftPlayer) t).getHandle().chunkCoordIntPairQueue.contains(new ChunkCoordIntPair(m.lit.getX() >> 4, m.lit.getZ() >> 4)) || !m.vus.add(t.getUniqueId())) continue;
+            if (depuis.getOrDefault(t.getUniqueId(), 0) < ATTENTE || ((CraftPlayer) t).getHandle().chunkCoordIntPairQueue.contains(new ChunkCoordIntPair(m.lit.getX() >> 4, m.lit.getZ() >> 4)) || !m.vus.add(t.getUniqueId())) continue;
             for (Packet<?> p : m.paquets) envoyer(t, p);
         }
     }
