@@ -403,10 +403,13 @@ try {
     await page.locator("#creaValider:enabled").waitFor({ timeout: 45000 }).catch(() => {});
     verifier("adresse : le domaine relié est pris", (await page.innerText("#btnDomaine")) === ".exemple.fr" && await page.locator("#suiteDomaine").isHidden());
     await page.click("#creaValider");
-    await page.locator("#creaEtapes li.encours .barre").waitFor({ timeout: 45000 }).catch(() => {});
+    // L'étape ne dure que 700 ms : les deux se regardent d'un coup, sinon elle finit entre deux lectures.
+    const vues = await page.waitForFunction(() => ["spin", "barre"].every((c) => {
+      const e = document.querySelector("#creaEtapes li.encours ." + c);
+      return e && e.checkVisibility({ visibilityProperty: true }) && e.getBoundingClientRect().width > 0;
+    }), null, { timeout: 45000 }).then(() => true, () => false);
     await capture(page, "creation");
-    verifier("création : la roue de l'étape en cours et sa barre se voient",
-      await page.locator("#creaEtapes li.encours .spin").isVisible() && await page.locator("#creaEtapes li.encours .barre").isVisible());
+    verifier("création : la roue de l'étape en cours et sa barre se voient", vues);
     await page.close();
 
     page = await neuf("retrouvee", 520);
