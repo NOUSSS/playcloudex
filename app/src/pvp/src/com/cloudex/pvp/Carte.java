@@ -39,7 +39,7 @@ final class Carte {
     Zone but;                                          // but de A (B y marque), en miroir pour B
     int litZ;                                          // tête du lit de A en (0, SOL + 1, -litZ), pied devant
     Piste piste;                                       // Deathrun : le parcours et ses pièges
-    boolean grande;                                    // pour les combats à plus de quatre
+    boolean grande;                                    // pour les combats à plus de quatre (à plus de deux en sumo)
 
     Carte(String id, String nom, Type type, Consumer<Chantier> construire) {
         this.id = id; this.nom = nom; this.type = type; this.construire = construire;
