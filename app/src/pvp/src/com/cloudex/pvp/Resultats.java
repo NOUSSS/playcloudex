@@ -59,7 +59,7 @@ final class Resultats {
                 if (m != null) j.sendMessage("  §7Ton ELO global §8» " + (m.equipe == g ? "§a" : "§c") + ecart(m.globalAvant, m.globalApres));
             }
             j.sendMessage("  §7" + c.mode.nom + " §8· §7" + c.terrain.carte.nom + " §8· §7" + Texte.temps(c.duree()) + (c.equipes.size() == 2 && c.points > 1 ? " §8· " + c.score() : ""));
-            if (m != null && c.mode.partie() && m.equipe.rang > 0) j.sendMessage("  §7Ta place §f" + m.equipe.rang + (m.equipe.rang == 1 ? "re" : "e") + " §7sur " + c.equipes.size() + (m.tenu >= 0 ? " §8· §7tenu §f" + Texte.temps(m.tenu) : ""));
+            if (m != null && c.mode.partie() && m.equipe.rang > 0) j.sendMessage("  §7Ta place §f" + m.equipe.rang + (m.equipe.rang == 1 ? "re" : "e") + " §7sur " + c.equipes.size() + c.jeu.tenu(m));
             if (m != null && c.mode.frapper) j.sendMessage("  §7Tes coups §f" + m.coups + " §8· §7meilleure série §f" + m.meilleureSerie + (m.soins > 0 ? " §8· §7potions réussies §f" + Math.round(100.0 * (m.soins - m.soinsRates) / m.soins) + " %" : ""));
             if (!c.spectateurs.isEmpty() && m != null) {
                 StringBuilder s = new StringBuilder();

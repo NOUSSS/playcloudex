@@ -26,6 +26,11 @@ class Jeu {
     void fermer() { }                                               // terrain rendu, aussi après une erreur
     void tempsEcoule() { c.finir(null); }                           // Mode.limite atteinte
     boolean revient(Combat.Combattant m) { return c.revient(m); }   // après cette mort (une vie en moins si le mode en compte)
+    Combat.Equipe gagnante(Combat.Equipe e) { return e; }           // celle qui gagne vraiment, à la fin
+    // Quelqu'un vient de partir en cours de manche, et ils restent au moins deux.
+    void parti(Combat.Combattant m) { List<Combat.Equipe> v = c.equipes.stream().filter(Combat.Equipe::enVie).toList(); if (v.size() <= 1) c.manche(v.isEmpty() ? null : v.get(0), null); }
+    // Dans le résumé, après sa place.
+    String tenu(Combat.Combattant m) { return m.tenu >= 0 ? " §8· §7tenu §f" + Texte.temps(m.tenu) : ""; }
     Location depart(Combat.Combattant m) { return c.depart(m); }
 
     // Vrai : le mode s'en est occupé (à lui de refuser l'événement ou non), les règles communes ne

@@ -79,6 +79,13 @@ final class Cartes {
         Carte n = carte("naufrage", "Le Naufrage", Type.SKYWARS, Naufrage::construire);
         n.zoneX = n.zoneZ = 47; n.borneX = 104; n.borneZ = 94; n.yMort = SOL - 24; n.yMin = SOL - 16; n.yMax = SOL + 30; n.vue = 26;
         n.dedans = (x, z) -> Math.abs(x) <= 46.5 && Math.abs(z) <= 46.5;
+        // Deathrun : la carte garde son parcours, que lisent la construction et la partie.
+        deathrun("idole", "Temple de l’Idole", Idole.piste(), Idole::construire);
+    }
+
+    static void deathrun(String id, String nom, Piste p, java.util.function.BiConsumer<Chantier, Piste> construire) {
+        Carte k = carte(id, nom, Type.DEATHRUN, c -> construire.accept(c, p));
+        k.piste = p; k.zoneX = k.zoneZ = 62; k.borneX = k.borneZ = 90; k.yMort = 40; k.yMax = 130; k.vue = 50; k.grande = true;
     }
 
     static Carte carte(String id, String nom, Type t, Consumer<Chantier> c) { Carte k = new Carte(id, nom, t, c); TOUTES.add(k); return k; }

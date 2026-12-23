@@ -1,0 +1,171 @@
+package com.cloudex.pvp;
+
+import com.cloudex.pvp.Chantier.B;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.Sound;
+import org.bukkit.World;
+import org.bukkit.entity.Arrow;
+import org.bukkit.util.Vector;
+
+// Un piège du Deathrun : une boucle qui ne dépend que du temps de la course, la même pour tous. C'est ce qui
+// permet de juger un joueur sur ce que son écran lui montrait (Deathrun.tic) et de chercher hors du jeu si le
+// parcours se finit. Positions dans un repère de Bati : h = 0 est le sol, on marche à h = 1, v va vers l'avant.
+final class Piege {
+    interface Peintre { void en(Image i, int t); }
+
+    interface Effet { void jouer(World w, int ox, int oz); }
+
+    // Ce qu'un piège montre à un moment de sa boucle : ses blocs par-dessus la carte, et où l'on meurt.
+    static final class Image {
+        final Bati r;
+        final Map<Long, B> blocs = new HashMap<>();
+        final List<double[]> morts = new ArrayList<>();   // x0, y0, z0, x1, y1, z1
+        final List<Effet> effets = new ArrayList<>();     // joués une fois, quand l'image arrive
+
+        Image(Bati r) { this.r = r; }
+
+        Image bloc(int u, int h, int v, B b) { blocs.put(cle(r.wx(u, v), r.y + h, r.wz(u, v)), b); return this; }
+
+        Image boite(int u0, int h0, int v0, int u1, int h1, int v1, B b) { for (int u = u0; u <= u1; u++) for (int h = h0; h <= h1; h++) for (int v = v0; v <= v1; v++) bloc(u, h, v, b); return this; }
+
+        // Mortel sur ces colonnes de blocs, de « bas » à « haut ». marge : de combien on peut mordre sans mourir.
+        Image mort(int u0, int v0, int u1, int v1, double bas, double haut, double marge) {
+            int xa = r.wx(u0, v0), xb = r.wx(u1, v1), za = r.wz(u0, v0), zb = r.wz(u1, v1);
+            morts.add(new double[] { Math.min(xa, xb) + marge, r.y + bas, Math.min(za, zb) + marge, Math.max(xa, xb) + 1 - marge, r.y + haut, Math.max(za, zb) + 1 - marge });
+            return this;
+        }
+
+        // Des blocs qui tuent ceux qu'ils touchent.
+        Image masse(int u0, int h0, int v0, int u1, int h1, int v1, B b) { return boite(u0, h0, v0, u1, h1, v1, b).mort(u0, v0, u1, v1, h0 + .05, h1 + .95, .08); }
+
+        Image son(int u, int h, int v, Sound s, float volume, float hauteur) {
+            double x = r.wx(u, v) + .5, y = r.y + h + .5, z = r.wz(u, v) + .5;
+            effets.add((w, ox, oz) -> w.playSound(new Location(w, ox + x, y, oz + z), s, volume, hauteur));
+            return this;
+        }
+
+        Image particules(double u, double h, double v, org.bukkit.Effect e, int combien, double etendue, double vitesse) {
+            double x = r.x + u * r.ux + v * r.vx + .5, y = r.y + h, z = r.z + u * r.uz + v * r.vz + .5;
+            effets.add((w, ox, oz) -> w.spigot().playEffect(new Location(w, ox + x, y, oz + z), e, 0, 0, (float) etendue, (float) etendue, (float) etendue, (float) vitesse, combien, 40));
+            return this;
+        }
+
+        // Une vraie flèche, pour l'œil : ce qui tue est la case mortelle qui l'accompagne.
+        Image fleche(double u, double h, double v, int sens, double vitesse) {
+            double x = r.x + u * r.ux + v * r.vx + .5, y = r.y + h, z = r.z + u * r.uz + v * r.vz + .5;
+            effets.add((w, ox, oz) -> {
+                Arrow a = w.spawnArrow(new Location(w, ox + x, y, oz + z), new Vector(sens * r.ux, .04, sens * r.uz), (float) vitesse, 0);
+                a.setFireTicks(200);
+                org.bukkit.Bukkit.getScheduler().runTaskLater(org.bukkit.plugin.java.JavaPlugin.getPlugin(Pvp.class), a::remove, 14);
+            });
+            return this;
+        }
+
+        boolean tue(double x, double y, double z) {
+            for (double[] m : morts) if (x + .3 > m[0] && x - .3 < m[3] && z + .3 > m[2] && z - .3 < m[5] && y + 1.8 > m[1] && y < m[4]) return true;
+            return false;
+        }
+    }
+
+    final String nom;        // dit au mort : « Des piques »
+    final Bati r;
+    final int periode, pas;  // en tics
+    private final Peintre peintre;
+    private final Image[] images;
+
+    Piege(String nom, Bati r, int periode, int pas, Peintre p) { this.nom = nom; this.r = r; this.periode = periode; this.pas = pas; peintre = p; images = new Image[(periode + pas - 1) / pas]; }
+
+    Image en(int t) {
+        int k = Math.floorMod(t, periode) / pas;
+        if (images[k] == null) { Image i = new Image(r); peintre.en(i, k * pas); images[k] = i; }
+        return images[k];
+    }
+
+    // Une position dans un nombre : assez pour une carte, coordonnées négatives comprises.
+    static long cle(int x, int y, int z) { return (long) (x + 4096) << 32 | (long) (z + 4096) << 12 | y; }
+    static int x(long k) { return (int) (k >> 32) - 4096; }
+    static int z(long k) { return (int) (k >> 12 & 0xFFFFF) - 4096; }
+    static int y(long k) { return (int) (k & 0xFFF); }
+
+    // Où en est la boucle décalée de « retard ».
+    static int tour(int t, int retard, int periode) { return Math.floorMod(t - retard, periode); }
+
+    static final B VIDE = Chantier.AIR, LAVE = B.de(Material.STATIONARY_LAVA), ACIER = B.de(Material.IRON_BLOCK), BARREAU = B.de(Material.IRON_FENCE);
+
+    interface Profil { int en(int v); }
+
+    // ---------- les pièges ----------
+
+    // Une bande de piques (de v0 à v1 compris) sort du sol : elles pointent, puis montent.
+    static void pique(Image i, Profil sol, int u0, int u1, int v0, int v1, int t, B pique) {
+        if (t < 26) return;
+        boolean monte = t >= 36;
+        for (int v = v0; v <= v1; v++) for (int u = u0; u <= u1; u++) {
+            int h = sol.en(v);
+            if (monte) i.bloc(u, h + 1, v, pique).mort(u, v, u, v, h + 1, h + 2.1, .15);
+            else i.bloc(u, h, v, B.de(Material.REDSTONE_BLOCK));
+        }
+        if (t == 36) i.son((u0 + u1) / 2, sol.en(v0) + 1, v0, Sound.IRONGOLEM_THROW, .7f, 1.6f);
+    }
+
+    // Une rangée de lances-flèches : « clic », puis la volée traverse de -large à large.
+    static final int VOLEE = 12;
+    static void volee(Image i, int large, double h, int v, int sens, int t) {
+        if (t == 0) i.son(sens * -large, 1, v, Sound.CLICK, .8f, .7f);
+        int k = t - VOLEE;
+        double vitesse = 1.7;
+        if (k == 0) i.fleche(-sens * (large + .2), h, v, sens, vitesse).son(sens * -large, 1, v, Sound.SHOOT_ARROW, .8f, 1);
+        if (k < 1 || (k - 1) * vitesse > large * 2 + 1) return;
+        int a = (int) Math.floor((k - 1) * vitesse), b = Math.min(2 * large, (int) Math.ceil(k * vitesse));
+        int u0 = sens > 0 ? -large + a : large - b, u1 = sens > 0 ? -large + b : large - a;
+        i.mort(u0, v, u1, v, h - .3, h + .25, .3);
+    }
+
+    // Une lame au bout d'une chaîne, en travers du chemin. pivot : hauteur de l'axe, longueur : jusqu'au tranchant.
+    static void hache(Image i, int v, int pivot, double longueur, double amplitude, double phase, B chaine, B lame) {
+        double a = amplitude * Math.sin(phase * 2 * Math.PI), s = Math.sin(a), c = Math.cos(a);
+        for (double d = 1; d < longueur - 2; d += .5) i.bloc((int) Math.round(s * d), pivot - (int) Math.round(c * d), v, chaine);
+        java.util.Set<Long> cases = new java.util.HashSet<>();
+        for (double e = 0; e <= 2; e += .5) for (double q = -.8 - e * .7; q <= .81 + e * .7; q += .4) {
+            double d = longueur - 2 + e, u = s * d + c * q, h = c * d - s * q;
+            cases.add(cle((int) Math.round(u), pivot - (int) Math.round(h), 0));
+        }
+        for (long k : cases) i.masse(x(k), y(k), v, x(k), y(k), v, lame);
+    }
+
+    // Un bloc qui tombe du plafond : prévient en tremblant, s'écrase, remonte. haut : le bas du bloc levé.
+    static final int CHUTE = 24;   // tic où il touche le sol
+    static void presse(Image i, int u0, int u1, int v0, int v1, int sol, int haut, int epais, int t, B b, B dessous) {
+        int h = t < CHUTE - 10 ? haut : t < CHUTE - 4 ? haut - 1 : t < CHUTE ? Math.max(sol + 1, haut - 1 - (haut - sol - 2) * (t - CHUTE + 5) / 5) : t < CHUTE + 14 ? sol + 1 : Math.min(haut, sol + 1 + (t - CHUTE - 14) / 4);
+        i.boite(u0, h + 1, v0, u1, h + epais - 1, v1, b).boite(u0, h, v0, u1, h, v1, dessous);
+        i.mort(u0, v0, u1, v1, h + .05, h + epais, .1);
+        if (t == CHUTE - 10) i.son((u0 + u1) / 2, sol + 1, (v0 + v1) / 2, Sound.PISTON_RETRACT, .7f, .6f);
+        if (t == CHUTE) i.son((u0 + u1) / 2, sol + 1, (v0 + v1) / 2, Sound.ZOMBIE_METAL, .6f, .5f).particules((u0 + u1) / 2.0, sol + 1.2, (v0 + v1) / 2.0, org.bukkit.Effect.LARGE_SMOKE, 14, (u1 - u0) / 3.0, .02);
+    }
+
+    // Un sol qui chauffe : orange, rouge, puis de la lave, sauf sur les cases sûres.
+    interface Sur { boolean en(int u, int v); }
+    static void four(Image i, int u0, int u1, int v0, int v1, int t, int lave, int fin, Sur sur) {
+        if (t < lave - 22 || t >= fin) return;
+        boolean brule = t >= lave;
+        B b = brule ? LAVE : B.de(Material.STAINED_CLAY, t < lave - 11 ? 1 : 14);
+        for (int u = u0; u <= u1; u++) for (int v = v0; v <= v1; v++) if (!sur.en(u, v)) i.bloc(u, 0, v, b);
+        // Dans la lave, donc sous le niveau du sol : au bord d'une case sûre, on tient.
+        if (brule) i.mort(u0, v0, u1, v1, 0, .85, 0);
+        if (t == lave - 22) i.son((u0 + u1) / 2, 0, (v0 + v1) / 2, Sound.FIZZ, .8f, .5f);
+        if (t == lave) i.son((u0 + u1) / 2, 0, (v0 + v1) / 2, Sound.LAVA_POP, 1, .6f).son((u0 + u1) / 2, 0, (v0 + v1) / 2, Sound.FIRE_IGNITE, 1, .6f);
+    }
+
+    // Une chose ronde qui roule vers les joueurs, d'un bloc à la fois ; rayon 1 : un rocher de 3 blocs, 0 : un tronc.
+    static void rouler(Image i, Profil sol, int u0, int u1, int v, int rayon, int tourne, B b, B veine) {
+        for (int a = -rayon; a <= rayon; a++) for (int h = 0; h <= 2 * rayon; h++) for (int u = u0; u <= u1; u++) {
+            boolean coin = rayon > 0 && Math.abs(a) == rayon && (h == 0 || h == 2 * rayon) && (u == u0 || u == u1);
+            if (!coin) i.masse(u, sol.en(v) + 1 + h, v + a, u, sol.en(v) + 1 + h, v + a, Math.floorMod(a * 2 + h + u + tourne, 4) == 0 ? veine : b);
+        }
+    }
+}

@@ -365,6 +365,7 @@ final class Combat {
 
     void finir(Equipe e) {
         if (etat == Etat.FINI) return;
+        e = jeu.gagnante(e);
         etat = Etat.FINI; reste = 70; gagnante = e;
         ranger();
         if (e != null) e.rang = 1;
@@ -413,7 +414,7 @@ final class Combat {
         ranger();
         List<Equipe> restent = equipes.stream().filter(Equipe::presente).toList();
         if (restent.size() <= 1) { finir(restent.isEmpty() ? null : restent.get(0)); return; }
-        if (etat == Etat.COURS) { List<Equipe> v = equipes.stream().filter(Equipe::enVie).toList(); if (v.size() <= 1) manche(v.isEmpty() ? null : v.get(0), null); }
+        if (etat == Etat.COURS) jeu.parti(m);
     }
 
     void entrerLibre(Player j) {
