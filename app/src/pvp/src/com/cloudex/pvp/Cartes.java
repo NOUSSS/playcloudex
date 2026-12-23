@@ -54,6 +54,9 @@ final class Cartes {
         Carte m = carte("vieuxport", "Le Vieux Port", Type.MLG, Decors::mlg);
         m.departZ = 15; m.ecart = 1.2; m.zoneX = 12; m.zoneZ = 24; m.borneX = 76; m.borneZ = 50; m.yMort = SOL - 10; m.yMin = SOL - 5; m.yMax = SOL + 7; m.litZ = 20;
         m.dedans = (x, z) -> Math.abs(x) <= 11 && Math.abs(z) <= 23;
+        Carte w = carte("kraken", "Baie du Kraken", Type.BEDWARS, BaieKraken::construire);
+        w.departZ = BaieKraken.DEPART; w.cercleX = w.cercleZ = BaieKraken.DEPART; w.zoneX = w.zoneZ = 64; w.borneX = w.borneZ = 112; w.yMort = SOL - 18; w.yMin = SOL - 12; w.yMax = SOL + 18; w.grande = true; w.vue = 30; w.departs = Bedwars::apparition;
+        w.dedans = (x, z) -> Math.abs(x) <= 62 && Math.abs(z) <= 62;
     }
 
     static Carte carte(String id, String nom, Type t, Consumer<Chantier> c) { Carte k = new Carte(id, nom, t, c); TOUTES.add(k); return k; }

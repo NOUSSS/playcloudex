@@ -2,6 +2,8 @@ package com.cloudex.pvp;
 
 import java.util.List;
 import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
@@ -32,6 +34,9 @@ class Jeu {
     boolean clic(PlayerInteractEntityEvent e, Combat.Combattant m) { return false; }
     boolean casser(BlockBreakEvent e, Combat.Combattant m) { return false; }
     boolean poser(BlockPlaceEvent e, Combat.Combattant m) { return false; }
+
+    // Un bloc posé (ou de Mode.cassables) que cette explosion casse.
+    boolean fragile(Block b, boolean tnt) { return b.getType() == Material.WOOL || b.getType() == Material.LADDER || b.getType() == Material.WOOD; }
 
     // Le milieu du tableau de droite ; m : null pour un spectateur. null : le tableau commun.
     List<String> lignes(Combat.Combattant m) { return null; }
