@@ -27,6 +27,7 @@ final class Forteresse extends Acte {
     Forteresse(Piste p, int dx) {
         super(p, dx);
         fond = MER - 4;
+        podium(76, FORT);
         cotes = new Bati[] { r(-11, 77, 11, 0), r(11, 83, 11, 3), r(11, 89, -11, 2) };
         decor(this::terrain);
         decor(this::donjon);

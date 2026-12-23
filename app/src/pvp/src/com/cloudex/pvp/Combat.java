@@ -200,7 +200,7 @@ final class Combat {
             return;
         }
         if (etat == Etat.ENTRE) { if (--reste <= 0) { remettre(); manche++; manche(3); } return; }
-        if (etat == Etat.FINI) { if (--reste <= 0) fermer(); return; }
+        if (etat == Etat.FINI) { if (--reste <= 0) fermer(); else jeu.fete(); return; }
         jeu.tic();
         if (etat != Etat.COURS) return;
         for (Combattant m : combattants.values()) {
@@ -390,6 +390,7 @@ final class Combat {
         for (UUID u : spectateurs) { Player j = Bukkit.getPlayer(u); if (j != null && e != null) Texte.titre(j, e.couleur + (chacun ? e.nom : e.noms()), jeu.fin() != null ? jeu.fin() : "§7remporte le combat", 0, 50, 10); }
         pvp.resultats.terminer(this);
         pvp.journal.combat(this, combattants.values().stream().anyMatch(m -> m.abandon) ? "abandon" : e == null ? "egalite" : "victoire");
+        jeu.fini();
     }
 
     // Tout le monde au lobby, terrain rendu.

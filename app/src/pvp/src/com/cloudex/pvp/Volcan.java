@@ -28,6 +28,7 @@ final class Volcan extends Acte {
     Volcan(Piste p, int dx) {
         super(p, dx);
         fond = MER - 4;
+        podium(62, DORE);
         decor(this::terrain);
         s = NOIR;
         for (int[] q : new int[][] { { -52, 64, -52 }, { 0, 64, -52 }, { 52, 64, -52 }, { 52, 70, 0 }, { 52, 70, 52 }, { 0, 70, 52 }, { -52, 70, 52 }, { -52, 72, 0 } }) place(q[0], q[1], q[2], 5);

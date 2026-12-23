@@ -28,6 +28,7 @@ final class Dirigeable extends Acte {
     Dirigeable(Piste p, int dx) {
         super(p, dx);
         fond = 62;
+        podium(COURSIVE + 6, BORD);
         decor(this::ballon);
         s = BORD;
         for (int[] q : new int[][] { { -78, -30 }, { -26, -30 }, { 26, -30 }, { 78, -30 }, { 78, 30 }, { 26, 30 }, { -26, 30 }, { -78, 30 } }) nacelle(q[0], COURSIVE, q[1]);

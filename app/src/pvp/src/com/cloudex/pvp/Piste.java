@@ -69,6 +69,7 @@ final class Piste {
     final Map<Integer, B> teinte = new HashMap<>();       // les dalles qui ne sont pas du bloc commun
     final java.util.Set<Long> mines = new java.util.HashSet<>();   // les plaques à ne pas toucher
     final List<Long> porte = new ArrayList<>();           // la vitre du départ
+    Bati podium; Acte.Style scene;                        // au milieu de la scène de fin (Podium), et de quoi elle est faite
     final List<java.util.function.Consumer<Chantier>> decors = new ArrayList<>();   // des actes (Acte.java)
 
     // chemin : points { u, h, v } dans le repère de l'étape. large : écart permis autour ; bas, haut : au-dessous et au-dessus.

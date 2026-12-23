@@ -16,11 +16,11 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Vector;
 
-// Deathrun, d'après celui de The Hive (étapes en portails, plume pour bondir, du temps laissé aux autres
-// quand le premier arrive), mais sans personne pour déclencher les pièges : ils partent tout seuls, au même moment pour
-// tous. Tout le monde court ; un mort repart de sa dernière étape.
+// Deathrun, d'après celui de The Hive (étapes en portails, plume pour bondir), mais sans personne pour déclencher les
+// pièges : ils partent tout seuls, au même moment pour tous. Tout le monde court ; un mort repart de sa dernière étape.
+// Qui arrive vole en fantôme jusqu'à ce que tous soient arrivés ou partis, puis vient le podium.
 final class Deathrun extends Jeu {
-    static final int APRES = 150;                   // secondes laissées aux autres après le premier
+    static final int REPOS = 40;                    // tics entre la dernière arrivée et le podium
     static final int CEDE = 9, REVIENT = 70;        // tics : une dalle tient sous les pas, puis manque
     static final int BOND = 15 * 20;                // tics entre deux bonds
     static final double SOUFFLE = 2.6;              // rayon d'une mine
@@ -31,6 +31,7 @@ final class Deathrun extends Jeu {
         long arrive = -1;                           // temps de course, en ms
         int bond, message;                          // tics de la course : prochain bond, fin du mot affiché
         String mot;
+        ItemStack tete;                             // pour le podium, s'il est parti
     }
 
     final Piste p;
@@ -44,7 +45,9 @@ final class Deathrun extends Jeu {
     private final List<Combat.Equipe> arrives = new ArrayList<>();
     int t;                                          // tics depuis le départ
     private long depart;
-    private int fin = -1;
+    private int fin = -1;                           // tic où l'on passe au podium
+    private final Fantomes fantomes = new Fantomes();
+    private Podium podium;
 
     Deathrun(Combat c) {
         super(c);
@@ -52,7 +55,7 @@ final class Deathrun extends Jeu {
         images = new Piege.Image[p.pieges.size()];
         cedees = new int[p.dalles.size()];
         pinceau = new Monde.Pinceau(c.terrain.monde);
-        for (Combat.Combattant m : c.combattants.values()) coureurs.put(m.id, new Coureur());
+        for (Combat.Combattant m : c.combattants.values()) { Coureur k = new Coureur(); coureurs.put(m.id, k); if (m.joueur() != null) k.tete = Menus.tete(m.joueur()); }
         for (int i = 0; i < images.length; i++) montrer(i, p.pieges.get(i).en(0), false);
     }
 
@@ -102,7 +105,7 @@ final class Deathrun extends Jeu {
     }
 
     // Le terrain ne remet à neuf que l'île du départ (Carte.zoneX) : les autres se rangent ici.
-    @Override void fermer() { for (Map.Entry<Long, B> e : dessous.entrySet()) poser(e.getKey(), e.getValue()); }
+    @Override void fermer() { fantomes.fermer(); if (podium != null) podium.fermer(); for (Map.Entry<Long, B> e : dessous.entrySet()) poser(e.getKey(), e.getValue()); }
 
     @Override Location depart(Combat.Combattant m) {
         int e = de(m).etape;
@@ -134,10 +137,19 @@ final class Deathrun extends Jeu {
         }
         dalles();
         for (Combat.Combattant m : c.combattants.values()) { Player j = m.joueur(); if (j != null && c.actif(j) != null) courir(m, de(m), j); }
-        if (fin >= 0) {
-            int reste = fin - t;
-            if (reste <= 0 || c.combattants.values().stream().noneMatch(m -> m.present && m.vivant)) { c.finir(arrives.get(0)); return; }
-            if (reste % 20 == 0 && (reste <= 100 || reste == 200 || reste == 600 || reste == 1200)) for (Player j : c.presents()) { Texte.titre(j, "", "§e" + reste / 20 + " s", 0, 18, 4); Texte.son(j, Sound.NOTE_PLING, .7f, 1); }
+        voler();
+        if (fin < 0 && fantomes() && c.combattants.values().stream().noneMatch(m -> m.present && m.vivant)) fin = t + REPOS;
+        if (fin >= 0 && t >= fin) c.finir(arrives.get(0));
+    }
+
+    // Ceux qui sont arrivés, vus par ceux qui courent encore.
+    private void voler() {
+        if (!fantomes()) return;
+        for (Combat.Combattant f : c.combattants.values()) {
+            Player j = f.present && de(f).arrive >= 0 ? f.joueur() : null;
+            if (j == null) continue;
+            if (t % 20 == 0 && fin < 0) Texte.barre(j, "§7Vole où tu veux §8· §f/spawn §7pour quitter");
+            if (t % 2 == 0) for (Combat.Combattant m : c.combattants.values()) { Player o = m.present && m.vivant ? m.joueur() : null; if (o != null) fantomes.suivre(o, j); }
         }
     }
 
@@ -241,14 +253,11 @@ final class Deathrun extends Jeu {
         c.garder(m, j);
         m.vivant = false;
         boolean reste = c.combattants.values().stream().anyMatch(x -> x.present && x.vivant);
-        if (premier) {
-            fin = t + APRES * 20;
-            if (reste) c.annoncer(Texte.PREFIXE + "§7Plus que §f" + Texte.temps(APRES) + " §7pour arriver.");
-        }
         c.fantome(j, false);
+        fantomes.devenir(j, c.presents());
+        if (reste) Texte.ligne(j, Texte.PREFIXE + "§7Tu peux voler et regarder les autres finir. ", Texte.bouton("§c[Quitter]", "/spawn", "§7Revenir au lobby"));
         Texte.titre(j, (premier ? "§6§l1er" : "§f§l" + arrives.size() + "e"), "§7en §f" + Parkour.temps(k.arrive), 0, 50, 10);
         Texte.son(j, Sound.LEVEL_UP, 1, 1.2f);
-        if (!reste) c.finir(arrives.get(0));
     }
 
     private List<Combat.Combattant> tries() {
@@ -266,16 +275,32 @@ final class Deathrun extends Jeu {
     @Override Combat.Equipe gagnante(Combat.Equipe e) { return arrives.isEmpty() ? e : arrives.get(0); }
 
     // Un arrivé peut s'en aller sans couper la course des autres : tic() la finit.
-    @Override boolean partir(Combat.Combattant m, Player j) { return fin >= 0 && c.combattants.values().stream().anyMatch(x -> x.present && x.vivant); }
+    @Override boolean partir(Combat.Combattant m, Player j) { fantomes.cacher(j); fantomes.partir(m.id); return fantomes(); }
 
     // Quelqu'un s'en va : les autres courent encore.
     @Override void parti(Combat.Combattant m) { if (arrives.isEmpty()) super.parti(m); }
 
-    // Personne n'est arrivé à temps : pas de gagnant. Sinon, les autres ont encore APRES secondes.
-    @Override void tempsEcoule() { if (fin < 0) c.finir(null); }
+    // Personne n'est arrivé à temps : pas de gagnant.
+    @Override void tempsEcoule() { c.finir(arrives.isEmpty() ? null : arrives.get(0)); }
 
     // « tenu » est ici le temps d'arrivée : parti ou encore en course, on n'en a pas.
     @Override void finir() { int n = 0; for (Combat.Combattant m : tries()) { n++; if (de(m).arrive < 0) { m.equipe.rang = n; m.tenu = -1; } } }
+
+    @Override
+    void fini() {
+        fantomes.fermer();
+        if (arrives.isEmpty() || c.presents().isEmpty()) return;
+        List<Podium.Place> l = new ArrayList<>();
+        for (Combat.Combattant m : tries()) if (de(m).arrive >= 0) l.add(new Podium.Place(m, Parkour.temps(de(m).arrive), de(m).tete));
+        podium = new Podium(c, p.podium, p.scene, l);
+        c.reste = podium.duree();
+    }
+
+    @Override void fete() { if (podium != null) podium.tic(); }
+
+    // Un fantôme et celui qui le voit sont de la même équipe, sinon son jeu le garde invisible.
+    @Override boolean fantomes() { return !arrives.isEmpty(); }
+    @Override org.bukkit.ChatColor couleur(Combat.Combattant m) { return de(m).arrive >= 0 && c.etat != Combat.Etat.FINI ? org.bukkit.ChatColor.GRAY : null; }
 
     @Override String place(Combat.Combattant m) { Coureur k = de(m); return m.equipe.rang == 0 ? null : "Ta place §f" + m.equipe.rang + (m.equipe.rang == 1 ? "re" : "e") + " §7sur " + c.equipes.size() + " §8· " + (k.arrive >= 0 ? "§f" + Parkour.temps(k.arrive) : "§7étape §f" + (k.etape + 1) + "§7/" + p.etapes.size()) + " §8· §f" + m.morts + " §7mort" + Texte.s(m.morts); }
 
@@ -301,7 +326,6 @@ final class Deathrun extends Jeu {
     @Override
     List<String> lignes(Combat.Combattant m) {
         List<String> l = new ArrayList<>();
-        if (fin >= 0) { int s = Math.max(0, (fin - t + 19) / 20); l.add("§7Fin dans §f" + s / 60 + ":" + (s % 60 < 10 ? "0" : "") + s % 60); }
         List<Combat.Combattant> tri = tries();
         int n = 0;
         for (Combat.Combattant x : tri) l.add((x == m ? "§a" : "§f") + ++n + " " + (x.present ? "" : "§8") + (x.nom.length() > 12 ? x.nom.substring(0, 12) : x.nom) + " " + (de(x).arrive >= 0 ? "§6" + Parkour.temps(de(x).arrive).split(",")[0] : "§e" + (de(x).etape + 1) + "§7/" + p.etapes.size()));

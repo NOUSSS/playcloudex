@@ -108,6 +108,9 @@ abstract class Acte {
         });
     }
 
+    // La scène de fin : au large, tournée vers cette île.
+    void podium(int y, Style s) { p.podium = r(0, y, 125, 3); p.scene = s; }
+
     void place(Bati r) { place(r.x - dx, r.y, r.z, 5); }
 
     static void portail(Bati b, Style s, int demi, int haut) {
