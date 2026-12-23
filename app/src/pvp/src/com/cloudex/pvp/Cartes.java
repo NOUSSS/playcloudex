@@ -60,7 +60,7 @@ final class Cartes {
         s.departZ = 18; s.cercleX = s.cercleZ = 21; s.zoneX = s.zoneZ = 28; s.borneX = 88; s.borneZ = 88; s.yMort = SOL - 5;
         Carte b = carte("boismort", "Bois Mort", Type.BATON, Decors::baton);
         // Un pont d'un bloc de large, profond de sept : on tombe à côté, on pose contre le flanc et on remonte.
-        b.departZ = 12; b.ecart = 1.2; b.parRang = 3; b.zoneX = 14; b.zoneZ = 20; b.borneX = 80; b.borneZ = 80; b.yMort = SOL - 12; b.yMin = SOL - 11; b.yMax = SOL + 6;
+        b.departZ = 12; b.ecart = 1.2; b.parRang = 3; b.cercleX = .1; b.cercleZ = 9; b.zoneX = 14; b.zoneZ = 20; b.borneX = 80; b.borneZ = 80; b.yMort = SOL - 12; b.yMin = SOL - 11; b.yMax = SOL + 6;
         b.dedans = (x, z) -> Math.abs(x) <= 13 && Math.abs(z) <= 19;
         b.departs = (w, ox, oz, equipe, equipes, rang, combien) -> equipes == 2 ? b.depart(w, ox, oz, equipe, rang, combien) : enLigne(w, ox, oz, equipe * combien + rang, equipes * combien, 12);
         Carte e = carte("falaise", "Falaise Rouge", Type.PERLES, Decors::perles);
@@ -96,7 +96,7 @@ final class Cartes {
 
     static void arene(String id, String nom, Type t, Consumer<Chantier> c) {
         Carte k = carte(id, nom, t, c);
-        k.departZ = 38; k.ecart = 2.5; k.cercleX = 34; k.cercleZ = 50; k.zoneX = AX + 4; k.zoneZ = AZ + 4; k.borneX = AX + 48; k.borneZ = AZ + 58;
+        k.departZ = 38; k.ecart = 2.5; k.cercleX = 34; k.cercleZ = 46; k.zoneX = AX + 4; k.zoneZ = AZ + 4; k.borneX = AX + 48; k.borneZ = AZ + 62;
         k.yMort = SOL - 12; k.yMin = SOL - 5; k.yMax = SOL + 16; k.grande = true;
         k.dedans = (x, z) -> Decors.forme(x, z) < 1.0;
     }

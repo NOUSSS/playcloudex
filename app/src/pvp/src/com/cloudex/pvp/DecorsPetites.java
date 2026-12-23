@@ -334,7 +334,7 @@ final class DecorsPetites {
         }
         for (int k = 0; k < 10; k++) {
             double a = k * Math.PI / 5 + .32; int x = (int) Math.round(Math.cos(a) * 27), z = (int) Math.round(Math.sin(a) * 24);
-            if (Math.abs(x) < 14) continue;
+            if (Math.abs(x) < 22) continue;
             c.disque(x, SOL - 15, z, 3.8, CENDRES); c.racine(x, SOL - 16, z, 3.4, 8, TERRE, PIERRE); arbreTordu(c, x, SOL - 14, z, 9 + k % 4 * 2, a);
             if (k % 3 == 0) c.bloc(x + 2, SOL - 14, z, de(Material.JACK_O_LANTERN, k % 4));
         }
