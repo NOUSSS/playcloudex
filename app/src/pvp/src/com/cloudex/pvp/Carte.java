@@ -26,6 +26,7 @@ final class Carte {
     final Consumer<Chantier> construire;
     double departZ = 10, departY = Chantier.SOL + 1;   // apparition de A en (0, departY, -departZ)
     double ecart = 2;                                  // entre coéquipiers
+    int parRang = 99;                                  // au-delà, les coéquipiers apparaissent sur plusieurs rangs
     double cercleX = 6, cercleZ = 6;                   // chacun pour soi : apparition sur cette ellipse
     Departs departs;                                   // null : face à face à deux camps, sinon en cercle
     double vue = 12;                                   // hauteur des spectateurs au-dessus du sol
@@ -53,7 +54,8 @@ final class Carte {
 
     // Apparition : camp 0 ou 1 (équipes), rang parmi « combien » coéquipiers.
     Location depart(World w, int ox, int oz, int camp, int rang, int combien) {
-        double x = (rang - (combien - 1) / 2.0) * ecart, z = -departZ;
+        int r = rang / parRang, rangs = (combien - 1) / parRang + 1, ici = Math.min(parRang, combien - r * parRang);
+        double x = (rang % parRang - (ici - 1) / 2.0) * ecart, z = -departZ + (r - (rangs - 1) / 2.0) * ecart;
         if (camp == 1) { x = -x; z = -z; }
         return new Location(w, ox + x + .5, departY, oz + z + .5, camp == 1 ? 180 : 0, 0);
     }

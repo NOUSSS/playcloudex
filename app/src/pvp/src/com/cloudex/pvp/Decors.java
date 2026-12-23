@@ -281,7 +281,7 @@ final class Decors {
     // Détroit : d'un seul tenant, entre deux falaises. Fort : deux forts ouverts l'un vers l'autre, la mer au milieu.
     static void hika(Chantier c, String id, int lit) {
         boolean fort = id.equals("fort");
-        int fond = lit + 7, ouvert = fort ? 12 : 0, bas = SOL - 15, haut = SOL + 13;
+        int fond = lit + 1, ouvert = fort ? 12 : 0, bas = SOL - 15, haut = SOL + 13;
         c.disque(0, bas - 1, 0, 58, fort ? de(Material.PRISMARINE) : argile(15));
         c.disque(0, bas, 0, 58, EAU);
         for (int s = -1; s <= 1; s += 2) {
@@ -292,15 +292,13 @@ final class Decors {
             }
             for (int x = -6; x <= 6; x++) for (int y = bas; y <= haut; y++) c.bloc(x, y, s * fond, Math.abs(x) == 6 ? OBSIDIENNE : fondHika(x, y, camp));
             if (fort) fortin(c, s, ouvert, fond, haut, camp); else falaise(c, s, fond, haut);
-            // Le lit, posé à hauteur de pas sur le bout du pont, un dossier de laine derrière ; au-dessus, la plateforme
-            // de verre où l'on revient. Hauteurs mesurées sur des images de parties Funcraft.
-            for (int z = lit - 1; z <= lit + 1; z++) for (int y = 0; y < 7; y++) c.bloc(0, SOL - y, s * z, y == 0 ? laine(camp) : argile(camp));
-            for (int y = 1; y <= 2; y++) c.bloc(0, SOL + y, s * (lit + 1), laine(camp));
+            // Le lit, posé à hauteur de pas sur le bout du pont, la tête contre le mur ; au-dessus, contre le mur aussi, la
+            // plateforme de verre de 3 sur 3 où l'on revient. Hauteurs mesurées sur des images de parties Funcraft.
+            for (int z = lit - 1; z <= lit; z++) for (int y = 0; y < 7; y++) c.bloc(0, SOL - y, s * z, y == 0 ? laine(camp) : argile(camp));
             int sens = s < 0 ? 2 : 0;
             c.bloc(0, SOL + 1, s * lit, de(Material.BED_BLOCK, sens | 8));
             c.bloc(0, SOL + 1, s * (lit - 1), de(Material.BED_BLOCK, sens));
-            int l = fort ? 3 : 2;
-            for (int x = -l; x <= l; x++) for (int z = lit - 1; z <= lit + 3; z++) c.bloc(x, SOL + 5, s * z, verre(camp));
+            for (int x = -1; x <= 1; x++) for (int z = lit - 2; z <= lit; z++) c.bloc(x, SOL + 5, s * z, verre(camp));
         }
         for (int z = -lit + 2; z <= lit - 2; z++) for (int y = 0; y < 7; y++) c.bloc(0, SOL - y, z, z == 0 && y == 0 ? OBSIDIENNE : GRES_LISSE);
         Statues.hika(c, id);
