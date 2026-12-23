@@ -37,7 +37,7 @@ final class Etages extends Jeu {
 
     @Override void commencer() { usures.clear(); pieds.clear(); }
 
-    double vitesse() { return 1 + c.duree() / DOUBLE; }
+    double vitesse() { return 1 + c.dureeManche() / DOUBLE; }
 
     @Override
     void tic() {
