@@ -55,6 +55,7 @@ final class Accueil {
         }
         objet(j, a, 3, Material.BLAZE_POWDER, 0, "§c§lDéfier", x -> pvp.menus.joueurs(x, "§8Défier", y -> pvp.libre(y) && (pvp.groupes.de(y) == null || pvp.groupes.de(y) != pvp.groupes.de(x)), "§aClic : choisir le mode", (p, y) -> pvp.menus.defi(p, y)));
         objet(j, a, 4, Material.CAKE, 0, g == null ? "§d§lJouer en équipe" : "§d§lGroupe", x -> pvp.menus.groupe(x));
+        if ((g == null || pvp.groupes.chef(j)) && Mode.TOUS.stream().anyMatch(Mode::partie)) objet(j, a, 5, Material.NETHER_STAR, 0, "§e§lJouer à plusieurs", x -> pvp.menus.parties(x));
         Rejouer.Offre o = pvp.rejouer.de(j);
         if (o != null) {
             boolean pret = o.prets.contains(j.getUniqueId());

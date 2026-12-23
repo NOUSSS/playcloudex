@@ -110,10 +110,11 @@ final class Affichage {
         if (p != null) {
             l.add("");
             l.add("§bRecherche §7" + Texte.temps((System.currentTimeMillis() - p.depuis) / 1000));
-            l.add(" §f" + (p.modes == null ? "Tous les modes" : p.modes.size() == 1 ? p.modes.get(0).nom : p.modes.size() + " modes") + " §7" + p.taille + "v" + p.taille);
+            l.add(" §f" + (p.modes == null ? "Tous les modes" : p.modes.size() == 1 ? p.modes.get(0).nom : p.modes.size() + " modes") + (p.taille > 0 ? " §7" + p.taille + "v" + p.taille : ""));
+            if (p.taille == 0) { Mode m = p.modes.get(0); Integer t = pvp.attente.comptes.get(m); int n = pvp.attente.joueurs(m); l.add(" §7" + (t == null ? n + " sur " + m.min + " joueurs" : "Départ dans §f" + (t + 19) / 20 + " s")); }
         }
         Rejouer.Offre o = pvp.rejouer.de(j);
-        if (o != null && !o.prets.isEmpty()) {
+        if (o != null && !o.mode.partie() && !o.prets.isEmpty()) {
             l.add("    ");
             l.add("§aRejouer §7" + Texte.temps(Math.max(0, Math.min(o.prevenus ? Long.MAX_VALUE : Rejouer.DUREE, o.jusqua - System.currentTimeMillis())) / 1000));
             l.add(" §f" + o.mode.nom + " §7" + o.compte());
@@ -123,7 +124,7 @@ final class Affichage {
             l.add(" ");
             l.add("§dGroupe §7(" + g.membres.size() + ")");
             // 15 lignes au plus en 1.8.
-            int n = 0, max = o != null && !o.prets.isEmpty() ? 3 : 5;
+            int n = 0, max = o != null && !o.mode.partie() && !o.prets.isEmpty() ? 3 : 5;
             for (Player x : g.joueurs()) if (n++ < max) l.add(" §f" + x.getName() + (g.chef.equals(x.getUniqueId()) ? " §6★" : ""));
             if (g.membres.size() > max) l.add(" §7+" + (g.membres.size() - max));
         }
@@ -146,10 +147,19 @@ final class Affichage {
             fin(l);
             return l;
         }
+        List<String> propres = c.jeu.lignes(m);
+        if (propres != null) { l.add("§b" + c.mode.nom + " §7" + Texte.temps(c.duree())); l.addAll(propres); fin(l); return l; }
+        if (!c.chacun && c.equipes.size() > 2) {
+            l.add("§b" + c.mode.nom + " §7" + Texte.temps(c.duree()));
+            for (Combat.Equipe e : c.equipes) { long n = e.membres.stream().filter(x -> x.present && (x.vivant || x.retour >= 0)).count(); l.add(e.couleur + e.nom + " §8» " + (n > 0 ? "§f" + n : "§7éliminé") + (e == m.equipe ? " §7(toi)" : "")); }
+            l.add("§7Tués §f" + m.tues);
+            fin(l);
+            return l;
+        }
         if (c.chacun) {
             l.add("§b" + c.mode.nom + " §7" + Texte.temps(c.duree()));
             l.add("§7Restants §f" + c.equipes.stream().filter(Combat.Equipe::enVie).count() + "§7/" + c.equipes.size());
-            l.add("§7Tués §f" + m.tues);
+            if (c.mode.frapper) l.add("§7Tués §f" + m.tues);
             if (c.points > 1) l.add("§7Manches §f" + m.equipe.points + "§7/" + c.points);
             if (c.mode.but == Mode.But.COUPS) l.add("§7Coups §f" + m.coups + "§7/" + c.mode.coups);
             if (c.mode.vies > 0) l.add("§7Vies §f" + m.vies);
@@ -191,7 +201,9 @@ final class Affichage {
         l.add("§b" + c.mode.nom + " §7" + Texte.temps(c.duree()));
         l.add("§7" + c.terrain.carte.nom);
         l.add("");
-        if (!c.libre && c.equipes.size() == 2) for (Combat.Equipe e : c.equipes) {
+        List<String> propres = c.jeu.lignes(null);
+        if (propres != null) l.addAll(propres);
+        else if (!c.libre && c.equipes.size() == 2) for (Combat.Equipe e : c.equipes) {
             l.add(e.couleur + (e.membres.size() == 1 ? e.noms() : e.nom));
             int coups = e.membres.stream().mapToInt(x -> x.coups).sum();
             Player p = e.membres.size() == 1 ? e.membres.get(0).joueur() : null;

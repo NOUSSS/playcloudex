@@ -133,15 +133,16 @@ final class Groupes {
         if (!pret(j)) return;
         List<List<Player>> c = camps(de(j));
         if (c.get(0).isEmpty() || c.get(1).isEmpty()) { Texte.dire(j, "§cIl faut quelqu'un dans chaque équipe."); return; }
-        if (pvp.lancer(m, c, true, 0) == null) Texte.dire(j, "§cToutes les arènes sont prises.");
+        if (pvp.lancer(m, c, true, 0) == null) Texte.dire(j, pvp.refus(m, c));
     }
 
     void chacunPourSoi(Player j, Mode m) {
         if (!pret(j)) return;
-        List<List<Player>> c = new ArrayList<>();
         List<Player> l = new ArrayList<>(de(j).joueurs());
         Collections.shuffle(l, pvp.hasard);
-        for (Player x : l) c.add(List.of(x));
-        if (pvp.lancer(m, c, true, 0) == null) Texte.dire(j, "§cToutes les arènes sont prises.");
+        List<List<Player>> c = separer(List.of(l));
+        if (pvp.lancer(m, c, true, 0) == null) Texte.dire(j, pvp.refus(m, c));
     }
+
+    static List<List<Player>> separer(List<List<Player>> camps) { List<List<Player>> c = new ArrayList<>(); for (List<Player> l : camps) for (Player j : l) c.add(List.of(j)); return c; }
 }

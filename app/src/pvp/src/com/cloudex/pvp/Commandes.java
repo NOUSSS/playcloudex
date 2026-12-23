@@ -36,6 +36,7 @@ final class Commandes implements TabExecutor {
             case "rejouer" -> pvp.rejouer.pret(j);
             case "inv" -> { if (a.length == 2) pvp.resultats.montrer(j, entier(a[0], 0, Integer.MAX_VALUE), a[1]); }
             case "file" -> {
+                if (a.length > 0 && a[0].equals("parties")) { pvp.menus.parties(j); return true; }
                 int taille = a.length > 1 ? entier(a[1], 1, 2) : 1;
                 // Bouton du résumé, cliqué avant le retour au lobby.
                 Combat c = pvp.combat(j);
