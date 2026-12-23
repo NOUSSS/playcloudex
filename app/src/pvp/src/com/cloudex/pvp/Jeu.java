@@ -26,6 +26,7 @@ class Jeu {
     void fermer() { }                                               // terrain rendu, aussi après une erreur
     void tempsEcoule() { c.finir(null); }                           // Mode.limite atteinte
     boolean revient(Combat.Combattant m) { return c.revient(m); }   // après cette mort (une vie en moins si le mode en compte)
+    String chute(Combat.Combattant m) { return " §7est tombé"; }     // annoncé après son nom, quand personne ne l'a poussé
     Location depart(Combat.Combattant m) { return c.depart(m); }
 
     // Vrai : le mode s'en est occupé (à lui de refuser l'événement ou non), les règles communes ne

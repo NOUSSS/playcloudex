@@ -56,10 +56,10 @@ final class Combat {
         Player joueur() { return Bukkit.getPlayer(id); }
     }
 
-    static final ChatColor[] COULEURS = { ChatColor.RED, ChatColor.BLUE, ChatColor.GREEN, ChatColor.YELLOW, ChatColor.AQUA, ChatColor.LIGHT_PURPLE, ChatColor.GOLD, ChatColor.WHITE, ChatColor.DARK_GREEN, ChatColor.DARK_AQUA };
-    static final DyeColor[] TEINTURES = { DyeColor.RED, DyeColor.BLUE, DyeColor.LIME, DyeColor.YELLOW, DyeColor.LIGHT_BLUE, DyeColor.MAGENTA, DyeColor.ORANGE, DyeColor.WHITE, DyeColor.GREEN, DyeColor.CYAN };
+    static final ChatColor[] COULEURS = { ChatColor.RED, ChatColor.BLUE, ChatColor.GREEN, ChatColor.YELLOW, ChatColor.AQUA, ChatColor.LIGHT_PURPLE, ChatColor.GOLD, ChatColor.WHITE, ChatColor.DARK_GREEN, ChatColor.DARK_AQUA, ChatColor.DARK_GRAY };
+    static final DyeColor[] TEINTURES = { DyeColor.RED, DyeColor.BLUE, DyeColor.LIME, DyeColor.YELLOW, DyeColor.LIGHT_BLUE, DyeColor.MAGENTA, DyeColor.ORANGE, DyeColor.WHITE, DyeColor.GREEN, DyeColor.CYAN, DyeColor.GRAY };
 
-    static final String[] NOMS = { "Rouge", "Bleu", "Vert", "Jaune", "Cyan", "Rose", "Orange", "Blanc", "Sapin", "Turquoise" };
+    static final String[] NOMS = { "Rouge", "Bleu", "Vert", "Jaune", "Cyan", "Rose", "Orange", "Blanc", "Sapin", "Turquoise", "Gris" };
 
     static int numero;
     final int id = ++numero;
@@ -89,7 +89,8 @@ final class Combat {
         terrain.prendre();
         int n = 0;
         for (List<Player> c : camps) {
-            Equipe e = new Equipe(n, chacun ? c.get(0).getName() : NOMS[n % NOMS.length], COULEURS[n % COULEURS.length], TEINTURES[n % TEINTURES.length]);
+            int k = mode.teinte(n) % COULEURS.length;
+            Equipe e = new Equipe(n, chacun ? c.get(0).getName() : NOMS[k], COULEURS[k], TEINTURES[k]);
             for (Player j : c) { Combattant m = new Combattant(j.getUniqueId(), j.getName(), e); e.membres.add(m); combattants.put(j.getUniqueId(), m); }
             equipes.add(e);
             n++;
@@ -277,7 +278,7 @@ final class Combat {
         if (t != null) { t.tues++; Player jt = t.joueur(); if (jt != null) { Texte.son(jt, Sound.SUCCESSFUL_HIT, 1, 1); if (libre) recompenser(t, jt); } }
         boolean definitif = !jeu.revient(m);
         jeu.mort(m, j, t, definitif);
-        annoncer(m.equipe.couleur + m.nom + (t == null ? (chute ? " §7est tombé" : " §7est mort") : " §7a été " + (chute ? "poussé dans le vide" : "tué") + " par " + t.equipe.couleur + t.nom + (libre ? " §7(§c" + Texte.dixieme(t.joueur() == null ? 0 : t.joueur().getHealth() / 2) + "❤§7)" : ""))
+        annoncer(m.equipe.couleur + m.nom + (t == null ? (chute ? jeu.chute(m) : " §7est mort") : " §7a été " + (chute ? "poussé dans le vide" : "tué") + " par " + t.equipe.couleur + t.nom + (libre ? " §7(§c" + Texte.dixieme(t.joueur() == null ? 0 : t.joueur().getHealth() / 2) + "❤§7)" : ""))
             + (mode.respawn() && definitif ? " §c§lÉLIMINÉ" : mode.but == Mode.But.VIES ? " §7(" + m.vies + " vie" + Texte.s(m.vies) + ")" : ""));
         m.dernier = null; m.serie = 0;
         if (libre) { j.setHealth(j.getMaxHealth()); placer(m, j, false); return; }
