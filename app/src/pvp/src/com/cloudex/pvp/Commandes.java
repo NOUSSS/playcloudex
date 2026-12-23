@@ -23,6 +23,7 @@ final class Commandes implements TabExecutor {
         Player autre = a.length > 0 ? Bukkit.getPlayer(a[0]) : null;
         switch (k.getName()) {
             case "spawn" -> { pvp.attente.quitter(j, true); pvp.auLobby(j); }
+            case "parkour" -> pvp.parkour.aller(j);
             case "duel" -> {
                 if (a.length == 0) pvp.menus.joueurs(j, "§8Défier", pvp::libre, "§aClic : choisir le mode", (p, x) -> pvp.menus.defi(p, x));
                 else if (autre == null) absent(j, a[0]);

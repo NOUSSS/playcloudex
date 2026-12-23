@@ -26,6 +26,7 @@ final class Fiche {
     int global = Elo.DEPART;   // ELO de tous les modes
     int regle;        // règle qui a donné ses ELO ; 0 : fiche écrite par un plugin d'avant (Elo.refaire)
     int classes;      // combats classés, tous modes
+    long parkour;   // meilleur temps du parkour du lobby, en ms ; 0 : jamais fini
     boolean demandes = true, tableau = true;
     transient UUID id;
 
