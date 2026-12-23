@@ -70,6 +70,50 @@ final class Monde {
             for (Chunk c : touches.values()) { c.initLighting(); }
             for (BlockPosition p : lampes) w.updateLight(EnumSkyBlock.BLOCK, p);
         }
+
+        // La lumière du ciel, que finir() ne fait que descendre, gagne aussi de côté : sans elle, le dessous
+        // d'une île en plein ciel est tout noir. Après finir(), comme le jeu l'aurait calculée.
+        void eclairer() {
+            java.util.ArrayDeque<int[]> file = new java.util.ArrayDeque<>();
+            for (Chunk c : touches.values()) {
+                ChunkSection[] s = c.getSections();
+                for (int i = 0; i < 16; i++) if (s[i] != null) for (int k = 0; k < 4096; k++) {
+                    int x = (c.locX << 4) + (k & 15), y = (i << 4) + (k >> 8), z = (c.locZ << 4) + (k >> 4 & 15);
+                    if (ciel(x, y, z) == 15) for (int[] d : COTES) if (manque(x + d[0], y + d[1], z + d[2], 15)) { file.add(new int[] { x, y, z }); break; }
+                }
+            }
+            while (!file.isEmpty()) {
+                int[] p = file.poll();
+                int l = ciel(p[0], p[1], p[2]);
+                for (int[] d : COTES) {
+                    int x = p[0] + d[0], y = p[1] + d[1], z = p[2] + d[2];
+                    if (!manque(x, y, z, l)) continue;
+                    ChunkSection t = touche(x >> 4, z >> 4).getSections()[y >> 4];
+                    t.a(x & 15, y & 15, z & 15, l - Math.max(1, t.b(x & 15, y & 15, z & 15).p()));
+                    file.add(new int[] { x, y, z });
+                }
+            }
+        }
+
+        private static final int[][] COTES = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 0, 1 }, { 0, 0, -1 }, { 0, -1, 0 }, { 0, 1, 0 } };
+
+        private Chunk touche(int cx, int cz) { return touches.get(((long) cx << 32) ^ (cz & 0xffffffffL)); }
+
+        // -1 : hors de ce qui est construit ; un tronçon vide est en plein ciel.
+        private int ciel(int x, int y, int z) {
+            Chunk c = y < 0 || y > 255 ? null : touche(x >> 4, z >> 4);
+            if (c == null) return -1;
+            ChunkSection t = c.getSections()[y >> 4];
+            return t == null ? 15 : t.d(x & 15, y & 15, z & 15);
+        }
+
+        // Ce bloc recevrait-il plus de lumière d'un voisin à l ?
+        private boolean manque(int x, int y, int z, int l) {
+            int ici = ciel(x, y, z);
+            if (ici < 0 || ici >= l - 1) return false;
+            ChunkSection t = touche(x >> 4, z >> 4).getSections()[y >> 4];
+            return ici < l - Math.max(1, t.b(x & 15, y & 15, z & 15).p());
+        }
     }
 
     // Copie d'une zone neuve, pour la remettre à l'identique après un combat, quoi qu'il s'y soit passé

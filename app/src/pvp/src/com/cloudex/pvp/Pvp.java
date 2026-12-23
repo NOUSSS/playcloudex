@@ -132,6 +132,7 @@ public final class Pvp extends JavaPlugin implements Listener {
             ch.jeuX = t.carte.zoneX; ch.jeuZ = t.carte.zoneZ; ch.jeuY = t.carte.yMax + 8;
             t.carte.construire.accept(ch);
             p.finir();
+            if (t.carte.ciel) p.eclairer();
             t.copier();
         }
         getLogger().info(terrains.size() + " terrains construits en " + (System.currentTimeMillis() - t0) / 1000.0 + " s.");
