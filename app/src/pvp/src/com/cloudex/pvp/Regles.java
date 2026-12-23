@@ -57,6 +57,7 @@ import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerPickupItemEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.event.player.PlayerToggleFlightEvent;
 import org.bukkit.event.weather.WeatherChangeEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.metadata.FixedMetadataValue;
@@ -94,14 +95,15 @@ final class Regles implements Listener {
         Combat c = pvp.combat(v);
         Combat.Combattant m = enJeu(v);
         if (m == null) { e.setCancelled(true); return; }
+        Player a = auteur(e);
+        Combat.Combattant x = a == null ? null : c.actif(a);
+        if (c.jeu.degats(e, m, x)) return;
         switch (e.getCause()) {
             case VOID, ENTITY_EXPLOSION, BLOCK_EXPLOSION, LIGHTNING -> { e.setCancelled(true); return; }
             case FALL -> { if (!c.mode.chute) { e.setCancelled(true); return; } }
             default -> { }
         }
-        Player a = auteur(e);
-        Combat.Combattant x = a == null ? null : c.actif(a);
-        if (a != null && (x == null || x != m && x.equipe == m.equipe)) { e.setCancelled(true); return; }
+        if (a != null && (x == null || x != m && (x.equipe == m.equipe || !c.mode.frapper || !c.jeu.frappe(x, m)))) { e.setCancelled(true); return; }
         if (e instanceof EntityDamageByEntityEvent d && d.getDamager() instanceof Fireball) { e.setCancelled(true); return; }
         if (!c.mode.degats) e.setDamage(0);
         if (e.getFinalDamage() < v.getHealth()) return;
@@ -126,6 +128,9 @@ final class Regles implements Listener {
         if (franc(v)) c.coup(c.actif(a), m, a, v);
     }
 
+    @EventHandler
+    public void bras(org.bukkit.event.player.PlayerAnimationEvent e) { Combat.Combattant m = enJeu(e.getPlayer()); if (m != null) pvp.combat(e.getPlayer()).jeu.bras(m, e.getPlayer()); }
+
     static boolean franc(Player v) { return v.getNoDamageTicks() <= v.getMaximumNoDamageTicks() / 2f; }
 
     @EventHandler(ignoreCancelled = true)
@@ -144,6 +149,9 @@ final class Regles implements Listener {
 
     // ---------- objets ----------
 
+    // L'objet qui tourne dans une salle d'attente reste au-delà de cinq minutes.
+    @EventHandler public void effacer(org.bukkit.event.entity.ItemDespawnEvent e) { if (e.getEntity().getPickupDelay() == Salle.JAMAIS) e.setCancelled(true); }
+
     @EventHandler(priority = EventPriority.HIGH)
     public void clic(PlayerInteractEvent e) {
         Player j = e.getPlayer();
@@ -156,10 +164,13 @@ final class Regles implements Listener {
         Material t = i == null ? Material.AIR : i.getType();
         Combat.Combattant m = enJeu(j);
         if (m == null) {
-            // Pendant le décompte : on peut boire et manger, rien lancer ni poser.
+            // Pendant le décompte : on peut boire et manger, rien lancer ni poser, ni ouvrir (un vrai coffre de
+            // l'Ender garderait son contenu d'un combat à l'autre).
+            if (e.getAction() == Action.RIGHT_CLICK_BLOCK) { e.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY); e.setUseItemInHand(org.bukkit.event.Event.Result.ALLOW); }
             if (t != Material.AIR && !(t == Material.POTION && !splash(i) || t.isEdible())) { e.setCancelled(true); j.updateInventory(); }
             return;
         }
+        if (c.jeu.clic(e, m)) return;
         // Pas d'ouverture de porte, coffre ou trappe du décor. Refuser le bloc refuse aussi l'objet en main,
         // sauf à le permettre exprès.
         if (e.getAction() == Action.RIGHT_CLICK_BLOCK) { e.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY); e.setUseItemInHand(org.bukkit.event.Event.Result.ALLOW); }
@@ -209,7 +220,11 @@ final class Regles implements Listener {
 
     static void retirer(Player j) { ItemStack i = j.getItemInHand(); if (i.getAmount() > 1) { i.setAmount(i.getAmount() - 1); j.setItemInHand(i); } else j.setItemInHand(null); }
 
-    @EventHandler public void clicEntite(PlayerInteractEntityEvent e) { if (!batit(e.getPlayer()) && !(e.getRightClicked() instanceof Player)) e.setCancelled(true); }
+    @EventHandler public void clicEntite(PlayerInteractEntityEvent e) {
+        Combat.Combattant m = enJeu(e.getPlayer());
+        if (m != null && pvp.combat(e.getPlayer()).jeu.clic(e, m)) return;
+        if (!batit(e.getPlayer()) && !(e.getRightClicked() instanceof Player)) e.setCancelled(true);
+    }
     @EventHandler public void support(PlayerArmorStandManipulateEvent e) { e.setCancelled(true); }
 
     @EventHandler
@@ -288,11 +303,11 @@ final class Regles implements Listener {
     public void jeter(PlayerDropItemEvent e) {
         if (batit(e.getPlayer())) return;
         Material t = e.getItemDrop().getItemStack().getType();
-        if (enJeu(e.getPlayer()) == null || t.name().endsWith("_SWORD") || t == Material.STICK || t.name().endsWith("_AXE") && !t.name().contains("PICK") || t == Material.SHEARS) { e.setCancelled(true); return; }
+        if (enJeu(e.getPlayer()) == null || pvp.combat(e.getPlayer()).mode.fixe || !pvp.combat(e.getPlayer()).mode.jeter && (t.name().endsWith("_SWORD") || t == Material.STICK || t.name().endsWith("_AXE") && !t.name().contains("PICK") || t == Material.SHEARS)) { e.setCancelled(true); return; }
         if (t == Material.BOWL || t == Material.GLASS_BOTTLE) e.getItemDrop().remove();
     }
 
-    @EventHandler public void ramasser(PlayerPickupItemEvent e) { if (enJeu(e.getPlayer()) == null) e.setCancelled(true); }
+    @EventHandler public void ramasser(PlayerPickupItemEvent e) { Combat.Combattant m = enJeu(e.getPlayer()); if (m == null) e.setCancelled(true); else pvp.combat(e.getPlayer()).jeu.ramasser(e, m); }
     @EventHandler public void fabriquer(CraftItemEvent e) { if (!batit((Player) e.getWhoClicked())) e.setCancelled(true); }
     @EventHandler public void dormir(PlayerBedEnterEvent e) { e.setCancelled(true); }
 
@@ -313,15 +328,32 @@ final class Regles implements Listener {
         Texte.barre(j, "§cHors de l'arène : perle rendue");
     }
 
+    // Celui qui est figé par le décompte (Combat.figer), ou null.
+    Combat.Combattant fige(Player j) {
+        Combat c = pvp.combat(j);
+        if (c == null || c.etat != Combat.Etat.DECOMPTE || !c.mode.figer || c.libre) return null;
+        Combat.Combattant m = c.actif(j);
+        return m == null || m.place == null ? null : m;
+    }
+
+    // Deux appuis sur saut arrêtent le vol : on le remet, d'une place arrêtée (sinon il retombe et recommence).
+    @EventHandler
+    public void voler(PlayerToggleFlightEvent e) {
+        Combat.Combattant m = fige(e.getPlayer());
+        if (m == null || e.isFlying()) return;
+        e.setCancelled(true);
+        Location l = m.place.clone(), ici = e.getPlayer().getLocation();
+        l.setYaw(ici.getYaw()); l.setPitch(ici.getPitch());
+        e.getPlayer().teleport(l);
+    }
+
     // Figé pendant le décompte. La vitesse nulle suffit ; ceci ne rattrape que ce qui passe quand même.
     @EventHandler(ignoreCancelled = true)
     public void bouger(PlayerMoveEvent e) {
-        Combat c = pvp.combat(e.getPlayer());
-        if (c == null || c.etat != Combat.Etat.DECOMPTE || !c.mode.figer || c.libre) return;
-        Combat.Combattant m = c.actif(e.getPlayer());
-        if (m == null || m.place == null) return;
-        double dx = e.getTo().getX() - m.place.getX(), dz = e.getTo().getZ() - m.place.getZ();
-        if (dx * dx + dz * dz < .25) return;
+        Combat.Combattant m = fige(e.getPlayer());
+        if (m == null) return;
+        double dx = e.getTo().getX() - m.place.getX(), dy = e.getTo().getY() - m.place.getY(), dz = e.getTo().getZ() - m.place.getZ();
+        if (dx * dx + dy * dy + dz * dz < .25) return;
         Location l = m.place.clone();
         l.setYaw(e.getTo().getYaw()); l.setPitch(e.getTo().getPitch());
         e.setTo(l);
@@ -338,8 +370,8 @@ final class Regles implements Listener {
         int y = b.getY();
         if (y > k.yMax) { Texte.barre(j, "§cHauteur maximale"); return false; }
         if (y < k.yMin || !c.terrain.remis(b.getLocation()) || !k.dedans.test(x, z)) { Texte.barre(j, "§cHors de l'arène"); return false; }
-        if (!c.chacun && Math.abs(x - .5) <= 2.1 && Math.abs(Math.abs(z - .5) - k.departZ) <= 1.1 && y < k.departY + 3 && c.mode.but != Mode.But.ELIMINATION) return false;
-        if (k.but != null) for (int n = 0; n < 2; n++) { Carte.Zone g = k.but(n); if (x > g.x0() - 1 && x < g.x1() + 1 && z > g.z0() - 1 && z < g.z1() + 1 && y < Chantier.SOL + 4) return false; }
+        if (!c.chacun && Math.abs(x - .5) <= 2.1 && Math.abs(Math.abs(z - .5) - k.departZ) <= 1.1 && y >= k.departY - 1 && y < k.departY + 3 && c.mode.but != Mode.But.ELIMINATION) return false;
+        if (k.but != null) for (int n = 0; n < 2; n++) { Carte.Zone g = k.but(n); if (x > g.x0() - 1 && x < g.x1() + 1 && z > g.z0() - 1 && z < g.z1() + 1 && y < g.y1() + 4) return false; }
         return true;
     }
 
@@ -350,6 +382,7 @@ final class Regles implements Listener {
         Combat.Combattant m = enJeu(j);
         Combat c = pvp.combat(j);
         Block b = e.getBlock();
+        if (m != null && c.jeu.poser(e, m)) return;
         if (m == null || !c.mode.construire || !posable(c, b, j)) { e.setCancelled(true); return; }
         if (b.getType() == Material.TNT) {
             e.setCancelled(true);
@@ -360,7 +393,6 @@ final class Regles implements Listener {
             return;
         }
         c.poses.add(cle(b));
-        if (c.mode.infini) { ItemStack i = e.getItemInHand().clone(); i.setAmount(64); Bukkit.getScheduler().runTask(pvp, () -> { if (enJeu(j) != null && j.getItemInHand() != null && (j.getItemInHand().getType() == i.getType() || j.getItemInHand().getType() == Material.AIR)) j.setItemInHand(i); }); }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -371,18 +403,19 @@ final class Regles implements Listener {
         Combat.Combattant m = enJeu(j);
         Combat c = pvp.combat(j);
         Block b = e.getBlock();
+        if (m != null && c.jeu.casser(e, m)) return;
         e.setCancelled(true);
         if (m == null || !c.mode.construire || !c.terrain.remis(b.getLocation())) return;
         Material t = b.getType();
         if (t == Material.BED_BLOCK) { if (c.mode.cassables.contains(t)) c.casserLit(m, b); return; }
         boolean pose = c.poses.contains(cle(b)), roche = c.mode.but == Mode.But.ELIMINATION && c.mode.voirSante && b.getY() > Chantier.SOL && (t == Material.COBBLESTONE || t == Material.STONE || t == Material.OBSIDIAN);
-        if (!pose && !roche && !c.mode.cassables.contains(t)) return;
+        if (!pose && !roche && !(c.mode.cassables.contains(t) && c.terrain.fragile(b))) return;
         // Le bloc revient droit dans l'inventaire : rien ne traîne, rien à ramasser.
         c.poses.remove(cle(b));
         ItemStack rendu = t == Material.SNOW_BLOCK ? new ItemStack(Material.SNOW_BALL, 2) : t == Material.STONE ? new ItemStack(Material.COBBLESTONE) : new ItemStack(t, 1, b.getData());
         e.setCancelled(false);
         b.setTypeIdAndData(0, (byte) 0, true);
-        if (!c.mode.infini && t != Material.OBSIDIAN) j.getInventory().addItem(rendu);
+        if (t != Material.OBSIDIAN) j.getInventory().addItem(rendu);
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -436,8 +469,7 @@ final class Regles implements Listener {
         for (int x = (int) -r - 1; x <= r + 1; x++) for (int y = (int) -r - 1; y <= r + 1; y++) for (int z = (int) -r - 1; z <= r + 1; z++) {
             Block b = l.getBlock().getRelative(x, y, z);
             if (b.getType() == Material.AIR || !c.terrain.remis(b.getLocation()) || b.getLocation().add(.5, .5, .5).distance(l) > r - (b.getType() == Material.WOOD ? 1 : 0) + pvp.hasard.nextDouble() * .4 - .2) continue;
-            boolean mou = b.getType() == Material.WOOL || b.getType() == Material.LADDER || b.getType() == Material.WOOD;
-            if (mou && (c.poses.remove(cle(b)) || c.mode.cassables.contains(b.getType()))) b.setTypeIdAndData(0, (byte) 0, false);
+            if (c.jeu.fragile(b, tnt) && (c.poses.remove(cle(b)) || c.mode.cassables.contains(b.getType()) && c.terrain.fragile(b))) b.setTypeIdAndData(0, (byte) 0, false);
         }
         for (Combat.Combattant m : List.copyOf(c.combattants.values())) {
             Player j = m.joueur();
@@ -453,7 +485,7 @@ final class Regles implements Listener {
             v.normalize().multiply((tnt ? 1.5 : 1.25) * f).setY((tnt ? 1.0 : .85) * f);
             if (a != null && a != m) { m.dernier = a.id; m.dernierCoup = System.currentTimeMillis(); }
             j.setNoDamageTicks(0);
-            j.damage(a == m ? 1 : (tnt ? 5 : 3) * f);
+            c.blesser(m, j, a == m ? 1 : (tnt ? 5 : 3) * f);
             if (c.etat != Combat.Etat.COURS) return;
             if (c.actif(j) == null) continue;
             j.setNoDamageTicks(0);

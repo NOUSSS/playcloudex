@@ -47,7 +47,8 @@ final class Texte {
     }
 
     static void barre(Player j, String t) {
-        j.sendActionBar(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection().deserialize(t));
+        // Le sendActionBar de PandaSpigot n'envoie rien.
+        ((org.bukkit.craftbukkit.v1_8_R3.entity.CraftPlayer) j).getHandle().playerConnection.sendPacket(new net.minecraft.server.v1_8_R3.PacketPlayOutChat(new net.minecraft.server.v1_8_R3.ChatComponentText(t), (byte) 2));
     }
 
     static void son(Player j, Sound s, float volume, float hauteur) { j.playSound(j.getLocation(), s, volume, hauteur); }

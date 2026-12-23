@@ -453,6 +453,8 @@ for (const largeur of [1280, 390]) {
   verifie(nom + "le mode le plus joué, ses combats, rien d'une survie", !r.survie.length && r.mode === "sumo" && r.combats === 8 && r.rangs === 2 && !r.squelettes && r.large <= largeur && !p.erreurs.length, { ...r, erreurs: p.erreurs });
   await capture(p, "pvp-" + largeur);
   await p.click('#modesPvp [data-mode=""]');
+  verifie(nom + "« Tous les modes » se classe à l'ELO global", await p.evaluate(() => /1\s?064/.test(document.querySelector("#rangsPvp .p1").textContent)), await p.locator("#rangsPvp").innerText());
+  await capture(p, "pvp-tous-" + largeur);
   await p.evaluate(() => { window.__avant = [...document.querySelectorAll("#modesPvp > *, #modePvp > *, #rangsPvp > *, #listeCombats > *")]; });
   await sonder(p); await sonder(p);
   r = await p.evaluate(() => ({ refaits: window.__avant.filter((x) => !x.isConnected).length, n: window.__avant.length, mode: document.querySelector("#modesPvp [aria-pressed=true]").dataset.mode }));
