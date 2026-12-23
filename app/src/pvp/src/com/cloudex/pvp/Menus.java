@@ -143,10 +143,10 @@ final class Menus implements Listener {
     void defi(Player j, Player a) {
         if (a == null) return;
         String nom = a.getName();
-        modes(j, "§8Défier " + nom, x -> !x.secret, x -> icone(x, x.respawn() || x.but == Mode.But.COUPS ? null : "§7Clic droit : choisir les manches", "§aClic : défier"), (p, x, c) -> {
+        modes(j, "§8Défier " + nom, x -> !x.secret, x -> icone(x, !x.manches() ? null : "§7Clic droit : choisir les manches", "§aClic : défier"), (p, x, c) -> {
             Player b = Bukkit.getPlayerExact(nom);
             if (b == null) { p.closeInventory(); Texte.dire(p, "§c" + nom + " n'est plus là."); return; }
-            if (c.isRightClick() && !(x.respawn() || x.but == Mode.But.COUPS)) manches(p, b, x); else { p.closeInventory(); pvp.duels.proposer(p, b, x, 0); }
+            if (c.isRightClick() && x.manches()) manches(p, b, x); else { p.closeInventory(); pvp.duels.proposer(p, b, x, 0); }
         });
     }
 

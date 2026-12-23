@@ -37,6 +37,7 @@ final class Deathrun extends Jeu {
     final Map<UUID, Coureur> coureurs = new HashMap<>();
     private final Piege.Image[] images;
     private final Map<Long, B> dessous = new HashMap<>();   // la carte sous les blocs des pièges
+    private final Map<Long, Integer> pris = new HashMap<>();   // combien de pièges occupent un bloc
     private final int[] cedees;                             // tic où chaque dalle cède, puis revient (négatif) ; 0 : intacte
     private final Map<Long, Integer> sautees = new HashMap<>();   // mines à remettre
     private final Monde.Pinceau pinceau;
@@ -74,14 +75,22 @@ final class Deathrun extends Jeu {
         Piege.Image avant = images[n];
         if (i == avant) return;
         images[n] = i;
-        if (avant != null) for (long k : avant.blocs.keySet()) if (!i.blocs.containsKey(k)) poser(k, dessous.get(k));
+        if (avant != null) for (long k : avant.blocs.keySet()) if (!i.blocs.containsKey(k)) {
+            boolean seul = pris.merge(k, -1, Integer::sum) <= 0;
+            if (seul) pris.remove(k);
+            poser(k, seul ? dessous.get(k) : autre(k));
+        }
         for (Map.Entry<Long, B> e : i.blocs.entrySet()) {
             if (avant != null && e.getValue().equals(avant.blocs.get(e.getKey()))) continue;
+            if (avant == null || !avant.blocs.containsKey(e.getKey())) pris.merge(e.getKey(), 1, Integer::sum);
             dessous.computeIfAbsent(e.getKey(), this::ici);
             poser(e.getKey(), e.getValue());
         }
         if (effets) for (Piege.Effet x : i.effets) x.jouer(c.terrain.monde, c.terrain.ox, c.terrain.oz);
     }
+
+    // Le bloc d'un piège qui en croisait un autre : il reste visible quand l'autre s'en va.
+    private B autre(long k) { for (Piege.Image i : images) if (i != null && i.blocs.containsKey(k)) return i.blocs.get(k); return dessous.get(k); }
 
     // ---------- course ----------
 
@@ -255,6 +264,9 @@ final class Deathrun extends Jeu {
 
     // Le premier arrivé, même si c'est un autre qui reste seul en course.
     @Override Combat.Equipe gagnante(Combat.Equipe e) { return arrives.isEmpty() ? e : arrives.get(0); }
+
+    // Un arrivé peut s'en aller sans couper la course des autres : tic() la finit.
+    @Override boolean partir(Combat.Combattant m, Player j) { return fin >= 0 && c.combattants.values().stream().anyMatch(x -> x.present && x.vivant); }
 
     // Quelqu'un s'en va : les autres courent encore.
     @Override void parti(Combat.Combattant m) { if (arrives.isEmpty()) super.parti(m); }

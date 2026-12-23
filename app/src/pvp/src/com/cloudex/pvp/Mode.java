@@ -59,6 +59,8 @@ final class Mode {
     boolean seul() { return partie() ? parEquipe == 1 : but == But.ELIMINATION || but == But.COUPS || but == But.VIES; }
 
     boolean partie() { return max > 0; }
+    // On peut en jouer plusieurs manches (Menus.manches) : pas une course.
+    boolean manches() { return !respawn() && but != But.COUPS && carte != Carte.Type.DEATHRUN; }
 
     // Ces camps peuvent-ils y jouer ? Un défi ou un groupe ne passe pas par la salle d'attente.
     boolean accepte(List<? extends List<?>> camps) {

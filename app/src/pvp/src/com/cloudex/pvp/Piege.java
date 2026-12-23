@@ -340,14 +340,14 @@ final class Piege {
         if (t % 4 == 0) for (int u = u0; u <= u0 + l; u += 2) i.particules(u, sol + 1.7, v + .5, org.bukkit.Effect.FLAME, 6, .5, .04);
     }
 
-    // La foudre : le toit s'éclaire là où elle va tomber.
+    // La foudre : le toit s'éclaire là où elle va tomber. Muette, car le vrai tonnerre s'entend de tout le monde.
     static void foudre(Image i, int u, int sol, int v, int t, B marque) {
         if (t >= 30) return;
         for (int a = -1; a <= 1; a++) for (int o = -1; o <= 1; o++) if (t < 26 && (t < 14 || t / 2 % 2 == 0)) i.bloc(u + a, sol, v + o, marque);
         if (t == 0) i.son(u, sol + 1, v, Sound.NOTE_PLING, .7f, 1.8f);
         if (t % 6 == 0 && t < 26) i.particules(u, sol + 1.4, v, org.bukkit.Effect.MAGIC_CRIT, 8, .8, .1);
         if (t >= 26) i.mort(u - 1, v - 1, u + 1, v + 1, sol + 1, sol + 9, .1);
-        if (t == 26) { double x = i.r.wx(u, v) + .5, y = i.r.y + sol + 1, z = i.r.wz(u, v) + .5; i.effets.add((w, ox, oz) -> w.strikeLightningEffect(new Location(w, ox + x, y, oz + z))); }
+        if (t == 26) { double x = i.r.wx(u, v) + .5, y = i.r.y + sol + 1, z = i.r.wz(u, v) + .5; i.effets.add((w, ox, oz) -> { Location l = new Location(w, ox + x, y, oz + z); w.spigot().strikeLightningEffect(l, true); w.playSound(l, Sound.AMBIENCE_THUNDER, 1.5f, 1.2f); }); }
     }
 
     // Une bête sort de l'eau à gauche, en u0 : deux yeux, puis la gueule claque jusqu'en u1, sur trois de large.

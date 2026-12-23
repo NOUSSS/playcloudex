@@ -67,7 +67,7 @@ final class Horloge {
         // 3. Les engrenages au-dessus du vide, puis le balancier.
         p.etape(R[2], pt(0, 0, 0), pt(0, 0, 6), pt(0, 3, 28), pt(0, 3, 32), pt(4, 3, 32), pt(7, 6, 32), pt(32, 6, 32)).arche(E3.a(0, 6, 27), 2, 4);
         p.piege("Ébouillanté", R[2], 60, 1, (i, t) -> { for (int[] q : PIGNONS) { int k = tour(t, q[3], 60); if (k < 26) Piege.geyser(i, q[0], q[0] + 1, q[1], q[1] + 1, q[2], k, VAPEUR); } });
-        p.piege("Le balancier", Bati.route(0, 0, 0, 1), 104, 1, (i, t) -> {
+        p.piege("Le balancier", Bati.route(0, 0, 0, 1), 104, 2, (i, t) -> {
             Piege.balancier(i, 91, 18, 1.2, t / 104.0, 2.6, CHAINE, OR, CUIVRE);
             if (t == 4 || t == 56) i.son(0, 86, 0, Sound.NOTE_BASS_DRUM, 2.5f, .5f);
         });
