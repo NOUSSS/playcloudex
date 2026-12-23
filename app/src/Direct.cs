@@ -180,6 +180,14 @@ namespace SurvieGifi
                 && !(boxPour == actuel.Id && (DateTime.Now - boxQuand).TotalMinutes < MinutesBoxVerifiee);
         }
 
+        // À l'arrêt : les joueurs entraient, la box n'est pas réessayée avant le lancement suivant.
+        void NoterBoxOuverte()
+        {
+            if (directEtat != "actif" || actuel == null) return;
+            boxPour = actuel.Id;
+            boxQuand = DateTime.Now;
+        }
+
         // Essaie la box, puis fait la suite. Fermée : la fenêtre dit quoi régler et l'essai se refait tout
         // seul, 20 minutes au plus.
         // prise : prise de main ; un autre PC de la maison peut héberger et tenir le port, qu'il rend en
@@ -365,10 +373,22 @@ namespace SurvieGifi
             Func<bool> fini = () => serveur != p || jeton != j;
             // Un autre lancement a pris la suite : le même port de la box est maintenant le sien.
             Func<bool> portRepris = () => serveur != p && (serveur != null || demarrageEnCours);
-            directEtat = directEtat == "actif" ? "actif" : "essai";
+            bool premier = directEtat != "actif";
+            directEtat = premier ? "essai" : "actif";
             directRaison = null;
             if (directEtape != null) directEtape = "verif";
             EnvoyerEtat();
+            // En IPv4 : sans l'UPnP, l'adresse de la box est celle d'où vient l'appel.
+            Func<Dictionary<string, object>, Task<ReponseNuage>> dire = x =>
+                Task.Run(() => Nuage.AppelerPar(AddressFamily.InterNetwork, "POST", "/direct", x, 45000) ?? Nuage.Appeler("POST", "/direct", x, null, null, 45000));
+            Action entrent = () =>
+            {
+                directEtat = "actif";
+                directRaison = null;
+                if (directAvertiPour != "") Journal("[Appli] Tes potes entrent directement chez toi : personne entre vous.");
+                directAvertiPour = "";
+                InfoAdresse("ok", "Adresse prête : tes potes peuvent se connecter.");
+            };
             try
             {
                 string ipLocale = await Task.Run(() => ConnexionDirecte.IpLocale());
@@ -381,6 +401,16 @@ namespace SurvieGifi
                 {
                     if (fini()) { if (!portRepris()) { var t = Task.Run(() => ConnexionDirecte.Fermer(o)); } return; }
                     directOuverture = o;
+                    // Au lancement, Java d'abord : le 25565 et Bedrock se demandent à la box puis se vérifient du
+                    // cloud, et l'adresse les attendait (8 s le 22/12/2026). Ils suivent juste après.
+                    if (premier && !pal)
+                    {
+                        var java = new Dictionary<string, object> { { "jeton", j }, { "port", externe }, { "udp", false }, { "ip", o.IpExterne } };
+                        if (boxIp6 != null) java["ip6"] = boxIp6;
+                        var r1 = await dire(java);
+                        if (fini()) { if (!portRepris()) FermerDirect(); return; }
+                        if (Json.Vrai(r1.Donnees, "direct") && Json.Vrai(r1.Donnees, "joignable")) entrent();
+                    }
                     if (!pal) await OuvrirEnPlus(o, interne, ipLocale, fini, portRepris);
                     if (fini()) { if (!portRepris()) FermerDirect(); return; }
                 }
@@ -388,9 +418,7 @@ namespace SurvieGifi
                 if (o != null) corps["ip"] = o.IpExterne;
                 if (boxIp6 != null) corps["ip6"] = boxIp6;
                 if (!pal && portBedrock > 0 && bedrockReseau) corps["portBedrock"] = portBedrock;
-                // En IPv4 : sans l'UPnP, l'adresse de la box est celle d'où vient l'appel.
-                var r = await Task.Run(() => Nuage.AppelerPar(AddressFamily.InterNetwork, "POST", "/direct", corps, 45000)
-                    ?? Nuage.Appeler("POST", "/direct", corps, null, null, 45000));
+                var r = await dire(corps);
                 vise = Json.Vrai(r.Donnees, "direct");
                 joint = vise && Json.Vrai(r.Donnees, "joignable");
                 if (joint) raison = null;
@@ -416,12 +444,7 @@ namespace SurvieGifi
             else directEtape = joint ? directEtape : null;
             string avant = souciAdresse == null ? null : souciAdresse.Code;
             souciAdresse = joint ? null : SouciBox(raison);
-            if (joint)
-            {
-                if (directAvertiPour != "") Journal("[Appli] Tes potes entrent directement chez toi : personne entre vous.");
-                directAvertiPour = "";
-                InfoAdresse("ok", "Adresse prête : tes potes peuvent se connecter.");
-            }
+            if (joint) entrent();
             else
             {
                 if (directAvertiPour != raison) Journal("[Appli] Tes potes ne peuvent pas entrer (" + ConnexionDirecte.Texte(raison) + "). Cloudex réessaie tout seul.");

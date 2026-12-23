@@ -944,7 +944,7 @@
   .rangs .qui .mini-tete { width: 28px; height: 28px; }
   .rangs .qui > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
   .rangs .fort { font-family: var(--dymo); font-weight: 800; font-size: 18px; }
-  .rangs.chacun li { grid-template-columns: minmax(0, 1fr) 64px 64px 76px; } .rangs.chacun li > :nth-child(2) { text-align: right; }
+  .rangs.chacun li { grid-template-columns: minmax(0, 1fr) repeat(var(--colonnes), 68px); } .rangs.chacun li > :nth-child(2) { text-align: right; }
   .rangs.chacun .qui small { display: block; color: var(--ok); font-size: 12px; line-height: 16px; font-weight: 500; }
   .rangs .doux { color: var(--texte-2); }
   .rangs .mode { display: flex; align-items: center; gap: 10px; min-width: 0; font-weight: 600; }
@@ -1005,7 +1005,7 @@
     #fichePvp .rangs li { grid-template-columns: minmax(0, 1fr) auto auto; } #fichePvp .rangs li > :nth-child(4), #fichePvp .rangs li > :nth-child(5) { display: none; }
     .match-tete .corps-camp img { height: 110px; } .match-tete .milieu { font-size: 30px; }
     .coeurs span { width: 12px; height: 12px; }
-    .rangs.chacun li { grid-template-columns: minmax(0, 1fr) 42px 48px 58px; gap: 8px; } .rangs.chacun .entetes { display: grid; }
+    .rangs.chacun li { grid-template-columns: minmax(0, 1fr) repeat(var(--colonnes), 56px); gap: 8px; } .rangs.chacun .entetes { display: grid; }
     #ficheTuiles .dragon { display: block; margin: 0; }
   }
 </style>
@@ -1771,22 +1771,32 @@
     ["bridge", "Bridge", "Saute dans le but adverse", "w:Blue_Terracotta"],
     ["bedfight", "BedFight", "Casse le lit, puis élimine", "w:Red_Bed"],
     ["fireball", "Fireball Fight", "BedFight avec boules de feu et TNT", "fire_charge"],
-    ["battlerush", "Battle Rush", "Laine à volonté", "w:Red_Wool"],
-    ["mlgrush", "MLG Rush", "Traverse et casse le lit", "stick"],
+    ["hikabrain", "Hikabrain", "Saute dans le lit adverse", "w:Cut_Sandstone"],
     ["stickfight", "Stick Fight", "Bâton de recul", "e:stick"],
     ["pearlfight", "Pearl Fight", "Trois vies, perles et bâton de recul", "ender_pearl"],
     ["spleef", "Spleef", "Creuse sous ses pieds", "diamond_shovel"],
-  ].map(([id, nom, regle, image]) => ({ id, nom, regle, image }));
+    ["fragile", "Sol Fragile", "Un bloc rouge cède sous tes pas", "w:Red_Wool"],
+    ["bedwars", "Bedwars", "Protège ton lit, casse celui des autres", "w:Red_Bed"],
+    ["bedwarsduo", "Bedwars duo", "Bedwars par équipes de deux", "w:Red_Bed"],
+    ["skywars", "Skywars", "Pille les coffres, reste le dernier", "w:Chest"],
+    ["prophunt", "Prop Hunt", "Déguisé en meuble, ne te fais pas trouver", "w:Bookshelf"],
+    ["murder", "Murder", "Un meurtrier se cache parmi vous", "iron_sword"],
+    ["deacoudre", "Dé à coudre", "Saute dans l’eau, évite les blocs", "water_bucket"],
+    ["tnttag", "TNT Tag", "Refile la TNT avant qu’elle explose", "w:TNT"],
+    ["battlerush", "Battle Rush", "Laine à volonté", "w:Red_Wool", true],
+    ["mlgrush", "MLG Rush", "Traverse et casse le lit", "stick", true],
+  ].map(([id, nom, regle, image, retire]) => ({ id, nom, regle, image, retire }));   // retire : sorti du plugin, montré seulement s'il a des combats
   const CARTES_PVP = { ocre: "Dunes d’Ocre", givre: "Cap Givre", nuage: "Haut-Nuage", bastion: "Bastion Cobalt", cendre: "Île Cendre", futaie: "Grande Futaie", moussu: "Val Moussu", colisee: "Colisée du Corail",
     dojo: "Dojo des Cerisiers", ponton: "Le Ponton", fosse: "Fosse Ardente", mangrove: "La Mangrove", aiguilles: "Les Aiguilles", albatre: "Pont d’Albâtre", canaux: "Les Canaux", hameau: "Le Hameau",
-    safran: "Port Safran", lacgele: "Lac Gelé", boismort: "Bois Mort", falaise: "Falaise Rouge", atoll: "L’Atoll", vieuxport: "Le Vieux Port" };
+    safran: "Port Safran", lacgele: "Lac Gelé", boismort: "Bois Mort", falaise: "Falaise Rouge", atoll: "L’Atoll", vieuxport: "Le Vieux Port", marches: "Les Cent Marches", detroit: "Le Détroit Noir",
+    fort: "Fort Obsidienne", kraken: "Baie du Kraken", maelstrom: "Le Maelström", naufrage: "Le Naufrage", manoir: "Le Manoir", thermes: "Les Thermes du Large", poudriere: "La Poudrière" };
   const TOUS_MODES = { id: "", nom: "Tous les modes", regle: "", image: "nether_star" };
   // Un monde envoyé avant que le cloud ne note le genre : les joueurs le disent.
   const estPvp = () => (d ? d.genre || (joueurs && joueurs.genre) : forme.genre) === "pvp";
   const pvpLu = () => !!(joueurs && !joueurs.erreur && joueurs.pvp);
   const modePvp = (id) => MODES_PVP.find((m) => m.id === id) || { id, nom: humain(id), regle: "", image: "iron_sword" };
   const nombreCombats = (id) => (id ? joueurs.pvp.parMode[id] || 0 : joueurs.pvp.total);
-  const modesPvp = () => MODES_PVP.concat(pvpLu() ? Object.keys(joueurs.pvp.parMode).filter((id) => !MODES_PVP.some((m) => m.id === id)).map(modePvp) : []);
+  const modesPvp = () => MODES_PVP.filter((m) => !m.retire || (pvpLu() && joueurs.pvp.parMode[m.id])).concat(pvpLu() ? Object.keys(joueurs.pvp.parMode).filter((id) => !MODES_PVP.some((m) => m.id === id)).map(modePvp) : []);
   // Le mode le plus joué ; aucun combat : null.
   const modePrefere = () => modesPvp().filter((m) => nombreCombats(m.id)).sort((x, y) => nombreCombats(y.id) - nombreCombats(x.id))[0] || null;
   const adresseMode = (m) => (m.image.startsWith("w:") ? "/api/icone?nom=" + m.image.slice(2) : MCASSET + "26.2/assets/minecraft/textures/item/" + m.image.replace(/^e:/, "") + ".png");
@@ -1861,15 +1871,20 @@
       n > 2 * i ? el("img", { alt: "", src: base + (n >= 2 * i + 2 ? "full" : "half") + ".png" }) : null)));
   }
   function ouvrirCombat(c) {
-    const m = modePvp(c.m), lieu = lieuCombat(c), [a, b] = c.e, tous = c.chacun ? c.e.flat() : null;
+    const m = modePvp(c.m), lieu = lieuCombat(c), [a, b] = c.e;
+    // À plus de deux équipes, en grand nombre ou quand le temps tenu compte : un tableau, les gagnants en tête.
+    const parTemps = c.e.flat().some((x) => x.tenu != null);
+    const tous = c.chacun || parTemps || a.length > 4 || b.length > 4 ? [...c.e[c.g || 0], ...c.e[1 - (c.g || 0)]] : null, gagnants = tous && c.g != null ? c.e[c.g].length : 0;
     const bas = el("p", { classe: "match-bas", texte: [jour(c.q) + " à " + heure(c.q), dureeCombat(c.t), c.elo ? "classé" : null, c.g == null ? "égalité" : null].filter(Boolean).join(" · ") });
     const titre = [m.nom, lieu].filter(Boolean).join(" · ");
-    // Chacun pour soi : pas deux camps, tout le monde dans un tableau, le gagnant en tête.
     if (tous) {
-      ouvrirFenetre(titre, el("div", { classe: "match" }, el("div", { classe: "panneau" }, el("ol", { classe: "rangs chacun" },
-        el("li", { classe: "entetes", "aria-hidden": "true" }, ["Joueur", "Coups", "Combo", "Critiques"].map((t) => el("span", { texte: t }))),
-        tous.map((x, i) => el("li", { classe: c.g != null && !i ? "gagne" : null }, el("span", { classe: "qui" }, teteDe(x.n, "mini-tete"), el("span", null, x.n, c.g != null && !i ? el("small", { texte: "Gagne" }) : null)),
-          el("span", { classe: "fort", texte: entier(x.coups) }), el("span", { classe: "doux", texte: entier(x.combo) }), el("span", { classe: "doux", texte: entier(x.crit) }))))), bas));
+      const colonnes = [["Tenu", (x) => (x.tenu == null ? "–" : dureeCombat(x.tenu)), parTemps],
+        ...[["Coups", "coups"], ["Combo", "combo"], ["Critiques", "crit"]].map(([t, k]) => [t, (x) => entier(x[k]), (!parTemps || k === "coups") && tous.some((x) => x.coups)])].filter((x) => x[2]);
+      const liste = el("ol", { classe: "rangs chacun" }, el("li", { classe: "entetes", "aria-hidden": "true" }, ["Joueur", ...colonnes.map((x) => x[0])].map((t) => el("span", { texte: t }))),
+        tous.map((x, i) => el("li", { classe: i < gagnants ? "gagne" : null }, el("span", { classe: "qui" }, teteDe(x.n, "mini-tete"), el("span", null, x.n, i < gagnants ? el("small", { texte: "Gagne" }) : null)),
+          colonnes.map(([, f], k) => el("span", { classe: k ? "doux" : "fort", texte: f(x) })))));
+      liste.style.setProperty("--colonnes", colonnes.length);
+      ouvrirFenetre(titre, el("div", { classe: "match" }, el("div", { classe: "panneau" }, liste), bas));
       return;
     }
     const somme = (e, k) => e.reduce((s, x) => s + (x[k] || 0), 0), haut = (e, k) => Math.max(...e.map((x) => x[k]));

@@ -1477,28 +1477,33 @@ const idCourt = (v) => (typeof v === "string" && /^[a-z0-9_-]{1,30}$/i.test(v) ?
 
 // Une ligne du journal des combats (Journal.java du plugin) → ce que montre la page : sans les inventaires.
 // { q fin en ms, m mode, c carte, t durée en s, g camp gagnant ou null, elo points gagnés, s score, e camps }.
-// Deux camps toujours : à chacun pour soi (chacun: true), le gagnant contre les autres. null : rien à montrer (passage dans
-// le combat libre, combat coupé par l'arrêt du serveur, ligne illisible).
+// Deux camps toujours : à plus de deux équipes (chacun: true), la gagnante contre les autres, par rang. null : rien à montrer
+// (passage dans le combat libre, combat coupé par l'arrêt du serveur, ligne illisible).
 function combatPublic(ligne) {
   let l; try { l = JSON.parse(ligne); } catch (e) { return null; }
   const q = Date.parse(l && l.fin), m = idCourt(l && l.mode);
   if (!Number.isFinite(q) || !m || l.issue === "arret" || !Array.isArray(l.equipes) || l.equipes.length < 2) return null;
+  // Une équipe où personne n'est passé (« Trouvés » de Prop Hunt) ne compte pas.
+  const equipes = l.equipes.filter((e) => e && Array.isArray(e.joueurs) && e.joueurs.length);
+  if (equipes.length < 2) return null;
   const joueur = (j) => {
     const x = { u: String(j.uuid || "").toLowerCase(), n: texteCourt(j.nom, 40) || "?", coups: entierOu0(j.coups), combo: entierOu0(j.serie), crit: entierOu0(j.critiques), pv: Number.isFinite(j.vie) ? Math.min(20, Math.max(0, j.vie)) : 0 };
     if (j.soins > 0) { x.soins = entierOu0(j.soins); x.reussis = Math.max(0, x.soins - entierOu0(j.soinsRates)); }
+    if (l.genre === "partie" && Number.isFinite(j.tenu)) x.tenu = entierOu0(j.tenu);   // secondes tenues avant d'être éliminé ; écrit aussi dans un duel, où il n'apprend rien
     return x;
   };
-  const camps = l.equipes.map((e) => ((e && e.joueurs) || []).filter((j) => j && UUID_MC.test(String(j.uuid || "").toLowerCase())));
+  const camps = equipes.map((e) => e.joueurs.filter((j) => j && UUID_MC.test(String(j.uuid || "").toLowerCase())));
   if (camps.some((c) => !c.length)) return null;
-  const gagnant = l.equipes.findIndex((e) => e.gagne === true), c = { q, m, c: idCourt(l.carte), t: entierOu0(l.duree), g: gagnant < 0 ? null : gagnant };
-  if (l.equipes.length === 2) {
+  const gagnant = equipes.findIndex((e) => e.gagne === true), c = { q, m, c: idCourt(l.carte), t: entierOu0(l.duree), g: gagnant < 0 ? null : gagnant };
+  if (equipes.length === 2) {
     c.e = camps.map((x) => x.map(joueur));
-    if (l.points > 1) c.s = l.equipes.map((e) => entierOu0(e.points));
+    if (l.points > 1) c.s = equipes.map((e) => entierOu0(e.points));
     const v = gagnant < 0 ? null : camps[gagnant][0];
     if (v && Number.isFinite(v.elo) && Number.isFinite(v.eloAvant)) c.elo = v.elo - v.eloAvant;
   } else {
-    const haut = Math.max(0, gagnant);
-    c.e = [camps[haut].map(joueur), camps.flatMap((x, i) => (i === haut ? [] : x.map(joueur)))];
+    // Égalité : qui était encore en jeu n'a pas de rang, et passe devant.
+    const rang = (i) => equipes[i].rang || (gagnant < 0 ? 1 : equipes.length), ordre = camps.map((x, i) => i).sort((x, y) => (y === gagnant) - (x === gagnant) || rang(x) - rang(y));
+    c.e = [camps[ordre[0]].map(joueur), ordre.slice(1).flatMap((i) => camps[i].map(joueur))];
     if (gagnant >= 0) c.g = 0;
     c.chacun = true;
   }
@@ -1507,7 +1512,7 @@ function combatPublic(ligne) {
 
 // Les combats d'un mois. Un mois passé ne change plus : gardé en cache sous son sha256.
 async function combatsDuMois(env, id, h) {
-  const cache = typeof caches !== "undefined" ? caches.default : null, cle = "https://cache.survie-gifi/combats/v1/" + id + "/" + h;
+  const cache = typeof caches !== "undefined" ? caches.default : null, cle = "https://cache.survie-gifi/combats/v2/" + id + "/" + h;
   const deja = cache && await cache.match(cle);
   if (deja) return deja.json();
   const o = await octetsDuMonde(env, id, h);
@@ -1697,7 +1702,7 @@ async function joueursPublics(env, id, s) {
   const stub = env.COORD.get(env.COORD.idFromName(id));
   const v = await stub.fetch(new Request("https://coordinateur/etat", { headers: { "x-salon": id } })).then((r) => r.json());
   const jeu = s.jeu || "minecraft";
-  const cle = "https://cache.survie-gifi/public/joueurs/v5/" + id + "/" + v.generation + "-" + (v.majPersonnages || 0);
+  const cle = "https://cache.survie-gifi/public/joueurs/v6/" + id + "/" + v.generation + "-" + (v.majPersonnages || 0);
   const cache = typeof caches !== "undefined" ? caches.default : null;
   if (cache) {
     const deja = await cache.match(cle);

@@ -1,9 +1,17 @@
 // Essai des optimisations d'office (14/12/2026), sur l'exe compilé par mcs, sans fenêtre ni réseau :
 // - régions .mca : la copie partagée est complétée à 4 Ko comme Paper le fait à l'arrêt, et garde
 //   la même empreinte avant et après que Paper l'a complétée lui-même (Nuage, Arbre) ;
-// - démarrage rapide de Paper : enregistrement, puis cache, puis lancement habituel après deux
-//   échecs ou si paperclip n'a pas encore extrait sa version (DemarrageRapide) ;
+// - démarrage rapide de Paper : cache fabriqué à part avec un serveur jetable (jamais les identités du
+//   vrai, jamais d'inscription chez Warden), lancement habituel après deux échecs ou si paperclip n'a
+//   pas encore extrait sa version (DemarrageRapide) ;
+// - terrain envoyé plus vite aux joueurs, une valeur mise à la main est gardée (Performances.Regler) ;
 // - entonnoirs : « disable-move-event » seulement avec nos plugins (Performances.Regler) ;
+// - place sur le disque : ce que Windows compresse garde contenu et date et se laisse réécrire, les
+//   jars communs à deux serveurs n'y sont qu'une fois (Allegement ; sous Windows seulement), et tout ça
+//   attend quand un jeu est ouvert (JeuOuvert) ;
+// - sauvegardes de ce PC : les anciennes versions d'une région gardées par différence se relisent à
+//   l'octet près, même si celle dont elles dépendent n'est plus dans aucune sauvegarde, et gardent le
+//   même monde si Windows change sa compression (SauvegardesLocales.Reduire, Regions) ;
 // - mesure du serveur Palworld : lignes du journal et bilan (MesurePalworld) ;
 // - pré-génération du monde : version de Paper, réglages de Chunky, état de sa tâche, liste des
 //   chunks d'avant (PreGeneration).
@@ -18,6 +26,7 @@ using System.Linq;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 
 static class EssaiOptimisation
 {
@@ -33,7 +42,11 @@ static class EssaiOptimisation
     static Type T(string nom) { return appli.GetType("SurvieGifi." + nom, true); }
     static object Appel(Type t, string nom, params object[] args)
     {
-        return t.GetMethod(nom, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, args);
+        return Methode(t, nom, args.Length).Invoke(null, args);
+    }
+    static MethodInfo Methode(Type t, string nom, int parametres)
+    {
+        return t.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static).First(m => m.Name == nom && m.GetParameters().Length == parametres);
     }
     static string Sha(byte[] o) { using (var s = SHA256.Create()) return BitConverter.ToString(s.ComputeHash(o)).Replace("-", "").ToLowerInvariant(); }
 
@@ -47,14 +60,74 @@ static class EssaiOptimisation
         {
             Regions(tmp);
             Demarrage(tmp);
+            Sauvegardes(tmp);
             Entonnoirs(tmp);
             Mesure();
             PreGen(tmp);
+            Place(tmp);
         }
         finally { try { Directory.Delete(tmp, true); } catch { } }
         Console.WriteLine();
         Console.WriteLine(ok + " réussis, " + ko + " en échec");
         return ko == 0 ? 0 : 1;
+    }
+
+    static void Place(string tmp)
+    {
+        Func<string, bool> jeu = c => (bool)Appel(T("JeuOuvert"), "EstJeu", c);
+        var jeux = new[] { @"C:\Users\x\.lunarclient\jre\bin\javaw.exe", @"D:\SteamLibrary\steamapps\common\Palworld\Pal\Binaries\Win64\Palworld-Win64-Shipping.exe",
+            @"C:\XboxGames\Minecraft for Windows\Content\Minecraft.Windows.exe", @"C:\Program Files\Epic Games\Fortnite\FortniteGame.exe" };
+        var autres = new[] { "", @"C:\Program Files (x86)\Steam\steam.exe", @"C:\Program Files (x86)\Epic Games\Launcher\Portal\Binaries\Win64\EpicGamesLauncher.exe",
+            @"C:\Program Files (x86)\Steam\steamapps\common\wallpaper_engine\wallpaper64.exe", @"C:\Program Files\Google\Chrome\Application\chrome.exe" };
+        Cas("travaux de fond : un jeu ouvert est reconnu, ni les lanceurs ni le navigateur", jeux.All(jeu) && !autres.Any(jeu),
+            string.Join(", ", jeux.Where(c => !jeu(c)).Concat(autres.Where(jeu))));
+        if (Environment.OSVersion.Platform != PlatformID.Win32NT) return;   // wofutil.dll et liens de NTFS
+        var hasard = new Random(3);
+        string serveurs = Path.Combine(tmp, "deux"), a = Path.Combine(serveurs, "a"), b = Path.Combine(serveurs, "b");
+        foreach (var d in new[] { a, b }) Directory.CreateDirectory(Path.Combine(d, "libraries"));
+
+        // Une région : un tiers de vide, comme les vraies.
+        var region = new byte[3 << 20];
+        for (int i = 0; i < region.Length; i += 12288) { var plein = new byte[8192]; hasard.NextBytes(plein); Array.Copy(plein, 0, region, i, 8192); }
+        string froide = Path.Combine(a, "r.0.0.mca"), chaude = Path.Combine(a, "r.0.1.mca");
+        File.WriteAllBytes(froide, region);
+        File.WriteAllBytes(chaude, region);
+        var date = DateTime.UtcNow.AddDays(-3);
+        File.SetLastWriteTimeUtc(froide, date);
+        long gagnes = (long)Appel(T("Allegement"), "Passer", Path.Combine(tmp, "app"), serveurs, CancellationToken.None);
+        Func<string, long> surDisque = f => (long)Appel(T("Compression"), "SurDisque", f);
+        Cas("région froide compressée, celle du jour laissée", gagnes > 0 && surDisque(froide) < region.Length * 3 / 4 && surDisque(chaude) >= region.Length, gagnes);
+        Cas("région compressée : même contenu, même taille, même date", Sha(File.ReadAllBytes(froide)) == Sha(region)
+            && new FileInfo(froide).Length == region.Length && File.GetLastWriteTimeUtc(froide) == date);
+        using (var f = new FileStream(froide, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+        {
+            f.Position = 5000;
+            f.WriteByte(42);
+            f.SetLength(region.Length + 4096);
+        }
+        Array.Resize(ref region, region.Length + 4096);
+        region[5000] = 42;
+        Cas("région compressée puis modifiée par le serveur : rien de perdu", Sha(File.ReadAllBytes(froide)) == Sha(region));
+
+        var jar = new byte[50000];
+        hasard.NextBytes(jar);
+        string ja = Path.Combine(a, "libraries", "x.jar"), jb = Path.Combine(b, "libraries", "x.jar"), autre = Path.Combine(b, "libraries", "y.jar");
+        File.WriteAllBytes(ja, jar);
+        File.SetLastWriteTimeUtc(ja, date);
+        File.WriteAllBytes(jb, jar);
+        File.WriteAllBytes(Path.Combine(a, "libraries", "y.jar"), new byte[100]);
+        File.WriteAllBytes(autre, Enumerable.Repeat((byte)1, 100).ToArray());
+        Cas("jar commun à deux serveurs : gardé une fois, avec la date de l'autre", (long)Appel(T("Allegement"), "Jumeler", b, new[] { a }) == jar.Length
+            && File.GetLastWriteTimeUtc(jb) == date && File.ReadAllBytes(jb).SequenceEqual(jar) && File.ReadAllBytes(autre)[0] == 1);
+        // paperclip réécrit sur place le jar de versions\ : jumelé, il changerait aussi celui de l'autre.
+        foreach (var d in new[] { a, b }) { Directory.CreateDirectory(Path.Combine(d, "versions")); File.WriteAllBytes(Path.Combine(d, "versions", "paper.jar"), jar); }
+        Appel(T("Allegement"), "Jumeler", b, new[] { a });
+        using (var f = new FileStream(Path.Combine(b, "versions", "paper.jar"), FileMode.Open, FileAccess.Write)) f.WriteByte((byte)(jar[0] ^ 1));
+        Cas("jar de Paper réécrit sur place dans un serveur : l'autre garde le sien", File.ReadAllBytes(Path.Combine(a, "versions", "paper.jar")).SequenceEqual(jar));
+        string neuf = jb + ".neuf";
+        File.WriteAllText(neuf, "nouvelle version");
+        Appel(T("Nuage"), "Remplacer", neuf, jb);
+        Cas("jar remplacé dans un serveur : l'autre garde le sien", File.ReadAllBytes(ja).SequenceEqual(jar) && File.ReadAllText(jb) == "nouvelle version");
     }
 
     static void Regions(string tmp)
@@ -126,14 +199,13 @@ static class EssaiOptimisation
         File.WriteAllText(Path.Combine(srv, "libraries", "a", "b", "b-1.jar"), "lib");
         var l1 = preparer();
         string a1 = champ(l1, "Arguments");
-        Cas("première fois : enregistrement, sans paperclip", a1 != null && a1.Contains("-XX:AOTMode=record") && a1.Contains("-Xlog:aot*=off")
+        Cas("pas de cache : lancement direct, sans paperclip et sans rien enregistrer pendant la partie", a1 != null && !a1.Contains("AOT")
             && a1.EndsWith(" org.bukkit.craftbukkit.Main") && a1.Contains("-cp versions" + Path.DirectorySeparatorChar + "26.2"), a1);
         string conf = champ(l1, "Configuration"), cache = champ(l1, "Cache");
         File.WriteAllText(conf, "x");
         var l2 = preparer();
-        Cas("enregistrement fait, cache pas encore fabriqué : lancement direct, cache à fabriquer après",
-            champ(l2, "Arguments") != null && !champ(l2, "Arguments").Contains("AOT") && champ(l2, "Cache") == cache);
-        var note = (string)Appel(dr, "Fabriquer", srv, java, "-Xmx4G", l2);
+        Cas("enregistrement déjà fait : pas refait", Appel(dr, "Entrainer", srv, java, "-Xmx4G", l2, CancellationToken.None) == null && champ(l2, "Cache") == cache);
+        var note = (string)Appel(dr, "Fabriquer", srv, java, "-Xmx4G", l2, CancellationToken.None);
         Cas("enregistrement incomplet : pas de cache, un échec noté", note != null && note.Contains("pas fabriqué") && !File.Exists(conf) && !File.Exists(cache), note);
         File.WriteAllBytes(cache, new byte[16]);
         var l3 = preparer();
@@ -145,6 +217,38 @@ static class EssaiOptimisation
         Cas("deux échecs pour cette version : lancement habituel", preparer() == null);
         File.WriteAllBytes(Path.Combine(srv, "versions", "26.2", "paper-26.2.jar"), Encoding.UTF8.GetBytes("un autre build"));
         Cas("jar extrait d'une autre version de Paper : lancement habituel", Appel(dr, "Preparer", srv, aot, java, "-Xmx5G") == null);
+        ServeurJetable(dr, srv, Path.Combine(aot, "essai"));
+    }
+
+    static void ServeurJetable(Type dr, string srv, string essai)
+    {
+        string plugins = Path.Combine(srv, "plugins"), geyser = Path.Combine(plugins, "Geyser-Spigot"), config = Path.Combine(geyser, "config.yml");
+        foreach (var d in new[] { "nethernet", "extensions", "locales" }) Directory.CreateDirectory(Path.Combine(geyser, d));
+        Directory.CreateDirectory(Path.Combine(plugins, "floodgate"));
+        File.WriteAllText(Path.Combine(geyser, "nethernet", "identite.json"), "secret");
+        File.WriteAllText(Path.Combine(geyser, "extensions", "MCXboxBroadcast.jar"), "comptes");
+        File.WriteAllText(Path.Combine(geyser, "locales", "fr_fr.json"), "{}");
+        File.WriteAllText(Path.Combine(plugins, "floodgate", "key.pem"), "secret");
+        File.WriteAllText(Path.Combine(srv, "ops.json"), "[]");
+        foreach (var n in new[] { "Geyser-Spigot.jar", "floodgate-spigot.jar" }) File.WriteAllText(Path.Combine(plugins, n), "jar");
+        File.WriteAllText(config, "bedrock:\n  address: 0.0.0.0\n  port: 19201\n  signaling:\n    mode: hybrid\n    advertise-addresses: [\"82.65.1.2:19201\"]\n    nxs:\n      advertise-addresses: [\"82.65.1.2:19201\"]\n");
+        string avant = File.ReadAllText(config);
+        Appel(dr, "MonterEssai", srv, essai);
+        Appel(dr, "ReglerEssai", essai);
+        var tous = Directory.GetFiles(essai, "*", SearchOption.AllDirectories).Select(f => f.Substring(essai.Length + 1).Replace('\\', '/')).ToList();
+        Cas("serveur jetable : les jars et les textes du jeu", tous.Contains("versions/26.2/paper-26.2.jar") && tous.Contains("libraries/a/b/b-1.jar")
+            && tous.Contains("plugins/Geyser-Spigot.jar") && tous.Contains("plugins/Geyser-Spigot/locales/fr_fr.json"), string.Join(" ", tous));
+        Cas("serveur jetable : ni clé, ni inscription, ni comptes, ni monde", !tous.Any(f => f.Contains("nethernet") || f.Contains("extensions") || f.EndsWith("key.pem") || f.EndsWith("ops.json") || f.StartsWith("world")), string.Join(" ", tous));
+        string y = File.ReadAllText(Path.Combine(essai, "plugins", "Geyser-Spigot", "config.yml")), p = File.ReadAllText(Path.Combine(essai, "server.properties"));
+        Cas("serveur jetable : rien vers Warden ni vers Internet", y.Contains("mode: builtin") && y.Contains("address: 127.0.0.1") && !y.Contains("82.65.1.2") && !y.Contains("19201")
+            && p.Contains("server-ip=127.0.0.1\n") && File.ReadAllText(Path.Combine(essai, "plugins", "bStats", "config.yml")).Contains("enabled: false"), y);
+        Cas("le vrai serveur n'est pas touché", File.ReadAllText(config) == avant);
+        // Un Geyser jamais lancé ici s'inscrirait chez Warden avec ses réglages par défaut.
+        File.WriteAllText(config, "bedrock:\n  port: 19132\n");
+        Appel(dr, "MonterEssai", srv, essai);
+        Cas("Geyser sans réglage de signalisation : laissé de côté", !File.Exists(Path.Combine(essai, "plugins", "Geyser-Spigot.jar")) && File.Exists(Path.Combine(essai, "plugins", "floodgate-spigot.jar")));
+        Directory.Delete(essai, true);
+        Cas("effacer le serveur jetable ne touche pas aux jars du vrai", File.Exists(Path.Combine(srv, "libraries", "a", "b", "b-1.jar")));
     }
 
     static void PreGen(string tmp)
@@ -211,6 +315,7 @@ static class EssaiOptimisation
             && debut.Last() == "chunky start", string.Join(" | ", debut));
 
         // Chunky compte parmi nos plugins : l'événement des entonnoirs reste coupé.
+        Directory.CreateDirectory(Path.Combine(srv, "config"));
         string yml = Path.Combine(srv, @"config\paper-world-defaults.yml");
         File.WriteAllText(yml, "_version: 31\nhopper:\n  cooldown-when-full: true\n  disable-move-event: false\n");
         File.WriteAllText(Path.Combine(srv, "plugins", "Geyser-Spigot.jar"), "");
@@ -234,6 +339,15 @@ static class EssaiOptimisation
         File.WriteAllText(Path.Combine(srv, "plugins", "CoreProtect-23.jar"), "");
         Appel(perf, "Regler", srv);
         Cas("un plugin de plus (CoreProtect) : événement remis", File.ReadAllText(yml).Contains("  disable-move-event: false"));
+        string global = Path.Combine(srv, @"config\paper-global.yml");
+        File.WriteAllText(global, "chunk-loading-basic:\n  player-max-chunk-generate-rate: -1.0\n  player-max-chunk-load-rate: 100.0\n  player-max-chunk-send-rate: 75.0\nproxies:\n  velocity:\n    enabled: false\n");
+        Appel(perf, "Regler", srv);
+        string g = File.ReadAllText(global);
+        Cas("terrain : chargé et envoyé quatre fois plus vite", g.Contains("  player-max-chunk-load-rate: 400.0\n") && g.Contains("  player-max-chunk-send-rate: 300.0\n")
+            && g.Contains("  player-max-chunk-generate-rate: -1.0\n") && g.Contains("    enabled: false\n"), g);
+        File.WriteAllText(global, "chunk-loading-basic:\n  player-max-chunk-load-rate: 60.0\n  player-max-chunk-send-rate: 40.0\n");
+        Appel(perf, "Regler", srv);
+        Cas("terrain : valeurs mises à la main gardées", File.ReadAllText(global).Contains("load-rate: 60.0") && File.ReadAllText(global).Contains("send-rate: 40.0"));
         // Écriture du monde : bukkit.yml tel que Paper l'écrit (ticks-per sous la racine).
         string bukkit = Path.Combine(srv, "bukkit.yml");
         File.WriteAllText(bukkit, "settings:\n  allow-end: true\nticks-per:\n  animal-spawns: 400\n  autosave: 6000\naliases: now-in-commands.yml\n");
@@ -261,6 +375,88 @@ static class EssaiOptimisation
             && w.Contains("    misc: 16\n") && w.Contains("    item-despawn-rate: 30000\n"), w);
         Cas("Java : en-têtes d'objets compacts", ((string)perf.GetField("ArgumentsJava").GetValue(null)).Contains("-XX:+UseCompactObjectHeaders"));
     }
+
+    // Une région : 60 tronçons mêlés dans le fichier, dont un compressé autrement et un dans son .mcc.
+    static byte[] Region(byte[][] bruts, int melange, int dates)
+    {
+        var r = new MemoryStream(); var entete = new byte[8192]; r.Write(entete, 0, 8192);
+        var ordre = Enumerable.Range(0, bruts.Length).OrderBy(i => (i * 7919 + melange) % 61).ToArray();
+        foreach (int i in ordre)
+        {
+            byte[] c = (byte[])Appel(T("Regions"), "Compresser", bruts[i]);
+            if (i == 5)
+                using (var m = new MemoryStream()) { m.Write(c, 0, 7); using (var z = new DeflateStream(m, CompressionLevel.NoCompression, true)) z.Write(bruts[i], 0, bruts[i].Length); m.Write(c, c.Length - 4, 4); c = m.ToArray(); Gros(c, 0, c.Length - 4); }
+            if (i == 9) { c = new byte[5]; c[3] = 1; c[4] = 130; }
+            int n = (c.Length + 4095) / 4096;
+            Gros(entete, 4 * i, (int)(r.Length / 4096) << 8 | n); Gros(entete, 4096 + 4 * i, dates + i);
+            r.Write(c, 0, c.Length); r.Write(new byte[n * 4096 - c.Length], 0, n * 4096 - c.Length);
+        }
+        byte[] fini = r.ToArray(); Buffer.BlockCopy(entete, 0, fini, 0, 8192); return fini;
+    }
+    static void Gros(byte[] b, int p, int v) { b[p] = (byte)(v >> 24); b[p + 1] = (byte)(v >> 16); b[p + 2] = (byte)(v >> 8); b[p + 3] = (byte)v; }
+
+    static void Sauvegardes(string tmp)
+    {
+        var s = T("SauvegardesLocales"); var hasard = new Random(7);
+        string racine = Path.Combine(tmp, "monde"), dossier = Path.Combine(tmp, "sauvegardes"), objets = Path.Combine(dossier, "objets"), cle = "world/region/r.0.0.mca";
+        Directory.CreateDirectory(Path.Combine(racine, "world", "region"));
+        var bruts = new byte[60][];
+        for (int i = 0; i < 60; i++) { bruts[i] = new byte[9000 + 200 * i]; for (int k = 0; k < bruts[i].Length; k++) bruts[i][k] = (byte)(hasard.Next(3) == 0 ? hasard.Next(256) : k / 90); }
+        var versions = new List<byte[]>();
+        Action<byte[]> sauver = v =>
+        {
+            versions.Add(v); File.WriteAllBytes(Path.Combine(racine, cle.Replace('/', '\\')), v);
+            var fichiers = Activator.CreateInstance(typeof(Dictionary<,>).MakeGenericType(typeof(string), T("Fichier")));
+            ((IDictionary)fichiers)[cle] = Activator.CreateInstance(T("Fichier"));
+            Appel(s, "Creer", dossier, "auto", racine, fichiers, 0L, "essai", null);
+            Thread.Sleep(1100);   // l'ordre des sauvegardes est celui de leurs dates
+        };
+        Func<long> reduire = () => (long)Appel(s, "Reduire", dossier, CancellationToken.None);
+        Func<byte[], object[]> relire = v => { var a = new object[] { dossier, Sha(v), null }; return new[] { Methode(s, "Contenu", 3).Invoke(null, a), a[2] }; };
+        Func<byte[], bool> fidele = v => { try { return ((byte[])relire(v)[0]).SequenceEqual(v); } catch (TargetInvocationException) { return false; } };
+        for (int v = 0; v < 3; v++)
+        {
+            sauver(Region(bruts, v * 13, 1000 * v));
+            foreach (int i in new[] { 1, 5, 20, 40 + v }) { bruts[i] = (byte[])bruts[i].Clone(); bruts[i][300 + v] ^= 85; bruts[i] = bruts[i].Take(4000).Concat(new byte[] { 1, 2, 3 }).Concat(bruts[i].Skip(4000)).ToArray(); }
+        }
+        long avant = Directory.GetFiles(objets).Sum(f => new FileInfo(f).Length), gagnes = reduire(), apres = Directory.GetFiles(objets).Sum(f => new FileInfo(f).Length);
+        Cas("sauvegardes : trois versions d'une région, seule la dernière reste entière", gagnes == avant - apres && apres < avant * 0.45 && Directory.GetFiles(objets, "*.gz").Length == 1
+            && File.Exists(Path.Combine(objets, Sha(versions[2]) + ".gz")), avant + " -> " + apres);
+        Cas("sauvegardes : les anciennes se relisent à l'octet près", versions.All(fidele));
+        Cas("sauvegardes : rien à refaire à la passe suivante", reduire() == 0 && versions.All(fidele));
+
+        string point2 = Directory.GetFiles(Path.Combine(dossier, "points")).OrderBy(f => f, StringComparer.Ordinal).ElementAt(1);
+        File.Delete(point2);
+        reduire();
+        Cas("sauvegardes : celle du milieu disparue, la plus vieille se relit et n'en retient rien", fidele(versions[0]) && !File.Exists(Path.Combine(objets, Sha(versions[1]) + ".dif")));
+
+        sauver(versions[0]);   // on est revenu à la plus vieille : la plus récente dépend maintenant d'elle
+        reduire();
+        Cas("sauvegardes : retour à une ancienne version, pas de boucle", fidele(versions[0]) && fidele(versions[2]));
+
+        var niveau = T("Regions").GetField("niveau", BindingFlags.NonPublic | BindingFlags.Static);
+        byte[] vieille = versions[0], rangee = null; object exact = null;
+        niveau.SetValue(null, CompressionLevel.Fastest);
+        try { var r = relire(vieille); rangee = (byte[])r[0]; exact = r[1]; }
+        finally { niveau.SetValue(null, CompressionLevel.Optimal); }
+        var places = (Array)Appel(T("Regions"), "Places", vieille); var autres = (Array)Appel(T("Regions"), "Places", rangee);
+        // Mono compresse toujours au même niveau : rien à essayer.
+        if (Environment.OSVersion.Platform == PlatformID.Win32NT) Cas("sauvegardes : Windows compresse autrement, la région garde ses tronçons et leurs dates", false.Equals(exact) && !rangee.SequenceEqual(vieille)
+            && vieille.Skip(4096).Take(4096).SequenceEqual(rangee.Skip(4096).Take(4096))
+            && Enumerable.Range(0, 1024).All(i => ((byte[])Appel(T("Regions"), "Decompresser", vieille, places.GetValue(i))).SequenceEqual((byte[])Appel(T("Regions"), "Decompresser", rangee, autres.GetValue(i)))
+                && Longueur(places, i) == 0 == (Longueur(autres, i) == 0)) && rangee[Debut(autres, 9) + 4] == 130);
+
+        string point1 = Path.GetFileNameWithoutExtension(Directory.GetFiles(Path.Combine(dossier, "points")).OrderBy(f => f, StringComparer.Ordinal).First()), sortie = Path.Combine(tmp, "sortie");
+        Cas("sauvegardes : sortie à la main dans un dossier neuf", 1.Equals(Appel(s, "Sortir", dossier, point1, sortie)) && File.ReadAllBytes(Path.Combine(sortie, cle.Replace('/', '\\'))).SequenceEqual(versions[0]));
+
+        Appel(s, "RendreEntiers", dossier, versions.Select(Sha).ToArray());
+        Cas("sauvegardes : rendues entières pour l'envoi", new[] { versions[0], versions[2] }.All(v => File.Exists(Path.Combine(objets, Sha(v) + ".gz"))));
+        reduire();
+        string dif = Directory.GetFiles(objets, "*.dif").Single(); byte[] abimee = File.ReadAllBytes(dif); abimee[abimee.Length / 2] ^= 1; File.WriteAllBytes(dif, abimee);
+        Cas("sauvegardes : une différence abîmée est refusée, jamais rendue fausse", versions.Count(v => Path.GetFileName(dif).StartsWith(Sha(v)) && !fidele(v)) > 0);
+    }
+    static int Longueur(Array places, int i) { var p = places.GetValue(i); return (int)p.GetType().GetField("Longueur").GetValue(p); }
+    static int Debut(Array places, int i) { var p = places.GetValue(i); return (int)p.GetType().GetField("Debut").GetValue(p); }
 
     static void Mesure()
     {

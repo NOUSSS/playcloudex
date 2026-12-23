@@ -167,9 +167,22 @@ static class EssaiReception
         Cas("d'avance : le monde de ce PC n'a pas changé", File.ReadAllBytes(chemin("world/region/r.0.0.mca")).SequenceEqual(region)
             && !File.Exists(chemin("world/region/r.4.0.mca")));
         foreach (var e in nouveau) File.Delete(Path.Combine(objets, Sha(e.Value)));
+        // Mise en place aussitôt, sauf si ce PC a un changement à lui (il est mis de côté au démarrage). Sous
+        // mono, « \ » n'est qu'une lettre : le dossier du monde ne se relit pas, seule la récupération s'essaie.
+        var enPlace = synchroType.GetMethod("MettreEnPlaceDAvance");
+        if (windows) File.WriteAllText(chemin("world/a-moi.dat"), "changé ici");
+        if (windows) Cas("d'avance : un changement de ce PC n'est jamais écrasé", !(bool)enPlace.Invoke(synchro, new object[] { nouveauManifeste(), CancellationToken.None })
+            && File.Exists(chemin("world/a-moi.dat")) && File.ReadAllBytes(chemin("world/region/r.0.0.mca")).SequenceEqual(region));
+        if (windows) File.Delete(chemin("world/a-moi.dat"));
         erreur = null;
-        try { recuperer.Invoke(synchro, new object[] { presents, nouveauManifeste(), CancellationToken.None }); }
+        bool mis = false;
+        try
+        {
+            if (windows) mis = (bool)enPlace.Invoke(synchro, new object[] { nouveauManifeste(), CancellationToken.None });
+            else recuperer.Invoke(synchro, new object[] { presents, nouveauManifeste(), CancellationToken.None });
+        }
         catch (TargetInvocationException ex) { erreur = ex.InnerException; }
+        if (windows) Cas("d'avance : mis en place tout de suite, une seule copie sur le disque", mis && !Directory.Exists(reception));
         Cas("d'avance : la récupération ne redemande rien au cloud" + (erreur == null ? "" : " (" + erreur.Message + ")"), erreur == null
             && nouveau.All(e => Sha(File.ReadAllBytes(chemin(e.Key))) == Sha(e.Value)));
 

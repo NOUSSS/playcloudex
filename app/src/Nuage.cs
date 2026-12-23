@@ -1028,6 +1028,8 @@ namespace SurvieGifi
         public Dictionary<string, Fichier> Fichiers;
         public List<string> Objets = new List<string>();   // sha256 à envoyer (préparés dans app\envoi)
         public string Dossier;                             // où sont les <sha256>.gz, si ce n'est pas app\envoi
+        // Reçoit ceux que le cloud n'a pas, pour les préparer ; rend ceux dont le contenu a changé d'empreinte.
+        public Func<List<string>, Dictionary<string, Fichier>> AvantEnvoi;
         // Régions dont le cloud a la version d'avant : sha256 → celui de cette version. Gardées telles
         // quelles (<sha256>.brut) pour partir par différence (Nuage.EnvoyerDifference).
         public Dictionary<string, string> Bases = new Dictionary<string, string>();
@@ -1304,6 +1306,15 @@ namespace SurvieGifi
                 var absents = Json.Textes(r.Donnees, "manquants");
                 if (r.Ok || absents.Count == 0 || essai > 0) break;
                 if (!absents.All(prepares.Contains)) throw new Exception("des fichiers du monde manquent dans le cloud");
+                var changes = envoi.AvantEnvoi != null ? envoi.AvantEnvoi(absents) : null;
+                if (changes != null && changes.Count > 0)
+                {
+                    foreach (var f in envoi.Fichiers.Where(e => changes.ContainsKey(e.Value.H)).ToList()) envoi.Fichiers[f.Key] = changes[f.Value.H];
+                    prepares.UnionWith(changes.Values.Select(f => f.H));
+                    corps["fichiers"] = Manifeste.FichiersJson(envoi.Fichiers);
+                    essai--;   // le cloud redit ce qui lui manque
+                    continue;
+                }
                 Envoyer(absents, envoi.Dossier ?? Ici.Envoi, envoi.Bases);
             }
             if (!r.Ok) throw new Exception("le cloud a refusé le monde : " + r.Brut);
@@ -1352,15 +1363,31 @@ namespace SurvieGifi
         }
 
         // Le premier temps de Recuperer seul, en silence, pendant que personne n'héberge : ce qui manque à
-        // ce PC est reçu dans le dossier de réception, le monde n'est pas touché. Au « Héberger » suivant,
-        // Recuperer n'a plus qu'à le mettre en place. Renvoie le nombre d'octets reçus.
-        public long RecevoirDAvance(long generation, CancellationToken annulation)
+        // ce PC est reçu dans le dossier de réception, le monde n'est pas touché. Renvoie le nombre
+        // d'octets reçus ; « m » sert à MettreEnPlaceDAvance.
+        public long RecevoirDAvance(long generation, CancellationToken annulation, out Manifeste m)
         {
-            var m = Telecharger(generation);
+            m = Telecharger(generation);
             annulation.ThrowIfCancellationRequested();
             var fichiers = Arbre.Analyser(null);
             annulation.ThrowIfCancellationRequested();
             return RecevoirDAvance(fichiers, m, annulation);
+        }
+
+        // Puis le second temps, aussitôt : garder l'ancien monde et le nouveau côte à côte jusqu'au
+        // prochain « Héberger » doublait la place prise (1,9 Go pour Petit Bois le 22/12/2026).
+        // Seulement si le monde de ce PC est bien celui de sa dernière génération : des changements à
+        // lui sont d'abord mis de côté, au démarrage (SynchroniserAvantDemarrage). Appli fermée au
+        // milieu : IgnorerChangements dit que ce mélange ne vient que du cloud, qui le complétera.
+        public bool MettreEnPlaceDAvance(Manifeste m, CancellationToken annulation)
+        {
+            var fichiers = Arbre.Analyser(null);   // relu : la réception a pu durer
+            if (EnvoiEnAttente || Local == null || (ChangementsLocaux(fichiers) && !IgnorerChangements)) return false;
+            annulation.ThrowIfCancellationRequested();
+            IgnorerChangements = true;
+            SauverEtat();
+            Recuperer(fichiers, m, annulation, (t, f, n) => { });
+            return true;
         }
 
         public long RecevoirDAvance(Dictionary<string, Fichier> fichiers, Manifeste m, CancellationToken annulation)
@@ -1401,6 +1428,11 @@ namespace SurvieGifi
 
         public void Recuperer(Dictionary<string, Fichier> fichiers, Manifeste m, CancellationToken annulation)
         {
+            Recuperer(fichiers, m, annulation, Progression);
+        }
+
+        void Recuperer(Dictionary<string, Fichier> fichiers, Manifeste m, CancellationToken annulation, Action<string, long, long> dire)
+        {
             // Une génération sans monde n'efface jamais le monde de ce PC.
             if (!AUnMonde(m.Fichiers) && AUnMonde(fichiers))
                 throw new Exception("la dernière version du cloud n'a pas de monde : rien n'est changé sur ce PC (reviens à une sauvegarde dans « Gérer », ou préviens l'admin)");
@@ -1410,14 +1442,14 @@ namespace SurvieGifi
             Directory.CreateDirectory(reception);
             var objets = Objets(aTelecharger);
             long total = objets.Sum(f => f.T), fait = 0;
-            Progression("Récupération du monde…", 0, total);
+            dire("Récupération du monde…", 0, total);
             Nuage.EnParallele(objets, Nuage.Transferts, f =>
             {
                 annulation.ThrowIfCancellationRequested();
                 string recu = Path.Combine(reception, f.H);
                 // Déjà reçu lors d'un essai annulé : un fichier n'y arrive qu'entier et vérifié.
                 if (!File.Exists(recu)) Nuage.RecupererObjet(f.H, recu, null, null, annulation);
-                Progression("Récupération du monde…", Interlocked.Add(ref fait, f.T), total);
+                dire("Récupération du monde…", Interlocked.Add(ref fait, f.T), total);
             });
             annulation.ThrowIfCancellationRequested();
 

@@ -25,6 +25,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Net;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -892,11 +893,16 @@ namespace SurvieGifi
         // IgnoreUnrecognizedVMOptions : un réglage retiré par un Java futur n'empêche pas le lancement.
         // UseCompactObjectHeaders (Java 25, JEP 519) : des objets plus petits, 9 % de mémoire en moins
         // après le démarrage avec Geyser et Via (253 Mo au lieu de 279, mesuré le 13/12/2026), même durée.
+        // Le tas part petit (-Xms512M, ReglagesJvm) et rend ce qu'il n'utilise plus (HeapFreeRatio, et un
+        // passage toutes les 30 s quand rien ne bouge) : 864 Mo au repos au lieu de 2430, 982 au lieu de
+        // 2802 après avoir généré du terrain, aussi vite, pause la plus longue 12 ms au lieu de 35
+        // (22/12/2026). ZGC et Shenandoah montaient à 5 et 6 Go pendant le même travail.
         public const string ArgumentsJava = "-XX:+IgnoreUnrecognizedVMOptions -XX:+UseG1GC -XX:+ParallelRefProcEnabled " +
             "-XX:MaxGCPauseMillis=200 -XX:+UnlockExperimentalVMOptions -XX:+DisableExplicitGC -XX:G1NewSizePercent=30 " +
             "-XX:G1MaxNewSizePercent=40 -XX:G1HeapRegionSize=8M -XX:G1ReservePercent=20 -XX:G1HeapWastePercent=5 " +
             "-XX:G1MixedGCCountTarget=4 -XX:InitiatingHeapOccupancyPercent=15 -XX:G1MixedGCLiveThresholdPercent=90 " +
-            "-XX:SurvivorRatio=32 -XX:+PerfDisableSharedMem -XX:MaxTenuringThreshold=1 -XX:+UseCompactObjectHeaders";
+            "-XX:SurvivorRatio=32 -XX:+PerfDisableSharedMem -XX:MaxTenuringThreshold=1 -XX:+UseCompactObjectHeaders " +
+            "-XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30 -XX:G1PeriodicGCInterval=30000";
 
         // Distance de simulation (créatures, fermes, redstone) ; la distance de vue reste au choix
         // de l'admin. Défaut d'un nouveau serveur, et plafond donné une fois aux serveurs d'avant.
@@ -924,6 +930,31 @@ namespace SurvieGifi
 
         // Écriture automatique du monde par Paper, en ticks (2 min ; 5 min par défaut).
         public const int EcritureMonde = 2400;
+
+        // Tronçons par seconde que Paper charge et envoie à chaque joueur. Ses défauts (100 et 75) sont
+        // prudents : en arrivant, on attendait 7,6 s pour voir tout le monde à 10 tronçons de vue, alors
+        // que le serveur a tout prêt. Avec 400 et 300 : 2,6 s, puis 1,9 s aux arrivées suivantes (banc du
+        // 22/12/2026). Pas « sans limite » (1,7 s) : la connexion d'un hôte en ADSL ou en 4G sature.
+        // Des valeurs mises à la main sont gardées.
+        static readonly string[][] DebitTroncons =
+        {
+            new[] { "chunk-loading-basic/player-max-chunk-send-rate", "75", "300" },
+            new[] { "chunk-loading-basic/player-max-chunk-load-rate", "100", "400" }
+        };
+
+        static bool ReglerTroncons(ConfigYaml y)
+        {
+            bool change = false;
+            foreach (var d in DebitTroncons)
+            {
+                double v;
+                if (!double.TryParse(y.Valeur(d[0]) ?? "", System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v)
+                    || v != double.Parse(d[1])) continue;
+                y.Regler(d[0], d[2] + ".0");
+                change = true;
+            }
+            return change;
+        }
 
         static readonly string[] NosPlugins = { "geyser", "floodgate", "viaversion", "viabackwards", "viarewind", "chunky" };
 
@@ -1022,6 +1053,16 @@ namespace SurvieGifi
                     faits.Add("options de performance de Paper réglées");
                 }
             }
+            string global = Path.Combine(dossier, @"config\paper-global.yml");
+            if (File.Exists(global))
+            {
+                var y = new ConfigYaml(File.ReadAllText(global, Encoding.UTF8));
+                if (ReglerTroncons(y))
+                {
+                    File.WriteAllText(global, y.Texte(), new UTF8Encoding(false));
+                    faits.Add("terrain envoyé quatre fois plus vite aux joueurs qui arrivent");
+                }
+            }
             // Paper 26.2 : spigot.yml ; les versions suivantes ont repris ces options dans
             // paper-world-defaults.yml (entities/…) et n'écrivent plus spigot.yml.
             string spigot = Path.Combine(dossier, "spigot.yml");
@@ -1057,17 +1098,6 @@ namespace SurvieGifi
         }
     }
 
-    // Démarrage plus rapide de Paper (cache AOT de Java 25, projet Leyden) : Java garde dans un
-    // fichier les classes de Paper déjà chargées et liées, et le profil de ses méthodes. Mesuré le
-    // 13/12/2026 avec Geyser et Via : 13,4 s → 7,5 s jusqu'au « Done ». En deux temps : un
-    // hébergement enregistre ce qu'il charge (son arrêt prend une dizaine de secondes de plus, une
-    // fois), puis l'appli fabrique le cache en tâche de fond, serveur arrêté. Il n'existe que sur ce
-    // PC (app\serveurs\<id>\aot, environ 250 Mo), jamais dans le cloud, et se refait seul quand
-    // Paper, Java ou les réglages de Java changent ; un cache qui ne colle plus est ignoré par Java,
-    // le serveur démarre alors comme avant. Paper est lancé sans paperclip (-cp et sa classe
-    // principale, sinon le gain tombe de moitié), seulement quand paperclip a déjà extrait sa
-    // version et ses bibliothèques (versions\ et libraries\, pas synchronisés) : la première fois
-    // sur un PC, et après une nouvelle version de Paper, le lancement reste « -jar server.jar ».
     // Pré-génération du monde Minecraft (lot 2 de l'optimisation, 14/12/2026) : Chunky génère d'avance
     // le terrain d'un carré autour de 0, 0, seulement quand personne n'est connecté
     // (SuivrePreGeneration dans Cloudex.cs) : explorer ne fait plus générer de chunks pendant le jeu.
@@ -1220,12 +1250,28 @@ namespace SurvieGifi
         }
     }
 
+    // Démarrage plus rapide de Paper (cache AOT de Java 25, projet Leyden) : Java garde dans un
+    // fichier les classes de Paper déjà chargées et liées, et le profil de ses méthodes. Mesuré le
+    // 22/12/2026 sur une copie de Petit Bois (Geyser, Via, SkinsRestorer) : 11,1 s → 6,0 s
+    // jusqu'au « Done ». Jusque-là, l'enregistrement se faisait pendant un vrai hébergement : il
+    // triplait la durée de ce lancement-là, et Java 25 ne savait pas en faire un cache dès que la partie
+    // durait (une table de types dépasse les 256 Ko qu'il sait ranger) : Survie Lagon et Petit Bois
+    // n'en ont jamais eu. Il se fait maintenant à part (Entrainer), serveur arrêté : un serveur jetable
+    // avec les mêmes jars, un petit monde plat, sur 127.0.0.1 seulement, lancé une fois pour créer ses
+    // fichiers puis une fois pour l'enregistrement, et le cache en est tiré (Fabriquer). Environ une
+    // minute en priorité basse, une fois par version de Paper ; interrompu (on héberge, on ferme
+    // l'appli), il reprend à l'étape où il en était. Le cache n'existe que sur ce PC
+    // (app\serveurs\<id>\aot, 270 Mo que Windows garde en une cinquantaine), jamais dans le cloud ; un cache qui ne colle plus est
+    // ignoré par Java, le serveur démarre alors comme avant. Paper est lancé sans paperclip (-cp et sa
+    // classe principale, sinon le gain tombe de moitié), seulement quand paperclip a déjà extrait sa
+    // version et ses bibliothèques (versions\ et libraries\, pas synchronisés) : la première fois
+    // sur un PC, et après une nouvelle version de Paper, le lancement reste « -jar server.jar ».
     static class DemarrageRapide
     {
         public class Lancement
         {
             public string Arguments;       // à la place de « -jar server.jar »
-            public string Configuration;   // enregistrement à transformer en cache après l'arrêt (null : rien à faire)
+            public string Configuration;   // enregistrement dont on tire le cache (null : rien à faire)
             public string Cache;
             public string Classpath;
             public string Note;            // pour le journal
@@ -1238,17 +1284,8 @@ namespace SurvieGifi
         // À la fabrication : seulement les erreurs (sur la sortie standard), pour dire au journal ce qui a raté.
         const string ErreursSeules = "-Xlog:aot*=error -Xlog:cds*=error ";
         const int EchecsMax = 2;
-        // « .echecs2 » : les échecs d'avant le 21/12/2026 (« .echecs ») ne comptent plus. Ils venaient de
-        // l'enregistrement complet, que Java 25 ne sait pas écrire avec beaucoup de plugins (Fabriquer).
-        const string FinEchecs = ".echecs2";
-
-        // Enregistrement déjà fait mais cache pas encore fabriqué (PC éteint ou appli fermée juste après
-        // la partie) : l'appli le fabrique à tête reposée.
-        public static bool EnAttente(string dossierAot)
-        {
-            try { return Directory.Exists(dossierAot) && Directory.GetFiles(dossierAot, "paper-*.aotconf").Length > 0; }
-            catch { return false; }
-        }
+        // « 3 » : ni les échecs ni les enregistrements d'avant le 22/12/2026 (vrais hébergements) ne comptent.
+        const string FinEchecs = ".echecs3", FinEnregistrement = ".aotconf3";
 
         static string Lire(ZipArchive zip, string nom)
         {
@@ -1284,7 +1321,8 @@ namespace SurvieGifi
 
         // Comment lancer Paper : null pour le lancement habituel (« -jar server.jar »). « jvm » : les
         // réglages de mémoire et de G1 du lancement, qui doivent être les mêmes à l'enregistrement,
-        // à la fabrication du cache et à son usage.
+        // à la fabrication du cache et à son usage. Configuration et Cache : à fabriquer (Entrainer, puis
+        // Fabriquer) quand le serveur ne tournera pas.
         public static Lancement Preparer(string dossier, string dossierAot, string java, string jvm)
         {
             string jar = Path.Combine(dossier, "server.jar");
@@ -1331,7 +1369,7 @@ namespace SurvieGifi
             if (Echecs(dossierAot, cle) >= EchecsMax) return null;
             var lancement = new Lancement { Classpath = classpath, Cle = cle, DossierAot = dossierAot };
             lancement.Cache = Path.Combine(dossierAot, "paper-" + cle + ".aot");
-            lancement.Configuration = Path.Combine(dossierAot, "paper-" + cle + ".aotconf");
+            lancement.Configuration = Path.Combine(dossierAot, "paper-" + cle + FinEnregistrement);
             string cp = "-cp " + classpath + " " + principale;
             if (File.Exists(lancement.Cache))
             {
@@ -1340,15 +1378,7 @@ namespace SurvieGifi
                 lancement.Note = "démarrage rapide (cache de Java)";
                 return lancement;
             }
-            if (File.Exists(lancement.Configuration))
-            {
-                // Enregistrement déjà fait, cache pas encore fabriqué (appli fermée juste après l'arrêt) :
-                // lancement direct, le cache sera fabriqué après cet hébergement.
-                lancement.Arguments = cp;
-                return lancement;
-            }
-            lancement.Arguments = Silence + "-XX:AOTMode=record -XX:AOTConfiguration=\"" + lancement.Configuration + "\" " + cp;
-            lancement.Note = "enregistrement pour le démarrage rapide (l'arrêt prendra quelques secondes de plus, une fois)";
+            lancement.Arguments = cp;
             return lancement;
         }
 
@@ -1366,7 +1396,7 @@ namespace SurvieGifi
         }
 
         // Un essai de fabrication ; « detail » : ce que Java a répondu s'il a échoué.
-        static bool Creer(string dossier, string java, string jvm, Lancement l, string partiel, string options, out string detail)
+        static bool Creer(string dossier, string java, string jvm, Lancement l, string partiel, string options, CancellationToken annul, out string detail)
         {
             detail = "";
             try { File.Delete(partiel); }
@@ -1387,13 +1417,12 @@ namespace SurvieGifi
                 catch { }
                 var erreurs = p.StandardError.ReadToEndAsync();
                 var sortie = p.StandardOutput.ReadToEndAsync();
-                if (!p.WaitForExit(600000))
+                if (!Attendre(p, () => p.HasExited, 600, annul))
                 {
-                    try { p.Kill(); }
-                    catch { }
                     detail = "trop long";
                     return false;
                 }
+                p.WaitForExit();
                 var f = new FileInfo(partiel);
                 if (p.ExitCode == 0 && f.Exists && f.Length > (10 << 20)) return true;
                 // La dernière ligne d'erreur de Java (il les écrit sur sa sortie standard).
@@ -1404,45 +1433,218 @@ namespace SurvieGifi
             }
         }
 
-        // Après l'hébergement : fabrique le cache depuis l'enregistrement, en tâche de fond et sans
-        // passer devant le reste du PC. Renvoie ce qu'il faut dire au journal (null : rien à faire).
-        public static string Fabriquer(string dossier, string java, string jvm, Lancement l)
+        // Attend « fini » (secondes au plus). Trop long ou annulé : le processus est arrêté.
+        static bool Attendre(Process p, Func<bool> fini, int secondes, CancellationToken annul)
+        {
+            var limite = DateTime.UtcNow.AddSeconds(secondes);
+            while (!fini())
+            {
+                if (!annul.IsCancellationRequested && DateTime.UtcNow < limite) { Thread.Sleep(100); continue; }
+                try { p.Kill(); p.WaitForExit(5000); }
+                catch { }
+                annul.ThrowIfCancellationRequested();
+                return false;
+            }
+            return true;
+        }
+
+        static void Copier(string de, string vers)
+        {
+            // Partagé : la synchro peut remplacer le fichier pendant ce temps.
+            using (var e = new FileStream(de, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var s = File.Create(vers)) e.CopyTo(s);
+            File.SetLastWriteTimeUtc(vers, File.GetLastWriteTimeUtc(de));
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        public static extern bool CreateHardLink(string lien, string fichier, IntPtr securite);
+
+        // Les jars de Paper sans les recopier (lien physique) ; ailleurs que sur NTFS, une copie. Java
+        // compare leur taille et leur date à celles de l'enregistrement : la copie garde la date.
+        static void Lier(string de, string vers)
+        {
+            Directory.CreateDirectory(vers);
+            foreach (var f in Directory.GetFiles(de))
+            {
+                string ici = Path.Combine(vers, Path.GetFileName(f));
+                bool lie = false;
+                try { lie = CreateHardLink(ici, f, IntPtr.Zero); }
+                catch { }
+                if (!lie) Copier(f, ici);
+            }
+            foreach (var d in Directory.GetDirectories(de)) Lier(d, Path.Combine(vers, Path.GetFileName(d)));
+        }
+
+        // Le serveur jetable : les jars du vrai (Paper et plugins), leurs réglages par défaut. Du vrai
+        // serveur, seule la configuration de Geyser est reprise, sans rien qui l'identifie : ni sa clé
+        // Floodgate, ni son inscription chez Warden (signalisation « builtin » : il ne s'inscrit nulle
+        // part), ni les extensions (comptes des consoles). bStats coupé : ce n'est pas un vrai serveur.
+        public static void MonterEssai(string dossier, string essai)
+        {
+            if (Directory.Exists(essai)) Directory.Delete(essai, true);
+            string plugins = Path.Combine(essai, "plugins");
+            Directory.CreateDirectory(plugins);
+            Lier(Path.Combine(dossier, "versions"), Path.Combine(essai, "versions"));
+            Lier(Path.Combine(dossier, "libraries"), Path.Combine(essai, "libraries"));
+            File.WriteAllText(Path.Combine(essai, "eula.txt"), "eula=true\n");
+            Directory.CreateDirectory(Path.Combine(plugins, "bStats"));
+            File.WriteAllText(Path.Combine(plugins, "bStats", "config.yml"),
+                "enabled: false\nserverUuid: " + Guid.NewGuid() + "\nlogFailedRequests: false\n");
+            string vrais = Path.Combine(dossier, "plugins");
+            string geyser = Path.Combine(vrais, "Geyser-Spigot", "config.yml");
+            // Sans ce réglage (Geyser jamais lancé ici, ou trop ancien), Geyser s'inscrirait chez Warden.
+            bool avecGeyser = File.Exists(geyser) && new ConfigYaml(File.ReadAllText(geyser, Encoding.UTF8)).Valeur("bedrock/signaling/mode") != null;
+            if (Directory.Exists(vrais))
+                foreach (var f in Directory.GetFiles(vrais, "*.jar"))
+                    if (avecGeyser || !Path.GetFileName(f).StartsWith("geyser", StringComparison.OrdinalIgnoreCase))
+                        Copier(f, Path.Combine(plugins, Path.GetFileName(f)));
+            if (!avecGeyser) return;
+            Directory.CreateDirectory(Path.Combine(plugins, "Geyser-Spigot"));
+            Copier(geyser, Path.Combine(plugins, "Geyser-Spigot", "config.yml"));
+            // Les textes du jeu, que Geyser retéléchargerait.
+            string locales = Path.Combine(vrais, "Geyser-Spigot", "locales");
+            if (Directory.Exists(locales))
+            {
+                Directory.CreateDirectory(Path.Combine(plugins, "Geyser-Spigot", "locales"));
+                foreach (var f in Directory.GetFiles(locales)) Copier(f, Path.Combine(plugins, "Geyser-Spigot", "locales", Path.GetFileName(f)));
+            }
+        }
+
+        // À chaque tour : des ports libres, sur 127.0.0.1 seulement (pas de fenêtre du pare-feu).
+        public static void ReglerEssai(string essai)
+        {
+            File.WriteAllText(Path.Combine(essai, "server.properties"),
+                "server-ip=127.0.0.1\nserver-port=" + Palworld.PortLibre() + "\nonline-mode=false\nwhite-list=true\nlevel-type=minecraft\\:flat\n" +
+                "generate-structures=false\nspawn-monsters=false\nview-distance=2\nsimulation-distance=2\nmotd=Cloudex\n");
+            string f = Path.Combine(essai, "plugins", "Geyser-Spigot", "config.yml");
+            if (!File.Exists(f)) return;
+            var y = new ConfigYaml(File.ReadAllText(f, Encoding.UTF8));
+            string port = Palworld.PortLibre().ToString();
+            y.Regler("bedrock/address", "127.0.0.1");
+            y.Regler("bedrock/port", port);
+            y.Regler("bedrock/clone-remote-port", "false");
+            y.Regler("bedrock/signaling/mode", "builtin");
+            y.Regler("bedrock/signaling/stun-discovery", "false");
+            y.ReglerListe("bedrock/signaling/advertise-addresses", new[] { "127.0.0.1:" + port });
+            if (y.Liste("bedrock/signaling/nxs/advertise-addresses") != null)
+                y.ReglerListe("bedrock/signaling/nxs/advertise-addresses", new[] { "127.0.0.1:" + port });
+            File.WriteAllText(f, y.Texte(), new UTF8Encoding(false));
+        }
+
+        // Un tour du serveur jetable : lancé, prêt, arrêté. « detail » : ce qui a raté.
+        static bool Tour(string essai, string java, string arguments, CancellationToken annul, out string detail)
+        {
+            detail = "";
+            ReglerEssai(essai);
+            var infos = new ProcessStartInfo(java, arguments)
+            {
+                WorkingDirectory = essai,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            var pret = new ManualResetEventSlim(false);
+            using (var p = new Process { StartInfo = infos })
+            {
+                p.OutputDataReceived += (o, a) => { if (a.Data != null && a.Data.Contains("Done (")) pret.Set(); };
+                p.ErrorDataReceived += (o, a) => { };
+                p.Start();
+                GroupeProcessus.Rattacher(p);
+                try { p.PriorityClass = ProcessPriorityClass.BelowNormal; }
+                catch { }
+                p.BeginOutputReadLine();
+                p.BeginErrorReadLine();
+                if (!Attendre(p, () => pret.IsSet || p.HasExited, 600, annul)) { detail = "serveur d'essai trop long à démarrer"; return false; }
+                if (!pret.IsSet) { detail = "serveur d'essai arrêté tout seul (code " + p.ExitCode + ")"; return false; }
+                // Ligne vide d'abord : un éventuel BOM écrit par .NET rendrait « stop » méconnaissable.
+                var entree = new StreamWriter(p.StandardInput.BaseStream, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
+                try { entree.WriteLine(); entree.WriteLine("stop"); }
+                catch (IOException) { }
+                if (!Attendre(p, () => p.HasExited, 300, annul)) { detail = "serveur d'essai trop long à s'arrêter"; return false; }
+                if (p.ExitCode != 0) { detail = "serveur d'essai arrêté avec le code " + p.ExitCode; return false; }
+                return true;
+            }
+        }
+
+        // Enregistre ce que Paper charge, avec un serveur jetable (voir en haut). Rien si c'est déjà fait.
+        // Renvoie ce qui a raté (null : l'enregistrement est là). Annulé : OperationCanceledException.
+        public static string Entrainer(string dossier, string java, string jvm, Lancement l, CancellationToken annul)
+        {
+            if (File.Exists(l.Configuration)) return null;
+            string essai = Path.Combine(l.DossierAot, "essai"), monte = Path.Combine(essai, "monte.txt"), detail;
+            string partiel = l.Configuration + ".partiel";
+            // Un enregistrement d'avant (120 Mo) ne servira plus.
+            foreach (var f in Directory.GetFiles(l.DossierAot, "paper-*.aotconf*"))
+                try { File.Delete(f); } catch { }
+            string commun = jvm + " -Dterminal.jline=false -Dterminal.ansi=false ";
+            bool reussi = true;
+            detail = "";
+            if (!File.Exists(monte) || File.ReadAllText(monte) != l.Cle)
+            {
+                MonterEssai(dossier, essai);
+                annul.ThrowIfCancellationRequested();
+                reussi = Tour(essai, java, commun + l.Arguments + " --nogui", annul, out detail);
+                if (reussi) File.WriteAllText(monte, l.Cle);
+            }
+            if (reussi)
+                reussi = Tour(essai, java, commun + Silence + "-XX:AOTMode=record -XX:AOTConfiguration=\"" + partiel + "\" " + l.Arguments + " --nogui", annul, out detail);
+            var conf = new FileInfo(partiel);
+            if (reussi && (!conf.Exists || conf.Length < (1 << 20))) { reussi = false; detail = "enregistrement incomplet"; }
+            if (reussi) File.Move(partiel, l.Configuration);
+            else { try { File.Delete(partiel); } catch { } }
+            try { Directory.Delete(essai, true); }
+            catch { }
+            if (reussi) return null;
+            NoterEchec(l, detail);
+            return PasFabrique(l, detail);
+        }
+
+        static string PasFabrique(Lancement l, string detail)
+        {
+            return "cache de démarrage rapide pas fabriqué (" + detail + ")" +
+                (Echecs(l.DossierAot, l.Cle) >= EchecsMax ? " : plus d'essai pour cette version de Paper" : " : nouvel essai plus tard");
+        }
+
+        // Tire le cache de l'enregistrement, en tâche de fond et sans passer devant le reste du PC.
+        // Renvoie ce qu'il faut dire au journal (null : rien à faire).
+        public static string Fabriquer(string dossier, string java, string jvm, Lancement l, CancellationToken annul)
         {
             if (l == null || l.Configuration == null || l.Cache == null || File.Exists(l.Cache)) return null;
             var conf = new FileInfo(l.Configuration);
             if (!conf.Exists) return null;
-            string dossierAot = l.DossierAot, cle = l.Cle;
             string partiel = l.Cache + ".partiel";
             try { File.Delete(partiel); }
             catch { }
             bool reussi = false;
             string detail = "";
-            if (conf.Length < (1 << 20)) detail = "enregistrement incomplet (serveur arrêté brutalement ?)";
+            if (conf.Length < (1 << 20)) detail = "enregistrement incomplet";
             else
             {
-                // Avec beaucoup de plugins (Geyser, SkinsRestorer, consoles), Java 25 échoue : une table de
-                // types dépasse les 256 Ko qu'il sait ranger dans le cache (« Cannot archive the sub-graph »).
-                // Sans la liaison d'avance des classes, elle n'y va pas, et le gain est presque le même.
-                reussi = Creer(dossier, java, jvm, l, partiel, "", out detail)
-                    || Creer(dossier, java, jvm, l, partiel, "-XX:-AOTClassLinking ", out detail);
+                // Si la table de types déborde quand même (voir en haut), sans la liaison d'avance des
+                // classes elle n'y va pas : 7,9 s au lieu de 6,0.
+                reussi = Creer(dossier, java, jvm, l, partiel, "", annul, out detail)
+                    || Creer(dossier, java, jvm, l, partiel, "-XX:-AOTClassLinking ", annul, out detail);
             }
             if (reussi)
             {
+                Compression.Compacter(partiel, Compression.Lzx);
                 File.Move(partiel, l.Cache);
-                foreach (var f in Directory.GetFiles(dossierAot, "paper-*"))
+                foreach (var f in Directory.GetFiles(l.DossierAot, "paper-*"))
                     if (!string.Equals(f, l.Cache, StringComparison.OrdinalIgnoreCase))
                     {
                         try { File.Delete(f); }
                         catch { }
                     }
-                return "démarrage rapide de Paper prêt pour les prochains lancements (cache de " + (new FileInfo(l.Cache).Length >> 20) + " Mo sur ce PC)";
+                return "démarrage rapide de Paper prêt pour les prochains lancements (cache de " + (Compression.SurDisque(l.Cache) >> 20) + " Mo sur ce PC)";
             }
             try { File.Delete(partiel); }
             catch { }
             try { File.Delete(l.Configuration); }
             catch { }
             NoterEchec(l, detail);
-            return "cache de démarrage rapide pas fabriqué (" + detail + ")" + (Echecs(dossierAot, cle) >= EchecsMax ? " : plus d'essai pour cette version de Paper" : " : nouvel essai au prochain hébergement");
+            return PasFabrique(l, detail);
         }
     }
 
@@ -1672,23 +1874,12 @@ namespace SurvieGifi
     {
         public const string Fichier = @"plugins\Cloudex.jar";
 
-        static byte[] Jar()
-        {
-            using (var flux = typeof(PluginCloudex).Assembly.GetManifestResourceStream("Cloudex.jar"))
-            {
-                if (flux == null) return null;
-                var m = new MemoryStream();
-                flux.CopyTo(m);
-                return m.ToArray();
-            }
-        }
-
         // Met le plugin de cette version de l'appli dans le serveur. true : fichier posé ou remplacé.
         // toujours : même sur un serveur que l'appli ne tient pas à jour (connexion directe : la garde).
         public static bool Installer(string dossier, bool toujours = false)
         {
             if (!toujours && !Plugins.AMettreAJour(dossier)) return false;
-            byte[] jar = Jar();
+            byte[] jar = Ressources.Lire("Cloudex.jar");
             if (jar == null) return false;
             string chemin = Path.Combine(dossier, Fichier.Replace('\\', Path.DirectorySeparatorChar));
             if (File.Exists(chemin) && File.ReadAllBytes(chemin).SequenceEqual(jar)) return false;
