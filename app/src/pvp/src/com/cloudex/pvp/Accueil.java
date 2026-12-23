@@ -70,7 +70,7 @@ final class Accueil {
             objet(j, a, 1, Material.IRON_SWORD, 0, "§b§lCombat 2v2", x -> pvp.menus.file(x, 2));
             objet(j, a, 2, Material.GOLD_AXE, 0, "§6§lCombat libre", x -> pvp.menus.libre(x));
         } else if (pvp.groupes.chef(j)) {
-            objet(j, a, 0, Material.GOLD_SWORD, 0, "§6§lCombat en équipes", x -> pvp.menus.combatGroupe(x, false));
+            objet(j, a, 0, Material.GOLD_SWORD, 0, "§6§lCombat en équipes" + (g.membres.size() == 3 ? " §7· §f2v1" : ""), x -> pvp.menus.combatGroupe(x, false));
             objet(j, a, 1, Material.GOLD_AXE, 0, "§6§lChacun pour soi", x -> pvp.menus.combatGroupe(x, true));
             if (g.membres.size() <= 2) objet(j, a, 2, Material.IRON_SWORD, 0, "§b§lCombat 2v2", x -> pvp.menus.file(x, 2));
         }

@@ -91,7 +91,10 @@ final class Groupes {
         g.membres.remove(j.getUniqueId());
         tous.remove(j.getUniqueId());
         if (g.membres.isEmpty()) return;
-        if (g.chef.equals(j.getUniqueId())) { g.chef = g.membres.keySet().iterator().next(); Player c = Bukkit.getPlayer(g.chef); if (c != null) { g.dire("§b" + c.getName() + " §7devient le chef."); if (pvp.libre(c)) pvp.accueil.barre(c); } }
+        if (g.chef.equals(j.getUniqueId())) { g.chef = g.membres.keySet().iterator().next(); Player c = Bukkit.getPlayer(g.chef); if (c != null) g.dire("§b" + c.getName() + " §7devient le chef."); }
+        // Sa barre dépend du nombre de membres.
+        Player chef = Bukkit.getPlayer(g.chef);
+        if (chef != null && pvp.libre(chef)) pvp.accueil.barre(chef);
         if (j.isOnline() && pvp.libre(j)) pvp.accueil.barre(j);
     }
 
