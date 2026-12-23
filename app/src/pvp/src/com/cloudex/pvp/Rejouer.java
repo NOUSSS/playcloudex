@@ -107,7 +107,7 @@ final class Rejouer {
             if (o.mode.partie()) {
                 // Un groupe y va d'un bloc : le premier qui clique emmène les autres. Refusé (groupe trop grand,
                 // un membre occupé), il garde son papier.
-                for (UUID u : List.copyOf(o.prets)) if (o.prets.remove(u)) pvp.attente.entrer(Bukkit.getPlayer(u), o.mode, 0);
+                for (UUID u : List.copyOf(o.prets)) if (o.prets.remove(u)) { Player j = Bukkit.getPlayer(u); pvp.attente.entrer(j, o.mode, 0); pvp.accueil.barre(j); }
                 if (fin) fermer(o);
                 continue;
             }
@@ -131,8 +131,6 @@ final class Rejouer {
         Combat c = pvp.lancer(o.mode, camps, o.classe, o.points);
         if (c == null) return false;
         c.file = o.file;
-        // Le papier était en main : on repart avec la première case, comme depuis la file.
-        for (List<Player> l : camps) for (Player j : l) j.getInventory().setHeldItemSlot(0);
         return true;
     }
 }

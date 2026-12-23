@@ -210,7 +210,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         if (!m.accepte(camps)) return null;
         Terrain t = chercher(m, camps.stream().mapToInt(List::size).sum());
         if (t == null) return null;
-        for (List<Player> c : camps) for (Player j : c) { attente.quitter(j, false); j.closeInventory(); }
+        for (List<Player> c : camps) for (Player j : c) { attente.quitter(j, false); premiereCase(j); }
         rejouer.quitter(camps.stream().flatMap(List::stream).toList());
         Combat c = new Combat(this, m, t, camps, classe, points, false);
         enCours.add(c);
@@ -236,10 +236,14 @@ public final class Pvp extends JavaPlugin implements Listener {
             c.commencer();
         }
         rejouer.quitter(List.of(j));
+        premiereCase(j);
         c.entrerLibre(j);
         Texte.ligne(j, Texte.PREFIXE + "Combat libre : §b" + m.nom + " ", Texte.bouton("§c[Quitter]", "/spawn", "§7Revenir au lobby"));
         for (Player x : Bukkit.getOnlinePlayers()) if (x != j && libre(x)) Texte.ligne(x, Texte.PREFIXE + "§b" + j.getName() + " §7est en combat libre §f" + m.nom + " ", Texte.bouton("§a[Rejoindre]", "/ffa " + m.id, "§7Entrer dans l'arène"));
     }
+
+    // Au lobby, le papier « Rejouer » a pu être mis en main : un combat commence l'épée en main.
+    static void premiereCase(Player j) { j.closeInventory(); j.getInventory().setHeldItemSlot(0); }
 
     void regarder(Player j, Combat c) {
         if (!libre(j) || c.etat == Combat.Etat.FINI) { Texte.dire(j, "§cCe combat est fini."); return; }
