@@ -203,10 +203,11 @@ final class Murder extends Jeu {
         retirerArc(j, j.getInventory().contains(Material.ARROW));
         if (r.repos > 0) { r.repos--; j.setExp(r.repos == 0 ? 0 : 1 - r.repos / (float) REPOS); }
         if (r.charge == 0) return;
-        // Il faut garder le clic droit : le jeu montre alors l'épée levée. Relâché trop tôt, rien ne part.
+        // Il faut garder le clic droit : le jeu montre alors l'épée levée. Relâché trop tôt, ou sur un meuble (le jeu
+        // croit s'en servir et ne la lève pas), rien ne part.
         boolean leve = j.isBlocking();
         if (leve) r.arme = true;
-        if (!tientCouteau(j) || r.arme && !leve) { r.charge = 0; j.setExp(0); j.removePotionEffect(PotionEffectType.SLOW); return; }
+        if (!tientCouteau(j) || !leve && (r.arme || r.charge > 4)) { r.charge = 0; j.setExp(0); j.removePotionEffect(PotionEffectType.SLOW); return; }
         j.setExp(Math.min(1, r.charge / (float) CHARGE));
         if (r.charge++ < CHARGE) return;
         r.charge = 0; r.repos = REPOS;
@@ -372,10 +373,10 @@ final class Murder extends Jeu {
         corps.poser(j, c.presents());
         c.terrain.monde.playSound(l, Sound.HURT_FLESH, 1, .8f);
         c.fantome(j, false);
+        lacher(m, l);
         corps.taire(j, c.combattants.values().stream().filter(x -> x.present && x.vivant && x.joueur() != null).map(Combat.Combattant::joueur).toList());
         Texte.titre(j, "§cTu es mort", cause, 0, 60, 10);
         cause = "";
-        lacher(m, l);
         verdict();
         return true;
     }
@@ -409,7 +410,7 @@ final class Murder extends Jeu {
         c.finir(innocents ? a : b);
     }
 
-    @Override String fin() { return "§7Le meurtrier était §c" + tueur.nom; }
+    @Override String fin() { return tueur == null ? null : "§7Le meurtrier était §c" + tueur.nom; }
 
     @Override String bilan(Combat.Combattant m) {
         Role r = role(m);
