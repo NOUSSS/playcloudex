@@ -364,7 +364,7 @@ final class Regles implements Listener {
         if (y > k.yMax) { Texte.barre(j, "§cHauteur maximale"); return false; }
         if (y < k.yMin || !c.terrain.remis(b.getLocation()) || !k.dedans.test(x, z)) { Texte.barre(j, "§cHors de l'arène"); return false; }
         if (!c.chacun && Math.abs(x - .5) <= 2.1 && Math.abs(Math.abs(z - .5) - k.departZ) <= 1.1 && y < k.departY + 3 && c.mode.but != Mode.But.ELIMINATION) return false;
-        if (k.but != null) for (int n = 0; n < 2; n++) { Carte.Zone g = k.but(n); if (x > g.x0() - 1 && x < g.x1() + 1 && z > g.z0() - 1 && z < g.z1() + 1 && y < Chantier.SOL + 4) return false; }
+        if (k.but != null) for (int n = 0; n < 2; n++) { Carte.Zone g = k.but(n); if (x > g.x0() - 1 && x < g.x1() + 1 && z > g.z0() - 1 && z < g.z1() + 1 && y < g.y1() + 4) return false; }
         return true;
     }
 
@@ -403,7 +403,7 @@ final class Regles implements Listener {
         Material t = b.getType();
         if (t == Material.BED_BLOCK) { if (c.mode.cassables.contains(t)) c.casserLit(m, b); return; }
         boolean pose = c.poses.contains(cle(b)), roche = c.mode.but == Mode.But.ELIMINATION && c.mode.voirSante && b.getY() > Chantier.SOL && (t == Material.COBBLESTONE || t == Material.STONE || t == Material.OBSIDIAN);
-        if (!pose && !roche && !c.mode.cassables.contains(t)) return;
+        if (!pose && !roche && !(c.mode.cassables.contains(t) && c.terrain.fragile(b))) return;
         // Le bloc revient droit dans l'inventaire : rien ne traîne, rien à ramasser.
         c.poses.remove(cle(b));
         ItemStack rendu = t == Material.SNOW_BLOCK ? new ItemStack(Material.SNOW_BALL, 2) : t == Material.STONE ? new ItemStack(Material.COBBLESTONE) : new ItemStack(t, 1, b.getData());
@@ -463,7 +463,7 @@ final class Regles implements Listener {
         for (int x = (int) -r - 1; x <= r + 1; x++) for (int y = (int) -r - 1; y <= r + 1; y++) for (int z = (int) -r - 1; z <= r + 1; z++) {
             Block b = l.getBlock().getRelative(x, y, z);
             if (b.getType() == Material.AIR || !c.terrain.remis(b.getLocation()) || b.getLocation().add(.5, .5, .5).distance(l) > r - (b.getType() == Material.WOOD ? 1 : 0) + pvp.hasard.nextDouble() * .4 - .2) continue;
-            if (c.jeu.fragile(b, tnt) && (c.poses.remove(cle(b)) || c.mode.cassables.contains(b.getType()))) b.setTypeIdAndData(0, (byte) 0, false);
+            if (c.jeu.fragile(b, tnt) && (c.poses.remove(cle(b)) || c.mode.cassables.contains(b.getType()) && c.terrain.fragile(b))) b.setTypeIdAndData(0, (byte) 0, false);
         }
         for (Combat.Combattant m : List.copyOf(c.combattants.values())) {
             Player j = m.joueur();
