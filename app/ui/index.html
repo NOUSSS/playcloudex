@@ -3507,11 +3507,19 @@
     const avant = sel.value;
     sel.textContent = "";
     if (!versions.length) sel.append(new Option(infosCrea ? "Aucune version trouvée" : "Chargement…", ""));
-    for (const v of versions) sel.append(new Option(v === versions[0] ? v + " (la plus récente)" : v, v));
+    // Conseillée : la dernière dont Paper est stable (Paper.Conseillee), pas forcément la plus récente.
+    const conseillee = infosCrea && infosCrea.versionConseillee;
+    for (const v of versions) sel.append(new Option(v + (v === conseillee ? " (conseillée)" : versionEnTest(v) ? " (en test)" : ""), v));
     if (versions.includes(avant)) sel.value = avant;
     else if (importe && versions.length) sel.value = versions[versions.length - 1];
+    else if (versions.includes(conseillee)) sel.value = conseillee;
     sel.disabled = !versions.length;
     verifierCrea();
+  }
+
+  function versionEnTest(v) {
+    const c = infosCrea && infosCrea.versionConseillee;
+    return !!(c && v) && comparerVersions(v, c) > 0;
   }
 
   // Erreur qui empêche de créer (null : tout va bien). L'aide sous les champs l'affiche, ou une mise en garde.
@@ -3535,6 +3543,8 @@
     if (erreur === null && joignable && choixDomaine() && !domainePret()) erreur = domaine.infos && !domaine.voulu && !domaine.form ? "Choisis un domaine au bout de l’adresse." : "";
     if (!joignable && !sotf && !pal)
       attention = "Sans adresse internet, on ne le rejoint que depuis le PC qui l’héberge (localhost). Elle sert juste d’identifiant.";
+    else if (!sotf && !pal && versionEnTest($("creaVersion").value))
+      attention = "Paper est encore en test pour Minecraft " + $("creaVersion").value + " : les joueurs Bedrock ne pourront peut-être pas entrer tout de suite.";
     const aide = $("creaAide");
     aide.textContent = erreur || attention || "";
     aide.className = "aide" + (erreur ? " err" : attention && joignable ? " attention" : "");

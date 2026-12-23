@@ -52,7 +52,10 @@ code qui le porte ; l'usage par l'admin dans `LISEZ-MOI-admin.txt`.
   jamais sous celle du monde. La marque « fabric » ne dit pas si le monde a des blocs de mods : on lit
   les tronçons. `origine` au registre reconnaît un monde déjà importé.
 - La pré-génération (Chunky) ne tourne que serveur vide et s'arrête dès qu'un joueur arrive, qu'un
-  envoi commence ou qu'une main passe.
+  envoi commence ou qu'une main passe. Monde neuf : 1 500 blocs, puis 3 000 quand un joueur est arrivé au
+  bord (place gratuite de Cloudflare). Ne pas changer le rayon noté dans la marque d'un monde.
+- Version proposée d'office : la dernière dont Paper est stable, pas la plus récente. Geyser met des
+  semaines à suivre une nouvelle version ; ViaVersion laisse entrer les Minecraft plus récents.
 
 ## Palworld
 

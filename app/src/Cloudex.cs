@@ -2308,13 +2308,18 @@ namespace SurvieGifi
             var reponse = new Dictionary<string, object> { { "type", "infosCreation" } };
             if (apercu)
             {
-                reponse["versions"] = new[] { "26.3", "26.2", "26.1.2", "1.21.11", "1.21.10" };
+                reponse["versionConseillee"] = "26.3";
+                reponse["versions"] = new[] { "26.4.1", "26.4", "26.3", "26.2", "26.1.2", "1.21.11", "1.21.10" };
                 reponse["ids"] = MesServeurs.Liste.Select(s => s.Id).ToArray();
                 reponse["mondes"] = MondesApercu();
                 Poster(reponse);
                 return;
             }
-            var versions = Task.Run(() => Paper.Versions());
+            var versions = Task.Run(() =>
+            {
+                var v = Paper.Versions();
+                return new { Toutes = v.ToArray(), Conseillee = Paper.Conseillee(v) };
+            });
             var mondes = Task.Run(() => Palworld.MondesTrouves().Concat(MondesSolo.Trouves()).OrderByDescending(m => (long)m["date"]).ToList());
             var registre = Task.Run(() => Nuage.Appeler("GET", "/admin/serveurs", null, null, Admin.Cle, 15000, ""));
             try
@@ -2328,7 +2333,12 @@ namespace SurvieGifi
             }
             catch (AccesRefuseException) { reponse["erreur"] = "la clé d'admin de ce PC est refusée par le cloud"; }
             catch (Exception ex) { reponse["erreur"] = ex.Message; }
-            try { reponse["versions"] = (await versions).ToArray(); }
+            try
+            {
+                var v = await versions;
+                reponse["versions"] = v.Toutes;
+                reponse["versionConseillee"] = v.Conseillee;
+            }
             catch (Exception ex) { reponse["erreurVersions"] = ex.Message; }
             Poster(reponse);
             if (Connexion.Installation != null) InfosDomaines();
@@ -4859,6 +4869,7 @@ namespace SurvieGifi
                     Journal("[Appli] Geyser n'a pas pu s'inscrire chez Warden : les joueurs Bedrock ne peuvent pas entrer pour l'instant (les joueurs Java, si).");
             }
             if (corps.Contains("Garde de la connexion directe active.")) gardeDirect = true;
+            if (Plugins.GeyserEnPanne(corps)) Journal("[Appli] À noter : " + Plugins.SansBedrock(PreGeneration.VersionPaper(Ici.Dossier) ?? "de ce serveur") + ".");
             // Port Bedrock à lui : l'adresse Warden ne sert plus qu'à qui l'a gardée, on ne la montre plus.
             if (w.Success && portBedrock == 0) NoterAdresseWarden(w.Groups[1].Value.ToLowerInvariant(), w.Groups[2].Success ? w.Groups[2].Value : "443");
             if (nxsFini) AppliquerAnnonce();
@@ -6099,13 +6110,14 @@ namespace SurvieGifi
                 Journal("[Appli] Pré-génération du monde pas lancée : " + ex.Message);
                 return;
             }
-            foreach (var c in PreGeneration.Commandes(pregen)) EnvoyerCommande(c);
+            int rayon = PreGeneration.RayonDe(Ici.Dossier);
+            foreach (var c in PreGeneration.Commandes(pregen, rayon)) EnvoyerCommande(c);
             pregen = "en-cours";
             pregenReponse = t;
             try { serveur.PriorityClass = ProcessPriorityClass.BelowNormal; }
             catch { }
             Journal(nouvelle
-                ? "[Appli] Personne sur le serveur : pré-génération du monde (" + PreGeneration.Rayon + " blocs autour du centre), en pause dès que quelqu'un se connecte."
+                ? "[Appli] Personne sur le serveur : pré-génération du monde (" + rayon + " blocs autour du centre), en pause dès que quelqu'un se connecte."
                 : "[Appli] Personne sur le serveur : la pré-génération du monde reprend.");
         }
 
@@ -6127,7 +6139,7 @@ namespace SurvieGifi
             try { PreGeneration.NoterFin(Ici.Dossier); }
             catch (Exception ex) { Journal("[Appli] Fin de la pré-génération pas notée : " + ex.Message); }
             if (serveur != null && !serveur.HasExited) GroupeProcessus.Prioriser(serveur);
-            Journal("[Appli] Pré-génération du monde terminée : plus de terrain à générer pendant le jeu à moins de " + PreGeneration.Rayon + " blocs du centre.");
+            Journal("[Appli] Pré-génération du monde terminée : plus de terrain à générer pendant le jeu à moins de " + PreGeneration.RayonDe(Ici.Dossier) + " blocs du centre.");
         }
 
         // « Laisser tourner » pendant le compte à rebours : le délai repart de zéro.

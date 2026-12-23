@@ -322,6 +322,13 @@ try {
     await page.click("#btnAjouter");
     await page.click("#btnNeuf");
     await page.fill("#creaNom", "Neuf");
+    // Une version trop neuve plante Geyser : aucun joueur Bedrock n'entrait (23/12/2026).
+    const choisie = await page.locator("#creaVersion").inputValue();
+    await page.selectOption("#creaVersion", "26.4.1");
+    const aide = await page.locator("#creaAide").innerText();
+    await page.selectOption("#creaVersion", choisie);
+    verifier("création : la version stable d'office, et prévenu si on en prend une en test", choisie === "26.3" && /Bedrock/.test(aide)
+      && !/Bedrock/.test(await page.locator("#creaAide").innerText()), choisie + " | " + aide);
     await page.click("#creaValider");
     m = await dernier(page, "creer");
     verifier("création neuve après un import abandonné : aucun monde repris", m && !m.source, JSON.stringify(m));

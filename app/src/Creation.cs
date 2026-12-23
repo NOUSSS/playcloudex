@@ -148,6 +148,27 @@ namespace SurvieGifi
             return 0;
         }
 
+        // La plus récente version dont Paper a un build stable, null si aucune. Une version de
+        // Minecraft tout juste sortie n'a pendant des semaines que des builds ALPHA, et Geyser ne la
+        // suit pas encore : en 26.4.1, il plantait au lancement et aucun joueur Bedrock n'entrait
+        // (23/12/2026), alors que ViaVersion laisse entrer les Minecraft plus récents que le serveur.
+        // Une version dont les builds ne se lisent pas (deux essais) est passée : au pire une plus
+        // ancienne est conseillée, la liste reste entière.
+        public static string Conseillee(List<string> versions)
+        {
+            foreach (var v in versions.Take(8))
+                for (int essai = 0; essai < 2; essai++)
+                {
+                    try
+                    {
+                        if (LireBuilds(v) != null) return v;
+                        break;
+                    }
+                    catch (Exception ex) { Program.JournalFichier("[Appli] Builds de Paper " + v + " pas lus : " + ex.Message); }
+                }
+            return null;
+        }
+
         // Dernier build de la version : adresse et sha256 du jar, numéro et canal du build.
         public static string[] Build(string version)
         {
@@ -726,6 +747,7 @@ namespace SurvieGifi
             var pret = new ManualResetEventSlim();
             var dernieres = new Queue<string>();
             var reponses = new List<string>();   // ce que dit la console une fois le serveur prêt
+            bool sansBedrock = false;
             using (var p = new Process { StartInfo = infos })
             {
                 DataReceivedEventHandler lire = (o, a) =>
@@ -736,6 +758,7 @@ namespace SurvieGifi
                         dernieres.Enqueue(a.Data);
                         if (dernieres.Count > 6) dernieres.Dequeue();
                         if (pret.IsSet) reponses.Add(a.Data);
+                        if (Plugins.GeyserEnPanne(a.Data)) sansBedrock = true;
                     }
                     if (a.Data.Contains("]: Done (")) pret.Set();
                 };
@@ -772,6 +795,7 @@ namespace SurvieGifi
                     lock (dernieres) fin = string.Join(" | ", dernieres);
                     throw new Exception("Paper n'a pas démarré (" + fin + ")");
                 }
+                if (sansBedrock) Remarques.Add(Plugins.SansBedrock(Version));
             }
         }
 
@@ -1104,11 +1128,18 @@ namespace SurvieGifi
     // Chunky garde sa tâche dans plugins\Chunky\tasks, qui voyage avec le monde : un autre PC la
     // reprend où elle en était. La carte du site ne montre pas ces chunks tant que personne n'y est
     // allé : Marque garde la liste des chunks qui existaient avant (Photographier).
+    // En deux temps depuis le 23/12/2026 : un monde neuf prenait 1,3 Go sur les 10 gratuits de
+    // Cloudflare avant que quiconque y joue. Petit carré d'abord ; le grand seulement quand un joueur
+    // est arrivé à son bord (AuBord). Un monde commencé avant garde le grand, noté dans sa marque.
     static class PreGeneration
     {
         public const string Projet = "Chunky";
         public const string Plugin = @"plugins\Chunky.jar";
-        public const int Rayon = 3000;   // carré de 6 000 blocs de côté
+        public const int Rayon = 3000;       // carré de 6 000 blocs de côté
+        public const int RayonNeuf = 1500;   // quatre fois moins de terrain
+        // Au bord du carré : Chunky laisse des chunks à moitié faits jusqu'à une dizaine de chunks
+        // dehors. Au-delà, et par dizaines, c'est un joueur qui les a fait générer.
+        const int Marge = 256, ChunksAuBord = 64;
         public const string Marque = "cloudex-pregeneration.json";
         const string Tache = @"plugins\Chunky\tasks\minecraft\overworld.properties";
 
@@ -1165,21 +1196,26 @@ namespace SurvieGifi
         public static string Etat(string dossier)
         {
             var m = LireMarque(dossier);
-            if (m != null && Json.Vrai(m, "finie")) return "finie";
+            int voulu = RayonDe(m);
+            string tache = m == null ? null : EtatTache(dossier, voulu);
+            if (m != null && (Json.Vrai(m, "finie") || tache == "finie")) return voulu < Rayon && AuBord(dossier, voulu) ? "a-lancer" : "finie";
+            return tache ?? "a-lancer";
+        }
+
+        // La tâche de Chunky pour ce carré : « finie », « en-pause », ou null (aucune, ou un autre carré).
+        static string EtatTache(string dossier, int voulu)
+        {
             string t = Chemin(dossier, Tache);
-            if (m != null && File.Exists(t))
-            {
-                var p = File.ReadAllLines(t).Select(l => l.Split(new[] { '=' }, 2)).Where(c => c.Length == 2)
-                    .GroupBy(c => c[0].Trim()).ToDictionary(g => g.Key, g => g.First()[1].Trim());
-                string annulee, rayon;
-                p.TryGetValue("cancelled", out annulee);
-                p.TryGetValue("radius", out rayon);
-                double r;
-                bool notre = double.TryParse(rayon, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out r) && (int)r == Rayon;
-                // Chunky marque « cancelled » une tâche finie : finie sans que l'appli l'ait vu (arrêt juste après).
-                if (notre) return annulee == "false" ? "en-pause" : "finie";
-            }
-            return "a-lancer";
+            if (!File.Exists(t)) return null;
+            var p = File.ReadAllLines(t).Select(l => l.Split(new[] { '=' }, 2)).Where(c => c.Length == 2)
+                .GroupBy(c => c[0].Trim()).ToDictionary(g => g.Key, g => g.First()[1].Trim());
+            string annulee, rayon;
+            p.TryGetValue("cancelled", out annulee);
+            p.TryGetValue("radius", out rayon);
+            double r;
+            if (!double.TryParse(rayon, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out r) || (int)r != voulu) return null;
+            // Chunky marque « cancelled » une tâche finie : finie sans que l'appli l'ait vu (arrêt juste après).
+            return annulee == "false" ? "en-pause" : "finie";
         }
 
         static Dictionary<string, object> LireMarque(string dossier)
@@ -1195,39 +1231,101 @@ namespace SurvieGifi
             return Directory.Exists(neuf) ? neuf : Path.Combine(monde, "region");
         }
 
-        // Juste avant la première tâche : la liste des chunks qui existent déjà (1 bit par chunk de
-        // chaque région, d'après l'en-tête du fichier), pour que la carte du site les montre comme
-        // avant. Jamais refaite ensuite.
+        // Le carré de ce monde ; sans marque, celui d'un monde neuf.
+        static int RayonDe(Dictionary<string, object> marque)
+        {
+            int r = marque == null ? 0 : (int)Json.Nombre(marque, "rayon");
+            return r > 0 ? r : RayonNeuf;
+        }
+
+        public static int RayonDe(string dossier)
+        {
+            return RayonDe(LireMarque(dossier));
+        }
+
+        // Les chunks présents de chaque région (« x.z » : 1 bit par chunk, d'après l'en-tête du
+        // fichier), seulement ceux à plus de « dehors » blocs du centre (0 : tous).
+        static Dictionary<string, byte[]> Chunks(string dossier, int dehors)
+        {
+            var liste = new Dictionary<string, byte[]>();
+            string regions = DossierRegions(dossier);
+            if (!Directory.Exists(regions)) return liste;
+            foreach (var f in Directory.GetFiles(regions, "r.*.mca"))
+            {
+                var x = Regex.Match(Path.GetFileName(f), @"^r\.(-?\d+)\.(-?\d+)\.mca$");
+                if (!x.Success) continue;
+                int rx = int.Parse(x.Groups[1].Value), rz = int.Parse(x.Groups[2].Value);
+                var tete = new byte[4096];
+                int lu = 0;
+                using (var e = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                    while (lu < tete.Length)
+                    {
+                        int n = e.Read(tete, lu, tete.Length - lu);
+                        if (n <= 0) break;
+                        lu += n;
+                    }
+                var bits = new byte[128];
+                bool un = false;
+                for (int k = 0; k < 1024 && k * 4 + 3 < lu; k++)
+                {
+                    if (tete[k * 4] == 0 && tete[k * 4 + 1] == 0 && tete[k * 4 + 2] == 0) continue;
+                    if (dehors > 0 && !Dehors(rx * 32 + (k & 31), dehors) && !Dehors(rz * 32 + (k >> 5), dehors)) continue;
+                    bits[k >> 3] |= (byte)(1 << (k & 7));
+                    un = true;
+                }
+                if (un) liste[rx + "." + rz] = bits;
+            }
+            return liste;
+        }
+
+        static bool Dehors(int chunk, int rayon)
+        {
+            return chunk * 16 + 15 < -rayon || chunk * 16 > rayon;
+        }
+
+        static bool AuBord(string dossier, int rayon)
+        {
+            int n = 0;
+            foreach (var bits in Chunks(dossier, rayon + Marge).Values)
+                foreach (var o in bits)
+                    for (int b = o; b != 0; b &= b - 1) n++;
+            return n >= ChunksAuBord;
+        }
+
+        // Juste avant une tâche : la liste des chunks qui existent déjà, pour que la carte du site les
+        // montre comme avant. Jamais refaite ensuite : un agrandissement n'y ajoute que ce qui est
+        // hors du premier carré et de sa marge, le reste a pu n'être vu de personne.
+        // Un monde déjà exploré au-delà du petit carré (importé, ou d'avant Chunky) a le grand tout de suite.
         public static void Photographier(string dossier)
         {
             var m = LireMarque(dossier);
-            if (m != null && m.ContainsKey("avant")) return;
-            var avant = new Dictionary<string, object>();
-            string regions = DossierRegions(dossier);
-            if (Directory.Exists(regions))
-                foreach (var f in Directory.GetFiles(regions, "r.*.mca"))
+            if (m != null && m.ContainsKey("avant"))
+            {
+                int fait = RayonDe(m);
+                if (fait >= Rayon || !(Json.Vrai(m, "finie") || EtatTache(dossier, fait) == "finie") || !AuBord(dossier, fait)) return;
+                var vus = Json.Dico(m, "avant") ?? new Dictionary<string, object>();
+                foreach (var r in Chunks(dossier, fait + Marge))
                 {
-                    var x = Regex.Match(Path.GetFileName(f), @"^r\.(-?\d+)\.(-?\d+)\.mca$");
-                    if (!x.Success) continue;
-                    var tete = new byte[4096];
-                    int lu = 0;
-                    using (var e = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-                        while (lu < tete.Length)
-                        {
-                            int n = e.Read(tete, lu, tete.Length - lu);
-                            if (n <= 0) break;
-                            lu += n;
-                        }
-                    var bits = new byte[128];
-                    bool un = false;
-                    for (int k = 0; k < 1024 && k * 4 + 3 < lu; k++)
-                        if (tete[k * 4] != 0 || tete[k * 4 + 1] != 0 || tete[k * 4 + 2] != 0) { bits[k >> 3] |= (byte)(1 << (k & 7)); un = true; }
-                    if (un) avant[x.Groups[1].Value + "." + x.Groups[2].Value] = Convert.ToBase64String(bits);
+                    object deja;
+                    if (vus.TryGetValue(r.Key, out deja) && deja is string)
+                    {
+                        var b = Convert.FromBase64String((string)deja);
+                        for (int i = 0; i < b.Length && i < 128; i++) r.Value[i] |= b[i];
+                    }
+                    vus[r.Key] = Convert.ToBase64String(r.Value);
                 }
+                m["avant"] = vus;
+                m["rayon"] = Rayon;
+                m["finie"] = false;
+                m.Remove("fin");
+                Json.Ecrire(Path.Combine(dossier, Marque), m);
+                return;
+            }
             Json.Ecrire(Path.Combine(dossier, Marque), new Dictionary<string, object>
             {
-                { "version", 1 }, { "centre", new[] { 0, 0 } }, { "rayon", Rayon },
-                { "debut", DateTime.UtcNow.ToString("s") + "Z" }, { "finie", false }, { "avant", avant }
+                { "version", 1 }, { "centre", new[] { 0, 0 } }, { "rayon", AuBord(dossier, RayonNeuf) ? Rayon : RayonNeuf },
+                { "debut", DateTime.UtcNow.ToString("s") + "Z" }, { "finie", false },
+                { "avant", Chunks(dossier, 0).ToDictionary(r => r.Key, r => (object)Convert.ToBase64String(r.Value)) }
             });
         }
 
@@ -1243,10 +1341,10 @@ namespace SurvieGifi
         // Motif « region » : une région (.mca) finie avant la suivante, en partant du centre. À chaque
         // arrêt, une seule région est à moitié faite : les autres ne repartent pas au cloud ni dans les
         // sauvegardes à chaque étape, comme avec l'anneau par défaut de Chunky (des dizaines à la fois).
-        public static string[] Commandes(string etat)
+        public static string[] Commandes(string etat, int rayon)
         {
             return etat == "en-pause" ? new[] { "chunky continue" }
-                : new[] { "chunky center 0 0", "chunky shape square", "chunky radius " + Rayon, "chunky pattern region", "chunky start" };
+                : new[] { "chunky center 0 0", "chunky shape square", "chunky radius " + rayon, "chunky pattern region", "chunky start" };
         }
     }
 
@@ -1661,6 +1759,19 @@ namespace SurvieGifi
 
         static readonly string[][] Geyser = { new[] { "geyser", "Geyser-Spigot.jar" }, new[] { "floodgate", "floodgate-spigot.jar" } };
         static readonly string[] Via = { "ViaVersion", "ViaBackwards" };
+
+        // Geyser pas encore fait pour cette version de Minecraft : Paper le désactive et continue
+        // sans lui, dans le flot du démarrage.
+        public static bool GeyserEnPanne(string ligne)
+        {
+            return ligne != null && ligne.Contains("Error occurred while enabling Geyser-Spigot");
+        }
+
+        public static string SansBedrock(string version)
+        {
+            return "les joueurs Bedrock ne peuvent pas encore entrer : Geyser ne marche pas avec Minecraft " + version
+                + " ; ça se réglera tout seul à un prochain hébergement, dès qu'il sera mis à jour";
+        }
 
         // Dans le dossier plugins d'un serveur : l'appli n'y met plus à jour aucun plugin.
         public const string Garder = "NE-PAS-METTRE-A-JOUR.txt";

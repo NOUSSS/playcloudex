@@ -290,7 +290,7 @@ static class EssaiOptimisation
         byte[] bits = avant != null && avant.ContainsKey("0.0") ? Convert.FromBase64String((string)avant["0.0"]) : new byte[0];
         Cas("liste des chunks d'avant : un bit par chunk présent", bits.Length == 128 && bits[0] == 1 && (bits[900 >> 3] & (1 << (900 & 7))) != 0
             && bits.Sum(b => Convert.ToString(b, 2).Count(c => c == '1')) == 2 && !avant.ContainsKey("-1.2"), m == null ? "pas de marque" : File.ReadAllText(marque));
-        Cas("marque : carré de 3000 blocs autour de 0, 0, pas finie", m != null && Convert.ToInt32(m["rayon"]) == 3000 && !(bool)m["finie"]
+        Cas("monde neuf : carré de 1500 blocs autour de 0, 0, pas fini", m != null && Convert.ToInt32(m["rayon"]) == 1500 && !(bool)m["finie"]
             && ((object[])m["centre"]).Select(Convert.ToInt32).SequenceEqual(new[] { 0, 0 }));
         string premiere = File.ReadAllText(marque);
         File.WriteAllBytes(Path.Combine(regions, "r.5.5.mca"), tete);
@@ -299,19 +299,41 @@ static class EssaiOptimisation
 
         string tache = Path.Combine(srv, "plugins", "Chunky", "tasks", "minecraft", "overworld.properties");
         Directory.CreateDirectory(Path.GetDirectoryName(tache));
-        File.WriteAllText(tache, "world=minecraft:overworld\ncancelled=false\ncenter-x=0.0\ncenter-z=0.0\nradius=3000.0\nshape=square\n");
+        File.WriteAllText(tache, "world=minecraft:overworld\ncancelled=false\ncenter-x=0.0\ncenter-z=0.0\nradius=1500.0\nshape=square\n");
         Cas("tâche de Chunky en cours : à reprendre", (string)Appel(pg, "Etat", srv) == "en-pause");
         File.WriteAllText(tache, "world=minecraft:overworld\ncancelled=false\nradius=600.0\n");
         Cas("tâche d'un autre rayon : la nôtre à lancer", (string)Appel(pg, "Etat", srv) == "a-lancer");
-        File.WriteAllText(tache, "world=minecraft:overworld\ncancelled=true\nradius=3000.0\n");
+        // Un joueur arrive au bord du petit carré : le grand, sans dévoiler ce que personne n'a vu.
+        File.WriteAllText(tache, "world=minecraft:overworld\ncancelled=true\nradius=1500.0\n");
         Cas("tâche finie sans que l'appli l'ait vu : finie", (string)Appel(pg, "Etat", srv) == "finie");
+        var plein = new byte[8192];
+        for (int k = 0; k < 1024; k++) plein[k * 4 + 2] = 2;
+        File.WriteAllBytes(Path.Combine(regions, "r.2.0.mca"), plein);
+        Cas("chunks de Chunky juste dehors (1024 à 1535) : toujours finie", (string)Appel(pg, "Etat", srv) == "finie");
+        File.WriteAllBytes(Path.Combine(regions, "r.3.0.mca"), plein);   // 1536 à 2047 : dehors à partir de 1757
+        Cas("un joueur au bord : le grand carré à lancer", (string)Appel(pg, "Etat", srv) == "a-lancer");
+        Appel(pg, "Photographier", srv);
+        m = (Dictionary<string, object>)new System.Web.Script.Serialization.JavaScriptSerializer().DeserializeObject(File.ReadAllText(marque));
+        avant = (Dictionary<string, object>)m["avant"];
+        bits = avant.ContainsKey("3.0") ? Convert.FromBase64String((string)avant["3.0"]) : new byte[128];
+        Cas("agrandi : 3000, à refaire, et seuls les chunks loin du petit carré ajoutés à la carte", Convert.ToInt32(m["rayon"]) == 3000 && !(bool)m["finie"]
+            && !avant.ContainsKey("2.0") && bits[0] == 0 && bits[1] == 0xC0 && bits[2] == 0xFF && bits[3] == 0xFF && avant.ContainsKey("0.0"), File.ReadAllText(marque));
+        Cas("agrandi : pas repris par l'ancienne tâche", (string)Appel(pg, "Etat", srv) == "a-lancer");
         File.WriteAllText(tache, "cancelled=false\nradius=3000.0\n");
+        Cas("grand carré en cours : à reprendre", (string)Appel(pg, "Etat", srv) == "en-pause");
         Appel(pg, "NoterFin", srv);
         Cas("fin notée : finie pour tous les PC", (string)Appel(pg, "Etat", srv) == "finie" && File.ReadAllText(marque).Contains("\"fin\""));
-        var reprise = (string[])Appel(pg, "Commandes", "en-pause");
-        var debut = (string[])Appel(pg, "Commandes", "a-lancer");
-        Cas("commandes : reprise, ou carré de 3000 autour de 0, 0", reprise.SequenceEqual(new[] { "chunky continue" })
-            && debut.Contains("chunky center 0 0") && debut.Contains("chunky radius 3000") && debut.Contains("chunky pattern region")
+        premiere = File.ReadAllText(marque);
+        Appel(pg, "Photographier", srv);
+        Cas("monde au grand carré (tous ceux d'avant) : plus rien ne change", File.ReadAllText(marque) == premiere);
+        File.Delete(marque);
+        File.Delete(tache);
+        Appel(pg, "Photographier", srv);
+        Cas("monde déjà exploré, jamais pré-généré : le grand carré tout de suite", File.ReadAllText(marque).Contains("\"rayon\":3000"), File.ReadAllText(marque));
+        var reprise = (string[])Appel(pg, "Commandes", "en-pause", 1500);
+        var debut = (string[])Appel(pg, "Commandes", "a-lancer", 1500);
+        Cas("commandes : reprise, ou carré autour de 0, 0", reprise.SequenceEqual(new[] { "chunky continue" })
+            && debut.Contains("chunky center 0 0") && debut.Contains("chunky radius 1500") && debut.Contains("chunky pattern region")
             && debut.Last() == "chunky start", string.Join(" | ", debut));
 
         // Chunky compte parmi nos plugins : l'événement des entonnoirs reste coupé.
