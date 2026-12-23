@@ -394,7 +394,7 @@ final class Regles implements Listener {
         Material t = b.getType();
         if (t == Material.BED_BLOCK) { if (c.mode.cassables.contains(t)) c.casserLit(m, b); return; }
         boolean pose = c.poses.contains(cle(b)), roche = c.mode.but == Mode.But.ELIMINATION && c.mode.voirSante && b.getY() > Chantier.SOL && (t == Material.COBBLESTONE || t == Material.STONE || t == Material.OBSIDIAN);
-        if (!pose && !roche && !c.mode.cassables.contains(t)) return;
+        if (!pose && !roche && !(c.mode.cassables.contains(t) && c.terrain.fragile(b))) return;
         // Le bloc revient droit dans l'inventaire : rien ne traîne, rien à ramasser.
         c.poses.remove(cle(b));
         ItemStack rendu = t == Material.SNOW_BLOCK ? new ItemStack(Material.SNOW_BALL, 2) : t == Material.STONE ? new ItemStack(Material.COBBLESTONE) : new ItemStack(t, 1, b.getData());
@@ -455,7 +455,7 @@ final class Regles implements Listener {
             Block b = l.getBlock().getRelative(x, y, z);
             if (b.getType() == Material.AIR || !c.terrain.remis(b.getLocation()) || b.getLocation().add(.5, .5, .5).distance(l) > r - (b.getType() == Material.WOOD ? 1 : 0) + pvp.hasard.nextDouble() * .4 - .2) continue;
             boolean mou = b.getType() == Material.WOOL || b.getType() == Material.LADDER || b.getType() == Material.WOOD;
-            if (mou && (c.poses.remove(cle(b)) || c.mode.cassables.contains(b.getType()))) b.setTypeIdAndData(0, (byte) 0, false);
+            if (mou && (c.poses.remove(cle(b)) || c.mode.cassables.contains(b.getType()) && c.terrain.fragile(b))) b.setTypeIdAndData(0, (byte) 0, false);
         }
         for (Combat.Combattant m : List.copyOf(c.combattants.values())) {
             Player j = m.joueur();

@@ -16,6 +16,8 @@ final class Carte {
 
     interface Dedans { boolean test(double x, double z); }
 
+    interface Fragile { boolean test(int x, int y, int z); }
+
     final String id, nom;
     final Type type;
     final Consumer<Chantier> construire;
@@ -26,6 +28,8 @@ final class Carte {
     int zoneX = 40, zoneZ = 60;                        // demi-taille de ce qui peut changer (remis à neuf)
     int borneX = 60, borneZ = 75;                      // demi-taille de tout ce qui est construit
     Dedans dedans = (x, z) -> true;                    // où l'on peut poser, et où une perle peut mener
+    // Ce que les joueurs peuvent casser de la carte, parmi les matières du mode (Mode.cassables) : le reste est du décor.
+    Fragile fragile = (x, y, z) -> true;
     Zone but;                                          // but de A (B y marque), en miroir pour B
     int litZ;                                          // tête du lit de A en (0, SOL + 1, -litZ), pied devant
     boolean grande;                                    // pour les combats à plus de quatre

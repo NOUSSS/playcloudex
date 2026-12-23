@@ -50,8 +50,8 @@ final class Statues {
     }
 
     static void pont(Chantier c, String id) {
-        if (id.equals("albatre")) cotes(c, 56, SOL - 26, Personnages::corail, Personnages::automate);
-        else cotes(c, 58, SOL - 26, Personnages::boulet, Personnages::fanal);
+        if (id.equals("albatre")) cotes(c, 63, SOL - 26, Personnages::corail, Personnages::automate);
+        else cotes(c, 63, SOL - 26, Personnages::boulet, Personnages::fanal);
     }
 
     static void lits(Chantier c, String id) {
