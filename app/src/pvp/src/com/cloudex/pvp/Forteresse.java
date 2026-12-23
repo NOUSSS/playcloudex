@@ -136,16 +136,16 @@ final class Forteresse extends Acte {
         });
     }
 
-    // Sur le rempart, des vantaux qui coulissent : l'ouverture se déplace.
+    // Sur le rempart, des vantaux hérissés de pointes qui coulissent : l'ouverture se déplace.
     private void portes(Bati r) {
         droite(r, BOUT, PLAT, 3);
         for (int n = 0; n < 6; n++) {
             int v = 10 + n * 6, k = n * 29, periode = 80;
-            p.piege("Pris dans la porte", r, periode, 2, (i, t) -> {
+            p.piege("Les pointes d'une porte", r, periode, 2, (i, t) -> {
                 int q = tour(t, k, periode), o = -3 + Math.min(5, (q < 40 ? q : 79 - q) * 6 / 40);
-                if (o > -3) battant(i, -3, o - 1, v, 0, 4, CHENE_NOIR);
-                if (o < 2) battant(i, o + 2, 3, v, 0, 4, CHENE_NOIR);
-                i.boite(o - 1, 1, v, o - 1, 4, v, ACIER).boite(o + 2, 1, v, o + 2, 4, v, ACIER);
+                if (o > -3) i.masse(-3, 1, v, o - 1, 4, v, CHENE_NOIR);
+                if (o < 2) i.masse(o + 2, 1, v, 3, 4, v, CHENE_NOIR);
+                for (int e = 1; e <= 4; e++) for (int u = -3; u <= 3; u++) if ((u < o || u > o + 1) && (u + e & 1) == 0) i.bloc(u, e, v, BARREAU);
                 if (q % 40 == 0) i.son(o, 1, v, Sound.PISTON_EXTEND, .6f, .5f);
             });
         }

@@ -84,10 +84,11 @@ final class Affichage {
         boolean montre = pvp.fiche(j).tableau;
         t.ecrire(!montre ? List.of() : c == null ? lobby(j) : c.membre(j) != null ? combat(j, c, c.membre(j)) : spectateur(c));
         for (Player x : Bukkit.getOnlinePlayers()) t.nom(x.getName(), couleur(j, c, x), c != null && c.mode.secret && c.etat != Combat.Etat.FINI && (pvp.combat(x) == c || c.membre(x) != null));
-        boolean vie = c != null && c.mode.voirSante;
-        if (vie && t.vie == null) { t.vie = t.s.registerNewObjective("vie", "dummy"); t.vie.setDisplayName("§c❤"); t.vie.setDisplaySlot(DisplaySlot.BELOW_NAME); }
-        if (!vie && t.vie != null) { t.vie.unregister(); t.vie = null; }
-        if (vie) for (Player x : c.presents()) { int v = (int) Math.ceil(x.getHealth() + ((CraftPlayer) x).getHandle().getAbsorptionHearts()); if (t.vie.getScore(x.getName()).getScore() != v) t.vie.getScore(x.getName()).setScore(v); }
+        // Sous les pseudos : la vie, ou ce que le jeu y compte (l'étape au Deathrun).
+        String sous = c == null ? null : c.mode.voirSante ? "§c❤" : c.jeu.sousNom();
+        if (t.vie != null && !t.vie.getDisplayName().equals(sous)) { t.vie.unregister(); t.vie = null; }
+        if (sous != null && t.vie == null) { t.vie = t.s.registerNewObjective("vie", "dummy"); t.vie.setDisplayName(sous); t.vie.setDisplaySlot(DisplaySlot.BELOW_NAME); }
+        if (sous != null) for (Player x : c.presents()) { int v = c.mode.voirSante ? (int) Math.ceil(x.getHealth() + ((CraftPlayer) x).getHandle().getAbsorptionHearts()) : c.jeu.sousNom(c.membre(x)); if (t.vie.getScore(x.getName()).getScore() != v) t.vie.getScore(x.getName()).setScore(v); }
         String pied = "\n§7" + Bukkit.getOnlinePlayers().size() + " en ligne §8· §7ping " + couleurPing(ping(j)) + "\n§b" + pvp.adresse;
         if (pvp.tic % 60 == 0 && !pied.equals(t.pied) || t.pied.isEmpty()) { t.pied = pied; j.setPlayerListHeaderFooter(TextComponent.fromLegacyText("\n" + Texte.TITRE + "\n"), TextComponent.fromLegacyText(pied)); }
     }
@@ -145,6 +146,13 @@ final class Affichage {
         return l;
     }
 
+    // Quinze lignes au plus : une longue liste de joueurs passe avant les filets, les blancs et l'adresse.
+    static List<String> serrer(List<String> l) {
+        if (l.size() > 15) l.removeIf(x -> x.contains("§m") || x.isBlank());
+        while (l.size() > 15) l.remove(l.size() - 1);
+        return l;
+    }
+
     void fin(List<String> l) { l.add("  "); l.add("§b" + pvp.adresse); l.add("§8§r" + "§8§m                    "); }
 
     static String pastilles(Combat c, Combat.Equipe e) {
@@ -161,7 +169,7 @@ final class Affichage {
             return l;
         }
         List<String> propres = c.jeu.lignes(m);
-        if (propres != null) { l.add("§b" + c.mode.nom + " §7" + Texte.temps(c.duree())); l.addAll(propres); fin(l); return l; }
+        if (propres != null) { l.add("§b" + c.mode.nom + " §7" + Texte.temps(c.duree())); l.addAll(propres); fin(l); return serrer(l); }
         if (!c.chacun && c.equipes.size() > 2) {
             l.add("§b" + c.mode.nom + " §7" + Texte.temps(c.duree()));
             for (Combat.Equipe e : c.equipes) { long n = e.membres.stream().filter(x -> x.present && (x.vivant || x.retour >= 0)).count(); l.add(e.couleur + e.nom + " §8» " + (n > 0 ? "§f" + n : "§7éliminé") + (e == m.equipe ? " §7(toi)" : "")); }
@@ -215,8 +223,8 @@ final class Affichage {
         l.add("§7" + c.terrain.carte.nom);
         l.add("");
         List<String> propres = c.jeu.lignes(null);
-        if (propres != null) l.addAll(propres);
-        else if (!c.libre && c.equipes.size() == 2) for (Combat.Equipe e : c.equipes) {
+        if (propres != null) { l.addAll(propres); fin(l); return serrer(l); }
+        if (!c.libre && c.equipes.size() == 2) for (Combat.Equipe e : c.equipes) {
             l.add(e.couleur + (e.membres.size() == 1 ? e.noms() : e.nom));
             int coups = e.membres.stream().mapToInt(x -> x.coups).sum();
             Player p = e.membres.size() == 1 ? e.membres.get(0).joueur() : null;

@@ -141,7 +141,7 @@ final class Dirigeable extends Acte {
     private void canons(Bati r) {
         droite(r, BOUT, PLAT, 2);
         for (int n = 0; n < 8; n++) {
-            int v = 9 + n * 5, k = n * 17, sens = n % 3 == 2 ? -1 : 1;
+            int v = 9 + n * 5, k = n * 31, sens = n % 3 == 2 ? -1 : 1;
             p.piege("Un boulet", r, 58, 1, (i, t) -> {
                 int q = tour(t, k, 58);
                 if (q < 14) { if (q % 4 < 2) i.bloc(-sens * 8, 1, v, REDSTONE).boite(-2, 0, v, 2, 0, v + 1, argile(14)); if (q == 0) i.son(-sens * 8, 1, v, Sound.FUSE, .8f, 1.3f); return; }

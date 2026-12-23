@@ -64,4 +64,8 @@ class Jeu {
 
     // Le milieu du tableau de droite ; m : null pour un spectateur. null : le tableau commun.
     List<String> lignes(Combat.Combattant m) { return null; }
+
+    // Sous les pseudos, un nombre par joueur suivi de ce texte. null : rien.
+    String sousNom() { return null; }
+    int sousNom(Combat.Combattant m) { return 0; }
 }

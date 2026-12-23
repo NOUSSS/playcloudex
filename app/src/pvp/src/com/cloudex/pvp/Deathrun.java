@@ -16,11 +16,11 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Vector;
 
-// Deathrun, d'après celui de The Hive (étapes en portails, plume pour bondir, une minute aux autres quand le
-// premier arrive), mais sans personne pour déclencher les pièges : ils partent tout seuls, au même moment pour
+// Deathrun, d'après celui de The Hive (étapes en portails, plume pour bondir, du temps laissé aux autres
+// quand le premier arrive), mais sans personne pour déclencher les pièges : ils partent tout seuls, au même moment pour
 // tous. Tout le monde court ; un mort repart de sa dernière étape.
 final class Deathrun extends Jeu {
-    static final int APRES = 60;                    // secondes laissées aux autres après le premier
+    static final int APRES = 150;                   // secondes laissées aux autres après le premier
     static final int CEDE = 9, REVIENT = 70;        // tics : une dalle tient sous les pas, puis manque
     static final int BOND = 15 * 20;                // tics entre deux bonds
     static final double SOUFFLE = 2.6;              // rayon d'une mine
@@ -128,7 +128,7 @@ final class Deathrun extends Jeu {
         if (fin >= 0) {
             int reste = fin - t;
             if (reste <= 0 || c.combattants.values().stream().noneMatch(m -> m.present && m.vivant)) { c.finir(arrives.get(0)); return; }
-            if (reste % 20 == 0 && (reste <= 100 || reste == 200 || reste == 600)) for (Player j : c.presents()) { Texte.titre(j, "", "§e" + reste / 20 + " s", 0, 18, 4); Texte.son(j, Sound.NOTE_PLING, .7f, 1); }
+            if (reste % 20 == 0 && (reste <= 100 || reste == 200 || reste == 600 || reste == 1200)) for (Player j : c.presents()) { Texte.titre(j, "", "§e" + reste / 20 + " s", 0, 18, 4); Texte.son(j, Sound.NOTE_PLING, .7f, 1); }
         }
     }
 
@@ -234,7 +234,7 @@ final class Deathrun extends Jeu {
         boolean reste = c.combattants.values().stream().anyMatch(x -> x.present && x.vivant);
         if (premier) {
             fin = t + APRES * 20;
-            if (reste) c.annoncer(Texte.PREFIXE + "§7Plus que §f" + APRES + " s §7pour arriver.");
+            if (reste) c.annoncer(Texte.PREFIXE + "§7Plus que §f" + Texte.temps(APRES) + " §7pour arriver.");
         }
         c.fantome(j, false);
         Texte.titre(j, (premier ? "§6§l1er" : "§f§l" + arrives.size() + "e"), "§7en §f" + Parkour.temps(k.arrive), 0, 50, 10);
@@ -259,7 +259,7 @@ final class Deathrun extends Jeu {
     // Quelqu'un s'en va : les autres courent encore.
     @Override void parti(Combat.Combattant m) { if (arrives.isEmpty()) super.parti(m); }
 
-    // Personne n'est arrivé à temps : pas de gagnant. Sinon, les autres finissent leur minute.
+    // Personne n'est arrivé à temps : pas de gagnant. Sinon, les autres ont encore APRES secondes.
     @Override void tempsEcoule() { if (fin < 0) c.finir(null); }
 
     @Override void finir() { int n = 0; for (Combat.Combattant m : tries()) { n++; if (de(m).arrive < 0) m.equipe.rang = n; } }
@@ -284,17 +284,19 @@ final class Deathrun extends Jeu {
         return true;
     }
 
+    // Tout le monde, dans l'ordre de la course, avec l'étape où il en est.
     @Override
     List<String> lignes(Combat.Combattant m) {
         List<String> l = new ArrayList<>();
-        if (fin >= 0) l.add("§7Fin dans §f" + Math.max(0, (fin - t + 19) / 20) + " s");
+        if (fin >= 0) { int s = Math.max(0, (fin - t + 19) / 20); l.add("§7Fin dans §f" + s / 60 + ":" + (s % 60 < 10 ? "0" : "") + s % 60); }
         List<Combat.Combattant> tri = tries();
-        int moi = tri.indexOf(m), n = 0;
-        for (Combat.Combattant x : tri) {
-            if (n < 6 || x == m) l.add((x == m ? "§a" : "§f") + (n + 1) + " " + (x.present ? "" : "§8") + (x.nom.length() > 12 ? x.nom.substring(0, 12) : x.nom) + " §7" + (de(x).arrive >= 0 ? Parkour.temps(de(x).arrive).split(",")[0] : de(x).etape + 1 + "/" + p.etapes.size()));
-            n++;
-        }
-        if (moi >= 0) l.add("§7Morts §f" + m.morts);
+        int n = 0;
+        for (Combat.Combattant x : tri) l.add((x == m ? "§a" : "§f") + ++n + " " + (x.present ? "" : "§8") + (x.nom.length() > 12 ? x.nom.substring(0, 12) : x.nom) + " " + (de(x).arrive >= 0 ? "§6" + Parkour.temps(de(x).arrive).split(",")[0] : "§e" + (de(x).etape + 1) + "§7/" + p.etapes.size()));
+        if (m != null && tri.size() < 9) l.add("§7Morts §f" + m.morts);
         return l;
     }
+
+    // Et au-dessus de chaque coureur : « 12 /34 ».
+    @Override String sousNom() { return "§7/" + p.etapes.size(); }
+    @Override int sousNom(Combat.Combattant m) { return m == null ? 0 : de(m).etape + 1; }
 }
