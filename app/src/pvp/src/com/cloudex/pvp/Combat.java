@@ -351,7 +351,6 @@ final class Combat {
         int camp = b.getZ() < terrain.oz ? 0 : 1;
         Equipe e = equipes.get(camp);
         if (e == m.equipe) { Player j = m.joueur(); if (j != null) Texte.barre(j, "§cC'est ton lit"); return false; }
-        if (mode.but == Mode.But.LIT_POINT) { marquer(m, "§7a cassé le lit"); return true; }
         if (!e.lit) return false;
         e.lit = false;
         for (int dz = -1; dz <= 1; dz++) { Block x = b.getRelative(0, 0, dz); if (x.getType() == Material.BED_BLOCK && x != b) x.setTypeIdAndData(0, (byte) 0, false); }
