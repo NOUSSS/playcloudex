@@ -7,7 +7,7 @@ import org.bukkit.World;
 // Une carte : où l'on apparaît, où l'on meurt, où l'on marque, et comment la construire. Coordonnées
 // autour de (0, 0), équipe A (rouge) côté z négatif, équipe B (bleue) en miroir.
 final class Carte {
-    enum Type { ARENE, BUILD, BOXE, SUMO, PONT, LITS, SPLEEF, BATON, PERLES, RUEE, MLG, ETAGES }
+    enum Type { ARENE, BUILD, BOXE, SUMO, PONT, LITS, SPLEEF, BATON, PERLES, HIKA, MLG, ETAGES }
 
     record Zone(double x0, double y0, double z0, double x1, double y1, double z1) {
         boolean contient(double x, double y, double z) { return x >= x0 && x <= x1 && y >= y0 && y <= y1 && z >= z0 && z <= z1; }
@@ -44,6 +44,12 @@ final class Carte {
     }
 
     Zone but(int equipe) { return but == null ? null : equipe == 0 ? but : but.miroir(); }
+
+    // Hikabrain : debout sur le lit de ce camp, posé dans le pont (tête en litZ, pied devant). Un pied au bord suffit.
+    boolean surLit(int camp, double x, double y, double z) {
+        double z0 = camp == 0 ? -litZ : litZ - 1;
+        return y > Chantier.SOL + .5 && y < Chantier.SOL + .7 && x > -.3 && x < 1.3 && z > z0 - .3 && z < z0 + 2.3;
+    }
 
     // Apparition : camp 0 ou 1 (équipes), rang parmi « combien » coéquipiers.
     Location depart(World w, int ox, int oz, int camp, int rang, int combien) {

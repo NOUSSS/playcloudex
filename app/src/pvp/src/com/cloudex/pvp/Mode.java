@@ -13,7 +13,7 @@ import org.bukkit.potion.PotionEffectType;
 // Un mode de jeu : ses règles et son équipement.
 final class Mode {
     // Comment on gagne une manche (ou un point).
-    enum But { ELIMINATION, COUPS, PONT, LITS, LIT_POINT, VIES }
+    enum But { ELIMINATION, COUPS, PONT, LITS, LIT_POINT, LIT_SAUT, VIES }
 
     // Équipement pour une couleur d'équipe : 0-8 la barre, 9-35 le sac, 36-39 bottes, jambes, plastron, casque.
     interface Kit { ItemStack[] pour(DyeColor d); }
@@ -59,7 +59,7 @@ final class Mode {
         return !partie() || camps.size() <= equipes && camps.stream().allMatch(c -> c.size() <= parEquipe) && camps.stream().mapToInt(List::size).sum() <= max;
     }
 
-    boolean respawn() { return but == But.PONT || but == But.LITS || but == But.LIT_POINT || but == But.VIES; }
+    boolean respawn() { return but == But.PONT || but == But.LITS || but == But.LIT_POINT || but == But.LIT_SAUT || but == But.VIES; }
 
     static final List<Mode> TOUS = new ArrayList<>();
 
@@ -164,10 +164,13 @@ final class Mode {
             ItemStack[] k = litsBase(d); k[5] = o(Material.FIREBALL, 6); k[6] = o(Material.TNT, 4); k[7] = o(Material.LADDER, 8); k[8] = o(Material.ENDER_STONE, 16); return k;
         }));
         boules.construire = true; boules.figer = true; boules.recul = "pont"; boules.reapparition = 60; boules.voirSante = true; boules.cassables.addAll(lits.cassables); boules.chute = false;
-        Mode ruee = ajouter(new Mode("battlerush", "Battle Rush", Carte.Type.RUEE, But.PONT, o(Material.WOOL, 1, 14), "Laine à volonté, 3 points", d -> {
-            ItemStack[] k = vide(); cuir(k, d); k[39] = null; k[0] = inc(o(Material.STONE_SWORD)); k[1] = o(Material.WOOL, 64, donnee(d)); k[2] = inc(o(Material.SHEARS)); k[3] = o(Material.WOOL, 64, donnee(d)); return k;
+        // Le Hikabrain de Funcraft : barre, pommes et blocs vus dans des parties de 2017 ; les niveaux d'enchantement,
+        // jamais publiés, sont ceux d'un autre serveur français.
+        Mode hika = ajouter(new Mode("hikabrain", "Hikabrain", Carte.Type.HIKA, But.LIT_SAUT, o(Material.SANDSTONE, 1, 2), "Saute dans le lit adverse, 5 points", d -> {
+            ItemStack[] k = vide(); cuir(k, d); for (int i : new int[] { 36, 37, 39 }) e(k[i], PROT, 2); armureSolide(k);
+            k[0] = inc(e(o(Material.IRON_SWORD), TRANCHANT, 1)); k[1] = inc(e(o(Material.IRON_PICKAXE), EFFICACE, 1)); k[2] = o(Material.GOLDEN_APPLE, 64); for (int i = 3; i < 10; i++) k[i] = o(Material.SANDSTONE, 64, 2); return k;
         }));
-        ruee.points = 3; ruee.construire = true; ruee.figer = true; ruee.chute = false; ruee.recul = "pont"; ruee.remettre = true; ruee.reapparition = 20; ruee.voirSante = true; ruee.infini = true;
+        hika.points = 5; hika.construire = true; hika.figer = true; hika.chute = false; hika.recul = "pont"; hika.remettre = true; hika.voirSante = true; hika.cassables.add(Material.SANDSTONE);
         Mode mlg = ajouter(new Mode("mlgrush", "MLG Rush", Carte.Type.MLG, But.LIT_POINT, o(Material.STICK), "Traverse et casse le lit, 5 points", d -> {
             ItemStack[] k = vide(); k[0] = e(o(Material.STICK), RECUL, 1); k[1] = o(Material.SANDSTONE, 64); k[2] = inc(e(o(Material.DIAMOND_PICKAXE), EFFICACE, 1)); return k;
         }));
