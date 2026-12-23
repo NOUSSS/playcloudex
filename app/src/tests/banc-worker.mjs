@@ -572,7 +572,7 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
   poser("plugins/PVP/joueurs/" + u(3) + ".json", fiche("Mae", { victoires: 1, defaites: 0, tues: 1, morts: 0, serie: 1, meilleureSerie: 1, elo: 1000, classes: 0 }));
   poser("plugins/PVP/combats/2026-11.jsonl", combat("2026-11-30T20:00:00Z", { equipes: [equipe(false, 1, j(2, "Kenzo", { eloAvant: 1000, elo: 984 })), equipe(true, 3, j(1, "AncienNomDeTom", { eloAvant: 1000, elo: 1016 }))] }) + "\n");
   poser("plugins/PVP/combats/2026-12.jsonl", [
-    combat("2026-12-01T20:00:00Z", { genre: "chacun", points: 1, equipes: [equipe(false, 0, j(1, "Tom")), equipe(true, 1, j(3, "Mae")), equipe(false, 0, j(2, "Kenzo"))] }),
+    combat("2026-12-01T20:00:00Z", { genre: "chacun", points: 1, equipes: [{ ...equipe(false, 0, j(1, "Tom")), rang: 3 }, equipe(true, 1, j(3, "Mae")), { ...equipe(false, 0, j(2, "Kenzo", { tenu: 41 })), rang: 2 }, equipe(false, 0)] }),
     combat("2026-12-01T21:00:00Z", { genre: "libre", equipes: undefined, joueur: j(1, "Tom") }),
     combat("2026-12-01T22:00:00Z", { issue: "arret", equipes: [equipe(false, 0, j(1, "Tom")), equipe(false, 0, j(2, "Kenzo"))] }),
     '{"id":"coupée'].join("\n"));
@@ -583,7 +583,7 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
   const [chacun, duel] = p.pvp.combats, tom = p.joueurs.find((x) => x.nom === "Tom");
   verifie("PvP : combats du plus récent au plus ancien, sans passage libre, combat coupé ni ligne abîmée", p.pvp.total === 2 && p.pvp.parMode.sumo === 2 && p.pvp.combats.length === 2, p.pvp);
   verifie("PvP : duel classé, score, gain et nom d'aujourd'hui", duel.g === 1 && duel.s.join() === "1,3" && duel.elo === 16 && duel.e[1][0].n === "Tom", duel);
-  verifie("PvP : chacun pour soi, le gagnant contre les autres", chacun.chacun && chacun.g === 0 && chacun.e[0][0].n === "Mae" && chacun.e[1].length === 2 && !chacun.s, chacun);
+  verifie("PvP : chacun pour soi, le gagnant contre les autres par rang, équipe vide oubliée", chacun.chacun && chacun.g === 0 && chacun.e[0][0].n === "Mae" && chacun.e[1].map((x) => x.n + (x.tenu || "")).join() === "Kenzo41,Tom" && !chacun.s, chacun);
   verifie("PvP : bilans et face à face", tom.modes.sumo.v === 2 && tom.modes.sumo.elo === 1016 && tom.combo === 1 && tom.faces[u(2)].join() === "1,0", tom);
   verifie("PvP : ELO global, et rien pour une fiche d'avant", tom.elo === 1029 && tom.classes === 3 && p.joueurs.find((x) => x.nom === "Kenzo").classes === 0, p.joueurs);
   verifie("PvP : ni inventaire ni réglage d'un joueur", !/IRON_SWORD|secret/.test(JSON.stringify(p)));
