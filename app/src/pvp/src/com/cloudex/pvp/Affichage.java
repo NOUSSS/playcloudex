@@ -109,9 +109,20 @@ final class Affichage {
         Attente.Place p = pvp.attente.de(j);
         if (p != null) {
             l.add("");
-            l.add("§bRecherche §7" + Texte.temps((System.currentTimeMillis() - p.depuis) / 1000));
+            boolean salle = p.taille == 0;
+            l.add((salle ? "§bSalle d'attente §7" : "§bRecherche §7") + Texte.temps((System.currentTimeMillis() - p.depuis) / 1000));
             l.add(" §f" + (p.modes == null ? "Tous les modes" : p.modes.size() == 1 ? p.modes.get(0).nom : p.modes.size() + " modes") + (p.taille > 0 ? " §7" + p.taille + "v" + p.taille : ""));
-            if (p.taille == 0) { Mode m = p.modes.get(0); Integer t = pvp.attente.comptes.get(m); int n = pvp.attente.joueurs(m); l.add(" §7" + (t == null ? n + " sur " + m.min + " joueurs" : "Départ dans §f" + (t + 19) / 20 + " s")); }
+            if (salle) {
+                // En vert ceux qui sont prêts, les autres d'abord : ce sont eux qu'on attend.
+                List<Player> tous = new ArrayList<>(Attente.joueurs(pvp.attente.salle(p.modes.get(0))));
+                tous.sort(java.util.Comparator.comparing(pvp.attente::pret));
+                l.add(" §7Prêts §f" + tous.stream().filter(pvp.attente::pret).count() + "§7/" + tous.size());
+                int max = tous.size() > 6 ? 5 : 6;    // 15 lignes au plus en 1.8
+                for (Player x : tous.subList(0, Math.min(max, tous.size()))) l.add((pvp.attente.pret(x) ? " §a" : " §7") + x.getName());
+                if (tous.size() > max) l.add(" §7+" + (tous.size() - max));
+                fin(l);
+                return l;
+            }
         }
         Rejouer.Offre o = pvp.rejouer.de(j);
         if (o != null && !o.mode.partie() && !o.prets.isEmpty()) {

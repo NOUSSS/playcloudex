@@ -51,6 +51,15 @@ final class Accueil {
             return;
         }
         Groupes.Groupe g = pvp.groupes.de(j);
+        if (attente && pvp.attente.de(j).taille == 0) {
+            objetPret(j, a, 0);
+            if (g == null || pvp.groupes.chef(j)) objet(j, a, 5, Material.NETHER_STAR, 0, "§e§lJouer à plusieurs", x -> pvp.menus.parties(x));
+            objet(j, a, 7, Material.BOOK, 0, "§e§lDisposer mes kits", x -> pvp.menus.kits(x));
+            objet(j, a, 8, Material.INK_SACK, 1, "§c§lQuitter la salle", x -> pvp.attente.quitter(x, true));
+            actions.put(j.getUniqueId(), a);
+            j.updateInventory();
+            return;
+        }
         if (g == null) {
             objet(j, a, 0, Material.DIAMOND_SWORD, 0, "§b§lCombat 1v1", x -> pvp.menus.file(x, 1));
             objet(j, a, 1, Material.IRON_SWORD, 0, "§b§lCombat 2v2", x -> pvp.menus.file(x, 2));
@@ -75,6 +84,20 @@ final class Accueil {
         else { j.getInventory().setItem(8, Texte.nomme(Menus.tete(j), "§f§lProfil")); a.put(8, x -> pvp.menus.profil(x, pvp.fiche(x), x.getName())); }
         actions.put(j.getUniqueId(), a);
         j.updateInventory();
+    }
+
+    // Gris tant qu'on n'est pas prêt, vert ensuite ; un second clic annule.
+    void objetPret(Player j, Map<Integer, Consumer<Player>> a, int s) {
+        boolean pret = pvp.attente.pret(j);
+        objet(j, a, s, Material.INK_SACK, pret ? 10 : 8, pret ? "§a§lPrêt §7· clic pour annuler" : "§e§lMettre prêt", pvp.attente::basculerPret);
+        if (pret) j.getInventory().setItem(s, Texte.brillant(j.getInventory().getItem(s)));
+    }
+
+    // On entre dans une salle d'attente : « Prêt » en main. Un clic déjà parti vers l'objet d'avant ne le met pas.
+    void salle(Player j) {
+        clics.put(j.getUniqueId(), System.currentTimeMillis() + 300);
+        barre(j);
+        if (pvp.parkour.de(j) == null) j.getInventory().setHeldItemSlot(0);
     }
 
     static void objet(Player j, Map<Integer, Consumer<Player>> a, int s, Material m, int data, String nom, Consumer<Player> f) {
