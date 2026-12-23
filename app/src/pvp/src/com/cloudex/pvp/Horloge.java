@@ -367,7 +367,7 @@ final class Horloge {
         // 10. L'escalier d'or jusqu'à la pointe.
         Bati f = E10.sur(c);
         for (int u = -4; u <= 4; u++) for (int v = -1; v <= 28; v++) { int h = faite(v); f.boite(u, Math.max(-1, h - 3), v, u, h, v, Math.abs(u) == 4 ? OR : Math.abs(u) == 3 ? QUARTZ : VERT2); if (v > 1 && v < 28 && Math.abs(u) < 3) f.marche(u, h, v, Material.QUARTZ_STAIRS, Bati.FOND, false); if (Math.abs(u) >= 3 && v > 1) f.bloc(u, h + 1, v, Math.abs(u) == 4 && v % 5 == 0 ? LUEUR : Math.abs(u) == 4 ? OR : VIDE);  if (Math.abs(u) == 4 && v > (u > 0 ? 1 : -2) && v < 27) f.bloc(u, h + 1, v, v % 5 == 0 ? LUEUR : OR).boite(u, h + 2, v, u, h + 4, v, verre(13)); }
-        for (int u = -4; u <= 4; u++) for (int v = 26; v <= 32; v++) f.bloc(u, 26, v, Math.abs(u) == 4 || v == 32 ? OR : QUARTZ).bloc(u, 25, v, VERT);
+        for (int u = -4; u <= 4; u++) for (int v = Math.abs(u) == 4 ? 26 : 27; v <= 32; v++) f.bloc(u, 26, v, Math.abs(u) == 4 || v == 32 ? OR : QUARTZ).bloc(u, 25, v, VERT);
         for (int s : new int[] { -4, 4 }) for (int v : new int[] { 26, 32 }) f.boite(s, 27, v, s, 33, v, COLONNE);
         for (int s : new int[] { -2, 2 }) f.boite(s, 27, 28, s, 30, 28, OR);
         f.boite(-2, 31, 28, 2, 31, 28, OR);
