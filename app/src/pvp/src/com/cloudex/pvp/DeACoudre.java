@@ -65,6 +65,7 @@ final class DeACoudre extends Jeu {
 
     @Override void commencer() {
         amenager();
+        for (Combat.Combattant m : ordre) m.vies = c.mode.vies;   // un défi peut avoir plusieurs manches
         Collections.shuffle(ordre, c.pvp.hasard);
         tour = -1; sauteur = null; etape = Etape.PAUSE; reste = PAUSE;
     }
@@ -189,6 +190,7 @@ final class DeACoudre extends Jeu {
     private void departager() {
         Combat.Combattant premier = null; boolean egaux = false;
         for (Combat.Combattant m : ordre) if (m.present && m.vivant) { if (premier == null || m.vies > premier.vies) { premier = m; egaux = false; } else if (m.vies == premier.vies) egaux = true; }
+        for (Combat.Combattant m : ordre) if (m.present && m.vivant) m.equipe.rang = 1 + (int) ordre.stream().filter(x -> x.present && x.vivant && x.vies > m.vies).count();
         c.finir(egaux || premier == null ? null : premier.equipe);
     }
 
@@ -203,8 +205,9 @@ final class DeACoudre extends Jeu {
         List<String> l = new ArrayList<>();
         for (Combat.Combattant m : ordre) {
             boolean vit = m.present && m.vivant;
-            l.add((m == sauteur ? "§f» " : "") + (vit ? m.equipe.couleur + m.nom + " §c" + (m.vies <= 4 ? "❤".repeat(m.vies) : "❤ " + m.vies) : "§8§m" + m.nom));
+            l.add((m == sauteur ? "§f» " : "") + (vit ? m.equipe.couleur + m.nom + " §c" + (m.vies <= 4 ? "❤".repeat(Math.max(0, m.vies)) : "❤ " + m.vies) : "§8§m" + m.nom));
         }
-        return l;
+        // Quinze lignes au plus en 1.8, et l'en-tête d'un spectateur en prend plus.
+        return moi == null && l.size() > 8 ? l.subList(0, 8) : l;
     }
 }
