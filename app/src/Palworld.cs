@@ -686,11 +686,9 @@ namespace SurvieGifi
 
         static void Ressource(string nom)
         {
-            using (var flux = typeof(ConversionCoop).Assembly.GetManifestResourceStream(nom))
-            {
-                if (flux == null) throw new Exception(nom + " manque dans l'appli");
-                using (var f = File.Create(Path.Combine(Prete, nom))) flux.CopyTo(f);
-            }
+            var octets = Ressources.Lire(nom);
+            if (octets == null) throw new Exception(nom + " manque dans l'appli");
+            File.WriteAllBytes(Path.Combine(Prete, nom), octets);
         }
 
         // Messages de la vue : un morceau de fichier, la fin, ou une erreur.

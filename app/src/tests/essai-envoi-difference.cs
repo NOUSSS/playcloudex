@@ -5,6 +5,8 @@
 // presque entière, une petite région, une version d'avant absente, un fichier refait faux (refusé
 // par le Worker) ou un Worker d'avant cette route : le fichier part en entier. Dans tous les cas,
 // chaque objet du cloud redonne exactement le fichier de ce PC.
+// Et revenir à une sauvegarde de ce PC dont une région n'est gardée que par différence (Regions.cs) envoie
+// la bonne région, ou la même rangée autrement si Windows a changé sa compression.
 // Usage (verifier.sh) : mono essai-envoi-difference.exe <Cloudex.exe> <port du Worker local> <dossier de travail>
 using System;
 using System.Collections;
@@ -202,6 +204,71 @@ static class EssaiEnvoiDifference
         envoyer("Worker d'avant, envoi suivant");
         apres = compte();
         Cas("Worker d'avant : régions entières, une seule tentative de différence", ecart(avant, apres, "entiers") == 2 && ecart(avant, apres, "morceaux") == 0);
+
+        // 6. Retour à une sauvegarde de ce PC, que le cloud n'a pas : sa région y est gardée par différence.
+        Local("POST", "/essai/mode?m=");
+        var tout = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+        var locales = T("SauvegardesLocales"); var regions = T("Regions");
+        string dossier = Path.Combine(travail, "retour"), objets = Path.Combine(dossier, "objets");
+        Func<int, byte[]> region = graine =>
+        {
+            var bruts = Enumerable.Range(0, 20).Select(i => Hasard(3000, i).Concat(Encoding.ASCII.GetBytes("tours:" + graine)).Concat(new byte[5000]).ToArray()).ToList();
+            var r = new List<byte>(new byte[8192]);
+            for (int i = 0; i < bruts.Count; i++)
+            {
+                var c = (byte[])regions.GetMethod("Compresser", tout).Invoke(null, new object[] { bruts[i] });
+                int n = (c.Length + 4095) / 4096, ou = r.Count / 4096;
+                r[4 * i + 1] = (byte)(ou >> 8); r[4 * i + 2] = (byte)ou; r[4 * i + 3] = (byte)n;
+                r.AddRange(c); r.AddRange(new byte[n * 4096 - c.Length]);
+            }
+            return r.ToArray();
+        };
+        var niveau = regions.GetField("niveau", tout);
+        foreach (bool autrement in new[] { false, true })
+        {
+            if (autrement && !windows) break;   // Mono compresse toujours au même niveau
+            var versions = new[] { region(autrement ? 11 : 1), region(autrement ? 12 : 2) };
+            foreach (var v in versions)
+            {
+                File.WriteAllBytes(chemin(grande), v);
+                var f = (IDictionary)Activator.CreateInstance(typeDico, StringComparer.OrdinalIgnoreCase);
+                f[grande] = Activator.CreateInstance(fichier);
+                locales.GetMethod("Creer", tout).Invoke(null, new object[] { dossier, "auto", racine, f, 0L, "Essai", null });
+                System.Threading.Thread.Sleep(1100);
+            }
+            locales.GetMethod("Reduire", tout).Invoke(null, new object[] { dossier, System.Threading.CancellationToken.None });
+            string h = Sha(versions[0]);
+            bool parDifference = !File.Exists(Path.Combine(objets, h + ".gz"));
+            var retour = Activator.CreateInstance(T("Envoi")); var manifeste = synchroType.GetField("Local").GetValue(synchro);
+            var fichiers = (IDictionary)Activator.CreateInstance(typeDico, manifeste.GetType().GetField("Fichiers").GetValue(manifeste), StringComparer.OrdinalIgnoreCase);
+            var x = Activator.CreateInstance(fichier); fichier.GetField("H").SetValue(x, h); fichier.GetField("T").SetValue(x, (long)versions[0].Length);
+            fichiers[grande] = x;
+            retour.GetType().GetField("Fichiers").SetValue(retour, fichiers);
+            ((List<string>)retour.GetType().GetField("Objets").GetValue(retour)).Add(h);
+            retour.GetType().GetField("Dossier").SetValue(retour, objets);
+            var avantEnvoi = retour.GetType().GetField("AvantEnvoi");
+            var entiers2 = locales.GetMethod("RendreEntiers", tout);
+            // absents => SauvegardesLocales.RendreEntiers(dossier, absents), comme RevenirEtapes.
+            avantEnvoi.SetValue(retour, Delegate.CreateDelegate(avantEnvoi.FieldType, dossier, entiers2));
+            if (autrement) niveau.SetValue(null, CompressionLevel.Fastest);
+            object m = null;
+            try { m = synchroType.GetMethod("Publier").Invoke(synchro, new object[] { retour, jeton, generation, "Essai", false }); }
+            catch (TargetInvocationException ex) { Console.WriteLine(ex.InnerException); }
+            finally { niveau.SetValue(null, CompressionLevel.Optimal); }
+            byte[] recu = null; string hm = null;
+            if (m != null)
+            {
+                generation = (long)m.GetType().GetField("Generation").GetValue(m);
+                hm = (string)fichier.GetField("H").GetValue(((IDictionary)m.GetType().GetField("Fichiers").GetValue(m))[grande]);
+                using (var rep = WebRequest.Create(url + "/objet/" + hm).GetResponse())
+                using (var gz = new GZipStream(rep.GetResponseStream(), CompressionMode.Decompress))
+                using (var mem = new MemoryStream()) { gz.CopyTo(mem); recu = mem.ToArray(); }
+            }
+            Func<byte[], int, byte[]> brut = (r, i) => (byte[])regions.GetMethod("Decompresser", tout).Invoke(null, new object[] { r, ((Array)regions.GetMethod("Places", tout).Invoke(null, new object[] { r })).GetValue(i) });
+            if (!autrement) Cas("retour à une sauvegarde par différence : le cloud reçoit la région exacte", parDifference && hm == h && recu.SequenceEqual(versions[0]));
+            else Cas("retour, Windows compresse autrement : même monde, sous une autre empreinte", parDifference && recu != null && hm != h && Sha(recu) == hm
+                && Enumerable.Range(0, 20).All(i => brut(recu, i).Length > 0 && brut(recu, i).SequenceEqual(brut(versions[0], i))));
+        }
 
         Console.WriteLine();
         Console.WriteLine(ok + " réussis, " + ko + " en échec");

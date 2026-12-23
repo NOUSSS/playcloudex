@@ -23,9 +23,9 @@ code qui le porte ; l'usage par l'admin dans `LISEZ-MOI-admin.txt`.
 - Une région `.mca` est hachée et envoyée complétée de zéros à un multiple de 4 Ko, comme Paper à
   l'arrêt (`Nuage.Completer`) ; sinon toutes les régions touchées repartent en entier. Pareil dans
   les sauvegardes de ce PC.
-- Une région que le cloud a déjà part par différence (secteurs changés, le Worker refait le fichier
-  et vérifie son sha256) ; au moindre refus, entière. Le cloud ne garde que des fichiers entiers :
-  pas de différence au téléchargement ni dans les sauvegardes (choix du 14/12/2026, gain trop faible).
+- Une région que le cloud a déjà part par différence (secteurs changés, sha256 vérifié par le Worker) ;
+  au moindre refus, entière. Pas au téléchargement (choix du 14/12/2026, gain trop faible). Les sauvegardes
+  de ce PC en gardent (`Regions.cs`) : ne plus republier une appli d'avant, elle effacerait les `.dif`.
 - Les `*.lock` (verrous du serveur qui tourne) ne voyagent pas.
 - Passer la main : l'hébergeur envoie sans arrêter pendant que le repreneur précharge ; l'arrêt ne
   vient qu'ensuite. Ne pas remettre l'arrêt avant l'envoi.

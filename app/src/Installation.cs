@@ -707,11 +707,9 @@ namespace SurvieGifi
 
         static byte[] Ressource(string nom)
         {
-            using (var flux = Assembly.GetExecutingAssembly().GetManifestResourceStream(nom))
-            {
-                if (flux == null) throw new Exception("il manque « " + nom + " » dans cette version de Cloudex");
-                using (var m = new MemoryStream()) { flux.CopyTo(m); return m.ToArray(); }
-            }
+            var octets = Ressources.Lire(nom);
+            if (octets == null) throw new Exception("il manque « " + nom + " » dans cette version de Cloudex");
+            return octets;
         }
 
         [DllImport("dnsapi.dll")]

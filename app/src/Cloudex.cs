@@ -136,6 +136,25 @@ namespace SurvieGifi
                 return;
             }
 
+            // --sortir-sauvegarde=<serveur>:<sorte>-<date>:<dossier> : une sauvegarde de ce PC, en fichiers.
+            string sortir = args.FirstOrDefault(a => a.StartsWith("--sortir-sauvegarde="));
+            if (sortir != null)
+            {
+                var quoi = sortir.Substring("--sortir-sauvegarde=".Length).Split(new[] { ':' }, 3);
+                try
+                {
+                    if (quoi.Length < 3) throw new Exception("il faut <serveur>:<sorte>-<date>:<dossier>");
+                    int n = SauvegardesLocales.Sortir(Path.Combine(Chemins.Sauvegardes, quoi[0]), quoi[1], Path.GetFullPath(quoi[2]));
+                    JournalFichier("[Appli] Sauvegarde " + quoi[1] + " sortie : " + n + " fichiers dans " + quoi[2] + ".");
+                }
+                catch (Exception ex)
+                {
+                    JournalFichier("[Appli] Sauvegarde pas sortie : " + ex.Message);
+                    Environment.ExitCode = 1;
+                }
+                return;
+            }
+
             // Un mutex par dossier : deux copies de l'appli dans deux dossiers sont deux « PC » différents.
             string nomMutex = "SurvieGIFI-" + Nuage.Hex(SHA256.Create().ComputeHash(Encoding.UTF8.GetBytes(Chemins.Racine.ToLowerInvariant()))).Substring(0, 16)
                 + (options.Apercu ? "-apercu" : "");
@@ -1041,6 +1060,8 @@ namespace SurvieGifi
         readonly List<string> dureesLancement = new List<string>();
         readonly System.Diagnostics.Stopwatch chronoLancement = new System.Diagnostics.Stopwatch();
         bool cacheJavaEnCours;                  // cache du démarrage rapide de Paper en fabrication
+        CancellationTokenSource annulCacheJava;
+        string cacheJavaVu;                     // serveur, Paper et réglages pour lesquels il n'y a rien à fabriquer
         DateTime prochainCacheJava = DateTime.Now.AddMinutes(1);
         Dictionary<string, object> distant;     // dernière réponse du Worker : qui héberge, passage de main…
         string erreurNuage;                     // le cloud ne répond pas
@@ -1135,8 +1156,7 @@ namespace SurvieGifi
         DateTime prochainPalworld, palworldDepuis;
         bool palworldEnCours;
         MesurePalworld mesurePalworld;         // tenue du serveur pendant cet hébergement (null : pas encore prêt)
-        DemarrageRapide.Lancement demarrageRapide;   // Paper : lancé avec le cache de Java, ou en l'enregistrant
-        string jvmLance;                       // réglages de Java de ce lancement (les mêmes pour fabriquer le cache)
+        DemarrageRapide.Lancement demarrageRapide;   // Paper : lancé sans paperclip, avec le cache de Java s'il est là
         string DossierAot { get { return Path.Combine(Path.GetDirectoryName(Ici.Manifeste), "aot"); } }
         DateTime prochaineMesurePalworld;
         // Pré-génération du monde (PreGeneration) : null tant que pas lue pour ce lancement, puis
@@ -1160,8 +1180,8 @@ namespace SurvieGifi
             // dessiné case par case pour la barre de titre, au lieu de réduire le 32 px de l'exe.
             try
             {
-                using (var flux = typeof(FenetrePrincipale).Assembly.GetManifestResourceStream("icone.ico"))
-                    Icon = flux != null ? new Icon(flux) : Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+                byte[] icone = Ressources.Lire("icone.ico");
+                Icon = icone != null ? new Icon(new MemoryStream(icone)) : Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             }
             catch { }
             BackColor = Fond;
@@ -1173,12 +1193,8 @@ namespace SurvieGifi
             Controls.Add(vue);
             Program.ArretUrgence = ArretUrgence;
             // Fenêtre réduite : la page n'est plus dessinée (animations, relecture du site toutes les
-            // 15 s arrêtées) ; le C# continue d'héberger et de lui écrire. Elle se remet à jour en revenant.
-            Resize += (o, e) =>
-            {
-                bool reduite = WindowState == FormWindowState.Minimized;
-                if (vue.Visible == reduite) vue.Visible = !reduite;
-            };
+            // 15 s arrêtées), puis endormie (Allegement.cs) ; le C# continue d'héberger. Elle se remet à jour en revenant.
+            Resize += (o, e) => SuivreFenetre();
 
             minuteurConsole = new System.Windows.Forms.Timer { Interval = 120 };
             minuteurConsole.Tick += (o, e) => EnvoyerConsole();
@@ -1227,8 +1243,7 @@ namespace SurvieGifi
         {
             try
             {
-                var environnement = await CoreWebView2Environment.CreateAsync(null, Chemins.DonneesWebView, null);
-                await vue.EnsureCoreWebView2Async(environnement);
+                await PreparerVue();
                 var coeur = vue.CoreWebView2;
                 coeur.Settings.AreDefaultContextMenusEnabled = false;
                 coeur.Settings.AreDevToolsEnabled = false;
@@ -1258,6 +1273,40 @@ namespace SurvieGifi
                 Program.JournalFichier("[Appli] WebView2 n'a pas pu s'ouvrir : " + ex);
                 MessageBox.Show(this, "Impossible d'afficher l'interface (WebView2) :\n" + ex.Message,
                     Chemins.NomAppli, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        // Cache des pages borné et composants d'Edge pas téléchargés (dictionnaires, listes de filtrage…) :
+        // le dossier de la vue pesait 124 Mo. Juste après une mise à jour, l'ancienne appli finit de fermer
+        // la sienne, qui a d'autres options : WebView2 refuse d'ici là, on réessaie quelques secondes, puis
+        // sans options pour s'ouvrir quand même à côté d'elle.
+        const string OptionsVue = "--disk-cache-size=20971520 --disable-component-update";
+        async Task PreparerVue()
+        {
+            // Restes d'avant ces options, que la vue ne relit plus. Tenus par une appli qui finit de se
+            // fermer : au prochain lancement.
+            foreach (var reste in new[] { "component_crx_cache", "Subresource Filter" })
+                try { Directory.Delete(Path.Combine(Chemins.DonneesWebView, "EBWebView", reste), true); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            for (int essai = 1; ; essai++)
+            {
+                try
+                {
+                    var environnement = await CoreWebView2Environment.CreateAsync(null, Chemins.DonneesWebView, essai <= 15 ? new CoreWebView2EnvironmentOptions(OptionsVue) : null);
+                    await vue.EnsureCoreWebView2Async(environnement);
+                    return;
+                }
+                catch (COMException ex)
+                {
+                    if (ex.ErrorCode != unchecked((int)0x8007139F) || essai >= 18) throw;   // ERROR_INVALID_STATE
+                }
+                await Task.Delay(300);
+                var refusee = vue;
+                vue = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Fond, Visible = refusee.Visible };
+                Controls.Add(vue);
+                Controls.Remove(refusee);
+                refusee.Dispose();
             }
         }
 
@@ -1321,6 +1370,7 @@ namespace SurvieGifi
                 case "pret":
                     bool premiere = !initialise;
                     initialise = pageprete = true;
+                    vueEndormie = false;
                     EnvoyerEtat();
                     Poster(new Dictionary<string, object> { { "type", "console" }, { "lignes", historique.ToArray() } });
                     aEnvoyer.Clear();
@@ -1586,7 +1636,7 @@ namespace SurvieGifi
 
         void Poster(Dictionary<string, object> message)
         {
-            if (!pageprete || vue.CoreWebView2 == null) return;
+            if (!pageprete || vue.CoreWebView2 == null || (vueEndormie && Json.Texte(message, "type") == "etat")) return;
             try { vue.CoreWebView2.PostWebMessageAsJson(Json.Serialiseur.Serialize(message)); }
             catch { }
         }
@@ -2975,7 +3025,7 @@ namespace SurvieGifi
 
         void EnvoyerConsole()
         {
-            if (aEnvoyer.Count == 0 || !pageprete) return;
+            if (aEnvoyer.Count == 0 || !pageprete || vueEndormie) return;
             Poster(new Dictionary<string, object> { { "type", "console" }, { "lignes", aEnvoyer.ToArray() } });
             aEnvoyer.Clear();
         }
@@ -2991,6 +3041,7 @@ namespace SurvieGifi
             historique.Add(ligne);
             if (historique.Count > MaxHistorique) historique.RemoveRange(0, historique.Count - MaxHistorique);
             aEnvoyer.Add(ligne);
+            if (aEnvoyer.Count > MaxHistorique) aEnvoyer.RemoveRange(0, aEnvoyer.Count - MaxHistorique);
             if (!apercu && (ligne.StartsWith("[Appli]") || ligne.StartsWith("> ")))
                 Program.JournalFichier(ligne);
         }
@@ -3066,6 +3117,12 @@ namespace SurvieGifi
         {
             // ES_CONTINUOUS (+ ES_SYSTEM_REQUIRED) : le PC ne se met pas en veille tant que le serveur tourne
             SetThreadExecutionState(oui ? 0x80000001u : 0x80000000u);
+        }
+
+        static int MemoireLibreGo()
+        {
+            var m = new EtatMemoire { Taille = (uint)Marshal.SizeOf(typeof(EtatMemoire)) };
+            return GlobalMemoryStatusEx(ref m) ? (int)(m.DispoPhys / (1024UL * 1024 * 1024)) : 0;
         }
 
         // Mémoire donnée à Java selon le PC : un quart de la RAM, entre 2 et 6 Go
@@ -3272,6 +3329,7 @@ namespace SurvieGifi
         {
             if (apercu || !Connexion.Prete) return;
             var t = DateTime.Now;
+            CederAuJeu(t);
             if (migration && t >= prochaineMigration) MigrerConnexion();
             if (MesServeurs.Liste.Count > (actuel == null ? 0 : 1) && t >= prochainsAutres) SonderAutres();
             if (t >= prochainSignalAcces) SignalerConnexion();
@@ -3320,6 +3378,7 @@ namespace SurvieGifi
                 AttirerAttention();
             }
             RecevoirDAvance(t);
+            AllegerEnAttente(t);
             if (t >= prochainCacheJava)
             {
                 prochainCacheJava = t.AddMinutes(1);
@@ -3666,6 +3725,7 @@ namespace SurvieGifi
                 prochaineMaj = DateTime.Now;
                 return;
             }
+            ArreterCacheJava();
             // La box d'abord, avant de réserver le serveur et de récupérer le monde.
             if (BoxAVerifier()) { VerifierBox(() => { malgreCoupure = malgre; Demarrer(); }); return; }
             relais = false;
@@ -3732,8 +3792,8 @@ namespace SurvieGifi
         }
 
         // Personne n'héberge et le monde a avancé chez un autre : ce PC, s'il l'a déjà hébergé, reçoit
-        // d'avance ce qui lui manque (des centaines de Mo après une soirée), sans toucher à son monde. Le
-        // prochain « Héberger » n'a plus qu'à le mettre en place.
+        // d'avance ce qui lui manque (des centaines de Mo après une soirée) et le met en place : le
+        // prochain « Héberger » n'a plus rien à attendre.
         void RecevoirDAvance(DateTime t)
         {
             if (EstSotf || etat != Etat.Arrete || jeton != null || relais || majEnCours || creationEnCours || envoiRate
@@ -3748,7 +3808,11 @@ namespace SurvieGifi
             {
                 try
                 {
-                    long recus = sync.RecevoirDAvance(generation, annulation.Token);
+                    Manifeste m;
+                    long recus = sync.RecevoirDAvance(generation, annulation.Token, out m);
+                    if (verrouEnvoi.Wait(0))
+                        try { sync.MettreEnPlaceDAvance(m, annulation.Token); }
+                        finally { verrouEnvoi.Release(); }
                     if (recus > 0) JournalUi("[Appli] Monde reçu d'avance (génération " + generation + ", " + (recus >> 20) + " Mo) : prêt pour le prochain hébergement.");
                 }
                 catch (Exception ex)
@@ -3764,6 +3828,7 @@ namespace SurvieGifi
         // Ce qui est déjà reçu y reste et resservira.
         async Task ArreterAvance()
         {
+            await ArreterAllegement();
             if (annulAvance != null) annulAvance.Cancel();
             avanceGeneration = -1;
             if (avance != null) await avance;
@@ -4153,6 +4218,7 @@ namespace SurvieGifi
 
         async Task<string> RevenirEtapes(string id)
         {
+            await ArreterAllegement();   // elle range les sauvegardes relues ici
             long generation = await Reserver();
             if (generation < 0) return "le serveur n'a pas pu être réservé";
             prochainSignal = DateTime.Now;   // les autres PC voient tout de suite que ce n'est pas un démarrage
@@ -4197,7 +4263,10 @@ namespace SurvieGifi
                     if (Manifeste.Identiques(fichiers, base_.Fichiers)) throw new Exception("le monde est déjà celui de cette sauvegarde");
                     var r = new Envoi { Fichiers = fichiers, Dossier = objets };
                     if (objets != null)
-                        r.Objets.AddRange(fichiers.Values.Select(f => f.H).Distinct().Where(h => File.Exists(Path.Combine(objets, h + ".gz"))));
+                    {
+                        r.Objets.AddRange(fichiers.Values.Select(f => f.H).Distinct().Where(h => SauvegardesLocales.Range(sauvegardes, h)));
+                        r.AvantEnvoi = absents => SauvegardesLocales.RendreEntiers(sauvegardes, absents);
+                    }
                     return r;
                 });
                 if (!perdu && jeton != null)
@@ -4609,7 +4678,7 @@ namespace SurvieGifi
         static string ReglagesJvm()
         {
             int go = MemoireJavaGo();
-            return "-Xms" + Math.Max(1, go - 2) + "G -Xmx" + go + "G " + Performances.ArgumentsJava;
+            return "-Xms512M -Xmx" + go + "G " + Performances.ArgumentsJava;
         }
 
         void LancerServeur()
@@ -4664,7 +4733,6 @@ namespace SurvieGifi
             try { demarrageRapide = DemarrageRapide.Preparer(Ici.Dossier, DossierAot, Chemins.Java, jvm); }
             catch (Exception ex) { Journal("[Appli] Démarrage rapide pas préparé : " + ex.Message); }
             if (demarrageRapide != null && demarrageRapide.Note != null) Journal("[Appli] Lancement de Paper : " + demarrageRapide.Note + ".");
-            jvmLance = jvm;
             directEtat = "";
             directRaison = null;
             directPrevu = gardeDirect = false;
@@ -6163,6 +6231,7 @@ namespace SurvieGifi
             catch { }
             serveur = null;
             entreeServeur = null;
+            NoterBoxOuverte();
             FermerDirect();
             directEtat = "";
             directPrevu = false;
@@ -6177,10 +6246,8 @@ namespace SurvieGifi
             // Paper lancé sans paperclip (démarrage rapide) et arrêté avant d'être prêt : après deux
             // fois, retour au lancement habituel pour cette version de Paper.
             if (!prevu && !aEteEnLigne && demarrageRapide != null)
-            {
                 DemarrageRapide.NoterEchec(demarrageRapide, "arrêté avant d'être prêt (code " + code + ")");
-                demarrageRapide = null;
-            }
+            demarrageRapide = null;   // sinon l'échec d'un serveur Palworld lancé ensuite serait noté contre ce Paper
 
             string fin = !prevu ? "Le serveur s'est arrêté tout seul : regarde la console."
                 : arretAutoFait ? "Arrêté tout seul : personne n'y jouait depuis " + MinutesServeurVide + " minutes."
@@ -6195,7 +6262,6 @@ namespace SurvieGifi
             }
             bool coupe = lancementCoupe;
             lancementCoupe = false;
-            if (coupe) demarrageRapide = null;   // enregistrement du démarrage rapide interrompu : rien à en tirer
             if (coupe && jeton != null && !perdu)
             {
                 await RemettreCommeAvant();
@@ -6253,45 +6319,53 @@ namespace SurvieGifi
                 ChangerEtat(Etat.Arrete, fin);
             }
             if (extinction) { FermerPourExtinction(); return; }
-            FabriquerCacheJava();
+            cacheJavaVu = null;   // Paper a pu être extrait ou mis à jour pendant ce lancement
             if ((fermetureDemandee || fermerApresPassage || options.FermerApres) && !envoiRate) Close();
         }
 
-        // Après un hébergement qui a enregistré ce que Paper charge : le cache du démarrage rapide se
-        // fabrique en tâche de fond (une dizaine de secondes de calcul, priorité basse). Fermer l'appli
-        // l'interrompt sans dommage : il se fera après le prochain hébergement.
-        async void FabriquerCacheJava()
+        // Cache du démarrage rapide de Paper (DemarrageRapide), quand l'appli ne fait rien : environ une
+        // minute en priorité basse, une fois par version de Paper. Coupé dès qu'on héberge, qu'un jeu s'ouvre
+        // (ArreterCacheJava) ou qu'on ferme l'appli ; il reprendra où il en était.
+        async void CacheJavaEnAttente()
         {
-            var l = demarrageRapide;
-            demarrageRapide = null;
-            if (l == null || l.Configuration == null) return;
-            await FabriquerCache(Ici.Dossier, jvmLance, l);
-        }
-
-        async Task FabriquerCache(string dossier, string jvm, DemarrageRapide.Lancement l)
-        {
-            if (cacheJavaEnCours) return;
+            if (cacheJavaEnCours || actuel == null || EstSotf || EstPalworld || synchro == null || etat != Etat.Arrete || jeton != null || relais || apercu
+                || majEnCours || synchroEnCours || creationEnCours || fermetureDemandee || finServeurEnCours || (avance != null && !avance.IsCompleted)
+                || (allegement != null && !allegement.IsCompleted)) return;
+            string dossier = Ici.Dossier, aot = DossierAot, jvm = ReglagesJvm(), cle;
+            try { cle = dossier + "|" + jvm + "|" + File.GetLastWriteTimeUtc(Path.Combine(dossier, "server.jar")).Ticks; }
+            catch { return; }
+            // Autant de mémoire que le serveur lui-même : si elle manque, plus tard. Un jeu ouvert aussi.
+            if (cle == cacheJavaVu || MemoireLibreGo() < MemoireJavaGo() + 1 || JeuOuvert.Maintenant()) return;
             cacheJavaEnCours = true;
+            var annul = annulCacheJava = new CancellationTokenSource();
             try
             {
-                string note = await Task.Run(() => DemarrageRapide.Fabriquer(dossier, Chemins.Java, jvm, l));
+                string note = await Task.Run(() =>
+                {
+                    var l = DemarrageRapide.Preparer(dossier, aot, Chemins.Java, jvm);
+                    if (l == null || l.Configuration == null) return null;
+                    // Avant l'enregistrement : le cache retient la date des jars.
+                    long gagnes = Allegement.Jumeler(dossier, Directory.GetDirectories(Chemins.Serveurs).Where(d => !string.Equals(d, dossier, StringComparison.OrdinalIgnoreCase)));
+                    if (gagnes > 0) Program.JournalFichier("[Appli] Jars de Paper partagés avec un autre serveur de ce PC : " + (gagnes >> 20) + " Mo de moins.");
+                    Program.JournalFichier("[Appli] Démarrage rapide de Paper : cache en préparation (environ une minute, une fois par version de Paper).");
+                    return DemarrageRapide.Entrainer(dossier, Chemins.Java, jvm, l, annul.Token)
+                        ?? DemarrageRapide.Fabriquer(dossier, Chemins.Java, jvm, l, annul.Token);
+                });
                 if (note != null) Journal("[Appli] " + char.ToUpper(note[0]) + note.Substring(1) + ".");
+                else cacheJavaVu = cle;
             }
-            catch (Exception ex) { Journal("[Appli] Cache de démarrage rapide pas fabriqué : " + ex.Message); }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                cacheJavaVu = cle;   // pas d'essai en boucle : le prochain hébergement le remettra à faire
+                Journal("[Appli] Cache de démarrage rapide pas fabriqué : " + ex.Message);
+            }
             finally { cacheJavaEnCours = false; }
         }
 
-        // PC éteint ou appli fermée juste après la partie : l'enregistrement est là, pas le cache. Il se
-        // fabrique dès que l'appli est rouverte et ne fait rien, sinon il n'existerait jamais sur ce PC.
-        async void CacheJavaEnAttente()
+        void ArreterCacheJava()
         {
-            if (cacheJavaEnCours || actuel == null || EstSotf || EstPalworld || synchro == null || etat != Etat.Arrete || jeton != null || relais
-                || majEnCours || synchroEnCours || fermetureDemandee || !DemarrageRapide.EnAttente(DossierAot)) return;
-            string dossier = Ici.Dossier, aot = DossierAot, jvm = ReglagesJvm();
-            DemarrageRapide.Lancement l = null;
-            try { l = await Task.Run(() => DemarrageRapide.Preparer(dossier, aot, Chemins.Java, jvm)); }
-            catch { }
-            if (l != null && l.Configuration != null && File.Exists(l.Configuration)) await FabriquerCache(dossier, jvm, l);
+            if (cacheJavaEnCours && annulCacheJava != null) annulCacheJava.Cancel();
         }
 
         // Vrai si le point de sauvegarde a bien été écrit.

@@ -420,8 +420,11 @@ Sauvegardes de ce PC (Sauvegardes.cs) : sauvegardes\<serveur>\points\
 Les anciens zips auto-/avant-synchro-/conflit-<date>.zip sont convertis
 une minute après le lancement (zip effacé seulement une fois le point
 écrit et tous ses objets présents). Un autre zip (original-cloudnord…)
-n'est jamais touché. Pour sortir une sauvegarde à la main : les fichiers
-d'un point sont les objets cités, à dégzipper.
+n'est jamais touché. Une région qui a une version plus récente n'y est
+gardée que par différence (objets\<sha>.dif, voir Regions.cs), quand
+l'appli ne fait rien. Pour sortir une sauvegarde dans un dossier neuf :
+Cloudex.exe --sortir-sauvegarde=<serveur>:<sorte>-<date>:<dossier>
+(une ligne dans app\journal-appli.txt quand c'est fini).
 
 Options de l'exe (tests) : --serveur=<id>, --ajouter-code=<code>,
 --creer=<id>:<version>[:adresse][:cle=valeur…] (réglages du dialogue, ex.
