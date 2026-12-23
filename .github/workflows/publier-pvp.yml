@@ -1,0 +1,37 @@
+# Met le plugin PvP en service sans le PC de l'admin : à chaque fusion sur main qui change
+# app/src/pvp/PVP.jar, ce fichier-là remplace celui du serveur « pvp » dans le cloud, scores intacts
+# (envoyer.mjs). L'hôte suivant le reçoit au démarrage. Quelqu'un héberge : le job échoue sans rien
+# écrire, à relancer une fois le serveur éteint. Sur une PR : lit et vérifie seulement.
+# Secrets : ceux de publier-appli.yml.
+name: Publier le PvP
+
+on:
+  push:
+    branches: [main]
+    paths: ["app/src/pvp/PVP.jar"]
+  pull_request:
+    paths: ["app/src/pvp/PVP.jar", "app/src/pvp/envoyer.mjs", ".github/workflows/publier-pvp.yml"]
+
+concurrency:
+  group: publier-pvp-${{ github.event_name == 'pull_request' && github.head_ref || 'main' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  envoyer:
+    # Même machine que verifier.yml.
+    runs-on: ${{ vars.RUNNER_LEGER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    steps:
+      # main et non le commit du job : un vieux job relancé ne remet pas une version d'avant.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.head_ref || 'main' }}
+          persist-credentials: false
+      - run: node app/src/pvp/envoyer.mjs $ESSAI pvp plugins/PVP.jar=app/src/pvp/PVP.jar
+        env:
+          ESSAI: ${{ github.event_name == 'pull_request' && '--essai' || '' }}
+          CLOUDEX_WORKER: ${{ secrets.CLOUDEX_WORKER }}
+          CLOUDEX_CLE_ADMIN: ${{ secrets.CLOUDEX_CLE_ADMIN }}

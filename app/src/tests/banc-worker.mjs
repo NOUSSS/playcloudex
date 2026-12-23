@@ -14,7 +14,7 @@ const SEAU = {
     return { body: v instanceof Uint8Array ? new Response(v).body : v, async text() { return typeof v === "string" ? v : new TextDecoder().decode(v); },
       async json() { return JSON.parse(await this.text()); }, async arrayBuffer() { return v; } }; },
   async head(k) { return objets.has(k) ? { key: k, size: 1 } : null; },
-  async put(k, v) { objets.set(k, typeof v === "string" ? v : v); return { key: k }; },
+  async put(k, v) { objets.set(k, v instanceof ReadableStream ? new Uint8Array(await new Response(v).arrayBuffer()) : v); return { key: k }; },
   async delete(k) { for (const c of [].concat(k)) objets.delete(c); },
   async list({ prefix = "" } = {}) { return { objects: [...objets.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key })), truncated: false }; },
 };
@@ -595,6 +595,56 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
   await appel("/admin/serveur", { methode: "POST", entetes: { "x-admin": "admin-test" }, corps: { id: "pvp", nom: "PvP" } });   // le registre gardé en mémoire est relu
   p = (await appel("/public/joueurs?id=pvp")).j;
   verifie("PvP : un joueur masqué n'apparaît dans aucun combat ni face à face", !JSON.stringify(p).includes(u(2)), p);
+}
+// Mise à jour d'un serveur sans PC (app/src/pvp/envoyer.mjs), contre ce même Worker.
+{
+  const { envoyer } = await import("../pvp/envoyer.mjs");
+  const { gzipSync } = await import("node:zlib"), { createHash } = await import("node:crypto");
+  const adm = { "x-admin": "admin-test", "x-salon": "envoi" }, sha = (o) => createHash("sha256").update(o).digest("hex");
+  await appel("/admin/serveur", { methode: "POST", entetes: adm, corps: { id: "envoi", nom: "Envoi", nouveau: true } });
+  const fichiers = {}, poser = (chemin, texte) => { const o = Buffer.from(texte), h = sha(o); objets.set("envoi/objets/" + h, new Uint8Array(gzipSync(o))); fichiers[chemin] = { h, t: o.length }; };
+  poser("world/level.dat", "monde"); poser("plugins/PVP.jar", "ancien"); poser("plugins/PVP/joueurs/a.json", "scores");
+  const prendre = async () => (await appel("/prendre", { methode: "POST", entetes: adm, corps: { machine: "pc-a", pseudo: "Tom" } })).j.jeton;
+  let jeton = await prendre();
+  await appel("/monde", { methode: "POST", entetes: adm, corps: { jeton, base: 0, fichiers } });
+  const base = { url: "https://banc", cle: "admin-test", serveur: "envoi", dire() {}, aller: (u, o) => W.fetch(new Request(u, o), env, {}) };
+  const jar = Buffer.from("nouveau"), essayer = (options) => envoyer({ ...base, nouveaux: { "plugins/PVP.jar": jar }, ...options }).catch((e) => e);
+  const etat = async () => (await appel("/etat", { entetes: adm })).j;
+  let r = await essayer();
+  verifie("envoi sans PC : refusé pendant que quelqu'un héberge", r instanceof Error && /Tom héberge/.test(r.message) && (await etat()).generation === 1 && (await etat()).hebergeur.pseudo === "Tom", r);
+  await appel("/liberer", { methode: "POST", entetes: adm, corps: { jeton } });
+  r = await essayer({ nouveaux: { "plugins/PVP/joueurs/a.json": jar } });
+  verifie("envoi sans PC : jamais une fiche de joueur", r instanceof Error && /refusé/.test(r.message), r);
+  r = await essayer({ essai: true });
+  verifie("envoi sans PC : l'essai n'écrit rien", r.essai && (await etat()).generation === 1 && !objets.has("envoi/objets/" + sha(jar)), r);
+  // Tom rejoue entre la lecture et la réservation : ses scores passent dans la génération envoyée.
+  r = await essayer({ aller: async (u, o) => {
+    if (u.endsWith("/prendre")) {
+      jeton = await prendre();
+      poser("plugins/PVP/joueurs/a.json", "scores d'après");
+      await appel("/monde", { methode: "POST", entetes: adm, corps: { jeton, base: 1, fichiers } });
+      await appel("/liberer", { methode: "POST", entetes: adm, corps: { jeton } });
+    }
+    return base.aller(u, o);
+  } });
+  const m = (await appel("/monde", { entetes: adm })).j;
+  verifie("envoi sans PC : seul le plugin change, sur la dernière partie, et la place est rendue",
+    r.generation === 3 && !(await etat()).hebergeur && JSON.stringify(m.fichiers) === JSON.stringify({ ...fichiers, "plugins/PVP.jar": { h: sha(jar), t: jar.length } }), { r: String(r), m });
+  // Tom rejoue, son envoi final rate (« arrete »), puis son PC s'éteint : sa partie n'est que chez lui.
+  jeton = await prendre();
+  for (const etat of ["enligne", "arrete"]) await appel("/signal", { methode: "POST", entetes: adm, corps: { jeton, etat } });
+  const vraieHeure = Date.now;
+  Date.now = () => vraieHeure() + 4 * 60 * 1000;
+  r = await essayer({ nouveaux: { "plugins/PVP.jar": Buffer.from("autre") } });
+  verifie("envoi sans PC : attend un hôte parti sans finir son arrêt", r instanceof Error && /Tom n'a pas fini/.test(r.message) && !(await etat()).coupure && (await etat()).generation === 3, r);
+  Date.now = vraieHeure;
+  jeton = await prendre();
+  await appel("/liberer", { methode: "POST", entetes: adm, corps: { jeton, ajour: true } });
+  verifie("envoi sans PC : l'hôte revenu et à jour, l'envoi peut repartir", (await etat()).muet === null);
+  r = await essayer();
+  verifie("envoi sans PC : relancé, rien ne repart", r.inchange && (await etat()).generation === 3, r);
+  r = await essayer({ nouveaux: { "plugins/PVP.jar": Buffer.from("autre") }, aller: (u, o) => u.endsWith("/monde") ? Promise.reject(new Error("réseau")) : base.aller(u, o) });
+  verifie("envoi sans PC : coupé en route, rien ne change et la place est rendue", r instanceof Error && (await etat()).generation === 3 && !(await etat()).hebergeur, r);
 }
 console.log(`\n${ok} réussis, ${ko} en échec`);
 process.exit(ko ? 1 : 0);

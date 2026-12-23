@@ -2966,6 +2966,10 @@ export class Coordinateur {
       const envoye = ["arret", "envoi"].includes(v.etat) && this.s.parJeton === v.jeton && v.signal - this.s.majMonde < 60 * 1000;
       if (SERVEUR_LANCE.includes(v.etat) && !envoye) this.s.coupure = { machine: v.machine, pseudo: v.pseudo, quand: v.signal,
         envoi: this.s.parJeton === v.jeton ? this.s.majMonde : v.depuis };
+      // Plus large que « coupure » : son serveur a tourné et la place n'a jamais été rendue. Son dernier envoi a pu
+      // rater (l'appli signale alors « arrete »), sans qu'on le sache. Les applis n'en disent rien ; la mise à
+      // jour sans PC (pvp/envoyer.mjs) attend, pour ne pas passer devant cette partie.
+      if (v.lance) this.s.muet = { machine: v.machine, pseudo: v.pseudo, quand: v.signal };
       this.s.verrou = null;
     }
     if (this.s.reserve && t > this.s.reserve.jusqua) this.s.reserve = null;
@@ -3007,6 +3011,7 @@ export class Coordinateur {
       direct: s.direct ? { depuis: s.direct.depuis, ...(s.direct.rates >= 2 ? { injoignable: true } : {}), ...(s.direct.ip.includes(":") ? { ipv6: true } : {}) } : null,
       // Dernier hébergeur coupé sans avoir envoyé son monde (voir charger) : quand, et son dernier envoi.
       coupure: s.coupure || null,
+      muet: s.muet || null,   // voir charger
       majPersonnages: s.majPersonnages || 0,
       genre: s.genre || undefined,   // « pvp » : la page du site n'est pas celle d'une survie (genreDe)
       acces: this.vueAcces(s),
@@ -3447,7 +3452,7 @@ export class Coordinateur {
         if (typeof corps.etat === "string") s.verrou.etat = texte(corps.etat, 20);
         // Un serveur tourne de nouveau : celui de l'hôte coupé (son monde a été rattrapé avant : envoyé
         // ou mis de côté), ou celui d'un autre qui a confirmé (ou d'une appli d'avant).
-        if (s.coupure && SERVEUR_LANCE.includes(s.verrou.etat)) s.coupure = null;
+        if (SERVEUR_LANCE.includes(s.verrou.etat)) { s.coupure = s.muet = null; s.verrou.lance = true; }
         // Avancement de la préparation ou de l'envoi (étape et pourcentage), pour la page du serveur et
         // les autres PC ; absent du signal : effacé (la barre de l'hôte a disparu).
         const av = corps.avancement;
@@ -3546,6 +3551,7 @@ export class Coordinateur {
         s.reserve = corps.passer && c ? { machine: c.machine, pseudo: c.pseudo, jusqua: t + RESERVE } : null;
         // « ajour » : ce PC et le cloud ont le même monde (rattrapage fini) : plus rien à attendre de lui.
         if (corps.ajour === true && s.coupure && s.coupure.machine === s.verrou.machine) s.coupure = null;
+        if (corps.ajour === true && s.muet && s.muet.machine === s.verrou.machine) s.muet = null;
         s.verrou = null;
         await this.sauver();
         await this.finDirect();
@@ -3696,7 +3702,7 @@ export class Coordinateur {
       s.parQui = s.verrou.pseudo;
       s.parJeton = s.verrou.jeton;
       s.verrou.signal = t;
-      s.coupure = null;   // le monde du cloud a changé : l'avertissement ne vaut plus
+      s.coupure = s.muet = null;   // le monde du cloud a changé : l'avertissement ne vaut plus
       await this.sauver();
       reponse = json({ ok: true, ...this.vue(s) });
     });
