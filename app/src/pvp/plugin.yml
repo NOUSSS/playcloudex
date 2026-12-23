@@ -10,6 +10,7 @@ commands:
   duel: { description: Défier un joueur, aliases: [defier, 1v1] }
   accepter: { description: Accepter un défi }
   refuser: { description: Refuser un défi }
+  pret: { description: Être prêt dans une salle d'attente, aliases: [ready] }
   rejouer: { description: Rejouer la partie qui vient de finir, aliases: [revanche, rematch] }
   file: { description: Chercher un combat, aliases: [queue, jouer] }
   ffa: { description: Combat libre, aliases: [libre] }
