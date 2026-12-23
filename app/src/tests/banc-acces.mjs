@@ -147,8 +147,9 @@ const api = http.createServer(async (req, res) => {
   else if (req.method === "PATCH") { const e = entrees.find((x) => x.id === id); Object.assign(e, JSON.parse(Buffer.concat(morceaux))); result = e; }
   else if (req.method === "DELETE") entrees.splice(entrees.findIndex((x) => x.id === id), 1);
   res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ success: true, result }));
-}).listen(8788);
-env.API_CF = "http://127.0.0.1:8788"; env.CF_DNS = "jeton";
+}).listen(0);   // port libre : deux bancs peuvent tourner sur la même machine
+await new Promise((ok) => api.once("listening", ok));
+env.API_CF = "http://127.0.0.1:" + api.address().port; env.CF_DNS = "jeton";
 const ouverts = new Set(["82.66.1.2:25602", "82.66.1.2:25610"]);
 globalThis.connecterFactice = ({ hostname, port }) => {
   const ok = ouverts.has(hostname + ":" + port);

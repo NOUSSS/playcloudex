@@ -46,8 +46,13 @@ jobs:
           compression-level: 0
           retention-days: 7
 
+  # Sur une PR, « Vérifier » tourne déjà de son côté.
+  bancs:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && !github.event.repository.private
+    uses: ./.github/workflows/verifier.yml
+
   publier:
-    needs: fabriquer
+    needs: [fabriquer, bancs]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10

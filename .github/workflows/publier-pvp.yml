@@ -1,7 +1,8 @@
 # Met le plugin PvP en service sans le PC de l'admin : à chaque fusion sur main qui change
 # app/src/pvp/PVP.jar, ce fichier-là remplace celui du serveur « pvp » dans le cloud, scores intacts
 # (envoyer.mjs). L'hôte suivant le reçoit au démarrage. Quelqu'un héberge : le job échoue sans rien
-# écrire, à relancer une fois le serveur éteint. Sur une PR : lit et vérifie seulement.
+# écrire, à relancer une fois le serveur éteint. Les bancs (verifier.yml) passent d'abord.
+# Sur une PR : lit et vérifie seulement.
 # Secrets : ceux de publier-appli.yml.
 name: Publier le PvP
 
@@ -11,6 +12,7 @@ on:
     paths: ["app/src/pvp/PVP.jar"]
   pull_request:
     paths: ["app/src/pvp/PVP.jar", "app/src/pvp/envoyer.mjs", ".github/workflows/publier-pvp.yml"]
+  workflow_dispatch:   # après une correction d'envoyer.mjs seul
 
 concurrency:
   group: publier-pvp-${{ github.event_name == 'pull_request' && github.head_ref || 'main' }}
@@ -20,16 +22,26 @@ permissions:
   contents: read
 
 jobs:
+  # Sur une PR, « Vérifier » tourne déjà de son côté.
+  bancs:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/verifier.yml
+
   envoyer:
+    needs: bancs
+    if: ${{ !cancelled() && (github.event_name == 'pull_request' || needs.bancs.result == 'success') }}
     # Même machine que verifier.yml.
     runs-on: ${{ vars.RUNNER_LEGER || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
-      # main et non le commit du job : un vieux job relancé ne remet pas une version d'avant.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event_name == 'pull_request' && github.head_ref || 'main' }}
+          ref: ${{ github.event_name == 'pull_request' && github.head_ref || github.sha }}
+          fetch-depth: 0
           persist-credentials: false
+      # Seul le commit passé aux bancs part ; un vieux job relancé ne remet pas une version d'avant.
+      - if: github.event_name != 'pull_request'
+        run: git diff --quiet origin/main HEAD -- app/src/pvp/PVP.jar || { echo "::error::main a un PVP.jar plus récent, rien n'est envoyé (relancer le job de la dernière fusion)"; exit 1; }
       - run: node app/src/pvp/envoyer.mjs $ESSAI pvp plugins/PVP.jar=app/src/pvp/PVP.jar
         env:
           ESSAI: ${{ github.event_name == 'pull_request' && '--essai' || '' }}

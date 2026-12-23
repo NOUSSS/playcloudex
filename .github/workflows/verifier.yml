@@ -1,14 +1,17 @@
 # Lance les bancs hors Windows (sh app/src/tests/verifier.sh) sur chaque PR et sur main. Ne publie
-# rien, ne lit aucun secret. Le C# est compilé pour de vrai par publier-appli.yml.
+# rien, ne lit aucun secret. Le C# est compilé pour de vrai par publier-appli.yml. Les publications
+# l'appellent sur main et ne partent que s'il réussit.
 name: Vérifier
 
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 
 concurrency:
-  group: verifier-${{ github.ref }}
+  # Appelé par une publication, github.workflow est le nom de celle-ci : les deux ne s'annulent pas.
+  group: verifier-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
