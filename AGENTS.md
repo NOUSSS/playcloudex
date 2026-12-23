@@ -92,8 +92,13 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 ## Prudence
 
 - Fusionner sur main un changement de l'appli la publie chez tous les joueurs : seulement ce qui
-  est testé. Redéployer le Worker touche le serveur en service : demander avant. Avant l'un ou
-  l'autre : sauvegarder, vérifier que personne n'héberge, ne jamais perdre de données.
+  est testé. Appli, site, Workers et plugin PvP se publient même quand quelqu'un héberge (choix de
+  nouss, 23/12/2026).
+- Redéployer le Worker : garder la version en ligne sous la main, et relire `/etat` dans la minute. S'il ne
+  répond pas, ou si l'hôte n'y est plus, remettre la version d'avant. Un Worker neuf doit marcher avec
+  l'état écrit par l'ancien, et l'ancien avec le sien (retour en arrière en pleine partie).
+- Ce qui change les données d'un serveur (monde, registre, format) : sauvegarder, et attendre que personne
+  n'héberge.
 - Ordre quand plusieurs morceaux changent : Worker, puis appli. Le Worker se déploie
   donc avant de fusionner une PR qui change aussi l'appli.
 - Aucun essai ni mesure sur le PC de quelqu'un qui joue ou héberge : ça fait saccader sa partie.

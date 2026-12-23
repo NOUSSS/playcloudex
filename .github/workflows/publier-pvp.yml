@@ -1,7 +1,7 @@
 # Met le plugin PvP en service sans le PC de l'admin : à chaque fusion sur main qui change
-# app/src/pvp/PVP.jar, ce fichier-là remplace celui du serveur « pvp » dans le cloud, scores intacts
-# (envoyer.mjs). L'hôte suivant le reçoit au démarrage. Quelqu'un héberge : le job échoue sans rien
-# écrire, à relancer une fois le serveur éteint. Les bancs (verifier.yml) passent d'abord.
+# app/src/pvp/PVP.jar, ce fichier entre dans la version publiée du serveur « pvp » (envoyer.mjs), même si
+# quelqu'un héberge : l'appli le pose au lancement suivant, scores intacts. Les bancs (verifier.yml)
+# passent d'abord.
 # Sur une PR : lit et vérifie seulement.
 # Secrets : ceux de publier-appli.yml.
 name: Publier le PvP

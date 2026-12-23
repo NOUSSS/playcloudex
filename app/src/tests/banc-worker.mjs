@@ -596,55 +596,62 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
   p = (await appel("/public/joueurs?id=pvp")).j;
   verifie("PvP : un joueur masqué n'apparaît dans aucun combat ni face à face", !JSON.stringify(p).includes(u(2)), p);
 }
-// Mise à jour d'un serveur sans PC (app/src/pvp/envoyer.mjs), contre ce même Worker.
+// Le cloud ou Internet en panne plus de 3 min : l'hôte garde sa place, sauf si quelqu'un l'a prise.
+{
+  const adm = { "x-admin": "admin-test", "x-salon": "panne" }, poster = (c, corps) => appel(c, { methode: "POST", entetes: adm, corps });
+  await appel("/admin/serveur", { methode: "POST", entetes: adm, corps: { id: "panne", nom: "Panne", nouveau: true } });
+  objets.set("panne/objets/" + "a".repeat(64), "x");
+  const fichiers = { "world/level.dat": { h: "a".repeat(64), t: 1 } }, vraie = Date.now;
+  let avance = 0;
+  Date.now = () => vraie() + avance;
+  try {
+    const { jeton } = (await poster("/prendre", { machine: "pc-a", pseudo: "Tom" })).j;
+    const signaler = () => poster("/signal", { jeton, etat: "enligne", joueurs: ["Tom"] });
+    await signaler();
+    await poster("/passer", { jeton, actif: true });
+    avance += 10 * 60000;
+    r = await appel("/etat", { entetes: adm });
+    verifie("panne de 10 min : la place paraît libre", !r.j.hebergeur && r.j.coupure.pseudo === "Tom" && !JSON.stringify(r.j).includes(jeton), r);
+    r = await signaler();
+    verifie("panne finie, place libre : l'hôte la retrouve", r.statut === 200 && r.j.hebergeur.pseudo === "Tom" && !!r.j.hebergeur.passage && !r.j.coupure, r);
+    avance += 10 * 60000;
+    r = await poster("/monde", { jeton, base: 0, fichiers });
+    verifie("panne finie pendant un envoi : le monde est pris", r.statut === 200 && r.j.generation === 1 && r.j.hebergeur.pseudo === "Tom", r);
+    avance += 10 * 60000;
+    const autre = (await poster("/prendre", { machine: "pc-b", pseudo: "Lina", coupureConnue: true, malgreCoupure: true })).j.jeton;
+    r = await signaler();
+    verifie("place prise pendant la panne : l'hôte d'avant l'a perdue", r.statut === 409 && r.j.perdu && r.j.hebergeur.pseudo === "Lina", r);
+    await poster("/liberer", { jeton: autre });
+    r = await signaler();
+    verifie("place prise puis rendue : l'hôte d'avant ne revient pas", r.statut === 409 && r.j.perdu && !r.j.hebergeur, r);
+  } finally { Date.now = vraie; }
+}
+// Publier des fichiers sans PC (app/src/pvp/envoyer.mjs), contre ce même Worker.
 {
   const { envoyer } = await import("../pvp/envoyer.mjs");
   const { gzipSync } = await import("node:zlib"), { createHash } = await import("node:crypto");
   const adm = { "x-admin": "admin-test", "x-salon": "envoi" }, sha = (o) => createHash("sha256").update(o).digest("hex");
   await appel("/admin/serveur", { methode: "POST", entetes: adm, corps: { id: "envoi", nom: "Envoi", nouveau: true } });
   const fichiers = {}, poser = (chemin, texte) => { const o = Buffer.from(texte), h = sha(o); objets.set("envoi/objets/" + h, new Uint8Array(gzipSync(o))); fichiers[chemin] = { h, t: o.length }; };
-  poser("world/level.dat", "monde"); poser("plugins/PVP.jar", "ancien"); poser("plugins/PVP/joueurs/a.json", "scores");
-  const prendre = async () => (await appel("/prendre", { methode: "POST", entetes: adm, corps: { machine: "pc-a", pseudo: "Tom" } })).j.jeton;
-  let jeton = await prendre();
+  poser("world/level.dat", "monde"); poser("plugins/PVP.jar", "ancien"); poser("spigot.yml", "réglages");
+  const { jeton } = (await appel("/prendre", { methode: "POST", entetes: adm, corps: { machine: "pc-a", pseudo: "Tom" } })).j;
   await appel("/monde", { methode: "POST", entetes: adm, corps: { jeton, base: 0, fichiers } });
-  const base = { url: "https://banc", cle: "admin-test", serveur: "envoi", dire() {}, aller: (u, o) => W.fetch(new Request(u, o), env, {}) };
-  const jar = Buffer.from("nouveau"), essayer = (options) => envoyer({ ...base, nouveaux: { "plugins/PVP.jar": jar }, ...options }).catch((e) => e);
-  const etat = async () => (await appel("/etat", { entetes: adm })).j;
-  let r = await essayer();
-  verifie("envoi sans PC : refusé pendant que quelqu'un héberge", r instanceof Error && /Tom héberge/.test(r.message) && (await etat()).generation === 1 && (await etat()).hebergeur.pseudo === "Tom", r);
-  await appel("/liberer", { methode: "POST", entetes: adm, corps: { jeton } });
-  r = await essayer({ nouveaux: { "plugins/PVP/joueurs/a.json": jar } });
+  await appel("/publiee", { methode: "POST", entetes: adm, corps: { fichiers: { "spigot.yml": fichiers["spigot.yml"] } } });
+  const jar = Buffer.from("nouveau"), aller = (u, o) => W.fetch(new Request(u, o), env, {});
+  const essayer = (options) => envoyer({ url: "https://banc", cle: "admin-test", serveur: "envoi", nouveaux: { "plugins/pvp.jar": jar }, dire() {}, aller, ...options }).catch((e) => e);
+  const publiee = async () => (await appel("/publiee", { entetes: adm })).j;
+  let r = await essayer({ nouveaux: { "plugins/PVP/joueurs/a.json": jar } });
   verifie("envoi sans PC : jamais une fiche de joueur", r instanceof Error && /refusé/.test(r.message), r);
+  r = await essayer({ nouveaux: { "plugins/PVPP.jar": jar } });
+  verifie("envoi sans PC : un nom que le serveur n'a pas est refusé", r instanceof Error && /n'existe pas/.test(r.message), r);
   r = await essayer({ essai: true });
-  verifie("envoi sans PC : l'essai n'écrit rien", r.essai && (await etat()).generation === 1 && !objets.has("envoi/objets/" + sha(jar)), r);
-  // Tom rejoue entre la lecture et la réservation : ses scores passent dans la génération envoyée.
-  r = await essayer({ aller: async (u, o) => {
-    if (u.endsWith("/prendre")) {
-      jeton = await prendre();
-      poser("plugins/PVP/joueurs/a.json", "scores d'après");
-      await appel("/monde", { methode: "POST", entetes: adm, corps: { jeton, base: 1, fichiers } });
-      await appel("/liberer", { methode: "POST", entetes: adm, corps: { jeton } });
-    }
-    return base.aller(u, o);
-  } });
-  const m = (await appel("/monde", { entetes: adm })).j;
-  verifie("envoi sans PC : seul le plugin change, sur la dernière partie, et la place est rendue",
-    r.generation === 3 && !(await etat()).hebergeur && JSON.stringify(m.fichiers) === JSON.stringify({ ...fichiers, "plugins/PVP.jar": { h: sha(jar), t: jar.length } }), { r: String(r), m });
-  // Tom rejoue, son envoi final rate (« arrete »), puis son PC s'éteint : sa partie n'est que chez lui.
-  jeton = await prendre();
-  for (const etat of ["enligne", "arrete"]) await appel("/signal", { methode: "POST", entetes: adm, corps: { jeton, etat } });
-  const vraieHeure = Date.now;
-  Date.now = () => vraieHeure() + 4 * 60 * 1000;
-  r = await essayer({ nouveaux: { "plugins/PVP.jar": Buffer.from("autre") } });
-  verifie("envoi sans PC : attend un hôte parti sans finir son arrêt", r instanceof Error && /Tom n'a pas fini/.test(r.message) && !(await etat()).coupure && (await etat()).generation === 3, r);
-  Date.now = vraieHeure;
-  jeton = await prendre();
-  await appel("/liberer", { methode: "POST", entetes: adm, corps: { jeton, ajour: true } });
-  verifie("envoi sans PC : l'hôte revenu et à jour, l'envoi peut repartir", (await etat()).muet === null);
+  verifie("envoi sans PC : l'essai n'écrit rien", r.essai && (await publiee()).version === 1 && !objets.has("envoi/objets/" + sha(jar)), r);
   r = await essayer();
-  verifie("envoi sans PC : relancé, rien ne repart", r.inchange && (await etat()).generation === 3, r);
-  r = await essayer({ nouveaux: { "plugins/PVP.jar": Buffer.from("autre") }, aller: (u, o) => u.endsWith("/monde") ? Promise.reject(new Error("réseau")) : base.aller(u, o) });
-  verifie("envoi sans PC : coupé en route, rien ne change et la place est rendue", r instanceof Error && (await etat()).generation === 3 && !(await etat()).hebergeur, r);
+  const p = await publiee(), e = (await appel("/etat", { entetes: adm })).j;
+  verifie("envoi sans PC : publié pendant que Tom héberge, sans toucher à sa partie ni aux autres fichiers publiés",
+    r.version === 2 && p.fichiers["plugins/PVP.jar"].h === sha(jar) && p.fichiers["spigot.yml"].h === fichiers["spigot.yml"].h && e.hebergeur.pseudo === "Tom" && e.generation === 1, { r: String(r), p, e });
+  r = await essayer();
+  verifie("envoi sans PC : relancé, rien ne repart", r.inchange && (await publiee()).version === 2, r);
 }
 console.log(`\n${ok} réussis, ${ko} en échec`);
 process.exit(ko ? 1 : 0);

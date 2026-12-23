@@ -16,10 +16,12 @@
 - Décor : la DA est pirate. Rien ne doit gêner un combat : `Statue.bloc` refuse l'espace de jeu de la
   carte, et le décor posé autrement est à vérifier.
 - Construire : `construire.sh` (variables dans son en-tête). Seul `PVP.jar` est dans le dépôt.
-- Mettre en service, sans PC : copier le jar essayé dans `app/src/pvp/PVP.jar`. Sa fusion sur main le pose sur
-  le serveur (`publier-pvp.yml`, `envoyer.mjs`), scores intacts : ne l'y mettre que quand nouss a validé le jeu,
-  et ne pas toucher au jar dans une PR qui ne change que les sources. Quelqu'un héberge : le job échoue sans rien
-  écrire, le relancer serveur éteint. Revenir en arrière : remettre le jar d'avant, même chemin ;
+- Mettre en service, sans PC : copier le jar essayé dans `app/src/pvp/PVP.jar`. Sa fusion sur main le publie
+  (`publier-pvp.yml`, `envoyer.mjs`), même pendant une partie : l'appli le pose au lancement suivant, scores
+  intacts. Ne l'y mettre que quand nouss a validé le jeu, et ne pas toucher au jar dans une PR qui ne change que
+  les sources. Un jar copié à la main dans `serveurs/pvp/plugins/` est donc remplacé au lancement : essayer
+  sur un autre serveur. `serveurs.ps1 -PublierFichiers` sur `pvp` : redonner aussi `plugins\PVP.jar`, sinon l'appli
+  le retire chez l'hôte. Revenir en arrière : remettre le jar d'avant, même chemin ;
   un plugin d'avant efface des fiches les champs qu'il ne connaît pas (l'ELO se refait, pas le reste).
 - `server.jar` (si `Lanceur` change) et les réglages se posent encore depuis un PC, serveur éteint :
   `Cloudex.exe --serveur=pvp --synchro-seule` (sinon ce PC, en retard, reprendrait ceux du cloud), les remplacer dans
