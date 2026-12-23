@@ -83,6 +83,8 @@ final class Cartes {
         // Deathrun : la carte garde son parcours, que lisent la construction et la partie.
         deathrun("idole", "Temple de l’Idole", Idole.piste(), Idole::construire);
         deathrun("cimes", "Les Cimes Gelées", Cimes.piste(), Cimes::construire);
+        deathrun("horloge", "La Tour de l’Horloge", Horloge.piste(), Horloge::construire);
+        par("horloge").yMax = 175;
     }
 
     static void deathrun(String id, String nom, Piste p, java.util.function.BiConsumer<Chantier, Piste> construire) {

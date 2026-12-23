@@ -193,7 +193,7 @@ final class Mode {
         Mode fragile = ajouter(new Mode("fragile", "Sol Fragile", Carte.Type.ETAGES, But.ELIMINATION, o(Material.WOOL, 1, 14), "Un bloc rouge cède sous tes pas", d -> vide()));
         fragile.max = 12; fragile.jeu = Etages::new; fragile.frapper = false; fragile.degats = false; fragile.chute = false; fragile.figer = true; fragile.remettre = true; fragile.clair = true;
         Mode course = ajouter(new Mode("deathrun", "Deathrun", Carte.Type.DEATHRUN, But.ELIMINATION, o(Material.FEATHER), "Le premier au bout, malgré les pièges", d -> vide()));
-        course.max = 12; course.limite = 10; course.jeu = Deathrun::new; course.frapper = false; course.degats = false; course.chute = false;
+        course.max = 12; course.limite = 10; course.jeu = Deathrun::new; course.frapper = false; course.clair = true; course.degats = false; course.chute = false;
         Mode ciel = ajouter(new Mode("skywars", "Skywars", Carte.Type.SKYWARS, But.ELIMINATION, o(Material.CHEST), "Pille les coffres, reste le dernier", d -> vide()));
         ciel.max = 8; ciel.limite = 40; ciel.jeter = true; ciel.jeu = Skywars::new; ciel.construire = true; ciel.faim = true; ciel.voirSante = true; ciel.perle = 1;
     }

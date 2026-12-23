@@ -446,7 +446,7 @@ final class Idole {
 
     // Arbres sur la falaise, lianes sur les murs, cascades dans la douve.
     static void jungle(Chantier c) {
-        for (int k = 0; k < 260; k++) {
+        for (int k = 0; k < 620; k++) {
             int x = c.hasard.nextInt(165) - 82, z = c.hasard.nextInt(165) - 82;
             double m = bord(x, z);
             if (m < 65 || m > 79) continue;
@@ -457,7 +457,7 @@ final class Idole {
         }
         for (int x = -84; x <= 84; x++) for (int z = -84; z <= 84; z++) {
             double a = Chantier.alea(5, x, z);
-            if (bord(x, z) > 60) { for (int y = 60; y < 85; y++) if (c.id(x, y, z) == Material.GRASS.getId() && c.vide(x, y + 1, z)) { if (a < .3) c.bloc(x, y + 1, z, Material.LONG_GRASS, a < .08 ? 2 : 1); else if (a > .985) c.bloc(x, y + 1, z, Material.MELON_BLOCK); } continue; }
+            if (bord(x, z) > 60) { for (int y = 60; y < 85; y++) if (c.id(x, y, z) == Material.GRASS.getId() && c.vide(x, y + 1, z)) { if (a < .55) c.bloc(x, y + 1, z, Material.LONG_GRASS, a < .3 ? 2 : 1); else if (a < .62) c.boule(x, y + 1, z, 1, 1, 1, FEUILLE, .2); else if (a > .985) c.bloc(x, y + 1, z, Material.MELON_BLOCK); } continue; }
             if (a > .09) continue;
             // Des feuillages qui pendent des corniches et des piles, jamais au-dessus du chemin.
             for (int y = 88; y > BAS + 3; y--) if (!c.vide(x, y, z) && c.vide(x, y - 1, z) && Math.abs(bord(x, z) - 48) > 6.5 && Math.max(Math.abs(x), Math.abs(z)) > 21) { int l = 1 + (int) (Chantier.alea(9, x, z) * 5); for (int i = 1; i <= l && c.vide(x, y - i, z); i++) c.bloc(x, y - i, z, FEUILLE); break; }

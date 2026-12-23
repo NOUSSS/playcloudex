@@ -97,7 +97,7 @@ final class Cimes {
             });
         }
         // 7. Les sources chaudes.
-        p.etape(R[6], 4, 5, 12, pt(0, 0, 0), pt(0, 0, 10), pt(0, -9, 41), pt(0, -9, 43)).arche(R[6].a(0, -9, 43), 2, 4);
+        p.etape(R[6], pt(0, 0, 0), pt(0, 0, 10), pt(0, -9, 41), pt(0, -9, 43)).arche(R[6].a(0, -9, 43), 2, 4);
         for (int n = 0; n < EVENTS.length; n++) {
             int v = EVENTS[n], r = n * 19;
             p.piege("Un geyser", R[6], 76, 2, (i, t) -> {
@@ -426,6 +426,8 @@ final class Cimes {
         }
         voie(b, Cimes::sources, 3, 4, 42, Material.QUARTZ_STAIRS, (u, v) -> c.alea(b.wx(u, v), b.wz(u, v)) < .7 ? QUARTZ : GRES_LISSE, 6);
         for (int v = 4; v <= 42; v++) for (int s : new int[] { -4, 4 }) b.bloc(s, sources(v), v, QUARTZ).bloc(s, sources(v) + 1, v, de(Material.BIRCH_FENCE));
+        // Des congères ferment le passage à côté du chemin.
+        for (int u = 4; u <= 16; u++) for (int s : new int[] { -u, u }) for (int v = 4; v <= 5; v++) { int h = 3 + (int) (c.alea(s, v) * 2); b.boite(s, -1, v, s, h, v, GLACE).bloc(s, h, v, NEIGE); }
         for (int v : EVENTS) for (int w = v; w <= v + 1; w++) for (int u : new int[] { -3, -2, 0, 2, 3 }) b.bloc(u, sources(v), w, u == 0 ? argile(9) : argile(3)).bloc(u, sources(v) - 1, w, MER);
     }
 

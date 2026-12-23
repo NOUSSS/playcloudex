@@ -243,4 +243,110 @@ final class Piege {
         i.mort(u0, v0, u1, v1, 1, h + .6, 0);
         if (t == monte) i.son((u0 + u1) / 2, 2, (v0 + v1) / 2, Sound.SPLASH, 2, .5f);
     }
+
+    // Une crémaillère : des dents de deux de large défilent en travers du chemin, on passe dans le creux.
+    static final int DENT = 7;
+    static void cremaillere(Image i, int demi, int sol, int v, int sens, int t, B b, B bout) {
+        int k = t / 4;
+        for (int u = -demi; u <= demi; u++) { int q = Math.floorMod(u - sens * k, DENT); if (q < 2) i.masse(u, sol + 1, v, u, sol + 2, v, b).bloc(u, sol + 2, v, bout); }
+        if (t % 28 == 0) i.son(0, sol + 1, v, Sound.STEP_LADDER, .8f, .6f);
+    }
+
+    // Un rideau de vapeur sort des tuyaux : un sifflement, puis il brûle.
+    static void vapeur(Image i, int demi, int sol, int v, int haut, int t, int dure, B b) {
+        if (t < 12) { if (t % 4 == 0) for (int u = -demi; u <= demi; u += 2) i.particules(u, sol + 1.2, v, org.bukkit.Effect.CLOUD, 2, .1, .02); if (t == 0) i.son(0, sol + 1, v, Sound.FIZZ, .4f, 1.8f); return; }
+        if (t >= 12 + dure) return;
+        int h = t < 15 ? 1 : haut;
+        i.boite(-demi, sol + 1, v, demi, sol + h, v, b).mort(-demi, v, demi, v, sol + 1, sol + h + .8, .2);
+        if (t == 12) i.son(0, sol + 1, v, Sound.FIZZ, 1, .8f);
+        if (t % 4 == 0) for (int u = -demi; u <= demi; u += 2) i.particules(u, sol + 1.8, v, org.bukkit.Effect.CLOUD, 4, .4, .05);
+    }
+
+    // Un coucou jaillit de son chalet, au mur de gauche, et balaie le chemin jusqu'en u1.
+    static void coucou(Image i, int u0, int u1, int sol, int v, int t, B corps, B bec, B oeil) {
+        int l = u1 - u0, n = t < 10 ? t < 5 ? 1 : 0 : t < 14 ? l * (t - 9) / 4 : t < 24 ? l : t < 40 ? l - l * (t - 24) / 16 : 0;
+        if (t == 10) i.son(u0, sol + 2, v, Sound.NOTE_PIANO, 1.2f, 1.4f);
+        if (t == 14) i.son(u0, sol + 2, v, Sound.NOTE_PIANO, 1.2f, 1.1f);
+        if (n < 1) return;
+        int f = u0 + n;
+        for (int u = u0; u < f - 2; u++) i.masse(u, sol + 1, v, u, sol + 1, v + 1, B.de(Material.IRON_BLOCK));
+        i.masse(Math.max(u0, f - 2), sol + 1, v, f - 1, sol + 2, v + 1, corps).masse(f, sol + 1, v, f, sol + 1, v + 1, bec);
+        if (f - 1 > u0) i.bloc(f - 1, sol + 2, v, oeil).bloc(f - 1, sol + 2, v + 1, oeil);
+    }
+
+    // Une roue dentée debout, d'un bloc d'épaisseur, qui roule sur le chemin ; rayon 2.
+    static void roue(Image i, Profil sol, int u, int v, int tourne, B b, B dent) {
+        int s = sol.en(v);
+        for (int a = -2; a <= 2; a++) for (int e = 0; e < 5; e++) {
+            int d = Math.abs(a) + Math.abs(e - 2);
+            if (d > 3 || a == 0 && e == 2) continue;
+            i.masse(u, s + 1 + e, v + a, u, s + 1 + e, v + a, d == 3 && Math.floorMod(a + e + tourne, 2) == 0 ? dent : b);
+        }
+    }
+
+    // Le marteau d'un automate posté à gauche en u : levé, il s'abat sur le chemin, puis remonte.
+    static void marteau(Image i, int u, int sol, int v, int longueur, int t, B manche, B tete) {
+        double a = t < 20 ? 90 + (t < 12 ? 0 : 8) : t < 24 ? 98 - (t - 19) * 24.5 : t < 36 ? 0 : Math.min(90, (t - 36) * 4.5);
+        double r = Math.toRadians(a), c = Math.cos(r), s = Math.sin(r);
+        int hu = u + (int) Math.round(c * longueur), hh = sol + 2 + (int) Math.round(s * longueur);
+        for (double d = 0; d < longueur - 1; d += .5) i.bloc(u + (int) Math.round(c * d), sol + 2 + (int) Math.round(s * d), v, manche);
+        if (a > 80) { i.boite(hu - 1, hh - 1, v - 1, hu + 1, hh + 1, v + 1, tete); }
+        else i.masse(hu - 1, hh - 1, v - 1, hu + 1, hh + 1, v + 1, tete).mort(u + 1, v, hu, v, sol + 1, hh + 1, .1);
+        if (t == 12) i.son(u, sol + 6, v, Sound.PISTON_RETRACT, 1, .5f);
+        if (t == 23) i.son(hu, sol + 1, v, Sound.ANVIL_LAND, 1, .5f).particules(hu, sol + 1.2, v, org.bukkit.Effect.LARGE_SMOKE, 14, 1.2, .02);
+    }
+
+    // Une masse ronde au bout d'une tige, dans le plan (u, h) : le balancier d'une horloge.
+    static void balancier(Image i, int pivot, double longueur, double amplitude, double phase, double rayon, B tige, B poids, B coeur) {
+        double a = amplitude * Math.sin(phase * 2 * Math.PI), s = Math.sin(a), c = Math.cos(a);
+        for (double d = 1; d < longueur - rayon; d += .5) i.bloc((int) Math.round(s * d), pivot - (int) Math.round(c * d), 0, tige);
+        int u = (int) Math.round(s * longueur), h = pivot - (int) Math.round(c * longueur), n = (int) Math.ceil(rayon);
+        for (int x = -n; x <= n; x++) for (int y = -n; y <= n; y++) for (int z = -1; z <= 1; z++) {
+            double d = Math.hypot(x, y) + Math.abs(z) * .7;
+            if (d <= rayon) i.masse(u + x, h + y, z, u + x, h + y, z, d < rayon - 1.4 ? coeur : poids);
+        }
+    }
+
+    // Une aiguille d'horloge dans le plan du chemin (v, h), large de tout le rebord.
+    static void aiguille(Image i, int demi, int pivot, int v, double r0, double r1, double angle, B b) {
+        java.util.Set<Long> cases = new java.util.HashSet<>();
+        for (double d = r0; d <= r1; d += .4) cases.add(cle(v + (int) Math.round(Math.sin(angle) * d), pivot + (int) Math.round(Math.cos(angle) * d), 0));
+        for (long k : cases) if (y(k) > 0) i.masse(-demi, y(k), x(k), demi, y(k), x(k), b);
+    }
+
+    // Un contrepoids qui monte et descend sans arrêt au bout de sa chaîne.
+    static void poids(Image i, int u0, int u1, int v0, int v1, int sol, int haut, double phase, B b, B chaine) {
+        int h = sol + 1 + (int) Math.round((haut - 1) * Math.max(0, Math.min(1, .5 + .75 * Math.cos(phase * 2 * Math.PI))));
+        i.masse(u0, h, v0, u1, h + 1, v1, b);
+        for (int k = h + 2; k <= sol + haut + 2; k++) i.bloc((u0 + u1) / 2, k, (v0 + v1) / 2, chaine);
+    }
+
+    // Une cloche qui se balance en travers du chemin.
+    static void cloche(Image i, int v, int pivot, double longueur, double amplitude, double phase, B b, B bord) {
+        double a = amplitude * Math.sin(phase * 2 * Math.PI), s = Math.sin(a), c = Math.cos(a);
+        for (double d = 1; d < longueur - 5; d += .5) i.bloc((int) Math.round(s * d), pivot - (int) Math.round(c * d), v, B.de(Material.IRON_FENCE));
+        Map<Long, B> cases = new HashMap<>();
+        for (double e = 0; e <= 5; e += .5) { double l = e < 1 ? .6 : e < 4 ? 1.6 : 2.6; for (double q = -l; q <= l + .01; q += .4) for (int o = -1; o <= 1; o++) { double d = longueur - 5 + e; cases.put(cle((int) Math.round(s * d + c * q), pivot - (int) Math.round(c * d - s * q), v + o + 100), e > 4 ? bord : b); } }
+        for (Map.Entry<Long, B> k : cases.entrySet()) i.masse(x(k.getKey()), y(k.getKey()), z(k.getKey()) - 100, x(k.getKey()), y(k.getKey()), z(k.getKey()) - 100, k.getValue());
+    }
+
+    // La gueule d'une gargouille, à gauche en u0, crache le feu jusqu'en u1, sur deux de large.
+    static void souffle(Image i, int u0, int u1, int sol, int v, int t, int dure) {
+        if (t < 14) { if (t % 4 == 0) i.particules(u0, sol + 2.5, v + .5, org.bukkit.Effect.LAVA_POP, 2, .2, 0); if (t == 0) i.son(u0, sol + 2, v, Sound.GHAST_CHARGE, .6f, .7f); return; }
+        if (t >= 14 + dure) return;
+        int l = Math.min(u1 - u0, (t - 13) * 2);
+        i.boite(u0, sol + 1, v, u0 + l, sol + 2, v + 1, B.de(Material.FIRE)).mort(u0, v, u0 + l, v + 1, sol + 1, sol + 2.8, .15);
+        if (t == 14) i.son(u0, sol + 2, v, Sound.GHAST_FIREBALL, .7f, .7f);
+        if (t % 4 == 0) for (int u = u0; u <= u0 + l; u += 2) i.particules(u, sol + 1.7, v + .5, org.bukkit.Effect.FLAME, 6, .5, .04);
+    }
+
+    // La foudre : le toit s'éclaire là où elle va tomber.
+    static void foudre(Image i, int u, int sol, int v, int t, B marque) {
+        if (t >= 30) return;
+        for (int a = -1; a <= 1; a++) for (int o = -1; o <= 1; o++) if (t < 26 && (t < 14 || t / 2 % 2 == 0)) i.bloc(u + a, sol, v + o, marque);
+        if (t == 0) i.son(u, sol + 1, v, Sound.NOTE_PLING, .7f, 1.8f);
+        if (t % 6 == 0 && t < 26) i.particules(u, sol + 1.4, v, org.bukkit.Effect.MAGIC_CRIT, 8, .8, .1);
+        if (t >= 26) i.mort(u - 1, v - 1, u + 1, v + 1, sol + 1, sol + 9, .1);
+        if (t == 26) { double x = i.r.wx(u, v) + .5, y = i.r.y + sol + 1, z = i.r.wz(u, v) + .5; i.effets.add((w, ox, oz) -> w.strikeLightningEffect(new Location(w, ox + x, y, oz + z))); }
+    }
 }
