@@ -26,7 +26,7 @@ final class Cartes {
         for (String[] c : new String[][] { { "ponton", "Le Ponton", "7" }, { "fosse", "Fosse Ardente", "7" }, { "mangrove", "La Mangrove", "7" }, { "aiguilles", "Les Aiguilles", "12" } }) {
             int r = Integer.parseInt(c[2]);
             Carte k = carte(c[0], c[1], Type.SUMO, ch -> Decors.sumo(ch, c[0], r));
-            k.departZ = r - 3; k.ecart = 1.6; k.cercleX = k.cercleZ = r - 2.5; k.zoneX = k.zoneZ = r + 1; k.borneX = 64; k.borneZ = 52; k.yMort = SOL - 3; k.grande = r > 8;
+            k.departZ = r - 3; k.ecart = 1.6; k.cercleX = k.cercleZ = r - 2.5; k.zoneX = k.zoneZ = r + 1; k.borneX = 80; k.borneZ = 80; k.yMort = SOL - 3; k.grande = r > 8;
         }
         for (String[] c : new String[][] { { "albatre", "Pont d’Albâtre" }, { "canaux", "Les Canaux" }, { "marches", "Les Cent Marches" } }) {
             Carte k = carte(c[0], c[1], Type.PONT, ch -> Decors.pont(ch, c[0]));
@@ -51,12 +51,12 @@ final class Cartes {
             k.fragile = (x, y, z) -> Math.abs(x) <= 2 && (y > SOL ? Math.abs(z) >= 31 && Math.abs(z) <= 36 : Math.abs(z) <= 18);
         }
         Carte s = carte("lacgele", "Lac Gelé", Type.SPLEEF, Decors::spleef);
-        s.departZ = 14; s.cercleX = s.cercleZ = 14; s.zoneX = s.zoneZ = 20; s.borneX = 76; s.borneZ = 40; s.yMort = SOL - 5;
+        s.departZ = 14; s.cercleX = s.cercleZ = 14; s.zoneX = s.zoneZ = 20; s.borneX = 80; s.borneZ = 80; s.yMort = SOL - 5;
         Carte b = carte("boismort", "Bois Mort", Type.BATON, Decors::baton);
-        b.departZ = 12; b.ecart = 1; b.cercleX = b.cercleZ = 3; b.zoneX = 14; b.zoneZ = 20; b.borneX = 70; b.borneZ = 40; b.yMort = SOL - 10; b.yMin = SOL - 5; b.yMax = SOL + 6;
+        b.departZ = 12; b.ecart = 1; b.cercleX = b.cercleZ = 3; b.zoneX = 14; b.zoneZ = 20; b.borneX = 80; b.borneZ = 80; b.yMort = SOL - 4; b.yMin = SOL - 5; b.yMax = SOL + 6;
         b.dedans = (x, z) -> Math.abs(x) <= 13 && Math.abs(z) <= 19;
         Carte e = carte("falaise", "Falaise Rouge", Type.PERLES, Decors::perles);
-        e.departZ = 10; e.cercleX = e.cercleZ = 9; e.zoneX = e.zoneZ = 22; e.borneX = 82; e.borneZ = 40; e.yMort = SOL - 12; e.yMax = SOL + 8;
+        e.departZ = 10; e.cercleX = e.cercleZ = 9; e.zoneX = e.zoneZ = 22; e.borneX = 80; e.borneZ = 80; e.yMort = SOL - 12; e.yMax = SOL + 8;
         e.dedans = (x, z) -> Math.abs(x) <= 21 && Math.abs(z) <= 21;
         // Hikabrain, aux mesures de Funcraft : 39 blocs entre les lits à deux, 47 à quatre ; pont à 64, rien au-delà
         // de 69, mort à 52. À quatre, rien ne se pose contre les murs.
@@ -68,7 +68,7 @@ final class Cartes {
             k.dedans = (x, z) -> Math.abs(x - .5) <= large + .5 && Math.abs(z - .5) <= lit + 6.5;
         }
         Carte m = carte("vieuxport", "Le Vieux Port", Type.MLG, Decors::mlg);
-        m.departZ = 15; m.ecart = 1.2; m.zoneX = 12; m.zoneZ = 24; m.borneX = 76; m.borneZ = 50; m.yMort = SOL - 10; m.yMin = SOL - 5; m.yMax = SOL + 7; m.litZ = 20;
+        m.departZ = 15; m.ecart = 1.2; m.zoneX = 12; m.zoneZ = 24; m.borneX = 80; m.borneZ = 80; m.yMort = SOL - 6; m.yMin = SOL - 5; m.yMax = SOL + 7; m.litZ = 20;
         m.dedans = (x, z) -> Math.abs(x) <= 11 && Math.abs(z) <= 23;
         Carte w = carte("kraken", "Baie du Kraken", Type.BEDWARS, BaieKraken::construire);
         w.departZ = BaieKraken.DEPART; w.cercleX = w.cercleZ = BaieKraken.DEPART; w.zoneX = w.zoneZ = 64; w.borneX = w.borneZ = 112; w.yMort = SOL - 18; w.yMin = SOL - 12; w.yMax = SOL + 18; w.grande = true; w.vue = 30; w.departs = Bedwars::apparition;
