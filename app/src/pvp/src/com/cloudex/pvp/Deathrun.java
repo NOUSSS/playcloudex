@@ -135,8 +135,9 @@ final class Deathrun extends Jeu {
         Piste.Etape e = p.etapes.get(k.etape);
         if (e.dehors(x, y, z)) { mourir(m, k, j, "Dans le vide"); return; }
         Material pieds = l.getBlock().getType();
-        if (pieds == Material.STATIONARY_WATER || pieds == Material.WATER) { mourir(m, k, j, "L'eau est empoisonnée"); return; }
-        if ((pieds == Material.STATIONARY_LAVA || pieds == Material.LAVA) && y - Math.floor(y) < .85) { mourir(m, k, j, "Dans la lave"); return; }
+        boolean piege = dessous.containsKey(Piege.cle((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z)));   // l'eau et la lave d'un piège : jugées plus bas, avec le retard
+        if (!piege && (pieds == Material.STATIONARY_WATER || pieds == Material.WATER)) { mourir(m, k, j, "L'eau est empoisonnée"); return; }
+        if (!piege && (pieds == Material.STATIONARY_LAVA || pieds == Material.LAVA) && y - Math.floor(y) < .85) { mourir(m, k, j, "Dans la lave"); return; }
         // Il voit les pièges avec un aller de retard et sa position en met un autre à venir : il est jugé sur
         // ce qu'il avait à l'écran.
         int retard = 1 + Math.min(8, (Affichage.ping(j) + 25) / 50);

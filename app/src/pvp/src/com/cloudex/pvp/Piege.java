@@ -168,4 +168,79 @@ final class Piege {
             if (!coin) i.masse(u, sol.en(v) + 1 + h, v + a, u, sol.en(v) + 1 + h, v + a, Math.floorMod(a * 2 + h + u + tourne, 4) == 0 ? veine : b);
         }
     }
+
+    // Une boule de trois blocs, posée sur h, le centre en (u, v).
+    static void boule(Image i, int u, int h, int v, int tourne, B b, B veine) {
+        for (int a = -1; a <= 1; a++) for (int e = 0; e < 3; e++) for (int o = -1; o <= 1; o++)
+            if (Math.abs(a) + Math.abs(e - 1) + Math.abs(o) < 3) i.masse(u + a, h + e, v + o, u + a, h + e, v + o, Math.floorMod(a + 2 * e + o + tourne, 4) == 0 ? veine : b);
+    }
+
+    // Un glaçon de deux sur deux au plafond : il craque, tombe, se brise, repousse.
+    static void glacon(Image i, int u, int v, int sol, int haut, int t, B b, B pointe) {
+        if (t < 16) {
+            if (t >= 12 || t % 4 < 2) i.boite(u, haut - 1, v, u + 1, haut, v + 1, b).bloc(u, haut - 2, v, pointe); else i.boite(u, haut - 1, v, u + 1, haut, v + 1, b);
+            if (t == 0) i.son(u, sol + 1, v, Sound.GLASS, .7f, 1.7f);
+            if (t % 4 == 0) i.particules(u + .5, sol + 1.3, v + .5, org.bukkit.Effect.SNOW_SHOVEL, 6, .4, .02);
+        } else if (t < 20) {
+            int h = haut - (haut - sol - 1) * (t - 15) / 4;
+            i.masse(u, h, v, u + 1, h + 1, v + 1, b);
+        } else if (t < 24) {
+            i.masse(u, sol + 1, v, u + 1, sol + 1, v + 1, b);
+            if (t == 20) i.son(u, sol + 1, v, Sound.GLASS, 1, .6f).particules(u + .5, sol + 1.6, v + .5, org.bukkit.Effect.SNOW_SHOVEL, 24, .7, .1);
+        } else if (t >= 40) i.boite(u, haut, v, u + 1, haut, v + 1, b);
+    }
+
+    // De l'eau brûlante sort d'un trou de u0 à u1 : elle bouillonne, puis jaillit.
+    static void geyser(Image i, int u0, int u1, int v0, int v1, int sol, int t, B eau) {
+        double u = (u0 + u1) / 2.0, v = (v0 + v1) / 2.0;
+        if (t < 14) { if (t % 4 == 0) i.particules(u, sol + 1.2, v, org.bukkit.Effect.CLOUD, 5, .3, .03); if (t == 0) i.son(u0, sol, v0, Sound.LAVA_POP, 1, .6f); return; }
+        if (t >= 38) return;
+        int h = t < 18 ? 2 : t < 34 ? 5 : 2;
+        i.boite(u0, sol + 1, v0, u1, sol + h, v1, eau).mort(u0, v0, u1, v1, sol + .8, sol + h + .8, .12);
+        if (t == 14) i.son(u0, sol, v0, Sound.FIZZ, 1, .7f);
+        if (t % 4 == 2) i.particules(u, sol + h + 1, v, org.bukkit.Effect.CLOUD, 8, .5, .06);
+    }
+
+    // Une lame ronde qui va et vient dans une fente en travers du chemin.
+    static void scie(Image i, int u, int h, int v, int tourne, B lame, B dent) {
+        for (int a = -2; a <= 2; a++) for (int e = 0; e < 3; e++) if (Math.abs(a) + e < 4 && !(Math.abs(a) == 2 && e == 2)) i.masse(u + a, h + e, v, u + a, h + e, v, Math.floorMod(a + e + tourne, 2) == 0 && (Math.abs(a) == 2 || e == 2) ? dent : lame);
+    }
+
+    // Une grille qui tombe derrière celui qui court, ou devant celui qui traîne.
+    static void herse(Image i, int demi, int sol, int v, int haut, int t, B b) {
+        int h = t < 10 ? haut : t < 14 ? haut - (haut - 1) * (t - 9) / 4 : t < 36 ? 1 : Math.min(haut, 1 + (t - 36) / 3);
+        for (int k = h; k < h + 4; k++) i.boite(-demi, sol + k, v, demi, sol + k, v, b);
+        if (t >= 10 && t < 16) i.mort(-demi, v, demi, v, sol + h, sol + h + 3.9, .1);
+        if (t == 2) i.son(0, sol + 3, v, Sound.PISTON_RETRACT, .7f, .5f);
+        if (t == 14) i.son(0, sol + 1, v, Sound.ANVIL_LAND, .5f, .7f);
+    }
+
+    // Une barre au ras du sol qui tourne autour d'un mât : on la saute.
+    static void barre(Image i, int u, int h, int v, double r0, double r1, double angle, B b) {
+        java.util.Set<Long> cases = new java.util.HashSet<>();
+        for (double d = r0; d <= r1; d += .4) cases.add(cle(u + (int) Math.round(Math.cos(angle) * d), 0, v + (int) Math.round(Math.sin(angle) * d)));
+        for (long k : cases) i.bloc(x(k), h, z(k), b).mort(x(k), z(k), x(k), z(k), h + .1, h + .9, .12);
+    }
+
+    // Des barils de poudre : la mèche clignote, tout saute sur toute la largeur, puis le sol brûle un moment.
+    static void poudre(Image i, int demi, int bord, int v, int portee, int sol, int t, B feu) {
+        for (int s : new int[] { -bord, bord }) if (t < 26) i.boite(s, sol + 1, v, s, sol + 2, v + 1, t >= 4 && t / (t < 16 ? 4 : 2) % 2 == 0 ? B.de(Material.WOOL) : B.de(Material.TNT));
+        if (t == 4) i.son(0, sol + 1, v, Sound.FUSE, 1, 1);
+        if (t < 26 || t >= 44) return;
+        i.mort(-demi, v - portee, demi, v + 1 + portee, sol + 1, sol + (t < 30 ? 3.5 : 1.7), .15);
+        if (t == 26) { i.son(0, sol + 1, v, Sound.EXPLODE, 1.6f, .9f); for (int u = -demi; u <= demi; u += demi) i.particules(u, sol + 1.5, v + .5, org.bukkit.Effect.EXPLOSION_LARGE, 3, .8, 0); }
+        if (t >= 28) for (int u = -demi; u <= demi; u++) for (int w = v - portee; w <= v + 1 + portee; w++) i.bloc(u, sol + 1, w, feu);
+    }
+
+    // L'eau envahit une zone, sauf ce qui dépasse : on monte sur une caisse et on attend.
+    interface Libre { boolean en(int u, int h, int v); }
+    static void vague(Image i, int u0, int u1, int v0, int v1, int t, int monte, int descend, Libre libre, B eau) {
+        if (t == monte - 24 || t == monte - 14) i.son((u0 + u1) / 2, 2, (v0 + v1) / 2, Sound.NOTE_BASS_GUITAR, 2, .6f);
+        if (t < monte - 24 || t >= descend) return;
+        if (t < monte) { if (t % 4 == 0) for (int v = v0 + 2; v <= v1; v += 5) i.particules((u0 + u1) / 2.0, 1.1, v, org.bukkit.Effect.SPLASH, 12, 1.4, 0); return; }
+        int h = t < monte + 4 || t >= descend - 4 ? 1 : 2;
+        for (int u = u0; u <= u1; u++) for (int v = v0; v <= v1; v++) for (int k = 1; k <= h; k++) if (libre.en(u, k, v)) i.bloc(u, k, v, eau);
+        i.mort(u0, v0, u1, v1, 1, h + .6, 0);
+        if (t == monte) i.son((u0 + u1) / 2, 2, (v0 + v1) / 2, Sound.SPLASH, 2, .5f);
+    }
 }

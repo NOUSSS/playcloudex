@@ -82,6 +82,7 @@ final class Cartes {
         n.dedans = (x, z) -> Math.abs(x) <= 46.5 && Math.abs(z) <= 46.5;
         // Deathrun : la carte garde son parcours, que lisent la construction et la partie.
         deathrun("idole", "Temple de l’Idole", Idole.piste(), Idole::construire);
+        deathrun("cimes", "Les Cimes Gelées", Cimes.piste(), Cimes::construire);
     }
 
     static void deathrun(String id, String nom, Piste p, java.util.function.BiConsumer<Chantier, Piste> construire) {
