@@ -184,6 +184,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         j.setExp(0); j.setLevel(0); j.setFireTicks(0); j.setFallDistance(0); j.setWalkSpeed(.2f); j.setFlySpeed(.1f);
         j.setAllowFlight(false); j.setMaximumNoDamageTicks(20); j.setNoDamageTicks(0);
         j.setVelocity(new Vector());
+        j.resetPlayerTime();
         EntityPlayer e = ((CraftPlayer) j).getHandle();
         e.setAbsorptionHearts(0);
         e.getDataWatcher().watch(9, (byte) 0);   // flèches plantées

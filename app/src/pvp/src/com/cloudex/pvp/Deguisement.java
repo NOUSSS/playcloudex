@@ -45,6 +45,7 @@ final class Deguisement {
     BlockPosition pose;                   // la case de son vrai bloc, ou null
     private IBlockData avant;             // ce qu'il y avait dans cette case
     int immobile;
+    boolean dit;                          // on lui parle de son bloc, en bas de l'écran
     boolean gene;                         // immobile depuis assez longtemps, mais pas de place pour un bloc
     private Location place;
     private final Deque<Location> traces = new ArrayDeque<>();   // ses dernières positions : les autres le voient un peu en retard
@@ -130,8 +131,8 @@ final class Deguisement {
         BlockPosition p = new BlockPosition(MathHelper.floor(place.getX()), MathHelper.floor(place.getY() + .001), MathHelper.floor(place.getZ()));
         IBlockData ici = w.getType(p);
         int id = Block.getId(ici.getBlock());
-        // Posé sur quelque chose, dans une case vide ou sur un tapis, sans personne dedans.
-        gene = id != 0 && id != 171 || place.getY() - p.getY() > .1 || w.getType(p.down()).getBlock() == net.minecraft.server.v1_8_R3.Blocks.AIR;
+        // Posé sur quelque chose, dans une case vide, un tapis, de l'herbe ou une fleur, sans personne dedans.
+        gene = id != 0 && id != 171 && id != 31 && id != 37 && id != 38 || place.getY() - p.getY() > .1 || w.getType(p.down()).getBlock() == net.minecraft.server.v1_8_R3.Blocks.AIR;
         if (gene) return;
         AxisAlignedBB boite = new AxisAlignedBB(p.getX(), p.getY(), p.getZ(), p.getX() + 1, p.getY() + 1, p.getZ() + 1);
         for (Player v : presents) if (v != j && v.getGameMode() != org.bukkit.GameMode.SPECTATOR && ((CraftPlayer) v).getHandle().getBoundingBox().b(boite)) return;

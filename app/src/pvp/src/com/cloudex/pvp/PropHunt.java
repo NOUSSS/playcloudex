@@ -211,7 +211,8 @@ final class PropHunt extends Jeu {
     @Override void tic() {
         tics++;
         passages.tic();
-        for (Combat.Combattant m : c.combattants.values()) { Deguisement d = deguisements.get(m.id); if (d != null) { d.tic(c.presents()); if (tics % 10 == 0) etatDuBloc(d); } }
+        List<Player> presents = c.presents();
+        for (Deguisement d : deguisements.values()) { d.tic(presents); if (tics % 10 == 0) etatDuBloc(d); }
         if (caches.membres.stream().noneMatch(m -> m.present && m.vivant)) { c.finir(chercheurs); return; }
         for (Combat.Combattant m : chercheurs.membres) if (m.present && m.vivant && m.joueur() != null && chasse()) chercher(m, m.joueur());
         if (tics % 20 != 0) return;
@@ -233,7 +234,10 @@ final class PropHunt extends Jeu {
     private void etatDuBloc(Deguisement d) {
         if (d.pose != null) { Texte.barre(d.j, "§aTu es un vrai bloc"); return; }
         if (d.gene) { Texte.barre(d.j, "§cIl faut une case vide pour devenir un vrai bloc"); return; }
-        if (d.immobile >= 20) Texte.barre(d.j, "§7Vrai bloc dans §f" + Math.max(1, (Deguisement.SOLIDE - d.immobile + 19) / 20) + " s");
+        // Il a bougé : le jeu garderait la phrase d'avant quelques secondes.
+        if (d.immobile < 20) { if (d.dit) Texte.barre(d.j, ""); d.dit = false; return; }
+        d.dit = true;
+        Texte.barre(d.j, "§7Vrai bloc dans §f" + Math.max(1, (Deguisement.SOLIDE - d.immobile + 19) / 20) + " s");
     }
 
     private void lacher() {
