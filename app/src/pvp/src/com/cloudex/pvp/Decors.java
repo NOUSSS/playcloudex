@@ -343,7 +343,8 @@ final class Decors {
             int sens = s < 0 ? 2 : 0;
             c.bloc(0, SOL, s * lit, de(Material.BED_BLOCK, sens | 8));
             c.bloc(0, SOL, s * (lit - 1), de(Material.BED_BLOCK, sens));
-            for (int x = -2; x <= 2; x++) for (int z = lit - 1; z <= lit + 3; z++) c.bloc(x, SOL + 3, s * z, verre(camp));
+            int l = fort ? 3 : 2;
+            for (int x = -l; x <= l; x++) for (int z = lit - 1; z <= lit + 3; z++) c.bloc(x, SOL + 3, s * z, verre(camp));
         }
         for (int z = -lit + 2; z <= lit - 2; z++) for (int y = 0; y < 7; y++) c.bloc(0, SOL - y, z, z == 0 && y == 0 ? OBSIDIENNE : GRES_LISSE);
         Statues.hika(c, id);
@@ -420,8 +421,8 @@ final class Decors {
             for (int h = 1; h <= 9; h++) c.bloc(cx, y0 + h, cz, Material.FENCE);
             for (int i = 1; i <= 5; i++) for (int k = 0; k < 4 - i / 3; k++) c.bloc(cx + (x > 0 ? i : -i), y0 + 9 - k - i / 3, cz, laine(k == 1 && i < 4 ? 0 : camp));
         }
-        // Le rocher sous le fort.
-        for (int k = 0; k < 14; k++) { double a = k * Math.PI / 7; int x = (int) Math.round(Math.cos(a) * 17), z = (int) Math.round(Math.sin(a) * 15) + (ouvert + fond) / 2 + 3; if (z > ouvert) c.boule(x, SOL - 14, s * z, 4 + k % 3, 2 + k % 4, 4, k % 2 == 0 ? PIERRE : de(Material.MOSSY_COBBLESTONE), .2); }
+        // Le rocher sous le fort, pas devant : on ne doit pas pouvoir y tomber sans mourir.
+        for (int k = 0; k < 14; k++) { double a = k * Math.PI / 7; int x = (int) Math.round(Math.cos(a) * 17), z = (int) Math.round(Math.sin(a) * 15) + (ouvert + fond) / 2 + 3; if (z >= ouvert + 4) c.boule(x, SOL - 14, s * z, 4 + k % 3, 2 + k % 4, 4, k % 2 == 0 ? PIERRE : de(Material.MOSSY_COBBLESTONE), .2); }
         barque(c, s * 26, SOL - 15, s * 5);
     }
 
