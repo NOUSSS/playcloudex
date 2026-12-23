@@ -102,8 +102,6 @@ final class Murder extends Jeu {
         }
     }
 
-    @Override void equiper(Combat.Combattant m, Player j) { j.setPlayerTime(18000, false); }
-
     @Override void commencer() {
         tics = 0;
         List<Combat.Combattant> l = new ArrayList<>(c.combattants.values().stream().filter(m -> m.present).toList());
@@ -144,7 +142,6 @@ final class Murder extends Jeu {
         tics++;
         passages.tic();
         corps.tic(c.presents());
-        if (tics % 10 == 0) for (Player j : c.presents()) if (j.isPlayerTimeRelative()) j.setPlayerTime(18000, false);
         if (tics < ARMES && (ARMES - tics) % 20 == 0 && ARMES - tics <= 100) c.annoncer(Texte.PREFIXE + "§eLe meurtrier a son couteau dans §f" + (ARMES - tics) / 20 + " s");
         if (tics == ARMES) armer();
         if (tics % Math.max(10, 160 / Math.max(1, c.combattants.size())) == 0 && c.terrain.monde.getEntitiesByClass(Item.class).stream().filter(i -> i.getItemStack().getType() == Material.GOLD_INGOT && c.terrain.dedans(i.getLocation())).count() < OR_MAX) semer();
@@ -363,7 +360,7 @@ final class Murder extends Jeu {
         corps.poser(j, c.presents());
         c.terrain.monde.playSound(l, Sound.HURT_FLESH, 1, .8f);
         c.fantome(j, false);
-        j.setPlayerTime(18000, false);
+        corps.taire(j, c.combattants.values().stream().filter(x -> x.present && x.vivant && x.joueur() != null).map(Combat.Combattant::joueur).toList());
         Texte.titre(j, "§cTu es mort", cause, 0, 60, 10);
         cause = "";
         lacher(m, l);

@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.server.v1_8_R3.BlockPosition;
-import net.minecraft.server.v1_8_R3.Blocks;
+import net.minecraft.server.v1_8_R3.ChunkCoordIntPair;
 import net.minecraft.server.v1_8_R3.DataWatcher;
 import net.minecraft.server.v1_8_R3.EntityPlayer;
 import net.minecraft.server.v1_8_R3.Packet;
@@ -15,15 +15,19 @@ import net.minecraft.server.v1_8_R3.PacketPlayOutBlockChange;
 import net.minecraft.server.v1_8_R3.PacketPlayOutEntityDestroy;
 import net.minecraft.server.v1_8_R3.PacketPlayOutEntityTeleport;
 import net.minecraft.server.v1_8_R3.PacketPlayOutNamedEntitySpawn;
+import net.minecraft.server.v1_8_R3.PacketPlayOutPlayerInfo;
+import net.minecraft.server.v1_8_R3.WorldSettings;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.craftbukkit.v1_8_R3.entity.CraftPlayer;
 import org.bukkit.entity.Player;
 
 // Les corps qui restent par terre, jusqu'à la fin de la partie : des copies des joueurs, qui n'existent que chez
-// les autres. En 1.8, on n'est couché que dans un lit : chaque corps a le sien, faux, tout en bas du monde.
+// les autres. En 1.8, on n'est couché que dans un lit : chaque corps a le sien, tout en bas du monde. Un vrai bloc :
+// un jeu 1.8 qui dessine un dormeur sans trouver son lit plante (tronçon renvoyé, spectateur qui arrive).
 final class Corps {
-    private static final class Mort { int id; UUID joueur; BlockPosition lit; List<Packet<?>> paquets = new ArrayList<>(); final Set<UUID> vus = new HashSet<>(); }
+    private static final class Mort { int id; Location ou; BlockPosition lit; boolean pose; List<Packet<?>> paquets = new ArrayList<>(); final Set<UUID> vus = new HashSet<>(); }
 
     final List<Mort> morts = new ArrayList<>();
 
@@ -34,7 +38,11 @@ final class Corps {
         double y = l.getY();
         while (y > 1 && !Manoir.plein(l.getWorld().getBlockAt(l.getBlockX(), (int) Math.ceil(y) - 1, l.getBlockZ()).getTypeId())) y = Math.ceil(y) - 1;
         Mort m = new Mort();
-        m.id = Cadavre.numero++; m.joueur = j.getUniqueId(); m.lit = new BlockPosition(l.getBlockX(), 1, l.getBlockZ());
+        m.id = Cadavre.numero++; m.ou = new Location(l.getWorld(), l.getBlockX(), 1, l.getBlockZ()); m.lit = new BlockPosition(l.getBlockX(), 1, l.getBlockZ());
+        // Mort au même endroit qu'un autre : le même lit.
+        m.pose = m.ou.getBlock().getType() != Material.BED_BLOCK;
+        if (m.pose) m.ou.getBlock().setTypeIdAndData(Material.BED_BLOCK.getId(), (byte) Math.floorMod(Math.round(l.getYaw() / 90), 4), false);
+        morts.add(m);
         try {
             var p = new PacketPlayOutNamedEntitySpawn(e);
             Cadavre.champ(p, "a").setInt(p, m.id);
@@ -43,26 +51,37 @@ final class Corps {
             w.a(0, (byte) 0); w.a(6, 20f); w.a(10, e.getDataWatcher().getByte(10));
             Cadavre.champ(p, "i").set(p, w);
             var lit = new PacketPlayOutBlockChange(e.world, m.lit);
-            lit.block = Blocks.BED.fromLegacyData(Math.floorMod(Math.round(l.getYaw() / 90), 4));
             var dort = new PacketPlayOutBed();
             Cadavre.champ(dort, "a").setInt(dort, m.id);
             Cadavre.champ(dort, "b").set(dort, m.lit);
             m.paquets = List.of(p, lit, dort, new PacketPlayOutEntityTeleport(m.id, (int) Math.floor(l.getX() * 32), (int) Math.floor(y * 32), (int) Math.floor(l.getZ() * 32), (byte) 0, (byte) 0, true));
         } catch (ReflectiveOperationException x) { return; }
-        morts.add(m);
         tic(temoins);
     }
 
-    // Ceux qui arrivent après (spectateurs) les voient aussi.
-    void tic(List<Player> presents) { for (Mort m : morts) for (Player t : presents) if (m.vus.add(t.getUniqueId())) for (Packet<?> p : m.paquets) envoyer(t, p); }
+    // Ceux qui arrivent après (spectateurs) les voient aussi, une fois le lit reçu.
+    void tic(List<Player> presents) {
+        for (Mort m : morts) for (Player t : presents) {
+            if (((CraftPlayer) t).getHandle().chunkCoordIntPairQueue.contains(new ChunkCoordIntPair(m.lit.getX() >> 4, m.lit.getZ() >> 4)) || !m.vus.add(t.getUniqueId())) continue;
+            for (Packet<?> p : m.paquets) envoyer(t, p);
+        }
+    }
+
+    // Un spectateur est en italique dans la liste des joueurs : pour les vivants, il y reste comme avant.
+    void taire(Player j, List<Player> vivants) {
+        EntityPlayer e = ((CraftPlayer) j).getHandle();
+        var p = new PacketPlayOutPlayerInfo(PacketPlayOutPlayerInfo.EnumPlayerInfoAction.UPDATE_GAME_MODE, List.of());
+        try { Cadavre.champ(p, "b").set(p, List.of(p.new PlayerInfoData(e.getProfile(), e.ping, WorldSettings.EnumGamemode.ADVENTURE, null))); } catch (ReflectiveOperationException x) { return; }
+        for (Player t : vivants) envoyer(t, p);
+    }
 
     void retirer() {
         for (Mort m : morts) for (UUID u : m.vus) {
             Player t = Bukkit.getPlayer(u);
             if (t == null) continue;
             envoyer(t, new PacketPlayOutEntityDestroy(m.id));
-            envoyer(t, new PacketPlayOutBlockChange(((CraftPlayer) t).getHandle().world, m.lit));
         }
+        for (Mort m : morts) if (m.pose) m.ou.getBlock().setTypeIdAndData(0, (byte) 0, false);
         morts.clear();
     }
 

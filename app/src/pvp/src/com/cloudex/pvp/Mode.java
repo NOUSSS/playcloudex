@@ -38,6 +38,7 @@ final class Mode {
     int min = 2, max, parEquipe = 1, equipes = Integer.MAX_VALUE;
     boolean clair;                  // vision nocturne pour tous, spectateurs compris : la lumière de la 1.8 n'entre pas sous un toit
     boolean frapper = true;         // faux : on ne peut pas se toucher
+    long heure = -1;                // l'heure du ciel pendant la partie (18000 : minuit) ; -1 : celle du serveur
     boolean secret;                 // rôles cachés : pas de pseudo sur les têtes, rien à ranger dans son sac, les morts ne parlent qu'entre eux
     int limite = 15;                // minutes avant l'égalité
     java.util.function.Function<Combat, Jeu> jeu = Jeu::new;
@@ -196,7 +197,7 @@ final class Mode {
         Mode ciel = ajouter(new Mode("skywars", "Skywars", Carte.Type.SKYWARS, But.ELIMINATION, o(Material.CHEST), "Pille les coffres, reste le dernier", d -> vide()));
         ciel.max = 8; ciel.limite = 40; ciel.jeter = true; ciel.jeu = Skywars::new; ciel.construire = true; ciel.faim = true; ciel.voirSante = true; ciel.perle = 1;
         Mode murder = ajouter(new Mode("murder", "Murder", Carte.Type.MANOIR, But.ELIMINATION, o(Material.IRON_SWORD), "Un meurtrier se cache parmi vous", d -> vide()));
-        murder.min = 4; murder.max = 16; murder.jeu = Murder::new; murder.secret = true; murder.frapper = false; murder.chute = false; murder.figer = true;
+        murder.min = 4; murder.max = 16; murder.jeu = Murder::new; murder.secret = true; murder.heure = 18000; murder.frapper = false; murder.chute = false; murder.figer = true;
     }
 
     static ItemStack[] litsBase(DyeColor d) {
