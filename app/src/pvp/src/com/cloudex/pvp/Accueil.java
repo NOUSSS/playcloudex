@@ -86,11 +86,10 @@ final class Accueil {
         j.updateInventory();
     }
 
-    // Gris tant qu'on n'est pas prêt, vert ensuite ; un second clic annule.
+    // Gris tant qu'on n'est pas prêt, vert ensuite ; un second clic annule. Sans éclat : il le rendrait violet.
     void objetPret(Player j, Map<Integer, Consumer<Player>> a, int s) {
         boolean pret = pvp.attente.pret(j);
         objet(j, a, s, Material.INK_SACK, pret ? 10 : 8, pret ? "§a§lPrêt §7· clic pour annuler" : "§e§lMettre prêt", pvp.attente::basculerPret);
-        if (pret) j.getInventory().setItem(s, Texte.brillant(j.getInventory().getItem(s)));
     }
 
     // On entre dans une salle d'attente : « Prêt » en main. Un clic déjà parti vers l'objet d'avant ne le met pas.

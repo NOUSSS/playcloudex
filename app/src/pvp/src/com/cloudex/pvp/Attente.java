@@ -74,7 +74,7 @@ final class Attente {
             for (Player x : joueurs(salle(mode))) Texte.dire(x, "§b" + mode.nom + " §8· §f" + (p.joueurs.contains(x.getUniqueId()) ? "" : j.getName() + (p.joueurs.size() > 1 ? " et son groupe attendent" : " attend") + " aussi §8· ") + "§7" + n + " joueur" + Texte.s(n));
         } else Texte.dire(j, "Recherche : §b" + quoi);
         for (Player x : Bukkit.getOnlinePlayers()) if (x != j && pvp.libre(x) && !p.joueurs.contains(x.getUniqueId()) && !(p.taille == 0 && de(x) != null && de(x).salle(mode)))
-            Texte.ligne(x, Texte.PREFIXE + "§b" + j.getName() + " §7cherche §f" + quoi + " ", Texte.bouton("§a[Rejoindre]", "/file " + (mode == null ? "tous" : mode.id) + (p.taille > 1 ? " " + p.taille : ""), "§7Jouer tout de suite"));
+            Texte.ligne(x, Texte.PREFIXE + "§b" + j.getName() + " §7cherche §f" + quoi + " ", Texte.bouton("§a[Rejoindre]", "/file " + (mode == null ? "tous" : mode.id) + (p.taille > 1 ? " " + p.taille : ""), p.taille == 0 ? "§7Aller dans la salle d'attente" : "§7Jouer tout de suite"));
     }
 
     void quitter(Player j, boolean dire) {

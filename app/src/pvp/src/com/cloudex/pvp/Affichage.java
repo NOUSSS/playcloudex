@@ -117,7 +117,7 @@ final class Affichage {
                 List<Player> tous = new ArrayList<>(Attente.joueurs(pvp.attente.salle(p.modes.get(0))));
                 tous.sort(java.util.Comparator.comparing(pvp.attente::pret));
                 l.add(" §7Prêts §f" + tous.stream().filter(pvp.attente::pret).count() + "§7/" + tous.size());
-                int max = tous.size() > 6 ? 5 : 6;    // 15 lignes au plus en 1.8
+                int max = tous.size() > 5 ? 4 : 5;    // 15 lignes au plus en 1.8
                 for (Player x : tous.subList(0, Math.min(max, tous.size()))) l.add((pvp.attente.pret(x) ? " §a" : " §7") + x.getName());
                 if (tous.size() > max) l.add(" §7+" + (tous.size() - max));
                 fin(l);
