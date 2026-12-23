@@ -7,6 +7,7 @@
 // chaque objet du cloud redonne exactement le fichier de ce PC.
 // Et revenir à une sauvegarde de ce PC dont une région n'est gardée que par différence (Regions.cs) envoie
 // la bonne région, ou la même rangée autrement si Windows a changé sa compression.
+// Et un tour d'hôte entier : envoyer, rendre la place, recevoir et jouer chez un autre, retrouver sa partie.
 // Usage (verifier.sh) : mono essai-envoi-difference.exe <Cloudex.exe> <port du Worker local> <dossier de travail>
 using System;
 using System.Collections;
@@ -269,6 +270,75 @@ static class EssaiEnvoiDifference
             else Cas("retour, Windows compresse autrement : même monde, sous une autre empreinte", parDifference && recu != null && hm != h && Sha(recu) == hm
                 && Enumerable.Range(0, 20).All(i => brut(recu, i).Length > 0 && brut(recu, i).SequenceEqual(brut(versions[0], i))));
         }
+
+        // 7. Tour d'hôte : ce PC rend la place, un autre reçoit le monde, y joue, le rend, et ce PC le retrouve.
+        // Le vrai code des deux côtés, contre le vrai Worker : ce qu'un pote reçoit est ce que l'autre a envoyé.
+        Func<string, string, object[], Dictionary<string, object>> demander = (methode, route, corps) =>
+        {
+            var d = new Dictionary<string, object>();
+            for (int i = 0; i < corps.Length; i += 2) d[(string)corps[i]] = corps[i + 1];
+            var rep = appeler.Invoke(null, new object[] { methode, route, methode == "GET" ? null : d, null, null, 20000, null });
+            return (Dictionary<string, object>)rep.GetType().GetField("Donnees").GetValue(rep) ?? new Dictionary<string, object>();
+        };
+        Func<string, string> prendre = pc =>
+        {
+            object j;
+            return demander("POST", "/prendre", new object[] { "machine", pc, "pseudo", pc }).TryGetValue("jeton", out j) ? (string)j : null;
+        };
+        var recuperer = synchroType.GetMethod("Recuperer", new[] { typeDico, T("Manifeste") });
+        // Reçoit la dernière génération sur un PC qui a ces fichiers-là, puis dit si son dossier est ce monde.
+        Func<object, string, Dictionary<string, byte[]>, Dictionary<string, byte[]>, bool> recevoir = (s, dossierPc, avantLui, attendu) =>
+        {
+            var fs = (IDictionary)Activator.CreateInstance(typeDico, StringComparer.OrdinalIgnoreCase);
+            foreach (var e in avantLui)
+            {
+                var x = Activator.CreateInstance(fichier);
+                fichier.GetField("H").SetValue(x, Sha(e.Value)); fichier.GetField("T").SetValue(x, (long)e.Value.Length);
+                fs[e.Key] = x;
+            }
+            long derniere = Convert.ToInt64(demander("GET", "/etat", new object[0])["generation"]);
+            recuperer.Invoke(s, new object[] { fs, synchroType.GetMethod("Telecharger").Invoke(s, new object[] { derniere }) });
+            Func<string, string> ou = rel => windows ? Path.Combine(dossierPc, rel.Replace('/', '\\')) : dossierPc.TrimEnd('\\') + "\\/" + rel.Replace('/', '\\');
+            return attendu.All(e => File.Exists(ou(e.Key)) && Complete(e.Key, File.ReadAllBytes(ou(e.Key))).SequenceEqual(Complete(e.Key, e.Value)))
+                && avantLui.Keys.All(k => attendu.ContainsKey(k) || !File.Exists(ou(k)));
+        };
+        envoyer("tour d'hôte, dernier envoi");
+        Cas("tour d'hôte : un autre PC ne peut pas héberger en même temps", prendre("pc-pote") == null);
+        demander("POST", "/liberer", new object[] { "jeton", jeton });
+        string jetonPote = prendre("pc-pote");
+        Cas("tour d'hôte : la place rendue, l'autre PC la prend", jetonPote != null);
+
+        string racineIci = racine; var synchroIci = synchro; string jetonIci = jeton;
+        var mondeIci = monde.ToDictionary(e => e.Key, e => Complete(e.Key, e.Value));
+        string racinePote = Path.Combine(travail, "monde-pote") + (windows ? "" : "\\"), etatPote = Path.Combine(travail, "etat-pote");
+        Directory.CreateDirectory(racinePote); Directory.CreateDirectory(etatPote);
+        ici = Activator.CreateInstance(T("ServeurLocal"));
+        champ("Id", "essai"); champ("Dossier", racinePote); champ("Sauvegardes", Path.Combine(travail, "sauvegardes-pote"));
+        champ("Index", Path.Combine(etatPote, "index.json")); champ("Manifeste", Path.Combine(etatPote, "manifeste.json"));
+        champ("EtatLocal", Path.Combine(etatPote, "etat.json")); champ("Envoi", Path.Combine(etatPote, "envoi"));
+        synchro = Activator.CreateInstance(synchroType, ici);
+        Cas("tour d'hôte : l'autre PC reçoit le monde exact", recevoir(synchro, racinePote, new Dictionary<string, byte[]>(), monde));
+
+        // Il joue : une région change, une autre apparaît, un fichier s'en va. Les mêmes envois, depuis son dossier.
+        racine = racinePote; etat = etatPote; jeton = jetonPote;
+        monde[grande] = Complete(grande, monde[grande]).Take(4096 * 12).Concat(Hasard(4096, 21)).Concat(Complete(grande, monde[grande]).Skip(4096 * 13)).ToArray();
+        monde["world/region/r.7.0.mca"] = Hasard(90000, 22);
+        monde["world/level.dat"] = Hasard(600, 23);
+        monde.Remove(petite);
+        File.Delete(chemin(petite));
+        envoyer("tour d'hôte, l'autre PC a joué");
+        demander("POST", "/liberer", new object[] { "jeton", jetonPote });
+
+        // Une vieille place ne publie plus, et ce PC retrouve la partie de l'autre.
+        long finale = generation;
+        var vieux = Activator.CreateInstance(T("Envoi"));
+        vieux.GetType().GetField("Fichiers").SetValue(vieux, synchroType.GetField("Local").GetValue(synchroIci).GetType().GetField("Fichiers").GetValue(synchroType.GetField("Local").GetValue(synchroIci)));
+        bool refuse = false;
+        try { synchroType.GetMethod("Publier").Invoke(synchroIci, new object[] { vieux, jetonIci, finale - 1, "Essai", false }); }
+        catch (TargetInvocationException ex) { refuse = ex.InnerException.GetType().Name == "VerrouPerduException"; }
+        Cas("tour d'hôte : l'ancien hôte ne peut plus écraser la partie de l'autre",
+            refuse && Convert.ToInt64(demander("GET", "/etat", new object[0])["generation"]) == finale);
+        Cas("tour d'hôte : ce PC retrouve le monde joué chez l'autre, fichier disparu compris", recevoir(synchroIci, racineIci, mondeIci, monde));
 
         Console.WriteLine();
         Console.WriteLine(ok + " réussis, " + ko + " en échec");

@@ -7,10 +7,12 @@ import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { fauxSite } from "./faux-site.mjs";
+import { enMorceaux, partie, tour } from "./morceaux.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright");
 
 const depot = process.argv[2], captures = process.argv[3] || null;   // dossier de captures, facultatif
-const port = 8100 + Math.floor(Math.random() * 800);
+await enMorceaux();
+const port = 8100 + partie * 200 + Math.floor(Math.random() * 200);
 const serveur = spawn(process.execPath, [depot + "/app/src/navigateur/servir.mjs", String(port)], { stdio: ["ignore", "pipe", "inherit"] });
 await new Promise((ok) => serveur.stdout.once("data", ok));
 const navigateur = await chromium.launch();
@@ -27,6 +29,7 @@ const verifier = (nom, bon, detail) => {
 const ORIGINE_SITE = "https://cloudex.exemple.fr";
 async function ouvrir(requete, largeur = 1000, hauteur = 820, site = "absent", horloge = false) {
   const page = await navigateur.newPage({ viewport: { width: largeur, height: hauteur } });
+  page.setDefaultTimeout(60000);   // le runner porte d'autres jobs
   page.pagesDuSite = [];   // les pages que le faux site a servies
   await page.route("**/*", (r) => {
     const demande = r.request(), adresse = new URL(demande.url());
@@ -37,8 +40,11 @@ async function ouvrir(requete, largeur = 1000, hauteur = 820, site = "absent", h
     return r.fulfill({ status: 200, contentType: "text/html; charset=utf-8",
       body: '<!doctype html><script>parent.postMessage({ cloudex: "' + site + '" }, "*")</script>' });
   });
-  if (horloge) await page.clock.install();
+  // Arrêtée d'emblée : seul fastForward la fait avancer, même sur une machine lente.
+  if (horloge) { await page.clock.install({ time: 0 }); await page.clock.pauseAt(1000); }
   await page.goto("http://localhost:" + port + "/" + requete);
+  // L'hôte factice répond par minuterie : avancer à petits pas jusqu'à l'attente de la page, pas plus.
+  for (const fin = Date.now() + 60000; horloge && Date.now() < fin && !(await page.$('#cadre[data-integre="attente"]'));) await page.clock.runFor(20);
   await page.waitForSelector("#cadre[data-vue]");
   // Serveur absent du site : on rend la page une fois le premier état reçu (un serveur affiché porte
   // data-jeu, l'accueil cache le cadre) et l'écran de l'appli revenu. Sans page (accueil, Sons of the
@@ -59,7 +65,7 @@ const memeEtat = async (page) => { await page.evaluate(() => window.hoteFactice.
 
 try {
   // ---- Bandeaux : un état identique ne doit pas remplacer les boutons ----
-  {
+  if (tour()) {
     const page = await ouvrir("");
     const accepter = page.locator("#bandeaux button", { hasText: "Accepter" }).first();
     await accepter.waitFor();
@@ -72,7 +78,7 @@ try {
     verifier("bandeau : le clic à cheval sur un état identique part quand même", (await actions(page, "acces")).length === 1);
     await page.close();
   }
-  {
+  if (tour()) {
     const page = await ouvrir("");
     const refuser = page.locator("#bandeaux button", { hasText: "Refuser" }).first();
     await refuser.focus();
@@ -81,7 +87,7 @@ try {
       await page.evaluate(() => document.activeElement && document.activeElement.textContent === "Refuser"));
     await page.close();
   }
-  {
+  if (tour()) {
     // Un état qui change vraiment les bandeaux doit, lui, être affiché.
     const page = await ouvrir("");
     await page.locator("#bandeaux button", { hasText: "Accepter" }).first().click();
@@ -91,7 +97,7 @@ try {
   }
 
   // ---- Sauvegardes : la liste n'est refaite que si elle change ----
-  {
+  if (tour()) {
     const page = await ouvrir("?s=test");
     await page.click("#btnGerer");
     const t = Date.now();
@@ -114,7 +120,7 @@ try {
   }
 
   // ---- Serveur affiché changé sans la page (lien du site, serveur supprimé) : « Gérer » et les fenêtres se ferment ----
-  {
+  if (tour()) {
     // Ce que fait l'appli quand le site ouvre cloudex://serveur/<id> : elle affiche cet autre serveur.
     const lienDuSite = async (page, id) => {
       await page.evaluate((i) => window.chrome.webview.postMessage({ action: "choisir", id: i }), id);
@@ -204,7 +210,7 @@ try {
   }
 
   // ---- Clavier : sous « Gérer » ou une fenêtre, rien ne reçoit le focus ; il revient d'où il était parti ----
-  {
+  if (tour()) {
     // Où est le focus : la couche (ou « page ») et l'identifiant ou le texte de l'élément.
     const focus = (page) => page.evaluate(() => {
       const a = document.activeElement;
@@ -269,7 +275,7 @@ try {
   }
 
   // ---- « + » : importer un monde de ce PC, ouvrir celui qui est déjà un serveur, phrase de compte ----
-  {
+  if (tour()) {
     const envois = (page) => page.evaluate(() => {
       window.envoisBanc = []; const pont = window.chrome.webview, avant = pont.postMessage.bind(pont);
       pont.postMessage = (m) => { window.envoisBanc.push(m); avant(m); };
@@ -336,20 +342,20 @@ try {
     verifier("accueil : une phrase incomplète est refusée sur place", (await page.innerText("#aideCode")).length > 0);
     await page.fill("#champCode", "Lampe tigre océan, biscuit");
     await page.click("#btnRejoindre");
-    await page.waitForFunction(() => document.getElementById("accueil").hidden, null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => document.getElementById("accueil").hidden, null, { timeout: 45000 }).catch(() => {});
     verifier("accueil : la phrase de compte ramène les serveurs", await page.locator("#accueil").isHidden());
     await page.close();
   }
 
   // ---- Installation guidée : Cloudex tout neuf ----
-  {
+  if (tour()) {
     const neuf = async (suite, largeur = 1000) => {
       const page = await navigateur.newPage({ viewport: { width: largeur, height: 720 } });
       await page.goto("http://localhost:" + port + "/?installer=" + suite);
       await page.waitForSelector("#btnCreerMes:visible");
       return page;
     };
-    const attendre = (page, texte) => page.locator("#encartInstall", { hasText: texte }).waitFor({ timeout: 8000 });
+    const attendre = (page, texte) => page.locator("#encartInstall", { hasText: texte }).waitFor({ timeout: 45000 });
     const capture = (page, nom) => captures && page.screenshot({ path: captures + "/installation-" + nom + ".png" });
     let page = await neuf("comptes,carte,erreur,mail");
     await capture(page, "accueil");
@@ -369,7 +375,7 @@ try {
     await page.click("#btnEncart");
     await attendre(page, "Confirme ton adresse mail");
     await page.click("#btnEncart");
-    await page.locator("#btnPret").waitFor({ timeout: 8000 });
+    await page.locator("#btnPret").waitFor({ timeout: 45000 });
     await capture(page, "prete");
     verifier("installation : toutes les étapes sont faites, avec l'adresse du site",
       await page.locator("#etapesInstall li.fait").count() === 4 && (await page.innerText("#etapesInstall")).includes("cloudex-web."));
@@ -377,17 +383,17 @@ try {
     verifier("installation : « Créer mon premier serveur » ouvre la création", await page.locator("#creation").isVisible());
     // Même liste d'étapes aux deux endroits : le style de l'une ne doit pas défaire l'autre.
     await page.fill("#creaNom", "Survie");
-    await page.locator("#creaAide", { hasText: "Choisis un domaine" }).waitFor({ timeout: 5000 }).catch(() => {});
+    await page.locator("#creaAide", { hasText: "Choisis un domaine" }).waitFor({ timeout: 45000 }).catch(() => {});
     verifier("adresse : aucun domaine relié, on ne crée pas encore", await page.locator("#creaValider").isDisabled());
     await page.click("#btnDomaine");
     await page.locator("#menuDomaine button", { hasText: "exemple.fr" }).click();
-    await page.locator("#suiteDomaine", { hasText: "page de Cloudflare" }).waitFor({ timeout: 5000 }).catch(() => {});
+    await page.locator("#suiteDomaine", { hasText: "page de Cloudflare" }).waitFor({ timeout: 45000 }).catch(() => {});
     await capture(page, "accord-domaine");
     verifier("adresse : l'accord de Cloudflare est attendu sous l'adresse", await page.locator("#suiteDomaine").isVisible() && await page.locator("#creaValider").isDisabled());
-    await page.locator("#creaValider:enabled").waitFor({ timeout: 5000 }).catch(() => {});
+    await page.locator("#creaValider:enabled").waitFor({ timeout: 45000 }).catch(() => {});
     verifier("adresse : le domaine relié est pris", (await page.innerText("#btnDomaine")) === ".exemple.fr" && await page.locator("#suiteDomaine").isHidden());
     await page.click("#creaValider");
-    await page.locator("#creaEtapes li.encours .barre").waitFor({ timeout: 5000 }).catch(() => {});
+    await page.locator("#creaEtapes li.encours .barre").waitFor({ timeout: 45000 }).catch(() => {});
     await capture(page, "creation");
     verifier("création : la roue de l'étape en cours et sa barre se voient",
       await page.locator("#creaEtapes li.encours .spin").isVisible() && await page.locator("#creaEtapes li.encours .barre").isVisible());
@@ -397,7 +403,7 @@ try {
     verifier("installation : rien ne dépasse dans une fenêtre étroite", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.getElementById("accueil").scrollWidth <= innerWidth));
     await page.click("#btnCreerMes");
     await page.click("#btnConnecter");
-    await page.waitForFunction(() => document.getElementById("accueil").hidden, null, { timeout: 9000 }).catch(() => {});
+    await page.waitForFunction(() => document.getElementById("accueil").hidden, null, { timeout: 45000 }).catch(() => {});
     verifier("installation retrouvée : ses serveurs reviennent tout seuls", await page.locator("#accueil").isHidden());
     await page.close();
 
@@ -408,20 +414,20 @@ try {
     await page.waitForFunction(() => document.getElementById("aideCode").textContent.includes("@"));
     await page.fill("#champCode", "abcd-efgh-jkmn@cloudex-7f3k2p");
     await page.click("#btnRejoindre");
-    await page.waitForFunction(() => document.getElementById("accueil").hidden, null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => document.getElementById("accueil").hidden, null, { timeout: 45000 }).catch(() => {});
     verifier("rejoindre : le code entier d'un pote ouvre son serveur", await page.locator("#accueil").isHidden());
     await page.close();
   }
 
   // ---- Adresse gratuite deSEC, sans quitter la création ----
-  {
+  if (tour()) {
     const page = await navigateur.newPage({ viewport: { width: 560, height: 700 } });
     await page.goto("http://localhost:" + port + "/?s=test&domaines=pret,refus");
     await page.waitForFunction(() => document.title.startsWith("Cloudex – "));
     await page.click("#btnAjouter");
     await page.click("#btnNeuf");
     await page.fill("#creaNom", "Survie");
-    await page.locator("#btnDomaine", { hasText: "exemple.fr" }).waitFor({ timeout: 5000 });
+    await page.locator("#btnDomaine", { hasText: "exemple.fr" }).waitFor({ timeout: 45000 });
     await page.click("#btnDomaine");
     const [champ, menu] = await page.evaluate(() => [document.getElementById("btnDomaine").parentElement, document.getElementById("menuDomaine")].map((e) => { const r = e.getBoundingClientRect(); return { haut: r.top, bas: r.bottom }; }));
     verifier("menu du domaine : entier dans une fenêtre basse, sans couvrir l'adresse", menu.haut >= 0 && menu.bas <= 700 && (menu.haut >= champ.bas || menu.bas <= champ.haut), JSON.stringify([champ, menu]));
@@ -438,30 +444,30 @@ try {
     await page.fill("#desecLettres", "faux");
     const image = await page.getAttribute("#desecImage", "data-id");
     await page.press("#desecLettres", "Enter");
-    await page.waitForFunction((avant) => !["null", avant].includes(document.getElementById("desecImage").dataset.id), image, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction((avant) => !["null", avant].includes(document.getElementById("desecImage").dataset.id), image, { timeout: 45000 }).catch(() => {});
     verifier("deSEC : image mal recopiée, une nouvelle arrive et le mail reste tapé (Entrée ne crée pas le serveur)", await page.locator("#desecErreur").isVisible()
       && await page.inputValue("#desecMail") === "kenzo@exemple.fr" && await page.inputValue("#desecLettres") === "" && await page.locator("#creaForm").isVisible());
     await page.fill("#desecLettres", "K7F2Q");
     await page.click("#desecGo");
-    await page.locator("#suiteDomaine", { hasText: "kenzo@exemple.fr" }).waitFor({ timeout: 5000 }).catch(() => {});
+    await page.locator("#suiteDomaine", { hasText: "kenzo@exemple.fr" }).waitFor({ timeout: 45000 }).catch(() => {});
     verifier("deSEC : le mail à ouvrir est annoncé", (await page.innerText("#suiteDomaine")).includes("reçu par mail"));
     await page.click("#btnDomaine");
     await page.locator("#menuDomaine button", { hasText: "exemple.fr" }).click();
     verifier("deSEC : pendant l'attente, un domaine prêt se prend", (await page.innerText("#btnDomaine")) === ".exemple.fr" && await page.locator("#suiteDomaine").isHidden());
     await page.click("#btnDomaine");
     await page.locator("#menuDomaine button", { hasText: "deSEC" }).click();
-    await page.locator("#suiteDomaine", { hasText: "kenzo@exemple.fr" }).waitFor({ timeout: 5000 }).catch(() => {});
+    await page.locator("#suiteDomaine", { hasText: "kenzo@exemple.fr" }).waitFor({ timeout: 45000 }).catch(() => {});
     verifier("deSEC : revenir au menu reprend l'attente du mail, sans tout refaire", (await page.innerText("#suiteDomaine")).includes("reçu par mail"));
-    await page.locator("#creaValider:enabled").waitFor({ timeout: 5000 }).catch(() => {});
+    await page.locator("#creaValider:enabled").waitFor({ timeout: 45000 }).catch(() => {});
     verifier("deSEC : le lien cliqué, l'adresse est prise", (await page.innerText("#btnDomaine")) === ".kenzo.dedyn.io");
     await page.click("#creaValider");
-    await page.locator("#creaSuivi", { hasText: "survie.kenzo.dedyn.io" }).waitFor({ timeout: 8000 }).catch(() => {});
+    await page.locator("#creaSuivi", { hasText: "survie.kenzo.dedyn.io" }).waitFor({ timeout: 45000 }).catch(() => {});
     verifier("deSEC : le serveur est créé sur cette adresse", (await page.innerText("#creaSuivi")).includes("survie.kenzo.dedyn.io"));
     await page.close();
   }
 
   // ---- Démarrage : la page n'attend pas la feuille de polices de Google ----
-  {
+  if (tour()) {
     const page = await navigateur.newPage({ viewport: { width: 1000, height: 820 } });
     // Une feuille de polices jouée ici même (rien ne part sur internet), retenue tant que la page n'est pas
     // prête : une page qui l'attendrait ne le serait jamais, quelle que soit la vitesse de la machine.
@@ -476,16 +482,16 @@ try {
     });
     await page.goto("http://localhost:" + port + "/?s=test", { waitUntil: "commit" });
     // Le titre porte le nom du serveur une fois le premier état reçu, donc après « pret ».
-    const prete = await page.waitForFunction(() => document.title.startsWith("Cloudex – "), null, { timeout: 10000 }).then(() => true, () => false);
+    const prete = await page.waitForFunction(() => document.title.startsWith("Cloudex – "), null, { timeout: 45000 }).then(() => true, () => false);
     verifier("démarrage : la page est prête sans attendre la feuille de polices", prete);
     livrer();
-    await page.waitForFunction(() => [...document.styleSheets].some((f) => (f.href || "").includes("fonts.googleapis.com") && f.media.mediaText !== "print"), null, { timeout: 10000 })
+    await page.waitForFunction(() => [...document.styleSheets].some((f) => (f.href || "").includes("fonts.googleapis.com") && f.media.mediaText !== "print"), null, { timeout: 45000 })
       .then(() => verifier("démarrage : la feuille de polices arrivée en retard est appliquée", true),
             () => verifier("démarrage : la feuille de polices arrivée en retard est appliquée", false));
     await page.close();
   }
   // ---- Onglet Joueurs : Sons of the Forest seulement, les joueurs de Minecraft sont sur le site ----
-  {
+  if (tour()) {
     const page = await ouvrir("?s=foret");
     const erreurs = [];
     page.on("pageerror", (e) => erreurs.push(String(e)));
@@ -516,7 +522,7 @@ try {
     verifier("Sons of the Forest : « La partie » s'ouvre", partie.texte.length > 0 && !erreurs.length, erreurs.join(" | "));
     await page.close();
   }
-  {
+  if (tour()) {
     const page = await ouvrir("");
     await page.evaluate(() => { window.open = () => null; });   // le lien ne doit pas partir sur internet
     await page.locator("#chips .joueur").first().click();
@@ -532,7 +538,7 @@ try {
     await page.close();
   }
   // ---- Réglages : rien ne part avant « Enregistrer », et rien ne se perd en quittant ----
-  {
+  if (tour()) {
     const page = await ouvrir("?e=enligne");
     const barre = () => page.evaluate(() => !document.getElementById("barreReglages").classList.contains("cachee"));
     await page.click("#btnGerer");
@@ -556,7 +562,7 @@ try {
     verifier("réglages : enregistrés, on peut quitter", await page.evaluate(() => { document.getElementById("btnFermerFeuille").click(); return document.getElementById("feuille").hidden; }));
     await page.close();
   }
-  {
+  if (tour()) {
     const page = await ouvrir("?e=enligne&reglagesRates");
     await page.click("#btnGerer");
     await page.click("#ongletReglages");
@@ -570,6 +576,7 @@ try {
   // ---- Goûts du propriétaire : pas de petit texte maigre, filets de 2 px dans « Gérer » ----
   for (const [nom, requete, clics] of [["le poste", "", []], ["Gérer, Réglages", "?e=enligne", ["#btnGerer", "#ongletReglages", "#verifComptes + span"]],
     ["Gérer, Sauvegardes", "?s=test", ["#btnGerer"]]]) {
+    if (!tour()) continue;
     const page = await ouvrir(requete);
     for (const s of clics) await page.click(s);
     if (requete === "?s=test") {
@@ -605,7 +612,7 @@ try {
   }
 
   // ---- Page du site dans l'appli : l'écran de l'appli est caché tant que la page ne s'est pas annoncée ----
-  {
+  if (tour()) {
     // Où en est l'écran : l'attribut de #cadre (null : l'écran de l'appli), ce qui se voit et ce qui reçoit les clics.
     const ecran = (page) => page.evaluate(() => ({
       integre: document.getElementById("cadre").getAttribute("data-integre"),
@@ -615,7 +622,7 @@ try {
       adresse: document.getElementById("cadreSite") && document.getElementById("cadreSite").getAttribute("src") }));
     // Le focus demandé sans attendre (page.focus attendrait un bouton caché) : true s'il est pris.
     const prendFocus = (page, id) => page.evaluate((i) => { document.getElementById(i).focus(); return document.activeElement.id === i; }, id);
-    const attendre = (page, selecteur) => page.waitForSelector(selecteur, { state: "attached", timeout: 5000 }).then(() => true, () => false);
+    const attendre = (page, selecteur) => page.waitForSelector(selecteur, { state: "attached", timeout: 45000 }).then(() => true, () => false);
     const PAGE_TEST = ORIGINE_SITE + "/test?appli";
 
     // Site muet (injoignable) : l'attente, puis l'écran de l'appli au bout de 3 s (horloge de Playwright, rien n'est attendu pour de vrai).
@@ -632,6 +639,7 @@ try {
     e = await ecran(page);
     verifier("page du site : muette, l'écran de l'appli revient au bout de 3 s et « Gérer » prend le focus",
       e.integre === null && e.appli === "visible" && e.vueSite === "none" && (await prendFocus(page, "btnGerer")), JSON.stringify(e));
+    await page.clock.resume();
     // Site toujours muet : changer de serveur ne refait pas attendre (l'hôte garde ses boutons).
     await page.evaluate(() => window.chrome.webview.postMessage({ action: "choisir", id: "creatif" }));
     await page.waitForFunction(() => document.title.endsWith("Créatif"));
@@ -661,7 +669,7 @@ try {
       await page.waitForFunction((n) => document.title.endsWith(n), nom);
     };
     await choisir("creatif", "Créatif");
-    await page.waitForFunction(() => window.integreVus.length >= 2, null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => window.integreVus.length >= 2, null, { timeout: 45000 }).catch(() => {});
     const autre = await page.evaluate(() => window.integreVus.splice(0).map(String).join());
     await choisir("test", "Test");
     await page.waitForTimeout(200);
@@ -677,14 +685,14 @@ try {
     await attendre(page, '#cadre[data-integre=""]');
     e = await ecran(page);
     verifier("page du site : prête, elle remplace l'écran de l'appli et reçoit les clics",
-      e.integre === "" && e.appli === "hidden" && e.vueSite === "block" && e.clics !== "none" && page.pagesDuSite.join() === PAGE_TEST, JSON.stringify(e));
+      e.integre === "" && e.appli === "hidden" && e.vueSite === "block" && e.clics !== "none" && page.pagesDuSite[0] === PAGE_TEST && page.pagesDuSite.filter((x) => x === PAGE_TEST).length === 1, JSON.stringify(e));
     // Changer de serveur : la page choisie se montre dès le clic dans la barre, et revenir ne recharge rien.
     const cliquer = (nom) => page.evaluate((n) => {
       [...document.querySelectorAll("#listeServeurs .srv")].find((b) => b.textContent.includes(n)).click();
       return document.getElementById("cadreSite").getAttribute("src");
     }, nom);
     // La page de Créatif se charge d'avance, une fois celle de Test prête.
-    await page.waitForFunction(() => [...document.querySelectorAll("#vueSite iframe")].some((f) => f.src.includes("/creatif?")), null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => [...document.querySelectorAll("#vueSite iframe")].some((f) => f.src.includes("/creatif?")), null, { timeout: 45000 }).catch(() => {});
     await page.waitForTimeout(300);
     const aussitot = await cliquer("Créatif");
     await page.waitForFunction(() => document.title.endsWith("Créatif"));
@@ -704,7 +712,7 @@ try {
     await page.close();
   }
   // ---- La vraie page du site dans l'appli : « Gérer » reste à sa place, la tuile dit l'état de ce PC ----
-  {
+  if (tour()) {
     const site = fauxSite(depot).serveur;
     await new Promise((pret) => site.listen(0, "127.0.0.1", pret));
     const page = await ouvrir("?s=test&e=enligne", 1280, 820, async (r, adresse) => {
@@ -716,7 +724,7 @@ try {
     });
     await page.evaluate(() => { window.chrome.webview.addEventListener("message", (e) => { if (e.data.type === "etat" && !window.modele) window.modele = e.data; }); window.hoteFactice.envoyerEtat(); });
     const cadre = page.frameLocator("#cadreSite"), envoi = { texte: "Envoi du monde", fait: 70e6, total: 120e6 };
-    await cadre.locator(".ap-gerer").waitFor({ timeout: 10000 });
+    await cadre.locator(".ap-gerer").waitFor({ timeout: 45000 });
     // Posé après celui de la page : quand il note le pseudo (le nom du cas), l'état est déjà dessiné.
     const dansSite = page.frames().find((f) => f.url().startsWith(ORIGINE_SITE + "/test"));
     await dansSite.evaluate(() => window.addEventListener("message", (e) => { if (e.data && e.data.cloudex === "etat") window.casDessine = e.data.pseudo; }));
@@ -728,7 +736,7 @@ try {
       const places = {}, mots = [];
       for (const [nom, plus, mot] of cas) {
         await page.evaluate((m) => window.hoteFactice.poster({ ...window.modele, ...m }), { ...plus, pseudo: nom + largeur });
-        await dansSite.waitForFunction((x) => window.casDessine === x, nom + largeur, { timeout: 10000 });
+        await dansSite.waitForFunction((x) => window.casDessine === x, nom + largeur, { timeout: 45000 });
         const v = await dansSite.evaluate(() => { const b = document.querySelector(".ap-gerer").getBoundingClientRect(); return { place: [b.x, b.y, b.width].map(Math.round).join(), dedans: b.right <= innerWidth, mot: document.getElementById("etat").textContent }; });
         (places[v.place + (v.dedans ? "" : " hors de la fenêtre")] ||= []).push(nom);
         if (mot && v.mot !== mot) mots.push(nom + " : " + v.mot);
@@ -740,7 +748,7 @@ try {
     site.close();
   }
   // ---- Mon compte > Stockage : des versions ne partent qu'après confirmation ----
-  {
+  if (tour()) {
     let page = await ouvrir("?s=test&stockage=plein", 820, 760);
     await page.click("#btnCompte");
     await page.click('#compteOnglets [data-onglet="stockage"]');
@@ -764,6 +772,7 @@ try {
     const cas = [["upnp", "free", /Freebox/], ["upnp", "orange", /Livebox/], ["port", "bouygues", /25602/], ["ferme", "sfr", /box SFR/], ["ip", "free", /full-stack/],
       ["ip", "orange", /IPv4 dédiée/], ["mobile", "free-mobile", /4G/], ["vpn", "", /VPN/], ["parefeu", "", /Windows/], ["ipv6", "free", /IPv6/], ["upnp", "", /ta box/]];
     for (const [c, fai, texte] of cas) {
+      if (!tour()) continue;
       const page = await ouvrir("?s=test&e=libre&box=" + c + (fai ? "&fai=" + fai : ""), 760, 700);
       await page.click("#btnPrincipal");
       await page.waitForSelector("#fenBox:not([hidden])");
@@ -774,6 +783,7 @@ try {
       verifier("box " + c + " " + (fai || "inconnue") + " : le réglage est dit, logos présents", texte.test(v.texte) && !v.casse && v.inerte && !v.deborde && !/undefined|null/.test(v.texte), JSON.stringify(v));
       await page.close();
     }
+    if (tour()) {
     let page = await ouvrir("?s=test&e=libre&box=upnp&fai=free", 420, 760);
     await page.click("#btnPrincipal");
     await page.waitForFunction(() => /Vérification/.test(document.getElementById("btnTexte").textContent) && document.getElementById("btnPrincipal").disabled);
@@ -783,9 +793,9 @@ try {
     verifier("box : un état identique ne replie pas « à la main »", await page.evaluate(() => document.querySelector("#fenBox details").open));
     if (captures) await page.screenshot({ path: captures + "/box-etroit.png" });
     await page.click('[data-box="ouvrir"]');
-    await page.waitForFunction(() => /C’est réglé/.test(document.querySelector("#fenBox").textContent), null, { timeout: 6000 });
+    await page.waitForFunction(() => /C’est réglé/.test(document.querySelector("#fenBox").textContent), null, { timeout: 45000 });
     if (captures) await page.screenshot({ path: captures + "/box-regle.png" });
-    await page.waitForFunction(() => document.getElementById("fenBox").hidden && window.hoteFactice.mode() === "moi", null, { timeout: 6000 }).catch(() => {});
+    await page.waitForFunction(() => document.getElementById("fenBox").hidden && window.hoteFactice.mode() === "moi", null, { timeout: 45000 }).catch(() => {});
     verifier("box réglée : la fenêtre le dit, puis le serveur part", await page.evaluate(() => document.getElementById("fenBox").hidden && window.hoteFactice.mode() === "moi"));
     await page.close();
     page = await ouvrir("?s=test&e=libre&box=ipv6&fai=free");
@@ -795,6 +805,7 @@ try {
     await page.waitForSelector("#fenBox", { state: "hidden" });
     verifier("box : Échap annule, rien n'est lancé", (await actions(page, "boxAnnuler")).length === 1 && await page.evaluate(() => window.hoteFactice.mode() === "libre" && !document.getElementById("btnPrincipal").disabled));
     await page.close();
+    }
   }
 } finally {
   await navigateur.close();

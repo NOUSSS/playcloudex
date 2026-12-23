@@ -2,7 +2,7 @@
 // son script de mise en ligne. Une liaison oubliée ne fait pas d'erreur à l'envoi : Cloudflare la
 // retire et le Worker s'en passe en silence. Les scripts PowerShell sont lus, jamais lancés.
 // Usage : node banc-liaisons.mjs <dépôt>
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 const depot = process.argv[2];
 const lire = (f) => readFileSync(depot + "/" + f, "utf8");
 const workers = [
@@ -52,8 +52,9 @@ for (const [i, nom] of [[0, "survie-gifi"], [1, "cloudex-mcp"], [2, "cloudex-sit
   verifie("installation guidée, " + p.nom + " : tout ce que le Worker lit est déclaré" + (manque.length ? " (manque " + manque.join(", ") + ")" : ""), !manque.length);
   // Un import oublié : l'installation échouerait chez Cloudflare, pas ici.
   const importes = Object.keys(p.modules).filter((m) => m.endsWith(".js")).flatMap((m) => [...lire(p.dossier + "/" + m).matchAll(/^import\b[^"']*["']\.\/([^"']+)["']/gm)].map((x) => x[1]));
-  const oublies = importes.filter((m) => !p.modules[m]);
-  verifie("installation guidée, " + p.nom + " : modules importés tous envoyés" + (oublies.length ? " (manque " + oublies.join(", ") + ")" : ""), importes.length > 0 && !oublies.length);
+  // Un module renommé ou retiré : l'appli, qui les embarque, ne se compilerait plus.
+  const oublies = importes.filter((m) => !p.modules[m]).concat(Object.keys(p.modules).filter((m) => !existsSync(depot + "/" + p.dossier + "/" + m)));
+  verifie("installation guidée, " + p.nom + " : modules importés tous envoyés, et tous là" + (oublies.length ? " (manque " + oublies.join(", ") + ")" : ""), importes.length > 0 && !oublies.length);
   for (const l of p.liaisons.filter((l) => l.namespace_id)) { verifie("limiteur " + p.nom + "/" + l.name + " : namespace à lui seul", !ids.has(l.namespace_id)); ids.set(l.namespace_id, p.nom); }
 }
 console.log("\n" + ok + " réussis, " + ko + " en échec");

@@ -62,7 +62,8 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 - Tout vérifier hors Windows : `sh app/src/tests/verifier.sh` (dernière ligne « == Tout est bon »).
   `DLL_WEBVIEW2=<dossier>` compile aussi le C# avec mcs et lance les essais sous mono ;
   `BANC_INTERFACE=1` ajoute l'interface dans Chromium. GitHub Actions le lance sur chaque PR
-  (`.github/workflows/verifier.yml`), interface comprise, sans les essais sous mono.
+  (`.github/workflows/verifier.yml`), interface et essais sous mono compris ; sur une PR, les
+  groupes lents que rien n'a touchés sont sautés (`touche`, dans `verifier.sh`).
 - Interface hors Windows : `node app/src/navigateur/servir.mjs 8137` (faux hôte
   `hote-factice.js`, `?vide` = accueil, prototypes à `/refonte/`).
 - Compiler : `app\src\compiler.ps1` (`-Sortie` pour une copie de test). Publier chez tous les

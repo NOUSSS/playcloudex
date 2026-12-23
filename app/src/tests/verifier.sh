@@ -4,24 +4,35 @@
 # Usage : sh app/src/tests/verifier.sh
 #   MONDE_PALWORLD=<dossier d'un monde Palworld> : ajoute le banc Palworld (il lui faut un vrai monde).
 #   PARTIE_COOP=<dossier d'une partie Palworld en coop> : la convertit aussi en mémoire (rien n'est écrit).
-#   DLL_WEBVIEW2=<dossier des DLL WebView2>      : compile aussi le C# avec mcs (voir compiler-linux.sh).
+#   DLL_WEBVIEW2=<dossier des DLL WebView2>      : compile aussi le C# et l'essaie sous mono (voir essais-mono.sh).
 #   BANC_INTERFACE=1                             : ajoute le banc de l'interface (il lui faut Playwright et son Chromium).
+#   DEPUIS=<commit>                             : saute les groupes lents (site, page, interface, mono) que rien n'a touchés depuis ce commit.
 # Prérequis : Node 22 ou plus récent, python3.
 set -e
 ICI="$(cd "$(dirname "$0")" && pwd)"
 D="$(cd "$ICI/../../.." && pwd)"
 banc() { node --import "$ICI/wasm-loader.mjs" "$@"; }
 
-# Trois bancs passent leur temps à attendre (minuteries, navigateur) : à la suite, ils prenaient trois
-# minutes sur quatre. Lancés ensemble dès le début, leur sortie s'affiche à leur place plus bas.
+# Ces groupes passent leur temps à attendre (minuteries, navigateur) : lancés ensemble dès le début,
+# leur sortie s'affiche à leur place plus bas.
 LENTS="$(mktemp -d)"
-trap 'kill $SITE $PAGE $INTERFACE 2>/dev/null || true; rm -rf "$LENTS"' EXIT
-attendre() { code=0; wait "$1" || code=$?; cat "$LENTS/$2"; return $code; }
-node --import "$ICI/wasm-loader.mjs" "$ICI/banc-site.mjs" "$D" > "$LENTS/site" 2>&1 & SITE=$!
-node "$ICI/banc-page-site.mjs" "$D" > "$LENTS/page" 2>&1 & PAGE=$!
-INTERFACE=
-if [ -n "$BANC_INTERFACE" ]; then
+trap 'kill $SITE $PAGE $INTERFACE $MONO 2>/dev/null || true; rm -rf "$LENTS"' EXIT
+attendre() { [ -n "$1" ] || { echo "Sauté : rien de ce qu'il vérifie n'a changé"; return 0; }; code=0; wait "$1" || code=$?; cat "$LENTS/$2"; return $code; }
+# touche <chemins> : vrai si l'un d'eux, ou la vérification elle-même, a changé depuis DEPUIS (toujours vrai sans DEPUIS).
+[ -z "$DEPUIS" ] || git -C "$D" diff --name-only --no-renames "$DEPUIS" > "$LENTS/changes"
+touche() { [ -z "$DEPUIS" ] || grep -qE "^($1|app/src/tests/verifier\.sh|\.github/workflows/verifier\.yml)" "$LENTS/changes"; }
+SITE= PAGE= INTERFACE= MONO=
+if touche 'site/|app/src/worker/|app/src/tests/(banc-site|wasm-)'; then
+  node --import "$ICI/wasm-loader.mjs" "$ICI/banc-site.mjs" "$D" > "$LENTS/site" 2>&1 & SITE=$!
+fi
+if touche 'site/|app/src/tests/(banc-page-site|faux-site|morceaux)'; then
+  node "$ICI/banc-page-site.mjs" "$D" > "$LENTS/page" 2>&1 & PAGE=$!
+fi
+if [ -n "$BANC_INTERFACE" ] && touche 'app/ui/|site/|app/src/navigateur/|app/src/Cloudex\.cs|app/src/tests/(banc-interface|faux-site|morceaux)'; then
   node "$ICI/banc-interface.mjs" "$D" > "$LENTS/interface" 2>&1 & INTERFACE=$!
+fi
+if [ -n "$DLL_WEBVIEW2" ] && touche 'app/src/[^/]*\.cs|app/src/icone|app/src/(plugin|coop|worker)/|app/src/tests/(essai|compiler-linux|worker-local|wasm-|verif-csharp5)'; then
+  sh "$ICI/essais-mono.sh" "$D" "$DLL_WEBVIEW2" > "$LENTS/mono" 2>&1 & MONO=$!
 fi
 
 echo "== Syntaxe des scripts"
@@ -59,9 +70,9 @@ node "$ICI/banc-coop.mjs" "$D" $PARTIE_COOP
 echo "== Banc des repères"
 banc "$ICI/banc-reperes.mjs" "$D"
 echo "== Banc du site"
-attendre $SITE site
+attendre "$SITE" site
 echo "== Banc de la page d'un serveur (navigateur)"
-attendre $PAGE page
+attendre "$PAGE" page
 echo "== Banc « qui peut entrer »"
 banc "$ICI/banc-acces.mjs" "$D/app/src/worker/survie-gifi.js"
 echo "== Banc du MCP (cloudex-mcp)"
@@ -74,73 +85,10 @@ if [ -n "$MONDE_PALWORLD" ]; then
 fi
 if [ -n "$BANC_INTERFACE" ]; then
   echo "== Banc de l'interface (Chromium)"
-  attendre $INTERFACE interface
+  attendre "$INTERFACE" interface
 fi
 if [ -n "$DLL_WEBVIEW2" ]; then
-  echo "== Compilation du C# (mcs)"
-  sh "$ICI/compiler-linux.sh" "$D" "$DLL_WEBVIEW2"
-  if command -v mono >/dev/null 2>&1; then
-    echo "== Essai des gardes de la mise à jour (mono)"
-    mcs -codepage:utf8 -out:/tmp/build/essai-majappli.exe "$ICI/essai-majappli.cs"
-    mono /tmp/build/essai-majappli.exe /tmp/build/Cloudex.exe
-    echo "== Essai des sauvegardes Palworld entières (mono)"
-    mcs -codepage:utf8 -out:/tmp/build/essai-sav.exe "$ICI/essai-sav.cs"
-    mono /tmp/build/essai-sav.exe /tmp/build/Cloudex.exe
-  fi
-  if command -v mono >/dev/null 2>&1; then
-    echo "== Essai des dossiers du monde Minecraft (mono)"
-    mcs -codepage:utf8 -out:/tmp/build/essai-monde-minecraft.exe "$ICI/essai-monde-minecraft.cs"
-    mono /tmp/build/essai-monde-minecraft.exe /tmp/build/Cloudex.exe
-    echo "== Essai des mondes de ce PC à importer (mono)"
-    mcs -langversion:5 -codepage:utf8 -out:/tmp/build/essai-mondes.exe "$ICI/essai-mondes.cs"
-    mono /tmp/build/essai-mondes.exe /tmp/build/Cloudex.exe
-    echo "== Essai d'un remplacement ou d'une création interrompus (mono)"
-    mcs -langversion:5 -codepage:utf8 -out:/tmp/build/essai-remplacer.exe "$ICI/essai-remplacer.cs"
-    mono /tmp/build/essai-remplacer.exe /tmp/build/Cloudex.exe
-    echo "== Essai de la récupération du monde et de son annulation (mono)"
-    TRAVAIL=$(mktemp -d)
-    mkdir -p "$TRAVAIL/objets"
-    node "$ICI/essai-reception.mjs" 8471 "$TRAVAIL/objets" & FAUX=$!
-    sleep 1
-    mcs -codepage:utf8 -out:/tmp/build/essai-reception.exe "$ICI/essai-reception.cs"
-    mono /tmp/build/essai-reception.exe /tmp/build/Cloudex.exe 8471 "$TRAVAIL" || { kill $FAUX; exit 1; }
-    kill $FAUX; rm -rf "$TRAVAIL"
-    echo "== Essai de l'envoi des régions par différence, contre le vrai Worker (mono)"
-    TRAVAIL=$(mktemp -d)
-    node --import "$ICI/wasm-loader.mjs" "$ICI/worker-local.mjs" 8472 "$D/app/src/worker/survie-gifi.js" & LOCAL=$!
-    sleep 1
-    mcs -codepage:utf8 -r:System.Web.Extensions.dll -out:/tmp/build/essai-envoi-difference.exe "$ICI/essai-envoi-difference.cs"
-    mono /tmp/build/essai-envoi-difference.exe /tmp/build/Cloudex.exe 8472 "$TRAVAIL" || { kill $LOCAL; exit 1; }
-    kill $LOCAL; rm -rf "$TRAVAIL"
-    echo "== Essai de l'installation guidée, contre un faux Cloudflare (mono)"
-    TRAVAIL=$(mktemp -d)
-    cp /tmp/build/Cloudex.exe "$TRAVAIL/"
-    node --import "$ICI/wasm-loader.mjs" "$ICI/essai-installation.mjs" 8473 "$D/app/src/worker/survie-gifi.js" & FAUX=$!
-    sleep 1
-    mcs -langversion:5 -codepage:utf8 -r:System.Web.Extensions.dll -r:System.IO.Compression.dll -out:"$TRAVAIL/essai-installation.exe" "$ICI/essai-installation.cs"
-    mono "$TRAVAIL/essai-installation.exe" 8473 "$D" || { kill $FAUX; exit 1; }
-    kill $FAUX; rm -rf "$TRAVAIL"
-    echo "== Essai des options de test (mono)"
-    mcs -codepage:utf8 -out:/tmp/build/essai-options.exe "$ICI/essai-options.cs"
-    mono /tmp/build/essai-options.exe /tmp/build/Cloudex.exe
-    echo "== Essai des réglages d'un serveur (mono)"
-    mcs -langversion:5 -codepage:utf8 -out:/tmp/build/essai-reglages.exe "$ICI/essai-reglages.cs"
-    mono /tmp/build/essai-reglages.exe /tmp/build/Cloudex.exe
-  fi
-  if command -v mono >/dev/null 2>&1; then
-    echo "== Essai des liens cloudex:// (mono)"
-    mcs -codepage:utf8 -out:/tmp/build/essai-lien-cloudex.exe "$ICI/essai-lien-cloudex.cs"
-    mono /tmp/build/essai-lien-cloudex.exe /tmp/build/Cloudex.exe
-    echo "== Essai de l'ouverture d'un port de la box : UPnP, PCP, NAT-PMP (mono)"
-    node "$ICI/essai-box.mjs" 19000 15351 18790 & BOX=$!
-    sleep 1
-    mcs -codepage:utf8 -out:/tmp/build/essai-box.exe "$ICI/essai-box.cs"
-    mono /tmp/build/essai-box.exe /tmp/build/Cloudex.exe 19000 15351 18790 || { kill $BOX; exit 1; }
-    kill $BOX
-    echo "== Essai des optimisations d'office (mono)"
-    mcs -codepage:utf8 -r:System.IO.Compression.dll -r:System.IO.Compression.FileSystem.dll -r:System.Web.Extensions.dll \
-      -out:/tmp/build/essai-optimisation.exe "$ICI/essai-optimisation.cs"
-    mono /tmp/build/essai-optimisation.exe /tmp/build/Cloudex.exe
-  fi
+  echo "== Vrai code de l'appli (mono)"
+  attendre "$MONO" mono
 fi
 echo "== Tout est bon"

@@ -27,6 +27,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: runner.environment == 'github-hosted'
         with:
@@ -34,6 +36,16 @@ jobs:
       # Sans Playwright, le banc de la page d'un serveur se saute sans échouer. Notre runner a déjà Node et
       # les bibliothèques de Chromium (--with-deps demande sudo), et garde le Chromium téléchargé.
       - run: npm install --no-save playwright@1.63.0 && npx playwright install ${{ runner.environment == 'github-hosted' && '--with-deps' || '' }} chromium
+      # Le vrai code de l'appli, sous mono : notre runner l'a déjà. La DLL ne sert qu'à compiler.
+      - if: runner.environment == 'github-hosted'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq mono-devel
+      - run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/webview2.zip" https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.4402.50/microsoft.web.webview2.1.0.4402.50.nupkg
+          echo "ce932a5fc2e49a050839434eec3d31f8ff0b7cb8e2ffcc79cb541b256f4b1f2b  $RUNNER_TEMP/webview2.zip" | sha256sum -c
+          unzip -qo "$RUNNER_TEMP/webview2.zip" 'lib/net462/*' -d "$RUNNER_TEMP/webview2"
       - run: sh app/src/tests/verifier.sh
         env:
           BANC_INTERFACE: "1"
+          DLL_WEBVIEW2: ${{ runner.temp }}/webview2/lib/net462
+          # Sur une PR (commit de fusion, son premier parent est main), les bancs lents ne tournent que si elle les touche.
+          DEPUIS: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}

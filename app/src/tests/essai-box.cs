@@ -124,7 +124,8 @@ static class EssaiBox
         var essai = box.Assembly.GetType("SurvieGifi.EssaiBox");
         box.Assembly.GetType("SurvieGifi.Connexion").GetField("Url").SetValue(null, http);
         var journal = new System.Collections.Generic.List<string>();
-        Func<object> faire = () => essai.GetMethod("Faire").Invoke(null, new object[] { "CODE", 25631, 25631, false, new Action<string>(journal.Add) });
+        int libre = int.Parse(args[3]) + 1;   // deux vérifications tournent parfois sur la même machine
+        Func<object> faire = () => essai.GetMethod("Faire").Invoke(null, new object[] { "CODE", libre, libre, false, new Action<string>(journal.Add) });
         Func<object, string> conclure = c => (string)essai.GetMethod("Conclure").Invoke(null, new[] { c });
         Regler("{}");
         object constat = faire();
@@ -132,7 +133,7 @@ static class EssaiBox
         Regler("{\"boxFermee\":true}");
         constat = faire();
         Cas("Essai de la box : fermée, et le port est rendu à chaque fois", Champ(constat, "Joint4") == "False" && conclure(constat) == "upnp", conclure(constat) + " " + string.Join(" | ", journal.ToArray()));
-        var occupe = new System.Net.Sockets.TcpListener(IPAddress.Any, 25631);
+        var occupe = new System.Net.Sockets.TcpListener(IPAddress.Any, libre);
         occupe.Start();
         Cas("Essai de la box : port déjà pris sur ce PC, on n'empêche pas d'héberger", conclure(faire()) == null);
         occupe.Stop();
