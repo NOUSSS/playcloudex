@@ -80,6 +80,8 @@ final class Cartes {
         Carte n = carte("naufrage", "Le Naufrage", Type.SKYWARS, Naufrage::construire);
         n.zoneX = n.zoneZ = 47; n.borneX = 104; n.borneZ = 94; n.yMort = SOL - 24; n.yMin = SOL - 16; n.yMax = SOL + 30; n.vue = 26;
         n.dedans = (x, z) -> Math.abs(x) <= 46.5 && Math.abs(z) <= 46.5;
+        Carte d = carte("thermes", "Les Thermes du Large", Type.BASSIN, DecorsBassin::construire);
+        d.zoneX = d.zoneZ = 6; d.borneX = 88; d.borneZ = 80; d.yMort = SOL - 8; d.yMax = DeACoudre.PLANCHE + 4; d.vue = 14;
     }
 
     static Carte carte(String id, String nom, Type t, Consumer<Chantier> c) { Carte k = new Carte(id, nom, t, c); TOUTES.add(k); return k; }
