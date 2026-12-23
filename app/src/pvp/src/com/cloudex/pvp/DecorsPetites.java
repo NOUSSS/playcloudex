@@ -328,15 +328,15 @@ final class DecorsPetites {
 
     static void boisMort(Chantier c) {
         for (int s = -1; s <= 1; s += 2) {
-            Bati b = Bati.camp(c, s).a(0, -7, 43);
+            Bati b = Bati.camp(c, s).a(0, -15, 43);
             for (int h = 0; h < 18; h++) { int y = h; double r = 21 * Math.pow(1 - h / 18.0, .55); c.disque(0, b.y - h, b.z, r + 1.5, (x, z, d) -> d > r + c.bruit(x * .3, z * .3 + y * .4) * 3 - 1.5 ? null : y == 0 ? c.palette(x, z, .25, CENDRES, de(Material.GRASS), TERRE_SECHE, CENDRES) : y < 3 ? TERRE : c.bruit(x * .4, z * .4 + y * .3) < .5 ? PIERRE : de(Material.COBBLESTONE)); }
             if (s < 0) manoir(b); else cimetiere(b);
         }
         for (int k = 0; k < 10; k++) {
             double a = k * Math.PI / 5 + .32; int x = (int) Math.round(Math.cos(a) * 27), z = (int) Math.round(Math.sin(a) * 24);
             if (Math.abs(x) < 14) continue;
-            c.disque(x, SOL - 7, z, 3.8, CENDRES); c.racine(x, SOL - 8, z, 3.4, 8, TERRE, PIERRE); arbreTordu(c, x, SOL - 6, z, 9 + k % 4 * 2, a);
-            if (k % 3 == 0) c.bloc(x + 2, SOL - 6, z, de(Material.JACK_O_LANTERN, k % 4));
+            c.disque(x, SOL - 15, z, 3.8, CENDRES); c.racine(x, SOL - 16, z, 3.4, 8, TERRE, PIERRE); arbreTordu(c, x, SOL - 14, z, 9 + k % 4 * 2, a);
+            if (k % 3 == 0) c.bloc(x + 2, SOL - 14, z, de(Material.JACK_O_LANTERN, k % 4));
         }
         Statues.baton(c);
     }
@@ -460,47 +460,5 @@ final class DecorsPetites {
         if (n > .4) b.boite(u + large - 3, h0 + 5, v - 1, u + large - 2, h0 + 5, v - 1, laine(k));
         for (int h = h0 + 1; h <= h0 + haut + 1; h++) b.bloc(u + large - 1, h, v - 1, de(Material.LADDER, b.vz > 0 ? 2 : 3));
         if (n < .5) b.bloc(u + 2, h0 + haut + 1, v + 2, de(Material.HAY_BLOCK)); else b.bloc(u + 1, h0 + haut + 1, v + 2, de(Material.CLAY)).bloc(u + 3, h0 + haut + 1, v + 3, de(Material.HARD_CLAY));
-    }
-
-    // ---------- Le Vieux Port : des quais, des entrepôts, une grue, un navire à quai ----------
-
-    static void vieuxPort(Chantier c) {
-        DecorsPont.lagon(c, false);
-        for (int s = -1; s <= 1; s += 2) {
-            Bati b = Bati.camp(c, s); int k = s < 0 ? 14 : 11;
-            // Le bout de quai où l'on joue : pavé, bordé aux couleurs du camp, sur des pieux.
-            for (int u = -3; u <= 3; u++) for (int v = 13; v <= 21; v++) {
-                if (Math.abs(u) == 3 && (v == 13 || v == 21)) continue;
-                boolean bord = Math.abs(u) == 3 || v == 13 || v == 21;
-                b.bloc(u, 0, v, bord ? argile(k) : (u + v) % 2 == 0 ? BRIQUE : de(Material.STONE, 6)).bloc(u, -1, v, bord ? CHENE_NOIR : PAVE);
-                if (Math.abs(u) == 2 && (v - 13) % 4 == 1) b.boite(u, MER_H - 2, v, u, -2, v, POUTRE);
-            }
-            for (int h = -11; h <= -5; h += 6) b.boite(-2, h, 14, 2, h, 14, SAPIN).boite(-2, h, 18, 2, h, 18, SAPIN).boite(-2, h, 14, -2, h, 18, SAPIN).boite(2, h, 14, 2, h, 18, SAPIN);
-            Cartes.lit(c, s < 0 ? 0 : 1, 20, false);
-            // Le grand quai du fond.
-            b.boite(-34, MER_H - 2, 34, 34, -12, 58, PAVE).boite(-34, -11, 34, 34, -11, 58, BRIQUE).boite(-34, -11, 34, 34, -11, 34, CISELE);
-            for (int u = -34; u <= 34; u++) for (int v = 35; v <= 58; v++) if (b.c.bruit(u * .4, v * .4 + s) < .35) b.bloc(u, -11, v, PAVE);
-            for (int u = -32; u <= 32; u += 8) b.boite(u, -10, 34, u, -10, 34, CHENE_NOIR).boite(u, MER_H - 2, 33, u, -11, 33, POUTRE);
-            for (int u = -28; u <= 28; u += 14) lanterne(b, u, -10, 36);
-            B[] murs = { argile(0), argile(4), argile(1), argile(14), argile(8) };
-            for (int i = 0; i < 5; i++) DecorsPont.maison(b.a(-26 + i * 13 + (i > 2 ? 1 : i < 2 ? -1 : 0), -11, 43), i % 2 == 0 ? 5 : 4, i == 2 ? 4 : 2 + (i + (s > 0 ? 1 : 0)) % 2, murs[(i + (s > 0 ? 2 : 0)) % 5], i + s + 1);
-            // Des caisses, des tonneaux.
-            for (int i = 0; i < 14; i++) { int u = -30 + i * 5 - i % 3, v = 37 + i * 7 % 4; B x = i % 3 == 0 ? de(Material.LOG, 1) : i % 3 == 1 ? SAPIN : de(Material.HAY_BLOCK); b.bloc(u, -10, v, x).bloc(u + 1, -10, v, x); if (i % 2 == 0) b.bloc(u, -9, v, x); }
-            grue(b.a(s > 0 ? 15 : -15, -11, 37), k);
-        }
-        phare(Bati.camp(c, 1).a(-26, -2, 24), 14);
-        for (int q = -1; q <= 1; q += 2) { barque(c, q * 14, SOL + MER_H + 1, q * 6); barque(c, q * 22, SOL + MER_H + 1, -q * 12); }
-        Lobby.galion(c, 2, SOL + MER_H + 2, -66);
-        Statues.mlg(c);
-    }
-
-    // La grue du port : un pylône de bois, une longue flèche au-dessus de l'eau, sa charge au bout de la corde.
-    static void grue(Bati b, int k) {
-        b.boite(-2, 1, -2, 2, 3, 2, PAVE);
-        for (int u = -2; u <= 2; u += 4) for (int v = -2; v <= 2; v += 4) b.boite(u, 4, v, u, 15, v, POUTRE);
-        for (int h = 6; h <= 14; h += 4) b.boite(-2, h, -2, 2, h, -2, SAPIN).boite(-2, h, 2, 2, h, 2, SAPIN).boite(-2, h, -2, -2, h, 2, SAPIN).boite(2, h, -2, 2, h, 2, SAPIN);
-        b.boite(-3, 16, -3, 3, 16, 3, CHENE_NOIR).boite(-2, 17, -1, 2, 20, 3, SAPIN).boite(-1, 18, -1, 1, 19, -1, verre(4)).boite(-1, 18, 0, 1, 19, 0, LUEUR).boite(-3, 21, -2, 3, 21, 4, laine(k));
-        for (int i = 0; i <= 13; i++) b.bloc(0, 20 + i * 2 / 3, -2 - i, POUTRE).bloc(0, 21 + i * 2 / 3, -2 - i, POUTRE);
-        b.boite(0, 12, -15, 0, 27, -15, CLOTURE).boite(-1, 9, -16, 1, 11, -14, SAPIN).boite(-1, 10, -16, 1, 10, -14, laine(k)).boite(0, 17, 4, 0, 19, 7, CHENE_NOIR).boite(-1, 16, 6, 1, 18, 8, de(Material.IRON_BLOCK));
     }
 }

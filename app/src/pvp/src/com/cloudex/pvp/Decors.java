@@ -240,9 +240,11 @@ final class Decors {
     static void spleef(Chantier c) { DecorsPetites.lacGele(c); }
 
     static void baton(Chantier c) {
-        c.disque(0, SOL, 0, 4.4, (x, z, d) -> d > 3.4 ? CHENE_NOIR : d < 1.5 ? argile(10) : BRIQUE);
-        c.racine(0, SOL - 1, 0, 3.6, 8, BRIQUE, PAVE);
-        for (int s = -1; s <= 1; s += 2) { int camp = s < 0 ? 14 : 11; c.disque(0, SOL, s * 12, 2.6, (x, z, d) -> d > 1.8 ? argile(camp) : BRIQUE); c.racine(0, SOL - 1, s * 12, 2, 7, BRIQUE, PAVE); }
+        for (int s = -1; s <= 1; s += 2) {
+            int camp = s < 0 ? 14 : 11;
+            c.disque(0, SOL, s * 12, 2.6, (x, z, d) -> d > 1.8 ? argile(camp) : BRIQUE); c.racine(0, SOL - 1, s * 12, 2, 7, BRIQUE, PAVE);
+            for (int z = 0; z <= 9; z++) for (int y = 0; y < 7; y++) c.bloc(0, SOL - y, s * z, y == 0 ? (z == 0 ? argile(10) : z % 3 == 0 ? CHENE_NOIR : BRIQUE) : y == 1 ? argile(z == 0 ? 10 : camp) : c.palette(z, y, .3, BRIQUE, de(Material.SMOOTH_BRICK, 2), de(Material.SMOOTH_BRICK, 1), BRIQUE));
+        }
         DecorsPetites.boisMort(c);
     }
 
@@ -357,8 +359,6 @@ final class Decors {
         for (int k = 0; k < 14; k++) { double a = k * Math.PI / 7; int x = (int) Math.round(Math.cos(a) * 17), z = (int) Math.round(Math.sin(a) * 15) + (ouvert + fond) / 2 + 3; if (z >= ouvert + 4) c.boule(x, SOL - 14, s * z, 4 + k % 3, 2 + k % 4, 4, k % 2 == 0 ? PIERRE : de(Material.MOSSY_COBBLESTONE), .2); }
         barque(c, s * 26, SOL - 15, s * 5);
     }
-
-    static void mlg(Chantier c) { DecorsPetites.vieuxPort(c); }
 
     // ---------- étages ----------
 

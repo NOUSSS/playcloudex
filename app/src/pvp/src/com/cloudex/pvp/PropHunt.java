@@ -25,7 +25,6 @@ import org.bukkit.block.Block;
 import org.bukkit.entity.Firework;
 import org.bukkit.entity.Player;
 import org.bukkit.event.block.Action;
-import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.FireworkMeta;
@@ -72,6 +71,7 @@ final class PropHunt extends Jeu {
     private final List<Combat.Combattant> trouves = new ArrayList<>();
     private final Map<UUID, Integer> trouvailles = new HashMap<>();     // chercheur -> combien il en a trouvé
     private final Passages passages = new Passages(c);
+    private Combat.Combattant trouve;       // celui qu'on vient de trouver, pas encore annoncé
     private int tics;
 
     PropHunt(Combat c) { super(c); }
@@ -343,9 +343,6 @@ final class PropHunt extends Jeu {
         return true;
     }
 
-    // Son bloc ou son poisson par terre le trahirait.
-    @Override boolean jeter(PlayerDropItemEvent e, Combat.Combattant m) { e.setCancelled(true); return true; }
-
     private void fusee(Location l) {
         Firework f = l.getWorld().spawn(l.add(0, 1, 0), Firework.class);
         FireworkMeta m = f.getFireworkMeta();
@@ -358,10 +355,13 @@ final class PropHunt extends Jeu {
 
     @Override boolean revient(Combat.Combattant m) { return true; }
 
-    @Override String annonce(Combat.Combattant m, Combat.Combattant tueur) {
-        if (!cache(m)) return tueur == null ? null : m.equipe.couleur + m.nom + " §7a été assommé par " + tueur.equipe.couleur + tueur.nom;
-        int n = restants() - 1;
-        return m.equipe.couleur + m.nom + " §7a été trouvé" + (tueur == null ? "" : " par " + tueur.equipe.couleur + tueur.nom) + (n > 0 ? " §8· §f" + n + " §7encore caché" + Texte.s(n) : "");
+    // Appelé juste après mort() : celui qu'on vient de trouver est déjà passé chez les chercheurs.
+    @Override String recit(Combat.Combattant m, Combat.Combattant tueur) {
+        String par = tueur == null ? "" : " par " + tueur.equipe.couleur + tueur.nom;
+        if (m != trouve) return tueur == null ? null : " §7a été assommé" + par;
+        trouve = null;
+        int n = restants();
+        return " §7a été trouvé" + par + (n > 0 ? " §8· §f" + n + " §7encore caché" + Texte.s(n) : "");
     }
 
     @Override void mort(Combat.Combattant m, Player j, Combat.Combattant tueur, boolean definitif) {
@@ -371,6 +371,7 @@ final class PropHunt extends Jeu {
         j.getWorld().playSound(j.getLocation(), Sound.HURT_FLESH, 1, 1);
         m.tenu = c.dureeManche();
         trouves.add(m);
+        trouve = m;
         if (tueur != null) trouvailles.merge(tueur.id, 1, Integer::sum);
         passer(m, chercheurs);
         Texte.titre(j, "§cTrouvé", "§fTu cherches avec les autres", 0, 50, 10);
@@ -388,9 +389,11 @@ final class PropHunt extends Jeu {
 
     @Override String fin() { return c.gagnante == null ? null : c.gagnante == chercheurs ? "§cTout le monde a été trouvé" : "§f" + restants() + " §9joueur" + (restants() > 1 ? "s n'ont" : " n'a") + " pas été trouvé" + Texte.s(restants()); }
 
-    @Override String bilan(Combat.Combattant m) {
-        if (trouves.contains(m)) return "  §7Trouvé au bout de §f" + Texte.temps(Math.max(0, m.tenu));
-        return cache(m) ? "  §7Personne ne t'a trouvé" : "  §7Joueurs trouvés §f" + trouvailles.getOrDefault(m.id, 0);
+    @Override String bilan(Combat.Combattant m) { return null; }
+
+    @Override String place(Combat.Combattant m) {
+        if (trouves.contains(m)) return "Trouvé au bout de §f" + Texte.temps(Math.max(0, m.tenu));
+        return cache(m) ? "Personne ne t'a trouvé" : "Joueurs trouvés §f" + trouvailles.getOrDefault(m.id, 0);
     }
 
     // Ceux qu'on a trouvés n'ont pas gagné, même si les chercheurs l'emportent : ils ont leur propre camp au bilan.

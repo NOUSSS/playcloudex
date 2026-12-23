@@ -13,7 +13,7 @@ import org.bukkit.potion.PotionEffectType;
 // Un mode de jeu : ses règles et son équipement.
 final class Mode {
     // Comment on gagne une manche (ou un point).
-    enum But { ELIMINATION, COUPS, PONT, LITS, LIT_POINT, LIT_SAUT, VIES }
+    enum But { ELIMINATION, COUPS, PONT, LITS, LIT_SAUT, VIES }
 
     // Équipement pour une couleur d'équipe : 0-8 la barre, 9-35 le sac, 36-39 bottes, jambes, plastron, casque.
     interface Kit { ItemStack[] pour(DyeColor d); }
@@ -28,7 +28,7 @@ final class Mode {
     int coups;                      // COUPS : coups à donner, par joueur de l'équipe
     int vies;
     int invulnerable = 20;          // la moitié, en tics, entre deux coups
-    boolean degats = true, chute = true, faim, regen = true, construire, figer, voirSante, remettre, recharge, infini, jeter;   // recharge : la flèche revient ; infini : blocs à volonté ; jeter : même ses armes
+    boolean degats = true, chute = true, faim, regen = true, construire, figer, voirSante, remettre, recharge, jeter, fixe;   // recharge : la flèche revient ; jeter : même ses armes ; fixe : l'inventaire ne se range pas et ne se jette pas
     int reapparition;               // tics avant de revenir
     double perle = 16;              // secondes entre deux perles
     int vieMax = 20;
@@ -39,7 +39,8 @@ final class Mode {
     boolean clair;                  // vision nocturne pour tous, spectateurs compris : la lumière de la 1.8 n'entre pas sous un toit
     boolean frapper = true;         // faux : on ne peut pas se toucher
     long heure = -1;                // l'heure du ciel pendant la partie (18000 : minuit) ; -1 : celle du serveur
-    boolean secret;                 // rôles cachés : pas de pseudo sur les têtes, rien à ranger dans son sac, les morts ne parlent qu'entre eux
+    boolean secret;                 // rôles cachés : pas de pseudo sur les têtes, les morts ne parlent qu'entre eux
+    boolean sansBleu;               // pas de joueur bleu : ses blocs se confondraient avec l'eau
     int limite = 15;                // minutes avant l'égalité
     // Deux camps qui n'ont pas le même rôle : leurs noms, et comment les tirer au sort avec tous les joueurs.
     String[] camps;
@@ -64,7 +65,10 @@ final class Mode {
         return !partie() || (!secret || camps.stream().mapToInt(List::size).sum() >= min) && camps.size() <= equipes && camps.stream().allMatch(c -> c.size() <= parEquipe) && camps.stream().mapToInt(List::size).sum() <= max;
     }
 
-    boolean respawn() { return but == But.PONT || but == But.LITS || but == But.LIT_POINT || but == But.LIT_SAUT || but == But.VIES; }
+    // Le rang de la couleur de l'équipe n, dans Combat.TEINTURES.
+    int teinte(int n) { return sansBleu && n > 0 ? n + 1 : n; }
+
+    boolean respawn() { return but == But.PONT || but == But.LITS || but == But.LIT_SAUT || but == But.VIES; }
 
     static final List<Mode> TOUS = new ArrayList<>();
 
@@ -176,12 +180,8 @@ final class Mode {
             k[0] = inc(e(o(Material.IRON_SWORD), TRANCHANT, 1)); k[1] = inc(e(o(Material.IRON_PICKAXE), EFFICACE, 1)); k[2] = o(Material.GOLDEN_APPLE, 64); for (int i = 3; i < 10; i++) k[i] = o(Material.SANDSTONE, 64, 2); return k;
         }));
         hika.points = 5; hika.construire = true; hika.figer = true; hika.chute = false; hika.recul = "pont"; hika.remettre = true; hika.voirSante = true; hika.cassables.add(Material.SANDSTONE);
-        Mode mlg = ajouter(new Mode("mlgrush", "MLG Rush", Carte.Type.MLG, But.LIT_POINT, o(Material.STICK), "Traverse et casse le lit, 5 points", d -> {
-            ItemStack[] k = vide(); k[0] = e(o(Material.STICK), RECUL, 1); k[1] = o(Material.SANDSTONE, 64); k[2] = inc(e(o(Material.DIAMOND_PICKAXE), EFFICACE, 1)); return k;
-        }));
-        mlg.points = 5; mlg.construire = true; mlg.figer = true; mlg.degats = false; mlg.recul = "baton"; mlg.remettre = true; mlg.infini = true; mlg.cassables.add(Material.BED_BLOCK);
         Mode baton = ajouter(new Mode("stickfight", "Stick Fight", Carte.Type.BATON, But.ELIMINATION, e(o(Material.STICK), RECUL, 1), "Bâton de recul, 5 manches", d -> {
-            ItemStack[] k = vide(); k[0] = e(o(Material.STICK), RECUL, 1); k[1] = o(Material.WOOL, 16, donnee(d)); k[2] = inc(o(Material.SHEARS)); return k;
+            ItemStack[] k = vide(); k[0] = e(o(Material.STICK), RECUL, 1); k[1] = o(Material.WOOL, 64, donnee(d)); k[2] = inc(o(Material.SHEARS)); return k;
         }));
         baton.points = 5; baton.construire = true; baton.figer = true; baton.degats = false; baton.recul = "baton"; baton.remettre = true;
         Mode perles = ajouter(new Mode("pearlfight", "Pearl Fight", Carte.Type.PERLES, But.VIES, o(Material.ENDER_PEARL), "3 vies, perles et bâton de recul", d -> {
@@ -201,9 +201,13 @@ final class Mode {
         ciel.max = 8; ciel.limite = 40; ciel.jeter = true; ciel.jeu = Skywars::new; ciel.construire = true; ciel.faim = true; ciel.voirSante = true; ciel.perle = 1;
         Mode props = ajouter(new Mode("prophunt", "Prop Hunt", Carte.Type.MANOIR, But.ELIMINATION, o(Material.BOOKSHELF), "Déguisé en meuble, ne te fais pas trouver", d -> vide()));
         props.min = 3; props.max = 12; props.parEquipe = 11; props.equipes = 2; props.camps = new String[] { "Chercheurs", "Cachés" }; props.roles = PropHunt::roles; props.jeu = PropHunt::new;
-        props.chute = false; props.figer = true; props.reapparition = 60; props.heure = 18000;
+        props.chute = false; props.figer = true; props.fixe = true; props.reapparition = 60; props.heure = 18000;
         Mode murder = ajouter(new Mode("murder", "Murder", Carte.Type.MANOIR, But.ELIMINATION, o(Material.IRON_SWORD), "Un meurtrier se cache parmi vous", d -> vide()));
-        murder.min = 4; murder.max = 16; murder.jeu = Murder::new; murder.secret = true; murder.heure = 18000; murder.frapper = false; murder.chute = false; murder.figer = true;
+        murder.min = 4; murder.max = 16; murder.jeu = Murder::new; murder.secret = true; murder.fixe = true; murder.heure = 18000; murder.frapper = false; murder.chute = false; murder.figer = true;
+        Mode de = ajouter(new Mode("deacoudre", "Dé à coudre", Carte.Type.BASSIN, But.VIES, o(Material.WATER_BUCKET), "Saute dans l'eau, évite les blocs", d -> { ItemStack[] k = vide(); cuir(k, d); return k; }));
+        de.max = 10; de.sansBleu = true; de.vies = DeACoudre.VIES; de.limite = 30; de.jeu = DeACoudre::new; de.frapper = false; de.degats = false; de.chute = false;
+        Mode tag = ajouter(new Mode("tnttag", "TNT Tag", Carte.Type.TAG, But.ELIMINATION, o(Material.TNT), "Refile la TNT avant qu'elle explose", d -> vide()));
+        tag.min = 3; tag.max = 12; tag.limite = 40; tag.jeu = TntTag::new; tag.degats = false; tag.chute = false; tag.figer = true; tag.fixe = true;
     }
 
     static ItemStack[] litsBase(DyeColor d) {

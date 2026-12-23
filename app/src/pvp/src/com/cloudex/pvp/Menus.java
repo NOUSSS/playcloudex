@@ -48,14 +48,15 @@ final class Menus implements Listener {
             if (a != null && e.getClick() != ClickType.DOUBLE_CLICK) { Texte.son(j, Sound.CLICK, .5f, 1.4f); a.accept(j, e.getClick()); }
             return;
         }
-        Combat c = pvp.combat(j);
-        if ((c == null || c.mode.secret) && j.getGameMode() != GameMode.CREATIVE) e.setCancelled(true);
+        if (fixe(j)) e.setCancelled(true);
     }
+
+    boolean fixe(Player j) { Combat c = pvp.combat(j); return (c == null || c.mode.fixe) && j.getGameMode() != GameMode.CREATIVE; }
 
     @EventHandler
     public void glisser(InventoryDragEvent e) {
         Player j = (Player) e.getWhoClicked();
-        if (e.getInventory().getHolder() instanceof Menu || (pvp.combat(j) == null || pvp.combat(j).mode.secret) && j.getGameMode() != GameMode.CREATIVE) e.setCancelled(true);
+        if (e.getInventory().getHolder() instanceof Menu || fixe(j)) e.setCancelled(true);
     }
 
     // Icônes centrées, 7 par ligne, avec une marge.

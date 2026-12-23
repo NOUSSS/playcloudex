@@ -6,7 +6,9 @@ import com.cloudex.pvp.Chantier.B;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.World;
 
 // Les cartes, avec leurs mesures de jeu. Le décor (Decors.java) reçoit un chantier et construit autour :
 // il ne doit rien poser dans l'espace de jeu au-dessus du sol.
@@ -54,8 +56,10 @@ final class Cartes {
         Carte s = carte("lacgele", "Lac Gelé", Type.SPLEEF, Decors::spleef);
         s.departZ = 14; s.cercleX = s.cercleZ = 14; s.zoneX = s.zoneZ = 20; s.borneX = 80; s.borneZ = 80; s.yMort = SOL - 5;
         Carte b = carte("boismort", "Bois Mort", Type.BATON, Decors::baton);
-        b.departZ = 12; b.ecart = 1; b.cercleX = b.cercleZ = 3; b.zoneX = 14; b.zoneZ = 20; b.borneX = 80; b.borneZ = 80; b.yMort = SOL - 4; b.yMin = SOL - 5; b.yMax = SOL + 6;
+        // Un pont d'un bloc de large, profond de sept : on tombe à côté, on pose contre le flanc et on remonte.
+        b.departZ = 12; b.ecart = 1.2; b.parRang = 3; b.zoneX = 14; b.zoneZ = 20; b.borneX = 80; b.borneZ = 80; b.yMort = SOL - 12; b.yMin = SOL - 11; b.yMax = SOL + 6;
         b.dedans = (x, z) -> Math.abs(x) <= 13 && Math.abs(z) <= 19;
+        b.departs = (w, ox, oz, equipe, equipes, rang, combien) -> equipes == 2 ? b.depart(w, ox, oz, equipe, rang, combien) : enLigne(w, ox, oz, equipe * combien + rang, equipes * combien, 12);
         Carte e = carte("falaise", "Falaise Rouge", Type.PERLES, Decors::perles);
         e.departZ = 10; e.cercleX = e.cercleZ = 9; e.zoneX = e.zoneZ = 22; e.borneX = 80; e.borneZ = 80; e.yMort = SOL - 12; e.yMax = SOL + 8;
         e.dedans = (x, z) -> Math.abs(x) <= 21 && Math.abs(z) <= 21;
@@ -68,9 +72,6 @@ final class Cartes {
             k.zoneX = 8; k.zoneZ = lit + 2; k.borneX = 80; k.borneZ = 62; k.yMort = SOL - 12; k.yMin = SOL - 11; k.yMax = SOL + 5;
             k.dedans = (x, z) -> Math.abs(x - .5) <= large + .5 && Math.abs(z - .5) <= lit + .5;
         }
-        Carte m = carte("vieuxport", "Le Vieux Port", Type.MLG, Decors::mlg);
-        m.departZ = 15; m.ecart = 1.2; m.zoneX = 12; m.zoneZ = 24; m.borneX = 80; m.borneZ = 80; m.yMort = SOL - 6; m.yMin = SOL - 5; m.yMax = SOL + 7; m.litZ = 20;
-        m.dedans = (x, z) -> Math.abs(x) <= 11 && Math.abs(z) <= 23;
         Carte w = carte("kraken", "Baie du Kraken", Type.BEDWARS, BaieKraken::construire);
         w.departZ = BaieKraken.DEPART; w.cercleX = w.cercleZ = BaieKraken.DEPART; w.zoneX = w.zoneZ = 64; w.borneX = w.borneZ = 112; w.yMort = SOL - 18; w.yMin = SOL - 12; w.yMax = SOL + 18; w.grande = true; w.vue = 30; w.departs = Bedwars::apparition;
         w.dedans = (x, z) -> Math.abs(x) <= 62 && Math.abs(z) <= 62;
@@ -82,6 +83,16 @@ final class Cartes {
         n.dedans = (x, z) -> Math.abs(x) <= 46.5 && Math.abs(z) <= 46.5;
         Carte h = carte("manoir", "Le Manoir", Type.MANOIR, Manoir::construire);
         h.zoneX = Manoir.JX + 1; h.zoneZ = Manoir.JZ + 1; h.borneX = h.borneZ = 66; h.yMort = Manoir.CAVE - 6; h.yMax = Manoir.TOIT + 12; h.vue = 9; h.grande = true;
+        Carte d = carte("thermes", "Les Thermes du Large", Type.BASSIN, DecorsBassin::construire);
+        d.zoneX = d.zoneZ = 6; d.borneX = 88; d.borneZ = 80; d.yMort = SOL - 8; d.yMax = DeACoudre.PLANCHE + 4; d.vue = 14;
+        Carte p = carte("poudriere", "La Poudrière", Type.TAG, Poudriere::construire);
+        p.cercleX = p.cercleZ = 5.5; p.departZ = 5.5; p.zoneX = p.zoneZ = 34; p.borneX = p.borneZ = 78; p.yMort = SOL - 3; p.yMax = SOL + 14; p.vue = 26;
+    }
+
+    // À plus de deux camps sur un pont : répartis d'un bout à l'autre, tournés vers le milieu.
+    static Location enLigne(World w, int ox, int oz, int n, int total, double bout) {
+        double z = -bout + 2 * bout * n / (total - 1);
+        return new Location(w, ox + .5, SOL + 1, oz + z + .5, z > 0 ? 180 : 0, 0);
     }
 
     static Carte carte(String id, String nom, Type t, Consumer<Chantier> c) { Carte k = new Carte(id, nom, t, c); TOUTES.add(k); return k; }
