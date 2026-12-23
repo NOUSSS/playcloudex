@@ -200,12 +200,12 @@ final class Parkour {
             if (!pvp.libre(j) || j.getGameMode() != GameMode.ADVENTURE) { if (c != null) oublier(j.getUniqueId()); continue; }
             Location l = j.getLocation();
             Marche depart = plaque(0);
-            if (l.getBlockX() == depart.px() && l.getBlockZ() == depart.pz() && Math.abs(l.getY() - depart.haut()) < .3) {
-                // Le chrono part quand on quitte la plaque.
+            if (l.getBlockX() == depart.px() && l.getBlockZ() == depart.pz() && l.getY() > depart.haut() - .3 && l.getY() < depart.haut() + 1.4) {
+                // Le chrono part quand on quitte la plaque, même franchie en sautant.
                 boolean neuf = c == null;
                 if (neuf) courses.put(j.getUniqueId(), c = new Course());
                 if (neuf || c.rang > 0) Texte.son(j, Sound.CLICK, 1, 1.4f);
-                c.point = 0; c.rang = 0; c.debut = System.currentTimeMillis();
+                c.point = 0; c.rang = 0; c.debut = maintenant();
                 if (neuf) { pvp.accueil.barre(j); Texte.barre(j, "§bParkour §8· §7du port au sommet du phare"); }
                 continue;
             }
@@ -219,7 +219,7 @@ final class Parkour {
             if (eau || sol || l.getY() < chute(c.point)) { revenir(j); continue; }
             if (pvp.tic % 2 == 0) {
                 long r = pvp.fiche(j).parkour;
-                Texte.barre(j, "§f" + temps(System.currentTimeMillis() - c.debut) + " §8· §7point §f" + c.point + "§7/" + (POINTS.size() - 2) + (r > 0 ? " §8· §7record §f" + temps(r) : ""));
+                Texte.barre(j, "§f" + temps(maintenant() - c.debut) + " §8· §7point §f" + c.point + "§7/" + (POINTS.size() - 2) + (r > 0 ? " §8· §7record §f" + temps(r) : ""));
             }
         }
     }
@@ -229,7 +229,7 @@ final class Parkour {
         for (int i = c.rang + 1; i <= suivant; i++) if (dessus(MARCHES.get(i), l)) c.rang = i;
         boolean fin = c.point + 2 == POINTS.size();
         if (fin ? Math.abs(l.getY() - BALCON - 1) > .1 || Math.hypot(l.getX() - PHARE_X - .5, l.getZ() - PHARE_Z - .5) > 6 : c.rang < suivant) return;
-        long t = System.currentTimeMillis() - c.debut;
+        long t = maintenant() - c.debut;
         if (fin) { arriver(j, t); return; }
         c.point++;
         Texte.son(j, Sound.ORB_PICKUP, 1, 1.2f);
@@ -273,6 +273,9 @@ final class Parkour {
         if (attente) Accueil.objet(j, a, 7, Material.INK_SACK, 1, "§c§lArrêter la recherche", x -> pvp.attente.quitter(x, true));
         Accueil.objet(j, a, 8, Material.WOOD_DOOR, 0, "§c§lQuitter le parkour", x -> pvp.accueil.accueillir(x, true));
     }
+
+    // Pas l'heure du PC : elle peut reculer pendant une course.
+    static long maintenant() { return System.nanoTime() / 1_000_000; }
 
     // 1:23,45
     static String temps(long ms) { return String.format("%d:%02d,%02d", ms / 60000, ms / 1000 % 60, ms / 10 % 100); }
