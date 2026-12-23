@@ -35,6 +35,7 @@ final class Monde {
         Chunk dernier;
         int dx = Integer.MIN_VALUE, dz;
         long poses;
+        final Map<BlockPosition, Integer> pots = new HashMap<>();
 
         Pinceau(World w) { this.w = nms(w); }
 
@@ -53,6 +54,7 @@ final class Monde {
             Block b = Block.getById(id);
             t.setType(x & 15, y & 15, z & 15, b.fromLegacyData(data));
             poses++;
+            if (id == 140) pots.put(new BlockPosition(x, y, z), data);
         }
 
         int id(int x, int y, int z) {
@@ -60,6 +62,9 @@ final class Monde {
             ChunkSection t = troncon(x >> 4, z >> 4).getSections()[y >> 4];
             return t == null ? 0 : Block.getId(t.b(x & 15, y & 15, z & 15));
         }
+
+        // La fleur d'un pot (sa variante, d'avant la 1.8) n'est pas dans le bloc : elle se pose à part. Dans le fil du jeu.
+        void fleurir() { pots.forEach((p, d) -> { if (Block.getId(w.getType(p).getBlock()) == 140) w.setTileEntity(p, ((net.minecraft.server.v1_8_R3.BlockFlowerPot) net.minecraft.server.v1_8_R3.Blocks.FLOWER_POT).a(w, d)); }); }
 
         void finir() { Lumiere.eclairer(touches.values()); }
     }

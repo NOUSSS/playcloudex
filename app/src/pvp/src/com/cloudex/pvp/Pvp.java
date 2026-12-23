@@ -143,6 +143,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         }
         // La lumière, le plus long, se calcule sur tous les cœurs : les terrains ne se touchent pas.
         pinceaux.parallelStream().forEach(Monde.Pinceau::finir);
+        pinceaux.forEach(Monde.Pinceau::fleurir);
         Lobby.finir(monde);
         getLogger().info(terrains.size() + " terrains construits en " + (System.currentTimeMillis() - t0) / 1000.0 + " s.");
     }
