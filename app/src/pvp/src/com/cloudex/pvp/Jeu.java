@@ -25,6 +25,10 @@ class Jeu {
     void finir() { }                                                // le combat est joué, gagnante et rangs connus
     void fermer() { }                                               // terrain rendu, aussi après une erreur
     void tempsEcoule() { c.finir(null); }                           // Mode.limite atteinte
+    void partir(Combat.Combattant m, Player j) { }                  // il quitte le combat, encore en ligne
+    String annonce(Combat.Combattant m, Combat.Combattant tueur) { return null; }   // cette mort dans le chat, juste avant mort() ; null : la phrase commune
+    boolean frappe(Combat.Combattant a, Combat.Combattant v) { return true; }       // peut-il toucher cet adversaire ?
+    void bras(Combat.Combattant m, Player j) { }                    // il donne un coup, dans le vide ou non
     boolean revient(Combat.Combattant m) { return c.revient(m); }   // après cette mort (une vie en moins si le mode en compte)
     Location depart(Combat.Combattant m) { return c.depart(m); }
 

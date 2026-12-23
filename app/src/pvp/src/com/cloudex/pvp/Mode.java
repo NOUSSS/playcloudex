@@ -39,6 +39,9 @@ final class Mode {
     boolean clair;                  // vision nocturne pour tous, spectateurs compris : la lumière de la 1.8 n'entre pas sous un toit
     boolean frapper = true;         // faux : on ne peut pas se toucher
     int limite = 15;                // minutes avant l'égalité
+    // Deux camps qui n'ont pas le même rôle : leurs noms, et comment les tirer au sort avec tous les joueurs.
+    String[] camps;
+    java.util.function.BiFunction<List<List<org.bukkit.entity.Player>>, java.util.Random, List<List<org.bukkit.entity.Player>>> roles;
     java.util.function.Function<Combat, Jeu> jeu = Jeu::new;
     final List<PotionEffect> effets = new ArrayList<>();
     final java.util.EnumSet<Material> cassables = java.util.EnumSet.noneOf(Material.class);
@@ -194,6 +197,9 @@ final class Mode {
         fragile.max = 12; fragile.jeu = Etages::new; fragile.frapper = false; fragile.degats = false; fragile.chute = false; fragile.figer = true; fragile.remettre = true; fragile.clair = true;
         Mode ciel = ajouter(new Mode("skywars", "Skywars", Carte.Type.SKYWARS, But.ELIMINATION, o(Material.CHEST), "Pille les coffres, reste le dernier", d -> vide()));
         ciel.max = 8; ciel.limite = 40; ciel.jeter = true; ciel.jeu = Skywars::new; ciel.construire = true; ciel.faim = true; ciel.voirSante = true; ciel.perle = 1;
+        Mode props = ajouter(new Mode("prophunt", "Prop Hunt", Carte.Type.MANOIR, But.ELIMINATION, o(Material.BOOKSHELF), "Déguisé en meuble, ne te fais pas trouver", d -> vide()));
+        props.min = 3; props.max = 12; props.parEquipe = 11; props.equipes = 2; props.camps = new String[] { "Chercheurs", "Cachés" }; props.roles = PropHunt::roles; props.jeu = PropHunt::new;
+        props.chute = false; props.figer = true; props.reapparition = 60;
     }
 
     static ItemStack[] litsBase(DyeColor d) {

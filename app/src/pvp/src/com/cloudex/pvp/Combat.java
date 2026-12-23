@@ -84,12 +84,12 @@ final class Combat {
     // equipes : les joueurs de chaque camp. Chacun pour soi : le mode le dit pour une partie à plusieurs,
     // sinon c'est quand il y a plus de deux camps.
     Combat(Pvp pvp, Mode mode, Terrain terrain, List<List<Player>> camps, boolean classe, int points, boolean libre) {
-        this.pvp = pvp; this.mode = mode; this.terrain = terrain; this.classe = classe && !mode.partie(); this.libre = libre; this.points = points > 0 ? points : mode.points;
+        this.pvp = pvp; this.mode = mode; this.terrain = terrain; this.classe = classe && !mode.partie(); this.libre = libre; this.points = points > 0 && mode.roles == null ? points : mode.points;
         chacun = libre || (mode.partie() ? mode.parEquipe == 1 : camps.size() > 2);
         terrain.prendre();
         int n = 0;
         for (List<Player> c : camps) {
-            Equipe e = new Equipe(n, chacun ? c.get(0).getName() : NOMS[n % NOMS.length], COULEURS[n % COULEURS.length], TEINTURES[n % TEINTURES.length]);
+            Equipe e = new Equipe(n, chacun ? c.get(0).getName() : mode.camps != null ? mode.camps[n] : NOMS[n % NOMS.length], COULEURS[n % COULEURS.length], TEINTURES[n % TEINTURES.length]);
             for (Player j : c) { Combattant m = new Combattant(j.getUniqueId(), j.getName(), e); e.membres.add(m); combattants.put(j.getUniqueId(), m); }
             equipes.add(e);
             n++;
@@ -276,8 +276,9 @@ final class Combat {
         m.morts++;
         if (t != null) { t.tues++; Player jt = t.joueur(); if (jt != null) { Texte.son(jt, Sound.SUCCESSFUL_HIT, 1, 1); if (libre) recompenser(t, jt); } }
         boolean definitif = !jeu.revient(m);
+        String propre = jeu.annonce(m, t);
         jeu.mort(m, j, t, definitif);
-        annoncer(m.equipe.couleur + m.nom + (t == null ? (chute ? " §7est tombé" : " §7est mort") : " §7a été " + (chute ? "poussé dans le vide" : "tué") + " par " + t.equipe.couleur + t.nom + (libre ? " §7(§c" + Texte.dixieme(t.joueur() == null ? 0 : t.joueur().getHealth() / 2) + "❤§7)" : ""))
+        annoncer(propre != null ? propre : m.equipe.couleur + m.nom + (t == null ? (chute ? " §7est tombé" : " §7est mort") : " §7a été " + (chute ? "poussé dans le vide" : "tué") + " par " + t.equipe.couleur + t.nom + (libre ? " §7(§c" + Texte.dixieme(t.joueur() == null ? 0 : t.joueur().getHealth() / 2) + "❤§7)" : ""))
             + (mode.respawn() && definitif ? " §c§lÉLIMINÉ" : mode.but == Mode.But.VIES ? " §7(" + m.vies + " vie" + Texte.s(m.vies) + ")" : ""));
         m.dernier = null; m.serie = 0;
         if (libre) { j.setHealth(j.getMaxHealth()); placer(m, j, false); return; }
@@ -403,6 +404,7 @@ final class Combat {
         Combattant m = membre(j);
         if (m == null || !m.present) return;
         if (etat != Etat.FINI && m.vivant) garder(m, j);
+        jeu.partir(m, j);
         // Éliminé d'une partie à plusieurs, il peut s'en aller sans rien interrompre.
         boolean elimine = mode.partie() && points == 1 && m.tenu >= 0;
         m.present = false; m.vivant = false; m.retour = -1; m.abandon = !elimine; m.rentre = !deconnecte;

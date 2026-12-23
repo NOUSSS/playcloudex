@@ -102,7 +102,7 @@ final class Regles implements Listener {
         }
         Player a = auteur(e);
         Combat.Combattant x = a == null ? null : c.actif(a);
-        if (a != null && (x == null || x != m && (x.equipe == m.equipe || !c.mode.frapper))) { e.setCancelled(true); return; }
+        if (a != null && (x == null || x != m && (x.equipe == m.equipe || !c.mode.frapper || !c.jeu.frappe(x, m)))) { e.setCancelled(true); return; }
         if (e instanceof EntityDamageByEntityEvent d && d.getDamager() instanceof Fireball) { e.setCancelled(true); return; }
         if (!c.mode.degats) e.setDamage(0);
         if (e.getFinalDamage() < v.getHealth()) return;
@@ -126,6 +126,9 @@ final class Regles implements Listener {
         // Un second coup plus fort pendant l'invulnérabilité n'ajoute que la différence : ce n'est pas un coup.
         if (franc(v)) c.coup(c.actif(a), m, a, v);
     }
+
+    @EventHandler
+    public void bras(org.bukkit.event.player.PlayerAnimationEvent e) { Combat.Combattant m = enJeu(e.getPlayer()); if (m != null) pvp.combat(e.getPlayer()).jeu.bras(m, e.getPlayer()); }
 
     static boolean franc(Player v) { return v.getNoDamageTicks() <= v.getMaximumNoDamageTicks() / 2f; }
 

@@ -216,6 +216,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         if (!m.accepte(camps)) return null;
         Terrain t = chercher(m, camps.stream().mapToInt(List::size).sum());
         if (t == null) return null;
+        if (m.roles != null) camps = m.roles.apply(camps, hasard);
         for (List<Player> c : camps) for (Player j : c) { attente.quitter(j, false); premiereCase(j); }
         rejouer.quitter(camps.stream().flatMap(List::stream).toList());
         Combat c = new Combat(this, m, t, camps, classe, points, false);
