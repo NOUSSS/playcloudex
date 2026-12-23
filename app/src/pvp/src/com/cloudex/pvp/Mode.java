@@ -28,7 +28,7 @@ final class Mode {
     int coups;                      // COUPS : coups à donner, par joueur de l'équipe
     int vies;
     int invulnerable = 20;          // la moitié, en tics, entre deux coups
-    boolean degats = true, chute = true, faim, regen = true, construire, figer, voirSante, remettre, recharge, infini, jeter;   // recharge : la flèche revient ; infini : blocs à volonté ; jeter : même ses armes
+    boolean degats = true, chute = true, faim, regen = true, construire, figer, voirSante, remettre, recharge, infini, jeter, fixe;   // recharge : la flèche revient ; infini : blocs à volonté ; jeter : même ses armes ; fixe : l'inventaire ne se range pas et ne se jette pas
     int reapparition;               // tics avant de revenir
     double perle = 16;              // secondes entre deux perles
     int vieMax = 20;
@@ -200,6 +200,8 @@ final class Mode {
         ciel.max = 8; ciel.limite = 40; ciel.jeter = true; ciel.jeu = Skywars::new; ciel.construire = true; ciel.faim = true; ciel.voirSante = true; ciel.perle = 1;
         Mode de = ajouter(new Mode("deacoudre", "Dé à coudre", Carte.Type.BASSIN, But.VIES, o(Material.WATER_BUCKET), "Saute dans l'eau, évite les blocs", d -> { ItemStack[] k = vide(); cuir(k, d); return k; }));
         de.max = 10; de.sansBleu = true; de.vies = DeACoudre.VIES; de.limite = 30; de.jeu = DeACoudre::new; de.frapper = false; de.degats = false; de.chute = false;
+        Mode tag = ajouter(new Mode("tnttag", "TNT Tag", Carte.Type.TAG, But.ELIMINATION, o(Material.TNT), "Refile la TNT avant qu'elle explose", d -> vide()));
+        tag.min = 3; tag.max = 12; tag.limite = 40; tag.jeu = TntTag::new; tag.degats = false; tag.chute = false; tag.figer = true; tag.fixe = true;
     }
 
     static ItemStack[] litsBase(DyeColor d) {

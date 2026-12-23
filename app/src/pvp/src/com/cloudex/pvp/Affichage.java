@@ -97,6 +97,8 @@ final class Affichage {
         if (c == null) return d == null ? (pvp.groupes.de(j) != null && pvp.groupes.de(j) == pvp.groupes.de(x) ? "§d" : "§f") : "§7";
         Combat.Combattant m = c.membre(j), y = d == c ? c.membre(x) : null;
         if (y == null) return "§7";
+        ChatColor propre = c.jeu.couleur(y);
+        if (propre != null) return propre.toString();
         if (m == null || c.mode.respawn()) return y.equipe.couleur.toString();
         return y.equipe == m.equipe ? "§a" : "§c";
     }

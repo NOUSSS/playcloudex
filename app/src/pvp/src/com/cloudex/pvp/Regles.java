@@ -296,7 +296,7 @@ final class Regles implements Listener {
     public void jeter(PlayerDropItemEvent e) {
         if (batit(e.getPlayer())) return;
         Material t = e.getItemDrop().getItemStack().getType();
-        if (enJeu(e.getPlayer()) == null || !pvp.combat(e.getPlayer()).mode.jeter && (t.name().endsWith("_SWORD") || t == Material.STICK || t.name().endsWith("_AXE") && !t.name().contains("PICK") || t == Material.SHEARS)) { e.setCancelled(true); return; }
+        if (enJeu(e.getPlayer()) == null || pvp.combat(e.getPlayer()).mode.fixe || !pvp.combat(e.getPlayer()).mode.jeter && (t.name().endsWith("_SWORD") || t == Material.STICK || t.name().endsWith("_AXE") && !t.name().contains("PICK") || t == Material.SHEARS)) { e.setCancelled(true); return; }
         if (t == Material.BOWL || t == Material.GLASS_BOTTLE) e.getItemDrop().remove();
     }
 

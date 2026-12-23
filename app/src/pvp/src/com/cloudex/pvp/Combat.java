@@ -247,6 +247,7 @@ final class Combat {
             int total = a.equipe.membres.stream().mapToInt(m -> m.coups).sum();
             if (total >= mode.coups * a.equipe.membres.size()) { v.vivant = false; garder(v, jv); finir(a.equipe); }
         }
+        if (etat == Etat.COURS) jeu.coup(a, v, ja, jv);
     }
 
     void garder(Combattant m, Player j) {
@@ -278,7 +279,8 @@ final class Combat {
         if (t != null) { t.tues++; Player jt = t.joueur(); if (jt != null) { Texte.son(jt, Sound.SUCCESSFUL_HIT, 1, 1); if (libre) recompenser(t, jt); } }
         boolean definitif = !jeu.revient(m);
         jeu.mort(m, j, t, definitif);
-        annoncer(m.equipe.couleur + m.nom + (t == null ? (chute ? jeu.chute(m) : " §7est mort") : " §7a été " + (chute ? "poussé dans le vide" : "tué") + " par " + t.equipe.couleur + t.nom + (libre ? " §7(§c" + Texte.dixieme(t.joueur() == null ? 0 : t.joueur().getHealth() / 2) + "❤§7)" : ""))
+        String recit = jeu.recit(m, t);
+        annoncer(m.equipe.couleur + m.nom + (recit != null ? recit : t == null ? (chute ? jeu.chute(m) : " §7est mort") : " §7a été " + (chute ? "poussé dans le vide" : "tué") + " par " + t.equipe.couleur + t.nom + (libre ? " §7(§c" + Texte.dixieme(t.joueur() == null ? 0 : t.joueur().getHealth() / 2) + "❤§7)" : ""))
             + (mode.respawn() && definitif ? " §c§lÉLIMINÉ" : mode.but == Mode.But.VIES ? " §7(" + m.vies + " vie" + Texte.s(m.vies) + ")" : ""));
         m.dernier = null; m.serie = 0;
         if (libre) { j.setHealth(j.getMaxHealth()); placer(m, j, false); return; }
@@ -293,7 +295,7 @@ final class Combat {
         ranger();
         List<Equipe> restent = equipes.stream().filter(Equipe::enVie).toList();
         // Une mort se voit : le corps tombe là où il était, avec un éclair, et le joueur devient spectateur.
-        if (!chute) { Cadavre.poser(j, presents()); eclair(j.getLocation()); }
+        if (!chute) { Cadavre.poser(j, presents()); jeu.eclat(j.getLocation()); }
         if (restent.size() <= 1) { manche(restent.isEmpty() ? null : restent.get(0), j); }
         else fantome(j, chute);
     }
