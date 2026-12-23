@@ -115,8 +115,8 @@ final class Horloge {
         // 10. La grande montée, jusqu'au bout du toit.
         p.etape(R[9], 9, 5, 14, pt(0, 0, 0), pt(0, 0, 28), pt(2, 0, 28), pt(27, 26, 28), pt(28, 26, 28)).arche(E10.a(0, 26, 28), 1, 3);
         for (int n = 0; n < FEUX.length; n++) { int v = FEUX[n] + 1, r = n * 38; p.piege("Le souffle d'une gargouille", R[9].miroir(), 76, 2, (i, t) -> Piege.souffle(i, -1, 1, 0, v, tour(t, r, 76), 26)); }
-        for (int n = 0; n < 3; n++) {
-            int u = n == 2 ? 0 : n * 4 - 2, r = n * 35;
+        for (int n = 0; n < 2; n++) {
+            int u = n * 2 - 1, r = n * 52;
             p.piege("Une roue dentée", E10, 104, 2, (i, t) -> {
                 int k = tour(t, r, 104) / 2, v = 23 - k * 2 / 3;
                 if (v < 4) return;
@@ -218,7 +218,7 @@ final class Horloge {
         for (int i = 0; i <= 25; i++) { int r = 26 - i, y = TOIT + i; for (int x = -r; x <= r; x++) for (int z = -r; z <= r; z++) { int m = Math.max(Math.abs(x), Math.abs(z)); if (m < r - 1) continue; c.bloc(x, y, z, Math.abs(x) == Math.abs(z) ? OR : i % 6 == 5 ? VERT2 : c.alea(x + y, z) < .3 ? VERT3 : VERT); } }
         for (int x = -26; x <= 26; x++) for (int z = -26; z <= 26; z++) { c.bloc(x, TOIT - 1, z, Math.max(Math.abs(x), Math.abs(z)) > 24 ? QUARTZ : CHENE_NOIR); }
         // Une lucarne sur trois des pans.
-        for (int k = 0; k < 4; k++) if (k != 1) { Bati b = Bati.route(0, TOIT, 0, k).sur(c); b.boite(-3, 3, 18, 3, 9, 23, MURB).boite(-1, 4, 23, 1, 8, 23, verre(4)).boite(-1, 4, 22, 1, 8, 22, LUEUR).toit(-3, 3, 18, 23, 10, Material.DARK_OAK_STAIRS, OR, MURB); }
+        for (int k = 1; k < 4; k++) { Bati b = Bati.route(0, TOIT, 0, k).sur(c); b.boite(-3, 3, 18, 3, 9, 23, MURB).boite(-1, 4, 23, 1, 8, 23, verre(4)).boite(-1, 4, 22, 1, 8, 22, LUEUR).toit(-3, 3, 18, 23, 10, Material.DARK_OAK_STAIRS, OR, MURB); }
     }
 
     // Au cœur de la tour : un mécanisme géant, suspendu hors de portée.
