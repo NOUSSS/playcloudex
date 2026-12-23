@@ -119,7 +119,15 @@ final class Decors {
                 if (forme(x, z) >= 1) { c.bloc(x, SOL + 3, z, id.equals("nuage") || id.equals("bastion") || id.equals("givre") ? MER : LUEUR); break; }
             }
         }
+        DecorsArenes.arene(c, id);
         Statues.arene(c, id);
+        // Un mur invisible au bord, plus haut que ce qu'on peut bâtir : personne ne va se cacher dans les monuments.
+        for (int x = -Cartes.AX - 4; x <= Cartes.AX + 4; x++) for (int z = -Cartes.AZ - 4; z <= Cartes.AZ + 4; z++) {
+            if (forme(x, z) < 1) continue;
+            boolean bord = false;
+            for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) bord |= forme(x + i, z + j) < 1;
+            for (int y = SOL + 1; bord && y <= SOL + 21; y++) if (c.vide(x, y, z)) c.bloc(x, y, z, Material.BARRIER);
+        }
     }
 
     static void ruine(Chantier c, int x, int y, int z, int h) {
@@ -158,16 +166,16 @@ final class Decors {
             // Toit de tuiles relevé aux coins, autour de l'arène (le ciel reste ouvert), et cerisiers.
             for (int k = 0; k < 5; k++) { int m = 17 + k, y = SOL + 8 - k + (k == 4 ? 1 : 0);
                 for (int i = -m; i <= m; i++) for (int s = -1; s <= 1; s += 2) { c.bloc(i, y, s * m, argile(14)); c.bloc(s * m, y, i, argile(14)); if (k == 0) { c.bloc(i, y + 1, s * m, CHENE_NOIR); c.bloc(s * m, y + 1, i, CHENE_NOIR); } } }
-            ile(c, 36, 4, HERBE, TERRE);
-            for (int k = 0; k < 10; k++) { double a = k * Math.PI / 5 + .3; cerisier(c, (int) (Math.cos(a) * 29), SOL + 1, (int) (Math.sin(a) * 29), 6 + k % 3); }
+            ile(c, 52, 4, HERBE, TERRE);
+            for (int k = 0; k < 10; k++) { double a = k * Math.PI / 5 + .3; if (Math.abs(Math.sin(a)) > .5) cerisier(c, (int) (Math.cos(a) * 29), SOL + 1, (int) (Math.sin(a) * 29), 6 + k % 3); }
         } else {
             // Gradins du Colisée, pleins de monde.
             for (int k = 0; k < 9; k++) c.anneau(0, SOL + 2 + k, 0, 25 + k, 38, k % 3 == 2 ? argile(4) : GRES_LISSE);
             c.anneau(0, SOL, 0, 0, 38, GRES); c.anneau(0, SOL + 1, 0, 24, 38, GRES_TAILLE);
             for (int x = -16; x <= 16; x++) for (int z = -16; z <= 16; z++) { double d = Math.sqrt(x * x + z * z); int m = Math.max(Math.abs(x), Math.abs(z)); if (m < 16) c.bloc(x, SOL, z, d < 5 ? (d < 4 ? argile(4) : argile(1)) : c.palette(x, z, .2, SABLE, GRES_LISSE, SABLE)); }
             for (int k = 0; k < 9; k++) for (int i = 0; i < 90; i++) { double a = i * Math.PI / 45 + k * .3; if (c.hasard.nextDouble() < .55) c.bloc((int) Math.round(Math.cos(a) * (25.6 + k)), SOL + 3 + k, (int) Math.round(Math.sin(a) * (25.6 + k)), laine(c.hasard.nextInt(15))); }
-            for (int i = 0; i < 20; i++) { double a = i * Math.PI / 10; int x = (int) Math.round(Math.cos(a) * 37), z = (int) Math.round(Math.sin(a) * 37); for (int h = 0; h < 7; h++) c.bloc(x, SOL + 11 + h, z, COLONNE); c.bloc(x, SOL + 18, z, i % 2 == 0 ? LUEUR : OR); }
         }
+        if (wano) DecorsArenes.dojo(c); else DecorsArenes.colisee(c);
         Statues.boxe(c, id);
     }
 
@@ -201,8 +209,6 @@ final class Decors {
         }
         switch (id) { case "ponton" -> DecorsPetites.ponton(c); case "fosse" -> DecorsPetites.fosse(c); case "mangrove" -> DecorsPetites.mangrove(c); default -> DecorsPetites.aiguilles(c); }
     }
-
-    static int py(int x, int z) { return x + z & 1; }
 
     static void barque(Chantier c, int x, int y, int z) {
         for (int i = -4; i <= 4; i++) { int l = Math.abs(i) == 4 ? 0 : Math.abs(i) == 3 ? 1 : 2; for (int j = -l; j <= l; j++) { c.bloc(x + i, y, z + j, SAPIN); if (Math.abs(j) == l || Math.abs(i) == 4) c.bloc(x + i, y + 1, z + j, CHENE_NOIR); } }

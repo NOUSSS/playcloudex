@@ -206,9 +206,10 @@ public final class Pvp extends JavaPlugin implements Listener {
     Terrain chercher(Mode m, int joueurs) {
         List<Terrain> l = new ArrayList<>();
         for (Terrain t : terrains) if (!t.occupe && t.carte.type == m.carte) l.add(t);
-        // À plusieurs dans un ring ou un Hikabrain : le grand d'abord.
-        if (joueurs > (m.carte == Carte.Type.HIKA ? 2 : 4) && l.stream().anyMatch(t -> t.carte.grande)) l.removeIf(t -> !t.carte.grande);
-        else if (joueurs <= 2 && (m.carte == Carte.Type.SUMO || m.carte == Carte.Type.HIKA) && l.stream().anyMatch(t -> !t.carte.grande)) l.removeIf(t -> t.carte.grande);
+        // À plusieurs, une grande carte : obligée en sumo (le petit ring n'est que pour deux), sinon s'il en reste.
+        boolean sumo = m.carte == Carte.Type.SUMO, hika = m.carte == Carte.Type.HIKA;
+        if (joueurs > (sumo || hika ? 2 : 4) && (sumo || l.stream().anyMatch(t -> t.carte.grande))) l.removeIf(t -> !t.carte.grande);
+        else if (joueurs <= 2 && hika && l.stream().anyMatch(t -> !t.carte.grande)) l.removeIf(t -> t.carte.grande);
         Collections.shuffle(l, hasard);
         return l.isEmpty() ? null : l.get(0);
     }

@@ -34,6 +34,7 @@ final class Commandes implements TabExecutor {
             }
             case "accepter" -> { if (autre == null) absent(j, a.length > 0 ? a[0] : "Ce joueur"); else pvp.duels.accepter(j, autre); }
             case "refuser" -> { if (autre != null) pvp.duels.refuser(j, autre); }
+            case "pret" -> pvp.attente.mettrePret(j, true);
             case "rejouer" -> pvp.rejouer.pret(j);
             case "inv" -> { if (a.length == 2) pvp.resultats.montrer(j, entier(a[0], 0, Integer.MAX_VALUE), a[1]); }
             case "file" -> {

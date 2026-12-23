@@ -292,6 +292,7 @@ final class Parkour {
     void barre(Player j, Map<Integer, Consumer<Player>> a, boolean attente) {
         Accueil.objet(j, a, 0, Material.SLIME_BALL, 0, "§a§lDernier point de passage", this::revenir);
         Accueil.objet(j, a, 1, Material.WATCH, 0, "§e§lRecommencer", this::aller);
+        if (attente && pvp.attente.de(j).taille == 0) pvp.accueil.objetPret(j, a, 4);
         if (attente) Accueil.objet(j, a, 7, Material.INK_SACK, 1, "§c§lArrêter la recherche", x -> pvp.attente.quitter(x, true));
         Accueil.objet(j, a, 8, Material.WOOD_DOOR, 0, "§c§lQuitter le parkour", x -> pvp.accueil.accueillir(x, true));
     }
