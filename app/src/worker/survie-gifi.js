@@ -1489,7 +1489,7 @@ function combatPublic(ligne) {
   const joueur = (j) => {
     const x = { u: String(j.uuid || "").toLowerCase(), n: texteCourt(j.nom, 40) || "?", coups: entierOu0(j.coups), combo: entierOu0(j.serie), crit: entierOu0(j.critiques), pv: Number.isFinite(j.vie) ? Math.min(20, Math.max(0, j.vie)) : 0 };
     if (j.soins > 0) { x.soins = entierOu0(j.soins); x.reussis = Math.max(0, x.soins - entierOu0(j.soinsRates)); }
-    if (Number.isFinite(j.tenu)) x.tenu = entierOu0(j.tenu);   // secondes tenues avant d'être éliminé, parties à plusieurs
+    if (l.genre === "partie" && Number.isFinite(j.tenu)) x.tenu = entierOu0(j.tenu);   // secondes tenues avant d'être éliminé ; écrit aussi dans un duel, où il n'apprend rien
     return x;
   };
   const camps = equipes.map((e) => e.joueurs.filter((j) => j && UUID_MC.test(String(j.uuid || "").toLowerCase())));
@@ -1501,9 +1501,9 @@ function combatPublic(ligne) {
     const v = gagnant < 0 ? null : camps[gagnant][0];
     if (v && Number.isFinite(v.elo) && Number.isFinite(v.eloAvant)) c.elo = v.elo - v.eloAvant;
   } else {
-    const haut = Math.max(0, gagnant);
-    const rang = (i) => equipes[i].rang || equipes.length, suite = camps.map((x, i) => i).filter((i) => i !== haut).sort((x, y) => rang(x) - rang(y));
-    c.e = [camps[haut].map(joueur), suite.flatMap((i) => camps[i].map(joueur))];
+    // Égalité : qui était encore en jeu n'a pas de rang, et passe devant.
+    const rang = (i) => equipes[i].rang || (gagnant < 0 ? 1 : equipes.length), ordre = camps.map((x, i) => i).sort((x, y) => (y === gagnant) - (x === gagnant) || rang(x) - rang(y));
+    c.e = [camps[ordre[0]].map(joueur), ordre.slice(1).flatMap((i) => camps[i].map(joueur))];
     if (gagnant >= 0) c.g = 0;
     c.chacun = true;
   }
