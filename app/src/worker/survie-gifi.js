@@ -1281,6 +1281,21 @@ async function routesAdmin(req, env, url) {
     return json({ domaines: tous.map(([nom, d]) => ({ nom, chez: d.chez, perdu: perdues.includes(d.connexion) })) });
   }
   if (url.pathname === "/admin/domaine" && req.method === "POST") return relierDomaine(env, registre, await req.json().catch(() => ({})));
+  // Adresse du site d'une installation guidée sur un domaine de la personne (site ; null : retour à celle de
+  // workers.dev, qui marche toujours). L'appli l'a déjà branchée chez Cloudflare (Adresses.cs, AdresseSite) et
+  // vue répondre. essai : vérifier sans rien changer. avant : ne changer que si le site est encore celui-là.
+  if (url.pathname === "/admin/site" && req.method === "GET") return json({ site: registre.site || null, origine: SITE.replace(/^https:\/\//, "") || null });
+  if (url.pathname === "/admin/site" && req.method === "POST") {
+    const { site, essai, avant } = await req.json().catch(() => ({}));
+    if (site !== null && !domaineValide(site)) return json({ erreur: "domaine" }, 400);
+    // Un serveur supprimé garde son nom : /admin/restaurer le lui rend.
+    const pris = site && [...Object.values(registre.serveurs), ...Object.values(registre.supprimes || {})].some((s) => s.dns && nomsDe(s.dns).includes(site));
+    if (pris) return json({ erreur: "dns-pris", nom: site }, 409);
+    if (essai || (avant !== undefined && avant !== (registre.site || null))) return json({ ok: true, site: registre.site || null });
+    if (site) registre.site = site; else delete registre.site;
+    await ecrireRegistre(env, registre);
+    return json({ ok: true, site });
+  }
   if (url.pathname === "/admin/dns" && req.method === "POST") {
     const corps = await req.json().catch(() => ({}));
     if (!idValide(corps.id) || !registre.serveurs[corps.id]) return json({ erreur: "id" }, 400);
@@ -2841,6 +2856,7 @@ export default {
     const entetes = new Headers(req.headers);
     entetes.set("x-salon", salon);
     entetes.set("x-fai", FAI[(req.cf || {}).asn] || "");
+    entetes.set("x-site", registre.site || "");
     const stub = env.COORD.get(env.COORD.idFromName(salon));
     return stub.fetch(new Request(req, { headers: entetes }));
   },
@@ -3397,7 +3413,8 @@ export class Coordinateur {
       case "/etat":
         // domaine et site : réglages de cette installation, que l'appli garde pour ses liens. version : celle
         // des Workers d'une installation guidée, que l'appli de l'admin remet à jour (Installation.cs).
-        return json({ ...this.vue(s), domaine: DOMAINE || null, site: SITE || null, version: VERSION || undefined });
+        // x-site : le site mis sur un domaine de la personne (/admin/site), lu au registre par le Worker.
+        return json({ ...this.vue(s), domaine: DOMAINE || null, site: req.headers.get("x-site") || SITE || null, version: VERSION || undefined });
 
       // Connexion directe : le plugin Cloudex de l'hôte (avec le code du serveur) demande si un joueur
       // Java qui se connecte peut entrer.

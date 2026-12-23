@@ -5,7 +5,7 @@
 // migration déjà faite est refusée. /releases : fausses versions GitHub (Versions.cs).
 // Puis les domaines (Adresses.cs) : l'accord DNS à part, les zones, et un faux deSEC (/desec).
 //   POST /essai/regler   { r2, mail, panne, comptes, etranger, clic, muet } : refus à venir (nombre de fois), Worker
-//                        dont l'envoi échoue une fois, comptes, Worker d'un autre déjà là, clic : le
+//                        dont l'envoi échoue une fois, comptes, Worker d'un autre déjà là, debrancher : débranchements refusés, debranche : plus aucun nom sur un Worker, clic : le
 //                        lien du mail de deSEC est cliqué, muet : pas de statistiques du compte
 //   POST /essai/publier?nom=…   fichier de la dernière version publiée
 //   GET  /essai/etat     scripts (secrets, sha256 des modules), seaux, appels qui écrivent, adresse, crons,
@@ -22,6 +22,8 @@ const scripts = new Map(), seaux = new Set(), ecritures = [], crons = {}, codes 
 let sousDomaine = null, acces = null, renouvellement = null, serie = 0;
 // L'accord DNS du Worker : ses jetons vivent à part de ceux de l'appli.
 const dns = { acces: null, renouvellement: null }, zones = [{ id: "a".repeat(32), name: "kenzo-jeux.com" }, { id: "b".repeat(32), name: "exemple.fr" }];
+// Noms branchés sur un Worker, et entrées DNS déjà là (comme chez Cloudflare : refus sans « override »).
+let branches = [], dejaLa = new Set(["mail.exemple.fr"]);
 const desec = { captcha: 0, comptes: {}, sessions: {}, jetons: {} };
 
 const publies = new Map(), objets = new Map(), instances = new Map();
@@ -94,6 +96,7 @@ async function api(req, url, corps) {
   if (url.pathname.startsWith("/api/zones")) {
     const [, , , id, suite] = url.pathname.split("/"), porteur = (req.headers.authorization || "").slice(7);
     if (porteur !== acces && porteur !== dns.acces) return refus(401, 10000, "Authentication error");
+    if (!id && url.searchParams.get("name")) return bon(zones.filter((z) => z.name === url.searchParams.get("name")));
     if (!id) return url.searchParams.get("account.id") === "c2" ? bon(zones) : bon([]);
     if (suite === "dns_records" && porteur !== dns.acces) return refus(403, 10000, "Authentication error");
     return bon(suite ? [] : zones.find((z) => z.id === id));
@@ -124,6 +127,15 @@ async function api(req, url, corps) {
     return sousDomaine ? bon({ subdomain: sousDomaine }) : refus(404, 10007, "workers.api.error.not_found");
   }
   if (suite === "/workers/scripts") return bon([...scripts.keys()].map((id) => ({ id })));
+  if (suite === "/workers/domains" && m === "GET") return bon(branches.filter((b) => !url.searchParams.get("hostname") || b.hostname === url.searchParams.get("hostname")));
+  if (suite === "/workers/domains" && m === "PUT") {
+    const d = JSON.parse(corps);
+    if (dejaLa.has(d.hostname) || branches.some((b) => b.hostname === d.hostname && b.service !== d.service)) return refus(409, 100117, "Hostname already has externally managed DNS records");
+    branches.push({ id: "d" + ++serie, ...d });
+    return bon(branches.at(-1));
+  }
+  if (suite.startsWith("/workers/domains/") && m === "DELETE") {
+    if (regle.debrancher) { regle.debrancher--; return refus(500, 10013, "An unknown error has occurred."); } branches = branches.filter((b) => b.id !== suite.slice(17)); return bon(null); }
   const [, nom, action] = /^\/workers\/scripts\/([a-z-]+)(?:\/([a-z]+))?$/.exec(suite) || [];
   if (!nom) return refus(404, 7003, "route : " + p);
   if (!action && m === "PUT") {
@@ -158,6 +170,7 @@ http.createServer(async (req, res) => {
   if (url.pathname === "/essai/regler") {
     const d = JSON.parse(corps); Object.assign(regle, d);
     if (d.clic) for (const c of Object.values(desec.comptes)) c.actif = true;
+    if (d.debranche) branches = [];
     if (d.etranger) { scripts.clear(); scripts.set(d.etranger, { modules: {}, liaisons: [], secrets: {} }); ecritures.length = 0; }
     r = { statut: 200, corps: {} };
   } else if (url.pathname === "/essai/publier") {
@@ -165,7 +178,7 @@ http.createServer(async (req, res) => {
   } else if (url.pathname.startsWith("/releases/")) {
     const f = publies.get(url.pathname.replace(/^\/releases\/(latest\/download|download\/v2027\.01\.01-0000)\//, ""));
     res.writeHead(f ? 200 : 404); return res.end(f);
-  } else if (url.pathname === "/essai/etat") r = { statut: 200, corps: { scripts: Object.fromEntries(scripts), seaux: [...seaux], ecritures, sousDomaine, crons, renouvellement, dns, desec, registre: objets.get("registre/serveurs.json") } };
+  } else if (url.pathname === "/essai/etat") r = { statut: 200, corps: { scripts: Object.fromEntries(scripts), seaux: [...seaux], ecritures, sousDomaine, crons, renouvellement, dns, branches, desec, registre: objets.get("registre/serveurs.json") } };
   else if (url.pathname === "/oauth2/auth") {
     // La page de Cloudflare, acceptée d'office : rend le code que le navigateur porterait à l'appli.
     const code = "code-" + ++serie; codes.set(code, Object.fromEntries(url.searchParams));
@@ -179,6 +192,12 @@ http.createServer(async (req, res) => {
     else if (d.grant_type === "refresh_token" && d.refresh_token === renouvellement) r = jetons();
     else r = { statut: 400, corps: { error: "invalid_grant" } };
   } else if (url.pathname.startsWith("/desec/")) r = deSEC(req, url, corps.toString());
+  else if (url.pathname.startsWith("/nom/")) {
+    // Un nom branché montre le site au 2e essai (certificat) ; « autre… » : un autre site répond à sa place.
+    const nom = url.pathname.slice(5), b = branches.find((x) => x.hostname === nom);
+    r = nom.startsWith("autre") ? { statut: 200, corps: { bonjour: 1 } } : b && b.vu ? { statut: 200, corps: { serveurs: [] } } : { statut: 525, corps: {} };
+    if (b) b.vu = true;
+  }
   else if (url.pathname.startsWith("/api/")) r = await api(req, url, corps);
   else {
     const [, nom, sous, reste] = /^\/w\/([a-z-]+)\/([a-z0-9-]+)(\/.*)$/.exec(url.pathname) || [];

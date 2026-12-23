@@ -13,6 +13,8 @@ code qui le porte ; l'usage par l'admin dans `LISEZ-MOI-admin.txt`.
 - Adresse d'un serveur (`Adresses.cs`) : un domaine du compte Cloudflare, ou deSEC. L'appli n'obtient que
   l'accord ; le jeton part au Worker, qui seul écrit le DNS. deSEC accepte sans rien dire un mail déjà
   inscrit : garder le mot de passe tiré au hasard (`app/desec.json`, chiffré) jusqu'au lien cliqué.
+- Adresse du site (`AdresseSite`) : `registre.site`, jamais les liaisons des Workers, qu'une mise à jour
+  réécrit. Ne jamais passer d'« override » à Cloudflare en branchant un nom : il effacerait l'adresse déjà là.
 - Le code tapé (`…@cloudex-7f3k2p`) y choisit le cloud : l'appli ne vient donc jamais de lui, mais
   des versions publiées sur GitHub (`Versions.cs`, fabriquées par `publier-github.ps1`).
 

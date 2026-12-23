@@ -431,19 +431,21 @@ async function api(req, env, url) {
 }
 
 // Les pages avec les réglages de cette installation à la place de {{SITE}} et {{DOMAINE}} (une fois par
-// isolat : les réglages ne changent qu'avec un nouveau déploiement).
+// isolat : les réglages ne changent qu'avec un nouveau déploiement). Une installation guidée répond à son
+// adresse workers.dev et, si la personne l'a voulu, sur son domaine : chaque page garde le nom demandé.
 const pagesReglees = new Map();
 function reglee(nom, html, env, url) {
-  let r = pagesReglees.get(nom);
+  const hote = installation(env) ? url.host : env.SITE || url.host, cle = nom + " " + hote;
+  let r = pagesReglees.get(cle);
   if (r === undefined) {
-    const site = String(env.SITE || url.host).replace(/^https?:\/\//, "").replace(/\/+$/, "");
+    const site = String(hote).replace(/^https?:\/\//, "").replace(/\/+$/, "");
     const domaine = String(env.DOMAINE || site.split(".").slice(-2).join("."));
     // EXEMPLE : un serveur montré en exemple sur la landing (« Voir une vraie page ») ; sans lui, pas de bouton.
     const exemple = /^[a-z0-9-]{1,40}$/.test(env.EXEMPLE || "") ? env.EXEMPLE : "";
     const chez = installation(env);
     r = html.replaceAll("{{SITE}}", site).replaceAll("{{DOMAINE}}", domaine).replaceAll("{{CHEZ}}", chez ? "@" + chez : "");
     r = exemple ? r.replaceAll("{{EXEMPLE}}", exemple) : r.replace(/<div class="exemple">[^\n]*\{\{EXEMPLE\}\}[^\n]*<\/div>\n?/, "");
-    pagesReglees.set(nom, r);
+    pagesReglees.set(cle, r);
   }
   return r;
 }

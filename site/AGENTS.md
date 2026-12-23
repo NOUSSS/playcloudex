@@ -6,6 +6,8 @@ touche pas aux serveurs.
 - Deux accueils : la landing (`index.html`) pour une installation faite avec les scripts, la liste de
   ses serveurs (`liste.html`) pour une installation guidée, reconnue à son nom
   `cloudex-web.<installation>.workers.dev`. Là, le lien vers l'appli porte `@<installation>`.
+  Le même site répond aussi sur le domaine de la personne si elle l'a voulu (`AdresseSite`, appli) : la liaison
+  `SITE` ne change pas, chaque page garde le nom demandé.
 - Aperçu des liens d'un serveur (Discord…) : titre et description fixes (jeu, adresse), toujours en
   `noindex`. Ni image, ni couleur, ni état en direct : un aperçu n'est jamais remis à jour dans un
   message (choix de nouss).

@@ -459,7 +459,7 @@ namespace SurvieGifi
                 if (cloud == null) cloud = string.Format(FormeCloud, nom, sous);
                 if (Json.Texte(w, "etape") == "site") Site = nom + "." + sous + ".workers.dev";
             }
-            Codes = AttendreCloud(cloud, admin);
+            Codes = AttendreCloud(cloud, admin);   // Site aussi, s'il est sur un domaine de la personne
             jeton.ThrowIfCancellationRequested();
             Connexion.Url = cloud;
             Connexion.Enregistrer();
@@ -646,7 +646,7 @@ namespace SurvieGifi
         }
 
         // Le nom workers.dev d'un compte, null s'il n'en a pas ou n'est pas ouvert à cette connexion.
-        static string NomDe(string compte)
+        public static string NomDe(string compte)
         {
             try { return Json.Texte(Json.Dico(CompteCloudflare.Appeler("GET", "/accounts/" + compte + "/workers/subdomain"), "result"), "subdomain"); }
             catch (CloudflareException ex)
@@ -719,6 +719,9 @@ namespace SurvieGifi
         [DllImport("dnsapi.dll")]
         static extern uint DnsFlushResolverCache();
 
+        // Sinon Windows garde « ce nom n'existe pas » un bon moment.
+        public static void OublierNoms() { try { DnsFlushResolverCache(); } catch { } }
+
         // Une adresse workers.dev toute neuve met jusqu'à quelques minutes à répondre. La réponse donne
         // les serveurs que l'installation avait déjà : leurs codes.
         string[] AttendreCloud(string url, string admin)
@@ -740,6 +743,7 @@ namespace SurvieGifi
                     {
                         var d = Json.Serialiseur.DeserializeObject(lecteur.ReadToEnd()) as Dictionary<string, object>;
                         var serveurs = Json.Dico(d, "serveurs");
+                        Site = Json.Texte(d, "site") ?? Site;
                         if (serveurs != null)
                             return serveurs.Values.Select(s => Json.Texte(s as Dictionary<string, object>, "code")).Where(c => !string.IsNullOrEmpty(c)).ToArray();
                     }
@@ -747,8 +751,7 @@ namespace SurvieGifi
                 catch (WebException ex) { raison = ex.Message; }
                 catch (ArgumentException) { raison = "réponse illisible"; }   // page d'attente de Cloudflare
                 if (DateTime.UtcNow > fin) throw new Exception("Ton cloud est en place mais ne répond pas encore (" + raison + "). Recommence dans quelques minutes.");
-                // Sinon Windows garde « ce nom n'existe pas » un bon moment.
-                try { DnsFlushResolverCache(); } catch { }
+                OublierNoms();
                 Patienter(Pause);
             }
         }

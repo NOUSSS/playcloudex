@@ -82,6 +82,176 @@ namespace SurvieGifi
         }
     }
 
+    // L'adresse du site d'une installation guidée : celle de workers.dev, ou un sous-domaine d'un domaine du
+    // compte Cloudflare (choix de la personne). Cloudflare branche le nom sur le Worker du site, écrit son DNS
+    // et fait son certificat, avec l'accord déjà donné à l'installation : le DNS n'est pas demandé. workers.dev
+    // marche toujours à côté. Le registre (/admin/site) ne change qu'une fois la nouvelle adresse vue
+    // répondre : c'est lui que suivent les applis de tout le monde.
+    static class AdresseSite
+    {
+        const string Worker = "cloudex-web";   // installation.json
+        public static string Forme = "https://{0}/api/serveurs";   // changée par les essais
+        public static int Pause = 5000;
+
+        static string Api { get { return "/accounts/" + CompteCloudflare.Compte + "/workers"; } }
+
+        // null : un cloud d'avant cette fonction (il se met à jour tout seul). reconnecter : la connexion à
+        // Cloudflare a expiré, ses domaines sont inconnus.
+        public static Dictionary<string, object> Infos()
+        {
+            var d = Demander("GET", null);
+            if (d == null) return null;
+            var domaines = new object[0];
+            bool reconnecter = !CompteCloudflare.Relie;
+            if (!reconnecter)
+                try { domaines = CompteCloudflare.Domaines().Select(z => (object)new Dictionary<string, object> { { "nom", Json.Texte(z, "name") }, { "zone", Json.Texte(z, "id") } }).ToArray(); }
+                catch (CloudflareException) { if (CompteCloudflare.Relie) throw; reconnecter = true; }
+            return new Dictionary<string, object> { { "site", Json.Texte(d, "site") }, { "origine", Json.Texte(d, "origine") }, { "domaines", domaines }, { "reconnecter", reconnecter } };
+        }
+
+        static Dictionary<string, object> Demander(string methode, object corps)
+        {
+            var r = Nuage.Appeler(methode, "/admin/site", corps, null, Admin.Cle, 30000, "");
+            if (r.Code == 404) return null;
+            if (Json.Texte(r.Donnees, "erreur") == "domaine") throw new Exception("cette adresse n'est pas valable");
+            Creation.Verifier(r);
+            return r.Donnees;
+        }
+
+        static Dictionary<string, object> Noter(string site, bool essai)
+        {
+            var r = Demander("POST", new Dictionary<string, object> { { "site", site }, { "essai", essai } });
+            if (r == null) throw new Exception("ton cloud n'est pas encore à jour : réessaie dans un moment");
+            return r;
+        }
+
+        // Le nom chez Cloudflare, ou null si aucun Worker ne le porte.
+        static Dictionary<string, object> Branche(string nom)
+        {
+            return Json.Dicos(CompteCloudflare.Appeler("GET", Api + "/domains?hostname=" + Uri.EscapeDataString(nom)), "result").FirstOrDefault(d => Json.Texte(d, "hostname") == nom);
+        }
+
+        // Une fois le registre changé, l'adresse l'est aussi : un nom qui n'a pas pu être rendu n'est pas un échec
+        // (il montre encore le site), mais le journal le dit.
+        public static string ResteBranche;
+        static void Rendre(string nom)
+        {
+            try { Debrancher(nom); }
+            catch (Exception ex) { ResteBranche = nom + " (" + ex.Message + ")"; }
+        }
+
+        // Seulement s'il mène à notre site.
+        static void Debrancher(string nom)
+        {
+            var d = Branche(nom);
+            if (d != null && Json.Texte(d, "service") == Worker) CompteCloudflare.Appeler("DELETE", Api + "/domains/" + Json.Texte(d, "id"));
+        }
+
+        static Exception Pris(string nom) { return new Exception("quelque chose utilise déjà " + nom + " : choisis un autre nom"); }
+
+        public static string Mettre(string sousDomaine, string domaine, string zone, Action<string> attend, CancellationToken arret)
+        {
+            if (!Regex.IsMatch(sousDomaine ?? "", "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")) throw new Exception("le nom : lettres sans accent, chiffres ou tirets");
+            attend("travail");
+            Installation.RetrouverCompte(Connexion.Installation);
+            string nom = sousDomaine + "." + domaine, avant = Json.Texte(Noter(nom, true), "site");
+            var place = Branche(nom);
+            if (place != null && Json.Texte(place, "service") != Worker) throw Pris(nom);
+            bool neuf = place == null;
+            if (neuf)
+            {
+                // Sans « override » : Cloudflare refuse un nom qui a déjà une adresse (A, CNAME) ou un autre Worker
+                // (409, codes 100117 et 100116, vus en vrai le 23/12/2026). C'est ce refus qui protège le nom :
+                // son « changeset » ne signale pas ces entrées-là.
+                try { CompteCloudflare.Appeler("PUT", Api + "/domains", new Dictionary<string, object> { { "hostname", nom }, { "zone_id", zone }, { "service", Worker }, { "environment", "production" } }); }
+                catch (CloudflareException ex) { if (ex.Statut == 409) throw Pris(nom); throw; }
+            }
+            try
+            {
+                attend("certificat");
+                Attendre(nom, arret);
+                Noter(nom, false);
+            }
+            catch (Exception)
+            {
+                // Rien à moitié : le nom redevient libre, le site n'a pas bougé. Sauf si le registre l'a noté
+                // (réponse perdue en route) ou ne répond pas : on le laisse branché.
+                if (neuf) try { if (Json.Texte(Demander("GET", null), "site") != nom) Debrancher(nom); } catch (Exception) { }
+                throw;
+            }
+            if (avant != null && avant != nom) Rendre(avant);
+            return nom;
+        }
+
+        // Le certificat met de quelques secondes à quelques minutes.
+        static void Attendre(string nom, CancellationToken arret)
+        {
+            var fin = DateTime.UtcNow.AddMilliseconds(Pause * 180.0);
+            string raison;
+            int refus = 0;   // réponses qui ne viendront pas du site, même en attendant le certificat
+            do
+            {
+                // D'abord la pause : demandé trop tôt, « ce nom n'existe pas » serait retenu en route.
+                arret.WaitHandle.WaitOne(Pause);
+                arret.ThrowIfCancellationRequested();
+                Installation.OublierNoms();
+                try
+                {
+                    var req = (HttpWebRequest)WebRequest.Create(string.Format(Forme, nom));
+                    req.UserAgent = "Cloudex";
+                    req.Timeout = req.ReadWriteTimeout = 15000;
+                    using (var rep = (HttpWebResponse)req.GetResponse())
+                    using (var lecteur = new StreamReader(rep.GetResponseStream(), Encoding.UTF8))
+                    {
+                        var d = Json.Serialiseur.DeserializeObject(lecteur.ReadToEnd()) as Dictionary<string, object>;
+                        if (d != null && d.ContainsKey("serveurs")) return;
+                    }
+                    raison = "autre chose répond à sa place";
+                    refus++;
+                }
+                catch (WebException ex)
+                {
+                    var rep = ex.Response as HttpWebResponse;
+                    raison = ex.Message;
+                    // Règle de sécurité que la personne a mise sur son domaine (robots, pays…).
+                    if (rep != null && rep.StatusCode == HttpStatusCode.Forbidden) { raison = "une protection de ce domaine chez Cloudflare le bloque"; refus++; }
+                }
+                catch (ArgumentException) { raison = "autre chose répond à sa place"; refus++; }
+            }
+            while (DateTime.UtcNow < fin && refus < 12);
+            throw new Exception("ton site ne répond pas encore à " + nom + " (" + raison + "). Rien n'a changé : réessaie plus tard");
+        }
+
+        // Retour à l'adresse de workers.dev. Le registre d'abord : coupé en route, le site a toujours une adresse qui marche.
+        public static string Retirer()
+        {
+            Installation.RetrouverCompte(Connexion.Installation);
+            var d = Demander("GET", null);
+            string site = Json.Texte(d, "site");
+            if (site == null) return null;
+            Noter(null, false);
+            Rendre(site);
+            return Json.Texte(d, "origine");
+        }
+
+        // Le nom a été débranché chez Cloudflare, ou le domaine a quitté le compte : le site revient à
+        // workers.dev, dont l'adresse est rendue (null : rien à changer). Seulement si Cloudflare l'affirme pour
+        // le bon compte : une panne n'apprend rien.
+        public static string Verifier()
+        {
+            var d = Demander("GET", null);
+            string site = Json.Texte(d, "site");
+            if (site == null || Installation.NomDe(CompteCloudflare.Compte) != Connexion.Installation) return null;
+            var place = Branche(site);
+            string domaine = site.Substring(site.IndexOf('.') + 1);
+            if (place != null && Json.Texte(place, "service") == Worker
+                && Json.Dicos(CompteCloudflare.Appeler("GET", "/zones?status=active&account.id=" + CompteCloudflare.Compte + "&name=" + Uri.EscapeDataString(domaine)), "result").Count > 0) return null;
+            // avant : un autre PC de l'admin a pu le changer entre-temps.
+            var r = Demander("POST", new Dictionary<string, object> { { "site", null }, { "avant", site } });
+            return r.ContainsKey("site") && r["site"] == null ? Json.Texte(d, "origine") : null;
+        }
+    }
+
     static class Desec
     {
         public static string Api = "https://desec.io/api/v1";   // changée par les essais

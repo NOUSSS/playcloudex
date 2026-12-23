@@ -44,6 +44,13 @@
   let suiteDomaine = 0, reconnecter = casDomaines.includes("reconnecter"), attenteDesec = null, refusCaptcha = casDomaines.includes("refus");
   const posterDomaine = (m) => poster(Object.assign({ type: "domaine" }, m));
   const infosDomaines = () => plusTard(300, () => posterDomaine({ infos: { domaines: JSON.parse(JSON.stringify(domaines)), reconnecter, attenteDesec } }));
+  // Adresse du site (?stockage= ou ?installer) : ?siteCas=aucun (pas de domaine), expire, pris (nom déjà utilisé), pose
+  // (déjà sur un domaine) ou ancien (cloud d'avant cette fonction).
+  const casSite = params.get("siteCas") || "", ORIGINE = "cloudex-web.cloudex-7f3k2p.workers.dev";
+  let siteChoisi = casSite === "pose" ? "cloudex.exemple.fr" : null, siteExpire = casSite === "expire", suiteSite = 0;
+  const posterSite = (m) => poster(Object.assign({ type: "site" }, m));
+  const infosSite = () => plusTard(200, () => posterSite({ infos: casSite === "ancien" ? null : { site: siteChoisi, origine: ORIGINE, reconnecter: siteExpire,
+    domaines: casSite === "aucun" || siteExpire ? [] : [{ nom: "exemple.fr", zone: "z1" }, { nom: "kenzo-jeux.com", zone: "z2" }] } }));
   // ?stockage=plein|presque|ok : Mon compte > Stockage (installation guidée) ; expire : connexion à Cloudflare
   // expirée ; ancien : Worker d'avant cette page ; refus : le changement de jours échoue.
   const sto = params.get("stockage");
@@ -159,7 +166,7 @@
       annulable: annulable && !annule && etatLocal === "synchro" && maintenant() - debutDemarrage >= 1900,   // 2 s : un double clic n'annule pas
       acces: sotf || pal() ? null : acces, fermeture: false, pseudo: "Kenzo92",
       // Réglages de l'installation (Instance, Nuage.cs) : ?site=… pour en essayer un autre.
-      site: params.get("site") || "cloudex.exemple.fr", domaine: "exemple.fr",
+      site: params.get("site") || (sto || params.has("installer") ? siteChoisi || ORIGINE : "cloudex.exemple.fr"), domaine: "exemple.fr",
       // Mon compte (Compte.cs) : l'appli sait joindre cloudex-mcp.
       compte: true, stockage: sto ? (stoExpire ? 0 : totalSto()) : null,
       nuage: { pret: !neuf, installable: params.has("installer"), guidee, erreur: null, majMonde, parQui: "Tom", majPersonnages: 0 },
@@ -422,6 +429,20 @@
       plusTard(500, cloudflareSto);
       plusTard(900, () => posterSto({ serveurs: sto === "ancien" ? null : { jours: joursSto, choix: [3, 7, 14, 30, 90], serveurs: placeSto() } }));
       plusTard(700, () => posterSto({ pc: { disque: "C:", total: 953e9, libre: 442e9, mondes: 21e9, sauvegardes: 18.3e9, cache: cacheSto } }));
+    },
+    site(m) {
+      if (m.faire === "infos") { infosSite(); return; }
+      const moi = ++suiteSite, etape = (ms, f) => plusTard(ms, () => { if (moi === suiteSite) f(); });
+      const fini = (s) => { siteChoisi = s; envoyerEtat(); posterSite({ pret: s || ORIGINE }); infosSite(); };
+      if (m.faire === "arreter") infosSite();
+      else if (m.faire === "retirer") etape(600, () => fini(null));
+      else if (m.faire === "reconnecter") { posterSite({ attend: "navigateur" }); etape(1500, () => { siteExpire = false; if (m.puis === "retirer") fini(null); else infosSite(); }); }
+      else if (m.faire === "mettre") {
+        const s = m.nom + "." + m.domaine;
+        posterSite({ attend: "travail" });
+        if (casSite === "pris") etape(500, () => posterSite({ erreur: "quelque chose utilise déjà " + s + " : choisis un autre nom" }));
+        else etape(500, () => { posterSite({ attend: "certificat" }); etape(params.has("lent") ? 60000 : 1500, () => fini(s)); });
+      }
     },
     stockageJours(m) {
       plusTard(900, () => {

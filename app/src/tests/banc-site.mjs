@@ -360,6 +360,10 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
   verifie("installation guidée : ni code, ni clé, ni identifiant de PC dans la liste", !/ABCD|secret|jeton|pc-hote/.test(JSON.stringify(j)), j);
   verifie("installation guidée : /api/serveurs rend la même liste", JSON.parse((await lire("/api/serveurs", guide)).t).serveurs.length === 3);
   verifie("installation guidée : le lien vers l'appli dit chez qui aller", (await lire("/survie", guide)).t.includes('encodeURIComponent(ID) + "@cloudex-7f3k2p"'));
+  // Le même site sur un domaine de la personne : l'appli de chez elle, et des liens qui restent sur ce nom.
+  const domaine = await (await SitePages.fetch(new Request("https://cloudex.kenzo.fr/survie"), guide, { waitUntil() {} })).text();
+  verifie("installation guidée, sur son domaine : liens sur ce nom, appli de la même installation",
+    domaine.includes('href="https://cloudex.kenzo.fr/"') && !domaine.includes("workers.dev") && domaine.includes('+ "@cloudex-7f3k2p"') && (await lire("/survie", guide)).t.includes('href="https://cloudex-web.cloudex-7f3k2p.workers.dev/"'));
   const vraiCoord = envJeu.COORD;
   envJeu.COORD = { ...vraiCoord, get: (id) => { if (id === "pal") throw new Error("panne"); return vraiCoord.get(id); } };
   const pal = JSON.parse((await lire("/api/serveurs", guide)).t).serveurs.find((s) => s.id === "pal");

@@ -241,6 +241,43 @@ static class EssaiInstallation
         rendu = appeler(stockage, "Serveurs", new object[] { 7 });
         Cas("stockage : jamais compté, compté tout de suite ; puis 7 jours gardés", jamais && Convert.ToInt32(De(rendu, "jours")) == 7 && ((string)Etat()["registre"]).Contains("\"garderJours\":7"));
 
+        // ---- le site sur un domaine de la personne (AdresseSite)
+        var adresseSite = exe.GetType("SurvieGifi.AdresseSite");
+        Statique(adresseSite, "Forme", faux + "/nom/{0}"); Statique(adresseSite, "Pause", 20);
+        // Une installation guidée se reconnaît à son adresse workers.dev, que le faux cloud n'a pas : essayée sans.
+        var guidee = exe.GetType("SurvieGifi.Connexion").GetField("Guidee", Tout);
+        guidee.SetValue(null, new System.Text.RegularExpressions.Regex("/w/cloudex/([a-z0-9-]+)$"));
+        string codeSite = (string)De(Lire(Demander("GET", cloud + "/admin/serveurs", null, cle2)), "serveurs", "survie", "code");
+        Func<string> siteVu = () => (string)Lire(Demander("GET", cloud + "/etat", null, null, codeSite))["site"];
+        Func<string> noms = () => string.Join(" ", ((object[])Etat()["branches"]).Select(b => De(b, "hostname") + ">" + De(b, "service")));
+        Func<string, CancellationToken, object> mettre = (nom, stop) => appeler(adresseSite, "Mettre", new object[] { nom, "exemple.fr", new string('b', 32), (Action<string>)(a => { }), stop });
+        string depart = siteVu();
+        Demander("POST", cloud + "/admin/serveur", "{\"id\":\"survie\",\"nom\":\"Survie\",\"dns\":\"jeux\",\"domaine\":\"exemple.fr\"}", cle2);
+        object jeu = mettre("jeux", CancellationToken.None), mailPris = mettre("mail", CancellationToken.None), autreSite = mettre("autre", CancellationToken.None);
+        Cas("site : adresse d'un serveur, nom déjà utilisé, autre site qui répond : refusés, rien de branché ni de changé",
+            ("" + jeu).Contains("déjà utilisé") && ("" + mailPris).Contains("utilise déjà mail.exemple.fr") && ("" + autreSite).Contains("autre chose répond") && noms() == "" && siteVu() == depart);
+        using (var stop = new CancellationTokenSource()) { stop.Cancel(); mettre("cloudex", stop.Token); }
+        Cas("site : annulé, rien ne reste branché", noms() == "" && siteVu() == depart);
+        rendu = mettre("cloudex", CancellationToken.None);
+        Cas("site : sur le domaine, vu par les applis (" + rendu + ")", (string)rendu == "cloudex.exemple.fr" && siteVu() == "cloudex.exemple.fr" && noms() == "cloudex.exemple.fr>cloudex-web");
+        Cas("site : toujours branché, rien à changer", appeler(adresseSite, "Verifier", new object[0]) == null && siteVu() == "cloudex.exemple.fr");
+        rendu = mettre("parties", CancellationToken.None);
+        Cas("site : changé de nom, l'ancien est rendu", (string)rendu == "parties.exemple.fr" && siteVu() == "parties.exemple.fr" && noms() == "parties.exemple.fr>cloudex-web");
+        rendu = appeler(adresseSite, "Retirer", new object[0]);
+        Cas("site : retour à l'adresse de départ (" + rendu + ")", "https://" + rendu == depart && siteVu() == depart && noms() == "");
+        mettre("cloudex", CancellationToken.None);
+        Regler("{\"debrancher\":1}");
+        rendu = appeler(adresseSite, "Retirer", new object[0]);
+        Cas("site : revenu même si Cloudflare ne rend pas le nom, et c'est noté", "https://" + rendu == depart && siteVu() == depart && ("" + adresseSite.GetField("ResteBranche", Tout).GetValue(null)).Contains("cloudex.exemple.fr"));
+        mettre("cloudex", CancellationToken.None);
+        Regler("{\"debranche\":true}");
+        mettre("cloudex", CancellationToken.None);
+        Cas("site : effacé chez Cloudflare puis redemandé, il est rebranché", noms() == "cloudex.exemple.fr>cloudex-web");
+        Regler("{\"debranche\":true}");
+        rendu = appeler(adresseSite, "Verifier", new object[0]);
+        Cas("site : débranché chez Cloudflare, il revient tout seul", "https://" + rendu == depart && siteVu() == depart);
+        mettre("cloudex", CancellationToken.None);   // la mise à jour des Workers, plus bas, ne doit pas le perdre
+
         // ---- l'appli se met à jour : ses Workers suivent, sans perdre un secret ni refaire une classe
         var instance = exe.GetType("SurvieGifi.Instance"); var versions = exe.GetType("SurvieGifi.Versions");
         string code = (string)De(Lire(Demander("GET", cloud + "/admin/serveurs", null, cle2)), "serveurs", "survie", "code");
@@ -262,6 +299,7 @@ static class EssaiInstallation
         neuves = ((object[])e["ecritures"]).Cast<string>().Skip(ecritures).Where(x => x.StartsWith("PUT /workers/scripts/") && x.Count(c => c == '/') == 3).Distinct().ToList();
         Cas("mise à jour : les trois Workers, le cloud en dernier (" + (rendu ?? string.Join(" ", neuves)) + ")", rendu == null && string.Join(" ", neuves.Select(x => x.Substring(21))) == "cloudex-agents cloudex-web cloudex");
         Cas("mise à jour : secrets gardés, l'admin entre toujours", secrets == json.Serialize(((Dictionary<string, object>)De(e, "scripts")).Select(s => De(s.Value, "secrets")).ToArray()) && Demander("GET", cloud + "/admin/serveurs", null, cle2).Contains("survie"));
+        Cas("mise à jour : le site garde son domaine", siteVu() == "cloudex.exemple.fr");
         ecritures = ((object[])e["ecritures"]).Length;
         rendu = appeler(installation, "MettreAJour", new object[] { sous });
         Cas("mise à jour : faite une seule fois, même si le cloud répond encore l'ancienne version", !retard() && rendu == null && ((object[])Etat()["ecritures"]).Length == ecritures);

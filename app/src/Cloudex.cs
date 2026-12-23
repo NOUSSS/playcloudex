@@ -1573,6 +1573,9 @@ namespace SurvieGifi
                 case "domaine":
                     ActionDomaine(message);
                     break;
+                case "site":
+                    ActionSite(message);
+                    break;
                 case "creer":
                     Creer(message);
                     break;
@@ -1629,8 +1632,8 @@ namespace SurvieGifi
             // domaine de l'installation (avec la fiche d'un joueur `#joueur/<nom encodé>`) s'ouvrent, dans le navigateur habituel.
             bool duDomaine = Instance.Domaine != null && Regex.IsMatch(url ?? "", @"^https://([a-z0-9-]+\.)?" + Regex.Escape(Instance.Domaine)
                 + @"(/[a-z0-9-]*)?(#joueur/[A-Za-z0-9_.~%-]{1,120})?$");
-            // Installation guidée : le site est sur workers.dev, sous le même nom que le cloud.
-            if (!duDomaine && Connexion.Installation != null && Instance.Site != null && Instance.Site.EndsWith("." + Connexion.Installation + ".workers.dev"))
+            // Installation guidée : le site est sur workers.dev ou sur un domaine de l'admin (AdresseSite).
+            if (!duDomaine && Connexion.Installation != null && Instance.Site != null)
                 duDomaine = Regex.IsMatch(url ?? "", "^https://" + Regex.Escape(Instance.Site) + @"(/[a-z0-9-]*)?(#joueur/[A-Za-z0-9_.~%-]{1,120})?$");
             if (url == null || !(url == "https://aka.ms/MinecraftEULA"
                 || url == "https://www.microsoft.com/link" || duDomaine)) return;
@@ -2413,6 +2416,73 @@ namespace SurvieGifi
         {
             try { PosterDomaine("captcha", await Task.Run(() => Desec.Captcha())); }
             catch (Exception ex) { PosterDomaine("erreur", ex.Message); }
+        }
+
+        // ---------------------------------------------------------------- adresse du site (Adresses.cs, AdresseSite)
+
+        CancellationTokenSource arretSite;   // branchement ou reconnexion en cours
+
+        void PosterSite(string cle, object valeur)
+        {
+            Poster(new Dictionary<string, object> { { "type", "site" }, { cle, valeur } });
+        }
+
+        async void InfosSite()
+        {
+            try { PosterSite("infos", await Task.Run(() => AdresseSite.Infos())); }
+            catch (AccesRefuseException) { PosterSite("erreur", "la clé d'admin de ce PC est refusée par le cloud"); }
+            catch (Exception ex) { PosterSite("erreur", ex.Message); }
+        }
+
+        // travail : rend la nouvelle adresse du site, ou null si elle n'a pas changé. Un seul à la fois.
+        async void ChangerSite(Func<CancellationToken, string> travail)
+        {
+            if (arretSite != null) return;
+            var arret = arretSite = new CancellationTokenSource();
+            string cloud = Connexion.Url, site = null, erreur = null;
+            try { site = await Task.Run(() => travail(arret.Token)); }
+            catch (OperationCanceledException) { }
+            catch (AccesRefuseException) { erreur = "la clé d'admin de ce PC est refusée par le cloud"; }
+            catch (Exception ex) { erreur = ex.Message; }
+            arretSite = null;
+            if (Connexion.Url != cloud) return;
+            if (erreur != null) Journal("[Appli] Adresse du site : " + erreur);
+            if (site != null)
+            {
+                Journal("[Appli] Le site est maintenant à " + site + ".");
+                if (AdresseSite.ResteBranche != null) Journal("[Appli] Resté branché chez Cloudflare : " + AdresseSite.ResteBranche + ".");
+                AdresseSite.ResteBranche = null;
+                Instance.ChangerSite(site);
+                EnvoyerEtat();
+                PosterSite("pret", site);
+            }
+            if (erreur != null) PosterSite("erreur", erreur);
+            else InfosSite();
+        }
+
+        void ActionSite(Dictionary<string, object> m)
+        {
+            if (apercu || !EstAdmin || Connexion.Installation == null) return;
+            string nom = Json.Texte(m, "nom"), domaine = Json.Texte(m, "domaine"), zone = Json.Texte(m, "zone");
+            Action<string> attend = a => Ui(() => PosterSite("attend", a));
+            switch (Json.Texte(m, "faire"))
+            {
+                case "infos": if (arretSite == null) InfosSite(); break;
+                case "mettre": ChangerSite(arret => AdresseSite.Mettre(nom, domaine, zone, attend, arret)); break;
+                case "retirer": ChangerSite(arret => AdresseSite.Retirer()); break;
+                case "arreter": if (arretSite != null) arretSite.Cancel(); break;
+                case "page": if (pageDomaine != null) OuvrirCloudflare(pageDomaine); break;
+                case "reconnecter":
+                    string sous = Connexion.Installation;
+                    ChangerSite(arret =>
+                    {
+                        attend("navigateur");
+                        CompteCloudflare.Connecter(OuvrirPageDomaine, arret);
+                        Installation.RetrouverCompte(sous);
+                        return Json.Texte(m, "puis") == "retirer" ? AdresseSite.Retirer() : null;
+                    });
+                    break;
+            }
         }
 
         void ActionDomaine(Dictionary<string, object> m)
@@ -6695,6 +6765,17 @@ namespace SurvieGifi
             try { await Task.Run(() => Stockage.LireOctets()); }
             catch (Exception) { return; }   // la page dira pourquoi
             EnvoyerEtat();
+            if (Connexion.Installation == null || arretSite != null) return;
+            string cloud = Connexion.Url;
+            try
+            {
+                string origine = await Task.Run(() => AdresseSite.Verifier());
+                if (origine == null || Connexion.Url != cloud) return;
+                Journal("[Appli] Le site n'est plus branché sur ton domaine : il revient à " + origine + ".");
+                Instance.ChangerSite(origine);
+                EnvoyerEtat();
+            }
+            catch (Exception ex) { Journal("[Appli] Adresse du site pas vérifiée : " + ex.Message); }
         }
 
         // Trois lectures à part : la plus lente (compter les mondes) ne retient pas les autres. jours : change

@@ -198,14 +198,24 @@ namespace SurvieGifi
         public static void Oublier()
         {
             Domaine = Site = Cloud = null;
+            siteSur = DateTime.MinValue;
             try { File.Delete(Chemins.Instance); } catch { }
+        }
+
+        // Le site vient de changer d'adresse (AdresseSite) : le cloud peut encore donner l'ancienne une demi-minute.
+        static DateTime siteSur;
+        public static void ChangerSite(string site)
+        {
+            siteSur = DateTime.MinValue;
+            Retenir(new Dictionary<string, object> { { "site", site }, { "version", Cloud } });
+            siteSur = DateTime.UtcNow.AddSeconds(60);
         }
 
         // Réponse de /etat : retient ce qu'elle donne (un ancien Worker ne donne rien : on garde ce qu'on a).
         public static void Retenir(Dictionary<string, object> etat)
         {
             Cloud = Json.Texte(etat, "version") ?? Cloud;
-            string d = Propre(Json.Texte(etat, "domaine")), s = Propre(Json.Texte(etat, "site"));
+            string d = Propre(Json.Texte(etat, "domaine")), s = DateTime.UtcNow < siteSur ? null : Propre(Json.Texte(etat, "site"));
             if ((d == null || d == Domaine) && (s == null || s == Site)) return;
             if (d != null) Domaine = d;
             if (s != null) Site = s;

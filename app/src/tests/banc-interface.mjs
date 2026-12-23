@@ -386,6 +386,9 @@ try {
     await capture(page, "prete");
     verifier("installation : toutes les étapes sont faites, avec l'adresse du site",
       await page.locator("#etapesInstall li.fait").count() === 4 && (await page.innerText("#etapesInstall")).includes("cloudex-web."));
+    await page.click("#btnSiteOk");
+    await page.locator(".adresse-site", { hasText: "cloudex.exemple.fr" }).waitFor({ timeout: 45000 }).catch(() => {});
+    verifier("installation : le site passe sur son domaine sans quitter l'écran", (await page.innerText(".adresse-site")) === "cloudex.exemple.fr" && await page.locator("#btnPret").isVisible());
     await page.click("#btnPret");
     verifier("installation : « Créer mon premier serveur » ouvre la création", await page.locator("#creation").isVisible());
     // Même liste d'étapes aux deux endroits : le style de l'une ne doit pas défaire l'autre.
