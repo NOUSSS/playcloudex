@@ -121,12 +121,18 @@ final class Attente {
 
     void dire(Mode m, String t) { for (Place p : salle(m)) for (UUID u : p.joueurs) if (Bukkit.getPlayer(u) != null) Texte.dire(Bukkit.getPlayer(u), t); }
 
-    // Les premiers arrivés jouent, les autres gardent leur place pour la suivante.
+    // Les premiers arrivés jouent, les autres gardent leur place pour la suivante. Si un gros groupe ne tient pas
+    // avec eux et qu'ils sont alors trop peu, on part d'une place suivante.
     void partir(Mode m) {
+        List<Place> l = salle(m);
         List<List<Player>> groupes = new ArrayList<>();
         int n = 0;
-        for (Place p : salle(m)) if (n + p.joueurs.size() <= m.max) { n += p.joueurs.size(); groupes.add(new ArrayList<>(p.joueurs.stream().map(Bukkit::getPlayer).toList())); }
+        for (int d = 0; d < l.size() && n < Math.max(2, m.min); d++) {
+            groupes.clear(); n = 0;
+            for (Place p : l.subList(d, l.size())) if (n + p.joueurs.size() <= m.max) { n += p.joueurs.size(); groupes.add(new ArrayList<>(p.joueurs.stream().map(Bukkit::getPlayer).toList())); }
+        }
         comptes.remove(m);
+        if (n < Math.max(2, m.min)) { dire(m, "§7Ces groupes ne tiennent pas ensemble, on attend."); return; }
         java.util.Collections.shuffle(groupes, pvp.hasard);
         if (pvp.lancer(m, equipes(groupes, m.parEquipe, m.equipes), false, 0) != null) return;
         dire(m, "§cToutes les arènes sont prises, on attend qu'une se libère.");

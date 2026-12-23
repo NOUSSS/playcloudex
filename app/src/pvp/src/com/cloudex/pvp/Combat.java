@@ -41,7 +41,7 @@ final class Combat {
     static final class Combattant {
         final UUID id; final String nom; Equipe equipe;
         boolean vivant = true, present = true, abandon;   // abandon : parti avant d'être éliminé
-        long tenu = -1;                  // secondes avant d'être éliminé, -1 : pas éliminé
+        long tenu = -1;                  // secondes de la manche avant d'être éliminé, -1 : pas éliminé
         final long entree = System.currentTimeMillis();
         int eloAvant, eloApres;
         int coups, serie, meilleureSerie, critiques, soins, soinsRates, tues, morts, vies, buts;
@@ -76,7 +76,7 @@ final class Combat {
     Etat etat = Etat.DECOMPTE;
     int reste;                                 // tics avant la suite (décompte, entre deux manches, fin)
     final long cree = System.currentTimeMillis();
-    long debut;
+    long debut, debutManche;
     int manche = 1;
     Equipe gagnante;
 
@@ -171,9 +171,12 @@ final class Combat {
         j.getInventory().setContents(sac);
         j.getInventory().setArmorContents(armure);
         for (PotionEffect e : mode.effets) j.addPotionEffect(e, true);
+        eclairer(j);
         jeu.equiper(m, j);
         j.updateInventory();
     }
+
+    void eclairer(Player j) { if (mode.clair) j.addPotionEffect(new PotionEffect(PotionEffectType.NIGHT_VISION, Integer.MAX_VALUE, 0, true, false), true); }
 
     // Immobile pendant le décompte, sans à-coups, côté joueur : il plane au ras du sol, à vitesse nulle. Courir en
     // sautant pousserait même sans vitesse, et le jeu ne saute que d'un sol : en vol, rien ne bouge. (Vider sa
@@ -221,7 +224,8 @@ final class Combat {
 
     void lancer() {
         etat = Etat.COURS;
-        if (debut == 0) debut = System.currentTimeMillis();
+        debutManche = System.currentTimeMillis();
+        if (debut == 0) debut = debutManche;
         for (Combattant m : combattants.values()) { Player j = m.joueur(); if (m.present && j != null && mode.figer && !libre) figer(j, false); }
         if (!libre) for (Player j : presents()) { Texte.titre(j, mode.frapper ? "§aCombat !" : "§aC'est parti !", "", 0, 12, 6); Texte.son(j, Sound.NOTE_PLING, .8f, 2); }
         jeu.commencer();
@@ -278,7 +282,7 @@ final class Combat {
             return;
         }
         garder(m, j); m.sante = 0;
-        m.vivant = false; m.tenu = duree();
+        m.vivant = false; m.tenu = dureeManche();
         ranger();
         List<Equipe> restent = equipes.stream().filter(Equipe::enVie).toList();
         // Une mort se voit : le corps tombe là où il était, avec un éclair, et le joueur devient spectateur.
@@ -304,6 +308,7 @@ final class Combat {
 
     void fantome(Player j, boolean aCouvert) {
         pvp.neuf(j);
+        eclairer(j);
         j.setGameMode(GameMode.SPECTATOR);
         Location l = j.getLocation();
         if (aCouvert || !terrain.proche(l) || l.getY() < Chantier.SOL) j.teleport(terrain.centre(terrain.carte.vue));
@@ -398,7 +403,7 @@ final class Combat {
         if (libre) { pvp.resultats.quitterLibre(this, m, "depart"); combattants.remove(m.id); equipes.remove(m.equipe); if (combattants.isEmpty()) { etat = Etat.FINI; reste = 0; } return; }
         if (etat == Etat.FINI) return;
         if (!elimine) annoncer(m.equipe.couleur + m.nom + " §7a quitté " + (mode.partie() ? "la partie" : "le combat"));
-        if (m.tenu < 0) m.tenu = duree();
+        if (m.tenu < 0) m.tenu = etat == Etat.COURS ? dureeManche() : 0;
         ranger();
         List<Equipe> restent = equipes.stream().filter(Equipe::presente).toList();
         if (restent.size() <= 1) { finir(restent.isEmpty() ? null : restent.get(0)); return; }
@@ -419,10 +424,13 @@ final class Combat {
         spectateurs.add(j.getUniqueId());
         pvp.combats.put(j.getUniqueId(), this);
         pvp.neuf(j);
+        eclairer(j);
         j.setGameMode(GameMode.SPECTATOR);
         j.teleport(terrain.centre(terrain.carte.vue));
         Texte.ligne(j, Texte.PREFIXE + "Tu regardes §b" + mode.nom + "§f. ", Texte.bouton("§c[Quitter]", "/spawn", "§7Revenir au lobby"));
     }
+
+    long dureeManche() { return debutManche == 0 ? 0 : (System.currentTimeMillis() - debutManche) / 1000; }
 
     long duree() { return debut == 0 ? 0 : (System.currentTimeMillis() - debut) / 1000; }
 }

@@ -36,6 +36,7 @@ final class Mode {
     // joueurs (max à 0 : pas une partie), en « equipes » équipes au plus
     // de parEquipe au plus (1 : chacun pour soi).
     int min = 2, max, parEquipe = 1, equipes = Integer.MAX_VALUE;
+    boolean clair;                  // vision nocturne pour tous, spectateurs compris : la lumière de la 1.8 n'entre pas sous un toit
     boolean frapper = true;         // faux : on ne peut pas se toucher
     int limite = 15;                // minutes avant l'égalité
     java.util.function.Function<Combat, Jeu> jeu = Jeu::new;
@@ -186,6 +187,8 @@ final class Mode {
             bw.min = n * 2; bw.max = n * 4; bw.parEquipe = n; bw.equipes = 4; bw.limite = 20; bw.jeu = Bedwars::new;
             bw.construire = true; bw.figer = true; bw.recul = "pont"; bw.reapparition = 100; bw.voirSante = true; bw.perle = 1;
         }
+        Mode fragile = ajouter(new Mode("fragile", "Sol Fragile", Carte.Type.ETAGES, But.ELIMINATION, o(Material.WOOL, 1, 14), "Un bloc rouge cède sous tes pas", d -> vide()));
+        fragile.max = 12; fragile.jeu = Etages::new; fragile.frapper = false; fragile.degats = false; fragile.chute = false; fragile.figer = true; fragile.remettre = true; fragile.clair = true;
     }
 
     static ItemStack[] litsBase(DyeColor d) {

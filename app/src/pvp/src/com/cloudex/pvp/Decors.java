@@ -353,4 +353,34 @@ final class Decors {
         c.disque(26, SOL + 24, 14, 3.6, SAPIN); for (int h = 25; h < 28; h++) c.disque(26, SOL + h, 14, 1.6, MER); c.disque(26, SOL + 28, 14, 2.6, argile(14)); c.disque(26, SOL + 29, 14, 1.4, argile(14));
         Statues.mlg(c);
     }
+
+    // ---------- étages ----------
+
+    // Des plateformes au-dessus d'un tourbillon. Neuves, elles sont de couleurs froides : le jaune, l'orange et le
+    // rouge ne veulent dire que l'usure (Etages). Rien où se poser à portée d'un saut depuis leur bord.
+    static void maelstrom(Chantier c) {
+        int[][] froids = { { 10, 2 }, { 11, 9 }, { 9, 3 }, { 3, 0 } };
+        for (int e = 0; e < Etages.ETAGES; e++) {
+            int[] f = froids[e % froids.length];
+            c.disque(0, Etages.sol(e), 0, Etages.RAYON + .4, (x, z, d) -> laine(d > Etages.RAYON - .6 || (int) Math.round(d) % 5 == 0 ? f[1] : f[0]));
+        }
+        // La mer, puis l'entonnoir : trois bras d'écume qui s'enroulent jusqu'à l'œil.
+        c.disque(0, SOL - 15, 0, 74, SABLE);
+        c.disque(0, SOL - 14, 0, 74, EAU); c.disque(0, SOL - 13, 0, 74, EAU);
+        c.disque(0, SOL - 13, 0, 40, (x, z, d) -> {
+            int creux = (int) Math.round(18 * Math.pow(1 - d / 40.5, 1.6));
+            double bras = Math.sin(3 * Math.atan2(z, x) + 9 * Math.log(d + 3));
+            B b = d < 3 ? OBSIDIENNE : bras > .82 ? NEIGE : bras > .5 ? laine(3) : bras > -.2 ? argile(11) : bras > -.7 ? de(Material.LAPIS_BLOCK) : laine(11);
+            for (int y = SOL - 13; y > SOL - 13 - creux; y--) c.bloc(x, y, z, Chantier.AIR);
+            for (int k = 0; k < 3; k++) c.bloc(x, SOL - 13 - creux - k, z, b);
+            return null;
+        });
+        for (int k = 0; k < 9; k++) {
+            double a = Math.PI * (1.1 + k * .1), r = 56 + k % 3 * 5;
+            pointe(c, (int) Math.round(Math.cos(a) * r), SOL - 15, (int) Math.round(Math.sin(a) * r), 16 + k % 4 * 6, PIERRE, de(Material.STONE, 5));
+        }
+        for (int k = 0; k < 3; k++) barque(c, -26 + k * 26, SOL - 12, -50 - k % 2 * 6);
+        Lobby.galion(c, -4, SOL - 13, 64);
+        Statues.maelstrom(c);
+    }
 }

@@ -157,7 +157,9 @@ final class Regles implements Listener {
         Material t = i == null ? Material.AIR : i.getType();
         Combat.Combattant m = enJeu(j);
         if (m == null) {
-            // Pendant le décompte : on peut boire et manger, rien lancer ni poser.
+            // Pendant le décompte : on peut boire et manger, rien lancer ni poser, ni ouvrir (un vrai coffre de
+            // l'Ender garderait son contenu d'un combat à l'autre).
+            if (e.getAction() == Action.RIGHT_CLICK_BLOCK) { e.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY); e.setUseItemInHand(org.bukkit.event.Event.Result.ALLOW); }
             if (t != Material.AIR && !(t == Material.POTION && !splash(i) || t.isEdible())) { e.setCancelled(true); j.updateInventory(); }
             return;
         }

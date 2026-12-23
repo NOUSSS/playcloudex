@@ -30,10 +30,12 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockFromToEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.entity.ItemMergeEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerBucketEmptyEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerPickupItemEvent;
@@ -110,6 +112,7 @@ final class Bedwars extends Jeu implements Listener {
     Bedwars(Combat c) {
         super(c);
         pvp = c.pvp; w = c.terrain.monde;
+        c.points = 1;                                   // une seule manche, même défié en plusieurs
         for (Combat.Equipe e : c.equipes) camps.add(new Camp(e, ILES[e.n]));
         for (Combat.Combattant m : c.combattants.values()) fourbis.put(m, new Fourbi());
         for (int q = 0; q < 4; q++) {
@@ -172,7 +175,7 @@ final class Bedwars extends Jeu implements Listener {
 
     ArmorStand texte(Location l, String t) {
         ArmorStand s = w.spawn(l, ArmorStand.class);
-        s.setVisible(false); s.setGravity(false); s.setSmall(t != null); s.setMarker(t != null); s.setBasePlate(false);
+        s.setVisible(false); s.setGravity(false); s.setSmall(t != null); s.setMarker(true); s.setBasePlate(false);
         if (t != null) { s.setCustomName(t); s.setCustomNameVisible(true); }
         else s.teleport(l.clone().subtract(0, 1, 0));
         return s;
@@ -251,13 +254,16 @@ final class Bedwars extends Jeu implements Listener {
         if (partage) i.setMetadata("forge", new FixedMetadataValue(pvp, true));
     }
 
+    // Ce qu'un joueur jette ne se mêle pas au tas de la forge : ce serait partagé, donc doublé.
+    @EventHandler(ignoreCancelled = true)
+    public void fondre(ItemMergeEvent e) { if (e.getEntity().hasMetadata("forge") != e.getTarget().hasMetadata("forge")) e.setCancelled(true); }
+
     // Ce que ramasse un joueur à sa forge, ses coéquipiers à côté l'ont aussi : personne ne se vole.
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void ramasser(PlayerPickupItemEvent e) {
         Combat.Combattant m = ici(e.getPlayer());
         if (m == null || !e.getItem().hasMetadata("forge")) return;
-        ItemStack i = e.getItem().getItemStack().clone();
-        i.setAmount(i.getAmount() - e.getRemaining());
+        ItemStack i = e.getItem().getItemStack().clone();      // déjà réduit à ce qui tient dans son sac
         for (Combat.Combattant x : m.equipe.membres) {
             Player p = x.joueur();
             if (x != m && x.present && x.vivant && p != null && p.getLocation().distance(e.getItem().getLocation()) < 3) { p.getInventory().addItem(i.clone()); Texte.son(p, Sound.ITEM_PICKUP, .2f, 1.8f); }
@@ -287,7 +293,7 @@ final class Bedwars extends Jeu implements Listener {
             case EMBUSCADE -> { j.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, 160, 0)); j.addPotionEffect(new PotionEffect(PotionEffectType.SLOW, 160, 0)); }
             case FATIGUE -> j.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_DIGGING, 200, 0));
             case ALARME -> montrer(m, j);
-            case CONTRE -> { for (Combat.Combattant x : k.e.membres) { Player y = x.joueur(); if (x.present && x.vivant && y != null && plat(y.getLocation(), coeur(k)) < 30) { y.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 200, 0), true); y.addPotionEffect(new PotionEffect(PotionEffectType.JUMP, 200, 1), true); } } }
+            case CONTRE -> { for (Combat.Combattant x : k.e.membres) { Player y = x.joueur(); if (x.present && x.vivant && y != null && plat(y.getLocation(), coeur(k)) < 30) { y.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 200, 0)); y.addPotionEffect(new PotionEffect(PotionEffectType.JUMP, 200, 1)); } } }
         }
         Texte.barre(j, "§cPiège : §f" + p.nom);
         for (Combat.Combattant x : k.e.membres) { Player y = x.joueur(); if (x.present && y != null) { Texte.titre(y, "§cIntrus", m.equipe.couleur + m.nom + " §fest chez toi §8· §7" + p.nom, 0, 40, 10); Texte.son(y, Sound.ENDERMAN_TELEPORT, 1, .6f); } }
@@ -332,10 +338,13 @@ final class Bedwars extends Jeu implements Listener {
             Player j = m.joueur();
             if (!m.present || !m.vivant || j == null) continue;
             armure(m, j); effets(m, j);
-            if (k.tranchant) for (ItemStack i : j.getInventory().getContents()) if (i != null && i.getType().name().endsWith("_SWORD")) i.addUnsafeEnchantment(Enchantment.DAMAGE_ALL, 1);
+            if (k.tranchant) aiguiser(j.getInventory());
             j.updateInventory();
         }
+        if (k.tranchant) { aiguiser(k.coffre); for (Combat.Combattant m : k.e.membres) aiguiser(fourbi(m).ender); }
     }
+
+    static void aiguiser(Inventory v) { for (ItemStack i : v.getContents()) if (i != null && i.getType().name().endsWith("_SWORD")) i.addUnsafeEnchantment(Enchantment.DAMAGE_ALL, 1); }
 
     // ---------- invisibilité ----------
 
@@ -519,6 +528,9 @@ final class Bedwars extends Jeu implements Listener {
         ItemStack touche = e.getHotbarButton() >= 0 ? j.getInventory().getItem(e.getHotbarButton()) : null;
         if (attache(e.getCursor()) || attache(e.getCurrentItem()) || attache(touche)) e.setCancelled(true);
     }
+
+    @EventHandler(ignoreCancelled = true)
+    public void jeter(PlayerDropItemEvent e) { if (pvp.combat(e.getPlayer()) == c && attache(e.getItemDrop().getItemStack())) e.setCancelled(true); }
 
     @EventHandler(ignoreCancelled = true)
     public void glisser(InventoryDragEvent e) { if (e.getInventory().getHolder() instanceof Stock && pvp.combat((Player) e.getWhoClicked()) == c && attache(e.getOldCursor())) e.setCancelled(true); }
