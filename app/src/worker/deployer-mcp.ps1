@@ -36,18 +36,18 @@ function Verifier($reponse, $etape) {
 }
 
 $existants = (Invoke-RestMethod -Headers $entete "$api/workers/scripts").result | ForEach-Object { $_.id }
-if ($existants -notcontains 'survie-gifi') { throw 'survie-gifi doit être en ligne avant cloudex-mcp (app\src\worker\deployer.ps1).' }
+if ($existants -notcontains $reglages.worker) { throw "$($reglages.worker) doit être en ligne avant cloudex-mcp (app\src\worker\deployer.ps1, ou « worker » dans reglages.json)." }
 $meta = [ordered]@{
     main_module        = 'mcp.js'
     compatibility_date = '2026-06-01'
     # node:zlib (inflateSync) pour les chunks des régions.
     compatibility_flags = @('nodejs_compat')
     bindings           = @(
-        @{ type = 'r2_bucket'; name = 'SEAU'; bucket_name = 'survie-gifi' },
+        @{ type = 'r2_bucket'; name = 'SEAU'; bucket_name = $reglages.seau },
         # Le Coordinateur de chaque serveur (qui héberge, qui joue), tenu par survie-gifi.
-        @{ type = 'durable_object_namespace'; name = 'COORD'; class_name = 'Coordinateur'; script_name = 'survie-gifi' },
+        @{ type = 'durable_object_namespace'; name = 'COORD'; class_name = 'Coordinateur'; script_name = $reglages.worker },
         # Routes /public/ de survie-gifi (morts, joueurs Palworld, pals), sans passer par Internet.
-        @{ type = 'service'; name = 'JEU'; service = 'survie-gifi' },
+        @{ type = 'service'; name = 'JEU'; service = $reglages.worker },
         # Comptes, agents reliés et jetons (empreintes seulement).
         @{ type = 'durable_object_namespace'; name = 'GARDIEN'; class_name = 'Gardien' },
         # Phrases, inscriptions et jetons par IP ; appels d'outils par agent.

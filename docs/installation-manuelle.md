@@ -22,7 +22,7 @@ sur ton compte Cloudflare. Elle sert à tout monter à la main, à partir de tes
    - `site` : l'adresse du site de Cloudex, par exemple `cloudex.exemple.fr` ;
    - `exemple` (facultatif) : un serveur montré en exemple sur la page d'accueil du site ;
    - `offreGratuite` : `true` sur un compte Cloudflare gratuit ; sans lui, la page d'un serveur Palworld finit par ne plus répondre.
-3. **Le stockage.** Dans Cloudflare, R2 : crée un seau nommé `survie-gifi`.
+3. **Le stockage.** Dans Cloudflare, R2 : crée un seau nommé `cloudex-serveurs`.
 4. **Un jeton Cloudflare.** Crée un jeton d'API (Mon profil, Jetons d'API) avec les droits Workers Scripts, Workers R2
    Storage, API Tokens (pour le jeton DNS) et DNS sur ta zone. Il ne s'écrit nulle part : il se met dans la variable
    `CLOUDFLARE_API_TOKEN` le temps des commandes.
@@ -33,8 +33,8 @@ sur ton compte Cloudflare. Elle sert à tout monter à la main, à partir de tes
    $env:CLOUDFLARE_API_TOKEN = '<jeton>'
    app\src\worker\deployer.ps1 -Secrets -JetonDns
    ```
-   Il est en ligne à `https://survie-gifi.<ton-compte>.workers.dev`. Écris cette adresse dans `app\connexion.txt` :
-   `url=https://survie-gifi.<ton-compte>.workers.dev`. Puis le MCP, pour que Claude, ChatGPT ou un autre agent IA
+   Il est en ligne à `https://cloudex-serveurs.<ton-compte>.workers.dev`. Écris cette adresse dans `app\connexion.txt` :
+   `url=https://cloudex-serveurs.<ton-compte>.workers.dev`. Puis le MCP, pour que Claude, ChatGPT ou un autre agent IA
    lise tes mondes (Mon compte, dans l'appli) : `app\src\worker\deployer-mcp.ps1`.
 7. **Les DLL WebView2.** Télécharge le paquet NuGet
    [Microsoft.Web.WebView2](https://www.nuget.org/packages/Microsoft.Web.WebView2) (c'est un zip), et copie dans

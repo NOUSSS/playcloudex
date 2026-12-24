@@ -28,8 +28,8 @@ touche pas aux serveurs.
 - Images relayées (mcasset, mc-heads, paldb, tuiles) : gardées en cache, avec leur propre limite
   d'appels (`LIMITE_IMAGES`) ; la page réessaie une image refusée.
 - Serveur PvP (`genre` « pvp », reconnu à `plugins/PVP/`) : classement et combats à la place des joueurs, de
-  la carte et des progrès. Noms des modes et des cartes recopiés du plugin (`MODES_PVP`, `CARTES_PVP`) :
-  les compléter quand il en gagne.
+  la carte et des progrès. Noms des modes et des cartes recopiés du plugin (`MODES_PVP`, `CARTES_PVP`, et
+  `JEUX_PVP` à la création) : les compléter quand il en gagne. Le même pour tous : rien du jeu ne s'y règle, ni mods, ni version.
 - Repères : saisis sur la page avec le code du serveur (gardé dans le navigateur) ; rien dans
   l'appli.
 - `/utilitaire` : s'ouvre depuis chaque serveur, avec les outils de son jeu, jamais depuis l'accueil, qui

@@ -576,8 +576,11 @@ for (const largeur of [1100, 390]) {
   if (tout) await b.click();
   const attente = await p.locator(".ge-attend-pc").isVisible();
   lacher(); compte = null; await repond(true);
-  const formulaire = await p.locator(".ge-feuille input").first().waitFor({ timeout: 5000 }).then(() => true, () => false);
-  verifie("nouveau serveur, " + largeur + " px : là dès l'ouverture, et le clic attend le PC", !erreurs.length && !inconnu && apres && tout && attente && formulaire, { inconnu, apres, tout, attente, formulaire, erreurs });
+  // D'abord la question, rien de choisi d'avance ; le formulaire suit le clic.
+  const choix = p.locator(".ge-trois button"), question = await choix.last().waitFor({ timeout: 5000 }).then(() => p.locator(".ge-feuille input").count(), () => 1);
+  if (!question) await choix.last().click();
+  const formulaire = !question && await p.locator(".ge-feuille input").first().waitFor({ timeout: 5000 }).then(() => true, () => false);
+  verifie("nouveau serveur, " + largeur + " px : là dès l'ouverture, et le clic attend le PC, puis demande quel serveur", !erreurs.length && !inconnu && apres && tout && attente && formulaire, { inconnu, apres, tout, attente, formulaire, erreurs });
   await ouvre(); await repond(false); await b.waitFor({ state: "hidden", timeout: 5000 }).catch(() => {});
   const retire = !(await la());
   await ouvre();
