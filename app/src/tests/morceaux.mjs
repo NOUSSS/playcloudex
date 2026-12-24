@@ -1,22 +1,32 @@
-// Coupe un banc de navigateur en morceaux lancés ensemble : quatre au plus, moins quand la machine est déjà
-// prise. Sans PARTIE (« numéro/nombre »), il se relance et réunit les sorties ; avec, il ne joue que les cas
-// dont c'est le tour. Un cas indépendant se place derrière tour() ; sinon chaque morceau le joue.
+// Coupe un banc de navigateur en morceaux lancés ensemble : trois par cœur, douze au plus, car un cas passe
+// presque tout son temps à attendre. Chacun prend le premier cas que personne n'a pris (un fichier par cas, dans PRIS).
+// PARTIE (« numéro/nombre ») sans PRIS : partage fixe, pour rejouer un morceau à la main.
+// Un cas indépendant se place derrière tour() ; sinon chaque morceau le joue.
 import { spawn } from "node:child_process";
-import { availableParallelism, loadavg } from "node:os";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { availableParallelism, tmpdir } from "node:os";
+import { join } from "node:path";
 
 const [numero, nombre] = (process.env.PARTIE || "-1/0").split("/").map(Number);
+const PRIS = process.env.PRIS;
 export const partie = numero;
 let cas = 0;
-export const tour = () => cas++ % nombre === partie;
+export const tour = () => {
+  const n = cas++;
+  if (!PRIS) return n % nombre === partie;
+  try { writeFileSync(join(PRIS, String(n)), "", { flag: "wx" }); return true; }
+  catch (e) { if (e.code === "EEXIST") return false; throw e; }
+};
 
 export async function enMorceaux() {
   if (partie >= 0) return;
   // Arrêté en route (verifier.sh quand un autre banc échoue) : les morceaux ferment leur navigateur et leur serveur.
-  const enfants = [];
+  const enfants = [], pris = mkdtempSync(join(tmpdir(), "morceaux-"));
+  process.once("exit", () => rmSync(pris, { recursive: true, force: true }));
   for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, () => { for (const e of enfants) e.kill(); process.exit(1); });
-  const parties = Math.max(1, Math.min(4, Math.round(availableParallelism() - loadavg()[0])));
+  const parties = Math.min(12, 3 * availableParallelism());
   const morceaux = await Promise.all(Array.from({ length: parties }, (_, i) => new Promise((fini) => {
-    const e = spawn(process.execPath, process.argv.slice(1), { env: { ...process.env, PARTIE: i + "/" + parties }, stdio: ["ignore", "pipe", "inherit"] });
+    const e = spawn(process.execPath, process.argv.slice(1), { env: { ...process.env, PARTIE: i + "/" + parties, PRIS: pris }, stdio: ["ignore", "pipe", "inherit"] });
     enfants.push(e);
     let texte = ""; e.stdout.setEncoding("utf8").on("data", (d) => { texte += d; });
     e.on("close", (code) => fini({ texte, code }));

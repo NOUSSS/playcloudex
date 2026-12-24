@@ -7,6 +7,7 @@
 //                             des morceaux changé en route : le Worker doit refuser)
 //   POST /essai/effacer?h=…   efface un objet du serveur « essai » dans R2 ; ?cle=… n'importe quelle clé
 //   POST /essai/seau?la=0     tout le bucket est effacé (?la=1 : recréé, vide)
+//   POST /essai/avancer?s=…   avance l'horloge du Worker (il garde le registre 30 s)
 //   GET  /essai/codes         les codes des deux serveurs
 // Usage : node --import wasm-loader.mjs worker-local.mjs <port> <cloudex-serveurs.js>
 import http from "node:http";
@@ -17,6 +18,9 @@ if (!crypto.DigestStream) crypto.DigestStream = class extends WritableStream {
   constructor(algo) { const morceaux = []; let fini; const digest = new Promise((r) => { fini = r; });
     super({ write(m) { morceaux.push(m); }, async close() { fini(await crypto.subtle.digest(algo, Buffer.concat(morceaux))); } }); this.digest = digest; }
 };
+const heure = Date.now;
+let avance = 0;
+Date.now = () => heure() + avance;
 const mod = await import(chemin);
 const W = mod.default;
 const objets = new Map();
@@ -76,6 +80,7 @@ http.createServer(async (req, res) => {
   if (url.pathname === "/essai/mode") { mode = url.searchParams.get("m") || ""; return repondre(200, { mode }); }
   if (url.pathname === "/essai/effacer") { const cle = url.searchParams.get("cle"); return repondre(200, { ok: objets.delete(cle || "essai/objets/" + url.searchParams.get("h")) }); }
   if (url.pathname === "/essai/seau") { seauLa = url.searchParams.get("la") === "1"; objets.clear(); return repondre(200, { ok: true }); }
+  if (url.pathname === "/essai/avancer") { avance += 1000 * url.searchParams.get("s"); return repondre(200, { ok: true }); }
   if (url.pathname === "/essai/codes") return repondre(200, { essai: code, palm: crees.palm.code });
   const difference = /^\/objet\/[0-9a-f]{64}\/difference$/.test(url.pathname);
   if (difference && mode === "ancien") return repondre(404, { erreur: "route" });

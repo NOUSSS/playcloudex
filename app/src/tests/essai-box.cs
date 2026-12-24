@@ -1,6 +1,7 @@
 // Essai de Box (Box.cs) contre la fausse box d'essai-box.mjs : ordre des méthodes, port exact, refus, et
-// Fermer laisse la box comme avant.
-// Usage : node essai-box.mjs 19000 15351 18790 & mono essai-box.exe <Cloudex.exe> 19000 15351 18790
+// Fermer laisse la box comme avant. Chaque délai d'une box muette dure de 2 à 10 s : les cas sont rangés en
+// groupes, à lancer ensemble, chacun avec sa fausse box.
+// Usage : node essai-box.mjs 19000 15351 18790 & mono essai-box.exe <Cloudex.exe> 19000 15351 18790 <groupe, de 1 à 7>
 using System;
 using System.IO;
 using System.Net;
@@ -50,7 +51,19 @@ static class EssaiBox
         box.GetField("PortSsdp").SetValue(null, int.Parse(args[1]));
         box.GetField("PortPmp").SetValue(null, int.Parse(args[2]));
         http = "http://127.0.0.1:" + args[3];
+        switch (args[4])
+        {
+            case "1": Upnp(); break;
+            case "2": Pcp(); break;
+            case "3": SansPort(); break;
+            default: Essayer(args[4], int.Parse(args[3]) + 1); break;
+        }
+        Console.WriteLine(ok + " réussis, " + ko + " échec(s)");
+        return ko == 0 && ok > 0 ? 0 : 1;
+    }
 
+    static void Upnp()
+    {
         Regler("{}");
         object o = Ouvrir("TCP", 25602);
         Cas("UPnP : ouvert par UPnP, IP de la box rendue", Champ(o, "Methode") == "upnp" && Champ(o, "IpExterne") == "82.66.1.2", o.ToString());
@@ -80,9 +93,16 @@ static class EssaiBox
         o = Ouvrir("TCP", 25602);
         Cas("UPnP : redirection déjà là vers ce PC (lancement précédent) → reprise", Champ(o, "Methode") == "upnp", o.ToString());
 
-        Regler("{\"upnp\":false}");
+        Regler("{\"profonde\":true}");
         o = Ouvrir("TCP", 25602);
-        e = Etat();
+        Cas("UPnP : description sans fin de niveaux → laissée de côté, PCP", Champ(o, "Methode") == "pcp", o.ToString());
+    }
+
+    static void Pcp()
+    {
+        Regler("{\"upnp\":false}");
+        object o = Ouvrir("TCP", 25602);
+        string e = Etat();
         Cas("Sans UPnP : PCP", Champ(o, "Methode") == "pcp" && Champ(o, "IpExterne") == "82.66.1.2" && e.Contains("\"TCP 25602\""), o + " " + e);
         object o2 = box.GetMethod("Renouveler").Invoke(null, new[] { o });
         e = Etat();
@@ -98,10 +118,6 @@ static class EssaiBox
         e = Etat();
         Cas("UPnP d'un appareil qui n'est pas la box : laissé de côté, PCP de la box", Champ(o, "Methode") == "pcp" && !e.Contains("soap"), o + " " + e);
 
-        Regler("{\"profonde\":true}");
-        o = Ouvrir("TCP", 25602);
-        Cas("UPnP : description sans fin de niveaux → laissée de côté, PCP", Champ(o, "Methode") == "pcp", o.ToString());
-
         Regler("{\"upnp\":false,\"pcpAutrePort\":true}");
         o = Ouvrir("TCP", 25602);
         e = Etat();
@@ -114,13 +130,17 @@ static class EssaiBox
         Fermer(o);
         Cas("NAT-PMP : Fermer retire la redirection", !Etat().Contains("\"UDP 25604\""), Etat());
 
+    }
+
+    static void SansPort()
+    {
         Regler("{\"upnp\":false,\"pcp\":false,\"pmp\":false}");
-        o = Ouvrir("TCP", 25602);
+        object o = Ouvrir("TCP", 25602);
         Cas("Aucune méthode : raison upnp", o.ToString() == "InvalidOperationException:upnp", o.ToString());
 
         Regler("{\"ip\":\"100.70.1.2\"}");
         o = Ouvrir("TCP", 25602);
-        e = Etat();
+        string e = Etat();
         Cas("IP de la box partagée (100.64/10) : raison ip, port refermé", o.ToString() == "InvalidOperationException:ip" && e.Contains("\"redirections\":{}"), o + " " + e);
 
         Regler("{\"upnp\":false,\"ip\":\"192.168.0.10\"}");
@@ -128,28 +148,47 @@ static class EssaiBox
         e = Etat();
         Cas("Box derrière une autre box (PCP) : raison ip, port refermé", o.ToString() == "InvalidOperationException:ip" && e.Contains("\"redirections\":{}"), o + " " + e);
 
-        // L'appli écoute au port du serveur et le Worker (joué par essai-box.mjs) s'y connecte.
+    }
+
+    // L'appli écoute au port du serveur et le Worker (joué par essai-box.mjs) s'y connecte. « Faire » attend 10 s la
+    // vraie box de ce PC.
+    static void Essayer(string groupe, int libre)
+    {
         var essai = box.Assembly.GetType("Cloudex.EssaiBox");
         box.Assembly.GetType("Cloudex.Connexion").GetField("Url").SetValue(null, http);
         var journal = new System.Collections.Generic.List<string>();
-        int libre = int.Parse(args[3]) + 1;   // deux vérifications tournent parfois sur la même machine
         Func<object> faire = () => essai.GetMethod("Faire").Invoke(null, new object[] { "CODE", libre, libre, false, new Action<string>(journal.Add) });
         Func<object, string> conclure = c => (string)essai.GetMethod("Conclure").Invoke(null, new[] { c });
-        Regler("{}");
-        object constat = faire();
-        Cas("Essai de la box : le Worker entre, mais avec une adresse locale : pas ouvert", Champ(constat, "Joint4") == "True" && conclure(constat) == "adresse-locale");
-        constat.GetType().GetField("Locale").SetValue(constat, false);
-        Cas("Essai de la box : le Worker lit le mot de l'appli, on peut héberger", conclure(constat) == null && Champ(constat, "Fai") == "orange", string.Join(" | ", journal.ToArray()));
-        Regler("{\"muettes\":6}");
-        constat = faire();
-        Cas("Essai de la box : des connexions muettes n'empêchent pas le Worker de lire le mot", Champ(constat, "Joint4") == "True", string.Join(" | ", journal.ToArray()));
-        Regler("{\"boxFermee\":true}");
-        constat = faire();
-        Cas("Essai de la box : fermée, et le port est rendu à chaque fois", Champ(constat, "Joint4") == "False" && conclure(constat) == "upnp", conclure(constat) + " " + string.Join(" | ", journal.ToArray()));
-        var occupe = new System.Net.Sockets.TcpListener(IPAddress.Any, libre);
-        occupe.Start();
-        Cas("Essai de la box : port déjà pris sur ce PC, on n'empêche pas d'héberger", conclure(faire()) == null);
-        occupe.Stop();
+        if (groupe == "4")
+        {
+            Regler("{}");
+            object constat = faire();
+            Cas("Essai de la box : le Worker entre, mais avec une adresse locale : pas ouvert", Champ(constat, "Joint4") == "True" && conclure(constat) == "adresse-locale");
+            constat.GetType().GetField("Locale").SetValue(constat, false);
+            Cas("Essai de la box : le Worker lit le mot de l'appli, on peut héberger", conclure(constat) == null && Champ(constat, "Fai") == "orange", string.Join(" | ", journal.ToArray()));
+        }
+        if (groupe == "5")
+        {
+            Regler("{\"muettes\":6}");
+            Cas("Essai de la box : des connexions muettes n'empêchent pas le Worker de lire le mot", Champ(faire(), "Joint4") == "True", string.Join(" | ", journal.ToArray()));
+        }
+        if (groupe == "6")
+        {
+            Regler("{\"boxFermee\":true}");
+            object constat = faire();
+            var occupe = new System.Net.Sockets.TcpListener(IPAddress.Any, libre);
+            occupe.Start();   // refusé si Faire n'a pas rendu le port
+            Cas("Essai de la box : fermée, et le port est rendu à chaque fois", Champ(constat, "Joint4") == "False" && conclure(constat) == "upnp", conclure(constat) + " " + string.Join(" | ", journal.ToArray()));
+            occupe.Stop();
+        }
+        if (groupe == "7")
+        {
+            var occupe = new System.Net.Sockets.TcpListener(IPAddress.Any, libre);
+            occupe.Start();
+            Cas("Essai de la box : port déjà pris sur ce PC, on n'empêche pas d'héberger", conclure(faire()) == null);
+            occupe.Stop();
+        }
+        if (groupe != "4") return;
 
         // Cas montré à l'hôte selon ce que disent la box et le Worker.
         Func<string, string, string, bool, bool, string> cas = (raisonBox, ipBox, fai, joint6, vpn) =>
@@ -167,8 +206,5 @@ static class EssaiBox
         Cas("4G → mobile", cas("upnp", null, "free-mobile", false, false) == "mobile");
         Cas("IPv6 seulement → ipv6", cas("ip", null, "free", true, false) == "ipv6");
         Cas("VPN → vpn ; VPN qui ne touche pas la connexion → la vraie cause", cas("upnp", null, "free", false, true) == "vpn" && cas(null, "82.66.1.2", "sfr", false, true) == "ferme");
-
-        Console.WriteLine(ok + " réussis, " + ko + " échec(s)");
-        return ko == 0 ? 0 : 1;
     }
 }
