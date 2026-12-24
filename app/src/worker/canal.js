@@ -24,7 +24,7 @@ const ORDRE_MAX = 64 * 1024, MESSAGE_MAX = 512 * 1024;
 const ORDRES = {
   heberger: {}, arreter: {}, passer: {}, annulerPassage: {}, prendre: {}, renoncer: {}, commande: {}, laisserTourner: {},
   // Créer et régler (CanalGestion.cs). creer porte ses choix sous « serveur » : « id » et « nom » sont déjà pris par l'ordre.
-  reglagesLire: {}, reglagesChanger: {}, bedrock: {}, arretVide: {}, sauvegardesLire: {}, sauvegardeRevenir: {}, serveurSupprimer: {},
+  reglagesLire: {}, reglagesChanger: {}, bedrock: {}, consolesLire: {}, consolesOuvrir: {}, arretVide: {}, sauvegardesLire: {}, sauvegardeRevenir: {}, serveurSupprimer: {},
   creationInfos: { sansServeur: true }, creer: { sansServeur: true }, creerAnnuler: { sansServeur: true },
   // Premier hébergement et compte (CanalPoste.cs).
   parefeu: {}, boxRevoir: {}, boxOuvrir: {}, boxAnnuler: {}, boxPasser: {}, diagnostic: {}, inviter: { sansServeur: true },
@@ -33,6 +33,9 @@ const ORDRES = {
   ouvrirIci: { sansServeur: true },
   // Son propre cloud (Groupes.cs) : le PC s'y relance, cette page le perd.
   creerChezMoi: { sansServeur: true },
+  // Permissions (Droits.cs), pour l'admin.
+  droitsLire: {}, droitsChanger: {},
+  joueursLire: {}, joueurGerer: {},   // CanalJoueurs.cs
   // Mods et plugins (CanalMods.cs, PackJoueur.cs).
   modsLire: {}, modsChanger: {}, packInstaller: {}, logicielChanger: {},
 };

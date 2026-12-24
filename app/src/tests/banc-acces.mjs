@@ -99,6 +99,19 @@ verifie("ni sous un autre pseudo depuis sa connexion", !t.entre && t.raison === 
 await appel("/acces/decider", { pseudo: "Geneur", decision: "accepter", par: "Kenzo92" });
 t = await entrer("Geneur", { ip: "5.6.7.6" });
 verifie("repris : rentre depuis sa connexion", t.entre === true, t);
+// Page Joueurs : bannir et débannir passent aussi par la garde.
+await appel("/acces/decider", { pseudo: "geneur", decision: "bannir" });
+t = [await entrer("GENEUR", { ip: "5.6.7.6" }), await entrer("Geneur2", { ip: "5.6.7.6" })];
+verifie("banni : ni lui ni un autre pseudo de sa connexion", t.every((x) => !x.entre && x.raison === "refuse"), t);
+await appel("/acces/decider", { pseudo: "Geneur", decision: "bannir" });
+await appel("/acces/decider", { pseudo: "Geneur", decision: "debannir" });
+t = await entrer("Geneur", { ip: "5.6.7.6" });
+verifie("banni deux fois puis débanni : rentre depuis sa connexion", t.entre === true, t);
+await appel("/acces/decider", { pseudo: "JamaisVu", decision: "bannir" });
+t = [await entrer("JamaisVu", { ip: "5.6.7.5" })];
+await appel("/acces/decider", { pseudo: "JamaisVu", decision: "debannir" });
+t.push(await entrer("JamaisVu", { ip: "5.6.7.5" }));
+verifie("banni sans connexion notée, puis débanni", !t[0].entre && t[1].entre === true, t);
 for (const p of ["Flot1", "Flot2", "Flot3"]) await entrer(p, { ip: "5.6.7.7" });
 t = await entrer("Flot4", { ip: "5.6.7.7" });
 verifie("4e nouveau pseudo de la même IP dans la journée : refusé", !t.entre && t.raison === "plein", t);
@@ -281,6 +294,42 @@ for (const chemin of ["/relais/entree", "/relais/ici", "/admin/reglages", "/admi
   r = await admin(chemin, { port: 25602, pseudo: "Pirate", ip: "9.9.9.9" });
   verifie(chemin + " : n'existe plus", r.statut >= 400, r);
 }
+
+// Permissions : refusées par le Worker lui-même, au compte et non au pseudo ou au PC.
+const malo = { ...code, "x-compte": "a".repeat(64) }, lina = { ...code, "x-compte": "b".repeat(64) }, chef = { ...code, "x-compte": "c".repeat(64), "x-admin": "admin-test" };
+const place = async (qui, pour, machine = "pc-essai") => { const x = await demander("/prendre", { machine, pseudo: "Malo", pour }, qui); if (x.j.ok) await demander("/liberer", { jeton: x.j.jeton }, qui); return x.j.ok ? "ok" : x.j.refusDroit; };
+const places = async (qui) => { const l = []; for (const pour of ["heberger", "reglages", "sauvegardes", "mods", "plugins", "rattrapage"]) l.push(await place(qui, pour)); return l.join(); };
+verifie("permissions d'office : tout sauf les mods", await places(malo) === "ok,ok,ok,mods,ok,ok" && await places(code) === "ok,ok,ok,mods,ok,ok", await places(malo));
+for (const [qui, pseudo] of [[malo, "Malo"], [lina, "Malo"], [chef, "Chef"]]) await demander("/acces/jeton", { pseudo }, qui);
+r = await admin("/admin/droits?id=petit-bois");
+verifie("l'admin voit deux comptes du même pseudo, et aucune empreinte", r.j.gens.filter((g) => g.pseudo === "Malo").length === 2 && !/a{64}|b{64}/.test(JSON.stringify(r.j)), r.j);
+const compteDe = async (h) => { await demander("/acces/jeton", { pseudo: "Vu" }, h); const g = (await admin("/admin/droits?id=petit-bois")).j.gens.find((x) => x.pseudo === "Vu"); await demander("/acces/jeton", { pseudo: "Malo" }, h); return g.qui; };
+const rien = { heberger: false, reglages: false, sauvegardes: false, joueurs: false, console: false };
+r = await admin("/admin/droits", { id: "petit-bois", qui: "tous", droits: rien });
+await admin("/admin/droits", { id: "petit-bois", qui: await compteDe(lina), droits: { heberger: true, console: true } });
+verifie("tout le monde bloqué, Lina héberge", await places(malo) === "heberger,reglages,sauvegardes,mods,ok,ok" && await places(code) === await places(malo) && await places(lina) === "ok,reglages,sauvegardes,mods,ok,ok", [r.j, await places(lina)]);
+verifie("sans « joueurs », pas de console", (await demander("/etat", null, lina)).j.droits.console === false);
+verifie("l'admin fait tout, et son autre PC sans la clé aussi", await places(chef) === "ok,ok,ok,ok,ok,ok" && await places({ ...code, "x-compte": "c".repeat(64) }) === "ok,ok,ok,ok,ok,ok");
+verifie("bannir et Bedrock refusés aussi", (await demander("/acces/decider", { pseudo: "Ami", decision: "retirer" }, malo)).j.refusDroit === "joueurs" && (await demander("/bedrock", { actif: true }, malo)).j.refusDroit === "reglages");
+verifie("un joueur ne change pas les permissions, ni ne se dit admin", (await demander("/admin/droits", { id: "petit-bois", qui: "tous", droits: { mods: true } }, malo)).statut === 403 && await place({ ...malo, "x-est-admin": "1" }, "heberger") === "heberger");
+p = await demander("/prendre", { machine: "pc-lina", pseudo: "Lina", pour: "heberger" }, lina);
+await demander("/signal", { jeton: p.j.jeton, etat: "enligne", reglages: { valeurs: {} } }, lina);
+r = await demander("/reglages", { pseudo: "Malo", valeurs: { difficulte: "easy" } }, malo);
+verifie("réglages chez l'hôte : refusés à qui n'a pas le droit, pas à l'admin", r.j.raison === "droit" && (await demander("/reglages", { pseudo: "Chef", valeurs: { difficulte: "easy" } }, chef)).j.raison !== "droit", r.j);
+await demander("/passer", { jeton: p.j.jeton, actif: true }, lina);
+r = await demander("/candidater", { machine: "pc-malo", pseudo: "Malo" }, malo);
+verifie("prendre la main demande « héberger »", r.j.ok === false && r.j.raison === "droit", r.j);
+await admin("/admin/droits", { id: "petit-bois", qui: await compteDe(lina), droits: { heberger: false } });
+r = await demander("/signal", { jeton: p.j.jeton, etat: "enligne" }, lina);
+verifie("retiré pendant qu'il héberge : pas coupé, et sa place se reprend après un plantage", r.j.ok && (await demander("/prendre", { machine: "pc-lina", pseudo: "Lina", ancien: p.j.jeton }, lina)).j.ok, r.j);
+const ancienPc = { ...code, "x-compte": "c".repeat(64) }, quiChef = await compteDe(ancienPc);
+await admin("/admin/droits", { id: "petit-bois", qui: quiChef, admin: false });
+verifie("l'admin retiré redevient tout le monde", await place(ancienPc, "mods") === "mods");
+r = await demander("/prendre", { machine: "pc-malo", pseudo: "Malo" }, malo);
+verifie("une appli d'avant les permissions reçoit un refus lisible", !r.j.ok && !!r.j.reserve && !!r.j.reserve.pseudo, r.j);
+r = await sansCode("/public/serveur?id=petit-bois");
+verifie("la page publique ne dit rien des permissions", !/droits/.test(JSON.stringify(r.j)), r.j);
+
 api.close();
 console.log("\n" + ok + " réussis, " + ko + " en échec");
 process.exit(ko ? 1 : 0);

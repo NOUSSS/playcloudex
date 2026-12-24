@@ -1374,7 +1374,7 @@ namespace SurvieGifi
                     initialise = pageprete = true;
                     vueEndormie = false;
                     EnvoyerEtat();
-                    Poster(new Dictionary<string, object> { { "type", "console" }, { "lignes", historique.ToArray() } });
+                    Poster(new Dictionary<string, object> { { "type", "console" }, { "lignes", LignesPermises(historique).ToArray() } });
                     aEnvoyer.Clear();
                     if (apercu) { RemplirApercu(); break; }
                     PosterEcran();
@@ -1526,7 +1526,8 @@ namespace SurvieGifi
                     ReglerParefeuDirect();
                     break;
                 case "commande":
-                    EnvoyerCommande(texte);
+                    if (Peut("console")) EnvoyerCommande(texte);
+                    else Journal("[Appli] " + Phrase(SansDroit("console")));
                     break;
                 case "copier":
                     if (!string.IsNullOrEmpty(texte))
@@ -1827,7 +1828,7 @@ namespace SurvieGifi
                     {
                         { "id", actuel.Id }, { "nom", actuel.Nom }, { "adresses", actuel.Adresses }, { "joignable", actuel.Joignable },
                         { "jeu", actuel.Jeu ?? "minecraft" },
-                        { "code", EstAdmin ? Connexion.CodeComplet(actuel.Code) : null }   // l'admin le copie pour le donner aux potes
+                        { "code", Peut("inviter") ? Connexion.CodeComplet(actuel.Code) : null }   // copié pour le donner aux potes
                     } },
                 { "palworld", !EstPalworld ? null : new Dictionary<string, object>
                     {
@@ -1940,6 +1941,7 @@ namespace SurvieGifi
         {
             if (d == null || !d.ContainsKey("generation")) return;
             Instance.Retenir(d);
+            RetenirDroits(id, d);
             derniersEtats[id] = Tuple.Create(DateTime.Now, d);
             try { etatsAutres[id] = Resume(d); }
             catch { }
@@ -3123,6 +3125,7 @@ namespace SurvieGifi
             {
                 var r = await Task.Run(() => Nuage.Appeler("POST", "/acces/decider", new Dictionary<string, object>
                     { { "pseudo", pseudo }, { "decision", decision }, { "par", moi.Pseudo } }, null, null, 15000, s.Code));
+                if (Json.Texte(r.Donnees, "refusDroit") != null) { Journal("[Appli] " + Phrase(SansDroit("joueurs"))); return; }
                 if (r.Code != 200) { Journal("[Appli] Le cloud n'a pas pris en compte ce choix (" + r.Code + ")."); return; }
                 if (s != actuel) return;
                 Journal("[Appli] " + pseudo + (decision == "accepter" ? " peut entrer sur " : decision == "refuser" ? " est refusé sur " : " est retiré de la liste de ") + s.Nom + ".");
@@ -3194,7 +3197,7 @@ namespace SurvieGifi
         void EnvoyerConsole()
         {
             if (aEnvoyer.Count == 0 || !pageprete || vueEndormie) return;
-            Poster(new Dictionary<string, object> { { "type", "console" }, { "lignes", aEnvoyer.ToArray() } });
+            Poster(new Dictionary<string, object> { { "type", "console" }, { "lignes", LignesPermises(aEnvoyer).ToArray() } });
             aEnvoyer.Clear();
         }
 
@@ -3206,7 +3209,8 @@ namespace SurvieGifi
 
         void Journal(string ligne)
         {
-            historique.Add(ligne);
+            // Gardé d'un serveur à l'autre : une ligne interdite ici se montrerait sur un serveur où la console est permise.
+            historique.AddRange(LignesPermises(new[] { ligne }));
             if (historique.Count > MaxHistorique) historique.RemoveRange(0, historique.Count - MaxHistorique);
             aEnvoyer.Add(ligne);
             ConsolePourSite(ligne);
@@ -3225,7 +3229,7 @@ namespace SurvieGifi
             etat = nouvel;
             if (nouveauDetail != null) detail = nouveauDetail;
             if (nouvel == Etat.EnLigne && debutEnLigne == 0) debutEnLigne = Epoque();
-            if (nouvel == Etat.Arrete) debutEnLigne = 0;
+            if (nouvel == Etat.Arrete) { debutEnLigne = 0; consoleConnexion = null; }   // code Xbox mort avec le serveur
             EnvoyerEtat();
         }
 
@@ -3658,6 +3662,7 @@ namespace SurvieGifi
         {
             if (d == null || !d.ContainsKey("generation")) return;
             distant = d;
+            if (actuel != null) RetenirDroits(actuel.Id, d);
             if (actuel != null && !actuel.Palworld) SignalerDemandes(actuel.Id, d);
             if (actuel != null && actuel.Palworld) ChargerPalsJoueurs();
             SuivrePack();
@@ -3745,14 +3750,15 @@ namespace SurvieGifi
         // pas, elle ouvrirait son monde avec Paper.
         static readonly string[] SaitLancer = { "logiciel" };
 
-        // Réserve le serveur pour ce PC. Renvoie la génération du monde dans le cloud, ou -1.
-        async Task<long> Prendre(string texte, bool heberger = false, bool malgre = false)
+        // Réserve le serveur pour ce PC. Renvoie la génération du monde dans le cloud, ou -1. « pour » : ce qu'on va en faire
+        // (POUR, dans survie-gifi.js), le Worker en vérifie la permission.
+        async Task<long> Prendre(string texte, string pour, bool malgre = false)
         {
             ChangerEtat(Etat.Synchro, texte);
             ReponseNuage r;
             // coupureConnue : cette appli sait faire confirmer quand l'hébergeur d'avant a été coupé.
             var corps = new Dictionary<string, object> { { "machine", moi.Machine }, { "pseudo", moi.Pseudo }, { "ancien", synchro.DernierJeton },
-                { "coupureConnue", true }, { "malgreCoupure", malgre }, { "sait", SaitLancer } };
+                { "coupureConnue", true }, { "malgreCoupure", malgre }, { "sait", SaitLancer }, { "pour", pour } };
             try { r = await Task.Run(() => Nuage.Appeler("POST", "/prendre", corps)); }
             catch (Exception ex)
             {
@@ -3764,6 +3770,8 @@ namespace SurvieGifi
             MajDistant(r.Donnees);
             if (!r.Ok)
             {
+                string refus = Json.Texte(r.Donnees, "refusDroit");
+                if (refus != null) { ChangerEtat(Etat.Arrete, Phrase(SansDroit(refus))); return -1; }
                 var h = Hebergeur();
                 var reserve = Json.Dico(distant, "reserve");
                 var coupure = Json.Dico(distant, "coupure");
@@ -3772,7 +3780,7 @@ namespace SurvieGifi
                     // L'hébergeur d'avant a été coupé sans envoyer son monde : pour héberger, la page fait
                     // confirmer ; le reste (plugins, réglages, rattrapage de ce PC) attend son retour.
                     ChangerEtat(Etat.Arrete, Json.Texte(coupure, "pseudo") + " a été coupé sans envoyer son monde. Attends qu'il rouvre Cloudex.");
-                    if (heberger) Poster(new Dictionary<string, object> { { "type", "confirmerCoupure" } });
+                    if (pour == "heberger") Poster(new Dictionary<string, object> { { "type", "confirmerCoupure" } });
                     return -1;
                 }
                 ChangerEtat(Etat.Arrete, h != null ? Json.Texte(h, "pseudo") + " héberge déjà le serveur."
@@ -3870,6 +3878,7 @@ namespace SurvieGifi
                 prochaineMaj = DateTime.Now;
                 return;
             }
+            if (!Peut("heberger")) { ChangerEtat(Etat.Arrete, Phrase(SansDroit("heberger"))); return; }
             ArreterCacheJava();
             // La box d'abord, avant de réserver le serveur et de récupérer le monde.
             if (BoxAVerifier()) { VerifierBox(() => { malgreCoupure = malgre; Demarrer(); }); return; }
@@ -3885,7 +3894,7 @@ namespace SurvieGifi
             chronoLancement.Restart();
             try
             {
-                long generation = await Reserver(true, malgre);
+                long generation = await Reserver("heberger", malgre);
                 if (generation < 0) return;
                 NoterDuree("réservation");
                 // Le monde récupéré en avance (passage de main) : on le laisse finir, la place est à nous.
@@ -4006,9 +4015,9 @@ namespace SurvieGifi
             return true;
         }
 
-        // Réserve le serveur pour ce PC. Renvoie la génération du monde dans le cloud, ou -1. « heberger » :
-        // si l'hébergeur d'avant a été coupé, la page fait confirmer ; « malgre » : c'est confirmé.
-        async Task<long> Reserver(bool heberger = false, bool malgre = false)
+        // Prendre, avec ce qu'il faut relire avant. Pour héberger, si l'hébergeur d'avant a été coupé, la page fait
+        // confirmer ; « malgre » : c'est confirmé.
+        async Task<long> Reserver(string pour, bool malgre = false)
         {
             alerte = null;
             ChangerEtat(Etat.Synchro, "Réservation du serveur…");
@@ -4018,7 +4027,7 @@ namespace SurvieGifi
                 ChangerEtat(Etat.Arrete, "Le code d'accès de ce serveur est refusé. Demande le nouveau code à l'admin.");
                 return -1;
             }
-            long generation = await Prendre("Réservation du serveur…", heberger, malgre);
+            long generation = await Prendre("Réservation du serveur…", pour, malgre);
             return generation;
         }
 
@@ -4141,7 +4150,7 @@ namespace SurvieGifi
 
         async Task MajPluginsEtapes(bool consoles)
         {
-            long generation = await Reserver();
+            long generation = await Reserver("plugins");
             if (generation < 0) return;
             prochainSignal = DateTime.Now;   // les autres PC voient tout de suite que ce n'est pas un démarrage
             var sync = synchro;
@@ -4260,10 +4269,10 @@ namespace SurvieGifi
         }
 
         // Ce qu'un retour à une sauvegarde remet : le monde, rien d'autre (plugins et réglages restent).
-        // Palworld : tout le dossier du monde sauf ses réglages (PalWorldSettings.ini).
+        // Palworld : tout le dossier du monde sauf ses réglages (PalWorldSettings.ini) et ses bannis.
         static bool DuMonde(string relatif, bool palworld)
         {
-            if (palworld) return !relatif.Equals("PalWorldSettings.ini", StringComparison.OrdinalIgnoreCase);
+            if (palworld) return !relatif.Equals("PalWorldSettings.ini", StringComparison.OrdinalIgnoreCase) && relatif != BannisPalworld.Fichier;
             return MondeMinecraft.Dossier(relatif) != null;
         }
 
@@ -4355,7 +4364,8 @@ namespace SurvieGifi
         // comme les autres. Réponse « retour » (erreur, ou null).
         async void RevenirA(string id)
         {
-            if (actuel != null && !apercu && !string.IsNullOrEmpty(id) && Mode() == "moi") RevenirEnHebergeant(id);
+            if (!Peut("sauvegardes")) PosterRetour(SansDroit("sauvegardes"));
+            else if (actuel != null && !apercu && !string.IsNullOrEmpty(id) && Mode() == "moi") RevenirEnHebergeant(id);
             else PosterRetour(await FaireRetour(id));
         }
 
@@ -4453,7 +4463,7 @@ namespace SurvieGifi
         async Task<string> RevenirEtapes(string id)
         {
             await ArreterAllegement();   // elle range les sauvegardes relues ici
-            long generation = await Reserver();
+            long generation = await Reserver("sauvegardes");
             if (generation < 0) return "le serveur n'a pas pu être réservé";
             prochainSignal = DateTime.Now;   // les autres PC voient tout de suite que ce n'est pas un démarrage
             var sync = synchro;
@@ -4738,7 +4748,7 @@ namespace SurvieGifi
             if (string.IsNullOrEmpty(moi.Pseudo)) return;
             Journal("[Appli] La dernière partie hébergée ici ne s'est pas terminée normalement : envoi du monde au cloud.");
             partieMiseDeCote = false;
-            long generation = await Prendre("Envoi du monde de ta dernière partie…");
+            long generation = await Prendre("Envoi du monde de ta dernière partie…", "rattrapage");
             if (generation < 0) { RattraperPlusTard(); return; }
             if (!await SynchroniserAvant(generation)) { RattraperPlusTard(); return; }
             synchro.EnvoiEnAttente = false;
@@ -4752,7 +4762,7 @@ namespace SurvieGifi
 
         async void SynchroSeule()
         {
-            long generation = await Prendre("Synchro du monde avec le cloud…");
+            long generation = await Prendre("Synchro du monde avec le cloud…", synchro.EnvoiEnAttente ? "rattrapage" : "heberger");
             if (generation >= 0 && await SynchroniserAvant(generation))
             {
                 await Liberer(false);
@@ -5230,6 +5240,8 @@ namespace SurvieGifi
                     throw new Exception("le cloud n'a pas donné l'identifiant du monde ni le mot de passe. Il n'est peut-être pas à jour");
                 portApi = Palworld.PortLibre();
                 Palworld.Brancher(Ici.Dossier, actuel.Monde, Journal);
+                try { BannisPalworld.Poser(Ici.Dossier); }
+                catch (Exception ex) { Journal("[Appli] Liste des bannis pas remise : " + ex.Message); }
                 Palworld.Regler(Ici.Dossier, actuel.Monde, actuel.Nom, actuel.MotDePasse, motAdmin, portApi, ipPublique, portPublic);
                 reglagesPalworld = ReglagesPalworld.Lire(LirePartage(Path.Combine(Ici.Dossier, ReglagesPalworld.Fichier)));
                 maxJoueurs = (int)Val.Reel(reglagesPalworld, "ServerPlayerMaxNum", 32);
@@ -5376,9 +5388,7 @@ namespace SurvieGifi
                 case "unban":
                     string id = IdJoueurPalworld(reste);
                     if (id == null) { Journal("[Appli] " + verbe + " <pseudo ou identifiant> (« joueurs » donne les identifiants)."); return; }
-                    var corps = new Dictionary<string, object> { { "userid", id } };
-                    if (verbe != "unban") corps["message"] = verbe == "ban" ? "Banni du serveur." : "Expulsé du serveur.";
-                    Journal(await Task.Run(() => api.Envoyer(verbe, corps, 15000)) ? "[Palworld] " + verbe + " : " + reste + "." : "[Appli] Le serveur a refusé : " + verbe + " " + reste + ".");
+                    await SanctionPalworld(verbe, id, reste, null);
                     return;
                 case "stop":
                     var t = Arreter(null);
@@ -5726,6 +5736,7 @@ namespace SurvieGifi
         {
             if (relais || etat != Etat.Arrete || jeton != null || majEnCours || actuel == null) return;
             if (!AvoirPseudo()) return;
+            if (!Peut("heberger")) { alerte = Phrase(SansDroit("heberger")); EnvoyerEtat(); return; }
             if (!MajAppli.Installee()) { alerte = "Attends la fin de la mise à jour de l'appli avant de prendre la main."; EnvoyerEtat(); return; }
             // Ne pas couper la partie des potes pour une box où ils ne pourraient pas entrer.
             if (BoxAVerifier()) { VerifierBox(PrendreRelais, true); return; }
@@ -5738,7 +5749,7 @@ namespace SurvieGifi
             {
                 OublierBox();
                 string raison = Json.Texte(r.Donnees, "raison");
-                alerte = raison == "deja-pris" ? "Quelqu'un d'autre a déjà pris la main." : "Le passage de main n'est plus d'actualité.";
+                alerte = raison == "droit" ? Phrase(SansDroit("heberger")) : raison == "deja-pris" ? "Quelqu'un d'autre a déjà pris la main." : "Le passage de main n'est plus d'actualité.";
                 MajDistant(r.Donnees);
                 return;
             }

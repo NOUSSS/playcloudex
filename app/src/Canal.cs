@@ -2,7 +2,7 @@
 // PC. Contrat des messages : en tête de worker/canal.js.
 // Ordres en liste fermée, jamais un chemin, une commande ni une adresse venus du site. Ce PC revérifie tout :
 // le site peut avoir du retard. Le lien coupé n'arrête jamais un serveur de jeu.
-// Ajouter un ordre : dans OrdresGestion, OrdresMods ou OrdresPoste, et dans ORDRES de canal.js. Une réponse
+// Ajouter un ordre : dans OrdresGestion, OrdresDroits, OrdresJoueurs, OrdresMods ou OrdresPoste, et dans ORDRES de canal.js. Une réponse
 // n'emploie pas t, n, pc, ok, erreur ni texte pour ses données : ces noms portent le message.
 
 using System;
@@ -117,6 +117,7 @@ namespace SurvieGifi
         // Ordres que ce PC n'annonce au site que s'il les accepterait (clé d'admin…) : le site ne montre pas le reste.
         readonly Dictionary<string, Func<bool>> ordresSi = new Dictionary<string, Func<bool>>();
         partial void OrdresGestion();
+        partial void OrdresJoueurs();
         partial void OrdresMods();
         partial void OrdresPoste();
 
@@ -245,7 +246,7 @@ namespace SurvieGifi
                     if (!siteRegarde) break;
                     etatDit = null;
                     EnvoyerEtat();
-                    Dire(new Dictionary<string, object> { { "t", "console" }, { "debut", true }, { "lignes", historique.Skip(Math.Max(0, historique.Count - LignesPourSite)).Select(Courte).ToArray() } });
+                    Dire(new Dictionary<string, object> { { "t", "console" }, { "debut", true }, { "lignes", historique.Skip(Math.Max(0, historique.Count - LignesPourSite)).Where(l => LignesPermises(new[] { l }).Any()).Select(Courte).ToArray() } });
                     break;
                 case "ticket":
                     Action<string> recu;
@@ -275,16 +276,16 @@ namespace SurvieGifi
 
         void ConsolePourSite(string ligne)
         {
-            if (!siteRegarde) return;
+            if (!siteRegarde || !LignesPermises(new[] { ligne }).Any()) return;
             consoleSite.Add(Courte(ligne));
             if (consoleSite.Count > LignesPourSite) consoleSite.RemoveRange(0, consoleSite.Count - LignesPourSite);
         }
 
-        // Ce que le site reçoit de l'état de ce PC : seulement ces champs. Jamais les codes d'accès, la phrase, ni le
-        // code de connexion Xbox des consoles.
+        // Ce que le site reçoit de l'état de ce PC : seulement ces champs. Jamais les codes d'accès ni la phrase. « consoles »
+        // porte le code qui relie le compte Xbox du serveur, seulement chez l'admin : le lien ne va qu'à son compte.
         static readonly string[] ChampsPourSite = { "etat", "mode", "detail", "joueurs", "maxJoueurs", "debut", "hebergeur", "passage", "reserve", "coupure", "relais", "annulable",
             "arretAuto", "garderAllume", "fermeture", "pseudo", "progression", "alerte", "souciAdresse", "direct", "directPropose", "box", "envoiRate", "maj", "majPlugins", "reglages", "retour", "peutChanger", "codeRefuse",
-            "gestion", "mods", "poste" };
+            "gestion", "mods", "poste", "consoles" };
 
         void EtatPourSite(Dictionary<string, object> etat)
         {
@@ -353,6 +354,8 @@ namespace SurvieGifi
                 return Fait();
             };
             OrdresGestion();
+            OrdresDroits();
+            OrdresJoueurs();
             OrdresMods();
             OrdresPoste();
             OrdresGroupes();
@@ -411,6 +414,8 @@ namespace SurvieGifi
                 Ordre ordre;
                 if (!LesOrdres().TryGetValue(nom, out ordre)) throw new OrdreRefuse("Mets Cloudex à jour sur ce PC.", "version");
                 if (!ordresSansServeur.Contains(nom)) await AfficherPourOrdre(id);
+                string droit;
+                if (DroitsDesOrdres.TryGetValue(nom, out droit)) ExigerDroit(droit);
                 var donnees = await ordre(m);
                 if (donnees != null) foreach (var kv in donnees) reponse[kv.Key] = kv.Value;
                 reponse["ok"] = true;

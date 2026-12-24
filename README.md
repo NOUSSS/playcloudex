@@ -65,9 +65,19 @@ depuis ton PC ou ton téléphone, sans ouvrir un seul fichier.
 Pour lancer le serveur depuis ton téléphone, laisse Cloudex ouvert sur ton PC. Tu peux aussi relier Claude, ChatGPT ou un autre
 agent IA pour lui poser des questions sur ton monde.
 
+## Tes potes sur console aussi
+
+<img src=".github/images/consoles.webp" alt="Ajouter le compte du serveur en ami dans Minecraft, puis le rejoindre" width="100%">
+
+Sur PlayStation, Xbox et Switch, ils ajoutent le compte du serveur en ami dans Minecraft et le rejoignent. Pas besoin de
+BedrockTogether ni de téléphone. Tu l'actives une fois, depuis la page de ton serveur Minecraft (Paper, avec Bedrock).
+
+Il faut l'abonnement en ligne de la console, et un compte Microsoft à part pour le serveur : l'outil qui le relie à Xbox
+([MCXboxBroadcast](https://github.com/MCXboxBroadcast/Broadcaster)) n'est pas officiel.
+
 ## Un serveur PvP tout prêt
 
-<img src=".github/images/pvp.webp" alt="Skywars sur le serveur PvP, et les 28 jeux" width="100%">
+<img src=".github/images/pvp.webp" alt="Le lobby du serveur PvP, et les 28 jeux" width="100%">
 
 28 jeux Minecraft avec leurs cartes, comme Bridge, Bedwars, Skywars ou Murder, et un classement entre potes. Donne-lui un nom,
 et ça joue.
