@@ -80,7 +80,7 @@ $meta = [ordered]@{
         @{ type = 'plain_text'; name = 'EXEMPLE'; text = [string]$reglages.exemple },
         @{ type = 'ratelimit'; name = 'LIMITE'; namespace_id = '1092'; simple = @{ limit = 10; period = 60 } },
         # Page de chaque serveur (/<id>) : routes publiques du Worker des serveurs, en lecture seule.
-        @{ type = 'service'; name = 'JEU'; service = 'survie-gifi'; environment = 'production' },
+        @{ type = 'service'; name = 'JEU'; service = $reglages.worker; environment = 'production' },
         @{ type = 'ratelimit'; name = 'LIMITE_TABLEAU'; namespace_id = '1093'; simple = @{ limit = 120; period = 60 } },
         # Images relayées pas encore en cache (pals, objets, carte de Palpagos, blocs) : à part des données.
         @{ type = 'ratelimit'; name = 'LIMITE_IMAGES'; namespace_id = '1095'; simple = @{ limit = 1200; period = 60 } }
@@ -108,6 +108,7 @@ try {
         -F "utilitaire-palworld.json=@$ici\utilitaire-palworld.json;type=text/plain" `
         -F "utilitaire-palworld-carte.json=@$ici\utilitaire-palworld-carte.json;type=text/plain" `
         -F "utilitaire-minecraft.json=@$ici\utilitaire-minecraft.json;type=text/plain" `
+        -F "creation-pvp.jpg=@$ici\creation-pvp.jpg;type=application/octet-stream" `
         -F "apercu.jpg=@$ici\apercu.jpg;type=application/octet-stream") 'Script' | Out-Null
 } finally { Remove-Item $fichierMeta }
 
