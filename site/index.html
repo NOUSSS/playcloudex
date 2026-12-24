@@ -23,35 +23,14 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" onload="this.onload=null;this.rel='stylesheet'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" rel="stylesheet"></noscript>
+<!-- {{COMMUN}} -->
 <style>
   /* Couleurs et direction de l'appli (DESIGN.md à la racine), règles dans site/DESIGN.md. */
   :root {
-    --cle: #f0682a;
-    --cle-orange: #f0682a; --cle-bleu: #4a8af0; --cle-vert: #2d9b5a; --cle-jaune: #f2c12e;
-    --cle-rose: #e8659b; --cle-violet: #9b7cf0; --cle-sarcelle: #2fb3b3;
-    --encre: #141210;
-    --puits: #1d1b19;
-    --mur: #2b2926;
-    --tableau: #242220;
-    --survol: #322f2b;
-    --choisi: #3a3632;
-    --filet: #3d3934;
-    --bord: #5e5850;
-    --texte: #f4f1ea;
-    --texte-2: #b0a99e;
-    --texte-3: #8f887e;
-    --ruban: #121110;
-    --ok: #6cc28a;
     --police: "Archivo", "Segoe UI", system-ui, sans-serif;
-    --pixel: "Pixelify Sans", "Segoe UI", sans-serif;
-    --mono: "Cascadia Mono", "Cascadia Code", ui-monospace, Consolas, monospace;
     --marge: clamp(16px, 5vw, 64px);
     --section: clamp(72px, 10vw, 128px);
-    /* Courbes des animations (d'après les skills d'Emil Kowalski) */
-    --ease-out: cubic-bezier(.23, 1, .32, 1);
-    --ease-in-out: cubic-bezier(.77, 0, .175, 1);
     --large: 1200px;
-    color-scheme: dark;
   }
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; scrollbar-color: var(--bord) var(--puits); -webkit-text-size-adjust: 100%; }
@@ -68,15 +47,6 @@
   .dymo { display: inline-block; background: var(--ruban); color: var(--texte); font-stretch: 125%; font-weight: 800; padding: 2px 10px; box-shadow: 0 1px 2px rgba(0, 0, 0, .5); white-space: nowrap; }
   .gros { font-stretch: 72%; font-weight: 860; letter-spacing: -0.005em; line-height: .98; text-wrap: balance; }
 
-  /* Boutons, comme dans l'appli : le principal a la couleur de la clé */
-  .bouton { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 48px; padding: 0 22px; border-radius: 4px; border: 2px solid var(--bord); background: transparent; color: var(--texte); font: inherit; font-weight: 700; font-size: 17px; text-decoration: none; cursor: pointer; white-space: nowrap; transition: background-color .12s; }
-  .bouton:hover { background: var(--survol); }
-  .bouton.principal { background: var(--cle); border-color: var(--cle); color: var(--encre); }
-  .bouton.principal:hover { background: color-mix(in srgb, var(--cle) 86%, #fff); }
-  .bouton:disabled { cursor: progress; opacity: .8; }
-  /* Pendant la vérification et le téléchargement : une roue à côté du texte. */
-  .bouton.occupe::before { content: ""; flex: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: tourne .7s linear infinite; }
-  @keyframes tourne { to { transform: rotate(360deg); } }
 
   /* En-tête */
   .haut { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--puits) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 2px solid var(--filet); }
@@ -104,10 +74,10 @@
   .ligne-code input { flex: 1 1 220px; min-width: 0; height: 48px; padding: 0 16px; background: var(--tableau); color: var(--texte); caret-color: var(--cle); border: 2px solid var(--bord); border-radius: 4px; font: inherit; font-family: var(--mono); font-weight: 600; font-size: 19px; letter-spacing: .08em; text-transform: uppercase; }
   .ligne-code input::placeholder { color: var(--texte-3); letter-spacing: .08em; }
   .ligne-code input:focus { outline: 0; border-color: var(--cle); }
-  .ligne-code input[aria-invalid="true"] { border-color: #ff7b6b; }
+  .ligne-code input[aria-invalid="true"] { border-color: var(--erreur); }
   .ligne-code .bouton { flex: 0 0 auto; }
   .aide { margin-top: 10px; min-height: 24px; font-size: 15px; color: var(--texte-3); }
-  .aide.erreur { color: #ff7b6b; font-weight: 600; }
+  .aide.erreur { color: var(--erreur); font-weight: 600; }
   .installer { margin-top: 8px; counter-reset: etape; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; padding: 4px 18px; }
   .installer:focus { outline: 0; }
   .installer:focus-visible { outline: 2px solid var(--cle); outline-offset: 3px; }
@@ -290,8 +260,6 @@
 
   /* ---------- Mouvement ----------
      Transform et opacity seulement : rien ne pousse la mise en page. */
-  .bouton { transition: background-color .12s, transform 160ms var(--ease-out); }
-  .bouton:active { transform: scale(.97); }
 
   /* Première vue : le titre, la phrase, le champ, puis l'appli, à la suite. */
   .hero h1, .chapeau, .invitation { animation: monte 640ms var(--ease-out) both; }
@@ -325,7 +293,6 @@
   /* Moins de mouvement : des fondus seulement, rien ne se déplace. */
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
-    .bouton:active { transform: none; }
     .hero h1, .chapeau, .invitation, .hero .fenetre, .hero .joueur-c, .installer:not([hidden]) li { animation-name: fondu; }
     .anime .revele, .anime .navigateur .rang-icones svg, .anime .navigateur .xp i { transform: none; }
     .secoue { animation: none; }
@@ -375,7 +342,7 @@
   .menu-panneau ul { display: flex; flex-direction: column; gap: 2px; }
   .menu-panneau a { display: block; padding: 10px 12px; border-radius: 6px; color: var(--texte); text-decoration: none; font-weight: 600; font-size: 15px; }
   .menu-panneau a:hover, .menu-panneau a:focus-visible { background: var(--survol); }
-  .menu-panneau a.bouton { margin-top: 6px; display: flex; justify-content: center; color: var(--encre); }
+  .menu-panneau a.bouton { margin-top: 6px; display: flex; }
   @media (max-width: 719px) { .menu { display: block; } .menu-panneau { position: fixed; left: 8px; right: 8px; width: auto; } }
   @media (max-width: 1100px) { .ms-oui .menu { display: block; } }
   /* Entre téléphone et PC (moins de 820 px) : les six liens ne tiennent pas, ils passent dans le menu. */
@@ -431,7 +398,7 @@
         <li><a href="#pages">Pages</a></li>
         <li><a href="#questions">Questions</a></li>
         <li class="util"><a href="/utilitaire">Utilitaire</a></li>
-        <li><a class="bouton principal" href="#acces" data-vers-code>Télécharger</a></li>
+        <li><a class="bouton principal landing" href="#acces" data-vers-code>Télécharger</a></li>
       </ul>
     </nav>
     <div class="ms" id="mesServeurs" hidden>
@@ -456,7 +423,7 @@
           <label for="code">Code d’invitation</label>
           <div class="ligne-code">
             <input id="code" name="code" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX" aria-describedby="aideCode">
-            <button class="bouton principal" id="telecharger" type="submit">Télécharger Cloudex</button>
+            <button class="bouton principal landing" id="telecharger" type="submit">Télécharger Cloudex</button>
           </div>
           <p class="aide" id="aideCode" aria-live="polite">Le code vient de la personne qui t’a invité.</p>
         </form>
@@ -536,7 +503,7 @@
       <div>
         <h2 class="gros" id="titre-pages">Chaque serveur a sa page</h2>
         <p class="intro">Joueurs, stuff et classements, à l’adresse du serveur. Sans appli ni code.</p>
-        <div class="exemple"><a class="bouton" href="/{{EXEMPLE}}" target="_blank" rel="noopener">Voir une vraie page</a></div>
+        <div class="exemple"><a class="bouton landing" href="/{{EXEMPLE}}" target="_blank" rel="noopener">Voir une vraie page</a></div>
       </div>
 
       <div class="navigateur" role="img" aria-label="La page du serveur Survie à survie.{{DOMAINE}} : en ligne chez Tom, 3 joueurs, jour 64, et la fiche de Kenzo avec sa vie, sa faim, son niveau et sa barre d’objets.">
@@ -597,7 +564,7 @@
   <section class="fin" aria-labelledby="titre-fin">
     <div class="dedans">
       <h2 class="gros" id="titre-fin">Tu as reçu une invitation&#8239;?</h2>
-      <a class="bouton principal" href="#acces" data-vers-code>Télécharger Cloudex</a>
+      <a class="bouton principal landing" href="#acces" data-vers-code>Télécharger Cloudex</a>
     </div>
   </section>
 </main>

@@ -14,6 +14,7 @@ const ALIAS = { palworld: "lagon-palworld", creatif: "petit-bois" };
 // Le vrai site à relayer : SITE=https://cloudex.exemple.fr node relais-site.mjs
 const SITE = (process.env.SITE || "").replace(/\/+$/, "");
 if (!/^https:\/\/[a-z0-9.-]+$/.test(SITE)) { console.error("Donne l'adresse du site : SITE=https://cloudex.exemple.fr node relais-site.mjs"); process.exit(1); }
+const lire = (f) => readFileSync(join(dirname(page), f), "utf8").replace("<!-- {{COMMUN}} -->", () => readFileSync(join(dirname(page), "commun.html"), "utf8"));
 createServer(async (req, res) => {
   try {
     const donnees = { "/utilitaire/palworld.json": "utilitaire-palworld.json", "/utilitaire/palworld-carte.json": "utilitaire-palworld-carte.json", "/utilitaire/minecraft.json": "utilitaire-minecraft.json" }[req.url];
@@ -23,7 +24,7 @@ createServer(async (req, res) => {
     }
     if (/^\/utilitaire(\?|$)/.test(req.url)) {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-      return res.end(readFileSync(join(dirname(page), "utilitaire.html")));
+      return res.end(lire("utilitaire.html"));
     }
     // Icônes de la boussole du jeu (repères de la carte de l'Utilitaire) : tant que le site en ligne ne les
     // relaie pas, on les prend directement chez paldb.
@@ -42,7 +43,7 @@ createServer(async (req, res) => {
     let corps = Buffer.from(await r.arrayBuffer());
     const m = url.match(/^\/([a-z0-9-]+)\/?(\?.*)?$/);
     if (m && (h["content-type"] || "").startsWith("text/html"))
-      corps = Buffer.from(readFileSync(page, "utf8")
+      corps = Buffer.from(lire("serveur.html")
         .replace('<meta name="cloudex-serveur" content="">', '<meta name="cloudex-serveur" content="' + m[1] + '">')
         .replace('const ORIGINE_APPLI = "https://appli.survie"', 'const ORIGINE_APPLI = "http://localhost:8137"'));
     res.writeHead(r.status, h); res.end(corps);
