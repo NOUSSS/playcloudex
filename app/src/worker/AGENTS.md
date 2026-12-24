@@ -23,6 +23,9 @@
 - `s.relais` (« e1 »…) n'est plus un relais : c'est l'emplacement du serveur, d'où viennent ses ports.
   Le nom reste pour le registre et les applis d'avant. Les clés playit et du relais restent dans le
   registre, sans servir.
+- Fichiers effacés à la main dans R2 : aucune copie de secours en plus (choix de nouss), on répare avec ce qui reste
+  (`/monde/manques`, `/admin/registre/refaire`). Un registre absent se dit 503, jamais 401 ni registre vide : une appli
+  ou un compte y perdrait ses serveurs. Il ne passe pour une installation neuve que si aucun monde n'est dans R2.
 - `/dns` ne touche qu'aux entrées marquées `[appli:<id>]` dans leur commentaire ; les entrées de
   Survie Lagon sont faites à la main.
 - Domaines d'une installation guidée : `registre.domaines` dit chez qui ils sont, sans secret. Les jetons

@@ -74,7 +74,7 @@ function lireReglages(env) {
 // les permissions de tout le monde. L'admin a toujours tout. « console » et « inviter » ne se vérifient que dans l'appli.
 const DROITS = { heberger: true, reglages: true, sauvegardes: true, joueurs: true, console: true, mods: false, inviter: false };
 // Ce pour quoi une appli prend la place (/prendre) : la permission qu'il faut, null si c'est l'entretien du serveur.
-const POUR = { heberger: "heberger", reglages: "reglages", sauvegardes: "sauvegardes", mods: "mods", plugins: null, rattrapage: null };
+const POUR = { heberger: "heberger", reglages: "reglages", sauvegardes: "sauvegardes", mods: "mods", plugins: null, rattrapage: null, reparation: null };
 const PERSONNES_MAX = 200;
 // Offre gratuite de Cloudflare : 10 ms de calcul par requête dans un Worker, 30 s dans un Durable Object, et
 // 1 000 appels à R2 dans les deux. Une installation guidée (liaison CALCUL_A_PART) confie donc ce qui
@@ -121,9 +121,9 @@ function nomSalon(req) {
 }
 
 // Vérifie par lots que les objets existent dans R2 ; renvoie ceux qui manquent.
-async function manquants(seau, prefixe, hashes) {
+async function manquants(seau, prefixe, hashes, seuil = 900) {
   // Premier envoi d'un gros monde : 1 000 appels à R2 par requête en offre gratuite ; la liste rend 1 000 objets par appel.
-  if (hashes.length > 900) {
+  if (hashes.length > seuil) {
     const la = new Set((await listerTout(seau, prefixe)).map((o) => o.key.slice(prefixe.length)));
     return hashes.filter((h) => !la.has(h));
   }
@@ -145,6 +145,9 @@ function aUnMonde(fichiers) {
 function hashesDe(manifeste) {
   return new Set(Object.values((manifeste && manifeste.fichiers) || {}).map((f) => f.h));
 }
+
+// Combien de fichiers dont l'objet est parmi ces absents.
+const compterFichiers = (fichiers, absents) => Object.values(fichiers).filter((f) => absents.has(f.h)).length;
 
 // Un manifeste ne cite que des chemins relatifs qui restent dans le dossier (ni « .. », ni
 // chemin absolu) et des sha256 valides : il est appliqué tel quel sur le PC de chacun.
@@ -349,6 +352,77 @@ async function listerTout(seau, prefixe, options = {}) {
   return tout;
 }
 
+// ------------------------------------------------------------------ objets effacés à la main dans R2
+
+// null : effacé ou illisible. Une panne de R2, elle, lève une erreur : elle ne dit pas qu'il manque.
+async function lireManifeste(seau, salon, n) {
+  const o = await seau.get(salon + "/mondes/" + n + ".json");
+  if (!o) return null;
+  const texte = await o.text();
+  try {
+    const m = JSON.parse(texte);
+    return m && m.fichiers && typeof m.fichiers === "object" ? m : null;
+  } catch (e) { return null; }
+}
+
+// Avec les listes et 300 vérifications au plus (manquants), une requête gratuite reste sous ses 1 000 appels à R2.
+const GENERATIONS_LUES = 400;
+
+// Ce qui manque au monde de cette génération, et les versions d'avant qui restent (réponse de /monde/manques).
+// voulus : les fichiers d'un PC à la place de ceux du monde. Lit les générations de la plus récente à la plus
+// ancienne, jusqu'à avoir tout trouvé.
+async function manquesDuMonde(seau, salon, generation, voulus) {
+  const prefixe = salon + "/objets/", courant = generation ? await lireManifeste(seau, salon, generation) : null;
+  let gens = !generation ? [] : (await listerTout(seau, salon + "/mondes/"))
+    .map((o) => ({ n: parseInt(o.key.split("/").pop()), date: o.uploaded ? o.uploaded.getTime() : 0 }))
+    .filter((g) => g.n > 0 && g.n < generation).sort((a, b) => b.n - a.n);
+  if (gens.length > GENERATIONS_LUES) {
+    const garder = generationsAGarder(gens, Date.now(), Math.max(...CHOIX_JOURS));
+    let reste = GENERATIONS_LUES - garder.size;
+    gens = gens.filter((g) => garder.has(g.n) || reste-- > 0);
+  }
+  const anciennes = (async function* () {
+    for (let i = 0; i < gens.length; i += 6) {
+      const lot = gens.slice(i, i + 6), lus = await Promise.all(lot.map((g) => lireManifeste(seau, salon, g.n)));
+      for (let k = 0; k < lot.length; k++) if (lus[k]) yield { n: lot[k].n, m: lus[k] };
+    }
+  })();
+  let base = courant && { n: generation, m: courant };
+  while (!base) {
+    const { value, done } = await anciennes.next();
+    if (done) break;
+    if (aUnMonde(value.m.fichiers)) base = value;
+  }
+  const resume = ({ n, m }) => ({ generation: n, date: m.date || 0, par: m.par || null, fichiers: m.fichiers });
+
+  const fichiers = voulus || (base ? base.m.fichiers : {});
+  const la = new Set((await listerTout(seau, prefixe)).map((o) => o.key.slice(prefixe.length)));
+  const douteux = [...hashesDe({ fichiers })].filter((h) => !la.has(h));
+  const absents = new Set(await manquants(seau, prefixe, douteux, 300));   // un hôte a pu les renvoyer depuis la liste
+  for (const h of douteux) if (!absents.has(h)) la.add(h);
+  const trouves = new Map(Object.entries(fichiers).filter(([, f]) => absents.has(f.h)).map(([c, f]) => [c, { h: f.h, t: f.t, ancienne: null }]));
+  const cherches = new Set(trouves.keys());
+  // Palworld : ses fichiers ne vont qu'ensemble, il faut une génération entière (ses réglages, eux, sont à part).
+  const entier = !!base && Object.keys(base.m.fichiers).some((c) => /^Level\.sav$/i.test(c));
+  let complete = null;
+  const examiner = (g, remplace) => {
+    if (remplace) for (const c of cherches) {
+      const f = propre(g.m.fichiers, c);
+      if (!f || !la.has(f.h)) continue;
+      trouves.get(c).ancienne = { h: f.h, t: f.t, generation: g.n, date: g.m.date || 0 };
+      cherches.delete(c);
+    }
+    if (entier && !complete && aUnMonde(g.m.fichiers) && Object.entries(g.m.fichiers).every(([c, f]) => la.has(f.h) || /^PalWorldSettings\.ini$/i.test(c))) complete = resume(g);
+  };
+  if (base) examiner(base, !!voulus);
+  while (base && (cherches.size || (entier && !complete))) {
+    const { value, done } = await anciennes.next();
+    if (done) break;
+    examiner(value, true);
+  }
+  return { manifeste: !generation || !!courant, base: base ? resume(base) : null, manquants: Object.fromEntries(trouves), complete };
+}
+
 // ------------------------------------------------------------------ registre des serveurs
 
 // Relu au plus toutes les 30 s par instance du Worker (chaque requête de l'appli en a besoin).
@@ -360,6 +434,27 @@ const origineDe = new WeakMap();
 class ConflitRegistre extends Error {
   constructor() { super("conflit du registre"); }
 }
+// Registre ou bucket effacés à la main : ni un code refusé ni une installation neuve. 503 partout, que les
+// applis prennent pour un cloud muet : aucune n'en retire ses serveurs.
+class RegistreAbsent extends Error {
+  constructor() { super("le registre des serveurs n'est plus dans R2"); this.registreAbsent = true; }
+}
+const seauAbsent = (e) => /\(10006\)|bucket does not exist/i.test(String(e && e.message));
+const direPerdu = (promesse) => promesse.catch((e) => {
+  if (e && e.registreAbsent) return json({ erreur: "registre" }, 503);
+  if (seauAbsent(e)) return json({ erreur: "seau" }, 503);
+  throw e;
+});
+
+// Aucun monde dans R2 : pas de registre veut dire installation neuve.
+async function installationNeuve(env) {
+  for (const racine of (await env.SEAU.list({ delimiter: "/" })).delimitedPrefixes || [])
+    if (!RESERVES.includes(racine.slice(0, -1)) && (await env.SEAU.list({ prefix: racine + "mondes/", limit: 1 })).objects.length) return false;
+  return true;
+}
+const registresNeufs = new WeakSet();   // registres vides d'une installation neuve : rien de tel dans R2
+const SI_ABSENT = () => new Headers({ "if-none-match": "*" });
+
 const refusConflit = (e) => { if (e instanceof ConflitRegistre) return json({ erreur: "conflit" }, 409); throw e; };
 // Hors des routes d'admin : rien de noté cette fois, l'appli le redit à la prochaine mise en ligne.
 const sansConflit = (promesse, defaut) => promesse.catch((e) => { if (e instanceof ConflitRegistre) return defaut; throw e; });
@@ -376,15 +471,18 @@ function sansJeuxRetires(registre) {
 }
 
 // frais : relu dans R2, et rendu en copie privée (celui qui la change sans l'écrire ne salit pas
-// le cache des autres requêtes).
+// le cache des autres requêtes). Lève RegistreAbsent s'il a été effacé.
 async function lireRegistre(env, frais) {
   if (frais || !registreEnCache || Date.now() - registreLu > 30000) {
     const o = await env.SEAU.get(REGISTRE);
     const texte = o ? await o.text() : null;
+    if (!o && !(await installationNeuve(env))) { registreEnCache = null; throw new RegistreAbsent(); }
     registreEnCache = sansJeuxRetires(texte ? JSON.parse(texte) : { serveurs: {} });
     registreLu = Date.now();
+    if (!o) registresNeufs.add(registreEnCache);
     if (frais) {
       const prive = sansJeuxRetires(texte ? JSON.parse(texte) : { serveurs: {} });
+      if (!o) registresNeufs.add(prive);
       origineDe.set(prive, { etag: o ? o.etag : null, texte });
       return prive;
     }
@@ -437,7 +535,8 @@ async function ecrireRegistre(env, registre) {
   for (let essai = 1; ; essai++) {
     const origine = origineDe.get(registre);
     const texte = JSON.stringify(registre);
-    const ecrit = await env.SEAU.put(REGISTRE, texte, origine && origine.etag ? { onlyIf: { etagMatches: origine.etag } } : undefined);
+    const ecrit = await env.SEAU.put(REGISTRE, texte, !origine ? undefined : origine.etag ? { onlyIf: { etagMatches: origine.etag } }
+      : origine.texte === null ? { onlyIf: SI_ABSENT() } : undefined);
     if (ecrit !== null) {
       origineDe.set(registre, { etag: ecrit && ecrit.etag ? ecrit.etag : null, texte });
       registreEnCache = JSON.parse(texte);
@@ -446,15 +545,15 @@ async function ecrireRegistre(env, registre) {
     }
     registreLu = 0;   // le cache de cette instance est en retard
     const o = await env.SEAU.get(REGISTRE);
-    const texteActuel = o ? await o.text() : null;
-    const actuel = texteActuel ? JSON.parse(texteActuel) : { serveurs: {} };
+    if (!o) throw new RegistreAbsent();   // effacé depuis la lecture
+    const texteActuel = await o.text(), actuel = JSON.parse(texteActuel);
     const fusion = essai < ESSAIS_REGISTRE ? fusion3(origine.texte ? JSON.parse(origine.texte) : {}, registre, actuel, ["serveurs", "supprimes"]) : null;
     if (!fusion) throw new ConflitRegistre();
     const deja = doublonsRegistre(actuel).concat(doublonsRegistre(registre));
     if (doublonsRegistre(fusion).some((d) => !deja.includes(d))) throw new ConflitRegistre();
     for (const k of Object.keys(registre)) delete registre[k];
     Object.assign(registre, fusion);
-    origineDe.set(registre, { etag: o ? o.etag : null, texte: texteActuel });
+    origineDe.set(registre, { etag: o.etag, texte: texteActuel });
   }
 }
 
@@ -531,6 +630,17 @@ function placeDe(registre, s) {
   const n = s && s.relais ? Number(String(s.relais).slice(1)) : 0;
   if (!e && !(n >= 1 && n <= PLACES_MAX)) return null;
   return { hote: null, service: s.relais, java: e ? e.java : 25600 + n, bedrock: e ? e.bedrock : 19200 + n };
+}
+
+// L'inverse de placeDe : l'emplacement qui a ces ports, null s'ils ne vont pas. Des ports à part (anciennes
+// installations) retournent dans registre.relais.emplacements.
+function emplacementDe(registre, relais) {
+  const { service, java, bedrock } = relais, n = java - 25600;
+  if (!portValide(java) || !portValide(bedrock)) return null;
+  if (n >= 1 && n <= PLACES_MAX && bedrock === 19200 + n) return "e" + n;
+  if (typeof service !== "string" || !/^e[1-9]\d?$/.test(service)) return null;
+  registre.relais = { emplacements: { ...(registre.relais || {}).emplacements, [service]: { java, bedrock } } };
+  return service;
 }
 
 // Le premier emplacement qu'aucun serveur n'a (supprimés compris), null s'ils sont tous pris.
@@ -614,7 +724,7 @@ async function jetonDe(z, neuf) {
 }
 
 async function apiZone(env, jeton, zone, methode, chemin, corps) {
-  const r = await fetch((env.API_CF || "https://api.cloudflare.com/client/v4") + "/zones/" + zone + chemin, {
+  const r = await fetch((env.API_CF || "https://api.cloudflare.com/client/v4") + "/zones" + (zone ? "/" + zone : "") + chemin, {
     method: methode,
     headers: { authorization: "Bearer " + jeton, "content-type": "application/json" },
     body: corps ? JSON.stringify(corps) : undefined,
@@ -720,6 +830,74 @@ async function relierDomaine(env, registre, corps) {
   registre.domaines = { ...(registre.domaines || {}), ...r.domaines };
   await ecrireRegistre(env, registre);
   return json({ ok: true, domaine });
+}
+
+// Le registre effacé, refait par le PC de l'admin avec ce que /serveur lui avait donné. Les jetons DNS, eux, sont
+// encore dans SALON_DNS : reste à retrouver lequel ouvre quel domaine. Ce que l'appli n'a jamais reçu (prive,
+// joueursMasques, garderJours, origine, serveurs supprimés) est perdu : garderJours prend le plus long, pour ne rien jeter.
+async function refaireRegistre(env, corps) {
+  if (await env.SEAU.head(REGISTRE)) return json({ erreur: "present" }, 409);
+  const quand = Date.now(), registre = { garderJours: Math.max(...CHOIX_JOURS), serveurs: {} }, codes = new Set(), sansPlace = [];
+  if (!Array.isArray(corps.serveurs) || !corps.serveurs.length || corps.serveurs.length > 200) return json({ erreur: "serveurs" }, 400);
+  for (const c of corps.serveurs) {
+    const refus = (erreur) => json({ erreur, id: c && typeof c.id === "string" ? c.id.slice(0, 40) : null }, 400);
+    if (!c || !idValide(c.id) || Object.hasOwn(registre.serveurs, c.id)) return refus("id");
+    if (typeof c.nom !== "string" || !c.nom.trim()) return refus("nom");
+    const code = typeof c.code === "string" ? c.code.replace(/@.*$/s, "").trim() : "", n = normaliserCode(code);
+    if (n.length < 8 || code.length > 40 || codes.has(n)) return refus("code");
+    codes.add(n);
+    const s = { cree: quand, maj: quand, nom: c.nom.trim().slice(0, 40), code };
+    if (c.jeu != null && !JEUX.includes(c.jeu)) return refus("jeu");
+    if (c.jeu && c.jeu !== "minecraft") s.jeu = c.jeu;
+    if (s.jeu === "palworld" && c.palworld != null) {
+      if (!mondePalworldValide(c.palworld.monde)) return refus("monde");
+      if (!motDePassePalworldValide(c.palworld.motDePasse)) return refus("mot-de-passe");
+      s.palworld = { monde: c.palworld.monde, motDePasse: c.palworld.motDePasse };
+    }
+    if (typeof c.bedrock === "boolean") s.bedrock = c.bedrock;
+    if (c.genre === "pvp" && !s.jeu) s.genre = "pvp";
+    s.adresses = adressesDe({ adresses: c.adresses && typeof c.adresses === "object" ? c.adresses : {} });
+    const dns = String(s.adresses.palworld || s.adresses.java || "").replace(/:\d+$/, "").toLowerCase(), point = dns.indexOf(".");
+    const nomme = sousDomaineValide(dns.slice(0, Math.max(0, point)), c.id) && domaineValide(dns.slice(point + 1));
+    if (c.relais != null) {
+      s.relais = emplacementDe(registre, c.relais);
+      if (!s.relais) return refus("relais");
+      if (nomme) s.dns = dns;
+    } else if (nomme) sansPlace.push([s, dns]);   // ce PC n'a plus ses ports
+    registre.serveurs[c.id] = s;
+  }
+  if (doublonsRegistre(registre).length) return json({ erreur: "doublon" }, 400);
+  if (corps.site != null) {
+    const site = String(corps.site).toLowerCase().replace(/^https:\/\//, "").replace(/\/+$/, "");
+    if (!domaineValide(site)) return json({ erreur: "domaine" }, 400);
+    if ("https://" + site !== SITE.toLowerCase()) registre.site = site;   // celui de workers.dev n'est pas noté
+  }
+
+  const inconnus = [];
+  for (const racine of (await env.SEAU.list({ delimiter: "/" })).delimitedPrefixes || []) {
+    const id = racine.slice(0, -1);
+    if (!idValide(id) || Object.hasOwn(registre.serveurs, id)) continue;
+    const [un] = (await env.SEAU.list({ prefix: racine + "mondes/", limit: 1 })).objects;
+    if (!un) continue;
+    const m = await env.SEAU.get(un.key), palworld = !!m && /"Level\.sav"\s*:/i.test(await m.text());
+    (registre.supprimes || (registre.supprimes = {}))[id] = { nom: id, ...(palworld ? { jeu: "palworld" } : {}), supprime: quand };
+    inconnus.push(id);
+  }
+
+  const domaineDe = (dns) => dns.slice(dns.indexOf(".") + 1);
+  const noms = [...new Set([...Object.values(registre.serveurs).map((s) => s.dns), ...sansPlace.map(([, dns]) => dns)].filter(Boolean).map(domaineDe))];
+  const domaines = Object.fromEntries(noms.map((d) => [d, dnsPret(env) && d === DOMAINE]));
+  const aRelier = noms.filter((d) => !domaines[d]);
+  const relies = aRelier.length ? (await appelDns(env, "retrouver", { domaines: aRelier }).catch(() => ({}))).domaines || {} : {};
+  if (Object.keys(relies).length) registre.domaines = relies;
+  for (const d of Object.keys(relies)) domaines[d] = true;
+  for (const [s, dns] of sansPlace) if (domaines[domaineDe(dns)] && (s.relais = placeLibre(registre))) s.dns = dns; else delete s.relais;
+
+  const texte = JSON.stringify(registre);
+  if (await env.SEAU.put(REGISTRE, texte, { onlyIf: SI_ABSENT() }) === null) return json({ erreur: "present" }, 409);
+  registreEnCache = JSON.parse(texte);
+  registreLu = Date.now();
+  return json({ ok: true, serveurs: corps.serveurs.length, inconnus, domaines });
 }
 
 // Celui qui héberge le serveur ou s'apprête à le reprendre ({ pseudo… }), ou null.
@@ -1287,6 +1465,7 @@ async function routesAdmin(req, env, url) {
     if (supprimes[corps.id].jeu && !JEUX.includes(supprimes[corps.id].jeu)) return json({ erreur: "jeu" }, 409);
     const { supprime, relaisAvant, ...s } = supprimes[corps.id];
     if (relaisAvant && !s.relais && !Object.values({ ...supprimes, ...registre.serveurs }).some((x) => x.relais === relaisAvant)) s.relais = relaisAvant;
+    if (!s.code) do s.code = nouveauCode(); while (codePris(registre, s.code));   // inconnu de refaireRegistre
     registre.serveurs[corps.id] = { ...s, maj: Date.now() };
     delete supprimes[corps.id];
     await ecrireRegistre(env, registre);
@@ -2676,7 +2855,8 @@ async function routeObjet(req, env, url, salon, admin) {
 // ------------------------------------------------------------------ requêtes
 
 export default {
-  async fetch(req, env) {
+  fetch(req, env) { return direPerdu(this.traiter(req, env)); },
+  async traiter(req, env) {
     lireReglages(env);
     const url = new URL(req.url);
     // Sans clé (voir en tête) : jamais transmis tel quel au Coordinateur.
@@ -2707,6 +2887,9 @@ export default {
     // serveurs créés depuis n'ont jamais eu besoin d'elle.
     const ancienneCle = !admin && !code && ANCIENS_SALONS.includes(demande) && await cleEgale(req.headers.get("x-cle"), env.CLE);
 
+    // Avant toute lecture du registre : il n'y en a plus.
+    if (admin && url.pathname === "/admin/registre/refaire" && req.method === "POST") return refaireRegistre(env, (await req.json().catch(() => null)) || {});
+
     // Qui parle, et à quel salon il a droit.
     let salon, registre = await lireRegistre(env);
     if (code) {
@@ -2718,6 +2901,8 @@ export default {
       // Serveur supprimé par l'admin : l'appli le retire de sa liste (les anciennes y voient un code
       // refusé). Il garde la lecture de l'appli, pour que les anciennes se mettent quand même à jour.
       if (parti && demande !== "appli") return json({ erreur: "supprime", id: parti, nom: registre.supprimes[parti].nom }, 401);
+      // Un code n'existe pas sans registre : même vide, ce cloud n'est pas neuf.
+      if (!id && !parti && registresNeufs.has(registre)) throw new RegistreAbsent();
       if (!id && !parti) return json({ erreur: "code" }, 401);
       salon = demande === "appli" ? "appli" : id;
     } else if (admin || ancienneCle) {
@@ -2838,11 +3023,14 @@ export default {
   // Ménage quotidien : vieilles générations et objets plus référencés.
   async scheduled(evenement, env, ctx) {
     lireReglages(env);
-    ctx.waitUntil(Promise.all([faireMenage(env), entretenirDns(env)]));
+    ctx.waitUntil(Promise.all([faireMenage(env), entretenirDns(env)].map((p) => direPerdu(p).then((r) => {
+      if (r && r.status === 503) console.error("nuit : registre ou bucket effacé, rien n'est touché");
+    }))));
   },
 };
 
 const faireMenage = (env) => env.CALCUL_A_PART ? calculer(env, "menage", "", new Request("https://coordinateur/menage")) : routeMenage(env);
+// Registre effacé : lireRegistre lève une erreur avant que quoi que ce soit parte.
 async function routeMenage(env) {
   await menage(env, joursGardes(await lireRegistre(env, true)));
   return json({ ok: true });
@@ -2874,7 +3062,7 @@ async function menage(env, joursVersions) {
     // Offre gratuite : une requête par serveur, chacune avec ses propres limites.
     const compte = env.CALCUL_A_PART
       ? await calculer(env, "menage", salon, new Request("https://coordinateur/menage?" + new URLSearchParams({ dossier: salon, jours: joursVersions })))
-        .then((r) => r.json()).catch((e) => { rate = e; return null; })   // les autres serveurs quand même
+        .then((r) => { if (!r.ok) throw new Error("ménage de " + salon + " : " + r.status); return r.json(); }).catch((e) => { rate = e; return null; })   // les autres serveurs quand même
       : await menageServeur(env, salon, joursVersions);
     if (compte) place[salon] = compte;
   }
@@ -2940,12 +3128,27 @@ async function menageServeur(env, salon, joursVersions) {
   }
 
   const references = new Map();   // objet cité → le plus petit palier qui le garde
+  const cleCourante = repere && repere.generation ? salon + "/mondes/" + repere.generation + ".json" : null;
+  let courant = null;
   for (const cle of gardes) {
-    const palier = palierDe(cle);
-    for (const h of hashesDe(await lireJson(seau, cle))) if (!(references.get(h) <= palier)) references.set(h, palier);
+    const palier = palierDe(cle), m = await lireJson(seau, cle);
+    if (cle === cleCourante) courant = m;
+    for (const h of hashesDe(m)) if (!(references.get(h) <= palier)) references.set(h, palier);
   }
   for (const p of personnages) references.set(p.h, -1);
   const objets = await listerTout(seau, salon + "/objets/");
+  if (cleCourante && (courant || !(await seau.head(cleCourante)))) {
+    let manques = 1;
+    // Manifeste courant effacé : plus rien ne dit quels objets il citait, aucun ne part avant la réparation.
+    if (!courant) toutLu = false;
+    else {
+      const la = new Set(objets.map((o) => o.key.split("/").pop())), fichiers = courant.fichiers || {};
+      const absents = await manquants(seau, salon + "/objets/", [...hashesDe(courant)].filter((h) => !la.has(h)), 100);
+      manques = compterFichiers(fichiers, new Set(absents));
+    }
+    await stub.fetch(new Request("https://coordinateur/admin/manques", { method: "POST", headers: { "x-salon": salon, "content-type": "application/json" },
+      body: JSON.stringify({ generation: repere.generation, manques }) })).catch(() => {});
+  }
   const compte = { monde: 0, versions: Object.fromEntries(paliers.map((j) => [j, 0])), attente: 0 }, tailles = new Map();
   for (const o of objets) {
     const palier = references.get(o.key.split("/").pop());
@@ -3091,7 +3294,15 @@ export class Coordinateur {
       modpacks: true,   // une appli n'en installe pas tant que ce Worker ne sait pas les relire
       genre: s.genre || undefined,   // « pvp » : la page du site n'est pas celle d'une survie (genreDe)
       acces: this.vueAcces(s),
+      ...(s.manques ? { manques: s.manques } : {}),   // fichiers du monde effacés de R2
     };
+  }
+
+  // n : fichiers du monde de cette génération qui manquent dans R2. Rien si une autre a été publiée depuis.
+  async noterManques(s, generation, n) {
+    if (s.generation !== generation || (s.manques || 0) === n) return;
+    if (n) s.manques = n; else delete s.manques;
+    await this.sauver();
   }
 
   // ---- permissions (voir DROITS)
@@ -3331,10 +3542,16 @@ export class Coordinateur {
 
   // Cette connexion ouvre-t-elle le DNS de ce domaine ? Ce qu'il faut en noter dans le registre, null si
   // elle ne l'ouvre pas ; une panne passagère lève une erreur. neuf : l'accès gardé vient d'être refusé.
+  // Sans zone (registre refait), elle se cherche par le nom du domaine.
   async voitDomaine(id, chez, domaine, zone, neuf) {
     const jeton = await this.jetonDns(id, neuf ? 60 * 1000 : undefined);
     if (!jeton) return null;
     try {
+      if (chez !== "desec" && !zone) {
+        const trouvee = (await apiZone(this.env, jeton, "", "GET", "?name=" + encodeURIComponent(domaine))).find((z) => z.name === domaine);
+        if (!trouvee) return null;
+        zone = trouvee.id;
+      }
       if (chez === "desec") return { chez, ttl: (await desec(this.env, jeton, "GET", "/domains/" + domaine + "/")).minimum_ttl || 0, connexion: id };
       if ((await apiZone(this.env, jeton, zone, "GET", "")).name !== domaine) return null;
       await apiZone(this.env, jeton, zone, "GET", "/dns_records?per_page=1");
@@ -3356,6 +3573,14 @@ export class Coordinateur {
     }
     if (chemin === "perdre") { await this.perdreDns(String(corps.connexion), corps.chez); return json({ ok: true }); }
     if (chemin === "perdues") return json({ perdues: (await connexions()).filter((c) => c.perdue).map((c) => c.id) });
+    if (chemin === "retrouver") {
+      const siennes = (await connexions()).filter((c) => !c.perdue), domaines = {};
+      for (const domaine of corps.domaines) for (const c of siennes) {
+        const bon = await this.voitDomaine(c.id, c.chez, domaine).catch(() => null);
+        if (bon) { domaines[domaine] = bon; break; }
+      }
+      return json({ domaines });
+    }
     if (chemin !== "relier") return json({ erreur: "route" }, 404);
     const { chez, domaine, zone, jeton, domaines } = corps;
     let essais = (await connexions()).filter((c) => c.chez === chez && !c.perdue).map((c) => c.id);
@@ -3388,6 +3613,7 @@ export class Coordinateur {
   get compte() {
     return this.compteSite || (this.compteSite = new CompteSite(this.ctx, async (codes, frais) => {
       const registre = await lireRegistre(this.env, frais);
+      if (codes.length && registresNeufs.has(registre)) throw new RegistreAbsent();
       const vus = new Map();
       for (const code of codes) { const id = serveurDuCode(registre, code); if (id && !vus.has(id)) vus.set(id, { id, code }); }
       return [...vus.values()];
@@ -3397,7 +3623,8 @@ export class Coordinateur {
   webSocketClose(ws) { return this.compte.fermee(ws); }
   webSocketError(ws) { return this.compte.fermee(ws); }
 
-  async fetch(req) {
+  fetch(req) { return direPerdu(this.traiter(req)); }
+  async traiter(req) {
     const url = new URL(req.url);
     if (url.pathname.startsWith("/compte/")) return this.compte.fetch(req, url);
     const salon = nomSalon(req);
@@ -3753,8 +3980,29 @@ export class Coordinateur {
           const m = await lireJson(this.env.SEAU, salon + "/mondes/" + gen + ".json");
           return m ? json(m) : json({ erreur: "absent" }, 404);
         }
-        return this.publier(s, salon, corps);
+        const r = await this.publier(s, salon, corps);
+        if (!r.ok || !s.manques) return r;
+        // publier ne regarde que les objets nouveaux : ceux qui manquaient sont peut-être revenus, ou plus cités.
+        const generation = s.generation, fichiers = corps.fichiers || {};
+        await manquants(this.env.SEAU, salon + "/objets/", [...hashesDe({ fichiers })], 300)
+          .then((absents) => this.noterManques(s, generation, compterFichiers(fichiers, new Set(absents)))).catch(() => {});
+        return json({ ok: true, ...this.vue(s) });
       }
+
+      // Fichiers du monde effacés à la main dans R2, et ce qui peut les remplacer (« Réparer » de l'appli).
+      case "/monde/manques": {
+        if (req.method !== "POST") return json({ erreur: "methode" }, 405);
+        const voulus = corps.fichiers == null ? null : corps.fichiers, generation = s.generation;
+        if (voulus && (typeof voulus !== "object" || !manifesteValide(voulus))) return json({ ok: false, erreur: "chemins" }, 400);
+        const r = await manquesDuMonde(this.env.SEAU, salon, generation, voulus);
+        if (!voulus) await this.noterManques(s, generation, Math.max(Object.keys(r.manquants).length, r.manifeste ? 0 : 1));
+        return json({ ok: true, generation, ...r });
+      }
+
+      // Ce que le ménage de nuit a vu manquer (interne, comme /admin/menage).
+      case "/admin/manques":
+        await this.noterManques(s, corps.generation, corps.manques);
+        return json({ ok: true });
 
       // Personnages envoyés par les joueurs d'un jeu retiré : plus rien n'en écrit, mais le ménage
       // les lit pour ne pas effacer ceux d'une partie gardée.

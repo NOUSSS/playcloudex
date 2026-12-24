@@ -304,7 +304,7 @@ namespace Cloudex
         // porte le code qui relie le compte Xbox du serveur, seulement chez l'admin : le lien ne va qu'à son compte.
         static readonly string[] ChampsPourSite = { "etat", "mode", "detail", "joueurs", "maxJoueurs", "debut", "hebergeur", "passage", "reserve", "coupure", "relais", "annulable",
             "arretAuto", "garderAllume", "fermeture", "pseudo", "progression", "alerte", "souciAdresse", "direct", "directPropose", "box", "envoiRate", "maj", "majPlugins", "reglages", "retour", "peutChanger", "codeRefuse",
-            "gestion", "mods", "poste", "consoles" };
+            "gestion", "mods", "poste", "consoles", "reparation", "cloudPerdu", "cloudPerduAdmin" };
 
         void EtatPourSite(Dictionary<string, object> etat)
         {

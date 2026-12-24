@@ -51,7 +51,12 @@ dans "Gérer", ou
 Réécrire l'adresse DNS d'un serveur (fait à chaque hébergement) :
     app\src\serveurs.ps1 -Id survie2 -Dns
 
-Le monde a disparu du cloud ("manifeste N introuvable" dans le journal) :
+Des fichiers effacés à la main dans R2 : bouton "Réparer", d'abord sur le PC du
+dernier hôte, qui a le plus de chances d'avoir encore tout. Liste des serveurs
+ou bucket effacés : "Réparer" n'est que sur le PC de l'admin. Installation par
+scripts : recréer d'abord le bucket, vide et avec le même nom.
+
+Si "Réparer" dit que c'est impossible sur tous les PC :
     app\src\serveurs.ps1 -Id test -Reparer
   Quand personne n'héberge. Revient à la dernière version qui existe encore,
   ou à un cloud vide : le prochain qui héberge y envoie son dossier (il lui

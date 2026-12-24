@@ -1194,6 +1194,7 @@ namespace Cloudex
             minuteurConsole.Start();
             minuteurNuage = new System.Windows.Forms.Timer { Interval = 1000 };
             minuteurNuage.Tick += (o, e) => TicNuage();
+            Nuage.Absent = () => Ui(() => { var t = ChercherManques(); });
             minuteurNuage.Tick += (o, e) => { SuivreSite(DateTime.Now); SuivreHorloge(DateTime.Now); };
 
             Admin.Charger();
@@ -1386,6 +1387,12 @@ namespace Cloudex
                     break;
                 case "code":
                     AjouterCode(texte);
+                    break;
+                case "reparer":
+                    Reparer(texte);
+                    break;
+                case "reparerCloud":
+                    ReparerCloud();
                     break;
                 case "ouvrirAilleurs":
                     string pasOuvert = OuvrirAilleurs(Json.Texte(message, "groupe"), Json.Texte(message, "id"));
@@ -1821,7 +1828,7 @@ namespace Cloudex
                 { "majPlugins", majPluginsEnCours },
                 { "reglages", reglagesEnCours },
                 { "mods", EtatPacks() },
-                { "retour", retourEnCours },
+                { "retour", retourEnCours }, { "reparation", VueReparation() }, { "cloudPerdu", cloudPerdu }, { "cloudPerduAdmin", EstAdmin },
                 { "consoles", new Dictionary<string, object>
                     {
                         { "installees", consolesInstallees }, { "compte", consoleCompte }, { "alerte", consoleAlerte },
@@ -1872,6 +1879,9 @@ namespace Cloudex
                 case "revenir":
                     Poster(new Dictionary<string, object> { { "type", "retour" }, { "erreur", raison } });
                     break;
+                case "reparer":
+                    Poster(new Dictionary<string, object> { { "type", "reparation" }, { "erreur", raison } });
+                    break;
                 case "changerReglages":
                     Poster(new Dictionary<string, object> { { "type", "reglagesChanges" }, { "erreur", raison } });
                     break;
@@ -1882,7 +1892,7 @@ namespace Cloudex
         // d'en reprendre ou d'en créer un.
         bool PeutChanger()
         {
-            return etat == Etat.Arrete && jeton == null && !relais && !prechargeEnCours && !envoiRate && !majEnCours && !synchroEnCours && !creationEnCours;
+            return etat == Etat.Arrete && jeton == null && !relais && !prechargeEnCours && !envoiRate && !majEnCours && !synchroEnCours && !creationEnCours && !reparationEnCours;
         }
 
         void ChoisirServeur(InfosServeur s)
@@ -2691,6 +2701,12 @@ namespace Cloudex
                 PosterCreation(new Dictionary<string, object> { { "erreur", occupe } });
                 return;
             }
+            // Un serveur neuf y ferait une liste sans les autres : leurs codes seraient refusés pour de bon.
+            if (!apercu && cloudPerdu != null)
+            {
+                PosterCreation(new Dictionary<string, object> { { "erreur", "la liste des serveurs a été effacée chez Cloudflare. Répare-la d'abord depuis la fenêtre de Cloudex" } });
+                return;
+            }
             var c = new Creation
             {
                 Id = Json.Texte(m, "id"), Nom = (Json.Texte(m, "nom") ?? "").Trim(), Jeu = pal ? "palworld" : null,
@@ -2990,7 +3006,7 @@ namespace Cloudex
                     MesServeurs.Dernier = null;
                     synchro = null;
                     distant = null;
-                    erreurNuage = alerte = null;
+                    erreurNuage = cloudPerdu = alerte = null;
                     codeRefuse = false;
                     joueurs.Clear();
                     bedrockHote = bedrockPort = null;
@@ -3573,8 +3589,9 @@ namespace Cloudex
 
         void NuageOk()
         {
-            if (erreurNuage == null) return;
-            erreurNuage = null;
+            if (erreurNuage == null && cloudPerdu == null) return;
+            if (cloudPerdu != null) siteDansSecondes = 3;   // le site connaît de nouveau les serveurs
+            erreurNuage = cloudPerdu = null;
             codeRefuse = false;
             Journal("[Appli] Connexion au cloud rétablie.");
             EnvoyerEtat();
@@ -3590,6 +3607,9 @@ namespace Cloudex
                 codeRefuse = true;
             }
             else if (erreurNuage == null) Journal("[Appli] Le cloud ne répond pas : " + ex.Message);
+            var perte = ex as CloudPerduException;
+            if (perte != null) { cloudPerdu = perte.Quoi; codeRefuse = false; }
+            else if (ex is AccesRefuseException) cloudPerdu = null;
             erreurNuage = ex.Message;
             EnvoyerEtat();
         }
@@ -3711,7 +3731,7 @@ namespace Cloudex
                 var p = Json.Dico(h, "passage");
                 if (p != null && Json.Dico(p, "candidat") == null) PrendreRelais();
             }
-            if (!rattrapageFait && jeton == null && etat == Etat.Arrete && !majEnCours && synchro.EnvoiEnAttente && DateTime.Now >= prochainRattrapage) Rattraper();
+            if (!rattrapageFait && jeton == null && etat == Etat.Arrete && !majEnCours && !reparationEnCours && synchro.EnvoiEnAttente && DateTime.Now >= prochainRattrapage) Rattraper();
             EnvoyerEtat();
         }
 
@@ -3850,6 +3870,7 @@ namespace Cloudex
             alerte = qui + " a repris le serveur pendant que ce PC n'arrivait plus à joindre le cloud. " + (majPluginsEnCours
                 ? "La mise à jour des plugins n'a pas été envoyée. Elle se fera à son démarrage."
                 : reglagesEnCours ? "Les réglages n'ont pas été changés. Refais-le quand le serveur sera libre."
+                : reparationEnCours ? "Le monde n'est pas encore réparé. Refais-le quand le serveur sera libre."
                 : retourEnCours ? "Le monde n'est pas revenu à la sauvegarde. Refais-le quand le serveur sera libre."
                 : "Ce PC arrête d'héberger ; ta partie depuis le dernier envoi est gardée dans le dossier « sauvegardes ».");
             Journal("[Appli] " + alerte);
@@ -3880,7 +3901,7 @@ namespace Cloudex
         {
             bool malgre = malgreCoupure;
             malgreCoupure = false;
-            if (etat != Etat.Arrete || jeton != null || majEnCours || creationEnCours || apercu) return;
+            if (etat != Etat.Arrete || jeton != null || majEnCours || creationEnCours || reparationEnCours || apercu) return;
             if (!Connexion.Prete || actuel == null) return;
             if (hebergerAvant != DateTime.MinValue) OublierInvitation();
             if ((DateTime.Now - finAnnulation).TotalSeconds < SecondesAvantAnnuler) return;
@@ -4135,7 +4156,7 @@ namespace Cloudex
         {
             bool consoles = ouvrirConsoles;
             ouvrirConsoles = false;
-            if (etat != Etat.Arrete || jeton != null || majEnCours || majPluginsEnCours || retourEnCours || creationEnCours || relais || envoiRate || apercu) return;
+            if (etat != Etat.Arrete || jeton != null || majEnCours || majPluginsEnCours || retourEnCours || reparationEnCours || creationEnCours || relais || envoiRate || apercu) return;
             if (!Connexion.Prete || actuel == null) return;
             if (!AvoirPseudo()) return;
             if (synchro.EnvoiEnAttente)
@@ -4635,6 +4656,7 @@ namespace Cloudex
         async Task<bool> SynchroniserAvant(long generation, CancellationToken annulation = default(CancellationToken))
         {
             string erreur = null;
+            bool absent = false;
             await ArreterAvance();
             try
             {
@@ -4649,7 +4671,7 @@ namespace Cloudex
                 ChangerEtat(Etat.Arrete, "Le serveur a été repris par quelqu'un d'autre.");
                 return false;
             }
-            catch (Exception ex) { erreur = annulation.IsCancellationRequested ? null : ex.Message; }
+            catch (Exception ex) { erreur = annulation.IsCancellationRequested ? null : ex.Message; absent = ex is FichierAbsentException; }
             finally { Progression(null, 0, 0); }
 
             if (erreur == null)
@@ -4661,7 +4683,8 @@ namespace Cloudex
 
             Journal("[Appli] Synchro avec le cloud impossible : " + erreur);
             await Liberer(false);
-            ChangerEtat(Etat.Arrete, "La synchro avec le cloud a échoué (" + erreur + "). Réessaie dans un moment.");
+            ChangerEtat(Etat.Arrete, absent && await ChercherManques() ? "Il manque des fichiers à ce monde : clique sur Réparer."
+                : "La synchro avec le cloud a échoué (" + erreur + "). Réessaie dans un moment.");
             return false;
         }
 
@@ -6487,7 +6510,7 @@ namespace Cloudex
         async void VerifierMaj()
         {
             prochaineMaj = DateTime.Now.AddMinutes(30);
-            if (majEnCours || creationEnCours || packEnCours || etat != Etat.Arrete || jeton != null || relais || apercu) return;
+            if (majEnCours || creationEnCours || packEnCours || reparationEnCours || etat != Etat.Arrete || jeton != null || relais || apercu) return;
             // Le code tapé choisit le cloud : l'appli elle-même ne doit pas en venir, sinon un code
             // envoyé par un inconnu suffirait à lancer son programme sur ce PC (voir Versions.cs).
             bool github = Versions.Suivies;
