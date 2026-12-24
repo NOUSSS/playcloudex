@@ -2156,7 +2156,7 @@ namespace SurvieGifi
             texte = parties[0];
             string code = texte.ToUpperInvariant();
             if (code.Length == 0) return;
-            if (parties[1] == null && !Connexion.Prete) { ResultatCode("Il manque la fin du code, à partir de @. Redemande-le à ton pote."); return; }
+            if (parties[1] == null && !Connexion.Prete) { ResultatCode("Il manque la fin du code, à partir de @. Demande un nouveau lien d'invitation à ton pote."); return; }
             // À l'ouverture, Cloudex cherche sa nouvelle version pendant quelques secondes : le code l'attend.
             for (var fin = DateTime.Now.AddSeconds(15); majEnCours && parties[1] != null && parties[1] != Connexion.Installation && DateTime.Now < fin; ) await Task.Delay(100);
             if (parties[1] != null && parties[1] != Connexion.Installation)

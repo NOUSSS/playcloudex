@@ -325,6 +325,7 @@ try {
     await page.click("#btnNeuf");
     await page.fill("#creaNom", "Neuf");
     // Une version trop neuve plante Geyser : aucun joueur Bedrock n'entrait (23/12/2026).
+    await page.locator("#creaVersion:enabled").waitFor();   // les versions arrivent après la fenêtre
     const choisie = await page.locator("#creaVersion").inputValue();
     await page.selectOption("#creaVersion", "26.4.1");
     const aide = await page.locator("#creaAide").innerText();
@@ -437,10 +438,10 @@ try {
     await page.fill("#champCode", "ABCD-EFGH-JKMN");
     await page.click("#btnRejoindre");
     await page.waitForFunction(() => document.getElementById("aideCode").textContent.includes("@"));
-    await page.fill("#champCode", "abcd-efgh-jkmn@cloudex-7f3k2p");
+    await page.fill("#champCode", "https://cloudex.exemple.fr/survie#invite/abcd-efgh-jkmn@cloudex-7f3k2p");
     await page.click("#btnRejoindre");
     await page.waitForFunction(() => document.getElementById("accueil").hidden, null, { timeout: 45000 }).catch(() => {});
-    verifier("rejoindre : le code entier d'un pote ouvre son serveur", await page.locator("#accueil").isHidden());
+    verifier("rejoindre : le lien d'invitation d'un pote ouvre son serveur", await page.locator("#accueil").isHidden());
     await page.close();
   }
 
