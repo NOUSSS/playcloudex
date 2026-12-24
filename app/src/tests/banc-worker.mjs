@@ -162,7 +162,8 @@ verifie("/etat : libre de nouveau", r.j && r.j.hebergeur === null, r);
   verifie("tuiles d'avance : refusé sans code", r.statut === 401, r);
   r = await appel("/tuiles/preparer", { methode: "POST", entetes: qui, corps: { chemins: ["world/region/r.0.0.mca", "world/region/r.5.5.mca", "../x", 3] } });
   verifie("tuiles d'avance : la région publiée est dessinée, les autres ignorées", r.statut === 200 && r.j.faites === 1 && r.j.restants.length === 0
-    && objets.has("banc/tuiles/v1/overworld/" + h("d") + ".png"), r);
+    && objets.has("banc/tuiles/v2/overworld/" + h("d") + ".png")
+    && ["1", "2"].every((n) => objets.has("banc/tuiles/vues/overworld/" + n + "/0.0.png")), r);
   r = await appel("/tuiles/preparer", { methode: "POST", entetes: qui, corps: { chemins: ["world/region/r.0.0.mca"] } });
   verifie("tuiles d'avance : déjà dessinée, rien à refaire", r.statut === 200 && r.j.faites === 0, r);
   const t = await W.fetch(new Request("https://banc/public/tuile?id=banc&dim=overworld&rx=0&rz=0"), env, {});
@@ -230,6 +231,16 @@ verifie("/etat : libre de nouveau", r.j && r.j.hebergeur === null, r);
   verifie("carte : chunk pré-généré où personne n'est passé masqué", t.status === 200 && alpha(0) === 0, [t.status, alpha(0)]);
   verifie("carte : chunk habité dessiné, et son voisin à 2 chunks", alpha(10) === 255 && alpha(12) === 255, [alpha(10), alpha(12)]);
   verifie("carte : chunk qui existait avant la pré-génération dessiné", alpha(900) === 255, alpha(900));
+  // Vues de loin : celles de la génération d'avant ne sont plus servies, l'empreinte donnée par la carte ouvre la neuve.
+  const lire = async (chemin) => W.fetch(new Request("https://banc" + chemin), env, {});
+  const carte = await (await lire("/public/carte?id=banc")).json();
+  for (const n of ["1", "2"]) {
+    const [[x, z, hv]] = carte.vues.overworld[n], vue = await lire("/public/tuile?id=banc&dim=overworld&n=" + n + "&rx=" + x + "&rz=" + z + "&h=" + hv);
+    const o = new Uint8Array(await vue.arrayBuffer()), taille = new DataView(o.buffer).getUint32(33);
+    const pix = inflateSync(o.subarray(41, 41 + taille)), a = (k) => pix[Math.floor((((k >> 5) * 16 + 8) / 4 ** n)) * 2049 + 1 + Math.floor((((k & 31) * 16 + 8) / 4 ** n)) * 4 + 3];
+    verifie("carte : la vue " + n + " montre la région en petit, chunk masqué compris", vue.status === 200 && /immutable/.test(vue.headers.get("cache-control")) && a(0) === 0 && a(10) === 255 && a(900) === 255, [vue.status, a(0), a(10), a(900)]);
+  }
+  verifie("carte : un niveau inconnu est refusé", (await lire("/public/tuile?id=banc&dim=overworld&n=3&rx=0&rz=0")).status === 400);
 }
 // Repères (points d'intérêt entrés à la main)
 r = await appel("/reperes", { methode: "POST", entetes: qui, corps: { id: "autre", action: "ajouter", repere: { nom: "x", type: "maison", dim: "overworld", x: 1, y: 2, z: 3 } } });

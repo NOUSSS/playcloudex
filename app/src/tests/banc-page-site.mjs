@@ -139,6 +139,43 @@ if (tour()) {
   await fermer(p);
 }
 
+// ---------- la carte du monde ----------
+if (tour()) {
+  // Un repère à 90 000 blocs : la carte s'ouvre quand même sur la base (elle s'ouvrait à mi-chemin, sur du vide).
+  const avant = etat.reperes;
+  etat.reperes = [...avant, { id: "r2", nom: "Loin", type: "autre", dim: "overworld", x: 90000, y: 64, z: 0 }];
+  const p = await ouvrir("/test");
+  await p.locator("#carteMonde").scrollIntoViewIfNeeded(); await attendre(p, 500);
+  const dessines = await p.evaluate(() => {
+    const c = document.querySelector("#carteCanvas"), o = new Uint32Array(c.getContext("2d").getImageData(0, 0, c.width, c.height).data.buffer);
+    return o.filter((v) => v !== o[0]).length;
+  });
+  verifie("carte : un repère très loin ne la fait pas s'ouvrir sur du vide", dessines > 0, dessines);
+  // Un monde plus récent arrive toutes les 2 minutes : la carte ne bouge pas sous les yeux.
+  await p.evaluate(() => document.querySelector("#listeReperes .nom").click()); await attendre(p, 700);
+  const bulle = () => p.evaluate(() => { const b = document.querySelector("#bulleCarte"); return b.hidden ? null : b.style.left + " " + b.style.top; });
+  const pose = await bulle();
+  etat.generation++; await sonder(p);
+  verifie("carte : un monde plus récent ne déplace pas la vue", pose && pose === await bulle(), [pose, await bulle()]);
+  // Un filtre éteint le reste à la visite suivante, et « Tout voir » ne cadre plus que ce qui est affiché.
+  const coordonnees = async () => { const r = await p.locator("#carteCanvas").boundingBox(); await p.mouse.move(r.x + r.width / 2, r.y + 9); await p.mouse.move(r.x + r.width / 2, r.y + 8); return p.locator("#carteCoord").textContent(); };
+  await p.locator("#zoomTout").click(); await attendre(p, 700);
+  const large = await coordonnees();
+  await p.locator("#ouvrirFiltres").click(); await p.locator("#listeFiltres button").first().click(); await attendre(p, 700);
+  const serre = await coordonnees();
+  await p.reload(); await attendre(p, 900);
+  const eteint = await p.locator("#listeFiltres button").first().getAttribute("aria-pressed");
+  verifie("carte : les repères cachés le restent, et « Tout voir » se resserre sur le reste", /^X 4\d{4} /.test(large) && /^X -?\d{1,3} /.test(serre) && eteint === "false", [large, serre, eteint]);
+  // Un monde où personne n'est allé : dézoomer balayait des millions de cases vides et figeait l'onglet.
+  await p.locator("#dimensions button").nth(1).click(); await attendre(p, 300);
+  const debut = Date.now();
+  for (let i = 0; i < 13; i++) { await p.locator("#zoomMoins").click(); await attendre(p, 120); }
+  await p.evaluate(() => new Promise((o) => requestAnimationFrame(() => requestAnimationFrame(o))));
+  verifie("carte vide : dézoomer à fond ne fige pas la page", Date.now() - debut < 8000, Date.now() - debut);
+  etat.generation--; etat.reperes = avant;
+  await fermer(p);
+}
+
 // ---------- pannes passagères et fiche introuvable ----------
 if (tour()) {
   // La carte et les progrès échouent une fois : ils reviennent au sondage suivant.
