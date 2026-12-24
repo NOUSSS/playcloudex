@@ -35,7 +35,7 @@ const ORDRES = {
   droitsLire: {}, droitsChanger: {},
   joueursLire: {}, joueurGerer: {},   // CanalJoueurs.cs
   // Mods et plugins (CanalMods.cs, PackJoueur.cs).
-  modsLire: {}, modsChanger: {}, packInstaller: {}, logicielChanger: {},
+  modsLire: {}, modsChanger: {}, packInstaller: {}, logicielChanger: {}, modpackChanger: {},
 };
 
 const json = (o, statut = 200) => new Response(JSON.stringify(o), { status: statut, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });

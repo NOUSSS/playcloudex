@@ -58,6 +58,12 @@ public final class Garde {
         }
     }
 
+    // Lancée à part, quand le jeu tourne avec un autre Java (Java21, Modpacks.cs).
+    public static void main(String[] arguments) throws InterruptedException {
+        premain(arguments[0]);
+        Thread.currentThread().join();
+    }
+
     static boolean pret() {
         return worker != null && code != null && serveur != null && !worker.isBlank() && !code.isBlank() && !serveur.isBlank();
     }
