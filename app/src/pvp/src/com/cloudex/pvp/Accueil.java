@@ -58,31 +58,24 @@ final class Accueil {
         if (attente && pvp.attente.de(j).taille == 0) {
             objetPret(j, a, 0);
             objet(j, a, 2, Material.LEATHER_BOOTS, 0, "§e§lParkour", x -> pvp.parkour.aller(x));
-            if (g == null || pvp.groupes.chef(j)) objet(j, a, 5, Material.NETHER_STAR, 0, "§e§lJouer à plusieurs", x -> pvp.menus.parties(x));
+            if (g == null || pvp.groupes.chef(j)) objet(j, a, 5, Material.COMPASS, 0, "§b§lChanger de jeu", x -> pvp.menus.jouer(x));
             objet(j, a, 7, Material.BOOK, 0, "§e§lDisposer mes kits", x -> pvp.menus.kits(x));
             objet(j, a, 8, Material.INK_SACK, 1, "§c§lQuitter la salle", x -> pvp.attente.quitter(x, true));
             actions.put(j.getUniqueId(), a);
             j.updateInventory();
             return;
         }
-        if (g == null) {
-            objet(j, a, 0, Material.DIAMOND_SWORD, 0, "§b§lCombat 1v1", x -> pvp.menus.file(x, 1));
-            objet(j, a, 1, Material.IRON_SWORD, 0, "§b§lCombat 2v2", x -> pvp.menus.file(x, 2));
-            objet(j, a, 2, Material.GOLD_AXE, 0, "§6§lCombat libre", x -> pvp.menus.libre(x));
-        } else if (pvp.groupes.chef(j)) {
-            objet(j, a, 0, Material.GOLD_SWORD, 0, "§6§lCombat en équipes" + (g.membres.size() == 3 ? " §7· §f2v1" : ""), x -> pvp.menus.combatGroupe(x, false));
-            objet(j, a, 1, Material.GOLD_AXE, 0, "§6§lChacun pour soi", x -> pvp.menus.combatGroupe(x, true));
-            if (g.membres.size() <= 2) objet(j, a, 2, Material.IRON_SWORD, 0, "§b§lCombat 2v2", x -> pvp.menus.file(x, 2));
-        }
+        // Dans un groupe, le chef choisit pour tous.
+        if (g == null || pvp.groupes.chef(j)) objet(j, a, 0, Material.COMPASS, 0, "§b§lJouer", x -> pvp.menus.jouer(x));
         objet(j, a, 3, Material.BLAZE_POWDER, 0, "§c§lDéfier", x -> pvp.menus.joueurs(x, "§8Défier", y -> pvp.libre(y) && (pvp.groupes.de(y) == null || pvp.groupes.de(y) != pvp.groupes.de(x)), "§aClic : choisir le mode", (p, y) -> pvp.menus.defi(p, y)));
-        objet(j, a, 4, Material.CAKE, 0, g == null ? "§d§lJouer en équipe" : "§d§lGroupe", x -> pvp.menus.groupe(x));
-        if ((g == null || pvp.groupes.chef(j)) && Mode.TOUS.stream().anyMatch(Mode::partie)) objet(j, a, 5, Material.NETHER_STAR, 0, "§e§lJouer à plusieurs", x -> pvp.menus.parties(x));
+        objet(j, a, 4, Material.CAKE, 0, "§d§lGroupe", x -> pvp.menus.groupe(x));
         Rejouer.Offre o = pvp.rejouer.de(j);
         if (o != null) {
             boolean pret = o.prets.contains(j.getUniqueId());
             objet(j, a, Rejouer.CASE, Material.PAPER, 0, pret ? "§a§lPrêt à rejouer §7" + o.compte() : "§e§lRejouer §7· §f" + o.mode.nom, x -> pvp.rejouer.pret(x));
             if (pret) j.getInventory().setItem(Rejouer.CASE, Texte.brillant(j.getInventory().getItem(Rejouer.CASE)));
-        } else objet(j, a, Rejouer.CASE, Material.EYE_OF_ENDER, 0, "§a§lRegarder un combat", x -> pvp.menus.regarder(x));
+        }
+        objet(j, a, 6, Material.EYE_OF_ENDER, 0, "§a§lRegarder un combat", x -> pvp.menus.regarder(x));
         objet(j, a, 7, Material.BOOK, 0, "§e§lDisposer mes kits", x -> pvp.menus.kits(x));
         if (attente) objet(j, a, 8, Material.INK_SACK, 1, "§c§lArrêter la recherche", x -> pvp.attente.quitter(x, true));
         else { j.getInventory().setItem(8, Texte.nomme(Menus.tete(j), "§f§lProfil")); a.put(8, x -> pvp.menus.profil(x, pvp.fiche(x), x.getName())); }

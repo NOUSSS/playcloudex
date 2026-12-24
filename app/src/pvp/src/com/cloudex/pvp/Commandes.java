@@ -38,12 +38,11 @@ final class Commandes implements TabExecutor {
             case "rejouer" -> pvp.rejouer.pret(j);
             case "inv" -> { if (a.length == 2) pvp.resultats.montrer(j, entier(a[0], 0, Integer.MAX_VALUE), a[1]); }
             case "file" -> {
-                if (a.length > 0 && a[0].equals("parties")) { pvp.menus.parties(j); return true; }
                 int taille = a.length > 1 ? entier(a[1], 1, 2) : 1;
                 // Bouton du résumé, cliqué avant le retour au lobby.
                 Combat c = pvp.combat(j);
                 if (c != null && c.etat == Combat.Etat.FINI) pvp.auLobby(j);
-                if (a.length == 0) pvp.menus.file(j, 1);
+                if (a.length == 0) { if (pvp.libre(j)) pvp.menus.jouer(j); else Texte.dire(j, "§cRetourne d'abord au lobby."); }
                 else if (a[0].equals("quitter")) pvp.attente.quitter(j, true);
                 else if (a[0].equals("tous")) pvp.attente.entrer(j, null, taille);
                 else { Mode m = Mode.par(a[0]); if (m == null) Texte.dire(j, "§cMode inconnu."); else pvp.attente.entrer(j, m, taille); }

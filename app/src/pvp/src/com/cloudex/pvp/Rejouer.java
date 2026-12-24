@@ -14,7 +14,7 @@ import org.bukkit.entity.Player;
 // un papier en main au lobby ; elle repart dès que tous l'ont dit. Une partie à plusieurs (Mode.partie) n'attend
 // personne : chacun retourne dans sa salle d'attente.
 final class Rejouer {
-    static final int CASE = 6;    // prend la place de « Regarder un combat » (/regarder), jamais celle de « Jouer à plusieurs »
+    static final int CASE = 1;    // à côté de « Jouer », sans prendre la place de rien
     static final long DUREE = 30_000;
 
     static final class Offre {

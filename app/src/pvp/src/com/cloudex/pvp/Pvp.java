@@ -302,7 +302,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         fiche(j);
         accueil.accueillir(j, false);
         affichage.arrivee(j);
-        Texte.titre(j, Texte.TITRE, "§7Clique avec l'épée pour jouer", 10, 50, 20);
+        Texte.titre(j, Texte.TITRE, "§7Clique avec la boussole pour jouer", 10, 50, 20);
         garde.prevenir(j);
         garder(fiche(j));
     }

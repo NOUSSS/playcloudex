@@ -15,6 +15,13 @@ final class Mode {
     // Comment on gagne une manche (ou un point).
     enum But { ELIMINATION, COUPS, PONT, LITS, LIT_SAUT, VIES }
 
+    // Les rayons du menu « Jouer », dans l'ordre, et la couleur de leur vitre.
+    enum Famille {
+        COMBAT("Combat", "§c", 14), ILES("Îles et lits", "§b", 3), FUN("Fun", "§e", 4);
+        final String nom, couleur; final int vitre;
+        Famille(String nom, String couleur, int vitre) { this.nom = nom; this.couleur = couleur; this.vitre = vitre; }
+    }
+
     // Équipement pour une couleur d'équipe : 0-8 la barre, 9-35 le sac, 36-39 bottes, jambes, plastron, casque.
     interface Kit { ItemStack[] pour(DyeColor d); }
 
@@ -36,6 +43,7 @@ final class Mode {
     // joueurs (max à 0 : pas une partie), en « equipes » équipes au plus
     // de parEquipe au plus (1 : chacun pour soi).
     int min = 2, max, parEquipe = 1, equipes = Integer.MAX_VALUE;
+    Mode duo;                       // le même jeu par équipes de deux : dans le menu « Jouer », une façon d'y jouer et pas un jeu de plus
     boolean clair;                  // vision nocturne pour tous, spectateurs compris : la lumière de la 1.8 n'entre pas sous un toit
     boolean frapper = true;         // faux : on ne peut pas se toucher
     long heure = -1;                // l'heure du ciel pendant la partie (18000 : minuit) ; -1 : celle du serveur
@@ -59,6 +67,16 @@ final class Mode {
     boolean seul() { return partie() ? parEquipe == 1 : but == But.ELIMINATION || but == But.COUPS || but == But.VIES; }
 
     boolean partie() { return max > 0; }
+
+    // Son rayon, d'après sa carte : un nouveau jeu sur une carte à lui va dans « Fun ».
+    Famille famille() {
+        return switch (carte) {
+            case ARENE, BUILD, BOXE, SUMO -> Famille.COMBAT;
+            case PONT, LITS, HIKA, BATON, PERLES, BEDWARS, SKYWARS -> Famille.ILES;
+            default -> Famille.FUN;
+        };
+    }
+
     // On peut en jouer plusieurs manches (Menus.manches) : pas une course.
     boolean manches() { return !respawn() && but != But.COUPS && carte != Carte.Type.DEATHRUN; }
 
@@ -196,6 +214,7 @@ final class Mode {
             Mode bw = ajouter(new Mode(n == 1 ? "bedwars" : "bedwarsduo", n == 1 ? "Bedwars" : "Bedwars duo", Carte.Type.BEDWARS, But.LITS, o(Material.BED, n), "Protège ton lit, casse celui des autres", d -> { ItemStack[] k = vide(); cuir(k, d); k[0] = inc(o(Material.WOOD_SWORD)); return k; }));
             bw.min = n * 2; bw.max = n * 4; bw.parEquipe = n; bw.equipes = 4; bw.limite = 20; bw.jeu = Bedwars::new;
             bw.construire = true; bw.figer = true; bw.recul = "pont"; bw.reapparition = 100; bw.voirSante = true; bw.perle = 1;
+            if (n == 2) par("bedwars").duo = bw;
         }
         Mode fragile = ajouter(new Mode("fragile", "Sol Fragile", Carte.Type.ETAGES, But.ELIMINATION, o(Material.WOOL, 1, 14), "Un bloc rouge cède sous tes pas", d -> vide()));
         fragile.max = 12; fragile.jeu = Etages::new; fragile.frapper = false; fragile.degats = false; fragile.chute = false; fragile.figer = true; fragile.remettre = true; fragile.clair = true;
