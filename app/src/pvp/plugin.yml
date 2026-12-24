@@ -1,6 +1,6 @@
 name: PVP
 main: com.cloudex.pvp.Pvp
-version: "1.0"
+version: "@VERSION@"   # construire.sh y met la date : la plus récente gagne (Pvp.cs)
 author: nouss
 description: Le serveur PVP de Cloudex
 load: STARTUP

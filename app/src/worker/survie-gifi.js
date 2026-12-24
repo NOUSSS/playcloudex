@@ -514,6 +514,7 @@ function nouveauCode() {
 function vueServeur(id, s, registre) {
   const v = { id, nom: s.nom, jeu: s.jeu || "minecraft", adresses: adressesSelonBedrock(s), relais: placeDe(registre, s) };
   if (typeof s.bedrock === "boolean") v.bedrock = s.bedrock;
+  if (s.genre) v.genre = s.genre;
   if (s.jeu === "palworld") v.palworld = s.palworld || null;
   return v;
 }
@@ -1216,6 +1217,8 @@ async function routesAdmin(req, env, url) {
     }
     if (corps.adresses && typeof corps.adresses === "object") s.adresses = corps.adresses;
     if (typeof corps.bedrock === "boolean") s.bedrock = corps.bedrock;
+    // Serveur PvP créé par l'appli : connu avant son premier envoi (ensuite, genreDe le voit dans le monde).
+    if (corps.nouveau && corps.genre === "pvp" && !s.jeu) s.genre = "pvp";
     // dns : sous-domaine de <domaine> que l'appli tient à jour (null : plus aucun).
     if (corps.dns === null) delete s.dns;
     else if (corps.dns !== undefined) {
@@ -1421,7 +1424,7 @@ async function vuePublique(env, id, s) {
   const h = v.hebergeur;
   const c = h && h.passage && h.passage.candidat;
   return {
-    id, nom: s.nom, jeu: s.jeu || "minecraft", genre: v.genre,
+    id, nom: s.nom, jeu: s.jeu || "minecraft", genre: v.genre || s.genre,
     maintenant: v.maintenant, generation: v.generation, majMonde: v.majMonde, parQui: texteCourt(v.parQui, 40),
     hebergeur: h ? {
       pseudo: texteCourt(h.pseudo, 40), depuis: nombreOuNull(h.depuis), etat: texteCourt(h.etat, 20),
@@ -1569,7 +1572,8 @@ async function mondeMinecraft(env, id, fichiers) {
   return resultat;
 }
 
-// Serveur PvP : reconnu au dossier du plugin maison « PVP ». Sa page montre un classement et des combats au
+// Serveur PvP : reconnu à son genre au registre ou, pour celui d'avant, aux fiches et combats du plugin maison (un plugin
+// de quelqu'un d'autre peut aussi s'appeler « PVP », et l'appli refuse de modifier un serveur PvP). Sa page montre un classement et des combats au
 // lieu d'une survie (statistiques, carte et progrès n'y existent pas).
 // ---------- mods et logiciel d'un serveur (Mods.cs) ----------
 // Relus à chaque publication dans cloudex-mods.json, qui voyage avec le monde : revenir à une sauvegarde ramène
@@ -1599,7 +1603,7 @@ const tropVieille = (s, corps) => !!s.mods && s.mods.logiciel !== "paper" && !(A
 const finirMods = (s) => { if (s.modsApres) { s.mods = s.modsApres; delete s.modsApres; } };
 const RESERVE_A_JOUR = { pseudo: "ceux qui ont mis Cloudex à jour", machine: "", jusqua: 0 };
 
-const genreDe = (fichiers) => (Object.keys(fichiers || {}).some((c) => /^plugins\/PVP\//i.test(c)) ? "pvp" : null);
+const genreDe = (fichiers) => (Object.keys(fichiers || {}).some((c) => /^plugins\/PVP\/(joueurs|combats)\//.test(c)) ? "pvp" : null);
 const COMBATS_MAX = 500, COMBATS_CHACUN = 10;   // les plus récents, donnés à la page ; les comptes portent sur tous
 const entierOu0 = (v) => (Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0);
 const idCourt = (v) => (typeof v === "string" && /^[a-z0-9_-]{1,30}$/i.test(v) ? v.toLowerCase() : null);
@@ -1814,7 +1818,7 @@ async function joueursPublics(env, id, s) {
   const lire = async () => {
     let resultat = { generation: v.generation, jeu, joueurs: [] };
     const m = v.generation ? await lireJson(env.SEAU, id + "/mondes/" + v.generation + ".json") : null;
-    if (m) Object.assign(resultat, jeu === "palworld" ? await mondePalworld(env, id, m.fichiers || {}) : genreDe(m.fichiers) === "pvp" ? await mondePvp(env, id, m.fichiers) : await mondeMinecraft(env, id, m.fichiers || {}));
+    if (m) Object.assign(resultat, jeu === "palworld" ? await mondePalworld(env, id, m.fichiers || {}) : (s.genre || genreDe(m.fichiers)) === "pvp" ? await mondePvp(env, id, m.fichiers) : await mondeMinecraft(env, id, m.fichiers || {}));
     const doute = (v.generation && !m) || resultat.erreur || resultat.partiel;
     if (cache) await cache.put(cle, new Response(JSON.stringify(resultat), { headers: { "cache-control": "max-age=" + (doute ? GARDE_DOUTE : GARDE_LECTURE) } }));
     return resultat;

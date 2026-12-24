@@ -28,7 +28,7 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 ## Serveurs et décisions de nouss
 
 - `principal` = Survie Lagon, le vrai monde ; `test` = essais (Paper sans plugins) ;
-  `pvp` = serveur PVP 1.8 (`app/src/pvp`).
+  `pvp` = serveur PVP 1.8 de nouss ; tout le monde peut créer le sien, avec le même plugin (`app/src/pvp`).
 - L'appli est centrée sur l'hébergement ; les stats vivent sur le site, ne pas les recoder dans `app/ui`.
 - Seul l'admin crée les serveurs et leurs codes. Supprimer un serveur ne l'efface pas
   (`registre.supprimes`, `-Restaurer`) ; `principal` ne se supprime pas.
@@ -77,7 +77,7 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 - Compiler et publier marchent aussi sous Linux avec les mêmes scripts (`pwsh`, .NET 8, mono pour publier),
   même exe Windows. Machine des workflows : le runner que nomme la variable GitHub `RUNNER_LEGER` (vide : celles
   de GitHub). Ce dépôt est public : la laisser vide, une PR d'inconnu s'exécuterait sur le runner de nouss.
-- Plugin PvP : la fusion d'un nouveau `app/src/pvp/PVP.jar` le met en service (`app/src/pvp/AGENTS.md`).
+- Plugin PvP : la fusion d'un nouveau `app/src/pvp/PVP.jar` publie l'appli, qui le met sur tous les serveurs PvP (`app/src/pvp/AGENTS.md`).
 - Ce dépôt est public, branches, PR et journaux compris : jamais le domaine de nouss, un pseudo de ses potes ni le nom
   d'un de leurs serveurs (`verif-prive.mjs`, à lancer avant d'envoyer une branche ; il ne lit ni les PR ni les images).
 - Version à télécharger, pour les installations guidées (Releases du dépôt, Java compris) :

@@ -2702,7 +2702,7 @@ namespace SurvieGifi
         async void Creer(Dictionary<string, object> m)
         {
             if (!EstAdmin || creationEnCours) return;
-            bool pal = Json.Texte(m, "jeu") == "palworld";
+            bool pal = Json.Texte(m, "jeu") == "palworld", pvp = !pal && Json.Texte(m, "genre") == ServeurPvp.Genre;
             // Le premier lancement prend le port du serveur : rien ne doit tourner ici.
             if (!apercu && (!PeutChanger() || serveur != null))
             {
@@ -2714,7 +2714,7 @@ namespace SurvieGifi
             var c = new Creation
             {
                 Id = Json.Texte(m, "id"), Nom = (Json.Texte(m, "nom") ?? "").Trim(), Jeu = pal ? "palworld" : null,
-                Version = Json.Texte(m, "version"), Joignable = pal || Json.Vrai(m, "avecAdresse"), Domaine = Json.Texte(m, "domaine"),
+                Pvp = pvp, Version = pvp ? ServeurPvp.Minecraft : Json.Texte(m, "version"), Joignable = pal || Json.Vrai(m, "avecAdresse"), Domaine = Json.Texte(m, "domaine"),
                 SourcePalworld = pal ? Json.Texte(m, "source") : null, SourceMinecraft = pal ? null : Json.Texte(m, "source"),
                 Reglages = ReglagesServeur.Depuis(pal ? null : Json.Dico(m, "reglages")), ReglagesPartie = pal ? Json.Dico(m, "reglages") : null, Bedrock = !m.ContainsKey("bedrock") || Json.Vrai(m, "bedrock"),
                 Modes = Json.Dicos(m, "modes").Select(x => new KeyValuePair<string, string>(Json.Texte(x, "projet"), Json.Texte(x, "version"))).ToList()
@@ -2734,7 +2734,7 @@ namespace SurvieGifi
             EnvoyerEtat();
             if (c.Palworld) Journal("[Appli] Création du serveur « " + c.Nom + " » (Palworld, " + c.Adresse + ", "
                 + (c.SourcePalworld != null ? "monde importé de " + c.SourcePalworld : "nouveau monde") + ")…");
-            else Journal("[Appli] Création du serveur « " + c.Nom + " » (Minecraft " + c.Version +
+            else Journal("[Appli] Création du serveur « " + c.Nom + " » (" + (c.Pvp ? "PvP, " : "") + "Minecraft " + c.Version +
                 (c.SourceMinecraft != null ? ", monde importé de " + c.SourceMinecraft : "") +
                 (c.Joignable ? ", " + c.Adresse : ", sans adresse") + ")…");
 
@@ -4087,6 +4087,7 @@ namespace SurvieGifi
         {
             string dossier = Ici.Dossier;
             ChangerEtat(Etat.Synchro, "Mise à jour de Paper et des plugins…");
+            await MettreAJourPvp(dossier);
             var plusTard = new List<Plugins.AFaire>();
             bool? bedrock = actuel == null ? null : actuel.Bedrock;
             try { foreach (string fait in await Task.Run(() => Plugins.ReglerBedrock(dossier, bedrock, plusTard))) Journal("[Appli] Joueurs Bedrock : " + fait + "."); }
@@ -4099,6 +4100,25 @@ namespace SurvieGifi
             }
             catch (Exception ex) { Journal("[Appli] Plugins pas mis à jour pour l'instant (lancement avec ceux du monde) : " + ex.Message); }
             if (plusTard.Count > 0) PrechargerPlugins(plusTard);
+        }
+
+        // Serveur PvP (Pvp.cs) : le plugin et les réglages de cette appli. En échec, il part comme il est.
+        async Task MettreAJourPvp(string dossier)
+        {
+            PaquetPvp plusTard = null;
+            try
+            {
+                var faits = await Task.Run(() => ServeurPvp.MettreAJour(dossier, out plusTard));
+                if (faits.Count > 0) Journal("[Appli] Serveur PvP mis à jour : " + string.Join(", ", faits) + ".");
+            }
+            catch (Exception ex) { Journal("[Appli] Serveur PvP pas mis à jour cette fois : " + ex.Message); }
+            if (plusTard == null) return;
+            Journal("[Appli] Nouveau PandaSpigot téléchargé pendant la partie, mis au prochain démarrage.");
+            var rien = Task.Run(() =>
+            {
+                try { ServeurPvp.Telecharger(plusTard, (fait, total) => { }, CancellationToken.None); }
+                catch (Exception ex) { Program.JournalFichier("[Appli] PandaSpigot pas téléchargé d'avance (nouvel essai au prochain lancement) : " + ex.Message); }
+            });
         }
 
         // Téléchargement en arrière-plan des nouvelles versions, pour le prochain démarrage.

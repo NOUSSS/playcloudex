@@ -5,9 +5,11 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using System.Text.RegularExpressions;
 
 static class EssaiReglages
 {
@@ -46,6 +48,57 @@ static class EssaiReglages
     {
         string brute = (string)jeu.GetMethod("Propriete", Tout).Invoke(null, new object[] { Encoding.GetEncoding("ISO-8859-1").GetBytes(proprietes), "motd" });
         return (string)jeu.GetMethod("Desechapper", Tout).Invoke(null, new object[] { brute });
+    }
+
+    // Mise à jour d'un serveur PvP (Pvp.cs) : le plugin le plus récent gagne, ce que le groupe a choisi reste.
+    static void Pvp(Assembly exe)
+    {
+        var pvp = exe.GetType("SurvieGifi.ServeurPvp");
+        object paquet = pvp.GetMethod("DeLExe").Invoke(null, null);
+        Cas("PvP : le PVP.jar de l'appli est complet et daté (construire.sh)", paquet != null && (long)paquet.GetType().GetField("Version").GetValue(paquet) > 202612000000
+            && ((Dictionary<string, byte[]>)paquet.GetType().GetField("Fichiers").GetValue(paquet)).ContainsKey("cloudex/serveur.json"));
+        if (paquet == null) return;
+        byte[] jar = (byte[])paquet.GetType().GetField("Jar").GetValue(paquet);
+        string d = Path.Combine(Path.GetTempPath(), "cloudex-pvp-" + Guid.NewGuid().ToString("N")), plugin = Path.Combine(d, "plugins", "PVP.jar"), fiche = Path.Combine(d, "plugins", "PVP", "config.yml");
+        Directory.CreateDirectory(Path.GetDirectoryName(fiche));
+        try
+        {
+            Func<List<string>> maj = () => (List<string>)pvp.GetMethod("MettreAJour").Invoke(null, new object[] { d, null });
+            Action<string> poser = version => File.WriteAllBytes(plugin, Dater(jar, version));
+            File.WriteAllText(fiche, "recul: 1\n");
+            File.WriteAllText(Path.Combine(d, "server.properties"), "motd=Les potes\nmax-players=12\nonline-mode=true\n");
+            File.WriteAllText(Path.Combine(d, "spigot.yml"), "settings:\n  restart-on-crash: true\n  autre: 3\n");
+            poser("1.0");
+            maj();
+            string p = File.ReadAllText(Path.Combine(d, "server.properties")), y = File.ReadAllText(Path.Combine(d, "spigot.yml"));
+            Cas("PvP : un vieux plugin est remplacé, les réglages du jeu remis", File.ReadAllBytes(plugin).SequenceEqual(jar) && p.Contains("online-mode=false") && y.Contains("restart-on-crash: false"));
+            Cas("PvP : description, places, recul et autres réglages gardés", p.Contains("motd=Les potes") && p.Contains("max-players=12") && y.Contains("autre: 3") && File.ReadAllText(fiche) == "recul: 1\n");
+            Cas("PvP : au lancement suivant, plus rien à faire", maj().Count == 0);
+            poser("209901010000");
+            byte[] neuf = File.ReadAllBytes(plugin);
+            maj();
+            Cas("PvP : une appli en retard ne ramène pas son vieux plugin", File.ReadAllBytes(plugin).SequenceEqual(neuf));
+            File.WriteAllBytes(plugin, Dater(jar, "1.0", "main: fr.quelqu.un.PVP"));
+            byte[] autre = File.ReadAllBytes(plugin);
+            Cas("PvP : le plugin « PVP » de quelqu'un d'autre n'est pas touché", maj().Count == 0 && File.ReadAllBytes(plugin).SequenceEqual(autre));
+        }
+        finally { Directory.Delete(d, true); }
+    }
+
+    static byte[] Dater(byte[] jar, string version, string main = null)
+    {
+        var m = new MemoryStream();
+        m.Write(jar, 0, jar.Length);
+        using (var zip = new ZipArchive(m, ZipArchiveMode.Update, true))
+        {
+            string texte;
+            using (var l = new StreamReader(zip.GetEntry("plugin.yml").Open())) texte = l.ReadToEnd();
+            texte = Regex.Replace(texte, "(?m)^version:.*$", "version: \"" + version + "\"");
+            if (main != null) texte = Regex.Replace(texte, "(?m)^main:.*$", main);
+            zip.GetEntry("plugin.yml").Delete();
+            using (var e = new StreamWriter(zip.CreateEntry("plugin.yml").Open())) e.Write(texte);
+        }
+        return m.ToArray();
     }
 
     static int Main(string[] args)
@@ -102,6 +155,8 @@ static class EssaiReglages
             Cas("pseudo : fichier abîmé ou nom impossible, le suivant", trouver() == "Lea481");
         }
         finally { Directory.Delete(dossier, true); }
+
+        Pvp(exe);
 
         Console.WriteLine();
         Console.WriteLine(ok + " réussis, " + ko + " en échec");
