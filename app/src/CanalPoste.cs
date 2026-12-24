@@ -39,6 +39,13 @@ namespace SurvieGifi
                 ChangerPseudo(texte);
                 return Fait();
             };
+            ordres["distance"] = a =>
+            {
+                ReglerDistance(Json.Vrai(a, "oui"));
+                DireBonjour();   // avant la réponse : la page relit ce réglage dans la liste des PC
+                // Le premier « Héberger » demande l'accord de Windows, que personne ne donnerait à distance.
+                return Fait(new Dictionary<string, object> { { "accordAFaire", moi.Distance && DirectPropose() } });
+            };
             ordres["codeAjouter"] = OrdreCodeAjouter;
             ordres["compteLire"] = async a => VueCompte(await RangerCompte());
             ordres["compteRejoindre"] = OrdreCompteRejoindre;
@@ -59,7 +66,7 @@ namespace SurvieGifi
                 });
                 return attente.Task;
             };
-            foreach (var nom in new[] { "pseudo", "codeAjouter", "compteLire", "compteRejoindre", "compteCouper", "ticketAppareil" }) ordresSansServeur.Add(nom);
+            foreach (var nom in new[] { "pseudo", "distance", "codeAjouter", "compteLire", "compteRejoindre", "compteCouper", "ticketAppareil" }) ordresSansServeur.Add(nom);
 
             // ---------- réservé à l'admin : annoncé seulement par un PC qui le peut (Annonces)
             ordres["inviter"] = a =>

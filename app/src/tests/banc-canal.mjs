@@ -63,6 +63,12 @@ const ticket = tom.recus.find((m) => m.t === "ticket").ticket;
 const tom2 = await relier(TOM, CODES.survie); await dire(tom2, bonjour(A, [CODES.survie]));
 const muet = await ordre(page, A, "arreter", "survie");
 verifie("PC reconnecté après une coupure nette : l'ordre part par le nouveau lien", !muet && tom2.recus.at(-1).nom === "arreter", muet);
+// Le PC dit pourquoi il part ; de retour, on n'en parle plus.
+const lePc = async () => (await (await site("/site/compte", { headers: { "x-session": e.session } })).json()).pcs.find((p) => p.pc === A);
+await dire(tom2, { ...bonjour(A, [CODES.survie]), distance: true }); const present = await lePc();
+await dire(tom2, { t: "parti", raison: "veille" }); const absent = await lePc(), tard = await ordre(page, A, "arreter", "survie");
+await dire(tom2, bonjour(A, [CODES.survie])); const revenu = await lePc();
+verifie("PC en veille : le site sait pourquoi, l'ordre est refusé, et le retour l'efface", present.ouvert && present.distance === true && !absent.ouvert && absent.parti === "veille" && tard?.erreur === "ferme" && revenu.ouvert && !revenu.parti && revenu.distance === undefined, { present, absent, tard, revenu });
 verifie("ticket de la fenêtre : une seule fois", (await entrer({ ticket })).ok && (await entrer({ ticket })).erreur === "ticket");
 verifie("les routes du compte ne se joignent pas de l'extérieur", (await appel("/compte/lire", { method: "POST", headers: { "x-code": CODES.survie }, corps: { secret: "x" } })).status === 404
   && [401, 403, 404].includes((await appel("/site/compte/entrer", { method: "POST", corps: { phrase: TOM } })).status));

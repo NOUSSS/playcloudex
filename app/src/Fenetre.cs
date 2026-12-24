@@ -99,6 +99,7 @@ namespace SurvieGifi
         const int SecondesSansCanal = 60;         // hébergement : le site ne commande plus ce PC, interface locale
         const int MinutesSansGeste = 10;          // interface locale : jamais remplacée sous les doigts
         const int MinutesApresHebergement = 10;   // rangée et plus rien à faire : le temps de relancer depuis le site
+        const int SecondesAvantSommeil = 30, SecondesTicSommeil = 5;
 
         bool surSite;                 // la vue montre le site (pageprete reste faux : Poster ne lui envoie rien)
         bool sitePret, passageAuSite;
@@ -347,11 +348,12 @@ namespace SurvieGifi
         protected override void SetVisibleCore(bool visible)
         {
             if (!visible || !rangee || IsHandleCreated) { base.SetVisibleCore(visible); return; }
-            AttendreOnglet(options.Lien);
+            if (!options.Rangee) AttendreOnglet(options.Lien);
             CreateHandle();
             ReglerChargeurVue();
             Ui(() =>
             {
+                if (options.Rangee) { Initialiser(); return; }   // mise à jour pendant le sommeil : personne ne regarde
                 Program.JournalFichier("[Appli] Lancée par le site, sans fenêtre : tout se suit dans l'onglet.");
                 Initialiser();
                 Bulle("Cloudex travaille ici, près de l'horloge. Continue dans ton navigateur.");
@@ -378,30 +380,82 @@ namespace SurvieGifi
                 if (horloge.Visible != voulue) horloge.Visible = voulue;
                 if (voulue)
                 {
-                    string texte = FenetreSite.Court("Cloudex" + (actuel == null ? "" : " : " + actuel.Nom + (etat == Etat.EnLigne ? " est en ligne" : "")));
+                    string texte = FenetreSite.Court(enSommeil ? "Cloudex attend une demande du site" : "Cloudex" + (actuel == null ? "" : " : " + actuel.Nom + (etat == Etat.EnLigne ? " est en ligne" : "")));
                     if (horloge.Text != texte) horloge.Text = texte;
                     menuGarder.Visible = etat == Etat.EnLigne;
+                    string quitter = occupe ? "Arrêter et quitter" : "Quitter";
+                    if (menuQuitter.Text != quitter) menuQuitter.Text = quitter;
                     bool reste = menuGarder.Visible && ResteAllume;
                     if (menuGarder.Checked != reste) menuGarder.Checked = reste;
                 }
             }
-            if (rangee)
+            if (enSommeil && (!rangee || occupe)) SortirDuSommeil();
+            if (rangee && !enSommeil)
             {
                 if (vue != null && !creationEnCours) FermerVue();   // l'interface locale suit sa création
                 if (occupe) finRangee = DateTime.MinValue;
                 else if (finRangee == DateTime.MinValue)
                 {
-                    finRangee = t.AddMinutes(MinutesApresHebergement);
+                    finRangee = ResteEnSommeil && !etaitOccupe ? t.AddSeconds(SecondesAvantSommeil) : t.AddMinutes(MinutesApresHebergement);
                     if (etaitOccupe) { etaitOccupe = false; Bulle(alerte ?? detail); }
                 }
                 else if (t >= finRangee && !majEnCours && !synchroEnCours && !majCloudEnCours && !packEnCours)
                 {
+                    if (ResteEnSommeil) { EntrerEnSommeil(); return; }
                     Program.JournalFichier("[Appli] Plus rien à héberger, fenêtre fermée : Cloudex se ferme.");
                     fermetureForcee = true;
                     Close();
                 }
             }
             etaitOccupe = occupe;
+        }
+
+        // ---------- lancement à distance
+
+        // Réglage de ce PC (Mon compte, sur le site) : fenêtre fermée et rien à héberger, Cloudex ne se ferme plus, il
+        // s'endort. Endormi, il ne garde que le lien avec le site et les mises à jour ; une page ouverte ou un ordre
+        // le réveille. Jamais lancé avec Windows (choix de nouss), et rien d'autre ne tourne pendant ce temps.
+        bool enSommeil, sommeilDit;
+        bool relanceMaj, finDeSession;   // pourquoi Cloudex se ferme (DirePourquoi)
+        ToolStripMenuItem menuQuitter;
+
+        bool ResteEnSommeil { get { return moi.Distance && !apercu && !options.Test && !options.FermerApres && Connexion.Prete && AvecCanal && MesServeurs.Liste.Count > 0; } }
+
+        void ReglerDistance(bool oui)
+        {
+            if (moi.Distance == oui) return;
+            moi.Distance = oui;
+            moi.Enregistrer();
+            finRangee = DateTime.MinValue;
+            Journal(oui ? "[Appli] Lancement à distance autorisé : fenêtre fermée, Cloudex reste près de l'horloge."
+                : "[Appli] Lancement à distance désactivé : Cloudex se ferme avec sa fenêtre.");
+        }
+
+        void EntrerEnSommeil()
+        {
+            // Un travail de fond finit d'abord ; une page ouverte sur le site veut un état à jour.
+            if (enSommeil || siteRegarde || prechargeEnCours || pluginsEnCours || cacheJavaEnCours || sondageEnCours || (avance != null && !avance.IsCompleted)
+                || (allegement != null && !allegement.IsCompleted)) return;
+            enSommeil = true;
+            minuteurConsole.Stop();
+            if (minuteurVeille != null) minuteurVeille.Stop();
+            minuteurNuage.Interval = SecondesTicSommeil * 1000;
+            Program.JournalFichier("[Appli] Rien à héberger : Cloudex attend une demande du site.");
+            GC.Collect();
+            try { using (var moiMeme = Process.GetCurrentProcess()) EmptyWorkingSet(moiMeme.Handle); }
+            catch (Exception ex) { Program.JournalFichier("[Appli] Mémoire pas rendue : " + ex.Message); }
+        }
+
+        void SortirDuSommeil()
+        {
+            if (!enSommeil) return;
+            enSommeil = false;
+            finRangee = DateTime.MinValue;
+            distant = null;   // d'avant le sommeil : un ordre attend l'état d'aujourd'hui (AfficherPourOrdre)
+            prochainSondage = DateTime.Now;
+            minuteurConsole.Start();
+            minuteurNuage.Interval = 1000;
+            TicNuage();
         }
 
         void CreerHorloge()
@@ -411,7 +465,8 @@ namespace SurvieGifi
             menuGarder = new ToolStripMenuItem("Laisser allumé même vide");
             menuGarder.Click += (o, e) => BasculerResteAllume();
             menu.Items.Add(menuGarder);
-            menu.Items.Add("Arrêter et quitter", null, (o, e) => QuitterDepuisHorloge());
+            menuQuitter = new ToolStripMenuItem("Arrêter et quitter", null, (o, e) => QuitterDepuisHorloge());
+            menu.Items.Add(menuQuitter);
             horloge = new NotifyIcon { Icon = Icon, ContextMenuStrip = menu };
             horloge.MouseClick += (o, e) => { if (e.Button == MouseButtons.Left) RouvrirFenetre(); };
             horloge.BalloonTipClicked += (o, e) => RouvrirFenetre();
@@ -435,7 +490,13 @@ namespace SurvieGifi
             Hide();
             if (rangee) SuivreHorloge(DateTime.Now);
             if (!rangee) { Show(); return; }
-            Bulle(etat == Etat.Arret || etat == Etat.Envoi ? "Cloudex envoie le monde, puis se ferme tout seul."
+            if (!Occupe && ResteEnSommeil)
+            {
+                if (!sommeilDit) Bulle("Cloudex reste ici, près de l'horloge. Tu peux lancer ton serveur depuis ton téléphone.");
+                sommeilDit = true;
+                return;
+            }
+            Bulle(etat == Etat.Arret || etat == Etat.Envoi ? "Cloudex envoie le monde" + (fermetureDemandee ? ", puis se ferme tout seul." : ".")
                 : etat == Etat.EnLigne ? "Le serveur reste allumé. Cloudex est ici, près de l'horloge." : "Cloudex continue ici, près de l'horloge.");
         }
 
@@ -458,6 +519,7 @@ namespace SurvieGifi
             if (IsDisposed) return;
             if (!rangee) { DevantTout(); return; }
             rangee = false;
+            SortirDuSommeil();
             // Rouverte pendant l'arrêt : on veut s'en servir, elle ne se ferme plus toute seule après.
             if (!extinction) fermetureDemandee = false;
             Show();
@@ -483,7 +545,8 @@ namespace SurvieGifi
         {
             int autres = joueurs.Count(n => !string.Equals(n, moi.Pseudo, StringComparison.OrdinalIgnoreCase));
             string question = envoiRate ? "Le monde n'est pas encore envoyé. Il partira au prochain lancement de Cloudex. Quitter quand même ?"
-                : etat == Etat.EnLigne && autres > 0 ? (autres == 1 ? "Quelqu'un joue" : autres + " personnes jouent") + " encore. Arrêter le serveur et quitter ?" : null;
+                : etat == Etat.EnLigne && autres > 0 ? (autres == 1 ? "Quelqu'un joue" : autres + " personnes jouent") + " encore. Arrêter le serveur et quitter ?"
+                : ResteEnSommeil ? (Occupe ? "Arrêter le serveur et quitter ? " : "Quitter Cloudex ? ") + "Tu ne pourras plus lancer ton serveur à distance tant que tu ne l'auras pas rouvert sur ce PC." : null;
             if (question != null && MessageBox.Show(question, Chemins.NomAppli, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             FermerProprement();
         }
@@ -524,6 +587,7 @@ namespace SurvieGifi
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
+            DirePourquoi(extinction || e.CloseReason == CloseReason.WindowsShutDown ? (finDeSession || raisonArret == "session" ? "session" : "extinction") : relanceMaj ? "maj" : "quitte", 800);
             if (horloge != null) horloge.Dispose();   // sinon l'icône reste jusqu'au passage de la souris
             base.OnFormClosed(e);
         }
@@ -580,6 +644,7 @@ namespace SurvieGifi
         // les joueurs savent pourquoi ils sont déconnectés au lieu d'attendre devant un serveur figé.
         void MiseEnVeille()
         {
+            DirePourquoi("veille", 300);
             if (serveur == null || serveur.HasExited || etat != Etat.EnLigne || jeton == null) return;
             Journal("[Appli] Le PC se met en veille : monde enregistré, joueurs prévenus.");
             string texte = (string.IsNullOrEmpty(moi.Pseudo) ? "L'hôte" : moi.Pseudo) + " a mis son PC en veille : le serveur est en pause.";
@@ -604,6 +669,7 @@ namespace SurvieGifi
 
         void FinDeVeille()
         {
+            RefaireLien();
             if (jeton == null) return;
             Journal("[Appli] Le PC sort de veille : le serveur reprend.");
             prochainSignal = DateTime.Now.AddSeconds(3);   // le temps que le réseau revienne

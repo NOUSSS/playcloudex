@@ -33,6 +33,8 @@
   .pl-pcs li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 48px; list-style: none; }
   .pl-pcs img { width: 22px; height: 22px; }
   .pl-pcs span { display: grid; overflow: hidden; text-overflow: ellipsis; } .pl-pcs small { color: var(--texte-2); font-size: 13px; }
+  .pl-pcs .pl-distance { grid-column: 2 / -1; min-height: 32px; margin-bottom: 8px; } .pl-distance span { display: block; }
+  .pl-fen .pl-note { margin-top: 8px; font-size: 13px; }
   .pl-mot { position: fixed; left: 50%; bottom: 24px; z-index: 30; max-width: min(520px, calc(100vw - 32px)); padding: 12px 16px; transform: translateX(-50%); background: #3a3632; border: 2px solid var(--bord); border-radius: 8px; box-shadow: 0 12px 32px rgba(0, 0, 0, .5); font: 14px/20px var(--police); color: var(--texte); }
   .pl-mot.non { border-color: var(--erreur); }
 
@@ -185,9 +187,34 @@
     location.replace("/" + (id || ""));
   }
   const WINDOWS = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%230078d4'%3E%3Cpath d='M1 1h10.4v10.4H1zM12.6 1H23v10.4H12.6zM1 12.6h10.4V23H1zM12.6 12.6H23V23H12.6z'/%3E%3C/svg%3E";
-  const lignePc = (p, bouton) => el("li", {}, el("img", { src: WINDOWS, alt: "" }), el("span", {}, p.nom, el("small", { texte: p.ouvert ? (p.etat && p.etat.mode === "moi" && p.etat.serveur ? "Héberge " + p.etat.serveur.nom : "Prêt") : "Cloudex y est fermé" })), bouton);
+  // Pourquoi un PC ne répond pas, et quoi faire : il le dit en partant ; muet, il a été coupé net (ou son Cloudex est ancien).
+  function absence(p) {
+    const jour = (t) => new Date(t).toDateString(), quand = !p.vu ? "" : jour(p.vu) === jour(Date.now()) ? " depuis " + heure(p.vu) : " depuis le " + new Date(p.vu).toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
+    const cas = { quitte: ["Cloudex y est fermé" + quand, "Cloudex est fermé", "Cloudex est fermé sur " + p.nom + quand + ". Ouvre-le là-bas, puis réessaie."],
+      extinction: ["Éteint" + quand, "Ton PC est éteint", p.nom + " est éteint" + quand + ". Allume-le et ouvre Cloudex, puis réessaie."],
+      session: ["Session Windows fermée" + quand, "Ta session Windows est fermée", "Elle est fermée sur " + p.nom + quand + ". Ouvre-la, lance Cloudex, puis réessaie."],
+      veille: ["En veille" + quand, "Ton PC est en veille", p.nom + " est en veille" + quand + ". Réveille-le et attends quelques secondes, Cloudex se reliera tout seul."] };
+    if (p.parti === "maj" && Date.now() - p.vu < 300000) return { court: "Cloudex se met à jour", titre: "Cloudex se met à jour", texte: "Il revient tout seul sur " + p.nom + ". Réessaie dans une minute." };
+    const [court, titre, texte] = Object.hasOwn(cas, p.parti || "") ? cas[p.parti] : ["Ne répond plus" + quand, "Ton PC ne répond plus", p.nom + " ne répond plus" + quand + ". Regarde s’il est allumé et connecté à Internet, et si Cloudex y est ouvert."];
+    return { court, titre, texte };
+  }
+  const lignePc = (p, bouton) => el("li", {}, el("img", { src: WINDOWS, alt: "" }), el("span", {}, p.nom, el("small", { texte: p.ouvert ? (p.etat && p.etat.mode === "moi" && p.etat.serveur ? "Héberge " + p.etat.serveur.nom : "Prêt") : absence(p).court })), bouton);
+  // Réglage de chaque PC, gardé par lui : Cloudex y attend les demandes du site, fenêtre fermée. Absent : appli d'avant.
+  function distance(p) {
+    const champ = el("input", { type: "checkbox", disabled: !p.ouvert }), ligne = el("label", { class: "ge-inter pl-distance" }, el("span", { texte: "Autoriser le lancement à distance" }), champ, el("i"));
+    champ.checked = p.distance;
+    champ.addEventListener("change", async () => {
+      const oui = champ.checked;
+      champ.disabled = true;
+      try { if ((await ordreA(p.pc, "distance", { oui })).accordAFaire) fenetre({ titre: "Héberge une fois depuis " + p.nom, texte: "Au premier lancement, Windows demande ton accord sur le PC. Fais-le une fois là-bas, ensuite tu pourras lancer à distance.", boutons: [{ texte: "Fermer" }] }); } catch (e) { champ.checked = !oui; dire(e.message, true); }
+      champ.disabled = false;
+    });
+    return ligne;
+  }
+  const saitDistance = (p) => typeof p.distance === "boolean";
   function monCompte() {
-    const contenu = el("div", {}, el("ul", { class: "pl-pcs" }, pcs.map((p) => lignePc(p))));
+    const contenu = el("div", {}, el("ul", { class: "pl-pcs" }, pcs.map((p) => { const l = lignePc(p); if (saitDistance(p)) l.append(distance(p)); return l; })));
+    if (pcs.some(saitDistance)) contenu.append(el("p", { class: "pl-note", texte: "Même fenêtre fermée, Cloudex attend près de l’horloge que tu lances ton serveur d’ici. Le PC doit être allumé, pas en veille, et Cloudex ouvert une fois depuis." }));
     for (const f of surCompte) { const n = f(ctx()); if (n) contenu.append(n); }
     fenetre({ titre: "Mon compte", contenu, boutons: [
       { texte: "Se déconnecter", action: () => { oublier(); poster("/api/compte/sortir").catch(() => {}).then(() => location.reload()); } }, { texte: "Fermer" }] });
@@ -309,14 +336,18 @@
     try {
       await ordreA(p.pc, nom, args);   // accord de Windows à donner : la fenêtre s'ouvre d'après l'état (poste.html)
     } catch (e) {
-      if (e.cle === "coupure") confirmerCoupure(p); else if (Object.hasOwn(surRefus, e.cle)) surRefus[e.cle](p, () => agir(nom, args, p)); else dire(e.message, true);
+      if (e.cle === "coupure") confirmerCoupure(p); else if (e.cle === "ferme") direAbsent(pcs.find((x) => x.pc === p.pc)); else if (Object.hasOwn(surRefus, e.cle)) surRefus[e.cle](p, () => agir(nom, args, p)); else dire(e.message, true);
     }
     enCours = null; redessiner(); S.relire();
+  }
+  function direAbsent(p) {
+    const a = p ? absence(p) : { titre: "Cloudex est fermé", texte: "Ouvre Cloudex sur ton PC, puis réessaie." };
+    fenetre({ titre: a.titre, texte: a.texte + (p && p.parti === "quitte" && p.distance === false ? " La prochaine fois, autorise le lancement à distance dans Mon compte, et tu n’auras plus à le faire." : ""), boutons: [{ texte: "Fermer" }] });
   }
   function heberger() {
     const l = miens(), ouverts = l.filter((p) => p.ouvert), libres = ouverts.filter((p) => p.sait.includes("heberger"));
     const telephone = matchMedia("(pointer: coarse)").matches && !/Windows/.test(navigator.userAgent);
-    if (!ouverts.length) return telephone || hote ? fenetre({ titre: "Cloudex est fermé", texte: "Ouvre Cloudex sur ton PC, puis réessaie.", boutons: [{ texte: "Fermer" }] }) : window.Cloudex.ouvrirCloudex();
+    if (!ouverts.length) return telephone || hote ? direAbsent(l[0]) : window.Cloudex.ouvrirCloudex();
     if (!libres.length) return dire(REFUS.version, true);
     const lancer = (p) => { choisi = p.pc; const c = S.donnees() && S.donnees().coupure; if (c && c.pseudo !== p.pseudo) confirmerCoupure(p); else agir("heberger", {}, p); };
     if (libres.length === 1) return lancer(libres[0]);
