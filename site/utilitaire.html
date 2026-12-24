@@ -2157,6 +2157,8 @@
       return;
     }
     if (!img.src.includes("/api/")) return;
+    // Carte : sinon le navigateur dessine une image cassée et son cadre.
+    if (img.closest(".pw-tuiles, .pw-mini")) { img.style.visibility = "hidden"; img.addEventListener("load", () => { img.style.visibility = ""; }, { once: true }); }
     const n = +(img.dataset.essais || 0);
     if (n >= 2) return;
     img.dataset.essais = n + 1;
