@@ -429,7 +429,7 @@ async function parcours(travail) {
     edge = await chromium.launchPersistentContext(join(travail, "edge"), { channel: "msedge", headless: false, viewport: null, args: ["--do-not-de-elevate"] });
 
     // Sans joueur, l'appli n'envoie rien avant l'arrêt : cette option lui fait envoyer le monde quand même.
-    await pc1.lancer("--test-envoi=60");
+    await pc1.lancer("--test-envoi=20");
     await pc1.capturer("accueil");
     await installer(pc1);
     if (!connexion.faites.n) throw new Error("l'installation a fini sans passer par la connexion");

@@ -8,7 +8,9 @@ $ProgressPreference = 'SilentlyContinue'
 if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw "essai refusé : seulement sur une machine jetable de GitHub" }
 
 # Deux dossiers : deux PC différents pour Cloudex.
-foreach ($pc in 'pc1', 'pc2') { Expand-Archive -LiteralPath $Zip -DestinationPath (Join-Path $Travail $pc) }
+# Pas Expand-Archive : dix fois plus lent dans ce PowerShell.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+foreach ($pc in 'pc1', 'pc2') { [IO.Compression.ZipFile]::ExtractToDirectory($Zip, (Join-Path $Travail $pc)) }
 
 # WebView2 : absent de la liste des logiciels de ces machines, alors qu'un Windows 11 l'a toujours.
 $cle = 'Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
