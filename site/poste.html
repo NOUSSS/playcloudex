@@ -75,13 +75,12 @@
   .po-jours .pl-bouton[aria-pressed="true"] { background: #3a3632; border-color: var(--texte-2); }
   .po-legende { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 8px; } .po-legende span { display: inline-flex; align-items: center; gap: 8px; } .po-legende i { width: 10px; height: 10px; border-radius: 2px; }
   .po-legende button { padding: 0; border: 0; background: none; color: var(--texte); font: inherit; text-decoration: underline; cursor: pointer; } .po-legende button:disabled { opacity: .6; cursor: progress; }
-  #poInviter { margin-top: 8px; }
-  /* Au téléphone, la bannière cache l'adresse : un membre ou un invité en a besoin. */
-  @media (max-width: 900px) {
+  /* Au téléphone, la bannière cache l'adresse : un membre ou un invité en a besoin. Fenêtre étroite : sous le nom, qui garde sa largeur. */
+  @media (max-width: 980px) {
     .po-membre .banniere-dedans { flex-wrap: wrap; }
-    .po-membre .rejoindre { display: grid; flex: 1 0 100%; max-width: 100%; margin: 0; justify-items: start; }
-    .po-membre .rejoindre #adresses { max-width: 100%; }
-    .po-membre .astuce { text-align: left; }
+    .po-membre .banniere-nom { flex: 1 1 60%; }
+    .po-membre .rejoindre { display: grid; flex: 0 1 460px; max-width: 100%; margin: 0; }
+    .po-membre .rejoindre #adresses { justify-items: start; }
   }
   @media (max-width: 600px) {
     .po-jauges { grid-template-columns: repeat(2, minmax(0, 1fr)); }

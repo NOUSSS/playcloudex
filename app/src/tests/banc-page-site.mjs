@@ -626,6 +626,15 @@ for (const largeur of [1920, 1000, 390]) {
   retire = null; await p.goto(B + "/pvp"); await attendre(p, 1500);
   const rentre = await etatIci();
   verifie("serveur sorti du compte puis revenu, " + largeur + " px : menu et adresse suivent", !sorti.menu && !sorti.adresse && rentre.menu && rentre.barres === 1 && rentre.adresse && !erreurs.length, { sorti, rentre, erreurs });
+  // Bannière : un nom et une adresse longs à toutes les largeurs (nom coupé contre l'adresse, vu par nouss dans la fenêtre de l'appli).
+  await p.evaluate(() => { document.getElementById("banniereNom").textContent = "Les aventuriers du lagon perdu"; document.querySelector(".adresse.choisie dd").textContent = "les-aventuriers-du-lagon.exemple.fr"; });
+  const rates = [];
+  for (const l of largeur === 390 ? [360, 390, 600] : [680, 800, 901, 1016, 1181, 1300, 1900]) {
+    await p.setViewportSize({ width: l, height: 860 });
+    rates.push(...await p.evaluate((l) => { const b = document.getElementById("banniere").getBoundingClientRect(), h = document.getElementById("banniereNom"), n = h.getBoundingClientRect(), a = document.querySelector(".adresse.choisie").getBoundingClientRect(), c = document.querySelector(".adresse.choisie .copier").getBoundingClientRect();
+      return [c.right > a.right && "Copier sort du cadre", a.right > b.right - 12 && "l'adresse sort de la bannière", getComputedStyle(h).textOverflow === "ellipsis" && h.scrollWidth > h.clientWidth && "nom coupé", n.right > a.left - 12 && n.bottom > a.top && n.top < a.bottom && "nom collé à l'adresse"].filter(Boolean).map((x) => l + " px : " + x); }, l));
+  }
+  verifie("bannière au nom et à l'adresse longs, page ouverte en " + largeur + " px : rien de coupé", !rates.length, rates);
   relie = false;
   await p.goto(B + "/survie"); await p.locator(".pl-entrer").waitFor({ timeout: 10000 }).catch(() => {}); await attendre(p, 600);
   const r = await p.evaluate(() => ({ menu: !!document.querySelector(".pl-menu"), entrer: !!document.querySelector(".pl-entrer"), adresse: document.getElementById("adresses").textContent, garde: localStorage.getItem("cloudex-compte") }));
