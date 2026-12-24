@@ -574,7 +574,7 @@
     }
     // Le monde recule pour tout le monde : on tape le nom du serveur (un retour fait sans que les autres le sachent, 14/12/2026).
     // Chez l'hôte, serveur allumé : il redémarre sur la sauvegarde, sans rien arrêter soi-même (nouss, 24/12/2026).
-    const confirmer = (s) => { const allume = moment(c).mode === "moi"; confirmerNom({ titre: allume ? "Redémarrer sur cette sauvegarde ?" : "Revenir à cette sauvegarde ?", nom: nomDe(c), bouton: allume ? "Redémarrer" : "Revenir à cette sauvegarde",
+    const confirmer = (s) => { const allume = moment(c).mode === "moi"; confirmerNom({ titre: allume ? "Redémarrer sur cette sauvegarde\u00a0?" : "Revenir à cette sauvegarde ?", nom: nomDe(c), bouton: allume ? "Redémarrer" : "Revenir à cette sauvegarde",
       texte: nomJour(s.date) + " à " + heure(s.date) + " : " + (allume ? "le serveur redémarre et " : "") + "le monde revient à ce moment-là pour tout le monde, ce qui a été fait depuis disparaît. Le monde actuel reste dans la liste.", action: async () => {
         retour = s.id; montrer();
         try { await c.ordre("sauvegardeRevenir", { sauvegarde: s.id }, allume ? 600000 : 300000); dire(allume ? "Monde revenu à la sauvegarde, le serveur redémarre." : "Monde revenu à la sauvegarde pour tout le monde."); }

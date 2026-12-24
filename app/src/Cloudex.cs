@@ -4565,9 +4565,12 @@ namespace SurvieGifi
             retourApres = null;
             if (!Partante && !envoiRate && Mode() == "libre")
             {
-                if (erreur != null) erreur += ". Le serveur redémarre avec le monde qu'il avait";
                 garderAllume = garderApresRetour;
-                Demarrer();
+                // La box n'est pas réessayée : le serveur tournait, et l'essai laisserait le temps à une mise à jour de l'appli.
+                boxPassee = true;
+                try { Demarrer(); }
+                finally { boxPassee = false; }
+                if (erreur != null && etat != Etat.Arrete) erreur += ". Le serveur redémarre avec le monde qu'il avait";
             }
             PosterRetour(erreur);
         }
