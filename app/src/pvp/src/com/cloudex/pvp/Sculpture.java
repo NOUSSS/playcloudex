@@ -8,12 +8,14 @@ final class Sculpture {
     interface Peinture { B en(double f, double s, double u); }
 
     final Chantier c;
-    final double x, y, z;
+    final double x, y, z, k;      // k : blocs par unité
     final double[] f, s, u;
 
     // Regarde vers (dx, dy, dz).
-    Sculpture(Chantier c, double x, double y, double z, double dx, double dy, double dz) {
-        this.c = c; this.x = x; this.y = y; this.z = z;
+    Sculpture(Chantier c, double x, double y, double z, double dx, double dy, double dz) { this(c, x, y, z, dx, dy, dz, 1); }
+
+    Sculpture(Chantier c, double x, double y, double z, double dx, double dy, double dz, double k) {
+        this.c = c; this.x = x; this.y = y; this.z = z; this.k = k;
         f = unite(dx, dy, dz); s = unite(-f[2], 0, f[0]); u = croix(s, f);
     }
 
@@ -22,11 +24,12 @@ final class Sculpture {
 
     // Peint tout ce que la forme accepte (null : rien) à moins de r du point (f0, s0, u0).
     Sculpture forme(double f0, double s0, double u0, double r, Peinture p) {
-        double cx = x + f[0] * f0 + s[0] * s0 + u[0] * u0, cy = y + f[1] * f0 + s[1] * s0 + u[1] * u0, cz = z + f[2] * f0 + s[2] * s0 + u[2] * u0;
-        for (int i = (int) Math.floor(cx - r); i <= cx + r; i++) for (int j = (int) Math.floor(cy - r); j <= cy + r; j++) for (int k = (int) Math.floor(cz - r); k <= cz + r; k++) {
-            double a = i - x, b = j - y, d = k - z;
+        double cx = x + k * (f[0] * f0 + s[0] * s0 + u[0] * u0), cy = y + k * (f[1] * f0 + s[1] * s0 + u[1] * u0), cz = z + k * (f[2] * f0 + s[2] * s0 + u[2] * u0), v = r * k;
+        for (int i = (int) Math.floor(cx - v); i <= cx + v; i++) for (int j = (int) Math.floor(cy - v); j <= cy + v; j++) for (int l = (int) Math.floor(cz - v); l <= cz + v; l++) {
+            if (c.enJeu(i, j, l)) continue;
+            double a = (i - x) / k, b = (j - y) / k, d = (l - z) / k;
             B t = p.en(a * f[0] + b * f[1] + d * f[2], a * s[0] + b * s[1] + d * s[2], a * u[0] + b * u[1] + d * u[2]);
-            if (t != null) c.bloc(i, j, k, t);
+            if (t != null) c.bloc(i, j, l, t);
         }
         return this;
     }
@@ -42,7 +45,7 @@ final class Sculpture {
         double df = f1 - f0, ds = s1 - s0, du = u1 - u0, l = df * df + ds * ds + du * du;
         return forme((f0 + f1) / 2, (s0 + s1) / 2, (u0 + u1) / 2, Math.sqrt(l) / 2 + Math.max(r0, r1) + 1, (a, o, h) -> {
             double t = Math.max(0, Math.min(1, ((a - f0) * df + (o - s0) * ds + (h - u0) * du) / l)), r = r0 + (r1 - r0) * t;
-            return carre(a - f0 - df * t) + carre(o - s0 - ds * t) + carre(h - u0 - du * t) <= r * r ? b : null;
+            return carre(a - f0 - df * t) + carre(o - s0 - ds * t) + carre(h - u0 - du * t) <= Math.max(r * r, .5 / k / k) ? b : null;
         });
     }
 

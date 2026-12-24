@@ -27,7 +27,7 @@ final class DecorsBassin {
         tribune(c);
         plongeoir(new Bati(c, 0, SOL, -7, 1, 0, 0, -1));
         jardin(c);
-        Statues.cotes(c, 70, SOL - 28, Personnages::scaphandrier, Personnages::heron);
+        Statues.cotes(c, 70, SOL - 28, Betes.BALEINE, Betes.PHENIX_AZUR);
     }
 
     // ---------- le piton ----------

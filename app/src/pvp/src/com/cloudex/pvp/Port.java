@@ -181,24 +181,6 @@ final class Port {
 
     // ---------- au large ----------
 
-    // L'îlot du crâne, face à la place.
-    static void crane(Chantier c, int x, int y, int z) {
-        c.boule(x, y - 2, z - 2, 20, 5, 15, PIERRE, .1); c.boule(x, y - 1, z - 2, 21, 4, 16, SABLE, .2);
-        for (int i = -14; i <= 14; i++) for (int h = 0; h <= 28; h++) for (int k = -13; k <= 13; k++) {
-            double haut = Math.pow(i / 12.5, 2) + Math.pow((h - 16) / 11.5, 2) + Math.pow(k / 12.0, 2), bas = Math.pow(i / 8.0, 2) + Math.pow((h - 6) / 7.5, 2) + Math.pow((k - 3) / 8.5, 2);
-            if (haut > 1 && bas > 1) continue;
-            c.bloc(x + i, y + h, z + k, c.palette(x + i + h, z + k + h, .3, QUARTZ, laine(0), QUARTZ, DIORITE));
-        }
-        // Orbites, nez, dents : creusés depuis la façade.
-        for (int i = -14; i <= 14; i++) for (int h = 0; h <= 28; h++) for (int k = 2; k <= 14; k++) {
-            boolean oeil = Math.hypot((Math.abs(i) - 5) / 3.2, (h - 14.5) / 3.4) < 1, nez = h >= 8 && h <= 11 && Math.abs(i) <= (11 - h) / 2 + .5, bouche = h >= 3 && h <= 5 && Math.abs(i) <= 5;
-            if (!oeil && !nez && !bouche) continue;
-            if (bouche && !oeil && h == 5 - Math.floorMod(i, 2) && k > 9) continue;
-            c.bloc(x + i, y + h, z + k, k < 5 ? (oeil && Math.hypot(Math.abs(i) - 5, h - 14.5) < 1.6 ? LUEUR : CHARBON) : Chantier.AIR);
-        }
-        for (int[] p : new int[][] { { -15, 4 }, { 16, 2 }, { 13, 9 } }) { int s = y + 8; while (c.vide(x + p[0], s - 1, z + p[1])) s--; c.palmier(x + p[0], s, z + p[1], 7, p[0]); }
-    }
-
     // Un squelette de baleine échoué, la tête vers les z positifs.
     static void baleine(Chantier c, int x, int z) {
         int n = 17;

@@ -1,7 +1,9 @@
 package com.cloudex.pvp;
 
+import static com.cloudex.pvp.Betes.*;
+
+import com.cloudex.pvp.Betes.Bete;
 import com.cloudex.pvp.Chantier.B;
-import com.cloudex.pvp.Personnages.Dessin;
 import org.bukkit.Material;
 
 // Où se dressent les géants : derrière chaque camp dans les grandes arènes, de chaque côté dans les petites.
@@ -9,29 +11,34 @@ import org.bukkit.Material;
 final class Statues {
     static final int SOL = Chantier.SOL;
 
-    static void dresser(Chantier c, Dessin d, int x, int y, int z, int fx, int fz) { d.faire(new Statue(c, x, y, z, fx, fz, 2)); }
-
     // Derrière les deux camps, face à face.
-    static void deux(Chantier c, int z, int y, Dessin a, Dessin b) { dresser(c, a, 0, y, -z, 0, 1); dresser(c, b, 0, y, z, 0, -1); }
+    static void deux(Chantier c, int z, int y, Bete a, Bete b) { a.poser(c, 0, y, -z, 0, 1); b.poser(c, 0, y, z, 0, -1); }
 
-    // De chaque côté.
-    static void cotes(Chantier c, int x, int y, Dessin a, Dessin b) {
+    // De chaque côté, chacun sur son rocher.
+    static void cotes(Chantier c, int x, int y, Bete a, Bete b) {
         for (int s = -1; s <= 1; s += 2) c.racine(s * x, y - 1, 0, 15, 16, Decors.PIERRE, B.de(Material.STONE, 5));
-        dresser(c, a, -x, y, 0, 1, 0); dresser(c, b, x, y, 0, -1, 0);
+        a.poser(c, -x, y, 0, 1, 0); b.poser(c, x, y, 0, -1, 0);
     }
 
     static void arene(Chantier c, String id) {
         if (id.equals("cendre")) { dragonDuVolcan(c); return; }
+        if (id.equals("givre")) { ronde(c, Dragon.GIVRE, 1); return; }
+        if (id.equals("bastion")) { ronde(c, Dragon.NUIT, -1); return; }
         int z = Cartes.AZ + 34, y = SOL + 2;
         for (int s = -1; s <= 1; s += 2) c.racine(0, y - 1, s * z, 17, 22, Decors.mur(c, id, 0, y - 1, s * z, 0), Decors.mur(c, id, 9, y - 9, s * z, 9));
         switch (id) {
-            case "ocre" -> deux(c, z, y, Personnages::corsaire, Personnages::automate);
-            case "givre" -> deux(c, z, y, Personnages::ours, Personnages::fanal);
-            case "nuage" -> deux(c, z, y, Personnages::ara, Personnages::heron);
-            case "bastion" -> deux(c, z, y, Personnages::vigie, Personnages::boulet);
-            case "futaie" -> deux(c, z, y, Personnages::sylve, Personnages::vigie);
-            default -> deux(c, z, y, Personnages::ara, Personnages::sylve);
+            case "ocre" -> deux(c, z, y + 4, CRANE_OCRE, EPEES);
+            case "nuage" -> deux(c, z, y + 6, PHENIX_OR, TORTUE);
+            case "futaie" -> deux(c, z, y, ARBRE, RENARD);
+            default -> deux(c, z, y, RENARD_BLANC, ARBRE);
         }
+    }
+
+    // Un dragon qui fait le tour de l'arène, la tête au-dessus d'un bout.
+    private static void ronde(Chantier c, Dragon.Robe o, int s) {
+        double[][] p = { { 60, 18, 90 }, { 82, 34, 58 }, { 84, 50, 10 }, { 78, 58, -46 }, { 48, 50, -98 }, { 4, 42, -112 }, { -42, 48, -100 }, { -76, 60, -56 }, { -85, 62, -6 }, { -78, 56, 48 }, { -54, 50, 94 }, { -22, 46, 114 }, { -2, 34, 101 } };
+        for (double[] q : p) { q[1] += SOL; q[2] *= s; }
+        new Dragon(c, o, 5.6, p).construire();
     }
 
     // Il sort du cratère, fait le tour de l'arène et la regarde depuis le bout sud.
@@ -41,40 +48,40 @@ final class Statues {
     }
 
     static void boxe(Chantier c, String id) {
-        if (id.equals("dojo")) deux(c, Cartes.RING + 32, SOL - 12, Personnages::heron, Personnages::ours);
-        else deux(c, Cartes.RING + 37, SOL - 2, Personnages::corail, Personnages::crabe);
+        if (id.equals("dojo")) deux(c, Cartes.RING + 34, SOL - 8, RENARD_BLANC, TOUR);
+        else deux(c, Cartes.RING + 38, SOL - 2, PHENIX, EPEES);
     }
 
     static void sumo(Chantier c, String id) {
         int y = SOL - 28;
         switch (id) {
-            case "ponton" -> cotes(c, 54, y, Personnages::scaphandrier, Personnages::vigie);
-            case "fosse" -> cotes(c, 60, y, Personnages::braise, Personnages::automate);
-            case "mangrove" -> cotes(c, 56, y, Personnages::sylve, Personnages::fanal);
-            default -> tentacules(c, 27);
+            case "ponton" -> cotes(c, 56, y, BALEINE, KRAKEN);
+            case "fosse" -> cotes(c, 58, y + 6, CRANE_NOIR, PHENIX);
+            case "mangrove" -> cotes(c, 56, y, TORTUE, ARBRE);
+            default -> { cotes(c, 56, y, BALEINE, KRAKEN); tentacules(c, 27); }
         }
     }
 
     static void pont(Chantier c, String id) {
-        if (id.equals("albatre")) cotes(c, 63, SOL - 26, Personnages::corail, Personnages::automate);
-        else if (id.equals("marches")) cotes(c, 66, SOL - 26, Personnages::ara, Personnages::sylve);
-        else cotes(c, 63, SOL - 26, Personnages::boulet, Personnages::fanal);
+        if (id.equals("albatre")) cotes(c, 66, SOL - 26, PHENIX_AZUR, PHENIX_OR);
+        else if (id.equals("marches")) cotes(c, 68, SOL - 22, CRANE_OCRE, PHENIX);
+        else cotes(c, 66, SOL - 26, BALEINE, TORTUE);
     }
 
     static void lits(Chantier c, String id) {
-        if (id.equals("hameau")) cotes(c, 70, SOL - 24, Personnages::sylve, Personnages::boulet);
-        else cotes(c, 70, SOL - 24, Personnages::corsaire, Personnages::ara);
+        if (id.equals("hameau")) cotes(c, 70, SOL - 24, ARBRE, RENARD);
+        else cotes(c, 70, SOL - 24, KRAKEN, TOUR);
     }
 
-    static void spleef(Chantier c) { cotes(c, 62, SOL - 12, Personnages::ours, Personnages::fanal); }
-    static void baton(Chantier c) { cotes(c, 48, SOL - 30, Personnages::fanal, Personnages::heron); }
-    static void perles(Chantier c) { cotes(c, 68, SOL - 24, Personnages::corsaire, Personnages::braise); }
+    static void spleef(Chantier c) { cotes(c, 62, SOL - 12, RENARD_BLANC, PHENIX_AZUR); }
+    static void baton(Chantier c) { cotes(c, 52, SOL - 28, CRANE, EPEES); }
+    static void perles(Chantier c) { cotes(c, 66, SOL - 22, CRANE_OCRE, EPEES); }
     static void hika(Chantier c, String id) {
-        if (id.equals("detroit")) cotes(c, 56, SOL - 22, Personnages::crabe, Personnages::scaphandrier);
-        else cotes(c, 56, SOL - 26, Personnages::corsaire, Personnages::automate);
+        if (id.equals("detroit")) cotes(c, 58, SOL - 26, KRAKEN, BALEINE);
+        else cotes(c, 58, SOL - 26, EPEES, PHENIX);
     }
 
-    static void maelstrom(Chantier c) { cotes(c, 66, SOL - 24, Personnages::scaphandrier, Personnages::corail); tentacules(c, 45); }
+    static void maelstrom(Chantier c) { cotes(c, 66, SOL - 24, KRAKEN, BALEINE); tentacules(c, 45); }
 
     // Les bras d'une bête qu'on ne voit pas : ils sortent de l'eau autour du ring et se recourbent.
     static void tentacules(Chantier c, int rayon) {

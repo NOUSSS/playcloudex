@@ -12,12 +12,14 @@ final class Chantier {
     final int ox, oz;
     final Random hasard;
     final long graine;
-    // L'espace de jeu (demi-tailles et hauteur) : les statues n'y posent rien (Statue.bloc).
+    // L'espace de jeu (demi-tailles et hauteur) : les sculptures n'y posent rien (Sculpture, Tube).
     int jeuX = -1, jeuZ = -1, jeuY;
 
     Chantier(Monde.Pinceau p, int ox, int oz, long graine) {
         this.p = p; this.ox = ox; this.oz = oz; this.graine = graine; hasard = new Random(graine);
     }
+
+    boolean enJeu(int x, int y, int z) { return Math.abs(x) <= jeuX && Math.abs(z) <= jeuZ && y <= jeuY; }
 
     // Un bloc et sa variante : B.de(Material.STONE, 5).
     record B(int id, int data) {

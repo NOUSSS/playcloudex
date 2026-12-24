@@ -4,8 +4,6 @@ import static com.cloudex.pvp.Chantier.B.de;
 import static com.cloudex.pvp.Decors.*;
 
 import com.cloudex.pvp.Chantier.B;
-import java.util.HashMap;
-import java.util.Map;
 import org.bukkit.Material;
 
 // Le grand dragon du ciel : un long corps d'écailles qui passe par des points donnés, de la queue à la tête.
@@ -13,6 +11,9 @@ final class Dragon {
     // Écaille, son bout clair, son creux ; crinière et son ombre ; crête et son bout.
     record Robe(B ecaille, B clair, B ombre, B crin, B crinOmbre, B crete, B creteBout) { }
     static final Robe AZUR = new Robe(laine(11), laine(3), de(Material.LAPIS_BLOCK), laine(0), laine(8), laine(1), laine(4));
+    static final Robe GIVRE = new Robe(de(Material.PACKED_ICE), laine(0), laine(3), laine(3), laine(11), de(Material.SEA_LANTERN), laine(0));
+    static final Robe JADE = new Robe(de(Material.PRISMARINE, 1), de(Material.PRISMARINE), de(Material.PRISMARINE, 2), laine(5), laine(13), laine(4), de(Material.GOLD_BLOCK));
+    static final Robe NUIT = new Robe(laine(15), laine(10), de(Material.OBSIDIAN), laine(2), laine(10), laine(2), laine(6));
     static final Robe BRAISE = new Robe(laine(14), laine(1), argile(14), laine(15), laine(7), de(Material.GLOWSTONE), laine(4));
 
     private static final B VENTRE = de(Material.SANDSTONE, 2), PLI = de(Material.ENDER_STONE), CORNE = de(Material.HAY_BLOCK), CROC = de(Material.QUARTZ_BLOCK),
@@ -20,56 +21,22 @@ final class Dragon {
 
     private final Chantier c;
     private final B ecaille, clair, ombre, crin, crinOmbre, crete, creteBout;
-    private final double[][] fil;      // un point tous les demi-blocs environ
-    private final double[] long_;      // distance depuis la queue
+    private final Tube corps;
+    private final double[][] fil;
+    private final double[] long_;
     private final double gros;
 
     Dragon(Chantier c, Robe o, double gros, double[]... p) {
         this.c = c; this.gros = gros;
         ecaille = o.ecaille; clair = o.clair; ombre = o.ombre; crin = o.crin; crinOmbre = o.crinOmbre; crete = o.crete; creteBout = o.creteBout;
-        java.util.List<double[]> l = new java.util.ArrayList<>();
-        for (int i = 0; i < p.length - 1; i++) {
-            double[] a = p[Math.max(0, i - 1)], b = p[i], d = p[i + 1], e = p[Math.min(p.length - 1, i + 2)];
-            int n = (int) Math.ceil(Math.sqrt(Sculpture.carre(b[0] - d[0]) + Sculpture.carre(b[1] - d[1]) + Sculpture.carre(b[2] - d[2])) * 2);
-            for (int k = 0; k < n; k++) {
-                double t = k / (double) n; double[] q = new double[3];
-                for (int j = 0; j < 3; j++) q[j] = .5 * (2 * b[j] + (d[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * d[j] - e[j]) * t * t + (3 * b[j] - a[j] - 3 * d[j] + e[j]) * t * t * t);
-                l.add(q);
-            }
-        }
-        fil = l.toArray(new double[0][]); long_ = new double[fil.length];
-        for (int i = 1; i < fil.length; i++) long_[i] = long_[i - 1] + Math.sqrt(Sculpture.carre(fil[i][0] - fil[i - 1][0]) + Sculpture.carre(fil[i][1] - fil[i - 1][1]) + Sculpture.carre(fil[i][2] - fil[i - 1][2]));
+        corps = new Tube(c, p); corps.rayon = t -> t < .4 ? .9 + (gros - .9) * Math.sin(t / .4 * Math.PI / 2) : t > .85 ? gros * (1 - (t - .85) * 1.1) : gros;
+        fil = corps.fil; long_ = corps.long_;
     }
 
-    private double rayon(int i) { double t = long_[i] / long_[fil.length - 1]; return t < .4 ? .9 + (gros - .9) * Math.sin(t / .4 * Math.PI / 2) : t > .85 ? gros * (1 - (t - .85) * 1.1) : gros; }
-
-    private Sculpture repere(int i) {
-        double[] a = fil[Math.max(0, i - 2)], b = fil[Math.min(fil.length - 1, i + 2)];
-        return new Sculpture(c, fil[i][0], fil[i][1], fil[i][2], b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-    }
-
-    private record Case(double d, int i) { }
+    private double rayon(int i) { return corps.rayon(i); }
 
     void construire() {
-        // Chaque bloc prend la couleur du point du fil le plus proche.
-        Map<Long, Case> cases = new HashMap<>();
-        for (int i = 0; i < fil.length; i++) {
-            double r = rayon(i); int n = (int) Math.ceil(r); int x = (int) Math.round(fil[i][0]), y = (int) Math.round(fil[i][1]), z = (int) Math.round(fil[i][2]);
-            for (int a = -n; a <= n; a++) for (int b = -n; b <= n; b++) for (int e = -n; e <= n; e++) {
-                double d = Sculpture.carre(x + a - fil[i][0]) + Sculpture.carre(y + b - fil[i][1]) + Sculpture.carre(z + e - fil[i][2]);
-                if (d > r * r) continue;
-                long k = (x + a + 512L) << 20 | (long) (y + b) << 10 | (z + e + 512L);
-                Case v = cases.get(k);
-                if (v == null || d < v.d) cases.put(k, new Case(d, i));
-            }
-        }
-        Sculpture[] r = new Sculpture[fil.length];
-        for (int i = 0; i < r.length; i++) r[i] = repere(i);
-        cases.forEach((k, v) -> {
-            int x = (int) (k >> 20) - 512, y = (int) (k >> 10 & 1023), z = (int) (k & 1023) - 512;
-            Sculpture q = r[v.i]; double a = x - q.x, b = y - q.y, e = z - q.z;
-            c.bloc(x, y, z, peau(a * q.s[0] + b * q.s[1] + e * q.s[2], a * q.u[0] + b * q.u[1] + e * q.u[2], long_[v.i], rayon(v.i)));
-        });
+        Sculpture[] r = corps.construire(this::peau);
         // La crête, d'un bout à l'autre du dos.
         for (int i = 0, k = 0; i < fil.length; i++) {
             if (long_[i] < k * 4.5) continue;
