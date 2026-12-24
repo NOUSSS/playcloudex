@@ -2134,9 +2134,12 @@ namespace SurvieGifi
             string code = texte.ToUpperInvariant();
             if (code.Length == 0) return;
             if (parties[1] == null && !Connexion.Prete) { ResultatCode("Il manque la fin du code, à partir de @. Redemande-le à ton pote."); return; }
+            // À l'ouverture, Cloudex cherche sa nouvelle version pendant quelques secondes : le code l'attend.
+            for (var fin = DateTime.Now.AddSeconds(15); majEnCours && parties[1] != null && parties[1] != Connexion.Installation && DateTime.Now < fin; ) await Task.Delay(100);
             if (parties[1] != null && parties[1] != Connexion.Installation)
             {
                 if (entreeEnCours) return;
+                if (arretInstallation != null) { ResultatCode("Une installation est en cours : attends sa fin."); return; }   // lancée pendant l'attente
                 if (majEnCours) { ResultatCode("Cloudex se met à jour : réessaie dans un instant."); return; }
                 if (duLien || !PeutChangerDeCloud) { ResultatCode(AutreInstallation); return; }
                 // Le cloud de ce pote : gardé seulement si le code y ouvre bien quelque chose.
