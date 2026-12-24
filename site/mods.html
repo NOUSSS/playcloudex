@@ -30,6 +30,7 @@
   .md-mod.vide > span::before, .md-mod.vide > span::after { content: ""; width: 45%; height: 12px; margin: 4px 0; border-radius: 4px; background: var(--mur); } .md-mod.vide > span::after { width: 75%; }
   .md-rang { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
   .md-rang > div { display: flex; flex: 1 1 260px; align-items: center; gap: 12px; } .md-rang img { width: 32px; height: 32px; flex: none; } .md-rang span { display: grid; } .md-rang b { font-weight: 600; }
+  .md-rang:has(> .md-lien) { flex-wrap: nowrap; } .md-rang > .md-lien { flex: none; } .md-lien > button { margin-top: 0; padding: 0 9px; } .md-lien code { display: none; }
   .md-rang .md-deuxb { flex: none; gap: 8px; } .md-modpack { margin-top: 12px; } .md-large { width: min(760px, calc(100vw - 24px)); max-width: none; } .md-large .ge-packs { max-height: min(480px, 55vh); overflow-y: auto; }
   .md-cherche { position: relative; margin-bottom: 8px; }
   .md-cherche input { width: 100%; height: 40px; padding: 0 120px 0 40px; border: 2px solid var(--bord); border-radius: 4px; background: var(--puits); color: var(--texte); font: 16px var(--police); }
@@ -275,13 +276,9 @@
     zones.installes.replaceChildren(el("h2", { texte: S.modpack ? "Ajoutés au modpack" : "Installés" }), l.length ? el("div", { class: "md-liste" }, l) : el("p", { class: "md-mot", texte: "Aucun " + mot(N.logiciel) + " pour l’instant." }));
     const pack = S.pack || (S.modpack && S.modpack.joueurs !== "non");
     zones.pack.hidden = !pack || change();
-    if (pack) zones.pack.replaceChildren(el("div", { class: "md-rang" }, el("div", {}, el("img", { src: LOGOS.modrinth, alt: "" }), el("span", {}, el("b", { texte: "Pack pour tes potes" }), el("small", { texte: "Avec Cloudex, ils " + (S.modpack ? "l’installent" : "les installent") + " depuis la page du serveur. Sinon, envoie-leur le lien, il s’ouvre avec l’appli Modrinth." }))), el("button", { type: "button", class: "pl-bouton", texte: "Copier le lien", clic: copier })));
+    if (pack) zones.pack.replaceChildren(el("div", { class: "md-rang" }, el("div", {}, el("img", { src: LOGOS.modrinth, alt: "" }), el("span", {}, el("b", { texte: "Pack pour tes potes" }), el("small", { texte: "Avec Cloudex, ils " + (S.modpack ? "l’installent" : "les installent") + " depuis la page du serveur. Sinon, envoie-leur le lien, il s’ouvre avec l’appli Modrinth." }))), el("div", { class: "md-lien" }, lienPack())));
   }
-  async function copier(ev) {
-    const b = ev.currentTarget, lien = location.origin + "/api/pack/" + ctx.serveur.id + ".mrpack";
-    try { await navigator.clipboard.writeText(lien); } catch (e) { return fenetre({ titre: "Pack pour tes potes", texte: lien, boutons: [{ texte: "Fermer" }] }); }
-    b.textContent = "Copié"; setTimeout(() => { b.textContent = "Copier le lien"; }, 1400);
-  }
+  const lienPack = () => { const lien = location.origin + "/api/pack/" + ctx.serveur.id + ".mrpack", b = Cloudex.aCopier(lien, () => fenetre({ titre: "Pack pour tes potes", texte: lien, boutons: [{ texte: "Fermer" }] })); b.title = "Copier le lien"; return b; };
   // Avant l'installation, d'après la fiche du projet ; le PC le sait ensuite pour la version choisie.
   function noteAvant(id) {
     const c = (infos.get(id) || {}).cotes || [];
