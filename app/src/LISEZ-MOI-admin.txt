@@ -94,8 +94,8 @@ Le MCP (agents IA, lecture seule), après cloudex-serveurs :
   Crée une fois le secret POIVRE, à ne jamais changer : toutes les phrases de
   compte en dépendent.
 
-Donner l'appli à un pote : "Cloudex.zip", refait par app\src\paquet.ps1 (sans
-aucun secret), et le code du serveur à part.
+Donner l'appli à un pote : le lien d'invitation du serveur ("Inviter", sur sa
+page), qui la télécharge. "Cloudex.zip" est refait par app\src\paquet.ps1.
 
 
 SAUVEGARDES

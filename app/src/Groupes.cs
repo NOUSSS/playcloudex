@@ -282,7 +282,6 @@ namespace Cloudex
         async Task<Tuple<string, bool>> AjouterAilleurs(string texte, string installation, bool duLien, bool ouvrir = true)
         {
             Func<string, Tuple<string, bool>> non = e => Tuple.Create(e, false);
-            const string faux = "Ce code ne correspond à aucun serveur. Redemande-le à ton pote.";
             string code = texte.ToUpperInvariant(), site = Connexion.EstSite(installation) ? installation : null, url;
             if (site == null) url = Connexion.AdresseDe(installation);
             else if (Compte.EstPhrase(texte)) return non("Il faut le lien d'invitation du serveur.");
@@ -290,7 +289,7 @@ namespace Cloudex
             {
                 try { url = await Task.Run(() => Connexion.DemanderAdresse(site, code)); }
                 catch (Exception ex) { return non("Impossible de joindre le cloud de ton pote. " + ex.Message); }
-                if (url == null) return non(faux);
+                if (url == null) return non(Connexion.Refusee);
             }
             var g = AutresGroupes().Where(x => x.Url == url || site != null && x.Site == site).OrderByDescending(x => x.Serveurs.Count).FirstOrDefault();
             if (g != null) url = g.Url;
@@ -310,10 +309,10 @@ namespace Cloudex
             ReponseNuage rep;
             try { rep = await Task.Run(() => Nuage.Appeler("GET", "/serveur", null, null, null, 15000, code, url)); }
             catch (ServeurSupprimeException ex) { return non("« " + (ex.Nom ?? "Ce serveur") + " » a été supprimé par l'admin."); }
-            catch (AccesRefuseException) { return non(faux); }
+            catch (AccesRefuseException) { return non(Connexion.Refusee); }
             catch (Exception ex) { return non("Impossible de joindre le cloud de ton pote. " + ex.Message); }
             string id = Creation.IdRecu(rep.Donnees), serveurNom = Json.Texte(rep.Donnees, "nom") ?? id;
-            if (!rep.Ok || id == null) return non(faux);
+            if (!rep.Ok || id == null) return non(Connexion.Refusee);
             if (!InfosServeur.Depuis(rep.Donnees).JeuConnu) return non("Cloudex ne fait plus tourner le jeu de ce serveur.");
             if (duLien && System.Windows.Forms.MessageBox.Show(this, "Ajouter « " + serveurNom + " » à tes serveurs ?", Chemins.NomAppli,
                     System.Windows.Forms.MessageBoxButtons.YesNo, System.Windows.Forms.MessageBoxIcon.Question) != System.Windows.Forms.DialogResult.Yes)

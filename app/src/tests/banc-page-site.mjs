@@ -134,7 +134,7 @@ if (tour()) {
   const vue = await p.locator("#adresses dd").first().innerText();
   await p.reload(); await attendre(p, 800);
   const gardee = await p.locator("#adresses dd").count();
-  verifie("adresse : cachée, un mauvais code le dit, le bon la montre et reste", cachee && /pas le code/.test(rate) && tape === "AAAA-BBBB-CCCC" && vue === "survie.exemple.fr" && gardee === 1 && !p.erreurs.length, { cachee, rate, tape, vue, gardee, erreurs: p.erreurs });
+  verifie("adresse : cachée, un mauvais code le dit, le bon la montre et reste", cachee && /invitation/.test(rate) && tape === "AAAA-BBBB-CCCC" && vue === "survie.exemple.fr" && gardee === 1 && !p.erreurs.length, { cachee, rate, tape, vue, gardee, erreurs: p.erreurs });
   etat.adresses = garde;
   await fermer(p);
 }

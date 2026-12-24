@@ -24,8 +24,8 @@ INSTALLER (Windows 10 et 11)
      (Paramètres → Confidentialité et sécurité → Sécurité Windows →
      Contrôle des applications et du navigateur → Paramètres de Smart App
      Control → Désactivé), puis relancer l'appli.
-3. Tape le code d'accès du serveur (XXXX-XXXX-XXXX), donné par l'admin.
-   Un code = un serveur.
+3. "Rejoindre des potes", puis colle le lien d'invitation de ton pote.
+   Un lien = un serveur.
 4. L'appli prend ton pseudo dans ton launcher Minecraft, ou te le demande.
    Garde toujours le même. Il se change dans "Mon compte".
 
@@ -35,11 +35,12 @@ elle se met à jour toute seule, jamais pendant que tu héberges.
 
 PLUSIEURS SERVEURS
 ------------------
-"Ajouter un serveur" en ajoute un avec son code. Un PC n'héberge qu'un
-serveur à la fois : pour en changer, arrête d'abord celui qui tourne.
+"Ajouter un serveur" en ajoute un avec son lien d'invitation. Un PC
+n'héberge qu'un serveur à la fois : pour en changer, arrête d'abord celui
+qui tourne.
 
-Si l'admin change un code, l'appli demande le nouveau. S'il supprime un
-serveur, celui-ci quitte ta liste ; ses fichiers restent sur ton PC.
+Si une invitation ne marche plus, demande un nouveau lien à l'admin. S'il
+supprime un serveur, celui-ci quitte ta liste ; ses fichiers restent sur ton PC.
 
 
 JOUER
@@ -134,5 +135,5 @@ Cloudex.exe             L'appli.
 serveurs\<serveur>\     Le serveur et son monde, récupérés du cloud.
 sauvegardes\<serveur>\  Ses sauvegardes sur ce PC. Ne pas y toucher.
 app\                    Java, l'interface et l'état de l'appli.
-                        app\serveurs.json contient tes codes d'accès : ne
+                        app\serveurs.json contient tes accès : ne
                         le partage pas.

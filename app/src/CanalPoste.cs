@@ -124,12 +124,12 @@ namespace Cloudex
         async Task<Dictionary<string, object>> OrdreCodeAjouter(Dictionary<string, object> a)
         {
             string code = (Json.Texte(a, "code") ?? "").Trim();
-            if (code == "" || code.Length > 200) throw new OrdreRefuse("Tape le code du serveur.");
+            if (code == "" || code.Length > 200) throw new OrdreRefuse("Colle le lien d'invitation.");
             // Une phrase changerait de compte : le site perdrait ce PC en route.
             var parties = Connexion.Separer(code);
-            if (Compte.EstPhrase(parties[0])) throw new OrdreRefuse("C'est une phrase de compte. Il faut le code du serveur.");
+            if (Compte.EstPhrase(parties[0])) throw new OrdreRefuse("C'est une phrase de compte. Il faut le lien d'invitation du serveur.");
             if (parties[1] != null && !Connexion.Ici(parties[1])) return await OrdreAilleurs(parties, Json.Vrai(a, "ouvrir"));
-            if (codeAttendu != null) throw new OrdreRefuse("Un code est déjà en cours d'essai.");
+            if (codeAttendu != null) throw new OrdreRefuse("Un lien est déjà en cours d'essai.");
             var attente = new TaskCompletionSource<string>();
             codeAttendu = e => attente.TrySetResult(e);
             string rate;

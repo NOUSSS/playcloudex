@@ -1150,7 +1150,7 @@
           <label>X<input id="rX" inputmode="numeric" required></label>
           <label>Y<input id="rY" inputmode="numeric"></label>
           <label>Z<input id="rZ" inputmode="numeric" required></label>
-          <label class="large" id="rCodeBloc">Code du serveur<input id="rCode" type="password" autocomplete="off"><small>Pour que des inconnus ne touchent pas à vos repères. Avec Cloudex ouvert sur ta connexion, pas besoin.</small></label>
+          <label class="large" id="rCodeBloc">Lien d’invitation<input id="rCode" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="300" placeholder="https://…"><small>Pour que des inconnus ne touchent pas à vos repères. Avec Cloudex ouvert sur ta connexion, pas besoin.</small></label>
           <div class="boutons"><button type="submit" class="bouton principal" id="rEnregistrer">Enregistrer</button><button type="button" class="bouton" id="rAnnuler">Annuler</button><button type="button" class="bouton danger" id="rSupprimer" hidden>Supprimer</button><span class="erreur" id="rErreur" role="alert"></span></div>
         </form>
         <ul class="reperes" id="listeReperes"></ul>
@@ -1463,19 +1463,20 @@
       else if (deMemoire && j.erreur === "code") { adresses = deMemoire = false; garderAdresses(); }
       else if (!adresses) adresses = false;
       if (d) dessinerEtat();
-      return j.adresses ? null : r.status === 429 ? "Trop d’essais. Attends une minute." : "Ce n’est pas le code de ce serveur.";
+      return j.adresses ? null : r.status === 429 ? "Trop d’essais. Attends une minute." : "Cette invitation ne marche pas. Demande un nouveau lien à ton pote.";
     } catch (e) {
       if (adresses === null) { adresses = false; if (d) dessinerEtat(); }
       return "Le site ne répond pas. Réessaie.";
     }
   }
+  const codeDuLien = (t) => (/#invite\/([0-9A-Za-z@-]+)/.exec(t) || ["", t])[1].replace(/@.*/, "").trim();   // comme codeInvite (poste.html)
   function ouvrirAdresse() {
-    const champ = el("input", { classe: "adresse-code", "aria-label": "Lien d’invitation ou code du serveur", placeholder: "Lien ou code", autocomplete: "off", autocapitalize: "none", spellcheck: "false", maxlength: "300" });
+    const champ = el("input", { classe: "adresse-code", placeholder: "https://…", autocomplete: "off", autocapitalize: "none", spellcheck: "false", maxlength: "300" });
     const bouton = el("button", { classe: "bouton principal", texte: "Voir" }), erreur = el("p", { classe: "erreur", role: "alert" });
-    const form = el("form", { classe: "adresse-form" }, el("label", {}, "Lien d’invitation ou code", champ), bouton, erreur);
+    const form = el("form", { classe: "adresse-form" }, el("label", {}, "Lien d’invitation", champ), bouton, erreur);
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
-      const code = (/#invite\/([0-9A-Za-z@-]+)/.exec(champ.value) || ["", champ.value])[1].replace(/@.*/, "").trim();   // comme codeInvite (poste.html)
+      const code = codeDuLien(champ.value);
       if (!code) return champ.focus();
       bouton.classList.add("charge"); bouton.disabled = true;
       const rate = await lireAdresses(code);
@@ -3242,8 +3243,8 @@
   $("ajouterRepere").addEventListener("click", () => ouvrirForm(null));
   $("rAnnuler").addEventListener("click", () => { $("formRepere").hidden = true; });
   async function envoyerRepere(corps) {
-    const code = localStorage.getItem(CLE_CODE) || $("rCode").value.trim();
-    if (!code && !reconnu) { $("formRepere").hidden = false; $("rCodeBloc").hidden = false; $("rErreur").textContent = "Il faut le code du serveur."; $("rCode").focus(); return null; }
+    const code = localStorage.getItem(CLE_CODE) || codeDuLien($("rCode").value);
+    if (!code && !reconnu) { $("formRepere").hidden = false; $("rCodeBloc").hidden = false; $("rErreur").textContent = "Il faut le lien d’invitation."; $("rCode").focus(); return null; }
     let r;
     try { r = await fetch("/api/reperes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(code ? { ...corps, id: ID, code } : { ...corps, id: ID }) }); }
     catch (e) { $("rErreur").textContent = "Pas de réponse du site. Réessaie dans un moment."; return null; }
@@ -3252,7 +3253,7 @@
       localStorage.removeItem(CLE_CODE);
       reconnu = false;
       $("formRepere").hidden = false; $("rCodeBloc").hidden = false;
-      $("rErreur").textContent = code ? "Ce code n’ouvre pas ce serveur." : "Ta connexion n’est pas reconnue. Entre le code du serveur.";
+      $("rErreur").textContent = code ? "Cette invitation n’ouvre pas ce serveur." : "Ta connexion n’est pas reconnue. Colle le lien d’invitation.";
       $("rCode").focus();
       return null;
     }

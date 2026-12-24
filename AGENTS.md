@@ -5,7 +5,7 @@ PC, un seul à la fois. Le monde voyage par Cloudflare R2, le Worker `cloudex-se
 et l'adresse reste la même quel que soit le PC (elle vise la box de l'hôte, sans
 rien entre lui et les joueurs). Jeux : Minecraft (Paper, Fabric, NeoForge) et Palworld (serveur dédié).
 Le site est l'écran de Cloudex : on y pilote ses serveurs, dans la fenêtre de l'appli ou un navigateur. Il
-donne l'appli à qui a le code d'invitation et montre la page publique de chaque serveur (stats, carte, fiches
+donne l'appli à qui a un lien d'invitation et montre la page publique de chaque serveur (stats, carte, fiches
 des joueurs).
 
 Notes d'admin (tâches courantes, remettre une ancienne version du monde) :

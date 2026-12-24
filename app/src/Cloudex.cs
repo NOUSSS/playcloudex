@@ -2118,7 +2118,7 @@ namespace Cloudex
             texte = parties[0];
             string code = texte.ToUpperInvariant();
             if (code.Length == 0) return;
-            if (parties[1] == null && !Connexion.Prete) { ResultatCode("Il manque la fin du code, à partir de @. Demande un nouveau lien d'invitation à ton pote."); return; }
+            if (parties[1] == null && !Connexion.Prete) { ResultatCode("Il faut le lien d'invitation complet. Demande-le à ton pote."); return; }
             bool ailleurs = parties[1] != null && !Connexion.Ici(parties[1]);
             // À l'ouverture, Cloudex cherche sa nouvelle version pendant quelques secondes : le code l'attend.
             for (var fin = DateTime.Now.AddSeconds(15); majEnCours && ailleurs && DateTime.Now < fin; ) await Task.Delay(100);
@@ -2157,10 +2157,10 @@ namespace Cloudex
             ReponseNuage r;
             try { r = await Task.Run(() => Nuage.Appeler("GET", "/serveur", null, null, null, 15000, code)); }
             catch (ServeurSupprimeException ex) { ResultatCode("« " + (ex.Nom ?? "Ce serveur") + " » a été supprimé par l'admin."); return; }
-            catch (AccesRefuseException) { ResultatCode(parties[1] == null ? "Ce code ne correspond à aucun serveur d'ici. S'il vient d'un pote, colle plutôt son lien d'invitation." : "Ce code ne correspond à aucun serveur. Vérifie-le auprès de l'admin."); return; }
+            catch (AccesRefuseException) { ResultatCode(Connexion.Refusee); return; }
             catch (Exception ex) { ResultatCode("Impossible de joindre le cloud : " + ex.Message); return; }
             string id = Creation.IdRecu(r.Donnees);
-            if (!r.Ok || id == null) { ResultatCode("Ce code ne correspond à aucun serveur. Vérifie-le auprès de l'admin."); return; }
+            if (!r.Ok || id == null) { ResultatCode(Connexion.Refusee); return; }
             var s = new InfosServeur { Id = id, Code = code };
             s.MajDepuis(r.Donnees);
             if (!s.JeuConnu) { ResultatCode("Cloudex ne fait plus tourner le jeu de ce serveur."); return; }
@@ -2196,9 +2196,9 @@ namespace Cloudex
             {
                 var r = await Task.Run(() => Nuage.Appeler("GET", "/serveur", null, null, null, 15000, code));
                 if (r.Ok && Creation.IdRecu(r.Donnees) != null) return true;
-                erreur = "Ce code ne correspond à aucun serveur. Redemande-le à ton pote.";
+                erreur = Connexion.Refusee;
             }
-            catch (AccesRefuseException) { erreur = "Ce code ne correspond à aucun serveur. Redemande-le à ton pote."; }
+            catch (AccesRefuseException) { erreur = Connexion.Refusee; }
             catch (Exception ex) { erreur = "Impossible de joindre le cloud de ton pote : " + ex.Message; }
             ResultatCode(erreur);
             return false;
@@ -2234,7 +2234,7 @@ namespace Cloudex
 
         async void RetrouverServeurs(string phrase)
         {
-            if (Compte.Base == null) { ResultatCode("La phrase de compte ne marche pas avec cette installation de Cloudex. Entre le code d'un serveur."); return; }
+            if (Compte.Base == null) { ResultatCode("La phrase de compte ne marche pas avec cette installation de Cloudex. Colle le lien d'invitation d'un serveur."); return; }
             var r = await EntrerDansCompte(phrase);
             if (!r.Ok) { ResultatCode(Json.Texte(r.Donnees, "erreur")); return; }
             var bilan = await RamenerServeurs(r.Donnees);
@@ -3611,7 +3611,7 @@ namespace Cloudex
             if (supprime != null && actuel != null && ServeurSupprime(actuel, supprime.Nom)) return;
             if (ex is AccesRefuseException)
             {
-                if (!codeRefuse) Journal("[Appli] Le code d'accès de ce serveur est refusé : l'admin l'a peut-être changé.");
+                if (!codeRefuse) Journal("[Appli] L'invitation de ce serveur ne marche plus : l'admin l'a peut-être changée.");
                 codeRefuse = true;
             }
             else if (erreurNuage == null) Journal("[Appli] Le cloud ne répond pas : " + ex.Message);
@@ -4069,7 +4069,7 @@ namespace Cloudex
             await RafraichirInfos();
             if (codeRefuse)
             {
-                ChangerEtat(Etat.Arrete, "Le code d'accès de ce serveur est refusé. Demande le nouveau code à l'admin.");
+                ChangerEtat(Etat.Arrete, "Ton invitation pour ce serveur ne marche plus. Demande un nouveau lien à l'admin.");
                 return -1;
             }
             long generation = await Prendre("Réservation du serveur…", pour, malgre);
