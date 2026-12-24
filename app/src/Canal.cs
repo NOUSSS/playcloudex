@@ -358,6 +358,7 @@ namespace Cloudex
             OrdresJoueurs();
             OrdresMods();
             OrdresPoste();
+            OrdresGroupes();
             return ordres;
         }
 

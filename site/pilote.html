@@ -28,6 +28,8 @@
   .pl-fen .pl-erreur { color: #ff8a7a; } .pl-fen .pl-erreur:empty { display: none; }
   .pl-fen p.pl-choix { margin: 22px 0 8px; color: var(--texte); } .pl-choix small { display: block; font-size: 13px; color: var(--texte-2); } .pl-large { width: 100%; }
   .pl-fen .pl-choix + form { margin-top: 0; }
+  button.ms-ligne { width: 100%; border: 0; background: none; text-align: left; font: inherit; color: var(--texte); cursor: pointer; }
+  button.carte { width: 100%; font: inherit; color: inherit; text-align: left; cursor: pointer; }
   .pl-fin { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 20px; }
   .pl-pcs { display: grid; gap: 4px; margin: 16px 0 0; padding: 0; }
   .pl-pcs li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 48px; list-style: none; }
@@ -251,7 +253,47 @@
   const SOUVENIR = "cloudex-compte";
   const retenir = () => { try { localStorage.setItem(SOUVENIR, JSON.stringify({ pseudo: compte.pseudo, serveurs: compte.serveurs, pcs: pcs.map((p) => ({ ...p, etat: null })) })); } catch (e) {} };
   // Seulement après un compte : l'adresse et la liste d'un simple joueur reconnu restent.
-  const oublier = () => { try { if (localStorage.getItem(SOUVENIR)) for (const k of [SOUVENIR, "cloudex-mes-serveurs", "cloudex-adresses"]) localStorage.removeItem(k); } catch (e) {} };
+  const oublier = () => { try { if (localStorage.getItem(SOUVENIR)) for (const k of [SOUVENIR, "cloudex-mes-serveurs", "cloudex-adresses", AILLEURS]) localStorage.removeItem(k); } catch (e) {} };
+  // Les serveurs des autres groupes de ce PC (Groupes.cs) : dans un autre cloud, que cette page ne lit pas. Dits par la fenêtre
+  // Cloudex elle-même, qui se relance sur l'autre au clic ; d'un téléphone, la page perdrait le PC.
+  const AILLEURS = "cloudex-ailleurs";
+  let ailleurs = [];
+  if (hote) {
+    try { ailleurs = JSON.parse(localStorage.getItem(AILLEURS)) || []; } catch (e) {}
+    hote.addEventListener("message", (ev) => {
+      const m = ev.data || {};
+      if (m.cloudex === "refus") dire(m.texte, true);
+      if (m.cloudex !== "ailleurs" || !Array.isArray(m.liste)) return;
+      ailleurs = m.liste; try { localStorage.setItem(AILLEURS, JSON.stringify(ailleurs)); } catch (e) {}
+      poserAilleurs();
+    });
+  }
+  const imageJeu = (jeu) => el("img", { alt: "", width: "36", height: "36", src: window.Cloudex.logoJeu(jeu) });
+  const cloudDe = (s) => (s.aMoi ? "Ton Cloudflare" : "Cloudflare d’un pote");
+  const ligneAilleurs = (s) => el("button", { type: "button", class: "ms-ligne", title: s.nom, "data-groupe": s.groupe, "data-serveur": s.id }, imageJeu(s.jeu), el("div", {}, el("b", {}, el("span", { texte: s.nom })), el("small", { texte: cloudDe(s) })));
+  const carteAilleurs = (s) => el("li", {}, el("button", { type: "button", class: "carte", "data-groupe": s.groupe, "data-serveur": s.id }, el("div", { class: "tete" }, imageJeu(s.jeu), el("div", {}, el("span", { class: "nom", texte: s.nom }), el("p", { class: "etat", texte: cloudDe(s) })))));
+  // À la suite de « Mes serveurs », que la page refait quand elle veut : remis aussitôt, avant l'affichage.
+  function poserAilleurs() {
+    const l = html.classList.contains("pl-visiteur") ? [] : ailleurs, j = JSON.stringify(l), menu = document.querySelector(".pl-bas .ms-lignes, #mesServeursListe .ms-lignes"), cartes = document.getElementById("serveurs");
+    if (menu && (menu.dataset.ailleurs !== j || menu.querySelectorAll("[data-groupe]").length !== l.length)) {
+      menu.dataset.ailleurs = j;
+      menu.querySelectorAll("[data-groupe]").forEach((x) => x.remove());
+      menu.append(...l.map(ligneAilleurs));
+    }
+    if (menu && !menu.dataset.suivi) { menu.dataset.suivi = "1"; new MutationObserver(poserAilleurs).observe(menu, { childList: true }); }
+    if (!cartes || (!l.length && !document.getElementById("plAilleurs"))) return;
+    let ul = document.getElementById("plAilleurs");
+    if (!ul) cartes.after(ul = el("ul", { class: "cartes", id: "plAilleurs", style: "margin-top:12px" }));
+    if (ul.dataset.ailleurs !== j) { ul.dataset.ailleurs = j; ul.replaceChildren(...l.map(carteAilleurs)); }
+  }
+  document.addEventListener("cloudex-pcs", poserAilleurs);
+  // Délégué : la liste « Voir les N » montre des copies de ces lignes.
+  document.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-groupe]");
+    if (!b) return;
+    dire("Cloudex s’ouvre sur ce serveur…");
+    hote.postMessage({ fenetre: "ouvrirAilleurs", groupe: b.dataset.groupe, serveur: b.dataset.serveur });
+  });
   let ouvert = false;
   function ouvrir() {
     ouvert = true;
@@ -508,6 +550,7 @@
       history.replaceState(null, "", "/entrer");   // le ticket ne reste pas dans l'historique
       const j = ticket ? await poster("/api/compte/entrer", { ticket }).catch(() => ({})) : {};
       // Seulement dans la fenêtre Cloudex, avec son ticket : un lien reçu ne lance jamais un serveur.
+      if (j.ok && hote && suite === "creer") localStorage.setItem("cloudex-creer", String(Date.now()));   // gestion.html, reprendreCreation
       if (j.ok && hote && vers && suite === "heberger") localStorage.setItem("cloudex-heberger", JSON.stringify([vers, Date.now()]));   // poste.html, reprendre
       if (j.ok || (await (await fetch("/api/compte")).json().catch(() => ({}))).relie) return partir(vers);
       seConnecter().addEventListener("cancel", (ev) => ev.preventDefault());

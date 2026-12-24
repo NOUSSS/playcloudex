@@ -88,7 +88,7 @@ static class EssaiEnvoiDifference
         synchroType.GetField("Journal").SetValue(synchro, (Action<string>)(t => { lock (journal) journal.Add(t); }));
         var nuage = T("Nuage");
         var appeler = nuage.GetMethod("Appeler");
-        var reponse = (object)appeler.Invoke(null, new object[] { "POST", "/prendre", new Dictionary<string, object> { { "machine", "pc-essai" }, { "pseudo", "Essai" } }, null, null, 20000, null });
+        var reponse = (object)appeler.Invoke(null, new object[] { "POST", "/prendre", new Dictionary<string, object> { { "machine", "pc-essai" }, { "pseudo", "Essai" } }, null, null, 20000, null, null });
         var donnees = (Dictionary<string, object>)reponse.GetType().GetField("Donnees").GetValue(reponse);
         string jeton = (string)donnees["jeton"];
         Cas("verrou pris sur le Worker local", jeton != null);
@@ -271,7 +271,7 @@ static class EssaiEnvoiDifference
         {
             var d = new Dictionary<string, object>();
             for (int i = 0; i < corps.Length; i += 2) d[(string)corps[i]] = corps[i + 1];
-            var rep = appeler.Invoke(null, new object[] { methode, route, methode == "GET" ? null : d, null, null, 20000, null });
+            var rep = appeler.Invoke(null, new object[] { methode, route, methode == "GET" ? null : d, null, null, 20000, null, null });
             return (Dictionary<string, object>)rep.GetType().GetField("Donnees").GetValue(rep) ?? new Dictionary<string, object>();
         };
         Func<string, string> prendre = pc =>

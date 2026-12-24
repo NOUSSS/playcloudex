@@ -58,7 +58,7 @@ static class EssaiReparer
 
     static Dictionary<string, object> Cloud(string methode, string chemin, Dictionary<string, object> corps)
     {
-        return (Dictionary<string, object>)Lire(Statique("Nuage", "Appeler", methode, chemin, corps, null, null, 20000, null), "Donnees");
+        return (Dictionary<string, object>)Lire(Statique("Nuage", "Appeler", methode, chemin, corps, null, null, 20000, null, null), "Donnees");
     }
 
     static IDictionary Fichiers(IEnumerable<string> chemins)

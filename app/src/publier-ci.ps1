@@ -93,5 +93,10 @@ if ($Essai) {
     Write-Host "Essai : l'appli se compile, rien n'est publié."
     exit 0
 }
-& (Join-Path $ici 'compiler.ps1') -Publier
+# Un numéro dans l'exe : le cloud qu'un pote a créé pour ses serveurs suit alors l'appli (Installation.cs, CloudEnRetard).
+# Date de ce commit : publier deux fois le même donne le même exe.
+$secondes = git -C $racine show -s --format=%ct HEAD
+if ([string]$secondes -notmatch '^[0-9]+$') { throw "date du commit illisible : rien n'est publié" }
+$version = [DateTimeOffset]::FromUnixTimeSeconds([long]$secondes).UtcDateTime.ToString('yyyyMMddHHmm')
+& (Join-Path $ici 'compiler.ps1') -Publier -Version $version
 exit $LASTEXITCODE

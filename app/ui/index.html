@@ -663,6 +663,8 @@
   /* ---------- le bouton + : rejoindre, importer un monde de ce PC, créer ---------- */
   #ajout .dialog { width: min(560px, 100%); display: flex; flex-direction: column; gap: 20px; }
   #ajout h3 { margin: 0; }
+  #ajoutLeTien .bouton { gap: 8px; margin-top: 10px; }
+  #ajoutLeTien svg { width: 20px; height: 20px; }
   #ajout h4 { margin: 0 0 8px; font-size: 14px; line-height: 20px; font-weight: 600; }
   #formAjout { display: flex; gap: 8px; }
   #formAjout .champ { flex: 1; min-width: 0; }
@@ -1208,6 +1210,11 @@
       </form>
       <p class="aide" id="aideAjout"></p>
     </div>
+    <div id="ajoutLeTien">
+      <h4>Créer le tien</h4>
+      <p class="aide">Il sera sur ton compte Cloudflare. Tes serveurs d’ici restent dans Cloudex.</p>
+      <button type="button" class="bouton" id="btnLeTien"><svg aria-hidden="true"><use href="#l-cloudflare"/></svg>Créer mon serveur</button>
+    </div>
     <div id="ajoutMondes">
       <h4>Importer un monde de ce PC</h4>
       <ul class="mondes-pc" id="listeMondes"></ul>
@@ -1626,8 +1633,13 @@
 
   // ---------- serveurs ----------
   // Installation guidée : le code (ou la phrase) porte à la fin le cloud où aller, ABCD-EFGH-JKMN@cloudex-7f3k2p.
-  // Un lien d'invitation du site (…/<serveur>#invite/<code>) porte ce même code.
-  const codeInvite = (t) => { const m = /(?:cloudex-web\.([a-z0-9-]+)\.workers\.dev\/.*)?#invite\/([0-9A-Za-z-]+)(@[a-z0-9-]+)?/.exec(t); return m ? m[2] + (m[3] || (m[1] ? "@" + m[1] : "")) : String(t || "").trim(); };
+  // Un lien d'invitation (<site>/<serveur>#invite/<code>) porte ce même code ; sans « @ », le site du lien dit où aller.
+  const codeInvite = (t) => {
+    const m = /(?:(?:https?:\/\/)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)\/[^#\s]*)?#invite\/([0-9A-Za-z-]+)(@[a-z0-9-]+(?:\.[a-z0-9-]+)*)?/i.exec(t);
+    if (!m) return String(t || "").trim();
+    const h = (m[1] || "").toLowerCase(), g = /^cloudex-web\.([a-z0-9-]+)\.workers\.dev$/.exec(h);
+    return m[2] + (m[3] || (g ? "@" + g[1] : /\.[a-z][a-z0-9-]*$/.test(h) ? "@" + h : ""));
+  };
   const sansInstallation = (t) => String(t || "").replace(/\s*@.*$/, "");
   const normaliserCode = (t) => String(t || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 
@@ -1643,6 +1655,7 @@
     const ecran = $("accueil").dataset.ecran, aMoi = n.pret && n.guidee && e.admin;
     if (e.invitation) { montrerEcran("invitation"); return; }
     if (ecran === "invitation" || (n.pret && ["connexion", "navigateur", "installation"].includes(ecran) && !(installation && installation.fini))) montrerEcran("choix");
+    if ($("accueil").dataset.ecran === "choix") $("btnRetourAccueil").hidden = !revientAilleurs();
     $("btnCreerMes").hidden = !(aMoi || (!n.pret && n.installable));
     $("sansPhrase").hidden = !!n.pret || !n.installable;
     $("btnCreerMes").querySelector("small").textContent = aMoi ? "Ton Cloudex est prêt" : "Avec ton compte Cloudflare";
@@ -1656,10 +1669,13 @@
   const TITRES_ACCUEIL = { invitation: "Cloudex", choix: "Cloudex", rejoindre: "Rejoindre des potes", retrouver: "Retrouver mes serveurs", prete: "C’est prêt" };
   let installation = null;       // dernier message « installation »
   let installationVoulue = false;   // faux après « Retour » : les messages encore en route ne comptent plus
+  // Venu créer le sien depuis les serveurs d'un pote (Groupes.cs) : « Retour » y ramène.
+  const revientAilleurs = () => (etat.ailleurs || []).length > 0;
   function montrerEcran(nom) {
     $("accueil").dataset.ecran = nom;
     $("titreAccueil").textContent = TITRES_ACCUEIL[nom] || "Créer mes serveurs";
     for (const x of $("accueil").querySelectorAll("[data-sur]")) x.hidden = !x.dataset.sur.split(" ").includes(nom);
+    if (nom === "choix") $("btnRetourAccueil").hidden = !revientAilleurs();
     if (nom !== "rejoindre" && nom !== "retrouver") return;
     const champ = $("champCode"), phrase = nom === "retrouver";
     champ.placeholder = phrase ? "loup lune sable vent" : "Lien ou code";
@@ -1743,6 +1759,7 @@
     if (enCours) { installationVoulue = false; installation = null; envoyer({ action: "installerAnnuler" }); }
     erreurCode = null;
     aideAccueil("", false);
+    if (revientAilleurs() && (ecran === "choix" || ecran === "connexion")) { charger($("btnRetourAccueil"), true); envoyer({ action: "revenirAuGroupe" }); return; }
     montrerEcran(enCours ? "connexion" : "choix");
   });
   $("btnPret").addEventListener("click", () => ouvrirCreation());
@@ -1792,7 +1809,8 @@
       const inconnue = s.id !== actuel && (!s.resume || !!s.resume.erreur);   // on ne sait pas qui l'a
       return { id: s.id, nom: s.nom, jeu: jeuConnu(s.jeu), texte, teinte, prise, inconnue, couleur: couleurCle(s.id, e.serveurs),
         actif: s.id === actuel, bloque: s.id !== actuel && !e.peutChanger };
-    });
+    }).concat((e.ailleurs || []).map((s) => ({ id: s.id, groupe: s.groupe, nom: s.nom, jeu: jeuConnu(s.jeu), texte: s.aMoi ? "Ton Cloudflare" : "Cloudflare d’un pote", teinte: "", inconnue: true,
+      couleur: couleurCle(s.id, e.ailleurs), actif: false, bloque: !e.peutChanger })));
     // Reconstruite seulement si elle change : un clic ne tombe pas sur un bouton remplacé.
     const cle = JSON.stringify(lignes);
     if (cle === serveursAffiches) return;
@@ -1829,6 +1847,8 @@
         for (const x of zone.children) x.removeAttribute("aria-current");
         b.setAttribute("aria-current", "true");
         b.disabled = true;
+        // D'un autre groupe : Cloudex se relance dessus, ou dit pourquoi pas (modalLienServeur).
+        if (l.groupe != null) { envoyer({ action: "ouvrirAilleurs", groupe: l.groupe, id: l.id }); return; }
         const s = (etat.serveurs || []).find((x) => x.id === l.id);
         if (s) allerVers(s);
         envoyer({ action: "choisir", id: l.id });
@@ -2440,6 +2460,10 @@
   // Demandé sur le site, qui ne sait pas le faire (Fenetre.cs, MontrerLocale) : relier un domaine se fait dans la création.
   function ouvrirEcran(nom) {
     if (nom === "domaine") { ouvrirCreation(); return; }
+    if (nom === "connexion" || nom === "creation") {   // créer le sien, venu des serveurs d'un pote (Groupes.cs)
+      if (nom === "creation" && (etat.nuage || {}).pret) ouvrirCreation(); else montrerEcran("connexion");
+      return;
+    }
     if (!$("creation").hidden) fermerCreation();
     ouvrirCompte(true);
     choisirOngletCompte("compte");
@@ -3120,7 +3144,8 @@
 
   // Un lien cloudex:// propose un serveur avec son code : rien ne s'ajoute sans un oui.
   function modalLienServeur(m) {
-    if (m.refus) { ouvrirModal({ titre: "Impossible d’ouvrir ce serveur", texte: m.refus, boutons: [{ texte: "D’accord", action: () => {} }] }); return; }
+    if (m.refus) { serveursAffiches = null; if (etat.serveur) afficherServeurs(etat); charger($("btnRetourAccueil"), false);
+      ouvrirModal({ titre: m.titre || "Impossible d’ouvrir ce serveur", texte: m.refus, boutons: [{ texte: "D’accord", action: () => {} }] }); return; }
     ouvrirModal({ titre: "Ajouter « " + m.nom + " » ?",
       texte: "Un lien te propose ce serveur. Ajoute-le seulement s’il vient de quelqu’un que tu connais.",
       boutons: [
@@ -3261,6 +3286,7 @@
     aideAjout("", false);
     aideMondes("");
     $("ajoutMondes").hidden = $("btnNeuf").hidden = !etat.admin;
+    $("ajoutLeTien").hidden = !etat.chezMoi;
     if (etat.admin) { afficherMondes(); envoyer({ action: "infosCreation" }); }
     couche("ajout", true);
     $("champAjout").focus();
@@ -3867,7 +3893,7 @@
     $(id).addEventListener("change", () => { majDependances(); verifierCrea(); });
   for (const id of ["creaJoueursMax", "creaOps", "creaAutorises", "creaVue", "creaSimulation", "creaSpawn"])
     $(id).addEventListener("input", verifierCrea);
-  const invitationCrea = () => (crea.site && crea.code ? crea.site + "#invite/" + (/\.workers\.dev\//.test(crea.site) ? sansInstallation(crea.code) : crea.code) : crea.code);
+  const invitationCrea = () => (crea.site && crea.code ? crea.site + "#invite/" + (/\.workers\.dev\//.test(crea.site) || /@.*\./.test(crea.code) ? sansInstallation(crea.code) : crea.code) : crea.code);
   $("creaCode").addEventListener("click", () => {
     if (!crea || !crea.code) return;
     envoyer({ action: "copier", texte: invitationCrea() });
@@ -4620,6 +4646,7 @@
   function fermerAjout() { if (attenteCode === "ajout") attenteCode = null; charger($("btnAjout"), false); couche("ajout", false); }
   $("btnFermerAjout").addEventListener("click", fermerAjout);
   $("btnNeuf").addEventListener("click", () => { ouvrirCreation(); couche("ajout", false); });
+  $("btnLeTien").addEventListener("click", () => { fermerAjout(); envoyer({ action: "creerChezMoi" }); });
   $("btnAutreMonde").addEventListener("click", () => envoyer({ action: "choisirMonde" }));
   $("formAjout").addEventListener("submit", (ev) => {
     ev.preventDefault();

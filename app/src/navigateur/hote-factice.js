@@ -36,6 +36,9 @@
   // ?vide&invitation : téléchargé depuis une invitation, le serveur arrive tout seul (« refus » : code qui ne marche plus).
   let invitation = params.has("invitation");
   let vide = params.has("vide") || neuf;
+  // ?potes : n'a que rejoint, « Créer mon serveur » relance sur ?installer&ailleurs, « Retour » revient ici. ?ailleurs : ce PC a
+  // aussi les serveurs d'un pote, dans un autre cloud (Groupes.cs).
+  const potes = params.has("potes"), ailleurs = params.has("ailleurs") ? [{ groupe: "cloudex-7f3k2p", id: "bande", nom: "La bande", jeu: "minecraft", aMoi: false }, { groupe: "cloudex-7f3k2p", id: "pals", nom: "Les pals", jeu: "palworld", aMoi: false }] : [];
   // ?domaines=pret,desec,reconnecter,refus : création d'un serveur sur une installation guidée, avec un domaine déjà
   // relié, une adresse deSEC, la connexion à Cloudflare expirée, ou une première image deSEC mal recopiée.
   const casDomaines = (params.get("domaines") || "").split(",");
@@ -186,8 +189,8 @@
       serveur: actuel && { id: actuel.id, nom: actuel.nom, adresses: actuel.adresses, joignable: actuel.joignable, jeu: actuel.jeu, code: "EXEMPLE-CODE" },
       palworld: pal() ? { motDePasse: "ABCD-EFGH-JKMN", adresse: actuel.adresses.palworld, installe: true } : null,
       serveurs: (vide ? [] : serveurs).map((s) => ({ id: s.id, nom: s.nom, jeu: s.jeu, resume: resume(s) })),
-      peutChanger: etatLocal === "arrete", codeRefuse: false, migration: false, invitation, admin: !params.has("joueur"),
-      reparation: manques || reparation ? { manques: manques ? 4 : 0, enCours: reparation } : null, cloudPerdu, cloudPerduAdmin: !params.has("joueur"), creation: false,
+      peutChanger: etatLocal === "arrete", codeRefuse: false, migration: false, invitation, admin: !potes,
+      reparation: manques || reparation ? { manques: manques ? 4 : 0, enCours: reparation } : null, cloudPerdu, cloudPerduAdmin: !potes && !params.has("joueur"), creation: false, chezMoi: potes, ailleurs,
     });
   }
 
@@ -215,7 +218,11 @@
     valeurs: { description: "Le serveur des potes", verifComptes: false, joueursMax: 20, distanceVue: 10, distanceSimulation: 10, difficulte: "normal", mode: "survival", hardcore: false, sommeil: 100,
       pvp: true, garderInventaire: false, monstres: true, phantoms: true, nether: true, blocsCommande: false } };
 
+  const relancer = (recherche) => plusTard(600, () => { location.search = recherche; });
   const actions = {
+    creerChezMoi() { relancer("?installer&ailleurs"); },
+    revenirAuGroupe() { relancer("?potes&s=principal"); },
+    ouvrirAilleurs({ id }) { if (params.has("refus")) poster({ type: "lienServeur", titre: "Pas tout de suite", refus: "Ce PC s'occupe d'un serveur (Survie Lagon). Réessaie quand il aura fini." }); else journal("[Appli] Autre groupe : " + id); },
     directParefeu() { if (box) { box.reglage = true; envoyerEtat(); reglerBox(); } },
     diagnostic() { souci = false; envoyerEtat(); },
     donnerAdresse() { plusTard(900, () => { actuel.joignable = true; poster({ type: "adresse", fini: true }); envoyerEtat(); }); },
@@ -246,6 +253,7 @@
         envoyerEtat();
       });
       envoyerEtat();
+      if (neuf && ailleurs.length) poster({ type: "ecran", nom: "connexion" });
       // ?lien : comme si un lien cloudex:// venait de proposer un serveur (question « Ajouter … ? »).
       if (params.has("lien")) poster({ type: "lienServeur", nom: params.get("lien") || "Le serveur de Tom" });
       // Palworld : le meilleur pal de chaque joueur (comme ChargerPalsJoueurs d'après la page du serveur).

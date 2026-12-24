@@ -7,6 +7,7 @@
 //   LIMITE_IMAGES   : à part : une page Palworld demande des centaines d'images d'un coup, qui faisaient refuser les
 //                     données.
 //   SITE, DOMAINE   : réglages de l'installation, mis dans les pages à la place de {{SITE}} et {{DOMAINE}}.
+//   CLOUD           : adresse du Worker des serveurs, donnée par /api/cloud à qui a un bon code.
 //                     {{CHEZ}} : « @<installation> » dans les liens qui ouvrent l'appli.
 //                     EXEMPLE (facultatif) : le serveur du bouton « Voir une vraie page » de la landing.
 // Déploiement : site\deployer.ps1.
@@ -464,6 +465,17 @@ async function accueilListe(req, env, url) {
   return new Response(req.method === "HEAD" ? null : html, { headers: { ...ENTETES_PAGE, "Cache-Control": chez ? "no-cache" : "private, no-store", "Content-Security-Policy": CSP_LISTE, "X-Robots-Tag": "noindex" } });
 }
 
+// Où est le cloud de ces serveurs : un Cloudex qui en suit un autre l'apprend du site, avec le code d'un serveur
+// d'ici (Connexion.DemanderAdresse).
+async function cloud(req, env) {
+  const chez = installation(env), adresse = env.CLOUD || (chez && "https://cloudex." + chez + ".workers.dev"), code = req.headers.get("X-Code") || "";
+  if (!adresse || !env.JEU) return json({ erreur: "absent" }, 404);
+  if (env.LIMITE && !(await env.LIMITE.limit({ key: "cloud " + ipVisiteur(req) })).success) return json({ erreur: "trop" }, 429);
+  const r = code && code.length <= 60 ? await env.JEU.fetch(new Request("https://cloudex-serveurs/serveur", { headers: { "X-Code": code } })).catch(() => null) : { status: 401 };
+  if (!r) return json({ erreur: "serveurs" }, 502);
+  return r.ok ? json({ url: adresse }, 200) : r.status === 401 ? json({ erreur: "code" }, 403) : json({ erreur: "serveurs" }, 502);
+}
+
 async function api(req, env, url) {
   if (url.pathname === "/api/fenetre") return json({ fenetre: FENETRE === true || (FENETRE === "admin" && !!installation(env)), admin: FENETRE === "admin" }, 200);
   if (/^\/api\/(compte(\/entrer|\/sortir)?|canal|adresses)$/.test(url.pathname)) {
@@ -473,6 +485,7 @@ async function api(req, env, url) {
   if (url.pathname === "/api/reperes" && req.method === "POST") return reperes(req, env, url);
   if (url.pathname === "/api/reperes/droit" && req.method === "GET") return droitReperes(req, env, url);
   if (req.method !== "GET") return json({ erreur: "methode" }, 405);
+  if (url.pathname === "/api/cloud") return cloud(req, env);
   if (url.pathname.startsWith("/api/pack/")) return pack(req, env, url);
   if (url.pathname === "/api/icone") return icone(req, env, url);
   if (url.pathname === "/api/pal") return iconePal(req, env, url);
