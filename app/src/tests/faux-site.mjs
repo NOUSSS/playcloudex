@@ -63,7 +63,7 @@ export function fauxSite(depot) {
   };
   const json = (res, o, statut = 200) => { res.writeHead(statut, { "content-type": "application/json" }); res.end(JSON.stringify(o)); };
   // Les morceaux que worker.js ajoute aux pages (compte, menu, console).
-  const lire = (f) => fs.readFileSync(depot + "/site/" + f, "utf8").replace("<!-- {{PILOTE}} -->", () => ["pilote", "gestion", "mods", "poste", "consoles"].map((x) => fs.readFileSync(depot + "/site/" + x + ".html", "utf8")).join("\n"));
+  const lire = (f) => fs.readFileSync(depot + "/site/" + f, "utf8").replace("<!-- {{PILOTE}} -->", () => ["pilote", "joueurs", "gestion", "mods", "poste", "consoles"].map((x) => fs.readFileSync(depot + "/site/" + x + ".html", "utf8")).join("\n"));
   const page = (id) => lire("serveur.html").replace('<meta name="cloudex-serveur" content="">', '<meta name="cloudex-serveur" content="' + id + '">');
 
   const serveur = http.createServer(async (req, res) => {
