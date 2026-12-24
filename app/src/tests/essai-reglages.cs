@@ -49,6 +49,74 @@ static class EssaiReglages
         return (string)jeu.GetMethod("Desechapper", Tout).Invoke(null, new object[] { brute });
     }
 
+    // Le pseudo suit le launcher, pas l'inverse.
+    static void Lanceur(Assembly exe)
+    {
+        var type = exe.GetType("Cloudex.Moi");
+        object moi = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(type);
+        Action<string> taper = p => type.GetField("Pseudo").SetValue(moi, p);
+        Func<string, bool, string, bool> lu = (nom, change, reste) => (bool)type.GetMethod("SuivreLanceur").Invoke(moi, new object[] { nom }) == change && (string)type.GetField("Pseudo").GetValue(moi) == reste;
+        taper("AlaMain");
+        Cas("pseudo : première lecture du launcher seulement notée", lu("Kenzo92", false, "AlaMain") && lu("Kenzo92", false, "AlaMain") && lu(null, false, "AlaMain"));
+        Cas("pseudo : le launcher en change, Cloudex suit, majuscules comprises", lu("Kenzo93", true, "Kenzo93") && lu("kenzo93", true, "kenzo93"));
+        taper("AlaMain");
+        Cas("pseudo : retapé à la main, il tient", lu("kenzo93", false, "AlaMain"));
+    }
+
+    // Un joueur passe sous un nouveau pseudo (MemeJoueur.cs).
+    static void Transfert(Assembly exe)
+    {
+        const string A = "0a1b2c3d-1111-3222-8333-444455556666", B = "f0e0d0c0-7777-3888-9999-aaaabbbbcccc", C = "12345678-1234-3234-8234-123456789012";
+        var latin = Encoding.GetEncoding("ISO-8859-1");
+        Func<string, string> brut = u => { string h = u.Replace("-", ""); return new string(Enumerable.Range(0, 16).Select(i => (char)Convert.ToByte(h.Substring(i * 2, 2), 16)).ToArray()); };
+        Func<string, byte[]> gz = x => { using (var m = new MemoryStream()) { using (var g = new GZipStream(m, CompressionMode.Compress)) g.Write(latin.GetBytes(x), 0, x.Length); return m.ToArray(); } };
+        Func<byte[], string> degz = o => { using (var g = new GZipStream(new MemoryStream(o), CompressionMode.Decompress)) using (var m = new MemoryStream()) { g.CopyTo(m); return latin.GetString(m.ToArray()); } };
+        Func<string, string, string> perso = (u, nom) => "\n\0\0" + "\x0b\0\u0004UUID\0\0\0\u0004" + brut(u) + "\u0004\0\bUUIDMost" + brut(u).Substring(0, 8) + "\u0004\0\tUUIDLeast" + brut(u).Substring(8)
+            + "\b\0\rlastKnownName\0" + (char)nom.Length + nom + "\u0001\0\u0001x\u00ff\0";
+        Func<string, byte[]> texte = x => Encoding.UTF8.GetBytes(x);
+        const string combats = "{\"id\":\"1\",\"joueurs\":[{\"uuid\":\"" + A + "\"},{\"uuid\":\"" + C + "\"}]}\nligne abîmée " + A + "\n\n{\"id\":\"2\"";
+        var monde = new Dictionary<string, byte[]>
+        {
+            { "usercache.json", texte("[{\"name\":\"Ancien\",\"uuid\":\"" + A + "\"},{\"name\":\"NouveauNom\",\"uuid\":\"" + B + "\"},{\"name\":\"Autre\",\"uuid\":\"" + C + "\"}]") },
+            { "banned-players.json", texte("[]") },
+            { "ops.json", texte("[{\"uuid\":\"" + A + "\",\"name\":\"Ancien\",\"level\":4},{\"uuid\":\"" + C + "\",\"name\":\"Autre\",\"level\":2},{\"uuid\":\"" + B + "\",\"name\":\"NouveauNom\",\"level\":1}]") },
+            { "world/players/data/" + A + ".dat", gz(perso(A, "Ancien")) }, { "world/players/data/" + B + ".dat", gz(perso(B, "NouveauNom")) }, { "world/players/data/" + B + ".dat_old", gz(perso(B, "NouveauNom")) },
+            { "world/playerdata/" + A + ".dat", gz(perso(A, "Ancien")) }, { "world/stats/" + A + ".json", texte("{\"s\":1}") }, { "world/players/advancements/" + B + ".json", texte("{}") },
+            { "world/data/" + A + ".dat", new byte[] { 1 } }, { "world/players/data/" + C + ".dat", gz(perso(C, "Autre")) },
+            { "plugins/PVP/joueurs/" + A + ".json", texte("{\"nom\":\"Ancien\",\"global\":1234,\"kits\":{\"uhc\":[0,-1]}}") }, { "plugins/PVP/combats/2026-12.jsonl", texte(combats) }
+        };
+        var type = exe.GetType("Cloudex.TransfertJoueur");
+        Func<string, string, object> calculer = (de, vers) => type.GetMethod("Calculer").Invoke(null, new object[] { monde.Keys.ToList(), (Func<string, byte[]>)(n => monde.ContainsKey(n) ? monde[n] : null), de, vers });
+        Func<string, string, string> refus = (de, vers) =>
+        {
+            try { calculer(de, vers); return null; }
+            catch (TargetInvocationException ex) { return ex.InnerException.GetType().Name == "OrdreRefuse" ? (string)ex.InnerException.GetType().GetField("Cle").GetValue(ex.InnerException) : ex.InnerException.Message; }
+        };
+        object t = calculer(A, B);
+        var e = (Dictionary<string, byte[]>)type.GetField("Ecrits").GetValue(t);
+        Cas("transfert : le personnage prend l'uuid et le nom du nouveau, dans les deux rangements", new[] { "world/players/data/", "world/playerdata/" }.All(d => degz(e[d + B + ".dat"]) == perso(B, "NouveauNom") && e[d + A + ".dat"] == null));
+        Cas("transfert : ce que le nouveau avait en plus s'en va, le reste du monde ne bouge pas", e["world/players/data/" + B + ".dat_old"] == null && e["world/players/advancements/" + B + ".json"] == null
+            && latin.GetString(e["world/stats/" + B + ".json"]) == "{\"s\":1}" && !e.Keys.Any(k => k.Contains(C)) && !e.ContainsKey("world/data/" + A + ".dat") && !e.ContainsKey("whitelist.json"));
+        Cas("transfert : opérateur au plus haut niveau, une seule fois", latin.GetString(e["ops.json"]) == "[{\"uuid\":\"" + B + "\",\"name\":\"NouveauNom\",\"level\":4},{\"uuid\":\"" + C + "\",\"name\":\"Autre\",\"level\":2}]");
+        Cas("transfert : fiche PvP renommée, journal des combats sans une ligne perdue", latin.GetString(e["plugins/PVP/joueurs/" + B + ".json"]) == "{\"nom\":\"NouveauNom\",\"global\":1234,\"kits\":{\"uhc\":[0,-1]}}"
+            && Encoding.UTF8.GetString(e["plugins/PVP/combats/2026-12.jsonl"]) == combats.Replace(A, B));
+        string dossier = Path.Combine(Path.GetTempPath(), "essai-transfert-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using (var zip = ZipFile.OpenRead((string)type.GetMethod("Sauvegarder").Invoke(t, new object[] { dossier, 7L })))
+                Cas("transfert : tout ce qui change est d'abord dans le zip, tel quel", e.Keys.Where(monde.ContainsKey).All(k =>
+                {
+                    using (var m = new MemoryStream()) using (var f = zip.GetEntry(k).Open()) { f.CopyTo(m); return m.ToArray().SequenceEqual(monde[k]); }
+                }));
+        }
+        finally { if (Directory.Exists(dossier)) Directory.Delete(dossier, true); }
+        monde["banned-players.json"] = texte("[{\"uuid\":\"" + C + "\",\"name\":\"Autre\",\"expires\":\"forever\"},{\"uuid\":\"" + A + "\",\"name\":\"Ancien\",\"expires\":\"2020-01-01 00:00:00 +0000\"}]");
+        Cas("transfert : un banni ne passe dans aucun sens, un bannissement fini ne compte plus", refus(A, C) == "banni" && refus(C, A) == "banni" && refus(A, B) == null);
+        Cas("transfert : même joueur, inconnu ou sans personnage refusés", refus(A, A) == "meme" && refus(A, C.Replace('1', '9')) == "inconnu" && refus("../x", B) == "arguments");
+        monde["world/players/data/" + A + ".dat"] = new byte[] { 1, 2, 3 };
+        Cas("transfert : personnage illisible, rien n'est rendu", (refus(A, B) ?? "").Contains("illisible"));
+    }
+
     // Mise à jour d'un serveur PvP (Pvp.cs) : le plugin le plus récent gagne, ce que le groupe a choisi reste.
     static void Pvp(Assembly exe)
     {
@@ -155,6 +223,8 @@ static class EssaiReglages
         }
         finally { Directory.Delete(dossier, true); }
 
+        Lanceur(exe);
+        Transfert(exe);
         Pvp(exe);
 
         Console.WriteLine();

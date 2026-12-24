@@ -3170,6 +3170,12 @@ namespace Cloudex
             prochainSignalAcces = DateTime.Now.AddMinutes(5);
             try
             {
+                string lu = await Task.Run(() => PseudoMinecraft.Trouver()), avant = moi.Pseudo;
+                if (moi.SuivreLanceur(lu))
+                {
+                    Journal("[Appli] Ton launcher est passé au pseudo " + lu + " : Cloudex le suit" + (avant == null ? "." : " (avant : " + avant + "). Pour Minecraft c'est un nouveau joueur, sans ton ancien personnage : l'admin peut le lui transférer."));
+                    EnvoyerEtat();
+                }
                 foreach (var s in MesServeurs.Liste.ToList())
                 {
                     try
@@ -3195,7 +3201,7 @@ namespace Cloudex
             if (string.Equals(nom, moi.Pseudo, StringComparison.OrdinalIgnoreCase)) return;
             Dictionary<string, object> acces;
             try { acces = Json.Dico((await Task.Run(() => Nuage.Appeler("GET", "/etat", null, null, null, 15000, s.Code))).Donnees, "acces"); }
-            catch { return; }   // cloud injoignable : on laisse jouer
+            catch { acces = Json.Dico(distant, "acces"); }   // cloud injoignable : la dernière liste reçue
             if (s != actuel || acces == null || !Json.Vrai(acces, "actif")) return;
             Func<string, bool> dans = cle => Json.Dicos(acces, cle).Any(j => string.Equals(Json.Texte(j, "pseudo"), nom, StringComparison.OrdinalIgnoreCase));
             if (dans("joueurs")) return;
@@ -3211,7 +3217,7 @@ namespace Cloudex
                 if (!refuse) return;   // réponse inattendue : on laisse jouer
             }
             if (jeton != null && serveur != null && !serveur.HasExited && entreeServeur != null)
-                try { entreeServeur.WriteLine("kick " + nom + " Tu ne peux pas rejoindre ce serveur."); } catch { }
+                try { entreeServeur.WriteLine("kick " + nom + " Tu es banni de " + s.Nom + ". Pour revenir, demande à l'hôte de te débannir."); } catch { }
             Journal("[Appli] " + nom + " est refusé sur " + s.Nom + " : expulsé.");
         }
 

@@ -43,11 +43,14 @@ const CONNUS_MAX = 200;            // pseudos vus en jeu gardés par serveur
 // Qui peut entrer (voir en tête).
 const ACCES_APPLI = 7 * 24 * 3600 * 1000;    // une appli vue sur une connexion lui ouvre la porte 7 jours
 const ACCES_DEMANDE = 24 * 3600 * 1000;      // une demande reste 24 h dans les applis
-const ACCES_REFUS_IP = 7 * 24 * 3600 * 1000; // une connexion refusée ne refait pas de demande pendant 7 jours
+const ACCES_REFUS_IP = 30 * 24 * 3600 * 1000; // la connexion d'un banni reste fermée 30 jours après son dernier essai
+const AVIS_LU = 10 * 60 * 1000;              // avertissement lu : le temps de se reconnecter quand même
 const ACCES_IPS = 8;                         // connexions gardées par joueur
 const ACCES_JOUEURS_MAX = 300;
 const ACCES_NOUVEAUX_PAR_IP = 3;             // nouveaux pseudos qui entrent seuls depuis une même IP, par jour
 // Java : lettres, chiffres, « _ » ; Bedrock (Floodgate) : le même, précédé d'un point.
+const ACCES_ESSAIS = 10;                     // derniers refus montrés dans la page Joueurs
+const ACCES_MEME = 30 * 24 * 3600 * 1000;    // un pseudo neuf sur la connexion d'un joueur vu depuis moins que ça : peut-être lui
 const PSEUDO_ACCES = /^\.?[A-Za-z0-9_]{1,16}$/;
 // Salons d'avant les codes d'accès, les seuls que l'ancienne clé partagée (X-Cle) ouvre encore.
 const ANCIENS_SALONS = ["principal", "test", "appli"];
@@ -1298,6 +1301,75 @@ const ipValide = (ip) => typeof ip === "string" && ip.length <= 45 && (/^\d{1,3}
 
 // Pseudos vus en jeu sur un serveur (Java : lettres, chiffres, « _ ») : seuls ceux-là peuvent
 // faire dire « Machin veut jouer ». Vrai si la liste a changé.
+// Ce que lit un joueur refusé : ce qui s'est passé, pour qui, et quoi faire. Rédigé ici seulement, les gardes
+// (plugins Paper et PvP, agent Fabric/NeoForge) l'affichent tel quel ; une garde d'avant a ses propres phrases.
+function messageEntree(r, pseudo, nom) {
+  const n = nom || "ce serveur", ecris = (p) => "Écris " + p + " dans ton launcher, puis reconnecte-toi.";
+  switch (r.cas || r.raison) {
+    case "refuse": return { titre: "Tu es banni de " + n, texte: r.motif ? "Raison : " + r.motif : "Le pseudo " + pseudo + " est banni.",
+      faire: "Pour revenir, demande à l'hôte de te débannir." };
+    case "connexion": return { titre: "Ta connexion est bannie de " + n, texte: (r.autre || "Un joueur banni") + " a joué depuis cette connexion Internet.",
+      faire: "Ce n'est pas toi ? Demande à l'hôte de débannir " + (r.autre || "ce joueur") + "." };
+    case "pris": return { titre: "Le pseudo " + pseudo + " est déjà pris sur " + n, texte: "Son joueur vient d'une autre connexion Internet.",
+      faire: "C'est toi ? Ouvre Cloudex sur ce PC, puis reconnecte-toi.\nPas encore Cloudex ? Demande le lien d'invitation à l'hôte.\nSinon, choisis un autre pseudo." };
+    case "garde": return { titre: "Le pseudo " + pseudo + " est réservé sur " + n, texte: "Il est gardé pour l'hôte ou un joueur du serveur.",
+      faire: "C'est toi ? Ouvre Cloudex sur ce PC, puis reconnecte-toi.\nPas encore Cloudex ? Demande le lien d'invitation à l'hôte.\nSinon, choisis un autre pseudo." };
+    case "casse": return { titre: "Ici, ton pseudo s'écrit " + r.autre,
+      texte: "Avec " + pseudo + ", tu commences un nouveau personnage.", faire: ecris(r.autre) + "\nPour garder " + pseudo + ", reconnecte-toi, puis demande à l'hôte de transférer ton personnage." };
+    case "renomme": return { titre: "Le personnage de " + pseudo + " est passé à " + r.autre, texte: "Avec " + pseudo + ", tu commences un nouveau personnage.", faire: ecris(r.autre) + "\nPour garder " + pseudo + ", reconnecte-toi." };
+    case "nouveau": return { titre: "Tu as changé de pseudo ?", texte: "Cette connexion jouait ici avec " + r.autre + ". Avec " + pseudo + ", tu commences un nouveau personnage.",
+      faire: "Pour garder l'ancien, remets " + r.autre + " dans ton launcher.\nPour le transférer à " + pseudo + ", reconnecte-toi, puis demande à l'hôte.\nTu n'es pas " + r.autre + " ? Reconnecte-toi." };
+    case "plein": return { titre: "Trop de nouveaux pseudos aujourd'hui", texte: "Ta connexion en a déjà créé " + ACCES_NOUVEAUX_PAR_IP + " sur " + n + ".",
+      faire: "Reviens avec l'un d'eux, ou réessaie demain." };
+    case "complet": return { titre: "La liste des joueurs de " + n + " est pleine", texte: "Aucun nouveau pseudo ne peut entrer.", faire: "Préviens l'hôte." };
+    case "adresse": return { titre: "Ce n'est pas la bonne adresse", texte: "Tu as tapé une adresse IP, qui change avec l'hôte.",
+      faire: "Connecte-toi avec l'adresse que tes potes t'ont donnée." };
+  }
+  return null;
+}
+
+// ------------------------------------------------------------ bannir et débannir dans la liste d'entrée
+
+// Une connexion où joue quelqu'un d'autre n'est jamais fermée. Rend les pseudos de ceux qui la partagent.
+function fermerConnexions(a, cle, ips, t) {
+  const partage = new Set();
+  for (const ip of ips) {
+    const autres = Object.entries(a.joueurs).filter(([k, j]) => k !== cle && cleConnexion(j.ips, ip) !== undefined).map(([, j]) => j.pseudo);
+    if (autres.length) autres.forEach((p) => partage.add(p)); else a.ipsRefusees[ip] = t;
+  }
+  return [...partage];
+}
+
+function bannirAcces(a, cle, pseudo, t, plus) {
+  const connu = propre(a.joueurs, cle), ips = { ...((connu && connu.ips) || {}) };
+  a.refuses[cle] = { pseudo: connu ? connu.pseudo : pseudo, par: null, quand: t, ip: null, ips, ...plus };
+  delete a.joueurs[cle];
+  delete a.demandes[cle];
+  return fermerConnexions(a, cle, Object.keys(ips), t);
+}
+
+// Débanni : il retrouve ses connexions ; sans aucune, il redevient un inconnu, sinon son pseudo lui serait fermé.
+// « essais » : connexions d'où quelqu'un a tapé son pseudo pendant le bannissement, rouvertes sans lui être données.
+function debannirAcces(a, cle, par, t) {
+  const r = propre(a.refuses, cle);
+  if (!r) return;
+  delete a.refuses[cle];
+  const siennes = { ...(r.ips || {}) };
+  if (r.ip && siennes[r.ip] === undefined) siennes[r.ip] = t;
+  const encore = Object.values(a.refuses).flatMap((x) => [...Object.keys(x.ips || {}), ...Object.keys(x.essais || {}), x.ip]);
+  for (const ip of [...Object.keys(siennes), ...Object.keys(r.essais || {})]) if (!encore.includes(ip)) delete a.ipsRefusees[ip];
+  if (Object.keys(siennes).length && Object.keys(a.joueurs).length < ACCES_JOUEURS_MAX) a.joueurs[cle] = { pseudo: r.pseudo, ips: siennes, par: par || null, quand: t };
+}
+
+// Pseudos à garder pour leur joueur, même s'il n'est jamais entré par Internet : l'hôte, les opérateurs.
+function reserverPseudos(a, noms, t) {
+  for (const nom of noms) {
+    const cle = String(nom).toLowerCase();
+    if (!/^[A-Za-z0-9_]{1,16}$/.test(nom) || !cleSure(cle) || propre(a.refuses, cle) || propre(a.joueurs, cle)) continue;
+    if (Object.keys(a.joueurs).length < ACCES_JOUEURS_MAX) a.joueurs[cle] = { pseudo: nom, ips: {}, par: null, quand: t };
+  }
+}
+
 function noterConnus(s, noms) {
   const c = s.connus || (s.connus = {});
   let change = false;
@@ -3250,6 +3322,8 @@ export class Coordinateur {
     if (a) {
       for (const [k, d] of Object.entries(a.demandes)) if (t - d.quand > ACCES_DEMANDE) delete a.demandes[k];
       for (const [k, v] of Object.entries(a.applis)) if (t - v.quand > ACCES_APPLI) delete a.applis[k];
+      for (const [k, r] of Object.entries(a.refuses)) if (r.fin && r.fin < t) debannirAcces(a, k, null, t);
+      for (const [k, q] of Object.entries(a.prevenus || {})) if (t - q > ACCES_DEMANDE) delete a.prevenus[k];
       for (const [k, q] of Object.entries(a.ipsRefusees)) if (t - q > ACCES_REFUS_IP) delete a.ipsRefusees[k];
     }
     return this.s;
@@ -3351,14 +3425,16 @@ export class Coordinateur {
     if (!a) return null;
     return {
       actif: a.actif,
+      essais: (a.essais || []).filter((e) => Date.now() - e.quand < ACCES_DEMANDE),
       demandes: Object.values(a.demandes).sort((x, y) => y.quand - x.quand)
         .map((d) => ({ pseudo: d.pseudo, sorte: d.sorte, quand: d.quand })),
-      joueurs: Object.values(a.joueurs).sort((x, y) => x.pseudo.localeCompare(y.pseudo, "fr", { sensitivity: "base" }))
+      joueurs: Object.values(a.joueurs).filter((j) => !j.renomme).sort((x, y) => x.pseudo.localeCompare(y.pseudo, "fr", { sensitivity: "base" }))
         .map((j) => ({
           pseudo: j.pseudo, bedrock: j.pseudo.startsWith("."), endroits: Object.keys(j.ips || {}).length,
           appli: Object.keys(j.ips || {}).some((ip) => cleConnexion(a.applis, ip) !== undefined), par: j.par || null, quand: j.quand || null,
+          ...(j.peutEtre && Date.now() - j.peutEtreLe < ACCES_APPLI ? { peutEtre: j.peutEtre } : {}),
         })),
-      refuses: Object.values(a.refuses).sort((x, y) => y.quand - x.quand).map((r) => ({ pseudo: r.pseudo, par: r.par || null, quand: r.quand })),
+      refuses: Object.values(a.refuses).sort((x, y) => y.quand - x.quand).map((r) => ({ pseudo: r.pseudo, par: r.par || null, quand: r.quand, ...(r.motif ? { motif: r.motif } : {}) })),
     };
   }
 
@@ -3368,64 +3444,144 @@ export class Coordinateur {
     if (s.acces) return true;
     const noms = new Map();
     const ajouter = (n) => { if (typeof n === "string" && PSEUDO_ACCES.test(n)) noms.set(n.toLowerCase(), n); };
-    const bannis = new Set();
+    let f = {};
     if (s.generation) {
       const m = await lireJson(this.env.SEAU, salon + "/mondes/" + s.generation + ".json").catch(() => undefined);
       if (m === undefined) return false;
-      const f = (m && m.fichiers) || {};
-      const lire = async (chemin) => {
-        if (!f[chemin]) return [];
-        const v = await jsonDuMonde(this.env, salon, f[chemin].h);
-        return Array.isArray(v) ? v : [];
-      };
-      for (const b of await lire("banned-players.json")) if (b && typeof b.name === "string") bannis.add(b.name.toLowerCase());
-      for (const e of await lire("usercache.json")) if (e) ajouter(e.name);
+      f = (m && m.fichiers) || {};
+      const vus = f["usercache.json"] ? await jsonDuMonde(this.env, salon, f["usercache.json"].h) : [];
+      for (const e of Array.isArray(vus) ? vus : []) if (e) ajouter(e.name);
     }
     for (const n of Object.values(s.connus || {})) ajouter(n);
     const t = Date.now();
     const joueurs = {};
-    for (const [k, n] of noms) if (!bannis.has(k)) joueurs[k] = { pseudo: n, ips: {}, par: "déjà venu", quand: t };
-    s.acces = { actif: true, joueurs, refuses: {}, demandes: {}, applis: {}, ipsRefusees: {} };
-    for (const k of bannis) s.acces.refuses[k] = { pseudo: k, par: "banni", quand: t };
+    for (const [k, n] of noms) joueurs[k] = { pseudo: n, ips: {}, par: "déjà venu", quand: t };
+    const acces = { actif: true, joueurs, refuses: {}, demandes: {}, applis: {}, ipsRefusees: {} };
+    await this.suivreListes(acces, salon, f);
+    if (s.verrou) reserverPseudos(acces, [s.verrou.pseudo], t);
+    s.acces = acces;
     await this.sauver();
     return true;
+  }
+
+  // Opérateurs et bannis du jeu (commandes op, ban et pardon) : la garde les suit à chaque monde envoyé.
+  async suivreListes(a, salon, fichiers) {
+    const lues = a.listes || (a.listes = {}), t = Date.now();
+    for (const [chemin, faire] of [["ops.json", (l) => reserverPseudos(a, l.map((x) => x.name), t)], ["banned-players.json", (l) => this.suivreBannis(a, l, t)],
+      ["usercache.json", (l) => l.forEach((x) => { const j = propre(a.joueurs, x.name.toLowerCase()); if (j && !j.exact) Object.assign(j, { pseudo: x.name, exact: true }); })]]) {
+      const h = fichiers[chemin] ? fichiers[chemin].h : null;
+      // La majuscule d'un joueur déjà venu ne se lit qu'une fois : ensuite, elle se note à l'entrée.
+      if (chemin === "usercache.json" && lues[chemin]) continue;
+      if (h === (lues[chemin] || null)) continue;
+      const l = h ? await jsonDuMonde(this.env, salon, h) : [];
+      if (!Array.isArray(l)) continue;   // illisible : relu au prochain envoi
+      faire(l.filter((x) => x && typeof x.name === "string" && PSEUDO_ACCES.test(x.name) && cleSure(x.name.toLowerCase())));
+      lues[chemin] = h;
+    }
+  }
+
+  suivreBannis(a, liste, t) {
+    const bannis = new Set();
+    for (const b of liste) {
+      const cle = b.name.toLowerCase(), fin = dateUsercache(b.expires);
+      if (fin && fin < t) continue;
+      bannis.add(cle);
+      if (!propre(a.refuses, cle)) bannirAcces(a, cle, b.name, t);
+      const r = a.refuses[cle], motif = typeof b.reason === "string" && !/^Banned by an operator\.?$/.test(b.reason) ? b.reason.replace(/[\x00-\x1f§]+/g, " ").trim().slice(0, 100) : "";
+      r.jeu = true;
+      delete r.motif; delete r.fin;
+      if (motif) r.motif = motif;
+      if (fin) r.fin = fin;
+    }
+    for (const [cle, r] of Object.entries(a.refuses)) if ((r.jeu || r.par === "banni") && !bannis.has(cle)) debannirAcces(a, cle, null, t);
   }
 
   // Un pseudo jamais vu entre tout seul et se lie à cette connexion (choix de nouss) ; un pseudo connu
   // n'entre que depuis une connexion où il a joué, ou où une appli avec le code s'est signalée : sans
   // vérification des comptes, n'importe qui prendrait sinon le perso d'un pote. « sansDemande » : connexion
-  // par l'IP nue de la box (robot), un pseudo jamais vu est refusé.
-  entree(s, pseudo, ipJoueur, sansDemande) {
+  // par l'IP nue de la box (robot), un pseudo jamais vu est refusé. « verifie » : les comptes sont-ils vérifiés
+  // par Mojang ? undefined pour une garde d'avant, qui ne le dit pas.
+  entree(s, pseudo, ipJoueur, sansDemande, verifie) {
     const ip = prefixeIp(ipJoueur);   // IPv6 : l'adresse d'un PC change, son /64 reste
     const a = s.acces, t = Date.now(), cle = pseudo.toLowerCase();
     if (!a.actif) return { entre: true };
-    const j = propre(a.joueurs, cle);
-    const accepter = (par) => {
-      const nouveau = j || (a.joueurs[cle] = { pseudo, ips: {}, par, quand: t });
-      nouveau.ips[ip] = t;
-      const ips = Object.keys(nouveau.ips).sort((x, y) => nouveau.ips[y] - nouveau.ips[x]);
-      for (const vieille of ips.slice(ACCES_IPS)) delete nouveau.ips[vieille];
+    const non = (raison, plus) => {
+      const cas = (plus && plus.cas) || raison;
+      // Les robots (IP nue) ne sont pas montrés à l'hôte.
+      if (cas !== "adresse") a.essais = [{ pseudo, raison: cas, quand: t, ...(plus && plus.autre ? { autre: plus.autre } : {}) },
+        ...(a.essais || []).filter((e) => e.pseudo !== pseudo)].slice(0, ACCES_ESSAIS);
+      return { entre: false, raison, ...plus };
+    };
+    const refus = propre(a.refuses, cle);
+    if (refus) {
+      // Un banni qui essaie d'ailleurs : cette connexion-là se ferme aussi, sauf si un autre y joue ou si une appli s'y est signalée.
+      if (cleConnexion(refus.ips, ip) === undefined && cleConnexion(a.applis, ip) === undefined && !fermerConnexions(a, cle, [ip], t).length) {
+        const essais = { ...(refus.essais || {}), [ip]: t };
+        for (const vieille of Object.keys(essais).sort((x, y) => essais[y] - essais[x]).slice(ACCES_IPS)) delete essais[vieille];
+        refus.essais = essais;
+      }
+      return non("refuse", refus.motif ? { motif: refus.motif } : undefined);
+    }
+    const j = propre(a.joueurs, cle), vue = j && cleConnexion(j.ips, ip);
+    // Sa majuscule est celle de sa première entrée, sa connexion celle d'où il vient.
+    const entrer = (par) => {
+      const lui = j || (a.joueurs[cle] = { pseudo, ips: {}, par, quand: t });
+      if (verifie === false && !lui.exact) { lui.pseudo = pseudo; lui.exact = true; }
+      lui.ips[vue === undefined ? ip : vue] = t;
+      for (const vieille of Object.keys(lui.ips).sort((x, y) => lui.ips[y] - lui.ips[x]).slice(ACCES_IPS)) delete lui.ips[vieille];
       delete a.demandes[cle];
-      delete a.refuses[cle];
+      if (a.essais) a.essais = a.essais.filter((e) => e.pseudo.toLowerCase() !== cle);
+      // Entré sous le bon pseudo : une erreur suivante est de nouveau signalée.
+      for (const k of Object.keys(a.prevenus || {})) if (k.toLowerCase() === "=" + cle || ((propre(a.joueurs, k) || {}).renomme || "").toLowerCase() === cle) delete a.prevenus[k];
       return { entre: true };
     };
-    // Un pseudo refusé (ou banni) reste dehors, même depuis une IP où une appli s'est signalée (même
-    // Wi-Fi, IP partagée d'un opérateur mobile) : seul « Accepter » dans l'appli le fait entrer.
-    if (propre(a.refuses, cle)) return { entre: false, raison: "refuse" };
-    if (cleConnexion(a.applis, ip) !== undefined) return accepter("appli");
-    const vue = j && cleConnexion(j.ips, ip);
-    if (vue !== undefined && vue !== null) { j.ips[vue] = t; return { entre: true }; }
-    if (j) return { entre: false, raison: "pris" };
-    if (cleConnexion(a.ipsRefusees, ip) !== undefined) return { entre: false, raison: "refuse" };
-    if (sansDemande) return { entre: false, raison: "adresse" };
+    // Compte vérifié : c'est bien lui, d'où qu'il vienne. Sa connexion n'est pas notée : la garde de Fabric et NeoForge demande
+    // avant que Mojang ait répondu.
+    if (verifie === true && j) return { entre: true };
+    const banni = cleConnexion(a.ipsRefusees, ip), appli = cleConnexion(a.applis, ip) !== undefined;
+    if (banni !== undefined && vue === undefined && !(j && appli)) {
+      a.ipsRefusees[banni] = t;
+      const lequel = Object.values(a.refuses).find((r) => r.ip === banni || cleConnexion(r.ips, ip) !== undefined || cleConnexion(r.essais, ip) !== undefined);
+      return non("refuse", { cas: "connexion", ...(lequel ? { autre: lequel.pseudo } : {}) });
+    }
+    // Un avertissement se lit une fois, avant que Minecraft ne fasse un personnage neuf ; la fois d'après, le joueur entre.
+    const prevenir = (k) => {
+      a.prevenus = a.prevenus || {};
+      const lu = propre(a.prevenus, k);
+      delete a.prevenus[k];
+      if (lu !== undefined && t - lu < AVIS_LU) return false;
+      a.prevenus[k] = t;
+      return true;
+    };
+    if (j) {
+      if (vue === undefined && !appli && !(j.renomme && cleConnexion((propre(a.joueurs, j.renomme.toLowerCase()) || {}).ips, ip) !== undefined)) return non("pris", Object.keys(j.ips).length ? undefined : { cas: "garde" });
+      if (j.renomme) {
+        if (prevenir(cle)) return non("renomme", { autre: j.renomme });
+        delete j.renomme;
+      } else if (verifie === false && j.exact && j.pseudo !== pseudo) {
+        if (prevenir("=" + pseudo)) return non("casse", { autre: j.pseudo });
+        Object.assign(j, { peutEtre: j.pseudo, peutEtreLe: t, exact: false });
+      }
+      return entrer("appli");
+    }
+    if (sansDemande && !appli) return { entre: false, raison: "adresse" };
     // Un robot qui tape la bonne adresse ne remplit pas la liste : 3 nouveaux pseudos par IP et par jour.
     a.nouveaux = a.nouveaux || {};
     for (const [x, q] of Object.entries(a.nouveaux)) if (t - q.depuis > ACCES_DEMANDE) delete a.nouveaux[x];
     const n = propre(a.nouveaux, ip) || { depuis: t, nb: 0 };
-    if (n.nb >= ACCES_NOUVEAUX_PAR_IP || Object.keys(a.joueurs).length >= ACCES_JOUEURS_MAX) return { entre: false, raison: "plein" };
-    n.nb++;
-    a.nouveaux[ip] = n;
-    return accepter(null);
+    if (Object.keys(a.joueurs).length >= ACCES_JOUEURS_MAX && !appli) return non("plein", { cas: "complet" });
+    if (n.nb >= ACCES_NOUVEAUX_PAR_IP && !appli) return non("plein");
+    // Un joueur absent jouait sur cette connexion : c'est peut-être lui, sous un autre pseudo.
+    if (verifie === false) {
+      const enJeu = new Set(((s.verrou && s.verrou.joueurs) || []).map((x) => x.toLowerCase()));
+      const avant = Object.entries(a.joueurs).filter(([k, x]) => !x.renomme && !k.startsWith(".") && !enJeu.has(k))
+        .map(([, x]) => ({ x, quand: x.ips[cleConnexion(x.ips, ip)] || 0 })).filter((x) => t - x.quand < ACCES_MEME).sort((x, y) => y.quand - x.quand)[0];
+      if (avant && prevenir(cle)) return non("nouveau", { autre: avant.x.pseudo });
+      if (avant) a.joueurs[cle] = { pseudo, ips: {}, par: appli ? "appli" : null, quand: t, exact: true, peutEtre: avant.x.pseudo, peutEtreLe: t };
+      if (avant) { a.joueurs[cle].ips[ip] = t; a.essais = (a.essais || []).filter((e) => e.pseudo.toLowerCase() !== cle); }
+    }
+    if (!appli) { n.nb++; a.nouveaux[ip] = n; }
+    return propre(a.joueurs, cle) ? { entre: true } : entrer(appli ? "appli" : null);
   }
 
   // Fin de la connexion directe : l'adresse est garée. Échec (Cloudflare injoignable) : l'alarme
@@ -3504,6 +3660,9 @@ export class Coordinateur {
     if (parti || !r.ok) await this.finDirect();
     if (parti) return json({ ok: false, perdu: true, ...this.vue(s) }, 409);
     if (!r.ok) return json({ ok: true, direct: false, raison: r.erreur });
+    // L'hôte joue en local, la garde ne voit jamais sa connexion : notée ici, bannir quelqu'un de chez lui ne la ferme pas.
+    const lui = s.acces && !udp && propre(s.acces.joueurs, String(s.verrou.pseudo).toLowerCase());
+    if (lui && !lui.renomme) { lui.ips[prefixeIp(ip)] = t; delete s.acces.ipsRefusees[prefixeIp(ip)]; }
     await this.sauver();
     await this.ctx.storage.setAlarm(Date.now() + 60 * 1000);
     return json({ ok: true, direct: true, joignable: repond, ipv6: !v4, p25565, bedrock: bedrock > 0 });
@@ -3705,9 +3864,10 @@ export class Coordinateur {
         if (!ipValide(ip)) return json({ erreur: "ip" }, 400);
         // L'adresse tapée par le joueur (plugin récent) : un robot vise l'IP nue de la box. Plugin d'avant
         // (sans « nom ») : on ne sait pas, un pseudo jamais vu reste dehors.
-        const r = this.entree(s, pseudo, ip, !nomDuServeur(corps.nom, Object.keys((await lireRegistre(this.env)).domaines || {})));
+        const registre = await lireRegistre(this.env);
+        const r = this.entree(s, pseudo, ip, !nomDuServeur(corps.nom, Object.keys(registre.domaines || {})), typeof corps.verifie === "boolean" ? corps.verifie : undefined);
         await this.sauver();
-        return json(r);
+        return json(r.entre ? r : { ...r, message: messageEntree(r, pseudo, (registre.serveurs[salon] || {}).nom) });
       }
 
       // L'hôte reçoit les joueurs Java chez lui : port ouvert sur sa box (« port »), IPv4 de sa box
@@ -3787,12 +3947,24 @@ export class Coordinateur {
         const a = s.acces;
         if (!PSEUDO_ACCES.test(pseudo) || !cleSure(pseudo)) return json({ ok: false, erreur: "pseudo" }, 400);
         const d = propre(a.demandes, cle), connu = propre(a.joueurs, cle), refuse = propre(a.refuses, cle);
-        // La page Joueurs du site bannit et débannit : la garde suit. Un débanni sans connexion notée
-        // redevient un inconnu, sinon son pseudo lui serait fermé.
-        let decision = corps.decision;
-        if (decision === "bannir") decision = connu ? "retirer" : refuse ? "rien" : "refuser";
-        else if (decision === "debannir") decision = !refuse ? "rien" : Object.keys(refuse.ips || {}).length ? "accepter" : "retirer";
-        if (decision === "accepter") {
+        // La page Joueurs du site bannit et débannit : la garde suit.
+        const decision = corps.decision;
+        let partage = [];
+        if (decision === "bannir") {
+          if (!refuse) partage = bannirAcces(a, cle, d ? d.pseudo : pseudo, t, { par });
+        } else if (decision === "debannir") debannirAcces(a, cle, par, t);
+        // Le personnage de « ancien » vient de passer à « pseudo » (MemeJoueur.cs) : ses connexions aussi. L'ancien pseudo reste
+        // pris et renvoie au nouveau.
+        else if (decision === "renommer") {
+          const ancien = texte(corps.ancien, 17), cleA = ancien.toLowerCase(), av = propre(a.joueurs, cleA);
+          if (!PSEUDO_ACCES.test(ancien) || !cleSure(ancien)) return json({ ok: false, erreur: "pseudo" }, 400);
+          if (refuse || propre(a.refuses, cleA)) return json({ ok: false, erreur: "banni" }, 409);
+          const lui = { pseudo, ips: { ...((av && av.ips) || {}), ...((connu && connu.ips) || {}) }, par: (av && av.par) || (connu && connu.par) || par, quand: t, exact: true };
+          for (const vieille of Object.keys(lui.ips).sort((x, y) => lui.ips[y] - lui.ips[x]).slice(ACCES_IPS)) delete lui.ips[vieille];
+          a.joueurs[cle] = lui;
+          if (cleA !== cle) a.joueurs[cleA] = { pseudo: ancien, ips: {}, par: null, quand: t, renomme: pseudo };
+          for (const x of Object.values(a.joueurs)) if (x !== lui && x.renomme && x.renomme.toLowerCase() === cleA) x.renomme = pseudo;
+        } else if (decision === "accepter") {
           if (Object.keys(a.joueurs).length >= ACCES_JOUEURS_MAX && !connu) return json({ ok: false, erreur: "plein" }, 409);
           const j = connu || (a.joueurs[cle] = { pseudo: d ? d.pseudo : (refuse || {}).pseudo || pseudo, ips: {}, par, quand: t });
           if (d && d.ip) { j.ips[d.ip] = t; delete a.ipsRefusees[d.ip]; }
@@ -3800,6 +3972,7 @@ export class Coordinateur {
           if (r && r.ip) delete a.ipsRefusees[r.ip];
           // Joueur retiré puis repris : ses connexions lui reviennent.
           if (r && r.ips) for (const ip of Object.keys(r.ips)) { j.ips[ip] = r.ips[ip]; delete a.ipsRefusees[ip]; }
+          for (const ip of Object.keys((r && r.essais) || {})) delete a.ipsRefusees[ip];
           delete a.demandes[cle];
           delete a.refuses[cle];
         } else if (decision === "refuser") {
@@ -3810,16 +3983,13 @@ export class Coordinateur {
           if (d && d.sorte === "endroit") delete a.refuses[cle];
         } else if (decision === "retirer") {
           // Sans demande à accepter, un joueur retiré rentrerait tout seul : il passe dans les refusés
-          // (« Accepter » l'y reprend), et ses connexions aussi, sauf celles d'un autre joueur.
-          if (connu) {
-            a.refuses[cle] = { pseudo: connu.pseudo, par, quand: t, ip: null, ips: { ...(connu.ips || {}) } };
-            for (const ip of Object.keys(connu.ips || {}))
-              if (!Object.entries(a.joueurs).some(([k, j]) => k !== cle && j.ips && j.ips[ip])) a.ipsRefusees[ip] = t;
-          } else delete a.refuses[cle];
-          delete a.joueurs[cle];
-        } else if (decision !== "rien" || corps.decision === "rien") return json({ ok: false, erreur: "decision" }, 400);
+          // (« Accepter » l'y reprend).
+          if (connu) bannirAcces(a, cle, pseudo, t, { par });
+          else delete a.refuses[cle];
+        } else return json({ ok: false, erreur: "decision" }, 400);
         await this.sauver();
-        return json({ ok: true, ...this.vue(s) });
+        // partage : ceux qui jouent sur la même connexion que le banni, laissée ouverte pour eux.
+        return json({ ok: true, ...this.vue(s), ...(partage.length ? { partage } : {}) });
       }
 
       case "/prendre": {
@@ -3848,6 +4018,7 @@ export class Coordinateur {
         s.reserve = s.silence = null;
         finirMods(s);
         noterConnus(s, [s.verrou.pseudo]);
+        if (s.acces) reserverPseudos(s.acces, [s.verrou.pseudo], t);
         this.noterPersonne(s, qui, s.verrou.pseudo);
         await this.sauver();
         // Connexion directe d'un hébergeur d'avant (coupé sans /liberer) : son adresse part.
@@ -4129,6 +4300,7 @@ export class Coordinateur {
       s.parJeton = s.verrou.jeton;
       s.verrou.signal = t;
       s.coupure = null;   // le monde du cloud a changé : l'avertissement ne vaut plus
+      if (s.acces) await this.suivreListes(s.acces, salon, fichiers).catch(() => {});   // relu au prochain envoi
       await this.sauver();
       reponse = json({ ok: true, ...this.vue(s) });
     });
