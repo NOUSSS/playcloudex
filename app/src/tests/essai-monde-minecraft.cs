@@ -20,7 +20,7 @@ static class EssaiMondeMinecraft
     static int Main(string[] args)
     {
         Console.OutputEncoding = new UTF8Encoding(false);
-        var type = Assembly.LoadFrom(args[0]).GetType("SurvieGifi.MondeMinecraft");
+        var type = Assembly.LoadFrom(args[0]).GetType("Cloudex.MondeMinecraft");
         var methode = type == null ? null : type.GetMethod("Remis");
         if (methode == null)
         {
@@ -55,7 +55,7 @@ static class EssaiMondeMinecraft
         Cas("la casse des chemins ne compte pas", remis("World/level.dat", new[] { "world/LEVEL.DAT" }));
 
         // Un plugin choisi sur le site crée la liste : une sauvegarde d'avant n'en a pas, à la même version du jeu.
-        var fichier = type.Assembly.GetType("SurvieGifi.Fichier");
+        var fichier = type.Assembly.GetType("Cloudex.Fichier");
         Func<string[], object> manifeste = noms =>
         {
             var d = (System.Collections.IDictionary)Activator.CreateInstance(typeof(Dictionary<,>).MakeGenericType(typeof(string), fichier));

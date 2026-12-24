@@ -19,7 +19,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace SurvieGifi
+namespace Cloudex
 {
     // Un refus de l'API de Cloudflare : ses codes d'erreur et son message, tels quels.
     class CloudflareException : Exception
@@ -455,6 +455,7 @@ namespace SurvieGifi
             }
             Codes = AttendreCloud(cloud, admin);   // Site aussi, s'il est sur un domaine de la personne
             jeton.ThrowIfCancellationRequested();
+            Nuage.NeufJusqua = DateTime.UtcNow.AddMinutes(2);
             Connexion.Url = cloud;
             Connexion.Enregistrer();
             Finie = true;
@@ -728,7 +729,7 @@ namespace SurvieGifi
                 {
                     var req = (HttpWebRequest)WebRequest.Create(url + "/admin/serveurs");
                     req.Timeout = req.ReadWriteTimeout = 15000;
-                    req.UserAgent = "survie-gifi-appli/4";
+                    req.UserAgent = "Cloudex/4";
                     req.Headers["X-Admin"] = admin;
                     req.Headers["X-Salon"] = "appli";
                     using (var rep = (HttpWebResponse)req.GetResponse())
@@ -745,7 +746,7 @@ namespace SurvieGifi
                 catch (ArgumentException) { raison = "réponse illisible"; }   // page d'attente de Cloudflare
                 if (DateTime.UtcNow > fin) throw new Exception("Ton cloud est en place mais ne répond pas encore (" + raison + "). Recommence dans quelques minutes.");
                 OublierNoms();
-                Patienter(Pause);
+                Patienter(Pause / 5);
             }
         }
     }

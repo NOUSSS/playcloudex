@@ -1,4 +1,4 @@
-﻿# Déploie le Worker « cloudex-mcp » (mcp.js), qui lit le seau, le Coordinateur et les routes /public/ de survie-gifi :
+﻿# Déploie le Worker « cloudex-mcp » (mcp.js), qui lit le seau, le Coordinateur et les routes /public/ de cloudex-serveurs :
 # celui-ci doit être en ligne avant.
 # Jeton Cloudflare : variable d'environnement CLOUDFLARE_API_TOKEN, jamais dans un fichier de ce dossier.
 # Compte : reglages.json à la racine du dépôt (app\src\reglages.ps1).
@@ -39,9 +39,9 @@ $meta = [ordered]@{
     compatibility_flags = @('nodejs_compat')
     bindings           = @(
         @{ type = 'r2_bucket'; name = 'SEAU'; bucket_name = $reglages.seau },
-        # Le Coordinateur de chaque serveur (qui héberge, qui joue), tenu par survie-gifi.
+        # Le Coordinateur de chaque serveur (qui héberge, qui joue), tenu par cloudex-serveurs.
         @{ type = 'durable_object_namespace'; name = 'COORD'; class_name = 'Coordinateur'; script_name = $reglages.worker },
-        # Routes /public/ de survie-gifi (morts, joueurs Palworld, pals), sans passer par Internet.
+        # Routes /public/ de cloudex-serveurs (morts, joueurs Palworld, pals), sans passer par Internet.
         @{ type = 'service'; name = 'JEU'; service = $reglages.worker },
         # Comptes, agents reliés et jetons (empreintes seulement).
         @{ type = 'durable_object_namespace'; name = 'GARDIEN'; class_name = 'Gardien' },

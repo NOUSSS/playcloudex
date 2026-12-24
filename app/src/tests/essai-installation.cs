@@ -95,7 +95,7 @@ static class EssaiInstallation
         app = Path.Combine(ici, "app");
         Directory.CreateDirectory(app);
         var exe = Assembly.LoadFrom(Path.Combine(ici, "Cloudex.exe"));
-        installation = exe.GetType("SurvieGifi.Installation"); compte = exe.GetType("SurvieGifi.CompteCloudflare"); cleInstallee = exe.GetType("SurvieGifi.CleInstallee");
+        installation = exe.GetType("Cloudex.Installation"); compte = exe.GetType("Cloudex.CompteCloudflare"); cleInstallee = exe.GetType("Cloudex.CleInstallee");
         Statique(compte, "Client", "client-essai");
         Statique(compte, "Autorisation", faux + "/oauth2/auth"); Statique(compte, "Jetons", faux + "/oauth2/token"); Statique(compte, "Api", faux + "/api");
         Statique(installation, "Pause", 50); Statique(installation, "FormeCloud", faux + "/w/{0}/{1}");
@@ -163,8 +163,8 @@ static class EssaiInstallation
         Cas("les deux PC administrent", cle1 != cle2 && Demander("GET", cloud + "/admin/serveurs", null, cle1).Contains("survie") && Demander("GET", cloud + "/admin/serveurs", null, cle2).Contains("survie"));
 
         // ---- domaines du compte Cloudflare : l'accord DNS, demandé une fois, part au Worker
-        var adresses = exe.GetType("SurvieGifi.Adresses"); var desec = exe.GetType("SurvieGifi.Desec");
-        Statique(exe.GetType("SurvieGifi.Admin"), "Cle", cle2); Statique(desec, "Api", faux + "/desec"); Statique(desec, "Pause", 50);
+        var adresses = exe.GetType("Cloudex.Adresses"); var desec = exe.GetType("Cloudex.Desec");
+        Statique(exe.GetType("Cloudex.Admin"), "Cle", cle2); Statique(desec, "Api", faux + "/desec"); Statique(desec, "Pause", 50);
         Func<Type, string, object[], object> appeler = (t, m, a) =>
         {
             try { return t.GetMethod(m, Tout).Invoke(null, a); }
@@ -226,27 +226,25 @@ static class EssaiInstallation
         Cas("deSEC : compte déjà là, son adresse est reprise", (string)rendu == "kenzo.dedyn.io");
 
         // ---- écran Stockage : les compteurs du compte, la place comptée par le Worker
-        var stockage = exe.GetType("SurvieGifi.Stockage");
+        var stockage = exe.GetType("Cloudex.Stockage");
         Func<string> compteurs = () => { var d = appeler(stockage, "Compteurs", new object[0]) as Dictionary<string, object>; return d == null ? null : string.Join(" ", d.Select(x => x.Key + "=" + x.Value)); };
         string complet = compteurs();
         Cas("stockage : place, envois, lectures et appels du compte (" + complet + ")", complet == "mondes=9501000000 envois=7 lectures=43 appels=77");
         Regler("{\"muet\":true}");
         Cas("stockage : sans les statistiques, la place seule", compteurs() == "mondes=9501000000");
-        Statique(exe.GetType("SurvieGifi.Connexion"), "Url", cloud);
+        Statique(exe.GetType("Cloudex.Connexion"), "Url", cloud);
 
-        // ---- Worker neuf, où Cloudflare répond encore 404 à sa place : la création attend, puis le dit
-        var creation = exe.GetType("SurvieGifi.Creation"); Statique(creation, "Pause", 10);
-        Func<object> creer = () =>
-        {
-            var r = appeler(creation, "Demander", new object[] { new Dictionary<string, object> { { "id", "neuf" }, { "nom", "Neuf" }, { "nouveau", true }, { "essai", true } }, CancellationToken.None });
-            return r is string ? r : appeler(creation, "Verifier", new[] { r }) ?? "créé";
-        };
+        // ---- Worker neuf, où Cloudflare répond encore parfois à sa place
+        var nuage = exe.GetType("Cloudex.Nuage"); Statique(nuage, "PauseNeuf", 10);
+        Func<string> creer = () => appeler(nuage, "Appeler", new object[] { "POST", "/admin/serveur", new Dictionary<string, object> { { "id", "neuf" }, { "nom", "Neuf" }, { "nouveau", true }, { "essai", true } }, null, cle2, 20000, "" }) as string ?? "créé";
+        Cas("l'installation laisse deux minutes à son cloud", (DateTime)nuage.GetField("NeufJusqua", Tout).GetValue(null) > DateTime.UtcNow.AddSeconds(30));
         Regler("{\"pasEncore\":3}");
-        string cree = (string)creer();
-        Cas("Worker neuf : la création attend qu'il réponde (" + cree + ")", cree == "créé" && (int)De(Etat(), "pasEncore") == 0);
+        string cree = creer();
+        Cas("Worker neuf : la demande est refaite (" + cree + ")", cree == "créé" && (int)De(Etat(), "pasEncore") == 0);
+        Statique(nuage, "NeufJusqua", DateTime.UtcNow);
         Regler("{\"pasEncore\":1000}");
-        string muet = (string)creer();
-        Cas("Worker qui ne répond toujours pas : dit clairement (" + muet + ")", muet.StartsWith("ERREUR ton cloud ne répond pas encore"));
+        string muet = creer();
+        Cas("cloud qui ne répond toujours pas : dit clairement (" + muet + ")", muet.StartsWith("ERREUR ton cloud ne répond pas encore"));
         Regler("{\"pasEncore\":0}");
         rendu = appeler(stockage, "Serveurs", new object[] { null });
         bool jamais = De(rendu, "date") != null && Convert.ToInt32(De(rendu, "jours")) == 30;
@@ -254,10 +252,10 @@ static class EssaiInstallation
         Cas("stockage : jamais compté, compté tout de suite ; puis 7 jours gardés", jamais && Convert.ToInt32(De(rendu, "jours")) == 7 && ((string)Etat()["registre"]).Contains("\"garderJours\":7"));
 
         // ---- le site sur un domaine de la personne (AdresseSite)
-        var adresseSite = exe.GetType("SurvieGifi.AdresseSite");
+        var adresseSite = exe.GetType("Cloudex.AdresseSite");
         Statique(adresseSite, "Forme", faux + "/nom/{0}"); Statique(adresseSite, "Pause", 20);
         // Une installation guidée se reconnaît à son adresse workers.dev, que le faux cloud n'a pas : essayée sans.
-        var guidee = exe.GetType("SurvieGifi.Connexion").GetField("Guidee", Tout);
+        var guidee = exe.GetType("Cloudex.Connexion").GetField("Guidee", Tout);
         guidee.SetValue(null, new System.Text.RegularExpressions.Regex("/w/cloudex/([a-z0-9-]+)$"));
         string codeSite = (string)De(Lire(Demander("GET", cloud + "/admin/serveurs", null, cle2)), "serveurs", "survie", "code");
         Func<string> siteVu = () => (string)Lire(Demander("GET", cloud + "/etat", null, null, codeSite))["site"];
@@ -291,7 +289,7 @@ static class EssaiInstallation
         mettre("cloudex", CancellationToken.None);   // la mise à jour des Workers, plus bas, ne doit pas le perdre
 
         // ---- l'appli se met à jour : ses Workers suivent, sans perdre un secret ni refaire une classe
-        var instance = exe.GetType("SurvieGifi.Instance"); var versions = exe.GetType("SurvieGifi.Versions");
+        var instance = exe.GetType("Cloudex.Instance"); var versions = exe.GetType("Cloudex.Versions");
         string code = (string)De(Lire(Demander("GET", cloud + "/admin/serveurs", null, cle2)), "serveurs", "survie", "code");
         Func<bool> retard = () => { Statique(instance, "Cloud", (string)Lire(Demander("GET", cloud + "/etat", null, null, code))["version"]); return (bool)appeler(installation, "CloudEnRetard", new[] { instance.GetField("Cloud", Tout).GetValue(null) }); };
         bool pareil = retard();
@@ -341,8 +339,8 @@ static class EssaiInstallation
             Demander("POST", faux + "/essai/publier?nom=version.json", json.Serialize(new { version = 202701010000L, etiquette = "v2027.01.01-0000", fichiers = fichiers }));
         };
         string racine = Path.Combine(ici, "installee"), interfaceAppli = Path.Combine(racine, "app", "ui", "index.html"), numero = Path.Combine(app, "version-appli.txt");
-        Directory.CreateDirectory(Path.GetDirectoryName(interfaceAppli)); Statique(exe.GetType("SurvieGifi.Chemins"), "Racine", racine); File.WriteAllText(interfaceAppli, "ancienne"); File.WriteAllText(numero, "202612220000");
-        var maj = exe.GetType("SurvieGifi.MajAppli");
+        Directory.CreateDirectory(Path.GetDirectoryName(interfaceAppli)); Statique(exe.GetType("Cloudex.Chemins"), "Racine", racine); File.WriteAllText(interfaceAppli, "ancienne"); File.WriteAllText(numero, "202612220000");
+        var maj = exe.GetType("Cloudex.MajAppli");
         Func<object> installer = () => appeler(maj, "Appliquer", new[] { appeler(versions, "Derniere", new object[0]), (Action<string, long, long>)((t, f, n) => { }) });
         publier("app/ui/index.html");
         rendu = installer();

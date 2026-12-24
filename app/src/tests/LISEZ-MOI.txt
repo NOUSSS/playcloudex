@@ -10,7 +10,7 @@ Variables facultatives :
     MONDE_PALWORLD=<dossier>    ajoute banc-palworld.mjs, qui lit un vrai monde (trop gros pour le dépôt).
 
 Un banc seul (wasm-loader.mjs est nécessaire : le Worker importe ooz.wasm), avec les arguments que lui donne verifier.sh :
-    node --import app/src/tests/wasm-loader.mjs app/src/tests/banc-worker.mjs app/src/worker/survie-gifi.js
+    node --import app/src/tests/wasm-loader.mjs app/src/tests/banc-worker.mjs app/src/worker/cloudex-serveurs.js
 
 essai-windows.mjs ne se lance pas ici : c'est l'essai complet de la vraie appli, sur une machine Windows de GitHub et un
 compte Cloudflare d'essai (docs/installation-manuelle.md, « Essai complet sous Windows »).

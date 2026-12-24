@@ -1,5 +1,5 @@
 ﻿// Appli « Cloudex » : les serveurs de jeu du groupe, hébergés à tour de rôle, un seul PC à la fois. Le Worker
-// « survie-gifi » sait qui héberge, le monde voyage par R2 (Nuage.cs), l'adresse vise la box de l'hôte
+// « cloudex-serveurs » sait qui héberge, le monde voyage par R2 (Nuage.cs), l'adresse vise la box de l'hôte
 // (Direct.cs).
 //
 // Compilation : app\src\compiler.ps1. Options (toutes pour l'admin ou les essais) :
@@ -45,7 +45,7 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyProduct("Cloudex")]
 [assembly: AssemblyVersion("4.0.0.0")]
 
-namespace SurvieGifi
+namespace Cloudex
 {
     static class Program
     {
@@ -130,6 +130,7 @@ namespace SurvieGifi
             }
 
             // Un mutex par dossier : deux copies de l'appli dans deux dossiers sont deux « PC » différents.
+            // Son nom ne change pas : une mise à jour ouvrirait la nouvelle à côté de l'ancienne.
             string nomMutex = "SurvieGIFI-" + Nuage.Hex(SHA256.Create().ComputeHash(Encoding.UTF8.GetBytes(Chemins.Racine.ToLowerInvariant()))).Substring(0, 16)
                 + (options.Apercu ? "-apercu" : "");
             bool cree;
@@ -2821,7 +2822,7 @@ namespace SurvieGifi
                 { "id", s.Id }, { "relais", "libre" },
                 { "dns", dns != null && Instance.Domaine != null && dns.EndsWith("." + Instance.Domaine) ? dns.Substring(0, dns.Length - Instance.Domaine.Length - 1) : s.Id }
             };
-            Creation.Verifier(Creation.Demander(corps, CancellationToken.None));
+            Creation.Verifier(Nuage.Appeler("POST", "/admin/serveur", corps, null, Admin.Cle, 30000, ""));
         }
 
         void PosterAdresse(Dictionary<string, object> m)
@@ -3716,7 +3717,7 @@ namespace SurvieGifi
         static readonly string[] SaitLancer = { "logiciel", "modpack" };
 
         // Réserve le serveur pour ce PC. Renvoie la génération du monde dans le cloud, ou -1. « pour » : ce qu'on va en faire
-        // (POUR, dans survie-gifi.js), le Worker en vérifie la permission.
+        // (POUR, dans cloudex-serveurs.js), le Worker en vérifie la permission.
         async Task<long> Prendre(string texte, string pour, bool malgre = false)
         {
             ChangerEtat(Etat.Synchro, texte);

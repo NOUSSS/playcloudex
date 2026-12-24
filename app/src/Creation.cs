@@ -20,7 +20,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace SurvieGifi
+namespace Cloudex
 {
     static class Admin
     {
@@ -43,7 +43,7 @@ namespace SurvieGifi
         static HttpWebRequest Requete(string url, int delai)
         {
             var req = (HttpWebRequest)WebRequest.Create(url);
-            req.UserAgent = "ServeurMinecraft-appli/7 (survie-gifi)";
+            req.UserAgent = "Cloudex/7";
             req.Timeout = delai;
             req.ReadWriteTimeout = delai;
             return req;
@@ -51,9 +51,16 @@ namespace SurvieGifi
 
         public static string Texte(string url, int delai = 20000)
         {
-            using (var rep = Requete(url, delai).GetResponse())
-            using (var lecteur = new StreamReader(rep.GetResponseStream(), Encoding.UTF8))
-                return lecteur.ReadToEnd();
+            try
+            {
+                using (var rep = Requete(url, delai).GetResponse())
+                using (var lecteur = new StreamReader(rep.GetResponseStream(), Encoding.UTF8))
+                    return lecteur.ReadToEnd();
+            }
+            catch (WebException ex)
+            {
+                throw new WebException(new Uri(url).Host + (ex.Status == WebExceptionStatus.Timeout ? " ne répond pas" : " : " + ex.Message), ex, ex.Status, ex.Response);
+            }
         }
 
         public static Dictionary<string, object> LireJson(string url)
@@ -501,7 +508,7 @@ namespace SurvieGifi
             }
             var corps = Corps();
             corps["essai"] = true;
-            var essai = Demander(corps, Annulation);
+            var essai = Nuage.Appeler("POST", "/admin/serveur", corps, null, Admin.Cle, 30000, "");
             Verifier(essai);
             if (pack != null && !Json.Vrai(essai.Donnees, "modpacks")) throw new Exception("le cloud n'est pas encore prêt pour les modpacks");
 
@@ -550,7 +557,7 @@ namespace SurvieGifi
             ReponseNuage r = null;
             PlacerPuisEnregistrer(temp, Dossier, () =>
             {
-                r = Demander(corps, Annulation);
+                r = Nuage.Appeler("POST", "/admin/serveur", corps, null, Admin.Cle, 30000, "");
                 Verifier(r);
             });
             Code = Json.Texte(r.Donnees, "code");
@@ -604,7 +611,7 @@ namespace SurvieGifi
             Etape("verif", "Vérification du nom et de l'adresse…", 0, 0);
             if (SourcePalworld != null)
             {
-                var monde = global::SurvieGifi.Palworld.DecrireMonde(SourcePalworld);
+                var monde = global::Cloudex.Palworld.DecrireMonde(SourcePalworld);
                 if (monde == null) throw new Exception("pas de monde Palworld (Level.sav) dans " + SourcePalworld);
                 if (Json.Vrai(monde, "coop"))
                 {
@@ -619,10 +626,10 @@ namespace SurvieGifi
             if (MondePalworld == null) MondePalworld = NouveauMonde();
             var corps = Corps();
             corps["essai"] = true;
-            Verifier(Demander(corps, Annulation));
+            Verifier(Nuage.Appeler("POST", "/admin/serveur", corps, null, Admin.Cle, 30000, ""));
 
-            Etape("telechargement", global::SurvieGifi.Palworld.Installe() ? "Mise à jour du serveur dédié Palworld…" : "Installation du serveur dédié Palworld (plusieurs Go)…", 0, 0);
-            global::SurvieGifi.Palworld.Installer(t => { }, (texte, fait, total) => { if (texte != null) Etape("telechargement", texte, fait, total); });
+            Etape("telechargement", global::Cloudex.Palworld.Installe() ? "Mise à jour du serveur dédié Palworld…" : "Installation du serveur dédié Palworld (plusieurs Go)…", 0, 0);
+            global::Cloudex.Palworld.Installer(t => { }, (texte, fait, total) => { if (texte != null) Etape("telechargement", texte, fait, total); });
             Annulation.ThrowIfCancellationRequested();
 
             string temp = Dossier + ".creation";
@@ -634,7 +641,7 @@ namespace SurvieGifi
                 {
                     Etape("lancement", "Copie du monde (l'original n'est pas touché)…", 0, 0);
                     Directory.Delete(temp);
-                    global::SurvieGifi.Palworld.Importer(SourcePalworld, temp, t => { });
+                    global::Cloudex.Palworld.Importer(SourcePalworld, temp, t => { });
                     if (compteSteam != null)
                     {
                         Etape("lancement", "Reprise du personnage de l'hôte, de ses pals et de sa guilde…", 0, 0);
@@ -645,11 +652,11 @@ namespace SurvieGifi
                 else
                 {
                     Etape("lancement", "Premier lancement du serveur dédié (création du monde)…", 0, 0);
-                    global::SurvieGifi.Palworld.PremierLancement(temp, MondePalworld, Nom, t => { }, Annulation);
+                    global::Cloudex.Palworld.PremierLancement(temp, MondePalworld, Nom, t => { }, Annulation);
                     // Lus au démarrage seulement : le premier hébergement les prend.
                     if (partie.Count > 0) File.WriteAllBytes(Path.Combine(temp, ReglagesPalworld.Fichier), ReglagesPalworld.Avec(null, partie));
                 }
-                if (!global::SurvieGifi.Palworld.AUnMonde(temp)) throw new Exception("pas de Level.sav dans le monde créé");
+                if (!global::Cloudex.Palworld.AUnMonde(temp)) throw new Exception("pas de Level.sav dans le monde créé");
             }
             catch
             {
@@ -664,7 +671,7 @@ namespace SurvieGifi
             ReponseNuage r = null;
             PlacerPuisEnregistrer(temp, Dossier, () =>
             {
-                r = Demander(Corps(), Annulation);
+                r = Nuage.Appeler("POST", "/admin/serveur", Corps(), null, Admin.Cle, 30000, "");
                 Verifier(r);
             });
             Code = Json.Texte(r.Donnees, "code");
@@ -697,25 +704,10 @@ namespace SurvieGifi
             return corps;
         }
 
-        // Un Worker tout neuf ne répond pas encore partout : Cloudflare rend son propre 404, sans « erreur » (le Worker en met
-        // toujours une). La demande n'est pas arrivée, elle se refait sans risque.
-        public static int Pause = 3000;
-        static bool PasArrivee(ReponseNuage r) { return r.Code == 404 && Json.Texte(r.Donnees, "erreur") == null; }
-        public static ReponseNuage Demander(Dictionary<string, object> corps, CancellationToken annulation)
-        {
-            for (int essai = 0; ; essai++)
-            {
-                var r = Nuage.Appeler("POST", "/admin/serveur", corps, null, Admin.Cle, 30000, "");
-                if (!PasArrivee(r) || essai == 30) return r;
-                if (annulation.WaitHandle.WaitOne(Pause)) annulation.ThrowIfCancellationRequested();
-            }
-        }
-
         // Refus du Worker (création, adresse donnée) : le message à afficher.
         public static void Verifier(ReponseNuage r)
         {
             if (r.Ok) return;
-            if (PasArrivee(r)) throw new Exception("ton cloud ne répond pas encore. S'il vient d'être installé, attends quelques minutes et recommence");
             string erreur = Json.Texte(r.Donnees, "erreur");
             switch (erreur)
             {
@@ -740,19 +732,33 @@ namespace SurvieGifi
             }
         }
 
+        // Un site lent ou coupé une fois ne fait pas rater la création.
+        void Insister(Action action)
+        {
+            Nuage.Reessayer(() =>
+            {
+                Annulation.ThrowIfCancellationRequested();
+                try { action(); }
+                catch (WebException ex) { Program.JournalFichier("[Appli] Création, téléchargement raté : " + ex.Message); throw; }
+            });
+        }
+
         void Telecharger(string temp)
         {
             Etape("telechargement", "Recherche de Paper " + Version + " et des plugins…", 0, 0);
             var liste = new List<Plugins.AFaire>();
-            var paper = Paper.Build(Version);
+            string[] paper = null;
+            List<Plugins.AFaire> plugins = null;
+            Insister(() => paper = Paper.Build(Version));
+            Insister(() => plugins = Plugins.Derniers());
             liste.Add(new Plugins.AFaire { Nom = "Paper " + Version + " build " + paper[2] + (paper[3] == "STABLE" ? "" : " (" + paper[3] + ")"), Url = paper[0], Sha256 = paper[1], Fichier = "server.jar" });
             // Chunky seulement s'il est fait pour cette version de Paper (les autres suivent Paper de près).
-            liste.AddRange(Plugins.Derniers().Where(p => Bedrock || !(Plugins.DeBedrock(p) || p.Fichier == Consoles.Fichier)).Where(p => p.Fichier != PreGeneration.Plugin || (p.VersionsPaper != null && p.VersionsPaper.Contains(Version))));
+            liste.AddRange(plugins.Where(p => Bedrock || !(Plugins.DeBedrock(p) || p.Fichier == Consoles.Fichier)).Where(p => p.Fichier != PreGeneration.Plugin || (p.VersionsPaper != null && p.VersionsPaper.Contains(Version))));
             for (int i = 0; i < liste.Count; i++)
             {
                 var f = liste[i];
                 string texte = (i + 1) + "/" + liste.Count + " : " + f.Nom + "…";
-                Web.Fichier(f.Url, Path.Combine(temp, f.Fichier), f.Sha256, (fait, total) => Etape("telechargement", texte, fait, total), Annulation);
+                Insister(() => Web.Fichier(f.Url, Path.Combine(temp, f.Fichier), f.Sha256, (fait, total) => Etape("telechargement", texte, fait, total), Annulation));
             }
         }
 
@@ -760,10 +766,11 @@ namespace SurvieGifi
         void PreparerPvp(string temp)
         {
             Etape("telechargement", "Recherche du serveur PvP…", 0, 0);
-            var via = Plugins.Derniers().First(p => p.Fichier == @"plugins\ViaVersion.jar");
+            Plugins.AFaire via = null;
+            Insister(() => via = Plugins.Derniers().First(p => p.Fichier == @"plugins\ViaVersion.jar"));
             AccepterEula(temp);
             ServeurPvp.Installer(temp, Nom, (texte, fait, total) => Etape("telechargement", texte, fait, total), Annulation);
-            Web.Fichier(via.Url, Path.Combine(temp, via.Fichier), via.Sha256, (fait, total) => Etape("telechargement", via.Nom + "…", fait, total), Annulation);
+            Insister(() => Web.Fichier(via.Url, Path.Combine(temp, via.Fichier), via.Sha256, (fait, total) => Etape("telechargement", via.Nom + "…", fait, total), Annulation));
             Performances.MarquerSimulation(temp);
         }
 

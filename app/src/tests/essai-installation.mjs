@@ -1,4 +1,4 @@
-// Faux Cloudflare pour essai-installation.cs, avec le vrai Worker survie-gifi, un faux deSEC (/desec) et de
+// Faux Cloudflare pour essai-installation.cs, avec le vrai Worker cloudex-serveurs, un faux deSEC (/desec) et de
 // fausses versions GitHub (/releases). Une mise à jour y est tenue comme chez Cloudflare : sans keep_bindings
 // les secrets sont perdus, et une migration déjà faite est refusée.
 //   POST /essai/regler   { r2, mail, panne, comptes, etranger, clic, muet } : refus à venir (nombre de fois), Worker
@@ -6,7 +6,7 @@
 //                        lien du mail de deSEC est cliqué, muet : pas de statistiques du compte
 //   POST /essai/publier?nom=…   fichier de la dernière version publiée
 //   GET  /essai/etat     scripts, seaux, appels qui écrivent, adresse, crons, registre, desec
-// Usage : node --import wasm-loader.mjs essai-installation.mjs <port> <survie-gifi.js>
+// Usage : node --import wasm-loader.mjs essai-installation.mjs <port> <cloudex-serveurs.js>
 import http from "node:http";
 import { createHash } from "node:crypto";
 
@@ -199,7 +199,7 @@ http.createServer(async (req, res) => {
     const [, nom, sous, reste] = /^\/w\/([a-z-]+)\/([a-z0-9-]+)(\/.*)$/.exec(url.pathname) || [];
     if (nom !== "cloudex" || sous !== sousDomaine || !scripts.get(nom)?.public) { res.writeHead(404); return res.end("There is nothing here yet"); }
     // Worker neuf : Cloudflare répond encore à sa place, de temps en temps.
-    if (reste === "/admin/serveur" && regle.pasEncore > 0) { regle.pasEncore--; res.writeHead(404); return res.end("There is nothing here yet"); }
+    if (reste === "/admin/serveur" && regle.pasEncore > 0) { regle.pasEncore--; res.writeHead(404); return res.end("error code: 1042"); }
     const rep = await mod.default.fetch(new Request("http://local" + reste + url.search, { method: req.method, headers: Object.entries(req.headers).filter(([, v]) => typeof v === "string"), body: corps.length ? corps : undefined }), envDe(nom), { waitUntil() {}, passThroughOnException() {} });
     res.writeHead(rep.status, Object.fromEntries(rep.headers));
     return res.end(Buffer.from(await rep.arrayBuffer()));

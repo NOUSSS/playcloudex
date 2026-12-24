@@ -23,7 +23,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 
-namespace SurvieGifi
+namespace Cloudex
 {
     static class Json
     {
@@ -309,6 +309,12 @@ namespace SurvieGifi
         public bool Ok { get { return Code >= 200 && Code < 300; } }
     }
 
+    // Cloudflare a répondu à la place du Worker : la demande n'y est jamais entrée.
+    class PasEncoreException : Exception
+    {
+        public PasEncoreException() : base("ton cloud ne répond pas encore. S'il vient d'être installé, attends deux minutes et recommence") { }
+    }
+
     static class Nuage
     {
         // Chaque objet coûte au Worker un temps fixe, quelle que soit sa taille : c'est leur nombre à la fois
@@ -331,7 +337,7 @@ namespace SurvieGifi
         {
             var req = (HttpWebRequest)WebRequest.Create(Connexion.Url + chemin);
             req.Method = methode;
-            req.UserAgent = "survie-gifi-appli/4";
+            req.UserAgent = "Cloudex/4";
             req.Timeout = delai;
             req.ReadWriteTimeout = delai;
             code = code ?? Connexion.Code;
@@ -341,8 +347,23 @@ namespace SurvieGifi
             return req;
         }
 
+        // Un Worker neuf n'est servi partout qu'au bout de deux minutes au plus (erreur 1042 dans la documentation de
+        // Cloudflare) : après une première bonne réponse, certaines tombent encore à côté. Jusque-là, on les refait.
+        public static DateTime NeufJusqua;
+        public static int PauseNeuf = 500;
+
         public static ReponseNuage Appeler(string methode, string chemin, object corps = null,
             string salon = null, string admin = null, int delai = 20000, string code = null)
+        {
+            while (true)
+            {
+                try { return Appeler1(methode, chemin, corps, salon, admin, delai, code); }
+                catch (PasEncoreException) { if (DateTime.UtcNow > NeufJusqua) throw; }
+                Thread.Sleep(PauseNeuf);
+            }
+        }
+
+        static ReponseNuage Appeler1(string methode, string chemin, object corps, string salon, string admin, int delai, string code)
         {
             var req = Requete(methode, chemin, salon, delai, code);
             if (admin == null && req.Headers["X-Code"] != null) admin = Admin.Cle;   // il a toutes les permissions du serveur
@@ -378,6 +399,8 @@ namespace SurvieGifi
 
         static ReponseNuage Comprendre(int statut, string brut)
         {
+            // 1104 : vu sur un Worker neuf, au milieu des 1042.
+            if (Regex.IsMatch(brut, @"^\s*error code: (1042|1104)\s*$")) throw new PasEncoreException();
             var reponse = new ReponseNuage { Code = statut, Brut = brut };
             try { reponse.Donnees = Json.Serialiseur.DeserializeObject(reponse.Brut) as Dictionary<string, object>; }
             catch { }
@@ -415,7 +438,7 @@ namespace SurvieGifi
                 }
                 byte[] donnees = corps == null ? new byte[0] : Encoding.UTF8.GetBytes(Json.Serialiseur.Serialize(corps));
                 code = code ?? Connexion.Code;
-                string tete = methode + " " + u.PathAndQuery + " HTTP/1.1\r\nHost: " + u.Authority + "\r\nUser-Agent: survie-gifi-appli/4\r\nConnection: close\r\n" +
+                string tete = methode + " " + u.PathAndQuery + " HTTP/1.1\r\nHost: " + u.Authority + "\r\nUser-Agent: Cloudex/4\r\nConnection: close\r\n" +
                     (string.IsNullOrEmpty(code) ? "" : "X-Code: " + code + "\r\n") + (Compte == null ? "" : "X-Compte: " + Compte + "\r\n") + "X-Salon: " + Connexion.Salon + "\r\n" +
                     "Content-Type: application/json\r\nContent-Length: " + donnees.Length + "\r\n\r\n";
                 byte[] envoi = Encoding.ASCII.GetBytes(tete).Concat(donnees).ToArray();
@@ -466,7 +489,8 @@ namespace SurvieGifi
                 catch (WebException ex)
                 {
                     var rep = ex.Response as HttpWebResponse;
-                    if (rep != null && (int)rep.StatusCode < 500 && (int)rep.StatusCode != 408 && (int)rep.StatusCode != 429) throw;
+                    bool neuf = rep != null && (int)rep.StatusCode == 404 && DateTime.UtcNow < NeufJusqua;
+                    if (rep != null && !neuf && (int)rep.StatusCode < 500 && (int)rep.StatusCode != 408 && (int)rep.StatusCode != 429) throw;
                     if (essai >= attentes.Length) throw;
                     Thread.Sleep(attentes[essai]);
                 }
