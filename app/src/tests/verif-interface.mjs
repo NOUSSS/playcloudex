@@ -1,4 +1,4 @@
-// Icônes et composants de l'interface (choix de nouss) : pas de caractère façon emoji (←, →, ▼, ★,
+// Icônes et composants de l'interface : pas de caractère façon emoji (←, →, ▼, ★,
 // ♂, ♥…), dont le rendu change d'un système à l'autre, mais une icône SVG ; pas de <datalist> ni de
 // champ numérique du navigateur, mais un composant maison. Les commentaires ne comptent pas.
 // Couleurs et boutons du site : dans site/commun.html seulement. Une page place un bouton et change sa taille ; elle ne le repeint pas.

@@ -666,8 +666,8 @@
         return [tete_, el("div", { class: "ge-sauv" + (s.actuelle ? " actuelle" : "") }, el("b", { texte: heure(s.date) }), el("span", {}, s.par && el("span", { texte: "par " + s.par }), s.actuelle ? el("small", { texte: "Monde actuel" }) : !s.cloud && el("small", { texte: s.sorte && s.sorte !== "auto" ? "Mise de côté sur ce PC" : "Sur ce PC" })), b)].filter(Boolean);
       }));
     }
-    // Le monde recule pour tout le monde : on tape le nom du serveur (un retour fait sans que les autres le sachent, 14/12/2026).
-    // Chez l'hôte, serveur allumé : il redémarre sur la sauvegarde, sans rien arrêter soi-même (nouss, 24/12/2026).
+    // Le monde recule pour tout le monde : on tape le nom du serveur (un retour se fait sans que les autres le sachent).
+    // Chez l'hôte, serveur allumé : il redémarre sur la sauvegarde, sans rien arrêter soi-même.
     const confirmer = (s) => { const allume = moment(c).mode === "moi"; confirmerNom({ titre: allume ? "Redémarrer sur cette sauvegarde\u00a0?" : "Revenir à cette sauvegarde ?", nom: nomDe(c), bouton: allume ? "Redémarrer" : "Revenir à cette sauvegarde",
       texte: nomJour(s.date) + " à " + heure(s.date) + " : " + (allume ? "le serveur redémarre et " : "") + "le monde recule pour tout le monde. Celui d’aujourd’hui reste dans la liste.", action: async () => {
         retour = s.id; montrer();
@@ -840,7 +840,7 @@
     // ---- le formulaire
     const SORTES = [["minecraft", "Minecraft", "Ton monde : survie, créatif, mods"], ["palworld", "Palworld", "Ton monde, avec tes potes"], ["pvp", "Serveur PvP", "Combats et mini-jeux Minecraft"], ["modpack", "Modpack", "Cobblemon, Better MC, Create+…"]];
     const logoSorte = (jeu) => (jeu === "pvp" ? "https://assets.mcasset.cloud/26.2/assets/minecraft/textures/item/diamond_sword.png" : logoJeu(jeu));
-    let choisi = false;   // rien d'avance : sinon on croit que tout serveur sera du premier type montré (nouss)
+    let choisi = false;   // rien d'avance : sinon on croit que tout serveur sera du premier type montré
     const prendre = (jeu) => { v.jeu = jeu; v.modpack = null; choisi = true; if (v.monde && v.monde.jeu !== jeu) v.monde = null; montrer(); if (jeu !== "modpack") nom.focus(); else catalogue.montrer(); };
     const sortes = el("div", { class: "ge-trois" }, SORTES.map(([jeu, titre, dit]) => el("button", { type: "button", clic: () => prendre(jeu) }, jeu === "modpack" ? el("span", { class: "ge-quatre" }, PACKS.slice(0, 4).map(iconePack)) : el("img", { alt: "", src: logoSorte(jeu) }), el("span", {}, titre, el("small", { texte: dit })))));
     const question = el("h3", { tabindex: "-1", texte: "Quel serveur veux-tu créer ?" }), depart = el("div", { class: "ge-depart" }, question, sortes), pvp = sortes.children[2], tuilePacks = sortes.children[3];

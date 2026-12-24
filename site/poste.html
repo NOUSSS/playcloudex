@@ -556,7 +556,7 @@
     if (!p) return el("p", { class: "po-note", texte: "Ouvre Cloudex sur un de tes PC pour changer ton compte." });
     const lignes = el("div", { class: "po-lignes" });
     const ligne = (ordre, image, nom, valeur, clic) => { if (!pcPour(ordre)) return; const v = el("small", { texte: valeur || "" }); const b = el("button", { type: "button" }, el("img", { src: image, alt: "" }), el("span", { texte: nom }), v, icone.chevron()); b.addEventListener("click", () => clic(v)); lignes.append(b); };
-    // Sur la page d'un serveur Palworld, des objets de Palworld (choix de nouss).
+    // Sur la page d'un serveur Palworld, des objets de Palworld.
     const pal = surPalworld(), objet = (minecraft, palworld) => (pal ? "/api/objet-palworld?id=" + palworld : "/api/icone?nom=" + minecraft), moi = document.querySelector(".pl-compte img");
     ligne("pseudo", pal && moi ? moi.src : "https://mc-heads.net/avatar/" + encodeURIComponent(p.pseudo || "MHF_Steve") + "/32", pal ? "Pseudo" : "Pseudo Minecraft", p.pseudo, (v) => changerPseudo({ ...p, pseudo: v.textContent }, (t) => { v.textContent = t; }));
     ligne("codeAjouter", objet("Grass_Block", "PalSphere"), "Ajouter un serveur", "", ajouterServeur);

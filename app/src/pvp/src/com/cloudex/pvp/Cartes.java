@@ -14,7 +14,7 @@ import org.bukkit.World;
 // il ne doit rien poser dans l'espace de jeu au-dessus du sol.
 final class Cartes {
     static final int SOL = Chantier.SOL;
-    // Demi-taille des grandes arènes : 100 blocs sur 140 (choix de nouss) ; RING, celle des rings de boxe.
+    // Demi-taille des grandes arènes : 100 blocs sur 140 ; RING, celle des rings de boxe.
     static final int AX = 50, AZ = 70, RING = 24;
     static final List<Carte> TOUTES = new ArrayList<>();
 
@@ -27,7 +27,7 @@ final class Cartes {
             Carte k = carte(c[0], c[1], Type.BOXE, ch -> Decors.boxe(ch, c[0]));
             k.departZ = 10; k.cercleX = k.cercleZ = RING - 7; k.zoneX = k.zoneZ = RING; k.borneX = RING + 46; k.borneZ = RING + 67; k.dedans = (x, z) -> Math.abs(x) < RING && Math.abs(z) < RING;
         }
-        // Deux tailles de ring (choix de nouss) : 15 blocs de large, et 11, seulement à un contre un
+        // Deux tailles de ring : 15 blocs de large, et 11, seulement à un contre un
         // (Pvp.chercher).
         for (String[] c : new String[][] { { "ponton", "Le Ponton", "7" }, { "fosse", "Fosse Ardente", "7" }, { "mangrove", "La Mangrove", "5" }, { "aiguilles", "Les Aiguilles", "5" } }) {
             int r = Integer.parseInt(c[2]);
@@ -67,7 +67,7 @@ final class Cartes {
         e.departZ = 14; e.parRang = 9; e.cercleX = e.cercleZ = 14; e.zoneX = e.zoneZ = 28; e.borneX = 88; e.borneZ = 88; e.yMort = SOL - 12; e.yMax = SOL + 8;
         e.dedans = (x, z) -> Math.abs(x) <= 27 && Math.abs(z) <= 27;
         // Hikabrain, aux mesures de Funcraft : 39 blocs entre les lits à deux, 47 à quatre ; pont à 64, rien
-        // au-delà de 69, mort à 52. On pose jusque contre les murs, à quatre aussi (choix de nouss).
+        // au-delà de 69, mort à 52. On pose jusque contre les murs, à quatre aussi.
         for (String[] c : new String[][] { { "detroit", "Le Détroit Noir", "21" }, { "fort", "Fort Obsidienne", "25" } }) {
             int lit = Integer.parseInt(c[2]);
             Carte k = carte(c[0], c[1], Type.HIKA, ch -> Decors.hika(ch, c[0], lit));

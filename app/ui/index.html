@@ -177,7 +177,7 @@
   #etapesInstall .prog { margin: 4px 0; }
   #etapesInstall li.attend { color: var(--texte); }
   #etapesInstall li.attend .marque i { background: var(--attente); }
-  /* Ce que l'étape attend de la personne : sous l'étape même, sans cadre (choix de nouss). */
+  /* Ce que l'étape attend de la personne : sous l'étape même, sans cadre. */
   .encart { grid-column: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 4px 0 8px; color: var(--texte); }
   .encart .bouton { margin-top: 4px; }
   .encart p { overflow-wrap: anywhere; user-select: text; }
@@ -1687,7 +1687,7 @@
   const encartInstall = $("encartInstall");   // voyage d'une étape à l'autre
   const ETAPES_INSTALL = [["compte", "Compte Cloudflare"], ["stockage", "Stockage des mondes"], ["cloud", "Le cloud qui sait qui héberge"], ["site", "Le site de tes serveurs"]];
   const ENCARTS = {
-    // Textes de nouss ; le prix est celui de PRIX_GO, arrondi. L'avertissement : Stockage.DoitAvertir.
+    // Le prix est celui de PRIX_GO, arrondi. L'avertissement : Stockage.DoitAvertir.
     carte: () => [null, "Le stockage est gratuit jusqu’à 10 Go, puis environ 0,02 $ par Go et par mois. Cloudex t’avertit quand tu atteins la limite gratuite.", "Ajouter une carte chez Cloudflare"],
     mail: (m) => ["Confirme ton adresse mail", "Cloudflare t’a envoyé un lien" + (m.mail ? " à " + m.mail : "") + ". Cloudex continue tout seul dès que c’est fait.", "Ouvrir Cloudflare"],
     compte: () => [null, "Choisis celui où garder tes mondes.", null],
@@ -2205,8 +2205,8 @@
   // de l'appli (OuvrirLien) refuse.
   const nomDansLien = (nom) => encodeURIComponent(nom).replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
 
-  // Adresses données par le Worker, affichées même serveur arrêté. Page publique : toujours <site>/<id>
-  // (choix de nouss) ; <id>.<domaine> est l'adresse de jeu.
+  // Adresses données par le Worker, affichées même serveur arrêté. Page publique : toujours <site>/<id> ;
+  // <id>.<domaine> est l'adresse de jeu.
   function pageServeur(e) {
     const s = e.serveur;
     if (!s || !ORIGINE_SITE) return null;
@@ -2481,7 +2481,7 @@
   function recevoirSite(m) {
     if ("infos" in m) {
       Object.assign(siteA, { infos: m.infos, attend: null });
-      // Fin de l'installation : le choix s'ouvre de lui-même pour qui a un domaine (choix de nouss).
+      // Fin de l'installation : le choix s'ouvre de lui-même pour qui a un domaine.
       if (m.infos && !siteA.propose && $("siteChoix").closest(".etapes")) siteA.ouvert = siteA.propose = !m.infos.site && m.infos.domaines.length > 0;
     }
     if (m.attend) Object.assign(siteA, { attend: m.attend, erreur: "" });
@@ -4537,8 +4537,8 @@
     }
   }
 
-  // Le monde recule pour tout le monde : on tape le nom du serveur pour confirmer (14/12/2026, un retour
-  // fait sans que les autres le sachent). Majuscules, accents, apostrophes et espaces en trop ne comptent pas.
+  // Le monde recule pour tout le monde : on tape le nom du serveur pour confirmer (un retour se fait
+  // sans que les autres le sachent). Majuscules, accents, apostrophes et espaces en trop ne comptent pas.
   const pourComparer = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[’‘`]/g, "'").replace(/\s+/g, " ").trim();
   function confirmerRetour(s) {
     const nom = etat.serveur ? etat.serveur.nom : "", allume = peutRedemarrer(etat);

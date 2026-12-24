@@ -1470,7 +1470,7 @@ namespace Cloudex
         // À la fabrication : seulement les erreurs (sur la sortie standard), pour dire au journal ce qui a raté.
         const string ErreursSeules = "-Xlog:aot*=error -Xlog:cds*=error ";
         const int EchecsMax = 2;
-        // « 3 » : ni les échecs ni les enregistrements d'avant le 22/12/2026 (vrais hébergements) ne comptent.
+        // « 3 » : ni les échecs ni les enregistrements des noms d'avant ne comptent.
         const string FinEchecs = ".echecs3", FinEnregistrement = ".aotconf3";
 
         static string Lire(ZipArchive zip, string nom)

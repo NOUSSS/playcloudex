@@ -120,7 +120,7 @@ if (tour()) {
   await fermer(p);
 }
 
-// ---------- l'adresse demande le code (choix de nouss) ----------
+// ---------- l'adresse demande le code ----------
 if (tour()) {
   const garde = etat.adresses; etat.adresses = null;
   const p = await ouvrir("/test");
@@ -659,7 +659,7 @@ if (tour()) {
   await c.close();
 }
 
-// ---------- passer d'un serveur à l'autre : rien ne bouge à l'écran (vu chez nouss), et le souvenir ne survit pas au compte ----------
+// ---------- passer d'un serveur à l'autre : rien ne bouge à l'écran, et le souvenir ne survit pas au compte ----------
 // Le PC sait tout ce que l'appli annonce (lu dans son code) : un bouton ajouté pour un nouvel ordre est essayé aussi.
 const SAIT = [...new Set(fs.readdirSync(depot + "/app/src").filter((n) => n.endsWith(".cs")).flatMap((n) => [...fs.readFileSync(depot + "/app/src/" + n, "utf8").matchAll(/ordres\["(\w+)"\] =/g)].map((m) => m[1])))];
 for (const largeur of [1920, 1000, 390]) {
@@ -701,7 +701,7 @@ for (const largeur of [1920, 1000, 390]) {
   retire = null; await p.goto(B + "/pvp"); await attendre(p, 1500);
   const rentre = await etatIci();
   verifie("serveur sorti du compte puis revenu, " + largeur + " px : menu et adresse suivent", !sorti.menu && !sorti.adresse && rentre.menu && rentre.barres === 1 && rentre.adresse && !erreurs.length, { sorti, rentre, erreurs });
-  // Bannière : un nom et une adresse longs à toutes les largeurs (nom coupé contre l'adresse, vu par nouss dans la fenêtre de l'appli).
+  // Bannière : un nom et une adresse longs à toutes les largeurs (nom coupé contre l'adresse).
   await p.evaluate(() => { document.getElementById("banniereNom").textContent = "Les aventuriers du lagon perdu"; document.querySelector(".adresse.choisie dd").textContent = "les-aventuriers-du-lagon.exemple.fr"; });
   const rates = [];
   for (const l of largeur === 390 ? [360, 390, 600] : [680, 800, 901, 1016, 1181, 1300, 1900]) {

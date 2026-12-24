@@ -15,7 +15,7 @@
 <!-- {{COMMUN}} -->
 <style>
   /* Utilitaire : aide de jeu, la même pour tout le monde. Enchantements dans un inventaire du jeu et
-     infobulle de Minecraft (choix de nouss).
+     infobulle de Minecraft.
      Aussi dans l'appli (?appli), sans le lien vers le site. Direction : site/DESIGN.md. */
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; scrollbar-color: var(--bord) var(--puits); }
@@ -237,7 +237,7 @@
   .pw-noeud b { position: absolute; right: -6px; bottom: -6px; min-width: 20px; padding: 0 4px; background: var(--puits); border: 2px solid var(--filet); border-radius: 6px; color: var(--texte); font: 800 11px/14px var(--dymo); text-align: center; }
   .pw-arbre > li > .pw-noeud { border-color: var(--cle); }
   .pw-desc { margin-top: 12px !important; }
-  /* Niveau de technologie : badge dans le coin de l'image (choix C de nouss). */
+  /* Niveau de technologie : badge dans le coin de l'image. */
   .pw-image-niv { position: relative; flex: none; display: block; }
   .pw-image-niv b { position: absolute; left: 4px; bottom: 4px; padding: 1px 6px; background: var(--cle); border-radius: 4px; color: var(--encre); font: 800 12px/16px var(--dymo); }
   .pw-fab-meta { padding-top: 14px; color: var(--texte-2); font-size: 14px; font-weight: 500; }
@@ -661,7 +661,7 @@
     const largeur = (t) => [...t].reduce((s, car) => s + (glyphes.get(car) || glyphes.get("?")).avance, 0);
     const w = Math.max(...lignes.map((l) => l.reduce((s, [t]) => s + largeur(t), 0)));
     const h = lignes.length > 1 ? lignes.length * 10 : 8;
-    // Marge du texte plus large que dans le jeu (4 px) : choix de nouss.
+    // Marge du texte plus large que dans le jeu (4 px).
     const M = 7;
     const W = w + 2 * M, H = h + 2 * M;
     const c = document.createElement("canvas");
@@ -1490,7 +1490,7 @@
   }
   // Fabrication : où (ateliers avec leur icône), à quel niveau de technologie, combien.
   const imgAtelier = (ic) => ic ? `<img src="/api/ui-palworld?sorte=atelier&n=${encodeURIComponent(ic)}" alt="" width="32" height="32" loading="lazy">` : "";
-  // Combien en fabriquer : une petite pastille à côté du nom, sans libellé (choix A de nouss).
+  // Combien en fabriquer : une petite pastille à côté du nom, sans libellé.
   const combien = (n) => `<span class="pw-qte"><button type="button" data-pas="-1" aria-label="Un de moins">${ICO.moins}</button><input id="pwCombien" inputmode="numeric" autocomplete="off" value="${n}" aria-label="Combien en fabriquer"><button type="button" data-pas="1" aria-label="Un de plus">${ICO.plus}</button></span>`;
   function fabrication(o, n) {
     const meta = (o.fait || 1) > 1 ? o.fait + " par fabrication" : "";

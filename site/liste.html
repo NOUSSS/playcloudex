@@ -167,7 +167,7 @@
   function carte(s, maintenant) {
     const li = el("li", "carte"), tete = el("div", "tete"), textes = el("div"), nom = el("a", "nom", s.nom || s.id);
     nom.href = "/" + encodeURIComponent(s.id);
-    // Pas de point devant l'état (choix de nouss) : « En ligne » en vert suffit.
+    // Pas de point devant l'état : « En ligne » en vert suffit.
     const etat = el("p", "etat"), mot = motEtat(s, maintenant);
     if (enLigne(s)) etat.append(el("b", "", "En ligne"), mot.slice("En ligne".length)); else etat.textContent = mot;
     textes.append(nom, etat);

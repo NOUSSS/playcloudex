@@ -242,7 +242,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         List<Terrain> l = new ArrayList<>();
         for (Terrain t : terrains) if (!t.occupe && t.carte.type == m.carte) l.add(t);
         // À plusieurs, une grande carte : obligée en sumo (le petit ring n'est que pour deux), sinon s'il en
-        // reste. Au Murder et au Prop Hunt, le manoir ne sort qu'à neuf (choix de nouss).
+        // reste. Au Murder et au Prop Hunt, le manoir ne sort qu'à neuf.
         boolean sumo = m.carte == Carte.Type.SUMO, hika = m.carte == Carte.Type.HIKA, cache = m.carte == Carte.Type.MANOIR;
         if (joueurs > (sumo || hika ? 2 : cache ? 8 : 4) && (sumo || l.stream().anyMatch(t -> t.carte.grande))) l.removeIf(t -> !t.carte.grande);
         else if ((joueurs <= 2 && hika || joueurs <= 8 && cache) && l.stream().anyMatch(t -> !t.carte.grande)) l.removeIf(t -> t.carte.grande);

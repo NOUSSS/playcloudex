@@ -1226,7 +1226,7 @@ function adressesDe(s) {
   return adresses;
 }
 
-// L'adresse vise la box de l'hôte : la page publique ne la donne pas (choix de nouss). Elle s'ouvre avec le
+// L'adresse vise la box de l'hôte : la page publique ne la donne pas. Elle s'ouvre avec le
 // code, au compte connecté qui l'a, ou à une connexion reconnue.
 async function adressesPour(req, env, registre, ip) {
   const corps = await req.json().catch(() => ({}));
@@ -2359,7 +2359,7 @@ async function mortsDeGeneration(env, id, h, fichiers, g) {
       h.morts.push(mort);
     }
     // Retour à une sauvegarde (compteur qui redescend) : les morts déjà notées restent, toutes parties
-    // confondues (choix de nouss) ; on repart du compteur repris.
+    // confondues ; on repart du compteur repris.
     h.suivi[c.uuid] = { s: c.s, d: c.d, k: c.k, p: c.p };
   }
   return lectures;
@@ -3538,7 +3538,7 @@ export class Coordinateur {
     for (const [cle, r] of Object.entries(a.refuses)) if ((r.jeu || r.par === "banni") && !bannis.has(cle)) debannirAcces(a, cle, null, t);
   }
 
-  // Un pseudo jamais vu entre tout seul et se lie à cette connexion (choix de nouss) ; un pseudo connu
+  // Un pseudo jamais vu entre tout seul et se lie à cette connexion ; un pseudo connu
   // n'entre que depuis une connexion où il a joué, ou où une appli avec le code s'est signalée : sans
   // vérification des comptes, n'importe qui prendrait sinon le perso d'un pote. « sansDemande » : connexion
   // par l'IP nue de la box (robot), un pseudo jamais vu est refusé. « verifie » : les comptes sont-ils vérifiés

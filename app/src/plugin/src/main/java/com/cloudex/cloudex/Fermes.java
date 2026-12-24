@@ -22,7 +22,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 // Les cultures y poussent seules. Les monstres n'apparaissent qu'autour des joueurs : une ferme dont le
 // repère nomme le sien (« Ferme à creepers ») est servie par Monstres.
 //
-// Personne de connecté : tout est relâché (choix de nouss).
+// Personne de connecté : tout est relâché.
 final class Fermes implements Listener {
     static final int RAYON = 1;                 // tronçons autour de celui du repère : 3 × 3 = 48 blocs de côté
     static final int MAX_FERMES = 20;

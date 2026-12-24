@@ -49,6 +49,8 @@ node "$ICI/verif-attentes.mjs" "$D/app/src"
 node "$ICI/verif-gardes.mjs" "$D"
 echo "== Rien de privé"
 node "$ICI/verif-prive.mjs" "$D"
+echo "== Commentaires et textes courts"
+node "$ICI/verif-ecrits.mjs" "$D" $DEPUIS
 echo "== Consignes des agents"
 node "$ICI/verif-consignes.mjs" "$D"
 echo "== Icônes et composants de l'interface"

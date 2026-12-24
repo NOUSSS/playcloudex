@@ -53,7 +53,7 @@ import org.bukkit.inventory.meta.Repairable;
 import org.bukkit.plugin.java.JavaPlugin;
 
 // Les repères du serveur dans le jeu : /reperes les liste, /repere ajouter <nom> note l'endroit où l'on est.
-// Pas de guidage (choix de nouss). Le code du serveur arrive par les variables CLOUDEX_*, jamais écrit dans
+// Pas de guidage. Le code du serveur arrive par les variables CLOUDEX_*, jamais écrit dans
 // le monde, qui voyage.
 //
 // Qui peut entrer : pour chaque joueur Java, le plugin demande au Worker (/direct/entree) si ce pseudo peut
@@ -348,7 +348,7 @@ public final class Cloudex extends JavaPlugin implements Listener {
         String pseudo = e.getName();
         // Joueurs Bedrock (Floodgate) : l'appli qui héberge les vérifie déjà. Reconnus à l'identifiant
         // que Floodgate tire du compte Xbox (00000000-0000-0000-…), pas au seul « . » du pseudo : un
-        // client Java hors ligne peut s'appeler « .Malo » (Paper l'accepte, essayé le 21/12/2026), et
+        // client Java hors ligne peut s'appeler « .Malo » (Paper l'accepte), et
         // son identifiant vient alors de son pseudo. Un compte Bedrock lié à un compte Java prend le
         // pseudo Java, sans « . » : il passe par la garde comme les autres.
         if (pseudo.startsWith(".") && e.getUniqueId().getMostSignificantBits() == 0) return;
