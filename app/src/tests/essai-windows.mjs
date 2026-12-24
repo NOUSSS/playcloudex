@@ -47,10 +47,12 @@ export function cacher(valeur) {
 export const taire = (t) => [...secrets].sort((a, b) => b.length - a.length).reduce((x, s) => x.replaceAll(s, "***"), String(t))
   .replace(/https?:\/\/panel\.warden\.cloud\/claim\/\S+/g, "***");   // Geyser : ce lien donne la main sur l'adresse Bedrock
 
+let quota = null, fini = false;   // erreur posée par surveillerQuota : tout s'arrête là, sauf la fermeture et le ménage
 export async function attendre(quoi, secondes, essai) {
   const fin = Date.now() + secondes * 1000;
   let derniere = null;
   while (Date.now() < fin) {
+    if (quota && !fini) throw quota;
     try { const r = await essai(); if (r) return r; derniere = null; } catch (e) { if (e.definitif) throw e; derniere = e; }
     await dormir(1000);
   }
@@ -107,7 +109,51 @@ export async function nettoyer() {
     await api("DELETE", seau);
   }
   dire("Compte d'essai vidé (" + objets + " fichiers).");
+  return id;
 }
+
+// ---------- quota gratuit ----------
+// Le compte d'essai a une carte, demandée par R2 : il ne doit jamais rien coûter (nouss, 24/12/2026). L'offre gratuite,
+// et la part au-delà de laquelle l'essai ne part pas, puis s'arrête en route. Les compteurs de Cloudflare ont quelques
+// minutes de retard : la marge les couvre.
+const GRATUIT = { octets: 10e9, ecritures: 1e6, lectures: 10e6, appels: 1e5 };   // Go et opérations R2 par mois, appels des Workers par jour
+const NOMS = { octets: "stockage", ecritures: "écritures R2 du mois", lectures: "lectures R2 du mois", appels: "appels des Workers du jour" };
+const PART_DEPART = 0.4, PART_ARRET = 0.6;
+const LECTURES = ["HeadBucket", "HeadObject", "GetObject", "UsageSummary", "GetBucketEncryption", "GetBucketLocation", "GetBucketCors", "GetBucketLifecycleConfiguration"];
+const GRATUITES = ["DeleteObject", "DeleteObjects", "DeleteBucket", "AbortMultipartUpload"];
+const REQUETE = "query($c:String!,$mois:Time!,$jour:Time!){viewer{accounts(filter:{accountTag:$c}){"
+  + "r2:r2OperationsAdaptiveGroups(limit:1000,filter:{datetime_geq:$mois}){sum{requests} dimensions{actionType}}"
+  + " appels:workersInvocationsAdaptive(limit:1000,filter:{datetime_geq:$jour}){sum{requests}}}}}";
+
+export async function consomme(id) {
+  const jour = new Date().toISOString().slice(0, 10) + "T00:00:00Z", mois = jour.slice(0, 8) + "01T00:00:00Z";
+  const g = await api("POST", "/graphql", { query: REQUETE, variables: { c: id, mois, jour } });
+  const compte = g.data && g.data.viewer.accounts[0];
+  if (!compte) throw new Error("consommation du compte d'essai illisible (droit « Account Analytics : Read » du jeton ?) : " + (((g.errors || [])[0] || {}).message || ""));
+  const metriques = (await api("GET", "/accounts/" + id + "/r2/metrics")).result, u = { octets: 0, ecritures: 0, lectures: 0, appels: 0 };
+  for (const classe of Object.values(metriques)) for (const e of Object.values(classe)) u.octets += (e.payloadSize || 0) + (e.metadataSize || 0);
+  // Une opération inconnue compte comme une écriture, la plus chère.
+  for (const { sum, dimensions } of compte.r2) if (!GRATUITES.includes(dimensions.actionType)) u[LECTURES.includes(dimensions.actionType) ? "lectures" : "ecritures"] += sum.requests;
+  for (const { sum } of compte.appels) u.appels += sum.requests;
+  return u;
+}
+const pourCent = (n) => (100 * n).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " %";
+export const direConsomme = (u) => Object.keys(GRATUIT).map((k) => NOMS[k] + " " + pourCent(u[k] / GRATUIT[k])).join(", ");
+export function verifierQuota(u, part) {
+  const trop = Object.keys(GRATUIT).filter((k) => !(u[k] <= part * GRATUIT[k]));
+  if (trop.length) throw definitif("quota gratuit du compte d'essai trop entamé, l'essai s'arrête avant de coûter (" + direConsomme(u) + ")");
+}
+// Pendant l'essai, chaque minute. Deux lectures ratées de suite arrêtent aussi : on n'avance pas sans compteur.
+function surveillerQuota(id) {
+  let ratees = 0;
+  return setInterval(async () => {
+    try { verifierQuota(await consomme(id), PART_ARRET); ratees = 0; }
+    catch (e) { if (e.definitif || ++ratees > 1) quota = quota || Object.assign(e, { definitif: true }); }
+  }, 60000);
+}
+// Ménage raté : le stockage se vide quand même tout seul au bout d'un jour.
+const effacerSeul = (id) => api("PUT", "/accounts/" + id + "/r2/buckets/" + SEAU + "/lifecycle", { rules: [{ id: "essai", enabled: true, conditions: { prefix: "" },
+  deleteObjectsTransition: { condition: { type: "Age", maxAge: 86400 } } }] });
 
 // ---------- la page de connexion de Cloudflare, jouée ----------
 // Mêmes contrôles que Cloudflare : client, forme de la demande, PKCE. Rend le nombre de connexions faites.
@@ -350,9 +396,13 @@ async function parcours(travail) {
   const marque = randomBytes(8).toString("hex");
   // Hérité par l'appli, y compris quand c'est le navigateur qui l'ouvre.
   process.env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=" + PORT_VUE;
-  let connexion, edge, enCours = pc1, erreur = null;
+  let connexion, edge, compte, garde, enCours = pc1, erreur = null;
   try {
-    await nettoyer();   // restes d'un essai coupé
+    compte = await nettoyer();   // restes d'un essai coupé
+    const avantEssai = await attendre("la consommation du compte d'essai", 30, () => consomme(compte));
+    dire("Quota gratuit déjà consommé : " + direConsomme(avantEssai));
+    verifierQuota(avantEssai, PART_DEPART);
+    garde = surveillerQuota(compte);
     connexion = await fausseConnexion({ pfx: readFileSync(process.env.PFX), passphrase: process.env.PFX_MOT_DE_PASSE });
 
     // Les pages que Cloudex ouvre arrivent dans cet Edge (essai-windows.ps1) : il est là avant lui.
@@ -364,6 +414,7 @@ async function parcours(travail) {
     await installer(pc1);
     if (!connexion.faites.n) throw new Error("l'installation a fini sans passer par la connexion");
     dire("PC 1 : installation guidée finie");
+    await effacerSeul(compte);
     const installation = (pc1.lire("app/connexion.txt").match(/\/\/cloudex\.([a-z0-9-]+)\.workers\.dev/) || [])[1];
     if (!installation) throw new Error("l'installation n'a pas noté l'adresse de son cloud");
     cacher(installation);
@@ -411,6 +462,8 @@ async function parcours(travail) {
     erreur = e;
     if (enCours.page) await enCours.capturer("echec");
   } finally {
+    clearInterval(garde);
+    fini = true;
     if (edge) await edge.close().catch(() => {});
     try { await enCours.fermer(); } catch { try { execFileSync("taskkill", ["/F", "/T", "/IM", "Cloudex.exe"], { stdio: "ignore" }); } catch {} }
     if (connexion) connexion.serveur.close();
@@ -419,6 +472,7 @@ async function parcours(travail) {
       writeFileSync(nom + "-appli.txt", taire(pc.journal()));
       writeFileSync(nom + "-paper.txt", taire(pc.console()));
     }
+    if (compte) await consomme(compte).then((u) => dire("Quota gratuit consommé, cet essai compris (compteurs en retard de quelques minutes) : " + direConsomme(u)), () => {});
     try { await nettoyer(); } catch (e) { erreur = erreur || e; }
   }
   if (erreur) throw erreur;

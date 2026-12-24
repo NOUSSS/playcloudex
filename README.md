@@ -67,8 +67,11 @@ Windows de GitHub installe Cloudex, crée un serveur, l'héberge, envoie son mon
 
 1. un compte Cloudflare sans rien dedans, R2 activé une fois dans son tableau de bord ;
 2. un jeton d'utilisateur (My Profile, API Tokens, Create Custom Token) limité à ce compte : Account > Workers Scripts : Edit,
-   Workers R2 Storage : Edit, Account Settings : Read, et User > User Details : Read ;
+   Workers R2 Storage : Edit, Account Settings : Read, Account Analytics : Read, et User > User Details : Read ;
 3. ce jeton dans le secret `CLOUDFLARE_ESSAI_JETON` du dépôt.
+
+Il ne doit rien coûter : l'essai refuse de partir au-delà de 40 % d'un quota gratuit (R2 et Workers), s'arrête à 60 %, et le
+stockage s'efface tout seul au bout d'un jour si le ménage rate.
 
 À la main : Actions, « Essai Windows », Run workflow. Les captures et les journaux sont dans les fichiers du lancement.
 Pas couverts, à essayer sur un vrai PC : la box, les accords de Windows, l'adresse d'un serveur, un joueur qui entre.
