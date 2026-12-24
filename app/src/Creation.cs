@@ -501,7 +501,9 @@ namespace SurvieGifi
             }
             var corps = Corps();
             corps["essai"] = true;
-            Verifier(Nuage.Appeler("POST", "/admin/serveur", corps, null, Admin.Cle, 30000, ""));
+            var essai = Nuage.Appeler("POST", "/admin/serveur", corps, null, Admin.Cle, 30000, "");
+            Verifier(essai);
+            if (pack != null && !Json.Vrai(essai.Donnees, "modpacks")) throw new Exception("le cloud n'est pas encore prêt pour les modpacks");
 
             string temp = Dossier + ".creation";
             if (Directory.Exists(temp)) Directory.Delete(temp, true);

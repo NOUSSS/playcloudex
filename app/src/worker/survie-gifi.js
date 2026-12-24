@@ -1203,7 +1203,7 @@ async function routesAdmin(req, env, url) {
       if (!s.relais) return json({ erreur: "relais-plein" }, 409);
     } else if (corps.relais !== undefined) return json({ erreur: "relais" }, 400);
     // essai : tout vérifier sans rien enregistrer (l'appli le fait avant de télécharger quoi que ce soit).
-    if (corps.essai) return json({ ok: true, essai: true });
+    if (corps.essai) return json({ ok: true, essai: true, modpacks: true });
     if (!s.code || corps.nouveauCode) {
       do s.code = nouveauCode(); while (codePris(registre, s.code));
     }
@@ -3140,7 +3140,7 @@ export class Coordinateur {
       // Dernier serveur éteint proprement : par qui, quand, pourquoi (/liberer).
       arret: s.arret || null,
       mods: vueMods(s.mods),
-      modpacks: true,   // une appli n'en crée pas tant que ce Worker ne sait pas les relire
+      modpacks: true,   // une appli n'en installe pas tant que ce Worker ne sait pas les relire
       genre: s.genre || undefined,   // « pvp » : la page du site n'est pas celle d'une survie (genreDe)
       acces: this.vueAcces(s),
     };

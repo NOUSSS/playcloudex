@@ -104,7 +104,7 @@ namespace SurvieGifi
                 catch (UnauthorizedAccessException ex) { throw new Exception("ferme Minecraft, puis réessaie (" + ex.Message.TrimEnd('.') + ")"); }
                 Json.Ecrire(Path.Combine(dossier, FichierEtat), new Dictionary<string, object>
                 {
-                    { "nom", Nom }, { "moteur", moteur }, { "cle", cle }, { "jars", jars.Keys.ToArray() }, { "sans", sans.ToArray() }, { "vus", facultatifs.ToArray() },
+                    { "nom", Nom }, { "moteur", moteur }, { "cle", cle }, { "jars", jars.Keys.ToArray() }, { "sans", sans.ToArray() }, { "vus", facultatifs.ToArray() }, { "modpack", Modpack == null ? null : Modpack.Version },
                     { "fichiers", notes.ToDictionary(n => n.Key, n => (object)n.Value) }
                 });
             }
@@ -140,6 +140,8 @@ namespace SurvieGifi
                 options = OptionsDuPack.Where(fichiers.ContainsKey).Select(o => fichiers[o]).FirstOrDefault();
                 // Ses options et sa liste de serveurs sont au joueur ; notre état n'est à personne d'autre.
                 foreach (string f in new[] { "options.txt", "servers.dat", FichierEtat }) fichiers.Remove(f);
+                // Un monde solo du pack serait écrasé, partie du joueur comprise, à la version suivante.
+                foreach (string f in fichiers.Keys.Where(k => k.StartsWith("saves/", StringComparison.OrdinalIgnoreCase)).ToList()) fichiers.Remove(f);
                 return Modpacks.Changements(notes, fichiers, out notes);
             }
         }
@@ -345,7 +347,7 @@ namespace SurvieGifi
             foreach (string id in Directory.GetDirectories(racine).Select(Path.GetFileName).Where(i => PackJoueur.Installe(jeu, i)))
             {
                 var e = PackJoueur.Etat(jeu, id);
-                r[id] = new Dictionary<string, object> { { "cle", Json.Texte(e, "cle") }, { "sans", Json.Textes(e, "sans").ToArray() } };
+                r[id] = new Dictionary<string, object> { { "cle", Json.Texte(e, "cle") }, { "modpack", Json.Texte(e, "modpack") }, { "sans", Json.Textes(e, "sans").ToArray() } };
             }
             return r;
         }
@@ -422,7 +424,8 @@ namespace SurvieGifi
                 var e = Json.Dico(packs, actuel.Id);
                 if (m == null || e == null) return;
                 string cle = actuel.Id + Json.Texte(m, "cle");
-                if (Json.Texte(e, "cle") == Json.Texte(m, "cle"))
+                // Une appli d'avant notait la même clé sans poser le modpack.
+                if (Json.Texte(e, "cle") == Json.Texte(m, "cle") && (Json.Dico(m, "modpack") == null || Json.Texte(e, "modpack") != null))
                 {
                     if (!PackJoueur.Inscrit(PackJoueur.Jeu, actuel.Id)) PackJoueur.Inscrire(PackJoueur.Jeu, actuel.Id, actuel.Nom);
                     return;

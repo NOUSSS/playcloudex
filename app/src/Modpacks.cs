@@ -149,7 +149,7 @@ namespace SurvieGifi
         // Un réglage du pack posé chez le serveur ? Jamais à la racine : c'est là que sont ceux de Cloudex (server.properties…).
         public static bool PourServeur(string chemin)
         {
-            return chemin.Contains("/") && !DuClient.Any(d => chemin.StartsWith(d, StringComparison.OrdinalIgnoreCase));
+            return chemin.Contains("/") && chemin.Length <= 150 && !DuClient.Any(d => chemin.StartsWith(d, StringComparison.OrdinalIgnoreCase));
         }
 
         // La version d'un pack chez Modrinth, relue d'après les seuls identifiants reçus du site.
@@ -189,6 +189,17 @@ namespace SurvieGifi
             return l;
         }
 
+        // Met sur le serveur, parmi les mods du pack, ce dont ceux-là ont besoin.
+        public static void AvecBesoins(List<ModServeur> mods, IEnumerable<ModServeur> depuis)
+        {
+            var aVoir = new Queue<ModServeur>(depuis.ToList());
+            while (aVoir.Count > 0)
+            {
+                var besoins = aVoir.Dequeue().Besoins;
+                foreach (var m in mods.Where(m => m.DuPack && !m.Serveur && besoins.Contains(m.Projet))) { m.Serveur = true; aVoir.Enqueue(m); }
+            }
+        }
+
         static List<ModServeur> ModsDuPack(Modpack pack, ContenuPack contenu)
         {
             var mods = contenu.Fichiers.Where(f => f.EstMod).ToList();
@@ -211,12 +222,7 @@ namespace SurvieGifi
             }
             // Fabric refuse de démarrer sans ce dont un mod du serveur a besoin, même marqué « client » (Athena dans Cobbleverse), et
             // ignore seul un mod du client. NeoForge ne l'ignore pas : Sodium l'arrêterait.
-            for (bool encore = contenu.Logiciel == "fabric"; encore; )
-            {
-                encore = false;
-                var besoins = new HashSet<string>(r.Where(m => m.Serveur).SelectMany(m => m.Besoins));
-                foreach (var m in r.Where(m => !m.Serveur && besoins.Contains(m.Projet))) m.Serveur = encore = true;
-            }
+            if (contenu.Logiciel == "fabric") AvecBesoins(r, r.Where(m => m.Serveur));
             foreach (var e in contenu.Apportes(true).Where(e => e.Key.StartsWith("mods/") && Modrinth.NomSur(e.Key.Substring(5))))
             {
                 byte[] jar = PaquetPvp.Contenu(e.Value);
@@ -227,7 +233,6 @@ namespace SurvieGifi
                 r.Add(new ModServeur { Projet = "pack:" + nom, Titre = Path.GetFileNameWithoutExtension(nom), Fichier = nom, Taille = jar.Length, Sha512 = sha, Joueurs = "requis", DuPack = true });
                 Modrinth.Ranger(sha, jar);
             }
-            // Le même mod deux fois (dossier du pack et liste) empêcherait le serveur de démarrer.
             if (pack.Joueurs == "non") foreach (var m in r) m.Joueurs = "non";
             else pack.Joueurs = r.Any(m => m.Serveur && m.Joueurs == "requis") ? "requis" : "envie";
             if (!r.Any(m => m.Serveur)) throw new Exception(pack.Titre + " ne sert que chez les joueurs, pas sur un serveur");
@@ -344,7 +349,7 @@ namespace SurvieGifi
 
         static bool Faut(ListeMods l) { return l != null && l.Modde && l.Minecraft != null && Paper.Comparer(l.Minecraft, "26.1") < 0; }
 
-        public static string Pour(ListeMods l) { return Faut(l) ? Exe : Chemins.Java; }
+        public static string Pour(ListeMods l) { return Faut(l) && (l.Modpack != null || File.Exists(Exe)) ? Exe : Chemins.Java; }
 
         // Une fois par PC (50 Mo), à la création ou au premier hébergement d'un tel serveur.
         public static void Preparer(ListeMods l, Action<string, long, long> suivre, CancellationToken annulation)
@@ -352,7 +357,14 @@ namespace SurvieGifi
             if (!Faut(l) || File.Exists(Exe)) return;
             string zip = Path.Combine(Chemins.Cache, "java21.zip"), temp = Dossier + ".neuf";
             Directory.CreateDirectory(Chemins.Cache);
-            Web.Fichier(Url, zip, Sha256, (fait, total) => suivre("Java 21, une seule fois…", fait, total), annulation);
+            try { Web.Fichier(Url, zip, Sha256, (fait, total) => suivre("Java 21, une seule fois…", fait, total), annulation); }
+            catch (Exception ex)
+            {
+                // Sans modpack, il tournait déjà avec le Java de l'appli.
+                if (l.Modpack != null || annulation.IsCancellationRequested) throw;
+                Program.JournalFichier("[Appli] Java 21 pas téléchargé, le serveur garde Java 25 : " + ex.Message);
+                return;
+            }
             if (Directory.Exists(temp)) Directory.Delete(temp, true);
             ZipFile.ExtractToDirectory(zip, temp);
             string dedans = Directory.GetDirectories(temp).Single();

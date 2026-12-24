@@ -357,6 +357,7 @@ namespace SurvieGifi
                 }
             }
             l.Nettoyer();
+            Modpacks.AvecBesoins(l.Mods, l.Mods.Where(m => m.Serveur && !m.DuPack));
             foreach (var e in ennemis)
             {
                 var autre = l.Mods.FirstOrDefault(m => m.Projet == e.Item2);

@@ -273,8 +273,9 @@
       for (const g of S.geres) l.push(ligne(g, { titre: "Plugin" }, { texte: "Géré par Cloudex", seule: true }));
     }
     zones.installes.replaceChildren(el("h2", { texte: S.modpack ? "Ajoutés au modpack" : "Installés" }), l.length ? el("div", { class: "md-liste" }, l) : el("p", { class: "md-mot", texte: "Aucun " + mot(N.logiciel) + " pour l’instant." }));
-    zones.pack.hidden = !S.pack || change();
-    if (S.pack) zones.pack.replaceChildren(el("div", { class: "md-rang" }, el("div", {}, el("img", { src: LOGOS.modrinth, alt: "" }), el("span", {}, el("b", { texte: "Pack pour tes potes" }), el("small", { texte: "Avec Cloudex, ils " + (S.modpack ? "l’installent" : "les installent") + " depuis la page du serveur. Sinon, envoie-leur le lien, il s’ouvre avec l’appli Modrinth." }))), el("button", { type: "button", class: "pl-bouton", texte: "Copier le lien", clic: copier })));
+    const pack = S.pack || (S.modpack && S.modpack.joueurs !== "non");
+    zones.pack.hidden = !pack || change();
+    if (pack) zones.pack.replaceChildren(el("div", { class: "md-rang" }, el("div", {}, el("img", { src: LOGOS.modrinth, alt: "" }), el("span", {}, el("b", { texte: "Pack pour tes potes" }), el("small", { texte: "Avec Cloudex, ils " + (S.modpack ? "l’installent" : "les installent") + " depuis la page du serveur. Sinon, envoie-leur le lien, il s’ouvre avec l’appli Modrinth." }))), el("button", { type: "button", class: "pl-bouton", texte: "Copier le lien", clic: copier })));
   }
   async function copier(ev) {
     const b = ev.currentTarget, lien = location.origin + "/api/pack/" + ctx.serveur.id + ".mrpack";
@@ -365,7 +366,7 @@
   let joueurDit = "", demande = false, listePack = null;
   const pluriel = (n, un, des) => n + " " + (n > 1 ? des : un);
   function dessinerJoueur() {
-    const d = CloudexServeur.donnees(), m = d && d.mods, x = Cloudex.ctx(), pc = x.pc && x.pc.ouvert && x.pc.sait.includes("packInstaller") ? x.pc : null, n = pc && pc.etat && pc.etat.mods, p = n && n.packs && n.packs[CloudexServeur.id], e = n && { lanceur: n.lanceur, enCours: n.enCours, etape: n.etape, installe: !!p, aJour: !!p && !!m && p.cle === m.cle, sans: p ? p.sans : [] };
+    const d = CloudexServeur.donnees(), m = d && d.mods, x = Cloudex.ctx(), pc = x.pc && x.pc.ouvert && x.pc.sait.includes(m && m.modpack ? "modpackChanger" : "packInstaller") ? x.pc : null, n = pc && pc.etat && pc.etat.mods, p = n && n.packs && n.packs[CloudexServeur.id], e = n && { lanceur: n.lanceur, enCours: n.enCours, etape: n.etape, installe: !!p, aJour: !!p && !!m && p.cle === m.cle && (!m.modpack || !!p.modpack), sans: p ? p.sans : [] };
     const la = !!(m && m.pack), cle = la ? JSON.stringify([m, d.nom, !!pc, e, demande]) : "";
     if (cle === joueurDit) return;
     joueurDit = cle; joueur.hidden = !la;
