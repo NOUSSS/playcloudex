@@ -72,7 +72,7 @@
     age: "Le compte du serveur doit faire vérifier son âge sur xbox.com. Sans ça, le serveur peut rester invisible." };
 
   // ---------- mise en place, chez l'admin ----------
-  let ouverte = null, lu = null, erreur = "", lance = 0, ajoutVu = false, dessine = "";
+  let ouverte = null, lu = null, erreur = "", lance = 0, ajoutVu = false, voulu = false, dessine = "";
   // Le registre garde le pseudo même si l'extension a quitté le monde (retour à une ancienne sauvegarde).
   const partie = () => !!lu && !lu.impossible && !lu.installees && !consoles().installees;
   async function lire() {
@@ -81,7 +81,7 @@
     montrer();
   }
   async function installer() {
-    erreur = ""; lance = Infinity; ajoutVu = false; montrer();
+    erreur = ""; lance = Infinity; ajoutVu = false; voulu = true; montrer();
     try { await C.ctx().ordre("consolesOuvrir", {}, 70000); lance = Date.now(); } catch (e) { lance = 0; erreur = e.message; }
     montrer();
   }
@@ -144,8 +144,8 @@
       const mot = relier ? "Relier le compte console" : nom ? "Jouer sur console" : "Ouvrir aux consoles";
       if (b.lastChild.textContent !== mot) b.lastChild.textContent = mot;
     }
-    // Le code n'attend pas qu'on le cherche : la fenêtre s'ouvre une fois pour lui.
-    if (relier && co.connexion.code !== codeVu) { codeVu = co.connexion.code; if (!ouverte && !document.querySelector("dialog[open]")) ouvrir(); }
+    // Le code n'attend pas qu'on le cherche, mais seulement si on l'a demandé d'ici : un serveur neuf en a un aussi, à chaque démarrage.
+    if (voulu && relier && co.connexion.code !== codeVu) { codeVu = co.connexion.code; if (!ouverte && !document.querySelector("dialog[open]")) ouvrir(); }
     montrer();
   }
   setInterval(suivre, 500);
