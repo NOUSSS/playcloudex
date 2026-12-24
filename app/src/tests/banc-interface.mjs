@@ -407,12 +407,13 @@ try {
     await page.locator("#btnPret").waitFor({ timeout: 45000 });
     await page.locator("#choixDomaines button").first().waitFor({ timeout: 45000 });
     await capture(page, "adresse");
-    verifier("installation : une seule adresse à choisir, et pas de création sans elle", await page.locator("#btnPret").isDisabled() && await page.locator("#siteChoix").isHidden());
+    verifier("installation : une seule adresse à choisir, et pas de création sans elle", await page.locator("#btnPret").isHidden() && await page.locator("#siteChoix").isHidden());
     await page.locator("#choixDomaines button", { hasText: "exemple.fr" }).click();
     await page.locator("#suiteDomaine", { hasText: "page de Cloudflare" }).waitFor({ timeout: 45000 }).catch(() => {});
     await capture(page, "accord-domaine");
-    verifier("adresse : l'accord de Cloudflare est attendu", await page.locator("#suiteDomaine").isVisible() && await page.locator("#btnPret").isDisabled());
-    await page.locator("#btnPret:enabled").waitFor({ timeout: 45000 }).catch(() => {});
+    verifier("adresse : l'accord de Cloudflare est attendu", await page.locator("#suiteDomaine").isVisible() && await page.locator("#btnPret").isHidden() && await page.locator("#choixDomaines").isHidden());
+    await page.locator("#btnPret").waitFor({ timeout: 45000 }).catch(() => {});
+    verifier("adresse prête : les choix ont laissé la place au bouton", await page.locator("#choixDomaines").isHidden() && (await page.innerText("#adressePrete code")) === "exemple.fr");
     await page.click("#btnPret");
     await page.locator("#creation").waitFor({ timeout: 45000 }).catch(() => {});
     verifier("premier serveur : le site muet, la création s'ouvre ici avec le domaine choisi", await page.locator("#creation").isVisible() && (await page.innerText("#btnDomaine")) === ".exemple.fr");

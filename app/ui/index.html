@@ -157,6 +157,13 @@
   /* La liste laisse place au formulaire puis revient : ce qui est au-dessus ne bouge pas. */
   .accueil[data-ecran="adresse"] { align-items: start; padding-top: max(24px, 14vh); }
   .accueil[data-ecran="adresse"] .accueil-corps { width: min(480px, 100%); }
+  /* Ce qui apparaît entre en douceur ; ce qui reste à l'écran ne rejoue rien. */
+  .accueil-corps > :not(.logo, h1), .accueil-corps > #suiteDomaine > * { animation: entree .24s ease-out backwards; }
+  .accueil-corps > #btnPret { animation-delay: .16s; }
+  #adressePrete { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 12px 16px; border-radius: var(--r); background: var(--tableau); }
+  #adressePrete[hidden] { display: none; }
+  #adressePrete svg { flex: none; width: 20px; height: 20px; }
+  #adressePrete code { flex: 1; min-width: 0; overflow-wrap: anywhere; font: var(--t2)/20px var(--mono); }
   /* Tant qu'il n'y a pas de serveur : les couleurs du site, qui prend la suite dans cette fenêtre. */
   html:has(#accueil:not([hidden])) { --cle: #9b7cf0; --mur: #1d1b19; }
   .accueil-corps .retour { display: inline-flex; align-items: center; gap: 8px; height: 32px; margin-left: -8px; padding: 0 12px 0 8px; border: 0; border-radius: var(--r);
@@ -908,9 +915,10 @@
       <button class="bouton principal" id="btnEncart"></button>
       <div class="comptes" id="comptesCloudflare"></div>
     </div>
-    <p data-sur="adresse" hidden>Tes potes la tapent dans le jeu. Chaque serveur met son nom devant.</p>
+    <p id="texteAdresse" data-sur="adresse" hidden>Tes potes la tapent dans le jeu. Chaque serveur met son nom devant.</p>
     <div class="liste-domaines" id="choixDomaines" role="group" aria-label="Domaine" data-sur="adresse" hidden></div>
-    <button class="bouton principal" id="btnPret" data-sur="prete adresse" hidden>Créer mon premier serveur</button>
+    <div id="adressePrete" data-sur="" hidden><svg aria-hidden="true"><use/></svg><code></code><button class="lien" id="btnChangerAdresse">Changer</button></div>
+    <button class="bouton principal" id="btnPret" data-sur="prete" hidden>Créer mon premier serveur</button>
     <form id="formCode" data-sur="rejoindre retrouver" autocomplete="off" hidden>
       <input class="champ" id="champCode" maxlength="300" spellcheck="false" placeholder="Lien ou code" aria-label="Lien d’invitation ou code du serveur">
       <button class="bouton principal" id="btnRejoindre">Continuer</button>
@@ -1683,9 +1691,15 @@
   let installationVoulue = false;   // faux après « Retour » : les messages encore en route ne comptent plus
   // Venu créer le sien depuis les serveurs d'un pote (Groupes.cs) : « Retour » y ramène.
   const revientAilleurs = () => (etat.ailleurs || []).length > 0;
+  function titrer(texte) {
+    const t = $("titreAccueil");
+    if (t.textContent === texte) return;
+    t.textContent = texte;
+    t.animate([{ opacity: 0 }, { opacity: 1 }], 240);
+  }
   function montrerEcran(nom) {
     $("accueil").dataset.ecran = nom;
-    $("titreAccueil").textContent = TITRES_ACCUEIL[nom] || "Créer mes serveurs";
+    titrer(TITRES_ACCUEIL[nom] || "Créer mes serveurs");
     for (const x of $("accueil").querySelectorAll("[data-sur]")) x.hidden = !x.dataset.sur.split(" ").includes(nom);
     if (nom === "choix") $("btnRetourAccueil").hidden = !revientAilleurs();
     if (nom !== "rejoindre" && nom !== "retrouver") return;
@@ -1777,11 +1791,13 @@
   function montrerAdresse() {
     $("choixDomaines").after($("suiteDomaine"));
     charger($("btnPret"), false);
+    $("btnChangerAdresse").disabled = domaine.changer = false;
     montrerEcran("adresse");
     afficherDomaine();
     envoyer({ action: "domaine", faire: "infos" });
   }
-  $("btnPret").addEventListener("click", () => { charger($("btnPret"), true); envoyer({ action: "premierServeur", domaine: domainePret() }); });
+  $("btnChangerAdresse").addEventListener("click", () => { domaine.changer = true; afficherDomaine(); });
+  $("btnPret").addEventListener("click", () => { charger($("btnPret"), true); $("btnChangerAdresse").disabled = true; envoyer({ action: "premierServeur", domaine: domainePret() }); });
 
   let erreurCode = null;   // dernier code refusé, affiché sous le champ de l'accueil
   function aideAccueil(texte, erreur) {
@@ -3498,7 +3514,7 @@
   // infos : { domaines: [{ nom, chez, zone, pret }], reconnecter, attenteDesec } ; prefere : le dernier
   // choisi ; voulu : demande en route ({ message, chez, nom }) ; attend : « travail », « navigateur » ou
   // « mail » ; form : compte deSEC à créer (« neuf ») ou déjà là (« compte »).
-  const domaine = { infos: null, prefere: null, voulu: null, attend: null, erreur: null, form: null, captcha: null, achat: false };
+  const domaine = { infos: null, prefere: null, voulu: null, attend: null, erreur: null, form: null, captcha: null, achat: false, changer: false };
   const choixDomaine = () => !!(etat.nuage && etat.nuage.guidee);
   // Le domaine que prendra le serveur, ou null : celui qu'on vient de choisir, sinon le premier prêt.
   function domainePret() {
@@ -3527,6 +3543,7 @@
     afficherDomaine();
   }
   function choisirDomaine(d) {
+    domaine.changer = false;
     if (d.pret) { lacherDomaine(false); domaine.prefere = d.nom; afficherDomaine(); }
     else if (d.chez === "desec") ouvrirDesec("compte");
     else if (!d.zone) reconnecterCloudflare();
@@ -3559,7 +3576,7 @@
         else domaine.infos.domaines.push({ nom: m.pret, chez: "desec", zone: null, pret: true });
         if (domaine.infos.attenteDesec) domaine.infos.attenteDesec = null;
       }
-      Object.assign(domaine, { voulu: null, attend: null, erreur: null, form: null, captcha: null });
+      Object.assign(domaine, { voulu: null, attend: null, erreur: null, form: null, captcha: null, changer: false });
     } else if ("erreur" in m) {
       const mail = domaine.attend === "mail", captcha = domaine.form === "neuf" && !domaine.voulu;
       if (!mail && !domaine.form && !domaine.voulu && domaine.infos) return;   // menu pas rafraîchi : l'ancien reste bon
@@ -3614,12 +3631,18 @@
     if ($("accueil").dataset.ecran === "adresse") afficherChoixDomaines();
   }
 
-  // Sur l'accueil : les mêmes choix que le menu, tous visibles, tant que rien n'est en route.
+  // Sur l'accueil, une étape à la fois : les choix, puis ce qu'attend celui qui est pris, puis le bouton.
   function afficherChoixDomaines() {
-    const zone = $("choixDomaines"), nom = domainePret(), suite = $("suiteDomaine");
+    const zone = $("choixDomaines"), suite = $("suiteDomaine"), enRoute = !!(domaine.attend || domaine.form), nom = enRoute || domaine.changer ? null : domainePret();
     suite.hidden = !suite.children.length;
-    zone.hidden = !!(domaine.attend || domaine.form);
-    $("btnPret").disabled = !nom;
+    zone.hidden = enRoute || !!nom;
+    $("adressePrete").hidden = $("btnPret").hidden = !nom;
+    $("texteAdresse").hidden = !!nom;
+    titrer(nom ? "Ton adresse est prête" : TITRES_ACCUEIL.adresse);
+    if (nom) {
+      $("adressePrete").querySelector("code").textContent = nom;
+      $("adressePrete").querySelector("use").setAttribute("href", domaine.infos.domaines.find((d) => d.nom === nom).chez === "desec" ? "#l-desec" : "#l-cloudflare");
+    }
     if (domaine.infos) remplirDomaines(zone);
     else zone.innerHTML = domaine.erreur ? "" : '<span class="roue"></span>';
   }
