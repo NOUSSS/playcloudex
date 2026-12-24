@@ -127,6 +127,15 @@
   }
 
   // ---------- suivi ----------
+  // Le bouton de la dernière visite, par serveur : là dès le premier affichage, il ne pousse pas la page en arrivant.
+  const CLE = "cloudex-consoles";
+  const gardes = () => { try { return JSON.parse(localStorage.getItem(CLE)) || {}; } catch (e) { return {}; } };
+  let garde = gardes()[S.id];
+  function garder(mot) {
+    if (garde === mot) return;
+    garde = mot;
+    try { localStorage.setItem(CLE, JSON.stringify({ ...gardes(), [S.id]: mot })); } catch (e) {}
+  }
   let codeVu = null;
   function suivre() {
     const co = consoles(), e = C.ctx().etat || {}, d = S.donnees();
@@ -137,11 +146,12 @@
       else if (ajoutVu || Date.now() - lance > 4000) { lance = 0; erreur = e.detail || "Le serveur n’a pas été ouvert aux consoles. Réessaie dans un instant."; }
     }
     let b = document.getElementById("coConsole");
-    const relier = e.mode === "moi" && !!co.connexion, nom = compte(), oui = !!d && (!!nom || relier || peutOuvrir());
-    if (!oui) { if (b) b.remove(); }
+    const relier = e.mode === "moi" && !!co.connexion, nom = compte(), oui = !!d && (!!nom || relier || peutOuvrir()), sur = !!d && C.ctx().lu;
+    if (oui || sur) garder(oui ? (nom ? "Jouer sur console" : "Ouvrir aux consoles") : undefined);
+    if (!oui && !garde) { if (b) b.remove(); }
     else {
       if (!b) { b = el("button", { type: "button", id: "coConsole", class: "pl-bouton", clic: ouvrir }, logos(), el("span")); document.getElementById("rejoindre").append(b); document.documentElement.classList.add("po-membre"); }   // sur téléphone aussi
-      const mot = relier ? "Relier le compte console" : nom ? "Jouer sur console" : "Ouvrir aux consoles";
+      const mot = relier ? "Relier le compte console" : garde;
       if (b.lastChild.textContent !== mot) b.lastChild.textContent = mot;
     }
     // Le code n'attend pas qu'on le cherche, mais seulement si on l'a demandé d'ici : un serveur neuf en a un aussi, à chaque démarrage.
@@ -149,5 +159,8 @@
     montrer();
   }
   setInterval(suivre, 500);
+  document.addEventListener("cloudex-pcs", suivre);
+  new MutationObserver(suivre).observe(document.getElementById("adresses"), { childList: true });   // arrive en même temps que l'adresse
+  suivre();
 })();
 </script>
