@@ -67,12 +67,12 @@
   .hero h1 em { font-style: normal; color: var(--cle); }
   .chapeau { margin-top: 20px; font-size: 19px; color: var(--texte-2); max-width: 32em; }
 
-  /* Téléchargement avec le code d'invitation */
+  /* Téléchargement avec le lien d'invitation */
   .invitation { margin-top: 32px; max-width: 520px; scroll-margin-top: 100px; }
   .invitation label { display: block; font-weight: 700; font-size: 15px; margin-bottom: 8px; }
   .ligne-code { display: flex; flex-wrap: wrap; gap: 10px; }
-  .ligne-code input { flex: 1 1 220px; min-width: 0; height: 48px; padding: 0 16px; background: var(--tableau); color: var(--texte); caret-color: var(--cle); border: 2px solid var(--bord); border-radius: 4px; font: inherit; font-family: var(--mono); font-weight: 600; font-size: 19px; letter-spacing: .08em; text-transform: uppercase; }
-  .ligne-code input::placeholder { color: var(--texte-3); letter-spacing: .08em; }
+  .ligne-code input { flex: 1 1 220px; min-width: 0; height: 48px; padding: 0 16px; background: var(--tableau); color: var(--texte); caret-color: var(--cle); border: 2px solid var(--bord); border-radius: 4px; font: inherit; font-size: 16px; }
+  .ligne-code input::placeholder { color: var(--texte-3); }
   .ligne-code input:focus { outline: 0; border-color: var(--cle); }
   .ligne-code input[aria-invalid="true"] { border-color: var(--erreur); }
   .ligne-code .bouton { flex: 0 0 auto; }
@@ -420,17 +420,17 @@
         <p class="chapeau">Une appli Windows pour héberger Minecraft et Palworld chacun son tour. Le monde suit par le cloud, l’adresse ne change pas.</p>
 
         <form class="invitation" id="acces" novalidate>
-          <label for="code">Code d’invitation</label>
+          <label for="code">Lien d’invitation</label>
           <div class="ligne-code">
-            <input id="code" name="code" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX" aria-describedby="aideCode">
+            <input id="code" name="code" maxlength="300" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://…" aria-describedby="aideCode">
             <button class="bouton principal landing" id="telecharger" type="submit">Télécharger Cloudex</button>
           </div>
-          <p class="aide" id="aideCode" aria-live="polite">Le code vient de la personne qui t’a invité.</p>
+          <p class="aide" id="aideCode" aria-live="polite">Il vient de la personne qui t’a invité.</p>
         </form>
         <ol class="installer" id="installer" tabindex="-1" aria-labelledby="aideCode" hidden>
           <li><span>Dézippe le dossier, par exemple dans Documents.</span></li>
           <li><span>Ouvre Cloudex.exe. Si Windows affiche «&nbsp;Windows a protégé votre PC&nbsp;», clique sur «&nbsp;Informations complémentaires&nbsp;», puis «&nbsp;Exécuter quand même&nbsp;». S’il dit «&nbsp;Smart App Control a bloqué une application&nbsp;», désactive Smart App Control dans Sécurité Windows («&nbsp;Contrôle des applications et du navigateur&nbsp;»), puis relance l’appli.</span></li>
-          <li><span>Tape le code d’accès de ton serveur, puis ton pseudo.</span></li>
+          <li><span>Clique sur le lien d’invitation de ton pote, puis tape ton pseudo.</span></li>
         </ol>
       </div>
 
@@ -477,8 +477,8 @@
     <div class="dedans">
       <h2 class="gros" id="titre-comment">Comment ça marche</h2>
       <ol class="etapes">
-        <li><h3>Télécharge l’appli</h3><p>Avec ton code d’invitation.</p></li>
-        <li><h3>Tape le code du serveur</h3><p>Donné par l’admin du serveur.</p></li>
+        <li><h3>Télécharge l’appli</h3><p>Avec ton lien d’invitation.</p></li>
+        <li><h3>Clique sur le lien d’invitation</h3><p>Donné par l’admin du serveur.</p></li>
         <li><h3>Héberge ou rejoins</h3><p>Personne n’héberge&#8239;? Le serveur démarre chez toi.</p></li>
       </ol>
     </div>
@@ -502,7 +502,7 @@
     <div class="dedans">
       <div>
         <h2 class="gros" id="titre-pages">Chaque serveur a sa page</h2>
-        <p class="intro">Joueurs, stuff et classements, à l’adresse du serveur. Sans appli ni code.</p>
+        <p class="intro">Joueurs, stuff et classements, à l’adresse du serveur. Sans appli.</p>
         <div class="exemple"><a class="bouton landing" href="/{{EXEMPLE}}" target="_blank" rel="noopener">Voir une vraie page</a></div>
       </div>
 
@@ -771,7 +771,7 @@
     setTimeout(() => champ.focus({ preventScroll: true }), 350);
   }));
 
-  // Téléchargement avec le code d'invitation : le Worker vérifie le code et renvoie Cloudex.zip.
+  // Téléchargement avec un ancien code d'invitation : le Worker le vérifie et renvoie Cloudex.zip.
   const formulaire = $("acces"), aide = $("aideCode"), telecharger = $("telecharger"), installer = $("installer");
   const aideDepart = aide.textContent;
   function erreur(texte) {
@@ -779,21 +779,17 @@
     const ligne = champ.parentElement;
     ligne.classList.remove("secoue"); void ligne.offsetWidth; ligne.classList.add("secoue");
   }
-  // Mise en forme XXXX-XXXX-XXXX pendant la saisie, seulement quand on écrit en fin de champ.
-  champ.addEventListener("input", () => {
-    if (champ.selectionStart !== champ.value.length) return;
-    const brut = champ.value.toUpperCase().replace(/[^0-9A-Z]/g, "");
-    champ.value = (brut.match(/.{1,4}/g) || []).join("-");
-  });
   formulaire.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const code = champ.value.trim();
-    if (!code) { erreur("Entre le code reçu avec ton invitation."); champ.focus(); return; }
+    if (!code) { erreur("Colle le lien reçu de ton pote."); champ.focus(); return; }
+    const page = /^(?:https:\/\/)?([^/\s]+\/[a-z0-9-]{1,40}#invite\/\S+)$/.exec(code);
+    if (page) return location.assign("https://" + page[1]);   // la page du serveur prend la suite ; un ancien code télécharge encore
     telecharger.disabled = true; telecharger.classList.add("occupe"); telecharger.setAttribute("aria-busy", "true"); telecharger.textContent = "Vérification…";
     aide.textContent = aideDepart; aide.className = "aide"; champ.removeAttribute("aria-invalid");
     try {
       const r = await fetch("/telecharger", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
-      if (r.status === 403) { erreur("Ce code ne marche pas. Vérifie-le auprès de la personne qui te l’a donné. Le code d’accès d’un serveur, lui, se tape dans l’appli."); champ.focus(); return; }
+      if (r.status === 403) { erreur("Cette invitation ne marche pas. Colle le lien entier, ou demandes-en un nouveau à ton pote."); champ.focus(); return; }
       if (r.status === 429) { erreur("Trop d’essais d’affilée. Réessaie dans une minute."); return; }
       if (!r.ok) throw new Error(String(r.status));
       telecharger.textContent = "Téléchargement…";

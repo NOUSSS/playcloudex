@@ -346,6 +346,7 @@ export async function creer(pc) {
 export async function rejoindre(pc, code) {
   const p = pc.page;
   await p.locator("#btnRejoindreDes").click();
+  await p.locator("#btnColler").click();
   await p.locator("#champCode").fill(code);
   await p.locator("#btnRejoindre").click();
   // La fenêtre passe au site au bout de 3 s, selon ce qu'il répond à /api/fenetre : l'un ou l'autre convient.
@@ -375,7 +376,7 @@ async function ongletConnecte(edge, adresse, code, geste) {
 export const hebergerDuSite = (edge, adresse, code, captures) => ongletConnecte(edge, adresse, code, async (visite) => {
   await visite.screenshot({ path: join(captures, "site.png"), mask: [visite.locator(MASQUES)] });
   await visite.locator("#hebergerHaut").click();
-  await visite.getByRole("button", { name: "Je l’ai déjà", exact: true }).click();
+  await visite.getByRole("button", { name: "Ouvrir Cloudex", exact: true }).click();
 });
 
 // « Se connecter », puis « Ouvrir Cloudex ».

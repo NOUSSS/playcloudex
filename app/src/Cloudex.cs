@@ -1624,6 +1624,7 @@ namespace Cloudex
             {
                 // Cloudex tout neuf : l'accueil propose de créer ses serveurs ou d'en rejoindre un.
                 VerifierMaj();
+                if (options.Lien != null) LienDAilleurs(LienCloudex.Lire(options.Lien), options.Lien);
                 return;
             }
             if (options.Lien != null && LienDAilleurs(LienCloudex.Lire(options.Lien), options.Lien)) options.Serveur = options.CodeLien = null;
@@ -1632,7 +1633,7 @@ namespace Cloudex
             if (depart != null) ChoisirServeur(depart);
             if (options.Serveur != null && LienCloudex.Relie(options.Lien)) RelierNavigateur(options.Serveur);
             // Lien du site pour un serveur que ce PC ne connaît pas encore : son code l'ajoute.
-            if (options.CodeLien != null && options.Serveur != null && MesServeurs.Trouver(options.Serveur) == null) AjouterCode(options.CodeLien, true);
+            if (options.CodeLien != null && options.Serveur != null && MesServeurs.Trouver(options.Serveur) == null) { lienAjoute = options.Lien; AjouterCode(options.CodeLien, true); }
             DemarrerNuage();
             LireInvitation();
             if (options.CodeTest != null) AjouterCode(options.CodeTest);
@@ -2121,20 +2122,29 @@ namespace Cloudex
         }
 
         // duLien : le code vient d'un lien cloudex://, que n'importe quelle page peut fabriquer. Il faut
-        // alors un oui du joueur, et jamais sur un Cloudex tout neuf, dont le lien choisirait le cloud.
-        async void AjouterCode(string texte, bool duLien = false) { await EntrerCode(texte, duLien); }
+        // alors un oui du joueur. Sur un Cloudex tout neuf aussi : le cloud du lien reste dans son groupe, jamais à la
+        // racine, d'où viendraient les mises à jour de ce PC (Groupes.UrlAppli).
+        async void AjouterCode(string texte, bool duLien = false)
+        {
+            if (duLien && lienEnCours) return;   // recliqué : une seule question à la fois
+            if (duLien) lienEnCours = true;
+            try { await EntrerCode(texte, duLien); }
+            finally { if (duLien) lienEnCours = false; }
+        }
+
+        bool lienEnCours;   // un lien cliqué attend la mise à jour, le cloud ou la réponse à la question
 
         async Task EntrerCode(string texte, bool duLien)
         {
-            if (apercu || (duLien && !Connexion.Prete)) return;
+            if (apercu) return;
             var parties = Connexion.Separer(texte);
             texte = parties[0];
             string code = texte.ToUpperInvariant();
             if (code.Length == 0) return;
-            if (parties[1] == null && !Connexion.Prete) { ResultatCode("Il manque la fin du code, à partir de @. Demande un nouveau lien d'invitation à ton pote."); return; }
+            if (parties[1] == null && !Connexion.Prete) { ResultatCode(Compte.EstPhrase(texte) ? "Il manque la fin de ta phrase, à partir de @. Sur ton autre PC, copie-la en entier depuis Mon compte." : "Il faut le lien d'invitation complet. Demande-le à ton pote."); return; }
             bool ailleurs = parties[1] != null && !Connexion.Ici(parties[1]);
             // À l'ouverture, Cloudex cherche sa nouvelle version pendant quelques secondes : le code l'attend.
-            for (var fin = DateTime.Now.AddSeconds(15); majEnCours && ailleurs && DateTime.Now < fin; ) await Task.Delay(100);
+            for (var fin = DateTime.Now.AddSeconds(15); majEnCours && ailleurs && (duLien || DateTime.Now < fin); ) await Task.Delay(100);
             if (ailleurs)
             {
                 if (entreeEnCours) return;
@@ -2177,10 +2187,10 @@ namespace Cloudex
             ReponseNuage r;
             try { r = await Task.Run(() => Nuage.Appeler("GET", "/serveur", null, null, null, 15000, code)); }
             catch (ServeurSupprimeException ex) { ResultatCode("« " + (ex.Nom ?? "Ce serveur") + " » a été supprimé par l'admin."); return; }
-            catch (AccesRefuseException) { ResultatCode(parties[1] == null ? "Ce code ne correspond à aucun serveur d'ici. S'il vient d'un pote, colle plutôt son lien d'invitation." : "Ce code ne correspond à aucun serveur. Vérifie-le auprès de l'admin."); return; }
+            catch (AccesRefuseException) { ResultatCode(Connexion.Refusee); return; }
             catch (Exception ex) { ResultatCode("Impossible de joindre le cloud : " + ex.Message); return; }
             string id = Creation.IdRecu(r.Donnees);
-            if (!r.Ok || id == null) { ResultatCode("Ce code ne correspond à aucun serveur. Vérifie-le auprès de l'admin."); return; }
+            if (!r.Ok || id == null) { ResultatCode(Connexion.Refusee); return; }
             var s = new InfosServeur { Id = id, Code = code };
             s.MajDepuis(r.Donnees);
             if (!s.JeuConnu) { ResultatCode("Cloudex ne fait plus tourner le jeu de ce serveur."); return; }
@@ -2216,9 +2226,9 @@ namespace Cloudex
             {
                 var r = await Task.Run(() => Nuage.Appeler("GET", "/serveur", null, null, null, 15000, code));
                 if (r.Ok && Creation.IdRecu(r.Donnees) != null) return true;
-                erreur = "Ce code ne correspond à aucun serveur. Redemande-le à ton pote.";
+                erreur = Connexion.Refusee;
             }
-            catch (AccesRefuseException) { erreur = "Ce code ne correspond à aucun serveur. Redemande-le à ton pote."; }
+            catch (AccesRefuseException) { erreur = Connexion.Refusee; }
             catch (Exception ex) { erreur = "Impossible de joindre le cloud de ton pote : " + ex.Message; }
             ResultatCode(erreur);
             return false;
@@ -2254,7 +2264,7 @@ namespace Cloudex
 
         async void RetrouverServeurs(string phrase)
         {
-            if (Compte.Base == null) { ResultatCode("La phrase de compte ne marche pas avec cette installation de Cloudex. Entre le code d'un serveur."); return; }
+            if (Compte.Base == null) { ResultatCode("La phrase de compte ne marche pas avec cette installation de Cloudex. Colle le lien d'invitation d'un serveur."); return; }
             var r = await EntrerDansCompte(phrase);
             if (!r.Ok) { ResultatCode(Json.Texte(r.Donnees, "erreur")); return; }
             var bilan = await RamenerServeurs(r.Donnees);
@@ -3465,12 +3475,13 @@ namespace Cloudex
                 RouvrirFenetre();
             }
             var l = LienCloudex.Lire(lien);
+            if (!initialise && !Connexion.Prete) options.Lien = lien;   // l'accueil arrive : Initialiser s'en charge
             if (l == null || l[0] == null || !initialise || LienDAilleurs(l, lien) || !Connexion.Prete) return;
             if (LienCloudex.Relie(lien)) RelierNavigateur(l[0]);
             var s = MesServeurs.Trouver(l[0]);
             if (s == null)
             {
-                if (l[1] != null) AjouterCode(l[1], true);
+                if (l[1] != null) { if (!lienEnCours) lienAjoute = lien; AjouterCode(l[1], true); }
                 return;
             }
             if (surSite && sitePret && !dansLaFenetre && !onglet) vue.CoreWebView2.Navigate(FenetreSite.Adresse(siteAffiche, null, s.Id));
@@ -3484,7 +3495,7 @@ namespace Cloudex
 
         // Le lien vient du site d'une autre installation : son serveur n'est pas celui d'ici, même s'il a
         // le même nom. Cloudex passe au groupe qui le connaît, ou propose de l'ajouter avec le code du lien (Groupes.cs).
-        // Rien sur un Cloudex sans serveur, dont l'accueil demande déjà un code.
+        // Sans code, rien sur un Cloudex sans serveur : son accueil dit déjà quoi faire.
         bool LienDAilleurs(string[] lien, string brut)
         {
             if (lien == null || lien[0] == null || (Connexion.Prete && LienDIci(lien))) return false;
@@ -3494,9 +3505,8 @@ namespace Cloudex
                 string refus = OuvrirGroupe(g.Nom, brut);
                 if (refus != null) MontrerRefus(refus);
             }
-            else if (SansAttache) return true;
-            else if (lien[1] != null && lien[2] != null) { lienAjoute = brut; AjouterCode(lien[1] + "@" + lien[2], true); }
-            else MontrerRefus(Inconnu);
+            else if (lien[1] != null && lien[2] != null) { if (!lienEnCours) lienAjoute = brut; AjouterCode(lien[1] + "@" + lien[2], true); }
+            else if (!SansAttache) MontrerRefus(Inconnu);
             return true;
         }
 
@@ -3673,7 +3683,7 @@ namespace Cloudex
             if (supprime != null && actuel != null && ServeurSupprime(actuel, supprime.Nom)) return;
             if (ex is AccesRefuseException)
             {
-                if (!codeRefuse) Journal("[Appli] Le code d'accès de ce serveur est refusé : l'admin l'a peut-être changé.");
+                if (!codeRefuse) Journal("[Appli] L'invitation de ce serveur ne marche plus : l'admin l'a peut-être changée.");
                 codeRefuse = true;
             }
             else if (erreurNuage == null) Journal("[Appli] Le cloud ne répond pas : " + ex.Message);
@@ -4165,7 +4175,7 @@ namespace Cloudex
             infosLues = await RafraichirInfos();
             if (codeRefuse)
             {
-                ChangerEtat(Etat.Arrete, "Le code d'accès de ce serveur est refusé. Demande le nouveau code à l'admin.");
+                ChangerEtat(Etat.Arrete, "Ton invitation pour ce serveur ne marche plus. Demande un nouveau lien à l'admin.");
                 return -1;
             }
             long generation = await Prendre("Réservation du serveur…", pour, malgre);
@@ -6666,8 +6676,8 @@ namespace Cloudex
                 Journal("[Appli] Mise à jour de l'appli (version " + version + ")…");
                 EnvoyerEtat();
                 bool redemarrer = await Task.Run(() => MajAppli.Appliquer(donnees, (t, f, n) => Ui(() => Progression(t, f, n))));
-                bool endormie = rangee && lienOnglet == null && ResteEnSommeil;
-                if (redemarrer && rangee && lienOnglet == null && !endormie)
+                bool aReprendre = lienEnCours && lienAjoute != null, endormie = rangee && lienOnglet == null && ResteEnSommeil && !aReprendre;
+                if (redemarrer && rangee && lienOnglet == null && !endormie && !aReprendre)
                 {
                     // Personne ne la regarde : la nouvelle version s'ouvrira au prochain clic sur l'icône.
                     Journal("[Appli] Mise à jour installée, fenêtre fermée : Cloudex se ferme.");
@@ -6681,7 +6691,8 @@ namespace Cloudex
                     Journal("[Appli] Mise à jour installée : redémarrage de l'appli.");
                     var args = LienCloudex.SeulLeLien(Environment.GetCommandLineArgs()).Skip(1).Where(a => a != "--redemarrage" && a != "--rangee" && !Groupes.Passage(a) && !(endormie && LienCloudex.Lire(a) != null))
                         .Where(a => !LienCloudex.SansFenetre(a) || (!rangee && relierVers != null))   // fenêtre rouverte depuis : elle revient
-                        .Concat(rangee && lienOnglet != null ? new[] { relierVers == null ? Regex.Replace(lienOnglet, "relier/", "fond/", RegexOptions.IgnoreCase) : lienOnglet } : new string[0])   // sans rouvrir un onglet déjà connecté
+                        .Where(a => !aReprendre || LienCloudex.Lire(a) == null).Concat(aReprendre ? new[] { lienAjoute } : new string[0])   // lien cliqué pendant la mise à jour
+                        .Concat(rangee && lienOnglet != null && !aReprendre ? new[] { relierVers == null ? Regex.Replace(lienOnglet, "relier/", "fond/", RegexOptions.IgnoreCase) : lienOnglet } : new string[0])   // sans rouvrir un onglet déjà connecté
                         .Concat(endormie ? new[] { "--rangee", "--redemarrage" } : new[] { "--redemarrage" });
                     // L'exe du nouveau nom s'il est là : c'est par ici que l'ancien nom passe au nouveau.
                     Process.Start(File.Exists(Chemins.Exe) ? Chemins.Exe : Application.ExecutablePath, Program.Arguments(args));

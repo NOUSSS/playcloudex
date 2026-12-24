@@ -248,7 +248,7 @@
     pret() {
       if (invitation) plusTard(2500, () => {
         invitation = false;
-        if (params.get("invitation") === "refus") poster({ type: "codeResultat", ok: false, erreur: "Ce code ne correspond à aucun serveur. Vérifie-le auprès de l'admin." });
+        if (params.get("invitation") === "refus") poster({ type: "codeResultat", ok: false, erreur: "Cette invitation ne marche pas. Demande un nouveau lien à ton pote." });
         else { vide = false; actuel = serveurs[0]; }
         envoyerEtat();
       });
@@ -409,7 +409,7 @@
         const bon = /^ABCD-EFGH-JKMN@cloudex-7f3k2p$/i.test(String(m.texte).trim());
         plusTard(700, () => {
           if (bon) { neuf = false; guidee = true; vide = false; actuel = serveurs[0]; envoyerEtat(); }
-          poster({ type: "codeResultat", ok: bon, erreur: String(m.texte).includes("@") ? "Ce code ne correspond à aucun serveur. Redemande-le à ton pote." : "Il manque la fin du code, à partir de @. Redemande-le à ton pote." });
+          poster({ type: "codeResultat", ok: bon, erreur: String(m.texte).includes("@") ? "Cette invitation ne marche pas. Demande un nouveau lien à ton pote." : "Il faut le lien d'invitation complet. Demande-le à ton pote." });
         });
         return;
       }

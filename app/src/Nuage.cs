@@ -171,6 +171,8 @@ namespace Cloudex
             return string.IsNullOrEmpty(code) || Installation != null || Instance.Site == null ? Complet(code) : code + "@" + Instance.Site;
         }
 
+        public const string Refusee = "Cette invitation ne marche pas. Demande un nouveau lien à ton pote.";
+
         // Le code, et l'installation ou le site (null s'il n'y en a pas) de ce qui a été tapé.
         public static string[] Separer(string texte)
         {
@@ -399,7 +401,7 @@ namespace Cloudex
     // Le Worker ne reconnaît pas le code d'accès (changé par l'admin, ou faux).
     class AccesRefuseException : Exception
     {
-        public AccesRefuseException() : base("le code d'accès de ce serveur est refusé") { }
+        public AccesRefuseException() : base("l'invitation de ce serveur ne marche plus") { }
         protected AccesRefuseException(string message) : base(message) { }
     }
 
