@@ -27,9 +27,9 @@
   .jo-choix button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 6px 8px; background: none; border: 0; border-radius: 4px; color: var(--texte); font: 14px/20px var(--police); text-align: left; cursor: pointer; }
   .jo-choix button:hover { background: var(--puits); } .jo-choix .tete { width: 40px; height: 40px; flex: none; } .jo-choix small { display: block; color: var(--texte-2); font-size: 13px; }
   .jo-quand { display: flex; align-items: baseline; gap: 8px; min-width: 0; } .jo-quand small { flex: none; }
-  .jo-haut { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; } .jo .jo-haut h2 { margin: 0; }
+  .jo-haut { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; } .jo .jo-haut h2 { margin: 0 auto 0 0; }
   @media (max-width: 760px) {
-    .jo-peut { flex-wrap: wrap; } .jo-peut .pl-bouton, .jo-haut .pl-bouton { width: 100%; justify-content: center; }
+    .jo-peut { flex-wrap: wrap; } .jo-peut .pl-bouton, .jo-haut .pl-bouton:not(.po-inviter) { width: 100%; justify-content: center; }
     .jo section { padding: 12px 16px; }
     .jo-rang .jo-gestes:has(+ .jo-gerer) { display: none; } .jo-rang .jo-gerer { display: inline-flex; } .jo-op:has(~ .jo-gerer) { display: block; }
     .jo-cherche { font-size: 16px; }
@@ -65,6 +65,7 @@
     const occupes = new Set();
     const racine = el("div", { class: "jo" });
     zone.append(racine);
+    const inviter = C.inviter.bouton();
     const enLigne = () => !!c.etat && c.etat.mode === "moi" && c.etat.etat === "enligne";
 
     async function lire() {
@@ -149,7 +150,7 @@
       zone.querySelectorAll(".pl-vide").forEach((x) => x.remove()); racine.hidden = false;
       if (transfert) { racine.replaceChildren(el("p", { class: "ge-attend-pc", role: "status" }, el("span", { class: "ge-roue" }), "Transfert du personnage. Garde Cloudex ouvert.")); return; }
       const tape = document.activeElement === cherche, filtres = l.filter((j) => j.nom.toLowerCase().includes(terme.toLowerCase()));
-      racine.replaceChildren(...[peutEtre(), refuses(), el("section", {}, el("div", { class: "jo-haut" }, el("h2", { texte: "Déjà venus" }), l.length > 1 && el("button", { type: "button", class: "pl-bouton", clic: aChange }, image("Name_Tag"), "Transférer un personnage")),
+      racine.replaceChildren(...[peutEtre(), refuses(), el("section", {}, el("div", { class: "jo-haut" }, el("h2", { texte: "Déjà venus" }), inviter, l.length > 1 && el("button", { type: "button", class: "pl-bouton", clic: aChange }, image("Name_Tag"), "Transférer un personnage")),
         el("small", { texte: "Allume le serveur pour expulser, bannir ou nommer opérateur." }),
         l.length > 12 && cherche, el("ul", {}, filtres.map((j) => el("li", { class: "jo-rang" }, S.tete(j), el("span", { class: "jo-qui" }, el("b", { texte: j.nom }), vuLe(j) && el("small", { texte: vuLe(j) }))))))].filter(Boolean));
       if (tape) cherche.focus();
@@ -181,17 +182,18 @@
       }
       return l.sort((a, b) => (b.derniere || 0) - (a.derniere || 0) || a.nom.localeCompare(b.nom));
     }
-    const section = (titre, l, vide, tete) => (l.length || vide) && el("section", {}, el("h2", { texte: titre }), tete, l.length ? el("ul", {}, l.map(rang)) : el("small", { texte: vide }));
+    const section = (titre, l, vide, tete, geste) => (l.length || vide) && el("section", {}, geste ? el("div", { class: "jo-haut" }, el("h2", { texte: titre }), geste) : el("h2", { texte: titre }), tete, l.length ? el("ul", {}, l.map(rang)) : el("small", { texte: vide }));
 
     function montrer() {
       if (!zone.isConnected) return;
+      inviter.hidden = !C.inviter.peut();
       const h = c.serveur && c.serveur.hebergeur, la = enLigne();
       if (!la) {
         lueCle = ""; lus = null;
         if (saitDonner() && (transfert || (eteint() && S.joueurs().length))) return montrerEteint();
         const ici = c.etat && c.etat.mode === "moi";
         const texte = !c.serveur ? "" : ici ? "Les joueurs arrivent une fois le serveur en ligne." : h ? "Le serveur tourne chez " + h.pseudo + ". Les joueurs se gèrent depuis ce PC-là." : "Les joueurs se gèrent quand le serveur tourne sur ton PC.";
-        if (dessinee !== texte) { dessinee = texte; racine.hidden = true; zone.querySelectorAll(".pl-vide").forEach((x) => x.remove()); zone.append(el("div", { class: "pl-vide" }, el("p", { texte }))); }
+        if (dessinee !== texte) { dessinee = texte; racine.hidden = true; zone.querySelectorAll(".pl-vide").forEach((x) => x.remove()); zone.append(el("div", { class: "pl-vide" }, el("p", { texte }), inviter)); }
         return;
       }
       // Relus quand quelqu'un entre ou sort.
@@ -204,7 +206,7 @@
       if (!l) { racine.replaceChildren(el("p", { class: "ge-attend-pc" }, refus || el("span", { class: "ge-roue" }), !refus && "Lecture des joueurs", refus && el("button", { type: "button", class: "pl-bouton", texte: "Réessayer", clic: () => { refus = ""; lire(); } }))); return; }
       const libres = l.filter((j) => !j.banni), dehors = libres.filter((j) => !j.enJeu), filtres = dehors.filter((j) => j.nom.toLowerCase().includes(terme.toLowerCase()));
       const tape = document.activeElement === cherche;
-      racine.replaceChildren(...[peutEtre(), section("En jeu", libres.filter((j) => j.enJeu), "Personne en ce moment."),
+      racine.replaceChildren(...[peutEtre(), section("En jeu", libres.filter((j) => j.enJeu), "Personne en ce moment.", null, inviter),
         !palworld() && dehors.length > 0 && section("Déjà venus", filtres, "Aucun joueur de ce nom.", dehors.length > 12 && cherche), refuses(), section("Bannis", l.filter((j) => j.banni))].filter(Boolean));
       if (tape) cherche.focus();
     }

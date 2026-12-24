@@ -15,7 +15,7 @@
   .po-pas small { display: block; font-size: 13px; line-height: 1.45; color: var(--texte-2); }
   .pl-fen .po-note { margin-top: 12px; font-size: 13px; }
   .pl-fen .po-erreur { margin-top: 12px; color: #ff8a7a; } .pl-fen .po-erreur:empty { display: none; }
-  #poInviter svg { width: 18px; height: 18px; flex: none; }
+  .po-inviter svg { width: 18px; height: 18px; flex: none; }
   .pl-bouton.po-charge { position: relative; color: transparent; }
   .pl-bouton.po-charge > * { visibility: hidden; }
   .pl-bouton.po-charge::after { content: ""; position: absolute; inset: 0; width: 14px; height: 14px; margin: auto; border: 2px solid var(--texte); border-right-color: transparent; border-radius: 50%; animation: po-tourne .7s linear infinite; }
@@ -248,6 +248,9 @@
     fenetre({ titre: "Inviter", texte: "Avec ce lien, ton pote voit l’adresse du serveur et peut l’héberger à son tour.",
       contenu: el("div", {}, aCopier(lien), r.motDePasse && el("p", { class: "po-note", texte: "Mot de passe du serveur, à taper en jeu : " + r.motDePasse })), boutons: [{ texte: "Fermer" }, partager].filter(Boolean) });
   }
+  const peutInviter = () => !!pcPour("inviter") && C.ctx().peut("inviter");
+  const boutonInviter = () => { const b = bouton("Inviter", "po-inviter", inviter); b.prepend(icone.inviter()); return b; };
+  C.inviter = { peut: peutInviter, bouton: boutonInviter };   // aussi sur la page Joueurs
   // Le lien reçu : le code est gardé dans ce navigateur, comme s'il l'avait tapé sous « Voir l'adresse », et quitte la barre d'adresse.
   async function lireInvitation() {
     const code = (/^#invite\/([0-9A-Za-z-]{4,40})(?:@[a-z0-9-]{1,63})?$/.exec(location.hash) || [])[1];
@@ -588,8 +591,8 @@
       suivreBox(x.pc, e);
     }
     let b = document.getElementById("poInviter");
-    const oui = !!pcPour("inviter") && x.peut("inviter");
-    if (oui && !b) { b = bouton("Inviter", "", inviter); b.prepend(icone.inviter()); b.id = "poInviter"; document.getElementById("rejoindre").append(b); } else if (!oui && b && !b.disabled) b.remove();
+    const oui = peutInviter();
+    if (oui && !b) { b = boutonInviter(); b.id = "poInviter"; document.getElementById("rejoindre").append(b); } else if (!oui && b && !b.disabled) b.remove();
   }
   if (S) {
     if (localStorage.getItem("cloudex-code-" + S.id)) html.classList.add("po-membre");   // invité, ou code déjà tapé ici
