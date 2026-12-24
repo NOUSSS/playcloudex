@@ -21,7 +21,7 @@ namespace Cloudex
         static readonly Dictionary<string, string> DroitsDesOrdres = new Dictionary<string, string>
         {
             { "heberger", "heberger" }, { "prendre", "heberger" }, { "commande", "console" }, { "reglagesChanger", "reglages" }, { "bedrock", "reglages" },
-            { "sauvegardeRevenir", "sauvegardes" }, { "modsChanger", "mods" }, { "logicielChanger", "mods" }, { "joueurGerer", "joueurs" }
+            { "sauvegardeRevenir", "sauvegardes" }, { "modsChanger", "mods" }, { "modpackChanger", "mods" }, { "logicielChanger", "mods" }, { "joueurGerer", "joueurs" }
         };
         readonly Dictionary<string, Dictionary<string, object>> droitsServeurs = new Dictionary<string, Dictionary<string, object>>();
 

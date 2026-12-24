@@ -444,7 +444,7 @@ namespace Cloudex
         // des plugins. Un monde Fabric ouvert par Paper, ou sans ses mods, perdrait leurs blocs.
         public static bool DuLogiciel(string relatif)
         {
-            return new[] { ListeMods.Fichier, "server.jar", Logiciels.InstalleurNeo }.Contains(relatif, StringComparer.OrdinalIgnoreCase)
+            return new[] { ListeMods.Fichier, Modpacks.Fichier, "server.jar", Logiciels.InstalleurNeo }.Contains(relatif, StringComparer.OrdinalIgnoreCase)
                 || Regex.IsMatch(relatif, "^(mods|plugins)/[^/]+\\.jar$", RegexOptions.IgnoreCase);
         }
 
@@ -2666,6 +2666,7 @@ namespace Cloudex
                 Pvp = pvp, Version = pvp ? ServeurPvp.Minecraft : Json.Texte(m, "version"), Joignable = pal || Json.Vrai(m, "avecAdresse"), Domaine = Json.Texte(m, "domaine"),
                 SourcePalworld = pal ? Json.Texte(m, "source") : null, SourceMinecraft = pal ? null : Json.Texte(m, "source"),
                 Reglages = ReglagesServeur.Depuis(pal ? null : Json.Dico(m, "reglages")), ReglagesPartie = pal ? Json.Dico(m, "reglages") : null, Bedrock = !m.ContainsKey("bedrock") || Json.Vrai(m, "bedrock"),
+                ModpackProjet = pal || pvp ? null : Json.Texte(Json.Dico(m, "modpack"), "projet"), ModpackVersion = pal || pvp ? null : Json.Texte(Json.Dico(m, "modpack"), "version"),
                 Modes = Json.Dicos(m, "modes").Select(x => new KeyValuePair<string, string>(Json.Texte(x, "projet"), Json.Texte(x, "version"))).ToList()
             };
             annulCreation = new CancellationTokenSource();
@@ -2683,7 +2684,7 @@ namespace Cloudex
             EnvoyerEtat();
             if (c.Palworld) Journal("[Appli] Création du serveur « " + c.Nom + " » (Palworld, " + c.Adresse + ", "
                 + (c.SourcePalworld != null ? "monde importé de " + c.SourcePalworld : "nouveau monde") + ")…");
-            else Journal("[Appli] Création du serveur « " + c.Nom + " » (" + (c.Pvp ? "PvP, " : "") + "Minecraft " + c.Version +
+            else Journal("[Appli] Création du serveur « " + c.Nom + " » (" + (c.Pvp ? "PvP, " : "") + (c.ModpackVersion != null ? "modpack" : "Minecraft " + c.Version) +
                 (c.SourceMinecraft != null ? ", monde importé de " + c.SourceMinecraft : "") +
                 (c.Joignable ? ", " + c.Adresse : ", sans adresse") + ")…");
 
@@ -3272,12 +3273,14 @@ namespace Cloudex
 
         // Mémoire donnée à Java selon le PC : un quart de la RAM, entre 2 et 6 Go
         // (il faut en laisser à Minecraft quand l'hébergeur joue sur le même PC).
-        static int MemoireJavaGo()
+        // Un gros modpack en veut plus : Better MC (200 mods) occupe déjà 2,8 Go sans personne.
+        public static int MemoireJavaGo(ListeMods l = null)
         {
             var m = new EtatMemoire { Taille = (uint)Marshal.SizeOf(typeof(EtatMemoire)) };
             if (!GlobalMemoryStatusEx(ref m)) return 4;
             int go = (int)(m.TotalPhys / (1024UL * 1024 * 1024));
-            return Math.Max(2, Math.Min(6, go / 4));
+            bool gros = l != null && l.Modpack != null;
+            return gros ? Math.Max(3, Math.Min(6, go / 3)) : Math.Max(2, Math.Min(6, go / 4));
         }
 
         // Le pseudo de ce PC : celui du launcher Minecraft, demandé seulement s'il est introuvable. Il se
@@ -3711,7 +3714,7 @@ namespace Cloudex
 
         // Ce que cette appli sait lancer : le Worker refuse un serveur Fabric ou NeoForge à celle qui ne le dit
         // pas, elle ouvrirait son monde avec Paper.
-        static readonly string[] SaitLancer = { "logiciel" };
+        static readonly string[] SaitLancer = { "logiciel", "modpack" };
 
         // Réserve le serveur pour ce PC. Renvoie la génération du monde dans le cloud, ou -1. « pour » : ce qu'on va en faire
         // (POUR, dans cloudex-serveurs.js), le Worker en vérifie la permission.
@@ -4736,9 +4739,9 @@ namespace Cloudex
         }
 
         // Mémoire et ramasse-miettes de Paper ; les mêmes pour fabriquer le cache du démarrage rapide.
-        static string ReglagesJvm()
+        static string ReglagesJvm(ListeMods l = null)
         {
-            int go = MemoireJavaGo();
+            int go = MemoireJavaGo(l);
             return "-Xms512M -Xmx" + go + "G " + Performances.ArgumentsJava;
         }
 
@@ -4791,7 +4794,7 @@ namespace Cloudex
             if (!modde) try { if (PluginCloudex.Installer(Ici.Dossier)) Journal("[Appli] Plugin Cloudex (repères en jeu) mis dans le serveur."); }
             catch (Exception ex) { Journal("[Appli] Plugin Cloudex pas installé : " + ex.Message); }
 
-            string jvm = ReglagesJvm();
+            string jvm = ReglagesJvm(modsLances), java = Java21.Pour(modsLances);
             demarrageRapide = null;
             if (!modde) try { demarrageRapide = DemarrageRapide.Preparer(Ici.Dossier, DossierAot, Chemins.Java, jvm); }
             catch (Exception ex) { Journal("[Appli] Démarrage rapide pas préparé : " + ex.Message); }
@@ -4829,9 +4832,9 @@ namespace Cloudex
                 if (directPrevu) { directEtape = "demarrage"; directEtat = "essai"; }
                 else directEtape = null;
             }
-            var infos = new ProcessStartInfo(Chemins.Java,
+            var infos = new ProcessStartInfo(java,
                 jvm + " -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 " +
-                (modde ? "" : Consoles.ArgumentsJava(Ici.Dossier, port, portBedrock)) + (modde && directPrevu ? Logiciels.ArgumentsGarde(port) : "") +
+                (modde ? "" : Consoles.ArgumentsJava(Ici.Dossier, port, portBedrock)) + (modde && directPrevu && java == Chemins.Java ? Logiciels.ArgumentsGarde(port) : "") +
                 "-Dterminal.jline=false -Dterminal.ansi=false " + (modde ? Logiciels.Arguments(modsLances) : demarrageRapide != null ? demarrageRapide.Arguments : "-jar server.jar") + " --nogui" +
                 // Paper écoute aussi sur le réseau de la box (le plugin Cloudex garde l'entrée) ; sinon seulement sur 127.0.0.1 (server.properties).
                 // Fabric et NeoForge restent sur 127.0.0.1, au port d'après : la garde écoute à leur place.
@@ -4862,6 +4865,8 @@ namespace Cloudex
                 return;
             }
             serveur = p;
+            // Windows n'a donné son accord qu'à l'autre Java : la garde tourne alors à part, avec lui.
+            if (modde && directPrevu && java != Chemins.Java) LancerGarde(p);
             pregen = null;
             pregenReponse = DateTime.MinValue;
             GroupeProcessus.Rattacher(p);
@@ -6060,6 +6065,26 @@ namespace Cloudex
                 return false;
             }
             finally { Progression(null, 0, 0); }
+        }
+
+        void LancerGarde(Process jeu)
+        {
+            try
+            {
+                var infos = new ProcessStartInfo(Chemins.Java, Logiciels.ArgumentsGardeSeule(port))
+                {
+                    WorkingDirectory = Ici.Dossier, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8
+                };
+                PluginCloudex.Variables(infos, actuel);
+                var g = new Process { StartInfo = infos };
+                g.OutputDataReceived += (o, a) => { if (a.Data != null) LigneServeur(a.Data); };
+                g.Start();
+                GroupeProcessus.Rattacher(g);
+                g.BeginOutputReadLine();
+                jeu.Exited += (o, a) => { try { g.Kill(); } catch { } };
+                if (jeu.HasExited) g.Kill();
+            }
+            catch (Exception ex) { Journal("[Appli] Garde à l'entrée pas lancée : " + ex.Message); }
         }
 
         async void FinServeur(Process p)

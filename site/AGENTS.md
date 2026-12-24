@@ -20,6 +20,7 @@ touche pas aux serveurs.
 - `pilote.html`, `joueurs.html`, `gestion.html`, `mods.html`, `poste.html`, `consoles.html` : morceaux ajoutés aux pages par `worker.js`
   (`{{PILOTE}}`). `FENETRE` dans `worker.js` : le site s'ouvre dans l'appli de tous (`true`),
   de l'admin seul (`"admin"` ; tous sur une installation guidée) ou de personne (`false`), sans la republier.
+- Modpacks montrés d'abord (`PACKS`, `gestion.html`) : seulement ceux qu'un vrai serveur a démarrés avec `Creation.cs`.
 - Modes fun (`MODES_FUN`, `gestion.html`) : versions Modrinth exactes, essayées sur un vrai Paper avec deux joueurs. Un
   datapack qui annonce une version du jeu peut quand même empêcher le serveur de démarrer : refaire l'essai avant d'en ajouter une.
 - Aucun point de couleur devant un état (« En ligne », « En jeu ») : choix de nouss.

@@ -63,6 +63,18 @@ namespace Cloudex
             return d;
         }
 
+        // Un POST en JSON ; renvoie la réponse.
+        public static string Envoyer(string url, string json)
+        {
+            var req = Requete(url, 60000);
+            req.Method = "POST";
+            req.ContentType = "application/json";
+            byte[] corps = Encoding.UTF8.GetBytes(json);
+            using (var flux = req.GetRequestStream()) flux.Write(corps, 0, corps.Length);
+            using (var rep = req.GetResponse())
+            using (var lecteur = new StreamReader(rep.GetResponseStream(), Encoding.UTF8)) return lecteur.ReadToEnd();
+        }
+
         // Sans vérifier : à qui l'appelle de contrôler ce qu'il a reçu (Mods.cs, sha512 de Modrinth).
         public static void Copier(string url, string destination, Action<long, long> progression, CancellationToken annulation)
         {
@@ -426,6 +438,7 @@ namespace Cloudex
         public bool Joignable;                                 // joignable d'Internet, à une adresse
         public bool Bedrock = true;                            // joueurs Bedrock : Geyser et Floodgate installés
         public List<KeyValuePair<string, string>> Modes = new List<KeyValuePair<string, string>>();   // Minecraft, monde neuf : modes fun (projet et version chez Modrinth)
+        public string ModpackProjet, ModpackVersion;           // Minecraft, monde neuf : modpack de Modrinth, à la place de Paper
         public string Domaine;                                 // … le domaine choisi (installation guidée), null : celui des réglages
         public string Adresse { get { return Domaine != null ? Id + "." + Domaine : Instance.Adresse(Id); } }
         public ReglagesServeur Reglages = new ReglagesServeur();
@@ -450,11 +463,33 @@ namespace Cloudex
             if (Admin.Cle == null) throw new Exception("seul l'admin peut créer un serveur");
             if (!IdValide.IsMatch(Id ?? "") || Id.Length < 2)
                 throw new Exception("adresse invalide : lettres minuscules, chiffres et tirets");
-            if (!Palworld && !Paper.VersionFinale.IsMatch(Version ?? "")) throw new Exception("version de Minecraft invalide");
+            if (!Palworld && ModpackVersion == null && !Paper.VersionFinale.IsMatch(Version ?? "")) throw new Exception("version de Minecraft invalide");
             if (Directory.Exists(Dossier) && Directory.EnumerateFileSystemEntries(Dossier).Any())
                 throw new Exception("le dossier serveurs\\" + Id + " existe déjà sur ce PC");
             if (Palworld) return CreerPalworld();
 
+            Modpack pack = null;
+            ContenuPack contenu = null;
+            try
+            {
+                if (ModpackVersion != null)
+                {
+                    Etape("telechargement", "Recherche du modpack…", 0, 0);
+                    pack = Modpacks.Lire(ModpackProjet, ModpackVersion);
+                    contenu = new ContenuPack(pack.Telecharger((fait, total) => Etape("telechargement", pack.Titre + "…", fait, total), Annulation));
+                    Version = contenu.Minecraft;
+                    Bedrock = false;
+                    SourceMinecraft = null;
+                    Modes.Clear();
+                }
+                return LancerMinecraft(pack, contenu);
+            }
+            finally { if (contenu != null) contenu.Dispose(); }
+        }
+
+        Dictionary<string, object> LancerMinecraft(Modpack pack, ContenuPack contenu)
+        {
+            ListeMods mods = null;
             if (Pvp) { Bedrock = false; SourceMinecraft = null; Modes.Clear(); }
             Etape("verif", SourceMinecraft != null ? "Vérification du monde et de l'adresse…" : "Vérification du nom et de l'adresse…", 0, 0);
             if (SourceMinecraft != null)
@@ -466,7 +501,9 @@ namespace Cloudex
             }
             var corps = Corps();
             corps["essai"] = true;
-            Verifier(Nuage.Appeler("POST", "/admin/serveur", corps, null, Admin.Cle, 30000, ""));
+            var essai = Nuage.Appeler("POST", "/admin/serveur", corps, null, Admin.Cle, 30000, "");
+            Verifier(essai);
+            if (pack != null && !Json.Vrai(essai.Donnees, "modpacks")) throw new Exception("le cloud n'est pas encore prêt pour les modpacks");
 
             string temp = Dossier + ".creation";
             if (Directory.Exists(temp)) Directory.Delete(temp, true);
@@ -474,6 +511,17 @@ namespace Cloudex
             try
             {
                 if (Pvp) PreparerPvp(temp);
+                else if (pack != null)
+                {
+                    Preparer(temp);
+                    mods = Modpacks.Installer(temp, pack, contenu, (texte, fait, total) => Etape("telechargement", texte, fait, total), Annulation);
+                    Java21.Preparer(mods, (texte, fait, total) => Etape("telechargement", texte, fait, total), Annulation);
+                    if (Logiciels.AInstaller(temp, mods))
+                    {
+                        Etape("telechargement", "Installation de NeoForge…", 0, 0);
+                        Logiciels.Installer(temp, mods, Annulation);
+                    }
+                }
                 else
                 {
                     Telecharger(temp);
@@ -482,8 +530,8 @@ namespace Cloudex
                 if (SourceMinecraft == null && Modes.Count > 0) Modrinth.PoserModes(temp, Version, Modes, (texte, fait, total) => Etape("telechargement", texte, fait, total), Annulation);
                 if (SourceMinecraft != null)
                     MondesSolo.Copier(SourceMinecraft, temp, (fait, total) => Etape("lancement", "Copie du monde (l'original n'est pas touché)…", fait, total), Annulation);
-                PremierLancement(temp);
-                ReglerGeyser(temp, null);
+                PremierLancement(temp, mods);
+                if (mods == null) ReglerGeyser(temp, null);
             }
             catch
             {
@@ -747,12 +795,13 @@ namespace Cloudex
 
         // Paper crée le monde et les réglages des plugins, puis s'arrête : un serveur qui ne
         // démarre pas échoue ici, avant d'être enregistré, plutôt que chez un joueur.
-        void PremierLancement(string temp)
+        void PremierLancement(string temp, ListeMods mods)
         {
             bool importe = SourceMinecraft != null;
-            Etape("lancement", importe ? "Paper ouvre le monde…" : Pvp ? "Premier lancement du serveur (création des cartes)…" : "Premier lancement de Paper (création du monde)…", 0, 0);
-            var infos = new ProcessStartInfo(Chemins.Java,
-                "-Xms1G -Xmx2G -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -Dterminal.jline=false -Dterminal.ansi=false -jar server.jar --nogui")
+            Etape("lancement", mods != null ? "Premier lancement du modpack (quelques minutes)…" : importe ? "Paper ouvre le monde…" : Pvp ? "Premier lancement du serveur (création des cartes)…" : "Premier lancement de Paper (création du monde)…", 0, 0);
+            var infos = new ProcessStartInfo(Java21.Pour(mods),
+                "-Xms1G -Xmx" + (mods == null ? 2 : FenetrePrincipale.MemoireJavaGo(mods)) + "G -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -Dterminal.jline=false -Dterminal.ansi=false "
+                    + (mods == null ? "-jar server.jar" : Logiciels.Arguments(mods)) + " --nogui")
             {
                 WorkingDirectory = temp,
                 UseShellExecute = false,
@@ -792,7 +841,7 @@ namespace Cloudex
                 try { entree.WriteLine(); }
                 catch { }
                 // Un monde importé peut être à convertir : Paper attend déjà 30 s avant de s'y mettre.
-                var limite = DateTime.Now.AddMinutes(importe ? 30 : 5);
+                var limite = DateTime.Now.AddMinutes(importe ? 30 : mods != null ? 20 : 5);
                 while (!pret.IsSet && !p.HasExited && DateTime.Now < limite && !Annulation.IsCancellationRequested) pret.Wait(500);
                 bool ok = pret.IsSet;
                 // Les règles de jeu d'un monde importé sont les siennes.
@@ -812,6 +861,11 @@ namespace Cloudex
                 {
                     string fin;
                     lock (dernieres) fin = string.Join(" | ", dernieres);
+                    if (mods != null)
+                    {
+                        Program.JournalFichier("[Appli] Le modpack " + mods.Modpack.Titre + " " + mods.Modpack.Numero + " n'a pas démarré : " + fin);
+                        throw new Exception("ce modpack ne démarre pas sur un serveur, choisis-en un autre");
+                    }
                     throw new Exception((Pvp ? "le serveur" : "Paper") + " n'a pas démarré (" + fin + ")");
                 }
                 if (sansBedrock) Remarques.Add(Plugins.SansBedrock(Version));
