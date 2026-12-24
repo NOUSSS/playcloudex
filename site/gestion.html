@@ -651,9 +651,10 @@
 
   // Quitter la page avec des changements : on reste, la barre rougit et tremble.
   document.addEventListener("click", (ev) => {
-    if (!barreEnCours || !barreEnCours.isConnected || !ev.target.closest(".pl-pages button:not([aria-current]), .haut a[href^=\"#\"]")) return;
+    if (!barreEnCours || !barreEnCours.isConnected || !ev.target.closest(".pl-pages button:not([aria-current], .pl-plus), .haut a[href^=\"#\"]")) return;
     ev.stopPropagation(); ev.preventDefault();
-    const b = barreEnCours;
+    const b = barreEnCours, plus = ev.target.closest(".pl-suite");
+    if (plus) plus.hidePopover();   // sinon « Plus » cache la barre
     b.classList.remove("alerte"); void b.offsetWidth; b.classList.add("alerte");
     clearTimeout(b.minuterie);
     b.minuterie = setTimeout(() => b.classList.remove("alerte"), 1600);
