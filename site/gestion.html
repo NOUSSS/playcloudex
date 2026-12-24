@@ -1013,7 +1013,7 @@
     // ---- la création avance
     const etapes = () => [["verif", "Vérification de l’adresse"], ["telechargement", v.jeu === "palworld" ? "Installation du serveur Palworld" : v.jeu === "pvp" ? "Téléchargement du serveur PvP" : v.jeu === "modpack" ? "Téléchargement du modpack" : "Téléchargement de Minecraft"], ["lancement", v.monde ? "Copie du monde" : v.jeu === "modpack" ? "Création du monde, quelques minutes" : "Création du monde"], ["enregistrement", "Enregistrement"]];
     const annuler = bouton("Annuler", () => { occuper(annuler, true); C.ordre(v.pc, "creerAnnuler").catch((e) => { occuper(annuler, false); dire(e.message, true); }); });
-    let arrivee = 0, demandee = false, invitation = null;
+    let arrivee = 0, demandee = false, invitation = null, parti = false;
     function suivre() {
       const g = gestion(), c = g.creation;
       if (!suivi && c && !c.erreur && !c.annule && !c.fini) suivi = c;   // lancée avant, ou la page a été rechargée
@@ -1039,6 +1039,8 @@
     // Ce que fait le PC pendant qu'on lit : la question de Windows et la box ne se voient que sur la page du serveur.
     function avancement() {
       const p = pc(), e = p && p.ouvert && p.etat && p.etat.serveur && p.etat.serveur.id === suivi.id ? p.etat : {};
+      if (!p || !p.ouvert) return "Le lien avec ton PC se rétablit…";
+      if (e.etat && e.etat !== "arrete") parti = true; else if (parti && e.etat && !e.box) return "Le serveur s’est arrêté. Ouvre-le pour voir pourquoi.";
       return e.direct && e.direct.etape === "windows" ? "Dis Oui à la question de Windows, sur " + p.nom + "." : e.box && e.box.etat === "bloque" ? "Il reste un réglage à faire pour que tes potes entrent. Ouvre le serveur." : e.etat === "enligne" ? "Le serveur est en ligne." : "Le serveur démarre.";
     }
     const remarques = () => (suivi.remarques || []).map((r) => el("p", { class: "ge-note", texte: r.charAt(0).toUpperCase() + r.slice(1) + "." }));
