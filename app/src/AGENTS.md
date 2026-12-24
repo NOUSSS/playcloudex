@@ -6,7 +6,7 @@ Commentaires, partout : ce que le code ne dit pas, sans récit (`verif-ecrits.mj
 
 - `Installation.cs` monte les Workers sur le compte Cloudflare de celui qui installe, d'après
   `worker/installation.json`, embarqué dans l'exe avec les modules cités. Leurs noms ne sont jamais ceux
-  des `deployer*.ps1` (en service chez l'admin, même compte), et l'appli de l'admin les met à jour
+  des `deployer*.ps1` (en service chez l'auteur du projet, même compte), et l'appli de l'admin les met à jour
   ensuite (`MettreCloudAJour`). Celle d'un pote peut l'être avant eux : appli et Worker doivent marcher
   avec l'autre de la version d'avant.
 - Adresse d'un serveur (`Adresses.cs`) : un domaine du compte Cloudflare, ou deSEC. L'appli n'obtient que

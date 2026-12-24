@@ -1,7 +1,7 @@
 # Serveur PVP (Paper 1.8.8, plugin maison)
 
 - Le même serveur pour tout le monde : chacun crée le sien depuis Cloudex, personne n'en change
-  plugins, version ni réglages du jeu, sauf logo, description et places. Rien ici ne doit être propre à l'admin : ni pseudo, ni
+  plugins, version ni réglages du jeu, sauf logo, description et places. Rien ici ne doit être propre à l'auteur du projet : ni pseudo, ni
   domaine. L'adresse affichée en jeu vient de l'appli (`CLOUDEX_ADRESSE`).
 - `PVP.jar` contient aussi `reglages/` et `serveur.json` (le PandaSpigot à prendre). L'appli l'embarque et met chaque serveur
   d'accord avec lui avant de lancer (`app/src/Pvp.cs`). Elle fabrique le `server.jar` : PandaSpigot, dont `Main-Class` devient
@@ -28,7 +28,7 @@
 - Construire : `construire.sh` (variables dans son en-tête). Seul `PVP.jar` est dans le dépôt.
 - Mettre en service, chez tous : `construire.sh`, puis copier le jar essayé dans `app/src/pvp/PVP.jar`. Sa fusion sur main
   publie l'appli, qui le pose au lancement suivant, scores intacts ; pareil pour un réglage ou un PandaSpigot changé. Ne
-  l'y mettre que quand l'admin a validé le jeu, et ne pas toucher au jar dans une PR qui ne change que les sources.
+  l'y mettre que quand l'auteur du projet a validé le jeu, et ne pas toucher au jar dans une PR qui ne change que les sources.
 - Le jar le plus récent gagne, d'après la date que `construire.sh` écrit dans `plugin.yml`. Revenir en arrière : refaire le jar
   depuis les vieilles sources, jamais remettre l'ancien fichier (ignoré) ; un plugin d'avant efface des fiches les champs
   qu'il ne connaît pas (l'ELO se refait, pas le reste). Un jar fait à la main et posé dans `serveurs/<id>/plugins/` tient

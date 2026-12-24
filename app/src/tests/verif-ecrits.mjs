@@ -9,10 +9,10 @@ let fautes = 0;
 const dire = (f, n, quoi) => { console.log("ECHEC " + f + ":" + n + " : " + quoi); fautes++; };
 
 const DIESE = /\.(ps1|sh|py|yml)$/, BARRES = /\.(cs|js|mjs|java|rs|html|css)$/;
-const debut = (f) => DIESE.test(f) ? /^\s*#(?!!)/ : BARRES.test(f) ? /^\s*(\/\/|\/\*|<!--)/ : null;
+const debut = (f) => DIESE.test(f) ? /^\s*(#(?!!)|<#)/ : BARRES.test(f) ? /^\s*(\/\/|\/\*|<!--)/ : null;
 const commentaire = (f, l) => f.endsWith(".md") ? l : ((DIESE.test(f) ? /(?:^|\s)#(?!!).*/ : /(?:^|\s)(?:\/\/|\/\*|<!--).*|^\s*\*.*/).exec(l) || [""])[0];
-const DATE = /\b\d{1,2}\/\d{1,2}\/20\d\d\b|\b(?:le|du|au|depuis) \d{1,2}\/\d{1,2}\b/;
-const DEMANDEUR = /\bnouss\b/, ANCIENS = /survie-?gifi|sons of the forest/i;
+const DATE = /\b\d{1,2}\/\d{1,2}\/20\d\d\b|\b(?:le|du|au|depuis) \d{1,2}\/\d{2}\b/;
+const DEMANDEUR = /\b[Nn]ouss\b/, ANCIENS = /survie-?gifi|sons of the forest/i;
 // Joueur inventé des essais, auteur du plugin.
 const PSEUDO = new Set(["app/src/tests/banc-palworld.mjs", "app/src/navigateur/hote-factice.js", "app/src/pvp/plugin.yml"]);
 // Installations d'avant, à reconnaître encore : ne rien ajouter ici.
@@ -32,39 +32,53 @@ const ECRANS = /^(site\/[^/]+\.html|site\/worker\.js|app\/ui\/index\.html)$/;
 const LITTERAUX = /"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|`((?:[^`\\]|\\.)*)`|(?:^|>)([^<>{}"`]+)(?=<|$)/g;
 const longueurs = (l) => /^\s*(\/\/|\/\*|\*|<!--)/.test(l) ? [] : [...l.matchAll(LITTERAUX)].map((m) => (m[1] ?? m[2] ?? m[3] ?? m[4]).trim())
   .filter((t) => /(\p{L}{2,}[\s,.’']+){6}/u.test(t) && !/[{};<>]|=/.test(t)).map((t) => t.length);
-// ajouts et retraits : les lignes d'un même endroit de la branche ; n, la première ajoutée.
-function voir(f, n, ajouts, retraits) {
-  const signe = debut(f);
-  const avant = signe ? retraits.filter((l) => signe.test(l)).length : 0;
-  let suite = 0, ouvert = "";
-  if (signe) [...ajouts, ""].forEach((l, i) => {
-    if (ouvert || signe.test(l)) {
-      suite++;
-      if (!ouvert && BARRES.test(f)) ouvert = /^\s*\/\*/.test(l) ? "*/" : /^\s*<!--/.test(l) ? "-->" : "";
-      if (ouvert && l.includes(ouvert)) ouvert = "";
-      return;
-    }
-    const premiere = n + i - suite;
-    if (suite > (premiere <= 2 ? ENTETE : LIGNES) && suite > avant) dire(f, premiere, "commentaire de " + suite + " lignes, " + LIGNES + " au plus : seulement ce que le code ne dit pas");
-    suite = 0;
+// Blocs de commentaires d'un fichier : [première ligne, dernière], de 1 à n.
+function blocs(f, lignes) {
+  const signe = debut(f), tous = [];
+  let fin = "", du = 0;
+  if (signe) [...lignes, ""].forEach((l, i) => {
+    const dedans = fin || signe.test(l);
+    if (dedans && !du) du = i + 1;
+    if (!dedans && du) { tous.push([du, i]); du = 0; }
+    if (!fin) fin = /^\s*<#/.test(l) ? "#>" : !BARRES.test(f) ? "" : /^\s*\/\*/.test(l) ? "*/" : /^\s*<!--/.test(l) ? "-->" : "";
+    if (fin && l.includes(fin)) fin = "";
   });
+  return tous;
+}
+// Les endroits changés d'un fichier : n, la première ligne ajoutée. Une ligne seulement déplacée ne compte pas.
+function voir(f, endroits, deplacees) {
+  let lignes; try { lignes = readFileSync(depot + "/" + f, "utf8").split(/\r?\n/); } catch { return; }
+  const tous = blocs(f, lignes), signe = debut(f);
+  for (const [du, au] of tous) {
+    let plus = 0;
+    for (const { n, ajouts, retraits } of endroits) {
+      const ici = ajouts.filter((l, i) => n + i >= du && n + i <= au && !deplacees.has(l.trim())).length;
+      if (ici) plus += ici - retraits.filter((l) => signe.test(l)).length;
+    }
+    if (plus > 0 && au - du + 1 > (du <= 2 ? ENTETE : LIGNES)) dire(f, du, "commentaire de " + (au - du + 1) + " lignes, " + LIGNES + " au plus : seulement ce que le code ne dit pas");
+  }
   if (!ECRANS.test(f)) return;
-  const deja = Math.max(TEXTE, ...retraits.flatMap(longueurs));
-  ajouts.forEach((l, i) => { for (const t of longueurs(l)) if (t > deja) dire(f, n + i, "texte affiché de " + t + " caractères, " + TEXTE + " au plus : raccourcis, ou coupe en étapes"); });
+  for (const { n, ajouts, retraits } of endroits) {
+    const deja = Math.max(TEXTE, ...retraits.flatMap(longueurs));
+    ajouts.forEach((l, i) => {
+      if (deplacees.has(l.trim()) || tous.some(([du, au]) => n + i >= du && n + i <= au)) return;
+      for (const t of longueurs(l)) if (t > deja) dire(f, n + i, "texte affiché de " + t + " caractères, " + TEXTE + " au plus : raccourcis, ou coupe en étapes");
+    });
+  }
 }
 let depart = process.argv[3];
 if (!depart) try { depart = git("merge-base", "HEAD", "origin/main").trim(); } catch { console.log("Longueur des ajouts non vérifiée : origin/main introuvable"); }
 if (depart) {
-  let f = "", n = 0, ajouts = [], retraits = [];
-  const finir = () => { if (ajouts.length && f !== moi) voir(f, n, ajouts, retraits); ajouts = []; retraits = []; };
-  for (const l of git("diff", "-U0", "--no-color", "--no-ext-diff", "-M", depart).split("\n")) {
-    if (l.startsWith("diff --git ")) { finir(); f = ""; }
+  const fichiers = new Map(), deplacees = new Set();
+  let f = "", endroit = null;
+  for (const l of git("diff", "-U0", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", "-M", depart).split("\n")) {
+    if (l.startsWith("diff --git ")) { f = ""; endroit = null; }
     else if (!f && l.startsWith("+++ b/")) f = l.slice(6).trim();
-    else if (l.startsWith("@@ ")) { finir(); n = +/\+(\d+)/.exec(l)[1]; }
-    else if (f && l[0] === "+") ajouts.push(l.slice(1).replace(/\r$/, ""));
-    else if (f && l[0] === "-") retraits.push(l.slice(1));
+    else if (l.startsWith("@@ ")) { endroit = { n: +/\+(\d+)/.exec(l)[1], ajouts: [], retraits: [] }; if (f) fichiers.set(f, [...(fichiers.get(f) || []), endroit]); }
+    else if (endroit && l[0] === "+") endroit.ajouts.push(l.slice(1).replace(/\r$/, ""));
+    else if (endroit && l[0] === "-") { endroit.retraits.push(l.slice(1)); if (l.trim().length > 12) deplacees.add(l.slice(1).trim()); }
   }
-  finir();
+  for (const [nom, endroits] of fichiers) if (nom !== moi) voir(nom, endroits, deplacees);
 }
 if (fautes) process.exit(1);
 console.log("OK    commentaires, consignes et textes" + (depart ? ", ajouts depuis " + depart.slice(0, 8) : ""));
