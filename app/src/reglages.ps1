@@ -1,6 +1,8 @@
 ﻿# Réglages de cette installation de Cloudex : lus dans reglages.json, à la racine du dépôt (hors git,
 # modèle : reglages.exemple.json). Chargé par les scripts de mise en ligne : . (Join-Path ... 'reglages.ps1').
 # offreGratuite (facultatif) : true pour un compte sans l'offre payante des Workers.
+# worker (facultatif) : nom du Worker des serveurs, « cloudex-serveurs » par défaut ; seau : celui du seau R2 des
+# mondes, le même par défaut. Un seau ne se renomme pas : une installation d'avant le 24/12/2026 met « survie-gifi » en worker.
 # Rend un objet : compte (identifiant du compte Cloudflare), zone (identifiant de la zone du domaine),
 # domaine (exemple.fr : les adresses de jeu sont <serveur>.exemple.fr) et site (cloudex.exemple.fr).
 function LireReglages([string]$racine) {
@@ -18,5 +20,7 @@ function LireReglages([string]$racine) {
     $r.domaine = ([string]$r.domaine).ToLower().Trim('.')
     $r.site = ([string]$r.site).ToLower() -replace '^https?://', '' -replace '/+$', ''
     if (-not $r.site.EndsWith('.' + $r.domaine) -and $r.site -ne $r.domaine) { throw "reglages.json : « site » doit être dans « domaine » ($($r.domaine))." }
+    if (-not $r.worker) { $r | Add-Member -NotePropertyName worker -NotePropertyValue 'cloudex-serveurs' -Force }
+    if (-not $r.seau) { $r | Add-Member -NotePropertyName seau -NotePropertyValue $r.worker -Force }
     return $r
 }

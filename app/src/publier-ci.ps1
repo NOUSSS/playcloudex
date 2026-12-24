@@ -3,7 +3,7 @@
 # on les reprend tels quels de la version en ligne (mêmes octets, donc rien à renvoyer),
 # puis compiler.ps1 -Publier compile l'exe et publie comme sur le PC de l'admin.
 #   CLOUDEX_CLE_ADMIN : clé d'admin (secret GitHub), écrite le temps du job dans app\src\cle-admin.txt.
-#   CLOUDEX_WORKER    : adresse du Worker survie-gifi (secret GitHub : https://survie-gifi.<compte>.workers.dev,
+#   CLOUDEX_WORKER    : adresse du Worker des serveurs (secret GitHub : https://cloudex-serveurs.<compte>.workers.dev,
 #                       ou tout app\connexion.txt). Un secret, pas une variable : le journal affiche les variables.
 #   -Essai : compile seulement (PR), rien n'est publié.
 param([switch]$Essai)
