@@ -611,7 +611,7 @@ namespace SurvieGifi
 
         async void LireReglages()
         {
-            if (actuel == null || EstSotf) return;
+            if (actuel == null) return;
             var s = actuel;
             bool palworld = EstPalworld;
             string mode = Mode();
@@ -692,7 +692,7 @@ namespace SurvieGifi
         // a été lancé, { direct } si le plugin répond, { attente } pour le prochain démarrage. Envoyé aussi au Worker à chaque signal, pour l'appli des autres.
         Dictionary<string, object> ReglagesVifs()
         {
-            if (etat != Etat.EnLigne || EstSotf || actuel == null) return null;
+            if (etat != Etat.EnLigne || actuel == null) return null;
             var attente = new Dictionary<string, object>();
             if (EstPalworld)
             {
@@ -730,7 +730,7 @@ namespace SurvieGifi
             string erreur, mode = Mode(), serveur_ = actuel == null ? null : actuel.Id;
             var redemarrage = new List<string>();
             Changements c = null;
-            if (actuel == null || EstSotf || apercu) erreur = apercu ? "pas dans l'aperçu" : "pas pour ce serveur";
+            if (actuel == null || apercu) erreur = apercu ? "pas dans l'aperçu" : "pas pour ce serveur";
             else c = LireChangements(message, out erreur);
             if (erreur == null)
             {

@@ -355,7 +355,7 @@
   C.ouvrirCloudex = ouvrirCloudex;
   if (S && !dansCloudex && !telephone) C.connecterCePc = () => ouvrirCloudex(true);
   if (S) document.addEventListener("click", (ev) => {
-    if (!ev.target.closest("#hebergerHaut") || !html.classList.contains("pl-visiteur") || dansCloudex || telephone || (S.donnees() || {}).jeu === "sotf") return;
+    if (!ev.target.closest("#hebergerHaut") || !html.classList.contains("pl-visiteur") || dansCloudex || telephone) return;
     ev.preventDefault(); ev.stopPropagation();
     ouvrirCloudex();
   }, true);

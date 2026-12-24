@@ -295,12 +295,11 @@
     { id: "creatif", nom: "Créatif", couleur: "#f2c12e", jeu: "mc", site: "creatif.exemple.fr",
       adr: { java: "creatif.exemple.fr", bedrock: "creatif.wdn.gg", consoles: null } },
     { id: "test", nom: "Test", couleur: "#4a8af0", jeu: "mc", site: null, adr: { java: "essai-relais.exemple.fr", bedrock: null, consoles: null } },
-    { id: "foret", nom: "La forêt", couleur: "#2fb3b3", jeu: "sotf", site: null, adr: {} },
   ];
   const S = {
     dir: ["A", "B", "C"].includes(p.get("d")) ? p.get("d") : "A",
     id: "principal",
-    etat: { principal: p.get("e") || "moi", creatif: "autre", test: "libre", foret: "libre" },
+    etat: { principal: p.get("e") || "moi", creatif: "autre", test: "libre" },
     hote: { creatif: "lucas889" },
     joueurs: { principal: ["Kenzo92", ".lucas889"], creatif: ["lucas889", "Tom"] },
     demandes: [{ pseudo: "Kevin_92", sorte: "nouveau" }, { pseudo: "Tom", sorte: "endroit" }],
@@ -382,7 +381,6 @@
     ? `<button class="lien" data-site>${texte} ${sortie}</button>` : "";
   function boutonPrincipal(s, grand = "") {
     const e = etat();
-    if (s.jeu === "sotf") return `<button class="bouton principal ${grand}" data-act="heberger">Héberger la partie</button>`;
     if (e === "libre") return `<button class="bouton principal ${grand}" data-act="heberger">Héberger chez moi</button>`;
     if (e === "moi") return `<button class="bouton principal ${grand}" data-act="arreter">Arrêter</button>`;
     if (e === "autre") return `<button class="bouton ${grand}" data-act="envie">Je veux héberger après</button>`;
@@ -514,7 +512,7 @@
       else if (e === "autre" && S.hotePart) { phrase = hote + " veut arrêter"; sous = "Prends la main : même monde, même adresse, sans attendre."; action = `<button class="bouton principal grand" data-reprise="1">Prendre la main</button>`; milieu = joueurs.map((j) => tete(j, "g")).join(""); }
       else if (e === "autre") { phrase = "Chez " + hote; sous = joueurs.length + " en ligne · depuis 25 min"; action = copie("Copier l’adresse") + `<button class="lien" data-act="envie">Je veux héberger après lui</button>`; milieu = joueurs.map((j) => tete(j, "g")).join(""); }
       else {
-        phrase = "Personne n’héberge"; sous = s.jeu === "sotf" ? "La partie est dans le cloud." : "Le monde est dans le cloud. Envoyé par Tom à 16:17.";
+        phrase = "Personne n’héberge"; sous = "Le monde est dans le cloud. Envoyé par Tom à 16:17.";
         action = boutonPrincipal(s, "grand");
         if (S.envoiRate) milieu = `<span class="alerte-b">Ton dernier monde n’est pas encore dans le cloud. L’appli réessaie toutes les 2 min. <button class="lien">Réessayer</button></span>`;
         else if (S.envie[s.id]) milieu = `<span class="envie">${tete(S.envie[s.id])}${S.envie[s.id]} a essayé de jouer il y a 2 min</span>`;

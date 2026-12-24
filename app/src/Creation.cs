@@ -9,9 +9,6 @@
 //    (code d'accès, ports, sous-domaine) ; si l'enregistrement échoue, le dossier
 //    retourne dans serveurs\<id>.creation et rien n'est enregistré. L'appli l'héberge ensuite
 //    pour l'envoyer au cloud.
-// Une partie de Sons of the Forest (Jeu = « sotf ») n'est qu'enregistrée : rien à télécharger
-// ni à lancer, ni adresse. Le premier qui l'héberge y met la partie multijoueur la plus récente
-// de son jeu (PartieSotf.Importer, voir Sotf.cs).
 // Un monde Palworld (Jeu = « palworld ») a toujours une adresse : le serveur dédié est
 // installé (SteamCMD), puis le monde est soit importé (copie d'un dossier de monde de ce PC,
 // jamais déplacé), soit créé par un premier lancement ; le Worker l'enregistre avec son
@@ -438,7 +435,7 @@ namespace SurvieGifi
     class Creation
     {
         public string Id, Nom, Version;
-        public string Jeu;                                     // « sotf » : partie de Sons of the Forest ; « palworld » ; sinon Minecraft
+        public string Jeu;                                     // « palworld » ; sinon Minecraft
         public string SourcePalworld;                          // Palworld : dossier d'un monde à importer (null : monde neuf)
         public string MondePalworld;                           // … son identifiant, une fois choisi
         public string SourceMinecraft;                         // Minecraft : dossier d'une survie à importer (null : monde neuf), voir Mondes.cs
@@ -459,7 +456,6 @@ namespace SurvieGifi
         public const int PortLocal = 25005;   // comme Survie Lagon ; un PC n'héberge qu'un serveur à la fois
         public static readonly Regex IdValide = new Regex("^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$");
 
-        public bool Sotf { get { return Jeu == "sotf"; } }
         public bool Palworld { get { return Jeu == "palworld"; } }
 
         string Dossier { get { return Path.Combine(Chemins.Serveurs, Id); } }
@@ -469,12 +465,10 @@ namespace SurvieGifi
         {
             if (Admin.Cle == null) throw new Exception("seul l'admin peut créer un serveur");
             if (!IdValide.IsMatch(Id ?? "") || Id.Length < 2)
-                throw new Exception((Sotf ? "identifiant" : "adresse") + " invalide : lettres minuscules, chiffres et tirets");
-            if (!Sotf && !Palworld && !Paper.VersionFinale.IsMatch(Version ?? "")) throw new Exception("version de Minecraft invalide");
-            // Sons of the Forest aussi : un dossier resté là partirait au cloud comme la partie.
+                throw new Exception("adresse invalide : lettres minuscules, chiffres et tirets");
+            if (!Palworld && !Paper.VersionFinale.IsMatch(Version ?? "")) throw new Exception("version de Minecraft invalide");
             if (Directory.Exists(Dossier) && Directory.EnumerateFileSystemEntries(Dossier).Any())
                 throw new Exception("le dossier serveurs\\" + Id + " existe déjà sur ce PC");
-            if (Sotf) return EnregistrerSotf();
             if (Palworld) return CreerPalworld();
 
             Etape("verif", SourceMinecraft != null ? "Vérification du monde et de l'adresse…" : "Vérification du nom et de l'adresse…", 0, 0);
@@ -566,18 +560,6 @@ namespace SurvieGifi
             }
         }
 
-        // Partie de Sons of the Forest : seulement l'enregistrement (code d'accès), sans adresse.
-        // Le cloud reste vide jusqu'au premier hébergement.
-        Dictionary<string, object> EnregistrerSotf()
-        {
-            Etape("enregistrement", "Enregistrement de la partie…", 0, 0);
-            Annulation.ThrowIfCancellationRequested();
-            var r = Nuage.Appeler("POST", "/admin/serveur", Corps(), null, Admin.Cle, 30000, "");
-            Verifier(r);
-            Code = Json.Texte(r.Donnees, "code");
-            return r.Donnees;
-        }
-
         // Monde Palworld : toujours avec une adresse (le jeu se joint en UDP).
         Dictionary<string, object> CreerPalworld()
         {
@@ -667,14 +649,13 @@ namespace SurvieGifi
         Dictionary<string, object> Corps()
         {
             var corps = new Dictionary<string, object> { { "id", Id }, { "nom", Nom }, { "nouveau", true }, { "adresses", new Dictionary<string, object>() } };
-            if (Sotf) corps["jeu"] = "sotf";
             if (Palworld)
             {
                 corps["jeu"] = "palworld";
                 corps["palworld"] = new Dictionary<string, object> { { "monde", MondePalworld } };
             }
             if (origine != null) corps["origine"] = origine;
-            if (!Bedrock && !Sotf && !Palworld) corps["bedrock"] = false;
+            if (!Bedrock && !Palworld) corps["bedrock"] = false;
             if (Joignable) corps["dns"] = Id;
             if (Joignable && Domaine != null) corps["domaine"] = Domaine;
             if (Joignable) corps["relais"] = "libre";   // le premier emplacement libre (ses deux ports)

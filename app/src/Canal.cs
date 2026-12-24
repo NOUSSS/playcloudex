@@ -435,7 +435,6 @@ namespace SurvieGifi
         {
             var s = MesServeurs.Trouver(id);
             if (s == null) throw new OrdreRefuse("Ce PC ne connaît pas ce serveur.");
-            if (s.Sotf) throw new OrdreRefuse("Sons of the Forest s'héberge depuis Cloudex, sur le PC.");
             if (actuel == null || actuel.Id != id)
             {
                 if (!PeutChanger()) throw new OrdreRefuse("Ce PC s'occupe déjà d'un autre serveur" + (actuel != null ? " (" + actuel.Nom + ")" : "") + ".");

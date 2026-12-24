@@ -40,6 +40,8 @@ export async function lireRegistre(env, frais) {
   if (frais || !registreCache || Date.now() - registreLu > 30000) {
     const o = await env.SEAU.get(REGISTRE);
     registreCache = o ? JSON.parse(await o.text()) : { serveurs: {} };
+    // Un serveur d'un jeu que Cloudex ne fait plus tourner n'existe plus ici (comme dans survie-gifi).
+    for (const [id, s] of Object.entries(registreCache.serveurs)) if (s.jeu && !NOMS_JEU[s.jeu]) delete registreCache.serveurs[id];
     registreLu = Date.now();
   }
   return registreCache;
@@ -47,7 +49,7 @@ export async function lireRegistre(env, frais) {
 // Les codes se tapent à la main : casse, espaces et tirets ne comptent pas (comme survie-gifi).
 export const normaliserCode = (code) => String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 
-export const NOMS_JEU = { minecraft: "Minecraft", palworld: "Palworld", sotf: "Sons of the Forest" };
+export const NOMS_JEU = { minecraft: "Minecraft", palworld: "Palworld" };
 const simplifier = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 
 // Le serveur demandé par Claude (identifiant ou nom), parmi ceux que le compte peut lire.

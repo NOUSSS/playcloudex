@@ -13,7 +13,7 @@ l'échelle de Windows en plus), 560 × 560 au plus petit, souvent agrandie.
 ## Users
 
 Une bande de potes francophones qui jouent ensemble (Minecraft Java et Bedrock,
-Palworld, Sons of the Forest). Chacun a l'appli sur son PC, souvent ouverte à
+Palworld). Chacun a l'appli sur son PC, souvent ouverte à
 côté du jeu. Ils viennent y voir si quelqu'un héberge, copier l'adresse, lancer
 le serveur chez eux, passer la main en partant, regarder la page du serveur.
 
@@ -45,18 +45,13 @@ l'installe sur son propre compte Cloudflare.
 - États d'un serveur Minecraft : arrêté, synchro, démarrage, en ligne chez moi
   ou chez un autre, passage de main, arrêt et envoi au cloud, erreurs (box,
   cloud, plugins en retard). Console du serveur quand on héberge.
-- Sons of the Forest : pas d'adresse ; l'hôte lance la partie dans le jeu,
-  l'appli fait voyager la partie et les personnages ; la fermeture du jeu
-  termine l'hébergement.
 - Palworld : serveur dédié lancé par l'appli, adresse fixe, mot de passe du
   jeu ; pas de « Qui peut entrer ».
 - Joueurs : pour Minecraft et Palworld, la page du serveur s'affiche dans
   l'appli (joueurs, classements, carte, progrès ; un clic sur un joueur ouvre
-  sa fiche : inventaire, statistiques, progrès) ; onglet Joueurs dans l'appli
-  pour Sons of the Forest seulement (personnage, inventaire, état de la partie,
-  carte de l'île).
+  sa fiche : inventaire, statistiques, progrès).
 - Admin : création d'un serveur (Minecraft avec tous les réglages du monde, ou
-  partie de Sons of the Forest), adresse donnée à un
+  Palworld), adresse donnée à un
   serveur qui n'en a pas, suppression.
 
 ## Capabilities and Constraints
@@ -87,10 +82,9 @@ l'installe sur son propre compte Cloudflare.
 ## Evidence on Hand
 
 - Données d'exemple réalistes par `"Cloudex.exe" --apercu`
-  (`--apercu-vide`, `--apercu-joueurs`, `--apercu-sotf`, `--apercu --serveur=foret`).
+  (`--apercu-vide`).
   `--serveur=` seul, sans `--apercu`, lance la vraie appli.
-- Icônes d'objets et skins réels de Minecraft dans `app/cache/` ; fond de carte
-  et icônes de Sons of the Forest (SOTFEdit).
+- Icônes d'objets et skins réels de Minecraft dans `app/cache/`.
 - Nom et logo posés en novembre 2026 ; pas d'autre image de marque.
 
 ## Product Principles

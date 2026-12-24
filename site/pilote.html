@@ -354,8 +354,8 @@
       else if (e.etat === "arrete") b("x", "Envoi en attente", { desactive: true });
       else b("x", { synchro: "Préparation…", arret: "Arrêt…", envoi: "Envoi…" }[e.etat] || "…", { occupe: true });
     } else if (e && e.relais) b("renoncer", "Annuler");
-    else if (h) { if (h.passage && !h.passage.candidat && d.jeu !== "sotf" && p && p.ouvert) b("prendre", "Prendre la main", { principal: true }); }
-    else if (d.jeu !== "sotf") b("heberger", "Héberger", { principal: true, ...(d.reserve && (!p || d.reserve.pseudo !== p.pseudo) ? { desactive: true } : {}), ...(enCours === "heberger" ? { occupe: true } : {}) });
+    else if (h) { if (h.passage && !h.passage.candidat && p && p.ouvert) b("prendre", "Prendre la main", { principal: true }); }
+    else b("heberger", "Héberger", { principal: true, ...(d.reserve && (!p || d.reserve.pseudo !== p.pseudo) ? { desactive: true } : {}), ...(enCours === "heberger" ? { occupe: true } : {}) });
     if (e) {
       const dis = (texte, gras, sorte, bs = []) => bandeaux.push({ texte, gras: gras || "", sorte: sorte || "", boutons: bs });
       if (e.arretAuto) dis("Plus personne ne joue. Le serveur s’arrête à " + heure(e.arretAuto) + ".", "", "info", [b2("rester", "Laisser allumé", { principal: true }), b2("arreter", "Arrêter")]);

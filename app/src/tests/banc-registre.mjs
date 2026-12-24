@@ -319,5 +319,28 @@ if (env.CALCUL_A_PART) {
   verifie("grosse journée : les vieilles générations et leurs fichiers partent", restes("mondes") < 40 && restes("objets") < 120, [restes("mondes"), restes("objets")]);
 }
 
+// Serveur d'un jeu que Cloudex ne fait plus tourner, encore au registre : il compte comme supprimé, et rien
+// de lui ne s'efface, pas même les personnages que seul le Coordinateur cite.
+{
+  const h = (n) => "ab" + String(n).padStart(62, "0"), vieux = new Date(Date.now() - 3 * 86400000);
+  const avant = registre();
+  avant.serveurs.foret = { nom: "La forêt", code: "PQRS-TUVW-XYZ2", jeu: "retire", maj: 1000 };
+  await SEAU.put("registre/serveurs.json", JSON.stringify(avant));
+  for (const n of [1, 2, 3]) objets.set("foret/objets/" + h(n), { v: "x", etag: "f" + n, quand: vieux });
+  objets.set("foret/mondes/1.json", { v: JSON.stringify({ generation: 1, fichiers: { "monde/partie.zip": { h: h(1) } } }), etag: "f", quand: vieux });
+  await env.COORD.get("foret").fetch(new Request("https://coordinateur/etat", { headers: { "x-salon": "foret" } }));
+  Object.assign(instances.get("foret").s, { generation: 1, personnages: { zoe: { pseudo: "Zoé", h: h(2), date: 1 } }, majPersonnages: 1 });
+  // Un autre serveur change : le registre s'écrit, l'entrée retirée passe dans supprimes sans rien perdre.
+  r = await appel("/admin/serveur", { methode: "POST", entetes: admin, corps: { id: "banc", nom: "Banc" } });
+  const apres = registre();
+  verifie("jeu retiré : rangé avec les supprimés, code et nom gardés", r.statut === 200 && !apres.serveurs.foret && apres.supprimes.foret.code === "PQRS-TUVW-XYZ2" && apres.supprimes.foret.supprime === 1000, apres);
+  r = await appel("/serveur", { entetes: { "x-code": "PQRS-TUVW-XYZ2" } });
+  verifie("jeu retiré : son code répond « supprime », jamais un serveur Minecraft", r.statut === 401 && r.j.erreur === "supprime" && r.j.id === "foret", r);
+  r = await appel("/admin/restaurer", { methode: "POST", entetes: admin, corps: { id: "foret" } });
+  verifie("jeu retiré : ne se restaure pas", r.statut === 409 && r.j.erreur === "jeu" && !registre().serveurs.foret, r);
+  await menage();
+  verifie("jeu retiré : le ménage garde sa partie et ses personnages, pas le reste", objets.has("foret/mondes/1.json") && objets.has("foret/objets/" + h(1)) && objets.has("foret/objets/" + h(2)) && !objets.has("foret/objets/" + h(3)), [...objets.keys()].filter((k) => k.startsWith("foret/")));
+}
+
 console.log("\n" + ok + " réussis, " + ko + " en échec");
 process.exit(ko ? 1 : 0);

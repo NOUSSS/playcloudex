@@ -89,7 +89,7 @@ Une idée, un défaut ? Envoie une pull request : une fois acceptée, elle arr
 
 ## Licence
 
-[GPL-3.0](LICENSE). Cloudex n'est lié ni à Mojang, ni à Microsoft, ni à Pocketpair, ni à Endnight ; les noms et images de leurs jeux
+[GPL-3.0](LICENSE). Cloudex n'est lié ni à Mojang, ni à Microsoft, ni à Pocketpair ; les noms et images de leurs jeux
 leur appartiennent.
 
 - `app/src/worker/ooz.wasm` : décompresseur Oodle tiré de [ooz-wasm](https://github.com/SnosMe/ooz-wasm) (GPL-3.0), aussi embarqué

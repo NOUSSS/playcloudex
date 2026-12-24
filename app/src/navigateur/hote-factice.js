@@ -21,7 +21,6 @@
     { id: "creatif", nom: "Créatif", jeu: "minecraft", joignable: true,
       adresses: { java: "creatif.exemple.fr", bedrock: "creatif.wdn.gg", portBedrock: "443", nethernet: true } },
     { id: "test", nom: "Test", jeu: "minecraft", joignable: false, adresses: {} },
-    { id: "foret", nom: "La forêt", jeu: "sotf", joignable: false, adresses: {} },
     { id: "palworld", nom: "Palworld", jeu: "palworld", joignable: true,
       adresses: { palworld: "palworld.exemple.fr:19204" } },
   ];
@@ -153,7 +152,6 @@
 
   function envoyerEtat() {
     const m = mode(), a = actuel && autres[actuel.id];
-    const sotf = actuel && actuel.jeu === "sotf";
     poster({
       type: "etat", etat: etatLocal, mode: m, detail,
       bedrockHote: m === "moi" && actuel.joignable ? "exemple.wdn.gg" : null, bedrockPort: m === "moi" && actuel.joignable ? "443" : null,
@@ -167,12 +165,12 @@
       alerte: params.get("alerte"),
       arretAuto: mode() === "moi" && etatLocal === "enligne" ? arretAuto : null,
       annulable: annulable && !annule && etatLocal === "synchro" && maintenant() - debutDemarrage >= 1900,   // 2 s : un double clic n'annule pas
-      acces: sotf || pal() ? null : acces, fermeture: false, pseudo: "Kenzo92",
+      acces: pal() ? null : acces, fermeture: false, pseudo: "Kenzo92",
       // Réglages de l'installation (Instance, Nuage.cs) : ?site=… pour en essayer un autre.
       site: params.get("site") || (sto || params.has("installer") ? siteChoisi || ORIGINE : "cloudex.exemple.fr"), domaine: "exemple.fr",
       // Mon compte (Compte.cs) : l'appli sait joindre cloudex-mcp.
       compte: true, stockage: sto ? (stoExpire ? 0 : totalSto()) : null,
-      nuage: { pret: !neuf, installable: params.has("installer"), guidee, erreur: null, majMonde, parQui: "Tom", majPersonnages: 0 },
+      nuage: { pret: !neuf, installable: params.has("installer"), guidee, erreur: null, majMonde, parQui: "Tom" },
       progression, envoiRate: false, maj: false,
       // ?souci : personne n'entre (ce qui cloche chez l'hôte, sa cause chez les autres).
       souciAdresse: souci && m === "moi" && etatLocal === "enligne" ? { code: "box", probleme: "Tes potes ne peuvent pas entrer.",
@@ -186,7 +184,6 @@
       consoles: { installees: !!(actuel && actuel.id === "principal"), compte: "Survie Lagon", alerte: null, connexion: null, ajout: false },
       serveur: actuel && { id: actuel.id, nom: actuel.nom, adresses: actuel.adresses, joignable: actuel.joignable, jeu: actuel.jeu, code: "EXEMPLE-CODE" },
       palworld: pal() ? { motDePasse: "ABCD-EFGH-JKMN", adresse: actuel.adresses.palworld, installe: true } : null,
-      sotf: sotf ? { installee: null, jeuLance: false, lancer: false, partie: null, vide: false } : null,
       serveurs: (vide ? [] : serveurs).map((s) => ({ id: s.id, nom: s.nom, jeu: s.jeu, resume: resume(s) })),
       peutChanger: etatLocal === "arrete", codeRefuse: false, migration: false, invitation, admin: true, creation: false,
     });
@@ -521,7 +518,7 @@
   ];
   const vueCompte = () => ({ type: "compte", phrase: phraseCompte, mcp: "https://cloudex-mcp.exemple.workers.dev/mcp", agents: agentsCompte,
     exemples: [Object.assign({ nom: "Claude" }, CLAUDE)].map((a) => ({ nom: a.nom, logo: { couleur: a.couleur, d: a.d } })),
-    serveurs: serveurs.filter((s) => s.id !== "foret").map((s) => ({ id: s.id, nom: s.nom, jeu: s.jeu })) });
+    serveurs: serveurs.map((s) => ({ id: s.id, nom: s.nom, jeu: s.jeu })) });
 
   // Pour les bancs (app/src/tests/banc-interface.mjs) : renvoyer l'état, ou poster un message à la page.
   window.hoteFactice = { poster, envoyerEtat, mode };

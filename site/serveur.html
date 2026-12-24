@@ -1341,14 +1341,14 @@
     const suite = actif.isConnected ? actif : voulus[rang] && (voulus[rang].matches(FOYER) ? voulus[rang] : voulus[rang].querySelectorAll(FOYER)[Math.max(dans, 0)]);
     if (suite) suite.focus({ preventScroll: true });
   }
-  const jeuAttendu = () => { const j = d ? d.jeu : forme.jeu; return j === "sotf" || j === "palworld" ? j : "minecraft"; };
+  const jeuAttendu = () => { const j = d ? d.jeu : forme.jeu; return j === "palworld" ? j : "minecraft"; };
   const estPal = () => jeuAttendu() === "palworld";
 
-  function carteSquelette(sotf) {
+  function carteSquelette() {
     return el("li", { classe: "squelette", "aria-hidden": "true" }, el("div", { classe: "carte" },
       el("div", { classe: "carte-tete" }, el("span", { classe: "tete" }),
         el("div", { style: "min-width:0;flex:1" }, el("p", { classe: "nom" }, barre("62%")), el("p", { classe: "vu" }, barre("38%")))),
-      el("dl", { classe: "mini", style: sotf ? "grid-template-columns:1fr 1fr" : null }, fois(sotf ? 2 : 3, () => el("div", null, el("dt", null, barre("70%")), el("dd", null, barre("45%")))))));
+      el("dl", { classe: "mini" }, fois(3, () => el("div", null, el("dt", null, barre("70%")), el("dd", null, barre("45%")))))));
   }
   const classementSquelette = (n) => el("div", { classe: "panneau classement squelette", "aria-hidden": "true" }, el("h3", null, barre("45%")),
     el("ol", null, fois(n, () => el("li", null, el("span", { classe: "rang" }, barre("10px")), el("span", { classe: "qui" }, el("span", { classe: "mini-tete" }), barre("55%")), el("span", { classe: "val" }, barre("34px"))))));
@@ -1357,12 +1357,12 @@
   // Avant les joueurs : leurs cartes et les classements, en squelette.
   function squelettesJoueurs() {
     if (estPvp()) { squelettesPvp(); return; }
-    const sotf = jeuAttendu() === "sotf", n = combien("joueurs", 4), vide = $("joueursVide");
-    $("cartes").replaceChildren(...fois(n, () => carteSquelette(sotf)));
+    const n = combien("joueurs", 4), vide = $("joueursVide");
+    $("cartes").replaceChildren(...fois(n, carteSquelette));
     vide.textContent = "Lecture du monde…";
     vide.hidden = n > 0;
     const autres = forme.classements || CLASSEMENTS_PAR_DEFAUT, np = combien("classementProgres", 3);
-    const tailles = sotf ? [] : autres.slice(0, 1).concat(np ? [np] : [], autres.slice(1));  // même ordre que dessinerJoueurs
+    const tailles = autres.slice(0, 1).concat(np ? [np] : [], autres.slice(1));  // même ordre que dessinerJoueurs
     $("listeClassements").replaceChildren(...tailles.map(classementSquelette));
     $("classements").hidden = !tailles.length;
     $("voirPlus").hidden = tailles.length <= 3;
@@ -1574,13 +1574,13 @@
     const h = d && d.hebergeur;
     if (!h || h.etat !== "enligne") return false;
     const n = nom.replace(/^\./, "").toLowerCase();
-    return h.joueurs.some((x) => x.replace(/^\./, "").toLowerCase() === n) || (d.jeu === "sotf" && h.pseudo.toLowerCase() === n);
+    return h.joueurs.some((x) => x.replace(/^\./, "").toLowerCase() === n);
   }
 
   function dessinerEtat() {
     const retourAppli = document.querySelector(".ap-retour");
     if (retourAppli && d) retourAppli.replaceChildren(svg("retour"), d.nom);
-    const sotf = d.jeu === "sotf", h = d.hebergeur;
+    const h = d.hebergeur;
     if ($("fiche").hidden) document.title = d.nom + " · Cloudex";
     $("nom").textContent = d.nom;
     dessinerBanniere();
@@ -1608,11 +1608,11 @@
     lierUtilitaire();
     if (joueurs) retenir("genre", estPvp() ? "pvp" : null);
     const pal = d.jeu === "palworld";
-    const enLigne = h && h.etat === "enligne" ? (sotf ? 1 : h.joueurs.length) : 0;
+    const enLigne = h && h.etat === "enligne" ? h.joueurs.length : 0;
     $("enLigne").textContent = h && h.etat === "enligne" ? String(enLigne) : "0";
     if (etatAvant !== "…" && etatAvant !== $("etat").textContent) animer($("etat"), "maj");
     if (enLigneAvant !== "–" && enLigneAvant !== $("enLigne").textContent) animer($("enLigne"), "maj");
-    $("enLigneSous").textContent = h && h.etat === "enligne" && !sotf ? (h.joueurs.length ? h.joueurs.join(", ") : "personne pour l’instant") : sotf && h ? "l’hôte et ses invités" : " ";
+    $("enLigneSous").textContent = h && h.etat === "enligne" ? (h.joueurs.length ? h.joueurs.join(", ") : "personne pour l’instant") : " ";
 
     // Rejoindre (bannière) : une adresse à la fois, le jeu au choix au-dessus. Elle vise la box de l'hôte : le site
     // ne la donne qu'à qui est reconnu, connecté, ou tape le code du serveur (lireAdresses).
@@ -1624,19 +1624,18 @@
     };
     // Palworld : l'adresse sur PC (Rejoindre une partie multijoueur), le nom du serveur sur PS5
     // (Serveurs communautaires). Le mot de passe n'est pas public : Cloudex le donne aux joueurs.
-    if (!sotf && adresses === null) neuves.push(...liste.children);   // pas encore de réponse : le squelette reste
-    else if (!sotf && !adresses) {
+    if (adresses === null) neuves.push(...liste.children);   // pas encore de réponse : le squelette reste
+    else if (!adresses) {
       const b = el("button", { classe: "bouton", type: "button", id: "voirAdresse", texte: "Voir l’adresse" });
       b.addEventListener("click", ouvrirAdresse);
       neuves.push(b);
     } else if (pal && a.palworld) { adresse("PC", a.palworld); adresse("PS5", d.nom); }
     else if (pal) neuves.push(el("p", { classe: "vide", texte: "Pas encore d’adresse : le premier hébergement la crée." }));
-    if (!sotf && !pal && adresses) {
+    if (!pal && adresses) {
       if (a.java) adresse("Java", a.java);
       if (a.bedrock) adresse("Bedrock", a.bedrock + (a.portBedrock && a.portBedrock !== "443" && a.portBedrock !== "19132" ? ":" + a.portBedrock : ""));
       if (a.console) adresse("Consoles", a.console);
     }
-    if (sotf) neuves.push(el("p", { classe: "vide", texte: h && h.etat === "enligne" ? "La partie tourne chez " + h.pseudo + " : rejoins-la depuis Sons of the Forest, dans ses amis Steam." : "Personne n’héberge la partie pour l’instant." }));
     if (adresses || !liste.querySelector(".adresse-form")) majEnfants(liste, neuves);   // on tape le code : rien ne bouge
     // Les lignes sont relues à chaque appel : un bouton de jeu gardé d'un sondage à l'autre ne doit
     // pas agir sur des lignes d'avant.
@@ -1663,15 +1662,13 @@
     dessinerTuilesMonde();
   }
 
-  // Tuiles 3 et 4 : le monde (Minecraft) ou la partie (Sons of the Forest).
   // ---------- bannière ----------
   let iconeChargee = false, panoramaVersion = null;
   function dessinerBanniere() {
-    const sotf = d.jeu === "sotf";
     $("banniereNom").textContent = d.nom;
     if (d.jeu === "palworld") { banniereLogo(); majBanniereLigne(); return; }
     const monde = joueurs && joueurs.monde;
-    $("banniereLigne").textContent = sotf ? "Sons of the Forest" : "Minecraft" + (monde && monde.version ? " " + monde.version : "");
+    $("banniereLigne").textContent = "Minecraft" + (monde && monde.version ? " " + monde.version : "");
     if (!iconeChargee) {
       iconeChargee = true;
       const img = $("iconeServeur"), repli = "/api/icone?nom=Grass_Block";
@@ -1684,11 +1681,11 @@
         const lien = document.querySelector("link[rel=icon]");
         if (lien) { lien.removeAttribute("type"); lien.href = img.src; }
       });
-      img.src = sotf ? repli : "/api/icone-serveur?id=" + encodeURIComponent(ID);
+      img.src = "/api/icone-serveur?id=" + encodeURIComponent(ID);
     }
     // Panorama de l'écran titre de la version du monde (4 faces qui font le tour), une seule fois la
-    // version connue. Rien pour Sons of the Forest.
-    if (!sotf && joueurs && panoramaVersion !== versionMc()) {
+    // version connue.
+    if (joueurs && panoramaVersion !== versionMc()) {
       panoramaVersion = versionMc();
       const bande = $("bande"), base = MCASSET + panoramaVersion + "/assets/minecraft/textures/gui/title/background/panorama_";
       bande.classList.remove("prete");
@@ -1710,7 +1707,7 @@
 
   function dessinerTuilesMonde() {
     if (estPvp()) { tuilesPvp(); return; }
-    const sotf = d.jeu === "sotf", j = joueurs;
+    const j = joueurs;
     if (d.jeu === "palworld") {
       const lu = j && !j.erreur && j.pals;
       $("tuile3Titre").textContent = "Jour en jeu";
@@ -1720,15 +1717,6 @@
       $("tuile4Icone").setAttribute("href", "#i-sphere");
       $("tuile4").textContent = lu ? entier(j.pals.total) : "–";
       $("tuile4Sous").textContent = lu ? pluriel(j.pals.especes.length, "espèce") : " ";
-      return;
-    }
-    if (sotf) {
-      $("tuile3Titre").textContent = "Dernière sauvegarde";
-      $("tuile3").textContent = d.majMonde ? ilYa(d.majMonde, d.maintenant).replace(/^il y a /, "") : "jamais";
-      $("tuile3Sous").textContent = d.parQui ? "par " + d.parQui : " ";
-      $("tuile4Titre").textContent = "Joueurs";
-      $("tuile4").textContent = j && !j.erreur ? String(j.joueurs.length) : "–";
-      $("tuile4Sous").textContent = j && j.partie && j.partie.hote ? "dernier hôte : " + j.partie.hote : " ";
       return;
     }
     const monde = j && j.monde;
@@ -1746,7 +1734,6 @@
   // sinon mc-heads par le pseudo ; l'initiale reste tant que l'image n'est pas venue.
   function teteDe(pseudo, classe) {
     const nom = String(pseudo || "").replace(/^\./, "");
-    if (d && d.jeu === "sotf") return el("span", { classe, "aria-hidden": "true", texte: (nom.slice(0, 1) || "?").toUpperCase() });
     if (d && d.jeu === "palworld") return el("span", { classe: classe + " pal", "aria-hidden": "true" }, avatarPal(joueurNomme(pseudo)));
     const j = joueurs && joueurs.joueurs && joueurs.joueurs.find((x) => x.nom.toLowerCase() === String(pseudo || "").toLowerCase());
     return el("span", { classe, "aria-hidden": "true" }, imageSkin("avatar", j || (nom ? { nom } : null), 48));
@@ -1754,7 +1741,7 @@
 
   // Le joueur du monde qui porte ce pseudo (Minecraft seulement : la fiche n'existe que là).
   function joueurNomme(pseudo) {
-    if (!d || d.jeu === "sotf" || !pseudo || !joueurs || !joueurs.joueurs) return null;
+    if (!d || !pseudo || !joueurs || !joueurs.joueurs) return null;
     const n = String(pseudo).replace(/^\./, "").toLowerCase();
     return joueurs.joueurs.find((x) => x.uuid && x.nom.replace(/^\./, "").toLowerCase() === n) || null;
   }
@@ -1766,25 +1753,22 @@
   const nomFort = (pseudo, texte) => versFiche(pseudo, el("b", { texte: texte || pseudo }));
 
   function tete(j) {
-    // Sons of the Forest n'a pas de skin : l'initiale du pseudo.
-    if (d && d.jeu === "sotf") return el("span", { classe: "tete", "aria-hidden": "true", texte: j.nom.slice(0, 1).toUpperCase() });
     if (d && d.jeu === "palworld") return el("span", { classe: "tete pal", "aria-hidden": "true" }, avatarPal(j));
     return el("span", { classe: "tete", "aria-hidden": "true" }, imageSkin("avatar", j, 88));
   }
 
   function carte(j) {
-    const sotf = d.jeu === "sotf", pal = d.jeu === "palworld", vert = enJeu(j.nom);
-    const vu = vert ? "En jeu" : j.derniere ? (sotf ? "Sauvegarde " : "Vu ") + ilYa(j.derniere) : (j.hote ? "Hôte de la partie" : "");
-    const mini = sotf
-      ? [["Rôle", j.hote ? "Hôte" : "Invité"], ["Partie", j.derniere ? jour(j.derniere) : "–"]]
-      : pal ? [["Niveau", entier(j.niveau)], ["Pals", entier(j.pals)], ["Paldex", entier((j.paldex || []).length)]]
+    const pal = d.jeu === "palworld", vert = enJeu(j.nom);
+    const vu = vert ? "En jeu" : j.derniere ? "Vu " + ilYa(j.derniere) : "";
+    const mini = pal
+      ? [["Niveau", entier(j.niveau)], ["Pals", entier(j.pals)], ["Paldex", entier((j.paldex || []).length)]]
       : [["Heures", heures(j.secondes || 0)], ["Morts", entier(j.morts)], ["Créatures", entier(j.creatures)]];
     if (pal && consolePal(j)) j = { ...j, nom: j.nom + " · " + consolePal(j) };
-    const lien = !sotf && j.uuid;
+    const lien = j.uuid;
     const contenu = [
       el("div", { classe: "carte-tete" }, tete(j),
         el("div", { style: "min-width:0" }, el("p", { classe: "nom", texte: j.nom.replace(/^\./, "") + (j.bedrock ? " · Bedrock" : "") }), el("p", { classe: "vu" + (vert ? " vert" : ""), texte: vu }))),
-      el("dl", { classe: "mini", style: sotf ? "grid-template-columns:1fr 1fr" : null }, mini.map(([k, v]) => el("div", null, el("dt", { texte: k }), el("dd", { texte: v }))))];
+      el("dl", { classe: "mini" }, mini.map(([k, v]) => el("div", null, el("dt", { texte: k }), el("dd", { texte: v }))))];
     return el("li", null, lien
       ? el("a", { classe: "carte" + (vert ? " en-jeu" : ""), href: "#joueur/" + j.uuid, "aria-label": "Fiche de " + j.nom.replace(/^\./, "") }, contenu)
       : el("div", { classe: "carte" + (vert ? " en-jeu" : "") }, contenu));
@@ -1794,8 +1778,7 @@
   function trierJoueurs(liste) {
     const tri = liste.slice();
     if (d.jeu === "palworld") tri.sort((x, y) => enJeu(y.nom) - enJeu(x.nom) || y.niveau - x.niveau || (y.pals || 0) - (x.pals || 0));
-    else if (d.jeu !== "sotf") tri.sort((x, y) => enJeu(y.nom) - enJeu(x.nom) || (y.secondes || 0) - (x.secondes || 0));
-    else tri.sort((x, y) => enJeu(y.nom) - enJeu(x.nom));
+    else tri.sort((x, y) => enJeu(y.nom) - enJeu(x.nom) || (y.secondes || 0) - (x.secondes || 0));
     return tri;
   }
 
@@ -1816,7 +1799,6 @@
     majEnfants(cartes, tri.map(carte));
     limiterJoueurs();
     if (cartesSquelette) arriver(cartes);
-    if (d.jeu === "sotf") { $("listeClassements").replaceChildren(); $("classements").hidden = true; return; }
 
     // Les plus parlants d'abord : les trois premiers se voient, le reste derrière « Voir plus ».
     const listes = d.jeu === "palworld" ? CLASSEMENTS_PAL : [
@@ -2095,7 +2077,7 @@
   // Ce qui se passe maintenant (hôte, passage), puis les derniers relais : générations du
   // monde à la suite envoyées par le même joueur.
   function dessinerFil() {
-    const fil = $("fil"), evts = [], h = d.hebergeur, sotf = d.jeu === "sotf", filSquelette = !!fil.querySelector(".squelette");
+    const fil = $("fil"), evts = [], h = d.hebergeur, filSquelette = !!fil.querySelector(".squelette");
     const evt = (qui, couleur, ...texte) => evts.push({ qui, couleur, texte });
     if (h) {
       if (h.passage && h.passage.candidat) evt(h.passage.candidat, "var(--attente)", nomFort(h.passage.candidat), " prend la main après " + h.pseudo, el("time", { texte: ilYa(h.passage.depuis, d.maintenant) }));
@@ -2108,7 +2090,7 @@
     for (const t of tours.slice(0, 8)) {
       const meme = new Date(t.debut).toDateString() === new Date(t.fin).toDateString();
       const quand = meme ? jour(t.fin) + ", " + (t.envois > 1 ? heure(t.debut) + " – " + heure(t.fin) : heure(t.fin)) : jour(t.debut) + " – " + jour(t.fin);
-      evt(t.par || "?", "var(--cle)", (t.par ? nomFort(t.par) : el("b", { texte: "Quelqu’un" })), (sotf ? " a sauvegardé la partie" : " a envoyé le monde"), el("time", { texte: quand + " · " + ilYa(t.fin, d.maintenant) }));
+      evt(t.par || "?", "var(--cle)", (t.par ? nomFort(t.par) : el("b", { texte: "Quelqu’un" })), " a envoyé le monde", el("time", { texte: quand + " · " + ilYa(t.fin, d.maintenant) }));
     }
     const lignes = evts.map((e) => el("li", { classe: "evenement" },
       (() => { const p = teteDe(e.qui === "?" ? "" : e.qui, "pastille"); p.style.setProperty("--p", e.couleur); const a = versFiche(e.qui, p); if (a !== p) { a.classList.add("pastille-lien"); a.setAttribute("aria-hidden", "true"); a.tabIndex = -1; } return a; })(),
@@ -2543,7 +2525,7 @@
   // La fiche montre la dernière sauvegarde du monde envoyée au cloud ; l'inventaire, lui, peut venir du
   // plugin Cloudex (envoyé quand il change) : « Inventaire en direct » s'il date de moins de 5 minutes.
   function dateFiche() {
-    const t = d && d.jeu !== "sotf" && d.majMonde;
+    const t = d && d.majMonde;
     const icone = el("span", { "aria-hidden": "true", style: "display:contents" });
     icone.innerHTML = '<svg viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="2" d="M8 4v4l2.5 2M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0Z"/></svg>';
     const direct = ficheOuverte && ficheDirect;
@@ -2586,7 +2568,6 @@
   function dessinerProgres() {
     const liste = $("listeProgres");
     const cacher = () => { liste.replaceChildren(); $("progres").hidden = true; };
-    if (d.jeu === "sotf") { cacher(); return; }
     // Joueurs pas encore lus, ou en panne passagère : les progrès attendent en squelette, à leur place.
     // Pareil pour des progrès pas encore lus quand le monde va être relu sous peu.
     const attente = !joueurs || (joueurs.erreur === true && essaisJoueurs < ESSAIS_PATIENTS);
@@ -2965,7 +2946,7 @@
     const c = carteDonnees;
     // Pas de carte lue (panne passagère) : rien n'est retenu dans le navigateur, la place de la carte
     // reste prévue à la prochaine visite.
-    if (!c || d.jeu === "sotf") { $("carte").hidden = true; return; }
+    if (!c) { $("carte").hidden = true; return; }
     $("carte").hidden = false;
     retenir("carte", true);
     // Les trois dimensions, toujours : un onglet vide dit que personne n'y est allé.
@@ -3105,7 +3086,7 @@
       dessinerCartePal(); dessinerPaldex();
       return;
     }
-    if (d.jeu === "sotf" || !d.generation) {
+    if (!d.generation) {
       // Pas de monde à lire : les places gardées pour la carte et les progrès s'en vont.
       if (!mondeLu) { mondeLu = true; dessinerProgres(); dessinerCarteTout(); if (joueurs && !joueurs.erreur) dessinerJoueurs(); }
       return;
@@ -3804,7 +3785,7 @@
     if (premier && !joueurs && ((forme.jeu || "minecraft") !== (d.jeu || "minecraft") || (forme.genre || null) !== (d.genre || null))) { squelettesJoueurs(); squelettesMonde(); }
     // Une adresse peut naître ou changer quand quelqu'un se met à héberger.
     const hote = d.hebergeur ? d.hebergeur.pseudo + (d.hebergeur.etat === "enligne") : "";
-    if (hote !== hoteAvant) { hoteAvant = hote; if (d.jeu !== "sotf") lireAdresses(); }
+    if (hote !== hoteAvant) { hoteAvant = hote; lireAdresses(); }
     dessinerEtat();
     dateFiche();
     if (joueurs) dessinerJoueurs();
@@ -3899,7 +3880,7 @@
   // ni pour un jeu sans outils. « joueur » : l'enclume part de son inventaire.
   function adresseUtilitaire(joueur) {
     const jeu = jeuAttendu(), v = joueurs && joueurs.monde && joueurs.monde.version;
-    if (estPvp() || jeu === "sotf") return null;
+    if (estPvp()) return null;
     return "/utilitaire?" + new URLSearchParams(jeu === "palworld" ? { jeu } : { ...(/^[0-9.]{1,12}$/.test(v || "") ? { version: v } : {}), ...(joueur ? { id: ID, joueur } : {}) });
   }
   function lierUtilitaire() {

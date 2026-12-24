@@ -110,23 +110,9 @@ COMMENT ÇA MARCHE
   Worker dans le dernier monde envoyé au cloud. L'appli ne les lit plus : un
   clic sur un joueur en ligne ouvre sa fiche sur le site. De l'ancien onglet
   il reste app\src\Joueurs.cs (Val, lecture d'un fichier du cloud), dont se
-  servent les réglages et Sons of the Forest. Les dossiers app\cache\minecraft
+  servent les réglages. Les dossiers app\cache\minecraft
   et app\cache\skins d'une ancienne version ne servent plus : on peut les
   effacer.
-- Onglet « Joueurs » d'une partie Sons of the Forest (app\src\JoueursSotf.cs) :
-  même source (dossier local quand ce PC héberge, sinon dernière génération
-  du cloud). Un personnage par personnages\<pseudo>.zip, plus celui de
-  l'hôte dans monde\SaveData.zip (partie.json dit qui c'est), plus ceux de
-  ceux qui ont rejoint sans héberger (route /personnages, voir SONS OF THE
-  FOREST) ; d'un même joueur, le plus récent gagne. L'onglet se relit quand
-  l'un d'eux change (majPersonnages dans /etat), même sur le PC qui héberge. Fichiers lus : PlayerInventory, PlayerState, PlayerArmourSystem,
-  PlayerClothingSystem, et dans SaveData : GameState (jour, heure, mode),
-  VailWorldSim (Kelvin, Virginia, arbres abattus), HeldOnlyItems. Noms des
-  objets traduits à la main dans ObjetsSotf.Liste (ids : GameServerKings,
-  RedLoader, SOTFEdit ; un id inconnu s'affiche « Objet n° N » : l'ajouter
-  à la liste). Icônes de SOTFEdit (dépôt figé à un commit), téléchargées à
-  la demande dans app\cache\sotf\icones. Essai : --apercu-joueurs
-  --serveur=foret (lit serveurs\foret du dossier de l'exe).
 
 
 BEDROCK : NETHERNET (BEDROCK 26.60, 27/10/2026)
@@ -193,83 +179,6 @@ voient le serveur dans l'onglet Amis de Minecraft dès qu'il tourne.
   hébergement (il disparaît du cloud à l'envoi suivant).
 
 
-SONS OF THE FOREST
-------------------
-Une partie de Sons of the Forest se partage comme un serveur (même Worker,
-même verrou, même synchro par contenu), avec jeu = "sotf" dans le registre.
-Pas de serveur à lancer ni d'adresse : l'hôte héberge depuis le jeu, les
-autres le rejoignent par le multijoueur du jeu.
-Créer une partie : dans l'appli, "Créer un serveur", jeu "Sons of the
-Forest". Seulement le nom et l'identifiant (minuscules, chiffres, tirets) :
-ni version, ni adresse, ni réglages, rien n'est téléchargé ni lancé, et le
-serveur affiché peut tourner pendant ce temps. L'appli l'enregistre auprès
-du Worker, affiche son code et l'ajoute à la liste. Ou à la main :
-    app\src\serveurs.ps1 -Id foret -Nom "La forêt" -Jeu sotf
-puis donner le code. Le cloud reste vide jusqu'au premier hébergement : le
-premier qui héberge y met la partie multijoueur la plus récente de SON jeu
-(il doit l'avoir créée en hôte et sauvegardée ; celles des autres serveurs
-de l'appli sont écartées, PartiesDesAutres). L'appli le sait (sotf.vide :
-génération 0 dans le cloud) et affiche les étapes d'une partie neuve.
-Nouvelle partie avec les potes, dans l'ordre :
-  1. "Créer un serveur", jeu Sons of the Forest : nom et identifiant.
-  2. Donner le code (et Cloudex.zip à ceux qui n'ont pas l'appli).
-     Chacun : "Ajouter un serveur".
-  3. Celui qui commence : dans le jeu, Multijoueur → Héberger → Nouvelle
-     partie, sauvegarde une fois, puis "Héberger chez moi" dans l'appli.
-  4. Les autres le rejoignent dans le jeu ; leurs personnages arrivent dans
-     l'onglet Joueurs à chaque sauvegarde (EnvoiPersonnages).
-  5. L'ancienne partie : "Supprimer le serveur" (rien n'est effacé).
-Fonctionnement (app\src\Sotf.cs) :
-- Sauvegardes du jeu : %USERPROFILE%\AppData\LocalLow\Endnight\
-  SonsOfTheForest\Saves\<compte>\ (dossier en chiffres écrit en dernier),
-  puis Multiplayer\<n°>\SaveData.zip (partie + personnage de l'hôte) et
-  MultiplayerClient\<n°>\SaveData.zip (personnage d'un joueur qui a
-  rejoint). Chaque sauvegarde en jeu crée un dossier ; on les reconnaît au
-  GameId et à l'heure de GameStateSaveData.json.
-- Dossier du serveur (synchronisé) : monde\SaveData.zip et sa miniature,
-  personnages\<pseudo>.zip (format client), partie.json (GameId, nom, hôte,
-  date). Les personnages sont rangés par pseudo de l'appli.
-- Héberger : la partie du cloud, avec le personnage du joueur à la place de
-  celui de l'hôte (Player*SaveData.json, HotkeysSaveData.json et
-  HeldOnlyItems de SaveData.json), heure de sauvegarde = maintenant, dans un
-  nouveau dossier Multiplayer : elle est en tête de la liste du jeu.
-  Personnage pris : le plus récent de ses sauvegardes client, de celui du
-  cloud, et du monde s'il en est l'hôte. Sans personnage : refusé.
-- Pendant : toutes les 2 min, la dernière sauvegarde de la partie revient du
-  jeu (personnage de l'hôte mis à part) et part au cloud.
-- Fin : à la fermeture du jeu (absent depuis 10 s : lancé hors de Steam, il
-  se relance par Steam), ou "J'ai fini" (refusé tant que le jeu
-  tourne) : dernier import, envoi, place rendue, puis une sauvegarde client
-  avec le personnage de l'hôte, pour le retrouver en rejoignant les autres.
-- Appli rouverte pendant que le jeu tourne : l'hébergement continue, sauf si
-  quelqu'un a repris la partie entre-temps (alerte : celle du jeu est dépassée).
-- Tri dans le jeu (Sotf.Ranger) : à chaque hébergement, l'appli ne garde que
-  les 3 sauvegardes les plus récentes de la partie dans Multiplayer (la liste
-  "Charger le jeu"), et 3 personnages dans MultiplayerClient. Elle n'efface
-  que des sauvegardes déjà passées par elle (installées, reprises, ou
-  dépassées par une reprise) : le cloud a plus récent. Celles qu'elle n'a pas
-  vues passer (jouées sans l'appli, pas reprises après un plantage, ou là
-  avant sa première installation ou sa première reprise sur ce PC,
-  personnages client compris) sont notées dans
-  app\serveurs\<id>\sotf-installee.json ("gardees") et ne s'effacent jamais.
-  Les sauvegardes des autres parties ne sont jamais touchées.
-- Ceux qui rejoignent sans héberger (EnvoiPersonnages, Sotf.cs) : le jeu ne
-  garde leur personnage que sur leur PC (MultiplayerClient). Leur appli
-  regarde ce dossier toutes les 30 s pendant que le jeu tourne (3 min sinon,
-  et au lancement) ; pour chaque partie de sa liste (GameId lu dans
-  partie.json, sur ce PC ou dans la dernière génération du cloud), elle envoie
-  la sauvegarde client la plus récente si elle l'est plus que la dernière
-  envoyée (app\serveurs\<id>\personnage-envoye.json) : objet R2 habituel,
-  puis POST /personnages { pseudo, h, date }. Le Coordinateur garde le plus
-  récent de chaque pseudo (50 joueurs au plus), hors des générations : pas
-  besoin du verrou, et le ménage quotidien garde ces objets.
-Pas encore vu en vrai : que le jeu prenne bien, en rejoignant, la sauvegarde
-client la plus récente de la partie, et qu'une partie recomposée par
-l'appli se charge sans souci (essayé sur des copies de nos sauvegardes).
-Essais sans le jeu : --sotf-saves=<dossier> (faux dossier Saves) ;
-interface : --apercu --serveur=foret, --apercu --apercu-sotf.
-
-
 FICHIERS SENSIBLES
 ------------------
 app\connexion.txt     Adresse du Worker. Sur les installations d'avant les
@@ -291,9 +200,8 @@ Voir les serveurs et leurs codes :
   Le code du serveur affiché est aussi en bas de l'appli (clic : copié).
 
 Créer un serveur : dans l'appli de ce PC (il faut la clé d'admin), bouton
-"Créer un serveur" sous la liste des serveurs. En haut, le jeu : Minecraft,
-ou Sons of the Forest (nom et identifiant seulement, voir SONS OF THE
-FOREST plus haut). Pour Minecraft : nom, adresse
+"Créer un serveur" sous la liste des serveurs. En haut, le jeu : Minecraft
+ou Palworld. Pour Minecraft : nom, adresse
 (<adresse>.<domaine>), version de Minecraft, joignable par internet ou non, puis les
 réglages : type de monde (normal, plat, amplifié, grands biomes), graine,
 structures, mode de jeu, difficulté, hardcore, PvP, garder l'inventaire,
@@ -316,7 +224,7 @@ L'appli :
 
 Supprimer un serveur (pour tout le monde) :
   Bouton « Supprimer le serveur » dans « Gérer le serveur » (admin, personne ne
-  l'héberge), ou app\src\serveurs.ps1 -Id foret -Supprimer. Le Worker le
+  l'héberge), ou app\src\serveurs.ps1 -Id creatif -Supprimer. Le Worker le
   sort de registre.serveurs et le range dans registre.supprimes : son code
   répond alors 401 « supprime », et l'appli de chacun le retire de sa liste
   au prochain contact avec le cloud (20 s au plus, ou au lancement), avec un
@@ -324,9 +232,11 @@ Supprimer un serveur (pour tout le monde) :
   effacé : ses générations restent dans R2, ses fichiers sur les PC aussi,
   son identifiant reste pris. S'il avait
   une adresse, ses entrées DNS sont effacées et son emplacement est rendu.
-  app\src\serveurs.ps1 -Id foret -Restaurer le remet, avec le même code et son
+  app\src\serveurs.ps1 -Id creatif -Restaurer le remet, avec le même code et son
   emplacement s'il est encore libre (sinon : « Lui donner une adresse »). Survie Lagon
   (principal) ne se supprime pas.
+  Un serveur d'un jeu que Cloudex ne fait plus tourner est rangé là de la même façon
+  (sansJeuxRetires dans survie-gifi.js), et -Restaurer le refuse.
   Le Worker écrit d'abord le registre puis revérifie
   que personne n'a pris la place entre-temps : sinon le serveur revient tel
   quel et la suppression est refusée (« heberge »). Un code supprimé lit
@@ -410,8 +320,7 @@ le 11/12/2026) et les sauvegardes de ce PC qui n'y sont plus. L'appli
 réserve le serveur (signal "retour"), publie une génération faite des
 fichiers actuels hors world/ et du world/ de la sauvegarde (objets absents
 du cloud envoyés depuis sauvegardes\<serveur>\objets), puis rend la place.
-Le monde d'avant reste une génération : on peut y revenir. Pas pour Sons
-of the Forest (le monde y est une partie du jeu).
+Le monde d'avant reste une génération : on peut y revenir.
 
 Sauvegardes de ce PC (Sauvegardes.cs) : sauvegardes\<serveur>\points\
 <sorte>-<date>.json (liste des fichiers et leur sha256) et objets\<sha>.gz
@@ -429,8 +338,7 @@ Cloudex.exe --sortir-sauvegarde=<serveur>:<sorte>-<date>:<dossier>
 Options de l'exe (tests) : --serveur=<id>, --ajouter-code=<code>,
 --creer=<id>:<version>[:adresse][:cle=valeur…] (réglages du dialogue, ex.
 :mode=creative:typeMonde=flat:operateurs=Kenzo92,Pseudo2 ; noms des clés :
-ReglagesServeur.Depuis dans Creation.cs ; --creer=<id>:sotf : une partie
-de Sons of the Forest),
+ReglagesServeur.Depuis dans Creation.cs),
 --synchro-seule, --sans-adresse, --auto, --auto-arret=N, --auto-passer=N,
 --auto-relais, --fermer-apres, --test-perte=N, --test-envoi=N,
 --donner-adresse, --interface=locale ou site (ce que montre la fenêtre). Le serveur

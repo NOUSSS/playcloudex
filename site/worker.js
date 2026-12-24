@@ -158,7 +158,6 @@ async function vueServeur(env, id) {
   }
 }
 function description(s) {
-  if (s.jeu === "sotf") return "Partie de Sons of the Forest sur Cloudex : joueurs, inventaires et carte de l’île.";
   return "Serveur Minecraft sur Cloudex : joueurs, classements et stuff.";   // jamais l'adresse : elle demande le code
 }
 function pageDe(id, s, env, url, chemin) {
