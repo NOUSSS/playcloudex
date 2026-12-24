@@ -72,33 +72,35 @@
     age: "Le compte du serveur doit faire vérifier son âge sur xbox.com. Sans ça, le serveur peut rester invisible." };
 
   // ---------- mise en place, chez l'admin ----------
-  let ouverte = null, lu = null, erreur = "", lance = false, ajoutVu = false, dessine = "";
+  let ouverte = null, lu = null, erreur = "", lance = 0, ajoutVu = false, dessine = "";
+  // Le registre garde le pseudo même si l'extension a quitté le monde (retour à une ancienne sauvegarde).
+  const partie = () => !!lu && !lu.impossible && !lu.installees && !consoles().installees;
   async function lire() {
     try { lu = await C.ctx().ordre("consolesLire", {}, 70000); if (lu.installees) erreur = ""; }
     catch (e) { erreur = e.message; }
     montrer();
   }
   async function installer() {
-    erreur = ""; lance = true; ajoutVu = false; montrer();
-    try { await C.ctx().ordre("consolesOuvrir", {}, 70000); } catch (e) { lance = false; erreur = e.message; }
+    erreur = ""; lance = Infinity; ajoutVu = false; montrer();
+    try { await C.ctx().ordre("consolesOuvrir", {}, 70000); lance = Date.now(); } catch (e) { lance = 0; erreur = e.message; }
     montrer();
   }
   function miseEnPlace() {
     const e = C.ctx().etat || {}, co = consoles(), moi = e.mode === "moi", la = !!(co.installees || (lu && lu.installees));
     const rang = moi && co.connexion ? 3 : la ? 2 : 1, ajout = !la && (lance || co.ajout), roue = (texte) => el("p", { class: "po-attente", role: "status" }, el("span", { class: "po-roue" }), el("span", { texte }));
     const etape = (n, titre, ...plus) => el("li", { class: n < rang ? "fait" : n === rang ? "la" : "" }, titre, ...(n === rang ? plus.flat() : []));
-    const autre = e.mode === "autre";
+    const autre = e.mode === "autre", non = lu && lu.impossible;
     return el("div", {}, logos("grands"), el("p", { texte: "Tes potes sur console verront le serveur dans l’onglet Amis de Minecraft, sans rien installer." }),
       el("ol", { class: "co-etapes" },
         etape(1, "Crée un compte Microsoft pour le serveur", el("small", { texte: "Prends un compte à part, jamais le tien. L’outil qui le relie à Xbox n’est pas officiel, et Microsoft pourrait bloquer ce compte. Connecte-le une fois sur xbox.com pour choisir son pseudo, celui que tes potes ajouteront." }),
           ajout ? roue((e.progression && e.progression.texte) || "Préparation du serveur…")
-            : el("div", { class: "co-boutons" }, lien("Créer le compte", "https://signup.live.com"), lien("Ouvrir xbox.com", "https://www.xbox.com/fr-FR/"), !(lu && lu.impossible) && lu && bouton("C’est fait, ouvrir aux consoles", "principal", installer)),
-          !lu && !erreur && !ajout && roue("On demande à ton PC…"), lu && lu.impossible && el("p", { class: "po-erreur", texte: lu.impossible })),
+            : el("div", { class: "co-boutons" }, lien("Créer le compte", "https://signup.live.com"), lien("Ouvrir xbox.com", "https://www.xbox.com/fr-FR/"), lu && !non && bouton("C’est fait, ouvrir aux consoles", "principal", installer)),
+          !lu && !erreur && !ajout && roue("On demande à ton PC…")),
         etape(2, "Héberge le serveur", el("small", { texte: moi ? "Il démarre. Le code à entrer arrive ici, garde cette fenêtre ouverte." : "Au démarrage, un code apparaît ici pour relier le compte." }),
-          moi ? roue("On attend le code…") : autre ? el("p", { class: "po-erreur", texte: "Quelqu’un d’autre héberge. Le code n’apparaît que sur ton PC." }) : el("div", { class: "co-boutons" }, bouton("Héberger", "principal", () => C.actions.heberger()))),
+          non ? null : moi ? roue("On attend le code…") : autre ? el("p", { class: "po-erreur", texte: "Quelqu’un d’autre héberge. Le code n’apparaît que sur ton PC." }) : el("div", { class: "co-boutons" }, bouton("Héberger", "principal", () => C.actions.heberger()))),
         etape(3, "Relie le compte du serveur", co.connexion && [el("small", { texte: "Ouvre la page de Microsoft, entre ce code, puis connecte-toi avec le compte du serveur, pas le tien." }), el("span", { class: "co-code", texte: co.connexion.code }),
           el("div", { class: "co-boutons" }, copier(co.connexion.code, "Copier le code"), lien("Ouvrir la page", LIEN, "principal"))])),
-      erreur && el("p", { class: "po-erreur", role: "alert", texte: erreur }));
+      non && el("p", { class: "po-erreur", texte: non }), erreur && el("p", { class: "po-erreur", role: "alert", texte: erreur }));
   }
 
   // ---------- la fenêtre ----------
@@ -106,7 +108,7 @@
     if (!ouverte) return;
     const nom = compte(), e = C.ctx().etat || {}, co = consoles();
     // Installé en jeu sans compte relié : l'ancien pseudo du registre ne vaut plus.
-    const relier = !nom || (e.mode === "moi" && co.connexion);
+    const relier = !nom || partie() || (e.mode === "moi" && co.connexion);
     const cle = JSON.stringify([relier, nom, e.mode, co, lu, erreur, lance, (e.progression || {}).texte]);
     if (cle === dessine) return;
     dessine = cle;
@@ -121,7 +123,7 @@
     ouverte.classList.add("po-large");
     ouverte.addEventListener("close", () => { ouverte = null; });
     montrer();
-    if (!compte() && peutOuvrir()) lire();
+    if (peutOuvrir()) lire();
   }
 
   // ---------- suivi ----------
@@ -130,14 +132,15 @@
     const co = consoles(), e = C.ctx().etat || {}, d = S.donnees();
     if (lance) {
       if (co.ajout) ajoutVu = true;
-      else if (co.installees) lance = false;
-      else if (ajoutVu) { lance = false; erreur = e.detail || "Le serveur n’a pas été ouvert aux consoles. Réessaie dans un instant."; }
+      else if (co.installees) lance = 0;
+      // Un refus rapide peut passer entre deux lectures de l'état, sans qu'on ait vu l'ajout.
+      else if (ajoutVu || Date.now() - lance > 4000) { lance = 0; erreur = e.detail || "Le serveur n’a pas été ouvert aux consoles. Réessaie dans un instant."; }
     }
     let b = document.getElementById("coConsole");
     const relier = e.mode === "moi" && !!co.connexion, nom = compte(), oui = !!d && (!!nom || relier || peutOuvrir());
     if (!oui) { if (b) b.remove(); }
     else {
-      if (!b) { b = el("button", { type: "button", id: "coConsole", class: "pl-bouton", clic: ouvrir }, logos(), el("span")); document.getElementById("rejoindre").append(b); }
+      if (!b) { b = el("button", { type: "button", id: "coConsole", class: "pl-bouton", clic: ouvrir }, logos(), el("span")); document.getElementById("rejoindre").append(b); document.documentElement.classList.add("po-membre"); }   // sur téléphone aussi
       const mot = relier ? "Relier le compte console" : nom ? "Jouer sur console" : "Ouvrir aux consoles";
       if (b.lastChild.textContent !== mot) b.lastChild.textContent = mot;
     }

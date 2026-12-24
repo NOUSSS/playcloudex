@@ -220,19 +220,22 @@ namespace SurvieGifi
             return new Dictionary<string, object> { { "impossible", non }, { "installees", installees } };
         }
 
+        const string BedrockDAbord = "Active d'abord « Joueurs Bedrock » dans les réglages.";
         async Task<string> ConsolesImpossibles()
         {
             if (EstPalworld) return "Pas pour ce jeu.";
             if (EstPvp) return "Les joueurs console ne peuvent pas entrer sur un serveur PvP.";
             if (ServeurModde) return "Les joueurs console ne peuvent pas entrer sur un serveur Fabric ou NeoForge.";
-            if (actuel.Bedrock == false) return "Active d'abord « Joueurs Bedrock » dans les réglages.";
+            if (actuel.Bedrock == false) return BedrockDAbord;
             if (!actuel.Joignable) return "Ce serveur n'a pas encore d'adresse.";
             if (Mode() != "moi" && Json.Nombre(distant, "generation") <= 0) return "Héberge d'abord ce serveur une fois.";
+            bool choisi = actuel.Bedrock == true;
             if (await PluginsFiges()) return "Ce serveur garde ses plugins tels quels.";
-            return null;
+            // Jamais choisi (Paper sans plugins) : sans Geyser, l'extension ne se charge pas et le code n'arrive jamais.
+            return choisi || await DansLeMonde("plugins/Geyser-Spigot.jar") ? null : BedrockDAbord;
         }
 
-        // Rend la main dès que c'est lancé : la page suit « consoles.ajout » dans l'état, puis relit consolesLire.
+        // Rend la main dès que c'est lancé : la page suit « consoles.ajout » dans l'état.
         async Task<Dictionary<string, object>> OrdreConsolesOuvrir(Dictionary<string, object> a)
         {
             ExigerAdmin();
