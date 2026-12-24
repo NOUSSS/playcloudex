@@ -12,5 +12,9 @@ Variables facultatives :
 Un banc seul (wasm-loader.mjs est nécessaire : le Worker importe ooz.wasm), avec les arguments que lui donne verifier.sh :
     node --import app/src/tests/wasm-loader.mjs app/src/tests/banc-worker.mjs app/src/worker/cloudex-serveurs.js
 
+Un seul cas des bancs du navigateur (banc-page-site, banc-interface), en quelques secondes au lieu d'une minute ou plus : CAS=<mot
+de son titre ou de son code>. verifier.sh l'ignore et joue toujours tout.
+    CAS="repère très loin" node app/src/tests/banc-page-site.mjs .
+
 essai-windows.mjs ne se lance pas ici : c'est l'essai complet de la vraie appli, sur une machine Windows de GitHub et un
 compte Cloudflare d'essai (docs/installation-manuelle.md, « Essai complet sous Windows »).
