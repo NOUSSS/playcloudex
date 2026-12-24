@@ -1,7 +1,5 @@
-// Ordres du site pour créer et régler un serveur (création, réglages, sauvegardes, Bedrock). Voir Canal.cs.
-//
-// Ces ordres appellent les mêmes fonctions que la fenêtre Cloudex. Elles répondent par un message à la page (« Poster ») :
-// Reponse attend ce message et le rend au site à la place.
+// Ordres du site pour créer et régler un serveur (voir Canal.cs). Ils appellent les fonctions de la fenêtre,
+// qui répondent par un message à la page : Reponse l'attend et le rend au site.
 
 using System;
 using System.Collections.Generic;

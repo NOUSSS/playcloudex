@@ -6,9 +6,8 @@ import static com.cloudex.pvp.Chantier.B.de;
 import com.cloudex.pvp.Chantier.B;
 import org.bukkit.Material;
 
-// Une ville de western au fond d'un canyon, pour le Murder et le Prop Hunt à quelques-uns : une seule rue, cinq
-// maisons qui ont chacune leur couleur, une ruelle derrière chaque rangée. Le saloon a un étage, relié au toit de
-// l'épicerie. La rue suit x ; la rangée du saloon est vers z négatif.
+// Une ville de western pour le Murder et le Prop Hunt à quelques-uns. La rue suit x ; la rangée du saloon est
+// vers z négatif. Le saloon a un étage, relié au toit de l'épicerie.
 final class Rio extends Maison {
     static final int RUE = Chantier.SOL, ETAGE = RUE + 6;    // les sols
     static final int X = 20, Z = 17;                         // le pied du canyon

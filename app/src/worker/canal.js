@@ -1,14 +1,15 @@
-// Piloter les serveurs depuis le site : le compte sur le site et le lien permanent entre le site et les
-// PC de ce compte. Une instance du Coordinateur par compte (« #compte:<h> »), à part de celles des serveurs.
+// Piloter les serveurs depuis le site : le lien permanent entre le site et les PC d'un compte. Une instance
+// du Coordinateur par compte (« #compte:<h> »), à part de celles des serveurs.
 //
 //  PC  : wss://<Worker>/canal, avec X-Code (un de ses serveurs) et X-Compte (empreinte de la phrase).
 //  Site: cloudex-site relaie /api/canal et /api/compte/… ici par sa liaison (routes /site/…, CLE_SITE).
 //
-// Rien ici n'agit sur un serveur : les ordres vont au PC, qui les vérifie et les exécute comme un clic dans
-// Cloudex. Les WebSockets sont « en veille » (API Hibernation) : un lien ouvert ne coûte rien et survit au
-// sommeil de l'objet. Un déploiement les coupe : le PC et la page se reconnectent seuls.
+// Rien ici n'agit sur un serveur : les ordres vont au PC, qui les vérifie. Les WebSockets sont « en veille »
+// (API Hibernation) : un lien ouvert ne coûte rien. Un déploiement les coupe, le PC et la page se
+// reconnectent seuls.
 //
-// On AJOUTE des messages et des champs, on n'en renomme pas : une appli qui héberge reste en ancienne version.
+// On AJOUTE des messages et des champs, on n'en renomme pas : une appli qui héberge reste en ancienne
+// version.
 
 export const COMPTE = "#compte:";
 const SESSION = 180 * 24 * 3600 * 1000;   // durée d'une connexion au site

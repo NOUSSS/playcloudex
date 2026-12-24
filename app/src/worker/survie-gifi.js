@@ -1,42 +1,26 @@
-// Worker « survie-gifi » : le cerveau des serveurs Minecraft partagés.
+// Worker « survie-gifi » : le cerveau des serveurs partagés.
 //
-// - Chaque serveur est un « salon » (« principal » = Survie Lagon, « test »…). Un
-//   Durable Object par salon sait qui héberge (verrou avec bail), gère le passage
-//   de main et la génération courante du monde. Une génération n'est publiée que
-//   par celui qui tient le verrou.
-// - R2 garde les fichiers par contenu (<salon>/objets/<sha256>, compressés en
-//   gzip par l'appli), les manifestes du monde (<salon>/mondes/<génération>.json),
-//   ceux de l'appli (appli/<version>.json, appli/actuelle.json) et le registre des
-//   serveurs (registre/serveurs.json : nom, code d'accès, adresses).
-//
-// - Les serveurs créés depuis l'appli (admin) ont une adresse <sous-domaine>.<domaine> : le Worker en
-//   tient le DNS à jour (secret CF_DNS : jeton Cloudflare limité à l'édition DNS de <domaine>, ou un
-//   domaine relié depuis l'appli). Elle vise la box de celui qui héberge : il n'y a rien entre les deux.
-//
-// - L'admin peut supprimer un serveur (/admin/supprimer) : il quitte la liste de tout le monde
-//   (son code répond « supprime », l'appli le retire alors de sa liste), mais rien n'est
-//   effacé : son entrée passe dans registre.supprimes, ses mondes restent dans R2, et
-//   /admin/restaurer le remet tel quel, avec le même code.
-//
-// - Qui peut entrer (12/12/2026, sans demande depuis le 21/12) : le plugin Cloudex de l'hôte demande,
-//   pour chaque connexion Java, si ce pseudo peut entrer depuis cette IP (/direct/entree). Un pseudo
-//   jamais vu entre et se lie à cette IP ; un pseudo connu n'entre que depuis une IP où il a déjà joué
-//   ou où une appli Cloudex avec le code a été vue (elle s'y signale par /acces/jeton). Robots (IP
-//   nue) : refusés. Les joueurs Bedrock (compte Xbox vérifié) : l'appli qui héberge les note
+// - Un Durable Object par serveur (« salon ») : qui héberge (verrou avec bail), passage de main, génération courante du
+//   monde. Seul celui qui tient le verrou en publie une.
+// - R2 : fichiers par contenu (<salon>/objets/<sha256>, en gzip), manifestes du monde (<salon>/mondes/<génération>.json) et
+//   de l'appli (appli/<version>.json), registre des serveurs (registre/serveurs.json).
+// - Adresse <sous-domaine>.<domaine> : le Worker en tient le DNS (secret CF_DNS, ou un domaine relié depuis l'appli). Elle
+//   vise la box de l'hôte.
+// - Un serveur supprimé passe dans registre.supprimes : rien n'est effacé, /admin/restaurer le remet tel quel.
+// - Qui peut entrer : le plugin de l'hôte demande, pour chaque connexion Java, si ce pseudo peut entrer depuis cette IP
+//   (/direct/entree). Jamais vu : il entre et se lie à cette IP. Connu : seulement depuis une IP où il a déjà joué, ou où une
+//   appli avec le code a été vue (/acces/jeton). Robots (IP nue) : refusés. Bedrock : l'appli qui héberge les note
 //   (/acces/demande).
-// - Site (https://<site>/<id>) : la page publique d'un serveur lit /public/serveur et
-//   /public/joueurs, sans clé, en lecture seule (voir « vue publique »).
+// - La page publique d'un serveur lit /public/serveur et /public/joueurs, sans clé (voir « vue publique »).
 //
-// Accès : l'en-tête X-Code (code d'accès d'un serveur) n'ouvre que ce serveur, plus
-// la lecture de l'appli. X-Admin ouvre tout. X-Cle (ancienne clé partagée, avant les
-// codes) ouvre encore le salon de l'en-tête X-Salon s'il existait avant les codes (principal,
-// test, et l'appli), le temps que toutes les applis se mettent à jour : retirer le secret CLE
-// du Worker la désactive.
+// Accès : X-Code (code d'un serveur) n'ouvre que ce serveur, plus la lecture de l'appli. X-Admin ouvre tout.
+// X-Cle (ancienne clé partagée) ouvre encore les ANCIENS_SALONS : retirer le secret CLE du Worker la
+// désactive.
 
 import { lireMondePalworld, especeDe } from "./palworld.js";
 import { canalPc, routesCompte, lireCompte, CompteSite } from "./canal.js";
-// zlib de Node (option nodejs_compat du Worker) : décompresser les 1024 morceaux d'une région avec
-// inflateSync prend 0,1 s, contre 0,5 s avec un DecompressionStream par morceau (mesuré le 13/12/2026).
+// zlib de Node (option nodejs_compat du Worker) : inflateSync décompresse une région cinq fois plus vite
+// qu'un DecompressionStream par morceau.
 import { inflateSync, gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 // Connexion directe : le Worker vérifie lui-même que le Minecraft de l'hôte répond avant d'y envoyer les joueurs.
@@ -75,10 +59,8 @@ const REGISTRE = "registre/serveurs.json";
 const PLACE = "registre/stockage.json";   // la place de chaque serveur, comptée par le ménage
 const RESERVES = ["appli", "registre"];   // préfixes R2 qui ne sont pas des serveurs
 const ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";   // ni 0/O ni 1/I/L : rien à confondre
-// Réglages de cette installation : variables du Worker posées par deployer.ps1 d'après reglages.json
-// (racine du dépôt, hors git). DOMAINE : le domaine des adresses de jeu (<sous-domaine>.<DOMAINE>) ;
-// ZONE_DNS : sa zone Cloudflare ; SITE : l'adresse du site (https://…). Sans DOMAINE ni ZONE_DNS,
-// les serveurs n'ont pas d'adresse à eux (erreur « jeton-dns », comme sans jeton DNS).
+// Réglages de l'installation, posés par deployer.ps1 d'après reglages.json. Sans DOMAINE (celui des adresses
+// de jeu) ni ZONE_DNS, les serveurs n'ont pas d'adresse à eux (erreur « jeton-dns »).
 let DOMAINE = "", ZONE_DNS = "", SITE = "", VERSION = "";
 function lireReglages(env) {
   DOMAINE = String(env.DOMAINE || "").toLowerCase().replace(/^\.+|\.+$/g, "");
@@ -86,11 +68,10 @@ function lireReglages(env) {
   SITE = String(env.SITE || "").replace(/\/+$/, "");
   VERSION = String(env.VERSION || "");
 }
-// Offre gratuite de Cloudflare : une requête a 10 ms de calcul dans un Worker, 30 s dans un Durable
-// Object, et 1 000 appels à R2 ou à un Durable Object dans les deux. Une installation guidée (liaison
-// CALCUL_A_PART) confie donc ce qui décompresse, vérifie ou dessine à des Coordinateur à part, qui ne
-// gardent rien : « calcul:<sorte>:<salon> », jamais celui du serveur, que ces calculs appellent et
-// feraient attendre. Le Worker garde pour lui les chemins /admin/….
+// Offre gratuite de Cloudflare : 10 ms de calcul par requête dans un Worker, 30 s dans un Durable Object, et
+// 1 000 appels à R2 dans les deux. Une installation guidée (liaison CALCUL_A_PART) confie donc ce qui
+// décompresse, vérifie ou dessine à des Coordinateur à part (« calcul:<sorte>:<salon> »), jamais celui du
+// serveur, qu'ils feraient attendre. Le Worker garde pour lui les chemins /admin/….
 const CALCUL = "/admin/calcul";
 function calculer(env, sorte, salon, req) {
   const url = new URL(req.url), entetes = new Headers(req.headers);
@@ -180,9 +161,8 @@ async function gzipConforme(gz, attendu) {
   }
 }
 
-// Version publiée d'un serveur Minecraft (/publiee, « serveurs.ps1 -PublierFichiers ») : des fichiers
-// choisis par l'admin, posés par l'appli avant chaque lancement (Publiee.cs). Jamais ce que le jeu écrit
-// (monde, fiches des joueurs, listes, réglages de « Gérer ») : ça reviendrait en arrière à chaque lancement.
+// Version publiée d'un serveur (/publiee, Publiee.cs). Jamais ce que le jeu écrit (monde, fiches, listes,
+// réglages de « Gérer ») : ça reviendrait en arrière à chaque lancement.
 const clePubliee = (id) => id + "/publiee.json";
 const PUBLIEE_MAX = 500;
 const nonPubliable = (chemin) => /^world[^/]*\/|^[^/]*\.json$|^server\.properties$|\/(joueurs|players|playerdata|userdata)\/|\.(jsonl|db|sqlite|dat|mca)$/i.test(chemin);
@@ -202,19 +182,15 @@ async function contenuConforme(seau, cle, attendu) {
 }
 
 // ------------------------------------------------------------------ envoi par différence
-// Une région Minecraft (.mca) change par petits bouts : la plupart de ses secteurs de 4 Kio sont
-// les mêmes qu'à l'envoi d'avant. L'appli qui héberge donne l'empreinte de chaque secteur du fichier
-// à envoyer (POST), le Worker répond ceux qui diffèrent de la version d'avant (déjà dans R2),
-// l'appli n'envoie qu'eux (PUT), et le Worker refait le fichier, vérifie son sha256 et le range
-// comme un envoi entier. Rien ne change dans R2 (mêmes objets entiers, mêmes manifestes) ; au
-// moindre refus, l'appli envoie le fichier entier comme avant (Nuage.EnvoyerDifference).
+// Une région (.mca) change par petits bouts. L'appli donne l'empreinte de chaque secteur de 4 Kio (POST),
+// n'envoie que ceux qui diffèrent (PUT), et le Worker refait le fichier, vérifie son sha256 et le range comme
+// un envoi entier. Au moindre refus, l'appli envoie le fichier entier (Nuage.EnvoyerDifference).
 const SECTEUR = 4096;
 const EMPREINTE = 8;                        // octets gardés du sha256 de chaque secteur
 const DIFFERENCE_MAX = 16 * 1024 * 1024;    // une région pleine fait 9,5 Mo ; au-delà, envoi entier
-// Une reconstruction tient 30 à 40 Mo (version d'avant, morceaux reçus, gzip) : deux à la fois au plus
-// par instance (128 Mo). Une de plus est refusée tout de suite (429, l'appli réessaie) : jamais
-// d'attente sur une promesse d'une autre requête, que workerd prend pour un blocage et coupe. Une
-// place se libère d'elle-même au bout de 2 min si sa requête a été coupée sans finir.
+// Une reconstruction tient 30 à 40 Mo sur 128 : deux à la fois au plus. Une de plus est refusée tout de suite
+// (429, l'appli réessaie) : workerd coupe une requête qui attend la promesse d'une autre. Une place se libère
+// au bout de 2 min si sa requête a été coupée.
 const RECONSTRUCTIONS = 2;
 const places = new Set();
 function prendrePlace() {
@@ -226,9 +202,8 @@ function prendrePlace() {
   return place;
 }
 
-// Empreintes des secteurs des dernières régions vues (refaites ici, ou lues pour une comparaison),
-// par objet : l'envoi suivant de la même région (2 min plus tard) compare sans relire la version
-// d'avant dans R2. 20 Ko par région pleine ; perdues avec l'instance, elles se recalculent alors.
+// Empreintes des secteurs des dernières régions vues : l'envoi suivant (2 min plus tard) compare sans relire
+// R2. 20 Ko par région ; perdues avec l'instance, elles se recalculent.
 const EMPREINTES_GARDEES = 150;
 const empreintesConnues = new Map();   // salon/sha256 -> Uint8Array
 function noterEmpreintes(cle, e) {
@@ -444,9 +419,8 @@ async function manquesDuMonde(seau, salon, generation, voulus) {
 
 // Relu au plus toutes les 30 s par instance du Worker (chaque requête de l'appli en a besoin).
 let registreEnCache = null, registreLu = 0;
-// Pour chaque registre lu « frais » (celui qu'une route va changer puis écrire) : l'empreinte
-// (etag) et le texte de ce qui a été lu. ecrireRegistre s'en sert pour ne jamais écraser ce
-// qu'une autre requête a écrit entre cette lecture et son écriture.
+// L'empreinte (etag) et le texte de chaque registre lu « frais », pour qu'ecrireRegistre n'écrase jamais ce
+// qu'une autre requête a écrit entre-temps.
 const origineDe = new WeakMap();
 
 class ConflitRegistre extends Error {
@@ -477,9 +451,8 @@ const refusConflit = (e) => { if (e instanceof ConflitRegistre) return json({ er
 // Hors des routes d'admin : rien de noté cette fois, l'appli le redit à la prochaine mise en ligne.
 const sansConflit = (promesse, defaut) => promesse.catch((e) => { if (e instanceof ConflitRegistre) return defaut; throw e; });
 
-// Un serveur d'un jeu que Cloudex ne fait plus tourner compte comme supprimé : son code répond
-// « supprime », ses mondes restent dans R2. Sinon les applis le prendraient pour un Minecraft.
-// Même date à chaque lecture : deux écritures en même temps doivent donner la même entrée (fusion3).
+// Un serveur d'un jeu retiré compte comme supprimé, sinon les applis le prendraient pour un Minecraft. Même
+// date à chaque lecture : deux écritures en même temps doivent donner la même entrée (fusion3).
 function sansJeuxRetires(registre) {
   for (const [id, s] of Object.entries(registre.serveurs || {})) {
     if (!s.jeu || JEUX.includes(s.jeu)) continue;
@@ -511,9 +484,8 @@ async function lireRegistre(env, frais) {
 
 const pareil = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-// Fusion à trois : les changements de « mien » depuis « base », refaits sur « actuel », clé par
-// clé. « tables » : clés dont le contenu se fusionne lui-même clé par clé (un serveur à la fois).
-// null : les deux ont changé la même chose autrement.
+// Fusion à trois : les changements de « mien » depuis « base », refaits sur « actuel », clé par clé.
+// « tables » : clés fusionnées elles-mêmes clé par clé. null : les deux ont changé la même chose autrement.
 function fusion3(base, mien, actuel, tables) {
   base = base || {}; mien = mien || {}; actuel = actuel || {};
   const sortie = {};
@@ -548,9 +520,9 @@ function doublonsRegistre(r) {
 
 const ESSAIS_REGISTRE = 4;
 
-// Écrit le registre seulement s'il est encore tel que « registre » l'a lu (onlyIf de R2). Sinon
-// les changements de « registre » sont refaits sur ce qu'il y a maintenant (sur place : la route
-// garde le même objet), et on réessaie ; ConflitRegistre si les deux ont changé la même chose.
+// Écrit seulement si le registre est encore tel que lu (onlyIf de R2) ; sinon refait les changements sur
+// l'actuel (sur place : la route garde le même objet) et réessaie. ConflitRegistre si les deux ont changé la
+// même chose.
 async function ecrireRegistre(env, registre) {
   for (let essai = 1; ; essai++) {
     const origine = origineDe.get(registre);
@@ -606,10 +578,8 @@ function nouveauCode() {
 }
 
 // Ce que l'appli reçoit d'un serveur dont elle a le code.
-// jeu : « minecraft » (le serveur Paper) ou « palworld » (le serveur dédié officiel de Palworld).
-// relais : son emplacement (placeDe), s'il a une adresse ; le nom et « hote: null » restent pour les applis d'avant.
-// palworld : identifiant du monde (le nom de son dossier pour le serveur dédié, le même sur tous
-// les PC : la carte découverte de chaque joueur y est rangée) et mot de passe du jeu.
+// jeu : « minecraft » ou « palworld ». relais : son emplacement (placeDe) ; le nom et « hote: null » restent
+// pour les applis d'avant. palworld : identifiant du monde (le même sur tous les PC) et mot de passe du jeu.
 function vueServeur(id, s, registre) {
   const v = { id, nom: s.nom, jeu: s.jeu || "minecraft", adresses: adressesSelonBedrock(s), relais: placeDe(registre, s) };
   if (typeof s.bedrock === "boolean") v.bedrock = s.bedrock;
@@ -639,10 +609,9 @@ async function routeBedrock(req, env, id) {
   return json({ ok: true, ...vueServeur(id, s, registre) });
 }
 
-// Emplacement d'un serveur (s.relais = « e1 »…, du temps du relais) : ses deux ports, les mêmes sur la
-// box de chaque hôte, Java (TCP) et Bedrock ou Palworld (UDP). Ceux de registre.relais.emplacements
-// passent avant (anciennes installations). Le registre garde aussi, sans plus s'en servir, les clés
-// playit et du relais : ne jamais les effacer.
+// Emplacement d'un serveur (s.relais = « e1 »…, nom du temps du relais) : ses deux ports, les mêmes sur la
+// box de chaque hôte, Java (TCP) et Bedrock ou Palworld (UDP). Ceux de registre.relais.emplacements passent
+// avant. Le registre garde aussi les clés playit et du relais, inutilisées : ne jamais les effacer.
 const PLACES_MAX = 99;
 function placeDe(registre, s) {
   const r = registre && registre.relais;
@@ -689,9 +658,8 @@ function idValide(id) {
 
 // ------------------------------------------------------------------ DNS (<domaine>)
 
-// Un serveur créé par l'appli a une seule adresse, <sous-domaine>.<domaine> : l'IP de la
-// box de celui qui héberge, et un SRV pour Java (sans port à taper ; Bedrock tape le sien). Les entrées écrites ici portent la marque [appli:<id>] dans
-// leur commentaire : on ne touche jamais à une entrée qui ne l'a pas.
+// L'adresse : l'IP de la box de l'hôte, et un SRV pour Java. Les entrées écrites ici portent [appli:<id>] en
+// commentaire : on ne touche jamais à une entrée qui ne l'a pas.
 const marque = (id) => "[appli:" + id + "]";
 
 // « minecraft » : l'adresse historique de Survie Lagon, à lui seul.
@@ -700,11 +668,10 @@ function sousDomaineValide(s, id) {
   return typeof s === "string" && /^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/.test(s) && !SOUS_DOMAINES_GARDES.includes(s);
 }
 
-// Domaines des adresses de jeu : celui des réglages (DOMAINE, jeton CF_DNS), puis ceux reliés depuis
-// l'appli (installation guidée) dans registre.domaines : { "<domaine>": { chez: "cloudflare", zone,
-// connexion } ou { chez: "desec", ttl, connexion } }. Leurs jetons ne sont jamais dans le registre : le
-// Coordinateur SALON_DNS les garde, et lui seul renouvelle celui de Cloudflare (il ne sert qu'une fois).
-// Le premier de la liste sert quand l'appli n'en choisit pas.
+// Domaines des adresses de jeu : DOMAINE, puis ceux reliés depuis l'appli dans registre.domaines :
+// { "<domaine>": { chez: "cloudflare", zone, connexion } ou { chez: "desec", ttl, connexion } }. Leurs jetons ne sont jamais
+// dans le registre : le Coordinateur SALON_DNS les garde, et lui seul renouvelle celui de Cloudflare (il ne
+// sert qu'une fois). Le premier de la liste sert par défaut.
 const SALON_DNS = "#dns";   // pas un identifiant de serveur (idValide)
 const domaineValide = (d) => typeof d === "string" && d.length <= 100 && /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/.test(d);
 
@@ -766,9 +733,9 @@ async function cloudflare(z, methode, chemin, corps) {
 
 const entreesDns = (z, nom) => cloudflare(z, "GET", "/dns_records?per_page=100&name=" + encodeURIComponent(nom));
 
-// deSEC (adresses gratuites en dedyn.io, https://desec.readthedocs.io) : pas de commentaire sur les
-// entrées, donc pas de marque ; une adresse est à nous si le registre la donne à un serveur. 15 écritures
-// par minute et 300 par jour pour un domaine : toujours tout dans un seul envoi.
+// deSEC (https://desec.readthedocs.io) : pas de commentaire sur les entrées ; une adresse est à nous si le
+// registre la donne à un serveur. 15 écritures par minute et 300 par jour pour un domaine : toujours tout
+// dans un seul envoi.
 async function desec(env, jeton, methode, chemin, corps) {
   const appel = () => fetch((env.API_DESEC || "https://desec.io/api/v1") + chemin, {
     method: methode,
@@ -839,9 +806,8 @@ async function effacerDns(z, id, nom) {
       if ((e.comment || "").includes(marque(id))) await cloudflare(z, "DELETE", "/dns_records/" + e.id);
 }
 
-// Relie un domaine (installation guidée). jeton : celui que l'appli vient d'obtenir, Cloudflare
-// (renouvellement, avec client) ou deSEC ; absent, on essaie les connexions déjà là. Rien n'est noté
-// tant que le domaine ne répond pas avec ce jeton.
+// Relie un domaine. jeton : celui que l'appli vient d'obtenir ; absent, on essaie les connexions déjà là.
+// Rien n'est noté tant que le domaine ne répond pas avec ce jeton.
 async function relierDomaine(env, registre, corps) {
   const domaine = String(corps.domaine || "").toLowerCase();
   if (!domaineValide(domaine) || !["cloudflare", "desec"].includes(corps.chez)) return json({ erreur: "domaine" }, 400);
@@ -933,12 +899,10 @@ async function quiHeberge(env, id) {
 const memeIpv6 = (a, b) => a === b || prefixeIp(a) === prefixeIp(b) && finIpv6(a) === finIpv6(b);
 const memeHote = (a, b) => String(a || "").toLowerCase().replace(/\.$/, "") === String(b || "").toLowerCase().replace(/\.$/, "");
 
-// <nom> est toujours une A, vers la box de l'hôte ou garée sur ADRESSE_GAREE quand personne n'héberge ;
-// le SRV Java vise <nom> au port de l'emplacement, Palworld se joint à <nom>:<port UDP>. TTL d'une
-// minute. Les entrées ne sont jamais effacées à l'arrêt : un nom absent reste noté « absent » une
-// demi-heure chez les fournisseurs d'accès (SOA de la zone), et le serveur suivant serait introuvable.
-// Hôte joignable en IPv6 seulement (4G, IPv4 partagée) : le SRV vise j-<nom>, qui ne porte qu'une AAAA
-// (Java seulement).
+// <nom> est toujours une A, vers la box de l'hôte ou garée sur ADRESSE_GAREE ; le SRV Java vise <nom>. Jamais
+// effacées à l'arrêt : un nom absent reste noté « absent » une demi-heure chez les fournisseurs d'accès, et
+// le serveur suivant serait introuvable. Hôte joignable en IPv6 seulement : le SRV vise j-<nom>, qui ne porte
+// qu'une AAAA (Java seulement).
 const nomDirect = (nom) => "j-" + nom;
 const ADRESSE_GAREE = "192.0.2.1";   // réservée à la documentation : ne mène nulle part
 const TTL_DIRECT = 60;
@@ -1059,9 +1023,8 @@ async function ecrireCloudflare(z, id, nom, voulues, commentaire, enIpv6) {
   return { ecrites };
 }
 
-// Met le DNS d'un serveur d'accord avec celui qui l'héberge, puis ses adresses dans le registre. N'écrit
-// que ce qui a changé. « direct » : { ip, port } de l'hôte, null quand personne n'héberge ; absent,
-// l'état gardé par le Coordinateur du serveur.
+// Met le DNS d'accord avec celui qui héberge. N'écrit que ce qui a changé. « direct » : { ip, port } de
+// l'hôte, null quand personne n'héberge ; absent, l'état gardé par le Coordinateur du serveur.
 async function synchroDns(env, id, direct) {
   const registre = await lireRegistre(env, true);
   const s = registre.serveurs[id];
@@ -1114,9 +1077,8 @@ async function synchroDns(env, id, direct) {
 // plus et par serveur, pour ne pas épuiser les appels à Cloudflare.
 const derniereSynchroDns = new Map();
 
-// NetherNet (Bedrock 26.60) : Geyser s'inscrit chez Warden, et les joueurs Bedrock entrent par
-// <nom>.wdn.gg, port 443. Seul le journal de Geyser donne ce nom : l'appli qui héberge l'envoie
-// (champ « bedrock » de /dns). On n'accepte qu'une adresse Warden.
+// Adresse Warden (<nom>.wdn.gg, port 443), que seul le journal de Geyser donne (champ « bedrock » de /dns).
+// Rien d'autre n'est accepté.
 function adresseWarden(v) {
   const m = typeof v === "string" && v.trim().toLowerCase().match(/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.wdn\.gg)(?::(\d{1,5}))?$/);
   if (!m) return null;
@@ -1124,9 +1086,8 @@ function adresseWarden(v) {
   return port >= 1 && port <= 65535 ? { hote: m[1], port: String(port) } : null;
 }
 
-// Les joueurs Bedrock passent-ils par l'adresse Warden ? Plus depuis que Geyser répond lui-même au
-// port Bedrock de l'emplacement (21/12/2026, Bedrock 26.60 : sa signalisation ne partage pas le port
-// de Java) : l'appli qui héberge le dit à /dns (bedrockIntegre), une appli d'avant renote Warden.
+// Les joueurs Bedrock passent-ils par l'adresse Warden ? Plus quand Geyser répond au port Bedrock de
+// l'emplacement (bedrockIntegre) ; une appli d'avant renote Warden.
 function bedrockWarden(s) {
   return !!(s.adresses || {}).nethernet && !s.bedrockIntegre;
 }
@@ -1157,9 +1118,8 @@ async function noterBedrockIntegre(env, id) {
   return true;
 }
 
-// Consoles (PS5, Xbox, Switch) : l'extension MCXboxBroadcast publie le serveur sur le compte
-// Xbox du serveur, que les joueurs ajoutent en ami. Seul le journal de l'hébergeur donne son
-// pseudo (champ « console » de /dns). Pseudo Xbox : lettres, chiffres, espaces, suffixe « #123 ».
+// Pseudo Xbox du serveur (MCXboxBroadcast), lu dans le journal de l'hébergeur (champ « console » de /dns) :
+// lettres, chiffres, espaces, suffixe « #123 ».
 function pseudoXbox(v) {
   const t = typeof v === "string" ? v.trim() : "";
   return /^[A-Za-z0-9][A-Za-z0-9 ]{0,15}(#\d{1,4})?$/.test(t) ? t : null;
@@ -1178,10 +1138,9 @@ async function noterConsole(env, id, pseudo) {
   return true;
 }
 
-// Le site (Worker cloudex-site, liaison JEU) pour un visiteur dont la connexion est reconnue sur ce
-// serveur (appli Cloudex avec le code vue sur cette IP, ou joueur accepté depuis là) : il change les
-// repères sans taper le code. Le site prouve qui il est par le secret CLE_SITE, et donne l'IP du
-// visiteur ; sans ce secret, rien.
+// Le site, pour un visiteur dont la connexion est reconnue sur ce serveur : il change les repères sans taper
+// le code. Le site prouve qui il est par le secret CLE_SITE, et donne l'IP du visiteur ; sans ce secret,
+// rien.
 async function routesSite(req, env, url) {
   if (!(await cleEgale(req.headers.get("x-site-cle"), env.CLE_SITE))) return json({ erreur: "site" }, 403);
   if (url.pathname === "/site/canal" || url.pathname.startsWith("/site/compte")) return routesCompte(req, env, url);
@@ -1205,9 +1164,8 @@ async function routesSite(req, env, url) {
   return routeReperes(new Request(req.url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corps) }), env, id, registre);
 }
 
-// « Mes serveurs » du site : les serveurs publics où cette connexion est reconnue (comme pour les
-// repères), avec de quoi les montrer dans le menu : qui héberge, qui joue, dernière partie. Un
-// Coordinateur par serveur, en parallèle ; un serveur qui ne répond pas est laissé de côté.
+// « Mes serveurs » : les serveurs publics où cette connexion est reconnue. Un Coordinateur par serveur, en
+// parallèle ; un serveur qui ne répond pas est laissé de côté.
 async function mesServeurs(env, registre, ip, temoin) {
   const compte = await lireCompte(env, temoin).catch(() => ({}));
   const siens = new Set(compte.serveurs || []);
@@ -1237,9 +1195,8 @@ function adressesDe(s) {
   return adresses;
 }
 
-// L'adresse d'un serveur vise la box de son hôte : la page publique ne la donne pas (choix de nouss,
-// 23/12/2026). Elle s'ouvre avec le code du serveur, au compte connecté qui l'a, ou à une connexion
-// reconnue (comme pour les repères).
+// L'adresse vise la box de l'hôte : la page publique ne la donne pas (choix de nouss). Elle s'ouvre avec le
+// code, au compte connecté qui l'a, ou à une connexion reconnue.
 async function adressesPour(req, env, registre, ip) {
   const corps = await req.json().catch(() => ({}));
   const s = serveurPublic(registre, corps.id);
@@ -1278,8 +1235,8 @@ function resumeServeur(id, s, vue) {
 }
 
 // L'accueil du site d'une installation guidée : tous ses serveurs publics, sans leur adresse. Derrière
-// CLE_SITE : le site d'une installation faite avec les scripts, lui, ne montre pas cette liste. Un
-// serveur qui ne répond pas garde sa carte (panne), sans état inventé.
+// CLE_SITE : une installation faite avec les scripts ne montre pas cette liste. Un serveur qui ne répond pas
+// garde sa carte (panne).
 async function tousLesServeurs(env, registre) {
   const ids = Object.keys(registre.serveurs || {}).filter((id) => serveurPublic(registre, id)).slice(0, 60);
   const serveurs = await Promise.all(ids.map(async (id) => {
@@ -1433,10 +1390,8 @@ async function routesAdmin(req, env, url) {
     await ecrireRegistre(env, registre);
     return json({ ok: true, id: corps.id, ...s });
   }
-  // Supprime un serveur pour tout le monde : il sort de registre.serveurs (son code ne marche
-  // plus, l'appli de chacun le retire de sa liste) et attend dans registre.supprimes. Rien n'est
-  // effacé : ses mondes restent dans R2, son identifiant reste pris. Personne ne doit l'héberger ;
-  // Survie Lagon (principal) ne se supprime pas.
+  // Supprime un serveur pour tout le monde. Rien n'est effacé : ses mondes restent, son identifiant reste
+  // pris. Personne ne doit l'héberger ; « principal » ne se supprime pas.
   if (url.pathname === "/admin/supprimer" && req.method === "POST") {
     const corps = await req.json().catch(() => ({}));
     if (!idValide(corps.id) || !registre.serveurs[corps.id]) return json({ erreur: "absent" }, 404);
@@ -1490,9 +1445,8 @@ async function routesAdmin(req, env, url) {
     }
     return json({ ok: true, id: corps.id });
   }
-  // Remet un serveur supprimé dans la liste, avec son code et ses mondes. Il reprend son
-  // emplacement s'il est encore libre ; sinon il revient sans adresse
-  // (« Lui donner une adresse » lui en redonne une).
+  // Remet un serveur supprimé, avec son emplacement s'il est encore libre ; sinon sans adresse (« Lui donner
+  // une adresse »).
   if (url.pathname === "/admin/restaurer" && req.method === "POST") {
     const corps = await req.json().catch(() => ({}));
     const supprimes = registre.supprimes || {};
@@ -1506,9 +1460,9 @@ async function routesAdmin(req, env, url) {
     await ecrireRegistre(env, registre);
     return json({ ok: true, id: corps.id, ...registre.serveurs[corps.id] });
   }
-  // Place que prennent les serveurs dans R2 (comptée par le ménage), et nombre de jours de versions gardés.
-  // POST { jours } : en garder plus ou moins ; le ménage passe tout de suite. Sans jours : recompter.
-  // Un ménage qui échoue n'annule pas le réglage (celui de la nuit l'appliquera) : fini vaut alors false.
+  // Place des serveurs dans R2 (comptée par le ménage), et nombre de jours de versions gardés. POST { jours }
+  // change ce nombre et fait le ménage tout de suite ; sans jours : recompter. Un ménage qui échoue n'annule
+  // pas le réglage : fini vaut alors false.
   if (url.pathname === "/admin/stockage" && (req.method === "GET" || req.method === "POST")) {
     let fini = true;
     if (req.method === "POST") {
@@ -1535,9 +1489,9 @@ async function routesAdmin(req, env, url) {
     return json({ domaines: tous.map(([nom, d]) => ({ nom, chez: d.chez, perdu: perdues.includes(d.connexion) })) });
   }
   if (url.pathname === "/admin/domaine" && req.method === "POST") return relierDomaine(env, registre, await req.json().catch(() => ({})));
-  // Adresse du site d'une installation guidée sur un domaine de la personne (site ; null : retour à celle de
-  // workers.dev, qui marche toujours). L'appli l'a déjà branchée chez Cloudflare (Adresses.cs, AdresseSite) et
-  // vue répondre. essai : vérifier sans rien changer. avant : ne changer que si le site est encore celui-là.
+  // Adresse du site sur un domaine de la personne (site ; null : retour à workers.dev). L'appli l'a déjà
+  // branchée et vue répondre (AdresseSite). essai : vérifier sans rien changer. avant : ne changer que si le
+  // site est encore celui-là.
   if (url.pathname === "/admin/site" && req.method === "GET") return json({ site: registre.site || null, origine: SITE.replace(/^https:\/\//, "") || null });
   if (url.pathname === "/admin/site" && req.method === "POST") {
     const { site, essai, avant } = await req.json().catch(() => ({}));
@@ -1569,12 +1523,9 @@ async function routesAdmin(req, env, url) {
 
 // ------------------------------------------------------------------ vue publique (site)
 //
-// La page d'un serveur sur le site (https://<site>/<id>, Worker « cloudex-site », par
-// sa liaison de service) : routes sans clé, en lecture seule. Elles ne disent
-// que ce que voit déjà quiconque rejoint le serveur, sauf son adresse (adressesPour) : nom, qui héberge,
-// qui joue, les statistiques et le stuff des joueurs tirés du monde (coffre de l'Ender exclu). Jamais le code d'accès
-// ni l'identifiant des PC. Un serveur supprimé, ou marqué
-// « prive: true » dans le registre, n'y est pas.
+// Routes sans clé, en lecture seule, pour la page d'un serveur. Elles ne disent que ce que voit déjà
+// quiconque rejoint le serveur, sauf son adresse (adressesPour). Jamais le code d'accès, l'identifiant des PC
+// ni le coffre de l'Ender. Un serveur supprimé, ou marqué « prive: true » dans le registre, n'y est pas.
 
 const JOUEURS_PUBLICS_MAX = 60;
 
@@ -1586,9 +1537,8 @@ function serveurPublic(registre, id) {
 const texteCourt = (v, n) => (typeof v === "string" ? v.slice(0, n) : null);
 const nombreOuNull = (v) => (Number.isFinite(v) ? v : null);
 
-// Liste des générations d'un serveur (une lecture de la liste du bucket) : gardée par instance tant
-// que la génération courante ne change pas, dix minutes au plus. La page d'un serveur redemande
-// /public/serveur toutes les 15 secondes, pour chaque visiteur.
+// Liste des générations d'un serveur, gardée par instance tant que la génération courante ne change pas, dix
+// minutes au plus : la page redemande /public/serveur toutes les 15 secondes, pour chaque visiteur.
 const generationsGardees = new Map();   // id -> { generation, quand, liste }
 const GARDE_GENERATIONS = 10 * 60 * 1000;
 async function vuePublique(env, id, s) {
@@ -1636,10 +1586,8 @@ async function jsonDuMonde(env, id, h) {
   try { return b ? JSON.parse(new TextDecoder().decode(b)) : null; } catch (e) { return null; }
 }
 
-// Lecteur NBT minimal (level.dat, déjà décompressé) : un objet { nom: valeur }, listes en tableaux,
-// longs en Number (assez précis pour l'heure du monde).
+// Lecteur NBT minimal (level.dat) : listes et petits tableaux d'entiers en tableaux, longs en Number.
 // octetsGardes : les tableaux d'octets (couleurs d'une carte) sont rendus au lieu d'être sautés.
-// Les petits tableaux d'entiers (positions [x, y, z], UUID) sont rendus en tableau.
 const DECODEUR_NBT = new TextDecoder();
 function lireNbt(octets, octetsGardes) {
   const d = new DataView(octets.buffer, octets.byteOffset, octets.byteLength);
@@ -1788,10 +1736,10 @@ const COMBATS_MAX = 500, COMBATS_CHACUN = 10;   // les plus récents, donnés à
 const entierOu0 = (v) => (Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0);
 const idCourt = (v) => (typeof v === "string" && /^[a-z0-9_-]{1,30}$/i.test(v) ? v.toLowerCase() : null);
 
-// Une ligne du journal des combats (Journal.java du plugin) → ce que montre la page : sans les inventaires.
+// Une ligne du journal des combats (Journal.java) → ce que montre la page.
 // { q fin en ms, m mode, c carte, t durée en s, g camp gagnant ou null, elo points gagnés, s score, e camps }.
-// Deux camps toujours : à plus de deux équipes (chacun: true), la gagnante contre les autres, par rang. null : rien à montrer
-// (passage dans le combat libre, combat coupé par l'arrêt du serveur, ligne illisible).
+// Deux camps toujours : à plus de deux équipes (chacun: true), la gagnante contre les autres, par rang.
+// null : rien à montrer.
 function combatPublic(ligne) {
   let l; try { l = JSON.parse(ligne); } catch (e) { return null; }
   const q = Date.parse(l && l.fin), m = idCourt(l && l.mode);
@@ -1912,9 +1860,8 @@ function fichePalworld(j) {
   };
 }
 
-// Palworld : joueurs, guilde, bases, pals et constructions lus dans Level.sav et Players/*.sav de la
-// génération (palworld.js). Jusqu'à ~50 Mo à décompresser : fait une fois par génération (cache).
-// fiches : le détail de chaque joueur, gardé avec le reste mais servi seulement par /public/joueur.
+// Palworld : lu dans Level.sav et Players/*.sav (palworld.js), une fois par génération : jusqu'à ~50 Mo à
+// décompresser. fiches : le détail de chaque joueur, servi seulement par /public/joueur.
 async function mondePalworld(env, id, fichiers) {
   // partiel : un fichier listé dans la génération n'a pas pu être lu (voir joueursPublics).
   let partiel = false;
@@ -1972,17 +1919,12 @@ async function mondePalworld(env, id, fichiers) {
   };
 }
 
-// Les joueurs, lus dans la génération courante : gardés en cache par génération (elle ne change
-// plus une fois publiée). Une lecture douteuse (erreur, fichier listé mais illisible, génération
-// sans manifeste) n'est gardée qu'une minute : assez pour ne pas relire un gros monde à chaque
-// appel, pas assez pour qu'une panne d'un instant dure toute la génération.
+// Gardé par génération, qui ne change plus une fois publiée. Une lecture douteuse (erreur, fichier illisible)
+// ne l'est qu'une minute : assez pour ne pas relire un gros monde à chaque appel.
 const GARDE_LECTURE = 604800, GARDE_DOUTE = 60;
-// Lectures en cours dans cette instance, par clé de cache : deux demandes arrivées ensemble sur une
-// génération pas encore lue (la liste et une fiche, à l'ouverture de la page) partagent la même
-// lecture. Un monde Palworld prend près de 64 Mo le temps d'être lu : deux à la fois dépassent la
-// mémoire d'un Worker. Si la lecture partagée ne revient pas (la demande qui l'a lancée a été
-// coupée, sans passer par son « finally »), celle qui attend la retire de la table après
-// ATTENTE_LECTURE et lit à sa place, inscrite à son tour : les suivantes partagent sa lecture.
+// Lectures en cours, par clé de cache : deux demandes arrivées ensemble partagent la même, car un monde
+// Palworld prend près de 64 Mo et deux à la fois dépassent la mémoire. Si elle ne revient pas (demande
+// coupée, sans « finally »), celle qui attend la retire après ATTENTE_LECTURE et lit à sa place.
 const lecturesEnCours = new Map();
 const ATTENTE_LECTURE = 20000;
 async function joueursPublics(env, id, s) {
@@ -2061,10 +2003,8 @@ function objetPublic(p) {
 }
 
 // ---------- inventaire en direct ----------
-// Le plugin Cloudex envoie l'inventaire et l'équipement d'un joueur quand ils changent (POST /inventaire,
-// avec le code du serveur), gardés dans R2 : <id>/inventaires/<uuid>.json. La fiche du joueur et
-// l'enclume de l'Utilitaire s'en servent quand c'est plus récent que la dernière sauvegarde du monde.
-// Le coffre de l'Ender n'en fait pas partie (privé).
+// Envoyé par le plugin Cloudex (POST /inventaire), gardé dans <id>/inventaires/<uuid>.json, et montré quand
+// il est plus récent que la dernière sauvegarde du monde. Sans le coffre de l'Ender (privé).
 const UUID_MC = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 function objetDirect(o) {
   if (!o || typeof o !== "object" || typeof o.id !== "string" || !/^[a-z0-9_:.\/-]{1,80}$/.test(o.id)) return null;
@@ -2175,14 +2115,11 @@ async function progresPublics(env, id, s, masques) {
 }
 
 // ------------------------------------------------------------------ morts
-// Historique des morts (Minecraft). Le jeu ne garde que la dernière (LastDeathLocation, sans date) :
-// on le refait en comparant les générations l'une après l'autre (une toutes les 2 min de jeu).
-// Statistique deaths en hausse = mort(s) entre les deux ; lieu = LastDeathLocation ; heure = date de
-// la génération moins time_since_death (bornée à l'intervalle) ; cause = killed_by en hausse (la
-// créature), et le tueur quand un autre joueur voit killed.minecraft:player monter dans la même
-// génération. Toutes les morts restent, même celles d'une partie abandonnée par un retour à une
-// sauvegarde. Rangé dans <id>/morts.json, qui survit au ménage des générations (mis à jour juste
-// avant). La première génération lue ne donne que la dernière mort de chacun, « avant » sa date.
+// Le jeu ne garde que la dernière mort, sans date : on refait l'historique en comparant les générations l'une
+// après l'autre. Statistique deaths en hausse = mort(s) entre les deux ; lieu = LastDeathLocation ; heure =
+// date de la génération moins time_since_death ; cause = killed_by en hausse, ou un autre joueur dont
+// killed.minecraft:player monte. Rangé dans <id>/morts.json, qui survit au ménage et aux retours à une
+// sauvegarde. La première génération lue ne donne que la dernière mort de chacun, « avant » sa date.
 const MORTS_MAX = 2000;
 // Offre gratuite (1 000 appels par requête) : le reste à la requête d'après.
 const MORTS_LECTURES = 500;
@@ -2276,7 +2213,7 @@ async function mortsDeGeneration(env, id, h, fichiers, g) {
       h.morts.push(mort);
     }
     // Retour à une sauvegarde (compteur qui redescend) : les morts déjà notées restent, toutes parties
-    // confondues (choix de nouss, 13/12/2026) ; on repart du compteur repris.
+    // confondues (choix de nouss) ; on repart du compteur repris.
     h.suivi[c.uuid] = { s: c.s, d: c.d, k: c.k, p: c.p };
   }
   return lectures;
@@ -2296,9 +2233,8 @@ async function mortsPubliques(env, id, s, masques) {
   };
 }
 
-// Fichier de région (.mca) : 1024 morceaux au plus, chacun compressé à part (zlib d'ordinaire).
-// Un morceau (chunk) à la fois : on ne garde jamais les 1024 morceaux décompressés en même temps
-// (des dizaines de Mo par région, plusieurs tuiles rendues ensemble dépassaient les 128 Mo du Worker).
+// Fichier de région (.mca) : 1024 morceaux au plus, compressés à part. Un à la fois : tous décompressés,
+// plusieurs tuiles ensemble dépassaient les 128 Mo du Worker.
 async function* morceauxRegion(octets) {
   const d = new DataView(octets.buffer, octets.byteOffset, octets.byteLength);
   for (let k = 0; k < 1024 && 4 * k + 4 <= octets.length; k++) {
@@ -2322,11 +2258,9 @@ const dimCourte = (x) => { const c = String(x || "").replace(/^minecraft:/, "");
 // (bloc:rrvvbb, suivi de h pour l'herbe, f feuillage, s sapin, b bouleau, e eau : teintés par biome).
 const TABLE_BLOCS = "acacia_button:a85a32,acacia_door:a85f3d,acacia_fence:a85a32,acacia_fence_gate:a85a32,acacia_hanging_sign:9b573e,acacia_leaves:959595f,acacia_log:975937,acacia_planks:a85a32,acacia_pressure_plate:a85a32,acacia_sapling:777618,acacia_shelf:9c5636,acacia_sign:9d5a36,acacia_slab:a85a32,acacia_stairs:a85a32,acacia_trapdoor:9d5733,acacia_wall_hanging_sign:9b573e,acacia_wall_sign:9d5a36,acacia_wood:676157,activator_rail:73574a,allium:9f89b8,amethyst_block:8662bf,amethyst_cluster:a47fcf,ancient_debris:5f423a,andesite:888889,andesite_slab:888889,andesite_stairs:888889,andesite_wall:888889,anvil:494949,attached_melon_stem:9a9a9a,attached_pumpkin_stem:9a9a9a,azalea:667d30,azalea_leaves:5a732c,azure_bluet:a9cd7f,bamboo:5e9014,bamboo_block:8b8e3e,bamboo_button:c1ad50,bamboo_door:bfab51,bamboo_fence:cfba59,bamboo_fence_gate:ceba57,bamboo_hanging_sign:b4a455,bamboo_mosaic:beaa4e,bamboo_mosaic_slab:beaa4e,bamboo_mosaic_stairs:beaa4e,bamboo_planks:c1ad50,bamboo_pressure_plate:c1ad50,bamboo_sapling:5c5924,bamboo_shelf:b6a44c,bamboo_sign:d0bb58,bamboo_slab:c1ad50,bamboo_stairs:c1ad50,bamboo_trapdoor:c7b355,bamboo_wall_hanging_sign:b4a455,bamboo_wall_sign:d0bb58,barrel:87653a,basalt:515156,beacon:b0d6db,bedrock:555555,bee_nest:caa04b,beehive:b5925a,beetroots:428a29,bell:bd942a,big_dripleaf:708e34,big_dripleaf_stem:5b732e,birch_button:c0af79,birch_door:dcd2b0,birch_fence:c0af79,birch_fence_gate:c0af79,birch_hanging_sign:b09e6f,birch_leaves:838182b,birch_log:c1b387,birch_planks:c0af79,birch_pressure_plate:c0af79,birch_sapling:80a150,birch_shelf:af9c6a,birch_sign:c3b484,birch_slab:c0af79,birch_stairs:c0af79,birch_trapdoor:cfc29d,birch_wall_hanging_sign:b09e6f,birch_wall_sign:c3b484,birch_wood:d9d7d2,black_banner:a2834f,black_bed:a2834f,black_candle:26253a,black_candle_cake:f8dfd6,black_carpet:15151a,black_concrete:080a0f,black_concrete_powder:191b20,black_concrete_slab:080a0f,black_concrete_stairs:080a0f,black_glazed_terracotta:441e20,black_shulker_box:19191e,black_stained_glass:191919,black_stained_glass_pane:191919,black_terracotta:251710,black_wall_banner:a2834f,black_wool:15151a,black_wool_slab:15151a,black_wool_stairs:15151a,blackstone:2a242a,blackstone_slab:2a242a,blackstone_stairs:2a242a,blackstone_wall:2a2429,blast_furnace:515051,blue_banner:a2834f,blue_bed:a2834f,blue_candle:394ca1,blue_candle_cake:f8dfd6,blue_carpet:35399d,blue_concrete:2d2f8f,blue_concrete_powder:4649a7,blue_concrete_slab:2d2f8f,blue_concrete_stairs:2d2f8f,blue_glazed_terracotta:2f418b,blue_ice:74a8fd,blue_orchid:2fa2a8,blue_shulker_box:2c2e8c,blue_stained_glass:334cb2,blue_stained_glass_pane:334cb2,blue_terracotta:4a3c5b,blue_wall_banner:a2834f,blue_wool:35399d,blue_wool_slab:35399d,blue_wool_stairs:35399d,bone_block:d2ceb3,bookshelf:a2834f,brain_coral:c65598,brain_coral_block:cf5b9f,brain_coral_fan:cb549a,brain_coral_wall_fan:cb549a,brewing_stand:7a6551,brick_slab:976253,brick_stairs:976253,brick_wall:976253,bricks:976253,brown_banner:a2834f,brown_bed:a2834f,brown_candle:704629,brown_candle_cake:f8dfd6,brown_carpet:724829,brown_concrete:603c20,brown_concrete_powder:7e5536,brown_concrete_slab:603c20,brown_concrete_stairs:603c20,brown_glazed_terracotta:786a56,brown_mushroom:9a755c,brown_mushroom_block:957051,brown_shulker_box:6a4224,brown_stained_glass:664c33,brown_stained_glass_pane:664c33,brown_terracotta:4d3324,brown_wall_banner:a2834f,brown_wool:724829,brown_wool_slab:724829,brown_wool_stairs:724829,bubble_column:b1b1b1e,bubble_coral:a118a0,bubble_coral_block:a51aa2,bubble_coral_fan:a0219f,bubble_coral_wall_fan:a0219f,budding_amethyst:8460bb,bush:787978h,cactus:567f2b,cactus_flower:d27987,cake:f8dfd6,calcite:dfe0dd,calibrated_sculk_sensor:1c4f65,campfire:4f4b44,candle:e8c999,candle_cake:f8dfd6,carrots:2d6e28,cartography_table:442c14,carved_pumpkin:c67718,cauldron:4a494a,cave_vines:5a6d29,cave_vines_plant:586626,chain_command_block:83a194,cherry_button:e3b3ad,cherry_door:dfaba5,cherry_fence:e3b3ad,cherry_fence_gate:e3b3ad,cherry_hanging_sign:bd8288,cherry_leaves:e5adc2,cherry_log:b98d89,cherry_planks:e3b3ad,cherry_pressure_plate:e3b3ad,cherry_sapling:a4768f,cherry_shelf:cb8281,cherry_sign:cc9e9b,cherry_slab:e3b3ad,cherry_stairs:e3b3ad,cherry_trapdoor:e2b3ac,cherry_wall_hanging_sign:bd8288,cherry_wall_sign:cc9e9b,cherry_wood:37212c,chest:a2834f,chipped_anvil:494949,chiseled_bookshelf:b29159,chiseled_cinnabar:933737,chiseled_copper:b8654a,chiseled_deepslate:363637,chiseled_nether_bricks:2e171b,chiseled_polished_blackstone:363139,chiseled_quartz_block:e8e3d9,chiseled_red_sandstone:b5621f,chiseled_resin_bricks:c95419,chiseled_sandstone:e0d6aa,chiseled_stone_bricks:787778,chiseled_sulfur:bbaa5b,chiseled_tuff:5e635b,chiseled_tuff_bricks:6f726b,chorus_flower:977998,chorus_plant:5e395e,cinnabar:98534e,cinnabar_brick_slab:943836,cinnabar_brick_stairs:943836,cinnabar_brick_wall:943836,cinnabar_bricks:943836,cinnabar_slab:98534e,cinnabar_stairs:98534e,cinnabar_wall:98534e,clay:a1a6b3,closed_eyeblossom:6c6265,coal_block:101010,coal_ore:6a6a69,coarse_dirt:77563b,cobbled_deepslate:4d4d51,cobbled_deepslate_slab:4d4d51,cobbled_deepslate_stairs:4d4d51,cobbled_deepslate_wall:4d4d51,cobblestone:807f80,cobblestone_slab:807f80,cobblestone_stairs:807f80,cobblestone_wall:807f80,cobweb:e5e9ea,cocoa:85873e,command_block:b1866c,comparator:a6a2a0,composter:996334,conduit:a08c71,copper_bars:9c5137,copper_block:c06c50,copper_bulb:9c5739,copper_chain:984f37,copper_chest:c06c50,copper_door:c16d53,copper_golem_statue:c06c50,copper_grate:c06c4f,copper_lantern:a06e4d,copper_ore:7d7e78,copper_torch:756e49,copper_trapdoor:bf6a50,copper_wall_torch:756e49,cornflower:507993,cracked_deepslate_bricks:414141,cracked_deepslate_tiles:353535,cracked_nether_bricks:281418,cracked_polished_blackstone_bricks:2c262c,cracked_stone_bricks:767676,crafter:706364,crafting_table:816a46,creaking_heart:99542d,creeper_head:513e33,creeper_wall_head:513e33,crimson_button:653147,crimson_door:72374f,crimson_fence:653147,crimson_fence_gate:653147,crimson_fungus:8d2c1e,crimson_hanging_sign:7a3957,crimson_hyphae:5d1a1e,crimson_nylium:831f1f,crimson_planks:653147,crimson_pressure_plate:653147,crimson_roots:7e082a,crimson_shelf:813453,crimson_sign:652f43,crimson_slab:653147,crimson_stairs:653147,crimson_stem:713246,crimson_trapdoor:683348,crimson_wall_hanging_sign:7a3957,crimson_wall_sign:652f43,crying_obsidian:210a3c,cut_copper:bf6b51,cut_copper_slab:bf6b51,cut_copper_stairs:bf6b51,cut_red_sandstone:b5621f,cut_red_sandstone_slab:b5621f,cut_sandstone:e0d6aa,cut_sandstone_slab:e0d6aa,cyan_banner:a2834f,cyan_bed:a2834f,cyan_candle:117c7c,cyan_candle_cake:f8dfd6,cyan_carpet:158a91,cyan_concrete:157788,cyan_concrete_powder:25949d,cyan_concrete_slab:157788,cyan_concrete_stairs:157788,cyan_glazed_terracotta:34777d,cyan_shulker_box:147987,cyan_stained_glass:4c7f99,cyan_stained_glass_pane:4c7f99,cyan_terracotta:575b5b,cyan_wall_banner:a2834f,cyan_wool:158a91,cyan_wool_slab:158a91,cyan_wool_stairs:158a91,damaged_anvil:484848,dandelion:94ac2b,dark_oak_button:432b14,dark_oak_door:4d3419,dark_oak_fence:432b14,dark_oak_fence_gate:432b14,dark_oak_hanging_sign:44382a,dark_oak_leaves:979797f,dark_oak_log:442d16,dark_oak_planks:432b14,dark_oak_pressure_plate:432b14,dark_oak_sapling:3d5b1f,dark_oak_shelf:423321,dark_oak_sign:402a14,dark_oak_slab:432b14,dark_oak_stairs:432b14,dark_oak_trapdoor:4b3217,dark_oak_wall_hanging_sign:44382a,dark_oak_wall_sign:402a14,dark_oak_wood:3c2f1a,dark_prismarine:345c4c,dark_prismarine_slab:345c4c,dark_prismarine_stairs:345c4c,daylight_detector:83745f,dead_brain_coral:867d79,dead_brain_coral_block:7c7672,dead_brain_coral_fan:857d79,dead_brain_coral_wall_fan:857d79,dead_bubble_coral:857d79,dead_bubble_coral_block:847c77,dead_bubble_coral_fan:8d8782,dead_bubble_coral_wall_fan:8d8782,dead_bush:6b4f29,dead_fire_coral:89807c,dead_fire_coral_block:847c78,dead_fire_coral_fan:7d7673,dead_fire_coral_wall_fan:7d7673,dead_horn_coral:8f8782,dead_horn_coral_block:867e7a,dead_horn_coral_fan:867e79,dead_horn_coral_wall_fan:867e79,dead_tube_coral:766f6c,dead_tube_coral_block:827b78,dead_tube_coral_fan:807a76,dead_tube_coral_wall_fan:807a76,decorated_pot:985e44,deepslate:575759,deepslate_brick_slab:474747,deepslate_brick_stairs:474747,deepslate_brick_wall:474747,deepslate_bricks:474747,deepslate_coal_ore:4a4a4c,deepslate_copper_ore:5c5d59,deepslate_diamond_ore:536a6b,deepslate_emerald_ore:4e6858,deepslate_gold_ore:73674e,deepslate_iron_ore:6b645f,deepslate_lapis_ore:505b73,deepslate_redstone_ore:69494b,deepslate_tile_slab:373737,deepslate_tile_stairs:373737,deepslate_tile_wall:373737,deepslate_tiles:373737,detector_rail:7b695a,diamond_block:62ede4,diamond_ore:798d8d,diorite:bdbcbd,diorite_slab:bdbcbd,diorite_stairs:bdbcbd,diorite_wall:bdbcbd,dirt:866043,dirt_path:947a41,dispenser:6e6e6e,dragon_egg:0d0910,dragon_head:513e33,dragon_wall_head:513e33,dried_ghast:9f9191,dried_kelp_block:26311e,dripstone_block:866c5d,dropper:6e6e6e,emerald_block:2acb58,emerald_ore:6c8874,enchanting_table:814b55,end_gateway:0f0b19,end_portal:0f0b19,end_portal_frame:5b7961,end_rod:d0c6bb,end_stone:dcdf9e,end_stone_brick_slab:dae0a2,end_stone_brick_stairs:dae0a2,end_stone_brick_wall:dae0a2,end_stone_bricks:dae0a2,ender_chest:0f0b19,exposed_chiseled_copper:9b7765,exposed_copper:a17e68,exposed_copper_bars:866c59,exposed_copper_bulb:876c5a,exposed_copper_chain:7e6654,exposed_copper_chest:a17e68,exposed_copper_door:a47b6a,exposed_copper_golem_statue:a17e68,exposed_copper_grate:a27e69,exposed_copper_lantern:96856a,exposed_copper_trapdoor:a17d69,exposed_cut_copper:9b7a65,exposed_cut_copper_slab:9b7a65,exposed_cut_copper_stairs:9b7a65,exposed_lightning_rod:9f7868,farmland:8f6747,fern:7c7d7ch,fire:d58e35,fire_coral:a7262f,fire_coral_block:a4232f,fire_coral_fan:9f232e,fire_coral_wall_fan:9f232e,firefly_bush:58532b,fletching_table:ad9b6f,flower_pot:7c4535,flowering_azalea:707a40,flowering_azalea_leaves:646f3d,frogspawn:6e5f57,frosted_ice:8cb5fd,furnace:6e6e6e,gilded_blackstone:382b26,glass:b0d6db,glass_pane:b0d6db,glow_item_frame:c0af79,glow_lichen:70837a,glowstone:ac8354,gold_block:f6d03e,gold_ore:91866b,golden_dandelion:a06625,granite:956756,granite_slab:956756,granite_stairs:956756,granite_wall:956756,grass_block:939393h,gravel:847f7f,gray_banner:a2834f,gray_bed:a2834f,gray_candle:505e61,gray_candle_cake:f8dfd6,gray_carpet:3f4448,gray_concrete:373a3e,gray_concrete_powder:4d5155,gray_concrete_slab:373a3e,gray_concrete_stairs:373a3e,gray_glazed_terracotta:535a5e,gray_shulker_box:373b3e,gray_stained_glass:4c4c4c,gray_stained_glass_pane:4c4c4c,gray_terracotta:3a2a24,gray_wall_banner:a2834f,gray_wool:3f4448,gray_wool_slab:3f4448,gray_wool_stairs:3f4448,green_banner:a2834f,green_bed:a2834f,green_candle:496015,green_candle_cake:f8dfd6,green_carpet:556e1c,green_concrete:495b24,green_concrete_powder:61772d,green_concrete_slab:495b24,green_concrete_stairs:495b24,green_glazed_terracotta:758e43,green_shulker_box:4f6520,green_stained_glass:667f33,green_stained_glass_pane:667f33,green_terracotta:4c532a,green_wall_banner:a2834f,green_wool:556e1c,green_wool_slab:556e1c,green_wool_stairs:556e1c,grindstone:8c8c8c,hanging_roots:a1735c,hay_block:a68b0c,heavy_core:52565e,heavy_weighted_pressure_plate:dcdcdc,honey_block:fbbc3a,honeycomb_block:e5941e,hopper:4c4a4c,horn_coral:d1ba3f,horn_coral_block:d8c842,horn_coral_fan:ceb73d,horn_coral_wall_fan:ceb73d,ice:92b8fe,infested_chiseled_stone_bricks:787778,infested_cobblestone:807f80,infested_cracked_stone_bricks:767676,infested_deepslate:575759,infested_mossy_stone_bricks:737969,infested_stone:7e7e7e,infested_stone_bricks:7a7a7a,iron_bars:898b88,iron_block:dcdcdc,iron_chain:333a4a,iron_door:c2c1c1,iron_ore:88817b,iron_trapdoor:cbcaca,item_frame:c0af79,jack_o_lantern:c67718,jigsaw:504651,jukebox:5e402f,jungle_button:a07351,jungle_door:a47855,jungle_fence:a07351,jungle_fence_gate:a07351,jungle_hanging_sign:957850,jungle_leaves:9d9a90f,jungle_log:966d47,jungle_planks:a07351,jungle_pressure_plate:a07351,jungle_sapling:305111,jungle_shelf:9c7a4a,jungle_sign:966d49,jungle_slab:a07351,jungle_stairs:a07351,jungle_trapdoor:996e4d,jungle_wall_hanging_sign:957850,jungle_wall_sign:966d49,jungle_wood:554419,kelp:588e2d,kelp_plant:57832b,ladder:7d6137,lantern:6b5c55,lapis_block:1f438c,lapis_ore:6b768d,large_amethyst_bud:a17ecb,large_fern:848484h,lava:d9691a,lava_cauldron:4a494a,leaf_litter:ababab,lectern:ae8a53,lever:807f80,light_blue_banner:a2834f,light_blue_bed:a2834f,light_blue_candle:238ac5,light_blue_candle_cake:f8dfd6,light_blue_carpet:3aafd9,light_blue_concrete:2489c7,light_blue_concrete_powder:4ab5d5,light_blue_concrete_slab:2489c7,light_blue_concrete_stairs:2489c7,light_blue_glazed_terracotta:5fa5d1,light_blue_shulker_box:31a4d4,light_blue_stained_glass:6699d8,light_blue_stained_glass_pane:6699d8,light_blue_terracotta:716d8a,light_blue_wall_banner:a2834f,light_blue_wool:3aafd9,light_blue_wool_slab:3aafd9,light_blue_wool_stairs:3aafd9,light_gray_banner:a2834f,light_gray_bed:a2834f,light_gray_candle:767970,light_gray_candle_cake:f8dfd6,light_gray_carpet:8e8e87,light_gray_concrete:7d7d73,light_gray_concrete_powder:9b9b94,light_gray_concrete_slab:7d7d73,light_gray_concrete_stairs:7d7d73,light_gray_glazed_terracotta:90a6a8,light_gray_shulker_box:7c7c73,light_gray_stained_glass:999999,light_gray_stained_glass_pane:999999,light_gray_terracotta:876b62,light_gray_wall_banner:a2834f,light_gray_wool:8e8e87,light_gray_wool_slab:8e8e87,light_gray_wool_stairs:8e8e87,light_weighted_pressure_plate:f6d03e,lightning_rod:c56f53,lilac:897c7f,lily_of_the_valley:7baf5f,lily_pad:868686,lime_banner:a2834f,lime_bed:a2834f,lime_candle:62ac17,lime_candle_cake:f8dfd6,lime_carpet:70b91a,lime_concrete:5ea918,lime_concrete_powder:7dbd2a,lime_concrete_slab:5ea918,lime_concrete_stairs:5ea918,lime_glazed_terracotta:a3c637,lime_shulker_box:64ad17,lime_stained_glass:7fcc19,lime_stained_glass_pane:7fcc19,lime_terracotta:687635,lime_wall_banner:a2834f,lime_wool:70b91a,lime_wool_slab:70b91a,lime_wool_stairs:70b91a,lodestone:939599,loom:8e775c,magenta_banner:a2834f,magenta_bed:a2834f,magenta_candle:a12e99,magenta_candle_cake:f8dfd6,magenta_carpet:be45b4,magenta_concrete:a9309f,magenta_concrete_powder:c154b9,magenta_concrete_slab:a9309f,magenta_concrete_stairs:a9309f,magenta_glazed_terracotta:d064c0,magenta_shulker_box:ae36a4,magenta_stained_glass:b24cd8,magenta_stained_glass_pane:b24cd8,magenta_terracotta:96586d,magenta_wall_banner:a2834f,magenta_wool:be45b4,magenta_wool_slab:be45b4,magenta_wool_stairs:be45b4,magma_block:8e3f1f,mangrove_button:763631,mangrove_door:71312f,mangrove_fence:763631,mangrove_fence_gate:763631,mangrove_hanging_sign:6f3835,mangrove_leaves:828181f,mangrove_log:67312a,mangrove_planks:763631,mangrove_pressure_plate:763631,mangrove_propagule:60af54,mangrove_roots:4b3c27,mangrove_shelf:6d2d2a,mangrove_sign:70372f,mangrove_slab:763631,mangrove_stairs:763631,mangrove_trapdoor:6f2f2a,mangrove_wall_hanging_sign:6f3835,mangrove_wall_sign:70372f,mangrove_wood:544329,medium_amethyst_bud:9e78ca,melon:6f911f,melon_stem:9a9a9a,moss_block:596e2d,moss_carpet:596e2d,mossy_cobblestone:6e765f,mossy_cobblestone_slab:6e765f,mossy_cobblestone_stairs:6e765f,mossy_cobblestone_wall:6e765f,mossy_stone_brick_slab:737969,mossy_stone_brick_stairs:737969,mossy_stone_brick_wall:737969,mossy_stone_bricks:737969,moving_piston:6e6961,mud:3c393d,mud_brick_slab:89684f,mud_brick_stairs:89684f,mud_brick_wall:89684f,mud_bricks:89684f,muddy_mangrove_roots:463b2d,mushroom_stem:cbc5ba,mycelium:6f6365,nether_brick_fence:2c161a,nether_brick_slab:2c161a,nether_brick_stairs:2c161a,nether_brick_wall:2c161a,nether_bricks:2c161a,nether_gold_ore:73372a,nether_portal:590cc0,nether_quartz_ore:76423e,nether_sprouts:149785,nether_wart:761316,nether_wart_block:730302,netherite_block:433d40,netherrack:622626,note_block:593b29,oak_button:a2834f,oak_door:8d6f42,oak_fence:a2834f,oak_fence_gate:a2834f,oak_hanging_sign:9c8153,oak_leaves:909090f,oak_log:977a49,oak_planks:a2834f,oak_pressure_plate:a2834f,oak_sapling:4e6b29,oak_shelf:917343,oak_sign:9a7c4a,oak_slab:a2834f,oak_stairs:a2834f,oak_trapdoor:7d6339,oak_wall_hanging_sign:9c8153,oak_wall_sign:9a7c4a,oak_wood:6d5533,observer:626262,obsidian:0f0b19,ochre_froglight:fbf5ce,open_eyeblossom:857d80,orange_banner:a2834f,orange_bed:a2834f,orange_candle:db6409,orange_candle_cake:f8dfd6,orange_carpet:f17614,orange_concrete:e06101,orange_concrete_powder:e38420,orange_concrete_slab:e06101,orange_concrete_stairs:e06101,orange_glazed_terracotta:9b935c,orange_poplar_leaves:bc5618f,orange_shulker_box:ea6a09,orange_stained_glass:d87f33,orange_stained_glass_pane:d87f33,orange_terracotta:a25426,orange_tulip:5d8e1f,orange_wall_banner:a2834f,orange_wool:f17614,orange_wool_slab:f17614,orange_wool_stairs:f17614,oxeye_daisy:b3ca8f,oxidized_chiseled_copper:54a284,oxidized_copper:52a385,oxidized_copper_bars:407b65,oxidized_copper_bulb:46846d,oxidized_copper_chain:3e7663,oxidized_copper_chest:52a385,oxidized_copper_door:52a085,oxidized_copper_golem_statue:52a385,oxidized_copper_grate:52a183,oxidized_copper_lantern:508c70,oxidized_copper_trapdoor:54a184,oxidized_cut_copper:509a7e,oxidized_cut_copper_slab:509a7e,oxidized_cut_copper_stairs:509a7e,oxidized_lightning_rod:4f9a80,packed_ice:8eb4fa,packed_mud:8e6b50,pale_hanging_moss:636862,pale_moss_block:6b7069,pale_moss_carpet:6b7069,pale_oak_button:e4dad8,pale_oak_door:d8d0cf,pale_oak_fence:e4dad8,pale_oak_fence_gate:e4dad8,pale_oak_hanging_sign:d1c9cb,pale_oak_leaves:757a73,pale_oak_log:c7bdbc,pale_oak_planks:e4dad8,pale_oak_pressure_plate:e4dad8,pale_oak_sapling:6e6a64,pale_oak_shelf:e4d9d8,pale_oak_sign:cec4c2,pale_oak_slab:e4dad8,pale_oak_stairs:e4dad8,pale_oak_trapdoor:e6dcdb,pale_oak_wall_hanging_sign:d1c9cb,pale_oak_wall_sign:cec4c2,pale_oak_wood:584e4b,pearlescent_froglight:f6f0f0,peony:57655e,petrified_oak_slab:a2834f,piglin_head:513e33,piglin_wall_head:513e33,pink_banner:a2834f,pink_bed:a2834f,pink_candle:d0668e,pink_candle_cake:f8dfd6,pink_carpet:ee8dac,pink_concrete:d6658f,pink_concrete_powder:e599b5,pink_concrete_slab:d6658f,pink_concrete_stairs:d6658f,pink_glazed_terracotta:eb9bb6,pink_petals:f7b5db,pink_shulker_box:e67a9e,pink_stained_glass:f27fa5,pink_stained_glass_pane:f27fa5,pink_terracotta:a24e4f,pink_tulip:639d4e,pink_wall_banner:a2834f,pink_wool:ee8dac,pink_wool_slab:ee8dac,pink_wool_stairs:ee8dac,piston:6e6961,piston_head:6e6961,pitcher_crop:c2a667,pitcher_plant:687e5d,player_head:513e33,player_wall_head:513e33,podzol:5c3f18,pointed_dripstone:81675a,polished_andesite:848786,polished_andesite_slab:848786,polished_andesite_stairs:848786,polished_basalt:636365,polished_blackstone:353139,polished_blackstone_brick_slab:302b32,polished_blackstone_brick_stairs:302b32,polished_blackstone_brick_wall:302b32,polished_blackstone_bricks:302b32,polished_blackstone_button:353139,polished_blackstone_pressure_plate:353139,polished_blackstone_slab:353139,polished_blackstone_stairs:353139,polished_blackstone_wall:353139,polished_cinnabar:993a37,polished_cinnabar_slab:993a37,polished_cinnabar_stairs:993a37,polished_cinnabar_wall:993a37,polished_deepslate:484949,polished_deepslate_slab:484949,polished_deepslate_stairs:484949,polished_deepslate_wall:484949,polished_diorite:c1c1c3,polished_diorite_slab:c1c1c3,polished_diorite_stairs:c1c1c3,polished_granite:9a6b59,polished_granite_slab:9a6b59,polished_granite_stairs:9a6b59,polished_sulfur:bcaa5b,polished_sulfur_slab:bcaa5b,polished_sulfur_stairs:bcaa5b,polished_sulfur_wall:bcaa5b,polished_tuff:626864,polished_tuff_slab:626864,polished_tuff_stairs:626864,polished_tuff_wall:626864,poplar_button:96897f,poplar_door:988c81,poplar_fence:96897f,poplar_fence_gate:96897f,poplar_hanging_sign:908780,poplar_log:887a6e,poplar_planks:96897f,poplar_pressure_plate:96897f,poplar_sapling:8f4f26,poplar_shelf:94877e,poplar_sign:8d7f74,poplar_slab:96897f,poplar_stairs:96897f,poplar_trapdoor:95887e,poplar_wall_hanging_sign:908780,poplar_wall_sign:8d7f74,poplar_wood:4f3d2b,poppy:814126,potatoes:3b8229,potent_sulfur:d3d161,potted_acacia_sapling:777618,potted_allium:9f89b8,potted_azalea_bush:657b30,potted_azure_bluet:a9cd7f,potted_bamboo:7c4535,potted_birch_sapling:80a150,potted_blue_orchid:2fa2a8,potted_brown_mushroom:9a755c,potted_cactus:7c4535,potted_cherry_sapling:a4768f,potted_closed_eyeblossom:6c6265,potted_cornflower:507993,potted_crimson_fungus:8d2c1e,potted_crimson_roots:7f0829,potted_dandelion:94ac2b,potted_dark_oak_sapling:3d5b1f,potted_dead_bush:6b4f29,potted_fern:7c7d7c,potted_flowering_azalea_bush:737846,potted_golden_dandelion:a06625,potted_jungle_sapling:305111,potted_lily_of_the_valley:7baf5f,potted_mangrove_propagule:7c4535,potted_oak_sapling:4e6b29,potted_open_eyeblossom:857d80,potted_orange_tulip:5d8e1f,potted_oxeye_daisy:b3ca8f,potted_pale_oak_sapling:6e6a64,potted_pink_tulip:639d4e,potted_poplar_sapling:8f4f26,potted_poppy:814126,potted_red_mushroom:d94b44,potted_red_tulip:5a8121,potted_spruce_sapling:2d3c25,potted_torchflower:65654d,potted_warped_fungus:4a6d58,potted_warped_roots:15897b,potted_white_tulip:5ea547,potted_wither_rose:292d17,powder_snow:f8fdfd,powder_snow_cauldron:4a494a,powered_rail:8a6e4a,prismarine:62a292,prismarine_brick_slab:63ac9e,prismarine_brick_stairs:63ac9e,prismarine_bricks:63ac9e,prismarine_slab:62a292,prismarine_stairs:62a292,prismarine_wall:62a292,pumpkin:c67718,pumpkin_stem:9a9a9a,purple_banner:a2834f,purple_bed:a2834f,purple_candle:69229f,purple_candle_cake:f8dfd6,purple_carpet:7a2aad,purple_concrete:64209c,purple_concrete_powder:8438b2,purple_concrete_slab:64209c,purple_concrete_stairs:64209c,purple_glazed_terracotta:6e3098,purple_shulker_box:67209c,purple_stained_glass:7f3fb2,purple_stained_glass_pane:7f3fb2,purple_terracotta:764656,purple_wall_banner:a2834f,purple_wool:7a2aad,purple_wool_slab:7a2aad,purple_wool_stairs:7a2aad,purpur_block:aa7eaa,purpur_pillar:ac80ab,purpur_slab:aa7eaa,purpur_stairs:aa7eaa,quartz_block:ece6df,quartz_bricks:ebe5de,quartz_pillar:ebe6df,quartz_slab:ece6df,quartz_stairs:ece6df,rail:7e7059,raw_copper_block:9a6a4f,raw_gold_block:dea92f,raw_iron_block:a6886b,red_banner:a2834f,red_bed:a2834f,red_candle:992724,red_candle_cake:f8dfd6,red_carpet:a12723,red_concrete:8e2121,red_concrete_powder:a83633,red_concrete_slab:8e2121,red_concrete_stairs:8e2121,red_glazed_terracotta:b63c35,red_mushroom:d94b44,red_mushroom_block:c82f2d,red_nether_brick_slab:460709,red_nether_brick_stairs:460709,red_nether_brick_wall:460709,red_nether_bricks:460709,red_poplar_leaves:9a2c27f,red_sand:bf6721,red_sandstone:b5621f,red_sandstone_slab:b5621f,red_sandstone_stairs:b5621f,red_sandstone_wall:bb631d,red_shrub:7a2316,red_shulker_box:8c1f1e,red_stained_glass:993333,red_stained_glass_pane:993333,red_terracotta:8f3d2f,red_tulip:5a8121,red_wall_banner:a2834f,red_wool:a12723,red_wool_slab:a12723,red_wool_stairs:a12723,redstone_block:b01905,redstone_lamp:5f371e,redstone_ore:8c6e6e,redstone_torch:65462c,redstone_wall_torch:65462c,redstone_wire:f0f0f0,reinforced_deepslate:50534f,repeater:a09d9c,repeating_command_block:816eab,resin_block:d96319,resin_brick_slab:ce5818,resin_brick_stairs:ce5818,resin_brick_wall:ce5818,resin_bricks:ce5818,resin_clump:df701b,respawn_anchor:221634,rooted_dirt:90684d,rose_bush:625426,sand:dbcfa3,sandstone:e0d6aa,sandstone_slab:e0d6aa,sandstone_stairs:e0d6aa,sandstone_wall:d8cb9c,scaffolding:aa8449,sculk:0d1c22,sculk_catalyst:0f2026,sculk_sensor:074654,sculk_shrieker:c7cdaa,sculk_vein:08313b,sea_lantern:acc8bf,sea_pickle:5a6128,seagrass:337e09,shelf_mushroom:cd9759,short_dry_grass:bb9f6c,short_grass:929192h,shroomlight:f19347,shulker_box:8b618b,skeleton_skull:513e33,skeleton_wall_skull:513e33,slime_block:70c05c,small_amethyst_bud:8463c0,small_dripleaf:5b732e,smithing_table:392527,smoker:555451,smooth_basalt:49484e,smooth_quartz:ede6e0,smooth_quartz_slab:ede6e0,smooth_quartz_stairs:ede6e0,smooth_red_sandstone:b5621f,smooth_red_sandstone_slab:b5621f,smooth_red_sandstone_stairs:b5621f,smooth_sandstone:e0d6aa,smooth_sandstone_slab:e0d6aa,smooth_sandstone_stairs:e0d6aa,smooth_stone:9f9f9f,smooth_stone_slab:9f9f9f,sniffer_egg:876944,snow:f9fefe,snow_block:f9fefe,soul_campfire:4f4b44,soul_fire:38ccd1,soul_lantern:476372,soul_sand:513e33,soul_soil:4c3a2f,soul_torch:6d735a,soul_wall_torch:6d735a,spawner:242e3f,sponge:c4c04b,spore_blossom:cf619f,spruce_button:735531,spruce_door:6a5031,spruce_fence:735531,spruce_fence_gate:735531,spruce_hanging_sign:6b5639,spruce_leaves:7e7e7es,spruce_log:6d502f,spruce_planks:735531,spruce_pressure_plate:735531,spruce_sapling:2d3c25,spruce_shelf:685330,spruce_sign:694d2c,spruce_slab:735531,spruce_stairs:735531,spruce_trapdoor:684f30,spruce_wall_hanging_sign:6b5639,spruce_wall_sign:694d2c,spruce_wood:3b2611,sticky_piston:6e6961,stone:7e7e7e,stone_brick_slab:7a7a7a,stone_brick_stairs:7a7a7a,stone_brick_wall:7a7a7a,stone_bricks:7a7a7a,stone_button:7e7e7e,stone_pressure_plate:7e7e7e,stone_slab:7e7e7e,stone_stairs:7e7e7e,stonecutter:7b776f,straw_bed:9b811a,stripped_acacia_log:a65b34,stripped_acacia_wood:af5d3c,stripped_bamboo_block:b29f49,stripped_birch_log:bfac74,stripped_birch_wood:c5b076,stripped_cherry_log:dda59e,stripped_cherry_wood:d79195,stripped_crimson_hyphae:89395a,stripped_crimson_stem:7a3853,stripped_dark_oak_log:422c17,stripped_dark_oak_wood:493924,stripped_jungle_log:a67b52,stripped_jungle_wood:ab8555,stripped_mangrove_log:6d2c2b,stripped_mangrove_wood:783630,stripped_oak_log:a0824d,stripped_oak_wood:b19056,stripped_pale_oak_log:ebe3e2,stripped_pale_oak_wood:f6eeed,stripped_poplar_log:988b81,stripped_poplar_wood:a5998c,stripped_spruce_log:715732,stripped_spruce_wood:745a34,stripped_warped_hyphae:3a9794,stripped_warped_stem:34817c,structure_block:443a46,sugar_cane:95c165h,sulfur:beaf66,sulfur_brick_slab:bba85b,sulfur_brick_stairs:bba85b,sulfur_brick_wall:bba85b,sulfur_bricks:bba85b,sulfur_slab:beaf66,sulfur_spike:b7aa5f,sulfur_stairs:beaf66,sulfur_wall:beaf66,sunflower:39871f,suspicious_gravel:827d7c,suspicious_sand:dacc9f,sweet_berry_bush:2b5a38,tall_dry_grass:c5ac7b,tall_grass:808080h,tall_seagrass:2e7604,target:e2aa9e,terracotta:985e44,test_block:84bf75,test_instance_block:7f7977,tinted_glass:2c272e,tnt:8f3e36,torch:8b7140,torchflower:65654d,torchflower_crop:1d6243,trapped_chest:a2834f,trial_spawner:3f515c,tripwire:818181,tripwire_hook:a2834f,tube_coral:3053c5,tube_coral_block:3157cf,tube_coral_fan:335cd1,tube_coral_wall_fan:335cd1,tuff:6c6d67,tuff_brick_slab:62675f,tuff_brick_stairs:62675f,tuff_brick_wall:62675f,tuff_bricks:62675f,tuff_slab:6c6d67,tuff_stairs:6c6d67,tuff_wall:6c6d67,turtle_egg:e4e3c0,twisting_vines:148f7c,twisting_vines_plant:14887a,vault:37464f,verdant_froglight:e5f4e4,vine:747474f,wall_torch:8b7140,warped_button:2b6963,warped_door:2d7f79,warped_fence:2b6963,warped_fence_gate:2b6963,warped_fungus:4a6d58,warped_hanging_sign:378786,warped_hyphae:3a3b4e,warped_nylium:2b7265,warped_planks:2b6963,warped_pressure_plate:2b6963,warped_roots:148a7c,warped_shelf:338d86,warped_sign:2b6562,warped_slab:2b6963,warped_stairs:2b6963,warped_stem:356e6e,warped_trapdoor:2f7870,warped_wall_hanging_sign:378786,warped_wall_sign:2b6562,warped_wart_block:177879,water:b1b1b1e,water_cauldron:4a494a,waxed_chiseled_copper:b8654a,waxed_copper_bars:9c5137,waxed_copper_block:c06c50,waxed_copper_bulb:9c5739,waxed_copper_chain:984f37,waxed_copper_chest:c06c50,waxed_copper_door:c16d53,waxed_copper_golem_statue:c06c50,waxed_copper_grate:c06c4f,waxed_copper_lantern:a06e4d,waxed_copper_trapdoor:bf6a50,waxed_cut_copper:bf6b51,waxed_cut_copper_slab:bf6b51,waxed_cut_copper_stairs:bf6b51,waxed_exposed_chiseled_copper:9b7765,waxed_exposed_copper:a17e68,waxed_exposed_copper_bars:866c59,waxed_exposed_copper_bulb:876c5a,waxed_exposed_copper_chain:7e6654,waxed_exposed_copper_chest:a17e68,waxed_exposed_copper_door:a47b6a,waxed_exposed_copper_golem_statue:a17e68,waxed_exposed_copper_grate:a27e69,waxed_exposed_copper_lantern:96856a,waxed_exposed_copper_trapdoor:a17d69,waxed_exposed_cut_copper:9b7a65,waxed_exposed_cut_copper_slab:9b7a65,waxed_exposed_cut_copper_stairs:9b7a65,waxed_exposed_lightning_rod:9f7868,waxed_lightning_rod:c56f53,waxed_oxidized_chiseled_copper:54a284,waxed_oxidized_copper:52a385,waxed_oxidized_copper_bars:407b65,waxed_oxidized_copper_bulb:46846d,waxed_oxidized_copper_chain:3e7663,waxed_oxidized_copper_chest:52a385,waxed_oxidized_copper_door:52a085,waxed_oxidized_copper_golem_statue:52a385,waxed_oxidized_copper_grate:52a183,waxed_oxidized_copper_lantern:508c70,waxed_oxidized_copper_trapdoor:54a184,waxed_oxidized_cut_copper:509a7e,waxed_oxidized_cut_copper_slab:509a7e,waxed_oxidized_cut_copper_stairs:509a7e,waxed_oxidized_lightning_rod:4f9a80,waxed_weathered_chiseled_copper:69976f,waxed_weathered_copper:6c996e,waxed_weathered_copper_bars:557b5e,waxed_weathered_copper_bulb:5c7f63,waxed_weathered_copper_chain:496d5c,waxed_weathered_copper_chest:6c996e,waxed_weathered_copper_door:6e976e,waxed_weathered_copper_golem_statue:6c996e,waxed_weathered_copper_grate:6a996f,waxed_weathered_copper_lantern:618765,waxed_weathered_copper_trapdoor:6d996e,waxed_weathered_cut_copper:6d916c,waxed_weathered_cut_copper_slab:6d916c,waxed_weathered_cut_copper_stairs:6d916c,waxed_weathered_lightning_rod:618e69,weathered_chiseled_copper:69976f,weathered_copper:6c996e,weathered_copper_bars:557b5e,weathered_copper_bulb:5c7f63,weathered_copper_chain:496d5c,weathered_copper_chest:6c996e,weathered_copper_door:6e976e,weathered_copper_golem_statue:6c996e,weathered_copper_grate:6a996f,weathered_copper_lantern:618765,weathered_copper_trapdoor:6d996e,weathered_cut_copper:6d916c,weathered_cut_copper_slab:6d916c,weathered_cut_copper_stairs:6d916c,weathered_lightning_rod:618e69,weeping_vines:690100,weeping_vines_plant:85100c,wet_sponge:abb546,wheat:098010,white_banner:a2834f,white_bed:a2834f,white_candle:d2d9da,white_candle_cake:f8dfd6,white_carpet:eaeced,white_concrete:cfd5d6,white_concrete_powder:e2e3e4,white_concrete_slab:cfd5d6,white_concrete_stairs:cfd5d6,white_glazed_terracotta:bcd4cb,white_shulker_box:d8dddd,white_stained_glass:ffffff,white_stained_glass_pane:ffffff,white_terracotta:d2b2a1,white_tulip:5ea547,white_wall_banner:a2834f,white_wool:eaeced,white_wool_slab:eaeced,white_wool_stairs:eaeced,wildflowers:edd675,wither_rose:292d17,wither_skeleton_skull:513e33,wither_skeleton_wall_skull:513e33,yellow_banner:a2834f,yellow_bed:a2834f,yellow_candle:d1a532,yellow_candle_cake:f8dfd6,yellow_carpet:f9c628,yellow_concrete:f1af15,yellow_concrete_powder:e9c737,yellow_concrete_slab:f1af15,yellow_concrete_stairs:f1af15,yellow_glazed_terracotta:eac059,yellow_poplar_leaves:d78628f,yellow_shulker_box:f8bd1d,yellow_stained_glass:e5e533,yellow_stained_glass_pane:e5e533,yellow_terracotta:ba8523,yellow_wall_banner:a2834f,yellow_wool:f9c628,yellow_wool_slab:f9c628,yellow_wool_stairs:f9c628,zombie_head:513e33,zombie_wall_head:513e33";
 // ---------- carte du monde : rendu d'une région vue de dessus ----------
-// Une région (r.X.Z.mca, 512 × 512 blocs) devient une image de 512 × 512 pixels, un pixel par
-// colonne : couleur moyenne de la texture du bloc du dessus (tirée du client.jar), herbe,
-// feuilles et eau teintées selon le biome, relief ombré comme sur les cartes du jeu.
-// Le Nether est vu sous son plafond de bedrock. L'image est rangée dans R2 sous l'empreinte du
-// fichier de la région : elle n'est refaite que quand la région change.
+// Une région (512 × 512 blocs) devient une image d'un pixel par colonne : couleur moyenne de la texture du
+// bloc du dessus (tirée du client.jar), teintée selon le biome, relief ombré. Le Nether est vu sous son
+// plafond de bedrock.
 const COULEURS_BLOCS = (() => {
   const m = new Map();
   for (const e of TABLE_BLOCS.split(",")) {
@@ -2414,9 +2348,8 @@ function couleurBloc(nom, biome) {
   return [(c[0] * teinte[0]) / 255, (c[1] * teinte[1]) / 255, (c[2] * teinte[2]) / 255, t];
 }
 
-// filtre (facultatif) : 1 pour chaque chunk pré-généré (voir filtrePregen), dessiné seulement si un
-// joueur y est passé (InhabitedTime) ou tout près (PRES_HABITE chunks, la vue d'un joueur dépasse un
-// peu la zone où le temps passé compte).
+// filtre : 1 pour chaque chunk pré-généré (filtrePregen), dessiné seulement si un joueur y est passé
+// (InhabitedTime) ou tout près (PRES_HABITE chunks).
 const PRES_HABITE = 2;
 async function rendreRegion(octets, dim, filtre) {
   const T = 512, haut = new Int16Array(T * T).fill(-32768), pix = new Uint8Array(T * T * 4);
@@ -2529,9 +2462,9 @@ async function png(pix, l, h) {
 }
 // ---------- fin du rendu de la carte ----------
 
-// La carte : régions de chaque dimension (avec l'empreinte de leur fichier, qui nomme leur image,
-// rendue à part par /public/tuile), point d'apparition, dernière position et lit de chaque joueur.
-// Rien n'est repéré tout seul dans le monde (ni village ni portail) : les repères sont ceux des joueurs.
+// La carte : régions de chaque dimension (l'empreinte de leur fichier nomme leur image, /public/tuile), point
+// d'apparition, dernière position et lit de chaque joueur. Rien n'est repéré tout seul : les repères sont
+// ceux des joueurs.
 const REGEX_REGION = /^[^/]+\/(?:dimensions\/minecraft\/([a-z_]+)\/|(DIM-1\/|DIM1\/)?)region\/r\.(-?\d+)\.(-?\d+)\.mca$/;
 async function cartePublique(env, id, s, masques) {
   const v = await etatCoord(env, id);
@@ -2593,10 +2526,9 @@ async function regionsDe(env, id, generation) {
   return regions;
 }
 
-// Pré-génération du monde (PreGeneration de l'appli, Chunky) : cloudex-pregeneration.json donne le
-// carré pré-généré et, région par région, les chunks qui existaient avant (1 bit chacun). Un chunk du
-// carré absent de cette liste n'a été fait que par Chunky : la carte ne le montre que si quelqu'un y
-// est passé, sinon elle dévoilerait le terrain (villages compris) que personne n'a vu.
+// cloudex-pregeneration.json (Chunky) : le carré pré-généré et, par région, les chunks qui existaient avant
+// (1 bit chacun). Les autres ne sont montrés que si quelqu'un y est passé : la carte dévoilerait sinon un
+// terrain que personne n'a vu.
 const MARQUE_PREGEN = "cloudex-pregeneration.json";
 const pregenLues = new Map();   // sha -> marque lue
 async function filtrePregen(env, id, generation, rx, rz) {
@@ -2625,11 +2557,9 @@ async function filtrePregen(env, id, generation, rx, rz) {
   return un ? filtre : null;
 }
 
-// L'image d'une région (512 × 512 px, un pixel par bloc), rangée dans R2 sous l'empreinte du
-// fichier : <id>/tuiles/v1/<dim>/<sha>.png. Rendue au premier appel, servie telle quelle ensuite.
-// h (facultatif) : les 16 premiers caractères de l'empreinte, donnés par /public/carte. S'il ne
-// correspond pas (monde changé depuis, ou valeur inventée), l'image du moment part quand même,
-// mais sans promettre qu'elle ne changera pas : celui qui relaie ne la garde pas sous cette adresse.
+// L'image d'une région, rangée sous l'empreinte du fichier (<id>/tuiles/v1/<dim>/<sha>.png) et rendue au
+// premier appel. h : les 16 premiers caractères de l'empreinte, donnés par /public/carte. S'il ne correspond
+// pas, l'image du moment part quand même, mais celui qui relaie ne la garde pas sous cette adresse.
 async function tuilePublique(env, id, s, url) {
   const dim = DIMS[url.searchParams.get("dim")], rx = Number(url.searchParams.get("rx")), rz = Number(url.searchParams.get("rz"));
   const demande = url.searchParams.get("h");
@@ -2644,10 +2574,9 @@ async function tuilePublique(env, id, s, url) {
   const entetes = { "content-type": "image/png", "cache-control": exacte ? "public, max-age=604800, immutable" : "no-store" };
   const deja = await env.SEAU.get(cle);
   if (deja) return new Response(deja.body, { headers: entetes });
-  // Peu de rendus à la fois par instance : une carte en demande des dizaines d'un coup après un
-  // changement du monde, et ensemble ils dépassaient la mémoire du Worker (toutes les requêtes de
-  // l'instance échouaient alors, et la carte restait noire). Chacun fait ses propres appels (pas de
-  // promesse partagée entre requêtes) ; une tuile rendue pendant l'attente est reprise telle quelle.
+  // Peu de rendus à la fois : une carte en demande des dizaines d'un coup, et ensemble ils dépassaient la
+  // mémoire du Worker (la carte restait noire). Pas de promesse partagée entre requêtes ; une tuile rendue
+  // pendant l'attente est reprise telle quelle.
   const tour = await attendreTourDeRendu();
   try {
     const rendue = await env.SEAU.get(cle);
@@ -2670,10 +2599,8 @@ async function dessinerTuile(env, id, dim, h, cle, generation, rx, rz) {
   return image;
 }
 
-// Tuiles dessinées d'avance (route /tuiles/preparer) : après chaque génération, l'appli qui l'a
-// publiée donne les régions qu'elle vient d'envoyer. Celles de la génération courante sans tuile
-// sont dessinées tout de suite, une à la fois, quelques secondes par appel au plus : l'appli
-// renvoie ce qui reste. La carte de la page s'ouvre alors sans attendre le dessin.
+// Tuiles dessinées d'avance (/tuiles/preparer) : l'appli donne les régions qu'elle vient d'envoyer. Quelques
+// secondes par appel, une tuile à la fois ; l'appli renvoie ce qui reste.
 const PREPARATION_MS = 8000, PREPARATION_MAX = 64;
 async function routePreparer(req, env, salon) {
   const corps = await req.json().catch(() => ({}));
@@ -2787,9 +2714,8 @@ async function routeReperes(req, env, salon, registre) {
   return json({ ok: true, reperes });
 }
 
-// La fiche d'un joueur Minecraft (playerdata/<uuid>.dat de la génération courante) : inventaire,
-// armure, seconde main, vie, faim, niveau, position. Le coffre de l'Ender reste privé, comme
-// dans l'appli : « EnderItems » n'est jamais renvoyé.
+// La fiche d'un joueur Minecraft (playerdata/<uuid>.dat). Le coffre de l'Ender reste privé : « EnderItems »
+// n'est jamais renvoyé.
 async function fichePublique(env, id, s, uuid) {
   const stub = env.COORD.get(env.COORD.idFromName(id));
   const v = await stub.fetch(new Request("https://coordinateur/etat", { headers: { "x-salon": id } })).then((r) => r.json());
@@ -2941,8 +2867,8 @@ async function routeObjet(req, env, url, salon, admin) {
         if (req.body) await req.body.pipeTo(new WritableStream());
         return json({ ok: true, deja: true });
       }
-      // Fichier vide : les applis d'avant le 19/10/2026 envoient 0 octet au lieu d'un gzip (défaut
-      // de GZipStream). Son contenu est connu d'avance : on range le gzip vide, quoi qu'il arrive.
+      // Fichier vide : d'anciennes applis envoient 0 octet au lieu d'un gzip (défaut de GZipStream). On range
+      // le gzip vide.
       if (m[1] === SHA_VIDE) {
         if (req.body) await req.body.pipeTo(new WritableStream());
         await env.SEAU.put(cle, GZIP_VIDE);
@@ -3160,9 +3086,9 @@ const signature = (objets) => objets.map((o) => o.key + "@" + o.uploaded.getTime
 
 const joursGardes = (registre) => CHOIX_JOURS.includes(registre.garderJours) ? registre.garderJours : GARDER_JOURS;
 
-// Compte aussi la place de chaque serveur (PLACE) : « monde », ce qui reste quoi qu'il arrive, et « versions »,
-// { jours: ce que prennent les anciennes versions en en gardant autant }, pour chaque choix jusqu'à l'actuel, et
-// « attente », ce qui n'est plus cité mais pas encore effacé (trop récent, ou un hôte publiait).
+// Compte aussi la place de chaque serveur (PLACE) : « monde », ce qui reste quoi qu'il arrive ; « versions »,
+// { jours: octets } pour chaque choix jusqu'à l'actuel ; « attente », ce qui n'est plus cité mais pas encore
+// effacé.
 async function menage(env, joursVersions) {
   const seau = env.SEAU, place = {};
   const racines = await seau.list({ delimiter: "/" });
@@ -3189,10 +3115,9 @@ async function menage(env, joursVersions) {
 async function menageServeur(env, salon, joursVersions) {
   const seau = env.SEAU, paliers = CHOIX_JOURS.filter((j) => j <= joursVersions), maintenant = Date.now();
   let gardes = [], palierDe = () => -1, toutLu = true;   // -1 : dans le monde actuel
-  // Repère pris avant de lire les générations : la génération courante et la date des
-  // personnages (serveurs d'un jeu retiré : gardés par le Coordinateur, hors des générations). Si l'un
-  // des deux a bougé quand vient l'effacement, le Coordinateur le refuse. Illisible : on ne
-  // touche à rien de ce serveur.
+  // Repère pris avant de lire les générations. Si la génération courante ou la date des personnages (serveurs
+  // d'un jeu retiré) a bougé quand vient l'effacement, le Coordinateur le refuse. Illisible : on ne touche à
+  // rien de ce serveur.
   let stub = null, repere = null, personnages = [];
   if (salon !== "appli") {
     try {
@@ -3291,9 +3216,8 @@ async function menageServeur(env, salon, joursVersions) {
     }
     for (const cle of lot) compte.attente -= tailles.get(cle);
   }
-  // Tuiles de la carte (un cache, dessinées d'avance à chaque génération) : celles des régions
-  // qu'aucune génération gardée ne cite partent aussi, un jour au moins après leur dessin. Une
-  // tuile effacée qui resservirait se redessine à la demande.
+  // Tuiles de la carte qu'aucune génération gardée ne cite : effacées un jour au moins après leur dessin. Une
+  // tuile qui resservirait se redessine.
   if (salon !== "appli") {
     const tuiles = (await listerTout(seau, salon + "/tuiles/"))
       .filter((o) => !references.has(o.key.split("/").pop().replace(/\.png$/, "")) && maintenant - o.uploaded.getTime() > 86400000)
@@ -3340,9 +3264,8 @@ export class Coordinateur {
     }
     const t = Date.now();
     if (this.s.verrou && t - this.s.verrou.signal > BAIL) {
-      // L'hébergeur s'est tu sans libérer (coupure de courant, plantage, réseau) alors que son serveur
-      // a tourné : ce qu'il a joué depuis son dernier envoi n'est que sur son PC. Gardé jusqu'à ce
-      // qu'il revienne (son appli renvoie le monde) ou qu'un autre héberge quand même.
+      // L'hébergeur s'est tu sans libérer alors que son serveur a tourné : ce qu'il a joué depuis son dernier
+      // envoi n'est que sur son PC. Noté jusqu'à ce qu'il revienne ou qu'un autre héberge quand même.
       const v = this.s.verrou;
       // Pas de faux avertissement : monde publié par ce verrou dans la dernière minute avant de se taire
       // pendant l'arrêt (seul /liberer s'est perdu).
@@ -3356,9 +3279,8 @@ export class Coordinateur {
       this.s.verrou = null;
     }
     if (this.s.reserve && t > this.s.reserve.jusqua) this.s.reserve = null;
-    // Passage de main : un repreneur dont l'appli donne des nouvelles (battement, toutes les 10 s)
-    // et qui se tait plus d'une minute a disparu (appli fermée, PC éteint, réseau coupé). Sa
-    // candidature tombe : l'hébergeur garde le serveur allumé, et rien ne lui est réservé.
+    // Un repreneur qui se tait plus d'une minute (battement toutes les 10 s) a disparu : sa candidature
+    // tombe, et l'hébergeur garde le serveur allumé.
     const pm = this.s.verrou && this.s.verrou.passage;
     if (pm && pm.candidat && pm.candidat.bat && t - pm.candidat.vu > CANDIDAT_MUET) pm.candidat = null;
     const a = this.s.acces;
@@ -3437,9 +3359,8 @@ export class Coordinateur {
     };
   }
 
-  // Première fois : la liste part de ceux qui ont déjà joué ici (usercache.json de la génération
-  // courante et pseudos vus en jeu), sauf les bannis du serveur (banned-players.json). Rien n'est
-  // gardé si le monde ne se lit pas : on réessaiera.
+  // Première fois : la liste part de ceux qui ont déjà joué ici (usercache.json, pseudos vus en jeu), sauf
+  // les bannis. Rien n'est gardé si le monde ne se lit pas.
   async amorcerAcces(s, salon) {
     if (s.acces) return true;
     const noms = new Map();
@@ -3467,12 +3388,10 @@ export class Coordinateur {
     return true;
   }
 
-  // Une connexion Java : entre-t-elle ? Plus de demande à accepter dans
-  // les applis (choix de nouss, 21/12/2026) : un pseudo jamais vu entre tout seul et se lie à cette
-  // connexion ; un pseudo déjà vu n'entre que depuis une connexion où il a déjà joué, ou où une appli
-  // Cloudex avec le code s'est signalée (serveurs sans vérification des comptes : sinon n'importe qui
-  // prendrait le perso d'un pote en tapant son pseudo). « sansDemande » :
-  // connexion par l'IP nue de la box (robot), un pseudo jamais vu est refusé.
+  // Un pseudo jamais vu entre tout seul et se lie à cette connexion (choix de nouss) ; un pseudo connu
+  // n'entre que depuis une connexion où il a joué, ou où une appli avec le code s'est signalée : sans
+  // vérification des comptes, n'importe qui prendrait sinon le perso d'un pote. « sansDemande » : connexion
+  // par l'IP nue de la box (robot), un pseudo jamais vu est refusé.
   entree(s, pseudo, ipJoueur, sansDemande) {
     const ip = prefixeIp(ipJoueur);   // IPv6 : l'adresse d'un PC change, son /64 reste
     const a = s.acces, t = Date.now(), cle = pseudo.toLowerCase();
@@ -3521,10 +3440,9 @@ export class Coordinateur {
     await this.ctx.storage.setAlarm(Date.now() + 60 * 1000);
   }
 
-  // Toutes les minutes tant qu'une connexion directe est en place : l'adresse d'un hôte qui ne donne plus
-  // signe de vie (coupure, plantage) ou qui n'héberge plus est garée. Son Minecraft est aussi redemandé
-  // depuis Internet : sans réponse deux minutes de suite (box redémarrée, port refermé), le DNS garde la
-  // box, il n'y a pas d'autre chemin, et /etat dit « injoignable ».
+  // Toutes les minutes pendant une connexion directe : l'adresse d'un hôte muet ou qui n'héberge plus est
+  // garée. Son Minecraft est aussi redemandé depuis Internet : sans réponse deux minutes de suite, le DNS
+  // garde la box et /etat dit « injoignable ».
   async alarm() {
     const s = await this.charger();
     if (!s.direct) return;
@@ -3544,10 +3462,9 @@ export class Coordinateur {
     await this.finDirect();
   }
 
-  // /direct : le DNS vise l'hôte même si l'essai échoue (il n'y a pas d'autre chemin, et une
-  // règle posée à la main sur la box peut mettre du temps à prendre) ; « joignable » dit ce qu'il en est.
-  // IPv6 (« ip6 ») seulement si l'IPv4 ne laisse pas entrer. UDP (Palworld) : l'essai fait en TCP au même
-  // port avant de lancer (/direct/essai) fait foi.
+  // Le DNS vise l'hôte même si l'essai échoue : il n'y a pas d'autre chemin, et une règle posée à la main sur
+  // la box peut tarder. « joignable » dit ce qu'il en est. IPv6 seulement si l'IPv4 ne laisse pas entrer. UDP
+  // (Palworld) : l'essai fait en TCP avant de lancer (/direct/essai) fait foi.
   async viserHote(s, salon, corps, vue, t) {
     const { port, jeton } = corps, udp = corps.udp === true;
     const ip4 = ipv4Publique(corps.ip) ? corps.ip : ipv4Publique(vue) ? vue : null;
@@ -3741,9 +3658,9 @@ export class Coordinateur {
 
     switch (url.pathname) {
       case "/etat":
-        // domaine et site : réglages de cette installation, que l'appli garde pour ses liens. version : celle
-        // des Workers d'une installation guidée, que l'appli de l'admin remet à jour (Installation.cs).
-        // x-site : le site mis sur un domaine de la personne (/admin/site), lu au registre par le Worker.
+        // domaine et site : réglages de l'installation, que l'appli garde. version : celle des Workers d'une
+        // installation guidée, que l'appli de l'admin remet à jour. x-site : le site mis sur un domaine de la
+        // personne, lu au registre.
         return json({ ...this.vue(s), domaine: DOMAINE || null, site: req.headers.get("x-site") || SITE || null, version: VERSION || undefined });
 
       // Le pack des joueurs d'un serveur moddé, pour /public/pack.
@@ -3881,9 +3798,9 @@ export class Coordinateur {
         // car il partirait d'un monde plus ancien. Les applis d'avant passent, comme avant.
         if (s.coupure && s.coupure.machine !== machine && corps.coupureConnue === true && corps.malgreCoupure !== true)
           return json({ ok: false, ...this.vue(s), refusCoupure: true }, 409);
-        // L'avertissement reste tant que rien n'a changé le monde : il tombe quand un serveur tourne de
-        // nouveau (/signal), à une publication, ou quand l'hôte coupé a rattrapé son monde (/liberer
-        // avec « ajour ») ; pas avant, car une préparation peut encore être annulée ou échouer.
+        // L'avertissement ne tombe que quand un serveur tourne de nouveau (/signal), à une publication, ou
+        // quand l'hôte coupé a rattrapé son monde (/liberer avec « ajour ») : une préparation peut encore
+        // échouer.
         s.verrou = {
           machine, pseudo: texte(corps.pseudo, 40) || "?", jeton: crypto.randomUUID(),
           depuis: t, signal: t, etat: "synchro", joueurs: [], passage: null,
@@ -3933,10 +3850,10 @@ export class Coordinateur {
           ...(d && !d.fait ? { demandeReglages: { n: d.n, pseudo: d.pseudo, valeurs: d.valeurs, ...(d.logo === undefined ? {} : { logo: d.logo }) } } : {}) });
       }
 
-      // Changer les réglages du serveur pendant qu'un autre l'héberge (Reglages.cs) : c'est l'appli de
-      // l'hôte qui les vérifie et les applique, à son prochain signal. POST { valeurs, logo, pseudo } rend
-      // le numéro de la demande ; GET ?n= dit si elle est faite ; POST { annule: n } la retire si l'hôte ne
-      // l'a pas encore prise ; POST { regarde: true } : quelqu'un a les réglages ouverts.
+      // Réglages changés pendant qu'un autre héberge (Reglages.cs) : l'appli de l'hôte les applique à son
+      // prochain signal.
+      // POST { valeurs, logo, pseudo } rend le numéro de la demande ; GET ?n= dit si elle est faite ; POST { annule: n } la retire si
+      // l'hôte ne l'a pas prise ; POST { regarde: true } : quelqu'un a les réglages ouverts.
       case "/reglages": {
         const d = this.demande;
         if (req.method !== "POST" || corps.annule) {
@@ -3971,10 +3888,8 @@ export class Coordinateur {
         if (corps.maj !== true && tropVieille(s, corps)) return json({ ok: false, raison: "version", ...this.vue(s) }, 409);
         const c = s.verrou.passage.candidat;
         if (c && c.machine !== machine) return json({ ok: false, raison: "deja-pris", ...this.vue(s) }, 409);
-        // precharge : le repreneur récupère le monde pendant que le serveur tourne encore ; pret :
-        // la génération qu'il a déjà. L'hébergeur attend qu'il ait la sienne avant d'arrêter.
-        // Le même repreneur rappelle /candidater pour dire où il en est (maj) : jamais pour se
-        // réinscrire, il a pu renoncer entre-temps.
+        // precharge : le repreneur récupère le monde pendant que le serveur tourne ; pret : la génération
+        // qu'il a déjà. maj : il dit où il en est, sans jamais se réinscrire (il a pu renoncer entre-temps).
         if (corps.maj === true && !c) return json({ ok: false, raison: "pas-candidat", ...this.vue(s) }, 409);
         const pret = Number.isFinite(corps.pret) ? corps.pret : null;
         // battement : l'appli du repreneur rappelle toutes les 10 s tant qu'elle attend (charger()
@@ -4053,7 +3968,7 @@ export class Coordinateur {
         return json({ personnages: Object.values(s.personnages || {}), majPersonnages: s.majPersonnages || 0, generation: s.generation });
 
       case "/mondes": {
-        // « par » : qui l'a envoyée (métadonnée posée depuis le 11/12/2026, absente avant).
+        // « par » : qui l'a envoyée (absente des plus anciennes).
         const gens = (await listerTout(this.env.SEAU, salon + "/mondes/", { include: ["customMetadata"] }))
           .map((o) => ({ generation: parseInt(o.key.split("/").pop()), date: o.uploaded.getTime(), taille: o.size,
             par: (o.customMetadata && o.customMetadata.par) || null }))
@@ -4064,10 +3979,9 @@ export class Coordinateur {
         return json({ generations: gens.filter((g) => gardees.has(g.generation)) });
       }
 
-      // Ménage quotidien, appelé par le Worker seulement (il ne transmet jamais /admin/… venu d'un
-      // joueur). Efface des objets de ce serveur que plus rien ne cite, à condition que rien n'ait
-      // été publié depuis le repère du ménage ; dans le même tour que publier, pour qu'aucune
-      // génération ne puisse citer un objet au moment où il part.
+      // Ménage quotidien, appelé par le Worker seulement. N'efface que si rien n'a été publié depuis le
+      // repère, et dans le même tour que publier : aucune génération ne peut citer un objet au moment où il
+      // part.
       case "/admin/menage": {
         let reponse;
         await this.ctx.blockConcurrencyWhile(async () => {
@@ -4083,9 +3997,8 @@ export class Coordinateur {
       }
 
       // Admin seulement (vérifié par le Worker). { fichiers } remplace la version publiée, { fin: true } n'en
-      // laisse plus (rien n'est retiré des PC). « retires » : { chemin, h } des jars de plugins/ publiés avant
-      // et plus maintenant (PVP-1.0.jar devenu PVP-1.1.jar), et de la marque des mises à jour. L'appli ne les
-      // efface que s'ils sont restés tels que publiés ; tout autre fichier reste.
+      // laisse plus. « retires » :
+      // { chemin, h } des jars publiés avant et plus maintenant ; l'appli ne les efface que s'ils sont restés tels que publiés.
       case "/publiee": {
         let reponse;
         await this.ctx.blockConcurrencyWhile(async () => {
@@ -4110,9 +4023,8 @@ export class Coordinateur {
         return reponse;
       }
 
-      // Admin seulement (via routesAdmin). Revient à la dernière génération dont le manifeste
-      // existe encore (0 s'il n'y en a plus) : rien n'est effacé ni écrasé, la prochaine
-      // publication prend le numéro suivant, qui n'existe pas.
+      // Admin seulement. Revient à la dernière génération dont le manifeste existe encore (0 s'il n'y en a
+      // plus). Rien n'est effacé, la prochaine publication prend le numéro suivant.
       case "/admin/reparer": {
         if (s.verrou) return json({ ok: false, occupe: true, ...this.vue(s) }, 409);
         if (!s.generation || await this.env.SEAU.head(salon + "/mondes/" + s.generation + ".json"))
@@ -4137,11 +4049,9 @@ export class Coordinateur {
     return json({ erreur: "route" }, 404);
   }
 
-  // Publie une nouvelle génération du monde. Seul le détenteur du verrou peut le
-  // faire, et seulement à partir de la génération courante ; tous les fichiers
-  // qu'elle cite doivent déjà être dans R2. Une base plus ancienne est acceptée si la
-  // génération courante vient du même verrou : sa réponse s'était perdue, et le
-  // manifeste envoyé (complet) est de toute façon plus récent.
+  // Seul le détenteur du verrou publie, à partir de la génération courante, et tous les fichiers cités
+  // doivent déjà être dans R2. Une base plus ancienne passe si la génération courante vient du même verrou :
+  // sa réponse s'était perdue.
   async publier(s, salon, corps) {
     let reponse;
     await this.ctx.blockConcurrencyWhile(async () => {

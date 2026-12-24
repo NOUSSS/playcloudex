@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
-# Relevé des objets de Minecraft (Java) pour la recherche de l'Utilitaire du site : nom français,
-# icône, recettes (établi, fours, tailleur de pierre, table de forgeron) et comment l'obtenir (blocs
-# cassés, monstres, coffres des structures, villageois, pêche, troc des piglins…). Tout vient des
-# fichiers du jeu chez Mojang (client.jar et la langue fr_fr de l'index des ressources), gardés dans
-# --cache (par défaut /tmp/mc-releve). Relancer après une mise à jour du jeu, en changeant VERSION.
-# Sortie : site/utilitaire-minecraft.json (JSON compact).
+# Relevé des objets de Minecraft pour la recherche de l'Utilitaire : nom français, icône, recettes et comment
+# les obtenir. Tout vient des fichiers du jeu chez Mojang, gardés dans --cache (par défaut /tmp/mc-releve).
+# Après une mise à jour du jeu : changer VERSION et relancer. Sortie : site/utilitaire-minecraft.json.
 #   python3 site/outils/releve-minecraft.py [--cache DOSSIER]
 import glob, json, os, sys, urllib.request, zipfile
 
@@ -136,9 +133,8 @@ for f in dans("data/minecraft/recipe/"):
         e = {"s": "forge", "l": [ingredient(r["template"]), ingredient(r["base"]), ingredient(r["addition"])]}
     if not e: continue
     if n > 1: e["n"] = n
-    # Les recettes qui reteignent un objet déjà fait passent après la vraie recette.
-    # Défaire un bloc (9 lingots d'un bloc de fer) ou en refaire un (9 pépites) passe après la vraie façon
-    # (four), et le minerai cuit (Toucher de soie) après le minerai brut.
+    # Les recettes qui reteignent un objet déjà fait passent après la vraie recette ; défaire ou refaire un
+    # bloc, après la vraie façon ; le minerai cuit (Toucher de soie), après le minerai brut.
     ings = [json.dumps(x) for x in (e.get("l") or sum(e.get("g") or [], []) or [e.get("i")]) if x]
     neuf = (len(ings) == 1 and n == 9) or (len(ings) == 9 and len(set(ings)) == 1)
     e["_ordre"] = (1 if f.rsplit("/", 1)[1].startswith("dye_") or "_dye" in (r.get("group") or "") else 0, neuf,

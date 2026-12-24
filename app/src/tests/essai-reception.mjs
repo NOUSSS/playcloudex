@@ -1,6 +1,5 @@
-// Faux Worker pour essai-reception.cs : sert /objet/<sha256> (gzip) d'après un dossier
-// d'objets, et /publiee d'après publiee.json s'il y est. Les objets dont le nom commence par « lent » sont envoyés par petits bouts, lentement,
-// pour qu'une annulation tombe en plein téléchargement.
+// Faux Worker pour essai-reception.cs : sert /objet/<sha256> et /publiee. Les objets dont le nom commence par
+// « lent » partent lentement, pour qu'une annulation tombe en plein téléchargement.
 // Usage : node essai-reception.mjs <port> <dossier des objets>
 import http from "node:http";
 import fs from "node:fs";

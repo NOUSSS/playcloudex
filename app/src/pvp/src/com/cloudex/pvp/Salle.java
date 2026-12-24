@@ -12,9 +12,9 @@ import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.inventory.ItemStack;
 
-// La salle d'attente d'un jeu à plusieurs : une crique fermée par la roche, à ciel ouvert, avec son parkour.
-// Chaque Mode.partie a la sienne, bâtie d'après sa place dans Mode.TOUS : un nouveau jeu n'a rien à faire.
-// Qui y est se lit dans Attente ; Pvp.placer y amène et en ramène.
+// La salle d'attente d'un jeu à plusieurs. Chaque Mode.partie a la sienne, bâtie d'après sa place dans
+// Mode.TOUS : un nouveau jeu n'a rien à faire. Qui y est se lit dans Attente ; Pvp.placer y amène et en
+// ramène.
 final class Salle {
     static final int RAYON = 28, MUR = 19;    // ce qu'on garde en mémoire ; le pied de la roche
     static final double Y = SOL + 1;

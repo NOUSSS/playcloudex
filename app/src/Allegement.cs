@@ -1,10 +1,8 @@
-// Place et mémoire prises sur ce PC, sans rien changer à ce que l'appli et les jeux y lisent
-// (22/12/2026). Quand l'appli ne fait rien et qu'aucun jeu n'est ouvert (JeuOuvert) :
-// - compression transparente de Windows (Compression) sur Java, son cache de démarrage, le serveur
-//   Palworld et les régions du monde où l'on n'est pas passé depuis un jour ;
-// - les jars de Paper que deux serveurs ont en commun ne sont gardés qu'une fois (Jumeler) ;
-// - les anciennes versions des régions, dans les sauvegardes, ne gardent que leurs différences (Reduire).
-// Et la page de la fenêtre réduite s'endort (EndormirVue), réveillée dès qu'elle revient.
+// Place et mémoire regagnées quand l'appli ne fait rien et qu'aucun jeu n'est ouvert (JeuOuvert) :
+// - compression transparente de Windows (Compression) ;
+// - jars de Paper communs à deux serveurs gardés une seule fois (Jumeler) ;
+// - anciennes versions des régions réduites à leurs différences (Reduire) ;
+// - page de la fenêtre réduite endormie (EndormirVue).
 
 using System;
 using System.Collections.Generic;
@@ -19,11 +17,9 @@ using Microsoft.Web.WebView2.WinForms;
 
 namespace SurvieGifi
 {
-    // Le « compact /exe » de Windows 10 et suivants : le fichier garde sa taille, sa date et son contenu
-    // pour tous les programmes, Windows le décompresse à la lecture. Le premier qui l'ouvre en écriture le
-    // remet tel quel (16 ms pour une région de 12 Mo) : rien à défaire avant de lancer un serveur.
-    // Mesuré le 22/12/2026 : Java 179 → 54 Mo et cache de Paper 189 → 37 Mo, même durée de lancement à
-    // froid comme à chaud ; régions 190 → 120 Mo (Minecraft y laisse un tiers de vide).
+    // Le « compact /exe » de Windows : invisible pour les programmes, et le premier qui ouvre le fichier en
+    // écriture le remet tel quel. Java passe de 179 à 54 Mo, le cache de Paper de 189 à 37, sans ralentir le
+    // lancement.
     static class Compression
     {
         public const uint Lzx = 1, Xpress16K = 3;   // Lzx : le plus petit ; Xpress16K : deux fois plus rapide à faire
@@ -79,8 +75,7 @@ namespace SurvieGifi
         }
     }
 
-    // Ce que l'exe embarque (Workers et site de l'installation guidée, plugin, convertisseur) y est en
-    // gzip (compiler.ps1) : 3,3 Mo → 0,8.
+    // Ce que l'exe embarque (Workers, site, plugin, convertisseur) y est en gzip (compiler.ps1).
     static class Ressources
     {
         // null si cette version de l'exe ne l'a pas.
@@ -95,9 +90,8 @@ namespace SurvieGifi
         }
     }
 
-    // Un jeu ouvert sur ce PC : les travaux de fond attendent qu'il soit fermé. La priorité basse ne suffit
-    // pas : c'est Windows qui compresse, sur 3 à 4 cœurs, sans tenir compte de celle de l'appli (mesuré le
-    // 22/12/2026).
+    // Les travaux de fond attendent que le jeu soit fermé : la priorité basse ne suffit pas, car c'est
+    // Windows qui compresse, sur 3 à 4 cœurs.
     static class JeuOuvert
     {
         delegate bool Fenetre(IntPtr fenetre, IntPtr rien);
@@ -123,8 +117,8 @@ namespace SurvieGifi
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
         static extern bool QueryFullProcessImageNameW(IntPtr processus, uint format, System.Text.StringBuilder chemin, ref int taille);
 
-        // Un programme avec une fenêtre. Java : Minecraft et ses lanceurs (un serveur n'a pas de fenêtre).
-        // Wallpaper Engine est rangé avec les jeux de Steam et reste ouvert toute la journée.
+        // Java : Minecraft et ses lanceurs (un serveur n'a pas de fenêtre). Wallpaper Engine, rangé avec les
+        // jeux de Steam, reste ouvert toute la journée.
         public static bool EstJeu(string chemin)
         {
             string c = chemin.Replace('/', '\\').ToLowerInvariant(), nom = c.Substring(c.LastIndexOf('\\') + 1);
@@ -167,9 +161,7 @@ namespace SurvieGifi
         }
     }
 
-    // Restes de l'interface locale, une fois que le site l'a remplacée pour de bon. Liste fermée : rien
-    // d'autre n'est jamais effacé ici. Les images de app\ui, elles, partent avec la mise à jour qui ne les a
-    // plus (MajAppli.Appliquer).
+    // Restes de l'interface locale. Liste fermée : rien d'autre n'est effacé ici.
     static class Nettoyage
     {
         const int JoursTenus = 3;
@@ -250,9 +242,8 @@ namespace SurvieGifi
                     yield return new KeyValuePair<string, uint>(f, Compression.Xpress16K);
         }
 
-        // Octets gagnés. Annulé : s'arrête au fichier en cours. Trois fois plus de pause que de travail :
-        // 2 min au lieu de 30 s, un cœur en moyenne au lieu de 3 ou 4 (23/12/2026). Un gros fichier en prend
-        // encore plusieurs pendant 1 à 3 s : Windows le compresse d'un coup.
+        // Rend les octets gagnés. Trois fois plus de pause que de travail, pour n'occuper qu'un cœur en
+        // moyenne.
         public static long Passer(string app, string serveurs, CancellationToken annul)
         {
             long gagnes = 0;
@@ -266,11 +257,10 @@ namespace SurvieGifi
             return gagnes;
         }
 
-        // Les jars de Paper de ce serveur qu'un autre serveur de ce PC a déjà : un seul fichier sur le
-        // disque pour les deux (lien physique), avec la date de l'autre. Seulement tant que ce serveur n'a pas son
-        // cache de démarrage : Java y a noté la date des jars et l'ignorerait. Pas versions\ : paperclip y
-        // réécrit sur place le jar d'une nouvelle version de Paper, donc celui des deux serveurs. Les
-        // autres sont remplacés par un fichier neuf, ou (Mojang) les mêmes pour tous. Renvoie les octets gagnés.
+        // Les jars de Paper qu'un autre serveur a déjà : un seul fichier pour les deux (lien physique), à la
+        // date de l'autre. Pas une fois le cache de démarrage fait : Java y a noté la date des jars. Pas
+        // versions\ non plus : paperclip y réécrit le jar sur place, donc celui des deux serveurs. Rend les
+        // octets gagnés.
         public static long Jumeler(string dossier, IEnumerable<string> autres)
         {
             long gagnes = 0;
@@ -347,8 +337,8 @@ namespace SurvieGifi
             }, TaskCreationOptions.LongRunning);
         }
 
-        // Avant de toucher au monde ou de lancer un serveur. Une région finit en 60 ms ; un gros fichier de
-        // Palworld en 2 s, qu'on n'attend pas.
+        // Avant de toucher au monde ou de lancer un serveur. On n'attend pas un gros fichier de Palworld
+        // (2 s).
         async Task ArreterAllegement()
         {
             if (allegement == null || allegement.IsCompleted) return;
@@ -358,11 +348,9 @@ namespace SurvieGifi
 
         // ---------------------------------------------------------------- fenêtre réduite
 
-        // Réduite : la page n'est plus dessinée, puis elle s'endort (scripts et minuteries arrêtés) et
-        // Windows reprend la mémoire de ses processus : 146 → 8 à 15 Mo occupés le 22/12/2026, page du
-        // site affichée. Le C# continue d'héberger. Elle se réveille telle quelle, en 10 à 20 ms (la
-        // fermer rendait 6 Mo de plus, mais la rouvrir prenait 2,2 s). Pendant qu'elle dort, « etat » et la
-        // console, incessants, l'attendent ici ; les autres messages, rares, attendent chez WebView2.
+        // Réduite, la page s'endort et Windows reprend sa mémoire (146 → 15 Mo au plus) ; elle revient en
+        // 20 ms, contre 2,2 s si on la fermait. Pendant ce temps, « etat » et la console l'attendent ici, le
+        // reste chez WebView2.
         const int SecondesAvantVeille = 10;
         System.Windows.Forms.Timer minuteurVeille;
         bool vueEndormie;

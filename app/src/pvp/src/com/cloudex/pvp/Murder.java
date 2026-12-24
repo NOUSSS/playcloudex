@@ -25,11 +25,10 @@ import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.EulerAngle;
 import org.bukkit.util.Vector;
 
-// Le Murder Mystery d'Hypixel, en classique : un meurtrier et son couteau (qu'il peut lancer), un détective et son
-// arc, des innocents. Tout tue d'un coup. Dix lingots ramassés donnent un arc et une flèche ; tirer sur un innocent
-// fait mourir aussi le tireur ; l'arc du détective tombé par terre se reprend. Au bout du temps, les innocents gagnent.
-// Pendant la partie chacun est seul dans son équipe, pour que rien ne trahisse les rôles : les deux camps ne sont
-// faits qu'à la fin (gagner).
+// Le Murder Mystery d'Hypixel, en classique. Dix lingots donnent un arc et une flèche ; tirer sur un innocent
+// fait mourir aussi le tireur ; l'arc du détective se reprend. Au bout du temps, les innocents gagnent.
+// Chacun est seul dans son équipe, pour que rien ne trahisse les rôles : les camps ne sont faits qu'à la fin
+// (gagner).
 final class Murder extends Jeu {
     // Les réglages du mode, en tics (20 par seconde).
     static final int DUREE = 300 * 20, ARMES = 10 * 20;       // la partie ; ce qu'attendent les armes

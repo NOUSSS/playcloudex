@@ -9,9 +9,8 @@ import static com.cloudex.pvp.Decors.*;
 import com.cloudex.pvp.Chantier.B;
 import org.bukkit.Material;
 
-// La carte du TNT Tag : une place forte sur son rocher. Quatre bâtiments traversants à un étage autour d'une place, reliés
-// par des ponts entre eux et au chemin de ronde, qui fait tout le tour. Aucun cul-de-sac : chaque pièce a au moins trois
-// sorties, et on peut sauter de partout. Un quart est dessiné, puis tourné trois fois ; seul l'habillage change.
+// La carte du TNT Tag : une place forte, quatre bâtiments reliés par des ponts et un chemin de ronde. Aucun
+// cul-de-sac : chaque pièce a au moins trois sorties. Un quart est dessiné, puis tourné trois fois.
 final class Poudriere {
     // Au-dessus du sol (h = 0) : le plancher de l'étage, des ponts et du chemin de ronde, puis le haut des murs.
     static final int ETAGE = 5, TOIT = 10;

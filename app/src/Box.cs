@@ -1,9 +1,6 @@
-// Ouverture d'un port de la box vers ce PC, pour la connexion directe. Cloudex parle lui-même à la
-// box, sans l'objet UPnP de Windows : celui-ci ne trouve pas la box quand Windows classe le réseau en
-// « Public » (le pare-feu jette les réponses à la recherche envoyée à tout le réseau). On essaie, dans
-// l'ordre : UPnP (recherche envoyée directement à la passerelle, puis à tout le réseau), PCP, NAT-PMP,
-// et enfin l'objet de Windows. Le port externe doit être exactement celui demandé : les potes tapent
-// l'adresse avec ce port (Bedrock, Palworld) ou le SRV le donne (Java).
+// Ouvre un port de la box vers ce PC. Cloudex parle lui-même à la box : l'objet UPnP de Windows ne la trouve
+// pas quand le réseau est classé « Public ». Dans l'ordre : UPnP, PCP, NAT-PMP, puis l'objet de Windows. Le
+// port externe doit être exactement celui demandé : les potes tapent l'adresse avec, ou le SRV le donne.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -62,9 +59,8 @@ namespace SurvieGifi
                 || o[0] >= 224;
         }
 
-        // Ouvre proto (« TCP » ou « UDP ») externe → ipLocale:interne. Une exception dit pourquoi non ;
-        // son message est la raison montrée à l'hôte : port-pris, ip, upnp (aucune méthode n'a marché).
-        // journal reçoit le détail de chaque méthode essayée.
+        // Ouvre proto (« TCP » ou « UDP ») externe → ipLocale:interne. Le message de l'exception est la
+        // raison montrée à l'hôte : port-pris, ip, upnp (aucune méthode n'a marché).
         public static Ouverture Ouvrir(string proto, int externe, int interne, string ipLocale, string passerelle, Action<string> journal)
         {
             if (passerelle == null) passerelle = Passerelle(ipLocale);

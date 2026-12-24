@@ -48,10 +48,8 @@ import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 
-// Bedwars : chaque équipe a son île, son lit et sa forge. Tant que le lit tient, on revient ; le fer et l'or
-// tombent chez soi, les diamants sur les épaves, les émeraudes au fort. Les prix et les achats sont dans
-// Boutique.java, l'île dans BaieKraken.java. Les temps sont courts : à deux ou quatre, une partie doit tenir
-// en un quart d'heure.
+// Bedwars. Les prix et les achats sont dans Boutique.java, l'île dans BaieKraken.java. Les temps sont
+// courts : à deux ou quatre, une partie doit tenir en un quart d'heure.
 final class Bedwars extends Jeu implements Listener {
     enum Monnaie {
         FER(Material.IRON_INGOT, "fer", "§f"), OR(Material.GOLD_INGOT, "or", "§6"), DIAMANT(Material.DIAMOND, "diamant", "§b"), EMERAUDE(Material.EMERALD, "émeraude", "§a");

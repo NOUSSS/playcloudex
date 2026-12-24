@@ -1,8 +1,5 @@
-// Banc du Worker cloudex-mcp (app/src/worker/mcp.js) : compte à phrase, page d'autorisation, OAuth
-// (inscription, document client, PKCE, renouvellement, révocation), protocole MCP (2025 et 2026-07-28)
-// et les 14 outils sur un petit monde Minecraft fabriqué ici. R2, Coordinateur, survie-gifi et
-// Gardien en mémoire ; aucun réseau (fetch remplacé). Le temps avance par Date.now.
-// node banc-mcp.mjs <dépôt>
+// Banc du Worker cloudex-mcp (worker/mcp.js) : compte à phrase, OAuth, protocole MCP et outils sur un petit
+// monde fabriqué ici. Tout en mémoire ; le temps avance par Date.now. Usage : node banc-mcp.mjs <dépôt>
 import { gzipSync, deflateSync } from "node:zlib";
 import { createHash } from "node:crypto";
 const [, , depot] = process.argv;

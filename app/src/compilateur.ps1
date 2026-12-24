@@ -1,8 +1,7 @@
-﻿# Le compilateur C# de Microsoft (Roslyn) et les assemblies de référence de .NET Framework, pour
-# compiler l'appli sous Linux (compiler.ps1). Pris sur NuGet à une version fixe vérifiée par son sha256
-# et gardés dans le dossier donné : l'exe ne dépend pas de ce qui est installé sur la machine.
-# Références de la 4.7.1 et pas d'après : à partir de la 4.7.2, System.IO.Compression y porte le numéro
-# 4.2.0.0, que l'exe demanderait à la place du 4.0.0.0 que demande celui compilé par Windows.
+﻿# Roslyn et les références de .NET Framework, pour compiler sous Linux (compiler.ps1). Pris sur NuGet à une version fixe,
+# vérifiée par son sha256.
+# Références de la 4.7.1 et pas d'après : dès la 4.7.2, l'exe demanderait un System.IO.Compression 4.2.0.0 au
+# lieu du 4.0.0.0 que demande celui compilé par Windows.
 . (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'prendre.ps1')
 function Compilateur([string]$dossier) {
     $ErrorActionPreference = 'Stop'

@@ -6,7 +6,7 @@
   .pl-bouton.principal { background: var(--cle); border-color: var(--cle); color: var(--encre); }
   .pl-bouton.danger { border-color: #d9534f; color: #f2a19e; }
   .pl-bouton:disabled { opacity: .6; cursor: progress; }
-  /* La tête seule : un cadre autour paraissait bizarre (nouss, 24/12/2026). Au clavier, le contour :focus-visible de la page. */
+  /* La tête seule, sans cadre (choix de nouss). Au clavier, le contour :focus-visible de la page. */
   .pl-moi { width: 32px; height: 32px; padding: 0; flex: none; border: 0; border-radius: 2px; background: none; cursor: pointer; }
   .pl-moi:hover { filter: brightness(1.15); }
   .pl-moi img { display: block; width: 100%; height: 100%; border-radius: 2px; image-rendering: pixelated; }
@@ -36,14 +36,15 @@
   .pl-mot { position: fixed; left: 50%; bottom: 24px; z-index: 30; max-width: min(520px, calc(100vw - 32px)); padding: 12px 16px; transform: translateX(-50%); background: #3a3632; border: 2px solid var(--bord); border-radius: 8px; box-shadow: 0 12px 32px rgba(0, 0, 0, .5); font: 14px/20px var(--police); color: var(--texte); }
   .pl-mot.non { border-color: var(--erreur); }
 
-  /* Page d'un serveur du compte : menu à gauche (disposition choisie par nouss, 23/12/2026), en bas au téléphone. */
+  /* Page d'un serveur du compte : menu à gauche (choix de nouss), en bas au téléphone. */
   .pl-menu { position: fixed; left: 0; top: var(--pl-haut, 66px); bottom: 0; z-index: 4; width: 208px; padding: 16px 12px; display: flex; flex-direction: column; gap: 4px; background: var(--tableau); border-right: 2px solid var(--filet); }
   .pl-menu button { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--texte-2); font: 600 14px/20px var(--police); text-align: left; cursor: pointer; }
   .pl-menu button:hover { background: var(--survol); color: var(--texte); }
   .pl-menu button[aria-current] { background: #3a3632; color: var(--texte); }
   .pl-menu img { width: 24px; height: 24px; object-fit: contain; image-rendering: pixelated; }
-  /* Mes serveurs et le compte, tout en bas du menu (choix de nouss, 23/12/2026) : la barre du haut garde les
-     rubriques de la page et les boutons. */
+  /* Mes serveurs et le compte, tout en bas du menu (choix de nouss) : la barre du haut garde les rubriques
+     et les
+     boutons. */
   .pl-pages { display: grid; gap: 4px; flex: none; }
   .pl-bas { display: flex; flex-direction: column; gap: 4px; min-height: 0; margin-top: auto; padding-top: 12px; }
   .pl-bas .ms-lignes { display: grid; gap: 2px; min-height: 0; flex: none; }
@@ -81,7 +82,7 @@
     .pl-menu { width: 96px; padding: 12px 8px; } .pl-pages { grid-template-columns: minmax(0, 1fr); }
     .pl-menu button { flex-direction: column; justify-content: center; gap: 4px; height: 56px; padding: 0; font-size: 12px; line-height: 16px; }
     .pl main { margin-left: 96px; }
-    /* Seulement le serveur ouvert ; un clic montre les autres à côté (choix de nouss, 24/12/2026). */
+    /* Seulement le serveur ouvert ; un clic montre les autres à côté (choix de nouss). */
     .pl-bas .ms-lignes, .pl-menu .pl-bas .ge-nouveau { display: none; }
     .pl-menu .pl-voir { height: auto; min-height: 64px; padding: 8px 4px; background: #3a3632; color: var(--texte); } .pl-menu .pl-voir:hover { background: var(--survol); }
     .pl-menu .pl-voir img { display: block; width: 32px; height: 32px; border-radius: 4px; }
@@ -245,8 +246,8 @@
   // Les PC du compte ont changé, ou viennent d'être lus (gestion.html) ; « lu » : /api/compte a répondu.
   let lu = false;
   const pcsLus = () => { lu = true; document.dispatchEvent(new Event("cloudex-pcs")); };
-  // Le compte tel qu'à la dernière page : le menu et les boutons sont là dès le premier affichage, au lieu de pousser la
-  // page en arrivant (nouss, 24/12/2026, en changeant de serveur). /api/compte corrige derrière.
+  // Le compte tel qu'à la dernière page : le menu et les boutons sont là dès le premier affichage, rien ne
+  // pousse la page en arrivant. /api/compte corrige derrière.
   const SOUVENIR = "cloudex-compte";
   const retenir = () => { try { localStorage.setItem(SOUVENIR, JSON.stringify({ pseudo: compte.pseudo, serveurs: compte.serveurs, pcs: pcs.map((p) => ({ ...p, etat: null })) })); } catch (e) {} };
   // Seulement après un compte : l'adresse et la liste d'un simple joueur reconnu restent.
@@ -266,9 +267,9 @@
   }
   const REFUS = { ferme: "Cloudex est fermé sur ce PC. Ouvre-le, puis réessaie.", version: "Mets Cloudex à jour sur ce PC. Ferme-le et rouvre-le.", pc: "Ce PC n’est plus dans ton compte.",
     serveur: "Ce PC n’a plus le bon code pour ce serveur.", ordre: "Ça n’existe pas encore." };
-  // Un ordre pour un PC : sa réponse, ou une erreur avec une phrase à montrer. Le numéro ne sert qu'une fois : le PC ne
-  // refait jamais un ordre déjà reçu.
-  // Page tout juste ouverte, ou lien qui se rétablit : l'ordre attend quelques secondes.
+  // Un ordre pour un PC : sa réponse, ou une erreur avec une phrase à montrer. Le numéro ne sert qu'une
+  // fois : le PC ne refait jamais un ordre déjà reçu. Lien pas encore prêt : l'ordre attend quelques
+  // secondes.
   async function ordreA(pc, nom, args = {}, delai = 20000) {
     for (let i = 0; i < 40 && (!ws || ws.readyState !== 1); i++) await new Promise((ok) => setTimeout(ok, 200));
     return new Promise((oui, non) => {
@@ -336,7 +337,7 @@
     fenetre({ titre: autres > 1 ? autres + " joueurs sont connectés" : "Un joueur est connecté", texte: "Quelqu’un peut continuer sur son PC, ou tu arrêtes tout. Le monde est enregistré dans les deux cas.",
       boutons: [{ texte: "Annuler" }, { texte: "Arrêter", style: "danger", action: () => { agir("arreter"); } }, { texte: "Passer la main", style: "principal", action: () => { agir("passer"); } }] });
   }
-  const passer = () => fenetre({ titre: "Passer la main", texte: "Les joueurs sont prévenus. Le premier qui clique sur « Prendre la main » récupère le monde ; ici, le serveur reste allumé jusque-là.",
+  const passer = () => fenetre({ titre: "Passer la main", texte: "Les joueurs sont prévenus. Le serveur reste allumé ici jusqu’à ce que quelqu’un prenne la main.",
     boutons: [{ texte: "Annuler" }, { texte: "Passer la main", style: "principal", action: () => { agir("passer"); } }] });
   const ACTIONS = { heberger, arreter, passer, annuler: () => agir("arreter"), annulerPassage: () => agir("annulerPassage"), prendre: () => agir("prendre"), renoncer: () => agir("renoncer"), rester: () => agir("laisserTourner"), revoirAdresse: () => agir("diagnostic") };
 
@@ -478,7 +479,7 @@
     poste = S.brancher((m) => { if (m.cloudex === "clic" && ACTIONS[m.cible]) ACTIONS[m.cible](); else if (m.cloudex === "commande") agir("commande", { texte: m.texte }); });
     pages.unshift({ cle: "serveur", nom: "Serveur", icone: () => { const i = document.getElementById("iconeServeur"), l = document.querySelector(".ms-ligne[aria-current] img"); return i && i.complete && i.naturalWidth ? i.src : l && jeuIci() === "palworld" ? l.src : "/api/icone?nom=Grass_Block"; } },
       { cle: "console", nom: "Console", icone: () => (jeuIci() === "palworld" ? "/api/objet-palworld?id=Material_Computer" : "/api/icone?nom=Diamond_Pickaxe"), jeux: ["minecraft", "palworld"] });
-    // Les outils du jeu de ce serveur (choix de nouss, 24/12/2026 : sur l'accueil, ils mélangeaient les jeux).
+    // Les outils du jeu de ce serveur (choix de nouss : sur l'accueil, ils mélangeaient les jeux).
     pages.push({ cle: "utilitaire", nom: "Utilitaire", icone: () => (jeuIci() === "palworld" ? "/api/ui-palworld?sorte=atelier&n=WorkBench" : "/api/icone?nom=Crafting_Table"), si: () => S.utilitaire(),
       dessiner: (z, c) => {
         z.classList.add("pl-cadre");

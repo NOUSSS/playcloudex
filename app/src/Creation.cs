@@ -1,18 +1,10 @@
-﻿// Création d'un serveur depuis l'appli, réservée à l'admin (sa clé n'est que sur son PC,
-// dans app\src\cle-admin.txt, jamais distribuée) :
-// 1. le Worker vérifie l'identifiant et le sous-domaine (rien n'est encore enregistré) ;
-// 2. Paper et les plugins de tous les serveurs (Geyser, Floodgate, ViaVersion,
-//    ViaBackwards) sont téléchargés dans serveurs\<id>.creation, sha256 vérifiés ;
-// 3. un premier lancement de Paper crée le monde et les réglages : s'il échoue, rien
-//    n'est enregistré ;
-// 4. le dossier prend sa place dans serveurs\<id>, puis le Worker enregistre le serveur
-//    (code d'accès, ports, sous-domaine) ; si l'enregistrement échoue, le dossier
-//    retourne dans serveurs\<id>.creation et rien n'est enregistré. L'appli l'héberge ensuite
-//    pour l'envoyer au cloud.
-// Un monde Palworld (Jeu = « palworld ») a toujours une adresse : le serveur dédié est
-// installé (SteamCMD), puis le monde est soit importé (copie d'un dossier de monde de ce PC,
-// jamais déplacé), soit créé par un premier lancement ; le Worker l'enregistre avec son
-// identifiant de monde et un mot de passe du jeu tiré au sort.
+﻿// Création d'un serveur, réservée à l'admin (sa clé n'est que sur son PC, app\src\cle-admin.txt) :
+// 1. le Worker vérifie l'identifiant et le sous-domaine, sans rien enregistrer ;
+// 2. Paper et les plugins sont téléchargés dans serveurs\<id>.creation, sha256 vérifiés ;
+// 3. un premier lancement crée le monde et les réglages ;
+// 4. le dossier prend sa place, puis le Worker enregistre le serveur (voir PlacerPuisEnregistrer).
+// Palworld : le serveur dédié est installé (SteamCMD), puis le monde est importé (copié, jamais déplacé) ou
+// créé par un premier lancement.
 
 using System;
 using System.Collections;
@@ -166,12 +158,9 @@ namespace SurvieGifi
             return 0;
         }
 
-        // La plus récente version dont Paper a un build stable, null si aucune. Une version de
-        // Minecraft tout juste sortie n'a pendant des semaines que des builds ALPHA, et Geyser ne la
-        // suit pas encore : en 26.4.1, il plantait au lancement et aucun joueur Bedrock n'entrait
-        // (23/12/2026), alors que ViaVersion laisse entrer les Minecraft plus récents que le serveur.
-        // Une version dont les builds ne se lisent pas (deux essais) est passée : au pire une plus
-        // ancienne est conseillée, la liste reste entière.
+        // La plus récente version dont Paper a un build stable, null si aucune. Pas la plus récente tout
+        // court : Geyser met des semaines à la suivre et plante d'ici là, alors que ViaVersion laisse entrer
+        // les Minecraft plus récents. Une version dont les builds ne se lisent pas (deux essais) est passée.
         public static string Conseillee(List<string> versions)
         {
             foreach (var v in versions.Take(8))
@@ -198,14 +187,10 @@ namespace SurvieGifi
             return new[] { Json.Texte(jar, "url"), Json.Texte(Json.Dico(jar, "checksums"), "sha256"), Json.Texte(b, "id"), Json.Texte(b, "channel") };
         }
 
-        // Paper d'un serveur remis au dernier build STABLE de SA version de Minecraft avant chaque
-        // lancement (Plugins.MettreAJour), jamais une autre version : le monde n'est pas converti,
-        // les plugins restent compatibles. Les builds corrigent les failles qui font planter ou
-        // ramer un serveur (26.3 build 277, 12/12/2026 : cartes qui saturaient le réseau d'un
-        // joueur) ; petit-bois tournait encore sur le build 273 du 01/12. Seul un server.jar
-        // reconnu comme un build plus ancien de cette version est remplacé : ni un build plus
-        // récent (alpha mis à la main), ni un autre serveur que Paper. Comme les plugins : pas sur un
-        // serveur sans les plugins de Cloudex (« test ») ni marqué Plugins.Garder.
+        // Paper remis au dernier build STABLE de SA version de Minecraft avant chaque lancement (failles qui
+        // font planter ou ramer), jamais une autre version : le monde n'est pas converti. Seul un server.jar
+        // reconnu comme un build plus ancien est remplacé : ni un alpha mis à la main, ni un autre logiciel.
+        // Pas sur un serveur sans les plugins de Cloudex (« test ») ni marqué Plugins.Garder.
         public class DernierBuild
         {
             public Plugins.AFaire Jar;        // null : pas de build stable, ou Fill injoignable
@@ -303,9 +288,8 @@ namespace SurvieGifi
             catch (Exception ex) { Program.JournalFichier("[Appli] Réserve de Paper pas rangée : " + ex.Message); }
         }
 
-        // Réserve des jars de Paper (app\cache\paper), à part de celle des plugins : son ménage
-        // (Plugins.Precharger) ne sait pas quels builds de Paper servent encore, l'appli rouverte
-        // n'ayant rien relu. Ici, un jar qui n'est plus le dernier part au bout de 7 jours.
+        // Réserve des jars de Paper, à part de celle des plugins, dont le ménage ne sait pas quels builds
+        // servent encore. Un jar qui n'est plus le dernier part au bout de 7 jours.
         public static string Reserve { get { return Path.Combine(Chemins.Cache, "paper"); } }
 
         public static void Menage()
@@ -425,10 +409,9 @@ namespace SurvieGifi
             return string.Join("\n", lignes) + "\n";
         }
 
-        // Règles de jeu à régler par la console (elles vivent dans le monde) : nom pour cette
-        // version (snake_case depuis Minecraft 1.21.11), valeur. Les quatre règles de 1.21.9 sont
-        // toujours données, leur défaut n'étant pas celui de server.properties ; les autres,
-        // seulement quand elles diffèrent du défaut.
+        // Règles de jeu à régler par la console : nom pour cette version (snake_case depuis 1.21.11), valeur.
+        // Les quatre de 1.21.9 sont toujours données, leur défaut n'étant pas celui de server.properties ;
+        // les autres si elles diffèrent du défaut.
         public List<string[]> Regles(string version)
         {
             bool snake = Paper.Comparer(version, "1.21.11") >= 0;
@@ -544,11 +527,8 @@ namespace SurvieGifi
             return r.Donnees;
         }
 
-        // Les deux derniers gestes d'une création, dans cet ordre : le dossier préparé prend sa place,
-        // puis le serveur est enregistré. Dans l'autre sens, un dossier qui ne se déplaçait pas laissait
-        // un serveur enregistré sans dossier, impossible à recréer (« un serveur porte déjà cette
-        // adresse »). Si l'enregistrement échoue, le dossier retourne de côté : rien n'est enregistré
-        // et un nouvel essai repart de zéro.
+        // Dans cet ordre : enregistré d'abord, un serveur dont le dossier ne se déplaçait pas devenait
+        // impossible à recréer. Si l'enregistrement échoue, le dossier retourne de côté.
         public static void PlacerPuisEnregistrer(string temp, string dossier, Action enregistrer)
         {
             MettreEnPlace(temp, dossier);
@@ -759,9 +739,9 @@ namespace SurvieGifi
 
         public static void PoserConfigGeyser(string dossier)
         {
-            // Écrit avant le premier lancement : Geyser complète le reste lui-même, et n'écoute
-            // jamais sur toutes les adresses (pas de fenêtre du pare-feu Windows). Premier lancement
-            // en RakNet : ReglerGeyser passe ensuite à NetherNet, sans s'inscrire chez Warden d'ici.
+            // Geyser complète le reste lui-même, et n'écoute jamais sur toutes les adresses (pas de fenêtre
+            // du pare-feu). Premier lancement en RakNet, pour ne pas s'inscrire chez Warden d'ici ;
+            // ReglerGeyser passe ensuite à NetherNet.
             string geyser = Path.Combine(dossier, @"plugins\Geyser-Spigot");
             Directory.CreateDirectory(geyser);
             File.WriteAllText(Path.Combine(geyser, "config.yml"),
@@ -905,22 +885,16 @@ namespace SurvieGifi
                     Remarques.Add(j + " n'est pas dans la liste blanche (pseudo inconnu chez Mojang ?)");
         }
 
-        // Transport des joueurs Bedrock. Depuis Bedrock 26.60 (27/10/2026), les clients ne
-        // parlent plus que NetherNet ; « raknet » ici remettrait l'ancien partout au lancement
-        // suivant (seulement utile avant cette date, si NetherNet par Warden posait problème).
+        // Transport des joueurs Bedrock : depuis Bedrock 26.60, les clients ne parlent plus que NetherNet.
         public const string Transport = "nethernet";
 
         public static bool NetherNet { get { return Transport != "raknet"; } }
 
-        // Geyser : comptes via Floodgate, NetherNet pour tous. annonce : « ip:port » de la box où les joueurs
-        // Bedrock jouent en UDP (plusieurs : virgules), ou null pour garder celle déjà écrite. Appelé à la
-        // création, à chaque lancement et quand l'adresse est connue. Vrai si le fichier a changé.
-        // portBedrock : depuis Bedrock 26.60, la signalisation de Geyser lui-même (en TCP) ne peut pas
-        // partager le port de Java et Geyser se rabattait sur une adresse Warden (xxx.wdn.gg, signalisation
-        // externe gratuite, inscription gardée dans plugins\Geyser-Spigot\nethernet). Geyser écoute donc le
-        // port Bedrock du serveur, en TCP (signalisation) et en UDP (jeu) : même adresse que Java, avec ce
-        // port. Warden reste en plus (mode hybrid) pour qui a gardé l'ancienne adresse. reseau : Windows
-        // laisse entrer Java, Geyser écoute aussi le réseau de la box ; sinon seulement ce PC.
+        // Réglages de Geyser, remis à la création, à chaque lancement et quand l'adresse est connue. Vrai si
+        // le fichier a changé. annonce : « ip:port » de la box où jouer en UDP, ou null pour garder celle
+        // déjà écrite. portBedrock : Geyser l'écoute en TCP (signalisation, qui ne peut pas partager le port
+        // de Java) et en UDP (jeu) ; Warden reste en plus (mode hybrid) pour qui a gardé l'ancienne adresse.
+        // reseau : Geyser écoute aussi le réseau de la box, sinon seulement ce PC.
         public static bool ReglerGeyser(string dossier, string annonce, int portBedrock = 0, bool reseau = false)
         {
             string f = Path.Combine(dossier, @"plugins\Geyser-Spigot\config.yml");
@@ -935,10 +909,8 @@ namespace SurvieGifi
             if (NetherNet)
             {
                 y.Regler("bedrock/webrtc-port", "0");   // NetherNet sur le port du jeu
-                // Consoles (Consoles.cs) : en plus de Warden, une signalisation locale sur
-                // 127.0.0.1, port de Java + 1 (-DgeyserSignalingPort), vers laquelle MCXboxBroadcast
-                // relaie les joueurs venus de l'onglet Amis. Avec le port de l'emplacement, la
-                // signalisation de Geyser y est déjà, et MCXboxBroadcast y relaie.
+                // Consoles (Consoles.cs) : sans port de l'emplacement, il faut une signalisation locale (port
+                // de Java + 1) vers laquelle MCXboxBroadcast relaie les joueurs.
                 y.Regler("bedrock/signaling/mode", propre || Consoles.Installee(dossier) ? "hybrid" : "nxs");
                 // Sans adresse annoncée, Geyser trouverait par STUN celle de la box, sans savoir si le port
                 // y est ouvert : ainsi, il attend celle que le Worker a jointe pour démarrer NetherNet.
@@ -947,8 +919,8 @@ namespace SurvieGifi
                 if (annonce != null)
                 {
                     var liste = annonce.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
-                    // Une seule liste depuis Geyser 2.12.1 (b1302, 20/10/2026), sous signaling ;
-                    // l'ancienne, sous signaling > nxs, n'est plus lue mais reste pour un Geyser plus ancien.
+                    // Une seule liste depuis Geyser 2.12.1, sous signaling ; l'ancienne (signaling > nxs)
+                    // reste pour un Geyser plus vieux.
                     y.ReglerListe("bedrock/signaling/advertise-addresses", liste);
                     y.ReglerListe("bedrock/signaling/nxs/advertise-addresses", liste);
                 }
@@ -960,22 +932,16 @@ namespace SurvieGifi
         }
     }
 
-    // Réglages de performance d'un serveur Minecraft, pour quand le monde grandit (élytres,
-    // fermes, grosses constructions). Le serveur tourne sur le PC de l'hébergeur, qui joue en
-    // même temps : Paper tient presque tout sur un seul cœur. Le profileur spark est déjà dans
-    // Paper (/spark) : rien à installer pour mesurer un lag.
+    // Réglages de performance d'un serveur Minecraft : Paper tient presque tout sur un seul cœur, et
+    // l'hébergeur joue sur le même PC. Pour mesurer un lag : /spark, déjà dans Paper.
     static class Performances
     {
-        // Réglages de G1 recommandés par Paper (« Aikar flags »), sauf
-        // G1RSetUpdatingPauseIntervalMillis, retiré de Java (Java 25 refuse alors de démarrer),
-        // et AlwaysPreTouch (prendrait d'avance toute la mémoire du PC où l'hébergeur joue).
+        // G1 réglé comme le recommande Paper (« Aikar flags »), sauf G1RSetUpdatingPauseIntervalMillis,
+        // retiré de Java 25, et AlwaysPreTouch, qui prendrait d'avance toute la mémoire du PC.
         // IgnoreUnrecognizedVMOptions : un réglage retiré par un Java futur n'empêche pas le lancement.
-        // UseCompactObjectHeaders (Java 25, JEP 519) : des objets plus petits, 9 % de mémoire en moins
-        // après le démarrage avec Geyser et Via (253 Mo au lieu de 279, mesuré le 13/12/2026), même durée.
-        // Le tas part petit (-Xms512M, ReglagesJvm) et rend ce qu'il n'utilise plus (HeapFreeRatio, et un
-        // passage toutes les 30 s quand rien ne bouge) : 864 Mo au repos au lieu de 2430, 982 au lieu de
-        // 2802 après avoir généré du terrain, aussi vite, pause la plus longue 12 ms au lieu de 35
-        // (22/12/2026). ZGC et Shenandoah montaient à 5 et 6 Go pendant le même travail.
+        // UseCompactObjectHeaders : 9 % de mémoire en moins.
+        // Le tas part petit et rend ce qu'il n'utilise plus : 864 Mo au repos au lieu de 2430, aussi vite.
+        // ZGC et Shenandoah montaient à 5 et 6 Go pendant le même travail.
         public const string ArgumentsJava = "-XX:+IgnoreUnrecognizedVMOptions -XX:+UseG1GC -XX:+ParallelRefProcEnabled " +
             "-XX:MaxGCPauseMillis=200 -XX:+UnlockExperimentalVMOptions -XX:+DisableExplicitGC -XX:G1NewSizePercent=30 " +
             "-XX:G1MaxNewSizePercent=40 -XX:G1HeapRegionSize=8M -XX:G1ReservePercent=20 -XX:G1HeapWastePercent=5 " +
@@ -983,16 +949,14 @@ namespace SurvieGifi
             "-XX:SurvivorRatio=32 -XX:+PerfDisableSharedMem -XX:MaxTenuringThreshold=1 -XX:+UseCompactObjectHeaders " +
             "-XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30 -XX:G1PeriodicGCInterval=30000";
 
-        // Distance de simulation (créatures, fermes, redstone) ; la distance de vue reste au choix
-        // de l'admin. Défaut d'un nouveau serveur, et plafond donné une fois aux serveurs d'avant.
+        // Distance de simulation d'un nouveau serveur, et plafond donné une fois aux serveurs d'avant.
         public const int Simulation = 8;
 
         // Dans le dossier du serveur (il voyage avec le monde) : la distance de simulation a déjà
         // été choisie à la création ou ramenée à Simulation ; l'appli n'y touche plus.
         public const string Marque = "cloudex-simulation.txt";
 
-        // Projectiles et orbes d'expérience gardés au plus par tronçon à la sauvegarde (valeurs
-        // de la doc de Paper) : un tas oublié ne ralentit plus le chargement. Pas les perles de
+        // Projectiles et orbes gardés au plus par tronçon (valeurs de la doc de Paper). Pas les perles de
         // l'Ender : une chambre de stase en garde beaucoup au même endroit.
         static readonly string[][] LimitesEntites =
         {
@@ -1000,21 +964,17 @@ namespace SurvieGifi
             new[] { "fireball", "8" }, new[] { "small_fireball", "8" }
         };
 
-        // Objets au sol (stuff lâché à la mort surtout) : 25 min avant de disparaître au lieu de 5.
-        // Le compteur ne tourne que tant qu'un joueur est assez près pour que le tronçon soit
-        // simulé. Pas plus de 32767 : l'âge d'un objet s'enregistre sur 16 bits, et au-delà il
-        // repartirait en négatif à la sauvegarde (-32768 = objet éternel). Une valeur plus grande
-        // déjà mise à la main dans spigot.yml (jusqu'à 32767) est gardée.
+        // Objets au sol : 25 min avant de disparaître au lieu de 5. Jamais plus de 32767 : l'âge s'enregistre
+        // sur 16 bits et repartirait en négatif (-32768 = objet éternel). Une valeur plus grande mise à la
+        // main est gardée.
         public const int DisparitionObjets = 30000;
 
         // Écriture automatique du monde par Paper, en ticks (2 min ; 5 min par défaut).
         public const int EcritureMonde = 2400;
 
-        // Tronçons par seconde que Paper charge et envoie à chaque joueur. Ses défauts (100 et 75) sont
-        // prudents : en arrivant, on attendait 7,6 s pour voir tout le monde à 10 tronçons de vue, alors
-        // que le serveur a tout prêt. Avec 400 et 300 : 2,6 s, puis 1,9 s aux arrivées suivantes (banc du
-        // 22/12/2026). Pas « sans limite » (1,7 s) : la connexion d'un hôte en ADSL ou en 4G sature.
-        // Des valeurs mises à la main sont gardées.
+        // Tronçons par seconde envoyés à chaque joueur : avec les défauts de Paper (100 et 75), on attend
+        // 7,6 s en arrivant, contre 2,6 s ici. Pas « sans limite » : la connexion d'un hôte en ADSL ou en 4G
+        // sature. Des valeurs mises à la main sont gardées.
         static readonly string[][] DebitTroncons =
         {
             new[] { "chunk-loading-basic/player-max-chunk-send-rate", "75", "300" },
@@ -1066,11 +1026,8 @@ namespace SurvieGifi
                 faits.Add("objets au sol gardés " + (DisparitionObjets / 1200) + " min au lieu de " +
                     (int.TryParse(v, out actuel) && actuel > 0 ? Math.Round(actuel / 1200.0, 1) + " min" : v));
             }
-            // Villageois et animaux actifs dans tout ce que le serveur simule, pas seulement à 32 blocs
-            // d'un joueur (défaut de Paper) : au-delà, ils ne bougeaient presque plus, et les fermes
-            // (carottes, golems, vaches) s'arrêtaient dès qu'on s'éloignait (19/12/2026). 0 = toujours
-            // actifs (doc de Paper). Les fermes notées en repère restent en plus chargées par le plugin
-            // Cloudex tant qu'un joueur est connecté.
+            // 0 = toujours actifs : au-delà de 32 blocs d'un joueur (défaut de Paper), les fermes
+            // s'arrêtaient. Celles notées en repère restent en plus chargées par le plugin Cloudex.
             foreach (var type in new[] { "villagers", "animals" })
             {
                 string a = y.Valeur(activation + type);
@@ -1117,10 +1074,9 @@ namespace SurvieGifi
                 // Pas plus vite que le chargement des tronçons, en élytre surtout.
                 y.Regler("chunks/prevent-moving-into-unloaded-chunks", "true");
                 y.Regler("environment/optimize-explosions", "true");
-                // Entonnoirs : Paper ne prévient plus les plugins de chaque objet déplacé (gros gain avec
-                // beaucoup d'entonnoirs). Seuls les plugins de protection ou de registre (WorldGuard,
-                // CoreProtect…) en ont besoin : coupé tant que le serveur n'a que les plugins de Cloudex,
-                // remis dès qu'un autre arrive.
+                // Entonnoirs : Paper ne prévient plus les plugins de chaque objet déplacé (gros gain). Seuls
+                // ceux de protection ou de registre en ont besoin : remis dès qu'un plugin qui n'est pas de
+                // Cloudex arrive.
                 y.Regler("hopper/disable-move-event", SeulementNosPlugins(dossier) ? "true" : "false");
                 ReglerEntites(y, "entities/spawning/item-despawn-rate", "entities/activation-range/", faits);
                 string apres = y.Texte();
@@ -1152,11 +1108,8 @@ namespace SurvieGifi
                 if (ReglerEntites(y, "world-settings/default/item-despawn-rate", "world-settings/default/entity-activation-range/", faits))
                     File.WriteAllText(spigot, y.Texte(), new UTF8Encoding(false));
             }
-            // Écriture automatique du monde toutes les 2 min au lieu de 5 (bukkit.yml, en ticks ; les
-            // mondes de Paper suivent cette valeur tant que leur auto-save-interval reste « default »).
-            // Une coupure de courant chez l'hôte ne perd plus que les 2 dernières minutes : à la relance,
-            // l'appli envoie ce qui est sur le disque. Paper écrit par petits morceaux, sans à-coup ni
-            // message dans le chat. Une valeur plus courte déjà mise à la main est gardée.
+            // Écriture du monde toutes les 2 min au lieu de 5 (bukkit.yml, en ticks) : une coupure de courant
+            // ne perd que ça. Une valeur plus courte mise à la main est gardée.
             string bukkit = Path.Combine(dossier, "bukkit.yml");
             if (File.Exists(bukkit))
             {
@@ -1177,23 +1130,21 @@ namespace SurvieGifi
         }
     }
 
-    // Pré-génération du monde Minecraft (lot 2 de l'optimisation, 14/12/2026) : Chunky génère d'avance
-    // le terrain d'un carré autour de 0, 0, seulement quand personne n'est connecté
-    // (SuivrePreGeneration dans Cloudex.cs) : explorer ne fait plus générer de chunks pendant le jeu.
-    // Chunky garde sa tâche dans plugins\Chunky\tasks, qui voyage avec le monde : un autre PC la
-    // reprend où elle en était. La carte du site ne montre pas ces chunks tant que personne n'y est
-    // allé : Marque garde la liste des chunks qui existaient avant (Photographier).
-    // En deux temps depuis le 23/12/2026 : un monde neuf prenait 1,3 Go sur les 10 gratuits de
-    // Cloudflare avant que quiconque y joue. Petit carré d'abord ; le grand seulement quand un joueur
-    // est arrivé à son bord (AuBord). Un monde commencé avant garde le grand, noté dans sa marque.
+    // Chunky génère d'avance un carré autour de 0, 0, seulement quand personne n'est connecté
+    // (SuivrePreGeneration). Sa tâche (plugins\Chunky\tasks) voyage avec le monde : un autre PC la reprend.
+    // Marque garde la liste des chunks qui existaient avant, pour que la carte du site ne montre pas les
+    // autres.
+    // En deux temps, car un monde neuf prenait 1,3 Go sur les 10 gratuits de Cloudflare : petit carré, puis
+    // le grand quand un joueur arrive à son bord (AuBord). Un monde commencé avant garde le grand, noté dans
+    // sa marque.
     static class PreGeneration
     {
         public const string Projet = "Chunky";
         public const string Plugin = @"plugins\Chunky.jar";
         public const int Rayon = 3000;       // carré de 6 000 blocs de côté
         public const int RayonNeuf = 1500;   // quatre fois moins de terrain
-        // Au bord du carré : Chunky laisse des chunks à moitié faits jusqu'à une dizaine de chunks
-        // dehors. Au-delà, et par dizaines, c'est un joueur qui les a fait générer.
+        // Chunky laisse des chunks à moitié faits jusqu'à une dizaine de chunks dehors : au-delà, et par
+        // dizaines, c'est un joueur.
         const int Marge = 256, ChunksAuBord = 64;
         public const string Marque = "cloudex-pregeneration.json";
         const string Tache = @"plugins\Chunky\tasks\minecraft\overworld.properties";
@@ -1350,10 +1301,9 @@ namespace SurvieGifi
             return n >= ChunksAuBord;
         }
 
-        // Juste avant une tâche : la liste des chunks qui existent déjà, pour que la carte du site les
-        // montre comme avant. Jamais refaite ensuite : un agrandissement n'y ajoute que ce qui est
-        // hors du premier carré et de sa marge, le reste a pu n'être vu de personne.
-        // Un monde déjà exploré au-delà du petit carré (importé, ou d'avant Chunky) a le grand tout de suite.
+        // La liste des chunks qui existent déjà, prise juste avant une tâche. Un agrandissement n'y ajoute
+        // que ce qui est hors du premier carré et de sa marge. Un monde déjà exploré au-delà du petit carré a
+        // le grand tout de suite.
         public static void Photographier(string dossier)
         {
             var m = LireMarque(dossier);
@@ -1396,9 +1346,8 @@ namespace SurvieGifi
             Json.Ecrire(Path.Combine(dossier, Marque), m);
         }
 
-        // Motif « region » : une région (.mca) finie avant la suivante, en partant du centre. À chaque
-        // arrêt, une seule région est à moitié faite : les autres ne repartent pas au cloud ni dans les
-        // sauvegardes à chaque étape, comme avec l'anneau par défaut de Chunky (des dizaines à la fois).
+        // Motif « region » : une région finie avant la suivante. Avec l'anneau par défaut, chaque arrêt en
+        // laissait des dizaines à moitié faites, renvoyées au cloud à chaque étape.
         public static string[] Commandes(string etat, int rayon)
         {
             return etat == "en-pause" ? new[] { "chunky continue" }
@@ -1406,22 +1355,14 @@ namespace SurvieGifi
         }
     }
 
-    // Démarrage plus rapide de Paper (cache AOT de Java 25, projet Leyden) : Java garde dans un
-    // fichier les classes de Paper déjà chargées et liées, et le profil de ses méthodes. Mesuré le
-    // 22/12/2026 sur une copie de Petit Bois (Geyser, Via, SkinsRestorer) : 11,1 s → 6,0 s
-    // jusqu'au « Done ». Jusque-là, l'enregistrement se faisait pendant un vrai hébergement : il
-    // triplait la durée de ce lancement-là, et Java 25 ne savait pas en faire un cache dès que la partie
-    // durait (une table de types dépasse les 256 Ko qu'il sait ranger) : Survie Lagon et Petit Bois
-    // n'en ont jamais eu. Il se fait maintenant à part (Entrainer), serveur arrêté : un serveur jetable
-    // avec les mêmes jars, un petit monde plat, sur 127.0.0.1 seulement, lancé une fois pour créer ses
-    // fichiers puis une fois pour l'enregistrement, et le cache en est tiré (Fabriquer). Environ une
-    // minute en priorité basse, une fois par version de Paper ; interrompu (on héberge, on ferme
-    // l'appli), il reprend à l'étape où il en était. Le cache n'existe que sur ce PC
-    // (app\serveurs\<id>\aot, 270 Mo que Windows garde en une cinquantaine), jamais dans le cloud ; un cache qui ne colle plus est
-    // ignoré par Java, le serveur démarre alors comme avant. Paper est lancé sans paperclip (-cp et sa
-    // classe principale, sinon le gain tombe de moitié), seulement quand paperclip a déjà extrait sa
-    // version et ses bibliothèques (versions\ et libraries\, pas synchronisés) : la première fois
-    // sur un PC, et après une nouvelle version de Paper, le lancement reste « -jar server.jar ».
+    // Démarrage plus rapide de Paper (cache AOT de Java 25) : 11,1 s → 6,0 s jusqu'au « Done ». Fabriqué à
+    // part, serveur arrêté, avec un serveur jetable sur 127.0.0.1 (Entrainer, puis Fabriquer) : pendant un
+    // vrai hébergement, l'enregistrement triplait le lancement et échouait dès que la partie durait. Une
+    // minute environ, une fois par version de Paper ; interrompu, il reprend à l'étape où il en était.
+    // Il reste sur ce PC (app\serveurs\<id>\aot), jamais dans le cloud. Un cache qui ne colle plus est ignoré
+    // par Java. Paper est lancé sans paperclip, sinon le gain tombe de moitié, et seulement une fois sa
+    // version extraite par paperclip (versions\ et libraries\) : le premier lancement d'une version reste
+    // « -jar server.jar ».
     static class DemarrageRapide
     {
         public class Lancement
@@ -1434,8 +1375,8 @@ namespace SurvieGifi
             public string Cle, DossierAot;
         }
 
-        // Journal de Java sur le cache coupé : un enregistrement écrit des centaines d'avertissements
-        // (classes de plugins non retenues) qui noieraient la console.
+        // Un enregistrement écrit des centaines d'avertissements (classes non retenues) qui noieraient la
+        // console.
         const string Silence = "-Xlog:aot*=off -Xlog:cds*=off ";
         // À la fabrication : seulement les erreurs (sur la sortie standard), pour dire au journal ce qui a raté.
         const string ErreursSeules = "-Xlog:aot*=error -Xlog:cds*=error ";
@@ -1455,9 +1396,8 @@ namespace SurvieGifi
             using (var sha = SHA256.Create()) return Nuage.Hex(sha.ComputeHash(Encoding.UTF8.GetBytes(texte)));
         }
 
-        // Le jar de la version de Paper extrait par paperclip est-il celui de ce server.jar ? Même nom
-        // d'une version de Paper à l'autre : son sha256 est noté à côté du cache (taille et date)
-        // pour ne pas relire 50 Mo à chaque lancement.
+        // Le jar extrait par paperclip est-il celui de ce server.jar ? Même nom d'une version de Paper à
+        // l'autre : son sha256 est noté à côté du cache, pour ne pas relire 50 Mo à chaque lancement.
         static bool JarAJour(string chemin, string attendu, string dossierAot)
         {
             var info = new FileInfo(chemin);
@@ -1475,10 +1415,9 @@ namespace SurvieGifi
             return true;
         }
 
-        // Comment lancer Paper : null pour le lancement habituel (« -jar server.jar »). « jvm » : les
-        // réglages de mémoire et de G1 du lancement, qui doivent être les mêmes à l'enregistrement,
-        // à la fabrication du cache et à son usage. Configuration et Cache : à fabriquer (Entrainer, puis
-        // Fabriquer) quand le serveur ne tournera pas.
+        // Comment lancer Paper : null pour « -jar server.jar ». « jvm » : réglages qui doivent être les mêmes
+        // à l'enregistrement, à la fabrication du cache et à son usage. Configuration et Cache : à fabriquer
+        // plus tard.
         public static Lancement Preparer(string dossier, string dossierAot, string java, string jvm)
         {
             string jar = Path.Combine(dossier, "server.jar");
@@ -1631,10 +1570,9 @@ namespace SurvieGifi
             foreach (var d in Directory.GetDirectories(de)) Lier(d, Path.Combine(vers, Path.GetFileName(d)));
         }
 
-        // Le serveur jetable : les jars du vrai (Paper et plugins), leurs réglages par défaut. Du vrai
-        // serveur, seule la configuration de Geyser est reprise, sans rien qui l'identifie : ni sa clé
-        // Floodgate, ni son inscription chez Warden (signalisation « builtin » : il ne s'inscrit nulle
-        // part), ni les extensions (comptes des consoles). bStats coupé : ce n'est pas un vrai serveur.
+        // Le serveur jetable : les jars du vrai, réglages par défaut. Seule la configuration de Geyser est
+        // reprise, sans rien qui l'identifie : ni clé Floodgate, ni inscription chez Warden, ni extensions.
+        // bStats coupé.
         public static void MonterEssai(string dossier, string essai)
         {
             if (Directory.Exists(essai)) Directory.Delete(essai, true);
@@ -1778,8 +1716,8 @@ namespace SurvieGifi
             if (conf.Length < (1 << 20)) detail = "enregistrement incomplet";
             else
             {
-                // Si la table de types déborde quand même (voir en haut), sans la liaison d'avance des
-                // classes elle n'y va pas : 7,9 s au lieu de 6,0.
+                // Si la table de types déborde quand même, sans la liaison d'avance des classes elle n'y va
+                // pas, mais c'est plus lent.
                 reussi = Creer(dossier, java, jvm, l, partiel, "", annul, out detail)
                     || Creer(dossier, java, jvm, l, partiel, "-XX:-AOTClassLinking ", annul, out detail);
             }
@@ -1804,9 +1742,8 @@ namespace SurvieGifi
         }
     }
 
-    // Les plugins de tous les serveurs, dans leur dernière version, avec l'empreinte donnée
-    // par leur site : Bedrock (Geyser + Floodgate) et les autres versions de Java (ViaVersion et
-    // ViaBackwards : Geyser en a besoin quand il vise une version de Java plus récente que Paper).
+    // Les plugins de tous les serveurs, avec l'empreinte donnée par leur site. ViaBackwards : Geyser en a
+    // besoin quand il vise une version de Java plus récente que Paper.
     static class Plugins
     {
         public class AFaire
@@ -1834,9 +1771,8 @@ namespace SurvieGifi
         // Dans le dossier plugins d'un serveur : l'appli n'y met plus à jour aucun plugin.
         public const string Garder = "NE-PAS-METTRE-A-JOUR.txt";
 
-        // Dernières versions gardées 50 min : l'appli les compare au monde à chaque nouvelle
-        // génération (VerifierPlugins) et avant chaque hébergement sans réinterroger GeyserMC et
-        // Hangar à chaque fois. Moins que l'heure entre deux vérifications, que chacune relise.
+        // Gardées 50 min, pour ne pas réinterroger GeyserMC et Hangar à chaque fois : moins que l'heure entre
+        // deux vérifications, que chacune relise.
         static List<AFaire> enCache;
         static DateTime cacheDu;
         static readonly object verrouCache = new object();
@@ -1848,9 +1784,8 @@ namespace SurvieGifi
             return Derniers();
         }
 
-        // Plugins installés qui ne sont pas à leur dernière version. « empreinte » donne le sha256
-        // d'un fichier du serveur (chemin en « plugins\x.jar »), ou null s'il n'y est pas. Rien
-        // quand le serveur garde ses versions (Garder).
+        // Plugins installés en retard. « empreinte » donne le sha256 d'un fichier du serveur, ou null s'il
+        // n'y est pas. Rien quand le serveur garde ses versions (Garder).
         public static List<AFaire> EnRetard(Func<string, string> empreinte, List<AFaire> derniers)
         {
             var liste = new List<AFaire>();
@@ -1924,10 +1859,8 @@ namespace SurvieGifi
             return connus.Any(n => File.Exists(Path.Combine(plugins, n)));
         }
 
-        // Nouvelles versions téléchargées d'avance, en arrière-plan, dans app\cache\plugins (une par
-        // empreinte) : la vérification de l'heure (VerifierPlugins) les y met dès qu'elles sortent,
-        // et le démarrage n'a plus qu'à les copier. GeyserMC et Hangar sont parfois très lents chez
-        // un pote (Geyser à 67 % au bout de plusieurs minutes, 20/12) : le démarrage ne les attend plus.
+        // Nouvelles versions téléchargées d'avance dans app\cache\plugins (une par empreinte), dès qu'elles
+        // sortent : GeyserMC et Hangar sont parfois très lents, et le démarrage ne les attend plus.
         static readonly object verrouPrecharge = new object();
 
         static string EnReserve(AFaire p)
@@ -1957,9 +1890,8 @@ namespace SurvieGifi
             }
         }
 
-        // Dans la réserve ? Alors copié dans le serveur (une fraction de seconde). Sinon false.
-        // Sans le verrou du préchargement, qui peut être en plein téléchargement : un fichier effacé
-        // entre-temps ou une copie ratée laisse ce plugin pour plus tard, sans .tmp dans le monde.
+        // Copie depuis la réserve, sinon false. Sans le verrou du préchargement, qui peut être en plein
+        // téléchargement : une copie ratée laisse ce plugin pour plus tard, sans .tmp dans le monde.
         static bool DepuisReserve(AFaire p, string chemin)
         {
             if (string.IsNullOrEmpty(p.Sha256)) return false;
@@ -2020,19 +1952,15 @@ namespace SurvieGifi
             return faits;
         }
 
-        // Remet à leur dernière version les plugins déjà installés d'un serveur, avant de le
-        // lancer : Geyser doit suivre chaque version de Bedrock (26.60 le 27/10/2026 ; NetherNet
-        // par Warden demande aussi un Geyser récent), et ViaVersion la version de Java que vise
-        // Geyser. Les nouveaux fichiers partent au cloud avec le monde. Seules les versions déjà
-        // dans la réserve sont mises : les autres sont téléchargées pendant que le serveur tourne
-        // (« plusTard ») et mises au démarrage suivant. Renvoie les plugins remplacés.
+        // Remet les plugins à leur dernière version avant de lancer : Geyser doit suivre chaque version de
+        // Bedrock, et ViaVersion la version de Java que vise Geyser. Seulement ce qui est déjà dans la
+        // réserve ; le reste (« plusTard ») est téléchargé pendant la partie. Renvoie les plugins remplacés.
         public static List<string> MettreAJour(string dossier, List<AFaire> plusTard)
         {
             var faits = new List<string>();
             if (!AMettreAJour(dossier)) return faits;
-            // Les versions vues à la dernière vérification, même vieilles de plus de 50 min : ce sont
-            // celles de la réserve, et le démarrage n'attend pas GeyserMC ni Hangar. Le réseau
-            // seulement si l'appli n'a encore rien vérifié.
+            // Même vieilles de plus de 50 min : ce sont celles de la réserve. Le réseau seulement si l'appli
+            // n'a encore rien vérifié.
             List<AFaire> derniers;
             lock (verrouCache) derniers = enCache;
             if (derniers == null) derniers = DerniersEnCache();
@@ -2068,11 +1996,9 @@ namespace SurvieGifi
         }
     }
 
-    // Plugin Paper maison (app/src/plugin, compilé par son construire.sh) : les repères du serveur
-    // dans le jeu (/reperes, /repere ajouter). Il voyage dans l'exe (ressource « Cloudex.jar ») et
-    // part dans plugins\ avant chaque lancement, là où l'appli met à jour les autres plugins. Il
-    // parle au Worker avec le code du serveur, que l'appli lui passe au lancement (Variables) :
-    // jamais écrit dans le monde, qui voyage chez chacun.
+    // Plugin Paper maison (app/src/plugin). Il voyage dans l'exe et part dans plugins\ avant chaque
+    // lancement. Le code du serveur lui arrive par Variables, jamais écrit dans le monde, qui voyage chez
+    // chacun.
     static class PluginCloudex
     {
         public const string Fichier = @"plugins\Cloudex.jar";
@@ -2108,10 +2034,9 @@ namespace SurvieGifi
         }
     }
 
-    // Quelques clés du config.yml de Geyser, sans bibliothèque YAML : des « clé: valeur »
-    // imbriquées par l'indentation (2 espaces depuis la config v10, 4 avant), des listes en
-    // « - x » ou « [x, y] », des commentaires « # ». Geyser réécrit le fichier à sa façon au
-    // démarrage : seules les valeurs comptent. Chemins de clés en « a/b/c ».
+    // Quelques clés du config.yml de Geyser, sans bibliothèque YAML : clés imbriquées par l'indentation (2
+    // espaces depuis la config v10, 4 avant), listes en « - x » ou « [x, y] ». Geyser réécrit le fichier à sa
+    // façon : seules les valeurs comptent. Chemins de clés en « a/b/c ».
     class ConfigYaml
     {
         readonly List<string> lignes;

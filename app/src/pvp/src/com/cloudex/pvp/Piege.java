@@ -12,9 +12,9 @@ import org.bukkit.World;
 import org.bukkit.entity.Arrow;
 import org.bukkit.util.Vector;
 
-// Un piège du Deathrun : une boucle qui ne dépend que du temps de la course, la même pour tous. C'est ce qui
-// permet de juger un joueur sur ce que son écran lui montrait (Deathrun.tic) et de chercher hors du jeu si le
-// parcours se finit. Positions dans un repère de Bati : h = 0 est le sol, on marche à h = 1, v va vers l'avant.
+// Un piège du Deathrun : une boucle qui ne dépend que du temps de la course. On peut ainsi juger un joueur
+// sur ce que son écran lui montrait (Deathrun.tic) et vérifier hors du jeu que le parcours se finit. Repère
+// de Bati : h = 0 est le sol, on marche à h = 1, v va vers l'avant.
 final class Piege {
     interface Peintre { void en(Image i, int t); }
 

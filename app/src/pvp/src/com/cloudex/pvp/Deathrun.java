@@ -16,9 +16,8 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Vector;
 
-// Deathrun, d'après celui de The Hive (étapes en portails, plume pour bondir), mais sans personne pour déclencher les
-// pièges : ils partent tout seuls, au même moment pour tous. Tout le monde court ; un mort repart de sa dernière étape.
-// Qui arrive vole en fantôme jusqu'à ce que tous soient arrivés ou partis, puis vient le podium.
+// Deathrun d'après celui de The Hive, mais sans personne pour déclencher les pièges : ils partent tout seuls,
+// au même moment pour tous. Un mort repart de sa dernière étape ; qui arrive vole en fantôme jusqu'au podium.
 final class Deathrun extends Jeu {
     static final int REPOS = 40;                    // tics entre la dernière arrivée et le podium
     static final int CEDE = 9, REVIENT = 70;        // tics : une dalle tient sous les pas, puis manque

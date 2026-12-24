@@ -1,10 +1,7 @@
 // Plusieurs serveurs dans la même appli :
-// - InfosServeur / MesServeurs : les serveurs que ce PC connaît, un par code d'accès entré
-//   (app\serveurs.json), avec leur nom et leurs adresses ;
-// - ServeurLocal : où vivent sur ce PC les fichiers d'un serveur (dossier Paper, index,
-//   manifeste, sauvegardes, ports) ;
-// - Migration : passage d'une installation d'avant les codes d'accès (un seul serveur
-//   dans « serveur », clé partagée dans app\connexion.txt) au rangement par serveur.
+// - InfosServeur / MesServeurs : ceux que ce PC connaît, un par code entré (app\serveurs.json) ;
+// - ServeurLocal : où vivent leurs fichiers sur ce PC ;
+// - Migration : passage de l'ancien rangement (un seul serveur, clé partagée) à celui-ci.
 
 using System;
 using System.Collections.Generic;
@@ -21,8 +18,8 @@ namespace SurvieGifi
         // joignable que depuis le PC qui héberge. Clé « relais » de serveurs.json, son nom d'origine.
         public bool Joignable;
         public string Jeu;    // « palworld » (Palworld.cs) ; sinon Minecraft
-        // Palworld : identifiant du monde (nom de son dossier pour le serveur dédié, le même sur tous
-        // les PC) et mot de passe du jeu, que les joueurs tapent en entrant.
+        // Palworld : identifiant du monde (le même sur tous les PC) et mot de passe que les joueurs tapent en
+        // entrant.
         public string Monde, MotDePasse;
         // Joueurs Bedrock, choisi sur le site : faux retire Geyser et Floodgate au démarrage, vrai les met, null laisse comme c'est.
         public bool? Bedrock;
@@ -202,9 +199,8 @@ namespace SurvieGifi
             return id == Connexion.Salon && Directory.Exists(AncienServeur) && !Directory.Exists(Path.Combine(Chemins.Serveurs, id));
         }
 
-        // Range l'ancien serveur à sa nouvelle place. Le dossier est seulement renommé (même
-        // disque) : instantané, rien n'est recopié. Si Windows refuse (fichier ouvert), on
-        // garde l'ancien rangement et on réessaie au prochain lancement.
+        // Le dossier est seulement renommé, rien n'est recopié. Si Windows refuse (fichier ouvert), on
+        // réessaie au prochain lancement.
         public static void Locale(Action<string> journal)
         {
             string id = Connexion.Salon;

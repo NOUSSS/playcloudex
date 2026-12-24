@@ -326,7 +326,8 @@
     ["Joueurs en ligne", [combien("ServerPlayerMaxNum", "Joueurs maximum", objetPal("Chair01_Stone"), [4, 8, 16, 32])],
       [["bEnableFastTravel", "Voyage rapide", repere("FTtower")], ["bEnableFastTravelOnlyBaseCamp", "Seulement entre bases", objetPal("EagleStatueReplica")], ["bIsStartLocationSelectByMap", "Départ au choix", objet("Consume_TreasureMap01")],
         ["bExistPlayerAfterLogout", "Rester là en partant", objetPal("PlayerBed_02")], ["bShowPlayerList", "Liste des joueurs", objetPal("Signboard")], ["bEnableVoiceChat", "Chat vocal", objet("Essential_WhaleWhistle")]]]];
-  // Difficultés du jeu : DT_OptionWorldPresetTable, dans les fichiers du serveur (1.1, lue le 23/12/2026). Le reste n'y change pas.
+  // Difficultés du jeu : DT_OptionWorldPresetTable, dans les fichiers du serveur (1.1). Le reste n'y change
+  // pas.
   const TOUCHES = ["ExpRate", "PalCaptureRate", "PlayerDamageRateAttack", "PlayerDamageRateDefense", "CollectionDropRate", "EnemyDropItemRate", "FishingDifficultyRate", "PalEggDefaultHatchingTime", "DeathPenalty"];
   const DIFFICULTES = [["facile", "Facile", [1.3, 2, 1.5, 0.7, 2, 2, 0.8, 0.5, "None"]], ["normale", "Normale", [1, 1, 1, 1, 1, 1, 1, 1, "Item"]], ["difficile", "Difficile", [0.8, 0.8, 0.5, 1.5, 0.5, 0.5, 1, 2, "All"]]];
   const DIFFICULTE = "/api/ui-palworld?sorte=ennemi&n=strong", difficulteDe = (lire) => (DIFFICULTES.find((d) => TOUCHES.every((k, i) => lire(k) === d[2][i])) || ["", "Personnalisée"]);
@@ -468,7 +469,7 @@
       const oui = voulus.verifComptes;
       fenetre({ titre: oui ? "Vérifier les comptes ?" : "Ne plus vérifier les comptes ?",
         texte: (oui ? "Seuls les comptes Minecraft achetés pourront entrer. " : "N’importe qui connaissant l’adresse pourra entrer sous le pseudo de son choix, le tien compris. ")
-          + "Rien n’est effacé. Chaque joueur retrouve l’inventaire et la position qu’il avait la dernière fois que ce réglage était le même, ou repart de zéro.",
+          + "Rien n’est effacé. Chaque joueur retrouve l’inventaire et la position de la dernière fois avec ce réglage, ou repart de zéro.",
         boutons: [{ texte: "Annuler" }, { texte: "Enregistrer", style: oui ? "principal" : "danger", action: () => { enregistrer(); } }] });
     }
     async function enregistrer() {
@@ -594,7 +595,7 @@
     // Le monde recule pour tout le monde : on tape le nom du serveur (un retour fait sans que les autres le sachent, 14/12/2026).
     // Chez l'hôte, serveur allumé : il redémarre sur la sauvegarde, sans rien arrêter soi-même (nouss, 24/12/2026).
     const confirmer = (s) => { const allume = moment(c).mode === "moi"; confirmerNom({ titre: allume ? "Redémarrer sur cette sauvegarde\u00a0?" : "Revenir à cette sauvegarde ?", nom: nomDe(c), bouton: allume ? "Redémarrer" : "Revenir à cette sauvegarde",
-      texte: nomJour(s.date) + " à " + heure(s.date) + " : " + (allume ? "le serveur redémarre et " : "") + "le monde revient à ce moment-là pour tout le monde, ce qui a été fait depuis disparaît. Le monde actuel reste dans la liste.", action: async () => {
+      texte: nomJour(s.date) + " à " + heure(s.date) + " : " + (allume ? "le serveur redémarre et " : "") + "le monde recule pour tout le monde. Celui d’aujourd’hui reste dans la liste.", action: async () => {
         retour = s.id; montrer();
         try { await c.ordre("sauvegardeRevenir", { sauvegarde: s.id }, allume ? 600000 : 300000); dire(allume ? "Monde revenu à la sauvegarde, le serveur redémarre." : "Monde revenu à la sauvegarde pour tout le monde."); }
         catch (e) { fenetre({ titre: "Le monde n’a pas changé", texte: e.message, boutons: [{ texte: "Fermer" }] }); }
@@ -672,9 +673,9 @@
   const PALWORLD = "data:image/webp;base64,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";
   const logoJeu = (jeu) => (jeu === "palworld" ? PALWORLD : "/api/icone?nom=Grass_Block");
   const TYPES = [["normal", "Normal"], ["flat", "Plat"], ["amplified", "Amplifié"], ["large_biomes", "Grands biomes"]];
-  // Modes fun d'un monde neuf : des plugins et datapacks de Modrinth, à la version exacte essayée sur un vrai Paper avec deux joueurs.
-  // Jamais « la dernière » : un datapack qui se dit bon pour une version peut empêcher le serveur de démarrer. Une version de
-  // Minecraft de plus se remplit après un essai. « lancer » : ce que l'admin tape en jeu ; sans lui, le mode marche tout seul.
+  // Modes fun : plugins et datapacks de Modrinth, à la version exacte essayée sur un vrai Paper avec deux
+  // joueurs. Jamais « la dernière » : un datapack qui se dit bon pour une version peut empêcher le serveur de
+  // démarrer. « lancer » : ce que l'admin tape en jeu ; sans lui, le mode marche tout seul.
   const MODES_FUN = [
     { cle: "blocs", nom: "Blocs au hasard", texte: "Casser un bloc donne n’importe quoi", image: "Dropper", versions: { "26.3": [["sw0jkdJc", "H0Q4Jb2x"]] } },
     { cle: "chance", nom: "Lucky Block", texte: "Des blocs à trouver, trésor ou piège", image: "Hay_Bale", versions: { "26.3": [["eYz1XI70", "zbmz8DKR"], ["ATMwZJNF", "lE6uvSE6"]] } },

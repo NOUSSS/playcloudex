@@ -1,44 +1,23 @@
-﻿// Appli « Cloudex » (« Serveur Minecraft » jusqu'à la version 16, « Serveurs de jeu » jusqu'à
-// la 29) : Survie Lagon et les autres serveurs du groupe, Minecraft ou Palworld.
-// Chaque serveur est partagé : chacun peut l'héberger sur son PC, un seul à la fois. On y
-// accède avec son code d'accès ; l'appli garde la liste des serveurs dont on a le code
-// (voir Serveurs.cs). Le Worker « survie-gifi » (Cloudflare) sait qui héberge ; le monde
-// voyage par R2 (voir Nuage.cs).
-// L'appli lance le serveur Paper du dossier « serveurs\<id> », dirige l'adresse du serveur vers la
-// box de celui qui héberge (même adresse quel que soit le PC, voir Direct.cs), envoie le monde au cloud
-// toutes les 2 min et à l'arrêt, et permet de passer la main à quelqu'un d'autre sans éteindre le serveur trop longtemps.
-// L'interface est une page web (app\ui\index.html) affichée par WebView2.
+﻿// Appli « Cloudex » : les serveurs de jeu du groupe, hébergés à tour de rôle, un seul PC à la fois. Le Worker
+// « survie-gifi » sait qui héberge, le monde voyage par R2 (Nuage.cs), l'adresse vise la box de l'hôte
+// (Direct.cs).
 //
-// Compilation : app\src\compiler.ps1 (csc de .NET Framework 4.8, déjà présent sur Windows).
-// Options : --apercu (interface remplie d'exemples, sans rien lancer ; --apercu-sans-adresse : le
-//               serveur Test, sans adresse, avec « Lui donner une adresse » pour l'admin ;
-//               --serveur=creatif : Créatif arrêté)
-//           --publier-appli (envoie cette version de l'appli dans le cloud : mise à jour pour tous)
-//               (refusé si un fichier indispensable manque ou s'il y a nettement moins de fichiers
-//               qu'en ligne ; --moins-de-fichiers avec lui : accepte la baisse, quand elle est voulue)
-//           --serveur=<id> (serveur affiché au lancement, au lieu du dernier ; avec --auto,
-//               --synchro-seule ou --maj-plugins, rien n'est fait si ce serveur n'est pas celui
-//               affiché : inconnu de ce PC, l'appli le dit dans son journal et, avec
-//               --fermer-apres, se ferme)
-//           cloudex://serveur/<id>[@<installation>][?code=<code>] (lien du bouton « Héberger » de la page d'un serveur
-//               sur le site : comme --serveur=<id>, et le code s'ajoute si ce PC ne connaît pas
-//               encore ce serveur ; appli déjà ouverte : le lien lui est passé, voir LienCloudex)
-//           --ajouter-code=<code> (comme si le joueur tapait ce code d'accès : test)
-//           --creer=<id>:<version>[:adresse][:cle=valeur…] (crée le serveur « Essai <id> » comme le
-//               dialogue de l'admin, réglages compris, ex. :mode=creative:operateurs=Kenzo92 : test)
-//           --donner-adresse (« Lui donner une adresse » de l'admin, pour le serveur affiché : test)
-//           --synchro-seule (réserve le serveur, met ce PC et le cloud d'accord sur le monde, rend la place, ferme)
-//           --maj-plugins (avec --serveur=<id>, seul serveur visé ; comme « Mettre à jour les plugins » :
-//               réserve le serveur, remplace ses plugins en retard dans le monde du cloud, rend la
-//               place ; avec --fermer-apres, ferme ensuite, réussite ou non)
-//           --sans-adresse (injoignable d'Internet), --auto, --auto-arret=N, --auto-passer=N, --auto-relais, --fermer-apres,
-//           --test-perte=N (rend le verrou en douce N s après la mise en ligne, pour tester la reprise),
-//           --test-envoi=N (envoi périodique toutes les N s au lieu de 2 min) : tests
-//           --interface=locale (jamais le site dans la fenêtre) ou --interface=site (le site même avec les
-//               options de test, qui affichent sinon l'interface locale) ; --site-essai=<port> : le site
-//               servi par ce PC à la place du vrai (test)
-//           --port-vue=<port> : la fenêtre se laisse piloter par ce port de ce PC (essai-windows.mjs)
-//           --test-auto (= --sans-adresse --auto --auto-arret=8 --fermer-apres)
+// Compilation : app\src\compiler.ps1. Options (toutes pour l'admin ou les essais) :
+// --serveur=<id> : serveur affiché au lancement. S'il est inconnu de ce PC, --auto, --synchro-seule et
+//     --maj-plugins ne font rien.
+// cloudex://serveur/<id>[@<installation>][?code=<code>] : lien du site (voir LienCloudex)
+// --ajouter-code=<code> : comme si le joueur le tapait
+// --creer=<id>:<version>[:adresse][:cle=valeur…] : crée « Essai <id> », ex. :mode=creative:operateurs=Kenzo92
+// --donner-adresse : « Lui donner une adresse », pour le serveur affiché
+// --synchro-seule : met ce PC et le cloud d'accord sur le monde, puis ferme
+// --maj-plugins : met à jour les plugins du serveur nommé par --serveur, dans le monde du cloud
+// --publier-appli : envoie cette version à tous ; --moins-de-fichiers : accepte qu'elle en ait nettement moins
+// --sans-adresse (injoignable d'Internet), --auto, --auto-arret=N, --auto-passer=N, --auto-relais, --fermer-apres
+// --test-auto : --sans-adresse --auto --auto-arret=8 --fermer-apres
+// --test-perte=N : rend le verrou en douce N s après la mise en ligne ; --test-envoi=N : envoi toutes les N s
+// --apercu : interface remplie d'exemples, sans rien lancer (--apercu-sans-adresse, ou --serveur=creatif)
+// --interface=locale ou =site : force l'une ou l'autre (les options de test montrent sinon la locale)
+// --site-essai=<port> : le site servi par ce PC ; --port-vue=<port> : fenêtre pilotable (essai-windows.mjs)
 
 using System;
 using System.Collections;
@@ -86,34 +65,31 @@ namespace SurvieGifi
             }
             var options = new Options(args);
 
-            // Les DLL WebView2 sont rangées dans app\bin, pas à côté de l'exe.
-            // UnsafeLoadFrom : extraites d'un zip téléchargé, elles portent la
-            // marque « venu d'Internet » (Zone.Identifier) et LoadFrom les refuse.
+            // Les DLL WebView2 sont dans app\bin. UnsafeLoadFrom : LoadFrom refuse un fichier marqué « venu
+            // d'Internet ».
             AppDomain.CurrentDomain.AssemblyResolve += (s, a) =>
             {
                 string chemin = Path.Combine(Chemins.Bin, new AssemblyName(a.Name).Name + ".dll");
                 return File.Exists(chemin) ? Assembly.UnsafeLoadFrom(chemin) : null;
             };
-            // Une erreur que rien n'attrape ne doit ni fermer l'appli en silence ni couper le serveur :
-            // sa trace complète va dans journal-appli.txt. Sur le fil de l'interface, l'appli continue
-            // (comme « Continuer » de la fenêtre d'erreur de Windows Forms) ; sur un autre fil, .NET
-            // ferme l'appli : le serveur de jeu est d'abord arrêté proprement (ArretUrgence).
+            // Une erreur que rien n'attrape va dans journal-appli.txt. Sur le fil de l'interface, l'appli
+            // continue ; sur un autre, .NET la ferme : le serveur de jeu est d'abord arrêté proprement
+            // (ArretUrgence).
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
             Application.ThreadException += (s, e) => Incident(e.Exception, "interface", false);
             AppDomain.CurrentDomain.UnhandledException += (s, e) => Incident(e.ExceptionObject, "autre fil", e.IsTerminating);
             TaskScheduler.UnobservedTaskException += (s, e) => { e.SetObserved(); Incident(e.Exception, "tâche", false); };
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-            // Les transferts du monde (Nuage.Transferts à la fois) ne doivent pas faire attendre les
-            // appels courts qui passent en même temps (signal du verrou, sondages) : ni pour une
-            // connexion, ni pour un fil d'exécution (le .NET n'en ajoute qu'un ou deux par seconde
-            // au-delà du minimum, qui vaut le nombre de cœurs).
+            // Les transferts du monde ne doivent pas faire attendre les appels courts (signal du verrou,
+            // sondages), ni pour une connexion ni pour un fil : .NET n'en ajoute qu'un ou deux par seconde
+            // au-delà du minimum.
             ServicePointManager.DefaultConnectionLimit = Nuage.Transferts * 2;
             int fils, filsEs;
             ThreadPool.GetMinThreads(out fils, out filsEs);
             ThreadPool.SetMinThreads(Math.Max(fils, Nuage.Transferts * 3), filsEs);
             ServicePointManager.Expect100Continue = false;
-            // Sans l'algorithme de Nagle : l'en-tête et le corps d'un POST partent en deux fois, et
-            // le second attendait l'accusé de réception du premier (≈ 50 ms de plus par appel, mesuré).
+            // Sans l'algorithme de Nagle : le corps d'un POST attendrait l'accusé de réception de l'en-tête
+            // (≈ 50 ms par appel).
             ServicePointManager.UseNagleAlgorithm = false;
             Connexion.Charger();
             Instance.Charger();
@@ -165,8 +141,8 @@ namespace SurvieGifi
                     try { cree = mutex.WaitOne(20000); }
                     catch (AbandonedMutexException) { cree = true; }
                 }
-                // Appli déjà ouverte, peut-être rangée près de l'horloge : elle revient devant, et ouvre le
-                // lien du site (cloudex://…) s'il y en a un.
+                // Appli déjà ouverte : elle revient devant, et ouvre le lien du site (cloudex://…) s'il y en
+                // a un.
                 if (!cree && !options.Apercu && !options.Test && LienCloudex.Transmettre(nomMutex, options.Lien ?? LienCloudex.Devant)) return;
                 if (!cree)
                 {
@@ -298,10 +274,9 @@ namespace SurvieGifi
             return a != null && int.TryParse(a.Substring(prefixe.Length), out n) ? n : 0;
         }
 
-        // Une action lancée toute seule (--auto, --synchro-seule, --maj-plugins) avec --serveur=<id>
-        // ne vise que ce serveur : jamais celui que l'appli affiche à sa place quand ce PC ne le
-        // connaît pas (le dernier vu, peut-être un vrai monde). Sans --serveur, --auto et
-        // --synchro-seule visent le serveur affiché, comme avant ; --maj-plugins exige --serveur.
+        // Une action lancée toute seule avec --serveur=<id> ne vise que ce serveur, jamais celui affiché à sa
+        // place quand ce PC ne le connaît pas : ce serait peut-être un vrai monde. --maj-plugins exige
+        // --serveur.
         public static bool ActionPermise(string demande, string affiche, bool majPlugins)
         {
             if (demande == null) return !majPlugins;
@@ -309,13 +284,10 @@ namespace SurvieGifi
         }
     }
 
-    // Liens cloudex://serveur/<id>[@<installation>][?code=<code>] : le bouton « Héberger » de la page
-    // d'un serveur sur le site (site/serveur.html) ; cloudex://relier/… et fond/… : voir Relie et SansFenetre. <installation> : celle d'une installation guidée
-    // (Connexion.Installation), car deux groupes peuvent avoir un serveur du même nom. Le protocole est enregistré à chaque lancement
-    // pour l'utilisateur (HKCU, sans droits d'admin), vers l'exe de ce dossier : le dernier Cloudex
-    // lancé reçoit les liens. Appli déjà ouverte : la copie lancée par le lien écrit le lien dans
-    // app\lien-a-ouvrir.txt, réveille l'appli ouverte (événement nommé d'après le mutex du dossier)
-    // et s'en va.
+    // Liens cloudex:// du site : serveur/<id>[@<installation>][?code=<code>], relier/… et fond/… (Relie,
+    // SansFenetre). <installation> : deux groupes peuvent avoir un serveur du même nom. Le protocole est
+    // réenregistré à chaque lancement, sans droits d'admin : le dernier Cloudex lancé reçoit les liens. Appli
+    // déjà ouverte : le lien lui passe par app\lien-a-ouvrir.txt.
     static class LienCloudex
     {
         const string Schema = "cloudex";
@@ -344,14 +316,13 @@ namespace SurvieGifi
         // cloudex://relier/… : comme serveur/…, et le navigateur se rouvre sur la page du serveur, connecté.
         public static bool Relie(string lien) { var m = Forme.Match((lien ?? "").Trim()); return m.Success && m.Groups[1].Success; }
 
-        // cloudex://fond/… et relier/… : tout se suit dans l'onglet d'où vient le lien. Cloudex travaille près de l'horloge,
-        // sans fenêtre : jamais deux endroits où cliquer.
+        // cloudex://fond/… et relier/… : tout se suit dans l'onglet d'où vient le lien, Cloudex reste sans
+        // fenêtre.
         public static bool SansFenetre(string lien) { return Relie(lien) || (Forme.IsMatch((lien ?? "").Trim()) && Regex.IsMatch(lien.Trim(), "^cloudex:/*fond/", RegexOptions.IgnoreCase)); }
 
-        // La ligne de commande quand un de ses arguments est un lien cloudex:// : l'exe, ce lien, et
-        // « --redemarrage » (que l'appli ajoute elle-même après une mise à jour). Sinon, inchangée.
-        // Windows met le lien tel quel à la place de « %1 » : un guillemet dans le lien pouvait ajouter
-        // des options à la ligne de commande (--publier-appli, --creer=…) sur le PC de qui clique.
+        // Si un argument est un lien cloudex://, rien d'autre n'est lu, sauf « --redemarrage ». Windows met
+        // le lien tel quel à la place de « %1 » : un guillemet dedans pouvait ajouter des options
+        // (--publier-appli…) chez qui clique.
         public static string[] SeulLeLien(string[] args)
         {
             string lien = args.Skip(1).FirstOrDefault(a => a.StartsWith(Schema + ":", StringComparison.OrdinalIgnoreCase));
@@ -448,9 +419,8 @@ namespace SurvieGifi
         public static readonly string Cache = Path.Combine(App, "cache");   // réglages lus dans le cloud, téléchargements
     }
 
-    // Les dossiers du monde d'un serveur Minecraft, dans le dossier du serveur. Avant Minecraft 26.1,
-    // Paper range le Nether et l'End à côté de « world » (world_nether, world_the_end) ; depuis, ils
-    // sont dans world/dimensions/. Les sauvegardes de ce PC et le retour à une sauvegarde prennent les trois.
+    // Les dossiers du monde, avant Minecraft 26.1 (world_nether et world_the_end à côté de world) et depuis
+    // (world/dimensions/).
     static class MondeMinecraft
     {
         public static readonly string[] Dossiers = { "world/", "world_nether/", "world_the_end/" };
@@ -461,9 +431,8 @@ namespace SurvieGifi
             return Dossiers.FirstOrDefault(d => relatif.StartsWith(d, StringComparison.OrdinalIgnoreCase));
         }
 
-        // Ce fichier est-il remplacé par un retour à cette sauvegarde ? Oui s'il est dans un dossier du
-        // monde que la sauvegarde contient. Un dossier qu'elle n'a pas (Nether et End d'un serveur d'avant
-        // la 26.1, que les sauvegardes de ce PC ne gardaient pas encore) reste celui du monde actuel.
+        // Ce fichier est-il remplacé par un retour à cette sauvegarde ? Un dossier du monde qu'elle n'a pas
+        // (Nether et End des vieilles sauvegardes) reste celui du monde actuel.
         public static bool Remis(string relatif, IEnumerable<string> sauvegarde)
         {
             string dossier = Dossier(relatif);
@@ -582,9 +551,8 @@ namespace SurvieGifi
         [DllImport("kernel32.dll")]
         static extern bool SetProcessInformation(IntPtr processus, int classe, ref EtatEconomie info, uint taille);
 
-        // Le serveur passe devant les programmes ordinaires du PC (priorité « Supérieure à la
-        // normale ») : l'hôte joue souvent sur le même PC, et son jeu ne doit pas faire attendre les
-        // autres joueurs. Pas « Haute » : elle passerait aussi devant Windows.
+        // L'hôte joue souvent sur le même PC : son jeu ne doit pas faire attendre les autres joueurs. Pas
+        // « Haute », qui passerait aussi devant Windows.
         public static void Prioriser(Process p)
         {
             try { p.PriorityClass = ProcessPriorityClass.AboveNormal; }
@@ -592,10 +560,8 @@ namespace SurvieGifi
             SansEconomie(p);
         }
 
-        // Windows 11 ralentit d'office un programme qu'on ne voit ni n'entend, comme le serveur lancé
-        // sans fenêtre : il ignore sa demande d'horloge fine et peut le passer en économie (EcoQoS).
-        // Essai du 15/12/2026 sur un vrai serveur Palworld : horloge fine ignorée, 32 images/s (une
-        // image tous les deux tops de 15,6 ms) ; exempté, 60. Le serveur en est exempté, Minecraft aussi.
+        // Windows 11 ralentit d'office un programme sans fenêtre ni son (EcoQoS, horloge fine ignorée) : un
+        // serveur Palworld restait à 32 images/s au lieu de 60. Les serveurs en sont exemptés.
         static void SansEconomie(Process p)
         {
             try
@@ -650,9 +616,8 @@ namespace SurvieGifi
         }
     }
 
-    // Exception de Microsoft Defender pour le dossier de Cloudex (Cloudex.exe, Java, les mondes), posée avec
-    // l'accord de Windows du premier « Héberger » (OuvrirParefeu) : un seul « Oui ». Une fois faite ou
-    // refusée par Windows, plus redemandée (fichier Fait).
+    // Exception de Microsoft Defender pour le dossier de Cloudex, posée avec l'accord de Windows du premier
+    // « Héberger ». Faite ou refusée, elle n'est plus redemandée.
     static class Corrections
     {
         public static readonly string Fait = Path.Combine(Chemins.App, "antivirus-corrige.txt");
@@ -691,15 +656,13 @@ namespace SurvieGifi
 
     }
 
-    // Connexion directe : les joueurs arrivent sur ce PC, il n'y a rien entre eux et l'hôte. L'appli ouvre
-    // les ports du serveur sur la box, et le Worker y dirige l'adresse (route /direct, voir Direct.cs).
-    // Il faut que Windows laisse entrer Java (règle du pare-feu, faite une fois avec l'accord de Windows) :
-    // sans elle, Paper reste sur 127.0.0.1, sinon Windows ouvrirait sa fenêtre à chaque lancement.
+    // Connexion directe : l'appli ouvre les ports sur la box, le Worker y dirige l'adresse (Direct.cs). Sans
+    // règle du pare-feu pour Java, Paper reste sur 127.0.0.1 : Windows ouvrirait sinon sa fenêtre à chaque
+    // lancement.
     static class ConnexionDirecte
     {
-        // Règles entrantes posées en une seule fois (un seul accord de Windows pour tous les jeux) :
-        // Java (Minecraft, Geyser), le serveur dédié Palworld (UDP) et Cloudex lui-même (il essaie la
-        // box avant de lancer, voir EssaiBox).
+        // Règles entrantes posées en un seul accord de Windows : Java, le serveur Palworld (UDP) et Cloudex,
+        // qui essaie la box avant de lancer (EssaiBox).
         static string[][] Regles()
         {
             return new[] {
@@ -773,10 +736,9 @@ namespace SurvieGifi
         public static string OuvrirParefeu()
         {
             var script = new StringBuilder("$ErrorActionPreference='Stop'\n" + Corrections.Script() + "try {");
-            // Les règles « Bloquer » que Windows pose quand on ferme sa propre fenêtre d'accès sans
-            // autoriser l'emportent sur toute règle « Autoriser » : on les retire pour ces programmes-là.
-            // Même nom de règle pour toutes les copies de Cloudex : on ne remplace que celle de cette copie (et
-            // celles d'une copie qui n'existe plus), sinon une deuxième copie fermait la porte de la première.
+            // Les règles « Bloquer », posées par Windows quand on ferme sa fenêtre d'accès, l'emportent sur
+            // « Autoriser » : on les retire pour ces programmes. Le nom de règle est commun à toutes les
+            // copies de Cloudex : ne remplacer que celle de cette copie, ou d'une copie disparue.
             foreach (var r in Regles())
                 script.Append(" Get-NetFirewallApplicationFilter -Program " + Corrections.Guillemets(r[1]) + " -ErrorAction SilentlyContinue | Get-NetFirewallRule |" +
                               " Where-Object { $_.Direction -eq 'Inbound' -and $_.Action -eq 'Block' } | Remove-NetFirewallRule;")
@@ -843,9 +805,8 @@ namespace SurvieGifi
             catch { return null; }   // absente
         }
 
-        // Ouvre proto externe → ce PC:interne. Cloudex parle d'abord lui-même à la box (Box : UPnP, PCP,
-        // NAT-PMP), puis essaie l'objet UPnP de Windows. Une exception dit pourquoi non (son message est
-        // la raison montrée à l'hôte).
+        // Ouvre proto externe → ce PC:interne, par Box puis par l'objet UPnP de Windows. Le message de
+        // l'exception est la raison montrée à l'hôte.
         public static Box.Ouverture Ouvrir(string proto, int externe, int interne, string ipLocale, Action<string> journal)
         {
             try { return Box.Ouvrir(proto, externe, interne, ipLocale, null, journal); }
@@ -882,9 +843,8 @@ namespace SurvieGifi
             return null;
         }
 
-        // Port Bedrock de l'emplacement sur la box vers Geyser (même port), en TCP (signalisation) et en
-        // UDP (jeu). Null si la box refuse l'un des deux ou donne une autre IP : les joueurs Bedrock
-        // n'entrent alors pas. [0] : TCP, [1] : UDP.
+        // Port Bedrock sur la box vers Geyser : [0] en TCP (signalisation), [1] en UDP (jeu). Null si la box
+        // en refuse un ou donne une autre IP : les joueurs Bedrock n'entrent alors pas.
         public static Box.Ouverture[] OuvrirBedrock(int port, Box.Ouverture principale, string ipLocale, Action<string> journal)
         {
             var faites = new List<Box.Ouverture>();
@@ -984,30 +944,25 @@ namespace SurvieGifi
         static readonly string[] NomsEtats = { "arrete", "synchro", "demarrage", "enligne", "arret", "envoi" };
         static readonly Color Fond = Color.FromArgb(14, 15, 17);
         static readonly Regex Ansi = new Regex(@"\x1B\[[0-9;?]*[A-Za-z]");
-        // En-tête d'une ligne du journal du serveur (« [12:00:00 INFO]: », « [12:00:00] [Server thread/INFO]: », ou
-        // « [12:00:00] [Server thread/INFO] [minecraft/MinecraftServer]: » chez NeoForge),
-        // puis trois étiquettes de plugin au plus, d'un ou deux mots (« [Geyser-Spigot] [mcxboxbroadcast]
-        // [Primary Session] », relevé le 13/12/2026). Ce qui suit est ce que le serveur a écrit : les
-        // détections ne cherchent que là, et depuis le début. Une ligne que les joueurs font écrire
-        // (« <Bob> … », « [Not Secure] <Bob> … », « * Bob … », « Bob issued server command: … ») garde
-        // son début et n'est donc jamais prise pour une ligne du serveur, quoi qu'elle contienne :
-        // « [Not Secure] », que Paper met devant le chat, n'est jamais comptée comme une étiquette.
+        // En-tête d'une ligne du journal (Paper, « [Server thread/INFO] », NeoForge), puis trois étiquettes
+        // de plugin au plus. Les détections ne lisent que ce qui suit, depuis le début : une ligne que les
+        // joueurs font écrire (« <Bob> … », « * Bob … ») n'est donc jamais prise pour une ligne du serveur.
+        // « [Not Secure] », devant le chat, n'est jamais comptée comme une étiquette.
         static readonly Regex EnTete = new Regex(@"^.*?(?:INFO|WARN|ERROR)\](?: \[[A-Za-z0-9_.$/-]{1,80}\])?: (?:\[(?!Not Secure\])[A-Za-z0-9_.-]{1,32}(?: [A-Za-z0-9_.-]{1,32})?\] ){0,3}");
         // Depuis Paper 26.3, ces messages passent par « System chat: » dans la console.
         static readonly Regex Rejoint = new Regex(@"^(?:System chat: )?([A-Za-z0-9_.]{1,16}) joined the game$");
         static readonly Regex Quitte = new Regex(@"^(?:System chat: )?([A-Za-z0-9_.]{1,16}) left the game$");
         static readonly Regex Pret = new Regex(@"^Done \(");
         static readonly Regex Sauvegardee = new Regex(@"^(?:System chat: )?Saved the game$");
-        // Geyser inscrit chez Warden (NetherNet) : l'adresse que tapent les joueurs Bedrock. Geyser 2.12.1
-        // écrit « Registered with the external signaling service. Players can join at https://… (instance …). ».
+        // Geyser inscrit chez Warden (NetherNet) : « Registered with the external signaling service. Players
+        // can join at https://… (instance …). ».
         static readonly Regex AdresseWarden = new Regex(@"^(?:Registered with the external signaling service\. )?Players can join at (?:https://)?([A-Za-z0-9.-]+)(?::(\d+))?/? \(instance");
         static readonly Regex LienWarden = new Regex(@"https://panel\.warden\.cloud/claim/\S+");
         const int MaxHistorique = 800;
         const int MinutesEntreEnvois = 2;     // monde envoyé au cloud toutes les… (par différence : quelques Ko)
         const int MinutesPourReprendre = 3;
-        // Serveur vide (Minecraft ou Palworld qui tourne ici) : arrêt tout seul, monde enregistré et
-        // envoyé au cloud, place rendue. L'appli prévient pendant les dernières secondes (« Laisser
-        // tourner » relance le délai) : un hôte parti ne garde plus le serveur pour rien.
+        // Serveur vide : arrêt tout seul, monde envoyé, place rendue. L'appli prévient pendant les dernières
+        // secondes.
         const int MinutesServeurVide = 10;
         const int MinutesAvantHoteParti = 3;   // hôte déconnecté depuis ce temps : l'appli revient devant
         int departsHote;   // chaque départ de l'hôte annule la question du départ précédent
@@ -1040,9 +995,9 @@ namespace SurvieGifi
         Etat etat = Etat.Arrete;
         string detail = "Clique sur « Héberger chez moi » pour lancer le serveur sur ce PC.";
         string bedrockHote, bedrockPort;
-        string annonceBedrock;   // « ip:port » de la box où les joueurs Bedrock jouent en UDP, à donner à Geyser une fois lancé
-        // Port Bedrock du serveur, en TCP et en UDP : même adresse que Java. 0 : serveur sans adresse
-        // (port de Java, Warden). bedrockReseau : Geyser écoute aussi le réseau de la box.
+        string annonceBedrock;   // « ip:port » de la box pour Geyser, une fois lancé
+        // Port Bedrock du serveur, en TCP et en UDP ; 0 : serveur sans adresse. bedrockReseau : Geyser écoute
+        // aussi le réseau.
         int portBedrock;
         bool bedrockReseau;
         int lancement;           // numéro du lancement du serveur : les minuteurs d'un lancement passé ne font rien
@@ -1062,8 +1017,7 @@ namespace SurvieGifi
         Process serveur;
         DiagnosticAdresse.Resultat souciAdresse;   // tes potes ne peuvent pas entrer : ce qui cloche chez l'hôte
         Action diagnostiquerAdresse;               // refait l'essai du lancement en cours (« Revérifier »)
-        // Connexion directe (voir ConnexionDirecte) : Paper écoute sur toutes les adresses (directPrevu),
-        // état pour l'hôte (« essai », « actif », « bloque », « parefeu ») et sa raison, port ouvert sur la box.
+        // État montré à l'hôte (« essai », « actif », « bloque », « parefeu ») et sa raison.
         bool directPrevu, reglageDirectEnCours, gardeDirect;
         string directEtat = "", directRaison;
         // Étape montrée dans la fenêtre d'étapes (windows, demarrage, port, verif, fini), seulement quand
@@ -1094,8 +1048,7 @@ namespace SurvieGifi
         bool accesEnCours;                                              // l'appli se signale au cloud (qui peut entrer)
         readonly HashSet<string> demandesVues = new HashSet<string>();  // demandes d'entrée déjà signalées
         readonly Dictionary<string, object> etatsAutres = new Dictionary<string, object>();   // id → résumé (liste des serveurs)
-        // id → dernier /etat lu et son heure : un serveur qu'on vient de quitter garde son résumé dans la
-        // liste, et celui qu'on rouvre s'affiche tout de suite (le sondage le remet à jour juste après).
+        // id → dernier /etat lu et son heure : montré tout de suite quand on revient sur un serveur.
         readonly Dictionary<string, Tuple<DateTime, Dictionary<string, object>>> derniersEtats = new Dictionary<string, Tuple<DateTime, Dictionary<string, object>>>();
         bool suppressionEnCours;                // l'admin supprime le serveur affiché
 
@@ -1131,10 +1084,8 @@ namespace SurvieGifi
         long pretAnnonce = -1;                  // dernière génération dont on a dit à l'hébergeur qu'on l'avait
         bool envoiRate;                         // l'envoi final du monde a échoué : on réessaie
         bool passerApresEnvoi;                  // … et la place revient au repreneur une fois envoyé
-        // « Héberger chez moi » cliqué, serveur pas encore lancé (réservation, récupération du monde,
-        // plugins) : le bouton devient « Annuler » (AnnulerDemarrage).
-        // « Annuler » n'est proposé qu'au bout de 2 s : un double clic sur « Héberger chez moi »
-        // ne doit pas annuler aussitôt le démarrage qu'il vient de lancer.
+        // « Héberger chez moi » devient « Annuler » tant que le serveur n'est pas lancé, au bout de 2 s : un
+        // double clic annulerait aussitôt.
         bool demarrageEnCours, demarrageAnnule;
         DateTime debutDemarrage, finAnnulation;
         CancellationTokenSource annulDemarrage;   // coupe la récupération du monde en cours   // finAnnulation : un double clic sur « Annuler » ne relance pas
@@ -1142,9 +1093,8 @@ namespace SurvieGifi
         bool majEnCours, rattrapageFait, premierSondage = true, autoEnAttente;
         DateTime prochainRattrapage;            // rattrapage raté : pas de nouvel essai avant cette heure
         int essaisRattrapage;
-        // Hébergeur coupé sans avoir envoyé son monde (le Worker le retient : « coupure ») :
-        // héberger quand même a été confirmé ; la partie de ce PC a été mise de côté (cloud plus récent) ;
-        // l'hébergeur coupé, revenu pendant qu'un autre héberge, a été prévenu.
+        // Hébergeur coupé sans avoir envoyé son monde (« coupure ») : héberger quand même a été confirmé ; la
+        // partie de ce PC a été mise de côté ; l'hébergeur revenu a été prévenu.
         bool malgreCoupure, partieMiseDeCote, repriseDite;   // malgreCoupure : lu (et remis à faux) au début de Demarrer
         const int SecondesHoteMuet = 60;        // sans signal de l'hébergeur depuis 1 min (toutes les 20 s) : « ne répond plus »
         string alerte;                          // message important affiché en bandeau
@@ -1315,12 +1265,10 @@ namespace SurvieGifi
             }
         }
 
-        // Cache des pages borné et composants d'Edge pas téléchargés (dictionnaires, listes de filtrage…) :
-        // le dossier de la vue pesait 124 Mo. Juste après une mise à jour, l'ancienne appli finit de fermer
-        // la sienne, qui a d'autres options : WebView2 refuse d'ici là, on réessaie quelques secondes, puis
-        // sans options pour s'ouvrir quand même à côté d'elle.
-        // Le port de pilotage passe par ici : une appli lancée en administrateur ne le reçoit ni des variables
-        // d'environnement de WebView2, ni de ses règles dans le registre.
+        // Cache borné et composants d'Edge pas téléchargés : le dossier de la vue pesait 124 Mo. Juste après
+        // une mise à jour, WebView2 refuse tant que l'ancienne appli n'a pas fermé la sienne, qui a d'autres
+        // options : on réessaie quelques secondes, puis sans options. Le port de pilotage passe par ici :
+        // lancée en administrateur, l'appli ne le reçoit pas autrement.
         string OptionsVue
         {
             get { return "--disk-cache-size=20971520 --disable-component-update" + (options.PortVue > 0 ? " --remote-debugging-port=" + options.PortVue : ""); }
@@ -1354,9 +1302,8 @@ namespace SurvieGifi
             }
         }
 
-        // Un processus de WebView2 a lâché (mémoire du PC pleine, pilote graphique…). L'interface
-        // n'est qu'une vue : le serveur, les envois et le verrou continuent dans le C#. Page plantée :
-        // on la recharge ; navigateur arrêté : un nouveau contrôle, au plus une fois par minute.
+        // Un processus de WebView2 a lâché : le serveur, les envois et le verrou continuent dans le C#. Page
+        // plantée : on la recharge ; navigateur arrêté : un nouveau contrôle, au plus une fois par minute.
         DateTime derniereRelanceVue = DateTime.MinValue;
         int relancesVue;
         void VueEnPanne(object sender, CoreWebView2ProcessFailedEventArgs a)
@@ -2130,10 +2077,8 @@ namespace SurvieGifi
             EnvoyerEtat();
         }
 
-        // duLien : le code vient d'un lien cloudex://, que n'importe quelle page peut fabriquer ; le
-        // serveur ne s'ajoute alors qu'après un oui du joueur (message « lienServeur »), et jamais sur un
-        // Cloudex tout neuf : le lien choisirait son cloud.
-        // Le même champ prend la phrase de compte : elle ramène tous les serveurs du compte.
+        // duLien : le code vient d'un lien cloudex://, que n'importe quelle page peut fabriquer. Il faut
+        // alors un oui du joueur, et jamais sur un Cloudex tout neuf, dont le lien choisirait le cloud.
         async void AjouterCode(string texte, bool duLien = false) { await EntrerCode(texte, duLien); }
 
         async Task EntrerCode(string texte, bool duLien)
@@ -2326,9 +2271,7 @@ namespace SurvieGifi
 
         bool CompteEnCours { get { return compteTache != null && !compteTache.IsCompleted; } }
 
-        // Création (première ouverture) ou synchro du compte avec les serveurs de cette appli ; celle
-        // déjà en cours s'il y en a une. La réponse du Worker : phrase, adresse du MCP, serveurs,
-        // agents, ou erreur.
+        // Création ou synchro du compte ; celle déjà en cours s'il y en a une. Rend la réponse du Worker.
         Task<ReponseNuage> RangerCompte()
         {
             if (!CompteEnCours) compteTache = RangerCompte(moi.Phrase);
@@ -2782,8 +2725,8 @@ namespace SurvieGifi
             PosterCreation(new Dictionary<string, object>
             {
                 { "fini", true }, { "code", Connexion.Complet(c.Code) }, { "nom", c.Nom }, { "adresse", c.Joignable ? c.Adresse : null },
-                // Page du serveur : toujours sur le site (choix de nouss, 16/12/2026) ; <id>.<domaine> est
-                // l'adresse de jeu, qui vise la box de l'hôte.
+                // Page du serveur : toujours sur le site ; <id>.<domaine> est l'adresse de jeu, qui vise la
+                // box de l'hôte.
                 { "site", Instance.PageSite(c.Id) },
                 { "remarques", c.Remarques.ToArray() }
             });
@@ -2794,8 +2737,7 @@ namespace SurvieGifi
             if (c.Joignable && !string.IsNullOrEmpty(Json.Texte(d, "relais"))) s.Joignable = true;
             MesServeurs.Ajouter(s);
             if (MesServeurs.Liste.Count == 1) siteDansSecondes = 60;   // le temps de lire la fin de la création
-            // Premier hébergement tout de suite : le monde part dans le cloud (les potes en ont
-            // besoin pour héberger à leur tour), et l'adresse se crée.
+            // Premier hébergement tout de suite : le monde part dans le cloud et l'adresse se crée.
             if (PeutChanger())
             {
                 ChoisirServeur(s);
@@ -3006,9 +2948,8 @@ namespace SurvieGifi
             }
         }
 
-        // Serveur supprimé par l'admin (son code répond « supprime ») : il sort de la liste de ce PC.
-        // Ses fichiers restent (dossier, sauvegardes). Celui qui est affiché
-        // seulement quand on peut en changer (sinon au prochain contact avec le cloud). Vrai si retiré.
+        // Serveur supprimé par l'admin : il sort de la liste, ses fichiers restent. Celui qui est affiché
+        // seulement quand on peut en changer. Vrai si retiré.
         bool ServeurSupprime(InfosServeur s, string nom)
         {
             if (MesServeurs.Trouver(s.Id) == null) return false;
@@ -3045,10 +2986,8 @@ namespace SurvieGifi
             return true;
         }
 
-        // L'admin supprime le serveur affiché pour tout le monde (Worker /admin/supprimer) : son code
-        // ne marche plus, et l'appli de chacun le retire de sa liste à son prochain contact avec le
-        // cloud. Rien n'est effacé (mondes gardés dans le cloud, serveurs.ps1 -Restaurer le remet).
-        // Personne ne doit l'héberger (le Worker le vérifie aussi).
+        // Supprime le serveur affiché pour tout le monde. Rien n'est effacé (serveurs.ps1 -Restaurer le
+        // remet). Personne ne doit l'héberger : le Worker le vérifie aussi.
         async void SupprimerServeur()
         {
             var s = actuel;
@@ -3185,9 +3124,8 @@ namespace SurvieGifi
             catch (Exception ex) { Journal("[Appli] Choix non envoyé : " + ex.Message); }
         }
 
-        // Toutes les 5 minutes, l'appli se signale pour chaque serveur de la liste :
-        // un pseudo qui se connecte depuis la même connexion internet entre toujours, et le site
-        // la reconnaît (repères sans code, menu « Mes serveurs »).
+        // L'appli se signale pour chaque serveur de la liste : un pseudo entre toujours depuis la même
+        // connexion internet, et le site la reconnaît.
         async void SignalerConnexion()
         {
             if (accesEnCours || apercu) return;
@@ -3210,9 +3148,8 @@ namespace SurvieGifi
             finally { accesEnCours = false; }
         }
 
-        // Un joueur Bedrock (Floodgate : pseudo précédé d'un point) ne passe pas par la garde du plugin, ni un
-        // joueur Java d'un serveur sans adresse : l'appli qui héberge le compare à la liste. Absent, il y est
-        // noté tout seul (plus de demande à accepter depuis le 21/12/2026) ; refusé ou banni, il est expulsé.
+        // Bedrock et serveurs sans adresse ne passent pas par la garde du plugin : l'appli qui héberge les
+        // compare à la liste. Absent : noté tout seul ; refusé ou banni : expulsé.
         async void VerifierEntree(string nom)
         {
             var s = actuel;
@@ -3405,8 +3342,7 @@ namespace SurvieGifi
             catch { }
         }
 
-        // Lien du site reçu alors que l'appli était déjà ouverte : elle passe devant et montre ce
-        // serveur, si ce PC n'est pas occupé avec un autre (sinon il le dit dans le journal).
+        // Lien du site reçu appli ouverte : elle montre ce serveur, sauf si ce PC est occupé avec un autre.
         // dansLaFenetre : cliqué sur le site qu'elle montre, déjà à la bonne page.
         void LienDuSite(string lien, bool dansLaFenetre = false)
         {
@@ -3642,9 +3578,7 @@ namespace SurvieGifi
                     var h = Hebergeur();
                     Journal(h == null ? "[Appli] Personne n'héberge " + s.Nom + " en ce moment."
                         : "[Appli] " + s.Nom + " est hébergé par " + Json.Texte(h, "pseudo") + ".");
-                    // Une action lancée toute seule (--auto, --synchro-seule, --maj-plugins) héberge ou
-                    // réécrit le monde : seulement sur le serveur nommé par --serveur, jamais sur celui
-                    // affiché à sa place (inconnu de ce PC, ou pas encore ajouté). Voir Options.ActionPermise.
+                    // Seulement sur le serveur nommé par --serveur (voir Options.ActionPermise).
                     bool actionDemandee = options.Auto || options.SynchroSeule || options.MajPlugins;
                     if (!autoLance && actionDemandee && !Options.ActionPermise(options.Serveur, s.Id, options.MajPlugins))
                     {
@@ -3674,9 +3608,8 @@ namespace SurvieGifi
             finally { sondageEnCours = false; }
         }
 
-        // Palworld : dans la liste des joueurs, l'avatar de chacun est son meilleur pal, comme sur la page du
-        // serveur (pas de skin dans ce jeu). Lu dans la vue publique du Worker (/public/joueurs, nom du
-        // joueur et espèce de son premier pal), une fois par génération du monde.
+        // Palworld : l'avatar d'un joueur est son meilleur pal, lu dans /public/joueurs une fois par
+        // génération du monde.
         string palsLus;   // « <serveur>/<génération> » déjà lus
         async void ChargerPalsJoueurs()
         {
@@ -3846,8 +3779,8 @@ namespace SurvieGifi
             if (j == null) return;
             var corps = new Dictionary<string, object> { { "jeton", j }, { "passer", passer }, { "ajour", ajour } };
             if (raisonArret != null) corps["raison"] = raisonArret;
-            // Trois essais : sans cet appel, le cloud ne libère qu'au bout de 3 min et, dans un passage
-            // de main, sans rien réserver au repreneur (il verrait « annulé », serveur éteint).
+            // Trois essais : sans cet appel, le cloud ne libère qu'au bout de 3 min, et sans rien réserver au
+            // repreneur.
             for (int essai = 1; ; essai++)
             {
                 string erreur;
@@ -3986,9 +3919,8 @@ namespace SurvieGifi
             dureesLancement.Clear();
         }
 
-        // Personne n'héberge et le monde a avancé chez un autre : ce PC, s'il l'a déjà hébergé, reçoit
-        // d'avance ce qui lui manque (des centaines de Mo après une soirée) et le met en place : le
-        // prochain « Héberger » n'a plus rien à attendre.
+        // Personne n'héberge et le monde a avancé ailleurs : ce PC, s'il l'a déjà hébergé, reçoit d'avance ce
+        // qui lui manque.
         void RecevoirDAvance(DateTime t)
         {
             if (etat != Etat.Arrete || jeton != null || relais || majEnCours || creationEnCours || envoiRate
@@ -4029,10 +3961,8 @@ namespace SurvieGifi
             if (avance != null) await avance;
         }
 
-        // « Annuler » pendant la préparation d'un démarrage (clic par erreur sur « Héberger chez
-        // moi ») : l'étape en cours finit (une récupération du monde coupée au milieu laisserait un
-        // monde à moitié à jour), puis la place est rendue. Le serveur n'a pas tourné : rien n'est
-        // envoyé au cloud, aucune génération n'est publiée, le monde de ce PC est celui du cloud.
+        // « Annuler » pendant la préparation : l'étape en cours finit (coupée, elle laisserait un monde à
+        // moitié à jour), puis la place est rendue sans rien envoyer au cloud.
         void AnnulerDemarrage()
         {
             if (!Annulable()) return;
@@ -4059,9 +3989,7 @@ namespace SurvieGifi
             return true;
         }
 
-        // Réserve le serveur pour ce PC, adresses relues avant (l'admin a pu les
-        // changer). Renvoie la génération du monde dans le cloud, ou -1.
-        // « heberger » : réservation pour héberger (pas les plugins, réglages ou retour à une sauvegarde) :
+        // Réserve le serveur pour ce PC. Renvoie la génération du monde dans le cloud, ou -1. « heberger » :
         // si l'hébergeur d'avant a été coupé, la page fait confirmer ; « malgre » : c'est confirmé.
         async Task<long> Reserver(bool heberger = false, bool malgre = false)
         {
@@ -4103,10 +4031,8 @@ namespace SurvieGifi
             return !await DemarrageAbandonne();
         }
 
-        // Plugins du serveur remis à leur dernière version avant de le lancer (voir
-        // Plugins.MettreAJour) : seulement celles déjà téléchargées d'avance. Les autres le sont
-        // pendant la partie et mises au prochain démarrage. Sans réponse de GeyserMC ou de Hangar,
-        // le serveur se lance avec les plugins qu'il a.
+        // Seulement les plugins déjà téléchargés d'avance ; les autres le sont pendant la partie et mis au
+        // prochain démarrage.
         async Task MettreAJourPlugins()
         {
             string dossier = Ici.Dossier;
@@ -4163,12 +4089,9 @@ namespace SurvieGifi
             pluginsVerification++;
         }
 
-        // « Mettre à jour les plugins », quand personne n'héberge : réserve le serveur, remplace
-        // les plugins en retard dans le monde du cloud et rend la place. Ni lancement ni
-        // récupération du monde sur ce PC, qui peut avoir des générations de retard : seuls les
-        // nouveaux plugins sont téléchargés et envoyés. Tout le monde les a au prochain démarrage.
-        // « Ouvrir aux consoles » (admin, ouvrirConsoles) passe par le même chemin : l'extension
-        // MCXboxBroadcast est ajoutée au monde du cloud en plus des plugins en retard.
+        // « Mettre à jour les plugins », quand personne n'héberge : tout change dans le monde du cloud, car
+        // ce PC peut avoir des générations de retard. « Ouvrir aux consoles » (ouvrirConsoles) passe par le
+        // même chemin.
         async void MajPluginsSeule()
         {
             bool consoles = ouvrirConsoles;
@@ -4302,8 +4225,8 @@ namespace SurvieGifi
 
         // ---------------------------------------------------------------- sauvegardes du monde
 
-        // Les zips des versions d'avant (une copie entière du monde chacun) deviennent des
-        // sauvegardes sans doublons, en arrière-plan, une minute après le lancement.
+        // Les zips des versions d'avant deviennent des sauvegardes sans doublons, en arrière-plan, après le
+        // lancement.
         void ConvertirAnciennesSauvegardes()
         {
             Task.Run(() =>
@@ -4333,10 +4256,9 @@ namespace SurvieGifi
             return "du " + t.ToString("dd/MM/yyyy à HH:mm");
         }
 
-        // Onglet Sauvegardes : les générations gardées par le cloud (une toutes les 2 min de jeu ;
-        // le Worker n'en montre qu'une partie, voir generationsAGarder dans survie-gifi.js) et les sauvegardes de ce PC,
-        // la plus récente d'abord. Une sauvegarde de ce PC qui a le même monde qu'une génération du
-        // cloud n'est montrée qu'une fois. Réponse « sauvegardes ».
+        // Onglet Sauvegardes : celles du cloud (le Worker n'en montre qu'une partie, voir generationsAGarder)
+        // et celles de ce PC. Un même monde présent des deux côtés n'est montré qu'une fois. Réponse
+        // « sauvegardes ».
         async void ListerSauvegardes()
         {
             if (actuel == null) return;
@@ -4595,10 +4517,8 @@ namespace SurvieGifi
             return null;
         }
 
-        // Les plugins du serveur sont-ils à leur dernière version ? Revu à chaque nouvelle
-        // génération du monde et toutes les heures (une nouvelle version de Bedrock demande un
-        // nouveau Geyser). Quand ce PC tient le verrou, son dossier fait foi ; sinon c'est le
-        // monde du cloud, que ce PC peut avoir avec une génération de retard.
+        // Revu à chaque génération du monde et toutes les heures (une version de Bedrock demande un nouveau
+        // Geyser). Le dossier de ce PC fait foi s'il tient le verrou, sinon le monde du cloud.
         async void VerifierPlugins()
         {
             if (pluginsEnCours || distant == null || apercu || actuel == null) return;
@@ -4747,9 +4667,8 @@ namespace SurvieGifi
                     synchro.Recuperer(fichiers, synchro.Telecharger(generation), annulation);
                     return;
                 }
-                // Le dossier de ce PC n'a plus de monde alors que sa dernière génération en avait un
-                // (dossier supprimé, déplacé, vidé par un antivirus) : ce n'est pas un changement à
-                // envoyer, chaque autre PC effacerait son monde en le recevant. Le cloud repasse devant.
+                // Ce PC n'a plus de monde alors qu'il en avait un (dossier supprimé, vidé par un antivirus) :
+                // ne pas l'envoyer, chaque autre PC effacerait le sien en le recevant.
                 if (!SynchroServeur.AUnMonde(fichiers) && SynchroServeur.AUnMonde(local.Fichiers))
                 {
                     JournalUi("[Appli] Le dossier du serveur sur ce PC n'a plus de monde : il est repris dans le cloud.");
@@ -4986,9 +4905,9 @@ namespace SurvieGifi
             // Ce que le serveur a écrit, sans l'en-tête du journal : la seule base des détections.
             var tete = EnTete.Match(ligne);
             string corps = tete.Success ? ligne.Substring(tete.Length) : "";
-            // Consoles : le code de connexion relierait au serveur le compte Microsoft de qui le tape.
-            // Masquer large, croire étroit : toute ligne qui ressemble au code est cachée à qui n'est pas
-            // l'admin, mais le bandeau de l'admin ne croit qu'une ligne écrite par le serveur.
+            // Consoles : le code relierait au serveur le compte Microsoft de qui le tape. Toute ligne qui y
+            // ressemble est cachée à qui n'est pas l'admin, mais son bandeau ne croit qu'une ligne écrite par
+            // le serveur.
             var cc = Consoles.CodeConnexion.Match(corps);
             if (Admin.Cle == null)
             {
@@ -5073,9 +4992,8 @@ namespace SurvieGifi
             {
                 string nom = m.Groups[1].Value;
                 change = joueurs.Remove(nom) || change;
-                // L'hébergeur a quitté la partie : s'il n'est pas revenu au bout de quelques minutes,
-                // on lui demande ce qu'il veut faire du serveur. Se déconnecter puis revenir ne
-                // lui change pas sa fenêtre.
+                // L'hébergeur a quitté la partie depuis quelques minutes : on lui demande quoi faire du
+                // serveur.
                 if (etat == Etat.EnLigne && !passage && !string.IsNullOrEmpty(moi.Pseudo)
                     && string.Equals(nom, moi.Pseudo, StringComparison.OrdinalIgnoreCase))
                 {
@@ -5096,9 +5014,8 @@ namespace SurvieGifi
                 Journal("[Appli] Le port " + port + " est déjà utilisé : un autre serveur tourne peut-être déjà sur ce PC.");
         }
 
-        // Geyser annonce l'« ip:port » de la box où jouer en UDP. Il réécrit sa config en se chargeant : on la
-        // règle donc une fois le serveur prêt (et l'adresse connue), puis on recharge Geyser. Rien à faire si
-        // elle n'a pas changé depuis la dernière fois.
+        // Geyser annonce l'« ip:port » de la box. Il réécrit sa config en se chargeant : on la règle donc une
+        // fois le serveur prêt, puis on recharge Geyser.
         void AppliquerAnnonce()
         {
             if (!Creation.NetherNet || annonceBedrock == null || etat != Etat.EnLigne || serveur == null || serveur.HasExited) return;
@@ -5152,9 +5069,8 @@ namespace SurvieGifi
             EnvoyerCommande("geyser reload");
         }
 
-        // « Players can join at https://xxx.wdn.gg » : l'adresse que tapent les joueurs Bedrock.
-        // L'inscription voyage avec le monde (plugins/Geyser-Spigot/nethernet), donc l'adresse reste
-        // la même d'un PC à l'autre ; le registre la retient pour ceux qui n'hébergent pas.
+        // « Players can join at https://xxx.wdn.gg » : l'inscription voyage avec le monde, donc l'adresse ne
+        // change pas d'un PC à l'autre ; le registre la retient pour ceux qui n'hébergent pas.
         void NoterAdresseWarden(string hote, string portWarden)
         {
             if (hote == bedrockHote && portWarden == bedrockPort) return;
@@ -5302,8 +5218,7 @@ namespace SurvieGifi
                 Palworld.Regler(Ici.Dossier, actuel.Monde, actuel.Nom, actuel.MotDePasse, motAdmin, portApi, ipPublique, portPublic);
                 reglagesPalworld = ReglagesPalworld.Lire(LirePartage(Path.Combine(Ici.Dossier, ReglagesPalworld.Fichier)));
                 maxJoueurs = (int)Val.Reel(reglagesPalworld, "ServerPlayerMaxNum", 32);
-                // Sa sortie va au journal telle quelle : les lignes de Minecraft (« joined the game »…)
-                // n'y sont pas cherchées, les joueurs viennent de l'API.
+                // Sa sortie va au journal telle quelle : les joueurs viennent de l'API.
                 p = Palworld.Lancer(true, l => { string x = Ansi.Replace(l, ""); Ui(() => Journal("[Palworld] " + x)); });
                 p.Exited += (o, a) => Ui(() => FinServeur(p));
                 p.Start();
@@ -5469,9 +5384,8 @@ namespace SurvieGifi
             return Regex.IsMatch(texte, "^[A-Za-z0-9_-]{3,64}$") ? texte : null;
         }
 
-        // Envoi en jeu : le serveur sauvegarde (/save), on attend qu'il ait fini d'écrire, puis on
-        // copie ce qui a changé. Palworld n'a pas de « save-off » : il peut réécrire pendant la copie
-        // (sauvegarde automatique), alors on vérifie qu'aucun .sav n'a bougé et on recommence sinon.
+        // Palworld n'a pas de « save-off » : il peut réécrire pendant la copie. On vérifie qu'aucun .sav n'a
+        // bougé, et on recommence sinon.
         async Task<Envoi> PreparerPalworld(HashSet<string> connus)
         {
             string dossier = Ici.Dossier;
@@ -5677,9 +5591,8 @@ namespace SurvieGifi
             envoiRate = passerApresEnvoi = false;
             bool gardee = !sauvegarder || await SauvegardeLocale("conflit");
             synchro.EnvoiEnAttente = false;
-            // Sans copie dans « sauvegardes », les changements de ce PC ne sont pas « déjà mis de côté » :
-            // le prochain démarrage les gardera lui-même (« avant-synchro ») avant de reprendre le monde du
-            // cloud, et s'arrêtera s'il n'y arrive pas non plus.
+            // Sans copie dans « sauvegardes », le prochain démarrage gardera lui-même ces changements
+            // (« avant-synchro ») avant de reprendre le monde du cloud.
             synchro.IgnorerChangements = gardee;
             if (!gardee) Journal("[Appli] Le monde de ce PC reste dans le dossier du serveur : il sera gardé dans « sauvegardes » avant la prochaine synchro.");
             synchro.SauverEtat();
@@ -5743,10 +5656,9 @@ namespace SurvieGifi
             EnvoyerEtat();
         }
 
-        // On envoie le monde pendant que les joueurs jouent encore, on attend que le repreneur l'ait
-        // récupéré (Precharger, de son côté ; les applis d'avant ne le font pas et ne sont pas
-        // attendues), puis on prévient, on arrête, on envoie les dernières minutes et on libère pour
-        // lui (FinServeur). Les joueurs ne restent dehors que le temps de l'arrêt et du démarrage.
+        // On envoie le monde pendant que les joueurs jouent, on attend que le repreneur l'ait (Precharger ;
+        // les applis d'avant ne le font pas), puis on arrête et on envoie les dernières minutes. Les joueurs
+        // ne restent dehors que le temps de l'arrêt et du démarrage.
         async void PasserLaMain(string machine, string qui)
         {
             Journal("[Appli] " + qui + " prend la main : envoi du monde pendant que les joueurs continuent…");
@@ -5828,9 +5740,8 @@ namespace SurvieGifi
             MajDistant(r.Donnees);
         }
 
-        // Repreneur, pendant que l'autre PC héberge encore : on récupère la dernière génération du
-        // monde (puis celle qu'il envoie en nous voyant arriver), et on lui dit laquelle on a. Il
-        // n'arrête son serveur qu'ensuite : il ne reste alors que ses dernières minutes à faire passer.
+        // Repreneur : récupère le monde pendant que l'autre héberge encore, et lui dit quelle génération on
+        // a. Il n'arrête son serveur qu'ensuite.
         async void Precharger()
         {
             if (!relais || prechargeEnCours || jeton != null) return;
@@ -5853,9 +5764,8 @@ namespace SurvieGifi
                         // de côté le seront au démarrage, sous le verrou. On n'y touche pas ici.
                         if (sync.ChangementsLocaux(fichiers) && !sync.IgnorerChangements && SynchroServeur.AUnMonde(fichiers))
                             return "ce PC a des changements qui ne sont pas dans le cloud";
-                        // Rien d'unique sur ce PC : une récupération coupée (réseau, antivirus, appli
-                        // fermée) ne laisse que des fichiers du cloud, à ne pas prendre au démarrage pour
-                        // des changements à mettre de côté. Recuperer le remet à faux une fois fini.
+                        // Une récupération coupée ne laisse que des fichiers du cloud, à ne pas prendre pour
+                        // des changements de ce PC. Recuperer le remet à faux une fois fini.
                         sync.IgnorerChangements = true;
                         sync.SauverEtat();
                         sync.Recuperer(fichiers, sync.Telecharger(generation));
@@ -5898,9 +5808,8 @@ namespace SurvieGifi
             finally { renoncementEnCours = false; }
         }
 
-        // Le repreneur dit à l'hébergeur où il en est (même route que pour se proposer ; « maj » : le
-        // Worker refuse si on n'est plus candidat, sans nous réinscrire). Plus rien après « Annuler ».
-        // Vrai quand c'est inutile de le redire (arrivé, ou plus candidat).
+        // « maj » : le Worker refuse si on n'est plus candidat, sans nous réinscrire. Vrai quand c'est
+        // inutile de le redire (arrivé, ou plus candidat).
         async Task<bool> DireAuPasseur(Dictionary<string, object> champs)
         {
             if (!relais) return true;
@@ -5920,9 +5829,8 @@ namespace SurvieGifi
             }
         }
 
-        // Repreneur : toutes les 10 s, redit au Worker que cette appli attend toujours, même pendant
-        // la récupération du monde. Sans nouvelles pendant une minute, le Worker retire la candidature :
-        // l'hébergeur garde alors son serveur allumé au lieu de l'arrêter pour quelqu'un qui n'est plus là.
+        // Repreneur : toutes les 10 s, redit au Worker qu'il attend toujours. Sans nouvelles pendant une
+        // minute, l'hébergeur garde son serveur allumé.
         async void Battement()
         {
             prochainBattement = DateTime.Now.AddSeconds(10);
@@ -5952,9 +5860,8 @@ namespace SurvieGifi
 
         // ---------------------------------------------------------------- arrêt
 
-        // Serveur vide (Minecraft ou Palworld, qui tourne sur ce PC) depuis MinutesServeurVide : arrêt
-        // comme le bouton (monde enregistré, envoyé au cloud, place rendue). Le délai repart de zéro
-        // dès que quelqu'un se connecte, pendant un passage de main ou si l'hôte dit « Laisser tourner ».
+        // Serveur vide depuis MinutesServeurVide : arrêt comme au bouton. Le délai repart de zéro dès que
+        // quelqu'un se connecte, pendant un passage de main, ou avec « Laisser tourner ».
         void SurveillerVide(DateTime t)
         {
             bool vide = etat == Etat.EnLigne && jeton != null && !perdu && !passage && !transfert
@@ -5997,10 +5904,8 @@ namespace SurvieGifi
             var a = Arreter("Le serveur s'arrête tout seul, personne n'y jouait. Relance-le depuis Cloudex.");
         }
 
-        // Pré-génération du monde (PreGeneration) : Chunky tourne quand le serveur Minecraft qui tourne
-        // ici est vide depuis une minute, et s'arrête dès que quelqu'un arrive, qu'un envoi du monde
-        // commence ou qu'une main passe. Java passe alors sous la priorité normale : le PC de l'hôte
-        // garde la main pour le reste.
+        // Chunky tourne quand le serveur est vide depuis une minute, et s'arrête dès qu'un joueur arrive,
+        // qu'un envoi commence ou qu'une main passe. Java passe alors sous la priorité normale.
         void SuivrePreGeneration(DateTime t)
         {
             if (EstPalworld || serveur == null || serveur.HasExited) return;
@@ -6116,12 +6021,9 @@ namespace SurvieGifi
             }
         }
 
-        // « Arrêter » avant que le serveur soit prêt (lancé par erreur) : personne n'a pu y jouer
-        // (Paper et Palworld ne laissent entrer qu'une fois prêts), il n'y a rien à enregistrer.
-        // Paper ne lit « stop » qu'à la fin de son chargement : au lieu d'attendre la fin du lancement
-        // puis l'enregistrement, l'envoi et la copie locale, le serveur est coupé tout de suite et ce
-        // qu'il a pu écrire en se chargeant est remis comme dans le cloud (RemettreCommeAvant). Jamais
-        // si un joueur est entré (ligne « Done » pas reconnue d'une nouvelle version de Paper…).
+        // « Arrêter » avant que le serveur soit prêt : personne n'a pu y jouer. Paper ne lit « stop » qu'à la
+        // fin de son chargement, alors on le coupe tout de suite et on remet ce qu'il a écrit
+        // (RemettreCommeAvant). Jamais si un joueur est entré.
         bool lancementCoupe;
 
         bool CouperLancement(Process p)
@@ -6130,9 +6032,8 @@ namespace SurvieGifi
             if (etat != Etat.Demarrage || aEteEnLigne || jeton == null || perdu || joueurs.Count > 0 || activite
                 || local == null || !SynchroServeur.AUnMonde(local.Fichiers)) return false;
             lancementCoupe = true;
-            // Avant de tuer le serveur, et gardé sur le disque : même si l'appli est fermée avant la
-            // remise, ce qu'écrivait Paper n'est jamais envoyé au cloud (pas de rattrapage) et le
-            // prochain démarrage reprend le monde du cloud (SynchroniserAvantDemarrage).
+            // Noté avant de tuer le serveur : même si l'appli est fermée avant la remise, rien n'est envoyé
+            // et le prochain démarrage reprend le monde du cloud.
             synchro.EnvoiEnAttente = false;
             synchro.IgnorerChangements = true;
             synchro.SauverEtat();
@@ -6143,9 +6044,8 @@ namespace SurvieGifi
             return true;
         }
 
-        // Après CouperLancement : le dossier du serveur reprend la génération que ce PC venait de
-        // récupérer (seuls les fichiers changés sont relus dans le cloud). Faux (cloud injoignable…) :
-        // rien n'est envoyé non plus, le prochain démarrage reprendra le monde du cloud.
+        // Après CouperLancement : remet la génération que ce PC venait de récupérer. Faux : le prochain
+        // démarrage s'en charge.
         async Task<bool> RemettreCommeAvant()
         {
             var sync = synchro;
@@ -6285,9 +6185,8 @@ namespace SurvieGifi
             if ((fermetureDemandee || fermerApresPassage || options.FermerApres) && !envoiRate) Close();
         }
 
-        // Cache du démarrage rapide de Paper (DemarrageRapide), quand l'appli ne fait rien : environ une
-        // minute en priorité basse, une fois par version de Paper. Coupé dès qu'on héberge, qu'un jeu s'ouvre
-        // (ArreterCacheJava) ou qu'on ferme l'appli ; il reprendra où il en était.
+        // Cache du démarrage rapide (DemarrageRapide), quand l'appli ne fait rien : une minute environ, une
+        // fois par version de Paper. Coupé dès qu'on héberge ou qu'un jeu s'ouvre, il reprend où il en était.
         async void CacheJavaEnAttente()
         {
             if (cacheJavaEnCours || actuel == null || EstPalworld || synchro == null || etat != Etat.Arrete || jeton != null || relais || apercu
@@ -6346,9 +6245,8 @@ namespace SurvieGifi
             return faite;
         }
 
-        // Sauvegarde du monde sur ce PC, sans doublons (SauvegardesLocales). Minecraft : le dossier
-        // « world » et les réglages, et de quoi le lancer s'il a une liste de mods.
-        // « fichiers » : l'analyse du dossier si elle vient d'être faite.
+        // Sauvegarde du monde sur ce PC, sans doublons. « fichiers » : l'analyse du dossier si elle vient
+        // d'être faite.
         PointSauvegarde SauvegarderMonde(string prefixe, Dictionary<string, Fichier> fichiers = null)
         {
             if (fichiers == null) fichiers = synchro.Analyser();
@@ -6364,11 +6262,9 @@ namespace SurvieGifi
             return SauvegardesLocales.Creer(Ici.Sauvegardes, prefixe, Ici.Dossier, choisis, generation, moi.Pseudo, JournalUi);
         }
 
-        // Extinction de Windows pendant que ce PC héberge (Minecraft, Palworld) : on répond « pas
-        // encore » à WM_QUERYENDSESSION avec une raison, Windows l'affiche sur son écran d'arrêt et
-        // attend. Le serveur s'arrête et le monde part au cloud comme au bouton, puis l'appli se ferme
-        // et Windows reprend l'extinction tout seul. « Arrêter quand même » : WM_ENDSESSION, qui
-        // passe par OnFormClosing (ArretUrgence, monde enregistré sur ce PC et rattrapé au lancement).
+        // Extinction de Windows pendant qu'on héberge : on répond « pas encore » à WM_QUERYENDSESSION, avec
+        // une raison que Windows affiche. Le serveur s'arrête, le monde part, l'appli se ferme et
+        // l'extinction reprend. « Arrêter quand même » passe par OnFormClosing (ArretUrgence).
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         static extern bool ShutdownBlockReasonCreate(IntPtr fenetre, string raison);
         [DllImport("user32.dll")]
@@ -6415,9 +6311,8 @@ namespace SurvieGifi
         {
             if (apercu || fermetureForcee) return false;
             if (extinction) return true;
-            // Serveur allumé (ou en train de s'arrêter), ou envoi de fin d'arrêt : ces chemins-là ferment
-            // l'appli à la fin (FermerPourExtinction). Les autres (nouvel essai d'envoi, rattrapage)
-            // laissent Windows faire comme avant : le monde reste sur ce PC, rattrapé au lancement.
+            // Les autres envois (nouvel essai, rattrapage) laissent Windows s'éteindre : le monde reste sur
+            // ce PC, rattrapé au lancement.
             if (serveur == null && !finServeurEnCours) return false;
             extinction = true;
             fermetureDemandee = true;
@@ -6497,9 +6392,8 @@ namespace SurvieGifi
             base.OnFormClosing(e);
         }
 
-        // Fermeture de session Windows, ou erreur fatale de l'appli (Program.Incident, appelée sur le
-        // fil qui plante) : le serveur de jeu enregistre le monde et s'arrête. Au lancement suivant,
-        // l'appli envoie au cloud ce qui est resté sur ce PC.
+        // Fermeture de session, ou erreur fatale (appelée sur le fil qui plante) : le monde est enregistré
+        // ici, et envoyé au cloud au lancement suivant.
         void ArretUrgence()
         {
             try
@@ -6863,10 +6757,9 @@ namespace SurvieGifi
             });
         }
 
-        // Le Worker met les adresses du serveur d'accord avec celui qui héberge. bedrock : adresse Warden
-        // « hôte:port » vue dans le journal de Geyser, que le registre retient pour tous (serveur sans port
-        // Bedrock à lui). bedrockIntegre : Geyser répond sur le port Bedrock du serveur, les joueurs Bedrock ont
-        // la même adresse que Java (avec ce port), plus celle de Warden.
+        // bedrock : adresse Warden lue dans le journal de Geyser, pour un serveur sans port Bedrock.
+        // bedrockIntegre : Geyser répond sur le port Bedrock du serveur, avec la même adresse que Java, en
+        // plus de celle de Warden.
         void SynchroDns(string code, string bedrock = null, string console = null, bool bedrockIntegre = false)
         {
             try

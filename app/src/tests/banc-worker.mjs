@@ -291,9 +291,8 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
     r = await appel("/renoncer", { methode: "POST", entetes: qui, corps: { machine: "pc-c" } });
     verifie("pc-c renonce : plus de réserve", r.statut === 200 && r.j.reserve === null, r);
 
-    // Hébergeur coupé (courant, plantage) : son verrou tombe au bout du bail, mais le cloud se souvient
-    // qu'il n'a pas envoyé son monde. Une appli à jour fait confirmer un autre PC ; l'hôte qui revient
-    // garde l'avertissement jusqu'à ce que son monde soit rattrapé.
+    // Hébergeur coupé : son verrou tombe au bout du bail, mais le cloud se souvient qu'il n'a pas envoyé son
+    // monde, jusqu'à ce qu'il soit rattrapé.
     r = await appel("/prendre", { methode: "POST", entetes: qui, corps: { machine: "pc-a", pseudo: "A" } });
     const j5 = r.j && r.j.jeton;
     await appel("/signal", { methode: "POST", entetes: qui, corps: { jeton: j5, etat: "enligne", joueurs: ["A"] } });
@@ -416,9 +415,8 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
   const appli = await W.fetch(new Request("https://banc/objet/" + hNouveau + "/difference", { method: "POST", headers: { "x-admin": "admin-test", "x-salon": "appli", "x-base": hAncien, "x-taille": "1" }, body: "" }), env, {});
   verifie("différence : jamais pour les fichiers de l'appli", appli.status === 400, appli.status);
 }
-// Domaines reliés depuis l'appli (installation guidée, sans DOMAINE ni CF_DNS) : faux Cloudflare (OAuth à
-// jeton de renouvellement à usage unique, deux zones) et faux deSEC. Un autre exemplaire du Worker : il
-// garde son registre en mémoire.
+// Domaines reliés depuis l'appli : faux Cloudflare et faux deSEC. Un autre exemplaire du Worker, qui garde
+// son registre en mémoire.
 {
   const W2 = await import(chemin + "?domaines"), rangement = new Map(), objets2 = new Map(), coords = new Map();
   const seau = { async get(k) { return objets2.has(k) ? { text: async () => objets2.get(k), json: async () => JSON.parse(objets2.get(k)) } : null; }, async put(k, v) { objets2.set(k, v); return { key: k }; },

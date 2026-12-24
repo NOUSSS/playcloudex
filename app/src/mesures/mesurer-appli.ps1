@@ -1,17 +1,13 @@
-﻿# Mesure ce que Cloudex consomme sur ce PC : l'appli (C#), ses processus WebView2 (pages, GPU…),
-# et à part le serveur de jeu quand ce PC héberge. Ne change rien, ne lance aucun
-# serveur. Fenêtre PowerShell ordinaire (Windows PowerShell 5.1 suffit).
+﻿# Mesure ce que consomment l'appli, ses processus WebView2 et le serveur de jeu. Ne change rien, ne lance aucun serveur.
 #
 #   app\src\mesures\mesurer-appli.ps1                 mesure l'appli ouverte pendant 60 s
 #   app\src\mesures\mesurer-appli.ps1 -Lancer         l'ouvre si elle est fermée et chronomètre le démarrage
 #   -Duree 120 -Pas 2   durée de la mesure et écart entre deux relevés (secondes)
 #   -Racine D:\Cloudex  dossier de Cloudex.exe (par défaut celui de ces sources)
-#   -Arguments '--apercu'  passés à l'exe avec -Lancer (--apercu : interface d'exemple, sans cloud)
+#   -Arguments '--apercu'  passés à l'exe avec -Lancer
 #
-# Résultat : tableau à l'écran et app\mesures\appli-<date>.json (hors dépôt) ; la mesure précédente
-# du même dossier est rappelée entre parenthèses. Processeur en % d'UN cœur (100 % = un cœur plein).
-# « E/S » compte disque et réseau ensemble (compteurs de Windows par processus).
-# La même mesure de l'interface seule, hors Windows : mesurer-interface.mjs, à côté.
+# Résultat : à l'écran et dans app\mesures\appli-<date>.json, comparé à la mesure précédente. Processeur en %
+# d'UN cœur ; « E/S » compte disque et réseau ensemble.
 # Attention : PowerShell ne distingue pas les majuscules, $appli (le processus) n'est pas $Racine.
 param([int]$Duree = 60, [int]$Pas = 2, [switch]$Lancer, [string]$Racine, [string]$Arguments = '')
 $ErrorActionPreference = 'Stop'

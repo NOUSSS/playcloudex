@@ -19,9 +19,8 @@ if (-not (Test-Path (Join-Path $ici 'icone.ico'))) {
 }
 
 $bin = Join-Path $racine 'app\bin'
-# Installation guidée : installation.json et les modules des Workers qu'il cite, embarqués sous leur
-# chemin dans le dépôt (Installation.cs les envoie sur le compte Cloudflare de celui qui installe).
-# En gzip (Ressources, dans Allegement.cs), sinon l'exe passe de 1,8 à 4,3 Mo.
+# Embarque installation.json et les modules des Workers qu'il cite, sous leur chemin dans le dépôt. En gzip,
+# sinon l'exe passe de 1,8 à 4,3 Mo.
 $compresses = Join-Path ([IO.Path]::GetTempPath()) ('cloudex-ressources-' + $PID)
 New-Item -ItemType Directory -Force -Path $compresses | Out-Null
 function Ressource([string]$fichier, [string]$nom) {

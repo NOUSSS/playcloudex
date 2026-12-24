@@ -9,9 +9,8 @@ import static com.cloudex.pvp.DecorsPont.*;
 import com.cloudex.pvp.Chantier.B;
 import org.bukkit.Material;
 
-// La carte du Dé à coudre : des bains de marbre sur un piton au milieu de la mer. Le bassin au centre, une tribune
-// à arcades sur trois côtés, et le plongeoir en face, une tour de charpente sur un pied de pierre. Rien ne doit
-// dépasser au-dessus du bassin et de sa margelle : c'est là qu'on tombe.
+// La carte du Dé à coudre : des bains de marbre sur un piton. Rien ne doit dépasser au-dessus du bassin et de
+// sa margelle : c'est là qu'on tombe.
 final class DecorsBassin {
     static final int T = DeACoudre.TRIBUNE - SOL, P0 = DeACoudre.planche(0) - SOL, P = DeACoudre.planche(DeACoudre.ETAGES - 1) - SOL;   // planchers de la tribune, du premier étage du plongeoir et du dernier
     static final double G = DeACoudre.GRADIN, G2 = 14.6;

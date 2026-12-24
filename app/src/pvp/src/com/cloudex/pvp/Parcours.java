@@ -10,18 +10,16 @@ import java.util.List;
 import org.bukkit.Location;
 import org.bukkit.Material;
 
-// Un parkour : ses marches, comment on les bâtit, où il finit. Celui du lobby (PORT) va des récifs à l'épave,
-// puis en spirale jusqu'en haut du phare ; les courts, dans les salles d'attente, montent le long de la crique.
+// Un parkour : celui du lobby (PORT), et les courts des salles d'attente.
 //
 // Les marches sont la seule source : la construction, les chutes et les plaques en sortent. Après en avoir
-// bougé une, vérifier que tous les sauts passent encore. Le dessus est jaune, vert aux points de passage :
-// c'est ce qui dessine le parcours de loin, au milieu d'un décor brun.
+// bougé une, vérifier que tous les sauts passent encore. Le dessus est jaune, vert aux points de passage,
+// pour se voir de loin.
 final class Parcours {
     enum Sorte { PONT, CAISSE, TONNEAU, ROC, PIEU, POUTRE, POTEAU, BALCON, ECHELLE, NENUPHAR, RAMBARDE, BAS, GELEE, ARRIVEE }
 
-    // Coin des x et z les plus petits, taille l × p ; y : le bloc du dessus, on marche à y + 1. (dx, dz) :
-    // pour une échelle, le côté par où l'on arrive. BAS : sous un plafond de deux blocs. GELEE : on rebondit
-    // dessus, sans s'y poser.
+    // Coin des x et z les plus petits, taille l × p ; on marche à y + 1. (dx, dz) : pour une échelle, le côté
+    // par où l'on arrive. BAS : sous un plafond de deux blocs. GELEE : on rebondit dessus.
     record Marche(Sorte s, int x, int y, int z, int l, int p, int dx, int dz) {
         double haut() { return y + (s == Sorte.POTEAU || s == Sorte.RAMBARDE ? 1.5 : s == Sorte.NENUPHAR ? 1 / 64.0 : 1); }
         double cx() { return x + l / 2.0; }

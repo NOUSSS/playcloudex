@@ -1,7 +1,5 @@
-// Banc Palworld du Worker survie-gifi : R2 et Durable Objects en mémoire, un vrai monde Palworld
-// publié comme le ferait l'appli, puis lu par /public/joueurs. Aucun réseau.
+// Banc Palworld du Worker : un vrai monde publié comme le ferait l'appli, puis lu par /public/joueurs.
 // Usage : node --import <wasm-loader.mjs> banc-palworld.mjs <dépôt>/app/src/worker/survie-gifi.js <dossier du monde>
-// (wasm-loader.mjs : import de ooz.wasm en WebAssembly.Module comme dans un Worker, voir build-et-tests.)
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
