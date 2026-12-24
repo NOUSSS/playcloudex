@@ -208,9 +208,14 @@
   .carte-filtres button, .carte-tetes button { pointer-events: auto; width: 34px; height: 34px; padding: 0; display: grid; place-items: center; border-radius: 6px; border: 2px solid var(--bord); background: var(--tableau); cursor: pointer; }
   .carte-filtres button:hover, .carte-tetes button:hover { background: var(--survol); }
   .carte-filtres img { width: 22px; height: 22px; object-fit: contain; image-rendering: pixelated; }
-  .carte-filtres button { position: relative; }
+  .carte-filtres button svg { width: 18px; height: 18px; }
+  .carte-filtres [role="group"] { position: absolute; top: 40px; left: 0; display: grid; gap: 2px; padding: 6px; border-radius: 6px; border: 2px solid var(--bord); background: var(--tableau); pointer-events: auto; }
+  .carte-filtres [role="group"][hidden] { display: none; }
+  .carte-filtres [role="group"] button { position: relative; width: auto; display: flex; align-items: center; gap: 10px; padding: 0 10px 0 6px; border: 0; background: none; color: var(--texte); font: inherit; font-size: 14px; }
+  .carte-filtres [role="group"] button:hover { background: var(--survol); }
+  .carte-filtres button[aria-pressed="false"] { color: var(--texte-3); }
   .carte-filtres button[aria-pressed="false"] img { opacity: .35; }
-  .carte-filtres button[aria-pressed="false"]::after { content: ""; position: absolute; left: 3px; right: 3px; top: calc(50% - 1px); height: 2px; background: var(--texte); transform: rotate(-45deg); }
+  .carte-filtres button[aria-pressed="false"]::after { content: ""; position: absolute; left: 3px; width: 28px; top: calc(50% - 1px); height: 2px; background: var(--texte); transform: rotate(-45deg); }
   .carte-tetes img { width: 24px; height: 24px; image-rendering: pixelated; }
   .carte-tetes button[aria-pressed="true"], .carte-zoom button[aria-pressed="true"] { border-color: var(--texte); }
   .carte-coord { position: absolute; right: 10px; bottom: 10px; margin: 0; padding: 4px 8px; border-radius: 6px; background: var(--tableau); color: var(--texte-2); font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; }
@@ -1167,7 +1172,7 @@
         <canvas id="carteCanvas" role="img" aria-label="Carte du monde"></canvas>
         <p class="carte-vide" id="carteVide" hidden></p>
         <div class="carte-zoom"><button type="button" id="zoomPlus" aria-label="Zoomer">+</button><button type="button" id="zoomMoins" aria-label="Dézoomer">−</button><button type="button" id="zoomBase" aria-label="Revenir à la base" title="Revenir à la base"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5M6.5 10v9h11v-9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" id="zoomTout" aria-label="Tout voir" title="Tout voir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M9 9h6v6H9z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" id="carteGrande" aria-label="Carte en grand" title="Carte en grand" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
-        <div class="carte-filtres" id="carteFiltres" role="group" aria-label="Afficher sur la carte"></div>
+        <div class="carte-filtres" id="carteFiltres"><button type="button" id="ouvrirFiltres" aria-label="Afficher sur la carte" title="Afficher" aria-expanded="false" aria-controls="listeFiltres"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><div id="listeFiltres" role="group" aria-label="Afficher sur la carte" hidden></div></div>
         <div class="carte-tetes" id="carteTetes" role="group" aria-label="Suivre un joueur"></div>
         <p class="carte-coord" id="carteCoord" aria-hidden="true"></p>
         <div class="bulle-carte" id="bulleCarte" hidden></div>
@@ -2631,7 +2636,7 @@
     if (cleMorts === d.generation) return;
     cleMorts = d.generation;
     try { [morts] = await Promise.all([lire("morts"), chargerLangue().catch(() => null)]); } catch (e) { morts = { erreur: true, morts: [] }; cleMorts = null; }
-    dessinerCarte();
+    pointsChanges();
     const m = /^#joueur\/(.+)$/.exec(location.hash);
     const j = m && joueurs && !joueurs.erreur && joueurs.joueurs.find((x) => x.uuid === m[1] || x.nom.replace(/^\./, "").toLowerCase() === m[1].replace(/^\./, "").toLowerCase());
     if (j) dessinerMortsFiche(j);
@@ -2801,23 +2806,26 @@
   // Ce qu'on affiche ou non, retenu dans ce navigateur.
   const FILTRES = [["repere", "Repères", "Map"], ["joueur", "Joueurs", ""], ["lit", "Lits", "Red_Bed"], ["mort", "Morts", "Skeleton_Skull"]];
   const CLE_FILTRES = "cloudex-carte-masques-" + ID;
-  const masques = new Set((() => { try { return JSON.parse(localStorage.getItem(CLE_FILTRES)) || []; } catch (e) { return []; } })());
+  const masques = new Set((() => { try { const l = JSON.parse(localStorage.getItem(CLE_FILTRES)); return Array.isArray(l) ? l : []; } catch (e) { return []; } })());
   function filtrer(sorte, cache) {
     if (cache) masques.add(sorte); else masques.delete(sorte);
     try { localStorage.setItem(CLE_FILTRES, JSON.stringify([...masques])); } catch (e) {}
     if (cache && vue.bulle && vue.bulle.sorte === sorte) montrerBulle(null);
-    dessinerFiltres(); dessinerCarte();
-    if (vue.suivi === "tout") recadrer();
+    dessinerFiltres(); pointsChanges();
   }
+  function pointsChanges() { dessinerCarte(); if (vue.suivi === "tout") recadrer(); }
   function dessinerFiltres() {
-    const zone = $("carteFiltres");
+    const zone = $("listeFiltres");
     if (!zone.children.length) zone.append(...FILTRES.map(([sorte, nom, image]) => {
-      const b = el("button", { type: "button", "aria-label": nom, title: nom }, el("img", { src: image ? "/api/icone?nom=" + image : skin("avatar", { nom: "MHF_Steve" }, 32), alt: "" }));
+      const b = el("button", { type: "button" }, el("img", { src: image ? "/api/icone?nom=" + image : skin("avatar", { nom: "MHF_Steve" }, 32), alt: "" }), nom);
       b.addEventListener("click", () => filtrer(sorte, !masques.has(sorte)));
       return b;
     }));
     FILTRES.forEach(([sorte], i) => zone.children[i].setAttribute("aria-pressed", String(!masques.has(sorte))));
   }
+  const ouvrirFiltres = (oui) => { $("listeFiltres").hidden = !oui; $("ouvrirFiltres").setAttribute("aria-expanded", String(oui)); };
+  $("ouvrirFiltres").addEventListener("click", () => ouvrirFiltres($("listeFiltres").hidden));
+  document.addEventListener("pointerdown", (e) => { if (!e.target.closest("#carteFiltres")) ouvrirFiltres(false); });
   const pointsAffiches = (dim) => pointsCarte(dim).filter((p) => !masques.has(p.sorte));
 
   // Ce que la carte garde dans le cadre toute seule : « tout » (ce qui est affiché) ou un joueur (son UUID), jusqu'à ce
@@ -2871,20 +2879,18 @@
   }
   // Tout ce qui est affiché ; sans rien d'affiché, tout l'exploré.
   function cadrageTout(dim) {
-    const cv = $("carteCanvas"), pts = pointsAffiches(dim), { regions, bords } = casesCarte(dim);
+    const pts = pointsAffiches(dim), { regions, bords } = casesCarte(dim);
     const [x0, z0, x1, z1] = pts.length ? [Math.min(...pts.map((p) => p.pos[0])), Math.min(...pts.map((p) => p.pos[2])), Math.max(...pts.map((p) => p.pos[0])), Math.max(...pts.map((p) => p.pos[2]))]
       : regions.length ? bords : [-128, -128, 128, 128];
-    // Marge en pixels : les boutons du haut, du bas et de la droite ne recouvrent aucun point.
-    const ech = Math.min((cv.clientWidth - 150) / (x1 - x0 + 1), (cv.clientHeight - 120) / (z1 - z0 + 1));
-    return { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, ech: Math.max(1 / 256, Math.min(1.5, ech)) };
+    return { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, ech: Math.min(1.5, echelleTout(x0, z0, x1, z1)) };
   }
   // Au plus loin, tout l'exploré tient dans le cadre ; et on ne sort pas de l'exploré, sauf pour un repère.
+  // Marge en pixels : les boutons du haut, du bas et de la droite ne recouvrent aucun point.
+  const echelleTout = (x0, z0, x1, z1) => Math.min(Math.max(80, $("carteCanvas").clientWidth - 150) / (x1 - x0 + 1), Math.max(80, $("carteCanvas").clientHeight - 120) / (z1 - z0 + 1));
   function bornerVue() {
-    const cv = $("carteCanvas"), { regions, bords } = casesCarte(vue.dim);
-    if (!regions.length) return;
-    const tout = 0.8 * Math.min(cv.clientWidth / (bords[2] - bords[0]), cv.clientHeight / (bords[3] - bords[1]));
-    vue.ech = Math.max(Math.max(1 / 256, Math.min(1 / 8, tout)), Math.min(8, vue.ech));
-    const [x0, z0, x1, z1] = ((vue.points && vue.points.liste) || []).reduce((b, { pos: [x, , z] }) => [Math.min(b[0], x), Math.min(b[1], z), Math.max(b[2], x), Math.max(b[3], z)], bords);
+    const { regions, bords } = casesCarte(vue.dim), points = (vue.points && vue.points.liste) || [];
+    const [x0, z0, x1, z1] = points.reduce((b, { pos: [x, , z] }) => [Math.min(b[0], x), Math.min(b[1], z), Math.max(b[2], x), Math.max(b[3], z)], regions.length ? bords : [-128, -128, 128, 128]);
+    vue.ech = Math.max(Math.min(1 / 8, 0.9 * echelleTout(x0, z0, x1, z1)), Math.min(8, vue.ech));
     vue.cx = Math.max(x0, Math.min(x1, vue.cx)); vue.cz = Math.max(z0, Math.min(z1, vue.cz));
   }
   // Glisse jusqu'à un endroit ; trop loin pour suivre des yeux, on y est tout de suite.
@@ -2902,7 +2908,7 @@
   }
 
   function peindreFond(g, L, H, r) {
-    const { niveaux } = casesCarte(vue.dim), e = vue.ech * r, fin = vue.ech * Math.min(r, 2), maintenant = performance.now();
+    const { niveaux, regions, bords } = casesCarte(vue.dim), e = vue.ech * r, fin = vue.ech * Math.min(r, 2), maintenant = performance.now();
     let n = fin > 0.35 ? 0 : fin > 0.09 ? 1 : 2;
     while (!niveaux[n]) n--;
     vue.passage = maintenant;
@@ -2926,7 +2932,11 @@
     const voulues = [];
     let manque = false, fondu = false;
     const parcourir = (m, plus, agir) => {
-      const c = cote(m), x0 = Math.floor((vue.cx - L / 2 / e) / c) - plus, x1 = Math.floor((vue.cx + L / 2 / e) / c) + plus, z0 = Math.floor((vue.cz - H / 2 / e) / c) - plus, z1 = Math.floor((vue.cz + H / 2 / e) / c) + plus;
+      if (!regions.length) return;
+      const c = cote(m), l = L / 2 / e, h = H / 2 / e;
+      // Jamais au-delà de l'exploré : de très loin, le cadre compte des millions de cases vides.
+      const x0 = Math.max(Math.floor((vue.cx - l) / c) - plus, Math.floor(bords[0] / c)), x1 = Math.min(Math.floor((vue.cx + l) / c) + plus, Math.floor(bords[2] / c));
+      const z0 = Math.max(Math.floor((vue.cz - h) / c) - plus, Math.floor(bords[1] / c)), z1 = Math.min(Math.floor((vue.cz + h) / c) + plus, Math.floor(bords[3] / c));
       for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
         const h = niveaux[m].get(x + "/" + z);
         if (!h) continue;
@@ -3031,6 +3041,8 @@
     placerBulle();
   }
 
+  // Changée à la main : on lâche le joueur suivi, « tout voir » se recadre.
+  function changerDim(dim) { if (vue.suivi !== "tout") lacherSuivi(); choisirDim(dim); if (vue.suivi) recadrer(); }
   function choisirDim(dim) {
     // Chaque dimension garde l'endroit où on l'a laissée.
     if (vue.ajustee[vue.dim]) vue.ajustee[vue.dim] = { cx: vue.cx, cz: vue.cz, ech: vue.ech };
@@ -3109,13 +3121,18 @@
     // Les trois dimensions, toujours : un onglet vide dit que personne n'y est allé.
     $("dimensions").replaceChildren(...["overworld", "the_nether", "the_end"].map((x) => {
       const b = el("button", { type: "button", role: "tab", "data-dim": x, "aria-selected": String(x === vue.dim), texte: NOMS_DIM[x] });
-      b.addEventListener("click", () => { if (vue.suivi !== "tout") lacherSuivi(); choisirDim(x); if (vue.suivi) recadrer(); });
+      b.addEventListener("click", () => changerDim(x));
       return b;
     }));
     dessinerReperes();
     dessinerFiltres(); dessinerTetes();
     // Un monde plus récent pendant qu'on regarde : la vue et la bulle restent où elles sont, sauf si elle suit quelqu'un.
-    requestAnimationFrame(() => { if (vue.ajustee[vue.dim]) dessinerCarte(); else choisirDim(vue.dim); if (vue.suivi) recadrer(); });
+    // La bulle d'un joueur va avec lui.
+    requestAnimationFrame(() => {
+      if (vue.ajustee[vue.dim]) dessinerCarte(); else choisirDim(vue.dim);
+      if (vue.bulle && vue.bulle.sorte === "joueur") montrerBulle(pointsAffiches(vue.dim).find((p) => p.sorte === "joueur" && p.uuid === vue.bulle.uuid) || null);
+      if (vue.suivi) recadrer();
+    });
   }
 
   // Gestes d'une carte : glisser (elle continue sur sa lancée), molette ou pincer pour zoomer, toucher. « deplacer(dx, dy) » et
@@ -3144,7 +3161,7 @@
     const milieu = () => { const l = [...doigts.values()], n = l.length; return { x: l.reduce((t, p) => t + p[0], 0) / n, y: l.reduce((t, p) => t + p[1], 0) / n, ecart: n > 1 ? Math.hypot(l[0][0] - l[1][0], l[0][1] - l[1][1]) : 0 }; };
     zone.addEventListener("dragstart", (e) => e.preventDefault());
     zone.addEventListener("wheel", (e) => {
-      if (e.target.closest(".carte-zoom, .carte-filtres button, .carte-tetes button")) return;
+      if (e.target.closest(".carte-zoom, .carte-filtres, .carte-tetes button")) return;
       e.preventDefault();
       const r = zone.getBoundingClientRect(), d = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
       vx = vy = 0; ax = e.clientX - r.left - zone.clientLeft; ay = e.clientY - r.top - zone.clientTop;
@@ -3197,6 +3214,7 @@
         const dx = x - cv.clientWidth / 2, dz = y - cv.clientHeight / 2, avant = vue.ech, px = vue.cx + dx / avant, pz = vue.cz + dz / avant;
         // Suivre un joueur : on zoome sur lui, sans le lâcher.
         if (vue.suivi === "tout") lacherSuivi();
+        if (vue.vol && vue.suivi) { vue.vol.de.ech *= f; vue.vol.a.ech *= f; redessiner(); return true; }
         vue.vol = null; vue.ech *= f; bornerVue();
         if (!vue.suivi) { vue.cx = px - dx / vue.ech; vue.cz = pz - dz / vue.ech; }
         redessiner();
@@ -3222,7 +3240,9 @@
       window.scrollTo({ top: haut, behavior: "instant" });
     };
     $("carteGrande").addEventListener("click", () => agrandir(!zone.classList.contains("grande")));
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && zone.classList.contains("grande")) agrandir(false); });
+    document.addEventListener("keydown", (e) => { if (e.key !== "Escape") return; if (!$("listeFiltres").hidden) ouvrirFiltres(false); else if (zone.classList.contains("grande")) agrandir(false); });
+    // La fiche d'un joueur ouverte depuis la carte en grand.
+    window.addEventListener("hashchange", () => { if (zone.classList.contains("grande")) agrandir(false); });
     // Coordonnées sous la souris (au doigt, la bulle d'un point les donne).
     const coord = (e) => {
       const r = cv.getBoundingClientRect(), dehors = !e || e.pointerType !== "mouse" || e.target !== cv && !doigtSur(e) || !carteDonnees;
@@ -3275,7 +3295,7 @@
     if (!r.ok || !j.ok) { $("rErreur").textContent = r.status === 429 ? "Trop d’essais. Réessaie dans une minute." : j.erreur === "trop" ? "200 repères au plus. Supprimes-en un." : "Le repère n’a pas été enregistré. Vérifie le nom et les coordonnées."; return null; }
     if (code) localStorage.setItem(CLE_CODE, code);
     carteDonnees.reperes = j.reperes;
-    dessinerReperes(); dessinerCarte();
+    dessinerReperes(); pointsChanges();
     return j;
   }
   $("formRepere").addEventListener("submit", async (e) => {
@@ -3286,7 +3306,7 @@
     if (repereEnCours) repere.id = repereEnCours.id;
     plies[ORDRE_TYPES.includes(repere.type) ? repere.type : "autre"] = false;   // le groupe du repère s'ouvre pour le montrer
     await travail($("rEnregistrer"), async () => {
-      if (await envoyerRepere({ action: repereEnCours ? "modifier" : "ajouter", repere })) { $("formRepere").hidden = true; if (vue.dim !== repere.dim) choisirDim(repere.dim); }
+      if (await envoyerRepere({ action: repereEnCours ? "modifier" : "ajouter", repere })) { $("formRepere").hidden = true; if (vue.dim !== repere.dim) changerDim(repere.dim); }
     });
   });
   // Supprimer : un premier clic demande « Confirmer », le second supprime.
