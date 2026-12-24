@@ -14,7 +14,8 @@ touche pas aux serveurs.
 - `apercu.jpg` (image des liens de la landing) est la première vue en 1200 × 630 : la refaire après
   un changement visible de cette vue.
 - `code-invitation.txt` est un secret hors dépôt ; `deployer.ps1` le tire au sort s'il manque.
-- Les textes ne parlent que du lien d'invitation. Un code seul, déjà donné, marche encore partout où l'on colle un lien.
+- Les textes ne parlent que du lien d'invitation. Un code seul, déjà donné, marche encore partout où l'on colle
+  un lien, sauf à l'accueil et sur la landing : seul le code d'invitation du site y sert.
 - L'adresse d'un serveur ne s'affiche qu'avec son invitation, ou à un membre reconnu ou connecté (elle
   donne l'IP de l'hôte) : jamais dans `/public/` ni dans le HTML.
 - `pilote.html`, `joueurs.html`, `gestion.html`, `mods.html`, `poste.html`, `consoles.html` : morceaux ajoutés aux pages par `worker.js`

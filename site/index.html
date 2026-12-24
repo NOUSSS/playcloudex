@@ -789,7 +789,7 @@
     aide.textContent = aideDepart; aide.className = "aide"; champ.removeAttribute("aria-invalid");
     try {
       const r = await fetch("/telecharger", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
-      if (r.status === 403) { erreur("Cette invitation ne marche pas. Demande un nouveau lien à ton pote."); champ.focus(); return; }
+      if (r.status === 403) { erreur("Cette invitation ne marche pas. Colle le lien entier, ou demandes-en un nouveau à ton pote."); champ.focus(); return; }
       if (r.status === 429) { erreur("Trop d’essais d’affilée. Réessaie dans une minute."); return; }
       if (!r.ok) throw new Error(String(r.status));
       telecharger.textContent = "Téléchargement…";

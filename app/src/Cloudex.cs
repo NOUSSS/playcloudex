@@ -2118,7 +2118,7 @@ namespace Cloudex
             texte = parties[0];
             string code = texte.ToUpperInvariant();
             if (code.Length == 0) return;
-            if (parties[1] == null && !Connexion.Prete) { ResultatCode("Il faut le lien d'invitation complet. Demande-le à ton pote."); return; }
+            if (parties[1] == null && !Connexion.Prete) { ResultatCode(Compte.EstPhrase(texte) ? "Il manque la fin de ta phrase, à partir de @. Sur ton autre PC, copie-la en entier depuis Mon compte." : "Il faut le lien d'invitation complet. Demande-le à ton pote."); return; }
             bool ailleurs = parties[1] != null && !Connexion.Ici(parties[1]);
             // À l'ouverture, Cloudex cherche sa nouvelle version pendant quelques secondes : le code l'attend.
             for (var fin = DateTime.Now.AddSeconds(15); majEnCours && ailleurs && DateTime.Now < fin; ) await Task.Delay(100);

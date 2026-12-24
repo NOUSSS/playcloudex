@@ -233,7 +233,7 @@
       bouton.disabled = true; dire(depart);
       try {
         const r = await fetch("/telecharger", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
-        if (r.status === 403) return dire("Cette invitation ne marche pas. Demande un nouveau lien à ton pote.", true);
+        if (r.status === 403) return dire("Cette invitation ne marche pas. Colle le lien entier, ou demandes-en un nouveau à ton pote.", true);
         if (r.status === 429) return dire("Trop d’essais : attends une minute.", true);
         if (!r.ok) throw new Error(r.status);
         const lien = el("a"); lien.href = URL.createObjectURL(await r.blob()); lien.download = "Cloudex.zip";
