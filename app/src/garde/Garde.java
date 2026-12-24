@@ -1,6 +1,7 @@
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.EOFException;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -18,6 +19,7 @@ import java.time.Duration;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Map;
+import java.util.Properties;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 import java.util.regex.Matcher;
@@ -119,9 +121,9 @@ public final class Garde {
             String pseudo = debut.texte(64);
             // Fabric et NeoForge ajoutent leur marque à l'adresse tapée, après un zéro.
             int zero = tape.indexOf('\0');
-            String refus = local || !pret() ? null : verifier(pseudo, ip, zero < 0 ? tape : tape.substring(0, zero));
+            Refus refus = local || !pret() ? null : verifier(pseudo, ip, zero < 0 ? tape : tape.substring(0, zero));
             if (refus != null) {
-                dire("INFO", (pseudo.matches("[A-Za-z0-9_.]{1,17}") ? pseudo : "Un joueur") + " refusé en connexion directe (" + refus + ").");
+                dire("INFO", (pseudo.matches("[A-Za-z0-9_.]{1,17}") ? pseudo : "Un joueur") + " n'est pas entré : " + (refus.titre == null ? refus.raison : refus.titre) + ".");
                 refuser(joueur, message(refus));
                 return;
             }
@@ -224,12 +226,17 @@ public final class Garde {
 
     static String ip(InetAddress a) { return a.getHostAddress().replaceAll("%.*$", ""); }
 
-    // Null : il entre. Sinon la raison du refus.
-    static String verifier(String pseudo, String ip, String tape) {
-        if (!pseudo.matches("[A-Za-z0-9_]{1,16}")) return "refuse";
+    // titre, texte, faire : rédigés par le Worker (messageEntree) ; null quand il ne répond pas, ou s'il est plus ancien.
+    record Refus(String raison, String titre, String texte, String faire) {
+        Refus(String raison) { this(raison, null, null, null); }
+    }
+
+    // Null : il entre.
+    static Refus verifier(String pseudo, String ip, String tape) {
+        if (!pseudo.matches("[A-Za-z0-9_]{1,16}")) return new Refus("refuse");
         String cle = pseudo.toLowerCase() + "|" + ip;
         try {
-            String corps = "{\"pseudo\":" + json(pseudo) + ",\"ip\":" + json(ip) + ",\"nom\":" + json(tape) + "}";
+            String corps = "{\"pseudo\":" + json(pseudo) + ",\"ip\":" + json(ip) + ",\"nom\":" + json(tape) + ",\"verifie\":" + comptesVerifies() + "}";
             HttpRequest req = HttpRequest.newBuilder(URI.create(worker.replaceAll("/+$", "") + "/direct/entree"))
                 .timeout(Duration.ofSeconds(8)).header("User-Agent", "cloudex-plugin/1").header("X-Code", code).header("X-Salon", serveur)
                 .header("content-type", "application/json").POST(HttpRequest.BodyPublishers.ofString(corps)).build();
@@ -237,13 +244,26 @@ public final class Garde {
             if (r.statusCode() == 200 && r.body().matches("(?s).*\"entre\"\\s*:\\s*true.*")) { entres.put(cle, System.currentTimeMillis()); return null; }
             Matcher m = Pattern.compile("\"raison\"\\s*:\\s*\"([a-z-]+)\"").matcher(r.body());
             if (r.statusCode() >= 500 || !m.find()) throw new IOException("réponse " + r.statusCode());
-            return m.group(1);
+            return new Refus(m.group(1), champ(r.body(), "titre"), champ(r.body(), "texte"), champ(r.body(), "faire"));
         } catch (Exception e) {
             Long avant = entres.get(cle);
             if (avant != null && System.currentTimeMillis() - avant < MEMOIRE_ENTREES) return null;
             dire("WARN", "Connexion de " + pseudo + " pas vérifiée : " + e.getMessage());
-            return "erreur";
+            return new Refus("erreur");
         }
+    }
+
+    // online-mode vaut true quand la ligne manque, comme pour le serveur.
+    static boolean comptesVerifies() {
+        Properties p = new Properties();
+        try (InputStream f = new FileInputStream("server.properties")) { p.load(f); } catch (IOException e) { }
+        return !"false".equalsIgnoreCase(p.getProperty("online-mode", "true").trim());
+    }
+
+    // Un texte de la réponse du Worker, déjà échappé pour JSON : rendu tel quel, il repart dans le message.
+    static String champ(String corps, String cle) {
+        Matcher m = Pattern.compile("\"" + cle + "\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").matcher(corps);
+        return m.find() ? m.group(1) : null;
     }
 
     // Au premier joueur seulement : le chargement du serveur ne l'attend pas.
@@ -252,9 +272,11 @@ public final class Garde {
         return http;
     }
 
-    static String message(String raison) {
+    static String message(Refus r) {
+        if (r.titre != null && r.texte != null && r.faire != null)
+            return "{\"text\":\"\",\"extra\":[{\"text\":\"" + r.titre + "\",\"color\":\"yellow\"},{\"text\":\"\\n\\n" + r.texte + "\",\"color\":\"gray\"},{\"text\":\"\\n\\n" + r.faire + "\"}]}";
         String n = nom == null ? serveur : nom, titre = n, suite;
-        switch (raison) {
+        switch (r.raison) {
             case "refuse": suite = "Tu ne peux pas rejoindre ce serveur."; break;
             case "erreur": suite = "Impossible de vérifier ta connexion pour le moment.\nRéessaie dans une minute."; break;
             case "plein": suite = "Trop de nouveaux joueurs depuis ta connexion aujourd'hui.\nRéessaie demain."; break;

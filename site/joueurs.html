@@ -1,5 +1,6 @@
-<!-- Les joueurs d'un serveur qui tourne sur ce PC : expulser, bannir, nommer opérateur. Morceau ajouté après pilote.html
-     (Cloudex.page) ; les ordres sont dans app/src/CanalJoueurs.cs. -->
+<!-- Les joueurs d'un serveur : expulser, bannir, nommer opérateur quand il tourne sur ce PC (app/src/CanalJoueurs.cs) ; donner le
+     personnage d'un ancien pseudo au nouveau quand il est éteint (app/src/MemeJoueur.cs). Morceau ajouté après pilote.html
+     (Cloudex.page). -->
 <style>
   .jo { display: grid; gap: 16px; max-width: 920px; margin: 0 auto; }
   .jo section { margin: 0; padding: 16px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; }
@@ -19,7 +20,16 @@
   .jo-cherche { width: 100%; height: 40px; margin-bottom: 8px; padding: 0 12px; background: var(--puits); border: 2px solid var(--bord); border-radius: 4px; color: var(--texte); font: 14px/20px var(--police); }
   .jo-cherche:focus { outline: none; border-color: var(--cle); }
   .jo-fiche { display: grid; gap: 12px; margin-top: 16px; } .jo-fiche .pl-bouton { justify-content: center; height: 44px; }
+  .jo-deux { display: flex; align-items: center; justify-content: center; gap: 16px; margin: 16px 0; }
+  .jo-deux span:not(.tete) { display: grid; justify-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; } .jo-deux .tete { width: 56px; height: 56px; }
+  .jo-deux svg { width: 24px; height: 24px; flex: none; color: var(--texte-2); }
+  .pl-fen ul.jo-choix { display: grid; gap: 4px; max-height: 50vh; margin: 12px 0 0; padding: 0; overflow-y: auto; list-style: none; }
+  .jo-choix button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 6px 8px; background: none; border: 0; border-radius: 4px; color: var(--texte); font: 14px/20px var(--police); text-align: left; cursor: pointer; }
+  .jo-choix button:hover { background: var(--puits); } .jo-choix .tete { width: 40px; height: 40px; flex: none; } .jo-choix small { display: block; color: var(--texte-2); font-size: 13px; }
+  .jo-quand { display: flex; align-items: baseline; gap: 8px; min-width: 0; } .jo-quand small { flex: none; }
+  .jo-haut { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; } .jo .jo-haut h2 { margin: 0; }
   @media (max-width: 760px) {
+    .jo-peut { flex-wrap: wrap; } .jo-peut .pl-bouton, .jo-haut .pl-bouton { width: 100%; justify-content: center; }
     .jo section { padding: 12px 16px; }
     .jo-rang .jo-gestes:has(+ .jo-gerer) { display: none; } .jo-rang .jo-gerer { display: inline-flex; } .jo-op:has(~ .jo-gerer) { display: block; }
     .jo-cherche { font-size: 16px; }
@@ -37,8 +47,20 @@
     operateur: (n) => n + " peut taper toutes les commandes du jeu.", retirer: (n) => n + " n’a plus les commandes du jeu." };
   const image = (nom) => !palworld() && el("img", { alt: "", src: "/api/icone?nom=" + nom });
 
+  // Pourquoi un joueur n'a pas pu entrer, et quoi faire. Le Worker l'a déjà dit au joueur (messageEntree, survie-gifi.js).
+  const REFUS = {
+    refuse: () => "Banni. Pour qu’il revienne, débannis-le.",
+    connexion: (e) => "Il joue sur la connexion de " + (e.autre || "quelqu’un") + ", banni. Pour qu’il entre, débannis " + (e.autre || "ce joueur") + ".",
+    pris: () => "Ce pseudo joue d’habitude depuis une autre connexion. Si c’est bien lui, dis-lui d’ouvrir Cloudex sur son PC, puis de revenir.",
+    casse: (e) => "Son pseudo ici s’écrit " + e.autre + ". Il doit le remettre dans son launcher.",
+    renomme: (e) => "Son personnage est passé à " + e.autre + ". Il doit mettre ce pseudo dans son launcher.",
+    plein: () => "Trop de nouveaux pseudos créés aujourd’hui depuis sa connexion. Il peut réessayer demain.",
+    complet: () => "La liste des joueurs du serveur est pleine.",
+  };
+  const FLECHE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+
   function pageJoueurs(zone, depart) {
-    let c = depart, lus = null, refus = "", lecture = false, lueCle = "", dessinee = "", terme = "", fiche = null;
+    let transfert = false, c = depart, lus = null, refus = "", lecture = false, lueCle = "", dessinee = "", terme = "", fiche = null;
     const occupes = new Set();
     const racine = el("div", { class: "jo" });
     zone.append(racine);
@@ -52,7 +74,8 @@
     async function agir(j, action, motif) {
       if (occupes.has(j.id)) return;
       occupes.add(j.id); montrer();
-      try { lus = (await c.ordre("joueurGerer", { action, joueur: j.nom, joueurId: j.id, motif }, 45000)).liste; dire(FAIT[action](sansPoint(j.nom))); }
+      try { const r = await c.ordre("joueurGerer", { action, joueur: j.nom, joueurId: j.id, motif }, 45000); lus = r.liste;
+        dire(FAIT[action](sansPoint(j.nom)) + (r.partage && r.partage.length ? " " + r.partage.join(", ") + " joue sur la même connexion, elle reste ouverte." : "")); }
       catch (e) { dire(e.message, true); }
       occupes.delete(j.id); montrer();
     }
@@ -60,7 +83,7 @@
       const motif = el("input", { "aria-label": "Raison", placeholder: "Raison (facultatif)", maxlength: "100", autocomplete: "off" });
       const form = el("form", {}, motif, el("div", { class: "pl-fin" }, el("button", { type: "button", class: "pl-bouton", texte: "Annuler", clic: () => f.close() }), el("button", { class: "pl-bouton danger", texte: "Bannir" })));
       form.addEventListener("submit", (ev) => { ev.preventDefault(); f.close(); agir(j, "bannir", motif.value.trim()); });
-      const f = fenetre({ titre: "Bannir " + sansPoint(j.nom), texte: "Tu pourras débannir ici." + (palworld() ? "" : " La raison s’affiche sur son écran."), contenu: form });
+      const f = fenetre({ titre: "Bannir " + sansPoint(j.nom), texte: palworld() ? "Tu pourras débannir ici." : "Il ne pourra pas revenir avec un autre pseudo depuis la même connexion. La raison s’affiche sur son écran. Tu pourras débannir ici.", contenu: form });
       motif.focus();
     }
 
@@ -73,6 +96,62 @@
       champ.addEventListener("change", () => { fermer(); agir(j, champ.checked ? "operateur" : "retirer"); });
       return [!palworld() && el("label", { class: "ge-inter", title: "Peut taper toutes les commandes du jeu" }, C.image("blocsCommande"), "Opérateur", champ, el("i")),
         j.enJeu && !moi && b("Expulser", "Oak_Door", () => agir(j, "expulser")), !moi && b("Bannir", "Barrier", () => bannir(j))].filter(Boolean);
+    }
+    // Un joueur qui change de pseudo est un nouveau joueur pour Minecraft : l'admin lui rend son personnage, serveur éteint.
+    const saitDonner = () => !palworld() && !!c.pc && c.pc.sait.includes("memeJoueur");
+    const eteint = () => !!c.etat && c.etat.mode === "libre" && !!c.serveur && !c.serveur.hebergeur;
+    const nomme = (nom) => S.joueurs().find((j) => j.uuid && j.nom.toLowerCase() === nom.toLowerCase());
+    const vuLe = (j) => (j.derniere ? "Vu " + S.ilYa(j.derniere) : "");
+    const parDate = () => S.joueurs().filter((j) => j.uuid && !j.nom.startsWith(".")).sort((a, b) => (b.derniere || 0) - (a.derniere || 0));
+    function choisir(titre, l, suite) {
+      const f = fenetre({ titre, contenu: el("ul", { class: "jo-choix" }, l.map((j) => el("li", {}, el("button", { type: "button", clic: () => { f.close(); suite(j); } },
+        S.tete(j), el("span", {}, j.nom, vuLe(j) && el("small", { texte: vuLe(j) })))))), boutons: [{ texte: "Annuler" }] });
+    }
+    const aChange = () => choisir("Quel est son nouveau pseudo ?", parDate(), (nouveau) =>
+      choisir("Quel était l’ancien pseudo de " + nouveau.nom + " ?", parDate().filter((j) => j.uuid !== nouveau.uuid), (ancien) => confirmer(ancien, nouveau)));
+    function confirmer(ancien, nouveau) {
+      const deux = el("div", { class: "jo-deux" }, el("span", {}, S.tete(ancien), ancien.nom), el("span", {}, S.tete(nouveau), nouveau.nom));
+      deux.firstChild.insertAdjacentHTML("afterend", FLECHE);
+      fenetre({ titre: "Donner le personnage de " + ancien.nom + " à " + nouveau.nom + " ?", contenu: el("div", {}, deux,
+        el("p", { texte: nouveau.nom + " reprend l’inventaire, la position, les progrès, les stats et les droits de " + ancien.nom + "." }),
+        el("p", { texte: "Ce que " + nouveau.nom + " avait est remplacé. " + ancien.nom + " ne pourra plus entrer. Une copie des deux est gardée sur ton PC avant." })),
+      boutons: [{ texte: "Annuler" }, { texte: "Donner le personnage", style: "principal", action: () => { donner(ancien, nouveau); } }] });
+    }
+    async function donner(ancien, nouveau) {
+      transfert = true; montrer();
+      try {
+        const r = await c.ordre("memeJoueur", { de: ancien.uuid, vers: nouveau.uuid }, 600000);
+        dire(r.nouveau + " a repris le personnage de " + r.ancien + "." + (r.acces ? "" : " Le cloud n’a pas été prévenu, " + r.ancien + " peut encore entrer."));
+        S.relire();
+      } catch (e) { dire(e.message, true); }
+      transfert = false; montrer();
+    }
+    // Un pseudo neuf arrivé par la connexion d'un joueur connu : c'est peut-être lui.
+    function peutEtre() {
+      if (!saitDonner()) return null;
+      const l = ((c.etat.entrees || {}).peutEtre || []).map((p) => [nomme(p.ancien), nomme(p.nouveau)]).filter(([a, n]) => a && n);
+      return l.length > 0 && el("section", {}, el("h2", { texte: "Pseudo changé ?" }), el("ul", {}, l.map(([a, n]) => el("li", { class: "jo-rang jo-peut" }, S.tete(n),
+        el("span", { class: "jo-qui" }, el("b", { texte: n.nom }), el("small", { texte: "Arrivé par la connexion de " + a.nom + "." + (eteint() ? "" : " Si c’est lui, éteins le serveur pour lui rendre son personnage ici.") })),
+        eteint() && el("button", { type: "button", class: "pl-bouton", clic: () => confirmer(a, n) }, image("Name_Tag"), "C’est le même joueur")))));
+    }
+    function refuses() {
+      const l = ((c.etat.entrees || {}).essais || []).filter((e) => REFUS[e.raison]);
+      return l.length > 0 && el("section", {}, el("h2", { texte: "N’ont pas pu entrer" }), el("ul", {}, l.map((e) => el("li", { class: "jo-rang" }, S.tete(nomme(e.pseudo) || { nom: e.pseudo }),
+        el("span", { class: "jo-qui" }, el("span", { class: "jo-quand" }, el("b", { texte: e.pseudo }), el("small", { texte: S.ilYa(e.quand) })), el("small", { texte: REFUS[e.raison](e) }))))));
+    }
+    // Serveur éteint : les joueurs déjà venus, pour rendre son personnage à qui a changé de pseudo.
+    function montrerEteint() {
+      const l = parDate();
+      const k = "eteint" + transfert + terme + JSON.stringify([l.map((j) => [j.uuid, j.nom, j.derniere]), c.etat.entrees]);
+      if (k === dessinee) return;
+      dessinee = k;
+      zone.querySelectorAll(".pl-vide").forEach((x) => x.remove()); racine.hidden = false;
+      if (transfert) { racine.replaceChildren(el("p", { class: "ge-attend-pc", role: "status" }, el("span", { class: "ge-roue" }), "Le personnage change de pseudo. Garde Cloudex ouvert.")); return; }
+      const tape = document.activeElement === cherche, filtres = l.filter((j) => j.nom.toLowerCase().includes(terme.toLowerCase()));
+      racine.replaceChildren(...[peutEtre(), refuses(), el("section", {}, el("div", { class: "jo-haut" }, el("h2", { texte: "Déjà venus" }), l.length > 1 && el("button", { type: "button", class: "pl-bouton", clic: aChange }, image("Name_Tag"), "Un joueur a changé de pseudo")),
+        el("small", { texte: "Expulser, bannir et nommer opérateur se font serveur allumé." }),
+        l.length > 12 && cherche, el("ul", {}, filtres.map((j) => el("li", { class: "jo-rang" }, S.tete(j), el("span", { class: "jo-qui" }, el("b", { texte: j.nom }), vuLe(j) && el("small", { texte: vuLe(j) }))))))].filter(Boolean));
+      if (tape) cherche.focus();
     }
     function ouvrirFiche(j) {
       fiche = fenetre({ titre: sansPoint(j.nom), contenu: el("div", { class: "jo-fiche" }, gestes(j, () => fiche.close())), boutons: [{ texte: "Fermer" }] });
@@ -94,6 +173,11 @@
       // Palworld : le serveur ne sait bannir que par l'identifiant du compte, qu'il ne donne que pour qui est en jeu.
       if (!palworld()) for (const p of connus) if (p.uuid && !l.some((j) => j.uuid === p.uuid)) l.push({ id: p.uuid, uuid: p.uuid, nom: p.nom, derniere: p.derniere, bedrock: p.bedrock });
       for (const j of l) if (!palworld()) j.enJeu = jeu.has(j.nom.toLowerCase());
+      // Bannis de la liste d'entrée seulement : le jeu ne les a pas dans la sienne.
+      for (const r of (c.etat.entrees || {}).refuses || []) if (!l.some((j) => j.banni && j.nom.toLowerCase() === r.pseudo.toLowerCase())) {
+        const lui = l.find((j) => j.nom.toLowerCase() === r.pseudo.toLowerCase());
+        if (lui) Object.assign(lui, { banni: true, quand: r.quand }); else l.push({ id: "entree:" + r.pseudo, nom: r.pseudo, banni: true, quand: r.quand, motif: r.motif });
+      }
       return l.sort((a, b) => (b.derniere || 0) - (a.derniere || 0) || a.nom.localeCompare(b.nom));
     }
     const section = (titre, l, vide, tete) => (l.length || vide) && el("section", {}, el("h2", { texte: titre }), tete, l.length ? el("ul", {}, l.map(rang)) : el("small", { texte: vide }));
@@ -103,6 +187,7 @@
       const h = c.serveur && c.serveur.hebergeur, la = enLigne();
       if (!la) {
         lueCle = ""; lus = null;
+        if (saitDonner() && (transfert || (eteint() && S.joueurs().length))) return montrerEteint();
         const ici = c.etat && c.etat.mode === "moi";
         const texte = !c.serveur ? "" : ici ? "Les joueurs arrivent une fois le serveur en ligne." : h ? "Le serveur tourne chez " + h.pseudo + ". Les joueurs se gèrent depuis ce PC-là." : "Les joueurs se gèrent quand le serveur tourne sur ton PC.";
         if (dessinee !== texte) { dessinee = texte; racine.hidden = true; zone.querySelectorAll(".pl-vide").forEach((x) => x.remove()); zone.append(el("div", { class: "pl-vide" }, el("p", { texte }))); }
@@ -111,15 +196,15 @@
       // Relus quand quelqu'un entre ou sort.
       const cle = c.pc.pc + (c.etat.joueurs || []).join("\n");
       if (cle !== lueCle && !lecture) { lueCle = cle; lire(); }
-      const l = lus && reunir(), k = JSON.stringify([l, refus, [...occupes], terme, c.etat.pseudo]);
+      const l = lus && reunir(), k = JSON.stringify([l, refus, [...occupes], terme, c.etat.pseudo, c.etat.entrees]);
       if (k === dessinee) return;
       dessinee = k;
       zone.querySelectorAll(".pl-vide").forEach((x) => x.remove()); racine.hidden = false;
       if (!l) { racine.replaceChildren(el("p", { class: "ge-attend-pc" }, refus || el("span", { class: "ge-roue" }), !refus && "Lecture des joueurs", refus && el("button", { type: "button", class: "pl-bouton", texte: "Réessayer", clic: () => { refus = ""; lire(); } }))); return; }
       const libres = l.filter((j) => !j.banni), dehors = libres.filter((j) => !j.enJeu), filtres = dehors.filter((j) => j.nom.toLowerCase().includes(terme.toLowerCase()));
       const tape = document.activeElement === cherche;
-      racine.replaceChildren(...[section("En jeu", libres.filter((j) => j.enJeu), "Personne en ce moment."),
-        !palworld() && dehors.length > 0 && section("Déjà venus", filtres, "Aucun joueur de ce nom.", dehors.length > 12 && cherche), section("Bannis", l.filter((j) => j.banni))].filter(Boolean));
+      racine.replaceChildren(...[peutEtre(), section("En jeu", libres.filter((j) => j.enJeu), "Personne en ce moment."),
+        !palworld() && dehors.length > 0 && section("Déjà venus", filtres, "Aucun joueur de ce nom.", dehors.length > 12 && cherche), refuses(), section("Bannis", l.filter((j) => j.banni))].filter(Boolean));
       if (tape) cherche.focus();
     }
     const cherche = el("input", { class: "jo-cherche", type: "search", "aria-label": "Chercher un joueur", placeholder: "Chercher un joueur", autocomplete: "off" });

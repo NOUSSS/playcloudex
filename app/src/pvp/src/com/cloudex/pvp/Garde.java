@@ -26,7 +26,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerLoginEvent;
 
-// Qui peut entrer : même question au Worker (/direct/entree) et mêmes messages que le plugin Cloudex
+// Qui peut entrer : même question au Worker (/direct/entree) que le plugin Cloudex
 // (app/src/plugin), pour l'API de la 1.8. Garder les deux d'accord. L'appli n'ouvre la box qu'après la ligne
 // « Garde de la connexion directe active. », lue une seule fois, à « Done ».
 final class Garde implements Listener {
@@ -76,12 +76,13 @@ final class Garde implements Listener {
         InetAddress a = e.getAddress();
         if (a == null || a.isLoopbackAddress() || a.isSiteLocalAddress() || a.isLinkLocalAddress() || a.isAnyLocalAddress()) return;
         if (a instanceof Inet6Address && (a.getAddress()[0] & 0xfe) == 0xfc) return;
-        String ip = a.getHostAddress().replaceAll("%.*$", ""), pseudo = e.getName(), cle = pseudo.toLowerCase() + "|" + ip, raison;
+        String ip = a.getHostAddress().replaceAll("%.*$", ""), pseudo = e.getName(), cle = pseudo.toLowerCase() + "|" + ip, raison, dit = null;
         try {
             JsonObject c = new JsonObject();
             c.addProperty("pseudo", pseudo);
             c.addProperty("ip", ip);
             c.addProperty("nom", nomTape(pseudo));
+            c.addProperty("verifie", pvp.getServer().getOnlineMode());
             HttpRequest req = HttpRequest.newBuilder(URI.create(worker.replaceAll("/+$", "") + "/direct/entree"))
                 .timeout(Duration.ofSeconds(8)).header("User-Agent", "cloudex-plugin/1").header("X-Code", code).header("X-Salon", serveur)
                 .header("content-type", "application/json").POST(HttpRequest.BodyPublishers.ofString(new Gson().toJson(c))).build();
@@ -92,15 +93,21 @@ final class Garde implements Listener {
             if (o.has("entre") && o.get("entre").getAsBoolean()) { entres.put(cle, System.currentTimeMillis()); return; }
             raison = o.has("raison") && !o.get("raison").isJsonNull() ? o.get("raison").getAsString() : "";
             if (raison.isEmpty()) throw new IllegalStateException("réponse " + o);
+            if (o.has("message") && o.get("message").isJsonObject()) {
+                JsonObject m = o.getAsJsonObject("message");
+                dit = "§e" + m.get("titre").getAsString() + "\n\n§7" + m.get("texte").getAsString().replace("\n", "\n§7") + "\n\n§f" + m.get("faire").getAsString().replace("\n", "\n§f");
+            }
         } catch (Exception ex) {
             Long avant = entres.get(cle);
             if (avant != null && System.currentTimeMillis() - avant < MEMOIRE_ENTREES) return;
             pvp.getLogger().warning("Connexion de " + pseudo + " pas vérifiée : " + ex.getMessage());
             raison = "erreur";
         }
-        pvp.getLogger().info(pseudo + " refusé en connexion directe (" + raison + ").");
-        e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_WHITELIST, message(raison));
+        pvp.getLogger().info(pseudo + " n'est pas entré : " + (dit == null ? raison : dit.substring(2).split("\n", 2)[0]) + ".");
+        e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_WHITELIST, dit == null ? message(raison) : dit);
     }
+
+    // Le Worker rédige les refus (messageEntree) ; ceux-ci servent quand il ne répond pas, ou s'il est plus ancien.
 
     String message(String raison) {
         String n = "§e" + (nom == null ? serveur : nom);

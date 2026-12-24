@@ -19,7 +19,7 @@ const SEAU = {
 const instances = new Map();
 const env = { SEAU, ADMIN: "admin-test", DOMAINE: "exemple.fr", ZONE_DNS: "zone-essai", SITE: "https://cloudex.exemple.fr" };
 env.COORD = { idFromName: (n) => n, get: (id) => { if (!instances.has(id)) { const st = new Map();
-  instances.set(id, new Coordinateur({ storage: { get: async k => st.get(k), put: async (k, v) => { st.set(k, structuredClone(v)); }, setAlarm: async () => {} } }, env)); }
+  instances.set(id, new Coordinateur({ storage: { get: async k => st.get(k), put: async (k, v) => { st.set(k, structuredClone(v)); }, setAlarm: async () => {} }, blockConcurrencyWhile: (f) => f() }, env)); }
   const o = instances.get(id); return { fetch: (r) => o.fetch(r) }; } };
 // Registre : petit-bois sur e2 (25602), monde avec usercache (Ami, Copain, .Xboxeur, Intrus banni).
 // Il garde les restes du temps du relais, qui ne doivent plus servir à rien.
@@ -58,7 +58,7 @@ const verifie = (n, c, d) => { if (c) { ok++; console.log("OK   ", n); } else { 
 let r = await appel("/etat"), t;
 const noms = (r.j.acces && r.j.acces.joueurs || []).map((j) => j.pseudo).sort();
 verifie("liste amorcée sans le banni", JSON.stringify(noms) === JSON.stringify([".Xboxeur", "Ami", "Copain"]), r.j.acces);
-verifie("banni dans les refusés", r.j.acces.refuses.some((x) => x.pseudo === "intrus"), r.j.acces);
+verifie("banni dans les refusés", r.j.acces.refuses.some((x) => x.pseudo === "Intrus"), r.j.acces);
 t = await entrer("Inconnu");
 verifie("pseudo jamais vu : entre tout seul", t.entre === true, t);
 r = await appel("/etat");
@@ -112,6 +112,33 @@ t = [await entrer("JamaisVu", { ip: "5.6.7.5" })];
 await appel("/acces/decider", { pseudo: "JamaisVu", decision: "debannir" });
 t.push(await entrer("JamaisVu", { ip: "5.6.7.5" }));
 verifie("banni sans connexion notée, puis débanni", !t[0].entre && t[1].entre === true, t);
+// Une garde récente dit si les comptes sont vérifiés (« verifie ») ; sans eux, le pseudo fait le joueur, majuscules comprises.
+const recent = async (pseudo, ip, verifie = false, nom = NOM) => (await appel("/direct/entree", { pseudo, ip, nom, verifie })).j;
+const dit = (x, ...mots) => !!x.message && ["titre", "texte", "faire"].every((k) => x.message[k]) && mots.every((m) => JSON.stringify(x.message).includes(m));
+await recent("Malo", "7.0.0.1");
+t = await recent("malo", "7.0.0.1");
+verifie("autre majuscule : refusé, avec le pseudo à remettre", !t.entre && t.raison === "casse" && dit(t, "Écris Malo dans"), t);
+t = await recent("malo", "7.0.0.2");
+verifie("d'une autre connexion : pris, sans dire la majuscule", t.raison === "pris" && dit(t, "Petit Bois", "Ouvre Cloudex"), t);
+t = [await recent("Malo", "7.0.0.2", true), await recent("Malo", "7.0.0.2")];
+verifie("compte vérifié : entre d'ailleurs, sans ouvrir cette connexion", t[0].entre === true && t[1].raison === "pris", t);
+t = [await recent("MaloTV", "7.0.0.1"), await recent("MaloTV", "7.0.0.1")];
+verifie("nouveau pseudo sur sa connexion : prévenu une fois, puis entre", t[0].raison === "nouveau" && dit(t[0], "remets Malo ") && t[1].entre === true, t);
+r = await appel("/etat");
+verifie("l'hôte voit que c'est peut-être Malo", r.j.acces.joueurs.find((j) => j.pseudo === "MaloTV").peutEtre === "Malo" && !JSON.stringify(r.j.acces).includes("7.0.0."), r.j.acces);
+r = await appel("/acces/decider", { pseudo: "MaloTV", ancien: "Malo", decision: "renommer" });
+t = [await recent("MaloTV", "7.0.0.1"), await recent("Malo", "7.0.0.1"), await recent("Malo", "7.0.0.3")];
+verifie("même joueur : le nouveau entre, l'ancien y renvoie et reste pris", r.statut === 200 && t[0].entre === true && t[1].raison === "renomme" && dit(t[1], "Écris MaloTV") && t[2].raison === "pris", t);
+await recent("Colocataire", "7.0.0.1"); await recent("Colocataire", "7.0.0.1");
+r = await appel("/acces/decider", { pseudo: "MaloTV", decision: "bannir" });
+t = [await recent("Colocataire", "7.0.0.1"), await recent("malotv", "7.0.0.4"), await recent("Autre", "7.0.0.4")];
+verifie("banni : son colocataire joue encore, et l'hôte le sait", t[0].entre === true && JSON.stringify(r.j.partage) === '["Colocataire"]', [t, r.j.partage]);
+verifie("banni d'une autre connexion : elle se ferme aussi", t[1].raison === "refuse" && dit(t[1], "Tu es banni de Petit Bois") && t[2].raison === "refuse" && dit(t[2], "Ta connexion est bannie", "MaloTV"), t);
+await appel("/acces/decider", { pseudo: "MaloTV", decision: "debannir" });
+t = [await recent("MaloTV", "7.0.0.4"), await recent("MaloTV", "7.0.0.1"), await recent("Autre", "7.0.0.4")];
+verifie("débanni : ses connexions rouvrent, celle d'un essai ne lui est pas donnée", t[0].raison === "pris" && t[1].entre === true && t[2].entre === true, t);
+r = await appel("/etat");
+verifie("les refus sont montrés à l'hôte, sans IP", r.j.acces.essais.some((e) => e.pseudo === "malo" && e.raison === "pris") && !JSON.stringify(r.j.acces).includes("7.0.0."), r.j.acces.essais);
 for (const p of ["Flot1", "Flot2", "Flot3"]) await entrer(p, { ip: "5.6.7.7" });
 t = await entrer("Flot4", { ip: "5.6.7.7" });
 verifie("4e nouveau pseudo de la même IP dans la journée : refusé", !t.entre && t.raison === "plein", t);
@@ -252,6 +279,26 @@ coord.s.verrou.signal = Date.now() - 2 * 60 * 1000;
 await coord.alarm();
 verifie("hôte muet : adresse garée", garee() && coord.s.direct === null, [de(NOM), coord.s.direct]);
 await appel("/liberer", { jeton: p.j.jeton });
+// Commandes op, ban et pardon tapées dans la console : suivies au monde envoyé. L'hôte a son pseudo réservé.
+{
+  const h = await appel("/prendre", { machine: "pc-hote", pseudo: "Hote" }), poser = async (n, o) => { const c = n.repeat(64); objets.set("petit-bois/objets/" + c, await gz(o)); return { h: c, t: 1 }; };
+  let base = coord.s.generation;
+  const envoyer = async (fichiers) => { const x = await appel("/monde", { jeton: h.j.jeton, base, fichiers }); base = x.j.generation; return x; };
+  await recent("Tricheur", "7.0.1.1");
+  const fin = (d) => new Date(d).toISOString().slice(0, 19).replace("T", " ") + " +0000";
+  let e = await envoyer({ "ops.json": await poser("c", [{ name: "Chef", uuid: "5" }]), "banned-players.json": await poser("d", [{ name: "Tricheur", uuid: "6", reason: "Triche", expires: "forever" },
+    { name: "Fini", uuid: "7", expires: fin(Date.now() - 60000) }, { name: "Bientot", uuid: "8", expires: fin(Date.now() + 1500) }]) });
+  t = [await recent("Hote", "7.0.1.9"), await recent("Chef", "7.0.1.9"), await recent("Tricheur", "7.0.1.1"), await recent("Tricheur2", "7.0.1.1"), await recent("Fini", "7.0.1.2"), await recent("Bientot", "7.0.1.3")];
+  verifie("hôte et opérateur jamais venus : pseudos gardés", e.statut === 200 && t[0].raison === "pris" && t[1].raison === "pris", [e, t]);
+  verifie("banni dans la console : lui et sa connexion, avec la raison", dit(t[2], "Raison : Triche") && t[3].raison === "refuse", t);
+  await new Promise((ok) => setTimeout(ok, 1600));
+  t = [t[4], t[5], await recent("Bientot", "7.0.1.3")];
+  verifie("bannissement fini : entre", t[0].entre === true && t[1].raison === "refuse" && t[2].entre === true, t);
+  await envoyer({ "ops.json": { h: "c".repeat(64), t: 1 }, "banned-players.json": await poser("e", []) });
+  t = [await recent("Tricheur", "7.0.1.1"), await recent("Tricheur2", "7.0.1.1")];
+  verifie("pardon dans la console : il revient", t[0].entre === true && t[1].raison === "nouveau", t);
+  await appel("/liberer", { jeton: h.j.jeton });
+}
 // Palworld : l'essai TCP fait foi pour le port UDP ; pas de SRV.
 ecoutes.set("82.66.1.9:19205", mot);
 let q = await depuis("82.66.1.9", "/prendre", { machine: "pc-pal", pseudo: "Ami" }, codePal);

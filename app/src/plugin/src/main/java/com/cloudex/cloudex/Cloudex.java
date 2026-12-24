@@ -352,12 +352,14 @@ public final class Cloudex extends JavaPlugin implements Listener {
         if (pseudo.startsWith(".") && e.getUniqueId().getMostSignificantBits() == 0) return;
         String cle = pseudo.toLowerCase() + "|" + ip;
         String raison;
+        JsonObject dit = null;
         try {
             JsonObject c = new JsonObject();
             c.addProperty("pseudo", pseudo);
             c.addProperty("ip", ip);
             // L'adresse tapée par le joueur : un robot vise l'IP nue de la box, le Worker le refuse.
             c.addProperty("nom", e.getHostname() == null ? "" : e.getHostname());
+            c.addProperty("verifie", getServer().getOnlineMode());
             HttpRequest req = HttpRequest.newBuilder(URI.create(worker.replaceAll("/+$", "") + "/direct/entree"))
                 .timeout(Duration.ofSeconds(8)).header("User-Agent", "cloudex-plugin/1").header("X-Code", code).header("X-Salon", serveur)
                 .header("content-type", "application/json").POST(HttpRequest.BodyPublishers.ofString(new Gson().toJson(c))).build();
@@ -368,18 +370,20 @@ public final class Cloudex extends JavaPlugin implements Listener {
             if (vrai(o, "entre")) { entres.put(cle, System.currentTimeMillis()); return; }
             raison = texte(o, "raison");
             if (raison.isEmpty()) throw new IllegalStateException("réponse " + o);
+            if (o.has("message") && o.get("message").isJsonObject()) dit = o.getAsJsonObject("message");
         } catch (Exception ex) {
             Long avant = entres.get(cle);
             if (avant != null && System.currentTimeMillis() - avant < MEMOIRE_ENTREES) return;
             getLogger().warning("Connexion de " + pseudo + " pas vérifiée : " + ex.getMessage());
             raison = "erreur";
         }
-        getLogger().info(pseudo + " refusé en connexion directe (" + raison + ").");
-        e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_WHITELIST, messageGarde(raison));
+        getLogger().info(pseudo + " n'est pas entré : " + (dit == null ? raison : texte(dit, "titre")) + ".");
+        e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_WHITELIST, dit == null ? messageGarde(raison) : Component.text()
+            .append(Component.text(texte(dit, "titre"), NamedTextColor.YELLOW)).append(gris("\n\n" + texte(dit, "texte")))
+            .append(Component.text("\n\n" + texte(dit, "faire"), NamedTextColor.WHITE)).build());
     }
 
-    // Les messages de l'aiguilleur du relais (relais/aiguilleur.mjs, messageGarde), mot pour mot (sans
-    // le domaine, que le plugin ne connaît pas).
+    // Le Worker rédige les refus (messageEntree) ; ceux-ci servent quand il ne répond pas, ou s'il est plus ancien.
     Component messageGarde(String raison) {
         String n = nom == null ? serveur : nom;
         return switch (raison) {
