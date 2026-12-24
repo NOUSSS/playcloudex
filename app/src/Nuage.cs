@@ -23,7 +23,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 
-namespace SurvieGifi
+namespace Cloudex
 {
     static class Json
     {
@@ -235,8 +235,11 @@ namespace SurvieGifi
     // phrase de son compte Cloudex (Compte.cs), secrète comme les codes.
     class Moi
     {
-        public string Machine, Pseudo, Pc, Phrase;
+        public string Machine, Pseudo, Pc;
         public bool Distance;   // lancement à distance autorisé (Fenetre.cs)
+        string phrase;
+        // La phrase du compte dit aussi au Worker qui appelle (Droits.cs).
+        public string Phrase { get { return phrase; } set { phrase = value; Nuage.Compte = Canal.Empreinte(value); } }
 
         public static Moi Charger()
         {
@@ -322,13 +325,16 @@ namespace SurvieGifi
         // jeu tournent.
         public static readonly int Preparations = Math.Max(1, Math.Min(8, Environment.ProcessorCount / 2));
 
+        // Empreinte de la phrase du compte (X-Compte) : à qui sont les permissions. null : pas encore de compte.
+        public static volatile string Compte;
+
         // Le code d'accès désigne le serveur ; X-Salon ne sert plus qu'à demander l'appli (« appli »).
         // Sans code (installation d'avant les codes, ou admin), l'ancienne clé et le salon.
         static HttpWebRequest Requete(string methode, string chemin, string salon, int delai, string code = null)
         {
             var req = (HttpWebRequest)WebRequest.Create(Connexion.Url + chemin);
             req.Method = methode;
-            req.UserAgent = "survie-gifi-appli/4";
+            req.UserAgent = "Cloudex/4";
             req.Timeout = delai;
             req.ReadWriteTimeout = delai;
             code = code ?? Connexion.Code;
@@ -342,7 +348,10 @@ namespace SurvieGifi
             string salon = null, string admin = null, int delai = 20000, string code = null)
         {
             var req = Requete(methode, chemin, salon, delai, code);
+            if (admin == null && req.Headers["X-Code"] != null) admin = Admin.Cle;   // il a toutes les permissions du serveur
             if (admin != null) req.Headers["X-Admin"] = admin;
+            string compte = Compte;
+            if (compte != null) req.Headers["X-Compte"] = compte;
             if (corps != null)
             {
                 byte[] donnees = Encoding.UTF8.GetBytes(Json.Serialiseur.Serialize(corps));
@@ -409,8 +418,8 @@ namespace SurvieGifi
                 }
                 byte[] donnees = corps == null ? new byte[0] : Encoding.UTF8.GetBytes(Json.Serialiseur.Serialize(corps));
                 code = code ?? Connexion.Code;
-                string tete = methode + " " + u.PathAndQuery + " HTTP/1.1\r\nHost: " + u.Authority + "\r\nUser-Agent: survie-gifi-appli/4\r\nConnection: close\r\n" +
-                    (string.IsNullOrEmpty(code) ? "" : "X-Code: " + code + "\r\n") + "X-Salon: " + Connexion.Salon + "\r\n" +
+                string tete = methode + " " + u.PathAndQuery + " HTTP/1.1\r\nHost: " + u.Authority + "\r\nUser-Agent: Cloudex/4\r\nConnection: close\r\n" +
+                    (string.IsNullOrEmpty(code) ? "" : "X-Code: " + code + "\r\n") + (Compte == null ? "" : "X-Compte: " + Compte + "\r\n") + "X-Salon: " + Connexion.Salon + "\r\n" +
                     "Content-Type: application/json\r\nContent-Length: " + donnees.Length + "\r\n\r\n";
                 byte[] envoi = Encoding.ASCII.GetBytes(tete).Concat(donnees).ToArray();
                 flux.Write(envoi, 0, envoi.Length);

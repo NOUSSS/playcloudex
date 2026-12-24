@@ -1,5 +1,5 @@
 // Lecture des mondes pour le MCP : fichiers d'une génération, NBT, régions .mca, objets et heures.
-// survie-gifi.js a ses propres lecteurs, réduits à ce que montre le site ; ceux-ci gardent tout.
+// cloudex-serveurs.js a ses propres lecteurs, réduits à ce que montre le site ; ceux-ci gardent tout.
 import { inflateSync } from "node:zlib";
 
 // ------------------------------------------------------------------ heures

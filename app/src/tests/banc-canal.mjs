@@ -1,5 +1,5 @@
 // Banc de « piloter depuis le site » (worker/canal.js) : le vrai Worker en mémoire, de faux WebSockets.
-// Usage : node --import wasm-loader.mjs banc-canal.mjs <survie-gifi.js>
+// Usage : node --import wasm-loader.mjs banc-canal.mjs <cloudex-serveurs.js>
 import { createHash } from "node:crypto";
 if (!crypto.subtle.timingSafeEqual) crypto.subtle.timingSafeEqual = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)) === 0;
 class Prise { constructor() { this.recus = []; this.ferme = null; }

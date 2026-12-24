@@ -1,5 +1,5 @@
 ﻿# Recompile « Cloudex.exe » (« Serveur Minecraft.exe » jusqu'à la version 16, « Serveurs de jeu.exe »
-# jusqu'à la 29) à partir de Cloudex.cs, Nuage.cs, Serveurs.cs, Creation.cs, Joueurs.cs, Palworld.cs, Consoles.cs, Sauvegardes.cs, Box.cs, Direct.cs, Compte.cs, Canal.cs, CanalGestion.cs, CanalJoueurs.cs, CanalMods.cs, PackJoueur.cs, Mods.cs, Pvp.cs, CanalPoste.cs, Mondes.cs, Installation.cs, Adresses.cs, Versions.cs, Stockage.cs, Reglages.cs, Publiee.cs, Allegement.cs, Regions.cs et Fenetre.cs.
+# jusqu'à la 29) à partir de Cloudex.cs, Nuage.cs, Serveurs.cs, Creation.cs, Joueurs.cs, Palworld.cs, Consoles.cs, Sauvegardes.cs, Box.cs, Direct.cs, Compte.cs, Canal.cs, CanalGestion.cs, CanalJoueurs.cs, Droits.cs, CanalMods.cs, PackJoueur.cs, Mods.cs, Modpacks.cs, Pvp.cs, CanalPoste.cs, Mondes.cs, Installation.cs, Adresses.cs, Versions.cs, Stockage.cs, Reglages.cs, Publiee.cs, Allegement.cs, Regions.cs et Fenetre.cs.
 #   -Publier : envoie ensuite cette version de l'appli dans le cloud ; chaque PC
 #              la récupère tout seul au prochain lancement de l'appli.
 #   -Version : numéro mis dans l'exe (aaaaMMjjHHmm), pour une version publiée sur GitHub (Versions.cs).
@@ -46,7 +46,7 @@ $arguments = @('/nologo', '/codepage:65001', '/target:winexe', '/optimize+', '/p
     '/r:System.Web.Extensions.dll', '/r:System.IO.Compression.dll', '/r:System.IO.Compression.FileSystem.dll',
     '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', '/r:System.Security.dll',
     "/r:$bin\Microsoft.Web.WebView2.Core.dll", "/r:$bin\Microsoft.Web.WebView2.WinForms.dll",
-    "$ici\Cloudex.cs", "$ici\Nuage.cs", "$ici\Serveurs.cs", "$ici\Creation.cs", "$ici\Joueurs.cs", "$ici\Palworld.cs", "$ici\Consoles.cs", "$ici\Sauvegardes.cs", "$ici\Box.cs", "$ici\Direct.cs", "$ici\Compte.cs", "$ici\Canal.cs", "$ici\CanalGestion.cs", "$ici\CanalJoueurs.cs", "$ici\CanalMods.cs", "$ici\PackJoueur.cs", "$ici\Mods.cs", "$ici\Pvp.cs", "$ici\CanalPoste.cs", "$ici\Mondes.cs", "$ici\Installation.cs", "$ici\Adresses.cs", "$ici\Versions.cs", "$ici\Stockage.cs", "$ici\Reglages.cs", "$ici\Publiee.cs", "$ici\Allegement.cs", "$ici\Regions.cs", "$ici\Fenetre.cs")
+    "$ici\Cloudex.cs", "$ici\Nuage.cs", "$ici\Serveurs.cs", "$ici\Creation.cs", "$ici\Joueurs.cs", "$ici\Palworld.cs", "$ici\Consoles.cs", "$ici\Sauvegardes.cs", "$ici\Box.cs", "$ici\Direct.cs", "$ici\Compte.cs", "$ici\Canal.cs", "$ici\CanalGestion.cs", "$ici\CanalJoueurs.cs", "$ici\Droits.cs", "$ici\CanalMods.cs", "$ici\PackJoueur.cs", "$ici\Mods.cs", "$ici\Modpacks.cs", "$ici\Pvp.cs", "$ici\CanalPoste.cs", "$ici\Mondes.cs", "$ici\Installation.cs", "$ici\Adresses.cs", "$ici\Versions.cs", "$ici\Stockage.cs", "$ici\Reglages.cs", "$ici\Publiee.cs", "$ici\Allegement.cs", "$ici\Regions.cs", "$ici\Fenetre.cs")
 if ($env:OS -eq 'Windows_NT') { & 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe' $arguments }
 else {
     . (Join-Path $ici 'compilateur.ps1')

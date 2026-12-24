@@ -20,5 +20,5 @@ mcs -nostdlib -noconfig -lib:$A -lib:$A/Facades -r:mscorlib.dll -r:System.dll -r
   -win32icon:icone.ico $MODULES \
   -r:System.Web.Extensions.dll -r:System.IO.Compression.dll -r:System.IO.Compression.FileSystem.dll -r:System.Windows.Forms.dll -r:System.Drawing.dll -r:System.Security.dll \
   -r:"$B/Microsoft.Web.WebView2.Core.dll" -r:"$B/Microsoft.Web.WebView2.WinForms.dll" \
-  Cloudex.cs Nuage.cs Serveurs.cs Creation.cs Joueurs.cs Palworld.cs Consoles.cs Sauvegardes.cs Box.cs Direct.cs Compte.cs Canal.cs CanalGestion.cs CanalJoueurs.cs CanalMods.cs PackJoueur.cs Mods.cs Pvp.cs CanalPoste.cs Mondes.cs Installation.cs Adresses.cs Versions.cs Stockage.cs Reglages.cs Publiee.cs Allegement.cs Regions.cs Fenetre.cs
+  Cloudex.cs Nuage.cs Serveurs.cs Creation.cs Joueurs.cs Palworld.cs Consoles.cs Sauvegardes.cs Box.cs Direct.cs Compte.cs Canal.cs CanalGestion.cs CanalJoueurs.cs Droits.cs CanalMods.cs PackJoueur.cs Mods.cs Modpacks.cs Pvp.cs CanalPoste.cs Mondes.cs Installation.cs Adresses.cs Versions.cs Stockage.cs Reglages.cs Publiee.cs Allegement.cs Regions.cs Fenetre.cs
 rm -rf "$RES"

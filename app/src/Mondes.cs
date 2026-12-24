@@ -14,7 +14,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace SurvieGifi
+namespace Cloudex
 {
     // Lecture d'un petit fichier NBT (level.dat) : dictionnaires, listes, nombres, textes. Les
     // tableaux de nombres sont sautés (null).
