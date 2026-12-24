@@ -157,7 +157,13 @@ static class EssaiBox
         var essai = box.Assembly.GetType("Cloudex.EssaiBox");
         box.Assembly.GetType("Cloudex.Connexion").GetField("Url").SetValue(null, http);
         var journal = new System.Collections.Generic.List<string>();
-        Func<object> faire = () => essai.GetMethod("Faire").Invoke(null, new object[] { "CODE", libre, libre, false, new Action<string>(journal.Add) });
+        var occupe = new System.Net.Sockets.TcpListener(IPAddress.Any, libre);
+        Func<object> faire = () =>
+        {
+            object rendu = essai.GetMethod("Faire").Invoke(null, new object[] { "CODE", libre, libre, false, new Action<string>(journal.Add) });
+            if (groupe != "7") { occupe.Start(); occupe.Stop(); }   // refusé si Faire n'a pas rendu le port
+            return rendu;
+        };
         Func<object, string> conclure = c => (string)essai.GetMethod("Conclure").Invoke(null, new[] { c });
         if (groupe == "4")
         {
@@ -176,14 +182,10 @@ static class EssaiBox
         {
             Regler("{\"boxFermee\":true}");
             object constat = faire();
-            var occupe = new System.Net.Sockets.TcpListener(IPAddress.Any, libre);
-            occupe.Start();   // refusé si Faire n'a pas rendu le port
             Cas("Essai de la box : fermée, et le port est rendu à chaque fois", Champ(constat, "Joint4") == "False" && conclure(constat) == "upnp", conclure(constat) + " " + string.Join(" | ", journal.ToArray()));
-            occupe.Stop();
         }
         if (groupe == "7")
         {
-            var occupe = new System.Net.Sockets.TcpListener(IPAddress.Any, libre);
             occupe.Start();
             Cas("Essai de la box : port déjà pris sur ce PC, on n'empêche pas d'héberger", conclure(faire()) == null);
             occupe.Stop();

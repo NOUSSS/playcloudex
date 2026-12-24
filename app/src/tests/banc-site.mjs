@@ -343,10 +343,10 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
     site("/api/joueurs?id=pal"); // A : jamais attendue, elle ne répondra pas
     await suspendue;
     garde.clear();
-    // Les minuteries cent fois plus courtes, la plus longue notée.
+    // Les minuteries cent fois plus courtes, leurs durées additionnées.
     const minuterie = globalThis.setTimeout;
     let dureeB = 0;
-    globalThis.setTimeout = (f, ms = 0, ...a) => { dureeB = Math.max(dureeB, ms); return minuterie(f, ms / 100, ...a); };
+    globalThis.setTimeout = (f, ms = 0, ...a) => { dureeB += ms; return minuterie(f, ms / 100, ...a); };
     const rb = await site("/api/joueurs?id=pal").finally(() => { globalThis.setTimeout = minuterie; });
     verifie("Palworld : lecture partagée qui ne revient pas, la demande suivante lit elle-même après l'attente", rb.statut === 200 && dureeB >= 19000 && dureeB < 30000, [rb.statut, dureeB]);
     garde.clear();
