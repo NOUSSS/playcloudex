@@ -55,6 +55,8 @@ namespace Cloudex
 
     static class FichesJoueurs
     {
+        const long TailleMax = 64 << 20;   // réglages, personnages, listes : jamais un tronçon du monde
+
         // Un fichier d'une génération du cloud (null : absent), gardé dans « cache » d'après son
         // sha256 ; « utilises » note ceux qui servent encore.
         public static Func<string, byte[]> LecteurCloud(Manifeste m, Arbre arbre, string cache, HashSet<string> utilises)
@@ -63,6 +65,7 @@ namespace Cloudex
             {
                 Fichier f;
                 if (!m.Fichiers.TryGetValue(rel, out f) || f.H == null || !Regex.IsMatch(f.H, "^[0-9a-f]{64}$")) return null;
+                if (f.T > TailleMax) throw new InvalidDataException("un fichier du cloud est trop gros : " + rel);
                 utilises.Add(f.H);
                 // Même fichier sur ce PC (monde déjà synchronisé) : pas besoin de le télécharger.
                 try

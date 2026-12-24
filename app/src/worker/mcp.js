@@ -35,7 +35,11 @@ const APPLI_OUBLIEE = 180 * 86400000;        // ms, appli plus synchronisée : s
 // le monde en 10 min (attaque depuis beaucoup de réseaux).
 const ECHECS_RESEAU = 20;
 const ECHECS_MAX = 1000;
+const ECHECS_RESEAU_CONNU = 200;   // d'un réseau où le compte s'est déjà ouvert
+const APPLIS_MAX = 50;              // PC gardés par compte, les derniers synchronisés
 const RESEAUX_COMPTE = 8;   // réseaux gardés par compte (empreintes)
+const AGENTS_MAX = 50;             // par compte ; au-delà, celui qui sert le moins récemment est retiré
+const RENOUVELLEMENTS_JOUR = 500;  // par agent : un jeton d'accès dure une heure
 
 // ------------------------------------------------------------------ outils communs
 
@@ -187,7 +191,9 @@ function retourValide(u) {
   if (x.username || x.password) return false;
   if (x.protocol === "https:") return true;
   if (x.protocol === "http:") return BOUCLES.includes(x.hostname);
-  return /^[a-z][a-z0-9+.-]*:\//i.test(u) && !/https?(:|%3a)/i.test(u) && !SCHEMAS_INTERDITS.includes(x.protocol) && !x.protocol.startsWith("ms-") && !x.protocol.startsWith("x-safari-");
+  let clair = u;
+  try { for (let i = 0; i < 3; i++) clair = decodeURIComponent(clair); } catch (e) { return false; }
+  return /^[a-z][a-z0-9+.-]*:\//i.test(u) && !/https?(:|%3a)/i.test(u) && !/https?:/i.test(clair) && !SCHEMAS_INTERDITS.includes(x.protocol) && !x.protocol.startsWith("ms-") && !x.protocol.startsWith("x-safari-");
 }
 
 // Retour demandé = retour enregistré ; sur ce PC, le port peut changer à chaque fois (RFC 8252).
@@ -545,6 +551,7 @@ async function routeJeton(requete, env, o) {
   if (f.grant_type === "refresh_token") {
     if (typeof f.refresh_token !== "string") return erreurOAuth("invalid_request", "refresh_token est obligatoire.");
     const t = await gardien(env, "renouveler", { jeton: await sha256(f.refresh_token), client: typeof f.client_id === "string" ? f.client_id : null });
+    if (t.erreur === "trop") return erreurOAuth("slow_down", "Trop de renouvellements : réessaie plus tard.", 429);
     if (t.erreur) return erreurOAuth("invalid_grant", "Jeton inconnu, expiré ou coupé : relie l'agent de nouveau.");
     return reponseJetons(t);
   }
@@ -752,7 +759,8 @@ export default {
     try {
       if (requete.method === "OPTIONS") return cors(new Response(null, { status: 204 }));
       if (chemin === "/mcp" || chemin === "/mcp/") return cors(env.CALCUL_A_PART
-        ? await env.GARDIEN.get(env.GARDIEN.idFromName("calcul")).fetch(requete)   // offre gratuite : voir CALCUL_A_PART dans cloudex-serveurs.js
+        // Offre gratuite : voir CALCUL_A_PART dans cloudex-serveurs.js. Un objet par jeton (256 au plus) : personne n'attend un autre.
+        ? await env.GARDIEN.get(env.GARDIEN.idFromName("calcul:" + (await sha256(requete.headers.get("Authorization") || "")).slice(0, 2))).fetch(requete)
         : await routeMcp(requete, env, o));
       if (chemin.startsWith("/.well-known/")) return cors(metadonnees(chemin, o));
       if (chemin === "/oauth/inscription" && post) return cors(await inscription(requete, env));
@@ -789,50 +797,48 @@ export default {
 // Un seul exemplaire (« comptes »). Clés : p:<empreinte phrase> → id du compte ; c:<id> → compte
 // { id, cree, applis: { <appli>: { quand, pseudo, serveurs: { id: empreinte du code } } }, agents, reseaux } ;
 // g:<id> → agent { id, compte, client, qui, exclus, cree, vu } ; o:<code> code d'autorisation ; t:<ticket>
-// page d'autorisation en cours ; a:<jeton> accès ; r:<jeton> renouvellement. Codes, tickets et jetons : par
-// leur sha256.
+// page d'autorisation en cours ; a:<jeton> accès ; r:<jeton> renouvellement ; e:<réseau> dates de ses phrases
+// fausses. Codes, tickets, jetons et réseaux : par leur empreinte.
 export class Gardien {
   constructor(etat, env) {
     this.etat = etat;
     this.st = etat.storage;
     this.env = env;
     this.echecs = [];                 // dates des phrases fausses (tout le monde)
-    this.echecsReseau = new Map();    // réseau → dates de ses phrases fausses
     this.alarmeVue = false;
   }
 
-  tropDEchecs(reseau) {
+  // Phrases fausses de ce réseau depuis une heure. Rangées : l'objet peut s'endormir entre deux essais.
+  async echecsDe(cle) {
     const maintenant = Date.now();
     if (this.echecs.length && this.echecs[0] < maintenant - 600000) this.echecs = this.echecs.filter((t) => t >= maintenant - 600000);
-    const recents = (this.echecsReseau.get(reseau) || []).filter((t) => t >= maintenant - 3600000);
-    if (recents.length) this.echecsReseau.set(reseau, recents); else this.echecsReseau.delete(reseau);
-    return recents.length >= ECHECS_RESEAU;
-  }
-
-  noterEchec(reseau) {
-    const maintenant = Date.now();
-    this.echecs.push(maintenant);
-    if (this.echecsReseau.size > 5000) for (const [k, v] of this.echecsReseau) if (v[v.length - 1] < maintenant - 3600000) this.echecsReseau.delete(k);
-    this.echecsReseau.set(reseau, [...(this.echecsReseau.get(reseau) || []), maintenant]);
+    return (((await this.st.get("e:" + cle)) || {}).dates || []).filter((t) => t >= maintenant - 3600000);
   }
 
   async compteDe(phrase, reseau) {
     reseau = String(reseau || "?");
-    if (this.tropDEchecs(reseau)) return { erreur: "trop" };
+    const cle = (await empreinte(this.env, "echecs:" + reseau)).slice(0, 24), rates = await this.echecsDe(cle);
+    if (rates.length >= ECHECS_RESEAU_CONNU) return { erreur: "trop" };
     const id = typeof phrase === "string" && await this.st.get("p:" + phrase);
     const compte = id && await this.st.get("c:" + id);
     const lieu = compte && (await empreinte(this.env, "reseau:" + compte.id + ":" + reseau)).slice(0, 24), connu = compte && (compte.reseaux || []).includes(lieu);
-    // Trop d'échecs chez tout le monde : seul un compte déjà ouvert depuis ce réseau l'est encore. Bonne ou fausse,
-    // toute autre phrase reçoit la même réponse.
-    if (this.echecs.length >= ECHECS_MAX && !connu) return { erreur: "trop" };
-    if (!compte) { this.noterEchec(reseau); return { erreur: "inconnue" }; }
+    // Trop d'échecs, d'ici ou chez tout le monde : seul un compte déjà ouvert depuis ce réseau l'est encore. Bonne ou
+    // fausse, toute autre phrase reçoit la même réponse.
+    const trop = rates.length >= ECHECS_RESEAU || this.echecs.length >= ECHECS_MAX;
+    if (!compte && (!trop || rates.length >= ECHECS_RESEAU)) {
+      const maintenant = Date.now();
+      if (!trop) this.echecs.push(maintenant);
+      await this.st.put("e:" + cle, { dates: [...rates, maintenant], expire: maintenant + 3600000 });
+    }
+    if (trop && !connu) return { erreur: "trop" };
+    if (!compte) return { erreur: "inconnue" };
     if (!connu) { compte.reseaux = [...(compte.reseaux || []), lieu].slice(-RESEAUX_COMPTE); await this.st.put("c:" + compte.id, compte); }
     return { compte };
   }
 
   async vue(compte) {
-    const ids = compte.agents || [];
-    const agents = ids.length ? await this.st.get(ids.map((id) => "g:" + id)) : new Map();
+    const ids = compte.agents || [], agents = new Map();
+    for (let i = 0; i < ids.length; i += 128) for (const [k, g] of await this.st.get(ids.slice(i, i + 128).map((id) => "g:" + id))) agents.set(k, g);
     return {
       compte: { id: compte.id, applis: compte.applis },
       agents: ids.map((id) => agents.get("g:" + id)).filter(Boolean).map((g) => ({ id: g.id, qui: g.qui, exclus: g.exclus, cree: g.cree, vu: g.vu })),
@@ -887,6 +893,7 @@ export class Gardien {
         // Retrouver : ce que cette appli avait rangé reste (même PC, liste de serveurs perdue).
         const avant = action === "retrouver" && compte.applis[d.appli] ? compte.applis[d.appli].serveurs : {};
         compte.applis[d.appli] = { quand: maintenant, pseudo: d.pseudo, serveurs: { ...avant, ...d.serveurs } };
+        for (const vieille of Object.keys(compte.applis).sort((x, y) => compte.applis[y].quand - compte.applis[x].quand).slice(APPLIS_MAX)) delete compte.applis[vieille];
         await this.st.put("c:" + compte.id, compte);
         return this.vue(compte);
       }
@@ -922,8 +929,11 @@ export class Gardien {
         return { code: c };
       }
       case "agent": {
-        const compte = await this.st.get("c:" + d.compte);
+        let compte = await this.st.get("c:" + d.compte);
         if (!compte) return { erreur: "compte" };
+        const deja = (await this.vue(compte)).agents.sort((x, y) => (x.vu || 0) - (y.vu || 0));
+        for (const vieux of deja.slice(0, Math.max(0, deja.length - AGENTS_MAX + 1))) await this.supprimerAgent(vieux.id);
+        compte = await this.st.get("c:" + d.compte);
         const g = { id: aleatoire(12), compte: compte.id, client: d.client, qui: d.qui, exclus: d.exclus || [], cree: maintenant, vu: maintenant };
         compte.agents = (compte.agents || []).concat(g.id);
         await this.st.put({ ["g:" + g.id]: g, ["c:" + compte.id]: compte });
@@ -936,6 +946,10 @@ export class Gardien {
         if (r.utilise && maintenant - r.utilise > GRACE_ROTATION) { await this.supprimerAgent(r.agent); return { erreur: "jeton" }; }
         const g = await this.st.get("g:" + r.agent);
         if (!g || (d.client && d.client !== g.client)) return { erreur: "jeton" };
+        const jour = Math.floor(maintenant / 86400000), n = g.renouveles && g.renouveles.jour === jour ? g.renouveles.n + 1 : 1;
+        if (n > RENOUVELLEMENTS_JOUR) return { erreur: "trop" };
+        g.renouveles = { jour, n };
+        await this.st.put("g:" + g.id, g);
         // Rotation : l'ancien jeton vaut encore 2 min (réponse perdue en route), puis plus rien.
         if (!r.utilise) { r.utilise = maintenant; r.expire = Math.min(r.expire, maintenant + JETON_SERVI); await this.st.put(cle, r); }
         return this.jetons(g.id);
@@ -960,14 +974,25 @@ export class Gardien {
     }
   }
 
+  // Tout ce qui est rangé sous ce préfixe, par pages : jamais tout en mémoire.
+  async *pages(prefixe) {
+    for (let apres; ;) {
+      const page = [...(await this.st.list({ prefix: prefixe, limit: 1000, ...(apres ? { startAfter: apres } : {}) }))];
+      if (page.length) yield page;
+      if (page.length < 1000) return;
+      apres = page[page.length - 1][0];
+    }
+  }
+
   // Ménage quotidien : jetons, codes et tickets expirés ; agents sans jeton de renouvellement vivant.
   async alarm() {
     const maintenant = Date.now();
-    for (const prefixe of ["a:", "r:", "o:", "t:"]) {
-      const morts = [...(await this.st.list({ prefix: prefixe }))].filter(([, v]) => !(v && v.expire > maintenant)).map(([k]) => k);
+    const vivants = new Set();
+    for (const prefixe of ["a:", "r:", "o:", "t:", "e:"]) for await (const page of this.pages(prefixe)) {
+      const morts = page.filter(([, v]) => !(v && v.expire > maintenant)).map(([k]) => k);
       for (let i = 0; i < morts.length; i += 128) await this.st.delete(morts.slice(i, i + 128));
+      if (prefixe === "r:") for (const [, r] of page) if (r && r.expire > maintenant && !(maintenant - r.utilise > GRACE_ROTATION)) vivants.add(r.agent);
     }
-    const vivants = new Set([...(await this.st.list({ prefix: "r:" })).values()].filter((r) => !(maintenant - r.utilise > GRACE_ROTATION)).map((r) => r.agent));
     for (const g of (await this.st.list({ prefix: "g:" })).values())
       if (!vivants.has(g.id) && maintenant - g.cree > 86400000) await this.supprimerAgent(g.id);
     await this.st.setAlarm(maintenant + 86400000);

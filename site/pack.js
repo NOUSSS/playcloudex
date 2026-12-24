@@ -38,8 +38,12 @@ export function ajouterAuZip(octets, nom, texte) {
   return sortie;
 }
 
-// Un fichier rangé chez Modrinth sous le projet annoncé, celui dont la page montre le nom.
-export const deSonProjet = (m) => /^[A-Za-z0-9]{8}$/.test(m.projet) && String(m.url).startsWith("https://cdn.modrinth.com/data/" + m.projet + "/");
+// Même règle dans cloudex-serveurs.js. Un fichier rangé chez Modrinth sous le projet annoncé, celui dont la page montre le nom. Lu comme le lira le lanceur :
+// /data/<projet>/versions/<version>/<fichier>, rien d'autre.
+export const deSonProjet = (m) => {
+  const u = URL.canParse(m.url) ? new URL(m.url).href : "", [, projet, reste] = /^https:\/\/cdn\.modrinth\.com\/data\/([A-Za-z0-9]{8})\/versions\/([^/?#]+\/[^/?#]+)$/.exec(u) || [];
+  return !!projet && projet === m.projet && !/%(2f|5c)/i.test(reste);
+};
 
 export function fairePack({ nom, minecraft, logiciel, chargeur, pack }) {
   return zip("modrinth.index.json", new TextEncoder().encode(JSON.stringify({

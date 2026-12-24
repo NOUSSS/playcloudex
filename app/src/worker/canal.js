@@ -18,6 +18,8 @@ const SESSIONS_MAX = 20, PCS_MAX = 20;
 const PC_OUBLIE = 90 * 24 * 3600 * 1000;  // PC jamais revu : retiré de la liste
 const PARTIS = ["quitte", "extinction", "session", "veille", "maj", "groupe"];   // pourquoi un PC ne répond plus, dit par lui juste avant
 const MUET = 110 * 1000;                  // le PC envoie « ping » toutes les 45 s
+const BONJOURS_MAX = 30, BONJOURS_DUREE = 10 * 60 * 1000;   // par lien : l'appli le redit quand ses serveurs changent
+const PHRASES_FAUSSES = 20, FAUSSES_DUREE = 3600 * 1000, RESEAUX_MAX = 200;   // phrases fausses différentes, par réseau et par heure
 const ORDRE_MAX = 64 * 1024, MESSAGE_MAX = 512 * 1024;
 
 // Les ordres que le site peut donner. Tout le reste est refusé ici, et une deuxième fois par le PC.
@@ -69,6 +71,9 @@ export async function canalPc(req, env) {
   if ((req.headers.get("upgrade") || "").toLowerCase() !== "websocket") return json({ erreur: "websocket" }, 426);
   const h = await nomCompte(env, req.headers.get("x-compte"));
   if (!h) return json({ erreur: env.CLE_SITE ? "compte" : "indisponible" }, env.CLE_SITE ? 400 : 503);
+  // Débit par connexion et par serveur (liaison du Worker, absente des bancs). Une appli coupée revient quelques fois par minute.
+  if (env.LIMITE_PUBLIC) for (const cle of [req.headers.get("cf-connecting-ip"), await sha(req.headers.get("x-code") || "")])
+    if (cle && !(await env.LIMITE_PUBLIC.limit({ key: "canal:" + cle })).success) return json({ erreur: "trop" }, 429);
   return appeler(env, h, "/pc", { headers: { upgrade: "websocket", "x-nom": h } });
 }
 
@@ -82,8 +87,8 @@ export async function lireCompte(env, temoin) {
   return (await poster(env, s.h, "/lire", { secret: s.secret })).json();
 }
 
-// Routes /site/compte… et /site/canal (CLE_SITE déjà vérifiée par routesSite).
-export async function routesCompte(req, env, url) {
+// Routes /site/compte… et /site/canal (CLE_SITE déjà vérifiée par routesSite). reseau : la connexion du visiteur (prefixeIp).
+export async function routesCompte(req, env, url, reseau) {
   const temoin = req.headers.get("x-session") || "";
   if (url.pathname === "/site/canal") {
     const s = lireSession(temoin);
@@ -106,7 +111,12 @@ export async function routesCompte(req, env, url) {
   if (!empreinte) return json({ ok: false, erreur: "mots" }, 400);
   const h = await nomCompte(env, empreinte);
   if (!h) return json({ ok: false, erreur: "indisponible" }, 503);
-  return poster(env, h, "/entrer", { h });
+  // Un même objet compte pour tous les comptes. Site d'avant, qui ne dit pas d'où vient le visiteur : sans limite.
+  const fausses = { reseau: reseau && (await sha(env.CLE_SITE + ":" + reseau)).slice(0, 16), phrase: h.slice(0, 8) };
+  if (reseau && (await (await poster(env, "fausses", "/fausses", fausses)).json()).trop) return json({ ok: false, erreur: "trop" }, 429);
+  const r = await poster(env, h, "/entrer", { h });
+  if (reseau && r.status === 403) await poster(env, "fausses", "/fausses", { ...fausses, rate: true });
+  return r;
 }
 
 // ------------------------------------------------------------------ dans le Coordinateur
@@ -152,11 +162,19 @@ export class CompteSite {
   pcs() {
     return Object.entries(this.c.pcs).sort((a, b) => b[1].vu - a[1].vu).map(([pc, p]) => {
       const prise = this.prise(pc), ouvert = !p.parti && this.ouvert(prise), ping = prise && this.ctx.getWebSocketAutoResponseTimestamp(prise);
-      return { pc, vu: Math.max(p.vu, ping ? ping.getTime() : 0), parti: p.parti, nom: p.nom, pseudo: p.pseudo, version: p.version, ouvert, distance: p.distance, sait: p.sait, serveurs: p.ids || [], etat: ouvert ? this.etats.get(pc) || null : null };
+      return { pc, vu: Math.max(p.vu, ping ? ping.getTime() : 0), parti: p.parti, nom: p.nom, pseudo: p.pseudo, pseudoPalworld: p.pseudoPalworld, version: p.version, ouvert, distance: p.distance, sait: p.sait, serveurs: p.ids || [], etat: ouvert ? this.etats.get(pc) || null : null };
     });
   }
   envoyer(w, m) { try { w.send(JSON.stringify(m)); return true; } catch (e) { return false; } }
-  auxSites(m) { for (const w of this.ctx.getWebSockets("site")) this.envoyer(w, m); }
+  // Seulement aux pages dont la connexion au site vaut encore ; les autres sont fermées.
+  pagesOuvertes() {
+    return this.ctx.getWebSockets("site").filter((w) => {
+      const bonne = Object.hasOwn(this.c.sessions, (w.deserializeAttachment() || {}).session || "");
+      if (!bonne) try { w.close(4001, "session"); } catch (e) {}
+      return bonne;
+    });
+  }
+  auxSites(m) { for (const w of this.pagesOuvertes()) this.envoyer(w, m); }
 
   // Une prise ouverte. « ping » reçoit « pong » sans réveiller l'objet.
   ouvrir(sorte, attache) {
@@ -167,7 +185,25 @@ export class CompteSite {
     return { serveur, reponse: new Response(null, { status: 101, webSocket: client }) };
   }
 
+  // Phrases fausses par réseau : { reseau: { phrase: quand } }, en empreintes. La même phrase ne compte qu'une fois : une page
+  // la redonne le temps que le PC arrive dans le compte.
+  async fausses({ reseau, phrase, rate }) {
+    const t = Date.now(), tout = this.rates || (this.rates = (await this.ctx.storage.get("fausses")) || {});
+    for (const [r, l] of Object.entries(tout)) {
+      for (const [p, quand] of Object.entries(l)) if (t - quand > FAUSSES_DUREE) delete l[p];
+      if (!Object.keys(l).length) delete tout[r];
+    }
+    if (rate) {
+      tout[reseau] = { ...tout[reseau], [phrase]: t };
+      const dernier = (r) => Math.max(...Object.values(tout[r]));
+      for (const r of Object.keys(tout).sort((x, y) => dernier(y) - dernier(x)).slice(RESEAUX_MAX)) delete tout[r];
+      await this.ctx.storage.put("fausses", tout);
+    }
+    return json({ trop: Object.keys(tout[reseau] || {}).length >= PHRASES_FAUSSES });
+  }
+
   async fetch(req, url) {
+    if (url.pathname === "/compte/fausses") return this.fausses(await req.json());
     const c = await this.charger(), t = Date.now(), chemin = url.pathname.slice("/compte".length);
     if (chemin === "/pc") return this.ouvrir("pc", { h: req.headers.get("x-nom") }).reponse;
     if (chemin === "/site") {
@@ -187,7 +223,7 @@ export class CompteSite {
         if (!bon) return json({ relie: false });
         // Registre effacé : la connexion au site reste bonne, sans serveur le temps qu'il soit refait.
         const serveurs = await this.serveurs().catch(siRegistreAbsent(null));
-        return json({ relie: true, pseudo: this.pcs().map((p) => p.pseudo).find(Boolean) || null, serveurs: (serveurs || []).map((s) => s.id), pcs: this.pcs(), ...(serveurs ? {} : { erreur: "registre" }) });
+        return json({ relie: true, pseudo: this.pcs().map((p) => p.pseudo || p.pseudoPalworld).find(Boolean) || null, serveurs: (serveurs || []).map((s) => s.id), pcs: this.pcs(), ...(serveurs ? {} : { erreur: "registre" }) });
       }
       if (bon) {
         delete c.sessions[cle];
@@ -207,6 +243,7 @@ export class CompteSite {
       for (const [k] of sessions.slice(0, Math.max(0, sessions.length - SESSIONS_MAX + 1))) delete c.sessions[k];
       c.sessions[await sha(secret)] = { fin: t + SESSION };
       await this.sauver();
+      this.pagesOuvertes();
       return json({ ok: true, session: corps.h + "." + secret, duree: SESSION / 1000 });
     }
     return json({ erreur: "route" }, 404);
@@ -226,6 +263,8 @@ export class CompteSite {
     if (m.t === "bonjour") {
       const pc = /^[0-9a-f]{16,64}$/.test(m.pc || "") ? m.pc : null;
       if (!pc) return ws.close(4000, "pc");
+      const dits = a.dits && Date.now() - a.dits.depuis < BONJOURS_DUREE ? a.dits : { depuis: Date.now(), n: 0 };
+      if (++dits.n > BONJOURS_MAX) return ws.close(4008, "trop");
       // Ses connexions d'avant une coupure : elles ne sont plus ce PC, même tant qu'elles traînent.
       for (const w of this.ctx.getWebSockets("pc")) {
         const x = w.deserializeAttachment() || {};
@@ -233,12 +272,13 @@ export class CompteSite {
         w.serializeAttachment({ ...x, pc: null });
         try { w.close(4002, "remplacé"); } catch (e) {}
       }
-      ws.serializeAttachment({ ...a, pc, quand: Date.now() });
+      ws.serializeAttachment({ ...a, pc, dits, quand: Date.now() });
       const codes = (Array.isArray(m.codes) ? m.codes : []).filter((x) => typeof x === "string" && x.length <= 40).slice(0, 60);
       const valables = await this.serveursDe(codes, true).catch(siRegistreAbsent(null));   // un serveur peut être tout neuf
       // Registre effacé : aucun code ne se vérifie. Ceux déjà rangés restent, le PC se représentera.
       if (!valables) return ws.close(4003, "registre");
-      const neuf = { nom: court(m.nom, 40) || "PC", pseudo: court(m.pseudo, 40), version: court(m.version, 20), vu: Date.now(),
+      if ((ws.deserializeAttachment() || {}).pc !== pc) return;   // parti ou remplacé pendant la vérification
+      const neuf = { nom: court(m.nom, 40) || "PC", pseudo: court(m.pseudo, 40), pseudoPalworld: court(m.pseudoPalworld, 40), version: court(m.version, 20), vu: Date.now(),
         distance: typeof m.distance === "boolean" ? m.distance : undefined,   // lancement à distance ; absent : appli d'avant
         sait: (Array.isArray(m.sait) ? m.sait : []).filter((x) => typeof x === "string" && x.length <= 40).slice(0, 80), codes: valables.map((s) => s.code), ids: valables.map((s) => s.id) };
       this.c.pcs[pc] = neuf;
@@ -246,7 +286,7 @@ export class CompteSite {
       for (const [k] of anciens) delete this.c.pcs[k];
       await this.sauver();
       this.auxSites({ t: "pcs", pcs: this.pcs() });
-      this.envoyer(ws, { t: "regarde", oui: this.ctx.getWebSockets("site").length > 0 });
+      this.envoyer(ws, { t: "regarde", oui: this.pagesOuvertes().length > 0 });
       return;
     }
     if (!a.pc) return;   // pas encore dit bonjour

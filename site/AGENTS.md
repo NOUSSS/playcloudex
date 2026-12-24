@@ -5,7 +5,7 @@ touche pas aux serveurs.
 
 - L'accueil est la liste des serveurs (`liste.html`) : tous pour une installation guidée, reconnue à son nom
   `cloudex-web.<installation>.workers.dev` (le lien vers l'appli y porte `@<installation>`) ; seulement ceux du
-  compte connecté ou de la connexion reconnue sinon, avec le code d'invitation pour un inconnu. L'ancienne landing (`index.html`) est à `/presentation`.
+  compte connecté ou de la connexion reconnue sinon, avec un lien d'invitation pour un inconnu. L'ancienne landing (`index.html`) est à `/presentation`.
   Le même site répond aussi sur le domaine de la personne si elle l'a voulu (`AdresseSite`, appli) : la liaison
   `SITE` ne change pas, chaque page garde le nom demandé.
 - Aperçu des liens d'un serveur (Discord…) : titre et description fixes, sans l'adresse, toujours en
@@ -14,7 +14,9 @@ touche pas aux serveurs.
 - `apercu.jpg` (image des liens de la landing) est la première vue en 1200 × 630 : la refaire après
   un changement visible de cette vue.
 - `code-invitation.txt` est un secret hors dépôt ; `deployer.ps1` le tire au sort s'il manque.
-- L'adresse d'un serveur ne s'affiche qu'avec son code, ou à un membre reconnu ou connecté (elle
+- Les textes ne parlent que du lien d'invitation. Un code seul, déjà donné, marche encore partout où l'on colle
+  un lien, sauf à l'accueil et sur la landing : seul le code d'invitation du site y sert.
+- L'adresse d'un serveur ne s'affiche qu'avec son invitation, ou à un membre reconnu ou connecté (elle
   donne l'IP de l'hôte) : jamais dans `/public/` ni dans le HTML.
 - `pilote.html`, `joueurs.html`, `gestion.html`, `mods.html`, `poste.html`, `consoles.html` : morceaux ajoutés aux pages par `worker.js`
   (`{{PILOTE}}`), comme `commun.html` (`{{COMMUN}}`). `FENETRE` dans `worker.js` : le site s'ouvre dans l'appli de tous (`true`),
@@ -30,7 +32,7 @@ touche pas aux serveurs.
 - Serveur PvP (`genre` « pvp », reconnu à `plugins/PVP/`) : classement et combats à la place des joueurs, de
   la carte et des progrès. Noms des modes et des cartes recopiés du plugin (`MODES_PVP`, `CARTES_PVP`, et
   `JEUX_PVP` à la création) : les compléter quand il en gagne. Le même pour tous : rien du jeu ne s'y règle, ni mods, ni version.
-- Repères : saisis sur la page avec le code du serveur (gardé dans le navigateur) ; rien dans
+- Repères : saisis sur la page avec le lien d'invitation (code gardé dans le navigateur) ; rien dans
   l'appli.
 - `/utilitaire` : s'ouvre depuis chaque serveur, avec les outils de son jeu, jamais depuis l'accueil, qui
   mélangeait les jeux ; rien pour le PvP, en 1.8. Essai : `relais-site.mjs` la sert du dépôt.

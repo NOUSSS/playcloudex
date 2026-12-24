@@ -89,6 +89,10 @@ impl<'a> Nbt<'a> {
 // Un chunk ouvert : 16 Mo et un million de valeurs au plus (NBT_MAX, dans cloudex-serveurs.js). Au-delà, il n'est pas dessiné.
 const CHUNK_MAX: u64 = 16 * 1024 * 1024;
 const VALEURS_MAX: usize = 1_000_000;
+/// Octets ouverts pour une région entière : une vraie, pleine, en fait quelques centaines de Mo.
+const REGION_MAX: usize = 1 << 30;
+/// Hauteurs de Minecraft, en sections (un octet dans le jeu).
+const SECTIONS: std::ops::RangeInclusive<f64> = -128.0..=127.0;
 
 struct Lecteur<'a> { o: &'a [u8], i: usize, reste: usize }
 
@@ -263,9 +267,12 @@ pub fn region(o: &[u8], nether: bool, filtre: &[u8], c: &Couleurs) -> Vec<u8> {
     let mut pix = vec![0u8; T * T * 4];
     let mut eau = vec![false; T * T];
     let mut habite = [false; 1024];
-    let mut m = Vec::new();
+    let (mut m, mut reste) = (Vec::new(), REGION_MAX);
     for k in 0..1024 {
-        if decompresser(o, k, &mut m).is_none() { continue; }
+        let ouvert = decompresser(o, k, &mut m).is_some();
+        let Some(r) = reste.checked_sub(m.len()) else { break };
+        reste = r;
+        if !ouvert { continue; }
         let Some(n) = lire_nbt(&m) else { continue };
         let statut = n.cle("Status").texte();
         if !statut.is_empty() && !statut.ends_with("full") { continue; }
@@ -278,6 +285,8 @@ pub fn region(o: &[u8], nether: bool, filtre: &[u8], c: &Couleurs) -> Vec<u8> {
 }
 
 fn dessiner_chunk(n: &Nbt, k: usize, nether: bool, c: &Couleurs, pix: &mut [u8], haut: &mut [i32], eau: &mut [bool]) {
+    let hors = |y: &Nbt| y.nombre().is_some_and(|y| !SECTIONS.contains(&y));
+    if hors(n.cle("yPos")) || n.cle("sections").liste().iter().any(|s| hors(s.cle("Y"))) { return; }
     let lues: Vec<(i32, Section)> = n.cle("sections").liste().iter()
         .filter_map(|s| Some((s.cle("Y").nombre()? as i32, Section::lire(s, c)?))).collect();
     let (Some(bas), Some(sommet)) = (lues.iter().map(|s| s.0).min(), lues.iter().map(|s| s.0).max()) else { return };

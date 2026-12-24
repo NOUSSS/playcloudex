@@ -371,7 +371,7 @@ try {
       const muet = await page.locator(".tuiles").isHidden();
       await attente.waitFor({ state: "hidden", timeout: 45000 });
       verifier("invitation (" + cas + ") : rien à choisir, puis " + (cas === "oui" ? "le serveur" : "le menu et l'erreur"),
-        muet && (cas === "oui" ? await page.locator("#accueil").isHidden() : await page.locator(".tuiles").isVisible() && (await page.innerText("#aideCode")).includes("code")));
+        muet && (cas === "oui" ? await page.locator("#accueil").isHidden() : await page.locator(".tuiles").isVisible() && (await page.innerText("#aideCode")).includes("lien")));
     }
     await page.close();
   }
@@ -444,9 +444,10 @@ try {
 
     page = await neuf("");
     await page.click("#btnRejoindreDes");
+    await page.click("#btnColler");
     await page.fill("#champCode", "ABCD-EFGH-JKMN");
     await page.click("#btnRejoindre");
-    await page.waitForFunction(() => document.getElementById("aideCode").textContent.includes("@"));
+    await page.waitForFunction(() => document.getElementById("aideCode").textContent.includes("complet"));
     await page.fill("#champCode", "https://cloudex.exemple.fr/survie#invite/abcd-efgh-jkmn@cloudex-7f3k2p");
     await page.click("#btnRejoindre");
     await page.waitForFunction(() => document.getElementById("accueil").hidden, null, { timeout: 45000 }).catch(() => {});

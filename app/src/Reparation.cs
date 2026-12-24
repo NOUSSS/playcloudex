@@ -330,7 +330,7 @@ namespace Cloudex
             catch (UnauthorizedAccessException) { }
             if (e.Manquants.ContainsKey(relatif)) return null;
             string recu = Path.Combine(Travail, f.H);
-            Nuage.RecupererObjet(f.H, recu, null);
+            Nuage.RecupererObjet(f.H, recu, null, null, Math.Min(Math.Max(0, f.T), 64 << 20));
             return File.ReadAllBytes(recu);
         }
 
@@ -795,7 +795,7 @@ namespace Cloudex
             }
             if (e.EnOrdre) return Repare(rep, null);
             // Ce PC héberge : ce qui reste a changé depuis le dernier envoi, le prochain le remplace.
-            if (jeton != null || etat != Etat.Arrete) { prochaineSynchro = DateTime.Now; return Occupe_(rep, moi.Pseudo); }
+            if (jeton != null || etat != Etat.Arrete) { prochaineSynchro = DateTime.Now; return Occupe_(rep, PseudoIci); }
             var h = Hebergeur();
             if (h != null) return Occupe_(rep, Json.Texte(h, "pseudo"));
             rep.Coupe = HoteCoupe();
@@ -813,7 +813,7 @@ namespace Cloudex
                 throw new Exception("le serveur n'a pas pu être réservé");
             }
             prochainSignal = DateTime.Now;
-            string j = jeton, pseudo = moi.Pseudo;
+            string j = jeton, pseudo = PseudoIci;
             Exception rate = null;
             Manifeste publie = null;
             ChangerEtat(Etat.Synchro, "Réparation du monde…");
@@ -874,7 +874,7 @@ namespace Cloudex
             if (plan.Impossible != null) Journal("[Appli] Réparation impossible : " + plan.Impossible);
             else { r["aConfirmer"] = true; r["accord"] = plan.Accord; }
             string par = Json.Texte(distant, "parQui") ?? (e.Base == null ? null : e.Base.Par);
-            if (!string.IsNullOrEmpty(par) && par != moi.Pseudo) r["dernierHote"] = par;
+            if (!string.IsNullOrEmpty(par) && par != PseudoIci) r["dernierHote"] = par;
             return r;
         }
 

@@ -10,7 +10,7 @@ final class Cadence {
 
     Cadence(long ecart, int nombre) { this.ecart = ecart; reserve = ecart * nombre; }
 
-    boolean passe(Object qui) {
+    synchronized boolean passe(Object qui) {
         long t = System.nanoTime() / 1000000;
         jusqua.values().removeIf(x -> x <= t);
         long j = jusqua.getOrDefault(qui, t) + ecart;

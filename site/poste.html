@@ -3,6 +3,8 @@
 <style>
   .pl-fen.po-large { width: min(720px, calc(100vw - 32px)); }
   .pl-fen .po-texte { color: var(--texte); }
+  .po-dehors #hebergerHaut { display: none; }
+  @media (max-width: 760px) { .po-dehors .haut-dedans { gap: 8px; } }
   .po-pas { display: grid; gap: 14px; margin: 4px 0 18px; padding: 0; list-style: none; counter-reset: etape; }
   .po-pas li { position: relative; padding-left: 38px; min-height: 26px; line-height: 26px; counter-increment: etape; color: var(--texte); }
   .po-pas li::before { content: counter(etape); position: absolute; left: 0; top: 0; width: 26px; height: 26px; border-radius: 50%; background: var(--puits); text-align: center; font-size: 13px; }
@@ -15,6 +17,7 @@
   .po-pas small { display: block; font-size: 13px; line-height: 1.45; color: var(--texte-2); }
   .pl-fen .po-note { margin-top: 12px; font-size: 13px; }
   .pl-fen .po-erreur { margin-top: 12px; color: var(--erreur); } .pl-fen .po-erreur:empty { display: none; }
+  .po-inviter svg { width: 18px; height: 18px; flex: none; }
   .pl-fen .po-attente { display: flex; align-items: center; gap: 10px; min-height: 20px; margin-top: 16px; color: var(--texte-2); }
   .po-roue { flex: none; width: 14px; height: 14px; border: 2px solid var(--cle); border-right-color: transparent; border-radius: 50%; animation: po-tourne .7s linear infinite; }
   @keyframes po-tourne { to { transform: rotate(1turn); } }
@@ -94,7 +97,8 @@
   const svg = (contenu, taille) => { const x = document.createElement("template"); x.innerHTML = '<svg aria-hidden="true" viewBox="0 0 ' + taille + " " + taille + '">' + contenu + "</svg>"; return x.content.firstChild; };
   const TRAIT = 'fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width=';
   const icone = { check: () => svg("<path " + TRAIT + '"3" d="m5 12.5 4.5 4.5L19 7.5"/>', 24), croix: () => svg("<path " + TRAIT + '"2.2" d="m2.5 2.5 7 7m0-7-7 7"/>', 12), chevron: () => svg("<path " + TRAIT + '"1.5" d="M4.5 2.5 8 6l-3.5 3.5"/>', 12),
-    box: () => svg("<g " + TRAIT + '"2"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 16.5h.01M11 16.5h.01M17 13V9M8.5 6.5a5 5 0 0 1 7 0M6 3.8a8.6 8.6 0 0 1 12 0"/></g>', 24) };
+    box: () => svg("<g " + TRAIT + '"2"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 16.5h.01M11 16.5h.01M17 13V9M8.5 6.5a5 5 0 0 1 7 0M6 3.8a8.6 8.6 0 0 1 12 0"/></g>', 24),
+    inviter: () => svg("<g " + TRAIT + '"2"><circle cx="9.5" cy="8" r="4"/><path d="M2.5 20a7 7 0 0 1 14 0M19 8v6M16 11h6"/></g>', 24) };
   // Logos de l'appli (app/ui/box), Cloudflare : logo officiel.
   const LOGOS = { windows: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4875 4875'%3E%3Cpath fill='%230078d4' d='M0 0h2311v2310H0zm2564 0h2311v2310H2564zM0 2564h2311v2311H0zm2564 0h2311v2311H2564'/%3E%3C/svg%3E",
     free: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' xml:space='preserve' width='600' height='250'%3E%3Cpath d='M187.2 23.4c-15 0-31.1 4.9-41.7 9.8-17.7 8-29.3 16.4-37.9 25.6a136 136 0 0 0-19.6 29H56q-1.5 0-2.2 1.3l-4.2 8.2a2.5 2.5 0 0 0 2.2 3.6h30.4l-57 121q-.6 1.5.5 2.8l1.1 1.1q1 1 2.2.8l23.2-3.6q1.3-.2 1.8-1.3l62.8-120.8h40q1.4 0 2.2-1.3l4.5-8.2q.6-1.3 0-2.4a3 3 0 0 0-2.1-1.3h-38L135.2 64a48 48 0 0 1 10.4-16q3.5-3.4 9-5.4a40 40 0 0 1 25.7-.3c4 1 7.9 2 12 2.1q3 0 5.7-1.4a15 15 0 0 0 6.9-7.9q.5-1.4.5-2.8t-.6-2.7a8 8 0 0 0-3-3.2A19 19 0 0 0 195 24q-3.7-.6-7.8-.6M390.7 75c-28.1 0-55.9 8.8-76.8 21.6a96 96 0 0 0-25.4 22c-6.2 7.9-9.8 16.4-9.8 25q0 5.5 2.7 10.9c2.7 5.2 7.8 9.8 15.4 13q11.3 4.9 31.1 5c34 0 62.3-11.3 87.6-25.8q1.1-.7 1.2-2 0-1.6-1.1-2.2l-5.4-3.3q-1.1-.7-2.4-.2c-21.4 10.7-43.5 18-65 18-8.7 0-16.2-1.3-21.3-3.6a16 16 0 0 1-5.7-4 8 8 0 0 1-1.8-5q-.1-6.5 2.3-12.8c20.3-1 47.9-3.8 70.8-9.6 11.8-3 22.4-6.7 30.2-11.6q5.9-3.7 9.5-8.3 3.5-4.8 3.6-10.7 0-2.7-1.1-4.9a15 15 0 0 0-6.4-5.9q-6.2-3.2-14.8-4.4T390.7 75m144.6 0c-28.1 0-55.9 8.8-76.8 21.6a96 96 0 0 0-25.4 22c-6.2 7.9-9.8 16.4-9.9 25q0 5.5 2.7 10.9c2.8 5.2 7.9 9.8 15.5 13q11.3 4.9 31.1 5c34 0 62.3-11.3 87.6-25.8q1.1-.7 1.2-2 0-1.6-1.1-2.2l-5.4-3.3q-1.1-.7-2.4-.2c-21.5 10.7-43.6 18-65 18-8.8 0-16.3-1.3-21.3-3.6a15 15 0 0 1-5.7-4 8 8 0 0 1-1.8-5q-.1-6.5 2.3-12.8c20.3-1 47.9-3.8 70.8-9.6 11.8-3 22.3-6.7 30.1-11.6q6-3.7 9.5-8.3 3.7-4.8 3.7-10.7 0-2.7-1.2-4.9a15 15 0 0 0-6.3-5.9q-6.2-3.2-14.9-4.4T535.3 75m-311.8 2.3q-7.7.2-16.3 3.3a185.6 185.6 0 0 0-42.6 23.6q-1 .7-1 2 0 1.2 1 2l5 3.3c.8.5 2 .6 2.7 0 3-1.9 8.3-5.1 14.1-7.9q4.6-2 8.8-3.4 4.3-1.5 7.7-1.4 3 .1 3.9 1.1 1 1 .9 1.5l-.3 2c-.8 2.5-2.6 6.1-4 8.3l-30 54.1-.6 1.2q-.4.7-.5 2 0 .7.4 1.3.5 1.1 1.3 1.5 1.1.8 2.6 1.4a30 30 0 0 0 10.4 1.7q5.3 0 9.3-.3l3.5-.5 1.5-.6q.8-.3 1.5-1.4l6.9-12.6c6.2-10 16-24.3 27.4-36q8.6-9.2 17.9-14.9a36 36 0 0 1 18.3-6c4.3 0 9.2.8 14 .9a17.8 17.8 0 0 0 18.4-17 8 8 0 0 0-1-4.1 8 8 0 0 0-2-2.4q-2.1-1.4-4.8-2-2.9-.7-6.3-.7c-6.6 0-13.6 2.4-20.7 5.9a164 164 0 0 0-30.5 20.8q-6.2 5-11 9.6l8-15a59 59 0 0 0 3.8-8.9q.3-1.2.4-2.5 0-2.7-1.6-4.8-1.2-1.6-3-2.5-2.5-1.5-6-2-3.4-.6-7.5-.6m158.4 8.9q7 .1 10.4 2 1.5.9 2.1 1.9t.7 2q0 3.4-1.8 6.3-3 5.3-11 9.6c-7.8 4.3-18.6 7.6-30.3 9.8-10.1 2-21 3.2-31 3.7q2.2-3.4 6-7.4a103 103 0 0 1 24.2-18.8c9.6-5.4 20.3-9.1 30.7-9.1m144.6 0q7.1.1 10.3 2 1.5.9 2.2 1.9.6 1 .6 2 0 3.4-1.7 6.3-3.1 5.3-11 9.6c-7.8 4.3-18.6 7.6-30.3 9.8-10.1 2-21 3.2-31.1 3.7q2.3-3.4 6-7.4c6-6.4 14.6-13.5 24.3-18.8 9.6-5.4 20.3-9.1 30.7-9.1' style='fill:%23cd1e25;fill-opacity:1;fill-rule:nonzero;stroke:none'/%3E%3C/svg%3E",
@@ -210,10 +214,14 @@
 
   // ---------- pseudo ----------
   const surPalworld = () => !!S && (S.donnees() || {}).jeu === "palworld";
-  function changerPseudo(p, apres) {
+  // Page d'un serveur Palworld, ou accueil de qui n'a que Palworld.
+  const sansMinecraft = (p) => (S ? surPalworld() : !p.pseudo && (!!p.pseudoPalworld || ((p.etat || {}).serveur || {}).jeu === "palworld"));
+  const pseudoDe = (p, palworld) => (palworld ? p.pseudoPalworld || p.pseudo : p.pseudo) || "";
+  // « jeu » : celui du serveur qu'on crée, quand ce n'est pas celui de la page.
+  function changerPseudo(p, apres, jeu) {
     if (document.querySelector(".po-pseudo")) return;   // déjà demandé
-    const nom = surPalworld() ? "pseudo" : "pseudo Minecraft";
-    const champ = el("input", { "aria-label": "Ton " + nom, autocomplete: "off", autocapitalize: "none", spellcheck: "false", maxlength: "16", value: p.pseudo || "" });
+    const palworld = jeu ? jeu === "palworld" : sansMinecraft(p), nom = palworld ? "pseudo" : "pseudo Minecraft";
+    const champ = el("input", { "aria-label": "Ton " + nom, autocomplete: "off", autocapitalize: "none", spellcheck: "false", maxlength: "16", value: pseudoDe(p, palworld) });
     const erreur = zoneErreur(), b = el("button", { class: "pl-bouton principal" }, el("span", { texte: "Enregistrer" })), form = el("form", {}, champ, erreur, b);
     const f = fenetre({ titre: "Ton " + nom, texte: "Celui que tes potes voient en jeu.", contenu: form });
     f.classList.add("po-pseudo");
@@ -221,37 +229,41 @@
       ev.preventDefault();
       const texte = champ.value.trim();
       if (!/^[A-Za-z0-9_]{3,16}$/.test(texte)) { erreur.textContent = "3 à 16 caractères : lettres, chiffres ou _."; return champ.focus(); }
-      if (!(await faire(b, erreur, () => C.ordre(p.pc, "pseudo", { texte })))) return;
+      if (!(await faire(b, erreur, () => C.ordre(p.pc, "pseudo", { texte, palworld })))) return;
       const tete = document.querySelector(".pl-moi img");   // le menu d'un serveur suit tout seul (pilote.html)
-      if (tete) tete.src = "https://mc-heads.net/avatar/" + encodeURIComponent(texte) + "/32";
+      if (tete && !palworld) tete.src = "https://mc-heads.net/avatar/" + encodeURIComponent(texte) + "/32";
       f.close();
       if (apres) apres(texte);
     });
     champ.focus();
   }
-  C.surRefus.pseudo = (p, refaire) => (p.sait.includes("pseudo") ? changerPseudo(p, refaire) : dire("Tape d’abord ton pseudo dans Cloudex, sur " + p.nom + ".", true));
+  C.surRefus.pseudo = (p, refaire, jeu) => (p.sait.includes("pseudo") ? changerPseudo(p, refaire, jeu) : dire("Tape d’abord ton pseudo dans Cloudex, sur " + p.nom + ".", true));
 
-  // ---------- inviter un pote ----------
+  // ---------- inviter ----------
   async function inviter(b) {
     const erreur = zoneErreur();
     const r = await faire(b, erreur, () => auPc("inviter"));
     if (!r) return dire(erreur.textContent, true);
-    const lien = location.origin + "/" + S.id + "#invite/" + r.code + (/\.workers\.dev$/.test(location.hostname) ? "" : CHEZ), nom = (S.donnees() || {}).nom || "ce serveur";
+    const lien = lienInvitation(r.code), nom = (S.donnees() || {}).nom || "ce serveur";
     const partager = telephone && navigator.share ? { texte: "Partager", style: "principal", action: () => { navigator.share({ title: nom, url: lien }).catch(() => {}); return false; } } : null;
-    fenetre({ titre: "Inviter un pote", texte: "Avec ce lien, il voit l’adresse du serveur et peut l’héberger à son tour.",
+    fenetre({ titre: "Inviter", texte: "Avec ce lien, ton pote voit l’adresse du serveur et peut l’héberger à son tour.",
       contenu: el("div", {}, aCopier(lien), r.motDePasse && el("p", { class: "po-note", texte: "Mot de passe du serveur, à taper en jeu : " + r.motDePasse })), boutons: [{ texte: "Fermer" }, partager].filter(Boolean) });
   }
+  const lienInvitation = (code) => location.origin + "/" + S.id + "#invite/" + code + (/\.workers\.dev$/.test(location.hostname) ? "" : CHEZ);
+  const peutInviter = () => !!pcPour("inviter") && C.ctx().peut("inviter");
+  const boutonInviter = () => { const b = bouton("Inviter", "po-inviter", inviter); b.prepend(icone.inviter()); return b; };
+  C.inviter = { peut: peutInviter, bouton: boutonInviter };   // aussi sur la page Joueurs
   // Le lien reçu : le code est gardé dans ce navigateur, comme s'il l'avait tapé sous « Voir l'adresse », et quitte la barre d'adresse.
   async function lireInvitation() {
     const code = (/^#invite\/([0-9A-Za-z-]{4,40})(?:@[a-z0-9-]{1,63})?$/.exec(location.hash) || [])[1];
     if (!S || !code) return;
     history.replaceState(null, "", location.pathname + location.search);
-    const cle = "cloudex-code-" + S.id, avant = localStorage.getItem(cle);
-    localStorage.setItem(cle, code);   // lu par lireAdresses (serveur.html), qui l'oublie s'il est refusé
-    let rate = await S.adresses();
-    if (rate && /code/.test(rate) && avant && avant !== code) { localStorage.setItem(cle, avant); rate = await S.adresses(); }   // vieux lien : le bon code déjà gardé sert encore
+    const cle = "cloudex-code-" + S.id;
+    let rate = await S.adresses(code);   // gardé par lireAdresses (serveur.html) seulement s'il est bon
+    if (rate && /invitation/.test(rate)) rate = await S.adresses();   // vieux lien : l'invitation déjà gardée, ou le compte, sert encore
+    else if (rate && !localStorage.getItem(cle)) localStorage.setItem(cle, code);   // site muet : essayé à la prochaine visite
     if (!rate) html.classList.add("po-membre");
-    else dire(/code/.test(rate) ? "Ce lien ne marche plus. Demande-en un autre à ton pote." : rate, true);
+    else dire(rate, true);
   }
   addEventListener("hashchange", lireInvitation);
 
@@ -265,10 +277,10 @@
   // « Héberger » demandé avant que Cloudex soit là : la première page connectée le fait, une seule fois.
   const vouloir = () => { if (libre()) localStorage.setItem(VOULU, JSON.stringify([S.id, Date.now()])); };
   const oublier = () => localStorage.removeItem(VOULU);
-  // connecter : « Se connecter », sans héberger.
+  // connecter : « Se connecter », sans héberger.
   function ouvrirCloudex(connecter) {
     const visiteur = html.classList.contains("pl-visiteur"), code = (localStorage.getItem("cloudex-code-" + S.id) || "").trim().toUpperCase().replace(/[^0-9A-Z]+/g, "-"), heberge = !connecter && libre();
-    const lien = "cloudex://" + (visiteur ? "relier/" : "fond/") + S.id + (CHEZ || (visiteur && code && /^[a-z0-9.-]+$/.test("{{SITE}}") ? "@{{SITE}}" : "")) + (code ? "?code=" + encodeURIComponent(code) : "");
+    const lien = "cloudex://" + (visiteur ? "relier/" : "fond/") + S.id + (CHEZ || (code && /^[a-z0-9.-]+$/.test("{{SITE}}") ? "@{{SITE}}" : "")) + (code ? "?code=" + encodeURIComponent(code) : "");
     oublier();
     const f = fenetre({ titre: "Cloudex démarre" }), erreur = zoneErreur(), sansCode = !(CHEZ && code), INVITATION = "Il te faut un lien d’invitation. Demande-le à celui qui a créé ce serveur.";
     const appeler = () => { if (heberge) vouloir(); montrer("ouvre"); location.href = lien; };
@@ -285,15 +297,15 @@
     f.addEventListener("cancel", (ev) => { if (suivi) ev.preventDefault(); });
     f.addEventListener("click", (ev) => { if (suivi && ev.target === f) ev.stopImmediatePropagation(); }, true);
     const montrer = (e) => {
-      if (e === "installe") return quitter(e, "Ça continue dans Cloudex", el("ol", { class: "po-pas" },
+      if (e === "installe") return quitter(e, sansCode ? "Ça continue dans Cloudex" : "Installe Cloudex", el("ol", { class: "po-pas" },
         el("li", {}, "Dézippe Cloudex.zip.", el("small", { texte: "Il est dans tes téléchargements. Mets le dossier où tu veux, par exemple dans Documents." })),
         el("li", {}, "Ouvre Cloudex.exe.", el("small", { texte: "Si Windows a protégé ton PC : « Informations complémentaires », puis « Exécuter quand même »." })),
-        !sansCode ? el("li", {}, "Clique sur « Rejoindre des potes » et colle ce code.", aCopier(code + CHEZ)) : !visiteur && el("li", { texte: "Choisis « Retrouver mes serveurs » et tape ta phrase." }),
-        el("li", {}, "Suis sa fenêtre.", el("small", { texte: (heberge && visiteur && sansCode ? "Elle démarre le serveur toute seule. " : "") + FERMER }))), erreur,
+        !sansCode ? el("li", {}, "Reviens ici.", el("small", {}, bouton("Ouvrir Cloudex", "principal", () => { suivi = ""; attend = 0; f.classList.remove("po-suite"); appeler(); }))) : !visiteur && el("li", { texte: "Choisis « Retrouver mes serveurs » et tape ta phrase." }),
+        sansCode && el("li", {}, "Suis sa fenêtre.", el("small", { texte: (heberge && visiteur && sansCode ? "Elle démarre le serveur toute seule. " : "") + FERMER }))), erreur,
         el("button", { type: "button", class: "po-encore", texte: "Télécharger à nouveau", clic: (ev) => telecharger(ev.currentTarget) }));
       const fin = (...b) => el("div", { class: "pl-fin" }, bouton("Annuler", "", () => f.close()), ...b), suite = visiteur ? "La page se rouvre connectée" + (heberge ? ", et le serveur démarre tout seul." : ".") : "Reste ici, le serveur démarre tout seul juste après.";
       const contenu = e === "ouvre" ? ["Cloudex démarre", el("p", { texte: "Si le navigateur demande, accepte d’ouvrir Cloudex. " + suite }), roue("En attente de Cloudex…"), erreur, fin(bouton("Installer Cloudex", "", telecharger))]
-        : ["Pour héberger, il faut Cloudex", el("p", { texte: "Ce petit programme fait tourner le serveur sur ton PC. Pour jouer, tu n’en as pas besoin." }), erreur, fin(bouton("Je l’ai déjà", "", appeler), bouton("Installer Cloudex", "principal", telecharger))];
+        : ["Pour héberger, il faut Cloudex", el("p", { texte: "Ce petit programme fait tourner le serveur sur ton PC. Pour jouer, tu n’en as pas besoin." }), erreur, fin(bouton("Ouvrir Cloudex", "", appeler), bouton("Installer", "principal", telecharger))];
       f.setAttribute("aria-label", contenu[0]);
       f.replaceChildren(el("h2", { texte: contenu[0] }), ...contenu.slice(1));
     };
@@ -321,12 +333,12 @@
       if (suivi !== "ailleurs" && heberge && h && (visiteur || suivi)) return quitter("ailleurs", h.pseudo + " héberge", el("p", { texte: suivi ? "Tout se suit dans la fenêtre Cloudex. " + FERMER : FERMER }));
       if (suivi) return;
       if (f.querySelector(".po-attente") && ++attend === (sansCode ? 45 : 12)) {
-        // Installation guidée : un Cloudex qui n'a encore aucun serveur ne suit pas ce lien (Cloudex.cs, EntrerCode), il attend le code.
+        // Installation guidée : un Cloudex d'avant, encore sans serveur, ne suit pas ce lien. Coller marche toujours.
         if (sansCode) erreur.textContent = "Ça ne vient pas ? Clique sur l’icône de Cloudex, près de l’horloge.";
-        else erreur.before(el("p", { class: "po-note", texte: "Ça ne vient pas ? Ouvre Cloudex, clique sur « Rejoindre des potes » et colle ce code." }), aCopier(code + CHEZ));
+        else erreur.before(el("p", { class: "po-note", texte: "Ça ne vient pas ? Ouvre Cloudex, clique sur « Rejoindre des potes », puis colle ce lien." }), aCopier(lienInvitation(code)));
       }
       // Pas pendant sa mise à jour : il se relance, et refuserait d'héberger.
-      if (!visiteur) { if (C.ctx().pcs.some((p) => p.ouvert && p.etat && !p.etat.maj && p.serveurs.includes(S.id))) { f.close(); if (heberge) heberger(); } return; }
+      if (!visiteur) { if (C.ctx().pcs.some((p) => p.ouvert && p.etat && !p.etat.maj && p.serveurs.includes(S.id))) { f.close(); if (!html.classList.contains("pl")) location.reload(); else if (heberge) heberger(); } return; }
       // Cloudex a ouvert la page connectée dans un autre onglet : tout se suit là-bas.
       if (++tour % 3) return;
       try { if ((await (await fetch("/api/compte")).json()).relie) quitter("ailleurs", "Ça continue dans l’autre onglet", el("p", { texte: FERMER })); } catch (e) {}
@@ -351,6 +363,20 @@
   }
   C.ouvrirCloudex = ouvrirCloudex;
   if (S && !dansCloudex && !telephone) C.connecterCePc = () => ouvrirCloudex(true);
+  // Invité, et déjà connecté avec d'autres serveurs : celui-ci s'ajoute d'ici, à la place de « Héberger ».
+  const aAjouter = () => !html.classList.contains("pl") && !!document.querySelector(".pl-moi") && !!localStorage.getItem("cloudex-code-" + S.id);
+  async function ajouterCeServeur() {
+    const b = document.getElementById("poAjouter");
+    if (!b || b.disabled) return;
+    if (!pcPour("codeAjouter") && !telephone && !dansCloudex) return ouvrirCloudex(true);
+    const erreur = zoneErreur(), r = await faire(b, erreur, () => auPc("codeAjouter", { code: localStorage.getItem("cloudex-code-" + S.id) }, 25000));
+    if (r) location.reload(); else dire(erreur.textContent, true);
+  }
+  function poserAjout() {
+    const b = document.getElementById("poAjouter"), oui = aAjouter();
+    if (oui && !b) document.getElementById("hebergerHaut").before(el("button", { type: "button", id: "poAjouter", class: "bouton principal", clic: ajouterCeServeur }, el("span", { texte: "Ajouter ce serveur" }))); else if (!oui && b) b.remove();
+    html.classList.toggle("po-dehors", oui);
+  }
   if (S) document.addEventListener("click", (ev) => {
     if (!ev.target.closest("#hebergerHaut") || !html.classList.contains("pl-visiteur") || dansCloudex || telephone) return;
     ev.preventDefault(); ev.stopPropagation();
@@ -427,8 +453,8 @@
     const h = (m[1] || "").toLowerCase(), g = /^cloudex-web\.([a-z0-9-]+)\.workers\.dev$/.exec(h);
     return m[2] + (m[3] || (g ? "@" + g[1] : /\.[a-z][a-z0-9-]*$/.test(h) && h !== location.hostname ? "@" + h : ""));
   };
-  function ajouterServeur() {
-    const champ = el("input", { "aria-label": "Lien d’invitation ou code du serveur", autocomplete: "off", autocapitalize: "none", spellcheck: "false", maxlength: "300", placeholder: "Lien ou code" });
+  function ajouterServeur(direct) {
+    const champ = el("input", { "aria-label": "Lien d’invitation", autocomplete: "off", autocapitalize: "none", spellcheck: "false", maxlength: "300", placeholder: "Lien d’invitation" });
     const erreur = zoneErreur(), b = el("button", { class: "pl-bouton principal" }, el("span", { texte: "Ajouter" })), form = el("form", {}, champ, erreur, b);
     // Qui a seulement rejoint peut aussi avoir le sien (Groupes.cs). Pas depuis un téléphone : la suite est sur le PC.
     const chez = !telephone && pcPour("creerChezMoi"), rate = zoneErreur(), tien = chez && bouton("Créer mon serveur", "pl-large", () => faire(tien, rate, () => C.ordre(chez.pc, "creerChezMoi")).then((r) => {
@@ -436,8 +462,12 @@
       f.close(); dire(dansCloudex ? "Cloudex s’ouvre sur la création…" : "La suite est dans Cloudex, sur " + chez.nom + ".");
     }));
     if (tien) { tien.prepend(el("img", { src: LOGOS.cloudflare, alt: "", width: "20", height: "20", style: "margin-right:8px" })); rate.style.margin = "0 0 8px"; }
-    const f = fenetre({ titre: "Ajouter un serveur", texte: "Colle le lien d’invitation de ton pote, ou le code de son serveur.", contenu: chez ? el("div", {}, form,
-      el("p", { class: "pl-choix" }, "Ou crée le tien", el("small", { texte: "Il sera sur ton compte Cloudflare. Tes serveurs d’ici restent dans Cloudex." })), rate, tien) : form });
+    // Un lien s'ouvre d'habitude tout seul dans Cloudex : le coller est un secours, sauf depuis un téléphone ou pour remplacer une invitation.
+    direct = direct || telephone;
+    const coller = !direct && bouton("Coller le lien", "pl-large", () => { coller.replaceWith(form); champ.focus(); });
+    if (coller) coller.style.marginTop = "12px";
+    const f = fenetre({ titre: "Ajouter un serveur", texte: direct ? "Colle le lien d’invitation de ton pote." : "Clique sur le lien d’invitation de ton pote. Sur sa page, choisis « Ajouter ce serveur » ou « Se connecter ».", contenu: chez ? el("div", {}, coller || form,
+      el("p", { class: "pl-choix" }, "Ou crée le tien", el("small", { texte: "Il sera sur ton compte Cloudflare. Tes serveurs d’ici restent dans Cloudex." })), rate, tien) : el("div", {}, coller || form) });
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const code = codeInvite(champ.value);
@@ -446,7 +476,7 @@
       if (r && r.ailleurs) { f.close(); return dire(r.ouvre ? "Serveur ajouté. Cloudex s’ouvre dessus…" : "Serveur ajouté. Il est dans la liste de Cloudex, sur ton PC."); }
       if (r) location.href = r.serveur ? "/" + r.serveur : "/"; else champ.select();
     });
-    champ.focus();
+    if (direct) champ.focus();
   }
 
   // Ce que le PC sait du compte (phrase, agents), demandé seulement quand une de ces fenêtres s'ouvre.
@@ -547,7 +577,7 @@
     lire().catch((e) => { zone.replaceChildren(); erreur.textContent = e.message; });
   }
 
-  Object.assign(C.actions, { ajouterServeur, phraseVoir: maPhrase, phraseMasquer: phraseVue });
+  Object.assign(C.actions, { ajouterServeur: () => ajouterServeur(), collerLien: () => ajouterServeur(true), phraseVoir: maPhrase, phraseMasquer: phraseVue });
   const ouvrirIci = (quoi) => auPc("ouvrirIci", { quoi }).then(() => dire("Ça s’ouvre dans Cloudex, sur ton PC."), (e) => dire(e.message, true));
   C.actions.cloudReconnecter = () => { dire("Cloudflare s’ouvre sur ton PC : dis oui là-bas."); auPc("stockageReconnecter", {}, 660000).catch((e) => dire(e.message, true)); };
 
@@ -558,8 +588,9 @@
     const ligne = (ordre, image, nom, valeur, clic) => { if (!pcPour(ordre)) return; const v = el("small", { texte: valeur || "" }); const b = el("button", { type: "button" }, el("img", { src: image, alt: "" }), el("span", { texte: nom }), v, icone.chevron()); b.addEventListener("click", () => clic(v)); lignes.append(b); };
     // Sur la page d'un serveur Palworld, des objets de Palworld.
     const pal = surPalworld(), objet = (minecraft, palworld) => (pal ? "/api/objet-palworld?id=" + palworld : "/api/icone?nom=" + minecraft), moi = document.querySelector(".pl-compte img");
-    ligne("pseudo", pal && moi ? moi.src : "https://mc-heads.net/avatar/" + encodeURIComponent(p.pseudo || "MHF_Steve") + "/32", pal ? "Pseudo" : "Pseudo Minecraft", p.pseudo, (v) => changerPseudo({ ...p, pseudo: v.textContent }, (t) => { v.textContent = t; }));
-    ligne("codeAjouter", objet("Grass_Block", "PalSphere"), "Ajouter un serveur", "", ajouterServeur);
+    const sans = sansMinecraft(p), pseudo = pseudoDe(p, sans);
+    ligne("pseudo", sans ? (moi ? moi.src : "/api/pal?id=SheepBall") : "https://mc-heads.net/avatar/" + encodeURIComponent(pseudo || "MHF_Steve") + "/32", sans ? "Pseudo" : "Pseudo Minecraft", pseudo, (v) => changerPseudo({ ...p, [sans ? "pseudoPalworld" : "pseudo"]: v.textContent }, (t) => { v.textContent = t; }));
+    ligne("codeAjouter", objet("Grass_Block", "PalSphere"), "Ajouter un serveur", "", () => ajouterServeur());
     if (!telephone) ligne("ticketAppareil", objet("Ender_Pearl", "Consume_TreasureMap01"), "Relier un téléphone", "", relierTelephone);
     ligne("compteLire", objet("Name_Tag", "Consume_TreasureBoxKey03"), "Ma phrase de compte", "", maPhrase);
     ligne("compteCouper", objet("Book_and_Quill", "Consume_TechnologyBook_G1"), "Agents IA", "", agents);
@@ -572,6 +603,7 @@
   // En continu, quelle que soit la page du menu : ces fenêtres arrivent pendant un hébergement (Cloudex.ctx().suivre s'arrête en changeant de page).
   let repris = false;
   function suivre() {
+    poserAjout();
     if (!html.classList.contains("pl")) return;
     html.classList.add("po-membre");
     const x = C.ctx(), e = x.etat;
@@ -581,8 +613,8 @@
       suivreBox(x.pc, e);
     }
     let b = document.getElementById("poInviter");
-    const oui = !!pcPour("inviter") && x.peut("inviter");
-    if (oui && !b) { b = bouton("Inviter un pote", "voile", inviter); b.id = "poInviter"; document.getElementById("rejoindre").append(b); } else if (!oui && b && !b.disabled) b.remove();
+    const oui = peutInviter();
+    if (oui && !b) { b = boutonInviter(); b.id = "poInviter"; b.classList.add("voile"); document.getElementById("rejoindre").append(b); } else if (!oui && b && !b.disabled) b.remove();
   }
   if (S) {
     if (localStorage.getItem("cloudex-code-" + S.id)) html.classList.add("po-membre");   // invité, ou code déjà tapé ici

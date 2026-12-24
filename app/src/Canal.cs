@@ -29,6 +29,7 @@ namespace Cloudex
         long dernier;   // Environment.TickCount du dernier signe de vie
 
         public bool Ouvert { get { return ws.State == WebSocketState.Open; } }
+        public bool FiniNormalement { get { return ws.CloseStatus == WebSocketCloseStatus.NormalClosure; } }
 
         // Empreinte de la phrase de compte : le même calcul que canal.js (empreintePhrase). null : pas 4 mots.
         public static string Empreinte(string phrase)
@@ -129,6 +130,9 @@ namespace Cloudex
         int essaisCanal;
         DateTime prochainCanal = DateTime.MinValue;
         string canalDe;   // installation et phrase du lien ouvert
+        string canalCode;
+        bool departEnCours;
+        DateTime prochainDepart;
         string bonjourDit, etatDit;
         Dictionary<string, object> etatSite;
         readonly List<string> consoleSite = new List<string>();
@@ -170,6 +174,7 @@ namespace Cloudex
             if (canal != null)
             {
                 if (canalPret && Bonjour() != bonjourDit) DireBonjour();
+                if (canalPret && moi.Quitte != null && !departEnCours && t >= prochainDepart) DireDepart(canalCode, moi.Quitte);
                 return;
             }
             if (t < prochainCanal) return;
@@ -185,8 +190,9 @@ namespace Cloudex
             var c = new Canal();
             canal = c;
             canalDe = Connexion.Url + "|" + moi.Phrase;
+            canalCode = code;
             string rate = null, url = Connexion.Url;
-            try { await Task.Run(() => c.Vivre(url, code, compte, () => Ui(() => { if (canal == c) CanalOuvert(); }), m => Ui(() => { if (canal == c) MessageDuSite(m); }))); }
+            try { await Task.Run(() => c.Vivre(url, code, compte, () => Ui(() => { if (canal == c) CanalOuvert(); }), m => Ui(() => { if (canal == c && canalDe == Connexion.Url + "|" + moi.Phrase) MessageDuSite(m); }))); }
             catch (Exception ex) { rate = ex.Message; }
             c.Couper();
             bool etaitPret = canalPret;
@@ -202,6 +208,35 @@ namespace Cloudex
             if (rate != null && essaisCanal == 3) Program.JournalFichier("[Appli] Lien avec le site pas ouvert, nouvel essai plus tard : " + rate);
         }
 
+        // Le compte d'avant apprend que ce PC l'a quitté, même si le lien était coupé à ce moment-là : par un lien à son nom,
+        // juste le temps de le dire. Redit jusqu'à ce qu'il réponde.
+        async void DireDepart(string code, string compte)
+        {
+            bool dit = false;
+            departEnCours = true;
+            prochainDepart = DateTime.Now.AddMinutes(10);
+            var c = new Canal();
+            string url = Connexion.Url;
+            var bonjour = MessageBonjour();
+            bonjour["codes"] = bonjour["sait"] = new string[0];
+            PlusTard(20, c.Couper);
+            try
+            {
+                await Task.Run(() => c.Vivre(url, code, compte, () =>
+                {
+                    c.Envoyer(bonjour);
+                    c.Envoyer(new Dictionary<string, object> { { "t", "quitter" } });
+                }, m => { }));
+                dit = c.FiniNormalement;
+            }
+            catch (Exception) { }   // redit plus tard
+            c.Couper();
+            departEnCours = false;
+            if (!dit || moi.Quitte != compte) return;
+            moi.Quitte = null;
+            moi.Enregistrer();
+        }
+
         void CanalOuvert()
         {
             canalPret = true;
@@ -211,20 +246,25 @@ namespace Cloudex
 
         string[] Annonces() { return LesOrdres().Keys.Where(k => !ordresSi.ContainsKey(k) || ordresSi[k]()).ToArray(); }
 
-        string Bonjour() { return SignatureCodes() + "|" + moi.Pseudo + "|" + string.Join(",", Annonces()) + "|" + moi.Distance; }
+        string Bonjour() { return SignatureCodes() + "|" + moi.Pseudo + "|" + moi.PseudoPalworld + "|" + string.Join(",", Annonces()) + "|" + moi.Distance; }
 
         void DireBonjour()
         {
             bonjourDit = Bonjour();
+            Dire(MessageBonjour());
+        }
+
+        Dictionary<string, object> MessageBonjour()
+        {
             using (var sha = SHA256.Create())
-                Dire(new Dictionary<string, object>
+                return new Dictionary<string, object>
                 {
                     { "t", "bonjour" },
                     // Tiré de l'identifiant de ce PC, sans le donner : il sert de preuve à celui qui héberge.
                     { "pc", Nuage.Hex(sha.ComputeHash(Encoding.UTF8.GetBytes("canal:" + moi.Machine))).Substring(0, 32).ToLowerInvariant() },
-                    { "nom", Environment.MachineName }, { "pseudo", moi.Pseudo }, { "version", MajAppli.VersionLocale().ToString() },
+                    { "nom", Environment.MachineName }, { "pseudo", moi.Pseudo }, { "pseudoPalworld", moi.PseudoPalworld }, { "version", MajAppli.VersionLocale().ToString() },
                     { "sait", Annonces() }, { "codes", Compte.Codes() }, { "distance", moi.Distance }
-                });
+                };
         }
 
         void Dire(Dictionary<string, object> m)
@@ -411,7 +451,7 @@ namespace Cloudex
         // La note porte l'adresse du cloud : le même identifiant ailleurs est un autre serveur.
         bool ConfianceAFaire()
         {
-            if (actuel == null || EstAdmin || (Connexion.Installation == null && Chemins.Groupe == null)) return false;
+            if (actuel == null || EstAdmin || (Connexion.ParScripts && Chemins.Groupe == null)) return false;
             string pour = actuel.Id + "|" + Connexion.Url;
             if (confianceDonnee.Contains(pour)) return false;
             try { if (!File.Exists(NoteConfiance) || File.ReadAllText(NoteConfiance).Trim() != Connexion.Url) return true; }
@@ -455,8 +495,8 @@ namespace Cloudex
         {
             if (!ConfianceAFaire()) return;
             var s = actuel;
-            string note = NoteConfiance, cloud = Connexion.Url, nom = Regex.Replace(s.Nom ?? s.Id, @"\s+", " ");
-            await ExigerAccordIci("Faire confiance à « " + (nom.Length > 40 ? nom.Substring(0, 40) + "…" : nom) + " » ?\n\nSon monde, ses plugins et ses mods vont se lancer sur ce PC. "
+            string note = NoteConfiance, cloud = Connexion.Url;
+            await ExigerAccordIci("Faire confiance à « " + NomCourt(s.Nom ?? s.Id) + " » ?\n\nSon monde, ses plugins et ses mods vont se lancer sur ce PC. "
                 + "Réponds oui si tu connais la personne qui l'a créé.", () =>
                 {
                     confianceDonnee.Add(s.Id + "|" + cloud);
@@ -467,13 +507,23 @@ namespace Cloudex
             if (actuel != s) throw new OrdreRefuse("Ce PC est passé à un autre serveur. Réessaie.");
         }
 
+        // Un nom venu d'un cloud, dans une question de Cloudex : une ligne, jamais plus.
+        static string NomCourt(string nom)
+        {
+            nom = Regex.Replace(nom, @"[\s\p{C}]+", " ").Trim();
+            return nom.Length > 40 ? nom.Substring(0, 40) + "…" : nom;
+        }
+
         bool accordDemande;
+        int refusAccord;            // « Non » de suite : le site ne repose pas la question aussitôt
+        DateTime accordRefuse;
 
         // Un oui donné sur ce PC même, jamais par le site. Sans réponse à temps, l'ordre est refusé, mais le oui compte encore
         // pour l'essai suivant (retenir).
         async Task ExigerAccordIci(string question, Action retenir, int attente)
         {
             if (accordDemande) throw new OrdreRefuse("Réponds d'abord à la question posée par Cloudex sur ce PC.", "accord");
+            if (attente != Timeout.Infinite && DateTime.Now < accordRefuse) throw new OrdreRefuse("Refusé sur ce PC il y a peu. Réessaie dans quelques minutes.", "accord");
             accordDemande = true;
             var reponse = new TaskCompletionSource<bool>();
             Ui(() =>
@@ -483,6 +533,8 @@ namespace Cloudex
                 {
                     // Devant le navigateur (MB_TOPMOST, MB_SETFOREGROUND), et « Non » si une touche part toute seule.
                     oui = MessageBox.Show(this, question, Chemins.NomAppli, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2, (MessageBoxOptions)0x50000) == DialogResult.Yes;
+                    refusAccord = oui ? 0 : Math.Min(4, refusAccord + 1);
+                    accordRefuse = DateTime.Now.AddMinutes(oui ? 0 : refusAccord * refusAccord);
                     if (oui) retenir();
                 }
                 finally { accordDemande = false; reponse.TrySetResult(oui); }
@@ -492,10 +544,12 @@ namespace Cloudex
         }
 
         // Personne n'est forcément devant ce PC : ce qui ouvrirait une question dans sa fenêtre est dit au site.
-        void ExigerPseudo()
+        void ExigerPseudo() { ExigerPseudo(EstPalworld); }
+
+        void ExigerPseudo(bool palworld)
         {
-            if (AvoirPseudo()) return;
-            throw new OrdreRefuse("Cloudex ne connaît pas encore ton pseudo Minecraft. Tape-le dans Cloudex, sur ce PC.", "pseudo");
+            if (AvoirPseudo(palworld)) return;
+            throw new OrdreRefuse("Cloudex ne connaît pas encore ton pseudo" + (palworld ? "" : " Minecraft") + ". Tape-le dans Cloudex, sur ce PC.", "pseudo");
         }
 
         bool PrisParUnAutre() { var h = Hebergeur(); return h != null && !EstMoi(h); }

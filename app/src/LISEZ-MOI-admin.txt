@@ -85,7 +85,7 @@ n'héberge. Pas pour un serveur PvP : son plugin vient de l'appli.
 
 Le Worker :
     $env:CLOUDFLARE_API_TOKEN = '<jeton>'; app\src\worker\deployer.ps1
-  -Secrets renvoie aussi la clé partagée et la clé d'admin. -JetonDns crée le
+  -Secrets renvoie aussi la clé d'admin. -JetonDns crée le
   jeton limité au DNS de <domaine> et le donne au Worker (secret CF_DNS) : une
   fois suffit.
 
@@ -94,8 +94,8 @@ Le MCP (agents IA, lecture seule), après cloudex-serveurs :
   Crée une fois le secret POIVRE, à ne jamais changer : toutes les phrases de
   compte en dépendent.
 
-Donner l'appli à un pote : "Cloudex.zip", refait par app\src\paquet.ps1 (sans
-aucun secret), et le code du serveur à part.
+Donner l'appli à un pote : le lien d'invitation du serveur ("Inviter", sur sa
+page), qui la télécharge. "Cloudex.zip" est refait par app\src\paquet.ps1.
 
 
 SAUVEGARDES

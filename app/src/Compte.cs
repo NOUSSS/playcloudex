@@ -15,6 +15,8 @@ namespace Cloudex
 {
     static class Compte
     {
+        public static readonly string[] Workers = { "cloudex-serveurs.", "survie-gifi." };   // survie-gifi : anciennes installations
+
         // cloudex-mcp est déployé à côté de cloudex-serveurs : cloudex-serveurs.<compte>.workers.dev donne
         // cloudex-mcp.<compte>.workers.dev ; installation guidée (worker/installation.json) : cloudex-agents
         // à côté de cloudex. null pour une autre adresse (pas de Mon compte).
@@ -26,7 +28,7 @@ namespace Cloudex
                 if (Connexion.Installation != null) return "https://cloudex-agents." + Connexion.Installation + ".workers.dev";
                 if (!Connexion.Prete || !Uri.TryCreate(Connexion.Url, UriKind.Absolute, out u)) return null;
                 if (u.Scheme != "https") return null;
-                foreach (string nom in new[] { "cloudex-serveurs.", "survie-gifi." })   // survie-gifi : anciennes installations
+                foreach (string nom in Workers)
                     if (u.Host.StartsWith(nom, StringComparison.OrdinalIgnoreCase)) return "https://cloudex-mcp." + u.Host.Substring(nom.Length);
                 return null;
             }
@@ -75,10 +77,10 @@ namespace Cloudex
                     rep = (HttpWebResponse)ex.Response;
                 }
                 using (rep)
-                using (var lecteur = new StreamReader(rep.GetResponseStream(), Encoding.UTF8))
+                using (var flux = rep.GetResponseStream())
                 {
                     reponse.Code = (int)rep.StatusCode;
-                    reponse.Brut = lecteur.ReadToEnd();
+                    reponse.Brut = Nuage.LireTexte(flux, 4 << 20);
                 }
                 try { reponse.Donnees = Json.Serialiseur.DeserializeObject(reponse.Brut) as Dictionary<string, object>; }
                 catch { }

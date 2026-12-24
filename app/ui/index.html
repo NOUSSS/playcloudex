@@ -473,6 +473,8 @@
   .rg-tuile h4 { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; font-size: var(--t1); font-weight: 500; color: var(--texte-2); }
   .rg-rang { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
   .rg-rang code { font-size: 18px; letter-spacing: .04em; color: var(--texte); user-select: text; overflow-wrap: anywhere; }
+  #rangCode .rg-rang { flex-wrap: nowrap; }
+  #rangCode code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; letter-spacing: 0; }
   .rg-rang p { color: var(--texte-2); }
   .rg-choix, .rg-bascules, .rg-plugins { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px 16px; }
   .rg-bascules { margin-top: 6px; }
@@ -879,12 +881,13 @@
     </svg>
     <h1 class="dymo" id="titreAccueil">Cloudex</h1>
     <div class="tuiles" data-sur="choix">
-      <button class="tuile" id="btnRejoindreDes"><svg viewBox="58.5 33.5 149 202" aria-hidden="true"><use href="#logo-cloudex"/></svg><span><b>Rejoindre des potes</b><small>Avec leur lien ou leur code</small></span></button>
+      <button class="tuile" id="btnRejoindreDes"><svg viewBox="58.5 33.5 149 202" aria-hidden="true"><use href="#logo-cloudex"/></svg><span><b>Rejoindre des potes</b><small>Avec leur lien d’invitation</small></span></button>
       <button class="tuile" id="btnCreerMes" hidden><svg aria-hidden="true"><use href="#l-cloudflare"/></svg><span><b>Créer mes serveurs</b><small>Avec ton compte Cloudflare</small></span></button>
       <button class="tuile" id="btnRetrouver"><img src="jeux/minecraft.png" alt=""><span><b>Retrouver mes serveurs</b><small>Tu avais déjà Cloudex, ici ou ailleurs</small></span></button>
     </div>
     <div class="attente-navigateur" data-sur="invitation" hidden><span class="roue"></span><b>On ouvre le serveur de tes potes…</b></div>
-    <p data-sur="rejoindre" hidden>Colle leur lien d’invitation, ou le code de leur serveur.</p>
+    <p data-sur="rejoindre" hidden>Clique sur le lien d’invitation de ton pote. Sur sa page, choisis « Se connecter », puis « Ouvrir Cloudex ».</p>
+    <button class="lien" id="btnColler" data-sur="rejoindre" hidden>Le lien n’ouvre pas Cloudex ?</button>
     <p data-sur="retrouver" hidden>Tape les 4 mots de ta phrase de compte. Elle est dans Cloudex sur ton autre PC, en bas à gauche, dans Mon compte.</p>
     <p data-sur="connexion" hidden>Tes mondes seront gardés sur ton compte Cloudflare. Cloudex est gratuit. Cloudflare aussi jusqu’à 10 Go, mais il peut te demander une carte bancaire.</p>
     <button class="bouton clair" id="btnConnecter" data-sur="connexion" hidden><svg aria-hidden="true"><use href="#l-cloudflare"/></svg>Se connecter avec Cloudflare</button>
@@ -900,8 +903,8 @@
       <div class="comptes" id="comptesCloudflare"></div>
     </div>
     <button class="bouton principal" id="btnPret" data-sur="prete" hidden>Créer mon premier serveur</button>
-    <form id="formCode" data-sur="rejoindre retrouver" autocomplete="off" hidden>
-      <input class="champ" id="champCode" maxlength="300" spellcheck="false" placeholder="Lien ou code" aria-label="Lien d’invitation ou code du serveur">
+    <form id="formCode" data-sur="retrouver" autocomplete="off" hidden>
+      <input class="champ" id="champCode" maxlength="300" spellcheck="false" placeholder="Lien d’invitation" aria-label="Lien d’invitation">
       <button class="bouton principal" id="btnRejoindre">Continuer</button>
     </form>
     <p class="aide" id="aideCode" data-sur="choix rejoindre retrouver"></p>
@@ -1128,8 +1131,8 @@
         </div>
         <div class="rg-tuiles">
           <section class="rg-tuile" id="rangCode" hidden>
-            <h4>Code du serveur</h4>
-            <div class="rg-rang"><code id="codeAcces">—</code><button class="bouton" data-copie="codeAcces" title="Copier le code du serveur"><svg class="ico" aria-hidden="true"><use href="#i-copier"/></svg><span class="indic">Copier</span></button></div>
+            <h4 id="titreCode">Lien d’invitation</h4>
+            <div class="rg-rang"><code id="codeAcces">—</code><button class="bouton" data-copie="codeAcces" title="Copier l’invitation"><svg class="ico" aria-hidden="true"><use href="#i-copier"/></svg><span class="indic">Copier</span></button></div>
           </section>
           <section class="rg-tuile rg-du-monde pas-pal">
             <h4>Comptes Minecraft<span class="rg-relance" id="comptesRelance" hidden><svg class="ico" aria-hidden="true"><use href="#i-actualiser"/></svg><span></span></span></h4>
@@ -1204,8 +1207,10 @@
     <h3 id="ajoutTitre">Ajouter un serveur</h3>
     <div>
       <h4>Rejoindre</h4>
-      <form id="formAjout" autocomplete="off">
-        <input class="champ" id="champAjout" maxlength="300" spellcheck="false" placeholder="Lien, code du serveur ou phrase de compte" aria-label="Lien d’invitation, code du serveur ou phrase de compte">
+      <p class="aide">Clique sur le lien d’invitation de ton pote. Sur sa page, choisis « Ajouter ce serveur » ou « Se connecter ».</p>
+      <button type="button" class="lien" id="btnCollerAjout" style="margin-top:8px">Coller un lien ou une phrase de compte</button>
+      <form id="formAjout" autocomplete="off" hidden>
+        <input class="champ" id="champAjout" maxlength="300" spellcheck="false" placeholder="Lien d’invitation ou phrase de compte" aria-label="Lien d’invitation ou phrase de compte">
         <button class="bouton" id="btnAjout">Rejoindre</button>
       </form>
       <p class="aide" id="aideAjout"></p>
@@ -1637,6 +1642,7 @@
   const codeInvite = (t) => {
     const m = /(?:(?:https?:\/\/)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)\/[^#\s]*)?#invite\/([0-9A-Za-z-]+)(@[a-z0-9-]+(?:\.[a-z0-9-]+)*)?/i.exec(t);
     if (!m) return String(t || "").trim();
+    if (estPhrase(m[2])) return "";   // un lien invite sur un serveur, il ne change pas de compte
     const h = (m[1] || "").toLowerCase(), g = /^cloudex-web\.([a-z0-9-]+)\.workers\.dev$/.exec(h);
     return m[2] + (m[3] || (g ? "@" + g[1] : /\.[a-z][a-z0-9-]*$/.test(h) ? "@" + h : ""));
   };
@@ -1678,8 +1684,8 @@
     if (nom === "choix") $("btnRetourAccueil").hidden = !revientAilleurs();
     if (nom !== "rejoindre" && nom !== "retrouver") return;
     const champ = $("champCode"), phrase = nom === "retrouver";
-    champ.placeholder = phrase ? "loup lune sable vent" : "Lien ou code";
-    champ.setAttribute("aria-label", phrase ? "Phrase de compte" : "Lien d’invitation ou code du serveur");
+    champ.placeholder = phrase ? "loup lune sable vent" : "Lien d’invitation";
+    champ.setAttribute("aria-label", phrase ? "Phrase de compte" : "Lien d’invitation");
     champ.value = "";
     champ.focus();
   }
@@ -1750,6 +1756,9 @@
   $("btnSansPhrase").addEventListener("click", () => $("btnCreerMes").click());
   $("btnRetrouver").addEventListener("click", () => montrerEcran("retrouver"));
   $("btnRejoindreDes").addEventListener("click", () => montrerEcran("rejoindre"));
+  // En secours : le lien d'un pote s'ouvre d'habitude tout seul dans Cloudex.
+  function montrerColler(b, form, champ) { b.hidden = true; form.hidden = false; champ.focus(); }
+  $("btnColler").addEventListener("click", () => montrerColler($("btnColler"), $("formCode"), $("champCode")));
   $("btnConnecter").addEventListener("click", () => installer($("btnConnecter")));
   $("btnInscription").addEventListener("click", () => envoyer({ action: "installerInscription" }));
   $("btnRouvrir").addEventListener("click", () => envoyer({ action: "installerPage" }));
@@ -1772,7 +1781,7 @@
 
   function resumeServeur(r) {
     if (!r) return ["Chargement…", ""];
-    if (r.erreur === "code") return ["Code refusé", "ambre"];
+    if (r.erreur === "code") return ["Invitation refusée", "ambre"];
     if (r.erreur) return ["Cloud injoignable", ""];
     const h = r.hebergeur;
     if (r.demande) return [sansPoint(r.demande) + " demande à entrer", "ambre"];
@@ -1868,7 +1877,7 @@
     const valider = () => {
       const v = codeInvite($("modalChamp").value);
       if (normaliserCode(sansInstallation(v)).length < 8) {
-        $("modalAide").textContent = "Il faut un lien d’invitation, ou un code comme ABCD-EFGH-JKMN.";
+        $("modalAide").textContent = "Il faut un lien d’invitation. Demande-le à ton pote.";
         $("modalAide").className = "aide err";
         return false;
       }
@@ -1880,8 +1889,8 @@
       envoyer({ action: "code", texte: v });
       return false;   // la fenêtre se ferme quand le code est accepté
     };
-    ouvrirModal({ titre: titre || "Ajouter un serveur", texte: texte || "Colle le lien d’invitation ou le code du serveur.",
-      champ: { placeholder: "Lien ou code", aide: "", max: 300 },
+    ouvrirModal({ titre: titre || "Ajouter un serveur", texte: texte || "Colle le lien d’invitation de ton pote.",
+      champ: { placeholder: "Lien d’invitation", aide: "", max: 300 },
       boutons: [{ texte: "Annuler", action: () => { attenteCode = null; } }, { texte: "Ajouter", style: "vert", action: valider }], garde: true });
     $("modalChamp").onkeydown = (ev) => { if (ev.key === "Enter") valider(); };
   }
@@ -1903,7 +1912,7 @@
       charger($("btnRejoindre"), false);
       erreurCode = m.ok ? null : m.erreur;
       aideAccueil(erreurCode || "", !m.ok);
-    } else if (!m.ok) erreurCode = m.erreur;   // invitation refusée : le menu de départ le dit (afficherAccueil)
+    } else if (!m.ok) { erreurCode = m.erreur; aideAccueil(erreurCode, true); }   // invitation refusée, ou lien cliqué
   }
 
   function boutons(e) {
@@ -2066,7 +2075,7 @@
     if (!x && !regle) { boxAffichee = boxVue = null; if (!$("fenBox").hidden) couche("fenBox", false); return; }
     if (x) boxVue = x;
     // Refait seulement s'il change : un clic ne tombe pas sur un bouton remplacé, et « à la main » reste déplié.
-    const jeu = (e.serveur && e.serveur.jeu) || "minecraft", cle = JSON.stringify([boxVue, regle, jeu]);
+    const jeu = jeuConnu(e.serveur && e.serveur.jeu), cle = JSON.stringify([boxVue, regle, jeu]);
     if (cle === boxAffichee) return;
     boxAffichee = cle;
     const b = BOX[boxVue.fai] || BOX_INCONNUE, v = vueBox(boxVue, b), logo = b.logo === undefined ? boxVue.fai : b.logo;
@@ -2115,8 +2124,8 @@
     const liste = [];
     const n = e.nuage || {};
     if (!n.pret) liste.push(bandeau("", "Il manque un fichier à Cloudex (connexion.txt). Redemande Cloudex à l’admin."));
-    else if (e.codeRefuse) liste.push(bandeau("", "Le code de <b>" + esc(e.serveur.nom) + "</b> a changé. Demande le nouveau à l’admin.",
-      [{ texte: "Entrer le nouveau code", action: () => modalCode("Nouveau code du serveur", "Colle le nouveau lien d’invitation ou le nouveau code de " + e.serveur.nom + ".") }]));
+    else if (e.codeRefuse) liste.push(bandeau("", "Ton invitation pour <b>" + esc(e.serveur.nom) + "</b> ne marche plus. Demande un nouveau lien à l’admin.",
+      [{ texte: "Coller le nouveau lien", action: () => modalCode("Nouveau lien d’invitation", "Colle le nouveau lien d’invitation de " + e.serveur.nom + ".") }]));
     else if (e.cloudPerdu) liste.push(bandeau("", (e.cloudPerdu === "seau" ? "Le stockage des serveurs" : "La liste des serveurs") + " a été effacé" + (e.cloudPerdu === "seau" ? "" : "e") + " chez Cloudflare."
         + (e.cloudPerduAdmin ? "" : " L’admin peut réparer depuis son PC."),
       e.cloudPerduAdmin ? [{ texte: "Réparer", style: "vert", enCours: cloudEnReparation, action: reparerCloud }] : []));
@@ -2221,9 +2230,10 @@
   // window.cloudexOrigineSite : autre origine, essais hors de l'appli (hote-factice.js).
   let ORIGINE_SITE = window.cloudexOrigineSite || null, DOMAINE = null;
   function reglerInstance(m) {
-    if (m.site && !window.cloudexOrigineSite && ORIGINE_SITE !== "https://" + m.site) {
+    const site = m.site ? "https://" + m.site : null;   // null : autre cloud, son site pas encore connu
+    if (!window.cloudexOrigineSite && ORIGINE_SITE !== site) {
       const avant = ORIGINE_SITE;
-      ORIGINE_SITE = "https://" + m.site;
+      ORIGINE_SITE = site;
       if (avant) oublierPages();
     }
     if (m.domaine && m.domaine !== DOMAINE) { DOMAINE = m.domaine; $("creaDomaine").textContent = "." + DOMAINE; }
@@ -2833,7 +2843,7 @@
     const page = pageServeur(e);
     $("btnPageServeur").hidden = !page;
     $("btnPageServeur").dataset.url = page || "";
-    $("btnPageServeur").title = page ? "Ouvrir " + page.replace(/^https:\/\//, "") + " : joueurs, classements et stuff, sans code" : "";
+    $("btnPageServeur").title = page ? "Ouvrir " + page.replace(/^https:\/\//, "") + " : joueurs, classements et stuff" : "";
     suivrePage(e);
     const a = e.serveur.adresses || {};
     // NetherNet : l'hébergeur voit l'adresse Warden dans le journal de Geyser, elle passe avant tout.
@@ -2931,7 +2941,7 @@
     }
   }
 
-  // « Mon compte » : le pseudo de ce PC, lu dans le launcher Minecraft (Reglages.cs, PseudoMinecraft).
+  // « Mon compte » : le pseudo de ce PC, lu dans le launcher Minecraft ou Steam (Reglages.cs).
   let pseudoAffiche = null;
   function afficherPseudo(e) {
     if (pseudoAffiche === (e.pseudo || "")) return;
@@ -3169,11 +3179,11 @@
         $("modalAide").className = "aide err";
         return false;
       }
-      envoyer({ action: "pseudo", texte: v });
+      envoyer({ action: "pseudo", texte: v, palworld: !!m.palworld });
     };
-    ouvrirModal({ titre: "Ton pseudo Minecraft",
+    ouvrirModal({ titre: m.palworld ? "Ton pseudo" : "Ton pseudo Minecraft",
       texte: "Il sert à montrer aux autres qui héberge le serveur, et à savoir quand tu quittes la partie.",
-      champ: { valeur: m.actuel || "", placeholder: "Kenzo92", aide: "Ton pseudo Java, tel qu’il apparaît en jeu." },
+      champ: { valeur: m.actuel || "", placeholder: "Kenzo92", aide: m.palworld ? "Le nom de ton personnage en jeu." : "Ton pseudo Java, tel qu’il apparaît en jeu." },
       boutons: m.actuel ? [{ texte: "Annuler", action: () => {} }, { texte: "Valider", style: "vert", action: valider }] : [{ texte: "Valider", style: "vert", action: valider }],
       echap: !!m.actuel, garde: true });
     $("modalChamp").onkeydown = (ev) => { if (ev.key === "Enter" && valider() !== false) fermerModal(); };
@@ -3279,18 +3289,19 @@
     return 0;
   }
 
-  // Le bouton + : un code ou la phrase de compte, les mondes de ce PC (admin) et un serveur neuf.
+  // Le bouton + : un lien ou la phrase de compte, les mondes de ce PC (admin) et un serveur neuf.
   let mondesAutres = [];
   function ouvrirAjout() {
     if (crea && !crea.fin && !crea.erreur) { couche("creation", true); return; }
     $("champAjout").value = "";
+    $("btnCollerAjout").hidden = false;
+    $("formAjout").hidden = true;
     aideAjout("", false);
     aideMondes("");
     $("ajoutMondes").hidden = $("btnNeuf").hidden = !etat.admin;
     $("ajoutLeTien").hidden = !etat.chezMoi;
     if (etat.admin) { afficherMondes(); envoyer({ action: "infosCreation" }); }
     couche("ajout", true);
-    $("champAjout").focus();
   }
   function aideAjout(texte, erreur) {
     $("aideAjout").textContent = texte;
@@ -3894,7 +3905,9 @@
     $(id).addEventListener("change", () => { majDependances(); verifierCrea(); });
   for (const id of ["creaJoueursMax", "creaOps", "creaAutorises", "creaVue", "creaSimulation", "creaSpawn"])
     $(id).addEventListener("input", verifierCrea);
-  const invitationCrea = () => (crea.site && crea.code ? crea.site + "#invite/" + (/\.workers\.dev\//.test(crea.site) || /@.*\./.test(crea.code) ? sansInstallation(crea.code) : crea.code) : crea.code);
+  // Le lien à donner aux potes ; sans site (page vide), le code seul.
+  const lienInvitation = (page, code) => (page && code ? page + "#invite/" + (/\.workers\.dev\//.test(page) || /@.*\./.test(code) ? sansInstallation(code) : code) : code);
+  const invitationCrea = () => lienInvitation(crea.site, crea.code);
   $("creaCode").addEventListener("click", () => {
     if (!crea || !crea.code) return;
     envoyer({ action: "copier", texte: invitationCrea() });
@@ -3945,11 +3958,11 @@
     $("rangSupprimer").hidden = !(e.admin && e.serveur.id !== "principal" && !e.codeRefuse && e.nuage && e.nuage.pret);
     b.disabled = e.mode !== "libre" || !!e.reserve || suppression !== null;
     b.title = e.mode !== "libre" ? "Personne ne doit l’héberger pour le supprimer."
-      : "Le retire de la liste de tous ceux qui ont son code. " + "Son monde reste gardé dans le cloud.";
+      : "Le retire de la liste de tout le monde. Son monde reste gardé dans le cloud.";
   }
 
   function ouvrirSuppression() {
-    ouvrirModal({ titre: titreSuppression(), texte: "Il disparaîtra de la liste de tous ceux qui ont son code, et ce code ne marchera plus. "
+    ouvrirModal({ titre: titreSuppression(), texte: "Il disparaîtra de la liste de tout le monde, et son lien d’invitation ne marchera plus. "
       + "Son monde reste gardé dans le cloud"
       + (etat.serveur.joignable ? ", et son adresse se libère pour un autre serveur." : "."),
       boutons: [{ texte: "Annuler", action: () => {} }, { texte: "Supprimer", style: "danger", action: supprimerServeur }] });
@@ -4084,7 +4097,8 @@
   function majReglages(e) {
     if (!e.serveur) return;
     $("rangCode").hidden = !e.serveur.code;
-    $("codeAcces").textContent = e.serveur.code || "—";
+    $("titreCode").textContent = e.site ? "Lien d’invitation" : "Code du serveur";
+    $("codeAcces").textContent = lienInvitation(e.site && "https://" + e.site + "/" + e.serveur.id, e.serveur.code) || "—";
     document.querySelector('[data-copie="codeAcces"]').disabled = !e.serveur.code;
     if ($("feuille").hidden) return;
     $("dossierTexte").textContent = e.mode === "moi" ? "Tu héberges en ce moment" : e.sauvegarde ? "Copie du " + e.sauvegarde : "Ce PC n’a jamais hébergé";
@@ -4638,12 +4652,13 @@
   $("btnPseudo").addEventListener("click", () => envoyer({ action: "changerPseudo" }));
   // 4 mots sans chiffre : la phrase de compte ; sinon, le code d'un serveur (comme Compte.EstPhrase).
   const estPhrase = (v) => !/\d/.test(v) && (v.match(/\p{L}+/gu) || []).length === 4;
-  const AIDE_CODE = "Il faut un lien d’invitation, un code comme ABCD-EFGH-JKMN ou ta phrase de 4 mots.";
+  const AIDE_CODE = "Il faut un lien d’invitation ou ta phrase de 4 mots.";
   // Plusieurs mots sans chiffre, pas tous de 4 lettres comme les groupes d'un code : phrase mal recopiée.
   const phraseIncomplete = (v) => { const m = v.match(/\p{L}+/gu) || []; return !/\d/.test(v) && m.length > 1 && m.some((x) => x.length !== 4); };
   const codeOuPhrase = (t) => codeOuPhraseSeul(sansInstallation(t));
   const codeOuPhraseSeul = (v) => estPhrase(v) || (!phraseIncomplete(v) && normaliserCode(v).length >= 8 && normaliserCode(v).length <= 20);
   $("btnAjouter").addEventListener("click", ouvrirAjout);
+  $("btnCollerAjout").addEventListener("click", () => montrerColler($("btnCollerAjout"), $("formAjout"), $("champAjout")));
   function fermerAjout() { if (attenteCode === "ajout") attenteCode = null; charger($("btnAjout"), false); couche("ajout", false); }
   $("btnFermerAjout").addEventListener("click", fermerAjout);
   $("btnNeuf").addEventListener("click", () => { ouvrirCreation(); couche("ajout", false); });

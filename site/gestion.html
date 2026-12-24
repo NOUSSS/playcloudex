@@ -373,6 +373,9 @@
     }
     const images = (droits) => el("span", { class: "ge-droits" }, droitsIci().map((d) => { const i = imageMc(d.image); i.classList.toggle("non", !droits[d.k]); i.title = d.nom + (droits[d.k] ? "" : " : non"); return i; }));
     const autres = (g) => droitsIci().some((d) => g.propres.includes(d.k));
+    // Le pseudo est celui que chacun tape : porté par plusieurs comptes, la liste le dit.
+    const memePseudo = (g) => lus.gens.filter((x) => pourComparer(x.pseudo) === pourComparer(g.pseudo)).length;
+    const avertir = (g, petit) => (g.pseudo && memePseudo(g) > 1 ? petit + ", " + memePseudo(g) + " comptes ont ce pseudo" : petit);
     function montrer() {
       const ouvert = !!(c.pc && c.pc.ouvert), k = JSON.stringify([c.pc && c.pc.pc, ouvert]);
       tuile.hidden = !(ouvert && moment(c).g.admin && c.pc.sait.includes("droitsLire"));
@@ -384,7 +387,7 @@
       if (!lus) return;
       const ligne = (image, nom, petit, droits, clic) => el("li", {}, el(clic ? "button" : "div", clic ? { type: "button", clic } : {}, image, el("span", { class: "nom" }, nom, petit && el("small", { texte: petit })), images(droits), clic && ico("vers")));
       liste.replaceChildren(ligne(imageMc(surPalworld() ? objetPal("GuildChest") : "joueursMax"), "Tout le monde", "Ceux que tu ne règles pas à part", lus.tous, () => regler(null)),
-        ...lus.gens.map((g) => ligne(tete(g.pseudo), g.pseudo || "Sans pseudo", g.admin ? "Admin" : autres(g) ? "Réglé à part" : "Comme tout le monde", g.droits, g.moi && g.admin ? null : () => (g.admin ? retirerAdmin(g) : regler(g.qui)))));
+        ...lus.gens.map((g) => ligne(tete(g.pseudo), g.pseudo || "Sans pseudo", avertir(g, g.admin ? "Admin" : autres(g) ? "Réglé à part" : "Comme tout le monde"), g.droits, g.moi && g.admin ? null : () => (g.admin ? retirerAdmin(g) : regler(g.qui)))));
     }
     function retirerAdmin(g) {
       const erreur = el("p", { class: "pl-erreur", role: "alert" });
@@ -408,7 +411,7 @@
         try { lus = await c.ordre("droitsChanger", { qui: qui || "tous", droits }, 30000); } catch (e) { erreur.textContent = "Pas enregistré. " + e.message; }
         envoi = false; poser(); montrer();
       }
-      const f = fenetre({ titre: qui ? g.pseudo || "Sans pseudo" : "Tout le monde", texte: qui ? "Vu " + (nomJour(g.vu).charAt(0).toLowerCase() + nomJour(g.vu).slice(1)) + " sur Cloudex. Avec un nouveau compte, on redevient « Tout le monde »." : "Pour ceux que tu ne règles pas à part, et les nouveaux.", contenu: el("div", {}, el("div", { class: "ge-inters" }, lignes.map((l) => l.ligne)), erreur),
+      const f = fenetre({ titre: qui ? g.pseudo || "Sans pseudo" : "Tout le monde", texte: qui ? (memePseudo(g) > 1 && g.pseudo ? memePseudo(g) + " comptes ont ce pseudo, vérifie avec lui que c’est le bon. " : "") + "Vu " + (nomJour(g.vu).charAt(0).toLowerCase() + nomJour(g.vu).slice(1)) + " sur Cloudex. Avec un nouveau compte, on redevient « Tout le monde »." : "Pour ceux que tu ne règles pas à part, et les nouveaux.", contenu: el("div", {}, el("div", { class: "ge-inters" }, lignes.map((l) => l.ligne)), erreur),
         boutons: [{ texte: "Fermer", style: "principal" }] });
       if (remettre) f.querySelector(".pl-fin").prepend(remettre);
       poser();
@@ -600,7 +603,7 @@
     }
 
     function confirmerSuppression() {
-      confirmerNom({ titre: "Supprimer " + nomDe(c) + " ?", nom: nomDe(c), bouton: "Supprimer", texte: "Il disparaît pour tout le monde et son code ne marche plus. Son monde reste gardé dans le cloud.", action: async () => {
+      confirmerNom({ titre: "Supprimer " + nomDe(c) + " ?", nom: nomDe(c), bouton: "Supprimer", texte: "Il disparaît pour tout le monde et son lien d’invitation ne marche plus. Son monde reste gardé dans le cloud.", action: async () => {
         occuper(supprimer.firstChild, true);
         try { await c.ordre("serveurSupprimer", {}, 70000); location.href = "/"; } catch (e) { occuper(supprimer.firstChild, false); dire(e.message, true); }
       } });
@@ -727,6 +730,7 @@
   // ---------- nouveau serveur ----------
   // Seulement là où un PC du compte peut créer : l'admin, Cloudex ouvert et à jour.
   const createurs = () => C.ctx().pcs.filter((p) => p.ouvert && p.sait.includes("creer") && p.etat && p.etat.gestion && p.etat.gestion.admin);
+  const attendPc = () => performance.now() < 8000;   // Cloudex qui s'ouvre est d'abord dit fermé : un bouton déjà montré l'attend 8 s au lieu de partir et revenir.
   // L'état d'un PC (admin ou non) arrive quelques secondes après la page : d'ici là, ce navigateur se fie à la dernière
   // réponse de ce PC. « Nouveau serveur » est là tout de suite, et jamais chez quelqu'un qui ne crée pas.
   // { pcs : ceux qui créent, montre : le bouton était là la dernière fois }.
@@ -737,9 +741,21 @@
     if (!lu) return avant.length > 0 && m.montre === true;
     const creent = createurs(), repondu = (p) => p.etat && p.etat.gestion;
     const su = pcs.filter((p) => creent.includes(p) || (avant.includes(p.pc) && !repondu(p))), montre = su.some((p) => p.ouvert && p.sait.includes("creer"));
+    if (!montre && su.length && m.montre === true && attendPc()) return true;
     const neuf = JSON.stringify({ pcs: su.map((p) => p.pc), montre });
     try { if (neuf !== localStorage.getItem(CREENT)) localStorage.setItem(CREENT, neuf); } catch (e) {}
     return montre;
+  }
+  // De même pour « Ajouter un serveur » : arrivé après coup, il pousserait le menu.
+  const AJOUTENT = "cloudex-peut-ajouter";
+  function peutAjouter() {
+    const { pcs, lu } = C.ctx(), la = pcs.filter((p) => p.ouvert && p.sait.includes("codeAjouter"));
+    let avant = false; try { avant = localStorage.getItem(AJOUTENT) === "1"; } catch (e) {}
+    if (!lu) return avant;
+    const oui = la.some((p) => p.etat && p.etat.gestion) || (la.length > 0 && avant);
+    if (!oui && avant && !pcs.some((p) => p.ouvert) && attendPc()) return true;
+    try { if (oui !== avant) localStorage.setItem(AJOUTENT, oui ? "1" : "0"); } catch (e) {}
+    return oui;
   }
   const RESERVES = ["appli", "registre", "www", "mail", "smtp", "ftp", "api", "admin", "minecraft", "bedrock", "send", "relais"];
   const enAdresse = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 24).replace(/-+$/, "");
@@ -1041,7 +1057,7 @@
   // Pour qui n'en crée pas, dans le menu : « Ajouter un serveur », celui d'un pote.
   function poserEntree() {
     const cree = peutCreer(), bas = document.querySelector(".pl-bas .ms-lignes"), liste = document.getElementById("serveurs");
-    const oui = cree || (!!bas && C.ctx().pcs.some((p) => p.ouvert && p.sait.includes("codeAjouter") && p.etat && p.etat.gestion)), nom = cree ? "Nouveau serveur" : "Ajouter un serveur";
+    const oui = cree || (!!bas && peutAjouter()), nom = cree ? "Nouveau serveur" : "Ajouter un serveur";
     let b = document.getElementById("geNouveau");
     if (!oui) { if (b) b.hidden = true; return; }
     if (b) { b.hidden = false; b.title = b.querySelector("span").textContent = nom; return; }
@@ -1060,7 +1076,7 @@
     if (Date.now() - quand < 6e5) nouveauServeur();
   }
   document.addEventListener("cloudex-pcs", reprendreCreation);
-  if (document.getElementById("mesServeursListe") || document.getElementById("serveurs")) { document.addEventListener("cloudex-pcs", poserEntree); poserEntree(); }
+  if (document.getElementById("mesServeursListe") || document.getElementById("serveurs")) { document.addEventListener("cloudex-pcs", poserEntree); poserEntree(); setTimeout(poserEntree, 8100); }
 
   C.image = imageMc;   // joueurs.html
   C.page({ cle: "reglages", nom: "Réglages", icone: () => (surPalworld() ? objetPal("RepairBench") : PNG + IMAGES.difficulte), sait: "reglagesLire", jeux: ["minecraft", "palworld"], dessiner: pageReglages });
