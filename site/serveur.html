@@ -87,6 +87,7 @@
   .ap-poste .bouton.danger { border-color: #d9534f; color: #f2a19e; }
   .ap-poste .bouton[aria-busy="true"] { cursor: progress; }
   .ap-poste .bouton.occupe { opacity: .8; }
+  .ap-poste .bouton:disabled[title] { opacity: .5; cursor: default; }
   .ap-gerer { position: relative; gap: 8px; padding: 0 12px; }
   .ap-gerer svg { flex: none; width: 18px; height: 18px; }
   .ap-haut { display: grid; gap: 12px; margin-bottom: 20px; }
@@ -3878,6 +3879,7 @@
       // du texte pour un bouton qui attend une réponse (Accepter, Annuler…).
       const n = el("button", { classe: "bouton" + (b.principal ? " principal" : "") + (b.danger ? " danger" : "") + (b.occupe ? " occupe" : "") + (b.charge ? " charge" : ""), type: "button", texte: b.texte });
       if (b.desactive || b.occupe || b.charge) n.disabled = true;
+      if (b.titre) n.title = b.titre;
       if (b.occupe || b.charge) n.setAttribute("aria-busy", "true");
       n.cible = b.cible;
       n.addEventListener("click", () => { if (performance.now() - (n.depuis || 0) >= GARDE_CLIC) clic(b.cible); });

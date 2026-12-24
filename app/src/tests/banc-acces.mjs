@@ -281,6 +281,37 @@ for (const chemin of ["/relais/entree", "/relais/ici", "/admin/reglages", "/admi
   r = await admin(chemin, { port: 25602, pseudo: "Pirate", ip: "9.9.9.9" });
   verifie(chemin + " : n'existe plus", r.statut >= 400, r);
 }
+
+// Permissions : refusées par le Worker lui-même, au compte et non au pseudo ou au PC.
+const malo = { ...code, "x-compte": "a".repeat(64) }, lina = { ...code, "x-compte": "b".repeat(64) }, chef = { ...code, "x-compte": "c".repeat(64), "x-admin": "admin-test" };
+const place = async (qui, pour, machine = "pc-essai") => { const x = await demander("/prendre", { machine, pseudo: "Malo", pour }, qui); if (x.j.ok) await demander("/liberer", { jeton: x.j.jeton }, qui); return x.j.ok ? "ok" : x.j.refusDroit; };
+const places = async (qui) => { const l = []; for (const pour of ["heberger", "reglages", "sauvegardes", "mods", "plugins", "rattrapage"]) l.push(await place(qui, pour)); return l.join(); };
+verifie("permissions d'office : tout sauf les mods", await places(malo) === "ok,ok,ok,mods,ok,ok" && await places(code) === "ok,ok,ok,mods,ok,ok", await places(malo));
+for (const [qui, pseudo] of [[malo, "Malo"], [lina, "Malo"], [chef, "Chef"]]) await demander("/acces/jeton", { pseudo }, qui);
+r = await admin("/admin/droits?id=petit-bois");
+verifie("l'admin voit deux comptes du même pseudo, et aucune empreinte", r.j.gens.filter((g) => g.pseudo === "Malo").length === 2 && !/a{64}|b{64}/.test(JSON.stringify(r.j)), r.j);
+const compteDe = async (h) => { await demander("/acces/jeton", { pseudo: "Vu" }, h); const g = (await admin("/admin/droits?id=petit-bois")).j.gens.find((x) => x.pseudo === "Vu"); await demander("/acces/jeton", { pseudo: "Malo" }, h); return g.qui; };
+const rien = { heberger: false, reglages: false, sauvegardes: false, joueurs: false, console: false };
+r = await admin("/admin/droits", { id: "petit-bois", qui: "tous", droits: rien });
+await admin("/admin/droits", { id: "petit-bois", qui: await compteDe(lina), droits: { heberger: true, console: true } });
+verifie("tout le monde bloqué, Lina héberge", await places(malo) === "heberger,reglages,sauvegardes,mods,ok,ok" && await places(code) === await places(malo) && await places(lina) === "ok,reglages,sauvegardes,mods,ok,ok", [r.j, await places(lina)]);
+verifie("sans « joueurs », pas de console", (await demander("/etat", null, lina)).j.droits.console === false);
+verifie("l'admin fait tout, et son autre PC sans la clé aussi", await places(chef) === "ok,ok,ok,ok,ok,ok" && await places({ ...code, "x-compte": "c".repeat(64) }) === "ok,ok,ok,ok,ok,ok");
+verifie("bannir et Bedrock refusés aussi", (await demander("/acces/decider", { pseudo: "Ami", decision: "retirer" }, malo)).j.refusDroit === "joueurs" && (await demander("/bedrock", { actif: true }, malo)).j.refusDroit === "reglages");
+verifie("un joueur ne change pas les permissions, ni ne se dit admin", (await demander("/admin/droits", { id: "petit-bois", qui: "tous", droits: { mods: true } }, malo)).statut === 403 && await place({ ...malo, "x-est-admin": "1" }, "heberger") === "heberger");
+p = await demander("/prendre", { machine: "pc-lina", pseudo: "Lina", pour: "heberger" }, lina);
+await demander("/signal", { jeton: p.j.jeton, etat: "enligne", reglages: { valeurs: {} } }, lina);
+r = await demander("/reglages", { pseudo: "Malo", valeurs: { difficulte: "easy" } }, malo);
+verifie("réglages chez l'hôte : refusés à qui n'a pas le droit, pas à l'admin", r.j.raison === "droit" && (await demander("/reglages", { pseudo: "Chef", valeurs: { difficulte: "easy" } }, chef)).j.raison !== "droit", r.j);
+await demander("/passer", { jeton: p.j.jeton, actif: true }, lina);
+r = await demander("/candidater", { machine: "pc-malo", pseudo: "Malo" }, malo);
+verifie("prendre la main demande « héberger »", r.j.ok === false && r.j.raison === "droit", r.j);
+await admin("/admin/droits", { id: "petit-bois", qui: await compteDe(lina), droits: { heberger: false } });
+r = await demander("/signal", { jeton: p.j.jeton, etat: "enligne" }, lina);
+verifie("retiré pendant qu'il héberge : pas coupé, et sa place se reprend après un plantage", r.j.ok && (await demander("/prendre", { machine: "pc-lina", pseudo: "Lina", ancien: p.j.jeton }, lina)).j.ok, r.j);
+r = await sansCode("/public/serveur?id=petit-bois");
+verifie("la page publique ne dit rien des permissions", !/droits/.test(JSON.stringify(r.j)), r.j);
+
 api.close();
 console.log("\n" + ok + " réussis, " + ko + " en échec");
 process.exit(ko ? 1 : 0);
