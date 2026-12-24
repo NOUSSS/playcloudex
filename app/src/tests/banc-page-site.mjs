@@ -547,6 +547,7 @@ for (const [largeur, hauteur, nombre] of [[1000, 820, 6], [1000, 600, 12], [1000
   const c = await contexteNeuf({ viewport: { width: largeur, height: hauteur } });
   // Un PC qui crée des serveurs, comme à la visite d'avant.
   const pc = { pc: "a".repeat(16), nom: "PC", pseudo: "Tom", version: "1", ouvert: true, sait: ["creer"], serveurs: [], etat: null };
+  if (hauteur === 820) pc.ouvert = false;   // Cloudex s'ouvre : d'abord dit fermé
   await c.addInitScript((m) => { if (!localStorage.getItem("cloudex-peut-creer")) localStorage.setItem("cloudex-peut-creer", m); }, JSON.stringify({ pcs: [pc.pc], montre: true }));
   await c.routeWebSocket("**/api/canal", () => {});
   const liste = [{ id: "survie", nom: "Survie des potes du lycée" }, ...Array.from({ length: nombre - 1 }, (_, i) => ({ id: "s" + i, nom: "Serveur " + i }))].map((x, i) => ({ ...x, jeu: "minecraft", majMonde: 1e12 - i, hebergeur: null }));

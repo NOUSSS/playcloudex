@@ -727,6 +727,7 @@
   // ---------- nouveau serveur ----------
   // Seulement là où un PC du compte peut créer : l'admin, Cloudex ouvert et à jour.
   const createurs = () => C.ctx().pcs.filter((p) => p.ouvert && p.sait.includes("creer") && p.etat && p.etat.gestion && p.etat.gestion.admin);
+  const attendPc = () => performance.now() < 8000;   // Cloudex qui s'ouvre est d'abord dit fermé : un bouton déjà montré l'attend 8 s au lieu de partir et revenir.
   // L'état d'un PC (admin ou non) arrive quelques secondes après la page : d'ici là, ce navigateur se fie à la dernière
   // réponse de ce PC. « Nouveau serveur » est là tout de suite, et jamais chez quelqu'un qui ne crée pas.
   // { pcs : ceux qui créent, montre : le bouton était là la dernière fois }.
@@ -737,6 +738,7 @@
     if (!lu) return avant.length > 0 && m.montre === true;
     const creent = createurs(), repondu = (p) => p.etat && p.etat.gestion;
     const su = pcs.filter((p) => creent.includes(p) || (avant.includes(p.pc) && !repondu(p))), montre = su.some((p) => p.ouvert && p.sait.includes("creer"));
+    if (!montre && su.length && m.montre === true && attendPc()) return true;
     const neuf = JSON.stringify({ pcs: su.map((p) => p.pc), montre });
     try { if (neuf !== localStorage.getItem(CREENT)) localStorage.setItem(CREENT, neuf); } catch (e) {}
     return montre;
@@ -748,6 +750,7 @@
     let avant = false; try { avant = localStorage.getItem(AJOUTENT) === "1"; } catch (e) {}
     if (!lu) return avant;
     const oui = la.some((p) => p.etat && p.etat.gestion) || (la.length > 0 && avant);
+    if (!oui && avant && !pcs.some((p) => p.ouvert) && attendPc()) return true;
     try { if (oui !== avant) localStorage.setItem(AJOUTENT, oui ? "1" : "0"); } catch (e) {}
     return oui;
   }
@@ -1070,7 +1073,7 @@
     if (Date.now() - quand < 6e5) nouveauServeur();
   }
   document.addEventListener("cloudex-pcs", reprendreCreation);
-  if (document.getElementById("mesServeursListe") || document.getElementById("serveurs")) { document.addEventListener("cloudex-pcs", poserEntree); poserEntree(); }
+  if (document.getElementById("mesServeursListe") || document.getElementById("serveurs")) { document.addEventListener("cloudex-pcs", poserEntree); poserEntree(); setTimeout(poserEntree, 8100); }
 
   C.image = imageMc;   // joueurs.html
   C.page({ cle: "reglages", nom: "Réglages", icone: () => (surPalworld() ? objetPal("RepairBench") : PNG + IMAGES.difficulte), sait: "reglagesLire", jeux: ["minecraft", "palworld"], dessiner: pageReglages });
