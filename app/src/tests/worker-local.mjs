@@ -1,11 +1,13 @@
 // Le vrai Worker survie-gifi servi en local, R2 et Durable Objects en mémoire, pour les essais de
-// l'appli compilée (mono) : aucun réseau extérieur. Le serveur « essai » est créé au départ ; le
-// code que l'appli envoie est remplacé par le sien.
+// l'appli compilée (mono) : aucun réseau extérieur. Les serveurs « essai » et « palm »
+// (Palworld) sont créés au départ ; sans code ou avec « ESSAI », c'est celui du premier.
 // Routes de l'essai, en plus de celles du Worker :
 //   GET  /essai/compte        envois reçus : entiers (PUT /objet), empreintes et morceaux (différence), octets
 //   POST /essai/mode?m=…      « » normal, « ancien » (Worker sans la différence), « corrompre » (un octet
 //                             des morceaux changé en route : le Worker doit refuser)
-//   POST /essai/effacer?h=…   efface un objet du serveur dans R2
+//   POST /essai/effacer?h=…   efface un objet du serveur « essai » dans R2 ; ?cle=… n'importe quelle clé
+//   POST /essai/seau?la=0     tout le bucket est effacé (?la=1 : recréé, vide)
+//   GET  /essai/codes         les codes des deux serveurs
 // Usage : node --import wasm-loader.mjs worker-local.mjs <port> <survie-gifi.js>
 import http from "node:http";
 import { gzipSync, gunzipSync } from "node:zlib";
@@ -18,15 +20,26 @@ if (!crypto.DigestStream) crypto.DigestStream = class extends WritableStream {
 const mod = await import(chemin);
 const W = mod.default;
 const objets = new Map();
-const SEAU = {
+let seauLa = true;
+const R2 = {
   async get(k) { if (!objets.has(k)) return null; const v = objets.get(k);
     return { body: new Response(v).body, size: v.length, async text() { return typeof v === "string" ? v : new TextDecoder().decode(v); },
       async json() { return JSON.parse(await this.text()); }, async arrayBuffer() { return v; } }; },
   async head(k) { return objets.has(k) ? { key: k, size: objets.get(k).length } : null; },
-  async put(k, v) { objets.set(k, typeof v === "string" ? v : new Uint8Array(await new Response(v).arrayBuffer())); return { key: k }; },
+  async put(k, v, options) {
+    if (options && options.onlyIf instanceof Headers && options.onlyIf.get("if-none-match") === "*" && objets.has(k)) return null;
+    objets.set(k, typeof v === "string" ? v : new Uint8Array(await new Response(v).arrayBuffer())); return { key: k }; },
   async delete(k) { for (const c of [].concat(k)) objets.delete(c); },
-  async list({ prefix = "" } = {}) { return { objects: [...objets.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key, uploaded: new Date() })), truncated: false }; },
+  async list({ prefix = "", delimiter } = {}) {
+    const cles = [...objets.keys()].filter((k) => k.startsWith(prefix)), dossier = (k) => delimiter && k.indexOf(delimiter, prefix.length) + 1;
+    return { objects: cles.filter((k) => !dossier(k)).map((key) => ({ key, uploaded: new Date() })), truncated: false,
+      delimitedPrefixes: [...new Set(cles.filter(dossier).map((k) => k.slice(0, dossier(k))))] };
+  },
 };
+const SEAU = Object.fromEntries(Object.entries(R2).map(([n, f]) => [n, async (...a) => {
+  if (!seauLa) throw new Error(n + ": The specified bucket does not exist. (10006)");
+  return f(...a);
+}]));
 const env = { SEAU, ADMIN: "admin-essai", DOMAINE: "exemple.fr", ZONE_DNS: "zone-essai", SITE: "https://cloudex.exemple.fr" };
 const instances = new Map();
 env.COORD = {
@@ -44,10 +57,12 @@ env.COORD = {
 const ctx = { waitUntil() {}, passThroughOnException() {} };
 const appeler = (chemin, init) => W.fetch(new Request("http://local" + chemin, init), env, ctx);
 
-let r = await appeler("/admin/serveur", { method: "POST", headers: { "x-admin": "admin-essai", "content-type": "application/json" },
-  body: JSON.stringify({ id: "essai", nom: "Essai", nouveau: true }) });
-if (!r.ok) throw new Error("création du serveur : " + r.status);
-const code = (await (await appeler("/admin/serveurs", { headers: { "x-admin": "admin-essai" } })).json()).serveurs.essai.code;
+for (const s of [{ id: "essai", nom: "Essai" }, { id: "palm", nom: "Palm", jeu: "palworld" }]) {
+  const r = await appeler("/admin/serveur", { method: "POST", headers: { "x-admin": "admin-essai", "content-type": "application/json" }, body: JSON.stringify({ ...s, nouveau: true }) });
+  if (!r.ok) throw new Error("création du serveur : " + r.status + " " + await r.text());
+}
+const crees = (await (await appeler("/admin/serveurs", { headers: { "x-admin": "admin-essai" } })).json()).serveurs;
+const code = crees.essai.code;
 
 const compte = { entiers: 0, empreintes: 0, morceaux: 0, octets: 0 };
 let mode = "";
@@ -59,7 +74,9 @@ http.createServer(async (req, res) => {
   const repondre = (statut, j) => { res.writeHead(statut, { "content-type": "application/json" }); res.end(JSON.stringify(j)); };
   if (url.pathname === "/essai/compte") return repondre(200, compte);
   if (url.pathname === "/essai/mode") { mode = url.searchParams.get("m") || ""; return repondre(200, { mode }); }
-  if (url.pathname === "/essai/effacer") { objets.delete("essai/objets/" + url.searchParams.get("h")); return repondre(200, { ok: true }); }
+  if (url.pathname === "/essai/effacer") { const cle = url.searchParams.get("cle"); return repondre(200, { ok: objets.delete(cle || "essai/objets/" + url.searchParams.get("h")) }); }
+  if (url.pathname === "/essai/seau") { seauLa = url.searchParams.get("la") === "1"; objets.clear(); return repondre(200, { ok: true }); }
+  if (url.pathname === "/essai/codes") return repondre(200, { essai: code, palm: crees.palm.code });
   const difference = /^\/objet\/[0-9a-f]{64}\/difference$/.test(url.pathname);
   if (difference && mode === "ancien") return repondre(404, { erreur: "route" });
   if (/^\/objet\/[0-9a-f]{64}$/.test(url.pathname) && req.method === "PUT") { compte.entiers++; compte.octets += corps.length; }
@@ -70,7 +87,7 @@ http.createServer(async (req, res) => {
   }
   const entetes = new Headers();
   for (const [n, v] of Object.entries(req.headers)) if (typeof v === "string") entetes.set(n, v);
-  entetes.set("x-code", code);
+  if ((entetes.get("x-code") || "ESSAI") === "ESSAI") entetes.set("x-code", code);
   const rep = await appeler(url.pathname + url.search, { method: req.method, headers: entetes, body: corps.length ? corps : undefined });
   res.writeHead(rep.status, Object.fromEntries(rep.headers));
   res.end(Buffer.from(await rep.arrayBuffer()));

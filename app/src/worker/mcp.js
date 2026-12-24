@@ -139,6 +139,7 @@ async function serveursDesCodes(env, codes) {
     const c = normaliserCode(code);
     if (c && c.length <= 64) voulues.push(await empreinte(env, "code:" + c));
   }
+  if (!voulues.length) return {};
   const trouver = (empreintes) => {
     const r = {};
     for (const e of voulues) for (const [id, x] of Object.entries(empreintes)) if (x === e) r[id] = e;
@@ -774,6 +775,7 @@ export default {
       if (chemin === "/" && requete.method === "GET") return pageAccueil(o);
       return json({ erreur: "Introuvable." }, 404);
     } catch (e) {
+      if (e && e.registreAbsent) return json({ erreur: "La liste des serveurs n'est plus dans le cloud : l'admin peut la réparer depuis Cloudex." }, 503);
       console.error("cloudex-mcp " + chemin, e && e.stack || e);
       return json({ erreur: "Erreur interne." }, 500);
     }

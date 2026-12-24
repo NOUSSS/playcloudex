@@ -259,8 +259,13 @@ accéder) :
   L'ancien code ne marche plus du tout ; l'appli des joueurs le dit et
   demande le nouveau.
 
-Un serveur dont le monde a disparu du cloud ("manifeste N introuvable" dans
-le journal de l'appli, par exemple après un ménage à la main dans R2) :
+Des fichiers effacés à la main dans R2 : le bandeau « Il manque des fichiers à
+ce monde » et son bouton « Réparer » (n'importe quel joueur). Commencer par le PC
+du dernier hôte, qui a le plus de chances d'avoir encore tout. Liste des serveurs ou
+bucket effacés : « Réparer » n'est que sur le PC de l'admin. Installation par
+scripts : recréer d'abord le bucket "survie-gifi", vide, sur le tableau de bord.
+
+Si « Réparer » dit que c'est impossible sur tous les PC :
     app\src\serveurs.ps1 -Id test -Reparer
   Revient à la dernière version du monde qui existe encore, ou à un cloud
   vide : le prochain qui héberge y envoie alors son dossier (il lui faut un

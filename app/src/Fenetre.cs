@@ -125,7 +125,8 @@ namespace SurvieGifi
             get
             {
                 return !apercu && !options.InterfaceLocale && (!options.Test || options.InterfaceSite)
-                    && Connexion.Prete && SiteFenetre != null && AvecCanal && MesServeurs.Liste.Count > 0;
+                    && Connexion.Prete && SiteFenetre != null && AvecCanal && MesServeurs.Liste.Count > 0
+                    && cloudPerdu == null;   // le site ne connaît plus aucun serveur non plus
             }
         }
 
@@ -219,11 +220,11 @@ namespace SurvieGifi
             ecranVoulu = null;
         }
 
-        void Secours(string raison)
+        void Secours(string raison, bool echec = true)
         {
             if (!surSite || vue == null || vue.CoreWebView2 == null) return;
             Program.JournalFichier("[Appli] Interface locale à la place du site : " + raison + ".");
-            NoterEchecSite();
+            if (echec) NoterEchecSite();
             numeroVue++;
             AfficherLocale();
         }
@@ -283,7 +284,7 @@ namespace SurvieGifi
             if (vue == null || vue.CoreWebView2 == null || passageAuSite || vueEndormie) return;
             if (surSite)
             {
-                if (!SiteVoulu) { Secours("plus de serveur sur ce PC"); return; }
+                if (!SiteVoulu) { Secours(cloudPerdu != null ? "le cloud est à réparer" : "plus de serveur sur ce PC", cloudPerdu == null); return; }
                 if (t >= attenteSite) { Secours("le site ne voit pas ce PC"); return; }
                 if (siteAffiche != SiteFenetre)
                 {
@@ -299,7 +300,7 @@ namespace SurvieGifi
             // Interface locale : le site revient quand personne ne s'en sert et que rien ne s'y passe. Taper ou
             // lire ne se voit pas d'ici : fenêtre réduite, ou laissée derrière une autre depuis longtemps.
             // Sinon, à la prochaine ouverture.
-            if (!SiteVoulu || !pageprete || t < prochainSite || creationEnCours || demarrageEnCours || majEnCours || box != null || directEtape != null
+            if (!SiteVoulu || !pageprete || t < prochainSite || creationEnCours || demarrageEnCours || majEnCours || reparationEnCours || box != null || directEtape != null
                 || arretInstallation != null || entreeEnCours || arretDomaine != null || arretSite != null || majCloudEnCours || lienEnAttente != null || !SiteJointCePc) return;
             var geste = dernierGeste;
             if (!(siteDansSecondes > 0 && (t - geste).TotalSeconds >= siteDansSecondes) && WindowState != FormWindowState.Minimized

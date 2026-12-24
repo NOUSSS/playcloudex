@@ -589,6 +589,41 @@ for (const largeur of [1100, 390]) {
   await c.close();
 }
 
+// ---------- « Réparer » : une perte n'est jamais acceptée sans le second clic, et l'accord rendu est celui du bilan affiché ----------
+if (tour()) {
+  const c = await contexteNeuf({ viewport: { width: 1100, height: 820 }, deviceScaleFactor: captures ? 2 : 1 });
+  const pc = { pc: "a".repeat(16), nom: "PC", pseudo: "Tom", version: "1", ouvert: true, sait: ["heberger", "reparer"], serveurs: ["survie"], etat: { mode: "libre", serveur: { id: "survie", nom: "Survie" }, reparation: { manques: 2, enCours: false } } };
+  await c.route("**/*", (r) => { const u = new URL(r.request().url()); return u.origin !== B ? r.abort() : u.pathname === "/api/compte" ? r.fulfill({ json: { relie: true, pseudo: "Tom", serveurs: ["survie"], pcs: [pc] } }) : r.continue(); });
+  const ordres = [];
+  await c.routeWebSocket("**/api/canal", (w) => {
+    setTimeout(() => w.send(JSON.stringify({ t: "pcs", pcs: [pc] })), 100);
+    w.onMessage((brut) => {
+      if (brut === "ping") return;
+      const m = JSON.parse(brut); if (m.nom !== "reparer") return;
+      ordres.push(m.accord === undefined ? null : m.accord);
+      // Le bilan change entre les deux clics : un nouveau bilan, un nouvel accord.
+      const bilan = { exacts: 1, reculs: [], perdus: [{ sorte: "zone", dimension: "the_nether", x: -512, z: 0 }], monde: null };
+      w.send(JSON.stringify({ t: "reponse", n: m.n, pc: m.pc, ok: true, bilan, ...(m.accord === "accord-2" ? { fait: true } : { aConfirmer: true, accord: "accord-" + ordres.length }) }));
+    });
+  });
+  const p = suivre(await c.newPage()), erreurs = [], b = p.locator(".ap-bandeau button", { hasText: "Réparer" }), f = p.locator("dialog[open]");
+  p.on("pageerror", (e) => erreurs.push(e.message));
+  await p.goto(B + "/survie"); await b.waitFor(); await attendre(p, 700);
+  await b.click(); await f.waitFor(); await attendre(p, 300);
+  const avant = [...ordres];
+  await capture(p, "reparer-bilan");
+  await f.locator("button", { hasText: "Annuler" }).click(); await attendre(p, 700);
+  const annule = [...ordres];
+  ordres.length = 0;
+  await b.click(); await f.waitFor();
+  await f.locator("button", { hasText: "Réparer quand même" }).click(); await f.waitFor(); await attendre(p, 300);
+  const change = [...ordres];
+  await f.locator("button", { hasText: "Réparer quand même" }).click(); await p.locator(".pl-mot").waitFor();
+  verifie("réparer : rien n'est accepté sans le second clic", !erreurs.length && avant.join() === "" && avant.length === 1 && annule.length === 1, { avant, annule, erreurs });
+  verifie("réparer : l'accord rendu est celui du bilan affiché, même s'il a changé", change.length === 2 && ordres.length === 3 && ordres[0] === null && ordres[1] === "accord-1" && ordres[2] === "accord-2" && /Monde réparé\.$/.test(await p.locator(".pl-mot").innerText()), ordres);
+  await c.close();
+}
+
 // ---------- passer d'un serveur à l'autre : rien ne bouge à l'écran (vu chez nouss), et le souvenir ne survit pas au compte ----------
 for (const largeur of [1920, 1000, 390]) {
   if (!tour()) continue;

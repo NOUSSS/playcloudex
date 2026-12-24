@@ -5,7 +5,7 @@
 # Prérequis : mono-devel. Usage : essais-mono.sh <dépôt> <dossier des DLL WebView2>
 set -e
 ICI="$(cd "$(dirname "$0")" && pwd)"
-D="$1"; T="$(mktemp -d)"; P=$((20000 + $$ % 1500 * 8)); BOX= FAUX=
+D="$1"; T="$(mktemp -d)"; P=$((20000 + $$ % 1300 * 9)); BOX= FAUX=
 trap 'kill $BOX $FAUX 2>/dev/null || true; rm -rf "$T"' EXIT
 trap 'exit 1' TERM INT
 
@@ -50,6 +50,12 @@ echo "== Essai de l'envoi du monde et du tour d'hôte, contre le vrai Worker (mo
 node --import "$ICI/wasm-loader.mjs" "$ICI/worker-local.mjs" $((P + 2)) "$D/app/src/worker/survie-gifi.js" & FAUX="$FAUX $!"
 ecoute $((P + 2))
 essai envoi-difference $((P + 2)) "$T/envoi"
+echo "== Essai de la réparation d'un monde effacé dans R2, contre le vrai Worker (mono)"
+node --import "$ICI/wasm-loader.mjs" "$ICI/worker-local.mjs" $((P + 8)) "$D/app/src/worker/survie-gifi.js" & FAUX="$FAUX $!"
+ecoute $((P + 8))
+mkdir "$T/reparer"; cp "$T/Cloudex.exe" "$T/reparer/"
+compiler reparer; mv "$T/essai-reparer.exe" "$T/reparer/"
+mono "$T/reparer/essai-reparer.exe" "$T/reparer/Cloudex.exe" $((P + 8)) "$T/reparer/essai"
 echo "== Essai de l'installation guidée, contre un faux Cloudflare (mono)"
 node --import "$ICI/wasm-loader.mjs" "$ICI/essai-installation.mjs" $((P + 3)) "$D/app/src/worker/survie-gifi.js" & FAUX="$FAUX $!"
 ecoute $((P + 3))

@@ -171,6 +171,7 @@ http.createServer(async (req, res) => {
     const d = JSON.parse(corps); Object.assign(regle, d);
     if (d.clic) for (const c of Object.values(desec.comptes)) c.actif = true;
     if (d.debranche) branches = [];
+    if (d.sansSeau) seaux.clear();
     if (d.etranger) { scripts.clear(); scripts.set(d.etranger, { modules: {}, liaisons: [], secrets: {} }); ecritures.length = 0; }
     r = { statut: 200, corps: {} };
   } else if (url.pathname === "/essai/publier") {

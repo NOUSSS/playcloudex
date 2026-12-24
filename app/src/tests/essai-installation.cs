@@ -303,6 +303,11 @@ static class EssaiInstallation
         ecritures = ((object[])e["ecritures"]).Length;
         rendu = appeler(installation, "MettreAJour", new object[] { sous });
         Cas("mise à jour : faite une seule fois, même si le cloud répond encore l'ancienne version", !retard() && rendu == null && ((object[])Etat()["ecritures"]).Length == ecritures);
+        Regler("{\"sansSeau\":true}");
+        rendu = appeler(installation, "RefaireSeau", new object[] { sous });
+        Cas("stockage effacé : recréé sous son nom, et laissé tel quel s'il est là", rendu == null && appeler(installation, "RefaireSeau", new object[] { sous }) == null
+            && ((object[])Etat()["seaux"]).Cast<string>().SequenceEqual(new[] { "cloudex-mondes" }) && ((object[])Etat()["ecritures"]).Length == ecritures + 1);
+        e = Etat();
         rendu = appeler(installation, "MettreAJour", new object[] { "cloudex-autre1" });
         Cas("mauvais compte Cloudflare : dit, rien d'écrit, reconnexion possible", ("" + rendu).Contains("n'est pas celui") && ((object[])Etat()["ecritures"]).Length == ((object[])e["ecritures"]).Length
             && !(bool)compte.GetProperty("Relie", Tout).GetValue(null, null));

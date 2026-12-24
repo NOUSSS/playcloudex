@@ -73,6 +73,12 @@
   .ge-liste li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 44px; list-style: none; }
   .ge-liste li > img { width: 24px; height: 24px; image-rendering: pixelated; } .ge-liste li > span { overflow: hidden; text-overflow: ellipsis; } .ge-liste small { display: block; color: var(--texte-2); font-size: 13px; }
   .ge-liste .pl-bouton { height: 32px; padding: 0 12px; }
+  .ge-bilan { max-height: min(400px, 48vh); margin-top: 16px; overflow-y: auto; } .ge-bilan.defile { padding: 12px 0; border: solid var(--filet); border-width: 2px 0; } .ge-bilan section + section { margin-top: 12px; }
+  .ge-bilan h3 { margin: 0; font: 400 14px/20px var(--police); color: var(--texte-2); } .ge-bilan h3.perdu { color: #f2a19e; } .ge-bilan p { font-size: 13px; line-height: 18px; }
+  .ge-bilan .ge-liste { overflow-wrap: anywhere; max-height: none; margin: 4px 0 0; } .ge-bilan .ge-liste li { grid-template-columns: 24px minmax(0, 1fr); }
+  @media (min-width: 761px) { .ge-bilan .ge-liste { gap: 0; } .ge-bilan .ge-liste li { min-height: 32px; } .ge-bilan .ge-liste span { display: flex; justify-content: space-between; gap: 12px; } }
+  .pl-fen .ge-exacts { margin-top: 12px; }
+  .pl-fen .ge-hote { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 12px; align-items: center; margin-top: 12px; color: var(--texte); }
   .pl-fen .ge-ligne { margin-top: 16px; } .pl-fen.ge-large { width: min(662px, calc(100vw - 32px)); }
 
   /* Nouveau serveur : une feuille sur toute la page. */
@@ -584,6 +590,51 @@
     c.suivre((x) => { c = x; montrer(); });
     montrer();
   }
+
+  // ---------- réparer un monde à qui il manque des fichiers dans le cloud ----------
+  const DIMENSIONS = { overworld: "Surface", the_nether: "Nether", the_end: "End" }, SOLS = { overworld: "Grass_Block", the_nether: "Netherrack", the_end: "End_Stone" };
+  const quand = (ms) => { const j = nomJour(ms); return (/^(Hier|Aujourd)/.test(j) ? "à " : "au ") + j.charAt(0).toLowerCase() + j.slice(1) + ", " + heure(ms); };
+  function ligneBilan(q) {
+    const rang = (image, nom, detail) => el("li", {}, image, el("span", {}, nom, detail && el("small", { texte: detail })));
+    const icone = (nom) => el("img", { alt: "", src: "/api/icone?nom=" + nom });
+    if (q.sorte === "zone" || q.sorte === "creatures") {
+      const d = String(q.dimension || ""), dim = Object.hasOwn(DIMENSIONS, d) ? DIMENSIONS[d] : d, ou = "x " + q.x + " à " + (q.x + 511) + ", z " + q.z + " à " + (q.z + 511);
+      return q.sorte === "zone" ? rang(icone(SOLS[d] || "Map"), dim, ou) : rang(icone("Sheep_Spawn_Egg"), "Créatures, " + dim, ou);
+    }
+    if (q.sorte === "joueur") return rang(tete(q.nom || ""), q.nom || "Un joueur", "Inventaire et position");
+    if (q.sorte === "partie") return rang(tete(q.nom), "Fin de partie de " + q.nom, "Pas encore envoyée depuis son PC");
+    const image = surPalworld() ? el("img", { alt: "", src: objetPal("ItemChest_02") }) : icone(q.sorte === "monde" ? "Map" : "Paper");
+    return q.sorte === "monde" ? rang(image, q.entier ? "Le monde entier" : "Données du monde", q.par && "Sauvegarde de " + q.par) : rang(image, String(q.nom || "Un fichier"));
+  }
+  function fenetreBilan(r, accepter) {
+    const b = r.bilan || {}, perdus = b.perdus || [], dates = new Map(), parties = [];
+    const partie = (titre, lignes, note) => parties.push(el("section", {}, el("h3", { class: titre === "Perdu" ? "perdu" : null, texte: titre }), note && el("p", { texte: note }), lignes && el("ul", { class: "ge-liste" }, lignes)));
+    if (perdus.length) partie("Perdu", perdus.map(ligneBilan), perdus.some((q) => q.sorte === "zone") && "Minecraft recrée ces zones comme neuves, sans les constructions.");
+    if (b.monde) partie("Revient " + quand(b.monde.date), [ligneBilan({ sorte: "monde", entier: true, par: b.monde.par })]);
+    for (const q of [...(b.reculs || [])].sort((x, y) => y.date - x.date)) { const t = quand(q.date); if (!dates.has(t)) dates.set(t, []); dates.get(t).push(q); }
+    for (const [t, l] of dates) partie("Revient " + t, l.map(ligneBilan));
+    const liste = el("div", { class: "ge-bilan" }, parties);
+    const contenu = el("div", {}, r.dernierHote && el("p", { class: "ge-hote" }, tete(r.dernierHote), r.dernierHote + " a hébergé en dernier : essaie d’abord depuis son PC, il a peut-être tout."), b.exacts > 0 && el("p", { class: "ge-exacts", texte: "Retrouvé à l’identique : " + b.exacts + (b.exacts > 1 ? " fichiers" : " fichier") }), liste);
+    fenetre({ titre: "Réparer ce monde ?", contenu, boutons: [{ texte: "Annuler" }, { texte: "Réparer quand même", style: perdus.length ? "danger" : "principal", action: () => { accepter(); } }] });
+    liste.classList.toggle("defile", liste.scrollHeight > liste.clientHeight);
+  }
+  // « pc » reste celui qui a fait le bilan : l'accord ne vaut que chez lui.
+  async function reparer(pc, accord) {
+    if (C.repare) return;
+    const dit = (titre, texte) => fenetre({ titre, texte, boutons: [{ texte: "Fermer" }] });
+    C.repare = pc.pc; C.redessiner();
+    let r = null, souci = "";
+    try { r = await C.ordre(pc.pc, "reparer", accord ? { accord } : {}, 300000); } catch (e) { souci = e.message; }
+    C.repare = null; C.redessiner();
+    if (!r) return dit("Le monde n’est pas réparé", souci);
+    const b = r.bilan || {}, recule = b.monde || (b.reculs || []).length || (b.perdus || []).length;
+    if (r.impossible) return dit("Ce monde ne peut pas être réparé", r.impossible);
+    if (r.occupe) return dit("Réparation en attente", (r.occupe === pc.pseudo ? "Arrête d’abord le serveur" : r.occupe + " héberge : réessaie quand le serveur sera éteint") + "." + (b.exacts ? " Ce qui était retrouvé à l’identique est déjà réparé." : ""));
+    if (r.aConfirmer) return fenetreBilan(r, () => reparer(pc, r.accord));
+    if (r.fait) dire(recule || !r.bilan ? "Monde réparé." : b.exacts ? "Monde réparé, rien n’est perdu." : "Rien ne manque à ce monde.");
+    else dit("Le monde n’est pas réparé", "Réessaie dans un instant.");
+  }
+  C.actions.reparer = () => { const p = C.ctx().pc; if (p) reparer(p); };
 
   // ---------- nouveau serveur ----------
   // Seulement là où un PC du compte peut créer : l'admin, Cloudex ouvert et à jour.

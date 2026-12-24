@@ -171,6 +171,19 @@ try {
     verifier("fenêtre : « Serveur supprimé » reste quand un autre serveur s'affiche", await ouvert(page, "modal"));
     await page.close();
 
+    // Fichiers effacés dans R2 : rien ne recule sans que l'accord de ce bilan-là reparte.
+    page = await ouvrir("?s=test&manques=recul");
+    await page.locator("#bandeaux button", { hasText: "Réparer" }).click();
+    await page.locator("#modalBoutons button", { hasText: "Réparer quand même" }).waitFor();
+    verifier("réparer : la fenêtre dit ce qui recule et ce qui est perdu", /Revient au[^]*Joueur Alex[^]*Perdu[^]*\(Nether\)/.test(await page.innerText("#modalBilan")));
+    if (captures) await page.screenshot({ path: captures + "/reparer.png" });
+    await page.locator("#modalBoutons button", { hasText: "Réparer quand même" }).click();
+    await page.waitForFunction(() => !/Il manque des fichiers/.test(document.getElementById("bandeaux").textContent));
+    const reparations = await actions(page, "reparer");
+    verifier("réparer : l'accord repart avec le bilan montré, pour ce serveur, puis le bandeau s'en va",
+      reparations.length === 2 && !reparations[0].texte && reparations[1].texte === "essai" && reparations[1].pour === "test", JSON.stringify(reparations));
+    await page.close();
+
     // Les actions qui visent le serveur affiché disent lequel.
     page = await ouvrir("?s=test");
     await page.click("#btnGerer");

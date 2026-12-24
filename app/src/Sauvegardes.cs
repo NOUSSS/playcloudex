@@ -254,6 +254,22 @@ namespace SurvieGifi
             lock (Verrou(dossier)) return Contenu(dossier, f.H, out exact);
         }
 
+        // Le contenu de cette empreinte exactement, gardé entier ou par différence ; null s'il n'est pas là ou abîmé.
+        public static byte[] LireExact(string dossier, string h)
+        {
+            if (!Range(dossier, h)) return null;
+            try
+            {
+                bool exact;
+                byte[] contenu;
+                lock (Verrou(dossier)) contenu = Contenu(dossier, h, out exact);
+                return exact ? contenu : null;
+            }
+            catch (IOException) { return null; }
+            catch (InvalidDataException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+        }
+
         // Garde les 10 dernières sauvegardes de fin de partie (5 des autres sortes), puis efface les
         // contenus que plus aucune sauvegarde ne cite. Si une sauvegarde ne se lit pas, aucun
         // contenu n'est effacé : on ne sait pas lesquels elle cite.

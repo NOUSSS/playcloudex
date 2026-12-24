@@ -200,7 +200,7 @@ namespace SurvieGifi
         }
 
         // PandaSpigot tel que téléchargé, avec Lanceur devant (voir Lanceur.java). Faux : réserve abîmée, effacée.
-        static bool PoserServeur(string dossier, PaquetPvp p)
+        public static bool PoserServeur(string dossier, PaquetPvp p)
         {
             string reserve = EnReserve(p), jar = Path.Combine(dossier, "server.jar"), tmp = jar + ".tmp";
             if (!string.Equals(Nuage.HacherFichier(reserve), Sha(p), StringComparison.OrdinalIgnoreCase)) { File.Delete(reserve); return false; }

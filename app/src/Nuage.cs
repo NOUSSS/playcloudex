@@ -304,6 +304,20 @@ namespace SurvieGifi
         public ServeurSupprimeException(string nom) : base("ce serveur a été supprimé par l'admin") { Nom = nom; }
     }
 
+    // Un fichier du monde, ou sa liste, n'est plus dans R2 : réessayer n'y changera rien, « Réparer » si (Reparation.cs).
+    class FichierAbsentException : Exception
+    {
+        public FichierAbsentException(string message) : base(message) { }
+    }
+
+    // La liste des serveurs (« registre ») ou tout le stockage (« seau ») a été effacé chez Cloudflare : aucun code
+    // n'est plus reconnu, et aucun n'est faux.
+    class CloudPerduException : Exception
+    {
+        public readonly string Quoi;
+        public CloudPerduException(string quoi) : base(quoi == "seau" ? "le stockage Cloudflare des serveurs a été effacé" : "la liste des serveurs a été effacée chez Cloudflare") { Quoi = quoi; }
+    }
+
     class ReponseNuage
     {
         public int Code;
@@ -383,6 +397,8 @@ namespace SurvieGifi
             if (reponse.Code == 401 && Json.Texte(reponse.Donnees, "erreur") == "supprime")
                 throw new ServeurSupprimeException(Json.Texte(reponse.Donnees, "nom"));
             if (reponse.Code == 401) throw new AccesRefuseException();
+            string perdu = reponse.Code == 503 ? Json.Texte(reponse.Donnees, "erreur") : null;
+            if (perdu == "registre" || perdu == "seau") throw new CloudPerduException(perdu);
             if (reponse.Code >= 500) throw new Exception("le cloud répond une erreur " + reponse.Code);
             return reponse;
         }
@@ -608,6 +624,9 @@ namespace SurvieGifi
             return Lire(req);
         }
 
+        // Un fichier du serveur affiché vient de manquer dans R2 : la fenêtre va compter ce qui manque.
+        public static Action Absent = () => { };
+
         // Télécharge un fichier, le décompresse et vérifie son sha256 avant de le mettre en place.
         public static void RecupererObjet(string hash, string destination, string salon, string code = null)
         {
@@ -652,7 +671,7 @@ namespace SurvieGifi
             var req = Requete("GET", "/objet/" + hash, salon, 180000, code);
             string obtenu;
             using (annulation.Register(() => { try { req.Abort(); } catch { } }))
-            using (var rep = req.GetResponse())
+            using (var rep = Repondre(req, salon == null && code == null))
             using (var gz = new GZipStream(rep.GetResponseStream(), CompressionMode.Decompress))
             using (var sortie = new FileStream(temporaire, FileMode.Create, FileAccess.Write))
             using (var sha = SHA256.Create())
@@ -670,6 +689,19 @@ namespace SurvieGifi
                 obtenu = Hex(sha.Hash);
             }
             if (obtenu != hash) throw new IOException("fichier abîmé pendant le téléchargement");
+        }
+
+        static WebResponse Repondre(HttpWebRequest req, bool duMonde)
+        {
+            try { return req.GetResponse(); }
+            catch (WebException ex)
+            {
+                var rep = ex.Response as HttpWebResponse;
+                if (rep == null || rep.StatusCode != HttpStatusCode.NotFound) throw;
+                rep.Close();
+            }
+            if (duMonde) Absent();
+            throw new FichierAbsentException("il manque un fichier dans le cloud");
         }
 
         // Met un fichier en place. Si l'ancien est utilisé (l'exe ou une DLL de l'appli qui tourne),
@@ -1146,7 +1178,12 @@ namespace SurvieGifi
         public Manifeste Telecharger(long generation)
         {
             var r = Nuage.Appeler("GET", "/monde?generation=" + generation, null, null, null, 60000);
-            if (!r.Ok) throw new Exception("manifeste " + generation + " introuvable dans le cloud");
+            if (r.Code == 404)
+            {
+                Nuage.Absent();
+                throw new FichierAbsentException("la liste des fichiers du monde (génération " + generation + ") manque dans le cloud");
+            }
+            if (!r.Ok) throw new Exception("manifeste " + generation + " illisible dans le cloud (" + r.Code + ")");
             return Manifeste.Depuis(r.Donnees);
         }
 
@@ -1314,7 +1351,11 @@ namespace SurvieGifi
                 if (Json.Vrai(r.Donnees, "perdu") || Json.Vrai(r.Donnees, "conflit")) throw new VerrouPerduException();
                 var absents = Json.Textes(r.Donnees, "manquants");
                 if (r.Ok || absents.Count == 0 || essai > 0) break;
-                if (!absents.All(prepares.Contains)) throw new Exception("des fichiers du monde manquent dans le cloud");
+                if (!absents.All(prepares.Contains))
+                {
+                    Nuage.Absent();
+                    throw new FichierAbsentException("des fichiers du monde manquent dans le cloud");
+                }
                 var changes = envoi.AvantEnvoi != null ? envoi.AvantEnvoi(absents) : null;
                 if (changes != null && changes.Count > 0)
                 {

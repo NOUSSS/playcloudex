@@ -57,6 +57,9 @@
   // expirée ; ancien : Worker d'avant cette page ; refus : le changement de jours échoue.
   const sto = params.get("stockage");
   let joursSto = 30, cacheSto = 1.2e9, stoExpire = sto === "expire";
+  // ?manques=exact|recul|impossible|occupe : des fichiers du monde effacés dans R2, et ce que « Réparer » y trouve.
+  // ?cloudPerdu=registre|seau : la liste des serveurs ou le stockage effacé (&joueur : vu par quelqu'un qui n'est pas l'admin).
+  let manques = params.get("manques"), reparation = false, cloudPerdu = params.get("cloudPerdu");
   const PART_STO = { 3: .13, 7: .3, 14: .55, 30: 1, 90: 1 }, ECHELLE_STO = sto === "presque" ? .36 : sto === "ok" ? .1 : 1;
   const placeSto = () => serveurs.concat({ id: "vieux", nom: "Ancien monde", supprime: true }).map((s, i) => ({ id: s.id, nom: s.nom, supprime: !!s.supprime, monde: [3.1e9, 1.9e9, 6e8, 2e8][i % 4] * ECHELLE_STO,
     versions: Object.fromEntries([3, 7, 14, 30, 90].filter((j) => j <= joursSto).map((j) => [j, [11.1e9, 4.9e9, 2.3e9, 6e8][i % 4] * PART_STO[j] * ECHELLE_STO])) }));
@@ -185,7 +188,8 @@
       serveur: actuel && { id: actuel.id, nom: actuel.nom, adresses: actuel.adresses, joignable: actuel.joignable, jeu: actuel.jeu, code: "EXEMPLE-CODE" },
       palworld: pal() ? { motDePasse: "ABCD-EFGH-JKMN", adresse: actuel.adresses.palworld, installe: true } : null,
       serveurs: (vide ? [] : serveurs).map((s) => ({ id: s.id, nom: s.nom, jeu: s.jeu, resume: resume(s) })),
-      peutChanger: etatLocal === "arrete", codeRefuse: false, migration: false, invitation, admin: true, creation: false,
+      peutChanger: etatLocal === "arrete", codeRefuse: false, migration: false, invitation, admin: !params.has("joueur"),
+      reparation: manques || reparation ? { manques: manques ? 4 : 0, enCours: reparation } : null, cloudPerdu, cloudPerduAdmin: !params.has("joueur"), creation: false,
     });
   }
 
@@ -426,6 +430,21 @@
       liste.push({ id: "p:conflit-1", date: t - 30 * 3600000, par: "Kenzo92", cloud: false, pc: true, actuelle: false, sorte: "conflit" });
       poster({ type: "sauvegardes", serveur: actuel && actuel.id, erreur: null, taillePc: 812e6, liste });
     },
+    reparer(m) {
+      reparation = true;
+      envoyerEtat();
+      plusTard(900, () => {
+        const h = maintenant() - 26 * 3600000, fait = manques === "exact" || !!m.texte, recul = manques === "recul";
+        reparation = false;
+        if (fait) manques = null;
+        envoyerEtat();
+        poster({ type: "reparation", erreur: null, fait, impossible: manques === "impossible" ? "Il manque level.dat, le cœur du monde, et il n'en reste aucune copie." : null,
+          aConfirmer: recul && !fait, accord: recul ? "essai" : null, occupe: manques === "occupe" ? "Tom" : null, dernierHote: recul || manques === "impossible" ? "Tom" : null,
+          bilan: { exacts: 2, monde: null, reculs: recul ? [{ sorte: "zone", dimension: "overworld", x: -512, z: 1024, date: h }, { sorte: "joueur", nom: "Alex", date: h }] : [],
+            perdus: recul ? [{ sorte: "zone", dimension: "the_nether", x: 0, z: 0 }, { sorte: "creatures", dimension: "overworld", x: 512, z: 0 }, { sorte: "fichier", nom: "plugins/Exemple.jar" }] : [] } });
+      });
+    },
+    reparerCloud() { plusTard(900, () => { cloudPerdu = null; manques = manques || "exact"; envoyerEtat(); poster({ type: "cloudRepare", erreur: null }); }); },
     revenir(m) { journal("[Appli] Aperçu : retour à la sauvegarde " + m.id + " (rien n'est envoyé)."); poster({ type: "retour", erreur: null }); },
     // Même filtre que OuvrirLien (Cloudex.cs) : un lien refusé là-bas se voit ici dans la console.
     lien(m) {

@@ -611,6 +611,9 @@
   #modalTexte:empty { display: none; }
   #modalTexte { margin-bottom: 16px; color: var(--texte-2); overflow-wrap: anywhere; }
   #modalChamp { margin-bottom: 8px; }
+  .bilan { max-height: 280px; margin-bottom: 16px; overflow-y: auto; }
+  .bilan h4 { font-size: inherit; font-weight: 600; }
+  .bilan ul { margin: 0 0 12px; padding: 0; list-style: none; color: var(--texte-2); overflow-wrap: anywhere; }
   #modal .aide { margin-bottom: 16px; }
   .row { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 
@@ -1167,6 +1170,7 @@
     <h3 id="modalTitre"></h3>
     <p id="modalTexte"></p>
     <div class="rg-mc-ligne" id="modalLigne" hidden><img alt=""><canvas role="img"></canvas></div>
+    <div class="bilan" id="modalBilan" role="region" aria-label="Ce qui change" tabindex="0" hidden></div>
     <input class="champ" id="modalChamp" hidden maxlength="16" spellcheck="false" autocomplete="off">
     <p class="aide" id="modalAide" hidden></p>
     <div class="row" id="modalBoutons"></div>
@@ -1331,7 +1335,7 @@
   // qui a été préparée pour un autre. Le serveur affiché peut changer sans la page : lien du site,
   // serveur supprimé par l'admin.
   const ACTIONS_DU_SERVEUR = ["demarrer", "relais", "acces", "majPlugins", "changerReglages", "ouvrirConsoles",
-    "donnerAdresse", "supprimerServeur", "revenir"];
+    "donnerAdresse", "supprimerServeur", "revenir", "reparer"];
   const envoyer = (message) => {
     if (!hote) return;
     if (etat.serveur && ACTIONS_DU_SERVEUR.includes(message.action)) message = Object.assign({ pour: etat.serveur.id }, message);
@@ -2095,7 +2099,12 @@
     if (!n.pret) liste.push(bandeau("", "Le fichier <b>app\\connexion.txt</b> manque : l’appli ne peut pas savoir qui héberge le serveur."));
     else if (e.codeRefuse) liste.push(bandeau("", "Le code d’accès de <b>" + esc(e.serveur.nom) + "</b> n’est plus valable : l’admin l’a sans doute changé. Demande-lui le nouveau.",
       [{ texte: "Entrer le nouveau code", action: () => modalCode("Nouveau code d’accès", "Entre le nouveau code de " + e.serveur.nom + ".") }]));
+    else if (e.cloudPerdu) liste.push(bandeau("", (e.cloudPerdu === "seau" ? "Le stockage des serveurs" : "La liste des serveurs") + " a été effacé" + (e.cloudPerdu === "seau" ? "" : "e") + " chez Cloudflare."
+        + (e.cloudPerduAdmin ? "" : " L’admin peut réparer depuis son PC."),
+      e.cloudPerduAdmin ? [{ texte: "Réparer", style: "vert", enCours: cloudEnReparation, action: reparerCloud }] : []));
     else if (n.erreur) liste.push(bandeau("", "Le cloud ne répond pas (" + esc(n.erreur) + "). Sans lui, impossible de savoir qui héberge : vérifie ta connexion internet."));
+    const rep = e.reparation;
+    if (rep && !e.cloudPerdu) liste.push(bandeau("", "Il manque des fichiers à ce monde.", [{ texte: "Réparer", style: "vert", enCours: rep.enCours, action: () => envoyer({ action: "reparer" }) }]));
     if (e.alerte) liste.push(bandeau("", esc(e.alerte), [{ texte: "OK", action: () => envoyer({ action: "alerteOk" }) }]));
     // Tes potes ne peuvent pas entrer : ce qui cloche, pourquoi, quoi faire.
     const sa = e.souciAdresse;
@@ -3029,7 +3038,7 @@
   // ---------- fenêtres de choix ----------
   let modalEchap = null;
   let modalGardee = false;   // « garde » : la fenêtre ne parle pas du serveur affiché, elle reste s'il change
-  function ouvrirModal({ titre, texte, champ, boutons, echap, ligne, garde }) {
+  function ouvrirModal({ titre, texte, champ, boutons, echap, ligne, garde, bilan }) {
     modalGardee = !!garde;
     modalAttente = false;   // une autre fenêtre remplace celle de la fermeture
     modalArretAuto = false;  // ou celle de l'arrêt automatique
@@ -3037,6 +3046,8 @@
     $("modalTitre").textContent = titre;
     $("modalTexte").textContent = texte;
     $("modalLigne").hidden = !ligne;   // aperçu de la ligne du serveur dans Minecraft (description)
+    $("modalBilan").hidden = !bilan;
+    $("modalBilan").replaceChildren(...(bilan || []));
     $("modalChamp").hidden = !champ;
     $("modalChamp").oninput = null;   // posé par la fenêtre qui en a besoin (retour à une sauvegarde)
     $("modalAide").hidden = !champ;
@@ -4558,6 +4569,51 @@
     else toast("Monde revenu à la sauvegarde pour tout le monde.");
     if (onglet === "sauvegardes") demanderSauvegardes();
   }
+
+  // ---------- réparer un monde dont des fichiers ont été effacés chez Cloudflare ----------
+  const dateBilan = (ms) => new Date(ms).toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) + " à " + heure(ms);
+  const NOMS_MONDES = { overworld: "", the_nether: " (Nether)", the_end: " (End)" };
+  function quoiBilan(q) {
+    if (q.sorte === "zone" || q.sorte === "creatures")
+      return (q.sorte === "zone" ? "Zone " : "Créatures ") + "x " + q.x + " à " + (q.x + 511) + ", z " + q.z + " à " + (q.z + 511)
+        + (q.dimension in NOMS_MONDES ? NOMS_MONDES[q.dimension] : " (" + q.dimension + ")");
+    if (q.sorte === "joueur") return q.nom ? "Joueur " + q.nom : "Un joueur";
+    if (q.sorte === "partie") return "La fin de partie que " + q.nom + " n’a pas encore envoyée";
+    return q.sorte === "monde" ? "Heure et règles du monde" : q.nom;
+  }
+  function lignesBilan(b) {
+    const parts = [], groupe = (titre, lignes) => {
+      parts.push(elt("h4", "", titre));
+      const ul = elt("ul", "");
+      ul.append(...lignes.map((l) => elt("li", "", l)));
+      parts.push(ul);
+    };
+    if (b.monde) groupe("Revient au " + dateBilan(b.monde.date), ["Tout le monde" + (b.monde.par ? ", partie de " + b.monde.par : "")]);
+    const dates = new Map();
+    for (const q of [...b.reculs].sort((x, y) => y.date - x.date)) dates.set(dateBilan(q.date), (dates.get(dateBilan(q.date)) || []).concat(quoiBilan(q)));
+    for (const [date, quoi] of dates) groupe("Revient au " + date, quoi);
+    if (b.perdus.length) groupe("Perdu", b.perdus.map(quoiBilan));
+    if (b.exacts) groupe("Retrouvé à l’identique", [b.exacts + " fichier" + (b.exacts > 1 ? "s" : "")]);
+    return parts;
+  }
+  function reparationFaite(m) {
+    const ok = [{ texte: "OK", action: () => {} }], ailleurs = m.dernierHote ? " Le PC de " + m.dernierHote + " a peut-être tout : essaie d’abord de là." : "";
+    if (m.erreur) ouvrirModal({ titre: "Le monde n’est pas réparé", texte: majuscule(m.erreur) + ".", boutons: ok });
+    else if (m.fait) toast("Monde réparé.");
+    else if (m.occupe) ouvrirModal({ titre: "Il manque encore des fichiers", texte: etat.mode === "moi" ? "Le prochain envoi du monde les remplace. S’il en manque toujours, répare une fois le serveur arrêté."
+      : m.occupe + " héberge : répare le reste une fois le serveur arrêté.", bilan: m.bilan.exacts ? lignesBilan(m.bilan) : null, boutons: ok });
+    else if (m.impossible) ouvrirModal({ titre: "Impossible de réparer d’ici", texte: m.impossible + ailleurs, boutons: ok });
+    else if (m.aConfirmer) ouvrirModal({ titre: "Il manque des fichiers à ce monde", texte: ailleurs.trim(), bilan: lignesBilan(m.bilan),
+      boutons: [{ texte: "Annuler", action: () => {} }, { texte: "Réparer quand même", style: "danger", action: () => envoyer({ action: "reparer", texte: m.accord }) }] });
+  }
+  let cloudEnReparation = false;
+  function reparerCloud() { cloudEnReparation = true; appliquer(etat); envoyer({ action: "reparerCloud" }); }
+  function cloudRepare(m) {
+    cloudEnReparation = false;
+    appliquer(etat);
+    if (m.erreur) ouvrirModal({ titre: "Le cloud n’est pas réparé", texte: m.erreur.replace(/\.?$/, "."), garde: true, boutons: [{ texte: "OK", action: () => {} }] });
+    else toast("Serveurs retrouvés.");
+  }
   const majuscule = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
   // ---------- actions ----------
@@ -4674,6 +4730,8 @@
       else if (m.type === "palsJoueurs") { palsJoueurs = m; appliquer(etat); }
       else if (m.type === "sauvegardes") recevoirSauvegardes(m);
       else if (m.type === "retour") retourFait(m);
+      else if (m.type === "reparation") reparationFaite(m);
+      else if (m.type === "cloudRepare") cloudRepare(m);
       else if (m.type === "reglages") recevoirReglages(m);
       else if (m.type === "reglagesChanges") reglagesChanges(m);
       else if (m.type === "infosCreation") { infosCrea = m; majVersions(); if (m.mondes) recevoirMondes(m.mondes); }
