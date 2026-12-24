@@ -12,7 +12,8 @@
 - Serveur cracké : n'importe qui peut prendre un pseudo. Pas d'`ops.json` livré ; on se met op par la
   console, le temps de régler `/recul`.
 - Le recul est calculé par le plugin (`Recul.java`), pas par le serveur : ne pas toucher à celui de
-  `pandaspigot.yml` ou `spigot.yml`, il ne sert pas.
+  `pandaspigot.yml` ou `spigot.yml`, il ne sert qu'aux flèches. nouss le veut pareil à chaque coup : ne pas remettre ce qui le
+  faisait varier en 1.8 (premier coup plus fort, clics de celui qui recule, adversaire en l'air).
 - Décor : la DA est pirate. Rien ne doit gêner un combat : `Statue.bloc` refuse l'espace de jeu de la
   carte, et le décor posé autrement est à vérifier.
 - Escalier, étage, plafond ou meuble changé dans une map du Murder et du Prop Hunt : repasser `outils/Gabarit.java`
