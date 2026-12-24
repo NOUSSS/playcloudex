@@ -325,6 +325,7 @@ try {
     await page.click("#btnNeuf");
     await page.fill("#creaNom", "Neuf");
     // Une version trop neuve plante Geyser : aucun joueur Bedrock n'entrait (23/12/2026).
+    await page.locator("#creaVersion:enabled").waitFor();   // les versions arrivent après la fenêtre
     const choisie = await page.locator("#creaVersion").inputValue();
     await page.selectOption("#creaVersion", "26.4.1");
     const aide = await page.locator("#creaAide").innerText();
