@@ -55,7 +55,7 @@ Les notes d'admin (tâches courantes, sauvegardes, options) sont dans `app/src/L
 
 ## Publier par GitHub Actions
 
-Dans un dépôt privé seulement. Le workflow « Publier l'appli » compile et publie l'appli à chaque fusion sur `main` qui la touche. Dans les réglages du
+Dans `publier-appli.yml` (et `publier-pvp.yml`), remplace `NOUSSS/playcloudex` par ton dépôt : ailleurs, rien ne se publie. Le workflow « Publier l'appli » compile et publie l'appli à chaque fusion sur `main` qui la touche. Dans les réglages du
 dépôt (Settings, Secrets and variables, Actions), pose le secret `CLOUDEX_CLE_ADMIN` (le contenu de
 `app\src\cle-admin.txt`) et le secret `CLOUDEX_WORKER` (l'adresse du Worker ; un secret et pas une variable, que le journal afficherait).
 
