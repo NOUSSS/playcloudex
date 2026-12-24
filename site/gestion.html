@@ -117,7 +117,6 @@
   .ge-champs { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; align-items: end; }
   .ge-regles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 16px; } .ge-regles .ge-inter i, .ge-champs .ge-inter i { order: -1; margin: 0; } .ge-champs > .ge-inter { min-height: 40px; }
   .ge-champs:not(:has(> :not([hidden]))) { display: none; }
-  .ge-dans-fen { display: grid; gap: 16px; margin-top: 16px; }
   .ge-bloc { display: grid; gap: 6px; } .ge-bloc > span:first-child { color: var(--texte-2); font-size: 13px; }
   .ge-importe { display: flex; align-items: center; gap: 12px; } .ge-importe small { display: block; color: var(--texte-2); font-size: 13px; }
   .ge-modes:disabled label { opacity: .5; cursor: default; border-color: var(--filet); }
@@ -150,7 +149,6 @@
   .ge-etiq > .ge-champ { height: 40px; }
   .ge-valide { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 12px 16px; } .ge-valide p { flex: 1 1 260px; color: var(--texte-2); font-size: 13px; } .ge-valide p.rouge { color: var(--erreur); }
   .ge-valide p a { color: inherit; text-decoration: underline; } .ge .ge-valide .pl-bouton { height: 40px; padding: 0 20px; }
-  .ge-ligne-r { display: flex; align-items: center; gap: 12px; min-height: 36px; } .ge-ligne-r > :last-child { margin-left: auto; } .ge-ligne-r > select { width: 190px; } .ge-ligne-r > span { flex: 1 1 0; min-width: 0; } .ge-ligne-r > .ge-deuxb { flex: none; display: flex; gap: 8px; } .ge-ligne-r small { display: block; color: var(--texte-2); font-size: 13px; }
   .ge-etapes { display: grid; gap: 4px; margin: 0; padding: 0; } .ge-etapes li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 40px; list-style: none; color: var(--texte-3); }
   .ge-etapes li.la { color: var(--texte); } .ge-etapes li.fait { color: var(--texte-2); } .ge-etapes li.fait .ge-ico { color: var(--ok); }
   .ge-etapes small { display: block; color: var(--texte-2); font-size: 13px; } .ge-jauge { height: 6px; margin-top: 8px; border-radius: 3px; background: var(--filet); overflow: hidden; } .ge-jauge i { display: block; height: 100%; background: var(--cle); }
@@ -786,14 +784,13 @@
   const PALWORLD = "data:image/webp;base64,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";
   const logoJeu = (jeu) => (jeu === "palworld" ? PALWORLD : "/api/icone?nom=Grass_Block");
   C.logoJeu = logoJeu;   // pilote.html, imageJeu
-  const AFFICHAGE = window.CX_AFFICHAGE || "A";   // essai
   const TYPES = [["normal", "Normal"], ["flat", "Plat"], ["amplified", "Amplifié"], ["large_biomes", "Grands biomes"]];
   const MODES_NEUF = [["survival", "Survie", "Diamond_Pickaxe", "Récolter, fabriquer, survivre"], ["creative", "Créatif", "Grass_Block", "Tous les blocs, et voler"], ["hardcore", "Hardcore", "difficulte", "Une seule vie, difficile"], ["adventure", "Aventure", "boussole", "Pour les cartes à jouer"]];
-  // Sols d'un monde plat : ceux du jeu (flat_level_generator_preset), écrits par l'appli.
+  // Sols d'un monde plat : ceux du jeu (flat_level_generator_preset), écrits par l'appli (SOLS, Creation.cs).
   const SOLS_PLATS = [["classic_flat", "Herbe", "Grass_Block"], ["desert", "Désert", "Sand"], ["snowy_kingdom", "Neige", "Snow_Block"], ["redstone_ready", "Redstone", "Block_of_Redstone"], ["the_void", "Vide", "Barrier"]];
-  // [clé, nom, image, caché en créatif]
-  const REGLES_NEUF = [["pvp", "PvP", "pvp"], ["monstres", "Monstres", "monstres"], ["garderInventaire", "Garder l’inventaire", "garderInventaire", true], ["phantoms", "Phantoms", "phantoms", true], ["nether", "Portails du Nether", "nether"], ["blocsCommande", "Blocs de commande", "blocsCommande"],
-    ["jourFixe", "Toujours le jour", "Daylight_Detector"], ["beauTemps", "Jamais de pluie", "Sunflower"]];
+  // [clé, nom, image, où elle ne se montre pas : en créatif, ou avec un Cloudex pas à jour]
+  const REGLES_NEUF = [["pvp", "PvP", "pvp"], ["monstres", "Monstres", "monstres"], ["garderInventaire", "Garder l’inventaire", "garderInventaire", "survie"], ["phantoms", "Phantoms", "phantoms", "survie"], ["nether", "Portails du Nether", "nether"], ["blocsCommande", "Blocs de commande", "blocsCommande"],
+    ["jourFixe", "Toujours le jour", "Daylight_Detector", "neuve"], ["beauTemps", "Jamais de pluie", "Sunflower", "neuve"]];
   // Modes fun : plugins et datapacks de Modrinth, à la version exacte essayée sur un vrai Paper avec deux
   // joueurs, avec le sha512 du fichier. Jamais « la dernière » : un datapack qui se dit bon pour une version peut empêcher le serveur de
   // démarrer. « lancer » : ce que l'admin tape en jeu ; sans lui, le mode marche tout seul.
@@ -916,21 +913,20 @@
       const nomGroupe = "ge-choix-" + ++groupes, champ = el("fieldset", { class: classe, "aria-label": titre }, choix.map(([cle, t, image, dit]) => { const x = el("input", { type: "radio", name: nomGroupe, value: cle }); x.addEventListener("change", () => { poser(cle); montrer(); }); return el("label", {}, x, image && imageMc(image), el("span", {}, t, dit && el("small", { texte: dit }))); }));
       return { champ, valoir: (v) => champ.querySelectorAll("input").forEach((x) => { x.checked = x.value === String(v); }), ligne: el("div", { class: "ge-bloc" }, el("span", { texte: titre }), champ) };
     };
-    const compact = AFFICHAGE === "B";
     const surPc = liste("Sur le PC", (x) => { v.pc = x; v.monde = null; charger(); }), blocPc = surPc.ligne;
     blocPc.hidden = pcs.length < 2; selectionner(surPc.champ, pcs.map((p) => [p.pc, p.nom]), v.pc);
     const blocVersion = liste("Version", (x) => { if (v.modpack) v.modpack.version = x; else v.version = x; }), version = blocVersion.champ;
     const poserMode = (x) => { v.hardcore = x === "hardcore"; v.mode = v.hardcore ? "survival" : x; };
-    const mode = compact ? liste("Mode de jeu", poserMode) : choixVisible("ge-tuiles", "Mode de jeu", MODES_NEUF, poserMode);
-    const niveau = compact ? liste("Difficulté", (x) => { v.difficulte = x; }) : choixVisible("ge-segments", "Difficulté", CHOIX[0][2], (x) => { v.difficulte = x; }), niveauPal = liste("Difficulté", (x) => { v.difficultePal = x; });
-    const type = compact ? liste("Type de monde", (x) => { v.type = x; }) : choixVisible("ge-tuiles photos", "Type de monde", TYPES.map(([cle, t]) => [cle, t, "/creation-monde-" + cle + ".jpg"]), (x) => { v.type = x; });
-    const sol = compact ? liste("Sol", (x) => { v.sol = x; }) : choixVisible("ge-segments", "Sol", SOLS_PLATS, (x) => { v.sol = x; });
+    const mode = choixVisible("ge-tuiles", "Mode de jeu", MODES_NEUF, poserMode);
+    const niveau = choixVisible("ge-segments", "Difficulté", CHOIX[0][2], (x) => { v.difficulte = x; }), niveauPal = liste("Difficulté", (x) => { v.difficultePal = x; });
+    const type = choixVisible("ge-tuiles photos", "Type de monde", TYPES.map(([cle, t]) => [cle, t, "/creation-monde-" + cle + ".jpg"]), (x) => { v.type = x; });
+    const sol = choixVisible("ge-segments", "Sol", SOLS_PLATS, (x) => { v.sol = x; });
     const graine = el("input", { class: "ge-champ", maxlength: "64", placeholder: "Au hasard", autocomplete: "off", spellcheck: "false" }), blocGraine = el("label", { class: "ge-etiq" }, "Graine", graine);
     graine.addEventListener("input", () => { v.graine = graine.value.trim(); });
     const interrupteur = (cle, titre, image, plus) => { const b = bascule(image, titre, (x) => { v[cle] = x; montrer(); }, plus); b.champ.checked = v[cle]; b.attend.hidden = true; return b; };
     const structures = interrupteur("structures", "Villages et structures", "Bell"), bedrock = interrupteur("bedrock", "Joueurs Bedrock", "Bedrock", "Téléphone, console, Windows");
-    const regles = REGLES_NEUF.map(([cle, titre, image, survie]) => ({ survie, ...interrupteur(cle, titre, image) }));
-    const sommeil = liste(...["Pour passer la nuit", (x) => { v.sommeil = +x; }]), joueurs = liste("Joueurs maximum", (x) => { v.joueursMax = +x; });
+    const regles = REGLES_NEUF.map(([cle, titre, image, ou]) => ({ survie: ou === "survie", neuve: ou === "neuve", ...interrupteur(cle, titre, image) }));
+    const sommeil = liste("Pour passer la nuit", (x) => { v.sommeil = +x; }), joueurs = liste("Joueurs maximum", (x) => { v.joueursMax = +x; });
     selectionner(sommeil.champ, CHOIX[2][2], v.sommeil); selectionner(joueurs.champ, CHOIX[3][2], v.joueursMax);
     const importer = bouton("Importer un monde", choisirMonde), monde = el("span"), blocImporte = el("div", { class: "ge-importe" }, imageMc("Map"), monde);
     // Un seul mode à la fois ; un second clic l'enlève.
@@ -945,12 +941,10 @@
     const tuile = (titre, ...dedans) => el("section", { class: "ge-tuile" }, titre, ...dedans), h4 = (t) => el("h4", { texte: t });
     const champs = (...l) => el("div", { class: "ge-champs" }, l), lesRegles = el("div", { class: "ge-regles" }, regles.map((x) => x.ligne));
     const blocSommeil = champs(sommeil.ligne), teteMonde = el("div", { class: "ge-tete-tuile" }, h4("Monde"), importer);
-    const plus = bouton("Règles", () => fenetre({ titre: "Règles du jeu", contenu: el("div", { class: "ge-dans-fen" }, lesRegles, blocSommeil), boutons: [{ texte: "Fermer", style: "principal" }] }));
-    const blocPartie = compact ? tuile(el("div", { class: "ge-tete-tuile" }, h4("Partie"), plus), champs(mode.ligne, niveau.ligne, blocVersion.ligne, joueurs.ligne, bedrock.ligne)) : tuile(h4("Mode de jeu"), mode.champ, niveau.ligne);
-    const blocMonde = compact ? tuile(teteMonde, blocImporte, champs(type.ligne, sol.ligne, blocGraine, structures.ligne)) : tuile(teteMonde, blocImporte, type.champ, sol.ligne, champs(blocGraine, structures.ligne));
-    const blocRegles = tuile(h4("Règles"), lesRegles, blocSommeil), blocServeur = tuile(h4("Serveur"), champs(blocPc, compact ? null : blocVersion.ligne, compact ? null : joueurs.ligne, compact ? null : bedrock.ligne));
+    const blocPartie = tuile(h4("Mode de jeu"), mode.champ, niveau.ligne), blocMonde = tuile(teteMonde, blocImporte, type.champ, sol.ligne, champs(blocGraine, structures.ligne));
+    const blocRegles = tuile(h4("Règles"), lesRegles, blocSommeil), blocServeur = tuile(h4("Serveur"), champs(blocPc, blocVersion.ligne, joueurs.ligne, bedrock.ligne));
     const blocPal = tuile(h4("Partie"), champs(niveauPal.ligne, melange.ligne, niveaux.ligne));
-    const reglages = [blocPartie, blocPal, blocMonde, ...(compact ? [] : [blocRegles]), blocServeur];
+    const reglages = [blocPartie, blocPal, blocMonde, blocRegles, blocServeur];
     const formulaire = [rappel, el("div", { class: "ge-deux" }, el("label", { class: "ge-etiq" }, "Nom", nom), el("label", { class: "ge-etiq" }, "Adresse", el("span", { class: "ge-adresse" }, id, suffixe, domaines))),
       ...reglages, dedans, blocModes, el("div", { class: "ge-valide" }, aide, creer)];
 
@@ -1000,15 +994,17 @@
       const mc = v.jeu === "minecraft" || !!v.modpack, combats = v.jeu === "pvp";
       const neuf = mc && !v.monde, creatif = v.mode === "creative";
       dedans.hidden = !combats;
-      blocPartie.hidden = compact ? !mc : !neuf; blocPal.hidden = mc || combats || !!v.monde; blocMonde.hidden = combats; blocRegles.hidden = !neuf;
-      blocVersion.ligne.hidden = !mc; bedrock.ligne.hidden = !mc || !!v.modpack; importer.hidden = !!v.modpack; joueurs.ligne.hidden = plus.hidden = !neuf;
-      blocServeur.hidden = compact ? blocPc.hidden : !mc && blocPc.hidden;
+      blocPartie.hidden = !neuf; blocPal.hidden = mc || combats || !!v.monde; blocMonde.hidden = combats; blocRegles.hidden = !neuf;
+      blocVersion.ligne.hidden = !mc; bedrock.ligne.hidden = !mc || !!v.modpack; importer.hidden = !!v.modpack; joueurs.ligne.hidden = !neuf;
+      blocServeur.hidden = !mc && blocPc.hidden;
       // Un monde importé garde les siens. Hardcore : Minecraft impose « Difficile ».
-      mode.ligne.hidden = niveau.ligne.hidden = type.ligne.hidden = blocGraine.hidden = structures.ligne.hidden = !neuf; sol.ligne.hidden = !neuf || v.type !== "flat";
-      const valoir = (c, l, x) => (c.valoir ? c.valoir(x) : selectionner(c.champ, l, x));
-      valoir(mode, MODES_NEUF, v.hardcore ? "hardcore" : v.mode); valoir(niveau, CHOIX[0][2], v.hardcore ? "hard" : v.difficulte); niveau.champ.disabled = v.hardcore;
-      valoir(type, TYPES, v.type); valoir(sol, SOLS_PLATS, v.sol); selectionner(niveauPal.champ, DIFFICULTES, v.difficultePal);
-      regles.forEach((x) => { x.ligne.hidden = creatif && !!x.survie; }); blocSommeil.hidden = creatif || v.jourFixe; if (type.valoir) type.champ.hidden = !neuf;
+      type.champ.hidden = blocGraine.hidden = structures.ligne.hidden = !neuf;
+      // Un Cloudex pas à jour ne connaît ni les sols, ni le jour et le beau temps fixes.
+      const ancien = !!infos && !infos.mondePlat;
+      sol.ligne.hidden = !neuf || v.type !== "flat" || ancien;
+      mode.valoir(v.hardcore ? "hardcore" : v.mode); niveau.valoir(v.hardcore ? "hard" : v.difficulte); niveau.champ.disabled = v.hardcore;
+      type.valoir(v.type); sol.valoir(v.sol); selectionner(niveauPal.champ, DIFFICULTES, v.difficultePal);
+      regles.forEach((x) => { x.ligne.hidden = (creatif && x.survie) || (ancien && x.neuve); }); blocSommeil.hidden = creatif || v.jourFixe;
       blocImporte.hidden = !v.monde && mc;
       const image = mc ? "/api/icone?nom=Map" : objetPal("PalBoxV2");
       if (blocImporte.firstChild.getAttribute("src") !== image) blocImporte.firstChild.src = image;
@@ -1068,7 +1064,7 @@
       const fun = funChoisi();
       try {
         await C.ordre(v.pc, "creer", { serveur: { id: v.id, nom: v.nom.trim(), jeu: v.jeu === "palworld" ? v.jeu : "minecraft", ...(v.jeu === "pvp" ? { genre: "pvp" } : {}), domaine: v.domaine, monde: v.monde ? v.monde.id : null, ...(v.modpack ? { bedrock: false, modpack: { projet: v.modpack.projet, version: v.modpack.version } } : mc ? { version: v.version, bedrock: v.bedrock, modes: fun ? fun.versions[v.version].map(([projet, version, sha512]) => ({ projet, version, sha512 })) : [] } : {}),
-          reglages: neuf && v.jeu !== "pvp" ? !mc ? { ...Object.fromEntries(TOUCHES.map((k, i) => [k, pal[i]])), ...(infos.modesFun ? { RandomizerType: v.melange, bIsRandomizerPalLevelRandom: v.niveaux } : {}) } : { mode: v.mode, difficulte: v.difficulte, typeMonde: v.type, graine: v.graine, structures: v.structures, hardcore: v.hardcore, sol: v.sol, ...Object.fromEntries(REGLES_NEUF.map(([k, , , survie]) => [k, survie && v.mode === "creative" ? DEFAUTS_MC[k] : v[k]])), joueursMax: v.joueursMax, sommeil: v.sommeil, operateurs: infos.pseudo ? [infos.pseudo] : [] } : null } }, 30000);
+          reglages: neuf && v.jeu !== "pvp" ? !mc ? { ...Object.fromEntries(TOUCHES.map((k, i) => [k, pal[i]])), ...(infos.modesFun ? { RandomizerType: v.melange, bIsRandomizerPalLevelRandom: v.niveaux } : {}) } : { mode: v.mode, difficulte: v.difficulte, typeMonde: v.type, graine: v.graine, structures: v.structures, hardcore: v.hardcore, sol: v.sol, ...Object.fromEntries(REGLES_NEUF.map(([k, , , ou]) => [k, ou === "survie" && v.mode === "creative" ? DEFAUTS_MC[k] : v[k]])), joueursMax: v.joueursMax, sommeil: v.sommeil, operateurs: infos.pseudo ? [infos.pseudo] : [] } : null } }, 30000);
         suivi = { id: v.id, nom: v.nom.trim(), etape: "verif" };
       } catch (e) { if (e.cle === "pseudo") C.surRefus.pseudo(pc(), lancer, v.jeu); else dire(e.message, true); }
       envoi = false; suivre(); montrer();

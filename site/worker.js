@@ -29,6 +29,10 @@ import cartePalworld from "./utilitaire-palworld-carte.json"; // module texte : 
 import donneesMinecraft from "./utilitaire-minecraft.json"; // module texte : objets, recettes, sources (site/outils/releve-minecraft.py)
 import apercu from "./apercu.jpg"; // image des liens partagés (og:image), première vue du site en 1200 × 630
 import photoPvp from "./creation-pvp.jpg"; // le serveur PvP, dans « Nouveau serveur »
+import mondeNormal from "./creation-monde-normal.jpg";
+import mondePlat from "./creation-monde-flat.jpg";
+import mondeAmplifie from "./creation-monde-amplified.jpg";
+import mondeGrandsBiomes from "./creation-monde-large_biomes.jpg";
 
 const CSP = [
   "default-src 'self'",
@@ -602,7 +606,8 @@ export default {
     // La landing demande le code d'invitation de l'installation faite avec les scripts.
     if (url.pathname === "/presentation" && installation(env)) return Response.redirect(url.origin + "/", 302);
     if (url.pathname === "/presentation") return new Response(req.method === "HEAD" ? null : reglee("page", page, env, url), { headers: ENTETES_PAGE });
-    const photo = { "/apercu.jpg": apercu, "/creation-pvp.jpg": photoPvp }[url.pathname];
+    const photo = { "/apercu.jpg": apercu, "/creation-pvp.jpg": photoPvp,
+      "/creation-monde-normal.jpg": mondeNormal, "/creation-monde-flat.jpg": mondePlat, "/creation-monde-amplified.jpg": mondeAmplifie, "/creation-monde-large_biomes.jpg": mondeGrandsBiomes }[url.pathname];
     if (photo) {
       return new Response(req.method === "HEAD" ? null : photo, {
         headers: { "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff" },

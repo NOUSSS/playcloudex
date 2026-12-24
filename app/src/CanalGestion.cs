@@ -287,7 +287,7 @@ namespace Cloudex
             return new Dictionary<string, object>
             {
                 { "versions", Json.Textes(r, "versions").ToArray() }, { "conseillee", Json.Texte(r, "versionConseillee") }, { "ids", Json.Textes(r, "ids").ToArray() },
-                { "domaines", domaines ?? new string[0] }, { "pseudo", moi.Pseudo }, { "modesFun", true }, { "modpacks", true }, { "pvp", ServeurPvp.DeLExe() != null }
+                { "domaines", domaines ?? new string[0] }, { "pseudo", moi.Pseudo }, { "modesFun", true }, { "modpacks", true }, { "mondePlat", true }, { "pvp", ServeurPvp.DeLExe() != null }
             };
         }
 
