@@ -28,6 +28,8 @@ namespace SurvieGifi
         {
             ordres["reglagesLire"] = OrdreReglagesLire;
             ordres["reglagesChanger"] = OrdreReglagesChanger;
+            ordres["memeJoueur"] = OrdreMemeJoueur;
+            ordresSi["memeJoueur"] = () => EstAdmin;
             ordres["bedrock"] = OrdreBedrock;
             ordres["consolesLire"] = OrdreConsolesLire;
             ordres["consolesOuvrir"] = OrdreConsolesOuvrir;

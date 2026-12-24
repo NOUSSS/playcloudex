@@ -334,6 +334,19 @@ static class EssaiEnvoiDifference
             refuse && Convert.ToInt64(demander("GET", "/etat", new object[0])["generation"]) == finale);
         Cas("tour d'hôte : ce PC retrouve le monde joué chez l'autre, fichier disparu compris", recevoir(synchroIci, racineIci, mondeIci, monde));
 
+        // Personne n'héberge : un fichier changé, un ajouté et un retiré dans le cloud seul (réglages, mods, transfert d'un joueur).
+        string jetonHors = prendre("pc-essai"), prepare = Path.Combine(travail, "prepare");
+        var avantHors = monde.ToDictionary(e => e.Key, e => Complete(e.Key, e.Value));
+        File.WriteAllBytes(prepare, Hasard(700, 31));
+        var hors = synchroType.GetMethod("PublierRemplacements").Invoke(synchroIci, new object[] { synchroType.GetMethod("Telecharger").Invoke(synchroIci, new object[] { finale }),
+            new Dictionary<string, string> { { "world/level.dat", prepare }, { "world/players/data/a.dat", prepare }, { "world/region/r.7.0.mca", null } }, jetonHors, "Essai" });
+        monde["world/level.dat"] = monde["world/players/data/a.dat"] = Hasard(700, 31);
+        monde.Remove("world/region/r.7.0.mca");
+        demander("POST", "/liberer", new object[] { "jeton", jetonHors });
+        Cas("hors marche : le dossier de ce PC n'a pas bougé", File.Exists(racineIci.TrimEnd('\\') + (windows ? "\\world\\region\\r.7.0.mca" : "\\/world\\region\\r.7.0.mca")));
+        Cas("hors marche : l'autre PC reçoit le fichier changé et l'ajouté, le retiré disparaît", (long)hors.GetType().GetField("Generation").GetValue(hors) == finale + 1
+            && recevoir(synchro, racinePote, avantHors, monde));
+
         Console.WriteLine();
         Console.WriteLine(ok + " réussis, " + ko + " en échec");
         return ko == 0 ? 0 : 1;

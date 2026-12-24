@@ -3117,6 +3117,12 @@ namespace SurvieGifi
             prochainSignalAcces = DateTime.Now.AddMinutes(5);
             try
             {
+                string lu = await Task.Run(() => PseudoMinecraft.Trouver()), avant = moi.Pseudo;
+                if (moi.SuivreLanceur(lu))
+                {
+                    Journal("[Appli] Ton launcher est passé au pseudo " + lu + " : Cloudex le suit" + (avant == null ? "." : " (avant : " + avant + "). Pour Minecraft c'est un nouveau joueur, sans ton ancien personnage : l'admin peut le lui transférer."));
+                    EnvoyerEtat();
+                }
                 foreach (var s in MesServeurs.Liste.ToList())
                 {
                     try

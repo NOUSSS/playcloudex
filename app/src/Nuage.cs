@@ -236,6 +236,7 @@ namespace SurvieGifi
     class Moi
     {
         public string Machine, Pseudo, Pc, Phrase;
+        public string Lanceur;       // dernier pseudo lu dans le launcher (null : jamais lu)
 
         public static Moi Charger()
         {
@@ -247,6 +248,7 @@ namespace SurvieGifi
                 moi.Pseudo = Json.Texte(d, "pseudo");
                 moi.Pc = Json.Texte(d, "pc");
                 moi.Phrase = Json.Texte(d, "phrase");
+                moi.Lanceur = Json.Texte(d, "lanceur");
             }
             catch { }
             // Ne vaut que pour ce PC et ce dossier : une copie donnée à un pote en tire un nouveau, sinon
@@ -256,10 +258,22 @@ namespace SurvieGifi
             {
                 moi.Machine = Guid.NewGuid().ToString("N");
                 moi.Pc = ici;
-                moi.Phrase = null;
+                moi.Phrase = moi.Lanceur = null;
                 moi.Enregistrer();
             }
             return moi;
+        }
+
+        // Le pseudo suit le launcher quand celui-ci en change ; tapé à la main, il tient jusque-là. La première
+        // lecture est seulement notée. Vrai : le pseudo vient de changer.
+        public bool SuivreLanceur(string lu)
+        {
+            if (lu == null || lu == Lanceur) return false;
+            bool suivre = Lanceur != null && Pseudo != lu;
+            Lanceur = lu;
+            if (suivre) Pseudo = lu;
+            Enregistrer();
+            return suivre;
         }
 
         static string Empreinte()
@@ -273,7 +287,7 @@ namespace SurvieGifi
 
         public void Enregistrer()
         {
-            try { Json.Ecrire(Chemins.Moi, new Dictionary<string, object> { { "machine", Machine }, { "pseudo", Pseudo }, { "pc", Pc }, { "phrase", Phrase } }); }
+            try { Json.Ecrire(Chemins.Moi, new Dictionary<string, object> { { "machine", Machine }, { "pseudo", Pseudo }, { "pc", Pc }, { "phrase", Phrase }, { "lanceur", Lanceur } }); }
             catch { }
         }
     }
