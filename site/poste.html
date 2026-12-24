@@ -273,7 +273,7 @@
   // connecter : « Se connecter », sans héberger.
   function ouvrirCloudex(connecter) {
     const visiteur = html.classList.contains("pl-visiteur"), code = (localStorage.getItem("cloudex-code-" + S.id) || "").trim().toUpperCase().replace(/[^0-9A-Z]+/g, "-"), heberge = !connecter && libre();
-    const lien = "cloudex://" + (visiteur ? "relier/" : "fond/") + S.id + CHEZ + (code ? "?code=" + encodeURIComponent(code) : "");
+    const lien = "cloudex://" + (visiteur ? "relier/" : "fond/") + S.id + (CHEZ || (visiteur && code && /^[a-z0-9.-]+$/.test("{{SITE}}") ? "@{{SITE}}" : "")) + (code ? "?code=" + encodeURIComponent(code) : "");
     oublier();
     const f = fenetre({ titre: "Cloudex démarre" }), erreur = zoneErreur(), sansCode = !(CHEZ && code), INVITATION = "Il te faut un lien d’invitation. Demande-le à celui qui a créé ce serveur.";
     const appeler = () => { if (heberge) vouloir(); montrer("ouvre"); location.href = lien; };
@@ -424,17 +424,31 @@
     f.addEventListener("close", () => clearInterval(tour));
   }
 
-  // Le code dans un lien d'invitation, sinon ce qui est tapé (même ligne dans app/ui/index.html).
-  const codeInvite = (t) => { const m = /(?:cloudex-web\.([a-z0-9-]+)\.workers\.dev\/.*)?#invite\/([0-9A-Za-z-]+)(@[a-z0-9-]+)?/.exec(t); return m ? m[2] + (m[3] || (m[1] ? "@" + m[1] : "")) : String(t || "").trim(); };
+  // Le code dans un lien d'invitation, suivi du cloud où aller (@installation, sinon le site du lien), ou ce qui est tapé (même
+  // fonction dans app/ui/index.html).
+  const codeInvite = (t) => {
+    const m = /(?:(?:https?:\/\/)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)\/[^#\s]*)?#invite\/([0-9A-Za-z-]+)(@[a-z0-9-]+(?:\.[a-z0-9-]+)*)?/i.exec(t);
+    if (!m) return String(t || "").trim();
+    const h = (m[1] || "").toLowerCase(), g = /^cloudex-web\.([a-z0-9-]+)\.workers\.dev$/.exec(h);
+    return m[2] + (m[3] || (g ? "@" + g[1] : /\.[a-z][a-z0-9-]*$/.test(h) && h !== location.hostname ? "@" + h : ""));
+  };
   function ajouterServeur() {
     const champ = el("input", { "aria-label": "Lien d’invitation ou code du serveur", autocomplete: "off", autocapitalize: "none", spellcheck: "false", maxlength: "300", placeholder: "Lien ou code" });
     const erreur = zoneErreur(), b = el("button", { class: "pl-bouton principal" }, el("span", { texte: "Ajouter" })), form = el("form", {}, champ, erreur, b);
-    fenetre({ titre: "Ajouter un serveur", texte: "Colle le lien d’invitation de ton pote, ou le code de son serveur.", contenu: form });
+    // Qui a seulement rejoint peut aussi avoir le sien (Groupes.cs). Pas depuis un téléphone : la suite est sur le PC.
+    const chez = !telephone && pcPour("creerChezMoi"), rate = zoneErreur(), tien = chez && bouton("Créer mon serveur", "pl-large", () => faire(tien, rate, () => C.ordre(chez.pc, "creerChezMoi")).then((r) => {
+      if (!r) return;
+      f.close(); dire(dansCloudex ? "Cloudex s’ouvre sur la création…" : "La suite est dans Cloudex, sur " + chez.nom + ".");
+    }));
+    if (tien) { tien.prepend(el("img", { src: LOGOS.cloudflare, alt: "", width: "20", height: "20", style: "margin-right:8px" })); rate.style.margin = "0 0 8px"; }
+    const f = fenetre({ titre: "Ajouter un serveur", texte: "Colle le lien d’invitation de ton pote, ou le code de son serveur.", contenu: chez ? el("div", {}, form,
+      el("p", { class: "pl-choix" }, "Ou crée le tien", el("small", { texte: "Il sera sur ton compte Cloudflare. Tes serveurs d’ici restent dans Cloudex." })), rate, tien) : form });
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const code = codeInvite(champ.value);
       if (!code) return champ.focus();
-      const r = await faire(b, erreur, () => auPc("codeAjouter", { code }, 25000));
+      const r = await faire(b, erreur, () => auPc("codeAjouter", { code, ouvrir: dansCloudex }, 25000));
+      if (r && r.ailleurs) { f.close(); return dire(r.ouvre ? "Serveur ajouté. Cloudex s’ouvre dessus…" : "Serveur ajouté. Il est dans la liste de Cloudex, sur ton PC."); }
       if (r) location.href = r.serveur ? "/" + r.serveur : "/"; else champ.select();
     });
     champ.focus();
@@ -460,7 +474,8 @@
       ev.preventDefault();
       const phrase = champ.value.trim();
       await faire(b, erreur, async () => {
-        await auPc("compteRejoindre", { phrase }, 45000);
+        const r = await auPc("compteRejoindre", { phrase }, 45000);
+        if (r.ailleurs) { document.querySelector("dialog.pl-fen[open]").close(); return dire("Cloudex s’ouvre sur ces serveurs…"); }
         // Le PC rouvre son lien sous le nouveau compte en quelques secondes. Pas plus d'essais : le site en permet 10 par minute.
         for (let i = 0; i < 7; i++) {
           await new Promise((r) => setTimeout(r, 4000));

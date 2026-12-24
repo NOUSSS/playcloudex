@@ -31,6 +31,8 @@ const ORDRES = {
   pseudo: { sansServeur: true }, codeAjouter: { sansServeur: true }, compteLire: { sansServeur: true }, compteRejoindre: { sansServeur: true }, compteCouper: { sansServeur: true },
   ticketAppareil: { sansServeur: true }, stockageLire: { sansServeur: true }, stockageJours: { sansServeur: true }, stockageReconnecter: { sansServeur: true }, stockageVider: { sansServeur: true },
   ouvrirIci: { sansServeur: true },
+  // Son propre cloud (Groupes.cs) : le PC s'y relance, cette page le perd.
+  creerChezMoi: { sansServeur: true },
   // Permissions (Droits.cs), pour l'admin.
   droitsLire: {}, droitsChanger: {},
   joueursLire: {}, joueurGerer: {},   // CanalJoueurs.cs
