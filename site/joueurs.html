@@ -127,6 +127,6 @@
     depart.suivre((x) => { c = x; montrer(); });
     montrer();
   }
-  C.page({ cle: "joueurs", nom: "Joueurs", icone: () => (palworld() ? "/api/pal?id=SheepBall" : "/api/icone?nom=Player_Head"), sait: "joueursLire", jeux: ["minecraft", "palworld"], dessiner: pageJoueurs });
+  C.page({ cle: "joueurs", nom: "Joueurs", icone: () => (palworld() ? "/api/pal?id=SheepBall" : "/api/icone?nom=Player_Head"), sait: "joueursLire", jeux: ["minecraft", "palworld"], si: () => C.ctx().peut("joueurs"), dessiner: pageJoueurs });
 })();
 </script>
