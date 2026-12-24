@@ -741,6 +741,16 @@
     try { if (neuf !== localStorage.getItem(CREENT)) localStorage.setItem(CREENT, neuf); } catch (e) {}
     return montre;
   }
+  // De même pour « Ajouter un serveur » : arrivé après coup, il pousserait le menu.
+  const AJOUTENT = "cloudex-peut-ajouter";
+  function peutAjouter() {
+    const { pcs, lu } = C.ctx(), la = pcs.filter((p) => p.ouvert && p.sait.includes("codeAjouter"));
+    let avant = false; try { avant = localStorage.getItem(AJOUTENT) === "1"; } catch (e) {}
+    if (!lu) return avant;
+    const oui = la.some((p) => p.etat && p.etat.gestion) || (la.length > 0 && avant);
+    try { if (oui !== avant) localStorage.setItem(AJOUTENT, oui ? "1" : "0"); } catch (e) {}
+    return oui;
+  }
   const RESERVES = ["appli", "registre", "www", "mail", "smtp", "ftp", "api", "admin", "minecraft", "bedrock", "send", "relais"];
   const enAdresse = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 24).replace(/-+$/, "");
   const comparer = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
@@ -1041,7 +1051,7 @@
   // Pour qui n'en crée pas, dans le menu : « Ajouter un serveur », celui d'un pote.
   function poserEntree() {
     const cree = peutCreer(), bas = document.querySelector(".pl-bas .ms-lignes"), liste = document.getElementById("serveurs");
-    const oui = cree || (!!bas && C.ctx().pcs.some((p) => p.ouvert && p.sait.includes("codeAjouter") && p.etat && p.etat.gestion)), nom = cree ? "Nouveau serveur" : "Ajouter un serveur";
+    const oui = cree || (!!bas && peutAjouter()), nom = cree ? "Nouveau serveur" : "Ajouter un serveur";
     let b = document.getElementById("geNouveau");
     if (!oui) { if (b) b.hidden = true; return; }
     if (b) { b.hidden = false; b.title = b.querySelector("span").textContent = nom; return; }
