@@ -254,8 +254,7 @@ namespace Cloudex
                 else if (o != null) directOuverture = o;
                 if (cas == null || cas == "ipv6" && boxIpv6Accepte)
                 {
-                    boxPour = id;
-                    boxQuand = DateTime.Now;
+                    if (pal || c.Joint4 || c.Joint6) { boxPour = id; boxQuand = DateTime.Now; }   // essai muet : refait au lancement suivant
                     if (montree)
                     {
                         box["etat"] = "regle";
@@ -379,7 +378,7 @@ namespace Cloudex
             if (garde && GardeEnPlace) { EssayerDirect(); SurveillerDirect(serveur); return; }
             FermerDirect();
             directEtat = "bloque";
-            directRaison = garde ? "adresse-locale" : directRaison == "garde" || directPrevu ? "garde" : "parefeu";
+            directRaison = garde || directRaison == "adresse-locale" ? "adresse-locale" : directRaison == "garde" || directPrevu ? "garde" : "parefeu";
             directEtape = null;
             souciAdresse = SouciBox(directRaison);
             Journal("[Appli] Tes potes ne peuvent pas entrer : " + ConnexionDirecte.Texte(directRaison) + ".");

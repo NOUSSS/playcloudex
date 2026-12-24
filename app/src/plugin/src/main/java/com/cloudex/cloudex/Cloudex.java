@@ -18,7 +18,9 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -44,6 +46,7 @@ import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.server.ServerCommandEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.Damageable;
@@ -162,7 +165,7 @@ public final class Cloudex extends JavaPlugin implements Listener {
             if (site != null && !site.isBlank())
                 m.append(Component.text("   ")).append(Component.text("Voir la carte", NamedTextColor.GRAY, TextDecoration.UNDERLINED)
                     .clickEvent(ClickEvent.openUrl(site + "#carte")));
-            qui.sendMessage(m.build());
+            qui.sendMessage(m.asComponent());
         });
     }
 
@@ -178,13 +181,15 @@ public final class Cloudex extends JavaPlugin implements Listener {
         if (icones) l.append(icone(texte(o, "type"))).append(Component.text(" "));
         l.append(Component.text(texte(o, "nom"), NamedTextColor.WHITE)).append(Component.text("  "))
             .append(gris((dim == null ? "" : dim + " ") + coords));
-        return l.build().clickEvent(ClickEvent.copyToClipboard(coords)).hoverEvent(HoverEvent.showText(survol.build()));
+        return l.asComponent().clickEvent(ClickEvent.copyToClipboard(coords)).hoverEvent(HoverEvent.showText(survol.asComponent()));
     }
 
     // ---------- ajout ----------
 
     void ajouter(Player joueur, String n) {
         if (tropTot(joueur)) return;
+        // Quinze repères d'affilée, puis un par minute.
+        if (tropDe(joueur.getUniqueId(), 60_000, 15)) { joueur.sendMessage(cloudex().append(gris("Beaucoup de repères d'un coup : réessaie dans une minute."))); return; }
         Location p = joueur.getLocation();
         JsonObject repere = new JsonObject();
         repere.addProperty("nom", n);
@@ -214,7 +219,7 @@ public final class Cloudex extends JavaPlugin implements Listener {
                     m.append(icone(t).clickEvent(ClickEvent.runCommand("/repere type " + texte(note, "id") + " " + t))
                         .hoverEvent(HoverEvent.showText(Component.text(NOMS_TYPES.get(t))))).append(Component.text(" "));
             }
-            joueur.sendMessage(m.build());
+            joueur.sendMessage(m.asComponent());
         });
     }
 
@@ -224,6 +229,12 @@ public final class Cloudex extends JavaPlugin implements Listener {
             JsonObject trouve = null;
             for (JsonElement e : tableau(r, "reperes")) if (e.isJsonObject() && texte(e.getAsJsonObject(), "id").equals(id)) trouve = e.getAsJsonObject();
             if (trouve == null) return CompletableFuture.completedFuture((JsonObject) null);
+            // Le repère d'un autre se change sur le site.
+            if (!texte(trouve, "par").equalsIgnoreCase(joueur.getName()) && !joueur.isOp()) {
+                JsonObject non = new JsonObject();
+                non.addProperty("erreur", "auteur");
+                return CompletableFuture.completedFuture(non);
+            }
             JsonObject repere = trouve;
             repere.addProperty("type", type);
             JsonObject corps = corps("modifier", joueur);
@@ -236,14 +247,14 @@ public final class Cloudex extends JavaPlugin implements Listener {
             reperesChanges(r);
             JsonObject o = r.getAsJsonObject("_repere");
             joueur.sendMessage(Component.text().append(cloudex()).append(sansIcones(joueur) ? Component.empty() : icone(type).append(Component.text(" "))).append(Component.text(texte(o, "nom"), NamedTextColor.YELLOW))
-                .append(Component.text(" : " + NOMS_TYPES.get(type).toLowerCase() + ".")).build());
+                .append(Component.text(" : " + NOMS_TYPES.get(type).toLowerCase() + ".")).asComponent());
         });
     }
 
     void refus(CommandSender qui, JsonObject r) {
         String e = r == null ? "" : texte(r, "erreur");
         getLogger().warning("Repère pas noté : " + (r == null ? "pas de réponse du Worker" : r));
-        qui.sendMessage(cloudex().append(gris(e.equals("trop") ? "Déjà 200 repères : efface-en un sur le site d'abord."
+        qui.sendMessage(cloudex().append(gris(e.equals("auteur") ? "Ce repère est à un autre joueur : change-le sur le site." : e.equals("trop") ? "Déjà 200 repères : efface-en un sur le site d'abord."
             : "Repère pas noté pour l'instant, réessaie dans un moment.")));
     }
 
@@ -346,13 +357,11 @@ public final class Cloudex extends JavaPlugin implements Listener {
         if (a instanceof Inet6Address && (a.getAddress()[0] & 0xfe) == 0xfc) return;   // IPv6 privée (fc00::/7)
         String ip = a.getHostAddress().replaceAll("%.*$", "");
         String pseudo = e.getName();
-        // Joueurs Bedrock (Floodgate) : l'appli qui héberge les vérifie déjà. Reconnus à l'identifiant
-        // que Floodgate tire du compte Xbox (00000000-0000-0000-…), pas au seul « . » du pseudo : un
-        // client Java hors ligne peut s'appeler « .Malo » (Paper l'accepte), et
-        // son identifiant vient alors de son pseudo. Un compte Bedrock lié à un compte Java prend le
-        // pseudo Java, sans « . » : il passe par la garde comme les autres.
-        if (pseudo.startsWith(".") && e.getUniqueId().getMostSignificantBits() == 0) return;
-        String cle = pseudo.toLowerCase() + "|" + ip;
+        if (tropDe(box(a), 5000, 20)) { e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_WHITELIST, messageGarde("erreur")); return; }
+        // Joueurs Bedrock (Floodgate) : reconnus à l'identifiant tiré du compte Xbox (00000000-0000-0000-…), pas au seul
+        // « . », qu'un client Java peut prendre. Refusés si le Worker le dit, sinon l'appli les vérifie à leur arrivée.
+        boolean bedrock = pseudo.startsWith(".") && e.getUniqueId().getMostSignificantBits() == 0;
+        String cle = pseudo.toLowerCase(Locale.ROOT) + "|" + ip;
         String raison;
         JsonObject dit = null;
         try {
@@ -362,6 +371,7 @@ public final class Cloudex extends JavaPlugin implements Listener {
             // L'adresse tapée par le joueur : un robot vise l'IP nue de la box, le Worker le refuse.
             c.addProperty("nom", e.getHostname() == null ? "" : e.getHostname());
             c.addProperty("verifie", getServer().getOnlineMode());
+            if (bedrock) c.addProperty("bedrock", true);
             HttpResponse<String> r = demanderEntree(c);
             if (r.statusCode() == 401 && reprendreCode()) r = demanderEntree(c);
             // Un refus, ou un code qui n'a plus cours, n'est pas une panne : l'entrée d'avant ne compte plus.
@@ -369,12 +379,14 @@ public final class Cloudex extends JavaPlugin implements Listener {
             JsonElement j = JsonParser.parseString(r.body());
             if (r.statusCode() >= 500 || !j.isJsonObject()) throw new IllegalStateException("réponse " + r.statusCode());
             JsonObject o = j.getAsJsonObject();
-            if (vrai(o, "entre")) { entres.put(cle, System.currentTimeMillis()); return; }
+            // « provisoire » : le Worker n'avait pas encore la liste.
+            if (vrai(o, "entre")) { if (!vrai(o, "provisoire")) entres.put(cle, System.currentTimeMillis()); return; }
             raison = texte(o, "raison");
             if (raison.isEmpty()) throw new IllegalStateException("réponse " + o);
             entres.remove(cle);
             if (o.has("message") && o.get("message").isJsonObject()) dit = o.getAsJsonObject("message");
         } catch (Exception ex) {
+            if (bedrock) return;
             Long avant = entres.get(cle);
             if (avant != null && System.currentTimeMillis() - avant < MEMOIRE_ENTREES) return;
             getLogger().warning("Connexion de " + pseudo + " pas vérifiée : " + ex.getMessage());
@@ -383,7 +395,30 @@ public final class Cloudex extends JavaPlugin implements Listener {
         getLogger().info(pseudo + " n'est pas entré : " + (dit == null ? raison : texte(dit, "titre")) + ".");
         e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_WHITELIST, dit == null ? messageGarde(raison) : Component.text()
             .append(Component.text(texte(dit, "titre"), NamedTextColor.YELLOW)).append(Component.text("\n\n" + texte(dit, "texte"), NamedTextColor.WHITE))
-            .append(Component.text("\n\n" + texte(dit, "faire"), NamedTextColor.GREEN)).build());
+            .append(Component.text("\n\n" + texte(dit, "faire"), NamedTextColor.GREEN)).asComponent());
+    }
+
+    // Expulsé ou banni (l'appli le tape dans la console) : son entrée d'avant ne compte plus.
+    @EventHandler
+    public void console(ServerCommandEvent e) {
+        String[] c = e.getCommand().trim().toLowerCase(Locale.ROOT).split("\\s+");
+        if (c.length > 1 && c[0].matches("/?(minecraft:)?(kick|ban)")) entres.keySet().removeIf(x -> x.startsWith(c[1] + "|"));
+    }
+
+    // Une box : son adresse, ou son /64 en IPv6 (comme prefixeIp du Worker).
+    static String box(InetAddress a) { return a instanceof Inet6Address ? HexFormat.of().formatHex(a.getAddress(), 0, 8) : a.getHostAddress(); }
+
+    // « nombre » fois d'affilée, puis une fois toutes les « ecart » millisecondes.
+    final Map<Object, Long> cadences = new HashMap<>();
+    boolean tropDe(Object qui, long ecart, int nombre) {
+        long t = System.nanoTime() / 1_000_000;
+        synchronized (cadences) {
+            cadences.values().removeIf(x -> x <= t);
+            long j = cadences.getOrDefault(qui, t) + ecart;
+            if (j - t > ecart * nombre) return true;
+            cadences.put(qui, j);
+            return false;
+        }
     }
 
     HttpResponse<String> demanderEntree(JsonObject c) throws IOException, InterruptedException {
@@ -409,16 +444,16 @@ public final class Cloudex extends JavaPlugin implements Listener {
         String n = nom == null ? serveur : nom;
         return switch (raison) {
             case "refuse" -> Component.text().append(Component.text(n, NamedTextColor.YELLOW))
-                .append(Component.text("\n\nTu ne peux pas rejoindre ce serveur.")).build();
+                .append(Component.text("\n\nTu ne peux pas rejoindre ce serveur.")).asComponent();
             case "erreur" -> Component.text().append(Component.text(n, NamedTextColor.YELLOW))
-                .append(Component.text("\n\nImpossible de vérifier ta connexion pour le moment.\nRéessaie dans une minute.")).build();
+                .append(Component.text("\n\nImpossible de vérifier ta connexion pour le moment.\nRéessaie dans une minute.")).asComponent();
             case "plein" -> Component.text().append(Component.text(n, NamedTextColor.YELLOW))
-                .append(Component.text("\n\nTrop de nouveaux joueurs depuis ta connexion aujourd'hui.\nRéessaie demain.")).build();
+                .append(Component.text("\n\nTrop de nouveaux joueurs depuis ta connexion aujourd'hui.\nRéessaie demain.")).asComponent();
             case "adresse" -> Component.text().append(Component.text(n, NamedTextColor.YELLOW))
-                .append(Component.text("\n\nConnecte-toi avec l'adresse du serveur\n(celle que tes potes t'ont donnée).")).build();
+                .append(Component.text("\n\nConnecte-toi avec l'adresse du serveur\n(celle que tes potes t'ont donnée).")).asComponent();
             default -> Component.text().append(Component.text("Ce pseudo est déjà pris sur " + n, NamedTextColor.YELLOW))
                 .append(Component.text("\n\nUn joueur de ce serveur joue déjà avec ce pseudo, depuis une autre connexion."))
-                .append(gris("\n\nC'est toi ? Ouvre l'appli Cloudex sur cette connexion,\navec le code du serveur, puis reconnecte-toi.")).build();
+                .append(gris("\n\nC'est toi ? Ouvre l'appli Cloudex sur cette connexion,\navec le code du serveur, puis reconnecte-toi.")).asComponent();
         };
     }
 
@@ -564,8 +599,9 @@ public final class Cloudex extends JavaPlugin implements Listener {
         return Component.object(ObjectContents.sprite(atlas, Key.key(sprite)));
     }
 
+    // « asComponent() », jamais « build() », dont la signature change entre Paper 26.1 et 26.2 : la garde ne refuserait plus personne.
     static Component cloudex() {
-        return Component.text().append(Component.text("[Cloudex] ", NamedTextColor.GOLD)).build();
+        return Component.text().append(Component.text("[Cloudex] ", NamedTextColor.GOLD)).asComponent();
     }
 
     static Component gris(String t) {

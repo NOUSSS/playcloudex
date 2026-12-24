@@ -2,6 +2,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.EOFException;
 import java.io.FileInputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -10,6 +11,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -18,10 +20,14 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
+import java.util.HexFormat;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -32,10 +38,11 @@ import java.util.regex.Pattern;
 // Arguments : <adresse>:<port écouté>:<port du serveur>. Mêmes variables CLOUDEX_* que le plugin.
 public final class Garde {
     static final int PAQUET_MAX = 4096;                       // poignée de main et début de connexion : quelques centaines d'octets
-    static final int ATTENTE_PREMIERS_PAQUETS = 15000;
+    static final int ATTENTE_PREMIERS_PAQUETS = 15000;   // en tout, pas par lecture ; pareil ensuite pour l'état du serveur
     static final long MEMOIRE_ENTREES = 7L * 24 * 3600 * 1000;
-    static final int CONNEXIONS_MAX = 300;                    // toutes ensemble, une seule IP ne peut pas en prendre plus de 20
-    static final int CONNEXIONS_PAR_IP = 20;
+    static final int CONNEXIONS_MAX = 300;                    // toutes ensemble, sans celles de la maison
+    static final int CONNEXIONS_PAR_IP = 20;                  // en IPv6, par box (/64)
+    static final int ESSAIS_PAR_IP = 20, ECART_ESSAIS = 5000; // questions au Worker : 20 d'affilée, puis une toutes les 5 s
 
     static final String worker = System.getenv("CLOUDEX_WORKER"),
         serveur = System.getenv("CLOUDEX_SERVEUR"), nom = System.getenv("CLOUDEX_NOM");
@@ -43,6 +50,7 @@ public final class Garde {
     // Pseudo + IP déjà entrés : si le Worker ne répond pas, ils passent quand même (comme le plugin).
     static final Map<String, Long> entres = new ConcurrentHashMap<>();
     static final Map<String, Integer> parIp = new ConcurrentHashMap<>();
+    static final Map<String, Long> essais = new HashMap<>();
     static final Semaphore places = new Semaphore(CONNEXIONS_MAX);
     static HttpClient http;
     static int portServeur;
@@ -81,15 +89,15 @@ public final class Garde {
             try {
                 s = ecoute.accept();
                 Socket joueur = s;
-                String ip = ip(joueur.getInetAddress());
                 boolean local = local(joueur.getInetAddress());
-                if (!places.tryAcquire()) { joueur.close(); continue; }
-                if (parIp.merge(ip, 1, Integer::sum) > CONNEXIONS_PAR_IP && !local) { finir(joueur, ip); continue; }
+                String box = local ? null : box(joueur.getInetAddress());
+                if (!local && !places.tryAcquire()) { joueur.close(); continue; }
+                if (!local && parIp.merge(box, 1, Integer::sum) > CONNEXIONS_PAR_IP) { finir(joueur, box); continue; }
                 Thread.ofVirtual().start(() -> {
-                    try { recevoir(joueur, ip, local); }
+                    try { recevoir(joueur, box); }
                     catch (IOException e) { }   // parti, ou pas un client de Minecraft
                     catch (RuntimeException e) { dire("WARN", "Connexion coupée : " + e); }
-                    finally { finir(joueur, ip); }
+                    finally { finir(joueur, box); }
                 });
             } catch (IOException e) {
                 if (ecoute.isClosed()) return;
@@ -99,9 +107,10 @@ public final class Garde {
         }
     }
 
-    static void finir(Socket s, String ip) {
+    static void finir(Socket s, String box) {
         fermer(s);
-        parIp.computeIfPresent(ip, (k, n) -> n <= 1 ? null : n - 1);
+        if (box == null) return;
+        parIp.computeIfPresent(box, (k, n) -> n <= 1 ? null : n - 1);
         places.release();
     }
 
@@ -109,12 +118,26 @@ public final class Garde {
         try { if (s != null) s.close(); } catch (IOException e) { }
     }
 
-    static void recevoir(Socket joueur, String ip, boolean local) throws IOException {
+    // Lit jusqu'à une heure limite : un client lent ne garde pas sa place octet par octet.
+    static InputStream jusqua(Socket s, int ms) throws IOException {
+        long fin = System.nanoTime() + ms * 1_000_000L;
+        return new FilterInputStream(s.getInputStream()) {
+            void reste() throws IOException {
+                long r = (fin - System.nanoTime()) / 1_000_000;
+                if (r <= 0) throw new SocketTimeoutException();
+                s.setSoTimeout((int) r);
+            }
+            @Override public int read() throws IOException { reste(); return in.read(); }
+            @Override public int read(byte[] b, int d, int n) throws IOException { reste(); return in.read(b, d, n); }
+        };
+    }
+
+    // box : null pour une connexion de ce PC ou de la maison.
+    static void recevoir(Socket joueur, String box) throws IOException {
         joueur.setTcpNoDelay(true);
-        joueur.setSoTimeout(ATTENTE_PREMIERS_PAQUETS);
         // Tout ce qui est lu ici est rendu au serveur tel quel.
         ByteArrayOutputStream lus = new ByteArrayOutputStream();
-        DataInputStream entree = new DataInputStream(joueur.getInputStream());
+        DataInputStream entree = new DataInputStream(jusqua(joueur, ATTENTE_PREMIERS_PAQUETS));
         // Rien ne passe sans cette lecture, le « ping » d'avant la 1.7 (0xFE) non plus : 0xFE commence aussi une longueur.
         Paquet main = new Paquet(paquet(entree, lus));
         if (main.varint() != 0) return;
@@ -122,50 +145,68 @@ public final class Garde {
         String tape = main.texte(1024);
         main.pos += 2;                                    // port tapé
         int suite = main.varint();
+        String entre;                                     // sa ligne dans « entres »
         if (suite == 2 || suite == 3) {                   // connexion, ou transfert depuis un autre serveur
             Paquet debut = new Paquet(paquet(entree, lus));
             if (debut.varint() != 0) return;
             String pseudo = debut.texte(64);
             // Fabric et NeoForge ajoutent leur marque à l'adresse tapée, après un zéro.
             int zero = tape.indexOf('\0');
-            Refus refus = local || !pret() ? null : verifier(pseudo, ip, zero < 0 ? tape : tape.substring(0, zero));
+            String ip = ip(joueur.getInetAddress());
+            entre = cle(pseudo, ip);
+            if (box != null && pret() && tropDEssais(box)) { refuser(joueur, message(new Refus("erreur"))); return; }
+            Refus refus = box == null || !pret() ? null : verifier(pseudo, ip, zero < 0 ? tape : tape.substring(0, zero));
             if (refus != null) {
                 dire("INFO", (pseudo.matches("[A-Za-z0-9_.]{1,17}") ? pseudo : "Un joueur") + " n'est pas entré : " + (refus.titre == null ? refus.raison : refus.titre) + ".");
                 refuser(joueur, message(refus));
                 return;
             }
-        } else if (suite != 1) return;
+        } else if (suite == 1) entre = null;
+        else return;
         // L'état du serveur se demande en deux messages ; une partie, elle, peut rester muette.
-        joueur.setSoTimeout(suite == 1 ? ATTENTE_PREMIERS_PAQUETS : 0);
+        joueur.setSoTimeout(0);
+        InputStream duJoueur = suite == 1 ? jusqua(joueur, ATTENTE_PREMIERS_PAQUETS) : joueur.getInputStream();
+        AtomicLong actif = new AtomicLong();              // dernier signe du joueur ; 0 : parti
         try (Socket jeu = new Socket()) {
             jeu.setTcpNoDelay(true);
             jeu.connect(new InetSocketAddress("127.0.0.1", portServeur), 5000);
             jeu.getOutputStream().write(lus.toByteArray());
+            InputStream duJeu = jeu.getInputStream();
             Thread retour = Thread.ofVirtual().start(() -> {
-                passer(jeu, joueur);
+                boolean serveur = passer(jeu, duJeu, joueur, null);
+                // Le serveur coupe un joueur encore actif : expulsé ou banni, son entrée d'avant ne compte plus.
+                if (serveur && entre != null && System.currentTimeMillis() - actif.get() < 5000) entres.remove(entre);
                 // Le serveur a fini : un client qui ne ferme jamais garderait sa place.
                 try { Thread.sleep(3000); } catch (InterruptedException e) { }
                 fermer(joueur);
             });
-            passer(joueur, jeu);
+            passer(joueur, duJoueur, jeu, actif);
             retour.interrupt();
             retour.join();
         } catch (InterruptedException e) { }
     }
 
     // D'un bout à l'autre, jusqu'à ce que l'un des deux ferme : l'autre est alors fermé aussi.
-    static void passer(Socket de, Socket vers) {
+    // Vrai : c'est « de » qui a fini, pas « vers » qui ne prend plus.
+    static boolean passer(Socket de, InputStream entree, Socket vers, AtomicLong actif) {
         byte[] tampon = new byte[32768];
+        boolean lecture = true;
         try {
-            InputStream entree = de.getInputStream();
             OutputStream sortie = vers.getOutputStream();
-            for (int n; (n = entree.read(tampon)) > 0; ) sortie.write(tampon, 0, n);
+            for (int n; (n = entree.read(tampon)) > 0; lecture = true) {
+                if (actif != null) actif.set(System.currentTimeMillis());
+                lecture = false;
+                sortie.write(tampon, 0, n);
+            }
+            if (actif != null) actif.set(0);
             // Ce qui est déjà parti (« Vous avez été expulsé ») doit arriver avant la fermeture.
             vers.shutdownOutput();
         } catch (IOException e) {
+            if (actif != null) actif.set(0);
             fermer(vers);
             fermer(de);
         }
+        return lecture;
     }
 
     // ---------- paquets de Minecraft : longueur, numéro, contenu ----------
@@ -240,6 +281,22 @@ public final class Garde {
 
     static String ip(InetAddress a) { return a.getHostAddress().replaceAll("%.*$", ""); }
 
+    static String cle(String pseudo, String ip) { return pseudo.toLowerCase(Locale.ROOT) + "|" + ip; }
+
+    // Une box : son adresse, ou son /64 en IPv6 (comme prefixeIp du Worker).
+    static String box(InetAddress a) { return a instanceof Inet6Address ? HexFormat.of().formatHex(a.getAddress(), 0, 8) : ip(a); }
+
+    static boolean tropDEssais(String box) {
+        long t = System.nanoTime() / 1_000_000;
+        synchronized (essais) {
+            essais.values().removeIf(x -> x <= t);
+            long j = essais.getOrDefault(box, t) + ECART_ESSAIS;
+            if (j - t > (long) ECART_ESSAIS * ESSAIS_PAR_IP) return true;
+            essais.put(box, j);
+            return false;
+        }
+    }
+
     // titre, texte, faire : rédigés par le Worker (messageEntree) ; null quand il ne répond pas, ou s'il est plus ancien.
     record Refus(String raison, String titre, String texte, String faire) {
         Refus(String raison) { this(raison, null, null, null); }
@@ -248,14 +305,18 @@ public final class Garde {
     // Null : il entre.
     static Refus verifier(String pseudo, String ip, String tape) {
         if (!pseudo.matches("[A-Za-z0-9_]{1,16}")) return new Refus("refuse");
-        String cle = pseudo.toLowerCase() + "|" + ip;
+        String cle = cle(pseudo, ip);
         try {
             String corps = "{\"pseudo\":" + json(pseudo) + ",\"ip\":" + json(ip) + ",\"nom\":" + json(tape) + ",\"verifie\":" + comptesVerifies + "}";
             HttpResponse<String> r = demanderEntree(corps);
             if (r.statusCode() == 401 && reprendreCode()) r = demanderEntree(corps);
             // Un refus, ou un code qui n'a plus cours, n'est pas une panne : l'entrée d'avant ne compte plus.
             if (r.statusCode() == 401) entres.clear();
-            if (r.statusCode() == 200 && r.body().matches("(?s).*\"entre\"\\s*:\\s*true.*")) { entres.put(cle, System.currentTimeMillis()); return null; }
+            if (r.statusCode() == 200 && r.body().matches("(?s).*\"entre\"\\s*:\\s*true.*")) {
+                // « provisoire » : le Worker n'avait pas encore la liste.
+                if (!r.body().contains("\"provisoire\"")) entres.put(cle, System.currentTimeMillis());
+                return null;
+            }
             Matcher m = Pattern.compile("\"raison\"\\s*:\\s*\"([a-z-]+)\"").matcher(r.body());
             if (r.statusCode() >= 500 || !m.find()) throw new IOException("réponse " + r.statusCode());
             entres.remove(cle);

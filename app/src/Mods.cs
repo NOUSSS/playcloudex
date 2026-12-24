@@ -411,6 +411,9 @@ namespace Cloudex
             var l = Changer(new ListeMods { Minecraft = minecraft }, plugins, new string[0], presents);
             foreach (var mode in modes)
                 foreach (var m in l.Mods.Where(m => m.Projet == mode.Projet)) Verifier(mode, m);
+            // Avec des empreintes, seuls les plugins nommés dans l'ordre se posent : une dépendance s'y nomme aussi.
+            var autre = modes.Any(x => x.Sha512 != null) ? l.Mods.FirstOrDefault(m => modes.All(x => x.Projet != m.Projet)) : null;
+            if (autre != null) throw new Exception("ce mode de jeu demande " + autre.Titre + ", qui n'a pas été essayé");
             Poser(dossier, l, progression, annulation);
             l.Enregistrer(dossier);
         }

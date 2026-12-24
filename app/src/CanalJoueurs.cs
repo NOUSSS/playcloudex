@@ -281,25 +281,42 @@ namespace Cloudex
                 .Select(id => new Dictionary<string, object> { { "id", id }, { "nom", id } }).ToList();
         }
 
+        // Débannis d'ici : la liste d'un PC (Poser) ne les remet pas.
+        static List<string> Debannis(string dossier)
+        {
+            string f = Path.Combine(dossier, Fichier);
+            return File.Exists(f) ? Json.Textes(Json.Lire(f), "debannis") : new List<string>();
+        }
+
         // nom null : débanni.
         public static void Noter(string dossier, string id, string nom, string motif)
         {
+            var debannis = Debannis(dossier).Where(x => x != id).ToList();
+            if (nom == null) debannis.Add(id);
             var l = Lire(dossier).Where(b => Json.Texte(b, "id") != id).ToList();
             if (nom != null) l.Add(new Dictionary<string, object> { { "id", id }, { "nom", nom }, { "motif", motif }, { "quand", (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds } });
-            Ecrire(dossier, l);
+            Ecrire(dossier, l, debannis);
         }
 
-        static void Ecrire(string dossier, List<Dictionary<string, object>> bannis)
+        static void Ecrire(string dossier, List<Dictionary<string, object>> bannis, List<string> debannis)
         {
-            Json.Ecrire(Path.Combine(dossier, Fichier), new Dictionary<string, object> { { "bannis", bannis } });
+            Json.Ecrire(Path.Combine(dossier, Fichier), new Dictionary<string, object> { { "bannis", bannis }, { "debannis", debannis } });
         }
 
-        // Avant de lancer le serveur. Un monde sans liste part de celle de ce PC, jamais de celle d'un autre monde.
-        public static void Poser(string dossier)
+        // Avant de lancer le serveur. Chaque hôte ajoute au monde les bannis que son PC avait d'avant, une seule fois : verse le note
+        // sur ce PC (hors du monde, qui voyage). dejaHeberge : ce monde a déjà tourné ici, sa liste fait foi. Rend combien sont nouveaux.
+        public static int Poser(string dossier, string verse, bool dejaHeberge)
         {
-            var duPc = DuPc();
-            if (!File.Exists(Path.Combine(dossier, Fichier))) Ecrire(dossier, duPc);
+            var bannis = Lire(dossier);
+            var debannis = Debannis(dossier);
+            dejaHeberge &= File.Exists(Palworld.ListeBannis + ".avant-cloudex");   // sans elle, ce PC n'a jamais donné ses bannis
+            var duPc = DuPc();   // toujours : met la liste de ce PC de côté avant de la remplacer
+            bool fait = File.Exists(Path.Combine(dossier, Fichier)) && (dejaHeberge || File.Exists(verse));
+            var ajouts = duPc.Where(p => !fait && !debannis.Contains(Json.Texte(p, "id")) && !bannis.Any(b => Json.Texte(b, "id") == Json.Texte(p, "id"))).ToList();
+            if (ajouts.Count > 0 || !File.Exists(Path.Combine(dossier, Fichier))) Ecrire(dossier, bannis.Concat(ajouts).ToList(), debannis);
             File.WriteAllLines(Palworld.ListeBannis, Lire(dossier).Select(b => Json.Texte(b, "id")).ToArray(), new UTF8Encoding(false));
+            if (!File.Exists(verse)) { Directory.CreateDirectory(Path.GetDirectoryName(verse)); File.WriteAllText(verse, ""); }
+            return ajouts.Count;
         }
     }
 }

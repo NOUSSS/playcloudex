@@ -27,6 +27,8 @@ final class Attente {
     final Set<Mode> pleines = new HashSet<>();    // tous prêts, mais plus d'arène : dit une seule fois
     final Map<UUID, Place> places = new LinkedHashMap<>();    // par joueur, une même place pour un duo
 
+    private final Cadence bruits = new Cadence(5000, 6);   // allées et venues dites à la salle
+
     Attente(Pvp pvp) { this.pvp = pvp; }
 
     Place de(Player j) { return places.get(j.getUniqueId()); }
@@ -78,9 +80,9 @@ final class Attente {
         String quoi = (mode == null ? "n'importe quel mode" : mode.nom) + (p.taille > 1 ? " §f" + p.taille + "v" + p.taille : "");
         if (p.taille == 0) {
             int n = joueurs(mode);
-            for (Player x : joueurs(salle(mode))) Texte.dire(x, "§b" + mode.nom + " §8· §f" + (p.joueurs.contains(x.getUniqueId()) ? "" : j.getName() + (p.joueurs.size() > 1 ? " et son groupe attendent" : " attend") + " aussi §8· ") + "§7" + n + " joueur" + Texte.s(n));
+            if (bruits.passe(j.getUniqueId())) for (Player x : joueurs(salle(mode))) Texte.dire(x, "§b" + mode.nom + " §8· §f" + (p.joueurs.contains(x.getUniqueId()) ? "" : j.getName() + (p.joueurs.size() > 1 ? " et son groupe attendent" : " attend") + " aussi §8· ") + "§7" + n + " joueur" + Texte.s(n));
         } else Texte.dire(j, "Recherche : §b" + quoi);
-        for (Player x : Bukkit.getOnlinePlayers()) if (x != j && pvp.libre(x) && !p.joueurs.contains(x.getUniqueId()) && !(p.taille == 0 && de(x) != null && de(x).salle(mode)))
+        if (pvp.annonces.passe(j.getUniqueId())) for (Player x : Bukkit.getOnlinePlayers()) if (x != j && pvp.libre(x) && !p.joueurs.contains(x.getUniqueId()) && !(p.taille == 0 && de(x) != null && de(x).salle(mode)))
             Texte.ligne(x, Texte.PREFIXE + "§b" + j.getName() + " §7cherche §f" + quoi + " ", Texte.bouton("§a[Rejoindre]", "/file " + (mode == null ? "tous" : mode.id) + (p.taille > 1 ? " " + p.taille : ""), p.taille == 0 ? "§7Aller dans la salle d'attente" : "§7Jouer tout de suite"));
     }
 
@@ -88,7 +90,7 @@ final class Attente {
         Place p = places.get(j.getUniqueId());
         if (p == null) return;
         for (UUID u : p.joueurs) { places.remove(u); Player x = Bukkit.getPlayer(u); if (x != null) { if (dire) Texte.dire(x, p.taille == 0 ? "§7Tu quittes la salle d'attente." : "§7Recherche arrêtée."); pvp.accueil.barre(x); } }
-        if (dire && p.taille == 0) for (Player x : joueurs(salle(p.modes.get(0)))) Texte.dire(x, "§b" + j.getName() + " §7quitte la salle d'attente.");
+        if (dire && p.taille == 0 && bruits.passe(j.getUniqueId())) for (Player x : joueurs(salle(p.modes.get(0)))) Texte.dire(x, "§b" + j.getName() + " §7quitte la salle d'attente.");
     }
 
     // Les premiers arrivés d'abord ; à égalité, un mode au hasard parmi ceux que tous veulent.
@@ -153,6 +155,7 @@ final class Attente {
         pvp.accueil.barre(j);
         Texte.son(j, Sound.CLICK, 1, oui ? 1.5f : .8f);
         List<Player> l = joueurs(salle(m));
+        if (!bruits.passe(j.getUniqueId())) l = List.of();
         String compte = " §7" + l.stream().filter(this::pret).count() + "/" + l.size();
         for (Player x : l) {
             String t = "§b" + j.getName() + (oui ? " §aest prêt" : " §cn'est plus prêt") + compte;

@@ -113,11 +113,12 @@ async function corpsJson(req) {
   } catch (e) { return null; }
 }
 
-async function telecharger(req, env) {
+async function telecharger(req, env, url) {
   if (req.method !== "POST") return json({ erreur: "methode" }, 405);
   if (!env.SEAU) return json({ erreur: "absent" }, 404);   // installation guidée : Cloudex se prend dans ses versions publiques
+  if (!ecritureDeLaPage(req, url)) return json({ erreur: "origine" }, 400);
   if (env.LIMITE) {
-    const { success } = await env.LIMITE.limit({ key: req.headers.get("CF-Connecting-IP") || "inconnue" });
+    const { success } = await env.LIMITE.limit({ key: connexion(req) });
     if (!success) return json({ erreur: "trop" }, 429);
   }
   let code = "", id = "", heberger = false;
@@ -145,7 +146,16 @@ async function telecharger(req, env) {
 // (/public/…). Les adresses <id>.<domaine> ne peuvent pas porter la page : elles visent la box de l'hôte.
 const ID = /^[a-z0-9-]{1,40}$/;
 
-const ipVisiteur = (req) => req.headers.get("CF-Connecting-IP") || "inconnue";
+// Une demande d'un autre Worker (CF-Worker) : son adresse n'est pas celle d'un visiteur.
+const ipVisiteur = (req) => (!req.headers.has("CF-Worker") && req.headers.get("CF-Connecting-IP")) || "inconnue";
+// La clé des limites : l'IPv4, ou le /64 en IPv6 (comme prefixeIp, cloudex-serveurs.js).
+function connexion(req) {
+  const ip = ipVisiteur(req);
+  if (!ip.includes(":")) return ip;
+  const [debut, fin] = ip.toLowerCase().split("::").map((x) => (x ? x.split(":") : []));
+  return [...debut, ...Array(fin ? Math.max(0, 8 - debut.length - fin.length) : 0).fill("0"), ...(fin || [])].slice(0, 4).join(":") + "::/64";
+}
+const trop = async (req, env) => !!env.LIMITE_TABLEAU && !(await env.LIMITE_TABLEAU.limit({ key: connexion(req) })).success;
 // Une image relayée de plus pour ce visiteur (seulement quand elle n'est pas en cache).
 async function imagePermise(req, env) {
   const limite = env.LIMITE_IMAGES || env.LIMITE_TABLEAU;
@@ -193,7 +203,8 @@ function pageDe(id, s, env, url, chemin) {
   return html.replace("<title>Serveur · Cloudex</title>", () => "<title>" + echapper(nom) + " · Cloudex</title>\n" + balises + "\n" + etat);
 }
 async function reponsePage(req, env, id, url, chemin) {
-  const html = pageDe(id, await vueServeur(env, id), env, url, chemin);
+  // Trop de demandes : la page sans son état, qu'elle ira lire elle-même.
+  const html = pageDe(id, req.method === "HEAD" || await trop(req, env) ? null : await vueServeur(env, id), env, url, chemin);
   return new Response(req.method === "HEAD" ? null : html, { headers: { ...ENTETES_PAGE, "Content-Security-Policy": CSP_SERVEUR, "X-Robots-Tag": "noindex" } });
 }
 const PAGES_RESERVEES = new Set(["presentation", "telecharger", "api", "apercu.jpg", "creation-pvp.jpg", "index.html", "utilitaire", "entrer"]);
@@ -303,7 +314,7 @@ async function reperes(req, env, url) {
   if (!ecritureDeLaPage(req, url)) return json({ ok: false, erreur: "origine" }, 400);
   if (!env.JEU) return json({ erreur: "indisponible" }, 503);
   if (env.LIMITE) {
-    const { success } = await env.LIMITE.limit({ key: "reperes:" + ipVisiteur(req) });
+    const { success } = await env.LIMITE.limit({ key: "reperes:" + connexion(req) });
     if (!success) return json({ ok: false, erreur: "trop" }, 429);
   }
   const corps = await corpsJson(req);
@@ -389,7 +400,7 @@ const versJeu = (req, env, chemin, init = {}) => env.JEU.fetch(new Request("http
 async function pack(req, env, url) {
   const id = (/^\/api\/pack\/([^/.]+)(?:\.mrpack)?$/.exec(url.pathname) || [])[1] || "";
   if (!ID.test(id) || !env.JEU) return json({ erreur: "absent" }, 404);
-  if (env.LIMITE_TABLEAU && !(await env.LIMITE_TABLEAU.limit({ key: ipVisiteur(req) })).success) return json({ erreur: "trop" }, 429);
+  if (await trop(req, env)) return json({ erreur: "trop" }, 429);
   const r = await versJeu(req, env, "/public/pack?id=" + id);
   if (!r.ok) return json({ erreur: "absent" }, 404);
   const p = await r.json();
@@ -429,7 +440,7 @@ async function compte(req, env, url) {
   if (!corps || typeof corps !== "object") return json({ ok: false, erreur: "corps" }, 400);
   // Une phrase ou un code tapés : 10 essais par minute et par IP, comme le code d'invitation.
   if (env.LIMITE && (url.pathname === "/api/compte/entrer" || corps.code !== undefined)) {
-    const { success } = await env.LIMITE.limit({ key: "compte:" + ipVisiteur(req) });
+    const { success } = await env.LIMITE.limit({ key: "compte:" + connexion(req) });
     if (!success) return json({ ok: false, erreur: "trop" }, 429);
   }
   try {
@@ -439,6 +450,12 @@ async function compte(req, env, url) {
       return json(await r.json(), r.status);
     }
     if (url.pathname !== "/api/compte/entrer") return json({ erreur: "route" }, 404);
+    // Un ticket ne remplace la connexion à un autre compte qu'après un oui sur la page (pilote.html, partirDici).
+    const actuel = temoin(req), deCompte = (t) => String(t).split(".")[0];
+    if (corps.ticket !== undefined && corps.remplacer !== true && actuel && deCompte(actuel) !== deCompte(corps.ticket)) {
+      const c = await (await versJeu(req, env, "/site/compte")).json();
+      if (c.relie) return json({ ok: false, erreur: "autre", pseudo: c.pseudo || null }, 409);
+    }
     const r = await versJeu(req, env, "/site/compte/entrer", { method: "POST", body: JSON.stringify({ phrase: corps.phrase, ticket: corps.ticket }) });
     const j = await r.json();
     if (!j.ok) return json({ ok: false, erreur: j.erreur }, r.status);
@@ -477,8 +494,8 @@ async function tousLesServeurs(env) {
 // La liste est dans la page : le premier affichage n'attend pas /api/serveurs.
 async function accueilListe(req, env, url) {
   // Installation guidée : tous ses serveurs. Sinon, seulement ceux de ce visiteur.
-  const chez = installation(env), trop = !chez && env.LIMITE_TABLEAU && !(await env.LIMITE_TABLEAU.limit({ key: ipVisiteur(req) })).success;
-  const liste = req.method === "HEAD" || trop ? null : await (chez ? tousLesServeurs(env) : siensDe(req, env));
+  const chez = installation(env);
+  const liste = req.method === "HEAD" || await trop(req, env) ? null : await (chez ? tousLesServeurs(env) : siensDe(req, env));
   let html = reglee("liste", pageListe, env, url);
   if (!chez) html = html.replace("<body>", "<body data-prive>").replace(/href="[^"]*Cloudex\.zip"/, 'href="#acces"');
   if (liste) html = html.replace('<script type="application/json" id="etatServeurs"></script>', () => '<script type="application/json" id="etatServeurs">' + JSON.stringify(liste).replace(/</g, "\\u003c") + "</script>");
@@ -490,7 +507,7 @@ async function accueilListe(req, env, url) {
 async function cloud(req, env) {
   const chez = installation(env), adresse = env.CLOUD || (chez && "https://cloudex." + chez + ".workers.dev"), code = req.headers.get("X-Code") || "";
   if (!adresse || !env.JEU) return json({ erreur: "absent" }, 404);
-  if (env.LIMITE && !(await env.LIMITE.limit({ key: "cloud " + ipVisiteur(req) })).success) return json({ erreur: "trop" }, 429);
+  if (env.LIMITE && !(await env.LIMITE.limit({ key: "cloud " + connexion(req) })).success) return json({ erreur: "trop" }, 429);
   const r = code && code.length <= 60 ? await env.JEU.fetch(new Request("https://cloudex-serveurs/serveur", { headers: { "X-Code": code } })).catch(() => null) : { status: 401 };
   if (!r) return json({ erreur: "serveurs" }, 502);
   return r.ok ? json({ url: adresse }, 200) : r.status === 401 ? json({ erreur: "code" }, 403) : json({ erreur: "serveurs" }, 502);
@@ -499,11 +516,10 @@ async function cloud(req, env) {
 async function api(req, env, url) {
   if (url.pathname === "/api/fenetre") return json({ fenetre: FENETRE === true || (FENETRE === "admin" && !!installation(env)), admin: FENETRE === "admin" }, 200);
   if (/^\/api\/(compte(\/entrer|\/sortir)?|canal|adresses)$/.test(url.pathname)) {
-    if (env.LIMITE_TABLEAU && !(await env.LIMITE_TABLEAU.limit({ key: ipVisiteur(req) })).success) return json({ erreur: "trop" }, 429);
+    if (await trop(req, env)) return json({ erreur: "trop" }, 429);
     return compte(req, env, url);
   }
   if (url.pathname === "/api/reperes" && req.method === "POST") return reperes(req, env, url);
-  if (url.pathname === "/api/reperes/droit" && req.method === "GET") return droitReperes(req, env, url);
   if (req.method !== "GET") return json({ erreur: "methode" }, 405);
   if (url.pathname === "/api/cloud") return cloud(req, env);
   if (url.pathname.startsWith("/api/pack/")) return pack(req, env, url);
@@ -514,10 +530,8 @@ async function api(req, env, url) {
   if (url.pathname === "/api/ui-palworld") return uiPalworld(req, env, url);
   if (!env.JEU) return json({ erreur: "indisponible" }, 503);
   if (url.pathname === "/api/tuile") return tuile(req, env, url);
-  if (env.LIMITE_TABLEAU) {
-    const { success } = await env.LIMITE_TABLEAU.limit({ key: ipVisiteur(req) });
-    if (!success) return json({ erreur: "trop" }, 429);
-  }
+  if (await trop(req, env)) return json({ erreur: "trop" }, 429);
+  if (url.pathname === "/api/reperes/droit") return droitReperes(req, env, url);
   if (url.pathname === "/api/mes-serveurs") return mesServeurs(req, env);
   if (url.pathname === "/api/serveurs" && installation(env)) {
     const liste = await tousLesServeurs(env);
@@ -580,7 +594,7 @@ export default {
       url.protocol = "https:";
       return Response.redirect(url.toString(), 301);
     }
-    if (url.pathname === "/telecharger") return telecharger(req, env);
+    if (url.pathname === "/telecharger") return telecharger(req, env, url);
     if (url.pathname.startsWith("/api/")) return api(req, env, url);
     if (req.method !== "GET" && req.method !== "HEAD") return new Response(null, { status: 405 });
     if (url.pathname === "/entrer") return new Response(req.method === "HEAD" ? null : reglee("entrer", PAGE_ENTRER, env, url), { headers: { ...ENTETES_PAGE, "Cache-Control": "no-cache", "X-Robots-Tag": "noindex" } });
