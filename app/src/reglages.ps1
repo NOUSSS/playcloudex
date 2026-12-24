@@ -5,7 +5,7 @@
 function LireReglages([string]$racine) {
     $f = Join-Path $racine 'reglages.json'
     if (-not (Test-Path $f)) {
-        throw "reglages.json manque à la racine du dépôt : copie reglages.exemple.json en reglages.json et remplis-le (README.md, étape 2)."
+        throw "reglages.json manque à la racine du dépôt : copie reglages.exemple.json en reglages.json et remplis-le (docs/installation-manuelle.md, étape 2)."
     }
     $r = Get-Content $f -Raw -Encoding UTF8 | ConvertFrom-Json
     foreach ($champ in @('compte', 'zone', 'domaine', 'site')) {

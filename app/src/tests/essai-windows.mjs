@@ -72,7 +72,7 @@ async function api(methode, chemin, corps) {
 // Le compte de l'essai, ou une erreur si ce n'en est pas un : l'essai efface Workers et mondes, il ne doit jamais
 // tomber sur le compte de quelqu'un. Un compte vide reçoit un seau témoin ; ensuite seul ce témoin autorise à effacer.
 export async function compteEssai() {
-  if (!JETON) throw new Error("secret CLOUDFLARE_ESSAI_JETON absent (README, « Essai complet sous Windows »)");
+  if (!JETON) throw new Error("secret CLOUDFLARE_ESSAI_JETON absent (docs/installation-manuelle.md, « Essai complet sous Windows »)");
   cacher(JETON);
   const comptes = (await api("GET", "/accounts?per_page=50")).result;
   if (comptes.length !== 1) throw new Error("le jeton d'essai ouvre " + comptes.length + " comptes : il doit n'en ouvrir qu'un, réservé à l'essai");

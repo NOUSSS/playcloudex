@@ -57,7 +57,8 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 
 ## Commandes
 
-- Installation neuve : `README.md`. Compte Cloudflare, zone, domaine et site de l'installation :
+- Installation depuis le code : `docs/installation-manuelle.md` (`README.md` est la vitrine du dépôt : court,
+  noms inventés, ni forker ni « payant »). Compte Cloudflare, zone, domaine et site de l'installation :
   `reglages.json` à la racine (hors git, modèle `reglages.exemple.json`), lu par les deux
   `deployer.ps1` (`app/src/reglages.ps1`) ; l'appli les reçoit du Worker (`/etat`, `Instance`).
 - Tout vérifier hors Windows : `sh app/src/tests/verifier.sh` (dernière ligne « == Tout est bon »).

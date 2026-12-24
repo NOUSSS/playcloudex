@@ -1,0 +1,31 @@
+name: Un souci
+description: Quelque chose ne marche pas comme prévu.
+labels: [bug]
+body:
+  - type: textarea
+    id: souci
+    attributes:
+      label: Que se passe-t-il ?
+      description: Ce que tu faisais, ce que tu attendais, ce qui est arrivé. Une capture aide beaucoup.
+    validations:
+      required: true
+  - type: dropdown
+    id: jeu
+    attributes:
+      label: Quel jeu ?
+      options: [Minecraft Java, Minecraft Bedrock, Palworld, Aucun en particulier]
+    validations:
+      required: true
+  - type: dropdown
+    id: ou
+    attributes:
+      label: Où ça ?
+      options: [En hébergeant, En rejoignant un serveur, Sur le site, "À l'installation"]
+    validations:
+      required: true
+  - type: textarea
+    id: journal
+    attributes:
+      label: Journal de l'appli
+      description: Les dernières lignes de `app\journal-appli.txt`, dans le dossier de Cloudex. Enlève les codes d'accès, les adresses et les pseudos.
+      render: text

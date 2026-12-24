@@ -11,6 +11,8 @@ $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $ici = Split-Path -Parent $MyInvocation.MyCommand.Path
+# En entier : .NET (les zips) part du dossier du processus, que « cd » ne change pas.
+$Sortie = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Sortie)
 $racine = (Resolve-Path (Join-Path $ici '..\..')).Path
 
 $java = 'https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.4.1%2B1/OpenJDK25U-jre_x64_windows_hotspot_25.0.4.1_1.zip'

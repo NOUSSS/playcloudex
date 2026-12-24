@@ -2,7 +2,7 @@
 # (app/src/tests/essai-windows.mjs). Appelé par version.yml : une version à télécharger
 # ne part que s'il réussit. Jamais sur une PR. Dépôt privé : jamais non plus, les machines Windows de GitHub y sont
 # payantes ; même à la main, il se saute.
-# À poser une fois : le secret CLOUDFLARE_ESSAI_JETON (README, « Essai complet sous Windows »).
+# À poser une fois : le secret CLOUDFLARE_ESSAI_JETON (docs/installation-manuelle.md, « Essai complet sous Windows »).
 name: Essai Windows
 
 on:

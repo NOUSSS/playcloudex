@@ -1,93 +1,98 @@
-# Cloudex
+<p align="center">
+  <img src=".github/images/banniere.webp" alt="Cloudex, le serveur de jeu qui passe de PC en PC" width="100%">
+</p>
 
-Cloudex permet à un groupe de potes de partager des serveurs de jeu (Minecraft Java et Bedrock, Palworld) qui tournent
-sur le PC de celui qui héberge, un seul à la fois. Le monde est rangé dans Cloudflare R2 et suit l'hôte, et l'adresse
-du serveur ne change pas.
+<p align="center">
+  Minecraft et Palworld entre potes, avec la puissance de vos PC.<br>
+  Le monde suit celui qui héberge, l'adresse ne change jamais.
+</p>
 
-## Ce qu'il faut
+<p align="center">
+  <a href="https://github.com/NOUSSS/playcloudex/releases/latest/download/Cloudex.zip"><img src=".github/images/telecharger.webp" alt="Télécharger pour Windows" height="46"></a>
+  &nbsp;
+  <a href="https://playcloudex.com"><img src=".github/images/site.webp" alt="playcloudex.com" height="46"></a>
+</p>
 
-- Windows 10 ou 11 (l'appli, ses scripts et la compilation).
-- Un compte Cloudflare avec **un domaine** (les adresses de jeu sont `<serveur>.ton-domaine`). Il y aura bientôt une solution sans domaine.
-- Le forfait payant des Workers (5 $ par mois) est conseillé : en gratuit, chaque appel n'a que 10 ms de calcul, et la
-  carte du monde ou Palworld peuvent dépasser. Le stockage R2 est gratuit jusqu'à 10 Go.
-- Pour l'hôte : une box qui accepte l'ouverture de ports (UPnP, ou une redirection faite à la main).
+<p align="center">Gratuit et libre, Windows 10 et 11</p>
+
+<p align="center">
+  <img src=".github/images/accueil.webp" alt="La page d'un serveur : qui est en ligne, les joueurs, les classements" width="100%">
+</p>
+
+## Comment ça marche
+
+1. Tom joue : le serveur tourne sur son PC.
+2. Tom arrête : le monde part sur ton compte Cloudflare.
+3. Kenzo lance le même monde, à la même adresse.
+
+Pour jouer, tes potes entrent l'adresse dans le jeu. Seuls ceux qui veulent héberger installent Cloudex.
+
+## La puissance de vos PC
+
+Le serveur tourne sur le PC de celui qui joue. Plus il est costaud, plus ça va vite : le meilleur PC du groupe peut prendre la main,
+le monde le suit.
+
+## Tes données restent chez toi
+
+Tes mondes, tes joueurs et tes sauvegardes sont sur vos PC et sur ton propre compte Cloudflare. Cloudex n'a pas de serveur à
+lui : son créateur ne voit ni tes mondes ni tes joueurs. Le code est ouvert, tu peux vérifier.
+
+La page d'un serveur se partage par un lien. Elle montre les joueurs et la carte, jamais l'adresse à un inconnu.
+
+## Un site pour ton groupe
+
+Cloudex le crée tout seul à l'installation, sur ton domaine si tu en as un. Chaque serveur y a sa page, et tout se gère de là,
+depuis ton PC ou ton téléphone, sans ouvrir un seul fichier.
+
+<table>
+  <tr>
+    <td width="50%"><img src=".github/images/reglages-minecraft.webp" alt="Les réglages d'un serveur Minecraft"><br>Ton logo, ta description et tes règles : difficulté, mode de jeu, distance de vue, PvP, monstres.</td>
+    <td width="50%"><img src=".github/images/reglages-palworld.webp" alt="Les réglages d'un serveur Palworld"><br>Palworld se règle aussi : expérience, chances de capture, éclosion des œufs, Pals mélangés.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src=".github/images/mods.webp" alt="Le catalogue de mods"><br>Plugins et mods depuis Modrinth, avec Paper, Fabric ou NeoForge. Ou un mode fun dès la création, comme Manhunt ou Death Swap.</td>
+    <td width="50%"><img src=".github/images/sauvegardes.webp" alt="Les sauvegardes d'un monde"><br>Le monde part dans le cloud toutes les 2 minutes. Reviens à une version d'avant quand tu veux.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src=".github/images/carte-minecraft.webp" alt="La carte d'un monde Minecraft"><br>La carte, les joueurs et leurs repères. Java et Bedrock sur le même monde.</td>
+    <td width="50%"><img src=".github/images/carte-palworld.webp" alt="La carte d'un monde Palworld"><br>Les bases et les Pals de chacun. Commence un monde neuf, ou ramène ta partie en coop.</td>
+  </tr>
+</table>
+
+Pour lancer le serveur depuis ton téléphone, laisse Cloudex ouvert sur ton PC. Tu peux aussi relier Claude, ChatGPT ou un autre
+agent IA pour lui poser des questions sur ton monde.
 
 ## Installer
 
-1. **Le code.** Clone le dépôt (ou télécharge-le en zip) dans un dossier, par exemple `C:\dev\Cloudex`.
-2. **Les réglages.** Copie `reglages.exemple.json` en `reglages.json` (ce fichier reste sur ton PC, git l'ignore) et
-   remplis-le :
-   - `compte` : l'identifiant de ton compte Cloudflare (tableau de bord, colonne de droite d'un domaine : Account ID) ;
-   - `zone` : l'identifiant de ton domaine (Zone ID, au même endroit) ;
-   - `domaine` : ton domaine, par exemple `exemple.fr` ;
-   - `site` : l'adresse du site de Cloudex, par exemple `cloudex.exemple.fr` ;
-   - `exemple` (facultatif) : un serveur montré en exemple sur la page d'accueil du site.
-3. **Le stockage.** Dans Cloudflare, R2 : crée un seau nommé `survie-gifi`.
-4. **Un jeton Cloudflare.** Crée un jeton d'API (Mon profil, Jetons d'API) avec les droits Workers Scripts, Workers R2
-   Storage, API Tokens (pour le jeton DNS) et DNS sur ta zone. Il ne s'écrit nulle part : il se met dans la variable
-   `CLOUDFLARE_API_TOKEN` le temps des commandes.
-5. **La clé d'admin.** Crée `app\src\cle-admin.txt` avec une longue phrase au hasard (32 caractères ou plus). Elle
-   permet de créer les serveurs et de publier l'appli ; ne la donne à personne.
-6. **Le Worker** (il sait qui héberge, garde les mondes et tient le DNS) :
-   ```powershell
-   $env:CLOUDFLARE_API_TOKEN = '<jeton>'
-   app\src\worker\deployer.ps1 -Secrets -JetonDns
-   ```
-   Il est en ligne à `https://survie-gifi.<ton-compte>.workers.dev`. Écris cette adresse dans `app\connexion.txt` :
-   `url=https://survie-gifi.<ton-compte>.workers.dev`. Puis le MCP, pour que Claude, ChatGPT ou un autre agent IA
-   lise tes mondes (Mon compte, dans l'appli) : `app\src\worker\deployer-mcp.ps1`.
-7. **Les DLL WebView2.** Télécharge le paquet NuGet
-   [Microsoft.Web.WebView2](https://www.nuget.org/packages/Microsoft.Web.WebView2) (c'est un zip), et copie dans
-   `app\bin` : `lib\net462\Microsoft.Web.WebView2.Core.dll`, `lib\net462\Microsoft.Web.WebView2.WinForms.dll` et
-   `runtimes\win-x64\native\WebView2Loader.dll`.
-8. **L'appli.** `app\src\compiler.ps1` fait `Cloudex.exe`. Lance-le une fois, puis `app\src\compiler.ps1 -Publier`
-   met cette version dans le cloud : les potes la recevront toute seule.
-9. **Le site** (page de chaque serveur, Utilitaire, téléchargement de l'appli avec un code d'invitation) :
-   ```powershell
-   app\src\paquet.ps1
-   site\deployer.ps1
-   ```
-   Le code d'invitation est tiré au sort et écrit dans `site\code-invitation.txt`.
-10. **Le premier serveur.** Dans Cloudex, crée un serveur (bouton + de la liste). Donne son code d'accès à tes potes,
-    avec le lien du site et le code d'invitation : ils téléchargent l'appli, tapent le code, et c'est tout.
+1. [Télécharge Cloudex.zip](https://github.com/NOUSSS/playcloudex/releases/latest/download/Cloudex.zip), dézippe-le et lance `Cloudex.exe`.
+   Si Windows affiche « Windows a protégé votre ordinateur » : Informations complémentaires, puis Exécuter quand même.
+2. Choisis « Créer mes serveurs » et connecte ton compte Cloudflare. Rien à copier.
+3. Crée ton serveur, puis envoie son adresse à tes potes.
 
-Les notes d'admin (tâches courantes, sauvegardes, options) sont dans `app/src/LISEZ-MOI-admin.txt`.
+On t'a donné un code ? Choisis « Rejoindre des potes ».
 
-## Publier par GitHub Actions
+## C'est vraiment gratuit ?
 
-Le workflow « Publier l'appli » compile et publie l'appli à chaque fusion sur `main` qui la touche. Dans les réglages du
-dépôt (Settings, Secrets and variables, Actions), pose le secret `CLOUDEX_CLE_ADMIN` (le contenu de
-`app\src\cle-admin.txt`) et le secret `CLOUDEX_WORKER` (l'adresse du Worker ; un secret et pas une variable, que le journal afficherait).
+Oui, Cloudex ne se paie pas.
 
-### Essai complet sous Windows
+Le stockage est gratuit jusqu'à 10 Go, puis environ 0,02 $ par Go et par mois, payés à Cloudflare. Cloudex t'avertit quand tu
+atteins la limite gratuite. Cloudflare demande quand même une carte bancaire pour l'ouvrir.
 
-Dépôt public seulement (sinon ces machines sont payantes, et l'essai se saute) : avant chaque publication, une machine
-Windows de GitHub installe Cloudex, crée un serveur, l'héberge, envoie son monde, l'arrête et le reprend sur un deuxième
-« PC » par le bouton « Héberger » du site, dans un navigateur. Il lui faut un compte Cloudflare qui ne sert qu'à ça, car il le vide :
+## Participer
 
-1. un compte Cloudflare sans rien dedans, R2 activé une fois dans son tableau de bord ;
-2. un jeton d'utilisateur (My Profile, API Tokens, Create Custom Token) limité à ce compte : Account > Workers Scripts : Edit,
-   Workers R2 Storage : Edit, Account Settings : Read, Account Analytics : Read, et User > User Details : Read ;
-3. ce jeton dans le secret `CLOUDFLARE_ESSAI_JETON` du dépôt.
+Une idée, un défaut ? Envoie une pull request : une fois acceptée, elle arrive chez tout le monde à la mise à jour suivante.
+[CONTRIBUTING.md](.github/CONTRIBUTING.md) dit comment lancer, essayer et vérifier Cloudex, même sans Windows.
 
-Il ne doit rien coûter : l'essai refuse de partir au-delà de 40 % d'un quota gratuit (R2 et Workers), s'arrête à 60 %, et le
-stockage s'efface tout seul au bout d'un jour si le ménage rate.
-
-À la main : Actions, « Essai Windows », Run workflow. Les captures et les journaux sont dans les fichiers du lancement.
-Pas couverts, à essayer sur un vrai PC : la box, les accords de Windows, l'adresse d'un serveur, un joueur qui entre.
-
-## Vérifier sans Windows
-
-`sh app/src/tests/verifier.sh` lance tous les bancs (Worker, site, liens, console…) dans Node, sans réseau ni secret.
-Sa dernière ligne doit être « == Tout est bon ».
-
-## Contenus d'autres projets
-
-- `app/src/worker/ooz.wasm` : décompresseur Oodle tiré de [ooz-wasm](https://github.com/SnosMe/ooz-wasm) (GPL-3.0), aussi embarqué dans l'appli.
-- Données de Palworld (`palworld-donnees.js`, `site/utilitaire-palworld*.json`) relevées sur paldb.cc, données de
-  Minecraft relevées dans les fichiers du jeu. Minecraft, Palworld et Sons of the Forest sont des marques de leurs
-  éditeurs (Mojang, Pocketpair, Endnight) ; Cloudex n'est lié à aucun d'eux.
+- [Signaler un souci ou proposer une idée](https://github.com/NOUSSS/playcloudex/issues/new/choose)
+- [Signaler une faille](.github/SECURITY.md), sans la rendre publique
+- [Installer Cloudex depuis le code](docs/installation-manuelle.md)
 
 ## Licence
 
-GPL-3.0 : voir `LICENSE`.
+[GPL-3.0](LICENSE). Cloudex n'est lié ni à Mojang, ni à Microsoft, ni à Pocketpair, ni à Endnight ; les noms et images de leurs jeux
+leur appartiennent.
+
+- `app/src/worker/ooz.wasm` : décompresseur Oodle tiré de [ooz-wasm](https://github.com/SnosMe/ooz-wasm) (GPL-3.0), aussi embarqué
+  dans l'appli.
+- Données de Palworld (`palworld-donnees.js`, `site/utilitaire-palworld*.json`) relevées sur paldb.cc, données de Minecraft relevées
+  dans les fichiers du jeu.

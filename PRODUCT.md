@@ -34,7 +34,8 @@ où, et héberge ou rejoint sans poser de question.
 L'hébergement à tour de rôle : un monde partagé qui passe de PC en PC (verrou,
 passage de main, « Prendre la main »), une adresse fixe par serveur, plusieurs
 jeux sous le même principe. Des outils voisins existent (Zerocraft Sync,
-embersave, SharedWorld) ; celui-ci reste privé, fait pour ce groupe.
+embersave, SharedWorld) ; celui-ci est libre, et chaque groupe
+l'installe sur son propre compte Cloudflare.
 
 ## Operating Context
 
@@ -85,8 +86,6 @@ embersave, SharedWorld) ; celui-ci reste privé, fait pour ce groupe.
 
 ## Evidence on Hand
 
-- Vrais serveurs : Survie Lagon (`principal`), Créatif, Test, Sons of the Forest
-  (`foret-essai`), Essai Sons of the Forest (`foret`).
 - Données d'exemple réalistes par `"Cloudex.exe" --apercu`
   (`--apercu-vide`, `--apercu-joueurs`, `--apercu-sotf`, `--apercu --serveur=foret`).
   `--serveur=` seul, sans `--apercu`, lance la vraie appli.
