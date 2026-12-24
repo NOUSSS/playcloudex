@@ -10,7 +10,7 @@ import org.bukkit.Sound;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 
-// Dé à coudre : chacun son tour, on saute du plongeoir dans le bassin. Là où l'on tombe, l'eau devient un bloc
+// Dé à coudre : chacun son tour, on saute du plongeoir dans le bassin, de plus en plus haut. Là où l'on tombe, l'eau devient un bloc
 // à sa couleur. Toucher un bloc coûte une vie ; tomber dans un trou d'une seule case en rend une. Le dernier
 // en vie gagne.
 final class DeACoudre extends Jeu {
@@ -20,7 +20,10 @@ final class DeACoudre extends Jeu {
     static final int VOL = 8 * 20;              // pour toucher l'eau ou un bloc, une fois parti
     static final int CONSTAT = 8, PAUSE = 16;   // du choc au retour en tribune, puis avant le suivant
     static final int FOND = 4;                  // profondeur du bassin
-    static final int PLANCHE = Chantier.SOL + 25, TRIBUNE = Chantier.SOL + 5;   // les planchers où l'on marche
+    static final int TRIBUNE = Chantier.SOL + 5;   // le plancher où l'on attend
+    // Le plongeoir : 25 blocs, puis 10 de plus tous les 3 tours de table, jusqu'à 55.
+    static final int ETAGES = 4, MONTEE = 10, TOURS = 3;
+    static int planche(int etage) { return Chantier.SOL + 25 + etage * MONTEE; }
     static final int GRADIN = 9;                // la tribune commence à cette distance du centre
 
     // Le bassin selon le nombre de joueurs : une dizaine de cases chacun. La carte est bâtie avec le plus grand.
@@ -33,6 +36,7 @@ final class DeACoudre extends Jeu {
     private Combat.Combattant sauteur;
     private Etape etape = Etape.PAUSE;
     private int reste, tour = -1;
+    private int tournee, etage;      // tours de table finis ; d'où l'on saute
     private boolean parti;           // il a quitté la planche
     private Location avant;          // où il était au tic d'avant
     private Block touche;            // la case d'eau où il est tombé ; null : raté
@@ -67,7 +71,7 @@ final class DeACoudre extends Jeu {
         amenager();
         for (Combat.Combattant m : ordre) m.vies = c.mode.vies;   // un défi peut avoir plusieurs manches
         Collections.shuffle(ordre, c.pvp.hasard);
-        tour = -1; sauteur = null; etape = Etape.PAUSE; reste = PAUSE;
+        tour = -1; tournee = etage = 0; sauteur = null; etape = Etape.PAUSE; reste = PAUSE;
     }
 
     // ---------- pendant la partie ----------
@@ -102,16 +106,31 @@ final class DeACoudre extends Jeu {
         if (!resteDeLeau()) { departager(); return; }
         sauteur = apres(tour);
         if (sauteur == null) return;
-        tour = ordre.indexOf(sauteur);
+        int n = ordre.indexOf(sauteur);
+        if (n <= tour) tournee++;
+        tour = n;
+        if (Math.min(ETAGES - 1, tournee / TOURS) > etage) monter();
         Player j = sauteur.joueur();
         if (j == null) return;
         etape = Etape.SAUT; reste = TEMPS; parti = false; touche = null;
         j.setFallDistance(0);
-        j.teleport(avant = new Location(c.terrain.monde, c.terrain.ox + .5, PLANCHE + 1, c.terrain.oz - 6.5, 0, 40));
+        j.teleport(avant = new Location(c.terrain.monde, c.terrain.ox + .5, planche(etage) + 1, c.terrain.oz - 6.5, 0, 40));
         Texte.titre(j, "§aÀ toi !", "", 0, 20, 8);
         Texte.son(j, Sound.NOTE_PLING, 1, 1.6f);
         Combat.Combattant prochain = apres(tour);
         for (Player p : c.presents()) if (p != j) Texte.barre(p, sauteur.equipe.couleur + sauteur.nom + " §7saute" + (c.membre(p) == prochain ? " §8· §fprépare-toi" : ""));
+    }
+
+    // Seule la planche d'où l'on saute est sortie : les autres gêneraient la chute.
+    private void monter() {
+        etage++;
+        for (int x = -1; x <= 1; x++) for (int z = -6; z <= -4; z++) {
+            Block b = c.terrain.monde.getBlockAt(c.terrain.ox + x, planche(etage - 1), c.terrain.oz + z), haut = b.getRelative(0, MONTEE, 0);
+            haut.setTypeIdAndData(b.getTypeId(), b.getData(), false);
+            b.setType(Material.AIR);
+        }
+        c.annoncer("§b§lLE PLONGEOIR MONTE §8» §f" + (planche(etage) - Chantier.SOL) + " blocs");
+        c.son(Sound.PISTON_EXTEND, .8f);
     }
 
     private void sauter(Player j) {
@@ -123,7 +142,7 @@ final class DeACoudre extends Jeu {
         Location l = j.getLocation(), a = avant;
         avant = l;
         double haut = Chantier.SOL + 1;
-        if (!parti && l.getY() < PLANCHE + .5) { parti = true; reste = VOL; j.setLevel(0); j.setExp(0); }
+        if (!parti && l.getY() < planche(etage) + .5) { parti = true; reste = VOL; j.setLevel(0); j.setExp(0); }
         if (l.getY() < haut - .05) {
             // La case, là où il a passé la surface : le temps d'un tic, il a pu glisser d'un bloc sous l'eau.
             double t = a.getY() > haut ? (a.getY() - haut) / (a.getY() - l.getY()) : 1;

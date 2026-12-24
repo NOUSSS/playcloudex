@@ -13,7 +13,7 @@ import org.bukkit.Material;
 // à arcades sur trois côtés, et le plongeoir en face, une tour de charpente sur un pied de pierre. Rien ne doit
 // dépasser au-dessus du bassin et de sa margelle : c'est là qu'on tombe.
 final class DecorsBassin {
-    static final int T = DeACoudre.TRIBUNE - SOL, P = DeACoudre.PLANCHE - SOL;   // planchers de la tribune et du plongeoir
+    static final int T = DeACoudre.TRIBUNE - SOL, P0 = DeACoudre.planche(0) - SOL, P = DeACoudre.planche(DeACoudre.ETAGES - 1) - SOL;   // planchers de la tribune, du premier étage du plongeoir et du dernier
     static final double G = DeACoudre.GRADIN, G2 = 14.6;
     static final B CLAIR = laine(0), VIF = laine(9), BOIS = de(Material.LOG, 1), RAMBARDE = de(Material.DARK_OAK_FENCE);
 
@@ -115,25 +115,37 @@ final class DecorsBassin {
         for (int q = -1; q <= 1; q += 2) for (int v = 4; v <= 6; v += 2) b.boite(q * 4, 3, v, q * 4, 5, v, verre(9)).boite(q * 3, 3, v, q * 3, 5, v, MER);
         // La charpente : quatre poteaux, des planchers, des croix de Saint-André.
         for (int q = -1; q <= 1; q += 2) for (int v = 2; v <= f - 1; v += f - 3) b.boite(q * 3, 8, v, q * 3, P - 1, v, BOIS);
-        for (int h = 8; h < P - 1; h += 5) {
+        for (int h = 8; h < P0 - 1; h += 5) {
             b.boite(-3, h, 2, 3, h, 2, CHENE_NOIR).boite(-3, h, f - 1, 3, h, f - 1, CHENE_NOIR).boite(-3, h, 2, -3, h, f - 1, CHENE_NOIR).boite(3, h, 2, 3, h, f - 1, CHENE_NOIR);
-            for (int i = 1; i < 5 && h + i < P - 1; i++) {
+            for (int i = 1; i < 5 && h + i < P0 - 1; i++) {
                 b.bloc(-3 + i, h + i, 2, SAPIN).bloc(3 - i, h + i, 2, SAPIN);
                 for (int q = -1; q <= 1; q += 2) b.bloc(q * 3, h + i, 2 + i, SAPIN).bloc(q * 3, h + i, f - 1 - i, SAPIN);
             }
             b.boite(-2, h, 5, 2, h, 5, CHENE_NOIR).bloc(0, h, 5, LUEUR);
         }
         // Une grande toile pendue de chaque côté, aux dix couleurs des joueurs.
-        for (int q = -1; q <= 1; q += 2) for (int k = 0; k < 10; k++) b.boite(q * 4, P - 3 - k, 3, q * 4, P - 3 - k, f - 2, laine(teinte(k)));
+        for (int q = -1; q <= 1; q += 2) for (int k = 0; k < 10; k++) b.boite(q * 4, P0 - 3 - k, 3, q * 4, P0 - 3 - k, f - 2, laine(teinte(k)));
         // L'échelle, à l'arrière.
         b.boite(0, 8, f - 1, 0, P - 1, f - 1, BOIS);
         for (int h = 1; h < P; h++) b.bloc(0, h, h < 8 ? f + 1 : f, de(Material.LADDER, 2));
-        // La plateforme, ses garde-corps et la planche, au-dessus du bord du bassin.
-        b.boite(-4, P, 0, 4, P, f, SAPIN).boite(-4, P, 0, -4, P, f, CHENE_NOIR).boite(4, P, 0, 4, P, f, CHENE_NOIR).boite(-4, P, 0, 4, P, 0, CHENE_NOIR).boite(-4, P, f, 4, P, f, CHENE_NOIR);
-        for (int q = -1; q <= 1; q += 2) b.boite(q * 4, P + 1, 0, q * 4, P + 1, f, RAMBARDE).boite(q * 4, P + 1, 0, q * 2, P + 1, 0, RAMBARDE);
-        b.boite(-4, P + 1, f, 4, P + 1, f, RAMBARDE);
-        b.boite(-1, P, 0, 1, P, -3, PLANCHE).boite(-1, P, -3, 1, P, -3, laine(14));
-        b.marches(-1, 1, 1, 1, P - 1, Material.DARK_OAK_STAIRS, Bati.DEVANT, true).marches(-1, 0, 1, 0, P - 1, Material.DARK_OAK_STAIRS, Bati.DEVANT, true);
+        // Un plancher par étage, avec ses garde-corps. Seule la planche du premier est sortie (DeACoudre.monter).
+        for (int e = 0; e < DeACoudre.ETAGES; e++) {
+            int p = DeACoudre.planche(e) - SOL;
+            b.boite(-4, p, 0, 4, p, f, SAPIN).boite(-4, p, 0, -4, p, f, CHENE_NOIR).boite(4, p, 0, 4, p, f, CHENE_NOIR).boite(-4, p, 0, 4, p, 0, CHENE_NOIR).boite(-4, p, f, 4, p, f, CHENE_NOIR);
+            for (int q = -1; q <= 1; q += 2) b.boite(q * 4, p + 1, 0, q * 4, p + 1, f, RAMBARDE).boite(q * 4, p + 1, 0, q * 2, p + 1, 0, RAMBARDE);
+            b.boite(-4, p + 1, f, 4, p + 1, f, RAMBARDE).boite(-1, p, 0, 1, p, 0, PLANCHE);
+            b.marches(-1, 1, 1, 1, p - 1, Material.DARK_OAK_STAIRS, Bati.DEVANT, true).marches(-1, 0, 1, 0, p - 1, Material.DARK_OAK_STAIRS, Bati.DEVANT, true);
+            if (p == P) continue;
+            // Entre deux planchers, des croix sur les côtés seulement : devant et au milieu, on prend son élan.
+            for (int q = -1; q <= 1; q += 2) {
+                b.boite(q * 3, p + 5, 2, q * 3, p + 5, f - 1, CHENE_NOIR);
+                for (int h = p; h <= p + 5; h += 5) for (int i = 1; i < 5; i++) b.bloc(q * 3, h + i, 2 + i, SAPIN).bloc(q * 3, h + i, f - 1 - i, SAPIN);
+                for (int v = 3; v <= f - 2; v++) for (int k = 7; k < 10; k++) b.bloc(q * 4, p + k, v, v % 2 == 0 ? CLAIR : VIF);
+            }
+            b.bloc(0, p + 9, 5, LUEUR);
+        }
+        // La planche, au-dessus du bord du bassin.
+        b.boite(-1, P0, -1, 1, P0, -2, PLANCHE).boite(-1, P0, -3, 1, P0, -3, laine(14));
         // Le toit, sur le fond de la plateforme seulement : on prend son élan à ciel ouvert.
         for (int q = -1; q <= 1; q += 2) for (int v = 4; v <= f; v += f - 4) b.boite(q * 4, P + 1, v, q * 4, P + 5, v, BOIS);
         for (int i = 0; i < 5; i++) for (int u = -5 + i; u <= 5 - i; u++) for (int v = 3 + i; v <= f + 1 - i; v++) if (i == 4 || u == -5 + i || u == 5 - i || v == 3 + i || v == f + 1 - i) b.bloc(u, P + 6 + i, v, Math.floorMod(Math.abs(u), 2) == 0 ? CLAIR : VIF);

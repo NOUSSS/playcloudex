@@ -92,7 +92,7 @@ final class Cartes {
         cachette("rio", "Rio Perdu", Rio.CACHETTE, Rio::construire);
         cachette("bibliotheque", "La Grande Bibliothèque", Bibliotheque.CACHETTE, Bibliotheque::construire).vue = 14;
         Carte d = carte("thermes", "Les Thermes du Large", Type.BASSIN, DecorsBassin::construire);
-        d.zoneX = d.zoneZ = 6; d.borneX = 88; d.borneZ = 80; d.yMort = SOL - 8; d.yMax = DeACoudre.PLANCHE + 4; d.vue = 14;
+        d.zoneX = d.zoneZ = 6; d.borneX = 88; d.borneZ = 80; d.yMort = SOL - 8; d.yMax = DeACoudre.planche(DeACoudre.ETAGES - 1) + 4; d.vue = 14;
         Carte p = carte("poudriere", "La Poudrière", Type.TAG, Poudriere::construire);
         p.cercleX = p.cercleZ = 5.5; p.departZ = 5.5; p.zoneX = p.zoneZ = 34; p.borneX = p.borneZ = 78; p.yMort = SOL - 3; p.yMax = SOL + 14; p.vue = 26;
         // Deathrun : la carte garde son parcours, que lisent la construction et la partie.
