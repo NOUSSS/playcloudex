@@ -63,7 +63,7 @@ namespace Cloudex
         {
             // Forme du ticket : worker/canal.js. Seulement de quoi rester dans l'adresse.
             if (ticket != null && Regex.IsMatch(ticket, "^[A-Za-z0-9._~-]{8,400}$"))
-                return Racine(site) + "entrer#" + ticket + (serveur == null ? "" : "/" + serveur + (heberger ? "/heberger" : creer ? "/creer" : ""));
+                return Racine(site) + "entrer#" + ticket + (serveur == null && !creer ? "" : "/" + serveur + (heberger ? "/heberger" : creer ? "/creer" : ""));
             return Racine(site) + serveur;
         }
 
@@ -97,6 +97,7 @@ namespace Cloudex
         const int SecondesPourSite = 20;          // le site doit dire « prete » d'ici là
         const int SecondesTicket = 3, SecondesConfirme = 5, SecondesCanal = 5, SecondesCompte = 12;   // compte : créé au premier lancement
         const int SecondesSansCanal = 60;         // hébergement : le site ne commande plus ce PC, interface locale
+        const int SecondesPremier = 30;           // premier serveur : le compte, le lien et le site d'un cloud tout neuf
         const int MinutesSansGeste = 10;          // interface locale : jamais remplacée sous les doigts
         const int MinutesApresHebergement = 10;   // rangée et plus rien à faire : le temps de relancer depuis le site
         const int SecondesAvantSommeil = 30, SecondesTicSommeil = 5;
@@ -110,6 +111,9 @@ namespace Cloudex
         DateTime hebergerAvant;       // « Héberger » demandé sur le site avant l'installation : fait d'ici là, ou jamais
         int siteDansSecondes;         // premier serveur sur ce PC : le site prend la suite après ce calme (0 : non)
         bool dossiersMontres;         // app\ui servi à la vue
+        int essaiPremier;             // augmente à chaque « Créer mon premier serveur » et à « Retour » : l'attente d'avant s'arrête
+        bool siteVide;                // le site s'ouvre sans aucun serveur, pour créer le premier
+        string domainePrefere;        // choisi sur l'accueil : proposé d'abord par le site
         string ecranVoulu;            // demandé sur le site : l'interface locale s'ouvre sur cet écran (MontrerLocale)
 
         string SiteFenetre { get { return options.SiteEssai ?? Instance.Site; } }
@@ -124,7 +128,7 @@ namespace Cloudex
             get
             {
                 return !apercu && !options.InterfaceLocale && (!options.Test || options.InterfaceSite)
-                    && Connexion.Prete && SiteFenetre != null && AvecCanal && MesServeurs.Liste.Count > 0
+                    && Connexion.Prete && SiteFenetre != null && AvecCanal && (MesServeurs.Liste.Count > 0 || siteVide)
                     && !PhraseRemplacee && cloudPerdu == null;   // le site ne connaît plus aucun serveur non plus
             }
         }
@@ -134,6 +138,14 @@ namespace Cloudex
         async Task ChargerVue()
         {
             int n = numeroVue;
+            // Cloud installé, compte créé, mais toujours aucun serveur : le site le dit (« Ton Cloudex est prêt »).
+            if (MesServeurs.Liste.Count == 0 && Admin.Cle != null && Connexion.Installation != null && moi.Phrase != null && !File.Exists(Chemins.Invitation))
+            {
+                var lecture = LireSiteVide();
+                bool lue = await Task.WhenAny(lecture, Task.Delay(6000)) == lecture;
+                if (n != numeroVue || IsDisposed) return;
+                siteVide = lue && Instance.SiteConfirme != null;
+            }
             string site = SiteFenetre;
             bool voulu = SiteVoulu, admin = EstAdmin;
             bool repond = voulu && ecranVoulu == null && await Task.Run(() => FenetreSite.Repond(site, admin));
@@ -189,8 +201,63 @@ namespace Cloudex
             bool heberger = DateTime.Now < hebergerAvant;
             if (heberger && recu && serveurVu != null) OublierInvitation(); else heberger = false;
             invitation = false;
+            if (siteVide && options.CreerSite)
+            {
+                vue.CoreWebView2.PostWebMessageAsJson("{\"type\":\"versSite\"}");   // l'accueil s'efface avant de laisser la place
+                await Task.Delay(260);
+                if (n != numeroVue || !surSite || IsDisposed) return;
+            }
             vue.CoreWebView2.Navigate(FenetreSite.Adresse(siteAffiche, recu ? ticket.Task.Result : null, serveurVu, heberger, options.CreerSite));
             options.CreerSite = false;
+        }
+
+        // Sans serveur, aucun /etat ne donne l'adresse du site.
+        async Task LireSiteVide()
+        {
+            if (Instance.SiteConfirme != null || apercu) return;
+            string url = Connexion.Url, site = null;
+            try { site = await Task.Run(() => AdresseSite.Lire()); }
+            catch (Exception ex) { Program.JournalFichier("[Appli] Adresse du site pas lue : " + ex.Message); }
+            if (site != null && url == Connexion.Url) Instance.Retenir(new Dictionary<string, object> { { "site", site } });
+        }
+
+        // Le premier serveur se crée sur le site, comme les suivants. Sans lui, le formulaire de l'interface locale.
+        async void CreerPremier(string domaine)
+        {
+            if (!EstAdmin) return;
+            int essai = ++essaiPremier;
+            siteVide = passageAuSite = true;
+            domainePrefere = domaine;
+            prochainCanal = DateTime.MinValue;
+            int n = numeroVue;
+            bool pret = false;
+            try
+            {
+                await LireSiteVide();
+                string site = SiteFenetre;
+                for (var fin = DateTime.Now.AddSeconds(SecondesPremier); SiteVoulu && !pret && DateTime.Now < fin; )
+                {
+                    if (moi.Phrase == null && !CompteEnCours) prochainCompte = DateTime.MinValue;   // Worker à peine créé : pas 10 min d'attente
+                    pret = CanalRelie && await Task.Run(() => FenetreSite.Repond(site, true));
+                    if (!pret) await Task.Delay(1000);
+                    if (essai != essaiPremier || n != numeroVue || IsDisposed) return;
+                }
+                if (essai != essaiPremier) return;
+                if (pret) { options.CreerSite = true; await AfficherSite(); return; }
+            }
+            catch (Exception ex) { Program.JournalFichier("[Appli] Site pas affiché : " + ex.Message); }
+            finally { if (essai == essaiPremier) passageAuSite = false; }
+            if (essai != essaiPremier) return;
+            siteVide = false;
+            prochainCompte = DateTime.MinValue;   // refusé pendant l'attente : le premier serveur, lui, crée le compte aussitôt
+            Program.JournalFichier("[Appli] Premier serveur créé depuis l'interface locale : le site ne répond pas.");
+            Poster(new Dictionary<string, object> { { "type", "ecran" }, { "nom", "creationIci" } });
+        }
+
+        void AnnulerPremier()
+        {
+            essaiPremier++;
+            siteVide = passageAuSite = false;
         }
 
         void AfficherLocale()

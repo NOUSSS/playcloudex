@@ -90,6 +90,13 @@
 
   /* Nouveau serveur : une feuille sur toute la page. */
   .ge-feuille { position: fixed; inset: 0; width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; background: var(--mur); color: var(--texte); overflow-y: auto; font: 14px/20px var(--police); }
+  @media (prefers-reduced-motion: no-preference) {
+    .ge-feuille[open] { animation: ge-fondu .15s ease-out; }
+    .vers-creation .ge-feuille[open] { animation-duration: .4s; }
+    .vers-creation .ge-depart { animation: ge-monte .4s ease-out; }
+    @keyframes ge-fondu { from { opacity: 0; } }
+    @keyframes ge-monte { from { transform: translateY(10px); } }
+  }
   .ge-feuille > header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px var(--marge); background: var(--mur); border-bottom: 2px solid var(--filet); }
   .ge-feuille > header > span { background: var(--ruban); font: 800 15px/20px var(--dymo); font-stretch: 125%; padding: 2px 9px; box-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
   .ge-feuille .ge { padding: 24px var(--marge) 40px; max-width: calc(760px + 2 * var(--marge)); }
@@ -848,7 +855,8 @@
     const pc = () => C.ctx().pcs.find((p) => p.pc === v.pc), gestion = () => { const p = pc(); return (p && p.etat && p.etat.gestion) || {}; };
     const mondes = () => gestion().mondes || null;
 
-    const fermer = bouton("Fermer", () => f.close()), corps = el("div", { class: "ge" });
+    const accueil = document.getElementById("serveurs"), premier = !!accueil && !accueil.children.length;
+    const fermer = bouton(premier ? "Pas maintenant" : "Fermer", () => f.close()), corps = el("div", { class: "ge" });
     const f = feuille = el("dialog", { class: "ge-feuille", "aria-label": "Nouveau serveur" }, el("header", {}, el("span", { texte: "Nouveau serveur" }), fermer), corps);
     const horloge = setInterval(suivre, 400);
     f.addEventListener("close", () => { clearInterval(horloge); f.remove(); feuille = null; });
@@ -874,6 +882,7 @@
     const catalogue = cataloguePacks({ versions: () => (infos && infos.versions) || [], choisir: (p) => { if (v.jeu !== "modpack" || !choisi) return; v.modpack = p; montrer(); nom.focus(); } }), tuileCatalogue = el("section", { class: "ge-tuile" }, catalogue.zone);
     const nom = el("input", { class: "ge-champ", maxlength: "40", placeholder: "La bande", autocomplete: "off", spellcheck: "false" }), id = el("input", { maxlength: "32", placeholder: "la-bande", autocomplete: "off", autocapitalize: "none", spellcheck: "false" });
     nom.addEventListener("input", () => { v.nom = nom.value; if (!idTape) v.id = id.value = enAdresse(nom.value); montrer(); });
+    nom.addEventListener("blur", () => montrer());
     id.addEventListener("input", () => { idTape = !!id.value; v.id = id.value.trim().toLowerCase(); montrer(); });
     const suffixe = el("span"), domaines = el("select", { class: "ge-champ", "aria-label": "Domaine", hidden: true });
     domaines.addEventListener("change", () => { v.domaine = domaines.value; });
@@ -919,6 +928,7 @@
       if (!gestion().peutCreer) return "Ce PC est occupé. Arrête d’abord le serveur qu’il héberge.";
       if (!v.domaine) return "Il manque un domaine pour l’adresse.";
       if (!v.nom.trim()) return v.id ? "Donne un nom au serveur." : "";
+      if (v.nom.trim().length < 2 && !idTape && document.activeElement === nom) return "";   // première lettre : l'adresse suit
       if (v.id.length < 2 || !/^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/.test(v.id)) return "Adresse : 2 à 32 lettres minuscules, chiffres ou tirets.";
       if (RESERVES.includes(v.id)) return "Cette adresse est réservée. Choisis-en une autre.";
       if (infos.ids.includes(v.id)) return "Un serveur a déjà cette adresse.";
@@ -933,7 +943,11 @@
       if (tuilePacks.hidden && v.jeu === "modpack") { v.jeu = "minecraft"; v.modpack = null; choisi = false; dire("Mets Cloudex à jour sur " + pc().nom + " pour créer un serveur avec un modpack.", true); }
       if (pvp.hidden && v.jeu === "pvp") { v.jeu = "minecraft"; choisi = false; dire("Mets Cloudex à jour sur " + pc().nom + " pour créer un serveur PvP.", true); }
       const contenu = !choisi ? [depart] : v.jeu === "modpack" && !v.modpack ? [rappel, tuileCatalogue] : formulaire;
-      if (corps.firstChild !== contenu[0] || corps.childNodes[1] !== contenu[1]) corps.replaceChildren(...contenu);
+      if (corps.firstChild !== contenu[0] || corps.childNodes[1] !== contenu[1]) {
+        const suite = corps.firstChild && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+        corps.replaceChildren(...contenu);
+        if (suite) corps.animate({ opacity: [0, 1] }, { duration: 240, easing: "ease-out" });
+      }
       if (!choisi) return;
       const logo = v.modpack ? v.modpack.icone || C.logoModrinth : v.jeu === "modpack" ? C.logoModrinth : logoSorte(v.jeu);
       if (rappelImage.getAttribute("src") !== logo) rappelImage.src = logo;
@@ -979,7 +993,7 @@
       monde.replaceChildren(v.monde ? v.monde.nom || "Monde Palworld" : "Monde neuf", v.monde ? el("small", { texte: "Copié, l’original reste intact." }) : mc && details ? el("small", { texte: details.charAt(0).toUpperCase() + details.slice(1) }) : "");
       importer.lastChild.textContent = v.monde ? "Monde neuf" : "Importer";
       const e = verifier();
-      aide.classList.toggle("rouge", !!e);
+      aide.classList.toggle("rouge", !!e && !(infos && !v.domaine));   // un choix qui manque n'est pas une erreur
       if (e && infos && !v.domaine && gestion().peutCreer && pc().sait.includes("ouvrirIci")) aide.replaceChildren(e, " ", bouton("Relier un domaine", () => { C.ordre(v.pc, "ouvrirIci", { quoi: "domaine" }).then(() => { f.close(); dire("Ça s’ouvre dans Cloudex, sur " + pc().nom + "."); }, (x) => dire(x.message, true)); }));
       else if (e) aide.textContent = e; else if (mc || combats) aide.replaceChildren("Créer le serveur vaut acceptation du ", el("a", { href: "https://aka.ms/MinecraftEULA", target: "_blank", rel: "noopener", texte: "CLUF de Minecraft" }), "."); else aide.textContent = "Le serveur dédié officiel s’installe tout seul (5 Go).";
       occuper(creer, envoi);
@@ -1020,7 +1034,7 @@
         await C.ordre(v.pc, "creer", { serveur: { id: v.id, nom: v.nom.trim(), jeu: v.jeu === "palworld" ? v.jeu : "minecraft", ...(v.jeu === "pvp" ? { genre: "pvp" } : {}), domaine: v.domaine, monde: v.monde ? v.monde.id : null, ...(v.modpack ? { bedrock: false, modpack: { projet: v.modpack.projet, version: v.modpack.version } } : mc ? { version: v.version, bedrock: v.bedrock, modes: fun ? fun.versions[v.version].map(([projet, version, sha512]) => ({ projet, version, sha512 })) : [] } : {}),
           reglages: neuf && v.jeu !== "pvp" ? !mc ? { ...Object.fromEntries(TOUCHES.map((k, i) => [k, pal[i]])), ...(infos.modesFun ? { RandomizerType: v.melange, bIsRandomizerPalLevelRandom: v.niveaux } : {}) } : { mode: v.mode, difficulte: v.difficulte, typeMonde: v.type, graine: v.graine, structures: v.structures, hardcore: v.hardcore, operateurs: infos.pseudo ? [infos.pseudo] : [] } : null } }, 30000);
         suivi = { id: v.id, nom: v.nom.trim(), etape: "verif" };
-      } catch (e) { dire(e.message, true); }
+      } catch (e) { if (e.cle === "pseudo") C.surRefus.pseudo(pc(), lancer, v.jeu); else dire(e.message, true); }
       envoi = false; suivre(); montrer();
     }
 
@@ -1033,6 +1047,7 @@
       if (!suivi && c && !c.erreur && !c.annule && !c.fini) suivi = c;   // lancée avant, ou la page a été rechargée
       if (!suivi) { const k = JSON.stringify([g.peutCreer]); if (k !== vu) { vu = k; montrer(); } return; }
       if (c && c.id === suivi.id) suivi = c;
+      fermer.lastChild.textContent = "Fermer";
       if (suivi.annule) { suivi = null; occuper(annuler, false); dire("Création annulée."); return montrer(); }
       const k = JSON.stringify([suivi, !!pc() && pc().ouvert]);
       if (k !== vu) { vu = k; dessinerSuivi(); }
@@ -1059,6 +1074,7 @@
     const cree = peutCreer(), bas = document.querySelector(".pl-bas .ms-lignes"), liste = document.getElementById("serveurs");
     const oui = cree || (!!bas && peutAjouter()), nom = cree ? "Nouveau serveur" : "Ajouter un serveur";
     let b = document.getElementById("geNouveau");
+    poserPret(cree);
     if (!oui) { if (b) b.hidden = true; return; }
     if (b) { b.hidden = false; b.title = b.querySelector("span").textContent = nom; return; }
     if (bas) (bas.parentNode.querySelector(".pl-voir") || bas).after(b = el("button", { type: "button", id: "geNouveau", class: "ge-nouveau", title: nom, clic: () => { document.body.click(); if (peutCreer()) nouveauServeur(); else C.actions.ajouterServeur(); } }, ico("plus"), el("span", { texte: nom })));
@@ -1068,15 +1084,26 @@
       if (titre) { const t = el("div", { class: "ge-titre" }); titre.replaceWith(t); t.append(titre, b); } else liste.before(b);
     }
   }
+  // Tout est installé, aucun serveur encore : une page à elle (liste.html).
+  function poserPret(cree) {
+    const pret = document.getElementById("pret");
+    if (!pret) return;
+    // Lue et vide : pas une liste en panne. Les serveurs d'un autre groupe (pilote.html, poserAilleurs) gardent la liste.
+    const liste = document.getElementById("serveurs"), la = cree && liste.dataset.lue === "1" && !liste.children.length && !document.querySelector("#plAilleurs > li") && !("prive" in document.body.dataset);
+    if (la && !pret.lastElementChild.children.length) pret.lastElementChild.append(bouton("Créer mon premier serveur", nouveauServeur, "principal", "plus"), bouton("Rejoindre un pote", () => C.actions.ajouterServeur()));
+    if (la) pret.lastElementChild.lastChild.hidden = !peutAjouter();
+    document.body.classList.toggle("sans-serveur", la);
+  }
   // Cloudex vient de se relancer pour créer un serveur ici (pilote.html, partirDici) : la feuille s'ouvre dès que le PC répond.
   function reprendreCreation() {
     const quand = +localStorage.getItem("cloudex-creer");
     if (!quand || !createurs().length) return;
     localStorage.removeItem("cloudex-creer");
     if (Date.now() - quand < 6e5) nouveauServeur();
+    setTimeout(() => document.documentElement.classList.remove("vers-creation"), 500);   // la feuille couvre la liste
   }
   document.addEventListener("cloudex-pcs", reprendreCreation);
-  if (document.getElementById("mesServeursListe") || document.getElementById("serveurs")) { document.addEventListener("cloudex-pcs", poserEntree); poserEntree(); setTimeout(poserEntree, 8100); }
+  if (document.getElementById("mesServeursListe") || document.getElementById("serveurs")) { for (const quand of ["cloudex-pcs", "cloudex-liste"]) document.addEventListener(quand, poserEntree); poserEntree(); setTimeout(poserEntree, 8100); }
 
   C.image = imageMc;   // joueurs.html
   C.page({ cle: "reglages", nom: "Réglages", icone: () => (surPalworld() ? objetPal("RepairBench") : PNG + IMAGES.difficulte), sait: "reglagesLire", jeux: ["minecraft", "palworld"], dessiner: pageReglages });

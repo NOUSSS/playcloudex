@@ -700,7 +700,9 @@ async function routeMcp(requete, env, o) {
 // /compte/couper { phrase, agent } ; /compte/quitter { phrase, appli } ; /compte/changer { phrase, graine, appli, pseudo,
 // codes } : une phrase neuve remplace l'ancienne. Réponse : phrase, adresse MCP, serveurs, agents.
 async function reponseCompte(env, o, mots, r, avecCodes) {
-  const { registre, empreintes } = await empreintesCodes(env);
+  // Compte créé avant le premier serveur : R2 n'a pas encore de registre.
+  const neuf = Object.values(r.compte.applis).every((a) => !Object.keys(a.serveurs).length);
+  const { registre, empreintes } = await empreintesCodes(env).catch((e) => { if (neuf && e.registreAbsent) return { registre: { serveurs: {} }, empreintes: {} }; throw e; });
   const ids = permisDe(r.compte, [], registre, empreintes);
   return json({
     phrase: mots.join(" "), mcp: o + "/mcp",
@@ -719,6 +721,12 @@ async function reponseCompte(env, o, mots, r, avecCodes) {
   }, 200, SANS_CACHE);
 }
 
+// La clé d'admin, que seul le Worker des serveurs connaît : elle crée un compte avant le premier serveur.
+async function estAdmin(requete, env) {
+  const cle = requete.headers.get("x-admin");
+  return !!cle && !!env.JEU && (await env.JEU.fetch(new Request("https://jeu/admin/serveurs", { headers: { "x-admin": cle } }))).ok;
+}
+
 async function routeCompte(action, requete, env, o) {
   if (!env.POIVRE) return json({ erreur: "Le secret POIVRE de cloudex-mcp manque." }, 500);
   if (!(await limite(env.LIMITE, "compte:" + ipDe(requete)))) return json({ erreur: "Trop d'appels : réessaie dans une minute." }, 429);
@@ -731,7 +739,7 @@ async function routeCompte(action, requete, env, o) {
 
   if (action === "creer") {
     const serveurs = await serveursDesCodes(env, d.codes);
-    if (!Object.keys(serveurs).length) return json({ erreur: "Aucun code de serveur valable : rejoins d'abord un serveur." }, 403);
+    if (!Object.keys(serveurs).length && !(await estAdmin(requete, env))) return json({ erreur: "Aucun code de serveur valable : rejoins d'abord un serveur." }, 403);
     for (let essai = 0; essai < 5; essai++) {
       const mots = nouvellePhrase();
       const r = await gardien(env, "creer", { phrase: await empreintePhrase(env, { cle: mots.map(sansAccent).join(" ") }), appli, pseudo, serveurs });

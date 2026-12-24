@@ -1,7 +1,7 @@
 // Piloter les serveurs depuis le site : le lien permanent entre le site et les PC d'un compte. Une instance
 // du Coordinateur par compte (« #compte:<h> »), à part de celles des serveurs.
 //
-//  PC  : wss://<Worker>/canal, avec X-Code (un de ses serveurs) et X-Compte (empreinte de la phrase).
+//  PC  : wss://<Worker>/canal, avec X-Code (un de ses serveurs ; X-Admin tant qu'il n'y en a aucun) et X-Compte (empreinte de la phrase).
 //  Site: cloudex-site relaie /api/canal et /api/compte/… ici par sa liaison (routes /site/…, CLE_SITE).
 //
 // Rien ici n'agit sur un serveur : les ordres vont au PC, qui les vérifie. Les WebSockets sont « en veille »

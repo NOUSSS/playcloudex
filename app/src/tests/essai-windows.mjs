@@ -315,7 +315,7 @@ export async function installer(pc) {
   await p.locator("#btnCreerMes").click();
   await p.locator("#btnConnecter").click();
   await attendre("la fin de l'installation", 600, async () => {
-    if (await p.locator("#btnPret").isVisible()) return true;
+    if (await p.locator("#choixDomaines, #btnPret").filter({ visible: true }).count()) return true;
     if (await p.locator("#encartInstall").isVisible()) throw definitif("l'installation s'arrête : " + await p.locator("#encartInstall").innerText());
     return false;
   });
@@ -324,7 +324,7 @@ export async function installer(pc) {
 
 export async function creer(pc) {
   const p = pc.page;
-  await p.locator("#btnPret").click();
+  await p.evaluate("ouvrirCreation()");   // le site la fait d'habitude, mais il exige un domaine
   await p.locator("#creaNom").fill(NOM);
   await p.locator("#creaId").fill(SERVEUR);
   await p.locator("#creaJoignable").uncheck();   // la box et l'adresse ne s'essaient pas ici

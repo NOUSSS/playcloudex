@@ -163,6 +163,7 @@ const env = {
   COORD: { idFromName: (n) => n, get: (id) => ({ fetch: async () => (etats[id] ? Response.json({ ...etats[id], maintenant: Date.now() }) : new Response("{}", { status: 404 })) }) },
   JEU: { fetch: async (r) => {
     const u = new URL(r.url);
+    if (u.pathname === "/admin/serveurs") return new Response("{}", { status: r.headers.get("x-admin") === "cle-admin" ? 200 : 403 });
     if (u.pathname === "/public/morts") return Response.json({ generation: 2, morts: [{ uuid: NOUSS, quand: date1, par: { "minecraft:zombie": 1 }, pos: [1, 64, 1], dim: "overworld" }] });
     if (u.pathname === "/public/joueurs") return Response.json({ joueurs: [{ uid: "ABC123", nom: "Timeo" }] });
     return new Response("{}", { status: 404 });
@@ -469,6 +470,9 @@ for (const code of ["ENCO-REUN-AUTR", "NOUV-EAUC-ODE1"]) {
 }
 // Registre effacé de R2 : la synchro d'une appli ne vide pas le compte.
 objets.delete("registre/serveurs.json");
+const premier = (cle) => appel("/compte/creer", { methode: "POST", entetes: { "X-Admin": cle }, corps: { appli: "appli-essai-0009", pseudo: "Kenzo92", codes: [] } });
+r = await premier("cle-admin");
+verifie("avant le premier serveur : la clé d'admin crée le compte, une autre non", r.statut === 200 && r.j.serveurs.length === 0 && (await premier("fausse")).statut === 403, r);
 decalage += 31000;
 r = await appel("/compte/synchro", { methode: "POST", corps: { phrase, appli: "appli-essai-0001", pseudo: "Tom", codes: ["NOUV-EAUC-ODE1"] } });
 mettre("registre/serveurs.json", reg);

@@ -13,6 +13,13 @@
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" onload="this.onload=null;this.rel='stylesheet'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" rel="stylesheet"></noscript>
 <!-- {{COMMUN}} -->
+<script>
+  // La création va s'ouvrir toute seule (gestion.html, reprendreCreation) : la liste ne se montre pas entre-temps.
+  if (Date.now() - localStorage.getItem("cloudex-creer") < 60000) {
+    document.documentElement.classList.add("vers-creation");
+    setTimeout(() => document.documentElement.classList.remove("vers-creation"), 8000);
+  }
+</script>
 <style>
   /* Accueil : tous les serveurs d'une installation guidée. Sinon (body[data-prive], posé par worker.js) :
      ceux du compte connecté ou de la
@@ -51,6 +58,13 @@
   .joueurs { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; color: var(--texte-2); font-size: 13px; }
   .joueurs img { width: 24px; height: 24px; border-radius: 2px; image-rendering: pixelated; background: var(--survol); }
   .joueurs span { margin-left: 4px; }
+  /* Sans serveur, pour qui peut en créer (gestion.html, poserPret). */
+  .pret { display: none; justify-items: center; gap: 20px; padding: 96px 0; text-align: center; }
+  .pret svg:not(.ge-ico) { width: 56px; height: 77px; }
+  .pret h2 { margin: 0; font-size: 24px; line-height: 32px; }
+  .pret div { display: grid; gap: 12px; }
+  .sans-serveur .pret { display: grid; }
+  .sans-serveur main > section:not(.pret), .sans-serveur nav a[aria-current] { display: none; }
   .vide { padding: 16px; border: 2px solid var(--filet); border-radius: 4px; color: var(--texte-2); }
 
   .portes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 12px; }
@@ -96,6 +110,11 @@
     <h2 id="titreServeurs">Serveurs</h2>
     <ul class="cartes" id="serveurs"></ul>
     <p class="vide" id="vide" hidden></p>
+  </section>
+  <section class="pret" id="pret" aria-labelledby="titrePret">
+    <svg aria-hidden="true"><use href="#logo"/></svg>
+    <h2 id="titrePret">Ton Cloudex est prêt</h2>
+    <div></div>
   </section>
   <div class="portes" id="portes" hidden>
     <section class="porte" id="porteCompte" aria-labelledby="titreCompte">
@@ -193,9 +212,10 @@
     });
     const ul = $("serveurs");
     if (ordre.length !== ul.children.length || ordre.some((li, i) => ul.children[i] !== li)) ul.replaceChildren(...ordre);
-    $("vide").textContent = "Aucun serveur pour l’instant. Ouvre Cloudex sur ton PC pour créer le premier.";
+    $("vide").textContent = window.chrome && window.chrome.webview ? "Aucun serveur pour l’instant." : "Aucun serveur pour l’instant. Ouvre Cloudex sur ton PC pour créer le premier.";
     ul.hidden = !ordre.length; $("vide").hidden = prive || !!ordre.length;
     if (prive) montrerPortes(!ordre.length);
+    ul.dataset.lue = "1"; document.dispatchEvent(new Event("cloudex-liste"));
   }
   // Personne de reconnu : se connecter, ou le lien d'invitation. Avec des serveurs, « Télécharger » ouvre le lien seul.
   let compteLu = false;
