@@ -26,9 +26,9 @@ namespace SurvieGifi
         partial void OrdresMods()
         {
             ordres["modsLire"] = args => OuRefus(ModsLire(args));
-            ordres["modsChanger"] = args => { ExigerAdmin(); return OuRefus(ModsChanger(args)); };
+            ordres["modsChanger"] = args => OuRefus(ModsChanger(args));
             ordres["packInstaller"] = args => OuRefus(PackInstaller(args));   // les mods chez le joueur de ce PC
-            ordres["logicielChanger"] = args => { ExigerAdmin(); return OuRefus(LogicielChanger(args)); };
+            ordres["logicielChanger"] = args => OuRefus(LogicielChanger(args));
         }
 
         // « erreur » d'une réponse : montrée telle quelle sur le site, en phrase.
@@ -113,7 +113,7 @@ namespace SurvieGifi
                 var e = await Task.Run(() => ici ? ModsDuDossier(dossier) : ModsDuCloud(sync, connu, generation, s.Id));
                 var l = e.Liste;
                 var poses = new HashSet<string>(l.Voulus().Keys.Concat(l.EnTrop()), StringComparer.OrdinalIgnoreCase);
-                r["admin"] = EstAdmin;
+                r["admin"] = Peut("mods");   // nom d'avant les permissions
                 r["logiciel"] = l.Logiciel;
                 r["minecraft"] = l.Minecraft;
                 r["chargeur"] = l.Chargeur;
@@ -243,7 +243,7 @@ namespace SurvieGifi
 
         async Task<string> ModsCloud(Func<EtatMods, ListeMods> calcul, string titre)
         {
-            long generation = await Reserver();
+            long generation = await Reserver("mods");
             if (generation < 0) return "le serveur n'a pas pu être réservé";
             prochainSignal = DateTime.Now;     // les autres PC voient tout de suite que ce n'est pas un démarrage
             var sync = synchro;

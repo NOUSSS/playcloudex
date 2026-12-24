@@ -13,6 +13,8 @@
 //   (/acces/demande).
 // - La page publique d'un serveur lit /public/serveur et /public/joueurs, sans clé (voir « vue publique »).
 //
+// - Permissions : ce que chacun peut faire d'un serveur (voir DROITS), choisi par l'admin (/admin/droits).
+//
 // Accès : X-Code (code d'un serveur) n'ouvre que ce serveur, plus la lecture de l'appli. X-Admin ouvre tout.
 // X-Cle (ancienne clé partagée) ouvre encore les ANCIENS_SALONS : retirer le secret CLE du Worker la
 // désactive.
@@ -67,6 +69,13 @@ function lireReglages(env) {
   SITE = String(env.SITE || "").replace(/\/+$/, "");
   VERSION = String(env.VERSION || "");
 }
+// Permissions d'un serveur, et ce que chacun peut tant que l'admin n'a rien choisi. Une personne est son compte (X-Compte,
+// empreinte de sa phrase) : l'identifiant de son PC se lit dans /etat, il ne prouve rien. Sans compte, ou jamais vue :
+// les permissions de tout le monde. L'admin a toujours tout. « console » et « inviter » ne se vérifient que dans l'appli.
+const DROITS = { heberger: true, reglages: true, sauvegardes: true, joueurs: true, console: true, mods: false, inviter: false };
+// Ce pour quoi une appli prend la place (/prendre) : la permission qu'il faut, null si c'est l'entretien du serveur.
+const POUR = { heberger: "heberger", reglages: "reglages", sauvegardes: "sauvegardes", mods: "mods", plugins: null, rattrapage: null };
+const PERSONNES_MAX = 200;
 // Offre gratuite de Cloudflare : 10 ms de calcul par requête dans un Worker, 30 s dans un Durable Object, et
 // 1 000 appels à R2 dans les deux. Une installation guidée (liaison CALCUL_A_PART) confie donc ce qui
 // décompresse, vérifie ou dessine à des Coordinateur à part (« calcul:<sorte>:<salon> »), jamais celui du
@@ -495,8 +504,11 @@ function adressesSelonBedrock(s) {
   const { bedrock, portBedrock, nethernet, console: xbox, ...reste } = s.adresses || {};
   return reste;
 }
-async function routeBedrock(req, env, id) {
+async function routeBedrock(req, env, id, admin) {
   const corps = await req.json().catch(() => ({}));
+  const { droits } = await (await env.COORD.get(env.COORD.idFromName(id)).fetch(new Request("https://coordinateur/droits", {
+    headers: { "x-salon": id, "x-compte": req.headers.get("x-compte") || "", "x-est-admin": admin ? "1" : "" } }))).json();
+  if (!droits.reglages) return json({ ok: false, refusDroit: "reglages" }, 409);
   if (typeof corps.actif !== "boolean") return json({ erreur: "actif" }, 400);
   const registre = await lireRegistre(env, true), s = registre.serveurs[id];
   if (!s) return json({ erreur: "absent" }, 404);
@@ -1330,6 +1342,13 @@ async function routesAdmin(req, env, url) {
     try { return json(await synchroDns(env, corps.id)); }
     catch (e) { return json({ ok: false, erreur: "synchro", detail: String(e && e.message || e) }); }
   }
+  // Permissions d'un serveur : GET ?id= les lit, POST { id, qui, droits } les change (voir « /admin/droits » dans le Coordinateur).
+  if (url.pathname === "/admin/droits") {
+    const corps = req.method === "POST" ? await req.json().catch(() => ({})) : null, id = corps ? corps.id : url.searchParams.get("id");
+    if (!idValide(id) || !registre.serveurs[id]) return json({ erreur: "id" }, 400);
+    return env.COORD.get(env.COORD.idFromName(id)).fetch(new Request("https://coordinateur/admin/droits", { method: req.method,
+      headers: { "x-salon": id, "x-compte": req.headers.get("x-compte") || "", "x-est-admin": "1", "content-type": "application/json" }, ...(corps ? { body: JSON.stringify(corps) } : {}) }));
+  }
   // Serveur dont le monde courant manque dans R2 (effacé à la main) : voir « /admin/reparer »
   // dans le Coordinateur. Le Worker ne transmet jamais /admin/… venu d'un joueur.
   if (url.pathname === "/admin/reparer" && req.method === "POST") {
@@ -1550,6 +1569,8 @@ const tropVieille = (s, corps) => !!s.mods && s.mods.logiciel !== "paper" && !(A
 // La liste changée pendant une partie vaut dès que ce serveur-là ne tourne plus.
 const finirMods = (s) => { if (s.modsApres) { s.mods = s.modsApres; delete s.modsApres; } };
 const RESERVE_A_JOUR = { pseudo: "ceux qui ont mis Cloudex à jour", machine: "", jusqua: 0 };
+// Une appli d'avant les permissions ne lit que « reserve » dans un refus.
+const RESERVE_PERMISSION = { pseudo: "ceux que l'admin laisse héberger", machine: "", jusqua: 0 };
 
 const genreDe = (fichiers) => (Object.keys(fichiers || {}).some((c) => /^plugins\/PVP\/(joueurs|combats)\//.test(c)) ? "pvp" : null);
 const COMBATS_MAX = 500, COMBATS_CHACUN = 10;   // les plus récents, donnés à la page ; les comptes portent sur tous
@@ -2703,7 +2724,7 @@ export default {
       return s ? json(vueServeur(salon, s, registre)) : json({ erreur: "absent" }, 404);
     }
 
-    if (url.pathname === "/bedrock" && req.method === "POST") return routeBedrock(req, env, salon);
+    if (url.pathname === "/bedrock" && req.method === "POST") return routeBedrock(req, env, salon, admin);
 
     // Une appli d'avant les codes d'accès récupère le code de son salon pour s'en servir ensuite.
     if (url.pathname === "/migration") {
@@ -2793,6 +2814,7 @@ export default {
     // Le Durable Object lit le salon dans X-Salon : on y met celui qu'on vient d'autoriser.
     const entetes = new Headers(req.headers);
     entetes.set("x-salon", salon);
+    entetes.set("x-est-admin", admin ? "1" : "");
     entetes.set("x-fai", FAI[(req.cf || {}).asn] || "");
     entetes.set("x-site", registre.site || "");
     const stub = env.COORD.get(env.COORD.idFromName(salon));
@@ -3055,6 +3077,45 @@ export class Coordinateur {
       genre: s.genre || undefined,   // « pvp » : la page du site n'est pas celle d'une survie (genreDe)
       acces: this.vueAcces(s),
     };
+  }
+
+  // ---- permissions (voir DROITS)
+
+  // Celui qui appelle : { cle, admin }. La clé se tire du compte avec un sel gardé ici : l'admin la voit, et la phrase
+  // ne doit pas pouvoir se retrouver à partir d'elle.
+  async quiAppelle(s, req) {
+    const admin = req.headers.get("x-est-admin") === "1", compte = req.headers.get("x-compte") || "";
+    if (!/^[0-9a-f]{64}$/.test(compte)) return { cle: null, admin };
+    if (!s.droits) s.droits = { sel: crypto.randomUUID() + crypto.randomUUID(), tous: {}, gens: {} };
+    if (!this.cles) this.cles = new Map();
+    let cle = this.cles.get(compte);
+    if (!cle) {
+      cle = createHash("sha256").update("droits:" + s.droits.sel + ":" + compte).digest("hex").slice(0, 32);
+      if (this.cles.size > 500) this.cles.clear();
+      this.cles.set(compte, cle);
+    }
+    return { cle, admin };
+  }
+  // Ses permissions, toutes données. Un autre PC du compte de l'admin les a aussi. La console sait bannir et
+  // nommer opérateur : elle ne va pas sans « joueurs ».
+  droitsDe(s, qui) {
+    const d = s.droits || { tous: {}, gens: {} }, g = qui.cle ? propre(d.gens, qui.cle) : null, tout = qui.admin || !!(g && g.admin);
+    const x = Object.fromEntries(Object.entries(DROITS).map(([k, office]) => [k, tout || (propre(g && g.droits, k) ?? propre(d.tous, k) ?? office)]));
+    if (!x.joueurs) x.console = false;
+    return x;
+  }
+  // Vu ici : l'admin le trouve dans sa liste. Ceux dont rien n'est réglé partent les premiers quand elle est pleine.
+  noterPersonne(s, qui, pseudo) {
+    if (!qui.cle) return;
+    const gens = s.droits.gens, avant = propre(gens, qui.cle) || { droits: {} };
+    gens[qui.cle] = { ...avant, pseudo: pseudo || avant.pseudo || null, vu: Date.now(), ...(qui.admin ? { admin: true } : {}) };
+    const cles = Object.keys(gens).filter((k) => k !== qui.cle && !gens[k].admin && !Object.keys(gens[k].droits).length).sort((a, b) => gens[a].vu - gens[b].vu);
+    for (const k of cles.slice(0, Math.max(0, Object.keys(gens).length - PERSONNES_MAX))) delete gens[k];
+  }
+  vueDroits(s, qui) {
+    const d = s.droits || { tous: {}, gens: {} };
+    return { ok: true, tous: this.droitsDe(s, { cle: null, admin: false }),
+      gens: Object.entries(d.gens).sort((a, b) => b[1].vu - a[1].vu).map(([cle, g]) => ({ qui: cle, pseudo: g.pseudo, vu: g.vu, admin: !!g.admin, moi: cle === qui.cle, propres: Object.keys(g.droits), droits: this.droitsDe(s, { cle, admin: false }) })) };
   }
 
   // Qui peut entrer, pour l'appli (jamais les IP).
@@ -3345,6 +3406,8 @@ export class Coordinateur {
     const tient = () => s.verrou && corps.jeton && s.verrou.jeton === corps.jeton;
     const perdu = () => json({ ok: false, perdu: true, ...this.vue(s) }, 409);
     const texte = (v, n) => String(v == null ? "" : v).slice(0, n);
+    const qui = await this.quiAppelle(s, req), droits = this.droitsDe(s, qui);
+    const refus = (droit, plus) => json({ ok: false, refusDroit: droit, ...this.vue(s), droits, ...plus }, 409);
 
     const entreeJava = url.pathname === "/direct/entree";
     if (url.pathname === "/etat" || url.pathname.startsWith("/acces/") || entreeJava) {
@@ -3360,7 +3423,32 @@ export class Coordinateur {
         // domaine et site : réglages de l'installation, que l'appli garde. version : celle des Workers d'une
         // installation guidée, que l'appli de l'admin remet à jour. x-site : le site mis sur un domaine de la
         // personne, lu au registre.
-        return json({ ...this.vue(s), domaine: DOMAINE || null, site: req.headers.get("x-site") || SITE || null, version: VERSION || undefined });
+        return json({ ...this.vue(s), droits, domaine: DOMAINE || null, site: req.headers.get("x-site") || SITE || null, version: VERSION || undefined });
+
+      // Ce que peut celui qui appelle (routeBedrock).
+      case "/droits":
+        return json({ droits });
+
+      // Admin seulement (vérifié par le Worker). POST { qui, droits } : « qui » de la liste, ou « tous » ; une permission à
+      // null redevient celle de tout le monde (pour « tous », celle d'office). { qui, admin: false } : n'est plus admin, sauf si
+      // ce compte rappelle avec la clé.
+      case "/admin/droits": {
+        if (req.method !== "POST") return json(this.vueDroits(s, qui));
+        if (!s.droits) s.droits = { sel: crypto.randomUUID() + crypto.randomUUID(), tous: {}, gens: {} };
+        const g = corps.qui === "tous" ? null : propre(s.droits.gens, corps.qui);
+        if (corps.qui !== "tous" && !g) return json({ ok: false, erreur: "absent" }, 404);
+        if (g && corps.admin === false) {
+          delete g.admin;
+          await this.sauver();
+          return json(this.vueDroits(s, qui));
+        }
+        if (g && g.admin) return json({ ok: false, erreur: "admin" }, 409);
+        const neufs = corps.droits && typeof corps.droits === "object" ? Object.entries(corps.droits) : [], table = g ? g.droits : s.droits.tous;
+        if (!neufs.length || neufs.some(([k, v]) => !Object.hasOwn(DROITS, k) || (v !== null && typeof v !== "boolean"))) return json({ ok: false, erreur: "droits" }, 400);
+        for (const [k, v] of neufs) if (v === null) delete table[k]; else table[k] = v;
+        await this.sauver();
+        return json(this.vueDroits(s, qui));
+      }
 
       // Le pack des joueurs d'un serveur moddé, pour /public/pack.
       case "/pack":
@@ -3428,6 +3516,7 @@ export class Coordinateur {
       case "/acces/jeton": {
         const ipAppli = req.headers.get("cf-connecting-ip") || "";
         if (ipValide(ipAppli)) s.acces.applis[prefixeIp(ipAppli)] = { quand: t, pseudo: texte(corps.pseudo, 40) || null };
+        this.noterPersonne(s, qui, texte(corps.pseudo, 40));
         await this.sauver();
         return json({ ok: true });
       }
@@ -3450,11 +3539,17 @@ export class Coordinateur {
 
       // Accepter, refuser ou retirer un joueur (n'importe quelle appli qui a le code).
       case "/acces/decider": {
+        if (!droits.joueurs) return refus("joueurs");
         const pseudo = texte(corps.pseudo, 17), cle = pseudo.toLowerCase(), par = texte(corps.par, 40) || null;
         const a = s.acces;
         if (!PSEUDO_ACCES.test(pseudo) || !cleSure(pseudo)) return json({ ok: false, erreur: "pseudo" }, 400);
         const d = propre(a.demandes, cle), connu = propre(a.joueurs, cle), refuse = propre(a.refuses, cle);
-        if (corps.decision === "accepter") {
+        // La page Joueurs du site bannit et débannit : la garde suit. Un débanni sans connexion notée
+        // redevient un inconnu, sinon son pseudo lui serait fermé.
+        let decision = corps.decision;
+        if (decision === "bannir") decision = connu ? "retirer" : refuse ? "rien" : "refuser";
+        else if (decision === "debannir") decision = !refuse ? "rien" : Object.keys(refuse.ips || {}).length ? "accepter" : "retirer";
+        if (decision === "accepter") {
           if (Object.keys(a.joueurs).length >= ACCES_JOUEURS_MAX && !connu) return json({ ok: false, erreur: "plein" }, 409);
           const j = connu || (a.joueurs[cle] = { pseudo: d ? d.pseudo : (refuse || {}).pseudo || pseudo, ips: {}, par, quand: t });
           if (d && d.ip) { j.ips[d.ip] = t; delete a.ipsRefusees[d.ip]; }
@@ -3464,13 +3559,13 @@ export class Coordinateur {
           if (r && r.ips) for (const ip of Object.keys(r.ips)) { j.ips[ip] = r.ips[ip]; delete a.ipsRefusees[ip]; }
           delete a.demandes[cle];
           delete a.refuses[cle];
-        } else if (corps.decision === "refuser") {
+        } else if (decision === "refuser") {
           a.refuses[cle] = { pseudo: d ? d.pseudo : (connu || {}).pseudo || pseudo, par, quand: t, ip: d ? d.ip : null };
           if (d && d.ip && !Object.values(a.joueurs).some((j) => j.ips && j.ips[d.ip])) a.ipsRefusees[d.ip] = t;
           delete a.demandes[cle];
           // Un joueur connu qui se connecte d'ailleurs : « Non » ne le retire pas de la liste.
           if (d && d.sorte === "endroit") delete a.refuses[cle];
-        } else if (corps.decision === "retirer") {
+        } else if (decision === "retirer") {
           // Sans demande à accepter, un joueur retiré rentrerait tout seul : il passe dans les refusés
           // (« Accepter » l'y reprend), et ses connexions aussi, sauf celles d'un autre joueur.
           if (connu) {
@@ -3479,7 +3574,7 @@ export class Coordinateur {
               if (!Object.entries(a.joueurs).some(([k, j]) => k !== cle && j.ips && j.ips[ip])) a.ipsRefusees[ip] = t;
           } else delete a.refuses[cle];
           delete a.joueurs[cle];
-        } else return json({ ok: false, erreur: "decision" }, 400);
+        } else if (decision !== "rien" || corps.decision === "rien") return json({ ok: false, erreur: "decision" }, 400);
         await this.sauver();
         return json({ ok: true, ...this.vue(s) });
       }
@@ -3487,6 +3582,9 @@ export class Coordinateur {
       case "/prendre": {
         const machine = texte(corps.machine, 64);
         if (!machine) return json({ erreur: "machine" }, 400);
+        // Reprendre sa propre place après un plantage ne redemande rien. Une appli d'avant ne dit pas pourquoi elle la prend.
+        const pour = propre(POUR, corps.pour) === undefined ? "heberger" : POUR[corps.pour];
+        if (pour && !droits[pour] && !(s.verrou && s.verrou.machine === machine && s.verrou.jeton === corps.ancien)) return refus(pour, corps.pour ? {} : { reserve: RESERVE_PERMISSION });
         if (!s.verrou && tropVieille(s, corps)) return json({ ok: false, ...this.vue(s), version: true, reserve: RESERVE_A_JOUR }, 409);
         // Reprendre son propre verrou (après un plantage) demande le jeton qu'on avait :
         // l'identifiant de machine est visible de tous dans /etat.
@@ -3507,10 +3605,11 @@ export class Coordinateur {
         s.reserve = s.silence = null;
         finirMods(s);
         noterConnus(s, [s.verrou.pseudo]);
+        this.noterPersonne(s, qui, s.verrou.pseudo);
         await this.sauver();
         // Connexion directe d'un hébergeur d'avant (coupé sans /liberer) : son adresse part.
         if (s.direct) await this.finDirect();
-        return json({ ok: true, jeton: s.verrou.jeton, ...this.vue(s) });
+        return json({ ok: true, jeton: s.verrou.jeton, ...this.vue(s), droits });
       }
 
       case "/signal": {
@@ -3545,7 +3644,7 @@ export class Coordinateur {
         if (d && faits && faits.n === d.n) d.fait = { erreur: faits.erreur ? texte(faits.erreur, 200) : null,
           redemarrage: Array.isArray(faits.redemarrage) ? faits.redemarrage.slice(0, 60).map((k) => texte(k, 40)) : [] };
         if (d) d.prise = true;
-        return json({ ok: true, ...this.vue(s), ...(t < this.reglagesOuverts ? { reglagesOuverts: true } : {}),
+        return json({ ok: true, ...this.vue(s), droits, ...(t < this.reglagesOuverts ? { reglagesOuverts: true } : {}),
           ...(d && !d.fait ? { demandeReglages: { n: d.n, pseudo: d.pseudo, valeurs: d.valeurs, ...(d.logo === undefined ? {} : { logo: d.logo }) } } : {}) });
       }
 
@@ -3562,6 +3661,7 @@ export class Coordinateur {
           return json({ ok: true, fait: d.fait, prise: !!d.prise });
         }
         if (corps.regarde) { this.reglagesOuverts = t + REGLAGES_OUVERTS; return json({ ok: true }); }
+        if (!droits.reglages) return json({ ok: false, raison: "droit" }, 409);
         if (!s.verrou || s.verrou.etat !== "enligne") return json({ ok: false, raison: "eteint" }, 409);
         if (!s.verrou.reglages) return json({ ok: false, raison: "ancien" }, 409);
         if (d && !d.fait && d.jeton === s.verrou.jeton && t - d.quand < DEMANDE_REGLAGES) return json({ ok: false, raison: "occupe" }, 409);
@@ -3586,6 +3686,7 @@ export class Coordinateur {
         if (s.verrou.machine === machine) return json({ ok: false, raison: "hebergeur", ...this.vue(s) }, 409);
         if (corps.maj !== true && tropVieille(s, corps)) return json({ ok: false, raison: "version", ...this.vue(s) }, 409);
         const c = s.verrou.passage.candidat;
+        if (!c && !droits.heberger) return json({ ok: false, raison: "droit", ...this.vue(s), droits }, 409);
         if (c && c.machine !== machine) return json({ ok: false, raison: "deja-pris", ...this.vue(s) }, 409);
         // precharge : le repreneur récupère le monde pendant que le serveur tourne ; pret : la génération
         // qu'il a déjà. maj : il dit où il en est, sans jamais se réinscrire (il a pu renoncer entre-temps).
