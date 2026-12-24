@@ -141,7 +141,12 @@ namespace SurvieGifi
         public static void Ajouter(InfosServeur s)
         {
             int i = Liste.FindIndex(x => x.Id == s.Id);
-            if (i >= 0) Liste[i] = s;
+            if (i >= 0)
+            {
+                bool neuf = Liste[i].Code != s.Code;
+                Liste[i] = s;
+                if (neuf) PluginCloudex.RangerCode(s);   // la garde du serveur en marche
+            }
             else Liste.Add(s);
             Enregistrer();
         }

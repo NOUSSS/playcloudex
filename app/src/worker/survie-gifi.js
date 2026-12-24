@@ -1123,10 +1123,10 @@ function messageEntree(r, pseudo, nom) {
     case "pris": return { titre: "Le pseudo " + pseudo + " est déjà pris sur " + n, texte: "Son joueur vient d'une autre connexion Internet.",
       faire: "C'est toi ? Ouvre Cloudex sur ce PC, puis reconnecte-toi.\nPas encore Cloudex ? Demande le lien d'invitation à l'hôte.\nCe n'est pas toi ? Choisis un autre pseudo." };
     case "casse": return { titre: "Ici, tu t'appelles " + r.autre + ", pas " + pseudo,
-      texte: "Pour Minecraft, une majuscule changée fait un autre joueur. Tu arriverais sans ton personnage.", faire: ecris(r.autre) + "\nTu veux garder " + pseudo + " ? Reconnecte-toi, puis demande à l'hôte de te rendre ton personnage " + hote + "." };
+      texte: "Pour Minecraft, une majuscule changée fait un autre joueur. Tu arriverais sans ton personnage.", faire: ecris(r.autre) + "\nTu veux garder " + pseudo + " ? Reconnecte-toi, puis demande à l'hôte de te rendre ton personnage." };
     case "renomme": return { titre: pseudo + " s'appelle maintenant " + r.autre, texte: "Ton personnage a été donné à " + r.autre + ".", faire: ecris(r.autre) + "\nTu veux garder " + pseudo + " ? Reconnecte-toi, tu commences un nouveau personnage." };
     case "nouveau": return { titre: "Tu as changé de pseudo ?", texte: "Cette connexion jouait ici avec " + r.autre + ". Avec " + pseudo + ", tu commences un nouveau personnage.",
-      faire: "Pour garder l'ancien, remets " + r.autre + " dans ton launcher.\nPour le passer à " + pseudo + ", reconnecte-toi puis demande à l'hôte " + hote + ".\nTu es quelqu'un d'autre ? Reconnecte-toi, c'est bon." };
+      faire: "Pour garder l'ancien, remets " + r.autre + " dans ton launcher.\nPour le passer à " + pseudo + ", reconnecte-toi puis demande à l'hôte.\nTu es quelqu'un d'autre ? Reconnecte-toi, c'est bon." };
     case "plein": return { titre: "Trop de nouveaux pseudos aujourd'hui", texte: "Ta connexion en a déjà créé " + ACCES_NOUVEAUX_PAR_IP + " sur " + n + ".",
       faire: "Reviens avec l'un d'eux, ou réessaie demain." };
     case "complet": return { titre: "La liste des joueurs de " + n + " est pleine", texte: "Aucun nouveau pseudo ne peut entrer.", faire: "Préviens l'hôte." };

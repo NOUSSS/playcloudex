@@ -37,8 +37,9 @@ public final class Garde {
     static final int CONNEXIONS_MAX = 300;                    // toutes ensemble, une seule IP ne peut pas en prendre plus de 20
     static final int CONNEXIONS_PAR_IP = 20;
 
-    static final String worker = System.getenv("CLOUDEX_WORKER"), code = System.getenv("CLOUDEX_CODE"),
+    static final String worker = System.getenv("CLOUDEX_WORKER"),
         serveur = System.getenv("CLOUDEX_SERVEUR"), nom = System.getenv("CLOUDEX_NOM");
+    static volatile String code = System.getenv("CLOUDEX_CODE");
     // Pseudo + IP déjà entrés : si le Worker ne répond pas, ils passent quand même (comme le plugin).
     static final Map<String, Long> entres = new ConcurrentHashMap<>();
     static final Map<String, Integer> parIp = new ConcurrentHashMap<>();
@@ -128,13 +129,20 @@ public final class Garde {
                 return;
             }
         } else if (suite != 1) return;
-        joueur.setSoTimeout(0);
+        // L'état du serveur se demande en deux messages ; une partie, elle, peut rester muette.
+        joueur.setSoTimeout(suite == 1 ? ATTENTE_PREMIERS_PAQUETS : 0);
         try (Socket jeu = new Socket()) {
             jeu.setTcpNoDelay(true);
             jeu.connect(new InetSocketAddress("127.0.0.1", portServeur), 5000);
             jeu.getOutputStream().write(lus.toByteArray());
-            Thread retour = Thread.ofVirtual().start(() -> passer(jeu, joueur));
+            Thread retour = Thread.ofVirtual().start(() -> {
+                passer(jeu, joueur);
+                // Le serveur a fini : un client qui ne ferme jamais garderait sa place.
+                try { Thread.sleep(3000); } catch (InterruptedException e) { }
+                fermer(joueur);
+            });
             passer(joueur, jeu);
+            retour.interrupt();
             retour.join();
         } catch (InterruptedException e) { }
     }
@@ -237,13 +245,14 @@ public final class Garde {
         String cle = pseudo.toLowerCase() + "|" + ip;
         try {
             String corps = "{\"pseudo\":" + json(pseudo) + ",\"ip\":" + json(ip) + ",\"nom\":" + json(tape) + ",\"verifie\":" + comptesVerifies + "}";
-            HttpRequest req = HttpRequest.newBuilder(URI.create(worker.replaceAll("/+$", "") + "/direct/entree"))
-                .timeout(Duration.ofSeconds(8)).header("User-Agent", "cloudex-plugin/1").header("X-Code", code).header("X-Salon", serveur)
-                .header("content-type", "application/json").POST(HttpRequest.BodyPublishers.ofString(corps)).build();
-            HttpResponse<String> r = client().send(req, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> r = demanderEntree(corps);
+            if (r.statusCode() == 401 && reprendreCode()) r = demanderEntree(corps);
+            // Un refus, ou un code qui n'a plus cours, n'est pas une panne : l'entrée d'avant ne compte plus.
+            if (r.statusCode() == 401) entres.clear();
             if (r.statusCode() == 200 && r.body().matches("(?s).*\"entre\"\\s*:\\s*true.*")) { entres.put(cle, System.currentTimeMillis()); return null; }
             Matcher m = Pattern.compile("\"raison\"\\s*:\\s*\"([a-z-]+)\"").matcher(r.body());
             if (r.statusCode() >= 500 || !m.find()) throw new IOException("réponse " + r.statusCode());
+            entres.remove(cle);
             return new Refus(m.group(1), champ(r.body(), "titre"), champ(r.body(), "texte"), champ(r.body(), "faire"));
         } catch (Exception e) {
             Long avant = entres.get(cle);
@@ -251,6 +260,24 @@ public final class Garde {
             dire("WARN", "Connexion de " + pseudo + " pas vérifiée : " + e.getMessage());
             return new Refus("erreur");
         }
+    }
+
+    static HttpResponse<String> demanderEntree(String corps) throws IOException, InterruptedException {
+        return client().send(HttpRequest.newBuilder(URI.create(worker.replaceAll("/+$", "") + "/direct/entree"))
+            .timeout(Duration.ofSeconds(8)).header("User-Agent", "cloudex-plugin/1").header("X-Code", code).header("X-Salon", serveur)
+            .header("content-type", "application/json").POST(HttpRequest.BodyPublishers.ofString(corps)).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    // Le code change pendant que le serveur tourne : l'appli range le nouveau dans ce fichier, hors du monde. Vrai : code repris.
+    static boolean reprendreCode() {
+        String f = System.getenv("CLOUDEX_CODE_FICHIER");
+        if (f == null || f.isBlank()) return false;
+        try {
+            String neuf = java.nio.file.Files.readString(java.nio.file.Path.of(f)).trim();
+            if (neuf.isEmpty() || neuf.equals(code)) return false;
+            code = neuf;
+            return true;
+        } catch (IOException e) { return false; }
     }
 
     // Lu une fois, au lancement : l'appli change ce fichier en marche, le serveur ne le suit qu'au démarrage suivant.
@@ -276,7 +303,7 @@ public final class Garde {
 
     static String message(Refus r) {
         if (r.titre != null && r.texte != null && r.faire != null)
-            return "{\"text\":\"\",\"extra\":[{\"text\":\"" + r.titre + "\",\"color\":\"yellow\"},{\"text\":\"\\n\\n" + r.texte + "\",\"color\":\"gray\"},{\"text\":\"\\n\\n" + r.faire + "\"}]}";
+            return "{\"text\":\"\",\"extra\":[{\"text\":\"" + r.titre + "\",\"color\":\"yellow\"},{\"text\":\"\\n\\n" + r.texte + "\"},{\"text\":\"\\n\\n" + r.faire + "\",\"color\":\"green\"}]}";
         String n = nom == null ? serveur : nom, titre = n, suite;
         switch (r.raison) {
             case "refuse": suite = "Tu ne peux pas rejoindre ce serveur."; break;
