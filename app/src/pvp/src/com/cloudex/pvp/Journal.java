@@ -31,6 +31,7 @@ final class Journal {
     static final DateTimeFormatter MOIS = DateTimeFormatter.ofPattern("yyyy-MM").withZone(ZoneId.of("Europe/Paris"));
 
     static final long TAILLE_MAX = 16 << 20;   // d'un mois : au-delà, les combats s'écrivent sans les inventaires
+    static final long FICHIER_MAX = 10 << 20;  // au-delà, la suite du mois va dans un autre fichier : le site n'en lit pas plus de 12 Mo (JOURNAL_MAX)
 
     final Pvp pvp;
     private volatile long taille;   // du mois en cours, à la dernière écriture
@@ -109,9 +110,17 @@ final class Journal {
 
     void ajouter(Object ligne) {
         String t = GSON.toJson(ligne) + "\n";
-        Path f = dossier().resolve(MOIS.format(Instant.now()) + ".jsonl");
+        String mois = MOIS.format(Instant.now());
         fil.execute(() -> {
-            try { Files.createDirectories(f.getParent()); Files.writeString(f, t, StandardOpenOption.CREATE, StandardOpenOption.APPEND); taille = Files.size(f); }
+            try {
+                Files.createDirectories(dossier());
+                // « .suite » se range après « .jsonl » : l'ELO se refait dans l'ordre (Elo.refaire).
+                Path f = dossier().resolve(mois + ".jsonl");
+                int n = 1;
+                while (Files.exists(f) && Files.size(f) >= FICHIER_MAX) f = dossier().resolve(String.format("%s.suite%02d.jsonl", mois, ++n));
+                Files.writeString(f, t, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+                taille = (n - 1) * FICHIER_MAX + Files.size(f);
+            }
             catch (IOException e) { pvp.getLogger().warning("Combat pas écrit : " + e.getMessage()); }
         });
     }

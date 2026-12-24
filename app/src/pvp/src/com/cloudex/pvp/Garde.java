@@ -13,7 +13,9 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.server.v1_8_R3.LoginListener;
@@ -26,6 +28,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerLoginEvent;
+import org.bukkit.event.server.ServerCommandEvent;
 
 // Qui peut entrer : même question au Worker (/direct/entree) que le plugin Cloudex
 // (app/src/plugin), pour l'API de la 1.8. Garder les deux d'accord. L'appli n'ouvre la box qu'après la ligne
@@ -34,6 +37,7 @@ final class Garde implements Listener {
     final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
     final Map<String, Long> entres = new ConcurrentHashMap<>();
     static final long MEMOIRE_ENTREES = 7L * 24 * 3600 * 1000;
+    final Cadence essais = new Cadence(5000, 20);   // questions au Worker, par box
     final Pvp pvp;
     final String worker = System.getenv("CLOUDEX_WORKER"),
         serveur = System.getenv("CLOUDEX_SERVEUR"), nom = System.getenv("CLOUDEX_NOM");
@@ -78,7 +82,10 @@ final class Garde implements Listener {
         InetAddress a = e.getAddress();
         if (a == null || a.isLoopbackAddress() || a.isSiteLocalAddress() || a.isLinkLocalAddress() || a.isAnyLocalAddress()) return;
         if (a instanceof Inet6Address && (a.getAddress()[0] & 0xfe) == 0xfc) return;
-        String ip = a.getHostAddress().replaceAll("%.*$", ""), pseudo = e.getName(), cle = pseudo.toLowerCase() + "|" + ip, raison, dit = null;
+        String ip = a.getHostAddress().replaceAll("%.*$", ""), pseudo = e.getName(), cle = pseudo.toLowerCase(Locale.ROOT) + "|" + ip, raison, dit = null;
+        // Un pseudo que Minecraft n'accepte pas : rien à demander, ni à écrire dans la console.
+        if (!pseudo.matches("[A-Za-z0-9_]{1,16}")) { e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_WHITELIST, message("refuse")); return; }
+        if (!essais.passe(box(a))) { e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_WHITELIST, message("erreur")); return; }
         try {
             JsonObject c = new JsonObject();
             c.addProperty("pseudo", pseudo);
@@ -92,7 +99,8 @@ final class Garde implements Listener {
             JsonElement j = new JsonParser().parse(r.body());
             if (r.statusCode() >= 500 || !j.isJsonObject()) throw new IllegalStateException("réponse " + r.statusCode());
             JsonObject o = j.getAsJsonObject();
-            if (o.has("entre") && o.get("entre").getAsBoolean()) { entres.put(cle, System.currentTimeMillis()); return; }
+            // « provisoire » : le Worker n'avait pas encore la liste.
+            if (o.has("entre") && o.get("entre").getAsBoolean()) { if (!o.has("provisoire")) entres.put(cle, System.currentTimeMillis()); return; }
             raison = o.has("raison") && !o.get("raison").isJsonNull() ? o.get("raison").getAsString() : "";
             if (raison.isEmpty()) throw new IllegalStateException("réponse " + o);
             entres.remove(cle);
@@ -109,6 +117,16 @@ final class Garde implements Listener {
         pvp.getLogger().info(pseudo + " n'est pas entré : " + (dit == null ? raison : dit.substring(2).split("\n", 2)[0]) + ".");
         e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_WHITELIST, dit == null ? message(raison) : dit);
     }
+
+    // Expulsé ou banni (l'appli le tape dans la console) : son entrée d'avant ne compte plus.
+    @EventHandler
+    public void console(ServerCommandEvent e) {
+        String[] c = e.getCommand().trim().toLowerCase(Locale.ROOT).split("\\s+");
+        if (c.length > 1 && c[0].matches("/?(minecraft:)?(kick|ban)")) entres.keySet().removeIf(x -> x.startsWith(c[1] + "|"));
+    }
+
+    // Une box : son adresse, ou son /64 en IPv6 (comme prefixeIp du Worker).
+    static String box(InetAddress a) { return a instanceof Inet6Address ? HexFormat.of().formatHex(a.getAddress(), 0, 8) : a.getHostAddress(); }
 
     HttpResponse<String> demanderEntree(JsonObject c) throws IOException, InterruptedException {
         return http.send(HttpRequest.newBuilder(URI.create(worker.replaceAll("/+$", "") + "/direct/entree"))

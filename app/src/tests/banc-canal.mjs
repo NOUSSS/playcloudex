@@ -49,6 +49,8 @@ verifie("la page ne voit que les PC de son compte, et leurs vrais serveurs", pag
 verifie("un ordre connu arrive au PC", !(await ordre(page, A, "arreter", "survie")) && tom.recus.at(-1).nom === "arreter", tom.recus.at(-1));
 verifie("pseudo : sans serveur, mais au PC de ce compte seulement ; le pare-feu en exige un", !(await ordre(page, A, "pseudo", null, { texte: "Tom" })) && tom.recus.at(-1).nom === "pseudo"
   && (await ordre(page, B, "pseudo", null, { texte: "Tom" })).erreur === "pc" && (await ordre(page, A, "parefeu", null)).erreur === "serveur");
+await dire(tom, { ...bonjour(A, [CODES.survie]), pseudo: null, pseudoPalworld: "Lea_du_31" });
+verifie("pseudo pris pour Palworld : la page sait qu'il n'est pas de Minecraft", page.recus.at(-1).pcs[0].pseudoPalworld === "Lea_du_31" && !page.recus.at(-1).pcs[0].pseudo, page.recus.at(-1));
 const avant = lina.recus.length + tom.recus.length;
 verifie("ordre inventé, PC d'un autre compte, serveur que ce PC n'a pas, ordre que son Cloudex ne connaît pas : refusés",
   (await ordre(page, A, "supprimerTout", "survie")).erreur === "ordre" && (await ordre(page, A, "constructor", "survie")).erreur === "ordre" && (await ordre(page, B, "arreter", "autre")).erreur === "pc"
@@ -86,6 +88,14 @@ verifie("PC passé dans un autre compte : plus dans l'ancien, plus d'ordre", (aw
   verifie("registre effacé : la page reste reliée, et le compte retrouve ses serveurs ensuite", quatre.ferme === 4003 && sans.relie && sans.erreur === "registre" && !sans.serveurs.length && avec.serveurs.join() === "survie", [quatre.ferme, sans, avec]);
 }
 // L'admin change le code : ce compte perd le serveur tout de suite.
+{
+  const de = (ip, phrase) => site("/site/compte/entrer", { method: "POST", headers: { "x-ip-visiteur": ip }, corps: { phrase } }).then((r) => r.status);
+  const mot = (i) => String.fromCharCode(97 + i), vus = [];
+  for (let i = 0; i < 25; i++) vus.push(await de("2001:db8:1:2::" + i, "loup lune sable nuit"));   // un PC pas encore dans le compte : la page redonne sa phrase
+  for (let i = 0; i < 19; i++) vus.push(await de("2001:db8:1:2::" + i, "loup lune sable " + mot(i)));
+  const trop = await de("2001:db8:1:2:9::1", TOM), voisin = await de("2001:db8:1:3::1", TOM);
+  verifie("20 phrases fausses d'un même réseau : même la bonne attend, ailleurs elle ouvre", vus.every((x) => x === 403) && trop === 429 && voisin === 200, [vus, trop, voisin]);
+}
 registre.serveurs.survie.code = "NEUF-NEUF-NEUF"; await relier(TOM, "NEUF-NEUF-NEUF");
 const c = await (await site("/site/compte", { headers: { "x-session": e.session } })).json();
 verifie("code changé par l'admin : plus d'ordre, plus dans le compte", (await ordre(page, A, "arreter", "survie")).erreur === "serveur" && c.relie && !c.serveurs.length, c);

@@ -60,12 +60,13 @@ namespace Cloudex
             catch (Exception) { return null; }
         }
 
-        // Le groupe d'un lien { serveur, code, installation } : celui qui a ce serveur, ou qui peut l'ajouter avec le code.
+        // Le groupe d'un lien { serveur, code, installation } : celui qui a ce serveur, ou qui peut l'ajouter avec le code. Un
+        // site ne suffit pas pour y envoyer un code : AjouterAilleurs lui demande d'abord son cloud.
         public static Groupe PourLien(List<Groupe> tous, string actif, string[] lien)
         {
             if (lien == null || lien[0] == null) return null;
             var memes = tous.Where(g => g.Url != null && (g.Installation == lien[2] || lien[2] != null && g.Site == lien[2])).OrderBy(g => g.Nom == actif ? 0 : 1).ToList();
-            return memes.FirstOrDefault(g => g.Serveurs.Any(s => s.Id == lien[0])) ?? (lien[1] == null ? null : memes.FirstOrDefault());
+            return memes.FirstOrDefault(g => g.Serveurs.Any(s => s.Id == lien[0])) ?? (lien[1] == null ? null : memes.FirstOrDefault(g => g.Installation == lien[2]));
         }
 
         public static List<Groupe> Tous(string racine)
@@ -111,32 +112,59 @@ namespace Cloudex
 
         // url : null pour le sien, que l'installation guidée écrira. Le pseudo suit ; le reste de moi.json (identifiant,
         // phrase) naît dans ce groupe.
-        public static void Creer(string racine, string nom, string url, string pseudo)
+        public static void Creer(string racine, string nom, string url, string pseudo, string pseudoPalworld)
         {
             string app = Path.Combine(Dossier(racine, nom), "app");
             Directory.CreateDirectory(app);
             string connexion = Path.Combine(app, "connexion.txt"), moi = Path.Combine(app, "moi.json");
-            if (url != null) File.WriteAllText(connexion, "url=" + url + "\r\n");
-            if (!File.Exists(moi)) Json.Ecrire(moi, new Dictionary<string, object> { { "pseudo", pseudo } });
+            // Un dossier garde son cloud : ses codes et sa phrase ne vont jamais ailleurs.
+            if (url != null && !File.Exists(connexion)) File.WriteAllText(connexion, "url=" + url + "\r\n");
+            if (!File.Exists(moi)) Json.Ecrire(moi, new Dictionary<string, object> { { "pseudo", pseudo }, { "pseudoPalworld", pseudoPalworld } });
         }
 
-        // Le site d'un groupe, d'après le lien qui y mène : le prochain lien le retrouvera (PourLien).
+        // Le site d'un groupe, dit par son cloud (/etat) : le prochain lien le retrouvera (PourLien). Celui déjà noté reste.
         public static void NoterSite(string racine, Groupe g, string site)
         {
-            if (site == null || g.Site == site) return;
+            if (site == null || g.Site != null) return;
             g.Site = site;
             string f = Path.Combine(Dossier(racine, g.Nom), "app", "instance.txt");
             var autres = File.Exists(f) ? File.ReadAllLines(f).Where(l => !l.StartsWith("site=")) : new string[0];
             File.WriteAllLines(f, autres.Concat(new[] { "site=" + site }).ToArray());
         }
 
-        // Le dossier d'un cloud nouveau ici : son installation ou son site, et un numéro s'il est déjà pris.
+        // Le dossier d'un cloud nouveau ici : son installation ou son site, et un numéro s'il est déjà pris (ou gardé pour le sien).
         public static string NomLibre(string racine, string chez)
         {
             string nom = chez.Replace('.', '-');
             if (nom.Length > 50) nom = nom.Substring(0, 50);
-            for (int i = 1; ; i++) if (!Directory.Exists(Dossier(racine, i == 1 ? nom : nom + "-" + i))) return i == 1 ? nom : nom + "-" + i;
+            for (int i = nom == Mien ? 2 : 1; ; i++) if (!Directory.Exists(Dossier(racine, i == 1 ? nom : nom + "-" + i))) return i == 1 ? nom : nom + "-" + i;
         }
+
+        // Le dossier où installer le sien : « mien », ou le suivant s'il a déjà un cloud.
+        public static string NomMien(string racine)
+        {
+            string nom = Mien;
+            for (int i = 2; File.Exists(Path.Combine(Dossier(racine, nom), "app", "connexion.txt")); i++) nom = Mien + "-" + i;
+            return nom;
+        }
+
+        // Les mondes, leur état et leurs sauvegardes passent d'un dossier de groupe à un autre. L'état d'abord : sans lui, un monde
+        // resté là ne passe pas pour le dernier. Rend ce qui n'a pas pu bouger.
+        public static List<string> Deplacer(string de, string vers)
+        {
+            var restes = new List<string>();
+            foreach (var sous in ParServeur)
+            {
+                if (!Directory.Exists(Path.Combine(de, sous))) continue;
+                Directory.CreateDirectory(Path.Combine(vers, sous));
+                foreach (var d in Directory.GetDirectories(Path.Combine(de, sous)))
+                    try { Directory.Move(d, Path.Combine(vers, sous, Path.GetFileName(d))); }
+                    catch (IOException) { restes.Add(d); }
+                    catch (UnauthorizedAccessException) { restes.Add(d); }
+            }
+            return restes;
+        }
+        public static readonly string[] ParServeur = { Path.Combine("app", "serveurs"), "serveurs", "sauvegardes" };
 
         // donnees : réponse de /serveur. Ajouté à un groupe que ce lancement ne suit pas, et montré à sa prochaine ouverture.
         public static void Ajouter(string racine, Groupe g, Dictionary<string, object> donnees, string code)
@@ -216,7 +244,7 @@ namespace Cloudex
         {
             string refus = RefusGroupe();
             if (refus != null) return refus;
-            var essai = Environment.GetCommandLineArgs().Skip(1).Where(a => a.StartsWith("--interface=") || a.StartsWith("--site-essai=") || a.StartsWith("--port-vue="));
+            var essai = LienCloudex.SeulLeLien(Environment.GetCommandLineArgs()).Skip(1).Where(a => a.StartsWith("--interface=") || a.StartsWith("--site-essai=") || a.StartsWith("--port-vue="));
             Journal("[Appli] Passage à un autre groupe de serveurs : Cloudex se relance.");
             Process.Start(File.Exists(Chemins.Exe) ? Chemins.Exe : System.Windows.Forms.Application.ExecutablePath,
                 Program.Arguments(essai.Concat(new[] { "--groupe=" + nom }).Concat(args).Concat(new[] { "--redemarrage" })));
@@ -252,8 +280,25 @@ namespace Cloudex
             var g = AutresGroupes().FirstOrDefault(x => x.ChezMoi);
             if (g != null) return g.Serveurs.Count > 0 ? OuvrirGroupe(g.Nom, "--creer-site") : OuvrirGroupe(g.Nom, "--ecran=creation");
             if (CompteCloudflare.Client == "") return "Cette version de Cloudex ne sait pas créer de serveur ici.";
-            Groupes.Creer(Chemins.Racine, Groupes.Mien, null, moi.Pseudo);
-            return OuvrirGroupe(Groupes.Mien, "--ecran=connexion");
+            string mien = Groupes.NomMien(Chemins.Racine);
+            Groupes.Creer(Chemins.Racine, mien, null, moi.Pseudo, moi.PseudoPalworld);
+            return OuvrirGroupe(mien, "--ecran=connexion");
+        }
+
+        // Ce dossier change de cloud (QuitterCloud) : ses mondes, rangés par identifiant, vont au groupe de celui d'avant, qui les
+        // retrouvera si on y revient.
+        void RangerMondes(string avant)
+        {
+            try
+            {
+                if (!Groupes.ParServeur.Any(x => Directory.Exists(Path.Combine(Chemins.RacineGroupe, x)) && Directory.GetDirectories(Path.Combine(Chemins.RacineGroupe, x)).Length > 0)) return;
+                string vers = Groupes.Dossier(Chemins.Racine, NouveauGroupe(Connexion.InstallationDe(avant) ?? "avant", avant).Nom);
+                var restes = Groupes.Deplacer(Chemins.RacineGroupe, vers);
+                File.WriteAllText(Path.Combine(vers, "app", "serveurs", "confiance-reprise.txt"), "");
+                Journal("[Appli] Les mondes du cloud d'avant sont rangés dans « " + vers + " »." + (restes.Count == 0 ? "" : " Restés en place : " + string.Join(", ", restes) + "."));
+            }
+            catch (IOException ex) { Journal("[Appli] Les mondes du cloud d'avant n'ont pas pu être rangés : " + ex.Message); }
+            catch (UnauthorizedAccessException ex) { Journal("[Appli] Les mondes du cloud d'avant n'ont pas pu être rangés : " + ex.Message); }
         }
 
         // « Retour » sur l'accueil d'un groupe encore vide : là d'où on vient.
@@ -291,61 +336,70 @@ namespace Cloudex
                 catch (Exception ex) { return non("Impossible de joindre le cloud de ton pote. " + ex.Message); }
                 if (url == null) return non(Connexion.Refusee);
             }
-            var g = AutresGroupes().Where(x => x.Url == url || site != null && x.Site == site).OrderByDescending(x => x.Serveurs.Count).FirstOrDefault();
-            if (g != null) url = g.Url;
+            // Par l'adresse du cloud seulement : un nom de site, chacun peut se le donner.
+            var g = AutresGroupes().Where(x => Connexion.MemeCloud(x.Url, url)).OrderByDescending(x => x.Serveurs.Count).FirstOrDefault();
             string refus = RefusGroupe();
             if (Compte.EstPhrase(texte))
             {
                 if (duLien) return non(Inconnu);
                 if (refus != null) return non(refus);
                 if (g != null && g.Serveurs.Count > 0) return non("Ouvre d'abord « " + g.Serveurs[0].Nom + " », puis tape ta phrase là-bas.");
-                string nom = g == null ? installation : g.Nom;
-                Groupes.Creer(Chemins.Racine, nom, url, moi.Pseudo);
+                string nom = (g ?? NouveauGroupe(installation, url)).Nom;
                 // Lue comme une invitation : ses serveurs reviennent à l'ouverture, ou l'accueil dit pourquoi non.
                 File.WriteAllText(Path.Combine(Groupes.Dossier(Chemins.Racine, nom), "app", "invitation.txt"), texte);
                 PlusTard(1, () => { string r = OuvrirGroupe(nom); if (r != null) MontrerRefus(r); });
                 return Tuple.Create((string)null, true);
             }
             ReponseNuage rep;
-            try { rep = await Task.Run(() => Nuage.Appeler("GET", "/serveur", null, null, null, 15000, code, url)); }
+            string siteDuCloud = null;
+            try
+            {
+                rep = await Task.Run(() => Nuage.Appeler("GET", "/serveur", null, null, null, 15000, code, url));
+                if (site != null && !Connexion.MemeCloud(url)) siteDuCloud = await Task.Run(() => Instance.SiteDuCloud(code, url));
+            }
             catch (ServeurSupprimeException ex) { return non("« " + (ex.Nom ?? "Ce serveur") + " » a été supprimé par l'admin."); }
             catch (AccesRefuseException) { return non(Connexion.Refusee); }
             catch (Exception ex) { return non("Impossible de joindre le cloud de ton pote. " + ex.Message); }
             string id = Creation.IdRecu(rep.Donnees), serveurNom = Json.Texte(rep.Donnees, "nom") ?? id;
             if (!rep.Ok || id == null) return non(Connexion.Refusee);
             if (!InfosServeur.Depuis(rep.Donnees).JeuConnu) return non("Cloudex ne fait plus tourner le jeu de ce serveur.");
-            if (duLien && System.Windows.Forms.MessageBox.Show(this, "Ajouter « " + NomCourt(serveurNom) + " » à tes serveurs ?\n\nRéponds oui si tu connais la personne qui t'a invité.", Chemins.NomAppli,
+            if (duLien && System.Windows.Forms.MessageBox.Show(this, "Ajouter « " + NomCourt(serveurNom) + " » à tes serveurs ?\n\nIl est chez « " + NomCourt(installation) + " ». Réponds oui si tu connais la personne qui t'a invité.", Chemins.NomAppli,
                     System.Windows.Forms.MessageBoxButtons.YesNo, System.Windows.Forms.MessageBoxIcon.Question, System.Windows.Forms.MessageBoxDefaultButton.Button2) != System.Windows.Forms.DialogResult.Yes)
             {
                 LienRefuse();
                 return Tuple.Create((string)null, false);
             }
-            if (url == Connexion.Url)   // le cloud d'ici, sous un site que ce PC ne connaissait pas
+            if (Connexion.MemeCloud(url))   // le cloud d'ici, sous un site que ce PC ne connaissait pas
             {
                 var ici = new InfosServeur { Id = id, Code = code };
                 ici.MajDepuis(rep.Donnees);
-                if (Instance.Site == null) Instance.Retenir(new Dictionary<string, object> { { "site", site } });
                 if (duLien && LienCloudex.Relie(lienAjoute)) RelierNavigateur(id);
                 AjouterServeur(ici);
                 return Tuple.Create((string)null, false);
             }
-            if (g == null) g = AutresGroupes().FirstOrDefault(x => x.Url == url);   // créé pendant la question
-            if (g == null)
-            {
-                g = new Groupe { Nom = Groupes.NomLibre(Chemins.Racine, installation), Url = url, Installation = Connexion.InstallationDe(url) };
-                Groupes.Creer(Chemins.Racine, g.Nom, url, moi.Pseudo);
-                AutresGroupes().Add(g);
-            }
-            Groupes.NoterSite(Chemins.Racine, g, site);
+            if (g == null) g = AutresGroupes().FirstOrDefault(x => Connexion.MemeCloud(x.Url, url));   // créé pendant la question
+            if (g == null) g = NouveauGroupe(installation, url);
+            Groupes.NoterSite(Chemins.Racine, g, siteDuCloud);
             Groupes.Ajouter(Chemins.Racine, g, rep.Donnees, code);
             Journal("[Appli] Serveur ajouté dans un autre groupe : " + serveurNom + ".");
             EnvoyerEtat();
             DireAilleurs();
             if (!ouvrir || RefusGroupe() != null) return Tuple.Create((string)null, false);
             string vers = g.Nom;
+            // Le lien choisit lui-même son groupe : seulement s'il mène à celui-ci.
+            var mene = duLien ? Groupes.PourLien(Groupes.Tous(Chemins.Racine), Chemins.Groupe, LienCloudex.Lire(lienAjoute)) : null;
+            string avec = mene != null && mene.Nom == vers ? lienAjoute : "--serveur=" + id;
             // La réponse part d'abord vers la page qui l'attend.
-            PlusTard(1, () => { string r = OuvrirGroupe(vers, duLien ? lienAjoute : "--serveur=" + id); if (r != null) MontrerRefus(r); });
+            PlusTard(1, () => { string r = OuvrirGroupe(vers, avec); if (r != null) MontrerRefus(r); });
             return Tuple.Create((string)null, true);
+        }
+
+        Groupe NouveauGroupe(string chez, string url)
+        {
+            var g = new Groupe { Nom = Groupes.NomLibre(Chemins.Racine, chez), Url = url, Installation = Connexion.InstallationDe(url) };
+            Groupes.Creer(Chemins.Racine, g.Nom, url, moi.Pseudo, moi.PseudoPalworld);
+            AutresGroupes().Add(g);
+            return g;
         }
 
         string lienAjoute;   // lien cloudex:// qui propose un serveur d'un autre cloud : Cloudex se relance avec lui

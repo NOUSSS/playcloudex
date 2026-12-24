@@ -76,8 +76,8 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
   `.github/workflows/publier-appli.yml`, aussi lançable à la main : Actions > Publier l'appli) ;
   sur le PC de l'admin : `app\src\compiler.ps1 -Publier`.
 - Compiler et publier marchent aussi sous Linux avec les mêmes scripts (`pwsh`, .NET 8, mono pour publier),
-  même exe Windows. Machine des workflows : le runner que nomme la variable GitHub `RUNNER_LEGER` (vide : celles
-  de GitHub). Ce dépôt est public : la laisser vide, une PR d'inconnu s'exécuterait sur le runner de l'admin.
+  même exe Windows. Machines des workflows : celles de GitHub. Ce dépôt est public : n'y
+  enregistrer aucun runner à soi, une PR d'inconnu peut le choisir quel que soit le workflow de main.
 - Plugin PvP : la fusion d'un nouveau `app/src/pvp/PVP.jar` publie l'appli, qui le met sur tous les serveurs PvP (`app/src/pvp/AGENTS.md`).
 - Ce dépôt est public, branches, PR et journaux compris : jamais le domaine de l'admin, un pseudo de ses potes ni le nom
   d'un de leurs serveurs (`verif-prive.mjs`, à lancer avant d'envoyer une branche ; il ne lit ni les PR ni les images).

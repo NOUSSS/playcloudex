@@ -124,6 +124,41 @@ static class EssaiPalworld
         s = Lancer(12, out erreur);
         Cas("mise à jour restée en plan : elle reprend", s >= 0 && erreur == null && MiseAJourDemandee(), Vu(s, erreur));
 
+        // Bannis : deux hôtes, chacun avec les siens d'avant, et un monde qui passe de l'un à l'autre.
+        var bannis = type.Assembly.GetType("Cloudex.BannisPalworld");
+        string liste = (string)type.GetField("ListeBannis").GetValue(null), monde = Path.Combine(racine, "monde");
+        Directory.CreateDirectory(Path.GetDirectoryName(liste));
+        Directory.CreateDirectory(monde);
+        string verse = null;
+        bool deja = false;
+        Action<string> autrePc = l => { File.Delete(liste + ".avant-cloudex"); File.WriteAllText(liste, l); verse = Path.Combine(racine, "pc" + Guid.NewGuid().ToString("N"), "verse.txt"); };
+        Func<string> poser = () => { bannis.GetMethod("Poser").Invoke(null, new object[] { monde, verse, deja }); return string.Join(" ", File.ReadAllLines(liste)); };
+        autrePc("steam_1,A\nsteam_2,B\n");
+        poser();
+        autrePc("steam_2,B\nsteam_3,C\n");
+        string reunis = poser();
+        Cas("bannis d'avant : ceux du second hôte s'ajoutent à ceux du premier", reunis == "steam_1 steam_2 steam_3", reunis);
+        bannis.GetMethod("Noter").Invoke(null, new object[] { monde, "steam_3", null, null });
+        reunis = poser();
+        Cas("débanni : la liste d'avant du PC ne le remet pas", reunis == "steam_1 steam_2", reunis);
+        // L'appli d'avant réécrit la liste sans dire qui est débanni.
+        Action<string> ancienne = id => File.WriteAllText(Path.Combine(monde, "cloudex-bannis.json"), "{\"bannis\":[{\"id\":\"" + id + "\",\"nom\":\"x\"}]}");
+        ancienne("steam_1");
+        reunis = poser();
+        Cas("débanni avec l'appli d'avant : le PC qui a déjà versé sa liste ne le remet pas", reunis == "steam_1", reunis);
+        autrePc("steam_1,A\nsteam_2,B\n");
+        File.Copy(liste, liste + ".avant-cloudex");
+        deja = true;
+        reunis = poser();
+        deja = false;
+        reunis += " / " + poser();
+        Cas("monde déjà hébergé ici avant cette règle : sa liste compte comme versée", reunis == "steam_1 / steam_1", reunis);
+        autrePc("steam_4,D\n");
+        deja = true;
+        reunis = poser();
+        deja = false;
+        Cas("monde hébergé ici avant toute liste par monde : ses bannis s'ajoutent", reunis == "steam_1 steam_4", reunis);
+
         File.Delete(exe);
         Script("echo \"Error! App '2394010' state is 0x202 after update job.\"");
         s = Lancer(12, out erreur);

@@ -100,6 +100,10 @@ static class EssaiMondes
 
             Directory.CreateDirectory(a + "_nether");
             File.Copy(Path.Combine(a, "level.dat"), Path.Combine(a + "_nether", "level.dat"));
+            string telecharge = Path.Combine(base_, "telecharge");
+            Directory.CreateDirectory(telecharge);
+            System.Diagnostics.Process.Start("ln", "-s '" + a + "' '" + Path.Combine(telecharge, "world") + "'").WaitForExit();
+            Cas("dossier world qui est un lien vers un autre monde : refusé", (Texte(Appel("Decrire", telecharge), "refus") ?? "").StartsWith("« world » est un lien"));
             string s = Path.Combine(base_, "serveur");
             var avant = Directory.GetFiles(a, "*", SearchOption.AllDirectories).Select(f => f + File.GetLastWriteTimeUtc(f).Ticks + Convert.ToBase64String(File.ReadAllBytes(f))).ToArray();
             Action<long, long> rien = (x, y) => { };

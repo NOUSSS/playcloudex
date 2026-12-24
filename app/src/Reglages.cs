@@ -541,6 +541,44 @@ namespace Cloudex
         }
     }
 
+    // Le nom affiché du compte Steam de ce PC, pour qui n'a pas Minecraft.
+    static class PseudoSteam
+    {
+        public static string Trouver()
+        {
+            try
+            {
+                string steam = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string;
+                return string.IsNullOrEmpty(steam) ? null : Lire(File.ReadAllText(Path.Combine(steam, "config", "loginusers.vdf")));
+            }
+            catch { return null; }
+        }
+
+        // Le compte utilisé en dernier, sinon le seul qu'il y a.
+        public static string Lire(string vdf)
+        {
+            var noms = new List<string>();
+            string dernier = null;
+            foreach (string ligne in vdf.Split('\n'))
+            {
+                var m = Regex.Match(ligne, "^\\s*\"(\\w+)\"\\s+\"(.*)\"\\s*$");
+                string cle = m.Groups[1].Value.ToLowerInvariant();
+                if (cle == "personaname") noms.Add(m.Groups[2].Value);
+                else if (cle == "mostrecent" && m.Groups[2].Value == "1") dernier = noms.LastOrDefault();
+            }
+            return Propre(dernier ?? (noms.Count == 1 ? noms[0] : ""));
+        }
+
+        // Aux règles d'un pseudo : « Léa du 31 » devient « Lea_du_31 » ; null s'il n'en reste pas assez.
+        static string Propre(string nom)
+        {
+            string sans = new string(nom.Normalize(NormalizationForm.FormD).Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark).ToArray());
+            sans = Regex.Replace(sans, "[^A-Za-z0-9_]+", "_").Trim('_');
+            if (sans.Length > 16) sans = sans.Substring(0, 16).TrimEnd('_');
+            return sans.Length < 3 ? null : sans;
+        }
+    }
+
     partial class FenetrePrincipale
     {
         bool reglagesEnMarche;                               // un changement est en train d'être appliqué au serveur qui tourne ici
@@ -895,7 +933,7 @@ namespace Cloudex
         {
             string hote = Json.Texte(Hebergeur(), "pseudo") ?? "l'hôte";
             var s = actuel;
-            var corps = new Dictionary<string, object> { { "pseudo", moi.Pseudo }, { "valeurs", c.Valeurs } };
+            var corps = new Dictionary<string, object> { { "pseudo", PseudoIci }, { "valeurs", c.Valeurs } };
             if (c.ChangeLogo) corps["logo"] = c.Logo == null ? "" : Convert.ToBase64String(c.Logo);
             long n;
             try
@@ -972,7 +1010,7 @@ namespace Cloudex
             prochainSignal = DateTime.Now;   // les autres PC voient tout de suite que ce n'est pas un démarrage
             var sync = synchro;
             bool palworld = EstPalworld;
-            string j = jeton, pseudo = moi.Pseudo;
+            string j = jeton, pseudo = PseudoIci;
             string dossier = Ici.Envoi + "-reglages";
             string cache = Path.Combine(Chemins.Cache, "reglages", actuel.Id);
             string erreur = null;

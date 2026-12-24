@@ -214,10 +214,14 @@
 
   // ---------- pseudo ----------
   const surPalworld = () => !!S && (S.donnees() || {}).jeu === "palworld";
-  function changerPseudo(p, apres) {
+  // Page d'un serveur Palworld, ou accueil de qui n'a que Palworld.
+  const sansMinecraft = (p) => (S ? surPalworld() : !p.pseudo && (!!p.pseudoPalworld || ((p.etat || {}).serveur || {}).jeu === "palworld"));
+  const pseudoDe = (p, palworld) => (palworld ? p.pseudoPalworld || p.pseudo : p.pseudo) || "";
+  // « jeu » : celui du serveur qu'on crée, quand ce n'est pas celui de la page.
+  function changerPseudo(p, apres, jeu) {
     if (document.querySelector(".po-pseudo")) return;   // déjà demandé
-    const nom = surPalworld() ? "pseudo" : "pseudo Minecraft";
-    const champ = el("input", { "aria-label": "Ton " + nom, autocomplete: "off", autocapitalize: "none", spellcheck: "false", maxlength: "16", value: p.pseudo || "" });
+    const palworld = jeu ? jeu === "palworld" : sansMinecraft(p), nom = palworld ? "pseudo" : "pseudo Minecraft";
+    const champ = el("input", { "aria-label": "Ton " + nom, autocomplete: "off", autocapitalize: "none", spellcheck: "false", maxlength: "16", value: pseudoDe(p, palworld) });
     const erreur = zoneErreur(), b = el("button", { class: "pl-bouton principal" }, el("span", { texte: "Enregistrer" })), form = el("form", {}, champ, erreur, b);
     const f = fenetre({ titre: "Ton " + nom, texte: "Celui que tes potes voient en jeu.", contenu: form });
     f.classList.add("po-pseudo");
@@ -225,15 +229,15 @@
       ev.preventDefault();
       const texte = champ.value.trim();
       if (!/^[A-Za-z0-9_]{3,16}$/.test(texte)) { erreur.textContent = "3 à 16 caractères : lettres, chiffres ou _."; return champ.focus(); }
-      if (!(await faire(b, erreur, () => C.ordre(p.pc, "pseudo", { texte })))) return;
+      if (!(await faire(b, erreur, () => C.ordre(p.pc, "pseudo", { texte, palworld })))) return;
       const tete = document.querySelector(".pl-moi img");   // le menu d'un serveur suit tout seul (pilote.html)
-      if (tete) tete.src = "https://mc-heads.net/avatar/" + encodeURIComponent(texte) + "/32";
+      if (tete && !palworld) tete.src = "https://mc-heads.net/avatar/" + encodeURIComponent(texte) + "/32";
       f.close();
       if (apres) apres(texte);
     });
     champ.focus();
   }
-  C.surRefus.pseudo = (p, refaire) => (p.sait.includes("pseudo") ? changerPseudo(p, refaire) : dire("Tape d’abord ton pseudo dans Cloudex, sur " + p.nom + ".", true));
+  C.surRefus.pseudo = (p, refaire, jeu) => (p.sait.includes("pseudo") ? changerPseudo(p, refaire, jeu) : dire("Tape d’abord ton pseudo dans Cloudex, sur " + p.nom + ".", true));
 
   // ---------- inviter ----------
   async function inviter(b) {
@@ -254,10 +258,10 @@
     const code = (/^#invite\/([0-9A-Za-z-]{4,40})(?:@[a-z0-9-]{1,63})?$/.exec(location.hash) || [])[1];
     if (!S || !code) return;
     history.replaceState(null, "", location.pathname + location.search);
-    const cle = "cloudex-code-" + S.id, avant = localStorage.getItem(cle);
-    localStorage.setItem(cle, code);   // lu par lireAdresses (serveur.html), qui l'oublie s'il est refusé
-    let rate = await S.adresses();
-    if (rate && /invitation/.test(rate) && avant && avant !== code) { localStorage.setItem(cle, avant); rate = await S.adresses(); }   // vieux lien : le bon code déjà gardé sert encore
+    const cle = "cloudex-code-" + S.id;
+    let rate = await S.adresses(code);   // gardé par lireAdresses (serveur.html) seulement s'il est bon
+    if (rate && /invitation/.test(rate)) rate = await S.adresses();   // vieux lien : l'invitation déjà gardée, ou le compte, sert encore
+    else if (rate && !localStorage.getItem(cle)) localStorage.setItem(cle, code);   // site muet : essayé à la prochaine visite
     if (!rate) html.classList.add("po-membre");
     else dire(rate, true);
   }
@@ -276,7 +280,7 @@
   // connecter : « Se connecter », sans héberger.
   function ouvrirCloudex(connecter) {
     const visiteur = html.classList.contains("pl-visiteur"), code = (localStorage.getItem("cloudex-code-" + S.id) || "").trim().toUpperCase().replace(/[^0-9A-Z]+/g, "-"), heberge = !connecter && libre();
-    const lien = "cloudex://" + (visiteur ? "relier/" : "fond/") + S.id + (CHEZ || (visiteur && code && /^[a-z0-9.-]+$/.test("{{SITE}}") ? "@{{SITE}}" : "")) + (code ? "?code=" + encodeURIComponent(code) : "");
+    const lien = "cloudex://" + (visiteur ? "relier/" : "fond/") + S.id + (CHEZ || (code && /^[a-z0-9.-]+$/.test("{{SITE}}") ? "@{{SITE}}" : "")) + (code ? "?code=" + encodeURIComponent(code) : "");
     oublier();
     const f = fenetre({ titre: "Cloudex démarre" }), erreur = zoneErreur(), sansCode = !(CHEZ && code), INVITATION = "Il te faut un lien d’invitation. Demande-le à celui qui a créé ce serveur.";
     const appeler = () => { if (heberge) vouloir(); montrer("ouvre"); location.href = lien; };
@@ -584,7 +588,8 @@
     const ligne = (ordre, image, nom, valeur, clic) => { if (!pcPour(ordre)) return; const v = el("small", { texte: valeur || "" }); const b = el("button", { type: "button" }, el("img", { src: image, alt: "" }), el("span", { texte: nom }), v, icone.chevron()); b.addEventListener("click", () => clic(v)); lignes.append(b); };
     // Sur la page d'un serveur Palworld, des objets de Palworld.
     const pal = surPalworld(), objet = (minecraft, palworld) => (pal ? "/api/objet-palworld?id=" + palworld : "/api/icone?nom=" + minecraft), moi = document.querySelector(".pl-compte img");
-    ligne("pseudo", pal && moi ? moi.src : "https://mc-heads.net/avatar/" + encodeURIComponent(p.pseudo || "MHF_Steve") + "/32", pal ? "Pseudo" : "Pseudo Minecraft", p.pseudo, (v) => changerPseudo({ ...p, pseudo: v.textContent }, (t) => { v.textContent = t; }));
+    const sans = sansMinecraft(p), pseudo = pseudoDe(p, sans);
+    ligne("pseudo", sans ? (moi ? moi.src : "/api/pal?id=SheepBall") : "https://mc-heads.net/avatar/" + encodeURIComponent(pseudo || "MHF_Steve") + "/32", sans ? "Pseudo" : "Pseudo Minecraft", pseudo, (v) => changerPseudo({ ...p, [sans ? "pseudoPalworld" : "pseudo"]: v.textContent }, (t) => { v.textContent = t; }));
     ligne("codeAjouter", objet("Grass_Block", "PalSphere"), "Ajouter un serveur", "", () => ajouterServeur());
     if (!telephone) ligne("ticketAppareil", objet("Ender_Pearl", "Consume_TreasureMap01"), "Relier un téléphone", "", relierTelephone);
     ligne("compteLire", objet("Name_Tag", "Consume_TreasureBoxKey03"), "Ma phrase de compte", "", maPhrase);

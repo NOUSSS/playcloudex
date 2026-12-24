@@ -386,12 +386,14 @@ namespace Cloudex
 
         async Task<Dictionary<string, object>> PackInstaller(Dictionary<string, object> args)
         {
+            var s = actuel;
             // Ce PC vient peut-être de changer de serveur : son état arrive.
             for (int i = 0; i < 50 && distant == null; i++) await Task.Delay(200);
             if (PackDuCloud() == null) return Reponse("ce serveur n'a pas de mods à installer");
             if (majEnCours) return Reponse("Cloudex se met à jour sur ce PC. Réessaie dans une minute");
             // Une mise à jour toute seule vient de partir : le choix du joueur passe juste après.
             for (int i = 0; i < 1500 && packEnCours; i++) await Task.Delay(200);
+            if (actuel != s || ConfianceAFaire()) return Reponse("ce PC est passé à un autre serveur. Réessaie");
             if (packEnCours || PackDuCloud() == null) return Reponse("l'installation est déjà en cours");
             return Reponse(await PoserPack(Json.Textes(args, "sans").Take(300).ToList()));
         }
@@ -445,7 +447,9 @@ namespace Cloudex
                 var e = Json.Dico(packs, actuel.Id);
                 if (m == null || e == null) return;
                 // Le même identifiant dans un autre cloud est un autre serveur : ses mods attendent « Installer ».
-                if (Json.Texte(e, "cloud") != Connexion.Url && ConfianceAFaire()) return;
+                // Posés par une appli d'avant, sans cloud noté : la confiance décide.
+                string chez = Json.Texte(PackJoueur.Etat(PackJoueur.Jeu, actuel.Id), "cloud");
+                if (chez == null ? ConfianceAFaire() : !Connexion.MemeCloud(chez)) return;
                 string cle = actuel.Id + Json.Texte(m, "cle");
                 // Une appli d'avant notait la même clé sans poser le modpack.
                 if (Json.Texte(e, "cle") == Json.Texte(m, "cle") && (Json.Dico(m, "modpack") == null || Json.Texte(e, "modpack") != null))

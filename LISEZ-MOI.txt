@@ -28,7 +28,8 @@ INSTALLER (Windows 10 et 11)
    "Se connecter", puis "Ouvrir Cloudex". Si rien ne vient, colle le lien
    dans "Rejoindre des potes".
    Un lien = un serveur.
-4. L'appli prend ton pseudo dans ton launcher Minecraft, ou te le demande.
+4. L'appli prend ton pseudo dans ton launcher Minecraft (ou dans Steam pour
+   Palworld), sinon elle te le demande.
    Garde toujours le même. Il se change dans "Mon compte".
 
 La première fois, l'appli peut télécharger Java (environ 200 Mo). Ensuite

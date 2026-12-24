@@ -277,6 +277,7 @@ namespace Cloudex
             if (!creationEnCours) creationSite = null;
             var r = await Reponse("infosCreation", InfosCreation, 40);
             Refuser(Json.Texte(r, "erreur"));
+            TrouverPseudo(false);   // la page en fait l'opérateur d'un serveur Minecraft
             string[] domaines = null;
             if (Connexion.Installation != null)
                 try { domaines = await Task.Run(() => Json.Dicos(Adresses.Liste(), "domaines").Where(d => Json.Vrai(d, "pret")).Select(d => Json.Texte(d, "nom")).ToArray()); }
@@ -318,7 +319,7 @@ namespace Cloudex
         Task<Dictionary<string, object>> OrdreCreer(Dictionary<string, object> a)
         {
             ExigerAdmin();
-            ExigerPseudo();
+            ExigerPseudo(Json.Texte(Json.Dico(a, "serveur"), "jeu") == "palworld");
             if (creationEnCours) throw new OrdreRefuse("Un serveur est déjà en cours de création sur ce PC.");
             if (!PeutChanger() || serveur != null) throw new OrdreRefuse("Ce PC est occupé. Arrête d'abord le serveur qu'il héberge.");
             var s = Json.Dico(a, "serveur") ?? new Dictionary<string, object>();
