@@ -15,6 +15,8 @@
   `pandaspigot.yml` ou `spigot.yml`, il ne sert pas.
 - Décor : la DA est pirate. Rien ne doit gêner un combat : `Statue.bloc` refuse l'espace de jeu de la
   carte, et le décor posé autrement est à vérifier.
+- Escalier, étage ou plafond changé dans le manoir : repasser `outils/Gabarit.java` (plugin d'essai, usage en tête). Un
+  escalier trop bas a enfermé un meurtrier dans les combles, et `Manoir.parcourir` ne le voit pas.
 - Construire : `construire.sh` (variables dans son en-tête). Seul `PVP.jar` est dans le dépôt.
 - Mettre en service, sans PC : copier le jar essayé dans `app/src/pvp/PVP.jar`. Sa fusion sur main le publie
   (`publier-pvp.yml`, `envoyer.mjs`), même pendant une partie : l'appli le pose au lancement suivant, scores

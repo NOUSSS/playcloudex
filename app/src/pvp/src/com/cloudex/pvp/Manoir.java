@@ -571,8 +571,9 @@ final class Manoir {
                 }
                 if (porte) for (int f : new int[] { bas, RDC, ETAGE, COMBLES }) for (int h = 1; h <= 3; h++) b(x0 + a, f + h, z0 + o, AIR);
                 if (porte) for (int f : new int[] { bas, RDC, ETAGE, COMBLES }) b(x0 + a, f, z0 + o, NOYER);
-                // Le dernier palier : le plancher des combles finit de fermer la tour.
-                if (!mur && !noyau && quart != 0 && quart < 7) b(x0 + a, COMBLES, z0 + o, NOYER);
+                // Le dernier palier : le plancher des combles ne couvre que le bas du dernier tour. Un quart de plus au-dessus
+                // des marches et la tête cogne : on ne monte plus, et on ne redescend plus des combles.
+                if (!mur && !noyau && quart != 0 && quart < 4) b(x0 + a, COMBLES, z0 + o, NOYER);
             }
             // La pièce s'ouvre derrière la porte de la tour.
             for (int f : new int[] { bas, RDC, ETAGE, COMBLES }) for (int k = 3; k <= 5; k++) for (int i = 0; i <= 1; i++) for (int h = 1; h <= 3; h++) { int x = x0 - s * (k + i - 1), z = z0 + k; if (Math.hypot(x - x0, z - z0) > 3.6) b(x, f + h, z, AIR); x = x0 - s * k; z = z0 + k + i - 1; if (Math.hypot(x - x0, z - z0) > 3.6) b(x, f + h, z, AIR); }
