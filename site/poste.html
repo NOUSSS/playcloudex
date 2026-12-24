@@ -570,7 +570,7 @@
       suivreBox(x.pc, e);
     }
     let b = document.getElementById("poInviter");
-    const oui = !!pcPour("inviter");
+    const oui = !!pcPour("inviter") && x.peut("inviter");
     if (oui && !b) { b = bouton("Inviter un pote", "", inviter); b.id = "poInviter"; document.getElementById("rejoindre").append(b); } else if (!oui && b && !b.disabled) b.remove();
   }
   if (S) {

@@ -87,6 +87,7 @@
   .ap-poste .bouton.danger { border-color: #d9534f; color: #f2a19e; }
   .ap-poste .bouton[aria-busy="true"] { cursor: progress; }
   .ap-poste .bouton.occupe { opacity: .8; }
+  .ap-poste .bouton:disabled[title] { opacity: .5; cursor: default; }
   .ap-gerer { position: relative; gap: 8px; padding: 0 12px; }
   .ap-gerer svg { flex: none; width: 18px; height: 18px; }
   .ap-haut { display: grid; gap: 12px; margin-bottom: 20px; }
@@ -1814,7 +1815,7 @@
   }
 
   // ---------- PvP ----------
-  // Classement et combats (mondePvp dans survie-gifi), à la place des joueurs, de la carte et des progrès.
+  // Classement et combats (mondePvp dans cloudex-serveurs), à la place des joueurs, de la carte et des progrès.
   // Mêmes identifiants que le plugin (Mode.java, Cartes.java) ; un inconnu garde son identifiant pour nom.
   // Image : texture d'objet, « e: » le même objet enchanté, « w: » rendu du jeu (wiki).
   const MODES_PVP = [
@@ -3853,7 +3854,7 @@
     const adresse = adresseUtilitaire();
     for (const a of document.querySelectorAll("a.util")) { a.hidden = !adresse; if (adresse) a.href = adresse; }
   }
-  window.CloudexServeur = { id: ID, donnees: () => d, pvp: estPvp, utilitaire: adresseUtilitaire, mondeLu: () => !!d && (jeuAttendu() !== "minecraft" || !!joueurs), relire: () => rafraichir(), adresses: () => lireAdresses(), brancher: dansAppli,
+  window.CloudexServeur = { id: ID, donnees: () => d, pvp: estPvp, utilitaire: adresseUtilitaire, mondeLu: () => !!d && (jeuAttendu() !== "minecraft" || !!joueurs), relire: () => rafraichir(), joueurs: () => (joueurs && joueurs.joueurs) || [], tete, ilYa, adresses: () => lireAdresses(), console: () => (adresses && adresses.console) || null, brancher: dansAppli,
     avatarPal: (pseudo) => { const j = joueurNomme(pseudo); return j && j.meilleurs && j.meilleurs[0] ? avatarPal(j).src : null; } };
   function dansAppli(appli) {
     const clic = (cible) => appli({ cloudex: "clic", cible });
@@ -3885,6 +3886,7 @@
       // du texte pour un bouton qui attend une réponse (Accepter, Annuler…).
       const n = el("button", { classe: "bouton" + (b.principal ? " principal" : "") + (b.danger ? " danger" : "") + (b.occupe ? " occupe" : "") + (b.charge ? " charge" : ""), type: "button", texte: b.texte });
       if (b.desactive || b.occupe || b.charge) n.disabled = true;
+      if (b.titre) n.title = b.titre;
       if (b.occupe || b.charge) n.setAttribute("aria-busy", "true");
       n.cible = b.cible;
       n.addEventListener("click", () => { if (performance.now() - (n.depuis || 0) >= GARDE_CLIC) clic(b.cible); });

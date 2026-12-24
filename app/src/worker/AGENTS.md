@@ -1,4 +1,4 @@
-# Worker `survie-gifi`
+# Worker `cloudex-serveurs`
 
 - Liaisons et secrets à garder à chaque mise en ligne : `deployer.ps1` les liste et les vérifie.
   Le retirer du Worker, c'est couper ce qui s'en sert (retirer `CLE` coupe les installations d'avant
@@ -6,6 +6,9 @@
 - `canal.js` : lien permanent entre le site et les PC. Un ordre s'ajoute à deux endroits, `ORDRES` ici et
   `ordres` dans le C# (`Canal.cs`) ; on ajoute des messages, on n'en renomme pas (une appli qui héberge
   reste en ancienne version). Banc : `app/src/tests/banc-canal.mjs`.
+- Permissions (`DROITS`) : attachées au compte (`X-Compte`), jamais au pseudo ni à l'identifiant du PC. Une route qui change un
+  serveur appelle `refus(droit)` ; un ordre du site se range dans `DroitsDesOrdres` (`Droits.cs`). Refuser en 409 : l'appli lit
+  un 401 comme un mauvais code.
 - Routes `/public/` (lues par le site) : jamais le code, l'adresse, une IP ni l'identifiant d'un
   PC. Un serveur supprimé ou `prive: true` n'y est pas, ni les UUID de
   `joueursMasques`.
@@ -30,7 +33,7 @@
 - Carte : un chunk pré-généré que personne n'a vu n'est pas dessiné (`filtrePregen`) ; ni villages
   ni portails trouvés tout seuls, seulement les repères ajoutés (choix de nouss).
 - Le coffre de l'Ender n'est jamais lu.
-- `canal.js`, `palworld.js`, `palworld-donnees.js`, `ooz.wasm` et `survie-gifi.js` se déploient ensemble.
+- `canal.js`, `palworld.js`, `palworld-donnees.js`, `ooz.wasm` et `cloudex-serveurs.js` se déploient ensemble.
   `palworld-donnees.js` est généré depuis paldb.cc par un script hors dépôt
   (`/mnt/project-files/palworld/outils/gen-donnees.py`), à relancer après une mise à jour du jeu.
 - Offre gratuite de Cloudflare : 10 ms de calcul par requête dans un Worker. Une route qui décompresse,
@@ -43,8 +46,8 @@
 
 # Worker `cloudex-mcp` (MCP de Cloudex)
 
-- À part de `survie-gifi` (`mcp.js` et ses modules `mcp-*.js`, `deployer-mcp.ps1`) : il lit le R2 et le
-  Coordinateur de `survie-gifi` sans jamais y écrire. Lecture seule, outils dans `mcp-outils.js`.
+- À part de `cloudex-serveurs` (`mcp.js` et ses modules `mcp-*.js`, `deployer-mcp.ps1`) : il lit le R2 et le
+  Coordinateur de `cloudex-serveurs` sans jamais y écrire. Lecture seule, outils dans `mcp-outils.js`.
 - Comptes : phrase de 4 mots (`mcp-mots.js`), rangée en empreinte HMAC avec le secret `POIVRE`, comme
   les codes des serveurs. Ne jamais changer `POIVRE` ni retirer un mot de `mcp-mots.js` : toutes les
   phrases données en dépendent (ajouter des mots en fin de liste ne casse rien).
@@ -52,4 +55,4 @@
   valeurs secrètes de `server.properties` (liste dans `mcp-outils.js`). Un code changé par l'admin
   coupe l'accès des comptes à ce serveur.
 - `/compte/retrouver` est la seule réponse qui rend des codes : à l'appli, contre la phrase.
-- Se déploie après `survie-gifi` (il en lit les liaisons) ; banc : `app/src/tests/banc-mcp.mjs`.
+- Se déploie après `cloudex-serveurs` (il en lit les liaisons) ; banc : `app/src/tests/banc-mcp.mjs`.

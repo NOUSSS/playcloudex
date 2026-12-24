@@ -1,0 +1,299 @@
+// Ordres du site pour les joueurs d'un serveur qui tourne ici (voir Canal.cs) : la liste, expulser, bannir,
+// nommer opérateur. Chaque geste est vérifié dans les fichiers du serveur avant de dire que c'est fait.
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+
+namespace Cloudex
+{
+    // Ce que Minecraft note de ses joueurs, dans le dossier du serveur. Même forme de la 1.8 à la 26.
+    static class ListesMinecraft
+    {
+        // Un nom que la console prend pour un seul joueur : ni sélecteur (@a), ni espace, ni guillemet.
+        public static readonly Regex NomPossible = new Regex(@"^[^\s@""'\\\x00-\x1f\x7f]{1,32}\z");
+        // La console prend un UUID pour un joueur : bannir par UUID bannirait quelqu'un qui n'existe pas.
+        static readonly Regex Uuid = new Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", RegexOptions.IgnoreCase);
+
+        // null : le serveur est en train d'écrire ce fichier.
+        public static List<Dictionary<string, object>> Lire(byte[] contenu)
+        {
+            if (contenu == null || contenu.Length == 0) return new List<Dictionary<string, object>>();
+            try
+            {
+                var l = Json.Serialiseur.DeserializeObject(Encoding.UTF8.GetString(contenu).TrimStart('\uFEFF')) as object[];
+                return l == null ? null : l.OfType<Dictionary<string, object>>().Where(j => Json.Texte(j, "uuid") != null && !string.IsNullOrEmpty(Json.Texte(j, "name"))).ToList();
+            }
+            catch (ArgumentException) { return null; }
+            catch (InvalidOperationException) { return null; }
+        }
+
+        public static List<Dictionary<string, object>> Reunir(List<Dictionary<string, object>> connus, List<Dictionary<string, object>> operateurs, List<Dictionary<string, object>> bannis)
+        {
+            var tous = new Dictionary<string, Dictionary<string, object>>(StringComparer.OrdinalIgnoreCase);
+            Func<Dictionary<string, object>, Dictionary<string, object>> un = j =>
+            {
+                string id = Json.Texte(j, "uuid").ToLowerInvariant();
+                Dictionary<string, object> r;
+                if (!tous.TryGetValue(id, out r)) tous[id] = r = new Dictionary<string, object> { { "id", id }, { "nom", Json.Texte(j, "name") } };
+                return r;
+            };
+            foreach (var j in connus.Where(j => !Uuid.IsMatch(Json.Texte(j, "name"))).Take(500)) un(j);
+            foreach (var j in operateurs) un(j)["op"] = true;
+            foreach (var j in bannis)
+            {
+                var r = un(j);
+                r["banni"] = true;
+                DateTimeOffset quand;
+                if (DateTimeOffset.TryParse(Json.Texte(j, "created"), CultureInfo.InvariantCulture, DateTimeStyles.None, out quand))
+                    r["quand"] = (long)(quand.UtcDateTime - new DateTime(1970, 1, 1)).TotalMilliseconds;
+                string motif = Json.Texte(j, "reason");
+                if (motif != null && motif != "Banned by an operator.") r["motif"] = motif;
+            }
+            return tous.Values.ToList();
+        }
+    }
+
+    partial class FenetrePrincipale
+    {
+        bool gesteJoueur;   // un à la fois : le résultat se lit dans les fichiers
+
+        partial void OrdresJoueurs()
+        {
+            ordres["joueursLire"] = async a => { ExigerEnLigne(); return Joueurs(await LireJoueurs()); };
+            ordres["joueurGerer"] = async a =>
+            {
+                ExigerEnLigne();
+                for (int i = 0; gesteJoueur && i < 60; i++) await Task.Delay(200);
+                if (gesteJoueur) throw new OrdreRefuse("Le serveur est occupé. Réessaie dans un instant.");
+                gesteJoueur = true;
+                try
+                {
+                    ExigerEnLigne();
+                    string action = Json.Texte(a, "action"), nom = Json.Texte(a, "joueur") ?? "", id = Json.Texte(a, "joueurId") ?? "";
+                    string motif = Regex.Replace(Json.Texte(a, "motif") ?? "", @"[\x00-\x1f\x7f§]+", " ").Trim();
+                    if (motif.Length > 100) motif = motif.Substring(0, 100);
+                    if (EstPalworld) await GererPalworld(action, nom, id, motif);
+                    else
+                    {
+                        await GererMinecraft(action, nom, id, motif);
+                        if (action == "bannir" || action == "debannir") await PrevenirGarde(nom, action);
+                    }
+                    return Joueurs(await LireJoueurs());
+                }
+                finally { gesteJoueur = false; }
+            };
+        }
+
+        static Dictionary<string, object> Joueurs(List<Dictionary<string, object>> liste)
+        {
+            return new Dictionary<string, object> { { "liste", liste } };
+        }
+
+        void ExigerEnLigne()
+        {
+            if (etat != Etat.EnLigne || serveur == null || serveur.HasExited) throw new OrdreRefuse("Le serveur n'est pas en ligne sur ce PC.");
+        }
+
+        async Task<List<Dictionary<string, object>>> LireJoueurs()
+        {
+            string dossier = Ici.Dossier;
+            if (EstPalworld)
+            {
+                var bannis = BannisPalworld.Lire(dossier);
+                var l = joueursPalworld.Where(j => !string.IsNullOrEmpty(Json.Texte(j, "userId")) && !bannis.Any(b => Json.Texte(b, "id") == Json.Texte(j, "userId")))
+                    .Select(j => new Dictionary<string, object> { { "id", Json.Texte(j, "userId") }, { "nom", Json.Texte(j, "name") }, { "enJeu", true } }).ToList();
+                foreach (var b in bannis) l.Add(new Dictionary<string, object>(b) { { "banni", true } });
+                return l;
+            }
+            return ListesMinecraft.Reunir(await ListeMinecraft(dossier, "usercache.json"), await ListeMinecraft(dossier, "ops.json"), await ListeMinecraft(dossier, "banned-players.json"));
+        }
+
+        static async Task<List<Dictionary<string, object>>> ListeMinecraft(string dossier, string fichier)
+        {
+            for (int i = 0; i < 15; i++)
+            {
+                List<Dictionary<string, object>> l = null;
+                try { l = ListesMinecraft.Lire(LirePartage(Path.Combine(dossier, fichier))); }
+                catch (IOException) { }
+                if (l != null) return l;
+                await Task.Delay(200);
+            }
+            throw new OrdreRefuse("La liste des joueurs n'a pas pu être lue. Réessaie dans un instant.");
+        }
+
+        async Task GererMinecraft(string action, string nom, string id, string motif)
+        {
+            if (!ListesMinecraft.NomPossible.IsMatch(nom)) throw new OrdreRefuse("Ce pseudo ne peut pas être géré d'ici. Passe par la console.");
+            string dossier = Ici.Dossier, suite = motif == "" ? "" : " " + motif;
+            if (action == "expulser")
+            {
+                if (!joueurs.Contains(nom)) throw new OrdreRefuse(nom + " n'est plus en jeu.");
+                EnvoyerCommande("kick " + nom + suite);
+                if (!await Attendre(() => Task.FromResult(!joueurs.Contains(nom)))) throw new OrdreRefuse("Le serveur n'a pas expulsé " + nom + ". La console dit pourquoi.");
+                return;
+            }
+            string fichier = action == "bannir" || action == "debannir" ? "banned-players.json" : action == "operateur" || action == "retirer" ? "ops.json" : null;
+            if (fichier == null) throw new OrdreRefuse("Mets Cloudex à jour sur ce PC.", "version");
+            bool ajouter = action == "bannir" || action == "operateur";
+            string faire = action == "bannir" ? "ban " : "op ", defaire = action == "bannir" || action == "debannir" ? "pardon " : "deop ";
+            Func<Dictionary<string, object>, bool> lui = j => string.Equals(Json.Texte(j, "uuid"), id, StringComparison.OrdinalIgnoreCase);
+            Func<Dictionary<string, object>, bool> sonNom = j => string.Equals(Json.Texte(j, "name"), nom, StringComparison.OrdinalIgnoreCase);
+            var avant = await ListeMinecraft(dossier, fichier);
+            if (avant.Any(lui) == ajouter) return;
+            // Un autre UUID du même nom, apparu avec cette commande (comptes vérifiés ou non : le même joueur en a deux).
+            Func<Dictionary<string, object>, bool> neuf = j => sonNom(j) && !lui(j) && !avant.Any(v => Json.Texte(v, "uuid") == Json.Texte(j, "uuid"));
+            if (!ajouter)
+            {
+                if (await RetirerMinecraft(dossier, fichier, defaire + nom, lui, avant.Count(sonNom))) return;
+                throw new OrdreRefuse("Le serveur n'a pas pris ce changement. La console dit pourquoi.");
+            }
+            EnvoyerCommande(faire + nom + (action == "bannir" ? suite : ""));
+            // Un joueur que le serveur a oublié (un mois sans venir) : sans compte vérifié, la commande vise un autre UUID du même nom.
+            bool autre = false;
+            await Attendre(async () =>
+            {
+                var l = await ListeMinecraft(dossier, fichier);
+                autre = !l.Any(lui) && l.Any(neuf);
+                return autre || l.Any(lui);
+            });
+            if (autre)
+            {
+                await RetirerMinecraft(dossier, fichier, defaire + nom, neuf, avant.Count(sonNom) + 1);
+                throw new OrdreRefuse("Le serveur ne reconnaît plus " + nom + ", après trop de temps sans venir.");
+            }
+            if ((await ListeMinecraft(dossier, fichier)).Any(lui)) return;
+            throw new OrdreRefuse("Le serveur n'a pas pris ce changement. La console dit pourquoi.");
+        }
+
+        // La garde à l'entrée (Worker) tient sa propre liste : elle suit le bannissement.
+        async Task PrevenirGarde(string nom, string decision)
+        {
+            var s = actuel;
+            string pourquoi;
+            try
+            {
+                var r = await Task.Run(() => Nuage.Appeler("POST", "/acces/decider", new Dictionary<string, object>
+                    { { "pseudo", nom }, { "decision", decision }, { "par", moi.Pseudo } }, null, null, 15000, s.Code));
+                if (r.Code == 200)
+                {
+                    var acces = Json.Dico(r.Donnees, "acces");
+                    if (acces != null && s == actuel && distant != null) distant["acces"] = acces;
+                    return;
+                }
+                pourquoi = "réponse " + r.Code;
+            }
+            catch (Exception ex) { pourquoi = ex.Message; }
+            Journal("[Appli] " + nom + " : le serveur a pris le changement, pas la liste d'entrée du cloud (" + pourquoi + ").");
+        }
+
+        // Deux UUID du même nom : la 1.8 retire le premier venu, la commande se refait jusqu'au bon.
+        async Task<bool> RetirerMinecraft(string dossier, string fichier, string commande, Func<Dictionary<string, object>, bool> vise, int fois)
+        {
+            for (int i = 0; i < Math.Max(1, Math.Min(fois, 5)); i++)
+            {
+                int combien = (await ListeMinecraft(dossier, fichier)).Count;
+                EnvoyerCommande(commande);
+                if (!await Attendre(async () => (await ListeMinecraft(dossier, fichier)).Count < combien)) return false;
+                if (!(await ListeMinecraft(dossier, fichier)).Any(vise)) return true;
+            }
+            return false;
+        }
+
+        static async Task<bool> Attendre(Func<Task<bool>> fait)
+        {
+            for (int i = 0; i < 40; i++)
+            {
+                if (await fait()) return true;
+                await Task.Delay(200);
+            }
+            return false;
+        }
+
+        async Task GererPalworld(string action, string nom, string id, string motif)
+        {
+            string verbe = action == "expulser" ? "kick" : action == "bannir" ? "ban" : action == "debannir" ? "unban" : null;
+            if (verbe == null) throw new OrdreRefuse("Pas pour ce jeu.");
+            if (IdJoueurPalworld(id) != id) throw new OrdreRefuse("Joueur inconnu.");
+            if (verbe != "unban" && !joueursPalworld.Any(j => Json.Texte(j, "userId") == id)) throw new OrdreRefuse(nom + " n'est plus en jeu.");
+            if (!await SanctionPalworld(verbe, id, nom, motif)) throw new OrdreRefuse("Le serveur a refusé. Réessaie dans un instant.");
+        }
+
+        // Expulser, bannir ou débannir, depuis le site ou la console. Un bannissement est noté dans le monde.
+        async Task<bool> SanctionPalworld(string verbe, string id, string nom, string motif)
+        {
+            var api = apiPalworld;
+            string dossier = Ici.Dossier;
+            if (api == null) return false;
+            var corps = new Dictionary<string, object> { { "userid", id } };
+            if (verbe != "unban") corps["message"] = !string.IsNullOrEmpty(motif) ? motif : verbe == "ban" ? "Banni du serveur." : "Expulsé du serveur.";
+            if (!await Task.Run(() => api.Envoyer(verbe, corps, 15000)))
+            {
+                Journal("[Appli] Le serveur a refusé : " + verbe + " " + nom + ".");
+                return false;
+            }
+            Journal("[Palworld] " + verbe + " : " + nom + ".");
+            if (verbe != "kick")
+                try { BannisPalworld.Noter(dossier, id, verbe == "ban" ? nom : null, motif); }
+                catch (Exception ex) { Journal("[Appli] Bannissement pas noté dans le monde : " + ex.Message + ". Un autre hôte ne l'aura pas."); }
+            if (verbe != "unban")
+            {
+                joueursPalworld = joueursPalworld.Where(j => Json.Texte(j, "userId") != id).ToList();
+                prochainPalworld = DateTime.Now.AddSeconds(2);
+            }
+            return true;
+        }
+    }
+
+    // Le serveur dédié garde ses bannis sur le PC de l'hôte (SaveGames\banlist.txt, une ligne « identifiant,UID »), pour tous ses
+    // mondes. Cette liste-ci voyage avec le monde et la remplace à chaque lancement.
+    static class BannisPalworld
+    {
+        public const string Fichier = "cloudex-bannis.json";
+
+        public static List<Dictionary<string, object>> Lire(string dossier)
+        {
+            string f = Path.Combine(dossier, Fichier);
+            return File.Exists(f) ? Json.Dicos(Json.Lire(f), "bannis").Where(b => !string.IsNullOrEmpty(Json.Texte(b, "id"))).ToList() : new List<Dictionary<string, object>>();
+        }
+
+        // Les bannis de ce PC avant que Cloudex ne tienne une liste par monde, mis de côté une fois.
+        static List<Dictionary<string, object>> DuPc()
+        {
+            string cote = Palworld.ListeBannis + ".avant-cloudex";
+            if (!File.Exists(cote))
+            {
+                if (File.Exists(Palworld.ListeBannis)) File.Copy(Palworld.ListeBannis, cote);
+                else File.WriteAllText(cote, "");
+            }
+            return File.ReadAllLines(cote).Select(l => l.Split(',')[0].Trim()).Where(id => id != "").Distinct()
+                .Select(id => new Dictionary<string, object> { { "id", id }, { "nom", id } }).ToList();
+        }
+
+        // nom null : débanni.
+        public static void Noter(string dossier, string id, string nom, string motif)
+        {
+            var l = Lire(dossier).Where(b => Json.Texte(b, "id") != id).ToList();
+            if (nom != null) l.Add(new Dictionary<string, object> { { "id", id }, { "nom", nom }, { "motif", motif }, { "quand", (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds } });
+            Ecrire(dossier, l);
+        }
+
+        static void Ecrire(string dossier, List<Dictionary<string, object>> bannis)
+        {
+            Json.Ecrire(Path.Combine(dossier, Fichier), new Dictionary<string, object> { { "bannis", bannis } });
+        }
+
+        // Avant de lancer le serveur. Un monde sans liste part de celle de ce PC, jamais de celle d'un autre monde.
+        public static void Poser(string dossier)
+        {
+            var duPc = DuPc();
+            if (!File.Exists(Path.Combine(dossier, Fichier))) Ecrire(dossier, duPc);
+            File.WriteAllLines(Palworld.ListeBannis, Lire(dossier).Select(b => Json.Texte(b, "id")).ToArray(), new UTF8Encoding(false));
+        }
+    }
+}

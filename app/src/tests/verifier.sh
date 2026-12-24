@@ -34,14 +34,14 @@ if [ -n "$DLL_WEBVIEW2" ] && touche 'app/src/[^/]*\.cs|app/src/icone|app/src/(pl
 fi
 
 echo "== Syntaxe des scripts"
-for f in app/src/worker/survie-gifi.js app/src/worker/canal.js app/src/worker/palworld.js app/src/worker/palworld-donnees.js \
+for f in app/src/worker/cloudex-serveurs.js app/src/worker/canal.js app/src/worker/palworld.js app/src/worker/palworld-donnees.js \
          app/src/worker/mcp.js app/src/worker/mcp-outils.js app/src/worker/mcp-monde.js app/src/worker/mcp-mots.js \
          app/src/worker/mcp-agents.js app/src/worker/mcp-images.js \
          app/src/coop/coop.js site/worker.js site/pack.js app/src/navigateur/hote-factice.js app/src/navigateur/servir.mjs; do
   node --check "$D/$f"
 done
 node "$ICI/scripts-des-pages.mjs" "$D/app/ui/index.html" "$D/site/index.html" "$D/site/liste.html" "$D/site/serveur.html" "$D/site/utilitaire.html" \
-  "$D/site/pilote.html" "$D/site/gestion.html" "$D/site/mods.html" "$D/site/poste.html"
+  "$D/site/pilote.html" "$D/site/joueurs.html" "$D/site/gestion.html" "$D/site/mods.html" "$D/site/poste.html" "$D/site/consoles.html"
 
 echo "== Règles du C# 5"
 python3 "$ICI/verif-csharp5.py" "$D/app/src"
@@ -61,10 +61,10 @@ node "$ICI/banc-console.mjs" "$D" "$ICI/lignes-console.txt"
 echo "== Banc des liaisons"
 node "$ICI/banc-liaisons.mjs" "$D"
 echo "== Banc du Worker"
-banc "$ICI/banc-worker.mjs" "$D/app/src/worker/survie-gifi.js"
+banc "$ICI/banc-worker.mjs" "$D/app/src/worker/cloudex-serveurs.js"
 echo "== Banc du compte et du lien avec les PC"
-banc "$ICI/banc-canal.mjs" "$D/app/src/worker/survie-gifi.js"
-CALCUL_A_PART=1 banc "$ICI/banc-worker.mjs" "$D/app/src/worker/survie-gifi.js"
+banc "$ICI/banc-canal.mjs" "$D/app/src/worker/cloudex-serveurs.js"
+CALCUL_A_PART=1 banc "$ICI/banc-worker.mjs" "$D/app/src/worker/cloudex-serveurs.js"
 echo "== Banc des sauvegardes Palworld abîmées"
 banc "$ICI/banc-sav.mjs" "$D" $MONDE_PALWORLD
 echo "== Banc des parties Palworld en coop"
@@ -76,15 +76,15 @@ attendre "$SITE" site
 echo "== Banc de la page d'un serveur (navigateur)"
 attendre "$PAGE" page
 echo "== Banc « qui peut entrer »"
-banc "$ICI/banc-acces.mjs" "$D/app/src/worker/survie-gifi.js"
+banc "$ICI/banc-acces.mjs" "$D/app/src/worker/cloudex-serveurs.js"
 echo "== Banc du MCP (cloudex-mcp)"
 node "$ICI/banc-mcp.mjs" "$D"
 echo "== Banc du registre et du ménage"
-banc "$ICI/banc-registre.mjs" "$D/app/src/worker/survie-gifi.js"
-CALCUL_A_PART=1 banc "$ICI/banc-registre.mjs" "$D/app/src/worker/survie-gifi.js"
+banc "$ICI/banc-registre.mjs" "$D/app/src/worker/cloudex-serveurs.js"
+CALCUL_A_PART=1 banc "$ICI/banc-registre.mjs" "$D/app/src/worker/cloudex-serveurs.js"
 if [ -n "$MONDE_PALWORLD" ]; then
   echo "== Banc Palworld"
-  banc "$ICI/banc-palworld.mjs" "$D/app/src/worker/survie-gifi.js" "$MONDE_PALWORLD"
+  banc "$ICI/banc-palworld.mjs" "$D/app/src/worker/cloudex-serveurs.js" "$MONDE_PALWORLD"
 fi
 if [ -n "$BANC_INTERFACE" ]; then
   echo "== Banc de l'interface (Chromium)"

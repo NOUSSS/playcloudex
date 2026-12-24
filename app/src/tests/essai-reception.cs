@@ -35,7 +35,7 @@ static class EssaiReception
         Console.OutputEncoding = new UTF8Encoding(false);
         var asm = Assembly.LoadFrom(args[0]);
         string port = args[1], travail = args[2];
-        Func<string, Type> T = n => asm.GetType("SurvieGifi." + n, true);
+        Func<string, Type> T = n => asm.GetType("Cloudex." + n, true);
         System.Net.ServicePointManager.DefaultConnectionLimit = 16;   // comme Program.Main
         var connexion = T("Connexion");
         connexion.GetField("Url").SetValue(null, "http://127.0.0.1:" + port);

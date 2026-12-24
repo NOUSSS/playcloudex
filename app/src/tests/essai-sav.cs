@@ -59,7 +59,7 @@ static class EssaiSav
     static int Main(string[] args)
     {
         Console.OutputEncoding = new UTF8Encoding(false);
-        var complet = Assembly.LoadFrom(args[0]).GetType("SurvieGifi.Palworld").GetMethod("SavComplet");
+        var complet = Assembly.LoadFrom(args[0]).GetType("Cloudex.Palworld").GetMethod("SavComplet");
         if (complet == null)
         {
             Console.WriteLine("ECHEC Palworld n'a pas SavComplet");

@@ -289,7 +289,10 @@
     return l.find((p) => { const e = etatIci(p); return e && (e.mode === "moi" || e.relais || e.box); }) || l.find((p) => p.ouvert && p.pc === choisi) || l.find((p) => p.ouvert) || l[0] || null;
   }
   const ctx = () => { const p = S ? pcActif() : null; return { serveur: S && S.donnees(), pc: p, pcs, lu, etat: p && etatIci(p), ordre: (nom, args, delai) => (p ? ordreA(p.pc, nom, args, delai) : Promise.reject(new Error(REFUS.ferme))),
-    suivre: (f) => { suiveurs.add(f); return () => suiveurs.delete(f); }, fenetre, dire, el }; };
+    peut, suivre: (f) => { suiveurs.add(f); return () => suiveurs.delete(f); }, fenetre, dire, el }; };
+
+  // Les permissions de ce compte sur ce serveur (Droits.cs), que son PC revérifie. Pas encore lues, ou vieux Cloudex : rien n'est grisé.
+  const peut = (droit) => { const p = pcActif(), e = p && etatIci(p), d = e && e.gestion && e.gestion.droits; return !d || d[droit] !== false; };
 
   // La console colorée comme dans l'appli (ajouterLignes, app/ui/index.html).
   function ligne(brute) {
@@ -344,7 +347,7 @@
     const p = pcActif(), e = p && etatIci(p), d = S.donnees() || {}, h = d.hebergeur, boutons = [], bandeaux = [];
     const b = (cible, texte, plus) => boutons.push({ cible, texte, ...(enCours ? { desactive: true } : {}), ...plus });
     const b2 = (cible, texte, plus) => ({ cible, texte, charge: !!enCours, ...plus });
-    const ici = e && e.mode === "moi", passe = e && e.passage;
+    const ici = e && e.mode === "moi", passe = e && e.passage, interdit = peut("heberger") ? {} : { desactive: true, titre: "L’admin ne te laisse pas héberger ce serveur" };
     if (e && e.box) b("box", "Vérification…", { occupe: true });
     else if (ici) {
       if (e.etat === "enligne" && passe && passe.moi && !passe.candidat) b("annulerPassage", "Garder la main");
@@ -354,8 +357,8 @@
       else if (e.etat === "arrete") b("x", "Envoi en attente", { desactive: true });
       else b("x", { synchro: "Préparation…", arret: "Arrêt…", envoi: "Envoi…" }[e.etat] || "…", { occupe: true });
     } else if (e && e.relais) b("renoncer", "Annuler");
-    else if (h) { if (h.passage && !h.passage.candidat && p && p.ouvert) b("prendre", "Prendre la main", { principal: true }); }
-    else b("heberger", "Héberger", { principal: true, ...(d.reserve && (!p || d.reserve.pseudo !== p.pseudo) ? { desactive: true } : {}), ...(enCours === "heberger" ? { occupe: true } : {}) });
+    else if (h) { if (h.passage && !h.passage.candidat && p && p.ouvert) b("prendre", "Prendre la main", { principal: true, ...interdit }); }
+    else b("heberger", "Héberger", { principal: true, ...(d.reserve && (!p || d.reserve.pseudo !== p.pseudo) ? { desactive: true } : {}), ...(enCours === "heberger" ? { occupe: true } : {}), ...interdit });
     if (e) {
       const dis = (texte, gras, sorte, bs = []) => bandeaux.push({ texte, gras: gras || "", sorte: sorte || "", boutons: bs });
       if (e.arretAuto) dis("Plus personne ne joue. Le serveur s’arrête à " + heure(e.arretAuto) + ".", "", "info", [b2("rester", "Laisser allumé", { principal: true }), b2("arreter", "Arrêter")]);
@@ -475,7 +478,7 @@
     new ResizeObserver(mesurer).observe(haut); mesurer();
     poste = S.brancher((m) => { if (m.cloudex === "clic" && ACTIONS[m.cible]) ACTIONS[m.cible](); else if (m.cloudex === "commande") agir("commande", { texte: m.texte }); });
     pages.unshift({ cle: "serveur", nom: "Serveur", icone: () => { const i = document.getElementById("iconeServeur"), l = document.querySelector(".ms-ligne[aria-current] img"); return i && i.complete && i.naturalWidth ? i.src : l && jeuIci() === "palworld" ? l.src : "/api/icone?nom=Grass_Block"; } },
-      { cle: "console", nom: "Console", icone: () => (jeuIci() === "palworld" ? "/api/objet-palworld?id=Material_Computer" : "/api/icone?nom=Diamond_Pickaxe"), jeux: ["minecraft", "palworld"] });
+      { cle: "console", nom: "Console", icone: () => (jeuIci() === "palworld" ? "/api/objet-palworld?id=Material_Computer" : "/api/icone?nom=Diamond_Pickaxe"), jeux: ["minecraft", "palworld"], si: () => peut("console") });
     // Les outils du jeu de ce serveur (choix de nouss : sur l'accueil, ils mélangeaient les jeux).
     pages.push({ cle: "utilitaire", nom: "Utilitaire", icone: () => (jeuIci() === "palworld" ? "/api/ui-palworld?sorte=atelier&n=WorkBench" : "/api/icone?nom=Crafting_Table"), si: () => S.utilitaire(),
       dessiner: (z, c) => {

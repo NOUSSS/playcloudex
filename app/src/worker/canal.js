@@ -24,15 +24,18 @@ const ORDRE_MAX = 64 * 1024, MESSAGE_MAX = 512 * 1024;
 const ORDRES = {
   heberger: {}, arreter: {}, passer: {}, annulerPassage: {}, prendre: {}, renoncer: {}, commande: {}, laisserTourner: {},
   // Créer et régler (CanalGestion.cs). creer porte ses choix sous « serveur » : « id » et « nom » sont déjà pris par l'ordre.
-  reglagesLire: {}, reglagesChanger: {}, bedrock: {}, arretVide: {}, sauvegardesLire: {}, sauvegardeRevenir: {}, serveurSupprimer: {},
+  reglagesLire: {}, reglagesChanger: {}, bedrock: {}, consolesLire: {}, consolesOuvrir: {}, arretVide: {}, sauvegardesLire: {}, sauvegardeRevenir: {}, serveurSupprimer: {},
   creationInfos: { sansServeur: true }, creer: { sansServeur: true }, creerAnnuler: { sansServeur: true },
   // Premier hébergement et compte (CanalPoste.cs).
   parefeu: {}, boxRevoir: {}, boxOuvrir: {}, boxAnnuler: {}, boxPasser: {}, diagnostic: {}, inviter: { sansServeur: true },
   pseudo: { sansServeur: true }, codeAjouter: { sansServeur: true }, compteLire: { sansServeur: true }, compteRejoindre: { sansServeur: true }, compteCouper: { sansServeur: true },
   ticketAppareil: { sansServeur: true }, stockageLire: { sansServeur: true }, stockageJours: { sansServeur: true }, stockageReconnecter: { sansServeur: true }, stockageVider: { sansServeur: true },
   ouvrirIci: { sansServeur: true },
+  // Permissions (Droits.cs), pour l'admin.
+  droitsLire: {}, droitsChanger: {},
+  joueursLire: {}, joueurGerer: {},   // CanalJoueurs.cs
   // Mods et plugins (CanalMods.cs, PackJoueur.cs).
-  modsLire: {}, modsChanger: {}, packInstaller: {}, logicielChanger: {},
+  modsLire: {}, modsChanger: {}, packInstaller: {}, logicielChanger: {}, modpackChanger: {},
 };
 
 const json = (o, statut = 200) => new Response(JSON.stringify(o), { status: statut, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
@@ -104,7 +107,7 @@ export async function routesCompte(req, env, url) {
 
 // ------------------------------------------------------------------ dans le Coordinateur
 
-// L'instance d'un compte. « serveursDe » : (codes, frais) -> [{ id, code }] valables (frais : registre relu), donné par survie-gifi.js, seul à lire le registre.
+// L'instance d'un compte. « serveursDe » : (codes, frais) -> [{ id, code }] valables (frais : registre relu), donné par cloudex-serveurs.js, seul à lire le registre.
 export class CompteSite {
   constructor(ctx, serveursDe) {
     this.ctx = ctx;

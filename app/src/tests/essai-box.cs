@@ -45,7 +45,7 @@ static class EssaiBox
     static int Main(string[] args)
     {
         Console.OutputEncoding = new UTF8Encoding(false);
-        box = Assembly.LoadFrom(args[0]).GetType("SurvieGifi.Box");
+        box = Assembly.LoadFrom(args[0]).GetType("Cloudex.Box");
         if (box == null) { Console.WriteLine("ECHEC Box introuvable"); return 1; }
         box.GetField("PortSsdp").SetValue(null, int.Parse(args[1]));
         box.GetField("PortPmp").SetValue(null, int.Parse(args[2]));
@@ -120,8 +120,8 @@ static class EssaiBox
         Cas("Box derrière une autre box (PCP) : raison ip, port refermé", o.ToString() == "InvalidOperationException:ip" && e.Contains("\"redirections\":{}"), o + " " + e);
 
         // L'appli écoute au port du serveur et le Worker (joué par essai-box.mjs) s'y connecte.
-        var essai = box.Assembly.GetType("SurvieGifi.EssaiBox");
-        box.Assembly.GetType("SurvieGifi.Connexion").GetField("Url").SetValue(null, http);
+        var essai = box.Assembly.GetType("Cloudex.EssaiBox");
+        box.Assembly.GetType("Cloudex.Connexion").GetField("Url").SetValue(null, http);
         var journal = new System.Collections.Generic.List<string>();
         int libre = int.Parse(args[3]) + 1;   // deux vérifications tournent parfois sur la même machine
         Func<object> faire = () => essai.GetMethod("Faire").Invoke(null, new object[] { "CODE", libre, libre, false, new Action<string>(journal.Add) });

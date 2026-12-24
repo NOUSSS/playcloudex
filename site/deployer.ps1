@@ -1,5 +1,5 @@
 ﻿# Met en ligne le site de Cloudex, à l'adresse « site » de reglages.json : bucket R2 « cloudex-site » (Cloudex.zip, fait par
-# app\src\paquet.ps1), Worker « cloudex-site » relié à « survie-gifi » (liaison JEU), et l'adresse rattachée
+# app\src\paquet.ps1), Worker « cloudex-site » relié à « cloudex-serveurs » (liaison JEU), et l'adresse rattachée
 # au Worker. Le code d'invitation est dans site\code-invitation.txt (jamais commité), tiré au sort s'il
 # manque.
 #   -SansZip : ne renvoie pas Cloudex.zip (page et code seulement).
@@ -61,7 +61,7 @@ if (-not $SansZip) {
     Verifier (Cf -X PUT "$api/r2/buckets/$seau/objects/Cloudex.zip" -H 'Content-Type: application/zip' --data-binary "@$zip") 'Cloudex.zip' | Out-Null
 }
 
-# Script : worker.js et pack.js (modules), index.html, liste.html, serveur.html, pilote.html, gestion.html, mods.html, poste.html, utilitaire.html, utilitaire-palworld.json, utilitaire-palworld-carte.json et utilitaire-minecraft.json (modules texte), secret et liaisons dans les métadonnées.
+# Script : worker.js et pack.js (modules), index.html, liste.html, serveur.html, pilote.html, joueurs.html, gestion.html, mods.html, poste.html, consoles.html, utilitaire.html, utilitaire-palworld.json, utilitaire-palworld-carte.json et utilitaire-minecraft.json (modules texte), secret et liaisons dans les métadonnées.
 $meta = [ordered]@{
     main_module        = 'worker.js'
     compatibility_date = '2026-06-01'
@@ -95,9 +95,11 @@ try {
         -F "liste.html=@$ici\liste.html;type=text/plain" `
         -F "serveur.html=@$ici\serveur.html;type=text/plain" `
         -F "pilote.html=@$ici\pilote.html;type=text/plain" `
+        -F "joueurs.html=@$ici\joueurs.html;type=text/plain" `
         -F "gestion.html=@$ici\gestion.html;type=text/plain" `
         -F "mods.html=@$ici\mods.html;type=text/plain" `
         -F "poste.html=@$ici\poste.html;type=text/plain" `
+        -F "consoles.html=@$ici\consoles.html;type=text/plain" `
         -F "utilitaire.html=@$ici\utilitaire.html;type=text/plain" `
         -F "utilitaire-palworld.json=@$ici\utilitaire-palworld.json;type=text/plain" `
         -F "utilitaire-palworld-carte.json=@$ici\utilitaire-palworld-carte.json;type=text/plain" `

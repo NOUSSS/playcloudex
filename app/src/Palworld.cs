@@ -23,7 +23,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace SurvieGifi
+namespace Cloudex
 {
     static class Palworld
     {
@@ -35,6 +35,7 @@ namespace SurvieGifi
         public static readonly string Exe = Path.Combine(Dossier, @"Pal\Binaries\Win64\PalServer-Win64-Shipping-Cmd.exe");
         static readonly string Config = Path.Combine(Dossier, @"Pal\Saved\Config\WindowsServer");
         static readonly string SaveGames = Path.Combine(Dossier, @"Pal\Saved\SaveGames\0");
+        public static readonly string ListeBannis = Path.Combine(Dossier, @"Pal\Saved\SaveGames\banlist.txt");
         const string UrlSteamCmd = "https://steamcdn-a.akamaihd.net/client/installer/steamcmd.zip";
         public static readonly Regex MondeValide = new Regex("^[0-9A-F]{32}$");
 

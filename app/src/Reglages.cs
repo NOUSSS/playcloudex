@@ -25,7 +25,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
-namespace SurvieGifi
+namespace Cloudex
 {
     // Un changement demandé par la page (ou par un autre PC), vérifié : rien de ce qui en vient n'entre tel
     // quel dans server.properties ni dans une commande.
@@ -726,6 +726,7 @@ namespace SurvieGifi
             var redemarrage = new List<string>();
             Changements c = null;
             if (actuel == null || apercu) erreur = apercu ? "pas dans l'aperçu" : "pas pour ce serveur";
+            else if (!Peut("reglages")) erreur = SansDroit("reglages");
             else c = LireChangements(message, out erreur);
             if (erreur == null)
             {
@@ -900,7 +901,7 @@ namespace SurvieGifi
                 var r = await Task.Run(() => Nuage.Appeler("POST", "/reglages", corps, null, null, 15000, s.Code));
                 string raison = Json.Texte(r.Donnees, "raison");
                 if (!r.Ok)
-                    return raison == "ancien" ? "le Cloudex de " + hote + " est trop ancien, il se mettra à jour quand il aura fini d'héberger"
+                    return raison == "droit" ? SansDroit("reglages") : raison == "ancien" ? "le Cloudex de " + hote + " est trop ancien, il se mettra à jour quand il aura fini d'héberger"
                         : raison == "occupe" ? "quelqu'un d'autre change les réglages, réessaie dans un instant"
                         : raison == "eteint" ? "le serveur n'est pas en ligne, réessaie dans un instant" : "le cloud a refusé (" + r.Code + ")";
                 n = Json.Nombre(r.Donnees, "n");
@@ -964,7 +965,7 @@ namespace SurvieGifi
 
         async Task<string> ReglagesCloud(Changements c)
         {
-            long generation = await Reserver();
+            long generation = await Reserver("reglages");
             if (generation < 0) return "le serveur n'a pas pu être réservé";
             prochainSignal = DateTime.Now;   // les autres PC voient tout de suite que ce n'est pas un démarrage
             var sync = synchro;
