@@ -1,5 +1,4 @@
-// Vérifie la syntaxe des <script> écrits dans les pages (app/ui/index.html, site/*.html) : chaque
-// bloc est copié dans un fichier temporaire puis passé à « node --check ».
+// Vérifie la syntaxe des <script> écrits dans les pages, avec « node --check ».
 // Usage : node scripts-des-pages.mjs <page.html> [<page.html>…]
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { spawnSync } from "node:child_process";

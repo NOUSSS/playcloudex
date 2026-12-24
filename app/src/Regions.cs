@@ -1,11 +1,8 @@
-// Une région de Minecraft (.mca) écrite comme ce qui la sépare d'une autre version d'elle-même : pour
-// les sauvegardes de ce PC (Sauvegardes.cs). D'une partie à l'autre, Paper réécrit chaque tronçon chargé
-// alors que presque rien n'y change (temps passé, minuteries) ; compressé, il n'a plus un octet en commun
-// avec l'ancien, et souvent il change de place dans le fichier. On compare donc les tronçons décompressés,
-// et on les recompresse à l'identique en relisant (zlib niveau 6, celui de Java). Ce qui ne se refait pas
-// à l'octet près reste tel quel : qui écrit une différence la relit et vérifie son sha256 avant de s'y fier.
-// Et si Windows change un jour sa compression, la région se relit quand même (« exact » à false) : les
-// mêmes tronçons, compressés autrement et rangés à la suite.
+// Une région (.mca) écrite comme sa différence avec une autre version d'elle-même, pour les sauvegardes de ce
+// PC. Paper réécrit chaque tronçon chargé, qui une fois compressé n'a plus rien de commun avec l'ancien : on
+// compare donc les tronçons décompressés, et on les recompresse à l'identique en relisant (zlib niveau 6,
+// celui de Java). Qui écrit une différence la relit et vérifie son sha256 avant de s'y fier. Si Windows
+// change un jour sa compression, la région se relit quand même (« exact » à false), compressée autrement.
 
 using System;
 using System.Collections.Generic;

@@ -16,10 +16,9 @@ import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
 
-// Sol Fragile : de grandes plateformes l'une sur l'autre. Un bloc change de couleur dès qu'on y marche, puis tant
-// qu'on y reste ; rouge, il cède sous le premier qui y marche, qui tombe à l'étage du dessous. Le dernier debout gagne.
-// Une couleur à la fois, et chacune reste au moins DELAI, du début à la fin : pour presser la partie, ne pas
-// accélérer l'usure (jaune et rouge se suivaient sans qu'on voie l'orange).
+// Sol Fragile : un bloc change de couleur sous les pas ; rouge, il cède. Le dernier debout gagne. Chaque
+// couleur reste au moins DELAI : pour presser la partie, ne pas accélérer l'usure (jaune et rouge se
+// suivaient sans qu'on voie l'orange).
 final class Etages extends Jeu {
     // Les réglages du mode. Durées en millisecondes, pas en tics : après une saccade, le serveur en rattrape plusieurs d'un coup.
     static final int RAYON = 20, ETAGES = 4, HAUTEUR = 6;   // plateformes, et blocs de l'une à l'autre

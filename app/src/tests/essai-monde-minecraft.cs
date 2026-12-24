@@ -1,6 +1,5 @@
-// Essai de MondeMinecraft (Cloudex.cs) : quels fichiers un retour à une sauvegarde remplace, pour un
-// serveur d'aujourd'hui (tout dans world/) et pour un serveur d'avant Minecraft 26.1 (Nether et End
-// dans world_nether/ et world_the_end/). Sur l'exe compilé par mcs : ni fenêtre, ni réseau, ni fichier.
+// Essai de MondeMinecraft (Cloudex.cs) : quels fichiers un retour à une sauvegarde remplace, avant et depuis
+// Minecraft 26.1.
 // Usage : mcs -codepage:utf8 -out:/tmp/build/essai-monde-minecraft.exe essai-monde-minecraft.cs && mono /tmp/build/essai-monde-minecraft.exe <Cloudex.exe>
 using System;
 using System.Collections.Generic;

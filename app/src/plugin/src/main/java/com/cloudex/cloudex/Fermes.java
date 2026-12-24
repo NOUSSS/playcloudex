@@ -15,19 +15,14 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
-// Les fermes tournent tant qu'un joueur est connecté, où qu'il soit (demande de nouss, 19/12/2026 :
-// « on perd beaucoup de farms »). Une ferme = un repère de type « ferme » (appli, site ou /repere en
-// jeu) : ses 3 × 3 tronçons restent chargés et simulés (ticket de plugin, comme /forceload), donc
-// villageois, golems, entonnoirs et redstone y tournent. Les villageois et animaux y sont actifs
-// parce que l'appli met leur entity-activation-range à 0 dans spigot.yml (Performances.Regler).
+// Les fermes tournent tant qu'un joueur est connecté, où qu'il soit. Une ferme = un repère de type
+// « ferme » : ses 3 × 3 tronçons restent chargés et simulés (ticket de plugin). Les villageois et animaux y
+// sont actifs parce que l'appli met leur entity-activation-range à 0 (Performances.Regler).
 //
-// Cultures, cactus et canne poussent seuls dans un tronçon chargé ainsi, au rythme normal (vu sur
-// Paper 26.2 et 26.4, sans joueur à moins de 1 000 blocs) : rien à faire de plus. Les monstres
-// n'apparaissent qu'autour des joueurs : une ferme dont le repère nomme son monstre (« Ferme à
-// creepers ») est servie par Monstres quand personne n'est à côté.
+// Les cultures y poussent seules. Les monstres n'apparaissent qu'autour des joueurs : une ferme dont le
+// repère nomme le sien (« Ferme à creepers ») est servie par Monstres.
 //
-// Personne de connecté : tout est relâché (choix de nouss, 19/12/2026 ; l'appli arrête de toute
-// façon un serveur vide au bout de 10 min).
+// Personne de connecté : tout est relâché (choix de nouss).
 final class Fermes implements Listener {
     static final int RAYON = 1;                 // tronçons autour de celui du repère : 3 × 3 = 48 blocs de côté
     static final int MAX_FERMES = 20;

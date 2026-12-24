@@ -1,198 +1,133 @@
 CLOUDEX (Minecraft, Palworld)
 =============================
 
-Un serveur n'est pas sur un seul PC : n'importe qui ayant l'appli peut
-l'héberger sur le sien, un seul à la fois. Le monde est rangé dans le cloud
-et suit celui qui héberge. Les adresses ne changent jamais : l'appli les
-affiche en haut de la fenêtre de chaque serveur.
+Un serveur n'est pas sur un seul PC : ceux qui ont l'appli l'hébergent à
+tour de rôle, un seul à la fois. Le monde est rangé dans le cloud et suit
+celui qui héberge. L'adresse ne change jamais : l'appli l'affiche.
 
-Pour rejoindre un serveur Minecraft :
-  - PC (Java) : l'adresse affichée dans l'appli (sans port)
-  - Téléphone (Bedrock) : la même adresse que sur PC, avec le port
-    affiché dans l'appli (Minecraft Bedrock 26.40 ou plus récent).
-  - PS5, Xbox, Switch : ces consoles ne savent pas taper d'adresse. Dans
-    Minecraft, ajoute en ami le compte affiché dans l'appli (adresse
-    "Consoles"), une seule fois. Le serveur apparaît ensuite dans
-    l'onglet Amis dès que quelqu'un l'héberge.
+Rejoindre un serveur Minecraft :
+  - PC (Java) : l'adresse affichée, sans port.
+  - Téléphone (Bedrock 26.40 ou plus récent) : la même adresse, avec le
+    port affiché.
+  - PS5, Xbox, Switch : dans Minecraft, ajoute en ami le compte affiché
+    dans l'appli (adresse "Consoles"), une seule fois. Le serveur apparaît
+    dans l'onglet Amis dès que quelqu'un l'héberge.
 
 
-INSTALLER
----------
+INSTALLER (Windows 10 et 11)
+----------------------------
 1. Dézippe le dossier où tu veux (par exemple dans Documents).
 2. Double-clic sur "Cloudex.exe".
-   Windows peut afficher "Windows a protégé votre PC" (l'appli n'est pas
-   signée) : clique sur "Informations complémentaires" puis sur
-   "Exécuter quand même". C'est à faire une seule fois.
-   Si Windows dit plutôt "Smart App Control a bloqué une application", il
-   n'y a pas de bouton pour passer outre : il faut désactiver Smart App
-   Control (Paramètres → Confidentialité et sécurité → Sécurité Windows →
-   Contrôle des applications et du navigateur → Paramètres de Smart App
-   Control → Désactivé), puis relancer l'appli.
-3. Tape le code d'accès du serveur (de la forme XXXX-XXXX-XXXX), donné par
-   l'admin. Un code = un serveur.
-4. L'appli prend ton pseudo dans ton launcher Minecraft, et te le demande
-   si elle ne le trouve pas. Il se change dans "Mon compte". Garde toujours
-   le même.
-5. La première fois, l'appli peut télécharger ce qui lui manque (Java),
-   environ 200 Mo. Ensuite, elle se met à jour toute seule : à
-   chaque ouverture, puis toutes les 30 minutes tant que tu n'héberges rien
-   (jamais pendant que tu héberges). Rien à retélécharger.
+   - "Windows a protégé votre PC" : clique sur "Informations
+     complémentaires", puis "Exécuter quand même". Une seule fois.
+   - "Smart App Control a bloqué une application" : il faut le désactiver
+     (Paramètres → Confidentialité et sécurité → Sécurité Windows →
+     Contrôle des applications et du navigateur → Paramètres de Smart App
+     Control → Désactivé), puis relancer l'appli.
+3. Tape le code d'accès du serveur (XXXX-XXXX-XXXX), donné par l'admin.
+   Un code = un serveur.
+4. L'appli prend ton pseudo dans ton launcher Minecraft, ou te le demande.
+   Garde toujours le même. Il se change dans "Mon compte".
 
-Rien d'autre à installer ni à configurer. L'appli marche sur Windows 10 et 11.
-Si tu avais déjà l'appli avant les codes d'accès, rien à faire : ton serveur
-apparaît tout seul dans la liste.
-Avant, l'appli s'appelait "Serveur Minecraft.exe" puis "Serveurs de
-jeu.exe" : elle prend son nouveau nom (Cloudex) toute seule à sa mise à
-jour. Refais juste tes raccourcis, s'il y en a.
+La première fois, l'appli peut télécharger Java (environ 200 Mo). Ensuite
+elle se met à jour toute seule, jamais pendant que tu héberges.
 
 
 PLUSIEURS SERVEURS
 ------------------
-La liste à gauche montre les serveurs dont tu as le code, et pour chacun qui
-l'héberge en ce moment. "Ajouter un serveur" ajoute un serveur avec son
-code.
-Clique sur un serveur pour l'afficher. Tu ne peux changer de serveur que
-quand tu n'en héberges aucun : un PC héberge un seul serveur à la fois.
+"Ajouter un serveur" en ajoute un avec son code. Un PC n'héberge qu'un
+serveur à la fois : pour en changer, arrête d'abord celui qui tourne.
 
-Si l'admin change le code d'un serveur, l'appli le dit et demande le
-nouveau code.
-Si l'admin supprime un serveur (une partie terminée, par exemple), il
-disparaît tout seul de ta liste, avec un message. Ses fichiers restent sur
-ton PC. Pour une nouvelle partie, l'admin donne un nouveau code : "Ajouter
-un serveur".
+Si l'admin change un code, l'appli demande le nouveau. S'il supprime un
+serveur, celui-ci quitte ta liste ; ses fichiers restent sur ton PC.
 
 
 JOUER
 -----
-Ouvre l'appli, choisis le serveur :
-  - "En ligne chez Untel" : le serveur tourne chez quelqu'un, connecte-toi
-    aux adresses du haut, comme d'habitude.
-  - "Personne n'héberge" : clique sur "Héberger chez moi".
-    L'appli récupère le monde depuis le cloud, puis lance le serveur sur ton
-    PC. Les autres voient tout de suite que c'est chez toi.
+  - "En ligne chez Untel" : connecte-toi à l'adresse affichée.
+  - "Personne n'héberge" : clique sur "Héberger chez moi". L'appli récupère
+    le monde, puis lance le serveur sur ton PC.
 
 Pendant que tu héberges :
-  - Le monde est envoyé au cloud toutes les 2 minutes et à l'arrêt.
+  - Le monde part au cloud toutes les 2 minutes, et à l'arrêt.
   - Fermer la fenêtre n'arrête pas le serveur : Cloudex reste près de
     l'horloge. Un clic sur son icône le rouvre ; un clic droit laisse le
-    serveur allumé même vide, ou arrête tout. Il se ferme tout seul 10 minutes
-    après la fin de l'hébergement.
-  - Si tu éteins le PC sans arrêter le serveur, Windows attend que l'appli
-    ait arrêté le serveur et envoyé le monde, puis s'éteint tout seul.
-    Ne clique pas sur "Arrêter quand même".
-  - Ton PC ne se met pas en veille.
+    serveur allumé même vide, ou arrête tout.
+  - Si tu éteins le PC, Windows attend que le monde soit envoyé. Ne clique
+    pas sur "Arrêter quand même".
   - La case en bas de la fenêtre envoie des commandes au serveur
     (say salut, op Pseudo, whitelist add Pseudo…).
 
-Dans le jeu (Minecraft) :
-  - /reperes liste les repères du serveur (ceux du site), avec leurs
-    coordonnées. Clique sur une ligne pour copier ses coordonnées.
-  - /repere ajouter Ma base note l'endroit où tu es : il apparaît aussi
-    sur le site. Clique ensuite sur une icône pour lui en donner une.
+Dans Minecraft :
+  - /reperes liste les repères du serveur. Un clic sur une ligne copie ses
+    coordonnées.
+  - /repere ajouter Ma base note l'endroit où tu es, aussi sur le site.
   - Un repère avec l'icône Ferme garde la ferme en marche tant que
-    quelqu'un est connecté, même loin (villageois, golems, cultures).
-    Pour une ferme à monstres, mets le nom du monstre dans le repère
-    ("Ferme à creepers", zombies, squelettes), posé sur l'étage où ils
-    apparaissent : le serveur les fait apparaître même sans personne à côté.
+    quelqu'un est connecté, même loin. Pour une ferme à monstres, mets le
+    nom du monstre dans le repère ("Ferme à creepers", zombies,
+    squelettes) et pose-le sur l'étage où ils apparaissent.
+
 
 RÉGLAGES
 --------
-"Gérer" ouvre les sauvegardes et les réglages du serveur. Dans "Réglages",
-rien ne part avant "Enregistrer" : la barre du bas montre ce qui a changé,
-et "Annuler" remet tout.
-  - Le logo et la description : ce que Minecraft montre dans la liste des
-    serveurs. Le logo prend une image (recadrée au carré, mise en 64 × 64).
-  - La partie : difficulté, mode de jeu, nuit, joueurs maximum, distances,
-    PvP, inventaire gardé, monstres, phantoms, Nether, blocs de commande.
-  - "Vérifier les comptes" : décoché, on entre sans compte
-    acheté (launchers non officiels), mais sous n'importe quel pseudo,
-    le tien compris. Chaque joueur retrouve alors l'inventaire qu'il avait
-    la dernière fois que la case était dans le même état, ou repart de zéro.
-Tout se change aussi pendant que le serveur tourne, chez toi ou chez un
-autre : l'effet est immédiat dans le jeu. Seule la vérification des comptes
-attend son prochain démarrage.
+"Gérer" ouvre les sauvegardes et les réglages. Rien ne part avant
+"Enregistrer". L'effet est immédiat, même si le serveur tourne chez un
+autre ; seule la vérification des comptes attend le prochain démarrage.
+
+"Vérifier les comptes" décoché : on entre sans compte acheté, mais sous
+n'importe quel pseudo, le tien compris. Chaque joueur retrouve l'inventaire
+qu'il avait la dernière fois que la case était dans le même état, ou repart
+de zéro.
 
 
 LES JOUEURS
 -----------
-La page du serveur s'affiche dans l'appli : qui héberge, les joueurs,
-les classements, la carte, les progrès. Clique sur un joueur pour
-ouvrir sa fiche : inventaire, vie, faim, niveau, position, statistiques,
-progrès et morts. Le contenu des coffres de l'Ender reste privé :
-personne ne le voit.
-C'est lu dans le monde du cloud : jusqu'à 2 minutes de retard sur ce
-qui se passe en jeu.
+Un clic sur un joueur ouvre sa fiche : inventaire, position, statistiques,
+progrès, morts. Elle a jusqu'à 2 minutes de retard sur le jeu. Personne ne
+voit le contenu des coffres de l'Ender.
 
 
 ARRÊTER, OU PASSER LA MAIN
 --------------------------
-"Arrêter" : le serveur s'arrête, le monde est enregistré puis envoyé au
-cloud. Attends que l'appli dise "Monde envoyé au cloud" avant d'éteindre.
+"Arrêter" : attends "Monde envoyé au cloud" avant d'éteindre ton PC.
 
-"Passer la main" (quand tu veux partir mais que d'autres jouent encore) :
-les joueurs sont prévenus dans le chat, et ceux qui ont l'appli ouverte
-voient un bouton "Prendre la main". Le premier qui clique récupère le
-serveur : le monde part d'abord vers son PC pendant que tout le monde
-continue de jouer (quelques minutes au plus), puis le serveur s'arrête chez
-toi et redémarre chez lui avec le même monde et à la même adresse. La
-coupure ne dure que l'arrêt et le démarrage. Si personne ne prend la
-main en 3 minutes, l'appli te demande si tu continues ou si tu arrêtes.
+"Passer la main" : tu pars, mais d'autres jouent encore. Ceux qui ont
+l'appli ouverte voient "Prendre la main" ; le premier qui clique récupère
+le serveur, avec le même monde et la même adresse. La partie continue
+pendant le transfert et ne coupe que le temps de redémarrer. Si personne ne
+clique en 3 minutes, l'appli te demande quoi faire.
 
-Quand le serveur est éteint, la liste des serveurs du jeu le dit (personne
-n'héberge, changement de PC, démarrage). Si tu essaies quand même de te
-connecter, ceux qui ont l'appli ouverte voient que tu veux jouer.
-
-Si tu quittes la partie pendant que tu héberges et que tu ne reviens pas
-dans les 3 minutes, l'appli te demande ce qu'on fait du serveur (le
-laisser tourner, passer la main, l'arrêter).
-Quand plus personne n'est connecté pendant 10 minutes, le serveur
-s'arrête tout seul (monde enregistré et envoyé au cloud, place rendue),
-même si tu n'es plus devant ton PC. L'appli prévient 2 minutes avant :
-"Laisser tourner" repousse l'arrêt.
+Si tu quittes la partie plus de 3 minutes, l'appli te demande aussi quoi
+faire du serveur. Vide pendant 10 minutes, il s'arrête tout seul ; "Laisser
+tourner" repousse l'arrêt.
 
 
 SI ÇA COUPE
 -----------
-Si le PC de l'hébergeur plante ou perd internet, le serveur est libéré
-au bout de 3 minutes : quelqu'un d'autre peut le relancer, à partir du
-dernier envoi (au pire 2 minutes de jeu perdues).
-Quand le PC qui a planté rouvre l'appli :
-  - si personne n'a repris le serveur entre-temps, l'appli envoie toute
-    seule ce qui manquait au cloud (rien n'est perdu) ;
-  - sinon, sa version est mise de côté dans "sauvegardes" et il récupère
-    celle du cloud. Deux versions du monde ne se mélangent jamais.
+Si le PC de l'hébergeur plante ou perd internet, le serveur est libéré au
+bout de 3 minutes. Quelqu'un d'autre peut le relancer (au pire 2 minutes de
+jeu perdues). Quand le PC coupé rouvre l'appli :
+  - personne n'a repris : il envoie ce qui manquait, rien n'est perdu ;
+  - quelqu'un a repris : sa partie est gardée dans ses sauvegardes, et il
+    récupère le monde du cloud. Deux mondes ne se mélangent jamais.
 
 
 SAUVEGARDES
 -----------
-Le cloud garde les 30 derniers envois du monde (un toutes les 2 minutes
-de jeu, et à chaque arrêt : la dernière heure), un par quart d'heure sur
-2 jours, et un par jour sur 30 jours (l'admin peut en garder plus ou
-moins). Ton PC garde
-en plus le monde à chaque fois que TU arrêtes le serveur (les 10 plus
-récentes), ton monde local avant qu'une version plus récente du cloud le
-remplace, et ta partie si quelqu'un a repris le serveur pendant que ton
-PC était coupé d'internet.
+Le cloud garde les 30 derniers envois, un par quart d'heure sur 2 jours et
+un par jour sur 30 jours (l'admin peut changer cette durée). Ton PC garde
+aussi le monde de tes 10 derniers arrêts.
 
-Revenir à une sauvegarde (Minecraft) : onglet "Sauvegardes" du serveur,
-"Revenir ici" sur le moment voulu, quand personne n'héberge, puis tape
-le nom du serveur pour confirmer. Le monde revient à ce moment-là pour
-tout le monde (préviens les autres) ; le monde d'avant reste dans la
-liste, on peut y revenir.
-
-Les sauvegardes de ton PC partagent les fichiers qui n'ont pas changé
-(dossier "sauvegardes\<serveur>" : "points" et "objets") : elles prennent
-bien moins de place que des zips. Les anciens zips sont convertis tout
-seuls, sans rien perdre.
+Revenir en arrière (Minecraft) : "Sauvegardes", puis "Revenir ici", et tape
+le nom du serveur. Le monde recule pour tout le monde : préviens les
+autres. Le monde d'avant reste dans la liste.
 
 
 CONTENU DU DOSSIER
 ------------------
 Cloudex.exe             L'appli.
-serveurs\<serveur>\     Chaque serveur (monde dans serveurs\<serveur>\world),
-                        récupéré du cloud quand tu l'héberges.
-sauvegardes\<serveur>\  Les sauvegardes de ce serveur sur ce PC (ne pas
-                        y toucher : l'onglet Sauvegardes s'en sert).
-app\                    Java, l'interface et l'état
-                        de l'appli. app\serveurs.json contient tes codes
-                        d'accès : ne le partage pas.
+serveurs\<serveur>\     Le serveur et son monde, récupérés du cloud.
+sauvegardes\<serveur>\  Ses sauvegardes sur ce PC. Ne pas y toucher.
+app\                    Java, l'interface et l'état de l'appli.
+                        app\serveurs.json contient tes codes d'accès : ne
+                        le partage pas.

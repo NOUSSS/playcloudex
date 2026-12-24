@@ -1,13 +1,6 @@
-// Essai de la récupération du monde en deux temps (SynchroServeur.Recuperer, Nuage.cs) et de son
-// annulation (« Annuler » pendant un démarrage), sur l'exe compilé par mcs, contre un faux Worker
-// local (essai-reception.mjs). Rien du vrai cloud ni du vrai monde n'est touché.
-// Vérifie : une annulation en plein téléchargement laisse le monde de ce PC tel quel, rien de
-// « .telechargement » ne traîne, ce qui est reçu resservira ; puis une récupération complète met
-// tout en place (contenu en double compris), efface ce qui n'est plus dans le cloud et vide le
-// dossier de réception. Et la réception d'avance (RecevoirDAvance), quand personne n'héberge : tout
-// arrive dans le dossier de réception, sans toucher au monde, et la récupération s'en sert.
-// Puis la version publiée par l'admin (VersionPubliee.Poser) : posée par-dessus le monde, l'ancien jar
-// retiré, rien touché s'il manque un fichier dans le cloud, ni sur un serveur qui n'en a pas.
+// Essai de la récupération du monde (SynchroServeur.Recuperer), de son annulation, de la réception d'avance
+// (RecevoirDAvance) et de la version publiée (VersionPubliee.Poser), contre un faux Worker
+// (essai-reception.mjs).
 // Usage (verifier.sh) : mono essai-reception.exe <Cloudex.exe> <port du faux Worker> <dossier de travail>
 using System;
 using System.Collections.Generic;
@@ -112,8 +105,7 @@ static class EssaiReception
 
         // 1. Annulation en plein téléchargement (l'objet lent est en cours).
         var annul = new CancellationTokenSource();
-        // Clic sur « Annuler » dès qu'un fichier est arrivé et que le gros est en route, quelle que soit la
-        // vitesse de la machine (un délai fixe tombait parfois avant le premier fichier).
+        // Clic sur « Annuler » dès qu'un fichier est arrivé et que le gros est en route : pas de délai fixe.
         var chrono = Stopwatch.StartNew();
         long clic = 0;
         var clique = new Thread(() =>

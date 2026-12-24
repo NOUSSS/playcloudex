@@ -1,7 +1,6 @@
-// Celui qui héberge reçoit les joueurs chez lui : il n'y a aucun relais derrière.
-// Avant de réserver le serveur, Cloudex ouvre le port sur la box, y écoute lui-même et demande au Worker
-// de s'y connecter (/direct/essai). Fermé : l'hôte voit quoi régler, et le serveur part dès que ça passe.
-// Une fois le serveur prêt, le Worker fait viser la box par l'adresse (/direct) ; ensuite, surveillance.
+// Celui qui héberge reçoit les joueurs chez lui, sans relais. Avant de réserver, Cloudex ouvre le port sur la
+// box, y écoute et demande au Worker de s'y connecter (/direct/essai). Fermé : l'hôte voit quoi régler.
+// Serveur prêt : le Worker fait viser la box par l'adresse (/direct), puis surveillance.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -30,9 +29,9 @@ namespace SurvieGifi
             public Box.Ouverture Ouverture;
         }
 
-        // null : les joueurs peuvent entrer (ou l'essai n'a rien pu dire). Sinon le cas à montrer :
-        // ipv6 (seulement en IPv6), upnp (réglage de la box), port (déjà pris vers un autre appareil), ip
-        // (IPv4 partagée par l'opérateur), mobile (4G, 5G), vpn, ferme (ouvert, mais rien n'arrive).
+        // null : les joueurs peuvent entrer, ou l'essai n'a rien pu dire. Sinon : ipv6 (seulement en IPv6),
+        // upnp (réglage de la box), port (pris par un autre appareil), ip (IPv4 partagée par l'opérateur),
+        // mobile, vpn, ferme (ouvert, mais rien n'arrive).
         public static string Conclure(Constat c)
         {
             if (c.Joint4 || c.Muet) return null;
@@ -188,10 +187,9 @@ namespace SurvieGifi
             boxQuand = DateTime.Now;
         }
 
-        // Essaie la box, puis fait la suite. Fermée : la fenêtre dit quoi régler et l'essai se refait tout
-        // seul, 20 minutes au plus.
-        // prise : prise de main ; un autre PC de la maison peut héberger et tenir le port, qu'il rend en
-        // s'arrêtant. L'essai se refait alors au lancement.
+        // Essaie la box, puis fait la suite. Fermée : l'essai se refait tout seul, 20 minutes au plus.
+        // prise : prise de main. Un autre PC de la maison peut tenir le port jusqu'à son arrêt : l'essai se
+        // refait au lancement.
         async void VerifierBox(Action suite, bool prise = false)
         {
             if (box != null) return;
@@ -410,8 +408,8 @@ namespace SurvieGifi
                 {
                     if (fini()) { if (!portRepris()) { var t = Task.Run(() => ConnexionDirecte.Fermer(o)); } return; }
                     directOuverture = o;
-                    // Au lancement, Java d'abord : le 25565 et Bedrock se demandent à la box puis se vérifient du
-                    // cloud, et l'adresse les attendait (8 s le 22/12/2026). Ils suivent juste après.
+                    // Au lancement, Java d'abord : l'adresse n'attend pas le 25565 ni Bedrock, longs à
+                    // vérifier. Ils suivent juste après.
                     if (premier && !pal)
                     {
                         var java = new Dictionary<string, object> { { "jeton", j }, { "port", externe }, { "udp", false }, { "ip", o.IpExterne } };

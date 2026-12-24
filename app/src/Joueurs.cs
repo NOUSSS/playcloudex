@@ -1,8 +1,6 @@
-// Ce qui reste de l'ancien onglet « Joueurs » de Minecraft (retiré de l'appli : les fiches des
-// joueurs sont sur le site, lues par le Worker) et qui sert encore ailleurs :
-// - Val : petites lectures de nombres et de listes dans du JSON (Creation.cs, Mods.cs, Reglages.cs…) ;
-// - FichesJoueurs.LecteurCloud et Menage : lire un fichier d'une génération du cloud en le gardant
-//   dans app\cache d'après son sha256 (réglages du serveur dans Reglages.cs).
+// Restes de l'ancien onglet « Joueurs », encore utilisés ailleurs :
+// - Val : petites lectures de nombres et de listes dans du JSON ;
+// - FichesJoueurs : lit un fichier d'une génération du cloud, gardé dans app\cache d'après son sha256.
 
 using System;
 using System.Collections;

@@ -1,7 +1,6 @@
-// Mots des phrases de compte de Cloudex (4 mots tirés au hasard : environ 40 bits, et la page
-// limite les essais). Mots simples et concrets ; deux mots ne se confondent jamais une fois sans
-// accents ni majuscules (« océan » et « ocean » sont le même mot). Ne jamais retirer un mot : des
-// phrases déjà données s'en servent. En ajouter ne gêne rien.
+// Mots des phrases de compte (4 tirés au hasard, environ 40 bits, et la page limite les essais). Deux mots ne
+// se confondent jamais une fois sans accents ni majuscules. Ne jamais retirer un mot : des phrases déjà
+// données s'en servent.
 export const MOTS = [
   "abeille", "abricot", "acier", "agneau", "aigle", "aiguille", "aile", "algue", "alpage", "amande", "ampoule",
   "ananas", "ancre", "anneau", "antenne", "arbre", "arche", "argent", "armoire", "arrosoir", "artichaut",

@@ -39,9 +39,8 @@ final class Mode {
     int reapparition;               // tics avant de revenir
     double perle = 16;              // secondes entre deux perles
     int vieMax = 20;
-    // Partie à plusieurs, par une salle d'attente au lieu de la file 1v1 (Attente) et sans ELO : de min à max
-    // joueurs (max à 0 : pas une partie), en « equipes » équipes au plus
-    // de parEquipe au plus (1 : chacun pour soi).
+    // Partie à plusieurs, par une salle d'attente et sans ELO : de min à max joueurs (max à 0 : pas une
+    // partie), en « equipes » équipes au plus de parEquipe au plus (1 : chacun pour soi).
     int min = 2, max, parEquipe = 1, equipes = Integer.MAX_VALUE;
     Mode duo;                       // le même jeu par équipes de deux : dans le menu « Jouer », une façon d'y jouer et pas un jeu de plus
     boolean camarades;              // partie à plusieurs qu'un groupe peut aussi jouer en deux camps de n'importe quelle taille

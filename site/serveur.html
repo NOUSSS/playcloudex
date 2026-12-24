@@ -18,10 +18,9 @@
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" onload="this.onload=null;this.rel='stylesheet'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" rel="stylesheet"></noscript>
 <style>
-  /* Tableau de bord public d'un serveur (https://{{SITE}}/<id>). Couleurs et direction
-     de l'appli (« le tableau à clés », DESIGN.md à la racine) : mur gris chaud sombre, une couleur
-     de clé par serveur (--cle), nom du serveur et « qui a la clé » sur ruban Dymo. La mise en page
-     est celle d'un tableau de bord : tuiles de chiffres, cartes des joueurs, fil d'activité. */
+  /* Tableau de bord public d'un serveur. Couleurs et direction de l'appli (DESIGN.md à la racine), une
+     couleur de clé par serveur
+     (--cle). */
   :root {
     --cle: #f0682a;
     --cle-orange: #f0682a; --cle-bleu: #4a8af0; --cle-vert: #2d9b5a; --cle-jaune: #f2c12e;
@@ -45,8 +44,9 @@
     --pixel: "Pixelify Sans", "Segoe UI", sans-serif;
     --mono: "Cascadia Mono", "Cascadia Code", ui-monospace, Consolas, monospace;
     --sortie: cubic-bezier(.16, 1, .3, 1);
-    /* Courbes des animations (d'après les skills d'Emil Kowalski) : ease-out franc pour ce qui entre
-       ou répond à un geste, ease-in-out pour ce qui se déplace à l'écran. */
+    /* Courbes des animations : ease-out franc pour ce qui entre ou répond à un geste, ease-in-out pour ce
+       qui se
+       déplace. */
     --ease-out: cubic-bezier(.23, 1, .32, 1);
     --ease-in-out: cubic-bezier(.77, 0, .175, 1);
     --marge: clamp(16px, 4vw, 40px);
@@ -73,11 +73,11 @@
   .marque span { font-family: var(--dymo); font-weight: 700; font-size: 15px; color: var(--texte-2); }
   /* Dans l'appli (?appli, iframe de Cloudex) : ni le lien vers le site, ni « Héberger », que l'appli a déjà. */
   .dans-appli .marque, .dans-appli #hebergerHaut, .dans-appli #aideAppli { display: none !important; }
-  /* Tout en un (13/12/2026, choix de nouss) : dans l'appli, la barre du haut porte l'état du serveur
-     et les boutons de l'appli, la console est ancrée en bas quand le serveur tourne sur ce PC. Tout
-     vient de l'appli (message « etat ») ; un clic lui revient (message « clic »). */
-  /* Dans l'appli, la page attend le premier état de l'appli (bandeaux des demandes, boutons) avant de
-     se montrer : sinon les bandeaux arrivaient après et poussaient toute la page. */
+  /* Dans l'appli, la barre du haut porte l'état du serveur et les boutons de l'appli, et la console est
+     ancrée en bas. Tout vient de l'appli
+     (message « etat ») ; un clic lui revient (message « clic »). */
+     /* La page attend le premier état avant de se montrer : sinon les bandeaux arrivaient après et poussaient
+     tout. */
   .dans-appli:not(.ap-pret) main { visibility: hidden; }
   .dans-appli .haut-dedans { max-width: none; min-height: 64px; }   /* hauteur des boutons de l'appli, réservée avant leur arrivée */
   .dans-appli .haut .dymo { opacity: 1 !important; pointer-events: auto !important; flex: 0 1000 auto; min-width: 0; max-width: 22vw; font-size: 16px; line-height: 22px; }   /* s'il manque de la place, le nom cède avant les boutons : « Gérer » ne bouge pas */
@@ -91,9 +91,9 @@
   .ap-gerer svg { flex: none; width: 18px; height: 18px; }
   .ap-haut { display: grid; gap: 12px; margin-bottom: 20px; }
   .ap-haut:empty { display: none; }
-  /* Avancement (préparation, envoi) : une barre sur le filet du bas de la barre du haut, qui ne pousse
-     rien (avant, un bandeau inséré sous la bannière décalait toute la page) ; l'étape et le
-     pourcentage sont dans la tuile « Qui a la clé ». */
+  /* Avancement : une barre sur le filet du bas de la barre du haut, qui ne pousse rien. L'étape et le
+     pourcentage sont dans la tuile « Qui
+     a la clé ». */
   .ap-avance { position: absolute; left: 0; right: 0; bottom: -2px; height: 2px; background: var(--filet); pointer-events: none; }
   .ap-avance[hidden] { display: none; }
   .ap-avance i { display: block; height: 100%; background: var(--cle); transition: width .3s; }
@@ -126,11 +126,11 @@
   .ap-gerer { flex: none; }
   /* Fenêtre étroite : le nom du serveur (déjà dans la bannière et le rail) laisse la place à l'état. */
   @media (max-width: 1050px) { .dans-appli .haut .dymo { display: none; } .dans-appli .onglets { margin-left: 0; } .dans-appli .onglets a { padding: 6px 8px; } }
-  /* Plus étroit encore, les onglets laissent la place aux boutons de l'appli : sinon Gérer, tout à
-     droite, sortait de la fenêtre. */
+  /* Plus étroit encore, les onglets laissent la place aux boutons de l'appli (Gérer sortirait de la
+     fenêtre). */
   @media (max-width: 820px) { .dans-appli .onglets { display: none; } }
-  /* Fiche d'un joueur ouverte dans l'appli : un bouton « ← nom du serveur » ramène à la page
-     (choix de nouss, 13/12/2026), à la place du nom et des onglets. */
+  /* Fiche d'un joueur dans l'appli : « ← nom du serveur » à la place du nom et des onglets (choix de
+     nouss). */
   .haut .ap-retour { display: none; }
   .dans-appli.fiche-ouverte .haut .ap-retour { display: inline-flex; margin-left: 0; }
   .dans-appli.fiche-ouverte .haut .dymo { display: none; }
@@ -166,9 +166,8 @@
   .banniere { container: banniere / inline-size; position: relative; overflow: hidden; isolation: isolate; min-height: 196px; margin-bottom: 20px; border: 2px solid var(--filet); border-radius: 8px; background: var(--mur); display: flex; align-items: center; }
   .panorama { position: absolute; inset: 0; z-index: -2; overflow: hidden; }
   .bande { position: absolute; left: 0; top: 50%; height: 230%; display: flex; transform: translateY(-50%); opacity: 0; transition: opacity .8s var(--sortie); }
-  /* Par pas d'environ un pixel, 10 fois par seconde : le même défilement à l'œil, mais l'écran
-     n'est plus redessiné 60 fois par seconde (6 fois moins de travail graphique au repos,
-     app/src/mesures/mesurer-interface.mjs). */
+  /* Par pas d'environ un pixel, 10 fois par seconde : le même défilement à l'œil, pour 6 fois moins de
+     travail graphique. */
   .bande.prete { opacity: 1; animation: panorama 160s steps(1600) infinite; }
   .bande img { height: 100%; aspect-ratio: 1; display: block; flex: none; image-rendering: pixelated; }
   @keyframes panorama { from { transform: translate(0, -50%); } to { transform: translate(-50%, -50%); } }
@@ -246,8 +245,7 @@
   .form-repere .erreur:not(:empty) { flex-basis: 100%; }
   .form-repere .boutons .bouton { padding: 0 12px; }
   .form-repere .supprimer { color: #ff8a7a; }
-  /* Bouton qui travaille (Ajouter, Enregistrer, Supprimer…) : une roue tourne à la place de son texte,
-     le bouton garde sa taille. */
+  /* Bouton qui travaille : une roue tourne à la place de son texte, le bouton garde sa taille. */
   .bouton.charge { position: relative; color: transparent !important; cursor: progress; }
   .bouton.charge > * { visibility: hidden; }
   .bouton.charge::after { content: ""; position: absolute; inset: 0; margin: auto; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--texte); border-right-color: transparent; animation: tourne .7s linear infinite; }
@@ -395,13 +393,9 @@
     .pdx-chiffres div { flex: 1; min-width: 0; }
   }
 
-  /* Animations des écrans de Palworld (règles d'Emil Kowalski : transform et opacity seulement, ease-out
-     franc, moins de 300 ms pour ce qui répond à un geste, rien sur ce qu'on refait sans cesse comme filtrer).
-     - Passifs les plus rares (rangs 4 et 5, turquoise) : un reflet passe de gauche à droite toutes les
-       6 secondes, d'un passif à l'autre, comme la lumière sur l'écran du pal en jeu.
-     - Effet d'un passif : il glisse en place quand on le choisit ; un passif enfoncé rétrécit un peu.
-     - Cartes des pals dans la fenêtre d'un pal : elles arrivent l'une après l'autre (40 ms d'écart).
-     - Bulle d'un objet de l'inventaire : fondu et léger agrandissement depuis l'objet. */
+  /* Animations des écrans de Palworld : transform et opacity seulement, moins de 300 ms pour ce qui répond
+     à un geste, rien sur ce qu'on
+     refait sans cesse. Le reflet des passifs les plus rares passe toutes les 6 secondes, comme en jeu. */
   .pw-passif { transition: transform 120ms var(--ease-out, cubic-bezier(.23, 1, .32, 1)), box-shadow .12s; }
   .pw-passif:active { transform: scale(.97); }
   .pw-passif.r4, .pw-passif.r5 { position: relative; overflow: hidden; isolation: isolate; }
@@ -472,9 +466,9 @@
   .pw-stats dd { font-family: var(--dymo); font-weight: 800; font-size: 16px; line-height: 20px; white-space: nowrap; }
   .pw-stats small { margin-left: 3px; font-family: var(--police); font-size: 11px; font-weight: 700; color: #c9a8ff; }
   .pw-passifs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-  /* Compétences passives et attaques dessinées comme l'écran d'un pal dans le jeu : barre épaisse à gauche,
-     nom à gauche, rang à droite (blanc au rang 1, jaune aux rangs 2 et 3, turquoise sur motif à triangles
-     pour les plus rares, flèches rouges vers le bas pour les négatives), étiquette de l'élément à droite. */
+  /* Passifs et attaques comme l'écran d'un pal dans le jeu : rang blanc (1), jaune (2 et 3), turquoise sur
+     motif à triangles (les plus
+     rares), flèches rouges pour les négatifs. */
   .pw-passif { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; font: inherit; font-size: 13px; font-weight: 700;
     color: var(--pw-texte); text-align: left; background: #121b20; border: 2px solid #3c484d; border-left: 5px solid #d7eef4; border-radius: 2px;
     padding: 4px 6px 4px 8px; cursor: pointer; }
@@ -547,15 +541,16 @@
   .tuile h2 { font-size: 12px; line-height: 16px; font-weight: 700; color: var(--texte-2); letter-spacing: .02em; }
   .tuile .chiffre { margin-top: 8px; font-family: var(--dymo); font-stretch: 90%; font-weight: 800; font-size: 34px; line-height: 38px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tuile .sous { margin-top: 2px; color: var(--texte-3); font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  /* Tuile « Serveur » (13/12/2026, choix A de nouss) : éteint (gris), en ligne (vert) ou en train de
-     changer (jaune), écrit en toutes lettres ; plus d'état dans la barre du haut de l'appli. */
+  /* Tuile « Serveur » (choix de nouss) : éteint (gris), en ligne (vert) ou en train de changer (jaune), en
+     toutes
+     lettres ; pas d'état dans la barre du haut de l'appli. */
   .tuile.etat { --t: var(--bord); }
   .tuile.etat[data-mode="on"] { --t: var(--cle-vert); }
   .tuile.etat[data-mode="move"] { --t: var(--attente); }
   .tuile.etat .chiffre { color: var(--texte-2); }
   .tuile.etat[data-mode="on"] .chiffre { color: #5cc48a; }
   .tuile.etat[data-mode="move"] .chiffre { color: var(--attente); }
-  /* Bloqué (20/12/2026) : lancé, mais l'adresse ne laisse entrer personne. */
+  /* Bloqué : lancé, mais l'adresse ne laisse entrer personne. */
   .tuile.etat[data-mode="bloque"] { --t: var(--erreur); }
   .tuile.etat[data-mode="bloque"] .chiffre { color: var(--erreur); }
   /* Démarrage, arrêt, envoi… : une barre court au pied de la tuile (avec le
@@ -815,9 +810,8 @@
   }
 
   /* ---------- Mouvement ----------
-     Peu, court, et seulement là où il dit quelque chose : un geste entendu, un choix qui change,
-     des données qui arrivent. Jamais sur ce qui revient à chaque rafraîchissement. Transform et
-     opacity seulement : rien ne pousse la mise en page. */
+     Peu, court, jamais sur ce qui revient à chaque rafraîchissement. Transform et opacity seulement : rien ne
+     pousse la mise en page. */
 
   /* Pression : le bouton s'enfonce un peu sous le doigt. */
   .bouton, .carte-zoom button, .retour { transition: background-color .12s, color .12s, border-color .12s, transform 160ms var(--ease-out); }
@@ -1202,9 +1196,9 @@
       <div class="puces" id="fichePuces"></div>
     </div>
   </div>
-  <p class="fiche-date" id="ficheDate" title="Vie, inventaire, position et stats viennent de la dernière sauvegarde du monde envoyée au cloud : toutes les 2 minutes quand le serveur tourne, et à l’arrêt."></p>
+  <p class="fiche-date" id="ficheDate" title="Lu dans la dernière sauvegarde du monde : toutes les 2 minutes quand le serveur tourne, et à l’arrêt."></p>
   <div class="tuiles six" id="ficheTuiles"></div>
-  <!-- Tout à la suite, comme la page du serveur (plus d'onglets : on ne voyait pas qu'il fallait cliquer, 13/12/2026). -->
+  <!-- Tout à la suite, comme la page du serveur : pas d'onglets, personne ne cliquait dessus. -->
   <div id="fichePvp"></div>
   <section class="partie-fiche" id="partieStuff"><div class="titre"><h2><span class="mc-seul">Stuff</span><span class="pal-seul">Équipe</span></h2></div><div id="vueStuff"></div></section>
   <section class="partie-fiche pal-seul" id="partieInventaire"><div class="titre"><h2>Inventaire</h2></div><div id="vueInventaire"></div></section>
@@ -1274,8 +1268,8 @@
   const pluriel = (n, mot) => entier(n) + nb + mot + (n > 1 ? "s" : "");
 
   // ---------- squelettes du chargement ----------
-  // Ce que la page montrait à la dernière visite de ce serveur (nombre de joueurs, de classements, de
-  // repères…), gardé dans ce navigateur : les squelettes du chargement suivant ont la même forme.
+  // La forme de la page à la dernière visite de ce serveur, gardée dans ce navigateur : les squelettes
+  // suivants ont la même.
   const CLE_FORME = "cloudex-forme-" + ID;
   const forme = (() => { try { return JSON.parse(localStorage.getItem(CLE_FORME)) || {}; } catch (e) { return {}; } })();
   function retenir(k, v) {
@@ -1311,10 +1305,9 @@
     c.classList.remove("arrive"); void c.offsetWidth; c.classList.add("arrive");
     setTimeout(() => c.classList.remove("arrive"), 800);
   }
-  // Pose des éléments dans un conteneur sans toucher à ceux qui y sont déjà et n'ont pas changé. La
-  // page est relue toutes les 15 s : un nœud refait perd le foyer du clavier et la sélection, et
-  // relance ses animations. Chaque élément posé garde sa signature (son HTML au moment de la pose) ;
-  // au passage suivant, le nœud en place qui a la même signature reste, à sa place ou déplacé.
+  // Pose des éléments sans toucher à ceux qui n'ont pas changé : la page est relue toutes les 15 s, et un
+  // nœud refait perd le focus et la sélection, et relance ses animations. Chaque élément garde sa signature
+  // (son HTML au moment de la pose).
   function majEnfants(conteneur, elements) {
     const anciens = new Map();
     for (const a of conteneur.children) if (a.__pose != null) { if (!anciens.has(a.__pose)) anciens.set(a.__pose, []); anciens.get(a.__pose).push(a); }
@@ -1386,9 +1379,8 @@
       el("span", { classe: "pastille-poi", style: "--c:var(--survol)" }), el("span", null, el("b", null, barre("55%")), el("span", { classe: "coord" }, barre("70%"))))));
     squelettesProgres();
   }
-  // Les progrès avant leurs données : les onglets des catégories et une carte grise par progrès de la
-  // première catégorie. Ce que la dernière visite a montré (progresFaits, progresDesc) leur donne la
-  // hauteur des vraies cartes : lignes de la description, têtes de ceux qui ont fait le progrès.
+  // Les progrès avant leurs données. Ce que la dernière visite a montré (progresFaits, progresDesc) donne aux
+  // cartes grises la hauteur des vraies.
   function squelettesProgres() {
     const mc = jeuAttendu() === "minecraft", faits = forme.progresFaits || {}, descs = forme.progresDesc || {};
     $("categoriesProgres").replaceChildren(...CATEGORIES.map(([c, nom]) => el("button", { type: "button", role: "tab", tabindex: "-1", "aria-selected": String(c === categorieProgres) }, nom + " ", el("span", { classe: "compte" }, barre("26px")))));
@@ -1470,8 +1462,8 @@
   const ESSAIS_PATIENTS = 3;
 
   // ---------- adresse ----------
-  // null : pas encore de réponse ; false : à demander avec le code ; sinon { java, bedrock… }.
-  // Celles de la dernière visite d'abord, pour que la bannière ne bouge pas ; un refus les oublie.
+  // null : pas encore de réponse ; false : à demander avec le code ; sinon { java, bedrock… }. Celles de la
+  // dernière visite d'abord, pour que la bannière ne bouge pas.
   const CLE_ADRESSES = "cloudex-adresses";
   const gardees = () => { try { return JSON.parse(localStorage.getItem(CLE_ADRESSES)) || {}; } catch (e) { return {}; } };
   const garderAdresses = (a) => { const g = gardees(); if (JSON.stringify(g[ID]) === JSON.stringify(a)) return; g[ID] = a; try { localStorage.setItem(CLE_ADRESSES, JSON.stringify(g)); } catch (e) {} };
@@ -1631,8 +1623,7 @@
       if (a.console) adresse("Consoles", a.console);
     }
     if (adresses || !liste.querySelector(".adresse-form")) majEnfants(liste, neuves);   // on tape le code : rien ne bouge
-    // Les lignes sont relues à chaque appel : un bouton de jeu gardé d'un sondage à l'autre ne doit
-    // pas agir sur des lignes d'avant.
+    // Relues à chaque appel : un bouton gardé d'un sondage à l'autre ne doit pas agir sur des lignes d'avant.
     const lignes = () => [...liste.querySelectorAll(".adresse")].filter((l) => l.querySelector("dt"));   // pas le squelette
     if (jeuChoisi >= lignes().length) jeuChoisi = 0;
     const choisir = (i) => {
@@ -1724,8 +1715,8 @@
   }
 
   // ---------- joueurs ----------
-  // Tête du skin d'après un pseudo seul (classements, activité) : le joueur du monde s'il est connu,
-  // sinon mc-heads par le pseudo ; l'initiale reste tant que l'image n'est pas venue.
+  // Tête du skin d'après un pseudo seul : le joueur du monde s'il est connu, sinon mc-heads ; l'initiale
+  // reste tant que l'image n'est pas venue.
   function teteDe(pseudo, classe) {
     const nom = String(pseudo || "").replace(/^\./, "");
     if (d && d.jeu === "palworld") return el("span", { classe: classe + " pal", "aria-hidden": "true" }, avatarPal(joueurNomme(pseudo)));
@@ -1823,10 +1814,9 @@
   }
 
   // ---------- PvP ----------
-  // Serveur de combats (genre « pvp ») : le classement par mode et le journal des combats du plugin maison
-  // (mondePvp dans survie-gifi), à la place des joueurs, de la carte et des progrès d'une survie.
-  // Modes et cartes : mêmes identifiants que le plugin (Mode.java, Cartes.java) ; un inconnu garde son
-  // identifiant pour nom. Image : texture d'objet, « e: » le même objet enchanté, « w: » rendu du jeu (wiki).
+  // Classement et combats (mondePvp dans survie-gifi), à la place des joueurs, de la carte et des progrès.
+  // Mêmes identifiants que le plugin (Mode.java, Cartes.java) ; un inconnu garde son identifiant pour nom.
+  // Image : texture d'objet, « e: » le même objet enchanté, « w: » rendu du jeu (wiki).
   const MODES_PVP = [
     ["nodebuff", "NoDebuff", "Potions de soin et perles", "w:Splash_Potion_of_Healing"],
     ["debuff", "Debuff", "NoDebuff avec poison et lenteur", "w:Splash_Potion_of_Poison"],
@@ -2068,8 +2058,8 @@
   }
 
   // ---------- fil d'activité ----------
-  // Ce qui se passe maintenant (hôte, passage), puis les derniers relais : générations du
-  // monde à la suite envoyées par le même joueur.
+  // Ce qui se passe maintenant, puis les derniers relais : générations à la suite envoyées par le même
+  // joueur.
   function dessinerFil() {
     const fil = $("fil"), evts = [], h = d.hebergeur, filSquelette = !!fil.querySelector(".squelette");
     const evt = (qui, ...texte) => evts.push({ qui, texte });
@@ -2133,9 +2123,8 @@
     pumpkin: "pumpkin_side", carved_pumpkin: "carved_pumpkin", jack_o_lantern: "jack_o_lantern",
     grass_block: "grass_block_side", tnt: "tnt_side", bookshelf: "bookshelf", loom: "loom_front" };
 
-  // Skin d'un joueur chez mc-heads : par son UUID Mojang, ou par son pseudo pour un UUID hors ligne
-  // (version 3, launchers sans compte), que mc-heads ne connaît pas.
-  // Sans skin connu (Bedrock, pseudo inconnu, image en échec) : le skin par défaut du jeu, jamais une initiale.
+  // Skin chez mc-heads : par l'UUID Mojang, ou par le pseudo pour un UUID hors ligne (version 3), que
+  // mc-heads ne connaît pas. À défaut, le skin par défaut du jeu, jamais une initiale.
   function skin(sorte, j, taille) {
     const horsLigne = j && j.uuid && j.uuid.charAt(14) === "3";
     const qui = !j || j.bedrock ? "MHF_Steve" : horsLigne || !j.uuid ? (/^[A-Za-z0-9_]{3,16}$/.test(j.nom || "") ? j.nom : "MHF_Steve") : j.uuid;
@@ -2149,9 +2138,8 @@
 
   function icone(id, conteneur, avecReflet) {
     const t = TEXTURE[id] || id;
-    // Un objet à plat a sa texture d'objet ; un bloc (coffre, terre cuite…) est dessiné en 3D dans l'inventaire :
-    // son icône vient alors du wiki Minecraft (rendus du jeu, « Invicon_<nom anglais> », relayés par /api/icone),
-    // sinon sa texture de bloc.
+    // Un bloc est dessiné en 3D dans l'inventaire : son icône vient du wiki Minecraft (« Invicon_<nom
+    // anglais> », relayé par /api/icone), sinon sa texture de bloc.
     const anglais = langueEn["block.minecraft." + id] || langueEn["item.minecraft." + id];
     const sources = [MCASSET + versionMc() + "/assets/minecraft/textures/item/" + t + ".png",
       ...(anglais ? ["/api/icone?nom=" + encodeURIComponent(anglais.replace(/ /g, "_"))] : []),
@@ -2220,9 +2208,8 @@
   const DIMENSIONS = { overworld: "Surface", the_nether: "Nether", the_end: "End" };
   const MODES = ["Survie", "Créatif", "Aventure", "Spectateur"];
 
-  // La fiche avant ses données : chaque bloc à sa taille finale (nom, puces, HUD, tuiles, inventaire
-  // vide), rempli ensuite sur place. Sans joueur connu (lien direct, joueurs pas encore lus) : squelette.
-  // Toutes les stats du joueur en tuiles (l'ancien onglet « Stats » les répétait).
+  // La fiche avant ses données : chaque bloc à sa taille finale, rempli ensuite sur place. Sans joueur
+  // connu : squelette.
   const TUILES_FICHE = [["Temps de jeu", (j) => heures(j.secondes || 0)], ["Morts", (j) => entier(j.morts)],
     ["Créatures tuées", (j) => entier(j.creatures)], ["Joueurs tués", (j) => entier(j.joueursTues)],
     ["Distance", (j) => entier(j.km) + nb + "km"], ["Blocs minés", (j) => entier(j.blocsMines)]];
@@ -2253,9 +2240,8 @@
     dessinerStuff(null, j);
   }
 
-  // Le lien ne mène à aucun joueur de ce monde : le titre, et les joueurs du serveur pour retrouver le
-  // bon (même ordre que les cartes de la page, 12 au plus : « Tous les joueurs » mène aux autres).
-  // Rien de la fiche ne reste, ni squelette ni chiffres d'un autre.
+  // Le lien ne mène à aucun joueur de ce monde : le titre, et les joueurs du serveur (12 au plus). Rien de la
+  // fiche d'un autre ne reste.
   const ABSENTS_MAX = 12;
   function ficheIntrouvable() {
     if ($("fiche").hidden) animer($("fiche"));
@@ -2384,13 +2370,10 @@
   }
 
   // ---------- infobulle de Minecraft, dessinée comme en jeu ----------
-  // Même rendu que le jeu (26.2) : police bitmap du jeu (font/include/default.json : ascii, accentués,
-  // latin étendu ; largeur de chaque lettre lue dans l'image, une colonne d'écart, ombre décalée d'un
-  // pixel au quart de la couleur), fond #100010 à 94 % aux coins coupés et cadre violet en dégradé
-  // (sprites gui/sprites/tooltip/background et frame). Dessinée en pixels du jeu sur un canvas, agrandie
-  // sans lissage (2 pixels d'écran par pixel du jeu). Tant que la police n'est pas lue (ou si mcasset
-  // ne répond pas), le texte HTML de la bulle reste, avec la police Pixelify. Copie dans
-  // site/utilitaire.html et site/serveur.html : les garder pareilles.
+  // Police bitmap du jeu (font/include/default.json : largeur de chaque lettre lue dans l'image, une colonne
+  // d'écart, ombre d'un pixel au quart de la couleur), fond et cadre des sprites tooltip, en pixels du jeu
+  // sur un canvas agrandi sans lissage. Police pas lue : le texte HTML reste. Copie dans site/utilitaire.html
+  // et site/serveur.html : les garder pareilles.
   const POLICE_MC = "https://assets.mcasset.cloud/26.2/assets/minecraft/";
   let promessePoliceMc = null, glyphesMc = null;
   function chargerPoliceMcBulle() {
@@ -2425,7 +2408,7 @@
     const largeur = (t) => [...t].reduce((s, car) => s + (glyphes.get(car) || glyphes.get("?")).avance, 0);
     const w = Math.max(...lignes.map((l) => l.reduce((s, [t]) => s + largeur(t), 0)));
     const h = lignes.length > 1 ? lignes.length * 10 : 8;
-    // Marge du texte plus large que dans le jeu (4 px) : nouss trouvait le texte trop collé au cadre.
+    // Marge du texte plus large que dans le jeu (4 px) : choix de nouss.
     const M = 7;
     const W = w + 2 * M, H = h + 2 * M;
     const c = document.createElement("canvas");
@@ -2497,8 +2480,8 @@
     const r = b.getBoundingClientRect(), marge = 8, large = document.documentElement.clientWidth;
     const dx = !r.width ? 0 : r.right > large - marge ? Math.max(large - marge - r.right, marge - r.left) : r.left < marge ? marge - r.left : 0;
     b.style.setProperty("--dx", Math.round(dx) + "px");
-    // Décalée, la bulle d'un objet Minecraft (posée à côté de sa case) la recouvrirait : elle passe
-    // au-dessus, comme celle de Palworld.
+    // Décalée, la bulle d'un objet Minecraft recouvrirait sa case : elle passe au-dessus, comme celle de
+    // Palworld.
     if (dx && b.classList.contains("bulle")) b.style.setProperty("--dy", 2 - Math.round(r.height) + "px");
   }
   for (const evenement of ["pointerover", "focusin"]) $("fiche").addEventListener(evenement, (e) => {
@@ -2535,12 +2518,11 @@
   }
   window.addEventListener("hashchange", route);
   // ---------- progrès ----------
-  // Progrès du jeu (advancements) lus dans le monde : les grandes étapes, avec qui les a faites en
-  // premier, puis la liste de chacun dans sa fiche. Titres en français et icônes de mcasset.
+  // Lus dans le monde : les grandes étapes, avec qui les a faites en premier, puis la liste de chacun dans sa
+  // fiche.
   let progres = null, carteDonnees = null, cleMonde = null, mondeLu = false;
-  // Tous les progrès du jeu (Minecraft 26.3, data/minecraft/advancement du client.jar), dans l'ordre
-  // de leur arbre : [id, icône, cadre (0 tâche, 1 but, 2 défi), caché]. Un progrès caché n'apparaît
-  // que si quelqu'un l'a fait, comme en jeu.
+  // Tous les progrès du jeu (data/minecraft/advancement du client.jar), dans l'ordre de leur arbre : [id,
+  // icône, cadre (0 tâche, 1 but, 2 défi), caché]. Un progrès caché n'apparaît que si quelqu'un l'a fait.
   const LISTE_PROGRES = [["adventure/root","map",0],["adventure/avoid_vibration","sculk_sensor",0],["adventure/brush_armadillo","armadillo_scute",0],["adventure/crafters_crafting_crafters","crafter",0],["adventure/fall_from_world_height","water_bucket",0],["adventure/heart_transplanter","creaking_heart",0],["adventure/honey_block_slide","honey_block",0],["adventure/kill_a_mob","iron_sword",0],["adventure/kill_all_mobs","diamond_sword",2],["adventure/kill_mob_near_sculk_catalyst","sculk_catalyst",2],["adventure/shoot_arrow","bow",0],["adventure/bullseye","target",2],["adventure/sniper_duel","arrow",2],["adventure/spear_many_mobs","iron_spear",1],["adventure/throw_trident","trident",0],["adventure/very_very_frightening","trident",0],["adventure/totem_of_undying","totem_of_undying",1],["adventure/lightning_rod_with_villager_no_fire","lightning_rod",0],["adventure/minecraft_trials_edition","chiseled_tuff",0],["adventure/blowback","wind_charge",2],["adventure/lighten_up","copper_bulb",0],["adventure/overoverkill","mace",2],["adventure/under_lock_and_key","trial_key",0],["adventure/revaulting","ominous_trial_key",1],["adventure/who_needs_rockets","wind_charge",0],["adventure/ol_betsy","crossbow",0],["adventure/arbalistic","crossbow",2,1],["adventure/two_birds_one_arrow","crossbow",2],["adventure/whos_the_pillager_now","crossbow",0],["adventure/read_power_of_chiseled_bookshelf","chiseled_bookshelf",0],["adventure/salvage_sherd","brush",0],["adventure/craft_decorated_pot_using_only_sherds","decorated_pot",0],["adventure/sleep_in_bed","red_bed",0],["adventure/adventuring_time","diamond_boots",2],["adventure/play_jukebox_in_meadows","jukebox",0],["adventure/walk_on_powder_snow_with_leather_boots","leather_boots",0],["adventure/spyglass_at_parrot","spyglass",0],["adventure/spyglass_at_ghast","spyglass",0],["adventure/spyglass_at_dragon","spyglass",0],["adventure/trade","emerald",0],["adventure/summon_iron_golem","carved_pumpkin",1],["adventure/trade_at_world_height","emerald",0],["adventure/trim_with_any_armor_pattern","dune_armor_trim_smithing_template",0],["adventure/trim_with_all_exclusive_armor_patterns","silence_armor_trim_smithing_template",2],["adventure/use_lodestone","lodestone",0],["adventure/voluntary_exile","white_banner",0,1],["adventure/hero_of_the_village","white_banner",2,1],["end/root","end_stone",0],["end/kill_dragon","dragon_head",0],["end/dragon_breath","dragon_breath",1],["end/dragon_egg","dragon_egg",1],["end/enter_end_gateway","ender_pearl",0],["end/find_end_city","purpur_block",0],["end/elytra","elytra",1],["end/levitate","shulker_shell",2],["end/respawn_dragon","end_crystal",1],["husbandry/root","hay_block",0],["husbandry/allay_deliver_item_to_player","cookie",0,1],["husbandry/allay_deliver_cake_to_note_block","note_block",0,1],["husbandry/breed_an_animal","wheat",0],["husbandry/bred_all_animals","golden_carrot",2],["husbandry/fishy_business","fishing_rod",0],["husbandry/tactical_fishing","pufferfish_bucket",0],["husbandry/axolotl_in_a_bucket","axolotl_bucket",0],["husbandry/kill_axolotl_target","tropical_fish_bucket",0],["husbandry/make_a_sign_glow","glow_ink_sac",0],["husbandry/obtain_sniffer_egg","sniffer_egg",0,1],["husbandry/feed_snifflet","torchflower_seeds",0,1],["husbandry/plant_any_sniffer_seed","pitcher_pod",0,1],["husbandry/place_dried_ghast_in_water","dried_ghast",0],["husbandry/plant_seed","wheat",0],["husbandry/balanced_diet","apple",2],["husbandry/obtain_netherite_hoe","netherite_hoe",2],["husbandry/ride_a_boat_with_a_goat","oak_boat",0],["husbandry/safely_harvest_honey","honey_bottle",0],["husbandry/wax_on","honeycomb",0],["husbandry/wax_off","stone_axe",0],["husbandry/silk_touch_nest","bee_nest",0],["husbandry/tadpole_in_a_bucket","tadpole_bucket",0],["husbandry/leash_all_frog_variants","lead",0],["husbandry/froglights","verdant_froglight",2],["husbandry/tame_an_animal","lead",0],["husbandry/complete_catalogue","cod",2],["husbandry/remove_wolf_armor","shears",0],["husbandry/repair_wolf_armor","wolf_armor",0],["husbandry/whole_pack","bone",2],["husbandry/uh_oh","tnt",0],["nether/root","red_nether_bricks",0],["nether/distract_piglin","gold_ingot",0],["nether/fast_travel","map",2],["nether/find_bastion","polished_blackstone_bricks",0],["nether/loot_bastion","chest",0],["nether/find_fortress","nether_bricks",0],["nether/get_wither_skull","wither_skeleton_skull",0],["nether/summon_wither","nether_star",0],["nether/create_beacon","beacon",0],["nether/create_full_beacon","beacon",1],["nether/obtain_blaze_rod","blaze_rod",0],["nether/brew_potion","potion",0],["nether/all_potions","milk_bucket",2],["nether/all_effects","bucket",2,1],["nether/obtain_ancient_debris","ancient_debris",0],["nether/netherite_armor","netherite_chestplate",2],["nether/obtain_crying_obsidian","crying_obsidian",0],["nether/charge_respawn_anchor","respawn_anchor",0],["nether/return_to_sender","fire_charge",2],["nether/uneasy_alliance","ghast_tear",2],["nether/ride_strider","warped_fungus_on_a_stick",0],["nether/explore_nether","netherite_boots",2],["nether/ride_strider_in_overworld_lava","warped_fungus_on_a_stick",0],["story/root","grass_block",0],["story/mine_stone","wooden_pickaxe",0],["story/upgrade_tools","stone_pickaxe",0],["story/smelt_iron","iron_ingot",0],["story/iron_tools","iron_pickaxe",0],["story/mine_diamond","diamond",0],["story/enchant_item","enchanted_book",0],["story/shiny_gear","diamond_chestplate",0],["story/lava_bucket","lava_bucket",0],["story/form_obsidian","obsidian",0],["story/enter_the_nether","flint_and_steel",0],["story/cure_zombie_villager","golden_apple",1],["story/follow_ender_eye","ender_eye",0],["story/enter_the_end","end_stone",0],["story/obtain_armor","iron_chestplate",0],["story/deflect_arrow","shield",0]];
   const CATEGORIES = [["story", "Minecraft"], ["nether", "Nether"], ["end", "L’End"], ["adventure", "Aventure"], ["husbandry", "Agriculture"]];
   let categorieProgres = "story";
@@ -2602,10 +2584,9 @@
     $("progres").hidden = false;
     retenirFormeProgres(parCat.get(categorieProgres).tous);
   }
-  // La forme des cartes de la première catégorie (celle des squelettes), pour la visite suivante :
-  // progresFaits = { id: 1 ou 2 } pour un progrès fait (têtes et nom sur une ligne ou sur deux),
-  // progresDesc = { id: lignes de la description }. Mesuré sur les cartes posées ; liste pas à l'écran
-  // (fiche ouverte) : rien n'est mesuré, et sans forme déjà retenue, deux lignes dès qu'ils sont plusieurs.
+  // La forme des cartes de la première catégorie, pour la visite suivante : progresFaits = { id: 1 ou 2
+  // lignes de têtes et nom }, progresDesc =
+  // { id: lignes de la description }. Mesuré sur les cartes posées ; liste pas à l'écran : rien n'est mesuré.
   function retenirFormeProgres(cartes) {
     if (categorieProgres !== CATEGORIES[0][0]) return;
     const lis = [...$("listeProgres").children], visible = !!$("listeProgres").offsetParent;
@@ -2628,9 +2609,8 @@
   }
 
   // ---------- morts ----------
-  // Historique des morts (/api/morts), refait par le serveur en comparant les sauvegardes du monde
-  // (une toutes les 2 min de jeu) : quand, où (la dernière, s'il y en a eu plusieurs entre deux
-  // sauvegardes) et par quoi (créature ou joueur ; rien pour une chute, la lave…). Plus récentes d'abord.
+  // /api/morts, refait par le serveur en comparant les sauvegardes du monde. Cause : créature ou joueur ;
+  // rien pour une chute, la lave…
   let morts = null, cleMorts = null;
   async function chargerMorts() {
     if (cleMorts === d.generation) return;
@@ -2652,9 +2632,8 @@
     if (reste > 0 && !m.avant) l.push({ id: null, n: reste });
     return l;
   }
-  // Une ligne par mort, dans l'ordre réel. Plusieurs morts entre deux sauvegardes du monde
-  // (2 min de jeu) : chacune sa ligne et sa cause ; l'heure exacte et l'endroit ne sont connus
-  // que pour la dernière, les autres ont l'intervalle.
+  // Une ligne par mort. Plusieurs entre deux sauvegardes : l'heure exacte et l'endroit ne sont connus que
+  // pour la dernière, les autres ont l'intervalle.
   function deplier(m) {
     if (m.avant) return [{ m, cause: undefined, pos: m.pos, dim: m.dim, avant: m.avant }];
     const ids = [];
@@ -2711,9 +2690,8 @@
   }
 
   // ---------- carte ----------
-  // Le monde vu de dessus, région par région : chaque région (512 × 512 blocs) est une image rendue
-  // par le serveur depuis les blocs du monde (/api/tuile), refaite seulement quand la région change.
-  // Par-dessus : point d'apparition, joueurs, lits et repères. x vers l'est, z vers le sud.
+  // Chaque région (512 × 512 blocs) est une image rendue par le serveur (/api/tuile), refaite seulement quand
+  // elle change. x vers l'est, z vers le sud.
   const NOMS_DIM = { overworld: "Surface", the_nether: "Nether", the_end: "End" };
   // Le Nether et l'End n'ont de régions que si quelqu'un y est entré (progrès « root ») :
   // le jeu génère des chunks autour d'un portail sans que personne n'y aille.
@@ -2733,9 +2711,8 @@
   const couleurCss = (v) => v.startsWith("var(") ? getComputedStyle(document.documentElement).getPropertyValue(v.slice(4, -1)).trim() : v;
   const coordTexte = (p) => "X " + p[0] + (p[1] != null ? " · Y " + p[1] : "") + " · Z " + p[2];
 
-  // L'image d'une région, chargée à la demande (une seule fois).
-  // Les tuiles (≈ 100 Ko chacune) ne se demandent qu'une fois la carte près de l'écran : sur
-  // téléphone, la page s'ouvre sans les télécharger. Les redessins sont regroupés, un par image.
+  // Les tuiles (≈ 100 Ko chacune) ne se demandent qu'une fois la carte près de l'écran. Les redessins sont
+  // regroupés, un par image.
   let carteProche = !("IntersectionObserver" in window), redessinPrevu = false;
   const redessiner = () => { if (redessinPrevu) return; redessinPrevu = true; requestAnimationFrame(() => { redessinPrevu = false; dessinerCarte(); }); };
   if (!carteProche) new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting) && !carteProche) { carteProche = true; redessiner(); } }, { rootMargin: "600px 0px" }).observe($("carte"));
@@ -2879,9 +2856,8 @@
     dessinerReperes();
   }
 
-  // Les repères notés par les joueurs, pour la dimension affichée (rien n'est trouvé tout seul),
-  // rangés par type : un groupe par type, repliable (choix gardé dans ce navigateur ; un groupe de
-  // plus de 3 repères commence replié).
+  // Les repères des joueurs, pour la dimension affichée : un groupe repliable par type (choix gardé dans ce
+  // navigateur ; replié au départ au-delà de 3 repères).
   const ORDRE_TYPES = ["maison", "base", "portail", "hub", "ferme", "mine", "village", "autre"];
   const GROUPES_TYPE = { maison: "Maisons", base: "Bases", portail: "Portails", hub: "Hubs du Nether", ferme: "Fermes", mine: "Mines", village: "Villages", autre: "Autres" };
   const CRAYON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
@@ -3185,8 +3161,8 @@
   ];
 
   // Cartes de Palpagos et de l'Arbre-Monde (8192 px chez paldb, 512 px par tuile). Les positions du jeu
-  // (x, y de l'écran de carte) deviennent des fractions de l'image : x vient de l'axe Y du monde, y de
-  // l'axe X. L'Arbre-Monde a son échelle et son origine (position marquée carte: "arbre", palworld.js).
+  // deviennent des fractions de l'image : x vient de l'axe Y du monde, y de l'axe X. L'Arbre-Monde a son
+  // échelle et son origine (carte: "arbre", palworld.js).
   const MONDE_MIN_X = -1099400, MONDE_MIN_Y = -724400, MONDE_TAILLE = 1448800, ARBRE_PAS = 1335.144531, ARBRE_TAILLE = 341797;
   const CARTES_PAL = [["palpagos", "Palpagos"], ["arbre", "Arbre-Monde"]];
   const carteDe = (p) => (p && p.carte === "arbre" ? "arbre" : "palpagos");
@@ -3323,9 +3299,8 @@
     window.addEventListener("resize", () => { if (d && d.jeu === "palworld" && vuePal.taille) placerPlan(); });
   }
 
-  // Paldex : tous les pals numérotés du jeu ; ceux que personne n'a encore vus en silhouette.
-  // Filtres (page et fiche) : vus, possédés ou manquants ; éléments (l'un ou l'autre), aptitudes au
-  // travail (toutes celles choisies), nom ou n°. Un clic sur un pal vu ouvre sa fenêtre (ouvrirEspece).
+  // Paldex : ceux que personne n'a encore vus en silhouette. Filtres : éléments (l'un ou l'autre), aptitudes
+  // au travail (toutes celles choisies).
   const filtresVides = (statut) => ({ statut, elements: new Set(), travaux: new Set(), texte: "" });
   const filtresActifs = (F) => F.elements.size + F.travaux.size + (F.texte ? 1 : 0);
   let filtrePaldex = filtresVides("tous");          // Paldex de la page
@@ -3562,9 +3537,7 @@
     return promesse;
   }
 
-  // Fiche d'un joueur de Palworld : son équipe et ses meilleurs pals comme sur leur écran dans le jeu,
-  // son inventaire (équipement, armes, sac), son Paldex et ses succès. Le détail (pals, inventaire,
-  // points de statut) vient de /api/joueur, lu avec le reste du monde par le Worker.
+  // Fiche d'un joueur de Palworld. Le détail (pals, inventaire, points de statut) vient de /api/joueur.
   const ELEMENTS_ORDRE = ["n", "f", "e", "l", "h", "s", "d", "t", "g"];   // numéro du jeu → lettre de PALS_TEXTE
   // Fond de l'étiquette d'une attaque, par numéro d'élément (relevé sur l'écran du jeu pour Ténèbres et Glace).
   const ETIQUETTES = ["#8e8278", "#d9532e", "#2f74d6", "#cf9f16", "#4f9a32", "#3c2355", "#83389f", "#a2663a", "#18b0c0"];
@@ -3786,10 +3759,9 @@
     chargerJoueurs();
   }
 
-  // Menu du haut. Un clic garde son onglet actif pendant le défilement, puis la section atteinte a
-  // un éclat bref. Sinon, l'onglet suit la lecture : la section de la colonne principale dont le haut
-  // a passé le premier quart de l'écran ; « Activité » seulement quand elle est sous les autres
-  // (mobile), pas quand elle est à côté, dans la colonne de droite.
+  // Menu du haut. Un clic garde son onglet actif pendant le défilement ; sinon, l'onglet suit la section dont
+  // le haut a passé le premier quart de l'écran. « Activité » seulement quand elle est sous les autres
+  // (mobile).
   {
     const liens = [...document.querySelectorAll('.onglets a[href^="#"]')], haut = document.querySelector(".haut");
     const SECTIONS = ["classementPvp", "combatsPvp", "joueurs", "carte", "progres", "classements", "activite"];
@@ -3846,8 +3818,8 @@
   squelettesEtat(); squelettesJoueurs(); squelettesMonde();
   if (/^#joueur\/[0-9a-f-]{36}$/.test(location.hash)) (estPvp() ? ouvrirFichePvp : montrerFiche)(null);
   // ---------- dans l'appli (tout en un) ----------
-  // Seulement dans l'iframe de l'appli Cloudex (https://appli.survie, hôte virtuel de WebView2) :
-  // ailleurs la page ne change pas. Les messages ne sont acceptés que de cette origine-là.
+  // Seulement dans l'iframe de l'appli (https://appli.survie, hôte virtuel de WebView2) : les messages ne
+  // sont acceptés que de là.
   const ORIGINE_APPLI = "https://appli.survie";
   let mdpAppli = null;
   function noeudMdp(mdp) {
@@ -3892,9 +3864,8 @@
     document.querySelector(".onglets").after(retour);
     document.querySelector(".haut-dedans").append(poste);
     let dock = null, vu = "";
-    // Un bouton qui vient d'apparaître, de changer de texte ou de place ignore les clics pendant
-    // un court instant : on ne clique pas sans le vouloir sur celui qui arrive sous la souris
-    // (Héberger → Annuler, Arrêter décalé par « Passer la main »…).
+    // Un bouton qui vient d'apparaître, de changer de texte ou de place ignore les clics un court instant :
+    // on ne clique pas sans le vouloir sur celui qui arrive sous la souris.
     const GARDE_CLIC = 600, places = new Map();
     function garder() {
       const maintenant = performance.now(), vus = new Set();
@@ -3944,9 +3915,8 @@
         gerer.cible = m.gerer.cible;
         gerer.addEventListener("click", () => { if (performance.now() - (gerer.depuis || 0) >= GARDE_CLIC) clic(m.gerer.cible); });
       }
-      // Gérer tout à droite, à une place fixe : avant, il était à gauche des boutons et glissait
-      // quand « Envoi… » devenait « Héberger chez moi » (plus long), qui arrivait alors sous la
-      // souris de celui qui visait Gérer et relançait le serveur (21/12/2026).
+      // Gérer tout à droite, à une place fixe : à gauche, il glissait quand un bouton s'allongeait, et
+      // « Héberger » arrivait sous la souris.
       poste.replaceChildren(...m.boutons.map(bouton), gerer);
       // Avancement (préparation, envoi) sur le filet de la barre du haut ; bandeaux (demandes
       // d'entrée, alertes) sous la bannière.
@@ -4022,9 +3992,8 @@
 })();
 </script>
 <script>
-// « Mes serveurs » : menu de la barre. Le site demande au Worker des serveurs ceux où cette connexion
-// est reconnue (/api/mes-serveurs : appli Cloudex vue ici, ou joueur accepté depuis là). Rien dans
-// l'appli (?appli) : elle a sa propre liste. Le même menu est dans index.html, sans le souvenir.
+// « Mes serveurs » : ceux où cette connexion est reconnue (/api/mes-serveurs). Rien dans l'appli (?appli),
+// qui a sa propre liste. Le même menu est dans index.html, sans le souvenir.
 (() => {
   const menu = document.getElementById("mesServeurs");
   if (!menu || /[?&]appli(=|&|$)/.test(location.search)) return;

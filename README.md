@@ -3,9 +3,12 @@
 </p>
 
 <p align="center">
-  Minecraft et Palworld entre potes, avec la puissance de vos PC.<br>
-  Le monde suit celui qui héberge, l'adresse ne change jamais.
+  Minecraft et Palworld entre potes, gratuit et libre.
 </p>
+
+<img src=".github/images/cloudflare.svg" alt="" width="20" height="20">&nbsp; **Tes données chez toi** : sur vos PC et ton propre compte Cloudflare.<br>
+<img src=".github/images/windows.svg" alt="" width="20" height="20">&nbsp; **La puissance de vos PC** : le plus costaud du groupe peut prendre la main.<br>
+<img src=".github/images/perle.png" alt="" width="20" height="20">&nbsp; **Chacun son tour** : Tom arrête, Kenzo reprend le même monde.
 
 <p align="center">
   <a href="https://github.com/NOUSSS/playcloudex/releases/latest/download/Cloudex.zip"><img src=".github/images/telecharger.webp" alt="Télécharger pour Windows" height="46"></a>
@@ -13,7 +16,7 @@
   <a href="https://playcloudex.com"><img src=".github/images/site.webp" alt="playcloudex.com" height="46"></a>
 </p>
 
-<p align="center">Gratuit et libre, Windows 10 et 11</p>
+<p align="center">Windows 10 et 11</p>
 
 <p align="center">
   <img src=".github/images/accueil.webp" alt="La page d'un serveur : qui est en ligne, les joueurs, les classements" width="100%">

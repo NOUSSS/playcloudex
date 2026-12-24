@@ -199,9 +199,8 @@ final class Regles implements Listener {
         }
     }
 
-    // Faite à la main : setDirection de Bukkit la pousse dix fois trop fort (25 blocs en 7 tics), et le jeu du
-    // joueur, qui la fait voler tout seul à 0,1 par tic, la montrerait loin de là où elle est. Il ne reçoit pas
-    // sa vitesse de départ avec elle : elle part juste après.
+    // Faite à la main : setDirection de Bukkit la pousse dix fois trop fort. Le joueur ne reçoit pas sa
+    // vitesse de départ avec elle : elle part juste après, sinon il la verrait loin de là où elle est.
     static void bouleDeFeu(Player j) {
         Vector v = j.getLocation().getDirection();
         Location l = j.getEyeLocation();

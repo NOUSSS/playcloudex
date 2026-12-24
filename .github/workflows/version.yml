@@ -1,9 +1,6 @@
-# Fabrique une version de Cloudex et la publie dans les Releases du dépôt : l'appli que tout le monde
-# télécharge, et d'où elle se met à jour (app/src/Versions.cs). À chaque fusion sur main qui change
-# l'appli, le site ou les Workers qu'elle embarque. Sur une PR : fabrique seulement (essai), le zip se
-# prend dans les fichiers du lancement. Dépôt privé : rien n'est publié, personne ne pourrait le lire.
-# Publié seulement si les bancs et l'essai complet sous Windows (essai-windows.yml, son secret) réussissent.
-# Machine : comme publier-appli.yml.
+# Fabrique une version de Cloudex et la publie dans les Releases, d'où l'appli se met à jour
+# (app/src/Versions.cs). Publiée seulement si les bancs et essai-windows.yml réussissent. Sur une PR :
+# fabrique le zip, sans le publier. Dépôt privé : rien n'est publié. Machine : comme publier-appli.yml.
 name: Version de Cloudex
 
 on:

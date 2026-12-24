@@ -1,7 +1,5 @@
-// Essai de Nuage.Remplacer (Nuage.cs) et de Creation.PlacerPuisEnregistrer (Creation.cs) : ce qui
-// reste sur le disque quand une mise à jour ou une création de serveur s'arrête au mauvais moment.
-// Sur l'exe compilé, dans un dossier temporaire : ni fenêtre, ni réseau, ni fichier de l'appli.
-// Écrit en C# 5 pour se compiler aussi avec le csc de Windows.
+// Essai de Nuage.Remplacer et de Creation.PlacerPuisEnregistrer : ce qui reste sur le disque quand une mise à
+// jour ou une création s'arrête au mauvais moment. En C# 5, pour se compiler aussi avec le csc de Windows.
 // Linux : mcs -codepage:utf8 -out:/tmp/build/essai-remplacer.exe essai-remplacer.cs && mono /tmp/build/essai-remplacer.exe <Cloudex.exe>
 // Windows : C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /codepage:65001 /out:essai-remplacer.exe essai-remplacer.cs
 //           puis essai-remplacer.exe <copie de test de Cloudex.exe> (un cas de plus : un vrai exe qui tourne).

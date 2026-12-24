@@ -1,14 +1,9 @@
-﻿# Déploie le Worker « cloudex-mcp » : le serveur MCP de Cloudex (agents IA : Claude, ChatGPT, Cursor…
-# lisent les mondes et l'état des serveurs, en lecture seule). Il ne touche pas à survie-gifi : il lit
-# son seau R2, son Coordinateur (Durable Object d'un autre script) et ses routes /public/ (service).
-# Modules : mcp.js (principal, OAuth, comptes, Durable Object Gardien), mcp-outils.js, mcp-monde.js,
-# mcp-mots.js, mcp-agents.js, mcp-images.js.
-# Le jeton Cloudflare se passe par la variable d'environnement CLOUDFLARE_API_TOKEN :
-# il ne doit jamais être écrit dans un fichier de ce dossier.
-# Compte : reglages.json à la racine du dépôt (voir app\src\reglages.ps1). survie-gifi doit être en
-# ligne avant (liaisons vers son seau, son Coordinateur et lui-même).
-# Le secret POIVRE (clé des empreintes des phrases de compte) est créé au premier envoi et JAMAIS
-# changé ensuite : tous les comptes en dépendent.
+﻿# Déploie le Worker « cloudex-mcp » (mcp.js), qui lit le seau, le Coordinateur et les routes /public/ de survie-gifi :
+# celui-ci doit être en ligne avant.
+# Jeton Cloudflare : variable d'environnement CLOUDFLARE_API_TOKEN, jamais dans un fichier de ce dossier.
+# Compte : reglages.json à la racine du dépôt (app\src\reglages.ps1).
+# Le secret POIVRE (clé des empreintes des phrases) est créé au premier envoi et JAMAIS changé : tous les
+# comptes en dépendent.
 $ErrorActionPreference = 'Stop'
 $jeton = $env:CLOUDFLARE_API_TOKEN
 if (-not $jeton) { throw 'Définis CLOUDFLARE_API_TOKEN avant de lancer ce script.' }

@@ -1,18 +1,12 @@
-// Sauvegardes du monde sur ce PC (sauvegardes\<serveur>), sans doublons : chaque fichier n'y
-// est gardé qu'une fois, compressé et rangé par son contenu (objets\<sha256>.gz, même format
-// que l'envoi au cloud), et chaque sauvegarde n'est que la liste de ses fichiers
-// (points\<sorte>-<date>.json). D'une partie à l'autre, seules les régions où l'on est passé
-// changent : dix sauvegardes pèsent à peu près un monde, plus ce qui a bougé.
+// Sauvegardes du monde sur ce PC, sans doublons : chaque fichier est gardé une fois, rangé par son contenu
+// (objets\<sha256>.gz), et une sauvegarde n'est que la liste de ses fichiers (points\<sorte>-<date>.json).
 //
-// Et ce qui a bougé ne pèse presque rien (22/12/2026) : quand l'appli ne fait rien (Allegement.cs), une
-// région qui a une version plus récente n'est plus gardée que comme ce qui l'en sépare (Regions.cs),
-// dans objets\<sha256>.dif (le sha256 de cette version, celui de la différence, la différence). La plus
-// récente reste entière. Une sauvegarde qui se fait ou se relit n'attend donc jamais ce calcul.
+// Quand l'appli ne fait rien (Allegement.cs), une région qui a une version plus récente n'est gardée que
+// comme sa différence avec elle (Regions.cs, objets\<sha256>.dif). La plus récente reste entière : une
+// sauvegarde qui se fait ou se relit n'attend jamais ce calcul.
 //
-// Jusqu'à la version 46, chaque sauvegarde était un zip du monde entier ; ceux que l'appli a
-// faits (auto-, conflit-, avant-synchro-) sont convertis tels quels, puis effacés une fois la
-// conversion écrite. Les autres zips (original-cloudnord-…, ceux posés à la main) ne sont
-// jamais touchés.
+// Les zips que l'appli faisait avant (auto-, conflit-, avant-synchro-) sont convertis puis effacés. Les
+// autres (original-cloudnord-…, ceux posés à la main) ne sont jamais touchés.
 
 using System;
 using System.Collections.Generic;
@@ -130,9 +124,8 @@ namespace SurvieGifi
             Json.Ecrire(Path.Combine(Points(dossier), p.Nom + ".json"), p.VersJson());
         }
 
-        // Nouvelle sauvegarde des fichiers donnés (chemins en « / », relatifs à « racine », le
-        // dossier du serveur), avec leur sha256 quand il est connu : seuls les contenus absents
-        // sont lus et rangés, plusieurs à la fois. « generation » : celle du cloud qui a le même monde, ou 0.
+        // Chemins en « / », relatifs à « racine ». Seuls les contenus absents sont lus et rangés.
+        // « generation » : celle du cloud qui a le même monde, ou 0.
         public static PointSauvegarde Creer(string dossier, string sorte, string racine, Dictionary<string, Fichier> fichiers,
             long generation, string par, Action<string> journal)
         {
@@ -169,9 +162,8 @@ namespace SurvieGifi
             }
         }
 
-        // Les zips faits par l'appli jusqu'à la version 46 deviennent des sauvegardes sans doublons.
-        // Un zip n'est effacé qu'une fois sa sauvegarde écrite et tous ses contenus rangés ; un zip
-        // illisible reste tel quel. Rien d'autre n'est touché. Renvoie le nombre de zips convertis.
+        // Un zip n'est effacé qu'une fois sa sauvegarde écrite et tous ses contenus rangés ; illisible, il
+        // reste tel quel. Renvoie le nombre de zips convertis.
         public static int ConvertirZips(string dossier, Action<string> journal)
         {
             if (!Directory.Exists(dossier)) return 0;
@@ -370,9 +362,8 @@ namespace SurvieGifi
             return p.Fichiers.Count;
         }
 
-        // Garde chaque région qui a une version plus récente comme sa différence avec elle. L'entière n'est
-        // effacée qu'une fois la différence relue du disque et vérifiée. Renvoie les octets gagnés ; annulé :
-        // s'arrête à la région en cours (moins d'une seconde).
+        // L'entière n'est effacée qu'une fois la différence relue du disque et vérifiée. Renvoie les octets
+        // gagnés ; annulé : s'arrête à la région en cours.
         public static long Reduire(string dossier, System.Threading.CancellationToken annul)
         {
             long gagnes = 0;

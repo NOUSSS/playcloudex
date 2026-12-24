@@ -1,10 +1,8 @@
-// La fenêtre de Cloudex : elle montre le site de l'installation (Instance.Site), sans barre d'adresse.
-// L'interface locale (app\ui\index.html) reste le secours : pas encore de serveur, site muet, trop ancien
-// ou qui dit non (« fenetre » à false sur /api/fenetre : retour en arrière de tous les PC sans rien
-// republier). Le site ne parle au PC que par les ordres du canal ; la fenêtre n'écoute de lui que
-// « prete » et « ticket » (MessageDuSite).
-// Pendant un hébergement, fermer la fenêtre la range près de l'horloge : la page est fermée avec ses
-// processus, il ne reste que Cloudex.exe et le serveur de jeu. Sans hébergement, tout se ferme.
+// La fenêtre de Cloudex montre le site (Instance.Site). L'interface locale (app\ui) reste le secours : pas
+// encore de serveur, site muet, trop ancien, ou /api/fenetre à false (retour en arrière de tous les PC sans
+// rien republier). Le site ne parle au PC que par les ordres du canal ; la fenêtre n'écoute de lui que
+// « prete » et « ticket ». Fermée pendant un hébergement, elle se range près de l'horloge et la page est
+// fermée avec ses processus.
 
 using System;
 using System.Collections.Generic;

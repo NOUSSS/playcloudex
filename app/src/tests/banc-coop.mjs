@@ -1,6 +1,5 @@
-// Banc de la conversion d'une partie Palworld en coop (coop/coop.js) : un petit monde fabriqué ici, où
-// chaque endroit qui porte l'identifiant de l'hôte est connu, plus des leurres (les mêmes octets
-// ailleurs) qui ne doivent pas bouger. Aucun réseau, aucun fichier écrit.
+// Banc de la conversion d'une partie Palworld en coop (coop/coop.js) : un petit monde fabriqué ici, avec des
+// leurres (les mêmes octets ailleurs) qui ne doivent pas bouger.
 // Usage : node banc-coop.mjs <dépôt> [<dossier d'une vraie partie en coop, sous SaveGames/<compte Steam>/>]
 import { readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";

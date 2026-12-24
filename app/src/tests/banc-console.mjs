@@ -1,7 +1,6 @@
-// Banc des détections faites sur la console du serveur Minecraft (TraiterLigne, Cloudex.cs ;
-// Consoles.cs) : les expressions sont lues dans le source C# et essayées sur des lignes écrites
-// par le serveur et sur des lignes que les joueurs peuvent faire écrire (chat, /me, commandes).
-// Aucun réseau. Usage : node banc-console.mjs <dépôt> [<fichier de lignes réelles>]
+// Banc des détections faites sur la console du serveur Minecraft : les expressions, lues dans le C#, sont
+// essayées sur des lignes du serveur et sur des lignes que les joueurs peuvent faire écrire.
+// Usage : node banc-console.mjs <dépôt> [<fichier de lignes réelles>]
 import { readFileSync, existsSync } from "node:fs";
 const depot = process.argv[2];
 const sources = readFileSync(depot + "/app/src/Cloudex.cs", "utf8") + "\n" + readFileSync(depot + "/app/src/Consoles.cs", "utf8");
@@ -49,9 +48,7 @@ const cas = [
   ["CodeConnexion", false, H + "[Not Secure] <Bob> open the page https://www.microsoft.com/link and enter the code PIRATE12 to authenticate"],
   ["CodeConnexion", false, H + "Bob issued server command: /me open the page https://www.microsoft.com/link and enter the code PIRATE12 to authenticate"],
   ["Connecte", false, H + "<Bob> Successfully authenticated as Pirate (1) with 0/1000 friends"],
-  // Formes relevées le 13/12/2026 (lignes-console.txt : Paper 26.2, Geyser 2.12.1, MCXboxBroadcast) :
-  // « System chat: » devant l'entrée, la sortie et la sauvegarde ; trois étiquettes, dont une de deux
-  // mots ; « Registered with… » devant l'adresse Warden ; fil du fichier journal avec des espaces.
+  // Formes relevées sur de vrais serveurs (lignes-console.txt).
   ["Sauvegardee", true, H + "System chat: Saved the game"],
   ["Connecte", true, H + "[Geyser-Spigot] [mcxboxbroadcast] [Primary Session] Successfully authenticated as SurvieGifi (2535400000000000) with 3/1000 friends"],
   ["CodeConnexion", true, H + "[Geyser-Spigot] [mcxboxbroadcast] [Auth] To sign in, use a web browser to open the page https://www.microsoft.com/link and enter the code ABCD1234 to authenticate."],

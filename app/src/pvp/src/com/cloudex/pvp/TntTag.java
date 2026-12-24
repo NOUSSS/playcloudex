@@ -17,9 +17,8 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
-// Le TNT Tag d'Hypixel : quelques joueurs ont la TNT sur la tête et la refilent en frappant quelqu'un. À la fin de la
-// manche elle explose, eux avec et ceux qui sont collés à eux ; on recommence jusqu'au dernier. À six ou moins, c'est la
-// finale : une seule TNT, et tout le monde ramené au milieu avant chaque manche.
+// Le TNT Tag d'Hypixel. À six ou moins, c'est la finale : une seule TNT, et tout le monde ramené au milieu
+// avant chaque manche.
 final class TntTag extends Jeu {
     // Vitesse II en courant, IV avec la TNT, un tiers de porteurs, finale à six : relevés sur Hypixel. Les durées y sont
     // de 55 s au début et d'une vingtaine à la fin ; entre les deux, elles sont estimées.

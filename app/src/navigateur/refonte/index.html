@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cloudex : pistes de refonte</title>
-<!-- Prototype cliquable de trois directions pour refaire l'appli autour de l'hébergement.
-     Rien n'est lancé, rien ne part au cloud : tout est simulé dans cette page.
-     Servi par ../servir.mjs à /refonte/ ; ?d=A|B|C choisit la direction, ?e=libre|demarrage|moi|autre
-     l'état du serveur affiché, ?capture cache la barre du prototype. -->
+<!-- Prototype cliquable de trois directions pour refaire l'appli ; tout est simulé dans cette page.
+     Servi par ../servir.mjs à /refonte/ ; ?d=A|B|C choisit la direction, ?e=libre|demarrage|moi|autre l'état
+     du serveur,
+     ?capture cache la barre du prototype. -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,800&display=swap">
@@ -422,8 +422,7 @@
   }
 
   // ======================= A : Épuré =======================
-  // Même charpente qu'aujourd'hui, mais une seule chose par ligne : état + une action, l'adresse,
-  // qui joue. La console tient sur une ligne ; sauvegardes, accès et réglages passent dans un tiroir.
+  // Une seule chose par ligne ; sauvegardes, accès et réglages passent dans un tiroir.
   function rendreA() {
     const s = srv(), e = etat();
     const joueurs = S.joueurs[s.id] || [];
@@ -465,9 +464,7 @@
   }
 
   // ======================= B : Selon le moment =======================
-  // L'écran change avec la situation. Libre : une clé, une phrase, un bouton. Chez un autre :
-  // l'adresse à copier. Chez moi : le poste de l'hôte (console au centre, demandes et joueurs à côté).
-  // Tout ce qui est rare (sauvegardes, qui peut entrer, réglages) est derrière « Gérer ».
+  // L'écran change avec la situation (libre, chez un autre, chez moi) ; le reste est derrière « Gérer ».
   const plugins = (s) => s.id === "principal";
   function boutonGerer(s, nu) {
     return `<button class="bouton ${nu ? "nu" : "petit"} gerer" data-feuille="sauvegardes"><svg width="16" height="16"><use href="#i-reglages"/></svg>Gérer${plugins(s) ? `<span class="point" title="Plugins à mettre à jour"></span>` : ""}</button>`;
@@ -587,8 +584,7 @@
   }
 
   // ======================= C : Le tableau à clés =======================
-  // Plus de liste à gauche : les serveurs pendent à un tableau en haut, chacun sa clé. Dessous,
-  // le serveur choisi et quatre onglets courts ; aucun ne défile à 1000 × 820.
+  // Les serveurs pendent à un tableau en haut ; dessous, le serveur choisi et quatre onglets courts.
   function rendreC() {
     const s = srv(), e = etat();
     const joueurs = S.joueurs[s.id] || [];

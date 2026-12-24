@@ -1,7 +1,6 @@
-// Outils du MCP de Cloudex (Worker cloudex-mcp, mcp.js) : ce que Claude peut demander sur les serveurs
-// d'un compte, en lecture seule. Chaque outil reçoit ctx = { env, ids (serveurs permis), admin } et
-// rend du texte pour Claude (une image pour un .png). Le monde lu est la dernière génération envoyée
-// par l'hôte (toutes les 2 min environ pendant qu'il héberge), pas le jeu en direct.
+// Outils du MCP de Cloudex, en lecture seule. Chaque outil reçoit ctx = { env, ids (serveurs permis), admin }
+// et rend du texte (une image pour un .png). Le monde lu est la dernière génération envoyée par l'hôte, pas
+// le jeu en direct.
 import {
   heure, ilYa, duree, octetsObjet, octetsGardes, jsonObjet, manifeste, dossierMonde, Longs, lireNbt,
   nbtFichier, nbtEnJson, uuidDe, court, morceau, dateMorceau, DIMS, dimension, cheminRegion, sectionsDe,
@@ -620,9 +619,8 @@ outil({
     }
     l.push("level.dat (Data) : " + jsonCompact(nbtEnJson(Object.fromEntries(Object.entries(d).filter(([k]) => k !== "Player" && k !== "DragonFight" && k !== "CustomBossEvents"))), 15000));
     if (d.DragonFight) l.push("Dragon : " + jsonCompact(nbtEnJson(d.DragonFight), 1500));
-    // 26.x : règles de jeu, météo, bordure, génération (graine) dans les données de chaque dimension
-    // (celles de l'overworld valent pour le monde ; de l'End, seulement le combat du dragon) ; avant,
-    // dans data/ ou level.dat. Les cartes (objets) sont seulement comptées.
+    // 26.x : règles, météo, bordure et graine dans les données de chaque dimension (celles de l'overworld
+    // valent pour le monde ; de l'End, seulement le combat du dragon) ; avant, dans data/ ou level.dat.
     const dossiers = ["/data/minecraft/", "/dimensions/minecraft/overworld/data/minecraft/", "/dimensions/minecraft/the_end/data/minecraft/"].map((d) => monde + d);
     const lus = Object.keys(w.fichiers).filter((x) => {
       const d = dossiers.find((p) => x.startsWith(p));
