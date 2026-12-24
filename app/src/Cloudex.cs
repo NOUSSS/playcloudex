@@ -226,6 +226,7 @@ namespace Cloudex
         public string CodeTest;                         // code d'accès tapé tout seul au lancement (test)
         public string CreationTest;                     // « id:version[:adresse] » : création lancée toute seule (test, admin)
         public bool AdresseTest;                        // le serveur affiché reçoit une adresse (test, admin)
+        public bool Rangee;                             // --rangee : sans fenêtre, après une mise à jour pendant le sommeil (Fenetre.cs)
         public string Lien, CodeLien;                   // lien cloudex:// reçu (site), et le code d'accès qu'il donne
         public bool InterfaceLocale, InterfaceSite;     // --interface=locale ou site : force ce que montre la fenêtre (Fenetre.cs)
         public string Ecran;                            // --ecran=connexion ou creation : l'interface locale s'ouvre dessus (Groupes.cs)
@@ -255,6 +256,7 @@ namespace Cloudex
             var cr = args.FirstOrDefault(x => x.StartsWith("--creer="));
             if (cr != null) CreationTest = cr.Substring("--creer=".Length);
             AdresseTest = args.Contains("--donner-adresse");
+            Rangee = args.Contains("--rangee");
             InterfaceLocale = args.Contains("--interface=locale");
             InterfaceSite = args.Contains("--interface=site");
             int portSite = Nombre(args, "--site-essai=");
@@ -1205,7 +1207,7 @@ namespace Cloudex
                 migration = MesServeurs.Liste.Count == 0 && !string.IsNullOrEmpty(Connexion.Cle);
             }
             ecranVoulu = options.Ecran;
-            rangee = !apercu && SuiviDansLOnglet(options.Lien);
+            rangee = !apercu && (SuiviDansLOnglet(options.Lien) || (options.Rangee && ResteEnSommeil));
             rangerApresLien = !rangee && LienCloudex.Relie(options.Lien);
             if (!rangee) CreerVue();
         }
@@ -3387,6 +3389,7 @@ namespace Cloudex
             if (onglet)
             {
                 finRangee = DateTime.MinValue;
+                SortirDuSommeil();
                 if (rangee) AttendreOnglet(lien);
                 if (!extinction) fermetureDemandee = false;
             }
@@ -3519,6 +3522,12 @@ namespace Cloudex
         {
             if (apercu || !Connexion.Prete) return;
             var t = DateTime.Now;
+            if (enSommeil)
+            {
+                SuivreCanal(t);
+                if (t >= prochaineMaj) VerifierMaj();
+                return;
+            }
             CederAuJeu(t);
             if (migration && t >= prochaineMigration) MigrerConnexion();
             if (MesServeurs.Liste.Count > (actuel == null ? 0 : 1) && t >= prochainsAutres) SonderAutres();
@@ -6350,6 +6359,7 @@ namespace Cloudex
 
         protected override void WndProc(ref Message m)
         {
+            if (m.Msg == WM_QUERYENDSESSION) finDeSession = (m.LParam.ToInt64() & ENDSESSION_LOGOFF) != 0;
             if (m.Msg == WM_QUERYENDSESSION && RetenirExtinction((m.LParam.ToInt64() & ENDSESSION_LOGOFF) != 0))
             {
                 m.Result = IntPtr.Zero;
@@ -6426,7 +6436,7 @@ namespace Cloudex
                 if (e.CloseReason == CloseReason.UserClosing && !fermetureDemandee && !options.Test)
                 {
                     // Le serveur va redémarrer sur une sauvegarde : fenêtre rangée, il continue.
-                    if (retourApres == null && (etat == Etat.Arret || etat == Etat.Envoi || reglagesEnCours || retourEnCours)) fermetureDemandee = true;
+                    if (retourApres == null && (etat == Etat.Arret || etat == Etat.Envoi || reglagesEnCours || retourEnCours)) fermetureDemandee = !ResteEnSommeil;
                     RangerPresDeLHorloge();
                     return;
                 }
@@ -6445,6 +6455,12 @@ namespace Cloudex
                     fermetureDemandee = true;
                     var t = Arreter(null, true);
                 }
+                return;
+            }
+            if (!occupe && !rangee && e.CloseReason == CloseReason.UserClosing && !fermetureForcee && !fermetureDemandee && !fermerApresPassage && ResteEnSommeil)
+            {
+                e.Cancel = true;
+                RangerPresDeLHorloge();
                 return;
             }
             if (etat == Etat.Synchro && jeton != null)
@@ -6519,7 +6535,8 @@ namespace Cloudex
                 Journal("[Appli] Mise à jour de l'appli (version " + version + ")…");
                 EnvoyerEtat();
                 bool redemarrer = await Task.Run(() => MajAppli.Appliquer(donnees, (t, f, n) => Ui(() => Progression(t, f, n))));
-                if (redemarrer && rangee && lienOnglet == null)
+                bool endormie = rangee && lienOnglet == null && ResteEnSommeil;
+                if (redemarrer && rangee && lienOnglet == null && !endormie)
                 {
                     // Personne ne la regarde : la nouvelle version s'ouvrira au prochain clic sur l'icône.
                     Journal("[Appli] Mise à jour installée, fenêtre fermée : Cloudex se ferme.");
@@ -6531,13 +6548,13 @@ namespace Cloudex
                 if (redemarrer)
                 {
                     Journal("[Appli] Mise à jour installée : redémarrage de l'appli.");
-                    var args = Environment.GetCommandLineArgs().Skip(1).Where(a => a != "--redemarrage" && !Groupes.Passage(a))
+                    var args = Environment.GetCommandLineArgs().Skip(1).Where(a => a != "--redemarrage" && a != "--rangee" && !Groupes.Passage(a) && !(endormie && LienCloudex.Lire(a) != null))
                         .Where(a => !LienCloudex.SansFenetre(a) || (!rangee && relierVers != null))   // fenêtre rouverte depuis : elle revient
                         .Concat(rangee && lienOnglet != null ? new[] { relierVers == null ? Regex.Replace(lienOnglet, "relier/", "fond/", RegexOptions.IgnoreCase) : lienOnglet } : new string[0])   // sans rouvrir un onglet déjà connecté
-                        .Concat(new[] { "--redemarrage" });
+                        .Concat(endormie ? new[] { "--rangee", "--redemarrage" } : new[] { "--redemarrage" });
                     // L'exe du nouveau nom s'il est là : c'est par ici que l'ancien nom passe au nouveau.
                     Process.Start(File.Exists(Chemins.Exe) ? Chemins.Exe : Application.ExecutablePath, Program.Arguments(args));
-                    relancee = true;
+                    relancee = relanceMaj = true;
                     fermetureForcee = true;
                     Close();
                     return;

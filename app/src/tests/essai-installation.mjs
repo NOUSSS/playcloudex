@@ -175,7 +175,7 @@ http.createServer(async (req, res) => {
   } else if (url.pathname.startsWith("/releases/")) {
     const f = publies.get(url.pathname.replace(/^\/releases\/(latest\/download|download\/v2027\.01\.01-0000)\//, ""));
     res.writeHead(f ? 200 : 404); return res.end(f);
-  } else if (url.pathname === "/essai/etat") r = { statut: 200, corps: { scripts: Object.fromEntries(scripts), seaux: [...seaux], ecritures, sousDomaine, crons, renouvellement, dns, branches, desec, registre: objets.get("registre/serveurs.json") } };
+  } else if (url.pathname === "/essai/etat") r = { statut: 200, corps: { pasEncore: regle.pasEncore || 0, scripts: Object.fromEntries(scripts), seaux: [...seaux], ecritures, sousDomaine, crons, renouvellement, dns, branches, desec, registre: objets.get("registre/serveurs.json") } };
   else if (url.pathname === "/oauth2/auth") {
     // La page de Cloudflare, acceptée d'office : rend le code que le navigateur porterait à l'appli.
     const code = "code-" + ++serie; codes.set(code, Object.fromEntries(url.searchParams));
@@ -199,6 +199,8 @@ http.createServer(async (req, res) => {
   else {
     const [, nom, sous, reste] = /^\/w\/([a-z-]+)\/([a-z0-9-]+)(\/.*)$/.exec(url.pathname) || [];
     if (nom !== "cloudex" || sous !== sousDomaine || !scripts.get(nom)?.public) { res.writeHead(404); return res.end("There is nothing here yet"); }
+    // Worker neuf : Cloudflare répond encore à sa place, de temps en temps.
+    if (reste === "/admin/serveur" && regle.pasEncore > 0) { regle.pasEncore--; res.writeHead(404); return res.end("error code: 1042"); }
     const rep = await mod.default.fetch(new Request("http://local" + reste + url.search, { method: req.method, headers: Object.entries(req.headers).filter(([, v]) => typeof v === "string"), body: corps.length ? corps : undefined }), envDe(nom), { waitUntil() {}, passThroughOnException() {} });
     res.writeHead(rep.status, Object.fromEntries(rep.headers));
     return res.end(Buffer.from(await rep.arrayBuffer()));
