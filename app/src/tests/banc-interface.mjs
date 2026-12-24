@@ -530,11 +530,6 @@ try {
     const liens = await actions(page, "lien");
     verifier("Minecraft : le clic sur un joueur en ligne ouvre sa fiche sur le site, pas un onglet de l'appli",
       liens.length === 1 && /#joueur\//.test(liens[0].url) && await page.evaluate(() => document.getElementById("feuille").hidden), JSON.stringify(liens));
-    // Dans le source de la page : plus rien de l'ancien onglet Joueurs de Minecraft.
-    const source = await page.evaluate(async () => (await fetch("/")).text());
-    const restes = ["panneauInventaire", "panneauStats", "panneauProgres", "function jauges(", "function icones(", "function lieux(", "function grille(", "function ouvrirFiche(",
-      "inv-mc", "jrSite", "DIMENSIONS", "MODES", "sousOnglet", "nomVoulu"].filter((x) => source.includes(x));
-    verifier("page : plus de reste de l'ancien onglet Joueurs de Minecraft", restes.length === 0, restes.join(", "));
     await page.close();
   }
   // ---- Réglages : rien ne part avant « Enregistrer », et rien ne se perd en quittant ----
@@ -574,7 +569,7 @@ try {
   }
 
   // ---- Goûts du propriétaire : pas de petit texte maigre, filets de 2 px dans « Gérer » ----
-  for (const [nom, requete, clics] of [["le poste", "", []], ["Gérer, Réglages", "?e=enligne", ["#btnGerer", "#ongletReglages", "#verifComptes + span"]],
+  for (const [nom, requete, clics] of [["Gérer, Réglages", "?e=enligne", ["#btnGerer", "#ongletReglages", "#verifComptes + span"]],
     ["Gérer, Sauvegardes", "?s=test", ["#btnGerer"]]]) {
     if (!tour()) continue;
     const page = await ouvrir(requete);

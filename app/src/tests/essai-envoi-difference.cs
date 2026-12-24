@@ -229,7 +229,6 @@ static class EssaiEnvoiDifference
                 var f = (IDictionary)Activator.CreateInstance(typeDico, StringComparer.OrdinalIgnoreCase);
                 f[grande] = Activator.CreateInstance(fichier);
                 locales.GetMethod("Creer", tout).Invoke(null, new object[] { dossier, "auto", racine, f, 0L, "Essai", null });
-                System.Threading.Thread.Sleep(1100);
             }
             locales.GetMethod("Reduire", tout).Invoke(null, new object[] { dossier, System.Threading.CancellationToken.None });
             string h = Sha(versions[0]);

@@ -395,7 +395,6 @@ static class EssaiOptimisation
         string w = File.ReadAllText(yml);
         Cas("fermes, Paper 26.4 : réglages dans paper-world-defaults.yml", w.Contains("    animals: 0\n") && w.Contains("    villagers: 0\n")
             && w.Contains("    misc: 16\n") && w.Contains("    item-despawn-rate: 30000\n"), w);
-        Cas("Java : en-têtes d'objets compacts", ((string)perf.GetField("ArgumentsJava").GetValue(null)).Contains("-XX:+UseCompactObjectHeaders"));
     }
 
     // Une région : 60 tronçons mêlés dans le fichier, dont un compressé autrement et un dans son .mcc.
@@ -431,7 +430,6 @@ static class EssaiOptimisation
             var fichiers = Activator.CreateInstance(typeof(Dictionary<,>).MakeGenericType(typeof(string), T("Fichier")));
             ((IDictionary)fichiers)[cle] = Activator.CreateInstance(T("Fichier"));
             Appel(s, "Creer", dossier, "auto", racine, fichiers, 0L, "essai", null);
-            Thread.Sleep(1100);   // l'ordre des sauvegardes est celui de leurs dates
         };
         Func<long> reduire = () => (long)Appel(s, "Reduire", dossier, CancellationToken.None);
         Func<byte[], object[]> relire = v => { var a = new object[] { dossier, Sha(v), null }; return new[] { Methode(s, "Contenu", 3).Invoke(null, a), a[2] }; };

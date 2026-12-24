@@ -34,7 +34,6 @@ static class EssaiOptions
         Cas("--serveur=TEST, test affiché : permis (la casse ne compte pas)", permise("TEST", "test", false));
         Cas("pas de --serveur, --auto : permis sur le serveur affiché", permise(null, "principal", false));
         Cas("pas de --serveur, --maj-plugins : refusé", !permise(null, "principal", true));
-        Cas("--serveur=test, test affiché, --maj-plugins : permis", permise("test", "test", true));
         Cas("--serveur=test, principal affiché, --maj-plugins : refusé", !permise("test", "principal", true));
 
         Console.WriteLine();

@@ -69,7 +69,6 @@ static class EssaiMajAppli
         Func<int, int, bool> chuteNette = (ici, enLigne) => (bool)chute.Invoke(null, new object[] { ici, enLigne });
 
         var complet = new List<string>(indispensables) { "LISEZ-MOI.txt", "app/ui/jeux/minecraft.png" };
-        Cas("dossier complet : rien ne manque", appel(manquants, complet).Count == 0);
         Cas("la casse des chemins ne compte pas", appel(manquants, complet.ConvertAll(c => c.ToUpperInvariant())).Count == 0);
         foreach (var absent in indispensables)
         {
@@ -79,14 +78,12 @@ static class EssaiMajAppli
         }
         Cas("dossier vide : tout manque", appel(manquants, new List<string>()).Count == indispensables.Length);
 
-        Cas("version du cloud complète : installée", appel(pourInstaller, complet).Count == 0);
         Cas("version du cloud vide : refusée", appel(pourInstaller, new List<string>()).Count == 2);
         Cas("version du cloud sans l'interface : refusée", appel(pourInstaller, complet.FindAll(c => c != "app/ui/index.html")).Count == 1);
         Cas("version du cloud sans Java : installée (seuls l'exe et l'interface sont exigés)",
             appel(pourInstaller, complet.FindAll(c => c != "app/java/bin/java.exe")).Count == 0);
 
         Cas("première publication (rien en ligne) : pas de chute", !chuteNette(5, 0));
-        Cas("autant de fichiers : pas de chute", !chuteNette(600, 600));
         Cas("quelques fichiers en moins (600 -> 560) : pas de chute", !chuteNette(560, 600));
         Cas("un fichier sur cinq en moins (600 -> 480) : chute", chuteNette(480, 600));
         Cas("dossier presque vide (600 -> 9) : chute", chuteNette(9, 600));

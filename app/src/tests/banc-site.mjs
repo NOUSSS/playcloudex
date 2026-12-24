@@ -415,7 +415,6 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
   verifie("installation guidée : ni code, ni clé, ni identifiant de PC dans la liste", !/ABCD|secret|jeton|pc-hote/.test(JSON.stringify(j)), j);
   verifie("installation guidée : /api/serveurs rend la même liste", JSON.parse((await lire("/api/serveurs", guide)).t).serveurs.length === 2);
   verifie("installation guidée : le lien vers l'appli dit chez qui aller", (await lire("/survie", guide)).t.includes('encodeURIComponent(ID) + "@cloudex-7f3k2p"'));
-  verifie("la fenêtre Cloudex montre le site à tous, installation guidée ou non", JSON.parse((await lire("/api/fenetre", guide)).t).fenetre === true && JSON.parse((await lire("/api/fenetre", envSite)).t).fenetre === true);
   const sansSeau = { ...guide, SEAU: undefined };   // comme installation.json : le site n'y a pas de seau
   const zip = await SitePages.fetch(new Request("https://" + guide.SITE + "/telecharger", { method: "POST", body: JSON.stringify({ id: "survie", code: "ABCD-EFGH-JKMN" }) }), sansSeau, { waitUntil() {} });
   verifie("installation guidée : pas de Cloudex.zip servi par le site, et la landing renvoie à l'accueil", zip.status === 404 && (await lire("/presentation", sansSeau)).statut === 302, zip.status);

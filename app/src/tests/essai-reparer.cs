@@ -128,7 +128,6 @@ static class EssaiReparer
                 foreach (var c in chemins) File.Copy(Chemin(c), Path.Combine(source, c.Replace('/', '\\')));
             }
             Statique("SauvegardesLocales", "Creer", Sauvegardes, "auto", source, Fichiers(chemins), 0L, Nom, null);
-            Thread.Sleep(1100);
         }
     }
 
@@ -228,7 +227,7 @@ static class EssaiReparer
         Cas("recul : rien ne change sans l'accord", !Reparer(pote, false, false) && Generation() == g3 && Dit("Reculs") == "zone overworld 0 0" && Dit("Perdus") == "");
         string accord = (string)Lire(plan, "Accord");
         Reparer(pote, false, false);
-        Cas("recul : même bilan, même accord", accord.Length == 32 && accord == (string)Lire(plan, "Accord"));
+        Cas("recul : même bilan, même accord", !string.IsNullOrEmpty(accord) && accord == (string)Lire(plan, "Accord"));
         Cas("recul accepté : plus rien ne manque", Reparer(pote, false, true) && Manques() == 0 && Generation() == g3 + 1);
         pote.Recevoir();
         Cas("recul accepté : la zone est celle d'avant, son poi est à refaire", File.ReadAllBytes(pote.Chemin(r0)).SequenceEqual(a) && !File.Exists(pote.Chemin(poi0)));

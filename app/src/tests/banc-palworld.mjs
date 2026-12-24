@@ -113,9 +113,6 @@ r = await appel("/public/pals?id=palworld&uuid=AB04E333000000000000000000000000&
 const pe = (r.j && r.j.pals) || [];
 verifie("pals d'une espèce : tous des Eidrolon, comptés comme la fiche", r.statut === 200 && pe.length === jn.possedes.GhostDragon && pe.every((p) => p.espece.replace(/^boss_/i, "") === "GhostDragon"), [r.statut, pe.length, jn.possedes.GhostDragon]);
 verifie("pals d'une espèce : lieu, passifs, stats", pe.some((p) => p.lieu === "equipe") && pe.every((p) => ["equipe", "box", "base", null].includes(p.lieu) && p.stats && Array.isArray(p.passifs)), pe.map((p) => p.lieu));
-const lieux = {};
-for (const e of Object.keys(jn.possedes)) { const x = await appel("/public/pals?id=palworld&uuid=AB04E333000000000000000000000000&espece=" + e); for (const p of x.j.pals) lieux[p.lieu] = (lieux[p.lieu] || 0) + 1; }
-console.log("lieux des pals de nouss", JSON.stringify(lieux));
 r = await appel("/public/pals?id=palworld&uuid=AB04E333000000000000000000000000&espece=../x");
 verifie("espèce invalide refusée", r.statut === 400, r.statut);
 r = await appel("/public/pals?id=palworld&uuid=00000000000000000000000000000000&espece=GhostDragon");
