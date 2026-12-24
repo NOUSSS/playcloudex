@@ -52,7 +52,7 @@ const MCASSET = "https://assets.mcasset.cloud";
 // Elle peut aussi s'afficher dans l'appli Cloudex (vue « Page », iframe de https://appli.survie, l'hôte
 // virtuel de WebView2), et nulle part ailleurs.
 const CSP_SERVEUR = CSP.replace("img-src 'self' data:", "img-src 'self' data: https://mc-heads.net " + MCASSET + " https://cdn.modrinth.com")
-  .replace("connect-src 'self'", "connect-src 'self' " + MCASSET + " https://api.modrinth.com")
+  .replace("connect-src 'self'", "connect-src 'self' " + MCASSET + " https://api.modrinth.com https://fill.papermc.io")
   .replace("frame-ancestors 'none'", "frame-ancestors https://appli.survie");
 
 // Utilitaire : icônes et police du jeu chez mcasset ; s'affiche seule, dans l'appli (bouton livre du rail) ou dans la
@@ -63,7 +63,7 @@ const CSP_UTILITAIRE = CSP.replace("img-src 'self' data:", "img-src 'self' data:
 
 // Accueil d'une installation guidée : têtes des joueurs, images du jeu, modpacks de Modrinth (création).
 const CSP_LISTE = CSP.replace("img-src 'self' data:", "img-src 'self' data: https://mc-heads.net " + MCASSET + " https://cdn.modrinth.com")
-  .replace("connect-src 'self'", "connect-src 'self' https://api.modrinth.com");
+  .replace("connect-src 'self'", "connect-src 'self' https://api.modrinth.com https://fill.papermc.io");
 
 const ENTETES_PAGE = {
   "Content-Type": "text/html; charset=utf-8",

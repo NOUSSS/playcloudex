@@ -562,13 +562,25 @@
         attendra(s.cle) && relance("redémarrage"), el("button", { type: "button", "aria-label": "Annuler : " + s.nom, title: "Annuler ce changement", disabled: envoi, clic: s.annuler || (() => vouloir(s.cle, actuelle(s.cle))) }, ico("croix")))));
     }
 
-    function demanderEnregistrer() {
-      if (!("verifComptes" in voulus)) return enregistrer();
-      const oui = voulus.verifComptes;
-      fenetre({ titre: oui ? "Vérifier les comptes ?" : "Ne plus vérifier les comptes ?",
-        texte: (oui ? "Seuls les comptes Minecraft achetés pourront entrer. " : "N’importe qui connaissant l’adresse pourra entrer sous le pseudo de son choix, le tien compris. ")
-          + "Rien n’est effacé. Chaque joueur retrouve l’inventaire et la position de la dernière fois avec ce réglage, ou repart de zéro.",
-        boutons: [{ texte: "Annuler" }, { texte: "Enregistrer", style: oui ? "principal" : "danger", action: () => { enregistrer(); } }] });
+    // Ce qu'un réglage entraîne et que son nom ne dit pas.
+    async function consequences() {
+      const l = [], v = voulus, icone = (nom) => "/api/icone?nom=" + nom;
+      if ("verifComptes" in v) l.push({ image: icone("Name_Tag"), risque: !v.verifComptes, texte: v.verifComptes ? "Seuls les comptes Minecraft achetés pourront entrer" : "N’importe qui connaissant l’adresse pourra entrer sous le pseudo de son choix, le tien compris" },
+        { image: icone("Player_Head"), texte: "Certains joueurs repartiront de zéro", detail: "Chacun retrouve l’inventaire et la position de la dernière fois avec ce réglage. Rien n’est effacé." });
+      if (v.bedrock === false) l.push({ image: icone("Bedrock"), texte: "Les joueurs Bedrock et console ne pourront plus entrer", detail: "Leurs personnages restent gardés, si tu les remets un jour." });
+      const version = window.CloudexServeur.version();
+      if (v.bedrock && version) l.push(...(await C.alertesPaper(version, true)).filter((x) => x.image.endsWith("Bedrock")));
+      if (mc && v.difficulte === "peaceful") l.push({ image: icone("Creeper_Head"), risque: true, texte: "Les monstres déjà là disparaissent", detail: "Même ceux qui ont un nom. Ils ne reviennent pas si tu remontes la difficulté." });
+      return l;
+    }
+    async function demanderEnregistrer() {
+      const fait = () => JSON.stringify(voulus), k = fait();
+      occuper(garder, true);
+      const alertes = await consequences();
+      occuper(garder, false);
+      if (!zone.isConnected || envoi || fait() !== k || document.querySelector("dialog.pl-fen[open]")) return;
+      if (!alertes.length) return enregistrer();
+      C.confirmer({ titre: "Enregistrer ces changements ?", alertes, oui: "Enregistrer", action: enregistrer });
     }
     async function enregistrer() {
       if (envoi) return;
@@ -942,7 +954,7 @@
     const champs = (...l) => el("div", { class: "ge-champs" }, l), lesRegles = el("div", { class: "ge-regles" }, regles.map((x) => x.ligne));
     const blocSommeil = champs(sommeil.ligne), teteMonde = el("div", { class: "ge-tete-tuile" }, h4("Monde"), importer);
     const blocPartie = tuile(h4("Mode de jeu"), mode.champ, niveau.ligne), blocMonde = tuile(teteMonde, blocImporte, type.champ, sol.ligne, champs(blocGraine, structures.ligne));
-    const blocRegles = tuile(h4("Règles"), lesRegles, blocSommeil), blocServeur = tuile(h4("Serveur"), champs(blocPc, blocVersion.ligne, joueurs.ligne, bedrock.ligne));
+    const blocRegles = tuile(h4("Règles"), lesRegles, blocSommeil), alertes = el("div", { "aria-live": "polite" }), blocServeur = tuile(h4("Serveur"), champs(blocPc, blocVersion.ligne, joueurs.ligne, bedrock.ligne), alertes);
     const blocPal = tuile(h4("Partie"), champs(niveauPal.ligne, melange.ligne, niveaux.ligne));
     const reglages = [blocPartie, blocPal, blocMonde, blocRegles, blocServeur];
     const formulaire = [rappel, el("div", { class: "ge-deux" }, el("label", { class: "ge-etiq" }, "Nom", nom), el("label", { class: "ge-etiq" }, "Adresse", el("span", { class: "ge-adresse" }, id, suffixe, domaines))),
@@ -958,6 +970,15 @@
       suffixe.textContent = v.domaine ? "." + v.domaine : "";
       selectionner(domaines, infos.domaines.map((d) => [d, "." + d]), v.domaine || undefined);
       montrer();
+    }
+    // Ce que la version choisie entraîne : relu chez PaperMC et Modrinth, jamais écrit ici.
+    let versionDite = "";
+    async function avertir() {
+      const k = v.jeu === "minecraft" && !v.modpack && v.version ? v.version + (v.bedrock ? " bedrock" : "") : "";
+      if (k === versionDite) return;
+      versionDite = k; alertes.replaceChildren();
+      const l = k ? await C.alertesPaper(v.version, v.bedrock) : [];
+      if (k === versionDite && l.length) alertes.replaceChildren(C.listeAlertes(l));
     }
     function verifier() {
       if (refus) return refus;
@@ -1019,6 +1040,7 @@
         version.disabled = !l.length;
         selectionner(version, l.length ? l.map((x) => [x, x + (infos.conseillee ? (x === infos.conseillee ? " (conseillée)" : "") : x === l[0] ? " (la dernière)" : "")]) : [["", infos ? "Aucune" : "Chargement…"]], v.version);
       }
+      avertir();
       // Les niveaux au hasard ne comptent que si les Pals sont mélangés.
       melange.ligne.hidden = niveaux.ligne.hidden = v.jeu !== "palworld" || !!v.monde || !(infos && infos.modesFun);
       if (v.melange === "None") v.niveaux = false;
