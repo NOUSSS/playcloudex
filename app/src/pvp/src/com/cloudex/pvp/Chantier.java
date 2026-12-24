@@ -3,9 +3,8 @@ package com.cloudex.pvp;
 import java.util.Random;
 import org.bukkit.Material;
 
-// Outils de construction d'une carte, en coordonnées de la carte : (0, 0) au centre, le sol à SOL
-// (on marche à SOL + 1), l'équipe A côté z négatif. Rien ici ne touche au jeu (points d'apparition,
-// buts, lits, limites : Cartes.java) : on peut redécorer sans rien casser.
+// Outils de construction d'une carte : (0, 0) au centre, on marche à SOL + 1, l'équipe A côté z négatif. Rien
+// ici ne touche au jeu (points d'apparition, buts, lits, limites : Cartes.java).
 final class Chantier {
     static final int SOL = 64;
     final Monde.Pinceau p;

@@ -17,9 +17,8 @@ import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.util.Vector;
 
-// Dropper, aux règles d'Hypixel : cinq puits à la suite, deux faciles, deux moyens, un difficile, où l'on tombe en
-// évitant tout jusqu'à l'eau, puis au portail qu'elle cache. Le premier au bout des cinq gagne. Une chute mortelle
-// ramène en haut du puits ; une petite chute ne fait que blesser.
+// Dropper, aux règles d'Hypixel : cinq puits à la suite, deux faciles, deux moyens, un difficile. Une chute
+// mortelle ramène en haut du puits ; une petite chute ne fait que blesser.
 final class Dropper extends Jeu {
     static final int[] TIRAGE = { 2, 2, 1 };        // puits de chaque niveau, dans l'ordre de Puits.Niveau
     static final long APRES_UN = 120_000, APRES_CINQ = 30_000;   // ms qui restent, au plus, après la première puis la cinquième arrivée

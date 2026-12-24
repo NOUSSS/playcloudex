@@ -1,6 +1,6 @@
 # Appli (C#)
 
-Le détail de chaque mécanisme est dans le commentaire de son code ; l'usage par l'admin dans `LISEZ-MOI-admin.txt`.
+Commentaires (ici et `site`) : ce que le code ne dit pas, en une ou deux lignes, sans date ni récit. Notes d'admin : `LISEZ-MOI-admin.txt`.
 
 ## Installation guidée
 

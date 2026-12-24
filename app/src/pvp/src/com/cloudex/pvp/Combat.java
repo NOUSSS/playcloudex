@@ -184,9 +184,8 @@ final class Combat {
 
     void eclairer(Player j) { if (mode.heure >= 0) j.setPlayerTime(mode.heure, false); if (mode.clair) j.addPotionEffect(new PotionEffect(PotionEffectType.NIGHT_VISION, Integer.MAX_VALUE, 0, true, false), true); }
 
-    // Immobile pendant le décompte, sans à-coups, côté joueur : il plane au ras du sol, à vitesse nulle. Courir en
-    // sautant pousserait même sans vitesse, et le jeu ne saute que d'un sol : en vol, rien ne bouge. (Vider sa
-    // nourriture l'empêchait aussi de courir, mais la barre se voyait.)
+    // Immobile pendant le décompte : il plane au ras du sol, à vitesse nulle. Au sol, courir en sautant
+    // pousserait quand même ; vider sa nourriture se voyait.
     static void figer(Player j, boolean oui) {
         j.setWalkSpeed(oui ? 0 : .2f); j.setFlySpeed(oui ? 0 : .1f);
         j.setAllowFlight(oui); j.setFlying(oui);

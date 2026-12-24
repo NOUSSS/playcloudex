@@ -1,10 +1,9 @@
-// Les versions de Cloudex publiées sur GitHub (publier-github.ps1, .github/workflows/version.yml) :
-// - « Cloudex.zip », l'appli complète avec Java, que tout le monde télécharge ;
+// Les versions publiées sur GitHub (publier-github.ps1, version.yml) :
+// - « Cloudex.zip », l'appli complète avec Java ;
 // - « maj.zip », la même sans Java ;
-// - « version.json » : numéro, étiquette de la version et sha256 de chaque fichier.
-// Tout Cloudex s'y met à jour, sauf dans une installation faite avec les scripts, où l'appli vient encore
-// du Worker (/appli). L'adresse est dans l'exe et nulle part ailleurs : un code tapé choisit un cloud,
-// jamais le programme qui tourne sur ce PC.
+// - « version.json » : numéro, étiquette et sha256 de chaque fichier.
+// Une installation faite avec les scripts se met à jour depuis le Worker (/appli) à la place. L'adresse n'est
+// que dans l'exe : un code tapé choisit un cloud, jamais le programme qui tourne sur ce PC.
 
 using System;
 using System.Collections.Generic;

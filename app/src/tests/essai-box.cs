@@ -1,6 +1,5 @@
-// Essai de Box (Box.cs) : ouverture d'un port de la box par UPnP, PCP puis NAT-PMP, contre la fausse
-// box d'essai-box.mjs sur 127.0.0.1. Vérifie l'ordre des méthodes, le port exact, les refus (port
-// pris, IP partagée) et que Fermer laisse la box comme avant.
+// Essai de Box (Box.cs) contre la fausse box d'essai-box.mjs : ordre des méthodes, port exact, refus, et
+// Fermer laisse la box comme avant.
 // Usage : node essai-box.mjs 19000 15351 18790 & mono essai-box.exe <Cloudex.exe> 19000 15351 18790
 using System;
 using System.IO;

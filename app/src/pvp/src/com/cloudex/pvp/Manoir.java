@@ -6,9 +6,9 @@ import static com.cloudex.pvp.Chantier.B.de;
 import com.cloudex.pvp.Chantier.B;
 import org.bukkit.Material;
 
-// Le manoir des jeux de cache-cache (Murder, Prop Hunt) : cave, rez-de-chaussée, étage et combles, deux tours à
-// escalier, un jardin clos, et des passages secrets (PASSAGES) qu'un clic droit ouvre un instant (Passages).
-// La façade regarde vers z négatif. Une pièce se donne avec ses murs : deux pièces voisines ont chacune le sien.
+// Le manoir du Murder et du Prop Hunt, avec des passages secrets (PASSAGES) qu'un clic droit ouvre un
+// instant. La façade regarde vers z négatif. Une pièce se donne avec ses murs : deux pièces voisines ont
+// chacune le sien.
 final class Manoir extends Maison {
     static final int CAVE = 57, RDC = Chantier.SOL, ETAGE = 70, COMBLES = 76, TOIT = 83;   // les sols ; on marche un bloc plus haut
     static final int MX = 26, MZ = 17;                 // les façades

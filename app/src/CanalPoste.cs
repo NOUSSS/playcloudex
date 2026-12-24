@@ -1,7 +1,5 @@
-// Ordres du site pour ce PC et le compte (box, pare-feu, pseudo, codes, diagnostic, stockage). Voir Canal.cs.
-//
-// Ce qui ouvre un accès (code d'un serveur, phrase du compte, ticket de connexion) ne sort que dans la réponse
-// à l'ordre qui le demande, jamais dans l'état envoyé en continu.
+// Ordres du site pour ce PC et le compte (voir Canal.cs). Ce qui ouvre un accès (code, phrase, ticket) ne
+// sort que dans la réponse à l'ordre qui le demande, jamais dans l'état envoyé en continu.
 
 using System;
 using System.Collections.Generic;
@@ -180,8 +178,8 @@ namespace SurvieGifi
 
         // ---------------------------------------------------------------- relier un navigateur
 
-        // cloudex://relier/<id> : « Ouvrir Cloudex » sur la page d'un serveur, dans un navigateur pas connecté. Rien à
-        // taper : la page se rouvre avec un ticket. L'adresse ouverte est toujours celle du site de l'installation.
+        // cloudex://relier/<id> : « Ouvrir Cloudex » sur la page d'un serveur. La page se rouvre avec un
+        // ticket, toujours à l'adresse du site de l'installation.
         void RelierNavigateur(string id)
         {
             relierVers = id;

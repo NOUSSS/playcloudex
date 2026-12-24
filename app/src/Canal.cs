@@ -1,13 +1,9 @@
-// Piloté depuis le site : un lien permanent (WebSocket) entre ce PC et le Worker (worker/canal.js), qui porte
-// l'état de ce PC et la console vers le site, et les ordres du site vers ce PC. Le contrat complet des
-// messages est en tête de worker/canal.js.
-//
-// Un ordre fait exactement ce que ferait un clic dans Cloudex : liste fermée (« ordres »), jamais un chemin, une
-// commande Windows ni une adresse venus du site. Ce PC revérifie tout : le site peut avoir du retard.
-// Le lien coupé n'arrête jamais un serveur de jeu : il se rouvre tout seul.
-//
-// Ajouter un ordre : dans OrdresGestion, OrdresMods ou OrdresPoste (un fichier par sujet), et dans ORDRES de canal.js.
-// Une réponse n'emploie pas t, n, pc, ok, erreur ni texte pour ses données : ces noms portent le message.
+// Lien permanent (WebSocket) entre ce PC et le Worker : état et console vers le site, ordres du site vers ce
+// PC. Contrat des messages : en tête de worker/canal.js.
+// Ordres en liste fermée, jamais un chemin, une commande ni une adresse venus du site. Ce PC revérifie tout :
+// le site peut avoir du retard. Le lien coupé n'arrête jamais un serveur de jeu.
+// Ajouter un ordre : dans OrdresGestion, OrdresMods ou OrdresPoste, et dans ORDRES de canal.js. Une réponse
+// n'emploie pas t, n, pc, ok, erreur ni texte pour ses données : ces noms portent le message.
 
 using System;
 using System.Collections.Generic;

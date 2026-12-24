@@ -1,11 +1,6 @@
-// Adresse d'un serveur sur une installation guidée : à la création, un domaine du compte Cloudflare ou
-// une adresse gratuite deSEC (<nom>.dedyn.io), sans rien à copier (choix de nouss, 21/12/2026).
-// - Adresses : les domaines proposés, et leur accord. Cloudflare : une seconde connexion, au DNS
-//   seulement, demandée au premier domaine choisi. Le Worker garde les jetons (survie-gifi.js,
-//   relierDomaine) : lui seul change le DNS, même quand ce PC est éteint.
-// - Desec : le compte se crée d'ici (captcha, clic dans un mail) avec un mot de passe tiré au hasard,
-//   oublié dès que le Worker a son propre jeton, limité à ce domaine. Pour y retourner, desec.io
-//   renvoie un mot de passe par mail.
+// Adresse d'un serveur sur une installation guidée : un domaine du compte Cloudflare, ou une adresse gratuite
+// deSEC. Le Worker garde les jetons (survie-gifi.js, relierDomaine) et change seul le DNS, même quand ce PC
+// est éteint. deSEC : le mot de passe, tiré au hasard, est oublié dès que le Worker a son propre jeton.
 
 using System;
 using System.Collections.Generic;
@@ -82,11 +77,9 @@ namespace SurvieGifi
         }
     }
 
-    // L'adresse du site d'une installation guidée : celle de workers.dev, ou un sous-domaine d'un domaine du
-    // compte Cloudflare (choix de la personne). Cloudflare branche le nom sur le Worker du site, écrit son DNS
-    // et fait son certificat, avec l'accord déjà donné à l'installation : le DNS n'est pas demandé. workers.dev
-    // marche toujours à côté. Le registre (/admin/site) ne change qu'une fois la nouvelle adresse vue
-    // répondre : c'est lui que suivent les applis de tout le monde.
+    // L'adresse du site d'une installation guidée : workers.dev, ou un sous-domaine d'un domaine du compte.
+    // workers.dev marche toujours à côté. Le registre (/admin/site), que suivent les applis de tous, ne
+    // change qu'une fois la nouvelle adresse vue répondre.
     static class AdresseSite
     {
         const string Worker = "cloudex-web";   // installation.json
@@ -160,9 +153,8 @@ namespace SurvieGifi
             bool neuf = place == null;
             if (neuf)
             {
-                // Sans « override » : Cloudflare refuse un nom qui a déjà une adresse (A, CNAME) ou un autre Worker
-                // (409, codes 100117 et 100116, vus en vrai le 23/12/2026). C'est ce refus qui protège le nom :
-                // son « changeset » ne signale pas ces entrées-là.
+                // Sans « override » : le refus de Cloudflare (409, codes 100117 et 100116) protège un nom
+                // déjà pris. Son « changeset » ne signale pas ces entrées-là.
                 try { CompteCloudflare.Appeler("PUT", Api + "/domains", new Dictionary<string, object> { { "hostname", nom }, { "zone_id", zone }, { "service", Worker }, { "environment", "production" } }); }
                 catch (CloudflareException ex) { if (ex.Statut == 409) throw Pris(nom); throw; }
             }
@@ -174,8 +166,8 @@ namespace SurvieGifi
             }
             catch (Exception)
             {
-                // Rien à moitié : le nom redevient libre, le site n'a pas bougé. Sauf si le registre l'a noté
-                // (réponse perdue en route) ou ne répond pas : on le laisse branché.
+                // Rien à moitié : le nom redevient libre, sauf si le registre l'a noté (réponse perdue) ou ne
+                // répond pas.
                 if (neuf) try { if (Json.Texte(Demander("GET", null), "site") != nom) Debrancher(nom); } catch (Exception) { }
                 throw;
             }
@@ -234,9 +226,9 @@ namespace SurvieGifi
             return Json.Texte(d, "origine");
         }
 
-        // Le nom a été débranché chez Cloudflare, ou le domaine a quitté le compte : le site revient à
-        // workers.dev, dont l'adresse est rendue (null : rien à changer). Seulement si Cloudflare l'affirme pour
-        // le bon compte : une panne n'apprend rien.
+        // Nom débranché chez Cloudflare, ou domaine sorti du compte : le site revient à workers.dev, dont
+        // l'adresse est rendue (null : rien à changer). Une panne n'apprend rien : il faut que Cloudflare
+        // l'affirme pour le bon compte.
         public static string Verifier()
         {
             var d = Demander("GET", null);
@@ -328,8 +320,8 @@ namespace SurvieGifi
 
         static void Oublier() { try { File.Delete(Fichier); } catch { } }
 
-        // La personne n'attend plus ce mail. Le mot de passe reste : si elle redonne la même adresse mail,
-        // deSEC garde le premier compte (et son lien) sans le dire.
+        // Le mot de passe reste : avec la même adresse mail, deSEC garde le premier compte (et son lien) sans
+        // le dire.
         public static void Annuler()
         {
             var d = EnAttente();

@@ -1,7 +1,5 @@
-// Essai de LienCloudex.SeulLeLien (Cloudex.cs) : quand l'appli est lancée par un lien cloudex://,
-// aucune option glissée à côté du lien n'est gardée ; et des lancements où l'appli se déclare à Windows
-// pour ces liens. Sur l'exe compilé par mcs : ni fenêtre, ni
-// réseau, ni fichier, ni registre.
+// Essai de LienCloudex.SeulLeLien : lancée par un lien cloudex://, l'appli ne garde aucune option glissée à
+// côté.
 // Usage : mcs -codepage:utf8 -out:/tmp/build/essai-lien-cloudex.exe essai-lien-cloudex.cs && mono /tmp/build/essai-lien-cloudex.exe <Cloudex.exe>
 using System;
 using System.Linq;

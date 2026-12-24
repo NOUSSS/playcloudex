@@ -26,10 +26,9 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerLoginEvent;
 
-// Qui peut entrer en connexion directe : la même question au Worker (/direct/entree) et les mêmes
-// messages que le plugin Cloudex des autres serveurs (app/src/plugin), écrits pour l'API de la 1.8.
-// Garder les deux d'accord. L'appli n'ouvre la box qu'après la ligne « Garde de la connexion directe
-// active. », lue une seule fois, à « Done » : sans elle, personne n'entre (ou tout le monde par le relais).
+// Qui peut entrer : même question au Worker (/direct/entree) et mêmes messages que le plugin Cloudex
+// (app/src/plugin), pour l'API de la 1.8. Garder les deux d'accord. L'appli n'ouvre la box qu'après la ligne
+// « Garde de la connexion directe active. », lue une seule fois, à « Done ».
 final class Garde implements Listener {
     final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
     final Map<String, Long> entres = new ConcurrentHashMap<>();
@@ -115,10 +114,9 @@ final class Garde implements Listener {
         };
     }
 
-    // L'adresse tapée par le joueur : la 1.8 ne la donne pas à cet évènement, elle est dans la connexion en
-    // cours. Un robot vise l'IP nue de la box, le Worker le refuse. La connexion n'entre dans la liste du
-    // serveur qu'au tic suivant : on l'attend (1 s au plus), sur le fil User Authenticator qui porte cet
-    // évènement, jamais sur celui du serveur, et sans garder la liste, dont le serveur a besoin.
+    // La 1.8 ne donne pas l'adresse tapée à cet évènement : elle est dans la connexion en cours, qui n'entre
+    // dans la liste du serveur qu'au tic suivant. On l'attend (1 s au plus) sur le fil User Authenticator,
+    // jamais sur celui du serveur, et sans garder la liste, dont il a besoin.
     static String nomTape(String pseudo) {
         for (int i = 0; i < 50; i++) {
             String n = nomEnCours(pseudo);

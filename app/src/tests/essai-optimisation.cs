@@ -1,20 +1,6 @@
-// Essai des optimisations d'office (14/12/2026), sur l'exe compilé par mcs, sans fenêtre ni réseau :
-// - régions .mca : la copie partagée est complétée à 4 Ko comme Paper le fait à l'arrêt, et garde
-//   la même empreinte avant et après que Paper l'a complétée lui-même (Nuage, Arbre) ;
-// - démarrage rapide de Paper : cache fabriqué à part avec un serveur jetable (jamais les identités du
-//   vrai, jamais d'inscription chez Warden), lancement habituel après deux échecs ou si paperclip n'a
-//   pas encore extrait sa version (DemarrageRapide) ;
-// - terrain envoyé plus vite aux joueurs, une valeur mise à la main est gardée (Performances.Regler) ;
-// - entonnoirs : « disable-move-event » seulement avec nos plugins (Performances.Regler) ;
-// - place sur le disque : ce que Windows compresse garde contenu et date et se laisse réécrire, les
-//   jars communs à deux serveurs n'y sont qu'une fois (Allegement ; sous Windows seulement), et tout ça
-//   attend quand un jeu est ouvert (JeuOuvert) ;
-// - sauvegardes de ce PC : les anciennes versions d'une région gardées par différence se relisent à
-//   l'octet près, même si celle dont elles dépendent n'est plus dans aucune sauvegarde, et gardent le
-//   même monde si Windows change sa compression (SauvegardesLocales.Reduire, Regions) ;
-// - mesure du serveur Palworld : lignes du journal et bilan (MesurePalworld) ;
-// - pré-génération du monde : version de Paper, réglages de Chunky, état de sa tâche, liste des
-//   chunks d'avant (PreGeneration).
+// Essai des optimisations d'office : régions complétées à 4 Ko, démarrage rapide de Paper, réglages de
+// Performances, place sur le disque (Allegement, sous Windows seulement), sauvegardes par différence, mesure
+// de Palworld, pré-génération.
 // Usage : mcs -codepage:utf8 -r:System.IO.Compression.dll -r:System.IO.Compression.FileSystem.dll -r:System.Web.Extensions.dll -out:/tmp/build/essai-optimisation.exe essai-optimisation.cs
 //         mono /tmp/build/essai-optimisation.exe <Cloudex.exe>
 using System;

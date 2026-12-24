@@ -23,12 +23,10 @@ import java.util.concurrent.Semaphore;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-// La garde à l'entrée d'un serveur Fabric ou NeoForge. Sur Paper, c'est le plugin Cloudex qui la fait ; un
-// mod serait à refaire à chaque version du jeu et pour chaque chargeur. Ici, un agent de Java (« -javaagent »),
-// qui ne touche à aucune classe du jeu : dans le même programme que le serveur, il écoute à sa place
-// (0.0.0.0:25005), lit le pseudo que tout client envoie en clair avant de se connecter, pose au Worker la même
-// question que le plugin (/direct/entree), puis relie le joueur au serveur, qui n'écoute que sur 127.0.0.1.
-// Même programme : l'accord de Windows donné à Java suffit, et il s'arrête avec le serveur.
+// La garde à l'entrée d'un serveur Fabric ou NeoForge (sur Paper, c'est le plugin Cloudex). Un agent de Java,
+// et pas un mod, qui serait à refaire à chaque version du jeu : il écoute à la place du serveur
+// (0.0.0.0:25005), lit le pseudo que le client envoie en clair, interroge le Worker (/direct/entree), puis
+// relie le joueur au serveur, sur 127.0.0.1. Dans le même programme, l'accord de Windows donné à Java suffit.
 // Arguments : <adresse>:<port écouté>:<port du serveur>. Mêmes variables CLOUDEX_* que le plugin.
 public final class Garde {
     static final int PAQUET_MAX = 4096;                       // poignée de main et début de connexion : quelques centaines d'octets

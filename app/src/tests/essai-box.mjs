@@ -1,5 +1,5 @@
-// Fausse box pour essai-box.cs : répond en UPnP (SSDP + description + SOAP), PCP et NAT-PMP sur
-// 127.0.0.1, selon le réglage reçu par POST /reglage. GET /etat rend les redirections et les requêtes.
+// Fausse box pour essai-box.cs (UPnP, PCP, NAT-PMP), réglée par POST /reglage. GET /etat rend les
+// redirections et les requêtes.
 // Usage : node essai-box.mjs <port SSDP> <port PCP/NAT-PMP> <port HTTP>
 import dgram from "node:dgram";
 import http from "node:http";

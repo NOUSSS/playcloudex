@@ -1,16 +1,12 @@
-﻿// Partage des serveurs entre potes, côté cloud :
-// - Connexion : adresse du Worker « survie-gifi » (app\connexion.txt) et code d'accès
-//   du serveur affiché ;
-// - Nuage : appels au Worker (verrou, passage de main, manifestes) et transfert des fichiers ;
-// - Arbre : un dossier synchronisé avec son index local (taille, date, sha256),
-//   pour ne pas relire tous les fichiers à chaque fois ;
-// - SynchroServeur : le dossier d'un serveur (monde, plugins, config) ;
-// - MajAppli : l'appli elle-même (exe, interface, Java), mise à jour toute seule.
+﻿// Partage des serveurs, côté cloud :
+// - Connexion : adresse du Worker (app\connexion.txt) et code d'accès du serveur affiché ;
+// - Nuage : appels au Worker et transfert des fichiers ;
+// - Arbre : un dossier synchronisé et son index (taille, date, sha256), pour ne pas tout relire ;
+// - SynchroServeur : le dossier d'un serveur ;
+// - MajAppli : la mise à jour de l'appli.
 //
-// Dans le cloud, chaque fichier est rangé par le sha256 de son contenu et compressé
-// en gzip. Un manifeste liste pour chaque chemin son sha256 et sa taille ; le Worker
-// numérote ceux du monde (« générations ») et n'accepte une génération que de
-// celui qui tient le verrou.
+// Dans le cloud, chaque fichier est rangé par son sha256, en gzip. Un manifeste liste ceux d'une
+// « génération » du monde ; le Worker n'en accepte une que de celui qui tient le verrou.
 
 using System;
 using System.Collections;
@@ -168,10 +164,9 @@ namespace SurvieGifi
         }
     }
 
-    // Réglages de cette installation de Cloudex, donnés par le Worker dans /etat (reglages.json de
-    // l'admin) : Domaine, celui des adresses de jeu (« exemple.fr » : <serveur>.exemple.fr), et Site,
-    // le nom du site (« cloudex.exemple.fr »). Gardés dans app\instance.txt pour le lancement suivant ;
-    // null tant que le Worker ne les a jamais donnés (l'appli se passe alors de la page du site).
+    // Réglages de l'installation, donnés par le Worker dans /etat : Domaine des adresses de jeu
+    // (<serveur>.exemple.fr) et nom du Site. Gardés dans app\instance.txt ; null tant que le Worker ne les a
+    // jamais donnés.
     static class Instance
     {
         public static string Domaine, Site;
@@ -264,9 +259,8 @@ namespace SurvieGifi
                 moi.Phrase = Json.Texte(d, "phrase");
             }
             catch { }
-            // L'identifiant ne vaut que pour ce PC et ce dossier : une copie du dossier (donnée à
-            // un pote, ou déplacée) en tire un nouveau, sinon elle passerait pour ce PC-ci. La phrase
-            // du compte ne la suit pas non plus : elle ouvre les serveurs de toutes les applis du compte.
+            // Ne vaut que pour ce PC et ce dossier : une copie donnée à un pote en tire un nouveau, sinon
+            // elle passerait pour ce PC-ci. La phrase du compte ne la suit pas non plus.
             string ici = Empreinte();
             if (string.IsNullOrEmpty(moi.Machine) || moi.Pc != ici)
             {
@@ -324,16 +318,15 @@ namespace SurvieGifi
 
     static class Nuage
     {
-        // Transferts menés de front. Chaque objet coûte au Worker un temps fixe (rangement dans R2,
-        // puis relecture pour le vérifier), quelle que soit sa taille : c'est leur nombre à la fois
-        // qui fait la durée d'un envoi, pas le débit de la ligne. Mesuré le 07/12/2026 : 16 objets
-        // de 6 Mo en 3,4 s à 4, en 1,8 s à 8. Program.Main règle le nombre de connexions en conséquence.
+        // Chaque objet coûte au Worker un temps fixe, quelle que soit sa taille : c'est leur nombre à la fois
+        // qui fait la durée d'un envoi (deux fois plus vite à 8 qu'à 4). Program.Main règle le nombre de
+        // connexions en conséquence.
         public const int Transferts = 8;
         // Monde reçu d'avance (RecevoirDAvance) : personne n'attend, le reste du réseau passe avant.
         public const int TransfertsDAvance = 3;
 
-        // Fichiers lus et compressés de front avant l'envoi (gzip : 48 Mo/s par cœur). La moitié
-        // des cœurs au plus : l'envoi périodique se fait pendant que le serveur et le jeu tournent.
+        // Fichiers lus et compressés de front avant l'envoi : la moitié des cœurs au plus, le serveur et le
+        // jeu tournent.
         public static readonly int Preparations = Math.Max(1, Math.Min(8, Environment.ProcessorCount / 2));
 
         // Le code d'accès désigne le serveur ; X-Salon ne sert plus qu'à demander l'appli (« appli »).
@@ -489,9 +482,8 @@ namespace SurvieGifi
             }
         }
 
-        // Le GZipStream de .NET Framework n'écrit rien pour un fichier vide (permissions.yml de
-        // Paper 1.21.x, par exemple), et le Worker refuse un gzip de 0 octet : on envoie ce gzip
-        // vide complet (en-tête, bloc final, CRC et taille à zéro).
+        // Le GZipStream de .NET Framework n'écrit rien pour un fichier vide, et le Worker refuse un gzip de 0
+        // octet : on envoie ce gzip vide complet.
         static readonly byte[] GzipVide = { 0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0x0b, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
         // Le corps d'un objet part par blocs : ReadWriteTimeout vaut alors pour chaque bloc (un envoi
@@ -499,10 +491,8 @@ namespace SurvieGifi
         const int BlocEnvoi = 64 * 1024;
         const int DelaiBloc = 60000;
 
-        // Délai total de l'envoi d'un objet (Timeout, qui court de l'ouverture à la réponse) : trois
-        // minutes, plus le temps de l'envoyer à 8 Ko/s (ce qui reste à chacun des transferts menés de
-        // front sur une ligne lente), une heure au plus. Avant, 180 s pour tout objet : un gros fichier
-        // de région ne passait jamais sur une ligne lente, quel que soit le nombre d'essais.
+        // Trois minutes, plus le temps d'envoyer à 8 Ko/s, une heure au plus : à délai fixe, un gros fichier
+        // de région ne passait jamais sur une ligne lente.
         public static int DelaiEnvoi(long taille)
         {
             return (int)Math.Min(3600000L, 180000L + taille / 8);
@@ -531,12 +521,9 @@ namespace SurvieGifi
             });
         }
 
-        // Envoi par différence d'une région Minecraft (voir routeDifference dans le Worker) : le cloud
-        // a la version d'avant (« base_ ») ; on donne au Worker l'empreinte de chaque secteur de 4 Kio
-        // du fichier, il répond ceux qui ont changé et seuls ceux-là partent. Il refait le fichier et
-        // ne le range que si son sha256 est « hash ». Faux s'il ne l'a pas pris (version d'avant
-        // absente, Worker sans cette route, trop de changements, erreur, coupure) : le fichier part
-        // alors en entier, comme avant.
+        // Envoi par différence d'une région (routeDifference dans le Worker) : on donne l'empreinte de chaque
+        // secteur de 4 Kio, seuls ceux qui ont changé partent, et le Worker vérifie le sha256 du fichier
+        // refait. Faux s'il ne l'a pas pris : le fichier part alors en entier.
         public const int Secteur = 4096;
         const int Empreinte = 8;   // octets gardés du sha256 de chaque secteur
         static volatile bool differenceAbsente;   // Worker d'avant cette route : plus d'essai jusqu'à la fermeture
@@ -736,12 +723,9 @@ namespace SurvieGifi
                 return Hex(sha.ComputeHash(flux));
         }
 
-        // Régions de Minecraft (.mca) : en se fermant, Paper complète chaque fichier par des zéros
-        // jusqu'au bout de son dernier secteur de 4 Ko, ce qu'il ne fait pas pendant le jeu. La même
-        // région repartait donc en entier à l'arrêt pour ces seuls zéros (537 Mo le 13/12/2026, pour
-        // 228 régions au contenu identique). La copie partagée (cloud, sauvegardes de ce PC) est
-        // toujours complétée comme Paper le fera : même contenu et même empreinte avant et après
-        // l'arrêt. Paper lit les deux formes ; « chemin » : relatif ou complet, seule sa fin compte.
+        // En se fermant, Paper complète chaque région par des zéros jusqu'à un multiple de 4 Ko, ce qu'il ne
+        // fait pas en jeu : toutes repartaient en entier à l'arrêt. La copie partagée est donc toujours
+        // complétée. « chemin » : relatif ou complet, seule sa fin compte.
         public static bool ACompleter(string chemin, long taille)
         {
             return taille >= 8192 && taille % 4096 != 0 && chemin.EndsWith(".mca", StringComparison.OrdinalIgnoreCase);
@@ -1218,9 +1202,8 @@ namespace SurvieGifi
             return envoi;
         }
 
-        // Une région Minecraft déjà dans le cloud sous ce chemin (génération de ce PC) part par
-        // différence : le sha256 de sa version d'avant, ou null (fichier entier). Pas les petites :
-        // l'aller-retour de plus ne gagnerait presque rien.
+        // Le sha256 de la version d'avant d'une région déjà dans le cloud, ou null (fichier entier). Pas les
+        // petites : l'aller-retour de plus ne gagnerait presque rien.
         string BaseDifference(string relatif, long taille, string h, HashSet<string> connus)
         {
             Fichier avant;
@@ -1236,11 +1219,8 @@ namespace SurvieGifi
                 compression.Write(contenu, 0, contenu.Length);
         }
 
-        // Remplace des fichiers dans une génération du cloud sans toucher au dossier de ce PC,
-        // qui peut avoir des générations de retard (plugins mis à jour quand personne n'héberge) :
-        // « nouveaux » donne, pour chaque chemin, un fichier préparé à part (null : chemin retiré
-        // du monde). Ce PC garde son manifeste et récupérera la nouvelle génération à son prochain
-        // démarrage, comme une autre.
+        // Remplace des fichiers dans une génération du cloud sans toucher au dossier de ce PC, qui peut être
+        // en retard. « nouveaux » : chemin → fichier préparé à part (null : retiré du monde).
         public Manifeste PublierRemplacements(Manifeste base_, Dictionary<string, string> nouveaux, string jeton, string pseudo)
         {
             if (Directory.Exists(Ici.Envoi)) Directory.Delete(Ici.Envoi, true);
@@ -1303,10 +1283,9 @@ namespace SurvieGifi
                     + ", " + (envoyes >> 10) + " Ko partis pour " + (regions >> 10) + " Ko de régions.");
         }
 
-        // Publie la nouvelle génération (le Worker vérifie que c'est bien nous qui tenons le verrou).
-        // Le Worker répond quels fichiers il n'a pas encore : seuls ceux-là sont envoyés, puis on
-        // republie. Si rien n'a changé depuis la génération de base, pas de nouvelle génération.
-        // « dossierLocal » faux : l'envoi ne vient pas du dossier de ce PC, son manifeste ne change pas.
+        // Publie la nouvelle génération. Le Worker répond quels fichiers lui manquent : seuls ceux-là
+        // partent, puis on republie. Rien de changé : pas de nouvelle génération. « dossierLocal » faux : le
+        // manifeste de ce PC ne change pas.
         public Manifeste Publier(Envoi envoi, string jeton, long generationBase, string pseudo, bool dossierLocal = true)
         {
             if (dossierLocal && Local != null && Local.Generation == generationBase && Manifeste.Identiques(envoi.Fichiers, Local.Fichiers))
@@ -1384,9 +1363,8 @@ namespace SurvieGifi
             return aTelecharger.GroupBy(e => e.Value.H, StringComparer.OrdinalIgnoreCase).Select(g => g.First().Value).ToList();
         }
 
-        // Le premier temps de Recuperer seul, en silence, pendant que personne n'héberge : ce qui manque à
-        // ce PC est reçu dans le dossier de réception, le monde n'est pas touché. Renvoie le nombre
-        // d'octets reçus ; « m » sert à MettreEnPlaceDAvance.
+        // Le premier temps de Recuperer seul, pendant que personne n'héberge : le monde n'est pas touché.
+        // Renvoie le nombre d'octets reçus ; « m » sert à MettreEnPlaceDAvance.
         public long RecevoirDAvance(long generation, CancellationToken annulation, out Manifeste m)
         {
             m = Telecharger(generation);
@@ -1396,11 +1374,9 @@ namespace SurvieGifi
             return RecevoirDAvance(fichiers, m, annulation);
         }
 
-        // Puis le second temps, aussitôt : garder l'ancien monde et le nouveau côte à côte jusqu'au
-        // prochain « Héberger » doublait la place prise (1,9 Go pour Petit Bois le 22/12/2026).
-        // Seulement si le monde de ce PC est bien celui de sa dernière génération : des changements à
-        // lui sont d'abord mis de côté, au démarrage (SynchroniserAvantDemarrage). Appli fermée au
-        // milieu : IgnorerChangements dit que ce mélange ne vient que du cloud, qui le complétera.
+        // Le second temps, aussitôt : garder les deux mondes jusqu'au prochain « Héberger » doublait la place
+        // prise. Seulement si le monde de ce PC est celui de sa dernière génération. Coupé au milieu,
+        // IgnorerChangements dit que ce mélange ne vient que du cloud.
         public bool MettreEnPlaceDAvance(Manifeste m, CancellationToken annulation)
         {
             var fichiers = Arbre.Analyser(null);   // relu : la réception a pu durer
@@ -1437,12 +1413,9 @@ namespace SurvieGifi
             return recus;
         }
 
-        // Met ce PC à jour avec une génération du cloud, en deux temps. D'abord tout est téléchargé
-        // à part (app\serveurs\<id>\envoi-reception, un fichier par sha256) sans toucher au monde
-        // de ce PC : « annulation » (« Annuler » pendant un démarrage) peut couper là n'importe
-        // quand, le monde reste celui d'avant, entier, et ce qui est déjà reçu resservira au
-        // prochain essai. Puis tout est mis en place d'un coup (des renommages sur le même disque,
-        // sans réseau), sans annulation possible.
+        // Met ce PC à jour avec une génération du cloud, en deux temps : tout est téléchargé à part
+        // (envoi-reception), ce qu'on peut annuler et reprendre, puis mis en place d'un coup par des
+        // renommages, sans annulation possible.
         public void Recuperer(Dictionary<string, Fichier> fichiers, Manifeste m)
         {
             Recuperer(fichiers, m, CancellationToken.None);
@@ -1507,13 +1480,9 @@ namespace SurvieGifi
         }
     }
 
-    // Carte de la page du serveur (Minecraft) : après chaque génération publiée, le Worker dessine
-    // d'avance les tuiles des régions envoyées (route /tuiles/preparer, quelques secondes par
-    // appel, il rend ce qui reste). La carte s'ouvre alors sans attendre le dessin. En tâche de
-    // fond, un appel à la fois ; un échec n'arrête rien d'autre : la page dessine elle-même ce qui
-    // manque, comme avant. Les envois en jeu (toutes les 2 min) ne les demandent qu'une fois par
-    // MinutesEntrePreparations : une région où l'on joue change à chaque envoi, la dessiner à
-    // chaque fois ferait travailler le Worker pour des tuiles aussitôt remplacées.
+    // Après chaque génération, le Worker dessine d'avance les tuiles des régions envoyées (/tuiles/preparer
+    // rend ce qui reste). Un échec n'arrête rien : la page dessine ce qui manque. En jeu, une fois par
+    // MinutesEntrePreparations : une région où l'on joue change à chaque envoi.
     static class TuilesCarte
     {
         const int MinutesEntrePreparations = 10;
@@ -1583,19 +1552,16 @@ namespace SurvieGifi
         }
     }
 
-    // L'appli elle-même : l'exe, l'interface et Java sont publiés dans le cloud
-    // (« appli/<version>.json ») ; chaque PC se met à jour au lancement.
-    // L'exe s'est appelé « Serveur Minecraft.exe » jusqu'à la version 16, puis « Serveurs de
-    // jeu.exe » jusqu'à la 29 : ces versions-là ne mettent à jour que l'exe de leur nom, alors
-    // l'exe est aussi publié sous ces noms (voir Publier). Relancées avec, elles récupèrent
-    // l'exe du nom actuel, passent dessus et effacent l'ancien.
+    // L'appli elle-même, publiée dans le cloud (« appli/<version>.json »). L'exe est aussi publié sous ses
+    // anciens noms (« Serveur Minecraft.exe », « Serveurs de jeu.exe ») : ces versions-là ne mettent à jour
+    // que l'exe de leur nom, puis passent sur l'actuel.
     static class MajAppli
     {
         public const string NomExe = Chemins.NomAppli + ".exe";
         public static readonly string[] AnciensNomsExe = { "Serveurs de jeu.exe", "Serveur Minecraft.exe" };
-        // Sans eux l'appli ne se lance pas ou n'héberge pas. Appliquer efface de chaque PC ce que la
-        // version publiée n'a pas : une version sans l'un d'eux (dossier incomplet, fichier mis en
-        // quarantaine par l'antivirus) le retirerait donc à tout le monde. Publier la refuse.
+        // Appliquer efface de chaque PC ce que la version publiée n'a pas : sans l'un d'eux (dossier
+        // incomplet, antivirus), l'appli ne se lancerait plus chez personne. Publier refuse une telle
+        // version.
         public static readonly string[] Indispensables =
         {
             NomExe, InterfaceAppli, "app/java/bin/java.exe",
@@ -1617,9 +1583,8 @@ namespace SurvieGifi
             return enLigne > 0 && (long)ici * 10 < (long)enLigne * 9;
         }
 
-        // Ce qui manque à une version du cloud pour être installée sans casser ce PC : seulement l'exe
-        // et l'interface, qui existeront toujours (une liste plus longue bloquerait les mises à jour
-        // le jour où un autre fichier disparaît pour de bon). Vide si tout va bien.
+        // Seulement l'exe et l'interface, qui existeront toujours : une liste plus longue bloquerait les
+        // mises à jour le jour où un fichier disparaît pour de bon.
         public static List<string> ManquantsPourInstaller(IEnumerable<string> chemins)
         {
             var presents = new HashSet<string>(chemins, StringComparer.OrdinalIgnoreCase);
@@ -1697,8 +1662,7 @@ namespace SurvieGifi
                 }
                 catch { }
             }
-            // Restes de l'ancien onglet Joueurs de Minecraft (client.jar de chaque version, ~40 Mo
-            // chacun, et skins) : plus rien ne les lit depuis que les fiches sont sur le site.
+            // Restes de l'ancien onglet Joueurs (client.jar de chaque version, skins) : plus rien ne les lit.
             foreach (var reste in new[] { "minecraft", "skins" })
             {
                 try { Directory.Delete(Path.Combine(Chemins.Cache, reste), true); }
@@ -1757,10 +1721,9 @@ namespace SurvieGifi
             return programmeChange;
         }
 
-        // « Cloudex.exe --publier-appli » : envoie cette version de l'appli dans le cloud.
-        // Demande la clé d'admin (app\src\cle-admin.txt), qui n'est jamais partagée.
-        // malgreTout (« --publier-appli --moins-de-fichiers ») : accepte nettement moins de fichiers
-        // que la version en ligne (changement voulu) ; les fichiers indispensables restent exigés.
+        // « --publier-appli » : demande la clé d'admin (app\src\cle-admin.txt). malgreTout
+        // (« --moins-de-fichiers ») accepte nettement moins de fichiers que la version en ligne ; les
+        // indispensables restent exigés.
         public static long Publier(Action<string> journal, bool malgreTout = false)
         {
             var arbre = Arbre();

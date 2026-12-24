@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-# Ce que mcs laisse passer mais que le csc du .NET Framework (C# 5) refuse : await dans un catch ou
-# un finally, $"…", ?., nameof. Et ArrayList : DeserializeObject rend les tableaux en object[], donc
-# « as ArrayList » y vaut toujours null, sans erreur (Val.Liste lit les deux). Usage : verif-csharp5.py <dossier app/src>
+# Ce que mcs accepte mais que le csc du .NET Framework (C# 5) refuse : await dans un catch ou un finally,
+# $"…", ?., nameof. Et ArrayList : DeserializeObject rend des object[], donc « as ArrayList » vaut toujours
+# null (Val.Liste lit les deux).
+# Usage : verif-csharp5.py <dossier app/src>
 import re, sys, os
 dossier = sys.argv[1]
 fautes = 0

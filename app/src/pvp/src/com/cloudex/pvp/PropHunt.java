@@ -32,10 +32,9 @@ import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 
-// Prop Hunt : des joueurs déguisés en meubles, un chercheur (deux dès neuf joueurs). Trouvé, on cherche à son
-// tour. Règles de serveurs connus : de The Hive, le choix entre cinq blocs, le vrai bloc quand on ne bouge plus,
-// l'énergie du chercheur, les bruits, et ce qui arrive à trois minutes de la fin ; d'Hypixel, prendre l'apparence
-// d'un meuble d'un clic droit, les trois coups et le cœur qui bat.
+// Prop Hunt : trouvé, on cherche à son tour. De The Hive : le choix entre cinq blocs, le vrai bloc quand on
+// ne bouge plus, l'énergie du chercheur, les bruits, les trois dernières minutes. D'Hypixel : prendre
+// l'apparence d'un meuble d'un clic droit, les trois coups et le cœur qui bat.
 final class PropHunt extends Jeu {
     // Les réglages du mode, en secondes sauf mention contraire.
     static final int CACHETTE = 30, CHASSE = 300;       // pour se cacher, puis pour chercher
