@@ -574,7 +574,10 @@
       return l;
     }
     async function demanderEnregistrer() {
-      const fait = () => JSON.stringify(voulus), k = fait(), alertes = await consequences();
+      const fait = () => JSON.stringify(voulus), k = fait();
+      occuper(garder, true);
+      const alertes = await consequences();
+      occuper(garder, false);
       if (!zone.isConnected || envoi || fait() !== k || document.querySelector("dialog.pl-fen[open]")) return;
       if (!alertes.length) return enregistrer();
       C.confirmer({ titre: "Enregistrer ces changements ?", alertes, oui: "Enregistrer", action: enregistrer });

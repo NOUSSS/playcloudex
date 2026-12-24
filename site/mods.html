@@ -86,7 +86,7 @@
 
   // ---------- Modrinth ----------
   async function modrinth(chemin, signal) {
-    const r = await fetch(API + chemin, { signal });
+    const r = await fetch(API + chemin, { signal: signal || AbortSignal.timeout(8000) });
     if (!r.ok) throw new Error("Modrinth " + r.status);
     return r.json();
   }
@@ -94,16 +94,12 @@
   const propre = (t) => sansEmoji(t).replace(/\s*[[(](mod|plugin|fabric|neoforge|paper|zoom)[^\])]*[\])]/gi, "").trim();
   const sansEmoji = (t) => String(t || "").replace(/\p{Extended_Pictographic}\ufe0f?/gu, "").trim();
   Object.assign(Cloudex, { logoModrinth: LOGOS.modrinth, sansCrochets: propre, sansEmoji });
-  // frais : relues si elles ont plus de cinq minutes, pour dire ce que Modrinth annonce maintenant.
-  const relues = new Map(), fiche = (id) => (relues.get(id) || {}).fiche || infos.get(id);
-  async function lireInfos(ids, frais) {
-    const l = [...new Set(ids)].filter((i) => !infos.has(i) || (frais && !(Date.now() - (relues.get(i) || {}).quand < 300000)));
+  async function lireInfos(ids) {
+    const l = ids.filter((i) => !infos.has(i));
     if (!l.length) return;
     try {
-      for (const p of await modrinth("v2/projects?ids=" + encodeURIComponent(JSON.stringify(l)))) {
+      for (const p of await modrinth("v2/projects?ids=" + encodeURIComponent(JSON.stringify(l))))
         retenir({ id: p.id, titre: (Cloudex.packConnu(p.id) || {}).titre || propre(p.title), resume: sansEmoji(p.description), slug: p.slug, icone: p.icon_url, logiciels: p.loaders, versions: p.game_versions });
-        relues.set(p.id, { quand: Date.now(), fiche: infos.get(p.id) });
-      }
     } catch (e) { /* les noms donnés par le PC suffisent */ }
   }
   async function chercher() {
@@ -219,9 +215,10 @@
   }
   function changerModpack(p, v) {
     const neuf = !S.modpack, monte = v.minecraft !== S.minecraft, paper = S.logiciel === "paper", alertes = [];
-    if (neuf && paper && S.geres.includes(GEYSER)) alertes.push({ image: jeu("Bedrock"), risque: true, texte: "Les joueurs Bedrock et console ne pourront plus entrer", detail: "Geyser ne marche qu’avec Paper." });
+    if (neuf && paper && S.geres.includes(GEYSER)) alertes.push({ image: jeu("Bedrock"), risque: true, texte: "Les joueurs Bedrock et console ne pourront plus entrer", detail: "Cloudex ne les fait entrer que sur Paper." });
     if (neuf && paper) alertes.push({ image: LOGOS.paper, risque: true, texte: "Les plugins s’arrêtent", detail: "Ils ne marchent qu’avec Paper." });
-    alertes.push({ image: jeu("Player_Head"), texte: "Tes potes devront " + (neuf ? "installer" : "mettre à jour") + " ses mods", detail: "Depuis la page du serveur" + (monte ? ", en Minecraft " + v.minecraft : "") + ". Sans ça, ils n’entrent plus." });
+    if (monte || paper) alertes.push({ image: jeu("Player_Head"), texte: "Tout le monde devra jouer en Minecraft " + v.minecraft, detail: "Les autres versions n’entreront pas." });
+    if (neuf || S.modpack.joueurs === "requis") alertes.push({ image: LOGOS.modrinth, texte: neuf ? "Tes potes auront sûrement des mods à installer" : "Tes potes devront mettre à jour leurs mods", detail: "La page du serveur les leur donne." });
     alertes.push(monte ? { image: jeu("Grass_Block"), texte: "Le monde ne pourra plus revenir en " + S.minecraft, detail: "Il restera la sauvegarde d’avant, sans ce qui aura été joué depuis." } : { image: jeu("Grass_Block"), texte: "Le monde change avec les mods", detail: "La sauvegarde d’avant reste gardée." });
     confirmer({ titre: neuf ? "Installer " + p.titre + " ?" : "Passer " + p.titre + " à la " + v.numero + " ?", alertes, oui: neuf ? "Installer" : "Mettre à jour", action: async () => {
       enCours = true; dessiner();
@@ -265,7 +262,7 @@
   const ENVIE = ["client_only", "client_only_server_optional"], RIEN = ["server_only", "dedicated_server_only", "server_only_client_optional", "client_or_server", "client_or_server_prefers_both"];
   const boutonRetirer = (quoi, nom) => peut() && el("button", { type: "button", class: "pl-bouton discret md-carre", "aria-label": "Retirer " + nom, title: "Retirer", clic: () => { N.retirer.add(quoi); N.ajouter.delete(quoi); apresChoix(); } }, svg(CORBEILLE));
   const boutonRemettre = (quoi) => peut() && el("button", { type: "button", class: "pl-bouton", texte: "Remettre", clic: () => { N.retirer.delete(quoi); apresChoix(); } });
-  const va = (id) => { const p = fiche(id); return !p || !p.logiciels || (chargeurs(N.logiciel).some((c) => p.logiciels.includes(c)) && (!p.versions.length || p.versions.includes(N.minecraft))); };
+  const va = (id) => { const p = infos.get(id), f = suit(id, N.minecraft, N.logiciel); return f !== null ? f : !p || !p.logiciels || (chargeurs(N.logiciel).some((c) => p.logiciels.includes(c)) && (!p.versions.length || p.versions.includes(N.minecraft))); };
   function apresChoix() { dessinerInstalles(); dessinerResultats(); dessinerBarre(); }
   function dessinerInstalles() {
     const l = [];
@@ -330,10 +327,17 @@
     if (!canaux.has(v)) canaux.set(v, (await lire("/builds?channel=STABLE")).length ? "STABLE" : (await lire("/builds/latest")).channel);
     return canaux.get(v);
   }
-  // null : Modrinth n'a pas répondu.
-  const suit = (id, minecraft) => { const p = fiche(id); return p && p.versions && p.versions.length ? p.versions.includes(minecraft) : null; };
+  // Un même fichier pour ce logiciel et cette version, comme Mods.cs (Va) : la fiche du projet les mélange. null : Modrinth n'a pas répondu.
+  const fichiers = new Map(), cleFichier = (id, logiciel, minecraft) => [id, logiciel, minecraft].join();
+  const suit = (id, minecraft, logiciel = "paper") => { const f = fichiers.get(cleFichier(id, logiciel, minecraft)); return f ? f.la : null; };
+  async function verifier(ids, minecraft, logiciel) {
+    const l = ids.filter((id) => !(Date.now() - (fichiers.get(cleFichier(id, logiciel, minecraft)) || {}).quand < 300000));
+    await Promise.all(l.map(async (id) => {
+      try { fichiers.set(cleFichier(id, logiciel, minecraft), { quand: Date.now(), la: (await modrinth("v2/project/" + id + "/version?include_changelog=false&loaders=" + encodeURIComponent(JSON.stringify(chargeurs(logiciel))) + "&game_versions=" + encodeURIComponent(JSON.stringify([minecraft])))).length > 0 }); } catch (e) { /* pas vérifié */ }
+    }));
+  }
   const enListe = (l) => (l.length > 1 ? l.slice(0, -1).join(", ") + " et " + l[l.length - 1] : l[0]);
-  const icone = (id) => { const i = (fiche(id) || {}).icone; return ICONE.test(i || "") ? i : jeu("Piston"); };
+  const icone = (id) => { const i = (infos.get(id) || {}).icone; return ICONE.test(i || "") ? i : jeu("Piston"); };
   function alerteBedrock(minecraft) {
     const s = suit(GEYSER, minecraft);
     return s ? null : { image: jeu("Bedrock"), risque: true, court: s === false ? "Bedrock risque de ne plus entrer" : "Bedrock pas vérifié", texte: "Les joueurs Bedrock et console risquent de ne pas pouvoir entrer",
@@ -341,7 +345,7 @@
   }
   // Une version de Paper, pour un serveur à créer ou déjà là.
   async function alertesPaper(minecraft, bedrock) {
-    const [canal] = await Promise.all([canalPaper(minecraft).catch(() => null), bedrock && lireInfos([GEYSER], true)]);
+    const [canal] = await Promise.all([canalPaper(minecraft).catch(() => null), bedrock && verifier([GEYSER], minecraft, "paper")]);
     const nom = { ALPHA: "alpha", BETA: "bêta" }[canal], l = [];
     if (nom) l.push({ image: LOGOS.paper, risque: true, court: "Paper en " + nom, texte: "Paper " + minecraft + " est encore en " + nom, detail: "Le serveur peut planter ou avoir des bugs." });
     if (!canal) l.push({ image: LOGOS.paper, risque: true, court: "Paper pas vérifié", texte: "Paper " + minecraft + " n’est peut-être pas encore stable", detail: "PaperMC ne répond pas, impossible de le vérifier." });
@@ -349,21 +353,24 @@
   }
   async function consequences() {
     const l = [], v = N.minecraft, autre = N.logiciel !== S.logiciel, monte = v !== S.minecraft, paper = N.logiciel === "paper", etaitPaper = S.logiciel === "paper", titre = (m) => (infos.get(m) || {}).titre || m;
-    await lireInfos([...S.mods.filter((m) => m.demande).map((m) => m.projet), ...S.geres], true);
-    const partis = change() ? S.mods.filter((m) => m.demande && !va(m.projet)) : [], plusieurs = (t, un, des) => (t.length > 1 ? des : un);
+    const gardes = S.mods.filter((m) => m.demande && !N.retirer.has(m.projet));
+    if (change()) await verifier([...gardes.map((m) => m.projet), ...(paper ? S.geres.filter((g) => g !== FLOODGATE) : [])], v, N.logiciel);
+    const partis = change() ? gardes.filter((m) => suit(m.projet, v, N.logiciel) === false) : [], plusieurs = (t, un, des) => (t.length > 1 ? des : un);
     if (partis.length && !autre && !etaitPaper) return [{ image: icone(partis[0].projet), bloque: true, court: "Pas encore possible", texte: enListe(partis.map((m) => m.titre)) + plusieurs(partis, " n’existe pas", " n’existent pas") + " encore pour Minecraft " + v, detail: "Sans " + plusieurs(partis, "lui, ses", "eux, leurs") + " blocs disparaîtraient du monde. Attends " + plusieurs(partis, "sa", "leur") + " mise à jour." }];
     if (change()) {
       const bedrock = S.geres.includes(GEYSER);
-      if (paper) l.push(...await alertesPaper(v, bedrock && monte));
-      else if (bedrock) l.push({ image: jeu("Bedrock"), risque: true, court: "Bedrock coupé", texte: "Les joueurs Bedrock et console ne pourront plus entrer", detail: "Geyser ne marche qu’avec Paper." });
+      if (paper) l.push(...await alertesPaper(v, (bedrock && monte) || autre));
+      else if (bedrock) l.push({ image: jeu("Bedrock"), risque: true, court: "Bedrock coupé", texte: "Les joueurs Bedrock et console ne pourront plus entrer", detail: "Cloudex ne les fait entrer que sur Paper." });
       // ViaVersion et ViaBackwards laissent entrer les autres versions du jeu.
-      const ouvert = paper && VIA.every((x) => S.geres.includes(x) && suit(x, v) !== false), dAvant = paper && !autre;
-      if (!ouvert && (monte || (autre && VIA.some((x) => S.geres.includes(x))))) l.push({ image: jeu("Player_Head"), court: "Minecraft " + v + " pour tous", texte: "Tout le monde devra jouer en Minecraft " + v + (dAvant ? " au moins" : ""), detail: dAvant ? "Les versions plus anciennes n’entreront pas." : "Les autres versions n’entreront pas." });
+      const via = (x) => S.geres.includes(x) && suit(x, v) !== false, recents = paper && via(VIA[0]);
+      // Retour à Paper : les plugins qui y dorment ne sont pas connus d'ici.
+      if (paper ? !autre && monte && !(recents && via(VIA[1])) : monte || VIA.some((x) => S.geres.includes(x)))
+        l.push({ image: jeu("Player_Head"), court: "Minecraft " + v + " pour tous", texte: "Tout le monde devra jouer en Minecraft " + v + (recents ? " au moins" : ""), detail: "Les " + (recents ? "versions plus anciennes" : "autres versions") + " n’entreront pas." });
       if (partis.length) l.push({ image: icone(partis[0].projet), risque: true, court: enListe(partis.map((m) => m.titre)) + " en moins", texte: enListe(partis.map((m) => m.titre)) + plusieurs(partis, " sera retiré", " seront retirés"),
         detail: "Pas encore pour " + TYPES[N.logiciel][0] + " " + v + "." + (etaitPaper ? "" : " " + plusieurs(partis, "Ses", "Leurs") + " blocs disparaissent du monde.") });
       const retard = autre || !paper ? [] : S.geres.filter((g) => ![GEYSER, FLOODGATE, ...VIA].includes(g) && suit(g, v) === false);
       if (retard.length) l.push({ image: icone(retard[0]), risque: true, court: enListe(retard.map(titre)) + " en retard", texte: enListe(retard.map(titre)) + plusieurs(retard, " risque", " risquent") + " de ne plus marcher", detail: "Minecraft " + v + " n’est pas encore annoncé." });
-      const inconnus = [...S.mods.filter((m) => m.demande).map((m) => m.projet), ...(autre ? [] : S.geres.filter((g) => g !== GEYSER && g !== FLOODGATE))].filter((id) => suit(id, v) === null);
+      const inconnus = [...gardes.map((m) => m.projet), ...(autre || !paper ? [] : S.geres.filter((g) => g !== GEYSER && g !== FLOODGATE))].filter((id) => suit(id, v, N.logiciel) === null);
       if (inconnus.length) l.push({ image: LOGOS.modrinth, risque: true, court: mot(N.logiciel) + "s pas vérifiés", texte: "Certains " + mot(N.logiciel) + "s risquent de ne plus marcher", detail: "Modrinth ne répond pas, impossible de savoir s’ils suivent " + TYPES[N.logiciel][0] + " " + v + "." });
       const main = S.fichiers.map((f) => f.replace(/\.jar$/i, ""));
       if (main.length) l.push({ image: jeu("Chest"), risque: true, court: enListe(main) + (autre ? " en moins" : " pas vérifié"), texte: enListe(main) + (autre ? plusieurs(main, " ne marchera plus", " ne marcheront plus") : plusieurs(main, " risque", " risquent") + " de ne plus marcher"),
@@ -371,10 +378,11 @@
       l.push(monte ? { image: jeu("Grass_Block"), court: "sans retour en " + S.minecraft, texte: "Le monde ne pourra plus revenir en " + S.minecraft, detail: "Il restera la sauvegarde d’avant, sans ce qui aura été joué depuis." }
         : { image: jeu("Grass_Block"), court: "monde converti", texte: "Le monde est converti pour " + TYPES[N.logiciel][0], detail: "La sauvegarde d’avant reste gardée." });
     } else {
-      const perdus = etaitPaper ? [] : S.mods.filter((m) => N.retirer.has(m.projet) && m.joueurs === "requis"), main = [...N.retirer].filter((x) => x.startsWith("fichier:")).map((x) => x.slice(8).replace(/\.jar$/i, ""));
-      if (perdus.length) l.push({ image: icone(perdus[0].projet), risque: true, court: "Leurs blocs disparaissent", texte: "Ce que " + enListe(perdus.map((m) => m.titre)) + plusieurs(perdus, " ajoute", " ajoutent") + " disparaît du monde", detail: "Blocs, objets et créatures, pour de bon. Il restera la sauvegarde d’avant." });
+      const main = [...N.retirer].filter((x) => x.startsWith("fichier:")).map((x) => x.slice(8).replace(/\.jar$/i, ""));
       if (main.length) l.push({ image: jeu("Chest"), risque: true, court: enListe(main) + " effacé" + (main.length > 1 ? "s" : ""), texte: "Cloudex ne pourra pas remettre " + enListe(main), detail: "Mis à la main. Garde une copie du fichier si tu veux le remettre un jour." + (etaitPaper ? "" : " S’il ajoute des blocs, ils disparaissent du monde.") });
     }
+    const perdus = etaitPaper ? [] : S.mods.filter((m) => N.retirer.has(m.projet) && m.joueurs === "requis");
+    if (perdus.length) l.push({ image: icone(perdus[0].projet), risque: true, court: "blocs de " + enListe(perdus.map((m) => m.titre)) + " perdus", texte: "Ce que " + enListe(perdus.map((m) => m.titre)) + plusieurs(perdus, " ajoute", " ajoutent") + " disparaît du monde", detail: "Blocs, objets et créatures, pour de bon. Il restera la sauvegarde d’avant." });
     const requis = [...N.ajouter].filter((id) => noteAvant(id) === QUI.requis);
     if (requis.length) l.push({ image: icone(requis[0]), court: "À installer par tous", texte: "Tous les joueurs devront installer " + enListe(requis.map(titre)), detail: "Depuis la page du serveur. Sans ça, ils n’entrent plus." });
     return l;
@@ -389,7 +397,7 @@
   const choixFait = () => JSON.stringify([N.logiciel, N.minecraft, [...N.ajouter], [...N.retirer]]);
   async function annoncer() {
     const c = choixFait(), l = await consequences();
-    if (racine && N && !enCours && zones && choixFait() === c) zones.etape.textContent = [etape(), l.map((a) => a.court).join(", ")].filter(Boolean).join(". ");
+    if (racine && N && !enCours && zones && choixFait() === c) { dessinerInstalles(); zones.etape.textContent = [etape(), l.map((a) => a.court).join(", ")].filter(Boolean).join(". "); }
   }
 
   // ---------- enregistrer ----------
@@ -402,7 +410,10 @@
   }
   const donner = (nom, args) => { reposDepuis = 0; return Promise.race([ctx.ordre(nom, args, 900000), new Promise((oui) => { abandon = () => oui({ perdue: true }); })]).finally(() => { abandon = null; }); };
   async function enregistrer() {
-    const c = choixFait(), autre = N.logiciel !== S.logiciel, version = change(), alertes = await consequences();
+    const c = choixFait(), autre = N.logiciel !== S.logiciel, version = change(), b = zones.barre.querySelector(".principal");
+    b.disabled = true; b.setAttribute("aria-busy", "true"); b.prepend(el("i", { class: "md-roue" }));
+    const alertes = await consequences();
+    if (b.isConnected && !enCours) { b.disabled = false; b.removeAttribute("aria-busy"); b.firstChild.remove(); }
     if (!racine || enCours || !N || choixFait() !== c || document.querySelector("dialog.pl-fen[open]")) return;
     if (!alertes.length) return appliquer();
     confirmer({ titre: !version ? "Enregistrer ces changements ?" : "Passer à " + (autre ? TYPES[N.logiciel][0] : "Minecraft") + " " + N.minecraft + " ?", alertes, oui: !version ? "Enregistrer" : autre ? "Convertir" : "Mettre à jour", action: appliquer });
