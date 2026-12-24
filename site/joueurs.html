@@ -47,7 +47,7 @@
     operateur: (n) => n + " peut taper toutes les commandes du jeu.", retirer: (n) => n + " n’a plus les commandes du jeu." };
   const image = (nom) => !palworld() && el("img", { alt: "", src: "/api/icone?nom=" + nom });
 
-  // Pourquoi un joueur n'a pas pu entrer, et quoi faire. Le Worker l'a déjà dit au joueur (messageEntree, survie-gifi.js).
+  // Pourquoi un joueur n'a pas pu entrer, et quoi faire. Le Worker l'a déjà dit au joueur (messageEntree, cloudex-serveurs.js).
   const REFUS = {
     refuse: () => "Banni. Pour qu’il revienne, débannis-le.",
     connexion: (e) => "Il joue sur la connexion de " + (e.autre || "quelqu’un") + ", banni. Pour qu’il entre, débannis " + (e.autre || "ce joueur") + ".",

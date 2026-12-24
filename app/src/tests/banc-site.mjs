@@ -1,5 +1,5 @@
 if (!crypto.subtle.timingSafeEqual) crypto.subtle.timingSafeEqual = (a, b) => { const x = new Uint8Array(a.buffer ? a.buffer.slice(a.byteOffset, a.byteOffset + a.byteLength) : a), y = new Uint8Array(b.buffer ? b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) : b); if (x.length !== y.length) throw new TypeError("longueurs"); let d = 0; for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i]; return d === 0; };
-// Banc de la page publique d'un serveur : site/worker.js relié au Worker survie-gifi, en mémoire.
+// Banc de la page publique d'un serveur : site/worker.js relié au Worker cloudex-serveurs, en mémoire.
 // node banc-site.mjs <dépôt>   (copie worker.js en remplaçant les imports de fichiers par des textes)
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { gzipSync } from "node:zlib";
@@ -14,7 +14,7 @@ const src = readFileSync(join(depot, "site/worker.js"), "utf8")
 writeFileSync(join(dossier, "site.mjs"), src);
 writeFileSync(join(dossier, "pack.js"), readFileSync(join(depot, "site/pack.js"), "utf8"));
 try { writeFileSync(join(dossier, "vignette.js"), readFileSync(join(depot, "site/vignette.js"), "utf8")); } catch (e) {}
-writeFileSync(join(dossier, "jeu.mjs"), readFileSync(join(depot, "app/src/worker/survie-gifi.js"), "utf8"));
+writeFileSync(join(dossier, "jeu.mjs"), readFileSync(join(depot, "app/src/worker/cloudex-serveurs.js"), "utf8"));
 // Le Worker importe palworld.js et ooz.wasm (lancer avec le chargeur .wasm).
 for (const f of ["canal.js", "palworld.js", "palworld-donnees.js", "ooz.wasm"]) { try { writeFileSync(join(dossier, f), readFileSync(join(depot, "app/src/worker", f))); } catch (e) {} }
 const Site = (await import(join(dossier, "site.mjs"))).default;
@@ -121,6 +121,12 @@ verifie("serveur privé : 404", r.statut === 404, r.j);
 r = await site("/api/serveur?id=../registre");
 verifie("id mal formé : 404 sans appel", r.statut === 404, r.j);
 r = await site("/api/serveur?id=survie", { methode: "POST" });
+{ // un Cloudex qui suit un autre cloud demande où est celui-ci
+  const ou = async (code, env) => { const x = await Site.fetch(new Request("https://cloudex.exemple.fr/api/cloud", { headers: code ? { "X-Code": code } : {} }), { ...envSite, ...env }, {}); return [x.status, (await x.json()).url]; };
+  const CLOUD = "https://cloudex-serveurs.exemple.workers.dev";
+  const [bon, faux, sans] = [await ou("abcd efgh jkmn", { CLOUD }), await ou("ZZZZ-ZZZZ-ZZZZ", { CLOUD }), await ou("", { CLOUD })];
+  verifie("adresse du cloud : à qui a le code d'un serveur, à personne d'autre", bon[0] === 200 && bon[1] === CLOUD && faux[0] === 403 && !faux[1] && sans[0] === 403 && !sans[1], [bon, faux, sans]);
+}
 verifie("POST refusé", r.statut === 405, r.statut);
 
 r = await site("/api/serveur?id=survie");

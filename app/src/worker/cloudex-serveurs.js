@@ -1,4 +1,4 @@
-// Worker « survie-gifi » : le cerveau des serveurs partagés.
+// Worker « cloudex-serveurs » : le cerveau des serveurs partagés.
 //
 // - Un Durable Object par serveur (« salon ») : qui héberge (verrou avec bail), passage de main, génération courante du
 //   monde. Seul celui qui tient le verrou en publie une.
@@ -1701,7 +1701,7 @@ function combatPublic(ligne) {
 
 // Les combats d'un mois. Un mois passé ne change plus : gardé en cache sous son sha256.
 async function combatsDuMois(env, id, h) {
-  const cache = typeof caches !== "undefined" ? caches.default : null, cle = "https://cache.survie-gifi/combats/v2/" + id + "/" + h;
+  const cache = typeof caches !== "undefined" ? caches.default : null, cle = "https://cache.cloudex-serveurs/combats/v2/" + id + "/" + h;
   const deja = cache && await cache.match(cle);
   if (deja) return deja.json();
   const o = await octetsDuMonde(env, id, h);
@@ -1859,7 +1859,7 @@ async function joueursPublics(env, id, s) {
   const stub = env.COORD.get(env.COORD.idFromName(id));
   const v = await stub.fetch(new Request("https://coordinateur/etat", { headers: { "x-salon": id } })).then((r) => r.json());
   const jeu = s.jeu || "minecraft";
-  const cle = "https://cache.survie-gifi/public/joueurs/v7/" + id + "/" + v.generation;
+  const cle = "https://cache.cloudex-serveurs/public/joueurs/v7/" + id + "/" + v.generation;
   const cache = typeof caches !== "undefined" ? caches.default : null;
   if (cache) {
     const deja = await cache.match(cle);
@@ -2007,7 +2007,7 @@ async function etatCoord(env, id) {
 
 // Gardé dans le cache par génération : le monde d'une génération ne change plus.
 async function parGeneration(nom, id, generation, calcul) {
-  const cle = "https://cache.survie-gifi/public/" + nom + "/v1/" + id + "/" + generation;
+  const cle = "https://cache.cloudex-serveurs/public/" + nom + "/v1/" + id + "/" + generation;
   const cache = typeof caches !== "undefined" ? caches.default : null;
   if (cache) { const deja = await cache.match(cle); if (deja) return deja.json(); }
   const r = await calcul();
@@ -2648,7 +2648,7 @@ async function fichePublique(env, id, s, uuid) {
   const stub = env.COORD.get(env.COORD.idFromName(id));
   const v = await stub.fetch(new Request("https://coordinateur/etat", { headers: { "x-salon": id } })).then((r) => r.json());
   if ((s.jeu || "minecraft") !== "minecraft" || !v.generation) return null;
-  const cle = "https://cache.survie-gifi/public/joueur/" + id + "/" + v.generation + "/" + uuid;
+  const cle = "https://cache.cloudex-serveurs/public/joueur/" + id + "/" + v.generation + "/" + uuid;
   const cache = typeof caches !== "undefined" ? caches.default : null;
   if (cache) {
     const deja = await cache.match(cle);

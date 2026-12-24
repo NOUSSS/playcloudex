@@ -1,5 +1,5 @@
 if (!crypto.subtle.timingSafeEqual) crypto.subtle.timingSafeEqual = (a, b) => { const x = new Uint8Array(a.buffer ? a.buffer.slice(a.byteOffset, a.byteOffset + a.byteLength) : a), y = new Uint8Array(b.buffer ? b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) : b); if (x.length !== y.length) throw new TypeError("longueurs"); let d = 0; for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i]; return d === 0; };
-// Banc « qui peut entrer » et connexion directe : Worker survie-gifi en mémoire, faux DNS de Cloudflare,
+// Banc « qui peut entrer » et connexion directe : Worker cloudex-serveurs en mémoire, faux DNS de Cloudflare,
 // fausse prise du Worker vers le PC de l'hôte.
 import http from "node:http";
 const [, , cheminWorker] = process.argv;

@@ -8,7 +8,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
-namespace SurvieGifi
+namespace Cloudex
 {
     class InfosServeur
     {
@@ -178,10 +178,10 @@ namespace SurvieGifi
             {
                 l.Dossier = Migration.AncienServeur;
                 l.Sauvegardes = Chemins.Sauvegardes;
-                l.Index = Path.Combine(Chemins.App, "index-serveur.json");
-                l.Manifeste = Path.Combine(Chemins.App, "manifeste-serveur.json");
-                l.EtatLocal = Path.Combine(Chemins.App, "etat-local.json");
-                l.Envoi = Path.Combine(Chemins.App, "envoi");
+                l.Index = Path.Combine(Chemins.AppGroupe, "index-serveur.json");
+                l.Manifeste = Path.Combine(Chemins.AppGroupe, "manifeste-serveur.json");
+                l.EtatLocal = Path.Combine(Chemins.AppGroupe, "etat-local.json");
+                l.Envoi = Path.Combine(Chemins.AppGroupe, "envoi");
             }
             return l;
         }
@@ -195,7 +195,7 @@ namespace SurvieGifi
 
     static class Migration
     {
-        public static readonly string AncienServeur = Path.Combine(Chemins.Racine, "serveur");
+        public static readonly string AncienServeur = Path.Combine(Chemins.RacineGroupe, "serveur");
 
         // Avant les codes d'accès, le seul serveur de ce PC (celui de « salon= » dans
         // app\connexion.txt) était dans « serveur », et son état dans app\*.json.
@@ -213,9 +213,9 @@ namespace SurvieGifi
             string etat = Path.Combine(Chemins.EtatsServeurs, id);
             var deplaces = new List<string[]>
             {
-                new[] { Path.Combine(Chemins.App, "index-serveur.json"), Path.Combine(etat, "index.json") },
-                new[] { Path.Combine(Chemins.App, "manifeste-serveur.json"), Path.Combine(etat, "manifeste.json") },
-                new[] { Path.Combine(Chemins.App, "etat-local.json"), Path.Combine(etat, "etat.json") }
+                new[] { Path.Combine(Chemins.AppGroupe, "index-serveur.json"), Path.Combine(etat, "index.json") },
+                new[] { Path.Combine(Chemins.AppGroupe, "manifeste-serveur.json"), Path.Combine(etat, "manifeste.json") },
+                new[] { Path.Combine(Chemins.AppGroupe, "etat-local.json"), Path.Combine(etat, "etat.json") }
             };
             try
             {
@@ -230,7 +230,7 @@ namespace SurvieGifi
                     throw;
                 }
                 foreach (var d in deplaces) { try { File.Delete(d[0]); } catch { } }
-                string envoi = Path.Combine(Chemins.App, "envoi");
+                string envoi = Path.Combine(Chemins.AppGroupe, "envoi");
                 try { if (Directory.Exists(envoi)) Directory.Move(envoi, Path.Combine(etat, "envoi")); }
                 catch { }
                 // Les sauvegardes du monde suivent leur serveur.

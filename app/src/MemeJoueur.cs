@@ -12,7 +12,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
-namespace SurvieGifi
+namespace Cloudex
 {
     // Le calcul seul : lit des fichiers du monde, rend ceux à écrire. Ne publie rien.
     class TransfertJoueur

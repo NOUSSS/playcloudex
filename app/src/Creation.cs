@@ -20,7 +20,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace SurvieGifi
+namespace Cloudex
 {
     static class Admin
     {
@@ -31,6 +31,7 @@ namespace SurvieGifi
         {
             Cle = null;
             if (Connexion.Installation != null) { Cle = CleInstallee.Lire(Connexion.Installation); return; }
+            if (Chemins.Groupe != null) return;   // le cloud d'un pote : cette clé est celle du cloud de la racine
             try { if (File.Exists(Chemins.CleAdmin)) Cle = File.ReadAllText(Chemins.CleAdmin).Trim(); }
             catch { }
             if (Cle == "") Cle = null;
@@ -43,7 +44,7 @@ namespace SurvieGifi
         static HttpWebRequest Requete(string url, int delai)
         {
             var req = (HttpWebRequest)WebRequest.Create(url);
-            req.UserAgent = "ServeurMinecraft-appli/7 (survie-gifi)";
+            req.UserAgent = "Cloudex/7";
             req.Timeout = delai;
             req.ReadWriteTimeout = delai;
             return req;
@@ -604,7 +605,7 @@ namespace SurvieGifi
             Etape("verif", "Vérification du nom et de l'adresse…", 0, 0);
             if (SourcePalworld != null)
             {
-                var monde = global::SurvieGifi.Palworld.DecrireMonde(SourcePalworld);
+                var monde = global::Cloudex.Palworld.DecrireMonde(SourcePalworld);
                 if (monde == null) throw new Exception("pas de monde Palworld (Level.sav) dans " + SourcePalworld);
                 if (Json.Vrai(monde, "coop"))
                 {
@@ -621,8 +622,8 @@ namespace SurvieGifi
             corps["essai"] = true;
             Verifier(Nuage.Appeler("POST", "/admin/serveur", corps, null, Admin.Cle, 30000, ""));
 
-            Etape("telechargement", global::SurvieGifi.Palworld.Installe() ? "Mise à jour du serveur dédié Palworld…" : "Installation du serveur dédié Palworld (plusieurs Go)…", 0, 0);
-            global::SurvieGifi.Palworld.Installer(t => { }, (texte, fait, total) => { if (texte != null) Etape("telechargement", texte, fait, total); });
+            Etape("telechargement", global::Cloudex.Palworld.Installe() ? "Mise à jour du serveur dédié Palworld…" : "Installation du serveur dédié Palworld (plusieurs Go)…", 0, 0);
+            global::Cloudex.Palworld.Installer(t => { }, (texte, fait, total) => { if (texte != null) Etape("telechargement", texte, fait, total); });
             Annulation.ThrowIfCancellationRequested();
 
             string temp = Dossier + ".creation";
@@ -634,7 +635,7 @@ namespace SurvieGifi
                 {
                     Etape("lancement", "Copie du monde (l'original n'est pas touché)…", 0, 0);
                     Directory.Delete(temp);
-                    global::SurvieGifi.Palworld.Importer(SourcePalworld, temp, t => { });
+                    global::Cloudex.Palworld.Importer(SourcePalworld, temp, t => { });
                     if (compteSteam != null)
                     {
                         Etape("lancement", "Reprise du personnage de l'hôte, de ses pals et de sa guilde…", 0, 0);
@@ -645,11 +646,11 @@ namespace SurvieGifi
                 else
                 {
                     Etape("lancement", "Premier lancement du serveur dédié (création du monde)…", 0, 0);
-                    global::SurvieGifi.Palworld.PremierLancement(temp, MondePalworld, Nom, t => { }, Annulation);
+                    global::Cloudex.Palworld.PremierLancement(temp, MondePalworld, Nom, t => { }, Annulation);
                     // Lus au démarrage seulement : le premier hébergement les prend.
                     if (partie.Count > 0) File.WriteAllBytes(Path.Combine(temp, ReglagesPalworld.Fichier), ReglagesPalworld.Avec(null, partie));
                 }
-                if (!global::SurvieGifi.Palworld.AUnMonde(temp)) throw new Exception("pas de Level.sav dans le monde créé");
+                if (!global::Cloudex.Palworld.AUnMonde(temp)) throw new Exception("pas de Level.sav dans le monde créé");
             }
             catch
             {

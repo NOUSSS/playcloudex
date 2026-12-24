@@ -47,11 +47,11 @@ node "$ICI/essai-reception.mjs" $((P + 1)) "$T/reception/objets" & FAUX="$FAUX $
 ecoute $((P + 1))
 essai reception $((P + 1)) "$T/reception"
 echo "== Essai de l'envoi du monde et du tour d'hôte, contre le vrai Worker (mono)"
-node --import "$ICI/wasm-loader.mjs" "$ICI/worker-local.mjs" $((P + 2)) "$D/app/src/worker/survie-gifi.js" & FAUX="$FAUX $!"
+node --import "$ICI/wasm-loader.mjs" "$ICI/worker-local.mjs" $((P + 2)) "$D/app/src/worker/cloudex-serveurs.js" & FAUX="$FAUX $!"
 ecoute $((P + 2))
 essai envoi-difference $((P + 2)) "$T/envoi"
 echo "== Essai de l'installation guidée, contre un faux Cloudflare (mono)"
-node --import "$ICI/wasm-loader.mjs" "$ICI/essai-installation.mjs" $((P + 3)) "$D/app/src/worker/survie-gifi.js" & FAUX="$FAUX $!"
+node --import "$ICI/wasm-loader.mjs" "$ICI/essai-installation.mjs" $((P + 3)) "$D/app/src/worker/cloudex-serveurs.js" & FAUX="$FAUX $!"
 ecoute $((P + 3))
 mkdir "$T/installation"; cp "$T/Cloudex.exe" "$T/installation/"
 compiler installation; mv "$T/essai-installation.exe" "$T/installation/"

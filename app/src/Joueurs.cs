@@ -10,7 +10,7 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 
-namespace SurvieGifi
+namespace Cloudex
 {
     // Petites lectures communes au NBT et au JSON (nombres de tous types, listes).
     static class Val

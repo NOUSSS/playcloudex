@@ -1,5 +1,5 @@
 ﻿// Appli « Cloudex » : les serveurs de jeu du groupe, hébergés à tour de rôle, un seul PC à la fois. Le Worker
-// « survie-gifi » sait qui héberge, le monde voyage par R2 (Nuage.cs), l'adresse vise la box de l'hôte
+// « cloudex-serveurs » sait qui héberge, le monde voyage par R2 (Nuage.cs), l'adresse vise la box de l'hôte
 // (Direct.cs).
 //
 // Compilation : app\src\compiler.ps1. Options (toutes pour l'admin ou les essais) :
@@ -45,7 +45,7 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyProduct("Cloudex")]
 [assembly: AssemblyVersion("4.0.0.0")]
 
-namespace SurvieGifi
+namespace Cloudex
 {
     static class Program
     {
@@ -130,6 +130,7 @@ namespace SurvieGifi
             }
 
             // Un mutex par dossier : deux copies de l'appli dans deux dossiers sont deux « PC » différents.
+            // Son nom ne change pas : une mise à jour ouvrirait la nouvelle à côté de l'ancienne.
             string nomMutex = "SurvieGIFI-" + Nuage.Hex(SHA256.Create().ComputeHash(Encoding.UTF8.GetBytes(Chemins.Racine.ToLowerInvariant()))).Substring(0, 16)
                 + (options.Apercu ? "-apercu" : "");
             bool cree;
@@ -227,6 +228,8 @@ namespace SurvieGifi
         public bool AdresseTest;                        // le serveur affiché reçoit une adresse (test, admin)
         public string Lien, CodeLien;                   // lien cloudex:// reçu (site), et le code d'accès qu'il donne
         public bool InterfaceLocale, InterfaceSite;     // --interface=locale ou site : force ce que montre la fenêtre (Fenetre.cs)
+        public string Ecran;                            // --ecran=connexion ou creation : l'interface locale s'ouvre dessus (Groupes.cs)
+        public bool CreerSite;                          // --creer-site : le site s'ouvre sur « Nouveau serveur »
         public string SiteEssai;                        // --site-essai=<port> : la fenêtre montre le site servi sur ce PC (test)
         public int PortVue;                             // --port-vue=<port> : port de pilotage de la vue, 0 sinon (test)
         public bool Test;                               // lancement de test : ne prend pas les liens cloudex:// à l'appli installée
@@ -257,6 +260,8 @@ namespace SurvieGifi
             int portSite = Nombre(args, "--site-essai=");
             if (portSite > 0) SiteEssai = "127.0.0.1:" + portSite;
             PortVue = Nombre(args, "--port-vue=");
+            Ecran = new[] { "connexion", "creation" }.FirstOrDefault(e => args.Contains("--ecran=" + e));
+            CreerSite = args.Contains("--creer-site");
             Test = Auto || SynchroSeule || MajPlugins || CodeTest != null || CreationTest != null || AdresseTest;
             Lien = args.Skip(1).FirstOrDefault(a => LienCloudex.Lire(a) != null);
             if (Lien != null)
@@ -284,15 +289,15 @@ namespace SurvieGifi
         }
     }
 
-    // Liens cloudex:// du site : serveur/<id>[@<installation>][?code=<code>], relier/… et fond/… (Relie,
-    // SansFenetre). <installation> : deux groupes peuvent avoir un serveur du même nom. Le protocole est
+    // Liens cloudex:// du site : serveur/<id>[@<installation ou site>][?code=<code>], relier/… et fond/… (Relie,
+    // SansFenetre). <installation ou site> (Connexion.Ici) : deux groupes peuvent avoir un serveur du même nom. Le protocole est
     // réenregistré à chaque lancement, sans droits d'admin : le dernier Cloudex lancé reçoit les liens. Appli
     // déjà ouverte : le lien lui passe par app\lien-a-ouvrir.txt.
     static class LienCloudex
     {
         const string Schema = "cloudex";
         public const string Devant = Schema + ":";   // aucun serveur : la fenêtre passe devant, c'est tout
-        static readonly Regex Forme = new Regex(@"^cloudex:/*(?:serveur|fond|(relier))/([a-z0-9-]{1,40})(?:@([a-z0-9-]{1,63}))?/?(?:\?code=([0-9A-Za-z-]{4,40}))?$", RegexOptions.IgnoreCase);
+        static readonly Regex Forme = new Regex(@"^cloudex:/*(?:serveur|fond|(relier))/([a-z0-9-]{1,40})(?:@([a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63}){0,5}))?/?(?:\?code=([0-9A-Za-z-]{4,40}))?$", RegexOptions.IgnoreCase);
         static string Boite { get { return Path.Combine(Chemins.App, "lien-a-ouvrir.txt"); } }
 
         [DllImport("user32.dll")]
@@ -398,24 +403,29 @@ namespace SurvieGifi
         public const string NomAppli = "Cloudex";   // et de l'exe (MajAppli.NomExe)
         public static readonly string Racine = Path.GetDirectoryName(Application.ExecutablePath);
         public static readonly string Exe = Path.Combine(Racine, MajAppli.NomExe);
-        public static readonly string Serveurs = Path.Combine(Racine, "serveurs");   // un dossier Paper par serveur
         public static readonly string App = Path.Combine(Racine, "app");
+        // Le groupe suivi par ce lancement (Groupes.cs) : tout ce qui dépend de lui est dans son dossier. null : celui de
+        // l'installation, rangé à la racine comme avant les groupes. Déclaré avant les chemins qui s'en servent.
+        public static readonly string Groupe = Groupes.Depart(Racine, Environment.GetCommandLineArgs());
+        public static readonly string RacineGroupe = Groupes.Dossier(Racine, Groupe);
+        public static readonly string AppGroupe = Path.Combine(RacineGroupe, "app");
+        public static readonly string Serveurs = Path.Combine(RacineGroupe, "serveurs");   // un dossier Paper par serveur
         public static readonly string Java = Path.Combine(App, @"java\bin\java.exe");
         public static readonly string Bin = Path.Combine(App, "bin");
         public static readonly string Ui = Path.Combine(App, "ui");
         public static readonly string DonneesWebView = Path.Combine(App, "webview2");
         public static readonly string JournalAppli = Path.Combine(App, "journal-appli.txt");
-        public static readonly string Sauvegardes = Path.Combine(Racine, "sauvegardes");
-        public static readonly string Connexion = Path.Combine(App, "connexion.txt");
-        public static readonly string Invitation = Path.Combine(App, "invitation.txt");   // code du serveur d'où vient ce téléchargement (site/worker.js)
-        public static readonly string Instance = Path.Combine(App, "instance.txt");   // domaine et site de l'installation (Nuage.cs, Instance)
-        public static readonly string Moi = Path.Combine(App, "moi.json");
-        public static readonly string ListeServeurs = Path.Combine(App, "serveurs.json");
-        public static readonly string EtatsServeurs = Path.Combine(App, "serveurs");   // état de chaque serveur sur ce PC
+        public static readonly string Sauvegardes = Path.Combine(RacineGroupe, "sauvegardes");
+        public static readonly string Connexion = Path.Combine(AppGroupe, "connexion.txt");
+        public static readonly string Invitation = Path.Combine(AppGroupe, "invitation.txt");   // code du serveur d'où vient ce téléchargement (site/worker.js)
+        public static readonly string Instance = Path.Combine(AppGroupe, "instance.txt");   // domaine et site de l'installation (Nuage.cs, Instance)
+        public static readonly string Moi = Path.Combine(AppGroupe, "moi.json");
+        public static readonly string ListeServeurs = Path.Combine(AppGroupe, "serveurs.json");
+        public static readonly string EtatsServeurs = Path.Combine(AppGroupe, "serveurs");   // état de chaque serveur sur ce PC
         public static readonly string IndexAppli = Path.Combine(App, "index-appli.json");
         public static readonly string VersionAppli = Path.Combine(App, "version-appli.txt");
         public static readonly string CleAdmin = Path.Combine(App, "src", "cle-admin.txt");
-        public static readonly string CleAdminInstallee = Path.Combine(App, "cle-admin.json");   // installation guidée : clé d'admin de ce PC
+        public static readonly string CleAdminInstallee = Path.Combine(AppGroupe, "cle-admin.json");   // installation guidée : clé d'admin de ce PC
         public static readonly string Cache = Path.Combine(App, "cache");   // réglages lus dans le cloud, téléchargements
     }
 
@@ -1193,6 +1203,7 @@ namespace SurvieGifi
                 MesServeurs.Charger();
                 migration = MesServeurs.Liste.Count == 0 && !string.IsNullOrEmpty(Connexion.Cle);
             }
+            ecranVoulu = options.Ecran;
             rangee = !apercu && SuiviDansLOnglet(options.Lien);
             rangerApresLien = !rangee && LienCloudex.Relie(options.Lien);
             if (!rangee) CreerVue();
@@ -1373,6 +1384,17 @@ namespace SurvieGifi
                     break;
                 case "code":
                     AjouterCode(texte);
+                    break;
+                case "ouvrirAilleurs":
+                    string pasOuvert = OuvrirAilleurs(Json.Texte(message, "groupe"), Json.Texte(message, "id"));
+                    if (pasOuvert != null) MontrerRefus(pasOuvert);
+                    break;
+                case "creerChezMoi":
+                    string pasCree = CreerChezMoi();
+                    if (pasCree != null) MontrerRefus(pasCree);
+                    break;
+                case "revenirAuGroupe":
+                    RevenirAuGroupe();
                     break;
                 case "installer":
                     Installer();
@@ -1579,7 +1601,7 @@ namespace SurvieGifi
                 VerifierMaj();
                 return;
             }
-            if (options.Lien != null && LienDAilleurs(LienCloudex.Lire(options.Lien))) options.Serveur = options.CodeLien = null;
+            if (options.Lien != null && LienDAilleurs(LienCloudex.Lire(options.Lien), options.Lien)) options.Serveur = options.CodeLien = null;
             var depart = (options.Serveur != null ? MesServeurs.Trouver(options.Serveur) : null)
                 ?? MesServeurs.Trouver(MesServeurs.Dernier) ?? MesServeurs.Liste.FirstOrDefault();
             if (depart != null) ChoisirServeur(depart);
@@ -1807,7 +1829,7 @@ namespace SurvieGifi
                     {
                         { "id", actuel.Id }, { "nom", actuel.Nom }, { "adresses", actuel.Adresses }, { "joignable", actuel.Joignable },
                         { "jeu", actuel.Jeu ?? "minecraft" },
-                        { "code", Peut("inviter") ? Connexion.Complet(actuel.Code) : null }   // copié pour le donner aux potes
+                        { "code", Peut("inviter") ? Connexion.CodeComplet(actuel.Code) : null }   // copié pour le donner aux potes
                     } },
                 { "palworld", !EstPalworld ? null : new Dictionary<string, object>
                     {
@@ -1819,6 +1841,7 @@ namespace SurvieGifi
                         { "id", s.Id }, { "nom", s.Nom }, { "jeu", s.Jeu ?? "minecraft" },
                         { "resume", etatsAutres.ContainsKey(s.Id) ? etatsAutres[s.Id] : null }
                     }).ToArray() },
+                { "ailleurs", ServeursAilleurs() }, { "chezMoi", CreeChezMoi },
                 { "peutChanger", PeutChanger() },
                 { "codeRefuse", codeRefuse },
                 { "migration", migration }, { "invitation", invitation },
@@ -1869,6 +1892,7 @@ namespace SurvieGifi
             Connexion.Code = s.Code;
             MesServeurs.Dernier = s.Id;
             MesServeurs.Enregistrer();
+            if (!apercu) Groupes.Retenir(Chemins.Racine, Chemins.Groupe);
             synchro = new SynchroServeur(ServeurLocal.Pour(s.Id));
             synchro.Progression = (texte, fait, total) => Ui(() => Progression(texte, fait, total));
             synchro.Journal = JournalUi;
@@ -2081,14 +2105,21 @@ namespace SurvieGifi
             string code = texte.ToUpperInvariant();
             if (code.Length == 0) return;
             if (parties[1] == null && !Connexion.Prete) { ResultatCode("Il manque la fin du code, à partir de @. Demande un nouveau lien d'invitation à ton pote."); return; }
+            bool ailleurs = parties[1] != null && !Connexion.Ici(parties[1]);
             // À l'ouverture, Cloudex cherche sa nouvelle version pendant quelques secondes : le code l'attend.
-            for (var fin = DateTime.Now.AddSeconds(15); majEnCours && parties[1] != null && parties[1] != Connexion.Installation && DateTime.Now < fin; ) await Task.Delay(100);
-            if (parties[1] != null && parties[1] != Connexion.Installation)
+            for (var fin = DateTime.Now.AddSeconds(15); majEnCours && ailleurs && DateTime.Now < fin; ) await Task.Delay(100);
+            if (ailleurs)
             {
                 if (entreeEnCours) return;
                 if (arretInstallation != null) { ResultatCode("Une installation est en cours. Attends sa fin."); return; }   // lancée pendant l'attente
                 if (majEnCours) { ResultatCode("Cloudex se met à jour. Réessaie dans un instant."); return; }
-                if (duLien || !PeutChangerDeCloud) { ResultatCode(AutreInstallation); return; }
+                // Un site : jamais à la racine, d'où viendraient alors les mises à jour de ce PC (Groupes.UrlAppli).
+                if (duLien || !PeutChangerDeCloud || Connexion.EstSite(parties[1]) || AutresGroupes().Any(g => g.Installation == parties[1]))
+                {
+                    var ajout = await AjouterAilleurs(texte, parties[1], duLien);
+                    if (ajout.Item1 != null || !duLien) ResultatCode(ajout.Item1);
+                    return;
+                }
                 // Le cloud de ce pote : gardé seulement si le code y ouvre bien quelque chose.
                 string avant = Connexion.Url, phrase = moi.Phrase;
                 Connexion.Url = Connexion.AdresseDe(parties[1]);
@@ -2112,7 +2143,7 @@ namespace SurvieGifi
             ReponseNuage r;
             try { r = await Task.Run(() => Nuage.Appeler("GET", "/serveur", null, null, null, 15000, code)); }
             catch (ServeurSupprimeException ex) { ResultatCode("« " + (ex.Nom ?? "Ce serveur") + " » a été supprimé par l'admin."); return; }
-            catch (AccesRefuseException) { ResultatCode("Ce code ne correspond à aucun serveur. Vérifie-le auprès de l'admin."); return; }
+            catch (AccesRefuseException) { ResultatCode(parties[1] == null ? "Ce code ne correspond à aucun serveur d'ici. S'il vient d'un pote, colle plutôt son lien d'invitation." : "Ce code ne correspond à aucun serveur. Vérifie-le auprès de l'admin."); return; }
             catch (Exception ex) { ResultatCode("Impossible de joindre le cloud : " + ex.Message); return; }
             string id = Json.Texte(r.Donnees, "id");
             if (!r.Ok || id == null) { ResultatCode("Ce code ne correspond à aucun serveur. Vérifie-le auprès de l'admin."); return; }
@@ -2136,8 +2167,6 @@ namespace SurvieGifi
         }
 
         void LienRefuse() { relierVers = null; rangerApresLien = false; }
-
-        const string AutreInstallation = "Ce Cloudex suit les serveurs d'un autre groupe. Il en faut un par groupe, chacun dans son dossier.";
 
         // Un premier code sur un Cloudex tout neuf : son installation existe et le reconnaît. Sinon, le dit.
         async Task<bool> EntrerChez(string code, string texte)
@@ -2318,9 +2347,10 @@ namespace SurvieGifi
         {
             if (apercu || Compte.Base == null || string.IsNullOrWhiteSpace(texte)) return;
             var parties = Connexion.Separer(texte);
-            if (parties[1] != null && parties[1] != Connexion.Installation)
+            if (parties[1] != null && !Connexion.Ici(parties[1]))
             {
-                Poster(new Dictionary<string, object> { { "type", "compte" }, { "erreurPhrase", AutreInstallation } });
+                string refus = Compte.EstPhrase(parties[0]) ? (await AjouterAilleurs(parties[0], parties[1], false)).Item1 : "Il faut les 4 mots de ta phrase.";
+                if (refus != null) Poster(new Dictionary<string, object> { { "type", "compte" }, { "erreurPhrase", refus } });
                 return;
             }
             var r = await EntrerDansCompte(parties[0]);
@@ -2711,7 +2741,7 @@ namespace SurvieGifi
             foreach (var remarque in c.Remarques) Journal("[Appli] À noter : " + remarque + ".");
             PosterCreation(new Dictionary<string, object>
             {
-                { "fini", true }, { "code", Connexion.Complet(c.Code) }, { "nom", c.Nom }, { "adresse", c.Joignable ? c.Adresse : null },
+                { "fini", true }, { "code", Connexion.CodeComplet(c.Code) }, { "nom", c.Nom }, { "adresse", c.Joignable ? c.Adresse : null },
                 // Page du serveur : toujours sur le site ; <id>.<domaine> est l'adresse de jeu, qui vise la
                 // box de l'hôte.
                 { "site", Instance.PageSite(c.Id) },
@@ -3356,7 +3386,7 @@ namespace SurvieGifi
                 RouvrirFenetre();
             }
             var l = LienCloudex.Lire(lien);
-            if (l == null || l[0] == null || !initialise || !Connexion.Prete || LienDAilleurs(l)) return;
+            if (l == null || l[0] == null || !initialise || LienDAilleurs(l, lien) || !Connexion.Prete) return;
             if (LienCloudex.Relie(lien)) RelierNavigateur(l[0]);
             var s = MesServeurs.Trouver(l[0]);
             if (s == null)
@@ -3371,11 +3401,20 @@ namespace SurvieGifi
         }
 
         // Le lien vient du site d'une autre installation : son serveur n'est pas celui d'ici, même s'il a
-        // le même nom. Dit au joueur, sauf sur un Cloudex sans serveur, dont l'accueil demande déjà un code.
-        bool LienDAilleurs(string[] lien)
+        // le même nom. Cloudex passe au groupe qui le connaît, ou propose de l'ajouter avec le code du lien (Groupes.cs).
+        // Rien sur un Cloudex sans serveur, dont l'accueil demande déjà un code.
+        bool LienDAilleurs(string[] lien, string brut)
         {
-            if (lien == null || lien[0] == null || lien[2] == Connexion.Installation) return false;
-            if (!SansAttache) Poster(new Dictionary<string, object> { { "type", "lienServeur" }, { "refus", AutreInstallation } });
+            if (lien == null || lien[0] == null || (Connexion.Prete && Connexion.Ici(lien[2]))) return false;
+            var g = Groupes.PourLien(AutresGroupes(), null, lien);
+            if (g != null)
+            {
+                string refus = OuvrirGroupe(g.Nom, brut);
+                if (refus != null) MontrerRefus(refus);
+            }
+            else if (SansAttache) return true;
+            else if (lien[1] != null && lien[2] != null) { lienAjoute = brut; AjouterCode(lien[1] + "@" + lien[2], true); }
+            else MontrerRefus(Inconnu);
             return true;
         }
 
@@ -3480,7 +3519,7 @@ namespace SurvieGifi
             if (actuel == null)
             {
                 // Pas encore de serveur : l'appli peut quand même se mettre à jour avec l'ancienne clé.
-                if ((!string.IsNullOrEmpty(Connexion.Cle) || Versions.Suivies) && etat == Etat.Arrete && t >= prochaineMaj) VerifierMaj();
+                if ((!string.IsNullOrEmpty(Groupes.CleAppli) || Versions.Suivies || Chemins.Groupe != null) && etat == Etat.Arrete && t >= prochaineMaj) VerifierMaj();
                 return;
             }
             if (t >= prochainesInfos && jeton == null) { var i = RafraichirInfos(); }
@@ -3722,7 +3761,7 @@ namespace SurvieGifi
         static readonly string[] SaitLancer = { "logiciel", "modpack" };
 
         // Réserve le serveur pour ce PC. Renvoie la génération du monde dans le cloud, ou -1. « pour » : ce qu'on va en faire
-        // (POUR, dans survie-gifi.js), le Worker en vérifie la permission.
+        // (POUR, dans cloudex-serveurs.js), le Worker en vérifie la permission.
         async Task<long> Prendre(string texte, string pour, bool malgre = false)
         {
             ChangerEtat(Etat.Synchro, texte);
@@ -6442,7 +6481,7 @@ namespace SurvieGifi
             // Le code tapé choisit le cloud : l'appli elle-même ne doit pas en venir, sinon un code
             // envoyé par un inconnu suffirait à lancer son programme sur ce PC (voir Versions.cs).
             bool github = Versions.Suivies;
-            if (!github && (!Connexion.Prete || Connexion.Installation != null)) return;
+            if (!github && !Versions.ParLeCloud) return;
             // Une installation ou un premier code en cours : l'appli ne se relance pas sous les doigts.
             if (arretInstallation != null || entreeEnCours || arretDomaine != null || majCloudEnCours) return;
             majEnCours = true;
@@ -6475,7 +6514,7 @@ namespace SurvieGifi
                 if (redemarrer)
                 {
                     Journal("[Appli] Mise à jour installée : redémarrage de l'appli.");
-                    var args = Environment.GetCommandLineArgs().Skip(1).Where(a => a != "--redemarrage")
+                    var args = Environment.GetCommandLineArgs().Skip(1).Where(a => a != "--redemarrage" && !Groupes.Passage(a))
                         .Where(a => !LienCloudex.SansFenetre(a) || (!rangee && relierVers != null))   // fenêtre rouverte depuis : elle revient
                         .Concat(rangee && lienOnglet != null ? new[] { relierVers == null ? Regex.Replace(lienOnglet, "relier/", "fond/", RegexOptions.IgnoreCase) : lienOnglet } : new string[0])   // sans rouvrir un onglet déjà connecté
                         .Concat(new[] { "--redemarrage" });
@@ -6491,6 +6530,7 @@ namespace SurvieGifi
                 pageprete = false;
                 vue.Reload();
             }
+            catch (AccesRefuseException ex) { Groupes.CodeAppliRefuse(); Journal("[Appli] Mise à jour impossible pour l'instant : " + ex.Message); }
             catch (Exception ex) { Journal("[Appli] Mise à jour impossible pour l'instant : " + ex.Message); }
             finally
             {
@@ -6569,7 +6609,7 @@ namespace SurvieGifi
             prochainStockage = DateTime.Now.AddHours(6);
             try
             {
-                bool avertir = await Task.Run(() => Stockage.DoitAvertir(Stockage.LireOctets(), Path.Combine(Chemins.App, "stockage-averti.txt")));
+                bool avertir = await Task.Run(() => Stockage.DoitAvertir(Stockage.LireOctets(), Path.Combine(Chemins.AppGroupe, "stockage-averti.txt")));
                 if (avertir)
                 {
                     Journal("[Appli] Les 10 Go gratuits de Cloudflare sont atteints.");

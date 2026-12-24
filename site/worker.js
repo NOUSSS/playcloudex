@@ -1,12 +1,13 @@
 // Worker « cloudex-site » : sert les pages de Cloudex, et donne Cloudex.zip à qui entre le code d'invitation.
 //   SEAU            : bucket R2 « cloudex-site », qui ne contient que Cloudex.zip.
 //   CODE_INVITATION : secret (site\code-invitation.txt).
-//   JEU             : liaison vers le Worker « survie-gifi ». Le site n'y appelle que ses routes publiques (/public/…)
+//   JEU             : liaison vers le Worker « cloudex-serveurs ». Le site n'y appelle que ses routes publiques (/public/…)
 //                     et celles du site (/site/…, avec CLE_SITE : compte, lien avec les PC, adresses, repères).
 //   LIMITE, LIMITE_TABLEAU : débit par IP, pour les codes et pour /api/.
 //   LIMITE_IMAGES   : à part : une page Palworld demande des centaines d'images d'un coup, qui faisaient refuser les
 //                     données.
 //   SITE, DOMAINE   : réglages de l'installation, mis dans les pages à la place de {{SITE}} et {{DOMAINE}}.
+//   CLOUD           : adresse du Worker des serveurs, donnée par /api/cloud à qui a un bon code.
 //                     {{CHEZ}} : « @<installation> » dans les liens qui ouvrent l'appli.
 //                     EXEMPLE (facultatif) : le serveur du bouton « Voir une vraie page » de la landing.
 // Déploiement : site\deployer.ps1.
@@ -143,7 +144,7 @@ const echapper = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").r
 
 async function vueServeur(env, id) {
   try {
-    const r = await env.JEU.fetch(new Request("https://survie-gifi/public/serveur?id=" + id));
+    const r = await env.JEU.fetch(new Request("https://cloudex-serveurs/public/serveur?id=" + id));
     return r.ok ? await r.json() : null;
   } catch (e) {
     return null;
@@ -299,15 +300,15 @@ async function reperes(req, env, url) {
   if (!sansCode && (typeof code !== "string" || code.length > 80)) return json({ ok: false, erreur: "code" }, 400);
   try {
     const r = await env.JEU.fetch(sansCode
-      ? new Request("https://survie-gifi/site/reperes", { method: "POST", headers: { "x-site-cle": env.CLE_SITE, "x-ip-visiteur": ipVisiteur(req), "content-type": "application/json" }, body: JSON.stringify(reste) })
-      : new Request("https://survie-gifi/reperes", { method: "POST", headers: { "x-code": code, "content-type": "application/json" }, body: JSON.stringify(reste) }));
+      ? new Request("https://cloudex-serveurs/site/reperes", { method: "POST", headers: { "x-site-cle": env.CLE_SITE, "x-ip-visiteur": ipVisiteur(req), "content-type": "application/json" }, body: JSON.stringify(reste) })
+      : new Request("https://cloudex-serveurs/reperes", { method: "POST", headers: { "x-code": code, "content-type": "application/json" }, body: JSON.stringify(reste) }));
     return new Response(r.body, { status: r.status === 401 ? 403 : r.status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
   } catch (e) {
     return json({ ok: false, erreur: "serveurs" }, 502);
   }
 }
 
-// Image d'une région de la carte (rendue par survie-gifi). L'empreinte (h) est dans l'adresse : gardée une
+// Image d'une région de la carte (rendue par cloudex-serveurs). L'empreinte (h) est dans l'adresse : gardée une
 // semaine, et seul un défaut de cache compte dans la limite des images. Une empreinte périmée ou inventée
 // reçoit l'image du moment, sans qu'elle soit gardée.
 async function tuile(req, env, url) {
@@ -319,7 +320,7 @@ async function tuile(req, env, url) {
   if (deja) return deja;
   if (!(await imagePermise(req, env))) return new Response(null, { status: 429, headers: { "Retry-After": "5" } });
   try {
-    const r = await env.JEU.fetch(new Request("https://survie-gifi/public/tuile?id=" + id + "&dim=" + dim + "&rx=" + rx + "&rz=" + rz + "&h=" + h));
+    const r = await env.JEU.fetch(new Request("https://cloudex-serveurs/public/tuile?id=" + id + "&dim=" + dim + "&rx=" + rx + "&rz=" + rz + "&h=" + h));
     if (r.status !== 200 || r.headers.get("Content-Type") !== "image/png") return json({ erreur: "absent" }, r.status === 200 ? 502 : r.status);
     const exacte = /immutable/.test(r.headers.get("Cache-Control") || "");
     const rep = new Response(r.body, { headers: { "Content-Type": "image/png", "Cache-Control": exacte ? "public, max-age=604800, immutable" : "no-store", "X-Content-Type-Options": "nosniff" } });
@@ -335,7 +336,7 @@ async function droitReperes(req, env, url) {
   const id = url.searchParams.get("id") || "";
   if (!env.JEU || !env.CLE_SITE || !ID.test(id)) return json({ reconnu: false });
   try {
-    const r = await env.JEU.fetch(new Request("https://survie-gifi/site/reconnu?id=" + id, { headers: { "x-site-cle": env.CLE_SITE, "x-ip-visiteur": ipVisiteur(req) } }));
+    const r = await env.JEU.fetch(new Request("https://cloudex-serveurs/site/reconnu?id=" + id, { headers: { "x-site-cle": env.CLE_SITE, "x-ip-visiteur": ipVisiteur(req) } }));
     const j = await r.json().catch(() => ({}));
     return new Response(JSON.stringify({ reconnu: !!j.reconnu }), { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
   } catch (e) {
@@ -349,7 +350,7 @@ const mesServeurs = async (req, env) => { const l = await siensDe(req, env); ret
 async function siensDe(req, env) {
   if (!env.CLE_SITE || !env.JEU) return { serveurs: [] };
   try {
-    const r = await env.JEU.fetch(new Request("https://survie-gifi/site/mes-serveurs", { headers: { "x-site-cle": env.CLE_SITE, "x-ip-visiteur": ipVisiteur(req), "x-session": temoin(req) } }));
+    const r = await env.JEU.fetch(new Request("https://cloudex-serveurs/site/mes-serveurs", { headers: { "x-site-cle": env.CLE_SITE, "x-ip-visiteur": ipVisiteur(req), "x-session": temoin(req) } }));
     const j = await r.json().catch(() => ({}));
     return r.ok && Array.isArray(j.serveurs) ? { maintenant: j.maintenant || Date.now(), serveurs: j.serveurs } : null;
   } catch (e) {
@@ -359,12 +360,12 @@ async function siensDe(req, env) {
 
 // ------------------------------------------------------------------ le compte et le lien avec ses PC
 //
-// Tout se passe dans survie-gifi (canal.js) ; ici, seulement le témoin de connexion, dans un cookie que le
+// Tout se passe dans cloudex-serveurs (canal.js) ; ici, seulement le témoin de connexion, dans un cookie que le
 // script de la page ne peut pas lire. « __Host- » : jamais posé par un autre sous-domaine.
 const COOKIE = "__Host-cloudex";
 const temoin = (req) => (new RegExp("(?:^|;\\s*)" + COOKIE + "=([0-9a-f.]{129})(?:;|$)").exec(req.headers.get("Cookie") || "") || [])[1] || "";
 const poserCookie = (v, duree) => COOKIE + "=" + v + "; Path=/; Max-Age=" + duree + "; Secure; HttpOnly; SameSite=Lax";
-const versJeu = (req, env, chemin, init = {}) => env.JEU.fetch(new Request("https://survie-gifi" + chemin, { ...init,
+const versJeu = (req, env, chemin, init = {}) => env.JEU.fetch(new Request("https://cloudex-serveurs" + chemin, { ...init,
   headers: { "x-site-cle": env.CLE_SITE, "x-ip-visiteur": ipVisiteur(req), "x-session": temoin(req), "content-type": "application/json", ...init.headers } }));
 
 // Le pack des potes d'un serveur moddé, au nom du serveur : /api/pack/<id>.mrpack. Sans extension : ce que la page en montre.
@@ -446,7 +447,7 @@ function installation(env) {
 // Tous les serveurs de l'installation guidée, null si le Worker des serveurs ne répond pas.
 async function tousLesServeurs(env) {
   try {
-    const r = await env.JEU.fetch(new Request("https://survie-gifi/site/serveurs", { headers: { "x-site-cle": env.CLE_SITE } }));
+    const r = await env.JEU.fetch(new Request("https://cloudex-serveurs/site/serveurs", { headers: { "x-site-cle": env.CLE_SITE } }));
     const j = await r.json();
     return r.ok && Array.isArray(j.serveurs) ? j : null;
   } catch (e) {
@@ -464,6 +465,17 @@ async function accueilListe(req, env, url) {
   return new Response(req.method === "HEAD" ? null : html, { headers: { ...ENTETES_PAGE, "Cache-Control": chez ? "no-cache" : "private, no-store", "Content-Security-Policy": CSP_LISTE, "X-Robots-Tag": "noindex" } });
 }
 
+// Où est le cloud de ces serveurs : un Cloudex qui en suit un autre l'apprend du site, avec le code d'un serveur
+// d'ici (Connexion.DemanderAdresse).
+async function cloud(req, env) {
+  const chez = installation(env), adresse = env.CLOUD || (chez && "https://cloudex." + chez + ".workers.dev"), code = req.headers.get("X-Code") || "";
+  if (!adresse || !env.JEU) return json({ erreur: "absent" }, 404);
+  if (env.LIMITE && !(await env.LIMITE.limit({ key: "cloud " + ipVisiteur(req) })).success) return json({ erreur: "trop" }, 429);
+  const r = code && code.length <= 60 ? await env.JEU.fetch(new Request("https://cloudex-serveurs/serveur", { headers: { "X-Code": code } })).catch(() => null) : { status: 401 };
+  if (!r) return json({ erreur: "serveurs" }, 502);
+  return r.ok ? json({ url: adresse }, 200) : r.status === 401 ? json({ erreur: "code" }, 403) : json({ erreur: "serveurs" }, 502);
+}
+
 async function api(req, env, url) {
   if (url.pathname === "/api/fenetre") return json({ fenetre: FENETRE === true || (FENETRE === "admin" && !!installation(env)), admin: FENETRE === "admin" }, 200);
   if (/^\/api\/(compte(\/entrer|\/sortir)?|canal|adresses)$/.test(url.pathname)) {
@@ -473,6 +485,7 @@ async function api(req, env, url) {
   if (url.pathname === "/api/reperes" && req.method === "POST") return reperes(req, env, url);
   if (url.pathname === "/api/reperes/droit" && req.method === "GET") return droitReperes(req, env, url);
   if (req.method !== "GET") return json({ erreur: "methode" }, 405);
+  if (url.pathname === "/api/cloud") return cloud(req, env);
   if (url.pathname.startsWith("/api/pack/")) return pack(req, env, url);
   if (url.pathname === "/api/icone") return icone(req, env, url);
   if (url.pathname === "/api/pal") return iconePal(req, env, url);
@@ -508,7 +521,7 @@ async function api(req, env, url) {
   if (route === "/public/joueur" || route === "/public/inventaire") suite = "&uuid=" + uuid;
   if (route === "/public/pals") suite = "&uuid=" + uuid + "&espece=" + espece;
   try {
-    const r = await env.JEU.fetch(new Request("https://survie-gifi" + route + "?id=" + id + suite));
+    const r = await env.JEU.fetch(new Request("https://cloudex-serveurs" + route + "?id=" + id + suite));
     // L'icône du serveur : une image, gardée 5 minutes par le navigateur.
     if (route === "/public/icone") {
       const type = r.headers.get("Content-Type") === "image/png" ? "image/png" : "text/plain; charset=utf-8";

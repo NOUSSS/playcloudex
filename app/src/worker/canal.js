@@ -31,6 +31,8 @@ const ORDRES = {
   pseudo: { sansServeur: true }, codeAjouter: { sansServeur: true }, compteLire: { sansServeur: true }, compteRejoindre: { sansServeur: true }, compteCouper: { sansServeur: true },
   ticketAppareil: { sansServeur: true }, stockageLire: { sansServeur: true }, stockageJours: { sansServeur: true }, stockageReconnecter: { sansServeur: true }, stockageVider: { sansServeur: true },
   ouvrirIci: { sansServeur: true },
+  // Son propre cloud (Groupes.cs) : le PC s'y relance, cette page le perd.
+  creerChezMoi: { sansServeur: true },
   // Permissions (Droits.cs), pour l'admin.
   droitsLire: {}, droitsChanger: {},
   joueursLire: {}, joueurGerer: {},   // CanalJoueurs.cs
@@ -108,7 +110,7 @@ export async function routesCompte(req, env, url) {
 
 // ------------------------------------------------------------------ dans le Coordinateur
 
-// L'instance d'un compte. « serveursDe » : (codes, frais) -> [{ id, code }] valables (frais : registre relu), donné par survie-gifi.js, seul à lire le registre.
+// L'instance d'un compte. « serveursDe » : (codes, frais) -> [{ id, code }] valables (frais : registre relu), donné par cloudex-serveurs.js, seul à lire le registre.
 export class CompteSite {
   constructor(ctx, serveursDe) {
     this.ctx = ctx;

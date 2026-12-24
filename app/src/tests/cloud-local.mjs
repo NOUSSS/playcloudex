@@ -34,7 +34,7 @@ const mf = new Miniflare({ https: true, host: "127.0.0.1", port: port + 2, worke
     bindings: { CLE_SITE: CLE, SITE: hote, DOMAINE: "exemple.fr", CODE_INVITATION: "x", EXEMPLE: "" } },
   { ...commun, name: "comptes", modulesRoot: jeu, modules: modules(jeu, "mcp.js"), compatibilityFlags: ["nodejs_compat"], r2Buckets: { SEAU: "jeu" }, serviceBindings: { JEU: "jeu" },
     durableObjects: { COORD: { className: "Coordinateur", scriptName: "jeu" }, GARDIEN: { className: "Gardien", useSQLite: true } }, bindings: { POIVRE: "poivre-essai" } },
-  { ...commun, name: "jeu", modulesRoot: jeu, modules: modules(jeu, "survie-gifi.js"), compatibilityFlags: ["nodejs_compat"], r2Buckets: { SEAU: "jeu" },
+  { ...commun, name: "jeu", modulesRoot: jeu, modules: modules(jeu, "cloudex-serveurs.js"), compatibilityFlags: ["nodejs_compat"], r2Buckets: { SEAU: "jeu" },
     durableObjects: { COORD: { className: "Coordinateur", useSQLite: true } },
     bindings: { CLE_SITE: CLE, ADMIN: "admin-essai", DOMAINE: "exemple.fr", ZONE_DNS: "z", SITE: "https://" + hote } } ] });
 await mf.ready;

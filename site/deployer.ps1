@@ -1,5 +1,5 @@
 ﻿# Met en ligne le site de Cloudex, à l'adresse « site » de reglages.json : bucket R2 « cloudex-site » (Cloudex.zip, fait par
-# app\src\paquet.ps1), Worker « cloudex-site » relié à « survie-gifi » (liaison JEU), et l'adresse rattachée
+# app\src\paquet.ps1), Worker « cloudex-site » relié à « cloudex-serveurs » (liaison JEU), et l'adresse rattachée
 # au Worker. Le code d'invitation est dans site\code-invitation.txt (jamais commité), tiré au sort s'il
 # manque.
 #   -SansZip : ne renvoie pas Cloudex.zip (page et code seulement).
@@ -61,6 +61,9 @@ if (-not $SansZip) {
     Verifier (Cf -X PUT "$api/r2/buckets/$seau/objects/Cloudex.zip" -H 'Content-Type: application/zip' --data-binary "@$zip") 'Cloudex.zip' | Out-Null
 }
 
+# L'adresse du Worker des serveurs, pour /api/cloud.
+$sous = (Verifier (Cf "$api/workers/subdomain") 'Nom workers.dev').result.subdomain
+
 # Script : worker.js et pack.js (modules), index.html, liste.html, serveur.html, pilote.html, joueurs.html, gestion.html, mods.html, poste.html, consoles.html, utilitaire.html, utilitaire-palworld.json, utilitaire-palworld-carte.json et utilitaire-minecraft.json (modules texte), secret et liaisons dans les métadonnées.
 $meta = [ordered]@{
     main_module        = 'worker.js'
@@ -71,6 +74,7 @@ $meta = [ordered]@{
         # Réglages de cette installation : pages servies avec ces noms à la place de {{SITE}} et {{DOMAINE}}.
         @{ type = 'plain_text'; name = 'SITE'; text = $reglages.site },
         @{ type = 'plain_text'; name = 'DOMAINE'; text = $reglages.domaine },
+        @{ type = 'plain_text'; name = 'CLOUD'; text = "https://$($reglages.worker).$sous.workers.dev" },
         # Facultatif : serveur montré en exemple sur la landing (« Voir une vraie page »).
         @{ type = 'plain_text'; name = 'EXEMPLE'; text = [string]$reglages.exemple },
         @{ type = 'ratelimit'; name = 'LIMITE'; namespace_id = '1092'; simple = @{ limit = 10; period = 60 } },
@@ -116,7 +120,7 @@ Verifier (Json PUT "$api/workers/domains" @{ environment = 'production'; hostnam
 # fait pas d'erreur (le Worker s'en passe en silence) : on le dit ici.
 try {
     $liaisons = (Verifier (Cf "$api/workers/scripts/$nom/settings") 'Liaisons').result.bindings | ForEach-Object { $_.name }
-    foreach ($attendue in @('SEAU', 'CODE_INVITATION', 'LIMITE', 'JEU', 'LIMITE_TABLEAU', 'LIMITE_IMAGES', 'CLE_SITE', 'SITE', 'DOMAINE')) {
+    foreach ($attendue in @('SEAU', 'CODE_INVITATION', 'LIMITE', 'JEU', 'LIMITE_TABLEAU', 'LIMITE_IMAGES', 'CLE_SITE', 'SITE', 'DOMAINE', 'CLOUD')) {
         if ($liaisons -notcontains $attendue) { Write-Warning "Liaison $attendue absente du Worker $nom." }
     }
 } catch { Write-Warning "Liaisons du Worker $nom non relues : $_" }

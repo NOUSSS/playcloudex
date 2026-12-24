@@ -14,8 +14,8 @@ Commentaires (ici et `site`) : ce que le code ne dit pas, en une ou deux lignes,
   inscrit : garder le mot de passe tiré au hasard (`app/desec.json`, chiffré) jusqu'au lien cliqué.
 - Adresse du site (`AdresseSite`) : `registre.site`, jamais les liaisons des Workers, qu'une mise à jour
   réécrit. Ne jamais passer d'« override » à Cloudflare en branchant un nom : il effacerait l'adresse déjà là.
-- Le code tapé (`…@cloudex-7f3k2p`) y choisit le cloud : l'appli ne vient donc jamais de lui, mais
-  des versions publiées sur GitHub (`Versions.cs`, fabriquées par `publier-github.ps1`).
+- Plusieurs clouds sur un PC (`Groupes.cs`) : ce qui est propre à l'un va sous `Chemins.AppGroupe`, jamais
+  `Chemins.App`. L'exe vient du groupe de la racine ou de GitHub (`Versions.cs`), jamais d'un code tapé.
 
 ## Fenêtre (`Fenetre.cs`)
 

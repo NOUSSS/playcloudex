@@ -15,7 +15,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace SurvieGifi
+namespace Cloudex
 {
     static class Versions
     {
@@ -32,8 +32,9 @@ namespace SurvieGifi
                 return flux != null && long.TryParse(new StreamReader(flux).ReadToEnd().Trim(), out version) ? version : 0;
         }
 
-        // Cet exe se met à jour par GitHub : pas encore de cloud, ou celui d'une installation guidée.
-        public static bool Suivies { get { return DeLExe > 0 && (!Connexion.Prete || Connexion.Installation != null); } }
+        // Cet exe se met à jour par GitHub : pas encore de cloud, ou celui d'une installation guidée (groupe de la racine).
+        public static bool Suivies { get { return DeLExe > 0 && !ParLeCloud; } }
+        public static bool ParLeCloud { get { return !string.IsNullOrEmpty(Groupes.UrlAppli) && Connexion.InstallationDe(Groupes.UrlAppli) == null; } }
 
         static HttpWebRequest Requete(string chemin)
         {

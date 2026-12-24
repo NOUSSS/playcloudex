@@ -19,7 +19,7 @@ using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-namespace SurvieGifi
+namespace Cloudex
 {
     static class FenetreSite
     {
@@ -34,7 +34,7 @@ namespace SurvieGifi
             try
             {
                 var req = (HttpWebRequest)WebRequest.Create(Racine(site) + "api/fenetre");
-                req.UserAgent = "survie-gifi-appli/4";
+                req.UserAgent = "Cloudex/4";
                 req.Timeout = req.ReadWriteTimeout = 4000;
                 req.AllowAutoRedirect = false;
                 using (var rep = (HttpWebResponse)req.GetResponse())
@@ -59,11 +59,11 @@ namespace SurvieGifi
 
         // Page à ouvrir : avec un ticket, le site connecte ce PC sans rien demander.
         // heberger : demandé sur le site avant l'installation, la page le fait en arrivant (pilote.html, partirDici).
-        public static string Adresse(string site, string ticket, string serveur, bool heberger = false)
+        public static string Adresse(string site, string ticket, string serveur, bool heberger = false, bool creer = false)
         {
             // Forme du ticket : worker/canal.js. Seulement de quoi rester dans l'adresse.
             if (ticket != null && Regex.IsMatch(ticket, "^[A-Za-z0-9._~-]{8,400}$"))
-                return Racine(site) + "entrer#" + ticket + (serveur == null ? "" : "/" + serveur + (heberger ? "/heberger" : ""));
+                return Racine(site) + "entrer#" + ticket + (serveur == null ? "" : "/" + serveur + (heberger ? "/heberger" : creer ? "/creer" : ""));
             return Racine(site) + serveur;
         }
 
@@ -180,7 +180,8 @@ namespace SurvieGifi
             bool heberger = DateTime.Now < hebergerAvant;
             if (heberger && recu && ticket.Task.Result != null && serveurVu != null) OublierInvitation(); else heberger = false;
             invitation = false;
-            vue.CoreWebView2.Navigate(FenetreSite.Adresse(siteAffiche, recu ? ticket.Task.Result : null, serveurVu, heberger));
+            vue.CoreWebView2.Navigate(FenetreSite.Adresse(siteAffiche, recu ? ticket.Task.Result : null, serveurVu, heberger, options.CreerSite));
+            options.CreerSite = false;
         }
 
         void AfficherLocale()
@@ -244,6 +245,12 @@ namespace SurvieGifi
                 attenteSite = DateTime.MaxValue;
                 echecsSite = 0;
                 Nettoyage.NoterSite();
+                DireAilleurs();
+            }
+            else if (quoi == "ouvrirAilleurs")
+            {
+                string refus = OuvrirAilleurs(Json.Texte(m, "groupe"), Json.Texte(m, "serveur"));
+                if (refus != null) MontrerRefus(refus);
             }
             // Une fois par minute au plus : un site qui refuse chaque ticket finirait par recharger sans arrêt.
             else if (quoi == "ticket" && (DateTime.Now - dernierTicket).TotalSeconds > 60) { var t = AfficherSite(); }
@@ -340,7 +347,7 @@ namespace SurvieGifi
         {
             if (!LienCloudex.SansFenetre(lien) || !Connexion.Prete || !AvecCanal) return false;
             var l = LienCloudex.Lire(lien);
-            return l[2] == Connexion.Installation && MesServeurs.Trouver(l[0]) != null;
+            return Connexion.Ici(l[2]) && MesServeurs.Trouver(l[0]) != null;
         }
 
         // Lancée sans fenêtre : Application.Run la montre quand même, sauf ici. La poignée suffit aux minuteurs et à Ui().
