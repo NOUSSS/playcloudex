@@ -935,6 +935,7 @@
   }
   if (document.getElementById("mesServeursListe") || document.getElementById("serveurs")) { document.addEventListener("cloudex-pcs", poserEntree); poserEntree(); }
 
+  C.image = imageMc;   // joueurs.html
   C.page({ cle: "reglages", nom: "Réglages", icone: () => (surPalworld() ? objetPal("RepairBench") : PNG + IMAGES.difficulte), sait: "reglagesLire", jeux: ["minecraft", "palworld"], dessiner: pageReglages });
   C.page({ cle: "sauvegardes", nom: "Sauvegardes", icone: () => (surPalworld() ? objetPal("ItemChest_02") : PNG + IMAGES.distanceSimulation), sait: "sauvegardesLire", jeux: ["minecraft", "palworld"], dessiner: pageSauvegardes });
 })();

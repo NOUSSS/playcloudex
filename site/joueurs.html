@@ -1,0 +1,132 @@
+<!-- Les joueurs d'un serveur qui tourne sur ce PC : expulser, bannir, nommer opérateur. Morceau ajouté après pilote.html
+     (Cloudex.page) ; les ordres sont dans app/src/CanalJoueurs.cs. -->
+<style>
+  .jo { display: grid; gap: 16px; max-width: 920px; margin: 0 auto; }
+  .jo section { margin: 0; padding: 16px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; }
+  .jo h2 { margin: 0 0 8px; color: var(--texte-2); font: 400 14px/20px var(--police); }
+  .jo ul { margin: 0; padding: 0; list-style: none; }
+  .jo-rang { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 0; }
+  .jo-rang + .jo-rang { border-top: 2px solid var(--filet); }
+  .jo-rang .tete, .jo-fiche .tete { width: 40px; height: 40px; flex: none; }
+  .jo-qui { display: grid; flex: 1 1 0; min-width: 0; } .jo-qui b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .jo small { color: var(--texte-2); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
+  .jo-gestes { display: flex; align-items: center; gap: 8px; flex: none; }
+  .jo-gestes .ge-inter:not(:last-child) { margin-right: 12px; }
+  .jo .pl-bouton, .jo-fiche .pl-bouton { height: 36px; padding: 0 12px; }
+  .jo-gestes .pl-bouton img, .jo-fiche .pl-bouton img { width: 20px; height: 20px; image-rendering: pixelated; }
+  .jo-op { display: none; width: 20px; height: 20px; flex: none; image-rendering: pixelated; }
+  .jo-rang .jo-gerer { display: none; }
+  .jo-cherche { width: 100%; height: 40px; margin-bottom: 8px; padding: 0 12px; background: var(--puits); border: 2px solid var(--bord); border-radius: 4px; color: var(--texte); font: 14px/20px var(--police); }
+  .jo-cherche:focus { outline: none; border-color: var(--cle); }
+  .jo-fiche { display: grid; gap: 12px; margin-top: 16px; } .jo-fiche .pl-bouton { justify-content: center; height: 44px; }
+  @media (max-width: 760px) {
+    .jo section { padding: 12px 16px; }
+    .jo-rang .jo-gestes:has(+ .jo-gerer) { display: none; } .jo-rang .jo-gerer { display: inline-flex; } .jo-op:has(~ .jo-gerer) { display: block; }
+    .jo-cherche { font-size: 16px; }
+  }
+</style>
+<script>
+(() => {
+  "use strict";
+  const C = window.Cloudex, S = window.CloudexServeur;
+  if (!C || !S) return;
+  const { el, dire, fenetre } = C;
+  const palworld = () => (C.ctx().serveur || {}).jeu === "palworld";
+  const sansPoint = (nom) => nom.replace(/^\./, "");
+  const FAIT = { expulser: (n) => n + " est hors du serveur, et peut revenir.", bannir: (n) => n + " ne peut plus entrer.", debannir: (n) => n + " peut revenir.",
+    operateur: (n) => n + " peut taper toutes les commandes du jeu.", retirer: (n) => n + " n’a plus les commandes du jeu." };
+  const image = (nom) => !palworld() && el("img", { alt: "", src: "/api/icone?nom=" + nom });
+
+  function pageJoueurs(zone, depart) {
+    let c = depart, lus = null, refus = "", lecture = false, lueCle = "", dessinee = "", terme = "", fiche = null;
+    const occupes = new Set();
+    const racine = el("div", { class: "jo" });
+    zone.append(racine);
+    const enLigne = () => !!c.etat && c.etat.mode === "moi" && c.etat.etat === "enligne";
+
+    async function lire() {
+      lecture = true;
+      try { lus = (await c.ordre("joueursLire")).liste; refus = ""; } catch (e) { refus = e.message; }
+      lecture = false; montrer();
+    }
+    async function agir(j, action, motif) {
+      if (occupes.has(j.id)) return;
+      occupes.add(j.id); montrer();
+      try { lus = (await c.ordre("joueurGerer", { action, joueur: j.nom, joueurId: j.id, motif }, 45000)).liste; dire(FAIT[action](sansPoint(j.nom))); }
+      catch (e) { dire(e.message, true); }
+      occupes.delete(j.id); montrer();
+    }
+    function bannir(j) {
+      const motif = el("input", { "aria-label": "Raison", placeholder: "Raison (facultatif)", maxlength: "100", autocomplete: "off" });
+      const form = el("form", {}, motif, el("div", { class: "pl-fin" }, el("button", { type: "button", class: "pl-bouton", texte: "Annuler", clic: () => f.close() }), el("button", { class: "pl-bouton danger", texte: "Bannir" })));
+      form.addEventListener("submit", (ev) => { ev.preventDefault(); f.close(); agir(j, "bannir", motif.value.trim()); });
+      const f = fenetre({ titre: "Bannir " + sansPoint(j.nom), texte: "Tu pourras débannir ici." + (palworld() ? "" : " La raison s’affiche sur son écran."), contenu: form });
+      motif.focus();
+    }
+
+    // Les gestes d'un joueur, dans sa ligne ou, au téléphone, dans sa fenêtre.
+    function gestes(j, fermer = () => {}) {
+      const pris = occupes.has(j.id), moi = !!c.etat && (c.etat.pseudo || "").toLowerCase() === j.nom.toLowerCase();
+      const b = (texte, icone, clic) => el("button", { type: "button", class: "pl-bouton", disabled: pris, clic: () => { fermer(); clic(); } }, image(icone), texte);
+      if (j.banni) return [b("Débannir", "Oak_Door", () => agir(j, "debannir"))];
+      const champ = el("input", { type: "checkbox", disabled: pris }); champ.checked = !!j.op;
+      champ.addEventListener("change", () => { fermer(); agir(j, champ.checked ? "operateur" : "retirer"); });
+      return [!palworld() && el("label", { class: "ge-inter", title: "Peut taper toutes les commandes du jeu" }, C.image("blocsCommande"), "Opérateur", champ, el("i")),
+        j.enJeu && !moi && b("Expulser", "Oak_Door", () => agir(j, "expulser")), !moi && b("Bannir", "Barrier", () => bannir(j))].filter(Boolean);
+    }
+    function ouvrirFiche(j) {
+      fiche = fenetre({ titre: sansPoint(j.nom), contenu: el("div", { class: "jo-fiche" }, gestes(j, () => fiche.close())), boutons: [{ texte: "Fermer" }] });
+    }
+    function rang(j) {
+      const sous = j.banni ? ["Banni" + (j.quand ? " " + S.ilYa(j.quand) : ""), j.motif].filter(Boolean).join(". ")
+        : [!j.enJeu && j.derniere ? "Vu " + S.ilYa(j.derniere) : "", j.nom.startsWith(".") && "Bedrock"].filter(Boolean).join(", ");
+      const g = gestes(j);
+      return el("li", { class: "jo-rang" }, S.tete(j), el("span", { class: "jo-qui" }, el("b", { texte: sansPoint(j.nom) }), sous && el("small", { texte: sous })),
+        j.op && !j.banni && (() => { const i = C.image("blocsCommande"); i.className = "jo-op"; i.alt = "Opérateur"; return i; })(),
+        el("div", { class: "jo-gestes" }, g), g.length > 1 && el("button", { type: "button", class: "pl-bouton jo-gerer", disabled: occupes.has(j.id), texte: "Gérer", clic: () => ouvrirFiche(j) }));
+    }
+
+    // Ce que dit le PC (en jeu, opérateurs, bannis), complété par la page publique (vu quand, joueurs plus anciens).
+    function reunir() {
+      const connus = S.joueurs(), l = lus.map((j) => ({ ...j, ...(palworld() ? {} : { uuid: j.id }) }));
+      const jeu = new Set(((c.etat && c.etat.joueurs) || []).map((n) => n.toLowerCase()));
+      for (const j of l) { const p = connus.find((x) => (j.uuid && x.uuid === j.uuid) || x.nom === j.nom); if (p) Object.assign(j, { derniere: p.derniere, bedrock: p.bedrock, meilleurs: p.meilleurs }); }
+      // Palworld : le serveur ne sait bannir que par l'identifiant du compte, qu'il ne donne que pour qui est en jeu.
+      if (!palworld()) for (const p of connus) if (p.uuid && !l.some((j) => j.uuid === p.uuid)) l.push({ id: p.uuid, uuid: p.uuid, nom: p.nom, derniere: p.derniere, bedrock: p.bedrock });
+      for (const j of l) if (!palworld()) j.enJeu = jeu.has(j.nom.toLowerCase());
+      return l.sort((a, b) => (b.derniere || 0) - (a.derniere || 0) || a.nom.localeCompare(b.nom));
+    }
+    const section = (titre, l, vide, tete) => (l.length || vide) && el("section", {}, el("h2", { texte: titre }), tete, l.length ? el("ul", {}, l.map(rang)) : el("small", { texte: vide }));
+
+    function montrer() {
+      if (!zone.isConnected) return;
+      const h = c.serveur && c.serveur.hebergeur, la = enLigne();
+      if (!la) {
+        lueCle = ""; lus = null;
+        const ici = c.etat && c.etat.mode === "moi";
+        const texte = !c.serveur ? "" : ici ? "Les joueurs arrivent une fois le serveur en ligne." : h ? "Le serveur tourne chez " + h.pseudo + ". Les joueurs se gèrent depuis ce PC-là." : "Les joueurs se gèrent quand le serveur tourne sur ton PC.";
+        if (dessinee !== texte) { dessinee = texte; racine.hidden = true; zone.querySelectorAll(".pl-vide").forEach((x) => x.remove()); zone.append(el("div", { class: "pl-vide" }, el("p", { texte }))); }
+        return;
+      }
+      // Relus quand quelqu'un entre ou sort.
+      const cle = c.pc.pc + (c.etat.joueurs || []).join("\n");
+      if (cle !== lueCle && !lecture) { lueCle = cle; lire(); }
+      const l = lus && reunir(), k = JSON.stringify([l, refus, [...occupes], terme, c.etat.pseudo]);
+      if (k === dessinee) return;
+      dessinee = k;
+      zone.querySelectorAll(".pl-vide").forEach((x) => x.remove()); racine.hidden = false;
+      if (!l) { racine.replaceChildren(el("p", { class: "ge-attend-pc" }, refus || el("span", { class: "ge-roue" }), !refus && "Lecture des joueurs", refus && el("button", { type: "button", class: "pl-bouton", texte: "Réessayer", clic: () => { refus = ""; lire(); } }))); return; }
+      const libres = l.filter((j) => !j.banni), dehors = libres.filter((j) => !j.enJeu), filtres = dehors.filter((j) => j.nom.toLowerCase().includes(terme.toLowerCase()));
+      const tape = document.activeElement === cherche;
+      racine.replaceChildren(...[section("En jeu", libres.filter((j) => j.enJeu), "Personne en ce moment."),
+        !palworld() && dehors.length > 0 && section("Déjà venus", filtres, "Aucun joueur de ce nom.", dehors.length > 12 && cherche), section("Bannis", l.filter((j) => j.banni))].filter(Boolean));
+      if (tape) cherche.focus();
+    }
+    const cherche = el("input", { class: "jo-cherche", type: "search", "aria-label": "Chercher un joueur", placeholder: "Chercher un joueur", autocomplete: "off" });
+    cherche.addEventListener("input", () => { terme = cherche.value.trim(); montrer(); });
+    depart.suivre((x) => { c = x; montrer(); });
+    montrer();
+  }
+  C.page({ cle: "joueurs", nom: "Joueurs", icone: () => (palworld() ? "/api/pal?id=SheepBall" : "/api/icone?nom=Player_Head"), sait: "joueursLire", jeux: ["minecraft", "palworld"], dessiner: pageJoueurs });
+})();
+</script>

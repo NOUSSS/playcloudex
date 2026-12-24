@@ -15,6 +15,7 @@ import pageServeur from "./serveur.html";
 import pageListe from "./liste.html"; // accueil d'une installation guidée : ses serveurs
 // Piloter depuis le site : morceaux de page (style et script) ajoutés aux pages à la place de {{PILOTE}}.
 import morceauPilote from "./pilote.html";     // connexion, lien avec les PC du compte, menu, Héberger, console
+import morceauJoueurs from "./joueurs.html";   // expulser, bannir, nommer opérateur
 import morceauGestion from "./gestion.html";   // créer et régler un serveur, sauvegardes
 import morceauMods from "./mods.html";         // mods et plugins
 import { fairePack, ajouterAuZip } from "./pack.js";         // pack des potes (.mrpack)
@@ -531,7 +532,7 @@ function reglee(nom, html, env, url) {
     // EXEMPLE : un serveur montré en exemple sur la landing (« Voir une vraie page ») ; sans lui, pas de bouton.
     const exemple = /^[a-z0-9-]{1,40}$/.test(env.EXEMPLE || "") ? env.EXEMPLE : "";
     const chez = installation(env);
-    r = html.replace("<!-- {{PILOTE}} -->", () => [morceauPilote, morceauGestion, morceauMods, morceauPoste, morceauConsoles].join("\n")).replaceAll("{{SITE}}", site).replaceAll("{{DOMAINE}}", domaine).replaceAll("{{CHEZ}}", chez ? "@" + chez : "");
+    r = html.replace("<!-- {{PILOTE}} -->", () => [morceauPilote, morceauJoueurs, morceauGestion, morceauMods, morceauPoste, morceauConsoles].join("\n")).replaceAll("{{SITE}}", site).replaceAll("{{DOMAINE}}", domaine).replaceAll("{{CHEZ}}", chez ? "@" + chez : "");
     r = exemple ? r.replaceAll("{{EXEMPLE}}", exemple) : r.replace(/<div class="exemple">[^\n]*\{\{EXEMPLE\}\}[^\n]*<\/div>\n?/, "");
     pagesReglees.set(cle, r);
   }
