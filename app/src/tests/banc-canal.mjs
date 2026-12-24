@@ -44,7 +44,7 @@ const tom = await relier(TOM, CODES.survie); await dire(tom, bonjour(A, [CODES.s
 const lina = await relier(LINA, CODES.autre); await dire(lina, bonjour(B, [CODES.autre]));
 const e = await entrer({ phrase: "Loup, LUNE sâble vent" });
 verifie("phrase avec majuscules et accents : connecté", e.ok && /^[0-9a-f]{64}\.[0-9a-f]{64}$/.test(e.session), e);
-const page = await ouvrir(e.session);
+let page = await ouvrir(e.session);
 verifie("la page ne voit que les PC de son compte, et leurs vrais serveurs", page.recus[0].pcs.length === 1 && page.recus[0].pcs[0].serveurs.join() === "survie" && !JSON.stringify(page.recus).includes("ABCD"), page.recus);
 verifie("un ordre connu arrive au PC", !(await ordre(page, A, "arreter", "survie")) && tom.recus.at(-1).nom === "arreter", tom.recus.at(-1));
 verifie("pseudo : sans serveur, mais au PC de ce compte seulement ; le pare-feu en exige un", !(await ordre(page, A, "pseudo", null, { texte: "Tom" })) && tom.recus.at(-1).nom === "pseudo"
@@ -89,7 +89,6 @@ verifie("PC passé dans un autre compte : plus dans l'ancien, plus d'ordre", (aw
   const avec = await lire();
   verifie("registre effacé : la page reste reliée, et le compte retrouve ses serveurs ensuite", quatre.ferme === 4003 && sans.relie && sans.erreur === "registre" && !sans.serveurs.length && avec.serveurs.join() === "survie", [quatre.ferme, sans, avec]);
 }
-// L'admin change le code : ce compte perd le serveur tout de suite.
 {
   const de = (ip, phrase) => site("/site/compte/entrer", { method: "POST", headers: { "x-ip-visiteur": ip }, corps: { phrase } }).then((r) => r.status);
   const mot = (i) => String.fromCharCode(97 + i), vus = [];
@@ -98,6 +97,45 @@ verifie("PC passé dans un autre compte : plus dans l'ancien, plus d'ordre", (aw
   const trop = await de("2001:db8:1:2:9::1", TOM), voisin = await de("2001:db8:1:3::1", TOM);
   verifie("20 phrases fausses d'un même réseau : même la bonne attend, ailleurs elle ouvre", vus.every((x) => x === 403) && trop === 429 && voisin === 200, [vus, trop, voisin]);
 }
+// Connexions au site : nommées d'après leur appareil, coupées une par une ; la fenêtre Cloudex garde la sienne à chaque ticket.
+{
+  const lire = (session) => site("/site/compte/securite", { headers: { "x-session": session } }).then((r) => r.json());
+  const avec = async (ua, corps, session = "") => (await (await site("/site/compte/entrer", { method: "POST", headers: { "x-appareil": ua, "x-session": session }, corps })).json()).session;
+  const WIN = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
+  const lien = await relier(TOM, CODES.survie); await dire(lien, bonjour(A, [CODES.survie]));
+  const unTicket = async () => { await dire(lien, { t: "ticket" }); return lien.recus.filter((m) => m.t === "ticket").at(-1).ticket; };
+  const tel = await avec("Mozilla/5.0 (iPhone; CPU iPhone OS 19_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.2 Mobile/15E148 Safari/604.1", { phrase: TOM });
+  const fen = await avec(WIN, { ticket: await unTicket(), appli: true }), encore = await avec(WIN, { ticket: await unTicket(), appli: true }, fen);
+  const l = (await lire(tel)).connexions, noms = l.map((x) => x.nom);
+  verifie("connexions : le téléphone et la fenêtre Cloudex ont leur nom, un nouveau ticket ne fait pas une connexion de plus", encore === fen && l[0].ici && l[0].nom === "Safari sur iPhone" && l[0].logo === "apple" && noms.filter((x) => x === "Cloudex sur Windows").length === 1 && !JSON.stringify(l).includes(fen.split(".")[1]), l);
+  const pageFen = await ouvrir(fen), reste = await unTicket();
+  await site("/site/compte/couper", { method: "POST", headers: { "x-session": tel }, corps: { id: l.find((x) => x.nom === "Cloudex sur Windows").id } });
+  verifie("connexion coupée depuis une autre : sa page se ferme, son témoin et les tickets en attente ne valent plus rien", pageFen.ferme === 4001 && (await lire(fen)).erreur === "session" && !(await entrer({ ticket: reste })).ok && (await lire(tel)).connexions.length === l.length - 1, pageFen.ferme);
+  await site("/site/compte/couper", { method: "POST", headers: { "x-session": tel }, corps: { id: "autres" } });
+  verifie("tout couper sauf ici", (await lire(tel)).connexions.length === 1 && page.ferme === 4001, page.ferme);
+}
+// La phrase : jamais dans une réponse que personne n'a acceptée sur le PC, et seulement à la page qui l'a demandée.
+{
+  const VIEUX = "vent sable lune loup", NEUF = "bois nuit rose chat", D = "d".repeat(32), E2 = "e".repeat(32);
+  const pc = await relier(VIEUX, CODES.survie), autre = await relier(VIEUX, CODES.survie);
+  await dire(pc, { ...bonjour(D, [CODES.survie]), sait: ["compteLire"] }); await dire(autre, bonjour(E2, [CODES.survie]));
+  const s1 = (await entrer({ phrase: VIEUX })).session, p1 = await ouvrir(s1), p2 = await ouvrir((await entrer({ phrase: VIEUX })).session);
+  const demander = async (nom) => { await ordre(p1, D, nom); p2.recus.length = 0; await dire(pc, { t: "reponse", n: pc.recus.at(-1).n, ok: true, phrase: VIEUX }); return [p1, p2].map((p) => p.recus.find((m) => m.t === "reponse")); };
+  const [avant] = await demander("compteLire");
+  await dire(pc, { ...bonjour(D, [CODES.survie]), sait: ["phraseMontrer"] });
+  const [mienne, sienne] = await demander("phraseMontrer");
+  verifie("phrase : retenue si le Cloudex est trop ancien pour demander un oui, donnée à la seule page qui l'a demandée", avant?.ok && !avant.phrase && mienne?.phrase === VIEUX && !sienne, [avant, mienne, sienne]);
+  await ordre(p1, D, "phraseMontrer"); const n = pc.recus.at(-1).n; p1.close(1000); const retour = await ouvrir(s1);
+  await dire(pc, { t: "reponse", n, ok: true, phrase: VIEUX });
+  verifie("phrase : la page qui l'a demandée la reçoit même reconnectée entre-temps", retour.recus.some((m) => m.phrase === VIEUX) && !p2.recus.some((m) => m.phrase), retour.recus);
+  const neuf = await relier(NEUF, CODES.survie); await dire(neuf, bonjour(D, [CODES.survie]));
+  await dire(pc, { t: "quitter", phraseChangee: true });
+  await dire(autre, bonjour(E2, [CODES.survie]));   // l'autre PC reparle avant d'avoir vu la fermeture
+  verifie("phrase changée : l'ancienne n'ouvre plus ni page ni PC, la nouvelle marche", pc.ferme === 1000 && autre.ferme === 4005 && retour.ferme === 4001 && p2.ferme === 4001 && (await relier(VIEUX, CODES.survie)) === 410
+    && (await entrer({ phrase: VIEUX })).erreur === "inconnu" && (await entrer({ phrase: NEUF })).ok, [pc.ferme, autre.ferme, retour.ferme, p2.ferme]);
+}
+// L'admin change le code : ce compte perd le serveur tout de suite.
+Object.assign(e, await entrer({ phrase: TOM })); page = await ouvrir(e.session);
 registre.serveurs.survie.code = "NEUF-NEUF-NEUF"; await relier(TOM, "NEUF-NEUF-NEUF");
 const c = await (await site("/site/compte", { headers: { "x-session": e.session } })).json();
 verifie("code changé par l'admin : plus d'ordre, plus dans le compte", (await ordre(page, A, "arreter", "survie")).erreur === "serveur" && c.relie && !c.serveurs.length, c);

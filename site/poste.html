@@ -49,9 +49,14 @@
   .po-lignes button:hover { background: var(--survol); }
   .po-lignes img { width: 24px; height: 24px; object-fit: contain; image-rendering: pixelated; } .po-lignes small { overflow: hidden; text-overflow: ellipsis; color: var(--texte-2); font-size: 14px; }
   .po-lignes svg { width: 12px; height: 12px; color: var(--texte-3); }
+  .se .pl-pcs { margin-top: 4px; } .se div + .pl-choix, .se ul + div .pl-choix, .se div + div .pl-choix { margin-top: 24px; } .se > .pl-choix:first-child { margin-top: 12px; }
+  .se .po-mots { margin-top: 12px; } .se .po-attente { margin: 0; } .po-regler .po-jours { margin-top: 0; } .po-regler[hidden] { display: none; }
   .po-qr { display: block; width: min(260px, 100%); margin: 16px auto 0; border-radius: 6px; background: #fff; aspect-ratio: 1; }
   .po-mots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
   .po-mots span { display: grid; place-items: center; height: 44px; overflow: hidden; background: var(--puits); border: 2px solid var(--filet); border-radius: 4px; font-size: 16px; user-select: text; }
+  button.po-mots { grid-template-columns: repeat(4, minmax(0, 1fr)) 24px; width: 100%; padding: 0; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
+  button.po-mots span { transition: background .15s, border-color .15s; } button.po-mots:hover span, button.po-mots:focus-visible span { background: var(--survol); }
+  .po-mots i { display: grid; place-items: center; } .po-mots svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .po-copie { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
   /* Toute la ligne se copie d'un clic. */
   .po-lien { display: flex; align-items: center; gap: 8px; width: 100%; height: 40px; margin-top: 16px; padding: 0 12px; background: var(--puits); border: 2px solid var(--filet); border-radius: 4px; color: var(--texte); text-align: left; cursor: pointer; }
@@ -90,6 +95,7 @@
   @media (max-width: 600px) {
     .po-jauges { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .po-mots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    button.po-mots { grid-template-columns: repeat(2, minmax(0, 1fr)) 24px; } .po-mots i { grid-area: 1 / 3 / 3; }
     .po-place .po-detail { display: none; }
   }
 </style>
@@ -113,7 +119,11 @@
     orange: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' xml:space='preserve' width='283.5' height='283.5'%3E%3Cpath fill='%23FF7900' d='M0 0h283.5v283.5H0z'/%3E%3Cg fill='%23FFF'%3E%3Cpath d='M111.2 256q-6 3.9-13 3.9c-7.4 0-11.7-4.9-11.7-11.5 0-8.8 8.1-13.5 24.8-15.4v-2.2q-.1-4.4-6.2-4.5-6 0-9.6 4.5l-7-4q5.5-7.7 16.8-7.7c10.3 0 16.1 4.5 16.1 11.7v28.6h-9.2zm-14.6-8.3c0 2.6 1.7 5.1 4.7 5.1q4.9 0 9.6-4.2v-9.3c-9.7 1.3-14.3 3.7-14.3 8.4M129.5 221.1l8.6-1.2.9 4.7c4.9-3.5 8.7-5.4 13.6-5.4q12.2 0 12.3 12.8v27.5h-10.4v-25.7c0-4.8-1.3-7-5-7q-4.5 0-9.7 4.4v28.3h-10.3zM233.7 260.2c-11.6 0-18.6-7.5-18.6-20.5s7-20.6 18.4-20.6 18.2 7.2 18.2 20.1l-.1 2h-26.3q.1 11.2 9.3 11.2c3.9 0 6.5-1.6 8.9-5.1l7.6 4.2q-5.1 8.6-17.4 8.7m7.8-25.7c0-5.3-3-8.4-7.9-8.4q-7.2.1-8 8.4zM34.9 260.6c-10.3 0-19.5-6.5-19.5-20.8S24.7 219 34.9 219c10.3 0 19.5 6.5 19.5 20.8s-9.2 20.8-19.5 20.8m0-32.9c-7.7 0-9.2 7-9.2 12s1.4 12 9.2 12 9.2-7 9.2-12-1.5-12-9.2-12M61.5 220h9.9v4.6c1.9-2.5 6.5-5.5 10.9-5.5l1.3.1v9.7h-.5c-4.5 0-9.5.7-11 4.2v26.2H61.5zM190.3 251c7.9-.1 8.5-8.1 8.5-13.3 0-6.2-3-11.2-8.6-11.2-3.7 0-7.9 2.7-7.9 11.6.1 4.9.4 12.9 8 12.9m18.6-31.1v37.4c0 6.6-.5 17.4-19.3 17.6-7.8 0-14.9-3.1-16.4-9.8l10.2-1.6c.4 1.9 1.6 3.9 7.4 3.9 5.4 0 8-2.6 8-8.7v-4.6l-.1-.1c-1.6 2.9-4.2 5.7-10.2 5.7-9.2 0-16.4-6.4-16.4-19.7s7.5-20.6 15.9-20.6c7.9 0 10.8 3.6 11.5 5.5h-.1l.9-4.7h8.6zM255.7 206.8h-4.1v11.3h-2.2v-11.3h-4.1v-1.7h10.3zm17 11.3h-2.2v-10.9h-.1l-4.3 10.9h-1.4l-4.3-10.9h-.1v10.9h-2.2v-13h3.3l3.9 9.9 3.8-9.9h3.3v13z'/%3E%3C/g%3E%3C/svg%3E",
     bouygues: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='282' viewBox='540 -8 340 282'%3E%3Cpath d='M502.2 97.8q.6.2 1.2.1a5 5 0 0 0 5-5v-.2c0-1.6-1-4-3-5.3a35 35 0 0 0-18.8-4.6c-6.5 0-13.3 1.6-17.6 4.9a16 16 0 0 0-6.5 13.7c0 10.7 7.9 18.5 23.5 21.7 7 1.5 14.4 5 14.4 11.1 0 3.1-1.5 6.5-4 8.3-4 3-9.8 3.5-12.7 3.6-3.7 0-9.6-.8-14.6-3.6l-.7-.4q-1.2-.7-2.6-.7a5.4 5.4 0 0 0-4.2 8.8 6 6 0 0 0 1.6 1.6 39 39 0 0 0 33.3 3.1q4.7-1.5 8.1-4.3a20 20 0 0 0 5.4-6.7c1.2-2.6 2.2-6.5 2.2-9.7 0-14.3-12.8-20-24-22.2-9.4-2-14.1-6-14.1-10.6a6 6 0 0 1 1-3.5q1-1.5 2.5-2.3 1.6-.9 3.7-1.3c1.5-.3 3-.4 5.3-.4a40 40 0 0 1 15.6 3.9m-52.5-5.6c-8-9.5-21-9.4-23.7-9.4-2.4 0-15.2 0-23 9.4-3.5 4.2-5 8.8-5.9 12.8a62 62 0 0 0-1.3 15c0 9.4.8 20.4 7.2 27.8a30 30 0 0 0 23.4 9.3 43 43 0 0 0 24.3-5.3 7 7 0 0 0 3-5.3 5.2 5.2 0 0 0-7.2-4.8q-.3 0-1.7.8c-5 2.8-9.7 4.1-18.4 4-5.9 0-11.4-1.7-15-6.3-3.5-4.2-4-11-4-18.5h43.8a6 6 0 0 0 6-6c0-16-7.5-23.5-7.5-23.5m-42 19.3a18 18 0 0 1 6.6-14.6c4.2-3.2 8.7-3.4 11.5-3.4s8 0 12.7 3.4c6.9 5.2 7 13.5 6.9 14.6zm-20.9-21.4a5.6 5.6 0 1 0-11.2 0v52.7q-.1 1.6-1.5 2.1c-.7.3-3.8 1.5-14.4 1.5a18 18 0 0 1-14.4-6.6c-3.4-4.6-3.9-12.6-3.9-20.8V90a5.6 5.6 0 1 0-11.2 0v29c0 10 .6 20.9 7.2 28.8 5.7 7 15.3 9.4 22.3 9.4 4.5 0 14.2.3 23-3 2.4-.8 4-4 4-6.6zm-65.3 3a6 6 0 0 0-3.5-5.6c-9.5-4-20.3-4.7-25.1-4.7-7.4 0-17 2-23.4 9.4-6.4 7.3-7.4 18.7-7.4 28.7s1 19.4 7.4 26.8a30 30 0 0 0 23.4 9.5c7 0 14.8-3.2 17.2-5.9v9.7a18 18 0 0 1-3.7 12.1 13 13 0 0 1-10.4 4.3 38 38 0 0 1-19-5.2c-1.8-.9-5.1-.2-6.7 2.2a5.6 5.6 0 0 0 2 7.5c2.3 1.3 5.4 3.1 11.8 4.8q6 1.5 11.9 1.5 6.4 0 11.1-2a23 23 0 0 0 12.8-14.5q1.6-5 1.6-10.7zM310 133.8c0 4-1.7 6.7-3.7 8.5-2.3 2.2-7.6 4-13.4 4s-11.4-1.6-15-6.2c-3.8-4.6-4.2-11-4.2-19.3 0-8.1.4-16.6 4.1-21.2s9.3-6.2 15-6.2c4.5 0 10.6 1 15.7 2.8q1.4.5 1.5 2zm-78 4q-.6 1-1.7 1c-1 0-1.5-.9-1.8-1.2-1.8-2.6-15.7-41.2-18.7-49.6a5.6 5.6 0 0 0-7.1-3.3 5.6 5.6 0 0 0-3.3 7.1l18.1 48q3 8.4 9.7 10.6l-11 29.2a5.6 5.6 0 0 0 10.4 4l34.7-91.8c1-2.8-.4-6-3.2-7-2.8-1.1-6 .3-7.1 3.1zM192.2 90a5.6 5.6 0 1 0-11.2 0v52.7c0 1-.8 1.8-1.5 2.1s-3.8 1.5-14.4 1.5a18 18 0 0 1-14.4-6.6c-3.5-4.6-3.9-12.6-3.9-20.8V90a5.6 5.6 0 1 0-11.2 0v29c0 10 .6 20.9 7.2 28.8 5.7 7 15.3 9.4 22.3 9.4 4.4 0 14.2.3 23-3 2.3-.8 4-4 4-6.6zm-71 2.2A30 30 0 0 0 98 82.8c-7.6 0-17 2-23.4 9.5s-7.4 17.4-7.4 27 1 20.9 7.4 28.4a30 30 0 0 0 23.4 9.4c7.6 0 16.9-2 23.3-9.4s7.4-18.2 7.4-28.4-1-19.5-7.4-27M113 140c-3.6 4.6-9.2 6.4-15 6.4s-11.4-1.8-15-6.4c-3.8-4.6-4.2-12.4-4.2-20.7s.4-14.7 4.1-19.4 9.2-6.4 15-6.4c6 0 11.5 1.8 15.1 6.4 3.7 4.7 4.1 11.1 4.1 19.4s-.4 16-4 20.7M52 92.2a30 30 0 0 0-23.4-9.4c-7 0-14.8 3-17.2 5.8V54.9A5.7 5.7 0 1 0 0 55v91.9c0 2.7 1.7 5 4 5.9a68 68 0 0 0 24.6 4.4c7.4 0 17-1.9 23.4-9.3s7.4-17.7 7.4-27.8-1-20.5-7.4-27.8m-8.3 48c-3.7 4.6-9.3 6.3-15 6.3-4.6 0-10.7-1-15.8-2.8a2 2 0 0 1-1.4-2V106c0-4 1.7-6.7 3.7-8.5 2.3-2.2 7.6-4 13.4-4s11.4 1.6 15 6.2c3.8 4.6 4.2 12 4.2 20.3 0 8.2-.4 15.7-4.1 20.3' style='fill:%23009dcc;stroke:none'/%3E%3Cpath d='M728.8 261.5c22.7 15.7 67.8-10 100.6-57.5s41-98.7 18.2-114.5-66.7 8.7-99.5 56.2-42.1 100-19.3 115.8' style='fill:%23ea5b0f;stroke:none'/%3E%3Cpath d='M672 261.5c-22.8 15.7-67.9-10-100.7-57.5s-41-98.7-18.1-114.5c22.7-15.7 66.7 8.7 99.5 56.2s42 100 19.3 115.8' style='fill:%230055a4;stroke:none'/%3E%3Cellipse cx='160.9' cy='50.1' rx='104.6' ry='50' style='fill:%23009dcc;stroke:none' transform='translate(539.4)'/%3E%3Cpath d='M507.6 187.2h-1.3q-.9 0-1-.8V178l-3.6 8.7a1 1 0 0 1-.8.5h-1.3a1 1 0 0 1-.8-.5L495 178v8.5q-.1.8-.8.8h-1.4q-.8 0-.9-.8v-15.6q0-.6 1-.7h1.3q.5 0 .8.4l5.3 12.6 5.1-12.6q.3-.4.9-.4h1.3q.8 0 .9.7v15.6q0 .8-.9.8M477 171.6a8 8 0 0 0-5.2-1.8q-2.9 0-5 1.8c-2 1.7-2.3 3.5-2.3 7s.3 5.3 2.2 7a8 8 0 0 0 5.1 1.9q3 0 5.2-1.9c1.9-1.7 2.2-3.5 2.2-7s-.3-5.3-2.2-7m-2.4 12.2q-1.1 1-2.8 1t-2.7-1c-1-.9-1.4-1.8-1.4-5.2s.4-4.3 1.4-5.2q1.1-1 2.7-1 1.5 0 2.8 1c1 .9 1.4 1.8 1.4 5.2s-.4 4.3-1.4 5.2m-24-1.8-1.3-.2q-.7 0-1 .5-.4 1-1 1.6-1.2 1-2.8 1t-2.8-1c-1-1-1.4-1.9-1.4-5.3 0-3.3.4-4.3 1.4-5.2q1.1-1 2.8-1t2.7 1q.8.6 1 1.6.4.5 1 .5l1.4-.2q.4 0 .7-.4v-.7q-.4-1.4-1.7-2.6a8 8 0 0 0-5.1-1.8q-3 0-5.1 1.8c-2 1.7-2.3 3.5-2.3 7 0 3.6.3 5.4 2.3 7a8 8 0 0 0 5 1.9q3 0 5.2-1.8 1.3-1.2 1.8-2.6l-.1-.7zm-28.1 5.2h-10.7q-.8 0-.9-.8v-15.6q0-.7.9-.7h10.7q.7 0 .8.7v1.3q-.1.7-.8.8H414v4.3h7q1 0 1 .7v1.2q0 .8-1 .8h-7v4.5h8.5q.7 0 .8.8v1.2q-.1.8-.8.8m-25.5 0h-10.6q-.9 0-1-.8v-15.6q.1-.7 1-.7h1.3q.8 0 .9.7v13.6h8.4q.9 0 1 .8v1.2q-.1.8-1 .8m-27.7 0h-10.7q-.8 0-.9-.8v-15.6q0-.7 1-.7h10.6q.8 0 .9.7v1.3q0 .7-1 .8h-8.4v4.3h7.1q.8 0 .9.7v1.2q0 .8-.9.8h-7v4.5h8.4q.8 0 .9.8v1.2q0 .8-1 .8m-31.6 0h-1.4q-.8 0-.8-.8V173H331q-.8-.1-.9-.8v-1.3q0-.7.9-.7h11.8q.9 0 1 .7v1.3q-.1.7-1 .8h-4.3v13.5q0 .8-1 .8' style='fill:%23009dcc;stroke:none'/%3E%3C/svg%3E",
     sfr: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1000' height='1000' style='fill:none'%3E%3Cpath d='M1000 0H0v1000h1000z' style='fill:%23e2001a;stroke-width:22.72728157'/%3E%3Cpath d='M494.4 647V337.7h189v48.9H545.2v84.6H664v48H545.3v127.6zm403.4 0-69.1-124.5H777v124.4h-50.8V338h114.1c46 0 107.3 12.8 107.3 89.7 0 52.3-27.1 76.5-69.9 87.8L958.1 647h-60.4Zm-63.7-170.7c46.1 0 60.6-19.7 60.6-49.2 0-19.5-8.8-43.6-58.8-43.6H777v92.8zm-507.7-17c-36.7-10.3-41-29.7-41-42.2 0-24 18.6-40.1 52-40.1a71 71 0 0 1 58.4 29.5l40.2-23.4a113 113 0 0 0-98.7-52.7c-57.8 0-105.2 36-105.2 89s44.8 75.8 92.5 89.2l22.2 6.5c41 10.8 44.2 29.3 44.2 45.3 0 29.3-30.7 47.4-57.3 47.4s-49.7-9-67.6-40.7L226 591c26 44.8 57.4 63.1 108.1 63.1 56 0 110-42.7 110-96 0-63.2-51.1-81-95.5-92.5z' style='fill:%23fff;stroke-width:22.72728157'/%3E%3C/svg%3E",
-    cloudflare: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23f38020' d='M16.5088 16.8447c.1475-.5068.0908-.9707-.1553-1.3154-.2246-.3164-.6045-.499-1.0615-.5205l-8.6592-.1123a.1559.1559 0 0 1-.1333-.0713c-.0283-.042-.0351-.0986-.021-.1553.0278-.084.1123-.1484.2036-.1562l8.7359-.1123c1.0351-.0489 2.1601-.8868 2.5537-1.9136l.499-1.3013c.0215-.0561.0293-.1128.0147-.168-.5625-2.5463-2.835-4.4453-5.5499-4.4453-2.5039 0-4.6284 1.6177-5.3876 3.8614-.4927-.3658-1.1187-.5625-1.794-.499-1.2026.119-2.1665 1.083-2.2861 2.2856-.0283.31-.0069.6128.0635.894C1.5683 13.171 0 14.7754 0 16.752c0 .1748.0142.3515.0352.5273.0141.083.0844.1475.1689.1475h15.9814c.0909 0 .1758-.0645.2032-.1553l.12-.4268zm2.7568-5.5634c-.0771 0-.1611 0-.2383.0112-.0566 0-.1054.0415-.127.0976l-.3378 1.1744c-.1475.5068-.0918.9707.1543 1.3164.2256.3164.6055.498 1.0625.5195l1.8437.1133c.0557 0 .1055.0263.1329.0703.0283.043.0351.1074.0214.1562-.0283.084-.1132.1485-.204.1553l-1.921.1123c-1.041.0488-2.1582.8867-2.5527 1.914l-.1406.3585c-.0283.0713.0215.1416.0986.1416h6.5977c.0771 0 .1474-.0489.169-.126.1122-.4082.1757-.837.1757-1.2803 0-2.6025-2.125-4.727-4.7344-4.727'/%3E%3C/svg%3E" };
+    cloudflare: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23f38020' d='M16.5088 16.8447c.1475-.5068.0908-.9707-.1553-1.3154-.2246-.3164-.6045-.499-1.0615-.5205l-8.6592-.1123a.1559.1559 0 0 1-.1333-.0713c-.0283-.042-.0351-.0986-.021-.1553.0278-.084.1123-.1484.2036-.1562l8.7359-.1123c1.0351-.0489 2.1601-.8868 2.5537-1.9136l.499-1.3013c.0215-.0561.0293-.1128.0147-.168-.5625-2.5463-2.835-4.4453-5.5499-4.4453-2.5039 0-4.6284 1.6177-5.3876 3.8614-.4927-.3658-1.1187-.5625-1.794-.499-1.2026.119-2.1665 1.083-2.2861 2.2856-.0283.31-.0069.6128.0635.894C1.5683 13.171 0 14.7754 0 16.752c0 .1748.0142.3515.0352.5273.0141.083.0844.1475.1689.1475h15.9814c.0909 0 .1758-.0645.2032-.1553l.12-.4268zm2.7568-5.5634c-.0771 0-.1611 0-.2383.0112-.0566 0-.1054.0415-.127.0976l-.3378 1.1744c-.1475.5068-.0918.9707.1543 1.3164.2256.3164.6055.498 1.0625.5195l1.8437.1133c.0557 0 .1055.0263.1329.0703.0283.043.0351.1074.0214.1562-.0283.084-.1132.1485-.204.1553l-1.921.1123c-1.041.0488-2.1582.8867-2.5527 1.914l-.1406.3585c-.0283.0713.0215.1416.0986.1416h6.5977c.0771 0 .1474-.0489.169-.126.1122-.4082.1757-.837.1757-1.2803 0-2.6025-2.125-4.727-4.7344-4.727'/%3E%3C/svg%3E",
+    // Logos de simple-icons.
+    apple: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23f2ede6' d='M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701'/%3E%3C/svg%3E",
+    android: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%233ddc84' d='M18.4395 5.5586c-.675 1.1664-1.352 2.3318-2.0274 3.498-.0366-.0155-.0742-.0286-.1113-.043-1.8249-.6957-3.484-.8-4.42-.787-1.8551.0185-3.3544.4643-4.2597.8203-.084-.1494-1.7526-3.021-2.0215-3.4864a1.1451 1.1451 0 0 0-.1406-.1914c-.3312-.364-.9054-.4859-1.379-.203-.475.282-.7136.9361-.3886 1.5019 1.9466 3.3696-.0966-.2158 1.9473 3.3593.0172.031-.4946.2642-1.3926 1.0177C2.8987 12.176.452 14.772 0 18.9902h24c-.119-1.1108-.3686-2.099-.7461-3.0683-.7438-1.9118-1.8435-3.2928-2.7402-4.1836a12.1048 12.1048 0 0 0-2.1309-1.6875c.6594-1.122 1.312-2.2559 1.9649-3.3848.2077-.3615.1886-.7956-.0079-1.1191a1.1001 1.1001 0 0 0-.8515-.5332c-.5225-.0536-.9392.3128-1.0488.5449zm-.0391 8.461c.3944.5926.324 1.3306-.1563 1.6503-.4799.3197-1.188.0985-1.582-.4941-.3944-.5927-.324-1.3307.1563-1.6504.4727-.315 1.1812-.1086 1.582.4941zM7.207 13.5273c.4803.3197.5506 1.0577.1563 1.6504-.394.5926-1.1038.8138-1.584.4941-.48-.3197-.5503-1.0577-.1563-1.6504.4008-.6021 1.1087-.8106 1.584-.4941z'/%3E%3C/svg%3E",
+    linux: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23f2ede6' d='M12.504 0c-.155 0-.315.008-.48.021-4.226.333-3.105 4.807-3.17 6.298-.076 1.092-.3 1.953-1.05 3.02-.885 1.051-2.127 2.75-2.716 4.521-.278.832-.41 1.684-.287 2.489a.424.424 0 00-.11.135c-.26.268-.45.6-.663.839-.199.199-.485.267-.797.4-.313.136-.658.269-.864.68-.09.189-.136.394-.132.602 0 .199.027.4.055.536.058.399.116.728.04.97-.249.68-.28 1.145-.106 1.484.174.334.535.47.94.601.81.2 1.91.135 2.774.6.926.466 1.866.67 2.616.47.526-.116.97-.464 1.208-.946.587-.003 1.23-.269 2.26-.334.699-.058 1.574.267 2.577.2.025.134.063.198.114.333l.003.003c.391.778 1.113 1.132 1.884 1.071.771-.06 1.592-.536 2.257-1.306.631-.765 1.683-1.084 2.378-1.503.348-.199.629-.469.649-.853.023-.4-.2-.811-.714-1.376v-.097l-.003-.003c-.17-.2-.25-.535-.338-.926-.085-.401-.182-.786-.492-1.046h-.003c-.059-.054-.123-.067-.188-.135a.357.357 0 00-.19-.064c.431-1.278.264-2.55-.173-3.694-.533-1.41-1.465-2.638-2.175-3.483-.796-1.005-1.576-1.957-1.56-3.368.026-2.152.236-6.133-3.544-6.139zm.529 3.405h.013c.213 0 .396.062.584.198.19.135.33.332.438.533.105.259.158.459.166.724 0-.02.006-.04.006-.06v.105a.086.086 0 01-.004-.021l-.004-.024a1.807 1.807 0 01-.15.706.953.953 0 01-.213.335.71.71 0 00-.088-.042c-.104-.045-.198-.064-.284-.133a1.312 1.312 0 00-.22-.066c.05-.06.146-.133.183-.198.053-.128.082-.264.088-.402v-.02a1.21 1.21 0 00-.061-.4c-.045-.134-.101-.2-.183-.333-.084-.066-.167-.132-.267-.132h-.016c-.093 0-.176.03-.262.132a.8.8 0 00-.205.334 1.18 1.18 0 00-.09.4v.019c.002.089.008.179.02.267-.193-.067-.438-.135-.607-.202a1.635 1.635 0 01-.018-.2v-.02a1.772 1.772 0 01.15-.768c.082-.22.232-.406.43-.533a.985.985 0 01.594-.2zm-2.962.059h.036c.142 0 .27.048.399.135.146.129.264.288.344.465.09.199.14.4.153.667v.004c.007.134.006.2-.002.266v.08c-.03.007-.056.018-.083.024-.152.055-.274.135-.393.2.012-.09.013-.18.003-.267v-.015c-.012-.133-.04-.2-.082-.333a.613.613 0 00-.166-.267.248.248 0 00-.183-.064h-.021c-.071.006-.13.04-.186.132a.552.552 0 00-.12.27.944.944 0 00-.023.33v.015c.012.135.037.2.08.334.046.134.098.2.166.268.01.009.02.018.034.024-.07.057-.117.07-.176.136a.304.304 0 01-.131.068 2.62 2.62 0 01-.275-.402 1.772 1.772 0 01-.155-.667 1.759 1.759 0 01.08-.668 1.43 1.43 0 01.283-.535c.128-.133.26-.2.418-.2zm1.37 1.706c.332 0 .733.065 1.216.399.293.2.523.269 1.052.468h.003c.255.136.405.266.478.399v-.131a.571.571 0 01.016.47c-.123.31-.516.643-1.063.842v.002c-.268.135-.501.333-.775.465-.276.135-.588.292-1.012.267a1.139 1.139 0 01-.448-.067 3.566 3.566 0 01-.322-.198c-.195-.135-.363-.332-.612-.465v-.005h-.005c-.4-.246-.616-.512-.686-.71-.07-.268-.005-.47.193-.6.224-.135.38-.271.483-.336.104-.074.143-.102.176-.131h.002v-.003c.169-.202.436-.47.839-.601.139-.036.294-.065.466-.065zm2.8 2.142c.358 1.417 1.196 3.475 1.735 4.473.286.534.855 1.659 1.102 3.024.156-.005.33.018.513.064.646-1.671-.546-3.467-1.089-3.966-.22-.2-.232-.335-.123-.335.59.534 1.365 1.572 1.646 2.757.13.535.16 1.104.021 1.67.067.028.135.06.205.067 1.032.534 1.413.938 1.23 1.537v-.043c-.06-.003-.12 0-.18 0h-.016c.151-.467-.182-.825-1.065-1.224-.915-.4-1.646-.336-1.77.465-.008.043-.013.066-.018.135-.068.023-.139.053-.209.064-.43.268-.662.669-.793 1.187-.13.533-.17 1.156-.205 1.869v.003c-.02.334-.17.838-.319 1.35-1.5 1.072-3.58 1.538-5.348.334a2.645 2.645 0 00-.402-.533 1.45 1.45 0 00-.275-.333c.182 0 .338-.03.465-.067a.615.615 0 00.314-.334c.108-.267 0-.697-.345-1.163-.345-.467-.931-.995-1.788-1.521-.63-.4-.986-.87-1.15-1.396-.165-.534-.143-1.085-.015-1.645.245-1.07.873-2.11 1.274-2.763.107-.065.037.135-.408.974-.396.751-1.14 2.497-.122 3.854a8.123 8.123 0 01.647-2.876c.564-1.278 1.743-3.504 1.836-5.268.048.036.217.135.289.202.218.133.38.333.59.465.21.201.477.335.876.335.039.003.075.006.11.006.412 0 .73-.134.997-.268.29-.134.52-.334.74-.4h.005c.467-.135.835-.402 1.044-.7zm2.185 8.958c.037.6.343 1.245.882 1.377.588.134 1.434-.333 1.791-.765l.211-.01c.315-.007.577.01.847.268l.003.003c.208.199.305.53.391.876.085.4.154.78.409 1.066.486.527.645.906.636 1.14l.003-.007v.018l-.003-.012c-.015.262-.185.396-.498.595-.63.401-1.746.712-2.457 1.57-.618.737-1.37 1.14-2.036 1.191-.664.053-1.237-.2-1.574-.898l-.005-.003c-.21-.4-.12-1.025.056-1.69.176-.668.428-1.344.463-1.897.037-.714.076-1.335.195-1.814.12-.465.308-.797.641-.984l.045-.022zm-10.814.049h.01c.053 0 .105.005.157.014.376.055.706.333 1.023.752l.91 1.664.003.003c.243.533.754 1.064 1.189 1.637.434.598.77 1.131.729 1.57v.006c-.057.744-.48 1.148-1.125 1.294-.645.135-1.52.002-2.395-.464-.968-.536-2.118-.469-2.857-.602-.369-.066-.61-.2-.723-.4-.11-.2-.113-.602.123-1.23v-.004l.002-.003c.117-.334.03-.752-.027-1.118-.055-.401-.083-.71.043-.94.16-.334.396-.4.69-.533.294-.135.64-.202.915-.47h.002v-.002c.256-.268.445-.601.668-.838.19-.201.38-.336.663-.336zm7.159-9.074c-.435.201-.945.535-1.488.535-.542 0-.97-.267-1.28-.466-.154-.134-.28-.268-.373-.335-.164-.134-.144-.333-.074-.333.109.016.129.134.199.2.096.066.215.2.36.333.292.2.68.467 1.167.467.485 0 1.053-.267 1.398-.466.195-.135.445-.334.648-.467.156-.136.149-.267.279-.267.128.016.034.134-.147.332a8.097 8.097 0 01-.69.468zm-1.082-1.583V5.64c-.006-.02.013-.042.029-.05.074-.043.18-.027.26.004.063 0 .16.067.15.135-.006.049-.085.066-.135.066-.055 0-.092-.043-.141-.068-.052-.018-.146-.008-.163-.065zm-.551 0c-.02.058-.113.049-.166.066-.047.025-.086.068-.14.068-.05 0-.13-.02-.136-.068-.01-.066.088-.133.15-.133.08-.031.184-.047.259-.005.019.009.036.03.03.05v.02h.003z'/%3E%3C/svg%3E" };
   const roue = (texte) => el("p", { class: "po-attente", role: "status" }, el("span", { class: "po-roue" }), el("span", { texte }));
   const bouton = (texte, style, clic) => { const b = el("button", { type: "button", class: "pl-bouton " + (style || "") }, el("span", { texte })); if (clic) b.addEventListener("click", () => clic(b)); return b; };
   const charge = (b, oui) => { b.classList.toggle("charge", oui); b.disabled = oui; };
@@ -141,7 +151,7 @@
     return b;
   }
   // Le PC à qui parler pour le compte : celui du serveur affiché, sinon le premier ouvert qui connaît cet ordre.
-  const pcPour = (nom) => { const x = C.ctx(); return [x.pc, ...x.pcs].find((p) => p && p.ouvert && p.sait.includes(nom) && (nom !== "inviter" || p.serveurs.includes(S.id))) || null; };
+  const pcPour = (nom) => { const x = C.ctx(); return [x.pc, ...x.pcs].find((p) => p && p.ouvert && p.sait.includes(nom) && (!["inviter", "lienChanger"].includes(nom) || p.serveurs.includes(S.id))) || null; };
   const auPc = (nom, args, delai) => { const p = pcPour(nom); return p ? C.ordre(p.pc, nom, args, delai) : Promise.reject(new Error("Cloudex est fermé sur ton PC. Ouvre-le, puis réessaie.")); };
   const poster = async (chemin, corps) => (await fetch(chemin, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corps) })).json();
 
@@ -265,12 +275,26 @@
     const partager = telephone && navigator.share ? { texte: "Partager", style: "principal", action: () => { navigator.share({ title: nom, url: lien }).catch(() => {}); return false; } } : null;
     const f = fenetre({ titre, texte, contenu: el("div", {}, aCopier(lien), r.motDePasse && el("p", { class: "po-note", texte: "Mot de passe du serveur, à taper en jeu : " + r.motDePasse })), boutons: [{ texte: "Fermer" }, partager].filter(Boolean) });
     f.tabIndex = -1; f.focus();   // pas sur le lien : il aurait l'air survolé
+    return f;
   }
   async function inviter(b) {
     const erreur = zoneErreur();
     const r = await faire(b, erreur, () => auPc("inviter"));
     if (!r) return dire(erreur.textContent, true);
-    montrerInvitation(r, "Inviter", "Avec ce lien, ton pote voit l’adresse du serveur et peut l’héberger à son tour.");
+    const f = montrerInvitation(r, "Inviter", "Avec ce lien, ton pote voit l’adresse du serveur et peut l’héberger à son tour.");
+    if (pcPour("lienChanger")) { const c = bouton("Changer le lien", "", () => changerLien(f)); c.style.marginRight = "auto"; f.querySelector(".pl-fin").prepend(c); }
+  }
+  function changerLien(avant) {
+    const erreur = zoneErreur();
+    const f = fenetre({ titre: "Changer le lien ?", texte: "L’ancien ne marchera plus. Tes potes peuvent toujours jouer, mais pour héberger il faudra le nouveau, sur tes autres PC aussi." + (surPalworld() ? " Le mot de passe du serveur change aussi, au prochain lancement." : ""), contenu: erreur });
+    const b = bouton("Changer le lien", "principal", async () => {
+      if (!(await faire(b, erreur, () => auPc("lienChanger", {}, 60000)))) return;
+      f.close(); avant.close();
+      localStorage.removeItem("cloudex-code-" + S.id);
+      await inviter(b);
+      dire("L’ancien lien ne marche plus.");
+    });
+    f.append(el("div", { class: "pl-fin" }, bouton("Annuler", "", () => f.close()), b));
   }
   // Serveur tout juste créé (gestion.html) : sa page montre le lien une fois. Une fenêtre déjà ouverte (Windows, box) passe avant.
   const CREE = "cloudex-cree";
@@ -519,18 +543,21 @@
     if (direct) champ.focus();
   }
 
-  // Ce que le PC sait du compte (phrase, agents), demandé seulement quand une de ces fenêtres s'ouvre.
+  // Ce que le PC sait du compte (agents), demandé seulement quand cette fenêtre s'ouvre.
   function fenetreCompte(titre, texte, dessiner) {
     const zone = el("div", {}, roue("Un instant…"));
     const f = fenetre({ titre, texte, contenu: zone, boutons: [{ texte: "Fermer" }] });
     auPc("compteLire").then((c) => dessiner(zone, c, f), (e) => zone.replaceChildren(el("p", { class: "po-erreur", role: "alert", texte: e.message })));
   }
   const phraseVue = () => localStorage.setItem("cloudex-phrase-vue", "1");   // le bandeau de pilote.html ne revient plus
-  const maPhrase = () => phraseVue() || fenetreCompte("Ma phrase de compte", "Tes 4 mots retrouvent tes serveurs sur un autre PC. Garde-les pour toi.", (zone, c) => {
-    const mots = String(c.phrase || "").split(/[ @]/).slice(0, 4), cases = mots.map(() => el("span", { texte: "••••" }));
-    const voir = bouton("Voir", "", () => { cases.forEach((x, i) => { x.textContent = mots[i]; }); voir.remove(); });
-    zone.replaceChildren(el("div", { class: "po-mots" }, cases), el("div", { class: "po-regler" }, el("span", { class: "po-jours" }, voir, copier(c.phrase)), pcPour("compteRejoindre") && bouton("J’ai déjà une phrase", "", autrePhrase)));
-  });
+  // Le PC rouvre son lien sous le nouveau compte en quelques secondes. Pas plus d'essais : le site en permet 10 par minute.
+  async function entrerAvec(phrase) {
+    for (let i = 0; i < 7; i++) {
+      await new Promise((r) => setTimeout(r, 4000));
+      if ((await poster("/api/compte/entrer", { phrase, appli: dansCloudex }).catch(() => ({}))).ok) return true;
+    }
+    return false;
+  }
   function autrePhrase() {
     const champ = el("input", { "aria-label": "Phrase de compte", autocomplete: "off", autocapitalize: "none", spellcheck: "false", maxlength: "200", placeholder: "Les 4 mots de ta phrase" });
     const erreur = zoneErreur(), b = el("button", { class: "pl-bouton principal" }, el("span", { texte: "Utiliser" })), form = el("form", {}, champ, erreur, b), p = pcPour("compteRejoindre");
@@ -541,17 +568,89 @@
       await faire(b, erreur, async () => {
         const r = await auPc("compteRejoindre", { phrase }, 45000);
         if (r.ailleurs) { document.querySelector("dialog.pl-fen[open]").close(); return dire("Cloudex s’ouvre sur ces serveurs…"); }
-        // Le PC rouvre son lien sous le nouveau compte en quelques secondes. Pas plus d'essais : le site en permet 10 par minute.
-        for (let i = 0; i < 7; i++) {
-          await new Promise((r) => setTimeout(r, 4000));
-          const j = await poster("/api/compte/entrer", { phrase }).catch(() => ({}));
-          if (j.ok) { location.reload(); return new Promise(() => {}); }
-        }
+        if (await entrerAvec(phrase)) { location.reload(); return new Promise(() => {}); }
         throw new Error("Ton PC est dans ce compte, mais pas encore cette page : reconnecte-toi avec la phrase dans une minute.");
       });
     });
     champ.focus();
   }
+
+  // ---------- sécurité ----------
+  const vuLe = (t) => { if (!t) return "Pas vu récemment"; const j = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5); return j <= 0 ? "Vu aujourd’hui" : j === 1 ? "Vu hier" : "Vu le " + new Date(t).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }); };
+  // L'ordre attend un oui sur le PC : la roue le dit, puis les boutons reviennent si c'est non.
+  const surLePc = (zone, erreur, nom) => {
+    const avant = [...zone.childNodes], p = pcPour(nom);
+    erreur.textContent = "";
+    if (p) zone.replaceChildren(roue("Dis oui à la question affichée sur " + p.nom + "."));
+    return auPc(nom, {}, 90000).then((r) => { if (!r.phrase) throw new Error("Regarde ta phrase dans Cloudex, sur ton PC."); return r; }).catch((e) => { zone.replaceChildren(...avant); erreur.textContent = e.message; return null; });
+  };
+  // Une fois montrée, elle se copie d'un clic.
+  const COPIE = '<svg viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>', FAIT = '<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>';   // copy et check de Lucide
+  function casesMots(phrase) {
+    if (!phrase) return el("div", { class: "po-mots" }, Array.from({ length: 4 }, () => el("span", { texte: "••••" })));
+    const icone = el("i", { "aria-hidden": "true" }), b = el("button", { type: "button", class: "po-mots", title: "Copier la phrase" }, phrase.split(/[ @]/).slice(0, 4).map((texte) => el("span", { texte })), icone);
+    icone.innerHTML = COPIE;
+    b.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(phrase); } catch (e) { return; }
+      icone.innerHTML = FAIT; b.title = "Copié";
+      setTimeout(() => { icone.innerHTML = COPIE; b.title = "Copier la phrase"; }, 1400);
+    });
+    return b;
+  }
+  // Une connexion au site ne suffit pas à lire la phrase.
+  function blocPhrase() {
+    phraseVue();
+    const zone = el("div"), erreur = zoneErreur(), changer = () => bouton("Changer", "", changerPhrase);
+    const autre = pcPour("compteRejoindre") && bouton("J’ai déjà une phrase", "", autrePhrase);
+    if (pcPour("phraseMontrer")) zone.append(casesMots(), el("div", { class: "po-regler" }, el("span", { class: "po-jours" }, bouton("Voir", "", async () => {
+      const r = await surLePc(zone, erreur, "phraseMontrer");
+      if (r) zone.replaceChildren(casesMots(r.phrase), el("div", { class: "po-regler" }, changer()));
+    }), changer()), autre));
+    else zone.append(el("p", { class: "po-note", texte: pcPour("compteLire") ? "Mets Cloudex à jour sur ton PC pour la voir ou la changer." : "Ouvre Cloudex sur un de tes PC pour la voir ou la changer." }), autre ? el("div", { class: "po-regler" }, autre) : "");
+    return el("div", {}, zone, erreur);
+  }
+  function changerPhrase() {
+    const zone = el("div"), erreur = zoneErreur();
+    const f = fenetre({ titre: "Changer ta phrase ?", texte: "L’ancienne ne marchera plus. Tes autres PC, tes navigateurs et tes agents IA seront déconnectés de ton compte Cloudex. Tes serveurs ne bougent pas.", contenu: el("div", {}, zone, erreur) });
+    zone.append(el("div", { class: "pl-fin" }, bouton("Annuler", "", () => f.close()), bouton("Changer", "principal", async () => {
+      const r = await surLePc(zone, erreur, "phraseChanger");
+      if (!r) return;
+      C.garder();   // le site ferme l'ancien compte, cette page passe dans le nouveau
+      document.querySelectorAll("dialog.pl-fen").forEach((x) => x.close());
+      const lue = new Promise((ok) => fenetre({ titre: "Ta nouvelle phrase", texte: "Note ces 4 mots. Tape-les sur tes autres PC pour y retrouver ton compte Cloudex.", contenu: casesMots(r.phrase), boutons: [{ texte: "C’est noté", style: "principal" }] }).addEventListener("close", ok));
+      const entree = entrerAvec(r.phrase);
+      await lue;
+      dire("Cette page se reconnecte…");
+      if (await entree) location.reload(); else fenetre({ titre: "Reconnecte-toi", texte: "Ta phrase a changé, mais cette page n’a pas suivi. Connecte-toi avec la nouvelle.", boutons: [{ texte: "Continuer", style: "principal" }] }).addEventListener("close", () => location.reload());
+    })));
+  }
+  function retirerAdmin(a, refaire) {
+    const erreur = zoneErreur();
+    const f = fenetre({ titre: "Retirer l’admin à " + a.nom + " ?", texte: "Il ne pourra plus créer, régler ni supprimer tes serveurs.", contenu: el("div", {}, el("p", { class: "po-note", texte: "PC perdu ou vendu ? Change aussi ta phrase, et retire Cloudex des applications autorisées de ton compte Cloudflare." }), erreur) });
+    const b = bouton("Retirer l’admin", "danger", async () => { const r = await faire(b, erreur, () => auPc("adminRetirer", { qui: a.id }, 60000)); if (r) { f.close(); refaire(r); dire(a.nom + " n’est plus admin."); } });
+    f.append(el("div", { class: "pl-fin" }, bouton("Annuler", "", () => f.close()), b));
+  }
+  function securite() {
+    const connexions = el("ul", { class: "pl-pcs" }), tout = el("div", { class: "po-regler", hidden: true }), admins = el("ul", { class: "pl-pcs" }), erreur = zoneErreur(), titre = (t, petit) => el("p", { class: "pl-choix" }, t, petit && el("small", { texte: petit }));
+    const partAdmin = el("div", { hidden: true }, titre("PC administrateurs", "Ils peuvent créer, régler et supprimer tes serveurs."), admins);
+    const ligne = (image, nom, petit, b) => el("li", {}, el("img", { src: image, alt: "" }), el("span", {}, nom, el("small", { texte: petit })), b);
+    const couper = (texte, id) => bouton(texte, "", async (b) => { const r = await faire(b, erreur, () => lire(poster("/api/compte/couper", { id }))); if (r) montrer(r); });
+    const lire = async (demande) => { const r = await demande; if (!Array.isArray(r.connexions)) throw new Error("Le site ne répond pas. Réessaie dans un instant."); return r; };
+    const montrer = (d) => {
+      connexions.replaceChildren(...d.connexions.map((c) => ligne(LOGOS[c.logo] || "/api/icone?nom=Compass", c.nom || "Navigateur", c.ici ? "Cette page" : vuLe(c.vu), !c.ici && couper("Déconnecter", c.id))));
+      tout.hidden = d.connexions.filter((c) => !c.ici).length < 2;
+    };
+    const montrerAdmins = (r) => {
+      partAdmin.hidden = r.admins.length < 2;
+      admins.replaceChildren(...r.admins.map((a) => ({ ...a, nom: a.nom || "Autre PC" })).map((a) => ligne(LOGOS.windows, a.nom, a.ici ? "Le PC qui répond" : vuLe(a.vu), !a.ici && bouton("Retirer", "", () => retirerAdmin(a, montrerAdmins)))));
+    };
+    tout.append(couper("Tout déconnecter sauf cette page", "autres"));
+    connexions.append(el("li", {}, roue("Un instant…")));
+    fenetre({ titre: "Sécurité", contenu: el("div", { class: "se" }, titre("Phrase de compte", "Ces 4 mots sont le mot de passe de ton compte Cloudex. Ils ramènent tes serveurs sur un autre PC."), blocPhrase(), titre("Connectés au site"), connexions, tout, partAdmin, erreur), boutons: [{ texte: "Fermer" }] });
+    lire(fetch("/api/compte/securite").then((r) => r.json())).then(montrer).catch((e) => { connexions.replaceChildren(); erreur.textContent = e.message; });
+    if (pcPour("adminsLire")) auPc("adminsLire").then(montrerAdmins, () => {});
+  }
+
   const logoAgent = (a) => {
     const l = a.logo;
     if (!l || !l.d) return el("b", { "aria-hidden": "true", texte: (a.nom || "?").slice(0, 1).toUpperCase() });
@@ -617,22 +716,23 @@
     lire().catch((e) => { zone.replaceChildren(); erreur.textContent = e.message; });
   }
 
-  Object.assign(C.actions, { ajouterServeur: () => ajouterServeur(), collerLien: () => ajouterServeur(true), phraseVoir: maPhrase, phraseMasquer: phraseVue });
+  Object.assign(C.actions, { ajouterServeur: () => ajouterServeur(), collerLien: () => ajouterServeur(true), phraseVoir: securite, phraseMasquer: phraseVue });
   const ouvrirIci = (quoi) => auPc("ouvrirIci", { quoi }).then(() => dire("Ça s’ouvre dans Cloudex, sur ton PC."), (e) => dire(e.message, true));
   C.actions.cloudReconnecter = () => { dire("Cloudflare s’ouvre sur ton PC : dis oui là-bas."); auPc("stockageReconnecter", {}, 660000).catch((e) => dire(e.message, true)); };
 
   C.surCompte(() => {
     const p = pcPour("pseudo");
-    if (!p) return el("p", { class: "po-note", texte: "Ouvre Cloudex sur un de tes PC pour changer ton compte." });
     const lignes = el("div", { class: "po-lignes" });
-    const ligne = (ordre, image, nom, valeur, clic) => { if (!pcPour(ordre)) return; const v = el("small", { texte: valeur || "" }); const b = el("button", { type: "button" }, el("img", { src: image, alt: "" }), el("span", { texte: nom }), v, icone.chevron()); b.addEventListener("click", () => clic(v)); lignes.append(b); };
+    const ligne = (ordre, image, nom, valeur, clic) => { if (ordre && !pcPour(ordre)) return; const v = el("small", { texte: valeur || "" }); const b = el("button", { type: "button" }, el("img", { src: image, alt: "" }), el("span", { texte: nom }), v, icone.chevron()); b.addEventListener("click", () => clic(v)); lignes.append(b); };
     // Sur la page d'un serveur Palworld, des objets de Palworld.
     const pal = surPalworld(), objet = (minecraft, palworld) => (pal ? "/api/objet-palworld?id=" + palworld : "/api/icone?nom=" + minecraft), moi = document.querySelector(".pl-compte img");
+    const ligneSecurite = () => ligne(null, objet("Name_Tag", "Consume_TreasureBoxKey03"), "Sécurité", "", securite);
+    if (!p) { ligneSecurite(); return el("div", {}, el("p", { class: "po-note", texte: "Ouvre Cloudex sur un de tes PC pour changer ton compte." }), lignes); }
     const sans = sansMinecraft(p), pseudo = pseudoDe(p, sans);
     ligne("pseudo", sans ? (moi ? moi.src : "/api/pal?id=SheepBall") : "https://mc-heads.net/avatar/" + encodeURIComponent(pseudo || "MHF_Steve") + "/32", sans ? "Pseudo" : "Pseudo Minecraft", pseudo, (v) => changerPseudo({ ...p, [sans ? "pseudoPalworld" : "pseudo"]: v.textContent }, (t) => { v.textContent = t; }));
     ligne("codeAjouter", objet("Grass_Block", "PalSphere"), "Ajouter un serveur", "", () => ajouterServeur());
     if (!telephone) ligne("ticketAppareil", objet("Ender_Pearl", "Consume_TreasureMap01"), "Relier un téléphone", "", relierTelephone);
-    ligne("compteLire", objet("Name_Tag", "Consume_TreasureBoxKey03"), "Ma phrase de compte", "", maPhrase);
+    ligneSecurite();
     ligne("compteCouper", objet("Book_and_Quill", "Consume_TechnologyBook_G1"), "Agents IA", "", agents);
     ligne("stockageLire", LOGOS.cloudflare, "Stockage", "", stockage);
     ligne("ouvrirIci", LOGOS.cloudflare, "Adresse du site", "", () => ouvrirIci("site"));

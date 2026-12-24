@@ -1996,7 +1996,7 @@ namespace Cloudex
         void QuitterCloud(string avant)
         {
             if (string.IsNullOrEmpty(avant) || avant == Connexion.Url) return;
-            moi.Phrase = moi.Quitte = null;
+            moi.Avant = moi.Graine = moi.Phrase = moi.Quitte = null;
             moi.AQuitter.Clear();
             moi.Enregistrer();
             compteTache = null;
@@ -2178,6 +2178,8 @@ namespace Cloudex
                 if (avant != null) Instance.Oublier();
                 compteTache = null;
                 moi.AQuitter.Clear();
+                moi.Graine = null;
+                if (moi.Phrase == null) moi.Avant = moi.Quitte = null;
                 Connexion.Enregistrer();
                 moi.Enregistrer();
                 Admin.Charger();
@@ -2339,8 +2341,56 @@ namespace Cloudex
         // Création ou synchro du compte ; celle déjà en cours s'il y en a une. Rend la réponse du Worker.
         Task<ReponseNuage> RangerCompte()
         {
-            if (!CompteEnCours) compteTache = RangerCompte(moi.Phrase);
+            if (!CompteEnCours) compteTache = moi.Graine != null && moi.Phrase != null ? RemplacerPhrase() : RangerCompte(moi.Phrase);
             return compteTache;
+        }
+
+        // Une phrase neuve pour ce compte : l'ancienne n'ouvre plus rien, et ce PC est le seul à avoir la nouvelle.
+        async Task<ReponseNuage> ChangerPhrase()
+        {
+            if (CompteEnCours) await compteTache;
+            if (moi.Phrase == null) return new ReponseNuage { Donnees = new Dictionary<string, object> { { "erreur", "Ce PC n'a pas encore de compte Cloudex." } } };
+            if (moi.Graine == null) moi.Graine = Guid.NewGuid().ToString("N");
+            // Sans la graine sur le disque, une réponse perdue emporterait le compte.
+            if (!moi.Enregistrer())
+            {
+                moi.Graine = null;
+                return new ReponseNuage { Donnees = new Dictionary<string, object> { { "erreur", "Cloudex n'arrive pas à écrire sur ce PC. Ta phrase n'a pas changé." } } };
+            }
+            return await RangerCompte();
+        }
+
+        async Task<ReponseNuage> RemplacerPhrase()
+        {
+            string ancienne = moi.Phrase, cloud = Connexion.Url;
+            var corps = CorpsCompte(ancienne);
+            corps["graine"] = moi.Graine;
+            var r = await Task.Run(() => Compte.Appeler("changer", corps));
+            if (cloud != Connexion.Url || moi.Phrase != ancienne) return new ReponseNuage { Donnees = new Dictionary<string, object> { { "erreur", "Ce PC est passé à un autre compte. Réessaie." } } };
+            if (r.Ok && Compte.EstPhrase(Json.Texte(r.Donnees, "phrase")))
+            {
+                moi.Quitte = moi.Avant = Canal.Empreinte(ancienne);
+                moi.QuitteChange = true;
+                moi.Graine = null;
+                moi.Phrase = Json.Texte(r.Donnees, "phrase");
+                moi.Enregistrer();
+                codesCompte = SignatureCodes();
+                prochainCompte = DateTime.Now.AddDays(1);
+                Journal("[Appli] Phrase du compte Cloudex changée (Mon compte).");
+                RamenerApres(new Dictionary<string, object>(r.Donnees));   // serveurs que seuls les autres PC du compte avaient
+                r.Donnees.Remove("codes");
+                return r;
+            }
+            // Refus net : rien n'a changé. Pas de réponse claire : repris avec la même graine, qui donne la même phrase.
+            if (r.Code >= 400 && r.Code < 500 && r.Code != 429 && (r.Brut ?? "").TrimStart().StartsWith("{"))
+            {
+                moi.Graine = null;
+                moi.Enregistrer();
+                if (Json.Texte(r.Donnees, "erreur") == "Action inconnue.") r.Donnees["erreur"] = "Ton cloud n'est pas encore à jour. Réessaie plus tard.";
+            }
+            else r.Donnees["erreur"] = "Le cloud n'a pas répondu. Cloudex réessaie tout seul. Regarde ta phrase ici dans quelques minutes.";
+            prochainCompte = DateTime.Now.AddMinutes(1);
+            return r;
         }
 
         async Task<ReponseNuage> RangerCompte(string phrase)
@@ -2386,6 +2436,11 @@ namespace Cloudex
                 PosterCompte(new Dictionary<string, object> { { "erreur", "Rejoins d’abord un serveur, ton compte se crée avec lui." } });
                 return;
             }
+            if (PhraseRemplacee)
+            {
+                PosterCompte(new Dictionary<string, object> { { "erreur", "Ta phrase de compte a été changée depuis un autre PC. Tape la nouvelle." } });
+                return;
+            }
             PosterCompte((await RangerCompte()).Donnees);
         }
 
@@ -2421,8 +2476,9 @@ namespace Cloudex
             var r = await Task.Run(() => Compte.Appeler("retrouver", corps));
             if (!r.Ok) return r;
             if (cloud != Connexion.Url) return new ReponseNuage { Donnees = new Dictionary<string, object> { { "erreur", "Ce PC est passé à un autre cloud. Réessaie." } } };
+            moi.Graine = moi.Avant = null;
             moi.Phrase = Json.Texte(r.Donnees, "phrase");
-            if (ancienne != null && ancienne != moi.Phrase) moi.Quitte = Canal.Empreinte(ancienne);
+            if (ancienne != null && ancienne != moi.Phrase) { moi.Quitte = Canal.Empreinte(ancienne); moi.QuitteChange = false; }
             if (ancienne != null && !moi.AQuitter.Contains(ancienne)) moi.AQuitter.Add(ancienne);
             moi.AQuitter.Remove(moi.Phrase);
             moi.Enregistrer();
@@ -2430,6 +2486,8 @@ namespace Cloudex
             prochainCompte = DateTime.Now.AddDays(1);
             Journal("[Appli] Cette appli passe dans un autre compte Cloudex (Mon compte).");
             QuitterComptes();
+            essaisCanal = 0;   // l'ancienne phrase refusée a pu espacer les essais
+            prochainCanal = DateTime.MinValue;
             return r;
         }
 
@@ -3613,7 +3671,7 @@ namespace Cloudex
             if (t >= prochainSignalAcces) SignalerConnexion();
             SuivreCanal(t);
             SuivreRelier(t);
-            if (moi.Phrase != null && !CompteEnCours && (t >= prochainCompte || SignatureCodes() != codesCompte)) SynchroCompte();
+            if (moi.Phrase != null && !PhraseRemplacee && !CompteEnCours && (t >= prochainCompte || SignatureCodes() != codesCompte)) SynchroCompte();
             if (moi.AQuitter.Count > 0 && t >= prochainQuitter && !entreeEnCours && Compte.Base != null) QuitterComptes();
             if (actuel == null)
             {

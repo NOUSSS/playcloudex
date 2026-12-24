@@ -184,7 +184,7 @@
     const ouvrir = !ENTRER && window.Cloudex.connecterCePc, titre = (t, d) => el("p", { class: "pl-choix" }, t, el("small", { texte: d }));
     const f = fenetre({ titre: "Se connecter", texte: "Juste pour jouer ? Pas besoin de te connecter.", contenu: el("div", {},
       ouvrir && titre("Cloudex est sur ce PC", "Il te connecte tout seul."), ouvrir && el("button", { type: "button", class: "pl-bouton principal pl-large", texte: "Ouvrir Cloudex", clic: () => { f.close(); ouvrir(); } }),
-      titre(ouvrir ? "Cloudex est sur un autre PC" : "Tu as Cloudex sur ton PC", matchMedia("(pointer: coarse)").matches ? "Là-bas, dans Mon compte, « Relier un téléphone » montre une image à viser avec ton appareil photo. Tu peux aussi taper ta phrase de compte." : "Là-bas, dans Mon compte, ouvre « Ma phrase de compte » et tape ses 4 mots ici."), form,
+      titre(ouvrir ? "Cloudex est sur un autre PC" : "Tu as Cloudex sur ton PC", matchMedia("(pointer: coarse)").matches ? "Là-bas, dans Mon compte, « Relier un téléphone » montre une image à viser avec ton appareil photo. Tu peux aussi taper ta phrase de compte." : "Là-bas, dans Mon compte, ouvre « Sécurité » et tape ici les 4 mots de ta phrase."), form,
       titre("Tu n’as pas Cloudex", "Il ne sert qu’à héberger. " + (ouvrir ? "Clique sur Héberger pour l’installer." : "Depuis un PC, ouvre la page du serveur et clique sur Héberger."))) });
     if (ouvrir) bouton.classList.remove("principal"); else champ.focus();
     return f;
@@ -234,7 +234,7 @@
   }
 
   // ---------- lien avec les PC ----------
-  let ws = null, essais = 0, dernier = 0, minuterieLien = 0, prevenu = false;
+  let ws = null, essais = 0, dernier = 0, minuterieLien = 0, prevenu = false, gardee = false;   // gardee : la phrase vient de changer, la page qui la montre ne se recharge pas (poste.html)
   const attentes = new Map(), suiveurs = new Set();
   const consoles = new Map();   // pc -> lignes
   function relier() {
@@ -249,6 +249,7 @@
     };
     ws.onclose = (ev) => {
       ws = null;
+      if (gardee) return;
       if (ev.code === 4001) return location.reload();   // déconnecté depuis une autre page
       // 1 s, 2 s, 4 s… 30 s au plus. L'affichage garde le dernier état connu.
       minuterieLien = setTimeout(relier, Math.min(30000, 1000 * 2 ** essais++) * (0.75 + Math.random() / 2));
@@ -260,7 +261,7 @@
     ws.send("ping");
     if (!document.hidden) ws.send('{"t":"pcs"}');   // un PC éteint d'un coup ne le dit pas
   }, 30000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && !ws && compte.relie) { essais = 0; relier(); } });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && !ws && compte.relie && !gardee) { essais = 0; relier(); } });
 
   function recevoir(m) {
     if (m.t === "pcs") {
@@ -462,7 +463,7 @@
     // Quel que soit le serveur affiché par ce PC : le cloud est à tous.
     if (p && p.etat && p.etat.gestion && p.etat.gestion.cloudExpire) bandeaux.push({ texte: "Une nouvelle version de ton cloud attend. Reconnecte-toi à Cloudflare pour l’installer.", gras: "", sorte: "info", boutons: [{ cible: "cloudReconnecter", texte: "Se reconnecter", principal: true }] });
     // Une fois, au calme après un premier hébergement : sans elle, un PC perdu perd ses serveurs.
-    if (hote && !bandeaux.length && !h && d.majMonde && p && p.ouvert && p.sait.includes("compteLire") && !localStorage.getItem("cloudex-phrase-vue"))
+    if (hote && !bandeaux.length && !h && d.majMonde && p && p.ouvert && p.sait.includes("phraseMontrer") && !localStorage.getItem("cloudex-phrase-vue"))
       bandeaux.push({ texte: "Garde ta phrase de compte. Elle ramène tes serveurs si tu changes de PC.", gras: "", sorte: "info", boutons: [{ cible: "phraseVoir", texte: "Voir ma phrase", principal: true }, { cible: "phraseMasquer", texte: "Masquer" }] });
     const g = e && e.progression, prog = g ? { texte: g.texte, part: g.total > 0 ? (100 * g.fait) / g.total : 0 } : null;
     const marche = ici && (e.etat === "enligne" || e.etat === "demarrage" || e.etat === "arret");
@@ -598,7 +599,7 @@
     if (ENTRER) {
       const [ticket, id, suite] = location.hash.slice(1).split("/"), vers = /^[a-z0-9-]{1,40}$/.test(id || "") ? id : null;
       history.replaceState(null, "", "/entrer");   // le ticket ne reste pas dans l'historique
-      const entrer = (remplacer) => poster("/api/compte/entrer", { ticket, remplacer }).catch(() => ({}));
+      const entrer = (remplacer) => poster("/api/compte/entrer", { ticket, remplacer, appli: !!hote }).catch(() => ({}));
       let j = ticket ? await entrer(!!hote) : {};
       // Déjà connecté ici à un autre compte, hors de la fenêtre Cloudex : on n'en change qu'avec un oui.
       if (j.erreur === "autre") {
@@ -636,7 +637,7 @@
     pcsLus();
     relier();
   }
-  window.Cloudex = { page, surCompte: (f) => surCompte.push(f), actions: ACTIONS, surRefus, ordre: ordreA, ctx, redessiner, fenetre, dire, el };
+  window.Cloudex = { page, surCompte: (f) => surCompte.push(f), actions: ACTIONS, surRefus, ordre: ordreA, garder: () => { gardee = true; }, ctx, redessiner, fenetre, dire, el };
   // Après les autres morceaux : leurs pages sont déjà inscrites. « interactive » passe avant le premier affichage.
   document.addEventListener("readystatechange", ouvrirDeMemoire, { once: true });
   setTimeout(partirDici, 0);

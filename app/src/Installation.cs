@@ -557,10 +557,21 @@ namespace Cloudex
 
         // Chaque PC a sa clé d'admin, rangée dans le Worker sous un nom à lui : en relier un autre ne
         // coupe pas le premier.
-        string NomCleAdmin()
+        string NomCleAdmin() { return "ADMIN_" + IdAdmin(machine); }
+
+        public static string IdAdmin(string machine)
         {
             using (var sha = SHA256.Create())
-                return "ADMIN_" + Nuage.Hex(sha.ComputeHash(Encoding.UTF8.GetBytes("admin:" + machine))).Substring(0, 12).ToUpperInvariant();
+                return Nuage.Hex(sha.ComputeHash(Encoding.UTF8.GetBytes("admin:" + machine))).Substring(0, 12).ToUpperInvariant();
+        }
+
+        // La clé d'un autre PC, retirée du Worker : il n'est plus admin.
+        public static void RetirerAdmin(string sous, string id)
+        {
+            RetrouverCompte(sous);
+            string script = "/accounts/" + CompteCloudflare.Compte + "/workers/scripts/" + Json.Texte(Json.Dicos(LirePlan(Ressource("installation.json")), "workers").First(w => Json.Textes(w, "secrets").Contains("ADMIN")), "nom");
+            try { CompteCloudflare.Appeler("DELETE", script + "/secrets/ADMIN_" + id); }
+            catch (CloudflareException ex) { if (ex.Statut != 404) throw; }   // déjà retirée
         }
 
         // ---------------------------------------------------------------- mise à jour des Workers

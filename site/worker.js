@@ -394,7 +394,7 @@ const COOKIE = "__Host-cloudex";
 const temoin = (req) => (new RegExp("(?:^|;\\s*)" + COOKIE + "=([0-9a-f.]{129})(?:;|$)").exec(req.headers.get("Cookie") || "") || [])[1] || "";
 const poserCookie = (v, duree) => COOKIE + "=" + v + "; Path=/; Max-Age=" + duree + "; Secure; HttpOnly; SameSite=Lax";
 const versJeu = (req, env, chemin, init = {}) => env.JEU.fetch(new Request("https://cloudex-serveurs" + chemin, { ...init,
-  headers: { "x-site-cle": env.CLE_SITE, "x-ip-visiteur": ipVisiteur(req), "x-session": temoin(req), "content-type": "application/json", ...init.headers } }));
+  headers: { "x-site-cle": env.CLE_SITE, "x-ip-visiteur": ipVisiteur(req), "x-session": temoin(req), "x-appareil": (req.headers.get("User-Agent") || "").slice(0, 400), "content-type": "application/json", ...init.headers } }));
 
 // Le pack des potes d'un serveur moddé, au nom du serveur : /api/pack/<id>.mrpack. Sans extension : ce que la page en montre.
 async function pack(req, env, url) {
@@ -429,6 +429,11 @@ async function compte(req, env, url) {
     try { return json(await (await versJeu(req, env, "/site/compte")).json(), 200); }
     catch (e) { return json({ erreur: "serveurs" }, 502); }
   }
+  // Les connexions au site de ce compte (écran Sécurité, poste.html).
+  if (url.pathname === "/api/compte/securite" && req.method === "GET") {
+    try { const r = await versJeu(req, env, "/site/compte/securite"); return json(await r.json(), r.status); }
+    catch (e) { return json({ erreur: "serveurs" }, 502); }
+  }
   if (req.method !== "POST" || !ecritureDeLaPage(req, url)) return json({ ok: false, erreur: "origine" }, 400);
   if (url.pathname === "/api/compte/sortir") {
     await versJeu(req, env, "/site/compte/sortir", { method: "POST", body: "{}" }).catch(() => {});
@@ -449,6 +454,10 @@ async function compte(req, env, url) {
       const r = await versJeu(req, env, "/site/adresses", { method: "POST", body: JSON.stringify({ id: corps.id, code: corps.code }) });
       return json(await r.json(), r.status);
     }
+    if (url.pathname === "/api/compte/couper") {
+      const r = await versJeu(req, env, "/site/compte/couper", { method: "POST", body: JSON.stringify({ id: corps.id }) });
+      return json(await r.json(), r.status);
+    }
     if (url.pathname !== "/api/compte/entrer") return json({ erreur: "route" }, 404);
     // Un ticket ne remplace la connexion à un autre compte qu'après un oui sur la page (pilote.html, partirDici).
     const actuel = temoin(req), deCompte = (t) => String(t).split(".")[0];
@@ -456,7 +465,7 @@ async function compte(req, env, url) {
       const c = await (await versJeu(req, env, "/site/compte")).json();
       if (c.relie) return json({ ok: false, erreur: "autre", pseudo: c.pseudo || null }, 409);
     }
-    const r = await versJeu(req, env, "/site/compte/entrer", { method: "POST", body: JSON.stringify({ phrase: corps.phrase, ticket: corps.ticket }) });
+    const r = await versJeu(req, env, "/site/compte/entrer", { method: "POST", body: JSON.stringify({ phrase: corps.phrase, ticket: corps.ticket, appli: corps.appli === true }) });
     const j = await r.json();
     if (!j.ok) return json({ ok: false, erreur: j.erreur }, r.status);
     const rep = json({ ok: true }, 200);
@@ -515,7 +524,7 @@ async function cloud(req, env) {
 
 async function api(req, env, url) {
   if (url.pathname === "/api/fenetre") return json({ fenetre: FENETRE === true || (FENETRE === "admin" && !!installation(env)), admin: FENETRE === "admin" }, 200);
-  if (/^\/api\/(compte(\/entrer|\/sortir)?|canal|adresses)$/.test(url.pathname)) {
+  if (/^\/api\/(compte(\/[a-z]+)?|canal|adresses)$/.test(url.pathname)) {
     if (await trop(req, env)) return json({ erreur: "trop" }, 429);
     return compte(req, env, url);
   }
