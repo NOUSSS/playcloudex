@@ -30,8 +30,8 @@ const ORDRES = {
   pseudo: { sansServeur: true }, codeAjouter: { sansServeur: true }, compteLire: { sansServeur: true }, compteRejoindre: { sansServeur: true }, compteCouper: { sansServeur: true },
   ticketAppareil: { sansServeur: true }, stockageLire: { sansServeur: true }, stockageJours: { sansServeur: true }, stockageReconnecter: { sansServeur: true }, stockageVider: { sansServeur: true },
   ouvrirIci: { sansServeur: true },
-  // Autres groupes de ce PC (Groupes.cs) : il se relance dans l'autre cloud, cette page le perd.
-  ouvrirAilleurs: { sansServeur: true }, creerChezMoi: { sansServeur: true },
+  // Son propre cloud (Groupes.cs) : le PC s'y relance, cette page le perd.
+  creerChezMoi: { sansServeur: true },
   // Mods et plugins (CanalMods.cs, PackJoueur.cs).
   modsLire: {}, modsChanger: {}, packInstaller: {}, logicielChanger: {},
 };

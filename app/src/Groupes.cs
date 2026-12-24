@@ -154,7 +154,8 @@ namespace SurvieGifi
         public static void CodeAppliRefuse() { refus++; }
 
         // Options qui ne servent qu'à l'arrivée dans un groupe : une mise à jour qui relance Cloudex ne les reprend pas.
-        public static bool Passage(string option) { return option == "--creer-site" || option.StartsWith("--ecran="); }
+        public static bool Passage(string option) { return option == "--creer-site" || option.StartsWith("--ecran=")
+            || option.StartsWith("--serveur=") && Environment.GetCommandLineArgs().Any(a => a.StartsWith("--groupe=")); }
     }
 
     partial class FenetrePrincipale
@@ -204,6 +205,15 @@ namespace SurvieGifi
             return null;
         }
 
+        // La page du site, dans la fenêtre, montre aussi les serveurs des autres groupes (pilote.html). Dit d'ici, sans passer
+        // par un cloud : le Worker de l'un n'a pas à connaître les serveurs de l'autre.
+        void DireAilleurs() { DireAuSite(new Dictionary<string, object> { { "cloudex", "ailleurs" }, { "liste", ServeursAilleurs() } }); }
+
+        void DireAuSite(Dictionary<string, object> message)
+        {
+            if (surSite && sitePret && vue != null && vue.CoreWebView2 != null) vue.CoreWebView2.PostWebMessageAsJson(Json.Serialiseur.Serialize(message));
+        }
+
         // Un serveur de la liste d'un autre groupe. Rend le refus, ou null.
         string OuvrirAilleurs(string groupe, string id)
         {
@@ -240,7 +250,8 @@ namespace SurvieGifi
 
         void MontrerRefus(string refus)
         {
-            if (surSite || rangee) Bulle(refus);
+            if (rangee) Bulle(refus);
+            else if (surSite) DireAuSite(new Dictionary<string, object> { { "cloudex", "refus" }, { "texte", refus } });
             else Poster(new Dictionary<string, object> { { "type", "lienServeur" }, { "titre", "Pas tout de suite" }, { "refus", refus } });
         }
 
@@ -289,6 +300,7 @@ namespace SurvieGifi
             Groupes.Ajouter(Chemins.Racine, g, rep.Donnees, code);
             Journal("[Appli] Serveur ajouté dans un autre groupe : " + serveurNom + ".");
             EnvoyerEtat();
+            DireAilleurs();
             if (!ouvrir || RefusGroupe() != null) return Tuple.Create((string)null, false);
             string vers = g.Nom;
             // La réponse part d'abord vers la page qui l'attend.
@@ -310,15 +322,8 @@ namespace SurvieGifi
                 PlusTard(1, () => { string r = partir(); if (r != null) MontrerRefus(r); });
                 return Fait();
             };
-            ordres["ouvrirAilleurs"] = a =>
-            {
-                string groupe = Json.Texte(a, "groupe") ?? "", id = Json.Texte(a, "serveur");
-                if (!AutresGroupes().Any(g => (g.Nom ?? "") == groupe && g.Serveurs.Any(s => s.Id == id))) throw new OrdreRefuse("Ce PC ne connaît pas ce serveur.");
-                return apres(() => OuvrirAilleurs(groupe, id));
-            };
             ordres["creerChezMoi"] = a => apres(CreerChezMoi);
-            foreach (var nom in new[] { "ouvrirAilleurs", "creerChezMoi" }) ordresSansServeur.Add(nom);
-            ordresSi["ouvrirAilleurs"] = () => AutresGroupes().Any(g => g.Serveurs.Count > 0);
+            ordresSansServeur.Add("creerChezMoi");
             ordresSi["creerChezMoi"] = () => CreeChezMoi;
         }
     }

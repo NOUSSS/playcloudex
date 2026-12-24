@@ -253,22 +253,27 @@
   const retenir = () => { try { localStorage.setItem(SOUVENIR, JSON.stringify({ pseudo: compte.pseudo, serveurs: compte.serveurs, pcs: pcs.map((p) => ({ ...p, etat: null })) })); } catch (e) {} };
   // Seulement après un compte : l'adresse et la liste d'un simple joueur reconnu restent.
   const oublier = () => { try { if (localStorage.getItem(SOUVENIR)) for (const k of [SOUVENIR, "cloudex-mes-serveurs", "cloudex-adresses", AILLEURS]) localStorage.removeItem(k); } catch (e) {} };
-  // Les serveurs d'un autre groupe de ce PC (Groupes.cs) : dans un autre cloud, que cette page ne lit pas. Seulement dans la
-  // fenêtre Cloudex, qui se relance alors sur l'autre ; d'un téléphone, la page perdrait le PC.
+  // Les serveurs des autres groupes de ce PC (Groupes.cs) : dans un autre cloud, que cette page ne lit pas. Dits par la fenêtre
+  // Cloudex elle-même, qui se relance sur l'autre au clic ; d'un téléphone, la page perdrait le PC.
   const AILLEURS = "cloudex-ailleurs";
-  const ailleurs = () => {
-    if (!hote || html.classList.contains("pl-visiteur")) return [];
-    const p = pcs.find((x) => x.ouvert && x.etat && x.etat.ailleurs);
-    try { if (p) localStorage.setItem(AILLEURS, JSON.stringify(p.etat.ailleurs)); else return JSON.parse(localStorage.getItem(AILLEURS)) || []; } catch (e) { if (!p) return []; }
-    return p.etat.ailleurs;
-  };
+  let ailleurs = [];
+  if (hote) {
+    try { ailleurs = JSON.parse(localStorage.getItem(AILLEURS)) || []; } catch (e) {}
+    hote.addEventListener("message", (ev) => {
+      const m = ev.data || {};
+      if (m.cloudex === "refus") dire(m.texte, true);
+      if (m.cloudex !== "ailleurs" || !Array.isArray(m.liste)) return;
+      ailleurs = m.liste; try { localStorage.setItem(AILLEURS, JSON.stringify(ailleurs)); } catch (e) {}
+      poserAilleurs();
+    });
+  }
   const imageJeu = (jeu) => el("img", { alt: "", width: "36", height: "36", src: window.Cloudex.logoJeu(jeu) });
   const cloudDe = (s) => (s.aMoi ? "Ton Cloudflare" : "Cloudflare d’un pote");
   const ligneAilleurs = (s) => el("button", { type: "button", class: "ms-ligne", title: s.nom, "data-groupe": s.groupe, "data-serveur": s.id }, imageJeu(s.jeu), el("div", {}, el("b", {}, el("span", { texte: s.nom })), el("small", { texte: cloudDe(s) })));
   const carteAilleurs = (s) => el("li", {}, el("button", { type: "button", class: "carte", "data-groupe": s.groupe, "data-serveur": s.id }, el("div", { class: "tete" }, imageJeu(s.jeu), el("div", {}, el("span", { class: "nom", texte: s.nom }), el("p", { class: "etat", texte: cloudDe(s) })))));
   // À la suite de « Mes serveurs », que la page refait quand elle veut : remis aussitôt, avant l'affichage.
   function poserAilleurs() {
-    const l = ailleurs(), j = JSON.stringify(l), menu = document.querySelector(".pl-bas .ms-lignes, #mesServeursListe .ms-lignes"), cartes = document.getElementById("serveurs");
+    const l = html.classList.contains("pl-visiteur") ? [] : ailleurs, j = JSON.stringify(l), menu = document.querySelector(".pl-bas .ms-lignes, #mesServeursListe .ms-lignes"), cartes = document.getElementById("serveurs");
     if (menu && (menu.dataset.ailleurs !== j || menu.querySelectorAll("[data-groupe]").length !== l.length)) {
       menu.dataset.ailleurs = j;
       menu.querySelectorAll("[data-groupe]").forEach((x) => x.remove());
@@ -283,11 +288,10 @@
   document.addEventListener("cloudex-pcs", poserAilleurs);
   // Délégué : la liste « Voir les N » montre des copies de ces lignes.
   document.addEventListener("click", (ev) => {
-    const b = ev.target.closest("[data-groupe]"), p = b && pcs.find((x) => x.ouvert && x.sait.includes("ouvrirAilleurs"));
+    const b = ev.target.closest("[data-groupe]");
     if (!b) return;
-    if (!p) return dire(REFUS.ferme, true);
     dire("Cloudex s’ouvre sur ce serveur…");
-    ordreA(p.pc, "ouvrirAilleurs", { groupe: b.dataset.groupe, serveur: b.dataset.serveur }).catch((e) => dire(e.message, true));
+    hote.postMessage({ fenetre: "ouvrirAilleurs", groupe: b.dataset.groupe, serveur: b.dataset.serveur });
   });
   let ouvert = false;
   function ouvrir() {

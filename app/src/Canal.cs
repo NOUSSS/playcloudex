@@ -288,7 +288,7 @@ namespace SurvieGifi
         // code de connexion Xbox des consoles.
         static readonly string[] ChampsPourSite = { "etat", "mode", "detail", "joueurs", "maxJoueurs", "debut", "hebergeur", "passage", "reserve", "coupure", "relais", "annulable",
             "arretAuto", "garderAllume", "fermeture", "pseudo", "progression", "alerte", "souciAdresse", "direct", "directPropose", "box", "envoiRate", "maj", "majPlugins", "reglages", "retour", "peutChanger", "codeRefuse",
-            "gestion", "mods", "poste", "ailleurs" };
+            "gestion", "mods", "poste" };
 
         void EtatPourSite(Dictionary<string, object> etat)
         {
