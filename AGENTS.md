@@ -130,6 +130,9 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 - Vérifier avant de dire fini : `sh app/src/tests/verifier.sh`, avec `DLL_WEBVIEW2` quand le C#
   change et `BANC_INTERFACE=1` quand `app/ui` ou `site` change. Montrer la preuve (sortie de
   commande, capture, essai) dans la PR ou la réponse.
+- Attendre la CI, une publication ou une mise en ligne : jamais dans une commande (`sleep`, boucle sur `gh api`).
+  S'abonner à la PR ou se programmer un rappel, et rendre la main. Relecture et `verifier.sh` se lancent ensemble. Une
+  fusion de main sans conflit ne se revérifie pas ici : la CI de la PR le fait.
 - Prouver un correctif n'oblige pas à garder un test. Un test ne reste que s'il attrape une
   régression plausible que les bancs existants ne verraient pas ; « Tests gardés : aucun » est une
   réponse normale. Étendre un banc existant plutôt que créer un fichier. Pas de test qui recopie
