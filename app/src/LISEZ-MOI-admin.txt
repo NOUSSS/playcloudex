@@ -433,7 +433,7 @@ ReglagesServeur.Depuis dans Creation.cs ; --creer=<id>:sotf : une partie
 de Sons of the Forest),
 --synchro-seule, --sans-adresse, --auto, --auto-arret=N, --auto-passer=N,
 --auto-relais, --fermer-apres, --test-perte=N, --test-envoi=N,
---donner-adresse. Le serveur
+--donner-adresse, --interface=locale ou site (ce que montre la fenêtre). Le serveur
 "test" (son code : serveurs.ps1) sert aux essais sans toucher au vrai monde.
 
 

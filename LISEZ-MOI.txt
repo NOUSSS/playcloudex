@@ -74,6 +74,10 @@ Ouvre l'appli, choisis le serveur :
 
 Pendant que tu héberges :
   - Le monde est envoyé au cloud toutes les 2 minutes et à l'arrêt.
+  - Fermer la fenêtre n'arrête pas le serveur : Cloudex reste près de
+    l'horloge. Un clic sur son icône le rouvre ; un clic droit laisse le
+    serveur allumé même vide, ou arrête tout. Il se ferme tout seul 10 minutes
+    après la fin de l'hébergement.
   - Si tu éteins le PC sans arrêter le serveur, Windows attend que l'appli
     ait arrêté le serveur et envoyé le monde, puis s'éteint tout seul.
     Ne clique pas sur "Arrêter quand même".

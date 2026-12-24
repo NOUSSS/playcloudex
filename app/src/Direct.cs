@@ -250,7 +250,7 @@ namespace SurvieGifi
                 }
                 boxPage = c == null ? null : EssaiBox.Page(cas, c.Fai, c.Passerelle);
                 box = new Dictionary<string, object> {
-                    { "etat", "bloque" }, { "cas", cas }, { "fai", c == null ? null : c.Fai }, { "page", boxPage != null },
+                    { "etat", "bloque" }, { "cas", cas }, { "fai", c == null ? null : c.Fai }, { "page", boxPage != null }, { "adresse", boxPage },
                     { "externe", externe }, { "interne", interne }, { "proto", pal ? "TCP et UDP" : "TCP" }, { "ip", LocaleOuNull() } };
                 directEtape = null;
                 if (!montree) Journal("[Appli] Tes potes ne pourraient pas entrer (" + cas + ") : serveur pas lancé.");
@@ -296,6 +296,15 @@ namespace SurvieGifi
             directEtape = null;
             FermerDirect();
             EnvoyerEtat();
+        }
+
+        // « Réessayer », quand l'essai ne se refait plus tout seul.
+        void RevoirBox()
+        {
+            if (box == null || boxSuite == null || !Json.Vrai(box, "fini")) return;
+            Action suite = boxSuite;
+            box = null;
+            VerifierBox(suite, boxPrise);
         }
 
         // « Jouer seul », ou « Héberger » quand on n'entre qu'en IPv6.

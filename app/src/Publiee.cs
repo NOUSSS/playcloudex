@@ -25,13 +25,17 @@ namespace SurvieGifi
             if (!r.Ok) throw new Exception("réponse " + r.Code + " du cloud");
             var m = Manifeste.Depuis(r.Donnees);
             sync.Arbre.Filtrer(m);
+            // Un logiciel choisi depuis le site : le server.jar publié (un Paper) remplacerait le sien.
+            bool sien = ListeMods.Du(sync.Ici.Dossier).LogicielPose != null;
+            Func<string, bool> laisser = k => sien && string.Equals(k, "server.jar", StringComparison.OrdinalIgnoreCase);
+            foreach (var jar in m.Fichiers.Keys.Where(laisser).ToList()) m.Fichiers.Remove(jar);
             // Un ancien fichier publié ne part que s'il est resté tel quel : mis à jour ou remis depuis, il reste.
             var retires = new List<string>();
             foreach (var f in Json.Dicos(r.Donnees, "retires"))
             {
                 string rel = Json.Texte(f, "chemin");
                 sync.Arbre.Verifier(rel);
-                if (!m.Fichiers.ContainsKey(rel) && string.Equals(sync.Arbre.Empreinte(rel), Json.Texte(f, "h"), StringComparison.OrdinalIgnoreCase)) retires.Add(rel);
+                if (!laisser(rel) && !m.Fichiers.ContainsKey(rel) && string.Equals(sync.Arbre.Empreinte(rel), Json.Texte(f, "h"), StringComparison.OrdinalIgnoreCase)) retires.Add(rel);
             }
             var aPoser = m.Fichiers.Where(e => !string.Equals(sync.Arbre.Empreinte(e.Key), e.Value.H, StringComparison.OrdinalIgnoreCase)).ToList();
             if (aPoser.Count == 0 && retires.Count == 0) return faits;

@@ -16,6 +16,18 @@ namespace SurvieGifi
         // gratuite. Null tant que pas lu.
         public static long? Octets;
 
+        const long Gratuit = 10000000000;   // GRATUIT dans app/ui/index.html
+
+        // L'installation promet d'avertir quand la part gratuite est atteinte : une fois, puis de nouveau
+        // seulement si la place est redescendue nettement entre-temps. La marque (un fichier) survit à un redémarrage.
+        public static bool DoitAvertir(long octets, string marque)
+        {
+            if (octets < Gratuit * 8 / 10) File.Delete(marque);
+            if (octets < Gratuit || File.Exists(marque)) return false;
+            File.WriteAllText(marque, "");
+            return true;
+        }
+
         // Opérations que R2 compte comme des écritures (classe A) ; celles-ci ne coûtent rien. Le reste : des lectures.
         static readonly HashSet<string> Envois = new HashSet<string> { "ListBuckets", "PutBucket", "ListObjects", "PutObject", "CopyObject",
             "CompleteMultipartUpload", "CreateMultipartUpload", "LifecycleStorageTierTransition", "ListMultipartUploads", "UploadPart",

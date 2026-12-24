@@ -7,6 +7,7 @@ import { readFileSync, writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 const dossier = mkdtempSync(tmpdir() + "/banc-reperes-");
 writeFileSync(dossier + "/site.mjs", readFileSync(depot + "/site/worker.js", "utf8").replace(/import (\w+) from "\.\/[^"]+";/g, (_, n) => `const ${n} = "<page ${n}>";`));
+writeFileSync(dossier + "/pack.js", readFileSync(depot + "/site/pack.js", "utf8"));
 const site = (await import(dossier + "/site.mjs")).default;
 const W = mod.default, Coordinateur = mod.Coordinateur;
 const objets = new Map();

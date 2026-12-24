@@ -1,0 +1,287 @@
+// Piloter les serveurs depuis le site : le compte sur le site et le lien permanent entre le site et les
+// PC de ce compte. Une instance du Coordinateur par compte (« #compte:<h> »), à part de celles des serveurs.
+//
+//  PC  : wss://<Worker>/canal, avec X-Code (un de ses serveurs) et X-Compte (empreinte de la phrase).
+//  Site: cloudex-site relaie /api/canal et /api/compte/… ici par sa liaison (routes /site/…, CLE_SITE).
+//
+// Rien ici n'agit sur un serveur : les ordres vont au PC, qui les vérifie et les exécute comme un clic dans
+// Cloudex. Les WebSockets sont « en veille » (API Hibernation) : un lien ouvert ne coûte rien et survit au
+// sommeil de l'objet. Un déploiement les coupe : le PC et la page se reconnectent seuls.
+//
+// On AJOUTE des messages et des champs, on n'en renomme pas : une appli qui héberge reste en ancienne version.
+
+export const COMPTE = "#compte:";
+const SESSION = 180 * 24 * 3600 * 1000;   // durée d'une connexion au site
+const TICKET = 2 * 60 * 1000;
+const SESSIONS_MAX = 20, PCS_MAX = 20;
+const PC_OUBLIE = 90 * 24 * 3600 * 1000;  // PC jamais revu : retiré de la liste
+const MUET = 110 * 1000;                  // le PC envoie « ping » toutes les 45 s
+const ORDRE_MAX = 64 * 1024, MESSAGE_MAX = 512 * 1024;
+
+// Les ordres que le site peut donner. Tout le reste est refusé ici, et une deuxième fois par le PC.
+// sansServeur : l'ordre ne vise pas un serveur du compte.
+const ORDRES = {
+  heberger: {}, arreter: {}, passer: {}, annulerPassage: {}, prendre: {}, renoncer: {}, commande: {}, laisserTourner: {},
+  // Créer et régler (CanalGestion.cs). creer porte ses choix sous « serveur » : « id » et « nom » sont déjà pris par l'ordre.
+  reglagesLire: {}, reglagesChanger: {}, bedrock: {}, arretVide: {}, sauvegardesLire: {}, sauvegardeRevenir: {}, serveurSupprimer: {},
+  creationInfos: { sansServeur: true }, creer: { sansServeur: true }, creerAnnuler: { sansServeur: true },
+  // Premier hébergement et compte (CanalPoste.cs).
+  parefeu: {}, boxRevoir: {}, boxOuvrir: {}, boxAnnuler: {}, boxPasser: {}, diagnostic: {}, inviter: { sansServeur: true },
+  pseudo: { sansServeur: true }, codeAjouter: { sansServeur: true }, compteLire: { sansServeur: true }, compteRejoindre: { sansServeur: true }, compteCouper: { sansServeur: true },
+  ticketAppareil: { sansServeur: true }, stockageLire: { sansServeur: true }, stockageJours: { sansServeur: true }, stockageReconnecter: { sansServeur: true }, stockageVider: { sansServeur: true },
+  // Mods et plugins (CanalMods.cs, PackJoueur.cs).
+  modsLire: {}, modsChanger: {}, packInstaller: {}, logicielChanger: {},
+};
+
+const json = (o, statut = 200) => new Response(JSON.stringify(o), { status: statut, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+const court = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
+const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+const sha = async (t) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)));
+const hasard = () => hex(crypto.getRandomValues(new Uint8Array(32)));
+
+// Les 4 mots de la phrase, comme les lit cloudex-mcp (lirePhrase), en une empreinte. L'appli fait le même
+// calcul (Canal.cs) : un PC ne donne la phrase elle-même que sur demande de la page (compteLire), sans que rien ne la garde ici.
+export async function empreintePhrase(texte) {
+  const mots = String(texte || "").slice(0, 300).replace(/@.*$/s, "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-z]+/).filter(Boolean);
+  return mots.length === 4 ? sha("cloudex-site:" + mots.join(" ")) : null;
+}
+
+// Nom de l'instance d'un compte : l'empreinte seule ne suffit pas à le retrouver sans CLE_SITE.
+async function nomCompte(env, empreinte) {
+  if (!env.CLE_SITE || !/^[0-9a-f]{64}$/.test(empreinte || "")) return null;
+  const cle = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.CLE_SITE), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return hex(await crypto.subtle.sign("HMAC", cle, new TextEncoder().encode("compte:" + empreinte)));
+}
+const appeler = (env, h, chemin, init) => env.COORD.get(env.COORD.idFromName(COMPTE + h)).fetch(new Request("https://coordinateur/compte" + chemin, init));
+const poster = (env, h, chemin, corps) => appeler(env, h, chemin, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corps) });
+
+// /canal : un PC se relie. Son code est déjà vérifié (en-tête X-Code, voir fetch).
+export async function canalPc(req, env) {
+  if ((req.headers.get("upgrade") || "").toLowerCase() !== "websocket") return json({ erreur: "websocket" }, 426);
+  const h = await nomCompte(env, req.headers.get("x-compte"));
+  if (!h) return json({ erreur: env.CLE_SITE ? "compte" : "indisponible" }, env.CLE_SITE ? 400 : 503);
+  return appeler(env, h, "/pc", { headers: { upgrade: "websocket", "x-nom": h } });
+}
+
+// Le témoin de connexion du site : « <h>.<secret> ».
+const lireSession = (v) => { const m = /^([0-9a-f]{64})\.([0-9a-f]{64})$/.exec(v || ""); return m ? { h: m[1], secret: m[2] } : null; };
+
+// Les serveurs du compte derrière ce témoin, { relie: false } si la connexion n'est pas (ou plus) bonne.
+export async function lireCompte(env, temoin) {
+  const s = lireSession(temoin);
+  if (!s) return { relie: false };
+  return (await poster(env, s.h, "/lire", { secret: s.secret })).json();
+}
+
+// Routes /site/compte… et /site/canal (CLE_SITE déjà vérifiée par routesSite).
+export async function routesCompte(req, env, url) {
+  const temoin = req.headers.get("x-session") || "";
+  if (url.pathname === "/site/canal") {
+    const s = lireSession(temoin);
+    if (!s) return json({ erreur: "session" }, 401);
+    return appeler(env, s.h, "/site", { headers: { upgrade: "websocket", "x-secret": s.secret } });
+  }
+  if (url.pathname === "/site/compte" && req.method === "GET") return json(await lireCompte(env, temoin));
+  if (req.method !== "POST") return json({ erreur: "methode" }, 405);
+  if (url.pathname === "/site/compte/sortir") {
+    const s = lireSession(temoin);
+    return s ? poster(env, s.h, "/sortir", { secret: s.secret }) : json({ ok: true });
+  }
+  if (url.pathname !== "/site/compte/entrer") return json({ erreur: "route" }, 404);
+  const corps = (await req.json().catch(() => null)) || {};
+  if (corps.ticket !== undefined) {
+    const t = lireSession(corps.ticket);
+    return t ? poster(env, t.h, "/entrer", { ticket: t.secret, h: t.h }) : json({ ok: false, erreur: "ticket" }, 403);
+  }
+  const empreinte = await empreintePhrase(corps.phrase);
+  if (!empreinte) return json({ ok: false, erreur: "mots" }, 400);
+  const h = await nomCompte(env, empreinte);
+  if (!h) return json({ ok: false, erreur: "indisponible" }, 503);
+  return poster(env, h, "/entrer", { h });
+}
+
+// ------------------------------------------------------------------ dans le Coordinateur
+
+// L'instance d'un compte. « serveursDe » : (codes, frais) -> [{ id, code }] valables (frais : registre relu), donné par survie-gifi.js, seul à lire le registre.
+export class CompteSite {
+  constructor(ctx, serveursDe) {
+    this.ctx = ctx;
+    this.serveursDe = serveursDe;
+    this.etats = new Map();     // pc -> dernier état reçu ; en mémoire : redemandé au PC après un sommeil
+  }
+
+  async charger() {
+    if (!this.c) this.c = (await this.ctx.storage.get("compte")) || { pcs: {}, sessions: {}, tickets: {} };
+    const t = Date.now();
+    for (const [k, s] of Object.entries(this.c.sessions)) if (t > s.fin) delete this.c.sessions[k];
+    for (const [k, fin] of Object.entries(this.c.tickets)) if (t > fin) delete this.c.tickets[k];
+    for (const [k, p] of Object.entries(this.c.pcs)) if (t - p.vu > PC_OUBLIE && !this.prise(k)) delete this.c.pcs[k];
+    return this.c;
+  }
+  sauver() { return this.ctx.storage.put("compte", this.c); }
+
+  // Serveurs du compte : ceux dont un de ses PC a le code, tant que ce code est le bon. Relu à chaque
+  // fois : l'admin qui change le code d'un serveur en retire l'accès ici aussi.
+  async serveurs() {
+    const codes = new Set(Object.values(this.c.pcs).flatMap((p) => p.codes || []));
+    return this.serveursDe([...codes]);
+  }
+
+  // La plus récente : une prise coupée net traîne encore dans getWebSockets un moment.
+  prise(pc) {
+    const l = this.ctx.getWebSockets("pc").map((w) => [w, w.deserializeAttachment() || {}]).filter(([, a]) => a.pc === pc);
+    return l.length ? l.reduce((x, y) => (y[1].quand > x[1].quand ? y : x))[0] : undefined;
+  }
+  // PC éteint d'un coup : sa prise reste ouverte ici, mais il ne dit plus rien.
+  ouvert(w) {
+    if (!w) return false;
+    const a = w.deserializeAttachment() || {}, ping = this.ctx.getWebSocketAutoResponseTimestamp(w);
+    return Date.now() - Math.max(a.quand || 0, ping ? ping.getTime() : 0) < MUET;
+  }
+  pcs() {
+    return Object.entries(this.c.pcs).sort((a, b) => b[1].vu - a[1].vu).map(([pc, p]) => {
+      const ouvert = this.ouvert(this.prise(pc));
+      return { pc, nom: p.nom, pseudo: p.pseudo, version: p.version, ouvert, sait: p.sait, serveurs: p.ids || [], etat: ouvert ? this.etats.get(pc) || null : null };
+    });
+  }
+  envoyer(w, m) { try { w.send(JSON.stringify(m)); return true; } catch (e) { return false; } }
+  auxSites(m) { for (const w of this.ctx.getWebSockets("site")) this.envoyer(w, m); }
+
+  // Une prise ouverte. « ping » reçoit « pong » sans réveiller l'objet.
+  ouvrir(sorte, attache) {
+    const [client, serveur] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(serveur, [sorte]);
+    this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+    serveur.serializeAttachment({ sorte, quand: Date.now(), ...attache });
+    return { serveur, reponse: new Response(null, { status: 101, webSocket: client }) };
+  }
+
+  async fetch(req, url) {
+    const c = await this.charger(), t = Date.now(), chemin = url.pathname.slice("/compte".length);
+    if (chemin === "/pc") return this.ouvrir("pc", { h: req.headers.get("x-nom") }).reponse;
+    if (chemin === "/site") {
+      const cle = await sha(req.headers.get("x-secret") || "");
+      if (!Object.hasOwn(c.sessions, cle)) return json({ erreur: "session" }, 401);
+      const { serveur, reponse } = this.ouvrir("site", { session: cle });
+      this.envoyer(serveur, { t: "pcs", pcs: this.pcs() });
+      // Chaque PC renvoie son état et sa console : l'objet a pu dormir depuis.
+      for (const w of this.ctx.getWebSockets("pc")) this.envoyer(w, { t: "regarde", oui: true });
+      return reponse;
+    }
+    const corps = await req.json().catch(() => ({}));
+    if (chemin === "/lire" || chemin === "/sortir") {
+      const cle = await sha(String(corps.secret));
+      const bon = Object.hasOwn(c.sessions, cle);
+      if (chemin === "/lire") return json(bon ? { relie: true, pseudo: this.pcs().map((p) => p.pseudo).find(Boolean) || null, serveurs: (await this.serveurs()).map((s) => s.id), pcs: this.pcs() } : { relie: false });
+      if (bon) {
+        delete c.sessions[cle];
+        await this.sauver();
+        for (const w of this.ctx.getWebSockets("site")) if ((w.deserializeAttachment() || {}).session === cle) w.close(4001, "sortie");
+      }
+      return json({ ok: true });
+    }
+    if (chemin === "/entrer") {
+      if (corps.ticket !== undefined) {
+        const cle = await sha(String(corps.ticket));
+        if (!Object.hasOwn(c.tickets, cle)) return json({ ok: false, erreur: "ticket" }, 403);
+        delete c.tickets[cle];
+      // Aucun PC relié avec cette phrase : une faute de frappe, ou un Cloudex pas encore à jour. Rien n'est gardé.
+      } else if (!Object.keys(c.pcs).length) return json({ ok: false, erreur: "inconnu" }, 403);
+      const secret = hasard(), sessions = Object.entries(c.sessions).sort((a, b) => a[1].fin - b[1].fin);
+      for (const [k] of sessions.slice(0, Math.max(0, sessions.length - SESSIONS_MAX + 1))) delete c.sessions[k];
+      c.sessions[await sha(secret)] = { fin: t + SESSION };
+      await this.sauver();
+      return json({ ok: true, session: corps.h + "." + secret, duree: SESSION / 1000 });
+    }
+    return json({ erreur: "route" }, 404);
+  }
+
+  async message(ws, brut) {
+    if (typeof brut !== "string" || brut.length > MESSAGE_MAX) return ws.close(1009, "trop long");
+    let m;
+    try { m = JSON.parse(brut); } catch (e) { return; }
+    if (!m || typeof m !== "object" || Array.isArray(m)) return;
+    await this.charger();
+    const a = ws.deserializeAttachment() || {};
+    return a.sorte === "pc" ? this.dePc(ws, a, m) : this.deSite(ws, a, m, brut.length);
+  }
+
+  async dePc(ws, a, m) {
+    if (m.t === "bonjour") {
+      const pc = /^[0-9a-f]{16,64}$/.test(m.pc || "") ? m.pc : null;
+      if (!pc) return ws.close(4000, "pc");
+      // Ses connexions d'avant une coupure : elles ne sont plus ce PC, même tant qu'elles traînent.
+      for (const w of this.ctx.getWebSockets("pc")) {
+        const x = w.deserializeAttachment() || {};
+        if (w === ws || x.pc !== pc) continue;
+        w.serializeAttachment({ ...x, pc: null });
+        try { w.close(4002, "remplacé"); } catch (e) {}
+      }
+      ws.serializeAttachment({ ...a, pc, quand: Date.now() });
+      const codes = (Array.isArray(m.codes) ? m.codes : []).filter((x) => typeof x === "string" && x.length <= 40).slice(0, 60);
+      const valables = await this.serveursDe(codes, true);   // un serveur peut être tout neuf
+      const neuf = { nom: court(m.nom, 40) || "PC", pseudo: court(m.pseudo, 40), version: court(m.version, 20), vu: Date.now(),
+        sait: (Array.isArray(m.sait) ? m.sait : []).filter((x) => typeof x === "string" && x.length <= 40).slice(0, 80), codes: valables.map((s) => s.code), ids: valables.map((s) => s.id) };
+      this.c.pcs[pc] = neuf;
+      const anciens = Object.entries(this.c.pcs).sort((x, y) => y[1].vu - x[1].vu).slice(PCS_MAX);
+      for (const [k] of anciens) delete this.c.pcs[k];
+      await this.sauver();
+      this.auxSites({ t: "pcs", pcs: this.pcs() });
+      this.envoyer(ws, { t: "regarde", oui: this.ctx.getWebSockets("site").length > 0 });
+      return;
+    }
+    if (!a.pc) return;   // pas encore dit bonjour
+    // Ce PC passe dans un autre compte : celui-ci n'y peut plus rien, et perd les serveurs qu'il apportait.
+    if (m.t === "quitter") {
+      ws.serializeAttachment({ ...a, pc: null });
+      delete this.c.pcs[a.pc];
+      this.etats.delete(a.pc);
+      await this.sauver();
+      this.auxSites({ t: "pcs", pcs: this.pcs() });
+      return ws.close(1000, "quitter");
+    }
+    if (m.t === "etat" && m.etat && typeof m.etat === "object") {
+      this.etats.set(a.pc, m.etat);
+      this.auxSites({ t: "etat", pc: a.pc, etat: m.etat });
+    } else if (m.t === "console" && Array.isArray(m.lignes)) this.auxSites({ t: "console", pc: a.pc, debut: m.debut === true, lignes: m.lignes });
+    else if (m.t === "reponse") this.auxSites({ ...m, pc: a.pc });
+    else if (m.t === "ticket") {
+      const secret = hasard();
+      if (Object.keys(this.c.tickets).length >= 10) this.c.tickets = {};
+      this.c.tickets[await sha(secret)] = Date.now() + TICKET;
+      await this.sauver();
+      this.envoyer(ws, { t: "ticket", n: m.n, ticket: a.h + "." + secret });
+    }
+  }
+
+  async deSite(ws, a, m, taille) {
+    // Déconnecté depuis une autre page, ou connexion trop vieille.
+    if (!Object.hasOwn(this.c.sessions, a.session)) return ws.close(4001, "session");
+    if (m.t === "pcs") return this.envoyer(ws, { t: "pcs", pcs: this.pcs() });
+    if (m.t !== "ordre" || typeof m.n !== "string" || !/^[0-9a-f-]{8,40}$/.test(m.n)) return;
+    const refus = (erreur) => this.envoyer(ws, { t: "reponse", n: m.n, pc: m.pc, ok: false, erreur });
+    if (!Object.hasOwn(ORDRES, m.nom) || taille > ORDRE_MAX) return refus("ordre");
+    const pc = Object.hasOwn(this.c.pcs, m.pc) ? this.c.pcs[m.pc] : null;
+    if (!pc) return refus("pc");
+    if (!pc.sait.includes(m.nom)) return refus("version");
+    if (!ORDRES[m.nom].sansServeur) {
+      // Un serveur que CE PC connaît, avec un code toujours bon.
+      const siens = await this.serveursDe(pc.codes);
+      if (!siens.some((s) => s.id === m.id)) return refus("serveur");
+    }
+    const prise = this.prise(m.pc);
+    if (!this.ouvert(prise) || !this.envoyer(prise, m)) return refus("ferme");
+  }
+
+  fermee(ws) {
+    const a = ws.deserializeAttachment() || {};
+    if (a.sorte === "site") {
+      if (!this.ctx.getWebSockets("site").some((w) => w !== ws)) for (const w of this.ctx.getWebSockets("pc")) this.envoyer(w, { t: "regarde", oui: false });
+      return;
+    }
+    // Remplacé par une connexion plus récente du même PC : il est toujours là.
+    if (!a.pc || this.ctx.getWebSockets("pc").some((w) => w !== ws && (w.deserializeAttachment() || {}).pc === a.pc)) return;
+    this.etats.delete(a.pc);
+    return this.charger().then(() => this.auxSites({ t: "pcs", pcs: this.pcs().map((p) => (p.pc === a.pc ? { ...p, ouvert: false, etat: null } : p)) }));
+  }
+}

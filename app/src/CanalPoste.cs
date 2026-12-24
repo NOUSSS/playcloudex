@@ -1,0 +1,233 @@
+// Ordres du site pour ce PC et le compte (box, pare-feu, pseudo, codes, diagnostic, stockage). Voir Canal.cs.
+//
+// Ce qui ouvre un accès (code d'un serveur, phrase du compte, ticket de connexion) ne sort que dans la réponse
+// à l'ordre qui le demande, jamais dans l'état envoyé en continu.
+
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+
+namespace SurvieGifi
+{
+    partial class FenetrePrincipale
+    {
+        Action<string> codeAttendu;   // le site attend l'issue du code qu'il a donné (ResultatCode)
+        string relierVers;            // lien cloudex://relier/<id> : page à ouvrir déjà connectée, dès que le lien avec le site est là
+        DateTime relierFin;
+
+        partial void OrdresPoste()
+        {
+            // ---------- premier hébergement
+            ordres["parefeu"] = a =>
+            {
+                ReglerParefeuDirect();
+                AttirerAttention("Windows demande ton accord pour laisser entrer tes potes.");
+                return Fait();
+            };
+            ordres["boxRevoir"] = a => { RevoirBox(); return Fait(); };
+            ordres["boxOuvrir"] = a => { OuvrirPageBox(); return Fait(); };
+            ordres["boxAnnuler"] = a => { if (box != null) FermerBox(); return Fait(); };
+            ordres["boxPasser"] = a => { PasserOutre(); return Fait(); };
+            ordres["diagnostic"] = a => { if (diagnostiquerAdresse != null) diagnostiquerAdresse(); return Fait(); };
+
+            // ---------- compte
+            ordres["pseudo"] = a =>
+            {
+                string texte = (Json.Texte(a, "texte") ?? "").Trim();
+                if (!Regex.IsMatch(texte, "^[A-Za-z0-9_]{3,16}$")) throw new OrdreRefuse("3 à 16 caractères : lettres, chiffres ou _.");
+                ChangerPseudo(texte);
+                return Fait();
+            };
+            ordres["codeAjouter"] = OrdreCodeAjouter;
+            ordres["compteLire"] = async a => VueCompte(await RangerCompte());
+            ordres["compteRejoindre"] = OrdreCompteRejoindre;
+            ordres["compteCouper"] = async a =>
+            {
+                string agent = Json.Texte(a, "agent");
+                if (string.IsNullOrEmpty(agent) || moi.Phrase == null) throw new OrdreRefuse("Cet agent n'est plus relié.");
+                var corps = new Dictionary<string, object> { { "phrase", moi.Phrase }, { "agent", agent } };
+                return VueCompte(await Task.Run(() => Compte.Appeler("couper", corps)));
+            };
+            ordres["ticketAppareil"] = a =>
+            {
+                var attente = new TaskCompletionSource<Dictionary<string, object>>();
+                TicketDuSite(t =>
+                {
+                    if (t == null) attente.TrySetException(new OrdreRefuse("Le lien avec le site vient de se couper : réessaie."));
+                    else attente.TrySetResult(new Dictionary<string, object> { { "ticket", t } });
+                });
+                return attente.Task;
+            };
+            foreach (var nom in new[] { "pseudo", "codeAjouter", "compteLire", "compteRejoindre", "compteCouper", "ticketAppareil" }) ordresSansServeur.Add(nom);
+
+            // ---------- réservé à l'admin : annoncé seulement par un PC qui le peut (Annonces)
+            ordres["inviter"] = a =>
+            {
+                ExigerAdmin();
+                // Sans l'afficher ici : inviter marche aussi pendant que ce PC héberge un autre serveur.
+                var s = MesServeurs.Trouver(Json.Texte(a, "id"));
+                if (s == null || string.IsNullOrEmpty(s.Code)) throw new OrdreRefuse("Ce PC ne connaît pas ce serveur.");
+                return Fait(new Dictionary<string, object> { { "code", s.Code }, { "motDePasse", s.MotDePasse } });
+            };
+            ordresSansServeur.Add("inviter");
+            ordresSi["inviter"] = () => EstAdmin;
+            ordres["stockageLire"] = a => LireStockage(null);
+            ordres["stockageJours"] = a =>
+            {
+                long jours = Json.Nombre(a, "jours");
+                if (jours < 1 || jours > 365) throw new OrdreRefuse("Nombre de jours pas valable.");
+                return LireStockage((int)jours);
+            };
+            ordres["stockageReconnecter"] = async a =>
+            {
+                ExigerStockage();
+                if (reconnexionEnCours) throw new OrdreRefuse("La connexion à Cloudflare est déjà ouverte dans le navigateur de ce PC.");
+                string rate = await ReconnecterCloudflare();
+                if (rate != null) throw new OrdreRefuse(rate);
+                return null;
+            };
+            ordres["stockageVider"] = async a =>
+            {
+                ExigerStockage();
+                if (!CacheLibre) throw new OrdreRefuse("Cloudex se sert du cache : réessaie dans un moment.");
+                await Task.Run(() => Stockage.ViderCache());
+                return new Dictionary<string, object> { { "disque", await Task.Run(() => Stockage.Disque()) } };
+            };
+            foreach (var nom in new[] { "stockageLire", "stockageJours", "stockageReconnecter", "stockageVider" })
+            {
+                ordresSansServeur.Add(nom);
+                ordresSi[nom] = () => StockageVisible;
+            }
+        }
+
+        // ---------------------------------------------------------------- compte
+
+        // Le code d'un serveur, tapé sur le site : ce PC l'ajoute comme s'il avait été tapé ici.
+        async Task<Dictionary<string, object>> OrdreCodeAjouter(Dictionary<string, object> a)
+        {
+            string code = (Json.Texte(a, "code") ?? "").Trim();
+            if (code == "" || code.Length > 200) throw new OrdreRefuse("Tape le code du serveur.");
+            // Une phrase, ou le code d'un autre cloud, changerait de compte : le site perdrait ce PC en route.
+            var parties = Connexion.Separer(code);
+            if (parties[1] != null && parties[1] != Connexion.Installation) throw new OrdreRefuse(AutreInstallation);
+            if (Compte.EstPhrase(parties[0])) throw new OrdreRefuse("C'est une phrase de compte : il faut le code du serveur.");
+            if (codeAttendu != null) throw new OrdreRefuse("Un code est déjà en cours d'essai.");
+            var attente = new TaskCompletionSource<string>();
+            codeAttendu = e => attente.TrySetResult(e);
+            string rate;
+            try
+            {
+                AjouterCode(parties[0]);
+                if (await Task.WhenAny(attente.Task, Task.Delay(18000)) != attente.Task) throw new OrdreRefuse("Le cloud ne répond pas à ce PC : réessaie dans un instant.");
+                rate = attente.Task.Result;
+            }
+            finally { codeAttendu = null; }
+            if (rate != null) throw new OrdreRefuse(rate);
+            DireBonjour();   // avant la réponse : la page de ce serveur s'ouvre juste après
+            var s = MesServeurs.Liste.FirstOrDefault(x => string.Equals(x.Code, parties[0], StringComparison.OrdinalIgnoreCase));
+            return new Dictionary<string, object> { { "serveur", s == null ? null : s.Id } };
+        }
+
+        // « J'ai déjà une phrase » : ce PC passe dans ce compte. Le lien se rouvre sous le nouveau (SuivreCanal),
+        // et la page s'y connecte avec la même phrase.
+        async Task<Dictionary<string, object>> OrdreCompteRejoindre(Dictionary<string, object> a)
+        {
+            var parties = Connexion.Separer(Json.Texte(a, "phrase"));
+            if (parties[1] != null && parties[1] != Connexion.Installation) throw new OrdreRefuse(AutreInstallation);
+            if (!Compte.EstPhrase(parties[0])) throw new OrdreRefuse("Il faut les 4 mots de ta phrase.");
+            var r = await EntrerDansCompte(parties[0]);
+            if (!r.Ok) throw new OrdreRefuse(Json.Texte(r.Donnees, "erreur"));
+            RamenerApres(r.Donnees);   // jusqu'à 15 s par serveur : la réponse doit partir avant que le lien change de compte
+            return null;
+        }
+
+        async void RamenerApres(Dictionary<string, object> compte)
+        {
+            try { await RamenerServeurs(compte); }
+            catch (Exception ex) { Journal("[Appli] Serveurs de ce compte pas tous revenus : " + ex.Message); }
+        }
+
+        static Dictionary<string, object> VueCompte(ReponseNuage r)
+        {
+            if (!r.Ok) throw new OrdreRefuse(Json.Texte(r.Donnees, "erreur"));
+            var d = new Dictionary<string, object>();
+            object v;
+            foreach (string k in new[] { "phrase", "mcp", "agents", "exemples" }) if (r.Donnees.TryGetValue(k, out v)) d[k] = v;
+            d["phrase"] = Connexion.Complet(Json.Texte(d, "phrase"));
+            return d;
+        }
+
+        // ---------------------------------------------------------------- relier un navigateur
+
+        // cloudex://relier/<id> : « Ouvrir Cloudex » sur la page d'un serveur, dans un navigateur pas connecté. Rien à
+        // taper : la page se rouvre avec un ticket. L'adresse ouverte est toujours celle du site de l'installation.
+        void RelierNavigateur(string id)
+        {
+            relierVers = id;
+            relierFin = DateTime.Now.AddMinutes(5);
+        }
+
+        void SuivreRelier(DateTime t)
+        {
+            if (relierVers == null) return;
+            if (t > relierFin)
+            {
+                LienRefuse();
+                Journal("[Appli] Le site n'a pas pu être ouvert déjà connecté : le lien avec lui ne se fait pas.");
+                if (rangee) Bulle("Cloudex n'arrive pas à joindre le site. Clique ici pour ouvrir sa fenêtre.");
+                return;
+            }
+            string id = relierVers;
+            // Serveur tout juste ajouté : son code doit être dans le compte avant d'ouvrir sa page.
+            if (!CanalRelie || Instance.Site == null || MesServeurs.Trouver(id) == null || Bonjour() != bonjourDit) return;
+            relierVers = null;
+            TicketDuSite(ticket =>
+            {
+                if (ticket == null) { if (relierVers == null) relierVers = id; return; }
+                if (!Regex.IsMatch(ticket, "^[0-9a-f.]{1,200}$")) return;
+                try { Process.Start(new ProcessStartInfo(Instance.PageSite("entrer#" + ticket + "/" + id)) { UseShellExecute = true }); }
+                catch (Exception ex) { Journal("[Appli] Site pas ouvert : " + ex.Message); return; }
+                // Fenêtre montrée seulement pour demander d'ajouter ce serveur : la suite est dans l'onglet.
+                if (rangerApresLien) { RangerPresDeLHorloge(); AttendreOnglet("cloudex://fond/" + id); }
+            });
+        }
+
+        // ---------------------------------------------------------------- stockage
+
+        void ExigerStockage()
+        {
+            ExigerAdmin();
+            if (!StockageVisible) throw new OrdreRefuse("Le stockage se suit seulement sur une installation à toi.");
+        }
+
+        // Les trois lectures de Mon compte > Stockage, en une réponse ; chacune dit elle-même si elle a raté.
+        async Task<Dictionary<string, object>> LireStockage(int? jours)
+        {
+            ExigerStockage();
+            if (jours != null && joursEnCours) throw new OrdreRefuse("Un changement est déjà en cours.");
+            var d = new Dictionary<string, object>();
+            if (jours != null) joursEnCours = true;
+            try
+            {
+                var disque = Task.Run(() => Stockage.Disque());
+                var place = Task.Run(() => Stockage.Serveurs(jours));
+                bool rate = false;
+                try { d["serveurs"] = await place; if (jours != null) Journal("[Appli] Versions des mondes gardées " + jours + " jours."); }
+                catch (AccesRefuseException) { d["erreurServeurs"] = "la clé d'admin de ce PC est refusée par le cloud"; }
+                catch (Exception ex) { d["erreurServeurs"] = ex.Message; rate = jours != null; }
+                // Changement peut-être fait quand même (réponse perdue) : relu, comme LireServeurs.
+                if (rate) try { d["serveurs"] = await Task.Run(() => Stockage.Serveurs(null)); } catch (Exception) { }
+                // Après le changement : Cloudflare compte ce qui reste.
+                try { d["cloudflare"] = await Task.Run(() => Stockage.Compteurs()); }
+                catch (Exception ex) { d["cloudflare"] = new Dictionary<string, object> { { "erreur", CompteCloudflare.Relie ? ex.Message : null } }; }
+                try { d["disque"] = await disque; }   // « pc » est pris : le Worker y met le PC qui répond
+                catch (Exception ex) { Journal("[Appli] Place sur ce PC illisible : " + ex.Message); }
+            }
+            finally { if (jours != null) joursEnCours = false; }
+            return d;
+        }
+    }
+}

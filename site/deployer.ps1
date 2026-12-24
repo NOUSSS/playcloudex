@@ -66,7 +66,7 @@ if (-not $SansZip) {
     Verifier (Cf -X PUT "$api/r2/buckets/$seau/objects/Cloudex.zip" -H 'Content-Type: application/zip' --data-binary "@$zip") 'Cloudex.zip' | Out-Null
 }
 
-# Script : worker.js (module), index.html, liste.html, serveur.html, utilitaire.html, utilitaire-palworld.json, utilitaire-palworld-carte.json et utilitaire-minecraft.json (modules texte), secret et liaisons dans les métadonnées.
+# Script : worker.js et pack.js (modules), index.html, liste.html, serveur.html, pilote.html, gestion.html, mods.html, poste.html, utilitaire.html, utilitaire-palworld.json, utilitaire-palworld-carte.json et utilitaire-minecraft.json (modules texte), secret et liaisons dans les métadonnées.
 $meta = [ordered]@{
     main_module        = 'worker.js'
     compatibility_date = '2026-06-01'
@@ -96,9 +96,14 @@ try {
     Verifier (Cf -X PUT "$api/workers/scripts/$nom" `
         -F "metadata=@$fichierMeta;type=application/json" `
         -F "worker.js=@$ici\worker.js;type=application/javascript+module" `
+        -F "pack.js=@$ici\pack.js;type=application/javascript+module" `
         -F "index.html=@$ici\index.html;type=text/plain" `
         -F "liste.html=@$ici\liste.html;type=text/plain" `
         -F "serveur.html=@$ici\serveur.html;type=text/plain" `
+        -F "pilote.html=@$ici\pilote.html;type=text/plain" `
+        -F "gestion.html=@$ici\gestion.html;type=text/plain" `
+        -F "mods.html=@$ici\mods.html;type=text/plain" `
+        -F "poste.html=@$ici\poste.html;type=text/plain" `
         -F "utilitaire.html=@$ici\utilitaire.html;type=text/plain" `
         -F "utilitaire-palworld.json=@$ici\utilitaire-palworld.json;type=text/plain" `
         -F "utilitaire-palworld-carte.json=@$ici\utilitaire-palworld-carte.json;type=text/plain" `

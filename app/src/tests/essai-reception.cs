@@ -112,16 +112,26 @@ static class EssaiReception
 
         // 1. Annulation en plein téléchargement (l'objet lent est en cours).
         var annul = new CancellationTokenSource();
-        // Clic sur « Annuler » au bout de 4 s : les petits fichiers sont arrivés, le gros est en route
-        // (mono met plus d'une seconde à ouvrir ses premières connexions).
-        annul.CancelAfter(4000);
+        // Clic sur « Annuler » dès qu'un fichier est arrivé et que le gros est en route, quelle que soit la
+        // vitesse de la machine (un délai fixe tombait parfois avant le premier fichier).
         var chrono = Stopwatch.StartNew();
+        long clic = 0;
+        var clique = new Thread(() =>
+        {
+            Func<bool> enRoute = () => Directory.Exists(reception) && File.Exists(Path.Combine(reception, lent + ".telechargement"))
+                && Directory.GetFiles(reception).Any(c => !c.EndsWith(".telechargement"));
+            while (chrono.ElapsedMilliseconds < 60000 && !enRoute()) Thread.Sleep(50);
+            clic = chrono.ElapsedMilliseconds;
+            annul.Cancel();
+        });
+        clique.IsBackground = true;
+        clique.Start();
         Exception erreur = null;
         try { recuperer.Invoke(synchro, new object[] { locaux, nouveauManifeste(), annul.Token }); }
         catch (TargetInvocationException ex) { erreur = ex.InnerException; }
         chrono.Stop();
         Cas("annulation : la récupération s'arrête (" + (erreur == null ? "aucune erreur" : erreur.GetType().Name) + ")", erreur is OperationCanceledException);
-        Cas("annulation : arrêt en moins de 2 s après le clic (" + (chrono.ElapsedMilliseconds - 4000) + " ms)", chrono.ElapsedMilliseconds < 6000);
+        Cas("annulation : arrêt en moins de 2 s après le clic (" + (chrono.ElapsedMilliseconds - clic) + " ms)", clic > 0 && chrono.ElapsedMilliseconds - clic < 2000);
         Cas("annulation : le monde de ce PC n'a pas changé", mondeAncien());
         Cas("annulation : la génération de ce PC n'a pas changé", synchroType.GetField("Local").GetValue(synchro) == null && !File.Exists(Path.Combine(etat, "manifeste.json")));
         Cas("annulation : aucun fichier à moitié reçu", Directory.GetFiles(reception).All(c => !c.EndsWith(".telechargement"))

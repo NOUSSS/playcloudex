@@ -3,17 +3,24 @@
 Règles visuelles : `site/DESIGN.md`. Mise en ligne : `site/deployer.ps1` ; redéployer le site ne
 touche pas aux serveurs.
 
-- Deux accueils : la landing (`index.html`) pour une installation faite avec les scripts, la liste de
-  ses serveurs (`liste.html`) pour une installation guidée, reconnue à son nom
-  `cloudex-web.<installation>.workers.dev`. Là, le lien vers l'appli porte `@<installation>`.
+- L'accueil est la liste des serveurs (`liste.html`) : tous pour une installation guidée, reconnue à son nom
+  `cloudex-web.<installation>.workers.dev` (le lien vers l'appli y porte `@<installation>`) ; seulement ceux du
+  compte connecté ou de la connexion reconnue sinon, avec le code d'invitation pour un inconnu (choix de nouss,
+  23/12/2026). L'ancienne landing (`index.html`) est à `/presentation`.
   Le même site répond aussi sur le domaine de la personne si elle l'a voulu (`AdresseSite`, appli) : la liaison
   `SITE` ne change pas, chaque page garde le nom demandé.
-- Aperçu des liens d'un serveur (Discord…) : titre et description fixes (jeu, adresse), toujours en
+- Aperçu des liens d'un serveur (Discord…) : titre et description fixes, sans l'adresse, toujours en
   `noindex`. Ni image, ni couleur, ni état en direct : un aperçu n'est jamais remis à jour dans un
   message (choix de nouss).
 - `apercu.jpg` (image des liens de la landing) est la première vue en 1200 × 630 : la refaire après
   un changement visible de cette vue.
 - `code-invitation.txt` est un secret hors dépôt ; `deployer.ps1` le tire au sort s'il manque.
+- L'adresse d'un serveur ne s'affiche qu'avec son code, ou à un membre reconnu ou connecté (choix de nouss :
+  elle donne l'IP de l'hôte) : jamais dans `/public/` ni dans le HTML.
+- `pilote.html`, `gestion.html`, `mods.html`, `poste.html` : morceaux ajoutés aux pages par `worker.js`
+  (`{{PILOTE}}`). `FENETRE` dans `worker.js` : le site s'ouvre dans l'appli de tous (`true`),
+  de l'admin seul (`"admin"`) ou de personne (`false`), sans la republier.
+- Aucun point de couleur devant un état (« En ligne », « En jeu ») : choix de nouss.
 - La page d'un serveur ne se laisse afficher que dans l'appli (`frame-ancestors
   https://appli.survie`) ; `?appli` adapte sa barre du haut.
 - Images relayées (mcasset, mc-heads, paldb, tuiles) : gardées en cache, avec leur propre limite

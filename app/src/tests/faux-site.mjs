@@ -19,12 +19,12 @@ export function fauxSite(depot) {
     generation: 5, echecs: {}, appels: {}, enJeu: ["Tom", "Kenzo"], palIllisible: false,
     adresses: { java: "survie.exemple.fr", bedrock: "survie.wdn.gg" },
     serveurs: [
-      { id: "creatif", nom: "Créatif", jeu: "minecraft", adresse: "creatif.exemple.fr", hebergeur: null, majMonde: T0 - 50 * 3600e3 },
-      { id: "survie", nom: "Survie des potes du lycée", jeu: "minecraft", adresse: "survie.exemple.fr", majMonde: T0 - 6e4,
+      { id: "creatif", nom: "Créatif", jeu: "minecraft", hebergeur: null, majMonde: T0 - 50 * 3600e3 },
+      { id: "survie", nom: "Survie des potes du lycée", jeu: "minecraft", majMonde: T0 - 6e4,
         hebergeur: { pseudo: "Tom", etat: "enligne", muet: false, joueurs: NOMS.slice(0, 10) } },
-      { id: "pal", nom: "Palpagos", jeu: "palworld", adresse: "palpagos-des-potes.exemple.fr:19201", majMonde: T0 - 6 * 60e3,
+      { id: "pal", nom: "Palpagos", jeu: "palworld", majMonde: T0 - 6 * 60e3,
         hebergeur: { pseudo: "Kenzo", etat: "demarrage", muet: false, joueurs: [] } },
-      { id: "neuf", nom: "Tout neuf", jeu: "minecraft", adresse: null, hebergeur: null, majMonde: null },
+      { id: "neuf", nom: "Tout neuf", jeu: "minecraft", hebergeur: null, majMonde: null },
     ],
     reperes: [{ id: "r1", nom: "Maison de Tom au bord du grand lac gelé", type: "maison", dim: "overworld", x: 120, y: 64, z: -340 }],
   };
@@ -62,7 +62,9 @@ export function fauxSite(depot) {
         modes: i === 5 ? {} : { sumo: { v: 9 - i, d: i, tues: 9, meilleure: 4, elo: 1100 - i * 30, classes: i === 4 ? 0 : 3 } } })) };
   };
   const json = (res, o, statut = 200) => { res.writeHead(statut, { "content-type": "application/json" }); res.end(JSON.stringify(o)); };
-  const page = (id) => fs.readFileSync(depot + "/site/serveur.html", "utf8").replace('<meta name="cloudex-serveur" content="">', '<meta name="cloudex-serveur" content="' + id + '">');
+  // Les morceaux que worker.js ajoute aux pages (compte, menu, console).
+  const lire = (f) => fs.readFileSync(depot + "/site/" + f, "utf8").replace("<!-- {{PILOTE}} -->", () => ["pilote", "gestion", "mods", "poste"].map((x) => fs.readFileSync(depot + "/site/" + x + ".html", "utf8")).join("\n"));
+  const page = (id) => lire("serveur.html").replace('<meta name="cloudex-serveur" content="">', '<meta name="cloudex-serveur" content="' + id + '">');
 
   const serveur = http.createServer(async (req, res) => {
     const u = new URL(req.url, "http://localhost");
@@ -73,10 +75,18 @@ export function fauxSite(depot) {
     if (u.pathname === "/api/serveur") {
       if (id === "absent") return json(res, { erreur: "absent" }, 404);
       return json(res, { id, nom: pal ? "Palpagos des potes" : "Survie des potes du lycée", jeu: pal ? "palworld" : "minecraft", genre: pvp && id !== "pvp-ancien" ? "pvp" : undefined,
-        adresses: pal ? { palworld: "pal.exemple.fr:19201" } : etat.adresses,
         maintenant: T0, generation: etat.generation, majMonde: T0 - 6e5, parQui: "Tom", majPersonnages: 0,
         hebergeur: { pseudo: "Tom", depuis: T0 - 4e6, etat: "enligne", joueurs: pal ? ["Tom"] : etat.enJeu, passage: null }, reserve: null,
         generations: Array.from({ length: 12 }, (_, i) => ({ generation: etat.generation - i, date: T0 - 6e5 - i * 5e6, par: i % 2 ? "Tom" : "Kenzo" })) });
+    }
+    if (u.pathname === "/api/compte") return json(res, { relie: false });
+    // etat.adresses à null : ce visiteur n'est pas reconnu, il lui faut le code.
+    if (u.pathname === "/api/adresses") {
+      let c = ""; for await (const x of req) c += x;
+      c = JSON.parse(c);
+      if (c.code !== undefined && c.code !== "ABCD-EFGH-JKMN") return json(res, { ok: false, erreur: "code" }, 403);
+      const a = c.id.startsWith("pal") ? { palworld: "pal.exemple.fr:19201" } : etat.adresses || (c.code ? { java: "survie.exemple.fr" } : null);
+      return json(res, a ? { ok: true, adresses: a } : { ok: false, erreur: "code" });
     }
     if (u.pathname === "/api/serveurs") return json(res, { maintenant: T0, serveurs: etat.serveurs });
     if (u.pathname === "/api/joueurs") return json(res, pal ? joueursPal() : pvp ? joueursPvp(id === "pvp-neuf") : joueursMc());
@@ -88,7 +98,7 @@ export function fauxSite(depot) {
     if (u.pathname === "/api/reperes/droit") return json(res, { reconnu: false });
     if (u.pathname.startsWith("/api/")) { res.writeHead(200, { "content-type": "image/png" }); return res.end(PNG); }
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-    if (u.pathname === "/") return res.end(fs.readFileSync(depot + "/site/liste.html", "utf8"));
+    if (u.pathname === "/") return res.end(lire("liste.html"));
     if (u.pathname === "/utilitaire") return res.end(fs.readFileSync(depot + "/site/utilitaire.html", "utf8"));
     res.end(page(u.pathname.slice(1)));
   });

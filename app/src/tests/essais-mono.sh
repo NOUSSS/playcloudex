@@ -26,7 +26,9 @@ node "$ICI/essai-box.mjs" $((P + 4)) $((P + 5)) $((P + 6)) > "$T/box-faux.txt" 2
 (ecoute $((P + 6)) && essai box $((P + 4)) $((P + 5)) $((P + 6))) > "$T/box.txt" 2>&1 & BOX=$!
 
 echo "== Essai des gardes de la mise à jour (mono)"
-essai majappli
+mkdir "$T/maj"; cp "$T/Cloudex.exe" "$T/maj/"
+compiler majappli; mv "$T/essai-majappli.exe" "$T/maj/"
+mono "$T/maj/essai-majappli.exe" "$T/maj/Cloudex.exe"
 echo "== Essai des sauvegardes Palworld entières (mono)"
 essai sav
 echo "== Essai de Steam muet au lancement de Palworld (mono)"

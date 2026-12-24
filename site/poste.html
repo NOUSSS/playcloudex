@@ -1,0 +1,565 @@
+<!-- Ce PC (accord de Windows, box, pseudo), inviter, relier un navigateur ou un téléphone, Mon compte et stockage. Morceau ajouté
+     après pilote.html (Cloudex.surCompte, Cloudex.surRefus, Cloudex.actions). Les ordres sont dans app/src/CanalPoste.cs. -->
+<style>
+  .pl-fen.po-large { width: min(720px, calc(100vw - 32px)); }
+  .pl-fen .po-texte { color: var(--texte); }
+  .po-pas { display: grid; gap: 14px; margin: 4px 0 18px; padding: 0; list-style: none; counter-reset: etape; }
+  .po-pas li { position: relative; padding-left: 38px; min-height: 26px; line-height: 26px; counter-increment: etape; color: var(--texte); }
+  .po-pas li::before { content: counter(etape); position: absolute; left: 0; top: 0; width: 26px; height: 26px; border-radius: 50%; background: var(--puits); text-align: center; font-size: 13px; }
+  /* L'onglet n'a plus rien à cliquer : la suite est ailleurs. */
+  dialog.po-suite { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 24px; border: 0; border-radius: 0; background: var(--mur); }
+  .po-suite[open] { display: grid; place-content: safe center; grid-template-columns: min(480px, 100%); }
+  .po-suite > svg { width: 44px; height: 60px; margin-bottom: 20px; }
+  .po-suite .po-pas { margin-top: 20px; }
+  .po-encore { justify-self: start; padding: 0; border: 0; background: none; color: var(--texte-2); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
+  .po-pas small { display: block; font-size: 13px; line-height: 1.45; color: var(--texte-2); }
+  .pl-fen .po-note { margin-top: 12px; font-size: 13px; }
+  .pl-fen .po-erreur { margin-top: 12px; color: #ff8a7a; } .pl-fen .po-erreur:empty { display: none; }
+  .pl-bouton.po-charge { position: relative; color: transparent; }
+  .pl-bouton.po-charge > * { visibility: hidden; }
+  .pl-bouton.po-charge::after { content: ""; position: absolute; inset: 0; width: 14px; height: 14px; margin: auto; border: 2px solid var(--texte); border-right-color: transparent; border-radius: 50%; animation: po-tourne .7s linear infinite; }
+  .pl-bouton.principal.po-charge::after { border-color: var(--encre); border-right-color: transparent; }
+  .pl-fen .po-attente { display: flex; align-items: center; gap: 10px; min-height: 20px; margin-top: 16px; color: var(--texte-2); }
+  .po-roue { flex: none; width: 14px; height: 14px; border: 2px solid var(--cle); border-right-color: transparent; border-radius: 50%; animation: po-tourne .7s linear infinite; }
+  @keyframes po-tourne { to { transform: rotate(1turn); } }
+
+  .po-etapes { display: grid; gap: 12px; margin: 16px 0 0; padding: 0; }
+  .po-etapes li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 4px 12px; align-items: center; list-style: none; color: var(--texte-3); }
+  .po-etapes li > i { width: 8px; height: 8px; margin: auto; border-radius: 50%; background: var(--bord); }
+  .po-etapes li > svg { width: 14px; height: 14px; color: var(--ok); }
+  .po-etapes .fait { color: var(--texte-2); } .po-etapes .encours { color: var(--texte); }
+  .po-etapes small { grid-column: 2; font-size: 13px; color: var(--texte-2); }
+
+  .po-trajet { display: grid; grid-template-columns: 1fr minmax(16px, 40px) 1fr minmax(16px, 40px) 1fr; align-items: start; margin: 4px 0 20px; text-align: center; }
+  .po-trajet > div { display: grid; justify-items: center; gap: 8px; color: var(--texte-2); font-size: 13px; line-height: 18px; }
+  .po-rond { position: relative; display: grid; place-items: center; width: 60px; height: 60px; border: 2px solid var(--bord); border-radius: 12px; background: var(--puits); }
+  .po-rond img { max-width: 38px; max-height: 38px; } .po-rond > svg { width: 32px; height: 32px; }
+  .po-rond.blanc { background: #fff; } .po-rond.plein img { max-width: 56px; max-height: 56px; border-radius: 9px; }
+  .po-rond.bon { border-color: var(--ok); } .po-rond.mal { border-color: var(--erreur); }
+  .po-rond b { position: absolute; right: -9px; bottom: -9px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--ok); color: var(--encre); }
+  .po-rond.mal b { background: var(--erreur); } .po-rond b svg { width: 13px; height: 13px; }
+  .po-trait { height: 2px; margin-top: 29px; background: var(--ok); }
+  .po-trait.coupe { background: repeating-linear-gradient(90deg, var(--bord) 0 5px, transparent 5px 10px); }
+  .po-regler { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-top: 16px; }
+  .po-regler svg { width: 12px; height: 12px; margin: 0 5px; vertical-align: -1px; color: var(--texte-3); }
+  .po-main { margin-top: 12px; color: var(--texte-2); } .po-main summary { cursor: pointer; }
+  .po-main dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 8px 0 0; } .po-main dd { margin: 0; color: var(--texte); user-select: text; }
+
+  .po-lignes { display: grid; margin: 12px -8px 0; }
+  .po-lignes button { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto 12px; gap: 12px; align-items: center; min-height: 48px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--texte); font: 14px/20px var(--police); text-align: left; cursor: pointer; }
+  .po-lignes button:hover { background: var(--survol); }
+  .po-lignes img { width: 24px; height: 24px; object-fit: contain; image-rendering: pixelated; } .po-lignes small { overflow: hidden; text-overflow: ellipsis; color: var(--texte-2); font-size: 14px; }
+  .po-lignes svg { width: 12px; height: 12px; color: var(--texte-3); }
+  .po-qr { display: block; width: min(260px, 100%); margin: 16px auto 0; border-radius: 6px; background: #fff; aspect-ratio: 1; }
+  .po-mots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
+  .po-mots span { display: grid; place-items: center; height: 44px; overflow: hidden; background: var(--puits); border: 2px solid var(--filet); border-radius: 4px; font-size: 16px; user-select: text; }
+  .po-copie { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
+  .po-copie code { flex: 1; min-width: 0; height: 36px; padding: 0 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--puits); border-radius: 4px; font: 14px/36px var(--police); user-select: text; }
+  .po-agents { display: grid; gap: 4px; margin: 16px 0 0; padding: 0; }
+  .po-agents li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 48px; list-style: none; }
+  .po-agents svg, .po-agents b { width: 24px; height: 24px; } .po-agents b { display: grid; place-items: center; border-radius: 4px; background: var(--filet); font-weight: 600; }
+  .po-agents small { display: block; color: var(--texte-2); font-size: 13px; }
+  .po-logos { display: flex; gap: 8px; margin-top: 12px; } .po-logos svg { width: 20px; height: 20px; }
+
+  .po-jauges { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+  .po-jauges > div { display: flex; flex-direction: column; min-height: 112px; }
+  .po-jauges b { margin-top: 2px; font: 500 18px/24px var(--police); } .po-jauges small { font-size: 13px; line-height: 18px; color: var(--texte-2); }
+  .po-barre { display: flex; height: 8px; margin: 8px 0 4px; overflow: hidden; background: var(--puits); border-radius: 2px; } .po-barre i { background: var(--ok); } .po-barre.pleine i { background: var(--attente); }
+  .po-titre { margin: 24px 0 0; font: 600 15px/20px var(--police); }
+  .po-place { width: 100%; margin-top: 8px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  .po-place th { height: 28px; font-size: 13px; font-weight: 400; color: var(--texte-3); } .po-place td { height: 36px; }
+  .po-place th, .po-place td { padding: 0 0 0 12px; text-align: right; white-space: nowrap; }
+  .po-place th:first-child, .po-place td:first-child { width: 100%; max-width: 0; padding: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+  .po-place small { margin-left: 8px; color: var(--texte-3); font-size: 13px; }
+  .po-jours { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+  .po-jours .pl-bouton[aria-pressed="true"] { background: #3a3632; border-color: var(--texte-2); }
+  .po-legende { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 8px; } .po-legende span { display: inline-flex; align-items: center; gap: 8px; } .po-legende i { width: 10px; height: 10px; border-radius: 2px; }
+  .po-legende button { padding: 0; border: 0; background: none; color: var(--texte); font: inherit; text-decoration: underline; cursor: pointer; } .po-legende button:disabled { opacity: .6; cursor: progress; }
+  #poInviter { margin-top: 8px; }
+  /* Au téléphone, la bannière cache l'adresse : un membre ou un invité en a besoin. */
+  @media (max-width: 900px) {
+    .po-membre .banniere-dedans { flex-wrap: wrap; }
+    .po-membre .rejoindre { display: grid; flex: 1 0 100%; max-width: 100%; margin: 0; justify-items: start; }
+    .po-membre .rejoindre #adresses { max-width: 100%; }
+  }
+  @media (max-width: 600px) {
+    .po-jauges { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .po-mots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .po-place .po-detail { display: none; }
+  }
+</style>
+<script>
+(() => {
+  "use strict";
+  const C = window.Cloudex;
+  if (!C) return;   // dans l'appli, ou page sans pilotage
+  const { el, fenetre, dire } = C, S = window.CloudexServeur || null, html = document.documentElement;
+  const dansCloudex = !!(window.chrome && window.chrome.webview);   // la fenêtre Cloudex, sur le PC lui-même
+  const telephone = matchMedia("(pointer: coarse)").matches && !/Windows/.test(navigator.userAgent);
+  const svg = (contenu, taille) => { const x = document.createElement("template"); x.innerHTML = '<svg aria-hidden="true" viewBox="0 0 ' + taille + " " + taille + '">' + contenu + "</svg>"; return x.content.firstChild; };
+  const TRAIT = 'fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width=';
+  const icone = { check: () => svg("<path " + TRAIT + '"3" d="m5 12.5 4.5 4.5L19 7.5"/>', 24), croix: () => svg("<path " + TRAIT + '"2.2" d="m2.5 2.5 7 7m0-7-7 7"/>', 12), chevron: () => svg("<path " + TRAIT + '"1.5" d="M4.5 2.5 8 6l-3.5 3.5"/>', 12),
+    box: () => svg("<g " + TRAIT + '"2"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 16.5h.01M11 16.5h.01M17 13V9M8.5 6.5a5 5 0 0 1 7 0M6 3.8a8.6 8.6 0 0 1 12 0"/></g>', 24) };
+  // Logos de l'appli (app/ui/box), Cloudflare : logo officiel.
+  const LOGOS = { windows: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4875 4875'%3E%3Cpath fill='%230078d4' d='M0 0h2311v2310H0zm2564 0h2311v2310H2564zM0 2564h2311v2311H0zm2564 0h2311v2311H2564'/%3E%3C/svg%3E",
+    free: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' xml:space='preserve' width='600' height='250'%3E%3Cpath d='M187.2 23.4c-15 0-31.1 4.9-41.7 9.8-17.7 8-29.3 16.4-37.9 25.6a136 136 0 0 0-19.6 29H56q-1.5 0-2.2 1.3l-4.2 8.2a2.5 2.5 0 0 0 2.2 3.6h30.4l-57 121q-.6 1.5.5 2.8l1.1 1.1q1 1 2.2.8l23.2-3.6q1.3-.2 1.8-1.3l62.8-120.8h40q1.4 0 2.2-1.3l4.5-8.2q.6-1.3 0-2.4a3 3 0 0 0-2.1-1.3h-38L135.2 64a48 48 0 0 1 10.4-16q3.5-3.4 9-5.4a40 40 0 0 1 25.7-.3c4 1 7.9 2 12 2.1q3 0 5.7-1.4a15 15 0 0 0 6.9-7.9q.5-1.4.5-2.8t-.6-2.7a8 8 0 0 0-3-3.2A19 19 0 0 0 195 24q-3.7-.6-7.8-.6M390.7 75c-28.1 0-55.9 8.8-76.8 21.6a96 96 0 0 0-25.4 22c-6.2 7.9-9.8 16.4-9.8 25q0 5.5 2.7 10.9c2.7 5.2 7.8 9.8 15.4 13q11.3 4.9 31.1 5c34 0 62.3-11.3 87.6-25.8q1.1-.7 1.2-2 0-1.6-1.1-2.2l-5.4-3.3q-1.1-.7-2.4-.2c-21.4 10.7-43.5 18-65 18-8.7 0-16.2-1.3-21.3-3.6a16 16 0 0 1-5.7-4 8 8 0 0 1-1.8-5q-.1-6.5 2.3-12.8c20.3-1 47.9-3.8 70.8-9.6 11.8-3 22.4-6.7 30.2-11.6q5.9-3.7 9.5-8.3 3.5-4.8 3.6-10.7 0-2.7-1.1-4.9a15 15 0 0 0-6.4-5.9q-6.2-3.2-14.8-4.4T390.7 75m144.6 0c-28.1 0-55.9 8.8-76.8 21.6a96 96 0 0 0-25.4 22c-6.2 7.9-9.8 16.4-9.9 25q0 5.5 2.7 10.9c2.8 5.2 7.9 9.8 15.5 13q11.3 4.9 31.1 5c34 0 62.3-11.3 87.6-25.8q1.1-.7 1.2-2 0-1.6-1.1-2.2l-5.4-3.3q-1.1-.7-2.4-.2c-21.5 10.7-43.6 18-65 18-8.8 0-16.3-1.3-21.3-3.6a15 15 0 0 1-5.7-4 8 8 0 0 1-1.8-5q-.1-6.5 2.3-12.8c20.3-1 47.9-3.8 70.8-9.6 11.8-3 22.3-6.7 30.1-11.6q6-3.7 9.5-8.3 3.7-4.8 3.7-10.7 0-2.7-1.2-4.9a15 15 0 0 0-6.3-5.9q-6.2-3.2-14.9-4.4T535.3 75m-311.8 2.3q-7.7.2-16.3 3.3a185.6 185.6 0 0 0-42.6 23.6q-1 .7-1 2 0 1.2 1 2l5 3.3c.8.5 2 .6 2.7 0 3-1.9 8.3-5.1 14.1-7.9q4.6-2 8.8-3.4 4.3-1.5 7.7-1.4 3 .1 3.9 1.1 1 1 .9 1.5l-.3 2c-.8 2.5-2.6 6.1-4 8.3l-30 54.1-.6 1.2q-.4.7-.5 2 0 .7.4 1.3.5 1.1 1.3 1.5 1.1.8 2.6 1.4a30 30 0 0 0 10.4 1.7q5.3 0 9.3-.3l3.5-.5 1.5-.6q.8-.3 1.5-1.4l6.9-12.6c6.2-10 16-24.3 27.4-36q8.6-9.2 17.9-14.9a36 36 0 0 1 18.3-6c4.3 0 9.2.8 14 .9a17.8 17.8 0 0 0 18.4-17 8 8 0 0 0-1-4.1 8 8 0 0 0-2-2.4q-2.1-1.4-4.8-2-2.9-.7-6.3-.7c-6.6 0-13.6 2.4-20.7 5.9a164 164 0 0 0-30.5 20.8q-6.2 5-11 9.6l8-15a59 59 0 0 0 3.8-8.9q.3-1.2.4-2.5 0-2.7-1.6-4.8-1.2-1.6-3-2.5-2.5-1.5-6-2-3.4-.6-7.5-.6m158.4 8.9q7 .1 10.4 2 1.5.9 2.1 1.9t.7 2q0 3.4-1.8 6.3-3 5.3-11 9.6c-7.8 4.3-18.6 7.6-30.3 9.8-10.1 2-21 3.2-31 3.7q2.2-3.4 6-7.4a103 103 0 0 1 24.2-18.8c9.6-5.4 20.3-9.1 30.7-9.1m144.6 0q7.1.1 10.3 2 1.5.9 2.2 1.9.6 1 .6 2 0 3.4-1.7 6.3-3.1 5.3-11 9.6c-7.8 4.3-18.6 7.6-30.3 9.8-10.1 2-21 3.2-31.1 3.7q2.3-3.4 6-7.4c6-6.4 14.6-13.5 24.3-18.8 9.6-5.4 20.3-9.1 30.7-9.1' style='fill:%23cd1e25;fill-opacity:1;fill-rule:nonzero;stroke:none'/%3E%3C/svg%3E",
+    orange: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' xml:space='preserve' width='283.5' height='283.5'%3E%3Cpath fill='%23FF7900' d='M0 0h283.5v283.5H0z'/%3E%3Cg fill='%23FFF'%3E%3Cpath d='M111.2 256q-6 3.9-13 3.9c-7.4 0-11.7-4.9-11.7-11.5 0-8.8 8.1-13.5 24.8-15.4v-2.2q-.1-4.4-6.2-4.5-6 0-9.6 4.5l-7-4q5.5-7.7 16.8-7.7c10.3 0 16.1 4.5 16.1 11.7v28.6h-9.2zm-14.6-8.3c0 2.6 1.7 5.1 4.7 5.1q4.9 0 9.6-4.2v-9.3c-9.7 1.3-14.3 3.7-14.3 8.4M129.5 221.1l8.6-1.2.9 4.7c4.9-3.5 8.7-5.4 13.6-5.4q12.2 0 12.3 12.8v27.5h-10.4v-25.7c0-4.8-1.3-7-5-7q-4.5 0-9.7 4.4v28.3h-10.3zM233.7 260.2c-11.6 0-18.6-7.5-18.6-20.5s7-20.6 18.4-20.6 18.2 7.2 18.2 20.1l-.1 2h-26.3q.1 11.2 9.3 11.2c3.9 0 6.5-1.6 8.9-5.1l7.6 4.2q-5.1 8.6-17.4 8.7m7.8-25.7c0-5.3-3-8.4-7.9-8.4q-7.2.1-8 8.4zM34.9 260.6c-10.3 0-19.5-6.5-19.5-20.8S24.7 219 34.9 219c10.3 0 19.5 6.5 19.5 20.8s-9.2 20.8-19.5 20.8m0-32.9c-7.7 0-9.2 7-9.2 12s1.4 12 9.2 12 9.2-7 9.2-12-1.5-12-9.2-12M61.5 220h9.9v4.6c1.9-2.5 6.5-5.5 10.9-5.5l1.3.1v9.7h-.5c-4.5 0-9.5.7-11 4.2v26.2H61.5zM190.3 251c7.9-.1 8.5-8.1 8.5-13.3 0-6.2-3-11.2-8.6-11.2-3.7 0-7.9 2.7-7.9 11.6.1 4.9.4 12.9 8 12.9m18.6-31.1v37.4c0 6.6-.5 17.4-19.3 17.6-7.8 0-14.9-3.1-16.4-9.8l10.2-1.6c.4 1.9 1.6 3.9 7.4 3.9 5.4 0 8-2.6 8-8.7v-4.6l-.1-.1c-1.6 2.9-4.2 5.7-10.2 5.7-9.2 0-16.4-6.4-16.4-19.7s7.5-20.6 15.9-20.6c7.9 0 10.8 3.6 11.5 5.5h-.1l.9-4.7h8.6zM255.7 206.8h-4.1v11.3h-2.2v-11.3h-4.1v-1.7h10.3zm17 11.3h-2.2v-10.9h-.1l-4.3 10.9h-1.4l-4.3-10.9h-.1v10.9h-2.2v-13h3.3l3.9 9.9 3.8-9.9h3.3v13z'/%3E%3C/g%3E%3C/svg%3E",
+    bouygues: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='282' viewBox='540 -8 340 282'%3E%3Cpath d='M502.2 97.8q.6.2 1.2.1a5 5 0 0 0 5-5v-.2c0-1.6-1-4-3-5.3a35 35 0 0 0-18.8-4.6c-6.5 0-13.3 1.6-17.6 4.9a16 16 0 0 0-6.5 13.7c0 10.7 7.9 18.5 23.5 21.7 7 1.5 14.4 5 14.4 11.1 0 3.1-1.5 6.5-4 8.3-4 3-9.8 3.5-12.7 3.6-3.7 0-9.6-.8-14.6-3.6l-.7-.4q-1.2-.7-2.6-.7a5.4 5.4 0 0 0-4.2 8.8 6 6 0 0 0 1.6 1.6 39 39 0 0 0 33.3 3.1q4.7-1.5 8.1-4.3a20 20 0 0 0 5.4-6.7c1.2-2.6 2.2-6.5 2.2-9.7 0-14.3-12.8-20-24-22.2-9.4-2-14.1-6-14.1-10.6a6 6 0 0 1 1-3.5q1-1.5 2.5-2.3 1.6-.9 3.7-1.3c1.5-.3 3-.4 5.3-.4a40 40 0 0 1 15.6 3.9m-52.5-5.6c-8-9.5-21-9.4-23.7-9.4-2.4 0-15.2 0-23 9.4-3.5 4.2-5 8.8-5.9 12.8a62 62 0 0 0-1.3 15c0 9.4.8 20.4 7.2 27.8a30 30 0 0 0 23.4 9.3 43 43 0 0 0 24.3-5.3 7 7 0 0 0 3-5.3 5.2 5.2 0 0 0-7.2-4.8q-.3 0-1.7.8c-5 2.8-9.7 4.1-18.4 4-5.9 0-11.4-1.7-15-6.3-3.5-4.2-4-11-4-18.5h43.8a6 6 0 0 0 6-6c0-16-7.5-23.5-7.5-23.5m-42 19.3a18 18 0 0 1 6.6-14.6c4.2-3.2 8.7-3.4 11.5-3.4s8 0 12.7 3.4c6.9 5.2 7 13.5 6.9 14.6zm-20.9-21.4a5.6 5.6 0 1 0-11.2 0v52.7q-.1 1.6-1.5 2.1c-.7.3-3.8 1.5-14.4 1.5a18 18 0 0 1-14.4-6.6c-3.4-4.6-3.9-12.6-3.9-20.8V90a5.6 5.6 0 1 0-11.2 0v29c0 10 .6 20.9 7.2 28.8 5.7 7 15.3 9.4 22.3 9.4 4.5 0 14.2.3 23-3 2.4-.8 4-4 4-6.6zm-65.3 3a6 6 0 0 0-3.5-5.6c-9.5-4-20.3-4.7-25.1-4.7-7.4 0-17 2-23.4 9.4-6.4 7.3-7.4 18.7-7.4 28.7s1 19.4 7.4 26.8a30 30 0 0 0 23.4 9.5c7 0 14.8-3.2 17.2-5.9v9.7a18 18 0 0 1-3.7 12.1 13 13 0 0 1-10.4 4.3 38 38 0 0 1-19-5.2c-1.8-.9-5.1-.2-6.7 2.2a5.6 5.6 0 0 0 2 7.5c2.3 1.3 5.4 3.1 11.8 4.8q6 1.5 11.9 1.5 6.4 0 11.1-2a23 23 0 0 0 12.8-14.5q1.6-5 1.6-10.7zM310 133.8c0 4-1.7 6.7-3.7 8.5-2.3 2.2-7.6 4-13.4 4s-11.4-1.6-15-6.2c-3.8-4.6-4.2-11-4.2-19.3 0-8.1.4-16.6 4.1-21.2s9.3-6.2 15-6.2c4.5 0 10.6 1 15.7 2.8q1.4.5 1.5 2zm-78 4q-.6 1-1.7 1c-1 0-1.5-.9-1.8-1.2-1.8-2.6-15.7-41.2-18.7-49.6a5.6 5.6 0 0 0-7.1-3.3 5.6 5.6 0 0 0-3.3 7.1l18.1 48q3 8.4 9.7 10.6l-11 29.2a5.6 5.6 0 0 0 10.4 4l34.7-91.8c1-2.8-.4-6-3.2-7-2.8-1.1-6 .3-7.1 3.1zM192.2 90a5.6 5.6 0 1 0-11.2 0v52.7c0 1-.8 1.8-1.5 2.1s-3.8 1.5-14.4 1.5a18 18 0 0 1-14.4-6.6c-3.5-4.6-3.9-12.6-3.9-20.8V90a5.6 5.6 0 1 0-11.2 0v29c0 10 .6 20.9 7.2 28.8 5.7 7 15.3 9.4 22.3 9.4 4.4 0 14.2.3 23-3 2.3-.8 4-4 4-6.6zm-71 2.2A30 30 0 0 0 98 82.8c-7.6 0-17 2-23.4 9.5s-7.4 17.4-7.4 27 1 20.9 7.4 28.4a30 30 0 0 0 23.4 9.4c7.6 0 16.9-2 23.3-9.4s7.4-18.2 7.4-28.4-1-19.5-7.4-27M113 140c-3.6 4.6-9.2 6.4-15 6.4s-11.4-1.8-15-6.4c-3.8-4.6-4.2-12.4-4.2-20.7s.4-14.7 4.1-19.4 9.2-6.4 15-6.4c6 0 11.5 1.8 15.1 6.4 3.7 4.7 4.1 11.1 4.1 19.4s-.4 16-4 20.7M52 92.2a30 30 0 0 0-23.4-9.4c-7 0-14.8 3-17.2 5.8V54.9A5.7 5.7 0 1 0 0 55v91.9c0 2.7 1.7 5 4 5.9a68 68 0 0 0 24.6 4.4c7.4 0 17-1.9 23.4-9.3s7.4-17.7 7.4-27.8-1-20.5-7.4-27.8m-8.3 48c-3.7 4.6-9.3 6.3-15 6.3-4.6 0-10.7-1-15.8-2.8a2 2 0 0 1-1.4-2V106c0-4 1.7-6.7 3.7-8.5 2.3-2.2 7.6-4 13.4-4s11.4 1.6 15 6.2c3.8 4.6 4.2 12 4.2 20.3 0 8.2-.4 15.7-4.1 20.3' style='fill:%23009dcc;stroke:none'/%3E%3Cpath d='M728.8 261.5c22.7 15.7 67.8-10 100.6-57.5s41-98.7 18.2-114.5-66.7 8.7-99.5 56.2-42.1 100-19.3 115.8' style='fill:%23ea5b0f;stroke:none'/%3E%3Cpath d='M672 261.5c-22.8 15.7-67.9-10-100.7-57.5s-41-98.7-18.1-114.5c22.7-15.7 66.7 8.7 99.5 56.2s42 100 19.3 115.8' style='fill:%230055a4;stroke:none'/%3E%3Cellipse cx='160.9' cy='50.1' rx='104.6' ry='50' style='fill:%23009dcc;stroke:none' transform='translate(539.4)'/%3E%3Cpath d='M507.6 187.2h-1.3q-.9 0-1-.8V178l-3.6 8.7a1 1 0 0 1-.8.5h-1.3a1 1 0 0 1-.8-.5L495 178v8.5q-.1.8-.8.8h-1.4q-.8 0-.9-.8v-15.6q0-.6 1-.7h1.3q.5 0 .8.4l5.3 12.6 5.1-12.6q.3-.4.9-.4h1.3q.8 0 .9.7v15.6q0 .8-.9.8M477 171.6a8 8 0 0 0-5.2-1.8q-2.9 0-5 1.8c-2 1.7-2.3 3.5-2.3 7s.3 5.3 2.2 7a8 8 0 0 0 5.1 1.9q3 0 5.2-1.9c1.9-1.7 2.2-3.5 2.2-7s-.3-5.3-2.2-7m-2.4 12.2q-1.1 1-2.8 1t-2.7-1c-1-.9-1.4-1.8-1.4-5.2s.4-4.3 1.4-5.2q1.1-1 2.7-1 1.5 0 2.8 1c1 .9 1.4 1.8 1.4 5.2s-.4 4.3-1.4 5.2m-24-1.8-1.3-.2q-.7 0-1 .5-.4 1-1 1.6-1.2 1-2.8 1t-2.8-1c-1-1-1.4-1.9-1.4-5.3 0-3.3.4-4.3 1.4-5.2q1.1-1 2.8-1t2.7 1q.8.6 1 1.6.4.5 1 .5l1.4-.2q.4 0 .7-.4v-.7q-.4-1.4-1.7-2.6a8 8 0 0 0-5.1-1.8q-3 0-5.1 1.8c-2 1.7-2.3 3.5-2.3 7 0 3.6.3 5.4 2.3 7a8 8 0 0 0 5 1.9q3 0 5.2-1.8 1.3-1.2 1.8-2.6l-.1-.7zm-28.1 5.2h-10.7q-.8 0-.9-.8v-15.6q0-.7.9-.7h10.7q.7 0 .8.7v1.3q-.1.7-.8.8H414v4.3h7q1 0 1 .7v1.2q0 .8-1 .8h-7v4.5h8.5q.7 0 .8.8v1.2q-.1.8-.8.8m-25.5 0h-10.6q-.9 0-1-.8v-15.6q.1-.7 1-.7h1.3q.8 0 .9.7v13.6h8.4q.9 0 1 .8v1.2q-.1.8-1 .8m-27.7 0h-10.7q-.8 0-.9-.8v-15.6q0-.7 1-.7h10.6q.8 0 .9.7v1.3q0 .7-1 .8h-8.4v4.3h7.1q.8 0 .9.7v1.2q0 .8-.9.8h-7v4.5h8.4q.8 0 .9.8v1.2q0 .8-1 .8m-31.6 0h-1.4q-.8 0-.8-.8V173H331q-.8-.1-.9-.8v-1.3q0-.7.9-.7h11.8q.9 0 1 .7v1.3q-.1.7-1 .8h-4.3v13.5q0 .8-1 .8' style='fill:%23009dcc;stroke:none'/%3E%3C/svg%3E",
+    sfr: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1000' height='1000' style='fill:none'%3E%3Cpath d='M1000 0H0v1000h1000z' style='fill:%23e2001a;stroke-width:22.72728157'/%3E%3Cpath d='M494.4 647V337.7h189v48.9H545.2v84.6H664v48H545.3v127.6zm403.4 0-69.1-124.5H777v124.4h-50.8V338h114.1c46 0 107.3 12.8 107.3 89.7 0 52.3-27.1 76.5-69.9 87.8L958.1 647h-60.4Zm-63.7-170.7c46.1 0 60.6-19.7 60.6-49.2 0-19.5-8.8-43.6-58.8-43.6H777v92.8zm-507.7-17c-36.7-10.3-41-29.7-41-42.2 0-24 18.6-40.1 52-40.1a71 71 0 0 1 58.4 29.5l40.2-23.4a113 113 0 0 0-98.7-52.7c-57.8 0-105.2 36-105.2 89s44.8 75.8 92.5 89.2l22.2 6.5c41 10.8 44.2 29.3 44.2 45.3 0 29.3-30.7 47.4-57.3 47.4s-49.7-9-67.6-40.7L226 591c26 44.8 57.4 63.1 108.1 63.1 56 0 110-42.7 110-96 0-63.2-51.1-81-95.5-92.5z' style='fill:%23fff;stroke-width:22.72728157'/%3E%3C/svg%3E",
+    cloudflare: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23f38020' d='M16.5088 16.8447c.1475-.5068.0908-.9707-.1553-1.3154-.2246-.3164-.6045-.499-1.0615-.5205l-8.6592-.1123a.1559.1559 0 0 1-.1333-.0713c-.0283-.042-.0351-.0986-.021-.1553.0278-.084.1123-.1484.2036-.1562l8.7359-.1123c1.0351-.0489 2.1601-.8868 2.5537-1.9136l.499-1.3013c.0215-.0561.0293-.1128.0147-.168-.5625-2.5463-2.835-4.4453-5.5499-4.4453-2.5039 0-4.6284 1.6177-5.3876 3.8614-.4927-.3658-1.1187-.5625-1.794-.499-1.2026.119-2.1665 1.083-2.2861 2.2856-.0283.31-.0069.6128.0635.894C1.5683 13.171 0 14.7754 0 16.752c0 .1748.0142.3515.0352.5273.0141.083.0844.1475.1689.1475h15.9814c.0909 0 .1758-.0645.2032-.1553l.12-.4268zm2.7568-5.5634c-.0771 0-.1611 0-.2383.0112-.0566 0-.1054.0415-.127.0976l-.3378 1.1744c-.1475.5068-.0918.9707.1543 1.3164.2256.3164.6055.498 1.0625.5195l1.8437.1133c.0557 0 .1055.0263.1329.0703.0283.043.0351.1074.0214.1562-.0283.084-.1132.1485-.204.1553l-1.921.1123c-1.041.0488-2.1582.8867-2.5527 1.914l-.1406.3585c-.0283.0713.0215.1416.0986.1416h6.5977c.0771 0 .1474-.0489.169-.126.1122-.4082.1757-.837.1757-1.2803 0-2.6025-2.125-4.727-4.7344-4.727'/%3E%3C/svg%3E" };
+  const roue = (texte) => el("p", { class: "po-attente", role: "status" }, el("span", { class: "po-roue" }), el("span", { texte }));
+  const bouton = (texte, style, clic) => { const b = el("button", { type: "button", class: "pl-bouton " + (style || "") }, el("span", { texte })); if (clic) b.addEventListener("click", () => clic(b)); return b; };
+  const charge = (b, oui) => { b.classList.toggle("po-charge", oui); b.disabled = oui; };
+  // Un geste derrière un bouton : la roue pendant, et la phrase de l'erreur à sa place dans la fenêtre.
+  async function faire(b, erreur, geste) {
+    erreur.textContent = ""; charge(b, true);
+    try { return await geste(); } catch (e) { erreur.textContent = e.message; return null; } finally { charge(b, false); }
+  }
+  const zoneErreur = () => el("p", { class: "po-erreur", role: "alert" });
+  function copier(texte, style) {
+    const b = bouton("Copier", style, async () => { try { await navigator.clipboard.writeText(texte); b.firstChild.textContent = "Copié"; setTimeout(() => { b.firstChild.textContent = "Copier"; }, 1400); } catch (e) {} });
+    return b;
+  }
+  const aCopier = (texte) => el("div", { class: "po-copie" }, el("code", { texte, title: texte }), copier(texte));
+  // Le PC à qui parler pour le compte : celui du serveur affiché, sinon le premier ouvert qui connaît cet ordre.
+  const pcPour = (nom) => { const x = C.ctx(); return [x.pc, ...x.pcs].find((p) => p && p.ouvert && p.sait.includes(nom) && (nom !== "inviter" || p.serveurs.includes(S.id))) || null; };
+  const auPc = (nom, args, delai) => { const p = pcPour(nom); return p ? C.ordre(p.pc, nom, args, delai) : Promise.reject(new Error("Cloudex est fermé sur ton PC : ouvre-le, puis réessaie.")); };
+  const poster = async (chemin, corps) => (await fetch(chemin, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corps) })).json();
+
+  // ---------- premier hébergement : l'accord de Windows, puis le départ ----------
+  const ETAPES = [["windows", "Accord de Windows (une seule fois)"], ["port", "Essai de ta box depuis Internet"], ["demarrage", "Démarrage du serveur"], ["verif", "Adresse de jeu dirigée vers ton PC"]];
+  let accord = null, accordVu = false;
+  function suivreAccord(p, e) {
+    const d = e && e.direct && e.direct.etape ? e.direct : null;
+    if (!d) { accordVu = false; if (accord) accord.close(); return; }
+    if (!accord) {
+      if (d.etape !== "windows" || accordVu) return;
+      accordVu = true;
+      accord = fenetre({ titre: "Premier hébergement sur " + p.nom, texte: " ", contenu: el("ul", { class: "po-etapes" }), boutons: [{ texte: "Fermer" }] });
+      accord.addEventListener("close", () => { accord = null; });
+    }
+    const cle = JSON.stringify(d);
+    if (accord.dataset.vu === cle) return;
+    accord.dataset.vu = cle;
+    const fini = d.etape === "fini", i = fini ? ETAPES.length : ETAPES.findIndex(([k]) => k === d.etape), rate = ["parefeu", "bloque"].includes(d.etat);
+    accord.querySelector("p").textContent = fini ? "C’est fait : tes potes peuvent entrer." : d.etape === "windows" ? "Dis Oui à la question de Windows, sur " + p.nom + "." : "Rien d’autre à faire.";
+    accord.querySelector("ul").replaceChildren(...ETAPES.map(([, nom], n) => el("li", { class: n < i ? "fait" : n === i && !rate ? "encours" : "" },
+      n < i ? icone.check() : n === i && !rate ? el("span", { class: "po-roue" }) : el("i"), el("span", { texte: nom }), n === i && rate && d.texte && el("small", { texte: "Pas cette fois : " + d.texte + "." }))));
+  }
+
+  // ---------- la box : le trajet jusqu'aux potes, coupé là où ça bloque ----------
+  // Mêmes textes et mêmes chemins de menus que l'appli (BOX et vueBox, app/ui/index.html).
+  const BOX = { free: { nom: "Freebox", ta: "ta Freebox", upnp: ["Paramètres de la Freebox", "Mode avancé", "UPnP IGD"] }, orange: { nom: "Livebox", ta: "ta Livebox", upnp: ["Réglage UPnP"], plein: true },
+    bouygues: { nom: "Bbox", ta: "ta Bbox", upnp: ["Réseau avancé", "UPnP"] }, sfr: { nom: "Box SFR", ta: "ta box SFR", upnp: ["Réseau V4", "Nat", "Activation de l’UPnP"], plein: true }, "free-mobile": { nom: "Free Mobile", ta: "ta connexion", logo: "free" } };
+  const BOX_INCONNUE = { nom: "Ta box", ta: "ta box", upnp: ["Réglage UPnP"] };
+  const POTE = "Laisse un pote héberger : le monde l’attend déjà dans le cloud.";
+  // essai : Cloudex refait l'essai tout seul. pc : c'est le PC qui bloque, pas la box.
+  function vueBox(x, b) {
+    switch (x.cas) {
+      case "upnp": return { titre: "Ouvre " + b.ta + " à tes potes", sous: "Un réglage à activer, une seule fois.", essai: true, menus: b.upnp || BOX_INCONNUE.upnp, main: true };
+      case "port": return { titre: "Libère le port " + x.externe, sous: "Ta box l’envoie déjà vers un autre appareil.", essai: true, menus: ["Redirections de ports", "Retire celle du port " + x.externe] };
+      case "ferme": return { titre: "Tes potes ne passent pas " + b.ta, sous: "Le port est ouvert, mais rien n’arrive jusqu’à ton PC.", essai: true, menus: ["Baisse le pare-feu de la box, ou coupe celui de ton antivirus"] };
+      case "ip": return x.fai === "free"
+        ? { titre: "Demande ton adresse complète", sous: "Free partage ton adresse entre plusieurs abonnés. L’adresse complète est gratuite.", essai: true, menus: ["Ma Freebox", "Demander une adresse IP fixe V4 full-stack"], ouvrir: "Espace abonné", note: "Redémarre ensuite la Freebox." }
+        : { titre: "Tes potes ne peuvent pas entrer", sous: "Ta box n’a pas d’adresse Internet à elle : ton opérateur la partage, ou une autre box est devant.", essai: true, note: "Demande une adresse IPv4 dédiée à ton opérateur. Ou laisse un pote héberger : le monde l’attend déjà dans le cloud." };
+      case "vpn": return { titre: "Coupe ton VPN", sous: "Tes potes ne peuvent pas entrer à travers lui.", essai: true, pc: true };
+      case "parefeu": return { titre: "Windows bloque tes potes", sous: "Laisse-le ouvrir le passage, une seule fois.", essai: true, pc: true, menus: ["Accord de Windows"], autoriser: true };
+      case "ipv6": return { titre: "Certains potes ne pourront pas entrer", sous: "Ta connexion ne reçoit qu’en IPv6. La plupart des box l’ont, pas tous les téléphones ni le Wi-Fi de l’école.", ouvert: true };
+      default: return { titre: "Tes potes ne peuvent pas entrer", sous: "Cette connexion (4G, 5G ou réseau partagé) ne laisse entrer personne.", note: POTE };
+    }
+  }
+  let fenBox = null, boxVu = null, boxFermee = false, boxDit = "";
+  function dessinerBox(p, e, regle) {
+    const x = boxVu, b = BOX[x.fai] || BOX_INCONNUE, v = vueBox(x, b), logo = LOGOS[b.logo || x.fai], passe = regle || v.ouvert, pc = v.pc && !passe, f = fenBox;
+    const rond = (classe, contenu, marque) => el("span", { class: "po-rond" + classe }, contenu, marque && el("b", {}, icone[marque]()));
+    const pal = (e.serveur && e.serveur.jeu) === "palworld", jeu = document.getElementById("iconeServeur");
+    const erreur = zoneErreur(), ordre = (nom, garde) => async (bt) => { if (await faire(bt, erreur, () => C.ordre(p.pc, nom)) && !garde) f.close(); };
+    const adresse = /^https?:\/\//.test(x.adresse || "") ? x.adresse : null;
+    const texteOuvrir = v.ouvrir || "Ouvrir";
+    const geste = v.autoriser ? bouton("Autoriser", "principal", ordre("parefeu", true)) : !adresse ? null : dansCloudex ? bouton(texteOuvrir, "", ordre("boxOuvrir", true))
+      : el("a", { class: "pl-bouton", href: adresse, target: "_blank", rel: "noreferrer", texte: texteOuvrir });
+    if (v.autoriser && x.reglage) charge(geste, true);
+    const pas = [];
+    if (!regle) {
+      if (v.menus) pas.push(el("div", { class: "po-regler" }, el("span", {}, v.menus.flatMap((m, n) => (n ? [icone.chevron(), m] : [m]))), geste));
+      if (v.autoriser && x.reglage) pas.push(el("p", { class: "po-note", texte: "Dis Oui à la question de Windows, sur " + p.nom + "." }));
+      if (v.main) pas.push(el("details", { class: "po-main", open: !!f.querySelector("details[open]") }, el("summary", { texte: "Ouvrir le port à la main" }),
+        el("dl", {}, [["Protocole", x.proto], ["Port externe", x.externe], ["Port interne", x.interne], ["Ton PC", x.ip]].filter(([, t]) => t).flatMap(([k, t]) => [el("dt", { texte: k }), el("dd", { texte: t })]))));
+      if (v.note) pas.push(el("p", { class: "po-note", texte: v.note }));
+      if (v.essai) pas.push(x.fini ? el("div", { class: "po-regler" }, el("span", { texte: "C’est réglé ?" }), bouton("Réessayer", "principal", ordre("boxRevoir", true))) : roue("Cloudex le voit dès que c’est réglé, puis lance le serveur."));
+      pas.push(erreur, el("div", { class: "pl-fin" }, bouton("Annuler", "", ordre("boxAnnuler")), bouton(v.ouvert ? "Héberger" : "Jouer seul", v.ouvert ? "principal" : "", ordre("boxPasser"))));
+    } else pas.push(roue("Le serveur démarre…"));
+    f.replaceChildren(el("div", { class: "po-trajet" },
+      el("div", {}, rond(pc ? " mal" : " bon", el("img", { src: LOGOS.windows, alt: "" }), pc ? "croix" : "check"), "Ton PC"), el("span", { class: "po-trait" + (pc ? " coupe" : "") }),
+      el("div", {}, rond((logo ? " blanc" : "") + (b.plein ? " plein" : "") + (passe ? " bon" : pc ? "" : " mal"), logo ? el("img", { src: logo, alt: "" }) : icone.box(), passe ? "check" : pc ? null : "croix"), b.nom), el("span", { class: "po-trait" + (passe ? "" : " coupe") }),
+      el("div", {}, rond(passe ? " bon" : "", el("img", { src: jeu && jeu.naturalWidth ? jeu.src : pal ? "/api/pal?id=SheepBall" : "/api/icone?nom=Grass_Block", alt: "" }), passe ? "check" : null), "Tes potes")),
+      el("h2", { texte: regle ? "C’est réglé" : v.titre }), el("p", { texte: regle ? "Tes potes peuvent entrer." : v.sous }), ...pas);
+    f.setAttribute("aria-label", regle ? "C’est réglé" : v.titre);
+  }
+  function suivreBox(p, e) {
+    const x = e && e.box && e.box.etat === "bloque" ? e.box : null, regle = !!(e && e.box && e.box.etat === "regle" && boxVu);
+    if (!x && !regle) { boxVu = null; boxFermee = false; boxDit = ""; const f = fenBox; fenBox = null; if (f) f.close(); return; }
+    if (x) boxVu = x;
+    if (boxFermee) return;
+    if (!fenBox) {
+      const f = fenBox = fenetre({ titre: "Ta box" });
+      boxDit = "";
+      f.addEventListener("close", () => { if (fenBox === f) { fenBox = null; boxFermee = true; } });   // fermée par la personne, pas par la suite
+    }
+    // Redessinée seulement si elle change : un clic ne tombe pas sur un bouton remplacé.
+    const cle = JSON.stringify([boxVu, regle]);
+    if (cle !== boxDit) { boxDit = cle; dessinerBox(p, e, regle); }
+  }
+  C.actions.boxVoir = () => { boxFermee = false; suivre(); };
+
+  // ---------- pseudo ----------
+  const surPalworld = () => !!S && (S.donnees() || {}).jeu === "palworld";
+  function changerPseudo(p, apres) {
+    const nom = surPalworld() ? "pseudo" : "pseudo Minecraft";
+    const champ = el("input", { "aria-label": "Ton " + nom, autocomplete: "off", autocapitalize: "none", spellcheck: "false", maxlength: "16", value: p.pseudo || "" });
+    const erreur = zoneErreur(), b = el("button", { class: "pl-bouton principal" }, el("span", { texte: "Enregistrer" })), form = el("form", {}, champ, erreur, b);
+    const f = fenetre({ titre: "Ton " + nom, texte: "Celui que tes potes voient en jeu.", contenu: form });
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const texte = champ.value.trim();
+      if (!/^[A-Za-z0-9_]{3,16}$/.test(texte)) { erreur.textContent = "3 à 16 caractères : lettres, chiffres ou _."; return champ.focus(); }
+      if (!(await faire(b, erreur, () => C.ordre(p.pc, "pseudo", { texte })))) return;
+      const tete = document.querySelector(".pl-moi img");   // le menu d'un serveur suit tout seul (pilote.html)
+      if (tete) tete.src = "https://mc-heads.net/avatar/" + encodeURIComponent(texte) + "/32";
+      f.close();
+      if (apres) apres(texte);
+    });
+    champ.focus();
+  }
+  C.surRefus.pseudo = (p, refaire) => (p.sait.includes("pseudo") ? changerPseudo(p, refaire) : dire("Tape d’abord ton pseudo dans Cloudex, sur " + p.nom + ".", true));
+
+  // ---------- inviter un pote ----------
+  async function inviter(b) {
+    const erreur = zoneErreur();
+    const r = await faire(b, erreur, () => auPc("inviter"));
+    if (!r) return dire(erreur.textContent, true);
+    const lien = location.origin + "/" + S.id + "#invite/" + r.code, nom = (S.donnees() || {}).nom || "ce serveur";
+    const partager = telephone && navigator.share ? { texte: "Partager", style: "principal", action: () => { navigator.share({ title: nom, url: lien }).catch(() => {}); return false; } } : null;
+    fenetre({ titre: "Inviter un pote", texte: "Avec ce lien, il voit l’adresse du serveur et peut l’héberger à son tour.",
+      contenu: el("div", {}, aCopier(lien), r.motDePasse && el("p", { class: "po-note", texte: "Mot de passe du serveur, à taper en jeu : " + r.motDePasse })), boutons: [{ texte: "Fermer" }, partager].filter(Boolean) });
+  }
+  // Le lien reçu : le code est gardé dans ce navigateur, comme s'il l'avait tapé sous « Voir l'adresse », et quitte la barre d'adresse.
+  async function lireInvitation() {
+    const code = (/^#invite\/([0-9A-Za-z-]{4,40})$/.exec(location.hash) || [])[1];
+    if (!S || !code) return;
+    history.replaceState(null, "", location.pathname + location.search);
+    const cle = "cloudex-code-" + S.id, avant = localStorage.getItem(cle);
+    localStorage.setItem(cle, code);   // lu par lireAdresses (serveur.html), qui l'oublie s'il est refusé
+    let rate = await S.adresses();
+    if (rate && /code/.test(rate) && avant && avant !== code) { localStorage.setItem(cle, avant); rate = await S.adresses(); }   // vieux lien : le bon code déjà gardé sert encore
+    if (!rate) html.classList.add("po-membre");
+    else dire(/code/.test(rate) ? "Ce lien ne marche plus : demande-en un autre à ton pote." : rate, true);
+  }
+  addEventListener("hashchange", lireInvitation);
+
+  // ---------- ouvrir Cloudex sur ce PC, ou l'installer ----------
+  // Un seul endroit à suivre. Cloudex installé : cet onglet, lui travaille sans fenêtre (cloudex://fond, relier : LienCloudex) ; pas
+  // connecté, il rouvre la page connectée dans un autre onglet, et celui-ci le dit. À installer : sa fenêtre prend la suite, l'onglet n'a plus de bouton.
+  // Un site ne peut pas savoir si un programme est installé : on le demande, sauf à qui a déjà un PC relié.
+  const CHEZ = "{{CHEZ}}", VOULU = "cloudex-heberger", DUREE = 6e5;
+  const libre = () => { const d = S.donnees(); return !!d && !d.hebergeur; };
+  // « Héberger » demandé avant que Cloudex soit là : la première page connectée le fait, une seule fois.
+  const vouloir = () => { if (libre()) localStorage.setItem(VOULU, JSON.stringify([S.id, Date.now()])); };
+  const oublier = () => localStorage.removeItem(VOULU);
+  // connecter : « Se connecter », sans héberger.
+  function ouvrirCloudex(connecter) {
+    const visiteur = html.classList.contains("pl-visiteur"), code = (localStorage.getItem("cloudex-code-" + S.id) || "").trim().toUpperCase().replace(/[^0-9A-Z]+/g, "-"), heberge = !connecter && libre();
+    const lien = "cloudex://" + (visiteur ? "relier/" : "fond/") + S.id + CHEZ + (code ? "?code=" + encodeURIComponent(code) : "");
+    oublier();
+    const f = fenetre({ titre: "Cloudex démarre" }), erreur = zoneErreur(), sansCode = !(CHEZ && code), INVITATION = "Il te faut l’invitation d’un pote : ouvre le lien qu’il t’envoie, puis reviens sur Héberger.";
+    const appeler = () => { if (heberge) vouloir(); montrer("ouvre"); location.href = lien; };
+    let suivi = "";   // la suite se passe ailleurs : « installe » (la fenêtre Cloudex), « ailleurs » (un autre onglet)
+    const quitter = (e, ...contenu) => {
+      if (!f.isConnected) return;
+      suivi = e;
+      const logo = svg('<use href="#logo"/>', 24); logo.removeAttribute("viewBox");
+      f.classList.add("po-suite");
+      f.setAttribute("aria-label", contenu[0]);
+      f.replaceChildren(logo, el("h2", { texte: contenu[0] }), ...contenu.slice(1));
+    };
+    const FERMER = "Tu peux fermer cet onglet.";
+    f.addEventListener("cancel", (ev) => { if (suivi) ev.preventDefault(); });
+    f.addEventListener("click", (ev) => { if (suivi && ev.target === f) ev.stopImmediatePropagation(); }, true);
+    const montrer = (e) => {
+      if (e === "installe") return quitter(e, "Ça continue dans Cloudex", el("ol", { class: "po-pas" },
+        el("li", {}, "Dézippe Cloudex.zip.", el("small", { texte: "Il est dans tes téléchargements. Mets le dossier où tu veux, par exemple dans Documents." })),
+        el("li", {}, "Ouvre Cloudex.exe.", el("small", { texte: "Si Windows a protégé ton PC : « Informations complémentaires », puis « Exécuter quand même »." })),
+        !sansCode ? el("li", {}, "Colle ce code dans Cloudex.", aCopier(code + CHEZ)) : !visiteur && el("li", { texte: "Choisis « Retrouver mes serveurs » et tape ta phrase." }),
+        el("li", {}, "Suis sa fenêtre.", el("small", { texte: (heberge && visiteur && sansCode ? "Elle démarre le serveur toute seule. " : "") + FERMER }))), erreur,
+        el("button", { type: "button", class: "po-encore", texte: "Télécharger à nouveau", clic: (ev) => telecharger(ev.currentTarget) }));
+      const fin = (...b) => el("div", { class: "pl-fin" }, bouton("Annuler", "", () => f.close()), ...b), suite = visiteur ? "La page se rouvre connectée" + (heberge ? ", et le serveur démarre tout seul." : ".") : "Reste ici : le serveur démarre tout seul juste après.";
+      const contenu = e === "ouvre" ? ["Cloudex démarre", el("p", { texte: "Si le navigateur demande, accepte d’ouvrir Cloudex. " + suite }), roue("En attente de Cloudex…"), erreur, fin(bouton("Installer Cloudex", "", telecharger))]
+        : ["Pour héberger, il faut Cloudex", el("p", { texte: "Ce petit programme fait tourner le serveur sur ton PC. Pour jouer, tu n’en as pas besoin." }), erreur, fin(bouton("Je l’ai déjà", "", appeler), bouton("Installer Cloudex", "principal", telecharger))];
+      f.setAttribute("aria-label", contenu[0]);
+      f.replaceChildren(el("h2", { texte: contenu[0] }), ...contenu.slice(1));
+    };
+    async function telecharger(b) {
+      if (visiteur && !code) { erreur.textContent = INVITATION; return; }
+      if (CHEZ) location.href = document.getElementById("lienTelecharger").href;   // installation guidée : Cloudex se prend dans ses versions publiques
+      else {
+        const r = await faire(b, erreur, async () => {
+          const rep = await fetch("/telecharger", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(visiteur ? { id: S.id, code, heberger: heberge } : {}) });
+          if (rep.status === 403) throw new Error(INVITATION);
+          if (!rep.ok) throw new Error(rep.status === 429 ? "Trop d’essais : attends une minute." : "Le téléchargement n’a pas marché : réessaie.");
+          return rep.blob();
+        });
+        if (!r) return;
+        const url = URL.createObjectURL(r);
+        el("a", { href: url, download: "Cloudex.zip" }).click();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      }
+      oublier();   // la suite se passe dans Cloudex
+      montrer("installe");
+    }
+    let tour = 0, attend = 0;
+    const guet = setInterval(async () => {
+      const h = (S.donnees() || {}).hebergeur;
+      if (suivi !== "ailleurs" && heberge && h && (visiteur || suivi)) return quitter("ailleurs", h.pseudo + " héberge", el("p", { texte: suivi ? "Tout se suit dans la fenêtre Cloudex. " + FERMER : FERMER }));
+      if (suivi) return;
+      if (f.querySelector(".po-attente") && ++attend === 45) erreur.textContent = "Ça ne vient pas ? Clique sur l’icône de Cloudex, près de l’horloge.";
+      // Pas pendant sa mise à jour : il se relance, et refuserait d'héberger.
+      if (!visiteur) { if (C.ctx().pcs.some((p) => p.ouvert && p.etat && !p.etat.maj && p.serveurs.includes(S.id))) { f.close(); if (heberge) heberger(); } return; }
+      // Cloudex a ouvert la page connectée dans un autre onglet : tout se suit là-bas.
+      if (++tour % 3) return;
+      try { if ((await (await fetch("/api/compte")).json()).relie) quitter("ailleurs", "Ça continue dans l’autre onglet", el("p", { texte: FERMER })); } catch (e) {}
+    }, 1000);
+    f.addEventListener("close", () => { clearInterval(guet); oublier(); });
+    if (!connecter && (visiteur || !C.ctx().pcs.length)) montrer("choix"); else appeler();
+  }
+  function heberger() { oublier(); if (libre()) C.actions.heberger(); }
+  // Page ouverte connectée par Cloudex, après un « Héberger » d'avant la connexion.
+  function reprendre() {
+    let v; try { v = JSON.parse(localStorage.getItem(VOULU)); } catch (e) {}
+    if (!v || v[0] !== S.id || !html.classList.contains("pl")) return;
+    if (Date.now() - v[1] > DUREE) return oublier();
+    // Oublié seulement une fois fait : une mise à jour de Cloudex peut le relancer entre-temps, et sa fenêtre avec.
+    let fin = Date.now() + 30000, maj = false;
+    const guet = setInterval(() => {
+      const p = C.ctx().pc;
+      if (p && p.etat && p.etat.maj && !maj) { maj = true; fin = Date.now() + 5 * 6e4; dire("Cloudex se met à jour. Le serveur démarre juste après."); }
+      if (!localStorage.getItem(VOULU) || Date.now() > fin) { clearInterval(guet); oublier(); }
+      else if (p && p.ouvert && p.etat && !p.etat.maj && S.donnees()) { clearInterval(guet); heberger(); }
+    }, 500);
+  }
+  C.ouvrirCloudex = ouvrirCloudex;
+  if (S && !dansCloudex && !telephone) C.connecterCePc = () => ouvrirCloudex(true);
+  if (S) document.addEventListener("click", (ev) => {
+    if (!ev.target.closest("#hebergerHaut") || !html.classList.contains("pl-visiteur") || dansCloudex || telephone || (S.donnees() || {}).jeu === "sotf") return;
+    ev.preventDefault(); ev.stopPropagation();
+    ouvrirCloudex();
+  }, true);
+
+  // ---------- QR code : octets, correction L, versions 7 à 10 (271 caractères au plus) ----------
+  const QR = { 7: [20, [78, 78], [6, 22, 38]], 8: [24, [97, 97], [6, 24, 42]], 9: [30, [116, 116], [6, 26, 46]], 10: [18, [68, 68, 69, 69], [6, 28, 50]] };
+  function qr(texte) {
+    const octets = [...new TextEncoder().encode(texte)], total = (v) => QR[v][1].reduce((a, b) => a + b);
+    const v = [7, 8, 9, 10].find((n) => octets.length <= total(n) - (n > 9 ? 3 : 2));
+    if (!v) return null;
+    const [ec, blocs, reperes] = QR[v], n = 17 + 4 * v, bits = [];
+    const mettre = (x, k) => { while (k--) bits.push((x >> k) & 1); };
+    mettre(4, 4); mettre(octets.length, v > 9 ? 16 : 8); octets.forEach((o) => mettre(o, 8)); mettre(0, 4);
+    while (bits.length % 8) bits.push(0);
+    const donnees = []; for (let i = 0; i < bits.length; i += 8) donnees.push(parseInt(bits.slice(i, i + 8).join(""), 2));
+    for (let i = 0; donnees.length < total(v); i++) donnees.push(i % 2 ? 17 : 236);
+    donnees.length = total(v);
+    // Reed-Solomon dans GF(256), polynôme 0x11d.
+    const exp = [1]; for (let i = 1; i < 255; i++) exp[i] = (exp[i - 1] << 1) ^ (exp[i - 1] > 127 ? 285 : 0);
+    const log = []; exp.forEach((x, i) => { log[x] = i; });
+    const fois = (a, b) => (a && b ? exp[(log[a] + log[b]) % 255] : 0);
+    let gen = [1]; for (let i = 0; i < ec; i++) { const g = [...gen, 0]; gen.forEach((c, j) => { g[j + 1] ^= fois(c, exp[i]); }); gen = g; }
+    let pris = 0;
+    const parts = blocs.map((t) => donnees.slice(pris, (pris += t)));
+    const corrections = parts.map((d) => { const r = [...d, ...Array(ec).fill(0)]; d.forEach((_, i) => { const c = r[i]; if (c) gen.forEach((g, j) => { r[i + j] ^= fois(g, c); }); }); return r.slice(d.length); });
+    const suite = [];
+    for (const l of [parts, corrections]) for (let i = 0; i < Math.max(...l.map((x) => x.length)); i++) for (const x of l) if (i < x.length) suite.push(x[i]);
+    // La grille : repères et réserves d'abord (fixe), puis les données en zigzag, sous le masque 0.
+    const g = Array.from({ length: n }, () => Array(n).fill(null));
+    const carre = (cy, cx, r, plein) => { for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (g[cy + y] && cx + x >= 0 && cx + x < n) g[cy + y][cx + x] = plein(Math.max(Math.abs(y), Math.abs(x))); };
+    for (const [y, x] of [[3, 3], [3, n - 4], [n - 4, 3]]) carre(y, x, 4, (d) => +(d !== 2 && d !== 4));
+    for (const y of reperes) for (const x of reperes) if (g[y][x] === null) carre(y, x, 2, (d) => +(d !== 1));
+    for (let i = 8; i < n - 8; i++) { if (g[6][i] === null) g[6][i] = +!(i % 2); if (g[i][6] === null) g[i][6] = +!(i % 2); }
+    const bch = (x, poly, k) => { let r = x << k; for (let i = 31 - Math.clz32(r); i >= k; i = 31 - Math.clz32(r)) r ^= poly << (i - k); return (x << k) | r; };
+    const format = bch(1 << 3, 0x537, 10) ^ 0x5412, version = bch(v, 0x1f25, 12);
+    for (let i = 0; i < 15; i++) {
+      const b = (format >> i) & 1;
+      g[i < 6 ? i : i < 8 ? i + 1 : n - 15 + i][8] = b;
+      g[8][i < 8 ? n - 1 - i : i < 9 ? 7 : 14 - i] = b;
+    }
+    g[n - 8][8] = 1;
+    for (let i = 0; i < 18; i++) { const b = (version >> i) & 1, a = Math.floor(i / 3), c = n - 11 + (i % 3); g[a][c] = b; g[c][a] = b; }
+    let k = 0;
+    for (let x = n - 1, haut = true; x > 0; x -= 2, haut = !haut) {
+      if (x === 6) x--;
+      for (let i = 0; i < n; i++) for (const c of [x, x - 1]) { const y = haut ? n - 1 - i : i; if (g[y][c] === null) { g[y][c] = (((suite[k >> 3] || 0) >> (7 - (k & 7))) & 1) ^ +!((y + c) % 2); k++; } }
+    }
+    const s = svg('<path fill="#000" d="' + g.flatMap((l, y) => l.map((b, x) => (b ? "M" + (x + 4) + " " + (y + 4) + "h1v1h-1z" : ""))).join("") + '"/>', n + 8);
+    s.setAttribute("class", "po-qr"); s.setAttribute("shape-rendering", "crispEdges");
+    return s;
+  }
+
+  // ---------- Mon compte ----------
+  function relierTelephone() {
+    const zone = el("div", {}, roue("Un instant…")), erreur = zoneErreur();
+    const f = fenetre({ titre: "Relier un téléphone", texte: "Vise ce code avec son appareil photo : le site s’ouvre déjà connecté.", contenu: el("div", {}, zone, erreur), boutons: [{ texte: "Fermer" }] });
+    // Un ticket sert une fois et vit 2 min : le code change avant.
+    const neuf = async () => {
+      try { const r = await auPc("ticketAppareil"); erreur.textContent = ""; zone.replaceChildren(qr(location.origin + "/entrer#" + r.ticket + (S ? "/" + S.id : ""))); }
+      catch (e) { zone.replaceChildren(); erreur.textContent = e.message; }
+    };
+    neuf();
+    const tour = setInterval(neuf, 100000);
+    f.addEventListener("close", () => clearInterval(tour));
+  }
+
+  function ajouterServeur() {
+    const champ = el("input", { "aria-label": "Code du serveur", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", maxlength: "200", placeholder: "ABCD-EFGH-JKMN" });
+    const erreur = zoneErreur(), b = el("button", { class: "pl-bouton principal" }, el("span", { texte: "Ajouter" })), form = el("form", {}, champ, erreur, b);
+    fenetre({ titre: "Ajouter un serveur", texte: "Le code que t’a donné ton pote.", contenu: form });
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const code = champ.value.trim();
+      if (!code) return champ.focus();
+      const r = await faire(b, erreur, () => auPc("codeAjouter", { code }, 25000));
+      if (r) location.href = r.serveur ? "/" + r.serveur : "/"; else champ.select();
+    });
+    champ.focus();
+  }
+
+  // Ce que le PC sait du compte (phrase, agents), demandé seulement quand une de ces fenêtres s'ouvre.
+  function fenetreCompte(titre, texte, dessiner) {
+    const zone = el("div", {}, roue("Un instant…"));
+    const f = fenetre({ titre, texte, contenu: zone, boutons: [{ texte: "Fermer" }] });
+    auPc("compteLire").then((c) => dessiner(zone, c, f), (e) => zone.replaceChildren(el("p", { class: "po-erreur", role: "alert", texte: e.message })));
+  }
+  const maPhrase = () => fenetreCompte("Ma phrase de compte", "Tes 4 mots retrouvent tes serveurs sur un autre PC. Garde-les pour toi.", (zone, c) => {
+    const mots = String(c.phrase || "").split(/[ @]/).slice(0, 4), cases = mots.map(() => el("span", { texte: "••••" }));
+    const voir = bouton("Voir", "", () => { cases.forEach((x, i) => { x.textContent = mots[i]; }); voir.remove(); });
+    zone.replaceChildren(el("div", { class: "po-mots" }, cases), el("div", { class: "po-regler" }, el("span", { class: "po-jours" }, voir, copier(c.phrase)), pcPour("compteRejoindre") && bouton("J’ai déjà une phrase", "", autrePhrase)));
+  });
+  function autrePhrase() {
+    const champ = el("input", { "aria-label": "Phrase de compte", autocomplete: "off", autocapitalize: "none", spellcheck: "false", maxlength: "200", placeholder: "Les 4 mots de ta phrase" });
+    const erreur = zoneErreur(), b = el("button", { class: "pl-bouton principal" }, el("span", { texte: "Utiliser" })), form = el("form", {}, champ, erreur, b), p = pcPour("compteRejoindre");
+    fenetre({ titre: "J’ai déjà une phrase", texte: (p ? p.nom : "Ton PC") + " passe dans ce compte et garde ses serveurs.", contenu: form });
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const phrase = champ.value.trim();
+      await faire(b, erreur, async () => {
+        await auPc("compteRejoindre", { phrase }, 45000);
+        // Le PC rouvre son lien sous le nouveau compte en quelques secondes. Pas plus d'essais : le site en permet 10 par minute.
+        for (let i = 0; i < 7; i++) {
+          await new Promise((r) => setTimeout(r, 4000));
+          const j = await poster("/api/compte/entrer", { phrase }).catch(() => ({}));
+          if (j.ok) { location.reload(); return new Promise(() => {}); }
+        }
+        throw new Error("Ton PC est dans ce compte, mais pas encore cette page : reconnecte-toi avec la phrase dans une minute.");
+      });
+    });
+    champ.focus();
+  }
+  const logoAgent = (a) => {
+    const l = a.logo;
+    if (!l || !l.d) return el("b", { "aria-hidden": "true", texte: (a.nom || "?").slice(0, 1).toUpperCase() });
+    const s = svg("<path/>", 24); s.firstChild.setAttribute("fill", l.couleur || "currentColor"); s.firstChild.setAttribute("d", l.d); return s;
+  };
+  const agents = () => fenetreCompte("Agents IA", "Ajoute cette adresse à ton agent : il lira tes serveurs, sans rien pouvoir y changer.", function dessiner(zone, c) {
+    const erreur = zoneErreur();
+    zone.replaceChildren(el("div", { class: "po-logos" }, (c.exemples || []).map(logoAgent)), c.mcp ? aCopier(c.mcp) : "", el("ul", { class: "po-agents" }, (c.agents || []).map((a) => el("li", {}, logoAgent(a),
+      el("span", {}, a.nom || "Agent", el("small", { texte: a.relie ? "Relié le " + new Date(a.relie).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }) : "" })),
+      bouton("Couper", "", async (b) => { const r = await faire(b, erreur, () => auPc("compteCouper", { agent: a.id })); if (r) dessiner(zone, { ...c, ...r }); })))), erreur);
+  });
+
+  // ---------- stockage : l'admin d'une installation guidée ----------
+  // R2 : 10 Go gratuits, puis 0,0185 $ par Go commencé et par mois (mêmes calculs que l'appli, app/ui/index.html).
+  const GRATUIT = 10e9, PRIX_GO = 0.0185;
+  const go = (n) => (n > 0 && n < 1e8 ? Math.max(1, Math.round(n / 1e6)) + " Mo" : (n / 1e9).toFixed(1).replace(".", ",") + " Go");
+  const dollars = (n) => (Math.max(0, Math.ceil((n - GRATUIT) / 1e9)) * PRIX_GO).toFixed(2).replace(".", ",") + " $";
+  const compter = (n) => (n >= 999500 ? (n / 1e6).toFixed(1).replace(".", ",").replace(",0", "") + (n >= 1.95e6 ? " millions" : " million") : n.toLocaleString("fr-FR"));
+  const versionsDe = (s, j) => { const crans = Object.keys(s.versions || {}).map(Number).filter((c) => c <= j); return crans.length ? s.versions[Math.max(...crans)] : 0; };
+  function stockage() {
+    const zone = el("div", {}, roue("Calcul de la place de chaque serveur…")), erreur = zoneErreur();
+    const f = fenetre({ titre: "Stockage", contenu: el("div", {}, zone, erreur), boutons: [{ texte: "Fermer" }] });
+    f.classList.add("po-large");
+    let vu = {};
+    const lire = (jours) => auPc(jours ? "stockageJours" : "stockageLire", jours ? { jours } : {}, 240000).then((r) => { vu = { ...vu, ...r, erreurServeurs: r.erreurServeurs }; dessiner(); });
+    const libere = (j) => vu.serveurs.serveurs.reduce((n, s) => n + versionsDe(s, vu.serveurs.jours) - versionsDe(s, j), 0);
+    function changer(b, j) {
+      const envoyer = () => faire(b, erreur, () => lire(j));
+      if (j >= vu.serveurs.jours) return envoyer();
+      fenetre({ titre: "Garder " + j + " jours de versions ?", texte: "Celles de plus de " + j + " jours sont effacées pour de bon, sur tous tes serveurs. Les mondes actuels ne changent pas.",
+        boutons: [{ texte: "Annuler" }, { texte: "Effacer " + go(Math.max(0, libere(j))), style: "danger", action: () => { envoyer(); } }] });
+    }
+    const jauge = (nom, n, sur, max, note) => { const i = el("i"); i.style.width = (n ? Math.max(1, Math.min(100, (n / max) * 100)) : 0) + "%";
+      return el("div", {}, nom, el("b", { texte: n == null ? "Inconnu" : max === GRATUIT ? go(n) : compter(n) }), el("small", { texte: sur }), el("div", { class: "po-barre" + (n > max * 0.8 ? " pleine" : "") }, i), note && el("small", { texte: note })); };
+    function dessiner() {
+      const c = vu.cloudflare || {}, p = vu.serveurs, pc = vu.disque, blocs = [];
+      if (c.mondes == null) blocs.push(el("div", { class: "po-regler" }, el("span", { texte: c.erreur || "La connexion à Cloudflare a expiré." }), !c.erreur && bouton("Se reconnecter", "principal", (b) => {
+        blocs[0].after(el("p", { class: "po-note", texte: "Cloudflare s’ouvre sur ton PC : dis oui là-bas." }));
+        faire(b, erreur, async () => { await auPc("stockageReconnecter", {}, 660000); await lire(); });
+      })));
+      blocs.push(el("div", { class: "po-jauges" }, jauge("Mondes gardés", c.mondes, "sur 10 Go gratuits", GRATUIT, c.mondes > GRATUIT ? "environ " + dollars(c.mondes) + " par mois" : ""), jauge("Envois", c.envois, "sur 1 million ce mois", 1e6),
+        jauge("Lectures", c.lectures, "sur 10 millions ce mois", 1e7), jauge("Appels du cloud", c.appels, "sur 100 000 aujourd’hui", 1e5)));
+      if (p) {
+        const ligne = (t, cs) => el("tr", {}, cs.map((x, i) => el(t, { class: i === 1 || i === 2 ? "po-detail" : null }, x)));
+        blocs.push(el("table", { class: "po-place" }, ligne("th", ["Serveur", "Monde", "Versions", "Total"]), p.serveurs.map((s) => ({ s, v: versionsDe(s, p.jours) })).sort((a, b) => b.s.monde + b.v - a.s.monde - a.v)
+          .map(({ s, v }) => ligne("td", [el("span", {}, s.nom, s.supprime && el("small", { texte: "supprimé" })), go(s.monde), go(v), go(s.monde + v)]))),
+        el("h3", { class: "po-titre", texte: "Versions gardées pour revenir en arrière" }),
+        el("div", { class: "po-jours" }, p.choix.map((j) => { const b = bouton(j + " jours", "", () => { if (j !== vu.serveurs.jours) changer(b, j); }); b.setAttribute("aria-pressed", j === p.jours); return b; })));
+      }
+      if (vu.erreurServeurs) blocs.push(el("p", { class: "po-erreur", texte: "Place des serveurs : " + vu.erreurServeurs + "." }));
+      if (pc) {
+        const autres = Math.max(0, pc.total - pc.libre - pc.mondes - pc.sauvegardes - pc.cache), barre = el("div", { class: "po-barre" }), legende = el("div", { class: "po-legende" });
+        for (const [cle, nom, n, couleur] of [["mondes", "Mondes", pc.mondes, "#f0682a"], ["sauvegardes", "Sauvegardes", pc.sauvegardes, "#4a8af0"], ["cache", "Cache", pc.cache, "#f2c12e"], ["autres", "Autres", autres, "var(--bord)"], ["libre", "Libre", pc.libre, "var(--puits)"]]) {
+          if (cle !== "libre") { const i = el("i"); i.style.cssText = "background:" + couleur + ";width:" + (n / pc.total) * 100 + "%"; barre.append(i); }
+          const puce = el("i"), l = el("span", {}, puce, nom + " " + go(n)); puce.style.background = couleur;
+          if (cle === "cache" && n > 1e6) { const b = el("button", { type: "button", texte: "Vider" }); b.addEventListener("click", async () => { b.disabled = true; erreur.textContent = ""; try { vu.disque = (await auPc("stockageVider", {}, 60000)).disque; dessiner(); } catch (e) { b.disabled = false; erreur.textContent = e.message; } }); l.append(b); }
+          legende.append(l);
+        }
+        blocs.push(el("h3", { class: "po-titre", texte: "Disque " + pc.disque + " de ton PC" }), barre, legende);
+      }
+      zone.replaceChildren(...blocs);
+    }
+    lire().catch((e) => { zone.replaceChildren(); erreur.textContent = e.message; });
+  }
+
+  C.surCompte(() => {
+    const p = pcPour("pseudo");
+    if (!p) return el("p", { class: "po-note", texte: "Ouvre Cloudex sur un de tes PC pour changer ton compte." });
+    const lignes = el("div", { class: "po-lignes" });
+    const ligne = (ordre, image, nom, valeur, clic) => { if (!pcPour(ordre)) return; const v = el("small", { texte: valeur || "" }); const b = el("button", { type: "button" }, el("img", { src: image, alt: "" }), el("span", { texte: nom }), v, icone.chevron()); b.addEventListener("click", () => clic(v)); lignes.append(b); };
+    // Sur la page d'un serveur Palworld, des objets de Palworld (demande de nouss, 23/12/2026).
+    const pal = surPalworld(), objet = (minecraft, palworld) => (pal ? "/api/objet-palworld?id=" + palworld : "/api/icone?nom=" + minecraft), moi = document.querySelector(".pl-compte img");
+    ligne("pseudo", pal && moi ? moi.src : "https://mc-heads.net/avatar/" + encodeURIComponent(p.pseudo || "MHF_Steve") + "/32", pal ? "Pseudo" : "Pseudo Minecraft", p.pseudo, (v) => changerPseudo({ ...p, pseudo: v.textContent }, (t) => { v.textContent = t; }));
+    ligne("codeAjouter", objet("Grass_Block", "PalSphere"), "Ajouter un serveur", "", ajouterServeur);
+    if (!telephone) ligne("ticketAppareil", objet("Ender_Pearl", "Consume_TreasureMap01"), "Relier un téléphone", "", relierTelephone);
+    ligne("compteLire", objet("Name_Tag", "Consume_TreasureBoxKey03"), "Ma phrase de compte", "", maPhrase);
+    ligne("compteCouper", objet("Book_and_Quill", "Consume_TechnologyBook_G1"), "Agents IA", "", agents);
+    ligne("stockageLire", LOGOS.cloudflare, "Stockage", "", stockage);
+    return lignes;
+  });
+
+  // ---------- suivi ----------
+  // En continu, quelle que soit la page du menu : ces fenêtres arrivent pendant un hébergement (Cloudex.ctx().suivre s'arrête en changeant de page).
+  let repris = false;
+  function suivre() {
+    if (!html.classList.contains("pl")) return;
+    if (!repris) { repris = true; reprendre(); }
+    html.classList.add("po-membre");
+    const x = C.ctx(), e = x.etat;
+    suivreAccord(x.pc, e);
+    suivreBox(x.pc, e);
+    let b = document.getElementById("poInviter");
+    const oui = !!pcPour("inviter");
+    if (oui && !b) { b = bouton("Inviter un pote", "", inviter); b.id = "poInviter"; document.getElementById("rejoindre").append(b); } else if (!oui && b && !b.disabled) b.remove();
+  }
+  if (S) {
+    if (localStorage.getItem("cloudex-code-" + S.id)) html.classList.add("po-membre");   // invité, ou code déjà tapé ici
+    setInterval(suivre, 500);
+    lireInvitation();
+  }
+})();
+</script>

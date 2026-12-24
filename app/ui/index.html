@@ -156,7 +156,9 @@
   /* Installation guidée (maquettes validées par nouss, 21/12/2026) : #accueil[data-ecran] choisit ce qui
      se montre, chaque élément disant dans data-sur les écrans où il paraît (montrerEcran). */
   .accueil { overflow-y: auto; }
-  .accueil[data-ecran="choix"] .accueil-corps { width: min(520px, 100%); }
+  .accueil[data-ecran="choix"] .accueil-corps { width: min(680px, 100%); }
+  /* Tant qu'il n'y a pas de serveur : les couleurs du site, qui prend la suite dans cette fenêtre. */
+  html:has(#accueil:not([hidden])) { --cle: #9b7cf0; --mur: #1d1b19; }
   .accueil-corps .retour { display: inline-flex; align-items: center; gap: 8px; height: 32px; margin-left: -8px; padding: 0 12px 0 8px; border: 0; border-radius: var(--r);
     background: none; color: var(--texte-2); font-weight: 600; }
   .accueil-corps .retour:hover { background: var(--survol); color: var(--texte); }
@@ -165,7 +167,7 @@
   .tuile { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 16px; border: 2px solid var(--filet); border-radius: var(--r);
     background: var(--tableau); text-align: left; transition: border-color .12s, background-color .12s; }
   .tuile:hover { border-color: var(--bord); background: var(--survol); }
-  .tuile svg { width: 44px; height: 44px; }
+  .tuile svg, .tuile img { width: 44px; height: 44px; object-fit: contain; }
   .tuile b, .tuile small { display: block; }
   .accueil-corps .bouton.clair { background: var(--texte); border-color: var(--texte); color: var(--encre); }
   .accueil-corps .bouton.clair:hover:not(:disabled) { background: #fff; }
@@ -1005,9 +1007,9 @@
   </defs>
 </svg>
 
-<section class="accueil" id="accueil" data-ecran="code" hidden>
+<section class="accueil" id="accueil" data-ecran="choix" hidden>
   <div class="accueil-corps">
-    <button class="retour" id="btnRetourAccueil" data-sur="rejoindre connexion navigateur installation" hidden><svg aria-hidden="true"><use href="#i-retour"/></svg>Retour</button>
+    <button class="retour" id="btnRetourAccueil" data-sur="rejoindre retrouver connexion navigateur installation" hidden><svg aria-hidden="true"><use href="#i-retour"/></svg>Retour</button>
     <!-- Le logo de Cloudex : le porte-clés de l'appli, penché ; son trou est la lentille d'un
          Pokédex, un nuage est imprimé dessus. Même dessin que l'icône de l'exe (src/icone.ps1),
          cadré au plus près pour que son bord gauche tombe sur celui de l'étiquette. -->
@@ -1029,14 +1031,15 @@
       </g>
     </svg>
     <h1 class="dymo" id="titreAccueil">Cloudex</h1>
-    <div class="tuiles" data-sur="choix" hidden>
-      <button class="tuile" id="btnCreerMes"><svg aria-hidden="true"><use href="#l-cloudflare"/></svg><span><b>Créer mes serveurs</b><small>Avec ton compte Cloudflare</small></span></button>
+    <div class="tuiles" data-sur="choix">
       <button class="tuile" id="btnRejoindreDes"><svg viewBox="58.5 33.5 149 202" aria-hidden="true"><use href="#logo-cloudex"/></svg><span><b>Rejoindre des potes</b><small>Avec le code qu’ils t’ont donné</small></span></button>
+      <button class="tuile" id="btnCreerMes" hidden><svg aria-hidden="true"><use href="#l-cloudflare"/></svg><span><b>Créer mes serveurs</b><small>Avec ton compte Cloudflare</small></span></button>
+      <button class="tuile" id="btnRetrouver"><img src="jeux/minecraft.png" alt=""><span><b>Retrouver mes serveurs</b><small>Tu avais déjà Cloudex, ici ou ailleurs</small></span></button>
     </div>
-    <button class="bouton principal" id="btnPremier" hidden>Créer mon premier serveur</button>
-    <p data-sur="code">Entre ta phrase de compte pour retrouver tous tes serveurs, ou le code d’un serveur pour le rejoindre.</p>
-    <p data-sur="rejoindre" hidden>Entre le code que t’a donné un pote, ou ta phrase de compte.</p>
-    <p data-sur="connexion" hidden>Tes mondes seront gardés sur ton compte Cloudflare. C’est gratuit pour un groupe de potes.</p>
+    <div class="attente-navigateur" data-sur="invitation" hidden><span class="roue"></span><b>On ouvre le serveur de tes potes…</b></div>
+    <p data-sur="rejoindre" hidden>Colle le code de leur serveur.</p>
+    <p data-sur="retrouver" hidden>Tape les 4 mots de ta phrase. Elle est dans Mon compte, sur le PC où tu as déjà Cloudex.</p>
+    <p data-sur="connexion" hidden>Tes mondes seront gardés sur ton compte Cloudflare. Cloudex est gratuit. Cloudflare aussi jusqu’à 10 Go, mais il peut te demander une carte bancaire.</p>
     <button class="bouton clair" id="btnConnecter" data-sur="connexion" hidden><svg aria-hidden="true"><use href="#l-cloudflare"/></svg>Se connecter avec Cloudflare</button>
     <small data-sur="connexion" hidden>Pas de compte ? <button class="lien" id="btnInscription">En créer un</button>, puis reviens ici.</small>
     <div class="attente-navigateur" data-sur="navigateur" hidden><span class="roue"></span><b>Termine dans ton navigateur</b></div>
@@ -1050,11 +1053,11 @@
       <div class="comptes" id="comptesCloudflare"></div>
     </div>
     <button class="bouton principal" id="btnPret" data-sur="prete" hidden>Créer mon premier serveur</button>
-    <form id="formCode" data-sur="code rejoindre" autocomplete="off">
-      <input class="champ" id="champCode" maxlength="200" spellcheck="false" placeholder="Tes 4 mots ou un code" aria-label="Phrase de compte ou code d’accès">
+    <form id="formCode" data-sur="rejoindre retrouver" autocomplete="off" hidden>
+      <input class="champ" id="champCode" maxlength="200" spellcheck="false" placeholder="ABCD-EFGH-JKMN" aria-label="Code du serveur">
       <button class="bouton principal" id="btnRejoindre">Continuer</button>
     </form>
-    <p class="aide" id="aideCode" data-sur="code rejoindre"></p>
+    <p class="aide" id="aideCode" data-sur="choix rejoindre retrouver"></p>
   </div>
 </section>
 
@@ -1729,7 +1732,7 @@
   function afficher(e) {
     suivreServeurAffiche(e);
     afficherAccueil(e);
-    if (!e.serveur) return;   // plus aucun serveur (le dernier vient d'être supprimé) : l'accueil
+    if (!e.serveur || e.invitation) return;   // plus aucun serveur (le dernier vient d'être supprimé) : l'accueil
     const sotf = estSotf(e);
     $("cadre").dataset.jeu = $("feuille").dataset.jeu = sotf ? "sotf" : estPal(e) ? "palworld" : "minecraft";
     // Poste de l'hôte quand le serveur (Minecraft, Palworld) tourne (ou démarre) ici ; sinon la scène centrée.
@@ -1839,16 +1842,18 @@
 
   // Aucun serveur encore : on demande un code d'accès avant tout le reste.
   function afficherAccueil(e) {
-    const sans = !e.serveur;
+    const sans = !e.serveur || !!e.invitation;   // jusqu'au site (LireInvitation)
     $("accueil").hidden = !sans || !!e.initial;
     $("cadre").hidden = sans;
     if (!sans || e.initial || attenteCode === "accueil") return;
     const n = e.nuage || {};
-    // Cloudex tout neuf : créer ses serveurs ou en rejoindre. Installation prête : l'écran qui le dit
-    // reste jusqu'au premier serveur ; ensuite (appli relancée), l'accueil habituel.
-    const ecran = $("accueil").dataset.ecran;
-    if (n.pret ? !["code", "prete"].includes(ecran) && !(installation && installation.fini) : n.installable && ecran === "code") montrerEcran(n.pret ? "code" : "choix");
-    $("btnPremier").hidden = !(n.pret && n.guidee && e.admin && $("accueil").dataset.ecran === "code");
+    // Un seul menu de départ. Venu d'une invitation : rien à choisir, son serveur arrive. Installation prête : l'écran
+    // qui le dit reste jusqu'au premier serveur ; ensuite (appli relancée), le menu.
+    const ecran = $("accueil").dataset.ecran, aMoi = n.pret && n.guidee && e.admin;
+    if (e.invitation) { montrerEcran("invitation"); return; }
+    if (ecran === "invitation" || (n.pret && ["connexion", "navigateur", "installation"].includes(ecran) && !(installation && installation.fini))) montrerEcran("choix");
+    $("btnCreerMes").hidden = !(aMoi || (!n.pret && n.installable));
+    $("btnCreerMes").querySelector("small").textContent = aMoi ? "Ton Cloudex est prêt" : "Avec ton compte Cloudflare";
     if (!n.pret && (n.installable || n.guidee)) aideAccueil(erreurCode || "", !!erreurCode);
     else if (!n.pret) aideAccueil("Le fichier app\\connexion.txt manque : l’appli ne peut pas joindre le cloud.", true);
     else if (erreurCode) aideAccueil(erreurCode, true);
@@ -1856,27 +1861,32 @@
   }
 
   // ---------- installation guidée (Installation.cs) ----------
-  const TITRES_ACCUEIL = { code: "Cloudex", choix: "Cloudex", rejoindre: "Rejoindre", prete: "C’est prêt" };
+  const TITRES_ACCUEIL = { invitation: "Cloudex", choix: "Cloudex", rejoindre: "Rejoindre des potes", retrouver: "Retrouver mes serveurs", prete: "C’est prêt" };
   let installation = null;       // dernier message « installation »
   let installationVoulue = false;   // faux après « Retour » : les messages encore en route ne comptent plus
   function montrerEcran(nom) {
     $("accueil").dataset.ecran = nom;
     $("titreAccueil").textContent = TITRES_ACCUEIL[nom] || "Créer mes serveurs";
     for (const x of $("accueil").querySelectorAll("[data-sur]")) x.hidden = !x.dataset.sur.split(" ").includes(nom);
-    if (nom !== "code") $("btnPremier").hidden = true;
-    if (nom === "rejoindre") $("champCode").focus();
+    if (nom !== "rejoindre" && nom !== "retrouver") return;
+    const champ = $("champCode"), phrase = nom === "retrouver";
+    champ.placeholder = phrase ? "loup lune sable vent" : "ABCD-EFGH-JKMN";
+    champ.setAttribute("aria-label", phrase ? "Phrase de compte" : "Code du serveur");
+    champ.value = "";
+    champ.focus();
   }
 
   const encartInstall = $("encartInstall");   // voyage d'une étape à l'autre
   const ETAPES_INSTALL = [["compte", "Compte Cloudflare"], ["stockage", "Stockage des mondes"], ["cloud", "Le cloud qui sait qui héberge"], ["site", "Le site de tes serveurs"]];
   const ENCARTS = {
-    carte: () => ["Cloudflare demande une carte bancaire", "Pour activer le stockage, même gratuit. Rien n’est prélevé sous 10 Go. Cloudex continue tout seul dès que c’est fait.", "Ajouter une carte"],
+    // Textes de nouss (24/12/2026) ; le prix est celui de PRIX_GO, arrondi. L'avertissement : Stockage.DoitAvertir.
+    carte: () => [null, "Le stockage est gratuit jusqu’à 10 Go, puis environ 0,02 $ par Go et par mois. Cloudex t’avertit quand tu atteins la limite gratuite.", "Ajouter une carte chez Cloudflare"],
     mail: (m) => ["Confirme ton adresse mail", "Cloudflare t’a envoyé un lien" + (m.mail ? " à " + m.mail : "") + ". Cloudex continue tout seul dès que c’est fait.", "Ouvrir Cloudflare"],
     compte: () => [null, "Choisis celui où garder tes mondes.", null],
   };
   function recevoirInstallation(m) {
     // Page rechargée en route (WebView2 relancé) : l'accueil vient de s'ouvrir, on reprend le fil.
-    if (!installationVoulue && !["code", "choix"].includes($("accueil").dataset.ecran)) return;
+    if (!installationVoulue && $("accueil").dataset.ecran !== "choix") return;
     installationVoulue = true;
     installation = m;
     charger($("btnConnecter"), false);
@@ -1928,7 +1938,8 @@
     charger(bouton, true);
     envoyer({ action: "installer" });
   }
-  $("btnCreerMes").addEventListener("click", () => montrerEcran("connexion"));
+  $("btnCreerMes").addEventListener("click", () => { const n = etat.nuage || {}; if (n.pret) ouvrirCreation(); else montrerEcran("connexion"); });
+  $("btnRetrouver").addEventListener("click", () => montrerEcran("retrouver"));
   $("btnRejoindreDes").addEventListener("click", () => montrerEcran("rejoindre"));
   $("btnConnecter").addEventListener("click", () => installer($("btnConnecter")));
   $("btnInscription").addEventListener("click", () => envoyer({ action: "installerInscription" }));
@@ -1941,7 +1952,7 @@
     aideAccueil("", false);
     montrerEcran(enCours ? "connexion" : "choix");
   });
-  for (const b of [$("btnPremier"), $("btnPret")]) b.addEventListener("click", () => ouvrirCreation());
+  $("btnPret").addEventListener("click", () => ouvrirCreation());
 
   let erreurCode = null;   // dernier code refusé, affiché sous le champ de l'accueil
   function aideAccueil(texte, erreur) {
@@ -2085,7 +2096,7 @@
       charger($("btnRejoindre"), false);
       erreurCode = m.ok ? null : m.erreur;
       aideAccueil(erreurCode || "", !m.ok);
-    }
+    } else if (!m.ok) erreurCode = m.erreur;   // invitation refusée : le menu de départ le dit (afficherAccueil)
   }
 
   function boutons(e) {
@@ -2575,6 +2586,7 @@
     const pal = estPal(e) && e.palworld && e.palworld.motDePasse ? { motDePasse: e.palworld.motDePasse } : null;
     return {
       cloudex: "etat", pseudo: e.pseudo || "",
+      adresses: (e.serveur && e.serveur.adresses) || null,   // le site ne les montre pas à tout le monde
       // État brut de ce PC, pour le mot de la tuile « Serveur » (un envoi en jeu n'est pas un démarrage).
       cle: e.mode !== "moi" ? "" : e.majPlugins ? "plugins" : e.reglages ? "reglages" : e.retour ? "retour" : e.etat || "",
       bloque: adresseBloquee(e),
@@ -3206,7 +3218,7 @@
   setInterval(() => { majDuree(); majCompte(); }, 1000);
 
   // ---------- console ----------
-  const LIGNE = /^\[(\d\d:\d\d:\d\d) (INFO|WARN|ERROR)\]: ?(.*)$/;
+  const LIGNE = /^\[(?:\d\d\w{3}\d{4} )?(\d\d:\d\d:\d\d)(?:\.\d+)?(?:\] \[[^\]]*\/| )(INFO|WARN|ERROR|FATAL)\](?: \[[^\]]*\])?: ?(.*)$/;
   const MAX_LIGNES = 800;
   function ajouterLignes(lignes) {
     const log = $("log");
@@ -3222,7 +3234,7 @@
         const msg = document.createElement("span");
         msg.textContent = m[3];
         if (m[2] === "WARN") msg.className = "warn";
-        else if (m[2] === "ERROR") msg.className = "err";
+        else if (m[2] === "ERROR" || m[2] === "FATAL") msg.className = "err";
         else if (/Done \(/.test(m[3])) msg.className = "ok";
         div.append(t, msg);
       } else {

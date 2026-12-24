@@ -31,18 +31,19 @@ fi
 if [ -n "$BANC_INTERFACE" ] && touche 'app/ui/|site/|app/src/navigateur/|app/src/Cloudex\.cs|app/src/tests/(banc-interface|faux-site|morceaux)'; then
   node "$ICI/banc-interface.mjs" "$D" > "$LENTS/interface" 2>&1 & INTERFACE=$!
 fi
-if [ -n "$DLL_WEBVIEW2" ] && touche 'app/src/[^/]*\.cs|app/src/icone|app/src/(plugin|coop|worker)/|app/src/tests/(essai|compiler-linux|worker-local|wasm-|verif-csharp5)'; then
+if [ -n "$DLL_WEBVIEW2" ] && touche 'app/src/[^/]*\.cs|app/src/icone|app/src/(plugin|garde|coop|worker)/|app/src/tests/(essai|compiler-linux|worker-local|wasm-|verif-csharp5)'; then
   sh "$ICI/essais-mono.sh" "$D" "$DLL_WEBVIEW2" > "$LENTS/mono" 2>&1 & MONO=$!
 fi
 
 echo "== Syntaxe des scripts"
-for f in app/src/worker/survie-gifi.js app/src/worker/palworld.js app/src/worker/palworld-donnees.js \
+for f in app/src/worker/survie-gifi.js app/src/worker/canal.js app/src/worker/palworld.js app/src/worker/palworld-donnees.js \
          app/src/worker/mcp.js app/src/worker/mcp-outils.js app/src/worker/mcp-monde.js app/src/worker/mcp-mots.js \
          app/src/worker/mcp-agents.js app/src/worker/mcp-images.js \
-         app/src/coop/coop.js site/worker.js app/src/navigateur/hote-factice.js app/src/navigateur/servir.mjs; do
+         app/src/coop/coop.js site/worker.js site/pack.js app/src/navigateur/hote-factice.js app/src/navigateur/servir.mjs; do
   node --check "$D/$f"
 done
-node "$ICI/scripts-des-pages.mjs" "$D/app/ui/index.html" "$D/site/index.html" "$D/site/liste.html" "$D/site/serveur.html" "$D/site/utilitaire.html"
+node "$ICI/scripts-des-pages.mjs" "$D/app/ui/index.html" "$D/site/index.html" "$D/site/liste.html" "$D/site/serveur.html" "$D/site/utilitaire.html" \
+  "$D/site/pilote.html" "$D/site/gestion.html" "$D/site/mods.html" "$D/site/poste.html"
 
 echo "== Règles du C# 5"
 python3 "$ICI/verif-csharp5.py" "$D/app/src"
@@ -63,6 +64,8 @@ echo "== Banc des liaisons"
 node "$ICI/banc-liaisons.mjs" "$D"
 echo "== Banc du Worker"
 banc "$ICI/banc-worker.mjs" "$D/app/src/worker/survie-gifi.js"
+echo "== Banc du compte et du lien avec les PC"
+banc "$ICI/banc-canal.mjs" "$D/app/src/worker/survie-gifi.js"
 CALCUL_A_PART=1 banc "$ICI/banc-worker.mjs" "$D/app/src/worker/survie-gifi.js"
 echo "== Banc des sauvegardes Palworld abîmées"
 banc "$ICI/banc-sav.mjs" "$D" $MONDE_PALWORLD

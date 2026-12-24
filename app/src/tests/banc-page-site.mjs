@@ -111,6 +111,7 @@ if (tour()) {
   verifie("un joueur quitte la partie : le foyer du clavier passe à sa nouvelle carte", r.foyer === "Fiche de Kenzo", r);
   // Une adresse change : sa ligne est refaite, et le choix du jeu agit bien sur les lignes en place.
   etat.adresses = { java: "nouvelle.exemple.fr", bedrock: "survie.wdn.gg" };
+  await p.evaluate(() => window.CloudexServeur.adresses());   // relue quand l'hôte change
   await sonder(p);
   const choisies = () => p.evaluate(() => [...document.querySelectorAll("#adresses .adresse.choisie dd")].map((x) => x.textContent));
   await p.locator("#jeux button", { hasText: "Bedrock" }).click();
@@ -120,6 +121,25 @@ if (tour()) {
   verifie("une adresse change : le choix du jeu montre une seule adresse, la bonne", bedrock.join() === "survie.wdn.gg" && java.join() === "nouvelle.exemple.fr", { bedrock, java });
   etat.enJeu = ["Tom", "Kenzo"];
   etat.adresses = { java: "survie.exemple.fr", bedrock: "survie.wdn.gg" };
+  await fermer(p);
+}
+
+// ---------- l'adresse demande le code (choix de nouss, 23/12/2026) ----------
+if (tour()) {
+  const garde = etat.adresses; etat.adresses = null;
+  const p = await ouvrir("/test");
+  const cachee = !(await p.content()).includes("survie.exemple.fr");
+  await p.locator("#voirAdresse").click();
+  await capture(p, "adresse-code");
+  await p.locator(".adresse-form input").fill("AAAA-BBBB-CCCC"); await p.keyboard.press("Enter"); await attendre(p, 200);
+  await sonder(p);   // le sondage n'efface pas ce qu'on tape
+  const rate = await p.locator(".adresse-form .erreur").innerText(), tape = await p.locator(".adresse-form input").inputValue();
+  await p.locator(".adresse-form input").fill("ABCD-EFGH-JKMN"); await p.keyboard.press("Enter"); await attendre(p, 200);
+  const vue = await p.locator("#adresses dd").first().innerText();
+  await p.reload(); await attendre(p, 800);
+  const gardee = await p.locator("#adresses dd").count();
+  verifie("adresse : cachée, un mauvais code le dit, le bon la montre et reste", cachee && /pas le code/.test(rate) && tape === "AAAA-BBBB-CCCC" && vue === "survie.exemple.fr" && gardee === 1 && !p.erreurs.length, { cachee, rate, tape, vue, gardee, erreurs: p.erreurs });
+  etat.adresses = garde;
   await fermer(p);
 }
 
@@ -465,20 +485,17 @@ for (const [nom, voulus, inventaire, attendu] of [
 for (const largeur of [1100, 390]) {
   if (!tour()) continue;
   const p = await ouvrir("/", largeur);
-  const r = await p.evaluate(() => ({ cartes: [...document.querySelectorAll(".carte")].map((c) => [c.querySelector(".nom").textContent, c.querySelector(".etat").textContent, c.querySelector(".adresse span").textContent]),
+  const r = await p.evaluate(() => ({ cartes: [...document.querySelectorAll(".carte")].map((c) => [c.querySelector(".nom").textContent, c.querySelector(".etat").textContent]),
     tetes: document.querySelectorAll(".joueurs img").length, plus: document.querySelector(".joueurs span").textContent, deborde: document.documentElement.scrollWidth - innerWidth }));
   verifie("liste, " + largeur + " px : en ligne d'abord, état en clair, rien ne dépasse", !p.erreurs.length && r.deborde <= 0 && r.tetes === 8 && r.plus === "+2"
     && r.cartes.map((c) => c[0]).join() === "Survie des potes du lycée,Palpagos,Créatif,Tout neuf"
-    && r.cartes.map((c) => c[1].replace(/\u00a0/g, " ")).join("|") === "En ligne, chez Tom|Démarre, chez Kenzo|Éteint depuis 2 jours|Éteint" && r.cartes[3][2] === "Pas encore d’adresse", { ...r, erreurs: p.erreurs });
+    && r.cartes.map((c) => c[1].replace(/\u00a0/g, " ")).join("|") === "En ligne chez Tom|Démarre chez Kenzo|Éteint depuis 2 jours|Éteint" && !(await p.content()).includes("exemple.fr"), { ...r, erreurs: p.erreurs });
   await capture(p, "liste-" + largeur);
   // Une lecture ratée ne vide pas la liste ; une carte inchangée n'est pas refaite.
   await p.evaluate(() => { document.querySelector(".carte").id = "temoin"; });
   etat.echecs["/api/serveurs"] = 1; await sonder(p);
   const apresPanne = await p.locator(".carte").count(); await sonder(p);
   verifie("liste, " + largeur + " px : une lecture ratée garde les cartes, une carte inchangée reste la même", apresPanne === 4 && (await p.locator("#temoin").count()) === 1, apresPanne);
-  // « Copier » est au-dessus du lien qui couvre la carte.
-  await p.locator(".adresse button").first().click();
-  verifie("liste, " + largeur + " px : « Copier » n'ouvre pas la page du serveur", new URL(p.url()).pathname === "/", p.url());
   await p.locator(".carte .etat").first().click({ force: true }); await attendre(p, 300);
   verifie("liste, " + largeur + " px : toute la carte mène au serveur", new URL(p.url()).pathname === "/survie", p.url());
   await fermer(p);

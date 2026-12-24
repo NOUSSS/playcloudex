@@ -1,0 +1,766 @@
+<!-- Créer et régler un serveur et ses sauvegardes. Morceau ajouté après pilote.html (Cloudex.page).
+     Mêmes réglages et mêmes mots que la feuille « Gérer » de l'appli (app/ui/index.html) ; les ordres sont dans app/src/CanalGestion.cs. -->
+<style>
+  .ge { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; padding-bottom: 24px; }
+  .ge[hidden], .ge [hidden], .ge-feuille [hidden], .pl-fen [hidden] { display: none; }
+  .ge.attente .ge-tuile, .ge.attente .ge-mc { opacity: .5; }
+  .pl-page, .ge section, .ge p, .ge h3, .ge h4 { margin: 0; }
+  .ge .pl-bouton { height: 32px; padding: 0 12px; }
+  .ge-ico { width: 16px; height: 16px; flex: none; }
+  .ge-note { color: var(--texte-2); }
+  .ge-note .pl-bouton { margin-left: 12px; }
+  /* La ligne choisie de l'écran Multijoueur (relevée sur le client officiel) : 2 pixels d'écran par pixel du jeu. */
+  .ge-mc { display: flex; flex-wrap: wrap; gap: 12px; }
+  .ge-ligne { position: relative; flex: 0 1 610px; min-width: 0; height: 72px; background: #000; border: 2px solid #fff; overflow: hidden; }
+  .ge-ligne img { position: absolute; left: 2px; top: 2px; width: 64px; height: 64px; image-rendering: pixelated; }
+  .ge-ligne canvas { position: absolute; left: 2px; top: -6px; image-rendering: pixelated; }
+  .ge-mc-boutons { flex: 1 1 120px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
+  .ge-mc-boutons > span { display: flex; gap: 8px; } .ge-mc-boutons > span > :first-child { flex: 1; }
+  .ge-mc-boutons .ge-carre { width: 32px; padding: 0; }
+  .ge-tuile { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 16px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; }
+  .ge-tuile h4 { font: 500 13px/18px var(--police); color: var(--texte-2); }
+  .ge-parties { display: grid; gap: 16px; }
+  .ge-tete-tuile { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .ge-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px 16px; }
+  .ge-choix { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 6px 10px; align-items: center; }
+  .ge-choix select { grid-column: 1 / -1; }
+  .ge-img { width: 24px; height: 24px; image-rendering: pixelated; object-fit: contain; }
+  [src*="palworld?"], [src*="/api/pal?"], .ge-jeux img[src^="data"] { image-rendering: auto !important; }
+  :is(.pl-menu, .ge) img:is([src*="sorte=atelier"], [src*="objet-palworld"]) { transform: scale(1.35); }   /* paldb laisse du vide autour de l'objet */
+  .ge-champ { width: 100%; height: 36px; padding: 0 12px; background: var(--puits); border: 2px solid var(--bord); border-radius: 4px; color: var(--texte); font: 14px/20px var(--police); }
+  .ge-champ:focus { outline: none; border-color: var(--cle); }
+  .ge-champ::placeholder { color: #857d72; }
+  select.ge-champ { appearance: none; padding-right: 30px; background: var(--puits) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='m2.5 4.5 3.5 3.5 3.5-3.5' fill='none' stroke='%23c4bdb1' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 10px center; }
+  .ge-champ:disabled { opacity: .55; }
+  .ge-inter { position: relative; display: flex; align-items: center; gap: 10px; min-height: 32px; cursor: pointer; }
+  .ge-inter input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .ge-inter i { position: relative; width: 40px; height: 22px; margin-left: auto; flex: none; border-radius: 11px; background: var(--bord); transition: background .15s; }
+  .ge-inter i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--texte); transition: transform .15s; }
+  .ge-inter input:checked ~ i { background: var(--cle); } .ge-inter input:checked ~ i::after { transform: translateX(18px); }
+  .pl-fen .ge-inter { display: flex; gap: 10px; color: var(--texte); font-size: 14px; } .pl-fen .ge-inter input { width: 1px; height: 1px; }
+  .ge-inter:has(input:disabled) { cursor: default; } .ge-inter input:disabled ~ i { opacity: .55; }
+  .ge-inter input:focus-visible ~ i { outline: 2px solid var(--cle); outline-offset: 2px; }
+  .ge-inter small { display: block; color: var(--texte-2); font-size: 13px; line-height: 18px; }
+  .ge-relance { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--cle); } .ge-relance .ge-ico { width: 14px; height: 14px; }
+  .ge-tete { width: 24px; height: 24px; border-radius: 2px; image-rendering: pixelated; background: var(--survol); flex: none; }
+  .ge-fin { display: flex; justify-content: flex-end; }
+  .ge-fin .pl-bouton { border-color: transparent; color: var(--texte-2); } .ge-fin .pl-bouton:hover { background: none; text-decoration: underline; }
+  /* Changements pas encore enregistrés : rien ne part avant « Enregistrer ». */
+  .ge-barre { position: sticky; bottom: 0; z-index: 5; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 16px; align-items: center; padding: 12px 12px 12px 16px; background: #3a3632; border: 2px solid var(--bord); border-radius: 8px; box-shadow: 0 12px 32px rgba(0, 0, 0, .5); }
+  .ge-barre.alerte { background: #5b2320; border-color: var(--erreur, #ff7b6b); }
+  .ge-barre .rouge { color: #ff8a7a; }
+  .ge-barre-boutons { display: flex; gap: 8px; }
+  .ge-puces { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; max-height: 116px; overflow-y: auto; }
+  .ge-puce { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; max-width: 100%; padding: 0 4px 0 8px; background: var(--mur); border-radius: 6px; font-size: 13px; }
+  .ge-puce > span { flex: none; white-space: nowrap; } .ge-puce img { display: block; width: 18px; height: 18px; image-rendering: pixelated; object-fit: contain; flex: none; }
+  .ge-puce .ge-ico { width: 14px; height: 14px; } .ge-puce .avant, .ge-puce > .ge-ico { color: var(--texte-2); }
+  .ge-puce .apres { flex: 0 1 auto; min-width: 24px; overflow: hidden; text-overflow: ellipsis; }
+  .ge-puce button { display: grid; place-items: center; width: 24px; height: 24px; flex: none; padding: 0; background: none; border: 0; border-radius: 4px; color: var(--texte-2); cursor: pointer; } .ge-puce button:hover { color: var(--texte); background: #3a3632; } .ge-puce button .ge-ico { width: 10px; height: 10px; }
+  .ge-roue { width: 14px; height: 14px; flex: none; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: ge-tourne .8s linear infinite; }
+  @keyframes ge-tourne { to { transform: rotate(1turn); } }
+
+  .ge-jour { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 0 4px; font: 600 14px/20px var(--police); color: var(--texte-2); }
+  .ge-jour:first-child { padding-top: 0; }
+  .ge-jour span { display: inline-flex; align-items: center; gap: 8px; font-weight: 400; font-size: 13px; } .ge-jour .ge-tete { width: 16px; height: 16px; } .ge-jour .ge-ico { width: 14px; height: 14px; }
+  .ge-sauv { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: 16px; min-height: 48px; padding: 6px 0; border-top: 2px solid var(--filet); }
+  .ge-sauv b { font-weight: 600; } .ge-sauv.actuelle b { color: var(--cle); }
+  .ge-sauv > span { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; color: var(--texte-2); }
+  .ge-sauv small { font-size: 13px; color: var(--texte); }
+  .ge .ge-sauv .pl-bouton:disabled { cursor: default; } .ge-sauv .ge-ico { width: 14px; height: 14px; }
+
+  .ge-liste { display: grid; gap: 4px; max-height: min(420px, 55vh); overflow-y: auto; margin: 16px 0 0; padding: 0; }
+  .ge-liste li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 44px; list-style: none; }
+  .ge-liste li > img { width: 24px; height: 24px; image-rendering: pixelated; } .ge-liste li > span { overflow: hidden; text-overflow: ellipsis; } .ge-liste small { display: block; color: var(--texte-2); font-size: 13px; }
+  .ge-liste .pl-bouton { height: 32px; padding: 0 12px; }
+  .pl-fen .ge-ligne { margin-top: 16px; } .pl-fen.ge-large { width: min(662px, calc(100vw - 32px)); }
+
+  /* Nouveau serveur : une feuille sur toute la page. */
+  .ge-feuille { position: fixed; inset: 0; width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; background: var(--mur); color: var(--texte); overflow-y: auto; font: 14px/20px var(--police); }
+  .ge-feuille > header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px var(--marge); background: var(--mur); border-bottom: 2px solid var(--filet); }
+  .ge-feuille > header > span { background: var(--ruban); font: 800 15px/20px var(--dymo); font-stretch: 125%; padding: 2px 9px; box-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
+  .ge-feuille .ge { padding: 24px var(--marge) 40px; max-width: calc(760px + 2 * var(--marge)); }
+  .ge-jeux, .ge-deux { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .ge-jeux label, .ge-carte { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 16px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; font-weight: 600; cursor: pointer; }
+  .ge-jeux label:has(:checked) { background: #3a3632; border-color: var(--cle); } .ge-jeux label:focus-within:has(:focus-visible) { outline: 2px solid var(--cle); outline-offset: 2px; }
+  .ge-jeux input { position: absolute; opacity: 0; } .ge-jeux img { width: 32px; height: 32px; border-radius: 4px; image-rendering: pixelated; }
+  .ge-etiq { display: grid; gap: 6px; color: var(--texte-2); font-size: 13px; }
+  .ge-adresse { display: flex; align-items: center; height: 40px; background: var(--puits); border: 2px solid var(--bord); border-radius: 4px; } .ge-adresse:focus-within { border-color: var(--cle); }
+  .ge-adresse input { flex: 1; min-width: 0; height: 100%; padding: 0 0 0 12px; border: 0; background: none; color: var(--texte); font: 14px var(--mono); } .ge-adresse input:focus { outline: none; }
+  .ge-adresse > span { padding: 0 12px 0 4px; font: 14px var(--mono); color: var(--texte-2); white-space: nowrap; }
+  .ge-adresse select { width: auto; max-width: 55%; height: 100%; border: 0; font-family: var(--mono); color: var(--texte-2); }
+  .ge-etiq > .ge-champ { height: 40px; }
+  .ge-valide { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 12px 16px; } .ge-valide p { flex: 1 1 260px; color: var(--texte-2); font-size: 13px; } .ge-valide p.rouge { color: #ff8a7a; }
+  .ge-valide p a { color: inherit; text-decoration: underline; } .ge .ge-valide .pl-bouton { height: 40px; padding: 0 20px; }
+  .ge-ligne-r { display: flex; align-items: center; gap: 12px; min-height: 36px; } .ge-ligne-r > :last-child { margin-left: auto; } .ge-ligne-r > select { width: 190px; } .ge-ligne-r > span { flex: 1 1 0; min-width: 0; } .ge-ligne-r > .ge-deuxb { flex: none; display: flex; gap: 8px; } .ge-ligne-r small { display: block; color: var(--texte-2); font-size: 13px; }
+  .ge-etapes { display: grid; gap: 4px; margin: 0; padding: 0; } .ge-etapes li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 40px; list-style: none; color: var(--texte-3); }
+  .ge-etapes li.la { color: var(--texte); } .ge-etapes li.fait { color: var(--texte-2); } .ge-etapes li.fait .ge-ico { color: var(--ok); }
+  .ge-etapes small { display: block; color: var(--texte-2); font-size: 13px; } .ge-jauge { height: 6px; margin-top: 8px; border-radius: 3px; background: var(--filet); overflow: hidden; } .ge-jauge i { display: block; height: 100%; background: var(--cle); }
+  .pl-bas .ge-nouveau { display: flex; flex-direction: row; justify-content: flex-start; align-items: center; gap: 10px; width: 100%; height: 40px; flex: none; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--texte-2); font: 600 14px/20px var(--police); text-align: left; cursor: pointer; }
+  .pl-bas .ge-nouveau:hover { background: var(--survol); color: var(--texte); } .ge-nouveau .ge-ico { width: 20px; height: 20px; margin: 0 4px; }
+  @media (min-width: 761px) and (max-width: 1180px) { .pl-bas .ge-nouveau { justify-content: center; } .ge-nouveau span { display: none; } }
+  .ge-titre { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; } .ge-titre h2 { margin: 0; }
+  @media (max-width: 760px) {
+    .ge-grille { grid-template-columns: minmax(0, 1fr); } .ge-choix { grid-template-columns: 24px minmax(0, 1fr) auto 140px; } .ge-choix select { grid-column: 4; } .ge-choix .ge-relance { grid-column: 3; }
+    .ge-choix select:has([value="ItemAndEquipment"]) { grid-column: 1 / -1; }
+    .ge-mc-boutons { flex-direction: row; } .ge-mc-boutons > * { flex: 1; }
+    .ge-puce .ge-relance span { display: none; }
+    .ge-barre { grid-template-columns: minmax(0, 1fr); } .ge-barre-boutons > * { flex: 1; }
+    .ge-deux { grid-template-columns: minmax(0, 1fr); } .ge-sauv { gap: 12px; }
+    .ge-champ, .ge-adresse input { font-size: 16px; }
+  }
+  @media (prefers-reduced-motion: no-preference) { .ge-barre.alerte { animation: ge-secoue .35s; } @keyframes ge-secoue { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } } }
+</style>
+<script>
+(() => {
+  "use strict";
+  const C = window.Cloudex;
+  if (!C) return;
+  const { el, fenetre } = C;
+  // Une fenêtre ouverte passe devant la page : le mot s'affiche dedans, sinon elle le cache.
+  function dire(texte, non) {
+    C.dire(texte, non);
+    const mot = document.querySelector(".pl-mot"), devant = [...document.querySelectorAll("dialog[open]")].pop();
+    if (mot && devant) devant.append(mot);
+  }
+  // Images du jeu, les mêmes que dans l'appli (app/ui/minecraft).
+  const IMAGES = {
+    difficulte: "iVBORw0KGgoAAAANSUhEUgAAAAkAAAAJCAYAAADgkQYQAAAAO0lEQVR42mMgCfwXFv4PwshsDAUJ7Oz/YZLIfHRFYAxlYyrajdCNQu+GKkJVCMeYChAKcSvAVMhADgAAx9pBNfPU7EYAAAAASUVORK5CYII=",
+    mode: "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQBAMAAADt3eJSAAAAHlBMVEUAAAAz68srx6wnspqJZydoTh5JNhUOPzYoHgsIJSBDqdTeAAAAAXRSTlMAQObYZgAAAEVJREFUeNpjwArKywvANLuQsXoqmFU509gDKplkCaHZIowmgBkpDZMnQAQYgAywAMOkCRABhokTIAIMnFABqBYoowPNZgA7zw9D/CrJmgAAAABJRU5ErkJggg==",
+    sommeil: "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAACM0lEQVR4nLWWwU7jMBCGf6qFpEMRCuZSaTlwQOxz8ar7AuyeVuKAEBLVViEWStdJipTdQ3ZcJ03iSQ3/pW0ynvk8/m33CB79enz8CwCXZ2cAgDTPAQB6s2nFJYsF+uK+XV8fjeX/4gPgpA+rFd61HoxZ/3+3BnCcJLhZLi1EEADP6F1rHCcJksXCPusqzXPozaYBXS4H4yYBuOLiSqnRuPVIp7qaSYK4lb7iSqk9DwQDSBMdOla0BOz4h9UKaZ57PcBjeGcEAdz/+Ln7kWk8SYgnxHoBvt/dSUseJC/AzfnwVvpTbfeenUYnuDhprJVtayB7DQPgZKxsW7eKdWOvLhMAwHOq98YeBKAoAhHZ31cAjDF4NVVv/HOqW5DBAH0iIgvFMFOKTgK4//0G4G2v3X3r/ykAt+cxAMB0Jvg1ju337jtyl/4lEKCbdB5H9llRVvYdQ9CsiSEiGGO8eUUA8zhCUVat4vyczegWZg0ZdTIAi2fszpYLA2gVl0oMwEWKsoKiXSfGirpxQQDcfnf7deWuN68/dywIwNQ7A0pMNSVOBCCVO9uuWcck+kdkanjbOY+jlk8AQF0k4QAkQmwk2XaTAeZxZA8aXxfcA+nDANj13IkxCIZ1xwUDcGL3sygrL4hUol1ARM369hzHruzd4FzVPnk7wEkURYM+cDti6mbMhx1ERVnZE7BvXY0x9rJiA0oKiwFMDSDTvdcwy15Gs7ZPJDtC5IGmrZUt0IVxr2ppYdY/cEkYvIMK2nMAAAAASUVORK5CYII=",
+    joueursMax: "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAAJFBMVEUAAADg7+/E1tbmx4ytvLzOrG2Nm59ahJl6cWJ6b2BqYVJcRBeILO9mAAAAAXRSTlMAQObYZgAAAFNJREFUeNp9yjECgDAIQ1HaAI1y//s6CFKXsr1P5HBjqP6dpYO7d7jncJHln01nvCENVQvxlQYuV4vNJM2iDRAWUiaIzQaQ6RogXYv8d2G6LmL3AxycAnlPsxQsAAAAAElFTkSuQmCC",
+    distanceVue: "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAAKlBMVEUAAAD////04GNovb3ekjq9aigzkJCoX1igVhF+PzkeZWZVKSVTKwszFxLdsQeLAAAAAXRSTlMAQObYZgAAAFJJREFUeNp9yDsWwCAIBVHCR0F8+99uTpqAjdPdoUtqdnoN6cd5yNOOK68hos3fWf8IfliZy5NZzXZ5RjfljEyUtyMTVDZzdIf5phYiQEcA3XoBJtoCXYU3DgwAAAAASUVORK5CYII=",
+    distanceSimulation: "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAAJ1BMVEUAAAD797f99V///wD61krMzADpsRXclhOyZBFJaNg6U6x1KAIYFhaXvgRuAAAAAXRSTlMAQObYZgAAAGtJREFUeNpFykEOxDAIQ9GGcYmh3P+84walscTiP3H1qF1npBlwiG6e6XB+nXnfmVuo/mmReLo9Y0G4pB8i3o5swAvD8gCrylBVXPAYxjC46RqmQXMNU7BEpOwWcIoMkxRsUXW3iJTdm3b+AXJGBLvumfVeAAAAAElFTkSuQmCC",
+    pvp: "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAAJFBMVEUAAABERET///9ra2soHgtoTh5JNhWJZyeWlpa+vr7Y2NgYGBikrEiaAAAAAXRSTlMAQObYZgAAAExJREFUeNp9zVEOgDAIA1DKNkV6//uaGSP2Y+OHvBLApACo3am+nHvnws9lZM3RIDZDMGO6gmiva0l8DAL8+exGfgkw+uyspzQpUoMb9sgB/CdGlcMAAAAASUVORK5CYII=",
+    garderInventaire: "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAAHlBMVEUAAAD9++747qXq24TRp11B5n/Fh0IAu0agWyOFQA8RGs9sAAAAAXRSTlMAQObYZgAAAF1JREFUeNptzkkOwDAMAsDYEGr+/+FK6RJXKjfPATz+UyvtxsoWIyIT3kAmyAYxyZgN5hE5jwZigvKetAD5ni7QoERZV69dGQmw7PcxklQrrRWPLZTk8QV6dPFTeAJoLQLslSF6LQAAAABJRU5ErkJggg==",
+    monstres: "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQBAMAAADt3eJSAAAAMFBMVEUAAADk5OSl2ptgyVN6onw6tD0TniYnjjA9fTszbi4rYSRCTkAeThgWOREPJwwAAABufZ9wAAAAAXRSTlMAQObYZgAAAGpJREFUeNpjQAarVkFormSzBWDGMtPgLIiAqpnGAhDDUDhU7QBIRn2SzfVuIGOx5lGbZz5AxiKjqKvmOUDG0uYz78K9gYzlwff/p4AYy1Ifx5f1gLS3lZRngLQznOjw6GEAAZ7Tuw8gOQEAZkIhXnCZkycAAAAASUVORK5CYII=",
+    phantoms: "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAAHlBMVEUAAACCbXLDuaHc2cCOf3qpm4ecioN+YnuVjHlvUWx4XYtIAAAAAXRSTlMAQObYZgAAAGJJREFUeNqVjzkSxDAIBD2XLf7/4S2k9RE4MQFFN0zA9qEAPGEDpcuBbDblWiztjqlTSDZp4ziqmTEphRrrwJN3akwBKr2/E3KSmM+EAkp/UabQPEYn2vRUAJqXqZqtXn/8Afv5AmLOG89GAAAAAElFTkSuQmCC",
+    nether: "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAADhUlEQVR4nC3PW2/bVBwA8P85dnxJk9ixc++Spg1t2myIFY2hSUioEg8g3vgAfEmeqglNXKRKoEGldVsb3DQhza1xfb/kOD4+vPD7Bj/0PX79uqvoupTjOG+TJCnNsnlkWQgQelLQtMc4DB9Ty/qk8ORJt6Eof48Xi0U6m/Egis1crcb/cNbvP8w3m7uZ6x52VHVtxvFN6DgIMDZjUfRS308gjq1NGC5HjhNnhKioUhEwzzMA4G+Hvu8GhLx8Ua+//Wu9/uhMpwyyrJVrtXpVTUOoWr1dW5YqyrIs8PzV43Rqs9WqAe32rqIo+N18sUgopZeXpnnljMcEwrAjdDov+62WExKSbCn10yjyyWbz/FTXe8VmU4RicUXncyuMIt6iloVChB7ofA7A2Kelk5Nuo1QaTmz7vW8YMhQKDBibJJZ1/ivAUVPXEWq3r73p1Ijv7nAOBCHONpscyPJgp9///Fm1Opq77gf/9pZBlsUQBBKWJAQIjRPDuJqtVvu7ivJFvdcDQIj/qnN0tLLDcB37/vG+phmG634MRiMAhMq4WkUAIGFRrIh7e9P44WGZLhZvDYxfHDabB+7eHvoxf3GxjG17y7bbtlyrOUkUudTzJCRJMYvj5/r+vr8hpCSLYkoZu7QNg0GWlbGuF3OShPWdfF7GksQhnqeMMQaM5XE+TyHLEghDDmN8sq/rTweatgp8nwOeBwDolDQtnxMEfuUHQZhFUYHL54/bmkYSVf19MhymsN3quNH417FtjkPofhEEbVVR5EAQHjaOY0ZhmGaUYpN4XsrSdJGOx3+M7u9lieO+HQwGZa5cRgCwW1IUK4jjwUm5XNPz+Vm8XnvMtr1tGLppEGBNKBZPq93uDlQqNnWcd+P1WikLwjenBwcSJwhRst1+dlytLmZx/ObGMCLwvApXq52d9HoVQVFwmlHarO/snB32+zKS5RlZLn+6uLlJCKWdsqoWJEEI/e32z8l06jHTrHOt1qvDdluWeT7Nsgx9h8/PMWD89aDbJYTSN/8MhyGs13Wu20WAkMTlcmbiOCG4bpVrNJ41Gw1VEcWfPxgGYYTgjGUZYUlyNTLN3qBYfNXp9eT/OwAAESUkhiAoIU37stduxyRNz99fX3vMNHngON5hy2Und3DAIYR++2W55BBClZyqphmlT1v1uuVvNshH6FCvVGyXkMv1ZJJAFOVBUShk2X/WP/sVcKkqHwAAAABJRU5ErkJggg==",
+    blocsCommande: "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAB5ElEQVR4nH2SMWgTYRiGnwuhDSGpXMwRcIrJYgeJLoJ26ZTFQQdxsFQDguCQLg4qJTWotToV2iFDl2C4DrZQF5fToUNDoIN6iKRL7BVJypG0QS1y5gJxsHfJ3aW+8MMP7/d8P/zvK1TmrvU41qgYY0fd5lzqEn/aOm4N831u8+KNLDvqNqNibCjs9n1u0/h56Biyzkm+8HHxXm/QtBQYi3A//4xowE/L6FLI5zz+p/VlhNXMhZ4bBiiWitx9sYFpmhiGwZuF22SmM46ZwFgE4X32Sq/56zfJ1AQjsbgN33m6Rr3+3R5uHRzyef25vaSja9TUMr6QKCGFg9TUMh1d88DtuQcARE9HSKRnKJaKNiyFgwhWjEftJvOVBksrCnt7u54ILX3b1diQF5i9fIaQKPVjDIkS0YAf0zQBOFWdB+DL8ksAJt+WAGjU94kG/IREyduDltG1X/oxPgvA+ewjADavT/f/w+gO70Ehn+P1k5u0DvqJrHx4bN+3tioYX9co5HMn96Cja6wqmyTSMyTOxj3wrfQkI7H4/3swuKRR3wdwwJYcPRhPTzl+u6NrPJTf2U18NXXVAQNUFflfjEftJoNLBnO25C5bVZGRwkH8VoTQpKrIJFMTNmxFdbyCmlommcLh/wVoWBkptirOzQAAAABJRU5ErkJggg==" };
+  const PNG = "data:image/png;base64,", imageMc = (cle) => el("img", { class: "ge-img", alt: "", src: IMAGES[cle] ? PNG + IMAGES[cle] : cle.startsWith("/") ? cle : "/api/icone?nom=" + cle });
+  // Un serveur Palworld montre les objets de Palworld.
+  const objetPal = (nom) => "/api/ui-palworld?sorte=atelier&n=" + nom, surPalworld = () => (C.ctx().serveur || {}).jeu === "palworld";
+  const TRAITS = { croix: '<path d="m5 5 14 14M19 5 5 19" stroke-width="3.6"/>', vers: '<path d="M4 12h16M14 6l6 6-6 6" stroke-width="2.6"/>', relance: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>', cadenas: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+    crayon: '<path d="M4 20h4L19 9l-4-4L4 16Z"/>', corbeille: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', plus: '<path d="M12 5v14M5 12h14"/>', fait: '<path d="m5 12.5 4.5 4.5L19 7.5" stroke-width="3"/>' };
+  function ico(nom) {
+    const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    for (const [k, v] of Object.entries({ class: "ge-ico", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2.2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) s.setAttribute(k, v);
+    s.innerHTML = TRAITS[nom];
+    return s;
+  }
+  const bouton = (texte, clic, style, icone) => el("button", { type: "button", class: "pl-bouton " + (style || ""), clic }, icone && ico(icone), el("span", { texte }));
+  // Un bouton qui travaille garde sa largeur et montre une roue.
+  function occuper(b, oui) {
+    if (oui === !!b.querySelector(".ge-roue")) return;
+    if (oui) b.prepend(el("span", { class: "ge-roue" })); else b.querySelector(".ge-roue").remove();
+    b.disabled = oui;
+  }
+  const relance = (texte) => el("span", { class: "ge-relance", title: "Au prochain démarrage du serveur" }, ico("relance"), texte && el("span", { texte }));
+  const tete = (pseudo) => el("img", { class: "ge-tete", alt: "", src: "https://mc-heads.net/avatar/" + (/^[A-Za-z0-9_]{1,16}$/.test(pseudo) ? pseudo : "MHF_Steve") + "/32" });
+  const pourComparer = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[’‘`]/g, "'").replace(/\s+/g, " ").trim();
+  // Pour ce qui touche tout le monde : on tape le nom du serveur.
+  function confirmerNom({ titre, texte, nom, bouton: libelle, action }) {
+    const champ = el("input", { "aria-label": "Nom du serveur", placeholder: nom, autocomplete: "off", spellcheck: "false", maxlength: String(Math.max(40, nom.length + 8)) });
+    const oui = el("button", { class: "pl-bouton danger", texte: libelle, disabled: true });
+    const form = el("form", {}, champ, el("div", { class: "pl-fin" }, el("button", { type: "button", class: "pl-bouton", texte: "Annuler", clic: () => f.close() }), oui));
+    const bon = () => pourComparer(champ.value) === pourComparer(nom);
+    champ.addEventListener("input", () => { oui.disabled = !bon(); });
+    form.addEventListener("submit", (ev) => { ev.preventDefault(); if (!bon()) return; f.close(); action(); });
+    const f = fenetre({ titre, texte: texte + " Pour confirmer, tape le nom du serveur : " + nom, contenu: form });
+    champ.focus();
+  }
+
+  // ---------- la ligne du serveur, comme dans l'écran Multijoueur de Minecraft (copie de dessinerLigne, app/ui) ----------
+  const COULEURS_MC = { 0: "#000000", 1: "#0000aa", 2: "#00aa00", 3: "#00aaaa", 4: "#aa0000", 5: "#aa00aa", 6: "#ffaa00", 7: "#aaaaaa", 8: "#555555", 9: "#5555ff", a: "#55ff55", b: "#55ffff", c: "#ff5555", d: "#ff55ff", e: "#ffff55", f: "#ffffff" };
+  const GRIS_MC = "#808080", JEU = "https://assets.mcasset.cloud/26.2/assets/minecraft/", INCONNU = JEU + "textures/misc/unknown_server.png";
+  const sansCouleurs = (t) => String(t || "").replace(/§./g, "").replace(/\s+/g, " ").trim();
+  let policeMc = null;
+  async function chargerPolice() {
+    const lire = (chemin) => new Promise((ok, non) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => ok(i); i.onerror = non; i.src = JEU + "textures/" + chemin; });
+    const glyphes = new Map([[" ", { avance: 4 }]]);
+    const pages = (await (await fetch(JEU + "font/include/default.json")).json()).providers.filter((p) => p.type === "bitmap" && /(ascii|accented)\.png$/.test(p.file));
+    for (const page of pages) {
+      const img = await lire(page.file.replace(/^minecraft:/, "")), lignes = page.chars.map((l) => [...l]), l = img.width / lignes[0].length, h = img.height / lignes.length;
+      const toile = el("canvas", { width: img.width, height: img.height }), g = toile.getContext("2d", { willReadFrequently: true });
+      g.drawImage(img, 0, 0);
+      const px = g.getImageData(0, 0, img.width, img.height).data;
+      // Largeur d'une lettre : sa dernière colonne de pixels allumés, comme dans le jeu.
+      lignes.forEach((ligne, y0) => ligne.forEach((car, x0) => {
+        if (car === "\u0000" || glyphes.has(car)) return;
+        let large = 0;
+        for (let x = l - 1; x >= 0 && !large; x--) for (let y = 0; y < h; y++) if (px[((y0 * h + y) * img.width + x0 * l + x) * 4 + 3]) { large = x + 1; break; }
+        glyphes.set(car, { img, x: x0 * l, y: y0 * h, l: large, h, haut: page.ascent, avance: large + 1 });
+      }));
+    }
+    return { glyphes, allume: await lire("gui/sprites/server_list/ping_5.png"), eteint: await lire("gui/sprites/server_list/unreachable.png") };
+  }
+  const ligneMc = () => el("div", { class: "ge-ligne" }, el("img", { alt: "", src: INCONNU }), el("canvas", { role: "img" }));
+  // description null : serveur éteint, le jeu ne joint personne.
+  function dessinerLigne(zone, { nom, description, logo, joueurs, max }) {
+    const vignette = zone.querySelector("img"), toile = zone.querySelector("canvas"), allume = description !== null;
+    if (vignette.getAttribute("src") !== (logo || INCONNU)) vignette.src = logo || INCONNU;
+    zone.refaire = () => dessinerLigne(zone, { nom, description, logo, joueurs, max });
+    if (!policeMc) policeMc = chargerPolice().then((p) => { policeMc = p; }, () => {});
+    if (!policeMc.glyphes) { policeMc.then(() => { if (policeMc.glyphes && zone.isConnected) zone.refaire(); }); return; }
+    const L = Math.floor((zone.clientWidth - 4) / 2);
+    if (L < 60) return;
+    toile.width = L; toile.height = 40;
+    toile.style.width = L * 2 + "px"; toile.style.height = "80px";
+    const g = toile.getContext("2d");
+    g.translate(0, 4);   // l'accent des majuscules dépasse en haut
+    const signe = (car) => policeMc.glyphes.get(car) || policeMc.glyphes.get(car === "’" ? "'" : "?");
+    const poser = (car, x, y, couleur) => {
+      const s = signe(car);
+      if (!s.l) return;
+      const c = el("canvas", { width: s.l, height: s.h }), k = c.getContext("2d");
+      k.drawImage(s.img, s.x, s.y, s.l, s.h, 0, 0, s.l, s.h);
+      k.globalCompositeOperation = "source-in"; k.fillStyle = couleur; k.fillRect(0, 0, s.l, s.h);
+      g.drawImage(c, x, y + 7 - s.haut);
+    };
+    // Un texte est une suite de [lettre, couleur, gras] ; son ombre d'abord, un pixel plus bas à droite.
+    const ombre = (c) => "#" + [1, 3, 5].map((i) => (parseInt(c.slice(i, i + 2), 16) >> 2).toString(16).padStart(2, "0")).join("");
+    const avance = ([car, , gras]) => signe(car).avance + (gras ? 1 : 0), large = (suite) => suite.reduce((n, l) => n + avance(l), 0);
+    const ecrire = (suite, x, y) => { for (const d of [1, 0]) { let cx = x + d; for (const l of suite) { const c = d ? ombre(l[1]) : l[1]; poser(l[0], cx, y + d, c); if (l[2]) poser(l[0], cx + 1, y + d, c); cx += avance(l); } } };
+    const uni = (t, c) => [...t].map((car) => [car, c, false]);
+    const droite = allume ? [...uni(String(joueurs), "#aaaaaa"), ...uni("/", "#555555"), ...uni(String(max), "#aaaaaa")] : [];
+    g.drawImage(allume ? policeMc.allume : policeMc.eteint, L - 15, 0);
+    ecrire(droite, L - 20 - large(droite), 1);
+    const titre = uni(nom, "#ffffff");
+    while (titre.length && large(titre) > L - 60 - large(droite)) titre.pop();
+    ecrire(titre, 35, 1);
+    const texte = allume ? String(description || "") : "Impossible de se connecter au serveur";
+    toile.setAttribute("aria-label", nom + ", " + sansCouleurs(texte));
+    // Deux lignes au plus, coupées entre deux mots.
+    const lignes = [];
+    let couleur = allume ? GRIS_MC : "#ff0000", gras = false;
+    for (const paragraphe of texte.split("\n")) {
+      let ligne = [], mot = [];
+      const finir = () => { if (ligne.length && large(ligne) + large(mot) > L - 37) { lignes.push(ligne); ligne = []; } ligne.push(...mot); mot = []; };
+      for (let i = 0; i < paragraphe.length; i++) {
+        if (paragraphe[i] === "§") {
+          const k = (paragraphe[++i] || "").toLowerCase();
+          if (COULEURS_MC[k]) { couleur = COULEURS_MC[k]; gras = false; } else if (k === "l") gras = true; else if (k === "r") { couleur = GRIS_MC; gras = false; }
+          continue;
+        }
+        mot.push([paragraphe[i], couleur, gras]);
+        if (paragraphe[i] === " ") finir();
+      }
+      finir(); lignes.push(ligne);
+    }
+    lignes.slice(0, 2).forEach((l, i) => ecrire(l, 35, 12 + 9 * i));
+  }
+
+  // ---------- où en est le serveur ----------
+  function moment(c) {
+    const e = c.etat, h = (c.serveur || {}).hebergeur, mode = e ? e.mode : h ? "autre" : "libre";
+    const enLigne = mode === "moi" ? e.etat === "enligne" : mode === "autre" && !!h && h.etat === "enligne";
+    // Place prise un instant pour changer le monde du cloud, sans lancer le serveur.
+    const travaux = mode === "moi" ? !!(e.reglages || e.majPlugins || e.retour) : mode === "autre" && !!h && ["reglages", "plugins", "retour"].includes(h.etat);
+    const libre = mode === "libre" && !!e && e.peutChanger && !e.maj && !e.relais && !e.reserve && !e.envoiRate && !e.codeRefuse;
+    return { mode, enLigne, libre, enMarche: mode !== "libre" && !travaux, ouvert: !!(c.pc && c.pc.ouvert), g: (e && e.gestion) || {}, hote: mode === "autre" && h ? h.pseudo : null };
+  }
+  const nomDe = (c) => (c.serveur || {}).nom || "";
+  // Rien à lire tant que Cloudex est fermé : la page le dit, et se remplit dès qu'il s'ouvre.
+  const ferme = (c) => el("div", { class: "pl-vide" }, el("p", { texte: c.pc ? "Cloudex est fermé sur " + c.pc.nom + "." : "Cloudex est fermé." }));
+
+  // ---------- page Réglages ----------
+  const nombre = (n) => String(n), chunks = (n) => n + " chunks";
+  const CHOIX = [["difficulte", "Difficulté", [["peaceful", "Paisible"], ["easy", "Facile"], ["normal", "Normale"], ["hard", "Difficile"]]],
+    ["mode", "Mode de jeu", [["survival", "Survie"], ["creative", "Créatif"], ["adventure", "Aventure"], ["spectator", "Spectateur"]]],
+    ["sommeil", "Pour passer la nuit", [[100, "Tous dorment"], [50, "La moitié dort"], [0, "Un seul dort"]], (n) => n + " % dorment"],
+    ["joueursMax", "Joueurs maximum", [5, 10, 20, 30, 50].map((n) => [n, nombre(n)]), nombre],
+    ["distanceVue", "Distance de vue", [6, 8, 10, 12, 16].map((n) => [n, chunks(n)]), chunks],
+    ["distanceSimulation", "Distance de simulation", [4, 6, 8, 10].map((n) => [n, chunks(n)]), chunks]];
+  // Ceux d'un serveur neuf (ReglagesServeur, Creation.cs). Ceux de Palworld arrivent avec ses réglages.
+  const DEFAUTS_MC = { difficulte: "normal", mode: "survival", sommeil: 100, joueursMax: 20, distanceVue: 10, distanceSimulation: 8, pvp: true, garderInventaire: false, monstres: true, phantoms: true, nether: true, blocsCommande: false };
+  const BASCULES = [["pvp", "PvP"], ["garderInventaire", "Garder l’inventaire"], ["monstres", "Monstres"], ["phantoms", "Phantoms"], ["nether", "Portails du Nether"], ["blocsCommande", "Blocs de commande"]];
+  const SERVEUR = [["bedrock", "Joueurs Bedrock", "Bedrock"], ["verifComptes", "Vérifier les comptes", "Name_Tag"], ["arretVide", "Éteindre s’il est vide", "Redstone_Lamp", objetPal("CampFire")]];
+  // Palworld : [titre, [clé du jeu, nom, valeurs, format, image], [clé du jeu, nom, image]]. Bornes et défauts : ReglagesPalworld (Reglages.cs).
+  const objet = (id) => "/api/objet-palworld?id=" + id, repere = (n) => "/api/ui-palworld?sorte=boussole&n=" + n, lePal = (id) => "/api/pal?id=" + id;
+  const enFr = (n) => String(n).replace(".", ","), fois = (n) => "× " + enFr(n), duree = (h) => (!h ? "Tout de suite" : h < 1 ? Math.round(h * 60) + " min" : enFr(Math.round(h * 100) / 100) + " h");
+  const TAUX = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5];
+  const taux = (k, nom, image, l) => [k, nom, (l || TAUX).map((n) => [n, fois(n)]), fois, image], combien = (k, nom, image, l) => [k, nom, l.map((n) => [n, nombre(n)]), nombre, image];
+  const PARTIE_PAL = [
+    ["Partie", [taux("ExpRate", "Expérience", objet("Consume_ExpBoost_01"), [...TAUX, 10, 20]), taux("PalCaptureRate", "Chances de capture", objet("PalSphere"), [0.5, 0.8, 1, 1.5, 2, 3, 5]),
+      ["PalEggDefaultHatchingTime", "Éclosion d’un œuf énorme", [0, 0.5, 1, 2, 5, 12, 24, 72].map((h) => [h, duree(h)]), duree, objetPal("HatchingPalEgg")],
+      taux("DayTimeSpeedRate", "Vitesse du jour", objetPal("Clock01_Wall_Iron")), taux("NightTimeSpeedRate", "Vitesse de la nuit", objet("Essential_Lantern")), taux("WorkSpeedRate", "Vitesse de travail", objet("Food_Elixir_workspeed_01")),
+      taux("PalSpawnNumRate", "Pals sauvages", lePal("SheepBall"), [0.5, 0.75, 1, 1.5, 2, 3]), ["RandomizerType", "Pals mélangés", [["None", "Non"], ["Region", "Dans chaque région"], ["All", "Partout"]], null, lePal("PinkCat")]],
+      [["bEnableInvaderEnemy", "Raids", objetPal("Hunter_Flag")], ["EnablePredatorBossPal", "Pals prédateurs", repere("Bounty")], ["bAllowGlobalPalboxImport", "Pals d’autres mondes", objetPal("GlobalPalStorage")]]],
+    ["Combat", [["DeathPenalty", "Perdu à la mort", [["None", "Rien"], ["Item", "Objets, sans l’équipement"], ["ItemAndEquipment", "Objets et équipement"], ["All", "Tout, Pals compris"]], null, objetPal("Headstone")],
+      taux("PlayerDamageRateAttack", "Dégâts des joueurs", objet("Food_Elixir_attack_01")), taux("PlayerDamageRateDefense", "Dégâts subis, joueurs", objet("Armor_Shield_01")),
+      taux("PalDamageRateAttack", "Dégâts des Pals", objet("Accessory_Otomo_Attack_up")), taux("PalDamageRateDefense", "Dégâts subis, Pals", objet("Accessory_Otomo_Defense_up"))],
+      [["bIsPvP", "PvP", objet("Weapon_Sword")], ["bEnableFriendlyFire", "Dégâts entre alliés", objetPal("Trap_LegHold")]]],
+    ["Joueurs", [taux("PlayerStomachDecreaceRate", "Faim", objet("Food_Baked_Berries")), taux("PlayerStaminaDecreaceRate", "Fatigue", objet("Food_Elixir_stamina_01")), taux("PlayerAutoHPRegeneRate", "Soin naturel", objet("Food_Potion")),
+      taux("PlayerAutoHpRegeneRateInSleep", "Soin en dormant", objetPal("PlayerBed_03")), taux("ItemWeightRate", "Poids des objets", objet("Essential_AdditionalInventory_001")), taux("EquipmentDurabilityDamageRate", "Usure de l’équipement", objetPal("RepairBench"), [0, ...TAUX])], []],
+    ["Pals", [taux("PalStomachDecreaceRate", "Faim", objetPal("PalFoodBox")), taux("PalStaminaDecreaceRate", "Fatigue", objet("Food_Elixir_stamina_02")), taux("PalAutoHPRegeneRate", "Soin naturel", objetPal("PalMedicineBox")),
+      taux("PalAutoHpRegeneRateInSleep", "Soin dans la Palbox", objetPal("PalBoxV2")), taux("MonsterFarmActionSpeedRate", "Production du ranch", objetPal("MonsterFarm"))], []],
+    ["Ressources", [taux("CollectionDropRate", "Récoltes", objetPal("StonePit")), taux("EnemyDropItemRate", "Butin", objet("Food_Meat")), taux("CollectionObjectHpRate", "Solidité", objetPal("MiningTool")), taux("CollectionObjectRespawnSpeedRate", "Délai de retour", objetPal("StationDeforest2")),
+      taux("ItemCorruptionMultiplier", "Nourriture qui pourrit", objetPal("CoolerBox"), [0, ...TAUX]), ["SupplyDropSpan", "Ravitaillement toutes les", [30, 60, 120, 180, 360, 720].map((m) => [m, duree(m / 60)]), (m) => duree(m / 60), objet("Material_MeteorDrop")],
+      taux("FishingDifficultyRate", "Difficulté de la pêche", objetPal("FishingPond1"), [0.1, 0.25, 0.5, 0.8, 1])], []],
+    ["Bases", [combien("BaseCampMaxNumInGuild", "Bases par guilde", objetPal("BaseCampBattleDirector"), [1, 2, 3, 4, 5, 6, 8, 10]), combien("BaseCampWorkerMaxNum", "Pals par base", objetPal("BaseCampWorkHard"), [5, 10, 15, 20, 25, 30, 40, 50]), combien("GuildPlayerMaxNum", "Joueurs par guilde", objetPal("GuildChest"), [4, 10, 20, 32]),
+      taux("BuildObjectHpRate", "Solidité", objetPal("Stone_Foundation")), taux("BuildObjectDamageRate", "Dégâts subis", objetPal("DefenseWall")), taux("BuildObjectDeteriorationDamageRate", "Usure", objetPal("Wood_Foundation"), [0, ...TAUX])], []],
+    ["Joueurs en ligne", [combien("ServerPlayerMaxNum", "Joueurs maximum", objetPal("Chair01_Stone"), [4, 8, 16, 32])],
+      [["bEnableFastTravel", "Voyage rapide", repere("FTtower")], ["bEnableFastTravelOnlyBaseCamp", "Seulement entre bases", objetPal("EagleStatueReplica")], ["bIsStartLocationSelectByMap", "Départ au choix", objet("Consume_TreasureMap01")],
+        ["bExistPlayerAfterLogout", "Rester là en partant", objetPal("PlayerBed_02")], ["bShowPlayerList", "Liste des joueurs", objetPal("Signboard")], ["bEnableVoiceChat", "Chat vocal", objet("Essential_WhaleWhistle")]]]];
+  // Difficultés du jeu : DT_OptionWorldPresetTable, dans les fichiers du serveur (1.1, lue le 23/12/2026). Le reste n'y change pas.
+  const TOUCHES = ["ExpRate", "PalCaptureRate", "PlayerDamageRateAttack", "PlayerDamageRateDefense", "CollectionDropRate", "EnemyDropItemRate", "FishingDifficultyRate", "PalEggDefaultHatchingTime", "DeathPenalty"];
+  const DIFFICULTES = [["facile", "Facile", [1.3, 2, 1.5, 0.7, 2, 2, 0.8, 0.5, "None"]], ["normale", "Normale", [1, 1, 1, 1, 1, 1, 1, 1, "Item"]], ["difficile", "Difficile", [0.8, 0.8, 0.5, 1.5, 0.5, 0.5, 1, 2, "All"]]];
+  const DIFFICULTE = "/api/ui-palworld?sorte=ennemi&n=strong", difficulteDe = (lire) => (DIFFICULTES.find((d) => TOUCHES.every((k, i) => lire(k) === d[2][i])) || ["", "Personnalisée"]);
+  const ouiNon = (v) => (v ? "Oui" : "Non");
+  let barreEnCours = null;   // changements pas enregistrés : quitter la page la fait rougir
+
+  function selectionner(champ, liste, v) {
+    if (champ.length !== liste.length || liste.some(([x], i) => champ.options[i].value !== String(x))) champ.replaceChildren(...liste.map(([x, t]) => new Option(t, x)));
+    champ.value = v === undefined ? "" : v;
+  }
+  const bascule = (image, nom, change, plus) => {
+    const champ = el("input", { type: "checkbox" }), attend = relance();
+    champ.addEventListener("change", () => change(champ.checked));
+    return { champ, attend, ligne: el("label", { class: "ge-inter" }, imageMc(image), el("span", {}, nom, plus && el("small", { texte: plus })), attend, champ, el("i")) };
+  };
+
+  function pageReglages(zone, depart) {
+    // Page rechargée : le jeu du serveur arrive juste après.
+    if (!depart.serveur) { let la = false; depart.suivre((x) => { if (!la && x.serveur && zone.isConnected) { la = true; pageReglages(zone, x); } }); return; }
+    const mc = ((depart.serveur || {}).jeu || "minecraft") === "minecraft";
+    let c = depart, lus = null, refus = null, voulus = {}, poses = {}, erreur = null, envoi = false, lecture = false, cle = null, puces = null;
+    const actuelle = (k) => (k in poses ? poses[k] : !lus ? undefined : k === "arretVide" || k === "bedrock" ? lus[k] : k === "logo" ? lus.logo || "" : (lus.valeurs || {})[k]);
+    const voulue = (k) => (k in voulus ? voulus[k] : actuelle(k));
+    const vouloir = (k, v) => { erreur = null; document.querySelectorAll(".pl-mot").forEach((x) => x.remove()); if (v === actuelle(k)) delete voulus[k]; else voulus[k] = v; montrer(); };
+    // Attend le prochain démarrage du serveur qui tourne.
+    const attendra = (k) => {
+      if (k === "arretVide" || !lus || !moment(c).enMarche) return false;
+      if (k === "bedrock") return !lus.bedrockAttend;
+      return (k === "verifComptes" || !lus.enDirect) && !(typeof voulus[k] === "boolean" && (lus.redemarrage || []).includes(k));
+    };
+
+    // ---- l'écran
+    const suivis = [{ cle: "logo", nom: "Logo", dire: (v) => el("img", { alt: v ? "" : "Aucun", src: v || INCONNU }) }, { cle: "description", nom: "Description", dire: sansCouleurs, sansAvant: true }];
+    const suivre = (k, nom, image, dit, o, montre) => { suivis.push({ cle: k, nom, image, dire: dit, ...o, montre }); return o.ligne; };
+    const ligne = ligneMc(), logo = bouton("Logo", () => fichier.click(), "", "crayon"), sansLogo = el("button", { type: "button", class: "pl-bouton ge-carre", title: "Retirer le logo", "aria-label": "Retirer le logo", clic: () => vouloir("logo", "") }, ico("corbeille"));
+    const description = bouton("Description", changerDescription, "", "crayon"), fichier = el("input", { type: "file", accept: "image/*", hidden: true });
+    fichier.addEventListener("change", choisirLogo);
+    const blocLigne = el("div", { class: "ge-mc" }, ligne, el("div", { class: "ge-mc-boutons" }, el("span", {}, logo, sansLogo), description), fichier);
+    const tuileServeur = el("section", { class: "ge-tuile" }, el("div", { class: "ge-grille" }, SERVEUR.filter(([k]) => mc || k === "arretVide").map(([k, nom, duMinecraft, duPalworld]) => { const image = mc ? duMinecraft : duPalworld, b = bascule(image, nom, (v) => vouloir(k, v)); return suivre(k, nom, image, ouiNon, b, (v) => { b.champ.checked = !!v; }); })));
+    // « Faim » existe pour les joueurs et pour les Pals : la barre dit lesquels.
+    const enDouble = (nom) => PARTIE_PAL.filter((g) => g[1].some((x) => x[1] === nom)).length > 1;
+    const choix = (titre, [k, nom, valeurs, autre, image = k]) => {
+      const champ = el("select", { class: "ge-champ" }), attend = relance(), dit = (v) => { const x = valeurs.find((y) => y[0] === v); return x ? x[1] : autre ? autre(v) : String(v); };
+      champ.addEventListener("change", () => vouloir(k, autre ? Number(champ.value) : champ.value));
+      // Une valeur réglée autrement (en jeu, à la création) garde sa place dans la liste.
+      return suivre(k, enDouble(nom) ? nom + " (" + titre.toLowerCase() + ")" : nom, image, dit, { ligne: el("label", { class: "ge-choix" }, imageMc(image), el("span", { texte: nom }), attend, champ), champ, attend },
+        (v) => selectionner(champ, valeurs.some((x) => x[0] === v) || v === undefined ? valeurs : [...valeurs, [v, dit(v)]].sort((a, b) => a[0] - b[0]), v));
+    };
+    const parDefaut = bouton("Réglages par défaut", () => { erreur = null; for (const [k, v] of ecarts()) { if (v === actuelle(k)) delete voulus[k]; else voulus[k] = v; } montrer(); });
+    // La difficulté de Palworld n'est pas un réglage : elle en remplit plusieurs.
+    const niveau = el("select", { class: "ge-champ" });
+    niveau.addEventListener("change", () => remplir(DIFFICULTES.find((d) => d[0] === niveau.value)[2]));
+    const remplir = (valeurs) => { erreur = null; TOUCHES.forEach((k, i) => { if (valeurs[i] === actuelle(k)) delete voulus[k]; else voulus[k] = valeurs[i]; }); montrer(); };
+    const partie = el("div", { class: "ge-parties" }, (mc ? [["Partie", CHOIX, BASCULES]] : PARTIE_PAL).map(([titre, lesChoix, bascules], i) => el("section", { class: "ge-tuile" },
+      el("div", { class: "ge-tete-tuile" }, el("h4", { texte: titre }), !i && parDefaut),
+      el("div", { class: "ge-grille" }, !mc && !i && el("label", { class: "ge-choix" }, imageMc(DIFFICULTE), el("span", { texte: "Difficulté" }), niveau), lesChoix.map((x) => choix(titre, x))),
+      bascules.length > 0 && el("div", { class: "ge-grille" }, bascules.map(([k, nom, image = k]) => { const b = bascule(image, nom, (v) => vouloir(k, v)); return suivre(k, nom, image, ouiNon, b, (v) => { b.champ.checked = !!v; }); })))));
+    // Réglages de la partie qui ne sont pas à leur valeur par défaut. Hardcore : la difficulté est imposée.
+    const ecarts = () => Object.entries(mc ? DEFAUTS_MC : (lus && lus.defauts) || {}).filter(([k, v]) => voulue(k) !== undefined && voulue(k) !== v && !(k === "difficulte" && actuelle("hardcore")));
+    const note = el("p", { class: "ge-note" }), supprimer = el("div", { class: "ge-fin", hidden: true }, bouton("Supprimer le serveur", confirmerSuppression));
+    const dit = el("p", { role: "status" }), lesPuces = el("div", { class: "ge-puces" }), annuler = bouton("Annuler", () => { voulus = {}; erreur = null; montrer(); }), garder = bouton("Enregistrer", demanderEnregistrer, "principal");
+    const barre = el("div", { class: "ge-barre", hidden: true }, lesPuces, dit, el("div", { class: "ge-barre-boutons" }, annuler, garder));
+    const page = el("div", { class: "ge" }, note, mc && blocLigne, tuileServeur, partie, supprimer, barre);
+    zone.replaceChildren(page);
+    const taille = new ResizeObserver(() => { if (ligne.refaire) ligne.refaire(); });
+    if (mc) taille.observe(ligne);
+
+    async function lire() {
+      lecture = true; refus = null;
+      try {
+        const r = await c.ordre("reglagesLire", {}, 70000);
+        if (r.valeurs && r.valeurs.sommeil <= 1) r.valeurs.sommeil = 0;   // 0 ou 1 % : un seul joueur suffit
+        lus = r; poses = {};
+        for (const k of Object.keys(voulus)) if (voulus[k] === actuelle(k)) delete voulus[k];
+      } catch (e) { refus = e.message; }
+      lecture = false; montrer();
+    }
+    function montrer() {
+      if (!zone.isConnected) return;
+      const m = moment(c), e = c.etat;
+      page.hidden = !m.ouvert && !lus;
+      const vide = zone.querySelector(".pl-vide");
+      if (page.hidden) { if (!vide) zone.append(ferme(c)); return; }
+      if (vide) vide.remove();
+      // Relus quand le monde change ou que le serveur démarre ; pas pendant que ce PC le prépare ou l'arrête.
+      const k = JSON.stringify([c.pc && c.pc.pc, m.ouvert, m.mode, m.enLigne, m.g.majMonde || 0]);
+      if (m.ouvert && k !== cle && !envoi && !lecture && (m.mode !== "moi" || m.enLigne || !lus)) { cle = k; lire(); }
+      const neuf = !!lus && !!lus.vide, actif = !!lus && m.ouvert && !envoi && !!(m.libre || m.enLigne);
+      page.classList.toggle("attente", !lus);
+      const texte = refus && !lus ? refus : !m.ouvert ? "Cloudex est fermé sur " + c.pc.nom + "." : neuf ? "Les réglages du jeu arrivent après le premier démarrage." : lus && m.enMarche && !m.enLigne ? "Les réglages se changent une fois le serveur en ligne." : "";
+      if (note.dataset.dit !== texte) { note.dataset.dit = texte; note.replaceChildren(texte, ...(refus && !lus ? [bouton("Réessayer", () => { cle = null; montrer(); })] : [])); }
+      note.hidden = !texte;
+      blocLigne.hidden = neuf; partie.hidden = neuf || (!!lus && !lus.valeurs);
+      parDefaut.disabled = !actif || !ecarts().length;
+      const niveauVoulu = difficulteDe(voulue);
+      if (!mc) { selectionner(niveau, niveauVoulu[0] ? DIFFICULTES : [niveauVoulu, ...DIFFICULTES], lus ? niveauVoulu[0] : undefined); niveau.disabled = !actif; }
+      logo.disabled = sansLogo.disabled = description.disabled = !actif || neuf;
+      sansLogo.hidden = !voulue("logo");
+      const attente = m.enMarche && lus ? lus.redemarrage || [] : [];
+      for (const s of suivis) {
+        if (!s.ligne) continue;
+        const v = voulue(s.cle), hardcore = s.cle === "difficulte" && !!actuelle("hardcore"), fige = s.cle === "bedrock" && !!lus && lus.bedrockFige;
+        s.ligne.hidden = !!lus && v === undefined;   // pas dans cette version de Minecraft
+        s.montre(v);
+        // Éteindre ou non, et Bedrock, ne touchent pas au monde : possibles à tout moment.
+        s.champ.disabled = hardcore || fige || !(s.cle === "arretVide" || s.cle === "bedrock" ? lus && m.ouvert && !envoi : actif);
+        s.ligne.title = hardcore ? "Hardcore : toujours difficile" : fige ? "Ce serveur garde ses plugins tels quels" : "";
+        s.attend.hidden = s.cle in voulus || !(attente.includes(s.cle) || (s.cle === "bedrock" && !!lus && m.enMarche && lus.bedrockAttend));
+      }
+      if (mc && !neuf) dessinerLigne(ligne, { nom: nomDe(c), description: m.enLigne || !lus ? voulue("description") || "" : null, logo: voulue("logo"), joueurs: ((m.mode === "autre" ? c.serveur.hebergeur.joueurs : e && e.joueurs) || []).length, max: voulue("joueursMax") || (e && e.maxJoueurs) || 20 });
+      supprimer.hidden = !(m.g.admin && c.pc.sait.includes("serveurSupprimer") && (c.serveur || {}).id !== "principal");
+      supprimer.firstChild.disabled = m.mode !== "libre";
+      supprimer.title = m.mode !== "libre" ? "Possible quand personne ne l’héberge" : "";
+      montrerBarre(m, actif);
+    }
+
+    function montrerBarre(m, actif) {
+      let liste = suivis.filter((s) => s.cle in voulus);
+      // Une difficulté choisie se lit en un changement, pas en neuf.
+      const avant = !mc && lus && difficulteDe(actuelle), apres = !mc && lus && difficulteDe(voulue);
+      if (apres && apres[0] && apres[0] !== avant[0]) liste = [{ cle: "difficulte", nom: "Difficulté", image: DIFFICULTE, de: avant[1], a: apres[1], annuler: () => remplir(TOUCHES.map(actuelle)) }, ...liste.filter((s) => !TOUCHES.includes(s.cle))];
+      barre.hidden = !liste.length;
+      barreEnCours = liste.length ? barre : null;
+      if (!liste.length) { puces = null; return; }
+      occuper(garder, envoi); annuler.disabled = envoi;
+      if (!envoi) garder.disabled = !m.ouvert || (!actif && liste.some((s) => s.cle !== "arretVide" && s.cle !== "bedrock"));
+      dit.classList.toggle("rouge", !!erreur);
+      dit.textContent = erreur || (liste.length > 1 ? liste.length + " changements pas enregistrés" : "1 changement pas enregistré");
+      const tri = [...liste].sort((x, y) => attendra(y.cle) - attendra(x.cle)), k = JSON.stringify([envoi, tri.map((s) => [s.cle, s.de || actuelle(s.cle), s.a || voulus[s.cle], attendra(s.cle)])]);
+      if (k === puces) return;   // refaite seulement si elle change : un état reçu pendant un clic ne mange pas la croix
+      puces = k;
+      lesPuces.replaceChildren(...tri.map((s) => el("span", { class: "ge-puce" }, s.image && imageMc(s.image), el("span", { texte: s.nom }), !s.sansAvant && el("span", { class: "avant" }, s.de || s.dire(actuelle(s.cle))), ico("vers"), el("span", { class: "apres" }, s.a || s.dire(voulus[s.cle])),
+        attendra(s.cle) && relance("redémarrage"), el("button", { type: "button", "aria-label": "Annuler : " + s.nom, title: "Annuler ce changement", disabled: envoi, clic: s.annuler || (() => vouloir(s.cle, actuelle(s.cle))) }, ico("croix")))));
+    }
+
+    function demanderEnregistrer() {
+      if (!("verifComptes" in voulus)) return enregistrer();
+      const oui = voulus.verifComptes;
+      fenetre({ titre: oui ? "Vérifier les comptes ?" : "Ne plus vérifier les comptes ?",
+        texte: (oui ? "Seuls les comptes Minecraft achetés pourront entrer. " : "N’importe qui connaissant l’adresse pourra entrer sous le pseudo de son choix, le tien compris. ")
+          + "Rien n’est effacé : chaque joueur retrouve l’inventaire et la position qu’il avait la dernière fois que ce réglage était le même, ou repart de zéro.",
+        boutons: [{ texte: "Annuler" }, { texte: "Enregistrer", style: oui ? "principal" : "danger", action: () => { enregistrer(); } }] });
+    }
+    async function enregistrer() {
+      if (envoi) return;
+      const v = { ...voulus }, total = Object.keys(v).length, enMarche = moment(c).enMarche;
+      let attend = 0;
+      envoi = true; erreur = null; montrer();
+      const fait = (...cles) => { for (const k of cles) { poses[k] = v[k]; delete voulus[k]; } };
+      try {
+        if ("arretVide" in v) { await c.ordre("arretVide", { actif: v.arretVide }); fait("arretVide"); }
+        if ("bedrock" in v) {
+          const r = await c.ordre("bedrock", { actif: v.bedrock }, 70000);
+          if (r.enMarche) { attend++; lus.bedrockAttend = !lus.bedrockAttend; }
+          fait("bedrock");
+          if (!r.pret) dire("Geyser n’est pas encore téléchargé : les joueurs Bedrock entreront un peu plus tard.");
+        }
+        const { arretVide, bedrock, logo: image, ...valeurs } = v, reste = Object.keys(v).filter((k) => k !== "arretVide" && k !== "bedrock");
+        if (reste.length) {
+          const r = await c.ordre("reglagesChanger", { valeurs, ...(image !== undefined ? { logo: image.split(",")[1] || "" } : {}) }, 170000);
+          const plus = r.redemarrage || [];
+          attend += plus.length;
+          lus.redemarrage = (lus.redemarrage || []).filter((k) => !(k in v)).concat(plus);
+          fait(...reste);
+        }
+        dire(!enMarche || total === ("arretVide" in v ? 1 : 0) ? "Enregistré" : !attend ? "Changé en jeu" : attend < total ? "Changé en jeu, le reste au prochain démarrage" : "Enregistré, au prochain démarrage du serveur");
+      } catch (e) { erreur = "Pas enregistré. " + e.message; }
+      envoi = false; montrer();
+    }
+
+    // L'image choisie, recadrée au carré par le centre et mise en 64 × 64 (taille exigée par Minecraft).
+    async function choisirLogo() {
+      const f = fichier.files[0];
+      fichier.value = "";
+      if (!f) return;
+      try {
+        const source = await createImageBitmap(f), cote = Math.min(source.width, source.height), toile = el("canvas", { width: 64, height: 64 }), g = toile.getContext("2d");
+        g.imageSmoothingEnabled = cote > 64;   // petite image (pixel art) : agrandie sans flou
+        g.imageSmoothingQuality = "high";
+        g.drawImage(source, (source.width - cote) / 2, (source.height - cote) / 2, cote, cote, 0, 0, 64, 64);
+        vouloir("logo", toile.toDataURL("image/png"));
+      } catch (e) { dire("Image illisible : choisis un PNG, un JPEG ou un GIF.", true); }
+    }
+    // La description se tape avec la ligne du jeu sous les yeux.
+    function changerDescription() {
+      const nom = nomDe(c), avant = String(voulue("description") || "").replace(/\s+/g, " ").trim(), apercu = ligneMc();
+      const champ = el("input", { "aria-label": "Description", value: avant, placeholder: nom, maxlength: "100", autocomplete: "off" });
+      const dessiner = () => dessinerLigne(apercu, { nom, description: champ.value.trim() || nom, logo: voulue("logo"), joueurs: 0, max: voulue("joueursMax") || 20 });
+      const form = el("form", {}, champ, el("div", { class: "pl-fin" }, el("button", { type: "button", class: "pl-bouton", texte: "Annuler", clic: () => f.close() }), el("button", { class: "pl-bouton principal", texte: "Valider" })));
+      champ.addEventListener("input", dessiner);
+      form.addEventListener("submit", (ev) => { ev.preventDefault(); const t = champ.value.replace(/\s+/g, " ").trim() || nom; f.close(); if (t !== avant) vouloir("description", t); });
+      const f = fenetre({ titre: "Description du serveur", contenu: el("div", {}, apercu, form) });
+      f.classList.add("ge-large");
+      dessiner(); champ.focus();
+    }
+
+    function confirmerSuppression() {
+      confirmerNom({ titre: "Supprimer " + nomDe(c) + " ?", nom: nomDe(c), bouton: "Supprimer", texte: "Il disparaît pour tout le monde et son code ne marche plus. Son monde reste gardé dans le cloud.", action: async () => {
+        occuper(supprimer.firstChild, true);
+        try { await c.ordre("serveurSupprimer", {}, 70000); location.href = "/"; } catch (e) { occuper(supprimer.firstChild, false); dire(e.message, true); }
+      } });
+    }
+    c.suivre((x) => { c = x; montrer(); });
+    montrer();
+  }
+
+  // Quitter la page avec des changements : on reste, la barre rougit et tremble.
+  document.addEventListener("click", (ev) => {
+    if (!barreEnCours || !barreEnCours.isConnected || !ev.target.closest(".pl-pages button:not([aria-current]), .haut a[href^=\"#\"]")) return;
+    ev.stopPropagation(); ev.preventDefault();
+    const b = barreEnCours;
+    b.classList.remove("alerte"); void b.offsetWidth; b.classList.add("alerte");
+    clearTimeout(b.minuterie);
+    b.minuterie = setTimeout(() => b.classList.remove("alerte"), 1600);
+  }, true);
+
+  // ---------- page Sauvegardes ----------
+  const heure = (ms) => new Date(ms).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  function nomJour(ms) {
+    const d = new Date(ms), la = new Date(), debut = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), ecart = Math.round((debut(la) - debut(d)) / 86400000);
+    if (ecart < 2) return ecart === 1 ? "Hier" : "Aujourd’hui";
+    const t = d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", ...(d.getFullYear() !== la.getFullYear() ? { year: "numeric" } : {}) });
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+  const octets = (n) => (n >= 1e9 ? (n / 1073741824).toFixed(1).replace(".", ",") + " Go" : Math.max(1, Math.round(n / 1048576)) + " Mo");
+  function pageSauvegardes(zone, depart) {
+    let c = depart, lues = null, refus = null, lecture = false, retour = null, cle = null, faite = null;
+    const liste = el("div"), note = el("p", { class: "ge-note" }), taille = el("p", { class: "ge-note" }), relire = bouton("Actualiser", () => lire(), "", "relance"), page = el("div", { class: "ge" }, el("div", { class: "ge-fin" }, relire), note, liste, taille);
+    zone.replaceChildren(page);
+    async function lire() {
+      if (lecture) return;
+      lecture = true; refus = null; montrer();
+      try { lues = await c.ordre("sauvegardesLire", {}, 70000); } catch (e) { refus = e.message; }
+      lecture = false; montrer();
+    }
+    function montrer() {
+      if (!zone.isConnected) return;
+      const m = moment(c);
+      page.hidden = !m.ouvert && !lues;
+      const vide = zone.querySelector(".pl-vide");
+      if (page.hidden) { if (!vide) zone.append(ferme(c)); return; }
+      if (vide) vide.remove();
+      const k = JSON.stringify([c.pc && c.pc.pc, m.ouvert, m.g.majMonde || 0]);
+      if (m.ouvert && k !== cle && !lecture && !retour) { cle = k; lire(); return; }
+      relire.style.border = "2px solid var(--bord)"; occuper(relire, lecture);
+      const l = (lues && lues.liste) || [], possible = m.libre && !retour;
+      const raison = possible ? "" : !m.ouvert ? "Cloudex est fermé" : m.hote ? m.hote + " héberge : possible quand le serveur sera éteint" : m.mode === "moi" && m.enMarche ? "Arrête d’abord le serveur" : "Réessaie dans un instant";
+      const texte = refus || (!lues ? "Chargement…" : lues.cloudMuet ? "Le cloud ne répond pas : seules les sauvegardes de ce PC sont là." : !l.length ? "Aucune sauvegarde pour l’instant : la première arrive après 15 minutes de jeu." : m.mode === "moi" && m.enMarche ? "Arrête le serveur pour revenir à une sauvegarde." : "");
+      note.textContent = texte; note.hidden = !texte;
+      taille.hidden = !lues || !lues.taillePc;
+      if (lues && lues.taillePc) taille.textContent = "Gardées sur " + (c.pc ? c.pc.nom : "ce PC") + " : " + octets(lues.taillePc);
+      const j = JSON.stringify([l.map((s) => [s.id, s.actuelle]), raison, m.hote, retour, new Date().toDateString()]);
+      if (j === faite) return;
+      faite = j;
+      let jour = null;
+      liste.replaceChildren(...l.flatMap((s) => {
+        const t = nomJour(s.date), premier = jour === null, tete_ = t !== jour && el("h3", { class: "ge-jour" }, t, premier && m.hote && el("span", {}, ico("cadenas"), tete(m.hote), m.hote + " héberge"));
+        jour = t;
+        const b = !s.actuelle && bouton("Revenir ici", () => confirmer(s), "", possible ? null : "cadenas");
+        if (b) { b.disabled = !possible; b.title = raison; if (retour === s.id) { occuper(b, true); b.querySelector("svg").remove(); } }
+        return [tete_, el("div", { class: "ge-sauv" + (s.actuelle ? " actuelle" : "") }, el("b", { texte: heure(s.date) }), el("span", {}, s.par && el("span", { texte: "par " + s.par }), s.actuelle ? el("small", { texte: "Monde actuel" }) : !s.cloud && el("small", { texte: s.sorte && s.sorte !== "auto" ? "Mise de côté sur ce PC" : "Sur ce PC" })), b)].filter(Boolean);
+      }));
+    }
+    // Le monde recule pour tout le monde : on tape le nom du serveur (un retour fait sans que les autres le sachent, 14/12/2026).
+    const confirmer = (s) => confirmerNom({ titre: "Revenir à cette sauvegarde ?", nom: nomDe(c), bouton: "Revenir à cette sauvegarde",
+      texte: nomJour(s.date) + " à " + heure(s.date) + " : le monde revient à ce moment-là pour tout le monde, ce qui a été fait depuis disparaît. Le monde actuel reste dans la liste.", action: async () => {
+        retour = s.id; montrer();
+        try { await c.ordre("sauvegardeRevenir", { sauvegarde: s.id }, 300000); dire("Monde revenu à la sauvegarde pour tout le monde."); }
+        catch (e) { fenetre({ titre: "Le monde n’a pas changé", texte: e.message, boutons: [{ texte: "Fermer" }] }); }
+        retour = null; cle = null; montrer();
+      } });
+    c.suivre((x) => { c = x; montrer(); });
+    montrer();
+  }
+
+  // ---------- nouveau serveur ----------
+  // Seulement là où un PC du compte peut créer : l'admin, Cloudex ouvert et à jour.
+  const createurs = () => C.ctx().pcs.filter((p) => p.ouvert && p.sait.includes("creer") && p.etat && p.etat.gestion && p.etat.gestion.admin);
+  const RESERVES = ["appli", "registre", "www", "mail", "smtp", "ftp", "api", "admin", "minecraft", "bedrock", "send", "relais"];
+  const enAdresse = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 24).replace(/-+$/, "");
+  const comparer = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
+  const PALWORLD = "data:image/webp;base64,UklGRowGAABXRUJQVlA4IIAGAAAQIACdASpAAEAAPjEWiEKiISEVDmaIIAMEtgBOmYvbR82/Bv9pf8P8oFL/oH3R/Ir4Z8zcb/rm/bdLnzBv1O/t/2udyHzAfsZ+wHtC/qb7pvQA/WLrR/QA/VX00PY6/bH9t/Z8u8vtP62vxp7Y8jp5v7H/l/6fxQ7W3+V3rLHH+Y/K/WRfz7/P/lfzH0yv+xf6X9Gv9V/gPjT/xPMN+Yf33/k+4T/Jv6H/rfzZ/t/zgdSz+szXSAaEsp/TDIVvsVq80qjCPMqjZk0i5SYCtoiXzxS+qgnFlXRLtnOMzLyblw/PjWAwUWy2Eqbp6I6MZB03b96hJK9C2cWeHu+KGt43loNP3jZI+7kAAP7/jSeZ5Xh7FmNMUMi4/BKtbuEbJIUAsDCncNq/VG+7//xclhupK/sNffzchN6cwfw//3yfww19y/UJEvJ6J1R0LlvMCzFhWt8uG7hgsVnyidgWTetQXXvoa0p6d/imdb28MeDnl3irugIvGkc4z8nsHFyYGv3/ywFecWaZTU8pOHWlPlLZIr4t8/zLtxSlCb8b4JPMu+b1vDGUfsKpl5AxkaPtRZNtm9Es/VYXQ6k73e58k2FsAUgJ9P0arBdo1M8TVusJtVv9IfKuTOWZSFad2G1w7ctQHKP85VNcRKMmS62LZkNESGWt00An7I74ThhiOOkuYwtYHiC+uNXSjtsDThxdUIxF8lCDZuU/ItquHqI9/F/lbjeMQbhdX6stqRojNNQ2otQPYgM8wTFHy8c/exVDpDSOa8SHGNGbLNWHpCRD30X4/Xo8FwyuseneRQOvDDN5B8ZDL7FwOCIhrnli6u6eVlsTy97rQzGJvYIJkk5DbPnXXMo5/cpNvrzZqbEBIANDb0w0HqdXrxRh8T/ANBx/mGSHDtZPBNNvme7T59ItoNJe6/D2f2URF6bxisN6cjeWHvvQLHPSENTOtiH0XkO2yAfw/f8nP3y2hk5JG6nx8Cq3l//RrhtHMojwQB0lU7ksvW8WrwgVXhk3+X2Vr2CqYaLYNVAOolt/cMe+AmNRljicCsYG8GdGPj1rupzxbWIhqaOlh2YvjwodD5y+vYTzsgquhmxGN/vIfXTE8Hvt/QPWoxfoR/DkITOIUQWSUAvX2AcyC/QCOm2zaLBW2WWR2HcjX/yCYVN1H6iIpYYkxess+DWurOFYSynDPrDaFMGvC6LPxfwIGRySQHJuglUTZTPlN55/RuSmyBUze6P5amfzNC7LRg4dTItgO2Ve4Hd5TNXlWU/icTcyAz6Bl3N54GkYU2XDXk3ivczSEotx7GmxQbx8+WN34Dk14M8Zv3j/PR0XBAdd0ua+KVwd0dHGCEf5VpbokzILkpBSVji0JP+d2LRcDLrZ6E6h/4e0S1+ZaskWlGiMsu4Jp6gG7bnoKbOiVlKhHBZ6YTCizXWIT4Lfgph4T5dYGPkRHmRzGhklmLyWQbdUX09/7uSyMIj+TXf80UIqcBFrAWRY+c9ZCA9jg51WxysYsqLMoqopoUafLdNFc95KruWdvCig4rRX7LD6+cjUSpR0SeM6IVLz8NCFDB5c+bcIt1GzDztWE/0XnNY3RrFIxz/kjP/H/Ma5LX92mu/WPtr3lpR0+lsI3vQtMA1tWIYkRFExahbjOB4kW7zt/BAt83aY5xGcdgjF77tzVuXJiENEH6a3/DMUsq3NnfjvGQdxKhF67O4WgBRMmLMU3GnVNBAdFMqW/+JRYCP/zveGWyY+T0jEQ6/c44c9kOeNtMySo/2D12eJq1PoJZh+aZQWM8sFTpc/aUJLiW4rAg82foO/5z8pSUBQUjp+QsQxrskDK4cq8HlpmG5teqyBrAyZ2FwnOCjJvwB8FumdaZEKxKvR42J/5U0OQjtgizYOo/lX+fIMRSXgqoktjwczub9/KsJt3lBdS3uHVR7nMMq9qAP1ACRBSTvJRlXWQwMaSd/DhsRnuNW5o9YqcTmSJvL9k8u7JdzvexRNXq5Y/Q+xFelmNLgr7hNe1ZDKiq9z0Gb2DE5faxFKiXl1gSk7o+GG5hG66owf5tguTv9oFm0Xb5raPHHEBGSD6a6FSP8eolkjphWu3c55gnolc0FuK3UK/l/Q7e43l4sK40Vq19k3s3YNHeJI6Qn7PM3D7ASTQGOz+dIzveT/SSz//Aca8/a5q2E7YgW1ZD27fd9e5P+RwwJv3Z7175jN/tl5iX4qhFF6dt7gBORmwgAAAA==";
+  const logoJeu = (jeu) => (jeu === "palworld" ? PALWORLD : "/api/icone?nom=Grass_Block");
+  const TYPES = [["normal", "Normal"], ["flat", "Plat"], ["amplified", "Amplifié"], ["large_biomes", "Grands biomes"]];
+  let feuille = null;
+  function nouveauServeur() {
+    if (feuille) return;
+    const pcs = createurs();
+    if (!pcs.length) return dire("Ouvre Cloudex sur ton PC pour créer un serveur.", true);
+    const v = { pc: (pcs.find((p) => p.etat.gestion.creation) || pcs[0]).pc, jeu: "minecraft", nom: "", id: "", version: "", bedrock: true, domaine: null, monde: null, type: "normal", graine: "", structures: true, hardcore: false, mode: "survival", difficulte: "normal", difficultePal: "normale" };
+    let infos = null, refus = null, idTape = false, envoi = false, suivi = null, vu = null, demande = 0;
+    const pc = () => C.ctx().pcs.find((p) => p.pc === v.pc), gestion = () => { const p = pc(); return (p && p.etat && p.etat.gestion) || {}; };
+    const mondes = () => gestion().mondes || null;
+
+    const fermer = bouton("Fermer", () => f.close()), corps = el("div", { class: "ge" });
+    const f = feuille = el("dialog", { class: "ge-feuille", "aria-label": "Nouveau serveur" }, el("header", {}, el("span", { texte: "Nouveau serveur" }), fermer), corps);
+    const horloge = setInterval(suivre, 400);
+    f.addEventListener("close", () => { clearInterval(horloge); f.remove(); feuille = null; });
+
+    // ---- le formulaire
+    const jeux = el("div", { class: "ge-jeux", role: "radiogroup", "aria-label": "Jeu" }, [["minecraft", "Minecraft"], ["palworld", "Palworld"]].map(([jeu, nom]) => { const r = el("input", { type: "radio", name: "geJeu", value: jeu, checked: jeu === v.jeu }); r.addEventListener("change", () => { v.jeu = jeu; if (v.monde && v.monde.jeu !== jeu) v.monde = null; montrer(); }); return el("label", {}, r, el("img", { alt: "", src: logoJeu(jeu) }), nom); }));
+    const nom = el("input", { class: "ge-champ", maxlength: "40", placeholder: "La bande", autocomplete: "off", spellcheck: "false" }), id = el("input", { maxlength: "32", placeholder: "la-bande", autocomplete: "off", autocapitalize: "none", spellcheck: "false" });
+    nom.addEventListener("input", () => { v.nom = nom.value; if (!idTape) v.id = id.value = enAdresse(nom.value); montrer(); });
+    id.addEventListener("input", () => { idTape = !!id.value; v.id = id.value.trim().toLowerCase(); montrer(); });
+    const suffixe = el("span"), domaines = el("select", { class: "ge-champ", "aria-label": "Domaine", hidden: true });
+    domaines.addEventListener("change", () => { v.domaine = domaines.value; });
+    const surPc = el("select", { class: "ge-champ" }), blocPc = el("label", { class: "ge-ligne-r", hidden: pcs.length < 2 }, el("span", { texte: "Sur le PC" }), surPc);
+    selectionner(surPc, pcs.map((p) => [p.pc, p.nom]), v.pc);
+    surPc.addEventListener("change", () => { v.pc = surPc.value; v.monde = null; charger(); });
+    const version = el("select", { class: "ge-champ" }), blocVersion = el("label", { class: "ge-ligne-r" }, imageMc("Grass_Block"), el("span", { texte: "Version" }), version);
+    version.addEventListener("change", () => { v.version = version.value; });
+    const ligneChoix = (image, titre, poser) => { const champ = el("select", { class: "ge-champ" }), img = imageMc(image); champ.addEventListener("change", () => poser(champ.value)); return { champ, img, ligne: el("label", { class: "ge-ligne-r" }, img, el("span", { texte: titre }), champ) }; };
+    const mode = ligneChoix("mode", "Mode de jeu", (x) => { v.mode = x; }), niveau = ligneChoix("difficulte", "Difficulté", (x) => { if (v.jeu === "minecraft") v.difficulte = x; else v.difficultePal = x; });
+    const [difficultes, modes] = [CHOIX[0][2], CHOIX[1][2]], imageNiveau = niveau.img.src;
+    const bedrock = bascule("Bedrock", "Joueurs Bedrock", (x) => { v.bedrock = x; }, "Téléphone, console, Windows. Se change après.");
+    bedrock.champ.checked = true; bedrock.attend.hidden = true;
+    const imageMonde = imageMc("Map"), monde = el("span"), reglerMonde = bouton("Changer", changerMonde), importer = bouton("Importer", choisirMonde);
+    const blocMonde = el("div", { class: "ge-ligne-r" }, imageMonde, monde, el("span", { class: "ge-deuxb" }, reglerMonde, importer));
+    const aide = el("p"), creer = el("button", { type: "button", class: "pl-bouton principal", clic: lancer }, el("span", { texte: "Créer" }));
+    const formulaire = [jeux, el("div", { class: "ge-deux" }, el("label", { class: "ge-etiq" }, "Nom", nom), el("label", { class: "ge-etiq" }, "Adresse", el("span", { class: "ge-adresse" }, id, suffixe, domaines))),
+      el("section", { class: "ge-tuile" }, blocPc, blocVersion, blocMonde, mode.ligne, niveau.ligne, bedrock.ligne), el("div", { class: "ge-valide" }, aide, creer)];
+
+    async function charger() {
+      const n = ++demande;
+      infos = null; refus = null; montrer();
+      try { const r = await C.ordre(v.pc, "creationInfos", {}, 60000); if (n === demande) infos = r; } catch (e) { if (n === demande) refus = e.message; }
+      if (n !== demande || !infos) return montrer();
+      v.domaine = infos.domaines[0] || null;
+      domaines.hidden = infos.domaines.length < 2; suffixe.hidden = !domaines.hidden;
+      suffixe.textContent = v.domaine ? "." + v.domaine : "";
+      selectionner(domaines, infos.domaines.map((d) => [d, "." + d]), v.domaine || undefined);
+      montrer();
+    }
+    function verifier() {
+      if (refus) return refus;
+      if (!infos) return "";
+      if (!gestion().peutCreer) return "Ce PC est occupé : arrête d’abord le serveur qu’il héberge.";
+      if (!v.domaine) return "Il manque un domaine pour l’adresse : relie-le dans Cloudex, sur " + pc().nom + ".";
+      if (!v.nom.trim()) return v.id ? "Donne un nom au serveur." : "";
+      if (v.id.length < 2 || !/^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/.test(v.id)) return "Adresse : 2 à 32 lettres minuscules, chiffres ou tirets.";
+      if (RESERVES.includes(v.id)) return "Cette adresse est réservée : choisis-en une autre.";
+      if (infos.ids.includes(v.id)) return "Un serveur a déjà cette adresse.";
+      if (v.jeu === "minecraft" && !v.version) return "Aucune version de Minecraft trouvée : réessaie dans un instant.";
+      return null;
+    }
+    function montrer() {
+      if (suivi) return;
+      if (corps.firstChild !== jeux) corps.replaceChildren(...formulaire);
+      const mc = v.jeu === "minecraft";
+      blocVersion.hidden = bedrock.ligne.hidden = reglerMonde.hidden = !mc;
+      if (v.monde) reglerMonde.hidden = true;
+      // Un monde importé garde les siens. Hardcore : Minecraft impose « Difficile ».
+      mode.ligne.hidden = !mc || !!v.monde; niveau.ligne.hidden = !!v.monde;
+      selectionner(mode.champ, modes, v.mode);
+      selectionner(niveau.champ, mc ? difficultes : DIFFICULTES, mc ? (v.hardcore ? "hard" : v.difficulte) : v.difficultePal);
+      niveau.champ.disabled = mc && v.hardcore;
+      const imageDuJeu = mc ? imageNiveau : DIFFICULTE;
+      if (niveau.img.getAttribute("src") !== imageDuJeu) niveau.img.src = imageDuJeu;
+      const image = mc ? "/api/icone?nom=Map" : objetPal("PalBoxV2");
+      if (imageMonde.getAttribute("src") !== image) imageMonde.src = image;
+      if (mc) {
+        // Un monde ne revient pas à une version plus ancienne : la sienne d'abord, puis les suivantes.
+        const l = ((infos && infos.versions) || []).filter((x) => !v.monde || comparer(x, v.monde.version) >= 0);
+        if (!l.includes(v.version)) v.version = v.monde ? l[l.length - 1] || "" : (infos && infos.conseillee) || l[0] || "";
+        version.disabled = !l.length;
+        selectionner(version, l.length ? l.map((x) => [x, x + (infos.conseillee ? (x === infos.conseillee ? " (conseillée)" : "") : x === l[0] ? " (la dernière)" : "")]) : [["", infos ? "Aucune" : "Chargement…"]], v.version);
+      }
+      const details = [v.type !== "normal" && TYPES.find((t) => t[0] === v.type)[1].toLowerCase(), v.graine && "graine " + v.graine, !v.structures && "sans structures", v.hardcore && "hardcore"].filter(Boolean).join(", ");
+      monde.replaceChildren(v.monde ? v.monde.nom || "Monde Palworld" : "Monde neuf", v.monde ? el("small", { texte: "Copié, l’original reste intact." }) : mc && details ? el("small", { texte: details.charAt(0).toUpperCase() + details.slice(1) }) : "");
+      importer.lastChild.textContent = v.monde ? "Monde neuf" : "Importer";
+      const e = verifier();
+      aide.classList.toggle("rouge", !!e);
+      if (e) aide.textContent = e; else if (mc) aide.replaceChildren("Créer le serveur vaut acceptation du ", el("a", { href: "https://aka.ms/MinecraftEULA", target: "_blank", rel: "noopener", texte: "CLUF de Minecraft" }), "."); else aide.textContent = "Le serveur dédié officiel s’installe tout seul (5 Go).";
+      occuper(creer, envoi);
+      if (!envoi) creer.disabled = e !== null;
+    }
+    function changerMonde() {
+      const type = el("select", { class: "ge-champ" }), graine = el("input", { class: "ge-champ", value: v.graine, maxlength: "64", placeholder: "Au hasard", autocomplete: "off", spellcheck: "false" });
+      selectionner(type, TYPES, v.type);
+      const s = bascule("Bell", "Villages et structures", () => {}), h = bascule("difficulte", "Hardcore, une seule vie", () => {});
+      s.champ.checked = v.structures; h.champ.checked = v.hardcore; s.attend.hidden = h.attend.hidden = true;
+      fenetre({ titre: "Monde neuf", contenu: el("form", {}, el("label", {}, "Type", type), el("label", {}, "Graine", graine), s.ligne, h.ligne), boutons: [{ texte: "Annuler" }, { texte: "Valider", style: "principal", action: () => { Object.assign(v, { type: type.value, graine: graine.value.trim(), structures: s.champ.checked, hardcore: h.champ.checked }); montrer(); } }] })
+        .querySelector("form").addEventListener("submit", (ev) => ev.preventDefault());
+    }
+    function choisirMonde() {
+      if (v.monde) { v.monde = null; montrer(); return; }
+      const liste = el("ul", { class: "ge-liste" }), w = fenetre({ titre: "Importer un monde", contenu: liste, boutons: [{ texte: "Annuler" }] });
+      let dit = null;
+      const remplir = () => {
+        const l = mondes(), k = JSON.stringify(l);
+        if (k === dit) return;
+        dit = k;
+        if (!l || !l.length) return liste.replaceChildren(el("li", { style: "grid-template-columns:1fr" }, el("span", {}, l ? "Aucun monde Minecraft ni Palworld sur " + pc().nom + "." : "Recherche des mondes…")));
+        liste.replaceChildren(...l.map((m) => el("li", {}, el("img", { alt: "", src: logoJeu(m.jeu) }), el("span", {}, m.nom || (m.coop ? "Partie en coop" : "Monde Palworld"),
+          el("small", { texte: m.deja ? "Déjà ton serveur " + m.deja : m.refus || (m.jeu === "palworld" ? (m.joueurs ? m.joueurs + (m.joueurs > 1 ? " joueurs" : " joueur") : "Aucun joueur") : "Minecraft " + m.version) + ", " + octets(m.taille) + ", " + new Date(m.date).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }) })),
+          !m.deja && !m.refus && bouton("Importer", () => { v.monde = m; v.jeu = m.jeu; jeux.querySelector("[value=" + m.jeu + "]").checked = true; if (!v.nom && m.nom) { v.nom = nom.value = m.nom.slice(0, 40); v.id = id.value = enAdresse(v.nom); } w.close(); montrer(); }))));
+      };
+      remplir();
+      const t = setInterval(remplir, 400);
+      w.addEventListener("close", () => clearInterval(t));
+    }
+    async function lancer() {
+      if (envoi || verifier() !== null) return;
+      document.querySelectorAll(".pl-mot").forEach((x) => x.remove());
+      envoi = true; montrer();
+      const mc = v.jeu === "minecraft", neuf = !v.monde, pal = DIFFICULTES.find((d) => d[0] === v.difficultePal)[2];
+      try {
+        await C.ordre(v.pc, "creer", { serveur: { id: v.id, nom: v.nom.trim(), jeu: v.jeu, domaine: v.domaine, monde: v.monde ? v.monde.id : null, ...(mc ? { version: v.version, bedrock: v.bedrock } : {}),
+          reglages: neuf ? !mc ? Object.fromEntries(TOUCHES.map((k, i) => [k, pal[i]])) : { mode: v.mode, difficulte: v.difficulte, typeMonde: v.type, graine: v.graine, structures: v.structures, hardcore: v.hardcore, operateurs: infos.pseudo ? [infos.pseudo] : [] } : null } }, 30000);
+        suivi = { id: v.id, nom: v.nom.trim(), etape: "verif" };
+      } catch (e) { dire(e.message, true); }
+      envoi = false; suivre(); montrer();
+    }
+
+    // ---- la création avance
+    const etapes = () => [["verif", "Vérification de l’adresse"], ["telechargement", v.jeu === "palworld" ? "Installation du serveur Palworld" : "Téléchargement de Minecraft"], ["lancement", v.monde ? "Copie du monde" : "Création du monde"], ["enregistrement", "Enregistrement"]];
+    const annuler = bouton("Annuler", () => { occuper(annuler, true); C.ordre(v.pc, "creerAnnuler").catch((e) => { occuper(annuler, false); dire(e.message, true); }); });
+    let arrivee = 0;
+    function suivre() {
+      const g = gestion(), c = g.creation;
+      if (!suivi && c && !c.erreur && !c.annule && !c.fini) suivi = c;   // lancée avant, ou la page a été rechargée
+      if (!suivi) { const k = JSON.stringify([g.peutCreer]); if (k !== vu) { vu = k; montrer(); } return; }
+      if (c && c.id === suivi.id) suivi = c;
+      if (suivi.annule) { suivi = null; occuper(annuler, false); dire("Création annulée."); return montrer(); }
+      const k = JSON.stringify([suivi, !!pc() && pc().ouvert]);
+      if (k !== vu) { vu = k; dessinerSuivi(); }
+      // Le serveur est à lui dès que son PC en a donné le code au site : sa page s'ouvre toute seule.
+      if (suivi.fini && !(suivi.remarques || []).length) { arrivee = arrivee || Date.now(); if (C.ctx().pcs.some((p) => p.serveurs.includes(suivi.id)) || Date.now() - arrivee > 15000) { clearInterval(horloge); location.href = "/" + suivi.id; } }
+    }
+    function dessinerSuivi() {
+      const l = etapes(), i = suivi.fini ? l.length : Math.max(0, l.findIndex((x) => x[0] === suivi.etape)), part = suivi.total > 0 ? (100 * suivi.fait) / suivi.total : 0;
+      const fin = suivi.erreur ? [bouton("Recommencer", () => { suivi = null; vu = null; charger(); }, "principal")] : suivi.fini ? [(suivi.remarques || []).length ? el("a", { class: "pl-bouton principal", href: "/" + suivi.id, texte: "Ouvrir le serveur" }) : el("span", { class: "ge-roue" })] : [annuler];
+      corps.replaceChildren(el("section", { class: "ge-tuile" }, el("h4", { texte: suivi.nom }), suivi.erreur ? el("p", { role: "alert", texte: "Le serveur n’a pas été créé : " + suivi.erreur + "." }) : el("ol", { class: "ge-etapes" }, l.map(([, nomEtape], n) => el("li", { class: n < i ? "fait" : n === i ? "la" : "" }, n < i ? ico("fait") : n === i ? el("span", { class: "ge-roue" }) : el("span"),
+        el("span", {}, nomEtape, n === i && part > 0 && el("div", { class: "ge-jauge" }, el("i", { style: "width:" + part + "%" }))))))),
+        ...(suivi.remarques || []).map((r) => el("p", { class: "ge-note", texte: r.charAt(0).toUpperCase() + r.slice(1) + "." })), el("div", { class: "ge-valide" }, el("p", { texte: suivi.erreur ? "" : suivi.fini ? "Serveur créé, il démarre." : pc() && pc().ouvert ? "Laisse Cloudex ouvert sur " + pc().nom + ". Le serveur démarre tout seul à la fin." : "Le lien avec ton PC se rétablit…" }), ...fin));
+    }
+
+    document.body.append(f); f.showModal();
+    montrer(); suivre();
+    if (!suivi) charger();
+    nom.focus();
+  }
+
+  // L'entrée « Nouveau serveur » : sous mes serveurs, en bas du menu (page d'un serveur) et sur l'accueil d'une installation guidée.
+  function poserEntree() {
+    const oui = createurs().length > 0, bas = document.querySelector(".pl-bas .ms-lignes"), liste = document.getElementById("serveurs");
+    let b = document.getElementById("geNouveau");
+    if (!oui) { if (b) b.hidden = true; return; }
+    if (b) { b.hidden = false; return; }
+    if (bas) bas.after(b = el("button", { type: "button", id: "geNouveau", class: "ge-nouveau", title: "Nouveau serveur", clic: () => { document.body.click(); nouveauServeur(); } }, ico("plus"), el("span", { texte: "Nouveau serveur" })));
+    else if (liste) {
+      const titre = liste.parentNode.querySelector("h2");
+      b = bouton("Nouveau serveur", nouveauServeur, "principal", "plus"); b.id = "geNouveau";
+      if (titre) { const t = el("div", { class: "ge-titre" }); titre.replaceWith(t); t.append(titre, b); } else liste.before(b);
+    }
+  }
+  if (document.getElementById("mesServeursListe") || document.getElementById("serveurs")) setInterval(poserEntree, 1000);
+
+  C.page({ cle: "reglages", nom: "Réglages", icone: () => (surPalworld() ? objetPal("RepairBench") : PNG + IMAGES.difficulte), sait: "reglagesLire", jeux: ["minecraft", "palworld"], dessiner: pageReglages });
+  C.page({ cle: "sauvegardes", nom: "Sauvegardes", icone: () => (surPalworld() ? objetPal("ItemChest_02") : PNG + IMAGES.distanceSimulation), sait: "sauvegardesLire", jeux: ["minecraft", "palworld"], dessiner: pageSauvegardes });
+})();
+</script>

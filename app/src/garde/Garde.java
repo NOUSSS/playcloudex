@@ -1,0 +1,280 @@
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.EOFException;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.Inet6Address;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Semaphore;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+// La garde à l'entrée d'un serveur Fabric ou NeoForge. Sur Paper, c'est le plugin Cloudex qui la fait ; un
+// mod serait à refaire à chaque version du jeu et pour chaque chargeur. Ici, un agent de Java (« -javaagent »),
+// qui ne touche à aucune classe du jeu : dans le même programme que le serveur, il écoute à sa place
+// (0.0.0.0:25005), lit le pseudo que tout client envoie en clair avant de se connecter, pose au Worker la même
+// question que le plugin (/direct/entree), puis relie le joueur au serveur, qui n'écoute que sur 127.0.0.1.
+// Même programme : l'accord de Windows donné à Java suffit, et il s'arrête avec le serveur.
+// Arguments : <adresse>:<port écouté>:<port du serveur>. Mêmes variables CLOUDEX_* que le plugin.
+public final class Garde {
+    static final int PAQUET_MAX = 4096;                       // poignée de main et début de connexion : quelques centaines d'octets
+    static final int ATTENTE_PREMIERS_PAQUETS = 15000;
+    static final long MEMOIRE_ENTREES = 7L * 24 * 3600 * 1000;
+    static final int CONNEXIONS_MAX = 300;                    // toutes ensemble, une seule IP ne peut pas en prendre plus de 20
+    static final int CONNEXIONS_PAR_IP = 20;
+
+    static final String worker = System.getenv("CLOUDEX_WORKER"), code = System.getenv("CLOUDEX_CODE"),
+        serveur = System.getenv("CLOUDEX_SERVEUR"), nom = System.getenv("CLOUDEX_NOM");
+    // Pseudo + IP déjà entrés : si le Worker ne répond pas, ils passent quand même (comme le plugin).
+    static final Map<String, Long> entres = new ConcurrentHashMap<>();
+    static final Map<String, Integer> parIp = new ConcurrentHashMap<>();
+    static final Semaphore places = new Semaphore(CONNEXIONS_MAX);
+    static HttpClient http;
+    static int portServeur;
+
+    public static void premain(String arguments) {
+        String[] a = arguments.split(":");
+        portServeur = Integer.parseInt(a[2]);
+        try {
+            ServerSocket ecoute = new ServerSocket();
+            ecoute.bind(new InetSocketAddress(a[0], Integer.parseInt(a[1])), 100);
+            Thread.ofPlatform().daemon().name("Cloudex garde").start(() -> accueillir(ecoute));
+            // L'appli attend cette ligne avant d'ouvrir le serveur à Internet, comme celle du plugin.
+            if (pret()) dire("INFO", "Garde de la connexion directe active.");
+        } catch (Exception e) {
+            dire("ERROR", "Garde pas démarrée : " + e.getMessage());
+        }
+    }
+
+    static boolean pret() {
+        return worker != null && code != null && serveur != null && !worker.isBlank() && !code.isBlank() && !serveur.isBlank();
+    }
+
+    static void dire(String niveau, String texte) {
+        System.out.println("[" + LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")) + " " + niveau + "]: [Cloudex] " + texte);
+    }
+
+    static void accueillir(ServerSocket ecoute) {
+        while (true) {
+            Socket s = null;
+            try {
+                s = ecoute.accept();
+                Socket joueur = s;
+                String ip = ip(joueur.getInetAddress());
+                boolean local = local(joueur.getInetAddress());
+                if (!places.tryAcquire()) { joueur.close(); continue; }
+                if (parIp.merge(ip, 1, Integer::sum) > CONNEXIONS_PAR_IP && !local) { finir(joueur, ip); continue; }
+                Thread.ofVirtual().start(() -> {
+                    try { recevoir(joueur, ip, local); }
+                    catch (IOException e) { }   // parti, ou pas un client de Minecraft
+                    catch (RuntimeException e) { dire("WARN", "Connexion coupée : " + e); }
+                    finally { finir(joueur, ip); }
+                });
+            } catch (IOException e) {
+                if (ecoute.isClosed()) return;
+                fermer(s);
+                try { Thread.sleep(100); } catch (InterruptedException i) { return; }
+            }
+        }
+    }
+
+    static void finir(Socket s, String ip) {
+        fermer(s);
+        parIp.computeIfPresent(ip, (k, n) -> n <= 1 ? null : n - 1);
+        places.release();
+    }
+
+    static void fermer(Socket s) {
+        try { if (s != null) s.close(); } catch (IOException e) { }
+    }
+
+    static void recevoir(Socket joueur, String ip, boolean local) throws IOException {
+        joueur.setTcpNoDelay(true);
+        joueur.setSoTimeout(ATTENTE_PREMIERS_PAQUETS);
+        // Tout ce qui est lu ici est rendu au serveur tel quel.
+        ByteArrayOutputStream lus = new ByteArrayOutputStream();
+        DataInputStream entree = new DataInputStream(joueur.getInputStream());
+        // Rien ne passe sans cette lecture, le « ping » d'avant la 1.7 (0xFE) non plus : 0xFE commence aussi une longueur.
+        Paquet main = new Paquet(paquet(entree, lus));
+        if (main.varint() != 0) return;
+        main.varint();                                    // version du jeu
+        String tape = main.texte(1024);
+        main.pos += 2;                                    // port tapé
+        int suite = main.varint();
+        if (suite == 2 || suite == 3) {                   // connexion, ou transfert depuis un autre serveur
+            Paquet debut = new Paquet(paquet(entree, lus));
+            if (debut.varint() != 0) return;
+            String pseudo = debut.texte(64);
+            // Fabric et NeoForge ajoutent leur marque à l'adresse tapée, après un zéro.
+            int zero = tape.indexOf('\0');
+            String refus = local || !pret() ? null : verifier(pseudo, ip, zero < 0 ? tape : tape.substring(0, zero));
+            if (refus != null) {
+                dire("INFO", (pseudo.matches("[A-Za-z0-9_.]{1,17}") ? pseudo : "Un joueur") + " refusé en connexion directe (" + refus + ").");
+                refuser(joueur, message(refus));
+                return;
+            }
+        } else if (suite != 1) return;
+        joueur.setSoTimeout(0);
+        try (Socket jeu = new Socket()) {
+            jeu.setTcpNoDelay(true);
+            jeu.connect(new InetSocketAddress("127.0.0.1", portServeur), 5000);
+            jeu.getOutputStream().write(lus.toByteArray());
+            Thread retour = Thread.ofVirtual().start(() -> passer(jeu, joueur));
+            passer(joueur, jeu);
+            retour.join();
+        } catch (InterruptedException e) { }
+    }
+
+    // D'un bout à l'autre, jusqu'à ce que l'un des deux ferme : l'autre est alors fermé aussi.
+    static void passer(Socket de, Socket vers) {
+        byte[] tampon = new byte[32768];
+        try {
+            InputStream entree = de.getInputStream();
+            OutputStream sortie = vers.getOutputStream();
+            for (int n; (n = entree.read(tampon)) > 0; ) sortie.write(tampon, 0, n);
+            // Ce qui est déjà parti (« Vous avez été expulsé ») doit arriver avant la fermeture.
+            vers.shutdownOutput();
+        } catch (IOException e) {
+            fermer(vers);
+            fermer(de);
+        }
+    }
+
+    // ---------- paquets de Minecraft : longueur, numéro, contenu ----------
+
+    static byte[] paquet(DataInputStream entree, ByteArrayOutputStream lus) throws IOException {
+        int taille = 0, o = entree.readUnsignedByte();
+        for (int i = 0; ; i++) {
+            lus.write(o);
+            taille |= (o & 0x7F) << (7 * i);
+            if ((o & 0x80) == 0) break;
+            if (i == 2) throw new IOException("longueur");
+            o = entree.readUnsignedByte();
+        }
+        if (taille < 1 || taille > PAQUET_MAX) throw new IOException("longueur");
+        byte[] contenu = new byte[taille];
+        entree.readFully(contenu);
+        lus.write(contenu);
+        return contenu;
+    }
+
+    static final class Paquet {
+        final byte[] o;
+        int pos;
+        Paquet(byte[] o) { this.o = o; }
+
+        int varint() throws IOException {
+            int v = 0;
+            for (int i = 0; i < 5; i++) {
+                if (pos >= o.length) throw new EOFException();
+                byte b = o[pos++];
+                v |= (b & 0x7F) << (7 * i);
+                if ((b & 0x80) == 0) return v;
+            }
+            throw new IOException("nombre");
+        }
+
+        String texte(int max) throws IOException {
+            int n = varint();
+            if (n < 0 || n > max || n > o.length - pos) throw new IOException("texte");
+            String t = new String(o, pos, n, StandardCharsets.UTF_8);
+            pos += n;
+            return t;
+        }
+    }
+
+    static void refuser(Socket joueur, String message) throws IOException {
+        byte[] texte = message.getBytes(StandardCharsets.UTF_8);
+        ByteArrayOutputStream corps = new ByteArrayOutputStream(), paquet = new ByteArrayOutputStream();
+        corps.write(0);
+        varint(corps, texte.length);
+        corps.write(texte);
+        varint(paquet, corps.size());
+        paquet.write(corps.toByteArray());
+        joueur.getOutputStream().write(paquet.toByteArray());
+        joueur.shutdownOutput();
+        // Que le message soit lu avant la fermeture : le client ferme le premier.
+        joueur.setSoTimeout(3000);
+        joueur.getInputStream().read(new byte[256]);
+    }
+
+    static void varint(ByteArrayOutputStream s, int v) {
+        for (; (v & ~0x7F) != 0; v >>>= 7) s.write((v & 0x7F) | 0x80);
+        s.write(v);
+    }
+
+    // ---------- qui peut entrer : mêmes règles et mêmes messages que le plugin (Cloudex.java) ----------
+
+    static boolean local(InetAddress a) {
+        return a.isLoopbackAddress() || a.isSiteLocalAddress() || a.isLinkLocalAddress() || a.isAnyLocalAddress()
+            || a instanceof Inet6Address && (a.getAddress()[0] & 0xfe) == 0xfc;
+    }
+
+    static String ip(InetAddress a) { return a.getHostAddress().replaceAll("%.*$", ""); }
+
+    // Null : il entre. Sinon la raison du refus.
+    static String verifier(String pseudo, String ip, String tape) {
+        if (!pseudo.matches("[A-Za-z0-9_]{1,16}")) return "refuse";
+        String cle = pseudo.toLowerCase() + "|" + ip;
+        try {
+            String corps = "{\"pseudo\":" + json(pseudo) + ",\"ip\":" + json(ip) + ",\"nom\":" + json(tape) + "}";
+            HttpRequest req = HttpRequest.newBuilder(URI.create(worker.replaceAll("/+$", "") + "/direct/entree"))
+                .timeout(Duration.ofSeconds(8)).header("User-Agent", "cloudex-plugin/1").header("X-Code", code).header("X-Salon", serveur)
+                .header("content-type", "application/json").POST(HttpRequest.BodyPublishers.ofString(corps)).build();
+            HttpResponse<String> r = client().send(req, HttpResponse.BodyHandlers.ofString());
+            if (r.statusCode() == 200 && r.body().matches("(?s).*\"entre\"\\s*:\\s*true.*")) { entres.put(cle, System.currentTimeMillis()); return null; }
+            Matcher m = Pattern.compile("\"raison\"\\s*:\\s*\"([a-z-]+)\"").matcher(r.body());
+            if (r.statusCode() >= 500 || !m.find()) throw new IOException("réponse " + r.statusCode());
+            return m.group(1);
+        } catch (Exception e) {
+            Long avant = entres.get(cle);
+            if (avant != null && System.currentTimeMillis() - avant < MEMOIRE_ENTREES) return null;
+            dire("WARN", "Connexion de " + pseudo + " pas vérifiée : " + e.getMessage());
+            return "erreur";
+        }
+    }
+
+    // Au premier joueur seulement : le chargement du serveur ne l'attend pas.
+    static synchronized HttpClient client() {
+        if (http == null) http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
+        return http;
+    }
+
+    static String message(String raison) {
+        String n = nom == null ? serveur : nom, titre = n, suite;
+        switch (raison) {
+            case "refuse": suite = "Tu ne peux pas rejoindre ce serveur."; break;
+            case "erreur": suite = "Impossible de vérifier ta connexion pour le moment.\nRéessaie dans une minute."; break;
+            case "plein": suite = "Trop de nouveaux joueurs depuis ta connexion aujourd'hui.\nRéessaie demain."; break;
+            case "adresse": suite = "Connecte-toi avec l'adresse du serveur\n(celle que tes potes t'ont donnée)."; break;
+            default:
+                titre = "Ce pseudo est déjà pris sur " + n;
+                suite = "Un joueur de ce serveur joue déjà avec ce pseudo, depuis une autre connexion."
+                    + "\n\nC'est toi ? Ouvre l'appli Cloudex sur cette connexion,\navec le code du serveur, puis reconnecte-toi.";
+        }
+        return "{\"text\":\"\",\"extra\":[{\"text\":" + json(titre) + ",\"color\":\"yellow\"},{\"text\":" + json("\n\n" + suite) + "}]}";
+    }
+
+    static String json(String t) {
+        StringBuilder s = new StringBuilder("\"");
+        for (char c : t.toCharArray())
+            if (c == '"' || c == '\\') s.append('\\').append(c);
+            else if (c < 32 || c > 126) s.append(String.format("\\u%04x", (int) c));
+            else s.append(c);
+        return s.append('"').toString();
+    }
+}

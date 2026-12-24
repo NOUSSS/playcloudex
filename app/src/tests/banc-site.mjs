@@ -2,20 +2,22 @@ if (!crypto.subtle.timingSafeEqual) crypto.subtle.timingSafeEqual = (a, b) => { 
 // Banc en mémoire pour la page publique d'un serveur : le Worker du site (site/worker.js) relié au Worker
 // survie-gifi (liaison JEU), R2 et Durable Objects factices, aucun réseau.
 // node banc-site.mjs <dépôt>   (copie worker.js en remplaçant les imports de fichiers par des textes)
-import { readFileSync, writeFileSync, mkdtempSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { execFileSync } from "node:child_process";
 const depot = process.argv[2];
 const dossier = mkdtempSync(join(tmpdir(), "banc-site-"));
 const src = readFileSync(join(depot, "site/worker.js"), "utf8")
   .replace(/import (\w+) from "\.\/[^"]+";/g, (_, n) => `const ${n} = "<page ${n}>";`);
 writeFileSync(join(dossier, "site.mjs"), src);
+writeFileSync(join(dossier, "pack.js"), readFileSync(join(depot, "site/pack.js"), "utf8"));
 try { writeFileSync(join(dossier, "vignette.js"), readFileSync(join(depot, "site/vignette.js"), "utf8")); } catch (e) {}
 writeFileSync(join(dossier, "jeu.mjs"), readFileSync(join(depot, "app/src/worker/survie-gifi.js"), "utf8"));
 // Palworld (depuis le 12/12/2026) : le Worker importe palworld.js et ooz.wasm (lancer avec le chargeur .wasm).
-for (const f of ["palworld.js", "palworld-donnees.js", "ooz.wasm"]) { try { writeFileSync(join(dossier, f), readFileSync(join(depot, "app/src/worker", f))); } catch (e) {} }
+for (const f of ["canal.js", "palworld.js", "palworld-donnees.js", "ooz.wasm"]) { try { writeFileSync(join(dossier, f), readFileSync(join(depot, "app/src/worker", f))); } catch (e) {} }
 const Site = (await import(join(dossier, "site.mjs"))).default;
 // Le même Worker avec ses vraies pages : l'accueil et le lien vers l'appli d'une installation guidée.
 writeFileSync(join(dossier, "site-pages.mjs"), readFileSync(join(depot, "site/worker.js"), "utf8")
@@ -106,7 +108,7 @@ function nbtEnc(racine) {
 
 let r = await site("/petit-bois");
 verifie("page /<id> servie, CSP avec mc-heads.net", r.statut === 200 && r.t === "<page pageServeur>" && /img-src 'self' data: https:\/\/mc-heads\.net/.test(r.r.headers.get("content-security-policy")), r.statut);
-r = await site("/");
+r = await site("/presentation");
 // La landing n'admet que mc-heads.net en plus (têtes du menu « Mes serveurs »), ni mcasset ni iframe.
 verifie("landing inchangée", r.t === "<page page>" && /img-src 'self' data: https:\/\/mc-heads\.net;/.test(r.r.headers.get("content-security-policy")) && /frame-ancestors 'none'/.test(r.r.headers.get("content-security-policy")), r.t);
 r = await site("/Pas_un_id");
@@ -125,7 +127,44 @@ verifie("POST refusé", r.statut === 405, r.statut);
 r = await site("/api/serveur?id=survie");
 verifie("serveur libre, sans code", r.statut === 200 && r.j.nom === "Survie Lagon" && r.j.hebergeur === null && r.j.generation === 0, r.j);
 verifie("ni code, ni clé playit, ni emplacement", !/ABCD|secret|jeton|relais/.test(r.t), r.t);
-verifie("adresses Java et Bedrock", r.j.adresses.java === "minecraft.exemple.com" && r.j.adresses.bedrock === "survie.wdn.gg", r.j.adresses);
+verifie("l'adresse n'est pas publique", !/adresses|exemple\.com|wdn\.gg/.test(r.t), r.t);
+{
+  // L'adresse : avec le code du serveur, jamais sans, et chaque essai compte dans la limite.
+  const demander = async (corps, plus = {}) => {
+    const q = await Site.fetch(new Request("https://cloudex.exemple.fr/api/adresses", { method: "POST", headers: { origin: "https://cloudex.exemple.fr", "content-type": "application/json", "cf-connecting-ip": "203.0.113.9" }, body: JSON.stringify(corps) }), { ...envSite, CLE_SITE: "cle", ...plus }, {});
+    return { statut: q.status, j: await q.json() };
+  };
+  envJeu.CLE_SITE = "cle";
+  let q = await demander({ id: "survie" });
+  verifie("adresse sans code : refusée", !q.j.adresses && q.j.erreur === "code", q);
+  q = await demander({ id: "survie", code: "PQRS-TUVW-XYZ2" });
+  verifie("adresse avec le code d'un autre serveur : refusée", q.statut === 403 && !q.j.adresses, q);
+  q = await demander({ id: "survie", code: "ABCD-EFGH-JKMN" });
+  verifie("adresse avec le bon code : Java et Bedrock", q.j.adresses && q.j.adresses.java === "minecraft.exemple.com" && q.j.adresses.bedrock === "survie.wdn.gg", q);
+  q = await demander({ id: "cache", code: "CACH-ECAC-HECA" });
+  verifie("adresse d'un serveur privé : 404", q.statut === 404, q);
+  q = await demander({ id: "survie", code: "ABCD-EFGH-JKMN" }, { LIMITE: { limit: async () => ({ success: false }) } });
+  verifie("trop d'essais de code : 429", q.statut === 429 && !q.j.adresses, q);
+  // Cloudex.zip : le code d'un serveur suffit, un mauvais non.
+  const zip = async (corps) => (await Site.fetch(new Request("https://cloudex.exemple.fr/telecharger", { method: "POST", body: JSON.stringify(corps) }), { ...envSite, CLE_SITE: "cle", CODE_INVITATION: "INVI-TATI-ONXX", SEAU: { get: async () => ({ body: "zip", size: 3 }) } }, {})).status;
+  const statuts = [await zip({ id: "survie", code: "ABCD-EFGH-JKMN" }), await zip({ code: "INVI-TATI-ONXX" }), await zip({ id: "survie", code: "PQRS-TUVW-XYZ2" }), await zip({ id: "survie" }), await zip({})];
+  verifie("télécharger : code d'un serveur ou d'invitation, rien d'autre", statuts.join() === "200,200,403,403,403", statuts);
+  // Venu d'une invitation : son code part dans le zip, lisible par un vrai lecteur ; le reste du zip ne bouge pas.
+  {
+    const d = mkdtempSync(join(tmpdir(), "zip-")), py = (code, ...a) => execFileSync("python3", ["-I", "-c", code, ...a]).toString().trim();
+    py("import sys,zipfile\nz=zipfile.ZipFile(sys.argv[1],'w',zipfile.ZIP_DEFLATED)\nz.writestr('Cloudex/Cloudex.exe','x'*9000)\nz.writestr('Cloudex/app/connexion.txt','url=https://jeu')\nz.close()", join(d, "a.zip"));
+    const base = readFileSync(join(d, "a.zip"));
+    const lire = async (corps) => {
+      const rep = await Site.fetch(new Request("https://cloudex.exemple.fr/telecharger", { method: "POST", body: JSON.stringify(corps) }), { ...envSite, CLE_SITE: "cle", CODE_INVITATION: "INVI-TATI-ONXX", SEAU: { get: async () => ({ body: base, size: base.length }) } }, {});
+      const o = Buffer.from(await rep.arrayBuffer()); writeFileSync(join(d, "b.zip"), o);
+      return py("import sys,zipfile\nz=zipfile.ZipFile(sys.argv[1])\nprint(z.testzip(),len(z.read('Cloudex/Cloudex.exe')),[z.read(n).decode() for n in z.namelist() if 'invitation' in n])", join(d, "b.zip")) + " " + (String(o.length) === rep.headers.get("Content-Length"));
+    };
+    const zips = [await lire({ id: "survie", code: " abcd efgh jkmn" }), await lire({ code: "INVI-TATI-ONXX", heberger: true }), await lire({ id: "survie", code: "ABCD-EFGH-JKMN", heberger: true })];
+    verifie("télécharger : le code du serveur (et « Héberger » s'il était demandé) dans le zip, pas celui d'invitation du site", zips.join() === "None 9000 ['ABCD-EFGH-JKMN'] true,None 9000 [] true,None 9000 ['ABCD-EFGH-JKMN\\nheberger'] true", zips);
+    rmSync(d, { recursive: true });
+  }
+  delete envJeu.CLE_SITE;
+}
 r = await site("/api/joueurs?id=survie");
 verifie("monde jamais hébergé : aucun joueur", r.statut === 200 && r.j.joueurs.length === 0, r.j);
 
@@ -356,7 +395,7 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
   const j = JSON.parse(/id="etatServeurs">(.*?)<\/script>/.exec(x.t)[1]);
   const survie = j.serveurs.find((s) => s.id === "survie");
   verifie("installation guidée : l'accueil porte ses serveurs, sans le privé ni le supprimé", x.statut === 200 && j.serveurs.map((s) => s.id).sort().join() === "foret,pal,survie", j.serveurs);
-  verifie("installation guidée : nom, adresse, hôte et joueurs", survie.nom === "Survie Lagon" && survie.adresse === "minecraft.exemple.com" && survie.hebergeur.pseudo === "Kenzo" && Array.isArray(survie.hebergeur.joueurs), survie);
+  verifie("installation guidée : nom, hôte et joueurs, sans l'adresse", survie.nom === "Survie Lagon" && !/exemple\.com|wdn/.test(JSON.stringify(j.serveurs)) && survie.hebergeur.pseudo === "Kenzo" && Array.isArray(survie.hebergeur.joueurs), survie);
   verifie("installation guidée : ni code, ni clé, ni identifiant de PC dans la liste", !/ABCD|secret|jeton|pc-hote/.test(JSON.stringify(j)), j);
   verifie("installation guidée : /api/serveurs rend la même liste", JSON.parse((await lire("/api/serveurs", guide)).t).serveurs.length === 3);
   verifie("installation guidée : le lien vers l'appli dit chez qui aller", (await lire("/survie", guide)).t.includes('encodeURIComponent(ID) + "@cloudex-7f3k2p"'));
@@ -373,7 +412,8 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
   // Pages réglées une fois par isolat : une autre copie du module pour une autre installation.
   const { default: Autre } = await import(join(dossier, "site-pages.mjs") + "?autre");
   const chez = async (chemin) => { const y = await Autre.fetch(new Request("https://cloudex.exemple.fr" + chemin), faite, { waitUntil() {} }); return { statut: y.status, t: await y.text() }; };
-  verifie("installation faite avec les scripts : la landing, et pas de liste", !(await chez("/")).t.includes("etatServeurs") && (await chez("/api/serveurs")).statut === 404);
+  const inconnu = await chez("/");
+  verifie("installation faite avec les scripts : l'accueil ne montre aucun serveur à un inconnu, et pas de liste publique", inconnu.t.includes("<body data-prive>") && inconnu.t.includes('href="#acces"') && !/"id":"(survie|pal|foret)"/.test(inconnu.t) && (await chez("/api/serveurs")).statut === 404, inconnu.t.slice(-300));
   verifie("installation faite avec les scripts : le lien vers l'appli ne change pas", (await chez("/survie")).t.includes('encodeURIComponent(ID) + ""'));
   delete envJeu.CLE_SITE;
 }

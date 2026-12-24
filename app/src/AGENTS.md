@@ -1,7 +1,6 @@
 # Appli (C#)
 
-Ce qui vaut pour les sources de l'appli. Le détail de chaque mécanisme est dans le commentaire du
-code qui le porte ; l'usage par l'admin dans `LISEZ-MOI-admin.txt`.
+Le détail de chaque mécanisme est dans le commentaire de son code ; l'usage par l'admin dans `LISEZ-MOI-admin.txt`.
 
 ## Installation guidée
 
@@ -18,21 +17,23 @@ code qui le porte ; l'usage par l'admin dans `LISEZ-MOI-admin.txt`.
 - Le code tapé (`…@cloudex-7f3k2p`) y choisit le cloud : l'appli ne vient donc jamais de lui, mais
   des versions publiées sur GitHub (`Versions.cs`, fabriquées par `publier-github.ps1`).
 
+## Fenêtre (`Fenetre.cs`)
+
+- Elle montre le site ; `app/ui` est le secours et l'accueil. Retour en arrière de tous les PC sans rien
+  publier : `/api/fenetre` du site répond `false`. Site affiché, `Poster` n'envoie rien (codes, phrase du
+  compte) : passer par le canal, ou une bulle. Fenêtre rangée pendant un hébergement : `vue` est null.
+
 ## Synchro et sauvegardes
 
-- Le monde voyage par contenu (sha256 + gzip) en générations ; le Worker tient le verrou : un seul
-  hébergeur à la fois, jamais d'écriture du monde sans le verrou.
+- Jamais d'écriture du monde sans le verrou, que tient le Worker (un seul hébergeur à la fois).
 - Une région `.mca` est hachée et envoyée complétée de zéros à un multiple de 4 Ko, comme Paper à
   l'arrêt (`Nuage.Completer`) ; sinon toutes les régions touchées repartent en entier. Pareil dans
   les sauvegardes de ce PC.
 - Une région que le cloud a déjà part par différence (secteurs changés, sha256 vérifié par le Worker) ;
   au moindre refus, entière. Pas au téléchargement (choix du 14/12/2026, gain trop faible). Les sauvegardes
   de ce PC en gardent (`Regions.cs`) : ne plus republier une appli d'avant, elle effacerait les `.dif`.
-- Les `*.lock` (verrous du serveur qui tourne) ne voyagent pas.
-- Passer la main : l'hébergeur envoie sans arrêter pendant que le repreneur précharge ; l'arrêt ne
-  vient qu'ensuite. Ne pas remettre l'arrêt avant l'envoi.
-- Ancien rangement à un seul serveur (`serveur/`, `app/etat-local.json`…) : `Migration.Locale` le
-  déplace ; tant que ça échoue, l'appli le lit en place. Ne pas retirer cette lecture.
+- Passer la main : l'hébergeur envoie sans arrêter ; ne pas remettre l'arrêt avant l'envoi.
+- Ne pas retirer la lecture de l'ancien rangement à un seul serveur (`Migration.Locale`), qui peut rester.
 
 ## Minecraft
 
@@ -41,18 +42,19 @@ code qui le porte ; l'usage par l'admin dans `LISEZ-MOI-admin.txt`.
   l'objet de Windows, qui ne trouve pas la box en réseau « Public »), et la garde à l'entrée est alors
   faite par le plugin Cloudex (`/direct/entree`). Seulement si Windows a une règle entrante pour Java
   (un seul accord de Windows, au premier « Héberger », pose les règles de tous les jeux).
-- Plugins remis à leur dernière version avant chaque hébergement, sauf si
-  `plugins/NE-PAS-METTRE-A-JOUR.txt` existe.
+- Plugins mis à jour avant chaque hébergement, sauf si `plugins/NE-PAS-METTRE-A-JOUR.txt` existe.
 - Bedrock (NetherNet) : Geyser écoute le port Bedrock de l'emplacement, en TCP (signalisation) et en
-  UDP (jeu) ; Warden (`<nom>.wdn.gg`) reste en plus pour qui a gardé l'ancienne adresse, et son
-  inscription voyage avec le monde. Détails dans `LISEZ-MOI-admin.txt`.
+  UDP (jeu) ; Warden (`<nom>.wdn.gg`) reste pour l'ancienne adresse, son inscription voyage avec le monde.
 - Plugin maison `plugin/` (repères en jeu) : après un changement de ses sources, `construire.sh`
   (JDK 25, Maven) refait `plugin/Cloudex.jar`, gardé dans le dépôt et mis dans l'exe. Le code du
   serveur lui arrive par l'environnement de Java, jamais écrit dans le monde.
+- Fabric et NeoForge (`Mods.cs`) : `cloudex-mods.json` voyage avec le monde et décide seul de ce qui est lancé.
+  La garde à l'entrée y est un agent de Java (`garde/construire.sh` refait `Garde.jar`). Le côté d'un mod se
+  lit dans l'API v3 de Modrinth : `client_side` (v2) se trompe.
 - Importer une survie (`Mondes.cs`) la copie en `world/`, l'original n'est jamais touché ; Paper la
   convertit seul au 1er lancement (30 s d'attente en 26.x, d'où 30 min au plus). Version du serveur
   jamais sous celle du monde. La marque « fabric » ne dit pas si le monde a des blocs de mods : on lit
-  les tronçons. `origine` au registre reconnaît un monde déjà importé.
+  les tronçons.
 - La pré-génération (Chunky) ne tourne que serveur vide et s'arrête dès qu'un joueur arrive, qu'un
   envoi commence ou qu'une main passe. Monde neuf : 1 500 blocs, puis 3 000 quand un joueur est arrivé au
   bord (place gratuite de Cloudflare). Ne pas changer le rayon noté dans la marque d'un monde.
@@ -67,13 +69,11 @@ code qui le porte ; l'usage par l'admin dans `LISEZ-MOI-admin.txt`.
   inconnue : erreur, pas de monde à moitié converti. Après une grosse mise à jour du jeu, refaire
   `banc-coop.mjs` avec une vraie partie (`PARTIE_COOP`).
 - Sauvegarder par l'API REST du serveur et vérifier que les `.sav` sont entiers avant chaque envoi.
-- Importer un monde existant le copie ; l'original n'est jamais touché.
 - Le port UDP du jeu se redirige vers 8211. Pas de « Qui peut entrer » : le mot de passe du jeu suffit.
 
 ## Adresses (`Direct.cs`)
 
 - Un emplacement (`relais: "eN"` au registre, `relais.json` sur ce PC : noms d'avant, gardés pour les
   applis déjà installées) donne ses deux ports au serveur : 25600+N (Java), 19200+N (Bedrock, Palworld).
-- Aucun relais ni tunnel en secours (choix de nouss),
-  la box est donc essayée avant de lancer. Paper garde son port 25005 : des hôtes ont enregistré
-  `localhost:25005` dans leur jeu.
+- Aucun relais ni tunnel en secours (choix de nouss) : la box est essayée avant de lancer. Paper garde
+  son port 25005, que des hôtes ont enregistré dans leur jeu (`localhost:25005`).

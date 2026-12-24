@@ -74,6 +74,27 @@ namespace SurvieGifi
             return d;
         }
 
+        // Sans vérifier : à qui l'appelle de contrôler ce qu'il a reçu (Mods.cs, sha512 de Modrinth).
+        public static void Copier(string url, string destination, Action<long, long> progression, CancellationToken annulation)
+        {
+            using (var rep = Requete(url, 60000).GetResponse())
+            using (var entree = rep.GetResponseStream())
+            using (var sortie = new FileStream(destination, FileMode.Create, FileAccess.Write))
+            {
+                long total = rep.ContentLength, fait = 0;
+                var tampon = new byte[81920];
+                int n;
+                while ((n = entree.Read(tampon, 0, tampon.Length)) > 0)
+                {
+                    annulation.ThrowIfCancellationRequested();
+                    sortie.Write(tampon, 0, n);
+                    fait += n;
+                    progression(fait, total);
+                }
+                if (total > 0 && fait != total) throw new Exception("téléchargement coupé en route");
+            }
+        }
+
         // Le fichier n'est mis en place que si son sha256 est celui annoncé par le site.
         public static void Fichier(string url, string destination, string sha256, Action<long, long> progression, CancellationToken annulation)
         {
@@ -423,9 +444,11 @@ namespace SurvieGifi
         public string SourceMinecraft;                         // Minecraft : dossier d'une survie à importer (null : monde neuf), voir Mondes.cs
         string origine;                                        // … son empreinte, gardée au registre : le même monde n'est pas importé deux fois
         public bool Joignable;                                 // joignable d'Internet, à une adresse
+        public bool Bedrock = true;                            // joueurs Bedrock : Geyser et Floodgate installés
         public string Domaine;                                 // … le domaine choisi (installation guidée), null : celui des réglages
         public string Adresse { get { return Domaine != null ? Id + "." + Domaine : Instance.Adresse(Id); } }
         public ReglagesServeur Reglages = new ReglagesServeur();
+        public Dictionary<string, object> ReglagesPartie;      // Palworld : ceux d'un monde neuf (clés de ReglagesPalworld), null : ceux du jeu
         public readonly List<string> Remarques = new List<string>();   // réglages qui n'ont pas pris
         public string Code;                                    // code d'accès, une fois enregistré
         public Action<string, string, long, long> Etape;       // étape, texte, fait, total
@@ -558,6 +581,8 @@ namespace SurvieGifi
         {
             Joignable = true;
             string compteSteam = null;   // partie en coop : celui de l'hôte
+            var partie = new Dictionary<string, object>();
+            if (SourcePalworld == null && ReglagesPartie != null && !ReglagesPalworld.Verifier(ReglagesPartie, partie)) throw new Exception("réglage hors des limites");
             Etape("verif", "Vérification du nom et de l'adresse…", 0, 0);
             if (SourcePalworld != null)
             {
@@ -603,6 +628,8 @@ namespace SurvieGifi
                 {
                     Etape("lancement", "Premier lancement du serveur dédié (création du monde)…", 0, 0);
                     global::SurvieGifi.Palworld.PremierLancement(temp, MondePalworld, Nom, t => { }, Annulation);
+                    // Lus au démarrage seulement : le premier hébergement les prend.
+                    if (partie.Count > 0) File.WriteAllBytes(Path.Combine(temp, ReglagesPalworld.Fichier), ReglagesPalworld.Avec(null, partie));
                 }
                 if (!global::SurvieGifi.Palworld.AUnMonde(temp)) throw new Exception("pas de Level.sav dans le monde créé");
             }
@@ -645,6 +672,7 @@ namespace SurvieGifi
                 corps["palworld"] = new Dictionary<string, object> { { "monde", MondePalworld } };
             }
             if (origine != null) corps["origine"] = origine;
+            if (!Bedrock && !Sotf && !Palworld) corps["bedrock"] = false;
             if (Joignable) corps["dns"] = Id;
             if (Joignable && Domaine != null) corps["domaine"] = Domaine;
             if (Joignable) corps["relais"] = "libre";   // le premier emplacement libre (ses deux ports)
@@ -686,7 +714,7 @@ namespace SurvieGifi
             var paper = Paper.Build(Version);
             liste.Add(new Plugins.AFaire { Nom = "Paper " + Version + " build " + paper[2] + (paper[3] == "STABLE" ? "" : " (" + paper[3] + ")"), Url = paper[0], Sha256 = paper[1], Fichier = "server.jar" });
             // Chunky seulement s'il est fait pour cette version de Paper (les autres suivent Paper de près).
-            liste.AddRange(Plugins.Derniers().Where(p => p.Fichier != PreGeneration.Plugin || (p.VersionsPaper != null && p.VersionsPaper.Contains(Version))));
+            liste.AddRange(Plugins.Derniers().Where(p => Bedrock || !(Plugins.DeBedrock(p) || p.Fichier == Consoles.Fichier)).Where(p => p.Fichier != PreGeneration.Plugin || (p.VersionsPaper != null && p.VersionsPaper.Contains(Version))));
             for (int i = 0; i < liste.Count; i++)
             {
                 var f = liste[i];
@@ -704,10 +732,15 @@ namespace SurvieGifi
                 "server-ip=127.0.0.1\nserver-port=" + PortLocal + "\nenable-query=false\nenable-rcon=false\n" +
                 Reglages.Proprietes(Nom, Version), new UTF8Encoding(false));
             Performances.MarquerSimulation(temp);   // choisie par l'admin : l'appli n'y touche plus
+            if (Bedrock) PoserConfigGeyser(temp);
+        }
+
+        public static void PoserConfigGeyser(string dossier)
+        {
             // Écrit avant le premier lancement : Geyser complète le reste lui-même, et n'écoute
             // jamais sur toutes les adresses (pas de fenêtre du pare-feu Windows). Premier lancement
             // en RakNet : ReglerGeyser passe ensuite à NetherNet, sans s'inscrire chez Warden d'ici.
-            string geyser = Path.Combine(temp, @"plugins\Geyser-Spigot");
+            string geyser = Path.Combine(dossier, @"plugins\Geyser-Spigot");
             Directory.CreateDirectory(geyser);
             File.WriteAllText(Path.Combine(geyser, "config.yml"),
                 "bedrock:\n  address: 127.0.0.1\n  clone-remote-port: true\njava:\n  auth-type: floodgate\n", new UTF8Encoding(false));
@@ -1160,6 +1193,9 @@ namespace SurvieGifi
         {
             try
             {
+                // Fabric et NeoForge n'ont pas cette liste dans leur jar : la version du jeu est dans celle des mods.
+                var mods = ListeMods.Du(dossier);
+                if (mods.Modde) return mods.Minecraft;
                 using (var zip = ZipFile.OpenRead(Path.Combine(dossier, "server.jar")))
                 {
                     var e = zip.GetEntry("META-INF/versions.list");
@@ -1926,6 +1962,40 @@ namespace SurvieGifi
                 try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
                 return false;
             }
+        }
+
+        // Les deux plugins qui laissent entrer les joueurs Bedrock : l'un ne va pas sans l'autre.
+        public static bool DeBedrock(AFaire p) { return Geyser.Any(g => p.Fichier == @"plugins\" + g[1]); }
+
+        // Bedrock au choix (InfosServeur.Bedrock), avant de lancer le serveur. Retirés, leurs réglages et leurs clés restent :
+        // les joueurs Bedrock retrouvent tout si on les remet. Pas encore téléchargés : au prochain démarrage (« plusTard »).
+        public static List<string> ReglerBedrock(string dossier, bool? voulu, List<AFaire> plusTard)
+        {
+            var faits = new List<string>();
+            string plugins = Path.Combine(dossier, "plugins");
+            if (voulu == null || File.Exists(Path.Combine(plugins, Garder))) return faits;
+            var la = Geyser.Select(g => Path.Combine(plugins, g[1])).Where(File.Exists).ToList();
+            if (voulu == false)
+            {
+                foreach (string f in la) File.Delete(f);
+                if (la.Count > 0) faits.Add("Geyser et Floodgate retirés");
+                return faits;
+            }
+            if (la.Count == Geyser.Length) return faits;
+            List<AFaire> derniers;
+            lock (verrouCache) derniers = enCache;
+            if (derniers == null) derniers = DerniersEnCache();
+            var aPoser = derniers.Where(p => DeBedrock(p) && !File.Exists(Path.Combine(dossier, p.Fichier))).ToList();
+            var poses = aPoser.TakeWhile(p => DepuisReserve(p, Path.Combine(dossier, p.Fichier))).ToList();
+            if (poses.Count < aPoser.Count)
+            {
+                foreach (var p in poses) File.Delete(Path.Combine(dossier, p.Fichier));
+                plusTard.AddRange(aPoser);
+                return faits;
+            }
+            if (!File.Exists(Path.Combine(plugins, @"Geyser-Spigot\config.yml"))) Creation.PoserConfigGeyser(dossier);
+            faits.Add(string.Join(" et ", poses.Select(p => p.Nom)) + " mis");
+            return faits;
         }
 
         // Remet à leur dernière version les plugins déjà installés d'un serveur, avant de le

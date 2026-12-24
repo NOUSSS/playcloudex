@@ -1,0 +1,449 @@
+// Piloté depuis le site : un lien permanent (WebSocket) entre ce PC et le Worker (worker/canal.js), qui porte
+// l'état de ce PC et la console vers le site, et les ordres du site vers ce PC. Le contrat complet des
+// messages est en tête de worker/canal.js.
+//
+// Un ordre fait exactement ce que ferait un clic dans Cloudex : liste fermée (« ordres »), jamais un chemin, une
+// commande Windows ni une adresse venus du site. Ce PC revérifie tout : le site peut avoir du retard.
+// Le lien coupé n'arrête jamais un serveur de jeu : il se rouvre tout seul.
+//
+// Ajouter un ordre : dans OrdresGestion, OrdresMods ou OrdresPoste (un fichier par sujet), et dans ORDRES de canal.js.
+// Une réponse n'emploie pas t, n, pc, ok, erreur ni texte pour ses données : ces noms portent le message.
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net.WebSockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace SurvieGifi
+{
+    // Le lien lui-même, sans rien savoir de l'appli : il s'ouvre, reçoit, envoie, et dit quand il se ferme.
+    class Canal
+    {
+        const int SecondesPing = 45, SecondesMuet = 100, TailleMax = 1024 * 1024;
+        readonly ClientWebSocket ws = new ClientWebSocket();
+        readonly SemaphoreSlim tour = new SemaphoreSlim(1, 1);
+        long dernier;   // Environment.TickCount du dernier signe de vie
+
+        public bool Ouvert { get { return ws.State == WebSocketState.Open; } }
+
+        // Empreinte de la phrase de compte : le même calcul que canal.js (empreintePhrase). null : pas 4 mots.
+        public static string Empreinte(string phrase)
+        {
+            string sans = (phrase ?? "");
+            int arobase = sans.IndexOf('@');
+            if (arobase >= 0) sans = sans.Substring(0, arobase);
+            var lettres = new StringBuilder();
+            foreach (char c in sans.Normalize(NormalizationForm.FormD))
+                if (c < '\u0300' || c > '\u036f') lettres.Append(char.ToLowerInvariant(c));
+            var mots = Regex.Matches(lettres.ToString(), "[a-z]+").Cast<Match>().Select(m => m.Value).ToArray();
+            if (mots.Length != 4) return null;
+            using (var sha = SHA256.Create())
+                return Nuage.Hex(sha.ComputeHash(Encoding.UTF8.GetBytes("cloudex-site:" + string.Join(" ", mots)))).ToLowerInvariant();
+        }
+
+        // Vit jusqu'à la coupure (exception ou fermeture en face). « pret » : le lien est ouvert.
+        public async Task Vivre(string url, string code, string compte, Action pret, Action<Dictionary<string, object>> recu)
+        {
+            ws.Options.SetRequestHeader("X-Code", code);
+            ws.Options.SetRequestHeader("X-Compte", compte);
+            using (var delai = new CancellationTokenSource(20000))
+                await ws.ConnectAsync(new Uri(Regex.Replace(url.TrimEnd('/'), "^http", "ws") + "/canal"), delai.Token).ConfigureAwait(false);
+            dernier = Environment.TickCount;
+            pret();
+            using (var battement = new Timer(o => Battre(), null, SecondesPing * 1000, SecondesPing * 1000))
+            {
+                var morceau = new byte[16384];
+                var message = new System.IO.MemoryStream();
+                while (ws.State == WebSocketState.Open)
+                {
+                    var r = await ws.ReceiveAsync(new ArraySegment<byte>(morceau), CancellationToken.None).ConfigureAwait(false);
+                    if (r.MessageType == WebSocketMessageType.Close) return;
+                    message.Write(morceau, 0, r.Count);
+                    if (message.Length > TailleMax) throw new InvalidOperationException("message trop long");
+                    if (!r.EndOfMessage) continue;
+                    dernier = Environment.TickCount;
+                    string texte = Encoding.UTF8.GetString(message.ToArray());
+                    message.SetLength(0);
+                    if (texte == "pong") continue;
+                    Dictionary<string, object> m = null;
+                    try { m = Json.Serialiseur.DeserializeObject(texte) as Dictionary<string, object>; }
+                    catch (ArgumentException) { }
+                    if (m != null) recu(m);
+                }
+            }
+        }
+
+        void Battre()
+        {
+            // Rien reçu depuis deux pings (PC sorti de veille, réseau changé) : la prise est morte sans le dire.
+            if (unchecked(Environment.TickCount - (int)dernier) > SecondesMuet * 1000) { Couper(); return; }
+            var t = Dire("ping");
+        }
+
+        public Task Envoyer(Dictionary<string, object> m) { return Dire(Json.Serialiseur.Serialize(m)); }
+
+        // Un envoi à la fois : ClientWebSocket refuse deux envois en même temps.
+        async Task Dire(string texte)
+        {
+            await tour.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (Ouvert) await ws.SendAsync(new ArraySegment<byte>(Encoding.UTF8.GetBytes(texte)), WebSocketMessageType.Text, true, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception) { Couper(); }   // la boucle de réception le voit et le lien se rouvre
+            finally { tour.Release(); }
+        }
+
+        public void Couper()
+        {
+            try { ws.Abort(); }
+            catch (ObjectDisposedException) { }
+        }
+    }
+
+    // Un ordre refusé, avec la phrase montrée sur le site.
+    class OrdreRefuse : Exception
+    {
+        public readonly string Cle;
+        public OrdreRefuse(string texte, string cle = "refus") : base(texte) { Cle = cle; }
+    }
+
+    partial class FenetrePrincipale
+    {
+        delegate Task<Dictionary<string, object>> Ordre(Dictionary<string, object> arguments);
+        Dictionary<string, Ordre> ordres;
+        readonly HashSet<string> ordresSansServeur = new HashSet<string>();
+        // Ordres que ce PC n'annonce au site que s'il les accepterait (clé d'admin…) : le site ne montre pas le reste.
+        readonly Dictionary<string, Func<bool>> ordresSi = new Dictionary<string, Func<bool>>();
+        partial void OrdresGestion();
+        partial void OrdresMods();
+        partial void OrdresPoste();
+
+        Canal canal;
+        bool canalPret, siteRegarde, siteEtatChange;
+        int essaisCanal;
+        DateTime prochainCanal = DateTime.MinValue;
+        string canalDe;   // installation et phrase du lien ouvert
+        string bonjourDit, etatDit;
+        Dictionary<string, object> etatSite;
+        readonly List<string> consoleSite = new List<string>();
+        readonly Dictionary<string, Action<string>> ticketsAttendus = new Dictionary<string, Action<string>>();
+        readonly Dictionary<string, Dictionary<string, object>> ordresFaits = new Dictionary<string, Dictionary<string, object>>();
+        readonly Queue<string> ordresVus = new Queue<string>();
+        readonly Random hasardCanal = new Random();
+        System.Windows.Forms.Timer minuteurSite;
+        const int LignesPourSite = 300;
+
+        static Task<Dictionary<string, object>> Fait(Dictionary<string, object> donnees = null)
+        {
+            return Task.FromResult(donnees ?? new Dictionary<string, object>());
+        }
+
+        // ---------------------------------------------------------------- le lien
+
+        // Appelé chaque seconde (TicNuage) : ouvre le lien, le rouvre après une coupure, et redit bonjour quand
+        // les serveurs ou le pseudo de ce PC ont changé.
+        void SuivreCanal(DateTime t)
+        {
+            // Autre phrase de compte, ou autre installation : l'ancien compte ne doit plus rien pouvoir sur ce PC.
+            if (canal != null && canalDe != Connexion.Url + "|" + moi.Phrase)
+            {
+                var c = canal;
+                Dire(new Dictionary<string, object> { { "t", "quitter" } });
+                canalPret = false;
+                canalDe = null;
+                PlusTard(3, c.Couper);
+                return;
+            }
+            if (Compte.Base == null || MesServeurs.Liste.Count == 0) return;
+            if (moi.Phrase == null)
+            {
+                // Le compte se crée tout seul : c'est lui qui relie ce PC au site.
+                if (!CompteEnCours && t >= prochainCompte) SynchroCompte();
+                return;
+            }
+            if (canal != null)
+            {
+                if (canalPret && Bonjour() != bonjourDit) DireBonjour();
+                return;
+            }
+            if (t < prochainCanal) return;
+            string compte = Canal.Empreinte(moi.Phrase);
+            var codes = MesServeurs.Liste.Where(s => !string.IsNullOrEmpty(s.Code)).Select(s => s.Code).ToArray();
+            if (compte == null || codes.Length == 0) { prochainCanal = t.AddMinutes(10); return; }
+            // Un code refusé (changé par l'admin) n'empêche pas les autres serveurs : le suivant au prochain essai.
+            OuvrirCanal(codes[essaisCanal % codes.Length], compte);
+        }
+
+        async void OuvrirCanal(string code, string compte)
+        {
+            var c = new Canal();
+            canal = c;
+            canalDe = Connexion.Url + "|" + moi.Phrase;
+            string rate = null, url = Connexion.Url;
+            try { await Task.Run(() => c.Vivre(url, code, compte, () => Ui(() => { if (canal == c) CanalOuvert(); }), m => Ui(() => { if (canal == c) MessageDuSite(m); }))); }
+            catch (Exception ex) { rate = ex.Message; }
+            c.Couper();
+            bool etaitPret = canalPret;
+            canal = null;
+            canalPret = siteRegarde = false;
+            if (minuteurSite != null) minuteurSite.Stop();
+            foreach (var attendu in ticketsAttendus.Values.ToArray()) attendu(null);
+            essaisCanal = etaitPret ? 1 : essaisCanal + 1;
+            // 2 s, 4 s, 8 s… une minute au plus, cinq après une dizaine d'échecs ; avec du hasard, pour que les PC ne
+            // reviennent pas tous ensemble après un déploiement du Worker.
+            double attente = essaisCanal > 10 ? 300 : Math.Min(60, Math.Pow(2, essaisCanal));
+            prochainCanal = DateTime.Now.AddSeconds(attente * (0.75 + hasardCanal.NextDouble() / 2));
+            if (rate != null && essaisCanal == 3) Program.JournalFichier("[Appli] Lien avec le site pas ouvert, nouvel essai plus tard : " + rate);
+        }
+
+        void CanalOuvert()
+        {
+            canalPret = true;
+            etatDit = null;
+            DireBonjour();
+        }
+
+        string[] Annonces() { return LesOrdres().Keys.Where(k => !ordresSi.ContainsKey(k) || ordresSi[k]()).ToArray(); }
+
+        string Bonjour() { return SignatureCodes() + "|" + moi.Pseudo + "|" + string.Join(",", Annonces()); }
+
+        void DireBonjour()
+        {
+            bonjourDit = Bonjour();
+            using (var sha = SHA256.Create())
+                Dire(new Dictionary<string, object>
+                {
+                    { "t", "bonjour" },
+                    // Tiré de l'identifiant de ce PC, sans le donner : il sert de preuve à celui qui héberge.
+                    { "pc", Nuage.Hex(sha.ComputeHash(Encoding.UTF8.GetBytes("canal:" + moi.Machine))).Substring(0, 32).ToLowerInvariant() },
+                    { "nom", Environment.MachineName }, { "pseudo", moi.Pseudo }, { "version", MajAppli.VersionLocale().ToString() },
+                    { "sait", Annonces() }, { "codes", Compte.Codes() }
+                });
+        }
+
+        void Dire(Dictionary<string, object> m)
+        {
+            var c = canal;
+            if (c != null && canalPret) { var t = c.Envoyer(m); }
+        }
+
+        void MessageDuSite(Dictionary<string, object> m)
+        {
+            switch (Json.Texte(m, "t"))
+            {
+                case "regarde":
+                    siteRegarde = Json.Vrai(m, "oui");
+                    if (minuteurSite == null)
+                    {
+                        minuteurSite = new System.Windows.Forms.Timer { Interval = 300 };
+                        minuteurSite.Tick += (o, e) => EnvoyerAuSite();
+                    }
+                    minuteurSite.Enabled = siteRegarde;
+                    consoleSite.Clear();
+                    if (!siteRegarde) break;
+                    etatDit = null;
+                    EnvoyerEtat();
+                    Dire(new Dictionary<string, object> { { "t", "console" }, { "debut", true }, { "lignes", historique.Skip(Math.Max(0, historique.Count - LignesPourSite)).Select(Courte).ToArray() } });
+                    break;
+                case "ticket":
+                    Action<string> recu;
+                    if (ticketsAttendus.TryGetValue(Json.Texte(m, "n") ?? "", out recu)) recu(Json.Texte(m, "ticket"));
+                    break;
+                case "ordre":
+                    ExecuterOrdre(m);
+                    break;
+            }
+        }
+
+        static string Courte(string ligne) { return ligne.Length > 1000 ? ligne.Substring(0, 1000) + "…" : ligne; }
+
+        // La console et l'état, trois fois par seconde au plus, et seulement quand quelqu'un a le site ouvert.
+        void EnvoyerAuSite()
+        {
+            if (siteEtatChange)
+            {
+                siteEtatChange = false;
+                string neuf = Json.Serialiseur.Serialize(etatSite);
+                if (neuf != etatDit) { etatDit = neuf; Dire(new Dictionary<string, object> { { "t", "etat" }, { "etat", etatSite } }); }
+            }
+            if (consoleSite.Count == 0) return;
+            Dire(new Dictionary<string, object> { { "t", "console" }, { "lignes", consoleSite.ToArray() } });
+            consoleSite.Clear();
+        }
+
+        void ConsolePourSite(string ligne)
+        {
+            if (!siteRegarde) return;
+            consoleSite.Add(Courte(ligne));
+            if (consoleSite.Count > LignesPourSite) consoleSite.RemoveRange(0, consoleSite.Count - LignesPourSite);
+        }
+
+        // Ce que le site reçoit de l'état de ce PC : seulement ces champs. Jamais les codes d'accès, la phrase, ni le
+        // code de connexion Xbox des consoles.
+        static readonly string[] ChampsPourSite = { "etat", "mode", "detail", "joueurs", "maxJoueurs", "debut", "hebergeur", "passage", "reserve", "coupure", "relais", "annulable",
+            "arretAuto", "garderAllume", "fermeture", "pseudo", "progression", "alerte", "souciAdresse", "direct", "directPropose", "box", "envoiRate", "maj", "majPlugins", "reglages", "retour", "peutChanger", "codeRefuse",
+            "gestion", "mods", "poste" };
+
+        void EtatPourSite(Dictionary<string, object> etat)
+        {
+            if (!siteRegarde) return;
+            var d = new Dictionary<string, object>();
+            object v;
+            foreach (string k in ChampsPourSite) if (etat.TryGetValue(k, out v)) d[k] = v;
+            d["serveur"] = actuel == null ? null : new Dictionary<string, object> { { "id", actuel.Id }, { "nom", actuel.Nom }, { "jeu", actuel.Jeu ?? "minecraft" } };
+            d["nuage"] = erreurNuage == null;
+            // Palworld : le mot de passe du serveur, que le joueur tape en jeu. La page publique ne le montre jamais.
+            d["motDePasse"] = EstPalworld ? actuel.MotDePasse : null;
+            etatSite = d;
+            siteEtatChange = true;
+        }
+
+        // La fenêtre Cloudex ouvre le site déjà connecté : un ticket à usage unique, ou null (lien coupé).
+        void TicketDuSite(Action<string> recu)
+        {
+            if (canal == null || !canalPret) { recu(null); return; }
+            string n = Guid.NewGuid().ToString("N");
+            Action<string> une = v => { if (ticketsAttendus.Remove(n)) recu(v); };
+            ticketsAttendus[n] = une;
+            PlusTard(8, () => une(null));
+            Dire(new Dictionary<string, object> { { "t", "ticket" }, { "n", n } });
+        }
+
+        bool CanalRelie { get { return canalPret; } }
+
+        // ---------------------------------------------------------------- les ordres
+
+        Dictionary<string, Ordre> LesOrdres()
+        {
+            if (ordres != null) return ordres;
+            ordres = new Dictionary<string, Ordre>();
+            ordres["heberger"] = OrdreHeberger;
+            ordres["arreter"] = a =>
+            {
+                if (demarrageEnCours && !Annulable()) throw new OrdreRefuse("Le démarrage vient de commencer : réessaie dans deux secondes.");
+                if (demarrageEnCours) AnnulerDemarrage();
+                else if (etat == Etat.Demarrage || etat == Etat.EnLigne) { var t = Arreter(null, true); }
+                else throw new OrdreRefuse("Ce PC n'héberge pas ce serveur en ce moment.");
+                return Fait();
+            };
+            ordres["laisserTourner"] = a => { if (a.ContainsKey("toujours")) GarderAllume(Json.Vrai(a, "toujours")); LaisserTourner(); return Fait(); };
+            ordres["passer"] = a =>
+            {
+                if (jeton == null || etat != Etat.EnLigne) throw new OrdreRefuse("Le serveur n'est pas en ligne sur ce PC.");
+                LancerPassage();
+                return Fait();
+            };
+            ordres["annulerPassage"] = a => { AnnulerPassage(); return Fait(); };
+            ordres["prendre"] = a =>
+            {
+                if (etat != Etat.Arrete || jeton != null || majEnCours) throw new OrdreRefuse("Ce PC est occupé : réessaie dans un instant.");
+                ExigerPseudo();
+                PrendreRelais();
+                return Fait();
+            };
+            ordres["renoncer"] = a => { Renoncer(); return Fait(); };
+            ordres["commande"] = a =>
+            {
+                string texte = (Json.Texte(a, "texte") ?? "").Replace('\r', ' ').Replace('\n', ' ').Trim();
+                if (texte == "" || texte.Length > 1000) throw new OrdreRefuse("Commande vide ou trop longue.");
+                if (serveur == null || serveur.HasExited) throw new OrdreRefuse("Le serveur n'est pas lancé sur ce PC.");
+                EnvoyerCommande(texte);
+                return Fait();
+            };
+            OrdresGestion();
+            OrdresMods();
+            OrdresPoste();
+            return ordres;
+        }
+
+        // Créer, supprimer, changer de logiciel ou de mods : réservé à l'admin. Le compte ne pilote que ses propres
+        // PC, donc c'est la clé d'admin de CE PC qui compte.
+        void ExigerAdmin()
+        {
+            if (!EstAdmin) throw new OrdreRefuse("Seul l'admin du serveur peut faire ça.", "admin");
+        }
+
+        // Personne n'est forcément devant ce PC : ce qui ouvrirait une question dans sa fenêtre est dit au site.
+        void ExigerPseudo()
+        {
+            if (AvoirPseudo()) return;
+            throw new OrdreRefuse("Cloudex ne connaît pas encore ton pseudo Minecraft : tape-le dans Cloudex, sur ce PC.", "pseudo");
+        }
+
+        Task<Dictionary<string, object>> OrdreHeberger(Dictionary<string, object> a)
+        {
+            if (etat != Etat.Arrete || jeton != null || relais) throw new OrdreRefuse("Ce PC s'occupe déjà d'un serveur.");
+            if (majEnCours) throw new OrdreRefuse("Cloudex se met à jour sur ce PC : réessaie dans une minute.");
+            if (creationEnCours) throw new OrdreRefuse("Un serveur est en cours de création sur ce PC.");
+            ExigerPseudo();
+            var cp = Json.Dico(distant, "coupure");
+            bool malgre = Json.Vrai(a, "malgreCoupure");
+            if (cp != null && !EstMoi(cp) && !malgre) throw new OrdreRefuse(Json.Texte(cp, "pseudo") + " n'a pas envoyé son monde.", "coupure");
+            Journal("[Appli] Hébergement demandé depuis le site.");
+            malgreCoupure = malgre;
+            if (DirectPropose())
+            {
+                DemarrerAvecAccord();
+                AttirerAttention("Windows demande ton accord pour laisser entrer tes potes.");
+                return Fait(new Dictionary<string, object> { { "accord", true } });
+            }
+            Demarrer();
+            if (etat == Etat.Arrete && jeton == null && box == null && !reglageDirectEnCours) throw new OrdreRefuse(detail ?? "Le serveur n'a pas pu démarrer.");
+            return Fait();
+        }
+
+        async void ExecuterOrdre(Dictionary<string, object> m)
+        {
+            string n = Json.Texte(m, "n"), nom = Json.Texte(m, "nom"), id = Json.Texte(m, "id");
+            if (n == null || nom == null) return;
+            // Renvoyé après une coupure du lien : jamais refait, sa réponse est redite.
+            Dictionary<string, object> reponse;
+            if (ordresFaits.TryGetValue(n, out reponse)) { if (reponse != null) Dire(reponse); return; }
+            ordresFaits[n] = null;
+            ordresVus.Enqueue(n);
+            while (ordresVus.Count > 100) ordresFaits.Remove(ordresVus.Dequeue());
+            reponse = new Dictionary<string, object>();
+            try
+            {
+                Ordre ordre;
+                if (!LesOrdres().TryGetValue(nom, out ordre)) throw new OrdreRefuse("Mets Cloudex à jour sur ce PC.", "version");
+                if (!ordresSansServeur.Contains(nom)) await AfficherPourOrdre(id);
+                var donnees = await ordre(m);
+                if (donnees != null) foreach (var kv in donnees) reponse[kv.Key] = kv.Value;
+                reponse["ok"] = true;
+            }
+            catch (OrdreRefuse ex) { reponse["ok"] = false; reponse["erreur"] = ex.Cle; reponse["texte"] = ex.Message; }
+            catch (Exception ex)
+            {
+                Journal("[Appli] Ordre du site « " + nom + " » raté : " + ex.Message);
+                reponse["ok"] = false; reponse["erreur"] = "rate"; reponse["texte"] = ex.Message;
+            }
+            reponse["t"] = "reponse";
+            reponse["n"] = n;
+            if (ordresFaits.ContainsKey(n)) ordresFaits[n] = reponse;
+            Dire(reponse);
+        }
+
+        // L'appli ne s'occupe que d'un serveur à la fois : celui de l'ordre est affiché d'abord, une fois son état lu.
+        async Task AfficherPourOrdre(string id)
+        {
+            var s = MesServeurs.Trouver(id);
+            if (s == null) throw new OrdreRefuse("Ce PC ne connaît pas ce serveur.");
+            if (s.Sotf) throw new OrdreRefuse("Sons of the Forest s'héberge depuis Cloudex, sur le PC.");
+            if (actuel == null || actuel.Id != id)
+            {
+                if (!PeutChanger()) throw new OrdreRefuse("Ce PC s'occupe déjà d'un autre serveur" + (actuel != null ? " (" + actuel.Nom + ")" : "") + ".");
+                ChoisirServeur(s);
+            }
+            for (int i = 0; distant == null && i < 50; i++) await Task.Delay(200);
+            if (actuel == null || actuel.Id != id) throw new OrdreRefuse("Un autre serveur a été ouvert sur ce PC entre-temps : recommence.");
+            if (distant == null) throw new OrdreRefuse("Le cloud ne répond pas à ce PC : réessaie dans un instant.");
+        }
+    }
+}

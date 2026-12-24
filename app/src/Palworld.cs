@@ -296,16 +296,20 @@ namespace SurvieGifi
         }
 
         // Réglages écrits avant chaque lancement. GameUserSettings.ini : quel monde ouvrir.
-        // PalWorldSettings.ini : les réglages du monde (PalWorldSettings.ini de son dossier s'il en a
-        // un, sinon ceux par défaut du serveur dédié), plus ce que l'appli fixe à chaque fois.
+        // PalWorldSettings.ini : les réglages par défaut du serveur dédié, ceux du monde par-dessus
+        // (PalWorldSettings.ini de son dossier, parfois seulement ce qui a été changé), plus ce que l'appli
+        // fixe à chaque fois.
         public static void Regler(string dossierMonde, string monde, string nom, string motDePasse, string motAdmin,
             int portApi, string ipPublique, int portPublic)
         {
             Directory.CreateDirectory(Config);
             EcrireCle(Path.Combine(Config, "GameUserSettings.ini"), "/Script/Pal.PalGameLocalSettings", "DedicatedServerName", monde);
-            string source = Path.Combine(dossierMonde, "PalWorldSettings.ini");
-            if (!File.Exists(source)) source = Path.Combine(Dossier, "DefaultPalWorldSettings.ini");
-            string options = LireOptions(source);
+            string options = LireOptions(Path.Combine(Dossier, "DefaultPalWorldSettings.ini"));
+            foreach (var e in Elements(LireOptions(Path.Combine(dossierMonde, ReglagesPalworld.Fichier))))
+            {
+                int egal = e.IndexOf('=');
+                if (egal > 0) options = Remplacer(options, e.Substring(0, egal).Trim(), e.Substring(egal + 1).Trim());
+            }
             var fixes = new List<KeyValuePair<string, string>>
             {
                 new KeyValuePair<string, string>("ServerName", Guillemets(nom)),
@@ -319,8 +323,7 @@ namespace SurvieGifi
                 new KeyValuePair<string, string>("CrossplayPlatforms", "(Steam,Xbox,PS5,Mac)")
             };
             foreach (var f in fixes) options = Remplacer(options, f.Key, f.Value);
-            File.WriteAllText(Path.Combine(Config, "PalWorldSettings.ini"),
-                "[/Script/Pal.PalGameWorldSettings]\r\nOptionSettings=" + options + "\r\n", new UTF8Encoding(false));
+            File.WriteAllBytes(Path.Combine(Config, "PalWorldSettings.ini"), Ini(options));
         }
 
         // PalWorldSettings.ini d'un monde importé : les réglages par défaut du serveur dédié, avec ceux
@@ -332,8 +335,12 @@ namespace SurvieGifi
             if (Elements(options).Count == 0) return;
             foreach (var r in reglages)
                 if (Valeur(options, r.Key) != null) options = Remplacer(options, r.Key, Convert.ToString(r.Value, CultureInfo.InvariantCulture));
-            File.WriteAllText(Path.Combine(dossierMonde, "PalWorldSettings.ini"),
-                "[/Script/Pal.PalGameWorldSettings]\r\nOptionSettings=" + options + "\r\n", new UTF8Encoding(false));
+            File.WriteAllBytes(Path.Combine(dossierMonde, ReglagesPalworld.Fichier), Ini(options));
+        }
+
+        public static byte[] Ini(string options)
+        {
+            return new UTF8Encoding(false).GetBytes("[/Script/Pal.PalGameWorldSettings]\r\nOptionSettings=" + options + "\r\n");
         }
 
         static string Guillemets(string s)
@@ -343,15 +350,18 @@ namespace SurvieGifi
 
         static string LireOptions(string chemin)
         {
-            try
+            try { return Options(File.ReadAllText(chemin)); }
+            catch { return "()"; }
+        }
+
+        // « (Cle=Valeur,…) » d'un PalWorldSettings.ini.
+        public static string Options(string ini)
+        {
+            foreach (var ligne in (ini ?? "").Split('\n'))
             {
-                foreach (var ligne in File.ReadAllLines(chemin))
-                {
-                    string l = ligne.Trim();
-                    if (l.StartsWith("OptionSettings=", StringComparison.OrdinalIgnoreCase)) return l.Substring("OptionSettings=".Length).Trim();
-                }
+                string l = ligne.Trim();
+                if (l.StartsWith("OptionSettings=", StringComparison.OrdinalIgnoreCase)) return l.Substring("OptionSettings=".Length).Trim();
             }
-            catch { }
             return "()";
         }
 

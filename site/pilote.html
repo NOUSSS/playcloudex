@@ -1,0 +1,439 @@
+<!-- Piloter les serveurs depuis le site : connexion, lien permanent avec les PC du compte, menu, Héberger, Arrêter, console.
+     Morceau ajouté aux pages par worker.js ({{PILOTE}}). Les messages sont décrits en tête de app/src/worker/canal.js. -->
+<style>
+  .pl-bouton { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 4px; border: 2px solid var(--bord); background: transparent; color: var(--texte); font: 600 14px/20px var(--police); text-decoration: none; white-space: nowrap; cursor: pointer; flex: none; }
+  .pl-bouton:hover { background: var(--survol); }
+  .pl-bouton.principal { background: var(--cle); border-color: var(--cle); color: var(--encre); }
+  .pl-bouton.danger { border-color: #d9534f; color: #f2a19e; }
+  .pl-bouton:disabled { opacity: .6; cursor: progress; }
+  .pl-moi { width: 38px; height: 38px; padding: 5px; flex: none; border: 2px solid var(--bord); border-radius: 4px; background: none; cursor: pointer; }
+  .pl-moi:hover { background: var(--survol); }
+  .pl-moi img { display: block; width: 100%; height: 100%; border-radius: 2px; image-rendering: pixelated; }
+  .onglets[hidden] ~ .pl-entrer, .liste .pl-entrer { margin-left: auto; }
+
+  .pl-fen { width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 48px); margin: auto; padding: 24px; overflow-y: auto; background: var(--tableau); color: var(--texte); border: 2px solid var(--filet); border-radius: 8px; box-shadow: 0 12px 32px rgba(0, 0, 0, .45); font: 14px/20px var(--police); }
+  .pl-fen::backdrop { background: rgba(12, 11, 10, .72); }
+  .pl-fen h2 { margin: 0 0 8px; font: 600 18px/24px var(--police); }
+  .pl-fen p { margin: 0; color: var(--texte-2); }
+  .pl-fen form { display: grid; gap: 12px; margin-top: 16px; }
+  .pl-fen label { display: grid; gap: 6px; color: var(--texte-2); font-size: 13px; }
+  .pl-fen input { width: 100%; height: 40px; padding: 0 12px; background: var(--puits); border: 2px solid var(--bord); border-radius: 4px; color: var(--texte); font: 16px var(--police); }
+  .pl-fen input:focus { outline: none; border-color: var(--cle); }
+  .pl-fen .pl-erreur { color: #ff8a7a; } .pl-fen .pl-erreur:empty { display: none; }
+  .pl-fen p.pl-choix { margin: 22px 0 8px; color: var(--texte); } .pl-choix small { display: block; font-size: 13px; color: var(--texte-2); } .pl-large { width: 100%; }
+  .pl-fen .pl-choix + form { margin-top: 0; }
+  .pl-fin { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+  .pl-pcs { display: grid; gap: 4px; margin: 16px 0 0; padding: 0; }
+  .pl-pcs li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 48px; list-style: none; }
+  .pl-pcs img { width: 22px; height: 22px; }
+  .pl-pcs span { display: grid; overflow: hidden; text-overflow: ellipsis; } .pl-pcs small { color: var(--texte-2); font-size: 13px; }
+  .pl-mot { position: fixed; left: 50%; bottom: 24px; z-index: 30; max-width: min(520px, calc(100vw - 32px)); padding: 12px 16px; transform: translateX(-50%); background: #3a3632; border: 2px solid var(--bord); border-radius: 8px; box-shadow: 0 12px 32px rgba(0, 0, 0, .5); font: 14px/20px var(--police); color: var(--texte); }
+  .pl-mot.non { border-color: var(--erreur); }
+
+  /* Page d'un serveur du compte : menu à gauche (disposition choisie par nouss, 23/12/2026), en bas au téléphone. */
+  .pl-menu { position: fixed; left: 0; top: var(--pl-haut, 66px); bottom: 0; z-index: 4; width: 208px; padding: 16px 12px; display: flex; flex-direction: column; gap: 4px; background: var(--tableau); border-right: 2px solid var(--filet); }
+  .pl-menu button { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--texte-2); font: 600 14px/20px var(--police); text-align: left; cursor: pointer; }
+  .pl-menu button:hover { background: var(--survol); color: var(--texte); }
+  .pl-menu button[aria-current] { background: #3a3632; color: var(--texte); }
+  .pl-menu img { width: 24px; height: 24px; object-fit: contain; image-rendering: pixelated; }
+  /* Mes serveurs et le compte, tout en bas du menu (choix de nouss, 23/12/2026) : la barre du haut garde les
+     rubriques de la page et les boutons. */
+  .pl-pages { display: grid; gap: 4px; flex: none; }
+  .pl-bas { display: flex; flex-direction: column; gap: 4px; min-height: 0; margin-top: auto; padding-top: 12px; }
+  .pl-bas .ms-lignes { display: grid; gap: 2px; min-height: 0; overflow-y: auto; }
+  .pl-menu .ms-ligne { grid-template-columns: 28px minmax(0, 1fr); gap: 10px; padding: 6px 8px; }
+  .pl-menu .ms-ligne > img { width: 28px; height: 28px; }
+  .pl-menu .ms-ligne b { font-size: 14px; font-weight: 600; line-height: 18px; } .pl-menu .ms-ligne b svg, .pl-menu .ms-tetes, .pl-menu .ms-duree { display: none; }
+  .pl-menu .ms-ligne small { margin: 0; font-size: 12px; line-height: 16px; } .pl-menu .ms-ligne small .ms-vert { font-weight: 600; }
+  .pl-bas .pl-compte { display: flex; align-items: center; gap: 10px; width: 100%; height: 44px; margin-top: 4px; padding: 0 8px; border: 0; border-top: 2px solid var(--filet); border-radius: 0; background: none; color: var(--texte-2); font: 600 14px/20px var(--police); text-align: left; cursor: pointer; flex: none; }
+  .pl-bas .pl-compte:hover { color: var(--texte); background: var(--survol); }
+  .pl-bas .pl-compte img { width: 28px; height: 28px; border-radius: 2px; image-rendering: pixelated; }
+  .pl .onglets { margin-left: 12px; } .pl .ap-poste { margin-left: auto; }
+  @media (min-width: 761px) { .pl .ms { display: none; } }
+  .pl .haut-dedans { max-width: none; }
+  .pl #hebergerHaut, .pl #aideAppli, .pl .ms .ms-texte { display: none; }
+  .pl .haut .dymo { max-width: 24vw; }
+  .pl main { margin-left: 208px; max-width: none; }
+  .pl .ap-dock { display: none; }
+  .pl[data-vue="console"] .ap-dock { display: grid; grid-template-rows: minmax(0, 1fr); left: 208px; top: var(--pl-haut, 66px); z-index: 3; border: 0; }
+  .pl .ap-dock-tete { display: none; }
+  .pl .ap-dock .ap-dock-corps { display: grid; height: auto; border: 0; }
+  .pl-page { position: fixed; margin: 0; inset: var(--pl-haut, 66px) 0 0 208px; z-index: 3; overflow-y: auto; padding: 24px var(--marge); background: var(--puits); }
+  .pl-vide { display: grid; place-content: center; justify-items: center; gap: 12px; min-height: 100%; color: var(--texte-2); text-align: center; }
+  .pl-vide p { margin: 0; }
+  @media (max-width: 1180px) { .pl .onglets { display: none; } .pl .ap-poste, .pl .ms { margin-left: 0; } .pl .haut .dymo { margin-right: auto; max-width: 34vw; } }
+  /* Fenêtre Cloudex à sa taille d'ouverture (1000 px) : le menu se resserre, le nom du serveur garde sa place. */
+  @media (min-width: 761px) and (max-width: 1180px) {
+    .pl-menu { width: 96px; padding: 12px 8px; } .pl-pages { grid-template-columns: minmax(0, 1fr); }
+    .pl-menu button { flex-direction: column; justify-content: center; gap: 4px; height: 56px; padding: 0; font-size: 12px; line-height: 16px; }
+    .pl main { margin-left: 96px; }
+    /* Le nom sous le logo, comme les pages du menu : deux serveurs du même jeu ont le même logo. */
+    .pl-menu .ms-ligne { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 4px; padding: 6px 4px; text-align: center; }
+    .pl-menu .ms-ligne div { width: 100%; } .pl-menu .ms-ligne small { display: none; }
+    .pl-menu .ms-ligne b { display: block; font-size: 12px; line-height: 16px; } .pl-menu .ms-ligne b span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+    .pl-bas .pl-compte { justify-content: center; padding: 0; } .pl-bas .pl-compte span { display: none; }
+    .pl .banniere h1.dymo { font-size: 26px; line-height: 34px; }
+    .pl-page { left: 96px; } .pl[data-vue="console"] .ap-dock { left: 96px; }
+  }
+  @media (max-width: 760px) {
+    .pl .tuile .sous { white-space: normal; }
+    .pl .haut-dedans { gap: 8px; }
+    .pl .haut .dymo { display: none; }
+    .pl-pages { display: flex; flex: 1; min-width: 0; }
+    .pl-bas { padding: 0; }
+    .pl .ap-poste { margin-left: auto; } .pl .ap-poste .bouton { padding: 0 12px; }
+    .pl-menu { left: 0; right: 0; top: auto; width: auto; height: calc(60px + env(safe-area-inset-bottom)); padding: 4px 4px env(safe-area-inset-bottom); flex-direction: row; border: 0; border-top: 2px solid var(--filet); z-index: 8; }
+    .pl-menu button { flex: 1; min-width: 0; flex-direction: column; gap: 2px; height: 52px; padding: 4px 0; font-size: 12px; line-height: 16px; justify-content: center; }
+    .pl main { margin-left: 0; padding-bottom: 92px; }
+    .pl-page, .pl[data-vue="console"] .ap-dock { left: 0; bottom: calc(60px + env(safe-area-inset-bottom)); }
+    .pl-mot { bottom: 76px; }
+    /* Un téléphone n'héberge pas : « Se connecter » suffit. */
+    .pl-visiteur #hebergerHaut { display: none; }
+  }
+  /* Dans la fenêtre Cloudex : elle est déjà installée, rien à télécharger. */
+  .pl-fenetre a[href*="#acces"], .pl-fenetre a[href$="Cloudex.zip"], .pl-fenetre #aideAppli { display: none !important; }
+  @media (prefers-reduced-motion: no-preference) { .pl-fen[open], .pl-mot { animation: pl-entre .15s ease-out; } @keyframes pl-entre { from { opacity: 0; } } }
+</style>
+<script>
+(() => {
+  "use strict";
+  const html = document.documentElement;
+  if (html.classList.contains("dans-appli")) return;   // l'interface de l'appli pilote déjà
+  const S = window.CloudexServeur || null, ENTRER = "entrer" in document.body.dataset;
+  const hote = window.chrome && window.chrome.webview;   // la fenêtre Cloudex
+  if (hote) html.classList.add("pl-fenetre");
+  const el = (balise, attributs, ...enfants) => {
+    const n = document.createElement(balise);
+    for (const [k, v] of Object.entries(attributs || {})) if (v === true) n.setAttribute(k, ""); else if (v != null && v !== false) { if (k === "texte") n.textContent = v; else if (k === "clic") n.addEventListener("click", v); else n.setAttribute(k, v); }
+    n.append(...enfants.flat().filter((x) => x != null && x !== false));
+    return n;
+  };
+  const heure = (t) => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }).replace(":", "\u00a0h\u00a0");
+  const poster = async (chemin, corps) => {
+    const r = await fetch(chemin, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corps || {}) });
+    return r.json();
+  };
+
+  // ---------- fenêtres et messages ----------
+  // boutons : [{ texte, style, action }] ; une action qui rend false garde la fenêtre ouverte.
+  function fenetre({ titre, texte, contenu, boutons = [] }) {
+    const f = el("dialog", { class: "pl-fen", "aria-label": titre }, el("h2", { texte: titre }), texte && el("p", { texte }), contenu);
+    if (boutons.length) f.append(el("div", { class: "pl-fin" }, boutons.map((b) => el("button", { type: "button", class: "pl-bouton " + (b.style || ""), texte: b.texte, clic: () => { if (!b.action || b.action() !== false) f.close(); } }))));
+    f.addEventListener("close", () => f.remove());
+    f.addEventListener("click", (e) => { if (e.target === f) f.close(); });
+    document.body.append(f);
+    f.showModal();
+    return f;
+  }
+  let minuteurMot = 0;
+  function dire(texte, non) {
+    document.querySelectorAll(".pl-mot").forEach((x) => x.remove());
+    document.body.append(el("div", { class: "pl-mot" + (non ? " non" : ""), role: non ? "alert" : "status", texte }));
+    clearTimeout(minuteurMot);
+    minuteurMot = setTimeout(() => document.querySelectorAll(".pl-mot").forEach((x) => x.remove()), 6000);
+  }
+
+  // ---------- compte ----------
+  let compte = { relie: false }, pcs = [];
+  const surCompte = [];   // Mon compte : chaque morceau y ajoute ses lignes (poste.html)
+  const surRefus = {};    // clé d'un refus -> (pc, refaire) : ce qu'un morceau en fait à la place du message (poste.html)
+  const ERREURS = { mots: "Il faut les 4 mots de ta phrase.", trop: "Trop d’essais : attends une minute.",
+    inconnu: "Phrase inconnue. Vérifie les mots, et que Cloudex est ouvert et à jour sur ton PC." };
+  function seConnecter() {
+    const champ = el("input", { "aria-label": "Phrase de compte", autocomplete: "off", autocapitalize: "none", spellcheck: "false", maxlength: "200", placeholder: "Les 4 mots de ta phrase" });
+    const erreur = el("p", { class: "pl-erreur", role: "alert" }), bouton = el("button", { class: "pl-bouton principal", texte: "Se connecter" });
+    const form = el("form", {}, champ, erreur, bouton);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      bouton.disabled = true; erreur.textContent = "";
+      const j = await poster("/api/compte/entrer", { phrase: champ.value }).catch(() => ({}));
+      bouton.disabled = false;
+      if (j.ok) return ENTRER ? partir() : location.reload();
+      erreur.textContent = ERREURS[j.erreur] || "Le site ne répond pas : réessaie dans un instant.";
+      champ.select();
+    });
+    // Sur un PC, Cloudex connecte tout seul ; la phrase ne sert qu'aux autres appareils. Pour jouer, rien de tout ça.
+    const ouvrir = !ENTRER && window.Cloudex.connecterCePc, titre = (t, d) => el("p", { class: "pl-choix" }, t, el("small", { texte: d }));
+    const f = fenetre({ titre: "Se connecter", texte: "Juste pour jouer ? Pas besoin de te connecter.", contenu: el("div", {},
+      ouvrir && titre("Cloudex est sur ce PC", "Il te connecte tout seul."), ouvrir && el("button", { type: "button", class: "pl-bouton principal pl-large", texte: "Ouvrir Cloudex", clic: () => { f.close(); ouvrir(); } }),
+      titre(ouvrir ? "Cloudex est sur un autre PC" : "Tu as Cloudex sur ton PC", "Tape les 4 mots écrits là-bas, dans Mon compte."), form,
+      titre("Tu n’as pas Cloudex", "Il ne sert qu’à héberger. " + (ouvrir ? "Clique sur Héberger pour l’installer." : "Depuis un PC, ouvre la page du serveur et clique sur Héberger."))) });
+    if (ouvrir) bouton.classList.remove("principal"); else champ.focus();
+    return f;
+  }
+  // Après /entrer : le serveur demandé, sinon le premier du compte.
+  async function partir(id) {
+    if (!id) { try { id = ((await (await fetch("/api/compte")).json()).serveurs || [])[0]; } catch (e) {} }
+    location.replace("/" + (id || ""));
+  }
+  const WINDOWS = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%230078d4'%3E%3Cpath d='M1 1h10.4v10.4H1zM12.6 1H23v10.4H12.6zM1 12.6h10.4V23H1zM12.6 12.6H23V23H12.6z'/%3E%3C/svg%3E";
+  const lignePc = (p, bouton) => el("li", {}, el("img", { src: WINDOWS, alt: "" }), el("span", {}, p.nom, el("small", { texte: p.ouvert ? (p.etat && p.etat.mode === "moi" && p.etat.serveur ? "Héberge " + p.etat.serveur.nom : "Prêt") : "Cloudex y est fermé" })), bouton);
+  function monCompte() {
+    const contenu = el("div", {}, el("ul", { class: "pl-pcs" }, pcs.map((p) => lignePc(p))));
+    for (const f of surCompte) { const n = f(ctx()); if (n) contenu.append(n); }
+    fenetre({ titre: compte.pseudo || "Mon compte", contenu, boutons: [
+      { texte: "Se déconnecter", action: () => { poster("/api/compte/sortir").catch(() => {}).then(() => location.reload()); } }, { texte: "Fermer" }] });
+  }
+
+  // ---------- lien avec les PC ----------
+  let ws = null, essais = 0, dernier = 0, minuterieLien = 0, prevenu = false;
+  const attentes = new Map(), suiveurs = new Set();
+  const consoles = new Map();   // pc -> lignes
+  function relier() {
+    clearTimeout(minuterieLien);
+    ws = new WebSocket(location.origin.replace(/^http/, "ws") + "/api/canal");
+    ws.onopen = () => { essais = 0; dernier = Date.now(); };
+    ws.onmessage = (ev) => {
+      dernier = Date.now();
+      if (ev.data === "pong") return;
+      let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      recevoir(m);
+    };
+    ws.onclose = (ev) => {
+      ws = null;
+      if (ev.code === 4001) return location.reload();   // déconnecté depuis une autre page
+      // 1 s, 2 s, 4 s… 30 s au plus. L'affichage garde le dernier état connu.
+      minuterieLien = setTimeout(relier, Math.min(30000, 1000 * 2 ** essais++) * (0.75 + Math.random() / 2));
+    };
+  }
+  setInterval(() => {
+    if (!ws || ws.readyState !== 1) return;
+    if (Date.now() - dernier > 70000) return ws.close();   // téléphone sorti de veille : la prise est morte
+    ws.send("ping");
+    if (!document.hidden) ws.send('{"t":"pcs"}');   // un PC éteint d'un coup ne le dit pas
+  }, 30000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && !ws && compte.relie) { essais = 0; relier(); } });
+
+  function recevoir(m) {
+    if (m.t === "pcs") {
+      const avant = new Map(pcs.map((p) => [p.pc, p.etat]));
+      pcs = m.pcs.map((p) => ({ ...p, etat: p.etat || (p.ouvert ? avant.get(p.pc) || null : null) }));
+      compte.pseudo = pcs.map((p) => p.pseudo).find(Boolean) || compte.pseudo;   // changé dans Mon compte ou dans Cloudex
+    } else if (m.t === "etat") { const p = pcs.find((x) => x.pc === m.pc); if (p) { p.etat = m.etat; p.ouvert = true; } }
+    else if (m.t === "console") {
+      const l = m.debut ? [] : consoles.get(m.pc) || [];
+      l.push(...m.lignes); if (l.length > 500) l.splice(0, l.length - 500);
+      consoles.set(m.pc, l);
+      if (m.pc === consoleDe) { if (m.debut) poste.vider(); poste.lignes(m.lignes.map(ligne)); }
+      return;
+    } else if (m.t === "reponse") {
+      const a = attentes.get(m.n);
+      if (a) { attentes.delete(m.n); clearTimeout(a.minuterie); if (m.ok) a.oui(m); else a.non(Object.assign(new Error(REFUS[m.erreur] || m.texte || "Ça n’a pas marché."), { cle: m.erreur })); }
+      return;
+    }
+    if (hote && !prevenu && pcs.some((p) => p.ouvert)) { prevenu = true; hote.postMessage({ fenetre: "prete" }); }
+    redessiner();
+  }
+  const REFUS = { ferme: "Cloudex est fermé sur ce PC : ouvre-le, puis réessaie.", version: "Mets Cloudex à jour sur ce PC : ferme-le et rouvre-le.", pc: "Ce PC n’est plus dans ton compte.",
+    serveur: "Ce PC n’a plus le bon code pour ce serveur.", ordre: "Ça n’existe pas encore." };
+  // Un ordre pour un PC : sa réponse, ou une erreur avec une phrase à montrer. Le numéro ne sert qu'une fois : le PC ne
+  // refait jamais un ordre déjà reçu.
+  // Page tout juste ouverte, ou lien qui se rétablit : l'ordre attend quelques secondes.
+  async function ordreA(pc, nom, args = {}, delai = 20000) {
+    for (let i = 0; i < 40 && (!ws || ws.readyState !== 1); i++) await new Promise((ok) => setTimeout(ok, 200));
+    return new Promise((oui, non) => {
+      if (!ws || ws.readyState !== 1) return non(new Error("Le lien avec ton PC se rétablit : réessaie dans un instant."));
+      const n = crypto.randomUUID();
+      attentes.set(n, { oui, non, minuterie: setTimeout(() => { attentes.delete(n); non(new Error("Ton PC ne répond pas : regarde s’il est allumé et connecté.")); }, delai) });
+      ws.send(JSON.stringify({ ...args, t: "ordre", n, pc, id: S && S.id, nom }));
+    });
+  }
+
+  // ---------- page d'un serveur ----------
+  let poste = null, menu = null, listePages = null, vue = "serveur", zone = null, consoleDe = null, enCours = null, choisi = null;
+  const pages = [];
+  const etatIci = (p) => (p.ouvert && p.etat && p.etat.serveur && p.etat.serveur.id === S.id ? p.etat : null);
+  const miens = () => pcs.filter((p) => p.serveurs.includes(S.id));
+  // Le PC dont on parle : celui qui s'occupe de ce serveur, sinon le dernier choisi, sinon le premier ouvert.
+  function pcActif() {
+    const l = miens();
+    return l.find((p) => { const e = etatIci(p); return e && (e.mode === "moi" || e.relais || e.box); }) || l.find((p) => p.ouvert && p.pc === choisi) || l.find((p) => p.ouvert) || l[0] || null;
+  }
+  const ctx = () => { const p = S ? pcActif() : null; return { serveur: S && S.donnees(), pc: p, pcs, etat: p && etatIci(p), ordre: (nom, args, delai) => (p ? ordreA(p.pc, nom, args, delai) : Promise.reject(new Error(REFUS.ferme))),
+    suivre: (f) => { suiveurs.add(f); return () => suiveurs.delete(f); }, fenetre, dire, el }; };
+
+  // La console colorée comme dans l'appli (ajouterLignes, app/ui/index.html).
+  function ligne(brute) {
+    // Paper : « [heure INFO]: » ; Fabric et NeoForge : « [heure] [Server thread/INFO] [qui]: ».
+    const m = /^\[(?:\d\d\w{3}\d{4} )?(\d\d:\d\d:\d\d)(?:\.\d+)?(?:\] \[[^\]]*\/| )(INFO|WARN|ERROR|FATAL)\](?: \[[^\]]*\])?: ?(.*)$/.exec(brute);
+    const c = m ? { WARN: "warn", ERROR: "err", FATAL: "err" }[m[2]] || (/Done \(/.test(m[3]) ? "ok" : "")
+      : brute.startsWith("[Appli]") ? "appli" : brute.startsWith("> ") ? "cmd-l" : /\b(WARN|WARNING)\b/.test(brute) ? "warn" : /\b(ERROR|Exception)\b/.test(brute) ? "err" : "";
+    return { t: m ? m[1] + "  " + m[3] : brute.replace(/^\[Appli\]/, "[Cloudex]"), c };
+  }
+
+  async function agir(nom, args, pc) {
+    const p = pc || pcActif();
+    if (!p) return;
+    enCours = nom; redessiner();
+    try {
+      await ordreA(p.pc, nom, args);   // accord de Windows à donner : la fenêtre s'ouvre d'après l'état (poste.html)
+    } catch (e) {
+      if (e.cle === "coupure") confirmerCoupure(p); else if (Object.hasOwn(surRefus, e.cle)) surRefus[e.cle](p, () => agir(nom, args, p)); else dire(e.message, true);
+    }
+    enCours = null; redessiner(); S.relire();
+  }
+  function heberger() {
+    const l = miens(), ouverts = l.filter((p) => p.ouvert), libres = ouverts.filter((p) => p.sait.includes("heberger"));
+    const telephone = matchMedia("(pointer: coarse)").matches && !/Windows/.test(navigator.userAgent);
+    if (!ouverts.length) return telephone || hote ? fenetre({ titre: "Cloudex est fermé", texte: "Ouvre Cloudex sur ton PC : le bouton marchera tout de suite après.", boutons: [{ texte: "Fermer" }] }) : window.Cloudex.ouvrirCloudex();
+    if (!libres.length) return dire(REFUS.version, true);
+    const lancer = (p) => { choisi = p.pc; const c = S.donnees() && S.donnees().coupure; if (c && c.pseudo !== p.pseudo) confirmerCoupure(p); else agir("heberger", {}, p); };
+    if (libres.length === 1) return lancer(libres[0]);
+    const f = fenetre({ titre: "Sur quel PC ?", contenu: el("ul", { class: "pl-pcs" }, libres.map((p) => lignePc(p, el("button", { class: "pl-bouton principal", type: "button", texte: "Héberger", clic: () => { f.close(); lancer(p); } })))), boutons: [{ texte: "Annuler" }] });
+  }
+  // Même question que dans l'appli (modalCoupure) : ce que l'hôte coupé a joué n'est que sur son PC.
+  function confirmerCoupure(p) {
+    const d = S.donnees(), c = (d && d.coupure) || (etatIci(p) || {}).coupure;
+    if (!c) return agir("heberger", { malgreCoupure: true }, p);
+    const min = Math.round((c.quand - c.envoi) / 60000);
+    fenetre({ titre: c.pseudo + " n’a pas envoyé son monde", texte: "Tu repartirais de la sauvegarde de " + heure(c.envoi) + " : " + (min < 1 ? "moins d’une minute" : min + "\u00a0min") + " de jeu ne sera pas dans le monde. Si tu attends son retour, rien n’est perdu.",
+      boutons: [{ texte: "Attendre", style: "principal" }, { texte: "Héberger quand même", style: "danger", action: () => { agir("heberger", { malgreCoupure: true }, p); } }] });
+  }
+  function arreter() {
+    const e = etatIci(pcActif() || {}) || {}, moi = (e.pseudo || "").toLowerCase();
+    const autres = (e.joueurs || []).filter((j) => j.toLowerCase() !== moi).length;
+    if (e.etat !== "enligne" || !autres) return agir("arreter");
+    fenetre({ titre: autres > 1 ? autres + " joueurs sont connectés" : "Un joueur est connecté", texte: "Quelqu’un peut continuer sur son PC, ou tu arrêtes tout. Le monde est enregistré dans les deux cas.",
+      boutons: [{ texte: "Annuler" }, { texte: "Arrêter", style: "danger", action: () => { agir("arreter"); } }, { texte: "Passer la main", style: "principal", action: () => { agir("passer"); } }] });
+  }
+  const passer = () => fenetre({ titre: "Passer la main", texte: "Les joueurs sont prévenus. Le premier qui clique sur « Prendre la main » récupère le monde ; ici, le serveur reste allumé jusque-là.",
+    boutons: [{ texte: "Annuler" }, { texte: "Passer la main", style: "principal", action: () => { agir("passer"); } }] });
+  const ACTIONS = { heberger, arreter, passer, annuler: () => agir("arreter"), annulerPassage: () => agir("annulerPassage"), prendre: () => agir("prendre"), renoncer: () => agir("renoncer"), rester: () => agir("laisserTourner"), revoirAdresse: () => agir("diagnostic") };
+
+  // Ce que montrent la barre, les bandeaux et la console, d'après l'état du PC et celui du cloud : mêmes mots que l'appli.
+  function etatPourPage() {
+    const p = pcActif(), e = p && etatIci(p), d = S.donnees() || {}, h = d.hebergeur, boutons = [], bandeaux = [];
+    const b = (cible, texte, plus) => boutons.push({ cible, texte, ...(enCours ? { desactive: true } : {}), ...plus });
+    const b2 = (cible, texte, plus) => ({ cible, texte, charge: !!enCours, ...plus });
+    const ici = e && e.mode === "moi", passe = e && e.passage;
+    if (e && e.box) b("box", "Vérification…", { occupe: true });
+    else if (ici) {
+      if (e.etat === "enligne" && passe && passe.moi && !passe.candidat) b("annulerPassage", "Garder la main");
+      else if (e.etat === "enligne" && !passe) b("passer", "Passer la main");
+      if (e.etat === "demarrage" || e.etat === "enligne") b("arreter", "Arrêter", { danger: true });
+      else if (e.etat === "synchro" && e.annulable) b("annuler", "Annuler", { danger: true });
+      else if (e.etat === "arrete") b("x", "Envoi en attente", { desactive: true });
+      else b("x", { synchro: "Préparation…", arret: "Arrêt…", envoi: "Envoi…" }[e.etat] || "…", { occupe: true });
+    } else if (e && e.relais) b("renoncer", "Annuler");
+    else if (h) { if (h.passage && !h.passage.candidat && d.jeu !== "sotf" && p && p.ouvert) b("prendre", "Prendre la main", { principal: true }); }
+    else if (d.jeu !== "sotf") b("heberger", "Héberger", { principal: true, ...(d.reserve && (!p || d.reserve.pseudo !== p.pseudo) ? { desactive: true } : {}), ...(enCours === "heberger" ? { occupe: true } : {}) });
+    if (e) {
+      const dis = (texte, gras, sorte, bs = []) => bandeaux.push({ texte, gras: gras || "", sorte: sorte || "", boutons: bs });
+      if (e.arretAuto) dis("Plus personne ne joue. Le serveur s’arrête à " + heure(e.arretAuto) + ".", "", "info", [b2("rester", "Laisser allumé", { principal: true }), b2("arreter", "Arrêter")]);
+      if (e.direct && e.direct.etape === "windows") dis("Dis Oui à la question de Windows, sur " + p.nom + ".", "", "info");
+      if (e.box && e.box.etat === "bloque") dis("Ta box ne laisse pas encore entrer tes potes.", "", "bloque", [{ cible: "boxVoir", texte: "Régler", principal: true }]);
+      if (passe && passe.moi) dis(passe.candidat ? passe.candidat + " prend la main." : "Main proposée : le premier qui clique sur « Prendre la main » continue.", passe.candidat, "info");
+      if (e.relais) dis("Tu prends la main : le monde arrive sur " + p.nom + ".", "", "info");
+      if (e.envoiRate) dis("Le monde n’est pas encore dans le cloud. Laisse Cloudex ouvert sur " + p.nom + ".", "", "bloque");
+      if (e.codeRefuse) dis("Le code de ce serveur a changé : demande le nouveau à l’admin.", "", "bloque");
+      if (e.alerte) dis(e.alerte, "", "");
+      if (ici && e.souciAdresse && e.souciAdresse.texte) dis(e.souciAdresse.texte, "", "bloque", p.sait.includes("diagnostic") ? [b2("revoirAdresse", "Revérifier")] : []);
+    } else if (h && compte.pseudo && h.pseudo === compte.pseudo && !h.muet && !miens().some((x) => x.ouvert)) bandeaux.push({ texte: "Le lien avec ton PC est coupé. Le serveur continue, les boutons reviennent tout seuls.", gras: "", sorte: "info", boutons: [] });
+    const g = e && e.progression, prog = g ? { texte: g.texte, part: g.total > 0 ? (100 * g.fait) / g.total : 0 } : null;
+    const marche = ici && (e.etat === "enligne" || e.etat === "demarrage" || e.etat === "arret");
+    return { boutons, bandeaux, gerer: null, prog, teinte: ici ? "moi" : h ? "autre" : "libre", pseudo: (e && e.pseudo) || "",
+      cle: !ici ? "" : e.majPlugins ? "plugins" : e.reglages ? "reglages" : e.retour ? "retour" : e.etat, bloque: !!(ici && e.souciAdresse), etat: ici && e.etat === "enligne" ? "En ligne" : "",
+      sous: ici && e.debut && e.etat === "enligne" ? "depuis " + heure(e.debut) : "", palworld: e && e.motDePasse ? { motDePasse: e.motDePasse } : null,
+      console: { actif: !!marche, aide: marche ? (d.jeu === "palworld" ? "Annonce ou commande" : "Commande") : "La console s’écrit ici quand le serveur tourne sur ton PC" } };
+  }
+
+  // Une page du menu : { cle, nom, icone (adresse), sait (ordre que le PC doit connaître), jeux (liste, ou rien), dessiner(zone, ctx) }.
+  function page(p) { pages.push(p); if (menu) dessinerMenu(); }
+  const visibles = () => { const d = S.donnees() || {}, p = pcActif(); return pages.filter((x) => (!x.jeux || x.jeux.includes(d.jeu || "minecraft")) && (!x.sait || (p && p.sait.includes(x.sait)))); };
+  let menuDit = "", hoteDit = null;
+  function dessinerMenu() {
+    const image = (x) => (typeof x.icone === "function" ? x.icone() : x.icone), l = visibles(), j = l.map((x) => x.cle + image(x)).join() + vue;
+    if (j === menuDit) return;
+    menuDit = j;
+    listePages.replaceChildren(...l.map((x) => el("button", { type: "button", "aria-current": x.cle === vue ? "page" : null, clic: () => aller(x.cle) }, el("img", { src: image(x), alt: "" }), x.nom)));
+  }
+  function aller(cle, deja) {
+    const p = visibles().find((x) => x.cle === cle) || pages[0];
+    vue = p.cle; html.dataset.vue = vue;
+    if (!deja) history.replaceState(null, "", vue === "serveur" ? location.pathname + location.search : "#/" + vue);
+    if (zone) { zone.remove(); zone = null; suiveurs.clear(); }
+    if (p.dessiner) { zone = el("section", { class: "pl-page", "aria-label": p.nom }); document.body.append(zone); p.dessiner(zone, ctx()); }
+    if (vue === "console") { const log = document.getElementById("apLog"); if (log) log.scrollTop = log.scrollHeight; }
+    dessinerMenu();
+  }
+  function redessiner() {
+    if (!poste || !S.donnees()) return;
+    poste.etat(etatPourPage());
+    const p = pcActif(), c = p && etatIci(p) && p.pc;   // un PC qui héberge un autre serveur : sa console est la sienne
+    if (c !== consoleDe) { consoleDe = c; poste.vider(); poste.lignes((consoles.get(c) || []).map(ligne)); }
+    dessinerMenu();
+    const moi = menu.isConnected && document.querySelector(".pl-compte img"), h = (S.donnees() || {}).hebergeur, j = h ? h.pseudo + h.etat + !!h.muet + (h.joueurs || []).length : "";
+    if (moi && moi.getAttribute("src") !== avatar()) moi.src = avatar();
+    if (moi) moi.nextSibling.textContent = compte.pseudo || "Mon compte";
+    if (j !== hoteDit) { hoteDit = j; document.dispatchEvent(new Event("cloudex-serveurs")); }
+    const x = ctx(); suiveurs.forEach((f) => f(x));
+  }
+
+  // ---------- départ ----------
+  const tete = () => document.querySelector(".haut-dedans") || document.querySelector(".haut");
+  // Palworld n'a pas de skin : le meilleur pal du joueur, comme sur sa carte de la page, sinon Lamball.
+  const avatar = () => S && (S.donnees() || {}).jeu === "palworld" ? S.avatarPal(compte.pseudo) || "/api/pal?id=SheepBall" : "https://mc-heads.net/avatar/" + encodeURIComponent(compte.pseudo && !/^\./.test(compte.pseudo) ? compte.pseudo : "MHF_Steve") + "/32";
+  // Mes serveurs et le compte : en bas du menu ; au téléphone, dans le panneau ouvert depuis la barre du haut.
+  function poserBas() {
+    const lignes = document.querySelector("#mesServeursListe .ms-lignes"), panneau = document.getElementById("mesServeursListe"), etroit = matchMedia("(max-width: 760px)");
+    const bas = el("div", { class: "pl-bas" }, lignes, el("button", { type: "button", class: "pl-compte", title: "Mon compte", clic: monCompte }, el("img", { alt: "", src: avatar() }), el("span", { texte: compte.pseudo || "Mon compte" })));
+    const placer = () => (etroit.matches ? panneau : menu).append(bas);
+    etroit.addEventListener("change", placer);
+    placer();
+    const relire = () => { if (!document.hidden) document.dispatchEvent(new Event("cloudex-serveurs")); };
+    setInterval(relire, 30000); document.addEventListener("visibilitychange", relire);
+  }
+  function boutonMoi() {
+    const img = el("img", { alt: "", src: avatar() });
+    tete().append(el("button", { type: "button", class: "pl-moi", "aria-label": "Mon compte", title: "Mon compte", clic: monCompte }, img));
+  }
+  function ouvrirPilote() {
+    html.classList.add("pl");
+    const haut = document.querySelector(".haut"), mesurer = () => html.style.setProperty("--pl-haut", haut.offsetHeight + "px");
+    new ResizeObserver(mesurer).observe(haut); mesurer();
+    poste = S.brancher((m) => { if (m.cloudex === "clic" && ACTIONS[m.cible]) ACTIONS[m.cible](); else if (m.cloudex === "commande") agir("commande", { texte: m.texte }); });
+    const jeu = (S.donnees() || {}).jeu;
+    pages.unshift({ cle: "serveur", nom: "Serveur", icone: () => { const i = document.getElementById("iconeServeur"); return i && i.complete && i.naturalWidth ? i.src : "/api/icone?nom=Grass_Block"; } },
+      { cle: "console", nom: "Console", icone: jeu === "palworld" ? "/api/objet-palworld?id=Material_Computer" : "/api/icone?nom=Diamond_Pickaxe", jeux: ["minecraft", "palworld"] });
+    listePages = el("div", { class: "pl-pages" });
+    menu = el("nav", { class: "pl-menu", "aria-label": "Menu du serveur" }, listePages);
+    poserBas();
+    document.body.append(menu);
+    // Joueurs, Carte… sont sur la page Serveur.
+    haut.addEventListener("click", (ev) => { if (vue !== "serveur" && ev.target.closest('a[href^="#"]')) aller("serveur", true); });
+    const voulu = (/^#\/([a-z]+)$/.exec(location.hash) || [])[1];
+    aller(voulu || "serveur", true);
+    // L'état du cloud (qui héberge, chez un autre) change sans que ce PC le dise.
+    setInterval(redessiner, 1000);
+    redessiner();
+  }
+  async function partirDici() {
+    if (ENTRER) {
+      const [ticket, id, suite] = location.hash.slice(1).split("/"), vers = /^[a-z0-9-]{1,40}$/.test(id || "") ? id : null;
+      history.replaceState(null, "", "/entrer");   // le ticket ne reste pas dans l'historique
+      const j = ticket ? await poster("/api/compte/entrer", { ticket }).catch(() => ({})) : {};
+      // Seulement dans la fenêtre Cloudex, avec son ticket : un lien reçu ne lance jamais un serveur.
+      if (j.ok && hote && vers && suite === "heberger") localStorage.setItem("cloudex-heberger", JSON.stringify([vers, Date.now()]));   // poste.html, reprendre
+      if (j.ok || (await (await fetch("/api/compte")).json().catch(() => ({}))).relie) return partir(vers);
+      seConnecter().addEventListener("cancel", (ev) => ev.preventDefault());
+      return;
+    }
+    if (!tete()) return;
+    try { compte = await (await fetch("/api/compte")).json(); } catch (e) { return; }
+    if (compte.erreur) return;
+    if (!compte.relie) {
+      if (hote) hote.postMessage({ fenetre: "ticket" });
+      html.classList.add("pl-visiteur");
+      const b = el("button", { type: "button", class: "pl-bouton pl-entrer", texte: "Se connecter", clic: seConnecter }), ms = document.getElementById("mesServeurs");
+      if (ms) ms.before(b); else tete().append(b);
+      return;
+    }
+    pcs = compte.pcs || [];
+    if (S && compte.serveurs.includes(S.id)) ouvrirPilote(); else boutonMoi();
+    relier();
+  }
+  window.Cloudex = { page, surCompte: (f) => surCompte.push(f), actions: ACTIONS, surRefus, ordre: ordreA, ctx, fenetre, dire, el };
+  // Après les autres morceaux : leurs pages sont déjà inscrites.
+  setTimeout(partirDici, 0);
+})();
+</script>

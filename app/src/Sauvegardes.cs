@@ -245,6 +245,15 @@ namespace SurvieGifi
             return File.Exists(f) ? PointSauvegarde.Depuis(nom, Json.Lire(f)) : null;
         }
 
+        // Un petit fichier d'une sauvegarde de ce PC (null : elle ne l'a pas).
+        public static byte[] LireUn(string dossier, PointSauvegarde p, string relatif)
+        {
+            Fichier f;
+            if (!p.Fichiers.TryGetValue(relatif, out f)) return null;
+            bool exact;
+            lock (Verrou(dossier)) return Contenu(dossier, f.H, out exact);
+        }
+
         // Garde les 10 dernières sauvegardes de fin de partie (5 des autres sortes), puis efface les
         // contenus que plus aucune sauvegarde ne cite. Si une sauvegarde ne se lit pas, aucun
         // contenu n'est effacé : on ne sait pas lesquels elle cite.

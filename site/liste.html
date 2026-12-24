@@ -11,7 +11,8 @@
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" onload="this.onload=null;this.rel='stylesheet'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" rel="stylesheet"></noscript>
 <style>
-  /* Accueil du site d'une installation guidée (https://{{SITE}}/) : ses serveurs et l'Utilitaire.
+  /* Accueil (https://{{SITE}}/) : les serveurs et l'Utilitaire. Installation guidée : tous ses serveurs. Sinon
+     (body[data-prive], posé par worker.js) : ceux du compte connecté ou de la connexion reconnue, et le code d'invitation.
      Couleurs et direction de l'appli (DESIGN.md), règles dans site/DESIGN.md. */
   :root {
     --puits: #1d1b19; --mur: #2b2926; --tableau: #242220; --survol: #322f2b;
@@ -51,20 +52,30 @@
   .tete div { flex: 1; min-width: 0; }
   .tete svg { flex: none; width: 16px; height: 16px; }
   .nom { display: block; font: 800 15px/20px var(--dymo); font-stretch: 125%; overflow-wrap: anywhere; }
-  /* Toute la carte mène à la page du serveur ; « Copier » reste au-dessus du lien. */
+  /* Toute la carte mène à la page du serveur, où se trouve l’adresse. */
   .nom::after { content: ""; position: absolute; inset: 0; }
-  .etat { display: flex; align-items: baseline; gap: 6px; color: var(--texte-2); font-size: 13px; line-height: 18px; }
-  .etat i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--texte-3); }
-  .etat.en-ligne { color: var(--ok); } .etat.en-ligne i { background: var(--ok); }
+  .etat { color: var(--texte-2); font-size: 13px; line-height: 18px; }
+  .etat b { color: var(--ok); font-weight: 600; }
   .joueurs { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; color: var(--texte-2); font-size: 13px; }
   .joueurs img { width: 24px; height: 24px; border-radius: 2px; image-rendering: pixelated; background: var(--survol); }
   .joueurs span { margin-left: 4px; }
-  .adresse { display: flex; align-items: center; gap: 8px; min-height: 36px; margin-top: auto; padding: 0 4px 0 12px; border-radius: 4px; background: var(--puits); font: 13px/20px var(--mono); }
-  .adresse span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .adresse span.sans { color: var(--texte-3); font-family: var(--police); }
-  .adresse button { position: relative; z-index: 1; height: 28px; min-width: 60px; padding: 0 8px; border: 0; border-radius: 4px; background: none; color: var(--texte-2); font: 600 13px/20px var(--police); cursor: pointer; }
-  .adresse button:hover { background: var(--survol); color: var(--texte); }
   .vide { padding: 16px; border: 2px solid var(--filet); border-radius: 4px; color: var(--texte-2); }
+
+  .bouton { flex: none; height: 40px; padding: 0 16px; border: 2px solid var(--bord); border-radius: 4px; background: none; color: var(--texte); font: 600 14px/20px var(--police); cursor: pointer; }
+  .bouton:hover { background: var(--survol); }
+  .bouton.principal { background: var(--cle); border-color: var(--cle); color: #1a0f08; }
+  .bouton:disabled { opacity: .6; cursor: progress; }
+  .portes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 12px; }
+  .porte { display: flex; flex-direction: column; gap: 12px; padding: 20px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 4px; scroll-margin-top: 16px; }
+  .porte h2 { margin: 0; } .porte p { color: var(--texte-2); }
+  .porte form, .porte > .bouton { margin-top: auto; }
+  .porte form { display: flex; flex-wrap: wrap; gap: 8px; }
+  .porte input { flex: 1 1 180px; min-width: 0; height: 40px; padding: 0 12px; background: var(--puits); border: 2px solid var(--bord); border-radius: 4px; color: var(--texte); font: 600 16px var(--mono); }
+  .porte input::placeholder { color: var(--texte-3); }
+  .porte input:focus { outline: 0; border-color: var(--cle); }
+  .inconnu .pl-entrer { display: none; }   /* le même bouton, en grand dessous */
+  .porte .erreur { color: #ff8a7a; }
+  .porte ol { margin: 0; padding-left: 20px; color: var(--texte-2); } .porte li { padding: 4px 0; list-style: decimal; }
 
   .outils { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
   .outils a { display: flex; align-items: center; gap: 12px; height: 64px; padding: 0 16px; border: 2px solid var(--filet); border-radius: 4px; font-weight: 600; font-size: 15px; transition: border-color .12s; }
@@ -76,8 +87,7 @@
     nav { width: 100%; margin-left: 0; }
     .outils { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .outils a { padding: 0 12px; gap: 10px; font-size: 14px; }
-    .adresse { min-height: 44px; }
-    .adresse button { height: 36px; }
+    .porte form .bouton { flex: 1 1 100%; }
   }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
@@ -105,6 +115,26 @@
     <ul class="cartes" id="serveurs"></ul>
     <p class="vide" id="vide" hidden></p>
   </section>
+  <div class="portes" id="portes" hidden>
+    <section class="porte" id="porteCompte" aria-labelledby="titreCompte">
+      <h2 id="titreCompte">Tu as déjà Cloudex</h2>
+      <p>Connecte-toi pour retrouver tes serveurs ici.</p>
+      <button class="bouton principal" type="button" id="connecter">Se connecter</button>
+    </section>
+    <section class="porte" id="acces" aria-labelledby="titreAcces">
+      <h2 id="titreAcces">Un pote t’a invité</h2>
+      <p id="aideCode" aria-live="polite">Tape son code d’invitation pour télécharger Cloudex.</p>
+      <ol id="installer" tabindex="-1" hidden>
+        <li>Dézippe le dossier, par exemple dans Documents.</li>
+        <li>Ouvre Cloudex.exe. Si Windows affiche «&nbsp;Windows a protégé votre PC&nbsp;», clique sur «&nbsp;Informations complémentaires&nbsp;», puis «&nbsp;Exécuter quand même&nbsp;».</li>
+        <li>Tape le code d’accès du serveur, puis ton pseudo.</li>
+      </ol>
+      <form novalidate>
+        <input id="code" name="code" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX" aria-label="Code d’invitation" aria-describedby="aideCode">
+        <button class="bouton" id="telecharger" type="submit">Télécharger Cloudex</button>
+      </form>
+    </section>
+  </div>
   <section aria-labelledby="titreUtilitaire">
     <h2 id="titreUtilitaire">Utilitaire</h2>
     <div class="outils">
@@ -123,6 +153,7 @@
   const el = (tag, classe, texte) => { const n = document.createElement(tag); if (classe) n.className = classe; if (texte != null) n.textContent = texte; return n; };
   // Icône officielle de Palworld (Steam), la même que dans index.html, serveur.html et utilitaire.html.
   const ICONE_PALWORLD = "data:image/webp;base64,UklGRowGAABXRUJQVlA4IIAGAAAQIACdASpAAEAAPjEWiEKiISEVDmaIIAMEtgBOmYvbR82/Bv9pf8P8oFL/oH3R/Ir4Z8zcb/rm/bdLnzBv1O/t/2udyHzAfsZ+wHtC/qb7pvQA/WLrR/QA/VX00PY6/bH9t/Z8u8vtP62vxp7Y8jp5v7H/l/6fxQ7W3+V3rLHH+Y/K/WRfz7/P/lfzH0yv+xf6X9Gv9V/gPjT/xPMN+Yf33/k+4T/Jv6H/rfzZ/t/zgdSz+szXSAaEsp/TDIVvsVq80qjCPMqjZk0i5SYCtoiXzxS+qgnFlXRLtnOMzLyblw/PjWAwUWy2Eqbp6I6MZB03b96hJK9C2cWeHu+KGt43loNP3jZI+7kAAP7/jSeZ5Xh7FmNMUMi4/BKtbuEbJIUAsDCncNq/VG+7//xclhupK/sNffzchN6cwfw//3yfww19y/UJEvJ6J1R0LlvMCzFhWt8uG7hgsVnyidgWTetQXXvoa0p6d/imdb28MeDnl3irugIvGkc4z8nsHFyYGv3/ywFecWaZTU8pOHWlPlLZIr4t8/zLtxSlCb8b4JPMu+b1vDGUfsKpl5AxkaPtRZNtm9Es/VYXQ6k73e58k2FsAUgJ9P0arBdo1M8TVusJtVv9IfKuTOWZSFad2G1w7ctQHKP85VNcRKMmS62LZkNESGWt00An7I74ThhiOOkuYwtYHiC+uNXSjtsDThxdUIxF8lCDZuU/ItquHqI9/F/lbjeMQbhdX6stqRojNNQ2otQPYgM8wTFHy8c/exVDpDSOa8SHGNGbLNWHpCRD30X4/Xo8FwyuseneRQOvDDN5B8ZDL7FwOCIhrnli6u6eVlsTy97rQzGJvYIJkk5DbPnXXMo5/cpNvrzZqbEBIANDb0w0HqdXrxRh8T/ANBx/mGSHDtZPBNNvme7T59ItoNJe6/D2f2URF6bxisN6cjeWHvvQLHPSENTOtiH0XkO2yAfw/f8nP3y2hk5JG6nx8Cq3l//RrhtHMojwQB0lU7ksvW8WrwgVXhk3+X2Vr2CqYaLYNVAOolt/cMe+AmNRljicCsYG8GdGPj1rupzxbWIhqaOlh2YvjwodD5y+vYTzsgquhmxGN/vIfXTE8Hvt/QPWoxfoR/DkITOIUQWSUAvX2AcyC/QCOm2zaLBW2WWR2HcjX/yCYVN1H6iIpYYkxess+DWurOFYSynDPrDaFMGvC6LPxfwIGRySQHJuglUTZTPlN55/RuSmyBUze6P5amfzNC7LRg4dTItgO2Ve4Hd5TNXlWU/icTcyAz6Bl3N54GkYU2XDXk3ivczSEotx7GmxQbx8+WN34Dk14M8Zv3j/PR0XBAdd0ua+KVwd0dHGCEf5VpbokzILkpBSVji0JP+d2LRcDLrZ6E6h/4e0S1+ZaskWlGiMsu4Jp6gG7bnoKbOiVlKhHBZ6YTCizXWIT4Lfgph4T5dYGPkRHmRzGhklmLyWQbdUX09/7uSyMIj+TXf80UIqcBFrAWRY+c9ZCA9jg51WxysYsqLMoqopoUafLdNFc95KruWdvCig4rRX7LD6+cjUSpR0SeM6IVLz8NCFDB5c+bcIt1GzDztWE/0XnNY3RrFIxz/kjP/H/Ma5LX92mu/WPtr3lpR0+lsI3vQtMA1tWIYkRFExahbjOB4kW7zt/BAt83aY5xGcdgjF77tzVuXJiENEH6a3/DMUsq3NnfjvGQdxKhF67O4WgBRMmLMU3GnVNBAdFMqW/+JRYCP/zveGWyY+T0jEQ6/c44c9kOeNtMySo/2D12eJq1PoJZh+aZQWM8sFTpc/aUJLiW4rAg82foO/5z8pSUBQUjp+QsQxrskDK4cq8HlpmG5teqyBrAyZ2FwnOCjJvwB8FumdaZEKxKvR42J/5U0OQjtgizYOo/lX+fIMRSXgqoktjwczub9/KsJt3lBdS3uHVR7nMMq9qAP1ACRBSTvJRlXWQwMaSd/DhsRnuNW5o9YqcTmSJvL9k8u7JdzvexRNXq5Y/Q+xFelmNLgr7hNe1ZDKiq9z0Gb2DE5faxFKiXl1gSk7o+GG5hG66owf5tguTv9oFm0Xb5raPHHEBGSD6a6FSP8eolkjphWu3c55gnolc0FuK3UK/l/Q7e43l4sK40Vq19k3s3YNHeJI6Qn7PM3D7ASTQGOz+dIzveT/SSz//Aca8/a5q2E7YgW1ZD27fd9e5P+RwwJv3Z7175jN/tl5iX4qhFF6dt7gBORmwgAAAA==";
+  const prive = "prive" in document.body.dataset;
   const enLigne = (s) => !!s.hebergeur && s.hebergeur.etat === "enligne" && !s.hebergeur.muet;
 
   function duree(ms) {
@@ -135,8 +166,8 @@
     const h = s.hebergeur;
     if (s.panne) return "État inconnu pour l’instant";
     if (h && h.muet) return "Chez " + h.pseudo + ", ne répond plus";
-    if (enLigne(s)) return "En ligne, chez " + h.pseudo;
-    if (h) return ({ arret: "S’arrête", arrete: "S’arrête", envoi: "S’arrête", plugins: "Mise à jour", reglages: "Réglages", retour: "Restauration" }[h.etat] || "Démarre") + ", chez " + h.pseudo;
+    if (enLigne(s)) return "En ligne chez " + h.pseudo;
+    if (h) return ({ arret: "S’arrête", arrete: "S’arrête", envoi: "S’arrête", plugins: "Mise à jour", reglages: "Réglages", retour: "Restauration" }[h.etat] || "Démarre") + " chez " + h.pseudo;
     return s.majMonde ? "Éteint depuis " + duree(maintenant - s.majMonde) : "Éteint";
   }
   function image(s) {
@@ -161,38 +192,26 @@
     if (liste.length > TETES) p.append(el("span", "", "+" + (liste.length - TETES)));
     return p;
   }
-  function adresse(s) {
-    const p = el("p", "adresse");
-    if (!s.adresse) { p.append(el("span", "sans", "Pas encore d’adresse")); return p; }
-    const texte = el("span", "", s.adresse), b = el("button", "", "Copier");
-    texte.title = s.adresse;
-    b.type = "button"; b.setAttribute("aria-label", "Copier l’adresse de " + s.nom);
-    b.addEventListener("click", async () => {
-      try { await navigator.clipboard.writeText(s.adresse); b.textContent = "Copié"; setTimeout(() => { b.textContent = "Copier"; }, 1400); } catch (e) {}
-    });
-    p.append(texte, b);
-    return p;
-  }
   function carte(s, maintenant) {
     const li = el("li", "carte"), tete = el("div", "tete"), textes = el("div"), nom = el("a", "nom", s.nom || s.id);
     nom.href = "/" + encodeURIComponent(s.id);
-    const etat = el("p", "etat" + (enLigne(s) ? " en-ligne" : ""));
-    etat.append(el("i"), el("span", "", motEtat(s, maintenant)));
+    // Pas de point devant l'état (choix de nouss, 23/12/2026) : « En ligne » en vert suffit.
+    const etat = el("p", "etat"), mot = motEtat(s, maintenant);
+    if (enLigne(s)) etat.append(el("b", "", "En ligne"), mot.slice("En ligne".length)); else etat.textContent = mot;
     textes.append(nom, etat);
     tete.append(image(s), textes);
     tete.insertAdjacentHTML("beforeend", '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>');
-    li.append(tete, ...[joueurs(s), adresse(s)].filter(Boolean));
+    li.append(tete, ...[joueurs(s)].filter(Boolean));
     return li;
   }
 
-  // Une carte n'est refaite que si ce qu'elle montre a changé : ni clignotement, ni « Copié » perdu,
-  // ni bouton qui perd le focus.
+  // Une carte n'est refaite que si ce qu'elle montre a changé : ni clignotement, ni lien qui perd le focus.
   const cartes = new Map();
   function afficher(d) {
     const maintenant = d.maintenant || Date.now();
     const liste = d.serveurs.slice().sort((a, b) => (enLigne(b) - enLigne(a)) || ((b.majMonde || 0) - (a.majMonde || 0)));
     const ordre = liste.map((s) => {
-      const cle = JSON.stringify([s.nom, s.jeu, s.adresse, motEtat(s, maintenant), enLigne(s) && s.hebergeur.joueurs]);
+      const cle = JSON.stringify([s.nom, s.jeu, motEtat(s, maintenant), enLigne(s) && s.hebergeur.joueurs]);
       const deja = cartes.get(s.id);
       if (deja && deja.cle === cle) return deja.li;
       const li = carte(s, maintenant);
@@ -201,14 +220,25 @@
     });
     const ul = $("serveurs");
     if (ordre.length !== ul.children.length || ordre.some((li, i) => ul.children[i] !== li)) ul.replaceChildren(...ordre);
-    $("vide").textContent = "Aucun serveur pour l’instant. Le premier se crée dans l’appli Cloudex.";
-    ul.hidden = !ordre.length; $("vide").hidden = !!ordre.length;
+    $("vide").textContent = "Aucun serveur pour l’instant. Ouvre Cloudex sur ton PC pour créer le premier.";
+    ul.hidden = !ordre.length; $("vide").hidden = prive || !!ordre.length;
+    if (prive) montrerPortes(!ordre.length);
+  }
+  // Personne de reconnu : se connecter, ou le code d'invitation. Avec des serveurs, « Télécharger » ouvre le code seul.
+  let compteLu = false;
+  function montrerPortes(inconnu) {
+    const code = location.hash === "#acces";
+    $("serveurs").parentElement.hidden = inconnu;
+    $("portes").hidden = !inconnu && !code;
+    $("porteCompte").hidden = !inconnu;
+    document.body.classList.toggle("inconnu", inconnu);
+    if (inconnu && !compteLu) { compteLu = true; fetch("/api/compte").then((r) => r.json()).then((c) => { if (c.relie) { $("titreCompte").textContent = "Aucun serveur sur ce compte"; $("titreCompte").nextElementSibling.textContent = "Ajoute le tien dans Cloudex, avec son code d’accès."; $("connecter").hidden = true; } }).catch(() => {}); }
   }
 
   let lu = false;
   async function lire() {
     try {
-      const r = await fetch("/api/serveurs", { cache: "no-store" });
+      const r = await fetch(prive ? "/api/mes-serveurs" : "/api/serveurs", { cache: "no-store" });
       if (!r.ok) throw new Error(r.status);
       afficher(await r.json()); lu = true;
     } catch (e) {
@@ -216,10 +246,38 @@
       if (!lu) { $("vide").textContent = "Impossible de lire les serveurs. Nouvel essai dans un instant."; $("vide").hidden = false; }
     }
   }
+  if (prive) {
+    $("titreServeurs").textContent = "Mes serveurs";
+    $("connecter").addEventListener("click", () => { const b = document.querySelector(".pl-entrer"); if (b) b.click(); });
+    const champ = $("code"), aide = $("aideCode"), bouton = $("telecharger"), depart = aide.textContent;
+    const dire = (texte, non) => { aide.textContent = texte; aide.className = non ? "erreur" : ""; champ.toggleAttribute("aria-invalid", !!non); if (non) champ.focus(); };
+    addEventListener("hashchange", () => { if (location.hash === "#acces") { montrerPortes(!cartes.size); $("acces").scrollIntoView({ block: "center" }); champ.focus(); } });
+    // XXXX-XXXX-XXXX pendant la saisie, seulement en fin de champ.
+    champ.addEventListener("input", () => {
+      if (champ.selectionStart === champ.value.length) champ.value = (champ.value.toUpperCase().replace(/[^0-9A-Z]/g, "").match(/.{1,4}/g) || []).join("-");
+    });
+    champ.form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const code = champ.value.trim();
+      if (!code) return dire("Tape le code reçu avec ton invitation.", true);
+      bouton.disabled = true; dire(depart);
+      try {
+        const r = await fetch("/telecharger", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
+        if (r.status === 403) return dire("Ce code ne marche pas. Le code d’accès d’un serveur, lui, se tape dans Cloudex.", true);
+        if (r.status === 429) return dire("Trop d’essais : attends une minute.", true);
+        if (!r.ok) throw new Error(r.status);
+        const lien = el("a"); lien.href = URL.createObjectURL(await r.blob()); lien.download = "Cloudex.zip";
+        document.body.append(lien); lien.click(); lien.remove();
+        setTimeout(() => URL.revokeObjectURL(lien.href), 60000);
+        dire("Cloudex.zip est téléchargé. Pour l’installer :"); $("installer").hidden = false; $("installer").focus();
+      } catch (e) { dire("Le téléchargement n’a pas abouti. Réessaie dans un moment.", true); } finally { bouton.disabled = false; }
+    });
+  }
   try { afficher(JSON.parse($("etatServeurs").textContent)); lu = true; } catch (e) { lire(); }
   setInterval(() => { if (!document.hidden) lire(); }, 30000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) lire(); });
 })();
 </script>
+<!-- {{PILOTE}} -->
 </body>
 </html>

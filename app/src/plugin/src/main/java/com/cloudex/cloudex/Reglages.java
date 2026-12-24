@@ -16,14 +16,18 @@ import org.bukkit.Difficulty;
 import org.bukkit.GameMode;
 import org.bukkit.GameRule;
 import org.bukkit.GameRules;
+import org.bukkit.NamespacedKey;
 import org.bukkit.Server;
 import org.bukkit.World;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.util.CachedServerIcon;
 
 // Réglages du serveur changés dans l'appli pendant qu'il tourne (feuille « Gérer »). L'appli tape
@@ -35,6 +39,10 @@ import org.bukkit.util.CachedServerIcon;
 // Paper garde des règles de jeu par dimension, et sa commande /gamerule ne change que celle d'où elle
 // est tapée (depuis la console : l'Overworld seulement, vérifié sur Paper 26.3 le 22/12/2026). Un
 // réglage de l'appli vaut pour tout le serveur : il est mis dans les trois.
+//
+// Mode de jeu : celui du serveur ne vaut que pour les nouveaux, Minecraft laisse le sien à qui est déjà venu. Ici il
+// suit tout le monde : chacun garde la marque du mode du serveur vu la dernière fois, et passe au nouveau s'il y était
+// encore. Un mode donné à la main (/gamemode) reste.
 final class Reglages implements CommandExecutor, Listener {
     static final Map<String, GameRule<Boolean>> REGLES = Map.of(
         "pvp", GameRules.PVP, "garderInventaire", GameRules.KEEP_INVENTORY, "monstres", GameRules.SPAWN_MONSTERS,
@@ -48,16 +56,20 @@ final class Reglages implements CommandExecutor, Listener {
     String ecrit;
     CachedServerIcon logo;      // logo changé depuis le démarrage ; Paper ne relit pas server-icon.png
     boolean logoChange;
+    final NamespacedKey modeVu;
 
     Reglages(Cloudex plugin) {
         this.plugin = plugin;
         serveur = plugin.getServer();
+        modeVu = new NamespacedKey(plugin, "mode-vu");
     }
 
     void demarrer() {
         plugin.getCommand("cloudex-reglages").setExecutor(this);
         serveur.getPluginManager().registerEvents(this, plugin);
         fichier().toFile().delete();   // celui de la partie d'avant
+        var monde = serveur.getWorlds().get(0).getPersistentDataContainer();
+        if (!monde.has(modeVu)) monde.set(modeVu, PersistentDataType.STRING, serveur.getDefaultGameMode().name());
         serveur.getScheduler().runTaskTimer(plugin, this::ecrire, 1L, 100L);
     }
 
@@ -112,8 +124,22 @@ final class Reglages implements CommandExecutor, Listener {
         if (logoChange) e.setServerIcon(logo);
     }
 
+    @EventHandler
+    public void arrivee(PlayerJoinEvent e) { suivreMode(e.getPlayer()); }
+
+    void suivreMode(Player j) {
+        GameMode voulu = serveur.getDefaultGameMode();
+        String vu = j.getPersistentDataContainer().get(modeVu, PersistentDataType.STRING);
+        if (voulu.name().equals(vu)) return;
+        // Venu avant cette marque : le mode qu'avait le serveur quand elle est arrivée.
+        if (vu == null && j.hasPlayedBefore()) vu = serveur.getWorlds().get(0).getPersistentDataContainer().get(modeVu, PersistentDataType.STRING);
+        if (j.getGameMode().name().equals(vu)) j.setGameMode(voulu);
+        j.getPersistentDataContainer().set(modeVu, PersistentDataType.STRING, voulu.name());
+    }
+
     void ecrire() {
         World m = serveur.getWorlds().get(0);
+        serveur.getOnlinePlayers().forEach(this::suivreMode);   // changé dans l'appli ou par /defaultgamemode
         JsonObject v = new JsonObject();
         v.addProperty("description", serveur.getMotd());
         v.addProperty("difficulte", m.getDifficulty().name().toLowerCase(Locale.ROOT));

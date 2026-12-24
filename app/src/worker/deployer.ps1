@@ -1,5 +1,5 @@
 ﻿# Déploie le Worker « survie-gifi » (coordination du serveur partagé) sur Cloudflare.
-# Quatre modules : survie-gifi.js (principal), palworld.js (lecture des mondes Palworld), ses tables
+# Cinq modules : survie-gifi.js (principal), canal.js (site et PC des joueurs), palworld.js (lecture des mondes Palworld), ses tables
 # palworld-donnees.js et ooz.wasm (décompresseur Oodle qu'il importe ; un Worker ne compile pas de
 # WebAssembly à la volée).
 # Le jeton Cloudflare se passe par la variable d'environnement CLOUDFLARE_API_TOKEN :
@@ -66,6 +66,7 @@ $fichierMeta = Join-Path $env:TEMP 'survie-gifi-meta.json'
 Verifier (curl.exe -s -X PUT "$api/workers/scripts/$nom" -H "Authorization: Bearer $jeton" `
     -F "metadata=@$fichierMeta;type=application/json" `
     -F "survie-gifi.js=@$ici\survie-gifi.js;type=application/javascript+module" `
+    -F "canal.js=@$ici\canal.js;type=application/javascript+module" `
     -F "palworld.js=@$ici\palworld.js;type=application/javascript+module" `
     -F "palworld-donnees.js=@$ici\palworld-donnees.js;type=application/javascript+module" `
     -F "ooz.wasm=@$ici\ooz.wasm;type=application/wasm") 'Script'

@@ -344,6 +344,7 @@ try {
     page = await navigateur.newPage({ viewport: { width: 1000, height: 820 } });
     await page.goto("http://localhost:" + port + "/?vide");
     await page.waitForSelector("#accueil:not([hidden])");
+    await page.click("#btnRetrouver");
     await page.fill("#champCode", "lampe tigre");
     await page.click("#btnRejoindre");
     verifier("accueil : une phrase incomplète est refusée sur place", (await page.innerText("#aideCode")).length > 0);
@@ -351,6 +352,15 @@ try {
     await page.click("#btnRejoindre");
     await page.waitForFunction(() => document.getElementById("accueil").hidden, null, { timeout: 45000 }).catch(() => {});
     verifier("accueil : la phrase de compte ramène les serveurs", await page.locator("#accueil").isHidden());
+    for (const cas of ["oui", "refus"]) {
+      await page.goto("http://localhost:" + port + "/?vide&invitation=" + cas);
+      const attente = page.locator(".attente-navigateur", { hasText: "On ouvre" });
+      await attente.waitFor();
+      const muet = await page.locator(".tuiles").isHidden();
+      await attente.waitFor({ state: "hidden", timeout: 45000 });
+      verifier("invitation (" + cas + ") : rien à choisir, puis " + (cas === "oui" ? "le serveur" : "le menu et l'erreur"),
+        muet && (cas === "oui" ? await page.locator("#accueil").isHidden() : await page.locator(".tuiles").isVisible() && (await page.innerText("#aideCode")).includes("code")));
+    }
     await page.close();
   }
 
@@ -375,7 +385,7 @@ try {
     await page.click("#btnConnecter");
     await attendre(page, "Choisis celui");
     await page.locator("#comptesCloudflare button", { hasText: "Le club de jeux" }).click();
-    await attendre(page, "carte bancaire");
+    await attendre(page, "Le stockage est gratuit");
     await capture(page, "carte");
     await page.click("#btnEncart");
     await attendre(page, "Internet");
@@ -435,7 +445,7 @@ try {
   // ---- Adresse gratuite deSEC, sans quitter la création ----
   if (tour()) {
     const page = await navigateur.newPage({ viewport: { width: 560, height: 700 } });
-    await page.goto("http://localhost:" + port + "/?s=test&domaines=pret,refus");
+    await page.goto("http://localhost:" + port + "/?s=test&domaines=pret,refus&mail");
     await page.waitForFunction(() => document.title.startsWith("Cloudex – "));
     await page.click("#btnAjouter");
     await page.click("#btnNeuf");
@@ -471,6 +481,7 @@ try {
     await page.locator("#menuDomaine button", { hasText: "deSEC" }).click();
     await page.locator("#suiteDomaine", { hasText: "kenzo@exemple.fr" }).waitFor({ timeout: 45000 }).catch(() => {});
     verifier("deSEC : revenir au menu reprend l'attente du mail, sans tout refaire", (await page.innerText("#suiteDomaine")).includes("reçu par mail"));
+    await page.evaluate(() => window.ouvrirMail());
     await page.locator("#creaValider:enabled").waitFor({ timeout: 45000 }).catch(() => {});
     verifier("deSEC : le lien cliqué, l'adresse est prise", (await page.innerText("#btnDomaine")) === ".kenzo.dedyn.io");
     await page.click("#creaValider");
@@ -729,7 +740,7 @@ try {
     const site = fauxSite(depot).serveur;
     await new Promise((pret) => site.listen(0, "127.0.0.1", pret));
     const page = await ouvrir("?s=test&e=enligne", 1280, 820, async (r, adresse) => {
-      const rep = await fetch("http://127.0.0.1:" + site.address().port + adresse.pathname + adresse.search);
+      const rep = await fetch("http://127.0.0.1:" + site.address().port + adresse.pathname + adresse.search, { method: r.request().method(), body: r.request().postData() || undefined });
       const html = /html/.test(rep.headers.get("content-type"));
       // Dans l'appli, l'interface vient de https://appli.survie ; ici, de cette machine.
       const corps = html ? (await rep.text()).replace('"https://appli.survie"', '"http://localhost:' + port + '"') : Buffer.from(await rep.arrayBuffer());

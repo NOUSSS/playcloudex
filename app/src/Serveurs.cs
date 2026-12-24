@@ -24,6 +24,8 @@ namespace SurvieGifi
         // Palworld : identifiant du monde (nom de son dossier pour le serveur dédié, le même sur tous
         // les PC) et mot de passe du jeu, que les joueurs tapent en entrant.
         public string Monde, MotDePasse;
+        // Joueurs Bedrock, choisi sur le site : faux retire Geyser et Floodgate au démarrage, vrai les met, null laisse comme c'est.
+        public bool? Bedrock;
 
         public bool Sotf { get { return Jeu == "sotf"; } }
         public bool Palworld { get { return Jeu == "palworld"; } }
@@ -39,16 +41,23 @@ namespace SurvieGifi
                 Adresses = Json.Dico(d, "adresses") ?? new Dictionary<string, object>(),
                 Joignable = Json.Vrai(d, "relais"),
                 Jeu = Json.Texte(d, "jeu"),
+                Bedrock = OuiNonOuRien(d, "bedrock"),
                 Monde = Json.Texte(pw, "monde"),
                 MotDePasse = Json.Texte(pw, "motDePasse")
             };
+        }
+
+        static bool? OuiNonOuRien(Dictionary<string, object> d, string cle)
+        {
+            object v;
+            return d.TryGetValue(cle, out v) && v is bool ? (bool?)v : null;
         }
 
         public Dictionary<string, object> VersJson()
         {
             return new Dictionary<string, object>
             {
-                { "id", Id }, { "nom", Nom }, { "code", Code }, { "adresses", Adresses }, { "relais", Joignable }, { "jeu", Jeu },
+                { "id", Id }, { "nom", Nom }, { "code", Code }, { "adresses", Adresses }, { "relais", Joignable }, { "jeu", Jeu }, { "bedrock", Bedrock },
                 { "palworld", Monde == null ? null : new Dictionary<string, object> { { "monde", Monde }, { "motDePasse", MotDePasse } } }
             };
         }
@@ -58,6 +67,7 @@ namespace SurvieGifi
         {
             Nom = Json.Texte(d, "nom") ?? Nom ?? Id;
             Jeu = Json.Texte(d, "jeu") ?? Jeu;
+            Bedrock = OuiNonOuRien(d, "bedrock");
             Adresses = Json.Dico(d, "adresses") ?? new Dictionary<string, object>();
             var pw = Json.Dico(d, "palworld");
             if (pw != null)
@@ -138,7 +148,7 @@ namespace SurvieGifi
     // cloud), app\serveurs\<id> (état propre à ce PC) et sauvegardes\<id>.
     class ServeurLocal
     {
-        public string Id, Dossier, Sauvegardes, Index, Manifeste, EtatLocal, Envoi, Ports, SotfInstallee, PersonnageEnvoye;
+        public string Id, Dossier, Sauvegardes, Index, Manifeste, EtatLocal, Envoi, Ports, ResteAllume, SotfInstallee, PersonnageEnvoye;
 
         public static ServeurLocal Pour(string id)
         {
@@ -153,6 +163,7 @@ namespace SurvieGifi
                 EtatLocal = Path.Combine(etat, "etat.json"),
                 Envoi = Path.Combine(etat, "envoi"),
                 Ports = Path.Combine(etat, "relais.json"),   // ses deux ports (java, bedrock), donnés par le Worker
+                ResteAllume = Path.Combine(etat, "reste-allume.txt"),   // là : pas d'arrêt automatique du serveur vide sur ce PC
                 SotfInstallee = Path.Combine(etat, "sotf-installee.json"),   // Sons of the Forest, voir PartieSotf
                 PersonnageEnvoye = Path.Combine(etat, "personnage-envoye.json")   // Sons of the Forest, voir EnvoiPersonnages
             };

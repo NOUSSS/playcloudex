@@ -3,7 +3,10 @@
 - Liaisons et secrets à garder à chaque mise en ligne : `deployer.ps1` les liste et les vérifie.
   Le retirer du Worker, c'est couper ce qui s'en sert (retirer `CLE` coupe les installations d'avant
   les codes, encore acceptées par `X-Cle` + `X-Salon`).
-- Routes `/public/` (lues par le site) : jamais le code, une IP ni l'identifiant d'un
+- `canal.js` : lien permanent entre le site et les PC. Un ordre s'ajoute à deux endroits, `ORDRES` ici et
+  `ordres` dans le C# (`Canal.cs`) ; on ajoute des messages, on n'en renomme pas (une appli qui héberge
+  reste en ancienne version). Banc : `app/src/tests/banc-canal.mjs`.
+- Routes `/public/` (lues par le site) : jamais le code, l'adresse, une IP ni l'identifiant d'un
   PC. Un serveur supprimé ou `prive: true` n'y est pas, ni les UUID de
   `joueursMasques`.
 - Connexion directe (`/direct`, Coordinateur) : le seul chemin. Le nom du serveur vise la box de l'hôte ;
@@ -27,7 +30,7 @@
 - Carte : un chunk pré-généré que personne n'a vu n'est pas dessiné (`filtrePregen`) ; ni villages
   ni portails trouvés tout seuls, seulement les repères ajoutés (choix de nouss).
 - Le coffre de l'Ender n'est jamais lu.
-- `palworld.js`, `palworld-donnees.js`, `ooz.wasm` et `survie-gifi.js` se déploient ensemble.
+- `canal.js`, `palworld.js`, `palworld-donnees.js`, `ooz.wasm` et `survie-gifi.js` se déploient ensemble.
   `palworld-donnees.js` est généré depuis paldb.cc par un script hors dépôt
   (`/mnt/project-files/palworld/outils/gen-donnees.py`), à relancer après une mise à jour du jeu.
 - Offre gratuite de Cloudflare : 10 ms de calcul par requête dans un Worker. Une route qui décompresse,

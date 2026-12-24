@@ -1065,7 +1065,7 @@ namespace SurvieGifi
         // backup/, les sauvegardes que le serveur dédié fait lui-même, restent sur le PC qui héberge.
         static readonly string[] DossiersExclus =
         {
-            "logs/", "crash-reports/", "debug/", "cache/", "libraries/", "versions/", ".cache/", ".paper/",
+            "logs/", "crash-reports/", "debug/", "cache/", "libraries/", "versions/", ".cache/", ".paper/", ".fabric/",
             "world_old/", "plugins/.paper-remapped/", "plugins/spark/tmp/", "plugins/geyser-spigot/cache/", "backup/"
         };
 

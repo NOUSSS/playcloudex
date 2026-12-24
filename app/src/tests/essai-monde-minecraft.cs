@@ -55,6 +55,22 @@ static class EssaiMondeMinecraft
         Cas("« world_nether_copie/ » n'est pas « world_nether/ »", !remis("world_nether_copie/level.dat", new[] { "world_nether/level.dat" }));
         Cas("la casse des chemins ne compte pas", remis("World/level.dat", new[] { "world/LEVEL.DAT" }));
 
+        // Un plugin choisi sur le site crée la liste : une sauvegarde d'avant n'en a pas, à la même version du jeu.
+        var fichier = type.Assembly.GetType("SurvieGifi.Fichier");
+        Func<string[], object> manifeste = noms =>
+        {
+            var d = (System.Collections.IDictionary)Activator.CreateInstance(typeof(Dictionary<,>).MakeGenericType(typeof(string), fichier));
+            foreach (var n in noms) d[n] = null;
+            return d;
+        };
+        Func<string, Func<string, byte[]>> liste = json => f => f == "cloudex-mods.json" && json != null ? Encoding.UTF8.GetBytes(json) : null;
+        Func<string, string, bool> logiciel = (ici, avant) => (bool)type.GetMethod("LogicielRevient").Invoke(null, new object[] {
+            manifeste(new[] { "cloudex-mods.json", "server.jar", "plugins/x.jar" }), liste(ici),
+            manifeste(avant == null ? new[] { "server.jar" } : new[] { "server.jar", "cloudex-mods.json" }), liste(avant) });
+        Cas("sauvegarde d'avant le premier plugin choisi : les plugins d'aujourd'hui restent", !logiciel("{\"logiciel\":\"paper\",\"minecraft\":\"26.3\"}", null));
+        Cas("sauvegarde d'une autre version du jeu : son logiciel revient",
+            logiciel("{\"logiciel\":\"paper\",\"minecraft\":\"26.3\"}", "{\"logiciel\":\"paper\",\"minecraft\":\"26.2\"}"));
+
         Console.WriteLine();
         Console.WriteLine(ok + " réussis, " + ko + " en échec");
         return ko == 0 ? 0 : 1;

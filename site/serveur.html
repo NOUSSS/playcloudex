@@ -587,7 +587,7 @@
   .carte .nom { font-weight: 700; font-size: 15px; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .carte .vu { min-height: 16px; color: var(--texte-3); font-size: 12px; line-height: 16px; font-weight: 500; }
   .carte .vu.vert { color: var(--ok); font-weight: 600; }
-  .mini { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 12px; }
+  .mini { display: grid; grid-template-columns: repeat(3, minmax(max-content, 1fr)); gap: 6px; margin-top: 12px; }
   .mini div { background: var(--puits); border: 2px solid var(--filet); border-radius: 6px; padding: 6px 4px; text-align: center; }
   .mini dt { font-size: 12px; line-height: 15px; font-weight: 600; color: var(--texte-2); }
   .mini dd { font-family: var(--dymo); font-weight: 800; font-size: 17px; line-height: 22px; }
@@ -610,7 +610,7 @@
   a.pastille-lien { display: block; text-decoration: none; }
 
   /* Rejoindre : dans la bannière, une adresse en grand et le jeu au choix (PC seulement). */
-  .rejoindre { margin-left: auto; flex: none; display: grid; gap: 8px; justify-items: end; max-width: 50%; }
+  .rejoindre { margin-left: auto; flex: none; display: grid; grid-template-columns: minmax(0, auto); gap: 8px; justify-items: end; max-width: 50%; }
   .jeux { display: flex; gap: 2px; padding: 3px; background: rgba(22, 20, 18, .82); border: 2px solid var(--filet); border-radius: 8px; }
   .jeux[hidden] { display: none; }
   .jeux button { font: inherit; font-size: 13px; font-weight: 600; color: var(--texte-2); background: none; border: 0; border-radius: 5px; padding: 5px 12px; cursor: pointer; }
@@ -622,6 +622,20 @@
   .adresse dd { min-width: 0; font-family: var(--mono); font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .copier { flex: none; height: 34px; padding: 0 14px; font-size: 13px; }
   .rejoindre .vide { max-width: 320px; padding: 10px 14px; text-align: right; background: rgba(22, 20, 18, .82); border: 2px solid var(--filet); border-radius: 8px; color: var(--texte-2); }
+  .rejoindre #voirAdresse { background: rgba(22, 20, 18, .82); }
+  @media (max-width: 480px) { .adresse { gap: 6px; padding-left: 8px; } .adresse dd { font-size: 13px; } }
+  .adresse-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; align-items: end; padding: 12px; background: rgba(22, 20, 18, .92); border: 2px solid var(--filet); border-radius: 8px; }
+  .adresse-form label { display: grid; gap: 4px; color: var(--texte-2); font-size: 13px; }
+  .adresse-form input { width: 190px; max-width: 100%; height: 36px; padding: 0 12px; border-radius: 4px; border: 2px solid var(--bord); background: var(--puits); color: var(--texte); font: 15px var(--mono); text-transform: uppercase; }
+  .adresse-form input::placeholder { color: var(--texte-3); }
+  .adresse-form input:focus { outline: none; border-color: var(--cle); }
+  .adresse-form .erreur { grid-column: 1 / -1; color: #ff8a7a; font-size: 13px; }
+  .adresse-form .erreur:empty { display: none; }
+  /* L'hôte n'est plus là : ce qui s'est passé et ce qu'on peut faire. */
+  .absence { margin-bottom: 20px; padding: 12px 16px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; color: var(--texte-2); }
+  .absence b { color: var(--texte); font-weight: 600; }
+  .absence.alerte { border-color: var(--attente); }
+  .dans-appli .absence { display: none; }   /* l'appli a déjà ses bandeaux */
   .aide { margin: -8px 0 20px; color: var(--texte-3); font-size: 13px; font-weight: 500; }
   .voir-plus { width: 100%; margin-top: 10px; }
   #joueurs .voir-plus { width: auto; display: block; margin: 12px auto 0; padding: 0 22px; }
@@ -836,9 +850,6 @@
   .maj { animation: maj 360ms var(--ease-out); }
   @keyframes maj { from { opacity: 0; transform: translateY(-6px); filter: blur(2px); } }
 
-  /* En jeu : un point qui respire, comme un voyant. */
-  .carte .vu.vert::before, .puce.vert::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--ok); vertical-align: 1px; animation: voyant 2.4s ease-in-out infinite; }
-  @keyframes voyant { 50% { opacity: .35; } }
 
   /* Bulle de la carte et formulaire de repère : sortent de leur point d'ancrage. */
   .bulle-carte:not([hidden]) { animation: bulle 160ms var(--ease-out); }
@@ -851,7 +862,7 @@
 
   /* Moins de mouvement : on garde les fondus (ils aident à suivre), on retire les déplacements. */
   @media (prefers-reduced-motion: reduce) {
-    .bande.prete, .squelette, .carte .vu.vert::before, .puce.vert::before { animation: none; }
+    .bande.prete, .squelette { animation: none; }
     .eclat { animation-duration: .01s; }
     .bouton:active, .carte-zoom button:active, a.carte:active { transform: none; }
     .libelles > :not(.actif) { transform: none; filter: none; }
@@ -1071,6 +1082,7 @@
     </div>
   </section>
   <div class="ap-haut" id="apHaut" hidden></div>
+  <p class="absence" id="absence" role="status" hidden></p>
   <p class="aide" id="aideAppli" hidden>Rien ne s’ouvre ? Il faut Cloudex sur ce PC, lancé au moins une fois depuis sa dernière mise à jour. <a id="lienTelecharger" href="https://{{SITE}}/#acces">Télécharger Cloudex</a></p>
   <div class="tuiles" aria-live="polite">
     <div class="tuile etat" id="tuileEtat" data-mode="off">
@@ -1212,6 +1224,7 @@
   // Identifiant du serveur : mis par le site (page servie à {{SITE}}/<id> ou à l'adresse du serveur).
   const ID = document.querySelector('meta[name="cloudex-serveur"]').content || location.pathname.replace(/^\/|\/$/g, "");
   const SONDAGE = 15000;
+  const CLE_CODE = "cloudex-code-" + ID;   // code du serveur, gardé dans ce navigateur après un premier essai réussi
   const nb = " ";
 
   // ---------- outils ----------
@@ -1452,6 +1465,41 @@
   let essaisJoueurs = 0;
   const ESSAIS_PATIENTS = 3;
 
+  // ---------- adresse ----------
+  // null : pas encore de réponse ; false : à demander avec le code ; sinon { java, bedrock… }.
+  let adresses = null, hoteAvant;
+  async function lireAdresses(code) {
+    const garde = code || localStorage.getItem(CLE_CODE) || undefined;
+    try {
+      const r = await fetch("/api/adresses", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: ID, code: garde }) });
+      const j = await r.json();
+      if (j.adresses) { adresses = j.adresses; if (code) localStorage.setItem(CLE_CODE, code); }
+      // Code gardé que l'admin a changé depuis : la connexion ou le compte suffisent peut-être.
+      else if (garde && !code && r.status === 403) { localStorage.removeItem(CLE_CODE); return lireAdresses(); }
+      else if (!adresses) adresses = false;
+      if (d) dessinerEtat();
+      return j.adresses ? null : r.status === 429 ? "Trop d’essais : attends une minute." : "Ce n’est pas le code de ce serveur.";
+    } catch (e) {
+      if (adresses === null) { adresses = false; if (d) dessinerEtat(); }
+      return "Le site ne répond pas : réessaie.";
+    }
+  }
+  function ouvrirAdresse() {
+    const champ = el("input", { classe: "adresse-code", "aria-label": "Code du serveur", placeholder: "ABCD-EFGH-JKMN", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", maxlength: "80" });
+    const bouton = el("button", { classe: "bouton principal", texte: "Voir" }), erreur = el("p", { classe: "erreur", role: "alert" });
+    const form = el("form", { classe: "adresse-form" }, el("label", {}, "Code du serveur", champ), bouton, erreur);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      if (!champ.value.trim()) return champ.focus();
+      bouton.classList.add("charge"); bouton.disabled = true;
+      const rate = await lireAdresses(champ.value.trim());
+      bouton.classList.remove("charge"); bouton.disabled = false;
+      if (rate) { erreur.textContent = rate; champ.select(); } else $("adresses").parentElement.querySelector("button.copier, .vide")?.focus?.();
+    });
+    majEnfants($("adresses"), [form]);
+    champ.focus();
+  }
+
   // ---------- état ----------
   // En cours (démarrage, arrêt, envoi…) : la tuile s'anime et la page se relit toutes les 3 s.
   const enTransition = () => !!(d && d.hebergeur && (d.hebergeur.etat !== "enligne" || (d.hebergeur.passage && d.hebergeur.passage.candidat)));
@@ -1480,8 +1528,31 @@
     }
     if (d.reserve) return { mode: "off", mot: "Éteint", qui: null, sous: "gardé pour " + d.reserve.pseudo };
     // Hôte coupé sans avoir envoyé son monde : la suite de sa partie n'est que sur son PC.
-    if (d.coupure) return { mode: "off", mot: "Éteint", qui: d.coupure.pseudo, sous: "coupé à " + new Date(d.coupure.quand).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) };
+    if (d.coupure) return { mode: "off", mot: "Éteint", qui: d.coupure.pseudo, sous: (d.coupure.veille ? "PC en veille " : "connexion perdue ") + quand(d.coupure.quand) };
+    if (d.arret) return { mode: "off", mot: "Éteint", qui: d.arret.pseudo, sous: ({ vide: "personne n’y jouait", extinction: "PC éteint", session: "session fermée", plantage: "arrêté tout seul" }[d.arret.raison] || "arrêté") + " " + quand(d.arret.quand) };
     return { mode: "off", mot: "Éteint", qui: null, sous: d.majMonde ? "dernier hôte : " + (d.parQui || "?") : "jamais hébergé" };
+  }
+
+  const quand = (t) => (d.maintenant - t < 12 * 3600e3 ? "à " + heure(t) : ilYa(t, d.maintenant));
+  // L'hôte n'est plus là : ce qui s'est passé, et ce que peuvent faire les autres. Coupure nette (courant,
+  // Internet, plantage) : le cloud n'a vu qu'un silence. Le PC de l'hôte renvoie sa partie tout seul en revenant.
+  function dessinerAbsence() {
+    const h = d.hebergeur, c = d.coupure, a = d.arret, n = $("absence");
+    let texte = null;
+    if (h && h.muet) texte = ["Le PC de " + h.pseudo + (h.veille ? " s’est mis en veille." : " ne répond plus."), " Si ça ne revient pas, tu pourras héberger à sa place dans 3" + nb + "minutes au plus."];
+    else if (c) {
+      const perdu = Math.max(0, c.quand - c.envoi);
+      texte = [(c.veille ? "Le PC de " + c.pseudo + " s’est mis en veille " : "Connexion perdue avec le PC de " + c.pseudo + " ") + quand(c.quand) + ".", " Dernière sauvegarde " + quand(c.envoi) + ". Tu peux héberger à ton tour, mais "
+        + (perdu < 60000 ? "moins d’une minute" : duree(perdu)) + " de jeu ne sera pas dans le monde. Si tu attends son retour, rien n’est perdu."];
+    } else if (a && !h && !d.reserve && d.maintenant - a.quand < 30 * 60000) {
+      texte = [a.raison === "vide" ? "Le serveur s’est arrêté " + quand(a.quand) + " : personne n’y jouait." : a.raison === "extinction" ? a.pseudo + " a éteint son PC " + quand(a.quand) + "."
+        : a.raison === "session" ? a.pseudo + " a fermé sa session Windows " + quand(a.quand) + "." : a.raison === "plantage" ? "Le serveur s’est arrêté tout seul " + quand(a.quand) + "." : a.pseudo + " a arrêté le serveur " + quand(a.quand) + ".",
+        a.raison === "plantage" ? " Tu peux l’héberger à ton tour." : " Tu peux l’héberger à ton tour, rien n’est perdu."];
+    }
+    n.hidden = !texte;
+    const j = texte ? texte.join("") : "";
+    if (n.dataset.dit !== j) { n.dataset.dit = j; n.replaceChildren(...(texte ? [el("b", { texte: texte[0] }), texte[1]] : [])); }
+    n.classList.toggle("alerte", !!(c || (h && h.muet)));
   }
 
   function enJeu(nom) {
@@ -1515,6 +1586,8 @@
     $("tuileAvance").firstElementChild.style.width = av && av.part > 0 ? Math.min(100, av.part) + "%" : "";
     libelle($("hebergerHaut"), h ? "Ouvrir l’appli" : "Héberger");
 
+    dessinerAbsence();
+
     document.body.dataset.jeu = d.jeu || "minecraft";
     document.body.dataset.genre = estPvp() ? "pvp" : "";
     if (joueurs) retenir("genre", estPvp() ? "pvp" : null);
@@ -1525,8 +1598,9 @@
     if (enLigneAvant !== "–" && enLigneAvant !== $("enLigne").textContent) animer($("enLigne"), "maj");
     $("enLigneSous").textContent = h && h.etat === "enligne" && !sotf ? (h.joueurs.length ? h.joueurs.join(", ") : "personne pour l’instant") : sotf && h ? "l’hôte et ses invités" : " ";
 
-    // Rejoindre (bannière) : une adresse à la fois, le jeu au choix au-dessus.
-    const a = d.adresses || {}, liste = $("adresses"), neuves = [];
+    // Rejoindre (bannière) : une adresse à la fois, le jeu au choix au-dessus. Elle vise la box de l'hôte : le site
+    // ne la donne qu'à qui est reconnu, connecté, ou tape le code du serveur (lireAdresses).
+    const a = adresses || {}, liste = $("adresses"), neuves = [];
     const adresse = (titre, valeur) => {
       const b = el("button", { classe: "bouton copier", type: "button", "aria-label": "Copier l’adresse " + titre }, libelles("Copier", "Copié"));
       b.addEventListener("click", async () => { try { await navigator.clipboard.writeText(valeur); libelle(b, "Copié"); setTimeout(() => libelle(b, "Copier"), 1400); } catch (e) {} });
@@ -1534,25 +1608,30 @@
     };
     // Palworld : l'adresse sur PC (Rejoindre une partie multijoueur), le nom du serveur sur PS5
     // (Serveurs communautaires). Le mot de passe n'est pas public : Cloudex le donne aux joueurs.
-    if (pal && a.palworld) { adresse("PC", a.palworld); adresse("PS5", d.nom); }
+    if (!sotf && adresses === null) neuves.push(...liste.children);   // pas encore de réponse : le squelette reste
+    else if (!sotf && !adresses) {
+      const b = el("button", { classe: "bouton", type: "button", id: "voirAdresse", texte: "Voir l’adresse" });
+      b.addEventListener("click", ouvrirAdresse);
+      neuves.push(b);
+    } else if (pal && a.palworld) { adresse("PC", a.palworld); adresse("PS5", d.nom); }
     else if (pal) neuves.push(el("p", { classe: "vide", texte: "Pas encore d’adresse : le premier hébergement la crée." }));
-    if (!sotf && !pal) {
+    if (!sotf && !pal && adresses) {
       if (a.java) adresse("Java", a.java);
       if (a.bedrock) adresse("Bedrock", a.bedrock + (a.portBedrock && a.portBedrock !== "443" && a.portBedrock !== "19132" ? ":" + a.portBedrock : ""));
       if (a.console) adresse("Consoles", a.console);
     }
     if (sotf) neuves.push(el("p", { classe: "vide", texte: h && h.etat === "enligne" ? "La partie tourne chez " + h.pseudo + " : rejoins-la depuis Sons of the Forest, dans ses amis Steam." : "Personne n’héberge la partie pour l’instant." }));
-    majEnfants(liste, neuves);
+    if (adresses || !liste.querySelector(".adresse-form")) majEnfants(liste, neuves);   // on tape le code : rien ne bouge
     // Les lignes sont relues à chaque appel : un bouton de jeu gardé d'un sondage à l'autre ne doit
     // pas agir sur des lignes d'avant.
-    const lignes = () => [...liste.querySelectorAll(".adresse")];
+    const lignes = () => [...liste.querySelectorAll(".adresse")].filter((l) => l.querySelector("dt"));   // pas le squelette
     if (jeuChoisi >= lignes().length) jeuChoisi = 0;
     const choisir = (i) => {
       jeuChoisi = i;
       lignes().forEach((l, k) => l.classList.toggle("choisie", k === i));
       const sur = lignes()[i] && lignes()[i].querySelector("dt").textContent;
       if (pal && mdpAppli) $("astuce").replaceChildren(noeudMdp());   // dans l'appli : le mot de passe lui-même
-      else $("astuce").textContent = !pal || !sur ? "" : (sur === "PS5" ? "Serveurs communautaires, puis ce nom." : "Partie multijoueur, puis cette adresse.") + " Mot de passe dans Cloudex.";
+      else $("astuce").textContent = !pal || !sur || !adresses ? "" : (sur === "PS5" ? "Serveurs communautaires, puis ce nom." : "Partie multijoueur, puis cette adresse.") + " Mot de passe dans Cloudex.";
       for (const b of $("jeux").children) b.setAttribute("aria-selected", String(+b.dataset.i === i));
     };
     majEnfants($("jeux"), lignes().map((l, i) => {
@@ -2932,7 +3011,6 @@
 
   // Repères : ajoutés, changés ou retirés avec le code du serveur (celui qu'on tape dans l'appli),
   // gardé dans ce navigateur après le premier essai réussi.
-  const CLE_CODE = "cloudex-code-" + ID;
   let repereEnCours = null;
   // Connexion reconnue (appli Cloudex ouverte sur cette connexion, ou joueur accepté depuis là) :
   // pas de code à taper.
@@ -3087,10 +3165,11 @@
     $("iconeServeur").src = LOGO_PALWORLD;
     const lien = document.querySelector("link[rel=icon]");
     if (lien) { lien.removeAttribute("type"); lien.href = LOGO_PALWORLD; }
-    // Derrière, la carte de Palpagos qui défile lentement (comme le panorama de Minecraft).
+    // Derrière, la carte de Palpagos qui défile lentement (comme le panorama de Minecraft), depuis ses îles :
+    // la tuile 0 n'est que le vide autour de la carte.
     const bande = $("bande");
     const poser = () => {
-      const tuiles = [0, 1, 2, 3, 0, 1, 2, 3].map((x) => reessayer(el("img", { src: "/api/carte-palworld?z=2&x=" + x + "&y=1", alt: "", decoding: "async", fetchpriority: "low", style: "image-rendering:auto" })));
+      const tuiles = [1, 2, 3, 0, 1, 2, 3, 0].map((x) => reessayer(el("img", { src: "/api/carte-palworld?z=2&x=" + x + "&y=1", alt: "", decoding: "async", fetchpriority: "low", style: "image-rendering:auto" })));
       let restantes = 4;
       tuiles.slice(0, 4).forEach((img) => img.addEventListener("load", () => { if (--restantes === 0) bande.classList.add("prete"); }, { once: true }));
       bande.replaceChildren(...tuiles);
@@ -3705,6 +3784,9 @@
     }
     // Premier état d'un serveur d'un autre jeu que prévu : les squelettes prennent sa forme.
     if (premier && !joueurs && ((forme.jeu || "minecraft") !== (d.jeu || "minecraft") || (forme.genre || null) !== (d.genre || null))) { squelettesJoueurs(); squelettesMonde(); }
+    // Une adresse peut naître ou changer quand quelqu'un se met à héberger.
+    const hote = d.hebergeur ? d.hebergeur.pseudo + (d.hebergeur.etat === "enligne") : "";
+    if (hote !== hoteAvant) { hoteAvant = hote; if (d.jeu !== "sotf") lireAdresses(); }
     dessinerEtat();
     dateFiche();
     if (joueurs) dessinerJoueurs();
@@ -3780,9 +3862,24 @@
     copier.addEventListener("click", async () => { try { await navigator.clipboard.writeText(mdpAppli); libelle(copier, "Copié"); setTimeout(() => libelle(copier, "Copier"), 1400); } catch (e) {} });
     return el("span", { classe: "ap-mdp" }, "Mot de passe ", el("code", { texte: mdpAppli }), copier);
   }
-  if (document.documentElement.classList.contains("dans-appli") && window.parent !== window) dansAppli();
-  function dansAppli() {
-    const appli = (m) => window.parent.postMessage(m, ORIGINE_APPLI);
+  // La fenêtre de l'appli (iframe), ou le site qui pilote un PC (pilote.html) : les mêmes boutons, bandeaux et
+  // console, avec un autre facteur. « appli » reçoit { cloudex: "clic"|"commande", … }.
+  if (document.documentElement.classList.contains("dans-appli") && window.parent !== window) {
+    const poste = dansAppli((m) => window.parent.postMessage(m, ORIGINE_APPLI));
+    window.addEventListener("message", (ev) => {
+      const m = ev.data;
+      if (ev.origin !== ORIGINE_APPLI || ev.source !== window.parent || !m || typeof m !== "object") return;
+      if (m.adresses && typeof m.adresses === "object") adresses = m.adresses;
+      if (m.cloudex === "etat") poste.etat(m);
+      else if (m.cloudex === "console" && Array.isArray(m.lignes)) poste.lignes(m.lignes);
+      else if (m.cloudex === "veille" && enVeille !== !!m.oui) { enVeille = !!m.oui; if (!enVeille) rafraichir(); }
+    });
+    window.parent.postMessage({ cloudex: "pret" }, ORIGINE_APPLI);
+    setTimeout(() => document.documentElement.classList.add("ap-pret"), 1500);   // appli muette : la page quand même
+  }
+  window.CloudexServeur = { id: ID, donnees: () => d, relire: () => rafraichir(), adresses: () => lireAdresses(), brancher: dansAppli,
+    avatarPal: (pseudo) => { const j = joueurNomme(pseudo); return j && j.meilleurs && j.meilleurs[0] ? avatarPal(j).src : null; } };
+  function dansAppli(appli) {
     const clic = (cible) => appli({ cloudex: "clic", cible });
     const RIDEAU = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
     const poste = el("div", { classe: "ap-poste", id: "apPoste" });
@@ -3830,16 +3927,19 @@
       const ici = m.teinte === "moi";
       localAppli = ici ? { pseudo: m.pseudo, sous: m.prog && m.prog.texte
           ? m.prog.texte.replace(/[….\s]+$/, "").replace(/^./, (c) => c.toLowerCase()) + (m.prog.part ? " · " + Math.round(m.prog.part) + " %" : "")
-          : (m.etat || "").replace(/^./, (c) => c.toLowerCase()),
+          : m.sous != null ? m.sous : (m.etat || "").replace(/^./, (c) => c.toLowerCase()),
         cle: m.cle || "", bloque: !!m.bloque, bouge: !m.bloque && (!!m.prog || !/^en ligne/i.test(m.etat || "")), avancement: m.prog ? { part: m.prog.part } : null } : null;
       if (d) dessinerEtat();
       if (teinteAvant !== null && (teinteAvant !== m.teinte || (!ici && m.etat !== vuEtat))) rafraichir();
       teinteAvant = m.teinte; vuEtat = m.etat;
-      const gerer = el("button", { classe: "bouton ap-gerer", type: "button", title: m.gerer.texte });
-      gerer.innerHTML = RIDEAU;
-      gerer.append("Gérer");
-      gerer.cible = m.gerer.cible;
-      gerer.addEventListener("click", () => { if (performance.now() - (gerer.depuis || 0) >= GARDE_CLIC) clic(m.gerer.cible); });
+      let gerer = "";
+      if (m.gerer) {
+        gerer = el("button", { classe: "bouton ap-gerer", type: "button", title: m.gerer.texte });
+        gerer.innerHTML = RIDEAU;
+        gerer.append("Gérer");
+        gerer.cible = m.gerer.cible;
+        gerer.addEventListener("click", () => { if (performance.now() - (gerer.depuis || 0) >= GARDE_CLIC) clic(m.gerer.cible); });
+      }
       // Gérer tout à droite, à une place fixe : avant, il était à gauche des boutons et glissait
       // quand « Envoi… » devenait « Héberger chez moi » (plus long), qui arrivait alors sous la
       // souris de celui qui visait Gérer et relançait le serveur (21/12/2026).
@@ -3902,18 +4002,16 @@
       while (log.childElementCount > 500) log.firstChild.remove();
       if (enBas) log.scrollTop = log.scrollHeight;
     }
-    window.addEventListener("message", (ev) => {
-      const m = ev.data;
-      if (ev.origin !== ORIGINE_APPLI || ev.source !== window.parent || !m || typeof m !== "object") return;
-      if (m.cloudex === "etat" && Array.isArray(m.boutons) && Array.isArray(m.bandeaux) && m.gerer) {
+    return {
+      etat(m) {
+        if (!Array.isArray(m.boutons) || !Array.isArray(m.bandeaux)) return;
         const j = JSON.stringify(m);
         if (j !== vu) { vu = j; dessiner(m); }
         document.documentElement.classList.add("ap-pret");
-      } else if (m.cloudex === "console" && Array.isArray(m.lignes)) lignes(m.lignes);
-      else if (m.cloudex === "veille" && enVeille !== !!m.oui) { enVeille = !!m.oui; if (!enVeille) rafraichir(); }
-    });
-    appli({ cloudex: "pret" });
-    setTimeout(() => document.documentElement.classList.add("ap-pret"), 1500);   // appli muette : la page quand même
+      },
+      lignes,
+      vider() { const log = $("apLog"); if (log) log.replaceChildren(); },
+    };
   }
 
   rafraichir();
@@ -3952,9 +4050,9 @@
   function etat(s, m) {
     const x = s.hebergeur, p = el("small");
     if (x && x.muet) p.textContent = "Chez " + x.pseudo + " · ne répond plus";
-    else if (enLigne(s)) { p.append(el("span", "ms-vert", "En ligne"), " chez " + x.pseudo + (x.depuis ? " · " + duree(m - x.depuis) : "")); }
+    else if (enLigne(s)) { p.append(el("span", "ms-vert", "En ligne"), " chez " + x.pseudo, el("span", "ms-duree", x.depuis ? " · " + duree(m - x.depuis) : "")); }
     else if (x) p.textContent = ({ arret: "S’arrête", envoi: "S’arrête", plugins: "Mise à jour", reglages: "Réglages", retour: "Restauration" }[x.etat] || "Démarre") + " chez " + x.pseudo;   // comme la tuile de serveur.html
-    else p.textContent = "Éteint" + (s.majMonde ? " · joué " + ilYa(s.majMonde, m) + (s.parQui ? " chez " + s.parQui : "") : "");
+    else p.append("Éteint", el("span", "ms-duree", s.majMonde ? " · joué " + ilYa(s.majMonde, m) + (s.parQui ? " chez " + s.parQui : "") : ""));
     return p;
   }
   // Icône officielle de Palworld (Steam, la même que app/ui/jeux/palworld.png), en webp 64 px.
@@ -3983,7 +4081,7 @@
     const pile = menu.querySelector(".ms-pile");
     pile.replaceChildren(...liste.slice(0, 4).map(cle));
     lignes.replaceChildren(...liste.map((s) => {
-      const a = el("a", "ms-ligne"); a.href = "/" + s.id;
+      const a = el("a", "ms-ligne"); a.href = "/" + s.id; a.title = s.nom || s.id;
       if (s.id === ici) a.setAttribute("aria-current", "page");
       const nom = el("b"); nom.append(cle(s), el("span", null, s.nom || s.id));
       const texte = el("div"); texte.append(nom, etat(s, m));
@@ -3993,7 +4091,14 @@
     menu.hidden = !liste.length;
     document.documentElement.classList.toggle("ms-oui", !!liste.length);
   }
-  const charger = () => fetch("/api/mes-serveurs").then((r) => r.json()).then((d) => { if (d && Array.isArray(d.serveurs)) remplir(d); }).catch(() => {});
+  // Une liste qui dit la même chose n'est pas refaite : ni clignotement, ni lien qui perd le focus.
+  let dite = "";
+  const charger = () => fetch("/api/mes-serveurs").then((r) => r.json()).then((d) => {
+    if (!d || !Array.isArray(d.serveurs)) return;
+    const j = JSON.stringify(d.serveurs) + Math.floor((d.maintenant || 0) / 60000);
+    if (j !== dite) { dite = j; remplir(d); }
+  }).catch(() => {});
+  document.addEventListener("cloudex-serveurs", charger);   // pilote.html : la liste reste visible dans son menu
   const ouvrir = (oui) => {
     bouton.setAttribute("aria-expanded", String(oui)); panneau.hidden = !oui;
     if (!oui) return;
@@ -4007,5 +4112,6 @@
   charger();
 })();
 </script>
+<!-- {{PILOTE}} -->
 </body>
 </html>

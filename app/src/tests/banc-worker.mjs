@@ -655,6 +655,40 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
   r = await essayer();
   verifie("envoi sans PC : relancé, rien ne repart", r.inchange && (await publiee()).version === 2, r);
 }
+// Logiciel d'un serveur (cloudex-mods.json, qui voyage avec le monde) : une appli d'avant lancerait Paper sur un monde
+// Fabric et en perdrait les blocs.
+{
+  const { createHash } = await import("node:crypto"), { gzipSync } = await import("node:zlib");
+  const adm = { "x-admin": "admin-test", "x-salon": "modde" }, sha = (o) => createHash("sha256").update(o).digest("hex");
+  await appel("/admin/serveur", { methode: "POST", entetes: adm, corps: { id: "modde", nom: "Moddé", nouveau: true } });
+  const mod = (n, plus) => ({ fichier: n + ".jar", url: "https://cdn.modrinth.com/data/x/" + n + ".jar", sha1: "a".repeat(40), sha512: "b".repeat(128), taille: 10, joueurs: "requis", ...plus });
+  let base = 0;
+  const jouer = async (liste, etat) => {
+    const p = (await appel("/prendre", { methode: "POST", entetes: adm, corps: { machine: "pc-a", pseudo: "Tom", sait: ["logiciel"] } })).j, fichiers = {};
+    const poser = (chemin, texte) => { const o = Buffer.from(texte), h = sha(o); objets.set("modde/objets/" + h, new Uint8Array(gzipSync(o))); fichiers[chemin] = { h, t: o.length }; };
+    poser("world/level.dat", "monde");
+    if (liste) poser("cloudex-mods.json", typeof liste === "string" ? liste : JSON.stringify(liste));
+    if (etat) await appel("/signal", { methode: "POST", entetes: adm, corps: { jeton: p.jeton, etat } });
+    const r = (await appel("/monde", { methode: "POST", entetes: adm, corps: { jeton: p.jeton, base, fichiers } })).j;
+    base = r.generation;
+    await appel("/liberer", { methode: "POST", entetes: adm, corps: { jeton: p.jeton } });
+    return r.mods;
+  };
+  const vieille = async () => { const r = await appel("/prendre", { methode: "POST", entetes: adm, corps: { machine: "pc-b", pseudo: "Lina" } }); if (r.j.jeton) await appel("/liberer", { methode: "POST", entetes: adm, corps: { jeton: r.j.jeton } }); return r; };
+  const fabric = { logiciel: "fabric", minecraft: "26.3", chargeur: "0.20.1", mods: [mod("waystones"), mod("api", { joueurs: "option" }), mod("serveur", { joueurs: "non" }), mod("ailleurs", { url: "https://ailleurs.fr/x.jar" }), mod("../../x")] };
+  let m = await jouer({ logiciel: "paper", minecraft: "26.3", mods: [mod("voix", { joueurs: "option" })] });
+  verifie("mods : un serveur Paper reste ouvert à toutes les applis", m.logiciel === "paper" && m.pack === 0 && !!(await vieille()).j.jeton, m);
+  m = await jouer(fabric);
+  let r = await vieille();
+  verifie("mods : une appli d'avant ne peut pas héberger un serveur Fabric", m.logiciel === "fabric" && r.statut === 409 && !r.j.jeton && /à jour/.test(r.j.reserve.pseudo), r);
+  const pack = (await appel("/public/pack?id=modde")).j;
+  verifie("mods : le pack n'a que ce qui sert aux joueurs, chez Modrinth", pack.pack.map((x) => x.chemin).join() === "mods/waystones.jar,mods/api.jar" && pack.chargeur === "0.20.1", pack);
+  m = await jouer({ ...fabric, mods: [] }, "enligne");
+  verifie("mods : liste changée en pleine partie, le pack reste celui des mods qui tournent", m.pack === 2, m);
+  verifie("mods : la partie finie, le pack suit la nouvelle liste", (await appel("/etat", { entetes: adm })).j.mods.pack === 0);
+  verifie("mods : liste illisible, appli d'avant refusée", (await jouer("{")).logiciel === "inconnu" && (await vieille()).statut === 409);
+  verifie("mods : retour à une sauvegarde de Paper, tout le monde peut héberger", (await jouer(null)) === null && !!(await vieille()).j.jeton && (await appel("/public/pack?id=modde")).statut === 404);
+}
 if (env.CALCUL_A_PART) verifie("installation guidée : envois et page calculés à part", instances.has("calcul:envoi:banc") && instances.has("calcul:page:banc"), [...instances.keys()]);
 console.log(`\n${ok} réussis, ${ko} en échec`);
 process.exit(ko ? 1 : 0);

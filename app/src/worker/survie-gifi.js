@@ -37,6 +37,7 @@
 // du Worker la désactive.
 
 import { lireMondePalworld, especeDe } from "./palworld.js";
+import { canalPc, routesCompte, lireCompte, CompteSite } from "./canal.js";
 // zlib de Node (option nodejs_compat du Worker) : décompresser les 1024 morceaux d'une région avec
 // inflateSync prend 0,1 s, contre 0,5 s avec un DecompressionStream par morceau (mesuré le 13/12/2026).
 import { inflateSync, gzipSync } from "node:zlib";
@@ -47,6 +48,7 @@ import { connect } from "cloudflare:sockets";
 const BAIL = 3 * 60 * 1000;        // sans signal de l'hébergeur pendant 3 min : verrou libéré
 const RESERVE = 5 * 60 * 1000;     // après un passage de main, la place est gardée 5 min au repreneur
 const HOTE_MUET = 60 * 1000;       // hébergeur sans signal depuis 1 min (il en donne toutes les 20 s) : « ne répond plus »
+const RAISONS_ARRET = ["arret", "passage", "vide", "extinction", "session", "plantage"];   // pourquoi l'hôte a rendu sa place
 const SERVEUR_LANCE = ["demarrage", "enligne", "arret", "envoi"];   // états où le monde de l'hébergeur a pu changer
 const CANDIDAT_MUET = 60 * 1000;  // repreneur dont l'appli donne des nouvelles (battement) : sans elles pendant 1 min, il a disparu
 // Opérateur de la connexion (numéro d'AS) : l'appli montre à l'hôte les réglages de sa box.
@@ -502,9 +504,31 @@ function nouveauCode() {
 // palworld : identifiant du monde (le nom de son dossier pour le serveur dédié, le même sur tous
 // les PC : la carte découverte de chaque joueur y est rangée) et mot de passe du jeu.
 function vueServeur(id, s, registre) {
-  const v = { id, nom: s.nom, jeu: s.jeu || "minecraft", adresses: s.adresses || {}, relais: placeDe(registre, s) };
+  const v = { id, nom: s.nom, jeu: s.jeu || "minecraft", adresses: adressesSelonBedrock(s), relais: placeDe(registre, s) };
+  if (typeof s.bedrock === "boolean") v.bedrock = s.bedrock;
   if (s.jeu === "palworld") v.palworld = s.palworld || null;
   return v;
+}
+
+// Bedrock au choix : false, sans joueurs Bedrock ; true, avec ; absent, comme le serveur est déjà. L'appli qui héberge
+// met ou retire les plugins à son prochain démarrage. L'adresse Bedrock reste au registre : elle revient avec eux.
+function adressesSelonBedrock(s) {
+  if (s.bedrock !== false) return s.adresses || {};
+  const { bedrock, portBedrock, nethernet, console: xbox, ...reste } = s.adresses || {};
+  return reste;
+}
+async function routeBedrock(req, env, id) {
+  const corps = await req.json().catch(() => ({}));
+  if (typeof corps.actif !== "boolean") return json({ erreur: "actif" }, 400);
+  const registre = await lireRegistre(env, true), s = registre.serveurs[id];
+  if (!s) return json({ erreur: "absent" }, 404);
+  if ((s.jeu || "minecraft") !== "minecraft") return json({ erreur: "jeu" }, 409);
+  if (s.bedrock !== corps.actif) {
+    s.bedrock = corps.actif;
+    s.maj = Date.now();
+    await ecrireRegistre(env, registre);
+  }
+  return json({ ok: true, ...vueServeur(id, s, registre) });
 }
 
 // Emplacement d'un serveur (s.relais = « e1 »…, du temps du relais) : ses deux ports, les mêmes sur la
@@ -973,9 +997,11 @@ async function noterConsole(env, id, pseudo) {
 // visiteur ; sans ce secret, rien.
 async function routesSite(req, env, url) {
   if (!(await cleEgale(req.headers.get("x-site-cle"), env.CLE_SITE))) return json({ erreur: "site" }, 403);
+  if (url.pathname === "/site/canal" || url.pathname.startsWith("/site/compte")) return routesCompte(req, env, url);
   const ip = req.headers.get("x-ip-visiteur") || "";
   const registre = await lireRegistre(env);
-  if (url.pathname === "/site/mes-serveurs" && req.method === "GET") return mesServeurs(env, registre, ip);
+  if (url.pathname === "/site/mes-serveurs" && req.method === "GET") return mesServeurs(env, registre, ip, req.headers.get("x-session"));
+  if (url.pathname === "/site/adresses" && req.method === "POST") return adressesPour(req, env, registre, ip);
   if (url.pathname === "/site/serveurs" && req.method === "GET") return tousLesServeurs(env, registre);
   let id, corps = null;
   if (url.pathname === "/site/reconnu" && req.method === "GET") id = url.searchParams.get("id");
@@ -995,8 +1021,10 @@ async function routesSite(req, env, url) {
 // « Mes serveurs » du site : les serveurs publics où cette connexion est reconnue (comme pour les
 // repères), avec de quoi les montrer dans le menu : qui héberge, qui joue, dernière partie. Un
 // Coordinateur par serveur, en parallèle ; un serveur qui ne répond pas est laissé de côté.
-async function mesServeurs(env, registre, ip) {
-  if (!ipValide(ip)) return json({ serveurs: [] });
+async function mesServeurs(env, registre, ip, temoin) {
+  const compte = await lireCompte(env, temoin).catch(() => ({}));
+  const siens = new Set(compte.serveurs || []);
+  if (!ipValide(ip) && !siens.size) return json({ serveurs: [] });
   const ids = Object.keys(registre.serveurs || {}).filter((id) => serveurPublic(registre, id)).slice(0, 60);
   const liste = await Promise.all(ids.map(async (id) => {
     try {
@@ -1005,11 +1033,46 @@ async function mesServeurs(env, registre, ip) {
         method: "POST", headers: { "x-salon": id, "content-type": "application/json" }, body: JSON.stringify({ ip }),
       }));
       const v = await r.json().catch(() => ({}));
-      if (!v.reconnu || !v.vue) return null;
-      return resumeServeur(id, s, v.vue);
+      if (v.reconnu && v.vue) return resumeServeur(id, s, v.vue);
+      return siens.has(id) ? resumeServeur(id, s, await etatDe(env, id)) : null;
     } catch (e) { return null; }
   }));
   return json({ maintenant: Date.now(), serveurs: liste.filter(Boolean) });
+}
+
+const etatDe = async (env, id) => (await env.COORD.get(env.COORD.idFromName(id)).fetch(new Request("https://coordinateur/etat", { headers: { "x-salon": id } }))).json();
+
+// Les adresses d'un serveur, telles qu'on les tape en jeu.
+function adressesDe(s) {
+  const a = adressesSelonBedrock(s), adresses = {};
+  for (const k of ["java", "bedrock", "portBedrock", "console", "palworld"]) if (typeof a[k] === "string" && a[k]) adresses[k] = a[k].slice(0, 120);
+  if (a.nethernet) adresses.nethernet = true;
+  return adresses;
+}
+
+// L'adresse d'un serveur vise la box de son hôte : la page publique ne la donne pas (choix de nouss,
+// 23/12/2026). Elle s'ouvre avec le code du serveur, au compte connecté qui l'a, ou à une connexion
+// reconnue (comme pour les repères).
+async function adressesPour(req, env, registre, ip) {
+  const corps = await req.json().catch(() => ({}));
+  const s = serveurPublic(registre, corps.id);
+  if (!s) return json({ erreur: "absent" }, 404);
+  const donner = () => json({ ok: true, adresses: adressesDe(s) });
+  if (corps.code !== undefined) {
+    if (typeof corps.code === "string" && serveurDuCode(registre, corps.code) === corps.id) return donner();
+    // Code tout juste changé par l'admin : le registre de cette instance est peut-être ancien.
+    registre = await lireRegistre(env, true);
+    return typeof corps.code === "string" && serveurDuCode(registre, corps.code) === corps.id ? donner() : json({ ok: false, erreur: "code" }, 403);
+  }
+  const compte = await lireCompte(env, req.headers.get("x-session")).catch(() => ({}));
+  if ((compte.serveurs || []).includes(corps.id)) return donner();
+  if (ipValide(ip)) {
+    const r = await env.COORD.get(env.COORD.idFromName(corps.id)).fetch(new Request("https://coordinateur/acces/reconnu", {
+      method: "POST", headers: { "x-salon": corps.id, "content-type": "application/json" }, body: JSON.stringify({ ip }),
+    }));
+    if ((await r.json().catch(() => ({}))).reconnu) return donner();
+  }
+  return json({ ok: false, erreur: "code" });
 }
 
 // Un serveur en une ligne ou une carte (menu « Mes serveurs », accueil d'une installation guidée).
@@ -1026,17 +1089,15 @@ function resumeServeur(id, s, vue) {
   };
 }
 
-// L'accueil du site d'une installation guidée : tous ses serveurs publics, avec leur adresse. Derrière
+// L'accueil du site d'une installation guidée : tous ses serveurs publics, sans leur adresse. Derrière
 // CLE_SITE : le site d'une installation faite avec les scripts, lui, ne montre pas cette liste. Un
 // serveur qui ne répond pas garde sa carte (panne), sans état inventé.
 async function tousLesServeurs(env, registre) {
   const ids = Object.keys(registre.serveurs || {}).filter((id) => serveurPublic(registre, id)).slice(0, 60);
   const serveurs = await Promise.all(ids.map(async (id) => {
-    const s = registre.serveurs[id], a = s.adresses || {}, adresse = texteCourt(s.jeu === "palworld" ? a.palworld : a.java, 120) || null;
-    try {
-      const r = await env.COORD.get(env.COORD.idFromName(id)).fetch(new Request("https://coordinateur/etat", { headers: { "x-salon": id } }));
-      return { ...resumeServeur(id, s, await r.json()), adresse };
-    } catch (e) { return { id, nom: s.nom, jeu: s.jeu || "minecraft", adresse, panne: true }; }
+    const s = registre.serveurs[id];
+    try { return resumeServeur(id, s, await etatDe(env, id)); }
+    catch (e) { return { id, nom: s.nom, jeu: s.jeu || "minecraft", panne: true }; }
   }));
   return json({ maintenant: Date.now(), serveurs });
 }
@@ -1146,6 +1207,7 @@ async function routesAdmin(req, env, url) {
       if (deja) return json({ erreur: "monde-pris", id: deja[0], nom: deja[1].nom }, 409);
     }
     if (corps.adresses && typeof corps.adresses === "object") s.adresses = corps.adresses;
+    if (typeof corps.bedrock === "boolean") s.bedrock = corps.bedrock;
     // dns : sous-domaine de <domaine> que l'appli tient à jour (null : plus aucun).
     if (corps.dns === null) delete s.dns;
     else if (corps.dns !== undefined) {
@@ -1317,7 +1379,7 @@ async function routesAdmin(req, env, url) {
 //
 // La page d'un serveur sur le site (https://<site>/<id>, Worker « cloudex-site », par
 // sa liaison de service) : routes sans clé, en lecture seule. Elles ne disent
-// que ce que voit déjà quiconque rejoint le serveur ou lit son DNS : nom, adresses, qui héberge,
+// que ce que voit déjà quiconque rejoint le serveur, sauf son adresse (adressesPour) : nom, qui héberge,
 // qui joue, les statistiques et le stuff des joueurs tirés du monde (coffre de l'Ender exclu). Jamais le code d'accès
 // ni l'identifiant des PC. Un serveur supprimé, ou marqué
 // « prive: true » dans le registre, n'y est pas.
@@ -1347,26 +1409,25 @@ async function vuePublique(env, id, s) {
     memo = { generation: v.generation, quand: Date.now(), liste: (m && m.generations) || [] };
     if (m) generationsGardees.set(id, memo);   // une liste qui n'a pas pu être lue n'est pas gardée
   }
-  const a = s.adresses || {};
-  const adresses = {};
-  for (const k of ["java", "bedrock", "portBedrock", "console", "palworld"]) if (typeof a[k] === "string" && a[k]) adresses[k] = a[k].slice(0, 120);
-  if (a.nethernet) adresses.nethernet = true;
   const h = v.hebergeur;
   const c = h && h.passage && h.passage.candidat;
   return {
-    id, nom: s.nom, jeu: s.jeu || "minecraft", genre: v.genre, adresses,
+    id, nom: s.nom, jeu: s.jeu || "minecraft", genre: v.genre,
     maintenant: v.maintenant, generation: v.generation, majMonde: v.majMonde, parQui: texteCourt(v.parQui, 40),
     majPersonnages: v.majPersonnages || 0,
     hebergeur: h ? {
       pseudo: texteCourt(h.pseudo, 40), depuis: nombreOuNull(h.depuis), etat: texteCourt(h.etat, 20),
       muet: Number.isFinite(h.signal) && v.maintenant - h.signal > HOTE_MUET,
+      veille: h.veille === true,
       joueurs: Array.isArray(h.joueurs) ? h.joueurs.slice(0, 100).map((j) => texteCourt(j, 40)) : [],
       passage: h.passage ? { depuis: nombreOuNull(h.passage.depuis), candidat: c ? texteCourt(c.pseudo, 40) : null } : null,
       avancement: h.avancement && h.etat !== "enligne" ? { texte: texteCourt(h.avancement.texte, 40), part: nombreOuNull(h.avancement.part) || 0 } : null,
       souci: h.souci && h.souci.texte ? { code: texteCourt(h.souci.code, 20), texte: texteCourt(h.souci.texte, 120) } : null,
     } : null,
     reserve: v.reserve ? { pseudo: texteCourt(v.reserve.pseudo, 40), jusqua: nombreOuNull(v.reserve.jusqua) } : null,
-    coupure: v.coupure && !h ? { pseudo: texteCourt(v.coupure.pseudo, 40), quand: nombreOuNull(v.coupure.quand), envoi: nombreOuNull(v.coupure.envoi) } : null,
+    coupure: v.coupure && !h ? { pseudo: texteCourt(v.coupure.pseudo, 40), quand: nombreOuNull(v.coupure.quand), envoi: nombreOuNull(v.coupure.envoi), veille: v.coupure.veille === true } : null,
+    arret: v.arret && !h && !v.coupure ? { pseudo: texteCourt(v.arret.pseudo, 40), quand: nombreOuNull(v.arret.quand), raison: texteCourt(v.arret.raison, 12) } : null,
+    mods: v.mods,
     generations: memo.liste.slice(0, 80).map((g) => ({ generation: g.generation, date: g.date, par: texteCourt(g.par, 40) })),
   };
 }
@@ -1502,6 +1563,34 @@ async function mondeMinecraft(env, id, fichiers) {
 
 // Serveur PvP : reconnu au dossier du plugin maison « PVP ». Sa page montre un classement et des combats au
 // lieu d'une survie (statistiques, carte et progrès n'y existent pas).
+// ---------- mods et logiciel d'un serveur (Mods.cs) ----------
+// Relus à chaque publication dans cloudex-mods.json, qui voyage avec le monde : revenir à une sauvegarde ramène
+// aussi le logiciel de ce jour-là. « inconnu » (fichier illisible) compte comme autre chose que Paper.
+const LISTE_MODS = "cloudex-mods.json";
+async function modsDuMonde(env, id, h) {
+  const d = await jsonDuMonde(env, id, h).catch(() => null);
+  if (!d || typeof d !== "object") return { h, logiciel: "inconnu", minecraft: null, chargeur: null, pack: [] };
+  const liste = Array.isArray(d.mods) ? d.mods.filter((m) => m && typeof m === "object") : [];
+  // Même règle que ListeMods.Pack : rien à installer tant qu'aucun mod n'est obligatoire chez les joueurs.
+  const pack = d.logiciel === "paper" || !liste.some((m) => m.joueurs === "requis" || m.joueurs === "envie") ? [] : liste.filter((m) => m.joueurs !== "non"
+    && /^[^/\\:*?"<>|\x00-\x1f]{1,150}\.jar$/.test(m.fichier) && String(m.url).startsWith("https://cdn.modrinth.com/")
+    && /^[0-9a-f]{40}$/.test(m.sha1) && /^[0-9a-f]{128}$/.test(m.sha512) && Number.isSafeInteger(m.taille) && m.taille > 0)
+    .map((m) => ({ chemin: "mods/" + m.fichier, projet: texteCourt(m.projet, 8) || null, titre: texteCourt(m.titre, 80) || m.fichier, 
+      // Pas obligatoire : au choix du joueur (« envie »), sauf s'il sert à un autre mod (« option »).
+      joueurs: m.joueurs === "requis" ? "requis" : m.demande && !liste.some((x) => Array.isArray(x.besoins) && x.besoins.includes(m.projet)) ? "envie" : "option", url: m.url, sha1: m.sha1, sha512: m.sha512, taille: m.taille }));
+  const m = { logiciel: texteCourt(d.logiciel, 20) || "inconnu", minecraft: texteCourt(d.minecraft, 20) || null, chargeur: texteCourt(d.chargeur, 40) || null, pack };
+  // Ce que les joueurs installent, seul : le reste du fichier change sans qu'ils aient rien à refaire.
+  const cle = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(m)))).slice(0, 8)].map((x) => x.toString(16).padStart(2, "0")).join("");
+  return { h, cle, ...m };
+}
+const vueMods = (m) => (m ? { logiciel: m.logiciel, minecraft: m.minecraft, chargeur: m.chargeur, pack: m.pack.length, requis: m.pack.some((x) => x.joueurs === "requis") ? m.pack.filter((x) => x.joueurs !== "envie").length : 0, cle: m.cle || m.h.slice(0, 16) } : null);
+// Une appli d'avant lancerait Paper sur un monde Fabric : ses mods, et leurs blocs, y seraient perdus. Elle affiche
+// « La place est réservée à … ».
+const tropVieille = (s, corps) => !!s.mods && s.mods.logiciel !== "paper" && !(Array.isArray(corps.sait) && corps.sait.includes("logiciel"));
+// La liste changée pendant une partie vaut dès que ce serveur-là ne tourne plus.
+const finirMods = (s) => { if (s.modsApres) { s.mods = s.modsApres; delete s.modsApres; } };
+const RESERVE_A_JOUR = { pseudo: "ceux qui ont mis Cloudex à jour", machine: "", jusqua: 0 };
+
 const genreDe = (fichiers) => (Object.keys(fichiers || {}).some((c) => /^plugins\/PVP\//i.test(c)) ? "pvp" : null);
 const COMBATS_MAX = 500, COMBATS_CHACUN = 10;   // les plus récents, donnés à la page ; les comptes portent sur tous
 const entierOu0 = (v) => (Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0);
@@ -2602,6 +2691,10 @@ async function routesPubliques(req, env, url) {
   if (!s) return json({ erreur: "absent" }, 404);
   if (url.pathname === "/public/serveur") return json(await vuePublique(env, id, s));
   if (url.pathname === "/public/icone") return iconePublique(env, id, s);
+  if (url.pathname === "/public/pack") {
+    const p = await env.COORD.get(env.COORD.idFromName(id)).fetch(new Request("https://coordinateur/pack", { headers: { "x-salon": id } })).then((r) => r.json());
+    return p.pack && p.pack.length ? json({ nom: s.nom, ...p }) : json({ erreur: "absent" }, 404);
+  }
   // joueursMasques (registre, par serveur) : UUID cachés de la vue publique (comptes en double de
   // l'admin…), plus les bannis du serveur (banned-players.json). Leurs fichiers restent dans le monde.
   const masques = new Set((Array.isArray(s.joueursMasques) ? s.joueursMasques : []).map((u) => String(u).toLowerCase()));
@@ -2731,6 +2824,8 @@ export default {
         ? calculer(env, "page", id, req) : routesPubliques(req, env, url);
     }
     if (url.pathname.startsWith("/site/")) return routesSite(req, env, url);
+    // Chemins internes d'un compte (canal.js) : jamais de l'extérieur.
+    if (url.pathname.startsWith("/compte/")) return json({ erreur: "route" }, 404);
     const admin = await estAdmin(req, env);
     const code = req.headers.get("x-code");
     const demande = nomSalon(req);
@@ -2761,11 +2856,16 @@ export default {
 
     if (url.pathname.startsWith("/admin/")) return admin ? routesAdmin(req, env, url).catch(refusConflit) : json({ erreur: "admin" }, 403);
 
+    // Le lien permanent d'un PC, pour être piloté depuis le site (canal.js) : avec un vrai code seulement.
+    if (url.pathname === "/canal") return code && salon !== "appli" ? canalPc(req, env) : json({ erreur: "code" }, 401);
+
     // Le serveur de ce code : nom, adresses, ports.
     if (url.pathname === "/serveur") {
       const s = registre.serveurs[salon];
       return s ? json(vueServeur(salon, s, registre)) : json({ erreur: "absent" }, 404);
     }
+
+    if (url.pathname === "/bedrock" && req.method === "POST") return routeBedrock(req, env, salon);
 
     // Une appli d'avant les codes d'accès récupère le code de son salon pour s'en servir ensuite.
     if (url.pathname === "/migration") {
@@ -3059,7 +3159,8 @@ export class Coordinateur {
       // pendant l'arrêt (seul /liberer s'est perdu).
       const envoye = ["arret", "envoi"].includes(v.etat) && this.s.parJeton === v.jeton && v.signal - this.s.majMonde < 60 * 1000;
       if (SERVEUR_LANCE.includes(v.etat) && !envoye) this.s.coupure = { machine: v.machine, pseudo: v.pseudo, quand: v.signal,
-        envoi: this.s.parJeton === v.jeton ? this.s.majMonde : v.depuis };
+        envoi: this.s.parJeton === v.jeton ? this.s.majMonde : v.depuis, ...(v.veille ? { veille: true } : {}) };
+      else if (v.lance) this.s.arret = { pseudo: v.pseudo, quand: v.signal, raison: v.raison || null };
       // Sa place lui est gardée (voir rendrePlace) : une panne du cloud ou d'Internet de plus de 3 min ne doit
       // pas arrêter un serveur que personne n'a repris.
       this.s.silence = { verrou: v, generation: this.s.generation };
@@ -3103,7 +3204,7 @@ export class Coordinateur {
       parQui: s.parQui,
       hebergeur: v ? {
         machine: v.machine, pseudo: v.pseudo, depuis: v.depuis, signal: v.signal,
-        etat: v.etat, joueurs: v.joueurs, avancement: v.avancement || null, souci: v.souci || null,
+        etat: v.etat, veille: v.veille || undefined, joueurs: v.joueurs, avancement: v.avancement || null, souci: v.souci || null,
         // Réglages du serveur qui tourne ({ valeurs, attente }) ; null : appli d'avant, ou pas en ligne.
         reglages: v.reglages || null,
         passage: v.passage ? { depuis: v.passage.depuis, candidat: v.passage.candidat } : null,
@@ -3114,7 +3215,10 @@ export class Coordinateur {
       direct: s.direct ? { depuis: s.direct.depuis, ...(s.direct.rates >= 2 ? { injoignable: true } : {}), ...(s.direct.ip.includes(":") ? { ipv6: true } : {}) } : null,
       // Dernier hébergeur coupé sans avoir envoyé son monde (voir charger) : quand, et son dernier envoi.
       coupure: s.coupure || null,
+      // Dernier serveur éteint proprement : par qui, quand, pourquoi (/liberer).
+      arret: s.arret || null,
       majPersonnages: s.majPersonnages || 0,
+      mods: vueMods(s.mods),
       genre: s.genre || undefined,   // « pvp » : la page du site n'est pas celle d'une survie (genreDe)
       acces: this.vueAcces(s),
     };
@@ -3376,8 +3480,22 @@ export class Coordinateur {
     return json({ ok: false, erreur: jeton ? "domaine-refus" : "connexion" });
   }
 
+  // Instance d'un compte (« #compte:… », canal.js) : que des liens et des connexions au site, aucun serveur.
+  get compte() {
+    return this.compteSite || (this.compteSite = new CompteSite(this.ctx, async (codes, frais) => {
+      const registre = await lireRegistre(this.env, frais);
+      const vus = new Map();
+      for (const code of codes) { const id = serveurDuCode(registre, code); if (id && !vus.has(id)) vus.set(id, { id, code }); }
+      return [...vus.values()];
+    }));
+  }
+  webSocketMessage(ws, m) { return this.compte.message(ws, m); }
+  webSocketClose(ws) { return this.compte.fermee(ws); }
+  webSocketError(ws) { return this.compte.fermee(ws); }
+
   async fetch(req) {
     const url = new URL(req.url);
+    if (url.pathname.startsWith("/compte/")) return this.compte.fetch(req, url);
     const salon = nomSalon(req);
     // Jamais appelés de l'extérieur : le Worker garde pour lui tout /admin/….
     if (url.pathname.startsWith(CALCUL + "/")) {
@@ -3415,6 +3533,10 @@ export class Coordinateur {
         // des Workers d'une installation guidée, que l'appli de l'admin remet à jour (Installation.cs).
         // x-site : le site mis sur un domaine de la personne (/admin/site), lu au registre par le Worker.
         return json({ ...this.vue(s), domaine: DOMAINE || null, site: req.headers.get("x-site") || SITE || null, version: VERSION || undefined });
+
+      // Le pack des joueurs d'un serveur moddé, pour /public/pack.
+      case "/pack":
+        return json(s.mods ? { logiciel: s.mods.logiciel, minecraft: s.mods.minecraft, chargeur: s.mods.chargeur, pack: s.mods.pack } : { pack: [] });
 
       // Connexion directe : le plugin Cloudex de l'hôte (avec le code du serveur) demande si un joueur
       // Java qui se connecte peut entrer.
@@ -3537,6 +3659,7 @@ export class Coordinateur {
       case "/prendre": {
         const machine = texte(corps.machine, 64);
         if (!machine) return json({ erreur: "machine" }, 400);
+        if (!s.verrou && tropVieille(s, corps)) return json({ ok: false, ...this.vue(s), version: true, reserve: RESERVE_A_JOUR }, 409);
         // Reprendre son propre verrou (après un plantage) demande le jeton qu'on avait :
         // l'identifiant de machine est visible de tous dans /etat.
         if (s.verrou && (s.verrou.machine !== machine || s.verrou.jeton !== corps.ancien))
@@ -3554,6 +3677,7 @@ export class Coordinateur {
           depuis: t, signal: t, etat: "synchro", joueurs: [], passage: null,
         };
         s.reserve = s.silence = null;
+        finirMods(s);
         noterConnus(s, [s.verrou.pseudo]);
         await this.sauver();
         // Connexion directe d'un hébergeur d'avant (coupé sans /liberer) : son adresse part.
@@ -3565,9 +3689,13 @@ export class Coordinateur {
         if (!tient()) return perdu();
         s.verrou.signal = t;
         if (typeof corps.etat === "string") s.verrou.etat = texte(corps.etat, 20);
+        if (s.verrou.etat !== "enligne") finirMods(s);
         // Un serveur tourne de nouveau : celui de l'hôte coupé (son monde a été rattrapé avant : envoyé
         // ou mis de côté), ou celui d'un autre qui a confirmé (ou d'une appli d'avant).
-        if (SERVEUR_LANCE.includes(s.verrou.etat)) s.coupure = null;
+        if (SERVEUR_LANCE.includes(s.verrou.etat)) { s.coupure = s.arret = null; s.verrou.lance = true; }
+        // Pourquoi il s'arrête (redit par /liberer, qui peut se perdre), et PC mis en veille juste après ce signal.
+        if (RAISONS_ARRET.includes(corps.raison)) s.verrou.raison = corps.raison;
+        s.verrou.veille = corps.veille === true;
         // Avancement de la préparation ou de l'envoi (étape et pourcentage), pour la page du serveur et
         // les autres PC ; absent du signal : effacé (la barre de l'hôte a disparu).
         const av = corps.avancement;
@@ -3587,7 +3715,7 @@ export class Coordinateur {
         // Un réglage changé par un autre PC : donné à l'hôte jusqu'à ce qu'il réponde (reglagesFaits).
         const d = this.demande && this.demande.jeton === s.verrou.jeton ? this.demande : null, faits = corps.reglagesFaits;
         if (d && faits && faits.n === d.n) d.fait = { erreur: faits.erreur ? texte(faits.erreur, 200) : null,
-          redemarrage: Array.isArray(faits.redemarrage) ? faits.redemarrage.slice(0, 20).map((k) => texte(k, 40)) : [] };
+          redemarrage: Array.isArray(faits.redemarrage) ? faits.redemarrage.slice(0, 60).map((k) => texte(k, 40)) : [] };
         if (d) d.prise = true;
         return json({ ok: true, ...this.vue(s), ...(t < this.reglagesOuverts ? { reglagesOuverts: true } : {}),
           ...(d && !d.fait ? { demandeReglages: { n: d.n, pseudo: d.pseudo, valeurs: d.valeurs, ...(d.logo === undefined ? {} : { logo: d.logo }) } } : {}) });
@@ -3628,6 +3756,7 @@ export class Coordinateur {
         const machine = texte(corps.machine, 64);
         if (!s.verrou || !s.verrou.passage) return json({ ok: false, raison: "pas-de-passage", ...this.vue(s) }, 409);
         if (s.verrou.machine === machine) return json({ ok: false, raison: "hebergeur", ...this.vue(s) }, 409);
+        if (corps.maj !== true && tropVieille(s, corps)) return json({ ok: false, raison: "version", ...this.vue(s) }, 409);
         const c = s.verrou.passage.candidat;
         if (c && c.machine !== machine) return json({ ok: false, raison: "deja-pris", ...this.vue(s) }, 409);
         // precharge : le repreneur récupère le monde pendant que le serveur tourne encore ; pret :
@@ -3666,7 +3795,10 @@ export class Coordinateur {
         s.reserve = corps.passer && c ? { machine: c.machine, pseudo: c.pseudo, jusqua: t + RESERVE } : null;
         // « ajour » : ce PC et le cloud ont le même monde (rattrapage fini) : plus rien à attendre de lui.
         if (corps.ajour === true && s.coupure && s.coupure.machine === s.verrou.machine) s.coupure = null;
+        // Pourquoi le serveur s'est éteint, pour ceux qui y jouaient (page du site). Une appli d'avant ne le dit pas.
+        if (s.verrou.lance && !s.reserve) s.arret = { pseudo: s.verrou.pseudo, quand: t, raison: RAISONS_ARRET.includes(corps.raison) ? corps.raison : s.verrou.raison || null };
         s.verrou = null;
+        finirMods(s);
         await this.sauver();
         await this.finDirect();
         return json({ ok: true, ...this.vue(s) });
@@ -3774,6 +3906,9 @@ export class Coordinateur {
         const m = gen ? await lireJson(this.env.SEAU, salon + "/mondes/" + gen + ".json") : null;
         const avant = s.generation;
         s.generation = gen;
+        const liste = m && m.fichiers && m.fichiers[LISTE_MODS];
+        s.mods = liste ? await modsDuMonde(this.env, salon, liste.h) : null;
+        delete s.modsApres;
         s.majMonde = m ? m.date : 0;
         s.parQui = m ? m.par : null;
         s.parJeton = null;
@@ -3805,6 +3940,11 @@ export class Coordinateur {
       const nouveaux = [...hashesDe({ fichiers })].filter((h) => !connus.has(h));
       const absents = await manquants(this.env.SEAU, salon + "/objets/", nouveaux);
       if (absents.length) { reponse = json({ ok: false, manquants: absents }, 409); return; }
+      const liste = fichiers[LISTE_MODS];
+      // Pendant une partie, le pack reste celui des mods qui tournent : une liste changée en jeu ne sert qu'au
+      // prochain démarrage, et le monde repart après l'arrêt.
+      const mods = !liste ? null : [s.mods, s.modsApres].find((m) => m && m.h === liste.h && m.logiciel !== "inconnu") || await modsDuMonde(this.env, salon, liste.h);
+      const enJeu = mods && s.mods && s.mods !== mods && s.mods.logiciel !== "inconnu" && s.verrou.etat === "enligne";
       const t = Date.now();
       const gen = s.generation + 1;
       const manifeste = { generation: gen, base: s.generation, date: t, par: s.verrou.pseudo, fichiers };
@@ -3812,6 +3952,8 @@ export class Coordinateur {
         { customMetadata: { par: String(s.verrou.pseudo || "").slice(0, 64) } });
       s.generation = gen;
       s.genre = genreDe(fichiers);
+      if (enJeu) s.modsApres = mods;
+      else { s.mods = mods; delete s.modsApres; }
       s.majMonde = t;
       s.parQui = s.verrou.pseudo;
       s.parJeton = s.verrou.jeton;

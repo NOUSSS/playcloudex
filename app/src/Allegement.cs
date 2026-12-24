@@ -167,6 +167,59 @@ namespace SurvieGifi
         }
     }
 
+    // Restes de l'interface locale, une fois que le site l'a remplacée pour de bon. Liste fermée : rien
+    // d'autre n'est jamais effacé ici. Les images de app\ui, elles, partent avec la mise à jour qui ne les a
+    // plus (MajAppli.Appliquer).
+    static class Nettoyage
+    {
+        const int JoursTenus = 3;
+        static readonly string[] Caches = { "joueurs", "minecraft", "skins" };
+        static string jourNote;
+
+        static string Marque(string app) { return Path.Combine(app, "site-affiche.txt"); }
+
+        // Le site s'est affiché aujourd'hui dans la fenêtre, et il voit ce PC.
+        public static void NoterSite(string app = null, DateTime? quand = null)
+        {
+            string jour = (quand ?? DateTime.Now).ToString("yyyy-MM-dd");
+            if (jour == jourNote) return;
+            jourNote = jour;
+            try
+            {
+                string marque = Marque(app ?? Chemins.App);
+                var jours = File.Exists(marque) ? File.ReadAllLines(marque).ToList() : new List<string>();
+                if (jours.Count < JoursTenus && !jours.Contains(jour)) File.AppendAllText(marque, jour + Environment.NewLine);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        public static void Passer(string app)
+        {
+            try
+            {
+                string marque = Marque(app);
+                if (!File.Exists(marque) || File.ReadAllLines(marque).Length < JoursTenus) return;
+                foreach (var c in Caches) Effacer(Path.Combine(app, "cache", c));
+                string ui = Path.Combine(app, "ui");
+                if (Directory.Exists(ui))
+                    foreach (var d in Directory.GetDirectories(ui))
+                        if (!Lien(d) && !Directory.EnumerateFileSystemEntries(d).Any()) Directory.Delete(d);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        // Un dossier déplacé ailleurs par un lien (disque plein) : ce qu'il y a au bout n'est pas à nous.
+        static bool Lien(string dossier) { return (File.GetAttributes(dossier) & FileAttributes.ReparsePoint) != 0; }
+
+        static void Effacer(string dossier)
+        {
+            if (!Directory.Exists(dossier) || Lien(dossier) || Lien(Path.GetDirectoryName(dossier))) return;
+            Directory.Delete(dossier, true);
+        }
+    }
+
     static class Allegement
     {
         // Une région où l'on joue serait décompressée puis recompressée à chaque partie.
@@ -282,6 +335,7 @@ namespace SurvieGifi
                 Thread.CurrentThread.Priority = ThreadPriority.Lowest;
                 try
                 {
+                    Nettoyage.Passer(Chemins.App);
                     long gagnes = Allegement.Passer(Chemins.App, Chemins.Serveurs, annul.Token);
                     if (Directory.Exists(Chemins.Sauvegardes))
                         foreach (var d in Directory.GetDirectories(Chemins.Sauvegardes)) gagnes += SauvegardesLocales.Reduire(d, annul.Token);
@@ -325,6 +379,7 @@ namespace SurvieGifi
                 minuteurVeille.Tick += (o, e) => EndormirVue();
             }
             minuteurVeille.Enabled = reduite;
+            if (vue == null) return;   // rangée près de l'horloge (Fenetre.cs)
             if (vue.Visible == reduite) vue.Visible = !reduite;   // visible : WebView2 la réveille
             if (reduite || !vueEndormie) return;
             vueEndormie = false;
@@ -333,10 +388,10 @@ namespace SurvieGifi
         }
 
         // À chaque tour du minuteur tant qu'elle est réduite : rechargée ou relancée entre-temps, elle se
-        // rendort. Pas pendant une création : la page y convertit les parties en coop (ConversionCoop).
+        // rendort. Pas pendant une création, que la page suit.
         async void EndormirVue()
         {
-            if (vueEndormie || !pageprete || creationEnCours) return;
+            if (vueEndormie || vue == null || !(pageprete || sitePret) || creationEnCours) return;
             try
             {
                 var coeur = vue.CoreWebView2;

@@ -70,6 +70,16 @@ static class EssaiReglages
         Cas("PvP : une ligne avant la 1.21.9, une règle du jeu depuis",
             Ecrire(avant, "1.21.8", "pvp", false).Contains("pvp=false") && Ecrire(avant, "26.3", "pvp", false).Contains("pvp=true"));
 
+        // Palworld : un monde importé garde tous ses réglages, sauf ceux qu'on change.
+        var palworld = exe.GetType("SurvieGifi.ReglagesPalworld");
+        const string importe = "[/Script/Pal.PalGameWorldSettings]\r\nOptionSettings=(ExpRate=20.000000,ServerDescription=\"a, (b)\",DropItemMaxNum=1234,DeathPenalty=All)\r\n";
+        var voulus = new Dictionary<string, object>();
+        Func<Dictionary<string, object>, bool> permis = d => (bool)palworld.GetMethod("Verifier", Tout).Invoke(null, new object[] { d, voulus });
+        permis(D("PalCaptureRate", 1.5, "bIsPvP", true, "AdminPassword", "x", "bHardcore", true));
+        string ini = Encoding.UTF8.GetString((byte[])palworld.GetMethod("Avec", Tout).Invoke(null, new object[] { Encoding.UTF8.GetBytes(importe), voulus }));
+        Cas("Palworld : seuls les réglages demandés et permis changent", ini == importe.Replace("=All)", "=All,PalCaptureRate=1.500000,bIsPvP=True,bEnablePlayerToPlayerDamage=True)"));
+        Cas("Palworld : valeur hors des limites ou inventée refusée", !permis(D("ExpRate", 21)) && !permis(D("ServerPlayerMaxNum", 3.5)) && !permis(D("DeathPenalty", "All,AdminPassword=x")));
+
         string dossier = Path.Combine(Path.GetTempPath(), "essai-reglages-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dossier);
         try

@@ -35,6 +35,8 @@
   // de la liste : ?installer=comptes,carte,mail,erreur ; « retrouvee » : une installation qui a déjà ses serveurs.
   const embuches = (params.get("installer") || "").split(",");
   let neuf = params.has("installer"), guidee = params.has("domaines"), suiteInstall = 0, pageInstall = null;
+  // ?vide&invitation : téléchargé depuis une invitation, le serveur arrive tout seul (« refus » : code qui ne marche plus).
+  let invitation = params.has("invitation");
   let vide = params.has("vide") || neuf;
   // ?domaines=pret,desec,reconnecter,refus : création d'un serveur sur une installation guidée, avec un domaine déjà
   // relié, une adresse deSEC, la connexion à Cloudflare expirée, ou une première image deSEC mal recopiée.
@@ -185,7 +187,7 @@
       palworld: pal() ? { motDePasse: "ABCD-EFGH-JKMN", adresse: actuel.adresses.palworld, installe: true } : null,
       sotf: sotf ? { installee: null, jeuLance: false, lancer: false, partie: null, vide: false } : null,
       serveurs: (vide ? [] : serveurs).map((s) => ({ id: s.id, nom: s.nom, jeu: s.jeu, resume: resume(s) })),
-      peutChanger: etatLocal === "arrete", codeRefuse: false, migration: false, admin: true, creation: false,
+      peutChanger: etatLocal === "arrete", codeRefuse: false, migration: false, invitation, admin: true, creation: false,
     });
   }
 
@@ -237,6 +239,12 @@
       envoyerEtat();
     },
     pret() {
+      if (invitation) plusTard(2500, () => {
+        invitation = false;
+        if (params.get("invitation") === "refus") poster({ type: "codeResultat", ok: false, erreur: "Ce code ne correspond à aucun serveur. Vérifie-le auprès de l'admin." });
+        else { vide = false; actuel = serveurs[0]; }
+        envoyerEtat();
+      });
       envoyerEtat();
       // ?lien : comme si un lien cloudex:// venait de proposer un serveur (question « Ajouter … ? »).
       if (params.has("lien")) poster({ type: "lienServeur", nom: params.get("lien") || "Le serveur de Tom" });
@@ -341,6 +349,8 @@
         infosDomaines();
       };
       const attente = params.has("lent") ? 60000 : 1500;
+      // ?mail : le lien du mail n'est cliqué que sur demande (ouvrirMail, banc-interface.mjs), pas après un délai.
+      const mail = (f) => { if (params.has("mail")) window.ouvrirMail = () => etape(0, f); else etape(attente, f); };
       if (m.faire === "cloudflare") {
         posterDomaine({ attend: "travail" });
         etape(400, () => posterDomaine({ attend: "navigateur" }));
@@ -357,9 +367,9 @@
         if (refusCaptcha) { refusCaptcha = false; posterDomaine({ erreur: "Les lettres ne correspondent pas à l'image : essaie avec celle-ci." }); return; }
         attenteDesec = { nom: m.nom, mail: m.mail };
         posterDomaine({ attend: "mail" });
-        etape(attente, () => { attenteDesec = null; pret(m.nom + ".dedyn.io", "desec"); });
+        mail(() => { attenteDesec = null; pret(m.nom + ".dedyn.io", "desec"); });
       });
-      else if (m.faire === "attendre") { posterDomaine({ attend: "mail" }); etape(attente, () => { attenteDesec = null; pret(m.nom + ".dedyn.io", "desec"); }); }
+      else if (m.faire === "attendre") { posterDomaine({ attend: "mail" }); mail(() => { attenteDesec = null; pret(m.nom + ".dedyn.io", "desec"); }); }
       else if (m.faire === "compte") etape(500, () => m.motDePasse === "faux" ? posterDomaine({ erreur: "deSEC refuse ce mail ou ce mot de passe." }) : pret(m.nom + ".dedyn.io", "desec"));
       else if (m.faire === "infos") infosDomaines();
       else if (m.faire === "arreter" && m.oublier) attenteDesec = null;
