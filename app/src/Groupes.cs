@@ -111,13 +111,13 @@ namespace Cloudex
 
         // url : null pour le sien, que l'installation guidée écrira. Le pseudo suit ; le reste de moi.json (identifiant,
         // phrase) naît dans ce groupe.
-        public static void Creer(string racine, string nom, string url, string pseudo)
+        public static void Creer(string racine, string nom, string url, string pseudo, bool horsMinecraft)
         {
             string app = Path.Combine(Dossier(racine, nom), "app");
             Directory.CreateDirectory(app);
             string connexion = Path.Combine(app, "connexion.txt"), moi = Path.Combine(app, "moi.json");
             if (url != null) File.WriteAllText(connexion, "url=" + url + "\r\n");
-            if (!File.Exists(moi)) Json.Ecrire(moi, new Dictionary<string, object> { { "pseudo", pseudo } });
+            if (!File.Exists(moi)) Json.Ecrire(moi, new Dictionary<string, object> { { "pseudo", pseudo }, { "horsMinecraft", horsMinecraft } });
         }
 
         // Le site d'un groupe, d'après le lien qui y mène : le prochain lien le retrouvera (PourLien).
@@ -252,7 +252,7 @@ namespace Cloudex
             var g = AutresGroupes().FirstOrDefault(x => x.ChezMoi);
             if (g != null) return g.Serveurs.Count > 0 ? OuvrirGroupe(g.Nom, "--creer-site") : OuvrirGroupe(g.Nom, "--ecran=creation");
             if (CompteCloudflare.Client == "") return "Cette version de Cloudex ne sait pas créer de serveur ici.";
-            Groupes.Creer(Chemins.Racine, Groupes.Mien, null, moi.Pseudo);
+            Groupes.Creer(Chemins.Racine, Groupes.Mien, null, moi.Pseudo, moi.HorsMinecraft);
             return OuvrirGroupe(Groupes.Mien, "--ecran=connexion");
         }
 
@@ -301,7 +301,7 @@ namespace Cloudex
                 if (refus != null) return non(refus);
                 if (g != null && g.Serveurs.Count > 0) return non("Ouvre d'abord « " + g.Serveurs[0].Nom + " », puis tape ta phrase là-bas.");
                 string nom = g == null ? installation : g.Nom;
-                Groupes.Creer(Chemins.Racine, nom, url, moi.Pseudo);
+                Groupes.Creer(Chemins.Racine, nom, url, moi.Pseudo, moi.HorsMinecraft);
                 // Lue comme une invitation : ses serveurs reviennent à l'ouverture, ou l'accueil dit pourquoi non.
                 File.WriteAllText(Path.Combine(Groupes.Dossier(Chemins.Racine, nom), "app", "invitation.txt"), texte);
                 PlusTard(1, () => { string r = OuvrirGroupe(nom); if (r != null) MontrerRefus(r); });
@@ -333,7 +333,7 @@ namespace Cloudex
             if (g == null)
             {
                 g = new Groupe { Nom = Groupes.NomLibre(Chemins.Racine, installation), Url = url, Installation = Connexion.InstallationDe(url) };
-                Groupes.Creer(Chemins.Racine, g.Nom, url, moi.Pseudo);
+                Groupes.Creer(Chemins.Racine, g.Nom, url, moi.Pseudo, moi.HorsMinecraft);
                 AutresGroupes().Add(g);
             }
             Groupes.NoterSite(Chemins.Racine, g, site);

@@ -49,6 +49,8 @@ verifie("la page ne voit que les PC de son compte, et leurs vrais serveurs", pag
 verifie("un ordre connu arrive au PC", !(await ordre(page, A, "arreter", "survie")) && tom.recus.at(-1).nom === "arreter", tom.recus.at(-1));
 verifie("pseudo : sans serveur, mais au PC de ce compte seulement ; le pare-feu en exige un", !(await ordre(page, A, "pseudo", null, { texte: "Tom" })) && tom.recus.at(-1).nom === "pseudo"
   && (await ordre(page, B, "pseudo", null, { texte: "Tom" })).erreur === "pc" && (await ordre(page, A, "parefeu", null)).erreur === "serveur");
+await dire(tom, { ...bonjour(A, [CODES.survie]), horsMinecraft: true });
+verifie("pseudo pris pour Palworld : la page sait qu'il n'est pas de Minecraft", page.recus.at(-1).pcs[0].horsMinecraft === true, page.recus.at(-1));
 const avant = lina.recus.length + tom.recus.length;
 verifie("ordre inventé, PC d'un autre compte, serveur que ce PC n'a pas, ordre que son Cloudex ne connaît pas : refusés",
   (await ordre(page, A, "supprimerTout", "survie")).erreur === "ordre" && (await ordre(page, A, "constructor", "survie")).erreur === "ordre" && (await ordre(page, B, "arreter", "autre")).erreur === "pc"

@@ -1522,10 +1522,10 @@ namespace Cloudex
                     MajPluginsSeule();
                     break;
                 case "pseudo":
-                    ChangerPseudo(texte);
+                    ChangerPseudo(texte, Json.Vrai(message, "palworld"));
                     break;
                 case "changerPseudo":
-                    DemanderPseudo();
+                    DemanderPseudo(actuel == null ? moi.HorsMinecraft : EstPalworld);
                     break;
                 case "alerteOk":
                     alerte = null;
@@ -1801,7 +1801,7 @@ namespace Cloudex
                 // demande de ne pas la tuer entre-temps (monde à moitié envoyé, place gardée).
                 { "fermeture", (fermetureDemandee || fermerApresPassage || options.FermerApres)
                                && (etat == Etat.Arret || etat == Etat.Envoi) },
-                { "pseudo", moi.Pseudo },
+                { "pseudo", actuel == null ? moi.Pseudo : moi.PseudoPour(EstPalworld) },
                 // Réglages de l'installation (Instance, Nuage.cs) : nom du site et domaine des adresses de jeu.
                 { "site", Instance.Site }, { "domaine", Instance.Domaine },
                 // Mon compte (phrase de compte du MCP, Compte.cs) : seulement à côté de cloudex-mcp.
@@ -1939,11 +1939,7 @@ namespace Cloudex
             Journal("[Appli] Serveur affiché : " + s.Nom + ".");
             // Le site prend la suite dans quelques secondes : c'est lui qui le demande, une seule fois.
             if (siteDansSecondes == 0) AvoirPseudo();
-            else if (string.IsNullOrEmpty(moi.Pseudo))
-            {
-                string trouve = PseudoMinecraft.Trouver();
-                if (trouve != null) ChangerPseudo(trouve);
-            }
+            else TrouverPseudo(s.Palworld);
             // Retour instantané : ce qu'on savait de ce serveur il y a moins de 2 minutes, en attendant le sondage.
             Tuple<DateTime, Dictionary<string, object>> connu;
             if (!apercu && derniersEtats.TryGetValue(s.Id, out connu) && DateTime.Now - connu.Item1 < TimeSpan.FromMinutes(2))
@@ -3181,7 +3177,7 @@ namespace Cloudex
                 {
                     try
                     {
-                        string pseudo = moi.Pseudo;
+                        string pseudo = moi.PseudoPour(s.Palworld);
                         await Task.Run(() => Nuage.Appeler("POST", "/acces/jeton", new Dictionary<string, object> { { "pseudo", pseudo } }, null, null, 15000, s.Code));
                         // Une fois de plus en IPv4, l'adresse d'où ce joueur arrivera chez l'hôte.
                         await Task.Run(() => Nuage.AppelerPar(System.Net.Sockets.AddressFamily.InterNetwork, "POST", "/acces/jeton", new Dictionary<string, object> { { "pseudo", pseudo } }, 15000, s.Code));
@@ -3338,27 +3334,37 @@ namespace Cloudex
             return gros ? Math.Max(3, Math.Min(6, go / 3)) : Math.Max(2, Math.Min(6, go / 4));
         }
 
-        // Le pseudo de ce PC : celui du launcher Minecraft, demandé seulement s'il est introuvable. Il se
-        // change dans « Mon compte ».
-        bool AvoirPseudo()
+        // Le pseudo de ce PC : celui du launcher Minecraft, sinon de Steam pour un serveur Palworld. Demandé seulement
+        // s'il est introuvable ; il se change dans « Mon compte ».
+        bool AvoirPseudo() { return AvoirPseudo(EstPalworld); }
+
+        bool AvoirPseudo(bool palworld)
         {
-            if (!string.IsNullOrEmpty(moi.Pseudo)) return true;
-            string trouve = apercu ? null : PseudoMinecraft.Trouver();
-            if (trouve == null) { DemanderPseudo(); return false; }
-            ChangerPseudo(trouve);
+            if (TrouverPseudo(palworld)) return true;
+            DemanderPseudo(palworld);
+            return false;
+        }
+
+        bool TrouverPseudo(bool palworld)
+        {
+            if (moi.PseudoPour(palworld) != null) return true;
+            if (apercu) return false;
+            string minecraft = PseudoMinecraft.Trouver(), trouve = minecraft ?? (palworld ? PseudoSteam.Trouver() : null);
+            if (trouve == null) return false;
+            ChangerPseudo(trouve, minecraft == null);
             return true;
         }
 
-        void DemanderPseudo()
+        void DemanderPseudo(bool palworld)
         {
-            Poster(new Dictionary<string, object> { { "type", "pseudo" }, { "actuel", moi.Pseudo } });
+            Poster(new Dictionary<string, object> { { "type", "pseudo" }, { "actuel", moi.PseudoPour(palworld) }, { "palworld", palworld } });
         }
 
-        void ChangerPseudo(string texte)
+        void ChangerPseudo(string texte, bool palworld)
         {
             texte = (texte ?? "").Trim();
-            if (!Regex.IsMatch(texte, "^[A-Za-z0-9_]{3,16}$")) { DemanderPseudo(); return; }
-            moi.Pseudo = texte;
+            if (!Regex.IsMatch(texte, "^[A-Za-z0-9_]{3,16}$")) { DemanderPseudo(palworld); return; }
+            moi.Nommer(texte, palworld);
             moi.Enregistrer();
             Journal("[Appli] Pseudo de ce PC : " + texte + ".");
             EnvoyerEtat();

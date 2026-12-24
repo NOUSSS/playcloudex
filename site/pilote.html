@@ -445,7 +445,7 @@
       if (e.alerte) dis(e.alerte, "", "");
       if (e.reparation && e.reparation.manques > 0 && p.sait.includes("reparer")) dis("Il manque des fichiers à ce monde.", "", "", [{ cible: "reparer", texte: "Réparer", principal: true, charge: !!e.reparation.enCours || window.Cloudex.repare === p.pc }]);
       if (ici && e.souciAdresse && e.souciAdresse.texte) dis(e.souciAdresse.texte, "", "bloque", p.sait.includes("diagnostic") ? [b2("revoirAdresse", "Revérifier")] : []);
-    } else if (h && compte.pseudo && h.pseudo === compte.pseudo && !h.muet && !miens().some((x) => x.ouvert)) bandeaux.push({ texte: "Le lien avec ton PC est coupé. Le serveur continue, les boutons reviennent tout seuls.", gras: "", sorte: "info", boutons: [] });
+    } else if (h && pseudoIci() && h.pseudo === pseudoIci() && !h.muet && !miens().some((x) => x.ouvert)) bandeaux.push({ texte: "Le lien avec ton PC est coupé. Le serveur continue, les boutons reviennent tout seuls.", gras: "", sorte: "info", boutons: [] });
     // Quel que soit le serveur affiché par ce PC : le cloud est à tous.
     if (p && p.etat && p.etat.gestion && p.etat.gestion.cloudExpire) bandeaux.push({ texte: "Une nouvelle version de ton cloud attend. Reconnecte-toi à Cloudflare pour l’installer.", gras: "", sorte: "info", boutons: [{ cible: "cloudReconnecter", texte: "Se reconnecter", principal: true }] });
     // Une fois, au calme après un premier hébergement : sans elle, un PC perdu perd ses serveurs.
@@ -489,7 +489,7 @@
     dessinerMenu();
     const moi = menu.isConnected && document.querySelector(".pl-compte img"), h = (S.donnees() || {}).hebergeur, j = h ? h.pseudo + h.etat + !!h.muet + (h.joueurs || []).length : "";
     if (moi && moi.getAttribute("src") !== avatar()) moi.src = avatar();
-    if (moi) moi.nextSibling.firstChild.textContent = compte.pseudo || "";
+    if (moi) moi.nextSibling.firstChild.textContent = pseudoIci();
     if (j !== hoteDit) { hoteDit = j; document.dispatchEvent(new Event("cloudex-serveurs")); }
     const x = ctx(); suiveurs.forEach((f) => f(x));
   }
@@ -497,11 +497,19 @@
   // ---------- départ ----------
   const tete = () => document.querySelector(".haut-dedans") || document.querySelector(".haut");
   // Palworld n'a pas de skin : le meilleur pal du joueur, comme sur sa carte de la page, sinon Lamball.
-  const avatar = () => S && jeuIci() === "palworld" ? S.avatarPal(compte.pseudo) || "/api/pal?id=SheepBall" : "https://mc-heads.net/avatar/" + encodeURIComponent(compte.pseudo && !/^\./.test(compte.pseudo) ? compte.pseudo : "MHF_Steve") + "/32";
+  // Un pseudo pris de Steam ou tapé pour Palworld n'est pas un compte Minecraft : sa tête serait celle d'un inconnu.
+  const deMinecraft = (p) => p.pseudo && !p.horsMinecraft;
+  const pseudoIci = () => S && jeuIci() !== "palworld" && pcs.some((p) => p.horsMinecraft) ? (pcs.find(deMinecraft) || {}).pseudo || "" : compte.pseudo || "";
+  const avatar = () => {
+    const nom = pseudoIci();
+    if (S && jeuIci() === "palworld") return S.avatarPal(nom) || "/api/pal?id=SheepBall";
+    if (!S && pcs.some((p) => p.horsMinecraft && p.pseudo === nom)) return "/api/pal?id=SheepBall";
+    return "https://mc-heads.net/avatar/" + encodeURIComponent(nom && !/^\./.test(nom) ? nom : "MHF_Steve") + "/32";
+  };
   // Mes serveurs et le compte : en bas du menu ; au téléphone, dans le panneau ouvert depuis la barre du haut.
   function poserBas() {
     const lignes = document.querySelector("#mesServeursListe .ms-lignes"), panneau = document.getElementById("mesServeursListe"), etroit = matchMedia("(max-width: 760px)");
-    const bas = el("div", { class: "pl-bas" }, lignes, el("button", { type: "button", class: "pl-compte", title: "Mon compte", clic: monCompte }, el("img", { alt: "", src: avatar() }), el("span", {}, el("b", { texte: compte.pseudo || "" }), el("small", { texte: "Mon compte" }))));
+    const bas = el("div", { class: "pl-bas" }, lignes, el("button", { type: "button", class: "pl-compte", title: "Mon compte", clic: monCompte }, el("img", { alt: "", src: avatar() }), el("span", {}, el("b", { texte: pseudoIci() }), el("small", { texte: "Mon compte" }))));
     const placer = () => (etroit.matches ? panneau : menu).append(bas);
     etroit.addEventListener("change", placer);
     placer();
@@ -559,7 +567,7 @@
       dessiner: (z, c) => {
         z.classList.add("pl-cadre");
         // Page rechargée ici : le jeu et la version du monde ne sont pas encore lus. Au bout de 4 s, sans eux.
-        const poser = (tant) => { const a = !z.firstChild && z.isConnected && (tant || S.mondeLu()) && S.utilitaire(compte.pseudo); if (a) z.append(el("iframe", { title: "Utilitaire", src: a + "&appli" })); };
+        const poser = (tant) => { const a = !z.firstChild && z.isConnected && (tant || S.mondeLu()) && S.utilitaire(pseudoIci()); if (a) z.append(el("iframe", { title: "Utilitaire", src: a + "&appli" })); };
         c.suivre(() => poser()); setTimeout(poser, 4000, true); poser();
       } });
     listePages = el("div", { class: "pl-pages" });

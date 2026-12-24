@@ -285,7 +285,7 @@ namespace Cloudex
             return new Dictionary<string, object>
             {
                 { "versions", Json.Textes(r, "versions").ToArray() }, { "conseillee", Json.Texte(r, "versionConseillee") }, { "ids", Json.Textes(r, "ids").ToArray() },
-                { "domaines", domaines ?? new string[0] }, { "pseudo", moi.Pseudo }, { "modesFun", true }, { "modpacks", true }, { "pvp", ServeurPvp.DeLExe() != null }
+                { "domaines", domaines ?? new string[0] }, { "pseudo", moi.PseudoPour(false) }, { "modesFun", true }, { "modpacks", true }, { "pvp", ServeurPvp.DeLExe() != null }
             };
         }
 
@@ -318,7 +318,7 @@ namespace Cloudex
         Task<Dictionary<string, object>> OrdreCreer(Dictionary<string, object> a)
         {
             ExigerAdmin();
-            ExigerPseudo();
+            ExigerPseudo(Json.Texte(Json.Dico(a, "serveur"), "jeu") == "palworld");
             if (creationEnCours) throw new OrdreRefuse("Un serveur est déjà en cours de création sur ce PC.");
             if (!PeutChanger() || serveur != null) throw new OrdreRefuse("Ce PC est occupé. Arrête d'abord le serveur qu'il héberge.");
             var s = Json.Dico(a, "serveur") ?? new Dictionary<string, object>();

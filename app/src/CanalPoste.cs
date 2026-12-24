@@ -36,7 +36,7 @@ namespace Cloudex
             {
                 string texte = (Json.Texte(a, "texte") ?? "").Trim();
                 if (!Regex.IsMatch(texte, "^[A-Za-z0-9_]{3,16}$")) throw new OrdreRefuse("3 à 16 caractères : lettres, chiffres ou _.");
-                ChangerPseudo(texte);
+                ChangerPseudo(texte, Json.Vrai(a, "palworld"));
                 return Fait();
             };
             ordres["distance"] = a =>

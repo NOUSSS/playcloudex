@@ -61,6 +61,20 @@ static class EssaiReglages
         Cas("pseudo : le launcher en change, Cloudex suit, majuscules comprises", lu("Kenzo93", true, "Kenzo93") && lu("kenzo93", true, "kenzo93"));
         taper("AlaMain");
         Cas("pseudo : retapé à la main, il tient", lu("kenzo93", false, "AlaMain"));
+
+        // Joueur Palworld : son nom Steam ne passe jamais pour un pseudo Minecraft.
+        Func<bool, string> pour = palworld => (string)type.GetMethod("PseudoPour").Invoke(moi, new object[] { palworld });
+        Action<string, bool> nommer = (nom, palworld) => type.GetMethod("Nommer").Invoke(moi, new object[] { nom, palworld });
+        Cas("pseudo : celui de Minecraft vaut aussi pour Palworld", pour(false) == "AlaMain" && pour(true) == "AlaMain");
+        nommer("Lea_du_31", true);
+        Cas("pseudo : pris pour Palworld, il reste à trouver pour Minecraft", pour(true) == "Lea_du_31" && pour(false) == null);
+        nommer("Lea481", false);
+        nommer("Lea481", true);
+        Cas("pseudo : celui de Minecraft trouvé ensuite sert partout, même confirmé depuis Palworld", pour(false) == "Lea481" && pour(true) == "Lea481");
+        Func<string, string> steam = vdf => (string)exe.GetType("Cloudex.PseudoSteam").GetMethod("Lire").Invoke(null, new object[] { vdf });
+        Func<string, string, string> compte = (nom, dernier) => "\t\"76561190000000001\"\n\t{\n\t\t\"AccountName\"\t\t\"secret\"\n\t\t\"PersonaName\"\t\t\"" + nom + "\"\n\t\t\"MostRecent\"\t\t\"" + dernier + "\"\n\t}\n";
+        Cas("Steam : le compte utilisé en dernier, aux règles d'un pseudo", steam("\"users\"\n{\n" + compte("Autre", "0") + compte("Léa du 31 ♥", "1") + "}\n") == "Lea_du_31");
+        Cas("Steam : nom sans lettre latine, deux comptes sans dernier, aucun : rien", steam(compte("龙猫", "1")) == null && steam(compte("Tom", "0") + compte("Lina", "0")) == null && steam("") == null);
     }
 
     // Un joueur passe sous un nouveau pseudo (MemeJoueur.cs).
