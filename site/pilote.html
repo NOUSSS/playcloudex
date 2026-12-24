@@ -6,8 +6,9 @@
   .pl-bouton.principal { background: var(--cle); border-color: var(--cle); color: var(--encre); }
   .pl-bouton.danger { border-color: #d9534f; color: #f2a19e; }
   .pl-bouton:disabled { opacity: .6; cursor: progress; }
-  .pl-moi { width: 38px; height: 38px; padding: 5px; flex: none; border: 2px solid var(--bord); border-radius: 4px; background: none; cursor: pointer; }
-  .pl-moi:hover { background: var(--survol); }
+  /* La tête seule : un cadre autour paraissait bizarre (nouss, 24/12/2026). Au clavier, le contour :focus-visible de la page. */
+  .pl-moi { width: 32px; height: 32px; padding: 0; flex: none; border: 0; border-radius: 2px; background: none; cursor: pointer; }
+  .pl-moi:hover { filter: brightness(1.15); }
   .pl-moi img { display: block; width: 100%; height: 100%; border-radius: 2px; image-rendering: pixelated; }
   .onglets[hidden] ~ .pl-entrer, .liste .pl-entrer { margin-left: auto; }
 
@@ -230,8 +231,11 @@
       return;
     }
     if (hote && !prevenu && pcs.some((p) => p.ouvert)) { prevenu = true; hote.postMessage({ fenetre: "prete" }); }
-    redessiner();
+    redessiner(); pcsLus();
   }
+  // Les PC du compte ont changé, ou viennent d'être lus (gestion.html) ; « lu » : /api/compte a répondu.
+  let lu = false;
+  const pcsLus = () => { lu = true; document.dispatchEvent(new Event("cloudex-pcs")); };
   const REFUS = { ferme: "Cloudex est fermé sur ce PC : ouvre-le, puis réessaie.", version: "Mets Cloudex à jour sur ce PC : ferme-le et rouvre-le.", pc: "Ce PC n’est plus dans ton compte.",
     serveur: "Ce PC n’a plus le bon code pour ce serveur.", ordre: "Ça n’existe pas encore." };
   // Un ordre pour un PC : sa réponse, ou une erreur avec une phrase à montrer. Le numéro ne sert qu'une fois : le PC ne
@@ -257,7 +261,7 @@
     const l = miens();
     return l.find((p) => { const e = etatIci(p); return e && (e.mode === "moi" || e.relais || e.box); }) || l.find((p) => p.ouvert && p.pc === choisi) || l.find((p) => p.ouvert) || l[0] || null;
   }
-  const ctx = () => { const p = S ? pcActif() : null; return { serveur: S && S.donnees(), pc: p, pcs, etat: p && etatIci(p), ordre: (nom, args, delai) => (p ? ordreA(p.pc, nom, args, delai) : Promise.reject(new Error(REFUS.ferme))),
+  const ctx = () => { const p = S ? pcActif() : null; return { serveur: S && S.donnees(), pc: p, pcs, lu, etat: p && etatIci(p), ordre: (nom, args, delai) => (p ? ordreA(p.pc, nom, args, delai) : Promise.reject(new Error(REFUS.ferme))),
     suivre: (f) => { suiveurs.add(f); return () => suiveurs.delete(f); }, fenetre, dire, el }; };
 
   // La console colorée comme dans l'appli (ajouterLignes, app/ui/index.html).
@@ -465,6 +469,7 @@
     try { compte = await (await fetch("/api/compte")).json(); } catch (e) { return; }
     if (compte.erreur) return;
     if (!compte.relie) {
+      pcsLus();
       if (hote) hote.postMessage({ fenetre: "ticket" });
       html.classList.add("pl-visiteur");
       const b = el("button", { type: "button", class: "pl-bouton pl-entrer", texte: "Se connecter", clic: seConnecter }), ms = document.getElementById("mesServeurs");
@@ -473,6 +478,7 @@
     }
     pcs = compte.pcs || [];
     if (S && compte.serveurs.includes(S.id)) ouvrirPilote(); else boutonMoi();
+    pcsLus();
     relier();
   }
   window.Cloudex = { page, surCompte: (f) => surCompte.push(f), actions: ACTIONS, surRefus, ordre: ordreA, ctx, fenetre, dire, el };

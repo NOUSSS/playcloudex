@@ -519,6 +519,48 @@ for (const [largeur, hauteur, nombre] of [[1000, 820, 6], [1000, 600, 12], [1300
   await c.close();
 }
 
+// ---------- « Nouveau serveur » : là dès l'ouverture chez qui crée (nouss l'attendait plusieurs secondes), jamais chez les autres ----------
+for (const largeur of [1100, 390]) {
+  if (!tour()) continue;
+  const c = await contexteNeuf({ viewport: { width: largeur, height: 820 }, deviceScaleFactor: captures ? 2 : 1 });
+  let compte = null, prise = null;   // « compte » retient la réponse de /api/compte ; « prise », le lien du PC, ne dit rien tout seul
+  const pc = { pc: "a".repeat(16), nom: "PC", pseudo: "Tom", version: "1", ouvert: true, sait: ["creer"], serveurs: [], etat: null };
+  await c.route("**/*", async (r) => {
+    const u = new URL(r.request().url());
+    if (u.origin !== B) return r.abort();
+    if (u.pathname !== "/api/compte") return r.continue();
+    await compte;
+    return r.fulfill({ json: { relie: true, pseudo: "Tom", serveurs: [], pcs: [pc] } }).catch(() => {});
+  });
+  await c.routeWebSocket("**/api/canal", (w) => { prise = w; });
+  const p = suivre(await c.newPage()), erreurs = [], b = p.locator("#geNouveau");
+  p.on("pageerror", (e) => erreurs.push(e.message));
+  const la = () => b.isVisible(), ouvre = async () => { prise = null; await p.goto(B + "/"); };
+  const repond = async (admin) => { for (let i = 0; i < 200 && !prise; i++) await p.waitForTimeout(50); prise.send(JSON.stringify({ t: "pcs", pcs: [{ ...pc, etat: { gestion: { admin } } }] })); };
+  await ouvre(); await attendre(p, 1200);
+  const inconnu = await la();
+  await repond(true); await b.waitFor({ timeout: 5000 }).catch(() => {});
+  const apres = await la();
+  let lacher; compte = new Promise((f) => { lacher = f; });
+  await ouvre();
+  const tout = await la();   // ni /api/compte ni le PC n'ont répondu
+  await capture(p, "nouveau-serveur-" + largeur);
+  if (tout) await b.click();
+  const attente = await p.locator(".ge-attend-pc").isVisible();
+  lacher(); compte = null; await repond(true);
+  const formulaire = await p.locator(".ge-feuille input").first().waitFor({ timeout: 5000 }).then(() => true, () => false);
+  verifie("nouveau serveur, " + largeur + " px : là dès l'ouverture, et le clic attend le PC", !erreurs.length && !inconnu && apres && tout && attente && formulaire, { inconnu, apres, tout, attente, formulaire, erreurs });
+  await ouvre(); await repond(false); await b.waitFor({ state: "hidden", timeout: 5000 }).catch(() => {});
+  const retire = !(await la());
+  await ouvre();
+  verifie("nouveau serveur, " + largeur + " px : jamais chez qui ne crée pas", retire && !(await la()), { retire });
+  await attendre(p, 300);
+  const t = await p.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), m = r(".marque"), x = r(".pl-moi"); return { ecart: Math.abs(m.top + m.height / 2 - x.top - x.height / 2), droite: innerWidth - x.right, deborde: document.documentElement.scrollWidth - innerWidth }; });
+  verifie("accueil, " + largeur + " px : la tête du compte à hauteur du logo", t.ecart < 12 && t.deborde <= 0, t);
+  await capture(p, "accueil-compte-" + largeur);
+  await c.close();
+}
+
 // ---------- accueil d'une installation guidée : la liste de ses serveurs ----------
 for (const largeur of [1100, 390]) {
   if (!tour()) continue;

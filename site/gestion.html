@@ -57,6 +57,7 @@
   .ge-puce .apres { flex: 0 1 auto; min-width: 24px; overflow: hidden; text-overflow: ellipsis; }
   .ge-puce button { display: grid; place-items: center; width: 24px; height: 24px; flex: none; padding: 0; background: none; border: 0; border-radius: 4px; color: var(--texte-2); cursor: pointer; } .ge-puce button:hover { color: var(--texte); background: #3a3632; } .ge-puce button .ge-ico { width: 10px; height: 10px; }
   .ge-roue { width: 14px; height: 14px; flex: none; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: ge-tourne .8s linear infinite; }
+  .ge-attend-pc { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--texte-2); }
   @keyframes ge-tourne { to { transform: rotate(1turn); } }
 
   .ge-jour { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 0 4px; font: 600 14px/20px var(--police); color: var(--texte-2); }
@@ -579,6 +580,20 @@
   // ---------- nouveau serveur ----------
   // Seulement là où un PC du compte peut créer : l'admin, Cloudex ouvert et à jour.
   const createurs = () => C.ctx().pcs.filter((p) => p.ouvert && p.sait.includes("creer") && p.etat && p.etat.gestion && p.etat.gestion.admin);
+  // L'état d'un PC (admin ou non) arrive quelques secondes après la page : d'ici là, ce navigateur se fie à la dernière
+  // réponse de ce PC. « Nouveau serveur » est là tout de suite, et jamais chez quelqu'un qui ne crée pas.
+  // { pcs : ceux qui créent, montre : le bouton était là la dernière fois }.
+  const CREENT = "cloudex-peut-creer";
+  function peutCreer() {
+    let m = null; try { m = JSON.parse(localStorage.getItem(CREENT)); } catch (e) {}
+    const { pcs, lu } = C.ctx(), avant = (m && Array.isArray(m.pcs) && m.pcs) || [];
+    if (!lu) return avant.length > 0 && m.montre === true;
+    const creent = createurs(), repondu = (p) => p.etat && p.etat.gestion;
+    const su = pcs.filter((p) => creent.includes(p) || (avant.includes(p.pc) && !repondu(p))), montre = su.some((p) => p.ouvert && p.sait.includes("creer"));
+    const neuf = JSON.stringify({ pcs: su.map((p) => p.pc), montre });
+    try { if (neuf !== localStorage.getItem(CREENT)) localStorage.setItem(CREENT, neuf); } catch (e) {}
+    return montre;
+  }
   const RESERVES = ["appli", "registre", "www", "mail", "smtp", "ftp", "api", "admin", "minecraft", "bedrock", "send", "relais"];
   const enAdresse = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 24).replace(/-+$/, "");
   const comparer = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
@@ -586,9 +601,22 @@
   const logoJeu = (jeu) => (jeu === "palworld" ? PALWORLD : "/api/icone?nom=Grass_Block");
   const TYPES = [["normal", "Normal"], ["flat", "Plat"], ["amplified", "Amplifié"], ["large_biomes", "Grands biomes"]];
   let feuille = null;
+  // Cliqué avant la réponse du PC : la feuille s'ouvre et l'attend.
+  function attendrePc() {
+    const f = feuille = el("dialog", { class: "ge-feuille", "aria-label": "Nouveau serveur" }, el("header", {}, el("span", { texte: "Nouveau serveur" }), bouton("Fermer", () => fin())),
+      el("div", { class: "ge" }, el("p", { class: "ge-attend-pc", role: "status" }, el("span", { class: "ge-roue" }), "On demande à ton PC…")));
+    const debut = Date.now(), fin = (suite) => { if (feuille !== f) return; clearInterval(horloge); feuille = null; f.remove(); if (suite) suite(); };
+    const horloge = setInterval(() => {
+      if (createurs().length) fin(nouveauServeur);
+      else if (Date.now() - debut > 15000 || !peutCreer()) fin(() => dire("Ton PC ne répond pas : ouvre Cloudex dessus, puis réessaie.", true));
+    }, 150);
+    f.addEventListener("close", () => fin());
+    document.body.append(f); f.showModal();
+  }
   function nouveauServeur() {
     if (feuille) return;
     const pcs = createurs();
+    if (!pcs.length && peutCreer()) return attendrePc();
     if (!pcs.length) return dire("Ouvre Cloudex sur ton PC pour créer un serveur.", true);
     const v = { pc: (pcs.find((p) => p.etat.gestion.creation) || pcs[0]).pc, jeu: "minecraft", nom: "", id: "", version: "", bedrock: true, domaine: null, monde: null, type: "normal", graine: "", structures: true, hardcore: false, mode: "survival", difficulte: "normal", difficultePal: "normale" };
     let infos = null, refus = null, idTape = false, envoi = false, suivi = null, vu = null, demande = 0;
@@ -746,7 +774,7 @@
 
   // L'entrée « Nouveau serveur » : sous mes serveurs, en bas du menu (page d'un serveur) et sur l'accueil d'une installation guidée.
   function poserEntree() {
-    const oui = createurs().length > 0, bas = document.querySelector(".pl-bas .ms-lignes"), liste = document.getElementById("serveurs");
+    const oui = peutCreer(), bas = document.querySelector(".pl-bas .ms-lignes"), liste = document.getElementById("serveurs");
     let b = document.getElementById("geNouveau");
     if (!oui) { if (b) b.hidden = true; return; }
     if (b) { b.hidden = false; return; }
@@ -757,7 +785,7 @@
       if (titre) { const t = el("div", { class: "ge-titre" }); titre.replaceWith(t); t.append(titre, b); } else liste.before(b);
     }
   }
-  if (document.getElementById("mesServeursListe") || document.getElementById("serveurs")) setInterval(poserEntree, 1000);
+  if (document.getElementById("mesServeursListe") || document.getElementById("serveurs")) { document.addEventListener("cloudex-pcs", poserEntree); poserEntree(); }
 
   C.page({ cle: "reglages", nom: "Réglages", icone: () => (surPalworld() ? objetPal("RepairBench") : PNG + IMAGES.difficulte), sait: "reglagesLire", jeux: ["minecraft", "palworld"], dessiner: pageReglages });
   C.page({ cle: "sauvegardes", nom: "Sauvegardes", icone: () => (surPalworld() ? objetPal("ItemChest_02") : PNG + IMAGES.distanceSimulation), sait: "sauvegardesLire", jeux: ["minecraft", "palworld"], dessiner: pageSauvegardes });
