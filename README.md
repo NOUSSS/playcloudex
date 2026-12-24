@@ -3,9 +3,12 @@
 </p>
 
 <p align="center">
-  Minecraft et Palworld entre potes, avec la puissance de vos PC.<br>
-  Le monde suit celui qui héberge, l'adresse ne change jamais.
+  Minecraft et Palworld entre potes, gratuit et libre.
 </p>
+
+<img src=".github/images/cloudflare.svg" alt="" width="20" height="20">&nbsp; **Tes données chez toi** : sur vos PC et ton propre compte Cloudflare.<br>
+<img src=".github/images/windows.svg" alt="" width="20" height="20">&nbsp; **La puissance de vos PC** : le plus costaud du groupe peut prendre la main.<br>
+<img src=".github/images/perle.png" alt="" width="20" height="20">&nbsp; **Chacun son tour** : Tom arrête, Kenzo reprend le même monde.
 
 <p align="center">
   <a href="https://github.com/NOUSSS/playcloudex/releases/latest/download/Cloudex.zip"><img src=".github/images/telecharger.webp" alt="Télécharger pour Windows" height="46"></a>
@@ -13,7 +16,7 @@
   <a href="https://playcloudex.com"><img src=".github/images/site.webp" alt="playcloudex.com" height="46"></a>
 </p>
 
-<p align="center">Gratuit et libre, Windows 10 et 11</p>
+<p align="center">Windows 10 et 11</p>
 
 <p align="center">
   <img src=".github/images/accueil.webp" alt="La page d'un serveur : qui est en ligne, les joueurs, les classements" width="100%">
@@ -62,9 +65,19 @@ depuis ton PC ou ton téléphone, sans ouvrir un seul fichier.
 Pour lancer le serveur depuis ton téléphone, laisse Cloudex ouvert sur ton PC. Tu peux aussi relier Claude, ChatGPT ou un autre
 agent IA pour lui poser des questions sur ton monde.
 
+## Tes potes sur console aussi
+
+<img src=".github/images/consoles.webp" alt="Ajouter le compte du serveur en ami dans Minecraft, puis le rejoindre" width="100%">
+
+Sur PlayStation, Xbox et Switch, ils ajoutent le compte du serveur en ami dans Minecraft et le rejoignent. Pas besoin de
+BedrockTogether ni de téléphone. Tu l'actives une fois, depuis la page de ton serveur Minecraft (Paper, avec Bedrock).
+
+Il faut l'abonnement en ligne de la console, et un compte Microsoft à part pour le serveur : l'outil qui le relie à Xbox
+([MCXboxBroadcast](https://github.com/MCXboxBroadcast/Broadcaster)) n'est pas officiel.
+
 ## Un serveur PvP tout prêt
 
-<img src=".github/images/pvp.webp" alt="Skywars sur le serveur PvP, et les 28 jeux" width="100%">
+<img src=".github/images/pvp.webp" alt="Le lobby du serveur PvP, et les 28 jeux" width="100%">
 
 28 jeux Minecraft avec leurs cartes, comme Bridge, Bedwars, Skywars ou Murder, et un classement entre potes. Donne-lui un nom,
 et ça joue.

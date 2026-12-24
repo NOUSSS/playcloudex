@@ -795,7 +795,7 @@ namespace SurvieGifi
             if (attente != null) return attente;
 
             retourEnCours = true;
-            long generation = await Reserver(false, rep.Coupe != null);
+            long generation = await Reserver(plan.SansPerte ? "reparation" : "sauvegardes", rep.Coupe != null);
             if (generation < 0)
             {
                 if (rep.Coupe == null && HoteCoupe() != null) throw new Exception(HoteCoupe() + " vient d'être coupé. Recommence");
@@ -857,6 +857,8 @@ namespace SurvieGifi
         // Ce qu'il faut répondre au lieu de publier, null si tout est accepté.
         Dictionary<string, object> Reponse(Reparation rep, Reparation.Examen e, Reparation.Plan plan, string accord)
         {
+            // Perdre ou reculer, c'est revenir à une sauvegarde : la même permission.
+            if (plan.Impossible == null && !plan.SansPerte && !Peut("sauvegardes")) throw new Exception("ce monde ne se répare pas sans revenir en arrière, et " + SansDroit("sauvegardes"));
             if (plan.Impossible == null && (plan.SansPerte || plan.Accord == accord)) return null;
             var r = Reponse_(false, rep.Bilan(plan, rep.Exacts));
             r["impossible"] = plan.Impossible;
@@ -872,7 +874,7 @@ namespace SurvieGifi
         {
             Journal("[Appli] Réparation : la dernière partie de ce PC part d'abord au cloud.");
             retourEnCours = true;
-            long g = await Reserver();
+            long g = await Reserver("rattrapage");
             if (g != generation)
             {
                 if (g >= 0) { await Liberer(false); ChangerEtat(Etat.Arrete, DetailRepos); }

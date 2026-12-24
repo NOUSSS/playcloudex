@@ -17,7 +17,7 @@ touche pas aux serveurs.
 - `code-invitation.txt` est un secret hors dépôt ; `deployer.ps1` le tire au sort s'il manque.
 - L'adresse d'un serveur ne s'affiche qu'avec son code, ou à un membre reconnu ou connecté (choix de nouss :
   elle donne l'IP de l'hôte) : jamais dans `/public/` ni dans le HTML.
-- `pilote.html`, `gestion.html`, `mods.html`, `poste.html` : morceaux ajoutés aux pages par `worker.js`
+- `pilote.html`, `joueurs.html`, `gestion.html`, `mods.html`, `poste.html`, `consoles.html` : morceaux ajoutés aux pages par `worker.js`
   (`{{PILOTE}}`). `FENETRE` dans `worker.js` : le site s'ouvre dans l'appli de tous (`true`),
   de l'admin seul (`"admin"` ; tous sur une installation guidée) ou de personne (`false`), sans la republier.
 - Modes fun (`MODES_FUN`, `gestion.html`) : versions Modrinth exactes, essayées sur un vrai Paper avec deux joueurs. Un

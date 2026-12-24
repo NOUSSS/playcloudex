@@ -126,16 +126,11 @@ final class Port {
         c.bloc(x, SOL + 3, z, BARRIERE_SAPIN); c.bloc(x, SOL + 2, z, LUEUR);
     }
 
-    // Fontaine : un bassin, et une ancre dressée au milieu.
+    // Fontaine : un bassin bas, éclairé du fond, pour laisser voir la ruelle.
     static void fontaine(Chantier c, int x, int z) {
         c.disque(x, SOL, z, 4.6, BRIQUE);
         c.disque(x, SOL + 1, z, 4.6, (a, b, d) -> d > 3.6 ? ANDESITE : EAU);
-        for (int s = -1; s <= 1; s += 2) { c.bloc(x + s * 3, SOL, z, MER); c.bloc(x, SOL, z + s * 3, MER); }
-        c.disque(x, SOL + 1, z, 1.5, BRIQUE); c.disque(x, SOL + 2, z, 1, ANDESITE);
-        B fer = de(Material.IRON_BLOCK), gris = argile(9);
-        for (int h = 3; h < 8; h++) c.bloc(x, SOL + h, z, gris);
-        for (int s = -1; s <= 1; s += 2) { c.bloc(x + s, SOL + 3, z, gris); c.bloc(x + 2 * s, SOL + 4, z, gris); c.bloc(x + 2 * s, SOL + 5, z, fer); c.bloc(x + s, SOL + 7, z, couche(NOIR_BOIS, true)); }
-        c.bloc(x, SOL + 8, z, OR);
+        for (int s = -1; s <= 1; s += 2) { c.bloc(x + s * 2, SOL, z, MER); c.bloc(x, SOL, z + s * 2, MER); }
     }
 
     // Grue de quai : un mât, une flèche vers (0, dz), une caisse au bout de la corde.
@@ -185,24 +180,6 @@ final class Port {
     }
 
     // ---------- au large ----------
-
-    // L'îlot du crâne, face à la place.
-    static void crane(Chantier c, int x, int y, int z) {
-        c.boule(x, y - 2, z - 2, 20, 5, 15, PIERRE, .1); c.boule(x, y - 1, z - 2, 21, 4, 16, SABLE, .2);
-        for (int i = -14; i <= 14; i++) for (int h = 0; h <= 28; h++) for (int k = -13; k <= 13; k++) {
-            double haut = Math.pow(i / 12.5, 2) + Math.pow((h - 16) / 11.5, 2) + Math.pow(k / 12.0, 2), bas = Math.pow(i / 8.0, 2) + Math.pow((h - 6) / 7.5, 2) + Math.pow((k - 3) / 8.5, 2);
-            if (haut > 1 && bas > 1) continue;
-            c.bloc(x + i, y + h, z + k, c.palette(x + i + h, z + k + h, .3, QUARTZ, laine(0), QUARTZ, DIORITE));
-        }
-        // Orbites, nez, dents : creusés depuis la façade.
-        for (int i = -14; i <= 14; i++) for (int h = 0; h <= 28; h++) for (int k = 2; k <= 14; k++) {
-            boolean oeil = Math.hypot((Math.abs(i) - 5) / 3.2, (h - 14.5) / 3.4) < 1, nez = h >= 8 && h <= 11 && Math.abs(i) <= (11 - h) / 2 + .5, bouche = h >= 3 && h <= 5 && Math.abs(i) <= 5;
-            if (!oeil && !nez && !bouche) continue;
-            if (bouche && !oeil && h == 5 - Math.floorMod(i, 2) && k > 9) continue;
-            c.bloc(x + i, y + h, z + k, k < 5 ? (oeil && Math.hypot(Math.abs(i) - 5, h - 14.5) < 1.6 ? LUEUR : CHARBON) : Chantier.AIR);
-        }
-        for (int[] p : new int[][] { { -15, 4 }, { 16, 2 }, { 13, 9 } }) { int s = y + 8; while (c.vide(x + p[0], s - 1, z + p[1])) s--; c.palmier(x + p[0], s, z + p[1], 7, p[0]); }
-    }
 
     // Un squelette de baleine échoué, la tête vers les z positifs.
     static void baleine(Chantier c, int x, int z) {
