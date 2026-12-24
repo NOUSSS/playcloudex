@@ -16,7 +16,7 @@ const SESSION = 180 * 24 * 3600 * 1000;   // durée d'une connexion au site
 const TICKET = 2 * 60 * 1000;
 const SESSIONS_MAX = 20, PCS_MAX = 20;
 const PC_OUBLIE = 90 * 24 * 3600 * 1000;  // PC jamais revu : retiré de la liste
-const PARTIS = ["quitte", "extinction", "session", "veille", "maj"];   // pourquoi un PC ne répond plus, dit par lui juste avant
+const PARTIS = ["quitte", "extinction", "session", "veille", "maj", "groupe"];   // pourquoi un PC ne répond plus, dit par lui juste avant
 const MUET = 110 * 1000;                  // le PC envoie « ping » toutes les 45 s
 const ORDRE_MAX = 64 * 1024, MESSAGE_MAX = 512 * 1024;
 
@@ -32,6 +32,8 @@ const ORDRES = {
   pseudo: { sansServeur: true }, distance: { sansServeur: true }, codeAjouter: { sansServeur: true }, compteLire: { sansServeur: true }, compteRejoindre: { sansServeur: true }, compteCouper: { sansServeur: true },
   ticketAppareil: { sansServeur: true }, stockageLire: { sansServeur: true }, stockageJours: { sansServeur: true }, stockageReconnecter: { sansServeur: true }, stockageVider: { sansServeur: true },
   ouvrirIci: { sansServeur: true },
+  // Son propre cloud (Groupes.cs) : le PC s'y relance, cette page le perd.
+  creerChezMoi: { sansServeur: true },
   // Permissions (Droits.cs), pour l'admin.
   droitsLire: {}, droitsChanger: {},
   joueursLire: {}, joueurGerer: {},   // CanalJoueurs.cs
