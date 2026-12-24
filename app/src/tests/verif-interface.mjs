@@ -1,4 +1,4 @@
-// Icônes et composants de l'interface (choix de nouss) : pas de caractère façon emoji (←, →, ▼, ★,
+// Icônes et composants de l'interface : pas de caractère façon emoji (←, →, ▼, ★,
 // ♂, ♥…), dont le rendu change d'un système à l'autre, mais une icône SVG ; pas de <datalist> ni de
 // champ numérique du navigateur, mais un composant maison. Les commentaires ne comptent pas.
 // Couleurs : chaque page a sa copie de celles de l'identité (DESIGN.md) ; app/ui/index.html fait foi.

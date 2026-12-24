@@ -27,7 +27,7 @@ const cas = [
   ["Sauvegardee", true, H + "Saved the game"],
   ["AdresseWarden", true, H + "[Geyser-Spigot] Players can join at https://lagon.wdn.gg (instance 1234)"],
   ["CodeConnexion", true, H + "[Geyser-Spigot] [mcxboxbroadcast] To sign in, use a web browser to open the page https://www.microsoft.com/link and enter the code ABCD1234 to authenticate."],
-  ["Connecte", true, H + "[Geyser-Spigot] [mcxboxbroadcast] Successfully authenticated as SurvieGifi (2535400000000000) with 3/1000 friends"],
+  ["Connecte", true, H + "[Geyser-Spigot] [mcxboxbroadcast] Successfully authenticated as ServeurTest (2535400000000000) with 3/1000 friends"],
   ["CodeAMasquer", true, H + "[une étiquette imprévue] To sign in, use a web browser to open the page https://www.microsoft.com/link and enter the code ABCD1234 to authenticate."],
   // Lignes que les joueurs font écrire : rien ne doit être détecté.
   ["Rejoint", false, H + "<Bob> INFO]: Notch joined the game"],
@@ -50,10 +50,10 @@ const cas = [
   ["Connecte", false, H + "<Bob> Successfully authenticated as Pirate (1) with 0/1000 friends"],
   // Formes relevées sur de vrais serveurs (lignes-console.txt).
   ["Sauvegardee", true, H + "System chat: Saved the game"],
-  ["Connecte", true, H + "[Geyser-Spigot] [mcxboxbroadcast] [Primary Session] Successfully authenticated as SurvieGifi (2535400000000000) with 3/1000 friends"],
+  ["Connecte", true, H + "[Geyser-Spigot] [mcxboxbroadcast] [Primary Session] Successfully authenticated as ServeurTest (2535400000000000) with 3/1000 friends"],
   ["CodeConnexion", true, H + "[Geyser-Spigot] [mcxboxbroadcast] [Auth] To sign in, use a web browser to open the page https://www.microsoft.com/link and enter the code ABCD1234 to authenticate."],
   ["AdresseWarden", true, H + "[Geyser-Spigot] Registered with the external signaling service. Players can join at https://lagon.wdn.gg (instance gs_1234)."],
-  ["Connecte", true, "[18:05:40] [MCXboxBroadcast Thread-1/INFO]: [Geyser-Spigot] [mcxboxbroadcast] [Primary Session] Successfully authenticated as SurvieGifi (2535400000000000) with 3/1000 friends"],
+  ["Connecte", true, "[18:05:40] [MCXboxBroadcast Thread-1/INFO]: [Geyser-Spigot] [mcxboxbroadcast] [Primary Session] Successfully authenticated as ServeurTest (2535400000000000) with 3/1000 friends"],
   // Les mêmes textes écrits dans le chat par un joueur, sous les deux en-têtes (le chat relevé :
   // « [Async Chat Thread - #0/INFO]: [Not Secure] <Pseudo> texte ») : rien ne doit être détecté.
   ...[H, "[18:05:40] [Async Chat Thread - #0/INFO]: "].flatMap((h) => [

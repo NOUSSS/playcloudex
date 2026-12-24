@@ -1,4 +1,4 @@
-// Données de Palworld en français, générées par gen-donnees.py (12/12/2026) d'après les pages
+// Données de Palworld en français, générées par gen-donnees.py d'après les pages
 // publiques de paldb.cc (https://paldb.cc/fr/Items, Active_Skills, Passive_Skills, Pals, json/iv_fr.json,
 // json/passives_fr.json et les infobulles hover?s=…). Ne pas éditer à la main : relancer le script.
 // OBJETS : id -> [nom, icône (T_itemicon_<icône> chez paldb, « +x » pour T_icon_item_x), rareté 0-4]

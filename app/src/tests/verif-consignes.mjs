@@ -8,7 +8,7 @@ import { join, relative } from "node:path";
 import { execFileSync } from "node:child_process";
 
 const racine = process.argv[2];
-const MAX_RACINE = 200, MAX_DOSSIER = 80;   // lignes
+const MAX_RACINE = 12500, MAX_DOSSIER = 6200;   // caractères, au plus près : une règle de plus en remplace une autre
 const fichiers = [];
 const parcourir = (d, dansClaude) => {
   for (const n of readdirSync(d)) {
@@ -25,7 +25,7 @@ const ignore = (c) => {
 };
 let fautes = 0;
 for (const f of fichiers) {
-  const rel = relative(racine, f), texte = readFileSync(f, "utf8"), lignes = texte.split("\n").length;
+  const rel = relative(racine, f), texte = readFileSync(f, "utf8");
   const max = rel === "AGENTS.md" || rel === "CLAUDE.md" ? MAX_RACINE : MAX_DOSSIER;
   if (rel.endsWith("AGENTS.md")) {
     const voisin = f.replace(/AGENTS\.md$/, "CLAUDE.md");
@@ -33,7 +33,7 @@ for (const f of fichiers) {
       console.error(`${rel} : il lui faut un CLAUDE.md voisin, avec « @AGENTS.md » pour seul contenu`); fautes++;
     }
   }
-  if (lignes > max) { console.error(`${rel} : ${lignes} lignes, ${max} au plus`); fautes++; }
+  if (texte.length > max) { console.error(`${rel} : ${texte.length} caractères, ${max} au plus : réécris ou retire une règle`); fautes++; }
   for (const [, c] of texte.matchAll(/`((?:app\/src|app\/ui|site)\/[^`\s]*)`/g)) {
     if (/[<>*]/.test(c) || existsSync(join(racine, c)) || ignore(c)) continue;
     console.error(`${rel} : chemin introuvable ${c}`); fautes++;

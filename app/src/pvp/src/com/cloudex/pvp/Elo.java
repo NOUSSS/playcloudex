@@ -15,7 +15,7 @@ import java.util.Map;
 import java.util.UUID;
 
 // Deux scores par joueur, avec le même calcul : un par mode, et le global, qui bouge à chaque combat classé.
-// Classé : trouvé par la file, et sa revanche (choix de nouss). Défis et combats de groupe ne comptent pas.
+// Classé : trouvé par la file, et sa revanche. Défis et combats de groupe ne comptent pas.
 final class Elo {
     static final int DEPART = 1000;
     static final int REGLE = 2;   // à monter quand le calcul ou ce qui compte change : tout est refait au démarrage

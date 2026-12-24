@@ -26,7 +26,7 @@ namespace Cloudex
                 if (Connexion.Installation != null) return "https://cloudex-agents." + Connexion.Installation + ".workers.dev";
                 if (!Connexion.Prete || !Uri.TryCreate(Connexion.Url, UriKind.Absolute, out u)) return null;
                 if (u.Scheme != "https") return null;
-                foreach (string nom in new[] { "cloudex-serveurs.", "survie-gifi." })   // survie-gifi : installations d'avant le 24/12/2026
+                foreach (string nom in new[] { "cloudex-serveurs.", "survie-gifi." })   // survie-gifi : anciennes installations
                     if (u.Host.StartsWith(nom, StringComparison.OrdinalIgnoreCase)) return "https://cloudex-mcp." + u.Host.Substring(nom.Length);
                 return null;
             }

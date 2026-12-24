@@ -153,8 +153,8 @@ async function imagePermise(req, env) {
   return success;
 }
 // La page d'un serveur et l'aperçu de son lien (Discord ne lance pas le script de la page). Seulement ce qui
-// ne change pas : un aperçu n'est jamais remis à jour, donc ni image, ni couleur, ni qui héberge (choix de
-// nouss). Toujours noindex.
+// ne change pas : un aperçu n'est jamais remis à jour, donc ni image, ni couleur, ni qui héberge.
+// Toujours noindex.
 const echapper = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 async function vueServeur(env, id) {
@@ -474,7 +474,7 @@ async function tousLesServeurs(env) {
 }
 // La liste est dans la page : le premier affichage n'attend pas /api/serveurs.
 async function accueilListe(req, env, url) {
-  // Installation guidée : tous ses serveurs. Sinon, seulement ceux de ce visiteur (choix de nouss).
+  // Installation guidée : tous ses serveurs. Sinon, seulement ceux de ce visiteur.
   const chez = installation(env), trop = !chez && env.LIMITE_TABLEAU && !(await env.LIMITE_TABLEAU.limit({ key: ipVisiteur(req) })).success;
   const liste = req.method === "HEAD" || trop ? null : await (chez ? tousLesServeurs(env) : siensDe(req, env));
   let html = reglee("liste", pageListe, env, url);

@@ -26,16 +26,16 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
   (état local), `sauvegardes/<id>/` (sauvegardes de ce PC). Un autre groupe (le cloud d'un pote, ou le sien) a les mêmes dans
   `groupes/<nom>/`, avec ses propres secrets. `app/cache/` est effaçable.
 
-## Serveurs et décisions de nouss
+## Serveurs et décisions
 
 - `principal` = Survie Lagon, le vrai monde ; `test` = essais (Paper sans plugins) ;
-  `pvp` = serveur PVP 1.8 de nouss ; tout le monde peut créer le sien, avec le même plugin (`app/src/pvp`).
+  `pvp` = serveur PVP 1.8 de l'admin ; tout le monde peut créer le sien, avec le même plugin (`app/src/pvp`).
 - L'appli est centrée sur l'hébergement ; les stats vivent sur le site, ne pas les recoder dans `app/ui`.
 - Seul l'admin crée les serveurs et leurs codes. Supprimer un serveur ne l'efface pas
   (`registre.supprimes`, `-Restaurer`) ; `principal` ne se supprime pas.
 - Icônes en SVG et composants maison dans l'interface, site et appli : ni caractère façon emoji, ni
   `<datalist>`, ni champ numérique du navigateur (`verif-interface.mjs`).
-- Un maximum de logos officiels et de petites icônes à la place du texte (choix de nouss) : partout
+- Un maximum de logos officiels et de petites icônes à la place du texte : partout
   où l'on nomme un objet, un jeu ou un service, son image du jeu ou son logo (Cloudflare, deSEC,
   Discord…), jamais une icône générique. Texte courant en graisse normale, pas en gras.
 - Changement visible de mise en page : montrer des variantes (prototypes cliquables et captures, PC
@@ -77,15 +77,15 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
   sur le PC de l'admin : `app\src\compiler.ps1 -Publier`.
 - Compiler et publier marchent aussi sous Linux avec les mêmes scripts (`pwsh`, .NET 8, mono pour publier),
   même exe Windows. Machine des workflows : le runner que nomme la variable GitHub `RUNNER_LEGER` (vide : celles
-  de GitHub). Ce dépôt est public : la laisser vide, une PR d'inconnu s'exécuterait sur le runner de nouss.
+  de GitHub). Ce dépôt est public : la laisser vide, une PR d'inconnu s'exécuterait sur le runner de l'admin.
 - Plugin PvP : la fusion d'un nouveau `app/src/pvp/PVP.jar` publie l'appli, qui le met sur tous les serveurs PvP (`app/src/pvp/AGENTS.md`).
-- Ce dépôt est public, branches, PR et journaux compris : jamais le domaine de nouss, un pseudo de ses potes ni le nom
+- Ce dépôt est public, branches, PR et journaux compris : jamais le domaine de l'admin, un pseudo de ses potes ni le nom
   d'un de leurs serveurs (`verif-prive.mjs`, à lancer avant d'envoyer une branche ; il ne lit ni les PR ni les images).
 - Version à télécharger, pour les installations guidées (Releases du dépôt, Java compris) :
   `.github/workflows/version.yml` ; seulement un essai sur une PR.
 - Essai complet de la vraie appli sous Windows (`app/src/tests/essai-windows.mjs`, `.github/workflows/essai-windows.yml`) :
   avant chaque version à télécharger, jamais sur une PR. Son compte Cloudflare est vidé à chaque
-  passage : jamais celui de nouss. Un texte ou un identifiant de l'accueil, de la création ou des boutons qui change
+  passage : jamais celui de l'admin. Un texte ou un identifiant de l'accueil, de la création ou des boutons qui change
   se change aussi là.
 - Worker : `$env:CLOUDFLARE_API_TOKEN = '<jeton>'; app\src\worker\deployer.ps1`.
 - Site : `$env:CLOUDFLARE_API_TOKEN = '<jeton>'; site\deployer.ps1` (`-SansZip` : page et code seuls).
@@ -102,8 +102,7 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
 ## Prudence
 
 - Fusionner sur main un changement de l'appli la publie chez tous les joueurs : seulement ce qui
-  est testé. Appli, site, Workers et plugin PvP se publient même quand quelqu'un héberge (choix de
-  nouss, 23/12/2026).
+  est testé. Appli, site, Workers et plugin PvP se publient même quand quelqu'un héberge.
 - Redéployer le Worker : garder la version en ligne sous la main, et relire `/etat` dans la minute. S'il ne
   répond pas, ou si l'hôte n'y est plus, remettre la version d'avant. Un Worker neuf doit marcher avec
   l'état écrit par l'ancien, et l'ancien avec le sien (retour en arrière en pleine partie).
@@ -149,8 +148,8 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
   raisonnement. « Aucun bug » est une réponse normale ; vérifier chaque bug rapporté avant de le
   corriger. Pas de relecture pour une PR sans code (notice, consigne, image) : relire soi-même suffit.
 - Un problème vu chez les joueurs, ou une même correction demandée deux fois, ne se corrige pas
-  seulement : d'abord une vérification rapide qui échoue sur l'ancien code (banc, script de
-  `app/src/tests/`), sinon une conception qui rend l'erreur impossible, sinon une ligne de consigne.
+  seulement : d'abord une conception qui rend l'erreur impossible, sinon une vérification rapide qui échoue
+  sur l'ancien code et dit quoi faire (banc, script de `app/src/tests/`), sinon une règle générale en une ligne.
   Chercher aussi le même défaut ailleurs. Une règle que l'ancien code viole garde une liste
   d'exceptions qui rétrécit, elle n'est pas coupée.
 - Consignes : n'écrire que ce que le code ne dit pas (pièges, décisions, commandes, interdits) ;

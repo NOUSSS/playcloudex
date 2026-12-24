@@ -5,25 +5,24 @@ touche pas aux serveurs.
 
 - L'accueil est la liste des serveurs (`liste.html`) : tous pour une installation guidée, reconnue à son nom
   `cloudex-web.<installation>.workers.dev` (le lien vers l'appli y porte `@<installation>`) ; seulement ceux du
-  compte connecté ou de la connexion reconnue sinon, avec le code d'invitation pour un inconnu (choix de nouss,
-  23/12/2026). L'ancienne landing (`index.html`) est à `/presentation`.
+  compte connecté ou de la connexion reconnue sinon, avec le code d'invitation pour un inconnu. L'ancienne landing (`index.html`) est à `/presentation`.
   Le même site répond aussi sur le domaine de la personne si elle l'a voulu (`AdresseSite`, appli) : la liaison
   `SITE` ne change pas, chaque page garde le nom demandé.
 - Aperçu des liens d'un serveur (Discord…) : titre et description fixes, sans l'adresse, toujours en
   `noindex`. Ni image, ni couleur, ni état en direct : un aperçu n'est jamais remis à jour dans un
-  message (choix de nouss).
+  message.
 - `apercu.jpg` (image des liens de la landing) est la première vue en 1200 × 630 : la refaire après
   un changement visible de cette vue.
 - `code-invitation.txt` est un secret hors dépôt ; `deployer.ps1` le tire au sort s'il manque.
-- L'adresse d'un serveur ne s'affiche qu'avec son code, ou à un membre reconnu ou connecté (choix de nouss :
-  elle donne l'IP de l'hôte) : jamais dans `/public/` ni dans le HTML.
+- L'adresse d'un serveur ne s'affiche qu'avec son code, ou à un membre reconnu ou connecté (elle
+  donne l'IP de l'hôte) : jamais dans `/public/` ni dans le HTML.
 - `pilote.html`, `joueurs.html`, `gestion.html`, `mods.html`, `poste.html`, `consoles.html` : morceaux ajoutés aux pages par `worker.js`
   (`{{PILOTE}}`). `FENETRE` dans `worker.js` : le site s'ouvre dans l'appli de tous (`true`),
   de l'admin seul (`"admin"` ; tous sur une installation guidée) ou de personne (`false`), sans la republier.
 - Modpacks montrés d'abord (`PACKS`, `gestion.html`) : seulement ceux qu'un vrai serveur a démarrés avec `Creation.cs`.
 - Modes fun (`MODES_FUN`, `gestion.html`) : versions Modrinth exactes et sha512 de leur fichier, essayées sur un vrai Paper avec deux joueurs. Un
   datapack qui annonce une version du jeu peut quand même empêcher le serveur de démarrer : refaire l'essai avant d'en ajouter une.
-- Aucun point de couleur devant un état (« En ligne », « En jeu ») : choix de nouss.
+- Aucun point de couleur devant un état (« En ligne », « En jeu »).
 - La page d'un serveur ne se laisse afficher que dans l'appli (`frame-ancestors
   https://appli.survie`) ; `?appli` adapte sa barre du haut.
 - Images relayées (mcasset, mc-heads, paldb, tuiles) : gardées en cache, avec leur propre limite
@@ -34,7 +33,7 @@ touche pas aux serveurs.
 - Repères : saisis sur la page avec le code du serveur (gardé dans le navigateur) ; rien dans
   l'appli.
 - `/utilitaire` : s'ouvre depuis chaque serveur, avec les outils de son jeu, jamais depuis l'accueil, qui
-  mélangeait les jeux (choix de nouss) ; rien pour le PvP, en 1.8. Essai : `relais-site.mjs` la sert du dépôt.
+  mélangeait les jeux ; rien pour le PvP, en 1.8. Essai : `relais-site.mjs` la sert du dépôt.
 - Données de l'Utilitaire, à relever de nouveau après une mise à jour du jeu, puis redéployer le site :
   - enchantements et enclume (`E`, `INCOMPATIBLES`, `SUR`) : à la main, d'après
     `data/minecraft/enchantment` et ses tags chez mcasset ; règles de Java, Bedrock compris ;

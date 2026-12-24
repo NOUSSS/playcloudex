@@ -13,7 +13,7 @@ import org.bukkit.entity.Player;
 
 // La file (1v1 et 2v2, un mode ou plusieurs, null : n'importe lequel), annoncée au lobby. Et la salle
 // d'attente des parties à plusieurs (Mode.partie) : une place de taille 0. La partie part quand tous ont mis
-// « Prêt » (choix de nouss : pas de compte à rebours).
+// « Prêt » (pas de compte à rebours).
 final class Attente {
     static final class Place {
         final List<UUID> joueurs; final int taille; final List<Mode> modes; final long depuis = System.currentTimeMillis();
