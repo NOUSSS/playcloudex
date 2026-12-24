@@ -1,7 +1,7 @@
 # Met le plugin PvP en service sans le PC de l'admin : à chaque fusion sur main qui change
 # app/src/pvp/PVP.jar, ce fichier entre dans la version publiée du serveur « pvp » (envoyer.mjs), même si
 # quelqu'un héberge : l'appli le pose au lancement suivant, scores intacts. Les bancs (verifier.yml)
-# passent d'abord.
+# passent d'abord. Dépôt privé seulement, comme publier-appli.yml.
 # Sur une PR : lit et vérifie seulement.
 # Secrets : ceux de publier-appli.yml.
 name: Publier le PvP
@@ -24,7 +24,7 @@ permissions:
 jobs:
   # Sur une PR, « Vérifier » tourne déjà de son côté.
   bancs:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.event.repository.private
     uses: ./.github/workflows/verifier.yml
 
   envoyer:

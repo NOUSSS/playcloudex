@@ -1,6 +1,6 @@
 # L'essai complet de la vraie appli sous Windows, contre un compte Cloudflare réservé à cet essai
-# (app/src/tests/essai-windows.mjs). Appelé par les deux publications (publier-appli.yml, version.yml) : elles ne
-# partent que s'il réussit. Jamais sur une PR. Dépôt privé : jamais non plus, les machines Windows de GitHub y sont
+# (app/src/tests/essai-windows.mjs). Appelé par version.yml : une version à télécharger
+# ne part que s'il réussit. Jamais sur une PR. Dépôt privé : jamais non plus, les machines Windows de GitHub y sont
 # payantes ; même à la main, il se saute.
 # À poser une fois : le secret CLOUDFLARE_ESSAI_JETON (README, « Essai complet sous Windows »).
 name: Essai Windows

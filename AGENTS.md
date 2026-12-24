@@ -75,10 +75,12 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
   même exe Windows. Machine des workflows : le runner que nomme la variable GitHub `RUNNER_LEGER` (vide : celles
   de GitHub). Dépôt public : la vider, une PR d'inconnu s'exécuterait sur le runner de nouss.
 - Plugin PvP : la fusion d'un nouveau `app/src/pvp/PVP.jar` le met en service (`app/src/pvp/AGENTS.md`).
+- Deux dépôts : `cloudex` (privé), où l'on travaille et qui publie chez les joueurs ;
+  `playcloudex` (public), sa copie nettoyée, qui publie les versions à télécharger.
 - Version à télécharger, pour les installations guidées (Releases du dépôt, Java compris) :
   `.github/workflows/version.yml` ; seulement un essai sur une PR, et rien de publié tant que le dépôt est privé.
 - Essai complet de la vraie appli sous Windows (`app/src/tests/essai-windows.mjs`, `.github/workflows/essai-windows.yml`) :
-  avant chaque publication une fois le dépôt public, jamais sur une PR. Son compte Cloudflare est vidé à chaque
+  avant chaque version à télécharger (dépôt public), jamais sur une PR. Son compte Cloudflare est vidé à chaque
   passage : jamais celui de nouss. Un texte ou un identifiant de l'accueil, de la création ou des boutons qui change
   se change aussi là.
 - Worker : `$env:CLOUDFLARE_API_TOKEN = '<jeton>'; app\src\worker\deployer.ps1`.
@@ -146,7 +148,7 @@ Notes d'admin (tâches courantes, remettre une ancienne version du monde) :
   `app/src/tests/`), sinon une conception qui rend l'erreur impossible, sinon une ligne de consigne.
   Chercher aussi le même défaut ailleurs. Une règle que l'ancien code viole garde une liste
   d'exceptions qui rétrécit, elle n'est pas coupée.
-- Commits et PR sans mention de Claude (choix de nouss) : ni « Co-Authored-By », ni lien de session,
-  ni « Generated with », ni « Requested by ».
+- Commits et PR sans mention d'un outil d'IA (choix de nouss) : ni co-auteur, ni lien de session, ni
+  « Generated with », ni « Requested by ».
 - Consignes : n'écrire que ce que le code ne dit pas (pièges, décisions, commandes, interdits) ;
   réécrire un passage plutôt que d'empiler (règles dans `.claude/rules/consignes.md`).

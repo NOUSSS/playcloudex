@@ -1,4 +1,4 @@
-CLOUDEX : NOTES D'ADMIN (ne pas partager)
+CLOUDEX : NOTES D'ADMIN
 =======================================================
 
 Le dossier app\src n'est jamais envoyé aux potes : ni dans
