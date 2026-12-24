@@ -8,8 +8,8 @@ static class M{
   Func<SHA256> actuel=SHA256.Create,natif=()=>new SHA256Cng();Console.WriteLine(actuel().GetType().FullName+" ; memes empreintes : "+(Sha(actuel,u)==Sha(natif,u)));
   foreach(var f in new[]{actuel,natif}){var t=Stopwatch.StartNew();for(int i=0;i<8;i++)Sha(f,u);Console.WriteLine((f==actuel?"C# sha256 actuel : ":"C# sha256 de Windows (Cng) : ")+(8*m/t.Elapsed.TotalSeconds).ToString("0")+" Mo/s");}
   {var t=Stopwatch.StartNew();int n=0;for(int i=0;i<8;i++)n=Gz(u).Length;Console.WriteLine("C# gzip rapide : "+(8*m/t.Elapsed.TotalSeconds).ToString("0")+" Mo/s ("+n+" octets)");}
-  int c=Math.Max(1,Math.Min(8,Environment.ProcessorCount/2));
+  int nb=Math.Max(1,Math.Min(8,Environment.ProcessorCount/2));
   foreach(var f in new[]{actuel,natif})for(int e=0;e<3;e++){if(Directory.Exists(a[1]))Directory.Delete(a[1],true);Directory.CreateDirectory(a[1]);var t=Stopwatch.StartNew();
-   Parallel.ForEach(l,new ParallelOptions{MaxDegreeOfParallelism=c},p=>{var o=File.ReadAllBytes(p);var h=Sha(f,o);using(var s=File.Create(Path.Combine(a[1],h+".gz")))using(var g=new GZipStream(s,CompressionLevel.Fastest))g.Write(o,0,o.Length);});
-   Console.WriteLine((f==actuel?"C# actuel":"C# + Cng")+", preparation de "+mo.ToString("0")+" Mo ("+c+" a la fois) : "+t.ElapsedMilliseconds+" ms");}
+   Parallel.ForEach(l,new ParallelOptions{MaxDegreeOfParallelism=nb},p=>{var o=File.ReadAllBytes(p);var h=Sha(f,o);using(var s=File.Create(Path.Combine(a[1],h+".gz")))using(var g=new GZipStream(s,CompressionLevel.Fastest))g.Write(o,0,o.Length);});
+   Console.WriteLine((f==actuel?"C# actuel":"C# + Cng")+", preparation de "+mo.ToString("0")+" Mo ("+nb+" a la fois) : "+t.ElapsedMilliseconds+" ms");}
  }}
