@@ -126,16 +126,11 @@ final class Port {
         c.bloc(x, SOL + 3, z, BARRIERE_SAPIN); c.bloc(x, SOL + 2, z, LUEUR);
     }
 
-    // Fontaine : un bassin, et une ancre dressée au milieu.
+    // Fontaine : un bassin bas, éclairé du fond, pour laisser voir la ruelle.
     static void fontaine(Chantier c, int x, int z) {
         c.disque(x, SOL, z, 4.6, BRIQUE);
         c.disque(x, SOL + 1, z, 4.6, (a, b, d) -> d > 3.6 ? ANDESITE : EAU);
-        for (int s = -1; s <= 1; s += 2) { c.bloc(x + s * 3, SOL, z, MER); c.bloc(x, SOL, z + s * 3, MER); }
-        c.disque(x, SOL + 1, z, 1.5, BRIQUE); c.disque(x, SOL + 2, z, 1, ANDESITE);
-        B fer = de(Material.IRON_BLOCK), gris = argile(9);
-        for (int h = 3; h < 8; h++) c.bloc(x, SOL + h, z, gris);
-        for (int s = -1; s <= 1; s += 2) { c.bloc(x + s, SOL + 3, z, gris); c.bloc(x + 2 * s, SOL + 4, z, gris); c.bloc(x + 2 * s, SOL + 5, z, fer); c.bloc(x + s, SOL + 7, z, couche(NOIR_BOIS, true)); }
-        c.bloc(x, SOL + 8, z, OR);
+        for (int s = -1; s <= 1; s += 2) { c.bloc(x + s * 2, SOL, z, MER); c.bloc(x, SOL, z + s * 2, MER); }
     }
 
     // Grue de quai : un mât, une flèche vers (0, dz), une caisse au bout de la corde.

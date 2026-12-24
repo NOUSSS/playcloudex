@@ -21,6 +21,7 @@ final class Statues {
     }
 
     static void arene(Chantier c, String id) {
+        if (id.equals("cendre")) { dragonDuVolcan(c); return; }
         int z = Cartes.AZ + 34, y = SOL + 2;
         for (int s = -1; s <= 1; s += 2) c.racine(0, y - 1, s * z, 17, 22, Decors.mur(c, id, 0, y - 1, s * z, 0), Decors.mur(c, id, 9, y - 9, s * z, 9));
         switch (id) {
@@ -28,10 +29,15 @@ final class Statues {
             case "givre" -> deux(c, z, y, Personnages::ours, Personnages::fanal);
             case "nuage" -> deux(c, z, y, Personnages::ara, Personnages::heron);
             case "bastion" -> deux(c, z, y, Personnages::vigie, Personnages::boulet);
-            case "cendre" -> deux(c, z, y, Personnages::braise, Personnages::scaphandrier);
             case "futaie" -> deux(c, z, y, Personnages::sylve, Personnages::vigie);
             default -> deux(c, z, y, Personnages::ara, Personnages::sylve);
         }
+    }
+
+    // Il sort du cratère, fait le tour de l'arène et la regarde depuis le bout sud.
+    private static void dragonDuVolcan(Chantier c) {
+        new Dragon(c, Dragon.BRAISE, 5.6, new double[] { 70, SOL + 22, 0 }, new double[] { 71, SOL + 42, 3 }, new double[] { 82, SOL + 56, -16 }, new double[] { 72, SOL + 58, -56 }, new double[] { 44, SOL + 46, -98 }, new double[] { 4, SOL + 40, -112 },
+            new double[] { -40, SOL + 48, -102 }, new double[] { -74, SOL + 62, -60 }, new double[] { -84, SOL + 64, -8 }, new double[] { -78, SOL + 56, 48 }, new double[] { -54, SOL + 50, 94 }, new double[] { -22, SOL + 46, 114 }, new double[] { -2, SOL + 34, 101 }).construire();
     }
 
     static void boxe(Chantier c, String id) {
