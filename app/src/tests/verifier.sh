@@ -41,7 +41,7 @@ for f in app/src/worker/survie-gifi.js app/src/worker/canal.js app/src/worker/pa
   node --check "$D/$f"
 done
 node "$ICI/scripts-des-pages.mjs" "$D/app/ui/index.html" "$D/site/index.html" "$D/site/liste.html" "$D/site/serveur.html" "$D/site/utilitaire.html" \
-  "$D/site/pilote.html" "$D/site/gestion.html" "$D/site/mods.html" "$D/site/poste.html"
+  "$D/site/pilote.html" "$D/site/joueurs.html" "$D/site/gestion.html" "$D/site/mods.html" "$D/site/poste.html"
 
 echo "== Règles du C# 5"
 python3 "$ICI/verif-csharp5.py" "$D/app/src"

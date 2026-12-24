@@ -32,6 +32,7 @@ const ORDRES = {
   ticketAppareil: { sansServeur: true }, stockageLire: { sansServeur: true }, stockageJours: { sansServeur: true }, stockageReconnecter: { sansServeur: true }, stockageVider: { sansServeur: true },
   ouvrirIci: { sansServeur: true },
   // Mods et plugins (CanalMods.cs, PackJoueur.cs).
+  joueursLire: {}, joueurGerer: {},   // CanalJoueurs.cs
   modsLire: {}, modsChanger: {}, packInstaller: {}, logicielChanger: {},
 };
 
