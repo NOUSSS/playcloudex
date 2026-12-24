@@ -51,6 +51,9 @@ Commentaires (ici et `site`) : ce que le code ne dit pas, en une ou deux lignes,
 - Fabric et NeoForge (`Mods.cs`) : `cloudex-mods.json` voyage avec le monde et décide seul de ce qui est lancé.
   La garde à l'entrée y est un agent de Java (`garde/construire.sh` refait `Garde.jar`). Le côté d'un mod se
   lit dans l'API v3 de Modrinth : `client_side` (v2) se trompe.
+- Modpack (`Modpacks.cs`) : Minecraft moddé d'avant la 26.1 veut Java 21 (`Java21`, téléchargé à la création ou au
+  premier hébergement) ; la garde tourne alors à part, avec le Java de Cloudex, seul accepté par le pare-feu. Un pack
+  donne souvent au serveur des mods de client qui l'empêchent de démarrer : la fiche Modrinth de chaque mod l'emporte.
 - Importer une survie (`Mondes.cs`) la copie en `world/`, l'original n'est jamais touché ; Paper la
   convertit seul au 1er lancement (30 s d'attente en 26.x, d'où 30 min au plus). Version du serveur
   jamais sous celle du monde. La marque « fabric » ne dit pas si le monde a des blocs de mods : on lit

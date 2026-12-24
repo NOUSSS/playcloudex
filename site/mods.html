@@ -30,6 +30,7 @@
   .md-mod.vide > span::before, .md-mod.vide > span::after { content: ""; width: 45%; height: 12px; margin: 4px 0; border-radius: 4px; background: var(--mur); } .md-mod.vide > span::after { width: 75%; }
   .md-rang { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
   .md-rang > div { display: flex; flex: 1 1 260px; align-items: center; gap: 12px; } .md-rang img { width: 32px; height: 32px; flex: none; } .md-rang span { display: grid; } .md-rang b { font-weight: 600; }
+  .md-rang .md-deuxb { flex: none; gap: 8px; } .md-modpack { margin-top: 12px; } .md-large { width: min(760px, calc(100vw - 24px)); max-width: none; } .md-large .ge-packs { max-height: min(480px, 55vh); overflow-y: auto; }
   .md-cherche { position: relative; margin-bottom: 8px; }
   .md-cherche input { width: 100%; height: 40px; padding: 0 120px 0 40px; border: 2px solid var(--bord); border-radius: 4px; background: var(--puits); color: var(--texte); font: 16px var(--police); }
   .md-cherche > svg { position: absolute; left: 13px; top: 11px; color: var(--texte-3); }
@@ -87,13 +88,15 @@
     return r.json();
   }
   const retenir = (p) => infos.set(p.id, p);
-  const propre = (t) => String(t || "").replace(/\s*[[(](mod|plugin|fabric|neoforge|paper|zoom)[^\])]*[\])]/gi, "").replace(/\p{Extended_Pictographic}/gu, "").trim();
+  const propre = (t) => sansEmoji(t).replace(/\s*[[(](mod|plugin|fabric|neoforge|paper|zoom)[^\])]*[\])]/gi, "").trim();
+  const sansEmoji = (t) => String(t || "").replace(/\p{Extended_Pictographic}\ufe0f?/gu, "").trim();
+  Object.assign(Cloudex, { logoModrinth: LOGOS.modrinth, sansCrochets: propre, sansEmoji });
   async function lireInfos(ids) {
     const l = ids.filter((i) => !infos.has(i));
     if (!l.length) return;
     try {
       for (const p of await modrinth("v2/projects?ids=" + encodeURIComponent(JSON.stringify(l))))
-        retenir({ id: p.id, titre: propre(p.title), resume: p.description, slug: p.slug, icone: p.icon_url, logiciels: p.loaders, versions: p.game_versions });
+        retenir({ id: p.id, titre: (Cloudex.packConnu(p.id) || {}).titre || propre(p.title), resume: sansEmoji(p.description), slug: p.slug, icone: p.icon_url, logiciels: p.loaders, versions: p.game_versions });
     } catch (e) { /* les noms donnés par le PC suffisent */ }
   }
   async function chercher() {
@@ -104,7 +107,7 @@
     if (!q) filtres.push(["categories!=library"], ["environment!=client_only"]);
     try {
       const r = await modrinth("v3/search?limit=30&index=" + (q ? "relevance" : "downloads") + "&query=" + encodeURIComponent(q) + "&facets=" + encodeURIComponent(JSON.stringify(filtres)), moi.signal);
-      resultats = r.hits.map((h) => { const f = h.project_loader_fields || {}; retenir({ id: h.project_id, titre: propre(h.name), resume: h.summary, slug: h.slug, icone: h.icon_url, logiciels: h.loaders || h.categories, versions: f.game_versions || [], cotes: f.environment || [] }); return h.project_id; });
+      resultats = r.hits.map((h) => { const f = h.project_loader_fields || {}; retenir({ id: h.project_id, titre: propre(h.name), resume: sansEmoji(h.summary), slug: h.slug, icone: h.icon_url, logiciels: h.loaders || h.categories, versions: f.game_versions || [], cotes: f.environment || [] }); return h.project_id; });
       souciRecherche = "";
     } catch (e) {
       if (e.name === "AbortError") return;
@@ -128,12 +131,25 @@
       const r = await demander();
       S = { ...r, mods: r.mods || [], fichiers: r.fichiers || [], geres: r.geres || [], versions: r.versions || {} };
       erreur = "";
-      await lireInfos([...S.mods.map((m) => m.projet), ...S.geres]);
+      await lireInfos([...S.mods.map((m) => m.projet), ...S.geres, ...(S.modpack ? [S.modpack.projet] : [])]);
     } catch (e) { erreur = e.message; }
     if (!racine) return;
     if (S && (!N || !enCours)) N = N && N.garde ? { ...neuf(), ajouter: N.ajouter, retirer: N.retirer } : neuf();
     dessiner();
     if (S && !resultats) chercher();
+    if (S && S.modpack) chercherSuite();
+  }
+  // Une version stable plus récente du modpack, pour le même logiciel et sans revenir en arrière.
+  let suite = null;
+  async function chercherSuite() {
+    const m = S.modpack;
+    if (!suite || suite.pour !== m.version) {
+      try {
+        const [l, ici] = await Promise.all([Cloudex.versionsPack(m.projet, S.minecraft, S.logiciel), modrinth("v2/version/" + m.version)]), v = l.find((x) => x.stable);
+        suite = { pour: m.version, version: v && v.date > ici.date_published ? v : null };
+      } catch (e) { return; }
+    }
+    if (racine && S && S.modpack === m && zones) dessinerLogiciel();
   }
 
   // ---------- dessin ----------
@@ -176,7 +192,41 @@
   }
   const vides = (n) => Array.from({ length: n }, () => el("div", { class: "md-mod vide", "aria-hidden": "true" }, el("i"), el("span")));
 
+  const titrePack = (m) => (Cloudex.packConnu(m.projet) || {}).titre || propre(m.titre);
+  function dessinerModpack() {
+    const m = S.modpack, n = suite && suite.pour === m.version && suite.version, p = Cloudex.packConnu(m.projet) || infos.get(m.projet) || {};
+    zones.logiciel.replaceChildren(el("h2", { texte: "Modpack" }), el("div", { class: "md-rang" }, el("div", {}, Cloudex.iconePack(p), el("span", {}, el("b", { texte: titrePack(m) }), el("small", { texte: m.numero + ", Minecraft " + S.minecraft }))),
+      el("div", { class: "md-deuxb" }, el("button", { type: "button", class: "pl-bouton", texte: m.mods.length + " mods", "aria-label": "Voir les " + m.mods.length + " mods", clic: voirModpack }),
+        n && S.admin && mode() !== "autre" && el("button", { type: "button", class: "pl-bouton principal", disabled: !peut() || mode() === "moi", "aria-busy": enCours ? "true" : null, title: mode() === "moi" ? "Éteins d’abord le serveur" : null, clic: () => changerModpack({ ...p, projet: m.projet, titre: titrePack(m) }, n) }, enCours && el("i", { class: "md-roue" }), "Passer à la " + n.numero))),
+      enCours && !zones.barre.childElementCount ? (zones.etape = el("p", { class: "md-mot", role: "status", texte: etape() })) : "");
+  }
+  async function voirModpack() {
+    const l = S.modpack.mods;
+    await lireInfos(l.map((m) => m.projet).filter((x) => !x.startsWith("pack:")));
+    fenetre({ titre: "Mods de " + titrePack(S.modpack), contenu: el("div", { class: "md-pack" }, l.map((m) => ligne(m.projet, m))), boutons: [{ texte: "Fermer" }] });
+  }
+  function choisirModpack() {
+    const c = Cloudex.cataloguePacks({ versions: () => [...new Set([S.minecraft, ...(S.versions.fabric || []), ...(S.versions.neoforge || [])])], minimum: S.minecraft, choisir: (p) => { f.close(); changerModpack(p, p.versions.find((x) => x.id === p.version)); } });
+    const f = fenetre({ titre: "Installer un modpack", contenu: c.zone, boutons: [{ texte: "Annuler" }] });
+    f.classList.add("md-large"); c.montrer();
+  }
+  function changerModpack(p, v) {
+    const neuf = !S.modpack, t = [];
+    if (v.minecraft !== S.minecraft) t.push("Le monde passe à Minecraft " + v.minecraft + " et n’en redescend plus.");
+    if (neuf) t.push("Tes potes devront installer ses mods, depuis la page du serveur.");
+    if (neuf && S.logiciel === "paper") t.push("Les joueurs Bedrock ne pourront plus entrer, et les plugins s’arrêtent.");
+    t.push("La sauvegarde d’avant reste gardée.");
+    fenetre({ titre: neuf ? "Installer " + p.titre + " ?" : "Passer " + p.titre + " à la " + v.numero + " ?", texte: t.join(" "), boutons: [{ texte: "Annuler" }, { texte: neuf ? "Installer" : "Mettre à jour", style: "principal", action: async () => {
+      enCours = true; dessiner();
+      try { const r = await donner("modpackChanger", { projet: p.projet, version: v.id }); if (!r.perdue) dire(p.titre + " " + v.numero + " est installé." + (r.perdus && r.perdus.length ? " Retiré, car il n’existe pas là : " + r.perdus.join(", ") + "." : "")); }
+      catch (e) { dire(e.message, true); }
+      enCours = false; cleEtat = cle(ctx); N = null; resultats = null;
+      if (racine) await lire();
+    } }] });
+  }
+
   function dessinerLogiciel() {
+    if (S.modpack) return dessinerModpack();
     const tourne = mode() === "moi", versions = S.versions[N.logiciel] || [];
     const choix = el("select", { "aria-label": "Version de Minecraft", disabled: !peut() || tourne || versions.length < 2 }, [...new Set([...versions, N.minecraft])].filter(Boolean).map((v) => el("option", { value: v, selected: v === N.minecraft, texte: "Minecraft " + v })));
     choix.addEventListener("change", () => { N.minecraft = choix.value; N.ajouter.clear(); toutRedessiner(); });
@@ -190,7 +240,7 @@
           if (t !== S.logiciel) N.minecraft = v.includes(S.minecraft) ? S.minecraft : v[v.length - 1];
           toutRedessiner();
         } }, el("img", { src: LOGOS[t], alt: "" }), el("span", {}, el("b", { texte: nom }), el("small", { texte: t !== S.logiciel && !v.length ? "Pas encore pour " + S.minecraft : quoi })));
-      })));
+      })), !(ctx.pc && ctx.pc.sait.includes("modpackChanger") && S.admin && S.logiciel === "paper" && !change()) ? "" : el("button", { type: "button", class: "pl-bouton md-modpack", disabled: !peut() || tourne, clic: choisirModpack }, enCours && !zones.barre.childElementCount && el("i", { class: "md-roue" }), "Installer un modpack"));
   }
   function toutRedessiner() { resultats = null; dessiner(); chercher(); }
 
@@ -222,9 +272,9 @@
       for (const f of S.fichiers) { const c = "fichier:" + f, parti = N.retirer.has(c); l.push(ligne(c, { titre: f.replace(/\.jar$/i, ""), icone: "Chest" }, { texte: "Mis à la main" }, parti ? boutonRemettre(c) : boutonRetirer(c, f), parti)); }
       for (const g of S.geres) l.push(ligne(g, { titre: "Plugin" }, { texte: "Géré par Cloudex", seule: true }));
     }
-    zones.installes.replaceChildren(el("h2", { texte: "Installés" }), l.length ? el("div", { class: "md-liste" }, l) : el("p", { class: "md-mot", texte: "Aucun " + mot(N.logiciel) + " pour l’instant." }));
+    zones.installes.replaceChildren(el("h2", { texte: S.modpack ? "Ajoutés au modpack" : "Installés" }), l.length ? el("div", { class: "md-liste" }, l) : el("p", { class: "md-mot", texte: "Aucun " + mot(N.logiciel) + " pour l’instant." }));
     zones.pack.hidden = !S.pack || change();
-    if (S.pack) zones.pack.replaceChildren(el("div", { class: "md-rang" }, el("div", {}, el("img", { src: LOGOS.modrinth, alt: "" }), el("span", {}, el("b", { texte: "Pack pour tes potes" }), el("small", { texte: "Avec Cloudex, ils les installent depuis la page du serveur. Sinon, envoie-leur le lien, il s’ouvre avec l’appli Modrinth." }))), el("button", { type: "button", class: "pl-bouton", texte: "Copier le lien", clic: copier })));
+    if (S.pack) zones.pack.replaceChildren(el("div", { class: "md-rang" }, el("div", {}, el("img", { src: LOGOS.modrinth, alt: "" }), el("span", {}, el("b", { texte: "Pack pour tes potes" }), el("small", { texte: "Avec Cloudex, ils " + (S.modpack ? "l’installent" : "les installent") + " depuis la page du serveur. Sinon, envoie-leur le lien, il s’ouvre avec l’appli Modrinth." }))), el("button", { type: "button", class: "pl-bouton", texte: "Copier le lien", clic: copier })));
   }
   async function copier(ev) {
     const b = ev.currentTarget, lien = location.origin + "/api/pack/" + ctx.serveur.id + ".mrpack";
@@ -239,7 +289,7 @@
   }
   function dessinerResultats() {
     if (!resultats) return zones.liste.replaceChildren(...vides(8));
-    const deja = new Set([...S.mods.filter((m) => m.demande).map((m) => m.projet), ...(N.logiciel === "paper" ? S.geres : []), ...N.ajouter]);
+    const deja = new Set([...S.mods.filter((m) => m.demande).map((m) => m.projet), ...(S.modpack ? S.modpack.mods.map((m) => m.projet) : []), ...(N.logiciel === "paper" ? S.geres : []), ...N.ajouter]);
     const l = resultats.filter((id) => !deja.has(id));
     if (!l.length) return zones.liste.replaceChildren(el("p", { class: "md-mot", texte: souciRecherche || (resultats.length ? "Déjà installé." : "Rien pour " + TYPES[N.logiciel][0] + " " + N.minecraft + ".") }));
     zones.liste.replaceChildren(...l.map((id) => ligne(id, { titre: id }, noteAvant(id), el("button", { type: "button", class: "pl-bouton", texte: "Ajouter", "aria-label": "Ajouter " + infos.get(id).titre, disabled: !peut(), clic: () => { N.ajouter.add(id); apresChoix(); } }))));
@@ -321,18 +371,18 @@
     joueurDit = cle; joueur.hidden = !la;
     if (!la) return;
     const occupe = demande || !!(e && e.enCours), pret = e && e.installe, tl = e && e.lanceur === "tlauncher", voir = (pret && e.aJour) || (!pc && TELEPHONE);
-    const titre = pret ? (e.aJour ? "Tes mods sont prêts" : "Tes mods sont à mettre à jour") : m.requis ? "Il faut " + pluriel(m.requis, "mod", "mods") + " pour jouer ici" : pluriel(m.pack, "mod", "mods") + " en plus, si tu veux";
+    const titre = pret ? (e.aJour ? "Tes mods sont prêts" : "Tes mods sont à mettre à jour") : m.modpack && m.requis ? "Il faut le modpack " + titrePack(m.modpack) + " pour jouer ici" : m.requis ? "Il faut " + pluriel(m.requis, "mod", "mods") + " pour jouer ici" : pluriel(m.pack, "mod", "mods") + " en plus, si tu veux";
     const sous = occupe ? (e && e.etape) || "Installation…" : pret ? (e.aJour ? "Dans " + (tl ? "TLauncher, choisis la version « cloudex-" + CloudexServeur.id + " »." : "le lanceur Minecraft, choisis « " + d.nom + " ».") : "Les mods du serveur ont changé.")
-      : pc ? "Cloudex les installe pour toi, sans toucher à ton Minecraft habituel." : TELEPHONE ? "Ouvre cette page sur ton PC pour les installer." : m.requis ? "Ils s’installent avec l’appli Modrinth, gratuite." : "Tu peux jouer sans.";
-    joueur.replaceChildren(el("img", { src: LOGOS[m.logiciel] || jeu("Knowledge_Book"), alt: TYPES[m.logiciel] ? TYPES[m.logiciel][0] : "" }), el("span", {}, el("b", { texte: titre }), el("small", { texte: sous })),
+      : pc ? "Cloudex " + (m.modpack ? "l’installe" : "les installe") + " pour toi, sans toucher à ton Minecraft habituel." : TELEPHONE ? "Ouvre cette page sur ton PC pour " + (m.modpack ? "l’installer." : "les installer.") : m.requis ? (m.modpack ? "Il s’installe" : "Ils s’installent") + " avec l’appli Modrinth, gratuite." : "Tu peux jouer sans.";
+    joueur.replaceChildren(m.modpack ? Cloudex.iconePack(Cloudex.packConnu(m.modpack.projet) || infos.get(m.modpack.projet) || (lireInfos([m.modpack.projet]).then(() => { joueurDit = ""; }), {})) : el("img", { src: LOGOS[m.logiciel] || jeu("Knowledge_Book"), alt: TYPES[m.logiciel] ? TYPES[m.logiciel][0] : "" }), el("span", {}, el("b", { texte: titre }), el("small", { texte: sous })),
       el("button", { type: "button", class: "pl-bouton" + (voir ? "" : " principal"), disabled: occupe, "aria-busy": occupe ? "true" : null, clic: () => choisirMods(pc, e) }, occupe && el("i", { class: "md-roue" }), voir ? "Voir les mods" : pret ? "Mettre à jour" : "Installer"));
   }
   async function choisirMods(pc, e) {
     const d = CloudexServeur.donnees(), id = CloudexServeur.id;
     if (!listePack || listePack.cle !== d.mods.cle) {
-      try { const r = await fetch("/api/pack/" + id); if (!r.ok) throw 0; listePack = { cle: d.mods.cle, mods: (await r.json()).mods }; }
+      try { const r = await fetch("/api/pack/" + id); if (!r.ok) throw 0; const j = await r.json(); listePack = { cle: d.mods.cle, mods: j.mods, modpack: j.modpack }; }
       catch (x) { return dire("La liste des mods n’a pas pu être lue. Réessaie dans un instant.", true); }
-      await lireInfos(listePack.mods.map((m) => m.projet).filter(Boolean));
+      await lireInfos([...listePack.mods.map((m) => m.projet), listePack.modpack && listePack.modpack.projet].filter(Boolean));
     }
     const sans = new Set((e && e.sans) || []), choix = new Map();
     const rang = (m) => {
@@ -341,10 +391,11 @@
       return el(coche ? "label" : "div", { class: "md-mod" }, el("img", { alt: "", src: ICONE.test(p.icone || "") ? p.icone : jeu("Piston"), class: ICONE.test(p.icone || "") ? null : "jeu" }), el("span", {}, el("b", { texte: p.titre || m.titre }), m.joueurs === "option" ? el("small", { texte: "Nécessaire aux autres" }) : (fr || p.resume) && el("small", { texte: fr || p.resume, lang: fr ? null : "en" })), coche);
     };
     const l = listePack.mods, obli = l.filter((m) => m.joueurs !== "envie"), envie = l.filter((m) => m.joueurs === "envie"), requis = d.mods.requis > 0;
-    const contenu = el("div", { class: "md-pack" }, obli.length > 0 && [el("h3", { texte: requis ? "Obligatoires" : "Avec eux" }), ...obli.map(rang)], envie.length > 0 && [el("h3", { texte: "Si tu veux" }), ...envie.map(rang)]);
+    const mp = listePack.modpack;
+    const contenu = el("div", { class: "md-pack" }, mp && [el("h3", { texte: "Modpack" }), ligne(mp.projet, { titre: titrePack(mp) }, { texte: mp.numero + ", " + pluriel(mp.mods, "mod", "mods"), seule: true })], obli.length > 0 && [el("h3", { texte: mp ? "En plus" : requis ? "Obligatoires" : "Avec eux" }), ...obli.map(rang)], envie.length > 0 && [el("h3", { texte: "Si tu veux" }), ...envie.map(rang)]);
     const boutons = pc ? [{ texte: e && e.aJour ? "Fermer" : "Annuler" }, (!(e && e.aJour) || choix.size > 0) && { texte: e && e.aJour ? "Enregistrer" : e && e.installe ? "Mettre à jour" : "Installer", style: "principal", action: () => { installer(pc, [...choix].filter(([, c]) => !c.checked).map(([k]) => k)); } }]
       : [{ texte: "Fermer" }, !TELEPHONE && { texte: "Ouvrir avec Modrinth", style: "principal", action: () => { location.href = "/api/pack/" + id + ".mrpack"; } }];
-    fenetre({ titre: "Mods de " + d.nom, texte: pc || TELEPHONE ? null : "Il te faut l’appli Modrinth, gratuite. Si tu as Cloudex, connecte-toi sur cette page et il les installe pour toi.", contenu, boutons: boutons.filter(Boolean) });
+    fenetre({ titre: "Mods de " + d.nom, texte: pc || TELEPHONE ? null : "Il te faut l’appli Modrinth, gratuite. Si tu as Cloudex, connecte-toi sur cette page et il les installe pour toi." + (listePack.modpack && l.length ? " Les mods en plus s’ajoutent à la main dans l’appli Modrinth." : ""), contenu, boutons: boutons.filter(Boolean) });
   }
   async function installer(pc, sans) {
     demande = true; dessinerJoueur();

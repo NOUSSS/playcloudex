@@ -1531,7 +1531,9 @@ const LISTE_MODS = "cloudex-mods.json";
 async function modsDuMonde(env, id, h) {
   const d = await jsonDuMonde(env, id, h).catch(() => null);
   if (!d || typeof d !== "object") return { h, logiciel: "inconnu", minecraft: null, chargeur: null, pack: [] };
-  const liste = Array.isArray(d.mods) ? d.mods.filter((m) => m && typeof m === "object") : [];
+  const mods = Array.isArray(d.mods) ? d.mods.filter((m) => m && typeof m === "object") : [];
+  // Les mods du modpack s'installent avec lui, depuis son .mrpack.
+  const modpack = modpackSur(d.modpack, mods.filter((m) => m.duPack).length), liste = modpack ? mods.filter((m) => !m.duPack) : mods;
   // Même règle que ListeMods.Pack : rien à installer tant qu'aucun mod n'est obligatoire chez les joueurs.
   const pack = d.logiciel === "paper" || !liste.some((m) => m.joueurs === "requis" || m.joueurs === "envie") ? [] : liste.filter((m) => m.joueurs !== "non"
     && /^[^/\\:*?"<>|\x00-\x1f]{1,150}\.jar$/.test(m.fichier) && String(m.url).startsWith("https://cdn.modrinth.com/")
@@ -1539,15 +1541,27 @@ async function modsDuMonde(env, id, h) {
     .map((m) => ({ chemin: "mods/" + m.fichier, projet: texteCourt(m.projet, 8) || null, titre: texteCourt(m.titre, 80) || m.fichier, 
       // Pas obligatoire : au choix du joueur (« envie »), sauf s'il sert à un autre mod (« option »).
       joueurs: m.joueurs === "requis" ? "requis" : m.demande && !liste.some((x) => Array.isArray(x.besoins) && x.besoins.includes(m.projet)) ? "envie" : "option", url: m.url, sha1: m.sha1, sha512: m.sha512, taille: m.taille }));
-  const m = { logiciel: texteCourt(d.logiciel, 20) || "inconnu", minecraft: texteCourt(d.minecraft, 20) || null, chargeur: texteCourt(d.chargeur, 40) || null, pack };
+  const m = { logiciel: texteCourt(d.logiciel, 20) || "inconnu", minecraft: texteCourt(d.minecraft, 20) || null, chargeur: texteCourt(d.chargeur, 40) || null, pack, ...(modpack ? { modpack } : {}) };
   // Ce que les joueurs installent, seul : le reste du fichier change sans qu'ils aient rien à refaire.
   const cle = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(m)))).slice(0, 8)].map((x) => x.toString(16).padStart(2, "0")).join("");
   return { h, cle, ...m };
 }
-const vueMods = (m) => (m ? { logiciel: m.logiciel, minecraft: m.minecraft, chargeur: m.chargeur, pack: m.pack.length, requis: m.pack.some((x) => x.joueurs === "requis") ? m.pack.filter((x) => x.joueurs !== "envie").length : 0, cle: m.cle || m.h.slice(0, 16) } : null);
+const modpackSur = (p, mods) => (p && typeof p === "object" && /^[A-Za-z0-9]{8}$/.test(p.projet) && /^[A-Za-z0-9]{8}$/.test(p.version) && String(p.url).startsWith("https://cdn.modrinth.com/")
+  && /^[0-9a-f]{128}$/.test(p.sha512) && Number.isSafeInteger(p.taille) && p.taille > 0
+  ? { projet: p.projet, version: p.version, numero: texteCourt(p.numero, 40) || null, titre: texteCourt(p.titre, 80) || "Modpack", url: p.url, sha512: p.sha512, taille: p.taille, joueurs: ["requis", "envie", "non"].includes(p.joueurs) ? p.joueurs : "requis", mods } : null);
+// Un modpack qui ne sert que sur le serveur ne concerne pas les joueurs.
+const chezLesJoueurs = (m) => (m.modpack && m.modpack.joueurs !== "non" ? m.modpack : null);
+function vueMods(m) {
+  if (!m) return null;
+  const p = chezLesJoueurs(m), enPlus = p ? p.mods : 0;
+  return { logiciel: m.logiciel, minecraft: m.minecraft, chargeur: m.chargeur, pack: m.pack.length + enPlus,
+    requis: (p && p.joueurs === "requis") || m.pack.some((x) => x.joueurs === "requis") ? m.pack.filter((x) => x.joueurs !== "envie").length + enPlus : 0,
+    cle: m.cle || m.h.slice(0, 16), ...(p ? { modpack: { projet: p.projet, titre: p.titre, numero: p.numero } } : {}) };
+}
 // Une appli d'avant lancerait Paper sur un monde Fabric : ses mods, et leurs blocs, y seraient perdus. Elle affiche
 // « La place est réservée à … ».
-const tropVieille = (s, corps) => !!s.mods && s.mods.logiciel !== "paper" && !(Array.isArray(corps.sait) && corps.sait.includes("logiciel"));
+// Pareil pour un modpack : ses mods seraient lancés sans le Java qu'il leur faut.
+const tropVieille = (s, corps) => !!s.mods && s.mods.logiciel !== "paper" && !["logiciel", ...(s.mods.modpack ? ["modpack"] : [])].every((x) => Array.isArray(corps.sait) && corps.sait.includes(x));
 // La liste changée pendant une partie vaut dès que ce serveur-là ne tourne plus.
 const finirMods = (s) => { if (s.modsApres) { s.mods = s.modsApres; delete s.modsApres; } };
 const RESERVE_A_JOUR = { pseudo: "ceux qui ont mis Cloudex à jour", machine: "", jusqua: 0 };
@@ -2605,7 +2619,7 @@ async function routesPubliques(req, env, url) {
   if (url.pathname === "/public/icone") return iconePublique(env, id, s);
   if (url.pathname === "/public/pack") {
     const p = await env.COORD.get(env.COORD.idFromName(id)).fetch(new Request("https://coordinateur/pack", { headers: { "x-salon": id } })).then((r) => r.json());
-    return p.pack && p.pack.length ? json({ nom: s.nom, ...p }) : json({ erreur: "absent" }, 404);
+    return (p.pack && p.pack.length) || p.modpack ? json({ nom: s.nom, ...p }) : json({ erreur: "absent" }, 404);
   }
   // joueursMasques (registre, par serveur) : UUID cachés de la vue publique (comptes en double de
   // l'admin…), plus les bannis du serveur (banned-players.json). Leurs fichiers restent dans le monde.
@@ -3126,6 +3140,7 @@ export class Coordinateur {
       // Dernier serveur éteint proprement : par qui, quand, pourquoi (/liberer).
       arret: s.arret || null,
       mods: vueMods(s.mods),
+      modpacks: true,   // une appli n'en crée pas tant que ce Worker ne sait pas les relire
       genre: s.genre || undefined,   // « pvp » : la page du site n'est pas celle d'une survie (genreDe)
       acces: this.vueAcces(s),
     };
@@ -3438,7 +3453,7 @@ export class Coordinateur {
 
       // Le pack des joueurs d'un serveur moddé, pour /public/pack.
       case "/pack":
-        return json(s.mods ? { logiciel: s.mods.logiciel, minecraft: s.mods.minecraft, chargeur: s.mods.chargeur, pack: s.mods.pack } : { pack: [] });
+        return json(s.mods ? { logiciel: s.mods.logiciel, minecraft: s.mods.minecraft, chargeur: s.mods.chargeur, pack: s.mods.pack, ...(chezLesJoueurs(s.mods) ? { modpack: s.mods.modpack } : {}) } : { pack: [] });
 
       // Connexion directe : le plugin Cloudex de l'hôte (avec le code du serveur) demande si un joueur
       // Java qui se connecte peut entrer.

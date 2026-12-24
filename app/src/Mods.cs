@@ -29,6 +29,7 @@ namespace SurvieGifi
         // le pack des joueurs.
         public string Joueurs;
         public bool Serveur = true;
+        public bool DuPack;                                    // vient du modpack : ni retiré ni changé seul
         public bool Demande;                                   // choisi par quelqu'un ; sinon là parce qu'un autre en a besoin
         public List<string> Besoins = new List<string>();      // projets dont il a besoin
 
@@ -39,7 +40,7 @@ namespace SurvieGifi
                 Projet = Json.Texte(d, "projet"), Version = Json.Texte(d, "version"), Numero = Json.Texte(d, "numero"), Titre = Json.Texte(d, "titre"),
                 Fichier = Json.Texte(d, "fichier"), Url = Json.Texte(d, "url"), Sha1 = Json.Texte(d, "sha1"), Sha512 = Json.Texte(d, "sha512"),
                 Taille = Json.Nombre(d, "taille"), Joueurs = Json.Texte(d, "joueurs") ?? "option", Serveur = Json.Vrai(d, "serveur"),
-                Demande = Json.Vrai(d, "demande"), Besoins = Json.Textes(d, "besoins")
+                Demande = Json.Vrai(d, "demande"), DuPack = Json.Vrai(d, "duPack"), Besoins = Json.Textes(d, "besoins")
             };
         }
 
@@ -49,7 +50,7 @@ namespace SurvieGifi
             {
                 { "projet", Projet }, { "version", Version }, { "numero", Numero }, { "titre", Titre }, { "fichier", Fichier }, { "url", Url },
                 { "sha1", Sha1 }, { "sha512", Sha512 }, { "taille", Taille }, { "joueurs", Joueurs }, { "serveur", Serveur },
-                { "demande", Demande }, { "besoins", Besoins.ToArray() }
+                { "demande", Demande }, { "duPack", DuPack }, { "besoins", Besoins.ToArray() }
             };
         }
     }
@@ -60,6 +61,7 @@ namespace SurvieGifi
 
         public string Logiciel = "paper", Minecraft, Chargeur;
         public List<ModServeur> Mods = new List<ModServeur>();
+        public Modpack Modpack;                                // celui d'où viennent les mods DuPack (Modpacks.cs), ou null
         // Jars que l'appli a mis elle-même (« mods/x.jar » : sha512) : les seuls qu'elle remplace ou retire.
         public Dictionary<string, string> Poses = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         // Fichiers mis à la main que quelqu'un a retirés pendant que le serveur tournait.
@@ -87,6 +89,7 @@ namespace SurvieGifi
             l.Chargeur = Json.Texte(d, "chargeur");
             l.LogicielPose = Json.Texte(d, "logicielPose");
             l.MondeCommun = Json.Vrai(d, "mondeCommun");
+            l.Modpack = Modpack.Depuis(Json.Dico(d, "modpack"));
             l.Mods = Json.Dicos(d, "mods").Select(ModServeur.Depuis).Where(m => m.Projet != null && Modrinth.NomSur(m.Fichier)).ToList();
             foreach (var p in Json.Dico(d, "poses") ?? new Dictionary<string, object>()) l.Poses[p.Key] = p.Value as string;
             l.ARetirer = Json.Textes(d, "aRetirer").Where(Modrinth.NomSur).ToList();
@@ -110,7 +113,7 @@ namespace SurvieGifi
             return new UTF8Encoding(false).GetBytes(Json.Serialiseur.Serialize(new Dictionary<string, object>
             {
                 { "logiciel", Logiciel }, { "minecraft", Minecraft }, { "chargeur", Chargeur }, { "logicielPose", LogicielPose }, { "mondeCommun", MondeCommun },
-                { "mods", Mods.Select(m => m.VersJson()).ToArray() }, { "poses", Poses.ToDictionary(p => p.Key, p => (object)p.Value) },
+                { "modpack", Modpack == null ? null : Modpack.VersJson() }, { "mods", Mods.Select(m => m.VersJson()).ToArray() }, { "poses", Poses.ToDictionary(p => p.Key, p => (object)p.Value) },
                 { "aRetirer", ARetirer.ToArray() }, { "ranges", Ranges.ToDictionary(r => r.Key, r => (object)r.Value.ToArray()) }
             }));
         }
@@ -148,18 +151,19 @@ namespace SurvieGifi
             get { string h; return EnTrop().Count > 0 || Voulus().Any(v => !Poses.TryGetValue(v.Key, out h) || h != v.Value.Sha512); }
         }
 
-        // Le pack des potes : tout ce qui sert aux joueurs, aux versions du serveur.
+        // Le pack des potes : tout ce qui sert aux joueurs, aux versions du serveur. Sans les mods du modpack, qu'ils lisent
+        // eux-mêmes dans le sien.
         public List<ModServeur> Pack()
         {
             if (!Modde || !Mods.Any(m => m.Joueurs == "requis" || m.Joueurs == "envie")) return new List<ModServeur>();
-            return Mods.Where(m => m.Joueurs != "non").ToList();
+            return Mods.Where(m => m.Joueurs != "non" && !m.DuPack).ToList();
         }
 
         // Dépendances que plus personne ne demande.
         public void Nettoyer()
         {
             var utiles = new HashSet<string>();
-            var aVoir = new Queue<ModServeur>(Mods.Where(m => m.Demande));
+            var aVoir = new Queue<ModServeur>(Mods.Where(m => m.Demande || m.DuPack));
             while (aVoir.Count > 0)
             {
                 var m = aVoir.Dequeue();
@@ -194,7 +198,9 @@ namespace SurvieGifi
             return nom != null && Regex.IsMatch(nom, "^[^\\\\/:*?\"<>|\\x00-\\x1f.][^\\\\/:*?\"<>|\\x00-\\x1f]{0,140}\\.jar$", RegexOptions.IgnoreCase);
         }
 
-        static object Appel(string chemin)
+        public static bool IdentifiantSur(string id) { return Identifiant.IsMatch(id ?? ""); }
+
+        public static object Appel(string chemin)
         {
             for (int essai = 1; ; essai++)
             {
@@ -287,6 +293,7 @@ namespace SurvieGifi
                     continue;
                 }
                 var m = l.Mods.FirstOrDefault(x => x.Projet == r);
+                if (m != null && m.DuPack) throw new Exception(m.Titre + " fait partie du modpack");
                 if (m != null) m.Demande = false;
             }
             var file = new Queue<Demande>();
@@ -306,6 +313,7 @@ namespace SurvieGifi
                     if (d.Pour == null && deja != null) deja.Demande = true;
                     continue;
                 }
+                if (deja != null && deja.DuPack) throw new Exception(deja.Titre + " est déjà dans le modpack");
                 string gere;
                 if (!l.Modde && Geres.TryGetValue(d.Projet, out gere) && presents.Contains(gere, StringComparer.OrdinalIgnoreCase))
                 {
@@ -330,7 +338,7 @@ namespace SurvieGifi
                 faits.Add(mod.Projet);
                 Doublon(l, mod, presents);
                 l.Mods.Add(mod);
-                if (l.Mods.Count > ModsMax) throw new Exception("pas plus de " + ModsMax + " mods");
+                if (l.Mods.Count(m => !m.DuPack) > ModsMax) throw new Exception("pas plus de " + ModsMax + " mods");
                 foreach (var dep in dependances)
                 {
                     string p = Json.Texte(dep, "project_id"), sorte = Json.Texte(dep, "dependency_type");
@@ -444,26 +452,59 @@ namespace SurvieGifi
             {
                 // Un par un : un mod qui n'existe pas là n'emporte pas les autres.
                 if (Derniere(p, l) == null) { perdus.Add(Titre(p)); continue; }
-                try { l = Changer(l, new[] { new KeyValuePair<string, string>(p, null) }, new string[0], presents); }
-                catch (Exception ex)
-                {
-                    if (ex.Message.StartsWith("Modrinth ne répond pas")) throw;
-                    perdus.Add(Titre(p));
-                }
+                l = AjouterSiPossible(l, p, presents, perdus);
             }
             return l;
+        }
+
+        // Un mod qui n'existe pas là va dans « perdus ».
+        public static ListeMods AjouterSiPossible(ListeMods l, string projet, ICollection<string> presents, List<string> perdus)
+        {
+            try { return Changer(l, new[] { new KeyValuePair<string, string>(projet, null) }, new string[0], presents); }
+            catch (Exception ex)
+            {
+                if (ex.Message.StartsWith("Modrinth ne répond pas")) throw;
+                perdus.Add(Titre(projet));
+                return l;
+            }
+        }
+
+        // Les versions Modrinth de ces jars, d'un seul appel : sha512 → version (API v3). Un jar inconnu n'y est pas.
+        public static Dictionary<string, Dictionary<string, object>> ParEmpreinte(IEnumerable<string> sha512)
+        {
+            var corps = new Dictionary<string, object> { { "hashes", sha512.ToArray() }, { "algorithm", "sha512" } };
+            for (int essai = 1; ; essai++)
+            {
+                try
+                {
+                    var d = Json.Serialiseur.DeserializeObject(Web.Envoyer(Api + "v3/version_files", Json.Serialiseur.Serialize(corps))) as Dictionary<string, object>;
+                    return d.Where(v => v.Value is Dictionary<string, object>).ToDictionary(v => v.Key.ToLowerInvariant(), v => (Dictionary<string, object>)v.Value);
+                }
+                catch (WebException ex) { if (essai >= 3) throw new Exception("Modrinth ne répond pas (" + ex.Message + ")"); }
+                Thread.Sleep(1500 * essai);
+            }
         }
 
         // ---------- fichiers ----------
 
         static string Reserve_ { get { return Path.Combine(Chemins.Cache, "mods"); } }
 
+        static string DansReserve(string sha512) { return Path.Combine(Reserve_, sha512 + ".jar"); }
+        public static bool EnReserve(string sha512) { return File.Exists(DansReserve(sha512)); }
+
+        // Un jar apporté par un modpack, sans adresse à lui.
+        public static void Ranger(string sha512, byte[] jar)
+        {
+            Directory.CreateDirectory(Reserve_);
+            File.WriteAllBytes(DansReserve(sha512), jar);
+        }
+
         // Le jar d'un mod, téléchargé dans la réserve de ce PC s'il n'y est pas (une par empreinte).
         public static string Telecharger(ModServeur m, Action<long, long> progression, CancellationToken annulation)
         {
-            string f = Path.Combine(Reserve_, m.Sha512 + ".jar");
+            string f = DansReserve(m.Sha512);
             if (File.Exists(f) && Sha512(f) == m.Sha512) { File.SetLastWriteTime(f, DateTime.Now); return f; }
-            if (m.Url == null || !m.Url.StartsWith(Cdn)) throw new Exception("adresse de " + m.Titre + " refusée");
+            if (!ContenuPack.AdresseSure(m.Url)) throw new Exception("adresse de " + m.Titre + " refusée");
             Directory.CreateDirectory(Reserve_);
             string partiel = f + "." + Guid.NewGuid().ToString("N") + ".partiel";
             try
@@ -496,6 +537,7 @@ namespace SurvieGifi
         public static void Precharger(ListeMods l, Action<string, long, long> progression, CancellationToken annulation)
         {
             string h;
+            if (l.Voulus().Any(v => v.Value.Url == null && (!l.Poses.TryGetValue(v.Key, out h) || h != v.Value.Sha512))) Modpacks.Reprendre(l, annulation);
             var liste = l.Voulus().Where(v => !l.Poses.TryGetValue(v.Key, out h) || h != v.Value.Sha512).Select(v => v.Value).ToList();
             for (int i = 0; i < liste.Count; i++)
             {
@@ -683,6 +725,8 @@ namespace SurvieGifi
         }
 
         public static string ArgumentsGarde(int port) { return "-javaagent:" + Garde + "=0.0.0.0:" + port + ":" + (port + 1) + " "; }
+
+        public static string ArgumentsGardeSeule(int port) { return "-Xmx64M -cp " + Garde + " Garde 0.0.0.0:" + port + ":" + (port + 1); }
 
         // ---------- un monde de Paper pour Fabric et NeoForge ----------
 

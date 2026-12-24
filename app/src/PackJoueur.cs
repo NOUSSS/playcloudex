@@ -22,6 +22,7 @@ namespace SurvieGifi
     {
         public string Id, Nom, Logiciel, Minecraft, Chargeur;
         public List<ModServeur> Mods = new List<ModServeur>();
+        public Modpack Modpack;           // en plus : le modpack du serveur, lu ici dans son .mrpack
 
         const string Versions = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
         const string FichierEtat = "cloudex-pack.json";
@@ -52,6 +53,8 @@ namespace SurvieGifi
             if (p.Logiciel != "fabric" && p.Logiciel != "neoforge") throw new Exception("ce serveur demande une version plus récente de Cloudex");
             // Ces deux-là vont dans des adresses et des noms de fichiers.
             if (!Paper.VersionFinale.IsMatch(p.Minecraft ?? "") || !Regex.IsMatch(p.Chargeur ?? "", @"^[0-9A-Za-z.+-]{1,40}$")) throw new Exception("la liste des mods est illisible");
+            p.Modpack = Modpack.Depuis(Json.Dico(d, "modpack"));
+            if (p.Modpack != null && !Regex.IsMatch(p.Modpack.Sha512 ?? "", "^[0-9a-f]{128}$")) throw new Exception("la liste des mods est illisible");
             foreach (var m in Json.Dicos(d, "pack"))
             {
                 string fichier = (Json.Texte(m, "chemin") ?? "").StartsWith("mods/") ? Json.Texte(m, "chemin").Substring(5) : null;
@@ -77,35 +80,90 @@ namespace SurvieGifi
             string moteur = Logiciel + " " + Minecraft + " " + Chargeur;
             var voulus = Mods.Where(m => m.Joueurs != "envie" || m.Projet == null || !sans.Contains(m.Projet)).ToList();
 
-            // Tout est téléchargé avant de toucher à quoi que ce soit.
-            long total = voulus.Sum(m => m.Taille), fait = 0;
-            var jars = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var m in voulus)
+            string temp = Path.Combine(Chemins.Cache, "modpack-joueur-" + Id);
+            try
             {
-                long debut = fait;
-                jars[m.Fichier] = Modrinth.Telecharger(m, (f, t) => suivre("Mods du serveur", debut + f, total), annulation);
-                fait += m.Taille;
-            }
-            var version = Installe(jeu, Id) && Json.Texte(avant, "moteur") == moteur ? null : Fabriquer(jeu, dossier, suivre, annulation);
+                // Tout est téléchargé avant de toucher à quoi que ce soit.
+                var jars = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                Dictionary<string, string> notes = Json.Dico(avant, "fichiers") == null ? new Dictionary<string, string>() : Json.Dico(avant, "fichiers").ToDictionary(f => f.Key, f => f.Value as string),
+                    reglages = new Dictionary<string, string>();
+                string options = null;
+                if (Modpack != null) reglages = LireModpack(temp, voulus, jars, ref notes, out options, suivre, annulation);
+                else if (notes.Count > 0) reglages = Modpacks.Changements(notes, new Dictionary<string, string>(), out notes);   // le serveur n'a plus de modpack
+                long total = voulus.Sum(m => m.Taille), fait = 0;
+                foreach (var m in voulus)
+                {
+                    long debut = fait;
+                    jars[m.Fichier] = Modrinth.Telecharger(m, (f, t) => suivre("Mods du serveur", debut + f, total), annulation);
+                    fait += m.Taille;
+                }
+                var version = Installe(jeu, Id) && Json.Texte(avant, "moteur") == moteur ? null : Fabriquer(jeu, dossier, suivre, annulation);
 
-            try { Poser(jeu, dossier, mods, avant, jars, version); }
-            catch (IOException ex) { throw new Exception("ferme Minecraft, puis réessaie (" + ex.Message.TrimEnd('.') + ")"); }
-            catch (UnauthorizedAccessException ex) { throw new Exception("ferme Minecraft, puis réessaie (" + ex.Message.TrimEnd('.') + ")"); }
-            Json.Ecrire(Path.Combine(dossier, FichierEtat), new Dictionary<string, object>
-            {
-                { "nom", Nom }, { "moteur", moteur }, { "cle", cle }, { "jars", jars.Keys.ToArray() }, { "sans", sans.ToArray() }, { "vus", facultatifs.ToArray() }
-            });
+                try { Poser(jeu, dossier, mods, avant, jars, version, reglages, options, Modpack == null ? 0 : jars.Count); }
+                catch (IOException ex) { throw new Exception("ferme Minecraft, puis réessaie (" + ex.Message.TrimEnd('.') + ")"); }
+                catch (UnauthorizedAccessException ex) { throw new Exception("ferme Minecraft, puis réessaie (" + ex.Message.TrimEnd('.') + ")"); }
+                Json.Ecrire(Path.Combine(dossier, FichierEtat), new Dictionary<string, object>
+                {
+                    { "nom", Nom }, { "moteur", moteur }, { "cle", cle }, { "jars", jars.Keys.ToArray() }, { "sans", sans.ToArray() }, { "vus", facultatifs.ToArray() },
+                    { "fichiers", notes.ToDictionary(n => n.Key, n => (object)n.Value) }
+                });
+            }
+            finally { try { if (Directory.Exists(temp)) Directory.Delete(temp, true); } catch { } }
         }
 
-        void Poser(string jeu, string dossier, string mods, Dictionary<string, object> avant, Dictionary<string, string> jars, Dictionary<string, object> version)
+        // Où les modpacks rangent les options du jeu proposées à la première ouverture.
+        static readonly string[] OptionsDuPack = { "options.txt", "config/yosbr/options.txt", "config/defaultoptions/options.txt", "configureddefaults/options.txt" };
+
+        // Les mods du modpack vont dans « voulus » et « jars » ; renvoie les autres fichiers à poser ou à retirer (null).
+        Dictionary<string, string> LireModpack(string temp, List<ModServeur> voulus, Dictionary<string, string> jars, ref Dictionary<string, string> notes, out string options,
+            Action<string, long, long> suivre, CancellationToken annulation)
+        {
+            if (Directory.Exists(temp)) Directory.Delete(temp, true);
+            Directory.CreateDirectory(temp);
+            using (var contenu = new ContenuPack(Modpack.Telecharger((f, t) => suivre(Modpack.Titre, f, t), annulation)))
+            {
+                foreach (var f in contenu.Fichiers.Where(f => f.EstMod && f.Client))
+                {
+                    string nom = f.Chemin.Substring(5);
+                    if (voulus.Any(m => string.Equals(m.Fichier, nom, StringComparison.OrdinalIgnoreCase))) continue;
+                    voulus.Add(new ModServeur { Titre = nom, Fichier = nom, Url = f.Url, Sha512 = f.Sha512, Taille = f.Taille });
+                }
+                int n = 0;
+                foreach (var e in contenu.Apportes(false).Where(e => e.Key.StartsWith("mods/") && Modrinth.NomSur(e.Key.Substring(5))))
+                {
+                    string nom = e.Key.Substring(5), vers = Path.Combine(temp, "m" + n++);
+                    voulus.RemoveAll(m => string.Equals(m.Fichier, nom, StringComparison.OrdinalIgnoreCase));
+                    File.WriteAllBytes(vers, PaquetPvp.Contenu(e.Value));
+                    jars[nom] = vers;
+                }
+                var fichiers = Modpacks.Extraire(contenu, false, temp, suivre, annulation);
+                options = OptionsDuPack.Where(fichiers.ContainsKey).Select(o => fichiers[o]).FirstOrDefault();
+                // Ses options et sa liste de serveurs sont au joueur ; notre état n'est à personne d'autre.
+                foreach (string f in new[] { "options.txt", "servers.dat", FichierEtat }) fichiers.Remove(f);
+                return Modpacks.Changements(notes, fichiers, out notes);
+            }
+        }
+
+        void Poser(string jeu, string dossier, string mods, Dictionary<string, object> avant, Dictionary<string, string> jars, Dictionary<string, object> version,
+            Dictionary<string, string> reglages, string options, int nombre)
         {
             Directory.CreateDirectory(mods);
+            if (options != null && !File.Exists(Path.Combine(dossier, "options.txt"))) OptionsDuJoueur(Path.Combine(jeu, "options.txt"), options, Path.Combine(dossier, "options.txt"));
             if (avant.Count == 0) Reprendre(jeu, dossier);
             // Coupé en route, l'essai suivant sait quand même quels jars sont à nous, et refait tout.
             Json.Ecrire(Path.Combine(dossier, FichierEtat), new Dictionary<string, object>
             {
-                { "nom", Nom }, { "jars", Json.Textes(avant, "jars").Union(jars.Keys).ToArray() }, { "sans", Json.Textes(avant, "sans").ToArray() }, { "vus", Json.Textes(avant, "vus").ToArray() }
+                { "nom", Nom }, { "jars", Json.Textes(avant, "jars").Union(jars.Keys).ToArray() }, { "sans", Json.Textes(avant, "sans").ToArray() }, { "vus", Json.Textes(avant, "vus").ToArray() },
+                { "fichiers", Json.Dico(avant, "fichiers") }
             });
+            int longs = 0;
+            foreach (var r in reglages)
+            {
+                string chemin = Path.Combine(dossier, r.Key.Replace('/', Path.DirectorySeparatorChar));
+                if (r.Value != null) { if (!Modpacks.Copier(r.Value, chemin)) longs++; }
+                else if (chemin.Length < 248 && File.Exists(chemin)) File.Delete(chemin);
+            }
+            if (longs > 0) Program.JournalFichier("[Appli] Modpack de " + Nom + " : " + longs + " fichiers laissés, leur chemin est trop long pour Windows.");
             // Nos jars d'avant partent, ceux que le joueur a ajoutés restent.
             foreach (var f in Json.Textes(avant, "jars").Where(f => Modrinth.NomSur(f) && !jars.ContainsKey(f))) File.Delete(Path.Combine(mods, f));
             foreach (var j in jars)
@@ -125,7 +183,22 @@ namespace SurvieGifi
                 File.Delete(Path.ChangeExtension(f, ".jar"));
                 File.WriteAllText(f, Json.Serialiseur.Serialize(version), new UTF8Encoding(false));
             }
-            Inscrire(jeu, Id, Nom);
+            Inscrire(jeu, Id, Nom, nombre);
+        }
+
+        // Les options du modpack (packs de textures, réglages de ses mods), avec la langue, les touches de base, la souris et le son du joueur.
+        static readonly Regex AuJoueur = new Regex(@"^(lang|mouseSensitivity|invertYMouse|mainHand|guiScale|fov|soundCategory_\w+|key_key\.(forward|left|back|right|jump|sneak|sprint|inventory|drop|chat|swapOffhand|hotbar\.\d)):");
+        static void OptionsDuJoueur(string siennes, string pack, string vers)
+        {
+            var l = File.ReadAllLines(pack, Encoding.UTF8).ToList();
+            if (File.Exists(siennes))
+                foreach (string ligne in File.ReadAllLines(siennes, Encoding.UTF8).Where(x => AuJoueur.IsMatch(x)))
+                {
+                    string cle = ligne.Substring(0, ligne.IndexOf(':') + 1);
+                    l.RemoveAll(x => x.StartsWith(cle));
+                    l.Add(ligne);
+                }
+            File.WriteAllLines(vers, l, new UTF8Encoding(false));
         }
 
         // Première fois : ses touches, ses réglages et sa liste de serveurs, comme dans son Minecraft normal.
@@ -221,7 +294,8 @@ namespace SurvieGifi
             catch { return true; }   // illisible : le lanceur est en train d'écrire
         }
 
-        public static void Inscrire(string jeu, string id, string nom)
+        // mods : ceux d'un modpack, à qui les 2 Go du lanceur ne suffisent pas. Un choix du joueur reste.
+        public static void Inscrire(string jeu, string id, string nom, int mods = 0)
         {
             foreach (var f in Profils(jeu))
             {
@@ -234,6 +308,7 @@ namespace SurvieGifi
                 moi["type"] = "custom";
                 moi["lastVersionId"] = Version(id);
                 moi["gameDir"] = Dossier(jeu, id);
+                if (mods > 0 && Json.Texte(moi, "javaArgs") == null) moi["javaArgs"] = "-Xmx" + (mods > 100 ? 6 : 4) + "G";
                 p[Version(id)] = moi;
                 string tmp = f + ".cloudex";
                 File.WriteAllText(tmp, Json.Serialiseur.Serialize(d), new UTF8Encoding(false));
