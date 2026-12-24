@@ -312,6 +312,7 @@ namespace Cloudex
     class Moi
     {
         public string Machine, Pseudo, Pc;
+        public string PseudoPalworld;   // pris de Steam ou tapé pour Palworld : jamais présenté à un serveur Minecraft
         public string Lanceur;       // dernier pseudo lu dans le launcher (null : jamais lu)
         public string Quitte;        // empreinte du compte d'avant, tant que le site ne sait pas que ce PC l'a quitté (Canal.cs)
         public bool Distance;   // lancement à distance autorisé (Fenetre.cs)
@@ -331,6 +332,7 @@ namespace Cloudex
                 moi.Pc = Json.Texte(d, "pc");
                 moi.Phrase = Json.Texte(d, "phrase");
                 moi.Lanceur = Json.Texte(d, "lanceur");
+                moi.PseudoPalworld = Json.Texte(d, "pseudoPalworld");
                 moi.Quitte = Json.Texte(d, "quitte");
                 moi.Distance = Json.Vrai(d, "distance");
                 moi.AQuitter = Json.Textes(d, "aQuitter");
@@ -363,6 +365,15 @@ namespace Cloudex
             return suivre;
         }
 
+        // Le pseudo à donner à un serveur de ce jeu ; null s'il reste à trouver.
+        public string PseudoPour(bool palworld)
+        {
+            string nom = palworld && !string.IsNullOrEmpty(PseudoPalworld) ? PseudoPalworld : Pseudo;
+            return string.IsNullOrEmpty(nom) ? null : nom;
+        }
+
+        public void Nommer(string texte, bool palworld) { if (palworld) PseudoPalworld = texte; else Pseudo = texte; }
+
         static string Empreinte()
         {
             string pc = null;
@@ -374,7 +385,7 @@ namespace Cloudex
 
         public void Enregistrer()
         {
-            try { Json.Ecrire(Chemins.Moi, new Dictionary<string, object> { { "machine", Machine }, { "pseudo", Pseudo }, { "pc", Pc }, { "phrase", Phrase }, { "lanceur", Lanceur }, { "quitte", Quitte }, { "distance", Distance }, { "aQuitter", AQuitter.ToArray() } }); }
+            try { Json.Ecrire(Chemins.Moi, new Dictionary<string, object> { { "machine", Machine }, { "pseudo", Pseudo }, { "pseudoPalworld", PseudoPalworld }, { "pc", Pc }, { "phrase", Phrase }, { "lanceur", Lanceur }, { "quitte", Quitte }, { "distance", Distance }, { "aQuitter", AQuitter.ToArray() } }); }
             catch { }
         }
     }

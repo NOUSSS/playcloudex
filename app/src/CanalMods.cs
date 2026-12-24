@@ -282,7 +282,7 @@ namespace Cloudex
             prochainSignal = DateTime.Now;     // les autres PC voient tout de suite que ce n'est pas un démarrage
             var sync = synchro;
             var connu = pluginsManifeste;
-            string j = jeton, pseudo = moi.Pseudo, id = actuel.Id, dossier = Ici.Envoi + "-mods", erreur = null;
+            string j = jeton, pseudo = PseudoIci, id = actuel.Id, dossier = Ici.Envoi + "-mods", erreur = null;
             Manifeste publie = null;
             ListeMods l = null;
             ChangerEtat(Etat.Synchro, titre);

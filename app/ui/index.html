@@ -2933,7 +2933,7 @@
     }
   }
 
-  // « Mon compte » : le pseudo de ce PC, lu dans le launcher Minecraft (Reglages.cs, PseudoMinecraft).
+  // « Mon compte » : le pseudo de ce PC, lu dans le launcher Minecraft ou Steam (Reglages.cs).
   let pseudoAffiche = null;
   function afficherPseudo(e) {
     if (pseudoAffiche === (e.pseudo || "")) return;
@@ -3171,11 +3171,11 @@
         $("modalAide").className = "aide err";
         return false;
       }
-      envoyer({ action: "pseudo", texte: v });
+      envoyer({ action: "pseudo", texte: v, palworld: !!m.palworld });
     };
-    ouvrirModal({ titre: "Ton pseudo Minecraft",
+    ouvrirModal({ titre: m.palworld ? "Ton pseudo" : "Ton pseudo Minecraft",
       texte: "Il sert à montrer aux autres qui héberge le serveur, et à savoir quand tu quittes la partie.",
-      champ: { valeur: m.actuel || "", placeholder: "Kenzo92", aide: "Ton pseudo Java, tel qu’il apparaît en jeu." },
+      champ: { valeur: m.actuel || "", placeholder: "Kenzo92", aide: m.palworld ? "Le nom de ton personnage en jeu." : "Ton pseudo Java, tel qu’il apparaît en jeu." },
       boutons: m.actuel ? [{ texte: "Annuler", action: () => {} }, { texte: "Valider", style: "vert", action: valider }] : [{ texte: "Valider", style: "vert", action: valider }],
       echap: !!m.actuel, garde: true });
     $("modalChamp").onkeydown = (ev) => { if (ev.key === "Enter" && valider() !== false) fermerModal(); };
