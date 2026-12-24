@@ -258,7 +258,7 @@ namespace Cloudex
             public Dictionary<string, object> Dico { get { return Donnees as Dictionary<string, object>; } }
         }
 
-        static string Fichier { get { return Path.Combine(Chemins.App, "desec.json"); } }
+        static string Fichier { get { return Path.Combine(Chemins.AppGroupe, "desec.json"); } }
 
         static Reponse Appeler(string methode, string chemin, object corps, string jeton)
         {
