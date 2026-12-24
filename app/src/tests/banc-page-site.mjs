@@ -1,9 +1,6 @@
-// Banc de la page d'un serveur (site/serveur.html) dans un vrai navigateur, sur le faux site de
-// faux-site.mjs. Toute requête qui sortirait de ce faux site est coupée : aucun réseau.
+// Banc de la page d'un serveur (site/serveur.html) dans un vrai navigateur, sur faux-site.mjs, en quatre
+// morceaux à la fois (morceaux.mjs). Sans Playwright et son Chromium, il est sauté : il le dit et rend 0.
 // Usage : node banc-page-site.mjs <dépôt> [dossier où écrire des captures]
-// Lancé en quatre morceaux à la fois (morceaux.mjs), chacun avec son faux site et son navigateur.
-// Il lui faut Playwright et son Chromium (présents dans les sessions cloud). Sans eux le banc est
-// sauté : il le dit et rend 0. verifier.sh n'installe jamais rien.
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import { fauxSite } from "./faux-site.mjs";
@@ -40,9 +37,8 @@ const attendre = async (p, ms) => {
   do { await dessine(); await p.waitForTimeout(50); } while ((v.requetes.size || Date.now() - v.bouge < 250) && Date.now() < limite);
   await dessine();
 };
-// Une page neuve (stockage du navigateur vide) à la largeur voulue, une seconde et demie après son
-// ouverture. Sous 500 px, le navigateur se comporte en téléphone (écran tactile, page qui s'élargit
-// dès qu'un élément dépasse).
+// Une page neuve, une seconde et demie après son ouverture. Sous 500 px, le navigateur se comporte en
+// téléphone.
 async function ouvrir(chemin, largeur = 1280) {
   const c = await contexteNeuf({ viewport: { width: largeur, height: 900 }, deviceScaleFactor: captures ? 2 : 1, isMobile: largeur < 500, hasTouch: largeur < 500 });
   await c.route("**/*", (r) => (r.request().url().startsWith(B + "/") ? r.continue() : r.abort()));
@@ -72,7 +68,7 @@ for (const [chemin, jeu] of [["/test", "minecraft"], ["/pal", "palworld"]]) {
   await fermer(p);
 }
 
-// ---------- un sondage sans changement ne refait rien (plan 014) ----------
+// ---------- un sondage sans changement ne refait rien ----------
 for (const chemin of ["/test", "/pal"]) {
   if (!tour()) continue;
   const p = await ouvrir(chemin);
@@ -124,7 +120,7 @@ if (tour()) {
   await fermer(p);
 }
 
-// ---------- l'adresse demande le code (choix de nouss, 23/12/2026) ----------
+// ---------- l'adresse demande le code (choix de nouss) ----------
 if (tour()) {
   const garde = etat.adresses; etat.adresses = null;
   const p = await ouvrir("/test");
@@ -143,7 +139,7 @@ if (tour()) {
   await fermer(p);
 }
 
-// ---------- pannes passagères et fiche introuvable (plan 015) ----------
+// ---------- pannes passagères et fiche introuvable ----------
 if (tour()) {
   // La carte et les progrès échouent une fois : ils reviennent au sondage suivant.
   etat.echecs["/api/carte"] = 1; etat.echecs["/api/progres"] = 1;
@@ -190,7 +186,7 @@ if (tour()) {
 
   // Fiche d'un joueur qui n'existe pas : ni squelette, ni chiffres d'un autre.
   const fiche = (p) => p.evaluate(() => { const vus = (s) => [...document.querySelectorAll(s)].filter((x) => x.offsetParent).length;
-    const h1 = document.querySelector("#ficheAbsente h1");   // l'écran « Joueur introuvable » (plan 036)
+    const h1 = document.querySelector("#ficheAbsente h1");   // l'écran « Joueur introuvable »
     return { nom: h1 && h1.offsetParent ? h1.textContent : "", titre: document.title, squelettes: vus("#fiche .squelette") + vus("#fiche .ebauche"),
       reste: ["fichePuces", "ficheTuiles", "vueStuff", "vueInventaire", "vueStats", "vueProgres"].map((id) => document.getElementById(id)).filter((x) => x.offsetParent && x.textContent.trim()).map((x) => x.id) }; });
   const propre = (r) => r.nom === "Joueur introuvable" && r.squelettes === 0 && !r.reste.length && !/Kenzo|Jean Michel/.test(r.titre);
@@ -228,7 +224,7 @@ if (tour()) {
   await fermer(p);
 }
 
-// ---------- chargement sans saut (plan 036) ----------
+// ---------- chargement sans saut ----------
 {
   // Les sauts de mise en page (layout-shift), notés dès l'ouverture avec la zone de la page qui a bougé.
   const observer = () => {
@@ -333,9 +329,8 @@ if (tour()) {
     await c.close();
   }
 
-  // 6. Fiche d'un joueur en jeu, lien direct, sur téléphone : rien ne saute pendant le chargement.
-  // À 375 px aussi : avec les polices de ce banc, c'est là que la puce « En jeu » faisait passer la
-  // rangée des puces sur deux lignes (à 390 px elle tenait de justesse).
+  // 6. Fiche d'un joueur en jeu, sur téléphone : rien ne saute pendant le chargement. À 375 px aussi : c'est là que la puce
+  // « En jeu » faisait passer la rangée sur deux lignes.
   for (const largeur of [390, 375]) {
     if (!tour()) continue;
     c = await contexte(largeur, 300);
@@ -409,7 +404,7 @@ if (tour()) {
   }
 }
 
-// ---------- bulles des objets et stats des pals sur téléphone (plan 024) ----------
+// ---------- bulles des objets et stats des pals sur téléphone ----------
 for (const largeur of [390, 360]) {
   if (!tour()) continue;
   // La bulle de l'objet qui a le foyer : ses bords, et la largeur de la page (elle ne doit pas s'élargir).
@@ -481,7 +476,7 @@ for (const [nom, voulus, inventaire, attendu] of [
   await c.close();
 }
 
-// ---------- l'Utilitaire suit le jeu du serveur (nouss, 24/12/2026 : outils de Minecraft sous des serveurs Palworld) ----------
+// ---------- l'Utilitaire suit le jeu du serveur ----------
 for (const [id, visiteur, cadre] of [["survie", "/utilitaire?version=26.2", "/utilitaire?version=26.2&id=survie&joueur=Tom&appli"], ["pal", "/utilitaire?jeu=palworld", "/utilitaire?jeu=palworld&appli"], ["pvp", null, null], ["pvp-ancien", null, null]]) {
   if (!tour()) continue;
   for (const relie of [false, true]) {
@@ -509,7 +504,7 @@ for (const [id, visiteur, cadre] of [["survie", "/utilitaire?version=26.2", "/ut
   }
 }
 
-// ---------- mes serveurs, en bas du menu : tout tient, sans barre de défilement (vu chez nouss avec 6 serveurs) ----------
+// ---------- mes serveurs, en bas du menu : tout tient, sans barre de défilement ----------
 for (const [largeur, hauteur, nombre] of [[1000, 820, 6], [1000, 600, 12], [1300, 640, 12], [1920, 1000, 6]]) {
   if (!tour()) continue;
   const c = await contexteNeuf({ viewport: { width: largeur, height: hauteur } });
@@ -547,7 +542,7 @@ for (const [largeur, hauteur, nombre] of [[1000, 820, 6], [1000, 600, 12], [1300
   await c.close();
 }
 
-// ---------- « Nouveau serveur » : là dès l'ouverture chez qui crée (nouss l'attendait plusieurs secondes), jamais chez les autres ----------
+// ---------- « Nouveau serveur » : là dès l'ouverture chez qui crée, jamais chez les autres ----------
 for (const largeur of [1100, 390]) {
   if (!tour()) continue;
   const c = await contexteNeuf({ viewport: { width: largeur, height: 820 }, deviceScaleFactor: captures ? 2 : 1 });
@@ -638,7 +633,7 @@ for (const largeur of [1920, 1000, 390]) {
   await c.close();
 }
 
-// ---------- sans être connecté : les boutons du haut restent à droite, côte à côte, et rien ne dépasse (vu par nouss sur une fiche) ----------
+// ---------- sans être connecté : les boutons du haut restent à droite, côte à côte, rien ne dépasse ----------
 for (const [fiche, largeur] of [[true, 1210], [true, 800], [true, 390], [false, 1101], [false, 901], [false, 700]]) {
   if (!tour()) continue;
   const p = await ouvrir("/survie" + (fiche ? "#joueur/" + uuid(1) : ""), largeur);

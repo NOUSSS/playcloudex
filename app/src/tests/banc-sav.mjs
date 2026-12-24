@@ -1,7 +1,5 @@
-// Banc des sauvegardes Palworld abîmées ou fabriquées (palworld.js) : tailles mensongères, bombe
-// zlib, listes sans fin, données brutes absentes. Chaque cas tourne dans son propre processus,
-// arrêté au bout de 30 s : une boucle sans fin ou une mémoire qui déborde compte comme un échec.
-// Aucun réseau, aucun fichier écrit.
+// Banc des sauvegardes Palworld abîmées ou fabriquées (palworld.js). Chaque cas tourne dans son propre
+// processus, arrêté au bout de 30 s : une boucle sans fin ou une mémoire qui déborde compte comme un échec.
 // Usage : node --import <wasm-loader.mjs> banc-sav.mjs <dépôt> [<dossier d'un vrai monde Palworld>]
 import { spawnSync } from "node:child_process";
 import { createDeflate, deflateSync } from "node:zlib";

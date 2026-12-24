@@ -1,5 +1,4 @@
-// Banc de « piloter depuis le site » (app/src/worker/canal.js) : qui peut se connecter, voir et commander quoi. Le vrai
-// Worker survie-gifi en mémoire, de faux WebSockets (API Hibernation), aucun réseau.
+// Banc de « piloter depuis le site » (worker/canal.js) : le vrai Worker en mémoire, de faux WebSockets.
 // Usage : node --import wasm-loader.mjs banc-canal.mjs <survie-gifi.js>
 import { createHash } from "node:crypto";
 if (!crypto.subtle.timingSafeEqual) crypto.subtle.timingSafeEqual = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)) === 0;

@@ -27,14 +27,14 @@ import org.bukkit.event.player.PlayerToggleSprintEvent;
 import org.bukkit.event.player.PlayerVelocityEvent;
 import org.bukkit.util.Vector;
 
-// Le recul, calculé ici plutôt que par la 1.8, réglable par mode. Le même coup doit envoyer à la même distance :
-// en 1.8 il va de un à sept blocs, selon des choses que personne ne voit. Trois sont retirées ici : l'adversaire
-// en l'air part bien plus loin qu'au sol (enLair), la course ne compte qu'au premier coup (court), et chaque clic de
-// celui qui recule coupe son recul (rendre). Le coup est traité dès l'arrivée du paquet et la vitesse part aussitôt.
+// Le recul, réglable par mode : le même coup doit envoyer à la même distance, alors qu'en 1.8 il va de un à
+// sept blocs. Trois causes retirées : l'adversaire en l'air part plus loin (enLair), la course ne compte
+// qu'au premier coup (court), et chaque clic de celui qui recule coupe son recul (rendre). Le coup est traité
+// dès l'arrivée du paquet.
 final class Recul implements Listener {
-    // horizontal : le coup de base ; sprint : en plus quand on avance ; enchant : en plus par niveau de Recul ;
-    // air : ce qu'on garde de tout ça sur un adversaire en l'air ; vertical : toujours le même ; rendu : la part
-    // rendue de ce que ses clics lui font perdre (0 : comme en 1.8).
+    // horizontal : le coup de base ; sprint : en plus quand on avance ; enchant : en plus par niveau de
+    // Recul ; air : ce qu'on garde sur un adversaire en l'air ; rendu : la part rendue de ce que ses clics
+    // lui font perdre (0 : comme en 1.8).
     static final class Profil {
         double horizontal, sprint, enchant, air, vertical, rendu = 1;
         Profil(double h, double s, double e, double a, double v) { horizontal = h; sprint = s; enchant = e; air = a; vertical = v; }
@@ -145,9 +145,8 @@ final class Recul implements Listener {
 
     // ---------- la course ----------
 
-    // La 1.8 coupe la course à chaque coup, sans le dire au joueur : tant qu'il ne relâche pas la touche, ses coups
-    // suivants poussaient bien moins fort. On retient donc ce que son jeu annonce. Relâcher un instant pour garder
-    // sa distance ne change rien, ni avancer sans courir (la course du double appui s'arrête à chaque coup).
+    // La 1.8 coupe la course à chaque coup, sans le dire au joueur : ses coups suivants poussaient bien moins
+    // fort. On retient donc ce que son jeu annonce.
     final Map<UUID, Integer> courses = new HashMap<>();   // tic où elle s'est arrêtée ; MAX_VALUE : il court
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -180,9 +179,9 @@ final class Recul implements Listener {
 
     // ---------- au sol ou en l'air ----------
 
-    // Le jeu du joueur freine un recul de presque moitié à son premier pas s'il a les pieds au sol, à peine s'il est
-    // en l'air : à vitesse égale, il va moitié plus loin. Ce qui compte est où il sera quand la vitesse lui arrivera,
-    // un aller-retour après la dernière position reçue. Une erreur se corrige au premier pas (Vol).
+    // Un recul est freiné de presque moitié au premier pas s'il a les pieds au sol, à peine en l'air. Ce qui
+    // compte est où il sera quand la vitesse lui arrivera, un aller-retour plus tard. Une erreur se corrige
+    // au premier pas (Vol).
     boolean enLair(Player v) {
         EntityPlayer n = ((CraftPlayer) v).getHandle();
         if (n.onGround) return false;
@@ -207,9 +206,9 @@ final class Recul implements Listener {
 
     // ---------- les clics de celui qui recule ----------
 
-    // Toucher quelqu'un en courant ralentit : le jeu du joueur coupe son élan à 60 %, recul compris, à chaque clic. Qui
-    // clique pendant qu'il recule part donc deux à trois fois moins loin, au hasard de ses clics. On suit son recul pas
-    // à pas ; dès qu'un clic l'a coupé, ou qu'il n'était pas en l'air ou au sol comme prévu, on lui renvoie l'élan juste.
+    // Le jeu du joueur coupe son élan à 60 %, recul compris, à chaque clic sur quelqu'un : qui clique pendant
+    // qu'il recule part deux à trois fois moins loin. On suit son recul pas à pas, et on lui renvoie l'élan
+    // juste dès qu'il s'en écarte.
     final Map<UUID, Vol> vols = new HashMap<>();
 
     @EventHandler public void clic(PrePlayerAttackEntityEvent e) { Vol w = vols.get(e.getPlayer().getUniqueId()); if (w != null) w.clic = true; }

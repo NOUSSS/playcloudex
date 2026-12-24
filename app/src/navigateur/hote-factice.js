@@ -1,7 +1,5 @@
-// Hôte factice : remplace le C# de Cloudex.cs dans un navigateur ordinaire, pour voir et
-// essayer l'interface (app/ui/index.html) sans Windows ni WebView2. Rien n'est lancé, rien ne
-// part au cloud : mêmes exemples que « Cloudex.exe --apercu ». Chargé par servir.mjs avant le
-// script de la page, il fournit window.chrome.webview (postMessage + évènement « message »).
+// Hôte factice : remplace le C# dans un navigateur ordinaire, pour essayer app/ui/index.html sans Windows.
+// Rien n'est lancé. Chargé par servir.mjs avant le script de la page, il fournit window.chrome.webview.
 (() => {
   const ecouteurs = [];
   const poster = (m) => setTimeout(() => ecouteurs.forEach((f) => f({ data: JSON.parse(JSON.stringify(m)) })), 0);

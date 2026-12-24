@@ -1,10 +1,9 @@
 ﻿# Fabrique une version de Cloudex pour GitHub (Versions.cs dit qui s'en sert) dans -Sortie :
-#   Cloudex.zip   l'appli complète, Java compris, à télécharger et dézipper
+#   Cloudex.zip   l'appli complète, Java compris
 #   maj.zip       la même sans Java, pour les mises à jour
 #   version.json  numéro, étiquette, sha256 et taille de chaque fichier
-# Lancé par .github/workflows/version.yml sur un runner Windows ou Linux (pwsh), dépôt tout juste cloné ; aucun secret.
-# Java et WebView2 sont pris chez leurs éditeurs, à une version fixe vérifiée par son sha256 : pour en
-# changer, changer les deux lignes ensemble.
+# Lancé par .github/workflows/version.yml, sans secret. Java et WebView2 : version fixe vérifiée par son
+# sha256, changer les deux lignes ensemble.
 param([Parameter(Mandatory = $true)][string]$Sortie)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'

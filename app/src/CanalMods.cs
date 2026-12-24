@@ -1,10 +1,9 @@
 ﻿// Ordres du site sur les mods, les plugins et le logiciel du serveur (voir Mods.cs) :
-// - modsLire {versions?} : ce que le serveur a ;
+// - modsLire {versions?} ;
 // - modsChanger { ajouter: [{ projet, version }], retirer: [projet] } ;
 // - logicielChanger { logiciel, version }.
-// Personne n'héberge : la liste et les jars sont remplacés dans le monde du cloud, comme les réglages. Le serveur
-// tourne ici : la liste change, les jars sont téléchargés d'avance et mis au prochain démarrage (Windows
-// ne remplace pas un jar ouvert, et un mod ne se charge pas en marche).
+// Personne n'héberge : tout change dans le monde du cloud. Le serveur tourne ici : les jars sont téléchargés
+// d'avance et mis au prochain démarrage.
 
 using System;
 using System.Collections.Generic;
@@ -323,9 +322,9 @@ namespace SurvieGifi
 
         // ---------- lancer ----------
 
-        // Avant de lancer, monde à jour : les jars voulus sont mis. Faux : le serveur ne peut pas partir (place
-        // rendue). Paper part avec les plugins qu'il a si Modrinth ne répond pas ; Fabric et NeoForge non : sans
-        // un de ses mods, le monde perdrait ses blocs.
+        // Met les jars voulus, monde à jour. Faux : le serveur ne peut pas partir. Si Modrinth ne répond pas,
+        // Paper part avec ce qu'il a ; Fabric et NeoForge non : sans un de ses mods, le monde perdrait ses
+        // blocs.
         async Task<bool> PreparerMods(CancellationToken annulation)
         {
             modsLances = null;

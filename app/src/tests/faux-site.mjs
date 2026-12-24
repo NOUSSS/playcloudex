@@ -1,6 +1,6 @@
-// Faux site pour le banc de la page d'un serveur (banc-page-site.mjs) : sert site/serveur.html à
-// /<id> (site/liste.html à /, site/utilitaire.html à /utilitaire) et de fausses routes /api/ tenues en mémoire. Aucun appel extérieur, aucun secret.
-// Un id qui commence par « pal » est un monde Palworld, par « pvp » un serveur PvP (« pvp-neuf » : aucun combat, « pvp-ancien » : genre pas encore noté), « absent » un serveur qui n'existe pas.
+// Faux site pour banc-page-site.mjs : sert les pages de site/ et de fausses routes /api/ tenues en mémoire.
+// Un id qui commence par « pal » est un monde Palworld, par « pvp » un serveur PvP (« pvp-neuf » : aucun
+// combat, « pvp-ancien » : genre pas encore noté), « absent » un serveur qui n'existe pas.
 // Usage : const { serveur, etat } = fauxSite("<dépôt>"); serveur.listen(port, "127.0.0.1");
 import http from "node:http";
 import fs from "node:fs";

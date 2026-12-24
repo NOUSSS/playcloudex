@@ -10,9 +10,8 @@ import org.bukkit.Sound;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 
-// Dé à coudre : chacun son tour, on saute du plongeoir dans le bassin, de plus en plus haut. Là où l'on tombe, l'eau devient un bloc
-// à sa couleur. Toucher un bloc coûte une vie ; tomber dans un trou d'une seule case en rend une. Le dernier
-// en vie gagne.
+// Dé à coudre : chacun son tour saute du plongeoir, de plus en plus haut ; là où il tombe, l'eau devient un
+// bloc. Toucher un bloc coûte une vie, tomber dans un trou d'une seule case en rend une.
 final class DeACoudre extends Jeu {
     // Les réglages du mode. Durées en tics (20 par seconde).
     static final int VIES = 3;

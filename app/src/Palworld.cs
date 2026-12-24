@@ -1,23 +1,13 @@
-﻿// Palworld : un serveur de l'appli peut être un monde Palworld. Il tourne sur le serveur dédié
-// officiel (PalServer, application Steam 2394010), que l'appli installe et met à jour elle-même
-// avec SteamCMD (anonyme, sans compte Steam) dans app\palserver, partagé par tous les serveurs
-// Palworld de ce PC.
+﻿// Un monde Palworld sur le serveur dédié officiel (application Steam 2394010), installé et mis à jour par SteamCMD dans
+// app\palserver, partagé par tous les serveurs Palworld de ce PC.
 //
-// Le monde d'un serveur (serveurs\<id>\, synchronisé avec le cloud) est tel que le serveur dédié
-// l'écrit : Level.sav, LevelMeta.sav, Players\<joueur>.sav… plus, s'il y en a un,
-// PalWorldSettings.ini (les réglages du monde, qui voyagent avec lui). Au lancement, une jonction
-// le branche là où le serveur dédié le cherche : Pal\Saved\SaveGames\0\<identifiant du monde>.
-// L'identifiant est le même sur tous les PC (il vient du registre) : c'est sous ce nom que chaque
-// joueur garde sa carte découverte, qui ne se perd donc plus d'un hôte à l'autre. Les sauvegardes
-// que le serveur fait lui-même (backup\) restent sur le PC qui héberge.
+// Le monde (serveurs\<id>\) est tel que le serveur dédié l'écrit, plus PalWorldSettings.ini. Au lancement,
+// une jonction le branche dans Pal\Saved\SaveGames\0\<identifiant du monde>. Cet identifiant est le même sur
+// tous les PC : c'est sous ce nom que chaque joueur garde sa carte découverte.
 //
-// Le jeu se joint en UDP, chez celui qui héberge (<serveur>.<domaine>:<port>), et la PS5 seulement
-// par la liste « Serveurs communautaires » : le serveur s'y inscrit (-publiclobby) avec l'adresse
-// de sa box (PublicIP, PublicPort). Le mot de passe du jeu (ServerPassword) vient du registre.
-// L'appli pilote le serveur par son API REST, sur 127.0.0.1, avec un mot de passe d'admin tiré à
-// chaque lancement : prêt (/info), joueurs (/players), sauvegarde (/save), arrêt (/shutdown).
-//
-// Formats vérifiés sur le serveur dédié v1.0.5 (build 25247047) le 12/12/2026.
+// Le jeu se joint en UDP chez l'hôte ; la PS5 n'entre que par la liste « Serveurs communautaires », où le
+// serveur s'inscrit (-publiclobby) avec l'adresse de sa box. L'appli le pilote par son API REST, sur
+// 127.0.0.1, avec un mot de passe d'admin tiré à chaque lancement.
 
 using System;
 using System.Collections.Generic;
@@ -63,10 +53,8 @@ namespace SurvieGifi
             }
         }
 
-        // Installe ou met à jour le serveur dédié : plusieurs Go la première fois, quelques
-        // secondes ensuite quand il est déjà à jour. Lève une exception si ça n'a pas marché.
-        // Déjà installé, il ne se met à jour que si Steam répond et a une version plus récente :
-        // Steam muet ne doit pas empêcher de jouer.
+        // Plusieurs Go la première fois. Déjà installé, il ne se met à jour que si Steam répond : Steam muet
+        // ne doit pas empêcher de jouer. Lève une exception si ça n'a pas marché.
         public static void Installer(Action<string> journal, Action<string, long, long> progression)
         {
             if (!File.Exists(SteamCmd))
@@ -117,9 +105,9 @@ namespace SurvieGifi
             throw new Exception("SteamCMD n'a pas pu installer le serveur dédié" + (erreur != null ? " (" + erreur + ")" : ""));
         }
 
-        // Demander sa version à Steam ne touche à aucun fichier du serveur : on peut l'arrêter sans risque.
-        // Vrai SteamCMD, le 23/12/2026 : 5 s, 33 s au tout premier lancement (il se met à jour) ; sans
-        // réseau, il écrit « Retrying… » pendant des minutes, d'où une durée totale et pas un silence.
+        // Demander sa version à Steam ne touche à aucun fichier : on peut l'arrêter sans risque. 5 s
+        // d'habitude, 33 au premier lancement ; sans réseau, SteamCMD écrit « Retrying… » pendant des
+        // minutes, d'où une durée totale et pas un silence.
         static int SecondesVersion = 45;   // pas const : l'essai la raccourcit
         const int SecondesSaMiseAJour = 240;
         static readonly Regex VersionPublique = new Regex("\"branches\"\\s*\\{.*?\"public\"\\s*\\{[^}]*?\"buildid\"\\s*\"(\\d+)\"", RegexOptions.Singleline);
@@ -244,8 +232,7 @@ namespace SurvieGifi
             return succes;
         }
 
-        // Le monde du serveur (serveurs\<id>) branché là où le serveur dédié le cherche. Un vrai
-        // dossier qui serait déjà à ce nom (un essai, une installation à la main) est mis de côté,
+        // Branche le monde là où le serveur dédié le cherche. Un vrai dossier déjà à ce nom est mis de côté,
         // jamais effacé.
         public static void Brancher(string dossierMonde, string monde, Action<string> journal)
         {
@@ -295,10 +282,8 @@ namespace SurvieGifi
             }
         }
 
-        // Réglages écrits avant chaque lancement. GameUserSettings.ini : quel monde ouvrir.
-        // PalWorldSettings.ini : les réglages par défaut du serveur dédié, ceux du monde par-dessus
-        // (PalWorldSettings.ini de son dossier, parfois seulement ce qui a été changé), plus ce que l'appli
-        // fixe à chaque fois.
+        // Avant chaque lancement. GameUserSettings.ini : quel monde ouvrir. PalWorldSettings.ini : les
+        // défauts du serveur dédié, ceux du monde par-dessus, puis ce que l'appli fixe à chaque fois.
         public static void Regler(string dossierMonde, string monde, string nom, string motDePasse, string motAdmin,
             int portApi, string ipPublique, int portPublic)
         {
@@ -443,10 +428,9 @@ namespace SurvieGifi
             File.WriteAllLines(chemin, lignes, new UTF8Encoding(false));
         }
 
-        // Arguments du serveur dédié : port du jeu et inscription à la liste des serveurs
-        // communautaires (seul moyen d'entrer pour la PS5). Plus de « -useperfthreads
-        // -NoAsyncLoadingThread -UseMultithreadForDS » : depuis la 1.0, la doc officielle dit que
-        // le serveur peut aller plus vite sans eux (retirés le 14/12/2026, mesure dans le journal).
+        // L'inscription aux serveurs communautaires est le seul moyen d'entrer pour la PS5. Ne pas remettre
+        // « -useperfthreads
+        // -NoAsyncLoadingThread -UseMultithreadForDS » : depuis la 1.0, la doc officielle dit que le serveur va plus vite sans.
         public static string Arguments(bool publique = true)
         {
             return "-port=" + PortJeu + (publique ? " -publiclobby" : "");
@@ -475,9 +459,8 @@ namespace SurvieGifi
             return p;
         }
 
-        // Création d'un monde neuf : un premier lancement, sans s'inscrire dans la liste publique,
-        // jusqu'à sa première sauvegarde (Level.sav), puis arrêt. Le lien vers le dossier est retiré
-        // à la fin : le dossier de création change de nom ensuite.
+        // Un premier lancement, hors de la liste publique, jusqu'à la première sauvegarde (Level.sav). Le
+        // lien vers le dossier est retiré à la fin, car le dossier de création change de nom ensuite.
         public static void PremierLancement(string dossierMonde, string monde, string nom, Action<string> journal, CancellationToken annulation)
         {
             Brancher(dossierMonde, monde, journal);
@@ -514,9 +497,8 @@ namespace SurvieGifi
             }
         }
 
-        // Mondes Palworld trouvés sur ce PC, pour en importer un à la création : ceux du serveur
-        // dédié de l'appli (un vrai dossier, pas le lien vers un serveur déjà créé) et ceux du jeu
-        // (parties en coop, converties à l'import : ConversionCoop).
+        // Mondes à importer : ceux du serveur dédié (un vrai dossier, pas le lien vers un serveur déjà créé)
+        // et les parties en coop, converties à l'import (ConversionCoop).
         public static List<Dictionary<string, object>> MondesTrouves()
         {
             var liste = new List<Dictionary<string, object>>();
@@ -543,9 +525,8 @@ namespace SurvieGifi
             return liste.OrderByDescending(x => (long)x["date"]).ToList();
         }
 
-        // Un dossier de monde : son identifiant (nom du dossier), date et taille de Level.sav,
-        // nombre de joueurs, s'il vient d'une partie en coop et de quel compte Steam. null si ce n'est
-        // pas un monde.
+        // Un dossier de monde : identifiant, date et taille de Level.sav, joueurs, compte Steam d'une partie
+        // en coop. null si ce n'est pas un monde.
         public static Dictionary<string, object> DecrireMonde(string dossier)
         {
             string level = Path.Combine(dossier, "Level.sav");
@@ -562,9 +543,9 @@ namespace SurvieGifi
             };
         }
 
-        // Compte Steam (SteamID64) de l'hôte d'une partie en coop : le jeu la range sous
-        // SaveGames\<compte>\<monde>. Seulement d'après ce dossier : deviner un autre compte donnerait le
-        // personnage de l'hôte à quelqu'un d'autre. null ailleurs.
+        // Compte Steam de l'hôte d'une partie en coop, seulement d'après son dossier
+        // (SaveGames\<compte>\<monde>) : en deviner un autre donnerait le personnage de l'hôte à quelqu'un
+        // d'autre. null ailleurs.
         public static string CompteSteam(string dossier)
         {
             string compte = Path.GetFileName(Path.GetDirectoryName(dossier.TrimEnd('\\', '/')) ?? "");
@@ -593,11 +574,10 @@ namespace SurvieGifi
             return port;
         }
 
-        // Un .sav entier : en-tête (taille décompressée, taille compressée, « PlM » ou « PlZ ») et
-        // longueur du fichier qui va avec. Un fichier que le serveur est en train d'écrire ne passe pas.
-        // Sorte 0x32 (« PlZ » des anciennes versions du jeu) : zlib deux fois, et la taille compressée
-        // de l'en-tête est celle d'après la première décompression, pas celle du fichier. Il est entier
-        // si cette première décompression va jusqu'au bout et donne exactement cette taille.
+        // Un .sav entier : en-tête (tailles décompressée et compressée, « PlM » ou « PlZ ») et longueur du
+        // fichier d'accord. Un fichier en cours d'écriture ne passe pas. Sorte 0x32 (« PlZ » des anciennes
+        // versions) : zlib deux fois, et la taille de l'en-tête est celle d'après la première décompression,
+        // qui doit tomber juste.
         public static bool SavComplet(string chemin)
         {
             try
@@ -617,9 +597,8 @@ namespace SurvieGifi
             catch { return false; }
         }
 
-        // Le flux zlib qui commence à « debut » s'ouvre jusqu'à sa fin en exactement « attendu » octets,
-        // et le fichier s'arrête sur l'Adler-32 de ce contenu (4 octets, gros-boutiste). Rien n'est
-        // gardé en mémoire. Un fichier amputé échoue au compte ou à l'Adler-32.
+        // Le flux zlib qui commence à « debut » donne exactement « attendu » octets, et le fichier finit par
+        // leur Adler-32 (4 octets, gros-boutiste). Rien n'est gardé en mémoire.
         static bool ZlibEntier(FileStream f, long debut, long attendu)
         {
             if (f.Length < debut + 6) return false;
@@ -723,11 +702,10 @@ namespace SurvieGifi
         }
     }
 
-    // Une partie en coop importée : son hôte (joueur 000…001) prend l'identifiant que le serveur dédié
-    // donne à son compte Steam, et garde ainsi personnage, pals, guilde et constructions. La conversion
-    // est faite par coop\coop.js, dans la vue (elle a de quoi ouvrir le format du jeu, ooz.wasm, que
-    // .NET n'a pas) : ici, on lui prête une copie du monde sous app\cache\coop, on reçoit les fichiers
-    // convertis, et on ne remplace ceux du futur serveur qu'une fois tous arrivés entiers.
+    // Partie en coop importée : son hôte (joueur 000…001) prend l'identifiant que le serveur dédié tire de
+    // son compte Steam. La conversion est faite par coop\coop.js dans la vue, .NET ne sachant pas ouvrir le
+    // format du jeu. Ici, on lui prête une copie du monde, et on ne remplace les fichiers du futur serveur
+    // qu'une fois tous arrivés entiers.
     class ConversionCoop
     {
         const string Hote = "00000000000000000000000000000001";
@@ -834,19 +812,17 @@ namespace SurvieGifi
             File.Delete(Reel(dossier, "Players/" + Hote + ".sav"));
             File.Delete(Reel(dossier, "Players/" + Hote + "_dps.sav"));
             if (!Palworld.SavesEntiers(dossier) || Palworld.EstCoop(dossier)) throw new Exception("la conversion de la partie en coop est incomplète");
-            // Réglages de la partie : le serveur dédié les lit dans PalWorldSettings.ini. WorldOption.sav
-            // resterait prioritaire sur ceux que l'appli fixe (mot de passe, API) ; LocalData.sav est la
-            // carte de l'hôte, que son jeu garde de son côté.
+            // WorldOption.sav resterait prioritaire sur ce que l'appli fixe (mot de passe, API) ;
+            // LocalData.sav est la carte de l'hôte, que son jeu garde de son côté.
             Palworld.EcrireReglages(dossier, Json.Dico(fin, "reglages"));
             File.Delete(Path.Combine(dossier, "WorldOption.sav"));
             File.Delete(Path.Combine(dossier, "LocalData.sav"));
         }
     }
 
-    // La tenue du serveur pendant un hébergement, lue une fois par minute (/v1/api/metrics) :
-    // images par seconde du serveur (60 au mieux), durée d'une image, joueurs et bases. Une ligne au
-    // journal toutes les 5 minutes et un bilan à l'arrêt. Un serveur à 60 avec du délai en jeu
-    // désigne le réseau ; un serveur qui tombe à 30 désigne le serveur ou le PC qui héberge.
+    // La tenue du serveur, lue chaque minute (/v1/api/metrics) : une ligne au journal toutes les 5 minutes,
+    // un bilan à l'arrêt. À 60 images/s avec du délai en jeu, c'est le réseau ; à 30, c'est le serveur ou le
+    // PC qui héberge.
     class MesurePalworld
     {
         public const int SecondesEntreMesures = 60;

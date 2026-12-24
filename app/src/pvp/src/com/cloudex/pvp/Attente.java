@@ -11,10 +11,9 @@ import org.bukkit.Bukkit;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 
-// La file : 1v1 et 2v2, un mode ou plusieurs à la fois (null : n'importe lequel). Entre potes on est peu :
-// chaque recherche s'annonce au lobby, un clic suffit pour jouer.
-// Et la salle d'attente des parties à plusieurs (Mode.partie) : une place de taille 0. La partie part
-// quand tous ceux qui la joueront ont mis « Prêt » (choix de nouss : pas de compte à rebours).
+// La file (1v1 et 2v2, un mode ou plusieurs, null : n'importe lequel), annoncée au lobby. Et la salle
+// d'attente des parties à plusieurs (Mode.partie) : une place de taille 0. La partie part quand tous ont mis
+// « Prêt » (choix de nouss : pas de compte à rebours).
 final class Attente {
     static final class Place {
         final List<UUID> joueurs; final int taille; final List<Mode> modes; final long depuis = System.currentTimeMillis();
@@ -123,9 +122,8 @@ final class Attente {
 
     boolean pret(Player j) { Place p = de(j); return p != null && p.prets.contains(j.getUniqueId()); }
 
-    // Ceux qui joueront la prochaine partie : les premiers arrivés, les autres gardent leur place pour la suivante.
-    // Si un gros groupe ne tient pas avec eux et qu'ils sont alors trop peu, on part d'une place suivante.
-    // Vide : pas encore assez de monde, ou des groupes qui ne tiennent pas ensemble.
+    // Ceux qui joueront la prochaine partie : les premiers arrivés. Si un gros groupe ne tient pas avec eux
+    // et qu'ils sont alors trop peu, on part d'une place suivante. Vide : pas assez de monde.
     List<Place> prochains(Mode m) {
         List<Place> l = salle(m);
         for (int d = 0; d < l.size(); d++) {

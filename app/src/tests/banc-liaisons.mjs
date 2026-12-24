@@ -1,7 +1,5 @@
-// Banc des liaisons : tout ce qu'un Worker lit dans son environnement (env.NOM) doit être connu de
-// son script de mise en ligne. Une liaison oubliée ne fait pas d'erreur à l'envoi : Cloudflare la
-// retire et le Worker s'en passe en silence. Les scripts PowerShell sont lus, jamais lancés.
-// Usage : node banc-liaisons.mjs <dépôt>
+// Banc des liaisons : tout env.NOM lu par un Worker doit être connu de son script de mise en ligne.
+// Cloudflare retire en silence une liaison oubliée. Usage : node banc-liaisons.mjs <dépôt>
 import { existsSync, readFileSync } from "node:fs";
 const depot = process.argv[2];
 const lire = (f) => readFileSync(depot + "/" + f, "utf8");
@@ -31,8 +29,8 @@ for (const w of workers) {
     verifie(w.nom + " : " + n + (declarees.has(n) ? " déclarée" : " gardée"), declarees.has(n) || (garde && gardes.has(n)));
   }
 }
-// Limiteurs (ratelimit) : un namespace_id ne sert qu'à un seul, sur tout le compte Cloudflare. Deux
-// déclarations du même id avec des limites différentes : l'une écrase l'autre (vu le 21/12/2026).
+// Limiteurs (ratelimit) : un namespace_id sert à un seul, sur tout le compte Cloudflare. Déclaré deux fois
+// avec des limites différentes, l'une écrase l'autre.
 const ids = new Map();
 for (const w of workers) for (const m of lire(w.script).matchAll(/name\s*=\s*'([A-Z][A-Z0-9_]*)'\s*;\s*namespace_id\s*=\s*'(\d+)'/g)) {
   const deja = ids.get(m[2]);

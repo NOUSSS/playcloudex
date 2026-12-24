@@ -10,9 +10,8 @@ import org.bukkit.Bukkit;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 
-// Rejouer la partie qui vient de finir : mêmes joueurs, mêmes camps, même mode. Un bouton dans le résumé et
-// un papier en main au lobby ; elle repart dès que tous l'ont dit. Une partie venue d'une salle d'attente n'attend
-// personne : chacun y retourne.
+// Rejouer la partie qui vient de finir : mêmes camps, même mode, dès que tous l'ont dit. Une partie venue
+// d'une salle d'attente n'attend personne : chacun y retourne.
 final class Rejouer {
     static final int CASE = 1;    // à côté de « Jouer », sans prendre la place de rien
     static final long DUREE = 30_000;

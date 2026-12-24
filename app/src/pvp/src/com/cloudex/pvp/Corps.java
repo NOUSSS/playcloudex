@@ -25,9 +25,9 @@ import org.bukkit.Material;
 import org.bukkit.craftbukkit.v1_8_R3.entity.CraftPlayer;
 import org.bukkit.entity.Player;
 
-// Les corps qui restent par terre, jusqu'à la fin de la partie : des copies des joueurs, qui n'existent que chez
-// les autres. En 1.8, on n'est couché que dans un lit : chaque corps a le sien, tout en bas du monde. Un vrai bloc :
-// un jeu 1.8 qui dessine un dormeur sans trouver son lit plante (tronçon renvoyé, spectateur qui arrive).
+// Les corps qui restent par terre : des copies des joueurs, qui n'existent que chez les autres. En 1.8, on
+// n'est couché que dans un lit : chaque corps a le sien, tout en bas du monde. Un vrai bloc, sinon le jeu
+// plante en dessinant le dormeur.
 final class Corps {
     private static final class Mort { int id; Location ou; BlockPosition lit; boolean pose; List<Packet<?>> paquets = new ArrayList<>(); final Set<UUID> vus = new HashSet<>(); }
 

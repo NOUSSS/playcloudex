@@ -4,16 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cloudex</title>
-<!-- Archivo large : les étiquettes Dymo. Sans internet, l'interface retombe sur Segoe UI.
-     media="print" puis "all" une fois chargée : la feuille de Google ne retient ni l'affichage ni
-     le script de la page (donc pas le démarrage de l'appli) quand internet est lent. -->
+<!-- Archivo large : les étiquettes Dymo. media="print" puis "all" : quand internet est lent, la feuille
+     de Google ne retient ni
+     l'affichage ni le démarrage de l'appli. -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,800&display=swap">
 <style>
-  /* Le tableau à clés : chaque serveur a son porte-clés (une couleur), plein quand quelqu'un a la
-     clé (il héberge), en contour quand elle est au tableau. Le nom du serveur affiché et celui qui
-     a la clé sont imprimés sur des étiquettes Dymo ; tout le reste est une interface sobre. */
+  /* Le tableau à clés : chaque serveur a son porte-clés, plein quand quelqu'un héberge, en contour sinon.
+     Son nom et celui de l'hôte
+     sont sur des étiquettes Dymo. */
   :root {
     color-scheme: dark;
     /* le mur et le tableau */
@@ -149,8 +149,9 @@
   .accueil-corps form .champ { height: 40px; min-width: 0; }
   .accueil-corps .bouton { height: 40px; }
   .accueil-corps .aide { margin-top: -8px; }
-  /* Installation guidée (maquettes validées par nouss, 21/12/2026) : #accueil[data-ecran] choisit ce qui
-     se montre, chaque élément disant dans data-sur les écrans où il paraît (montrerEcran). */
+  /* Installation guidée : #accueil[data-ecran] choisit ce qui se montre, chaque élément disant dans
+     data-sur les
+     écrans où il paraît (montrerEcran). */
   .accueil { overflow-y: auto; }
   .accueil[data-ecran="choix"] .accueil-corps { width: min(680px, 100%); }
   /* Tant qu'il n'y a pas de serveur : les couleurs du site, qui prend la suite dans cette fenêtre. */
@@ -176,7 +177,7 @@
   #etapesInstall .prog { margin: 4px 0; }
   #etapesInstall li.attend { color: var(--texte); }
   #etapesInstall li.attend .marque i { background: var(--attente); }
-  /* Ce que l'étape attend de la personne : sous l'étape même, sans cadre (choix de nouss, 22/12/2026). */
+  /* Ce que l'étape attend de la personne : sous l'étape même, sans cadre (choix de nouss). */
   .encart { grid-column: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 4px 0 8px; color: var(--texte); }
   .encart .bouton { margin-top: 4px; }
   .encart p { overflow-wrap: anywhere; user-select: text; }
@@ -207,8 +208,8 @@
   .srv .nom { font: 800 var(--t1)/16px var(--dymo); font-stretch: 125%; color: var(--lettre); }
   .srv .sous { font-size: var(--t1); line-height: 16px; font-weight: 500; color: var(--texte-2); }
   .srv .sous[data-teinte="ambre"] { color: var(--attente); }
-  /* Utilitaire (18/12/2026, choix A de nouss) : le livre enchanté au pied du rail ouvre la page
-     <site>/utilitaire (enchantements, minerais, potions, Nether) à la place du serveur. */
+  /* Utilitaire : le livre enchanté au pied du rail ouvre la page <site>/utilitaire à la place du serveur.
+     */
   .livre { width: 52px; height: 52px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r); background: none; transition: background-color .12s; }
   .livre:hover, .livre:focus-visible { background: var(--survol); }
   .livre[aria-current] { background: var(--choisi); }
@@ -221,9 +222,7 @@
   .vue-utilitaire p { position: absolute; inset: 0; display: grid; place-items: center; color: var(--texte-2); }
   #cadre[data-utilitaire] > .vue-utilitaire { display: block; animation: fondu .15s both; }
   #cadre[data-utilitaire] > .app, #cadre[data-utilitaire] > .vue-site { grid-column: 2; grid-row: 1; visibility: hidden; }
-  /* Mon compte (21/12/2026, maquette validée par nouss) : la tête au-dessus du livre ouvre la phrase de
-     compte, les agents IA reliés (MCP de Cloudex, Worker cloudex-mcp) et les serveurs du compte, à la
-     place du serveur, comme l'Utilitaire. */
+  /* Mon compte : à la place du serveur, comme l'Utilitaire. */
   .livre .tete { width: 30px; height: 30px; }
   #cadre[data-compte] .srv[aria-current] { background: none; }
   #cadre[data-compte] .srv[aria-current] .logo-jeu { box-shadow: 0 0 0 2px var(--tableau); }
@@ -321,18 +320,18 @@
   .outils { position: absolute; z-index: 2; top: 16px; right: 16px; display: flex; align-items: center; gap: 16px; }
   .gerer { position: relative; }
   .gerer .ico { width: 16px; height: 16px; }
-  /* Tout en un (13/12/2026, choix de nouss) : la page publique du serveur (site cloudex-site, ?appli)
-     prend la place de l'écran du serveur, rail compris à gauche, et porte elle-même l'état, les
-     boutons, les bandeaux et la console, qu'elle reçoit de l'appli (miroirPage). L'écran de l'appli
-     reste dessous, invisible : chaque clic de la page y déclenche le vrai bouton. Tant que la page ne
-     s'est pas annoncée (hors ligne, site en panne), l'écran de l'appli s'affiche comme avant. */
+  /* Tout en un : la page publique du serveur (site, ?appli) prend la place de l'écran du serveur, avec
+     l'état et les boutons que
+     l'appli lui envoie (miroirPage). L'écran de l'appli reste dessous, invisible : un clic de la page y
+     déclenche le vrai bouton. Page
+     muette : il s'affiche. */
   .vue-site { display: none; position: relative; min-width: 0; min-height: 0; grid-column: 2; grid-row: 1; background: var(--mur); }
   /* Une page par serveur, gardée ouverte : seule #cadreSite (celle du serveur affiché) se voit. */
   .vue-site iframe { position: absolute; inset: 0; display: block; width: 100%; height: 100%; border: 0; background: var(--mur); visibility: hidden; }
   .vue-site #cadreSite { visibility: visible; }
   #cadre[data-integre] > .vue-site { display: block; animation: fondu .15s both; }
-  /* Changement vers un serveur dont la page n'est pas encore chargée : l'ancienne reste, pâlie, sans
-     repasser par l'écran de l'appli (il clignotait le temps du chargement). */
+  /* Changement vers un serveur dont la page n'est pas chargée : l'ancienne reste, pâlie, au lieu de
+     clignoter. */
   #cadre[data-integre="attente"] > .vue-site iframe { pointer-events: none; }
   #cadre[data-integre="attente"] > .vue-site #cadreSite { opacity: .5; transition: opacity .15s .1s; }
   #cadre[data-integre] > .app { grid-column: 2; grid-row: 1; visibility: hidden; }
@@ -855,9 +854,7 @@
 <section class="accueil" id="accueil" data-ecran="choix" hidden>
   <div class="accueil-corps">
     <button class="retour" id="btnRetourAccueil" data-sur="rejoindre retrouver connexion navigateur installation" hidden><svg aria-hidden="true"><use href="#i-retour"/></svg>Retour</button>
-    <!-- Le logo de Cloudex : le porte-clés de l'appli, penché ; son trou est la lentille d'un
-         Pokédex, un nuage est imprimé dessus. Même dessin que l'icône de l'exe (src/icone.ps1),
-         cadré au plus près pour que son bord gauche tombe sur celui de l'étiquette. -->
+    <!-- Le logo de Cloudex : même dessin que l'icône de l'exe (src/icone.ps1). -->
     <svg class="logo" viewBox="58.5 33.5 149 202" aria-hidden="true">
       <g id="logo-cloudex" transform="translate(128 128) rotate(-12) translate(-65.8 -103.4) scale(9.4)">
         <path fill="#b8471a" transform="translate(.5 .6)" d="M7 .75 13.25 5v14A2.25 2.25 0 0 1 11 21.25H3A2.25 2.25 0 0 1 .75 19V5Z"/>
@@ -907,10 +904,9 @@
   </div>
 </section>
 
-<!-- Piste B « selon le moment » (12/12/2026) : l'écran suit la situation. Libre, chez un autre,
-     préparation ou envoi : une scène centrée (la clé, une phrase, une action). Chez moi : le poste
-     de l'hôte (console au centre ; demandes, joueurs et adresse à côté). Le reste (sauvegardes, qui
-     peut entrer, réglages) est derrière « Gérer », dans une feuille qui passe par-dessus. -->
+<!-- L'écran suit la situation. Libre, chez un autre, préparation ou envoi : une scène centrée. Chez
+     moi : le poste de l'hôte. Le
+     reste est derrière « Gérer ». -->
 <div class="cadre" id="cadre" data-vue="scene">
 <nav class="cote" aria-label="Serveurs">
   <div class="liste" id="listeServeurs"></div>
@@ -1415,9 +1411,8 @@
   }
 
   // ---------- porte-clés : une couleur par serveur ----------
-  // Plastique teinté ; le texte posé dessus est toujours foncé (--encre), lisible sur chacune.
-  // « principal » (Survie Lagon) garde l'orange ; les autres prennent la couleur de leur
-  // identifiant, ou la suivante si un autre serveur de la liste l'a déjà.
+  // « principal » garde l'orange ; les autres prennent la couleur de leur identifiant, ou la suivante si elle
+  // est déjà prise.
   const COULEURS_CLE = ["#f0682a", "#4a8af0", "#2d9b5a", "#f2c12e", "#e8659b", "#9b7cf0", "#2fb3b3"];
   let couleursCles = {}, cleCouleurs = null;
   function couleurCle(id, serveurs) {
@@ -1578,7 +1573,7 @@
       detail = h.avancement.texte + (h.avancement.part > 0 ? ", " + h.avancement.part + " %" : "") + " chez " + h.pseudo + ".";
     // Au repos, l'appli dit « Clique sur Démarrer chez moi… » : le bouton et le journal le disent déjà.
     if (e.mode === "libre" && /^(Clique sur «\s*(Démarrer|Héberger) chez moi\s*»|Prêt\.?$)/.test(detail)) detail = "";
-    // Libre : d'où vient le monde (le pied de page n'existe plus).
+    // Libre : d'où vient le monde.
     const nu = e.nuage || {};
     if (e.mode === "libre" && !detail && nu.majMonde)
       detail = "Le monde est dans le cloud, envoyé par " + (nu.parQui || "quelqu’un") + " " + quand(nu.majMonde) + ".";
@@ -1672,7 +1667,7 @@
   const encartInstall = $("encartInstall");   // voyage d'une étape à l'autre
   const ETAPES_INSTALL = [["compte", "Compte Cloudflare"], ["stockage", "Stockage des mondes"], ["cloud", "Le cloud qui sait qui héberge"], ["site", "Le site de tes serveurs"]];
   const ENCARTS = {
-    // Textes de nouss (24/12/2026) ; le prix est celui de PRIX_GO, arrondi. L'avertissement : Stockage.DoitAvertir.
+    // Textes de nouss ; le prix est celui de PRIX_GO, arrondi. L'avertissement : Stockage.DoitAvertir.
     carte: () => [null, "Le stockage est gratuit jusqu’à 10 Go, puis environ 0,02 $ par Go et par mois. Cloudex t’avertit quand tu atteins la limite gratuite.", "Ajouter une carte chez Cloudflare"],
     mail: (m) => ["Confirme ton adresse mail", "Cloudflare t’a envoyé un lien" + (m.mail ? " à " + m.mail : "") + ". Cloudex continue tout seul dès que c’est fait.", "Ouvrir Cloudflare"],
     compte: () => [null, "Choisis celui où garder tes mondes.", null],
@@ -2003,9 +1998,8 @@
   $("directFermer").addEventListener("click", () => couche("fenDirect", false));
 
   // ---------- « ta box » ----------
-  // Choix B : ton PC, ta box, tes potes, et une croix là où ça bloque. Cloudex refait l'essai tout seul ;
-  // réglé, la fenêtre le dit et le serveur part. Chemins des menus : Bouygues, SFR et l'adresse complète
-  // de Free lus dans leur aide ; Orange ne publie pas le sien, d'où le seul nom du réglage.
+  // Cloudex refait l'essai tout seul ; réglé, la fenêtre le dit et le serveur part. Chemins des menus : lus
+  // dans l'aide des opérateurs ; Orange ne publie pas le sien, d'où le seul nom du réglage.
   const BOX = {
     free: { nom: "Freebox", ta: "ta Freebox", upnp: ["Paramètres de la Freebox", "Mode avancé", "UPnP IGD"] },
     orange: { nom: "Livebox", ta: "ta Livebox", upnp: ["Réglage UPnP"], plein: true },
@@ -2073,9 +2067,8 @@
     else envoyer({ action: { ouvrir: "boxOuvrir", annuler: "boxAnnuler", passer: "boxPasser" }[b.dataset.box] });
   });
 
-  // Adresse bloquée pendant que ce PC héberge : le serveur tourne mais personne d'autre n'entre
-  // (nouss, 20/12/2026 : « En ligne » faisait croire que tout allait bien). Fenêtre au milieu de
-  // l'écran une fois par souci, bandeau rouge et tuile « Bloqué » tant que ce n'est pas réglé.
+  // Adresse bloquée pendant que ce PC héberge : personne d'autre n'entre. Fenêtre une fois par souci, bandeau
+  // rouge et tuile « Bloqué » tant que ce n'est pas réglé.
   const adresseBloquee = (e) => e.mode === "moi" && e.etat === "enligne" && !!e.souciAdresse;
   let souciVu = false;
   function afficherFenAdresse(e) {
@@ -2166,9 +2159,8 @@
     if (co.alerte === "age" && e.mode === "moi")
       liste.push(bandeau("", "Le compte console doit faire vérifier son âge sur xbox.com, sinon le serveur peut ne pas apparaître chez ses amis."));
 
-    // Refaits seulement s'ils changent : un clic ne tombe pas sur un bouton remplacé (pendant un
-    // transfert, l'état arrive jusqu'à quatre fois par seconde). Ce que font leurs boutons (code,
-    // lien, nom du serveur) est écrit dans leur texte ; le pseudo exact d'une demande s'y ajoute.
+    // Refaits seulement s'ils changent : un clic ne tombe pas sur un bouton remplacé (l'état arrive jusqu'à
+    // quatre fois par seconde).
     const cle = liste.map((b) => b.outerHTML).join("") + JSON.stringify(demandes.slice(0, 3).map((d) => d.pseudo));
     if (cle !== bandeauxAffiches) {
       bandeauxAffiches = cle;
@@ -2183,24 +2175,20 @@
   // de l'appli (OuvrirLien) refuse.
   const nomDansLien = (nom) => encodeURIComponent(nom).replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
 
-  // Adresses du serveur (données par le Worker) : entrées DNS Cloudflare, par exemple
-  // minecraft.<domaine>, dirigées vers la box de celui qui héberge : on les affiche même serveur arrêté.
-  // Page publique du serveur (site cloudex-site) : toujours <site>/<id> (choix de nouss, 16/12/2026) ;
-  // <id>.<domaine> est l'adresse de jeu, qui vise la box de l'hôte. Aucun serveur
-  // n'a de page tant que l'appli ne connaît pas le site.
+  // Adresses données par le Worker, affichées même serveur arrêté. Page publique : toujours <site>/<id>
+  // (choix de nouss) ; <id>.<domaine> est l'adresse de jeu.
   function pageServeur(e) {
     const s = e.serveur;
     if (!s || !ORIGINE_SITE) return null;
     return ORIGINE_SITE + "/" + s.id;
   }
 
-  // Tout en un : la page du serveur dans l'appli, toujours à <site>/<id>, avec ?appli. Protocole (postMessage, origines vérifiées des deux côtés) :
-  //  page → appli : { cloudex: "pret" } ; { cloudex: "absent" } (serveur introuvable sur le site) ; { cloudex: "clic", cible } (un bouton de l'écran de
-  //    l'appli, `cible` donnée par miroirPage) ; { cloudex: "commande", texte } (console).
-  //  appli → page : { cloudex: "etat", … } (ce que montre l'écran de l'appli, voir etatPourPage) ;
-  //    { cloudex: "console", lignes } (lignes pas encore envoyées) ; { cloudex: "veille", oui } (page cachée ou remontrée).
-  // Site et domaine de cette installation (reglages.json de l'admin), donnés par l'appli avec l'état
-  // (« site », « domaine ») ; window.cloudexOrigineSite : autre origine, essais hors de l'appli (hote-factice.js).
+  // Tout en un, protocole (postMessage, origines vérifiées des deux côtés) :
+  //  page → appli : { cloudex: "pret" } ; { cloudex: "absent" } (serveur introuvable sur le site) ; { cloudex: "clic", cible } (`cible` donnée
+  //    par miroirPage) ; { cloudex: "commande", texte } (console).
+  //  appli → page : { cloudex: "etat", … } (voir etatPourPage) ; { cloudex: "console", lignes } ; { cloudex: "veille", oui } (page cachée ou
+  //    remontrée).
+  // window.cloudexOrigineSite : autre origine, essais hors de l'appli (hote-factice.js).
   let ORIGINE_SITE = window.cloudexOrigineSite || null, DOMAINE = null;
   function reglerInstance(m) {
     if (m.site && !window.cloudexOrigineSite && ORIGINE_SITE !== "https://" + m.site) {
@@ -2227,16 +2215,12 @@
   }
   const pageDe = (id) => ORIGINE_SITE + "/" + encodeURIComponent(id) + "?appli";
   const adressePage = (e) => pageServeur(e) && pageDe(e.serveur.id);
-  // Une page par serveur, gardée ouverte (adresse → entrée) : revenir à un serveur ne recharge rien,
-  // et une fois la page affichée prête, celles des autres serveurs de la barre se chargent en
-  // avance, cachées et en veille (elles ne relisent plus le site). Entrée : { url, f (iframe), pret,
-  // absent (serveur pas sur le site), dernier, lignes, synchro (a reçu l'état de son serveur depuis
-  // qu'elle est montrée : avant, ses clics ne comptent pas), vu }. La page montrée porte l'id cadreSite.
-  // Tant qu'une nouvelle page se charge, l'ancienne reste (« attente ») : l'écran de l'appli ne revient
-  // que si la page dit que le serveur n'est pas sur le site (« absent », retenu) ou ne s'annonce pas
-  // à temps (site injoignable).
-  // Site qui ne s'est pas annoncé à temps une fois : on n'attend plus aux changements suivants (l'hôte
-  // garde ses boutons), jusqu'à la prochaine page qui s'annonce.
+  // Une page par serveur, gardée ouverte : revenir à un serveur ne recharge rien, et celles des autres se
+  // chargent en avance, cachées et en veille. Entrée : { url, f (iframe), pret, absent (serveur pas sur le
+  // site), dernier, lignes, synchro (a reçu l'état depuis qu'elle est montrée : avant, ses clics ne comptent
+  // pas), vu }. La page montrée porte l'id cadreSite. Pendant un chargement, l'ancienne reste (« attente ») ;
+  // l'écran de l'appli ne revient que si la page est « absent » ou muette. Une fois muette, on n'attend plus
+  // aux changements suivants, jusqu'à la prochaine page qui s'annonce.
   const ATTENTE_PAGE = 3000, MAX_PAGES = 6;
   const integre = { pages: new Map(), page: null, vise: null, attendu: null, prevu: 0, attente: 0, injoignable: false, prechargees: false };
   const veille = (p, oui) => { if (p.pret && p.f.contentWindow) p.f.contentWindow.postMessage({ cloudex: "veille", oui }, ORIGINE_SITE); };
@@ -2369,10 +2353,8 @@
   const prevoirMiroir = () => { if (!integre.prevu) integre.prevu = requestAnimationFrame(miroirPage); };
   new MutationObserver(prevoirMiroir).observe($("app"), { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden", "disabled", "class", "style", "placeholder"] });
   new MutationObserver(prevoirMiroir).observe($("cadre"), { attributes: true, attributeFilter: ["data-vue"] });
-  // Utilitaire : la page <site>/utilitaire?appli, chargée au premier clic sur le livre
-  // et gardée. Elle se montre quand elle s'annonce ({ cloudex: "utilitaire" }) ; muette 6 s, une phrase
-  // le dit. Un clic sur une clé du rail ramène au serveur (celle du serveur affiché aussi, rendue
-  // cliquable le temps que l'utilitaire est ouvert).
+  // Utilitaire : la page <site>/utilitaire?appli, chargée au premier clic sur le livre et gardée. Elle se
+  // montre quand elle s'annonce ({ cloudex: "utilitaire" }) ; muette 6 s, une phrase le dit.
   const utilitaire = { f: null, attente: 0, jeu: "" };
   function ouvrirUtilitaire(oui) {
     const cadre = $("cadre"), vue = $("vueUtilitaire");
@@ -2422,9 +2404,8 @@
     ouvrirCompte(false);
   }, true);
 
-  // Mon compte : la phrase de compte (4 mots), les agents IA reliés au MCP de Cloudex et les serveurs
-  // du compte. L'appli (Compte.cs) parle au Worker cloudex-mcp et répond { type: "compte", … } :
-  // phrase, mcp (adresse du connecteur), serveurs, agents, exemples (logos), ou erreur.
+  // Mon compte. L'appli (Compte.cs) répond { type: "compte", … } : phrase, mcp (adresse du connecteur),
+  // serveurs, agents, exemples (logos), ou erreur.
   let compte = null;
   function ouvrirCompte(oui) {
     const cadre = $("cadre");
@@ -2457,16 +2438,16 @@
     afficherSite();
   }
 
-  // Adresse du site, pour l'admin d'une installation guidée (Adresses.cs, AdresseSite) : celle de workers.dev, ou
-  // un nom d'un domaine de son compte Cloudflare. L'appli répond { type: "site", infos | attend | erreur | pret } ;
-  // infos : { site (null : workers.dev), origine, domaines: [{ nom, zone }], reconnecter }, null si le cloud est trop ancien.
+  // Adresse du site, pour l'admin d'une installation guidée (AdresseSite). L'appli répond { type: "site",
+  // infos | attend | erreur | pret } ; infos : { site (null : workers.dev), origine, domaines: [{ nom, zone
+  // }], reconnecter }, null si le cloud est trop ancien.
   const siteA = { infos: null, ouvert: false, attend: null, erreur: "", choisi: null, vise: "", achat: false, propose: false };
   const lireSite = () => { afficherSite(); envoyer({ action: "site", faire: "infos" }); };
   const domaineSite = () => { const l = siteA.infos ? siteA.infos.domaines : []; return l.find((d) => d.nom === siteA.choisi) || l[0] || null; };
   function recevoirSite(m) {
     if ("infos" in m) {
       Object.assign(siteA, { infos: m.infos, attend: null });
-      // Fin de l'installation : le choix s'ouvre de lui-même pour qui a un domaine (choix de nouss, 23/12/2026).
+      // Fin de l'installation : le choix s'ouvre de lui-même pour qui a un domaine (choix de nouss).
       if (m.infos && !siteA.propose && $("siteChoix").closest(".etapes")) siteA.ouvert = siteA.propose = !m.infos.site && m.infos.domaines.length > 0;
     }
     if (m.attend) Object.assign(siteA, { attend: m.attend, erreur: "" });
@@ -2550,8 +2531,8 @@
     cible.addEventListener(geste, () => { if ($("menuSite").matches(":popover-open")) $("menuSite").hidePopover(); });
   window.addEventListener("focus", () => { if (siteA.achat) { siteA.achat = false; envoyer({ action: "site", faire: "infos" }); } });   // acheté entre-temps ?
 
-  // Mon compte > Stockage, pour l'admin d'une installation guidée. L'appli (Stockage.cs) répond en trois
-  // fois : { type: "stockage", cloudflare: { mondes, envois, lectures, appels } | { erreur } },
+  // Mon compte > Stockage. L'appli (Stockage.cs) répond en trois fois :
+  // { type: "stockage", cloudflare: { mondes, envois, lectures, appels } | { erreur } },
   // { serveurs: { jours, choix, serveurs: [{ id, nom, supprime, monde, versions: { jours: octets } }] } } et { pc }.
   // R2 : 10 Go gratuits, puis 0,0185 $ par Go commencé et par mois (tarif du 1er janvier 2027).
   const GRATUIT = 10e9, PRIX_GO = 0.0185;
@@ -2826,9 +2807,8 @@
     $("adrJava").textContent = a.java || "—";
     $("adrBedrock").textContent = warden || !a.bedrock ? e.bedrockHote || a.bedrock || "—" : a.bedrock;
     $("portBedrock").textContent = e.bedrockPort || a.portBedrock || "—";
-    // Consoles : pseudo Xbox du compte du serveur (journal de l'hébergeur, sinon le registre).
-    // L'admin voit la rangée même fermée, pour l'ouvrir ; les autres seulement quand il y a un compte.
-    // Le registre garde le pseudo même si l'extension a quitté le monde : seule sa présence compte.
+    // Consoles : l'admin voit la rangée même fermée, les autres seulement quand il y a un compte. Le registre
+    // garde le pseudo même si l'extension a quitté le monde : seule sa présence compte.
     const c = e.consoles || {};
     const ouvert = !!c.installees;
     const compte = ouvert ? c.compte || a.console || "" : "";
@@ -3006,8 +2986,8 @@
   }
 
   // ---------- clavier : une seule couche à la fois ----------
-  // « Gérer », une fenêtre ou « Créer un serveur » passe par-dessus : ce qui est dessous devient
-  // inerte (ni Tab ni Entrée n'y arrivent), et le focus revient d'où il était parti à la fermeture.
+  // Ce qui est sous une fenêtre devient inerte (ni Tab ni Entrée), et le focus revient d'où il était parti à
+  // la fermeture.
   const retours = {};   // couche → ce qui avait le focus à son ouverture
   function majCouches() {
     const fenetre = !$("modal").hidden || !$("creation").hidden || !$("fenAdresse").hidden || !$("fenBox").hidden || !$("ajout").hidden;
@@ -3200,9 +3180,8 @@
     $("creaNom").focus();
   }
 
-  // Valeurs de départ : celles de Minecraft, sauf difficulté normale et pas de protection du
-  // point d'apparition (gênante entre potes). Pas d'opérateur d'office : le pseudo de l'appli
-  // n'est pas forcément le compte Java de l'admin.
+  // Celles de Minecraft, sauf difficulté normale et pas de protection du point d'apparition. Pas d'opérateur
+  // d'office : le pseudo de l'appli n'est pas forcément le compte Java de l'admin.
   const DEFAUTS = {
     creaNom: "", creaId: "", creaJoignable: true, creaTypeMonde: "normal", creaGraine: "", creaStructures: true,
     creaMode: "survival", creaDifficulte: "normal", creaSommeil: "100", creaHardcore: false, creaPvp: true, creaInventaire: false,
@@ -3464,9 +3443,9 @@
   }
 
   // ---------- domaine de l'adresse (installation guidée, Adresses.cs) ----------
-  // infos : { domaines: [{ nom, chez, zone, pret }], reconnecter, attenteDesec } ; prefere : le dernier choisi ;
-  // voulu : demande en route ({ message, chez, nom }) ; attend : « travail », « navigateur » ou « mail » ;
-  // form : compte deSEC à créer (« neuf ») ou déjà là (« compte »).
+  // infos : { domaines: [{ nom, chez, zone, pret }], reconnecter, attenteDesec } ; prefere : le dernier
+  // choisi ; voulu : demande en route ({ message, chez, nom }) ; attend : « travail », « navigateur » ou
+  // « mail » ; form : compte deSEC à créer (« neuf ») ou déjà là (« compte »).
   const domaine = { infos: null, prefere: null, voulu: null, attend: null, erreur: null, form: null, captcha: null, achat: false };
   const choixDomaine = () => !!(etat.nuage && etat.nuage.guidee);
   // Le domaine que prendra le serveur, ou null : celui qu'on vient de choisir, sinon le premier prêt.
@@ -3908,8 +3887,7 @@
   }
 
   // ---------- ouvrir aux consoles (admin) ----------
-  // Ajoute MCXboxBroadcast au monde du cloud (comme une mise à jour des plugins) : le serveur
-  // apparaîtra dans l'onglet Amis des consoles, sur un compte Microsoft créé pour lui.
+  // Ajoute MCXboxBroadcast au monde du cloud, comme une mise à jour des plugins.
   $("btnConsoles").addEventListener("click", () => {
     ouvrirModal({ titre: "Ouvrir aux consoles", texte: "Les joueurs PS5, Xbox et Switch verront « " + etat.serveur.nom + " » dans l’onglet Amis de Minecraft, "
       + "après avoir ajouté en ami le compte Microsoft du serveur. Crée ce compte avant (un compte à part, pas le tien). "
@@ -3918,8 +3896,8 @@
   });
 
   // ---------- supprimer un serveur (admin) ----------
-  // Pour tout le monde : son code ne marche plus, et l'appli de chacun le retire de sa liste. Rien
-  // n'est effacé dans le cloud : serveurs.ps1 -Restaurer le remet, avec le même code.
+  // Pour tout le monde. Rien n'est effacé dans le cloud : serveurs.ps1 -Restaurer le remet, avec le même
+  // code.
   let suppression = null;   // identifiant du serveur que ce PC est en train de supprimer
   const titreSuppression = () => "Supprimer « " + etat.serveur.nom + " »";
 
@@ -3974,10 +3952,9 @@
   $("btnSupprimer").addEventListener("click", ouvrirSuppression);
 
   // ---------- réglages du serveur ----------
-  // Lus par l'appli (Reglages.cs) dans le dossier de ce PC, dans le cloud ou chez l'hôte. Rien ne part avant
-  // « Enregistrer » : « voulus » garde ce qui est changé ici, « reglages » ce que le serveur a vraiment.
-  // Ils se changent aussi pendant que le serveur tourne : tout de suite dans le jeu, sauf ce que Paper ne
-  // sait pas changer en marche (les comptes), qui attend son prochain démarrage.
+  // Rien ne part avant « Enregistrer » : « voulus » garde ce qui est changé ici, « reglages » ce que le
+  // serveur a vraiment. Tout s'applique en marche, sauf ce que Paper ne sait pas changer (les comptes), qui
+  // attend son prochain démarrage.
   let reglages = null, reglagesCle = null, reglagesErreur = null, reglagesEnvoi = 0, reglagesPour = null, voulus = {};   // reglagesEnvoi : combien partent en ce moment, pour quel serveur
   const IMAGES_MC = "minecraft/";
   const CHOIX_PARTIE = [
@@ -4197,7 +4174,7 @@
       titre: oui ? "Vérifier les comptes ?" : "Ne plus vérifier les comptes ?",
       texte: (oui ? "Seuls les comptes Minecraft achetés pourront entrer. "
         : "N’importe qui connaissant l’adresse pourra entrer sous le pseudo de son choix, le tien compris. ")
-        + "Rien n’est effacé. Chaque joueur retrouve l’inventaire et la position qu’il avait la dernière fois que ce réglage était le même, ou repart de zéro.",
+        + "Rien n’est effacé. Chaque joueur retrouve l’inventaire et la position de la dernière fois avec ce réglage, ou repart de zéro.",
       boutons: [{ texte: "Annuler", action: () => {} }, { texte: "Enregistrer", style: oui ? "vert" : "danger", action: enregistrerReglages }]
     });
   });
@@ -4267,9 +4244,8 @@
     apercu();
   });
 
-  // ---- la ligne du serveur, dessinée comme dans l'écran Multijoueur de Minecraft : sa police, ses
-  // positions (relevées sur le client officiel 26.3 : logo 32, texte à 35, description à 12 et 21, barres à
-  // 15 du bord) et les couleurs § de la description.
+  // ---- la ligne du serveur, comme dans l'écran Multijoueur de Minecraft : positions relevées sur le client officiel (logo 32, texte à
+  // 35, description à 12 et 21, barres à 15 du bord).
   const COULEURS_MC = { 0: "#000000", 1: "#0000aa", 2: "#00aa00", 3: "#00aaaa", 4: "#aa0000", 5: "#aa00aa", 6: "#ffaa00", 7: "#aaaaaa",
     8: "#555555", 9: "#5555ff", a: "#55ff55", b: "#55ffff", c: "#ff5555", d: "#ff55ff", e: "#ffff55", f: "#ffffff" };
   const GRIS_MC = "#808080";
@@ -4539,8 +4515,8 @@
     };
     ouvrirModal({
       titre: allume ? "Redémarrer sur cette sauvegarde ?" : "Revenir à cette sauvegarde ?",
-      texte: nomJour(s.date) + " à " + heure(s.date) + " : " + (allume ? "le serveur redémarre et " : "") + "le monde revient à ce moment-là pour tout le monde, ce qui a été fait depuis disparaît. "
-        + "Le monde actuel reste dans la liste. Pour confirmer, tape le nom du serveur : " + nom,
+      texte: nomJour(s.date) + " à " + heure(s.date) + " : " + (allume ? "le serveur redémarre et " : "") + "le monde recule pour tout le monde. "
+        + "Celui d’aujourd’hui reste dans la liste. Pour confirmer, tape le nom du serveur : " + nom,
       champ: { max: Math.max(40, nom.length + 8) },
       boutons: [{ texte: "Annuler", action: () => {} },
                 { texte: allume ? "Redémarrer" : "Revenir à cette sauvegarde", style: "danger", action: valider }]
@@ -4573,7 +4549,7 @@
     else envoyer({ action: "demarrer" });
   });
   $("btnPasser").addEventListener("click", () => {
-    ouvrirModal({ titre: "Passer la main", texte: "Les joueurs connectés sont prévenus dans le chat. Le premier qui clique sur « Prendre la main » dans son appli récupère le monde ; ici, le serveur reste allumé jusqu’à ce qu’il soit prêt.",
+    ouvrirModal({ titre: "Passer la main", texte: "Les joueurs sont prévenus. Le serveur reste allumé ici jusqu’à ce que quelqu’un prenne la main.",
       boutons: [{ texte: "Annuler", action: () => {} }, { texte: "Passer la main", style: "vert", action: () => envoyer({ action: "passer" }) }] });
   });
   $("btnPseudo").addEventListener("click", () => envoyer({ action: "changerPseudo" }));
@@ -4697,7 +4673,7 @@
       else if (m.type === "suppression") majSuppression(m);
       else if (m.type === "serveurSupprime") serveurSupprime(m);
       else if (m.type === "passageExpire")
-        ouvrirModal({ titre: "Personne n’a pris la main", texte: "Aucun joueur n’a accepté d’héberger le serveur. Tu peux continuer à l’héberger, ou l’arrêter quand même : le monde sera enregistré et envoyé au cloud.",
+        ouvrirModal({ titre: "Personne n’a pris la main", texte: "Continue d’héberger, ou arrête : le monde part au cloud.",
           boutons: [{ texte: "Continuer à héberger", action: () => envoyer({ action: "annulerPassage" }) },
                     { texte: "Arrêter quand même", style: "danger", action: () => envoyer({ action: "arreter" }) }], echap: false });
     });

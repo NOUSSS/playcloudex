@@ -1,7 +1,6 @@
-// Coupe un banc de navigateur (surtout de l'attente) en morceaux lancés ensemble : quatre au plus, moins
-// quand la machine est déjà prise (le VPS porte d'autres projets, et y ajouter des navigateurs fait tout
-// échouer). Sans PARTIE (« numéro/nombre »), il se relance et réunit les sorties ; avec, il ne joue que
-// les cas dont c'est le tour. Un cas indépendant se place derrière tour() ; sinon chaque morceau le joue.
+// Coupe un banc de navigateur en morceaux lancés ensemble : quatre au plus, moins quand la machine est déjà
+// prise. Sans PARTIE (« numéro/nombre »), il se relance et réunit les sorties ; avec, il ne joue que les cas
+// dont c'est le tour. Un cas indépendant se place derrière tour() ; sinon chaque morceau le joue.
 import { spawn } from "node:child_process";
 import { availableParallelism, loadavg } from "node:os";
 

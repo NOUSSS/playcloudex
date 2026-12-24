@@ -1,5 +1,5 @@
-// Le pack des potes d'un serveur Fabric ou NeoForge : un .mrpack (Modrinth App, Prism Launcher…), un zip d'un seul fichier
-// qui dit quels mods télécharger chez Modrinth, avec leurs empreintes. Aucun jar ne passe par ici.
+// Le pack des potes d'un serveur Fabric ou NeoForge : un .mrpack, zip d'un seul fichier qui dit quels mods
+// prendre chez Modrinth, avec leurs empreintes. Aucun jar ne passe par ici.
 // Format : https://support.modrinth.com/en/articles/8802351-modrinth-modpack-format-mrpack
 
 const TABLE = Uint32Array.from({ length: 256 }, (_, n) => { for (let i = 0; i < 8; i++) n = n & 1 ? (n >>> 1) ^ 0xedb88320 : n >>> 1; return n >>> 0; });

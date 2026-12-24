@@ -1,6 +1,6 @@
 #!/bin/sh
-# Recompile la garde des serveurs Fabric et NeoForge et pose Garde.jar à côté : compiler.ps1 le met dans
-# l'exe. Prérequis : JDK 25 (JAVA_HOME). Java 21 visé. Jar reproductible (dates fixes).
+# Recompile Garde.jar, que compiler.ps1 met dans l'exe. Prérequis : JDK 25 (JAVA_HOME). Jar reproductible
+# (dates fixes).
 set -e
 cd "$(dirname "$0")"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT

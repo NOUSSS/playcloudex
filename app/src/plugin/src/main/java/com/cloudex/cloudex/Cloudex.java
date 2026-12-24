@@ -51,17 +51,12 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.Repairable;
 import org.bukkit.plugin.java.JavaPlugin;
 
-// Les repères du serveur (notés dans l'appli ou sur le site) dans le jeu : /reperes les liste dans
-// le chat, /repere ajouter <nom> note l'endroit où l'on est. Pas de guidage (choix de nouss,
-// 14/12/2026 : les coordonnées suffisent). Le plugin ne parle qu'au Worker survie-gifi (route
-// /reperes), avec le code du serveur que l'appli lui passe au lancement (variables CLOUDEX_*) :
-// rien n'est écrit dans le monde, qui voyage chez chacun.
+// Les repères du serveur dans le jeu : /reperes les liste, /repere ajouter <nom> note l'endroit où l'on est.
+// Pas de guidage (choix de nouss). Le code du serveur arrive par les variables CLOUDEX_*, jamais écrit dans
+// le monde, qui voyage.
 //
-// Qui peut entrer, en connexion directe (15/12/2026) : un joueur Java qui arrive chez l'hôte sans
-// passer par le relais (SRV vers la box de l'hôte) n'a pas croisé l'aiguilleur. Le plugin pose donc
-// au Worker la même question (/direct/entree : ce pseudo, depuis cette IP, avec quelle adresse
-// tapée ?) et refuse avec les mêmes messages. Les connexions de ce PC, de la maison ou par le relais (rathole : 127.0.0.1) ont
-// déjà été vérifiées ou viennent de chez l'hôte : elles passent.
+// Qui peut entrer : pour chaque joueur Java, le plugin demande au Worker (/direct/entree) si ce pseudo peut
+// entrer depuis cette IP. Les connexions de ce PC et de la maison passent : elles viennent de chez l'hôte.
 public final class Cloudex extends JavaPlugin implements Listener {
     // Ordre et icônes des types du Worker (TYPES_REPERE), comme les groupes du site.
     static final String[] TYPES = { "maison", "base", "portail", "hub", "ferme", "mine", "village", "autre" };
@@ -250,21 +245,14 @@ public final class Cloudex extends JavaPlugin implements Listener {
             : "Repère pas noté pour l'instant, réessaie dans un moment.")));
     }
 
-    // ---------- bascule vers la connexion directe (18/12/2026) ----------
+    // ---------- bascule vers la connexion directe ----------
     //
-    // Le direct s'active quelques secondes après le démarrage : les joueurs déjà entrés par le relais,
-    // ou qui y arrivent encore (adresse gardée en mémoire par leur PC, ou Minecraft qui ne lit pas le SRV
-    // et frappe relais:25565), y resteraient toute la partie, avec le détour. L'appli tape
-    // « cloudex-direct <ip> <port> » dans la console quand le Worker a vu le serveur joignable à cette
-    // adresse (« cloudex-direct fin » quand ce n'est plus le cas) ; le plugin les transfère alors
-    // (transfert de Minecraft 1.20.5+). Un joueur qui arrive est transféré pendant la configuration,
-    // avant de charger le monde (20/12/2026 : sinon il le chargeait deux fois à chaque connexion) ; ceux
-    // déjà en jeu quand le direct s'active, en jeu. Arrivés par le relais = adresse 127.0.0.1 (rathole)
-    // et nom tapé qui n'est pas localhost (l'hôte sur son PC). Bedrock (Geyser) : pas de transfert.
-    // Prudence : il faut que ce PC joigne lui-même l'adresse de la box (sinon l'hôte, arrivé par le
-    // relais, serait coupé) ; un joueur transféré qui revient par le relais sans être arrivé en direct
-    // entre-temps (sa route vers la box ne passe pas) n'est plus transféré pendant 10 minutes. Arrivé en
-    // direct, il le sera de nouveau à sa prochaine connexion par le relais.
+    // L'appli tape « cloudex-direct <ip> <port> » dans la console quand le Worker a vu le serveur joignable à
+    // cette adresse (« cloudex-direct fin » quand il ne l'est plus). Le plugin y transfère (Minecraft
+    // 1.20.5+) les joueurs Java arrivés par le relais : adresse 127.0.0.1 et nom tapé qui n'est pas
+    // localhost. Un joueur qui arrive l'est pendant la configuration, sinon il chargerait le monde deux fois.
+    // Prudence : ce PC doit joindre lui-même l'adresse de la box, sinon l'hôte serait coupé ; un joueur qui
+    // revient par le relais sans être arrivé en direct n'est plus transféré pendant 10 minutes.
 
     volatile String directIp;
     volatile int directPort;
@@ -410,10 +398,8 @@ public final class Cloudex extends JavaPlugin implements Listener {
     }
 
     // ---------- inventaire en direct ----------
-    // La fiche d'un joueur sur le site et l'enclume de l'Utilitaire montrent son inventaire et son
-    // équipement tels qu'ils sont maintenant, pas à la dernière sauvegarde du monde : envoyés au Worker
-    // (/inventaire) 2 s après la fermeture d'un inventaire, à l'arrivée, au départ et chaque minute,
-    // seulement s'ils ont changé. Rien n'est écrit dans le monde.
+    // Pour la fiche d'un joueur et l'enclume de l'Utilitaire : envoyé au Worker (/inventaire) 2 s après la
+    // fermeture d'un inventaire, à l'arrivée, au départ et chaque minute, seulement s'il a changé.
     final Map<UUID, String> dernierInventaire = new ConcurrentHashMap<>();
     final Map<UUID, Integer> inventairePrevu = new ConcurrentHashMap<>();
 
@@ -524,9 +510,8 @@ public final class Cloudex extends JavaPlugin implements Listener {
 
     // ---------- outils ----------
 
-    // Joueur Bedrock (par Geyser) : il ne sait pas montrer les icônes du chat, la ligne garde
-    // seulement le texte. La console non plus. Floodgate le dit s'il est là ; sinon ses UUID
-    // de Bedrock commencent par 64 bits à zéro.
+    // Joueur Bedrock ou console : les icônes du chat ne s'affichent pas. Sans Floodgate, un UUID de Bedrock
+    // commence par 64 bits à zéro.
     static boolean sansIcones(CommandSender qui) {
         if (!(qui instanceof Player j)) return true;
         try {

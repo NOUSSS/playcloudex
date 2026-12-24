@@ -13,10 +13,9 @@
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" onload="this.onload=null;this.rel='stylesheet'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" rel="stylesheet"></noscript>
 <style>
-  /* Utilitaire (https://{{SITE}}/utilitaire) : aide de jeu pour Minecraft, la même pour
-     tout le monde (aucune donnée de serveur). Choix de nouss (18/12/2026) : enchantements dans un
-     inventaire du jeu, l'infobulle de Minecraft pour l'objet choisi. Aussi dans l'appli (?appli,
-     bouton livre du rail) : sans le lien vers le site. Direction : site/DESIGN.md. */
+  /* Utilitaire : aide de jeu, la même pour tout le monde. Enchantements dans un inventaire du jeu et
+     infobulle de Minecraft (choix de nouss).
+     Aussi dans l'appli (?appli), sans le lien vers le site. Direction : site/DESIGN.md. */
   :root {
     --cle: #f0682a;
     --encre: #141210;
@@ -488,9 +487,8 @@
   const h = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const icone = (t, ench, cls) => `<span class="obj${ench ? " ench" : ""}${cls ? " " + cls : ""}" style="--m:url('${tex(t)}')"><img src="${tex(t)}" alt="" loading="lazy"></span>`;
 
-  // Tous les enchantements, lus dans les fichiers du jeu 26.2 (data/minecraft/enchantment) : nom du jeu,
-  // niveau maximal, coût à l'enclume (anvil_cost : multiplicateur quand il vient d'un objet ; d'un livre,
-  // la moitié, au moins 1).
+  // Lus dans les fichiers du jeu 26.2 (data/minecraft/enchantment) : nom, niveau maximal, coût à l'enclume
+  // (anvil_cost : multiplicateur quand il vient d'un objet ; d'un livre, la moitié, au moins 1).
   const E = {
     protection: ["Protection", 4, 1], fire_protection: ["Protection contre le feu", 4, 2],
     blast_protection: ["Protection contre les explosions", 4, 4],
@@ -643,13 +641,10 @@
   const vue = document.getElementById("vue");
 
   // ---------- infobulle de Minecraft, dessinée comme en jeu ----------
-  // Même rendu que le jeu (26.2) : police bitmap du jeu (font/include/default.json : ascii, accentués,
-  // latin étendu ; largeur de chaque lettre lue dans l'image, une colonne d'écart, ombre décalée d'un
-  // pixel au quart de la couleur), fond #100010 à 94 % aux coins coupés et cadre violet en dégradé
-  // (sprites gui/sprites/tooltip/background et frame). Dessinée en pixels du jeu sur un canvas, agrandie
-  // sans lissage (2 pixels d'écran par pixel du jeu). Tant que la police n'est pas lue (ou si mcasset
-  // ne répond pas), le texte HTML de la bulle reste, avec la police Pixelify. Copie dans
-  // site/utilitaire.html et site/serveur.html : les garder pareilles.
+  // Police bitmap du jeu (font/include/default.json : largeur de chaque lettre lue dans l'image, une colonne
+  // d'écart, ombre d'un pixel au quart de la couleur), fond et cadre des sprites tooltip, en pixels du jeu
+  // sur un canvas agrandi sans lissage. Police pas lue : le texte HTML reste. Copie dans site/utilitaire.html
+  // et site/serveur.html : les garder pareilles.
   const POLICE_MC = "https://assets.mcasset.cloud/26.2/assets/minecraft/";
   let promessePoliceMc = null, glyphesMc = null;
   function chargerPoliceMcBulle() {
@@ -684,7 +679,7 @@
     const largeur = (t) => [...t].reduce((s, car) => s + (glyphes.get(car) || glyphes.get("?")).avance, 0);
     const w = Math.max(...lignes.map((l) => l.reduce((s, [t]) => s + largeur(t), 0)));
     const h = lignes.length > 1 ? lignes.length * 10 : 8;
-    // Marge du texte plus large que dans le jeu (4 px) : nouss trouvait le texte trop collé au cadre.
+    // Marge du texte plus large que dans le jeu (4 px) : choix de nouss.
     const M = 7;
     const W = w + 2 * M, H = h + 2 * M;
     const c = document.createElement("canvas");
@@ -825,21 +820,19 @@
   }
 
   // ---------- Enclume par objectif (règles de Java, celles du serveur : Bedrock passe aussi par lui) ----------
-  // On choisit l'objet et ce qu'on veut dessus (les meilleurs enchantements d'office, modifiables). Le calcul
-  // part de l'inventaire du joueur : l'objet de départ, ses livres et ses objets pareils à sacrifier ; il
-  // ajoute les livres qui manquent, puis cherche l'ordre de fusion le moins cher sur tous les arbres.
+  // On choisit l'objet et ce qu'on veut dessus ; le calcul part de l'inventaire du joueur, ajoute les livres
+  // qui manquent, et cherche l'ordre de fusion le moins cher sur tous les arbres.
   // Une fusion gauche + droite coûte : pour chaque enchantement de droite qui va à gauche, son niveau obtenu
-  // × son coût (anvil_cost ; moitié, au moins 1, quand la droite est un livre) ; 1 par enchantement de gauche
-  // qui ne va pas avec lui ; 2^passages − 1 de chaque côté. Deux mêmes niveaux donnent le niveau du dessus
-  // (IV + IV = V, jamais plus que le maximum). Au-delà de 39 : « Trop cher ! ». Un objet ne va jamais sur un livre.
+  // × son coût ; 1 par enchantement qui ne va pas avec la gauche ; 2^passages − 1 de chaque côté. Deux mêmes
+  // niveaux donnent celui du dessus, jamais plus que le maximum. Au-delà de 39 : « Trop cher ! ». Un objet ne
+  // va jamais sur un livre.
   const LIMITE = 39, PIECES_MAX = 10, PASSAGES_MAX = 6;
   const penalite = (w) => (1 << w) - 1;
   const encPossibles = (o) => SUR[o].split(" ").filter((id) => existe(id) && !MALEDICTIONS.includes(id));
   // Tout ce qui peut aller sur l'objet, malédictions comprises (elles passent à l'enclume et se paient).
   const surObjet = (o) => SUR[o].split(" ").filter(existe);
-  // g et d : { objet (vrai pour un objet, faux pour un livre), ench: { id: niveau }, w: passages } ;
-  // ok : ce qui va sur l'objet (Set), quand la gauche est un objet ; abime : la gauche est un objet usé
-  // que la droite (le même objet) répare, 2 de plus.
+  // g et d : { objet (faux pour un livre), ench: { id: niveau }, w: passages } ; ok : ce qui va sur l'objet
+  // (Set), quand la gauche est un objet ; abime : la gauche est un objet usé que la droite répare, 2 de plus.
   function fusion(g, d, ok, abime) {
     const ench = { ...g.ench };
     let prix = 0, pris = false;
@@ -890,8 +883,7 @@
   const pieceDe = (p) => ({ k: (p.porte ? "equipement:" : "inventaire:") + p.slot, objet: p.id === "enchanted_book" ? null : p.id, t: TEXTURE_MC[p.id] || p.id,
     nom: nomPile(p) + (p.porte ? " (sur toi)" : ""), ench: Object.fromEntries(enchDe(p)), w: passagesDe(p.repare), abime: p.id !== "enchanted_book" && p.degats > 0 });
   const pilesEnc = (inv) => inv ? inv.inventaire.concat(Object.entries(inv.equipement || {}).filter(([, p]) => p && p.id).map(([slot, p]) => ({ ...p, slot, porte: true }))) : null;
-  // Le plan pour avoir « voulu » sur un objet de ce type. base : la case de l'objet de départ choisi (ou
-  // « neuf »), sinon le meilleur parmi ceux de l'inventaire et un neuf. Renvoie le meilleur essai :
+  // Le plan pour avoir « voulu ». base : la case de l'objet de départ (ou « neuf »), sinon le meilleur. Rend
   // { depart, pieces, manque, fin (arbre, null si impossible sous la limite) }.
   function planObjectif(type, voulu, inventaire, base, limite) {
     const ids = Object.keys(voulu), ok = surObjet(type);
@@ -961,10 +953,9 @@
     swift_sneak: "Coffres des anciennes cités", wind_burst: "Coffres-forts funestes des chambres des épreuves" };
   const ouTrouver = (id) => OU_TROUVER[id] || "Bibliothécaire ou table d’enchantement";
 
-  // Écran de l'enclume dessiné avec la texture du jeu (gui/container/anvil.png, 176 × 166 pixels du jeu) :
-  // cases et textes aux coordonnées du jeu. En haut, la fusion choisie ; en bas, l'inventaire du joueur
-  // (envoyé en direct par le plugin Cloudex) avec l'objet de départ en vert et les pièces du plan en jaune.
-  // Sans inventaire (visiteur), l'écran s'arrête sous la rangée de la fusion.
+  // Écran de l'enclume avec la texture du jeu (gui/container/anvil.png, 176 × 166), cases et textes à ses
+  // coordonnées. L'objet de départ est en vert, les pièces du plan en jaune. Sans inventaire (visiteur),
+  // l'écran s'arrête sous la rangée de la fusion.
   const GUI = TEX + "gui/";
   const TEXTURE_MC = { crossbow: "crossbow_standby" };
   const TYPE_OBJET = [[/_helmet$|^turtle_helmet$/, "casque"], [/_chestplate$/, "plastron"], [/_leggings$/, "jambieres"], [/_boots$/, "bottes"], [/^elytra$/, "elytres"],
@@ -974,9 +965,8 @@
   // Le jeu garde repair_cost = 2^passages − 1 dans l'objet.
   const passagesDe = (repare) => Math.min(PASSAGES_MAX, Math.round(Math.log2((repare | 0) + 1)));
   const invJoueur = () => window.inventaireEnclume || null;
-  // L'inventaire d'un joueur (?id=<serveur>&joueur=<pseudo ou UUID>, passés par l'appli) : celui que le
-  // plugin Cloudex envoie quand il change, sinon celui de la dernière sauvegarde du monde. Relu toutes
-  // les 20 s tant que l'onglet Enclume est affiché. Joueur inconnu : rien, tout est « à trouver ».
+  // L'inventaire d'un joueur (?id=<serveur>&joueur=<pseudo ou UUID>) : celui que le plugin Cloudex envoie,
+  // sinon celui de la dernière sauvegarde. Relu toutes les 20 s. Joueur inconnu : tout est « à trouver ».
   const idServeur = /^[a-z0-9-]{1,40}$/.test(params.get("id") || "") ? params.get("id") : null;
   // Les pseudos Bedrock (Floodgate) commencent par « . » côté serveur, pas dans l'appli.
   const sansPointEnc = (n) => String(n || "").trim().replace(/^\./, "").toLowerCase();
@@ -1281,8 +1271,7 @@
   }
 
   // ---------- Palworld ----------
-  // Données relevées sur paldb.cc par site/outils/releve-paldb.py (pals, élevage, objets et recettes),
-  // servies à part (/utilitaire/palworld.json, gardé en cache) : la page Minecraft ne les charge pas.
+  // Relevé par site/outils/releve-paldb.py, servi à part : la page Minecraft ne le charge pas.
   const ELTS = { Normal: 0, Fire: 1, Water: 2, Electricity: 3, Leaf: 4, Dark: 5, Dragon: 6, Earth: 7, Ice: 8 };
   const NOMS_ELTS = ["Neutre", "Feu", "Eau", "Électrique", "Plante", "Ténèbres", "Dragon", "Terre", "Glace"];
   const deux = (n) => String(n).padStart(2, "0");
@@ -1306,9 +1295,8 @@
   const sansAccent = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const palParNom = (nom) => { const n = sansAccent(nom.trim()); return Object.keys(PW.pals).find((id) => sansAccent(PW.pals[id].nom) === n) || null; };
 
-  // Élevage comme dans le jeu : même espèce → elle-même ; un couple unique → son enfant ; sinon le pal
-  // de la liste « Breed Combi » dont la puissance (CombiRank) est la plus proche de la moyenne des parents,
-  // le plus puissant à égalité (vérifié sur 1 782 couples de paldb.cc, 18/12/2026).
+  // Élevage comme dans le jeu : même espèce → elle-même ; un couple unique → son enfant ; sinon le pal dont
+  // la puissance (CombiRank) est la plus proche de la moyenne des parents, le plus puissant à égalité.
   let candidats = null;
   function enfant(a, b) {
     if (a === b) return a;
@@ -1596,9 +1584,8 @@
     ajusterSchema();
   }
 
-  // --- Carte de Palpagos : où apparaît un pal (jour, nuit) et repères du jeu. Données à part
-  // (/utilitaire/palworld-carte.json, site/outils/releve-carte-palworld.py), chargées à l'ouverture de
-  // l'onglet. Tuiles : les mêmes que la carte des serveurs (8192 px, 512 px par tuile).
+  // --- Carte de Palpagos. Données à part (site/outils/releve-carte-palworld.py), chargées à l'ouverture de l'onglet. Tuiles : les mêmes que la
+  // carte des serveurs.
   const COUCHES = [
     ["donjon", "Donjons", "/api/ui-palworld?sorte=boussole&n=dungeon"], ["alpha", "Pals Alpha", "/api/ui-palworld?sorte=ennemi&n=strong"],
     ["tour", "Tours", "/api/ui-palworld?sorte=boussole&n=tower"], ["voyage", "Voyage rapide", "/api/ui-palworld?sorte=boussole&n=FTtower"],
@@ -1758,9 +1745,8 @@
     fetch(window.PW_DONNEES || "/utilitaire/palworld.json").then((r) => r.json()).then((d) => { PW = d; afficher(); }).catch(() => { PW = false; afficher(); });
   }
 
-  // ---------- Recherche (Minecraft) : n'importe quel objet, sa recette dans l'écran du jeu et comment
-  // l'obtenir. Données relevées dans les fichiers du jeu (site/outils/releve-minecraft.py →
-  // /utilitaire/minecraft.json), chargées à la première ouverture de l'onglet.
+  // ---------- Recherche (Minecraft) : n'importe quel objet, sa recette et comment l'obtenir. Données (site/outils/releve-minecraft.py) chargées à
+  // la première ouverture de l'onglet.
   let MC = null, mcCharge = null;
   const mcr = { objet: null, q: "", recette: 0 };
   function chargerMc() {
@@ -1993,8 +1979,7 @@
   const VUES = jeu === "palworld" ? { pals, elevage, recettes, carte } : { recherche, enchantements, enclume, nourriture, minerais, potions, nether };
   const TITRES = { recherche: "Recherche", enchantements: "Enchantements", enclume: "Enclume", objets: "Objets", nourriture: "Nourriture", minerais: "Minerais", potions: "Potions", nether: "Nether", pals: "Pals", elevage: "Élevage", recettes: "Recettes", carte: "Carte" };
   const appli = document.documentElement.classList.contains("dans-appli");
-  // Icône officielle de Palworld (Steam, la même que app/ui/jeux/palworld.png), en webp 64 px :
-  // le jeu n'a pas de logo carré, seulement son logo écrit.
+  // Icône officielle de Palworld (Steam), en webp 64 px : le jeu n'a pas de logo carré.
   const ICONE_PALWORLD = "data:image/webp;base64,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";
   function entete() {
     document.getElementById("onglets").innerHTML = Object.keys(VUES).map((v) => `<a href="#${v}">${TITRES[v]}</a>`).join("");

@@ -7,9 +7,9 @@ import static com.cloudex.pvp.Decors.*;
 import com.cloudex.pvp.Chantier.B;
 import org.bukkit.Material;
 
-// La carte du Bedwars : quatre pitons de pirates en croix, une épave sur chaque diagonale (diamants), un
-// fort en ruine au milieu (émeraudes), et la bête qui a coulé les navires. Tout est dessiné une fois, pour
-// l'île rouge (z négatif), puis tourné trois fois : personne n'a un bloc de plus que les autres.
+// La carte du Bedwars : quatre pitons, une épave sur chaque diagonale (diamants), un fort au milieu
+// (émeraudes). Tout est dessiné pour l'île rouge (z négatif), puis tourné trois fois : personne n'a un bloc
+// de plus que les autres.
 final class BaieKraken {
     static final int MER = SOL - 24;
     static final int ILE = 45, EPAVE = 31;            // centres, depuis le milieu de la carte

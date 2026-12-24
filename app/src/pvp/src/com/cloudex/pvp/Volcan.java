@@ -166,9 +166,9 @@ final class Volcan extends Acte {
                 for (int k = 0; k <= CHEMINEE; k++) if (k % 3 == f) { int[] q = pierre(k); int z = tour(t, f * 50, 100); if (z < 72) i.boite(-q[0], q[1], q[2], 1 - q[0], q[1], q[2] + 1, z >= 54 && z / 4 % 2 == 0 ? argile(0) : f == 0 ? MAGMA : ROUGE); }
             });
         }
-        // La lave monte et redescend, à chaque fois sur le même tour des pierres (400 = 4 fois 100) : quand elle finit de
-        // descendre, la première pierre va revenir. Elle s'arrête sous la deuxième pierre fixe, où l'on peut souffler.
-        // Elle est pleine : là où l'on ne voit pas de lave, on ne meurt pas.
+        // La lave passe toujours sur le même tour des pierres (400 = 4 fois 100) : quand elle finit de
+        // descendre, la première pierre va revenir. Elle s'arrête sous la deuxième pierre fixe. Elle est
+        // pleine : là où l'on ne voit pas de lave, on ne meurt pas.
         p.piege("Rattrapé par la lave", r(0, 72, 0, 1), 400, 5, (i, t) -> {
             int q = tour(t, 90, 400), h = Math.min(LAVE_HAUT, q < 150 ? -1 - q / 10 : q < 350 ? (q - 290) / 10 + (q < 290 ? 0 : 1) : LAVE_HAUT - (q - 350) / 10);
             if (q == 235 || q == 265) i.son(0, 0, 0, Sound.LAVA_POP, 3, .5f);

@@ -18,14 +18,9 @@ import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.Damageable;
 
-// Minage qui repart de zéro avec une pioche à Raccommodage (nouss, 20/12/2026, quartz du Nether) :
-// l'XP ramassée répare l'outil en main, son usure change, et le client Java recommence le bloc
-// en cours (MultiPlayerGameMode.sameDestroyTarget compare l'objet en main, usure comprise). C'est
-// le jeu de base. Le plugin fait donc attendre les orbes d'XP tant que le joueur mine avec un outil
-// à Raccommodage abîmé en main : elles le suivent et sont ramassées une demi-seconde après son
-// dernier bloc cassé ou lâché. Rien n'est perdu (une orbe vit 5 min), la réparation et l'XP arrivent
-// juste un peu plus tard. Rien d'autre n'est touché : outil intact ou sans Raccommodage, on ne
-// mine pas, autre joueur : ramassage normal.
+// Avec une pioche à Raccommodage, l'XP ramassée répare l'outil, son usure change, et le client Java
+// recommence le bloc en cours. Le plugin fait donc attendre les orbes tant que le joueur mine avec un tel
+// outil abîmé : elles sont ramassées une demi-seconde après. Rien n'est perdu (une orbe vit 5 min).
 final class Minage implements Listener {
     // Délai après le dernier bloc cassé ou lâché : couvre la pause de 5 ticks du client entre deux
     // blocs et l'aller-retour réseau, sinon la réparation tomberait au début du bloc suivant.

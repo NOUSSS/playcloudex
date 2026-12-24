@@ -1,13 +1,11 @@
 #!/bin/sh
-# Vérifie Cloudex hors Windows, sans réseau ni secret : syntaxe des scripts, règles du C# 5, bancs
-# en mémoire (Worker survie-gifi, site, repères, « qui peut entrer »).
+# Vérifie Cloudex hors Windows, sans réseau ni secret. Prérequis : Node 22 ou plus récent, python3.
 # Usage : sh app/src/tests/verifier.sh
-#   MONDE_PALWORLD=<dossier d'un monde Palworld> : ajoute le banc Palworld (il lui faut un vrai monde).
-#   PARTIE_COOP=<dossier d'une partie Palworld en coop> : la convertit aussi en mémoire (rien n'est écrit).
-#   DLL_WEBVIEW2=<dossier des DLL WebView2>      : compile aussi le C# et l'essaie sous mono (voir essais-mono.sh).
-#   BANC_INTERFACE=1                             : ajoute le banc de l'interface (il lui faut Playwright et son Chromium).
-#   DEPUIS=<commit>                             : saute les groupes lents (site, page, interface, mono) que rien n'a touchés depuis ce commit.
-# Prérequis : Node 22 ou plus récent, python3.
+#   MONDE_PALWORLD=<dossier d'un monde Palworld> : ajoute le banc Palworld.
+#   PARTIE_COOP=<dossier d'une partie Palworld en coop> : la convertit aussi en mémoire.
+#   DLL_WEBVIEW2=<dossier des DLL WebView2> : compile aussi le C# et l'essaie sous mono (voir essais-mono.sh).
+#   BANC_INTERFACE=1 : ajoute le banc de l'interface (Playwright et son Chromium).
+#   DEPUIS=<commit> : saute les groupes lents (site, page, interface, mono) que rien n'a touchés depuis.
 set -e
 ICI="$(cd "$(dirname "$0")" && pwd)"
 D="$(cd "$ICI/../../.." && pwd)"

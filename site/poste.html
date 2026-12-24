@@ -261,9 +261,10 @@
   addEventListener("hashchange", lireInvitation);
 
   // ---------- ouvrir Cloudex sur ce PC, ou l'installer ----------
-  // Un seul endroit à suivre. Cloudex installé : cet onglet, lui travaille sans fenêtre (cloudex://fond, relier : LienCloudex) ; pas
-  // connecté, il rouvre la page connectée dans un autre onglet, et celui-ci le dit. À installer : sa fenêtre prend la suite, l'onglet n'a plus de bouton.
-  // Un site ne peut pas savoir si un programme est installé : on le demande, sauf à qui a déjà un PC relié.
+  // Un seul endroit à suivre. Cloudex installé : cet onglet, lui travaille sans fenêtre (cloudex://fond,
+  // relier : LienCloudex) ; pas connecté, il rouvre la page connectée dans un autre onglet. À installer : sa
+  // fenêtre prend la suite. Un site ne peut pas savoir si un programme est installé : on le demande, sauf à
+  // qui a déjà un PC relié.
   const CHEZ = "{{CHEZ}}", VOULU = "cloudex-heberger", DUREE = 6e5;
   const libre = () => { const d = S.donnees(); return !!d && !d.hebergeur; };
   // « Héberger » demandé avant que Cloudex soit là : la première page connectée le fait, une seule fois.
@@ -545,7 +546,7 @@
     if (!p) return el("p", { class: "po-note", texte: "Ouvre Cloudex sur un de tes PC pour changer ton compte." });
     const lignes = el("div", { class: "po-lignes" });
     const ligne = (ordre, image, nom, valeur, clic) => { if (!pcPour(ordre)) return; const v = el("small", { texte: valeur || "" }); const b = el("button", { type: "button" }, el("img", { src: image, alt: "" }), el("span", { texte: nom }), v, icone.chevron()); b.addEventListener("click", () => clic(v)); lignes.append(b); };
-    // Sur la page d'un serveur Palworld, des objets de Palworld (demande de nouss, 23/12/2026).
+    // Sur la page d'un serveur Palworld, des objets de Palworld (choix de nouss).
     const pal = surPalworld(), objet = (minecraft, palworld) => (pal ? "/api/objet-palworld?id=" + palworld : "/api/icone?nom=" + minecraft), moi = document.querySelector(".pl-compte img");
     ligne("pseudo", pal && moi ? moi.src : "https://mc-heads.net/avatar/" + encodeURIComponent(p.pseudo || "MHF_Steve") + "/32", pal ? "Pseudo" : "Pseudo Minecraft", p.pseudo, (v) => changerPseudo({ ...p, pseudo: v.textContent }, (t) => { v.textContent = t; }));
     ligne("codeAjouter", objet("Grass_Block", "PalSphere"), "Ajouter un serveur", "", ajouterServeur);

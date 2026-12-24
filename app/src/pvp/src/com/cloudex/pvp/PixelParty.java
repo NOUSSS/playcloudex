@@ -25,8 +25,8 @@ final class PixelParty extends Jeu {
     static final int MANCHES = 25;
     static final double DEBUT = 4.5, PAS = .25, FIN = .5;
     static final int REGARDER = 3000, CHUTE = 2000;    // ms : le sol sans couleur annoncée ; le vide avant le sol suivant
-    // Hypixel ne dit pas quand le temps baisse, et y joue à 10 au moins. À trois ou quatre, sa cadence apparente laisse
-    // 80 s sans que personne tombe : on baisse à chaque manche jusqu'à VITE, puis une manche sur deux (0,5 s à la 25e).
+    // Hypixel ne dit pas quand le temps baisse, et y joue à 10 au moins. À trois ou quatre, on baisse à
+    // chaque manche jusqu'à VITE, puis une manche sur deux (0,5 s à la 25e).
     static final double VITE = 2.5;
     static final int COTE_MAX = 49, GALERIE = 28;      // la galerie commence à cette distance du centre
     static final String[] NOMS = { "BLANC", "ORANGE", "MAGENTA", "BLEU CLAIR", "JAUNE", "VERT CLAIR", "ROSE", "GRIS", "GRIS CLAIR", "CYAN", "VIOLET", "BLEU", "MARRON", "VERT", "ROUGE", "NOIR" };

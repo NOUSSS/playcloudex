@@ -27,9 +27,8 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
-// Le Skywars : une cage au-dessus de son îlot, des coffres à piller, tout se casse, le dernier debout gagne.
-// À peu de joueurs, rien ne traîne : une boussole montre le plus proche, les coffres se remplissent deux
-// fois, puis une tempête ramène tout le monde au galion.
+// Skywars. À peu de joueurs, rien ne doit traîner : une boussole montre le plus proche, les coffres se
+// remplissent deux fois, puis une tempête ramène tout le monde au galion.
 final class Skywars extends Jeu {
     static final int[] COFFRES = { 150, 300 };                      // secondes de jeu où les coffres se remplissent
     static final int TEMPETE = 390, FERMETURE = 150;                // début de la tempête, et ce qu'elle met à se refermer

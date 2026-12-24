@@ -22,8 +22,7 @@ Ne pas écrire :
 
 - ce que fait le code, ni la liste de ses fichiers, champs, constantes ou délais : le code fait foi,
   un chemin suffit ;
-- le récit d'un incident ou d'une PR : garder la règle qu'il a laissée ; le détail daté va dans le
-  commentaire du code qu'il justifie, l'historique dans git ;
+- le récit d'un incident ou d'une PR : garder la règle qu'il a laissée, l'historique est dans git ;
 - un « depuis le … » ajouté à la suite d'un passage : réécrire le passage quand la décision change ;
 - la même règle dans deux fichiers : un seul l'écrit, l'autre y renvoie ;
 - une règle qu'un banc ou un script vérifie déjà : au plus son nom en renvoi. Exception : un interdit

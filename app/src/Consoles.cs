@@ -1,18 +1,11 @@
-// Joueurs sur console (PS5, Xbox, Switch) : ces consoles ne savent pas taper l'adresse d'un
-// serveur. MCXboxBroadcast (extension de Geyser, https://github.com/MCXboxBroadcast/Broadcaster)
-// connecte un compte Microsoft propre au serveur et publie une partie Xbox Live : ses amis la
-// voient dans l'onglet « Amis » de Minecraft dès que le serveur tourne, quel que soit le PC qui
-// héberge. Quand un joueur la rejoint, l'extension relaie sa demande (signalisation NetherNet)
-// à la signalisation locale de Geyser (mode « hybrid », 127.0.0.1, port de Java + 1, ou le port
-// Bedrock du serveur quand il a une adresse), qui lui répond avec l'adresse où jouer en UDP :
-// le jeu passe ensuite par là, comme pour les autres joueurs Bedrock.
+// Joueurs sur console : elles ne savent pas taper une adresse. MCXboxBroadcast (extension de Geyser,
+// https://github.com/MCXboxBroadcast/Broadcaster) publie une partie Xbox Live avec un compte Microsoft propre
+// au serveur, que ses amis voient dans l'onglet « Amis ». Elle relaie leur demande à la signalisation de
+// Geyser, puis le jeu passe comme pour les autres joueurs Bedrock.
 //
-// L'extension se met en place par l'admin (« Ouvrir aux consoles », même chemin que « Mettre à
-// jour les plugins ») ; elle voyage ensuite avec le monde, compte compris (son dossier
-// plugins\Geyser-Spigot\extensions\mcxboxbroadcast). Au premier lancement, elle écrit dans le
-// journal un code à entrer sur microsoft.com/link : seul l'admin le voit, pour que personne
-// ne relie par erreur son propre compte. Le pseudo Xbox du compte part au registre (route
-// /dns, champ « console ») pour que tout le monde sache qui ajouter en ami.
+// Mise en place par l'admin (« Ouvrir aux consoles »), elle voyage avec le monde, compte compris. Au premier
+// lancement, elle écrit dans le journal un code à entrer sur microsoft.com/link : seul l'admin le voit, pour
+// que personne ne relie son propre compte. Le pseudo Xbox part au registre (route /dns, champ « console »).
 
 using System;
 using System.Collections.Generic;
@@ -48,9 +41,8 @@ namespace SurvieGifi
             return portJava + 1;
         }
 
-        // Arguments de Java quand l'extension est là : le port de la signalisation locale de Geyser
-        // (il ne peut pas partager celui de Java), et le même pour l'extension, qui y relaie les joueurs.
-        // Serveur avec une adresse (portBedrock) : la signalisation de Geyser est déjà sur ce port à lui.
+        // Port de la signalisation de Geyser, qui ne peut pas partager celui de Java, donné aussi à
+        // l'extension. Avec une adresse (portBedrock), elle est déjà sur ce port.
         public static string ArgumentsJava(string dossier, int portJava, int portBedrock = 0)
         {
             if (!Installee(dossier)) return "";
@@ -59,9 +51,8 @@ namespace SurvieGifi
             return "-DgeyserSignalingPort=" + p + " -Dmcxboxbroadcast.remote.port=" + p + " ";
         }
 
-        // Réglages de l'extension, remis à chaque lancement : les amis restent amis même après des
-        // semaines sans jouer (l'extension les retire au bout de 15 jours sinon). Avant son premier
-        // lancement, le fichier ne contient que ça ; l'extension le complète elle-même.
+        // Remis à chaque lancement : sinon l'extension retire les amis qui n'ont pas joué depuis 15 jours.
+        // Elle complète le reste du fichier elle-même.
         public static void Regler(string dossier)
         {
             if (!Installee(dossier)) return;
