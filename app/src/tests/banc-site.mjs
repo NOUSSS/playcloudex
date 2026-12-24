@@ -153,16 +153,36 @@ verifie("l'adresse n'est pas publique", !/adresses|exemple\.com|wdn\.gg/.test(r.
   q = await demander({ id: "survie", code: "ABCD-EFGH-JKMN" }, { LIMITE: { limit: async () => ({ success: false }) } });
   verifie("trop d'essais de code : 429", q.statut === 429 && !q.j.adresses, q);
   // Cloudex.zip : le code d'un serveur suffit, un mauvais non.
-  const zip = async (corps) => (await Site.fetch(new Request("https://cloudex.exemple.fr/telecharger", { method: "POST", body: JSON.stringify(corps) }), { ...envSite, CLE_SITE: "cle", CODE_INVITATION: "INVI-TATI-ONXX", SEAU: { get: async () => ({ body: "zip", size: 3 }) } }, {})).status;
+  const deLaPage = { origin: "https://cloudex.exemple.fr", "content-type": "application/json" };
+  const zip = async (corps) => (await Site.fetch(new Request("https://cloudex.exemple.fr/telecharger", { method: "POST", headers: deLaPage, body: JSON.stringify(corps) }), { ...envSite, CLE_SITE: "cle", CODE_INVITATION: "INVI-TATI-ONXX", SEAU: { get: async () => ({ body: "zip", size: 3 }) } }, {})).status;
   const statuts = [await zip({ id: "survie", code: "ABCD-EFGH-JKMN" }), await zip({ code: "INVI-TATI-ONXX" }), await zip({ id: "survie", code: "PQRS-TUVW-XYZ2" }), await zip({ id: "survie" }), await zip({})];
   verifie("télécharger : code d'un serveur ou d'invitation, rien d'autre", statuts.join() === "200,200,403,403,403", statuts);
+  // Un ticket dans un navigateur déjà connecté : une question seulement si c'est un autre compte, encore bon.
+  {
+    const [moi, autre] = ["a", "b"].map((x) => x.repeat(64)), secret = "c".repeat(64), cles = [];
+    let relie = true;
+    const JEU = { fetch: async (q) => new Response(JSON.stringify(new URL(q.url).pathname === "/site/compte" ? { relie, pseudo: "Tom" } : { ok: true, session: autre + "." + secret, duree: 60 })) };
+    const entrer = async (corps, cookie, plus) => { const q = await Site.fetch(new Request("https://cloudex.exemple.fr/api/compte/entrer", { method: "POST", headers: { ...deLaPage, ...(cookie ? { cookie: "__Host-cloudex=" + cookie + "." + secret } : {}), ...plus }, body: JSON.stringify(corps) }),
+      { JEU, CLE_SITE: "cle", LIMITE: { limit: async ({ key }) => { cles.push(key); return { success: true }; } } }, {}); return [(await q.json()).erreur || "entre", !!q.headers.get("set-cookie")].join(); };
+    const ticket = autre + "." + secret, vus = [await entrer({ ticket }, moi), await entrer({ ticket, remplacer: true }, moi), await entrer({ ticket }, autre), await entrer({ ticket }), await entrer({ phrase: "loup lune sable vent" }, moi)];
+    relie = false; vus.push(await entrer({ ticket }, moi));
+    verifie("ticket d'un autre compte : rien ne change sans un oui, sans question sinon", vus.join(" ") === "autre,false entre,true entre,true entre,true entre,true entre,true", vus);
+    cles.length = 0;
+    for (const ip of ["2a01:cb00:1:2:1111:2222:3333:4444", "2a01:cb00:1:2::1", "2a01:cb00:1:3::1", "2a01::5:6:7:8:9", "203.0.113.9"]) await entrer({ ticket }, null, { "cf-connecting-ip": ip });
+    verifie("limites : une clé par connexion (/64 en IPv6)", cles.join(" ") === "compte:2a01:cb00:1:2::/64 compte:2a01:cb00:1:2::/64 compte:2a01:cb00:1:3::/64 compte:2a01:0:0:5::/64 compte:203.0.113.9", cles);
+  }
+  {
+    const { deSonProjet } = await import(join(dossier, "pack.js")), chez = "https://cdn.modrinth.com/data/AANobbMI/";
+    const lus = ["versions/mc1.16.5-0.2.0/sodium-fabric-mc1.16.5-0.2.0%2Bbuild.4.jar", "versions/zbmz8DKR/Lucky%20Blocks%20v1.3.3%20%5B26.3%5D.zip", "../P7dR8mSH/versions/abcdefgh/x.jar", "%2e%2e/P7dR8mSH/versions/abcdefgh/x.jar", ".\t./P7dR8mSH/versions/abcdefgh/x.jar", "versions/..%2f..%2fP7dR8mSH/x.jar", "icon.png"].map((x) => +deSonProjet({ projet: "AANobbMI", url: chez + x }));
+    verifie("pack : seulement un fichier rangé sous son projet", lus.join("") === "1100000", lus);
+  }
   // Venu d'une invitation : son code part dans le zip, lisible par un vrai lecteur ; le reste du zip ne bouge pas.
   {
     const d = mkdtempSync(join(tmpdir(), "zip-")), py = (code, ...a) => execFileSync("python3", ["-I", "-c", code, ...a]).toString().trim();
     py("import sys,zipfile\nz=zipfile.ZipFile(sys.argv[1],'w',zipfile.ZIP_DEFLATED)\nz.writestr('Cloudex/Cloudex.exe','x'*9000)\nz.writestr('Cloudex/app/connexion.txt','url=https://jeu')\nz.close()", join(d, "a.zip"));
     const base = readFileSync(join(d, "a.zip"));
     const lire = async (corps) => {
-      const rep = await Site.fetch(new Request("https://cloudex.exemple.fr/telecharger", { method: "POST", body: JSON.stringify(corps) }), { ...envSite, CLE_SITE: "cle", CODE_INVITATION: "INVI-TATI-ONXX", SEAU: { get: async () => ({ body: base, size: base.length }) } }, {});
+      const rep = await Site.fetch(new Request("https://cloudex.exemple.fr/telecharger", { method: "POST", headers: deLaPage, body: JSON.stringify(corps) }), { ...envSite, CLE_SITE: "cle", CODE_INVITATION: "INVI-TATI-ONXX", SEAU: { get: async () => ({ body: base, size: base.length }) } }, {});
       const o = Buffer.from(await rep.arrayBuffer()); writeFileSync(join(d, "b.zip"), o);
       return py("import sys,zipfile\nz=zipfile.ZipFile(sys.argv[1])\nprint(z.testzip(),len(z.read('Cloudex/Cloudex.exe')),[z.read(n).decode() for n in z.namelist() if 'invitation' in n])", join(d, "b.zip")) + " " + (String(o.length) === rep.headers.get("Content-Length"));
     };

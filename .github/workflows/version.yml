@@ -1,6 +1,6 @@
 # Fabrique une version de Cloudex et la publie dans les Releases, d'où l'appli se met à jour
 # (app/src/Versions.cs). Publiée seulement si les bancs et essai-windows.yml réussissent. Sur une PR :
-# fabrique le zip, sans le publier. Dépôt privé : rien n'est publié. Machine : comme publier-appli.yml.
+# fabrique le zip, sans le publier. Dépôt privé : rien n'est publié. Toujours des machines jetables de GitHub.
 name: Version de Cloudex
 
 on:
@@ -30,7 +30,7 @@ permissions:
 jobs:
   fabriquer:
     if: github.event_name == 'pull_request' || (github.ref == 'refs/heads/main' && !github.event.repository.private)
-    runs-on: ${{ github.event_name != 'pull_request' && vars.RUNNER_LEGER || 'windows-latest' }}
+    runs-on: windows-latest
     timeout-minutes: 20
     outputs:
       sha256: ${{ steps.empreintes.outputs.sha256 }}
@@ -45,7 +45,7 @@ jobs:
         run: |
           $l = foreach ($n in 'Cloudex.zip', 'maj.zip', 'version.json') { (Get-FileHash "$env:RUNNER_TEMP/version/$n" -Algorithm SHA256).Hash.ToLower() + '  ' + $n }
           'sha256=' + ($l -join '|') >> $env:GITHUB_OUTPUT
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: version
           path: ${{ runner.temp }}/version/*
@@ -75,7 +75,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: version
       - run: tr '|' '\n' <<< "$SHA256" | sha256sum --check --strict && [ "$(tr '|' '\n' <<< "$SHA256" | wc -l)" = 3 ]

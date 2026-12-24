@@ -2,12 +2,10 @@
 # à chaque fusion sur main qui touche l'appli, ou à la main (Actions > Publier l'appli > Run workflow).
 # Les bancs (verifier.yml) passent d'abord : un échec, et rien n'est publié.
 # Seulement dans le dépôt de Cloudex : ailleurs (copie, fork), rien ne part. Les versions à télécharger : version.yml.
-# Sur une PR qui touche l'appli ou cette publication : compile seulement (essai), rien n'est publié.
+# Jamais sur une PR, qui n'a donc pas la clé : là, c'est version.yml qui essaie de compiler l'appli.
 # À poser une fois (Settings > Secrets and variables > Actions) : le secret CLOUDEX_CLE_ADMIN (contenu
 # de app\src\cle-admin.txt) et le secret CLOUDEX_WORKER (adresse du Worker, ou tout app\connexion.txt).
 # Un secret et pas une variable : GitHub écrit les variables en clair dans le journal.
-# Machine : le runner de verifier.yml (variable RUNNER_LEGER) : il lui faut pwsh, le runtime .NET 8 et mono.
-# Variable supprimée : une machine Windows de GitHub.
 name: Publier l'appli
 
 on:
@@ -28,41 +26,26 @@ on:
       - "app/ui/**"
       - "!app/ui/**/*.md"   # consignes des agents : ne republient pas l'appli
       - "LISEZ-MOI.txt"
-  pull_request:
-    paths:
-      - "app/src/*.cs"
-      - "app/src/*.ps1"
-      - "app/src/icone.ico"
-      - "app/src/plugin/Cloudex.jar"
-      - "app/src/garde/Garde.jar"
-      - "app/src/pvp/PVP.jar"
-      - "app/src/coop/**"
-      - "app/src/worker/ooz.wasm"
-      - "app/src/worker/installation.json"
-      - "app/ui/**"
-      - "LISEZ-MOI.txt"
-      - ".github/workflows/publier-appli.yml"
   workflow_dispatch:
 
 # Une publication à la fois, jamais coupée en route par la suivante.
 concurrency:
-  group: publier-appli-${{ github.event_name == 'pull_request' && github.event.number || 'main' }}
+  group: publier-appli-main
   cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
-  # Sur une PR, « Vérifier » tourne déjà de son côté.
   bancs:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'NOUSSS/playcloudex'
+    if: github.ref == 'refs/heads/main' && github.repository == 'NOUSSS/playcloudex'
     uses: ./.github/workflows/verifier.yml
 
   publier:
-    needs: bancs
     # Bancs en échec, ou sautés (autre dépôt, ou lancé à la main sur une autre branche) : rien n'est publié.
-    if: ${{ !cancelled() && (github.event_name == 'pull_request' || needs.bancs.result == 'success') }}
-    runs-on: ${{ github.event_name != 'pull_request' && vars.RUNNER_LEGER || 'windows-latest' }}
+    needs: bancs
+    # Toujours une machine jetable de GitHub (AGENTS.md, « Commandes »).
+    runs-on: windows-latest
     timeout-minutes: 30
     steps:
       # Les fichiers publiés gardent leurs fins de ligne du dépôt, comme sur le PC de l'admin
@@ -74,14 +57,8 @@ jobs:
         env:
           CLOUDEX_CLE_ADMIN: ${{ secrets.CLOUDEX_CLE_ADMIN }}
           CLOUDEX_WORKER: ${{ secrets.CLOUDEX_WORKER }}
-          ESSAI: ${{ github.event_name == 'pull_request' }}
-        run: if ($env:ESSAI -eq 'true') { ./app/src/publier-ci.ps1 -Essai } else { ./app/src/publier-ci.ps1 }
+        run: ./app/src/publier-ci.ps1
       - name: Journal de l'appli
         if: always()
         shell: pwsh
         run: if (Test-Path app/journal-appli.txt) { Get-Content app/journal-appli.txt -Encoding UTF8 }
-      # Un runner à soi garde son dossier après le travail : la clé n'y reste pas.
-      - name: Effacer la clé d'admin
-        if: always()
-        shell: pwsh
-        run: Remove-Item app/src/cle-admin.txt, app/connexion.txt -Force -ErrorAction SilentlyContinue; exit 0

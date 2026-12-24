@@ -782,7 +782,11 @@
   .val { display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 16px; background: var(--puits); border: 1px solid var(--bord); border-radius: var(--r); text-align: left; }
   .val code { font: 14px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .val small { margin-left: auto; }
-  .val:hover { border-color: var(--texte-2); }
+  .val:not(:hover, :focus-visible) small { display: none; }
+  .val svg { flex: none; color: var(--texte-2); } .val:not(:hover, :focus-visible) svg { margin-left: auto; }
+  .val:hover svg { color: var(--texte); }
+  #creaTitre:has(img) { display: flex; align-items: center; gap: 12px; } #creaTitre img { width: 32px; height: 32px; border-radius: 4px; }
+  .val:hover { border-color: var(--texte-2); background: var(--survol); }
 
   /* ---------- onglet Sauvegardes ---------- */
   .vide { color: var(--texte-2); }
@@ -886,7 +890,8 @@
       <button class="tuile" id="btnRetrouver"><img src="jeux/minecraft.png" alt=""><span><b>Retrouver mes serveurs</b><small>Tu avais déjà Cloudex, ici ou ailleurs</small></span></button>
     </div>
     <div class="attente-navigateur" data-sur="invitation" hidden><span class="roue"></span><b>On ouvre le serveur de tes potes…</b></div>
-    <p data-sur="rejoindre" hidden>Colle leur lien d’invitation.</p>
+    <p data-sur="rejoindre" hidden>Clique sur le lien d’invitation de ton pote. Sur sa page, choisis « Se connecter », puis « Ouvrir Cloudex ».</p>
+    <button class="lien" id="btnColler" data-sur="rejoindre" hidden>Le lien n’ouvre pas Cloudex ?</button>
     <p data-sur="retrouver" hidden>Tape les 4 mots de ta phrase de compte. Elle est dans Cloudex sur ton autre PC, en bas à gauche, dans Mon compte.</p>
     <p data-sur="connexion" hidden>Tes mondes seront gardés sur ton compte Cloudflare. Cloudex est gratuit. Cloudflare aussi jusqu’à 10 Go, mais il peut te demander une carte bancaire.</p>
     <button class="bouton clair" id="btnConnecter" data-sur="connexion" hidden><svg aria-hidden="true"><use href="#l-cloudflare"/></svg>Se connecter avec Cloudflare</button>
@@ -902,7 +907,7 @@
       <div class="comptes" id="comptesCloudflare"></div>
     </div>
     <button class="bouton principal" id="btnPret" data-sur="prete" hidden>Créer mon premier serveur</button>
-    <form id="formCode" data-sur="rejoindre retrouver" autocomplete="off" hidden>
+    <form id="formCode" data-sur="retrouver" autocomplete="off" hidden>
       <input class="champ" id="champCode" maxlength="300" spellcheck="false" placeholder="Lien d’invitation" aria-label="Lien d’invitation">
       <button class="bouton principal" id="btnRejoindre">Continuer</button>
     </form>
@@ -1206,7 +1211,9 @@
     <h3 id="ajoutTitre">Ajouter un serveur</h3>
     <div>
       <h4>Rejoindre</h4>
-      <form id="formAjout" autocomplete="off">
+      <p class="aide">Clique sur le lien d’invitation de ton pote. Sur sa page, choisis « Ajouter ce serveur » ou « Se connecter ».</p>
+      <button type="button" class="lien" id="btnCollerAjout" style="margin-top:8px">Coller un lien ou une phrase de compte</button>
+      <form id="formAjout" autocomplete="off" hidden>
         <input class="champ" id="champAjout" maxlength="300" spellcheck="false" placeholder="Lien d’invitation ou phrase de compte" aria-label="Lien d’invitation ou phrase de compte">
         <button class="bouton" id="btnAjout">Rejoindre</button>
       </form>
@@ -1324,7 +1331,7 @@
       <ol class="etapes" id="creaEtapes"></ol>
       <div class="fin" id="creaFin" hidden>
         <span class="k" id="creaCodeNom">Lien d’invitation</span>
-        <button class="val" id="creaCode" title="Cliquer pour copier"><code></code></button>
+        <button class="val" id="creaCode" title="Cliquer pour copier"><code></code><small>Copier</small><svg width="18" height="18" aria-hidden="true"><use href="#i-copier"/></svg></button>
       </div>
       <p class="note suite" id="creaTexteFin"></p>
       <p class="note suite attention" id="creaRemarques"></p>
@@ -1639,6 +1646,7 @@
   const codeInvite = (t) => {
     const m = /(?:(?:https?:\/\/)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)\/[^#\s]*)?#invite\/([0-9A-Za-z-]+)(@[a-z0-9-]+(?:\.[a-z0-9-]+)*)?/i.exec(t);
     if (!m) return String(t || "").trim();
+    if (estPhrase(m[2])) return "";   // un lien invite sur un serveur, il ne change pas de compte
     const h = (m[1] || "").toLowerCase(), g = /^cloudex-web\.([a-z0-9-]+)\.workers\.dev$/.exec(h);
     return m[2] + (m[3] || (g ? "@" + g[1] : /\.[a-z][a-z0-9-]*$/.test(h) ? "@" + h : ""));
   };
@@ -1752,6 +1760,9 @@
   $("btnSansPhrase").addEventListener("click", () => $("btnCreerMes").click());
   $("btnRetrouver").addEventListener("click", () => montrerEcran("retrouver"));
   $("btnRejoindreDes").addEventListener("click", () => montrerEcran("rejoindre"));
+  // En secours : le lien d'un pote s'ouvre d'habitude tout seul dans Cloudex.
+  function montrerColler(b, form, champ) { b.hidden = true; form.hidden = false; champ.focus(); }
+  $("btnColler").addEventListener("click", () => montrerColler($("btnColler"), $("formCode"), $("champCode")));
   $("btnConnecter").addEventListener("click", () => installer($("btnConnecter")));
   $("btnInscription").addEventListener("click", () => envoyer({ action: "installerInscription" }));
   $("btnRouvrir").addEventListener("click", () => envoyer({ action: "installerPage" }));
@@ -1905,7 +1916,7 @@
       charger($("btnRejoindre"), false);
       erreurCode = m.ok ? null : m.erreur;
       aideAccueil(erreurCode || "", !m.ok);
-    } else if (!m.ok) erreurCode = m.erreur;   // invitation refusée : le menu de départ le dit (afficherAccueil)
+    } else if (!m.ok) { erreurCode = m.erreur; aideAccueil(erreurCode, true); }   // invitation refusée, ou lien cliqué
   }
 
   function boutons(e) {
@@ -2068,7 +2079,7 @@
     if (!x && !regle) { boxAffichee = boxVue = null; if (!$("fenBox").hidden) couche("fenBox", false); return; }
     if (x) boxVue = x;
     // Refait seulement s'il change : un clic ne tombe pas sur un bouton remplacé, et « à la main » reste déplié.
-    const jeu = (e.serveur && e.serveur.jeu) || "minecraft", cle = JSON.stringify([boxVue, regle, jeu]);
+    const jeu = jeuConnu(e.serveur && e.serveur.jeu), cle = JSON.stringify([boxVue, regle, jeu]);
     if (cle === boxAffichee) return;
     boxAffichee = cle;
     const b = BOX[boxVue.fai] || BOX_INCONNUE, v = vueBox(boxVue, b), logo = b.logo === undefined ? boxVue.fai : b.logo;
@@ -2223,9 +2234,10 @@
   // window.cloudexOrigineSite : autre origine, essais hors de l'appli (hote-factice.js).
   let ORIGINE_SITE = window.cloudexOrigineSite || null, DOMAINE = null;
   function reglerInstance(m) {
-    if (m.site && !window.cloudexOrigineSite && ORIGINE_SITE !== "https://" + m.site) {
+    const site = m.site ? "https://" + m.site : null;   // null : autre cloud, son site pas encore connu
+    if (!window.cloudexOrigineSite && ORIGINE_SITE !== site) {
       const avant = ORIGINE_SITE;
-      ORIGINE_SITE = "https://" + m.site;
+      ORIGINE_SITE = site;
       if (avant) oublierPages();
     }
     if (m.domaine && m.domaine !== DOMAINE) { DOMAINE = m.domaine; $("creaDomaine").textContent = "." + DOMAINE; }
@@ -2933,7 +2945,7 @@
     }
   }
 
-  // « Mon compte » : le pseudo de ce PC, lu dans le launcher Minecraft (Reglages.cs, PseudoMinecraft).
+  // « Mon compte » : le pseudo de ce PC, lu dans le launcher Minecraft ou Steam (Reglages.cs).
   let pseudoAffiche = null;
   function afficherPseudo(e) {
     if (pseudoAffiche === (e.pseudo || "")) return;
@@ -3171,11 +3183,11 @@
         $("modalAide").className = "aide err";
         return false;
       }
-      envoyer({ action: "pseudo", texte: v });
+      envoyer({ action: "pseudo", texte: v, palworld: !!m.palworld });
     };
-    ouvrirModal({ titre: "Ton pseudo Minecraft",
+    ouvrirModal({ titre: m.palworld ? "Ton pseudo" : "Ton pseudo Minecraft",
       texte: "Il sert à montrer aux autres qui héberge le serveur, et à savoir quand tu quittes la partie.",
-      champ: { valeur: m.actuel || "", placeholder: "Kenzo92", aide: "Ton pseudo Java, tel qu’il apparaît en jeu." },
+      champ: { valeur: m.actuel || "", placeholder: "Kenzo92", aide: m.palworld ? "Le nom de ton personnage en jeu." : "Ton pseudo Java, tel qu’il apparaît en jeu." },
       boutons: m.actuel ? [{ texte: "Annuler", action: () => {} }, { texte: "Valider", style: "vert", action: valider }] : [{ texte: "Valider", style: "vert", action: valider }],
       echap: !!m.actuel, garde: true });
     $("modalChamp").onkeydown = (ev) => { if (ev.key === "Enter" && valider() !== false) fermerModal(); };
@@ -3286,13 +3298,14 @@
   function ouvrirAjout() {
     if (crea && !crea.fin && !crea.erreur) { couche("creation", true); return; }
     $("champAjout").value = "";
+    $("btnCollerAjout").hidden = false;
+    $("formAjout").hidden = true;
     aideAjout("", false);
     aideMondes("");
     $("ajoutMondes").hidden = $("btnNeuf").hidden = !etat.admin;
     $("ajoutLeTien").hidden = !etat.chezMoi;
     if (etat.admin) { afficherMondes(); envoyer({ action: "infosCreation" }); }
     couche("ajout", true);
-    $("champAjout").focus();
   }
   function aideAjout(texte, erreur) {
     $("aideAjout").textContent = texte;
@@ -3825,6 +3838,9 @@
       liste.hidden = !!crea.fin;   // créé : la place est au lien
       $("creaFin").hidden = !crea.fin;
       if (crea.fin) {
+        const jeu = document.createElement("img");
+        jeu.src = "jeux/" + (pal ? "palworld" : "minecraft") + ".png"; jeu.alt = "";
+        $("creaTitre").replaceChildren(jeu, "Ton serveur est créé");
         $("creaCodeNom").textContent = crea.site ? "Lien d’invitation" : "Code du serveur";
         $("creaCode").querySelector("code").textContent = invitationCrea() || "—";
       }
@@ -3846,12 +3862,9 @@
         zone.append(b);
         return b;
       };
-      if (crea.fin) {
-        $("creaTitre").textContent = "« " + crea.nom + " » est créé";
-        if (crea.site) bouton("Ouvrir sa page", "ghost", () => envoyer({ action: "lien", url: crea.site }));
-        bouton("Fermer", "ghost", fermerCreation);
-        if (invitationCrea()) bouton(crea.site ? "Copier le lien" : "Copier le code", "vert", copierInvitation).focus();
-      } else if (crea.erreur) {
+      if (crea.fin && crea.site) bouton("Ouvrir sa page", "ghost", () => envoyer({ action: "lien", url: crea.site }));
+      if (crea.fin) bouton("Fermer", "vert", fermerCreation).focus();
+      else if (crea.erreur) {
         bouton("Fermer", "ghost", fermerCreation);
         bouton("Modifier et réessayer", "vert", () => montrerFormulaire("")).focus();
       } else {
@@ -3903,12 +3916,11 @@
   // Le lien à donner aux potes ; sans site (page vide), le code seul.
   const lienInvitation = (page, code) => (page && code ? page + "#invite/" + (/\.workers\.dev\//.test(page) || /@.*\./.test(code) ? sansInstallation(code) : code) : code);
   const invitationCrea = () => lienInvitation(crea.site, crea.code);
-  function copierInvitation() {
+  $("creaCode").addEventListener("click", () => {
     if (!crea || !crea.code) return;
     envoyer({ action: "copier", texte: invitationCrea() });
     toast(crea.site ? "Lien copié" : "Code copié");
-  }
-  $("creaCode").addEventListener("click", copierInvitation);
+  });
 
   // ---------- adresse d'un serveur (admin) ----------
   let adresseDemandee = false;   // l'appli s'en occupe
@@ -4654,6 +4666,7 @@
   const codeOuPhrase = (t) => codeOuPhraseSeul(sansInstallation(t));
   const codeOuPhraseSeul = (v) => estPhrase(v) || (!phraseIncomplete(v) && normaliserCode(v).length >= 8 && normaliserCode(v).length <= 20);
   $("btnAjouter").addEventListener("click", ouvrirAjout);
+  $("btnCollerAjout").addEventListener("click", () => montrerColler($("btnCollerAjout"), $("formAjout"), $("champAjout")));
   function fermerAjout() { if (attenteCode === "ajout") attenteCode = null; charger($("btnAjout"), false); couche("ajout", false); }
   $("btnFermerAjout").addEventListener("click", fermerAjout);
   $("btnNeuf").addEventListener("click", () => { ouvrirCreation(); couche("ajout", false); });

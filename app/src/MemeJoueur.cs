@@ -262,7 +262,7 @@ namespace Cloudex
             const string titre = "Transfert d'un personnage…";
             var sync = synchro;
             var connu = pluginsManifeste;
-            string j = jeton, pseudo = moi.Pseudo, dossier = Ici.Envoi + "-joueur", cache = dossier + "-lus", sauvegardes = Path.Combine(Ici.Sauvegardes, "transferts"), zip = null;
+            string j = jeton, pseudo = PseudoIci, dossier = Ici.Envoi + "-joueur", cache = dossier + "-lus", sauvegardes = Path.Combine(Ici.Sauvegardes, "transferts"), zip = null;
             Exception raison = null;
             Manifeste publie = null;
             TransfertJoueur t = null;

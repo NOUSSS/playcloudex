@@ -168,6 +168,7 @@ namespace Cloudex
                     EndPoint de = new IPEndPoint(IPAddress.Any, 0);
                     int n;
                     try { n = s.ReceiveFrom(tampon, ref de); } catch { continue; }
+                    if (((IPEndPoint)de).Address.ToString() != passerelle) continue;
                     var m = Regex.Match(Encoding.ASCII.GetString(tampon, 0, n), @"^LOCATION:\s*(\S+)", RegexOptions.IgnoreCase | RegexOptions.Multiline);
                     if (!m.Success || trouvees.Contains(m.Groups[1].Value)) continue;
                     Uri u;
@@ -220,7 +221,11 @@ namespace Cloudex
         static List<string[]> Services(string adresse, string passerelle)
         {
             var doc = new XmlDocument { XmlResolver = null };
-            using (var x = XmlReader.Create(new StringReader(Lire(adresse)), new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null })) doc.Load(x);
+            string texte = Lire(adresse);
+            Func<XmlReader> ouvrir = () => XmlReader.Create(new StringReader(texte), new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null });
+            // InnerText descend d'un appel par niveau : une vraie description en a une dizaine.
+            using (var x = ouvrir()) while (x.Read()) if (x.Depth > 32) throw new InvalidDataException("description trop profonde");
+            using (var x = ouvrir()) doc.Load(x);
             Uri base_ = new Uri(adresse);
             var b = doc.GetElementsByTagName("URLBase");
             if (b.Count > 0 && !string.IsNullOrWhiteSpace(b[0].InnerText)) Uri.TryCreate(b[0].InnerText.Trim(), UriKind.Absolute, out base_);
@@ -408,13 +413,36 @@ namespace Cloudex
             return new[] { Lire16(r, 42), r[56], r[57], r[58], r[59], (int)Math.Min(int.MaxValue, ((uint)r[4] << 24) | ((uint)r[5] << 16) | ((uint)r[6] << 8) | r[7]) };
         }
 
+        // Tiré au hasard une fois, gardé sur ce PC (hors du monde).
+        static string secret;
+        static readonly object verrouSecret = new object();
+        static string Secret()
+        {
+            lock (verrouSecret)
+            {
+                if (secret != null) return secret;
+                string f = Path.Combine(Chemins.App, "box.txt");
+                try { secret = File.ReadAllText(f).Trim(); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+                if (secret != null && secret.Length == 32) return secret;
+                var octets = new byte[16];
+                using (var g = RandomNumberGenerator.Create()) g.GetBytes(octets);
+                secret = Nuage.Hex(octets);
+                try { File.WriteAllText(f, secret); }
+                catch (IOException) { }   // vaut alors pour ce lancement de l'appli
+                catch (UnauthorizedAccessException) { }
+                return secret;
+            }
+        }
+
         static Ouverture OuvrirPcp(string proto, int externe, int interne, string ipLocale, string passerelle, byte[] nonce)
         {
-            // Nonce tiré de ce PC et du port, toujours le même : après un plantage de l'appli, la box
+            // Nonce tiré du secret de ce PC et du port, toujours le même : après un plantage de l'appli, la box
             // accepte de redonner le port encore réservé (elle refuse un nonce différent, RFC 6887 §11.3).
             if (nonce == null)
                 using (var h = SHA256.Create())
-                    nonce = h.ComputeHash(Encoding.UTF8.GetBytes("cloudex|" + Environment.MachineName + "|" + ipLocale + "|" + proto + "|" + interne)).Take(12).ToArray();
+                    nonce = h.ComputeHash(Encoding.UTF8.GetBytes("cloudex|" + Secret() + "|" + ipLocale + "|" + proto + "|" + interne)).Take(12).ToArray();
             int[] r = EchangePcp(proto, externe, interne, ipLocale, passerelle, nonce, Duree);
             var o = new Ouverture { Methode = "pcp", Proto = proto, Externe = r[0], Interne = interne, IpLocale = ipLocale, Passerelle = passerelle,
                 Nonce = nonce, IpExterne = r[1] + "." + r[2] + "." + r[3] + "." + r[4], Duree = r[5] };

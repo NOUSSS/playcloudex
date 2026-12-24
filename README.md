@@ -89,7 +89,7 @@ et ça joue.
 2. Choisis « Créer mes serveurs » et connecte ton compte Cloudflare. Rien à copier.
 3. Crée ton serveur, puis envoie son lien d'invitation à tes potes.
 
-Un pote t'a invité ? Ouvre son lien d'invitation, ou colle-le dans « Rejoindre des potes ».
+Un pote t'a invité ? Clique sur son lien d'invitation : tu arrives sur la page de son serveur.
 
 ## C'est vraiment gratuit ?
 

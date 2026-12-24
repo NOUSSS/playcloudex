@@ -38,8 +38,8 @@ namespace Cloudex
                 req.Timeout = req.ReadWriteTimeout = 4000;
                 req.AllowAutoRedirect = false;
                 using (var rep = (HttpWebResponse)req.GetResponse())
-                using (var lecteur = new StreamReader(rep.GetResponseStream(), Encoding.UTF8))
-                    return rep.StatusCode == HttpStatusCode.OK && Accepte(lecteur.ReadToEnd(), admin);
+                using (var flux = rep.GetResponseStream())
+                    return rep.StatusCode == HttpStatusCode.OK && Accepte(Nuage.LireTexte(flux, 4096, 8), admin);
             }
             catch (WebException) { return false; }
             catch (IOException) { return false; }
@@ -95,7 +95,7 @@ namespace Cloudex
     partial class FenetrePrincipale
     {
         const int SecondesPourSite = 20;          // le site doit dire « prete » d'ici là
-        const int SecondesTicket = 3, SecondesCanal = 5, SecondesCompte = 12;   // compte : créé au premier lancement
+        const int SecondesTicket = 3, SecondesConfirme = 5, SecondesCanal = 5, SecondesCompte = 12;   // compte : créé au premier lancement
         const int SecondesSansCanal = 60;         // hébergement : le site ne commande plus ce PC, interface locale
         const int MinutesSansGeste = 10;          // interface locale : jamais remplacée sous les doigts
         const int MinutesApresHebergement = 10;   // rangée et plus rien à faire : le temps de relancer depuis le site
@@ -109,7 +109,7 @@ namespace Cloudex
         DateTime attenteSite = DateTime.MaxValue, prochainSite, dernierGeste = DateTime.Now, dernierTicket, canalPerdu;
         DateTime hebergerAvant;       // « Héberger » demandé sur le site avant l'installation : fait d'ici là, ou jamais
         int siteDansSecondes;         // premier serveur sur ce PC : le site prend la suite après ce calme (0 : non)
-        bool dossiersMontres;         // app\ui et app\cache servis à la vue
+        bool dossiersMontres;         // app\ui servi à la vue
         string ecranVoulu;            // demandé sur le site : l'interface locale s'ouvre sur cet écran (MontrerLocale)
 
         string SiteFenetre { get { return options.SiteEssai ?? Instance.Site; } }
@@ -155,13 +155,13 @@ namespace Cloudex
             surSite = true;
             pageprete = sitePret = false;
             siteAffiche = SiteFenetre;
+            string cloud = Connexion.Url;
             attenteSite = DateTime.MaxValue;
             canalPerdu = DateTime.MinValue;
             // Le site n'a rien à lire dans les fichiers de l'appli.
             if (dossiersMontres)
             {
                 vue.CoreWebView2.ClearVirtualHostNameToFolderMapping("appli.survie");
-                vue.CoreWebView2.ClearVirtualHostNameToFolderMapping("cache.survie");
                 dossiersMontres = false;
             }
             if (!initialise) Initialiser();
@@ -175,12 +175,19 @@ namespace Cloudex
             var ticket = new TaskCompletionSource<string>();
             dernierTicket = DateTime.Now;
             TicketDuSite(t => ticket.TrySetResult(t));
-            bool recu = await Task.WhenAny(ticket.Task, Task.Delay(SecondesTicket * 1000)) == ticket.Task;
+            bool recu = await Task.WhenAny(ticket.Task, Task.Delay(SecondesTicket * 1000)) == ticket.Task && ticket.Task.Result != null;
+            // Le ticket ne part que vers le site donné par le cloud pendant ce lancement. /etat est demandé en même temps que le
+            // lien : d'ordinaire, il a déjà répondu.
+            fin = DateTime.Now.AddSeconds(SecondesConfirme);
+            while (recu && options.SiteEssai == null && Instance.SiteConfirme == null && DateTime.Now < fin && n == numeroVue && surSite && !IsDisposed) await Task.Delay(50);
             if (n != numeroVue || !surSite || IsDisposed) return;
+            siteAffiche = SiteFenetre ?? siteAffiche;
+            // Le ticket d'un cloud ne s'ouvre jamais sur le site d'un autre.
+            if (cloud != Connexion.Url || (options.SiteEssai == null && siteAffiche != Instance.SiteConfirme)) recu = false;
             attenteSite = DateTime.Now.AddSeconds(SecondesPourSite);
-            if (options.SiteEssai == null && (!recu || ticket.Task.Result == null)) Program.JournalFichier("[Appli] Pas de ticket pour ouvrir le site : la connexion d'avant sert encore si elle est bonne.");
+            if (options.SiteEssai == null && !recu) Program.JournalFichier("[Appli] Pas de ticket pour ouvrir le site : la connexion d'avant sert encore si elle est bonne.");
             bool heberger = DateTime.Now < hebergerAvant;
-            if (heberger && recu && ticket.Task.Result != null && serveurVu != null) OublierInvitation(); else heberger = false;
+            if (heberger && recu && serveurVu != null) OublierInvitation(); else heberger = false;
             invitation = false;
             vue.CoreWebView2.Navigate(FenetreSite.Adresse(siteAffiche, recu ? ticket.Task.Result : null, serveurVu, heberger, options.CreerSite));
             options.CreerSite = false;
@@ -194,7 +201,7 @@ namespace Cloudex
             var coeur = vue.CoreWebView2;
             coeur.SetVirtualHostNameToFolderMapping("appli.survie", Chemins.Ui, CoreWebView2HostResourceAccessKind.Allow);
             Directory.CreateDirectory(Chemins.Cache);
-            coeur.SetVirtualHostNameToFolderMapping("cache.survie", Chemins.Cache, CoreWebView2HostResourceAccessKind.Allow);
+            // Pas app\cache : cette vue contient aussi la page du site. Seule la conversion d'une partie l'a (ConvertirCoop).
             dossiersMontres = true;
             coeur.Navigate(FenetreSite.Locale + "index.html");
         }
@@ -349,7 +356,7 @@ namespace Cloudex
         {
             if (!LienCloudex.SansFenetre(lien) || !Connexion.Prete || !AvecCanal) return false;
             var l = LienCloudex.Lire(lien);
-            return Connexion.Ici(l[2]) && MesServeurs.Trouver(l[0]) != null;
+            return LienDIci(l) && MesServeurs.Trouver(l[0]) != null;
         }
 
         // Lancée sans fenêtre : Application.Run la montre quand même, sauf ici. La poignée suffit aux minuteurs et à Ui().
@@ -551,7 +558,7 @@ namespace Cloudex
 
         void QuitterDepuisHorloge()
         {
-            int autres = joueurs.Count(n => !string.Equals(n, moi.Pseudo, StringComparison.OrdinalIgnoreCase));
+            int autres = joueurs.Count(n => !string.Equals(n, PseudoIci, StringComparison.OrdinalIgnoreCase));
             string question = envoiRate ? "Le monde n'est pas encore envoyé. Il partira au prochain lancement de Cloudex. Quitter quand même ?"
                 : etat == Etat.EnLigne && autres > 0 ? (autres == 1 ? "Quelqu'un joue" : autres + " personnes jouent") + " encore. Arrêter le serveur et quitter ?"
                 : ResteEnSommeil ? (Occupe ? "Arrêter le serveur et quitter ? " : "Quitter Cloudex ? ") + "Tu ne pourras plus lancer ton serveur à distance tant que tu ne l'auras pas rouvert sur ce PC." : null;
@@ -612,7 +619,7 @@ namespace Cloudex
         // Lu par ceux qui jouent, au moment d'être déconnectés.
         string MotifPourJoueurs()
         {
-            string qui = string.IsNullOrEmpty(moi.Pseudo) ? "L'hôte" : moi.Pseudo;
+            string qui = string.IsNullOrEmpty(PseudoIci) ? "L'hôte" : PseudoIci;
             return raisonArret == "extinction" ? qui + " éteint son PC : le serveur s'arrête. Le monde est enregistré."
                 : raisonArret == "session" ? qui + " ferme sa session Windows : le serveur s'arrête. Le monde est enregistré."
                 : qui + " a arrêté le serveur. Le monde est enregistré.";
@@ -655,7 +662,7 @@ namespace Cloudex
             DirePourquoi("veille", 300);
             if (serveur == null || serveur.HasExited || etat != Etat.EnLigne || jeton == null) return;
             Journal("[Appli] Le PC se met en veille : monde enregistré, joueurs prévenus.");
-            string texte = (string.IsNullOrEmpty(moi.Pseudo) ? "L'hôte" : moi.Pseudo) + " a mis son PC en veille : le serveur est en pause.";
+            string texte = (string.IsNullOrEmpty(PseudoIci) ? "L'hôte" : PseudoIci) + " a mis son PC en veille : le serveur est en pause.";
             var corps = new Dictionary<string, object> { { "jeton", jeton }, { "etat", NomsEtats[(int)etat] }, { "joueurs", new string[0] }, { "veille", true } };
             var dire = Task.Run(() =>
             {

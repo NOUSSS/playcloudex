@@ -444,6 +444,7 @@ try {
 
     page = await neuf("");
     await page.click("#btnRejoindreDes");
+    await page.click("#btnColler");
     await page.fill("#champCode", "ABCD-EFGH-JKMN");
     await page.click("#btnRejoindre");
     await page.waitForFunction(() => document.getElementById("aideCode").textContent.includes("complet"));

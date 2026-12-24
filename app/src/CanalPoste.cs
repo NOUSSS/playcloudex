@@ -36,7 +36,7 @@ namespace Cloudex
             {
                 string texte = (Json.Texte(a, "texte") ?? "").Trim();
                 if (!Regex.IsMatch(texte, "^[A-Za-z0-9_]{3,16}$")) throw new OrdreRefuse("3 à 16 caractères : lettres, chiffres ou _.");
-                ChangerPseudo(texte);
+                ChangerPseudo(texte, Json.Vrai(a, "palworld"));
                 return Fait();
             };
             ordres["distance"] = a =>
@@ -127,8 +127,14 @@ namespace Cloudex
             if (code == "" || code.Length > 200) throw new OrdreRefuse("Colle le lien d'invitation.");
             // Une phrase changerait de compte : le site perdrait ce PC en route.
             var parties = Connexion.Separer(code);
+            if (parties[0].IndexOf('@') >= 0) throw new OrdreRefuse("Ce lien est mal écrit. Recopie-le en entier.");
             if (Compte.EstPhrase(parties[0])) throw new OrdreRefuse("C'est une phrase de compte. Il faut le lien d'invitation du serveur.");
-            if (parties[1] != null && !Connexion.Ici(parties[1])) return await OrdreAilleurs(parties, Json.Vrai(a, "ouvrir"));
+            if (parties[1] != null && !Connexion.Ici(parties[1]))
+            {
+                bool ouvrir = Json.Vrai(a, "ouvrir");
+                if (ouvrir) await ExigerAccordDuSite(code, "Ajouter un serveur de « " + NomCourt(parties[1]) + " » et l'ouvrir sur ce PC ?", 15000);
+                return await OrdreAilleurs(parties, ouvrir);
+            }
             if (codeAttendu != null) throw new OrdreRefuse("Un lien est déjà en cours d'essai.");
             var attente = new TaskCompletionSource<string>();
             codeAttendu = e => attente.TrySetResult(e);
@@ -146,20 +152,24 @@ namespace Cloudex
             return new Dictionary<string, object> { { "serveur", s == null ? null : s.Id } };
         }
 
+        string siteAccepte;   // demande déjà acceptée sur ce PC, après la fin de l'attente du site
+        DateTime siteAccepteFin;
+
+        // Le site pilotera ce PC depuis ce compte ou ce cloud : la demande doit venir de quelqu'un qui est devant.
+        async Task ExigerAccordDuSite(string pour, string question, int attente)
+        {
+            if (siteAccepte != pour || DateTime.Now > siteAccepteFin)
+                await ExigerAccordIci(question + "\n\nLa demande vient du site. Réponds oui si c'est toi.", () => { siteAccepte = pour; siteAccepteFin = DateTime.Now.AddMinutes(10); }, attente);
+            siteAccepte = null;
+        }
+
         // « J'ai déjà une phrase » : ce PC passe dans ce compte. Le lien se rouvre sous le nouveau (SuivreCanal),
         // et la page s'y connecte avec la même phrase.
-        string compteAccepte;   // phrase déjà acceptée sur ce PC, après la fin de l'attente du site
-        DateTime compteAccepteFin;
-
         async Task<Dictionary<string, object>> OrdreCompteRejoindre(Dictionary<string, object> a)
         {
             var parties = Connexion.Separer(Json.Texte(a, "phrase"));
             if (!Compte.EstPhrase(parties[0])) throw new OrdreRefuse("Il faut les 4 mots de ta phrase.");
-            // Le site pilotera ce PC depuis ce compte : la demande doit venir de quelqu'un qui est devant.
-            if (compteAccepte != parties[0] || DateTime.Now > compteAccepteFin)
-                await ExigerAccordIci("Passer ce PC dans un autre compte Cloudex ?\n\nLa demande vient du site. Réponds oui si c'est toi.",
-                    () => { compteAccepte = parties[0]; compteAccepteFin = DateTime.Now.AddMinutes(10); }, 30000);
-            compteAccepte = null;
+            await ExigerAccordDuSite(parties[0] + "@" + parties[1], "Passer ce PC dans un autre compte Cloudex" + (parties[1] == null ? "" : ", chez « " + NomCourt(parties[1]) + " »") + " ?", 30000);
             if (parties[1] != null && !Connexion.Ici(parties[1])) return await OrdreAilleurs(parties, true);
             var r = await EntrerDansCompte(parties[0]);
             if (!r.Ok) throw new OrdreRefuse(Json.Texte(r.Donnees, "erreur"));
@@ -172,6 +182,8 @@ namespace Cloudex
         {
             var r = await AjouterAilleurs(parties[0], parties[1], false, ouvrir);
             if (r.Item1 != null) throw new OrdreRefuse(r.Item1);
+            var ici = MesServeurs.Liste.FirstOrDefault(x => string.Equals(x.Code, parties[0], StringComparison.OrdinalIgnoreCase));
+            if (ici != null) { DireBonjour(); return new Dictionary<string, object> { { "serveur", ici.Id } }; }   // c'était le cloud d'ici
             return new Dictionary<string, object> { { "ailleurs", true }, { "ouvre", r.Item2 } };
         }
 
@@ -213,7 +225,7 @@ namespace Cloudex
             }
             string id = relierVers;
             // Serveur tout juste ajouté : son code doit être dans le compte avant d'ouvrir sa page.
-            if (!CanalRelie || Instance.Site == null || MesServeurs.Trouver(id) == null || Bonjour() != bonjourDit) return;
+            if (!CanalRelie || Instance.Site == null || Instance.Site != Instance.SiteConfirme || MesServeurs.Trouver(id) == null || Bonjour() != bonjourDit) return;
             relierVers = null;
             TicketDuSite(ticket =>
             {

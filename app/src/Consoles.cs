@@ -28,8 +28,11 @@ namespace Cloudex
         public static readonly Regex CodeAMasquer = new Regex(@"enter the code \S+ to authenticate");
         // « Successfully authenticated as Pseudo (2535…) with 3/1000 friends »
         public static readonly Regex Connecte = new Regex(@"^Successfully authenticated as (.+?) \(\d+\) with");
-        public static readonly Regex Invisible = new Regex(@"'Others can see if you're online' is set to 'Only Me'");
-        public static readonly Regex AgeAVerifier = new Regex(@"account requiring age verification");
+        public static readonly Regex Invisible = new Regex(@"^The privacy setting 'Others can see if you're online' is set to 'Only Me'");
+        public static readonly Regex AgeAVerifier = new Regex(@"^Authentication failed due to the account requiring age verification");
+
+        // L'en-tête d'une ligne de l'extension porte son étiquette.
+        public static bool Dit(string enTete) { return enTete.Contains("[mcxboxbroadcast] "); }
 
         public static bool Installee(string dossier)
         {
