@@ -1066,7 +1066,8 @@ async function adressesPour(req, env, registre, ip) {
   const corps = await req.json().catch(() => ({}));
   const s = serveurPublic(registre, corps.id);
   if (!s) return json({ erreur: "absent" }, 404);
-  const donner = () => json({ ok: true, adresses: adressesDe(s) });
+  // Le mot de passe Palworld part avec, sauf à une connexion seulement reconnue : un invité joue sans Cloudex.
+  const donner = (invite = true) => json({ ok: true, adresses: adressesDe(s), ...(invite && s.palworld ? { motDePasse: s.palworld.motDePasse } : {}) });
   if (corps.code !== undefined) {
     if (typeof corps.code === "string" && serveurDuCode(registre, corps.code) === corps.id) return donner();
     // Code tout juste changé par l'admin : le registre de cette instance est peut-être ancien.
@@ -1079,7 +1080,7 @@ async function adressesPour(req, env, registre, ip) {
     const r = await env.COORD.get(env.COORD.idFromName(corps.id)).fetch(new Request("https://coordinateur/acces/reconnu", {
       method: "POST", headers: { "x-salon": corps.id, "content-type": "application/json" }, body: JSON.stringify({ ip }),
     }));
-    if ((await r.json().catch(() => ({}))).reconnu) return donner();
+    if ((await r.json().catch(() => ({}))).reconnu) return donner(false);
   }
   return json({ ok: false, erreur: "code" });
 }

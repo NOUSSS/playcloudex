@@ -56,8 +56,9 @@
   .pl-menu .ms-ligne > img { width: 28px; height: 28px; }
   .pl-menu .ms-ligne b { font-size: 14px; font-weight: 600; line-height: 18px; } .pl-menu .ms-ligne b svg, .pl-menu .ms-tetes, .pl-menu .ms-duree { display: none; }
   .pl-menu .ms-ligne small { margin: 0; font-size: 12px; line-height: 16px; } .pl-menu .ms-ligne small .ms-vert { font-weight: 600; }
-  .pl-bas .pl-compte { display: flex; align-items: center; gap: 10px; width: 100%; height: 44px; margin-top: 4px; padding: 0 8px; border: 0; border-top: 2px solid var(--filet); border-radius: 0; background: none; color: var(--texte-2); font: 600 14px/20px var(--police); text-align: left; cursor: pointer; flex: none; }
+  .pl-bas .pl-compte { display: flex; align-items: center; gap: 10px; width: 100%; height: 52px; margin-top: 4px; padding: 0 8px; border: 0; border-top: 2px solid var(--filet); border-radius: 0; background: none; color: var(--texte-2); font: 600 14px/20px var(--police); text-align: left; cursor: pointer; flex: none; }
   .pl-bas .pl-compte:hover { color: var(--texte); background: var(--survol); }
+  .pl-bas .pl-compte span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pl-bas .pl-compte b { font-weight: inherit; } .pl-bas .pl-compte small { display: block; font-size: 12px; font-weight: 400; line-height: 16px; }
   .pl-bas .pl-compte img { width: 28px; height: 28px; border-radius: 2px; image-rendering: pixelated; }
   .pl .onglets { margin-left: 12px; } .pl .ap-poste { margin-left: auto; }
   @media (min-width: 761px) { .pl .ms { display: none; } }
@@ -86,7 +87,7 @@
     .pl-voir .pl-n { display: none; } .pl-voir .pl-ici { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; text-align: center; }
     .pl-voir > span { display: flex; align-items: center; gap: 4px; max-width: 100%; }
     .pl-tous { left: 104px; } .pl-tous .ge-nouveau { display: flex; }
-    .pl-bas .pl-compte { justify-content: center; padding: 0; } .pl-bas .pl-compte span { display: none; }
+    .pl-bas .pl-compte { justify-content: center; gap: 2px; height: 52px; margin-top: 0; padding: 0; } .pl-bas .pl-compte b { display: none; } .pl-bas .pl-compte small { font-weight: 600; }
     .pl-page { left: 96px; } .pl[data-vue="console"] .ap-dock { left: 96px; }
   }
   @media (max-width: 760px) {
@@ -151,7 +152,7 @@
   let compte = { relie: false }, pcs = [];
   const surCompte = [];   // Mon compte : chaque morceau y ajoute ses lignes (poste.html)
   const surRefus = {};    // clé d'un refus -> (pc, refaire) : ce qu'un morceau en fait à la place du message (poste.html)
-  const ERREURS = { mots: "Il faut les 4 mots de ta phrase.", trop: "Trop d’essais : attends une minute.",
+  const ERREURS = { mots: "Il faut les 4 mots de ta phrase.", trop: "Trop d’essais. Attends une minute.",
     inconnu: "Phrase inconnue. Vérifie les mots, et que Cloudex est ouvert et à jour sur ton PC." };
   function seConnecter() {
     const champ = el("input", { "aria-label": "Phrase de compte", autocomplete: "off", autocapitalize: "none", spellcheck: "false", maxlength: "200", placeholder: "Les 4 mots de ta phrase" });
@@ -170,7 +171,7 @@
     const ouvrir = !ENTRER && window.Cloudex.connecterCePc, titre = (t, d) => el("p", { class: "pl-choix" }, t, el("small", { texte: d }));
     const f = fenetre({ titre: "Se connecter", texte: "Juste pour jouer ? Pas besoin de te connecter.", contenu: el("div", {},
       ouvrir && titre("Cloudex est sur ce PC", "Il te connecte tout seul."), ouvrir && el("button", { type: "button", class: "pl-bouton principal pl-large", texte: "Ouvrir Cloudex", clic: () => { f.close(); ouvrir(); } }),
-      titre(ouvrir ? "Cloudex est sur un autre PC" : "Tu as Cloudex sur ton PC", "Tape les 4 mots écrits là-bas, dans Mon compte."), form,
+      titre(ouvrir ? "Cloudex est sur un autre PC" : "Tu as Cloudex sur ton PC", matchMedia("(pointer: coarse)").matches ? "Là-bas, dans Mon compte, « Relier un téléphone » montre une image à viser avec ton appareil photo. Tu peux aussi taper ta phrase de compte." : "Là-bas, dans Mon compte, ouvre « Ma phrase de compte » et tape ses 4 mots ici."), form,
       titre("Tu n’as pas Cloudex", "Il ne sert qu’à héberger. " + (ouvrir ? "Clique sur Héberger pour l’installer." : "Depuis un PC, ouvre la page du serveur et clique sur Héberger."))) });
     if (ouvrir) bouton.classList.remove("principal"); else champ.focus();
     return f;
@@ -185,7 +186,7 @@
   function monCompte() {
     const contenu = el("div", {}, el("ul", { class: "pl-pcs" }, pcs.map((p) => lignePc(p))));
     for (const f of surCompte) { const n = f(ctx()); if (n) contenu.append(n); }
-    fenetre({ titre: compte.pseudo || "Mon compte", contenu, boutons: [
+    fenetre({ titre: "Mon compte", contenu, boutons: [
       { texte: "Se déconnecter", action: () => { oublier(); poster("/api/compte/sortir").catch(() => {}).then(() => location.reload()); } }, { texte: "Fermer" }] });
   }
 
@@ -362,12 +363,15 @@
       if (passe && passe.moi) dis(passe.candidat ? passe.candidat + " prend la main." : "Main proposée. Le premier qui clique sur « Prendre la main » continue.", passe.candidat, "info");
       if (e.relais) dis("Tu prends la main. Le monde arrive sur " + p.nom + ".", "", "info");
       if (e.envoiRate) dis("Le monde n’est pas encore dans le cloud. Laisse Cloudex ouvert sur " + p.nom + ".", "", "bloque");
-      if (e.codeRefuse) dis("Le code de ce serveur a changé : demande le nouveau à l’admin.", "", "bloque");
+      if (e.codeRefuse) dis("Le code de ce serveur a changé. Demande le nouveau à l’admin.", "", "bloque", p.sait.includes("codeAjouter") ? [b2("ajouterServeur", "Taper le nouveau", { principal: true })] : []);
       if (e.alerte) dis(e.alerte, "", "");
       if (ici && e.souciAdresse && e.souciAdresse.texte) dis(e.souciAdresse.texte, "", "bloque", p.sait.includes("diagnostic") ? [b2("revoirAdresse", "Revérifier")] : []);
     } else if (h && compte.pseudo && h.pseudo === compte.pseudo && !h.muet && !miens().some((x) => x.ouvert)) bandeaux.push({ texte: "Le lien avec ton PC est coupé. Le serveur continue, les boutons reviennent tout seuls.", gras: "", sorte: "info", boutons: [] });
     // Quel que soit le serveur affiché par ce PC : le cloud est à tous.
     if (p && p.etat && p.etat.gestion && p.etat.gestion.cloudExpire) bandeaux.push({ texte: "Une nouvelle version de ton cloud attend. Reconnecte-toi à Cloudflare pour l’installer.", gras: "", sorte: "info", boutons: [{ cible: "cloudReconnecter", texte: "Se reconnecter", principal: true }] });
+    // Une fois, au calme après un premier hébergement : sans elle, un PC perdu perd ses serveurs.
+    if (hote && !bandeaux.length && !h && d.majMonde && p && p.ouvert && p.sait.includes("compteLire") && !localStorage.getItem("cloudex-phrase-vue"))
+      bandeaux.push({ texte: "Garde ta phrase de compte. Elle ramène tes serveurs si tu changes de PC.", gras: "", sorte: "info", boutons: [{ cible: "phraseVoir", texte: "Voir ma phrase", principal: true }, { cible: "phraseMasquer", texte: "Masquer" }] });
     const g = e && e.progression, prog = g ? { texte: g.texte, part: g.total > 0 ? (100 * g.fait) / g.total : 0 } : null;
     const marche = ici && (e.etat === "enligne" || e.etat === "demarrage" || e.etat === "arret");
     return { boutons, bandeaux, gerer: null, prog, teinte: ici ? "moi" : h ? "autre" : "libre", pseudo: (e && e.pseudo) || "",
@@ -406,7 +410,7 @@
     dessinerMenu();
     const moi = menu.isConnected && document.querySelector(".pl-compte img"), h = (S.donnees() || {}).hebergeur, j = h ? h.pseudo + h.etat + !!h.muet + (h.joueurs || []).length : "";
     if (moi && moi.getAttribute("src") !== avatar()) moi.src = avatar();
-    if (moi) moi.nextSibling.textContent = compte.pseudo || "Mon compte";
+    if (moi) moi.nextSibling.firstChild.textContent = compte.pseudo || "";
     if (j !== hoteDit) { hoteDit = j; document.dispatchEvent(new Event("cloudex-serveurs")); }
     const x = ctx(); suiveurs.forEach((f) => f(x));
   }
@@ -418,7 +422,7 @@
   // Mes serveurs et le compte : en bas du menu ; au téléphone, dans le panneau ouvert depuis la barre du haut.
   function poserBas() {
     const lignes = document.querySelector("#mesServeursListe .ms-lignes"), panneau = document.getElementById("mesServeursListe"), etroit = matchMedia("(max-width: 760px)");
-    const bas = el("div", { class: "pl-bas" }, lignes, el("button", { type: "button", class: "pl-compte", title: "Mon compte", clic: monCompte }, el("img", { alt: "", src: avatar() }), el("span", { texte: compte.pseudo || "Mon compte" })));
+    const bas = el("div", { class: "pl-bas" }, lignes, el("button", { type: "button", class: "pl-compte", title: "Mon compte", clic: monCompte }, el("img", { alt: "", src: avatar() }), el("span", {}, el("b", { texte: compte.pseudo || "" }), el("small", { texte: "Mon compte" }))));
     const placer = () => (etroit.matches ? panneau : menu).append(bas);
     etroit.addEventListener("change", placer);
     placer();
