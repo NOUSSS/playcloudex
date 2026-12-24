@@ -403,6 +403,8 @@
     poste.etat(etatPourPage());
     const p = pcActif(), c = p && etatIci(p) && p.pc;   // un PC qui héberge un autre serveur : sa console est la sienne
     if (c !== consoleDe) { consoleDe = c; poste.vider(); poste.lignes((consoles.get(c) || []).map(ligne)); }
+    const ouverte = pages.find((x) => x.cle === vue);
+    if (ouverte && ouverte.si && !ouverte.si()) return aller("serveur");   // ouverte avant de savoir que ce serveur n'en a pas
     dessinerMenu();
     const moi = menu.isConnected && document.querySelector(".pl-compte img"), h = (S.donnees() || {}).hebergeur, j = h ? h.pseudo + h.etat + !!h.muet + (h.joueurs || []).length : "";
     if (moi && moi.getAttribute("src") !== avatar()) moi.src = avatar();

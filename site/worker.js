@@ -32,6 +32,7 @@ import donneesPalworld from "./utilitaire-palworld.json"; // module texte : pals
 import cartePalworld from "./utilitaire-palworld-carte.json"; // module texte : zones des pals et repères (site/outils/releve-carte-palworld.py)
 import donneesMinecraft from "./utilitaire-minecraft.json"; // module texte : objets, recettes, sources (site/outils/releve-minecraft.py)
 import apercu from "./apercu.jpg"; // image des liens partagés (og:image), première vue du site en 1200 × 630
+import photoPvp from "./creation-pvp.jpg"; // le serveur PvP, dans « Nouveau serveur »
 
 const CSP = [
   "default-src 'self'",
@@ -187,7 +188,7 @@ async function reponsePage(req, env, id, url, chemin) {
   const html = pageDe(id, await vueServeur(env, id), env, url, chemin);
   return new Response(req.method === "HEAD" ? null : html, { headers: { ...ENTETES_PAGE, "Content-Security-Policy": CSP_SERVEUR, "X-Robots-Tag": "noindex" } });
 }
-const PAGES_RESERVEES = new Set(["presentation", "telecharger", "api", "apercu.jpg", "index.html", "utilitaire", "entrer"]);
+const PAGES_RESERVEES = new Set(["presentation", "telecharger", "api", "apercu.jpg", "creation-pvp.jpg", "index.html", "utilitaire", "entrer"]);
 
 // La source n'a pas donné l'image. Absente chez elle (404, 410) : c'est une réponse, gardée 24 h.
 // Tout le reste (panne, refus, page d'erreur à la place de l'image) peut être passager : 502 sans
@@ -574,8 +575,9 @@ export default {
     // La landing demande le code d'invitation de l'installation faite avec les scripts.
     if (url.pathname === "/presentation" && installation(env)) return Response.redirect(url.origin + "/", 302);
     if (url.pathname === "/presentation") return new Response(req.method === "HEAD" ? null : reglee("page", page, env, url), { headers: ENTETES_PAGE });
-    if (url.pathname === "/apercu.jpg") {
-      return new Response(req.method === "HEAD" ? null : apercu, {
+    const photo = { "/apercu.jpg": apercu, "/creation-pvp.jpg": photoPvp }[url.pathname];
+    if (photo) {
+      return new Response(req.method === "HEAD" ? null : photo, {
         headers: { "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff" },
       });
     }
