@@ -41,6 +41,7 @@
 //           --interface=locale (jamais le site dans la fenêtre) ou --interface=site (le site même avec les
 //               options de test, qui affichent sinon l'interface locale) ; --site-essai=<port> : le site
 //               servi par ce PC à la place du vrai (test)
+//           --port-vue=<port> : la fenêtre se laisse piloter par ce port de ce PC (essai-windows.mjs)
 //           --test-auto (= --sans-adresse --auto --auto-arret=8 --fermer-apres)
 //           --sotf-saves=<dossier> (Sons of the Forest : ce dossier à la place du « Saves » du jeu, pour les
 //               essais ; avec --auto et --auto-arret=N, la partie se termine N s après son installation)
@@ -257,6 +258,7 @@ namespace SurvieGifi
         public string Lien, CodeLien;                   // lien cloudex:// reçu (site), et le code d'accès qu'il donne
         public bool InterfaceLocale, InterfaceSite;     // --interface=locale ou site : force ce que montre la fenêtre (Fenetre.cs)
         public string SiteEssai;                        // --site-essai=<port> : la fenêtre montre le site servi sur ce PC (test)
+        public int PortVue;                             // --port-vue=<port> : port de pilotage de la vue, 0 sinon (test)
         public bool Test;                               // lancement de test : ne prend pas les liens cloudex:// à l'appli installée
 
         public Options(string[] args)
@@ -284,6 +286,7 @@ namespace SurvieGifi
             InterfaceSite = args.Contains("--interface=site");
             int portSite = Nombre(args, "--site-essai=");
             if (portSite > 0) SiteEssai = "127.0.0.1:" + portSite;
+            PortVue = Nombre(args, "--port-vue=");
             var sv = args.FirstOrDefault(x => x.StartsWith("--sotf-saves="));
             if (sv != null) Sotf.Saves = Path.GetFullPath(sv.Substring("--sotf-saves=".Length));
             Test = Auto || SynchroSeule || MajPlugins || CodeTest != null || CreationTest != null || AdresseTest || sv != null;
@@ -1348,7 +1351,12 @@ namespace SurvieGifi
         // le dossier de la vue pesait 124 Mo. Juste après une mise à jour, l'ancienne appli finit de fermer
         // la sienne, qui a d'autres options : WebView2 refuse d'ici là, on réessaie quelques secondes, puis
         // sans options pour s'ouvrir quand même à côté d'elle.
-        const string OptionsVue = "--disk-cache-size=20971520 --disable-component-update";
+        // Le port de pilotage passe par ici : une appli lancée en administrateur ne le reçoit ni des variables
+        // d'environnement de WebView2, ni de ses règles dans le registre.
+        string OptionsVue
+        {
+            get { return "--disk-cache-size=20971520 --disable-component-update" + (options.PortVue > 0 ? " --remote-debugging-port=" + options.PortVue : ""); }
+        }
         async Task PreparerVue()
         {
             // Restes d'avant ces options, que la vue ne relit plus. Tenus par une appli qui finit de se

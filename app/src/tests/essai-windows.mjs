@@ -25,7 +25,7 @@ import { pathToFileURL } from "node:url";
 const JETON = (process.env.CLOUDFLARE_ESSAI_JETON || "").trim();
 delete process.env.CLOUDFLARE_ESSAI_JETON;   // ni Cloudex, ni Paper et ses plugins n'en héritent
 const API = process.env.API_CLOUDFLARE || "https://api.cloudflare.com/client/v4";   // changée pour essayer ce fichier
-const PORT_VUE = process.env.PORT_VUE;   // posé par essai-windows.ps1
+const PORT_VUE = 9333;
 const LOCALE = "https://appli.survie/";
 const SERVEUR = "essai-ci", NOM = "Essai CI";
 // Sur les captures : le code du serveur, le mail et le site du compte (fichiers publics avec le dépôt).
@@ -199,7 +199,7 @@ export class PC {
 
   lancer(...options) {
     dire(this.nom + " : ouverture de Cloudex");
-    spawn(join(this.dossier, "Cloudex.exe"), options, { cwd: this.dossier, detached: true, stdio: "ignore" }).unref();
+    spawn(join(this.dossier, "Cloudex.exe"), ["--port-vue=" + PORT_VUE, ...options], { cwd: this.dossier, detached: true, stdio: "ignore" }).unref();
     return this.suivre();
   }
 
