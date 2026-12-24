@@ -133,13 +133,10 @@ final class Accueil {
         List<String> t = new ArrayList<>(List.of("§b§lVICTOIRES"));
         for (int i = 0; i < 5; i++) t.add(ligne(i, i < v.size() && v.get(i).total(x -> x.victoires) > 0 ? v.get(i).nom : null, i < v.size() ? v.get(i).total(x -> x.victoires) + "" : ""));
         texte(Lobby.classement(0), t);
-        record Elo(String nom, Mode mode, int elo) { }
-        List<Elo> e = new ArrayList<>();
-        for (Fiche f : l) for (Mode m : Mode.TOUS) { Fiche.Bilan b = f.modes.get(m.id); if (b != null && b.classes > 0) e.add(new Elo(f.nom, m, b.elo)); }
-        e.sort((a, b) -> b.elo - a.elo);
-        t = new ArrayList<>(List.of("§b§lELO"));
-        for (int i = 0; i < 5; i++) t.add(ligne(i, i < e.size() ? e.get(i).nom : null, i < e.size() ? e.get(i).elo + " §7" + e.get(i).mode.nom : ""));
-        texte(Lobby.classement(1), t);
+        // Le meilleur de chaque mode classé : seuls ceux qui ont une file donnent de l'ELO.
+        t = new ArrayList<>(List.of("§b§lMEILLEUR ELO PAR MODE"));
+        for (Mode m : Mode.TOUS) if (!m.partie()) t.add("§b" + m.nom + " " + l.stream().filter(f -> elo(f, m) >= 0).max(java.util.Comparator.comparingInt(f -> elo(f, m))).map(f -> "§7· §f" + f.nom + " §e" + elo(f, m)).orElse("§7-"));
+        texte(Lobby.classement(1), t, 4.9 / (t.size() - 1));
         texte(Lobby.classement(2), temps(l, Parcours.PORT, 5));
         texte(Lobby.enseigne(), List.of("§e§lPARKOUR", "§fDu port au sommet du phare"));
         for (Salle a : pvp.salles.values()) {
@@ -149,6 +146,9 @@ final class Accueil {
             texte(a.enseigne(pvp.monde).add(0, r.size() * .3, 0), r);
         }
     }
+
+    // Son ELO dans ce mode ; -1 : aucun combat classé.
+    static int elo(Fiche f, Mode m) { Fiche.Bilan b = f.modes.get(m.id); return b == null || b.classes == 0 ? -1 : b.elo; }
 
     // Les meilleurs temps d'un parkour.
     static List<String> temps(List<Fiche> tous, Parcours p, int n) {
@@ -160,14 +160,16 @@ final class Accueil {
 
     static String ligne(int i, String nom, String valeur) { return (i == 0 ? "§6" : i == 1 ? "§f" : i == 2 ? "§c" : "§7") + (i + 1) + ". " + (nom == null ? "§8-" : "§f" + nom + " §8· §e" + valeur); }
 
-    void texte(Location l, List<String> lignes) {
+    void texte(Location l, List<String> lignes) { texte(l, lignes, .3); }
+
+    void texte(Location l, List<String> lignes, double pas) {
         l = l.clone();
         for (String t : lignes) {
             ArmorStand s = pvp.monde.spawn(l, ArmorStand.class);
             s.setVisible(false); s.setGravity(false); s.setSmall(true); s.setMarker(true);
             s.setCustomName(t); s.setCustomNameVisible(true);
             textes.add(s);
-            l.subtract(0, .3, 0);
+            l.subtract(0, pas, 0);
         }
     }
 }
