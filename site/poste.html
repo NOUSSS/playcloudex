@@ -58,9 +58,7 @@
   .po-lien code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 14px/36px var(--police); }
   .po-lien span { display: flex; align-items: center; gap: 8px; flex: none; color: var(--texte-2); font: 14px/20px var(--police); } .po-lien svg { width: 18px; height: 18px; }
   .po-lien:is(:hover, :focus-visible, .copie) { background: var(--survol); border-color: var(--texte-2); } .po-lien:is(:hover, :focus-visible, .copie) span { color: var(--texte); }
-  .po-lien:not(:hover, :focus-visible, .copie) b { display: none; } .po-lien.copie svg { color: var(--ok); }
-  @media (hover: none) { .po-lien:not(.copie) b { display: none; } }
-  .po-titre-jeu { display: flex; align-items: center; gap: 12px; } .po-titre-jeu img { width: 32px; height: 32px; border-radius: 4px; }
+  .po-lien.copie svg { color: var(--ok); }
   .po-lien b { font-weight: 400; } .pl-fen:focus { outline: none; }
   .po-copie code { flex: 1; min-width: 0; height: 36px; padding: 0 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--puits); border-radius: 4px; font: 14px/36px var(--police); user-select: text; }
   .po-agents { display: grid; gap: 4px; margin: 16px 0 0; padding: 0; }
@@ -130,14 +128,15 @@
     return b;
   }
   function aCopier(texte) {
-    const mot = el("b", { texte: "Copier" }), signe = el("span", { role: "status" }, icone.copier(), mot);
+    const mot = el("b"), signe = el("span", { role: "status" }, icone.copier(), mot);
     const b = el("button", { type: "button", class: "po-lien", title: "Cliquer pour copier" }, el("code", { texte }), signe);
     let retour = 0;
     b.addEventListener("click", async () => {
       let fait = true;
       try { await navigator.clipboard.writeText(texte); } catch (e) { fait = false; }
-      mot.textContent = fait ? "Copié" : "Copie refusée"; signe.firstChild.replaceWith(fait ? icone.check() : icone.croix()); b.classList.add("copie");
-      clearTimeout(retour); retour = setTimeout(() => { mot.textContent = "Copier"; signe.firstChild.replaceWith(icone.copier()); b.classList.remove("copie"); }, 1400);
+      mot.textContent = fait ? "" : "Copie refusée"; signe.setAttribute("aria-label", fait ? "Copié" : "Copie refusée");
+      signe.firstChild.replaceWith(fait ? icone.check() : icone.croix()); b.classList.toggle("copie", fait);
+      clearTimeout(retour); retour = setTimeout(() => { mot.textContent = ""; signe.removeAttribute("aria-label"); signe.firstChild.replaceWith(icone.copier()); b.classList.remove("copie"); }, 1400);
     });
     return b;
   }
@@ -193,7 +192,7 @@
   function dessinerBox(p, e, regle) {
     const x = boxVu, b = BOX[x.fai] || BOX_INCONNUE, v = vueBox(x, b), logo = LOGOS[b.logo || x.fai], passe = regle || v.ouvert, pc = v.pc && !passe, f = fenBox;
     const rond = (classe, contenu, marque) => el("span", { class: "po-rond" + classe }, contenu, marque && el("b", {}, icone[marque]()));
-    const pal = (e.serveur && e.serveur.jeu) === "palworld";
+    const pal = (e.serveur && e.serveur.jeu) === "palworld", jeu = document.getElementById("iconeServeur");
     const erreur = zoneErreur(), ordre = (nom, garde) => async (bt) => { if (await faire(bt, erreur, () => C.ordre(p.pc, nom)) && !garde) f.close(); };
     const adresse = /^https?:\/\//.test(x.adresse || "") ? x.adresse : null;
     const texteOuvrir = v.ouvrir || "Ouvrir";
@@ -213,7 +212,7 @@
     f.replaceChildren(el("div", { class: "po-trajet" },
       el("div", {}, rond(pc ? " mal" : " bon", el("img", { src: LOGOS.windows, alt: "" }), pc ? "croix" : "check"), "Ton PC"), el("span", { class: "po-trait" + (pc ? " coupe" : "") }),
       el("div", {}, rond((logo ? " blanc" : "") + (b.plein ? " plein" : "") + (passe ? " bon" : pc ? "" : " mal"), logo ? el("img", { src: logo, alt: "" }) : icone.box(), passe ? "check" : pc ? null : "croix"), b.nom), el("span", { class: "po-trait" + (passe ? "" : " coupe") }),
-      el("div", {}, rond(passe ? " bon" : "", el("img", { src: imageServeur(pal), alt: "" }), passe ? "check" : null), "Tes potes")),
+      el("div", {}, rond(passe ? " bon" : "", el("img", { src: jeu && jeu.naturalWidth ? jeu.src : pal ? "/api/pal?id=SheepBall" : "/api/icone?nom=Grass_Block", alt: "" }), passe ? "check" : null), "Tes potes")),
       el("h2", { texte: regle ? "C’est réglé" : v.titre }), el("p", { texte: regle ? "Tes potes peuvent entrer." : v.sous }), ...pas);
     f.setAttribute("aria-label", regle ? "C’est réglé" : v.titre);
   }
@@ -266,7 +265,6 @@
     const partager = telephone && navigator.share ? { texte: "Partager", style: "principal", action: () => { navigator.share({ title: nom, url: lien }).catch(() => {}); return false; } } : null;
     const f = fenetre({ titre, texte, contenu: el("div", {}, aCopier(lien), r.motDePasse && el("p", { class: "po-note", texte: "Mot de passe du serveur, à taper en jeu : " + r.motDePasse })), boutons: [{ texte: "Fermer" }, partager].filter(Boolean) });
     f.tabIndex = -1; f.focus();   // pas sur le lien : il aurait l'air survolé
-    return f;
   }
   async function inviter(b) {
     const erreur = zoneErreur();
@@ -274,8 +272,6 @@
     if (!r) return dire(erreur.textContent, true);
     montrerInvitation(r, "Inviter", "Avec ce lien, ton pote voit l’adresse du serveur et peut l’héberger à son tour.");
   }
-  // Image du serveur affiché (son logo, sinon son jeu).
-  const imageServeur = (pal) => { const i = document.getElementById("iconeServeur"); return i && i.naturalWidth ? i.src : pal ? "/api/pal?id=SheepBall" : "/api/icone?nom=Grass_Block"; };
   // Serveur tout juste créé (gestion.html) : sa page montre le lien une fois. Une fenêtre déjà ouverte (Windows, box) passe avant.
   const CREE = "cloudex-cree";
   let lienDemande = false;
@@ -290,8 +286,7 @@
       const r = await auPc("inviter");
       if (document.querySelector("dialog[open]")) { lienDemande = false; return; }
       localStorage.removeItem(CREE);
-      const f = montrerInvitation(r, "Ton serveur est créé", "Envoie ce lien à tes potes. Il leur donne l’adresse, et Cloudex s’ils veulent héberger."), titre = f.querySelector("h2");
-      titre.classList.add("po-titre-jeu"); titre.prepend(el("img", { src: imageServeur(surPalworld()), alt: "" }));
+      montrerInvitation(r, "Ton serveur est créé", "Envoie ce lien à tes potes. Il leur donne l’adresse, et Cloudex s’ils veulent héberger.");
     } catch (e) {}   // le bouton « Inviter » reste là
   }
   const lienInvitation = (code) => location.origin + "/" + S.id + "#invite/" + code + (/\.workers\.dev$/.test(location.hostname) ? "" : CHEZ);
