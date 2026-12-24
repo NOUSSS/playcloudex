@@ -323,7 +323,7 @@
     if (!cartes || (!l.length && !document.getElementById("plAilleurs"))) return;
     let ul = document.getElementById("plAilleurs");
     if (!ul) cartes.after(ul = el("ul", { class: "cartes", id: "plAilleurs", style: "margin-top:12px" }));
-    if (ul.dataset.ailleurs !== j) { ul.dataset.ailleurs = j; ul.replaceChildren(...l.map(carteAilleurs)); }
+    if (ul.dataset.ailleurs !== j) { ul.dataset.ailleurs = j; ul.replaceChildren(...l.map(carteAilleurs)); document.dispatchEvent(new Event("cloudex-liste")); }
   }
   document.addEventListener("cloudex-pcs", poserAilleurs);
   // Délégué : la liste « Voir les N » montre des copies de ces lignes.

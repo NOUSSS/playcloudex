@@ -138,6 +138,14 @@ namespace Cloudex
         async Task ChargerVue()
         {
             int n = numeroVue;
+            // Cloud installé, compte créé, mais toujours aucun serveur : le site le dit (« Ton Cloudex est prêt »).
+            if (MesServeurs.Liste.Count == 0 && Admin.Cle != null && Connexion.Installation != null && moi.Phrase != null && !File.Exists(Chemins.Invitation))
+            {
+                var lecture = LireSiteVide();
+                bool lue = await Task.WhenAny(lecture, Task.Delay(6000)) == lecture;
+                if (n != numeroVue || IsDisposed) return;
+                siteVide = lue && Instance.SiteConfirme != null;
+            }
             string site = SiteFenetre;
             bool voulu = SiteVoulu, admin = EstAdmin;
             bool repond = voulu && ecranVoulu == null && await Task.Run(() => FenetreSite.Repond(site, admin));
@@ -203,6 +211,16 @@ namespace Cloudex
             options.CreerSite = false;
         }
 
+        // Sans serveur, aucun /etat ne donne l'adresse du site.
+        async Task LireSiteVide()
+        {
+            if (Instance.SiteConfirme != null || apercu) return;
+            string url = Connexion.Url, site = null;
+            try { site = await Task.Run(() => AdresseSite.Lire()); }
+            catch (Exception ex) { Program.JournalFichier("[Appli] Adresse du site pas lue : " + ex.Message); }
+            if (site != null && url == Connexion.Url) Instance.Retenir(new Dictionary<string, object> { { "site", site } });
+        }
+
         // Le premier serveur se crée sur le site, comme les suivants. Sans lui, le formulaire de l'interface locale.
         async void CreerPremier(string domaine)
         {
@@ -215,7 +233,7 @@ namespace Cloudex
             bool pret = false;
             try
             {
-                if (Instance.SiteConfirme == null && !apercu) Instance.Retenir(new Dictionary<string, object> { { "site", await Task.Run(() => AdresseSite.Lire()) } });
+                await LireSiteVide();
                 string site = SiteFenetre;
                 for (var fin = DateTime.Now.AddSeconds(SecondesPremier); SiteVoulu && !pret && DateTime.Now < fin; )
                 {

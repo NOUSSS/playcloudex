@@ -108,7 +108,6 @@
   .ge-modes:disabled label { opacity: .5; cursor: default; border-color: var(--filet); }
   /* d'abord une question : quel serveur ? */
   .ge-depart { display: grid; gap: 16px; } .ge-depart h3 { font: 600 20px/28px var(--police); outline: none; }
-  .ge-relie { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--texte-2); } .ge-relie img { width: 20px; height: 20px; }
   .ge-trois { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; }
   .ge-trois button { display: grid; justify-items: center; align-content: center; gap: 14px; min-height: 220px; padding: 20px 14px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; color: var(--texte); font: 600 17px/24px var(--police); cursor: pointer; }
   .ge-trois button:hover { background: var(--choisi); border-color: var(--cle); } .ge-trois button:focus-visible { outline: 2px solid var(--cle); outline-offset: 2px; }
@@ -868,7 +867,7 @@
     let choisi = false;   // rien d'avance : sinon on croit que tout serveur sera du premier type montré
     const prendre = (jeu) => { v.jeu = jeu; v.modpack = null; choisi = true; if (v.monde && v.monde.jeu !== jeu) v.monde = null; montrer(); if (jeu !== "modpack") nom.focus(); else catalogue.montrer(); };
     const sortes = el("div", { class: "ge-trois" }, SORTES.map(([jeu, titre, dit]) => el("button", { type: "button", clic: () => prendre(jeu) }, jeu === "modpack" ? el("span", { class: "ge-quatre" }, PACKS.slice(0, 4).map(iconePack)) : el("img", { alt: "", src: logoSorte(jeu) }), el("span", {}, titre, el("small", { texte: dit })))));
-    const question = el("h3", { tabindex: "-1", texte: "Quel serveur veux-tu créer ?" }), depart = el("div", { class: "ge-depart" }, question, sortes, premier && el("p", { class: "ge-relie" }, el("img", { alt: "", src: C.logoCloudflare }), "Cloudflare est relié, une fois pour tous tes serveurs.")), pvp = sortes.children[2], tuilePacks = sortes.children[3];
+    const question = el("h3", { tabindex: "-1", texte: "Quel serveur veux-tu créer ?" }), depart = el("div", { class: "ge-depart" }, question, sortes), pvp = sortes.children[2], tuilePacks = sortes.children[3];
     const changer = () => { if (v.modpack) { v.modpack = null; montrer(); return; } choisi = false; montrer(); question.focus(); };
     const rappelImage = el("img", { alt: "" }), rappelNom = el("span"), rappel = el("div", { class: "ge-choisi" }, rappelImage, rappelNom, bouton("Changer", changer));
     // Le nom d'un jeu remplace la phrase tant que sa case est survolée ou touchée.
@@ -1075,6 +1074,7 @@
     const cree = peutCreer(), bas = document.querySelector(".pl-bas .ms-lignes"), liste = document.getElementById("serveurs");
     const oui = cree || (!!bas && peutAjouter()), nom = cree ? "Nouveau serveur" : "Ajouter un serveur";
     let b = document.getElementById("geNouveau");
+    poserPret(cree);
     if (!oui) { if (b) b.hidden = true; return; }
     if (b) { b.hidden = false; b.title = b.querySelector("span").textContent = nom; return; }
     if (bas) (bas.parentNode.querySelector(".pl-voir") || bas).after(b = el("button", { type: "button", id: "geNouveau", class: "ge-nouveau", title: nom, clic: () => { document.body.click(); if (peutCreer()) nouveauServeur(); else C.actions.ajouterServeur(); } }, ico("plus"), el("span", { texte: nom })));
@@ -1083,6 +1083,16 @@
       b = bouton("Nouveau serveur", nouveauServeur, "principal", "plus"); b.id = "geNouveau";
       if (titre) { const t = el("div", { class: "ge-titre" }); titre.replaceWith(t); t.append(titre, b); } else liste.before(b);
     }
+  }
+  // Tout est installé, aucun serveur encore : une page à elle (liste.html).
+  function poserPret(cree) {
+    const pret = document.getElementById("pret");
+    if (!pret) return;
+    // Lue et vide : pas une liste en panne. Les serveurs d'un autre groupe (pilote.html, poserAilleurs) gardent la liste.
+    const liste = document.getElementById("serveurs"), la = cree && liste.dataset.lue === "1" && !liste.children.length && !document.querySelector("#plAilleurs > li") && !("prive" in document.body.dataset);
+    if (la && !pret.lastElementChild.children.length) pret.lastElementChild.append(bouton("Créer mon premier serveur", nouveauServeur, "principal", "plus"), bouton("Rejoindre un pote", () => C.actions.ajouterServeur()));
+    if (la) pret.lastElementChild.lastChild.hidden = !peutAjouter();
+    document.body.classList.toggle("sans-serveur", la);
   }
   // Cloudex vient de se relancer pour créer un serveur ici (pilote.html, partirDici) : la feuille s'ouvre dès que le PC répond.
   function reprendreCreation() {
@@ -1093,7 +1103,7 @@
     setTimeout(() => document.documentElement.classList.remove("vers-creation"), 500);   // la feuille couvre la liste
   }
   document.addEventListener("cloudex-pcs", reprendreCreation);
-  if (document.getElementById("mesServeursListe") || document.getElementById("serveurs")) { document.addEventListener("cloudex-pcs", poserEntree); poserEntree(); setTimeout(poserEntree, 8100); }
+  if (document.getElementById("mesServeursListe") || document.getElementById("serveurs")) { for (const quand of ["cloudex-pcs", "cloudex-liste"]) document.addEventListener(quand, poserEntree); poserEntree(); setTimeout(poserEntree, 8100); }
 
   C.image = imageMc;   // joueurs.html
   C.page({ cle: "reglages", nom: "Réglages", icone: () => (surPalworld() ? objetPal("RepairBench") : PNG + IMAGES.difficulte), sait: "reglagesLire", jeux: ["minecraft", "palworld"], dessiner: pageReglages });
