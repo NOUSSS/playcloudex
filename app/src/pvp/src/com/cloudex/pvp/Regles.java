@@ -371,7 +371,8 @@ final class Regles implements Listener {
         int y = b.getY();
         if (y > k.yMax) { Texte.barre(j, "§cHauteur maximale"); return false; }
         if (y < k.yMin || !c.terrain.remis(b.getLocation()) || !k.dedans.test(x, z)) { Texte.barre(j, "§cHors de l'arène"); return false; }
-        if (!c.chacun && Math.abs(x - .5) <= 2.1 && Math.abs(Math.abs(z - .5) - k.departZ) <= 1.1 && y >= k.departY - 1 && y < k.departY + 3 && c.mode.but != Mode.But.ELIMINATION) return false;
+        // En Hikabrain rien ne se pose plus haut que la plateforme de départ : aucun risque, et l'on bâtit contre le mur du fond.
+        if (!c.chacun && k.type != Carte.Type.HIKA && Math.abs(x - .5) <= 2.1 && Math.abs(Math.abs(z - .5) - k.departZ) <= 1.1 && y >= k.departY - 1 && y < k.departY + 3 && c.mode.but != Mode.But.ELIMINATION) return false;
         if (k.but != null) for (int n = 0; n < 2; n++) { Carte.Zone g = k.but(n); if (x > g.x0() - 1 && x < g.x1() + 1 && z > g.z0() - 1 && z < g.z1() + 1 && y < g.y1() + 4) return false; }
         return true;
     }

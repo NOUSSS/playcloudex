@@ -67,13 +67,13 @@ final class Cartes {
         e.departZ = 14; e.cercleX = e.cercleZ = 14; e.zoneX = e.zoneZ = 28; e.borneX = 88; e.borneZ = 88; e.yMort = SOL - 12; e.yMax = SOL + 8;
         e.dedans = (x, z) -> Math.abs(x) <= 27 && Math.abs(z) <= 27;
         // Hikabrain, aux mesures de Funcraft : 39 blocs entre les lits à deux, 47 à quatre ; pont à 64, rien au-delà
-        // de 69, mort à 52. À quatre, rien ne se pose contre les murs.
-        for (String[] c : new String[][] { { "detroit", "Le Détroit Noir", "21", "5" }, { "fort", "Fort Obsidienne", "25", "4" } }) {
-            int lit = Integer.parseInt(c[2]), large = Integer.parseInt(c[3]);
+        // de 69, mort à 52. On pose jusque contre les murs, à quatre aussi : Funcraft l'y refusait, nouss non.
+        for (String[] c : new String[][] { { "detroit", "Le Détroit Noir", "21" }, { "fort", "Fort Obsidienne", "25" } }) {
+            int lit = Integer.parseInt(c[2]);
             Carte k = carte(c[0], c[1], Type.HIKA, ch -> Decors.hika(ch, c[0], lit));
             k.litZ = lit; k.departZ = lit - 1; k.departY = SOL + 6; k.ecart = 1; k.parRang = 3; k.grande = lit > 21;
             k.zoneX = 8; k.zoneZ = lit + 2; k.borneX = 80; k.borneZ = 62; k.yMort = SOL - 12; k.yMin = SOL - 11; k.yMax = SOL + 5;
-            k.dedans = (x, z) -> Math.abs(x - .5) <= large + .5 && Math.abs(z - .5) <= lit + .5;
+            k.dedans = (x, z) -> Math.abs(x - .5) <= 5.5 && Math.abs(z - .5) <= lit + .5;
         }
         Carte w = carte("kraken", "Baie du Kraken", Type.BEDWARS, BaieKraken::construire);
         w.departZ = BaieKraken.DEPART; w.cercleX = w.cercleZ = BaieKraken.DEPART; w.zoneX = w.zoneZ = 64; w.borneX = w.borneZ = 112; w.yMort = SOL - 18; w.yMin = SOL - 12; w.yMax = SOL + 18; w.grande = true; w.vue = 30; w.departs = Bedwars::apparition;
