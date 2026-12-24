@@ -4,8 +4,6 @@ settings:
   # Par le relais, tout le monde arrive de la même adresse.
   connection-throttle: -1
   shutdown-message: Le serveur s'arrête.
-ticks-per:
-  autosave: 0
 worlds:
   world:
     generator: PVP

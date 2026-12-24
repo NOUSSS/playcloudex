@@ -31,7 +31,7 @@ fi
 if [ -n "$BANC_INTERFACE" ] && touche 'app/ui/|site/|app/src/navigateur/|app/src/Cloudex\.cs|app/src/tests/(banc-interface|faux-site|morceaux)'; then
   node "$ICI/banc-interface.mjs" "$D" > "$LENTS/interface" 2>&1 & INTERFACE=$!
 fi
-if [ -n "$DLL_WEBVIEW2" ] && touche 'app/src/[^/]*\.cs|app/src/icone|app/src/(plugin|garde|coop|worker)/|app/src/tests/(essai|compiler-linux|worker-local|wasm-|verif-csharp5)'; then
+if [ -n "$DLL_WEBVIEW2" ] && touche 'app/src/[^/]*\.cs|app/src/icone|app/src/(plugin|garde|coop|worker|pvp)/|app/src/tests/(essai|compiler-linux|worker-local|wasm-|verif-csharp5)'; then
   sh "$ICI/essais-mono.sh" "$D" "$DLL_WEBVIEW2" > "$LENTS/mono" 2>&1 & MONO=$!
 fi
 

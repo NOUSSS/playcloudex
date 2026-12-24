@@ -26,6 +26,7 @@ namespace SurvieGifi
         public string Monde, MotDePasse;
         // Joueurs Bedrock, choisi sur le site : faux retire Geyser et Floodgate au démarrage, vrai les met, null laisse comme c'est.
         public bool? Bedrock;
+        public string Genre;   // « pvp » dès la création (Pvp.cs) ; un serveur PvP d'avant ne l'a que dans son état
 
         public bool Palworld { get { return Jeu == "palworld"; } }
         // Un jeu que Cloudex ne fait plus tourner : jamais dans la liste, sinon il serait lancé comme un Minecraft.
@@ -43,6 +44,7 @@ namespace SurvieGifi
                 Joignable = Json.Vrai(d, "relais"),
                 Jeu = Json.Texte(d, "jeu"),
                 Bedrock = OuiNonOuRien(d, "bedrock"),
+                Genre = Json.Texte(d, "genre"),
                 Monde = Json.Texte(pw, "monde"),
                 MotDePasse = Json.Texte(pw, "motDePasse")
             };
@@ -58,7 +60,7 @@ namespace SurvieGifi
         {
             return new Dictionary<string, object>
             {
-                { "id", Id }, { "nom", Nom }, { "code", Code }, { "adresses", Adresses }, { "relais", Joignable }, { "jeu", Jeu }, { "bedrock", Bedrock },
+                { "id", Id }, { "nom", Nom }, { "code", Code }, { "adresses", Adresses }, { "relais", Joignable }, { "jeu", Jeu }, { "bedrock", Bedrock }, { "genre", Genre },
                 { "palworld", Monde == null ? null : new Dictionary<string, object> { { "monde", Monde }, { "motDePasse", MotDePasse } } }
             };
         }
@@ -69,6 +71,7 @@ namespace SurvieGifi
             Nom = Json.Texte(d, "nom") ?? Nom ?? Id;
             Jeu = Json.Texte(d, "jeu") ?? Jeu;
             Bedrock = OuiNonOuRien(d, "bedrock");
+            Genre = Json.Texte(d, "genre");
             Adresses = Json.Dico(d, "adresses") ?? new Dictionary<string, object>();
             var pw = Json.Dico(d, "palworld");
             if (pw != null)
