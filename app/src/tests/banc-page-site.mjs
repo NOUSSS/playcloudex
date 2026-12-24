@@ -760,7 +760,7 @@ for (const largeur of [1920, 1000, 390]) {
 }
 
 // ---------- sans être connecté : les boutons du haut restent à droite, côte à côte, rien ne dépasse ----------
-for (const [fiche, largeur] of [[true, 390], [false, 1101], [false, 901], [false, 700]]) {
+for (const [fiche, largeur] of [[true, 800], [true, 390], [false, 1101], [false, 901], [false, 700]]) {
   if (!tour()) continue;
   const p = await ouvrir("/survie" + (fiche ? "#joueur/" + uuid(1) : ""), largeur);
   const r = await p.evaluate(() => { const l = [...document.querySelectorAll("#hebergerHaut, .pl-entrer")].filter((x) => x.offsetWidth).map((x) => x.getBoundingClientRect()), h = document.querySelector(".haut-dedans");
