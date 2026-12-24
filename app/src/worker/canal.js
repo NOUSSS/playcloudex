@@ -162,7 +162,7 @@ export class CompteSite {
   pcs() {
     return Object.entries(this.c.pcs).sort((a, b) => b[1].vu - a[1].vu).map(([pc, p]) => {
       const prise = this.prise(pc), ouvert = !p.parti && this.ouvert(prise), ping = prise && this.ctx.getWebSocketAutoResponseTimestamp(prise);
-      return { pc, vu: Math.max(p.vu, ping ? ping.getTime() : 0), parti: p.parti, nom: p.nom, pseudo: p.pseudo, version: p.version, ouvert, distance: p.distance, sait: p.sait, serveurs: p.ids || [], etat: ouvert ? this.etats.get(pc) || null : null };
+      return { pc, vu: Math.max(p.vu, ping ? ping.getTime() : 0), parti: p.parti, nom: p.nom, pseudo: p.pseudo, pseudoPalworld: p.pseudoPalworld, version: p.version, ouvert, distance: p.distance, sait: p.sait, serveurs: p.ids || [], etat: ouvert ? this.etats.get(pc) || null : null };
     });
   }
   envoyer(w, m) { try { w.send(JSON.stringify(m)); return true; } catch (e) { return false; } }
@@ -223,7 +223,7 @@ export class CompteSite {
         if (!bon) return json({ relie: false });
         // Registre effacé : la connexion au site reste bonne, sans serveur le temps qu'il soit refait.
         const serveurs = await this.serveurs().catch(siRegistreAbsent(null));
-        return json({ relie: true, pseudo: this.pcs().map((p) => p.pseudo).find(Boolean) || null, serveurs: (serveurs || []).map((s) => s.id), pcs: this.pcs(), ...(serveurs ? {} : { erreur: "registre" }) });
+        return json({ relie: true, pseudo: this.pcs().map((p) => p.pseudo || p.pseudoPalworld).find(Boolean) || null, serveurs: (serveurs || []).map((s) => s.id), pcs: this.pcs(), ...(serveurs ? {} : { erreur: "registre" }) });
       }
       if (bon) {
         delete c.sessions[cle];
@@ -278,7 +278,7 @@ export class CompteSite {
       // Registre effacé : aucun code ne se vérifie. Ceux déjà rangés restent, le PC se représentera.
       if (!valables) return ws.close(4003, "registre");
       if ((ws.deserializeAttachment() || {}).pc !== pc) return;   // parti ou remplacé pendant la vérification
-      const neuf = { nom: court(m.nom, 40) || "PC", pseudo: court(m.pseudo, 40), version: court(m.version, 20), vu: Date.now(),
+      const neuf = { nom: court(m.nom, 40) || "PC", pseudo: court(m.pseudo, 40), pseudoPalworld: court(m.pseudoPalworld, 40), version: court(m.version, 20), vu: Date.now(),
         distance: typeof m.distance === "boolean" ? m.distance : undefined,   // lancement à distance ; absent : appli d'avant
         sait: (Array.isArray(m.sait) ? m.sait : []).filter((x) => typeof x === "string" && x.length <= 40).slice(0, 80), codes: valables.map((s) => s.code), ids: valables.map((s) => s.id) };
       this.c.pcs[pc] = neuf;

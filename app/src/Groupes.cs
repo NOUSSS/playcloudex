@@ -112,14 +112,14 @@ namespace Cloudex
 
         // url : null pour le sien, que l'installation guidée écrira. Le pseudo suit ; le reste de moi.json (identifiant,
         // phrase) naît dans ce groupe.
-        public static void Creer(string racine, string nom, string url, string pseudo)
+        public static void Creer(string racine, string nom, string url, string pseudo, string pseudoPalworld)
         {
             string app = Path.Combine(Dossier(racine, nom), "app");
             Directory.CreateDirectory(app);
             string connexion = Path.Combine(app, "connexion.txt"), moi = Path.Combine(app, "moi.json");
             // Un dossier garde son cloud : ses codes et sa phrase ne vont jamais ailleurs.
             if (url != null && !File.Exists(connexion)) File.WriteAllText(connexion, "url=" + url + "\r\n");
-            if (!File.Exists(moi)) Json.Ecrire(moi, new Dictionary<string, object> { { "pseudo", pseudo } });
+            if (!File.Exists(moi)) Json.Ecrire(moi, new Dictionary<string, object> { { "pseudo", pseudo }, { "pseudoPalworld", pseudoPalworld } });
         }
 
         // Le site d'un groupe, dit par son cloud (/etat) : le prochain lien le retrouvera (PourLien). Celui déjà noté reste.
@@ -281,7 +281,7 @@ namespace Cloudex
             if (g != null) return g.Serveurs.Count > 0 ? OuvrirGroupe(g.Nom, "--creer-site") : OuvrirGroupe(g.Nom, "--ecran=creation");
             if (CompteCloudflare.Client == "") return "Cette version de Cloudex ne sait pas créer de serveur ici.";
             string mien = Groupes.NomMien(Chemins.Racine);
-            Groupes.Creer(Chemins.Racine, mien, null, moi.Pseudo);
+            Groupes.Creer(Chemins.Racine, mien, null, moi.Pseudo, moi.PseudoPalworld);
             return OuvrirGroupe(mien, "--ecran=connexion");
         }
 
@@ -397,7 +397,7 @@ namespace Cloudex
         Groupe NouveauGroupe(string chez, string url)
         {
             var g = new Groupe { Nom = Groupes.NomLibre(Chemins.Racine, chez), Url = url, Installation = Connexion.InstallationDe(url) };
-            Groupes.Creer(Chemins.Racine, g.Nom, url, moi.Pseudo);
+            Groupes.Creer(Chemins.Racine, g.Nom, url, moi.Pseudo, moi.PseudoPalworld);
             AutresGroupes().Add(g);
             return g;
         }
