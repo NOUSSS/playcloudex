@@ -1052,11 +1052,11 @@
       const k = JSON.stringify([suivi, !!pc() && pc().ouvert]);
       if (k !== vu) { vu = k; dessinerSuivi(); }
       // Le serveur est à lui dès que son PC en a donné le code au site : sa page s'ouvre toute seule.
-      if (suivi.fini && !(suivi.remarques || []).length) { arrivee = arrivee || Date.now(); if (C.ctx().pcs.some((p) => p.serveurs.includes(suivi.id)) || Date.now() - arrivee > 15000) { clearInterval(horloge); location.href = "/" + suivi.id; } }
+      if (suivi.fini && !(suivi.remarques || []).length) { arrivee = arrivee || Date.now(); if (C.ctx().pcs.some((p) => p.serveurs.includes(suivi.id)) || Date.now() - arrivee > 15000) { clearInterval(horloge); C.inviter.apresCreation(suivi.id); location.href = "/" + suivi.id; } }
     }
     function dessinerSuivi() {
       const l = etapes(), i = suivi.fini ? l.length : Math.max(0, l.findIndex((x) => x[0] === suivi.etape)), part = suivi.total > 0 ? (100 * suivi.fait) / suivi.total : 0;
-      const fin = suivi.erreur ? [bouton("Recommencer", () => { suivi = null; vu = null; charger(); }, "principal")] : suivi.fini ? [(suivi.remarques || []).length ? el("a", { class: "pl-bouton principal", href: "/" + suivi.id, texte: "Ouvrir le serveur" }) : el("span", { class: "ge-roue" })] : [annuler];
+      const fin = suivi.erreur ? [bouton("Recommencer", () => { suivi = null; vu = null; charger(); }, "principal")] : suivi.fini ? [(suivi.remarques || []).length ? el("a", { class: "pl-bouton principal", href: "/" + suivi.id, texte: "Ouvrir le serveur", clic: () => C.inviter.apresCreation(suivi.id) }) : el("span", { class: "ge-roue" })] : [annuler];
       corps.replaceChildren(el("section", { class: "ge-tuile" }, el("h4", { texte: suivi.nom }), suivi.erreur ? el("p", { role: "alert", texte: "Le serveur n’a pas été créé : " + suivi.erreur + "." }) : el("ol", { class: "ge-etapes" }, l.map(([, nomEtape], n) => el("li", { class: n < i ? "fait" : n === i ? "la" : "" }, n < i ? ico("fait") : n === i ? el("span", { class: "ge-roue" }) : el("span"),
         el("span", {}, nomEtape, n === i && part > 0 && el("div", { class: "ge-jauge" }, el("i", { style: "width:" + part + "%" }))))))),
         ...(suivi.remarques || []).map((r) => el("p", { class: "ge-note", texte: r.charAt(0).toUpperCase() + r.slice(1) + "." })), el("div", { class: "ge-valide" }, el("p", { texte: suivi.erreur ? "" : suivi.fini ? "Serveur créé, il démarre." : pc() && pc().ouvert ? "Laisse Cloudex ouvert sur " + pc().nom + ". Le serveur démarre tout seul à la fin." : "Le lien avec ton PC se rétablit…" }), ...fin));
