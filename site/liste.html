@@ -192,7 +192,7 @@
     });
     const ul = $("serveurs");
     if (ordre.length !== ul.children.length || ordre.some((li, i) => ul.children[i] !== li)) ul.replaceChildren(...ordre);
-    $("vide").textContent = "Aucun serveur pour l’instant. Ouvre Cloudex sur ton PC pour créer le premier.";
+    $("vide").textContent = window.chrome && window.chrome.webview ? "Aucun serveur pour l’instant." : "Aucun serveur pour l’instant. Ouvre Cloudex sur ton PC pour créer le premier.";
     ul.hidden = !ordre.length; $("vide").hidden = prive || !!ordre.length;
     if (prive) montrerPortes(!ordre.length);
   }

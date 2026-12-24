@@ -53,8 +53,8 @@ namespace Cloudex
         }
 
         // POST /compte/<action> : la réponse JSON, quel que soit son code (Code 0 : cloud injoignable,
-        // la raison dans « erreur »).
-        public static ReponseNuage Appeler(string action, Dictionary<string, object> corps)
+        // la raison dans « erreur »). admin : clé de ce cloud, pour un compte créé avant le premier serveur.
+        public static ReponseNuage Appeler(string action, Dictionary<string, object> corps, string admin = null)
         {
             var reponse = new ReponseNuage();
             try
@@ -65,6 +65,7 @@ namespace Cloudex
                 req.Timeout = req.ReadWriteTimeout = 20000;
                 byte[] donnees = Encoding.UTF8.GetBytes(Json.Serialiseur.Serialize(corps));
                 req.ContentType = "application/json";
+                if (admin != null) req.Headers["X-Admin"] = admin;
                 req.ContentLength = donnees.Length;
                 using (var flux = req.GetRequestStream()) flux.Write(donnees, 0, donnees.Length);
                 HttpWebResponse rep;

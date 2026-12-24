@@ -3029,8 +3029,8 @@ export default {
 
     if (url.pathname.startsWith("/admin/")) return admin ? routesAdmin(req, env, url).catch(refusConflit) : json({ erreur: "admin" }, 403);
 
-    // Le lien permanent d'un PC, pour être piloté depuis le site (canal.js) : avec un vrai code seulement.
-    if (url.pathname === "/canal") return code && salon !== "appli" ? canalPc(req, env) : json({ erreur: "code" }, 401);
+    // Le lien permanent d'un PC, pour être piloté depuis le site (canal.js) : avec un vrai code, ou la clé d'admin (pas encore de serveur).
+    if (url.pathname === "/canal") return admin || (code && salon !== "appli") ? canalPc(req, env) : json({ erreur: "code" }, 401);
 
     // Le serveur de ce code : nom, adresses, ports.
     if (url.pathname === "/serveur") {

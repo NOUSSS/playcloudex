@@ -405,25 +405,20 @@ try {
     await attendre(page, "Confirme ton adresse mail");
     await page.click("#btnEncart");
     await page.locator("#btnPret").waitFor({ timeout: 45000 });
-    await capture(page, "prete");
-    verifier("installation : toutes les étapes sont faites, avec l'adresse du site",
-      await page.locator("#etapesInstall li.fait").count() === 4 && (await page.innerText("#etapesInstall")).includes("cloudex-web."));
-    await page.click("#btnSiteOk");
-    await page.locator(".adresse-site", { hasText: "cloudex.exemple.fr" }).waitFor({ timeout: 45000 }).catch(() => {});
-    verifier("installation : le site passe sur son domaine sans quitter l'écran", (await page.innerText(".adresse-site")) === "cloudex.exemple.fr" && await page.locator("#btnPret").isVisible());
-    await page.click("#btnPret");
-    verifier("installation : « Créer mon premier serveur » ouvre la création", await page.locator("#creation").isVisible());
-    // Même liste d'étapes aux deux endroits : le style de l'une ne doit pas défaire l'autre.
-    await page.fill("#creaNom", "Survie");
-    await page.locator("#creaAide", { hasText: "Choisis un domaine" }).waitFor({ timeout: 45000 }).catch(() => {});
-    verifier("adresse : aucun domaine relié, on ne crée pas encore", await page.locator("#creaValider").isDisabled());
-    await page.click("#btnDomaine");
-    await page.locator("#menuDomaine button", { hasText: "exemple.fr" }).click();
+    await page.locator("#choixDomaines button").first().waitFor({ timeout: 45000 });
+    await capture(page, "adresse");
+    verifier("installation : une seule adresse à choisir, et pas de création sans elle", await page.locator("#btnPret").isDisabled() && await page.locator("#siteChoix").isHidden());
+    await page.locator("#choixDomaines button", { hasText: "exemple.fr" }).click();
     await page.locator("#suiteDomaine", { hasText: "page de Cloudflare" }).waitFor({ timeout: 45000 }).catch(() => {});
     await capture(page, "accord-domaine");
-    verifier("adresse : l'accord de Cloudflare est attendu sous l'adresse", await page.locator("#suiteDomaine").isVisible() && await page.locator("#creaValider").isDisabled());
+    verifier("adresse : l'accord de Cloudflare est attendu", await page.locator("#suiteDomaine").isVisible() && await page.locator("#btnPret").isDisabled());
+    await page.locator("#btnPret:enabled").waitFor({ timeout: 45000 }).catch(() => {});
+    await page.click("#btnPret");
+    await page.locator("#creation").waitFor({ timeout: 45000 }).catch(() => {});
+    verifier("premier serveur : le site muet, la création s'ouvre ici avec le domaine choisi", await page.locator("#creation").isVisible() && (await page.innerText("#btnDomaine")) === ".exemple.fr");
+    // Même liste d'étapes aux deux endroits : le style de l'une ne doit pas défaire l'autre.
+    await page.fill("#creaNom", "Survie");
     await page.locator("#creaValider:enabled").waitFor({ timeout: 45000 }).catch(() => {});
-    verifier("adresse : le domaine relié est pris", (await page.innerText("#btnDomaine")) === ".exemple.fr" && await page.locator("#suiteDomaine").isHidden());
     await page.click("#creaValider");
     // L'étape ne dure que 700 ms : les deux se regardent d'un coup, sinon elle finit entre deux lectures.
     const vues = await page.waitForFunction(() => ["spin", "barre"].every((c) => {

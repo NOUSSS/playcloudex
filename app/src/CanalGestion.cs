@@ -282,6 +282,7 @@ namespace Cloudex
                 try { domaines = await Task.Run(() => Json.Dicos(Adresses.Liste(), "domaines").Where(d => Json.Vrai(d, "pret")).Select(d => Json.Texte(d, "nom")).ToArray()); }
                 catch (Exception ex) { Refuser(ex.Message); }
             else if (Instance.Domaine != null) domaines = new[] { Instance.Domaine };
+            if (domaines != null && domainePrefere != null) domaines = domaines.OrderBy(d => d == domainePrefere ? 0 : 1).ToArray();
             return new Dictionary<string, object>
             {
                 { "versions", Json.Textes(r, "versions").ToArray() }, { "conseillee", Json.Texte(r, "versionConseillee") }, { "ids", Json.Textes(r, "ids").ToArray() },

@@ -1404,6 +1404,9 @@ namespace Cloudex
                     string pasCree = CreerChezMoi();
                     if (pasCree != null) MontrerRefus(pasCree);
                     break;
+                case "premierServeur":
+                    CreerPremier(Json.Texte(message, "domaine"));
+                    break;
                 case "revenirAuGroupe":
                     RevenirAuGroupe();
                     break;
@@ -2320,7 +2323,8 @@ namespace Cloudex
             // Phrase connue mais plus aucun serveur au lancement (serveurs.json perdu) : « retrouver » garde ce
             // que le compte avait, « synchro » l'effacerait avant que la phrase soit retapée.
             string action = phrase == null ? "creer" : codes == "" && codesCompte == null ? "retrouver" : "synchro";
-            var r = await Task.Run(() => Compte.Appeler(action, corps));
+            string admin = action == "creer" && codes == "" && EstAdmin ? Admin.Cle : null;
+            var r = await Task.Run(() => Compte.Appeler(action, corps, admin));
             if (r.Donnees != null) r.Donnees.Remove("codes");   // la page n'en a pas besoin
             if (r.Ok && phrase == null && moi.Phrase == null)
             {

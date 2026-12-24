@@ -111,6 +111,13 @@ namespace Cloudex
             return r.Donnees;
         }
 
+        // Son adresse d'après la clé d'admin : tant qu'il n'y a pas de serveur, aucun /etat ne la donne.
+        public static string Lire()
+        {
+            var d = Demander("GET", null);
+            return Json.Texte(d, "site") ?? Json.Texte(d, "origine");
+        }
+
         static Dictionary<string, object> Noter(string site, bool essai)
         {
             var r = Demander("POST", new Dictionary<string, object> { { "site", site }, { "essai", essai } });

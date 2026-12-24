@@ -903,6 +903,7 @@
       if (!gestion().peutCreer) return "Ce PC est occupé. Arrête d’abord le serveur qu’il héberge.";
       if (!v.domaine) return "Il manque un domaine pour l’adresse.";
       if (!v.nom.trim()) return v.id ? "Donne un nom au serveur." : "";
+      if (v.nom.trim().length < 2 && !idTape) return "";   // première lettre : l'adresse suit
       if (v.id.length < 2 || !/^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/.test(v.id)) return "Adresse : 2 à 32 lettres minuscules, chiffres ou tirets.";
       if (RESERVES.includes(v.id)) return "Cette adresse est réservée. Choisis-en une autre.";
       if (infos.ids.includes(v.id)) return "Un serveur a déjà cette adresse.";
@@ -963,7 +964,7 @@
       monde.replaceChildren(v.monde ? v.monde.nom || "Monde Palworld" : "Monde neuf", v.monde ? el("small", { texte: "Copié, l’original reste intact." }) : mc && details ? el("small", { texte: details.charAt(0).toUpperCase() + details.slice(1) }) : "");
       importer.lastChild.textContent = v.monde ? "Monde neuf" : "Importer";
       const e = verifier();
-      aide.classList.toggle("rouge", !!e);
+      aide.classList.toggle("rouge", !!e && !(infos && !v.domaine));   // un choix qui manque n'est pas une erreur
       if (e && infos && !v.domaine && gestion().peutCreer && pc().sait.includes("ouvrirIci")) aide.replaceChildren(e, " ", bouton("Relier un domaine", () => { C.ordre(v.pc, "ouvrirIci", { quoi: "domaine" }).then(() => { f.close(); dire("Ça s’ouvre dans Cloudex, sur " + pc().nom + "."); }, (x) => dire(x.message, true)); }));
       else if (e) aide.textContent = e; else if (mc || combats) aide.replaceChildren("Créer le serveur vaut acceptation du ", el("a", { href: "https://aka.ms/MinecraftEULA", target: "_blank", rel: "noopener", texte: "CLUF de Minecraft" }), "."); else aide.textContent = "Le serveur dédié officiel s’installe tout seul (5 Go).";
       occuper(creer, envoi);
@@ -1004,7 +1005,7 @@
         await C.ordre(v.pc, "creer", { serveur: { id: v.id, nom: v.nom.trim(), jeu: v.jeu === "palworld" ? v.jeu : "minecraft", ...(v.jeu === "pvp" ? { genre: "pvp" } : {}), domaine: v.domaine, monde: v.monde ? v.monde.id : null, ...(v.modpack ? { bedrock: false, modpack: { projet: v.modpack.projet, version: v.modpack.version } } : mc ? { version: v.version, bedrock: v.bedrock, modes: fun ? fun.versions[v.version].map(([projet, version, sha512]) => ({ projet, version, sha512 })) : [] } : {}),
           reglages: neuf && v.jeu !== "pvp" ? !mc ? { ...Object.fromEntries(TOUCHES.map((k, i) => [k, pal[i]])), ...(infos.modesFun ? { RandomizerType: v.melange, bIsRandomizerPalLevelRandom: v.niveaux } : {}) } : { mode: v.mode, difficulte: v.difficulte, typeMonde: v.type, graine: v.graine, structures: v.structures, hardcore: v.hardcore, operateurs: infos.pseudo ? [infos.pseudo] : [] } : null } }, 30000);
         suivi = { id: v.id, nom: v.nom.trim(), etape: "verif" };
-      } catch (e) { dire(e.message, true); }
+      } catch (e) { if (e.cle === "pseudo") C.surRefus.pseudo(pc(), lancer, v.jeu); else dire(e.message, true); }
       envoi = false; suivre(); montrer();
     }
 

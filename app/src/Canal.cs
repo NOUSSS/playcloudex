@@ -46,9 +46,10 @@ namespace Cloudex
         }
 
         // Vit jusqu'à la coupure (exception ou fermeture en face). « pret » : le lien est ouvert.
+        // code null : pas encore de serveur, la clé d'admin de ce cloud le remplace.
         public async Task Vivre(string url, string code, string compte, Action pret, Action<Dictionary<string, object>> recu)
         {
-            ws.Options.SetRequestHeader("X-Code", code);
+            if (code != null) ws.Options.SetRequestHeader("X-Code", code); else ws.Options.SetRequestHeader("X-Admin", Admin.Cle);
             ws.Options.SetRequestHeader("X-Compte", compte);
             using (var delai = new CancellationTokenSource(20000))
                 await ws.ConnectAsync(new Uri(Regex.Replace(url.TrimEnd('/'), "^http", "ws") + "/canal"), delai.Token).ConfigureAwait(false);
@@ -160,7 +161,8 @@ namespace Cloudex
                 PlusTard(3, c.Couper);
                 return;
             }
-            if (Compte.Base == null || MesServeurs.Liste.Count == 0) return;
+            bool vide = MesServeurs.Liste.Count == 0;
+            if (Compte.Base == null || (vide && !(siteVide && EstAdmin))) return;
             if (moi.Phrase == null)
             {
                 // Le compte se crée tout seul : c'est lui qui relie ce PC au site.
@@ -175,9 +177,9 @@ namespace Cloudex
             if (t < prochainCanal) return;
             string compte = Canal.Empreinte(moi.Phrase);
             var codes = MesServeurs.Liste.Where(s => !string.IsNullOrEmpty(s.Code)).Select(s => s.Code).ToArray();
-            if (compte == null || codes.Length == 0) { prochainCanal = t.AddMinutes(10); return; }
+            if (compte == null || (codes.Length == 0 && !vide)) { prochainCanal = t.AddMinutes(10); return; }
             // Un code refusé (changé par l'admin) n'empêche pas les autres serveurs : le suivant au prochain essai.
-            OuvrirCanal(codes[essaisCanal % codes.Length], compte);
+            OuvrirCanal(vide ? null : codes[essaisCanal % codes.Length], compte);
         }
 
         async void OuvrirCanal(string code, string compte)

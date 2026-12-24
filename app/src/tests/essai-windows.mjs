@@ -324,7 +324,7 @@ export async function installer(pc) {
 
 export async function creer(pc) {
   const p = pc.page;
-  await p.locator("#btnPret").click();
+  await p.evaluate("ouvrirCreation()");   // le site la fait d'habitude, mais il exige un domaine
   await p.locator("#creaNom").fill(NOM);
   await p.locator("#creaId").fill(SERVEUR);
   await p.locator("#creaJoignable").uncheck();   // la box et l'adresse ne s'essaient pas ici

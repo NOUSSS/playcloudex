@@ -528,6 +528,7 @@
       pageInstall = () => {};
       etape(params.has("lent") ? 60000 : 1500, comptes);
     },
+    premierServeur() { plusTard(600, () => poster({ type: "ecran", nom: "creationIci" })); },   // comme quand le site ne répond pas
     installerAnnuler() { suiteInstall++; pageInstall = null; },
     installerPage() { if (pageInstall) pageInstall(); },
     installerCompte() { if (pageInstall) pageInstall(); },
