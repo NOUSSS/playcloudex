@@ -236,7 +236,7 @@ static class EssaiInstallation
 
         // ---- Worker neuf, où Cloudflare répond encore parfois à sa place
         var nuage = exe.GetType("Cloudex.Nuage"); Statique(nuage, "PauseNeuf", 10);
-        Func<string> creer = () => appeler(nuage, "Appeler", new object[] { "POST", "/admin/serveur", new Dictionary<string, object> { { "id", "neuf" }, { "nom", "Neuf" }, { "nouveau", true }, { "essai", true } }, null, cle2, 20000, "" }) as string ?? "créé";
+        Func<string> creer = () => appeler(nuage, "Appeler", new object[] { "POST", "/admin/serveur", new Dictionary<string, object> { { "id", "neuf" }, { "nom", "Neuf" }, { "nouveau", true }, { "essai", true } }, null, cle2, 20000, "", null }) as string ?? "créé";
         Cas("l'installation laisse deux minutes à son cloud", (DateTime)nuage.GetField("NeufJusqua", Tout).GetValue(null) > DateTime.UtcNow.AddSeconds(30));
         Regler("{\"pasEncore\":3}");
         string cree = creer();
