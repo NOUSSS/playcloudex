@@ -49,7 +49,7 @@ JOUER
     le monde, puis lance le serveur sur ton PC.
 
 Lancer ton serveur depuis ton téléphone : sur le site, Mon compte, active
-"Autoriser le lancement à distance". Fenêtre fermée, Cloudex attend alors près
+"Lancement à distance". Fenêtre fermée, Cloudex attend alors près
 de l'horloge. Il ne démarre pas avec Windows : ouvre-le une fois après avoir
 allumé le PC, et ne laisse pas le PC se mettre en veille.
 

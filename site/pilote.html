@@ -33,8 +33,9 @@
   .pl-pcs li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 48px; list-style: none; }
   .pl-pcs img { width: 22px; height: 22px; }
   .pl-pcs span { display: grid; overflow: hidden; text-overflow: ellipsis; } .pl-pcs small { color: var(--texte-2); font-size: 13px; }
-  .pl-pcs .pl-distance { grid-column: 2 / -1; min-height: 32px; margin-bottom: 8px; } .pl-distance span { display: block; }
-  .pl-fen .pl-note { margin-top: 8px; font-size: 13px; }
+  .pl-pcs .pl-distance { grid-column: 2 / -1; display: grid; grid-template-columns: auto 1fr auto; align-items: center; min-height: 32px; margin: -12px 0 4px; }
+  .pl-aide { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; background: none; color: var(--texte-2); cursor: pointer; } .pl-aide:hover, .pl-aide[aria-expanded="true"] { color: var(--texte); } .pl-aide svg { width: 16px; height: 16px; }
+  .pl-distance .ge-inter { justify-content: end; } .pl-fen .pl-distance p { grid-column: 1 / -1; margin: 0 52px 8px 0; font-size: 13px; line-height: 18px; }
   .pl-mot { position: fixed; left: 50%; bottom: 24px; z-index: 30; max-width: min(520px, calc(100vw - 32px)); padding: 12px 16px; transform: translateX(-50%); background: #3a3632; border: 2px solid var(--bord); border-radius: 8px; box-shadow: 0 12px 32px rgba(0, 0, 0, .5); font: 14px/20px var(--police); color: var(--texte); }
   .pl-mot.non { border-color: var(--erreur); }
 
@@ -201,7 +202,12 @@
   const lignePc = (p, bouton) => el("li", {}, el("img", { src: WINDOWS, alt: "" }), el("span", {}, p.nom, el("small", { texte: p.ouvert ? (p.etat && p.etat.mode === "moi" && p.etat.serveur ? "Héberge " + p.etat.serveur.nom : "Prêt") : absence(p).court })), bouton);
   // Réglage de chaque PC, gardé par lui : Cloudex y attend les demandes du site, fenêtre fermée. Absent : appli d'avant.
   function distance(p) {
-    const champ = el("input", { type: "checkbox", disabled: !p.ouvert }), ligne = el("label", { class: "ge-inter pl-distance" }, el("span", { texte: "Autoriser le lancement à distance" }), champ, el("i"));
+    const champ = el("input", { type: "checkbox", disabled: !p.ouvert }), id = "distance-" + p.pc;
+    const texte = el("p", { id: id + "-aide", hidden: true, texte: "Allume ton PC et ouvre Cloudex une fois. Tu peux ensuite fermer sa fenêtre et lancer ton serveur depuis ton téléphone." });
+    const aide = el("button", { class: "pl-aide", type: "button", "aria-label": "À quoi ça sert ?", "aria-expanded": "false", "aria-controls": texte.id, clic: () => { texte.hidden = !texte.hidden; aide.setAttribute("aria-expanded", String(!texte.hidden)); } });
+    aide.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.75"/><path d="M8 7.5v3.5M8 5v.01"/></svg>';
+    champ.id = id;
+    const ligne = el("div", { class: "pl-distance" }, el("label", { for: id, texte: "Lancement à distance" }), aide, el("label", { class: "ge-inter" }, champ, el("i")), texte);
     champ.checked = p.distance;
     champ.addEventListener("change", async () => {
       const oui = champ.checked;
@@ -214,7 +220,6 @@
   const saitDistance = (p) => typeof p.distance === "boolean";
   function monCompte() {
     const contenu = el("div", {}, el("ul", { class: "pl-pcs" }, pcs.map((p) => { const l = lignePc(p); if (saitDistance(p)) l.append(distance(p)); return l; })));
-    if (pcs.some(saitDistance)) contenu.append(el("p", { class: "pl-note", texte: "Même fenêtre fermée, Cloudex attend près de l’horloge que tu lances ton serveur d’ici. Le PC doit être allumé, pas en veille, et Cloudex ouvert une fois depuis." }));
     for (const f of surCompte) { const n = f(ctx()); if (n) contenu.append(n); }
     fenetre({ titre: "Mon compte", contenu, boutons: [
       { texte: "Se déconnecter", action: () => { oublier(); poster("/api/compte/sortir").catch(() => {}).then(() => location.reload()); } }, { texte: "Fermer" }] });
