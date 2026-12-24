@@ -185,6 +185,6 @@ final class Naufrage {
             c.palmier(x + 1, y + 1, z, 8 + k % 3, a);
             if (k % 2 == 0) { for (int h = 1; h < 12; h++) c.bloc(x - 3, y + h, z, Material.LOG, 1); for (int j = -3; j <= 3; j++) { c.bloc(x - 3, y + 10, z + j, SAPIN); for (int h = 5; h < 10; h++) if (c.bruit(j * .6, h * .6) > .3) c.bloc(x - 2, y + h, z + j, laine(h % 2 == 0 ? 0 : 14)); } }
         }
-        Statues.cotes(c, 84, SOL - 28, Personnages::corsaire, Personnages::scaphandrier);
+        Statues.cotes(c, 84, SOL - 28, Betes.KRAKEN, Betes.BALEINE);
     }
 }

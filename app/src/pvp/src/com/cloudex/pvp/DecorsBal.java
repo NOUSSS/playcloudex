@@ -202,8 +202,8 @@ final class DecorsBal {
     // ---------- au loin ----------
 
     private static void loin(Chantier c) {
-        Statues.dresser(c, Personnages::ara, -68, MER_Y - 14, 0, 1, 0);
-        Statues.dresser(c, Personnages::crabe, 68, MER_Y - 14, 0, -1, 0);
+        Betes.BALEINE.poser(c, -68, MER_Y - 6, 0, 1, 0);
+        Betes.KRAKEN.poser(c, 68, MER_Y - 4, 0, -1, 0);
         Lobby.galion(c, 4, MER_Y, -66);
         for (int k = 0; k < 7; k++) {
             double a = Math.PI * (.2 + k * .1), r = 70 + k % 3 * 6;
