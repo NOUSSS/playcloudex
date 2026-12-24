@@ -282,6 +282,7 @@ namespace Cloudex
     class Moi
     {
         public string Machine, Pseudo, Pc;
+        public bool Distance;   // lancement à distance autorisé (Fenetre.cs)
         string phrase;
         // La phrase du compte dit aussi au Worker qui appelle (Droits.cs).
         public string Phrase { get { return phrase; } set { phrase = value; Nuage.Compte = Canal.Empreinte(value); } }
@@ -296,6 +297,7 @@ namespace Cloudex
                 moi.Pseudo = Json.Texte(d, "pseudo");
                 moi.Pc = Json.Texte(d, "pc");
                 moi.Phrase = Json.Texte(d, "phrase");
+                moi.Distance = Json.Vrai(d, "distance");
             }
             catch { }
             // Ne vaut que pour ce PC et ce dossier : une copie donnée à un pote en tire un nouveau, sinon
@@ -306,6 +308,7 @@ namespace Cloudex
                 moi.Machine = Guid.NewGuid().ToString("N");
                 moi.Pc = ici;
                 moi.Phrase = null;
+                moi.Distance = false;
                 moi.Enregistrer();
             }
             return moi;
@@ -322,7 +325,7 @@ namespace Cloudex
 
         public void Enregistrer()
         {
-            try { Json.Ecrire(Chemins.Moi, new Dictionary<string, object> { { "machine", Machine }, { "pseudo", Pseudo }, { "pc", Pc }, { "phrase", Phrase } }); }
+            try { Json.Ecrire(Chemins.Moi, new Dictionary<string, object> { { "machine", Machine }, { "pseudo", Pseudo }, { "pc", Pc }, { "phrase", Phrase }, { "distance", Distance } }); }
             catch { }
         }
     }
