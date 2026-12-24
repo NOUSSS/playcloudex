@@ -1,7 +1,5 @@
-// Lecture des mondes pour le MCP de Cloudex (Worker cloudex-mcp, mcp.js) : fichiers d'une génération dans R2,
-// NBT, régions .mca (blocs, entités, points d'intérêt), objets et heures. Rien n'est jamais écrit.
-// survie-gifi.js a ses propres lecteurs, réduits à ce que montre le site ; ceux-ci gardent tout
-// (états des blocs, tableaux, longs) pour que Claude puisse tout regarder.
+// Lecture des mondes pour le MCP : fichiers d'une génération, NBT, régions .mca, objets et heures.
+// survie-gifi.js a ses propres lecteurs, réduits à ce que montre le site ; ceux-ci gardent tout.
 import { inflateSync } from "node:zlib";
 
 // ------------------------------------------------------------------ heures
@@ -107,10 +105,9 @@ export class Longs {
   toJSON() { return "[" + this.length + " longs]"; }
 }
 const DECODEUR = new TextDecoder();
-// Lecteur NBT complet : composés en objets sans prototype (une clé « __proto__ » reste une clé),
-// listes en tableaux, longs en nombres (en texte au-delà de 2^53), tableaux d'octets en Uint8Array,
-// d'entiers en tableaux, de longs en Longs. « EnderItems » n'est jamais rendu : le coffre de l'Ender
-// est privé (règle de Cloudex, comme sur le site).
+// Lecteur NBT complet : objets sans prototype (une clé « __proto__ » reste une clé), longs en texte au-delà
+// de 2^53, tableaux de longs en Longs. « EnderItems » n'est jamais rendu : le coffre de l'Ender est privé,
+// comme sur le site.
 export function lireNbt(octets) {
   const d = new DataView(octets.buffer, octets.byteOffset, octets.byteLength);
   let i = 0;

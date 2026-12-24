@@ -9,9 +9,8 @@ import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.Material;
 
-// La carte du Skywars : un galion échoué en plein ciel, brisé en deux sur l'île du milieu, et huit îlots de
-// naufragés autour. L'îlot n est à n huitièmes de tour depuis z négatif. À deux ou à quatre, on n'apparaît
-// que sur les îlots pairs, tous pareils à un quart de tour près.
+// La carte du Skywars : un galion brisé au milieu, huit îlots autour. L'îlot n est à n huitièmes de tour
+// depuis z négatif. À deux ou à quatre, on n'apparaît que sur les îlots pairs, tous pareils.
 final class Naufrage {
     static final int ILES = 8, RAYON = 38;
     // La cage du départ est au-dessus de l'îlot : son plancher à CAGE.

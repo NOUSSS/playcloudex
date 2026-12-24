@@ -1,7 +1,5 @@
-// Hôte factice : remplace le C# de Cloudex.cs dans un navigateur ordinaire, pour voir et
-// essayer l'interface (app/ui/index.html) sans Windows ni WebView2. Rien n'est lancé, rien ne
-// part au cloud : mêmes exemples que « Cloudex.exe --apercu ». Chargé par servir.mjs avant le
-// script de la page, il fournit window.chrome.webview (postMessage + évènement « message »).
+// Hôte factice : remplace le C# dans un navigateur ordinaire, pour essayer app/ui/index.html sans Windows.
+// Rien n'est lancé. Chargé par servir.mjs avant le script de la page, il fournit window.chrome.webview.
 (() => {
   const ecouteurs = [];
   const poster = (m) => setTimeout(() => ecouteurs.forEach((f) => f({ data: JSON.parse(JSON.stringify(m)) })), 0);
@@ -381,7 +379,7 @@
         ["lancement", m.source ? "Copie du monde (l'original n'est pas touché)…" : "Premier lancement…"], ["enregistrement", "Enregistrement du serveur…"]]
         .forEach((x, i) => plusTard(700 * i, () => e(...x)));
       plusTard(2800, () => { serveurs.push({ id: m.id, nom: m.nom, jeu: pal ? "palworld" : "minecraft", joignable: true, adresses: {} });
-        poster({ type: "creation", fini: true, code: "ABCD-EFGH-JKMN", adresse: m.id + "." + (m.domaine || "exemple.fr") }); envoyerEtat(); });
+        poster({ type: "creation", fini: true, code: "ABCD-EFGH-JKMN", adresse: m.id + "." + (m.domaine || "exemple.fr"), site: "https://cloudex.exemple.fr/" + m.id }); envoyerEtat(); });
     },
     code(m) {
       // La phrase de compte (4 mots) ramène tous les serveurs ; « faux » dedans : refusée.

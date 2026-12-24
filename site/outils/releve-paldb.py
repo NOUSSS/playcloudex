@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
-# Relevé des données de Palworld pour l'Utilitaire du site (pals, élevage, objets et recettes), en
-# français, d'après les pages publiques de paldb.cc (robots.txt : tout permis). Les pages lues sont
-# gardées dans un cache (--cache, par défaut /tmp/paldb/cache) : relancer après une mise à jour du
-# jeu avec --frais pour tout relire. Sortie : site/utilitaire-palworld.json (JSON compact).
+# Relevé des données de Palworld pour l'Utilitaire, d'après paldb.cc (robots.txt : tout permis). Après une
+# mise à jour du jeu : relancer avec --frais. Sortie : site/utilitaire-palworld.json.
 #   python3 site/outils/releve-paldb.py [--frais] [--cache DOSSIER]
 import concurrent.futures, html, json, os, re, sys, time, urllib.parse, urllib.request
 

@@ -1,8 +1,6 @@
-// Banc de l'interface de l'appli (app/ui/index.html) dans Chromium, avec l'hôte factice
-// (app/src/navigateur) : aucun réseau hors de cette machine, rien n'est lancé. La page du site
-// que l'appli affiche à la place de son écran est une fausse page d'une ligne, fabriquée ici (sauf
-// un cas, qui charge la vraie, servie par faux-site.mjs).
-// Prérequis : Playwright et son Chromium (pas dans le dépôt). Usage : node banc-interface.mjs <dépôt> [captures]
+// Banc de l'interface de l'appli (app/ui/index.html) dans Chromium, avec l'hôte factice et une fausse page du
+// site.
+// Prérequis : Playwright et son Chromium. Usage : node banc-interface.mjs <dépôt> [captures]
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
@@ -22,10 +20,9 @@ const verifier = (nom, bon, detail) => {
   bon ? reussis++ : rates++;
 };
 
-// Une page sur l'interface : tout ce qui n'est pas cette machine est coupé (polices, images du site),
-// sauf la page du serveur dans l'iframe, jouée ici par un faux site : « absent » (le serveur n'est pas
-// sur le site, l'écran de l'appli revient), « pret » (la page prend la place) ou « muet » (requête
-// coupée, la page ne s'annonce jamais), ou une fonction qui répond elle-même. `horloge` : celle de Playwright, installée avant le chargement.
+// Tout ce qui n'est pas cette machine est coupé. Faux site : « absent » (serveur pas sur le site, l'écran de
+// l'appli revient), « pret » (la page prend la place), « muet » (elle ne s'annonce jamais), ou une fonction
+// qui répond. `horloge` : celle de Playwright, installée avant le chargement.
 const ORIGINE_SITE = "https://cloudex.exemple.fr";
 async function ouvrir(requete, largeur = 1000, hauteur = 820, site = "absent", horloge = false) {
   const page = await navigateur.newPage({ viewport: { width: largeur, height: hauteur } });
@@ -48,9 +45,8 @@ async function ouvrir(requete, largeur = 1000, hauteur = 820, site = "absent", h
   // L'hôte factice répond par minuterie : avancer à petits pas jusqu'à l'attente de la page, pas plus.
   for (const fin = Date.now() + 60000; horloge && Date.now() < fin && !(await page.$('#cadre[data-integre="attente"]'));) await page.clock.runFor(20);
   await page.waitForSelector("#cadre[data-vue]");
-  // Serveur absent du site : on rend la page une fois le premier état reçu (un serveur affiché porte
-  // data-jeu, l'accueil cache le cadre) et l'écran de l'appli revenu. Sans page (accueil),
-  // l'attribut data-integre n'est jamais posé : rien à attendre.
+  // Serveur absent du site : premier état reçu et écran de l'appli revenu. À l'accueil, data-integre n'est
+  // jamais posé : rien à attendre.
   if (site === "absent")
     await page.waitForFunction(() => { const c = document.getElementById("cadre"); return (c.hidden || c.dataset.jeu) && !c.hasAttribute("data-integre"); });
   // Les actions envoyées à l'hôte, pour les relire.
@@ -324,7 +320,8 @@ try {
     await page.click("#btnAjouter");
     await page.click("#btnNeuf");
     await page.fill("#creaNom", "Neuf");
-    // Une version trop neuve plante Geyser : aucun joueur Bedrock n'entrait (23/12/2026).
+    // Une version trop neuve plante Geyser : aucun joueur Bedrock n'entre.
+    await page.locator("#creaVersion:enabled").waitFor();   // les versions arrivent après la fenêtre
     const choisie = await page.locator("#creaVersion").inputValue();
     await page.selectOption("#creaVersion", "26.4.1");
     const aide = await page.locator("#creaAide").innerText();
@@ -437,10 +434,10 @@ try {
     await page.fill("#champCode", "ABCD-EFGH-JKMN");
     await page.click("#btnRejoindre");
     await page.waitForFunction(() => document.getElementById("aideCode").textContent.includes("@"));
-    await page.fill("#champCode", "abcd-efgh-jkmn@cloudex-7f3k2p");
+    await page.fill("#champCode", "https://cloudex.exemple.fr/survie#invite/abcd-efgh-jkmn@cloudex-7f3k2p");
     await page.click("#btnRejoindre");
     await page.waitForFunction(() => document.getElementById("accueil").hidden, null, { timeout: 45000 }).catch(() => {});
-    verifier("rejoindre : le code entier d'un pote ouvre son serveur", await page.locator("#accueil").isHidden());
+    verifier("rejoindre : le lien d'invitation d'un pote ouvre son serveur", await page.locator("#accueil").isHidden());
     await page.close();
   }
 

@@ -1,11 +1,9 @@
-// Prototype « reconnaître le jeu de chaque serveur » (12/12/2026). Chargé par servir.mjs quand
-// l'adresse porte ?jeux=A|B|C|D, après l'hôte factice et avant le script de la page : il habille
-// la vraie interface (app/ui/index.html) sans la modifier. Rien ici n'est dans l'appli.
-//  A « Pastille »        : rail inchangé, une petite vignette du jeu au coin de chaque clé.
-//  B « Rangé par jeu »   : rail inchangé, clés regroupées sous la vignette de leur jeu.
+// Prototype « reconnaître le jeu de chaque serveur », chargé par servir.mjs avec ?jeux=A|B|C|D. Rien ici
+// n'est dans l'appli.
+//  A « Pastille »        : une petite vignette du jeu au coin de chaque clé.
+//  B « Rangé par jeu »   : clés regroupées sous la vignette de leur jeu.
 //  C « Noms visibles »   : rail large, groupes titrés par jeu, nom et état toujours lisibles.
 //  D « Vignette d'abord » : chaque serveur est la vignette de son jeu, la clé en pastille.
-// Partout : le nom du jeu à côté du nom du serveur.
 (() => {
   const variante = (new URLSearchParams(location.search).get("jeux") || "A").toUpperCase();
   const JEUX = {
@@ -17,8 +15,7 @@
   const parNom = new Map();
   let actuel = null;
 
-  // Vignettes : Minecraft dessinée ici (colline d'herbe en pixels), Palworld
-  // reprise du dessin de l'appli (#i-sphere du fil Palworld).
+  // Vignettes : Minecraft dessinée ici, Palworld reprise de l'appli (#i-sphere).
   const DEFS = `<svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <linearGradient id="j-ciel-mc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fb6ee"/><stop offset="1" stop-color="#a9d2f5"/></linearGradient>
     <linearGradient id="j-ciel-pal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cc4e8"/><stop offset="1" stop-color="#3d8f6a"/></linearGradient>

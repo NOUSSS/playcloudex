@@ -1,11 +1,8 @@
-// Essai de l'installation guidée (Installation.cs) sur l'exe compilé par mcs, contre un faux Cloudflare
-// (essai-installation.mjs) où tourne le vrai Worker survie-gifi. Rien du vrai cloud n'est touché.
-// Vérifie : connexion par le navigateur (PKCE, réponse d'une autre page ignorée, refus, annulation),
-// R2 et mail à activer en route, coupure puis reprise sans rien refaire, second PC du même compte sans
-// rien écraser, Worker d'un autre au même nom laissé tranquille ; puis l'adresse des serveurs (Adresses.cs) :
-// accord DNS confié au Worker, compte deSEC créé d'ici ou déjà là.
-// Usage (verifier.sh) : mono essai-installation.exe <port du faux Cloudflare> <dépôt>, dans un dossier à
-// lui avec Cloudex.exe : l'appli écrit dans « app » à côté.
+// Essai de l'installation guidée (Installation.cs, Adresses.cs) sur l'exe compilé par mcs, contre un faux
+// Cloudflare (essai-installation.mjs) où tourne le vrai Worker : connexion, coupure et reprise, second PC du
+// même compte, Worker d'un autre laissé tranquille, adresses des serveurs.
+// Usage (verifier.sh) : mono essai-installation.exe <port du faux Cloudflare> <dépôt>, dans un dossier à lui avec
+// Cloudex.exe : l'appli écrit dans « app » à côté.
 using System;
 using System.Collections.Generic;
 using System.IO;

@@ -13,9 +13,9 @@
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" onload="this.onload=null;this.rel='stylesheet'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" rel="stylesheet"></noscript>
 <style>
-  /* Accueil (https://{{SITE}}/) : les serveurs. Installation guidée : tous ses serveurs. Sinon
-     (body[data-prive], posé par worker.js) : ceux du compte connecté ou de la connexion reconnue, et le code d'invitation.
-     Couleurs et direction de l'appli (DESIGN.md), règles dans site/DESIGN.md. */
+  /* Accueil : tous les serveurs d'une installation guidée. Sinon (body[data-prive], posé par worker.js) :
+     ceux du compte connecté ou de la
+     connexion reconnue, et le code d'invitation. Règles visuelles : DESIGN.md et site/DESIGN.md. */
   :root {
     --puits: #1d1b19; --mur: #2b2926; --tableau: #242220; --survol: #322f2b;
     --filet: #3d3934; --bord: #5e5850;
@@ -118,14 +118,14 @@
     </section>
     <section class="porte" id="acces" aria-labelledby="titreAcces">
       <h2 id="titreAcces">Un pote t’a invité</h2>
-      <p id="aideCode" aria-live="polite">Tape son code d’invitation pour télécharger Cloudex.</p>
+      <p id="aideCode" aria-live="polite">Colle son lien d’invitation, ou le code qui télécharge Cloudex.</p>
       <ol id="installer" tabindex="-1" hidden>
         <li>Dézippe le dossier, par exemple dans Documents.</li>
         <li>Ouvre Cloudex.exe. Si Windows affiche «&nbsp;Windows a protégé votre PC&nbsp;», clique sur «&nbsp;Informations complémentaires&nbsp;», puis «&nbsp;Exécuter quand même&nbsp;».</li>
-        <li>Tape le code d’accès du serveur, puis ton pseudo.</li>
+        <li>Clique sur «&nbsp;Rejoindre des potes&nbsp;» et colle le lien ou le code du serveur.</li>
       </ol>
       <form novalidate>
-        <input id="code" name="code" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX" aria-label="Code d’invitation" aria-describedby="aideCode">
+        <input id="code" name="code" maxlength="300" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Lien ou code" aria-label="Lien ou code d’invitation" aria-describedby="aideCode">
         <button class="bouton" id="telecharger" type="submit">Télécharger Cloudex</button>
       </form>
     </section>
@@ -180,7 +180,7 @@
   function carte(s, maintenant) {
     const li = el("li", "carte"), tete = el("div", "tete"), textes = el("div"), nom = el("a", "nom", s.nom || s.id);
     nom.href = "/" + encodeURIComponent(s.id);
-    // Pas de point devant l'état (choix de nouss, 23/12/2026) : « En ligne » en vert suffit.
+    // Pas de point devant l'état (choix de nouss) : « En ligne » en vert suffit.
     const etat = el("p", "etat"), mot = motEtat(s, maintenant);
     if (enLigne(s)) etat.append(el("b", "", "En ligne"), mot.slice("En ligne".length)); else etat.textContent = mot;
     textes.append(nom, etat);
@@ -217,7 +217,7 @@
     $("portes").hidden = !inconnu && !code;
     $("porteCompte").hidden = !inconnu;
     document.body.classList.toggle("inconnu", inconnu);
-    if (inconnu && !compteLu) { compteLu = true; fetch("/api/compte").then((r) => r.json()).then((c) => { if (c.relie) { $("titreCompte").textContent = "Aucun serveur sur ce compte"; $("titreCompte").nextElementSibling.textContent = "Ajoute le tien dans Cloudex, avec son code d’accès."; $("connecter").hidden = true; } }).catch(() => {}); }
+    if (inconnu && !compteLu) { compteLu = true; fetch("/api/compte").then((r) => r.json()).then((c) => { if (c.relie) { $("titreCompte").textContent = "Aucun serveur sur ce compte"; $("titreCompte").nextElementSibling.textContent = "Ajoute le tien dans Cloudex, avec son lien d’invitation."; $("connecter").hidden = true; } }).catch(() => {}); }
   }
 
   let lu = false;
@@ -239,16 +239,17 @@
     addEventListener("hashchange", () => { if (location.hash === "#acces") { montrerPortes(!cartes.size); $("acces").scrollIntoView({ block: "center" }); champ.focus(); } });
     // XXXX-XXXX-XXXX pendant la saisie, seulement en fin de champ.
     champ.addEventListener("input", () => {
-      if (champ.selectionStart === champ.value.length) champ.value = (champ.value.toUpperCase().replace(/[^0-9A-Z]/g, "").match(/.{1,4}/g) || []).join("-");
+      if (champ.selectionStart === champ.value.length && !/[:/]/.test(champ.value)) champ.value = (champ.value.toUpperCase().replace(/[^0-9A-Z]/g, "").match(/.{1,4}/g) || []).join("-");
     });
     champ.form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const code = champ.value.trim();
-      if (!code) return dire("Tape le code reçu avec ton invitation.", true);
+      if (!code) return dire("Colle le lien ou le code reçu de ton pote.", true);
+      if (/^https:\/\/[^/]+\/[a-z0-9-]{1,40}#invite\//.test(code)) return location.assign(code);   // la page du serveur prend la suite
       bouton.disabled = true; dire(depart);
       try {
         const r = await fetch("/telecharger", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
-        if (r.status === 403) return dire("Ce code ne marche pas. Le code d’accès d’un serveur, lui, se tape dans Cloudex.", true);
+        if (r.status === 403) return dire("Ce code ne marche pas. Demande plutôt un lien d’invitation à ton pote.", true);
         if (r.status === 429) return dire("Trop d’essais : attends une minute.", true);
         if (!r.ok) throw new Error(r.status);
         const lien = el("a"); lien.href = URL.createObjectURL(await r.blob()); lien.download = "Cloudex.zip";

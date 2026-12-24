@@ -1,19 +1,15 @@
-// Worker « cloudex-mcp » : serveur MCP de Cloudex. Tout agent compatible MCP (Claude, ChatGPT,
-// Cursor…) lit les mondes et l'état des serveurs d'un compte, en lecture seule (outils : mcp-outils.js).
+// Worker « cloudex-mcp » : un agent compatible MCP lit les mondes et l'état des serveurs d'un compte
+// (outils : mcp-outils.js).
 //
-// Compte : une « phrase de compte » de 4 mots (mcp-mots.js) que l'appli crée et affiche (Mon compte).
-// L'appli y range ses serveurs (empreinte de leur code d'accès) à chaque synchro ; un agent relié au
-// compte lit les serveurs dont le code est toujours le bon (un code changé par l'admin coupe l'accès),
-// sauf ceux décochés à la connexion. Un serveur ajouté dans l'appli apparaît tout seul.
-// Connexion d'un agent : OAuth 2.1 avec PKCE ; client par inscription sans état (DCR, client_id
-// « cx_… » qui porte son nom et ses adresses de retour) ou par document (CIMD, client_id https) ; la
-// page /autoriser montre le nom, le logo et le domaine de l'agent et demande la phrase une fois.
-// Comptes, agents et jetons sont dans le Durable Object Gardien, en empreintes seulement : ni phrase,
-// ni code de serveur, ni jeton en clair.
+// Compte : une phrase de 4 mots (mcp-mots.js) créée par l'appli, qui y range ses serveurs à chaque synchro.
+// Un code changé par l'admin coupe l'accès à son serveur.
+// Agent : OAuth 2.1 avec PKCE, client par inscription sans état (DCR, client_id « cx_… ») ou par document
+// (CIMD, client_id https). La page /autoriser le montre et demande la phrase une fois.
+// Tout est dans le Durable Object Gardien, en empreintes seulement : ni phrase, ni code, ni jeton en clair.
 //
-// Liaisons (deployer-mcp.ps1) : SEAU (R2 survie-gifi), COORD (Coordinateur de survie-gifi), JEU
-// (service survie-gifi, routes /public/), GARDIEN (Gardien), LIMITE et LIMITE_OUTILS (débit), secret
-// POIVRE (clé des empreintes : ne jamais le changer, tous les comptes en dépendent).
+// Liaisons (deployer-mcp.ps1) : SEAU, COORD et JEU (seau, Coordinateur et routes /public/ de survie-gifi),
+// GARDIEN, LIMITE et LIMITE_OUTILS (débit), secret POIVRE (clé des empreintes : ne jamais le changer, tous
+// les comptes en dépendent).
 import { MOTS } from "./mcp-mots.js";
 import { LOGOS, agentDe } from "./mcp-agents.js";
 import { IMAGES, ICONES } from "./mcp-images.js";
@@ -34,8 +30,8 @@ const DUREE_RENOUVELLEMENT = 90 * 86400;     // s, jeton de renouvellement (agen
 const DUREE_CODE = 600000;                   // ms, code d'autorisation et ticket de la page
 const GRACE_ROTATION = 120000;               // ms, ancien jeton de renouvellement encore accepté
 const APPLI_OUBLIEE = 180 * 86400000;        // ms, appli plus synchronisée : ses serveurs ne comptent plus
-// Phrases fausses avant de bloquer : celles d'un même réseau en une heure (lui seul est bloqué), et
-// celles de tout le monde en 10 min (seulement une attaque menée depuis beaucoup de réseaux).
+// Phrases fausses avant de bloquer : celles d'un réseau en une heure (lui seul est bloqué), et celles de tout
+// le monde en 10 min (attaque depuis beaucoup de réseaux).
 const ECHECS_RESEAU = 20;
 const ECHECS_MAX = 1000;
 
@@ -679,10 +675,9 @@ async function routeMcp(requete, env, o) {
 // ------------------------------------------------------------------ API de l'appli (Mon compte)
 
 // POST /compte/creer { appli, pseudo, codes } ; /compte/synchro { phrase, appli, pseudo, codes } ;
-// /compte/retrouver { phrase, appli, pseudo, codes } : comme synchro, et rend en plus les codes des
-// serveurs du compte (« codes », PC réinstallé). Jamais dans une réponse aux agents ;
-// /compte/couper { phrase, agent } ; /compte/quitter { phrase, appli }. Réponse : phrase, adresse
-// MCP, serveurs du compte et agents reliés (avec leur logo pour l'appli).
+// /compte/retrouver, comme synchro, rend en plus les codes des serveurs (PC réinstallé), jamais aux agents ;
+// /compte/couper { phrase, agent } ; /compte/quitter { phrase, appli }. Réponse : phrase, adresse MCP,
+// serveurs, agents.
 async function reponseCompte(env, o, mots, r, avecCodes) {
   const { registre, empreintes } = await empreintesCodes(env);
   const ids = permisDe(r.compte, [], registre, empreintes);
@@ -784,9 +779,9 @@ export default {
 
 // Un seul exemplaire (« comptes »). Clés : p:<empreinte phrase> → id du compte ; c:<id> → compte
 // { id, cree, applis: { <appli>: { quand, pseudo, serveurs: { id: empreinte du code } } }, agents } ;
-// g:<id> → agent { id, compte, client, qui, exclus, cree, vu } ; o:<code> code d'autorisation ;
-// t:<ticket> page d'autorisation en cours ; a:<jeton> accès ; r:<jeton> renouvellement. Les codes,
-// tickets et jetons sont gardés par leur sha256 seulement.
+// g:<id> → agent { id, compte, client, qui, exclus, cree, vu } ; o:<code> code d'autorisation ; t:<ticket>
+// page d'autorisation en cours ; a:<jeton> accès ; r:<jeton> renouvellement. Codes, tickets et jetons : par
+// leur sha256.
 export class Gardien {
   constructor(etat, env) {
     this.etat = etat;

@@ -6,9 +6,8 @@ import net.minecraft.server.v1_8_R3.Chunk;
 import net.minecraft.server.v1_8_R3.ChunkSection;
 import net.minecraft.server.v1_8_R3.NibbleArray;
 
-// La lumière d'un terrain d'un seul coup : celle du ciel, qui tourne sous les toits et sur les côtés, et
-// celle des lampes. Chunk.initLighting ne fait que descendre du ciel tout droit : tout ce qui est à
-// l'ombre (dessous d'une île, visage sous un chapeau, façade sous un avant-toit) sort noir.
+// La lumière d'un terrain d'un seul coup. Chunk.initLighting ne fait que descendre du ciel tout droit : tout
+// ce qui est à l'ombre sort noir.
 final class Lumiere {
     static final byte[] OPACITE = new byte[4096], ECLAT = new byte[4096];
     static { for (int i = 0; i < 4096; i++) { Block b = Block.getById(i); if (b != null) { OPACITE[i] = (byte) Math.min(15, b.p()); ECLAT[i] = (byte) b.r(); } } }

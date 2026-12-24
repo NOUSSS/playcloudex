@@ -14,9 +14,9 @@ import org.bukkit.World;
 // Le parcours d'une carte de Deathrun, en coordonnées de la carte : ses étapes, les portails qui les séparent
 // et ses pièges. La carte le remplit une fois ; ses exemplaires et les parties ne font que le lire.
 final class Piste {
-    // r : où l'on revient (h = 0 : le sol), tourné vers la suite. chemin : par où l'on passe jusqu'au portail
-    // suivant, pour classer les coureurs et savoir qui a quitté le parcours.
-    // bords : les tronçons où l'on ne marche que sur le chemin, pas sur le muret d'à côté.
+    // r : où l'on revient, tourné vers la suite. chemin : par où l'on passe jusqu'au portail suivant, pour
+    // classer les coureurs et savoir qui a quitté le parcours. bords : là où l'on ne marche que sur le
+    // chemin, pas sur le muret d'à côté.
     record Etape(Bati r, int[][] chemin, int large, int bas, int haut, List<Bord> bords) {
         boolean ecarte(double x, double z) {
             for (Bord b : bords) {

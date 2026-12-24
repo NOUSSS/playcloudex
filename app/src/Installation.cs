@@ -1,14 +1,10 @@
-// Installation guidée : « Créer mes serveurs » relie le compte Cloudflare de celui qui crée ses
-// serveurs et y met tout en place, sans rien à copier (choix de nouss, 21/12/2026) :
-// - CompteCloudflare : connexion par le navigateur (OAuth, code + PKCE, sans secret). La page de
-//   Cloudflare renvoie vers http://127.0.0.1:<port>/retour, écouté ici le temps de la connexion. Le
-//   jeton de renouvellement change à chaque usage : gardé chiffré par Windows dans app\cloudflare.json.
-// - Installation : le stockage (R2), le cloud (survie-gifi.js et le MCP) et le site, décrits par
-//   worker/installation.json et embarqués dans l'exe. Chaque étape regarde d'abord ce qui est déjà
-//   là : relancer reprend où ça s'est arrêté, et un autre PC du même compte retrouve son
-//   installation sans rien écraser (il y ajoute seulement sa propre clé d'admin).
-// L'adresse du cloud n'est écrite dans app\connexion.txt qu'à la fin : une installation coupée en
-// route recommence depuis l'écran d'accueil.
+// Installation guidée : « Créer mes serveurs » relie le compte Cloudflare de la personne et y met tout en
+// place.
+// - CompteCloudflare : connexion par le navigateur (OAuth, code + PKCE, sans secret), retour écouté sur 127.0.0.1. Le
+//   jeton de renouvellement change à chaque usage : gardé chiffré dans app\cloudflare.json.
+// - Installation : R2, les Workers et le site, décrits par worker/installation.json. Chaque étape regarde ce qui est
+//   déjà là : relancer reprend, et un autre PC du même compte y ajoute seulement sa clé d'admin.
+// L'adresse du cloud n'est écrite dans app\connexion.txt qu'à la fin.
 
 using System;
 using System.Collections.Generic;
@@ -41,9 +37,9 @@ namespace SurvieGifi
         public static string Autorisation = "https://dash.cloudflare.com/oauth2/auth";
         public static string Jetons = "https://dash.cloudflare.com/oauth2/token";
         public static string Api = "https://api.cloudflare.com/client/v4";
-        // Ni le DNS (demandé à part, avec le choix d'un domaine), ni la création de jetons, que Cloudflare
-        // décoche d'office sur sa page (refus sans explication).
-        // « admin » et pas « edit » pour les Workers : seul lui choisit le nom workers.dev d'un compte neuf.
+        // Ni le DNS (demandé avec le choix d'un domaine), ni la création de jetons, que Cloudflare décoche
+        // d'office. « admin » et pas « edit » pour les Workers : seul lui choisit le nom workers.dev d'un
+        // compte neuf.
         const string Droits = "workers-scripts.admin workers-r2.write zone.read account-settings.read account-analytics.read user-details.read offline_access";
         // Sur 127.0.0.1, Cloudflare accepte n'importe quel port : celui-ci, ou un autre s'il est pris.
         const int PortHabituel = 47600;
@@ -313,9 +309,8 @@ namespace SurvieGifi
         }
     }
 
-    // La clé d'admin de ce PC sur une installation guidée : chiffrée par Windows (une copie du dossier
-    // donnée à un pote ne le rend pas admin) et rangée avec le nom du cloud qu'elle ouvre (jamais
-    // envoyée au cloud d'un autre, rejoint ensuite).
+    // La clé d'admin de ce PC, chiffrée par Windows (copier le dossier ne rend pas admin) et rangée avec le
+    // nom du cloud qu'elle ouvre, pour ne jamais l'envoyer à un autre.
     static class CleInstallee
     {
         public static string Lire(string installation)
@@ -345,9 +340,8 @@ namespace SurvieGifi
 
     class Installation
     {
-        // Ce que la page affiche : l'étape en cours, ce qu'on attend de la personne, l'erreur.
-        // attend : « navigateur » (page de Cloudflare ouverte), « compte » (en choisir un parmi
-        // Comptes), « carte » (R2 pas activé), « mail » (adresse pas confirmée), ou null.
+        // Ce que la page affiche. attend : « navigateur » (page de Cloudflare ouverte), « compte » (en
+        // choisir un parmi Comptes), « carte » (R2 pas activé), « mail » (adresse pas confirmée), ou null.
         public string Etape = "compte", Attend, Erreur;
         public List<Dictionary<string, object>> Comptes = new List<Dictionary<string, object>>();
         public string Site;
@@ -603,10 +597,9 @@ namespace SurvieGifi
             return false;
         }
 
-        // Renvoie les Workers de cette version sur le compte, sans toucher aux mondes, aux secrets ni aux
-        // réglages. sous : le nom workers.dev de l'installation. Le cloud en dernier : sa marque dit que
-        // tout est passé, une coupure se reprend donc au prochain essai. Ne crée ni secret, ni classe, ni
-        // Worker : le jour où installation.json en gagne un, l'ajouter ici.
+        // Renvoie les Workers de cette version, sans toucher aux mondes, aux secrets ni aux réglages. sous :
+        // le nom workers.dev. Le cloud en dernier : sa marque dit que tout est passé. Ne crée ni secret, ni
+        // classe, ni Worker : le jour où installation.json en gagne un, l'ajouter ici.
         public static void MettreAJour(string sous)
         {
             RetrouverCompte(sous);

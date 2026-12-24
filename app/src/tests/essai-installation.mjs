@@ -1,15 +1,11 @@
-// Faux Cloudflare pour essai-installation.cs : la connexion (code + PKCE, jeton de renouvellement à usage
-// unique), l'API que l'installation guidée appelle, et le vrai Worker survie-gifi, monté avec les
-// liaisons et secrets que l'appli a envoyés. Aucun réseau extérieur.
-// Une mise à jour y est tenue comme chez Cloudflare : sans keep_bindings les secrets sont perdus, et une
-// migration déjà faite est refusée. /releases : fausses versions GitHub (Versions.cs).
-// Puis les domaines (Adresses.cs) : l'accord DNS à part, les zones, et un faux deSEC (/desec).
+// Faux Cloudflare pour essai-installation.cs, avec le vrai Worker survie-gifi, un faux deSEC (/desec) et de
+// fausses versions GitHub (/releases). Une mise à jour y est tenue comme chez Cloudflare : sans keep_bindings
+// les secrets sont perdus, et une migration déjà faite est refusée.
 //   POST /essai/regler   { r2, mail, panne, comptes, etranger, clic, muet } : refus à venir (nombre de fois), Worker
 //                        dont l'envoi échoue une fois, comptes, Worker d'un autre déjà là, debrancher : débranchements refusés, debranche : plus aucun nom sur un Worker, clic : le
 //                        lien du mail de deSEC est cliqué, muet : pas de statistiques du compte
 //   POST /essai/publier?nom=…   fichier de la dernière version publiée
-//   GET  /essai/etat     scripts (secrets, sha256 des modules), seaux, appels qui écrivent, adresse, crons,
-//                        registre, desec (comptes, jetons)
+//   GET  /essai/etat     scripts, seaux, appels qui écrivent, adresse, crons, registre, desec
 // Usage : node --import wasm-loader.mjs essai-installation.mjs <port> <survie-gifi.js>
 import http from "node:http";
 import { createHash } from "node:crypto";

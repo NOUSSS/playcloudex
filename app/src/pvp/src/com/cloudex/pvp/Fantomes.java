@@ -14,9 +14,8 @@ import net.minecraft.server.v1_8_R3.PacketPlayOutNamedEntitySpawn;
 import org.bukkit.craftbukkit.v1_8_R3.entity.CraftPlayer;
 import org.bukkit.entity.Player;
 
-// Ceux qui sont arrivés volent en spectateurs. Le serveur ne montre jamais un spectateur à qui joue encore : on leur en
-// envoie une copie. Leur jeu sait par la liste des joueurs que c'est un spectateur, et n'en dessine que la tête,
-// à demi transparente, si les deux sont de la même équipe (Affichage.couleur).
+// Le serveur ne montre jamais un spectateur à qui joue encore : on leur en envoie une copie. Leur jeu n'en
+// dessine que la tête, à demi transparente, si les deux sont de la même équipe (Affichage.couleur).
 final class Fantomes {
     static final double LOIN = 48;
 

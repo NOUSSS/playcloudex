@@ -1,31 +1,16 @@
-Tests de Cloudex : tout se lance hors Windows, sans réseau ni secret.
-Ce dossier reste dans les sources (app/src) : il n'est jamais envoyé aux joueurs.
+Tests de Cloudex : hors Windows, sans réseau ni secret. Jamais envoyés aux joueurs.
 
-Tout vérifier, depuis n'importe quel dossier :
+Tout vérifier (Node 22 ou plus récent, python3). Tout va bien quand la dernière ligne est « == Tout est bon » :
     sh app/src/tests/verifier.sh
-Il vérifie la syntaxe des scripts (Workers, <script> des pages), les règles du
-C# 5 (verif-csharp5.py), qu'aucun nom privé n'est là (verif-prive.mjs), les consignes des agents (verif-consignes.mjs : taille des
-AGENTS.md et CLAUDE.md, chemins cités qui existent), les icônes et composants de l'interface
-(verif-interface.mjs : ni caractère façon emoji, ni <datalist>, ni champ numérique du navigateur), puis lance les bancs en mémoire : Worker survie-gifi, repères, site,
-« qui peut entrer », MCP de Cloudex (banc-mcp.mjs : comptes, OAuth, outils sur un monde fabriqué). Tout va bien quand la dernière ligne est « == Tout est bon » (code 0).
-Prérequis : Node 22 ou plus récent, python3.
 
-Deux variables facultatives :
-    MONDE_PALWORLD=<dossier d'un monde Palworld>  ajoute le banc Palworld (banc-palworld.mjs),
-        qui lit un vrai monde : trop gros pour le dépôt.
-    DLL_WEBVIEW2=<dossier des DLL WebView2>       compile aussi le C# avec mcs
-        (compiler-linux.sh ; DLL du paquet NuGet Microsoft.Web.WebView2, dossier lib/net462).
-        L'exe compilé passe ensuite les essai-*.cs sous mono (essais-mono.sh), dont essai-sav.cs (.sav Palworld entier)
-        et essai-optimisation.cs (régions complétées à 4 Ko, démarrage rapide de Paper, entonnoirs,
-        mesure de Palworld). essai-envoi-difference.cs envoie un monde au vrai Worker servi en local
-        (worker-local.mjs, R2 en mémoire, port 8472) : régions par différence, retours à l'envoi
-        entier, et un tour d'hôte complet entre deux PC.
+Variables facultatives :
+    BANC_INTERFACE=1            ajoute l'interface et le site dans Chromium (Playwright).
+    DLL_WEBVIEW2=<dossier>      compile aussi le C# avec mcs, puis lance les essai-*.cs sous mono. DLL du paquet
+                                NuGet Microsoft.Web.WebView2, dossier lib/net462.
+    MONDE_PALWORLD=<dossier>    ajoute banc-palworld.mjs, qui lit un vrai monde (trop gros pour le dépôt).
 
-Un banc seul (le chargeur wasm-loader.mjs est nécessaire : le Worker importe ooz.wasm) :
+Un banc seul (wasm-loader.mjs est nécessaire : le Worker importe ooz.wasm), avec les arguments que lui donne verifier.sh :
     node --import app/src/tests/wasm-loader.mjs app/src/tests/banc-worker.mjs app/src/worker/survie-gifi.js
-Les arguments de chaque banc sont ceux que lui donne verifier.sh.
 
-banc-site.mjs attend 30 secondes (le Worker garde le registre 30 s).
-
-essai-windows.mjs (et .ps1) ne se lance pas ici : c'est l'essai complet de la vraie appli, sur une machine
-Windows de GitHub et un compte Cloudflare d'essai (docs/installation-manuelle.md, « Essai complet sous Windows »).
+essai-windows.mjs ne se lance pas ici : c'est l'essai complet de la vraie appli, sur une machine Windows de GitHub et un
+compte Cloudflare d'essai (docs/installation-manuelle.md, « Essai complet sous Windows »).

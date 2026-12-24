@@ -1,7 +1,4 @@
-// Essai de Palworld.SavComplet (Palworld.cs) sur l'exe compilé par mcs : un .sav est-il entier ?
-// PlM et PlZ de sorte 0x31 (longueur du fichier = taille compressée + 12) et PlZ de sorte 0x32
-// (anciennes versions du jeu : zlib deux fois, la « taille compressée » est celle d'après la
-// première décompression). Les fichiers sont fabriqués dans un dossier temporaire, effacé à la fin.
+// Essai de Palworld.SavComplet : PlM, PlZ de sorte 0x31 et de sorte 0x32 (zlib deux fois).
 // Usage : mcs -codepage:utf8 -out:/tmp/build/essai-sav.exe essai-sav.cs && mono /tmp/build/essai-sav.exe <Cloudex.exe>
 using System;
 using System.IO;

@@ -1,21 +1,15 @@
-// Lecture d'un monde Palworld (serveur dédié) pour la page publique d'un serveur : jour en jeu,
-// joueurs (niveau, position, captures, boss, paldeck…), pals, guildes, bases et constructions.
-// Lecture seule, rien n'est jamais réécrit.
+// Lecture d'un monde Palworld (serveur dédié) pour la page publique d'un serveur. Rien n'est jamais réécrit.
 //
-// Formats (vérifiés sur le serveur dédié v1.0.5, build 25247047, le 12/12/2026) :
-// - un .sav = en-tête de 12 octets (taille décompressée u32, taille compressée u32, « PlM » ou
-//   « PlZ », puis la sorte : 0x31 une compression, 0x32 deux), précédé de 12 octets « CNK » sur
-//   certaines versions. PlM = Oodle Kraken (décompressé par ooz, voir plus bas), PlZ = zlib ;
-// - dedans, un fichier GVAS d'Unreal Engine 5 : en-tête, puis des propriétés « nom, type, taille,
-//   valeur » jusqu'à « None ». Mêmes règles que palworld-save-tools (cheahjs, MIT) : structures
-//   connues (Vector en double…), clés de map en Guid par défaut, indices de type par chemin ;
-// - RawData des personnages : des propriétés (SaveParameter) ; RawData des guildes et des bases :
-//   des champs à la suite, lus comme le fait palworld-save-tools (rawdata/group.py, base_camp.py).
+// Formats :
+// - un .sav = en-tête de 12 octets (taille décompressée u32, taille compressée u32, « PlM » ou « PlZ », puis la sorte :
+//   0x31 une compression, 0x32 deux), précédé de 12 octets « CNK » sur certaines versions. PlM = Oodle Kraken, PlZ = zlib ;
+// - dedans, un fichier GVAS d'Unreal Engine 5, lu avec les règles de palworld-save-tools (cheahjs, MIT) ;
+// - RawData des personnages : des propriétés ; des guildes et des bases : des champs à la suite (rawdata/group.py,
+//   base_camp.py).
 //
-// ooz.wasm : décompresseur Kraken libre, tiré du paquet npm ooz-wasm 2.0.0 (SnosMe/ooz-wasm,
-// GPL-3.0-or-later, d'après ooz de Powzix), sha256 be3ceea0fc7b4a9ea24715781ea55de9645964a8f2347a1b06c0c859a2eb4bcd.
-// Le Worker ne peut pas compiler de WebAssembly à la volée : le module est importé tel quel et
-// instancié avec les deux fonctions qu'il attend (agrandir la mémoire, copier dans la mémoire).
+// ooz.wasm : décompresseur Kraken du paquet npm ooz-wasm 2.0.0 (SnosMe/ooz-wasm, GPL-3.0-or-later, d'après
+// ooz de Powzix), sha256 be3ceea0fc7b4a9ea24715781ea55de9645964a8f2347a1b06c0c859a2eb4bcd.
+// Un Worker ne compile pas de WebAssembly à la volée : le module est importé tel quel et instancié ici.
 
 import oozWasm from "./ooz.wasm";
 import { OBJETS, ATTAQUES, PASSIFS, EFFETS, ESPECES, TRAVAIL } from "./palworld-donnees.js";
@@ -46,12 +40,10 @@ async function decompresseurOoz() {
   return { memoire, malloc: x.e, free: x.f, kraken: x.g, dernier: 0 };
 }
 
-// Un .sav vient du PC d'un joueur : il peut être abîmé, ou fabriqué. Les tailles et les nombres
-// d'éléments lus dans le fichier sont donc bornés avant de réserver de la mémoire ou de boucler.
-// TAILLE_MAX : le Worker a 128 Mo en tout, et un Level.sav ouvert fait près de 50 Mo sur un monde
-// bien avancé. ELEMENTS_MAX : éléments de listes lus dans un même fichier (un vrai monde de
-// 870 pals en lit 40 000 ; au-delà de la borne, la lecture du
-// fichier est abandonnée avec une erreur, pas rendue à moitié).
+// Un .sav vient du PC d'un joueur : abîmé, ou fabriqué. Tailles et nombres d'éléments sont donc bornés avant
+// de réserver de la mémoire ou de boucler. TAILLE_MAX : le Worker a 128 Mo, un Level.sav ouvert en fait près
+// de 50. ELEMENTS_MAX : par fichier (un vrai monde en lit 40 000) ; au-delà, la lecture est abandonnée avec
+// une erreur, pas rendue à moitié.
 const TAILLE_MAX = 96 * 1024 * 1024;
 const ELEMENTS_MAX = 1e6;
 
@@ -361,9 +353,8 @@ function personnage(raw) {
   catch (e) { return null; }
 }
 
-// Guildes (d'après rawdata/group.py, revu pour Palworld 1.0) : nom, membres et bases.
-// Les membres se lisent dans la liste des personnages du groupe (UID du joueur non nul) : c'est
-// la seule partie dont la forme n'a pas changé entre les versions du jeu.
+// Guildes (d'après rawdata/group.py). Les membres se lisent dans la liste des personnages du groupe : la
+// seule partie dont la forme n'a pas changé entre les versions du jeu.
 function groupe(raw, type) {
   const g = { membres: [] };
   if (!(raw instanceof Uint8Array)) { g.erreur = true; return g; }   // RawData absent ou illisible
@@ -440,10 +431,8 @@ function objet(raw) {
 
 // ------------------------------------------------------------------ positions et temps
 
-// Coordonnées du monde → celles de la carte du jeu (Palworld 1.0 : même formule que les outils
-// de carte de la communauté, x et y de l'écran du jeu). L'Arbre-Monde a sa propre carte, ailleurs
-// dans le monde et à une autre échelle (paldb.cc, treemap : X 347 351,5 à 689 148,5, Y -818 197 à
-// -476 400, 1 335,14 unités par point) : sa position porte alors carte: "arbre".
+// Coordonnées du monde → celles de la carte du jeu. L'Arbre-Monde a sa propre carte, à une autre échelle
+// (paldb.cc, treemap) : sa position porte alors carte: "arbre".
 const ARBRE = { minX: 347351.5, maxX: 689148.5, minY: -818197, maxY: -476400, pas: 1335.144531, x0: -648.7, y0: 127.7 };
 export function versCarte(p) {
   if (!p) return null;
@@ -488,9 +477,8 @@ const TRAVAUX = { EmitFlame: 0, Watering: 1, Seeding: 2, GenerateElectricity: 3,
 
 const finEnum = (x) => String(x || "").split("::").pop();
 
-// Un pal comme sur son écran dans le jeu : niveau, genre, étoiles (condensation), éveil, confiance,
-// PV, attaque, défense et vitesse de travail calculés comme le jeu (formules de paldb.cc, vérifiées
-// sur des pals du monde), âmes, compétences passives et actives, aptitudes au travail.
+// Un pal comme sur son écran dans le jeu, calculé avec les formules de paldb.cc, vérifiées sur des pals du
+// monde.
 export function detailPal(sp) {
   const brutId = texte(sp.CharacterID, 60) || "?";
   const alpha = /^boss_/i.test(brutId);
@@ -526,9 +514,8 @@ export function detailPal(sp) {
       travail: Math.floor(70 * k * (1 + 0.03 * ames.travail) * (1 + bonus[2] / 100)),
     };
   }
-  // Aptitudes : celles de l'espèce ; la condensation ajoute 1 à la meilleure (1 étoile), à la 2e (2),
-  // à la 3e (3), puis 1 à toutes (4 étoiles) ; plus les niveaux gagnés (livres, passifs « Apprenti
-  // éleveur »…). 10 au plus (Palworld 1.0).
+  // Aptitudes : la condensation ajoute 1 à la meilleure (1 étoile), à la 2e (2), à la 3e (3), puis 1 à toutes
+  // (4 étoiles) ; plus les niveaux gagnés (livres, passifs). 10 au plus.
   const travail = new Map();
   for (let i = 0; i + 3 <= connue.travail.length; i += 3) travail.set(+connue.travail.slice(i, i + 2), +connue.travail[i + 2]);
   const parNiveau = [...travail].sort((x, y) => y[1] - x[1]).map(([t]) => t);

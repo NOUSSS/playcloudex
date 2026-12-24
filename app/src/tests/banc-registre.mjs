@@ -1,9 +1,7 @@
-// Banc du registre et du ménage (Worker survie-gifi en mémoire, aucun réseau) :
+// Banc du registre et du ménage :
 // - deux écritures du registre qui se croisent ne s'effacent pas l'une l'autre ;
-// - le ménage n'efface pas un objet qu'une génération du monde (ou une version de l'appli)
-//   publiée pendant son passage vient de citer.
-// Le faux bucket imite ce dont ces deux chemins ont besoin : empreinte (etag) de chaque objet,
-// écriture sous condition (onlyIf.etagMatches), date de dépôt, liste par dossier (delimiter).
+// - le ménage n'efface pas un objet qu'une génération publiée pendant son passage vient de citer.
+// Le faux bucket imite donc les empreintes (etag), l'écriture sous condition et les dates de dépôt.
 // Usage : node --import ./app/src/tests/wasm-loader.mjs app/src/tests/banc-registre.mjs app/src/worker/survie-gifi.js
 import { AsyncLocalStorage } from "node:async_hooks";
 import { gzipSync } from "node:zlib";
@@ -223,15 +221,12 @@ verifie("ménage : l'objet cité par la version publiée entre-temps est toujour
 await menage();
 verifie("ménage suivant : l'objet de l'appli que rien ne cite est effacé, les autres restent", !objets.has("appli/objets/" + hC) && objets.has("appli/objets/" + hB) && objets.has("appli/objets/" + hA), [...objets.keys()].filter((k) => k.startsWith("appli/objets/")));
 
-// Générations gardées (une toutes les 2 min de jeu) : les 30 dernières, la dernière de chaque quart
-// d'heure sur 2 jours, la dernière de chaque jour sur 30 jours ; /mondes montre déjà ce que le
-// ménage gardera.
+// Générations gardées ; /mondes montre déjà ce que le ménage gardera.
 {
   const maintenant = Date.now(), min = 60000, jour = 86400000;
   const poser = (n, quand) => { const k = "garde/mondes/" + n + ".json"; objets.set(k, { v: '{"fichiers":{}}', etag: "g" + n, quand: new Date(quand) }); };
   for (let i = 0; i < 150; i++) poser(1000 + i, maintenant - (149 - i) * 2 * min);       // partie de 5 h qui finit maintenant
-  // Partie d'il y a 3 jours, à midi UTC : partie de l'heure du banc, elle passait minuit entre 22 h 42
-  // et minuit, et il en restait une par jour touché.
+  // À midi UTC : partie de l'heure du banc, elle passait parfois minuit et il en restait une par jour touché.
   const midi = Math.floor((maintenant - 3 * jour) / jour) * jour + jour / 2;
   for (let i = 0; i < 40; i++) poser(900 + i, midi + i * 2 * min);
   for (let i = 0; i < 5; i++) poser(800 + i, maintenant - 40 * jour + i * 2 * min);     // il y a 40 jours

@@ -1,12 +1,10 @@
-// Essai : que valent Timeout et ReadWriteTimeout de HttpWebRequest quand le corps d'un PUT part
-// lentement ? Un faux serveur local lit 16 Mo à 1 Mo/s (16 s au moins) ; le client envoie comme
-// Nuage.EnvoyerObjet, avec des délais de 4 s, en HTTP puis en HTTPS (le cloud est en HTTPS :
-// c'est ce résultat qui compte). Aucun réseau extérieur, aucun fichier, environ 3 minutes.
-// Sous Windows (c'est le .NET Framework de l'appli qui compte), dans PowerShell :
+// Que valent Timeout et ReadWriteTimeout de HttpWebRequest quand le corps d'un PUT part lentement ? Un faux
+// serveur local lit 16 Mo à 1 Mo/s, le client a des délais de 4 s, en HTTP puis en HTTPS (celui qui compte).
+// Environ 3 minutes. Sous Windows, dans PowerShell :
 //   & C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /codepage:65001 "/out:$env:TEMP\essai-envoi-lent.exe" app\src\tests\essai-envoi-lent.cs
 //   & "$env:TEMP\essai-envoi-lent.exe"
-// (Si le certificat de l'essai ne peut pas être fait sur place, donner en argument un fichier PFX
-// de mot de passe « essai ».)
+// Si le certificat de l'essai ne peut pas être fait sur place : un fichier PFX de mot de passe « essai » en
+// argument.
 using System;
 using System.Diagnostics;
 using System.IO;

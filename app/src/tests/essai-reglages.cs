@@ -1,6 +1,5 @@
-// Essai des réglages d'un serveur (Reglages.cs) : ce qui vient de la page ou d'un autre PC est vérifié
-// avant d'entrer dans server.properties ou dans une commande, et le pseudo se lit dans les lanceurs.
-// Sur l'exe compilé par mcs : aucun réseau, aucun serveur, fichiers dans un dossier temporaire.
+// Essai des réglages d'un serveur (Reglages.cs) : ce qui vient de la page ou d'un autre PC est vérifié avant
+// d'entrer dans server.properties ou dans une commande, et le pseudo se lit dans les lanceurs.
 // Usage : mcs -langversion:5 -codepage:utf8 -out:/tmp/build/essai-reglages.exe essai-reglages.cs && mono /tmp/build/essai-reglages.exe <Cloudex.exe>
 using System;
 using System.Collections.Generic;

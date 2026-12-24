@@ -11,9 +11,9 @@ import static com.cloudex.pvp.DecorsPont.MER_H;
 import com.cloudex.pvp.Chantier.B;
 import org.bukkit.Material;
 
-// Les petites cartes. Le terrain de jeu est au milieu, seul ; les bâtiments sont au large, dans le sens des z et en
-// diagonale (les géants tiennent les x). À moins de vingt blocs du bord, rien ne dépasse la hauteur où l'on meurt :
-// on ne doit pas pouvoir s'y poser après une chute.
+// Les petites cartes. Les bâtiments sont au large, dans le sens des z et en diagonale (les géants tiennent
+// les x). À moins de vingt blocs du bord, rien ne dépasse la hauteur où l'on meurt : on pourrait s'y poser
+// après une chute.
 final class DecorsPetites {
     static final B CLOTURE = de(Material.SPRUCE_FENCE), GRILLE = de(Material.IRON_FENCE), BRAISE = de(Material.REDSTONE_BLOCK), MOUSSUE = DecorsPont.MOUSSUE, CISELE = DecorsPont.CISELE;
 

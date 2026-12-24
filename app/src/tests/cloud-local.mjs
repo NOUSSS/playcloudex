@@ -1,8 +1,8 @@
-// Le vrai Worker et le vrai site ensemble, sur ce PC seulement, pour essayer l'appli compilée en entier (Windows compris).
-// npm i miniflare@4 dans un dossier à part, puis : node cloud-local.mjs <dépôt> <dossier de miniflare> <port du site>
-// Le cloud de l'appli est au port suivant : http://127.0.0.1:<port + 1>, code admin « admin-essai », serveur « essai »,
-// code d'accès ABCD-EFGH-JKMN. Cloudex.exe --site-essai=<port du site> montre ce site. Tout est en mémoire.
-// Un zip en dernier argument : celui que donne POST /telecharger. FENETRE vaut toujours true ici.
+// Le vrai Worker et le vrai site ensemble, en mémoire sur ce PC, pour essayer l'appli compilée en entier.
+// npm i miniflare@4 dans un dossier à part, puis : node cloud-local.mjs <dépôt> <dossier de miniflare> <port du site> [zip]
+// Cloud : port + 1, code admin « admin-essai », serveur « essai », code d'accès ABCD-EFGH-JKMN. zip : ce que
+// donne
+// POST /telecharger. Cloudex.exe --site-essai=<port du site> montre ce site.
 // http://127.0.0.1:<port + 3>/couper et /retablir : le cloud et le site ne répondent plus, sans rien perdre.
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";

@@ -1,6 +1,5 @@
-// Essai de la garde des actions lancées toutes seules (--auto, --synchro-seule, --maj-plugins) :
-// avec --serveur=<id>, elles ne visent que ce serveur (Options.ActionPermise, Cloudex.cs). Sur
-// l'exe compilé par mcs : aucune fenêtre, aucun réseau, aucun fichier touché.
+// Essai de la garde des actions lancées toutes seules : avec --serveur=<id>, elles ne visent que ce serveur
+// (Options.ActionPermise).
 // Usage : mcs -codepage:utf8 -out:/tmp/build/essai-options.exe essai-options.cs && mono /tmp/build/essai-options.exe <Cloudex.exe>
 using System;
 using System.Reflection;

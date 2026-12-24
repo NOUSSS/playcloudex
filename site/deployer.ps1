@@ -1,15 +1,10 @@
-﻿# Met en ligne la landing page de Cloudex à l'adresse « site » de reglages.json (racine du dépôt) :
-#   - bucket R2 « cloudex-site » (créé s'il manque), qui reçoit Cloudex.zip (fait par app\src\paquet.ps1) ;
-#   - Worker « cloudex-site » (worker.js, index.html, liste.html, serveur.html, la page d'un serveur, utilitaire.html, et
-#     apercu.jpg, l'image des liens partagés), avec le secret CODE_INVITATION et la liaison JEU vers le
-#     Worker « survie-gifi » (lectures de la page d'un serveur) ;
-#   - l'adresse du site rattachée au Worker (Cloudflare écrit l'entrée DNS).
-# Le code d'invitation est lu dans site\code-invitation.txt (jamais commité) ; s'il manque,
-# un code est tiré au sort et écrit dans ce fichier. Pour le changer : modifier le fichier,
-# puis relancer ce script.
+﻿# Met en ligne le site de Cloudex, à l'adresse « site » de reglages.json : bucket R2 « cloudex-site » (Cloudex.zip, fait par
+# app\src\paquet.ps1), Worker « cloudex-site » relié à « survie-gifi » (liaison JEU), et l'adresse rattachée
+# au Worker. Le code d'invitation est dans site\code-invitation.txt (jamais commité), tiré au sort s'il
+# manque.
 #   -SansZip : ne renvoie pas Cloudex.zip (page et code seulement).
-# Le jeton Cloudflare se passe par la variable d'environnement CLOUDFLARE_API_TOKEN ;
-# il n'est écrit nulle part et ne passe pas sur la ligne de commande de curl.
+# Jeton Cloudflare : variable d'environnement CLOUDFLARE_API_TOKEN, écrit nulle part ni passé sur la ligne de
+# commande de curl.
 param([switch]$SansZip)
 $ErrorActionPreference = 'Stop'
 if (-not $env:CLOUDFLARE_API_TOKEN) { throw 'Définis CLOUDFLARE_API_TOKEN avant de lancer ce script.' }
@@ -85,8 +80,7 @@ $meta = [ordered]@{
         # Images relayées pas encore en cache (pals, objets, carte de Palpagos, blocs) : à part des données.
         @{ type = 'ratelimit'; name = 'LIMITE_IMAGES'; namespace_id = '1095'; simple = @{ limit = 1200; period = 60 } }
     )
-    # CLE_SITE (repères sans code, partagée avec survie-gifi) n'est écrite nulle part sur ce PC :
-    # Cloudflare garde les secrets déjà là. Sans cette ligne, l'envoi l'efface.
+    # CLE_SITE n'est écrite nulle part sur ce PC : sans cette ligne, l'envoi l'effacerait chez Cloudflare.
     # Secrets gardés : CLE_SITE
     keep_bindings      = @('secret_text')
 }

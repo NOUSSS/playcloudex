@@ -5,9 +5,8 @@ import static com.cloudex.pvp.Chantier.B.de;
 import com.cloudex.pvp.Chantier.B;
 import org.bukkit.Material;
 
-// Des morceaux d'architecture (colonnes, arcs, toits, tours, façades) dans un repère qu'on oriente : u vers
-// le côté, h vers le haut, v vers le fond. Les escaliers se donnent par la direction où ils montent, dans ce
-// repère : un même bâtiment se pose dans les quatre sens, et en miroir pour l'autre camp.
+// Morceaux d'architecture dans un repère qu'on oriente : u vers le côté, h vers le haut, v vers le fond. Les
+// escaliers se donnent par la direction où ils montent, dans ce repère.
 final class Bati {
     static final int DROITE = 0, GAUCHE = 1, FOND = 2, DEVANT = 3;
     static final int[][] SENS = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };

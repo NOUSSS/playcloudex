@@ -6,11 +6,12 @@ import org.bukkit.event.*;
 import org.bukkit.event.server.ServerCommandEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
-// Plugin d'essai, jamais livré : parcourt chaque map du Murder et du Prop Hunt avec le corps d'un joueur (0,6 sur 1,8)
-// et les vraies formes des blocs, et compte les cases d'où l'on ne peut plus rejoindre le cœur. Cachette.parcourir ne
-// connaît que des blocs entiers : il croit franchissable un escalier trop bas sous son plafond.
-// Console : « gabarit » (à pied et en sautant), « gabarit marche » (sans sauter), « gabarit secrets » (échelles et
-// passages compris : tout doit être à zéro). Détail, case par case : gabarit-<carte>.txt dans le dossier du serveur.
+// Plugin d'essai, jamais livré : parcourt les maps du Murder et du Prop Hunt avec le corps d'un joueur et les
+// vraies formes des blocs, et compte les cases sans issue. Cachette.parcourir, qui ne connaît que des blocs
+// entiers, croit franchissable un escalier trop bas sous son plafond.
+// Console : « gabarit » (à pied et en sautant), « gabarit marche » (sans sauter), « gabarit secrets »
+// (échelles et passages compris : tout doit être à zéro). Détail : gabarit-<carte>.txt dans le dossier du
+// serveur.
 public class Gabarit extends JavaPlugin implements Listener {
     static final double DEMI = .3, HAUT = 1.8, PAS = .25, CHUTE = 3.3, E = 1e-5;
     static final int OX = 640, BORD = 58;   // le milieu des cartes, le bord de l'île

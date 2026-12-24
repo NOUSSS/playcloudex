@@ -1,21 +1,17 @@
-// Une partie Palworld en coop devient le monde d'un serveur dédié : l'hôte y garde son personnage,
-// ses pals, sa guilde et ses constructions.
+// Une partie Palworld en coop devient le monde d'un serveur dédié : l'hôte y garde personnage, pals, guilde
+// et constructions.
 //
-// Dans une partie en coop, l'hôte est le joueur 00000000000000000000000000000001. Un serveur dédié
-// donne à chaque joueur Steam un identifiant calculé de son compte (uidSteam) : sans conversion, il ne
-// reconnaît pas l'hôte et lui fait recréer un personnage. On remplace donc l'ancien identifiant par le
-// nouveau partout où le jeu l'écrit, et seulement là.
+// En coop, l'hôte est le joueur 000…001. Un serveur dédié tire l'identifiant de chacun de son compte Steam
+// (uidSteam) et ne le reconnaîtrait pas : on remplace l'ancien par le nouveau partout où le jeu l'écrit, et
+// seulement là.
 //
-// Tout se fait sur une copie, sur place : un identifiant fait toujours 16 octets, aucune taille ne
-// change et le reste du fichier est repris octet pour octet, même ce que ce code ne connaît pas (une
-// version plus récente du jeu ajoute des champs). Dans le doute (forme inconnue, personnage de l'hôte
-// introuvable), on lève une erreur : pas de monde à moitié converti.
+// Tout se fait sur place dans une copie : un identifiant fait 16 octets, aucune taille ne change, et ce que
+// ce code ne connaît pas est repris octet pour octet. Dans le doute, une erreur : pas de monde à moitié
+// converti.
 //
-// Ce module tourne dans la vue de l'appli (il voyage dans l'exe, voir ConversionCoop dans Palworld.cs)
-// et dans Node pour le banc (tests/banc-coop.mjs). Formats vérifiés le 21/12/2026 sur trois parties en
-// coop et sur le même monde avant et après son passage sur un serveur dédié. Le décompresseur est le
-// ooz.wasm du Worker (GPL-3.0, voir worker/palworld.js) ; on réécrit en « PlZ » (zlib), que le jeu
-// relit toujours et remplace par son propre format à sa première sauvegarde.
+// Tourne dans la vue de l'appli (ConversionCoop, Palworld.cs) et dans Node (tests/banc-coop.mjs).
+// Décompresseur : ooz.wasm (GPL-3.0, voir worker/palworld.js) ; on réécrit en « PlZ », que le jeu relit et
+// remplace à sa première sauvegarde.
 
 export const UID_HOTE = "00000000000000000000000000000001";
 
@@ -122,9 +118,8 @@ export async function fermer(contenu) {
 const NATIVES = { Vector: 24, Rotator: 24, Quat: 32, Vector2D: 16, LinearColor: 16, Color: 4, DateTime: 8, Timespan: 8, IntPoint: 8, IntVector: 12, Guid: 16 };
 const LATIN = new TextDecoder("latin1"), UTF16 = new TextDecoder("utf-16le");
 
-// Passe sur les propriétés et signale chaque Guid et chaque suite d'octets (RawData) avec son chemin.
-// `voulu` dit dans quels conteneurs entrer ; les autres sont sautés d'après leur taille. `guids` : les
-// clés de map et éléments d'ensemble qui sont des Guid nus et non des propriétés.
+// Signale chaque Guid et chaque suite d'octets (RawData) avec son chemin. `voulu` : dans quels conteneurs
+// entrer, les autres sont sautés. `guids` : clés de map et éléments d'ensemble qui sont des Guid nus.
 class Parcours {
   constructor(o, debut, fin) {
     this.o = o;
@@ -406,10 +401,9 @@ export function convertirCoffre(o, ancien, nouveau) {
   return r.comptes.coffre || 0;
 }
 
-// Réglages choisis à la création de la partie (WorldOption.sav), que le serveur dédié lit dans
-// PalWorldSettings.ini : { nom : valeur telle qu'écrite dans le .ini }. Seulement ceux du jeu : ni ceux
-// du réseau, que l'appli fixe, ni bAutoResetGuildNoOnlinePlayers, vrai en coop et qui effacerait la
-// guilde et ses bases quand personne ne joue pendant trois jours.
+// Réglages choisis à la création de la partie (WorldOption.sav), à remettre dans PalWorldSettings.ini.
+// Seulement ceux du jeu : ni ceux du réseau, que l'appli fixe, ni bAutoResetGuildNoOnlinePlayers, vrai en
+// coop, qui effacerait la guilde et ses bases après trois jours sans joueur.
 const REGLAGES = new Set(("RandomizerType RandomizerSeed bIsRandomizerPalLevelRandom DayTimeSpeedRate NightTimeSpeedRate ExpRate "
   + "PalCaptureRate PalSpawnNumRate PalDamageRateAttack PalDamageRateDefense PlayerDamageRateAttack PlayerDamageRateDefense "
   + "PlayerStomachDecreaceRate PlayerStaminaDecreaceRate PlayerAutoHPRegeneRate PlayerAutoHpRegeneRateInSleep "
@@ -438,9 +432,8 @@ export function lireReglages(o) {
   return r;
 }
 
-// Le monde entier. `fichiers` : chemins relatifs avec des « / » ; `lire(chemin)` rend des octets.
-// Rend les fichiers à écrire, une fois que tout est converti et relu ; ceux de l'hôte sous son ancien
-// identifiant sont à retirer (`retires`).
+// `fichiers` : chemins relatifs en « / » ; `lire(chemin)` rend des octets. Rend les fichiers à écrire, une
+// fois tout converti et relu, et ceux à retirer (`retires`).
 export async function convertir({ fichiers, lire, steamId, moduleOoz }) {
   const uid = uidSteam(steamId), ancien = octetsUid(UID_HOTE), nouveau = octetsUid(uid);
   const J = "Players/", hote = J + UID_HOTE + ".sav", coffreHote = J + UID_HOTE + "_dps.sav";
@@ -474,9 +467,9 @@ export async function convertir({ fichiers, lire, steamId, moduleOoz }) {
   return { uid, bilan, reglages, sorties, retires: [hote, coffreHote].filter((f) => fichiers.includes(f)) };
 }
 
-// Dans un Worker de la vue de l'appli. C'est la page qui lit les fichiers (`demande`, puis `octets`) :
-// ce Worker vient d'un blob et n'a pas à atteindre le dossier virtuel. Chaque fichier converti repart en
-// base64 par morceaux (le pont avec le C# ne passe que du texte).
+// Dans un Worker de la vue. C'est la page qui lit les fichiers (`demande`, puis `octets`) : venu d'un blob,
+// il n'atteint pas le dossier virtuel. Les fichiers repartent en base64 par morceaux : le pont avec le C# ne
+// passe que du texte.
 export function servir() {
   let recu;
   const lire = (f) => new Promise((ok, non) => {

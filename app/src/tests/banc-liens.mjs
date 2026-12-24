@@ -1,6 +1,5 @@
-// Banc des liens que l'appli accepte d'ouvrir (OuvrirLien, Cloudex.cs) : le filtre est lu dans le
-// source C# et essayé sur les adresses que fabrique la page (app/ui/index.html). Aucun réseau.
-// Usage : node banc-liens.mjs <dépôt>
+// Banc des liens que l'appli accepte d'ouvrir : le filtre, lu dans le C# (OuvrirLien), est essayé sur les
+// adresses que fabrique la page. Usage : node banc-liens.mjs <dépôt>
 import { readFileSync } from "node:fs";
 const depot = process.argv[2];
 const cs = readFileSync(depot + "/app/src/Cloudex.cs", "utf8");

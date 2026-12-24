@@ -1,8 +1,6 @@
-// Version publiée d'un serveur Minecraft : les fichiers que l'admin choisit (server.jar, plugins,
-// réglages) avec « serveurs.ps1 -PublierFichiers », gardés à part du monde (/publiee du Worker) et
-// posés chez celui qui héberge avant chaque lancement. La synchro n'en sait rien : pour elle, ce sont
-// des fichiers changés sur ce PC, qui partent au cloud avec le monde. Un serveur sans version publiée
-// se lance comme avant.
+// Version publiée d'un serveur Minecraft : les fichiers que l'admin choisit (« serveurs.ps1
+// -PublierFichiers »), gardés à part du monde (/publiee du Worker) et posés chez l'hôte avant chaque
+// lancement. Pour la synchro, ce sont des fichiers changés sur ce PC, qui partent au cloud avec le monde.
 
 using System;
 using System.Collections.Generic;
@@ -14,9 +12,8 @@ namespace SurvieGifi
 {
     static class VersionPubliee
     {
-        // À appeler juste après la synchro du démarrage, ce PC et le cloud ayant le même monde. Tout est
-        // téléchargé avant de toucher au serveur : un cloud qui lâche en route le laisse tel quel.
-        // Renvoie ce qui a changé, pour le journal (vide : rien à faire).
+        // Juste après la synchro du démarrage. Tout est téléchargé avant de toucher au serveur : un cloud qui
+        // lâche en route le laisse tel quel. Renvoie ce qui a changé, pour le journal.
         public static List<string> Poser(SynchroServeur sync, CancellationToken annulation)
         {
             var faits = new List<string>();

@@ -1,6 +1,5 @@
-// Essai des gardes de la publication et de la mise à jour de l'appli (MajAppli, Nuage.cs), sur
-// l'exe compilé par mcs : aucune fenêtre, aucun réseau. Puis une vraie mise à jour qui retire l'ancienne
-// interface, et le nettoyage qui la suit, dans une fausse installation : le dossier de cet essai, à lui seul.
+// Essai des gardes de la publication et de la mise à jour de l'appli (MajAppli, Nuage.cs), puis une vraie
+// mise à jour dans une fausse installation.
 // Usage : mcs -codepage:utf8 -out:/tmp/build/essai-majappli.exe essai-majappli.cs && mono /tmp/build/essai-majappli.exe <Cloudex.exe>
 using System;
 using System.Collections;

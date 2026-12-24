@@ -1,13 +1,11 @@
-﻿// Mods et plugins d'un serveur Minecraft : ce que Modrinth propose, et le logiciel du serveur (Paper,
-// Fabric ou NeoForge).
+﻿// Mods et plugins d'un serveur Minecraft, pris chez Modrinth, et son logiciel (Paper, Fabric ou NeoForge).
 //
-// La liste voulue est dans le dossier du serveur, cloudex-mods.json : elle voyage avec le monde. Elle est la
-// seule vérité pour lancer (le registre du cloud ne sert qu'à prévenir les applis et le site) ; avant
-// chaque lancement, Poser met les jars du dossier d'accord avec elle. Un serveur sans ce fichier est un Paper
-// d'avant : rien ne change pour lui.
+// La liste voulue, cloudex-mods.json, voyage avec le monde et décide seule de ce qui est lancé ; le registre
+// du cloud ne sert qu'à prévenir les applis et le site. Sans ce fichier : un Paper d'avant, rien ne change
+// pour lui.
 //
-// Le site ne donne que des identifiants Modrinth. L'appli relit elle-même chaque version chez Modrinth :
-// logiciel, version du jeu, adresse, empreinte et dépendances ne viennent jamais du site.
+// Le site ne donne que des identifiants : l'appli relit chaque version chez Modrinth (adresse, empreinte,
+// dépendances).
 
 using System;
 using System.Collections.Generic;
@@ -26,9 +24,9 @@ namespace SurvieGifi
     {
         public string Projet, Version, Numero, Titre, Fichier, Url, Sha1, Sha512;
         public long Taille;
-        // Ce que les joueurs doivent avoir : « requis » (sinon ils n'entrent pas), « envie » (n'agit que chez celui qui
-        // l'installe), « option » (le serveur suffit) ou « non ». Serveur faux : un mod qui ne sert qu'aux joueurs
-        // (Fullbright, Sodium…), seulement dans leur pack.
+        // Ce que les joueurs doivent avoir : « requis » (sinon ils n'entrent pas), « envie » (n'agit que chez
+        // celui qui l'installe), « option » (le serveur suffit) ou « non ». Serveur faux : mod seulement dans
+        // le pack des joueurs.
         public string Joueurs;
         public bool Serveur = true;
         public bool Demande;                                   // choisi par quelqu'un ; sinon là parce qu'un autre en a besoin
@@ -601,8 +599,8 @@ namespace SurvieGifi
             else if (l.Logiciel == "fabric")
             {
                 var i = Val.Liste(Json.Serialiseur.DeserializeObject(Web.Texte(Fabric + "installer"))).OfType<Dictionary<string, object>>().First(v => Json.Vrai(v, "stable"));
-                // Fabric ne publie pas d'empreinte pour ce petit lanceur (200 Ko), fait à la demande. Il vérifie
-                // lui-même ce qu'il télécharge au premier lancement.
+                // Fabric ne publie pas d'empreinte pour ce petit lanceur, fait à la demande. Il vérifie
+                // lui-même ce qu'il télécharge.
                 Web.Copier(Fabric + "loader/" + l.Minecraft + "/" + l.Chargeur + "/" + Json.Texte(i, "version") + "/server/jar", jar, progression, annulation);
             }
             else
@@ -706,13 +704,12 @@ namespace SurvieGifi
 
         static readonly string[][] Voisins = { new[] { "world_nether", "DIM-1" }, new[] { "world_the_end", "DIM1" } };
 
-        // Paper range à sa façon ce que le jeu met ailleurs. Fait avant chaque lancement, sans effet s'il n'y a
-        // rien à faire : un retour à une sauvegarde peut ramener un monde de Paper. L'autre sens, Paper le fait seul.
-        // Depuis la 26.1, réglages du monde (graine, règles, météo) dans la dimension principale : copiés là où
-        // le jeu les cherche, sinon il refuse de démarrer (« Overworld settings missing »). Avant, Nether et End
-        // dans des dossiers à côté : remis dans le monde, sinon le jeu en créerait de neufs ; et ressortis pour un
-        // Paper de ces versions, qui ne le fait pas si les dossiers d'à côté existent encore (essai du 23/12/2026 :
-        // « Could not create path for world_nether/DIM-1 », et un Nether vide).
+        // Paper range le monde autrement que le jeu. Avant chaque lancement, car un retour à une sauvegarde
+        // peut ramener un monde de Paper. L'autre sens, Paper le fait seul.
+        // Depuis la 26.1 : réglages du monde recopiés là où le jeu les cherche, sinon il refuse de démarrer
+        // (« Overworld settings missing »). Avant : Nether et End remis dans le monde, sinon le jeu en crée
+        // de neufs ; et ressortis pour un Paper de ces versions, qui ne le fait pas si les dossiers d'à côté
+        // existent encore.
         public static List<string> PreparerMonde(string dossier, ListeMods l)
         {
             var faits = new List<string>();

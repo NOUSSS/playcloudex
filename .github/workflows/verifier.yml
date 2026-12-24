@@ -1,6 +1,5 @@
-# Lance les bancs hors Windows (sh app/src/tests/verifier.sh) sur chaque PR et sur main. Ne publie
-# rien, ne lit aucun secret. Le C# est compilé pour de vrai par publier-appli.yml. Les publications
-# l'appellent sur main et ne partent que s'il réussit.
+# Lance app/src/tests/verifier.sh sur chaque PR et sur main, sans secret. Les publications l'appellent et ne
+# partent que s'il réussit.
 name: Vérifier
 
 on:
@@ -19,9 +18,8 @@ permissions:
 
 jobs:
   bancs:
-    # Runner du VPS des agents quand la variable RUNNER_LEGER du dépôt vaut « vps-agents », sinon GitHub :
-    # ses minutes ne comptent pas dans les 2 000 du mois, épuisées le 23 décembre 2026. Supprimer la
-    # variable rend le job à GitHub sans commit (un job destiné à un runner éteint attend sans échouer).
+    # RUNNER_LEGER à « vps-agents » : le runner du VPS, dont les minutes ne comptent pas. Supprimer la
+    # variable rend le job à GitHub (un job destiné à un runner éteint attend sans échouer).
     runs-on: ${{ vars.RUNNER_LEGER || 'ubuntu-latest' }}
     # Le VPS porte d'autres projets : un job peut y attendre sa place, et cette attente compte.
     timeout-minutes: 30

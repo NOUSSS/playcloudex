@@ -1,6 +1,5 @@
 if (!crypto.subtle.timingSafeEqual) crypto.subtle.timingSafeEqual = (a, b) => { const x = new Uint8Array(a.buffer ? a.buffer.slice(a.byteOffset, a.byteOffset + a.byteLength) : a), y = new Uint8Array(b.buffer ? b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) : b); if (x.length !== y.length) throw new TypeError("longueurs"); let d = 0; for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i]; return d === 0; };
-// Banc en mémoire pour la page publique d'un serveur : le Worker du site (site/worker.js) relié au Worker
-// survie-gifi (liaison JEU), R2 et Durable Objects factices, aucun réseau.
+// Banc de la page publique d'un serveur : site/worker.js relié au Worker survie-gifi, en mémoire.
 // node banc-site.mjs <dépôt>   (copie worker.js en remplaçant les imports de fichiers par des textes)
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { gzipSync } from "node:zlib";
@@ -16,7 +15,7 @@ writeFileSync(join(dossier, "site.mjs"), src);
 writeFileSync(join(dossier, "pack.js"), readFileSync(join(depot, "site/pack.js"), "utf8"));
 try { writeFileSync(join(dossier, "vignette.js"), readFileSync(join(depot, "site/vignette.js"), "utf8")); } catch (e) {}
 writeFileSync(join(dossier, "jeu.mjs"), readFileSync(join(depot, "app/src/worker/survie-gifi.js"), "utf8"));
-// Palworld (depuis le 12/12/2026) : le Worker importe palworld.js et ooz.wasm (lancer avec le chargeur .wasm).
+// Le Worker importe palworld.js et ooz.wasm (lancer avec le chargeur .wasm).
 for (const f of ["canal.js", "palworld.js", "palworld-donnees.js", "ooz.wasm"]) { try { writeFileSync(join(dossier, f), readFileSync(join(depot, "app/src/worker", f))); } catch (e) {} }
 const Site = (await import(join(dossier, "site.mjs"))).default;
 // Le même Worker avec ses vraies pages : l'accueil et le lien vers l'appli d'une installation guidée.
@@ -68,7 +67,7 @@ await SEAU.put("registre/serveurs.json", JSON.stringify({ serveurs: {
   survie: { nom: "Survie Lagon", dns: "survie.exemple.fr", code: "ABCD-EFGH-JKMN", playit: "secret-playit = 1", relais: "e3", adresses: { java: "minecraft.exemple.com", bedrock: "survie.wdn.gg", portBedrock: "443", nethernet: true } },
   foret: { nom: "La forêt", code: "PQRS-TUVW-XYZ2", jeu: "retire" },
   cache: { nom: "Caché", code: "CACH-ECAC-HECA", prive: true },
-  pal: { nom: "Palpagos", code: "PALW-ORLD-PALW", jeu: "palworld" },
+  pal: { nom: "Palpagos", code: "PALW-ORLD-PALW", jeu: "palworld", palworld: { motDePasse: "MOTD-EPAL" } },
 }, supprimes: { vieux: { nom: "Ancien", code: "VIEU-XVIE-UXVI" } } }));
 const mc = { "x-code": "ABCD-EFGH-JKMN" };
 
@@ -141,6 +140,8 @@ verifie("l'adresse n'est pas publique", !/adresses|exemple\.com|wdn\.gg/.test(r.
   verifie("adresse avec le code d'un autre serveur : refusée", q.statut === 403 && !q.j.adresses, q);
   q = await demander({ id: "survie", code: "ABCD-EFGH-JKMN" });
   verifie("adresse avec le bon code : Java et Bedrock", q.j.adresses && q.j.adresses.java === "minecraft.exemple.com" && q.j.adresses.bedrock === "survie.wdn.gg", q);
+  q = [await demander({ id: "pal", code: "PALW-ORLD-PALW" }), await demander({ id: "pal" })];
+  verifie("Palworld : le mot de passe avec le code, jamais sans", q[0].j.motDePasse === "MOTD-EPAL" && !JSON.stringify(q[1].j).includes("MOTD"), q);
   q = await demander({ id: "cache", code: "CACH-ECAC-HECA" });
   verifie("adresse d'un serveur privé : 404", q.statut === 404, q);
   q = await demander({ id: "survie", code: "ABCD-EFGH-JKMN" }, { LIMITE: { limit: async () => ({ success: false }) } });
@@ -301,9 +302,8 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
     const lectures = lus.filter((k) => k === "pal/objets/" + fp["Level.sav"].h).length;
     verifie("Palworld : deux demandes ensemble, une seule lecture du monde", a.statut === 200 && b.statut === 404 && lectures === 1, [a.statut, b.statut, lectures]);
 
-    // Une lecture partagée qui ne revient jamais (chez Cloudflare, une demande coupée ne passe pas
-    // par son « finally ») : la première lecture de Level.sav reste suspendue, et la demande A avec
-    // elle. Cache vidé avant chaque demande, comme là où le Cache API ne garde rien.
+    // Une lecture partagée qui ne revient jamais : chez Cloudflare, une demande coupée ne passe pas par son
+    // « finally ». Cache vidé avant chaque demande, comme là où le Cache API ne garde rien.
     const cleSav = "pal/objets/" + fp["Level.sav"].h, getSuivi = SEAU.get;
     let signaler;
     const suspendue = new Promise((fini) => { signaler = fini; });
@@ -327,9 +327,8 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
     verifie("Palworld : la lecture morte ne retient plus la demande d'après", rc.statut === 200 && dureeC < 5000, [rc.statut, dureeC]);
   } finally { globalThis.fetch = vraiFetch; SEAU.get = vraiGet; delete globalThis.caches; }
 }
-// Tuiles de la carte et liste des générations : pas de relecture du manifeste par tuile, une
-// empreinte (h) inventée ou périmée n'est pas gardée, les défauts de cache comptent dans la limite
-// des images, et la liste des générations n'est pas relue à chaque /api/serveur.
+// Pas de relecture du manifeste par tuile, une empreinte (h) périmée n'est pas gardée, les défauts de cache
+// comptent dans la limite des images, et la liste des générations n'est pas relue à chaque /api/serveur.
 {
   const etat = (await site("/api/serveur?id=survie")).j.generation;
   const region = await deposer("survie", Buffer.alloc(8193));
