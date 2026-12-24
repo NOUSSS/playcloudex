@@ -124,7 +124,7 @@
   const aCopier = (texte) => el("div", { class: "po-copie" }, el("code", { texte, title: texte }), copier(texte));
   // Le PC à qui parler pour le compte : celui du serveur affiché, sinon le premier ouvert qui connaît cet ordre.
   const pcPour = (nom) => { const x = C.ctx(); return [x.pc, ...x.pcs].find((p) => p && p.ouvert && p.sait.includes(nom) && (nom !== "inviter" || p.serveurs.includes(S.id))) || null; };
-  const auPc = (nom, args, delai) => { const p = pcPour(nom); return p ? C.ordre(p.pc, nom, args, delai) : Promise.reject(new Error("Cloudex est fermé sur ton PC : ouvre-le, puis réessaie.")); };
+  const auPc = (nom, args, delai) => { const p = pcPour(nom); return p ? C.ordre(p.pc, nom, args, delai) : Promise.reject(new Error("Cloudex est fermé sur ton PC. Ouvre-le, puis réessaie.")); };
   const poster = async (chemin, corps) => (await fetch(chemin, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corps) })).json();
 
   // ---------- premier hébergement : l'accord de Windows, puis le départ ----------
@@ -143,7 +143,7 @@
     if (accord.dataset.vu === cle) return;
     accord.dataset.vu = cle;
     const fini = d.etape === "fini", i = fini ? ETAPES.length : ETAPES.findIndex(([k]) => k === d.etape), rate = ["parefeu", "bloque"].includes(d.etat);
-    accord.querySelector("p").textContent = fini ? "C’est fait : tes potes peuvent entrer." : d.etape === "windows" ? "Dis Oui à la question de Windows, sur " + p.nom + "." : "Rien d’autre à faire.";
+    accord.querySelector("p").textContent = fini ? "C’est fait. Tes potes peuvent entrer." : d.etape === "windows" ? "Dis Oui à la question de Windows, sur " + p.nom + "." : "Rien d’autre à faire.";
     accord.querySelector("ul").replaceChildren(...ETAPES.map(([, nom], n) => el("li", { class: n < i ? "fait" : n === i && !rate ? "encours" : "" },
       n < i ? icone.check() : n === i && !rate ? el("span", { class: "po-roue" }) : el("i"), el("span", { texte: nom }), n === i && rate && d.texte && el("small", { texte: "Pas cette fois : " + d.texte + "." }))));
   }
@@ -153,7 +153,7 @@
   const BOX = { free: { nom: "Freebox", ta: "ta Freebox", upnp: ["Paramètres de la Freebox", "Mode avancé", "UPnP IGD"] }, orange: { nom: "Livebox", ta: "ta Livebox", upnp: ["Réglage UPnP"], plein: true },
     bouygues: { nom: "Bbox", ta: "ta Bbox", upnp: ["Réseau avancé", "UPnP"] }, sfr: { nom: "Box SFR", ta: "ta box SFR", upnp: ["Réseau V4", "Nat", "Activation de l’UPnP"], plein: true }, "free-mobile": { nom: "Free Mobile", ta: "ta connexion", logo: "free" } };
   const BOX_INCONNUE = { nom: "Ta box", ta: "ta box", upnp: ["Réglage UPnP"] };
-  const POTE = "Laisse un pote héberger : le monde l’attend déjà dans le cloud.";
+  const POTE = "Laisse un pote héberger, le monde l’attend déjà dans le cloud.";
   // essai : Cloudex refait l'essai tout seul. pc : c'est le PC qui bloque, pas la box.
   function vueBox(x, b) {
     switch (x.cas) {
@@ -162,7 +162,7 @@
       case "ferme": return { titre: "Tes potes ne passent pas " + b.ta, sous: "Le port est ouvert, mais rien n’arrive jusqu’à ton PC.", essai: true, menus: ["Baisse le pare-feu de la box, ou coupe celui de ton antivirus"] };
       case "ip": return x.fai === "free"
         ? { titre: "Demande ton adresse complète", sous: "Free partage ton adresse entre plusieurs abonnés. L’adresse complète est gratuite.", essai: true, menus: ["Ma Freebox", "Demander une adresse IP fixe V4 full-stack"], ouvrir: "Espace abonné", note: "Redémarre ensuite la Freebox." }
-        : { titre: "Tes potes ne peuvent pas entrer", sous: "Ta box n’a pas d’adresse Internet à elle : ton opérateur la partage, ou une autre box est devant.", essai: true, note: "Demande une adresse IPv4 dédiée à ton opérateur. Ou laisse un pote héberger : le monde l’attend déjà dans le cloud." };
+        : { titre: "Tes potes ne peuvent pas entrer", sous: "Ta box n’a pas d’adresse Internet à elle. Ton opérateur la partage, ou une autre box est devant.", essai: true, note: "Demande une adresse IPv4 dédiée à ton opérateur. Ou laisse un pote héberger, le monde l’attend déjà dans le cloud." };
       case "vpn": return { titre: "Coupe ton VPN", sous: "Tes potes ne peuvent pas entrer à travers lui.", essai: true, pc: true };
       case "parefeu": return { titre: "Windows bloque tes potes", sous: "Laisse-le ouvrir le passage, une seule fois.", essai: true, pc: true, menus: ["Accord de Windows"], autoriser: true };
       case "ipv6": return { titre: "Certains potes ne pourront pas entrer", sous: "Ta connexion ne reçoit qu’en IPv6. La plupart des box l’ont, pas tous les téléphones ni le Wi-Fi de l’école.", ouvert: true };
@@ -295,7 +295,7 @@
         !sansCode ? el("li", {}, "Clique sur « Rejoindre des potes » et colle ce code.", aCopier(code + CHEZ)) : !visiteur && el("li", { texte: "Choisis « Retrouver mes serveurs » et tape ta phrase." }),
         el("li", {}, "Suis sa fenêtre.", el("small", { texte: (heberge && visiteur && sansCode ? "Elle démarre le serveur toute seule. " : "") + FERMER }))), erreur,
         el("button", { type: "button", class: "po-encore", texte: "Télécharger à nouveau", clic: (ev) => telecharger(ev.currentTarget) }));
-      const fin = (...b) => el("div", { class: "pl-fin" }, bouton("Annuler", "", () => f.close()), ...b), suite = visiteur ? "La page se rouvre connectée" + (heberge ? ", et le serveur démarre tout seul." : ".") : "Reste ici : le serveur démarre tout seul juste après.";
+      const fin = (...b) => el("div", { class: "pl-fin" }, bouton("Annuler", "", () => f.close()), ...b), suite = visiteur ? "La page se rouvre connectée" + (heberge ? ", et le serveur démarre tout seul." : ".") : "Reste ici, le serveur démarre tout seul juste après.";
       const contenu = e === "ouvre" ? ["Cloudex démarre", el("p", { texte: "Si le navigateur demande, accepte d’ouvrir Cloudex. " + suite }), roue("En attente de Cloudex…"), erreur, fin(bouton("Installer Cloudex", "", telecharger))]
         : ["Pour héberger, il faut Cloudex", el("p", { texte: "Ce petit programme fait tourner le serveur sur ton PC. Pour jouer, tu n’en as pas besoin." }), erreur, fin(bouton("Je l’ai déjà", "", appeler), bouton("Installer Cloudex", "principal", telecharger))];
       f.setAttribute("aria-label", contenu[0]);
@@ -308,7 +308,7 @@
         const r = await faire(b, erreur, async () => {
           const rep = await fetch("/telecharger", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(visiteur ? { id: S.id, code, heberger: heberge } : {}) });
           if (rep.status === 403) throw new Error(INVITATION);
-          if (!rep.ok) throw new Error(rep.status === 429 ? "Trop d’essais : attends une minute." : "Le téléchargement n’a pas marché : réessaie.");
+          if (!rep.ok) throw new Error(rep.status === 429 ? "Trop d’essais. Attends une minute." : "Le téléchargement n’a pas marché. Réessaie.");
           return rep.blob();
         });
         if (!r) return;
@@ -412,7 +412,7 @@
   // ---------- Mon compte ----------
   function relierTelephone() {
     const zone = el("div", {}, roue("Un instant…")), erreur = zoneErreur();
-    const f = fenetre({ titre: "Relier un téléphone", texte: "Vise ce code avec son appareil photo : le site s’ouvre déjà connecté.", contenu: el("div", {}, zone, erreur), boutons: [{ texte: "Fermer" }] });
+    const f = fenetre({ titre: "Relier un téléphone", texte: "Vise ce code avec son appareil photo. Le site s’ouvre déjà connecté.", contenu: el("div", {}, zone, erreur), boutons: [{ texte: "Fermer" }] });
     // Un ticket sert une fois et vit 2 min : le code change avant.
     const neuf = async () => {
       try { const r = await auPc("ticketAppareil"); erreur.textContent = ""; zone.replaceChildren(qr(location.origin + "/entrer#" + r.ticket + (S ? "/" + S.id : ""))); }
@@ -476,7 +476,7 @@
     if (!l || !l.d) return el("b", { "aria-hidden": "true", texte: (a.nom || "?").slice(0, 1).toUpperCase() });
     const s = svg("<path/>", 24); s.firstChild.setAttribute("fill", l.couleur || "currentColor"); s.firstChild.setAttribute("d", l.d); return s;
   };
-  const agents = () => fenetreCompte("Agents IA", "Ajoute cette adresse à ton agent : il lira tes serveurs, sans rien pouvoir y changer.", function dessiner(zone, c) {
+  const agents = () => fenetreCompte("Agents IA", "Ajoute cette adresse à ton agent. Il lira tes serveurs, sans rien pouvoir y changer.", function dessiner(zone, c) {
     const erreur = zoneErreur();
     zone.replaceChildren(el("div", { class: "po-logos" }, (c.exemples || []).map(logoAgent)), c.mcp ? aCopier(c.mcp) : "", el("ul", { class: "po-agents" }, (c.agents || []).map((a) => el("li", {}, logoAgent(a),
       el("span", {}, a.nom || "Agent", el("small", { texte: a.relie ? "Relié le " + new Date(a.relie).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }) : "" })),

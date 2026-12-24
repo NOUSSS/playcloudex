@@ -277,7 +277,7 @@ namespace SurvieGifi
         public static ListeMods Changer(ListeMods avant, IEnumerable<KeyValuePair<string, string>> ajouter, IEnumerable<string> retirer, ICollection<string> presents)
         {
             var l = avant.Copie();
-            if (l.Minecraft == null) throw new Exception("la version de Minecraft de ce serveur est inconnue : héberge-le une fois d'abord");
+            if (l.Minecraft == null) throw new Exception("la version de Minecraft de ce serveur est inconnue. Héberge-le une fois d'abord");
             foreach (var r in retirer)
             {
                 // Un jar mis à la main n'a pas de projet : « fichier:<nom> », seulement s'il est vraiment là.

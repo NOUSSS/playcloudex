@@ -1444,7 +1444,7 @@ namespace SurvieGifi
         {
             // Une génération sans monde n'efface jamais le monde de ce PC.
             if (!AUnMonde(m.Fichiers) && AUnMonde(fichiers))
-                throw new Exception("la dernière version du cloud n'a pas de monde : rien n'est changé sur ce PC (reviens à une sauvegarde dans « Gérer », ou préviens l'admin)");
+                throw new Exception("la dernière version du cloud n'a pas de monde. Rien n'est changé sur ce PC (reviens à une sauvegarde dans « Gérer », ou préviens l'admin)");
             Arbre.Filtrer(m);
             var aTelecharger = ARecevoir(fichiers, m);
             string reception = Reception;

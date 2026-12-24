@@ -500,7 +500,7 @@ namespace SurvieGifi
             }
             if (sauves.Keys.Any(DuLogiciel)) return true;
             // Sauvegarde de ce PC d'avant la liste : elle n'a pas son Paper. Celui d'aujourd'hui sait l'ouvrir, pas Fabric.
-            if (a.Modde) throw new Exception("cette sauvegarde est d'un serveur Paper : repasse d'abord le serveur à Paper");
+            if (a.Modde) throw new Exception("cette sauvegarde est d'un serveur Paper. Repasse d'abord le serveur à Paper");
             return false;
         }
     }
@@ -805,7 +805,7 @@ namespace SurvieGifi
             }
             catch (System.ComponentModel.Win32Exception ex)
             {
-                return ex.NativeErrorCode == 1223 ? "Tu as refusé l'accord de Windows : rien n'a changé." : "Le réglage n'a pas pu se lancer : " + ex.Message;
+                return ex.NativeErrorCode == 1223 ? "Tu as refusé l'accord de Windows. Rien n'a changé." : "Le réglage n'a pas pu se lancer : " + ex.Message;
             }
             catch (Exception ex) { return "Le réglage n'a pas pu se lancer : " + ex.Message; }
             return null;
@@ -1038,7 +1038,7 @@ namespace SurvieGifi
 
         // État affiché par la page
         Etat etat = Etat.Arrete;
-        string detail = "Clique sur « Démarrer chez moi » pour lancer le serveur sur ce PC.";
+        string detail = "Clique sur « Héberger chez moi » pour lancer le serveur sur ce PC.";
         string bedrockHote, bedrockPort;
         string annonceBedrock;   // « ip:port » de la box où les joueurs Bedrock jouent en UDP, à donner à Geyser une fois lancé
         // Port Bedrock du serveur, en TCP et en UDP : même adresse que Java. 0 : serveur sans adresse
@@ -1200,7 +1200,7 @@ namespace SurvieGifi
         bool EstPalworld { get { return actuel != null && actuel.Palworld; } }
 
         // Ce qu'affiche un serveur arrêté qu'on vient d'afficher.
-        string DetailRepos { get { return "Clique sur « Démarrer chez moi » pour lancer le serveur sur ce PC."; } }
+        string DetailRepos { get { return "Clique sur « Héberger chez moi » pour lancer le serveur sur ce PC."; } }
 
         public FenetrePrincipale(Options options)
         {
@@ -2139,8 +2139,8 @@ namespace SurvieGifi
             if (parties[1] != null && parties[1] != Connexion.Installation)
             {
                 if (entreeEnCours) return;
-                if (arretInstallation != null) { ResultatCode("Une installation est en cours : attends sa fin."); return; }   // lancée pendant l'attente
-                if (majEnCours) { ResultatCode("Cloudex se met à jour : réessaie dans un instant."); return; }
+                if (arretInstallation != null) { ResultatCode("Une installation est en cours. Attends sa fin."); return; }   // lancée pendant l'attente
+                if (majEnCours) { ResultatCode("Cloudex se met à jour. Réessaie dans un instant."); return; }
                 if (duLien || !PeutChangerDeCloud) { ResultatCode(AutreInstallation); return; }
                 // Le cloud de ce pote : gardé seulement si le code y ouvre bien quelque chose.
                 string avant = Connexion.Url, phrase = moi.Phrase;
@@ -2244,7 +2244,7 @@ namespace SurvieGifi
 
         async void RetrouverServeurs(string phrase)
         {
-            if (Compte.Base == null) { ResultatCode("La phrase de compte ne marche pas avec cette installation de Cloudex : entre le code d'un serveur."); return; }
+            if (Compte.Base == null) { ResultatCode("La phrase de compte ne marche pas avec cette installation de Cloudex. Entre le code d'un serveur."); return; }
             var r = await EntrerDansCompte(phrase);
             if (!r.Ok) { ResultatCode(Json.Texte(r.Donnees, "erreur")); return; }
             var bilan = await RamenerServeurs(r.Donnees);
@@ -2283,7 +2283,7 @@ namespace SurvieGifi
                 if (actuel == null && PeutChanger()) ChoisirServeur(MesServeurs.Liste[0]);
                 else EnvoyerEtat();
             }
-            return Tuple.Create(revenus, manques == 0 ? null : manques + (manques > 1 ? " serveurs n'ont pas pu revenir" : " serveur n'a pas pu revenir") + " : réessaie dans un moment.");
+            return Tuple.Create(revenus, manques == 0 ? null : manques + (manques > 1 ? " serveurs n'ont pas pu revenir" : " serveur n'a pas pu revenir") + ". Réessaie dans un moment.");
         }
 
         // ---------------------------------------------------------------- Mon compte (Compte.cs)
@@ -2362,7 +2362,7 @@ namespace SurvieGifi
             }
             if (moi.Phrase == null && MesServeurs.Liste.Count == 0)
             {
-                PosterCompte(new Dictionary<string, object> { { "erreur", "Rejoins d’abord un serveur : ton compte se crée avec lui." } });
+                PosterCompte(new Dictionary<string, object> { { "erreur", "Rejoins d’abord un serveur, ton compte se crée avec lui." } });
                 return;
             }
             PosterCompte((await RangerCompte()).Donnees);
@@ -2709,7 +2709,7 @@ namespace SurvieGifi
             // Le premier lancement prend le port du serveur : rien ne doit tourner ici.
             if (!apercu && (!PeutChanger() || serveur != null))
             {
-                const string occupe = "le serveur affiché doit être arrêté et l'appli au repos (ni synchro ni mise à jour en cours) : la création lance Paper sur ce PC";
+                const string occupe = "ce PC est occupé. Arrête d'abord le serveur qu'il héberge, ou réessaie dans un instant";
                 Journal("[Appli] Création impossible pour l'instant : " + occupe + ".");
                 PosterCreation(new Dictionary<string, object> { { "erreur", occupe } });
                 return;
@@ -2859,7 +2859,7 @@ namespace SurvieGifi
                 PosterAdresse(new Dictionary<string, object> { { "erreur", erreur } });
                 return;
             }
-            Journal("[Appli] « " + s.Nom + " » a maintenant une adresse : elle marchera dès son prochain démarrage.");
+            Journal("[Appli] « " + s.Nom + " » a maintenant une adresse. Elle marchera dès son prochain démarrage.");
             PosterAdresse(new Dictionary<string, object> { { "fini", true } });
             if (apercu) { s.Joignable = true; EnvoyerEtat(); return; }
             RafraichirServeur(s);
@@ -3038,7 +3038,7 @@ namespace SurvieGifi
             var s = actuel;
             if (!EstAdmin || s == null || suppressionEnCours) return;
             string refus = s.Id == "principal" ? "Ce serveur ne se supprime pas"
-                : !apercu && (!PeutChanger() || Mode() != "libre") ? "personne ne doit l'héberger : attends qu'il soit libre" : null;
+                : !apercu && (!PeutChanger() || Mode() != "libre") ? "personne ne doit l'héberger. Attends qu'il soit libre" : null;
             if (refus != null)
             {
                 Poster(new Dictionary<string, object> { { "type", "suppression" }, { "erreur", refus } });
@@ -3076,7 +3076,7 @@ namespace SurvieGifi
         {
             switch (Json.Texte(d, "erreur"))
             {
-                case "heberge": return Json.Texte(d, "pseudo") + " l'héberge : attends qu'il soit libre";
+                case "heberge": return Json.Texte(d, "pseudo") + " l'héberge. Attends qu'il soit libre";
                 case "principal": return "Ce serveur ne se supprime pas";
                 case "absent": return "il n'est déjà plus dans le cloud";
                 case "synchro": return "son adresse n'a pas pu être retirée (" + Json.Texte(d, "detail") + ")";
@@ -3484,7 +3484,7 @@ namespace SurvieGifi
             if (args.Contains("--apercu-arrete"))
             {
                 distant = new Dictionary<string, object> { { "generation", 1L }, { "maintenant", Epoque() } };
-                Journal("[Appli] Prêt. Clique sur Démarrer pour lancer le serveur.");
+                Journal("[Appli] Prêt. Clique sur « Héberger chez moi » pour lancer le serveur.");
                 EnvoyerEtat();
                 return;
             }
@@ -3510,9 +3510,9 @@ namespace SurvieGifi
             joueurs.Add(".lucas889");
             adresseEtat = "ok";
             debutEnLigne = Epoque() - (72 * 60 + 14) * 1000L;
-            Journal("[Appli] Adresse prête : tes potes peuvent se connecter.");
+            Journal("[Appli] Adresse prête, tes potes peuvent se connecter.");
             Journal("> say salut tout le monde");
-            ChangerEtat(Etat.EnLigne, "Adresse prête : tes potes peuvent se connecter.");
+            ChangerEtat(Etat.EnLigne, "Adresse prête, tes potes peuvent se connecter.");
         }
 
         // ---------------------------------------------------------------- cloud : qui héberge
@@ -3563,7 +3563,7 @@ namespace SurvieGifi
                 passageExpire = true;
                 Journal("[Appli] Personne n'a pris la main.");
                 Poster(new Dictionary<string, object> { { "type", "passageExpire" } });
-                AttirerAttention("Personne n'a pris la main : le serveur reste chez toi.");
+                AttirerAttention("Personne n'a pris la main. Le serveur reste chez toi.");
             }
             RecevoirDAvance(t);
             AllegerEnAttente(t);
@@ -3575,7 +3575,7 @@ namespace SurvieGifi
             if (relais && t >= prochainBattement) Battement();
             if (relais && !prechargeEnCours && (t - relaisDepuis).TotalMinutes > 10)
             {
-                alerte = "Le passage de main n'a pas abouti : l'autre PC n'a pas fini d'envoyer le monde.";
+                alerte = "Le passage de main n'a pas abouti. L'autre PC n'a pas fini d'envoyer le monde.";
                 Renoncer();   // sinon la place nous resterait réservée alors qu'on ne démarre plus
             }
         }
@@ -3800,7 +3800,7 @@ namespace SurvieGifi
                 {
                     // L'hébergeur d'avant a été coupé sans envoyer son monde : pour héberger, la page fait
                     // confirmer ; le reste (plugins, réglages, rattrapage de ce PC) attend son retour.
-                    ChangerEtat(Etat.Arrete, Json.Texte(coupure, "pseudo") + " a été coupé sans envoyer son monde : attends qu'il rouvre Cloudex.");
+                    ChangerEtat(Etat.Arrete, Json.Texte(coupure, "pseudo") + " a été coupé sans envoyer son monde. Attends qu'il rouvre Cloudex.");
                     if (heberger) Poster(new Dictionary<string, object> { { "type", "confirmerCoupure" } });
                     return -1;
                 }
@@ -3856,14 +3856,14 @@ namespace SurvieGifi
             var h = Hebergeur();
             string qui = h != null ? Json.Texte(h, "pseudo") : "Quelqu'un d'autre";
             alerte = qui + " a repris le serveur pendant que ce PC n'arrivait plus à joindre le cloud. " + (majPluginsEnCours
-                ? "La mise à jour des plugins n'a pas été envoyée : elle se fera à son démarrage."
-                : reglagesEnCours ? "Les réglages n'ont pas été changés : refais-le quand le serveur sera libre."
-                : retourEnCours ? "Le monde n'est pas revenu à la sauvegarde : refais-le quand le serveur sera libre."
+                ? "La mise à jour des plugins n'a pas été envoyée. Elle se fera à son démarrage."
+                : reglagesEnCours ? "Les réglages n'ont pas été changés. Refais-le quand le serveur sera libre."
+                : retourEnCours ? "Le monde n'est pas revenu à la sauvegarde. Refais-le quand le serveur sera libre."
                 : "Ce PC arrête d'héberger ; ta partie depuis le dernier envoi est gardée dans le dossier « sauvegardes ».");
             Journal("[Appli] " + alerte);
             if (serveur != null && !serveur.HasExited && etat != Etat.Arret)
             {
-                var t = Arreter(qui + " a repris le serveur : reconnecte-toi, même adresse.");
+                var t = Arreter(qui + " a repris le serveur. Reconnecte-toi, même adresse.");
             }
             // Serveur déjà arrêté, envoi raté en attente d'un nouvel essai : il n'y aura plus d'essai
             // (plus de jeton), le monde de ce PC est mis de côté tout de suite.
@@ -3895,7 +3895,7 @@ namespace SurvieGifi
             if (!AvoirPseudo()) return;
             if (!MajAppli.Installee())
             {
-                ChangerEtat(Etat.Arrete, "L'appli n'a pas fini de s'installer (Java) : attends la fin de la mise à jour.");
+                ChangerEtat(Etat.Arrete, "L'appli n'a pas fini de s'installer (Java). Attends la fin de la mise à jour.");
                 prochaineMaj = DateTime.Now;
                 return;
             }
@@ -4049,7 +4049,7 @@ namespace SurvieGifi
             await RafraichirInfos();
             if (codeRefuse)
             {
-                ChangerEtat(Etat.Arrete, "Le code d'accès de ce serveur est refusé : demande le nouveau code à l'admin.");
+                ChangerEtat(Etat.Arrete, "Le code d'accès de ce serveur est refusé. Demande le nouveau code à l'admin.");
                 return -1;
             }
             long generation = await Prendre("Réservation du serveur…", heberger, malgre);
@@ -4198,7 +4198,7 @@ namespace SurvieGifi
                     var noms = new List<string>();
                     if (generation <= 0)   // cloud vide : pas de plugins à mettre à jour
                     {
-                        if (consoles) throw new Exception("le serveur n'a pas encore de monde dans le cloud : héberge-le une fois d'abord");
+                        if (consoles) throw new Exception("le serveur n'a pas encore de monde dans le cloud. Héberge-le une fois d'abord");
                         return noms;
                     }
                     base_ = sync.Telecharger(generation);
@@ -4256,7 +4256,7 @@ namespace SurvieGifi
             {
                 consolesInstallees = true;
                 pluginsManifeste = publie;
-                Journal("[Appli] MCXboxBroadcast ajouté au serveur (génération " + publie.Generation + ") : héberge-le pour connecter son compte console.");
+                Journal("[Appli] MCXboxBroadcast ajouté au serveur (génération " + publie.Generation + "). Héberge-le pour connecter son compte console.");
                 ChangerEtat(Etat.Arrete, "Serveur ouvert aux consoles. Héberge-le maintenant pour connecter son compte Microsoft.");
                 return;
             }
@@ -4408,7 +4408,7 @@ namespace SurvieGifi
         string RefusEnHebergeant()
         {
             return etat != Etat.EnLigne || jeton == null || perdu || serveur == null || serveur.HasExited ? "attends que le serveur soit en ligne"
-                : passage || transfert ? "tu passes la main : garde-la d'abord" : null;
+                : passage || transfert ? "tu passes la main. Garde-la d'abord" : null;
         }
 
         // L'hôte n'a pas à arrêter puis relancer lui-même : le serveur s'arrête comme d'habitude (la partie en cours part
@@ -4474,8 +4474,8 @@ namespace SurvieGifi
             string erreur = null, mode = Mode();
             if (actuel == null || apercu || string.IsNullOrEmpty(id)) erreur = "pas pour ce serveur";
             else if (mode == "moi") erreur = "ce PC s'occupe encore du serveur, réessaie dans un instant";
-            else if (mode == "autre") erreur = "quelqu'un héberge le serveur : attends qu'il soit libre";
-            else if (synchro.EnvoiEnAttente) erreur = "ce PC a encore une partie à envoyer au cloud : héberge le serveur une fois d'abord";
+            else if (mode == "autre") erreur = "quelqu'un héberge le serveur. Attends qu'il soit libre";
+            else if (synchro.EnvoiEnAttente) erreur = "ce PC a encore une partie à envoyer au cloud. Héberge le serveur une fois d'abord";
             else if (reglagesEnCours || retourEnCours || majPluginsEnCours || majEnCours || creationEnCours || relais || envoiRate || !PeutChanger())
                 erreur = "l'appli est occupée, réessaie dans un instant";
             else if (!AvoirPseudo()) erreur = "choisis d'abord ton pseudo";
@@ -4773,7 +4773,7 @@ namespace SurvieGifi
                 if (!repriseDite)
                 {
                     repriseDite = true;
-                    alerte = Json.Texte(h, "pseudo") + " héberge depuis ta coupure : ce que tu as joué depuis ton dernier envoi n'est pas dans son monde. Ce PC le garde dans ses sauvegardes.";
+                    alerte = Json.Texte(h, "pseudo") + " héberge depuis ta coupure. Ce que tu as joué depuis ton dernier envoi n'est pas dans son monde. Ce PC le garde dans ses sauvegardes.";
                 }
                 RattraperPlusTard();
                 return;
@@ -4788,7 +4788,7 @@ namespace SurvieGifi
             synchro.SauverEtat();
             await Liberer(false, true);
             if (partieMiseDeCote)
-                alerte = (synchro.Local != null && synchro.Local.Par != null ? synchro.Local.Par : "Quelqu'un") + " a hébergé pendant ta coupure : ce que tu as joué depuis ton dernier envoi n'est pas dans le monde. Il est gardé dans l'onglet Sauvegardes.";
+                alerte = (synchro.Local != null && synchro.Local.Par != null ? synchro.Local.Par : "Quelqu'un") + " a hébergé pendant ta coupure. Ce que tu as joué depuis ton dernier envoi n'est pas dans le monde. Il est gardé dans l'onglet Sauvegardes.";
             Journal("[Appli] Ce PC et le cloud ont le même monde (génération " + synchro.Local.Generation + ").");
             ChangerEtat(Etat.Arrete, "Le monde de ta dernière partie est dans le cloud.");
         }
@@ -4947,7 +4947,7 @@ namespace SurvieGifi
 
             if (options.SansAdresse) return;
             if (AvecAdresse) PreparerAdresse();
-            else InfoAdresse("desactive", "Ce serveur n'a pas d'adresse : on ne peut s'y connecter que depuis ce PC (localhost:" + port + ").");
+            else InfoAdresse("desactive", "Ce serveur n'a pas d'adresse. On ne peut s'y connecter que depuis ce PC (localhost:" + port + ").");
         }
 
         void LigneServeur(string ligne)
@@ -5273,7 +5273,7 @@ namespace SurvieGifi
             try
             {
                 if (string.IsNullOrEmpty(actuel.Monde) || string.IsNullOrEmpty(actuel.MotDePasse))
-                    throw new Exception("le cloud n'a pas donné l'identifiant du monde ni le mot de passe (Worker pas à jour ?)");
+                    throw new Exception("le cloud n'a pas donné l'identifiant du monde ni le mot de passe. Il n'est peut-être pas à jour");
                 portApi = Palworld.PortLibre();
                 Palworld.Brancher(Ici.Dossier, actuel.Monde, Journal);
                 Palworld.Regler(Ici.Dossier, actuel.Monde, actuel.Nom, actuel.MotDePasse, motAdmin, portApi, ipPublique, portPublic);
@@ -5309,7 +5309,7 @@ namespace SurvieGifi
 
             if (options.SansAdresse) return;
             if (AvecAdresse) PreparerAdresse();
-            else InfoAdresse("desactive", "Ce monde n'a pas encore d'adresse : on ne peut le rejoindre que depuis ce PC (127.0.0.1:" + Palworld.PortJeu + ").");
+            else InfoAdresse("desactive", "Ce monde n'a pas encore d'adresse. On ne peut le rejoindre que depuis ce PC (127.0.0.1:" + Palworld.PortJeu + ").");
         }
 
         // Toutes les 2 s au démarrage (prêt quand /info répond), puis toutes les 10 s : les joueurs
@@ -5768,7 +5768,7 @@ namespace SurvieGifi
             EnvoyerCommande("say Le serveur passe chez " + qui + ". Reconnectez-vous dans une minute, même adresse.");
             PlusTard(5, () =>
             {
-                if (etat == Etat.EnLigne && transfert) { var t = Arreter("Le serveur passe chez " + qui + " : reconnecte-toi dans une minute, même adresse."); }
+                if (etat == Etat.EnLigne && transfert) { var t = Arreter("Le serveur passe chez " + qui + ". Reconnecte-toi dans une minute, même adresse."); }
             });
         }
 
@@ -5962,7 +5962,7 @@ namespace SurvieGifi
                 Journal("[Appli] Personne sur le serveur depuis " + (MinutesServeurVide - SecondesAvantArretAuto / 60)
                     + " minutes : il s'arrêtera tout seul dans " + (int)Math.Ceiling(reste / 60) + " minutes si personne ne vient.");
                 EnvoyerEtat();
-                AttirerAttention("Personne sur le serveur : il s'arrête dans " + (int)Math.Ceiling(reste / 60) + " min. Clic droit ici pour le laisser allumé.");
+                AttirerAttention("Personne sur le serveur. Il s'arrête dans " + (int)Math.Ceiling(reste / 60) + " min. Clic droit ici pour le laisser allumé.");
             }
             if (reste > 0) return;
             videDepuis = DateTime.MinValue;
@@ -5971,7 +5971,7 @@ namespace SurvieGifi
             arretAutoFait = true;
             raisonArret = "vide";
             // Message lu par qui arriverait pile pendant l'arrêt (Minecraft : expulsion ; Palworld : annonce).
-            var a = Arreter("Le serveur s'arrête tout seul : personne n'y jouait. Relance-le depuis Cloudex.");
+            var a = Arreter("Le serveur s'arrête tout seul, personne n'y jouait. Relance-le depuis Cloudex.");
         }
 
         // Pré-génération du monde (PreGeneration) : Chunky tourne quand le serveur Minecraft qui tourne
@@ -6187,8 +6187,8 @@ namespace SurvieGifi
                 DemarrageRapide.NoterEchec(demarrageRapide, "arrêté avant d'être prêt (code " + code + ")");
             demarrageRapide = null;   // sinon l'échec d'un serveur Palworld lancé ensuite serait noté contre ce Paper
 
-            string fin = !prevu ? "Le serveur s'est arrêté tout seul : regarde la console."
-                : arretAutoFait ? "Arrêté tout seul : personne n'y jouait depuis " + MinutesServeurVide + " minutes."
+            string fin = !prevu ? "Le serveur s'est arrêté tout seul. Regarde la console."
+                : arretAutoFait ? "Arrêté tout seul, personne n'y jouait depuis " + MinutesServeurVide + " minutes."
                 : "Serveur arrêté.";
             arretAutoFait = false;
             apiPalworld = null;
@@ -6205,7 +6205,7 @@ namespace SurvieGifi
                 await RemettreCommeAvant();
                 await Liberer(false);
                 transfert = passage = false;
-                ChangerEtat(Etat.Arrete, "Lancement arrêté : rien n'a changé.");
+                ChangerEtat(Etat.Arrete, "Lancement arrêté. Rien n'a changé.");
                 if (extinction) FermerPourExtinction();
                 else if (fermetureDemandee || fermerApresPassage || options.FermerApres) Close();
                 return;
@@ -6214,7 +6214,7 @@ namespace SurvieGifi
             {
                 // Arrêt brutal en pleine écriture : un .sav tronqué ne doit jamais remplacer le monde du
                 // cloud, qui garde le dernier envoi (2 min au plus). Celui de ce PC est mis de côté.
-                alerte = "Le serveur Palworld s'est arrêté pendant qu'il écrivait le monde : rien n'est envoyé au cloud, qui garde le dernier envoi. Le monde de ce PC est gardé dans « sauvegardes », et le serveur dédié a les siennes dans son dossier backup.";
+                alerte = "Le serveur Palworld s'est arrêté pendant qu'il écrivait le monde. Rien n'est envoyé au cloud, qui garde le dernier envoi. Le monde de ce PC est gardé dans « sauvegardes », et le serveur dédié a les siennes dans son dossier backup.";
                 Journal("[Appli] " + alerte);
                 await MettreDeCote(true);
                 await Liberer(false);
@@ -6240,14 +6240,14 @@ namespace SurvieGifi
                     envoiRate = true;
                     passerApresEnvoi = passer;
                     prochainEssaiEnvoi = DateTime.Now.AddMinutes(2);
-                    fin = "Le monde n'a pas pu être envoyé au cloud. Laisse l'appli ouverte : elle réessaie toute seule.";
+                    fin = "Le monde n'a pas pu être envoyé au cloud. Laisse l'appli ouverte, elle réessaie toute seule.";
                 }
             }
             transfert = passage = false;
             if (perdu)
             {
                 await MettreDeCote(aEteEnLigne);
-                ChangerEtat(Etat.Arrete, alerte ?? "Serveur arrêté : quelqu'un d'autre l'a repris.");
+                ChangerEtat(Etat.Arrete, alerte ?? "Serveur arrêté, quelqu'un d'autre l'a repris.");
             }
             else
             {
