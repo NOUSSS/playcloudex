@@ -481,6 +481,34 @@ for (const [nom, voulus, inventaire, attendu] of [
   await c.close();
 }
 
+// ---------- l'Utilitaire suit le jeu du serveur (nouss, 24/12/2026 : outils de Minecraft sous des serveurs Palworld) ----------
+for (const [id, visiteur, cadre] of [["survie", "/utilitaire?version=26.2", "/utilitaire?version=26.2&id=survie&joueur=Tom&appli"], ["pal", "/utilitaire?jeu=palworld", "/utilitaire?jeu=palworld&appli"], ["pvp", null, null], ["pvp-ancien", null, null]]) {
+  if (!tour()) continue;
+  for (const relie of [false, true]) {
+    const c = await contexteNeuf({ viewport: { width: 1280, height: 800 } });
+    await c.route("**/*", (r) => {
+      const u = new URL(r.request().url());
+      if (u.origin !== B) return r.abort();
+      if (u.pathname === "/api/compte" && relie) return r.fulfill({ json: { relie: true, pseudo: "Tom", serveurs: [id], pcs: [] } });
+      return r.continue();
+    });
+    const p = suivre(await c.newPage());
+    await p.goto(B + "/" + id); await attendre(p, 1500);
+    let vu;
+    if (relie) {
+      const b = p.locator(".pl-pages button", { hasText: "Utilitaire" });
+      vu = (await b.count()) ? (await b.click(), await attendre(p, 300), await p.locator(".pl-cadre iframe").getAttribute("src")) : null;
+    } else vu = await p.evaluate(() => { const a = document.querySelector(".onglets .util"); return a.offsetHeight ? a.getAttribute("href") : null; });
+    if (relie && cadre) {   // la même page rechargée : la version du monde arrive après
+      await p.reload(); await p.locator(".pl-cadre iframe").waitFor({ state: "attached" });
+      const encore = await p.locator(".pl-cadre iframe").getAttribute("src");
+      verifie("Utilitaire de /" + id + " : page rechargée, mêmes outils", encore === cadre, encore);
+    }
+    verifie("Utilitaire de /" + id + (relie ? ", dans le menu" : ", pour un visiteur") + " : les outils de son jeu, rien en PvP", vu === (relie ? cadre : visiteur), vu);
+    await c.close();
+  }
+}
+
 // ---------- mes serveurs, en bas du menu : tout tient, sans barre de défilement (vu chez nouss avec 6 serveurs) ----------
 for (const [largeur, hauteur, nombre] of [[1000, 820, 6], [1000, 600, 12], [1300, 640, 12], [1920, 1000, 6]]) {
   if (!tour()) continue;
@@ -508,8 +536,8 @@ for (const [largeur, hauteur, nombre] of [[1000, 820, 6], [1000, 600, 12], [1300
     const sansRepli = await p.evaluate(() => [...document.querySelectorAll(".pl-tous img, .pl-voir img")].filter((i) => i.offsetHeight && !i.src.endsWith("Grass_Block")).length);
     verifie("mes serveurs, " + largeur + " × " + hauteur + " : un monde sans logo montre le bloc d'herbe", sansRepli === 0, sansRepli);
     await p.keyboard.press("Escape");
-    await p.evaluate(() => { for (let i = 0; i < 2; i++) document.querySelector(".pl-pages").append(document.querySelector(".pl-pages button").cloneNode(true)); }); await attendre(p, 200);
-    verifie("mes serveurs, " + largeur + " × " + hauteur + " : deux pages de plus, tout tient encore", await p.evaluate(() => { const m = document.querySelector(".pl-menu"); return m.scrollHeight <= m.clientHeight; }), null);
+    await p.evaluate(() => { for (let i = 0; i < 3; i++) document.querySelector(".pl-pages").append(document.querySelector(".pl-pages button").cloneNode(true)); }); await attendre(p, 200);
+    verifie("mes serveurs, " + largeur + " × " + hauteur + " : trois pages de plus, tout tient encore", await p.evaluate(() => { const m = document.querySelector(".pl-menu"); return m.scrollHeight <= m.clientHeight; }), null);
     await p.locator(".pl-voir").click();
     const tous = await p.locator(".pl-tous .ms-ligne:visible").count();
     await p.locator(".pl-tous .ms-ligne").nth(1).click(); await attendre(p, 300);

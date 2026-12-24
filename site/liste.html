@@ -13,7 +13,7 @@
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" onload="this.onload=null;this.rel='stylesheet'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Pixelify+Sans:wght@400;600&display=swap" rel="stylesheet"></noscript>
 <style>
-  /* Accueil (https://{{SITE}}/) : les serveurs et l'Utilitaire. Installation guidée : tous ses serveurs. Sinon
+  /* Accueil (https://{{SITE}}/) : les serveurs. Installation guidée : tous ses serveurs. Sinon
      (body[data-prive], posé par worker.js) : ceux du compte connecté ou de la connexion reconnue, et le code d'invitation.
      Couleurs et direction de l'appli (DESIGN.md), règles dans site/DESIGN.md. */
   :root {
@@ -79,16 +79,9 @@
   .porte .erreur { color: #ff8a7a; }
   .porte ol { margin: 0; padding-left: 20px; color: var(--texte-2); } .porte li { padding: 4px 0; list-style: decimal; }
 
-  .outils { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
-  .outils a { display: flex; align-items: center; gap: 12px; height: 64px; padding: 0 16px; border: 2px solid var(--filet); border-radius: 4px; font-weight: 600; font-size: 15px; transition: border-color .12s; }
-  .outils a:hover { border-color: var(--bord); }
-  .outils img { flex: none; width: 32px; height: 32px; image-rendering: pixelated; object-fit: cover; object-position: top; }
-
   @media (max-width: 600px) {
     .haut { padding-top: 16px; padding-bottom: 12px; }
     nav { width: 100%; margin-left: 0; order: 1; } .haut .pl-moi { margin-left: auto; }   /* le compte reste à côté du logo */
-    .outils { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .outils a { padding: 0 12px; gap: 10px; font-size: 14px; }
     .porte form .bouton { flex: 1 1 100%; }
   }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -109,7 +102,7 @@
 </svg>
 <header class="haut">
   <a class="marque" href="/" aria-label="Cloudex, accueil"><svg aria-hidden="true"><use href="#logo"/></svg><span>Cloudex</span></a>
-  <nav aria-label="Pages"><a href="/" aria-current="page">Serveurs</a><a href="/utilitaire">Utilitaire</a><a href="https://github.com/NOUSSS/playcloudex/releases/latest/download/Cloudex.zip">Télécharger</a></nav>
+  <nav aria-label="Pages"><a href="/" aria-current="page">Serveurs</a><a href="https://github.com/NOUSSS/playcloudex/releases/latest/download/Cloudex.zip">Télécharger</a></nav>
 </header>
 <main>
   <section aria-labelledby="titreServeurs">
@@ -137,16 +130,6 @@
       </form>
     </section>
   </div>
-  <section aria-labelledby="titreUtilitaire">
-    <h2 id="titreUtilitaire">Utilitaire</h2>
-    <div class="outils">
-      <a href="/utilitaire#enchantements"><img src="https://assets.mcasset.cloud/26.2/assets/minecraft/textures/item/enchanted_book.png" alt="">Enchantements</a>
-      <a href="/utilitaire#minerais"><img src="/api/icone?nom=Diamond_Ore" alt="">Minerais</a>
-      <a href="/utilitaire#potions"><img src="/api/icone?nom=Potion_of_Healing" alt="">Potions</a>
-      <a href="/utilitaire#nether"><img src="https://assets.mcasset.cloud/26.2/assets/minecraft/textures/block/nether_portal.png" alt="">Nether</a>
-      <a href="/utilitaire#recherche"><img src="https://assets.mcasset.cloud/26.2/assets/minecraft/textures/item/spyglass.png" alt="">Recherche</a>
-    </div>
-  </section>
 </main>
 <script type="application/json" id="etatServeurs"></script>
 <script>

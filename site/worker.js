@@ -20,7 +20,7 @@
 // Déploiement : site\deployer.ps1.
 import page from "./index.html";
 import pageServeur from "./serveur.html";
-import pageListe from "./liste.html"; // accueil d'une installation guidée : ses serveurs et l'Utilitaire
+import pageListe from "./liste.html"; // accueil d'une installation guidée : ses serveurs
 // Piloter depuis le site : morceaux de page (style et script) ajoutés aux pages à la place de {{PILOTE}}.
 import morceauPilote from "./pilote.html";     // connexion, lien avec les PC du compte, menu, Héberger, console
 import morceauGestion from "./gestion.html";   // créer et régler un serveur, sauvegardes
@@ -54,10 +54,11 @@ const CSP_SERVEUR = CSP.replace("img-src 'self' data:", "img-src 'self' data: ht
   .replace("connect-src 'self'", "connect-src 'self' " + MCASSET + " https://api.modrinth.com")
   .replace("frame-ancestors 'none'", "frame-ancestors https://appli.survie");
 
-// Utilitaire : icônes et police du jeu chez mcasset ; s'affiche seule ou dans l'appli (bouton livre du rail).
+// Utilitaire : icônes et police du jeu chez mcasset ; s'affiche seule, dans l'appli (bouton livre du rail) ou dans la
+// page d'un serveur (menu, pilote.html).
 const CSP_UTILITAIRE = CSP.replace("img-src 'self' data:", "img-src 'self' data: " + MCASSET)
   .replace("connect-src 'self'", "connect-src 'self' " + MCASSET)   // police du jeu (font/include/default.json)
-  .replace("frame-ancestors 'none'", "frame-ancestors https://appli.survie");
+  .replace("frame-ancestors 'none'", "frame-ancestors 'self' https://appli.survie");
 
 // Accueil d'une installation guidée : têtes des joueurs et images du jeu.
 const CSP_LISTE = CSP.replace("img-src 'self' data:", "img-src 'self' data: https://mc-heads.net " + MCASSET);

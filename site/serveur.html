@@ -914,6 +914,11 @@
   .pvp-seul { display: none; }
   #pvp, #fichePvp { display: none; }
   body[data-genre="pvp"] .onglets .pvp-seul { display: inline; }
+  /* L'Utilitaire d'un visiteur : barre du haut, ou bas de la page quand elle n'a plus la place des rubriques. Sinon il
+     est déjà dans le menu (.pl) ou dans le rail de l'ancienne appli. */
+  .pl .util, .dans-appli .util, main > .util { display: none; }
+  main > .util { width: 100%; margin-top: 28px; }
+  @media (max-width: 1020px) { .onglets .util { display: none; } html:not(.pl, .dans-appli) main > .util:not([hidden]) { display: flex; } }
   body[data-genre="pvp"] .onglets a:not(.pvp-seul), body[data-genre="pvp"] #page > :is(.colonnes, #carte, #progres) { display: none; }
   body[data-genre="pvp"] #fiche > .partie-fiche, body[data-genre="pvp"] #ficheDate { display: none; }
   .tuile img.fond { position: absolute; right: 10px; bottom: 8px; width: 64px; height: 64px; image-rendering: pixelated; opacity: .3; }
@@ -1058,6 +1063,7 @@
       <a href="#progres"><span class="mc-seul">Progrès</span><span class="pal-seul">Paldex</span></a>
       <a href="#classements">Classements</a>
       <a href="#activite">Activité</a>
+      <a class="util" href="/utilitaire" hidden>Utilitaire</a>
     </nav>
     <a class="bouton principal" id="hebergerHaut" href="#"><span class="libelles"><span class="actif">Héberger</span><span>Ouvrir l’appli</span></span></a>
     <div class="ms" id="mesServeurs" hidden>
@@ -1190,6 +1196,7 @@
     <button type="button" class="bouton voir-plus pal-seul" id="toutPaldex" hidden>Tout le Paldex</button>
   </section>
 
+  <a class="bouton util" href="/utilitaire" hidden>Utilitaire</a>
 </main>
 
 <main id="fiche" hidden>
@@ -1367,6 +1374,7 @@
     const mc = jeuAttendu() === "minecraft";
     document.body.dataset.jeu = jeuAttendu();
     document.body.dataset.genre = estPvp() ? "pvp" : "";
+    lierUtilitaire();
     if (estPvp()) return;
     if (estPal()) {
       // Palworld : la carte (hauteur fixe) et le Paldex, en cases vides tant que le monde n'est pas lu.
@@ -1597,6 +1605,7 @@
 
     document.body.dataset.jeu = d.jeu || "minecraft";
     document.body.dataset.genre = estPvp() ? "pvp" : "";
+    lierUtilitaire();
     if (joueurs) retenir("genre", estPvp() ? "pvp" : null);
     const pal = d.jeu === "palworld";
     const enLigne = h && h.etat === "enligne" ? (sotf ? 1 : h.joueurs.length) : 0;
@@ -3805,7 +3814,7 @@
   // a passé le premier quart de l'écran ; « Activité » seulement quand elle est sous les autres
   // (mobile), pas quand elle est à côté, dans la colonne de droite.
   {
-    const liens = [...document.querySelectorAll(".onglets a")], haut = document.querySelector(".haut");
+    const liens = [...document.querySelectorAll('.onglets a[href^="#"]')], haut = document.querySelector(".haut");
     const SECTIONS = ["classementPvp", "combatsPvp", "joueurs", "carte", "progres", "classements", "activite"];
     let cible = null, attente = 0;
     const marquer = (id) => { for (const a of liens) a.toggleAttribute("aria-current", a.getAttribute("href") === "#" + id); };
@@ -3884,7 +3893,18 @@
     window.parent.postMessage({ cloudex: "pret" }, ORIGINE_APPLI);
     setTimeout(() => document.documentElement.classList.add("ap-pret"), 1500);   // appli muette : la page quand même
   }
-  window.CloudexServeur = { id: ID, donnees: () => d, relire: () => rafraichir(), adresses: () => lireAdresses(), brancher: dansAppli,
+  // Les outils du jeu de ce serveur, à la version de son monde. Rien pour le PvP (jeu en 1.8, l'Utilitaire part de la 1.20)
+  // ni pour un jeu sans outils. « joueur » : l'enclume part de son inventaire.
+  function adresseUtilitaire(joueur) {
+    const jeu = jeuAttendu(), v = joueurs && joueurs.monde && joueurs.monde.version;
+    if (estPvp() || jeu === "sotf") return null;
+    return "/utilitaire?" + new URLSearchParams(jeu === "palworld" ? { jeu } : { ...(/^[0-9.]{1,12}$/.test(v || "") ? { version: v } : {}), ...(joueur ? { id: ID, joueur } : {}) });
+  }
+  function lierUtilitaire() {
+    const adresse = adresseUtilitaire();
+    for (const a of document.querySelectorAll("a.util")) { a.hidden = !adresse; if (adresse) a.href = adresse; }
+  }
+  window.CloudexServeur = { id: ID, donnees: () => d, utilitaire: adresseUtilitaire, mondeLu: () => !!d && (jeuAttendu() !== "minecraft" || !!joueurs), relire: () => rafraichir(), adresses: () => lireAdresses(), brancher: dansAppli,
     avatarPal: (pseudo) => { const j = joueurNomme(pseudo); return j && j.meilleurs && j.meilleurs[0] ? avatarPal(j).src : null; } };
   function dansAppli(appli) {
     const clic = (cible) => appli({ cloudex: "clic", cible });

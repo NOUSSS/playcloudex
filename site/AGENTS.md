@@ -35,8 +35,8 @@ touche pas aux serveurs.
   les compléter quand il en gagne.
 - Repères : saisis sur la page avec le code du serveur (gardé dans le navigateur) ; rien dans
   l'appli.
-- `/utilitaire` : la même page pour tous, sans donnée de serveur ; l'appli l'affiche au clic sur le
-  livre du rail (`?jeu=palworld` pour un serveur Palworld). Essai : `relais-site.mjs` la sert du dépôt.
+- `/utilitaire` : s'ouvre depuis chaque serveur, avec les outils de son jeu, jamais depuis l'accueil, qui
+  mélangeait les jeux (choix de nouss) ; rien pour le PvP, en 1.8. Essai : `relais-site.mjs` la sert du dépôt.
 - Données de l'Utilitaire, à relever de nouveau après une mise à jour du jeu, puis redéployer le site :
   - enchantements et enclume (`E`, `INCOMPATIBLES`, `SUR`) : à la main, d'après
     `data/minecraft/enchantment` et ses tags chez mcasset ; règles de Java, Bedrock compris ;

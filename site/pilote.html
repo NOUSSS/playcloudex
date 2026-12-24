@@ -66,6 +66,7 @@
   .pl .ap-dock-tete { display: none; }
   .pl .ap-dock .ap-dock-corps { display: grid; height: auto; border: 0; }
   .pl-page { position: fixed; margin: 0; inset: var(--pl-haut, 66px) 0 0 208px; z-index: 3; overflow-y: auto; padding: 24px var(--marge); background: var(--puits); }
+  .pl-page.pl-cadre { padding: 0; overflow: hidden; } .pl-cadre iframe { display: block; width: 100%; height: 100%; border: 0; }
   .pl-vide { display: grid; place-content: center; justify-items: center; gap: 12px; min-height: 100%; color: var(--texte-2); text-align: center; }
   .pl-vide p { margin: 0; }
   @media (max-width: 1180px) { .pl .onglets { display: none; } .pl .ap-poste, .pl .ms { margin-left: 0; } .pl .haut .dymo { margin-right: auto; max-width: 34vw; } }
@@ -93,7 +94,7 @@
     .pl-bas { padding: 0; }
     .pl .ap-poste { margin-left: auto; } .pl .ap-poste .bouton { padding: 0 12px; }
     .pl-menu { left: 0; right: 0; top: auto; width: auto; height: calc(60px + env(safe-area-inset-bottom)); padding: 4px 4px env(safe-area-inset-bottom); flex-direction: row; border: 0; border-top: 2px solid var(--filet); z-index: 8; }
-    .pl-menu button { flex: 1; min-width: 0; flex-direction: column; gap: 2px; height: 52px; padding: 4px 0; font-size: 12px; line-height: 16px; justify-content: center; }
+    .pl-menu button { flex: 1 1 auto; min-width: 0; flex-direction: column; gap: 2px; height: 52px; padding: 4px 0; font-size: 12px; line-height: 16px; justify-content: center; }
     .pl main { margin-left: 0; padding-bottom: 92px; }
     .pl-page, .pl[data-vue="console"] .ap-dock { left: 0; bottom: calc(60px + env(safe-area-inset-bottom)); }
     .pl-mot { bottom: 76px; }
@@ -372,9 +373,9 @@
       console: { actif: !!marche, aide: marche ? (d.jeu === "palworld" ? "Annonce ou commande" : "Commande") : "La console s’écrit ici quand le serveur tourne sur ton PC" } };
   }
 
-  // Une page du menu : { cle, nom, icone (adresse), sait (ordre que le PC doit connaître), jeux (liste, ou rien), dessiner(zone, ctx) }.
+  // Une page du menu : { cle, nom, icone (adresse), sait (ordre que le PC doit connaître), jeux (liste, ou rien), si (montrée ou non, ou rien), dessiner(zone, ctx) }.
   function page(p) { pages.push(p); if (menu) dessinerMenu(); }
-  const visibles = () => { const jeu = jeuIci(), p = pcActif(); return pages.filter((x) => (!x.jeux || x.jeux.includes(jeu)) && (!x.sait || (p && p.sait.includes(x.sait)))); };
+  const visibles = () => { const jeu = jeuIci(), p = pcActif(); return pages.filter((x) => (!x.si || x.si()) && (!x.jeux || x.jeux.includes(jeu)) && (!x.sait || (p && p.sait.includes(x.sait)))); };
   const jeuIci = () => (S.donnees() || {}).jeu || "minecraft";
   let menuDit = "", hoteDit = null;
   function dessinerMenu() {
@@ -465,6 +466,14 @@
     poste = S.brancher((m) => { if (m.cloudex === "clic" && ACTIONS[m.cible]) ACTIONS[m.cible](); else if (m.cloudex === "commande") agir("commande", { texte: m.texte }); });
     pages.unshift({ cle: "serveur", nom: "Serveur", icone: () => { const i = document.getElementById("iconeServeur"), l = document.querySelector(".ms-ligne[aria-current] img"); return i && i.complete && i.naturalWidth ? i.src : l && jeuIci() === "palworld" ? l.src : "/api/icone?nom=Grass_Block"; } },
       { cle: "console", nom: "Console", icone: () => (jeuIci() === "palworld" ? "/api/objet-palworld?id=Material_Computer" : "/api/icone?nom=Diamond_Pickaxe"), jeux: ["minecraft", "palworld"] });
+    // Les outils du jeu de ce serveur (choix de nouss, 24/12/2026 : sur l'accueil, ils mélangeaient les jeux).
+    pages.push({ cle: "utilitaire", nom: "Utilitaire", icone: () => (jeuIci() === "palworld" ? "/api/ui-palworld?sorte=atelier&n=WorkBench" : "/api/icone?nom=Crafting_Table"), si: () => S.utilitaire(),
+      dessiner: (z, c) => {
+        z.classList.add("pl-cadre");
+        // Page rechargée ici : le jeu et la version du monde ne sont pas encore lus. Au bout de 4 s, sans eux.
+        const poser = (tant) => { const a = !z.firstChild && z.isConnected && (tant || S.mondeLu()) && S.utilitaire(compte.pseudo); if (a) z.append(el("iframe", { title: "Utilitaire", src: a + "&appli" })); };
+        c.suivre(() => poser()); setTimeout(poser, 4000, true); poser();
+      } });
     listePages = el("div", { class: "pl-pages" });
     menu = el("nav", { class: "pl-menu", "aria-label": "Menu du serveur" }, listePages);
     poserBas();
