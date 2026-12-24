@@ -14,7 +14,7 @@ import org.bukkit.block.banner.Pattern;
 import org.bukkit.block.banner.PatternType;
 
 // Le lobby : une île-port. On arrive sur la place, face au galion à quai ; le village et l'îlot du crâne
-// sont derrière, l'épave et le phare à droite (le parkour), deux géants gardent la passe.
+// sont derrière, l'épave et le phare à droite (le parkour), un dragon tourne dans le ciel.
 final class Lobby {
     static final int RAYON = 100;
     static final int X = 0, Z = 0;

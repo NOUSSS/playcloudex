@@ -155,7 +155,7 @@ public final class Pvp extends JavaPlugin implements Listener {
         garder(monde, 0, 0, Lobby.RAYON, Lobby.RAYON);
         Chantier port = new Chantier(p, 0, 0, 7);
         Lobby.construire(port);
-        Ajouts.poser(port, getDataFolder(), "lobby", getLogger());
+        Ajouts.poser(port, Lobby.RAYON, Lobby.RAYON, getDataFolder(), "lobby", getLogger());
         List<Monde.Pinceau> pinceaux = new ArrayList<>(List.of(p));
         for (Salle s : Salle.toutes(-DEBUT, ECART)) {
             salles.put(s.mode, s);
@@ -171,7 +171,7 @@ public final class Pvp extends JavaPlugin implements Listener {
             Chantier ch = new Chantier(p, t.ox, t.oz, t.carte.id.hashCode());
             ch.jeuX = t.carte.zoneX; ch.jeuZ = t.carte.zoneZ; ch.jeuY = t.carte.yMax + 8;
             t.carte.construire.accept(ch);
-            Ajouts.poser(ch, getDataFolder(), t.carte.id, getLogger());
+            Ajouts.poser(ch, t.carte.borneX, t.carte.borneZ, getDataFolder(), t.carte.id, getLogger());
             pinceaux.add(p);
             t.copier();
         }

@@ -19,7 +19,8 @@
   faisait varier en 1.8 (premier coup plus fort, clics de celui qui recule, adversaire en l'air).
 - Décor : la DA est pirate, créatures géantes originales, rien d'une série connue dans le dépôt. Un décor propre à un serveur
   se dépose dans `plugins/PVP/decors/<carte>.gz` (`Ajouts.java`). Rien ne doit gêner un combat : `Sculpture` et
-  `Ajouts` refusent l'espace de jeu de la carte, et le décor posé autrement est à vérifier.
+  `Ajouts` refusent l'espace de jeu de la carte ; le lobby (parkour, panneaux) et les puits du Dropper ne sont pas gardés, à
+  vérifier, comme le décor posé autrement.
 - Escalier, étage, plafond ou meuble changé dans une map du Murder et du Prop Hunt : repasser `outils/Gabarit.java`
   (plugin d'essai, usage en tête). `Cachette.parcourir` ne voit pas un escalier trop bas.
 - Construire : `construire.sh` (variables dans son en-tête). Seul `PVP.jar` est dans le dépôt.

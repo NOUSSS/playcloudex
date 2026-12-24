@@ -12,7 +12,6 @@ final class Dragon {
     record Robe(B ecaille, B clair, B ombre, B crin, B crinOmbre, B crete, B creteBout) { }
     static final Robe AZUR = new Robe(laine(11), laine(3), de(Material.LAPIS_BLOCK), laine(0), laine(8), laine(1), laine(4));
     static final Robe GIVRE = new Robe(de(Material.PACKED_ICE), laine(0), laine(3), laine(3), laine(11), de(Material.SEA_LANTERN), laine(0));
-    static final Robe JADE = new Robe(de(Material.PRISMARINE, 1), de(Material.PRISMARINE), de(Material.PRISMARINE, 2), laine(5), laine(13), laine(4), de(Material.GOLD_BLOCK));
     static final Robe NUIT = new Robe(laine(15), laine(10), de(Material.OBSIDIAN), laine(2), laine(10), laine(2), laine(6));
     static final Robe BRAISE = new Robe(laine(14), laine(1), argile(14), laine(15), laine(7), de(Material.GLOWSTONE), laine(4));
 
