@@ -3200,7 +3200,7 @@ namespace SurvieGifi
             etat = nouvel;
             if (nouveauDetail != null) detail = nouveauDetail;
             if (nouvel == Etat.EnLigne && debutEnLigne == 0) debutEnLigne = Epoque();
-            if (nouvel == Etat.Arrete) debutEnLigne = 0;
+            if (nouvel == Etat.Arrete) { debutEnLigne = 0; consoleConnexion = null; }   // code Xbox mort avec le serveur
             EnvoyerEtat();
         }
 

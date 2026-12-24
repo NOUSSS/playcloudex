@@ -29,6 +29,9 @@ namespace SurvieGifi
             ordres["reglagesLire"] = OrdreReglagesLire;
             ordres["reglagesChanger"] = OrdreReglagesChanger;
             ordres["bedrock"] = OrdreBedrock;
+            ordres["consolesLire"] = OrdreConsolesLire;
+            ordres["consolesOuvrir"] = OrdreConsolesOuvrir;
+            ordresSi["consolesLire"] = ordresSi["consolesOuvrir"] = () => EstAdmin;
             ordres["arretVide"] = a =>
             {
                 string f = Ici.ResteAllume;
@@ -157,13 +160,16 @@ namespace SurvieGifi
         bool ServeurModde { get { return (Json.Texte(Json.Dico(distant, "mods"), "logiciel") ?? "paper") != "paper"; } }
 
         // Ce serveur garde ses plugins (Plugins.Garder) : Cloudex n'en ajoute ni n'en retire aucun.
-        async Task<bool> PluginsFiges()
+        Task<bool> PluginsFiges() { return DansLeMonde("plugins/" + Plugins.Garder); }
+
+        // Ce fichier du monde existe-t-il ? Chez l'hôte dans son dossier, sinon dans la dernière génération du cloud.
+        async Task<bool> DansLeMonde(string fichier)
         {
-            if (Mode() == "moi") return File.Exists(Path.Combine(Ici.Dossier, @"plugins\" + Plugins.Garder));
+            if (Mode() == "moi") return File.Exists(Path.Combine(Ici.Dossier, fichier.Replace('/', '\\')));
             long generation = Json.Nombre(distant, "generation");
             var sync = synchro;
             var connu = pluginsManifeste;
-            return generation > 0 && await Task.Run(() => ManifesteDe(generation, sync, connu).Fichiers.ContainsKey("plugins/" + Plugins.Garder));
+            return generation > 0 && await Task.Run(() => ManifesteDe(generation, sync, connu).Fichiers.ContainsKey(fichier));
         }
 
         async Task<Dictionary<string, object>> OrdreReglagesChanger(Dictionary<string, object> a)
@@ -204,6 +210,49 @@ namespace SurvieGifi
             }
             EnvoyerEtat();
             return new Dictionary<string, object> { { "enMarche", Mode() != "libre" }, { "pret", pret } };
+        }
+
+        // Ouvrir aux consoles (Consoles.cs) : où en est ce serveur, et ce qui l'empêche.
+        async Task<Dictionary<string, object>> OrdreConsolesLire(Dictionary<string, object> a)
+        {
+            ExigerAdmin();
+            string non = await ConsolesImpossibles();
+            bool installees = non == null && await DansLeMonde(Consoles.Fichier.Replace('\\', '/'));
+            return new Dictionary<string, object> { { "impossible", non }, { "installees", installees } };
+        }
+
+        const string BedrockDAbord = "Active d'abord « Joueurs Bedrock » dans les réglages.";
+        async Task<string> ConsolesImpossibles()
+        {
+            if (EstPalworld) return "Pas pour ce jeu.";
+            if (EstPvp) return "Les joueurs console ne peuvent pas entrer sur un serveur PvP.";
+            if (ServeurModde) return "Les joueurs console ne peuvent pas entrer sur un serveur Fabric ou NeoForge.";
+            if (actuel.Bedrock == false) return BedrockDAbord;
+            if (!actuel.Joignable) return "Ce serveur n'a pas encore d'adresse.";
+            if (Mode() != "moi" && Json.Nombre(distant, "generation") <= 0) return "Héberge d'abord ce serveur une fois.";
+            bool choisi = actuel.Bedrock == true;
+            if (await PluginsFiges()) return "Ce serveur garde ses plugins tels quels.";
+            // Jamais choisi (Paper sans plugins) : sans Geyser, l'extension ne se charge pas et le code n'arrive jamais.
+            return choisi || await DansLeMonde("plugins/Geyser-Spigot.jar") ? null : BedrockDAbord;
+        }
+
+        // Rend la main dès que c'est lancé : la page suit « consoles.ajout » dans l'état.
+        async Task<Dictionary<string, object>> OrdreConsolesOuvrir(Dictionary<string, object> a)
+        {
+            ExigerAdmin();
+            ExigerPseudo();
+            var s = actuel;
+            string non = await ConsolesImpossibles();
+            if (non != null) throw new OrdreRefuse(non);
+            if (s != actuel) throw new OrdreRefuse("Un autre serveur a été ouvert sur ce PC entre-temps. Recommence.");
+            if (Mode() != "libre") throw new OrdreRefuse("Possible seulement quand personne n'héberge le serveur.");
+            if (!PeutChanger() || majPluginsEnCours || retourEnCours) throw new OrdreRefuse("Ce PC est occupé. Réessaie dans un instant.");
+            if (synchro.EnvoiEnAttente) throw new OrdreRefuse("Ce PC a encore une partie à envoyer au cloud. Héberge le serveur une fois d'abord.");
+            ouvrirConsoles = true;
+            MajPluginsSeule();
+            if (!majPluginsEnCours) throw new OrdreRefuse(detail ?? "Ce PC est occupé. Réessaie dans un instant.");
+            EnvoyerEtat();
+            return new Dictionary<string, object>();
         }
 
         // ---------------------------------------------------------------- création

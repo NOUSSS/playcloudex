@@ -280,11 +280,11 @@ namespace SurvieGifi
             if (consoleSite.Count > LignesPourSite) consoleSite.RemoveRange(0, consoleSite.Count - LignesPourSite);
         }
 
-        // Ce que le site reçoit de l'état de ce PC : seulement ces champs. Jamais les codes d'accès, la phrase, ni le
-        // code de connexion Xbox des consoles.
+        // Ce que le site reçoit de l'état de ce PC : seulement ces champs. Jamais les codes d'accès ni la phrase. « consoles »
+        // porte le code qui relie le compte Xbox du serveur, seulement chez l'admin : le lien ne va qu'à son compte.
         static readonly string[] ChampsPourSite = { "etat", "mode", "detail", "joueurs", "maxJoueurs", "debut", "hebergeur", "passage", "reserve", "coupure", "relais", "annulable",
             "arretAuto", "garderAllume", "fermeture", "pseudo", "progression", "alerte", "souciAdresse", "direct", "directPropose", "box", "envoiRate", "maj", "majPlugins", "reglages", "retour", "peutChanger", "codeRefuse",
-            "gestion", "mods", "poste" };
+            "gestion", "mods", "poste", "consoles" };
 
         void EtatPourSite(Dictionary<string, object> etat)
         {

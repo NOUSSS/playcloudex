@@ -18,6 +18,7 @@ import morceauPilote from "./pilote.html";     // connexion, lien avec les PC du
 import morceauGestion from "./gestion.html";   // créer et régler un serveur, sauvegardes
 import morceauMods from "./mods.html";         // mods et plugins
 import { fairePack, ajouterAuZip } from "./pack.js";         // pack des potes (.mrpack)
+import morceauConsoles from "./consoles.html"; // jouer depuis une console
 import morceauPoste from "./poste.html";       // ce PC (box, pare-feu), Mon compte
 import pageUtilitaire from "./utilitaire.html"; // /utilitaire : enchantements, minerais, potions, Nether (même page pour tous)
 import donneesPalworld from "./utilitaire-palworld.json"; // module texte : pals, élevage, recettes (site/outils/releve-paldb.py)
@@ -527,7 +528,7 @@ function reglee(nom, html, env, url) {
     // EXEMPLE : un serveur montré en exemple sur la landing (« Voir une vraie page ») ; sans lui, pas de bouton.
     const exemple = /^[a-z0-9-]{1,40}$/.test(env.EXEMPLE || "") ? env.EXEMPLE : "";
     const chez = installation(env);
-    r = html.replace("<!-- {{PILOTE}} -->", () => [morceauPilote, morceauGestion, morceauMods, morceauPoste].join("\n")).replaceAll("{{SITE}}", site).replaceAll("{{DOMAINE}}", domaine).replaceAll("{{CHEZ}}", chez ? "@" + chez : "");
+    r = html.replace("<!-- {{PILOTE}} -->", () => [morceauPilote, morceauGestion, morceauMods, morceauPoste, morceauConsoles].join("\n")).replaceAll("{{SITE}}", site).replaceAll("{{DOMAINE}}", domaine).replaceAll("{{CHEZ}}", chez ? "@" + chez : "");
     r = exemple ? r.replaceAll("{{EXEMPLE}}", exemple) : r.replace(/<div class="exemple">[^\n]*\{\{EXEMPLE\}\}[^\n]*<\/div>\n?/, "");
     pagesReglees.set(cle, r);
   }
