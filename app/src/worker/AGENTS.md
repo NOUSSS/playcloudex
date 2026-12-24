@@ -17,7 +17,7 @@
   box). Port fermé chez l'hôte : le DNS le vise quand même et `/etat` dit `injoignable`. Jamais l'IP de
   l'hôte dans `/etat` ni `/public/`.
 - Hôte muet plus de 3 min (panne du Worker comprise) : sa place se libère, mais il la retrouve avec son jeton
-  si personne ne l'a prise (`rendrePlace`). Sans ça, une mise en ligne ratée arrêtait les parties en cours.
+  si personne ne l'a prise (`rendrePlace`) ; lui retirer la permission ne coupe pas sa partie, exprès. Sans ça, une mise en ligne ratée arrêtait les parties en cours.
 - `/direct/essai` ne se connecte qu'à l'IP qui appelle : sinon le Worker servirait à sonder n'importe
   qui (`cloudflare:sockets`, simulé dans les bancs par `wasm-hooks.mjs`).
 - `s.relais` (« e1 »…) n'est plus un relais : c'est l'emplacement du serveur, d'où viennent ses ports.

@@ -1471,10 +1471,10 @@
       if (j.adresses) { adresses = j.adresses; mdpInvite = j.motDePasse || null; deMemoire = false; garderAdresses(adresses); if (code) localStorage.setItem(CLE_CODE, code); }
       // Code gardé que l'admin a changé depuis : la connexion ou le compte suffisent peut-être.
       else if (garde && !code && r.status === 403) { localStorage.removeItem(CLE_CODE); return lireAdresses(); }
-      else if (deMemoire && j.erreur === "code") { adresses = deMemoire = false; garderAdresses(); }
+      else if (deMemoire && !code && j.erreur === "code") { adresses = deMemoire = false; garderAdresses(); }
       else if (!adresses) adresses = false;
       if (d) dessinerEtat();
-      return j.adresses ? null : r.status === 429 ? "Trop d’essais. Attends une minute." : "Ce n’est pas le code de ce serveur.";
+      return j.adresses ? null : r.status === 429 ? "Trop d’essais. Attends une minute." : r.status >= 500 ? "Le site ne répond pas. Réessaie." : "Ce n’est pas le code de ce serveur.";
     } catch (e) {
       if (adresses === null) { adresses = false; if (d) dessinerEtat(); }
       return "Le site ne répond pas. Réessaie.";
@@ -4114,7 +4114,7 @@
     const adresse = adresseUtilitaire();
     for (const a of document.querySelectorAll("a.util")) { a.hidden = !adresse; if (adresse) a.href = adresse; }
   }
-  window.CloudexServeur = { id: ID, donnees: () => d, pvp: estPvp, utilitaire: adresseUtilitaire, mondeLu: () => !!d && (jeuAttendu() !== "minecraft" || !!joueurs), relire: () => rafraichir(), joueurs: () => (joueurs && joueurs.joueurs) || [], tete, ilYa, adresses: () => lireAdresses(), console: () => (adresses && adresses.console) || null, brancher: dansAppli,
+  window.CloudexServeur = { id: ID, donnees: () => d, pvp: estPvp, utilitaire: adresseUtilitaire, mondeLu: () => !!d && (jeuAttendu() !== "minecraft" || !!joueurs), relire: () => rafraichir(), joueurs: () => (joueurs && joueurs.joueurs) || [], tete, ilYa, adresses: (code) => lireAdresses(code), console: () => (adresses && adresses.console) || null, brancher: dansAppli,
     avatarPal: (pseudo) => { const j = joueurNomme(pseudo); return j && j.meilleurs && j.meilleurs[0] ? avatarPal(j).src : null; } };
   function dansAppli(appli) {
     const clic = (cible) => appli({ cloudex: "clic", cible });

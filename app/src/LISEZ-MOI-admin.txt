@@ -85,7 +85,7 @@ n'héberge. Pas pour un serveur PvP : son plugin vient de l'appli.
 
 Le Worker :
     $env:CLOUDFLARE_API_TOKEN = '<jeton>'; app\src\worker\deployer.ps1
-  -Secrets renvoie aussi la clé partagée et la clé d'admin. -JetonDns crée le
+  -Secrets renvoie aussi la clé d'admin. -JetonDns crée le
   jeton limité au DNS de <domaine> et le donne au Worker (secret CF_DNS) : une
   fois suffit.
 

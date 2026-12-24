@@ -256,6 +256,13 @@ namespace Cloudex
                 throw new Exception("le monde n'a pas pu être branché au serveur dédié");
         }
 
+        // Ce monde a déjà tourné sur ce PC : son lien reste après l'arrêt.
+        public static bool DejaBranche(string monde)
+        {
+            string lien = Path.Combine(SaveGames, monde ?? "");
+            return MondeValide.IsMatch(monde ?? "") && Directory.Exists(lien) && (File.GetAttributes(lien) & FileAttributes.ReparsePoint) != 0;
+        }
+
         // Retire le lien vers un monde (après le premier lancement d'une création : le dossier visé
         // change de nom ensuite). Un vrai dossier n'est jamais touché.
         public static void Debrancher(string monde)
@@ -326,9 +333,9 @@ namespace Cloudex
             return laisses;
         }
 
-        // Ce qu'un monde peut régler : un nombre, un mot, un texte sans guillemet ni « \ » dedans, ou une liste de ceux-là.
+        // Ce qu'un monde peut régler : un nombre, un mot, un texte sur une ligne sans guillemet ni « \ » dedans, ou une liste de ceux-là.
         static readonly Regex CleSimple = new Regex(@"^[A-Za-z0-9_]+\z");
-        static readonly Regex ValeurSimple = new Regex(@"^(?:[A-Za-z0-9_.+-]*|""[^""\\]*""|\((?:[A-Za-z0-9_.+-]*|""[^""\\]*"")(?:, *(?:[A-Za-z0-9_.+-]*|""[^""\\]*""))*\))\z");
+        static readonly Regex ValeurSimple = new Regex(@"^(?:[A-Za-z0-9_.+-]*|""[^""\\\x00-\x1f\x7f-\x9f\u2028\u2029]*""|\((?:[A-Za-z0-9_.+-]*|""[^""\\\x00-\x1f\x7f-\x9f\u2028\u2029]*"")(?:, *(?:[A-Za-z0-9_.+-]*|""[^""\\\x00-\x1f\x7f-\x9f\u2028\u2029]*""))*\))\z");
         // Jamais ceux du monde : qui peut entrer.
         static readonly string[] DuServeur = { "bUseAuth", "BanListURL" };
 

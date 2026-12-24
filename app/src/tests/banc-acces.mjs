@@ -107,6 +107,10 @@ await appel("/acces/decider", { pseudo: "Geneur", decision: "bannir" });
 await appel("/acces/decider", { pseudo: "Geneur", decision: "debannir" });
 t = await entrer("Geneur", { ip: "5.6.7.6" });
 verifie("banni deux fois puis débanni : rentre depuis sa connexion", t.entre === true, t);
+await appel("/acces/decider", { pseudo: "Copain", decision: "bannir" });
+await appel("/acces/decider", { pseudo: "Copain", decision: "debannir", par: "Kenzo92" });
+t = await entrer("Copain", { ip: "5.6.7.5" });
+verifie("pseudo gardé, banni puis débanni : toujours gardé", t.raison === "pris" && t.cas === "garde", t);
 await appel("/acces/decider", { pseudo: "JamaisVu", decision: "bannir" });
 t = [await entrer("JamaisVu", { ip: "5.6.7.5" })];
 await appel("/acces/decider", { pseudo: "JamaisVu", decision: "debannir" });
@@ -155,6 +159,20 @@ r = await appel("/acces/decider", { pseudo: ".Inconnu360", decision: "refuser", 
 verifie("refuser Bedrock", r.j.acces.refuses.some(x => x.pseudo === ".Inconnu360"), r.j.acces);
 r = await appel("/acces/demande", { pseudo: ".Inconnu360" });
 verifie("Bedrock refusé : reste dehors", r.j.refuse === true && r.j.accepte !== true, r.j);
+r = await appel("/acces/demande", { pseudo: ".Éléonore" });
+verifie("Bedrock avec un accent : noté", r.j.accepte === true && r.j.acces.joueurs.some((j) => j.pseudo === ".Éléonore"), r.j);
+{
+  const bedrock = async (pseudo, ip) => (await appel("/direct/entree", { pseudo, ip, nom: NOM, verifie: false, bedrock: true })).j;
+  await entrer("Banni360", { ip: "5.6.9.1" });
+  await appel("/acces/decider", { pseudo: "Banni360", decision: "bannir" });
+  t = [await bedrock(".Inconnu360", "5.6.9.9"), await bedrock(".Tout_Neuf", "5.6.9.1"), await bedrock(".Xboxeur", "5.6.9.1"), await bedrock(".Tout_Neuf", "5.6.9.2")];
+  verifie("Bedrock à la garde : refusé banni ou d'une connexion bannie, sinon il entre", t[0].raison === "refuse" && dit(t[0], "Tu es banni") && t[1].raison === "refuse" && dit(t[1], "Ta connexion est bannie", "Banni360") && t[2].entre === true && t[3].entre === true, t);
+  r = await appel("/etat");
+  verifie("... sans être lié à cette connexion", r.j.acces.joueurs.find((j) => j.pseudo === ".Xboxeur").endroits === 0 && !r.j.acces.joueurs.some((j) => j.pseudo === ".Tout_Neuf"), r.j.acces.joueurs);
+  t = [(await appel("/direct/entree", { pseudo: ".Xboxeur", ip: "5.6.9.2", nom: NOM })).statut, (await appel("/direct/entree", { pseudo: "Ami", ip: "5.6.9.2", nom: NOM, bedrock: true })).statut];
+  verifie("un point sans Bedrock, ou l'inverse : refusé", t.join() === "400,400", t);
+  await appel("/acces/decider", { pseudo: "Banni360", decision: "debannir" });
+}
 // Robots : l'IP nue de la box.
 t = await entrer("Robot", { nom: "82.66.1.2:25565", ip: "5.6.7.2" });
 verifie("IP nue de la box : refusé", !t.entre && t.raison === "adresse", t);
@@ -285,6 +303,11 @@ await appel("/liberer", { jeton: p.j.jeton });
 verifie("arrêt : adresse garée, jamais effacée", garee() && !aIpv6(), entrees);
 p = await appel("/prendre", { machine: "pc-hote", pseudo: "Ami" });
 await appel("/direct", { jeton: p.j.jeton, port: 25602, ip: "82.66.1.2" });
+const tenu = coord.s.verrou;
+coord.s.verrou = null;
+await admin("/admin/dns", { id: "petit-bois" });
+verifie("place rendue, adresse pas encore garée : la synchro ne vise plus l'hôte", garee(), de(NOM));
+coord.s.verrou = tenu;
 coord.s.verrou.signal = Date.now() - 2 * 60 * 1000;
 await coord.alarm();
 verifie("hôte muet : adresse garée", garee() && coord.s.direct === null, [de(NOM), coord.s.direct]);
@@ -318,6 +341,33 @@ await appel("/liberer", { jeton: p.j.jeton });
   await envoyer({ "ops.json": { h: "c".repeat(64), t: 1 }, "banned-players.json": await poser("e", []) });
   t = [await recent("Tricheur", "7.0.1.1"), await recent("Tricheur2", "7.0.1.1")];
   verifie("pardon dans la console : il revient", t[0].entre === true && t[1].raison === "nouveau", t);
+  await appel("/liberer", { jeton: h.j.jeton });
+}
+// Liste pas encore faite (monde illisible) : qui entre est reconnu ensuite, sans rien prendre à un joueur connu. Puis un hôte
+// muet : ceux qui entrent sont notés quand même.
+{
+  const h = await appel("/prendre", { machine: "pc-hote", pseudo: "Hote" }), signaler = (...joueurs) => appel("/signal", { jeton: h.j.jeton, etat: "enligne", joueurs });
+  const cle = "petit-bois/mondes/" + coord.s.generation + ".json", monde = objets.get(cle), avant = coord.s.acces;
+  coord.s.acces = undefined;
+  objets.set(cle, "{");
+  t = [await recent("Premier", "7.0.3.1"), await recent("Hote", "7.0.3.2"), await recent("Chef", "7.0.3.2")];
+  await signaler("Premier", "Voisin");
+  objets.set(cle, monde);
+  await signaler("Premier", "Voisin");
+  r = [await recent("Premier", "7.0.3.1"), await recent("Premier", "7.0.3.9"), await recent("Hote", "7.0.3.2"), await recent("Chef", "7.0.3.2"), await recent("Voisin", "7.0.3.4")];
+  verifie("liste pas encore faite : on entre, et on revient ensuite de la même connexion", t.every((x) => x.entre && x.provisoire) && r[0].entre === true && !r[0].provisoire && r[1].raison === "pris", [t, r]);
+  verifie("... l'hôte, un opérateur du monde et un joueur de son réseau restent gardés", r.slice(2).every((x) => x.raison === "pris"), r);
+  coord.s.acces = avant;
+  avant.joueurs.assidu = { pseudo: "Assidu", ips: { "7.0.4.1": 5 }, par: null, quand: 5 };
+  await recent("Assidu", "7.0.4.1", true); await recent("Assidu", "7.0.4.2", true);
+  verifie("compte vérifié : la date de sa connexion suit, sans en noter une autre", Object.keys(avant.joueurs.assidu.ips).join() === "7.0.4.1" && avant.joueurs.assidu.ips["7.0.4.1"] > 5, avant.joueurs.assidu);
+  await admin("/admin/droits", { id: "petit-bois", qui: "tous", droits: { joueurs: false } });
+  coord.s.verrou.signal -= 4 * 60000;
+  t = [await recent("PendantPanne", "7.0.4.3")];
+  await signaler("PendantPanne");
+  t.push(await recent("PendantPanne", "7.0.4.3"));
+  verifie("entré pendant une panne : il revient", t.every((x) => x.entre === true), t);
+  await admin("/admin/droits", { id: "petit-bois", qui: "tous", droits: { joueurs: true } });
   await appel("/liberer", { jeton: h.j.jeton });
 }
 // Palworld : l'essai TCP fait foi pour le port UDP ; pas de SRV.
@@ -398,12 +448,42 @@ r = await demander("/candidater", { machine: "pc-malo", pseudo: "Malo" }, malo);
 verifie("prendre la main demande « héberger »", r.j.ok === false && r.j.raison === "droit", r.j);
 await admin("/admin/droits", { id: "petit-bois", qui: await compteDe(lina), droits: { heberger: false } });
 r = await demander("/signal", { jeton: p.j.jeton, etat: "enligne" }, lina);
-verifie("retiré pendant qu'il héberge : pas coupé, et sa place se reprend après un plantage", r.j.ok && (await demander("/prendre", { machine: "pc-lina", pseudo: "Lina", ancien: p.j.jeton }, lina)).j.ok, r.j);
+t = await demander("/prendre", { machine: "pc-lina", pseudo: "Lina", ancien: p.j.jeton, pour: "heberger" }, lina);
+verifie("retiré pendant qu'il héberge : pas coupé, mais sa place ne se reprend pas après un plantage", r.j.ok && t.j.refusDroit === "heberger", [r.j, t.j]);
+coord.s.verrou.signal -= 4 * 60000;
+r = await demander("/signal", { jeton: p.j.jeton, etat: "enligne" }, lina);
+verifie("... ni par une panne de 4 min", r.j.ok && !r.j.perdu, r.j);
+coord.s.verrou.signal -= 61 * 60000;
+r = await demander("/signal", { jeton: p.j.jeton, etat: "enligne" }, lina);
+t = await demander("/prendre", { machine: "pc-lina", pseudo: "Lina", pour: "rattrapage", coupureConnue: true }, lina);
+verifie("... ni après une heure de silence ; il peut encore envoyer sa partie", r.j.perdu && !r.j.hebergeur && r.j.coupure.pseudo === "Lina" && t.j.ok, [r.j, t.j]);
+await demander("/liberer", { jeton: t.j.jeton, ajour: true }, lina);
+await admin("/admin/droits", { id: "petit-bois", qui: await compteDe(lina), droits: { heberger: true } });
+p = await demander("/prendre", { machine: "pc-lina", pseudo: "Lina" }, lina);
+await demander("/signal", { jeton: p.j.jeton, etat: "enligne" }, lina);
+coord.s.verrou.signal -= 4 * 60000;
+r = await demander("/signal", { jeton: p.j.jeton, etat: "enligne" }, lina);
+p = await demander("/prendre", { machine: "pc-lina", pseudo: "Lina", ancien: p.j.jeton }, lina);
+verifie("avec la permission, sa place lui revient dans les deux cas", r.j.ok && p.j.ok, [r.j, p.j]);
 const ancienPc = { ...code, "x-compte": "c".repeat(64) }, quiChef = await compteDe(ancienPc);
+const sesMods = async () => (await demander("/etat", null, ancienPc)).j.droits.mods;
+t = [await sesMods()];
+env.ADMIN = "admin-neuf";
+t.push(await sesMods());
+env.ADMIN = "admin-test";
+verifie("clé d'admin remplacée : le compte vu avec l'ancienne n'est plus admin", t.join() === "true,false", t);
 await admin("/admin/droits", { id: "petit-bois", qui: quiChef, admin: false });
 verifie("l'admin retiré redevient tout le monde", await place(ancienPc, "mods") === "mods");
 r = await demander("/prendre", { machine: "pc-malo", pseudo: "Malo" }, malo);
 verifie("une appli d'avant les permissions reçoit un refus lisible", !r.j.ok && !!r.j.reserve && !!r.j.reserve.pseudo, r.j);
+// Un entretien n'ouvre pas le serveur à qui ne peut pas héberger, mais se finit toujours.
+await demander("/liberer", { jeton: p.j.jeton }, lina);
+p = await demander("/prendre", { machine: "pc-malo", pseudo: "Malo", pour: "rattrapage" }, malo);
+const signaler = async (etat) => (await demander("/signal", { jeton: p.j.jeton, etat }, malo)).j;
+r = [p.j.ok, (await signaler("preparation")).ok, (await signaler("enligne")).refusDroit, (await demander("/direct", { jeton: p.j.jeton, port: 25565 }, malo)).j.refusDroit,
+  (await demander("/prendre", { machine: "pc-malo", pseudo: "Malo", pour: "heberger", ancien: p.j.jeton }, malo)).j.refusDroit, (await signaler("envoi")).ok, (await demander("/liberer", { jeton: p.j.jeton }, malo)).j.ok];
+verifie("place prise pour un entretien : elle ne sert pas à héberger", r.join() === "true,true,heberger,heberger,heberger,true,true", r);
+await demander("/prendre", { machine: "pc-chef", pseudo: "Chef" }, chef);
 r = await sansCode("/public/serveur?id=petit-bois");
 verifie("la page publique ne dit rien des permissions", !/droits/.test(JSON.stringify(r.j)), r.j);
 
@@ -418,9 +498,17 @@ verifie("avant : l'ancienne clé sert, l'appli et le joueur sont reconnus", (awa
 verifie("oublier les connexions : jamais depuis l'extérieur", (await demander("/admin/oublier", {}, code)).statut === 403 && (await admin("/admin/oublier", {})).statut === 404 && await connue("5.6.8.1"));
 await admin("/admin/serveur", { id: "test", nom: "Essai bis" });
 verifie("serveur modifié sans changer son code : l'ancienne clé sert toujours", (await demander("/migration", null, vieille)).statut === 200);
+await depuis("5.6.8.2", "/acces/jeton", { pseudo: "Parti" });
+await entrer("Parti", { ip: "5.6.8.2" });
+await entrer("Seul", { ip: "5.6.8.3" });
+for (const decision of ["bannir", "debannir"]) await appel("/acces/decider", { pseudo: "Seul", decision, par: "Kenzo92" });
+verifie("entré tout seul, banni puis débanni : toujours pas reconnu", await connue("5.6.8.2") && !(await connue("5.6.8.3")));
+await appel("/acces/decider", { pseudo: "Parti", decision: "bannir" });
 await admin("/admin/serveur", { id: "test", nouveauCode: true });
 r = await admin("/admin/serveur", { id: "petit-bois", nouveauCode: true });
 const neuf = { "x-code": r.j.code };
+await depuis("5.6.8.9", "/acces/decider", { pseudo: "Parti", decision: "debannir", par: "Kenzo92" }, neuf);
+verifie("banni avant le changement de code, débanni après : pas reconnu non plus", !(await connue("5.6.8.2")));
 verifie("code changé", r.statut === 200 && r.j.code !== "CODEPAL99" && !r.j.connexionsGardees, r.j);
 verifie("l'ancienne clé ne sert plus un serveur dont le code a changé", (await demander("/migration", null, vieille)).statut === 401 && (await demander("/etat", null, vieille)).statut === 401);
 verifie("elle lit toujours l'appli, pour la mise à jour", (await demander("/appli", null, { ...vieille, "x-salon": "appli" })).statut === 200);
