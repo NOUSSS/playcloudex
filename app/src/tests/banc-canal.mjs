@@ -74,6 +74,8 @@ verifie("PC en veille : le site sait pourquoi, l'ordre est refusé, et le retour
 verifie("ticket de la fenêtre : une seule fois", (await entrer({ ticket })).ok && (await entrer({ ticket })).erreur === "ticket");
 verifie("les routes du compte ne se joignent pas de l'extérieur", (await appel("/compte/lire", { method: "POST", headers: { "x-code": CODES.survie }, corps: { secret: "x" } })).status === 404
   && [401, 403, 404].includes((await appel("/site/compte/entrer", { method: "POST", corps: { phrase: TOM } })).status));
+const sansCode = async (cle) => (await appel("/canal", { headers: { upgrade: "websocket", "x-admin": cle, "x-compte": createHash("sha256").update("cloudex-site:premier").digest("hex") } }));
+verifie("avant le premier serveur : la clé d'admin relie ce PC, une autre non", !!(await sansCode("admin")).webSocket && (await sansCode("autre")).status === 401);
 // Un deuxième PC passe dans un autre compte : l'ancien ne le voit plus.
 const C = "c".repeat(32), trois = await relier(TOM, CODES.survie); await dire(trois, bonjour(C, [CODES.survie])); await dire(trois, { t: "quitter" });
 verifie("PC passé dans un autre compte : plus dans l'ancien, plus d'ordre", (await ordre(page, C, "arreter", "survie")).erreur === "pc" && trois.ferme === 1000);

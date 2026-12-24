@@ -154,6 +154,18 @@
      écrans où il paraît (montrerEcran). */
   .accueil { overflow-y: auto; }
   .accueil[data-ecran="choix"] .accueil-corps { width: min(680px, 100%); }
+  /* D'une étape à l'autre, logo et titre ne bougent pas : seul ce qui est dessous change. */
+  .accueil:not([data-ecran="choix"]) { align-items: start; padding-top: max(24px, 14vh); }
+  .accueil:not([data-ecran="choix"]) .accueil-corps { width: min(480px, 100%); }
+  /* Ce qui apparaît entre en douceur ; ce qui reste à l'écran ne rejoue rien. */
+  .accueil-corps > :not(.logo, h1), .accueil-corps > #suiteDomaine > * { animation: entree .24s ease-out backwards; }
+  .accueil-corps { transition: opacity .24s; }
+  .accueil.part .accueil-corps { opacity: 0; }   /* le site prend la suite, sur le même fond */
+  .accueil-corps > #btnPret { animation-delay: .16s; }
+  #adressePrete { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 12px 16px; border-radius: var(--r); background: var(--tableau); }
+  #adressePrete[hidden] { display: none; }
+  #adressePrete svg { flex: none; width: 20px; height: 20px; }
+  #adressePrete code { flex: 1; min-width: 0; overflow-wrap: anywhere; font: var(--t2)/20px var(--mono); }
   /* Tant qu'il n'y a pas de serveur : les couleurs du site, qui prend la suite dans cette fenêtre. */
   html:has(#accueil:not([hidden])) { --cle: #9b7cf0; --mur: #1d1b19; }
   .accueil-corps .retour { display: inline-flex; align-items: center; gap: 8px; height: 32px; margin-left: -8px; padding: 0 12px 0 8px; border: 0; border-radius: var(--r);
@@ -259,12 +271,11 @@
   #formPhrase { display: flex; flex-direction: column; gap: 12px; }
   #formPhrase .champ { height: 48px; font-size: var(--t3); }
   @media (max-width: 1000px) { .compte-tete { padding: 24px; } .compte-corps { padding: 0 24px 24px; } }
-  /* Adresse du site (installation guidée) : dans Mon compte, et sous la dernière étape de l'installation. */
+  /* Adresse du site (installation guidée) : dans Mon compte. */
   #siteChoix { display: flex; flex-direction: column; gap: 12px; }
   #siteChoix > :empty, #siteChoix > [hidden] { display: none; }
   #blocSite:not([hidden]) ~ #compteContenu > .compte-bloc:first-of-type { border-top: 2px solid var(--filet); }
   #siteForm { display: flex; flex-direction: column; gap: 12px; }
-  .etapes #siteChoix { grid-column: 2; margin: 4px 0 8px; color: var(--texte); }
   /* Mon compte > Stockage : ce que les serveurs prennent chez Cloudflare et sur ce PC. */
   .compte-tete .onglets { margin-left: 12px; }
   .livre { position: relative; }
@@ -721,14 +732,21 @@
   .btn-domaine .chevron { transform: rotate(90deg); }
   .btn-domaine .spin, .attente-domaine .spin { animation: tourne .8s linear infinite; }
   .menu-domaine { position: fixed; inset: auto; margin: 0; padding: 8px; overflow-y: auto; background: var(--tableau); color: var(--texte); border: 1px solid var(--bord); border-radius: var(--r); box-shadow: var(--ombre); }
-  .menu-domaine h5 { margin: 0; padding: 8px 8px 4px; font-size: var(--t1); line-height: 16px; font-weight: 500; color: var(--texte-2); }
-  .menu-domaine h5:not(:first-child), .menu-domaine .a-part { margin-top: 8px; }
-  .menu-domaine button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 36px; padding: 8px; border: 0; border-radius: var(--r); background: none; text-align: left; }
-  .menu-domaine button:hover, .menu-domaine button:focus-visible { background: var(--survol); }
-  .menu-domaine button > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  .menu-domaine code { font: var(--t2)/20px var(--mono); }
-  .menu-domaine small { display: block; font-size: var(--t1); line-height: 16px; color: var(--texte-2); }
-  .menu-domaine svg { flex: none; width: 16px; height: 16px; }
+  .liste-domaines h5 { margin: 0; padding: 8px 8px 4px; font-size: var(--t1); line-height: 16px; font-weight: 500; color: var(--texte-2); }
+  .liste-domaines h5:not(:first-child), .liste-domaines .a-part { margin-top: 8px; }
+  .liste-domaines button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 36px; padding: 8px; border: 0; border-radius: var(--r); background: none; text-align: left; }
+  .liste-domaines button:hover, .liste-domaines button:focus-visible { background: var(--survol); }
+  .liste-domaines button > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .liste-domaines code { font: var(--t2)/20px var(--mono); }
+  .liste-domaines small { display: block; font-size: var(--t1); line-height: 16px; color: var(--texte-2); }
+  .liste-domaines svg { flex: none; width: 16px; height: 16px; }
+  #choixDomaines, #accueil #suiteDomaine { width: 100%; }
+  #choixDomaines h5 { padding: 0 0 8px; }
+  #choixDomaines h5:not(:first-child), #choixDomaines .a-part { margin-top: 16px; }
+  #choixDomaines button { padding: 12px 16px; background: var(--tableau); }
+  #choixDomaines button + button { margin-top: 8px; }
+  #choixDomaines button:hover, #choixDomaines [aria-current] { background: var(--survol); }
+  #choixDomaines svg { width: 20px; height: 20px; }
   .attente-domaine { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 4px 12px; color: var(--texte); }
   .attente-domaine > svg { width: 14px; height: 14px; margin: 3px 1px; color: var(--cle); }
   .attente-domaine > :not(svg) { grid-column: 2; }
@@ -782,7 +800,9 @@
   .val { display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 16px; background: var(--puits); border: 1px solid var(--bord); border-radius: var(--r); text-align: left; }
   .val code { font: 14px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .val small { margin-left: auto; }
-  .val:hover { border-color: var(--texte-2); }
+  .val svg { flex: none; margin-left: auto; color: var(--texte-2); }
+  .val:hover svg { color: var(--texte); }
+  .val:hover { border-color: var(--texte-2); background: var(--survol); }
 
   /* ---------- onglet Sauvegardes ---------- */
   .vide { color: var(--texte-2); }
@@ -860,7 +880,7 @@
 
 <section class="accueil" id="accueil" data-ecran="choix" hidden>
   <div class="accueil-corps">
-    <button class="retour" id="btnRetourAccueil" data-sur="rejoindre retrouver connexion navigateur installation" hidden><svg aria-hidden="true"><use href="#i-retour"/></svg>Retour</button>
+    <button class="retour" id="btnRetourAccueil" data-sur="rejoindre retrouver connexion navigateur installation adresse" hidden><svg aria-hidden="true"><use href="#i-retour"/></svg>Retour</button>
     <!-- Le logo de Cloudex : même dessin que l'icône de l'exe (src/icone.ps1). -->
     <svg class="logo" viewBox="58.5 33.5 149 202" aria-hidden="true">
       <g id="logo-cloudex" transform="translate(128 128) rotate(-12) translate(-65.8 -103.4) scale(9.4)">
@@ -902,6 +922,9 @@
       <button class="bouton principal" id="btnEncart"></button>
       <div class="comptes" id="comptesCloudflare"></div>
     </div>
+    <p id="texteAdresse" data-sur="adresse" hidden>Tes potes la tapent dans le jeu. Chaque serveur met son nom devant.</p>
+    <div class="liste-domaines" id="choixDomaines" role="group" aria-label="Domaine" data-sur="adresse" hidden></div>
+    <div id="adressePrete" data-sur="" hidden><svg aria-hidden="true"><use/></svg><code></code><button class="lien" id="btnChangerAdresse">Changer</button></div>
     <button class="bouton principal" id="btnPret" data-sur="prete" hidden>Créer mon premier serveur</button>
     <form id="formCode" data-sur="retrouver" autocomplete="off" hidden>
       <input class="champ" id="champCode" maxlength="300" spellcheck="false" placeholder="Lien d’invitation" aria-label="Lien d’invitation">
@@ -1229,8 +1252,8 @@
   </div>
 </div>
 
-<div id="menuDomaine" class="menu-domaine" popover aria-label="Domaine de l’adresse"></div>
-<div id="menuSite" class="menu-domaine" popover aria-label="Domaine du site"></div>
+<div id="menuDomaine" class="menu-domaine liste-domaines" popover aria-label="Domaine de l’adresse"></div>
+<div id="menuSite" class="menu-domaine liste-domaines" popover aria-label="Domaine du site"></div>
 <div id="menuJours" popover aria-label="Jours de versions gardés"></div>
 <div class="modal" id="creation" hidden>
   <div class="dialog large" role="dialog" aria-modal="true" aria-labelledby="creaTitre">
@@ -1327,7 +1350,7 @@
       <ol class="etapes" id="creaEtapes"></ol>
       <div class="fin" id="creaFin" hidden>
         <span class="k" id="creaCodeNom">Lien d’invitation</span>
-        <button class="val" id="creaCode" title="Cliquer pour copier"><code></code><small>Copier</small></button>
+        <button class="val" id="creaCode" title="Cliquer pour copier"><code></code><svg width="18" height="18" aria-hidden="true"><use href="#i-copier"/></svg></button>
       </div>
       <p class="note suite" id="creaTexteFin"></p>
       <p class="note suite attention" id="creaRemarques"></p>
@@ -1672,14 +1695,20 @@
   }
 
   // ---------- installation guidée (Installation.cs) ----------
-  const TITRES_ACCUEIL = { invitation: "Cloudex", choix: "Cloudex", rejoindre: "Rejoindre des potes", retrouver: "Retrouver mes serveurs", prete: "C’est prêt" };
+  const TITRES_ACCUEIL = { invitation: "Cloudex", choix: "Cloudex", rejoindre: "Rejoindre des potes", retrouver: "Retrouver mes serveurs", prete: "C’est prêt", adresse: "Choisis ton adresse" };
   let installation = null;       // dernier message « installation »
   let installationVoulue = false;   // faux après « Retour » : les messages encore en route ne comptent plus
   // Venu créer le sien depuis les serveurs d'un pote (Groupes.cs) : « Retour » y ramène.
   const revientAilleurs = () => (etat.ailleurs || []).length > 0;
+  function titrer(texte) {
+    const t = $("titreAccueil");
+    if (t.textContent === texte) return;
+    t.textContent = texte;
+    t.animate([{ opacity: 0 }, { opacity: 1 }], 240);
+  }
   function montrerEcran(nom) {
     $("accueil").dataset.ecran = nom;
-    $("titreAccueil").textContent = TITRES_ACCUEIL[nom] || "Créer mes serveurs";
+    titrer(TITRES_ACCUEIL[nom] || "Créer mes serveurs");
     for (const x of $("accueil").querySelectorAll("[data-sur]")) x.hidden = !x.dataset.sur.split(" ").includes(nom);
     if (nom === "choix") $("btnRetourAccueil").hidden = !revientAilleurs();
     if (nom !== "rejoindre" && nom !== "retrouver") return;
@@ -1709,13 +1738,12 @@
     const i = m.fini ? ETAPES_INSTALL.length : ETAPES_INSTALL.findIndex(([cle]) => cle === m.etape);
     // Mêmes étapes, même allure que la création d'un serveur : coche, roue, barre qui va et vient.
     $("etapesInstall").after(encartInstall);   // pas effacé avec les étapes d'avant
-    $("blocSite").append($("siteChoix"));
     $("etapesInstall").replaceChildren(...ETAPES_INSTALL.map(([cle, libelle], n) => {
-      const li = document.createElement("li"), detail = cle === "compte" ? m.mail : cle === "site" ? m.site : "";
+      const li = document.createElement("li"), detail = cle === "compte" ? m.mail : "";
       li.className = n < i ? "fait" : n > i ? "" : m.erreur ? "rate" : m.attend ? "attend" : "encours";
       li.innerHTML = '<span class="marque">' + (n < i ? '<svg width="14" height="14"><use href="#i-check"/></svg>'
         : li.className === "encours" ? '<svg class="spin" width="14" height="14"><use href="#i-spin"/></svg>' : "<i></i>") + "</span><span>" + libelle + "</span>"
-        + (n <= i && detail ? '<div class="info' + (cle === "site" ? " adresse-site" : "") + '">' + esc(detail) + "</div>" : "")
+        + (n <= i && detail ? '<div class="info">' + esc(detail) + "</div>" : "")
         + (li.className === "encours" ? '<div class="info"><div class="prog indet"><div class="barre"><i></i></div></div></div>' : "");
       return li;
     }));
@@ -1739,10 +1767,9 @@
       }));
       $("comptesCloudflare").hidden = !(m.comptes || []).length;
     }
+    if (m.fini && !m.erreur && !m.serveurs) { if ($("creation").hidden) montrerAdresse(); return; }
     // Un compte qui avait déjà ses serveurs : ils reviennent, pas de « premier serveur » à créer.
     if (m.fini) {
-      // Tout neuf : l'adresse du site peut tout de suite être sur son domaine.
-      if (!m.erreur && !m.serveurs) { $("etapesInstall").lastElementChild.append($("siteChoix")); lireSite(); }
       $("btnPret").hidden = !!m.erreur;
       charger($("btnPret"), m.serveurs > 0);
     }
@@ -1752,7 +1779,7 @@
     charger(bouton, true);
     envoyer({ action: "installer" });
   }
-  $("btnCreerMes").addEventListener("click", () => { const n = etat.nuage || {}; if (n.pret) ouvrirCreation(); else montrerEcran("connexion"); });
+  $("btnCreerMes").addEventListener("click", () => { const n = etat.nuage || {}; if (n.pret) montrerAdresse(); else montrerEcran("connexion"); });
   $("btnSansPhrase").addEventListener("click", () => $("btnCreerMes").click());
   $("btnRetrouver").addEventListener("click", () => montrerEcran("retrouver"));
   $("btnRejoindreDes").addEventListener("click", () => montrerEcran("rejoindre"));
@@ -1766,12 +1793,23 @@
   $("btnRetourAccueil").addEventListener("click", () => {
     const ecran = $("accueil").dataset.ecran, enCours = ecran === "navigateur" || ecran === "installation";
     if (enCours) { installationVoulue = false; installation = null; envoyer({ action: "installerAnnuler" }); }
+    if (ecran === "adresse") { lacherDomaine(false); envoyer({ action: "premierAnnuler" }); }
     erreurCode = null;
     aideAccueil("", false);
     if (revientAilleurs() && (ecran === "choix" || ecran === "connexion")) { charger($("btnRetourAccueil"), true); envoyer({ action: "revenirAuGroupe" }); return; }
     montrerEcran(enCours ? "connexion" : "choix");
   });
-  $("btnPret").addEventListener("click", () => ouvrirCreation());
+  // Le domaine de l'adresse, demandé une seule fois : le site crée ensuite le serveur (Fenetre.cs, CreerPremier).
+  function montrerAdresse() {
+    $("choixDomaines").after($("suiteDomaine"));
+    charger($("btnPret"), false);
+    $("btnChangerAdresse").disabled = domaine.changer = false;
+    montrerEcran("adresse");
+    afficherDomaine();
+    envoyer({ action: "domaine", faire: "infos" });
+  }
+  $("btnChangerAdresse").addEventListener("click", () => { domaine.changer = true; afficherDomaine(); });
+  $("btnPret").addEventListener("click", () => { charger($("btnPret"), true); $("btnChangerAdresse").disabled = true; envoyer({ action: "premierServeur", domaine: domainePret() }); });
 
   let erreurCode = null;   // dernier code refusé, affiché sous le champ de l'accueil
   function aideAccueil(texte, erreur) {
@@ -2464,15 +2502,15 @@
     // Relu à chaque ouverture : serveurs ajoutés, agents reliés depuis.
     envoyer({ action: "compte" });
     if ($("vueCompte").dataset.onglet === "stockage") lireStockage();
-    $("blocSite").append($("siteChoix"));
     lireSite();
   }
   $("btnCompte").addEventListener("click", () => ouvrirCompte(true));
   // Demandé sur le site, qui ne sait pas le faire (Fenetre.cs, MontrerLocale) : relier un domaine se fait dans la création.
   function ouvrirEcran(nom) {
     if (nom === "domaine") { ouvrirCreation(); return; }
+    if (nom === "creationIci") { charger($("btnPret"), false); ouvrirCreation(); return; }   // premier serveur, site muet
     if (nom === "connexion" || nom === "creation") {   // créer le sien, venu des serveurs d'un pote (Groupes.cs)
-      if (nom === "creation" && (etat.nuage || {}).pret) ouvrirCreation(); else montrerEcran("connexion");
+      if (nom === "creation" && (etat.nuage || {}).pret) montrerAdresse(); else montrerEcran("connexion");
       return;
     }
     if (!$("creation").hidden) fermerCreation();
@@ -2485,21 +2523,14 @@
   // Adresse du site, pour l'admin d'une installation guidée (AdresseSite). L'appli répond { type: "site",
   // infos | attend | erreur | pret } ; infos : { site (null : workers.dev), origine, domaines: [{ nom, zone
   // }], reconnecter }, null si le cloud est trop ancien.
-  const siteA = { infos: null, ouvert: false, attend: null, erreur: "", choisi: null, vise: "", achat: false, propose: false };
+  const siteA = { infos: null, ouvert: false, attend: null, erreur: "", choisi: null, vise: "", achat: false };
   const lireSite = () => { afficherSite(); envoyer({ action: "site", faire: "infos" }); };
   const domaineSite = () => { const l = siteA.infos ? siteA.infos.domaines : []; return l.find((d) => d.nom === siteA.choisi) || l[0] || null; };
   function recevoirSite(m) {
-    if ("infos" in m) {
-      Object.assign(siteA, { infos: m.infos, attend: null });
-      // Fin de l'installation : le choix s'ouvre de lui-même pour qui a un domaine.
-      if (m.infos && !siteA.propose && $("siteChoix").closest(".etapes")) siteA.ouvert = siteA.propose = !m.infos.site && m.infos.domaines.length > 0;
-    }
+    if ("infos" in m) Object.assign(siteA, { infos: m.infos, attend: null });
     if (m.attend) Object.assign(siteA, { attend: m.attend, erreur: "" });
     if (m.erreur) Object.assign(siteA, { attend: null, erreur: majuscule(m.erreur).replace(/\.?$/, ".") });
-    if (m.pret) {
-      Object.assign(siteA, { attend: null, ouvert: false, erreur: "" });
-      if (installation && installation.fini) { installation.site = m.pret; const a = $("etapesInstall").querySelector(".adresse-site"); if (a) a.textContent = m.pret; }
-    }
+    if (m.pret) Object.assign(siteA, { attend: null, ouvert: false, erreur: "" });
     afficherSite();
   }
   function demanderSite(faire, reste) {
@@ -2512,8 +2543,7 @@
     $("siteChoix").hidden = !i && !siteA.erreur && libre;
     $("siteForm").hidden = !(siteA.ouvert && d && libre);
     $("siteErreur").textContent = siteA.erreur;
-    $("btnSiteAnnuler").textContent = $("siteChoix").closest(".etapes") ? "Garder celle-ci" : "Annuler";
-    liens.replaceChildren(...(!i || siteA.ouvert || !libre || (i.site && $("siteChoix").closest(".etapes")) ? [] : [
+    liens.replaceChildren(...(!i || siteA.ouvert || !libre ? [] : [
       nouveauBouton("lien", i.site ? "Changer d’adresse" : "Utiliser mon domaine", () => { siteA.ouvert = true; siteA.erreur = ""; afficherSite(); if (!$("siteForm").hidden) $("siteNom").select(); }),
       ...(i.site ? [nouveauBouton("lien", "Revenir à l’adresse de départ", retirerSite)] : [])]));
     if (d) $("btnSiteDomaine").innerHTML = "<span>." + esc(d.nom) + "</span>" + icone("i-chevron", "chevron");
@@ -3397,6 +3427,7 @@
   function montrerFormulaire(message) {
     crea = null;
     suiviAffiche = null;
+    $("champId").after($("suiteDomaine"));   // elle sert aussi sur l'accueil (montrerAdresse)
     $("creaTitre").textContent = mondeImporte ? "Importer un monde" : "Créer un serveur";
     $("creaForm").hidden = false;
     $("creaSuivi").hidden = true;
@@ -3444,24 +3475,25 @@
     const tape = !!(nom || id);
     const erreurInfos = infosCrea && (infosCrea.erreur || (!pal && infosCrea.erreurVersions));
     const champ = joignable ? "l’adresse" : "l’identifiant";
-    let erreur = null, attention = null;
+    let erreur = null, attention = null, manque = false;
     if (!etat.peutChanger) erreur = "Ce PC est occupé. Arrête d’abord le serveur qu’il héberge, ou réessaie dans un instant.";
     else if (erreurInfos) erreur = "Impossible de préparer la création : " + erreurInfos;
     else if (!nom) erreur = tape ? "Donne un nom au serveur." : "";
+    else if (nom.length < 2 && !idModifie && document.activeElement === $("creaNom")) erreur = "";   // première lettre : l'adresse suit
     else if (id.length < 2 || !ID_VALIDE.test(id)) erreur = (joignable ? "Adresse" : "Identifiant") + " : 2 à 32 lettres minuscules, chiffres ou tirets (pas de tiret au début ni à la fin).";
     else if (RESERVES.includes(id)) erreur = "« " + id + " » est réservé. Choisis " + (joignable ? "une autre adresse." : "un autre identifiant.");
     else if (infosCrea && (infosCrea.ids || []).includes(id)) erreur = "Un serveur a déjà " + champ + " « " + id + " ».";
     else if (mondeImporte && !pal && infosCrea && !$("creaVersion").value) erreur = "Paper n’existe pas encore pour Minecraft " + mondeImporte.version + ". Réessaie plus tard.";
     else if (!pal) erreur = erreurReglages();
     // Domaine pas encore choisi, ou en route : la suite se passe sous l'adresse, sans message en double.
-    if (erreur === null && joignable && choixDomaine() && !domainePret()) erreur = domaine.infos && !domaine.voulu && !domaine.form ? "Choisis un domaine au bout de l’adresse. Il y en a un gratuit." : "";
+    if (erreur === null && joignable && choixDomaine() && !domainePret()) manque = true, erreur = domaine.infos && !domaine.voulu && !domaine.form ? "Choisis un domaine au bout de l’adresse. Il y en a un gratuit." : "";
     if (!joignable && !pal)
       attention = "Sans adresse, on ne le rejoint que depuis le PC qui l’héberge.";
     else if (!pal && versionEnTest($("creaVersion").value))
       attention = "Paper est encore en test pour Minecraft " + $("creaVersion").value + ". Les joueurs Bedrock ne pourront peut-être pas entrer tout de suite.";
     const aide = $("creaAide");
     aide.textContent = erreur || attention || "";
-    aide.className = "aide" + (erreur ? " err" : attention && joignable ? " attention" : "");
+    aide.className = "aide" + (manque ? "" : erreur ? " err" : attention && joignable ? " attention" : "");
     $("creaDomaine").hidden = !joignable || choixDomaine();
     $("nomChampId").textContent = joignable ? "Adresse" : "Identifiant";
     $("btnDomaine").hidden = !joignable || !choixDomaine();
@@ -3495,7 +3527,7 @@
   // infos : { domaines: [{ nom, chez, zone, pret }], reconnecter, attenteDesec } ; prefere : le dernier
   // choisi ; voulu : demande en route ({ message, chez, nom }) ; attend : « travail », « navigateur » ou
   // « mail » ; form : compte deSEC à créer (« neuf ») ou déjà là (« compte »).
-  const domaine = { infos: null, prefere: null, voulu: null, attend: null, erreur: null, form: null, captcha: null, achat: false };
+  const domaine = { infos: null, prefere: null, voulu: null, attend: null, erreur: null, form: null, captcha: null, achat: false, changer: false };
   const choixDomaine = () => !!(etat.nuage && etat.nuage.guidee);
   // Le domaine que prendra le serveur, ou null : celui qu'on vient de choisir, sinon le premier prêt.
   function domainePret() {
@@ -3524,6 +3556,7 @@
     afficherDomaine();
   }
   function choisirDomaine(d) {
+    domaine.changer = false;
     if (d.pret) { lacherDomaine(false); domaine.prefere = d.nom; afficherDomaine(); }
     else if (d.chez === "desec") ouvrirDesec("compte");
     else if (!d.zone) reconnecterCloudflare();
@@ -3556,7 +3589,7 @@
         else domaine.infos.domaines.push({ nom: m.pret, chez: "desec", zone: null, pret: true });
         if (domaine.infos.attenteDesec) domaine.infos.attenteDesec = null;
       }
-      Object.assign(domaine, { voulu: null, attend: null, erreur: null, form: null, captcha: null });
+      Object.assign(domaine, { voulu: null, attend: null, erreur: null, form: null, captcha: null, changer: false });
     } else if ("erreur" in m) {
       const mail = domaine.attend === "mail", captcha = domaine.form === "neuf" && !domaine.voulu;
       if (!mail && !domaine.form && !domaine.voulu && domaine.infos) return;   // menu pas rafraîchi : l'ancien reste bon
@@ -3608,6 +3641,23 @@
     b.setAttribute("aria-label", nom ? "Domaine : " + nom : "Choisir un domaine");
     afficherSuiteDomaine();
     verifierCrea();
+    if ($("accueil").dataset.ecran === "adresse") afficherChoixDomaines();
+  }
+
+  // Sur l'accueil, une étape à la fois : les choix, puis ce qu'attend celui qui est pris, puis le bouton.
+  function afficherChoixDomaines() {
+    const zone = $("choixDomaines"), suite = $("suiteDomaine"), enRoute = !!(domaine.attend || domaine.form), nom = enRoute || domaine.changer ? null : domainePret();
+    suite.hidden = !suite.children.length;
+    zone.hidden = enRoute || !!nom;
+    $("adressePrete").hidden = $("btnPret").hidden = !nom;
+    $("texteAdresse").hidden = !!nom;
+    titrer(nom ? "Ton adresse est prête" : TITRES_ACCUEIL.adresse);
+    if (nom) {
+      $("adressePrete").querySelector("code").textContent = nom;
+      $("adressePrete").querySelector("use").setAttribute("href", domaine.infos.domaines.find((d) => d.nom === nom).chez === "desec" ? "#l-desec" : "#l-cloudflare");
+    }
+    if (domaine.infos) remplirDomaines(zone);
+    else zone.innerHTML = domaine.erreur ? "" : '<span class="roue"></span>';
   }
 
   // Sous l'adresse : le compte deSEC, ce qu'on attend, ou ce qui a raté.
@@ -3719,7 +3769,7 @@
   $("menuDomaine").addEventListener("beforetoggle", (ev) => {
     if (ev.newState !== "open") return;
     if (domaine.achat) { domaine.achat = false; envoyer({ action: "domaine", faire: "infos" }); }   // acheté entre-temps ?
-    remplirMenuDomaine();
+    remplirDomaines($("menuDomaine"));
     const menu = $("menuDomaine"), r = $("btnDomaine").parentElement.getBoundingClientRect(), dessous = innerHeight - r.bottom - 16, dessus = r.top - 16;
     const haut = dessous < 280 && dessus > dessous;
     hautMenuDomaine = r.top;
@@ -3733,8 +3783,9 @@
     if (Math.abs($("btnDomaine").parentElement.getBoundingClientRect().top - hautMenuDomaine) > 1) fermerMenuDomaine();
   });
   window.addEventListener("resize", fermerMenuDomaine);
-  function remplirMenuDomaine() {
-    const menu = $("menuDomaine"), i = domaine.infos || { domaines: [] }, choisi = domainePret();
+  window.addEventListener("focus", () => { if (domaine.achat && $("accueil").dataset.ecran === "adresse") { domaine.achat = false; envoyer({ action: "domaine", faire: "infos" }); } });
+  function remplirDomaines(menu) {
+    const i = domaine.infos || { domaines: [] }, choisi = domainePret();
     const ligne = (logo, texte, petit, action, coche) => {
       const b = nouveauBouton("", "", () => { fermerMenuDomaine(); action(); }), t = elt("span");
       t.append(texte);
@@ -3831,8 +3882,10 @@
         liste.append(li);
       });
 
+      liste.hidden = !!crea.fin;   // créé : la place est au lien
       $("creaFin").hidden = !crea.fin;
       if (crea.fin) {
+        $("creaTitre").textContent = "Ton serveur est créé";
         $("creaCodeNom").textContent = crea.site ? "Lien d’invitation" : "Code du serveur";
         $("creaCode").querySelector("code").textContent = invitationCrea() || "—";
       }
@@ -3884,6 +3937,7 @@
   $("creaAnnuler").addEventListener("click", fermerCreation);
   $("btnPageServeur").addEventListener("click", (ev) => { if (ev.currentTarget.dataset.url) envoyer({ action: "lien", url: ev.currentTarget.dataset.url }); });
   $("creaCluf").addEventListener("click", () => envoyer({ action: "lien", url: "https://aka.ms/MinecraftEULA" }));
+  $("creaNom").addEventListener("blur", () => verifierCrea());
   $("creaNom").addEventListener("input", () => {
     if (!idModifie) $("creaId").value = slug($("creaNom").value);
     verifierCrea();
@@ -4750,6 +4804,7 @@
       else if (m.type === "stockage") recevoirStockage(m);
       else if (m.type === "site") recevoirSite(m);
       else if (m.type === "ecran") ouvrirEcran(m.nom);
+      else if (m.type === "versSite") $("accueil").classList.add("part");
       else if (m.type === "palsJoueurs") { palsJoueurs = m; appliquer(etat); }
       else if (m.type === "sauvegardes") recevoirSauvegardes(m);
       else if (m.type === "retour") retourFait(m);

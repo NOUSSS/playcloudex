@@ -7,9 +7,11 @@ description: Les repères du serveur (ceux de l'appli et du site) dans le jeu, e
 commands:
   reperes:
     description: Liste les repères du serveur.
+    aliases: [repères]
     usage: /reperes
   repere:
     description: Note un repère là où tu es.
+    aliases: [repère]
     usage: /repere ajouter <nom>
   cloudex-direct:
     description: "Réservé à l'appli Cloudex (console) : bascule des joueurs vers la connexion directe."
