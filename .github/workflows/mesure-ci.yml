@@ -1,0 +1,38 @@
+name: Mesure CI (à effacer)
+on:
+  push:
+    branches: [claude/project-thread-we87s3-mesure]
+permissions:
+  contents: read
+jobs:
+  mesure:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - shell: pwsh
+        run: ./app/src/publier-github.ps1 -Sortie "$env:RUNNER_TEMP/version"
+      - name: Préparer, avant
+        shell: powershell
+        run: ./app/src/tests/avant.ps1 -Zip "$env:RUNNER_TEMP/version/Cloudex.zip" -Travail "$env:RUNNER_TEMP/essai-avant"
+      - name: Préparer, après
+        shell: powershell
+        run: ./app/src/tests/essai-windows.ps1 -Zip "$env:RUNNER_TEMP/version/Cloudex.zip" -Travail "$env:RUNNER_TEMP/essai"
+      - name: Mêmes fichiers
+        shell: pwsh
+        run: |
+          foreach ($pc in 'pc1', 'pc2') {
+            $l = foreach ($d in 'essai-avant', 'essai') { $r = (Resolve-Path "$env:RUNNER_TEMP/$d/$pc").Path; ,(Get-ChildItem $r -Recurse -File | ForEach-Object { $_.FullName.Substring($r.Length) + ' ' + (Get-FileHash -LiteralPath $_.FullName).Hash } | Sort-Object) }
+            "$pc : $($l[0].Count) et $($l[1].Count) fichiers"
+            if (Compare-Object $l[0] $l[1]) { throw 'différents' }
+          }
+      - name: Publication contre un faux cloud
+        shell: pwsh
+        run: |
+          (Get-Content app/src/publier-ci.ps1 -Raw).Replace('^https://', '^https?://') | Set-Content app/src/publier-ci.ps1 -Encoding utf8BOM
+          'param([switch]$Publier,[string]$Version) Write-Host "COMPILE $Version"; exit 0' | Set-Content app/src/compiler.ps1
+          Start-Process node 'app/src/tests/faux-cloud.mjs', '21001'
+          Start-Sleep 2
+          $env:CLOUDEX_CLE_ADMIN = 'cle'; $env:CLOUDEX_WORKER = 'http://127.0.0.1:21001'
+          (Measure-Command { ./app/src/publier-ci.ps1 | Out-Default }).TotalSeconds
