@@ -1161,7 +1161,10 @@ namespace SurvieGifi
         DateTime prochainsPlugins;
         bool pluginsEnCours, majPluginsEnCours;
         bool reglagesEnCours;                  // réglages changés dans le cloud quand personne n'héberge (ChangerReglages)
-        bool retourEnCours;                    // monde remis à une sauvegarde, quand personne n'héberge (RevenirA)
+        bool retourEnCours;                    // monde remis à une sauvegarde (FaireRetour)
+        // Retour demandé par l'hôte : « demandé » dès le clic, puis la sauvegarde où revenir, de l'arrêt du serveur à sa relance.
+        bool retourDemande, garderApresRetour;
+        string retourApres;
         int pluginsVerification;               // avance quand les plugins sont mis à jour : une vérification partie avant ne compte plus
         Manifeste pluginsManifeste;            // dernier manifeste du cloud lu pour les vérifier
 
@@ -3941,7 +3944,7 @@ namespace SurvieGifi
                 demarrageEnCours = demarrageAnnule = false;
                 if (annulDemarrage == annulation) annulDemarrage = null;
                 annulation.Dispose();
-                if (serveur == null) FermerDirect();   // pas lancé : le port essayé se referme
+                if (serveur == null) { FermerDirect(); garderAllume = false; }   // pas lancé : le port essayé se referme
             }
         }
 
@@ -4360,7 +4363,8 @@ namespace SurvieGifi
             });
         }
 
-        // « Revenir à cette sauvegarde », quand personne n'héberge : réserve le serveur, publie une
+        // « Revenir à cette sauvegarde », quand personne n'héberge ou que ce PC héberge (le serveur s'arrête
+        // d'abord, puis redémarre : RevenirEnHebergeant). FaireRetour réserve le serveur, publie une
         // génération dont le monde est celui de la sauvegarde (plugins et réglages restent ceux
         // d'aujourd'hui) et rend la place. Rien n'est effacé : la génération d'avant reste dans la
         // liste, on peut y revenir. Sauvegarde de ce PC : ses fichiers que le cloud n'a plus partent
@@ -4368,9 +4372,85 @@ namespace SurvieGifi
         // comme les autres. Réponse « retour » (erreur, ou null).
         async void RevenirA(string id)
         {
+            if (actuel != null && !apercu && !string.IsNullOrEmpty(id) && Mode() == "moi") RevenirEnHebergeant(id);
+            else PosterRetour(await FaireRetour(id));
+        }
+
+        void PosterRetour(string erreur)
+        {
+            Poster(new Dictionary<string, object> { { "type", "retour" }, { "erreur", erreur } });
+        }
+
+        // Pourquoi l'hôte ne peut pas revenir à une sauvegarde maintenant, ou null.
+        string RefusEnHebergeant()
+        {
+            return etat != Etat.EnLigne || jeton == null || perdu || serveur == null || serveur.HasExited ? "attends que le serveur soit en ligne"
+                : passage || transfert ? "tu passes la main : garde-la d'abord" : null;
+        }
+
+        // L'hôte n'a pas à arrêter puis relancer lui-même : le serveur s'arrête comme d'habitude (la partie en cours part
+        // au cloud et reste dans la liste), le monde revient à la sauvegarde, et le serveur redémarre (RevenirPuisRelancer).
+        async void RevenirEnHebergeant(string id)
+        {
+            string erreur = retourDemande || retourApres != null ? "un retour à une sauvegarde est déjà en cours" : RefusEnHebergeant();
+            if (erreur == null)
+            {
+                // La sauvegarde est lue avant de couper la partie de tout le monde.
+                retourDemande = true;
+                var sync = synchro;
+                string sauvegardes = Ici.Sauvegardes;
+                try { await Task.Run(() => { if (!SynchroServeur.AUnMonde(FichiersSauvegarde(id, sync, sauvegardes))) throw new Exception("cette sauvegarde n'a pas de monde"); }); }
+                catch (Exception ex) { erreur = ex.Message; }
+                finally { retourDemande = false; }
+                if (erreur == null) erreur = RefusEnHebergeant();   // arrêté ou planté pendant la lecture
+            }
+            if (erreur != null) { PosterRetour(erreur); return; }
+            retourApres = id;
+            garderApresRetour = garderAllume;
+            Journal("[Appli] Retour à une sauvegarde : le serveur s'arrête, puis redémarre avec elle.");
+            await Arreter("Retour à une sauvegarde : le serveur redémarre, reviens dans une minute ou deux.");
+        }
+
+        // Suite de RevenirEnHebergeant, une fois le serveur arrêté et sa partie envoyée (FinServeur). Retour raté : le
+        // serveur redémarre quand même, avec le monde qu'il avait.
+        async Task RevenirPuisRelancer()
+        {
+            string erreur;
+            if (Partante) erreur = "Cloudex se ferme";
+            else if (envoiRate) erreur = "ta partie n'a pas encore pu partir au cloud. Cloudex réessaie tout seul, recommence ensuite";
+            else erreur = await FaireRetour(retourApres);
+            retourApres = null;
+            if (!Partante && !envoiRate && Mode() == "libre")
+            {
+                garderAllume = garderApresRetour;
+                // La box n'est pas réessayée : le serveur tournait, et l'essai laisserait le temps à une mise à jour de l'appli.
+                boxPassee = true;
+                try { Demarrer(); }
+                finally { boxPassee = false; }
+                if (erreur != null && etat != Etat.Arrete) erreur += ". Le serveur redémarre avec le monde qu'il avait";
+            }
+            PosterRetour(erreur);
+        }
+
+        bool Partante { get { return IsDisposed || extinction || fermetureDemandee || options.FermerApres; } }
+
+        // Les fichiers d'une sauvegarde de la liste : « g:<génération> » du cloud, ou « p:<nom> » de ce PC.
+        static Dictionary<string, Fichier> FichiersSauvegarde(string id, SynchroServeur sync, string sauvegardes)
+        {
+            long n;
+            if (id.StartsWith("g:") && long.TryParse(id.Substring(2), out n) && n > 0) return sync.Telecharger(n).Fichiers;
+            if (!id.StartsWith("p:")) throw new Exception("sauvegarde inconnue");
+            var p = SauvegardesLocales.Lire(sauvegardes, id.Substring(2));
+            if (p == null) throw new Exception("cette sauvegarde n'est plus sur ce PC");
+            return p.Fichiers;
+        }
+
+        // Serveur libre : l'erreur, ou null.
+        async Task<string> FaireRetour(string id)
+        {
             string erreur = null, mode = Mode();
             if (actuel == null || apercu || string.IsNullOrEmpty(id)) erreur = "pas pour ce serveur";
-            else if (mode == "moi") erreur = "arrête d'abord le serveur";
+            else if (mode == "moi") erreur = "ce PC s'occupe encore du serveur, réessaie dans un instant";
             else if (mode == "autre") erreur = "quelqu'un héberge le serveur : attends qu'il soit libre";
             else if (synchro.EnvoiEnAttente) erreur = "ce PC a encore une partie à envoyer au cloud : héberge le serveur une fois d'abord";
             else if (reglagesEnCours || retourEnCours || majPluginsEnCours || majEnCours || creationEnCours || relais || envoiRate || !PeutChanger())
@@ -4384,7 +4464,7 @@ namespace SurvieGifi
                 EnvoyerEtat();
                 FinMajPlugins();
             }
-            Poster(new Dictionary<string, object> { { "type", "retour" }, { "erreur", erreur } });
+            return erreur;
         }
 
         async Task<string> RevenirEtapes(string id)
@@ -6053,6 +6133,7 @@ namespace SurvieGifi
             finServeurEnCours = true;
             try { await FinServeur2(p); }
             finally { finServeurEnCours = false; }
+            if (retourApres != null) await RevenirPuisRelancer();
         }
 
         async Task FinServeur2(Process p)
@@ -6149,7 +6230,8 @@ namespace SurvieGifi
             {
                 // Copie locale après l'envoi : en cas de passage de main, l'autre PC n'attend pas le zip.
                 // Windows attend pour s'éteindre : le cloud a le monde, la copie locale attendra.
-                if (aEteEnLigne && !extinction) await SauvegardeLocale("auto");
+                // Retour à une sauvegarde : une copie de plus pourrait effacer celle de ce PC où l'on revient.
+                if (aEteEnLigne && !extinction && retourApres == null) await SauvegardeLocale("auto");
                 ChangerEtat(Etat.Arrete, fin);
             }
             if (extinction) { FermerPourExtinction(); return; }
@@ -6327,7 +6409,8 @@ namespace SurvieGifi
                 e.Cancel = true;
                 if (e.CloseReason == CloseReason.UserClosing && !fermetureDemandee && !options.Test)
                 {
-                    if (etat == Etat.Arret || etat == Etat.Envoi || reglagesEnCours || retourEnCours) fermetureDemandee = true;
+                    // Le serveur va redémarrer sur une sauvegarde : fenêtre rangée, il continue.
+                    if (retourApres == null && (etat == Etat.Arret || etat == Etat.Envoi || reglagesEnCours || retourEnCours)) fermetureDemandee = true;
                     RangerPresDeLHorloge();
                     return;
                 }

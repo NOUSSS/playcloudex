@@ -2,6 +2,8 @@
 paths:
   - "**/AGENTS.md"
   - "**/CLAUDE.md"
+  - "**/DESIGN.md"
+  - "PRODUCT.md"
   - ".claude/**/*.md"
 ---
 
