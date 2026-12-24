@@ -1,7 +1,7 @@
 # Met le plugin PvP en service sans le PC de l'admin : à chaque fusion sur main qui change
 # app/src/pvp/PVP.jar, ce fichier entre dans la version publiée du serveur « pvp » (envoyer.mjs), même si
 # quelqu'un héberge : l'appli le pose au lancement suivant, scores intacts. Les bancs (verifier.yml)
-# passent d'abord. Dépôt privé seulement, comme publier-appli.yml.
+# passent d'abord. Seulement dans le dépôt de Cloudex, comme publier-appli.yml.
 # Sur une PR : lit et vérifie seulement.
 # Secrets : ceux de publier-appli.yml.
 name: Publier le PvP
@@ -15,7 +15,7 @@ on:
   workflow_dispatch:   # après une correction d'envoyer.mjs seul
 
 concurrency:
-  group: publier-pvp-${{ github.event_name == 'pull_request' && github.head_ref || 'main' }}
+  group: publier-pvp-${{ github.event_name == 'pull_request' && github.event.number || 'main' }}
   cancel-in-progress: false
 
 permissions:
@@ -24,12 +24,13 @@ permissions:
 jobs:
   # Sur une PR, « Vérifier » tourne déjà de son côté.
   bancs:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.event.repository.private
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'NOUSSS/playcloudex'
     uses: ./.github/workflows/verifier.yml
 
   envoyer:
     needs: bancs
-    if: ${{ !cancelled() && (github.event_name == 'pull_request' || needs.bancs.result == 'success') }}
+    # PR d'un fork : pas de secrets, l'essai se saute.
+    if: ${{ !cancelled() && (github.event.pull_request.head.repo.full_name == github.repository || needs.bancs.result == 'success') }}
     # Même machine que verifier.yml.
     runs-on: ${{ vars.RUNNER_LEGER || 'ubuntu-latest' }}
     timeout-minutes: 30
