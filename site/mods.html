@@ -185,7 +185,7 @@
       zones.md = el("div", { class: "md" }, zones.motif, zones.logiciel, zones.installes, zones.pack, zones.cherche);
       racine.replaceChildren(zones.md, zones.barre);
     }
-    const h = ctx.serveur && ctx.serveur.hebergeur, motif = !S.admin ? "Seul l’admin du serveur change les mods." : mode() === "autre" ? ((h && h.pseudo) || "Quelqu’un") + " héberge. Les mods se changent quand le serveur est éteint." : S.attente ? "Le dernier changement arrive au prochain démarrage." : "";
+    const h = ctx.serveur && ctx.serveur.hebergeur, motif = !S.admin ? "L’admin ne te laisse pas changer les mods de ce serveur." : mode() === "autre" ? ((h && h.pseudo) || "Quelqu’un") + " héberge. Les mods se changent quand le serveur est éteint." : S.attente ? "Le dernier changement arrive au prochain démarrage." : "";
     zones.motif.hidden = !motif; zones.motif.textContent = motif;
     zones.cherche.hidden = !S.admin || mode() === "autre";
     dessinerLogiciel(); dessinerInstalles(); dessinerResultats(); dessinerBarre();
