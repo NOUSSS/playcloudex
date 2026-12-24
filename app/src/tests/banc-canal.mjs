@@ -123,11 +123,14 @@ verifie("PC passé dans un autre compte : plus dans l'ancien, plus d'ordre", (aw
   await dire(pc, { ...bonjour(D, [CODES.survie]), sait: ["phraseMontrer"] });
   const [mienne, sienne] = await demander("phraseMontrer");
   verifie("phrase : retenue si le Cloudex est trop ancien pour demander un oui, donnée à la seule page qui l'a demandée", avant?.ok && !avant.phrase && mienne?.phrase === VIEUX && !sienne, [avant, mienne, sienne]);
+  await ordre(p1, D, "phraseMontrer"); const n = pc.recus.at(-1).n; p1.close(1000); const retour = await ouvrir(s1);
+  await dire(pc, { t: "reponse", n, ok: true, phrase: VIEUX });
+  verifie("phrase : la page qui l'a demandée la reçoit même reconnectée entre-temps", retour.recus.some((m) => m.phrase === VIEUX) && !p2.recus.some((m) => m.phrase), retour.recus);
   const neuf = await relier(NEUF, CODES.survie); await dire(neuf, bonjour(D, [CODES.survie]));
   await dire(pc, { t: "quitter", phraseChangee: true });
   await dire(autre, bonjour(E2, [CODES.survie]));   // l'autre PC reparle avant d'avoir vu la fermeture
-  verifie("phrase changée : l'ancienne n'ouvre plus ni page ni PC, la nouvelle marche", pc.ferme === 1000 && autre.ferme === 4005 && p1.ferme === 4001 && p2.ferme === 4001 && (await relier(VIEUX, CODES.survie)) === 410
-    && (await entrer({ phrase: VIEUX })).erreur === "inconnu" && (await entrer({ phrase: NEUF })).ok, [pc.ferme, autre.ferme, p1.ferme, p2.ferme]);
+  verifie("phrase changée : l'ancienne n'ouvre plus ni page ni PC, la nouvelle marche", pc.ferme === 1000 && autre.ferme === 4005 && retour.ferme === 4001 && p2.ferme === 4001 && (await relier(VIEUX, CODES.survie)) === 410
+    && (await entrer({ phrase: VIEUX })).erreur === "inconnu" && (await entrer({ phrase: NEUF })).ok, [pc.ferme, autre.ferme, retour.ferme, p2.ferme]);
 }
 // L'admin change le code : ce compte perd le serveur tout de suite.
 Object.assign(e, await entrer({ phrase: TOM })); page = await ouvrir(e.session);

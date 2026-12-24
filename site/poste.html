@@ -541,7 +541,7 @@
     const avant = [...zone.childNodes], p = pcPour(nom);
     erreur.textContent = "";
     if (p) zone.replaceChildren(roue("Dis oui à la question affichée sur " + p.nom + "."));
-    return auPc(nom, {}, 90000).catch((e) => { zone.replaceChildren(...avant); erreur.textContent = e.message; return null; });
+    return auPc(nom, {}, 90000).then((r) => { if (!r.phrase) throw new Error("Regarde ta phrase dans Cloudex, sur ton PC."); return r; }).catch((e) => { zone.replaceChildren(...avant); erreur.textContent = e.message; return null; });
   };
   // Une fois montrée, elle se copie d'un clic.
   const COPIE = '<svg viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>', FAIT = '<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>';   // copy et check de Lucide

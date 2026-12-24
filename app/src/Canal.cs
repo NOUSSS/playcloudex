@@ -180,7 +180,7 @@ namespace Cloudex
             if (canal != null && canalDe != Connexion.Url + "|" + moi.Phrase)
             {
                 var c = canal;
-                Dire(MessageDepart(moi.QuitteChange));
+                Dire(MessageDepart(moi.QuitteChange && moi.Quitte == Canal.Empreinte(canalDe.Substring(canalDe.LastIndexOf('|') + 1))));
                 canalPret = false;
                 canalDe = null;
                 PlusTard(3, c.Couper);

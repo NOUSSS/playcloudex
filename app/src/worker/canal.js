@@ -200,10 +200,10 @@ export class CompteSite {
     });
   }
   // Une réponse ne va qu'à la page qui a donné l'ordre : elle peut porter la phrase. Un Cloudex d'avant la joint à compteLire,
-  // sans rien demander sur le PC : elle s'arrête ici. Page reconnectée entre-temps : aux autres réponses seulement.
+  // sans rien demander sur le PC : elle s'arrête ici.
   repondre(m, pc) {
     const { phrase, ...reste } = m, permis = (this.c.pcs[pc]?.sait || []).includes("phraseMontrer");
-    const pages = this.pagesOuvertes(), siennes = pages.filter((w) => ((w.deserializeAttachment() || {}).ordres || []).includes(m.n));
+    const pages = this.pagesOuvertes(), siennes = pages.filter((w) => { const a = w.deserializeAttachment() || {}; return (a.ordres || []).includes(m.n) || this.c.sessions[a.session].phrase === m.n; });
     for (const w of siennes.length ? siennes : pages) this.envoyer(w, { ...reste, ...(phrase !== undefined && permis && siennes.length ? { phrase } : {}), pc });
   }
   auxSites(m) { for (const w of this.pagesOuvertes()) this.envoyer(w, m); }
@@ -425,7 +425,10 @@ export class CompteSite {
       if (!siens.some((s) => s.id === m.id)) return refus("serveur");
     }
     const prise = this.prise(m.pc);
-    ws.serializeAttachment({ ...a, ordres: [...(a.ordres || []), m.n].slice(-10) });
+    const avant = ws.deserializeAttachment() || a;   // relu : un autre ordre a pu passer pendant l'attente
+    ws.serializeAttachment({ ...avant, ordres: [...(avant.ordres || []), m.n].slice(-10) });
+    // Le temps d'aller dire oui sur le PC, un téléphone se verrouille et la page rouvre une autre prise.
+    if (m.nom.startsWith("phrase")) { this.c.sessions[a.session].phrase = m.n; await this.sauver(); }
     if (pc.parti || !this.ouvert(prise) || !this.envoyer(prise, m)) return refus("ferme");
   }
 

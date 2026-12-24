@@ -2479,6 +2479,8 @@ namespace Cloudex
             prochainCompte = DateTime.Now.AddDays(1);
             Journal("[Appli] Cette appli passe dans un autre compte Cloudex (Mon compte).");
             QuitterComptes();
+            essaisCanal = 0;   // l'ancienne phrase refusée a pu espacer les essais
+            prochainCanal = DateTime.MinValue;
             return r;
         }
 

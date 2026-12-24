@@ -259,16 +259,19 @@ namespace Cloudex
             if (!e.Ok) throw new OrdreRefuse("Le cloud ne répond pas à ce PC. Réessaie dans un instant.");
             var pris = Json.Dico(e.Donnees, "hebergeur") ?? Json.Dico(e.Donnees, "reserve");
             if (pris != null && !EstMoi(pris)) throw new OrdreRefuse((Json.Texte(pris, "pseudo") ?? "Quelqu'un") + " héberge ce serveur. Change le lien quand sa partie sera finie.");
+            var coupe = Json.Dico(e.Donnees, "coupure");
+            if (coupe != null && !EstMoi(coupe) && Json.Nombre(coupe, "quand") > DateTimeOffset.UtcNow.AddDays(-1).ToUnixTimeMilliseconds())
+                throw new OrdreRefuse((Json.Texte(coupe, "pseudo") ?? "Quelqu'un") + " a été coupé et n'a pas encore renvoyé sa partie. Change le lien après.");
             var corps = new Dictionary<string, object> { { "id", s.Id }, { "nouveauCode", true } };
             var r = await Task.Run(() => Nuage.Appeler("POST", "/admin/serveur", corps, null, Admin.Cle, 30000, ""));
             string code = Json.Texte(r.Donnees, "code");
             if (!r.Ok || string.IsNullOrEmpty(code)) throw new OrdreRefuse("Le cloud n'a pas changé le lien (" + r.Code + "). Réessaie.");
             var neuf = InfosServeur.Depuis(s.VersJson());
             neuf.Code = code;
-            var infos = await Task.Run(() => { try { return Nuage.Appeler("GET", "/serveur", null, null, null, 15000, code); } catch (Exception) { return null; } });
-            if (infos != null && infos.Ok) neuf.MajDepuis(infos.Donnees);
-            MesServeurs.Ajouter(neuf);
+            MesServeurs.Ajouter(neuf);   // tout de suite : l'ancien est déjà refusé, même à ce PC s'il héberge
             if (actuel != null && actuel.Id == neuf.Id) { actuel = neuf; Connexion.Code = code; codeRefuse = false; }
+            var infos = await Task.Run(() => { try { return Nuage.Appeler("GET", "/serveur", null, null, null, 15000, code); } catch (Exception) { return null; } });
+            if (infos != null && infos.Ok) { neuf.MajDepuis(infos.Donnees); MesServeurs.Ajouter(neuf); }
             Journal("[Appli] Lien d'invitation de « " + neuf.Nom + " » changé. L'ancien ne marche plus.");
             DireBonjour();   // le site vérifie les serveurs de ce PC par leur code
             EnvoyerEtat();
