@@ -2794,16 +2794,18 @@
     if (mieux && ech < 0.35) return { cx: mieux.x, cz: mieux.z, ech: 0.35 };
     return { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, ech: Math.max(1 / 64, Math.min(1.5, ech)) };
   }
-  // Au plus loin, tout l'exploré tient dans le cadre ; et on ne sort pas de l'exploré.
+  // Au plus loin, tout l'exploré tient dans le cadre ; et on ne sort pas de l'exploré, sauf pour un repère.
   function bornerVue() {
     const cv = $("carteCanvas"), { regions, bords } = casesCarte(vue.dim);
     if (!regions.length) return;
     const tout = 0.8 * Math.min(cv.clientWidth / (bords[2] - bords[0]), cv.clientHeight / (bords[3] - bords[1]));
     vue.ech = Math.max(Math.max(1 / 64, Math.min(1 / 8, tout)), Math.min(8, vue.ech));
-    vue.cx = Math.max(bords[0], Math.min(bords[2], vue.cx)); vue.cz = Math.max(bords[1], Math.min(bords[3], vue.cz));
+    const [x0, z0, x1, z1] = ((vue.points && vue.points.liste) || []).reduce((b, { pos: [x, , z] }) => [Math.min(b[0], x), Math.min(b[1], z), Math.max(b[2], x), Math.max(b[3], z)], bords);
+    vue.cx = Math.max(x0, Math.min(x1, vue.cx)); vue.cz = Math.max(z0, Math.min(z1, vue.cz));
   }
   // Glisse jusqu'à un endroit ; trop loin pour suivre des yeux, on y est tout de suite.
   function allerA(but) {
+    gestesMonde.arreter();
     const cv = $("carteCanvas"), loin = Math.hypot(but.cx - vue.cx, but.cz - vue.cz) * Math.min(vue.ech, but.ech) > 2 * cv.clientWidth;
     vue.vol = loin || sansMouvement() ? null : { de: { cx: vue.cx, cz: vue.cz, ech: vue.ech }, a: but, debut: performance.now() };
     if (!vue.vol) Object.assign(vue, but);
@@ -2845,12 +2847,12 @@
         const h = niveaux[m].get(x + "/" + z);
         if (!h) continue;
         const t = tuile(vue.dim, m, x, z, h);
+        t.vue = maintenant;   // sinon une image chargée d'avance serait jetée puis redemandée sans fin
         if (!t.prete && !t.route && t.apres <= Date.now()) voulues.push([plus * 10 + m - n, Math.hypot((x + 0.5) * c - vue.cx, (z + 0.5) * c - vue.cz), t]);
         if (agir) agir(t, x, z);
       }
     };
     parcourir(n, 0, (t, x, z) => {
-      t.vue = maintenant;
       if (!t.image) { manque = true; depanner(x, z); return; }
       const part = sansMouvement() ? 1 : (maintenant - t.arrivee) / FONDU;
       if (part < 1) { fondu = true; depanner(x, z); g.globalAlpha = Math.max(0, part); }
@@ -2873,6 +2875,7 @@
     if (!c || $("carte").hidden) return;
     const w = cv.clientWidth, h = cv.clientHeight, r = window.devicePixelRatio || 1;
     if (!w || !h) return;
+    if (!vue.points || vue.points.dim !== vue.dim) vue.points = { dim: vue.dim, liste: pointsCarte(vue.dim).sort((a, b) => ORDRE_POINTS[a.sorte] - ORDRE_POINTS[b.sorte]), police: "600 12px " + getComputedStyle(document.body).fontFamily };
     if (vue.vol) avancerVol();
     bornerVue();
     if (cv.width !== Math.round(w * r) || cv.height !== Math.round(h * r)) { cv.width = Math.round(w * r); cv.height = Math.round(h * r); }
@@ -2883,7 +2886,6 @@
     g.setTransform(r, 0, 0, r, 0, 0);
     const ecran = (x, z) => [(x - vue.cx) * vue.ech + w / 2, (z - vue.cz) * vue.ech + h / 2];
     // Points : repères et lieux, puis les têtes des joueurs par-dessus.
-    if (!vue.points || vue.points.dim !== vue.dim) vue.points = { dim: vue.dim, liste: pointsCarte(vue.dim).sort((a, b) => ORDRE_POINTS[a.sorte] - ORDRE_POINTS[b.sorte]), police: "600 12px " + getComputedStyle(document.body).fontFamily };
     vue.places = [];
     const noms = [], pris = [];
     for (const p of vue.points.liste) {
@@ -3031,7 +3033,7 @@
   }
 
   // Gestes d'une carte : glisser (elle continue sur sa lancée), molette ou pincer pour zoomer, toucher. « deplacer(dx, dy) » et
-  // « zoomer(facteur, x, y) » bougent la vue, en pixels du cadre ; zoomer rend faux au bout du zoom. Rend le zoom des boutons.
+  // « zoomer(facteur, x, y) » bougent la vue, en pixels du cadre ; zoomer rend faux au bout du zoom. Rend « zoomer » pour les boutons et « arreter ».
   function gestesCarte(zone, { deplacer, zoomer, toucher }) {
     const doigts = new Map();
     let zoom = 0, ax = 0, ay = 0, vx = 0, vy = 0, avant = 0, prevu = false, bouge = false, chemin = 0, trace = [];
@@ -3064,6 +3066,7 @@
       animer();
     }, { passive: false });
     zone.addEventListener("pointerdown", (e) => {
+      vx = vy = 0;
       if (e.button || e.target.closest(".carte-zoom, .bulle-carte, .pal-point")) return;
       e.preventDefault(); zone.setPointerCapture(e.pointerId); arreter();
       if (!doigts.size) { bouge = false; chemin = 0; }
@@ -3097,11 +3100,12 @@
       animer();
     };
     zone.addEventListener("pointerup", fin); zone.addEventListener("pointercancel", fin);
-    return (facteur) => { vx = vy = 0; ax = zone.clientWidth / 2; ay = zone.clientHeight / 2; zoom += Math.log(facteur); animer(); };
+    return { arreter, zoomer: (facteur) => { vx = vy = 0; ax = zone.clientWidth / 2; ay = zone.clientHeight / 2; zoom += Math.log(facteur); animer(); } };
   }
+  let gestesMonde;
   {
     const zone = $("carteMonde"), cv = $("carteCanvas");
-    const zoom = gestesCarte(zone, {
+    gestesMonde = gestesCarte(zone, {
       deplacer: (dx, dy) => { vue.vol = null; vue.cx -= dx / vue.ech; vue.cz -= dy / vue.ech; bornerVue(); redessiner(); },
       zoomer: (f, x, y) => {
         const dx = x - cv.clientWidth / 2, dz = y - cv.clientHeight / 2, avant = vue.ech, px = vue.cx + dx / avant, pz = vue.cz + dz / avant;
@@ -3116,8 +3120,8 @@
         montrerBulle(mieux);
       },
     });
-    $("zoomPlus").addEventListener("click", () => zoom(2));
-    $("zoomMoins").addEventListener("click", () => zoom(0.5));
+    $("zoomPlus").addEventListener("click", () => gestesMonde.zoomer(2));
+    $("zoomMoins").addEventListener("click", () => gestesMonde.zoomer(0.5));
     $("zoomBase").addEventListener("click", () => allerA(cadrage(vue.dim)));
     new ResizeObserver(redessiner).observe(zone);
   }
@@ -3430,10 +3434,10 @@
   }
   {
     const monde = $("palMonde");
-    const zoom = gestesCarte(monde, { deplacer: (dx, dy) => { vuePal.tx += dx; vuePal.ty += dy; placerPlan(); }, zoomer: zoomPal, toucher: () => {} });
+    const gestes = gestesCarte(monde, { deplacer: (dx, dy) => { vuePal.tx += dx; vuePal.ty += dy; placerPlan(); }, zoomer: zoomPal, toucher: () => {} });
     monde.addEventListener("click", (e) => { if (!e.target.closest(".pal-point, .bulle-carte")) $("palBulle").hidden = true; });
-    $("palPlus").addEventListener("click", () => zoom(2));
-    $("palMoins").addEventListener("click", () => zoom(0.5));
+    $("palPlus").addEventListener("click", () => gestes.zoomer(2));
+    $("palMoins").addEventListener("click", () => gestes.zoomer(0.5));
     window.addEventListener("resize", () => { if (d && d.jeu === "palworld" && vuePal.taille) placerPlan(); });
   }
 

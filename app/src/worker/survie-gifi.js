@@ -2277,7 +2277,7 @@ async function tuilePublique(env, id, s, url) {
   try {
     const rendue = await lire();
     if (rendue) return rendre(rendue.body);
-    const image = n ? await dessinerVue(env, id, n, vue, v.generation, Date.now() + PREPARATION_MS) : await dessinerTuile(env, id, dim, h, v.generation, rx, rz);
+    const image = n ? await dessinerVue(env, id, n, vue, v.generation, { limite: Date.now() + PREPARATION_MS }) : await dessinerTuile(env, id, dim, h, v.generation, rx, rz);
     if (image) return rendre(image);
     // Une vue de tout un monde jamais dessiné ne tient pas dans une requête : ce qui est fait est gardé, la
     // page redemande.
@@ -2299,21 +2299,28 @@ async function dessinerTuile(env, id, dim, h, generation, rx, rz) {
 
 // Une vue garde toujours la même clé, remplacée quand une de ses régions change ; son empreinte est à côté.
 const cleVue = (id, n, v) => id + "/tuiles/vues/" + v.dim + "/" + n + "/" + v.x + "." + v.z + ".png";
+const vueAJour = (o, vue) => !!o && (o.customMetadata || {}).h === vue.h;
 async function lireVue(env, id, n, vue) {
   const o = await env.SEAU.get(cleVue(id, n, vue));
-  return o && (o.customMetadata || {}).h === vue.h ? o : null;
+  return vueAJour(o, vue) ? o : null;
 }
-// Assemble une vue, en dessinant ce qui lui manque. null : pas fini à l'heure « limite ».
-async function dessinerVue(env, id, n, vue, generation, limite) {
+// Assemble une vue, en dessinant ce qui lui manque. null : pas fini à l'heure « suivi.limite ». suivi.faites compte les
+// tuiles dessinées.
+async function dessinerVue(env, id, n, vue, generation, suivi) {
   const morceaux = [];
   for (const m of vue.membres) {
     const range = n === "2" ? await lireVue(env, id, "1", m) : await env.SEAU.get(cleTuile(id, m.dim, m.h));
     let image = range && new Uint8Array(await range.arrayBuffer());
     if (!image) {
-      if (Date.now() > limite) return null;
-      image = n === "2" ? await dessinerVue(env, id, "1", m, generation, limite) : await dessinerTuile(env, id, m.dim, m.h, generation, m.x, m.z);
+      if (Date.now() > suivi.limite) return null;
+      image = n === "2" ? await dessinerVue(env, id, "1", m, generation, suivi) : await dessinerTuile(env, id, m.dim, m.h, generation, m.x, m.z);
       if (!image && n === "2") return null;
-      if (!image) continue;   // fichier introuvable : la vue se fait sans cette région
+      if (!image) {
+        // Fichier introuvable : la vue se fait sans cette région. Simple coupure de lecture : à redemander.
+        if (await env.SEAU.head(id + "/objets/" + m.h)) return null;
+        continue;
+      }
+      if (n === "1") suivi.faites = (suivi.faites || 0) + 1;
     }
     const tete = new Uint8Array([m.x & 3, m.z & 3, 0, 0, 0, 0]);
     new DataView(tete.buffer).setUint32(2, image.length);
@@ -2354,18 +2361,19 @@ async function preparerTuiles(env, id, chemins) {
     }
   }
   if (!restants.length) {
-    const vues = await vuesDe(env, id, v.generation), vuesFaites = new Set();
+    const vues = await vuesDe(env, id, v.generation), vuesFaites = new Set(), suivi = { limite, faites: 0 };
     for (const { chemin, dim, rx, rz } of dessinees) for (const [n, d] of [["1", 2], ["2", 4]]) {
       const cle = dim + "/" + n + "/" + (rx >> d) + "/" + (rz >> d), vue = vues.get(cle);
       if (!vue || vuesFaites.has(cle)) continue;
       vuesFaites.add(cle);
       const tour = await attendreTourDeRendu();
       try {
-        if (!(await lireVue(env, id, n, vue)) && !(await dessinerVue(env, id, n, vue, v.generation, limite)) && !restants.includes(chemin)) restants.push(chemin);
+        if (!vueAJour(await env.SEAU.head(cleVue(id, n, vue)), vue) && !(await dessinerVue(env, id, n, vue, v.generation, suivi)) && !restants.includes(chemin)) restants.push(chemin);
       } finally {
         rendusActifs.delete(tour);
       }
     }
+    faites += suivi.faites;   // l'appli continue tant qu'il en vient
   }
   return { ok: true, faites, restants };
 }
@@ -2931,11 +2939,11 @@ async function menageServeur(env, salon, joursVersions) {
     }
     for (const cle of lot) compte.attente -= tailles.get(cle);
   }
-  // Tuiles de la carte qu'aucune génération gardée ne cite : effacées un jour au moins après leur dessin. Une
+  // Tuiles de la carte d'un ancien format, ou qu'aucune génération gardée ne cite : effacées un jour au moins après leur dessin. Une
   // tuile qui resservirait se redessine.
   if (salon !== "appli") {
     const tuiles = (await listerTout(seau, salon + "/tuiles/"))
-      .filter((o) => !o.key.startsWith(salon + "/tuiles/vues/") && !references.has(o.key.split("/").pop().replace(/\.png$/, "")) && maintenant - o.uploaded.getTime() > 86400000)
+      .filter((o) => !o.key.startsWith(salon + "/tuiles/vues/") && !(o.key.startsWith(salon + "/tuiles/v2/") && references.has(o.key.split("/").pop().replace(/\.png$/, ""))) && maintenant - o.uploaded.getTime() > 86400000)
       .map((o) => o.key);
     for (let i = 0; i < tuiles.length; i += 1000) await seau.delete(tuiles.slice(i, i + 1000));
   }
