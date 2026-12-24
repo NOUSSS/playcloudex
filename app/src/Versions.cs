@@ -34,7 +34,15 @@ namespace Cloudex
 
         // Cet exe se met à jour par GitHub : pas encore de cloud, ou celui d'une installation guidée (groupe de la racine).
         public static bool Suivies { get { return DeLExe > 0 && !ParLeCloud; } }
-        public static bool ParLeCloud { get { return !string.IsNullOrEmpty(Groupes.UrlAppli) && Connexion.InstallationDe(Groupes.UrlAppli) == null; } }
+        // La racine n'a plus aucun serveur et un autre groupe est suivi : son cloud ne répondrait plus.
+        public static bool ParLeCloud
+        {
+            get
+            {
+                return !string.IsNullOrEmpty(Groupes.UrlAppli) && Connexion.InstallationDe(Groupes.UrlAppli) == null
+                    && (Chemins.Groupe == null || !string.IsNullOrEmpty(Groupes.CodeAppli) || !string.IsNullOrEmpty(Groupes.CleAppli));
+            }
+        }
 
         static HttpWebRequest Requete(string chemin)
         {

@@ -580,13 +580,16 @@ verifie("le compte, lui, reste", r.statut === 200 && r.j.agents.length === 0, r.
 // beaucoup de réseaux à la fois, tout le monde l'est 10 min, sauf un compte déjà ouvert depuis ce réseau.
 const fausse = (i) => MOTS[i % 50] + " " + MOTS[(i * 7) % 900] + " " + MOTS[(i * 13) % 900] + " " + MOTS[(i * 31) % 900];
 const depuis = (ip, ph) => appel("/compte/synchro", { methode: "POST", entetes: { "CF-Connecting-IP": ip }, corps: { phrase: ph, appli: "appli-essai-0001", codes: [] } });
+for (let i = 0; i < 20; i++) await depuis("192.88.99." + (i % 5), fausse(i));
+r = await depuis("192.88.99.200", phrase);
+verifie("20 phrases fausses d'un même réseau : lui seul bloqué", r.statut === 429, r.j);
 for (let i = 0; i < 20; i++) await depuis("203.0.113." + (i % 5), fausse(i));
 r = await depuis("203.0.113.200", phrase);
-verifie("20 phrases fausses d'un même réseau : lui seul bloqué", r.statut === 429, r.j);
+verifie("20 phrases fausses de son propre réseau : un compte qui s'y est déjà ouvert passe", r.statut === 200, r.j);
 r = await depuis("198.51.100.7", phrase);
 verifie("un autre réseau passe", r.statut === 200, r.j);
 decalage += 61 * 60000;
-r = await depuis("203.0.113.200", phrase);
+r = await depuis("192.88.99.200", phrase);
 verifie("une heure plus tard : rouvert", r.statut === 200, r.j);
 for (let i = 0; i < 1000; i++) await depuis("10." + (i % 250) + "." + Math.floor(i / 250) + ".1", fausse(i));
 r = await depuis("192.0.2.7", phrase);

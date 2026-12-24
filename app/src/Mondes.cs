@@ -65,6 +65,12 @@ namespace Cloudex
         {
             var liste = new List<string>();
             var aVoir = new Stack<string>();
+            var racine = new DirectoryInfo(dossier);
+            if (Lien(racine))
+            {
+                if (liens != null) liens.Add(racine.Name);
+                return liste;
+            }
             aVoir.Push(dossier);
             while (aVoir.Count > 0)
             {

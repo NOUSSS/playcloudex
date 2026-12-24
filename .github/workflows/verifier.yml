@@ -18,25 +18,20 @@ permissions:
 
 jobs:
   bancs:
-    # Une PR tourne toujours chez GitHub. Sinon, RUNNER_LEGER à « vps-agents » : le runner du VPS, dont les minutes ne comptent pas. Supprimer la
-    # variable rend le job à GitHub (un job destiné à un runner éteint attend sans échouer).
-    runs-on: ${{ github.event_name != 'pull_request' && vars.RUNNER_LEGER || 'ubuntu-latest' }}
-    # Le VPS porte d'autres projets : un job peut y attendre sa place, et cette attente compte.
+    # Toujours une machine jetable de GitHub (AGENTS.md, « Commandes »).
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: runner.environment == 'github-hosted'
         with:
           node-version: 22
-      # Sans Playwright, le banc de la page d'un serveur se saute sans échouer. Notre runner a déjà Node et
-      # les bibliothèques de Chromium (--with-deps demande sudo), et garde le Chromium téléchargé.
-      - run: npm install --no-save playwright@1.63.0 && npx playwright install ${{ runner.environment == 'github-hosted' && '--with-deps' || '' }} chromium
-      # Le vrai code de l'appli, sous mono : notre runner l'a déjà. La DLL ne sert qu'à compiler.
-      - if: runner.environment == 'github-hosted'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq mono-devel
+      # Sans Playwright, le banc de la page d'un serveur se saute sans échouer.
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
+      # Le vrai code de l'appli, sous mono. La DLL ne sert qu'à compiler.
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq mono-devel
       - run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/webview2.zip" https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.4402.50/microsoft.web.webview2.1.0.4402.50.nupkg
           echo "ce932a5fc2e49a050839434eec3d31f8ff0b7cb8e2ffcc79cb541b256f4b1f2b  $RUNNER_TEMP/webview2.zip" | sha256sum -c

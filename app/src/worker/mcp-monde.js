@@ -59,7 +59,7 @@ export async function octetsObjet(env, id, h, max = OBJET_MAX) {
   return decompresser(o.body, max);
 }
 
-export const gunzip = (octets) => decompresser(new Response(octets).body, NBT_MAX);
+export const gunzip = (octets, max = NBT_MAX) => decompresser(new Response(octets).body, max);
 const estGzip = (o) => o && o.length > 2 && o[0] === 0x1f && o[1] === 0x8b;
 
 // Quelques fichiers gardés par instance : une conversation relit souvent la même région.
@@ -93,17 +93,19 @@ export async function jsonObjet(env, id, h) {
 }
 
 // Manifeste d'une génération : { generation, date, par, base, fichiers: { chemin: { h, t } } }.
-const manifestes = new Map();
+const manifestes = new Map();   // <id>/<generation> -> { m, t (octets) }
+const MANIFESTE_MAX = 20 * 1024 * 1024;   // comme cloudex-serveurs.js
 export async function manifeste(env, id, generation) {
   const cle = id + "/" + generation;
-  if (manifestes.has(cle)) return manifestes.get(cle);
+  if (manifestes.has(cle)) return manifestes.get(cle).m;
   const o = await env.SEAU.get(id + "/mondes/" + generation + ".json");
   if (!o) return null;
+  if (o.size > MANIFESTE_MAX) throw new Error("manifeste trop gros");
   const m = await o.json();
   if (!m.date && o.uploaded) m.date = o.uploaded.getTime();
   m.fichiers = m.fichiers || {};
-  manifestes.set(cle, m);
-  while (manifestes.size > 6) manifestes.delete(manifestes.keys().next().value);
+  manifestes.set(cle, { m, t: o.size || 0 });
+  while (manifestes.size > 6 || (manifestes.size > 1 && [...manifestes.values()].reduce((n, x) => n + x.t, 0) > MANIFESTE_MAX)) manifestes.delete(manifestes.keys().next().value);
   return m;
 }
 
@@ -125,7 +127,7 @@ const DECODEUR = new TextDecoder();
 // Lecteur NBT complet : objets sans prototype (une clé « __proto__ » reste une clé), longs en texte au-delà
 // de 2^53, tableaux de longs en Longs. « EnderItems » n'est jamais rendu : le coffre de l'Ender est privé,
 // comme sur le site.
-export function lireNbt(octets) {
+export function lireNbt(octets, valeursMax = NBT_VALEURS) {
   const d = new DataView(octets.buffer, octets.byteOffset, octets.byteLength);
   let i = 0, valeurs = 0;
   // Longueur d'un tableau : négative, ou plus longue que le fichier, elle est refusée.
@@ -133,7 +135,7 @@ export function lireNbt(octets) {
   const chaine = () => { const n = d.getUint16(i); i += 2; const t = DECODEUR.decode(octets.subarray(i, i + n)); i += n; return t; };
   const valeur = (type, profondeur) => {
     if (profondeur > 512) throw new Error("nbt trop profond");
-    if (++valeurs > NBT_VALEURS) throw new Error("nbt trop gros");
+    if (++valeurs > valeursMax) throw new Error("nbt trop gros");
     switch (type) {
       case 1: return d.getInt8(i++);
       case 2: i += 2; return d.getInt16(i - 2);
@@ -166,8 +168,8 @@ export function lireNbt(octets) {
 }
 
 // Un fichier NBT (.dat) : gzippé d'ordinaire (dans le gzip de R2), parfois brut.
-export async function nbtFichier(octets) {
-  return lireNbt(estGzip(octets) ? await gunzip(octets) : octets);
+export async function nbtFichier(octets, max = NBT_MAX, valeursMax = NBT_VALEURS) {
+  return lireNbt(estGzip(octets) ? await gunzip(octets, max) : octets, valeursMax);
 }
 
 // NBT → JSON lisible et borné : tableaux longs résumés, profondeur et longueur limitées.
@@ -262,7 +264,7 @@ function valeurTassee(o, bits, i) {
 export function sectionsDe(chunk) {
   const r = new Map();
   for (const s of (chunk && chunk.sections) || []) {
-    if (!s || typeof s.Y !== "number") continue;
+    if (!s || !Number.isInteger(s.Y) || s.Y < -128 || s.Y > 127) continue;
     const bs = s.block_states;
     if (!bs || !Array.isArray(bs.palette) || !bs.palette.length) continue;
     const etats = bs.palette.map(etatPalette);
@@ -287,17 +289,20 @@ export const AIRS = new Set(["air", "cave_air", "void_air"]);
 
 const nombre = (v, defaut = 0) => (Number.isFinite(v) ? v : defaut);
 
+// Un texte écrit par un joueur tient sur une ligne : ni retour à la ligne, ni caractère invisible.
+export const uneLigne = (t) => String(t == null ? "" : t).replace(/[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]+/g, " ");
 // Texte d'un composant de texte Minecraft (chaîne, JSON ou composé), sans mise en forme.
-export function texteMc(v, profondeur = 0) {
+export const texteMc = (v) => uneLigne(texteBrutMc(v));
+function texteBrutMc(v, profondeur = 0) {
   if (v == null || profondeur > 5) return "";
   if (typeof v === "string") {
-    if (/^[{["]/.test(v)) { try { return texteMc(JSON.parse(v), profondeur + 1); } catch (e) {} }
+    if (/^[{["]/.test(v)) { try { return texteBrutMc(JSON.parse(v), profondeur + 1); } catch (e) {} }
     return v;
   }
-  if (Array.isArray(v)) return v.map((x) => texteMc(x, profondeur + 1)).join("");
+  if (Array.isArray(v)) return v.map((x) => texteBrutMc(x, profondeur + 1)).join("");
   if (typeof v === "object") {
     const t = typeof v.text === "string" ? v.text : typeof v[""] === "string" ? v[""] : typeof v.translate === "string" ? v.translate : "";
-    return t + (Array.isArray(v.extra) ? v.extra.map((x) => texteMc(x, profondeur + 1)).join("") : "");
+    return t + (Array.isArray(v.extra) ? v.extra.map((x) => texteBrutMc(x, profondeur + 1)).join("") : "");
   }
   return String(v);
 }

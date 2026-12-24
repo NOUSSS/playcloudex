@@ -75,7 +75,22 @@ async function decompresseur(moduleOoz) {
   return { memoire, malloc: x.e, kraken: x.g };
 }
 
-const flux = async (octets, f) => new Uint8Array(await new Response(new Response(octets).body.pipeThrough(f)).arrayBuffer());
+// `maxi` : au-delà, on arrête de lire.
+async function flux(octets, f, maxi = Infinity) {
+  const lecteur = new Response(octets).body.pipeThrough(f).getReader(), morceaux = [];
+  let taille = 0;
+  for (;;) {
+    const { done, value } = await lecteur.read();
+    if (done) break;
+    taille += value.length;
+    if (taille > maxi) { lecteur.cancel().catch(() => {}); throw new Error("taille décompressée inattendue"); }
+    morceaux.push(value);
+  }
+  const r = new Uint8Array(taille);
+  let i = 0;
+  for (const m of morceaux) { r.set(m, i); i += m.length; }
+  return r;
+}
 
 // Le contenu d'un .sav, dans une mémoire à lui (on le modifie sur place).
 export async function ouvrir(octets, moduleOoz) {
@@ -87,8 +102,8 @@ export async function ouvrir(octets, moduleOoz) {
   if (brut > TAILLE_MAX) throw new Error("sauvegarde trop grosse");
   let r;
   if (magie === "PlZ") {
-    r = await flux(sorte === 0x32 ? octets.subarray(d + 12) : octets.subarray(d + 12, d + 12 + comp), new DecompressionStream("deflate"));
-    if (sorte === 0x32) r = await flux(r, new DecompressionStream("deflate"));
+    r = await flux(sorte === 0x32 ? octets.subarray(d + 12) : octets.subarray(d + 12, d + 12 + comp), new DecompressionStream("deflate"), sorte === 0x32 ? TAILLE_MAX : brut);
+    if (sorte === 0x32) r = await flux(r, new DecompressionStream("deflate"), brut);
   } else if (magie === "PlM") {
     // Un décompresseur par fichier : sa mémoire part avec lui.
     const o = await decompresseur(moduleOoz);

@@ -34,6 +34,7 @@ http.createServer((q, r) => {
   q.on("data", (d) => (corps += d));
   q.on("end", () => {
     if (q.url === "/reglage") { remettre(JSON.parse(corps)); return r.end("ok"); }
+    if (q.url === "/desc.xml" && reglage.profonde) return r.end(desc.replace("/ctl/IPConn", "<a>".repeat(60000) + "</a>".repeat(60000)));
     if (q.url === "/etat") { r.setHeader("content-type", "application/json"); return r.end(JSON.stringify({ redirections, journal })); }
     // Le Worker (/direct/essai) : se connecte au port d'ici et vérifie le mot ; réponse en deux morceaux.
     if (q.url === "/direct/essai") {
