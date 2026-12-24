@@ -38,7 +38,7 @@ le monde le suit.
 ## Tes données restent chez toi
 
 Tes mondes, tes joueurs et tes sauvegardes sont sur vos PC et sur ton propre compte Cloudflare. Cloudex n'a pas de serveur à
-lui : son créateur ne voit ni tes mondes ni tes joueurs. Le code est ouvert, tu peux vérifier.
+lui. Nous ne voyons ni tes mondes ni tes joueurs. Le code est ouvert, tu peux vérifier.
 
 La page d'un serveur se partage par un lien. Elle montre les joueurs et la carte, jamais l'adresse à un inconnu.
 
