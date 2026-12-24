@@ -457,6 +457,7 @@ namespace SurvieGifi
         public static readonly Regex IdValide = new Regex("^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$");
 
         public bool Palworld { get { return Jeu == "palworld"; } }
+        public bool Pvp;                                       // serveur PvP (Pvp.cs) : ni version, ni réglages, ni Bedrock au choix
 
         string Dossier { get { return Path.Combine(Chemins.Serveurs, Id); } }
 
@@ -471,6 +472,7 @@ namespace SurvieGifi
                 throw new Exception("le dossier serveurs\\" + Id + " existe déjà sur ce PC");
             if (Palworld) return CreerPalworld();
 
+            if (Pvp) { Bedrock = false; SourceMinecraft = null; Modes.Clear(); }
             Etape("verif", SourceMinecraft != null ? "Vérification du monde et de l'adresse…" : "Vérification du nom et de l'adresse…", 0, 0);
             if (SourceMinecraft != null)
             {
@@ -488,8 +490,12 @@ namespace SurvieGifi
             Directory.CreateDirectory(temp);
             try
             {
-                Telecharger(temp);
-                Preparer(temp);
+                if (Pvp) PreparerPvp(temp);
+                else
+                {
+                    Telecharger(temp);
+                    Preparer(temp);
+                }
                 if (SourceMinecraft == null && Modes.Count > 0) Modrinth.PoserModes(temp, Version, Modes, (texte, fait, total) => Etape("telechargement", texte, fait, total), Annulation);
                 if (SourceMinecraft != null)
                     MondesSolo.Copier(SourceMinecraft, temp, (fait, total) => Etape("lancement", "Copie du monde (l'original n'est pas touché)…", fait, total), Annulation);
@@ -656,6 +662,7 @@ namespace SurvieGifi
             }
             if (origine != null) corps["origine"] = origine;
             if (!Bedrock && !Palworld) corps["bedrock"] = false;
+            if (Pvp) corps["genre"] = ServeurPvp.Genre;
             if (Joignable) corps["dns"] = Id;
             if (Joignable && Domaine != null) corps["domaine"] = Domaine;
             if (Joignable) corps["relais"] = "libre";   // le premier emplacement libre (ses deux ports)
@@ -706,10 +713,26 @@ namespace SurvieGifi
             }
         }
 
-        void Preparer(string temp)
+        // ViaVersion laisse entrer les Minecraft d'aujourd'hui ; l'appli le tient à jour comme sur les autres serveurs.
+        void PreparerPvp(string temp)
+        {
+            Etape("telechargement", "Recherche du serveur PvP…", 0, 0);
+            var via = Plugins.Derniers().First(p => p.Fichier == @"plugins\ViaVersion.jar");
+            AccepterEula(temp);
+            ServeurPvp.Installer(temp, Nom, (texte, fait, total) => Etape("telechargement", texte, fait, total), Annulation);
+            Web.Fichier(via.Url, Path.Combine(temp, via.Fichier), via.Sha256, (fait, total) => Etape("telechargement", via.Nom + "…", fait, total), Annulation);
+            Performances.MarquerSimulation(temp);
+        }
+
+        static void AccepterEula(string temp)
         {
             File.WriteAllText(Path.Combine(temp, "eula.txt"),
                 "# EULA de Minecraft (https://aka.ms/MinecraftEULA) acceptée par l'admin en créant le serveur.\neula=true\n");
+        }
+
+        void Preparer(string temp)
+        {
+            AccepterEula(temp);
             // N'écoute que sur ce PC ; l'appli ouvre le réseau au lancement si les joueurs peuvent entrer (Direct.cs).
             File.WriteAllText(Path.Combine(temp, "server.properties"),
                 "server-ip=127.0.0.1\nserver-port=" + PortLocal + "\nenable-query=false\nenable-rcon=false\n" +
@@ -747,7 +770,7 @@ namespace SurvieGifi
         void PremierLancement(string temp)
         {
             bool importe = SourceMinecraft != null;
-            Etape("lancement", importe ? "Paper ouvre le monde…" : "Premier lancement de Paper (création du monde)…", 0, 0);
+            Etape("lancement", importe ? "Paper ouvre le monde…" : Pvp ? "Premier lancement du serveur (création des cartes)…" : "Premier lancement de Paper (création du monde)…", 0, 0);
             var infos = new ProcessStartInfo(Chemins.Java,
                 "-Xms1G -Xmx2G -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -Dterminal.jline=false -Dterminal.ansi=false -jar server.jar --nogui")
             {
@@ -793,7 +816,7 @@ namespace SurvieGifi
                 while (!pret.IsSet && !p.HasExited && DateTime.Now < limite && !Annulation.IsCancellationRequested) pret.Wait(500);
                 bool ok = pret.IsSet;
                 // Les règles de jeu d'un monde importé sont les siennes.
-                if (ok && !importe && !p.HasExited && !Annulation.IsCancellationRequested) AppliquerReglages(entree, reponses, dernieres);
+                if (ok && !importe && !Pvp && !p.HasExited && !Annulation.IsCancellationRequested) AppliquerReglages(entree, reponses, dernieres);
                 if (!p.HasExited)
                 {
                     try { entree.WriteLine("stop"); }
@@ -809,7 +832,7 @@ namespace SurvieGifi
                 {
                     string fin;
                     lock (dernieres) fin = string.Join(" | ", dernieres);
-                    throw new Exception("Paper n'a pas démarré (" + fin + ")");
+                    throw new Exception((Pvp ? "le serveur" : "Paper") + " n'a pas démarré (" + fin + ")");
                 }
                 if (sansBedrock) Remarques.Add(Plugins.SansBedrock(Version));
             }
@@ -2062,6 +2085,8 @@ namespace SurvieGifi
             infos.EnvironmentVariables["CLOUDEX_CODE"] = s.Code;
             infos.EnvironmentVariables["CLOUDEX_SERVEUR"] = s.Id;
             infos.EnvironmentVariables["CLOUDEX_NOM"] = s.Nom ?? s.Id;
+            string adresse = Json.Texte(s.Adresses, "java");
+            if (!string.IsNullOrEmpty(adresse)) infos.EnvironmentVariables["CLOUDEX_ADRESSE"] = adresse;   // serveur PvP : affichée en jeu
             string site = Instance.PageSite(s.Id);
             if (site != null) infos.EnvironmentVariables["CLOUDEX_SITE"] = site;
         }
@@ -2122,6 +2147,25 @@ namespace SurvieGifi
                 if (t.StartsWith("-")) l.Add(SansGuillemets(t.Substring(1)));
             }
             return l;
+        }
+
+        // Chaque valeur de « modele », là où elle est différente. Pas les listes. Vrai si quelque chose a changé.
+        public bool Reprendre(ConfigYaml modele)
+        {
+            bool change = false;
+            var pile = new List<KeyValuePair<int, string>>();
+            foreach (var l in modele.lignes)
+            {
+                var m = Cle.Match(l);
+                if (Vide(l) || !m.Success) continue;
+                while (pile.Count > 0 && pile[pile.Count - 1].Key >= m.Groups[1].Length) pile.RemoveAt(pile.Count - 1);
+                pile.Add(new KeyValuePair<int, string>(m.Groups[1].Length, m.Groups[2].Value));
+                string chemin = string.Join("/", pile.Select(p => p.Value)), valeur = m.Groups[3].Value;
+                if (valeur == "" || Valeur(chemin) == SansGuillemets(valeur)) continue;
+                Ecrire(chemin, valeur);
+                change = true;
+            }
+            return change;
         }
 
         static string SansGuillemets(string s)
