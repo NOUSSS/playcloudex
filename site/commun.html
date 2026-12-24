@@ -33,15 +33,14 @@
   :is(.bouton, .pl-bouton):hover:not(:disabled) { background: var(--survol); color: var(--texte); }
   :is(.bouton, .pl-bouton)[aria-pressed="true"]:not(:disabled) { background: var(--choisi); border-color: var(--texte-2); }
   :is(.bouton, .pl-bouton).principal { background: var(--cle); border-color: var(--cle); color: var(--encre); }
-  :is(.bouton, .pl-bouton).principal:hover:not(:disabled) { background: color-mix(in srgb, var(--cle) 86%, #fff); color: var(--encre); }
+  :is(.bouton, .pl-bouton).principal:hover:not(:disabled) { background: color-mix(in srgb, var(--cle) 86%, #fff); border-color: color-mix(in srgb, var(--cle) 86%, #fff); color: var(--encre); }
   :is(.bouton, .pl-bouton).danger { border-color: var(--danger-bord); color: var(--danger-texte); }
   :is(.bouton, .pl-bouton).danger:hover:not(:disabled) { background: #4f2522; color: #ffdcd8; }
   :is(.bouton, .pl-bouton).landing { height: 48px; padding: 0 22px; font-size: 17px; font-weight: 700; }
   :is(.bouton, .pl-bouton):active:not(:disabled) { transform: scale(.97); }
-  :is(.bouton, .pl-bouton):disabled { opacity: .6; cursor: progress; }
-  :is(.bouton, .pl-bouton):disabled[title] { opacity: .5; cursor: default; }   /* le titre dit pourquoi il ne se clique pas */
+  :is(.bouton, .pl-bouton):disabled { opacity: .6; cursor: default; }
   :is(.bouton, .pl-bouton)[aria-busy="true"] { cursor: progress; }
-  :is(.bouton, .pl-bouton).charge { position: relative; color: transparent !important; cursor: progress; }
+  :is(.bouton, .pl-bouton).charge { position: relative; opacity: 1; color: transparent !important; cursor: progress; }
   :is(.bouton, .pl-bouton).charge > * { visibility: hidden; }
   :is(.bouton, .pl-bouton).charge::after { content: ""; position: absolute; inset: 0; margin: auto; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--texte); border-right-color: transparent; animation: tourne .7s linear infinite; }
   :is(.bouton, .pl-bouton).principal.charge::after { border-color: var(--encre); border-right-color: transparent; }

@@ -74,7 +74,7 @@
   .ge-sauv b { font-weight: 600; } .ge-sauv.actuelle b { color: var(--cle); }
   .ge-sauv > span { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; color: var(--texte-2); }
   .ge-sauv small { font-size: 13px; color: var(--texte); }
-  .ge .ge-sauv .pl-bouton:disabled { cursor: default; } .ge-sauv .ge-ico { width: 14px; height: 14px; }
+  .ge-sauv .ge-ico { width: 14px; height: 14px; }
 
   .ge-liste { display: grid; gap: 4px; max-height: min(420px, 55vh); overflow-y: auto; margin: 16px 0 0; padding: 0; }
   .ge-liste li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 44px; list-style: none; }
@@ -630,7 +630,7 @@
   const octets = (n) => (n >= 1e9 ? (n / 1073741824).toFixed(1).replace(".", ",") + " Go" : Math.max(1, Math.round(n / 1048576)) + " Mo");
   function pageSauvegardes(zone, depart) {
     let c = depart, lues = null, refus = null, lecture = false, retour = null, cle = null, faite = null;
-    const liste = el("div"), note = el("p", { class: "ge-note" }), taille = el("p", { class: "ge-note" }), relire = bouton("Actualiser", () => lire(), "discret", "relance"), page = el("div", { class: "ge" }, el("div", { class: "ge-fin" }, relire), note, liste, taille);
+    const liste = el("div"), note = el("p", { class: "ge-note" }), taille = el("p", { class: "ge-note" }), relire = bouton("Actualiser", () => lire(), "", "relance"), page = el("div", { class: "ge" }, el("div", { class: "ge-fin" }, relire), note, liste, taille);
     zone.replaceChildren(page);
     async function lire() {
       if (lecture) return;
@@ -647,7 +647,7 @@
       if (vide) vide.remove();
       const k = JSON.stringify([c.pc && c.pc.pc, m.ouvert, m.g.majMonde || 0]);
       if (m.ouvert && k !== cle && !lecture && !retour) { cle = k; lire(); return; }
-      relire.style.border = "2px solid var(--bord)"; occuper(relire, lecture);
+      occuper(relire, lecture);
       const l = (lues && lues.liste) || [], enMarche = m.mode === "moi" && !!m.g.retourEnMarche && c.etat.etat === "enligne" && !c.etat.passage, permis = c.peut("sauvegardes"), possible = permis && (m.libre || enMarche) && !retour;
       const raison = possible ? "" : !m.ouvert ? "Cloudex est fermé" : !permis ? "L’admin ne te laisse pas revenir à une sauvegarde" : m.hote ? m.hote + " héberge. Possible quand le serveur sera éteint" : m.mode === "moi" && m.enMarche && !m.g.retourEnMarche ? "Arrête d’abord le serveur" : "Réessaie dans un instant";
       const texte = refus || (!lues ? "Chargement…" : lues.cloudMuet ? "Le cloud ne répond pas. Seules les sauvegardes de ce PC sont là." : !l.length ? "Aucune sauvegarde pour l’instant. La première arrive quelques minutes après le démarrage du serveur." : !permis ? "L’admin ne te laisse pas revenir à une sauvegarde de ce serveur." : m.mode === "moi" && m.enMarche && !m.g.retourEnMarche ? "Arrête le serveur pour revenir à une sauvegarde." : "");

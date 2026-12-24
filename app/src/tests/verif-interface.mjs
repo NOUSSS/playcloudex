@@ -51,13 +51,15 @@ const parValeur = new Map([...noms].filter(([, v]) => /^(#|rgba)/.test(v)).rever
 const PROPRES = { "site/index.html": ["--police", "--marge"] };
 const ALLURE = /^(background|color|border|box-shadow|text-shadow|opacity|filter|outline|transition|text-decoration|text-transform|letter-spacing)(-|$)|^font(-family|-weight|-style)?$/;
 const COMPOSANT = /(?<![\w-])(?:pl-)?bouton(?![\w-])/;
+const VARIANTES = new Set([...styles(COMMUN)[0].css.matchAll(/\.pl-bouton\)\.(\w+)/g)].map((m) => m[1]));
 // Classes et identifiants posés sur un bouton : « .md-carre » seul le vise aussi.
 const compagnons = new Set();
-for (const f of pages.filter((f) => f.startsWith("site/"))) for (const m of readFileSync(depot + "/" + f, "utf8").matchAll(/\bclasse?(?:=|: )"([^"]*)"([^>{}]{0,120})/g)) {
-  if (!COMPOSANT.test(m[1])) continue;
-  for (const n of m[1].split(/\s+/)) if (/^[\w-]+$/.test(n)) compagnons.add("." + n);
-  const id = /\bid(?:=|: )"([\w-]+)"/.exec(m[2]); if (id) compagnons.add("#" + id[1]);
+for (const f of pages.filter((f) => f.startsWith("site/"))) for (const m of readFileSync(depot + "/" + f, "utf8").matchAll(/([^<>{}]{0,120})\bclasse?(?:=|: )"([^"]*)"([^<>{}]{0,120})/g)) {
+  if (!COMPOSANT.test(m[2])) continue;
+  for (const n of m[2].split(/\s+/)) if (/^[\w-]+$/.test(n) && !VARIANTES.has(n)) compagnons.add("." + n);
+  for (const id of (m[1] + m[3]).matchAll(/\bid(?:=|: )"([\w-]+)"/g)) compagnons.add("#" + id[1]);
 }
+for (const f of pages) for (const m of readFileSync(depot + "/" + f, "utf8").matchAll(/\b(\w+) = bouton\(.{0,200}?\b\1\.id = "([\w-]+)"/g)) compagnons.add("#" + m[2]);
 const vise = (selecteur) => {
   const dernier = selecteur.trim().replace(/:(?:not|has)\((?:[^()]|\([^()]*\))*\)/g, "").split(/[\s>+~]+(?![^(]*\))/).pop();
   return /^(a|button)?[.#:]/.test(dernier) && (dernier.match(/[.#][\w-]+/g) || []).some((n) => compagnons.has(n));
@@ -68,7 +70,7 @@ for (const f of pages.filter((f) => f.startsWith("site/") && f !== COMMUN)) {
     for (const m of css.matchAll(/#[0-9a-f]{6}\b|rgba\([^)]*\)/gi)) if (parValeur.has(m[0].toLowerCase())) dire(f, ligne(debut + m.index), m[0] + " écrit en clair (var(" + parValeur.get(m[0].toLowerCase()) + "))");
     for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       const ici = ligne(debut + m.index + m[1].length), regles = m[2].split(";").map((d) => d.split(":")[0].trim());
-      if (/:root\s*$/.test(m[1])) for (const n of regles) if (noms.has(n) && !(PROPRES[f] || []).includes(n)) dire(f, ici, n + " redéfini (il vient de " + COMMUN + ")");
+      for (const n of regles) if (noms.has(n) && n !== "--cle" && !(PROPRES[f] || []).includes(n)) dire(f, ici, n + " redéfini (il vient de " + COMMUN + ")");
       const peint = regles.filter((n) => ALLURE.test(n));
       if (peint.length && m[1].split(/,(?![^(]*\))/).some(vise)) dire(f, ici, "bouton repeint (" + peint.join(", ") + ") : une variante de " + COMMUN);
     }
