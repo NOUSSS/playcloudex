@@ -1,4 +1,4 @@
-﻿# Déploie le Worker « survie-gifi » (coordination du serveur partagé) sur Cloudflare.
+﻿# Déploie le Worker des serveurs (« cloudex-serveurs », ou « worker » de reglages.json) sur Cloudflare.
 # Cinq modules : survie-gifi.js (principal), canal.js (site et PC des joueurs), palworld.js (lecture des mondes Palworld), ses tables
 # palworld-donnees.js et ooz.wasm (décompresseur Oodle qu'il importe ; un Worker ne compile pas de
 # WebAssembly à la volée).
@@ -14,12 +14,12 @@ param([switch]$Secrets, [switch]$JetonDns)
 $ErrorActionPreference = 'Stop'
 $jeton = $env:CLOUDFLARE_API_TOKEN
 if (-not $jeton) { throw 'Définis CLOUDFLARE_API_TOKEN avant de lancer ce script.' }
-$nom = 'survie-gifi'
 $ici = Split-Path -Parent $MyInvocation.MyCommand.Path
 $racine = (Resolve-Path (Join-Path $ici '..\..\..')).Path
 . (Join-Path $ici '..\reglages.ps1')
 $reglages = LireReglages $racine
 $compte = $reglages.compte
+$nom = $reglages.worker
 $api = "https://api.cloudflare.com/client/v4/accounts/$compte"
 $entete = @{ Authorization = "Bearer $jeton" }
 
@@ -39,13 +39,17 @@ function Verifier($reponse, $etape) {
 
 # Première fois : il faut créer la classe du Durable Object (migration v1).
 $existants = (Invoke-RestMethod -Headers $entete "$api/workers/scripts").result | ForEach-Object { $_.id }
+# Installée sous l'ancien nom : sans ce refus, un deuxième Worker naîtrait à côté, sans les serveurs.
+if ($existants -notcontains $nom -and $existants -contains 'survie-gifi') {
+    throw 'Cette installation tourne sous le nom survie-gifi : ajoute "worker": "survie-gifi" et "seau": "survie-gifi" dans reglages.json.'
+}
 $meta = [ordered]@{
     main_module        = 'survie-gifi.js'
     compatibility_date = '2026-06-01'
     # node:zlib (inflateSync) pour décompresser vite les régions de la carte.
     compatibility_flags = @('nodejs_compat')
     bindings           = @(
-        @{ type = 'r2_bucket'; name = 'SEAU'; bucket_name = 'survie-gifi' },
+        @{ type = 'r2_bucket'; name = 'SEAU'; bucket_name = $reglages.seau },
         @{ type = 'durable_object_namespace'; name = 'COORD'; class_name = 'Coordinateur' },
         # Réglages de cette installation (reglages.json) : domaine des adresses de jeu, sa zone, le site.
         @{ type = 'plain_text'; name = 'DOMAINE'; text = $reglages.domaine },
@@ -91,7 +95,7 @@ if ($JetonDns) {
     $groupe = (Invoke-RestMethod -Headers $entete "$api/tokens/permission_groups?name=DNS%20Write").result | Select-Object -First 1
     if (-not $groupe) { throw 'Permission « DNS Write » introuvable chez Cloudflare.' }
     $corps = @{
-        name     = ('survie-gifi : DNS de ' + $reglages.domaine)
+        name     = ($nom + ' : DNS de ' + $reglages.domaine)
         policies = @(@{
             effect            = 'allow'
             resources         = @{ "com.cloudflare.api.account.zone.$zone" = '*' }

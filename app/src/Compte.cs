@@ -18,7 +18,7 @@ namespace SurvieGifi
 {
     static class Compte
     {
-        // cloudex-mcp est déployé à côté de survie-gifi : survie-gifi.<compte>.workers.dev donne
+        // cloudex-mcp est déployé à côté de cloudex-serveurs : cloudex-serveurs.<compte>.workers.dev donne
         // cloudex-mcp.<compte>.workers.dev ; installation guidée (worker/installation.json) : cloudex-agents
         // à côté de cloudex. null pour une autre adresse (pas de Mon compte).
         public static string Base
@@ -28,8 +28,10 @@ namespace SurvieGifi
                 Uri u;
                 if (Connexion.Installation != null) return "https://cloudex-agents." + Connexion.Installation + ".workers.dev";
                 if (!Connexion.Prete || !Uri.TryCreate(Connexion.Url, UriKind.Absolute, out u)) return null;
-                if (u.Scheme != "https" || !u.Host.StartsWith("survie-gifi.", StringComparison.OrdinalIgnoreCase)) return null;
-                return "https://cloudex-mcp." + u.Host.Substring("survie-gifi.".Length);
+                if (u.Scheme != "https") return null;
+                foreach (string nom in new[] { "cloudex-serveurs.", "survie-gifi." })   // survie-gifi : installations d'avant le 24/12/2026
+                    if (u.Host.StartsWith(nom, StringComparison.OrdinalIgnoreCase)) return "https://cloudex-mcp." + u.Host.Substring(nom.Length);
+                return null;
             }
         }
 

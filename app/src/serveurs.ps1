@@ -76,7 +76,7 @@ if ($Supprimer -or $Restaurer) {
     } catch {
         $detail = if ($_.ErrorDetails) { $_.ErrorDetails.Message } else { $_.Exception.Message }
         if ($detail -match '"heberge"') { throw "Quelqu'un héberge $Id : réessaie quand il est arrêté." }
-        if ($detail -match '"principal"') { throw "Survie Lagon (principal) ne se supprime pas." }
+        if ($detail -match '"principal"') { throw "Ce serveur (principal) ne se supprime pas." }
         if ($detail -match '"absent"') { throw "Aucun serveur $(if ($Supprimer) { '' } else { 'supprimé ' })d'identifiant $Id." }
         if ($detail -match '"jeu"') { throw "Cloudex ne fait plus tourner le jeu de $Id : ses mondes restent dans le cloud, mais il ne revient pas dans la liste." }
         throw "Refusé : $detail"
