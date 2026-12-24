@@ -154,9 +154,9 @@
      écrans où il paraît (montrerEcran). */
   .accueil { overflow-y: auto; }
   .accueil[data-ecran="choix"] .accueil-corps { width: min(680px, 100%); }
-  /* La liste laisse place au formulaire puis revient : ce qui est au-dessus ne bouge pas. */
-  .accueil[data-ecran="adresse"] { align-items: start; padding-top: max(24px, 14vh); }
-  .accueil[data-ecran="adresse"] .accueil-corps { width: min(480px, 100%); }
+  /* D'une étape à l'autre, logo et titre ne bougent pas : seul ce qui est dessous change. */
+  .accueil:not([data-ecran="choix"]) { align-items: start; padding-top: max(24px, 14vh); }
+  .accueil:not([data-ecran="choix"]) .accueil-corps { width: min(480px, 100%); }
   /* Ce qui apparaît entre en douceur ; ce qui reste à l'écran ne rejoue rien. */
   .accueil-corps > :not(.logo, h1), .accueil-corps > #suiteDomaine > * { animation: entree .24s ease-out backwards; }
   .accueil-corps > #btnPret { animation-delay: .16s; }
