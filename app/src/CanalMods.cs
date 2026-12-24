@@ -91,6 +91,7 @@ namespace SurvieGifi
         {
             if (apercu) return "pas dans l'aperçu";
             if (actuel == null || EstPalworld) return "ce serveur n'a pas de mods";
+            if (EstPvp) return "un serveur PvP ne se modifie pas : Cloudex le tient à jour";
             return null;
         }
 

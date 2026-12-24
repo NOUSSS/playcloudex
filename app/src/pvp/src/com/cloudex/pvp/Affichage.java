@@ -89,7 +89,7 @@ final class Affichage {
         if (t.vie != null && !t.vie.getDisplayName().equals(sous)) { t.vie.unregister(); t.vie = null; }
         if (sous != null && t.vie == null) { t.vie = t.s.registerNewObjective("vie", "dummy"); t.vie.setDisplayName(sous); t.vie.setDisplaySlot(DisplaySlot.BELOW_NAME); }
         if (sous != null) for (Player x : c.presents()) { int v = c.mode.voirSante ? (int) Math.ceil(x.getHealth() + ((CraftPlayer) x).getHandle().getAbsorptionHearts()) : c.jeu.sousNom(c.membre(x)); if (t.vie.getScore(x.getName()).getScore() != v) t.vie.getScore(x.getName()).setScore(v); }
-        String pied = "\n§7" + Bukkit.getOnlinePlayers().size() + " en ligne §8· §7ping " + couleurPing(ping(j)) + "\n§b" + pvp.adresse;
+        String pied = "\n§7" + Bukkit.getOnlinePlayers().size() + " en ligne §8· §7ping " + couleurPing(ping(j)) + (pvp.adresse.isEmpty() ? "" : "\n§b" + pvp.adresse);
         if (pvp.tic % 60 == 0 && !pied.equals(t.pied) || t.pied.isEmpty()) { t.pied = pied; j.setPlayerListHeaderFooter(TextComponent.fromLegacyText("\n" + Texte.TITRE + "\n"), TextComponent.fromLegacyText(pied)); }
     }
 
@@ -154,7 +154,7 @@ final class Affichage {
         return l;
     }
 
-    void fin(List<String> l) { l.add("  "); l.add("§b" + pvp.adresse); l.add("§8§r" + "§8§m                    "); }
+    void fin(List<String> l) { if (!pvp.adresse.isEmpty()) { l.add("  "); l.add("§b" + pvp.adresse); } l.add("§8§r" + "§8§m                    "); }
 
     static String pastilles(Combat c, Combat.Equipe e) {
         int n = Math.min(c.points, 7);

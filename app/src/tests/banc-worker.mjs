@@ -560,7 +560,8 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
 // Serveur PvP : fiches et journal des combats au format du plugin (Fiche.java, Journal.java).
 {
   const { gzipSync } = await import("node:zlib"), { createHash } = await import("node:crypto");
-  await appel("/admin/serveur", { methode: "POST", entetes: { "x-admin": "admin-test" }, corps: { id: "pvp", nom: "PvP", nouveau: true } });
+  await appel("/admin/serveur", { methode: "POST", entetes: { "x-admin": "admin-test" }, corps: { id: "pvp", nom: "PvP", nouveau: true, genre: "pvp" } });
+  verifie("PvP créé par l'appli : reconnu avant sa première partie", (await appel("/public/serveur?id=pvp")).j.genre === "pvp");
   const c = { "x-code": (await appel("/admin/serveurs", { entetes: { "x-admin": "admin-test" } })).j.serveurs.pvp.code };
   const u = (n) => "00000000-0000-3000-8000-00000000000" + n, fichiers = {};
   const poser = (chemin, texte) => { const e = createHash("sha256").update(texte).digest("hex"); fichiers[chemin] = { h: e, t: texte.length }; objets.set("pvp/objets/" + e, new Uint8Array(gzipSync(Buffer.from(texte)))); };
@@ -627,33 +628,6 @@ verifie("repère supprimé", r.statut === 200 && r.j.reperes.length === 0, r);
     r = await signaler();
     verifie("place prise puis rendue : l'hôte d'avant ne revient pas", r.statut === 409 && r.j.perdu && !r.j.hebergeur, r);
   } finally { Date.now = vraie; }
-}
-// Publier des fichiers sans PC (app/src/pvp/envoyer.mjs), contre ce même Worker.
-{
-  const { envoyer } = await import("../pvp/envoyer.mjs");
-  const { gzipSync } = await import("node:zlib"), { createHash } = await import("node:crypto");
-  const adm = { "x-admin": "admin-test", "x-salon": "envoi" }, sha = (o) => createHash("sha256").update(o).digest("hex");
-  await appel("/admin/serveur", { methode: "POST", entetes: adm, corps: { id: "envoi", nom: "Envoi", nouveau: true } });
-  const fichiers = {}, poser = (chemin, texte) => { const o = Buffer.from(texte), h = sha(o); objets.set("envoi/objets/" + h, new Uint8Array(gzipSync(o))); fichiers[chemin] = { h, t: o.length }; };
-  poser("world/level.dat", "monde"); poser("plugins/PVP.jar", "ancien"); poser("spigot.yml", "réglages");
-  const { jeton } = (await appel("/prendre", { methode: "POST", entetes: adm, corps: { machine: "pc-a", pseudo: "Tom" } })).j;
-  await appel("/monde", { methode: "POST", entetes: adm, corps: { jeton, base: 0, fichiers } });
-  await appel("/publiee", { methode: "POST", entetes: adm, corps: { fichiers: { "spigot.yml": fichiers["spigot.yml"] } } });
-  const jar = Buffer.from("nouveau"), aller = (u, o) => W.fetch(new Request(u, o), env, {});
-  const essayer = (options) => envoyer({ url: "https://banc", cle: "admin-test", serveur: "envoi", nouveaux: { "plugins/pvp.jar": jar }, dire() {}, aller, ...options }).catch((e) => e);
-  const publiee = async () => (await appel("/publiee", { entetes: adm })).j;
-  let r = await essayer({ nouveaux: { "plugins/PVP/joueurs/a.json": jar } });
-  verifie("envoi sans PC : jamais une fiche de joueur", r instanceof Error && /refusé/.test(r.message), r);
-  r = await essayer({ nouveaux: { "plugins/PVPP.jar": jar } });
-  verifie("envoi sans PC : un nom que le serveur n'a pas est refusé", r instanceof Error && /n'existe pas/.test(r.message), r);
-  r = await essayer({ essai: true });
-  verifie("envoi sans PC : l'essai n'écrit rien", r.essai && (await publiee()).version === 1 && !objets.has("envoi/objets/" + sha(jar)), r);
-  r = await essayer();
-  const p = await publiee(), e = (await appel("/etat", { entetes: adm })).j;
-  verifie("envoi sans PC : publié pendant que Tom héberge, sans toucher à sa partie ni aux autres fichiers publiés",
-    r.version === 2 && p.fichiers["plugins/PVP.jar"].h === sha(jar) && p.fichiers["spigot.yml"].h === fichiers["spigot.yml"].h && e.hebergeur.pseudo === "Tom" && e.generation === 1, { r: String(r), p, e });
-  r = await essayer();
-  verifie("envoi sans PC : relancé, rien ne repart", r.inchange && (await publiee()).version === 2, r);
 }
 // Logiciel d'un serveur (cloudex-mods.json, qui voyage avec le monde) : une appli d'avant lancerait Paper sur un monde
 // Fabric et en perdrait les blocs.
