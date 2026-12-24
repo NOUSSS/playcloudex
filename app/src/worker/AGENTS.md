@@ -23,6 +23,9 @@
 - `s.relais` (« e1 »…) n'est plus un relais : c'est l'emplacement du serveur, d'où viennent ses ports.
   Le nom reste pour le registre et les applis d'avant. Les clés playit et du relais restent dans le
   registre, sans servir.
+- Fichiers effacés à la main dans R2 : aucune copie de secours en plus (choix de nouss), on répare avec ce qui reste
+  (`/monde/manques`, `/admin/registre/refaire`). Un registre absent se dit 503, jamais 401 ni registre vide : une appli
+  ou un compte y perdrait ses serveurs. Il ne passe pour une installation neuve que si aucun monde n'est dans R2.
 - `/dns` ne touche qu'aux entrées marquées `[appli:<id>]` dans leur commentaire ; les entrées de
   Survie Lagon sont faites à la main.
 - Domaines d'une installation guidée : `registre.domaines` dit chez qui ils sont, sans secret. Les jetons
@@ -32,8 +35,11 @@
   morts d'une partie abandonnée par un retour à une sauvegarde restent (choix de nouss).
 - Carte : un chunk pré-généré que personne n'a vu n'est pas dessiné (`filtrePregen`) ; ni villages
   ni portails trouvés tout seuls, seulement les repères ajoutés (choix de nouss).
+- `carte.wasm` (dessin de la carte) vient de `carte/` : le refaire avec `carte/construire.sh` et le commiter dans la
+  même PR. Il ne relit que ses propres PNG : si leur format ou le dessin change, changer aussi `tuiles/v2` (`cleTuile`)
+  et le numéro au début de l'empreinte des vues, puis redemander les images une fois en ligne.
 - Le coffre de l'Ender n'est jamais lu.
-- `canal.js`, `palworld.js`, `palworld-donnees.js`, `ooz.wasm` et `cloudex-serveurs.js` se déploient ensemble.
+- `canal.js`, `palworld.js`, `palworld-donnees.js`, `ooz.wasm`, `carte.wasm` et `cloudex-serveurs.js` se déploient ensemble.
   `palworld-donnees.js` est généré depuis paldb.cc par un script hors dépôt
   (`/mnt/project-files/palworld/outils/gen-donnees.py`), à relancer après une mise à jour du jeu.
 - Offre gratuite de Cloudflare : 10 ms de calcul par requête dans un Worker. Une route qui décompresse,

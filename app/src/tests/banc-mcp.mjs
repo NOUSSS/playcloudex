@@ -463,6 +463,15 @@ for (const code of ["ENCO-REUN-AUTR", "NOUV-EAUC-ODE1"]) {
   r = await appel("/compte/synchro", { methode: "POST", corps: { phrase, appli: "appli-essai-0001", pseudo: "Kenzo92", codes: [code] } });
   verifie("synchro aussitôt après le code " + code + " : registre relu, serveur dans le compte", r.statut === 200 && r.j.serveurs.some((x) => x.id === "principal"), r.j);
 }
+// Registre effacé de R2 : la synchro d'une appli ne vide pas le compte.
+objets.delete("registre/serveurs.json");
+decalage += 31000;
+r = await appel("/compte/synchro", { methode: "POST", corps: { phrase, appli: "appli-essai-0001", pseudo: "Tom", codes: ["NOUV-EAUC-ODE1"] } });
+mettre("registre/serveurs.json", reg);
+{
+  const autrePc = await appel("/compte/synchro", { methode: "POST", corps: { phrase, appli: "appli-essai-0009", codes: [] } });
+  verifie("registre effacé : 503 à la synchro, le compte garde ses serveurs", r.statut === 503 && autrePc.j.serveurs.some((x) => x.id === "principal"), [r, autrePc.j]);
+}
 
 r = await appel("/compte/synchro", { methode: "POST", corps: { phrase, appli: "appli-essai-0001", pseudo: "Kenzo92", codes: ["NOUV-EAUC-ODE1"] } });
 const agents = r.j.agents;

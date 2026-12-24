@@ -448,6 +448,7 @@
       if (e.envoiRate) dis("Le monde n’est pas encore dans le cloud. Laisse Cloudex ouvert sur " + p.nom + ".", "", "bloque");
       if (e.codeRefuse) dis("Le code de ce serveur a changé. Demande le nouveau à l’admin.", "", "bloque", p.sait.includes("codeAjouter") ? [b2("ajouterServeur", "Taper le nouveau", { principal: true })] : []);
       if (e.alerte) dis(e.alerte, "", "");
+      if (e.reparation && e.reparation.manques > 0 && p.sait.includes("reparer")) dis("Il manque des fichiers à ce monde.", "", "", [{ cible: "reparer", texte: "Réparer", principal: true, charge: !!e.reparation.enCours || window.Cloudex.repare === p.pc }]);
       if (ici && e.souciAdresse && e.souciAdresse.texte) dis(e.souciAdresse.texte, "", "bloque", p.sait.includes("diagnostic") ? [b2("revoirAdresse", "Revérifier")] : []);
     } else if (h && compte.pseudo && h.pseudo === compte.pseudo && !h.muet && !miens().some((x) => x.ouvert)) bandeaux.push({ texte: "Le lien avec ton PC est coupé. Le serveur continue, les boutons reviennent tout seuls.", gras: "", sorte: "info", boutons: [] });
     // Quel que soit le serveur affiché par ce PC : le cloud est à tous.
@@ -613,7 +614,7 @@
     pcsLus();
     relier();
   }
-  window.Cloudex = { page, surCompte: (f) => surCompte.push(f), actions: ACTIONS, surRefus, ordre: ordreA, ctx, fenetre, dire, el };
+  window.Cloudex = { page, surCompte: (f) => surCompte.push(f), actions: ACTIONS, surRefus, ordre: ordreA, ctx, redessiner, fenetre, dire, el };
   // Après les autres morceaux : leurs pages sont déjà inscrites. « interactive » passe avant le premier affichage.
   document.addEventListener("readystatechange", ouvrirDeMemoire, { once: true });
   setTimeout(partirDici, 0);

@@ -38,7 +38,9 @@ let registreCache = null, registreLu = 0;
 export async function lireRegistre(env, frais) {
   if (frais || !registreCache || Date.now() - registreLu > 30000) {
     const o = await env.SEAU.get(REGISTRE);
-    registreCache = o ? JSON.parse(await o.text()) : { serveurs: {} };
+    // Effacé de R2 : un registre vide ferait oublier à chaque compte les serveurs de ses applis (synchro).
+    if (!o) { registreCache = null; throw Object.assign(new Error("registre absent"), { registreAbsent: true }); }
+    registreCache = JSON.parse(await o.text());
     // Un serveur d'un jeu que Cloudex ne fait plus tourner n'existe plus ici (comme dans cloudex-serveurs).
     for (const [id, s] of Object.entries(registreCache.serveurs)) if (s.jeu && !NOMS_JEU[s.jeu]) delete registreCache.serveurs[id];
     registreLu = Date.now();
