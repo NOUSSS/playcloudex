@@ -41,7 +41,7 @@ function Verifier($reponse, $etape) {
 $existants = (Invoke-RestMethod -Headers $entete "$api/workers/scripts").result | ForEach-Object { $_.id }
 # Installée sous l'ancien nom : sans ce refus, un deuxième Worker naîtrait à côté, sans les serveurs.
 if ($existants -notcontains $nom -and $existants -contains 'survie-gifi') {
-    throw 'Cette installation tourne sous le nom survie-gifi : ajoute "worker": "survie-gifi" et "seau": "survie-gifi" dans reglages.json.'
+    throw 'Cette installation tourne sous le nom survie-gifi : ajoute "worker": "survie-gifi" dans reglages.json.'
 }
 $meta = [ordered]@{
     main_module        = 'survie-gifi.js'

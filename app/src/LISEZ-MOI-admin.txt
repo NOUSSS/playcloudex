@@ -7,7 +7,7 @@ Le dossier app\src n'est jamais envoyé aux potes : ni dans
 
 COMMENT ÇA MARCHE
 -----------------
-- Worker Cloudflare "survie-gifi" : son adresse est dans app\connexion.txt
+- Worker Cloudflare "cloudex-serveurs" : son adresse est dans app\connexion.txt
   (code : app\src\worker\survie-gifi.js). Un Durable Object par serveur sait
   qui héberge (verrou avec bail de 3 min, signal de vie toutes les 20 s),
   gère le passage de main, et numérote les versions du monde
@@ -35,7 +35,7 @@ COMMENT ÇA MARCHE
   par le Worker. Le code ouvre ce serveur-là et rien d'autre (plus la
   lecture des mises à jour de l'appli). Le joueur le tape une fois ; l'appli
   le garde dans app\serveurs.json. La clé d'admin ouvre tout.
-- Bucket R2 "survie-gifi" :
+- Bucket R2 "cloudex-serveurs" :
     registre/serveurs.json         serveurs : nom, code, adresses, emplacement
     <serveur>/objets/<sha256>      fichiers du serveur (gzip), par contenu
     <serveur>/mondes/<n>.json      manifeste de la génération n
@@ -300,7 +300,7 @@ Redéployer le Worker après une modification :
   suffit.)
 
 MCP de Cloudex (agents IA : Claude, ChatGPT, Cursor…), Worker à part
-cloudex-mcp, en lecture seule. Le déployer après survie-gifi :
+cloudex-mcp, en lecture seule. Le déployer après cloudex-serveurs :
     $env:CLOUDFLARE_API_TOKEN = '<jeton>'; app\src\worker\deployer-mcp.ps1
   (crée une fois le secret POIVRE, à ne jamais changer : toutes les phrases
   de compte en dépendent.) Chacun trouve sa phrase et l'adresse du
