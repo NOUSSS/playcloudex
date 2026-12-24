@@ -18,8 +18,11 @@ const PRIVES = new Set([
 ]);
 const racine = process.argv[2], vus = new Map();
 const prive = (m) => { if (!vus.has(m)) vus.set(m, PRIVES.has(empreinte(m))); return vus.get(m); };
-// Un nom s'écrit d'un bloc ou coupé en quatre au plus (« un_deux », « un-deux-trois »).
+// Un nom s'écrit d'un bloc ou coupé en quatre au plus (« un_deux », « un-deux-trois »). Collé à d'autres lettres, il
+// n'est pas vu, sauf derrière un « \\n » de chaîne de texte.
 function cherche(texte) {
+  const sans = texte.replace(/\\[nrt]/g, " ");
+  if (sans !== texte && cherche(sans)) return true;
   const mots = (texte.match(/[\p{L}\p{N}]+/gu) || []).map(simple);
   return mots.some((_, i) => {
     for (let n = 1, nom = ""; n <= 4 && i + n <= mots.length; n++) {
