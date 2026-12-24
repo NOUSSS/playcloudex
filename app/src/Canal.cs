@@ -401,9 +401,9 @@ namespace Cloudex
         }
 
         // Le serveur d'un pote, sur son cloud à lui : ses plugins et ses mods ne se lancent ici qu'après un oui donné sur ce PC,
-        // une fois par serveur. Demarrer, PrendreRelais et RevenirA le vérifient ; ces ordres le demandent d'abord, pour que le
+        // une fois par serveur. Demarrer, PrendreRelais, RevenirA et Reparer le vérifient ; ces ordres le demandent d'abord, pour que le
         // site ait la réponse. Un nouvel ordre qui lance ou pose quelque chose d'un serveur s'ajoute ici.
-        static readonly HashSet<string> OrdresAvecAccord = new HashSet<string> { "heberger", "prendre", "packInstaller", "sauvegardeRevenir" };
+        static readonly HashSet<string> OrdresAvecAccord = new HashSet<string> { "heberger", "prendre", "packInstaller", "sauvegardeRevenir", "reparer" };
 
         readonly HashSet<string> confianceDonnee = new HashSet<string>();
         string NoteConfiance { get { return Path.Combine(Chemins.EtatsServeurs, actuel.Id, "confiance.txt"); } }
