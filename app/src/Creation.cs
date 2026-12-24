@@ -52,9 +52,16 @@ namespace Cloudex
 
         public static string Texte(string url, int delai = 20000)
         {
-            using (var rep = Requete(url, delai).GetResponse())
-            using (var lecteur = new StreamReader(rep.GetResponseStream(), Encoding.UTF8))
-                return lecteur.ReadToEnd();
+            try
+            {
+                using (var rep = Requete(url, delai).GetResponse())
+                using (var lecteur = new StreamReader(rep.GetResponseStream(), Encoding.UTF8))
+                    return lecteur.ReadToEnd();
+            }
+            catch (WebException ex)
+            {
+                throw new WebException(new Uri(url).Host + (ex.Status == WebExceptionStatus.Timeout ? " ne répond pas" : " : " + ex.Message), ex, ex.Status, ex.Response);
+            }
         }
 
         public static Dictionary<string, object> LireJson(string url)
@@ -122,6 +129,7 @@ namespace Cloudex
                 }
                 sha.TransformFinalBlock(tampon, 0, 0);
                 obtenu = Nuage.Hex(sha.Hash);
+                if (total > 0 && fait < total) throw new IOException(Path.GetFileName(destination) + " : téléchargement coupé en route");
             }
             if (!string.Equals(obtenu, sha256, StringComparison.OrdinalIgnoreCase))
             {
@@ -726,19 +734,37 @@ namespace Cloudex
             }
         }
 
+        // Un site lent ou coupé une fois ne fait pas rater la création.
+        void Insister(Action action)
+        {
+            Nuage.Reessayer(() =>
+            {
+                Annulation.ThrowIfCancellationRequested();
+                try { action(); }
+                catch (Exception ex)
+                {
+                    if (ex is WebException || ex is IOException) Program.JournalFichier("[Appli] Création, téléchargement raté : " + ex.Message);
+                    throw;
+                }
+            });
+        }
+
         void Telecharger(string temp)
         {
             Etape("telechargement", "Recherche de Paper " + Version + " et des plugins…", 0, 0);
             var liste = new List<Plugins.AFaire>();
-            var paper = Paper.Build(Version);
+            string[] paper = null;
+            List<Plugins.AFaire> plugins = null;
+            Insister(() => paper = Paper.Build(Version));
+            Insister(() => plugins = Plugins.Derniers());
             liste.Add(new Plugins.AFaire { Nom = "Paper " + Version + " build " + paper[2] + (paper[3] == "STABLE" ? "" : " (" + paper[3] + ")"), Url = paper[0], Sha256 = paper[1], Fichier = "server.jar" });
             // Chunky seulement s'il est fait pour cette version de Paper (les autres suivent Paper de près).
-            liste.AddRange(Plugins.Derniers().Where(p => Bedrock || !(Plugins.DeBedrock(p) || p.Fichier == Consoles.Fichier)).Where(p => p.Fichier != PreGeneration.Plugin || (p.VersionsPaper != null && p.VersionsPaper.Contains(Version))));
+            liste.AddRange(plugins.Where(p => Bedrock || !(Plugins.DeBedrock(p) || p.Fichier == Consoles.Fichier)).Where(p => p.Fichier != PreGeneration.Plugin || (p.VersionsPaper != null && p.VersionsPaper.Contains(Version))));
             for (int i = 0; i < liste.Count; i++)
             {
                 var f = liste[i];
                 string texte = (i + 1) + "/" + liste.Count + " : " + f.Nom + "…";
-                Web.Fichier(f.Url, Path.Combine(temp, f.Fichier), f.Sha256, (fait, total) => Etape("telechargement", texte, fait, total), Annulation);
+                Insister(() => Web.Fichier(f.Url, Path.Combine(temp, f.Fichier), f.Sha256, (fait, total) => Etape("telechargement", texte, fait, total), Annulation));
             }
         }
 
@@ -746,10 +772,11 @@ namespace Cloudex
         void PreparerPvp(string temp)
         {
             Etape("telechargement", "Recherche du serveur PvP…", 0, 0);
-            var via = Plugins.Derniers().First(p => p.Fichier == @"plugins\ViaVersion.jar");
+            Plugins.AFaire via = null;
+            Insister(() => via = Plugins.Derniers().First(p => p.Fichier == @"plugins\ViaVersion.jar"));
             AccepterEula(temp);
-            ServeurPvp.Installer(temp, Nom, (texte, fait, total) => Etape("telechargement", texte, fait, total), Annulation);
-            Web.Fichier(via.Url, Path.Combine(temp, via.Fichier), via.Sha256, (fait, total) => Etape("telechargement", via.Nom + "…", fait, total), Annulation);
+            Insister(() => ServeurPvp.Installer(temp, Nom, (texte, fait, total) => Etape("telechargement", texte, fait, total), Annulation));
+            Insister(() => Web.Fichier(via.Url, Path.Combine(temp, via.Fichier), via.Sha256, (fait, total) => Etape("telechargement", via.Nom + "…", fait, total), Annulation));
             Performances.MarquerSimulation(temp);
         }
 
