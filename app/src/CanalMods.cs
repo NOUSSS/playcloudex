@@ -1,7 +1,8 @@
 ﻿// Ordres du site sur les mods, les plugins et le logiciel du serveur (voir Mods.cs) :
 // - modsLire {versions?} ;
 // - modsChanger { ajouter: [{ projet, version }], retirer: [projet] } ;
-// - logicielChanger { logiciel, version }.
+// - logicielChanger { logiciel, version } ;
+// - modpackChanger { projet, version } : une autre version du modpack du serveur, ou un modpack à la place de ses mods.
 // Personne n'héberge : tout change dans le monde du cloud. Le serveur tourne ici : les jars sont téléchargés
 // d'avance et mis au prochain démarrage.
 
@@ -27,6 +28,7 @@ namespace SurvieGifi
         {
             ordres["modsLire"] = args => OuRefus(ModsLire(args));
             ordres["modsChanger"] = args => OuRefus(ModsChanger(args));
+            ordres["modpackChanger"] = args => OuRefus(ModpackChanger(args));
             ordres["packInstaller"] = args => OuRefus(PackInstaller(args));   // les mods chez le joueur de ce PC
             ordres["logicielChanger"] = args => OuRefus(LogicielChanger(args));
         }
@@ -52,13 +54,14 @@ namespace SurvieGifi
             public Func<string, List<string>> Jars;   // ceux de « plugins » ou de « mods »
             public bool ModeFun;               // datapack d'un mode fun, fait pour cette version du jeu seulement
             public Manifeste Base;             // monde du cloud dont ils viennent (null : dossier de ce PC)
+            public Func<string, byte[]> Lire;
         }
 
         static EtatMods LireMods(Func<string, byte[]> lire, IEnumerable<string> fichiers, Manifeste base_)
         {
             var l = ListeMods.Lire(lire(ListeMods.Fichier));
             if (l.Minecraft == null) l.Minecraft = MondeMinecraft.VersionDuMonde(lire);
-            return new EtatMods { Liste = l, Base = base_, Jars = d => JarsDe(fichiers, d), Presents = JarsDe(fichiers, l.Dossier),
+            return new EtatMods { Liste = l, Base = base_, Lire = lire, Jars = d => JarsDe(fichiers, d), Presents = JarsDe(fichiers, l.Dossier),
                 ModeFun = fichiers.Any(f => f.StartsWith(Modrinth.DebutMode, StringComparison.OrdinalIgnoreCase)) };
         }
 
@@ -117,7 +120,12 @@ namespace SurvieGifi
                 r["logiciel"] = l.Logiciel;
                 r["minecraft"] = l.Minecraft;
                 r["chargeur"] = l.Chargeur;
-                r["mods"] = l.Mods.Select(m => new Dictionary<string, object>
+                r["modpack"] = l.Modpack == null ? null : new Dictionary<string, object>
+                {
+                    { "projet", l.Modpack.Projet }, { "version", l.Modpack.Version }, { "numero", l.Modpack.Numero }, { "titre", l.Modpack.Titre }, { "joueurs", l.Modpack.Joueurs },
+                    { "mods", l.Mods.Where(m => m.DuPack).Select(m => new Dictionary<string, object> { { "projet", m.Projet }, { "titre", m.Titre } }).ToArray() }
+                };
+                r["mods"] = l.Mods.Where(m => !m.DuPack).Select(m => new Dictionary<string, object>
                 {
                     { "projet", m.Projet }, { "version", m.Version }, { "numero", m.Numero }, { "titre", m.Titre },
                     { "joueurs", m.Joueurs }, { "serveur", m.Serveur }, { "demande", m.Demande }, { "besoins", m.Besoins.ToArray() }
@@ -174,6 +182,7 @@ namespace SurvieGifi
             {
                 var l = e.Liste;
                 if (l.Minecraft == null) throw new Exception("la version de Minecraft de ce serveur est inconnue. Héberge-le une fois d'abord");
+                if (l.Modpack != null) throw new Exception("la version de Minecraft est celle du modpack " + l.Modpack.Titre);
                 if (l.Logiciel == logiciel && l.Minecraft == version) throw new Exception("le serveur est déjà en " + Logiciels.Noms[logiciel] + " " + version);
                 // Un datapack d'une autre version peut empêcher le serveur de démarrer ; sans lui, One Block perdrait son vide.
                 if (e.ModeFun) throw new Exception("le mode fun de ce serveur ne marche qu'avec Paper " + l.Minecraft);
@@ -184,6 +193,31 @@ namespace SurvieGifi
                     throw new Exception(string.Join(", ", perdus) + (perdus.Count > 1 ? " n'existent pas" : " n'existe pas") + " encore pour Minecraft " + version);
                 return n;
             }, "Passage à " + Logiciels.Noms[logiciel] + " " + version + "…", true);
+            r["perdus"] = perdus.ToArray();
+            return r;
+        }
+
+        async Task<Dictionary<string, object>> ModpackChanger(Dictionary<string, object> args)
+        {
+            string projet = Json.Texte(args, "projet"), version = Json.Texte(args, "version");
+            var perdus = new List<string>();
+            var r = await ChangerMods(e =>
+            {
+                var l = e.Liste;
+                if (l.Minecraft == null) throw new Exception("la version de Minecraft de ce serveur est inconnue. Héberge-le une fois d'abord");
+                if (l.Modpack != null && l.Modpack.Projet != projet) throw new Exception("ce serveur a déjà le modpack " + l.Modpack.Titre + ". Crée un autre serveur pour celui-là");
+                if (l.Modpack != null && l.Modpack.Version == version) throw new Exception("le serveur a déjà cette version");
+                if (e.ModeFun) throw new Exception("le mode fun de ce serveur ne marche qu'avec Paper " + l.Minecraft);
+                // Les blocs des mods d'avant disparaîtraient avec eux.
+                if (l.Modpack == null && l.Modde) throw new Exception("ce serveur a déjà des mods. Crée un autre serveur pour ce modpack");
+                var pack = Modpacks.Lire(projet, version);
+                using (var contenu = new ContenuPack(pack.Telecharger((fait, total) => Ui(() => Progression(pack.Titre + "…", fait, total)), CancellationToken.None)))
+                {
+                    if (Paper.Comparer(contenu.Minecraft, l.Minecraft) < 0) throw new Exception(pack.Titre + " est pour Minecraft " + contenu.Minecraft + ", et un monde ne revient pas à une version plus ancienne");
+                    if (l.Modpack != null && contenu.Logiciel != l.Logiciel) throw new Exception("cette version du modpack est passée à " + Logiciels.Noms[contenu.Logiciel]);
+                    return Modpacks.Changer(l, pack, contenu, e.Jars("mods"), perdus);
+                }
+            }, "Installation du modpack…", true);
             r["perdus"] = perdus.ToArray();
             return r;
         }
@@ -238,7 +272,7 @@ namespace SurvieGifi
 
         static string NomsMods(ListeMods l)
         {
-            return Logiciels.Noms[l.Logiciel] + " " + l.Minecraft + (l.Mods.Count == 0 ? ", aucun mod" : ", " + string.Join(", ", l.Mods.Where(m => m.Demande).Select(m => m.Titre + " " + m.Numero)));
+            return Logiciels.Noms[l.Logiciel] + " " + l.Minecraft + (l.Modpack != null ? ", modpack " + l.Modpack.Titre + " " + l.Modpack.Numero : "") + (l.Mods.Count == 0 ? ", aucun mod" : !l.Mods.Any(m => m.Demande) ? "" : ", " + string.Join(", ", l.Mods.Where(m => m.Demande).Select(m => m.Titre + " " + m.Numero)));
         }
 
         async Task<string> ModsCloud(Func<EtatMods, ListeMods> calcul, string titre)
@@ -262,6 +296,7 @@ namespace SurvieGifi
                     base_ = e.Base;
                     l = calcul(e);
                     // Un cloud d'avant laisserait une vieille appli lancer Paper sur ce monde.
+                    if (l.Modpack != null && !Json.Vrai(distant, "modpacks")) throw new Exception("le cloud n'est pas encore prêt pour les modpacks");
                     if (l.Modde && !distant.ContainsKey("mods")) throw new Exception("le cloud n'est pas encore prêt pour les mods");
                     if (Directory.Exists(dossier)) Directory.Delete(dossier, true);
                     Directory.CreateDirectory(dossier);
@@ -278,6 +313,17 @@ namespace SurvieGifi
                         if (l.Poses.TryGetValue(v.Key, out h) && h == v.Value.Sha512 && base_.Fichiers.ContainsKey(ancien)) continue;
                         n[ancien] = Modrinth.Telecharger(v.Value, (fait, total) => { }, CancellationToken.None);
                         l.Poses[v.Key] = v.Value.Sha512;
+                    }
+                    if (l.Modpack != null && (e.Liste.Modpack == null || e.Liste.Modpack.Version != l.Modpack.Version))
+                    {
+                        string temp = Path.Combine(dossier, "reglages");
+                        Directory.CreateDirectory(temp);
+                        Dictionary<string, string> notes;
+                        using (var contenu = new ContenuPack(l.Modpack.Telecharger((a, b) => { }, CancellationToken.None)))
+                            foreach (var f in Modpacks.Changements(Modpacks.Notes(e.Lire(Modpacks.Fichier)),
+                                Modpacks.Extraire(contenu, true, temp, (texte, fait, total) => Ui(() => Progression(texte, fait, total)), CancellationToken.None), out notes)) n[Exact(base_, f.Key)] = f.Value;
+                        n[Modpacks.Fichier] = Path.Combine(dossier, Modpacks.Fichier);
+                        File.WriteAllBytes(n[Modpacks.Fichier], Modpacks.EcrireNotes(l.Modpack, notes));
                     }
                     n[ListeMods.Fichier] = Path.Combine(dossier, ListeMods.Fichier);
                     File.WriteAllBytes(n[ListeMods.Fichier], l.Ecrire());
@@ -349,6 +395,7 @@ namespace SurvieGifi
                     if (monde.Count > 0) f.Add("monde converti pour " + Logiciels.Noms[l.Logiciel]);
                     if (l.Modde)
                     {
+                        Java21.Preparer(l, suivre, annulation);
                         if (l.LogicielPose != l.Cle) throw new Exception("le serveur " + Logiciels.Noms[l.Logiciel] + " " + l.Minecraft + " n'est pas dans le monde");
                         if (Logiciels.AInstaller(dossier, l))
                         {

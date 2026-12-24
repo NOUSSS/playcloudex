@@ -55,8 +55,9 @@ const CSP_UTILITAIRE = CSP.replace("img-src 'self' data:", "img-src 'self' data:
   .replace("connect-src 'self'", "connect-src 'self' " + MCASSET)   // police du jeu (font/include/default.json)
   .replace("frame-ancestors 'none'", "frame-ancestors 'self' https://appli.survie");
 
-// Accueil d'une installation guidée : têtes des joueurs et images du jeu.
-const CSP_LISTE = CSP.replace("img-src 'self' data:", "img-src 'self' data: https://mc-heads.net " + MCASSET);
+// Accueil d'une installation guidée : têtes des joueurs, images du jeu, modpacks de Modrinth (création).
+const CSP_LISTE = CSP.replace("img-src 'self' data:", "img-src 'self' data: https://mc-heads.net " + MCASSET + " https://cdn.modrinth.com")
+  .replace("connect-src 'self'", "connect-src 'self' https://api.modrinth.com");
 
 const ENTETES_PAGE = {
   "Content-Type": "text/html; charset=utf-8",
@@ -375,7 +376,9 @@ async function pack(req, env, url) {
   const r = await versJeu(req, env, "/public/pack?id=" + id);
   if (!r.ok) return json({ erreur: "absent" }, 404);
   const p = await r.json();
-  if (!url.pathname.endsWith(".mrpack")) return json({ mods: p.pack.map(({ projet, titre, joueurs }) => ({ projet, titre, joueurs })) });
+  if (!url.pathname.endsWith(".mrpack")) return json({ mods: p.pack.map(({ projet, titre, joueurs }) => ({ projet, titre, joueurs })), modpack: p.modpack });
+  // Un modpack a déjà son fichier chez Modrinth. Les mods en plus n'y sont pas : la page les donne à ajouter.
+  if (p.modpack) return Response.redirect(p.modpack.url, 302);
   return new Response(fairePack(p), { headers: { "Content-Type": "application/x-modrinth-modpack+zip", "Content-Disposition": 'attachment; filename="' + id + '.mrpack"', "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex" } });
 }
 
