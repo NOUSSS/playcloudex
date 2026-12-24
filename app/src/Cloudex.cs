@@ -3053,7 +3053,7 @@ namespace SurvieGifi
         {
             var s = actuel;
             if (!EstAdmin || s == null || suppressionEnCours) return;
-            string refus = s.Id == "principal" ? "Survie Lagon ne se supprime pas"
+            string refus = s.Id == "principal" ? "Ce serveur ne se supprime pas"
                 : !apercu && (!PeutChanger() || Mode() != "libre") ? "personne ne doit l'héberger : attends qu'il soit libre" : null;
             if (refus != null)
             {
@@ -3093,7 +3093,7 @@ namespace SurvieGifi
             switch (Json.Texte(d, "erreur"))
             {
                 case "heberge": return Json.Texte(d, "pseudo") + " l'héberge : attends qu'il soit libre";
-                case "principal": return "Survie Lagon ne se supprime pas";
+                case "principal": return "Ce serveur ne se supprime pas";
                 case "absent": return "il n'est déjà plus dans le cloud";
                 case "synchro": return "son adresse n'a pas pu être retirée (" + Json.Texte(d, "detail") + ")";
                 default: return "refusé par le cloud (" + (Json.Texte(d, "erreur") ?? "?") + ")";
