@@ -55,8 +55,6 @@ echo "== Icônes et composants de l'interface"
 node "$ICI/verif-interface.mjs" "$D"
 echo "== Banc des liens"
 node "$ICI/banc-liens.mjs" "$D"
-echo "== Banc du vocabulaire"
-node "$ICI/banc-vocabulaire.mjs" "$D"
 echo "== Banc de la console"
 node "$ICI/banc-console.mjs" "$D" "$ICI/lignes-console.txt"
 

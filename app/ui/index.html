@@ -4444,7 +4444,9 @@
     afficherSauvegardes();
   }
 
-  const peutRevenir = (e) => e.mode === "libre" && !e.maj && !e.majPlugins && !e.reglages && !e.retour && !e.envoiRate && !!e.peutChanger;
+  // Chez l'hôte, serveur allumé : il redémarre sur la sauvegarde.
+  const peutRedemarrer = (e) => e.mode === "moi" && e.etat === "enligne" && !e.passage;
+  const peutRevenir = (e) => peutRedemarrer(e) || e.mode === "libre" && !e.maj && !e.majPlugins && !e.reglages && !e.retour && !e.envoiRate && !!e.peutChanger;
 
   function nomJour(ms) {
     const d = new Date(ms), aujourdhui = new Date();
@@ -4463,7 +4465,7 @@
     charger($("svActualiser"), sauvAttente);
     const e = etat, m = sauvegardes, h = e.mode === "autre" && e.hebergeur;
     const libre = peutRevenir(e);
-    const raison = libre ? "" : h ? h.pseudo + " héberge. Possible quand le serveur sera éteint" : e.mode === "moi" ? "Arrête d’abord le serveur" : "Réessaie dans un instant";
+    const raison = libre ? "" : h ? h.pseudo + " héberge. Possible quand le serveur sera éteint" : "Réessaie dans un instant";
     const erreur = m && m.erreur;
     $("svErreur").hidden = !erreur;
     if (erreur) $("svErreur").querySelector("p").textContent = "Le cloud ne répond pas (" + erreur + "). Seules les sauvegardes de ce PC sont là.";
@@ -4521,7 +4523,7 @@
   // fait sans que les autres le sachent). Majuscules, accents, apostrophes et espaces en trop ne comptent pas.
   const pourComparer = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[’‘`]/g, "'").replace(/\s+/g, " ").trim();
   function confirmerRetour(s) {
-    const nom = etat.serveur ? etat.serveur.nom : "";
+    const nom = etat.serveur ? etat.serveur.nom : "", allume = peutRedemarrer(etat);
     const bon = () => !!nom && pourComparer($("modalChamp").value) === pourComparer(nom);
     const valider = () => {
       if (!bon()) {
@@ -4532,12 +4534,12 @@
       envoyer({ action: "revenir", id: s.id });
     };
     ouvrirModal({
-      titre: "Revenir à cette sauvegarde ?",
-      texte: nomJour(s.date) + " à " + heure(s.date) + " : le monde revient à ce moment-là pour tout le monde, ce qui a été fait depuis disparaît. "
+      titre: allume ? "Redémarrer sur cette sauvegarde ?" : "Revenir à cette sauvegarde ?",
+      texte: nomJour(s.date) + " à " + heure(s.date) + " : " + (allume ? "le serveur redémarre et " : "") + "le monde revient à ce moment-là pour tout le monde, ce qui a été fait depuis disparaît. "
         + "Le monde actuel reste dans la liste. Pour confirmer, tape le nom du serveur : " + nom,
       champ: { max: Math.max(40, nom.length + 8) },
       boutons: [{ texte: "Annuler", action: () => {} },
-                { texte: "Revenir à cette sauvegarde", style: "danger", action: valider }]
+                { texte: allume ? "Redémarrer" : "Revenir à cette sauvegarde", style: "danger", action: valider }]
     });
     const confirmer = $("modalBoutons").lastElementChild;
     confirmer.disabled = true;
