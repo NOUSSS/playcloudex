@@ -1,5 +1,5 @@
 // Serveur PvP : Minecraft 1.8 (PandaSpigot) et le plugin maison de app/src/pvp. Le même pour tout le monde : personne n'y
-// change un plugin, une version ou un réglage du jeu, et ce que nouss y change arrive partout.
+// change un plugin, une version ou un réglage du jeu, et ce que l'admin y change arrive partout.
 //
 // PVP.jar voyage dans l'exe et contient tout le reste : le plugin, les réglages du serveur (cloudex/reglages), quel
 // PandaSpigot prendre (cloudex/serveur.json) et le Lanceur. Avant chaque lancement, l'appli met le serveur d'accord avec

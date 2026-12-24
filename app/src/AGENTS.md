@@ -1,12 +1,12 @@
 # Appli (C#)
 
-Commentaires (ici et `site`) : ce que le code ne dit pas, en une ou deux lignes, sans date ni récit. Notes d'admin : `LISEZ-MOI-admin.txt`.
+Commentaires, partout : ce que le code ne dit pas, sans récit (`verif-ecrits.mjs`). Notes d'admin : `LISEZ-MOI-admin.txt`.
 
 ## Installation guidée
 
 - `Installation.cs` monte les Workers sur le compte Cloudflare de celui qui installe, d'après
   `worker/installation.json`, embarqué dans l'exe avec les modules cités. Leurs noms ne sont jamais ceux
-  des `deployer*.ps1` (en service chez nouss, même compte), et l'appli de l'admin les met à jour
+  des `deployer*.ps1` (en service chez l'admin, même compte), et l'appli de l'admin les met à jour
   ensuite (`MettreCloudAJour`). Celle d'un pote peut l'être avant eux : appli et Worker doivent marcher
   avec l'autre de la version d'avant.
 - Adresse d'un serveur (`Adresses.cs`) : un domaine du compte Cloudflare, ou deSEC. L'appli n'obtient que
@@ -30,7 +30,7 @@ Commentaires (ici et `site`) : ce que le code ne dit pas, en une ou deux lignes,
   l'arrêt (`Nuage.Completer`) ; sinon toutes les régions touchées repartent en entier. Pareil dans
   les sauvegardes de ce PC.
 - Une région que le cloud a déjà part par différence (secteurs changés, sha256 vérifié par le Worker) ;
-  au moindre refus, entière. Pas au téléchargement (choix du 14/12/2026, gain trop faible). Les sauvegardes
+  au moindre refus, entière. Pas au téléchargement (gain trop faible). Les sauvegardes
   de ce PC en gardent (`Regions.cs`) : ne plus republier une appli d'avant, elle effacerait les `.dif`.
 - Passer la main : l'hébergeur envoie sans arrêter ; ne pas remettre l'arrêt avant l'envoi.
 - Ne pas retirer la lecture de l'ancien rangement à un seul serveur (`Migration.Locale`), qui peut rester.
@@ -75,5 +75,5 @@ Commentaires (ici et `site`) : ce que le code ne dit pas, en une ou deux lignes,
 
 - Un emplacement (`relais: "eN"` au registre, `relais.json` sur ce PC : noms d'avant, gardés pour les
   applis déjà installées) donne ses deux ports au serveur : 25600+N (Java), 19200+N (Bedrock, Palworld).
-- Aucun relais ni tunnel en secours (choix de nouss) : la box est essayée avant de lancer. Paper garde
+- Aucun relais ni tunnel en secours : la box est essayée avant de lancer. Paper garde
   son port 25005, que des hôtes ont enregistré dans leur jeu (`localhost:25005`).

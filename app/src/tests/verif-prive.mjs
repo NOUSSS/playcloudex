@@ -1,4 +1,4 @@
-// Rien de privé dans ce dépôt public : ni le domaine de nouss, ni un pseudo de ses potes, ni le nom d'un de leurs serveurs.
+// Rien de privé dans ce dépôt public : ni le domaine de l'admin, ni un pseudo de ses potes, ni le nom d'un de leurs serveurs.
 // Les noms cherchés n'y sont que sous forme d'empreintes : en ajouter un, node verif-prive.mjs --empreinte <nom>.
 // Lit les fichiers suivis par git (noms compris), jars à part ; une classe Java se lit dans ses sources.
 // Usage : node verif-prive.mjs <racine du dépôt>

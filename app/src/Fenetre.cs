@@ -422,7 +422,7 @@ namespace Cloudex
 
         // Réglage de ce PC (Mon compte, sur le site) : fenêtre fermée et rien à héberger, Cloudex ne se ferme plus, il
         // s'endort. Endormi, il ne garde que le lien avec le site et les mises à jour ; une page ouverte ou un ordre
-        // le réveille. Jamais lancé avec Windows (choix de nouss), et rien d'autre ne tourne pendant ce temps.
+        // le réveille. Jamais lancé avec Windows, et rien d'autre ne tourne pendant ce temps.
         bool enSommeil, sommeilDit;
         bool relanceMaj, relanceGroupe, finDeSession;   // pourquoi Cloudex se ferme (DirePourquoi)
         ToolStripMenuItem menuQuitter;

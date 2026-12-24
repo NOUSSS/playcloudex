@@ -23,7 +23,7 @@
 - `s.relais` (« e1 »…) n'est plus un relais : c'est l'emplacement du serveur, d'où viennent ses ports.
   Le nom reste pour le registre et les applis d'avant. Les clés playit et du relais restent dans le
   registre, sans servir.
-- Fichiers effacés à la main dans R2 : aucune copie de secours en plus (choix de nouss), on répare avec ce qui reste
+- Fichiers effacés à la main dans R2 : aucune copie de secours en plus, on répare avec ce qui reste
   (`/monde/manques`, `/admin/registre/refaire`). Un registre absent se dit 503, jamais 401 ni registre vide : une appli
   ou un compte y perdrait ses serveurs. Il ne passe pour une installation neuve que si aucun monde n'est dans R2.
 - `/dns` ne touche qu'aux entrées marquées `[appli:<id>]` dans leur commentaire ; les entrées de
@@ -32,9 +32,9 @@
   ne sont que dans le Coordinateur `#dns` : celui de Cloudflare change à chaque usage, deux
   renouvellements en même temps le perdraient.
 - `morts.json` se met à jour avant chaque ménage, sinon les générations effacées sont perdues. Les
-  morts d'une partie abandonnée par un retour à une sauvegarde restent (choix de nouss).
+  morts d'une partie abandonnée par un retour à une sauvegarde restent.
 - Carte : un chunk pré-généré que personne n'a vu n'est pas dessiné (`filtrePregen`) ; ni villages
-  ni portails trouvés tout seuls, seulement les repères ajoutés (choix de nouss).
+  ni portails trouvés tout seuls, seulement les repères ajoutés.
 - `carte.wasm` (dessin de la carte) vient de `carte/` : le refaire avec `carte/construire.sh` et le commiter dans la
   même PR. Il ne relit que ses propres PNG : si leur format ou le dessin change, changer aussi `tuiles/v2` (`cleTuile`)
   et le numéro au début de l'empreinte des vues, puis redemander les images une fois en ligne.
@@ -44,11 +44,11 @@
   (`/mnt/project-files/palworld/outils/gen-donnees.py`), à relancer après une mise à jour du jeu.
 - Offre gratuite de Cloudflare : 10 ms de calcul par requête dans un Worker. Une route qui décompresse,
   vérifie ou dessine passe par `calculer` (liaison `CALCUL_A_PART` : installations guidées, et `offreGratuite` dans `reglages.json`).
-  Sans elle, un vrai compte gratuit tolère quelques lectures de Palworld, puis répond 502 (mesuré le 24/12/2026).
+  Sans elle, un vrai compte gratuit tolère quelques lectures de Palworld, puis répond 502.
   Pour simuler le gratuit sur un compte payant, `cpu_ms: 10` coupe aussi les Durable Objects : y mettre le Worker seul.
 - `wrangler dev` ne marche pas (R2 local en erreur) : se teste dans Node, R2 et Durable Objects en
   mémoire (`app/src/tests/banc-worker.mjs` et les autres bancs). `miniflare@4`, dans un dossier hors
-  dépôt, fait tourner le vrai Worker, R2 compris (vu le 23/12/2026).
+  dépôt, fait tourner le vrai Worker, R2 compris.
 
 # Worker `cloudex-mcp` (MCP de Cloudex)
 

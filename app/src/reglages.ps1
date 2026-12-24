@@ -2,7 +2,7 @@
 # modèle : reglages.exemple.json). Chargé par les scripts de mise en ligne : . (Join-Path ... 'reglages.ps1').
 # offreGratuite (facultatif) : true pour un compte sans l'offre payante des Workers.
 # worker (facultatif) : nom du Worker des serveurs, « cloudex-serveurs » par défaut ; seau : celui du seau R2 des
-# mondes, le même par défaut. Un seau ne se renomme pas : une installation d'avant le 24/12/2026 met « survie-gifi » en worker.
+# mondes, le même par défaut. Un seau ne se renomme pas : une ancienne installation met « survie-gifi » en worker.
 # Rend un objet : compte (identifiant du compte Cloudflare), zone (identifiant de la zone du domaine),
 # domaine (exemple.fr : les adresses de jeu sont <serveur>.exemple.fr) et site (cloudex.exemple.fr).
 function LireReglages([string]$racine) {
