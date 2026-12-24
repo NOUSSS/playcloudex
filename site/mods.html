@@ -358,6 +358,6 @@
   }
 
   const mods = () => { const d = window.CloudexServeur && CloudexServeur.donnees(); return !!(d && d.mods && d.mods.logiciel !== "paper"); };
-  Cloudex.page({ cle: "mods", get nom() { return mods() ? "Mods" : "Plugins"; }, get icone() { return jeu(mods() ? "Knowledge_Book" : "Book_and_Quill"); }, sait: "modsLire", jeux: ["minecraft"], dessiner: ouvrir });
+  Cloudex.page({ cle: "mods", get nom() { return mods() ? "Mods" : "Plugins"; }, get icone() { return jeu(mods() ? "Knowledge_Book" : "Book_and_Quill"); }, sait: "modsLire", jeux: ["minecraft"], si: () => !CloudexServeur.pvp(), dessiner: ouvrir });
 })();
 </script>
