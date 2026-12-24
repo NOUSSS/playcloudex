@@ -328,13 +328,30 @@ namespace Cloudex
     // de la page n'entre tel quel dans server.properties ni dans une commande de la console.
     class ReglagesServeur
     {
-        public string Mode = "survival", Difficulte = "normal", TypeMonde = "normal", Graine = "", Description = "";
+        public string Mode = "survival", Difficulte = "normal", TypeMonde = "normal", Graine = "", Description = "", Sol = "classic_flat";
         public bool Hardcore, Structures = true, Pvp = true, GarderInventaire, ListeBlanche,
-            Monstres = true, Nether = true, Phantoms = true, BlocsCommande, Vol;
+            Monstres = true, Nether = true, Phantoms = true, BlocsCommande, Vol, JourFixe, BeauTemps;
         public int JoueursMax = 20, DistanceVue = 10, DistanceSimulation = Performances.Simulation, ProtectionSpawn = 0, Sommeil = 100;
         public List<string> Operateurs = new List<string>(), Autorises = new List<string>();
 
         static readonly Regex Pseudo = new Regex("^[A-Za-z0-9_]{3,16}$");
+
+        // Sols d'un monde plat, copiés du jeu (flat_level_generator_preset) ; sans rien, il fait de l'herbe.
+        static readonly Dictionary<string, string> Sols = new Dictionary<string, string>
+        {
+            { "classic_flat", null },
+            { "desert", Plat("desert", true, "\"minecraft:villages\",\"minecraft:desert_pyramids\",\"minecraft:mineshafts\",\"minecraft:strongholds\"", "bedrock", 1, "stone", 3, "sandstone", 52, "sand", 8) },
+            { "snowy_kingdom", Plat("snowy_plains", false, "\"minecraft:villages\",\"minecraft:igloos\"", "bedrock", 1, "stone", 59, "dirt", 3, "grass_block", 1, "snow", 1) },
+            { "redstone_ready", Plat("desert", false, "", "bedrock", 1, "stone", 3, "sandstone", 116) },
+            { "the_void", Plat("the_void", true, "", "air", 1) }
+        };
+
+        static string Plat(string biome, bool decor, string structures, params object[] couches)
+        {
+            var l = new List<string>();
+            for (int i = 0; i < couches.Length; i += 2) l.Add("{\"block\":\"minecraft:" + couches[i] + "\",\"height\":" + couches[i + 1] + "}");
+            return "{\"biome\":\"minecraft:" + biome + "\",\"features\":" + Bool(decor) + ",\"lakes\":false,\"layers\":[" + string.Join(",", l) + "],\"structure_overrides\":[" + structures + "]}";
+        }
 
         public static ReglagesServeur Depuis(Dictionary<string, object> d)
         {
@@ -343,6 +360,7 @@ namespace Cloudex
             r.Mode = Choix(d, "mode", r.Mode, "survival", "creative", "adventure", "spectator");
             r.Difficulte = Choix(d, "difficulte", r.Difficulte, "peaceful", "easy", "normal", "hard");
             r.TypeMonde = Choix(d, "typeMonde", r.TypeMonde, "normal", "flat", "amplified", "large_biomes");
+            r.Sol = Choix(d, "sol", r.Sol, Sols.Keys.ToArray());
             r.Graine = Texte(d, "graine", 64);
             r.Description = Texte(d, "description", 100);
             r.Hardcore = Oui(d, "hardcore", r.Hardcore);
@@ -356,6 +374,8 @@ namespace Cloudex
             r.Phantoms = Oui(d, "phantoms", r.Phantoms);
             r.BlocsCommande = Oui(d, "blocsCommande", r.BlocsCommande);
             r.Vol = Oui(d, "vol", r.Vol);
+            r.JourFixe = Oui(d, "jourFixe", r.JourFixe);
+            r.BeauTemps = Oui(d, "beauTemps", r.BeauTemps);
             r.JoueursMax = Entier(d, "joueursMax", r.JoueursMax, 1, 200);
             r.DistanceVue = Entier(d, "distanceVue", r.DistanceVue, 3, 32);
             r.DistanceSimulation = Entier(d, "distanceSimulation", r.DistanceSimulation, 3, 32);
@@ -421,6 +441,7 @@ namespace Cloudex
                 "view-distance=" + DistanceVue, "simulation-distance=" + DistanceSimulation,
                 "spawn-protection=" + ProtectionSpawn, "allow-flight=" + Bool(Vol)
             };
+            if (TypeMonde == "flat" && Sols[Sol] != null) lignes.Add("generator-settings=" + Creation.Propriete(Sols[Sol]));
             if (!ReglesDepuis1219(version))
                 lignes.AddRange(new[]
                 {
@@ -446,6 +467,8 @@ namespace Cloudex
                 regle("allow_entering_nether_using_portals", "allowEnteringNetherUsingPortals", Bool(Nether));
             }
             if (GarderInventaire) regle("keep_inventory", "keepInventory", "true");
+            if (JourFixe) regle("advance_time", "doDaylightCycle", "false");
+            if (BeauTemps) regle("advance_weather", "doWeatherCycle", "false");
             if (!Phantoms) regle("spawn_phantoms", "doInsomnia", "false");
             if (Sommeil != 100) regle("players_sleeping_percentage", "playersSleepingPercentage", Sommeil.ToString());
             return r;
@@ -941,6 +964,10 @@ namespace Cloudex
             foreach (var j in joueurs) commandes.Add("whitelist add " + j);
             if (commandes.Count == 0) return;
 
+            // Le jour figé l'est à midi, pas à l'aube où commence un monde neuf.
+            if (Reglages.JourFixe)
+                try { entree.WriteLine("time set noon"); }
+                catch { }
             Etape("lancement", "Réglages du monde : règles du jeu, opérateurs, liste blanche…", 0, 0);
             // Paper traite la console dans l'ordre : tout part d'un coup.
             foreach (var c in commandes)
