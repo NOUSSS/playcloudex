@@ -4,7 +4,7 @@
   .pl-bouton { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 4px; border: 2px solid var(--bord); background: transparent; color: var(--texte); font: 600 14px/20px var(--police); text-decoration: none; white-space: nowrap; cursor: pointer; flex: none; }
   .pl-bouton:hover { background: var(--survol); }
   .pl-bouton.principal { background: var(--cle); border-color: var(--cle); color: var(--encre); }
-  .pl-bouton.danger { border-color: #d9534f; color: #f2a19e; }
+  .pl-bouton.danger { border-color: #d9534f; color: #f2a19e; } .pl-bouton.danger:hover:not(:disabled) { background: #4f2522; color: #ffdcd8; }
   .pl-bouton:disabled { opacity: .6; cursor: progress; }
   /* La tête seule, sans cadre. Au clavier, le contour :focus-visible de la page. */
   .pl-moi { width: 32px; height: 32px; padding: 0; flex: none; border: 0; border-radius: 2px; background: none; cursor: pointer; }
@@ -284,7 +284,7 @@
   const SOUVENIR = "cloudex-compte";
   const retenir = () => { try { localStorage.setItem(SOUVENIR, JSON.stringify({ pseudo: compte.pseudo, serveurs: compte.serveurs, pcs: pcs.map((p) => ({ ...p, etat: null })) })); } catch (e) {} };
   // Seulement après un compte : l'adresse et la liste d'un simple joueur reconnu restent.
-  const oublier = () => { try { if (localStorage.getItem(SOUVENIR)) for (const k of [SOUVENIR, "cloudex-mes-serveurs", "cloudex-adresses", AILLEURS]) localStorage.removeItem(k); } catch (e) {} };
+  const oublier = () => { try { if (localStorage.getItem(SOUVENIR)) for (const k of [SOUVENIR, "cloudex-mes-serveurs", "cloudex-adresses", "cloudex-consoles", AILLEURS]) localStorage.removeItem(k); } catch (e) {} };
   // Les serveurs des autres groupes de ce PC (Groupes.cs) : dans un autre cloud, que cette page ne lit pas. Dits par la fenêtre
   // Cloudex elle-même, qui se relance sur l'autre au clic ; d'un téléphone, la page perdrait le PC.
   const AILLEURS = "cloudex-ailleurs";
