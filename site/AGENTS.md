@@ -24,6 +24,8 @@ touche pas aux serveurs.
 - Modpacks montrés d'abord (`PACKS`, `gestion.html`) : seulement ceux qu'un vrai serveur a démarrés avec `Creation.cs`.
 - Modes fun (`MODES_FUN`, `gestion.html`) : versions Modrinth exactes et sha512 de leur fichier, essayées sur un vrai Paper avec deux joueurs. Un
   datapack qui annonce une version du jeu peut quand même empêcher le serveur de démarrer : refaire l'essai avant d'en ajouter une.
+- Avant un changement, la page dit ce qu'il entraîne (`Cloudex.confirmer`, `mods.html`), calculé au moment du clic d'après
+  PaperMC, Modrinth et le serveur : jamais une version, un plugin en panne ou une date écrits dans la page.
 - Aucun point de couleur devant un état (« En ligne », « En jeu »).
 - La page d'un serveur ne se laisse afficher que dans l'appli (`frame-ancestors
   https://appli.survie`) ; `?appli` adapte sa barre du haut.

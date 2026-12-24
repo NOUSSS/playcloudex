@@ -80,6 +80,16 @@ for (const f of pages.filter((f) => f.startsWith("site/") && f !== COMMUN)) {
 const liste = (f, nom) => { const t = readFileSync(depot + "/site/" + f, "utf8"), d = t.indexOf("const " + nom + " = [") + nom.length + 9; return Function("return " + t.slice(d, t.indexOf("]" + (nom === "MODES_PVP" ? ".map" : ";"), d) + 1))(); };
 const montres = new Set(liste("gestion.html", "JEUX_PVP").map((j) => j[0])), page = new Set(liste("serveur.html", "MODES_PVP").filter((m) => !m[4] && m[0] !== "bedwarsduo").map((m) => m[1]));
 for (const n of [...montres].filter((x) => !page.has(x)).concat([...page].filter((x) => !montres.has(x)))) { console.log("ECHEC jeu PvP « " + n + " » : dans une seule des listes JEUX_PVP (gestion.html) et MODES_PVP (serveur.html)"); fautes++; }
+// Un ordre qui change quelque chose dit d'abord ce que ça entraîne, d'une fenêtre ou à l'écran : chaque ordre du site est rangé ici.
+const DITS = new Set(("logicielChanger modsChanger modpackChanger reglagesChanger bedrock serveurSupprimer sauvegardeRevenir reparer memeJoueur bannir heberger arreter passer lienChanger adminRetirer "
+  + "stockageJours compteRejoindre consolesOuvrir distance droitsChanger").split(" "));
+const SANS_SUITE = new Set(("annulerPassage prendre renoncer laisserTourner diagnostic commande arretVide debannir expulser operateur retirer joueurGerer pseudo inviter codeAjouter compteCouper ouvrirIci ticketAppareil packInstaller creer creerAnnuler creerChezMoi "
+  + "parefeu boxOuvrir boxRevoir boxAnnuler boxPasser stockageReconnecter stockageVider stockageLire droitsLire joueursLire modsLire reglagesLire sauvegardesLire consolesLire compteLire adminsLire creationInfos").split(" "));
+for (const f of pages.filter((f) => f.startsWith("site/"))) {
+  const texte = readFileSync(depot + "/" + f, "utf8");
+  for (const m of texte.matchAll(/\b(?:ordre|ordreA|donner|agir|auPc)\((?:[\w.]+, )?((?:[\w.]+ \? )?"\w+"(?: : "\w+")?)/g)) for (const [, nom] of m[1].matchAll(/"(\w+)"/g))
+    if (!DITS.has(nom) && !SANS_SUITE.has(nom)) dire(f, texte.slice(0, m.index).split("\n").length - 1, "ordre « " + nom + " » : dis ce qu'il entraîne avant de l'envoyer (Cloudex.confirmer), puis range-le dans DITS, ou dans SANS_SUITE s'il se défait d'un clic");
+}
 for (const id of anciens) { console.log("ECHEC exception devenue inutile, à retirer d'ici : " + id); fautes++; }
 if (fautes) process.exit(1);
 console.log(pages.length + " fichiers d'interface vérifiés");
