@@ -2,7 +2,7 @@
 // - deux écritures du registre qui se croisent ne s'effacent pas l'une l'autre ;
 // - le ménage n'efface pas un objet qu'une génération publiée pendant son passage vient de citer.
 // Le faux bucket imite donc les empreintes (etag), l'écriture sous condition et les dates de dépôt.
-// Usage : node --import ./app/src/tests/wasm-loader.mjs app/src/tests/banc-registre.mjs app/src/worker/survie-gifi.js
+// Usage : node --import ./app/src/tests/wasm-loader.mjs app/src/tests/banc-registre.mjs app/src/worker/cloudex-serveurs.js
 import { AsyncLocalStorage } from "node:async_hooks";
 import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";

@@ -1,4 +1,4 @@
-// Permissions d'un serveur (DROITS, dans worker/survie-gifi.js) : ce que le compte de ce PC peut y faire. Le Worker les
+// Permissions d'un serveur (DROITS, dans worker/cloudex-serveurs.js) : ce que le compte de ce PC peut y faire. Le Worker les
 // donne avec l'état et refuse lui-même ce qui passe par lui ; la console et le code d'accès ne se vérifient qu'ici.
 // L'admin les change depuis le site (droitsLire, droitsChanger).
 
@@ -8,7 +8,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
-namespace SurvieGifi
+namespace Cloudex
 {
     partial class FenetrePrincipale
     {

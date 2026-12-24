@@ -18,7 +18,7 @@ static class EssaiOptions
     static int Main(string[] args)
     {
         Console.OutputEncoding = new UTF8Encoding(false);
-        var options = Assembly.LoadFrom(args[0]).GetType("SurvieGifi.Options");
+        var options = Assembly.LoadFrom(args[0]).GetType("Cloudex.Options");
         var action = options == null ? null : options.GetMethod("ActionPermise");
         if (action == null)
         {
