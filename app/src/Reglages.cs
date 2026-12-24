@@ -755,7 +755,11 @@ namespace SurvieGifi
 
         Changements LireChangements(Dictionary<string, object> d, out string erreur)
         {
-            return EstPalworld ? Changements.LirePalworld(d, out erreur) : Changements.Lire(d, actuel.Nom, out erreur);
+            if (EstPalworld) return Changements.LirePalworld(d, out erreur);
+            var c = Changements.Lire(d, actuel.Nom, out erreur);
+            if (c == null || !EstPvp || c.Valeurs.Keys.All(ServeurPvp.ReglagesLibres.Contains)) return c;
+            erreur = "ce réglage est le même sur tous les serveurs PvP";
+            return null;
         }
 
         // Le serveur tourne ici : le plugin applique tout de suite ce qu'il peut, le reste attend le

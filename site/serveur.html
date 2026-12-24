@@ -1262,6 +1262,8 @@
   }
   const heures = (s) => (s >= 36000 ? Math.round(s / 3600) : Math.round(s / 360) / 10).toLocaleString("fr-FR") + nb + "h";
   const entier = (n) => Number(n || 0).toLocaleString("fr-FR");
+  // Suite d’une phrase : sans majuscule, sauf un nom (« NeoForge 26.3 »).
+  const minuscule = (t) => /^(NeoForge|Fabric|Paper|Palworld|Minecraft|Java|Steam|Bedrock)\b/.test(t) ? t : t.replace(/^./, (c) => c.toLowerCase());
   const pluriel = (n, mot) => entier(n) + nb + mot + (n > 1 ? "s" : "");
 
   // ---------- squelettes du chargement ----------
@@ -1524,7 +1526,7 @@
       if (h.etat === "enligne") return { mode: "on", mot: "En ligne", qui: h.pseudo, sous: "depuis " + duree(d.maintenant - h.depuis) };
       const mot = motEtat(h.etat);
       const av = h.avancement;
-      return { mode: "move", mot, qui: h.pseudo, sous: av && av.texte ? av.texte.replace(/^./, (c) => c.toLowerCase()) + (av.part > 0 ? ", " + Math.round(av.part) + " %" : "") : "" };
+      return { mode: "move", mot, qui: h.pseudo, sous: av && av.texte ? minuscule(av.texte) + (av.part > 0 ? ", " + Math.round(av.part) + " %" : "") : "" };
     }
     if (d.reserve) return { mode: "off", mot: "Éteint", qui: null, sous: "gardé pour " + d.reserve.pseudo };
     // Hôte coupé sans avoir envoyé son monde : la suite de sa partie n'est que sur son PC.
@@ -3919,8 +3921,8 @@
       // l'appli relit aussitôt la page (les autres serveurs, l'arrivée d'un hôte…).
       const ici = m.teinte === "moi";
       localAppli = ici ? { pseudo: m.pseudo, sous: m.prog && m.prog.texte
-          ? m.prog.texte.replace(/[….\s]+$/, "").replace(/^./, (c) => c.toLowerCase()) + (m.prog.part ? ", " + Math.round(m.prog.part) + " %" : "")
-          : m.sous != null ? m.sous : (m.etat || "").replace(/^./, (c) => c.toLowerCase()),
+          ? minuscule(m.prog.texte.replace(/[….\s]+$/, "")) + (m.prog.part ? ", " + Math.round(m.prog.part) + " %" : "")
+          : m.sous != null ? m.sous : minuscule(m.etat || ""),
         cle: m.cle || "", bloque: !!m.bloque, bouge: !m.bloque && (!!m.prog || !/^en ligne/i.test(m.etat || "")), avancement: m.prog ? { part: m.prog.part } : null } : null;
       if (d) dessinerEtat();
       if (teinteAvant !== null && (teinteAvant !== m.teinte || (!ici && m.etat !== vuEtat))) rafraichir();

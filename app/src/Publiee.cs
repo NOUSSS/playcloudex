@@ -27,7 +27,10 @@ namespace SurvieGifi
             sync.Arbre.Filtrer(m);
             // Un logiciel choisi depuis le site : le server.jar publié (un Paper) remplacerait le sien.
             bool sien = ListeMods.Du(sync.Ici.Dossier).LogicielPose != null;
-            Func<string, bool> laisser = k => sien && string.Equals(k, "server.jar", StringComparison.OrdinalIgnoreCase);
+            // Un serveur PvP reçoit son plugin de l'appli (Pvp.cs) : le jar publié du temps de l'envoi direct est plus vieux.
+            bool pvp = ServeurPvp.Est(sync.Ici.Dossier);
+            Func<string, bool> laisser = k => (sien && string.Equals(k, "server.jar", StringComparison.OrdinalIgnoreCase))
+                || (pvp && (string.Equals(k, ServeurPvp.Plugin, StringComparison.OrdinalIgnoreCase) || string.Equals(k, "server.jar", StringComparison.OrdinalIgnoreCase)));
             foreach (var jar in m.Fichiers.Keys.Where(laisser).ToList()) m.Fichiers.Remove(jar);
             // Un ancien fichier publié ne part que s'il est resté tel quel : mis à jour ou remis depuis, il reste.
             var retires = new List<string>();

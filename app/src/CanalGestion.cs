@@ -143,7 +143,7 @@ namespace SurvieGifi
             var rendu = new Dictionary<string, object> { { "arretVide", !resteAllume } };
             object v;
             foreach (string k in new[] { "vide", "valeurs", "defauts", "logo", "redemarrage", "enDirect", "plugins" }) if (r.TryGetValue(k, out v)) rendu[k] = v;
-            if (EstPalworld || ServeurModde) return rendu;
+            if (EstPalworld || ServeurModde || EstPvp) return rendu;
             var plugins = Json.Textes(r, "plugins");
             bool present = plugins.Any(p => p.StartsWith("Geyser-Spigot", StringComparison.OrdinalIgnoreCase));
             rendu["bedrock"] = s.Bedrock ?? present;
@@ -151,6 +151,9 @@ namespace SurvieGifi
             rendu["bedrockFige"] = Json.Vrai(r, "fige");
             return rendu;
         }
+
+        // Serveur PvP (Pvp.cs) : le même partout, seuls son logo, sa description et ses places se changent.
+        bool EstPvp { get { return actuel != null && (actuel.Genre == ServeurPvp.Genre || Json.Texte(distant, "genre") == ServeurPvp.Genre); } }
 
         // Fabric ou NeoForge : ni Geyser ni Floodgate.
         bool ServeurModde { get { return (Json.Texte(Json.Dico(distant, "mods"), "logiciel") ?? "paper") != "paper"; } }
@@ -180,6 +183,7 @@ namespace SurvieGifi
         async Task<Dictionary<string, object>> OrdreBedrock(Dictionary<string, object> a)
         {
             ExigerMinecraft();
+            if (EstPvp) throw new OrdreRefuse("Les joueurs Bedrock ne peuvent pas entrer sur un serveur PvP.");
             bool actif = Json.Vrai(a, "actif");
             var s = actuel;
             if (ServeurModde) throw new OrdreRefuse("Les joueurs Bedrock ne peuvent pas entrer sur un serveur Fabric ou NeoForge.");
@@ -221,7 +225,7 @@ namespace SurvieGifi
             return new Dictionary<string, object>
             {
                 { "versions", Json.Textes(r, "versions").ToArray() }, { "conseillee", Json.Texte(r, "versionConseillee") }, { "ids", Json.Textes(r, "ids").ToArray() },
-                { "domaines", domaines ?? new string[0] }, { "pseudo", moi.Pseudo }, { "modesFun", true }
+                { "domaines", domaines ?? new string[0] }, { "pseudo", moi.Pseudo }, { "modesFun", true }, { "pvp", ServeurPvp.DeLExe() != null }
             };
         }
 
@@ -249,7 +253,7 @@ namespace SurvieGifi
             EnvoyerEtat();
         }
 
-        // « serveur » : { id, nom, jeu, version, bedrock, modes, monde, domaine, reglages }. La réponse part dès que la création est
+        // « serveur » : { id, nom, jeu, version, bedrock, modes, monde, domaine, reglages } ; { id, nom, genre: « pvp », domaine } pour un PvP. La réponse part dès que la création est
         // lancée ; la suite se lit dans « gestion.creation ».
         Task<Dictionary<string, object>> OrdreCreer(Dictionary<string, object> a)
         {
@@ -268,7 +272,7 @@ namespace SurvieGifi
             creationDuSite = true;
             Creer(new Dictionary<string, object>
             {
-                { "id", id }, { "nom", nom }, { "jeu", pal ? "palworld" : null }, { "version", Json.Texte(s, "version") }, { "avecAdresse", true },
+                { "id", id }, { "nom", nom }, { "jeu", pal ? "palworld" : null }, { "genre", pal ? null : Json.Texte(s, "genre") }, { "version", Json.Texte(s, "version") }, { "avecAdresse", true },
                 { "domaine", Connexion.Installation != null ? domaine : null }, { "source", source }, { "reglages", Json.Dico(s, "reglages") }, { "bedrock", s.ContainsKey("bedrock") ? s["bedrock"] : true },
                 { "modes", Json.Dicos(s, "modes").Take(5).ToArray() }
             });
