@@ -1,11 +1,6 @@
 <!-- Piloter les serveurs depuis le site : connexion, lien permanent avec les PC du compte, menu, Héberger, Arrêter, console.
      Morceau ajouté aux pages par worker.js ({{PILOTE}}). Les messages sont décrits en tête de app/src/worker/canal.js. -->
 <style>
-  .pl-bouton { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 4px; border: 2px solid var(--bord); background: transparent; color: var(--texte); font: 600 14px/20px var(--police); text-decoration: none; white-space: nowrap; cursor: pointer; flex: none; }
-  .pl-bouton:hover { background: var(--survol); }
-  .pl-bouton.principal { background: var(--cle); border-color: var(--cle); color: var(--encre); }
-  .pl-bouton.danger { border-color: #d9534f; color: #f2a19e; }
-  .pl-bouton:disabled { opacity: .6; cursor: progress; }
   /* La tête seule, sans cadre (choix de nouss). Au clavier, le contour :focus-visible de la page. */
   .pl-moi { width: 32px; height: 32px; padding: 0; flex: none; border: 0; border-radius: 2px; background: none; cursor: pointer; }
   .pl-moi:hover { filter: brightness(1.15); }
@@ -25,7 +20,7 @@
   .pl-fen label { display: grid; gap: 6px; color: var(--texte-2); font-size: 13px; }
   .pl-fen input { width: 100%; height: 40px; padding: 0 12px; background: var(--puits); border: 2px solid var(--bord); border-radius: 4px; color: var(--texte); font: 16px var(--police); }
   .pl-fen input:focus { outline: none; border-color: var(--cle); }
-  .pl-fen .pl-erreur { color: #ff8a7a; } .pl-fen .pl-erreur:empty { display: none; }
+  .pl-fen .pl-erreur { color: var(--erreur); } .pl-fen .pl-erreur:empty { display: none; }
   .pl-fen p.pl-choix { margin: 22px 0 8px; color: var(--texte); } .pl-choix small { display: block; font-size: 13px; color: var(--texte-2); } .pl-large { width: 100%; }
   .pl-fen .pl-choix + form { margin-top: 0; }
   button.ms-ligne { width: 100%; border: 0; background: none; text-align: left; font: inherit; color: var(--texte); cursor: pointer; }
@@ -38,14 +33,14 @@
   .pl-pcs .pl-distance { grid-column: 2 / -1; display: grid; grid-template-columns: auto 1fr auto; align-items: center; min-height: 32px; margin: -12px 0 4px; }
   .pl-aide { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; background: none; color: var(--texte-2); cursor: pointer; } .pl-aide:hover, .pl-aide[aria-expanded="true"] { color: var(--texte); } .pl-aide svg { width: 16px; height: 16px; }
   .pl-distance .ge-inter { justify-content: end; } .pl-fen .pl-distance p { grid-column: 1 / -1; margin: 0 52px 8px 0; font-size: 13px; line-height: 18px; }
-  .pl-mot { position: fixed; left: 50%; bottom: 24px; z-index: 30; max-width: min(520px, calc(100vw - 32px)); padding: 12px 16px; transform: translateX(-50%); background: #3a3632; border: 2px solid var(--bord); border-radius: 8px; box-shadow: 0 12px 32px rgba(0, 0, 0, .5); font: 14px/20px var(--police); color: var(--texte); }
+  .pl-mot { position: fixed; left: 50%; bottom: 24px; z-index: 30; max-width: min(520px, calc(100vw - 32px)); padding: 12px 16px; transform: translateX(-50%); background: var(--choisi); border: 2px solid var(--bord); border-radius: 8px; box-shadow: 0 12px 32px rgba(0, 0, 0, .5); font: 14px/20px var(--police); color: var(--texte); }
   .pl-mot.non { border-color: var(--erreur); }
 
   /* Page d'un serveur du compte : menu à gauche (choix de nouss), en bas au téléphone. */
   .pl-menu { position: fixed; left: 0; top: var(--pl-haut, 66px); bottom: 0; z-index: 4; width: 208px; padding: 16px 12px; display: flex; flex-direction: column; gap: 4px; background: var(--tableau); border-right: 2px solid var(--filet); }
   .pl-menu button { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--texte-2); font: 600 14px/20px var(--police); text-align: left; cursor: pointer; }
   .pl-menu button:hover { background: var(--survol); color: var(--texte); }
-  .pl-menu button[aria-current] { background: #3a3632; color: var(--texte); }
+  .pl-menu button[aria-current] { background: var(--choisi); color: var(--texte); }
   .pl-menu img { width: 24px; height: 24px; object-fit: contain; image-rendering: pixelated; }
   /* Mes serveurs et le compte, tout en bas du menu (choix de nouss) : la barre du haut garde les rubriques
      et les
@@ -88,7 +83,7 @@
     .pl main { margin-left: 96px; }
     /* Seulement le serveur ouvert ; un clic montre les autres à côté (choix de nouss). */
     .pl-bas .ms-lignes, .pl-menu .pl-bas .ge-nouveau { display: none; }
-    .pl-menu .pl-voir { height: auto; min-height: 64px; padding: 8px 4px; background: #3a3632; color: var(--texte); } .pl-menu .pl-voir:hover { background: var(--survol); }
+    .pl-menu .pl-voir { height: auto; min-height: 64px; padding: 8px 4px; background: var(--choisi); color: var(--texte); } .pl-menu .pl-voir:hover { background: var(--survol); }
     .pl-menu .pl-voir img { display: block; width: 32px; height: 32px; border-radius: 4px; }
     .pl-voir .pl-n { display: none; } .pl-voir .pl-ici { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; text-align: center; }
     .pl-voir > span { display: flex; align-items: center; gap: 4px; max-width: 100%; }

@@ -52,18 +52,17 @@
   .ge-droits { display: flex; gap: 8px; } .ge-droits img { width: 20px; height: 20px; image-rendering: pixelated; object-fit: contain; } .ge-droits .non { opacity: .22; filter: grayscale(1); }
   .ge-inters { display: grid; gap: 8px; margin-top: 16px; }
   .ge-fin { display: flex; justify-content: flex-end; }
-  .ge-fin .pl-bouton { border-color: transparent; color: var(--texte-2); } .ge-fin .pl-bouton:hover { background: none; text-decoration: underline; }
   /* Changements pas encore enregistrés : rien ne part avant « Enregistrer ». */
-  .ge-barre { position: sticky; bottom: 0; z-index: 5; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 16px; align-items: center; padding: 12px 12px 12px 16px; background: #3a3632; border: 2px solid var(--bord); border-radius: 8px; box-shadow: 0 12px 32px rgba(0, 0, 0, .5); }
-  .ge-barre.alerte { background: #5b2320; border-color: var(--erreur, #ff7b6b); }
-  .ge-barre .rouge { color: #ff8a7a; }
+  .ge-barre { position: sticky; bottom: 0; z-index: 5; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 16px; align-items: center; padding: 12px 12px 12px 16px; background: var(--choisi); border: 2px solid var(--bord); border-radius: 8px; box-shadow: 0 12px 32px rgba(0, 0, 0, .5); }
+  .ge-barre.alerte { background: #5b2320; border-color: var(--erreur); }
+  .ge-barre .rouge { color: var(--erreur); }
   .ge-barre-boutons { display: flex; gap: 8px; }
   .ge-puces { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; max-height: 116px; overflow-y: auto; }
   .ge-puce { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; max-width: 100%; padding: 0 4px 0 8px; background: var(--mur); border-radius: 6px; font-size: 13px; }
   .ge-puce > span { flex: none; white-space: nowrap; } .ge-puce img { display: block; width: 18px; height: 18px; image-rendering: pixelated; object-fit: contain; flex: none; }
   .ge-puce .ge-ico { width: 14px; height: 14px; } .ge-puce .avant, .ge-puce > .ge-ico { color: var(--texte-2); }
   .ge-puce .apres { flex: 0 1 auto; min-width: 24px; overflow: hidden; text-overflow: ellipsis; }
-  .ge-puce button { display: grid; place-items: center; width: 24px; height: 24px; flex: none; padding: 0; background: none; border: 0; border-radius: 4px; color: var(--texte-2); cursor: pointer; } .ge-puce button:hover { color: var(--texte); background: #3a3632; } .ge-puce button .ge-ico { width: 10px; height: 10px; }
+  .ge-puce button { display: grid; place-items: center; width: 24px; height: 24px; flex: none; padding: 0; background: none; border: 0; border-radius: 4px; color: var(--texte-2); cursor: pointer; } .ge-puce button:hover { color: var(--texte); background: var(--choisi); } .ge-puce button .ge-ico { width: 10px; height: 10px; }
   .ge-roue { width: 14px; height: 14px; flex: none; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: ge-tourne .8s linear infinite; }
   .ge-attend-pc { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--texte-2); }
   @keyframes ge-tourne { to { transform: rotate(1turn); } }
@@ -82,7 +81,7 @@
   .ge-liste li > img { width: 24px; height: 24px; image-rendering: pixelated; } .ge-liste li > span { overflow: hidden; text-overflow: ellipsis; } .ge-liste small { display: block; color: var(--texte-2); font-size: 13px; }
   .ge-liste .pl-bouton { height: 32px; padding: 0 12px; }
   .ge-bilan { max-height: min(400px, 48vh); margin-top: 16px; overflow-y: auto; } .ge-bilan.defile { padding: 12px 0; border: solid var(--filet); border-width: 2px 0; } .ge-bilan section + section { margin-top: 12px; }
-  .ge-bilan h3 { margin: 0; font: 400 14px/20px var(--police); color: var(--texte-2); } .ge-bilan h3.perdu { color: #f2a19e; } .ge-bilan p { font-size: 13px; line-height: 18px; }
+  .ge-bilan h3 { margin: 0; font: 400 14px/20px var(--police); color: var(--texte-2); } .ge-bilan h3.perdu { color: var(--danger-texte); } .ge-bilan p { font-size: 13px; line-height: 18px; }
   .ge-bilan .ge-liste { overflow-wrap: anywhere; max-height: none; margin: 4px 0 0; } .ge-bilan .ge-liste li { grid-template-columns: 24px minmax(0, 1fr); }
   @media (min-width: 761px) { .ge-bilan .ge-liste { gap: 0; } .ge-bilan .ge-liste li { min-height: 32px; } .ge-bilan .ge-liste span { display: flex; justify-content: space-between; gap: 12px; } }
   .pl-fen .ge-exacts { margin-top: 12px; }
@@ -98,13 +97,13 @@
   .ge-modes { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
   .ge-modes label { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 0 12px; align-items: center; align-content: center; min-height: 72px; padding: 8px 12px; background: var(--puits); border: 2px solid var(--filet); border-radius: 8px; cursor: pointer; }
   .ge-modes input { position: absolute; opacity: 0; } .ge-modes img { width: 32px; height: 32px; image-rendering: pixelated; object-fit: contain; } .ge-modes small { display: block; color: var(--texte-2); font-size: 13px; line-height: 18px; }
-  .ge-modes label:hover { border-color: var(--bord); } .ge-modes label:has(:checked) { background: #3a3632; border-color: var(--cle); } .ge-modes label:has(:focus-visible) { outline: 2px solid var(--cle); outline-offset: 2px; }
+  .ge-modes label:hover { border-color: var(--bord); } .ge-modes label:has(:checked) { background: var(--choisi); border-color: var(--cle); } .ge-modes label:has(:focus-visible) { outline: 2px solid var(--cle); outline-offset: 2px; }
   .ge-modes:disabled label { opacity: .5; cursor: default; border-color: var(--filet); }
   /* d'abord une question : quel serveur ? */
   .ge-depart { display: grid; gap: 16px; } .ge-depart h3 { font: 600 20px/28px var(--police); outline: none; }
   .ge-trois { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; }
   .ge-trois button { display: grid; justify-items: center; align-content: center; gap: 14px; min-height: 220px; padding: 20px 14px; background: var(--tableau); border: 2px solid var(--filet); border-radius: 8px; color: var(--texte); font: 600 17px/24px var(--police); cursor: pointer; }
-  .ge-trois button:hover { background: #3a3632; border-color: var(--cle); } .ge-trois button:focus-visible { outline: 2px solid var(--cle); outline-offset: 2px; }
+  .ge-trois button:hover { background: var(--choisi); border-color: var(--cle); } .ge-trois button:focus-visible { outline: 2px solid var(--cle); outline-offset: 2px; }
   .ge-trois img { width: 72px; height: 72px; } .ge-trois small { display: block; margin-top: 4px; color: var(--texte-2); font-weight: 400; font-size: 13px; line-height: 18px; }
   .ge-choisi { display: flex; align-items: center; gap: 12px; font-weight: 600; font-size: 17px; } .ge-choisi img { width: 40px; height: 40px; } .ge-choisi .pl-bouton { margin-left: auto; } .ge-choisi > span { min-width: 0; overflow-wrap: anywhere; }
   .ge-trois .ge-quatre { display: grid; grid-template-columns: repeat(2, 34px); gap: 4px; } .ge-trois .ge-quatre img { width: 34px; height: 34px; image-rendering: auto; }
@@ -127,7 +126,7 @@
   .ge-adresse > span { padding: 0 12px 0 4px; font: 14px var(--mono); color: var(--texte-2); white-space: nowrap; }
   .ge-adresse select { width: auto; max-width: 55%; height: 100%; border: 0; font-family: var(--mono); color: var(--texte-2); }
   .ge-etiq > .ge-champ { height: 40px; }
-  .ge-valide { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 12px 16px; } .ge-valide p { flex: 1 1 260px; color: var(--texte-2); font-size: 13px; } .ge-valide p.rouge { color: #ff8a7a; }
+  .ge-valide { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 12px 16px; } .ge-valide p { flex: 1 1 260px; color: var(--texte-2); font-size: 13px; } .ge-valide p.rouge { color: var(--erreur); }
   .ge-valide p a { color: inherit; text-decoration: underline; } .ge .ge-valide .pl-bouton { height: 40px; padding: 0 20px; }
   .ge-ligne-r { display: flex; align-items: center; gap: 12px; min-height: 36px; } .ge-ligne-r > :last-child { margin-left: auto; } .ge-ligne-r > select { width: 190px; } .ge-ligne-r > span { flex: 1 1 0; min-width: 0; } .ge-ligne-r > .ge-deuxb { flex: none; display: flex; gap: 8px; } .ge-ligne-r small { display: block; color: var(--texte-2); font-size: 13px; }
   .ge-etapes { display: grid; gap: 4px; margin: 0; padding: 0; } .ge-etapes li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 40px; list-style: none; color: var(--texte-3); }
@@ -462,7 +461,7 @@
       bascules.length > 0 && el("div", { class: "ge-grille" }, bascules.map(([k, nom, image = k]) => { const b = bascule(image, nom, (v) => vouloir(k, v)); return suivre(k, nom, image, ouiNon, b, (v) => { b.champ.checked = !!v; }); })))));
     // Réglages de la partie qui ne sont pas à leur valeur par défaut. Hardcore : la difficulté est imposée.
     const ecarts = () => Object.entries(mc ? DEFAUTS_MC : (lus && lus.defauts) || {}).filter(([k, v]) => voulue(k) !== undefined && voulue(k) !== v && !(k === "difficulte" && actuelle("hardcore")));
-    const note = el("p", { class: "ge-note" }), supprimer = el("div", { class: "ge-fin", hidden: true }, bouton("Supprimer le serveur", confirmerSuppression));
+    const note = el("p", { class: "ge-note" }), supprimer = el("div", { class: "ge-fin", hidden: true }, bouton("Supprimer le serveur", confirmerSuppression, "discret"));
     const dit = el("p", { role: "status" }), lesPuces = el("div", { class: "ge-puces" }), annuler = bouton("Annuler", () => { voulus = {}; erreur = null; montrer(); }), garder = bouton("Enregistrer", demanderEnregistrer, "principal");
     const barre = el("div", { class: "ge-barre", hidden: true }, lesPuces, dit, el("div", { class: "ge-barre-boutons" }, annuler, garder));
     const page = el("div", { class: "ge" }, note, mc && blocLigne, tuileServeur, partie, tuilePermissions(depart), supprimer, barre);
@@ -631,7 +630,7 @@
   const octets = (n) => (n >= 1e9 ? (n / 1073741824).toFixed(1).replace(".", ",") + " Go" : Math.max(1, Math.round(n / 1048576)) + " Mo");
   function pageSauvegardes(zone, depart) {
     let c = depart, lues = null, refus = null, lecture = false, retour = null, cle = null, faite = null;
-    const liste = el("div"), note = el("p", { class: "ge-note" }), taille = el("p", { class: "ge-note" }), relire = bouton("Actualiser", () => lire(), "", "relance"), page = el("div", { class: "ge" }, el("div", { class: "ge-fin" }, relire), note, liste, taille);
+    const liste = el("div"), note = el("p", { class: "ge-note" }), taille = el("p", { class: "ge-note" }), relire = bouton("Actualiser", () => lire(), "discret", "relance"), page = el("div", { class: "ge" }, el("div", { class: "ge-fin" }, relire), note, liste, taille);
     zone.replaceChildren(page);
     async function lire() {
       if (lecture) return;

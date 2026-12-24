@@ -1,7 +1,8 @@
 // Icônes et composants de l'interface (choix de nouss) : pas de caractère façon emoji (←, →, ▼, ★,
 // ♂, ♥…), dont le rendu change d'un système à l'autre, mais une icône SVG ; pas de <datalist> ni de
 // champ numérique du navigateur, mais un composant maison. Les commentaires ne comptent pas.
-// Couleurs : chaque page a sa copie de celles de l'identité (DESIGN.md) ; app/ui/index.html fait foi.
+// Couleurs et boutons du site : dans site/commun.html seulement. Une page place un bouton et change sa taille ; elle ne le repeint pas.
+// L'interface locale (app/ui/index.html) a sa copie des couleurs, la même.
 // Usage : node verif-interface.mjs <dépôt>
 import { readFileSync, readdirSync } from "node:fs";
 const depot = process.argv[2];
@@ -36,12 +37,42 @@ const couleurs = (f) => {
   return { ...Object.fromEntries(COMMUNES.map((n) => [n, (new RegExp("--" + n + ":\\s*([^;]+);").exec(racine) || [])[1]])),
     cles: [...texte.matchAll(/const COULEURS(?:_CLE)? = (\[(?:"#\w{6}"(?:, )?){7}\])/g)].map((m) => m[1]) };
 };
-const modele = couleurs("app/ui/index.html");
-if (!modele.cles.length || COMMUNES.some((n) => !modele[n])) dire("app/ui/index.html", 0, "couleurs de référence introuvables");
+const modele = couleurs("app/ui/index.html"), COMMUN = "site/commun.html", commun = couleurs(COMMUN);
+if (!modele.cles.length || COMMUNES.some((n) => !modele[n] || !commun[n])) dire(COMMUN, 0, "couleurs communes introuvables, ici ou dans app/ui/index.html");
 for (const f of pages) {
   const c = couleurs(f);
   for (const n of COMMUNES) if (c[n] && c[n] !== modele[n]) dire(f, 0, "--" + n + " vaut " + c[n] + ", " + modele[n] + " dans app/ui/index.html");
   if (c.cles.some((x) => x !== modele.cles[0])) dire(f, 0, "couleurs de clé différentes de app/ui/index.html");
+}
+const styles = (f) => [...readFileSync(depot + "/" + f, "utf8").matchAll(/<style>[\s\S]*?<\/style>/g)].map((m) => ({ debut: m.index, css: m[0].replace(/\/\*[\s\S]*?\*\//g, vide) }));
+const noms = new Map([...styles(COMMUN)[0].css.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2]]));
+const parValeur = new Map([...noms].filter(([, v]) => /^(#|rgba)/.test(v)).reverse().map(([n, v]) => [v.toLowerCase(), n]));
+// La landing a sa police et ses marges.
+const PROPRES = { "site/index.html": ["--police", "--marge"] };
+const ALLURE = /^(background|color|border|box-shadow|text-shadow|opacity|filter|outline|transition|text-decoration|text-transform|letter-spacing)(-|$)|^font(-family|-weight|-style)?$/;
+const COMPOSANT = /(?<![\w-])(?:pl-)?bouton(?![\w-])/;
+// Classes et identifiants posés sur un bouton : « .md-carre » seul le vise aussi.
+const compagnons = new Set();
+for (const f of pages.filter((f) => f.startsWith("site/"))) for (const m of readFileSync(depot + "/" + f, "utf8").matchAll(/\bclasse?(?:=|: )"([^"]*)"([^>{}]{0,120})/g)) {
+  if (!COMPOSANT.test(m[1])) continue;
+  for (const n of m[1].split(/\s+/)) if (/^[\w-]+$/.test(n)) compagnons.add("." + n);
+  const id = /\bid(?:=|: )"([\w-]+)"/.exec(m[2]); if (id) compagnons.add("#" + id[1]);
+}
+const vise = (selecteur) => {
+  const dernier = selecteur.trim().replace(/:(?:not|has)\((?:[^()]|\([^()]*\))*\)/g, "").split(/[\s>+~]+(?![^(]*\))/).pop();
+  return /^(a|button)?[.#:]/.test(dernier) && (dernier.match(/[.#][\w-]+/g) || []).some((n) => compagnons.has(n));
+};
+for (const f of pages.filter((f) => f.startsWith("site/") && f !== COMMUN)) {
+  const texte = readFileSync(depot + "/" + f, "utf8"), ligne = (i) => texte.slice(0, i).split("\n").length - 1;
+  for (const { debut, css } of styles(f)) {
+    for (const m of css.matchAll(/#[0-9a-f]{6}\b|rgba\([^)]*\)/gi)) if (parValeur.has(m[0].toLowerCase())) dire(f, ligne(debut + m.index), m[0] + " écrit en clair (var(" + parValeur.get(m[0].toLowerCase()) + "))");
+    for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const ici = ligne(debut + m.index + m[1].length), regles = m[2].split(";").map((d) => d.split(":")[0].trim());
+      if (/:root\s*$/.test(m[1])) for (const n of regles) if (noms.has(n) && !(PROPRES[f] || []).includes(n)) dire(f, ici, n + " redéfini (il vient de " + COMMUN + ")");
+      const peint = regles.filter((n) => ALLURE.test(n));
+      if (peint.length && m[1].split(/,(?![^(]*\))/).some(vise)) dire(f, ici, "bouton repeint (" + peint.join(", ") + ") : une variante de " + COMMUN);
+    }
+  }
 }
 // Les jeux montrés à la création d'un serveur PvP : ceux de sa page, sauf les retirés (Bedwars n'y est qu'une fois).
 const liste = (f, nom) => { const t = readFileSync(depot + "/site/" + f, "utf8"), d = t.indexOf("const " + nom + " = [") + nom.length + 9; return Function("return " + t.slice(d, t.indexOf("]" + (nom === "MODES_PVP" ? ".map" : ";"), d) + 1))(); };
