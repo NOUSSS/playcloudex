@@ -5,6 +5,7 @@
 (() => {
   const ecouteurs = [];
   const poster = (m) => setTimeout(() => ecouteurs.forEach((f) => f({ data: JSON.parse(JSON.stringify(m)) })), 0);
+  window.posterFactice = poster;   // un message de l'appli que rien ici ne provoque (banc-interface.mjs)
   const plusTard = (ms, f) => setTimeout(f, ms);
   const maintenant = () => Date.now();
   const historique = [];

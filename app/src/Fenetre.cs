@@ -111,6 +111,7 @@ namespace SurvieGifi
         DateTime hebergerAvant;       // « Héberger » demandé sur le site avant l'installation : fait d'ici là, ou jamais
         int siteDansSecondes;         // premier serveur sur ce PC : le site prend la suite après ce calme (0 : non)
         bool dossiersMontres;         // app\ui et app\cache servis à la vue
+        string ecranVoulu;            // demandé sur le site : l'interface locale s'ouvre sur cet écran (MontrerLocale)
 
         string SiteFenetre { get { return options.SiteEssai ?? Instance.Site; } }
 
@@ -135,13 +136,10 @@ namespace SurvieGifi
             int n = numeroVue;
             string site = SiteFenetre;
             bool voulu = SiteVoulu, admin = EstAdmin;
-            if (voulu && await Task.Run(() => FenetreSite.Repond(site, admin)))
-            {
-                if (n == numeroVue && !IsDisposed) await AfficherSite();
-                return;
-            }
+            bool repond = voulu && ecranVoulu == null && await Task.Run(() => FenetreSite.Repond(site, admin));
             if (n != numeroVue || IsDisposed) return;
-            if (voulu)
+            if (repond && ecranVoulu == null) { siteDansSecondes = 0; await AfficherSite(); return; }
+            if (voulu && ecranVoulu == null)
             {
                 Program.JournalFichier("[Appli] Le site ne répond pas pour la fenêtre, ou ne la remplace pas encore : interface locale.");
                 NoterEchecSite();
@@ -198,6 +196,27 @@ namespace SurvieGifi
             coeur.SetVirtualHostNameToFolderMapping("cache.survie", Chemins.Cache, CoreWebView2HostResourceAccessKind.Allow);
             dossiersMontres = true;
             coeur.Navigate(FenetreSite.Locale + "index.html");
+        }
+
+        // Le site ne sait ni relier un domaine ni changer son adresse : l'interface locale s'ouvre sur ce qu'il faut
+        // (index.html, « ecran »). Il revient comme après un secours (SuivreSite).
+        void MontrerLocale(string ecran)
+        {
+            ecranVoulu = ecran;
+            siteDansSecondes = 0;
+            dernierGeste = DateTime.Now;
+            bool neuve = vue == null;
+            RouvrirFenetre();
+            if (neuve || vue == null || vue.CoreWebView2 == null) return;   // en train de s'ouvrir : ChargerVue
+            if (surSite) { numeroVue++; AfficherLocale(); }
+            else if (pageprete) PosterEcran();
+        }
+
+        void PosterEcran()
+        {
+            if (ecranVoulu == null) return;
+            Poster(new Dictionary<string, object> { { "type", "ecran" }, { "nom", ecranVoulu } });
+            ecranVoulu = null;
         }
 
         void Secours(string raison)
@@ -281,7 +300,7 @@ namespace SurvieGifi
             // lire ne se voit pas d'ici : fenêtre réduite, ou laissée derrière une autre depuis longtemps.
             // Sinon, à la prochaine ouverture.
             if (!SiteVoulu || !pageprete || t < prochainSite || creationEnCours || demarrageEnCours || majEnCours || box != null || directEtape != null
-                || arretInstallation != null || entreeEnCours || arretDomaine != null || majCloudEnCours || lienEnAttente != null || !SiteJointCePc) return;
+                || arretInstallation != null || entreeEnCours || arretDomaine != null || arretSite != null || majCloudEnCours || lienEnAttente != null || !SiteJointCePc) return;
             var geste = dernierGeste;
             if (!(siteDansSecondes > 0 && (t - geste).TotalSeconds >= siteDansSecondes) && WindowState != FormWindowState.Minimized
                 && (ActiveForm == this || (t - geste).TotalMinutes < MinutesSansGeste)) return;

@@ -19,7 +19,8 @@ touche pas aux serveurs.
   elle donne l'IP de l'hôte) : jamais dans `/public/` ni dans le HTML.
 - `pilote.html`, `gestion.html`, `mods.html`, `poste.html` : morceaux ajoutés aux pages par `worker.js`
   (`{{PILOTE}}`). `FENETRE` dans `worker.js` : le site s'ouvre dans l'appli de tous (`true`),
-  de l'admin seul (`"admin"`) ou de personne (`false`), sans la republier.
+  de l'admin seul (`"admin"`, chez nouss ; tous sur une installation guidée) ou de personne (`false`), sans la
+  republier.
 - Aucun point de couleur devant un état (« En ligne », « En jeu ») : choix de nouss.
 - La page d'un serveur ne se laisse afficher que dans l'appli (`frame-ancestors
   https://appli.survie`) ; `?appli` adapte sa barre du haut.

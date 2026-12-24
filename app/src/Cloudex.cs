@@ -1445,6 +1445,7 @@ namespace SurvieGifi
                     Poster(new Dictionary<string, object> { { "type", "console" }, { "lignes", historique.ToArray() } });
                     aEnvoyer.Clear();
                     if (apercu) { RemplirApercu(); break; }
+                    PosterEcran();
                     if (!premiere) { if (installation != null) Poster(installation.Vue()); break; }
                     Initialiser();
                     break;
@@ -1605,6 +1606,7 @@ namespace SurvieGifi
                     OuvrirLien(Json.Texte(message, "url"));
                     break;
                 case "infosCreation":
+                    siteDansSecondes = 0;   // formulaire ouvert : le site ne revient plus tout seul par-dessus
                     InfosCreation();
                     break;
                 case "domaine":
@@ -2643,6 +2645,7 @@ namespace SurvieGifi
                 Instance.ChangerSite(site);
                 EnvoyerEtat();
                 PosterSite("pret", site);
+                if (SiteVoulu) siteDansSecondes = 20;   // la fenêtre revient au site, à sa nouvelle adresse
             }
             if (erreur != null) PosterSite("erreur", erreur);
             else InfosSite();
@@ -3651,7 +3654,7 @@ namespace SurvieGifi
             if (envoiRate && etat == Etat.Arrete && jeton != null && t >= prochainEssaiEnvoi) ReessayerEnvoi();
             if (etat == Etat.Arrete && jeton == null && !relais && !prechargeEnCours && t >= prochaineMaj) VerifierMaj();
             if (t >= prochainStockage && StockageVisible && CompteCloudflare.Relie) SurveillerStockage();
-            if (etat == Etat.Arrete && jeton == null && t >= prochaineMajCloud && Connexion.Installation != null && EstAdmin) MettreCloudAJour();
+            if (etat == Etat.Arrete && jeton == null && (t >= prochaineMajCloud || cloudExpire && CompteCloudflare.Relie) && Connexion.Installation != null && EstAdmin) MettreCloudAJour();
             if (autoEnAttente && etat == Etat.Arrete && jeton == null && !majEnCours)
             {
                 autoEnAttente = false;
@@ -6976,6 +6979,7 @@ namespace SurvieGifi
 
         DateTime prochaineMajCloud = DateTime.MinValue;
         bool majCloudEnCours, reconnexionProposee;
+        bool cloudExpire;             // dernier essai raté, connexion à Cloudflare expirée : le site propose de se reconnecter, puis l'essai reprend aussitôt
 
         // Installation guidée, sur un PC de l'admin : les Workers suivent l'appli, si personne n'héberge au
         // moment de les envoyer. connecter : la personne vient d'accepter de se reconnecter à Cloudflare.
@@ -7016,6 +7020,7 @@ namespace SurvieGifi
                 if (!expiree || connecter) Journal("[Appli] Ton cloud n'a pas pu être mis à jour : " + ex.Message);
             }
             finally { majCloudEnCours = false; }
+            if (cloudExpire != expiree) { cloudExpire = expiree; EnvoyerEtat(); }
             if (!expiree || surSite || (reconnexionProposee && refus == null)) return;   // site affiché : sa page le demande
             reconnexionProposee = true;
             Poster(new Dictionary<string, object> { { "type", "cloudEnRetard" }, { "refus", refus } });
@@ -7131,6 +7136,7 @@ namespace SurvieGifi
             catch (OperationCanceledException) { }
             catch (Exception ex) { erreur = ex.Message; }
             reconnexionEnCours = false;
+            EnvoyerEtat();
             return erreur;
         }
 

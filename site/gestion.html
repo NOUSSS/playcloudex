@@ -666,7 +666,7 @@
       if (refus) return refus;
       if (!infos) return "";
       if (!gestion().peutCreer) return "Ce PC est occupé : arrête d’abord le serveur qu’il héberge.";
-      if (!v.domaine) return "Il manque un domaine pour l’adresse : relie-le dans Cloudex, sur " + pc().nom + ".";
+      if (!v.domaine) return "Il manque un domaine pour l’adresse.";
       if (!v.nom.trim()) return v.id ? "Donne un nom au serveur." : "";
       if (v.id.length < 2 || !/^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/.test(v.id)) return "Adresse : 2 à 32 lettres minuscules, chiffres ou tirets.";
       if (RESERVES.includes(v.id)) return "Cette adresse est réservée : choisis-en une autre.";
@@ -701,7 +701,8 @@
       importer.lastChild.textContent = v.monde ? "Monde neuf" : "Importer";
       const e = verifier();
       aide.classList.toggle("rouge", !!e);
-      if (e) aide.textContent = e; else if (mc) aide.replaceChildren("Créer le serveur vaut acceptation du ", el("a", { href: "https://aka.ms/MinecraftEULA", target: "_blank", rel: "noopener", texte: "CLUF de Minecraft" }), "."); else aide.textContent = "Le serveur dédié officiel s’installe tout seul (5 Go).";
+      if (e && infos && !v.domaine && gestion().peutCreer && pc().sait.includes("ouvrirIci")) aide.replaceChildren(e, " ", bouton("Relier un domaine", () => { C.ordre(v.pc, "ouvrirIci", { quoi: "domaine" }).then(() => { f.close(); dire("Ça s’ouvre dans Cloudex, sur " + pc().nom + "."); }, (x) => dire(x.message, true)); }));
+      else if (e) aide.textContent = e; else if (mc) aide.replaceChildren("Créer le serveur vaut acceptation du ", el("a", { href: "https://aka.ms/MinecraftEULA", target: "_blank", rel: "noopener", texte: "CLUF de Minecraft" }), "."); else aide.textContent = "Le serveur dédié officiel s’installe tout seul (5 Go).";
       occuper(creer, envoi);
       if (!envoi) creer.disabled = e !== null;
     }

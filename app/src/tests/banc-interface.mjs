@@ -771,6 +771,18 @@ try {
     await page.close();
     site.close();
   }
+  // ---- Demandé sur le site (Fenetre.cs, MontrerLocale) : le bon écran s'ouvre, même par-dessus l'autre ----
+  if (tour()) {
+    const page = await ouvrir("?s=test&stockage=ok&domaines=pret", 820, 760);
+    await page.evaluate(() => window.posterFactice({ type: "ecran", nom: "domaine" }));
+    await page.locator("#btnDomaine:visible", { hasText: "exemple.fr" }).waitFor({ timeout: 45000 }).catch(() => {});
+    const domaine = await page.locator("#btnDomaine").isVisible();
+    await page.evaluate(() => window.posterFactice({ type: "ecran", nom: "site" }));
+    await page.locator("#siteForm").waitFor({ timeout: 45000 }).catch(() => {});
+    verifier("demandé sur le site : relier un domaine, puis changer l'adresse du site", domaine && await page.locator("#siteForm").isVisible() && await page.locator("#creation").isHidden(), domaine);
+    if (captures) await page.screenshot({ path: captures + "/ecran-site.png" });
+    await page.close();
+  }
   // ---- Mon compte > Stockage : des versions ne partent qu'après confirmation ----
   if (tour()) {
     let page = await ouvrir("?s=test&stockage=plein", 820, 760);

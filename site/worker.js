@@ -101,6 +101,7 @@ async function invite(req, env, id, code) {
 
 async function telecharger(req, env) {
   if (req.method !== "POST") return json({ erreur: "methode" }, 405);
+  if (!env.SEAU) return json({ erreur: "absent" }, 404);   // installation guidée : Cloudex se prend dans ses versions publiques
   if (env.LIMITE) {
     const { success } = await env.LIMITE.limit({ key: req.headers.get("CF-Connecting-IP") || "inconnue" });
     if (!success) return json({ erreur: "trop" }, 429);
@@ -398,7 +399,8 @@ async function pack(req, env, url) {
 }
 
 // La fenêtre Cloudex demande d'abord si ce site sait la remplacer. false : elle garde son interface d'avant
-// (retour en arrière immédiat, sans republier l'appli). « admin » : le site seulement sur le PC de l'admin.
+// (retour en arrière immédiat, sans republier l'appli). « admin » : le site seulement sur le PC de l'admin, le temps
+// d'essayer chez nouss ; une installation guidée le montre à tous, l'admin et ses potes ont la même fenêtre.
 const FENETRE = "admin";
 
 async function compte(req, env, url) {
@@ -481,7 +483,7 @@ async function accueilListe(req, env, url) {
 }
 
 async function api(req, env, url) {
-  if (url.pathname === "/api/fenetre") return json({ fenetre: FENETRE === true, admin: FENETRE === "admin" }, 200);
+  if (url.pathname === "/api/fenetre") return json({ fenetre: FENETRE === true || (FENETRE === "admin" && !!installation(env)), admin: FENETRE === "admin" }, 200);
   if (/^\/api\/(compte(\/entrer|\/sortir)?|canal|adresses)$/.test(url.pathname)) {
     if (env.LIMITE_TABLEAU && !(await env.LIMITE_TABLEAU.limit({ key: ipVisiteur(req) })).success) return json({ erreur: "trop" }, 429);
     return compte(req, env, url);
@@ -569,6 +571,8 @@ export default {
     if (req.method !== "GET" && req.method !== "HEAD") return new Response(null, { status: 405 });
     if (url.pathname === "/entrer") return new Response(req.method === "HEAD" ? null : reglee("entrer", PAGE_ENTRER, env, url), { headers: { ...ENTETES_PAGE, "Cache-Control": "no-cache", "X-Robots-Tag": "noindex" } });
     if (url.pathname === "/") return accueilListe(req, env, url);
+    // La landing demande le code d'invitation de l'installation faite avec les scripts.
+    if (url.pathname === "/presentation" && installation(env)) return Response.redirect(url.origin + "/", 302);
     if (url.pathname === "/presentation") return new Response(req.method === "HEAD" ? null : reglee("page", page, env, url), { headers: ENTETES_PAGE });
     if (url.pathname === "/apercu.jpg") {
       return new Response(req.method === "HEAD" ? null : apercu, {

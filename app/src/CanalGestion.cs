@@ -117,7 +117,8 @@ namespace SurvieGifi
                 { "admin", EstAdmin }, { "peutCreer", EstAdmin && PeutChanger() && serveur == null },
                 { "arretVide", actuel == null || !File.Exists(Ici.ResteAllume) },
                 { "majMonde", Json.Nombre(distant, "majMonde") },
-                { "creation", creationSite }, { "mondes", mondesSite }
+                { "creation", creationSite }, { "mondes", mondesSite },
+                { "cloudExpire", cloudExpire && !CompteCloudflare.Relie && Installation.CloudEnRetard(Instance.Cloud) }
             };
         }
 

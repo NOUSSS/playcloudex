@@ -2700,6 +2700,15 @@
     lireSite();
   }
   $("btnCompte").addEventListener("click", () => ouvrirCompte(true));
+  // Demandé sur le site, qui ne sait pas le faire (Fenetre.cs, MontrerLocale) : relier un domaine se fait dans la création.
+  function ouvrirEcran(nom) {
+    if (nom === "domaine") { ouvrirCreation(); return; }
+    if (!$("creation").hidden) fermerCreation();
+    ouvrirCompte(true);
+    choisirOngletCompte("compte");
+    siteA.ouvert = true;
+    afficherSite();
+  }
 
   // Adresse du site, pour l'admin d'une installation guidée (Adresses.cs, AdresseSite) : celle de workers.dev, ou
   // un nom d'un domaine de son compte Cloudflare. L'appli répond { type: "site", infos | attend | erreur | pret } ;
@@ -5665,6 +5674,7 @@
       else if (m.type === "compte") recevoirCompte(m);
       else if (m.type === "stockage") recevoirStockage(m);
       else if (m.type === "site") recevoirSite(m);
+      else if (m.type === "ecran") ouvrirEcran(m.nom);
       else if (m.type === "palsJoueurs") { palsJoueurs = m; appliquer(etat); }
       else if (m.type === "sauvegardes") recevoirSauvegardes(m);
       else if (m.type === "retour") retourFait(m);

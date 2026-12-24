@@ -96,7 +96,17 @@ namespace SurvieGifi
                 await Task.Run(() => Stockage.ViderCache());
                 return new Dictionary<string, object> { { "disque", await Task.Run(() => Stockage.Disque()) } };
             };
-            foreach (var nom in new[] { "stockageLire", "stockageJours", "stockageReconnecter", "stockageVider" })
+            // Ce que seule l'interface locale sait faire : relier un domaine, changer l'adresse du site.
+            ordres["ouvrirIci"] = a =>
+            {
+                ExigerStockage();
+                string ecran = Json.Texte(a, "quoi");
+                if (ecran != "domaine" && ecran != "site") throw new OrdreRefuse("Cet écran n'existe pas.");
+                // La réponse part d'abord : la page qui l'attend va disparaître.
+                PlusTard(1, () => MontrerLocale(ecran));
+                return Fait();
+            };
+            foreach (var nom in new[] { "stockageLire", "stockageJours", "stockageReconnecter", "stockageVider", "ouvrirIci" })
             {
                 ordresSansServeur.Add(nom);
                 ordresSi[nom] = () => StockageVisible;

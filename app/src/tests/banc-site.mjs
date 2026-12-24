@@ -399,6 +399,10 @@ verifie("route publique du Worker des serveurs : POST refusé", r.statut === 405
   verifie("installation guidée : ni code, ni clé, ni identifiant de PC dans la liste", !/ABCD|secret|jeton|pc-hote/.test(JSON.stringify(j)), j);
   verifie("installation guidée : /api/serveurs rend la même liste", JSON.parse((await lire("/api/serveurs", guide)).t).serveurs.length === 3);
   verifie("installation guidée : le lien vers l'appli dit chez qui aller", (await lire("/survie", guide)).t.includes('encodeURIComponent(ID) + "@cloudex-7f3k2p"'));
+  verifie("installation guidée : la fenêtre du site pour l'admin et ses potes, l'admin seul ailleurs", JSON.parse((await lire("/api/fenetre", guide)).t).fenetre === true && JSON.parse((await lire("/api/fenetre", envSite)).t).fenetre === false);
+  const sansSeau = { ...guide, SEAU: undefined };   // comme installation.json : le site n'y a pas de seau
+  const zip = await SitePages.fetch(new Request("https://" + guide.SITE + "/telecharger", { method: "POST", body: JSON.stringify({ id: "survie", code: "ABCD-EFGH-JKMN" }) }), sansSeau, { waitUntil() {} });
+  verifie("installation guidée : pas de Cloudex.zip servi par le site, et la landing renvoie à l'accueil", zip.status === 404 && (await lire("/presentation", sansSeau)).statut === 302, zip.status);
   // Le même site sur un domaine de la personne : l'appli de chez elle, et des liens qui restent sur ce nom.
   const domaine = await (await SitePages.fetch(new Request("https://cloudex.kenzo.fr/survie"), guide, { waitUntil() {} })).text();
   verifie("installation guidée, sur son domaine : liens sur ce nom, appli de la même installation",
