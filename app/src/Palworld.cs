@@ -749,7 +749,7 @@ namespace SurvieGifi
         // Tout se passe ici, hors de la fenêtre. demander : envoie le message à la vue.
         public void Lancer(Action<Dictionary<string, object>> demander, CancellationToken annulation)
         {
-            if (!Palworld.SavesEntiers(dossier)) throw new Exception("la partie est en cours d'enregistrement : ferme Palworld, puis réessaie");
+            if (!Palworld.SavesEntiers(dossier)) throw new Exception("la partie est en cours d'enregistrement. Ferme Palworld, puis réessaie");
             try
             {
                 var fichiers = Preparer();

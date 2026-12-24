@@ -184,7 +184,7 @@ namespace SurvieGifi
         // ajouterait son propre profil au lanceur.
         Dictionary<string, object> InstallerNeo(string jeu, CancellationToken annulation)
         {
-            if (!File.Exists(Chemins.Java)) throw new Exception("Cloudex finit de s'installer : réessaie dans un instant");
+            if (!File.Exists(Chemins.Java)) throw new Exception("Cloudex finit de s'installer. Réessaie dans un instant");
             string t = Path.Combine(Chemins.Cache, "neoforge-joueur");
             if (Directory.Exists(t)) Directory.Delete(t, true);
             Directory.CreateDirectory(t);
@@ -227,7 +227,7 @@ namespace SurvieGifi
             foreach (var f in Profils(jeu))
             {
                 var d = Json.Lire(f);
-                if (d == null) throw new Exception("la liste du lanceur Minecraft est illisible : ouvre-le une fois, puis réessaie");
+                if (d == null) throw new Exception("la liste du lanceur Minecraft est illisible. Ouvre-le une fois, puis réessaie");
                 var p = Json.Dico(d, "profiles");
                 if (p == null) d["profiles"] = p = new Dictionary<string, object>();
                 var moi = Json.Dico(p, Version(id)) ?? new Dictionary<string, object> { { "created", Maintenant() }, { "lastUsed", Maintenant() }, { "icon", "Grass" } };

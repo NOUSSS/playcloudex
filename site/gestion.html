@@ -449,7 +449,7 @@
       const oui = voulus.verifComptes;
       fenetre({ titre: oui ? "Vérifier les comptes ?" : "Ne plus vérifier les comptes ?",
         texte: (oui ? "Seuls les comptes Minecraft achetés pourront entrer. " : "N’importe qui connaissant l’adresse pourra entrer sous le pseudo de son choix, le tien compris. ")
-          + "Rien n’est effacé : chaque joueur retrouve l’inventaire et la position qu’il avait la dernière fois que ce réglage était le même, ou repart de zéro.",
+          + "Rien n’est effacé. Chaque joueur retrouve l’inventaire et la position qu’il avait la dernière fois que ce réglage était le même, ou repart de zéro.",
         boutons: [{ texte: "Annuler" }, { texte: "Enregistrer", style: oui ? "principal" : "danger", action: () => { enregistrer(); } }] });
     }
     async function enregistrer() {
@@ -464,7 +464,7 @@
           const r = await c.ordre("bedrock", { actif: v.bedrock }, 70000);
           if (r.enMarche) { attend++; lus.bedrockAttend = !lus.bedrockAttend; }
           fait("bedrock");
-          if (!r.pret) dire("Geyser n’est pas encore téléchargé : les joueurs Bedrock entreront un peu plus tard.");
+          if (!r.pret) dire("Les joueurs Bedrock pourront entrer un peu plus tard, le temps d’un téléchargement.");
         }
         const { arretVide, bedrock, logo: image, ...valeurs } = v, reste = Object.keys(v).filter((k) => k !== "arretVide" && k !== "bedrock");
         if (reste.length) {
@@ -490,7 +490,7 @@
         g.imageSmoothingQuality = "high";
         g.drawImage(source, (source.width - cote) / 2, (source.height - cote) / 2, cote, cote, 0, 0, 64, 64);
         vouloir("logo", toile.toDataURL("image/png"));
-      } catch (e) { dire("Image illisible : choisis un PNG, un JPEG ou un GIF.", true); }
+      } catch (e) { dire("Image illisible. Choisis un PNG, un JPEG ou un GIF.", true); }
     }
     // La description se tape avec la ligne du jeu sous les yeux.
     function changerDescription() {
@@ -555,8 +555,8 @@
       if (m.ouvert && k !== cle && !lecture && !retour) { cle = k; lire(); return; }
       relire.style.border = "2px solid var(--bord)"; occuper(relire, lecture);
       const l = (lues && lues.liste) || [], possible = m.libre && !retour;
-      const raison = possible ? "" : !m.ouvert ? "Cloudex est fermé" : m.hote ? m.hote + " héberge : possible quand le serveur sera éteint" : m.mode === "moi" && m.enMarche ? "Arrête d’abord le serveur" : "Réessaie dans un instant";
-      const texte = refus || (!lues ? "Chargement…" : lues.cloudMuet ? "Le cloud ne répond pas : seules les sauvegardes de ce PC sont là." : !l.length ? "Aucune sauvegarde pour l’instant : la première arrive après 15 minutes de jeu." : m.mode === "moi" && m.enMarche ? "Arrête le serveur pour revenir à une sauvegarde." : "");
+      const raison = possible ? "" : !m.ouvert ? "Cloudex est fermé" : m.hote ? m.hote + " héberge. Possible quand le serveur sera éteint" : m.mode === "moi" && m.enMarche ? "Arrête d’abord le serveur" : "Réessaie dans un instant";
+      const texte = refus || (!lues ? "Chargement…" : lues.cloudMuet ? "Le cloud ne répond pas. Seules les sauvegardes de ce PC sont là." : !l.length ? "Aucune sauvegarde pour l’instant. La première arrive quelques minutes après le démarrage du serveur." : m.mode === "moi" && m.enMarche ? "Arrête le serveur pour revenir à une sauvegarde." : "");
       note.textContent = texte; note.hidden = !texte;
       taille.hidden = !lues || !lues.taillePc;
       if (lues && lues.taillePc) taille.textContent = "Gardées sur " + (c.pc ? c.pc.nom : "ce PC") + " : " + octets(lues.taillePc);
@@ -612,7 +612,7 @@
   // Minecraft de plus se remplit après un essai. « lancer » : ce que l'admin tape en jeu ; sans lui, le mode marche tout seul.
   const MODES_FUN = [
     { cle: "blocs", nom: "Blocs au hasard", texte: "Casser un bloc donne n’importe quoi", image: "Dropper", versions: { "26.3": [["sw0jkdJc", "H0Q4Jb2x"]] } },
-    { cle: "chance", nom: "Lucky Block", texte: "Des blocs à trouver : trésor ou piège", image: "Hay_Bale", versions: { "26.3": [["eYz1XI70", "zbmz8DKR"], ["ATMwZJNF", "lE6uvSE6"]] } },
+    { cle: "chance", nom: "Lucky Block", texte: "Des blocs à trouver, trésor ou piège", image: "Hay_Bale", versions: { "26.3": [["eYz1XI70", "zbmz8DKR"], ["ATMwZJNF", "lE6uvSE6"]] } },
     { cle: "pluie", nom: "Pluie d’objets", texte: "Il pleut des objets sans arrêt", image: "Diamond", versions: { "26.3": [["Tk3XTC6b", "wQ4GD6C1"]] } },
     { cle: "partage", nom: "Tous liés", texte: "Même vie et même inventaire pour tous", image: "Totem_of_Undying", versions: { "26.3": [["F5grU2A7", "Ysndi4S7"]] } },
     { cle: "unbloc", nom: "One Block", texte: "Une île d’un bloc chacun, dans le vide", image: "Grass_Block", vide: true, versions: { "26.3": [["dZqwwVck", "jJAFDTze"]] } },
@@ -626,7 +626,7 @@
     const debut = Date.now(), fin = (suite) => { if (feuille !== f) return; clearInterval(horloge); feuille = null; f.remove(); if (suite) suite(); };
     const horloge = setInterval(() => {
       if (createurs().length) fin(nouveauServeur);
-      else if (Date.now() - debut > 15000 || !peutCreer()) fin(() => dire("Ton PC ne répond pas : ouvre Cloudex dessus, puis réessaie.", true));
+      else if (Date.now() - debut > 15000 || !peutCreer()) fin(() => dire("Ton PC ne répond pas. Ouvre Cloudex dessus, puis réessaie.", true));
     }, 150);
     f.addEventListener("close", () => fin());
     document.body.append(f); f.showModal();
@@ -691,13 +691,13 @@
     function verifier() {
       if (refus) return refus;
       if (!infos) return "";
-      if (!gestion().peutCreer) return "Ce PC est occupé : arrête d’abord le serveur qu’il héberge.";
+      if (!gestion().peutCreer) return "Ce PC est occupé. Arrête d’abord le serveur qu’il héberge.";
       if (!v.domaine) return "Il manque un domaine pour l’adresse.";
       if (!v.nom.trim()) return v.id ? "Donne un nom au serveur." : "";
       if (v.id.length < 2 || !/^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/.test(v.id)) return "Adresse : 2 à 32 lettres minuscules, chiffres ou tirets.";
-      if (RESERVES.includes(v.id)) return "Cette adresse est réservée : choisis-en une autre.";
+      if (RESERVES.includes(v.id)) return "Cette adresse est réservée. Choisis-en une autre.";
       if (infos.ids.includes(v.id)) return "Un serveur a déjà cette adresse.";
-      if (v.jeu === "minecraft" && !v.version) return "Aucune version de Minecraft trouvée : réessaie dans un instant.";
+      if (v.jeu === "minecraft" && !v.version) return "Aucune version de Minecraft trouvée. Réessaie dans un instant.";
       return null;
     }
     function montrer() {

@@ -326,7 +326,7 @@ namespace SurvieGifi
             ordres["heberger"] = OrdreHeberger;
             ordres["arreter"] = a =>
             {
-                if (demarrageEnCours && !Annulable()) throw new OrdreRefuse("Le démarrage vient de commencer : réessaie dans deux secondes.");
+                if (demarrageEnCours && !Annulable()) throw new OrdreRefuse("Le démarrage vient de commencer. Réessaie dans deux secondes.");
                 if (demarrageEnCours) AnnulerDemarrage();
                 else if (etat == Etat.Demarrage || etat == Etat.EnLigne) { var t = Arreter(null, true); }
                 else throw new OrdreRefuse("Ce PC n'héberge pas ce serveur en ce moment.");
@@ -342,7 +342,7 @@ namespace SurvieGifi
             ordres["annulerPassage"] = a => { AnnulerPassage(); return Fait(); };
             ordres["prendre"] = a =>
             {
-                if (etat != Etat.Arrete || jeton != null || majEnCours) throw new OrdreRefuse("Ce PC est occupé : réessaie dans un instant.");
+                if (etat != Etat.Arrete || jeton != null || majEnCours) throw new OrdreRefuse("Ce PC est occupé. Réessaie dans un instant.");
                 ExigerPseudo();
                 PrendreRelais();
                 return Fait();
@@ -373,7 +373,7 @@ namespace SurvieGifi
         void ExigerPseudo()
         {
             if (AvoirPseudo()) return;
-            throw new OrdreRefuse("Cloudex ne connaît pas encore ton pseudo Minecraft : tape-le dans Cloudex, sur ce PC.", "pseudo");
+            throw new OrdreRefuse("Cloudex ne connaît pas encore ton pseudo Minecraft. Tape-le dans Cloudex, sur ce PC.", "pseudo");
         }
 
         Task<Dictionary<string, object>> OrdreHeberger(Dictionary<string, object> a)
@@ -441,7 +441,7 @@ namespace SurvieGifi
                 ChoisirServeur(s);
             }
             for (int i = 0; distant == null && i < 50; i++) await Task.Delay(200);
-            if (actuel == null || actuel.Id != id) throw new OrdreRefuse("Un autre serveur a été ouvert sur ce PC entre-temps : recommence.");
+            if (actuel == null || actuel.Id != id) throw new OrdreRefuse("Un autre serveur a été ouvert sur ce PC entre-temps. Recommence.");
             if (distant == null) throw new OrdreRefuse("Le cloud ne répond pas à ce PC : réessaie dans un instant.");
         }
     }

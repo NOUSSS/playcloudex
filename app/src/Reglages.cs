@@ -736,7 +736,7 @@ namespace SurvieGifi
             {
                 if (mode == "moi") erreur = await AppliquerEnMarche(c, redemarrage);
                 else if (mode == "autre") erreur = await DemanderReglages(c, redemarrage);
-                else if (synchro.EnvoiEnAttente) erreur = "ce PC a encore une partie à envoyer au cloud : héberge le serveur une fois d'abord";
+                else if (synchro.EnvoiEnAttente) erreur = "ce PC a encore une partie à envoyer au cloud. Héberge le serveur une fois d'abord";
                 else if (reglagesEnCours || retourEnCours || majPluginsEnCours || majEnCours || creationEnCours || relais || envoiRate || !PeutChanger())
                     erreur = "l'appli est occupée, réessaie dans un instant";
                 else if (!AvoirPseudo()) erreur = "choisis d'abord ton pseudo";
