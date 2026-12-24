@@ -14,7 +14,7 @@ import org.bukkit.block.banner.Pattern;
 import org.bukkit.block.banner.PatternType;
 
 // Le lobby : une île-port. On arrive sur la place, face au galion à quai ; le village et l'îlot du crâne
-// sont derrière, l'épave et le phare à droite (le parkour), deux géants gardent la passe.
+// sont derrière, l'épave et le phare à droite (le parkour), un dragon tourne dans le ciel.
 final class Lobby {
     static final int RAYON = 100;
     static final int X = 0, Z = 0;
@@ -51,7 +51,7 @@ final class Lobby {
         barque(c, 15, MER_Y + 1, 42); barque(c, -15, MER_Y + 1, 43); barque(c, 41, MER_Y + 1, 20);
         large(c);
         plages(c);
-        Statues.cotes(c, 66, MER_Y - 8, Personnages::scaphandrier, Personnages::corail);
+        Horizon.construire(c);
         Port.epave(c, -51, -37, -12);
         for (int[] t : new int[][] { { -55, -7, 13 }, { -47, -21, 15 }, { -36, -14, 10 } }) Port.tentacule(c, t[0], t[1], -45, -12, t[2], 1.7);
         entreeParkour(c);
@@ -147,7 +147,7 @@ final class Lobby {
         Port.maison(c, -20, -13, 1, 0, 3, 5, 1, rose, Material.DARK_OAK_STAIRS, CHENE_NOIR, null);
         Port.maison(c, 21, -25, 0, 1, 3, 5, 1, blanc, Material.ACACIA_STAIRS, ACACIA, null);
         // Des lanternes pendues au-dessus de la ruelle.
-        for (int z = -21; z >= -26; z -= 5) for (int x = -5; x <= 5; x++) { int y = SOL + 8 + (int) Math.round(x * x * .07); c.bloc(x, y, z, Port.BARRIERE); if (Math.abs(x) == 3 || x == 0) c.bloc(x, y - 1, z, LUEUR); }
+        for (int z = -21, x = -5; x <= 5; x++) { int y = SOL + 8 + (int) Math.round(x * x * .07); c.bloc(x, y, z, Port.BARRIERE); if (Math.abs(x) == 3 || x == 0) c.bloc(x, y - 1, z, LUEUR); }
         // La taverne met des tables dehors, la forge a son foyer.
         for (int x = -15; x <= -7; x += 8) { c.bloc(x, SOL + 1, -17, Port.BARRIERE_SAPIN); c.bloc(x, SOL + 2, -17, Material.WOOD_PLATE); for (int s = -1; s <= 1; s += 2) c.bloc(x + s, SOL + 1, -17, Port.marche(Material.SPRUCE_WOOD_STAIRS, s, 0, false)); }
         Port.tonneaux(c, -15, SOL + 1, -20 + 2, 2); Port.tonneaux(c, 16, SOL + 1, -19, 5); Port.caisses(c, 5, SOL + 1, -30);
@@ -191,7 +191,6 @@ final class Lobby {
             for (int i = -9; i <= 9; i++) for (int j = -8; j <= 8; j++) { int y = MER_Y + 20; while (y > MER_Y + 3 && c.vide(x + i, y, z + j)) y--; if (y > MER_Y + 3) { c.bloc(x + i, y, z + j, HERBE); if (c.alea(x + i, z + j) < .3) c.bloc(x + i, y + 1, z + j, Material.LONG_GRASS, 1); } }
             for (int q = 0; q < 3; q++) { int px = x + q * 4 - 4, pz = z + q % 2 * 5 - 2, y = MER_Y + 22; while (y > MER_Y && c.vide(px, y - 1, pz)) y--; c.palmier(px, y, pz, 6 + q, k + q); }
         }
-        Port.crane(c, 0, MER_Y, -76);
         Port.aileron(c, 30, 45, 1, 0); Port.aileron(c, -34, 52, 0, 1); Port.aileron(c, -58, -36, 1, 0); Port.aileron(c, 20, -52, -1, 0);
     }
 
