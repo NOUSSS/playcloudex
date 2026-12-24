@@ -16,15 +16,15 @@
 #       retire de sa liste. Rien n'est effacé (mondes gardés dans le cloud, son adresse se
 #       libère) ; personne ne doit l'héberger. Survie Lagon (principal) ne se supprime pas.
 #   serveurs.ps1 -Id creatif -Restaurer       remet un serveur supprimé, avec son code et ses mondes.
-#   serveurs.ps1 -Id pvp -PublierFichiers plugins\PVP.jar,spigot.yml
+#   serveurs.ps1 -Id test -PublierFichiers plugins\MonPlugin.jar,spigot.yml
 #       version publiée d'un serveur Minecraft : ces fichiers (ou dossiers), pris dans -Dossier (par
 #       défaut serveurs\<id>), sont posés chez l'hôte avant chaque lancement, même si quelqu'un héberge
 #       en ce moment. Donner chaque fois la liste entière : elle remplace la précédente. Un jar de
 #       plugins\ qui n'y est plus est retiré chez l'hôte, s'il n'a pas changé depuis.
 #       server.jar et les plugins que l'appli met à jour demandent aussi plugins\NE-PAS-METTRE-A-JOUR.txt. Ce que le jeu écrit est refusé (monde, fiches
 #       des joueurs, server.properties), et un réglage changé en jeu dans un fichier publié est perdu.
-#   serveurs.ps1 -Id pvp -Publiee           montre la version publiée ;
-#   serveurs.ps1 -Id pvp -SansPublication   n'en laisse plus : chacun garde les fichiers qu'il a.
+#   serveurs.ps1 -Id test -Publiee           montre la version publiée ;
+#   serveurs.ps1 -Id test -SansPublication   n'en laisse plus : chacun garde les fichiers qu'il a.
 # Ce qui n'est pas donné ne change pas. -Url et -Admin : un autre Worker (tests) ; par
 # défaut, l'adresse de app\connexion.txt et la clé d'admin de app\src\cle-admin.txt.
 param([string]$Id, [string]$Nom, [string]$Java, [string]$Bedrock, [string]$PortBedrock,

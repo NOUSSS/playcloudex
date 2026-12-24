@@ -1,9 +1,12 @@
 # Serveur PVP (Paper 1.8.8, plugin maison)
 
-- L'appli n'en sait rien : pour elle c'est un serveur Minecraft comme un autre. Le `server.jar` livré est
-  PandaSpigot dont `Main-Class` devient `Lanceur` ; il retire `--nogui` et `plugins/Cloudex.jar`, que la
-  1.8 refuse. Le plugin refait donc ce que l'appli attend de Cloudex.jar et de Paper (`Garde.java`,
-  lignes de console de `Pvp.java`).
+- Le même serveur pour tout le monde (choix de nouss, 24/12/2026) : chacun crée le sien depuis Cloudex, personne n'en change
+  plugins, version ni réglages du jeu, sauf logo, description et places. Rien ici ne doit être propre à nouss : ni pseudo, ni
+  domaine. L'adresse affichée en jeu vient de l'appli (`CLOUDEX_ADRESSE`).
+- `PVP.jar` contient aussi `reglages/` et `serveur.json` (le PandaSpigot à prendre). L'appli l'embarque et met chaque serveur
+  d'accord avec lui avant de lancer (`app/src/Pvp.cs`). Elle fabrique le `server.jar` : PandaSpigot, dont `Main-Class` devient
+  `Lanceur` ; il retire `--nogui` et `plugins/Cloudex.jar`, que la 1.8 refuse. Le plugin refait donc ce que l'appli attend de
+  Cloudex.jar et de Paper (`Garde.java`, lignes de console de `Pvp.java`).
 - Le monde est reconstruit à chaque démarrage et jamais écrit. Ce qui voyage : `plugins/PVP/`
   (`joueurs/`, et `combats/`, une ligne par combat, à ne jamais effacer : demandé par nouss).
   Une fiche écrite par un plugin d'avant, ou `Elo.REGLE` montée, fait refaire tous les ELO depuis ce journal
@@ -19,13 +22,10 @@
 - Escalier, étage, plafond ou meuble changé dans une map du Murder et du Prop Hunt : repasser `outils/Gabarit.java`
   (plugin d'essai, usage en tête). `Cachette.parcourir` ne voit pas un escalier trop bas.
 - Construire : `construire.sh` (variables dans son en-tête). Seul `PVP.jar` est dans le dépôt.
-- Mettre en service, sans PC : copier le jar essayé dans `app/src/pvp/PVP.jar`. Sa fusion sur main le publie
-  (`publier-pvp.yml`, `envoyer.mjs`), même pendant une partie : l'appli le pose au lancement suivant, scores
-  intacts. Ne l'y mettre que quand nouss a validé le jeu, et ne pas toucher au jar dans une PR qui ne change que
-  les sources. Un jar copié à la main dans `serveurs/pvp/plugins/` est donc remplacé au lancement : essayer
-  sur un autre serveur. `serveurs.ps1 -PublierFichiers` sur `pvp` : redonner aussi `plugins\PVP.jar`, sinon l'appli
-  le retire chez l'hôte. Revenir en arrière : remettre le jar d'avant, même chemin ;
-  un plugin d'avant efface des fiches les champs qu'il ne connaît pas (l'ELO se refait, pas le reste).
-- `server.jar` (si `Lanceur` change) et les réglages se posent encore depuis un PC, serveur éteint :
-  `Cloudex.exe --serveur=pvp --synchro-seule` (sinon ce PC, en retard, reprendrait ceux du cloud), les remplacer dans
-  `serveurs/pvp/`, puis la même commande.
+- Mettre en service, chez tous : `construire.sh`, puis copier le jar essayé dans `app/src/pvp/PVP.jar`. Sa fusion sur main
+  publie l'appli, qui le pose au lancement suivant, scores intacts ; pareil pour un réglage ou un PandaSpigot changé. Ne
+  l'y mettre que quand nouss a validé le jeu, et ne pas toucher au jar dans une PR qui ne change que les sources.
+- Le jar le plus récent gagne, d'après la date que `construire.sh` écrit dans `plugin.yml`. Revenir en arrière : refaire le jar
+  depuis les vieilles sources, jamais remettre l'ancien fichier (ignoré) ; un plugin d'avant efface des fiches les champs
+  qu'il ne connaît pas (l'ELO se refait, pas le reste). Un jar fait à la main et posé dans `serveurs/<id>/plugins/` tient
+  donc, jusqu'à la prochaine version publiée.
